@@ -2,6 +2,7 @@ import { type Object3D, Vector3 } from 'three/webgpu';
 import type { Player } from '../action/player.ts';
 import type { Results } from '../contract.ts';
 import { type Kind, placeOf, type Wish } from '../core/link.ts';
+import { letters, show } from '../core/tongue.ts';
 import { Presses } from '../input/presses.ts';
 import type { Person } from '../people/person.ts';
 import type { Car } from '../vehicles/car.ts';
@@ -21,6 +22,8 @@ const LOG = 90;
 const AHEAD = 4;
 /** Calls of which only the last word counts, when a game says them in every step. */
 const LAST = /^(glitch|shake|hum|=.*|(gain|rate|rpm|load)#\d+)$/;
+/** What happens with words in it. */
+const SPOKEN = /^(say|speak|use)$/;
 
 /** Somebody who plays at another copy, as the one that decides knows him. */
 class Guest extends Mover {
@@ -66,14 +69,14 @@ export class Host extends World {
 
   // ---- what happens ---------------------------------------------------------------------------------------------
   tells(what: string, ...args: unknown[]): void {
-    if (!this.telling) return; if (what === 'call') this.call(...(args as [string, number, string, unknown[]])); else this.events.push([this.n, what, ...args.map((a) => this.look.take(a) ?? null)]);
+    if (!this.telling) return; const look = SPOKEN.test(what) ? this.speech : this.look; if (what === 'call') this.call(...(args as [string, number, string, unknown[]])); else this.events.push([this.n, what, ...args.map((a) => look.take(a) ?? null)]);
   }
   /** A call for eyes and ears. The same one for several players is told once, and of what a game says in every step only the last word before each batch. */
   private call(part: string, seats: number, call: string, a: unknown[]): void {
-    const args = a.map((x) => this.look.take(x) ?? null), E = this.events, text = JSON.stringify(args); if (args.some((x) => (x as Any)?.$ === '?')) { this.run.notes.add(`g.${part}.${call.split('#')[0]}(...) on the way, with something in it that only this copy has, a function or a mesh: players elsewhere miss it. Do it in build().`); return; }
+    const args = a.map((x) => this.speech.take(x) ?? null), E = this.events, text = JSON.stringify(args); if (args.some((x) => (x as Any)?.$ === '?')) { this.run.notes.add(`g.${part}.${call.split('#')[0]}(...) on the way, with something in it that only this copy has, a function or a mesh: players elsewhere miss it. Do it in build().`); return; }
     for (let i = E.length - 1; i >= Math.max(0, E.length - 12); i--) {
       const [n, what, p, s, c, x] = E[i]!; if (what !== 'call' || p !== part || c !== call) continue; if (n === this.n && seats && s && !((s as number) & seats) && JSON.stringify(x) === text) { E[i]![3] = (s as number) | seats; return; }
-      if (s === seats && LAST.test(call) && (call !== 'hum' || (x as Plain[])[0] === args[0])) { E.splice(i, 1); break; }
+      if (s === seats && LAST.test(call) && (call !== 'hum' || JSON.stringify((x as Plain[])[0]) === JSON.stringify(args[0]))) { E.splice(i, 1); break; }
     }
     E.push([this.n, 'call', part, seats, call, args]);
   }
@@ -111,7 +114,7 @@ export class Host extends World {
   private wish(g: Guest, [what, ...a]: unknown[]): void {
     const { run } = this, { p } = g;
     if (what === 'ask') { const [wish, ...n] = a.map((x) => (typeof x === 'string' || Number.isFinite(x) ? x : 0)) as [Wish, ...number[]]; if (['use', 'leave', 'hit', 'hurt', 'bump', 'throw'].includes(wish) && (wish !== 'hit' || this.was(n))) run.grant(wish, p.n, ...n); }
-    else if (typeof a[0] === 'string') run.as(p, () => (p as Any).g.ui.answer(a[0]));
+    else { const said = this.learn.value(a[0]); if (typeof said === 'string') run.as(p, () => (p as Any).g.ui.answer(said)); }
   }
   /** Was he there when he was seen there? Whoever shoots at what is shown to him hits what was here a moment ago. */
   private was([kind, n, , , , , x, y, z, when]: number[]): boolean {
@@ -194,14 +197,14 @@ export class Host extends World {
 
   // ---- the end --------------------------------------------------------------------------------------------------
   /** It is over: the others are told at once. */
-  ends(r: Results): void { this.events.push([this.n, 'end', this.plain(r)]); this.batch(this.n); }
+  ends(r: Results): void { this.events.push([this.n, 'end', this.speech.take(this.plain(r))]); this.batch(this.n); }
   /** Time is called while they are still at it: on one side they have not made it; against each other it counts how each of them stands. */
   called(): Results { const { run } = this; if (!run.over) run.end(run.play.how === 'co-op' ? { won: false, title: 'OUT OF TIME' } : { scores: run.seats.map((s) => s.stands?.score ?? 0) }); return run.over!; }
   /** What the hub hears of it: everybody who is still there, best first, those who are level in one place. On one side there is one place for all, and whether they have made it. */
   sum(r: Results): Record<string, unknown> {
     const { run } = this, team = run.play.how === 'co-op', id = (n: number): number => this.round.players[n - 1]!.id, here = run.seats.filter((s) => !s.gone), placed = (r.players ?? here.map((s) => ({ n: s.n, won: r.won, score: r.score ?? null, out: false }))).filter((p) => here.some((s) => s.n === p.n)), places: number[][] = []; let last: (typeof placed)[number] | null = null;
     for (const p of placed) { if (last && (team || (last.won === p.won && last.score === p.score && last.out === p.out))) places.at(-1)!.push(id(p.n)); else places.push([id(p.n)]); last = p; }
-    const scores = Object.fromEntries(placed.map((p) => [id(p.n), p.score ?? r.score ?? null]).filter(([, s]) => s !== null)), stats = Object.fromEntries(here.filter((s) => s.stands?.label).map((s) => [id(s.n), { [s.stands!.label.slice(0, 16)]: String(Math.round(s.stands!.score * 100) / 100) }]));
+    const scores = Object.fromEntries(placed.map((p) => [id(p.n), p.score ?? r.score ?? null]).filter(([, s]) => s !== null)), stats = Object.fromEntries(here.filter((s) => s.stands?.label).map((s) => [id(s.n), { [letters(show('count', s.stands!.label)).slice(0, 16).join('')]: String(Math.round(s.stands!.score * 100) / 100) }]));
     return { standings: places, ...(team ? { won: r.won } : {}), ...(Object.keys(scores).length ? { scores } : {}), ...(Object.keys(stats).length ? { stats } : {}) };
   }
 }

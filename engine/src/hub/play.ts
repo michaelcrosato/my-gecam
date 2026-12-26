@@ -1,6 +1,6 @@
 import type { Results, RoundPart } from '../contract.ts';
 import type { Session } from '../core/session.ts';
-import { show } from '../core/tongue.ts';
+import { show, tongue } from '../core/tongue.ts';
 import { setsOf } from '../input/sets.ts';
 import { Desk } from '../sound/desk.ts';
 import type { GameRun } from '../core/game.ts';
@@ -47,7 +47,7 @@ export class RoundPlay implements Hooks {
 
   constructor(s: Session, client: HubClient, info: RoundInfo) {
     this.s = s; const r = (this.round = new Round(client, info, this)); this.world = r.mode !== 'shared-world' ? null : r.hosts ? new Host(r) : new Follower(r);
-    this.part = { mode: r.mode, players: r.players, me: r.me, limit: r.limit, get seconds() { return r.now; } };
+    this.part = { mode: r.mode, players: r.players, me: r.me, limit: r.limit, get seconds() { return r.now; } }; tongue.meet(r.players.map((p) => nameOf(p)));
     // A page that nobody sees gets no refreshes, and timers there run once a second: the world goes on all the same, and what comes in from others wakes it as well.
     this.timer = setInterval(() => { this.round.tick(); this.woken(); }, 200);
   }
@@ -122,10 +122,11 @@ export class RoundPlay implements Hooks {
   broke(e: unknown): void { if (this.round.outcome) return; if (this.round.playing) this.round.result(this.final()); else this.round.fail(e); }
 }
 
+const nameOf = (p: { name?: string }): string => String(p.name ?? '').slice(0, 24);
 /** One world for all of them: everybody has the same seat on every copy, in the order in which the hub names them. Whoever sits elsewhere is played by his own copy. */
 export function takeSeats(s: Session, info: RoundInfo, link: World): void {
   const ways = waysFor(s.spec).filter((w) => w.where === 'shared-world'), n = info.players.length, way = ways.find((w) => w.how === info.play) ?? ways.find((w) => w.min <= n && w.max >= n) ?? ways[0]; if (!way) throw new Error('This game has no world for several players.');
-  s.sit(way.key, { count: n, link, plan: info.players.map((p) => ({ where: p.id === info.me ? 'here' : 'net', name: String(p.name ?? '').slice(0, 24), color: /^#[0-9a-f]{6}$/i.test(p.color) ? p.color : undefined })) });
+  s.sit(way.key, { count: n, link, plan: info.players.map((p) => ({ where: p.id === info.me ? 'here' : 'net', name: nameOf(p), color: /^#[0-9a-f]{6}$/i.test(p.color) ? p.color : undefined })) });
 }
 
 /** Opens straight into the round: no title, no question, and one world only. `up` is called when the first picture is there. */

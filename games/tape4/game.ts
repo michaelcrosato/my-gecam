@@ -248,7 +248,7 @@ export default game({
   show(g, s) {
     const n = g.player.n, two = g.players.length > 1; if (g.player.out) return;
     if (g.input.consume('notes') && s.found > 0 && !s.scene) g.ui.note(`${NOTES[s.found]}`, { title: 'The map', draw: map(s.found) });
-    if (s.paper?.n === n && g.player.here && read !== s.paper.what) { read = s.paper.what; if (read === 'notebook') g.ui.note(...NOTEBOOK); else g.ui.note(...PHOTOS); }
+    if (s.paper?.n === n && g.player.here && read !== s.paper.what) { read = s.paper.what; if (read === 'notebook') notebook(g); else photos(g); }
     if (!s.it || (!two && !s.hunt) || s.over) return;
     const d = two ? (s.it.object.visible ? s.it.position.distanceTo(g.player.position) : 99) : s.hunt.distance as number, want = Math.max(d < 9 ? (1 - d / 9) * 0.8 : 0, mine(g, s).stare * 0.75);
     if (want > 0.05) g.cam.glitch(want);
@@ -351,8 +351,8 @@ export default game({
 const GOALS = ["Nell's notebook is by the fire. Take it", "Follow the reflectors to the creek. Find Owen", 'Follow the trail. Find Nell', 'Go on to the shack', 'Get to the old house. Nell is upstairs', 'Run for the road. The car is there'];
 const NOTES = ['', 'Orange reflectors all the way.', 'It hears you run. It comes to the light.', "Don't look at it.", 'House. Upstairs.', 'Out. Road. Car.'];
 
-const NOTEBOOK = ["Owen hears it every night. He took his recorder down to the creek. I'm going after him.\nTrail is marked. Orange.", { title: 'Sam -', by: 'Nell', draw: map(1) }] as const;
-const PHOTOS = ["It's in every picture I took. It only came closer when I looked.\nDON'T LOOK AT IT.", { by: 'Nell', draw: figure }] as const;
+const notebook = (g: any) => g.ui.note("Owen hears it every night. He took his recorder down to the creek. I'm going after him.\nTrail is marked. Orange.", { title: 'Sam -', by: 'Nell', draw: map(1) });
+const photos = (g: any) => g.ui.note("It's in every picture I took. It only came closer when I looked.\nDON'T LOOK AT IT.", { by: 'Nell', draw: figure });
 let read: string | null = null;             // the sheet whoever sits here has read last
 
 /** Whoever is still in it: alone it is Sam, whatever becomes of him. */
@@ -462,7 +462,7 @@ function* afterNotebook(g: any, s: any): any {
 }
 
 /** Alone the world waits until it is read. With somebody else in it, it does not: whoever has found the sheet reads it, and the other one keeps watch. */
-function* sheet(g: any, s: any, what: 'notebook' | 'photos'): any { if (g.players.length > 1) { goal(g, ''); s.paper = { n: g.player.n, what }; yield 5; } else yield g.ui.note(...(what === 'notebook' ? NOTEBOOK : PHOTOS)); }
+function* sheet(g: any, s: any, what: 'notebook' | 'photos'): any { if (g.players.length > 1) { goal(g, ''); s.paper = { n: g.player.n, what }; yield 5; } else yield what === 'notebook' ? notebook(g) : photos(g); }
 
 function* afterRecorder(g: any, s: any): any {
   s.scene = false; goal(g, GOALS[2]!); calls(g, s);

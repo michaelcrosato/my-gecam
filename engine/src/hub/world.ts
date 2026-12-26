@@ -6,7 +6,8 @@ import { type Kind, type Link, PLACED, type Shape, type Wish } from '../core/lin
 import { Person } from '../people/person.ts';
 import { Door } from '../place/buildings/doors.ts';
 import { Car } from '../vehicles/car.ts';
-import { Learn, Look, type Names, type Plain } from './mirror.ts';
+import { type Found, tongue, wordy } from '../core/tongue.ts';
+import { Learn, Look, type Names, type Plain, type Words } from './mirror.ts';
 import type { Round } from './round.ts';
 import { Telling } from './telling.ts';
 import { Delay, Track, type TrackShape } from './track.ts';
@@ -35,6 +36,21 @@ const HIM = shaped(Player.SHAPE, { rests: undefined });
 export interface Shown { t: number; list: number[]; k: number; car: { n: number; list: number[] } | null }
 export function shownOut(t: number, p: Player, k: number, car: { n: number; list: readonly number[] } | null): string { const o = put(new Out().u(t, 24), LAYOUT.player, p.take()).u(k, 5).u(car ? 1 : 0, 1); if (car) put(o.u(car.n, 18), LAYOUT.car, car.list); return o.text; }
 export function shownIn(r: In): Shown { const t = r.u(24), list = get(r, LAYOUT.player), k = r.u(5), car = r.u(1) ? { n: r.u(18), list: get(r, LAYOUT.car) } : null; r.raw(0); return { t, list, k, car }; }
+
+/** How something is said, in front of the words: '[whisper] '. */
+const MOOD = /^(?:\[[^\]]*\]\s*)+/;
+/** The words of the game and of the engine, as copies tell them each other: by the line they are, never as a sentence. */
+class Lines implements Words {
+  private kept = new Map<string, Plain | null>();
+  /** Sentences that are in no list, and so had to travel as they are. */
+  readonly unlisted = new Set<string>();
+  of(text: string): Plain | null { let l = this.kept.get(text); if (l === undefined) { if (this.kept.size > 2000) this.kept.clear(); this.kept.set(text, (l = this.find(text))); } return l; }
+  get(l: unknown): string { const [mood, line] = Array.isArray(l) ? l : []; return line && typeof line === 'object' ? `${mood || ''}${tongue.original(line as Found)}` : ''; }
+  private find(text: string): Plain | null {
+    const mood = MOOD.exec(text)?.[0] ?? '', t = text.slice(mood.length); if (!wordy(t)) return null; const line = tongue.find('word', t);
+    if (line && tongue.original(line) === t) return [mood, line as unknown as Plain]; if (/\p{L}{2} +\p{L}{2}/u.test(t) && this.unlisted.size < 30) this.unlisted.add(t); return null;
+  }
+}
 
 /** Somebody who sits at another copy: when his word comes, and where it says he is. */
 export class Mover {
@@ -72,7 +88,8 @@ export abstract class World implements Link {
   /** The two copies have not built the same world: what the sums were. For the report of `gecam hub`. */
   odd: string | null = null;
   readonly stats = { letters: 0, packets: 0, longest: 0, batches: 0, events: 0, waits: 0 };
-  protected readonly look: Look; protected readonly learn: Learn;
+  /** For its state, in which most words are names of its own for something, and for what it says, in which every word is one somebody reads. */
+  protected readonly look: Look; protected readonly speech: Look; protected readonly learn: Learn; readonly lines = new Lines();
   /** Everything with a number, players, places, and what a place has given the game: a road, a room. */
   readonly names: Names = {
     of: (o) => this.run.things!.word(o) ?? this.paths.get(o) ?? null,
@@ -80,7 +97,10 @@ export abstract class World implements Link {
   };
   private readonly paths = new WeakMap<object, string>(); private readonly back = new Map<string, object>();
 
-  constructor(round: Round) { this.round = round; this.look = new Look({ of: (o) => this.names.of(o) ?? this.partOf(o), get: this.names.get }); this.learn = new Learn(this.names); }
+  constructor(round: Round) {
+    const names: Names = { of: (o) => this.names.of(o) ?? this.partOf(o), get: this.names.get }, { lines } = this; this.round = round; this.look = new Look(names, undefined, (t) => (t.includes(' ') ? lines.of(t) : null)); this.speech = new Look(names, undefined, (t) => lines.of(t));
+    this.learn = new Learn(this.names, (l) => lines.get(l));
+  }
   /** A lens, a door or the body of something that has a number: 'v3.driver', 'v3.' for the whole of it. */
   private partOf(o: object): string | null {
     if (!(o as Object3D).isObject3D) return null; const t = this.run.things!, { name, parent } = o as Object3D;

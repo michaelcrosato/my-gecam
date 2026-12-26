@@ -4,6 +4,7 @@ import { type Copy, counted, keys, load, type Plan, type Shared, share, unlike }
 import assert from 'node:assert/strict';
 import { before, describe, test } from 'node:test';
 import { MeshStandardMaterial } from 'three/webgpu';
+import { tongue } from '../engine/src/core/tongue.ts';
 import { Door } from '../engine/src/place/buildings/doors.ts';
 import { slab, V } from './seats-lab.ts';
 
@@ -45,6 +46,25 @@ describe('one world, several copies', () => {
     assert.deepEqual(unlike(h, g), []); const s = state(g); assert.ok(s.ray === g.run.things.get('person', h.run.things.of(state(h).ray)) && s.who === s.ray && s.late.name === 'Late' && s.twice === 4 && s.met.get(g.run.players[1]) === 'twice'); assert.equal(at(s.at), '9.0,8.0,7.0'); assert.equal(s.foe.alive, false); assert.ok(s.door.isOpen);
     assert.deepEqual(sounds[1]!.filter((x) => !/engine/.test(x)), sounds[0]!.filter((x) => !/engine/.test(x)), 'they hear something else'); assert.ok(sounds[1]!.includes('knock_door'.replace(/^/, 'play '))); const papers = g.papers.find((p) => p.n === 2)!.told; for (const x of ['goal Find the box', 'subtitle Over here!', 'tell Only for you']) assert.ok(papers.includes(x), `${x}: ${papers}`); assert.ok(!h.papers.find((p) => p.n === 1)!.told.some((x) => /Only/.test(x)));
     const me = g.run.players[1]; assert.equal(at(me.position), '3.0,0.0,6.0'); assert.equal(me.cam.exposure, -0.5); assert.ok(me.g.cam.holder?.constructor.name === h.run.players[0].g.cam.holder?.constructor.name, 'the cut did not come'); assert.equal(g.run.sky.glow, 0.12);
+  });
+
+  test('no sentence travels: each is a line of the list with what stands in its blanks, and is the same sentence again where it arrives', async () => {
+    const lines = { 'goal.find': 'Find the {what}', 'word.box': 'red box', 'say.here': 'Over here, {name}!', 'tell.left': { one: 'One is left', other: '{count} are left' }, 'use.lever': 'Pull the lever', 'ask.way': 'Which way?', 'answer.left': 'To the left', 'answer.right': 'To the right', 'end.out': 'Everybody out', 'end.first': '{name} was first', 'state.quiet': 'All is quiet' };
+    tongue.start((id) => (id === 'game-lines' ? JSON.stringify({ version: 1, language: 'en', lines, names: ['Ray'] }) : null), null, null, []); let sent = '', heard = ''; const o = once();
+    try {
+      const r = await share({
+        spec: { controls: 'shooter', build(g: any) {
+          g.player.walk(walk); const s = { ray: g.people.add('woman_cardigan', { at: [-3, -8], facing: 90, name: 'Ray' }), word: '', way: '' }, other = g.players[1];
+          g.run(function* () {
+            yield 1; g.ui.goal('Find the red box'); s.word = 'All is quiet'; g.player.usable([1, 1, 1], { label: 'Pull the lever', use() {} }); s.ray.say(`[whisper] Over here, ${other.name}!`); other.ui.tell('One is left', { title: '3 are left' });
+            yield 1; const q = g.as(other, () => g.ui.ask('Which way?', ['To the left', 'To the right'])); yield q; s.way = q.value; yield 1; g.end({ won: true, title: 'EVERYBODY OUT', lines: [`${other.name} was first`] });
+          }); return s;
+        } }, n: 2, play: 12,
+        each: (all, t) => { const [h, g] = all as [Copy, Copy]; o(t, 0, () => { for (const c of [h, g]) { const w = (c.world as any).round, send = w.send.bind(w); w.send = (d: unknown, q: object) => { if (typeof d !== 'string') sent += JSON.stringify(d); return send(d, q); }; } const { ray } = state(g), say = ray.say.bind(ray); ray.say = (text: string, how: object) => { heard = text; return say(text, how); }; }); o(t, 4, () => g.papers.find((p) => p.n === 2)!.answer('To the right')); },
+      }), [h, g] = r.copies as [Copy, Copy], told = g.papers.find((p) => p.n === 2)!.told; assert.deepEqual([r.errors, r.issues, r.warnings], [[], [], []]);
+      for (const x of ['goal Find the red box', 'tell One is left', 'ask Which way?']) assert.ok(told.includes(x), `${x}: ${told.join(', ')}`); assert.equal(state(g).word, 'All is quiet'); assert.equal(state(h).way, 'To the right'); assert.equal(heard, `[whisper] Over here, ${g.run.players[1].name}!`);
+      assert.deepEqual([g.run.over!.title, g.run.over!.lines], ['EVERYBODY OUT', [`${g.run.players[1].name} was first`]]); assert.match(sent, /"say\.here"/); assert.doesNotMatch(sent, /Find the|red box|Over here|is left|are left|Pull the|Which way|To the|EVERYBODY|Everybody|was first|All is/); assert.deepEqual([...h.world.lines.unlisted, ...g.world.lines.unlisted], []);
+    } finally { tongue.start(() => null, null, null, []); }
   });
 
   test('he asks, and it is done: a door, something to take that came later, a question; on his own copy the hand moves at once', async () => {

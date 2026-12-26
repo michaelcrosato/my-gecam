@@ -46,6 +46,10 @@ export class Paper {
     this.g = g; this.n = Object.hasOwn(g, 'seat') ? g.seat.n : 0; Paper.all.push(this);
     return new Proxy(this, { get: (t: any, k) => (k in t || typeof k === 'symbol' ? t[k] : ['step', 'frame', 'end', 'then', 'foes'].includes(k) ? undefined : (...a: unknown[]) => { t.told.push(`${String(k)} ${a.filter((x) => typeof x !== 'object' && typeof x !== 'function').join(' ')}`.trim()); return { done: true }; }) });
   }
+  /** A question stays until somebody answers it: `answer`. */
+  ask(text: string): { done: boolean; value: string | null } { this.told.push(`ask ${text}`); return (this.open = { done: false, value: null }); }
+  answer(id: string): boolean { const q = this.open; if (q) { q.value = id; q.done = true; this.open = null; } return !!q; }
+  private open: { done: boolean; value: string | null } | null = null;
   offer(_key: string, label: string): void { this.last = this.g.engine.tick; this.now = label; }
   private now: string | null = null;
   get offered(): string | null { return this.g.engine.tick - this.last < 2 ? this.now : null; }

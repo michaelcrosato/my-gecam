@@ -7,7 +7,9 @@ import { Vector3 } from 'three/webgpu';
 
 /** Things by a short word that means the same on every copy: 'p3'. */
 export interface Names { /** Null: only this copy knows it. */ of(thing: object): string | null; /** Undefined: there is none. */ get(word: string): unknown }
-/** What JSON can carry. A '$' in an object says that it stands for something else: a thing, a place, a map, a set, a number JSON has no word for, or '?', something that does not travel. */
+/** Sentences by the line they are and what stands in its blanks: whoever sits at the other copy may read them in another language. */
+export interface Words { /** Null: it is no line, and travels as it is. */ of(text: string): Plain | null; get(line: unknown): string }
+/** What JSON can carry. A '$' in an object says that it stands for something else: a thing, a place, a map, a set, a line of words, a number JSON has no word for, or '?', something that does not travel. */
 export type Plain = null | boolean | number | string | Plain[] | { [k: string]: Plain };
 /** A change: a new value as it is, `{ '=': value }` where it is a list or an object, or `{ '~': changes by key }` for what has changed inside. '#' is a new length, '-' the keys that are gone. */
 export type Change = null | boolean | number | string | { '=': Plain } | { '~'?: { [k: string]: Change }; '#'?: number; '-'?: string[] };
@@ -23,23 +25,23 @@ const near = (x: number): number => (Number.isInteger(x) ? x : Number(x.toFixed(
 export class Look {
   /** Objects it has seen the last time, and whether those were all there are. */
   seen = 0; full = true;
-  private readonly names: Names;
+  private readonly names: Names; private readonly words: Words['of'] | null;
   /** What the engine has returned to the game: places with all their rooms. They do not change, and the other copies have them. */
   private readonly skip: (o: object) => boolean;
   private way: object[] = [];
-  constructor(names: Names, skip: (o: object) => boolean = () => false) { this.names = names; this.skip = skip; }
+  constructor(names: Names, skip: (o: object) => boolean = () => false, words: Words['of'] | null = null) { this.names = names; this.skip = skip; this.words = words; }
   take(x: unknown): Plain | undefined { this.seen = 0; this.full = true; this.way.length = 0; return this.at(x, 0); }
   private at(x: unknown, deep: number): Plain | undefined {
-    if (typeof x === 'number') return Number.isFinite(x) ? near(x) : { $: 'n', v: String(x) }; if (x === null || typeof x === 'string' || typeof x === 'boolean') return x;
+    if (typeof x === 'number') return Number.isFinite(x) ? near(x) : { $: 'n', v: String(x) }; if (typeof x === 'string') { const l = this.words?.(x); return l ? { $: 'l', v: l } : x; } if (x === null || typeof x === 'boolean') return x;
     if (typeof x !== 'object' || ++this.seen > MOST) { if (typeof x === 'object') this.full = false; return undefined; }
     const v = x as any, word = this.names.of(v); if (word !== null) return { $: word }; if (v.isVector3) return { $: 'v', v: [near(v.x), near(v.y), near(v.z)] };
     if (deep > DEEP || this.skip(v) || this.way.includes(v)) return undefined; this.way.push(v);
     try {
-      if (Array.isArray(v)) return v.map((e) => this.at(e, deep + 1) ?? { $: '?' });
+      const at = (e: unknown): Plain => { const p = this.at(e, deep + 1); return p === undefined ? { $: '?' } : p; }; if (Array.isArray(v)) return v.map(at); // null is a value and travels
       if (v instanceof Map) { const l: Plain[] = []; for (const [k, e] of v) { const a = this.at(k, deep + 1), b = this.at(e, deep + 1); if (a === undefined || b === undefined) return undefined; l.push([a, b]); } return { $: 'm', v: l }; }
       if (v instanceof Set) { const l: Plain[] = []; for (const e of v) { const a = this.at(e, deep + 1); if (a === undefined) return undefined; l.push(a); } return { $: 's', v: l }; }
       if (!plain(v)) return undefined; const out: { [k: string]: Plain } = {};
-      for (const k of Object.keys(v)) { const d = Object.getOwnPropertyDescriptor(v, k)!; if (d.get || k === '$' || d.value === undefined || typeof d.value === 'function') continue; out[k] = this.at(d.value, deep + 1) ?? { $: '?' }; } // what is worked out from other values is worked out there as well
+      for (const k of Object.keys(v)) { const d = Object.getOwnPropertyDescriptor(v, k)!; if (d.get || k === '$' || d.value === undefined || typeof d.value === 'function') continue; out[k] = at(d.value); } // what is worked out from other values is worked out there as well
       return out;
     } finally { this.way.pop(); }
   }
@@ -56,8 +58,8 @@ export function changes(was: Plain | undefined, now: Plain): Change | undefined 
 
 /** Puts a change into the state of this copy. Lists, objects, maps and places stay the ones they are, because the game holds them in its functions. */
 export class Learn {
-  private readonly names: Names;
-  constructor(names: Names) { this.names = names; }
+  private readonly names: Names; private readonly words: Words['get'] | null;
+  constructor(names: Names, words: Words['get'] | null = null) { this.names = names; this.words = words; }
   /** What a value in a message stands for. */
   value(x: unknown): unknown { return this.made(x as Plain, undefined, 0); }
   into(state: object, c: unknown): void { if (isObject(c) && !('=' in c)) this.inside(state, c, 0); else if (isObject(c)) this.fill(state, c['='] as Plain, 0); }
@@ -75,7 +77,7 @@ export class Learn {
   private made(x: Plain, here: any, deep: number): unknown {
     if (!isObject(x) || deep > DEEP + 2) return isObject(x) ? null : x; const sign = (x as any)['$'] as unknown;
     if (typeof sign === 'string') {
-      const v = (x as any)['v']; if (sign === '?') return here ?? null; if (sign === 'n') return Number(v);
+      const v = (x as any)['v']; if (sign === '?') return here ?? null; if (sign === 'n') return Number(v); if (sign === 'l') return this.words ? this.words(v) : here ?? null;
       if (sign === 'v') { if (!Array.isArray(v) || !v.every(Number.isFinite)) return here ?? null; return here?.isVector3 ? here.set(v[0], v[1], v[2]) : new Vector3(v[0], v[1], v[2]); }
       if (sign === 'm') { const m = here instanceof Map ? here : new Map(); m.clear(); for (const e of Array.isArray(v) ? v : []) if (Array.isArray(e)) m.set(this.made(e[0], undefined, deep + 1), this.made(e[1], undefined, deep + 1)); return m; }
       if (sign === 's') { const s = here instanceof Set ? here : new Set(); s.clear(); for (const e of Array.isArray(v) ? v : []) s.add(this.made(e, undefined, deep + 1)); return s; }
