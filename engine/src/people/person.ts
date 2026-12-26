@@ -572,7 +572,7 @@ export class Person implements Contract {
   ride(on: Vehicle | Object3D | null, seat: 'driver' | 'passenger' | Object3D | [number, number, number] = 'driver'): Done {
     if (on === null) {
       const t = new Task(), { seat } = this; if (!seat) return FINISHED;
-      if (!this.alive) { this.seat = null; this.deed = null; this.steering = null; this.body.wheel = null; this.body.lean = [0, 0, 0]; this.limp = new Limp(this.body, this.g.world as World, new Vector3(), new Vector3(), null); this.fellAt.copy(this.position); return FINISHED; } // the dead fall to wherever somebody puts them
+      if (!this.alive) { this.pin(); this.seat = null; this.deed = null; this.steering = null; this.body.wheel = null; this.body.lean = [0, 0, 0]; this.limp = new Limp(this.body, this.g.world as World, new Vector3(), new Vector3(), null); this.fellAt.copy(this.position); return FINISHED; } // the dead fall to wherever somebody puts them
       this.stop(); this.g.after(this.rising + 0.05, () => t.end()); return t;
     }
     const car = (on as any)?.isObject3D ? null : (on as Vehicle), base = car ? car.object : (on as Object3D); if (!base?.isObject3D) fail('person.ride', 'there is nothing to get into', 'pass a vehicle from g.vehicles.add() or a three.js object.');

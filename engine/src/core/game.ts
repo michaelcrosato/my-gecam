@@ -132,7 +132,7 @@ export class GameRun implements Game {
     // The pictures are for those who sit here. Whoever has none looks through a camera without one.
     const here = this.apart ? this.seats.filter((s) => s.where === 'here') : [], panes: readonly Glass[] = here.length ? engine.divide(here.length) : []; for (const s of this.seats) s.g = several ? this.view(s, panes[here.indexOf(s)] ?? null) : this; this.fourth = here.length === 3 ? panes[3] ?? null : null;
     if (several && !this.apart) this.leash = engine.use('leash', new Leash(this), 8.5);
-    if (this.apart) { const all = <T extends object>(name: PartName): T => everyone<T>({ seats: () => this.seats.filter((s) => !s.gone), part: (s) => this.own<T>(s, name), as: (s, fn) => this.for(s, fn), crews: this.crews }); this.cams = all('cam'); this.uis = all('ui'); }
+    if (this.apart) { const all = <T extends object>(name: PartName): T => everyone<T>({ seats: () => this.seats.filter((s) => !s.gone), part: (s) => this.own<T>(s, name), as: (s, fn) => this.for(s, fn), until: (fn) => void this.engine.scripts.run(function* () { yield fn; }, 'a question to everybody'), crews: this.crews }); this.cams = all('cam'); this.uis = all('ui'); }
   }
   /** Keeps those who share a picture in it. */
   readonly leash: Leash | null = null;

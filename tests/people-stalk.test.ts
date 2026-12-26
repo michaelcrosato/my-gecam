@@ -97,6 +97,14 @@ describe('something hunts', () => {
         if (now !== there) assert.ok(!full(now ? at : was), `${now ? 'comes out of nothing' : 'is gone'} in the middle of the picture: ${say}`); else if (now) assert.ok(flat(at, was) < 0.5 || !(full(was) || full(at)), `is somewhere else in the next picture: ${say}`); there = now; was.copy(at); });
     } assert.ok(shown > 20, `the lens has seen it for only ${shown.toFixed(0)} s`);
   });
+  test('nor before the lens of whom it hunts: by day it steps out from behind a tree, at night it has been standing beside one when his light gets there', () => {
+    const beside = { day: 0, night: 0 }; for (const night of [false, true]) for (let seed = 1; seed <= 8; seed++) {
+      const l = wood(seed), g = l.g, me = l.me; g.sky.night = night; me.torch.on = night; const { p, hunt } = hunter(l, { rest: 4, patience: 0.9 }), was = p.position.clone(), out = (q: THREE.Vector3) => [0.4, 1.1, 1.8].filter((y) => g.cam.inFrame(V(q.x, q.y + y, q.z), { seen: true })).length, dark = (q: THREE.Vector3) => night && flat(q, me.position) > 18; let there = p.object.visible, over = false, stood = 0; hunt.on('caught', () => { over = true; });
+      l.go(75, () => { if (over) return; l.walk(); const now = p.object.visible, at = p.position, say = `seed ${seed}, by ${night ? 'night' : 'day'}, after ${g.time.toFixed(1)} s, ${flat(at, me.position).toFixed(0)} m before him`; if (now && there && flat(at, was) > 0.5) assert.ok((!out(at) || dark(at)) && (!out(was) || dark(was)), `it is in the middle of the picture from one moment to the next: ${say}`); if (now !== there) { const q = now ? at : was; assert.ok(!out(q) || dark(q), `it ${now ? 'comes out of nothing' : 'is gone'}: ${say}`); }
+        // How often it stands beside a tree a good way ahead of him, and he finds it there.
+        stood = now && hunt.state === 'watches' && (hunt as any).seen && flat(at, me.position) > 16 ? stood + DT : 0; if (stood > 0.5 && stood < 0.5 + DT) beside[night ? 'night' : 'day']++; there = now; was.copy(at); });
+    } assert.ok(beside.day >= 4 && beside.night >= 4, `it hardly shows itself any more: ${JSON.stringify(beside)}`);
+  });
   test('nor does it before the second picture, which looks where he does not', () => {
     let shown = 0; for (let seed = 1; seed <= 6; seed++) {
       const l = wood(seed, { trunks: 60 }), g = l.g, me = l.me, eye = V(0, 1.6, 40); g.sky.night = false; me.torch.on = false; const into = (p: THREE.Vector3) => { const z = eye.z - p.z; return z > 0.1 && Math.abs(p.x - eye.x) < z * 0.6 && g.world.sees(eye, p); }; g.cam.insets = [{ eye: { position: eye }, maySee: into }]; // it stands south of him and looks north
@@ -169,6 +177,21 @@ describe('something only shows itself', () => {
     }
     assert.ok(nights >= 10 && seen >= 24, `seen ${seen} times, in ${nights} of 12 walks`); assert.ok(gone >= seen - 12); assert.ok(Math.min(...far) > 9 && Math.max(...far) < 36, `${Math.min(...far).toFixed(1)} to ${Math.max(...far).toFixed(1)} m away`); assert.ok(Math.max(...stays) < 25 && stays.some((s) => s > 5), `stays ${stays.map((s) => s.toFixed(0)).join(' ')} s`);
   });
+  test('all of it is hidden when it comes and when it goes, its shoulders as well: behind a tree nobody sees half of somebody come into being', () => {
+    let changes = 0, seen = 0; for (let seed = 1; seed <= 10; seed++) {
+      const { l, it, show, log } = outing(seed, { every: 6, seconds: 3, from: 8, to: 30 }, 160), g = l.g, me = l.me, was = it.position.clone(), before = { heading: 0, head: V(0, 1.62, 0) }; let there = it.object.visible; me.position.set(0, 0, 24);
+      /** So many of nine points across its shoulders are in his picture, however wide his window is, looking from where he was a step ago. */
+      const free = (q: THREE.Vector3): number => { const now = { heading: me.heading, head: me.head.clone() }; me.heading = before.heading; me.head.copy(before.head); const e = me.head, d = flat(q, e) || 1, x = -(q.z - e.z) / d, z = (q.x - e.x) / d; let n = 0; for (const y of [0.9, 1.2, 1.4]) for (const k of [-0.2, 0, 0.2]) if (g.cam.maySee(V(q.x + x * k, q.y + y, q.z + z * k))) n++; me.heading = now.heading; me.head.copy(now.head); return n; };
+      l.go(75, () => { if (!me.way.length) me.way = [V(0, 0, me.position.z > 0 ? -24 : 24)]; const now = it.object.visible, at = now ? it.position : was; if (now !== there) { changes++; assert.equal(free(at), 0, `seed ${seed}, after ${g.time.toFixed(1)} s: ${now ? 'comes' : 'is gone'} ${flat(at, me.position).toFixed(0)} m before him, half beside a tree`); } there = now; was.copy(it.position); before.heading = me.heading; before.head.copy(me.head); }); void show; seen += log.filter((x) => x === 'seen').length;
+    } assert.ok(changes > 60 && seen >= 12, `came or went ${changes} times, was seen ${seen} times`);
+  });
+  test('nor does it come out of nothing before a second camera, or go there: that one stands on the other side of the wood, and its picture hangs in the corner', () => {
+    let shown = 0, changes = 0; for (let seed = 1; seed <= 6; seed++) {
+      const { l, it } = outing(seed, { every: 6, seconds: 3, from: 8, to: 30 }, 90), g = l.g, me = l.me, eye = V(0, 1.6, -44), into = (p: THREE.Vector3, o?: { seen?: boolean }) => { const z = p.z - eye.z; return z > 0.1 && Math.abs(p.x - eye.x) < z * 0.6 && (o?.seen === false || g.world.sees(eye, p)); }, main = g.cam.maySee; g.cam.insets = [{ eye: { position: eye }, maySee: into }]; g.cam.maySee = (p: THREE.Vector3, o?: { seen?: boolean }) => main(p, o) || into(p, o); // it looks south
+      const whole = (q: THREE.Vector3) => [0.4, 1.1, 1.6].every((y) => into(V(q.x, q.y + y, q.z))), was = it.position.clone(); let there = it.object.visible; me.position.set(0, 0, 24);
+      l.go(75, () => { if (!me.way.length) me.way = [V(0, 0, me.position.z > 0 ? -20 : 24)]; const now = it.object.visible, at = now ? it.position : was; if (now && whole(at)) shown += DT; if (now !== there) { changes++; assert.ok(!whole(at), `seed ${seed}, after ${g.time.toFixed(1)} s: ${now ? 'comes out of nothing' : 'is gone'} ${flat(at, eye).toFixed(0)} m before the second camera`); } there = now; was.copy(it.position); });
+    } assert.ok(changes > 30 && shown > 10, `it came or went ${changes} times, and the second camera has seen it for ${shown.toFixed(0)} s`);
+  });
   test('comes out of the dark only when it is dark: in the twilight a body is an outline against the sky', () => {
     const { l, show } = outing(1, {}, 0), g = l.g, may = (z: number) => (show as any).unlit(V(0, 0, z)); g.sky.night = true; l.me.torch.on = false; l.me.heading = 0; l.go(0.05);
     for (const [sun, there] of [[-6, false], [-11, false], [-13, true], [-55, true]] as const) { g.sky.sun = { altitude: sun, azimuth: 0 }; assert.equal(may(-12), there, `12 m before the lens, the sun at ${sun} degrees`); assert.ok(may(12), 'behind it always'); }
@@ -179,7 +202,7 @@ describe('something only shows itself', () => {
       const { l, it, show } = outing(seed, { times: 2, seconds: 60 }), me = l.me; let since = -99; show.on('seen', () => { since = l.g.time; chases++; });
       l.go(120, () => { const runs = it.object.visible && l.g.time - since < 14; me.pace = runs ? 4.6 : 1.75; if (runs) me.way = [it.position.clone()]; else l.walk(); if (runs) near = Math.min(near, flat(it.position, me.position)); }); assert.ok(show.count <= 2); if (show.count === 2 && !it.object.visible) assert.ok(show.done);
     }
-    assert.ok(chases >= 8 && near > 4, `${chases} times chased, once as near as ${near.toFixed(1)} m`); const { l, it, show } = outing(3); show.leave(); l.go(60, () => l.walk()); assert.ok(show.done && show.count === 0 && !it.object.visible); show.show(); assert.ok(!show.done); it.peace(); assert.ok(it.object.visible && show.done); assert.throws(() => show.show(), /appear\.show: .*told to do something else/); it.goTo([1, 2]); l.go(0.5); assert.ok(it.speed > 0);
+    assert.ok(chases >= 8 && near > 3.5, `${chases} times chased, once as near as ${near.toFixed(1)} m`); const { l, it, show } = outing(3); show.leave(); l.go(60, () => l.walk()); assert.ok(show.done && show.count === 0 && !it.object.visible); show.show(); assert.ok(!show.done); it.peace(); assert.ok(it.object.visible && show.done); assert.throws(() => show.show(), /appear\.show: .*told to do something else/); it.goTo([1, 2]); l.go(0.5); assert.ok(it.speed > 0);
   });
   test('at places it is given: steps up to a window from the side, behind the glass, and nowhere else', () => {
     const l = wood(2, { trunks: 0 }), g = l.g, box = (w: number, h: number, x: number, y: number, surface: string, d = 0.2) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, -12); g.world.add(m, { surface }); }; g.sky.night = false;

@@ -3,7 +3,7 @@ import type { Route } from '../contract.ts';
 import { fail, options } from '../core/errors.ts';
 import type { Random } from '../core/random.ts';
 import type { Car } from './car.ts';
-import { onPicture } from './crew.ts';
+import { onPicture, onSecond } from './crew.ts';
 import { Follow, onLine } from './drivers.ts';
 import type { RoadVehicle, Vehicles } from './index.ts';
 import { Line } from './line.ts';
@@ -48,6 +48,7 @@ export class Traffic {
     if (!l.closed && (d < 5 || d > l.length - 5)) return false; if (Math.abs(l.ahead(near, d)) < 45 || (this.where.length > 1 && this.where.some((n) => Math.abs(l.ahead(n, d)) < 45))) return false;
     // Room to everybody who is on the road already, driven or not: 60 m in front of them, 30 m behind.
     for (const o of this.v.all as Car[]) { if (o === car || o.gone) continue; const q = onLine(o, l, now); if (Math.abs(q.side) > l.half + 1.5 || Math.abs(q.high) > 3 || Math.abs(q.side - side) > 2.6) continue; const g = l.ahead(q.d, d) * (against ? -1 : 1), traffic = o.rail !== null || this.cars.includes(o); if (traffic ? Math.abs(g) < 26 : g > -30 - o.half[2] && g < 60 + o.half[2]) return false; }
+    l.at(d, side); if (!this.first && onSecond(this.v.g, AT.set(l.x, l.y, l.z), CLOSE)) return false; // far from him who plays, but a second camera looks there
     const lane = lanes.length > 1 ? lanes.indexOf(i) / (lanes.length - 1) : 0.5, rank = this.oncoming === 'left' ? 1 - lane : lane; // slower ones keep to the outside
     const speed = (this.kmh / 3.6) * (0.84 + 0.3 * rank + r.bell(0.06)); let c = car;
     if (!c) { c = this.v.make(r.pick(this.ids), { at: [0, 0, 0], facing: 0, extra: true }); this.cars.push(c); }
@@ -107,7 +108,7 @@ export class Traffic {
       if (here || far) { if ((this.shown += 0.1) > 15 && this.shown < 15.15) this.v.g.log('traffic: this road ends in front of the camera, where no car may appear or vanish, so they stop there and hardly any new ones come. Film from further away, look the other way, or build a longer road.'); } else if (this.shown < 15) this.shown = 0; }
     // The player is somewhere else all of a sudden: a cut. Everybody stands around him anew, not in one crowd where the road comes into reach.
     const some = this.clear ? Math.round((want * (Math.max(0, near - a - this.clear) + Math.max(0, b - near - this.clear))) / Math.max(1, b - a)) : want; let left = some; // as many as belong on what is not kept empty
-    if (Math.abs(jump) > 400) for (const c of [...this.cars]) { if (c.gone || c.dents.length) continue; if (others.length && this.within(others, onLine(c, l, now).d)) { left--; continue; } if (left-- <= 0) { c.remove(); continue; } for (let i = 0; i < 30; i++) { const d = near + r.range(-this.behind, this.ahead) * 0.96; if (Math.abs(d - near) > Math.max(120, this.clear) && (l.closed || (d > a && d < b)) && this.spawn(c, l.wrap(d), near)) break; } }
+    if (Math.abs(jump) > 400) for (const c of [...this.cars]) { if (c.gone || c.dents.length) continue; if (onSecond(this.v.g, c.position, CLOSE)) { left--; continue; } if (others.length && this.within(others, onLine(c, l, now).d)) { left--; continue; } if (left-- <= 0) { c.remove(); continue; } for (let i = 0; i < 30; i++) { const d = near + r.range(-this.behind, this.ahead) * 0.96; if (Math.abs(d - near) > Math.max(120, this.clear) && (l.closed || (d > a && d < b)) && this.spawn(c, l.wrap(d), near)) break; } }
     this.queue(now);
     if (this.first) { this.first = false; for (const c of this.v.all as Car[]) this.put.set(c, c.moved); const free = this.clear; for (let i = 0, tries = 0; i < some && tries < want * 40; tries++) { const n = others.length ? W[tries % W.length]! : near, [a, b] = this.stretch(n), d = open ? r.range(a, b) : n + r.range(-this.behind, this.ahead) * 0.96; if (free && W.some((q) => Math.abs(q === n ? d - n : l.ahead(q, d)) < free)) continue; if (this.spawn(null, open ? d : l.wrap(d), n)) i++; } return; }
     for (const c of this.cars) {
@@ -115,7 +116,7 @@ export class Traffic {
       // At the end of a road with two ends: gone, unless somebody would see it. The next one comes in at the beginning.
       const f = c.driver, left = !open || !(f instanceof Follow) ? 1e9 : f.against ? q.d : l.length - q.d; if ((left < 9 || (left < 24 && Math.abs(c.speed) < 0.5)) && !onPicture(this.v.g, c.position, CLOSE)) { c.remove(); continue; }
       // Out of the window, or wrecked and long out of sight: it comes back at the far end as somebody else.
-      if (!this.within(W, q.d) || (c.wrecked && away > 260)) { const front = g < 0 || c.wrecked ? this.ahead * r.range(0.86, 1) : -this.behind * r.range(0.86, 1); if (c.dents.length) { if (away > 200) c.remove(); } else if (this.cars.length > want + 1) c.remove(); else if (open) this.enter(c, near); else this.spawn(c, l.wrap(near + front), near); }
+      if ((!this.within(W, q.d) || (c.wrecked && away > 260)) && !onSecond(this.v.g, c.position, CLOSE)) { const front = g < 0 || c.wrecked ? this.ahead * r.range(0.86, 1) : -this.behind * r.range(0.86, 1); if (c.dents.length) { if (away > 200) c.remove(); } else if (this.cars.length > want + 1) c.remove(); else if (open) this.enter(c, near); else this.spawn(c, l.wrap(near + front), near); }
       else if (c.rail && away < 210) { c.loose(); } else if (!c.rail && away > 330 && !c.dents.length && c.driver instanceof Follow && Math.abs(q.side - l.lane(l.laneOf(q.side))) < 0.35 && Math.abs(c.speed) > 4) { const f = c.driver, side = q.side, pace = c.speed; f.rolling = pace; c.rail = { hold: (x, dt) => this.slide(x, dt, f, f.against ? -1 : 1, side, pace) }; }
     }
     for (let i = this.cars.length - 1; i >= 0; i--) if (this.cars[i].gone) this.cars.splice(i, 1);
