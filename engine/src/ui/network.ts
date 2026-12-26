@@ -1,3 +1,4 @@
+import { show, tongue } from '../core/tongue.ts';
 import { type Board, type BoardRow, type Flag, type Room, speedOf } from './board.ts';
 import { type GaugeSpec, type Reading, twoSides } from './gauges.ts';
 import { fit, type Ink, shadowText, W, write } from './lettering.ts';
@@ -28,7 +29,9 @@ function box(c: Ink, x: number, y: number, w: number, h: number, fill: string | 
 }
 
 export const ordinal = (n: number): string => n + (n % 100 > 10 && n % 100 < 14 ? 'TH' : ['TH', 'ST', 'ND', 'RD'][n % 10] ?? 'TH');
-/** What stands under the lap: how many are left, or what the flag means. The lap being driven still counts as one to go. */
+/** 1ST and 2ND in English; what other languages write there is in their list. */
+const nth = (n: number): string => tongue.say('engine.race.place', { place: n }) ?? ordinal(n);
+/** What stands under the lap, in English: how many are left, or what the flag means. The lap being driven still counts as one to go. */
 export function lapLine(b: Board): { text: string; flag?: keyof typeof FLAGS } | null {
   const f = cloth(b.flag), left = Array.isArray(b.lap) ? Math.min(b.lap[1], b.lap[1] - b.lap[0] + 1) : null;
   if (f === 'chequered') return { text: 'FINISH', flag: f }; if (f === 'red') return { text: 'RED FLAG', flag: f }; if (f === 'yellow') return { text: 'CAUTION', flag: f };
@@ -41,19 +44,19 @@ export interface Placed { left: number; right: number; /** How far the two colum
 export function paintNetwork(c: Ink, b: Board, rows: readonly BoardRow[], { from: edge, to: far, left, right, foot, end, dark }: Room): Placed {
   const SIDE = edge + 2, END = far - 2; let y = left, z = right, from = SIDE, to = END;
   const wide = (x: number): void => { from = Math.max(from, SIDE + x); };
-  if (b.replay) { if (!dark) write(c, 'REPLAY', SIDE, y + 35, { size: 46, face, color: YELLOW }); return { left: y + 46, right: z, from: SIDE + 126, to }; }
-  if (b.lap !== undefined) { wide(write(c, typeof b.lap === 'string' ? b.lap.toUpperCase() : `LAP ${b.lap[0]}`, SIDE, y + 30, { size: 42, face, color: YELLOW })); y += 38; }
-  const line = lapLine(b);
+  if (b.replay) { if (!dark) write(c, show('race', 'REPLAY'), SIDE, y + 35, { size: 46, face, color: YELLOW }); return { left: y + 46, right: z, from: SIDE + 126, to }; }
+  if (b.lap !== undefined) { wide(write(c, typeof b.lap === 'string' ? tongue.upper(b.lap) : show('race', `LAP ${b.lap[0]}`), SIDE, y + 30, { size: 42, face, color: YELLOW })); y += 38; }
+  const told = lapLine(b), line = told && { ...told, text: show('race', told.text) };
   if (line?.flag) {
     const f = FLAGS[line.flag], w = fit(c, line.text, face, 28, 200, { track: 0.02, word: 0.1 }).width + 64;
     c.fillStyle = '#050507'; c.fillRect(SIDE + 4, y + 5, w, 32); c.fillStyle = '#17171c'; c.fillRect(SIDE, y, 46, 32); c.fillStyle = line.flag === 'chequered' ? '#17171c' : f.cloth; c.fillRect(SIDE + 46, y, w - 46, 32);
     paintFlag(c, line.flag, SIDE + 7, y + 5, 32); write(c, line.text, SIDE + 55, y + 26, { size: 28, face, color: f.ink, edge: 'none' }); wide(w + 6); y += 42;
   } else if (line) { wide(write(c, line.text, SIDE, y + 21, { size: 29, face, color: WHITE })); y += 31; }
   if (b.position !== undefined) {
-    const own = typeof b.position === 'string', w = write(c, own ? String(b.position).toUpperCase() : ordinal(+b.position[0]), SIDE, y + 36, { size: 48, face, color: WHITE });
-    wide(w + (own ? 0 : write(c, `OF ${b.position[1]}`, SIDE + w + 8, y + 36, { size: 25, face, color: YELLOW }) + 8)); y += 46;
+    const own = typeof b.position === 'string', w = write(c, own ? tongue.upper(String(b.position)) : nth(+b.position[0]), SIDE, y + 36, { size: 48, face, color: WHITE });
+    wide(w + (own ? 0 : write(c, show('race', `OF ${b.position[1]}`), SIDE + w + 8, y + 36, { size: 25, face, color: YELLOW }) + 8)); y += 46;
   }
-  if (b.time !== undefined) { const w = write(c, 'TIME', SIDE, y + 21, { size: 25, face, color: YELLOW }); wide(w + 8 + write(c, b.time, SIDE + w + 8, y + 21, { size: 29, face, color: WHITE })); y += 31; }
+  if (b.time !== undefined) { const w = write(c, show('race', 'TIME'), SIDE, y + 21, { size: 25, face, color: YELLOW }); wide(w + 8 + write(c, b.time, SIDE + w + 8, y + 21, { size: 29, face, color: WHITE })); y += 31; }
   if (rows.length) {
     const numbers = rows.some((r) => r.number !== undefined), gaps = rows.some((r) => r.gap), h = 27, w = 40 + (numbers ? 36 : 0) + 112 + (gaps ? 62 : 0), x = END - w, jump = (i: number): number => (i > 0 && typeof rows[i].place === 'number' && typeof rows[i - 1].place === 'number' && +rows[i].place - +rows[i - 1].place > 1 ? 1 : 0), high = rows.length * h + 9 + rows.reduce((n, _, i) => n + jump(i) * 6, 0);
     c.fillStyle = 'rgba(12,25,82,.74)'; c.fillRect(x, z, w, high); c.fillStyle = YELLOW; c.fillRect(x, z, w, 4);
@@ -64,7 +67,7 @@ export function paintNetwork(c: Ink, b: Board, rows: readonly BoardRow[], { from
       // Long names get narrower letters, never lower ones: every line of the list is equally high.
       const put = (t: string, px: number, color: string, right: boolean, room: number): void => { const f = fit(c, t, face, 26, room, { min: 26, track: 0.02, word: 0.1 }); c.textAlign = 'left'; shadowText(c, t, right ? px - f.width : px, at + 21.5, r.you ? BLACK : color, r.you ? 0 : 3, f.squeeze); };
       put(String(r.place), x + 33, WHITE, true, 28); if (r.number !== undefined) put(String(r.number), x + 67, YELLOW, true, 30);
-      put(r.name.toUpperCase(), x + (numbers ? 77 : 43), WHITE, false, 104); if (r.gap) put(r.gap, END - 8, YELLOW, true, 58);
+      put(tongue.upper(r.name), x + (numbers ? 77 : 43), WHITE, false, 104); if (r.gap) put(r.gap, END - 8, YELLOW, true, 58);
       at += h;
     });
     z += high + 10; to = Math.min(to, x);
@@ -80,7 +83,7 @@ export function paintNetwork(c: Ink, b: Board, rows: readonly BoardRow[], { from
 export function letters(station: string): [string, string] { const [first, ...rest] = station.trim().toUpperCase().split(/\s+/); return first ? [first, rest.join(' ') || 'SPORTS'] : ['LIVE', '']; }
 /** The network's sign in the corner, there all the time. `y` is the line it stands on, `end` its right end. */
 export function paintBug(c: Ink, station: string, y: number, end: number): void {
-  const [a, b] = letters(station);
+  const [sign, more] = letters(station), a = station ? sign : show('engine', sign), b = more === 'SPORTS' ? show('engine', more) : more;
   c.save(); c.globalAlpha = 0.88;
   const w = b ? write(c, b, end, y, { size: 27, face, color: YELLOW, align: 'right', width: 150 }) + 7 : 0;
   write(c, a, end - w, y, { size: 27, face, color: WHITE, align: 'right', width: 150 });
@@ -89,18 +92,18 @@ export function paintBug(c: Ink, station: string, y: number, end: number): void 
 
 /** A name over the lower third, `w` wide from `x`. '#43 Dale Rainey' puts the car's number in a box of its own. Says how far it reaches and how narrow its letters got. */
 export function paintLowerThird(c: Ink, title: string, sub: string, station: string, x: number, w: number): { x0: number; x1: number; squeeze: number } {
-  const m = /^#\s?(\S{1,3})\s+(.+)$/.exec(title), y = 338, h = sub ? 86 : 60, a = m ? 98 : 0, [net] = letters(station), room = w - a - 32, sign = station ? net : '', name = (m ? m[2] : title).toUpperCase();
+  const m = /^#\s?(\S{1,3})\s+(.+)$/.exec(title), y = 338, h = sub ? 86 : 60, a = m ? 98 : 0, [net] = letters(station), room = w - a - 32, sign = station ? net : '', name = tongue.upper(m ? m[2] : title), low = tongue.upper(sub);
   box(c, x, y, w, h, null);
   if (m) { c.fillStyle = YELLOW; c.fillRect(x, y, a - 8, h); write(c, m[1], x + (a - 8) / 2, y + h / 2 + 21, { size: 60, face, color: BLACK, align: 'center', width: a - 20, edge: 'none' }); }
   write(c, name, x + a + 16, y + (sub ? 44 : 43), { size: 44, face, color: YELLOW, width: room });
-  let free = room; if (sub) { const n = sign ? write(c, sign, x + w - 14, y + 74, { size: 24, face, color: YELLOW, align: 'right' }) : 0; free = room - n - 14; write(c, sub.toUpperCase(), x + a + 16, y + 74, { size: 28, face, color: WHITE, width: free }); }
+  let free = room; if (sub) { const n = sign ? write(c, sign, x + w - 14, y + 74, { size: 24, face, color: YELLOW, align: 'right' }) : 0; free = room - n - 14; write(c, low, x + a + 16, y + 74, { size: 28, face, color: WHITE, width: free }); }
   const narrow = (t: string, size: number, wide: number): number => (t ? fit(c, t, face, size, wide, { min: size * 0.7, track: 0.02, word: 0.1 }).squeeze : 1);
-  return { x0: x, x1: x + w + 6, squeeze: Math.min(narrow(name, 44, room), narrow(sub.toUpperCase(), 28, free)) };
+  return { x0: x, x1: x + w + 6, squeeze: Math.min(narrow(name, 44, room), narrow(low, 28, free)) };
 }
 
 /** One reading in the network's hand: TIRES and a bar, FUEL 9, GAP with two sides. Returns its width; without ink it only measures, with the pen `m`. */
 export function paintReading(m: Ink, c: Ink | null, g: GaugeSpec, r: Reading, x: number, y: number, dark: boolean): number {
-  const label = (g.label ?? g.id).toUpperCase(), text = r.text.toUpperCase(), size = (t: string, s: number, room: number): number => (t ? fit(m, t, face, s, room, { min: s * 0.7, track: 0.02, word: 0.1 }).width : 0);
+  const label = tongue.upper(g.label ?? show('gauge_label', g.id)), text = tongue.upper(r.text), size = (t: string, s: number, room: number): number => (t ? fit(m, t, face, s, room, { min: s * 0.7, track: 0.02, word: 0.1 }).width : 0);
   m.save(); const at = label ? Math.max(62, size(label, 25, 90) + 10) : 2, all = at + (r.share === null ? size(text, 28, W) + 4 : r.mid !== null ? 134 : 90), wide = all + (r.jump ? size(r.jump.text, 28, 130) + 12 : 0); m.restore();
   if (!c) return wide;
   if (label) write(c, label, x, y + 20, { size: 25, face, color: r.hot && dark ? RED : YELLOW, width: 90 });

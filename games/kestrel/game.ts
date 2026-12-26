@@ -100,6 +100,13 @@ export default game({
     camera: { type: 'button', pad: null, keys: null, label: 'Camera' },
   },
   assets: ['woman_brown_jacket', 'man_denim_cap', 'man_heavy_coat', 'woman_long_cardigan'],
+  words: {
+    brief: 'A documentary film of 1988, slow, warm and a little sad: a bush pilot in Alaska flies the mail to a village in which one person is left. The player is Walt Brannick, a man of about sixty who has done this for twenty-six years. He says little and says it dryly; he calls his aircraft "she" and "girl". '
+      + 'Nora is the film-maker and asks questions over the intercom. June, Gus and Roy live at the airstrips on the way and know Walt well. Ada is the postmistress of Kestrel and its last inhabitant. They love each other and have never said so: the last letter in the bag is from Walt to her and says that there is room at his place. Nobody mentions love; it has to stay between the lines. '
+      + '"Just Ada, now", "Then it isn\'t heavy" and "Just open it" carry the story and must stay as plain as they are. "Didn\'t even wake the mail" is his joke about a soft landing. The narrator speaks like an old nature film. A bar here is a bank of gravel in a river, never a pub; a strip is a landing strip.',
+    names: ['Walt', 'Brannick', 'Nora', 'June', 'Halvorsen', 'Gus', 'Tolliver', 'Roy', 'Pruitt', 'Ada', 'Lindqvist', 'Kestrel', 'Loon Lake', 'Barrier Bar', 'Sourdough Ledge', 'Merrill Camp', 'Alaska'],
+    notes: { 'Carb heat': 'warm air for the carburettor, which melts the ice in it', 'Next scene': 'skips what is being said' },
+  },
 
   build(g) {
     const land = g.place.wilderness({

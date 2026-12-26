@@ -1,6 +1,7 @@
 import type { GameSpec } from './contract.ts';
 import type { AssetSource, LibraryItem } from './core/assets.ts';
 import { type Scene, Session } from './core/session.ts';
+import { show, tongue } from './core/tongue.ts';
 import { waysOf } from './core/together.ts';
 import { playRound } from './hub/play.ts';
 import type { HubClient, RoundInfo } from './hub/round.ts';
@@ -11,10 +12,11 @@ declare const gcPack: undefined | { names: string[]; bytes(n: string, keep?: boo
 /** The page behind every game: finds its assets, opens the session, and hands the tools a way in. */
 export async function boot(spec: GameSpec<any>): Promise<void> {
   const tools = (globalThis as any).__gecamTools as undefined | { library: string; preload: string[]; quality?: 'high' | 'low'; args?: Record<string, string>; together?: string; keys?: boolean; /** As a player's window shows it: the picture runs on to its very edge. */ whole?: boolean };
+  tongue.begin(); tongue.watch = !!tools; // before anything is shown or measured
   const stage = document.createElement('div'), canvas = document.createElement('canvas');
   stage.id = 'stage'; canvas.id = 'picture'; canvas.width = innerWidth; canvas.height = innerHeight;
   stage.append(canvas); document.body.append(stage);
-  if (!document.title) document.title = spec.title;
+  if (!document.title || tongue.lang !== tongue.own) document.title = show('title', spec.title);
   // Opened by 52in1 for a round: the page's head has asked for its welcome already, whatever is still loading (tools/lib/head.mjs).
   const hub = (globalThis as any).AIHub as HubClient | undefined, round = !tools && hub?.active ? ((globalThis as any).gcRound as Promise<RoundInfo | null> | undefined) : undefined;
   try {
@@ -34,7 +36,10 @@ export async function boot(spec: GameSpec<any>): Promise<void> {
     a.clips = screens.reel.names; a.play = (name) => screens.play(name); for (const q of asked) await a.play(q.name).then(q.done, q.failed);
   } catch (e) {
     if (round) hub!.fail(String((e as Error)?.message ?? e).split('\n')[0]!.slice(0, 300)); // the others need not wait for this one
-    if (e instanceof NoWebGpu) { document.body.innerHTML = `<main style="position:fixed;inset:0;display:grid;place-content:center;gap:1em;padding:8vw;background:#000;color:#ddd;font:600 clamp(18px,3vmin,40px)/1.4 system-ui;text-align:center"><p>${e.message}</p><p style="font-weight:400;opacity:.75">Please open this game in a current version of Chrome, on a computer with a graphics card or a recent phone.</p></main>`; return; }
+    if (e instanceof NoWebGpu) {
+      document.body.innerHTML = `<main style="position:fixed;inset:0;display:grid;place-content:center;gap:1em;padding:8vw;background:#000;color:#ddd;font:600 clamp(18px,3vmin,40px)/1.4 system-ui;text-align:center" dir="${tongue.dir}"><p></p><p style="font-weight:400;opacity:.75"></p></main>`;
+      const [why, how] = document.querySelectorAll('main p'); why!.textContent = show('engine', e.message); how!.textContent = show('engine', 'Please open this game in a current version of Chrome, on a computer with a graphics card or a recent phone.'); return;
+    }
     throw e;
   }
 }
@@ -67,6 +72,8 @@ function hook(s: Session): void {
   const { args = {}, together = null, keys = false } = (globalThis as any).__gecamTools ?? {};
   s.replays = false; s.asPlayer = true; s.args = args;
   let tail = 60; const spent = { step: 0, draw: 0 };
+  /** Texts that were shown and stand in no line of the page: nobody could translate them. No results are shown here, so theirs are asked for. */
+  const unlisted = () => { const o = s.run.over; if (o) { if (o.title) show('end_title', o.title); for (const l of o.lines ?? []) show('end_line', String(l)); for (const p of o.players ?? []) show('who', p.name); } return [...tongue.missing.values()]; };
   /** What the packer tells 52in1: which buttons the game reads, whether somebody else films the player, whether he drives, what it does with a DualSense. */
   const about = () => { const i = s.input as any, p = (s.run as any).made?.get('player'); return { standing: s.run.stands, asked: [...i.asked, ...(p?.usables?.length ? ['interact'] : [])].filter((a: string) => !/^ui[A-Z]/.test(a)), filmed: !!p?.filmed, rides: !!p?.vehicle, extras: [...(i.extras ?? [])] }; };
   (globalThis as any).gecam = {
@@ -95,7 +102,7 @@ function hook(s: Session): void {
       }
       return this.status();
     },
-    status: () => ({ where: s.run.over ? [] : s.report(), seed: s.run.seed, time: +s.run.time.toFixed(2), over: s.run.over, phase: s.phase, journal: s.run.journal, notes: [...s.run.notes], used: [...s.assets.used], open: [...s.assets.open], points: s.run.points, /** Seconds since the autopilot's man last got a metre further. */ stands: s.stands, moon: (s.run as any).sky?.moonlight, dropped: s.run.dropped, parts: s.run.parts, timings: s.engine.gpu.timings, /** Milliseconds of processor for each sixtieth of a second: the step, and its share of a picture. */ cpu: spent.step + (spent.draw * s.engine.view.model.rate) / 60, rays: s.engine.rays.stats, ...about(), trial: s.trial && { id: s.trial.id, score: s.trial.score, target: s.trial.target, label: s.trial.label, over: s.trial.over } }),
+    status: () => ({ where: s.run.over ? [] : s.report(), seed: s.run.seed, time: +s.run.time.toFixed(2), over: s.run.over, phase: s.phase, journal: s.run.journal, notes: [...s.run.notes], used: [...s.assets.used], open: [...s.assets.open], points: s.run.points, /** Seconds since the autopilot's man last got a metre further. */ stands: s.stands, moon: (s.run as any).sky?.moonlight, dropped: s.run.dropped, parts: s.run.parts, timings: s.engine.gpu.timings, /** Milliseconds of processor for each sixtieth of a second: the step, and its share of a picture. */ cpu: spent.step + (spent.draw * s.engine.view.model.rate) / 60, rays: s.engine.rays.stats, ...about(), trial: s.trial && { id: s.trial.id, score: s.trial.score, target: s.trial.target, label: s.trial.label, over: s.trial.over } , unlisted: unlisted() }),
     /** The game's own description, as far as it is words and numbers: for the head of its page. */
     spec: () => JSON.parse(JSON.stringify(s.spec)),
     /** A challenge from its beginning to its end, without pictures: by the autopilot, or by somebody who does nothing (null) or holds one thing down all the time, [action, how far]. */

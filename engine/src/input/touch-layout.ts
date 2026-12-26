@@ -31,8 +31,20 @@ const WIDE: Fan = [[0, 0, 1], [-2.05, 0.45, 0.72], [-1.5, -1.45, 0.72], [0.3, -2
 /** Portrait leaves the left half to the stick, so the last two go below instead of further in. */
 const TALL: Fan = [[0, 0, 1], [-2.05, 0.45, 0.72], [-1.5, -1.45, 0.72], [0.3, -2.05, 0.72], [-1.25, 2.1, 0.66], [0.5, 2.05, 0.66]];
 
-/** `aspect`: the picture keeps this shape, 4 / 3 as it was, instead of filling the screen. */
-export function touchLayout(width: number, height: number, safe: Insets = { top: 0, right: 0, bottom: 0, left: 0 }, buttons = 1, aspect?: number): TouchLayout {
+/** What 52in1 lays over the top right corner of the window while a round with so many players runs, and takes the taps of; after .session-board in its assets/css/session.css. */
+export const scoresOf = (width: number, players: number): { w: number; h: number } => (players > 0 ? { w: Math.max(176, Math.min(288, 0.45 * width)), h: 29 + 23.2 * players } : { w: 0, h: 0 });
+/** `aspect`: the picture keeps this shape, 4 / 3 as it was, instead of filling the screen. `scores`: so many players stand in 52in1's scores, and the small buttons leave that corner. */
+export function touchLayout(width: number, height: number, safe: Insets = { top: 0, right: 0, bottom: 0, left: 0 }, buttons = 1, aspect?: number, scores = 0): TouchLayout {
+  const l = laid(width, height, safe, buttons, aspect); if (!(scores > 0)) return l; const s = scoresOf(width, scores), over = !aspect && l.kind === 'portrait';
+  return { ...l, corner: aside(l, width, safe, s), inset: over ? { ...l.inset, top: Math.max(l.inset.top, s.h - 6) } : l.inset }; // on a narrow picture nothing much fits beside the scores: what is written begins right below them, some air of its own comes on top
+}
+/** The small buttons out of the scores' way: held sideways they all go to the left edge, one under the other above the stick; upright they are there already and move closer together where it is narrow. */
+function aside(l: TouchLayout, width: number, safe: Insets, scores: { w: number; h: number }): Spot[] {
+  const { y: row, r } = l.corner[0]!, x = safe.left + 8 + r, y = safe.top + 8 + r;
+  if (l.kind === 'portrait') { const pitch = Math.max(2 * r, Math.min(52, (width - scores.w - x - r) / 2)); return row - r > scores.h ? l.corner : l.corner.map((c, i) => ({ ...c, x: x + i * pitch })); }
+  const pitch = Math.max(2 * r, Math.min(50, (l.stick.y - l.stick.r - 4 - r - y) / 2)); return l.corner.map((_, i) => ({ x, y: y + i * pitch, r }));
+}
+function laid(width: number, height: number, safe: Insets, buttons: number, aspect?: number): TouchLayout {
   needNumber('Screen width', width, 200, 10000, ' CSS px'); needNumber('Screen height', height, 200, 10000, ' CSS px');
   if (buttons < 0 || buttons > MAX_BUTTONS) throw new InputError(`${buttons} touch buttons do not fit under one thumb.`, `Keep ${MAX_BUTTONS} or fewer. Show the rest only when they matter with prompts.offer(), or let an assist do them.`);
   let u = Math.max(34, Math.min(52, Math.min(width, height) * 0.108)); // main button radius: 42 px on a phone, at least 11 mm across

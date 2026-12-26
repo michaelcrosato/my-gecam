@@ -46,7 +46,7 @@ export class Reader {
     return { get done() { return n.done; } };
   }
   /** On the title screen nobody waits for the slow readers. */
-  private time(n: Reading): number { const s = sheetTime(n.pages[n.at]); return this.g.demo ? Math.min(5, s) : s; }
+  private time(n: Reading): number { const p = n.pages[n.at], s = p.time ?? sheetTime(p); return this.g.demo ? Math.min(5, s) : s; }
   private say(): void { const n = this.now!; if (!this.g.demo) this.hud.reads(n.at + 1, n.pages.length); }
 
   /** The next sheet, the one before, or away with it after the last. */

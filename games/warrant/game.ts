@@ -27,10 +27,17 @@ export default game({
     'Not everybody in there is armed. Shoot somebody who is not, or who has given up, and your career is over.',
     'Two hits and you are down. Twelve rounds, no more. Your torch gives you away: {light}.',
   ],
+  words: {
+    brief: 'The tape of a police camera, Baltimore, February 1996: a search of a dark house at night. Serious, terse, like a documentary; no jokes. The player is a police officer, a man in his fifties without a name, called "You" in the captions; on the radio he is "Fourteen", the number of his unit. '
+      + 'Ruiz is his partner, a man: calm, short sentences, on familiar terms with him. Dwyer is an officer outside. The dispatcher, a woman, speaks in the clipped way of police radio. Everybody else is a suspect in the house; Denise is the caller who hides there. What is shouted at them is what the police of the country really shouts. '
+      + '"Rounds" are bullets, "in cuffs" is arrested. "Nobody will ever ask to see this tape" is praise: nothing went wrong. "The deck ran on for another forty minutes" is bleak: the recorder on his belt went on after he had been shot. Two can play: then they are Hardy and Keane, both men, and Ruiz is with them.',
+    names: ['Hardy', 'Keane', 'Ruiz', 'Dwyer', 'Rose', 'Dale', 'Kurt', 'Marcus', 'Tina', 'Eddie', 'Denise', 'Baltimore'],
+    notes: { Shout: 'a verb: he shouts an order at the people in the room', 'What is left': 'it shows which rooms have not been searched yet', landing: 'the space at the top of the stairs', You: 'the player himself, who speaks' },
+  },
   // with friends on 52in1, and on its title screen
   hub: {
     about: 'A warrant for a row house in Baltimore, seen through the camera on your vest. Shout first, cuff whoever gives up, shoot only who shoots, and walk out with everybody alive.',
-    genre: 'Action', tags: ['crime', 'story', 'stealth'], color: '#9b3f2a', goal: 'Clear the house. Everybody out alive counts most', covers: ['through the door', 'up the stairs'],
+    genre: 'Action', tags: ['crime', 'story', 'stealth'], color: '#9b3f2a', goal: 'Clear the house. Everybody out alive counts most', covers: ['through the door'],
   },
   clips: {
     'through the door': { seconds: 18 },
@@ -307,7 +314,7 @@ export default game({
     g.standing(Math.max(0, (s.taken + cast.filter((c) => c.p.cuffed && !c.out && c.p.alive).length) * 1000 + s.rooms.filter((r) => r.done).length * 50 - s.shots * 60), 'points');
     if (s.stage === 'leave' && all.length && all.every((p) => p.position.z > 7.2)) {
       const t = Math.round(s.before + g.time), alive = cast.filter((c) => c.active).length + s.before0 - s.killed;
-      g.end({ won: true, title: s.killed ? 'HOUSE CLEAR' : 'EVERYBODY OUT ALIVE', lines: [`${alive} brought out alive, ${s.killed} dead`, `${s.shots} shots fired, ${Math.floor(t / 60)} min ${t % 60} s`, s.killed ? 'The review board will watch this tape.' : 'Nobody will ever ask to see this tape.'], score: Math.max(0, alive * 1000 - s.shots * 60 - Math.max(0, t - 180) * 3 + (me.health > 99 ? 500 : 0)) });
+      g.end({ won: true, title: s.killed ? 'HOUSE CLEAR' : 'EVERYBODY OUT ALIVE', lines: [`${alive} brought out alive, ${s.killed} dead`, `${s.shots} shot${s.shots === 1 ? '' : 's'} fired, ${Math.floor(t / 60)} min ${t % 60} s`, s.killed ? 'The review board will watch this tape.' : 'Nobody will ever ask to see this tape.'], score: Math.max(0, alive * 1000 - s.shots * 60 - Math.max(0, t - 180) * 3 + (me.health > 99 ? 500 : 0)) });
     }
 
     // the units outside have the street and the alley
