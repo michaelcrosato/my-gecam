@@ -370,7 +370,10 @@ export default game({
         const there = plane.meets(who); g.cam.attend(who, { seconds: 60 });
         g.ui.caption(f.title, f.job);
         // Whoever has seen a scene, or knows how they go by now, may leave it: four seconds of a hint, and on a phone a button as long as it lasts.
-        if (i || g.tries) { const to = g.time + 4; running.push(g.run(function* () { while (!gone && !asks && s.scene && (g.time < to || g.input.device === 'touch')) { g.ui.offer('interact', 'Next scene'); yield 0; } })); }
+        if (i || g.tries) {
+          if (g.input.device !== 'touch') g.ui.tell('{interact} Next scene', { seconds: 4 });
+          running.push(g.run(function* () { while (!gone && !asks && s.scene) { if (g.input.device === 'touch') g.ui.offer('interact', 'Next scene'); yield 0; } }));
+        }
         yield pass(there);
         /** A place before her: metres ahead, to her right, and up. */
         const before = (ahead: number, right: number, up: number): [number, number, number] => { const a = who.heading * RAD, p = who.position; return [p.x + Math.sin(a) * ahead + Math.cos(a) * right, p.y + up, p.z - Math.cos(a) * ahead + Math.sin(a) * right]; };
