@@ -120,7 +120,7 @@ const MENUS = `
 .pause{justify-content:flex-end}
 /* The head of it stands above the rows and never under them: they are as high as it leaves them room for. */
 .pause .deck{flex:none;margin:0 0 auto calc(var(--u)*-1);font-size:calc(var(--u)*8.4)}
-.pause .menu-list{flex:0 1 auto;min-height:0}.pause .menu-item{flex:0 1 max(1.9em,44px);min-height:auto;padding-block:.085em}
+.pause .menu-list{flex:0 1 auto;min-height:0}.pause .menu-item{flex:0 1 max(1.9em,44px);min-height:auto;padding-block:.085em}.pause:has(.menu-item:nth-child(7)) .deck p{margin-top:.6em}
 .pause .deck p{font-size:max(calc(var(--u)*3.9),16px);margin:1.1em 0 0;max-width:20em;line-height:1.25;color:var(--ink)}
 .pause .menu-hint{display:none}
 .over:has(>.ask) :is(.message,.offers){visibility:hidden}
