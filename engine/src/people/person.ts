@@ -884,7 +884,7 @@ export class Person implements Contract {
     if (!over && this.speed > 0.5 && v.x * (n.x - p.x) + v.z * (n.z - p.z) < 0.97 * this.speed * Math.hypot(n.x - p.x, n.z - p.z)) { const f = (w as World).front(tmp.set(p.x, p.y + 1, p.z), tmp2.set(v.x, 0, v.z).normalize(), this.speed * dt + 0.02)?.normal, into = f ? v.x * f.x + v.z * f.z : 0; if (into < -0.5) { v.x -= f!.x * into; v.z -= f!.z * into; } }
     p.x += v.x * dt; p.z += v.z * dt; v.y = 0; if (this.g.time - this.wayAt > dt * 1.5) this.floorIn = 0; this.wayAt = this.g.time; // the floor he knew when he last went by the way may be the one at the foot of the stairs
     if ((this.floorIn -= dt) <= 0) { const f = w.ground(p.x + v.x * 0.06, p.z + v.z * 0.06, p.y + 0.45); if (f.y < p.y - 0.7) { this.blocked = 1; return false; } this.floorIn = f.normal.y > 0.999 && Math.abs(f.y - p.y) < 0.01 ? 0.05 : 0; this.floorY = f.y; this.surface = f.surface; }
-    p.y += clamp(this.floorY - p.y, -dt * 3.2, dt * 2.6); return true;
+    p.y += clamp(this.floorY - p.y, -dt * 3.2, dt * Math.max(2.6, this.speed * 1.2)); return true; // whoever runs upstairs climbs as fast as he runs, or he falls through the landing
   }
 
   /** Is there a locked door right before him, or something as tall as he is? Past a chair and over a ledge he slips when he has been hanging on to it for long, but through no wall. */

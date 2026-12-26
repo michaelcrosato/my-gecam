@@ -31,6 +31,10 @@ describe('what a page tells 52in1 of its game', () => {
       assert.equal(offer.notes.length, 1, 'and it is told what only it can say'); assert.match(offer.notes[0]!, /hub: \{ about:/);
     }
   });
+  test('a scene that is only watched has a card and nothing of a session: no client, no mode, nobody to ask for a round', async () => {
+    const { html } = page({ controls: 'none', hub: { about: 'A farmer and his letter box.' } }, { parts: ['cam'], asked: [], seconds: 45, goes: false }), r = await read(html); assert.deepEqual(r.errors, []); assert.deepEqual(r.warnings, []);
+    assert.ok(html.includes('<meta name="hub:session" content="0">') && html.includes('window.gcRound = null;') && !html.includes('/*! aihub-session '), 'no client, and nobody asks for a round'); assert.deepEqual(await readCheck(html), []);
+  });
   test('what the author says comes first, and the command line before that', async () => {
     const hub = { about: 'Follow the reflectors into the wood and get out again.', genre: 'Horror', tags: ['story'], goal: 'Find all five and get out', howto: 'WASD to move; mouse to look', tagline: 'Found footage', model: 'Somebody', source: 'An old film', color: '#7a2f1a', minutes: 6 };
     const { offer, html } = page({ hub }), r = await read(html); assert.deepEqual(r.errors, []); assert.deepEqual(offer.notes, []); assert.equal(offer.genre, 'Horror'); assert.ok(html.includes('<title>TAPE 4 — Found footage</title>')); assert.ok(html.includes('content="Claude Opus 5.6"') && !html.includes('Somebody'));

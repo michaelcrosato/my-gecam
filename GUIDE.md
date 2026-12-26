@@ -127,7 +127,7 @@ export default game({
 | `g.place` | whole places in one call: `house rowhouse cabin rooms shop diner office warehouse street town desertTown gardenCentre` | `buildings` |
 | | `forest wilderness countryside desert shore park`, photographed backdrops | `nature` |
 | | `expressway mountainRoad raceTrack highway countryRoad airfield` | `roads` |
-| `g.people` | people who walk, talk with lips and voice, look, gesture, sit, hold things, fall; crowds; creatures | `people` |
+| `g.people` | people who walk, talk with lips and voice, give interviews, look, gesture, sit, hold things, fall; crowds; creatures | `people` |
 | | fights, squads, the wounded; police work: orders, arrests, escorts; something that hunts in the dark | `conflict` |
 | `g.vehicles` | cars, vans, trucks, police, motorcycles; drivers, traffic, chases, races | `vehicles` |
 | | aircraft and helicopters | `flight` |
