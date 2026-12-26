@@ -55,7 +55,7 @@ export async function takeCovers(browser, file, { covers = [], seconds = null, c
 
 /** The command. */
 export async function pack(c) {
-  const dir = c.gameDir(), who = author(c), was = path.join(dir, 'PACKAGE/games'), old = [path.join(dir, 'game.html'), ...(fs.existsSync(was) ? fs.readdirSync(was).filter((f) => /\.html$/.test(f)).map((f) => path.join(was, f)) : [])]; // translations are put into the page that is handed in, too
+  const dir = c.gameDir(), who = author(c), was = path.join(dir, 'PACKAGE/games'), old = [path.join(dir, 'game.html'), ...(fs.existsSync(was) ? fs.readdirSync(was).filter((f) => /\.html$/.test(f)).map((f) => path.join(was, f)).sort((a, b) => fs.statSync(a).mtimeMs - fs.statSync(b).mtimeMs) : [])]; // translations are put into the page that is handed in, too, and there they count
   const { html, run, offer, spec, notes } = await buildGame(dir, { stage: c.stage, old, say: (t) => { if (/^voices|Fix:|murmur|^\(/.test(t)) console.log(t); }, who }), name = fileNameOf(offer.name, path.basename(dir)), out = path.join(dir, 'PACKAGE'), { slugOf } = await import('../hub/catalogue-check.mjs'), { slug } = slugOf(name);
   if (!name) c.oops(`"${offer.name}" and the folder "${path.basename(dir)}" have no letter that an address can hold`, 'give the folder a name in small letters and digits: games/night-shift. The page on 52in1 is called after it, whatever the title is written in.');
   if (!fileNameOf(offer.name, '')) console.log(`"${offer.name}" has hardly a letter that an address can hold: the file, and with it the page on 52in1, is called after the game's folder, ${name}. No two games there have the same.`);
