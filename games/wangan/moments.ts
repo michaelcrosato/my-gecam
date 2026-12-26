@@ -70,12 +70,12 @@ export const moments: Record<string, Challenge<any>> = {
   },
   'the-dentist': {
     kind: 'short', verb: 'race', goal: 'Beat the Dentist in the rain', label: 'per cent of the gap', target: 100, args: { duel: '1' },
-    set: (_g, s: Night) => s.place({ gap: -45, kmh: 185, his: 190, on: 600, duel: true }),
+    set: (_g, s: Night) => { s.place({ gap: -45, kmh: 185, his: 190, on: 2450, duel: true }); s.others([[150, 1, 88], [290, 0, 86], [420, 2, 92]]); },
     watch: (_g, s: Night) => duel(s),
   },
   'needle-work': {
-    kind: 'short', seconds: 75, verb: 'score', goal: 'No rival, much traffic: slip past as closely as you dare', label: 'close passes', target: 6, most: true, args: { duel: '0', traffic: '1.6', alone: 'yes' },
-    set: (_g, s: Night) => { s.shows = { what: 'passes', now: () => s.close, of: 6 }; },
+    kind: 'short', seconds: 75, verb: 'score', goal: 'No rival, much traffic: slip past as closely as you dare', label: 'close passes', target: 5, most: true, args: { duel: '0', traffic: '1.6', alone: 'yes' },
+    set: (_g, s: Night) => { s.shows = { what: 'passes', now: () => s.close, of: 5 }; },
     watch: (_g, s: Night) => ({ score: s.close, lost: s.phase === 'over' }),
     autopilot: (_g, s: Night, pad) => needle(s, pad),
   },
@@ -98,9 +98,11 @@ function duel(s: Night) {
   if (s.phase === 'duel') s.best = Math.max(s.best, Math.min(99, Math.round((s.gap() / s.limit()) * 100)));
   return { score: s.result?.won ? 100 : Math.max(0, s.best), lost: s.result?.won === false || s.phase === 'over' };
 }
-/** Past the next one in the way with a hand's breadth to spare, on the side where there is room. */
+/** Past the next one in the way with a hand's breadth to spare, on the side where there is room; behind him if there is none. A lorry is wider. */
 function needle(s: Night, pad: Pad): void {
-  const cars = (s.flow?.cars ?? []).map((c) => ({ far: s.between(c as any, s.car), x: side(s, c as any) })).filter((c) => c.far > 4 && c.far < 170).sort((a, b) => a.far - b.far), [next] = cars; if (!next) return void at(s, pad, lane(s, 1), 230);
-  const free = [2.35, -2.35].map((d) => next.x + d).filter((x) => x > lane(s, 0) - 0.9 && x < lane(s, 2) + 0.9 && !cars.some((c) => c !== next && Math.abs(c.far - next.far) < 40 && Math.abs(c.x - x) < 2)), here = side(s, s.car);
-  at(s, pad, free.sort((a, b) => Math.abs(a - here) - Math.abs(b - here))[0] ?? here, 230);
+  const cars = (s.flow?.cars ?? []).map((c) => ({ far: s.between(c as any, s.car), x: side(s, c as any), wide: c.id === 'truck_jp' ? 2.8 : 2.45 })).filter((c) => c.far > -4 && c.far < 190).sort((a, b) => a.far - b.far), here = side(s, s.car), beside = cars.find((c) => c.far < 7), next = cars.find((c) => c.far >= 7);
+  if (!next) return void at(s, pad, beside ? here : lane(s, 1), 235);
+  const room = (x: number) => x > lane(s, 0) - 1.1 && x < lane(s, 2) + 1.1 && !cars.some((c) => c !== next && Math.abs(c.far - next.far) < 45 && Math.abs(c.x - x) < c.wide - 0.2), free = [next.x + next.wide, next.x - next.wide].filter(room).sort((a, b) => Math.abs(a - here) - Math.abs(b - here));
+  // Not yet across while somebody is still beside him.
+  const to = free[0] ?? here; at(s, pad, beside && Math.abs(to - beside.x) < beside.wide ? here : to, 235);
 }

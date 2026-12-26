@@ -14,7 +14,7 @@ export default game({
   together: 'split-screen versus 2',
   help: [
     'Close up behind a rival and flash your lights with {headlights}. Get past, then pull away until the gap decides it.',
-    'Hitting traffic costs speed and nerve. Slipping past it closely gives nerve back. Without nerve your foot lifts.',
+    'Traffic and walls cost speed and nerve. Slipping past somebody closely gives nerve back. Without nerve your foot lifts.',
     'A big crash ends the night. So does the sun: every lost duel costs a quarter of an hour.',
   ],
   words: {

@@ -113,7 +113,7 @@ export function* night(g: Game) {
   const second = g.cam.inset({ corner: s.tall ? 'tr' : 'br', size: 0.3 }); second.on = false;
   let hide: { stop(): void } | null = null, busy = 0;
   const show = (kind: Shot, seconds = 5) => {
-    if (s.tall && kind !== 'who') return; busy = g.time + seconds; second.mirrored = false;
+    if (s.tall && kind !== 'who') return; const d = along(car); if (kind === 'road' && road.tunnels.some((t) => d > t.from - 400 && d < t.to)) kind = 'behind';      // beside the road in a tunnel there is only wall; looking back, the lamps run away busy = g.time + seconds; second.mirrored = false;
     second.cut(() => {
       second.zoom(1, { snap: true });
       if (kind === 'road') second.trackside(route, car, { every: 170 });
@@ -337,6 +337,8 @@ export function rules(g: Game, s: Night, dt: number): void {
     s.lastHit = g.time; s.nerve = Math.max(s.phase === 'find' ? 0.2 : 0, s.nerve - g.tune.nerve! * Math.min(0.5, 0.04 + hit * (car.contact.car ? 0.022 : 0.013))); g.cam.glitch(Math.min(1, hit / 14), 0.3); g.log('hit', car.contact.surface, car.contact.car?.id ?? '', hit.toFixed(1), 'm/s at', Math.round(car.kmh));
     if (hit > 5) s.remark('rented', () => s.ogawa('Careful! That camera is rented!'));
   }
+  // To lean on the wall all the way round and only stand on the gas is no way to drive: that wears the nerve down as well.
+  if ((car as unknown as { knock: { scrape: number } }).knock.scrape > 10) s.nerve = Math.max(s.phase === 'find' ? 0.2 : 0, s.nerve - g.tune.nerve! * 0.13 * dt);
   if ((hit > 27 || car.wrecked) && !g.cheat.safe) {         // the tape ends here
     s.phase = 'over'; car.parked = true; g.log('crash', hit.toFixed(1)); g.cam.shake(3); g.cam.glitch(1, 2.5); g.sound.music(null);
     g.run(function* () { yield 4; g.end({ won: false, title: 'THE NIGHT ENDS HERE', lines: [`${s.beaten} of 3 rivals`, `Top speed ${Math.round(s.top)} km/h`, `Close passes: ${s.close}`], score: s.score() }); });
