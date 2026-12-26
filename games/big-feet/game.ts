@@ -331,7 +331,7 @@ export default game({
         g.player.usable(thing, { label: `Take ${name}`, reach: 2.4, when: () => !it.used && !s.carry && s.act === 2 && free(), use() { it.used = true; s.carry = id; g.world.remove(thing); dale.hold(id); g.log('takes', id); line(); } });
       };
       add('garden_gnome', g.props.add('garden_gnome', { at: [-4.6, -9], facing: 0 }), 'Gary the gnome', () => dale.say('This is Gary. Gary is the bait.'));
-      add('bucket_bait', g.props.add('bucket_bait', { at: [10.6, -17.2] }), 'the apples', () => dale.say('Everybody likes apples. That\'sn\'t even a theory.'));
+      add('bucket_bait', g.props.add('bucket_bait', { at: [10.6, -17.2] }), 'the apples', () => dale.say('Everybody likes apples. That isn\'t even a theory.'));
       add('boombox_silver', g.props.add('boombox_silver', { at: [-10.9, -12.6], facing: 150, solid: 'box' }), 'the mating call', () => dale.say('This is the mating call. I did it myself. In the shower.'));
     };
     const place = (id: string, at: XZ, facing = 180) => id === 'garden_gnome' ? g.props.add('garden_gnome', { at, facing }) : id === 'bucket_bait' ? g.props.add('bucket_bait', { at }) : g.props.add('boombox_silver', { at, facing });
