@@ -13,8 +13,12 @@ import { WORLDS } from './spec.ts';
 import type { Verdict } from './trial.ts';
 import type { World } from './world.ts';
 
-/** A world that has fallen further behind the round's clock than this many steps lets the rest go: ten seconds. A computer that slept does not play the night after. */
-const FORGIVE = 600;
+/**
+ * A world that has fallen further behind the round's clock than this many steps lets the rest go. Where each has a world of his own that is ten seconds: a computer that slept does not play the night after. In
+ * one world for several nobody can wait so long for anybody: a second for the copy that decides, and a quarter of one for whoever is told, for all he sees comes from there and has gone on. A machine that
+ * manages fifty steps a second would otherwise be three seconds behind after twenty, and shoot at where people were.
+ */
+const FORGIVE = { apart: 600, decides: 60, told: 15 };
 /** Steps between the end of a shared world and the word to the hub: the others see it that much later, and a little more. */
 const LAST = 24;
 /** Seconds a page that is alive may take no notice of the clock: at a hard moment. Longer than that it stands still altogether. */
@@ -66,8 +70,8 @@ export class RoundPlay implements Hooks {
   /** Steps that are due now: before the start as many as the camera needs to go on recording, then what the hub's clock says. */
   due(was: number, dt: number): number {
     if (!(this.round.now >= 0)) return Math.min(was + dt * 60, 4);
-    this.go(); this.present(); const owed = Math.floor(this.round.now * 60 + 1e-6) - this.steps; if (owed > FORGIVE) this.steps += owed - FORGIVE;
-    return Math.min(owed, FORGIVE);
+    this.go(); this.present(); const { world } = this, most = FORGIVE[!world ? 'apart' : world.decides ? 'decides' : 'told'], owed = Math.floor(this.round.now * 60 + 1e-6) - this.steps; if (owed > most) this.steps += owed - most;
+    return Math.min(owed, most);
   }
   /**
    * How long it was there. One that stands still altogether, such as a phone with something else in front or a computer that sleeps, misses the time; one that is only slow does not, however far its world

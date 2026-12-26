@@ -386,7 +386,9 @@ export class Session {
    * further behind one's hands (0.4 to 1.6 s on a card that others used to 92 %). With three on the way the next one is left out; the game itself goes on in time.
    */
   private drawing = 0;
-  private draw(): void { this.drawing++; const done = (): void => { this.drawing--; }; const all = Promise.all([this.engine.draw(), this.engine.device.queue.onSubmittedWorkDone()]); this.readings.drawn(all); void all.then(done, done); }
+  private draw(): void {
+    this.drawing++; const done = (): void => { this.drawing--; }; try { const all = Promise.all([this.engine.draw(), this.engine.device.queue.onSubmittedWorkDone()]); this.readings.drawn(all); void all.then(done, done); } catch (e) { done(); throw e; } // one that fails is not on its way: after three of them no picture would be taken any more
+  }
   /** A picture nobody has planned: the camera's own count of them goes on as if there had been none. */
   private spare(): void { const e = this.engine as unknown as { pictureDebt: number }, debt = e.pictureDebt; this.draw(); e.pictureDebt = debt; }
   /** Out of a pause: the game goes on by one picture, and stands still again. */
