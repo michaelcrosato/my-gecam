@@ -48,6 +48,27 @@ describe('leaning', () => {
     g.world.add(slab(0, 1.5, 0, 30, 3, 0.2), { surface: 'plaster' }); let leans = 0; const men = Array.from({ length: 12 }, (_, i) => l.people.add('man_denim_jacket', { at: [i * 2 - 11, 0.6], facing: 180, doing: i < 8 ? 'wait' : 'stand' })); l.run(6); for (const m of men) { if (m.leaning) leans++; assert.ok(m.position.z > 0.3 && m.position.z < 0.75, `${m.position.z}`); } assert.ok(leans >= 5 && leans < 12, `${leans} of 12 lean`);
     const far = l.people.add('man_denim_jacket', { at: [0, 6], facing: 180, doing: 'wait' }); l.run(3); assert.ok(!far.leaning && flat(far.position, { x: 0, z: 6 }) < 0.1);
   });
+  test('ends when what holds him goes, and not before: a car drives off, a wall is taken away, somebody pushes him', () => {
+    const l = lab(5, true), g = l.g, man = (x: number, z: number, facing: number): any => { const p = l.people.add('man_denim_jacket', { at: [x, z], facing }) as any; p.joint('head'); return p; }, car = slab(0, 0.7, 0, 4.4, 1.4, 1.8), low = slab(20, 0.45, 0, 3, 0.9, 0.6), wall = slab(-20, 1.5, 0, 8, 3, 0.2), stays = slab(40, 1.5, 0, 8, 3, 0.2); g.world.add(car, { surface: 'metal', moves: true }); g.world.add(low, { surface: 'metal', moves: true }); g.world.add(wall, { surface: 'plaster' }); g.world.add(stays, { surface: 'plaster' });
+    const all = [man(-1, 1.45, 180), man(1, 1.45, 180), man(20, 0.8, 180), man(-20, 0.6, 180), man(-18, 0.6, 90), man(38, 0.6, 180), man(40, 0.6, 270), man(42, 0.6, 180)]; l.run(0.5); const tasks = all.map((p) => p.act('lean', { loop: true })); l.run(60); all.forEach((p, i) => assert.ok(p.leaning && !tasks[i].done, `number ${i} leans no more, though nothing has happened`));
+    car.position.x += 25; low.position.z -= 9; for (const m of [car, low]) m.updateMatrixWorld(true); g.world.remove(wall); all[7].position.z += 1.6; l.run(1); all.forEach((p, i) => assert.equal(p.leaning, i === 5 || i === 6, `number ${i}`)); assert.ok(tasks[0].done && tasks[3].done && tasks[7].done); l.run(1.5); for (const i of [0, 2, 3, 4, 7]) assert.ok(all[i].body.stance.leaning < 0.01, `number ${i} still hangs in the air`); assert.ok(all[5].body.stance.leaning > 0.9);
+  });
+  test('whoever has just been hit goes there like everybody else, whoever crouches gets up for it, and who is told to crouch leans no longer', () => {
+    const l = lab(5, true), g = l.g; g.world.add(slab(0, 1.5, 0, 30, 3, 0.2), { surface: 'plaster' }); const p = l.people.add('man_denim_jacket', { at: [0, 0.95], facing: 0 }) as any, q = l.people.add('man_denim_jacket', { at: [6, 0.6], facing: 180 }) as any, r = l.people.add('man_denim_jacket', { at: [-6, 0.6], facing: 180, doing: 'wait' }) as any; for (const x of [p, q, r]) x.joint('head'); r.crouch = true; l.run(5);
+    const was = p.position.clone(); p.hit(10, V(0, 1.2, 8)); l.run(1 / 60); p.act('lean', { loop: true }); l.run(1 / 60); assert.ok(flat(was, p.position) < 0.1, `goes ${flat(was, p.position).toFixed(2)} m in one step`); l.run(3); assert.ok(p.leaning);
+    q.crouch = true; l.run(1.5); assert.ok(q.body.crouch > 0.8); const d = q.act('lean', { loop: true }); l.run(3); assert.ok(q.leaning && !q.crouch && q.body.crouch < 0.1 && q.body.stance.leaning > 0.9, 'he says that he leans, and it shows'); q.crouch = true; l.run(1.5); assert.ok(!q.leaning && d.done && q.body.crouch > 0.8); assert.ok(!r.leaning && r.body.crouch > 0.8, 'nobody leans by himself while he crouches');
+  });
+  test('from a chair: he gets up first, then goes there and leans', () => {
+    const l = lab(5, true), g = l.g; g.world.add(slab(0, 1.5, 0, 8, 3, 0.2), { surface: 'plaster' }); g.world.add(slab(0, 0.225, 0.8, 0.45, 0.45, 0.45), { surface: 'wood' }); const p = l.people.add('man_denim_jacket', { at: [0, 0.8], facing: 180, doing: 'sit' }) as any; p.joint('head'); l.run(3); assert.equal(p.busy, 'sit'); const sat = p.position.clone(), d = p.act('lean', { loop: true }); let slid = 0; l.run(0.6, () => { slid = Math.max(slid, flat(sat, p.position)); });
+    assert.ok(!d.done && slid < 0.25, `slides ${slid.toFixed(2)} m while he gets up`); // half a step forward is part of it l.run(5); assert.ok(p.leaning && !d.done && p.body.stance.leaning > 0.9, `busy ${p.busy}`);
+  });
+});
+
+describe('in a seat', () => {
+  test('arms are folded and hands go to their places as well, by a recording', () => {
+    for (const act of ['arms_folded', 'hold_arm', 'hands_on_hips']) { const l = lab(5, true), hands = (p: any) => ['leftHand', 'rightHand'].map((n) => spot(p, n)); l.g.world.add(slab(0, 0.225, 0.8, 0.45, 0.45, 0.45), { surface: 'wood' }); const p = l.people.add('man_denim_jacket', { at: [0, 0.8], facing: 180, doing: 'sit' }) as any; p.joint('head'); l.run(4);
+      const a = hands(p), d = p.act(act, { seconds: 4 }); let most = 0; l.run(3, () => { hands(p).forEach((h, i) => { most = Math.max(most, h.distanceTo(a[i])); }); }); assert.ok(most > 0.2, `${act}: no hand goes farther than ${most.toFixed(2)} m`); assert.equal(p.busy, 'sit', act); l.run(2); assert.ok(d.done && p.busy === 'sit', act); }
+  });
 });
 
 describe('things in hands', () => {

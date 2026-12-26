@@ -38,6 +38,8 @@ interface Deed extends Task { name: string; layer: Layer; left: number; stays: b
 const isPlace = (x: any): x is Place => Array.isArray(x) || x instanceof Vector3;
 /** Whoever does this lies on the ground. */
 const LIES = /^(lie|sleep|prone|fall|wounded)$/;
+/** On the way up from a seat or from the ground: then he stands. */
+const RISES = /^(stand_up|get_up)/;
 /** Whoever does this stands about all the same. */
 const ABOUT = /^(look_around|scratch_head|wait|cough)$/;
 /** Where one stands to lean on something, which way one looks there, and what it is. */
@@ -145,7 +147,7 @@ export class Person implements Contract {
   /** Free to follow orders. */
   private get able(): boolean { return this.alive && !this.hurting; }
   get crouch(): boolean { return this.low; }
-  set crouch(on: boolean) { this.low = !!on; this.body.duck = on ? 1 : 0; }
+  set crouch(on: boolean) { this.low = !!on; this.body.duck = on ? 1 : 0; if (on) this.upright(); }
   private low = false;
   /** Low, for whatever reason: harder to see, harder to hit. */
   get crouching(): boolean { return this.low || this.body.duck > 0.5 || !!this.hurting; }
@@ -225,8 +227,8 @@ export class Person implements Contract {
     if (this.child && /^(punch|jab|fight|box|threaten|fall|fire_once|surrender|surrender_kneel)$/.test(name)) this.refuse(`act('${name}')`);
     const woman = this.body.proto.sex === 'f', clip = this.people.clip((woman && a.f) || a.m, 'person.act'), then = a.then ? this.people.clip((woman && a.then[1]) || a.then[0], 'person.act') : null, keeps = v.loop ?? (a.stays && a.loops) ?? false;
     if (a.leans) return this.leanOn(this.spotted ?? this.propNear(0.95, 180), v.seconds ?? (keeps ? Infinity : 20));
-    if (a.stance) { // no recording: he stands as he always does, but with his hands there
-      if (this.over) { this.body.fadeOut(this.over.layer); this.over.end(); } const st = this.body.stance; if (this.deed && !this.seated && !this.seat) { this.trip?.end(); this.trip = null; this.stopDeed(true); } st.wish = a.stance; if (st.arms !== a.stance) st.take(a.stance);
+    if (a.stance && !this.seated && !this.seat) { // no recording: he stands as he always does, but with his hands there. In a seat it takes one, for there nobody stands
+      if (this.over) { this.body.fadeOut(this.over.layer); this.over.end(); } const st = this.body.stance; if (this.deed) { this.trip?.end(); this.trip = null; this.stopDeed(true); } st.wish = a.stance; if (st.arms !== a.stance) st.take(a.stance);
       return (this.over = Object.assign(new Task(), { name, layer: { clip, t: 0, w: 0, to: 0, fade: 0.3, speed: 1, loop: true, mask: null, hold: false, done: false, from: 0, until: 1 } as Layer, left: v.seconds ?? (keeps ? Infinity : 8), stays: false, upper: true, then: null, travels: false, root: [0, 0, 0] as [number, number, number], up: 0, hide: null }) as Deed);
     }
     const upper = !!a.upper;
@@ -273,16 +275,21 @@ export class Person implements Contract {
     return null;
   }
   /** Leans on something, whatever the hands do meanwhile: a cigarette, a cup, a talk. The first steps end it, and everything that needs the whole body. */
-  private leans: { task: Task; left: number } | null = null; private spotted: Lean | null = null;
+  private leans: { task: Task; left: number; /** Seconds until he feels again whether it is still there. */ feels: number } | null = null; private spotted: Lean | null = null;
   get leaning(): boolean { return !!this.leans; }
-  /** Up to it, round until it is behind or beside him, and the body does the rest. Who has only just come into the world is found so. */
+  /** Up to it, round until it is behind or beside him, and the body does the rest. Who has only just come into the world is found so; who sits or crouches gets up first. */
   private leanOn(q: Lean | null, seconds: number): Done {
-    this.upright(); if (!q) { this.g.log(`${this.name} has nothing to lean on within a step: put him nearer to a wall, a car or a counter`); return FINISHED; } this.trip?.end(); this.trip = null; if (this.deed && !this.seat) this.stopDeed(true);
-    const far = Math.hypot(q.at.x - this.position.x, q.at.z - this.position.z), fresh = this.since < 0.3; if (fresh) { this.position.copy(q.at); this.h = q.h; } else { this.slide = { to: q.at, left: 0.35 + far * 0.9 }; this.wantHeading = q.h; } this.body.stance.against(q.on, fresh); this.strides = 0; const task = new Task(); this.leans = { task, left: seconds }; return task;
+    this.upright(); if (!q) { this.g.log(`${this.name} has nothing to lean on within a step: put him nearer to a wall, a car or a counter`); return FINISHED; } this.trip?.end(); this.trip = null; if (this.low) this.crouch = false; if (this.deed && !this.seat) this.stopDeed(true);
+    const far = Math.hypot(q.at.x - this.position.x, q.at.z - this.position.z), fresh = this.g.time - this.born < 0.3 && !this.deed; if (fresh) { this.position.copy(q.at); this.h = q.h; } else { this.slide = { to: q.at, left: 0.35 + far * 0.9 }; this.wantHeading = q.h; } this.body.stance.against(q.on, fresh); this.strides = 0; const task = new Task(); this.leans = { task, left: seconds, feels: 0.5 }; return task;
+  }
+  /** Is it still there, behind his hips or beside them? A car drives off, a wall is taken away, somebody is pushed from it. */
+  private held(): boolean {
+    const q = this.body.stance.support; if (!q) return false; const p = this.position, a = (this.h + (q.side ? -q.side * 90 : 180)) * RAD, k = (this.body.proto.hip / 0.93) * this.body.scale[1];
+    return !!this.g.world.ray(tmp.set(p.x, p.y + 0.8 * k, p.z), tmp2.set(Math.sin(a), 0, -Math.cos(a)), q.gap + 0.15, { people: false });
   }
   private upright(): void { if (this.leans) { this.leans.task.end(); this.leans = null; this.body.stance.against(null); } }
   /** For habits: leans on what stands right by him if there is something, without turning far away from where he looks. */
-  lounge(reach: number, turn: number, chance: number): boolean { if (this.leans || this.trip || this.deed || this.seat || this.driven || this.minded || !this.whims.chance(chance)) return !!this.leans; this.spotted = this.propNear(reach, turn); if (this.spotted) this.act('lean', { loop: true }); this.spotted = null; return !!this.leans; }
+  lounge(reach: number, turn: number, chance: number): boolean { if (this.leans || this.trip || this.deed || this.seat || this.driven || this.minded || this.crouching || !this.whims.chance(chance)) return !!this.leans; this.spotted = this.propNear(reach, turn); if (this.spotted) this.act('lean', { loop: true }); this.spotted = null; return !!this.leans; }
   /** For habits: lets what only the arms do come to an end, and everything else be. */
   lull(): void { if (this.over) { this.body.fadeOut(this.over.layer); this.over.end(); this.over = null; } else if (!this.leans) this.stop(); }
   /** What there is to lean on within a step, with as little turning as it takes: a wall behind him or at his shoulder, a car or a counter behind his hips. No doors, no panes, nothing that somebody leans on already. */
@@ -718,7 +725,8 @@ export class Person implements Contract {
   private deeds(dt: number): void {
     // What one does with the hands while standing ends with the first steps, and whoever talks as he goes makes less of it.
     this.strides = this.speed > 0.5 ? this.strides + dt : 0; if (this.strides > 0.2) { if (this.line?.layer) this.line.layer.to = Math.min(this.line.layer.to, 0.5); const o = this.over; if (o && ACTS[o.name]?.stands) { this.body.fadeOut(o.layer, 0.5); o.end(); this.over = null; } }
-    if (this.leans && ((this.leans.left -= dt) <= 0 || this.strides > 0.2 || this.trip || this.seat || this.minded || this.aiming || this.hurting || (this.deed && !ABOUT.test(this.deed.name)))) this.upright();
+    if (this.leans && ((this.leans.left -= dt) <= 0 || this.strides > 0.2 || this.trip || this.seat || this.minded || this.aiming || this.hurting || (this.deed && !ABOUT.test(this.deed.name) && !RISES.test(this.deed.name)))) this.upright();
+    if (this.leans && !this.slide && (this.leans.feels -= dt) < 0) { this.leans.feels = 0.5; if (!this.held()) this.upright(); }
     if (this.reloadLeft > 0) { this.reloadLeft -= dt; this.body.reload = 1 - this.reloadLeft / this.reloadFor; if (this.reloadLeft <= 0) { this.body.reload = -1; this.reloading?.end(); this.reloading = null; } }
     if (this.pointing) { const q = this.pointing; if (this.g.time >= q.until) { q.task.end(); this.pointing = null; this.body.point = null; } else { this.pointed.copy(q.at()); if (q.high) this.pointed.y += 1.2; this.body.point = this.pointed; } }
     for (const d of [this.deed, this.over]) {
@@ -735,7 +743,7 @@ export class Person implements Contract {
 
   /** Follows a way round obstacles, keeps off other people, slows down before the goal. */
   private travel(dt: number): void {
-    if (this.slide) { const s = this.slide, k = Math.min(1, dt / Math.max(dt, s.left)); this.position.lerp(s.to, k); if ((s.left -= dt) <= 0) this.slide = null; this.velocity.set(0, 0, 0); }
+    if (this.slide && !(this.leans && this.deed)) { const s = this.slide, k = Math.min(1, dt / Math.max(dt, s.left)); this.position.lerp(s.to, k); if ((s.left -= dt) <= 0) this.slide = null; this.velocity.set(0, 0, 0); }
     if (this.rising > 0) { this.rising -= dt; this.velocity.set(0, this.velocity.y, 0); return; }
     if (this.deed && !this.trip && this.wantHeading === null) { const k = Math.exp(-dt * 6); this.velocity.x *= k; this.velocity.z *= k; this.body.turning = 0; return; }
     const t = this.trip, v = this.velocity, p = this.position;

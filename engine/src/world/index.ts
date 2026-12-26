@@ -124,6 +124,8 @@ export class World implements WorldPart {
     return this.top;
   }
 
+  /** Is this one of those that may move: a raft, a door, a crate that has been let go? */
+  moves(object: Object3D): boolean { return this.moving.some((m) => m.object === object); }
   /** Calls `fn` for every solid whose box touches the given one. */
   around(min: Vector3, max: Vector3, fn: (s: Solid) => void): void {
     const t = this.tree(), st = this.stack;
