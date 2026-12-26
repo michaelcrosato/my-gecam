@@ -7,38 +7,42 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 /** 'LAST MAIL TO KESTREL' is Last-Mail-to-Kestrel: letters, digits and hyphens. The wall makes the game's address from it. */
 export const fileNameOf = (name) => name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/['’]/g, '').split(/[^A-Za-z0-9]+/).filter(Boolean).map((w, i) => (w === w.toUpperCase() && /[A-Z]{2}/.test(w) ? (i && /^(THE|A|AN|OF|TO|IN|ON|AT|AND|OR|FOR|BY)$/.test(w) ? w.toLowerCase() : w[0] + w.slice(1).toLowerCase()) : w)).join('-') || 'Game';
 
-/**
- * In the page: plays to these moments without pictures, takes one of each and says how good it is, by what the eye finds first: light and dark side by side, and somebody in the picture.
- * `clip`: the scene to play, else the run of a player from its beginning.
- */
+/** In the page: how much a picture shows, by what the eye finds first: light and dark side by side, edges, and somebody in it. */
+const WORTH = () => { globalThis.gcWorth = async (c) => {
+  if (!c) { const W = 480, H = 360; c = new OffscreenCanvas(W, H); c.getContext('2d').putImageData(new ImageData(await __gecamSession.engine.photo(W, H), W, H), 0, 0); } // what is on the screen now
+  const W = 96, H = 72, small = new OffscreenCanvas(W, H), q = small.getContext('2d', { willReadFrequently: true }); q.imageSmoothingQuality = 'high'; q.drawImage(c, 0, 0, W, H);
+  const d = q.getImageData(0, 0, W, H).data, y = []; for (let i = 0; i < d.length; i += 4) y.push((d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11) / 255);
+  const mean = y.reduce((a, b) => a + b) / y.length, sorted = [...y].sort((a, b) => a - b), spread = sorted[Math.floor(y.length * 0.95)] - sorted[Math.floor(y.length * 0.05)];
+  let edges = 0; for (let j = 0; j < H - 1; j++) for (let i = 0; i < W - 1; i++) edges += Math.abs(y[j * W + i] - y[j * W + i + 1]) + Math.abs(y[j * W + i] - y[(j + 1) * W + i]); edges /= (W - 1) * (H - 1);
+  const g = __gecamSession.run, seen = (g.made.get('people')?.all ?? []).filter((p) => p.alive && p.object.visible && p !== g.made.get('player')?.person).map((p) => g.cam.inFrame(p.eye(), { seen: true })).filter((p) => p && p.x > 0.08 && p.x < 0.92 && p.y > 0.05 && p.y < 0.8), near = Math.max(0, ...seen.map((p) => Math.min(1, p.size * 3)));
+  return Math.min(1, spread * 1.3) + Math.min(1, edges * 9) + near * 0.7 - (mean < 0.06 || mean > 0.85 ? 1 : 0);
+}; };
+/** In the page: plays to these moments without pictures and takes one of each. `clip`: the scene to play, else the run of a player from its beginning. */
 const TAKE = async ({ clip, at, seed }) => {
   const s = __gecamSession, e = s.engine, out = [], idle = () => new Promise((r) => setTimeout(r)); s.stop(); await new Promise((r) => setTimeout(r, 120)); s.screens.closeAll(); s.replays = false; let from = 0;
-  if (clip) { s.asPlayer = false; s.screens.reel.want = s.screens.reel.named(clip); await s.begin(true); from = s.run.time; } else { s.asPlayer = true; s.scene = null; await s.begin(true, seed); }
+  // As the player's own run, so that the picture has everything in it that he sees there.
+  s.asPlayer = true; s.scene = clip ? s.screens.reel.sceneOf(s.screens.reel.named(clip)) : null; await s.begin(true, clip ? undefined : seed); s.screens.closeAll(); s.screens.sign(null); from = s.run.time;
   for (const t of at) {
-    let last = null; for (let n = 1; !s.run.over && s.run.time - from < t; n++) { s.step(); const left = t - (s.run.time - from); if (left < 1.3) { if (e.due) { last = e.draw(); if (n % 4 === 0) await last; } } else if (e.due) e.pictureDebt -= 1; if (n % 240 === 0) await idle(); } await last; if (s.run.over) break;
-    const W = 1920, H = 1440, c = new OffscreenCanvas(W, H); c.getContext('2d').putImageData(new ImageData(await e.photo(W, H), W, H), 0, 0); const small = new OffscreenCanvas(96, 72), q = small.getContext('2d', { willReadFrequently: true }); q.imageSmoothingQuality = 'high'; q.drawImage(c, 0, 0, 96, 72);
-    const d = q.getImageData(0, 0, 96, 72).data, y = []; for (let i = 0; i < d.length; i += 4) y.push((d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11) / 255); const mean = y.reduce((a, b) => a + b) / y.length, sorted = [...y].sort((a, b) => a - b), spread = sorted[Math.floor(y.length * 0.95)] - sorted[Math.floor(y.length * 0.05)];
-    let edges = 0; for (let j = 0; j < 71; j++) for (let i = 0; i < 95; i++) edges += Math.abs(y[j * 96 + i] - y[j * 96 + i + 1]) + Math.abs(y[j * 96 + i] - y[(j + 1) * 96 + i]); edges /= 95 * 71;
-    const g = s.run, seen = (g.made.get('people')?.all ?? []).filter((p) => p.alive && p.object.visible && p !== g.made.get('player')?.person).map((p) => g.cam.inFrame(p.eye(), { seen: true })).filter((p) => p && p.x > 0.08 && p.x < 0.92 && p.y > 0.05 && p.y < 0.8), near = Math.max(0, ...seen.map((p) => Math.min(1, p.size * 3)));
+    let last = null; for (let n = 1; !s.run.over && s.run.time - from < t; n++) { s.step(); const left = t - (s.run.time - from); if (left < 1.3) { if (e.due) { last = e.draw(); if (n % 4 === 0) await last; } } else if (e.due) e.pictureDebt -= 1; if (n % 240 === 0) await idle(); } await last; if (s.run.over && out.length) break;
+    const W = 1920, H = 1440, c = new OffscreenCanvas(W, H); c.getContext('2d').putImageData(new ImageData(await e.photo(W, H), W, H), 0, 0);
     const b = new Uint8Array(await (await c.convertToBlob({ type: 'image/jpeg', quality: 0.9 })).arrayBuffer()); let t64 = ''; for (let i = 0; i < b.length; i += 0x8000) t64 += String.fromCharCode(...b.subarray(i, i + 0x8000));
-    out.push({ at: Math.round((s.run.time - from) * 10) / 10, clip: clip ?? null, score: Math.min(1, spread * 1.3) + Math.min(1, edges * 9) + near * 0.7 - (mean < 0.06 || mean > 0.85 ? 1 : 0), jpeg: btoa(t64) });
+    out.push({ at: Math.round((s.run.time - from) * 10) / 10, clip: clip ?? null, score: await gcWorth(c), jpeg: btoa(t64) }); if (s.run.over) break;
   }
   return out;
 };
 /** The three pictures of the wall: the title, and two moments of play. `covers`: what the author wants them of, seconds of the autopilot's run or names of clips; otherwise the best of a dozen. */
 export async function takeCovers(browser, file, { covers = [], seconds = null, clips = [] } = {}) {
-  const page = await browser.newPage({ width: 960, height: 720, dpr: 2 }); let title;
+  const page = await browser.newPage({ width: 960, height: 720, dpr: 2 }), better = (a, b) => b.score - a.score, broken = () => { if (page.errors.length) throw new Error(page.errors[0].text.split('\n').slice(0, 3).join('\n')); };
   try {
-    await page.goto(file, { timeout: 240000 }); for (const t0 = Date.now(); (await page.eval(() => globalThis.__gecamSession?.phase)) !== 'title'; await wait(150)) { if (page.errors.length) throw new Error(page.errors[0].text.split('\n').slice(0, 3).join('\n')); if (Date.now() - t0 > 240000) throw new Error('the title screen did not come within four minutes'); }
-    await wait(3500); title = await page.screenshot(undefined, { source: 'page', format: 'jpeg', quality: 90 });
-    const all = [], ask = async (o) => { all.push(...(await page.evalWith({ timeout: 600000 }, TAKE, o))); }, wanted = covers.slice(0, 3), times = wanted.filter((c) => typeof c === 'number').sort((a, b) => a - b), named = wanted.filter((c) => typeof c === 'string');
-    for (const clip of named) await ask({ clip, at: [(clips.find((c) => c.name === clip)?.seconds ?? 10) * 0.6] }); if (times.length) await ask({ at: times, seed: 1 }); const own = all.splice(0);
-    if (own.length < 2) { const end = Math.min(seconds ?? 120, 400); await ask({ at: [...Array(12)].map((_, i) => 4 + ((end - 8) * (i + 0.6)) / 12), seed: 1 }); if (page.errors.length) throw new Error(page.errors[0].text.split('\n').slice(0, 3).join('\n')); }
-    const best = [...own], rest = all.sort((a, b) => b.score - a.score); for (const far of [end3(seconds), 8, 0]) for (const p of rest) if (best.length < 2 && !best.includes(p) && best.every((q) => q.clip || Math.abs(q.at - p.at) >= far)) best.push(p); best.sort((a, b) => a.at - b.at); // two moments that lie apart show more than two good ones side by side
-    const three = wanted.length > 2 ? own.slice(0, 3) : null; return { title: three ? Buffer.from(three[0].jpeg, 'base64') : title, play: (three ? three.slice(1) : best.slice(0, 2)).map((p) => ({ jpeg: Buffer.from(p.jpeg, 'base64'), at: p.at, clip: p.clip })) };
+    await page.goto(file, { timeout: 240000 }); for (const t0 = Date.now(); (await page.eval(() => globalThis.__gecamSession?.phase)) !== 'title'; await wait(150)) { broken(); if (Date.now() - t0 > 240000) throw new Error('the title screen did not come within four minutes'); }
+    await page.eval(WORTH); const titles = []; for (const ms of [3500, 2300, 2300]) { await wait(ms); titles.push({ score: await page.eval(() => gcWorth()), jpeg: await page.screenshot(undefined, { source: 'page', format: 'jpeg', quality: 90 }) }); } // its card is up for ten seconds, and the scene behind it goes on
+    const all = [], ask = async (o) => { const p = await page.evalWith({ timeout: 600000 }, TAKE, o); broken(); return p; }, wanted = covers.slice(0, 3), times = wanted.filter((c) => typeof c === 'number').sort((a, b) => a - b), own = [];
+    for (const clip of wanted.filter((c) => typeof c === 'string')) { const long = clips.find((c) => c.name === clip)?.seconds ?? 10; own.push((await ask({ clip, at: [0.25, 0.4, 0.55, 0.7, 0.88].map((k) => k * long) })).sort(better)[0]); } if (times.length) own.push(...(await ask({ at: times, seed: 1 })));
+    if (own.length < 2) { const end = Math.min(seconds ?? 120, 400); all.push(...(await ask({ at: [...Array(12)].map((_, i) => 4 + ((end - 8) * (i + 0.6)) / 12), seed: 1 }))); }
+    const best = [...own], rest = all.sort(better); for (const far of [Math.max(15, (seconds ?? 60) / 4), 8, 0]) for (const p of rest) if (best.length < 2 && !best.includes(p) && best.every((q) => q.clip || Math.abs(q.at - p.at) >= far)) best.push(p); if (!own.length) best.sort((a, b) => a.at - b.at); // two moments that lie apart show more than two good ones side by side
+    const three = own.length > 2 ? own.slice(0, 3) : null; return { title: three ? Buffer.from(three[0].jpeg, 'base64') : titles.sort(better)[0].jpeg, play: (three ? three.slice(1) : best.slice(0, 2)).map((p) => ({ jpeg: Buffer.from(p.jpeg, 'base64'), at: p.at, clip: p.clip })) };
   } finally { await page.close(); }
 }
-const end3 = (seconds) => Math.max(15, (seconds ?? 60) / 4);
 
 /** The command. */
 export async function pack(c) {

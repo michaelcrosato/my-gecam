@@ -104,7 +104,7 @@ export class Session {
   /** Builds the world afresh. `demo` puts the autopilot in charge. */
   async begin(demo: boolean, seed?: number, from: unknown = null): Promise<void> {
     if (from === null) this.checkpoint = null;
-    if (!this.round && this.screens?.scene) this.scene = demo && !this.asPlayer ? this.screens.scene() : null; // the title plays one scene after the other, a player the game itself
+    if (!this.round && !this.asPlayer && this.screens?.scene) this.scene = demo ? this.screens.scene() : null; // the title plays one scene after the other, a player the game itself; tools say what they want
     seed ??= this.nextSeed(demo, from);
     this.count++; this.building = true; this.bad = 0; if (!demo) this.flops = 0;
     try { await this.build(demo, seed, from); } catch (e) { this.flops = 9; throw e; } finally { this.building = false; }
@@ -152,7 +152,7 @@ export class Session {
   }
   /** After every step of a challenge: how far he has got, and whether it is over. If the game itself comes to an end, that is its end as well. */
   private judge(t: Trial): void {
-    const { run } = this, own = run.over, v = t.step(run.time, this.guard(`challenge "${t.id}": watch`, () => t.is.watch?.(run as any, this.state))) ?? (own && t.end(own.won)); if (!v) return;
+    const { run } = this, own = run.over, v = t.step(run.time, this.guard(`challenge "${t.id}": watch`, () => t.is.watch?.(run as any, this.state))) ?? (own && t.end(own.won)); if (!v || (run.demo && !own)) return; // a scene of the title shows how it is done, and goes on
     run.over = null; run.end({ won: v.won ?? v.score >= v.target, title: own?.title, lines: [`${v.score} of ${v.target} ${v.label}`] });
   }
   /** Errors in a game's own code say which function they came from. */

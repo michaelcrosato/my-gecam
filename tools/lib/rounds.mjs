@@ -42,22 +42,23 @@ const PICTURES = async () => {
   }
 }, AWAY = () => { for (const f of document.querySelectorAll('iframe')) f.contentDocument?.querySelectorAll('.hub-photo').forEach((o) => o.remove()); };
 /** What our own copies know that the harness does not ask. */
-const INSIDE = () => [...document.querySelectorAll('iframe')].map((f) => { const s = f.contentWindow?.__gecamSession, p = s?.round, r = p?.round; return r ? { pictures: s.engine.view.index, at: performance.now(), steps: p.steps, clock: r.now, sent: r.stats.sent, refused: r.stats.refused, seed: s.run.seed, low: s.engine.low, phase: s.phase, stands: p.standing(), cpu: +s.cpuMs.toFixed(1) } : null; });
+const INSIDE = () => [...document.querySelectorAll('iframe')].map((f) => { const s = f.contentWindow?.__gecamSession, p = s?.round, r = p?.round; return r ? { id: (f.contentWindow.gcCopy ??= Math.random()), pictures: s.engine.view.index, at: performance.now(), steps: p.steps, ready: r.readied, clock: Math.max(-999, r.now) /* no number has infinity in JSON */, sent: r.stats.sent, refused: r.stats.refused, seed: s.run.seed, low: s.engine.low, phase: s.phase, stands: p.standing(), cpu: +s.cpuMs.toFixed(1) } : null; });
 
 /** One round in the harness, to its end. */
 export async function playRound(browser, url, run, o = {}) {
   const page = await browser.newPage({ width: 1280, height: 860 }), t0 = performance.now(); if (o.blind) await page.send('Page.addScriptToEvaluateOnNewDocument', { source: BLIND });
   const q = new URLSearchParams({ game: 'GAME.html', players: run.players, ...NET, auto: 1, scenario: run.scenario ?? 'standard', play: o.play ?? 8000, strict: 1, sendMinimum: 30, momentMinimum: 5, mode: run.mode, ...(run.how ? { how: run.how } : {}), ...(run.host ? { host: run.host } : {}), ...(run.kind ? { kind: run.kind } : {}), ...(o.seed ? { seed: o.seed } : {}), ...(o.limit ? { limit: o.limit } : {}) });
   try {
-    await page.goto(`${url}harness.html?${q}`, { timeout: 60000 }); const last = t0 + 300000 + (run.ids?.length ?? 0) * 60000; let first = null, inside = null, begun = null, shot = null, ready = null;
+    await page.goto(`${url}harness.html?${q}`, { timeout: 60000 }); const last = t0 + 300000 + (run.ids?.length ?? 0) * 60000; let inside = null, begun = null, shot = null, ready = null; const drew = new Map(); // of every page there was: among challenges each one is a page of its own
     while (performance.now() < last && !(await page.eval(() => document.body?.dataset.complete === 'true'))) {
-      const all = await page.eval(INSIDE).catch(() => []), playing = all.length && all.every((x) => !x || x.clock > 0) && all.some(Boolean), waits = all.length === run.players && all.every((x) => x && (x.clock > -4)); if (waits && ready === null) ready = (performance.now() - t0) / 1000;
-      if (playing) { begun ??= performance.now(); if (!first && performance.now() - begun > 1600) first = all; if (first) inside = all; if (o.shot && !shot && performance.now() - begun > (run.mode === 'ghost' ? 6.4 : 4.6) * 1000) { await page.eval(PICTURES).catch(() => {}); shot = Buffer.from((await page.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false })).data, 'base64'); await page.eval(AWAY).catch(() => {}); fs.mkdirSync(path.dirname(o.shot), { recursive: true }); fs.writeFileSync(o.shot, shot); } }
+      const all = await page.eval(INSIDE).catch(() => []), playing = all.length && all.every((x) => !x || x.clock > 0) && all.some(Boolean), waits = all.length === run.players && all.every((x) => x?.ready); if (waits && ready === null) ready = (performance.now() - t0) / 1000;
+      for (const x of all) if (x && x.clock > 1.5) { const d = drew.get(x.id); if (d) d.last = x; else drew.set(x.id, { first: x, last: x }); }
+      if (playing) { begun ??= performance.now(); inside = all; if (o.shot && !shot && performance.now() - begun > (run.mode === 'ghost' ? 6.4 : 4.6) * 1000) { await page.eval(PICTURES).catch(() => {}); shot = Buffer.from((await page.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false })).data, 'base64'); await page.eval(AWAY).catch(() => {}); fs.mkdirSync(path.dirname(o.shot), { recursive: true }); fs.writeFileSync(o.shot, shot); } }
       await wait(150);
     }
     const report = (await page.eval(() => window.__hubCheck).catch(() => null)) ?? { pass: false, checks: [] }, checks = [...(report.checks ?? [])], done = await page.eval(() => document.body?.dataset.complete === 'true').catch(() => false); if (!done) checks.push({ name: 'the harness came to its end', pass: false, detail: `it stopped after: ${checks.at(-1)?.name ?? 'nothing'}` });
     const said = page.logs.filter((l) => l.text.startsWith('[AIHub]')).map((l) => l.text), bad = page.errors.filter((e) => !/favicon/.test(e.text)).map((e) => e.text.split('\n')[0]); if (said.length) checks.push({ name: 'the client warns of nothing', pass: false, detail: [...new Set(said)].slice(0, 3).join('; ') }); if (bad.length) checks.push({ name: 'no errors, from the first script on', pass: false, detail: [...new Set(bad)].slice(0, 3).join('; ') });
-    const fps = first && inside ? inside.map((x, i) => (x && first[i] && x.at > first[i].at ? ((x.pictures - first[i].pictures) / (x.at - first[i].at)) * 1000 : null)).filter((x) => x !== null) : [];
+    const fps = [...drew.values()].filter((d) => d.last.at - d.first.at > 1000).map((d) => ((d.last.pictures - d.first.pictures) / (d.last.at - d.first.at)) * 1000);
     return { ...run, pass: report.pass === true && done && checks.every((c) => c.pass), checks, smooth: report.smooth, fps, ready, inside, seconds: (performance.now() - t0) / 1000, log: report.log };
   } finally { await page.close(); }
 }

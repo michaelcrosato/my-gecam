@@ -99,7 +99,7 @@ async function testGame(c, dir) {
           try { s.asPlayer = false; s.screens.reel.want = take; await s.begin(true); const from = s.run.time; for (let n = 1; !s.run.over && s.run.time - from < take.seconds; n++) { s.step(); if (s.engine.due) s.engine.pictureDebt -= 1; if (n % 600 === 0) await new Promise((x) => setTimeout(x)); } r.time = s.run.time - from; } catch (e) { r.error = String(e?.message ?? e); return out; }
         }
         for (const seed of [1, 2, 3]) {
-          const t0 = performance.now(), r = { seed, time: 0 }; out.push(r); s.asPlayer = true;
+          const t0 = performance.now(), r = { seed, time: 0 }; out.push(r); s.asPlayer = true; s.scene = null;
           try { await s.begin(true, seed); for (let n = 1; !s.run.over && s.run.time < 900 && performance.now() - t0 < 60000; n++) { s.step(); if (s.engine.due) s.engine.pictureDebt -= 1; if (n % 600 === 0) await new Promise((x) => setTimeout(x)); } } catch (e) { r.error = String(e?.message ?? e); }
           r.time = s.run.time; if (r.error) break;
         }
@@ -153,7 +153,7 @@ async function look(c) {
 
 /** Lets the autopilot play the game to its end, in the page a player gets but without pictures, as somebody who counts. The results come up by themselves; returns what stands on them, or null if the end was too far. */
 const toTheEnd = (p, seconds) => p.evalWith({ timeout: seconds * 1000 + 60000 }, async (ms) => {
-  const s = __gecamSession, wait = (n) => new Promise((r) => setTimeout(r, n)); s.stop(); await wait(100); s.asPlayer = true; await s.begin(true, 1);
+  const s = __gecamSession, wait = (n) => new Promise((r) => setTimeout(r, n)); s.stop(); await wait(100); s.asPlayer = true; s.scene = null; await s.begin(true, 1);
   let lines = 0, news = 0, ended = 0; for (let n = 1, t0 = performance.now(); s.phase !== 'over' && performance.now() - t0 < ms && s.run.time - news < 150; n++) { s.step(); if (!ended && s.run.over) ended = s.run.time; if (s.engine.due) s.engine.pictureDebt -= 1; if (n % 240) continue; if (s.run.journal.length !== lines) { lines = s.run.journal.length; news = s.run.time; } await wait(0); } // where nothing happens for so long nothing will
   s.asPlayer = false; const r = s.phase === 'over' ? { ...s.result, time: ended } : null; if (r) s.loop(); return r;
 }, seconds * 1000);
