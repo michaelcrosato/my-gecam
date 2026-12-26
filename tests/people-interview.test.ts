@@ -23,6 +23,8 @@ describe('an interview', () => {
     p.go(1); near('her', 'before anybody has said a word'); carol.say('When did you first notice that it was gone?'); p.go(0.6); near('her', 'while she asks'); while (carol.talking) p.go(0.1); p.go(0.6); near('him', 'after the question');
     gene.say('Monday. I come out for the paper, and it is across the road.'); p.go(1); near('him', 'while he answers'); while (gene.talking) p.go(0.1); p.go(2); near('him', 'while everybody waits for more');
     carol.say('So you put it back.'); p.go(0.6); near('her', 'when she asks again'); while (carol.talking) p.go(0.1); p.go(0.6); near('him', 'and it is his once more'); carol.interview(null); p.go(0.8); near('her', 'the interview is over'); gene.say('Is that all?'); p.go(1); near('her', 'whatever he says');
+    // A report that begins in the middle of it: the game holds it out itself, and her first word takes it back.
+    carol.interview(gene); carol.aimAt(gene); p.go(1); near('him', 'the game has held it out'); carol.say('And you saw it move?'); p.go(0.6); near('her', 'at her first word');
   });
   test('they look at each other, unless the game has given one of them something else to look at', async () => {
     const p = await two(), { carol, gene } = of(p); p.go(1.5); const to = (a: any, b: any) => Math.abs(wrap(nose(a) - p.run.world.heading(b.position, a.position))); assert.ok(to(gene, carol) < 25 && to(carol, gene) < 25, `${to(gene, carol)} ${to(carol, gene)}`);
