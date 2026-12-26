@@ -84,6 +84,16 @@ describe('what a building is asked', { timeout: LIMIT }, () => {
     });
     assert.ok(r, 'a switch within reach of some door'); assert.notEqual(r!.off, 'Light switch'); assert.equal(r!.again, 'Light switch');
   });
+  test('the key opens the door one stands before, shut or ajar and from either side, and never the one beside it; wide open it is left alone', async () => {
+    const r = await ask({ of: 'rowhouse', seed: 'warrant' }, (b, g, steps) => {
+      const p = g.player, out: any[] = [], all = b.doors.filter((d: any) => !b.closets.some((c: any) => c.door === d)), set = (d: any, a: number) => { d.angle = d.from = d.to = a; d.t = 1; d.pose(); d.object.updateWorldMatrix(true, true); };
+      for (const d of all) for (const k of [0, 1]) for (const open of [0, 27.6, 92]) {
+        for (const q of all) { q.locked = false; set(q, 0); } set(d, open); const away = d.sides[k].clone().sub(d.position).setY(0).normalize(), at = d.position.clone().addScaledVector(away, 1); p.warp([at.x, d.sides[k].y + 0.05, at.z], g.world.heading(d.position, at)); p.pitch = 0; steps(4);
+        const u = p.focus, hand = p.atHand; if (u && /door/.test(hand)) u.use(p); steps(100); const moved = all.filter((q: any) => q !== d && q.angle > 1).map((q: any) => String(q.rooms)); if (moved.length || (open < 60 ? d.angle < 60 || hand !== 'Open the door' : hand === 'Open the door')) out.push([String(d.rooms), 'from', d.rooms[k], open, hand, Math.round(d.angle), moved]);
+      } return out;
+    });
+    assert.deepEqual(r, []);
+  });
   test('in a doorway one is in the nearer room, on the threshold in the one inside', async () => {
     const r = await ask({ of: 'rowhouse' }, (b) => { const out: string[] = []; for (const d of b.doors) for (let k = 0; k <= 20; k++) { const p = d.sides[0].clone().lerp(d.sides[1], k / 20), half = k < 10 ? d.rooms[0] : d.rooms[1], at = b.roomAt(p), closet = b.closets.some((c: any) => c.door === d), away = p.distanceTo(d.position); if (closet) continue; if (at === null && away < 0.22) out.push(`${d.rooms} ${k}: nowhere`); else if (at !== null && half !== 'outside' && away > 0.08 && at !== half) out.push(`${d.rooms} ${k}: ${at}`); if (at !== null && !b.rooms[at].contains(p)) out.push(`${at} does not contain it`); } return out; });
     assert.deepEqual(r, []);

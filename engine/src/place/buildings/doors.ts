@@ -132,10 +132,10 @@ export class Door {
     this.position.copy(o.root.localToWorld(mid.clone()));
     this.sides[0].copy(o.root.localToWorld(mid.clone().addScaledVector(n, -SIDE))); this.sides[1].copy(o.root.localToWorld(mid.clone().addScaledVector(n, SIDE)));
     const at = this.position.clone().setY(this.position.y + 1), can = () => !this.moving; // shut doors are used at their middle: the knob of a wide one is out of sight for who stands close
-    /** One that stands ajar is pushed open by walking on; whoever it opens towards has to pull. */
-    const pull = (who: Body) => this.angle < 8 || (this.angle < 60 && this.towards(who.position));
-    this.uses = [g.player.usable(at, { weak: true, label: 'Open the door', use: (who: Body = g.player) => void this.open(this.towards(who.position) ? 0.6 : 1.1), reach: 1.9, when: (who: Body = g.player) => can() && pull(who) && !this.locked }),
-      g.player.usable(this.knob, { weak: true, gaze: 0.9, label: 'Close the door', use: () => void this.close(), reach: 1.7, when: (who: Body = g.player) => can() && !pull(who) && !this.broken }),
+    /** One that stands ajar is opened, not shut, from either side: that is what somebody before it wants. Walking on pushes it open as well, where it does not open towards him. */
+    const ajar = () => this.angle < 60;
+    this.uses = [g.player.usable(at, { weak: true, label: 'Open the door', use: (who: Body = g.player) => void this.open(this.towards(who.position) ? 0.6 : 1.1), reach: 1.9, when: () => can() && ajar() && !this.locked }),
+      g.player.usable(this.knob, { weak: true, gaze: 0.9, label: 'Close the door', use: () => void this.close(), reach: 1.7, when: () => can() && !ajar() && !this.broken }),
       g.player.usable(at, { weak: true, label: 'Kick the door in', use: () => void this.kick(), reach: 1.8, when: () => can() && this.angle < 8 && this.locked && this.strength > 0 }),
       g.player.usable(at, { weak: true, label: 'Locked', use: () => this.try(), reach: 1.8, when: () => can() && this.angle < 8 && this.locked && this.strength <= 0 })];
   }
