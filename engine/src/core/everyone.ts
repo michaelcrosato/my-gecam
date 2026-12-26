@@ -1,7 +1,7 @@
 import type { Seat } from './seats.ts';
 
 /** What this needs of a run: who plays, whose part that is, and to do something in somebody's name, or in nobody's. */
-export interface Round<T> { seats(): readonly Seat[]; part(s: Seat): T; as<R>(s: Seat | null, fn: () => R): R }
+export interface Round<T> { seats(): readonly Seat[]; part(s: Seat): T; as<R>(s: Seat | null, fn: () => R): R; /** Each has a crew that films him: whoever says "film the players" means everybody by his own. */ crews?: boolean }
 interface Asked { readonly done: boolean; readonly value?: string | null }
 
 /**
@@ -23,6 +23,8 @@ export function everyone<T extends object>(o: Round<T>): T {
     },
     note: (...a) => { const all = each((p) => p.note(...a) as Asked); return { get done() { return all.every((q) => q.done); } }; },
   };
+  const plays = (x: unknown): boolean => o.seats().some(({ g: { player: p } }) => x === p || (!!x && (x === p.person || x === p.vehicle))), his = (who: unknown, s: Seat): unknown => (Array.isArray(who) && who.length > 0 && who.every(plays) ? s.g.player : who);
+  if (o.crews) Object.assign(own, { film: (who, q) => each((p, s) => p.film(his(who, s), q))[0], helicopter: (who, q) => each((p, s) => p.helicopter(his(who, s), q))[0], trackside: (road, who, q) => each((p, s) => p.trackside(road, his(who, s), q))[0] } satisfies typeof own);
   const calls = new Map<PropertyKey, (...a: unknown[]) => unknown>();
   return new Proxy({} as T, {
     get(_, k) {

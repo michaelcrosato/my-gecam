@@ -81,6 +81,8 @@ export class GameRun implements Game {
   turn: Seat | null = null;
   /** Each has a picture of his own: on a split screen, and online. */
   readonly apart: boolean;
+  /** A game in which one crew films all of them, played online: each has a crew of his own, and it films him. */
+  readonly crews: boolean;
   /** Not somebody alone in front of his own screen: there are others, or the only one there is sits elsewhere. */
   readonly several: boolean;
   /** The run as the game's own code gets it. In a shared world it is told to the others what that says to eyes and ears (hub/telling.ts); else it is the run itself. */
@@ -118,12 +120,12 @@ export class GameRun implements Game {
   constructor(spec: GameSpec<any>, engine: Engine, input: Input<any>, assets: Assets, demo: boolean, args: Record<string, string>, from: unknown, auto: boolean, saved: Saved, seed = 1, tries = 0, table: Table | null = null) {
     this.auto = auto; this.saved = saved; this.seed = seed; this.tries = tries;
     this.args = args; this.from = from; this.spec = spec; this.engine = engine; this.assets = assets; this.demo = demo;
-    const plans = table?.seats ?? [{ input }], several = (this.several = plans.length > 1 || plans[0]!.where === 'net'); this.played = table && { where: table.way.where as Play['where'], how: table.way.how, online: !isLocal(table.way) }; this.apart = several && this.play.where !== 'same-screen'; this.link = table?.link ?? null; this.things = this.link && new Things();
+    const plans = table?.seats ?? [{ input }], several = (this.several = plans.length > 1 || plans[0]!.where === 'net'); this.played = table && { where: table.way.where as Play['where'], how: table.way.how, online: !isLocal(table.way) }; this.apart = several && this.play.where !== 'same-screen'; this.crews = this.apart && !!table!.way.crews; this.link = table?.link ?? null; this.things = this.link && new Things();
     this.seats = plans.map((p, i) => new Seat(i + 1, p, !several)); if (several) this.made = new Shelf(() => this.now.own, this.common);
     // The pictures are for those who sit here. Whoever has none looks through a camera without one.
     const here = this.apart ? this.seats.filter((s) => s.where === 'here') : [], panes: readonly Glass[] = here.length ? engine.divide(here.length) : []; for (const s of this.seats) s.g = several ? this.view(s, panes[here.indexOf(s)] ?? null) : this; this.fourth = here.length === 3 ? panes[3] ?? null : null;
     if (several && !this.apart) this.leash = engine.use('leash', new Leash(this), 8.5);
-    if (this.apart) { const all = <T extends object>(name: PartName): T => everyone<T>({ seats: () => this.seats.filter((s) => !s.gone), part: (s) => this.own<T>(s, name), as: (s, fn) => this.for(s, fn) }); this.cams = all('cam'); this.uis = all('ui'); }
+    if (this.apart) { const all = <T extends object>(name: PartName): T => everyone<T>({ seats: () => this.seats.filter((s) => !s.gone), part: (s) => this.own<T>(s, name), as: (s, fn) => this.for(s, fn), crews: this.crews }); this.cams = all('cam'); this.uis = all('ui'); }
   }
   /** Keeps those who share a picture in it. */
   readonly leash: Leash | null = null;

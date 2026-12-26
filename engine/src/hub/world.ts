@@ -5,6 +5,7 @@ import type { GameRun } from '../core/game.ts';
 import { type Kind, type Link, PLACED, type Shape, type Wish } from '../core/link.ts';
 import { Person } from '../people/person.ts';
 import { Door } from '../place/buildings/doors.ts';
+import { Aircraft } from '../vehicles/aircraft.ts';
 import { Car } from '../vehicles/car.ts';
 import { type Found, tongue, wordy } from '../core/tongue.ts';
 import { Learn, Look, type Names, type Plain, type Words } from './mirror.ts';
@@ -23,9 +24,10 @@ type Any = any;
 
 const shaped = (s: Shape, more: Partial<TrackShape> = {}): TrackShape => ({ pos: s.pos, vel: s.vel, angles: s.angles, steps: s.steps, area: s.area, rests: 0.12, ...more });
 /** How each kind of record is written, how it is shown between two of them, and which things it is about. */
-export const TOLD: Record<Exclude<RecordKind, 'player' | 'plane'>, { layout: Layout; shape: TrackShape; kind: Kind }> = {
+export const TOLD: Record<Exclude<RecordKind, 'player'>, { layout: Layout; shape: TrackShape; kind: Kind }> = {
   person: { layout: LAYOUT.person, shape: shaped(Person.SHAPE), kind: 'person' },
   vehicle: { layout: LAYOUT.car, shape: shaped(Car.SHAPE, { carry: () => true, lead: [6, 7, 8, 9], quats: [6] }), kind: 'vehicle' },
+  plane: { layout: LAYOUT.plane, shape: shaped(Aircraft.SHAPE, { carry: () => true, lead: [6, 7, 8, 9], quats: [6] }), kind: 'vehicle' },
   door: { layout: LAYOUT.door, shape: shaped(Door.SHAPE), kind: 'door' },
   thing: { layout: LAYOUT.thing, shape: shaped(PLACED, { quats: [3], snap: 2 }), kind: 'prop' },
   mesh: { layout: LAYOUT.thing, shape: shaped(PLACED, { quats: [3], snap: 2 }), kind: 'mesh' },
@@ -33,9 +35,11 @@ export const TOLD: Record<Exclude<RecordKind, 'player' | 'plane'>, { layout: Lay
 };
 const HIM = shaped(Player.SHAPE, { rests: undefined });
 /** How far a player is told, on the way to the host and on from there: his own time, his own list, and the vehicle he moves. */
-export interface Shown { t: number; list: number[]; k: number; car: { n: number; list: number[] } | null }
-export function shownOut(t: number, p: Player, k: number, car: { n: number; list: readonly number[] } | null): string { const o = put(new Out().u(t, 24), LAYOUT.player, p.take()).u(k, 5).u(car ? 1 : 0, 1); if (car) put(o.u(car.n, 18), LAYOUT.car, car.list); return o.text; }
-export function shownIn(r: In): Shown { const t = r.u(24), list = get(r, LAYOUT.player), k = r.u(5), car = r.u(1) ? { n: r.u(18), list: get(r, LAYOUT.car) } : null; r.raw(0); return { t, list, k, car }; }
+export interface Shown { t: number; list: number[]; k: number; car: { n: number; kind: 'vehicle' | 'plane'; list: number[] } | null }
+export function shownOut(t: number, p: Player, k: number, car: { n: number; kind: 'vehicle' | 'plane'; list: readonly number[] } | null): string { const o = put(new Out().u(t, 24), LAYOUT.player, p.take()).u(k, 5).u(car ? 1 : 0, 1); if (car) put(o.u(car.n, 17).u(car.kind === 'plane' ? 1 : 0, 1), TOLD[car.kind].layout, car.list); return o.text; }
+export function shownIn(r: In): Shown { const t = r.u(24), list = get(r, LAYOUT.player), k = r.u(5); let car: Shown['car'] = null; if (r.u(1)) { const n = r.u(17), kind = r.u(1) ? 'plane' : 'vehicle'; car = { n, kind, list: get(r, TOLD[kind].layout) }; } r.raw(0); return { t, list, k, car }; }
+/** Cars and aircraft say the same numbers, aircraft faster ones. */
+export const kindOf = (v: object): 'vehicle' | 'plane' => ('flight' in v ? 'plane' : 'vehicle');
 
 /** How something is said, in front of the words: '[whisper] '. */
 const MOOD = /^(?:\[[^\]]*\]\s*)+/;
@@ -133,7 +137,7 @@ export abstract class World implements Link {
   left(n: number): void { const p = this.run?.players[n - 1]; if (p) this.run.leave(p); }
 
   /** Everything there is whose facts are told when they change, by a word. */
-  protected *all(): Generator<[string, Any]> { const t = this.run.things!; for (const kind of ['person', 'vehicle', 'door', 'house'] as const) for (const [, x] of t.all<Any>(kind)) if (x.facts) yield [t.word(x)!, x]; }
+  protected *all(): Generator<[string, Any]> { const t = this.run.things!; for (const kind of ['person', 'vehicle', 'door', 'house', 'race'] as const) for (const [, x] of t.all<Any>(kind)) if (x.facts) yield [t.word(x)!, x]; }
   /** Facts as JSON would carry them. */
   protected plain(x: unknown): Plain { return JSON.parse(JSON.stringify(x)); }
   /** Which of these facts are no longer the same: those alone, or all of them where they are no object. */

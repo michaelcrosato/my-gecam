@@ -62,7 +62,7 @@ const SLICES = 4; // of a sixtieth of a second
 export class Vehicles implements VehiclesPart {
   readonly g: Game;
   readonly all: Car[] = [];
-  readonly flying: (Vehicle & { step?(dt: number): void; frame?(dt: number): void })[] = [];
+  readonly flying: (Vehicle & { readonly given: boolean; release(): void; step?(dt: number): void; frame?(dt: number): void })[] = [];
   readonly fleet: Fleet;
   readonly feel: Feel;
   private blocks: Blocks;
@@ -97,7 +97,7 @@ export class Vehicles implements VehiclesPart {
       if (o.kmh !== undefined) { const { kmh, ...rest } = o; if (typeof kmh !== 'number' || !Number.isFinite(kmh)) fail('vehicles.add', `kmh is ${kmh}`, 'give a number: kmh: 170.'); if (o.speed !== undefined) fail('vehicles.add', 'both speed and kmh are given', 'leave one out: speed is in metres per second, kmh in kilometres per hour.'); if (Math.abs(kmh) > most * 3.6) fail('vehicles.add', `it would start at ${Math.round(kmh)} km/h`, `the most is ${most * 3.6} km/h here.`); o = { ...rest, speed: kmh / 3.6 }; }
       else if (typeof o.speed === 'number' && Math.abs(o.speed) > most) fail('vehicles.add', `it would start at ${Math.round(o.speed * 3.6)} km/h`, `speed is in metres per second: ${Math.round(o.speed)} km/h is speed: ${Math.round(o.speed / 3.6)}, or write kmh: ${Math.round(o.speed)}.`);
     }
-    if (it.kind === 'aircraft') { this.assets.get(id, 'aircraft', 'vehicles.add'); const a = makeAircraft(this.g, id, o as any); this.flying.push(a); numbered(this.g, 'vehicle', a); return a; }
+    if (it.kind === 'aircraft') { this.assets.get(id, 'aircraft', 'vehicles.add'); const a = makeAircraft(this.g, id, o as any), { at, facing, speed, driver, from, ...rest } = o as any; this.flying.push(a); numbered(this.g, 'vehicle', a, { id, dice: a.dice, o: rest }); return a; }
     return this.make(id, options('vehicles.add', o, { at: 'point', facing: ['number|point', 0], color: 'color?', plate: 'string?', tune: 'object?', driver: ['any', null], dirt: 'number?', speed: ['number', 0], parked: 'boolean?', wear: 'string?', name: 'string?', number: 'integer?', livery: 'object?', extra: 'boolean?', cabin: 'any?', sleeves: 'any?' }));
   }
   private item(id: string, place: string): LibraryItem { const it = this.assets.item(id, undefined, place); if (it.kind !== 'vehicle' && it.kind !== 'aircraft') this.assets.item(id, 'vehicle', place); return it; }
@@ -138,7 +138,7 @@ export class Vehicles implements VehiclesPart {
     return new Chase(this, target, { ...v, route });
   }
   traffic(route: Route, o: TrafficOptions): Flow { const t = new Traffic(this, route, o, this.flows.length); this.know(route); this.flows.push(t); return t; }
-  race(where: Route | Track, o: RaceOptions): Race { const r = new Race(this, where, o); this.know(roadOf(where)); for (const x of this.races) if (x.done) x.clear(); this.races = this.races.filter((x) => !x.done); this.races.push(r); return r; }
+  race(where: Route | Track, o: RaceOptions): Race { const r = new Race(this, where, o); this.know(roadOf(where)); for (const x of this.races) if (x.done) x.clear(); this.races = this.races.filter((x) => !x.done); this.races.push(r); numbered(this.g, 'race', r, { where, o }); return r; }
 
   /** Kinds for ordinary traffic: the ones named, or whatever everyday vehicles the game has loaded. */
   trafficIds(ids?: readonly string[]): readonly string[] {
@@ -165,8 +165,9 @@ export class Vehicles implements VehiclesPart {
     for (let i = this.all.length - 1; i >= 0; i--) if (this.all[i].gone) { goneFrom(g, this.all[i]); this.fleet.drop(this.all[i]); this.all.splice(i, 1); }
     // Of several copies of a run each drives the cars of those who sit there, and one of them all others.
     const told = follows(g), link = (g as any).link as Link | null; if (link) for (const c of this.all) if (c.given) { const by = driven.find((d) => d.car === c)?.who; if (link.moves ? link.moves(c) : by ? by.here : !told) c.mine(); }
+    if (link) for (const a of this.flying) if (a.given && (link.moves ? link.moves(a) : driverOf(g, a)?.here ?? !told)) a.release();
     if (!told) for (const f of this.flows) f.step(F); for (const c of this.all) { if (c.rail) c.rail.hold(c, dt); else if (!told && c.driver && !c.wrecked) c.driver.step(c, dt); }
-    if (!told) { if (this.tick % 3 === 0) this.drafts(); for (const r of this.races) r.step(dt); }
+    if (this.tick % 3 === 0) this.drafts(); for (const r of this.races) if (told) r.told(); else r.step(dt);
     const near2 = 60 * 60; for (const c of this.all) if (!c.rail) c.prepare(dt, c.player || F.some((p) => c.position.distanceToSquared(p) < near2 * 0.25));
     if (link) for (const c of this.all) if (c.given) { c.contact.speed = 0; c.contact.car = null; } // the rules have seen it by now
     this.findPairs(dt); const h = dt / SLICES;

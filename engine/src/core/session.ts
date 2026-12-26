@@ -245,7 +245,7 @@ export class Session {
   }
 
   /** The autopilot plays for whoever sits here, from now on: for those who look at a round with nobody at the keys. */
-  selfPlay(): void { this.bots = this.run.seats.map((s) => (s.where === 'net' ? null : new Bot(s.g))); }
+  selfPlay(): void { this.bots = this.run.seats.map((s) => { if (s.where === 'net') return null; Object.defineProperty(s.g, 'auto', { value: true, configurable: true }); return new Bot(s.g); }); } // a sheet of paper goes away by itself in front of him
 
   /** Where the run is and what the autopilot is at, in words: for whoever has to find out why it does not end. */
   report(): string[] { const { bots } = this, several = bots.length > 1; return bots.flatMap((b, i) => (b ? b.report().map((l) => (several ? `${this.run.seats[i]!.name}: ${l}` : l)) : [])); }

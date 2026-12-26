@@ -3,9 +3,11 @@
 import { type Copy, counted, keys, load, type Plan, type Shared, share, unlike } from './shared-lab.ts'; // first of all: see there
 import assert from 'node:assert/strict';
 import { before, describe, test } from 'node:test';
-import { MeshStandardMaterial } from 'three/webgpu';
+import { MeshStandardMaterial, Texture } from 'three/webgpu';
 import { tongue } from '../engine/src/core/tongue.ts';
 import { Door } from '../engine/src/place/buildings/doors.ts';
+import './flight-lab.ts'; // somebody who draws dials
+import { oval } from './labs/cars/route.ts';
 import { slab, V } from './seats-lab.ts';
 
 /** Nobody has anything against it: the hub, its client, the measure of how the others move, the engine. */
@@ -102,6 +104,35 @@ describe('one world, several copies', () => {
       },
     }), [h, g] = r.copies as [Copy, Copy]; assert.deepEqual([r.errors, r.fails, r.issues, r.warnings], [[], [], [], []]); gaps.sort((a, b) => a - b); const q = (k: number): number => gaps[Math.floor(gaps.length * k)]!; assert.ok(q(0.5) < 0.35 && q(0.95) < 0.8 && q(0.999) < 5, `${q(0.5).toFixed(2)}, ${q(0.95).toFixed(2)}, ${q(0.999).toFixed(2)} m apart`);
     for (const p of r.pictures) assert.ok(!p.judged || p.lag < 60, `${p.lag} ms behind`); assert.ok(state(h).hits.length >= 1, 'the rules have not heard of the wall'); assert.ok(g.run.players[1].vehicle.limit === 15 && g.run.players[1].vehicle.kmh < 60, 'no faster than the rules allow'); assert.ok(h.run.players[1].vehicle.dents.length > 0);
+  });
+
+  test('a race: everybody is held until the lights go out at one moment, and all copies agree on places, laps and gaps', async () => {
+    const o = once(), held: number[] = [], seen: [string, string][] = []; let events = 0; const order = (c: Copy): string => state(c).race.standings.map((s: any) => s.name).join(), road = oval(3), r = await share({
+      spec: { controls: 'drive', build(g: any) {
+        g.world.add(slab(0, -0.5, 0, 700, 1, 600)); const cars = [...g.players.map((p: any) => { const c = g.vehicles.add('sedan_us', { at: [0, 0], name: p.name }); p.drive(c); return c; }), ...[0, 1].map((i) => g.vehicles.add('sedan_us', { at: [0, 9 + i * 9], name: `Bot ${i}` }))];
+        const s: any = { cars, race: g.vehicles.race(road, { cars, km: 0.7, countdown: 2, skill: 0.7 }), won: '' }; s.race.onEvent = (what: string, q: any) => { if (what === 'finish' && !s.won) s.won = q.name; if (what === 'go' || what === 'finish') events++; }; return s;
+      }, autopilot(g: any, s: any, pad: any) { pad.drive(road, { kmh: 120 - g.player.n * 14, skill: 0.8 }); } }, n: 2, play: 44,
+      each: (all, t) => {
+        const [h, g] = all as [Copy, Copy]; o(t, 0, () => { for (const c of all) c.session.selfPlay(); }); if (t < 1.9) held.push(g.run.players[1].vehicle.speed); o(t, 2.4, () => { for (const c of [h, g]) { assert.equal(state(c).race.state, 'racing'); assert.equal(state(c).race.flag, 'green'); } assert.ok(g.run.players[1].vehicle.controls.throttle > 0); });
+        for (const at of [8, 14, 20]) o(t, at, () => { const [a, b] = [h, g].map((c) => state(c).race.board(c.run.players[1].vehicle)); seen.push([order(h), order(g)]); assert.deepEqual(b.position, a.position); assert.ok(Math.abs(state(h).race.lead(state(h).cars[0], state(h).cars[1]) - state(g).race.lead(state(g).cars[0], state(g).cars[1])) < 6); });
+      },
+    }), [h, g] = r.copies as [Copy, Copy]; assert.deepEqual([r.errors, r.fails, r.issues, r.warnings], [[], [], [], []]); assert.ok(held.every((v) => Math.abs(v) < 0.2), 'he set off before the lights'); for (const [a, b] of seen) assert.equal(b, a);
+    const [a, b] = [h, g].map((c) => state(c).race.standings.map((s: any) => [s.name, s.place, Math.round(s.finished * 100)])); assert.deepEqual(b, a); assert.ok(a!.every((s: any) => s[2] > 1000), JSON.stringify(a)); assert.ok(events > 0 && state(g).won === state(h).won && state(h).won);
+  });
+
+  test('two pilots: each flies his own, both are where they are now; what the rules do to fuel and engine reaches whoever flies, and one that takes off later is there as well', async () => {
+    const o = once(), gaps: number[] = [], cloth = (): MeshStandardMaterial => new MeshStandardMaterial({ map: new Texture() }), r = await share({
+      spec: { controls: 'fly', build(g: any) {
+        g.props.material = g.props.flat = cloth; const planes = g.players.map((p: any, i: number) => { const a = g.vehicles.add(i ? 'crop_duster' : 'trainer', { at: [i * 40, 300, 0], facing: 0, speed: 55 }); p.fly(a); return a; }), other = g.vehicles.add('trainer', { at: [80, 320, 0], facing: 0, speed: 55 }), s: any = { planes, other, late: null }; other.flyTo([500, -5000], { height: 400 });
+        g.run(function* () { yield 2; planes[1].fuel = 0.4; planes[1].thirst = 5; yield 1; s.late = g.vehicles.add('trainer', { at: [-80, 320, -200], facing: 90, speed: 55, color: '#aa2211' }); yield 2; planes[1].fail('engine', { seconds: 1 }); }); return s;
+      } }, n: 2, play: 9,
+      each: (all, t) => {
+        const [h, g] = all as [Copy, Copy], A = state(h), B = state(g); all.forEach((c, i) => { const b = c.session.input.bot; b.set('throttle', 0.8); b.vector('stick', Math.sin(t + i) * 0.4, 0.1); }); if (t > 1) for (const [a, b] of [[A.planes[0], B.planes[0]], [A.planes[1], B.planes[1]], [A.other, B.other], ...(t > 4 ? [[A.late, B.late]] : [])]) gaps.push(a.position.distanceTo(b.position));
+        o(t, 2.9, () => { assert.ok(!A.planes[0].given && A.planes[1].given && B.planes[0].given && !B.planes[1].given && B.other.given); assert.ok(B.planes[1].thirst === 5 && Math.abs(B.planes[1].fuel - 0.4) < 0.02, `${B.planes[1].fuel}`); assert.ok(A.planes[0].fuel > 0.7); });
+      },
+    }), [h, g] = r.copies as [Copy, Copy]; assert.deepEqual([r.errors, r.fails, r.issues, r.warnings], [[], [], [], []]); gaps.sort((a, b) => a - b); assert.ok(gaps[Math.floor(gaps.length * 0.95)]! < 0.6, `${gaps[Math.floor(gaps.length * 0.95)]!.toFixed(2)} m apart at 200 km/h`);
+    const [A, B] = [state(h), state(g)]; assert.ok(B.late && B.late !== A.late && B.late.dice === A.late.dice, 'nobody sees the late one'); assert.ok(B.planes[1].engine.health < 0.1 && A.planes[1].engine.health > 0.1 ? B.planes[1].rpm < 2000 : true); 
+    for (const p of r.pictures) assert.ok(!p.judged || (p.lag < 60 && p.still < 0.05), JSON.stringify(p));
   });
 
   test('he gets in, drives off and gets out again', async () => {

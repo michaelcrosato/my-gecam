@@ -7,10 +7,10 @@ import type { Car } from '../vehicles/car.ts';
 import type { Plain } from './mirror.ts';
 import { Delay, Track } from './track.ts';
 import { get, headed, In, Out, type RecordKind } from './wire.ts';
-import { DT, type Event, Mover, SELDOM, shownIn, shownOut, TOLD, World } from './world.ts';
+import { DT, type Event, kindOf, Mover, SELDOM, shownIn, shownOut, TOLD, World } from './world.ts';
 
 type Any = any;
-type Moved = Exclude<RecordKind, 'player' | 'plane'>;
+type Moved = Exclude<RecordKind, 'player'>;
 /** What the other copy may call here, by part. Its page is somebody else's: nothing beyond this. */
 const MAY: { readonly [part: string]: RegExp } = {
   sound: /^(play|speak|music|ambience|contact|engine|stop|gain|rate|rpm|load)$/, fx: /^(burst|mark|stream|stop|rate|=lens)$/, sky: /^(change|backdrop|=(time|frozen|speed|weather|glow|moonlight|haze|hazeTint|heat|wind))$/, input: /^(rumble|hum|setMode)$/,
@@ -64,8 +64,8 @@ export class Follower extends World {
   private moved(d: string, sent: number): void {
     const r = new In(d), now = Math.max(this.n * DT, this.round.now), t = Math.min(r.u(24) / 60, now), all: (() => void)[] = [];
     while (!r.done && !r.broken) {
-      const { kind, n } = headed(r); if (!kind || kind === 'plane') return; if (kind !== 'player') { const list = get(r, TOLD[kind].layout); all.push(() => this.track(kind, n, this.delay).push(t, list, now)); continue; }
-      const s = shownIn(r); all.push(() => { const m = this.others.get(n); if (!m) return; m.k = s.k; if (m.heard(s, now, sent) && s.car) this.track('vehicle', s.car.n, m.delay).push(Math.min(s.t / 60, now), s.car.list, now); });
+      const { kind, n } = headed(r); if (!kind) return; if (kind !== 'player') { const list = get(r, TOLD[kind].layout); all.push(() => this.track(kind, n, this.delay).push(t, list, now)); continue; }
+      const s = shownIn(r); all.push(() => { const m = this.others.get(n); if (!m) return; m.k = s.k; if (m.heard(s, now, sent) && s.car) this.track(s.car.kind, s.car.n, m.delay).push(Math.min(s.t / 60, now), s.car.list, now); });
     }
     if (r.broken) return; this.delay.heard(t, now, sent); for (const f of all) f();
   }
@@ -76,9 +76,9 @@ export class Follower extends World {
     this.n = n; const now = n * DT, { run, events } = this, t = (this.shown = Math.max(this.shown, now - this.delay.back(now))); while (events.length && events[0]![0] * DT <= t) { const e = events.shift()!; this.trust(() => this.happens(e)); }
     for (const m of this.others.values()) if (!m.p.gone) m.give(now);
     for (const x of this.tracks.values()) {
-      const thing = x.rests ? null : run.things!.get<Any>(TOLD[x.kind].kind, x.n); if (!thing || (x.kind === 'vehicle' && this.moves(thing))) continue; const at = x.track.view(now); if (!at) continue;
+      const thing = x.rests ? null : run.things!.get<Any>(TOLD[x.kind].kind, x.n); if (!thing || (TOLD[x.kind].kind === 'vehicle' && this.moves(thing))) continue; const at = x.track.view(now); if (!at) continue;
       if (x.kind === 'thing' || x.kind === 'mesh' || x.kind === 'lamp') { (run.world as Any).bodies.forget(thing); if (!thing.parent) run.scene.add(thing); putAt(thing, at); thing.visible = at[7]! > 0.5; } else thing.give(at, DT); // what falls here by itself lies where it is said to lie
-      if (x.kind !== 'vehicle' && t - x.track.last > 0.3) x.rests = true; // it stands there until it is told of again
+      if (TOLD[x.kind].kind !== 'vehicle' && t - x.track.last > 0.3) x.rests = true; // it stands there until it is told of again
     }
   }
 
@@ -95,7 +95,7 @@ export class Follower extends World {
     state: (c: unknown) => this.learn.into(this.state, c),
     wheel: (seat: number, w: string, k: number, his: number, at: number[] | null) => {
       const m = this.others.get(seat), c = w ? this.run.things!.by(w) as Car | null : null; if (m) { m.k = k; return; } if (seat !== this.me.n) return; this.wheel = { k, mine: his === 1 }; if (!c) return;
-      const x = this.track('vehicle', this.run.things!.of(c), this.delay); if (at) x.begin(this.shown, at); const now = x.newest && (at || c.given) ? x.view(this.n * DT) : null; if (now && his) c.give(now, DT); // from where it is by now he drives on
+      const x = this.track(kindOf(c), this.run.things!.of(c), this.delay); if (at) x.begin(this.shown, at); const now = x.newest && (at || c.given) ? x.view(this.n * DT) : null; if (now && his) c.give(now, DT); // from where it is by now he drives on
     },
     order: (seat: number, o: Any) => { if (seat === this.me.n && o && typeof o === 'object') this.order(o); },
     say: (who: Plain, text: Plain, o: Plain) => (this.learn.value(who) as Any)?.say?.(String(this.learn.value(text)), this.learn.value(o) ?? {}),
@@ -105,6 +105,7 @@ export class Follower extends World {
     throw: (seat: number, from: Plain, v: Plain) => { if (seat !== this.me.n) (this.run.weapons as Any).thrown(this.learn.value(from), this.learn.value(v)); },
     made: (w: string, id: string, o: Plain, at: number[], dice: number, lamps: number[] | null) => this.make(w, id, this.learn.value(o) as Any, at, dice, lamps),
     lamp: (w: string, o: Plain, at: number[] | null) => { const t = this.run.things!; t.expect('lamp', Number(w.slice(1))); const l = this.run.light.lamp(this.learn.value(o) as Any); if (at) { this.run.scene.add(l); putAt(l, at); } },
+    race: (w: string, where: Plain, how: Plain) => { const on = this.learn.value(where) as Any, o = this.learn.value(how) as Any; if (!on || !Array.isArray(o?.cars) || o.cars.some((c: unknown) => !c)) return; this.run.things!.expect('race', Number(w.slice(1))); this.run.vehicles.race(on, { ...o, crew: false }); }, // who works in its pits is told by himself
     use: (w: string, what: Plain, how: Plain) => {
       const thing = this.learn.value(what) as Any, o = this.learn.value(how) as Any, n = Number(w.slice(1)); if (!thing || !o) return; this.run.things!.expect('use', n);
       this.me.usable(thing, { label: String(o.label), reach: o.reach, hold: o.hold, weak: o.weak, gaze: Math.max(0, o.gaze), ...(o.seat ? { for: this.run.players[o.seat - 1] } : {}), use() {}, ...(o.asks ? { when: this.offered(n, () => false)! } : {}) });
@@ -138,10 +139,10 @@ export class Follower extends World {
   // ---- after a step ---------------------------------------------------------------------------------------------
   tell(n: number): void {
     this.n = n; const { me, wheel, wishes } = this, things = this.run.things!, to = this.round.host, c = me.vehicle as Car | null, mine = c && wheel.mine && (c as Any).take ? c : null; this.counted = this.presses.count();
-    if (mine && mine.contact.speed > 0.6 && (n - this.bumped > 6 || mine.contact.speed > 4)) { this.bumped = n; this.ask('bump', me.n, mine.contact.speed, SURFACES.indexOf(mine.contact.surface), things.of(mine.contact.car)); }
+    if (mine?.contact && mine.contact.speed > 0.6 && (n - this.bumped > 6 || mine.contact.speed > 4)) { this.bumped = n; this.ask('bump', me.n, mine.contact.speed, SURFACES.indexOf(mine.contact.surface), things.of(mine.contact.car)); }
     if (n % SELDOM === 0) { const f = this.news('me', me.facts(), this.said); if (f !== undefined) wishes.push(['facts', f]); if (mine) { const w = things.word(mine)!, q = this.news(w, mine.facts(), this.said); if (q !== undefined) wishes.push(['car', w, q]); } }
     if (this.question?.done) { wishes.push(['answer', this.speech.take(this.question.value ?? '')]); this.question = null; } if (wishes.length && this.round.send(wishes, { reliable: true, to })) this.wishes = [];
-    if (n % 2) return; const o = new Out(); for (const k of this.counted) o.u(k, 4); for (const h of this.presses.held()) o.u(h ? 1 : 0, 1); const text = o.raw(shownOut(n, me, wheel.k, mine ? { n: things.of(mine), list: mine.take() } : null)).text;
+    if (n % 2) return; const o = new Out(); for (const k of this.counted) o.u(k, 4); for (const h of this.presses.held()) o.u(h ? 1 : 0, 1); const text = o.raw(shownOut(n, me, wheel.k, mine ? { n: things.of(mine), kind: kindOf(mine), list: mine.take() } : null)).text;
     if (this.round.send(text, { reliable: false, to })) { this.stats.packets++; this.stats.letters += text.length; this.stats.longest = Math.max(this.stats.longest, text.length); }
   }
 }

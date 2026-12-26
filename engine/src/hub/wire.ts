@@ -84,6 +84,8 @@ export const LAYOUT = {
   person: [['s', 0.004, 24], ['s', 0.004, 22], ['s', 0.004, 24], ['s', 0.03, 10], ['s', 0.06, 9], ['s', 0.03, 10], ['a', 10], ['a', 9], ['s', 1.5, 8], ['u', 1 / 15, 4], ['u', 1, 6]],
   /** Car.take: place, speed, attitude, turning; angle of the front wheels, throttle, brake, revs, gear; switches; how often it was put somewhere. */
   car: [FAR, HIGH, FAR, ['s', 0.02, 14], ['s', 0.03, 12], ['s', 0.02, 14], ['q', 11], ['s', 0.03, 9], ['s', 0.03, 9], ['s', 0.03, 9], ['s', 0.5, 8], ['u', 1 / 31, 5], ['u', 1 / 15, 4], ['u', 50, 8], ['s', 1, 5], ['u', 1, 11], ['c', 6]],
+  /** Aircraft.take: the same, and faster. */
+  plane: [FAR, HIGH, FAR, ['s', 0.05, 14], ['s', 0.05, 14], ['s', 0.05, 14], ['q', 11], ['s', 0.02, 9], ['s', 0.02, 9], ['s', 0.02, 9], ['s', 1, 8], ['u', 1 / 31, 5], ['u', 1 / 15, 4], ['u', 50, 7], ['s', 1, 5], ['u', 1, 11], ['c', 6]],
   /** A door's leaf, degrees. */
   door: [['u', 0.25, 10]],
   /** placeOf: a thing without a will; and whether it is to be seen. */

@@ -51,9 +51,9 @@ export interface Shape { readonly pos: readonly number[]; readonly vel: readonly
 export const follows = (g: Game): boolean => (g as unknown as { follows?: boolean }).follows === true;
 
 /** What has a number. */
-export type Kind = 'person' | 'vehicle' | 'door' | 'lamp' | 'prop' | 'use' | 'house' | 'mesh';
+export type Kind = 'person' | 'vehicle' | 'door' | 'lamp' | 'prop' | 'use' | 'house' | 'mesh' | 'race';
 /** A thing as a short word that means the same on every copy, 'p3': its kind and its number. */
-const LETTER: Record<Kind, string> = { person: 'p', vehicle: 'v', door: 'd', lamp: 'l', prop: 'o', use: 'u', house: 'h', mesh: 'm' }, KIND = Object.fromEntries(Object.entries(LETTER).map(([k, l]) => [l, k])) as Record<string, Kind>;
+const LETTER: Record<Kind, string> = { person: 'p', vehicle: 'v', door: 'd', lamp: 'l', prop: 'o', use: 'u', house: 'h', mesh: 'm', race: 'r' }, KIND = Object.fromEntries(Object.entries(LETTER).map(([k, l]) => [l, k])) as Record<string, Kind>;
 /**
  * A number for everything a run makes, by kind, in the order in which it is made. All copies build the same world in the same order, so the number says on every one of them which thing is meant. What
  * the deciding copy makes later it has to announce; the others make it in turn, after `expect(kind, n)`. What they make by themselves counts downwards from -1 and means nothing elsewhere.

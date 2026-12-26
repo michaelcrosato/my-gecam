@@ -78,12 +78,12 @@ export class Telling {
 
   /**
    * A sound at no place in particular is one in the ear of whoever looks through the camera. If it is made in the name of a player, because he has pressed something, it is his: the others hear it from where he
-   * stands.
+   * stands. From his body, not from him: a tape he plays is not his own voice.
    */
   private get sound(): Game['sound'] {
     const { run } = this; return this.part(run.sound as object, (raw, k) => ((SAID.sound as ReadonlySet<string>).has(k) ? (...a: Any[]) => {
       const s = run.turn, o = (k === 'play' || k === 'speak') && s && a[1]?.at === undefined ? a[1] ?? {} : null; if (!o) return this.lasting('sound', raw[k](...a), k, a);
-      const who = s!.g.player as unknown as Player, there = { ...o, at: who.figure ?? who }, his = 1 << (s!.n - 1), all = run.seats.reduce((m, x) => m | (1 << (x.n - 1)), 0), back = raw[k](a[0], who.here ? o : there);
+      const who = s!.g.player as unknown as Player, there = { ...o, at: who.figure?.object ?? who }, his = 1 << (s!.n - 1), all = run.seats.reduce((m, x) => m | (1 << (x.n - 1)), 0), back = raw[k](a[0], who.here ? o : there);
       this.lasting('sound', back, k, [a[0], o], his); if (all !== his) this.tell?.('sound', all & ~his, k, [a[0], there]); return back;
     } : null)) as Game['sound'];
   }

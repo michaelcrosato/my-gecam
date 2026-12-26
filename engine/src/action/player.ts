@@ -107,6 +107,8 @@ export class Player implements PlayerPart {
   /** Others play as well, here or elsewhere; and all of them share one picture. */
   private get several(): boolean { return (this.g as any).several === true; }
   private get shares(): boolean { return this.several && !(this.g as any).apart; }
+  /** Somebody else films him: one crew all of them, or, where each sits at a device of his own, everybody his. */
+  private get outside(): boolean { return this.shares || (this.g as any).crews === true; }
   /** When he last looked for himself in a picture he shares: then his name stands over him for a moment (ui/marks.ts). @internal */
   sought = -99;
   /** What the others see of him, and what bullets and cars meet: his body, or the figure that stands in for it. */
@@ -137,12 +139,12 @@ export class Player implements PlayerPart {
     if (v.as) { this.person?.remove(); this.person = this.g.people.add(v.as, { at: [this.position.x, this.position.y, this.position.z], facing: this.heading, name: v.name ?? (same ? was!.name : this.several ? this.name : 'you'), voice: v.voice ?? (same ? was!.voice : undefined) }); this.bare = false; }
     else if (was) { was.name = v.name ?? was.name; was.voice = v.voice ?? was.voice; } else if (v.name !== undefined || v.voice !== undefined) fail('player.walk', 'a name and a voice belong to a body', "give him one: g.player.walk({ as: 'man_checked_shirt', name: 'Dale', voice: 'man_gravel' }).");
     if (this.several) this.together(opts);
-    if (!(this.g.cam as any).holder) if (this.shares) this.g.cam.film(this.g.players as unknown as Target[], { style: 'documentary' }); else this.g.cam.held(this.person ? 'chest' : 'hand');
+    if (!(this.g.cam as any).holder) if (this.outside) this.g.cam.film((this.shares ? this.g.players : this) as unknown as Target[], { style: 'documentary' }); else this.g.cam.held(this.person ? 'chest' : 'hand');
   }
   /** Which figure of a list is his. On a screen everybody shares nobody can do without one: then it is one of those the game has anyway. */
   private figureOf(as: unknown): string | undefined {
     const all = as === undefined ? null : ([as].flat() as unknown[]); if (all && (!all.length || all.some((x) => typeof x !== 'string'))) fail('player.walk', `"as" is ${JSON.stringify(as)}`, "name a figure of the library, or one for each player: as: ['police_patrol', 'police_vest'].");
-    return all ? (all[(this.n - 1) % all.length] as string) : this.shares && !this.person ? this.stranger() : undefined;
+    return all ? (all[(this.n - 1) % all.length] as string) : this.outside && !this.person ? this.stranger() : undefined;
   }
   /** Somebody of the library whom the game has loaded, for whoever needs a figure and was given none: each of the players another one, as long as there are enough. */
   private stranger(): string {
@@ -203,8 +205,8 @@ export class Player implements PlayerPart {
   }
   /** What he sees from the seat: his own eyes, or the views the game has named for the camera button. */
   private seat(v: Vehicle): void {
-    const cam = this.g.cam, views = this.boarding.get(v)?.views; if (views) cam.views(v, views); else if (!this.shares) cam.mount(v, 'driver');
-    else cam.helicopter(this.g.players as unknown as Target[], 'flight' in v ? { height: 60, distance: 160 } : { height: 34, distance: 30 }); // who shares a picture sees his car from outside, together with the others
+    const cam = this.g.cam, views = this.boarding.get(v)?.views; if (views) cam.views(v, views); else if (!this.outside) cam.mount(v, 'driver');
+    else cam.helicopter((this.shares ? this.g.players : v) as unknown as Target[], 'flight' in v ? { height: 60, distance: 160 } : { height: 34, distance: 30 }); // who shares a picture sees his car from outside, together with the others
   }
   /** Into the seat. A camera of his own changes over with a cut; whoever else films goes on filming. */
   private enter(b: Boarding): void {
@@ -416,7 +418,7 @@ export class Player implements PlayerPart {
    * picture with others: then his other stick says where he aims, as seen in the picture as well.
    */
   get filmed(): boolean {
-    const h = (this.g.cam as any).holder; if (this.mode !== 'walk' || !this.person || !h || this.carries(h) || (!this.shares && (this.g.input as any).has('fire'))) return false;
+    const h = (this.g.cam as any).holder; if (this.mode !== 'walk' || !this.person || !h || this.carries(h) || (!this.outside && (this.g.input as any).has('fire'))) return false;
     return h.own === false || !!h.orbit || !!h.attend || this.g.cam.position.distanceTo(this.position) > 2.2;
   }
   /** Is that camera in his own hand or strapped to him? One that another player carries films him from outside. */
@@ -431,7 +433,7 @@ export class Player implements PlayerPart {
     const eye = this.g.cam.position, to = Math.atan2(this.position.x - eye.x, -(this.position.z - eye.z)) / RAD, off = around(to - this.view), len = Math.min(1, Math.hypot(m.x, m.y));
     // After a cut the stick keeps its old meaning until it is let go, or whoever holds it would suddenly walk back.
     this.late = len > 0.15 && Math.abs(off) > 55 ? this.late + dt : 0; if (len <= 0.15) this.view = to; else if (Math.abs(off) <= 55 || this.late > 2.5) this.view = around(this.view + off * (1 - Math.exp(-dt * (this.late ? 1 : 3)))); // whoever films may walk round him again and again
-    if (this.shares) { // he pushes a stick to see which one he is, or sets off again after a while
+    if (this.outside) { // he pushes a stick to see which one he is, or sets off again after a while
       if ((look.yaw || look.pitch) && !(this.g.input as any).has('fire')) this.sought = this.g.time; this.rested = len > 0.15 ? 0 : this.rested + dt; if (len > 0.15 && this.idle > 5) this.sought = this.g.time; this.idle = this.rested;
       if ((this.g.input as any).has('fire')) return this.aimed(m, look, len, dt);
     }

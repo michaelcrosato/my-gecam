@@ -4,7 +4,7 @@ import { fail, nearest } from './errors.ts';
 export type Where = 'same-screen' | 'split-screen' | 'hot-seat' | 'shared-world' | 'parallel' | 'ghost' | 'moments';
 export type How = 'co-op' | 'versus' | 'other';
 /** One way to play together. `key` is its name without the numbers: 'split-screen versus'. */
-export interface Way { readonly where: Where; readonly how: How | null; readonly min: number; readonly max: number; readonly key: string }
+export interface Way { readonly where: Where; readonly how: How | null; readonly min: number; readonly max: number; readonly key: string; /** Online, of a game in which one crew films all who play: everybody gets one of his own. */ readonly crews?: boolean }
 
 const LOCAL = ['same-screen', 'split-screen', 'hot-seat'], ONLINE = ['shared-world', 'parallel', 'ghost', 'moments'], RACES = ['parallel', 'ghost', 'moments'], HOWS = ['co-op', 'versus', 'other'];
 /** The most players: online the four seats of a session, on one device eight. A split screen has four panes. */
@@ -45,7 +45,7 @@ export function waysOf(text: unknown): readonly Way[] {
  */
 export function waysFor(spec: { together?: unknown; hub?: { online?: boolean | readonly string[] } }): readonly Way[] {
   const named = waysOf(spec.together), online = spec.hub?.online ?? true, goes = (w: { how: string | null }): boolean => (Array.isArray(online) ? online.includes(w.how!) : online !== false), out = named.filter((w) => w.where !== 'shared-world' || goes(w));
-  for (const how of HOWS as readonly How[]) { const here = named.filter((w) => isLocal(w) && w.how === how); if (here.length && goes({ how }) && !named.some((w) => w.key === `shared-world ${how}`)) out.push({ where: 'shared-world', how, min: how === 'co-op' ? 1 : Math.min(...here.map((w) => w.min)), max: Math.min(MOST.online, Math.max(...here.map((w) => w.max))), key: `shared-world ${how}` }); }
+  for (const how of HOWS as readonly How[]) { const here = named.filter((w) => isLocal(w) && w.how === how); if (here.length && goes({ how }) && !named.some((w) => w.key === `shared-world ${how}`)) out.push({ where: 'shared-world', how, min: how === 'co-op' ? 1 : Math.min(...here.map((w) => w.min)), max: Math.min(MOST.online, Math.max(...here.map((w) => w.max))), key: `shared-world ${how}`, ...(here.every((w) => w.where === 'same-screen') ? { crews: true } : {}) }); }
   return out;
 }
 

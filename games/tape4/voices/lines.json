@@ -1,19 +1,6 @@
 {
- "source": "3daab8906499",
+ "source": "680916ac0232",
  "lines": [
-  {
-   "voice": "woman",
-   "how": "air",
-   "text": "Their boots are still here, Sam.",
-   "together": true
-  },
-  {
-   "voice": "man",
-   "how": "air",
-   "text": "Nell, turn the light off.",
-   "radio": "phone",
-   "together": true
-  },
   {
    "voice": "man_young",
    "how": "air",
@@ -23,6 +10,12 @@
    "voice": "man_young",
    "how": "air",
    "text": "Their tents are empty."
+  },
+  {
+   "voice": "woman",
+   "how": "air",
+   "text": "Their boots are still here, Sam.",
+   "together": true
   },
   {
    "voice": "man_young",
@@ -39,6 +32,13 @@
    "how": "air",
    "text": "It was right there. By the water.",
    "radio": "phone"
+  },
+  {
+   "voice": "man",
+   "how": "air",
+   "text": "Nell, turn the light off.",
+   "radio": "phone",
+   "together": true
   },
   {
    "voice": "man",

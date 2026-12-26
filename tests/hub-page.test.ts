@@ -37,12 +37,14 @@ describe('what a page tells 52in1 of its game', () => {
     assert.ok(offer.tags.includes('story') && offer.tags.includes('first-person') && offer.tags.includes('race'), offer.tags.join()); assert.deepEqual(offer.ways, ['parallel 1-4', 'ghost 2-4']);
     assert.deepEqual(page({ hub: { ...hub, ghost: false } }).offer.ways, ['parallel 1-4']); assert.deepEqual(page({ hub }, { ...walks, parts: ['cam'] }).offer.ways, ['parallel 1-4'], 'nobody goes about in it');
   });
-  test('several at one device: each way with its players, what the second one plays with, and the tags that go with it', async () => {
+  test('several at one device, and so online as well: each way with its players, what the second one plays with, and the tags that go with it', async () => {
     const hub = { about: 'A game.' }, want: [object, string[], RegExp, string, string[]][] = [
-      [{ controls: 'shooter', together: 'split-screen co-op 2' }, ['split-screen co-op 2'], /; gamepad to play as player 2$/, '1-4', ['co-op']],
-      [{ controls: 'drive', together: 'Split-Screen versus 2 - 4,  same-screen co-op 2' }, ['split-screen versus 2-4', 'same-screen co-op 2'], /; arrows or gamepad to play as player 2; gamepad to play as players 3 to 4$/, '1-4', ['co-op', 'versus']],
-      [{ controls: 'walk', together: 'same-screen other 2-6, parallel 1-4', hub: { ...hub, ghost: false } }, ['same-screen other 2-6'], /; arrows or gamepad to play as player 2; gamepad to play as players 3 to 6$/, '1-6', []],
+      [{ controls: 'shooter', together: 'split-screen co-op 2' }, ['split-screen co-op 2', 'shared-world co-op 1-2'], /; gamepad to play as player 2$/, '1-4', ['co-op']],
+      [{ controls: 'drive', together: 'Split-Screen versus 2 - 4,  same-screen co-op 2' }, ['split-screen versus 2-4', 'same-screen co-op 2', 'shared-world co-op 1-2', 'shared-world versus 2-4'], /; arrows or gamepad to play as player 2; gamepad to play as players 3 to 4$/, '1-4', ['co-op', 'versus']],
+      [{ controls: 'walk', together: 'same-screen other 2-6, parallel 1-4', hub: { ...hub, ghost: false } }, ['same-screen other 2-6', 'shared-world other 2-4'], /; arrows or gamepad to play as player 2; gamepad to play as players 3 to 6$/, '1-6', []],
       [{ controls: 'walk', together: 'shared-world co-op 1-2' }, ['shared-world co-op 1-2'], /^(?!.*player 2)/, '1-4', ['co-op']],
+      [{ controls: 'walk', together: 'split-screen co-op 2, split-screen versus 2', hub: { ...hub, online: ['versus'] } }, ['split-screen co-op 2', 'split-screen versus 2', 'shared-world versus 2'], /player 2/, '1-4', ['co-op', 'versus']],
+      [{ controls: 'walk', together: 'split-screen co-op 2', hub: { ...hub, online: false } }, ['split-screen co-op 2'], /player 2/, '1-4', ['co-op']],
     ];
     for (const [spec, ways, controls, players, tags] of want) {
       const { offer, html } = page({ hub, ...spec }), r = await read(html); assert.deepEqual([r.errors, r.warnings], [[], []], JSON.stringify(spec)); assert.deepEqual(offer.ways.filter((w) => !/^(parallel|ghost)/.test(w)), ways); assert.match(offer.controls, controls); assert.ok(offer.controls.length <= 160 && offer.controls.split(';').every((c) => opensWithKeys(c.trim())), offer.controls);

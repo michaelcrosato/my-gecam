@@ -8,7 +8,7 @@ import type { Person } from '../people/person.ts';
 import type { Car } from '../vehicles/car.ts';
 import { changes, type Plain } from './mirror.ts';
 import { head, In, Out, put } from './wire.ts';
-import { BATCH, DT, type Event, FLOW, Mover, PACKET, SELDOM, shownIn, shownOut, STATE, TOLD, World } from './world.ts';
+import { BATCH, DT, type Event, FLOW, kindOf, Mover, PACKET, SELDOM, shownIn, shownOut, STATE, TOLD, World } from './world.ts';
 
 type Any = any;
 type At = { readonly x: number; readonly y: number; readonly z: number };
@@ -85,6 +85,7 @@ export class Host extends World {
     const { run } = this, w = run.things!.word(x)!; // all its facts are told with the next ones
     if (kind === 'use') { if (x.when) this.offers.set(n, { u: x, open: 0, told: 0 }); this.tells('use', w, x.what, { label: x.label, reach: x.reach, hold: x.hold, weak: x.weak, gaze: x.gaze, seat: x.for?.n ?? 0, asks: !!x.when }); }
     else if (kind === 'mesh') run.notes.add('a mesh of its own is added on the way: players elsewhere do not see it. Add it in build() and keep it hidden (visible = false) until its time has come.');
+    else if (kind === 'race') this.tells('race', w, how.where, how.o);
     else if (kind === 'lamp') { this.lamps.set(n, [x.on, x.level, x.flicker]); this.tells('lamp', w, how, x.parent === run.scene ? placeOf(x) : null); }
     else if (how) { // the lamps of a model come with it
       const lamps = ((x.userData?.lamps ?? []) as object[]).map((l) => run.things!.of(l)); if (lamps.length) this.events = this.events.filter((e) => e[1] !== 'lamp' || !lamps.includes(Number(String(e[2]).slice(1))));
@@ -178,7 +179,7 @@ export class Host extends World {
   private everything(n: number, others: readonly Guest[]): void {
     const { run } = this, t = run.things!, all = run.players as readonly Player[], begin = (): Out => new Out().u(n, 24), list: { e: Entry; text: string; weight: number }[] = []; let o = begin();
     for (const p of all) {
-      const g = this.guests.find((x) => x.p === p), c = p.vehicle as Car | null; if (p.gone) continue; if (!g) head(o, 'player', p.n).raw(shownOut(n, p, 0, c && (c as Any).take ? { n: t.of(c), list: c.take() } : null));
+      const g = this.guests.find((x) => x.p === p), c = p.vehicle as Car | null; if (p.gone) continue; if (!g) head(o, 'player', p.n).raw(shownOut(n, p, 0, c && (c as Any).take ? { n: t.of(c), kind: kindOf(c), list: c.take() } : null));
       else if (g.raw && g.raw !== g.passed && others.length > 1) { g.passed = g.raw; head(o, 'player', p.n).raw(g.raw); }
     }
     const add = (kind: keyof typeof TOLD, k: number, take: () => readonly number[], at: At): void => {
@@ -187,7 +188,7 @@ export class Host extends World {
       e.waits++; list.push({ e, text, weight: (far < 15 ? 4 : far < 40 ? 2 : far < 100 ? 1 : 0.4) * e.waits * (fresh ? 1 : 0.5) });
     };
     const worn = new Set<unknown>(all.flatMap((p) => [p.person, p.double])), told = new Set<unknown>([...all.filter((p) => p.here).map((p) => p.vehicle), ...this.guests.filter((g) => g.car && !this.moves(g.car)).map((g) => g.car)]); // those are told with whoever drives them
-    for (const [k, p] of t.all<Person>('person')) if (!worn.has(p)) add('person', k, () => p.take(), p.position); for (const [k, c] of t.all<Car>('vehicle')) if ((c as Any).take && !told.has(c)) add('vehicle', k, () => c.take(), c.position); for (const [k, d] of t.all<Any>('door')) add('door', k, () => d.take(), d.position);
+    for (const [k, p] of t.all<Person>('person')) if (!worn.has(p)) add('person', k, () => p.take(), p.position); for (const [k, c] of t.all<Car>('vehicle')) if ((c as Any).take && !told.has(c)) add(kindOf(c), k, () => c.take(), c.position); for (const [k, d] of t.all<Any>('door')) add('door', k, () => d.take(), d.position);
     for (const b of (run.world as Any).bodies.list as { object: Object3D }[]) { const w = t.word(b.object); if (w) this.moving.add(w); } for (const w of this.moving) { const x = t.by(w) as Object3D | null; if (x) add(w[0] === 'm' ? 'mesh' : w[0] === 'l' ? 'lamp' : 'thing', Number(w.slice(1)), () => Host.place(x), x.position); else this.moving.delete(w); }
     const send = (): boolean => { const d = o.text; if (this.letters < d.length || !this.round.send(d, { reliable: false })) { this.stats.waits++; return false; } this.letters -= d.length; this.stats.packets++; this.stats.letters += d.length; this.stats.longest = Math.max(this.stats.longest, d.length); return true; };
     // One message as a rule, and a second one for what has found no room in it.
