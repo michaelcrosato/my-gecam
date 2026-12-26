@@ -1,5 +1,5 @@
 {
- "source": "99e737917757",
+ "source": "817ff7ae5a7b",
  "lines": [
   {
    "voice": "man_latino",
@@ -395,13 +395,6 @@
    "together": true
   },
   {
-   "voice": "man_latino",
-   "how": "calm",
-   "text": "Dwyer has that one. I'm on my way back.",
-   "radio": "police",
-   "together": true
-  },
-  {
    "voice": "man_gravel",
    "how": "loud",
    "text": "Clear!"
@@ -409,13 +402,13 @@
   {
    "voice": "man_latino",
    "how": "calm",
-   "text": "Got you. Walk. Watch your step."
+   "text": "One more on the curb. Coming back in.",
+   "radio": "police"
   },
   {
    "voice": "man_latino",
    "how": "calm",
-   "text": "Come on. Outside. You wait for me, partner.",
-   "together": true
+   "text": "Come on. Outside. You wait for me, partner."
   },
   {
    "voice": "man_latino",
@@ -426,19 +419,19 @@
   {
    "voice": "man_russian",
    "how": "loud",
-   "text": "Stay back!",
-   "together": true
+   "text": "Get out of here!",
+   "named": true
   },
   {
    "voice": "man_russian",
    "how": "loud",
-   "text": "Don't shoot!",
+   "text": "Okay! Okay!",
    "together": true
   },
   {
    "voice": "man_latino",
    "how": "calm",
-   "text": "One more on the curb. Coming back in.",
+   "text": "Dwyer has that one. I'm on my way back.",
    "radio": "police"
   },
   {
@@ -486,14 +479,13 @@
   {
    "voice": "man_russian",
    "how": "loud",
-   "text": "Get out of here!",
+   "text": "Don't come any closer!",
    "named": true
   },
   {
-   "voice": "man_russian",
-   "how": "loud",
-   "text": "Don't come any closer!",
-   "named": true
+   "voice": "man_latino",
+   "how": "calm",
+   "text": "Got you. Walk. Watch your step."
   },
   {
    "voice": "woman_dispatcher",
@@ -578,9 +570,40 @@
    "radio": "police"
   },
   {
+   "voice": "man_southern",
+   "how": "loud",
+   "text": "Get on the ground!",
+   "together": true
+  },
+  {
+   "voice": "man_southern",
+   "how": "scared",
+   "text": "Help me!"
+  },
+  {
+   "voice": "man_russian",
+   "how": "loud",
+   "text": "Stay back!"
+  },
+  {
    "voice": "man_russian",
    "how": "loud",
    "text": "All right, I give up!"
+  },
+  {
+   "voice": "man_latino",
+   "how": "loud",
+   "text": "Police! Don't move!"
+  },
+  {
+   "voice": "man_latino",
+   "how": "loud",
+   "text": "I'll walk this one out. Stay sharp."
+  },
+  {
+   "voice": "man_russian",
+   "how": "scared",
+   "text": "Help me!"
   }
  ],
  "cast": {
@@ -609,7 +632,7 @@
   },
   "Kurt": {
    "voice": "man_southern",
-   "mood": "scared",
+   "mood": "hurt",
    "fears": true
   },
   "Marcus": {
@@ -624,7 +647,7 @@
   },
   "Eddie": {
    "voice": "man_russian",
-   "mood": "calm",
+   "mood": "hurt",
    "fights": true,
    "fears": true
   },
