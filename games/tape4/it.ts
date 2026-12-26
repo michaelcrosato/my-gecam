@@ -1,5 +1,5 @@
 import { THREE } from 'gecam';
-import { cameraPosition, float, mix, mx_noise_float, positionGeometry, positionWorld, smoothstep, uniform, vec3 } from 'three/tsl';
+import { float, mix, mx_noise_float, positionGeometry, positionView, smoothstep, uniform, vec3 } from 'three/tsl';
 
 /**
  * What follows him. The library's creature is as pale as a man, and a lamp beside the lens makes a naked man of it. This one is taller and thinner, has the grey of the bark round it and loses itself upwards
@@ -18,13 +18,13 @@ export function dress(p: any): void {
   p.object.traverse((o: any) => {
     if (!o.isMesh || !o.material?.colorNode || o.name === 'eyes') return;
     const m = o.material.clone(); delete m.userData.gid; m.userData.surface = {}; m.roughnessMap = null; m.roughness = 0.95;
-    const up = smoothstep(float(0.7), float(1.75), positionGeometry.y), by = ([legs, head]: readonly [number, number]) => float(legs).sub(up.mul(legs - head)), far = smoothstep(float(7.5), float(10.5), positionWorld.distance(cameraPosition)).mul(lamp);
+    const up = smoothstep(float(0.7), float(1.75), positionGeometry.y), by = ([legs, head]: readonly [number, number]) => float(legs).sub(up.mul(legs - head)), far = smoothstep(float(7.4), float(9), positionView.length()).mul(lamp);
     m.colorNode = o.material.colorNode.mul(mix(by(NEAR), by(FAR), far)).mul(bark()); o.material = m;
   });
   p.object.userData.eyes = []; for (const x of [-0.034, 0.034]) { const eye = new THREE.Mesh(DISC(), SHINE()); eye.position.set(x, 0.082, 0.108); eye.userData.solid = false; p.joint('head').add(eye); p.object.userData.eyes.push(eye); }
 }
 /** What is left of the colour of the skin at the legs and at the head: close by, and at the end of the lamp, where a thing as dark as that would not be there at all. */
-const NEAR = [0.13, 0.022] as const, FAR = [0.55, 0.13] as const, lamp = uniform(1);
+const NEAR = [0.13, 0.022] as const, FAR = [0.95, 0.22] as const, lamp = uniform(1);
 /** 1: he has light. 0: only the moon, and then it is black from near and far. */
 export const lit = (k: number): void => { lamp.value = k; };
 /** Long dark streaks from top to bottom, so that a lamp close by finds something to show. */

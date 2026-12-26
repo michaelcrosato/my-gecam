@@ -489,6 +489,7 @@ function beside(g: any, s: any, pad: any): void {
   if (hunted) { if (g.time > me.hide) { me.side = freer(g, s); me.aside = g.time + 1.2; } me.hide = g.time + 6; } else if (g.time < me.hide && s.about.metres < 12) me.hide = Math.max(me.hide, g.time + 1.5);
   const hide = g.time < me.hide && s.found < 5; if (g.player.torch.on === hide && g.player.torch.battery > 0 && g.time > s.black) pad.press('light');
   if (hide) { if (g.time < me.aside) sideways(g, s, pad, me.side); else pad.set('crouch', true); return; }
+  if (s.gaze && g.time < s.gaze.until) return void pad.lookAt([s.gaze.x, s.gaze.y, s.gaze.z]);
   if (me.stare > 0.35) { pad.look(-0.8, -0.2); pad.vector('move', 0, 1); return; } const far = Math.hypot(at[0] - g.player.position.x, at[1] - g.player.position.z); if (s.found === 5 && g.player.position.distanceTo(s.car.position) < 9) return void pad.walkTo(s.car, { near: 3 }); pad.walkTo(at, { near: 1, run: far > 5 });
 }
 
