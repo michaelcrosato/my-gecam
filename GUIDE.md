@@ -120,7 +120,7 @@ export default game({
 | part | what it does | help |
 |---|---|---|
 | `g` | time, sequences, chance, checkpoints, values kept between visits; the autopilot's pad | `game` |
-| `together` | two to four at one device, in one picture or with a camera and a tape each: seats, menus, results are there | `together` |
+| `together` | two to four at one device, in one picture or with a camera and a tape each: seats, menus, results are there. On 52in1.com the same game is then also one world for friends at their own devices | `together` `shared-world` |
 | `hub` `challenges` `clips` | rounds with friends on 52in1.com, short challenges out of the middle of your game, the scenes of the title screen | `hub` |
 | `tune` | the few numbers that decide how it feels: sliders in the dev mode of the pause menu, `--tune patience=0.4` | `game` |
 | `g.place` | whole places in one call: `house rowhouse cabin rooms shop diner office warehouse street town desertTown gardenCentre` | `buildings` |
@@ -175,7 +175,7 @@ Whoever films is a person: they come late, close in on who talks, swing over to 
 - Something must change every 30 to 60 seconds: a sound, a place, a rule, a person. Let pressure rise, then let go, then more.
 - The title screen steps aside and shows your autopilot playing: its first half minute is the trailer. Start with a picture worth seeing.
 - Longer than five minutes? `g.checkpoint('Moose Bar', { strip: 2 })` lets players go on from there after a loss; `build` finds the data in `g.from`.
-- Two at one screen make many games better: `together: 'split-screen co-op 2'` in game(), then ask `g.players` where you asked `g.player`.
+- Two at one screen make many games better: `together: 'split-screen co-op 2'` in game(), then ask `g.players` where you asked `g.player`. Friends online get it too: what `update` does to eyes and ears then belongs into `show`, and what all must know into the state (`./gecam help shared-world`).
 - A first run of 5 to 10 minutes. `play` shows the length for somebody who knows the way: a new player takes two to three times that.
 - Players see through old footage: anything that matters needs light on it, sound from it, or movement.
 - Put somebody somewhere else, or take a thing away, only where nobody can see it: `yield () => !g.cam.maySee(place)`. Wide windows show more to the sides than the pictures of `shot` do.
