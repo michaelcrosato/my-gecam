@@ -48,6 +48,13 @@ describe('what a guest does, has and sees', () => {
     } }); sound(r); assert.equal(bodies[0], bodies[1], 'not the same bodies'); assert.match(bodies[0]!, /^true true \d+; true true \d+ of 2$/); const [h, g] = r.copies as [Copy, Copy]; assert.ok(hits[0]! > 3 && hits[1]! > 3 && hits[2]! > 9 && hits[3]! > hits[2]! * 0.6, `hits in the first life ${hits[0]} and ${hits[1]}, in the second ${hits[2]} and ${hits[3]}`);
     for (const c of [h, g]) { const p = c.run.players[c.id]; assert.ok(p.cam.position.distanceTo(p.person.position) < 2, `${c.key} looks from somewhere else`); }
   });
+  test('a car that is opened to players on the way, one that comes only then as well: whoever gets in at another copy finds his way out', async () => {
+    for (const late of [false, true]) {
+      const o = once(), offers: string[] = [], r = await share({ n: 2, play: 7.5, spec: { controls: ['shooter', 'drive'], build(g: any) { g.player.walk(walk); const s: any = { car: late ? null : g.vehicles.add('sedan_us', { at: [6, 2], facing: 0 }) }; g.run(function* () { yield 0.6; s.car ??= g.vehicles.add('sedan_us', { at: [6, 2], facing: 0 }); g.player.boards(s.car, { out: 'Leave it' }); }); return s; } }, each: (all, t) => {
+        const [h, g] = all as [Copy, Copy], b = g.session.input.bot; o(t, 1, () => h.run.players[1].warp([4.2, 2], [6, 2])); o(t, 2, () => b.press('interact')); o(t, 4.4, () => { for (const c of all) assert.ok(c.run.players[1].vehicle && c.run.players[1].vehicle === state(c).car, `${c.key}: he is not in it`); offers.push(g.papers.find((p) => p.n === 2)!.offered ?? 'nothing'); b.press('interact'); });
+      } }); sound(r); assert.match(offers[0]!, /Leave it/); for (const c of r.copies) assert.equal(c.run.players[1].vehicle, null, `${c.key}: he cannot get out`); assert.deepEqual(unlike(r.copies[0]!, r.copies[1]!), []);
+    }
+  });
   test('whoever has no body of his own leaves nobody standing beside the car when he gets out', async () => {
     for (const who of [1, 0]) {
       const o = once(), seen: string[] = [], r = await share({ n: 3, play: 9, spec: { controls: ['shooter', 'drive'], build(g: any) { g.player.walk({ at: [0, 0], facing: 0 }); const car = g.vehicles.add('sedan_us', { at: [6, 2], facing: 0 }); g.player.boards(car); return { car }; } }, each: (all, t) => {

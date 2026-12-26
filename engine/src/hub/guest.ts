@@ -124,6 +124,7 @@ export class Follower extends World {
       this.me.usable(thing, { label: String(o.label), reach: o.reach, hold: o.hold, weak: o.weak, gaze: Math.max(0, o.gaze), ...(o.seat ? { for: this.run.players[o.seat - 1] } : {}), use() {}, ...(o.asks ? { when: this.offered(n, () => false)! } : {}) });
     },
     open: (w: string, seats: number, told: number) => { this.open.set(Number(w.slice(1)), [seats, told]); },
+    boards: (v: Plain, o: Plain) => { const car = this.learn.value(v) as Any; if (car?.controls) this.me.opened(car, this.learn.value(o) as Any); },
     gone: (w: string) => { const { run } = this, x = run.things!.by(w) as Any; if (!x) return; if (w[0] === 'u') run.root.uses.list = run.root.uses.list.filter((u) => u !== x); else if (w[0] === 'p' || w[0] === 'v') x.remove(); else run.world.remove(x as Object3D); },
     end: (all: Plain) => { const r = this.learn.value(all) as Results; this.run.over = { ...r, won: r.players?.find((p) => p.n === this.me.n)?.won ?? r.won }; },
   };

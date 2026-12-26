@@ -3,7 +3,7 @@ import { Operator } from '../camera/holders.ts';
 import { type HoldId, HOLDS, LEAN } from '../camera/motion.ts';
 import type { Facing, Game, Hit, Person, Place, PlayerPart, Surface, Target, Vehicle } from '../contract.ts';
 import { fail, options } from '../core/errors.ts';
-import { follows, goneFrom, type Link, numbered, type Shape, SHAPES, Tally, type Things } from '../core/link.ts';
+import { follows, goneFrom, type Link, numbered, type Shape, SHAPES, Tally, tells, type Things } from '../core/link.ts';
 import { driverOf, playersOf, type Seat } from '../core/seats.ts';
 import { burns } from './torch.ts';
 import { AimAssist, type AimTarget } from '../input/assists.ts';
@@ -205,9 +205,13 @@ export class Player implements PlayerPart {
     this.need(['move', 'look', 'interact'], 'player.boards', FEET); this.need(plane ? ['stick', 'throttle', 'rudder'] : ['steer', 'throttle', 'brake'], 'player.boards', [plane ? 'fly' : 'drive']);
     const taken = (): boolean => { const by = driverOf(this.g, v); return !!by && by.alive && !by.out; }; // whoever is dead or out keeps nobody from it
     const free = (who: PlayerPart): boolean => !who.vehicle && !(v as any).gone && !v.driver && !taken() && !v.wrecked && Math.abs(v.speed) < 1.2 && (!o.when || !!o.when()), had = this.boarding.get(v); had?.door.remove(); // called again: other words for the same door
-    const b: Boarding = { v, door: this.usable(v.mount('driver'), { label: o.in, reach: 2.4, use: (who) => (who as Player).enter(b), when: free }), out: o.out, views: o.views ?? null, gears: o.gears }; this.boarding.set(v, b);
+    const b: Boarding = { v, door: this.usable(v.mount('driver'), { label: o.in, reach: 2.4, use: (who) => (who as Player).enter(b), when: free }), out: o.out, views: o.views ?? null, gears: o.gears }; this.boarding.set(v, b); tells(this.g, 'boards', v, { out: b.out, views: b.views, gears: b.gears });
     if (b.views && this.vehicle === v && this.own(v)) this.seat(v); // he sits in it already
-    return { remove: () => { b.door.remove(); if (this.boarding.get(v) === b) this.boarding.delete(v); } };
+    return { remove: () => { b.door.remove(); if (this.boarding.get(v) === b) { this.boarding.delete(v); tells(this.g, 'boards', v, null); } } };
+  }
+  /** The copy that decides has opened this vehicle to whoever plays, or closed it: the way out of it. The door itself has come as a thing to use. @internal */
+  opened(v: Vehicle, o: { readonly out: string; readonly views: readonly any[] | null; readonly gears: 'automatic' | 'manual' } | null): void {
+    if (!o) { this.boarding.delete(v); return; } this.boarding.set(v, { v, door: { remove() {} }, out: `${o.out}`, views: Array.isArray(o.views) ? o.views : null, gears: o.gears === 'manual' ? 'manual' : 'automatic' }); if (o.views && this.vehicle === v && this.own(v)) this.seat(v);
   }
   /** What he sees from the seat: his own eyes, or the views the game has named for the camera button. */
   private seat(v: Vehicle): void {
