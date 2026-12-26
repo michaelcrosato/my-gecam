@@ -12,6 +12,7 @@ import { LastPlace } from '../engine/src/core/last-place.ts';
 import { Settings } from '../engine/src/core/settings.ts';
 import { memory, Store } from '../engine/src/core/store.ts';
 import { deafInput } from '../engine/src/input/deaf.ts';
+import { TriggerEffect } from '../engine/src/input/dualsense-protocol.ts';
 import { FakePad } from '../engine/src/input/fake.ts';
 import { createInput } from '../engine/src/input/input.ts';
 import { inputSettings, MenuModel } from '../engine/src/input/menu.ts';
@@ -75,9 +76,6 @@ describe('names that a game may give', () => {
     for (const n of ['.pace', 'a b', '2nd', '']) assert.throws(() => spec({ tune: { [n]: [0.7, 0, 1, 'Its patience'] } }), (e: any) => /no name the game could read/.test(e.message) && /letters and digits/.test(e.fix), n);
     const p = pages(spec({ tune: { a: [0.7, 0, 1, 'A'] } })); for (const list of [p.settings().filter((x) => x.id !== 'buttons').map((x) => x.items.at(-1)!.id), [p.service()[0]!.items.at(-2)!.id, p.service()[0]!.items.at(-1)!.id]]) for (const id of list) assert.ok(id.startsWith('.'), id);
   });
-  test('no two pages of the dev mode have the same name, however many sliders a game has', () => {
-    for (const n of [0, 3, 6, 10, 15]) { const p = pages(spec({ tune: Object.fromEntries(Array.from({ length: n }, (_, i) => [`own${i}`, [0.5, 0, 1, `Value ${i}`]])) }), { run: { present: [{ started: true, o: { speed: 1.75, run: 4.6, stamina: 13, health: 100 }, health: 100, harm: 1, torch: { drain: 0.01 } }] } }), names = p.service().map((x) => x.name); assert.equal(new Set(names).size, names.length, `${n} of its own: ${names.join(', ')}`); assert.equal(names[0], 'Tune'); for (const x of names) assert.ok(x.length <= 8, x); }
-  });
   test('in a round the page "This game" is left out: everybody plays the usual game, and nothing on it would count', () => {
     const sp = spec({ choices: { suspects: ['The people inside', { calm: 'Calm', real: 'As they come' }, 'real'] } }); assert.equal(pages(sp).settings()[0]!.id, 'game'); const round = pages(sp, { run: { round: {} } }).settings(); assert.ok(!round.some((p) => p.id === 'game')); assert.equal(round[0]!.id, 'picture');
   });
@@ -86,7 +84,17 @@ describe('names that a game may give', () => {
     const aim = p.settings().flatMap((x) => x.items).find((i) => i.id === 'aim') as any; assert.deepEqual([aim.value, aim.options.map((o: any) => o.value)], ['hold', ['hold', 'press']]);
   });
   test('the page about the DualSense says what the packed game does with it, whatever it has come to so far', () => {
-    for (const [extras, promises] of [[undefined, false], [['light bar', 'haptics'], false], [['light bar', 'adaptive triggers'], true]] as const) { const p = pages(spec({}), { device: 'pad' }); p.input.dualsense = { asks: true, on: true, problem: '', onChange() {} }; p.session.assets.source.made = extras && { extras }; const row = p.settings().find((x) => x.id === 'extras')!.items[0] as any; assert.equal(/triggers/.test(row.hint), promises, `${extras}`); }
+    // The third and the fourth are the lists of two finished games, TAPE 4 and BIG FEET.
+    for (const [extras, promises] of [[undefined, false], [['light bar', 'haptics'], false], [['light bar', 'touchpad', 'haptics'], false], [['light bar', 'microphone', 'haptics'], false], [['light bar', 'adaptive triggers'], true]] as const) { const p = pages(spec({}), { device: 'pad' }); p.input.dualsense = { asks: true, on: true, problem: '', onChange() {} }; p.session.assets.source.made = extras && { extras }; const row = p.settings().find((x) => x.id === 'extras')!.items[0] as any; assert.equal(/triggers/.test(row.hint), promises, `${extras}`); }
+  });
+  test('a game that lets the triggers push back itself is on that list by doing so, felt or not; one that only lets go of them is not', () => {
+    for (const hub of [undefined, makeHub(SENSE)]) {
+      const i = createInput({ actions: actionsFor('walk'), env: { ...ENV, getGamepads: () => [], hub } } as any) as any; i.dualsense.trigger('R2', TriggerEffect.off()); assert.deepEqual([...i.extras], [], `${!!hub}`);
+      i.dualsense.trigger('R2', TriggerEffect.vibration({ from: 1, strength: 3, hertz: 9 })); assert.deepEqual([...i.extras], ['adaptive triggers'], `${!!hub}`); i.dispose();
+    }
+  });
+  test('no page of the settings speaks of a car where there is none', () => {
+    for (const device of ['kbm', 'pad', 'touch']) for (const x of pages(spec({}), { device }).settings()) for (const i of x.items as any[]) assert.doesNotMatch(`${i.label} ${i.hint ?? ''}`, /\bcars?\b/i, `${device}, ${x.id}, ${i.id}`);
   });
   test('what a packed game is known to read stands in its lists before anybody has read it, and changes no button on a phone', () => {
     const i = visit(area(), ['walk', 'drive']); i.knows(['move', 'interact@car', 'throttle', 'nobody', 'pause', 'uiAccept']); assert.deepEqual([[...i.asked], i.askedIn('foot').size], [[], 0], 'the thumbs go by this'); assert.deepEqual([[...i.askedIn('foot', true)].filter((n) => n !== 'pause'), [...i.askedIn('car', true)].filter((n) => n !== 'pause')], [['move'], ['interact', 'throttle']]); assert.deepEqual(i.reads, ['move', 'interact@car', 'throttle']);

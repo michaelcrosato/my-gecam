@@ -15,6 +15,7 @@ export const TEXT = {
   insecure: 'WebGPU works only on https pages or in a file on your computer. Please open the https address of this game.',
   damaged: 'This copy of the game is damaged. Please download it again.', failed: 'The game could not start.', broke: 'The game cannot go on from here.',
   lost: 'The graphics card is gone: that happens after sleep, with a new driver, or when its memory is full. Close other games and tabs if it happens again.',
+  full: 'Other programs or browser tabs fill the memory of the graphics card. Close some of them and try again.',
   again: 'Try again', copy: 'Copy the report', copied: 'Copied',
 };
 /** What a start goes through, in this order, and milliseconds for each: a guess for a game that was never measured. The packer puts in what its test run took, the page what the last visit took. */

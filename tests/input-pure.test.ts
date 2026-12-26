@@ -30,6 +30,9 @@ test('menu: free layouts pick what lies in that direction', () => {
   const items = [{ id: 'tl', box: box(0, 0) }, { id: 'tr', box: box(100, 0) }, { id: 'bl', box: box(0, 100) }, { id: 'far', box: box(300, 5) }];
   assert.equal(neighbour(box(0, 0), items.slice(1), 'right'), 'tr'); assert.equal(neighbour(box(0, 0), items.slice(1), 'down'), 'bl'); assert.equal(neighbour(box(0, 0), items.slice(1), 'left'), null);
   assert.equal(neighbour(box(100, 0), [items[0]!, items[2]!, items[3]!], 'right'), 'far');
+  // The foot of a title: a wide row lies close above three small ones, and to the right means the next small one.
+  const foot = [['play', 0, 0, 300, 60], ['way0', 0, 70, 380, 46], ['how', 0, 120, 170, 46], ['settings', 180, 120, 130, 46], ['credits', 320, 120, 120, 46]].map(([id, x, y, w, h]) => ({ id: id as string, box: { x, y, w, h } as { x: number; y: number; w: number; h: number } })), to = (id: string, dir: 'up' | 'down' | 'left' | 'right') => neighbour(foot.find((i) => i.id === id)!.box, foot.filter((i) => i.id !== id), dir);
+  assert.deepEqual([to('how', 'right'), to('settings', 'right'), to('credits', 'left'), to('settings', 'left'), to('how', 'up'), to('credits', 'right')], ['settings', 'credits', 'settings', 'how', 'way0', null]);
 });
 test('menu: a held direction steps once, pauses, then runs', () => {
   const r = new Repeater(); const at: number[] = [];

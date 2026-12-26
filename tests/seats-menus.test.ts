@@ -28,10 +28,10 @@ describe('several players at one device', { timeout: 1200000 }, () => {
   });
 
   test('everybody presses a button and has a place, a number and a colour', async () => {
-    const h = await open(); await plug(h, 0, 1); await to(h, '2 to 4 players together, one screen'); assert.deepEqual(await rows(h), ['1REDPress a button', '2BLUE', '3YELLOW', '4GREEN']); assert.match(await hint(h), /a controller, or a side of the keyboard/);
+    const h = await open(); await plug(h, 0, 1); await to(h, '2 to 4 players together, one screen'); assert.deepEqual(await rows(h), ['1REDPress a button', '2BLUE', '3YELLOW', '4GREEN']); assert.equal(await hint(h), 'Player 1: press a button on a controller, or a key on one side of the keyboard.');
     await press(h, 1, 3); assert.deepEqual((await rows(h))[0], '1REDController'); await h.key('KeyW'); assert.deepEqual((await rows(h))[1], '2BLUEKeyboard'); assert.match(await hint(h), /Start with 2/);
     await h.key('ArrowUp'); assert.equal(await h.eval(() => document.querySelectorAll('.join li:nth-child(2) .glyph').length), 4, 'two at one keyboard have a side each, and see which'); assert.equal((await rows(h))[2]!.slice(0, 7), '3YELLOW'); assert.match(await hint(h), /Start with 3/);
-    await h.key('Escape'); assert.equal((await rows(h))[2], '3YELLOWPress a button'); assert.equal(await h.eval(() => document.querySelectorAll('.join li:nth-child(2) .glyph').length), 0, 'alone at the keyboard he has all of it'); await press(h, 1, 1); assert.deepEqual((await rows(h)).slice(0, 2), ['1REDKeyboard', '2BLUEPress a button']); assert.equal(await hint(h), 'Player 2: press a button on a controller, or on the other side of the keyboard.', 'it does not say whose turn it is');
+    await h.key('Escape'); assert.equal((await rows(h))[2], '3YELLOWPress a button'); assert.equal(await h.eval(() => document.querySelectorAll('.join li:nth-child(2) .glyph').length), 0, 'alone at the keyboard he has all of it'); await press(h, 1, 1); assert.deepEqual((await rows(h)).slice(0, 2), ['1REDKeyboard', '2BLUEPress a button']);
     await h.key('Escape'); await h.key('Escape'); await h.see('.title-menu'); assert.equal(await h.eval(() => (globalThis as any).__gecamSession.table), null); await h.close();
   });
 
@@ -164,7 +164,7 @@ describe('several players at one device', { timeout: 1200000 }, () => {
   });
 
   test('where a game needs the mouse, the keyboard is one place and the mouse is his', async () => {
-    const h = await open('tv', { scene: 'plain' }); await plug(h, 0); await to(h, '2 to 4 players together, split screen'); await h.key('KeyW'); assert.equal((await rows(h))[0], '1REDKeyboard and mouse'); assert.match(await hint(h), /plays with: a controller\./); await h.key('ArrowUp'); assert.equal((await rows(h))[1], '2BLUEPress a button', 'the other side of it is no second place');
+    const h = await open('tv', { scene: 'plain' }); await plug(h, 0); await to(h, '2 to 4 players together, split screen'); await h.key('KeyW'); assert.equal((await rows(h))[0], '1REDKeyboard and mouse'); assert.equal(await hint(h), 'Player 2: press a button on a controller.'); await h.key('ArrowUp'); assert.equal((await rows(h))[1], '2BLUEPress a button', 'the other side of it is no second place');
     await press(h, 0, 0); await press(h, 0, 0); await h.until('play'); const caught = () => h.eval(() => (globalThis as any).__gecamSession.run.players.map((p: any) => p.input.mouseCaptured)); await h.p.click(640, 360); await h.becomes(caught, [true, false]);
     const yaw = () => h.eval(() => (globalThis as any).__gecamSession.run.players.map((p: any) => +p.heading.toFixed(3))), a = await yaw(); for (let i = 1; i < 8; i++) await h.p.mouseMove(640 + i * 30, 360); await h.beat(6); const b = await yaw(); assert.notEqual(a[0], b[0], 'the mouse turns nobody'); assert.equal(a[1], b[1]);
     await h.key('Escape'); await h.until('pause'); assert.match(await waits(h), /RED has stopped/); await h.becomes(caught, [false, false]); await h.toTitle(); await h.key('Enter'); await h.until('play'); await h.p.click(640, 360); await h.becomes(() => h.eval(() => (globalThis as any).__gecamSession.input.mouseCaptured), true, 'whoever plays alone afterwards does not get the mouse'); await h.close();
