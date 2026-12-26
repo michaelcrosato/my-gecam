@@ -1,3 +1,4 @@
+import { modelDirection, modelPosition, modelRadius, modelScale, modelViewPosition, modelWorldMatrix } from 'three/tsl';
 import { type Mesh, type Object3D, Quaternion, Scene, Vector3, type WebGPURenderer } from 'three/webgpu';
 import type { Hides } from './camera/faces.ts';
 import { type Shape, shapeOf } from './camera/frame.ts';
@@ -19,6 +20,8 @@ import { divided, type Looks, type Pane, partOf, pixelsIn, turnOf } from './rend
 import { SceneSync } from './render/sync.ts';
 import { type Lit, View } from './render/view.ts';
 
+/** Nodes that all of three.js shares, and that each keep what was drawn with them last. */
+const LAST = [modelWorldMatrix, modelPosition, modelScale, modelDirection, modelViewPosition, modelRadius] as unknown as { object3d: object | null }[];
 /** A part of the engine or of a game. `step` runs 60 times per game second, `frame` once per picture, `end` when the run is over; the rest is for divided screens (render/panes.ts). */
 export interface System extends Looks {
   step?(dt: number): void;
@@ -341,7 +344,7 @@ export class Engine {
     this.systems.clear();
     this.scripts.clear();
     this.scripts = new Scripts();
-    this.release(this.scene); this.table.forget(); this.past.add(this.scene);
+    this.release(this.scene); this.table.forget(); this.past.add(this.scene); this.forget();
     this.rays.dispose(); this.sight = null; this.settles = 0;
     this.scene = quiet(new Scene());
     this.rays = new RayWorld(this.gpu); this.rays.keeps = !this.low;
@@ -357,6 +360,12 @@ export class Engine {
     this.fade = 1;
     this.pictureDebt = 1;
     this.view.cut();
+  }
+
+  /** three.js remembers what it has drawn last, for nobody, and its lists for ten more pictures: until others come, that thing's whole world would stay. */
+  private forget(): void {
+    const r = this.renderer as any, f = r._nodes?.nodeFrame; if (f) f.object = f.material = f.scene = f.camera = null;
+    r._renderLists?.dispose(); for (const n of LAST) n.object3d = null;
   }
 
   /** Frees what an old world holds on the graphics card. Library things are marked `userData.keep` and stay; anything else still used elsewhere is simply uploaded again. */
