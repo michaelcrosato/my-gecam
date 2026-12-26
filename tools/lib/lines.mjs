@@ -35,7 +35,7 @@ function nameOf(code) {
   return slug(n.replace(/\d+$/, '').replace(/([a-z])([A-Z])/g, '$1_$2')).replace(/^\d.*/, '') || 'n';
 }
 /** Numbers are counted and printed, anything else is a word of its own. `values`: what the source knows of it; nothing at all, and only its name can tell, or what is done to it. */
-const TEXTLY = /\.\s*(?:to(?:Locale)?(?:Upper|Lower)Case|trim(?:Start|End)?|replace(?:All)?|charAt|split|join)\s*\(/;
+const TEXTLY = /\.\s*(?:(?:to(?:Locale)?(?:Upper|Lower)Case|trim(?:Start|End)?|replace(?:All)?|charAt)\s*\(|join\s*\(\s*["'`][^"'`]*\s)/; // 3:45 and dice are joined as well, but not with a space
 const numeric = (code, values) => (values.some((v) => v.n.t === 'str' || v.n.t === 'mix') ? false : values.some((v) => v.n.t === 'num') || (!values.length && TEXTLY.test(code) ? false : true) && !/(?:^|[.\s])(?:name|label|title|text|id|kind|word|what|who|where|hint|cause)$/i.test(code));
 
 /** Every text of one bundled script: { texts: [{ kind, parts, blanks, at, call }], lost: [what could not be followed], spec: what game() says about itself }. */

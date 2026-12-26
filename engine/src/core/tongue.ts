@@ -165,7 +165,7 @@ export class Tongue {
    * As a game puts them together with join(); words between them, "a map and a key", make a sentence that nobody can take apart.
    */
   private seams(kind: Kind, t: string): Found | null {
-    const all = t.split(SEAMS); if (all.length < 2) return this.figured(kind, t); if (all.length > 81) return null;
+    const all = t.split(SEAMS); if (all.length < 2) return this.figured(kind, t); if (all.length > 401) return null;
     const list = all.map((p, i) => (i % 2 ? p : this.one(kind, p) ?? this.row(kind, p) ?? this.figured(kind, p))); return list.every((p) => p !== null) ? { list, by: '' } : null;
   }
   /** A line with figures before or behind it, "SIGN OF THE FOX 7"; or names and figures. */
@@ -196,7 +196,8 @@ export class Tongue {
   }
   /** Several lines with commas between them: "5 brought out alive, 2 dead" counts two things, and so it is two lines; "closet, front bedroom, landing" is two of three. As few pieces as there can be, each a line, a name or a figure. */
   private row(kind: Kind, t: string): Found | null {
-    const parts = t.split(', '), n = parts.length, best: (Piece[] | null)[] = [[]]; if (n < 2 || n > 12) return null;
+    const parts = t.split(', '), n = parts.length, best: (Piece[] | null)[] = [[]]; if (n < 2) return null;
+    if (n > 12) { const each = parts.map((p) => this.one(kind, p)); return each.every((p) => p !== null) && each.some((p) => typeof p === 'object') ? { list: each } : null; } // a long list: each entry for itself, or it would take too long
     for (let j = 1; j <= n; j++) { best[j] = null; for (let i = 0; i < j; i++) { const had = best[i], now = best[j]; if (!had || (now && now!.length <= had.length + 1)) continue; const p = this.one(kind, parts.slice(i, j).join(', ')); if (p !== null) best[j] = [...had, p]; } }
     const list = best[n]; return list && list.length > 1 && list.some((p) => typeof p === 'object') ? { list } : null;
   }
@@ -225,6 +226,18 @@ export class Tongue {
     if (what.worn) { if (what.worn !== 'stop') t = t.replace(/\p{L}/u, (c) => this.upper(c)); if (what.worn !== 'capital' && !/\p{Sentence_Terminal}$/u.test(t)) t += BROAD.test(t.at(-1) ?? '') ? '\u3002' : '.'; }
     return ours(!done && !fake && this.dir === 'rtl' && !RTL.test(this.own) ? `\u2068${t}\u2069` : t); // an English line in the middle of Arabic keeps its order
   }
+  /** The text again that `find` was given, in the game's own language. Another copy has sent it as a line and what stands in its blanks; from here it goes on like any other the game says. */
+  original(what: Found): string {
+    const put = (p: Piece): string => (typeof p === 'object' ? this.original(p) : String(p)); let t: string;
+    if ('list' in what) t = what.list.map(put).join(what.by ?? ', ');
+    else {
+      const { id, values, worn } = what, line = own(this.source.lines, id); if (!usable(line)) return id; t = ours((typeof line === 'string' ? line : pickForm(line, Number(values['count'] ?? 0), this.own)).replace(BLANK, (tag, k: string) => (Object.hasOwn(values, k) ? put(values[k]!) : tag)));
+      if (worn && worn !== 'stop') t = t.charAt(0).toUpperCase() + t.slice(1); if (worn && worn !== 'capital') t += '.';
+    }
+    return what.loud ? raised(t) : t;
+  }
+  /** Whoever plays from another machine has a name that is in no list: with it in the book a sentence about him is found. */
+  meet(names: readonly string[]): void { for (const n of names) if (n && !this.book.names.has(n)) this.book.names.set(n, n); this.big = this.called = null; this.kept.clear(); }
   /** What goes into a blank: another line, a number or a clock as the player writes it, or a name, spelled as the translation spells it. */
   private value(v: Piece, lang: string): string {
     if (typeof v === 'object') return this.fill(v); const t = String(v), clock = CLOCK.exec(t);

@@ -1,6 +1,9 @@
 /** Seeded randomness: the same seed gives the same tape. Never use Math.random in a game. */
 export class Random {
   private s: number;
+  /** Where in its row it is: what is drawn from here on follows from this alone. */
+  get dice(): number { return this.s; }
+  set dice(s: number) { this.s = s >>> 0 || 1; }
   constructor(seed = 1) { this.s = (seed * 2654435761) >>> 0 || 1; }
   /** 0 <= x < 1 */
   next = (): number => {

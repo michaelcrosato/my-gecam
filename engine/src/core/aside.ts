@@ -74,10 +74,12 @@ const work=async([n,kit,fn,args])=>{try{const r=await kits[kit][fn](...args);pos
 const next=()=>{for(const t of[0,1,2]){if(t===2&&open[1])return;while(lists[t].length&&open[t]<most[t]){open[t]++;work(lists[t].shift()).then(()=>{open[t]--;next()})}}};
 onmessage=({data})=>{if(data.length>1)lists[data[4]].push(data);else for(const t of[1,2]){const i=lists[t].findIndex((j)=>j[0]===data[0]);if(i>=0)lists[0].push(...lists[t].splice(i,1))}next()}`;
 
+/** Copies of this page beside it in one page, as 52in1 shows them when several play: they share this very thread. */
+function copies(): number { let n = 0; if (typeof parent !== 'undefined') for (let i = 0; i < parent.length; i++) try { if ((parent[i] as unknown as { gcPack?: unknown }).gcPack) n++; } catch { /* somebody else's page */ } return n; }
 /** Hires helpers, as many as this computer has room for. They come while the page goes on; what is asked for meanwhile waits for them. */
 export function hire(): void {
   if (helpers.length || refused || typeof Worker === 'undefined' || typeof document === 'undefined') return;
-  const many = Math.max(1, Math.min(6, (navigator.hardwareConcurrency || 4) >> 1)), text = source(); // other copies of the page may be starting beside this one
+  const many = Math.max(1, Math.min(copies() > 1 ? 3 : 6, (navigator.hardwareConcurrency || 4) >> 1)), text = source(); // four copies with three each are ready a tenth sooner than with six
   const start = (): Worker => { // a page in a frame without an origin of its own may only read a script that stands in the address itself
     try { return new Worker((url ||= URL.createObjectURL(new Blob([text], { type: 'text/javascript' })))); } catch { return new Worker(`data:text/javascript;charset=utf-8,${encodeURIComponent(text)}`); }
   };

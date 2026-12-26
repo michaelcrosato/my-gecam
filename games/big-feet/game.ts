@@ -6,6 +6,8 @@ import { covers, LAMP, moments } from './moments.ts';
  * BIG FEET, SMALL TOWN. You are Dale; a Channel 6 crew films you. VIEWERS must stay above 100, PROOF must reach 100 % before the news at seven.
  * Three verbs: show things to the camera, play to it, and shout "Look over there!", which is a lie until the day it is not.
  * Two on one screen: the other one is Norm, who owns the garden centre. The crew films both, and while one shouts the other has a foot to press.
+ * Two online: each has a crew that follows him, both look where somebody shouts, and what one shows is on both screens. Whoever goes home leaves the man he was behind, and what that one carried.
+ * Two online: each has a crew that follows him, both look where somebody shouts, and what one shows is on both screens.
  */
 
 const NEED = 100, CANCEL = 100, STRIKES = 3;
@@ -37,6 +39,8 @@ const sole = (x: number, z: number) => {
   const u = x / 1.3, v = -z / 1.3, oval = (cx: number, cy: number, rx: number, ry: number) => (Math.hypot((u - cx) / rx, (v - cy) / ry) - 1) * Math.min(rx, ry); let d = Math.min(oval(0, -0.15, 0.066, 0.09), oval(-0.005, -0.03, 0.062, 0.13), oval(0.003, 0.09, 0.1, 0.085));
   for (let i = 0; i < 5; i++) d = Math.min(d, oval(-0.075 + i * 0.044, 0.196 - Math.abs(i - 1) * 0.013, 0.029 - i * 0.003, 0.031 - i * 0.003)); return d * 1.3;
 };
+/** Stamps a second. */
+const BEAT = 2.6;
 const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3();
 /** Both fists round the handle, `high` metres from the sole and a hand's breadth below. The engine holds wheels and rails like this. */
 function grips(who: any, foot: THREE.Object3D, high: number) {
@@ -62,6 +66,51 @@ function laid(rim: (a: number) => number, turns: number, rings: number[], high: 
   const skin = new THREE.Mesh(shape, material); skin.castShadow = false; return skin;
 }
 
+/** Where to go next: for all of them together, or for one who has a picture of his own and maybe a bait in his hands. */
+const next = (g: Game, s: any, who: Game['player'] | null): { at: THREE.Vector3; name: string } | null => {
+  const p = who?.position ?? middle(g), near = <T,>(list: T[], at: (t: T) => THREE.Vector3): THREE.Vector3 | null => { const q = list.map(at).sort((a, b) => a.distanceTo(p) - b.distanceTo(p))[0]; return q ?? null; };
+  const is = (at: THREE.Vector3 | null, name: string) => (at ? { at, name } : null);
+  if (s.act === 1) return is(near(s.signs.filter((i: any) => !i.done), (i: any) => i.thing.position), 'SIGN');
+  if (s.act === 2) return (who ? s.carry.has(who) : s.carry.size) ? is(near(s.traps.filter((t: any) => !t.id), (t: any) => t.point), 'HOLLOW') : is(near(s.items.filter((i: any) => !i.used), (i: any) => i.thing.position), 'BAIT');
+  return s.finale ? is(s.foot.position, 'GNOMES') : is(s.alarm?.point ?? null, 'NOISE');
+};
+/** Whose hands are at something, for each run: whoever is no longer among them gets his own hands back. */
+const POSED = new WeakMap<object, Set<any>>();
+/** What hands do with things: arms like a scarecrow, a bait held up, the wooden foot. It decides nothing, and in a world with friends every copy does it for itself (`show`). */
+function poses(g: Game, s: any) {
+  const was = POSED.get(s) ?? new Set<any>(), now = new Set<any>(), axes = (who: any) => { const h = (who.heading * Math.PI) / 180; return [new THREE.Vector3(Math.sin(h), 0, -Math.cos(h)), new THREE.Vector3(Math.cos(h), 0, Math.sin(h))] as const; };
+  // whoever is looked at in a garden centre in October had better be a scarecrow
+  if (s.crow) {
+    const me = s.dale, [f, r] = axes(me), arm = (side: number) => new THREE.Matrix4().makeBasis(r.clone().multiplyScalar(side).cross(f), r.clone().multiplyScalar(side), f).setPosition(me.position.clone().addScaledVector(r, side * 0.72).add(new THREE.Vector3(0, 1.43, 0)));
+    me.body.wheel = { left: arm(-1), right: arm(1) }; now.add(me);
+  }
+  // "This is Gary": held up in both hands before the chest
+  if (s.offers?.held && s.offers.who?.holding()) {
+    const { who, held } = s.offers, [f, r] = axes(who), size = (held.userData.size ??= new THREE.Box3().setFromObject(held).getSize(new THREE.Vector3())) as THREE.Vector3, wide = Math.max(size.x, size.z) / 2;
+    who.holding().visible = false; held.position.copy(who.position).addScaledVector(f, 0.4); held.position.y += 1.22 - size.y / 2; held.rotation.set(0, Math.PI - (who.heading * Math.PI) / 180, 0);
+    const hand = (side: number) => new THREE.Matrix4().makeBasis(r.clone().multiplyScalar(side).cross(v1.set(0, 1, 0)), r.clone().multiplyScalar(-side), v1.clone()).setPosition(who.position.clone().addScaledVector(f, 0.4).addScaledVector(r, side * (wide + 0.02)).setY(who.position.y + 1.16)); who.body.wheel = { left: hand(-1), right: hand(1) }; now.add(who);
+  }
+  // caught: he holds it out to them, sole first
+  if (s.shows) {
+    const me = s.shows, foot = s.wood.get(me), [f, r] = axes(me); if (foot) {
+      const out = f.clone().multiplyScalar(0.8).add(new THREE.Vector3(0, 0.6, 0)).normalize(), toes = new THREE.Vector3(0, 1, 0).addScaledVector(out, -out.y).normalize();      // the sole to the lens, the toes up
+      foot.position.copy(me.position).addScaledVector(f, 0.55).addScaledVector(r, 0.34); foot.position.y += 1.55; foot.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3().crossVectors(toes, out), out.clone().negate(), toes.clone().negate())); grips(me, foot, 1);
+      const rest = me.position.clone().addScaledVector(r, -0.3).addScaledVector(f, 0.05); rest.y += 0.8; me.body.wheel.left = new THREE.Matrix4().makeBasis(new THREE.Vector3(0, -1, 0).cross(f), new THREE.Vector3(0, -1, 0), f).setPosition(rest); now.add(me);
+    }
+  }
+  // and before that: he stamps
+  for (const [me, since] of s.stamping as Map<any, number>) {
+    const foot = s.wood.get(me), mud = s.muds.filter((m: any) => !m.done).sort((a: any, b: any) => a.point.distanceTo(me.position) - b.point.distanceTo(me.position))[0]; if (!foot || !mud || s.shows === me) continue;
+    const up = Math.max(0, Math.sin((g.time - since) * BEAT * Math.PI)) * 0.2, to = mud.point.clone().sub(me.position).setY(0), far = Math.max(0.52, Math.min(0.62, to.length())); to.normalize();
+    foot.position.copy(me.position).addScaledVector(to, far); foot.position.y = mud.point.y + 0.03 + up; foot.rotation.set(0, Math.atan2(-to.x, -to.z), 0); me.body.lean = [0.3 - up * 0.7, 0, 0]; grips(me, foot, 1.02); now.add(me);
+  }
+  for (const [me, foot] of s.wood as Map<any, THREE.Object3D>) foot.visible = s.shows === me || s.stamping.has(me);
+  for (const who of was) if (!now.has(who) && who) { who.body.wheel = null; who.body.lean = [0, 0, 0]; const mine = who.holding?.(); if (mine) mine.visible = true; }
+  POSED.set(s, now);
+}
+/** What each player sees and holds: the second picture in the corner of his screen, and whether the light on his controller burns. */
+const HIS = new WeakMap<object, Map<number, { inset?: ReturnType<Game['cam']['inset']>; lit?: boolean }>>();
+
 const crew = { voice: 'man_young', name: 'Gil' }, reporter = { voice: 'woman_reporter', name: 'Debbie' };
 /** What Norm says where Dale would say something else, when somebody plays him. */
 const NORM: Record<string, string> = {
@@ -72,7 +121,9 @@ const NORM: Record<string, string> = {
 const MUTTER = ['Where did he go?', 'Dale? Dale! He does this.', 'I had him. I had him a second ago.', "I think he's behind the shed."];
 
 /** Between all who play: alone it is where he stands. */
-const middle = (g: Game) => g.players.reduce((v, p) => v.add(p.position), new THREE.Vector3()).divideScalar(g.players.length);
+const middle = (g: Game) => { const all = there(g); return all.reduce((v, p) => v.add(p.position), new THREE.Vector3()).divideScalar(all.length); };
+/** Who still plays: somebody may leave a round. */
+const there = (g: Game) => { const all = g.players.filter((p) => !p.gone); return all.length ? all : [...g.players]; };
 
 export default game({
   title: 'BIG FEET, SMALL TOWN',
@@ -194,29 +245,36 @@ export default game({
       const paint = new THREE.CanvasTexture(c as any); paint.colorSpace = THREE.SRGBColorSpace; const front = new THREE.Mesh(new THREE.PlaneGeometry(0.925, 0.51), new THREE.MeshStandardMaterial({ map: paint, roughness: 0.85 })); front.position.set(0.01, 1.064, 0.0745); front.userData.solid = false; board.add(front); }
 
     g.sound.ambience('forest_day');
-    const mate = g.players[1] ?? null;          // whoever plays Norm
+    let mate: (typeof g.players)[number] | null = g.players[1] ?? null;          // whoever plays Norm, as long as he is there
     mate?.walk({ at: [-3.4, -11.4], facing: 180, as: 'man_diamond_sweater', name: 'Norm', voice: 'man_gravel', speed: 1.9, run: 4.4 });
     g.player.walk({ at: [-2, -12], facing: 180, as: 'man_checked_shirt', name: 'Dale', voice: 'man', speed: 1.9, run: 4.4 });
-    const dale = g.player.person!;
+    let dale = g.player.person!;
 
-    const norm = mate?.person ?? g.people.add('man_diamond_sweater', { at: [-7.6, -10.8], facing: 90, name: 'Norm', voice: 'man_gravel', doing: 'arms_folded' });
+    let norm = mate?.person ?? g.people.add('man_diamond_sweater', { at: [-7.6, -10.8], facing: 90, name: 'Norm', voice: 'man_gravel', doing: 'arms_folded' });
     const marge = g.people.add('woman_long_cardigan', { at: [6.2, -10.4], facing: 330, name: 'Marge', voice: 'old_woman', doing: 'smoke' });
     const ellis = g.people.add('ranger', { at: [9, 16], facing: 180, name: 'Ellis', voice: 'pilot', doing: 'hands_in_pockets' });
     const deb = g.people.add('woman_brown_jacket', { at: [-1.4, -10.4], facing: 0, name: 'Debbie', voice: 'woman_reporter' }); deb.hold('microphone');
     const foot = g.people.add('creature_ape', { at: [-30, -60] });
-    const men = g.players.map((p) => p.person!), wood = new Map(men.map((m) => [m, woodenFoot(g.props.material('plywood'))]));
+    const men = g.players.map((p) => p.person!), wood = new Map(men.map((m) => { const foot = woodenFoot(g.props.material('plywood')); foot.visible = false; g.world.add(foot, { at: [0, -5, 0], solid: false }); return [m, foot]; }));
 
     const s = {
       woods, dale, norm, marge, ellis, deb, foot, wood,
-      men, act: act0, viewers: 320, proof: 0, strikes: 0, trust: 1, minutes: 14 * 60 + 10, rate: 0, live: false, insert: '' as '' | 'thing' | 'man', steps: null as null | number, reach: 2.4, tells: false, out: 0, joked: false, tally: true, shouts: 0, told: 0, ring: false, you: scene ? 0 : -9, asks: false, crow: false, crowed: false,
+      men, act: act0, viewers: 320, proof: 0, strikes: 0, trust: 1, minutes: 14 * 60 + 10, rate: 0, live: false, insert: '' as '' | 'thing' | 'man', steps: null as null | number, reach: 2.4, tells: false, out: 0, joked: false, shouts: 0, told: 0, ring: false, you: scene ? 0 : -9, asks: false, crow: false,
       busy: true, lost: 0, seen: true, front: true, sees: new Map(men.map((m) => [m, true])), score: 0, fresh: 1, noise: 0, warned: false, finale: false,
       ape: null as null | ReturnType<typeof foot.appear>, real: 0, sighted: 0, taped: false, mudTold: false, asking: null as null | { ids: string[]; at: number }, muttered: 0, mutterIndex: 0, apeInShot: 0, taught: false, tapped: 0,
       signs: [] as Sign[], muds: [] as Mud[], shown: 0, faked: 0,
       carry: new Map<unknown, string>(), items: [] as Item[], traps: [] as Trap[], alarm: null as null | Trap, checked: 0,
       target: null as null | THREE.Vector3, targetName: '', mark: null as null | THREE.Object3D, beams: new Map<unknown, THREE.Vector3>(), talked: {} as Record<string, boolean>, claim: '', hamIndex: 0,
-      print: 0, footage: 0, showing: 0, called: false, walks: false, tree: g.cam.inset({ corner: 'br', size: 0.4 }), stamping: new Map<unknown, number>(), shows: null as null | typeof dale, offers: null as null | { who: typeof dale; held: THREE.Object3D; from: number; until: number },
+      print: 0, footage: 0, showing: 0, called: false, walks: false, tree: null as null | { eye: XYZ; at: XYZ }, stamping: new Map<unknown, number>(), shows: null as null | typeof dale, offers: null as null | { who: typeof dale; held: THREE.Object3D; from: number; until: number },
       fakeRisk: new Map<unknown, number>(), hamHot: 0, decoyHot: 0, normIndex: 0, gnomes: [] as THREE.Object3D[], botDecoy: 0,
     };
+
+    // ---- the crews: one that films both of them, or online one for each. What is said to `g.cam` in nobody's name is said to both.
+    const two = !!mate && g.play.online, here = () => (two ? g.player.position : middle(g)), played = (m: typeof dale) => g.players.find((p) => !p.gone && p.person === m) ?? null, ofHim = (m: typeof dale) => (played(m) ?? g.player).cam;
+    /** Everybody is filmed as he goes about his business. */
+    const everyday = (o: { distance?: number; side?: 'behind' | 'front' } = {}) => g.cam.film((two ? there(g) : played(dale) ? dale : norm) as any, { style: 'documentary', distance: g.tune.near!, ...o });
+    /** A scene is for everybody: begun in nobody's name, its cuts and its questions go to every crew and every screen. What `use` begins is in the name of whoever has pressed. */
+    const scenes: (() => Generator<any, any, any>)[] = []; g.run(function* () { for (;;) { yield () => scenes.length > 0; for (const f of scenes.splice(0)) g.run(f); } });
 
     // ---- readings. In a moment there is one thing to do and so long for it, and nothing else stands in the picture.
     const brief = g.challenge ? moments[g.challenge]!.seconds ?? 0 : 0, short = brief > 0 && brief <= 15;
@@ -225,7 +283,7 @@ export default game({
     g.ui.gauge('trust', () => s.act === 0 || short || s.trust > 0.97 ? null : s.trust, { label: 'TRUST', bar: true, warn: (v) => v < 0.25 });
     g.ui.draw((c, _, all) => {                                     // in the upper right corner, in a window of any shape
       const free = g.round && s.act ? g.ui.room(210, 118, 'tr') : null, edge = free ? free.x + 208 : all.right - 2, top = free ? free.y : all.top;      // with friends 52in1's scores may lie in that corner
-      if (s.act === 0) return; if (g.time < s.you + (s.mark ? 5 : 2.4) && !g.tries && !g.demo) { const age = g.time - s.you; if (age < 2.4 && !mate) ring(c, all, age, dale.position, 1.86, 'YOU'); if (s.mark) ring(c, all, age - 0.5, s.mark.position, 0.5, 'GARY'); }
+      if (s.act === 0) return; if (g.time < s.you + (s.mark ? 5 : 2.4) && !g.tries && !g.demo) { const age = g.time - s.you; if (age < 2.4 && (two || !mate)) ring(c, all, age, (two ? g.player.person! : s.dale).position, 1.86, 'YOU'); if (s.mark) ring(c, all, age - 0.5, s.mark.position, 0.5, 'GARY'); }
       if (brief) { const left = Math.max(0, Math.ceil(brief - g.time)); write(c, `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`, edge, top + 34, { size: short ? 40 : 30, align: 'right', face: 'broadcast', color: left <= 5 ? '#ffd23a' : '#ffffff' }); }
       else write(c, g.clock(s.minutes), edge, top + 30, { size: 27, align: 'right', face: 'broadcast', color: s.minutes > 18 * 60 + 50 ? '#ffd23a' : '#ffffff' });
       if (!s.busy && !short && !s.live) {
@@ -236,7 +294,7 @@ export default game({
         const shows = s.showing > (s.live ? 0.4 : 0.7), good = shows !== s.live; write(c, shows ? 'THEY SEE HIM' : s.live ? 'JUST TREES' : 'HE HIDES', edge, top + (short ? 72 : 60), { size: 25, align: 'right', face: 'broadcast', color: good ? '#a8f08c' : s.live ? '#ff7a5a' : '#ffffff' });
       }
       const arrow = (goal: THREE.Vector3, name: string, y: number, ink: string) => {      // it shows which way to push the stick
-        const f = new THREE.Vector3(0, 0, -1).applyQuaternion(g.cam.quaternion), to = goal.clone().sub(middle(g));
+        const f = new THREE.Vector3(0, 0, -1).applyQuaternion(g.cam.quaternion), to = goal.clone().sub(here());
         const metres = Math.hypot(to.x, to.z), a = Math.atan2(to.x, -to.z) - Math.atan2(f.x, -f.z);
         const text = `${name} ${Math.round(metres * 3.28)} FT`;
         const w = write(c, text, edge, y, { size: 23, align: 'right', face: 'broadcast', color: ink });
@@ -247,8 +305,8 @@ export default game({
         c.restore();
       };
       if (s.busy || s.live) return;
-      if (s.target) arrow(s.target, s.targetName, top + (short ? 66 : 90), '#ffd23a');
-      const mud = s.act === 1 && s.mudTold && s.muds.filter((m) => !m.done).sort((a, b) => a.point.distanceTo(middle(g)) - b.point.distanceTo(middle(g)))[0];
+      const goal = two ? next(g, s, g.player) : s.target && { at: s.target, name: s.targetName }; if (goal) arrow(goal.at, goal.name, top + (short ? 66 : 90), '#ffd23a');
+      const mud = s.act === 1 && s.mudTold && s.muds.filter((m) => !m.done).sort((a, b) => a.point.distanceTo(here()) - b.point.distanceTo(here()))[0];
       if (mud) arrow(mud.point, 'MUD', top + 118, '#d8b48a');
     }, { every: 0.1, whole: true });
 
@@ -262,9 +320,9 @@ export default game({
     const like = (n: number) => { s.viewers = Math.max(0, Math.min(999, s.viewers + n)); if (Math.abs(n) >= 12) g.log(n > 0 ? 'viewers up' : 'viewers down', Math.round(n), 'to', Math.round(s.viewers)); };
     const prove = (n: number) => { s.proof = Math.max(0, Math.min(100, s.proof + n)); g.log('proof', Math.round(n), 'to', Math.round(s.proof)); };
     const free = () => !s.busy && !g.over;
-    const freeze = (on: boolean) => { for (const p of g.players) p.frozen = on; };
+    const freeze = (on: boolean) => { for (const p of g.players) p.frozen = on; if (!on && mate && !played(dale)) dale.follow(norm, { distance: 2.6 }); };
     /** Metres from a place to whoever is nearest to it. */
-    const far = (at: THREE.Vector3) => Math.min(...g.players.map((p) => p.position.distanceTo(at)));
+    const far = (at: THREE.Vector3) => Math.min(...there(g).map((p) => p.position.distanceTo(at)));
 
     /** A question; remembers what can be answered, for the autopilot. */
     const ask = (question: string, answers: Record<string, string>, o: { seconds: number }) => { const pick = g.ui.ask(question, answers, o); s.asking = { ids: Object.keys(answers), at: g.time + 1.2 }; return pick; };
@@ -273,7 +331,7 @@ export default game({
     const ahead = (at: THREE.Vector3) => { const a = (dale.heading * Math.PI) / 180; return (at.x - dale.position.x) * Math.sin(a) - (at.z - dale.position.z) * Math.cos(a) > 0; };
     // ---- showing something to the camera
     function* show(thing: THREE.Object3D, worth: number, talk: () => unknown, by = dale) {
-      s.busy = true; freeze(true); g.ui.tell('');
+      s.busy = true; freeze(true); g.ui.tell(''); if (two) for (const p of there(g)) if (p.person !== by) p.cam.cut(() => p.cam.film(by, { style: 'documentary', distance: 3 }));      // the other crew cuts to him
       if (!s.sees.get(by)) {
         yield by === dale ? dale.say('Guys? Guys! Over here!', { loud: true, must: true }) : norm.say('Over here. Bring the camera.', { loud: true, must: true });
         const until = g.time + 7; yield () => s.sees.get(by) || g.time > until;
@@ -297,7 +355,7 @@ export default game({
       const q = n ? Math.min(1, sum / n * 1.25) : 0;
       prove(worth * (0.45 + 0.55 * q)); like(12 + 24 * q);
       g.input.rumble({ strong: 0.2, weak: 0.5, seconds: 0.15 });
-      if (low) by.stop(); by.lookAt(null); if (s.act === 3) g.cam.lampObject.level = LAMP; const was = s.insert, side = s.target && ahead(s.target) ? 'behind' as const : 'front' as const; s.insert = ''; if (was === 'thing') refilm(side); else if (was) g.cam.film(dale, { style: 'documentary', distance: g.tune.near!, side }); freeze(false); s.busy = false; s.told++;
+      if (low) by.stop(); by.lookAt(null); if (s.act === 3) g.cam.lampObject.level = LAMP; const was = s.insert, side = s.target && ahead(s.target) ? 'behind' as const : 'front' as const; s.insert = ''; if (was === 'thing' || two) refilm(side); else if (was) everyday({ side }); freeze(false); s.busy = false; s.told++;
     }
 
     // ---- act one: signs under Dale's cones, and soft mud for whoever has a wooden foot
@@ -321,7 +379,7 @@ export default game({
       const floor = g.world.ground(at[0], at[1]).y, thing = id === 'print' ? g.world.add(print(), { at: [at[0], floor, at[1]], facing, solid: false, surface: 'mud' }) : g.props.add(id, { at: [at[0], floor, at[1]], facing, scale: id === 'wool_hat' ? 2.3 : 1 }); if (id === 'statue_mary') thing.traverse((o: any) => { if (o.isMesh) { o.material = o.material.clone(); o.material.roughness = 1; o.material.roughnessMap = null; o.material.color.multiplyScalar(0.62); } });      // she has been out in the rain
       if (cone) g.props.add('traffic_cone', { at: cone, solid: false });
       const it: Sign = { thing, done: false, name }; s.signs.push(it);
-      g.player.usable(thing, { label: `Show the ${name}`, reach: 2.4, when: () => !it.done && s.act === 1 && free(), use(who) { it.done = s.busy = true; s.shown++; g.log('sign', name); g.run(() => show(thing, worth, who === mate ? () => norm.say(NORM[name]!) : talk, who.person!)); } });
+      g.player.usable(thing, { label: `Show the ${name}`, reach: 2.4, when: () => !it.done && s.act === 1 && free(), use(who) { it.done = s.busy = true; s.shown++; g.log('sign', name); scenes.push(() => show(thing, worth, who === mate ? () => norm.say(NORM[name]!) : talk, who.person!)); } });
     };
     const signs = () => {
       sign('print', [-8.6, -14.6], 330, 'footprint', 15, () => dale.say('Size twenty-two. Now, I called the shoe store. They haven\'t sold one.'));
@@ -337,7 +395,7 @@ export default game({
       for (const at of [[16.2, -18.2], g.rng.pick([[-14.4, -18], [-9.4, -27.6]] as XZ[])] as XZ[]) mud(at);
     };
     /** Where nobody sees it: under the shirt, down the trousers, one does not ask. */
-    const away = (who: typeof dale) => { s.stamping.delete(who); wood.get(who)?.removeFromParent(); (who as any).body.wheel = null; (who as any).body.lean = [0, 0, 0]; };
+    const away = (who: typeof dale) => { s.stamping.delete(who); };
     /** Soft ground that takes a wooden foot. */
     const mud = (at: XZ) => {
       // Clods and puddles: where it lies low it is wet. The ground under it is hardly ever level, so it follows that.
@@ -354,7 +412,7 @@ export default game({
           thing.visible = true;
           const fresh: Sign = { thing, done: false, name: 'fresh print' }; s.signs.push(fresh);
           g.player.usable(thing, { label: 'Discover the fresh print', reach: 2.4, when: () => !fresh.done && s.act === 1 && free(), use(who) {
-            fresh.done = s.busy = true; s.shown++; g.run(() => show(thing, 17, () => who === mate ? norm.say(NORM[fresh.name]!) : dale.say(s.faked > 1 ? 'Another one! Boy, he gets around.' : 'Well, would you look at that. Fresh. Still damp, even.'), who.person!));
+            fresh.done = s.busy = true; s.shown++; scenes.push(() => show(thing, 17, () => who === mate ? norm.say(NORM[fresh.name]!) : dale.say(s.faked > 1 ? 'Another one! Boy, he gets around.' : 'Well, would you look at that. Fresh. Still damp, even.'), who.person!));
           } });
           g.ui.tell('Nobody saw that. Now let the crew find you, and discover it.');
         },
@@ -364,7 +422,7 @@ export default game({
     const woodsY = (at: XZ) => g.world.ground(at[0], at[1]).y;
 
     const caught = (by = dale) => {
-      s.fakeRisk.clear(); s.strikes++; s.busy = true; by.stop(); away(by); s.shows = by; by.face(g.cam.position.clone()); by.lookAt(g.cam.position.clone()); freeze(true); g.log('caught faking', s.strikes);
+      s.fakeRisk.clear(); s.strikes++; s.busy = true; by.stop(); away(by); s.shows = by; const lens = ofHim(by).position.clone(); by.face(lens); by.lookAt(lens); if (two) for (const p of there(g)) if (p.person !== by) p.cam.cut(() => p.cam.film(by, { style: 'documentary', distance: 3 })); freeze(true); g.log('caught faking', s.strikes);
       const mud = s.muds.find((m) => !m.done && m.point.distanceTo(by.position) < 3); if (mud) mud.rest = g.time + 6;
       g.ui.banner(`CAUGHT ON CAMERA - ${s.strikes} OF ${STRIKES}`, { color: 'red', seconds: 1.7 }); g.input.rumble({ strong: 0.8, weak: 0.4, seconds: 0.3 });
       like(40 / s.strikes); prove(-10);
@@ -376,7 +434,7 @@ export default game({
           yield g.sound.speak('We\'re going to have to use that, Dale.', reporter); yield dale.say('Yeah. I figured.', { mood: 'sad' });
           g.end({ won: false, title: 'LOCAL MAN OWNS WOODEN FOOT', lines: ['It did lead the news, though.', 'Caught faking three times', `Viewers ${Math.round(s.viewers)}, proof ${Math.round(s.proof)} %`] });
         }
-        s.shows = null; away(by); by.lookAt(null); freeze(false); s.busy = false;
+        s.shows = null; away(by); by.lookAt(null); if (two) refilm(); freeze(false); s.busy = false;
       });
     };
 
@@ -408,7 +466,7 @@ export default game({
     const DARK: [string, string][] = [['shiver', 'I have a store to open in the morning.'], ['present', 'I brought the good flashlight. Nobody gets the good flashlight.'], ['shrug', "It's not the dark I mind. It's the company."]];
     if (mate) { g.rng.shuffle(DRY); g.rng.shuffle(DARK); }
     const ham = (by = dale) => {
-      s.hamHot = g.time + 3.4; const lens = g.cam.position.clone(), off = Math.abs((((Math.atan2(lens.x - by.position.x, by.position.z - lens.z) * 180) / Math.PI - by.heading + 900) % 360) - 180), turns = off > 45 ? 0.45 : 0.05;      // nobody tells a joke with his back to the people
+      s.hamHot = g.time + 3.4; const lens = ofHim(by).position.clone(), off = Math.abs((((Math.atan2(lens.x - by.position.x, by.position.z - lens.z) * 180) / Math.PI - by.heading + 900) % 360) - 180), turns = off > 45 ? 0.45 : 0.05;      // nobody tells a joke with his back to the people
       by.face(lens); by.lookAt(lens); g.after(3.4, () => { if (!s.busy) by.lookAt(null); });
       const fresh = s.fresh; s.fresh = Math.max(0.15, s.fresh - 0.6);
       if (!s.sees.get(by)) { like(-8); g.sound.speak('Dale? Where did he go?', crew); g.ui.tell('The crew has to see you first.'); return; }
@@ -424,14 +482,14 @@ export default game({
         g.cam.attend(foot, { seconds: 4, shot: 'close', delay: 0.1 + (1 - s.trust) * 2.2 }); s.sighted = g.time + 6; s.tapped = 0; g.input.rumble({ strong: 0.9, weak: 0.9, seconds: 0.4 });
         // Whoever shouts often stands right before the lens. Then they film him over his shoulder, or nobody would ever see anything but his ear.
         if (!scene) g.run(function* () {
-          const flat = (v: THREE.Vector3) => v.clone().setY(0), before = () => men.some((m) => { const a = flat(m.position.clone().sub(g.cam.position)), b = flat(foot.position.clone().sub(g.cam.position)); return a.length() < 1.9 && a.angleTo(b) < 0.42; });
+          const flat = (v: THREE.Vector3) => v.clone().setY(0), his = ofHim(by), before = () => men.some((m) => { const a = flat(m.position.clone().sub(his.position)), b = flat(foot.position.clone().sub(his.position)); return a.length() < 1.9 && a.angleTo(b) < 0.42; });
           yield 0.45 + (1 - s.trust) * 2.2; const until = g.time + 1.8; yield () => before() || g.time > until; if (g.time > until || s.busy || !foot.object.visible) return;
           const to = flat(foot.position.clone().sub(by.position)).normalize(), lens = [1, -1].map((k) => by.position.clone().addScaledVector(to, -1.15).add(new THREE.Vector3(-to.z, 0, to.x).multiplyScalar(0.62 * k)).setY(by.position.y + 1.66)).find((q) => g.world.sees(q, foot.position.clone().setY(foot.position.y + 1.5)) && g.world.sees(by.position.clone().setY(by.position.y + 1.6), q) && [0, 1.57, 3.14, 4.71].every((a) => g.world.sees(q, q.clone().add(new THREE.Vector3(Math.sin(a) * 0.55, 0, Math.cos(a) * 0.55))))); if (!lens) return;      // not in a wall
-          s.insert = 'man'; g.cam.cut(() => { g.cam.tripod([lens.x, lens.y, lens.z], foot); g.cam.zoom(2.2, { snap: true }); }); yield 2.6; if (s.insert === 'man' && !s.busy) { s.insert = ''; refilm(); }
+          s.insert = 'man'; his.cut(() => { his.tripod([lens.x, lens.y, lens.z], foot); his.zoom(2.2, { snap: true }); }); yield 2.6; if (s.insert === 'man' && !s.busy) { s.insert = ''; refilm(undefined, by); }
         });
         return;
       }
-      const cam = g.cam.position, away = cam.clone().sub(by.position).setY(0).normalize().applyAxisAngle(new THREE.Vector3(0, 1, 0), g.rng.chance(0.5) ? 0.7 : -0.7);
+      const cam = ofHim(by).position, away = cam.clone().sub(by.position).setY(0).normalize().applyAxisAngle(new THREE.Vector3(0, 1, 0), g.rng.chance(0.5) ? 0.7 : -0.7);
       const place = new THREE.Vector3(cam.x + away.x * 16, cam.y + 0.4, cam.z + away.z * 16);
       const wrong = scene === 'behind' && g.cam.shot(norm).seen ? norm : null; if (wrong) place.copy(wrong.position);       // one can be mistaken
       by.pointAt(place, { seconds: 2 }); const look = () => norm.say('There. By the trees. The other trees.', { loud: true, must: true });
@@ -447,12 +505,12 @@ export default game({
 
     // ---- people who know better
     const talk = (who: typeof norm, id: string, label: string, says: () => Generator<any, any, any>) => {
-      g.player.usable(who, { label, reach: 2.8, ...(mate ? { for: g.players[0] } : {}), when: () => !scene && !s.talked[id] && free() && s.act > 0 && s.act < 3, use() { s.talked[id] = s.busy = true; g.log('talks to', who.name); g.run(function* () {
+      return g.player.usable(who, { label, reach: 2.8, ...(mate ? { for: g.players[0] } : {}), when: () => !scene && !s.talked[id] && free() && s.act > 0 && s.act < 3 && !!played(dale), use() { s.talked[id] = s.busy = true; g.log('talks to', who.name); scenes.push(function* () {
         s.busy = true; freeze(true); who.lookAt(dale); who.face(dale); dale.face(who); const near = !mate && g.cam.shot(who).seen && g.cam.shot(dale).seen; if (near) g.cam.film([dale, who], { style: 'documentary' }); else { pair(dale, who); g.after(0.05, () => keep(true)); }
-        yield 0.5; yield* says(); who.lookAt(null); if (near) g.cam.film(dale, { style: 'documentary', distance: g.tune.near! }); else refilm(); freeze(false); s.busy = false;
+        yield 0.5; yield* says(); who.lookAt(null); if (near && !two) everyday(); else refilm(); freeze(false); s.busy = false;
       }); } });
     };
-    talk(norm, 'norm', 'Talk to Norm', function* () {
+    const askNorm = () => talk(norm, 'norm', 'Talk to Norm', function* () {
       g.ui.caption('Norm Pruitt', 'Owns the garden centre', { seconds: 3 }); yield 1.3;
       yield norm.say('That\'s eleven gnomes this year, Dale. Eleven.');
       const pick = ask('Norm is missing gnomes.', { foot: 'It is Bigfoot', pay: 'Offer to pay', me: 'Look guilty' }, { seconds: 10 }); yield pick;
@@ -460,6 +518,7 @@ export default game({
       else if (pick.value === 'me') { yield dale.say('I wouldn\'t know anything about that.'); yield norm.say('You\'re holding one in your yearbook photo.'); like(30); prove(-3); }
       else { yield dale.say('He\'s lonely, Norm. He wants company his own shape.'); yield norm.say('They\'re a foot tall.'); like(22); prove(4); }
     });
+    let chat = askNorm();
     talk(marge, 'marge', 'Talk to Marge', function* () {
       g.ui.caption('Marge Tillery', 'Register two', { seconds: 3 }); yield 1.3;
       yield dale.say('Marge. Have you ever seen anything out back?');
@@ -478,25 +537,39 @@ export default game({
       else { yield dale.say('Bigfoot.'); yield ellis.say('I\'ve seen you, in a fur coat, in July.'); yield dale.say('That was a separate project.'); like(36); prove(-3); }
     });
 
+    /** Somebody has gone home. The man he was goes on by himself, as everybody else in town does, and what he carried lies where he stood. */
+    const goes = (p: (typeof g.players)[number]) => {
+      const old = p.person!, was = old === norm, at = old.position.clone(), carried = s.carry.get(p); g.log('goes home', old.name);
+      s.carry.delete(p); s.fakeRisk.delete(old); s.sees.delete(old); men.splice(men.indexOf(old), 1); away(old); if (s.shows === old) s.shows = null; if (s.offers?.who === old) { g.world.remove(s.offers.held); s.offers = null; }
+      const he = g.people.add(was ? 'man_diamond_sweater' : 'man_checked_shirt', { at: [at.x, at.y, at.z], facing: old.heading, name: old.name, voice: was ? 'man_gravel' : 'man' });
+      if (was) { norm = s.norm = he; mate = null; chat.remove(); chat = askNorm(); } else { dale = s.dale = he; he.follow(norm, { distance: 2.6 }); }
+      if (carried && s.act === 2) bait(carried, place(carried, [at.x, at.z])); if (!s.busy) everyday();
+    };
+
     // ---- act two: the traps
     type Item = { id: string; name: string; thing: THREE.Object3D; used: boolean };
     type Trap = { at: XZ; name: string; id: string | null; thing: THREE.Object3D | null; point: THREE.Vector3; checked: boolean };
+    const BAIT: Record<string, [string, () => unknown]> = {
+      garden_gnome: ['Gary the gnome', () => dale.say('This is Gary. Gary is the bait.')], bucket_bait: ['the apples', () => dale.say('Everybody likes apples. That isn\'t even a theory.')],
+      boombox_silver: ['the mating call', () => dale.say('This is the mating call. I did it myself. In the shower.')],
+    };
+    /** It stands there and can be taken. */
+    const bait = (id: string, thing: THREE.Object3D) => {
+      const [name, line] = BAIT[id]!;
+      const it: Item = { id, name, thing, used: false }; s.items.push(it);
+      g.player.usable(thing, { label: `Take ${name}`, reach: 2.4, when: (who) => !it.used && !s.carry.has(who) && s.act === 2 && free(), use(who) {
+        it.used = true; s.carry.set(who, id); g.world.remove(thing); g.log('takes', id); const me = who.person!; me.hold(id);
+        g.run(function* () {
+          const late = g.time + 4; yield () => !me.talking || g.time > late; if (!s.carry.has(who)) return; const stops = g.time + 0.5; yield () => me.speed < 0.4 || g.time > stops;
+          const lens = g.cam.position.clone(); if (me.speed < 0.5) { me.face(lens); me.lookAt(lens); s.offers = { who: me, held: g.props.add(id, { at: [0, 0], solid: false }), from: g.time, until: g.time + 9 }; }
+          yield who === mate ? norm.say(NORM[id]!) : line(); if (s.offers?.who === me) s.offers.until = g.time + 0.4; if (!s.busy) me.lookAt(null);
+          if (id === 'garden_gnome' && !mate) { yield 0.5; if (s.act === 2 && norm.position.distanceTo(dale.position) < 16) { norm.say(NORM[id]!); norm.follow(dale, { distance: 4.5 }); } }      // it is his, after all, and he keeps an eye on it
+        });
+      } });
+    };
     const itemsOut = () => {
-      const add = (id: string, thing: THREE.Object3D, name: string, line: () => unknown) => {
-        const it: Item = { id, name, thing, used: false }; s.items.push(it);
-        g.player.usable(thing, { label: `Take ${name}`, reach: 2.4, when: (who) => !it.used && !s.carry.has(who) && s.act === 2 && free(), use(who) { 
-          it.used = true; s.carry.set(who, id); g.world.remove(thing); g.log('takes', id); const me = who.person!; me.hold(id);
-          g.run(function* () {
-            const late = g.time + 4; yield () => !me.talking || g.time > late; if (!s.carry.has(who)) return; const stops = g.time + 0.5; yield () => me.speed < 0.4 || g.time > stops;
-            const lens = g.cam.position.clone(); if (me.speed < 0.5) { me.face(lens); me.lookAt(lens); s.offers = { who: me, held: g.props.add(id, { at: [0, 0], solid: false }), from: g.time, until: g.time + 9 }; }
-            yield who === mate ? norm.say(NORM[id]!) : line(); if (s.offers?.who === me) s.offers.until = g.time + 0.4; if (!s.busy) me.lookAt(null);
-            if (id === 'garden_gnome' && !mate) { yield 0.5; if (s.act === 2 && norm.position.distanceTo(dale.position) < 16) { norm.say(NORM[id]!); norm.follow(dale, { distance: 4.5 }); } }      // it is his, after all, and he keeps an eye on it
-          });
-        } });
-      };
-      add('garden_gnome', g.props.add('garden_gnome', { at: [-4.6, -9], facing: 0 }), 'Gary the gnome', () => dale.say('This is Gary. Gary is the bait.'));
-      add('bucket_bait', g.props.add('bucket_bait', { at: [10.6, -17.2] }), 'the apples', () => dale.say('Everybody likes apples. That isn\'t even a theory.'));
-      add('boombox_silver', g.props.add('boombox_silver', { at: [-10.9, -12.6], facing: 150, solid: 'box' }), 'the mating call', () => dale.say('This is the mating call. I did it myself. In the shower.'));
+      bait('garden_gnome', g.props.add('garden_gnome', { at: [-4.6, -9], facing: 0 })); bait('bucket_bait', g.props.add('bucket_bait', { at: [10.6, -17.2] }));
+      bait('boombox_silver', g.props.add('boombox_silver', { at: [-10.9, -12.6], facing: 150, solid: 'box' }));
     };
     const place = (id: string, at: XZ, facing = 180) => id === 'garden_gnome' ? g.props.add('garden_gnome', { at, facing }) : id === 'bucket_bait' ? g.props.add('bucket_bait', { at }) : g.props.add('boombox_silver', { at, facing });
     for (const spot of SPOTS) {
@@ -506,7 +579,7 @@ export default game({
         s.busy = true; t.id = s.carry.get(who)!; s.carry.delete(who); who.person!.hold(null);
         const me = who.position, side = g.cam.position.clone().sub(me).setY(0).normalize().applyAxisAngle(new THREE.Vector3(0, 1, 0), 0.6);      // on the crew's side, or his legs are all they get
         t.at = [me.x + side.x * 1.05, me.z + side.z * 1.05]; t.thing = place(t.id!, t.at, (Math.atan2(side.x, -side.z) * 180) / Math.PI); g.log('sets', t.id, 'at', t.name);
-        g.run(function* () { yield* show(t.thing!, 6, () =>
+        scenes.push(function* () { yield* show(t.thing!, 6, () =>
           who === mate ? norm.say('If he takes it, I want a receipt.') : t.id === 'garden_gnome' ? dale.say('He sees a friend. He sits down. And then we have him.')
             : t.id === 'bucket_bait' ? dale.say('He eats the apples, he gets sleepy, he makes a mistake.')
               : dale.say('Now, if a big female shows up instead, nobody run.'), who.person!);
@@ -531,9 +604,11 @@ export default game({
     // ---- the programme
     /** Somewhere else at once, and at rest: whoever ran runs on for a step otherwise. */
     const put = (who: typeof norm, at: XZ) => { who.stop(); (who as any).velocity.set(0, 0, 0); who.position.copy(g.world.point(at)); };
+    /** The same for the two, whether somebody plays them or not. */
+    const move = (who: typeof norm, at: XZ, facing: number) => { const p = played(who); if (p) p.warp(at, facing); else { put(who, at); who.heading = facing; } };
     const cutTo = (minutes: number, clock: string, at: XZ, facing: number, rate: number) => {
       s.minutes = minutes; s.rate = rate; g.sky.time = clock; g.sky.speed = rate * 60;
-      g.player.warp(at, facing); mate?.warp([at[0] - 1.2 * Math.cos((facing * Math.PI) / 180), at[1] - 0.3], facing);      // at his left: on the other side Debbie stands
+      move(dale, at, facing); if (mate) move(norm, [at[0] - 1.2 * Math.cos((facing * Math.PI) / 180), at[1] - 0.3], facing);      // at his left: on the other side Debbie stands
     };
     const debbie = (text: string) => g.sound.speak(text, reporter);
     /** For two who stand close to the lens by night: a hand torch in a face takes all the light there is, so it goes out, and the lamp on the camera down. */
@@ -568,13 +643,13 @@ export default game({
      */
     const interview = (at: XZ, facing: number, title: string, far = 3.1) => {
       const h = (facing * Math.PI) / 180, on = (f: number, r: number): XZ => [at[0] + Math.sin(h) * f + Math.cos(h) * r, at[1] - Math.cos(h) * f + Math.sin(h) * r];      // before him, and to his right
-      g.player.warp(at, facing); const [x, z] = on(0, 0.42), eye = on(far, 0.1), y = g.world.ground(at[0], at[1]).y; g.cam.tripod(eye, [x, y + 1.32, z]); g.cam.zoom(1, { snap: true });
+      move(dale, at, facing); const [x, z] = on(0, 0.42), eye = on(far, 0.1), y = g.world.ground(at[0], at[1]).y; g.cam.tripod(eye, [x, y + 1.32, z]); g.cam.zoom(1, { snap: true });
       s.asks = true; put(deb, on(0.62, 0.98)); deb.face(dale); deb.lookAt(dale); deb.aimAt(dale); const lens = new THREE.Vector3(eye[0], y + 1.6, eye[1]); dale.lookAt(deb); g.after(1.4, () => dale.lookAt(lens)); g.ui.caption('Dale Hutchins', title, { seconds: 3.2 });
     };
     /** And off they go: the cut to where he already walks. */
     const thanks = () => { s.asks = false; deb.aimAt(null); dale.lookAt(null); refilm(); s.you = g.time; };
     /** A cut back to Dale as he goes about his business. Debbie is behind the lens again: she would run through the picture otherwise. */
-    const refilm = (side?: 'behind' | 'front') => { g.cam.cut(() => g.cam.film(dale, { style: 'documentary', distance: g.tune.near!, ...(side ? { side } : {}) })); g.after(0.05, () => keep(true)); };
+    const refilm = (side?: 'behind' | 'front', only?: typeof dale) => { if (only && two) { const his = ofHim(only); his.cut(() => his.film(only, { style: 'documentary', distance: g.tune.near! })); } else g.cam.cut(() => everyday(side ? { side } : {})); g.after(0.05, () => keep(true)); };
     // Otherwise she keeps behind the lens, and sometimes they turn round and she is in the picture.
     const keep = (now = false) => {
       if (s.asks || s.insert || g.over || scene) return; const eye = g.cam.position, f = new THREE.Vector3(0, 0, -1).applyQuaternion(g.cam.quaternion).setY(0).normalize(), r = new THREE.Vector3(-f.z, 0, f.x), rel = deb.position.clone().sub(eye), ahead = rel.dot(f), aside = rel.dot(r) < 0 ? -1 : 1;
@@ -587,7 +662,7 @@ export default game({
 
     if (scene === 'finale') g.run(function* () {               // the last minute by itself, for the title and for whoever wants to look at it
       s.busy = true; freeze(true); s.act = 3; s.proof = 100; s.viewers = 610; g.cam.lamp = true; g.cam.lampObject.level = LAMP; g.sound.ambience('forest_night'); g.sky.moonlight = 24; for (const p of g.players) p.torch = { on: true, battery: 1, drain: 0 };
-      g.cam.cut(() => { cutTo(18 * 60 + 53, '18:51', [DEN[0] + 0.6, DEN[1] + 5.2], 0, 0.12); g.cam.film(dale, { style: 'documentary', distance: g.tune.near! }); }); s.busy = false; yield* finale();
+      g.cam.cut(() => { cutTo(18 * 60 + 53, '18:51', [DEN[0] + 0.6, DEN[1] + 5.2], 0, 0.12); everyday(); }); s.busy = false; yield* finale();
     });
     if (!scene) g.run(function* () {
       freeze(true);
@@ -601,7 +676,7 @@ export default game({
       signs();
       s.busy = true; s.minutes = 14 * 60 + 10; s.rate = 0.17; g.sky.time = '14:10'; g.sky.speed = s.rate * 60;
       if (g.round || g.challenge) return void (yield* hunt());                       // with friends nobody listens to an interview first
-      g.cam.cut(() => interview([0, -15], 180, 'Has seen Bigfoot')); g.sound.music('music_small_town'); foot.position.copy(g.world.point([-15, -24.5])); foot.heading = 90; mate?.warp([1.2, -15.3], 180);
+      g.cam.cut(() => interview([0, -15], 180, 'Has seen Bigfoot')); g.sound.music('music_small_town'); foot.position.copy(g.world.point([-15, -24.5])); foot.heading = 90; if (mate) move(norm, [1.2, -15.3], 180);
       yield 2.3; g.run(function* () { yield 0.4; foot.goTo([17, -25], { speed: 2.5 }); yield 5; foot.lookAt(g.cam.position.clone()); });       // he waits for his sign, as people do who have never been on television
       yield dale.say('The thing about Bigfoot is, he\'s always right behind you.');
       yield debbie('And have you seen him today, Dale?');
@@ -618,7 +693,7 @@ export default game({
     /** The crew is his, and the signs are out. */
     function* hunt() {
       letOut(50); s.ape!.leave(45);
-      s.act = 1; if (g.round || g.challenge) g.player.warp([0, -15], 180); thanks(); freeze(false); s.busy = false;
+      s.act = 1; if (g.round || g.challenge) move(dale, [0, -15], 180); thanks(); freeze(false); s.busy = false;
       g.ui.goal('Find 3 signs of Bigfoot and show them to the camera');
       g.run(function* () {
         yield 2; g.ui.tell('Orange cones mark the signs. Wait for the crew before you show one.', { seconds: 6 });
@@ -673,7 +748,7 @@ export default game({
         if (t.id === 'bucket_bait') {
           s.busy = true; freeze(true); pair(dale, thief, t.thing!.position); dale.face(thief); dale.aimAt(t.thing!); lit(false); const late = g.time + 3.5; yield () => (g.cam.shot(thief).seen && g.cam.shot(dale).seen) || g.time > late; yield 0.4;
           yield dale.say('Nobody move! It\'s him!', { loud: true }); thief.stop(); thief.face(dale); yield 0.6; dale.aimAt(null); yield thief.say('They\'re good apples, Dale.');
-          if (mate) { yield norm.say('Marge. Those are my apples.'); yield marge.say('I get a discount.'); } else { yield dale.say('Norm.'); yield norm.say('I was going to pay for them. They\'re mine.'); }
+          if (thief === marge) { if (mate) yield norm.say('Marge. Those are my apples.'); yield marge.say('I get a discount.'); } else { yield dale.say('Norm.'); yield norm.say('I was going to pay for them. They\'re mine.'); }
           lit(true); like(50); prove(5); thief.goTo([4, -24]); refilm(); freeze(false); s.busy = false; yield 2;
         } else if (t.id === 'boombox_silver') {
           yield* show(t.thing!, 7, () => dale.say('[whisper] He turned it off. He didn\'t like it.'));
@@ -705,7 +780,7 @@ export default game({
     const goLive = (lamp: { level: number }) => {
       g.cam.zoom(1, { snap: true }); for (const p of g.players) p.torch = { on: false, battery: 1, drain: 0 };
       for (const m of men) { m.hold(null); m.hold(null, 'left'); m.aimAt(null); m.pointAt(null); m.ready = 0; m.stop(); m.lookAt(null); m.crouch = false; }
-      const y = woodsY(DEN), z = DEN[1] + 4.6; g.player.warp([DEN[0] - 0.5, z], 180); mate?.warp([DEN[0] - 1.6, z], 180);
+      const y = woodsY(DEN), z = DEN[1] + 4.6; move(dale, [DEN[0] - 0.5, z], 180); if (mate) move(norm, [DEN[0] - 1.6, z], 180);
       foot.stop(); foot.crouch = false; foot.position.copy(g.world.point([DEN[0] + 1.7, DEN[1] - 3.2])); foot.heading = 180; foot.lookAt(null); foot.act('wave_long');
       lamp.level = 1; g.cam.lamp = true; g.cam.lampObject.level = 0.1;
       g.cam.tripod([DEN[0], DEN[1] + 7.5], [DEN[0], y + 1.3, DEN[1] - 1]); s.live = true; s.out = 0; s.steps = DEN[0];
@@ -725,7 +800,7 @@ export default game({
       const { ring, lamp } = den(), trail = way.map((at) => g.props.add('garden_gnome', { at, facing: 180 })); s.gnomes = [...ring, ...trail];
       debbie('Dale. Is that one of the gnomes?'); g.ui.goal('Follow the gnomes up the trail');
       yield () => far(foot.position) < 9.5 && !s.busy; s.ring = true; g.ui.goal(null); g.cam.lampObject.level = 0.3;      // a lamp two steps behind him makes a ghost of whoever stands in it
-      s.busy = true; freeze(true); if (mate) g.cam.cut(() => { g.player.warp([DEN[0] + 0.4, DEN[1] + 5.4], foot.position); mate.warp([DEN[0] - 1.2, DEN[1] + 5.9], foot.position); norm.crouch = true; norm.face(foot); g.cam.film(dale, { style: 'documentary', distance: g.tune.near! }); }); dale.crouch = true; dale.face(foot); foot.lookAt(ring[5]!);
+      s.busy = true; freeze(true); if (mate) g.cam.cut(() => { move(dale, [DEN[0] + 0.4, DEN[1] + 5.4], 0); move(norm, [DEN[0] - 1.2, DEN[1] + 5.9], 0); norm.crouch = true; norm.face(foot); everyday(); }); dale.crouch = true; dale.face(foot); foot.lookAt(ring[5]!);
       g.cam.attend(ring[0]!, { seconds: 2.4, shot: 'medium' });
       g.after(2.6, () => g.cam.cut(() => {              // over Dale's shoulder: the ring, and who sits in it
         const to = foot.position.clone().sub(dale.position).setY(0).normalize(), lens = dale.position.clone().addScaledVector(to, -2.5).add(new THREE.Vector3(-to.z, 0, to.x).multiplyScalar(1.15));
@@ -765,11 +840,12 @@ export default game({
       }
     }
 
-    return Object.assign(s, { ham, decoy, caught, like, prove, open, mud, freeze, away, den, goLive, potters, bare, lit, pair });
+    return Object.assign(s, { goes, ham, decoy, caught, like, prove, open, mud, freeze, away, den, goLive, potters, bare, lit, pair });
   },
 
   update(g, s, dt) {
     if (g.over) return;
+    for (const p of g.players) if (p.gone && s.men.includes(p.person!)) s.goes(p);
     g.standing(Math.round(s.viewers + s.proof * 5 + (STRIKES - s.strikes) * 50), 'points');       // as they count at the end
     const shots = s.men.map((m) => { const q = g.cam.shot(m); s.sees.set(m, q.seen); return q; }), best = Math.max(...shots.map((q) => q.score));
     s.seen = shots.some((q) => q.seen); s.front = shots.some((q) => q.seen && q.face > -0.15); s.score += (best - s.score) * Math.min(1, dt * 4); s.lost = s.seen || s.busy ? 0 : s.lost + dt;
@@ -782,57 +858,24 @@ export default game({
     else if (s.sighted && g.time > s.sighted) { s.sighted = 0; g.log('missed him'); g.sound.speak('Sorry. I thought it was another tree.', crew); }
 
     // ---- live: what the viewers at home can make out behind Dale
-    // ---- in the hands of whoever plays: the red lamp burns while they have him, and goes out when they have lost him. And whoever has a microphone may shout himself.
-    const has = s.sees.get(s.men[0]!) !== false || s.busy; if (has !== s.tally) { s.tally = has; if (has) g.input.dualsense.light(null); else g.input.dualsense.light(0, 0, 0); }
-    s.shouts = g.ui.voice > 0.6 ? s.shouts + dt : 0;
-
+    s.shouts = g.ui.voice > 0.6 ? s.shouts + dt : 0;                        // whoever has a microphone may shout himself
     if (s.steps !== null) {
-      for (const p of g.players) { p.frozen = true; const q = p as any, x = p.input.vector('move').x, off = p.position.x - s.steps, edge = Math.abs(off) > s.reach && x * off > 0; q.velocity.x = edge ? 0 : q.velocity.x + (x * 1.5 - q.velocity.x) * Math.min(1, dt * 16); q.heading = 180; }
-      const bare = s.bare(); if (s.live && bare > 0.4 && s.showing <= 0.4) g.input.rumble({ strong: 0.35, seconds: 0.12 }); s.showing = bare; if (s.live && bare > 0.4) s.out += dt * bare; if (!s.live && bare > 0.7) s.footage += dt;
+      const bare = s.bare(); if (s.live && bare > 0.4 && s.showing <= 0.4) for (const p of there(g)) p.input.rumble({ strong: 0.35, seconds: 0.12 }); s.showing = bare; if (s.live && bare > 0.4) s.out += dt * bare; if (!s.live && bare > 0.7) s.footage += dt;
     }
 
-    // ---- whoever is looked at in a garden centre in October had better be a scarecrow
-    if (s.crow !== s.crowed) { s.crowed = s.crow; if (!s.crow) (s.dale as any).body.wheel = null; }
-    if (s.crow) {
-      const me = s.dale, h = (me.heading * Math.PI) / 180, f = new THREE.Vector3(Math.sin(h), 0, -Math.cos(h)), r = new THREE.Vector3(Math.cos(h), 0, Math.sin(h)), arm = (side: number) => new THREE.Matrix4().makeBasis(r.clone().multiplyScalar(side).cross(f), r.clone().multiplyScalar(side), f).setPosition(me.position.clone().addScaledVector(r, side * 0.72).add(new THREE.Vector3(0, 1.43, 0)));
-      (me as any).body.wheel = { left: arm(-1), right: arm(1) };
-    }
-
-    // ---- "This is Gary": held up in both hands before the chest, until he walks on
-    if (s.offers) {
-      const { who, held, from, until } = s.offers, mine = who.holding(), h = (who.heading * Math.PI) / 180, f = new THREE.Vector3(Math.sin(h), 0, -Math.cos(h)), r = new THREE.Vector3(Math.cos(h), 0, Math.sin(h)), size = (held.userData.size ??= new THREE.Box3().setFromObject(held).getSize(new THREE.Vector3())) as THREE.Vector3, wide = Math.max(size.x, size.z) / 2;
-      if (g.time > until || (who.speed > 0.5 && g.time > from + 0.7) || !mine) { s.offers = null; g.world.remove(held); (who as any).body.wheel = null; if (mine) mine.visible = true; }
-      else {
-        mine.visible = false; held.position.copy(who.position).addScaledVector(f, 0.4); held.position.y += 1.22 - size.y / 2; held.rotation.set(0, Math.PI - h, 0);
-        const hand = (side: number) => new THREE.Matrix4().makeBasis(r.clone().multiplyScalar(side).cross(v1.set(0, 1, 0)), r.clone().multiplyScalar(-side), v1.clone()).setPosition(who.position.clone().addScaledVector(f, 0.4).addScaledVector(r, side * (wide + 0.02)).setY(who.position.y + 1.16)); (who as any).body.wheel = { left: hand(-1), right: hand(1) };
-      }
-    }
-
-    // ---- caught: he holds it out to them, sole first
-    if (s.shows) {
-      const me = s.shows, foot = s.wood.get(me)!, h = (me.heading * Math.PI) / 180, f = new THREE.Vector3(Math.sin(h), 0, -Math.cos(h)), r = new THREE.Vector3(Math.cos(h), 0, Math.sin(h)); if (!foot.parent) g.scene.add(foot);
-      const out = f.clone().multiplyScalar(0.8).add(new THREE.Vector3(0, 0.6, 0)).normalize(), toes = new THREE.Vector3(0, 1, 0).addScaledVector(out, -out.y).normalize();      // the sole to the lens, the toes up
-      foot.position.copy(me.position).addScaledVector(f, 0.55).addScaledVector(r, 0.34); foot.position.y += 1.55; foot.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3().crossVectors(toes, out), out.clone().negate(), toes.clone().negate())); grips(me, foot, 1);
-      const rest = me.position.clone().addScaledVector(r, -0.3).addScaledVector(f, 0.05); rest.y += 0.8; (me as any).body.wheel.left = new THREE.Matrix4().makeBasis(new THREE.Vector3(0, -1, 0).cross(f), new THREE.Vector3(0, -1, 0), f).setPosition(rest);
-    }
+    // ---- "This is Gary": until he walks on
+    if (s.offers && (g.time > s.offers.until || (s.offers.who.speed > 0.5 && g.time > s.offers.from + 0.7) || !s.offers.who.holding())) { g.world.remove(s.offers.held); s.offers = null; }
 
     // ---- his own camera, up in a tree to catch Bigfoot, catches him
-    const sly = s.act === 1 && !s.busy ? g.players.find((p, i) => !s.sees.get(s.men[i]!) && s.muds.some((m) => !m.done && m.point.distanceTo(p.position) < 2.2)) : undefined;
-    if (sly && !s.tree.on) {                                      // from beyond the mud: his face, his hands, and what is in them
+    const sly = s.act === 1 && !s.busy ? there(g).find((p) => !s.sees.get(p.person!) && s.muds.some((m) => !m.done && m.point.distanceTo(p.position) < 2.2)) : undefined;
+    if (!sly) s.tree = null; else if (!s.tree) {                                      // from beyond the mud: his face, his hands, and what is in them
       const q = sly.position, m = s.muds.filter((m) => !m.done).sort((a, b) => a.point.distanceTo(q) - b.point.distanceTo(q))[0]!.point, a = Math.atan2(m.x - q.x, m.z - q.z), eye = new THREE.Vector3(), at = new THREE.Vector3(q.x, q.y + 1.2, q.z);
       for (const off of [0.35, -0.35, 0.8, -0.8, 1.3, -1.3, 2, -2]) { eye.set(q.x + Math.sin(a + off) * 3.4, q.y + 2.1, q.z + Math.cos(a + off) * 3.4); if (g.world.sees(eye, at, [s.dale.object])) break; }
-      s.tree.wall([eye.x, eye.y, eye.z], [q.x + (m.x - q.x) * 0.4, q.y + 0.85, q.z + (m.z - q.z) * 0.4]);
+      s.tree = { eye: [eye.x, eye.y, eye.z], at: [q.x + (m.x - q.x) * 0.4, q.y + 0.85, q.z + (m.z - q.z) * 0.4] };
     }
-    s.tree.on = !!sly;
 
     // ---- where to go next
-    const p = middle(g), near = <T,>(list: T[], at: (t: T) => THREE.Vector3) => list.slice().sort((a, b) => at(a).distanceTo(p) - at(b).distanceTo(p))[0];
-    s.target = null;
-    if (s.act === 1) { const n = near(s.signs.filter((i) => !i.done), (i) => i.thing.position); if (n) { s.target = n.thing.position; s.targetName = 'SIGN'; } }
-    else if (s.act === 2) {
-      if (s.carry.size) { const n = near(s.traps.filter((t) => !t.id), (t) => t.point); if (n) { s.target = n.point; s.targetName = 'HOLLOW'; } }
-      else { const n = near(s.items.filter((i) => !i.used), (i) => i.thing.position); if (n) { s.target = n.thing.position; s.targetName = 'BAIT'; } }
-    } else if (s.finale) { s.target = s.foot.position; s.targetName = 'GNOMES'; } else if (s.alarm) { s.target = s.alarm.point; s.targetName = 'NOISE'; }
+    const to = next(g, s, null); s.target = to?.at.clone() ?? null; s.targetName = to?.name ?? '';
 
     if (s.busy || s.act === 0) return;
 
@@ -849,21 +892,38 @@ export default game({
 
     if (!g.args.scene && s.lost > 2.6 && g.time > s.muttered && g.time > s.noise + 2) { s.muttered = g.time + 24; g.sound.speak(MUTTER[s.mutterIndex++ % MUTTER.length]!, crew); }
 
-    for (const [i, who] of g.players.entries()) {
+    for (const who of there(g)) {
       // ---- the wooden foot
-      const me = s.men[i]!, mud = s.muds.find((m) => !m.done && g.time > m.rest && m.point.distanceTo(who.position) < 2.2), wood = s.wood.get(me)!;
+      const me = who.person!, mud = s.muds.find((m) => !m.done && g.time > m.rest && m.point.distanceTo(who.position) < 2.2);
       if (s.act === 1 && mud && who.input.held('interact')) {
-        if (!s.stamping.has(me)) { s.stamping.set(me, g.time); g.scene.add(wood); me.stop(); }
-        const beat = (g.time - s.stamping.get(me)!) * 2.6, up = Math.max(0, Math.sin(beat * Math.PI)) * 0.2, to = mud.point.clone().sub(me.position).setY(0), far = Math.max(0.52, Math.min(0.62, to.length())); to.normalize();
-        me.face(mud.point); wood.position.copy(me.position).addScaledVector(to, far); wood.position.y = mud.point.y + 0.03 + up; wood.rotation.set(0, Math.atan2(-to.x, -to.z), 0); (me as any).body.lean = [0.3 - up * 0.7, 0, 0]; grips(me, wood, 1.02);
-        if (Math.floor(beat) !== Math.floor(beat - dt * 2.6) && Math.floor(beat) % 2 === 1) { g.sound.play('step_mud', { at: wood, gain: 1.4 }); g.input.rumble({ strong: 0.35, weak: 0.1, seconds: 0.06 }); }
+        if (!s.stamping.has(me)) { s.stamping.set(me, g.time); me.stop(); }
+        const beat = (g.time - s.stamping.get(me)!) * BEAT; me.face(mud.point);
+        if (Math.floor(beat) !== Math.floor(beat - dt * BEAT) && Math.floor(beat) % 2 === 1) { g.sound.play('step_mud', { at: mud.point, gain: 1.4 }); who.input.rumble({ strong: 0.35, weak: 0.1, seconds: 0.06 }); }
         const risk = (s.fakeRisk.get(me) ?? 0) + (s.sees.get(me) ? dt : 0); s.fakeRisk.set(me, risk); s.print = Math.min(0.99, s.print + dt / g.tune.press!); if (risk > g.tune.eyes!) return s.caught(me);
       } else if (s.stamping.has(me)) { s.away(me); s.fakeRisk.delete(me); if (s.print < 1) s.print = 0; }
 
-      const joke = who.input.consume('ham'), lie = who.input.consume('decoy') || (i === 0 && s.shouts > 0.22 && g.time > s.decoyHot);
+      const joke = who.input.consume('ham'), lie = who.input.consume('decoy') || (who.n === 1 && s.shouts > 0.22 && g.time > s.decoyHot);
       if (s.live) { if (lie && !s.tells) { s.tells = true; me.pointAt(s.foot, { seconds: 4 }); } continue; }
       if (lie && g.time > s.decoyHot) s.decoy(me); else if (joke && g.time > s.hamHot) s.ham(me); else if (joke || lie) who.input.rumble({ weak: 0.3, seconds: 0.06 });
     }
+  },
+
+  // What only eyes, ears and hands get. In a world with friends this runs on every copy, `update` on one.
+  show(g, s, dt) {
+    const me = g.player, all = HIS.get(s) ?? new Map(), his = all.get(me.n) ?? {}; HIS.set(s, all); all.set(me.n, his); if (me.n === there(g)[0]!.n) poses(g, s);
+
+    // ---- his own camera, up in a tree to catch Bigfoot, catches him: in the corner of every picture there is
+    if (g.play.where !== 'same-screen' || me.n === there(g)[0]!.n) {
+      his.inset ??= g.cam.inset({ corner: 'br', size: 0.4 }); if (s.tree && !his.inset.on) his.inset.wall([...s.tree.eye], [...s.tree.at]); his.inset.on = !!s.tree;
+    }
+
+    // ---- live, he can only go sideways. Whoever sits at another device walks there
+    if (s.steps !== null && !(me as any).far) {
+      const q = me as any, x = g.input.vector('move').x, off = me.position.x - s.steps, edge = Math.abs(off) > s.reach && x * off > 0; me.frozen = true; q.velocity.x = edge ? 0 : q.velocity.x + (x * 1.5 - q.velocity.x) * Math.min(1, dt * 16); q.heading = 180;
+    }
+
+    // ---- the red lamp burns while they have him, and goes out when they have lost him
+    const lit = s.sees.get(me.person!) !== false || s.busy; if (lit !== (his.lit ?? true)) { his.lit = lit; if (lit) g.input.dualsense.light(null); else g.input.dualsense.light(0, 0, 0); }
   },
 
   autopilot(g, s, pad) {

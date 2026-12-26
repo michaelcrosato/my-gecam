@@ -3,6 +3,12 @@
  "lines": [
   {
    "voice": "man_japanese",
+   "how": "loud",
+   "text": "Two lorries, side by side! Keep right!",
+   "radio": "police"
+  },
+  {
+   "voice": "man_japanese",
    "how": "calm",
    "text": "Camera is running. The white fastback ahead, that is Midori. Flash your lights.",
    "radio": "police"
@@ -35,12 +41,6 @@
    "voice": "man_british",
    "how": "calm",
    "text": "Lovely evening for it. After me, then.",
-   "radio": "police"
-  },
-  {
-   "voice": "man_japanese",
-   "how": "loud",
-   "text": "Two lorries, side by side! Keep right!",
    "radio": "police"
   },
   {

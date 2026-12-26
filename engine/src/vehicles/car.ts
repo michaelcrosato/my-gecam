@@ -1,7 +1,7 @@
 import { BoxGeometry, Matrix4, Object3D, Quaternion, Vector3 } from 'three/webgpu';
 import type { Controls, Driver, Facing, Game, Place, Surface, Vehicle } from '../contract.ts';
 import { choose, fail } from '../core/errors.ts';
-import { type Shape, Tally } from '../core/link.ts';
+import { type Shape, SHAPES, Tally } from '../core/link.ts';
 import type { Random } from '../core/random.ts';
 import type { World } from '../world/index.ts';
 import type { Plan } from './bump.ts';
@@ -204,7 +204,7 @@ export class Car implements Vehicle {
   loose(): void { if (!this.rail || this.given) return; this.rail = null; const p = this.position; this.place({ x: p.x, y: p.y, z: p.z } as Vector3, this.heading, this.speed); this.jumped = false; this.moved--; }
   // ---------------------------------------------------------------------------------- on another copy of the run (core/link.ts)
   /** Middle of its mass, speed, attitude, turning (rad/s); angle of the front wheels, throttle, brake, revs, gear; switches (see `take`); how often it was put somewhere. */
-  static readonly SHAPE: Shape = { pos: [0, 1, 2], vel: [3, 4, 5], angles: [], steps: [17, 18], area: 19 };
+  static readonly SHAPE: Shape = SHAPES.vehicle;
   private readonly said = [0, 0, 0, 1];
   take(): number[] {
     const b = this.body, c = this.controls, q = this.said, s = q[0]! * b.qx + q[1]! * b.qy + q[2]! * b.qz + q[3]! * b.qw < 0 ? -1 : 1, lights = this.lights, i = this.indicator; q[0] = b.qx * s; q[1] = b.qy * s; q[2] = b.qz * s; q[3] = b.qw * s; // never the other sign for the same attitude: one can count between two of them
@@ -220,8 +220,22 @@ export class Car implements Vehicle {
     this.pose();
   }
   get given(): boolean { return this.rail === GIVEN; }
-  /** This copy drives it again. @internal */
-  mine(): void { if (!this.given) return; this.rail = NOBODY; this.loose(); }
+  /** What the rules say of a car that somebody else drives: no faster than this, held, engine off, grip, how easily it breaks, how strong it is; its lamps and signals. */
+  terms(): (number | string | null)[] { const top = (x: number): number | null => (Number.isFinite(x) ? x : null); return [top(this.limit), this.stay ? 1 : 0, this.cold ? 1 : 0, this.slick, this.fragile, this.stronger, this.lamps, this.indicator, this.wail ? 1 : 0, this.beacon ? 1 : 0]; }
+  /** On the copy that drives it: only what is new, by its place in that list. */
+  obey(t: Readonly<Record<string, any>>): void {
+    if ('0' in t) this.limit = t[0] ?? Infinity; if ('1' in t) this.stay = !!t[1]; if ('2' in t) this.parked = !!t[2]; if ('3' in t) this.grip = t[3]; if ('4' in t) this.fragile = t[4]; if ('5' in t) this.stronger = t[5]; if ('6' in t) this.lamps = t[6]; if ('7' in t) this.indicator = t[7]; if ('8' in t) this.wail = !!t[8]; if ('9' in t) this.beacon = !!t[9];
+  }
+  /** Its driver sits at another copy, and there it has run into something: for the rules, which look at `contact`. It holds for one step. @internal */
+  bumped(speed: number, surface: Surface, car: unknown): void { if (!this.given || speed < this.contact.speed) return; this.contact.speed = speed; this.contact.surface = surface; this.contact.car = car instanceof Car ? car : null; }
+  /**
+   * This copy drives it again. @internal It goes on as it was shown until now, leaning and bouncing as it did there, unless the road lies otherwise here: whoever sits in it would see it leap to where it
+   * stands at rest.
+   */
+  mine(): void {
+    if (!this.given) return; const b = this.body, { px, py, pz, vx, vy, vz, qx, qy, qz, qw, wx, wy, wz, gear, engine } = b, { wheel } = this; this.rail = NOBODY; this.loose();
+    if (Math.abs(b.py - py) < 0.08 && Math.abs(b.qx * qx + b.qy * qy + b.qz * qz + b.qw * qw) > 0.9994) { Object.assign(b, { px, py, pz, vx, vy, vz, qx, qy, qz, qw, wx, wy, wz, gear, engine }); b.axes(); this.wheel = wheel; this.pose(); } // 4 degrees
+  }
   private put = -1;
   private readonly blows = new Tally<Dent>();
   facts() { return { dents: this.blows.facts(), broken: [...this.broken], glass: Math.round(this.glass * 100) / 100, damage: Math.round(this.damage * 100) / 100, wrecked: this.wrecked ? 1 : 0, flat: this.flat }; }

@@ -74,6 +74,7 @@
    "man.loud.wp90uwlli": "man.loud.wp90uwlli.opus",
    "man.sad.1gczpl7rkn": "man.sad.1gczpl7rkn.opus",
    "man.scared.10sjtb8x3g": "man.scared.10sjtb8x3g.opus",
+   "man.scared.t6lzxaoda": "man.scared.t6lzxaoda.opus",
    "man.scared.wp90uwlli": "man.scared.wp90uwlli.opus",
    "man_gravel.calm.13zeumtcsj": "man_gravel.calm.13zeumtcsj.opus",
    "man_gravel.calm.17zmv9e218": "man_gravel.calm.17zmv9e218.opus",
@@ -571,6 +572,12 @@
     "text": "There! Behind you! No, behind me!",
     "seconds": 2.92
    },
+   "man.scared.t6lzxaoda": {
+    "voice": "man",
+    "how": "scared",
+    "text": "Nobody move! It's him!",
+    "seconds": 1.86
+   },
    "man.scared.wp90uwlli": {
     "voice": "man",
     "how": "scared",
@@ -1059,7 +1066,7 @@
     "seconds": 1.82
    }
   },
-  "bytes": 1223250,
+  "bytes": 1229146,
   "licence": "CC0-1.0",
   "author": "rendered for this game with designed voices",
   "source": "tools/lib/voices.mjs"

@@ -3,7 +3,7 @@ import { Operator } from '../camera/holders.ts';
 import { type HoldId, HOLDS, LEAN } from '../camera/motion.ts';
 import type { Facing, Game, Hit, Person, Place, PlayerPart, Surface, Target, Vehicle } from '../contract.ts';
 import { fail, options } from '../core/errors.ts';
-import { goneFrom, type Link, numbered, type Shape, Tally, type Things } from '../core/link.ts';
+import { goneFrom, type Link, numbered, type Shape, SHAPES, Tally, type Things } from '../core/link.ts';
 import { driverOf, playersOf, type Seat } from '../core/seats.ts';
 import { burns } from './torch.ts';
 import { AimAssist, type AimTarget } from '../input/assists.ts';
@@ -101,13 +101,15 @@ export class Player implements PlayerPart {
   get here(): boolean { return (this.who?.where ?? 'here') === 'here'; }
   get out(): boolean { return (this.who?.out ?? null) !== null; }
   get gone(): boolean { return !!this.who?.gone; }
-  get input(): Game['input'] { return this.g.input; }
-  get cam(): Game['cam'] { return this.g.cam; }
-  get ui(): Game['ui'] { return this.g.ui; }
+  get input(): Game['input'] { return this.link?.his?.(this, 'input') ?? this.g.input; }
+  get cam(): Game['cam'] { return this.link?.his?.(this, 'cam') ?? this.g.cam; }
+  get ui(): Game['ui'] { return this.link?.his?.(this, 'ui') ?? this.g.ui; }
   get weapons(): Game['weapons'] { return this.g.weapons; }
   /** Others play as well, here or elsewhere; and all of them share one picture. */
-  private get several(): boolean { return ((this.g as any).seats?.length ?? 1) > 1; }
+  private get several(): boolean { return (this.g as any).several === true; }
   private get shares(): boolean { return this.several && !(this.g as any).apart; }
+  /** Somebody else films him: one crew all of them, or, where each sits at a device of his own, everybody his. */
+  private get outside(): boolean { return this.shares || (this.g as any).crews === true; }
   /** When he last looked for himself in a picture he shares: then his name stands over him for a moment (ui/marks.ts). @internal */
   sought = -99;
   /** What the others see of him, and what bullets and cars meet: his body, or the figure that stands in for it. */
@@ -140,12 +142,12 @@ export class Player implements PlayerPart {
     if (v.as) { this.person?.remove(); this.person = this.g.people.add(v.as, { at: [this.position.x, this.position.y, this.position.z], facing: this.heading, name: v.name ?? (same ? was!.name : this.several ? this.name : 'you'), voice: v.voice ?? (same ? was!.voice : undefined) }); this.bare = false; }
     else if (was) { was.name = v.name ?? was.name; was.voice = v.voice ?? was.voice; } else if (v.name !== undefined || v.voice !== undefined) fail('player.walk', 'a name and a voice belong to a body', "give him one: g.player.walk({ as: 'man_checked_shirt', name: 'Dale', voice: 'man_gravel' }).");
     if (this.several) this.together(opts);
-    if (!(this.g.cam as any).holder) if (this.shares) this.g.cam.film(this.g.players as unknown as Target[], { style: 'documentary' }); else this.g.cam.held(this.person ? 'chest' : 'hand');
+    if (!(this.g.cam as any).holder) if (this.outside) this.g.cam.film((this.shares ? this.g.players : this) as unknown as Target[], { style: 'documentary' }); else this.g.cam.held(this.person ? 'chest' : 'hand');
   }
   /** Which figure of a list is his. On a screen everybody shares nobody can do without one: then it is one of those the game has anyway. */
   private figureOf(as: unknown): string | undefined {
     const all = as === undefined ? null : ([as].flat() as unknown[]); if (all && (!all.length || all.some((x) => typeof x !== 'string'))) fail('player.walk', `"as" is ${JSON.stringify(as)}`, "name a figure of the library, or one for each player: as: ['police_patrol', 'police_vest'].");
-    return all ? (all[(this.n - 1) % all.length] as string) : this.shares && !this.person ? this.stranger() : undefined;
+    return all ? (all[(this.n - 1) % all.length] as string) : this.outside && !this.person ? this.stranger() : undefined;
   }
   /** Somebody of the library whom the game has loaded, for whoever needs a figure and was given none: each of the players another one, as long as there are enough. */
   private stranger(): string {
@@ -209,8 +211,8 @@ export class Player implements PlayerPart {
   }
   /** What he sees from the seat: his own eyes, or the views the game has named for the camera button. */
   private seat(v: Vehicle): void {
-    const cam = this.g.cam, views = this.boarding.get(v)?.views; if (views) cam.views(v, views); else if (!this.shares) cam.mount(v, 'driver');
-    else cam.helicopter(this.g.players as unknown as Target[], 'flight' in v ? { height: 60, distance: 160 } : { height: 34, distance: 30 }); // who shares a picture sees his car from outside, together with the others
+    const cam = this.g.cam, views = this.boarding.get(v)?.views; if (views) cam.views(v, views); else if (!this.outside) cam.mount(v, 'driver');
+    else cam.helicopter((this.shares ? this.g.players : v) as unknown as Target[], 'flight' in v ? { height: 60, distance: 160 } : { height: 34, distance: 30 }); // who shares a picture sees his car from outside, together with the others
   }
   /** Into the seat. A camera of his own changes over with a cut; whoever else films goes on filming. Somebody who sits there dead, or is out, is pulled out of it, to where he who wants it has stood. */
   private enter(b: Boarding): void {
@@ -295,7 +297,7 @@ export class Player implements PlayerPart {
     const u: Usable = { what: Array.isArray(what) ? this.g.world.point(what) : (what as any), label: v.label, use: v.use, reach: v.reach, hold: v.hold, when: v.when ?? null, weak: v.weak, gaze: Math.min(0.999, v.gaze), for: v.for ?? null }, { uses } = this;
     if (!u.what) fail('player.usable', 'there is nothing to use', 'pass an object, a person or a place first.'); if (u.for && !playersOf(this.g).includes(u.for as Player)) fail('player.usable', '`for` is none of the players', 'for: g.players[1], or leave it out: then it is there for everybody.');
     uses.list.push(u); numbered(this.g, 'use', u);
-    return { remove: () => { uses.list = uses.list.filter((x) => x !== u); goneFrom(this.g, 'use', u); } };
+    return { remove: () => { uses.list = uses.list.filter((x) => x !== u); goneFrom(this.g, u); } };
   }
   private grip(u: Usable): Grip { let q = this.grips.get(u); if (!q) this.grips.set(u, (q = { held: 0 })); return q; }
   /** How far he has got with something that is to be held, 0 to 1; `on`: another hold has begun where the last one ended, seconds ago. For cuffs. @internal */
@@ -330,6 +332,12 @@ export class Player implements PlayerPart {
     if (!this.alive) { this.g.log('player died'); const f = this.figure; f?.hit(1e6, from, this.vehicle ? f.joint('chest').getWorldPosition(new Vector3()) : undefined); /* at the wheel he slumps in his seat */ this.g.cam.shake(2.5); if (this.mode === 'walk' && this.carries((this.g.cam as any).holder)) this.g.cam.drop(); }
   }
 
+  /** His copy of the run is gone, and he with it: nobody stands there any more whom one could see, hunt or hit, and what he drove rolls to a stand. @internal */
+  vanish(): void {
+    const { vehicle } = this, eye = this.g.engine.eye; this.health = 0; this.velocity.set(0, 0, 0); this.torch.on = false; if (this.figure) this.figure.object.visible = false; if (this.far) eye.position.set(0, 1e5, 0);
+    this.vehicle = null; if (vehicle && 'leave' in vehicle) (vehicle as unknown as { leave(): void }).leave(); this.mode = 'none';
+  }
+
   // ---------------------------------------------------------------------------------------------- on another copy of the run (core/link.ts)
   /** Does he sit at another machine? His own copy says where he is; here nobody walks or steers for him. */
   get far(): boolean { return this.who?.where === 'net'; }
@@ -338,7 +346,7 @@ export class Player implements PlayerPart {
    * What only he knows, said by his own copy many times a second: feet and speed, heading, pitch, how far he leans; grounded 1, low 2, aims 4, torch on 8; shots he has fired; how often he was put
    * somewhere. In a vehicle that is told by itself, and here is only where he looks.
    */
-  static readonly SHAPE: Shape = { pos: [0, 1, 2], vel: [3, 4, 5], angles: [6, 7], steps: [9, 10], area: 11 };
+  static readonly SHAPE: Shape = SHAPES.player;
   take(): number[] { const p = this.position, v = this.velocity; return [p.x, p.y, p.z, v.x, v.y, v.z, this.heading, this.pitch, this.leant, (this.grounded ? 1 : 0) | (this.crouching ? 2 : 0) | (this.aiming ? 4 : 0) | (this.torch.on ? 8 : 0), this.shots, this.warps.facts()[0]]; }
   give(n: readonly number[]): void {
     if (n[11] !== this.warps.facts()[0]) return; // said before he was put where he is now
@@ -346,10 +354,10 @@ export class Player implements PlayerPart {
   }
   /** Shots he has fired since the run began, counted by his hands; and those of a far one that have not been seen here yet. @internal */
   shots = 0; due = 0;
-  /** What he alone decides and changes seldom: what is in his hands, and the movements of his body that somebody has asked for. */
-  facts() { const w = (this.g as any).made?.get('weapons'), me = this.figure as Person & { facts?(): { act: any; over: any } } | null, m = me?.facts?.(), c = w?.current as { id: string; rounds: number; spare: number } | null | undefined; return { hand: c ? [c.id, c.rounds, c.spare] as const : null, battery: Math.round(this.torch.battery * 50) / 50, act: m?.act ?? null, over: m?.over ?? null }; }
+  /** What he alone decides and changes seldom: what is in his hands. */
+  facts() { const c = (this.g as any).made?.get('weapons')?.current as { id: string; rounds: number; spare: number } | null | undefined; return { hand: c ? [c.id, c.rounds, c.spare] as const : null, battery: Math.round(this.torch.battery * 50) / 50 }; }
   learn(f: ReturnType<Player['facts']>): void {
-    const was = this.heardOf; this.heardOf = f; this.torch.battery = f.battery; if (f.hand || was?.hand) (this.g.weapons as any).carries(f.hand); if (!this.vehicle && this.alive) (this.figure as any)?.moves?.(f.act, f.over, was);
+    const was = this.heardOf; this.heardOf = f; this.torch.battery = f.battery; if (f.hand || was?.hand) (this.g.weapons as any).carries(f.hand);
   }
   private heardOf: ReturnType<Player['facts']> | null = null;
   /** What the rules have made of him, said by the copy that decides: to all others, his own included. */
@@ -376,7 +384,7 @@ export class Player implements PlayerPart {
   leaves(): boolean { const b = this.vehicle && this.boarding.get(this.vehicle); if (!b || Math.abs((b.v as any).speed) > 2.5 || !this.alight(b)) return false; this.g.log(`used: ${b.out}`); return true; }
   /** One step of somebody who sits at another machine: his body goes where he has been said to be. */
   private shown(dt: number): void {
-    this.fear = Math.max(0, this.fear - dt * 0.045); if (this.torch.on || this.torch !== this.none) { this.hasTorch = true; void this.g.weapons; }
+    this.fear = Math.max(0, this.fear - dt * 0.045); if (this.torch.at === 'camera') this.shines(); else if (this.torch.on || this.torch !== this.none) { this.hasTorch = true; void this.g.weapons; }
     if (this.vehicle) { this.leant = 0; this.position.copy(this.vehicle.position); this.heading = this.vehicle.heading; if (this.person) this.person.object.visible = true; }
     else if (this.mode === 'walk') {
       const h = this.heading * RAD, s = Math.sin(h), c = Math.cos(h), side = this.leant * 0.2, me = this.figure as any, v = this.speed; if (me?.body?.lean) me.body.lean[1] = -0.5 * this.leant;
@@ -411,15 +419,16 @@ export class Player implements PlayerPart {
   private onCamera(): void {
     const t = this.torch, cam = this.g.cam as any, I = this.g.input as any;
     if (!this.frozen && this.alive && I.has('light') && I.consume('light', 0.15)) { if (t.on || t.battery > 0) t.on = !t.on; (this.g.fx as any).sound('torch_switch', cam.position, { gain: 0.5 }); }
-    if (cam.lamp !== t.on) cam.lamp = t.on; if (t.on) cam.lampObject.level = burns(Math.max(0.002, t.battery), this.g.time);
+    this.shines();
   }
+  private shines(): void { const t = this.torch, cam = this.g.cam as any; if (cam.lamp !== t.on) cam.lamp = t.on; if (t.on) cam.lampObject.level = burns(Math.max(0.002, t.battery), this.g.time); }
   /**
    * Somebody else films the player on foot: a cameraman, a tripod, a camera on the wall. Then the stick means what it looks like in the picture
    * (up is away from the lens), the body turns the way it walks, and looking about asks the cameraman to walk round. Whoever aims a weapon keeps the usual way, unless he shares the
    * picture with others: then his other stick says where he aims, as seen in the picture as well.
    */
   get filmed(): boolean {
-    const h = (this.g.cam as any).holder; if (this.mode !== 'walk' || !this.person || !h || this.carries(h) || (!this.shares && (this.g.input as any).has('fire'))) return false;
+    const h = (this.g.cam as any).holder; if (this.mode !== 'walk' || !this.person || !h || this.carries(h) || (!this.outside && (this.g.input as any).has('fire'))) return false;
     return h.own === false || !!h.orbit || !!h.attend || this.g.cam.position.distanceTo(this.position) > 2.2;
   }
   /** Is that camera in his own hand or strapped to him? One that another player carries films him from outside. */
@@ -434,7 +443,7 @@ export class Player implements PlayerPart {
     const eye = this.g.cam.position, to = Math.atan2(this.position.x - eye.x, -(this.position.z - eye.z)) / RAD, off = around(to - this.view), len = Math.min(1, Math.hypot(m.x, m.y));
     // After a cut the stick keeps its old meaning until it is let go, or whoever holds it would suddenly walk back.
     this.late = len > 0.15 && Math.abs(off) > 55 ? this.late + dt : 0; if (len <= 0.15) this.view = to; else if (Math.abs(off) <= 55 || this.late > 2.5) this.view = around(this.view + off * (1 - Math.exp(-dt * (this.late ? 1 : 3)))); // whoever films may walk round him again and again
-    if (this.shares) { // he pushes a stick to see which one he is, or sets off again after a while
+    if (this.outside) { // he pushes a stick to see which one he is, or sets off again after a while
       if ((look.yaw || look.pitch) && !(this.g.input as any).has('fire')) this.sought = this.g.time; this.rested = len > 0.15 ? 0 : this.rested + dt; if (len > 0.15 && this.idle > 5) this.sought = this.g.time; this.idle = this.rested;
       if ((this.g.input as any).has('fire')) return this.aimed(m, look, len, dt);
     }
