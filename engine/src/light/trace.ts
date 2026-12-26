@@ -116,9 +116,9 @@ fn shadeMaterial(s: Surface, v: vec3f, ls: LightSample) -> Shaded {
   o.diff = E * nl / PI;
   let share = lampShare(s.rough); if (share > 0.0) { o.spec = ggx(s.n, v, ls.dir, s.rough, f0Of(s)) * E * raw * share; }
   if (m.sheen > 0.0) { let h = normalize(v + ls.dir); o.spec += E * raw * m.sheen * pow(1.0 - max(dot(s.n, h), 0.0), 3.0) * 0.12 * max(s.albedo, vec3f(0.1)); }
-  if (m.retro > 0.0) { // glass beads and prisms: a bright cone back towards the lamp, a few degrees wide
+  if (m.retro > 0.0) { // back towards the lamp: prisms, smooth as plastic, in a cone so narrow that they show their own colour as soon as one is close; glass beads in rough paint and foil also a few degrees beside it
     let a = acos(clamp(dot(v, ls.dir), -1.0, 1.0)) * 57.3;
-    o.spec += E * m.retro * (60.0 * exp(-a * a / 0.6) + 9.0 * exp(-a / 1.6)) * smoothstep(0.0, 0.5, raw) * max(s.albedo, vec3f(0.02));
+    o.spec += E * m.retro * (60.0 * exp(-a * a / 0.5) + 9.0 * exp(-a / 1.6) * smoothstep(0.15, 0.4, s.rough)) * smoothstep(0.0, 0.5, raw) * max(s.albedo, vec3f(0.02));
   }
   return o;
 }

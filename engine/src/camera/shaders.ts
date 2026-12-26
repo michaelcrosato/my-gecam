@@ -271,6 +271,8 @@ fn gamma(c: vec3f) -> vec3f { return select(1.099 * pow(max(c, vec3f(1e-6)), vec
     s = max(s, vec3f(0.0)) * (1.0 - U.lag) + min(old, vec3f(U.well * 3.0)) * U.lag;
     textureStore(lagOut, p, vec4f(max(s, old * U.comet), 1.0));
   }
+  // No filter is pure: a little of every colour reaches the other two. The camera takes it out again further down, unless it has filled them: then a lamp is white, with its colour round the edge.
+  let leak = select(0.05, 0.03, U.chips > 2.0); s = mix(s, vec3f(dot(s, vec3f(0.3333))), leak);
   s += columns[id.x].rgb * U.smear * vec3f(1.15, 0.85, 1.05) + U.dark;
   // A channel the white balance turns down has as much more room above, or what is blown out would come out in the opposite colour: cyan flames.
   s = min(s, vec3f(U.well) / min(U.balance, vec3f(1.0)));
@@ -285,6 +287,7 @@ fn gamma(c: vec3f) -> vec3f { return select(1.099 * pow(max(c, vec3f(1e-6)), vec
     let a = mix(vec3f(gauss2(i, p.y, f * 4 + 2), 0.0), vec3f(gauss2(i + 1, p.y, f * 4 + 2), 0.0), t);
     s += vec3f(g0.x) * sigma + fixedN + vec3f(a.x, -0.5 * a.x - 0.35 * a.y, a.y) * sigma * U.colorNoise;
   }
+  s = (s - leak * dot(s, vec3f(0.3333))) / (1.0 - leak);
   s = s * U.balance - U.pedestal;
   let rgb = gamma(knee(max(s, vec3f(0.0))));
   var v = toYuv(rgb);
@@ -468,7 +471,7 @@ fn curve(e: vec3f) -> vec3f { // S-shaped film-to-screen response in log exposur
   let h = textureSampleLevel(halo, samp, p / S, 0.0).rgb;
   e += h.r * U.halation * vec3f(1.0, 0.28, 0.06);
   e *= 1.0 + U.flicker * gauss2(f, 3, 51).x;
-  if (U.mono > 0.5) { e = vec3f(dot(e, vec3f(0.36, 0.46, 0.18))); } else { e *= U.balance; }
+  if (U.mono > 0.5) { e = vec3f(dot(e, vec3f(0.36, 0.46, 0.18))); } else { e *= U.balance; e = mix(e, vec3f(dot(e, vec3f(0.3333))), 0.05); } // the layers of colour film are not pure either: a red lamp burns out white
   var d = curve(e); if (U.mono < 0.5) { let y = dot(d, vec3f(0.3, 0.59, 0.11)); d = max(vec3f(0.0), y + (d - y) * U.saturation); }
   // Titles are printed into the film: they move with its gate and share grain, dust and scratches.
   let t = textureSampleLevel(titles, samp, p / S, 0.0); d = d * (1.0 - t.a) + t.rgb;
@@ -574,8 +577,8 @@ struct P { rect: vec4f, size: vec2f, fade: f32, pad: f32 }
 @group(0) @binding(1) var pic: texture_2d<f32>;
 @group(0) @binding(2) var samp: sampler;
 @vertex fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f { return vec4f(f32((i << 1u) & 2u) * 2.0 - 1.0, f32(i & 2u) * 2.0 - 1.0, 0.0, 1.0); }
-fn w4(t: f32) -> vec4f { // Mitchell-like, a little softer than Catmull-Rom
-  let t2 = t * t; let t3 = t2 * t; let B = 0.4; let C = 0.3;
+fn w4(t: f32) -> vec4f { // of all cubic kernels (Mitchell 1988) one that keeps noise alike everywhere: others let it through on the rows of the tape and smooth it between them, and a woven mesh lies over the picture
+  let t2 = t * t; let t3 = t2 * t; let B = 0.8; let C = 0.4;
   return vec4f((-B - 6.0 * C) * t3 + (3.0 * B + 12.0 * C) * t2 + (-3.0 * B - 6.0 * C) * t + B,
     (12.0 - 9.0 * B - 6.0 * C) * t3 + (-18.0 + 12.0 * B + 6.0 * C) * t2 + (6.0 - 2.0 * B),
     (-12.0 + 9.0 * B + 6.0 * C) * t3 + (18.0 - 15.0 * B - 12.0 * C) * t2 + (3.0 * B + 6.0 * C) * t + B,
