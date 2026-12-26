@@ -236,6 +236,18 @@ export class Engine {
    * the world for something before that, it is done then (`complete`): so everything happens in the order in which it was written.
    */
   afterwards(work: Generator<unknown, void, void>): void { this.left.push(work); if (!this.stops) this.complete(); }
+  /**
+   * The same for something that takes long to make and has to be handed over at once, as a house: in a build that stops at `yield` it is made right there, in slices. Whoever wants to know
+   * anything of it before that finds it made; else nobody could tell.
+   */
+  later<T extends object>(work: Generator<unknown, T, void>): T {
+    if (!this.stops || this.within) return atOnce(work); let made: T | null = null; const it = (): T => { if (!made) this.complete(); return made!; };
+    this.afterwards((function* () { made = yield* work; })());
+    return new Proxy({} as T, {
+      get: (_, k) => Reflect.get(it(), k), set: (_, k, v) => Reflect.set(it(), k, v), has: (_, k) => Reflect.has(it(), k), ownKeys: () => Reflect.ownKeys(it()), deleteProperty: (_, k) => Reflect.deleteProperty(it(), k), getPrototypeOf: () => Reflect.getPrototypeOf(it()),
+      getOwnPropertyDescriptor: (_, k) => { const d = Reflect.getOwnPropertyDescriptor(it(), k); return d && { ...d, configurable: true }; }, defineProperty: (_, k, d) => Reflect.defineProperty(it(), k, { ...d, configurable: true }),
+    });
+  }
   /** Whoever adds to the world or looks for something in it finds nothing half done. */
   complete(): void { if (this.left.length && !this.within) atOnce(this.leftover()); }
   private left: Generator<unknown, void, void>[] = []; private stops = false; private within = false;
