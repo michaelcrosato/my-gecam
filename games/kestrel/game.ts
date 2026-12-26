@@ -199,6 +199,7 @@ export default game({
           plane.lineUp(strip); plane.engine.on = false; plane.flaps = 0; plane.fill = i === 3 ? 4 : 3; if (i === 1) g.sky.time = '17:10';
           const a = plane.heading * Math.PI / 180, p = plane.position;
           who = g.people.add(f.id, { at: [p.x - Math.cos(a) * 5 + Math.sin(a) * 2.5, p.z - Math.sin(a) * 5 - Math.cos(a) * 2.5], name: f.name, voice: f.voice });
+          if (i === 0) who.hold('bread'); if (i === 1) who.hold('spanner');
           if (i === 3) { who.hold('lantern_kerosene'); glow = g.light.lamp({ kind: 'bulb', lm: 420, kelvin: 2100, bare: true, at: [p.x, p.y, p.z] }); }
         });
         if (glow) g.run(function* () { while (true) { const c = who.joint('chest').getWorldPosition(glow!.position), a = who.heading * Math.PI / 180; c.x += Math.sin(a) * 0.55 - Math.cos(a) * 0.25; c.z -= Math.cos(a) * 0.55 + Math.sin(a) * 0.25; c.y -= 0.1; yield 0; } });
@@ -207,7 +208,7 @@ export default game({
         g.ui.caption(f.title, f.job);
         if (i || g.tries) g.ui.tell('{skip} Next scene', { seconds: 4 });
         yield pass(there);
-        for (const line of MEET[i]) { if (gone) break; yield pass(voice(line, who)); }
+        for (const line of MEET[i]) { if (gone) break; if (line.text.startsWith('Put this')) who.ready = 1; yield pass(voice(line, who)); } // she holds the bread out to him
         if (i === 1) {
           const pick = g.ui.ask('Two hours of light left. The tanks are low.', { go: 'Go now, with the light', gas: 'Pump the gas. Lose the light' }, { seconds: 14 });
           yield pick; s.late = pick.value === 'gas'; g.log('choice', pick.value ?? 'none');

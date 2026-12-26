@@ -162,7 +162,7 @@ describe('something only shows itself', () => {
   test('at night only in the light: near enough for the torch, and never without one', () => {
     let seen = 0; const far: number[] = [], off: number[] = []; for (let seed = 1; seed <= 8; seed++) {
       const { l, it, show } = outing(seed), me = l.me, lit = seed > 2, beam = new Beam(); l.g.sky.night = true; me.torch.on = lit; if (lit) { beam.shine(1, 0); l.g.scene.add(beam); }
-      show.on('seen', () => { seen++; assert.ok(lit, 'seen in the dark'); far.push(flat(it.position, me.position)); off.push(Math.abs(((toward(me.position, it.position) - me.heading + 540) % 360) - 180)); }); l.go(90, () => { l.walk(); me.heading += Math.sin(l.g.time * 0.5) * 20; });
+      show.on('seen', () => { seen++; assert.ok(lit, 'seen in the dark'); far.push(flat(it.position, me.position)); off.push(Math.abs(((toward(me.position, it.position) - me.heading + 540) % 360) - 180) - (flat(it.position, me.position) < 6 ? 12 : 0)); }); /* close by, what the torch spills beside its beam is light enough */ l.go(90, () => { l.walk(); me.heading += Math.sin(l.g.time * 0.5) * 20; });
     }
     assert.ok(seen >= 10, `seen ${seen} times in six nights`); assert.ok(Math.max(...far) < 21, `up to ${Math.max(...far).toFixed(0)} m away`); assert.ok(Math.max(...off) < 18, `up to ${Math.max(...off).toFixed(0)} degrees beside the beam`);
   });

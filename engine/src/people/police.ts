@@ -85,6 +85,8 @@ export class Suspect extends Watcher {
   private readonly at = new Vector3(); private heardAt = -99; private toldAt = -99; private wakes = 0; private times = 0; private last: Demand | null = null; private wants: Demand = 'hands';
   private pose: Demand | null = null; private next: { wants: Demand; at: number } | null = null;
   private exits: Generator<undefined, Hideout | null> | null = null; private way: Hideout | null = null; private refuge: Hideout | null = null; private ran = 0; private going: { done: boolean } | null = null; private behindMe: any = null;
+  /** Has looked where he can lie down. */
+  private lain = false;
   private alone = 0; private sayIn = 0; private pleaded = false; private rollIn = 0; private drawn = false; private turned = false;
   /** What the gun has done to his will since the last order. */
   private pulled = 0;
@@ -209,7 +211,7 @@ export class Suspect extends Watcher {
   private assume(wants: Demand, f: Enemy | null): void {
     const p = this.p, from = f ? f.at : this.at; if (p.child) { this.pose = 'hands'; p.act('cower'); return; }
     if (/^sit/.test(p.busy)) { p.stop(); this.next = { wants, at: this.clock + 1.3 }; return; } // gets up first
-    if (wants === 'ground') { if (this.pose === 'ground') return; this.pose = 'ground'; p.act('prone'); } else if (this.pose === 'ground') return;
+    if (wants === 'ground') { if (this.pose === 'ground') return; const h = this.lain ? p.heading : p.wayDown(); this.lain = true; if (Math.abs(wrap(h - p.heading)) > 12) { p.face(h); this.next = { wants, at: this.clock + 0.65 }; return; } /* where there is room for him, and not into the chairs */ this.pose = 'ground'; p.act('prone'); } else if (this.pose === 'ground') return;
     else if (wants === 'kneel') { if (this.pose === 'kneel') return; this.pose = 'kneel'; p.act(p.cuffed ? 'kneel' : 'surrender_kneel'); }
     else if (wants === 'turn') { this.pose ??= 'hands'; if (this.pose === 'hands') { p.lookAt(null); p.face(toward(from, p.position)); } }
     else if (wants === 'come') { this.pose = 'hands'; if (flat(from, p.position) > 2.9) this.going = p.goTo([from.x, from.y, from.z], { speed: 1.1, near: 2.4 }); else p.act('surrender'); } else if (!this.pose) { this.pose = 'hands'; p.act('surrender'); }
