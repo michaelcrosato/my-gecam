@@ -278,7 +278,12 @@ export interface CamPart extends System {
   shot(who: Target): Shot;
   /** Position in the picture, 0..1 from the top left; null when out of frame or behind. It is always a 4:3 picture that is asked, whatever the player's window is like: so a run is the same on every screen. `size` is the share of its height that one metre fills there. */
   inFrame(p: Vector3, o?: { seen?: boolean }): { x: number; y: number; size: number } | null;
-  /** The same in the picture as this player's window shows it, bent by the lens and all: for what is only there for the eye, a mark over a head or a name beside it. No rule may depend on it. */
+  /**
+   * Could anybody see that place, whatever window he has? It asks the widest and the highest picture there is, with nothing solid in between (`seen: false` leaves that out), and has the
+   * same answer in every window. Before somebody comes from nowhere, goes for good or stands somewhere else: `yield () => !g.cam.maySee(p)`.
+   */
+  maySee(p: Vector3, o?: { seen?: boolean }): boolean;
+  /** The same as `inFrame` in the picture as this player's window shows it, bent by the lens and all: for what is only there for the eye, a mark over a head or a name beside it. No rule may depend on it. */
   onScreen(p: Vector3, o?: { seen?: boolean }): { x: number; y: number; size: number } | null;
 }
 export type Inset = Pick<CamPart, 'mount' | 'tripod' | 'wall' | 'film' | 'attend' | 'trackside' | 'helicopter' | 'cut' | 'zoom'> & { on: boolean; readonly texture: GPUTexture };
@@ -464,12 +469,24 @@ export interface UiPart extends System {
 
 // ------------------------------------------------------------------------------------------------ the game
 export interface Results { won: boolean; title?: string; lines?: string[]; score?: number }
+/** `g.round`: a round of 52in1, in which up to four players each play this game, the same world for all from the same start. No titles, no pause, no second run: skip long openings. */
+export interface RoundPart {
+  readonly mode: 'parallel' | 'ghost' | 'moments' | 'shared-world';
+  /** Everybody in it, the player too; `left`: why somebody has gone. Their names are 52in1's: draw them as text. */
+  readonly players: readonly { readonly id: number; readonly name: string; readonly color: string; readonly left: string | null }[];
+  readonly me: number;
+  /** Seconds of play so far, below 0 while the round has not begun, and how many there are at most. */
+  readonly seconds: number;
+  readonly limit: number;
+}
 export interface Game {
   readonly engine: Engine;
   readonly time: number;
   readonly rng: Random;
   /** True while the autopilot plays on the title screen (not in `play` and `shot`; `shot --title` shows that run). For a shorter way to something worth seeing. */
   readonly demo: boolean;
+  /** Nothing the engine decides hurts the player, and ammunition, battery and breath never run out: in the scenes of the title. What your game itself decides may ask for it: `if (caught && !g.cheat) g.end(...)`. */
+  readonly cheat: boolean;
   /** True whenever the autopilot plays: title screen, `play`, tests. */
   readonly auto: boolean;
   /** Number of this run's chance, and how many runs this player has played before it since the game was opened (0 in the first). */
@@ -503,9 +520,15 @@ export interface Game {
   run(sequence: Sequence | (() => Sequence)): Running;
   after(seconds: number, fn: () => void): Running;
   every(seconds: number, fn: () => void): Running;
-  /** Ends the run and shows the results. */
+  /** Ends the run and shows the results. In a round of 52in1 it reports them instead: with a `score` he ranks by it, a win without one ranks by its time, a loss without one by his `standing`. */
   end(r: Results): void;
   readonly over: Results | null;
+  /** How the player stands right now, higher is better, and in a word or two what is counted: `g.standing(s.found * 100 + metres, 'points')`. Call it as often as you like, it shows nowhere by itself: 52in1's scoreboard has it in a round, and it counts when time is called. Without it metres from the start or seconds held out count. */
+  standing(score: number, label?: string): void;
+  /** The round of 52in1 that is being played; null in every other run. */
+  readonly round: RoundPart | null;
+  /** The challenge that is on, by its name in game({ challenges }); else null. */
+  readonly challenge: string | null;
   /** Anything worth a line in the test report: g.log('found tape', n). */
   log(...what: unknown[]): void;
   /**
@@ -579,6 +602,78 @@ export interface Words {
   /** true where the play is the words themselves (a quiz, an anagram): such a game cannot be translated. */
   wordPlay?: boolean;
 }
+// ------------------------------------------------------------------------------------------------ with others: 52in1.com
+/** What a game says of itself on 52in1.com. Only `about` is asked for; the rest is worked out from the game. */
+export interface HubSpec {
+  /** One or two plain sentences: what it is and what one does in it. At most 200 letters. */
+  about: string;
+  /** 'Horror', 'Racing', 'Flight', 'Shooter', 'Adventure', ... By itself from the controls. */
+  genre?: string;
+  /** Besides those the engine knows by itself (3d, first-person or third-person, gamepad, touch, vehicles, race): 'story', 'exploration', 'stealth', ... */
+  tags?: string[];
+  /** The game's main colour, '#7a2f1a': its icon and the light round it. */
+  color?: string;
+  /** The work it is based on, as it was released in English, and the series that belongs to when it has another name. An original game has neither. */
+  source?: string; series?: string;
+  /** Name and line below it, where they should not be `title` and `subtitle`. */
+  name?: string; tagline?: string;
+  /** How to win, 60 letters, and the controls, 80: for the card before a round. By themselves the first line of `help` and the game's own buttons. */
+  goal?: string; howto?: string;
+  /** How long a round takes a good player. By itself from the test run. */
+  minutes?: number;
+  /** Library person the others see as this player's ghost. By itself the body he wears, or somebody who is packed anyway. */
+  as?: string;
+  /** false: nobody sees the others' ghosts in this game. */
+  ghost?: boolean;
+  /** Up to three pictures for the wall: seconds of the autopilot's run, or names of clips. By itself the title and the two best of many. */
+  covers?: (number | string)[];
+  /** Who wrote this build: the model by its maker's name for it ('Claude Opus 5.6'), its effort, the agent tool it ran in. Also `./gecam package --model ... --effort ... --harness ...`. */
+  model?: string; effort?: string; harness?: string;
+}
+/** The score so far, how far the player has got, from 0; with `lost` the challenge is over. */
+export type Watched = number | { score: number; lost?: boolean };
+/** A stretch of the game with a goal. The page opens in the middle of it: no title, no story, no way there. */
+export interface Challenge<S> {
+  /** 'moment': up to 15 s, to find out what to do and to do it; a game has five or none. 'short' up to 150 s, 'medium' 300, 'long' 600. */
+  kind: 'moment' | 'short' | 'medium' | 'long';
+  /** How long it lasts: a moment has to say it, 3 to 15. */
+  seconds?: number;
+  /** What the player does, one of 52in1's thirty words: 'find', 'escape', 'dodge', 'land', 'reach', ... */
+  verb: string;
+  /** What clears it, 60 letters at most: 'Find the car before the light dies'. */
+  goal: string;
+  /** What the score counts, in a word or two: 'metres', 'cars'. */
+  label?: string;
+  /** The score at which it is reached: what a good first try makes. */
+  target?: number;
+  /** As much as possible in the time; the target is a good first try, not an end. */
+  most?: boolean;
+  /** Hold out until the time is over. Seconds are counted. */
+  lasts?: boolean;
+  /** What `build` finds in `g.args` and `g.from`, to begin further in. */
+  args?: Record<string, string>;
+  from?: unknown;
+  /** Always this world. Without it one of four, the same on every copy, and `./gecam test` tries them all. */
+  seed?: number;
+  /** After `build`: puts everything into the middle of it. */
+  set?(g: Game, s: S): void;
+  /** The score so far, asked after every `update`. Left out only where one just has to last. */
+  watch?(g: Game, s: S): Watched;
+  /** Plays it, where the game's own autopilot would not. */
+  autopilot?(g: Game, s: S, pad: Pad): void;
+}
+/** One take for the title screen: the autopilot plays from there. */
+export interface ClipSpec {
+  /** 3 to 25; 10 to 20 is good. */
+  seconds: number;
+  /** What `build` finds in `g.from`, as from a checkpoint, and in `g.args`; and which world. */
+  from?: unknown; args?: Record<string, string>; seed?: number;
+  /** Seconds of the run that go by unseen first, 15 at most. */
+  skip?: number;
+  /** Shows this challenge being played. */
+  challenge?: string;
+}
+
 export type Afoot = 'walk' | 'shooter' | 'camera';
 export type Seated = 'drive' | 'fly';
 export type Genre = Afoot | Seated;
@@ -616,6 +711,12 @@ export interface GameSpec<S> {
   credits?: string[];
   /** For whoever translates the game one day: what the texts alone do not say. The texts themselves are found by the tools. */
   words?: Words;
+  /** How the game stands on 52in1.com, where its friends play it together: `./gecam help hub`. */
+  hub?: HubSpec;
+  /** Stretches of the game with a goal of their own, by name; 52in1 opens straight into them. */
+  challenges?: Record<string, Challenge<S>>;
+  /** Scenes the title screen plays in turn, each one take; also what trailers are filmed from. Without them it plays the beginning and what comes after each checkpoint. */
+  clips?: Record<string, ClipSpec>;
   build(g: Game): S;
   update?(g: Game, s: S, dt: number): void;
   autopilot(g: Game, s: S, pad: Pad): void;

@@ -12,7 +12,7 @@ export const KIND = {
   goal: ['What to do next. Stands at the top of the picture for some seconds, and in the pause menu.'], tell: ['A hint for the player, over the picture.'], tell_title: ['Heading over a hint.', 28], banner: ['A big short warning at the top of the picture. " - " begins a new row.', 48],
   caption: ['Large letters in the lower third of the picture, as television writes a name, a place or an event.', 30], caption_sub: ['The smaller line below a large one in the lower third of the picture.', 42], say: ['Said'], who: ['Who speaks, in front of a caption.', 20],
   use: ['What a button does right now, beside its picture: an order.', 36], ask: ['A question; the player chooses an answer.'], answer: ['An answer the player can choose.', 34], note: ['Written by hand on a piece of paper that is found and read.'], note_title: ['Heading of a piece of paper that is found and read.', 30],
-  gauge: ['A small reading in the display of the camera.', 14], gauge_label: ['Label of a small reading in the display of the camera.', 10], checkpoint: ['A part of the game one can go on from, on a button: "From ...".', 30], race: ['A reading on the race board.', 14],
+  gauge: ['A small reading in the display of the camera.', 14], gauge_label: ['Label of a small reading in the display of the camera.', 10], checkpoint: ['A part of the game one can go on from, on a button: "From ...".', 30], race: ['A reading on the race board.', 14], count: ['What is counted, behind a number on a scoreboard: "3 reels".', 24],
   end_title: ['Title of the results.', 32], end_line: ['A line of the results.'], title: ['Name of the game.', 40], subtitle: ['Below the name of the game on the title screen.'], help: ['How to play.'], credits: ['Who made it.'], action: ['Name of a button, in the list of controls and on a phone.', 20],
   write: ['Written into the picture by the game.', 24], draw: ['Drawn into a picture or a map by hand.', 16], stamp: ['Burned into the picture by the camera.', 24], word: ['Goes into the blank of another line.', 30],
 };
@@ -101,7 +101,7 @@ function read({ text: code, where }) {
     } else if (mem && p === 'stamp' && cam(o)) shows('stamp', opt(1, 'lines'));
     else if (mem && p === 'usable' && player(o)) shows('use', opt(1, 'label'), true); else if (mem && p === 'boards' && player(o)) { shows('use', opt(1, 'in')); shows('use', opt(1, 'out')); }
     else if (mem && p === 'walk' && player(o)) { shows('name', opt(0, 'name')); if (opt(0, 'as')(null).length && !opt(0, 'name')(null).length) spec.nameless = true; } else if (mem && p === 'checkpoint') shows('checkpoint', arg(0), true);
-    else if (mem && p === 'end' && master(o)) { shows('end_title', opt(0, 'title')); shows('end_line', opt(0, 'lines')); }
+    else if (mem && p === 'standing' && a.length > 1) shows('count', arg(1)); else if (mem && p === 'end' && master(o)) { shows('end_title', opt(0, 'title')); shows('end_line', opt(0, 'lines')); }
     else if (mem && (p === 'say' || ((p === 'speak' || p === 'prepare') && sounds(o)))) {
       const own = p === 'say' && o.t === 'mem' && o.p === 'person' && player(o.o), by = new Map(); // whoever has no body is known by the name in the captions, sentence by sentence
       if (p !== 'say' && a[1]) for (const e of (every = [...envs(c)])) { const l = opt(1, 'name')(e).filter((v) => v.n.t === 'str'); if (l.length === 1) for (const v of leaves(arg(0)(e))) by.set(v.n, by.has(v.n) && by.get(v.n) !== l[0].n.v ? null : l[0].n.v); }
@@ -114,6 +114,7 @@ function read({ text: code, where }) {
       const s = vals(a[0]), str = (l) => (l ?? []).filter(text).map((v) => wordings(v)).filter((w) => w.length === 1 && !w[0].blanks.length).map((w) => w[0].parts[0]), ofObj = (l) => (l ?? []).filter((v) => v.n.t === 'obj'); if (!s.some((v) => v.n.t === 'obj' && v.n.props.some((q) => q.key === 'build'))) continue;
       for (const k of ['title', 'subtitle', 'help', 'credits']) keep(k, c, prop(s, k) ?? []); spec.at = where(c.at);
       for (const v of ofObj(prop(s, 'actions'))) for (const q of v.n.props) for (const d of vals(q.value, v.env).flatMap((x) => (x.n.t === 'arr' ? elems([x]) : [x])).filter((x) => x.n.t === 'obj')) { const off = ['pad', 'keys'].every((k) => d.n.props.some((x) => x.key === k && x.value.t === 'none')), label = prop([d], 'label') ?? []; spec.actions.push({ name: q.key, label: str(label)[0], off }); if (!off) keep('action', c, label.length ? label : [{ n: { t: 'str', at: q.value.at, v: q.key }, env: null }]); } // an action taken away everywhere has no button
+      for (const v of ofObj(prop(s, 'challenges'))) for (const q of v.n.props) for (const d of vals(q.value, v.env)) keep('count', c, prop([d], 'label') ?? []);
       const w = ofObj(prop(s, 'words'))[0]; if (w) spec.words = { at: where(w.n.at), brief: str(prop([w], 'brief'))[0], names: prop([w], 'names') ? str(elems(prop([w], 'names'))) : undefined, wordPlay: (prop([w], 'wordPlay') ?? []).some((v) => v.n.v === true), notes: Object.fromEntries(ofObj(prop([w], 'notes')).flatMap((v) => v.n.props.map((q) => [q.key, str(vals(q.value, v.env))[0] ?? '']))) };
       spec.title = str(prop(s, 'title'))[0]; spec.controls = (prop(s, 'controls') ?? []).flatMap((v) => (v.n.t === 'arr' ? str(elems([v])) : v.n.t === 'str' ? [v.n.v] : [])); spec.style = str(prop(s, 'style'))[0];
       const m = (prop(s, 'camera') ?? [])[0]?.n; spec.camera = m?.t === 'str' ? m.v : m?.t === 'obj' ? { ...(MODELS[/\bMODELS\.(\w+)/.exec(code.slice(m.at, m.at + 400))?.[1]] ?? {}), ...(str(prop([{ n: m, env: null }], 'id'))[0] ? { id: str(prop([{ n: m, env: null }], 'id'))[0] } : {}) } : undefined;
@@ -142,7 +143,7 @@ const twins = (x, y) => { let i = 0; while (i < x.length && x[i] === y[i]) i++; 
 const sourceOf = (dir) => (typeof dir === 'object' ? dir : entryOf(path.resolve(dir)));
 /** The groups of the engine's own lines that this game can show. In doubt a group comes along: a line too many is only read, a line too few stays English for ever. */
 function groupsOf(code, spec) {
-  const has = (re) => re.test(code), call = (...n) => new RegExp(`\\.(?:${n.join('|')})\\s*\\(`).test(code), sets = spec.controls ?? [], own = spec.actions.filter((a) => !a.off).map((a) => a.name), out = ['boot', 'always'], add = (g, yes) => { if (yes) out.push(g); };
+  const has = (re) => re.test(code), call = (...n) => new RegExp(`\\.(?:${n.join('|')})\\s*\\(`).test(code), sets = spec.controls ?? [], own = spec.actions.filter((a) => !a.off).map((a) => a.name), out = ['boot', 'always', 'round'], add = (g, yes) => { if (yes) out.push(g); };
   let style = spec.style; try { style ??= styleFor({ camera: spec.camera, controls: sets.length > 1 ? sets : sets[0] ?? 'walk' }); } catch { style ??= 'tape'; } add(`style:${style}`, !!OWN[`style:${style}`]);
   add('gauge:names', /^(?:network|race)$/.test(style) && has(/\.gauge\(\s*["'`](?:battery|light|torch|lamp|tape)["'`]/)); // everywhere else a picture says it
   add('stamp:camcorder', has(/\.stamp\(\s*(?!["'`](?:dashcam|cctv|bodycam))/)); add('stamp:cctv', has(/\.stamp\(\s*(?!["'`](?:dashcam|camcorder|bodycam))/));
@@ -151,7 +152,7 @@ function groupsOf(code, spec) {
   const squads = [...code.matchAll(/\.squad\s*\(/g)].length, police = has(/["'`](?:police|guard)_?\w*["'`]/), army = has(/["'`](?:soldier|fighter)_?\w*["'`]/);
   add('doors', has(INDOORS)); add('arrest', call('arrest')); add('wounded', squads || call('wound', 'help') || has(/\bholdsOut\b/)); add('strangers', (spec.nameless || (sets.includes('fly') && spec.pilotless)) && (squads > 0 || call('say', 'order', 'suspect', 'fight', 'fear')));
   add('orders', squads || call('order', 'suspect', 'fight')); add('answers', squads || call('order', 'suspect', 'fight', 'fear')); add('squad', squads); add('squad:police', squads && police); add('squad:army', squads && (army || !police || squads > 1));
-  add('race', call('race')); add('crash', has(/\.cause\b/)); if (has(/\.hint\b/) && has(/\bwilderness\b/)) { const land = /\bterrain:\s*["'`](\w+)["'`]/.exec(code)?.[1], known = land && (OWN[`strips:${land}`] ? [`strips:${land}`] : NAMES[land] ? ['strips:'] : null); out.push('strips', ...(known ?? Object.keys(OWN).filter((g) => /^strips:/.test(g)))); }
+  add('challenge', has(/\bchallenges\s*:/)); add('race', call('race')); add('crash', has(/\.cause\b/)); if (has(/\.hint\b/) && has(/\bwilderness\b/)) { const land = /\bterrain:\s*["'`](\w+)["'`]/.exec(code)?.[1], known = land && (OWN[`strips:${land}`] ? [`strips:${land}`] : NAMES[land] ? ['strips:'] : null); out.push('strips', ...(known ?? Object.keys(OWN).filter((g) => /^strips:/.test(g)))); }
   return out;
 }
 

@@ -17,8 +17,10 @@ export abstract class Lurker {
   protected readonly p: Person; protected readonly g: Game; protected readonly people: People; protected readonly who: Target;
   /** Nobody can see it, because it is not there. */
   protected hidden = false; protected lookIn = 0;
-  /** Seconds it has been looked at, and not. */
-  protected gaze = 0; protected unseen = 9;
+  /** Seconds it has been looked at, and not; and for how long nobody can have seen it, whatever window he has: only then it may be gone. */
+  protected gaze = 0; protected unseen = 9; protected alone = 9;
+  /** Might it be in somebody's picture right now? `seen` is a rule of the game and means a 4:3 one. */
+  private watched = false;
   protected trip: { done: boolean } | null = null;
   /** The search for a place that is under way, and what comes of it. */
   protected job: Generator<undefined, Hide | null> | null = null; protected then: (h: Hide | null) => void = () => undefined;
@@ -37,8 +39,8 @@ export abstract class Lurker {
   }
   /** Where from it is looked at: the lens, or the eyes of whoever it is there for. */
   protected lens(out: Vector3): Vector3 { return this.byPlayer ? out.copy(this.g.engine.eye.position) : headOf(this.who, out); }
-  /** Is a point in his picture, with nothing in between? */
-  protected framed(q: Vector3, e: Vector3): boolean { const cam = this.g.cam as any; if (this.byPlayer && typeof cam?.inFrame === 'function') return !!cam.inFrame(q, { seen: true }); return Math.abs(wrap(toward(e, q) - ((this.who as any).heading ?? 0))) < 45 && this.g.world.sees(e, q); }
+  /** Is a point in his picture, with nothing in between? With `any`: might it be in anybody's, whatever window he has? */
+  protected framed(q: Vector3, e: Vector3, any = false): boolean { const cam = this.g.cam as any, ask = any ? 'maySee' : 'inFrame'; if (this.byPlayer && typeof cam?.[ask] === 'function') return !!cam[ask](q, { seen: true }); return Math.abs(wrap(toward(e, q) - ((this.who as any).heading ?? 0))) < 45 && this.g.world.sees(e, q); }
   /** Nothing solid between two points; panes of glass do not count. */
   protected through(e: Vector3, q: Vector3): boolean {
     const from = a.copy(e), all = from.distanceTo(q); dir.subVectors(q, from).divideScalar(all || 1); let gone = 0;
@@ -46,18 +48,21 @@ export abstract class Lurker {
   }
   /** Too dark to be seen there: his own light, good for 18 m on tape, does not reach it, no other lamp shines on it, no night vision. */
   protected gloom(q: Vector3, d: number): boolean { const cam = this.g.cam as any; return this.g.sky.night && !(d < 18 && this.light()) && !(d < 14 && this.byPlayer && cam?.nightShot) && this.people.lightAt(q, this.g.engine.eye.position) < 0.7; }
+  /** Until the sun stands twelve degrees below the horizon a body is an outline against the sky at least, lamp or no lamp: too dark to be told, but not to come out of nothing. */
+  private get dusk(): boolean { return (this.g.sky.sun?.altitude ?? -90) > -12; }
   protected looks(dt: number): void {
     if ((this.lookIn -= dt) <= 0) {
-      this.lookIn = 0.06; const was = this.seen; if (this.hidden) this.seen = false; else { const e = this.lens(eye); this.p.at(J.head, b); this.p.at(J.chest, c); this.seen = !this.gloom(c, e.distanceTo(c)) && (this.framed(b, e) || this.framed(c, e)); }
+      this.lookIn = 0.06; const was = this.seen; if (this.hidden) this.seen = this.watched = false; else { const e = this.lens(eye); this.p.at(J.head, b); this.p.at(J.chest, c); const lit = !this.gloom(c, e.distanceTo(c)); this.seen = lit && (this.framed(b, e) || this.framed(c, e)); this.watched = this.seen || ((lit || this.dusk) && (this.framed(b, e, true) || this.framed(c, e, true))); }
       if (this.seen && !was && this.unseen > 1.5) this.sighted();
     }
     // From far away it bears more.
     if (this.seen) { this.gaze += dt * Math.min(1.2, Math.max(0.35, 8 / this.far)); this.unseen = 0; } else { this.unseen += dt; if (this.unseen > 1.2) this.gaze = Math.max(0, this.gaze - dt * 0.5); }
+    this.alone = this.watched ? 0 : this.alone + dt;
   }
-  /** Would nobody see a body that stood there: out of the picture, or behind something all over? */
+  /** Would nobody see a body that stood there: out of anybody's picture, behind something all over, or in the dark? */
   protected covered(q: Vector3): boolean {
-    const e = this.lens(eye), d = flat(q, e); if (d < 3) return false; if (d > 6 && this.gloom(b.set(q.x, q.y + 1, q.z), d - 7)) return true; const x = -(q.z - e.z) / d, z = (q.x - e.x) / d;
-    for (const y of [0.4, 1.1, 1.9]) for (const k of [-0.36, 0, 0.36]) if (this.framed(b.set(q.x + x * k, q.y + y, q.z + z * k), e)) return false; return true;
+    const e = this.lens(eye), d = flat(q, e); if (d < 3) return false; if (d > 6 && this.gloom(b.set(q.x, q.y + 1, q.z), d - 7) && !this.dusk) return true; const x = -(q.z - e.z) / d, z = (q.x - e.x) / d;
+    for (const y of [0.4, 1.1, 1.9]) for (const k of [-0.36, 0, 0.36]) if (this.framed(b.set(q.x + x * k, q.y + y, q.z + z * k), e, true)) return false; return true;
   }
   protected frighten(k: number): void { const pl = this.player; if (this.byPlayer && typeof pl.fear === 'number') pl.fear = Math.max(pl.fear, k); }
 

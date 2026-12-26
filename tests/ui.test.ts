@@ -17,7 +17,7 @@ import { AIR, area, BLOCK, boxesOf, clash, corner, type Rect, Room } from '../en
 import { counter, STAMP, stampRows } from '../engine/src/ui/stamps.ts';
 import { lookOf, STYLES, styleFor } from '../engine/src/ui/style.ts';
 import { planTouch } from '../engine/src/ui/thumbs.ts';
-import { CARD, DEMO, STAY, Turns } from '../engine/src/ui/turns.ts';
+import { CARD, type Title, Turns } from '../engine/src/ui/turns.ts';
 
 const LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789:-./'";
 /** A pen that leaves no trace and takes every letter to be 0.55 of its size wide: enough to find places without a browser. */
@@ -239,13 +239,20 @@ describe('banners', () => {
   });
 });
 
-describe('the title takes turns with the demo', () => {
-  const run = (t: Turns, seconds: number, o = { busy: false, cut: false }): number[] => { const at: number[] = []; for (let i = 1; i <= seconds * 60; i++) if (t.step(1 / 60, o)) at.push(Math.round(i / 6) / 10); return at; };
-  test('the card, the demo by itself, the card again', () => { const t = new Turns(); assert.deepEqual(run(t, CARD + DEMO + 1), [CARD, CARD + DEMO]); assert.equal(t.away, false); assert.ok(CARD >= 6 && CARD <= 8 && DEMO >= 20 && DEMO <= 25); });
-  test('a touch brings the card back at once and gives time to read', () => { const t = new Turns(); run(t, CARD + 3); assert.equal(t.away, true); assert.equal(t.wake(), true); assert.equal(t.away, false); assert.equal(t.waking, true); t.wake(); run(t, 0.6); assert.equal(t.waking, false, 'going on moving the mouse does not lock the buttons'); assert.deepEqual(run(t, STAY), [STAY - 0.6]); });
-  test('whoever moves through the menu keeps it', () => { const t = new Turns(); for (let i = 0; i < 5; i++) { assert.deepEqual(run(t, 5), []); assert.equal(t.wake(), false); } });
-  test('it never leaves while a page is open', () => { const t = new Turns(); assert.deepEqual(run(t, 60, { busy: true, cut: false }), []); assert.deepEqual(run(t, CARD + 0.1), [CARD]); });
-  test('the card covers the end of a demo and the start of the next', () => { const t = new Turns(); run(t, CARD + 4); assert.equal(t.away, true); assert.equal(t.step(1 / 60, { busy: false, cut: true }), true); assert.equal(t.away, false); assert.deepEqual(run(t, 30, { busy: false, cut: true }), []); const [left] = run(t, 20); assert.ok(left >= 3 && left <= CARD, `it left ${left} s into the next demo`); });
+describe('the title takes turns with its scenes', () => {
+  const QUIET: Title = { page: false, reading: false, ready: true, building: false, ended: false };
+  /** What happened, and in which second. */
+  const run = (t: Turns, seconds: number, o: Partial<Title> = {}): [string, number][] => { const at: [string, number][] = []; for (let i = 1; i <= Math.round(seconds * 60); i++) { const c = t.step(1 / 60, { ...QUIET, ...o }); if (c) at.push([c, Math.round(i / 6) / 10]); } return at; };
+  test('the card for ten seconds, a scene until it ends, the card, and the next world is built at once: nobody is there', () => {
+    const t = new Turns(); assert.equal(CARD, 10); assert.deepEqual(run(t, CARD + 5), [['clip', CARD]]); assert.equal(t.away, true); assert.equal(t.step(1 / 60, { ...QUIET, ready: false, ended: true }), 'card'); assert.equal(t.step(1 / 60, { ...QUIET, ready: false }), 'build');
+    assert.deepEqual(run(t, 4, { building: true, ready: false }), []); assert.deepEqual(run(t, 7), [['clip', 6]].map(([c, s]) => [c, s]) as never);
+  });
+  test('a touch brings the card back at once and gives time to read; nothing is built while a hand is there', () => {
+    const t = new Turns(); run(t, CARD + 3); assert.equal(t.wake(), true); assert.equal(t.away, false); assert.equal(t.waking, true); t.wake(); run(t, 0.6, { ready: false }); assert.equal(t.waking, false, 'going on moving the mouse does not lock the buttons'); assert.deepEqual(run(t, CARD - 0.6, { ready: false }), [['build', CARD - 0.6]]);
+  });
+  test('whoever moves through the menu keeps it', () => { const t = new Turns(); for (let i = 0; i < 5; i++) { assert.deepEqual(run(t, 8), []); assert.equal(t.wake(), false); } });
+  test('a page closes after the same time, but not while its text still rolls', () => { const t = new Turns(); assert.deepEqual(run(t, 60, { page: true, reading: true }), []); assert.deepEqual(run(t, CARD, { page: true }), [['close', CARD]]); assert.deepEqual(run(t, 0.1), [['clip', 0]]); });
+  test('without a card one scene follows the other, for whoever films', () => { const t = new Turns(0); assert.equal(t.step(1 / 60, QUIET), 'clip'); assert.equal(t.step(1 / 60, { ...QUIET, ended: true }), 'card'); assert.equal(t.step(1 / 60, { ...QUIET, ready: false }), 'build'); assert.equal(t.step(1 / 60, QUIET), 'clip'); });
 });
 
 describe('styles', () => {

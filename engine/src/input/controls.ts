@@ -6,6 +6,8 @@ export const PAD_BUTTONS = [
   'cross', 'circle', 'square', 'triangle', 'L1', 'R1', 'L2', 'R2', 'create', 'options', 'L3', 'R3',
   'up', 'down', 'left', 'right', 'ps', 'touchpad',
 ] as const;
+/** The button with the maker's sign belongs to the system, and on 52in1 to the site: nothing in a game reacts to it. */
+export const PS = 16;
 /** Only readable once input.dualsense is on. */
 export const PAD_EXTRA_BUTTONS = ['mic', 'fnLeft', 'fnRight', 'paddleLeft', 'paddleRight'] as const;
 export const PAD_AXES = ['leftStick.x', 'leftStick.y', 'rightStick.x', 'rightStick.y', 'L2', 'R2'] as const;

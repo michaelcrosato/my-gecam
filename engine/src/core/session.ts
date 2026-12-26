@@ -4,6 +4,9 @@ import { Engine, type Window } from '../engine.ts';
 import { createInput, type Input, NAMED, setsOf } from '../input/index.ts';
 import type { AssetSource } from './assets.ts';
 import { Assets } from './assets.ts';
+import type { RoundPlay } from '../hub/play.ts';
+import { known } from '../hub/spec.ts';
+import { Trial } from '../hub/trial.ts';
 import { ClipSaver } from '../record/index.ts';
 import { Bot } from './autopilot.ts';
 import { fail, GecamError } from './errors.ts';
@@ -14,7 +17,15 @@ import { tongue } from './tongue.ts';
 
 export type Phase = 'loading' | 'title' | 'play' | 'pause' | 'over';
 /** Screens around the game. The ui folder supplies the real ones; tools run without any. */
-export interface Screens { show(phase: Phase, session: Session): void; frame(dt: number): void; loading(share: number): void; broken?(e: unknown): void }
+export interface Screens {
+  show(phase: Phase, session: Session): void; frame(dt: number): void; loading(share: number): void; broken?(e: unknown): void;
+  /** In a round of 52in1: a word of the deck on the picture, a menu that stops nothing, and the end of it all. */
+  sign?(word: string | null): void; menu?(): void; done?(): void;
+  /** Where the next demo of the title begins. */
+  scene?(): Scene;
+}
+/** Where a run begins other than at the game's own start: in a challenge, or in a scene of the title screen. `skip`: seconds that go by unseen. */
+export interface Scene { challenge?: string; args?: Record<string, string>; from?: unknown; seed?: number; skip?: number }
 
 /** One visit: loads once, then runs the game again and again: by itself on the title screen, or with a player. */
 export class Session {
@@ -54,6 +65,12 @@ export class Session {
   /** The command line shows the game as a player gets it, though the autopilot plays: REC instead of PLAY on the tape, and g.demo is false. */
   asPlayer = false;
   result: Results | null = null;
+  /** Where the next runs begin; null: where the game does. */
+  scene: Scene | null = null;
+  /** The challenge that is on, and how it stands. */
+  trial: Trial | null = null;
+  /** A round of 52in1 (hub/play.ts): the hub's clock counts the steps, nothing stops them, and there is only this one run. */
+  round: RoundPlay | null = null;
   private state: any;
   private bot: Bot | null = null;
   private debt = 0;
@@ -86,10 +103,11 @@ export class Session {
   }
 
   /** The seed of the next run: the game's own number, or with 'each run' a new one for every try of the player (the first is always 1). */
-  private nextSeed(demo: boolean, from: unknown): number { const own = this.spec.seed; if (demo) return (typeof own === 'number' ? own : 1) + this.count; if (from !== null) return this.lastSeed; return typeof own === 'number' ? own : this.fresh + 1; }
+  private nextSeed(demo: boolean, from: unknown): number { const own = this.spec.seed; const { scene } = this; if (scene?.seed !== undefined) return scene.seed; if (scene?.challenge) return this.spec.challenges?.[scene.challenge]?.seed ?? 1; if (demo) return (typeof own === 'number' ? own : 1) + this.count; if (from !== null) return this.lastSeed; return typeof own === 'number' ? own : this.fresh + 1; }
   /** Builds the world afresh. `demo` puts the autopilot in charge. */
   async begin(demo: boolean, seed?: number, from: unknown = null): Promise<void> {
     if (from === null) this.checkpoint = null;
+    if (!this.round && !this.asPlayer && this.screens?.scene) this.scene = demo ? this.screens.scene() : null; // the title plays one scene after the other, a player the game itself; tools say what they want
     seed ??= this.nextSeed(demo, from);
     this.count++; this.building = true; this.bad = 0; if (!demo) this.flops = 0;
     try { await this.build(demo, seed, from); } catch (e) { this.flops = 9; throw e; } finally { this.building = false; }
@@ -104,22 +122,27 @@ export class Session {
     if (this.engine.view.model !== model) this.engine.view.setModel(model); this.engine.faces = this.spec.faces ?? 'blocks';
     this.input.fresh();
     this.result = null; this.after = 0; this.debt = 0;
-    this.run = new GameRun(this.spec, this.engine, this.input, this.assets, demo && !this.asPlayer, this.args, from, demo, this.saved, seed, demo ? (this.asPlayer && typeof this.spec.seed !== 'number' ? Math.max(0, seed - 1) : 0) : this.tries);
+    const { scene } = this, id = scene?.challenge, is = id === undefined ? null : this.spec.challenges?.[id] ?? fail('session', `there is no challenge "${id}"`, known(this.spec, id)); from = structuredClone(is?.from ?? scene?.from ?? from);
+    this.run = new GameRun(this.spec, this.engine, this.input, this.assets, demo && !this.asPlayer, { ...this.args, ...scene?.args, ...is?.args }, from, demo, this.saved, seed, demo ? (this.asPlayer && typeof this.spec.seed !== 'number' ? Math.max(0, seed - 1) : 0) : this.tries);
+    this.run.round = this.round?.part ?? null; this.run.challenge = id ?? null; this.run.cheat = this.run.demo; this.trial = is && new Trial(id!, is, this.round?.round.limit);
     this.saved.locked = this.run.demo; this.best = this.saved.get<number | null>('best score', null); if (!demo) { this.tries++; if (from === null) this.fresh++; this.lastSeed = seed; }
     this.run.onCheckpoint = (name, data) => { if (!this.run.demo) this.checkpoint = { name, data }; };
     const g = this.run as any;
     void g.sky; // clock and weather always run
     g.shake = this.settings.value.shake;
-    this.state = this.guard('build', () => this.spec.build(g));
+    this.state = this.guard('build', () => this.spec.build(g)); if (is) { g.ui.goal(is.goal); if (is.set) this.guard(`challenge "${id}": set`, () => is.set!(g, this.state)); }
     void g.cam; void g.ui; void g.sound;
     this.engine.use('game', { step: (dt) => this.update(dt) }, 0);
     this.bot = demo ? new Bot(g) : null; this.begun = false;
     if (g.cam.holder) { g.cam.holder.shake = this.settings.value.shake; g.cam.holder.step(1 / 60, this.engine.eye); } // the lens is where it belongs before anything looks for it
     this.input.update(0);
     this.engine.step();
+    this.run.unseen = true; for (let n = Math.round((scene?.skip ?? 0) * 60); n > 0 && !this.run.over; n--) { this.input.update(Engine.dt); this.engine.step(); if (n % 120 === 0) await new Promise((r) => setTimeout(r)); }
+    this.run.unseen = false;
+    this.round?.cast(this.run);
     await this.engine.warmUp();
     this.phase = demo ? 'title' : 'play';
-    if (!demo && this.screens && this.wantsClip) { this.wantsClip = false; void ClipSaver.create(this, (g.sound as any)?.output instanceof AudioNode ? (g.sound as any).output : null).then((c) => { this.clip = c; }); }
+    if (!demo && this.screens && this.wantsClip && !this.round) { this.wantsClip = false; void ClipSaver.create(this, (g.sound as any)?.output instanceof AudioNode ? (g.sound as any).output : null).then((c) => { this.clip = c; }); }
   }
 
   private begun = false;
@@ -127,8 +150,13 @@ export class Session {
     const g = this.run as any;
     if (this.run.over) return;
     // `update` has always run once before the autopilot asks for what it sets.
-    if (this.bot && this.begun) { this.bot.fresh(); this.guard('autopilot', () => this.spec.autopilot(g, this.state, this.bot!)); }
-    this.guard('update', () => this.spec.update?.(g, this.state, dt)); this.begun = true;
+    if (this.bot && this.begun) { this.bot.fresh(); this.guard('autopilot', () => (this.trial?.is.autopilot ?? this.spec.autopilot)(g, this.state, this.bot!)); }
+    this.guard('update', () => this.spec.update?.(g, this.state, dt)); this.begun = true; if (this.trial) this.judge(this.trial);
+  }
+  /** After every step of a challenge: how far he has got, and whether it is over. If the game itself comes to an end, that is its end as well. */
+  private judge(t: Trial): void {
+    const { run } = this, own = run.over, v = t.step(run.time, this.guard(`challenge "${t.id}": watch`, () => t.is.watch?.(run as any, this.state))) ?? (own && t.end(own.won)); if (!v || (run.demo && !own)) return; // a scene of the title shows how it is done, and goes on
+    run.over = null; run.end({ won: v.won ?? v.score >= v.target, title: own?.title, lines: [`${v.score} of ${v.target} ${v.label}`] });
   }
   /** Errors in a game's own code say which function they came from. */
   private guard<T>(where: string, fn: () => T): T {
@@ -150,20 +178,21 @@ export class Session {
     if (++this.bad < 40) return;
     this.bad = 0;
     if (this.phase === 'title') { if (++this.flops < 3) void this.fadeTo(() => this.begin(true)); }
-    else if (this.phase === 'play') { this.stop(); this.screens?.broken?.(e); }
+    else if (this.phase === 'play') { this.stop(); this.round?.broke(e); this.screens?.broken?.(e); }
   }
 
   /** One step of game time, input included. */
   step(): void {
     this.input.update(Engine.dt);
     if (this.phase === 'pause') return;
-    this.engine.step();
+    if (this.round && this.phase === 'over') { this.round.stepped(); return; } // done, while others still play: the picture rests
+    this.engine.step(); this.round?.stepped();
     if (this.run.over && this.replays && this.phase !== 'over' && (this.after += Engine.dt) > 2.2) {
       this.result = this.run.over; const score = this.result.score; if (!this.run.demo && score !== undefined && (this.best === null || score > this.best)) this.saved.set('best score', score);
-      if (this.run.demo) { this.after = -1e9; void this.fadeTo(() => this.begin(true)); } else { this.phase = 'over'; this.screens?.show('over', this); }
+      if (this.run.demo) { this.after = -1e9; if (!this.screens?.scene) void this.fadeTo(() => this.begin(true)); } else { this.phase = 'over'; this.screens?.show('over', this); }
     }
   }
-  private async fadeTo(then: () => Promise<void>): Promise<void> {
+  async fadeTo(then: () => Promise<void>): Promise<void> {
     const e = this.engine, n = this.count;
     for (let i = 0; i < 20; i++) { e.fade = 1 - i / 20; await new Promise((r) => requestAnimationFrame(r)); if (this.count !== n) return; } // the player has begun meanwhile: that run stands
     try { await then(); } catch (x) { this.failed(x); }
@@ -175,6 +204,7 @@ export class Session {
   get stands(): number { return this.bot?.stands ?? 0; }
 
   pause(on: boolean): void {
+    if (this.round) { if (on && this.phase === 'play' && !/^(hidden|controller)$/.test(this.input.pauseReason)) this.screens?.menu?.(); return; } // a round goes on, whatever becomes of this window or this controller
     if (on && this.phase === 'play') { this.phase = 'pause'; this.screens?.show('pause', this); }
     else if (!on && this.phase === 'pause') { this.phase = 'play'; this.last = 0; this.screens?.show('play', this); }
   }
@@ -183,30 +213,33 @@ export class Session {
   loop(): void {
     if (this.looping) return;
     this.looping = true;
-    const tick = (now: number) => {
-      if (!this.looping) return;
-      requestAnimationFrame(tick);
-      const dt = this.last ? Math.min(0.1, (now - this.last) / 1000) : Engine.dt;
-      this.last = now;
-      this.watch(dt);
-      const began = performance.now();
-      this.debt = Math.min(this.debt + dt * 60, 4);
-      let stepped = false;
-      try {
-        while (this.debt >= 1 && !this.building) { this.debt--; if (this.phase === 'title' && this.flops > 2) this.input.update(Engine.dt); else { this.step(); stepped = true; } if (this.phase === 'play' && this.input.pressed('pause' as never)) this.pause(true); }
-        if (stepped && this.phase !== 'pause' && this.engine.due) { void this.engine.draw(); if (this.phase !== 'title') this.clip?.frame(this); }
-        if (stepped) this.bad = 0;
-      } catch (e) { this.failed(e); } finally { this.screens?.frame(dt); }
-      this.cpuMs += (performance.now() - began - this.cpuMs) * 0.02;
-    };
+    const tick = (now: number) => { if (!this.looping) return; requestAnimationFrame(tick); this.turn(now); };
     requestAnimationFrame(tick);
+  }
+  /** When the last of these was. */
+  turned = 0;
+  /** What every refresh of the screen brings: the steps that are due, and a picture. In a round also without one, where nobody is looking. */
+  turn(now: number, seen = true): void {
+    if (!this.looping) return;
+    const dt = this.last ? Math.min(0.1, (now - this.last) / 1000) : Engine.dt, { round } = this;
+    this.last = now; this.turned = performance.now();
+    if (seen) this.watch(dt);
+    const began = performance.now();
+    this.debt = round ? round.due(this.debt, dt) : Math.min(this.debt + dt * 60, 4);
+    let stepped = false;
+    try {
+      while (this.debt >= 1 && !this.building && (!round || !stepped || round.spends(began, seen))) { this.debt--; if (this.phase === 'title' && this.flops > 2) this.input.update(Engine.dt); else { this.step(); stepped = true; } if (this.phase === 'play' && this.input.pressed('pause' as never)) this.pause(true); }
+      if (seen && stepped && this.phase !== 'pause' && this.engine.due) { void this.engine.draw(); if (this.phase !== 'title') this.clip?.frame(this); }
+      if (stepped) this.bad = 0;
+    } catch (e) { this.failed(e); } finally { if (seen) this.screens?.frame(dt); round?.round.tick(); }
+    this.cpuMs += (performance.now() - began - this.cpuMs) * 0.02;
   }
   stop(): void { this.looping = false; }
 
   /** The title screen doubles as a speed test: a machine that cannot keep up gets lighter light from the next run on. */
   private get tooSlow(): boolean { return this.watched > 4 && this.pace > 1 / 42 && this.cpuMs < 12; }
   private watch(dt: number): void {
-    if (this.engine.low || document.hidden || dt >= 0.1) return;
+    if (this.engine.low || document.hidden || dt >= 0.1 || this.round) return;
     this.pace += (dt - this.pace) * 0.015;
     this.watched += dt;
     if (this.tooSlow && this.phase === 'title') { this.phase = 'loading'; void this.fadeTo(() => this.begin(true)); }

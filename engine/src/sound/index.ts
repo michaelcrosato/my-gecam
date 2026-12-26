@@ -398,7 +398,7 @@ export class Sound implements SoundPart {
   // ------------------------------------------------------------------------------------------------ inside
   /** Finds the loudspeakers as soon as the browser allows them, and keeps them awake while the game runs. */
   private speakers(): void {
-    if (this.listening || !Desk.allowed) return;
+    if (this.listening || !Desk.allowed || (this.g as any).unseen) return;
     const d = Desk.open(); if (!d) return;
     if (this.desk !== d) {
       this.desk = d; if (!d.started) { d.started = true; void d.load(STUDIO, studioSource()).catch((e) => console.warn(`No sound: ${e?.message ?? e}`)); }

@@ -34,6 +34,16 @@ export default game({
     names: ['Ruiz', 'Dwyer', 'Rose', 'Dale', 'Kurt', 'Marcus', 'Tina', 'Eddie', 'Denise', 'Baltimore'],
     notes: { Shout: 'a verb: he shouts an order at the people in the room', 'What is left': 'it shows which rooms have not been searched yet', landing: 'the space at the top of the stairs', You: 'the player himself, who speaks' },
   },
+  // with friends on 52in1, and on its title screen
+  hub: {
+    about: 'A warrant for a row house in Baltimore, seen through the camera on your vest. Shout first, cuff whoever gives up, shoot only who shoots, and walk out with everybody alive.',
+    genre: 'Action', tags: ['crime', 'story', 'stealth'], color: '#9b3f2a', goal: 'Clear the house. Everybody out alive counts most', covers: ['through the door', 'up the stairs'],
+  },
+  clips: {
+    'through the door': { seconds: 18 },
+    'the kitchen': { seconds: 18, skip: 15 },
+    'up the stairs': { seconds: 20, from: { ground: 1, killed: 0, shots: 0, dale: true, time: 60 } },
+  },
 
   build(g) {
     const from = (g.from ?? (g.args.scene === 'from' ? { ground: 1, killed: 0, shots: 2, dale: true, time: 60 } : null)) as { ground: number; killed: number; shots: number; dale: boolean; time: number } | null, start = from ? 'stairs' : g.args.scene ?? '';   // on from the stairs, after a loss
@@ -271,7 +281,7 @@ export default game({
         const p = s.denise, away = (h: Nook) => Math.hypot(h.at.x - me.position.x, h.at.z - me.position.z) + Math.abs(h.at.y - me.position.y) * 2;
         const corner = (n: string): Nook => ({ kind: 'corner', room: n, at: house.spots[`${n}_corner`], facing: house.views[`${n}_corner`] ?? 0, low: true, door: null });
         const nooks: Nook[] = [...house.hides, ...house.closets.map((c): Nook => ({ kind: 'closet', room: c.room, at: c.at, facing: c.facing, low: false, door: c.door })), ...['kitchen', 'dining', 'living', 'bathroom', 'bedroom2'].map(corner)];
-        const far = nooks.filter((h) => away(h) > 5 && !g.cam.inFrame(h.at.clone().setY(h.at.y + 0.8), { seen: true })).sort((a, b) => away(b) - away(a));
+        const far = nooks.filter((h) => away(h) > 5 && !g.cam.maySee(h.at.clone().setY(h.at.y + 0.8))).sort((a, b) => away(b) - away(a));
         const spot = far[g.rng.int(0, Math.min(3, far.length - 1))];
         spot.door?.close(); p.position.copy(spot.at); p.face(spot.facing); p.crouch = spot.low;
         p.suspect({ complies: 0.9, courage: 0.1, holds: 'phone', hesitates: 1.4 });
@@ -286,6 +296,8 @@ export default game({
       s.stage = 'leave'; g.ui.goal('House clear. Walk out the front.'); g.log('ALL DONE');
       g.run(function* () { yield 0.8; yield me.person!.say('House is clear. Coming out.'); yield g.sound.speak('Copy, fourteen. House clear.', { voice: 'woman_dispatcher', radio: true }); });
     }
+    // how he stands beside others in the same house: on the scale of what counts at the end
+    g.standing(Math.max(0, (s.taken + cast.filter((c) => c.p.cuffed && !c.out && c.p.alive).length) * 1000 + s.rooms.filter((r) => r.done).length * 50 - s.shots * 60), 'points');
     if (s.stage === 'leave' && me.position.z > 7.2) {
       const t = Math.round(s.before + g.time), alive = cast.filter((c) => c.active).length + s.before0 - s.killed;
       g.end({ won: true, title: s.killed ? 'HOUSE CLEAR' : 'EVERYBODY OUT ALIVE', lines: [`${alive} brought out alive, ${s.killed} dead`, `${s.shots} shot${s.shots === 1 ? '' : 's'} fired, ${Math.floor(t / 60)} min ${t % 60} s`, s.killed ? 'The review board will watch this tape.' : 'Nobody will ever ask to see this tape.'], score: Math.max(0, alive * 1000 - s.shots * 60 - Math.max(0, t - 180) * 3 + (me.health > 99 ? 500 : 0)) });

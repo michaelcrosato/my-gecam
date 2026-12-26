@@ -63,8 +63,8 @@ describe('in the browser', { timeout: 1500000 }, () => {
     for (const camera of ['hi8', 'film16color']) { const s = await Stage.open(dir, { gpu, args: { camera } }); try { await s.call('begin', false, 1); await s.call('advance', 1.2, soft ? 0.2 : 1); const e = edges(await s.photo()); assert.ok(camera === 'hi8' ? e.left < 0.2 && e.right < 0.2 : e['upper left'] < 0.2, `the tools without --size show ${JSON.stringify(e)}`); } finally { await s.close(); } }
   });
 
+  const model = { ...MODELS.betacam, lens: { ...MODELS.betacam.lens, fov: 66, zoom: 1, barrel: 0.2, vignette: 0 } }; // bent like a security camera, on a tape that keeps fine things
   test('onScreen says where something stands in the bent picture of any window, and inFrame where it would on a television', async () => {
-    const model = { ...MODELS.betacam, lens: { ...MODELS.betacam.lens, fov: 66, zoom: 1, barrel: 0.2, vignette: 0 } }; // bent like a security camera, on a tape that keeps fine things
     for (const [w, h] of [[1600, 900], [390, 844], [960, 720]]) {
       const s = await Stage.open(dir, { gpu, width: w, height: h, whole: true, args: { marks: 'yes' } });
       try {
@@ -79,6 +79,22 @@ describe('in the browser', { timeout: 1500000 }, () => {
       } finally { await s.close(); }
     }
     assert.deepEqual([tv[1], tv[2]], [tv[0], tv[0]], 'inFrame has another answer in another window');
+  });
+  test('maySee takes in what any window shows, however bent, and says the same in all of them', async () => {
+    const said: string[] = [];
+    for (const [w, h] of [[2160, 900], [360, 840], [1600, 900], [960, 720]]) for (const bent of [true, false]) {
+      const s = await Stage.open(dir, { gpu, width: w, height: h, whole: true });
+      try {
+        await s.call('begin', false, 1); if (bent) await s.page.eval((m: any) => (globalThis as any).gecam.session.run.cam.use(m), model); await s.call('advance', 0.4, 0);
+        const { on, may, solid, behind } = (await s.page.eval(() => {
+          const { cam } = (globalThis as any).gecam.session.run, eye = cam.position, on: number[] = [], may: number[] = [], V = (x: number, y: number, z: number) => eye.clone().set(x, y, z).applyQuaternion(cam.quaternion).add(eye), free = { seen: false };
+          for (let y = -2.4; y <= 2.4; y += 0.04) for (let x = -2.4; x <= 2.4; x += 0.04) { const p = V(x * 9, y * 9, -9); on.push(cam.onScreen(p, free) ? 1 : 0); may.push(cam.maySee(p, free) ? 1 : 0); }
+          const low = V(0, -0.5 * 9, -9); return { on, may, solid: [cam.maySee(low, free), cam.maySee(low)], behind: cam.maySee(V(0, 0, 3), free) }; // `low` lies under the snow
+        })) as { on: number[]; may: number[]; solid: boolean[]; behind: boolean }, count = (l: number[]) => l.reduce((a, b) => a + b, 0);
+        assert.equal(on.filter((x, i) => x && !may[i]).length, 0, `${w} x ${h}: this window shows more than anybody may see`); assert.ok(count(on) > 200 && count(may) < may.length * 0.7, `${count(on)} and ${count(may)} of ${may.length}`); assert.deepEqual([solid, behind], [[true, false], false]); said.push(`${bent} ${may.join('')}`);
+      } finally { await s.close(); }
+    }
+    assert.equal(new Set(said).size, 2, 'maySee has another answer in another window');
   });
   test('the same seed gives the same run in every window', async () => {
     const runs: { at: string; places: string; journal: string }[] = [];

@@ -435,6 +435,8 @@ class Atlas:
         part[np.isin(self.name, ('hair', 'glasses'))] = HAIR
         lips = s.joints[J['lipTop']]
         inside = face & (self.exposed == 0) & (np.linalg.norm((s.X - lips - [0, 0, -0.03]) / [1, 1, 1.3], axis=1) < 0.06) & (s.X[:, 2] < lips[2] - 0.004)
+        if hasattr(s, 'inner'):
+            inside[s.inner[0][s.inner[1] > 0.5]] = True
         part[inside] = MOUTH
         self.part, self.hand, self.head, self.foot = part, hand, head, foot
         self.rough = np.where(paint.texture & (rough > 0.02), rough, ROUGH[part])

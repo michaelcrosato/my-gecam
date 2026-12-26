@@ -238,7 +238,7 @@ export class Player implements PlayerPart {
     this.hurt(damage, from);
   }
   hurt(damage: number, from?: Vector3): void {
-    if (!this.alive || !(damage > 0)) return;
+    if (!this.alive || !(damage > 0) || this.g.cheat) return;
     this.health = Math.max(0, this.health - damage);
     this.fear = Math.min(1, this.fear + 0.3 + damage / 120);
     this.since = 0;
@@ -253,7 +253,7 @@ export class Player implements PlayerPart {
     this.since += dt;
     if (this.o.heals > 0 && this.alive && this.since > this.o.heals && this.health < this.o.health) this.health = Math.min(this.o.health, this.health + (this.o.health / 5) * dt);
     if (this.torch.at === 'camera') this.onCamera(); else if (this.torch.on || this.torch !== this.none) { this.hasTorch = true; void this.g.weapons; } // that part makes the lamp and puts it into the hand
-    if (this.torch.on && this.torch.drain > 0) { this.torch.battery = Math.max(0, this.torch.battery - this.torch.drain * dt); if (!this.torch.battery) this.torch.on = false; }
+    if (this.torch.on && this.torch.drain > 0 && !this.g.cheat) { this.torch.battery = Math.max(0, this.torch.battery - this.torch.drain * dt); if (!this.torch.battery) this.torch.on = false; }
     if (this.mode === 'walk') this.onFoot(dt);
     else if (this.vehicle) { this.out = 0; this.atWheel(dt); }
     this.locate();
@@ -314,7 +314,7 @@ export class Player implements PlayerPart {
     if (can && have('crouch')) this.crouching = i.held('crouch'); else if (can && have('steady')) this.crouching = i.held('steady');
     const wantsRun = !!runKey && i.held(runKey) && m.y > 0.3 && !this.crouching && !this.aiming && !(this.winded = this.tired >= 1 || (this.winded && this.tired > 0.6));
     // Out of breath: slows down first, then needs a while.
-    this.tired = clamp(this.tired + (wantsRun ? dt / this.o.stamina : -dt / (this.o.stamina * 0.7)), 0, 1.02);
+    this.tired = this.g.cheat ? 0 : clamp(this.tired + (wantsRun ? dt / this.o.stamina : -dt / (this.o.stamina * 0.7)), 0, 1.02);
     const top = this.crouching ? this.o.speed * 0.5 : wantsRun ? this.o.run * (1 - 0.35 * Math.max(0, this.tired - 0.6) / 0.4) : this.o.speed * (this.aiming ? 0.65 : 1) * (m.y < -0.2 ? 0.8 : 1) * (1 - 0.4 * Math.abs(this.out));
     const slow = { mud: 0.75, snow: 0.8, sand: 0.85, water: 0.6 }[this.surface as string] ?? 1, h = this.heading * RAD, s = Math.sin(h), c = Math.cos(h);
     const wx = (m.x * c + m.y * s) * top * slow, wz = (m.x * s - m.y * c) * top * slow, grip = this.grounded ? (this.surface === 'ice' ? 1.2 : 11) : 1.2, k = 1 - Math.exp(-dt * grip);

@@ -1,5 +1,5 @@
 {
- "source": "bee50b13fb0a",
+ "source": "49539f7d6607",
  "lines": [
   {
    "voice": "man_young",
@@ -71,6 +71,21 @@
    "voice": "man_young",
    "how": "air",
    "text": "That's the same. That's exactly the same."
+  },
+  {
+   "voice": "man_young",
+   "how": "air",
+   "text": "It's a tape. It's just a tape."
+  },
+  {
+   "voice": "man_young",
+   "how": "air",
+   "text": "Go. Go. Go."
+  },
+  {
+   "voice": "man_young",
+   "how": "calm",
+   "text": "Come on. Come on!"
   }
  ],
  "cast": {}

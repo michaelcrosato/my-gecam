@@ -2,6 +2,7 @@ import { type Object3D, Vector3 } from 'three/webgpu';
 import type { Area, Done, Facing, Game, Hit, Mood, PeoplePart, Person as Contract, Place, Target } from '../contract.ts';
 import type { Assets } from '../core/assets.ts';
 import { fail, options } from '../core/errors.ts';
+import type { Random } from '../core/random.ts';
 import type { Hittable, World } from '../world/index.ts';
 import { type GroundPoint, learnHanging } from './body.ts';
 import type { Clip } from './clips.ts';
@@ -54,7 +55,7 @@ declare module '../contract.ts' {
     stalk(who: Target, o?: StalkOptions): Stalk;
     /**
      * Shows itself only now and then where the lens can find it (`g.cam.inFrame` with nothing in between), for creatures and people: half behind a tree in the picture, or beside the picture
-     * where he looks next. It stands there, looks into the lens, and is gone when somebody comes near, when the lens looks away, or after some seconds. It harms nobody and makes no
+     * where he looks next. It stands there, looks into the lens, and is gone when somebody comes near, when the lens looks away, or after some seconds, but never while anybody might see it (`g.cam.maySee`). It harms nobody and makes no
      * sound: give it one in 'seen' and 'gone'. Until it comes it is not there, wherever it was put. `peace()` ends it.
      */
     appear(o?: AppearOptions): Appear;
@@ -236,6 +237,10 @@ export class People implements PeoplePart, Hittable {
     p.introduced = v.name !== undefined; if (v.signed) p.signed = true;
     this.g.scene.add(p.object); this.all.push(p); if (v.doing) p.habit = habit(v.doing, p, this.g);
     return p;
+  }
+  /** Somebody of whom nobody here knows: he is in no list, meets nobody and is met by nobody. The other players of a ghost race (hub/ghosts.ts). */
+  apart(id: string, name: string, rng: Random): Person {
+    this.ready('hub.as'); const p = new Person(this.g, this, this.assets.get<Prototype>(id, 'person', 'hub.as'), { at: new Vector3(), heading: 0, name, voice: 'none', mood: 'calm', health: 100, rng, original: true }); this.g.scene.add(p.object); return p;
   }
   forget(p: Person): void { const i = this.all.indexOf(p); if (i >= 0) this.all.splice(i, 1); }
   /** Many background people for the price of one or two. `look`: what they all face, for those who watch or cheer. */

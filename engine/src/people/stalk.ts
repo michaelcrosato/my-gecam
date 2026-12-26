@@ -126,7 +126,7 @@ export class Stalker extends Lurker implements Stalk {
     for (const k of [0.9, -0.9]) if (W.sees(dir.set(b.x - ((x.z - b.z) / d) * k, b.y, b.z + ((x.x - b.x) / d) * k), x)) return true; return false;
   }
   /** While he is in a house one looks through its windows. */
-  protected override framed(q: Vector3, e: Vector3): boolean { const cam = this.g.cam as any; return this.room >= 0 && this.byPlayer && typeof cam?.inFrame === 'function' ? !!cam.inFrame(q, { seen: false }) && this.through(e, q) && !this.den?.posts.some((x) => x.kind === 'corner' && x.room >= 0 && flat(x.at, q) < 1.1) : super.framed(q, e); } // a window with drawn curtains is a post to pass by
+  protected override framed(q: Vector3, e: Vector3, any = false): boolean { const cam = this.g.cam as any, ask = any ? 'maySee' : 'inFrame'; return this.room >= 0 && this.byPlayer && typeof cam?.[ask] === 'function' ? !!cam[ask](q, { seen: false }) && this.through(e, q) && !this.den?.posts.some((x) => x.kind === 'corner' && x.room >= 0 && flat(x.at, q) < 1.1) : super.framed(q, e, any); } // a window with drawn curtains is a post to pass by
 
   // ---------------------------------------------------------------------------------------------- he is in a house
   /** Is he in a house, and no way leads to him? Asked once a second. */
@@ -193,12 +193,12 @@ export class Stalker extends Lurker implements Stalk {
   private appear(h: Hide): void { this.stand(h.at); this.place = h; this.show = Infinity; this.state = 'watches'; }
   /** From where it stands. */
   private begin(): void {
-    this.state = this.place ? 'watches' : 'nears'; this.left = this.place ? this.p.rng.range(2, 5) : 0; this.will = 20 + 80 * this.o.patience; this.closed = false; this.startled = false; this.gaze = 0; this.unseen = 9; this.trace = 0; this.at(this.known); this.angry = false; this.arrived = true; this.slips = false;
+    this.state = this.place ? 'watches' : 'nears'; this.left = this.place ? this.p.rng.range(2, 5) : 0; this.will = 20 + 80 * this.o.patience; this.closed = false; this.startled = false; this.gaze = 0; this.unseen = this.alone = 9; this.trace = 0; this.at(this.known); this.angry = false; this.arrived = true; this.slips = false;
     if (this.dark > 3 && this.hush > 3) { const r = this.p.rng, h = r.range(0, 6.28), d = r.range(2, 9) * Math.max(0.3, 1 - this.dark / 90); this.known.x += Math.sin(h) * d; this.known.z += Math.cos(h) * d; } // about there, somewhere in the dark
   }
   private away(dt: number): void {
     const p = this.p; if (!this.hidden) { // on its way out, and gone as soon as nobody sees it
-      const d = this.far; if (this.unseen > 0.4 && (d > 32 || (d > 9 && this.covered(p.position)))) this.vanish(); else if (!this.trip || this.trip.done) { this.trip = p.flee({ position: this.at(new Vector3()) }, { until: 55 }); p.mood = 'calm'; } return;
+      const d = this.far; if (this.alone > 0.4 && d > 9 && this.covered(p.position)) this.vanish(); else if (!this.trip || this.trip.done) { this.trip = p.flee({ position: this.at(new Vector3()) }, { until: 55 }); p.mood = 'calm'; } return;
     }
     if ((this.left -= dt * (this.dark > 10 || this.runs ? 2 : this.light() ? (1 + this.o.light) / 2 : 1)) > 0 || this.job) return;
     // He is in a house: it comes from outside, to a place round it that he does not see, and then in, if it can.
@@ -215,7 +215,7 @@ export class Stalker extends Lurker implements Stalk {
     this.state = 'nears'; this.place = null; this.trip = null; this.left = 2.5; this.pace = r.range(1.5, 2.5); this.show = Infinity; this.out = false; this.look(ring, false, bold, (h) => { this.place = (!h || h.far > ring + 5 ? this.open(ring) : null) ?? h; });
   }
   private nears(dt: number, d: number): void {
-    const p = this.p, v = (this.who as any).speed ?? 0, h = this.place; if (d > 45 && this.unseen > 1) { this.state = 'away'; this.left = 3; this.vanish(); return; } // left behind: comes from somewhere else
+    const p = this.p, v = (this.who as any).speed ?? 0, h = this.place; if (d > 45 && this.alone > 1 && this.covered(p.position)) { this.state = 'away'; this.left = 3; this.vanish(); return; } // left behind: comes from somewhere else
     if (!h) { this.turn(dt); if (!this.job && (this.left -= dt) <= 0) this.next(); return; }
     // Walks when he walks, and stops a little after him: one step too many. In the dark, or when that takes too long, it comes all the same.
     if (this.hush > 0.6 && this.hush < 5 + 4 * this.o.patience && this.dark < 6 && this.will > 0) { if (this.trip) { p.stop(); this.trip = null; } this.turn(dt); return; }
@@ -228,13 +228,15 @@ export class Stalker extends Lurker implements Stalk {
     if (h.out && this.show <= 0 && !this.out) { this.out = true; this.trip = p.goTo(h.out, { speed: 1.2, near: 0.1 }); } else if (this.out && this.show < -1.8) { this.out = false; this.show = p.rng.range(6, 14); this.trip = p.goTo(h.at, { speed: 1.6, near: 0.12 }); }
     if (!this.trip || this.trip.done) this.turn(dt);
   }
-  /** Looked at: it does not stir. Once he looks away it is no longer there. */
+  /** Looked at: it does not stir. Once he looks away, so far that nobody can see it, it is no longer there. */
   private stared(): void {
     const p = this.p, n = this.o.nerve; if (this.seen) {
       if (!this.startled) { this.startled = true; p.stop(); this.trip = null; p.lookAt(this.who); }
       if (n === 'flees') { if (this.gaze > 0.35) { this.sound('crawl_brush', 0.9)?.stop(2.5); this.leave(this.o.rest * 0.7); } } else if (this.gaze > (n === 'charges' ? 0.5 : (1.2 + 2.8 * this.o.patience) * (1 + Math.max(0, this.will) / (20 + 80 * this.o.patience)))) { if (n === 'charges' || this.will <= 0 || this.far < this.o.near) this.attack(true); else this.drawBack(); } return;
     }
-    if (this.unseen < 0.35 || this.job) return; this.slips = false; if (this.state === 'searches') { this.startled = false; return; }
+    if (this.unseen < 0.35 || this.job) return; if (this.state === 'searches') { this.slips = this.startled = false; return; }
+    // He looks past it, but a wide window still shows it: there it cannot be gone from one moment to the next, so it goes on foot.
+    if (this.alone < 0.35) { if (this.unseen > 2) { this.slips = true; this.drawBack(); } return; } this.slips = false;
     this.look(Math.max(this.o.near, this.far * p.rng.range(0.95, 1.3)), true, false, (h) => {
       if (this.seen) return; this.startled = false; const was = p.position.clone(); if (!h || !this.covered(h.at) || !this.covered(was)) return this.next();
       this.appear(h); this.left = p.rng.range(4, 9); if (p.rng.chance(0.6)) this.sound('crawl_brush', 0.7, was)?.stop(1.6);
@@ -261,7 +263,7 @@ export class Stalker extends Lurker implements Stalk {
     // He has put the light out and keeps still: it runs past where he was, a little to one side.
     const to = this.aim.position; if (this.trace < 0.4) { to.copy(k); this.miss = 0; } else if (!this.miss) { const d = flat(k, p.position) || 1, x = (k.x - p.position.x) / d, z = (k.z - p.position.z) / d; this.miss = this.past(x, z) * Math.min(3.4, 1.4 + d * 0.3); to.set(k.x + x * 3.5 - z * this.miss, k.y, k.z + z * 3.5 + x * this.miss); this.trip = null; }
     if (!this.trip || this.trip.done) this.trip = p.goTo(this.aim as unknown as Target, { speed: this.o.speed, near: 0.4 }); const me = this.at(b);
-    if (flat(me, p.position) < this.o.catches && Math.abs(me.y - p.position.y) < 1.6 && this.clock - this.warned >= 2 && this.trace < 0.6 && !(this.who as any).vehicle && W.sees(a.set(me.x, me.y + 1, me.z), c.set(p.position.x, p.position.y + 1, p.position.z))) { this.done = true; p.stop(); this.trip = null; this.breath?.stop(0.5); this.breath = null; this.tell('caught'); }
+    if (!this.g.cheat && flat(me, p.position) < this.o.catches && Math.abs(me.y - p.position.y) < 1.6 && this.clock - this.warned >= 2 && this.trace < 0.6 && !(this.who as any).vehicle && W.sees(a.set(me.x, me.y + 1, me.z), c.set(p.position.x, p.position.y + 1, p.position.z))) { this.done = true; p.stop(); this.trip = null; this.breath?.stop(0.5); this.breath = null; this.tell('caught'); }
   }
   /** On which side it goes past the place where it knew him, coming along (x, z): whoever has crept aside by more than a step is passed on the other side, nine times out of ten. That is what makes hiding a skill and no lottery. */
   private past(x: number, z: number): 1 | -1 { const at = this.at(b), k = this.known, off = (at.z - k.z) * x - (at.x - k.x) * z, r = this.p.rng; return Math.abs(off) > 1.2 && r.chance(0.9) ? (off > 0 ? -1 : 1) : r.chance(0.5) ? 1 : -1; }

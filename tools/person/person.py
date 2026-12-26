@@ -14,6 +14,7 @@ for k in ('OMP_NUM_THREADS', 'OPENBLAS_NUM_THREADS', 'MKL_NUM_THREADS', 'NUMBA_N
 
 import numpy as np
 from PIL import Image
+from scipy.spatial import cKDTree
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
@@ -39,29 +40,39 @@ def save(path, im):
     Image.fromarray(im).save(path)
 
 
+def remembered(file, pictures, work):
+    """what `work()` makes of these pictures; once"""
+    mark = hashlib.sha256(b''.join(f.tobytes() for f in pictures)).hexdigest()
+    was = pickle.loads(file.read_bytes()) if file.exists() else None
+    if isinstance(was, tuple) and was[0] == mark:
+        return was[1]
+    out = work()
+    file.write_bytes(pickle.dumps((mark, out)))
+    return out
+
+
 def views_of(s, sheet, picture, folder, share=1.0):
     """the fields of a finished sheet as photographs with all that the network sees in them"""
-    out, known = [], folder / 'seen.pkl'
     if sheet.columns == len(sheet.cameras):  # figures in a row: where are they?
         H, W = picture.shape[:2]
         n = max(H, W)
         big = np.full((n, n, 3), np.median(picture[:20], (0, 1)).astype(np.uint8))
         big[:H] = picture
-        person = see.look(NET, big)[2][:H]
+        person = remembered(folder / 'figures.pkl', [big], lambda: see.read(NET, [big], None)[0][1])[:H].astype(np.float32)
         boxes = [(q[:, 0].min(), q[:, 1].min(), q[:, 0].max(), q[:, 1].max()) for q in (c(s.X) for c in sheet.cameras)]
         fields = sheet.cut(picture, boxes, person)
     else:
         fields = sheet.cut(picture)
-    mark = hashlib.sha256(b''.join(f.tobytes() for f in fields)).hexdigest()
-    was = pickle.loads(known.read_bytes()) if known.exists() else None
-    looked = was[1] if isinstance(was, tuple) and was[0] == mark else None
-    if looked is None:
-        looked = [[a.astype(np.float16) for a in see.understand(NET, im, 0.5 if c.h > 600 else None)] for c, im in zip(sheet.cameras, fields)]
-        known.write_bytes(pickle.dumps((mark, looked)))
-    see.forget()
-    for c, name, im, (n, m) in zip(sheet.cameras, sheet.names, fields, looked):
-        out.append(View(name, c, im, m.astype(np.float32), see.to_world(n.astype(np.float32), c), share, sheet.only))
-    return out
+    looked = remembered(folder / 'seen.pkl', fields, lambda: see.read(NET, fields, 0.5 if sheet.cameras[0].h > 600 else None))
+    return [View(name, c, im, m.astype(np.float32), see.to_world(n.astype(np.float32), c), share, sheet.only) for c, name, im, (n, m) in zip(sheet.cameras, sheet.names, fields, looked)]
+
+
+def memory():
+    """how much of it is in use, for the log"""
+    try:
+        return f', {int(next(l for l in open("/proc/self/status") if l.startswith("VmRSS")).split()[1]) / 1e6:.1f} GB'
+    except (OSError, StopIteration):
+        return ''
 
 
 def shoot(work, sheet, text, guide, others=()):
@@ -80,7 +91,7 @@ def bare(s, p):
 def paint_all(s, work, who, texture=True):
     """photographs from all sides, one sheet after the other, each made over what the ones before have shown"""
     t0 = time.time()
-    clock = lambda: f'[{time.time() - t0:.0f} s]'
+    clock = lambda: f'[{time.time() - t0:.0f} s{memory()}]'
     first = s.first = s.X.copy()
     say('1. four sides')
     A = photos.body_sheet(s, 'sides', (0, 90, 180, 270), ('front', 'left', 'back', 'right'))
@@ -171,7 +182,7 @@ def soften(s, p, steps=1450, many=MANY):
     say('   parts: ' + ', '.join(f'{n} {(a.part == k).mean():.0%}' for k, n in enumerate(('clothes', 'face', 'hair', 'mouth', 'lid', 'hand', 'skin', 'shoes')) if (a.part == k).any()))
     tri = s.place[s.I]
     inside = (a.part[tri] == MOUTH).sum(1) >= 2
-    f, w, gap = scatter(s, a.wish, many - 700, only=~inside)
+    f, w, gap = scatter(s, a.wish, many - 750, only=~inside)
     t = tri[f]
     x = (s.X[t] * w[..., None]).sum(1)
     color, _ = p.at(t, w, face=f)
@@ -210,39 +221,49 @@ def discs(x, n, size, color, W, part, rough, alpha=0.95):
     return dict(x=x, S=S, alpha=np.full(len(x), alpha), color=np.clip(color, 0, 1), normal=n, rough=np.broadcast_to(rough, len(x)).astype(float), W=W, part=np.broadcast_to(part, len(x)).astype(int))
 
 
-def mouth(s, p, a, inside, many=520):
-    """what one sees when it opens: a dark hole behind the lips, the teeth of the library's head as a pale row in it"""
+def mouth(s, p, a, inside, flesh=460, teeth=80):
+    """What one sees when it opens: a dark hole behind the lips and two pale rows in it. No photo looked in there, so the bending may have left it crooked: it is the
+    mouth of the library's head as it was made, carried along with the lips."""
     from blobs import MOUTH, ROUGH, scatter
     if inside.sum() < 20:
         return []
-    J, ids = s.body.J, np.nonzero(inside)[0]
-    white = np.clip((s.texture(ids, np.full((len(ids), 3), 1 / 3))[:, :3].min(1) - 0.3) / 0.15, 0, 1)
-    wish = np.ones(len(s.X))
-    np.maximum.at(wish, s.place[s.I[ids]], 1 + 14 * white[:, None])  # teeth are small
-    f, w, gap = scatter(s, wish, many, only=inside)
-    t = s.place[s.I[f]]
-    # no photo looked in there, so the bending may have left teeth crooked: the library's own mouth, carried along with the lips
+    J, I, X, third = s.body.J, s.place[s.I], s.first, np.full((1, 3), 1 / 3)
     lip = (s.joints[J['lipTop']] + s.joints[J['lipBottom']]) / 2
-    ring = (a.name == 'head') & (np.linalg.norm(s.first - lip, axis=1) < 0.025) & (a.exposed > 0.1)
-    x, n = (s.first[t] * w[..., None]).sum(1) + (s.X - s.first)[ring].mean(0), unit((s.normals(s.first)[t] * w[..., None]).sum(1))
-    # upper and lower teeth touch: here every corner of a triangle keeps the joints it has of its own
-    W = np.zeros((len(f), len(J)), np.float32)
-    for c in range(3):
-        for k in range(4):
-            np.add.at(W, (np.arange(len(f)), s.V['J'][s.I[f][:, c], k]), (s.V['W'][s.I[f][:, c], k] * w[:, c]).astype(np.float32))
-    color = s.texture(f, w)[:, :3]
-    tooth = np.clip((color.min(1, keepdims=True) - 0.3) / 0.15, 0, 1)
-    # the library lets its lower teeth hang half on the skull: a row of teeth is one piece. The upper ones may show a little below the lip.
-    hard = tooth[:, 0] > 0.4
-    lower = hard & (W[:, J['jaw']] > 0.1)
-    W[hard] = np.eye(len(J))[J['head']]
-    W[lower] = 0.25 * np.eye(len(J))[J['head']] + 0.75 * np.eye(len(J))[J['jaw']]
-    x[hard & ~lower] += [0, -0.0025, 0.0005]
-    lips = np.median(p.color[(a.name == 'head') & (np.linalg.norm(s.X - s.joints[J['lipBottom']] - [0, 0.002, 0.004], axis=1) < 0.008) & (a.exposed > 0)], 0)
-    deep = np.clip((s.joints[J['lipTop']][2] - x[:, 2] - 0.004) / 0.03, 0, 1)[:, None] ** 0.6
-    flesh = np.nan_to_num(lips, nan=0.4) * [0.55, 0.42, 0.42] * (1 - deep) + np.array([0.09, 0.035, 0.032]) * deep
-    color = flesh * (1 - tooth) + np.array([0.60, 0.55, 0.48]) * (1 - 0.6 * deep) * tooth
-    return [discs(x, n, gap * 0.6, color, W, MOUTH, ROUGH[MOUTH])]
+    step = (s.X - X)[(a.name == 'head') & (np.linalg.norm(X - lip, axis=1) < 0.025) & (a.exposed > 0.1)].mean(0)
+    ids = np.nonzero(inside)[0]
+    hard = np.zeros(len(I), bool)
+    hard[ids] = s.texture(ids, np.repeat(third, len(ids), 0))[:, :3].min(1) > 0.42
+    turned_to = unit(np.cross(X[I[:, 1]] - X[I[:, 0]], X[I[:, 2]] - X[I[:, 0]]))
+    hangs = (np.isin(s.V['J'], [J['jaw']]) * s.V['W']).sum(1)[s.I].mean(1)
+    # the flesh
+    f, w, gap = scatter(s, np.ones(len(s.X)), flesh, only=inside & ~hard)
+    x, n = (X[I[f]] * w[..., None]).sum(1) + step + [0, 0, -0.0015], unit((s.normals(X)[I[f]] * w[..., None]).sum(1))
+    red = (a.name == 'head') & (np.linalg.norm(X - s.joints[J['lipBottom']], axis=1) < 0.012) & (a.exposed > 0.1)
+    lips = np.median(p.color[red], 0) if red.any() else np.array([0.55, 0.35, 0.33])
+    deep = np.clip((lip[2] + step[2] - x[:, 2] - 0.004) / 0.03, 0, 1)[:, None] ** 0.6
+    color = lips * [0.55, 0.42, 0.42] * (1 - deep) + np.array([0.09, 0.035, 0.032]) * deep
+    size = np.where(deep[:, 0] > 0.4, 0.65 * gap, np.minimum(0.6 * gap, 0.0024))
+    d, _ = cKDTree(s.X[(a.name == 'head') & (a.exposed > 0.1)]).query(x)
+    size, ok = np.minimum(size, 0.6 * d), d > 0.0025  # nothing may stick out through the skin
+    out = [discs(x[ok], n[ok], size[ok], color[ok], on_surface(s, a, f, w)[0][ok], MOUTH, ROUGH[MOUTH])]
+    # The teeth, spread evenly over what faces the lips. The library lets the lower ones hang half on the skull: here each row is one piece. The upper ones may show below the lip.
+    rng, bone = np.random.default_rng(5), np.eye(len(J))
+    for row, W, down in ((hangs <= 0.1, bone[J['head']], 0.0025), (hangs > 0.1, 0.25 * bone[J['head']] + 0.75 * bone[J['jaw']], 0)):
+        t = np.nonzero(hard & row & (turned_to[:, 2] > 0.15))[0]
+        if len(t) < 6:
+            continue
+        size = np.linalg.norm(np.cross(X[I[t, 1]] - X[I[t, 0]], X[I[t, 2]] - X[I[t, 0]]), axis=1)
+        t = rng.choice(t, 4000, p=size / size.sum())
+        w = rng.dirichlet(np.ones(3), 4000)
+        q = (X[I[t]] * w[..., None]).sum(1)
+        pick, far = [int(q[:, 2].argmax())], np.full(len(q), 9.0)
+        while len(pick) < teeth:  # always the place that is farthest from all chosen ones
+            far = np.minimum(far, np.linalg.norm(q - q[pick[-1]], axis=1))
+            pick.append(int(far.argmax()))
+        x = q[pick] + step + [0, -down, 0.0005]
+        back = np.clip((lip[2] + step[2] - x[:, 2] - 0.006) / 0.03, 0, 1)[:, None]
+        out.append(discs(x, unit(turned_to[t[pick]] + [0, 0, 0.5]), 0.62 * far.max() * 1.25, np.array([0.60, 0.55, 0.48]) * (1 - 0.7 * back), np.repeat(W[None], teeth, 0).astype(np.float32), MOUTH, ROUGH[MOUTH]))
+    return out
 
 
 def lids(s, p, a, many=26):
@@ -337,6 +358,7 @@ def again_blobs(id):
     f = HOME / 'work' / id / 'painted.pkl'
     if not f.exists():
         raise Missing(f'"{id}" has not been painted yet.\n  Fix: python tools/person/person.py {id}')
+    photos.take(say)
     s, p = pickle.loads(f.read_bytes())
     if not hasattr(s, 'first'):
         s.first = Surface(s.body, stand()).X
@@ -390,9 +412,13 @@ def make(what, id=None, body=None, note='', again=None):
     import blobs, look, pack  # now, so that nobody can change them half way
     people = library()
     index = json.loads((ROOT / 'library/index/people.json').read_text())
+    was = HOME / 'work' / what / 'who.json'
+    if what not in people and was.exists():  # made from a sentence before: the same once more
+        old = json.loads(was.read_text())
+        id, what, body, note = what, old['what'], body or old['body'], note or old['note']
     if what in index:
         if what not in people:
-            raise Missing(f'"{what}" stays a mesh: children, teenagers and creatures are not made this way.')
+            raise Missing(f'"{what}" stays as it is: children, teenagers and creatures are not made this way, and who was made from a sentence needs that sentence again.')
         id, base, dressed = id or what, body or what, body is None
         who = people[what]['about'].split('. ')[0].rstrip('.') + '.'  # what comes after are roles
     else:
@@ -409,6 +435,8 @@ def make(what, id=None, body=None, note='', again=None):
         raise Missing(f'"{id}" is no good name.\n  Fix: --id with small letters, digits and _: --id trucker_ann')
     work = HOME / 'work' / id
     work.mkdir(parents=True, exist_ok=True)
+    if not dressed:
+        (work / 'who.json').write_text(json.dumps(dict(what=what, body=base, note=note)))
     if again:
         steps = ('sides', 'corners', 'head', 'hand')
         if again not in steps:

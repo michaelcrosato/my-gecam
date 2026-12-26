@@ -13,7 +13,7 @@
 // followed by a tiny script that decodes it and removes the text. So the page shows progress while it loads, and never
 // holds all the text at once. Code, JSON, wasm and meshes are deflated; pictures and sound are stored as they are.
 // The game's own code is inside the pack too: no host, minifier or mail scanner finds any code or address to rewrite.
-import { deflateRawSync } from 'node:zlib';
+import { deflateRawSync, inflateRawSync } from 'node:zlib';
 import { createHash } from 'node:crypto';
 import { pageWords } from './page-words.mjs';
 
@@ -21,7 +21,11 @@ const PIECE = 3 * 1024 * 1024; // a multiple of 3, so every piece is whole base6
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const packed = /\.(avif|webp|png|jpe?g|gif|ktx2|opus|ogg|mp3|m4a|aac|webm|mp4|woff2|gz|br|zip)$/i;
 
-export function packHtml({ title = 'Game', main, files = {}, lang = 'en', background = '#000', color = '#ccc', messages = {}, head = '', lines = '' }) {
+/**
+ * The order in the head is 52in1's (catalogue.md, "The head"): charset, then its session client `client` before every other script and byte for byte as it was, then title and `tags`, and
+ * only then what else runs or styles: `lines` (the game's own texts as JSON, lines.mjs: the loader reads them already), `script`, the loader's style. `notice` is a comment that comes before all of it. head.mjs makes most of it.
+ */
+export function packHtml({ title = 'Game', main, files = {}, lang = 'en', background = '#000', color = '#ccc', messages = {}, notice = '', client = '', tags = '', script = '', lines = '' }) {
   if (typeof main !== 'string' || !main) throw new Error('packHtml: main must be the bundled game code as a string (esbuild --bundle --format=esm)');
   if (/^\s*import\s*[\w{*'"]/m.test(main.slice(0, 20000)) && /from\s*['"][^'"]+['"]/.test(main.slice(0, 20000))) throw new Error('packHtml: main still has import statements; bundle it first, one HTML file cannot load modules from beside itself');
   const index = [], parts = []; let at = 0;
@@ -36,7 +40,8 @@ export function packHtml({ title = 'Game', main, files = {}, lang = 'en', backgr
   const text = { loading: 'Loading', noGpu: 'This game needs WebGPU. Please open it in a current version of Chrome on a computer with a graphics card, or on a recent phone.', insecure: 'WebGPU works only on https pages or in a file on your computer. Please open the https address of this game.', damaged: 'This copy of the game is damaged. Please download it again.', failed: 'The game could not start.', ...messages };
   const config = JSON.stringify({ index, sums, size: all.length, piece: PIECE, text }).replace(/</g, '\\u003c');
   return [
-    `<!doctype html>\n<html lang="${esc(lang)}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>${esc(title)}</title>${head}${lines}`, // the list of lines before every script that runs: the loader reads it already
+    `<!doctype html>\n${notice}<html lang="${esc(lang)}"><head><meta charset="utf-8">\n`, client ? `<script>${client}</script>\n` : '',
+    `<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">\n<title>${esc(title)}</title>\n${tags}${lines}${script}`,
     `<style>html,body{margin:0;height:100%;background:${background};color:${color};overflow:hidden}#gc-load{position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:1em;padding:2em;text-align:center;font:18px/1.5 system-ui,sans-serif;white-space:pre-line}#gc-load i{display:block;width:min(60vw,16em);height:4px;background:#fff3}#gc-load b{display:block;height:100%;width:0;background:currentColor}</style></head><body>`,
     `<div id="gc-load" role="status"><span>${esc(text.loading)}</span><i><b></b></i></div>`,
     `<script>(${loader})(${config}, ${pageWords})</script>\n`,
@@ -45,12 +50,21 @@ export function packHtml({ title = 'Game', main, files = {}, lang = 'en', backgr
   ].join('');
 }
 
+/** The files of a packed page again, by name: for whoever has to look into one. */
+export function unpack(html) {
+  // What the loader was started with: from its first brace to the one that closes it, whatever comes after that.
+  const from = html.indexOf('({"index":') + 1; if (!from) throw new Error('unpack: this page was not made by packHtml'); let deep = 0, end = from; for (let quoted = false; end < html.length; end++) { const c = html[end]; if (quoted) { if (c === '\\') end++; else if (c === '"') quoted = false; } else if (c === '"') quoted = true; else if (c === '{' || c === '[') deep++; else if ((c === '}' || c === ']') && !--deep) break; }
+  const { index } = JSON.parse(html.slice(from, end + 1)), all = Buffer.concat([...html.matchAll(/<script type="text\/plain">([^<]*)<\/script>/g)].map((m) => Buffer.from(m[1], 'base64'))), out = new Map(); let at = 0;
+  for (const [name, stored, , how] of index) { const b = all.subarray(at, (at += stored)); out.set(name, how ? inflateRawSync(b) : b); }
+  return out;
+}
+
 // Runs in the browser, so it uses nothing from this file. Keep it small: it is the only readable code in the page.
 function loader({ index, sums, size, piece, text }, words) {
   let own = { say: (t) => t, dir: 'ltr' }; try { own = words(); } catch (e) { console.warn(e); } for (const k in text) text[k] = own.say(text[k]); // in the player's language, if the page has it
   const box = document.getElementById('gc-load'), files = new Map(), checks = [];
   let next = 0, at = 0, dead = false, file = 0;
-  const say = (message, detail) => { dead = true; box.style.display = ''; box.textContent = message + (detail ? '\n\n' + detail : ''); if (detail) console.error(message, detail); };
+  const say = (message, detail) => { if (globalThis.AIHub?.active) AIHub.fail(message); /* in a round of 52in1 the others need not wait for this one */ dead = true; box.style.display = ''; box.textContent = message + (detail ? '\n\n' + detail : ''); if (detail) console.error(message, detail); };
   box.dir = own.dir; box.querySelector('span').textContent = text.loading;
   for (const [name, stored, raw, how] of index) files.set(name, { name, stored, raw, how, fill: 0, data: null });
   const list = [...files.values()];

@@ -108,7 +108,18 @@ export const OWN: Readonly<Record<string, readonly OwnLine[]>> = {
     ['engine.hud.hold_touch', 'Hold: {what}', 'On a button of a phone that has to be held down.', 34],
     ['engine.hud.click', 'Click to look around', 'Beside the picture of a mouse: the mouse looks around only after a click.', 34],
     ['action.pause', 'Pause', 'Name of a button in the list of controls.', 14],
-    ['dev.made_with', 'Made with gecam and three.js', 'Last line of the credits. gecam and three.js are names.'],
+    ['dev.made_with', 'Made with gecam (Apache 2.0) and three.js (MIT)', 'Last line of the credits. gecam and three.js are names, Apache 2.0 and MIT the licences they are under.'],
+  ],
+  /** A game that is opened by 52in1 for a round. Any game can be. */
+  round: [
+    ['engine.round.waiting', 'Waiting for the others', 'Last line of the results in a game that several people play at the same time: they are still at it.', 34],
+    ['engine.count.points', 'points', 'What is counted, behind a number on a scoreboard: "120 points".', 24],
+    ['engine.count.seconds', 'seconds', 'What is counted, behind a number on a scoreboard: how long somebody has held out.', 24],
+    ['engine.count.metres', 'metres', 'What is counted, behind a number on a scoreboard: how far somebody has got.', 24],
+    ['engine.count.kilometres', 'kilometres', 'What is counted, behind a number on a scoreboard: how far somebody has got.', 24],
+  ],
+  challenge: [
+    ['engine.round.result', '{score} of {target} {label}', 'Result of a short challenge: so many of so many, and what is counted, "3 of 5 cars".', 28],
   ],
   'style:tape': [
     ['engine.tape.grade', 'High grade', 'Printed on the label of a video cassette: its quality.', 16],
