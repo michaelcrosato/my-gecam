@@ -64,7 +64,7 @@ export function controlsOf(spec: Played, asked: readonly string[] | null, most: 
   return out || (watched(spec.controls) ? 'Esc or Options to pause' : 'gamepad to play');
 }
 
-/** Keys that only the second half of a keyboard uses. They are no keycaps of 52in1's cards and stand there as words. */
+/** Keys that only the second half of a keyboard uses. 52in1 has no keycaps for them: between others they stand as words. */
 const RIGHT: Record<string, string> = { ShiftRight: 'R Shift', Period: 'period', Comma: 'comma', Slash: 'slash' };
 /** On foot the second one at a keyboard needs more than the arrows: the keys for whatever the card names, in its order. */
 function secondKeys(spec: Played, asked: readonly string[] | null): string[] {
@@ -75,7 +75,7 @@ function secondKeys(spec: Played, asked: readonly string[] | null): string[] {
 function othersOf(spec: Played, asked: readonly string[] | null, ways: readonly Way[]): string[] {
   const here = ways.filter(isLocal), most = Math.max(0, ...here.map((w) => w.max)), keys = here.some((w) => sharesKeys(spec.controls, w.where === 'same-screen')); if (!most) return [''];
   if (!keys) return [`gamepad to play as player${most > 2 ? `s 2 to ${most}` : ' 2'}`]; const rest = most > 2 ? `; gamepad to play as player${most > 3 ? `s 3 to ${most}` : ' 3'}` : '', more = secondKeys(spec, asked), his = ['arrows', ...more].join(', ');
-  return [...(more.length ? [`player 2: ${his}, or gamepad${rest}`, `player 2: ${his}, gamepad${rest}`] : []), `arrows or gamepad to play as player 2${rest}`];
+  return [...(more.length ? [`${his} or gamepad for player 2${rest}`] : []), `arrows or gamepad to play as player 2${rest}`]; // the keys first, or 52in1 draws none of them
 }
 
 /** As many controls of a list as fit into so many letters. */
