@@ -464,7 +464,11 @@ class Atlas:
         close = np.choose(part, [1.0, 3.2, 2.0, 0, 0, 3.2, 2.0, 1.1])
         high = s.X[:, 1] / b.info['height']  # chest and shoulders fill the picture, trousers seldom do
         close = close * np.interp(high, [0.1, 0.45, 0.56, 0.75, 1], [0.7, 0.75, 1.15, 1.5, 1.2])
-        self.wish = close * (0.35 + 0.65 * self.fine) * np.clip(0.12 + self.ever / 0.06, 0.12, 1)
+        # Everybody looks at the face first: smooth as it is, it is never plain. Long hair is fine all over and would take what the lips need.
+        fine = np.where(part == FACE, np.maximum(self.fine, 0.85), np.where(part == HAIR, np.minimum(self.fine, 1.6), self.fine))
+        self.wish = close * (0.35 + 0.65 * fine) * np.clip(0.12 + self.ever / 0.06, 0.12, 1)
+        lip = np.linalg.norm((s.X - (s.joints[J['lipTop']] + s.joints[J['lipBottom']]) / 2) / [1.3, 1, 1.5], axis=1)
+        self.wish *= 1 + 1.3 * np.clip((0.028 - lip) / 0.01, 0, 1) * (part == FACE)  # lips stretch when they speak
         eyes = np.min([np.linalg.norm((s.X - s.joints[J[k]]) / [1.3, 1, 1.5], axis=1) for k in ('leftEye', 'rightEye')], 0)
         self.wish *= 1 + 1.5 * np.clip((0.024 - eyes) / 0.008, 0, 1) * (self.name != 'cloth')  # everybody looks at the eyes
         self.dense = np.clip(self.tear, 1, 2.5)  # so many more blobs, of the size they have elsewhere

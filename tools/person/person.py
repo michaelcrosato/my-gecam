@@ -32,7 +32,7 @@ import see
 from adults import Missing
 from body import Body, Camera, Surface, drawn, stand, unit
 from paint import begin, light, strange, unveiled
-from shape import View, cavity, fit, hold, steady
+from shape import View, carry, cavity, fit, hold, steady
 
 
 def say(*a):
@@ -264,16 +264,20 @@ def mouth(s, p, a, inside, flesh=460, teeth=80):
     open_ = moved(s, SPEAKING, a.W)[0] @ upright[:3, :3].T + upright[:3, 3]
     face = s.seen(front, open_)[0]
     lips_ = s.seen(front, open_, only=~inside)[2]
-    lips_ = cv2.erode(np.where(np.isfinite(lips_), lips_, 99).astype(np.float32), np.ones((9, 9), np.uint8))
+    near = np.isfinite(lips_) & (lips_ < front.eye[2] - lip[2] - step[2] + 0.05)  # through the open mouth one sees the collar behind the head
+    lips_ = cv2.erode(np.where(near, lips_, 99).astype(np.float32), np.ones((9, 9), np.uint8))
 
-    def behind(x, W):
-        """whether it lies behind the skin with the mouth open as well"""
+    def behind(x, W, slope=0.7):
+        """whether it lies behind the skin with the mouth open as well, and can be seen through it at all: the deeper, the farther aside. Whatever else lay there would shine through the skin"""
+        deep = lip[2] + step[2] - x[:, 2]
         A, B = (np.einsum('nj,jab->nab', W, M[:, :3]) for M in (s.toT, wide))
         x = np.einsum('nab,nb->na', np.linalg.inv(A[:, :, :3]), x - A[:, :, 3])
         x = (np.einsum('nab,nb->na', B[:, :, :3], x) + B[:, :, 3]) @ upright[:3, :3].T + upright[:3, 3]
-        d = lips_[tuple(np.clip(front(x)[:, k].astype(int), 0, m - 1) for k, m in ((1, front.h), (0, front.w)))]
-        return (d > 90) | (front.eye[2] - x[:, 2] > d + 0.0015)
-    hole = ((face >= 0) & inside[face])[:, front.w // 2 - 32:front.w // 2 + 33]
+        at = tuple(np.clip(front(x)[:, k].astype(int), 0, m - 1) for k, m in ((1, front.h), (0, front.w)))
+        return ((lips_[at] > 90) | (front.eye[2] - x[:, 2] > lips_[at] + 0.0015)) & (away[at] < 0.0012 + slope * np.maximum(deep - 0.004, 0))
+    hole = (face >= 0) & inside[face]
+    away = cv2.distanceTransform((~hole).astype(np.uint8), cv2.DIST_L2, 5) / 4000 if hole.any() else np.full(hole.shape, 9.0)  # metres from the open mouth
+    hole = hole[:, front.w // 2 - 32:front.w // 2 + 33]
     hole = hole[:, hole.any(0)]
     edge = front.eye[1] + (front.h / 2 - np.median(hole.argmax(0))) / 4000 if hole.shape[1] > 20 else None
     ids = np.nonzero(inside)[0]
@@ -325,7 +329,9 @@ def mouth(s, p, a, inside, flesh=460, teeth=80):
         x = q[pick] + step + [0, up, 0.0005]
         x[:, 2] = np.minimum(x[:, 2], skin(x) - 0.003)  # whatever lips the photo gave him, they lie before the teeth
         back = np.clip((lip[2] + step[2] - x[:, 2] - 0.006) / 0.03, 0, 1)[:, None]
-        out.append(discs(x, unit(turned_to[t[pick]] + [0, 0, 0.5]), 0.62 * far.max() * 1.25, np.array([0.65, 0.58, 0.49]) * (1 - 0.7 * back), np.repeat(W[None], teeth, 0).astype(np.float32), MOUTH, ROUGH[MOUTH]))
+        size, W = 0.62 * far.max() * 1.25, np.repeat(W[None], teeth, 0).astype(np.float32)
+        ok = behind(x + [0, -0.6 * size if up is lift else 0, 0], W, 0)  # what the lip covers would only shine through it
+        out.append(discs(x[ok], unit(turned_to[t[pick]] + [0, 0, 0.5])[ok], size, (np.array([0.65, 0.58, 0.49]) * (1 - 0.7 * back))[ok], W[ok], MOUTH, ROUGH[MOUTH]))
     return out
 
 
@@ -337,9 +343,10 @@ def lids(s, p, a, many=26, skin=150):
     if 'eyes' not in s.names:
         return out
     front = Camera(0, 900, 400, 5000, middle=(s.joints[J['leftEye']] + s.joints[J['rightEye']]) / 2 + [0, 0, 0.03])
-    face, bary, _ = s.seen(front)
+    bare_ = np.isin(np.array(s.names)[s.V['part'][s.I[:, 0]]], ('head', 'eyes'))  # as if no strand of hair and no glasses hung before the eyes
+    face, bary, _ = s.seen(front, only=bare_)
     name = np.array([*s.names, ''])[np.where(face >= 0, s.V['part'][s.I[face, 0]], -1)]
-    look, up = p.picture(front)[0], s.normals()
+    look, up = p.picture(front, only=bare_)[0], s.normals()
     for side in ('left', 'right'):
         ball = (name == 'eyes') & (a.W[s.place[s.I[face, 0]], J[side + 'Eye']] > 0.5)
         cols = np.nonzero(ball.sum(0) > 6)[0]
@@ -367,10 +374,10 @@ def shaded(s, p, a, side, many):
     J, t, X = s.body.J, s.place[s.I], s.X
     down, eye = a.W[:, J[side + 'LidTop']], s.joints[J[side + 'Eye']]
     head = a.name == 'head'
-    strip = np.nonzero((down[t].min(1) > 0.03) & head[t].all(1) & (np.abs(X[t[:, 0]] - eye).max(1) < 0.03))[0]
+    strip = np.nonzero((down[t].max(1) > 0.3) & head[t].all(1) & (np.abs(X[t[:, 0]] - eye).max(1) < 0.03))[0]
     away = np.linalg.norm((X - eye)[:, :2], axis=1)
-    beside = head & (down < 0.02) & (away > 0.013) & (away < 0.028) & (X[:, 1] < eye[1] + 0.003) & (np.abs(X[:, 2] - eye[2]) < 0.035) & (a.exposed > 0.2)
-    if len(strip) < 8 or beside.sum() < 12:
+    beside = head & (down < 0.02) & (away > 0.013) & (away < 0.028) & (X[:, 1] < eye[1] + 0.003) & (np.abs(X[:, 2] - eye[2]) < 0.05) & (a.exposed > 0.2)
+    if len(strip) < 4 or beside.sum() < 6:
         return []
     c = p.color[beside]
     tone = np.median(c[c.mean(1) >= np.median(c.mean(1))], 0)  # the brighter half of the skin around it
@@ -462,13 +469,25 @@ def faithful(s, p):
     low = np.full(piece.max() + 1, 9.0)
     np.minimum.at(low, piece, s.X[:, 1])
     hat = (part == 'head') & (low[piece] > s.joints[J['browMiddle']][1] - 0.06)  # a cap is a piece of its own on the head
-    for on in (kit, hat, *(np.isin(part, ('cloth', 'gear', 'skin')) & (code == c) for c in (1, 2, 3))):
+    cloth = part == 'cloth'
+    lost, sure = np.nonzero(cloth & (code == 0))[0], np.nonzero(cloth & (code > 0))[0]
+    if len(lost) and len(sure):  # what lies beside marked cloth of the same colour is the same cloth; a tie is not
+        beside = sure[cKDTree(s.X[sure]).query(s.X[lost])[1]]
+        same = np.abs(p.lib[lost] - p.lib[beside]).max(1) < 0.15
+        code[lost[same]] = code[beside[same]]
+    plain = cloth & (code == 0) if not len(sure) else np.zeros(len(s.X), bool)  # some bodies have their clothes without any mark
+    for on in (kit, hat, plain, *(np.isin(part, ('cloth', 'gear', 'skin')) & (code == c) for c in (1, 2, 3))):
         seen = on & (p.known > 0.5)
         if seen.sum() > 300:
             a, b = old[seen].mean(0), new[seen].mean(0)
             f = np.clip(((a + 0.006) / (b + 0.006)) ** 0.7, 0.66, 1.3)
-            k[on] = f / max(1, (f * b @ [0.2126, 0.7152, 0.0722]) / (b @ [0.2126, 0.7152, 0.0722]))
-    say('   light times: ' + ', '.join(f'{n} {np.round(k[m][0], 2)}' for n, m in (('face', part == 'head'), ('kit', kit), ('hat', hat), ('top', code == 1), ('trousers', code == 2), ('shoes', code == 3)) if m.any() and (k[m][0] != 1).any()))
+            dim = (f * b @ [0.2126, 0.7152, 0.0722]) / (b @ [0.2126, 0.7152, 0.0722])
+            pale = lambda c: 1 - c.min(-1) / np.maximum(c.max(-1), 1e-3)
+            hue, some = np.where(on, np.clip(pale(new + 0.01) / max(pale(b + 0.01), 0.05), 0, 1), 0), on.astype(float)  # white stripes on a red jacket stay white
+            for _ in range(5):  # softly, or the cloth gets stains
+                hue, some = p.beside @ hue, p.beside @ some
+            k[on] = min(dim, 1) * (f / dim) ** (hue / np.maximum(some, 1e-6))[on][:, None]
+    say('   light times: ' + ', '.join(f'{n} {np.round(np.median(k[m], 0), 2)}' for n, m in (('face', part == 'head'), ('kit', kit), ('hat', hat), ('cloth', plain), ('top', code == 1), ('trousers', code == 2), ('shoes', code == 3)) if m.any() and (np.median(k[m], 0) != 1).any()))
     return k
 
 
@@ -500,6 +519,7 @@ def again_blobs(id):
     inner = cavity(s, s.first)
     if not hasattr(s, 'inner') or not np.array_equal(inner[0], s.inner[0]):  # what belongs to the inside of the mouth is found better now than when this one was painted
         s.inner = inner
+        carry(s, s.first)
         p.__setstate__({'s': s, 'views': p.views, 'texture': p.texture})
     finish(id, s, p, {'id': id})
 
