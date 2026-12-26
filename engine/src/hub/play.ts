@@ -51,7 +51,7 @@ export class RoundPlay implements Hooks {
     // A page that nobody sees gets no refreshes, and timers there run once a second: the world goes on all the same, and what comes in from others wakes it as well.
     this.timer = setInterval(() => { this.round.tick(); this.woken(); }, 200);
   }
-  woken(): void { if (this.on && performance.now() - this.s.turned > 150) this.s.turn(performance.now(), false); }
+  woken(): void { if (this.round.now >= 0 && performance.now() - this.s.turned > 150) this.s.turn(performance.now(), false); }
 
   /** The world stands and no picture was taken yet: the others come into it. */
   cast(g: GameRun, state: unknown): void { this.world?.begin(g, state); if (this.round.mode === 'ghost' && this.round.players.length > 1) this.ghosts = new Ghosts(g, this.round); }
@@ -119,7 +119,7 @@ export class RoundPlay implements Hooks {
     this.s.screens?.done?.();
   }
   /** The game has broken down, or the graphics card is gone. What the player had counts; before the start nobody waits for him. */
-  broke(e: unknown): void { if (this.round.outcome) return; if (this.round.playing) this.round.result(this.final()); else this.round.fail(e); }
+  broke(e: unknown): void { if (this.round.outcome) return; if (this.round.playing && !this.world) this.round.result(this.final()); else this.round.fail(e); } // one world for several: without its host there is none, and whoever is only told has left it
 }
 
 const nameOf = (p: { name?: string }): string => String(p.name ?? '').slice(0, 24);
