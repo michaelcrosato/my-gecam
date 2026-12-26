@@ -89,7 +89,9 @@ sharp through a long zoom.
 
 Two questions sound alike and have different answers. `g.world.sees(a, b)` asks what is **solid** (bullets, minds, footing).
 `g.engine.clear(a, b)` asks what is **drawn**, exact to the triangle, by walking the ray tracer's own trees in main memory; cameras that
-look for a place use it, because a noise barrier or a tower block beside a road need not be solid. It is null on phones.
+look for a place use it, because a noise barrier or a tower block beside a road need not be solid. It is null on phones. It knows what stood there when the
+world had been built, and leaves out what has moved or gone since: moving things are asked of `g.world`. So the answer never depends on whether a picture has
+been drawn, and a run goes the same way unwatched, filmed at three moments or at thirty. Whatever a game's rules can read is worked out in the steps.
 
 A `View` owns everything one camera needs (G-buffer, light history, recorder), so inset pictures, monitors in a control room and
 a second cameraman are just more views.
