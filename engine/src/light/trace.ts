@@ -125,7 +125,8 @@ fn shadeMaterial(s: Surface, v: vec3f, ls: LightSample) -> Shaded {
   if ((m.flags & M_SKIN) != 0u) { nl = (raw + vec3f(0.18, 0.1, 0.07)) / vec3f(1.392, 1.21, 1.145); }
   if (fuzzy) { nl = vec3f((raw + 0.15) / 1.3225); }
   o.diff = E * nl / PI;
-  let share = lampShare(s.rough); if (share > 0.0) { o.spec = ggx(s.n, v, ls.dir, s.rough, f0Of(s)) * E * raw * share; }
+  // What one leaf mirrors its neighbours swallow, and cloth is matt. As if it were one smooth sheet, a picture of needles would shine grey all over: their own colour is no brighter than that.
+  let share = lampShare(s.rough) * (1.0 - 0.88 * smoothstep(0.3, 0.48, m.thin)); if (share > 0.0) { o.spec = ggx(s.n, v, ls.dir, s.rough, f0Of(s)) * E * raw * share; }
   if (m.sheen > 0.0) { let nh = dot(s.n, normalize(v + ls.dir)); let nv = max(dot(s.n, v), 0.0); o.spec += E * sqrt(s.albedo) * (raw * m.sheen * 0.057 * (1.0 - nh * nh) / max(raw + nv - raw * nv, 0.1)); } // fibres that stand up from the cloth: Conty and Kulla 2017 for a roughness of a half
   if (m.retro > 0.0) { // back towards the lamp. Prisms, smooth as plastic: the closer one is, the further the lamp seems beside the lens, and that makes up for its strength: as bright near as far. Glass beads in rough paint and foil: also a few degrees beside it
     let a = acos(clamp(dot(v, ls.dir), -1.0, 1.0)) * 57.3;

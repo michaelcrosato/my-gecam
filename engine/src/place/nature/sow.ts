@@ -13,7 +13,7 @@ import { FELLED } from './strips.ts';
 import type { Terrain } from './terrain.ts';
 import { shapeTree, type Tree } from './trees.ts';
 
-const { Fn, attribute, storage, instanceIndex, positionGeometry, positionPrevious, cameraPosition, cross, normalize, vec2, vec3, vec4, float, int, varying, texture, mix, clamp, asin, floor, smoothstep, transformNormalToView, uv: uvOf } = TSL as any;
+const { Fn, attribute, storage, instanceIndex, positionGeometry, positionPrevious, cameraPosition, cross, normalize, vec2, vec3, vec4, float, int, varying, texture, mix, clamp, asin, floor, fract, smoothstep, transformNormalToView, uv: uvOf } = TSL as any;
 const uv = uvOf();
 
 export const STEP = 5.6; // metres between places where a tree may stand
@@ -205,13 +205,14 @@ const BAND = array<vec4f, 3>(${RINGS.map((q) => `vec4f(${q.map((v) => v.toFixed(
     const middle = a.xyz.add(vec3(0, frame.z.mul(a.w), 0)), back = normalize(cameraPosition.sub(middle)).toVar(), right = normalize(cross(vec3(0, 1, 0), back).add(vec3(1e-5, 0, 0))).toVar(), up = cross(back, right).toVar();
     m.positionNode = Fn(() => { const p = middle.add(right.mul(positionGeometry.x).mul(frame.x).mul(a.w)).add(up.mul(positionGeometry.y).mul(frame.y).mul(a.w)); positionPrevious.assign(p); return p; })();
     const flip = varying(b.y.sub(3.14159).sign()), look = seenFrom(this.pictures, varying(back), varying(right), varying(up), flip, varying(b.x), positionGeometry.xy.toVarying()), c = look.color, world = look.world, foot = varying(a.xyz), air = terrain.distance(foot), high = positionGeometry.y.toVarying();
-    const white = smoothstep(0.05, 0.6, world.y).mul(clamp(weather.snow.add(smoothstep(-60, 120, foot.y.sub(terrain.snowline)).mul(0.7)), 0, 1));
+    // Above the snow line a conifer has shed most of it and is darker than the ground it stands on, some more than others; white all over they are only while it snows.
+    const white = smoothstep(0.05, 0.6, world.y).mul(clamp(weather.snow.add(smoothstep(-60, 120, foot.y.sub(terrain.snowline)).mul(varying(fract(b.y.mul(3.7))).mul(0.26).add(0.04))), 0, 1));
     m.colorNode = vec4(mix(c.rgb.mul(varying(b.z)).mul(high.mul(0.2).add(0.62)), vec3(0.78, 0.81, 0.86), white.mul(0.8)).mul(air.through), 1);
     m.opacityNode = thinning(c.a.mul(1.25), uv.mul(vec2(PW, PH)), 0.4);
     m.maskNode = blendMask(varying(b.w));
     m.emissiveNode = air.glow;
     m.normalNode = transformNormalToView(world);
-    m.userData.surface = { thin: 0.35 }; m.userData.cover = 0.6;
+    m.userData.surface = { thin: 0.5 }; m.userData.cover = 0.6;
     return m;
   }
   step(dt: number): void { this.flora.step(dt); }

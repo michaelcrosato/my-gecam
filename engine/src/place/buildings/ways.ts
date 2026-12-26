@@ -79,8 +79,8 @@ export class Ways {
   }
 
   /** Looks at what is really solid in a room: once when it is built, and again when the game has put something into it. */
-  learn(b: Building, room: number): void {
-    const space = b.spaces?.[room], solids = (this.w as any).solids as { box: { min: Vector3; max: Vector3 } }[], old = space ? this.learned.get(space) : undefined;
+  learn(b: Building, room: number, anew = false): void {
+    const space = b.spaces?.[room], solids = (this.w as any).solids as { box: { min: Vector3; max: Vector3 } }[], old = space && !anew ? this.learned.get(space) : undefined;
     if (!space || old === solids.length) return;
     const y = b.plan.levels[b.plan.rooms[room].level].y, A = b.root.localToWorld(new Vector3(space.x0, y, space.z0)), B = b.root.localToWorld(new Vector3(space.x1, y + 2, space.z1)), lo = new Vector3().copy(A).min(B), hi = new Vector3().copy(A).max(B);
     if (old !== undefined && solids.length > old && !solids.slice(old).some(({ box: k }) => k.min.x < hi.x && k.max.x > lo.x && k.min.y < hi.y && k.max.y > lo.y + 0.3 && k.min.z < hi.z && k.max.z > lo.z)) { this.learned.set(space, solids.length); return; }
