@@ -446,7 +446,7 @@ export class Engine {
 
   /** Empties the world for a new run. Loaded library things stay loaded. `off` says when nobody wants that one any more. */
   reset(seed: number, off: Off = null): void {
-    this.off = off;
+    this.off = off; for (const x of this.coming.splice(0)) x.done(); // whoever was still expected in the old world has nobody to wait for him
     for (const s of [...this.systems.values()].reverse()) s.end?.();
     this.systems.clear();
     this.scripts.clear();

@@ -273,7 +273,7 @@ export class GameScreens implements Screens {
   private held: (() => void) | null = null;
   /** The next scene is built behind the card and stands there, like a tape in pause, until the card goes. */
   private async build(): Promise<void> {
-    this.building = true; this.held = null; this.reel.want = this.reel.next(); if (this.bare !== null) this.veil.classList.add('on'); const stands = await this.s.fadeTo(() => this.s.begin(true)); this.building = false; if (stands === false) return; if (this.bare !== null) { this.lift(true); return; } // the player has not waited for it
+    this.building = true; this.held = null; this.reel.want = this.reel.next(); if (this.bare !== null) this.veil.classList.add('on'); const stands = await this.s.fadeTo(() => this.s.begin(true)); this.building = false; if (this.bare !== null && stands !== false) this.lift(true); if (this.bare !== null || stands === false) return; // the player has not waited for it: he is in his own run
     if (this.phase !== 'title' || this.busy) return; const e = this.s.engine, was = e.still; e.still = () => undefined; if (!this.turns.away) this.sign('PAUSE ❚'); this.held = () => { this.held = null; if (this.s.engine === e && !this.busy) e.still = was; };
   }
   /** `window.attract.play`: this scene now, from whatever screen, the same every time. Answers when it is over, or when somebody has asked for another one, also while its world is still being built. */
