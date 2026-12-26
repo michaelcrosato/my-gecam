@@ -12,6 +12,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { bundle } from '../tools/lib/bundle.mjs';
 import { launch } from '../tools/lib/chrome.mjs';
 import { fileOf, LIBRARY, loadIndex, mentioned, withNeeds } from '../tools/lib/library.mjs';
+import { tagOf, wordsOf } from '../tools/lib/lines.mjs';
 import { takeSlot } from '../tools/lib/queue.mjs';
 import { serve } from '../tools/lib/serve.mjs';
 
@@ -29,17 +30,18 @@ const BRAKE = `{const hold=()=>{const t=performance.now();while(performance.now(
 const BLIND = `if(!/pictures=yes/.test(location.search)){let s;GPUDevice.prototype.createComputePipelineAsync=()=>new Promise(()=>{});Object.defineProperty(globalThis,'__gecamSession',{configurable:true,get:()=>s,set(v){s=v;v.wantsClip=false;const e=v.engine,w=e.view;w.record=(_,at,turn,dt,t,rand)=>{w.settings=w.electronics.update(dt,undefined,0,rand);w.aim(at,turn,w.settings.fov);w.index++;return{settled:Promise.resolve()}};e.show=()=>{};e.warmUp=async()=>{for(let i=0;i<3;i++)await e.draw()}}})}`;
 
 export const SHAPES = { tv: { width: 1280, height: 720 }, flat: { width: 844, height: 390, mobile: true, touch: true }, tall: { width: 390, height: 844, mobile: true, touch: true }, old: { width: 1024, height: 768 }, small: { width: 800, height: 600 }, wide: { width: 2560, height: 1080 }, half: { width: 800, height: 900 }, strip: { width: 1024, height: 384 }, se: { width: 667, height: 375, mobile: true, touch: true }, mini: { width: 360, height: 640, mobile: true, touch: true } };
-/** The pages of a game as a finished one, with a stand-in for the pack. Call it once at the top of a test file; it hands out pages with the player's hands on them. */
-export function pagesOf(dir: string, first: Record<string, string> = {}) {
+type Lines = { lines: Record<string, any>; notes: Record<string, string>; max: Record<string, number>; names: string[] };
+/** The pages of a game as a finished one, with a stand-in for the pack. Call it once at the top of a test file; it hands out pages with the player's hands on them. `words`: more for the list of its lines; what it returns stands behind that list in the head. */
+export function pagesOf(dir: string, first: Record<string, string> = {}, words?: (list: Lines, query: URLSearchParams) => string) {
   let browser: any, server: any, free: () => void;
   before(async () => {
     free = await takeSlot();
-    const all = loadIndex(dir), items = Object.fromEntries([...withNeeds(mentioned(dir, all), all)].map((i: any) => [i, (all as any)[i]])), { code } = await bundle(dir);
+    const all = loadIndex(dir), items = Object.fromEntries([...withNeeds(mentioned(dir, all), all)].map((i: any) => [i, (all as any)[i]])), { code } = await bundle(dir), { block } = (await wordsOf(dir)) as { block: Lines };
     // The page of a finished game, with a stand-in for the pack that asks this server.
-    const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><style>html,body{margin:0;height:100%;background:#000;overflow:hidden}</style></head><body><script>${CLEAN}${blind ? BLIND : ''}${lag ? BRAKE : ''}globalThis.gcPack={names:[],bytes:async(n)=>new Uint8Array(await(await fetch('/pack/'+n)).arrayBuffer()),ready(){}}</script><script type="module" src="/game.js"></script></body></html>`;
+    const page = (query: URLSearchParams): string => { const more = words?.(block, query) ?? '', list = tagOf(block); return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><style>html,body{margin:0;height:100%;background:#000;overflow:hidden}</style>${list}${more}</head><body><script>${CLEAN}${blind ? BLIND : ''}${lag ? BRAKE : ''}globalThis.gcPack={names:[],bytes:async(n)=>new Uint8Array(await(await fetch('/pack/'+n)).arrayBuffer()),ready(){}}</script><script type="module" src="/game.js"></script></body></html>`; };
     server = await serve(LIBRARY, { handler: async (_q: any, r: any, url: URL) => {
       const p = decodeURIComponent(url.pathname), send = (type: string, body: any) => { r.writeHead(200, { 'content-type': type, 'cache-control': 'no-store' }).end(body); return true; };
-      if (p === '/') return send('text/html; charset=utf-8', html); if (p === '/game.js') return send('text/javascript; charset=utf-8', code); if (p === '/pack/library.json') return send('application/json', JSON.stringify(items));
+      if (p === '/') return send('text/html; charset=utf-8', page(url.searchParams)); if (p === '/game.js') return send('text/javascript; charset=utf-8', code); if (p === '/pack/library.json') return send('application/json', JSON.stringify(items));
       if (!p.startsWith('/pack/lib/')) return false;
       for (let tries = 0; tries < 40; tries++) try { return send('application/octet-stream', fs.readFileSync(fileOf(p.slice(10), dir))); } catch { await wait(250); } // the library may be written anew at this very moment
       return false;

@@ -18,23 +18,23 @@ function explain(e, dir, where) {
   return [head, ...(own.length ? own : /Fix:/.test(head) ? [] : ours).slice(0, 5)].join('\n');
 }
 export class Stage {
-  /** `whole`: the picture as a player's window of this size shows it. Without it the tape shows where its lines end, as in all pictures that were made before. */
-  static async open(dir, { gpu, width = 960, height = 720, whole = false, quality, seed = null, modest = false, page = false, mobile = false, args = {}, together = null, keys = false } = {}) {
+  /** `lang`: one of the three test languages, as the address of a page names them. `whole`: the picture as a player's window of this size shows it. Without it the tape shows where its lines end, as in all pictures that were made before. */
+  static async open(dir, { gpu, width = 960, height = 720, whole = false, quality, seed = null, modest = false, page = false, mobile = false, args = {}, together = null, keys = false, lang = null } = {}) {
     const s = new Stage(); s.dir = path.resolve(dir); s.size = [width, height]; s.free = await takeSlot();
     // A crowded graphics card is somebody else's doing and passes: wait for it instead of failing.
     for (let tries = 0; ; tries++) {
-      try { return await s.#open({ gpu, width, height, whole, quality, seed, modest, page, mobile, args, together, keys }); } catch (e) {
+      try { return await s.#open({ gpu, width, height, whole, quality, seed, modest, page, mobile, args, together, keys, lang }); } catch (e) {
         if (tries >= 20 || !/no memory left|vkCreateDevice|requestDevice/.test(String(e.message))) { s.free(); throw e; }
         if (!tries) console.log('(the graphics card is full: waiting for other programs to finish)');
         s.browser = s.server = s.page = undefined; await new Promise((r) => setTimeout(r, 15000));
       }
     }
   }
-  async #open({ gpu, width, height, whole, quality, seed, modest, page, mobile, args, together, keys }) {
-    const s = this;
+  async #open({ gpu, width, height, whole, quality, seed, modest, page, mobile, args, together, keys, lang }) {
+    const s = this; let lines = ''; try { const { tagOf, wordsOf } = await import('./lines.mjs'); s.words = await wordsOf(s.dir); lines = tagOf(s.words.block); } catch (e) { console.log(`(the list of its words could not be made: ${String(e.message).split('\n')[0]})`); } // the same list as in the finished page
     const items = (s.items = loadIndex(s.dir)), { code } = await bundle(s.dir), preload = [...withNeeds(mentioned(s.dir, items), items)];
     s.where = sourceMapper(code, ROOT); s.packed = new Set(preload);
-    const html = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><style>html,body{margin:0;height:100%;background:#000;overflow:hidden}</style><script>${page ? `globalThis.gcPack={names:[],bytes:async(n)=>{const r=await fetch(n==='library.json'?'/library/needed.json':'/library/'+n.slice(4));if(!r.ok)throw new Error(n+': '+r.status);return new Uint8Array(await r.arrayBuffer())}}` : `globalThis.__gecamTools=${JSON.stringify({ library: '/library/', preload, quality, modest, args, together, keys, whole })}`}</script><script type="module" src="/game.js"></script>`;
+    const html = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><style>html,body{margin:0;height:100%;background:#000;overflow:hidden}</style>${lines}<script>${page ? `globalThis.gcPack={names:[],bytes:async(n)=>{const r=await fetch(n==='library.json'?'/library/needed.json':'/library/'+n.slice(4));if(!r.ok)throw new Error(n+': '+r.status);return new Uint8Array(await r.arrayBuffer())}}` : `globalThis.__gecamTools=${JSON.stringify({ library: '/library/', preload, quality, modest, args, together, keys, whole })}`}</script><script type="module" src="/game.js"></script>`;
     s.server = await serve(LIBRARY, { handler: async (q, r, url) => {
       const p = decodeURIComponent(url.pathname), send = (type, body) => { r.writeHead(200, { 'content-type': type, 'cache-control': 'no-store' }).end(body); return true; };
       if (p === '/') return send('text/html; charset=utf-8', html);
@@ -52,7 +52,7 @@ export class Stage {
       s.page = await s.browser.newPage({ width, height, seed, mobile, userAgent: mobile ? 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Mobile Safari/537.36' : undefined });
       // Only a debugger that was there before can stop a loop that never ends: see #stuck.
       s.page.on('Debugger.paused', (e) => { const look = s.look; s.look = null; if (look) look(e.callFrames); else void s.page.send('Debugger.resume').catch(() => {}); }); await s.page.send('Debugger.enable'); await s.page.send('Debugger.setPauseOnExceptions', { state: 'none' });
-      await s.page.goto(s.server.url, { timeout: 60000 });
+      await s.page.goto(s.server.url + (lang ? `?lang=${lang}` : ''), { timeout: 60000 });
       if (page) { // the game itself may fail while it builds its world: say so at once instead of waiting for a title that never comes
         for (const t0 = Date.now(); ; await new Promise((r) => setTimeout(r, 150))) { if (await s.page.eval(() => globalThis.__gecamSession?.phase === 'title')) return s; const bad = s.problem(); if (bad) throw bad; if (Date.now() - t0 > 240000) throw new Error('the title screen did not come within four minutes'); }
       }
@@ -61,6 +61,8 @@ export class Stage {
     } catch (e) { const p = s.problem() ?? new Error(explain(e, s.dir, s.where)); await s.browser?.close(); await s.server?.close(); throw p; }
     return s;
   }
+  /** The first line of the game itself on a stack of the page, as "games/x/game.ts:120"; null when it is all engine. */
+  place(stack) { for (const m of String(stack).matchAll(/\/game\.js:(\d+):(\d+)/g)) { const p = this.where(+m[1], +m[2]); if (p?.file.startsWith(this.dir + path.sep)) return `${path.relative(process.cwd(), p.file)}:${p.line}`; } return null; }
   /** First thing that went wrong inside the page, if anything did. */
   problem() { if (this.stopped) return this.stopped; const e = this.page?.errors.find((x) => x.type !== 'error' || !/favicon/.test(x.text)); return e ? new Error(explain(e.text, this.dir, this.where)) : null; }
   async call(name, ...args) {

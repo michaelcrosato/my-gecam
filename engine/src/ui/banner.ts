@@ -1,5 +1,6 @@
+import { tongue, width } from '../core/tongue.ts';
 import { slab } from './captions.ts';
-import { type Face, fit, type Ink, isJapanese, presence, ringText, romText, shadowText } from './lettering.ts';
+import { type Face, fit, type Ink, isJapanese, presence, ringText, romText, romWide, shadowText } from './lettering.ts';
 import { AIR, type Rect, type Room } from './room.ts';
 import { DISPLAY } from './rom.ts';
 import { STANDARD, type Space } from './space.ts';
@@ -23,19 +24,21 @@ const HANDS: Record<Style, { face: Face | null; size: number; least: number; bar
 
 /** Cuts a text into `n` rows, all about equally long. */
 export function balanced(words: readonly string[], n: number): string[] {
-  if (n <= 1 || words.length <= 1) return [words.join(' ')];
+  if (n <= 1 || words.length <= 1) return [tongue.joined(words)];
   let best: string[] = [], score = Infinity;
-  for (let i = 1; i <= words.length - n + 1; i++) { const rows = [words.slice(0, i).join(' '), ...balanced(words.slice(i), n - 1)], s = Math.max(...rows.map((r) => r.length)); if (s < score) { score = s; best = rows; } }
+  for (let i = 1; i <= words.length - n + 1; i++) { const rows = [tongue.joined(words.slice(0, i)), ...balanced(words.slice(i), n - 1)], s = Math.max(...rows.map(width)); if (s < score) { score = s; best = rows; } }
   return best;
 }
+/** The words of a text, as `balanced` wants them. */
+export const wordsOf = (text: string): string[] => tongue.words(text).map((w) => w.t);
 /** The ways to set a message, widest first: as the game broke it (' - ' starts a new row), then in ever more rows. */
 export function settings(text: string): string[][] {
   let rows = text.split(/\s+-\s+|\n/).map((t) => t.trim()).filter(Boolean);
   const out = [rows];
   while (rows.length < 3) { // the longest row that can be broken, in two
-    let long = -1; rows.forEach((r, i) => { if (/\s/.test(r) && (long < 0 || r.length > rows[long].length)) long = i; });
+    let long = -1; rows.forEach((r, i) => { if (wordsOf(r).length > 1 && (long < 0 || width(r) > width(rows[long]))) long = i; });
     if (long < 0) break;
-    out.push((rows = [...rows.slice(0, long), ...balanced(rows[long].split(/\s+/), 2), ...rows.slice(long + 1)]));
+    out.push((rows = [...rows.slice(0, long), ...balanced(wordsOf(rows[long]), 2), ...rows.slice(long + 1)]));
   }
   return out;
 }
@@ -58,8 +61,8 @@ const LOWEST = 214, lowestOn = (on: Space): number => Math.max(on.at(LOWEST), Ma
  * across the middle. In the fewest rows that fit. Null when there is no room for it.
  */
 export function placeBanner(m: Ink, style: Style, text: string, room: Room, head: number, hard = false, on: Space = STANDARD): Placed | null {
-  const lowest = lowestOn(on), centre = on.W / 2, h = HANDS[style], jp = isJapanese(text), face: Face | null = jp ? 'gothic' : h.face, pad = h.bar ? 16 : 0, ways = settings(face === 'film' || jp ? text : text.toUpperCase());
-  const measure = (t: string, size: number): number => (face ? fit(m, t, face, size, 9999, { track: 0.02, word: 0.1 }).width : [...t].length * DISPLAY.w * size), wide = (rows: readonly string[], size: number): number => Math.max(...rows.map((r) => measure(r, size)));
+  const lowest = lowestOn(on), centre = on.W / 2, h = HANDS[style], jp = isJapanese(text), face: Face | null = jp ? 'gothic' : h.face, pad = h.bar ? 16 : 0, ways = settings(face === 'film' || jp ? text : tongue.upper(text));
+  const measure = (t: string, size: number): number => (face ? fit(m, t, face, size, 9999, { track: 0.02, word: 0.1 }).width : romWide({ rom: DISPLAY, dx: size, dy: 2 }, t)), wide = (rows: readonly string[], size: number): number => Math.max(...rows.map((r) => measure(r, size)));
   const high = (rows: number, size: number): number => rows * (face ? size * 0.98 : 44) + (h.bar ? 13 : 0), lines = [head, ...room.taken.filter((r) => !(hard && r.soft) && r.y1 + AIR > head && r.y1 + AIR <= lowest).map((r) => r.y1 + AIR).sort((a, b) => a - b)];
   m.save(); m.textBaseline = 'alphabetic'; m.textAlign = 'left';
   let found: Placed | null = null;

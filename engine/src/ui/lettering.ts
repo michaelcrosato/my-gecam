@@ -1,5 +1,6 @@
 import { options } from '../core/errors.ts';
-import { type Rom, runs, spell } from './rom.ts';
+import { tongue } from '../core/tongue.ts';
+import { flow, foreign, type Rom, runs, spell, strange, wideOf } from './rom.ts';
 
 /** Everything in a 4:3 picture is drawn in a space of 640 x 480 square units; the sheet stretches it to the 720 samples of a line. What other shapes have: space.ts. */
 export const W = 640;
@@ -17,7 +18,22 @@ export const FACE = {
   film: '"gc-film", Palatino, "Palatino Linotype", "Book Antiqua", Georgia, serif',
 } as const;
 export type Face = keyof typeof FACE;
-export const isJapanese = (t: string): boolean => /[\u3040-\u30ff\u3400-\u9fff]/.test(t);
+/** Kana, or characters that Chinese has as well: Japanese, unless the player reads Chinese. */
+export const isJapanese = (t: string): boolean => /[\u3040-\u30ff]/.test(t) || (/[\u3400-\u9fff]/.test(t) && !/^zh\b/i.test(tongue.lang));
+
+/** The letters our own fonts have: those of western Europe, `broadcast` those of its east as well, `race` no accents at all. */
+const WEST = /[A-Za-z\u00aa\u00b5\u00ba\u00c0-\u00ff\u0152\u0153\u0160\u0161\u0178\u017d\u017e]/, HAS: Record<Face, RegExp> = { broadcast: /[A-Za-z\u00aa-\u017f]/, network: WEST, race: /[A-Za-z]/, gothic: /[A-Za-z\u3040-\u30ff\u3400-\u9fff]/, hand: WEST, typewriter: WEST, film: WEST };
+/** What the device has in their place, as heavy and as slanted: what stands in front of the size, and the families. */
+const DEVICE: Record<Face, readonly [style: string, families: string]> = {
+  broadcast: ['700', '"Helvetica Neue", Helvetica, Arial, sans-serif'], network: ['700', '"Helvetica Neue Condensed", "Arial Narrow", Arial, sans-serif'], race: ['italic 900', '"Arial Black", Arial, sans-serif'],
+  gothic: ['900', '"Hiragino Sans", "Yu Gothic", Meiryo, "Noto Sans CJK JP", sans-serif'], hand: ['400', '"Marker Felt", "Segoe Print", cursive'], typewriter: ['700', '"Courier New", Courier, monospace'], film: ['600', 'Palatino, "Palatino Linotype", "Book Antiqua", Georgia, serif'],
+};
+/** Is there a letter in it that this font does not have? The Japanese one has five hundred characters, enough for what stands in games and not for a text somebody has translated. */
+export const lacks = (face: Face, text: string): boolean => !/^[\x00-\x7f]*$/.test(text) && (text.normalize('NFC').match(/[\p{L}\p{M}]/gu) ?? []).some((c) => !HAS[face].test(c) || (face === 'gothic' && c > '\u3000' && /^ja\b/i.test(tongue.lang)));
+/** The font for a text in this hand. A word in two kinds of letters looks broken, so one letter that ours lacks sets the whole line in the device's own. */
+export const fontOf = (face: Face, size: number, text: string): string => (lacks(face, text) ? `${DEVICE[face][0]} ${size}px ${DEVICE[face][1]}` : `${size}px ${FACE[face]}`);
+/** Letters that are joined or built on each other, as Arabic and Hindi ones: spread apart they would be torn. */
+const BUILT = /(?![\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Common}\p{Script=Inherited}])\p{L}/u;
 
 /** A pen that measures like the real one and leaves no trace: for trying out where things would stand. */
 export function dryPen(real: Ink): Ink {
@@ -39,18 +55,18 @@ function lineOf(s: Size, text: string, paint: Paint, edge: string | null, dense:
   const key = `${s.rom.w} ${(s.dx * dense).toFixed(3)} ${s.dy} ${typeof paint === 'string' ? paint : paint.shimmer.toFixed(2)} ${edge} ${text}`;
   let made = kept.get(key);
   if (made) { kept.delete(key); kept.set(key, made); return made; }
-  const kx = dense * s.dx, list = runs(s.rom, text), wide = Math.ceil([...text].length * s.rom.w * kx) + 6;
+  const odd = foreign(s.rom, text) ? strange(s.rom, text, s.dx, s.dy, dense) : null, kx = odd ? 1 : dense * s.dx, dy = odd ? 1 : s.dy, e = odd ? 2 : 1, list = odd?.list ?? runs(s.rom, text), wide = Math.ceil(odd?.wide ?? [...text].length * s.rom.w * kx) + 6; // `e`: how far the black edge goes round it, in dots
   made = new OffscreenCanvas(wide, (s.rom.h + 2) * s.dy);
   const c = made.getContext('2d')!;
   c.translate(3, s.dy);
-  if (edge) { c.fillStyle = edge; for (const r of list) c.fillRect((r.x - 1) * kx, (r.y - 1) * s.dy, (r.n + 2) * kx, 3 * s.dy); }
+  if (edge) { c.fillStyle = edge; for (const r of list) c.fillRect((r.x - e) * kx, (r.y - e) * dy, (r.n + 2 * e) * kx, (1 + 2 * e) * dy); }
   if (typeof paint === 'string') c.fillStyle = paint;
   else {
     const g = c.createLinearGradient(0, 0, wide, 0), n = Math.max(2, Math.round(wide / 48)), from = hash(text);
     for (let i = 0; i <= n; i++) { const h = HUES[(from + i * 5) % 6]; g.addColorStop(i / n, `rgb(${h.map((v) => Math.min(255, Math.max(120, Math.round(240 + (v - 240) * paint.shimmer * 1.5)))).join(',')})`); }
     c.fillStyle = g;
   }
-  for (const r of list) c.fillRect(r.x * kx, r.y * s.dy, r.n * kx, s.dy);
+  for (const r of list) c.fillRect(r.x * kx, r.y * dy, r.n * kx, dy);
   kept.set(key, made);
   if (kept.size > 48) kept.delete(kept.keys().next().value!);
   return made;
@@ -58,9 +74,11 @@ function lineOf(s: Size, text: string, paint: Paint, edge: string | null, dense:
 /** Samples in a line of a 4:3 sheet. */
 export const SHEET = 720;
 
+/** How wide a line of generator lettering is. */
+export const romWide = (s: Size, text: string): number => wideOf(s.rom, spell(s.rom, text), s.dx, s.dy);
 /** Draws a line of generator lettering with its hard black edge. `x` is the left or right end. Returns the width. */
 export function romText(c: Ink, s: Size, text: string, x: number, y: number, o: { fill?: Paint; edge?: string | null; right?: boolean; centre?: boolean } = {}): number {
-  const t = spell(s.rom, text), w = [...t].length * s.rom.w * s.dx, left = o.right ? x - w : o.centre ? x - w / 2 : x, m = c.getTransform();
+  const t = spell(s.rom, text), w = wideOf(s.rom, t, s.dx, s.dy), left = o.right ? x - w : o.centre ? x - w / 2 : x, m = c.getTransform();
   // On whole samples and even lines, or the two fields would differ.
   c.save(); c.setTransform(1, 0, 0, 1, 0, 0);
   c.drawImage(lineOf(s, t, o.fill ?? WHITE, o.edge === undefined ? '#050505' : o.edge, m.a > 0.8 ? m.a : SHEET / W), Math.round(left * m.a + m.e) - 3, 2 * Math.round((y + m.f) / 2) - s.dy);
@@ -70,7 +88,8 @@ export function romText(c: Ink, s: Size, text: string, x: number, y: number, o: 
 
 /** Sets a font that makes `text` fit: first a smaller size down to `min`, then narrower letters, as a caption operator would. */
 export function fit(c: Ink, text: string, face: Face, size: number, width: number, o: { min?: number; track?: number; word?: number } = {}): { size: number; squeeze: number; width: number } {
-  const set = (s: number): number => { c.font = `${s}px ${FACE[face]}`; c.letterSpacing = `${(o.track ?? 0) * s}px`; c.wordSpacing = `${(o.word ?? 0) * s}px`; return c.measureText(text).width - (o.track ?? 0) * s; };
+  const track = BUILT.test(text) ? 0 : o.track ?? 0, set = (s: number): number => { c.font = fontOf(face, s, text); c.letterSpacing = `${track * s}px`; c.wordSpacing = `${(o.word ?? 0) * s}px`; return c.measureText(text).width - track * s; };
+  if (tongue.dir === 'rtl') { c.direction = flow(text); if (c.textAlign === 'start') c.textAlign = 'left'; } // where it begins is for whoever draws to say, and he means the left
   let s = size, w = set(s);
   if (w > width) { s = Math.max(o.min ?? size * 0.7, (size * width) / w); w = set(s); }
   const squeeze = Math.min(1, width / w);
@@ -124,7 +143,7 @@ export function thinText(c: Ink, text: string, x: number, y: number, fill: strin
   scratch ??= new OffscreenCanvas(SHEET, 120);
   const s = scratch.getContext('2d')!, k = SHEET / W;
   s.reset(); s.setTransform(k * squeeze, 0, 0, 1, left ? 20 : 360, 80);
-  s.font = c.font; s.letterSpacing = c.letterSpacing; s.wordSpacing = c.wordSpacing; s.textAlign = left ? 'left' : 'center'; s.lineJoin = 'round';
+  s.font = c.font; s.direction = c.direction; s.letterSpacing = c.letterSpacing; s.wordSpacing = c.wordSpacing; s.textAlign = left ? 'left' : 'center'; s.lineJoin = 'round';
   s.fillStyle = fill; s.fillText(text, 0, 0); s.globalCompositeOperation = 'destination-out'; s.lineWidth = thin; s.strokeText(text, 0, 0);
   c.save(); if (shadow) { c.shadowColor = 'rgba(0,0,0,.9)'; c.shadowBlur = shadow; c.shadowOffsetX = 1.5; c.shadowOffsetY = 1.5; } for (let i = 0; i < (shadow ? 2 : 1); i++) c.drawImage(scratch, x - (left ? 20 / k : W / 2), y - 80, W, 120); c.restore();
   return c.measureText(text).width * squeeze;

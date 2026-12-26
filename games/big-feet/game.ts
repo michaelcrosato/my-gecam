@@ -76,6 +76,17 @@ export default game({
     'the evening': { seconds: 18, from: { act: 3, proof: 72, viewers: 330, trust: 0.9, strikes: 0 }, skip: 8 },
   },
   credits: ['Story, dialogue and direction: made for this programme', 'No gnomes were harmed'],
+  words: {
+    brief: 'A comedy that looks like a local television report of 1991, played completely straight: nobody in it knows that he is funny. The player is Dale Hutchins, a man who is sure that Bigfoot lives behind the garden centre and helps the evidence along with a wooden foot. Dale is warm and sincere and says absurd things as if they were reasonable. '
+      + 'Debbie, the reporter, stays professional; Gil, the cameraman, is young and tired. Norm owns the garden centre and misses eleven gnomes; Marge at the till is old, dry and has seen Bigfoot often; Ellis is a forest ranger who has seen everything. They have all known each other for years. '
+      + 'The jokes: Bigfoot walks past behind Dale while Dale explains that one never sees him. "Fourteen ninety-five" is the price of a gnome, 14.95 dollars. Bigfoot takes the gnome Gary and "left change": he has paid for him. "Bumped for bowling": the report is dropped for a bowling match. '
+      + '"No gnomes were harmed" plays on what films say about animals. "Just trees" at the end is Dale\'s kindest lie: he keeps the secret. Two can play: then the second one is Norm, dry where Dale is warm, and thinking of what it costs him.',
+    names: ['Dale', 'Hutchins', 'Norm', 'Pruitt', 'Marge', 'Tillery', 'Ellis', 'Debbie', 'Gil', 'Gary', 'Bigfoot', 'Pine Hollow'],
+    notes: {
+      'Play to the camera': 'Dale says something funny to the viewers', 'Look over there!': 'Dale points somewhere and lies, so that the camera crew looks away', PROOF: 'how much evidence of Bigfoot is on tape, in per cent', TRUST: 'how far the crew still believes Dale', VIEWERS: 'how many people are watching the report right now',
+      'the evening': 'the last part of the game', 'the traps': 'the second part of the game', Me: 'he means himself', Bears: 'the animals', 'Between us': 'said in confidence, like "do not tell anybody"', CANCELLED: 'the programme has been taken off the air',
+    },
+  },
 
   build(g) {
     const act0 = Number(g.args.act ?? g.from?.act ?? 0);
@@ -147,8 +158,7 @@ export default game({
     g.ui.draw((c, _, all) => {                                     // in the upper right corner, in a window of any shape
       const free = g.round && s.act ? g.ui.room(210, 118, 'tr') : null, edge = free ? free.x + 208 : all.right - 2, top = free ? free.y : all.top;      // with friends 52in1's scores may lie in that corner
       if (s.act === 0) return;
-      const h = Math.floor(s.minutes / 60), m = Math.floor(s.minutes % 60);
-      write(c, `${h > 12 ? h - 12 : h}:${String(m).padStart(2, '0')} PM`, edge, top + 30, { size: 27, align: 'right', face: 'broadcast', color: s.minutes > 18 * 60 + 50 ? '#ffd23a' : '#ffffff' });
+      write(c, g.clock(s.minutes), edge, top + 30, { size: 27, align: 'right', face: 'broadcast', color: s.minutes > 18 * 60 + 50 ? '#ffd23a' : '#ffffff' });
       if (!s.busy) {
         const good = s.seen && s.score > 0.5;
         write(c, s.lost > 0.5 ? 'CREW LOST YOU' : good ? 'GOOD SHOT' : 'FILMING YOU', edge, top + 60, { size: 23, align: 'right', face: 'broadcast', color: s.lost > 0.5 ? '#ff7a5a' : good ? '#a8f08c' : '#ffffff' });
@@ -350,7 +360,7 @@ export default game({
         g.player.usable(thing, { label: `Take ${name}`, reach: 2.4, when: (who) => !it.used && !s.carry.has(who) && s.act === 2 && free(), use(who) { it.used = true; s.carry.set(who, id); g.world.remove(thing); who.person!.hold(id); g.log('takes', id); if (who === mate) norm.say(NORM[id]!); else line(); } });
       };
       add('garden_gnome', g.props.add('garden_gnome', { at: [-4.6, -9], facing: 0 }), 'Gary the gnome', () => dale.say('This is Gary. Gary is the bait.'));
-      add('bucket_bait', g.props.add('bucket_bait', { at: [10.6, -17.2] }), 'the apples', () => dale.say('Everybody likes apples. That\'sn\'t even a theory.'));
+      add('bucket_bait', g.props.add('bucket_bait', { at: [10.6, -17.2] }), 'the apples', () => dale.say('Everybody likes apples. That isn\'t even a theory.'));
       add('boombox_silver', g.props.add('boombox_silver', { at: [-10.9, -12.6], facing: 150, solid: 'box' }), 'the mating call', () => dale.say('This is the mating call. I did it myself. In the shower.'));
     };
     const place = (id: string, at: XZ, facing = 180) => id === 'garden_gnome' ? g.props.add('garden_gnome', { at, facing }) : id === 'bucket_bait' ? g.props.add('bucket_bait', { at }) : g.props.add('boombox_silver', { at, facing });

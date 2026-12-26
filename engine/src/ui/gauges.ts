@@ -1,9 +1,10 @@
-import { fit, type Ink, type Paint, ringText, romText, type Size, WHITE } from './lettering.ts';
+import { show, tongue } from '../core/tongue.ts';
+import { fit, type Ink, type Paint, ringText, romText, romWide, type Size, WHITE } from './lettering.ts';
 import { DISPLAY } from './rom.ts';
 
 /** What the ends of a bar stand for, 0 and 1 by themselves. With 0 between them, or a third number in the middle, the bar has two sides. */
 export type Range = readonly [low: number, high: number] | readonly [low: number, middle: number, high: number];
-export interface GaugeSpec { id: string; read: () => string | number | null | undefined; label?: string; bar?: boolean; range?: Range; warn?: (v: number) => boolean; /** A jump by this much shows beside it for a moment; below 0 where less is better. */ flash?: number }
+export interface GaugeSpec { id: string; read: () => string | number | null | undefined; /** In the player's language already. */ label?: string; bar?: boolean; range?: Range; warn?: (v: number) => boolean; /** A jump by this much shows beside it for a moment; below 0 where less is better. */ flash?: number }
 /** What a gauge shows right now. `share` is 0..1 along a bar, null when it is words; `mid` where a bar with two sides is marked, else null; `jump` stands beside it: "+8%". */
 export interface Reading { text: string; share: number | null; mid: number | null; hot: boolean; mute: boolean; jump?: Jump | null }
 export interface Jump { text: string; good: boolean }
@@ -19,13 +20,13 @@ const PICTURE: Record<string, 'battery' | 'tape'> = { battery: 'battery', light:
 const STEPS = 48;
 /** What is wrong with a range, or null. */
 export const badRange = (r: readonly unknown[]): string | null => (r.length !== 2 && r.length !== 3 ? `it has ${r.length} numbers` : !r.every((x) => typeof x === 'number' && Number.isFinite(x)) ? `it is [${r.join(', ')}]` : r.some((x, i) => i > 0 && (x as number) <= (r[i - 1] as number)) ? `[${r.join(', ')}] does not rise` : null);
-/** What a gauge says right now, as text that only changes when the display would. With nothing to say ('' or null) it is `mute`: not even its label is shown. */
+/** What a gauge says right now, as text that only changes when the display would, words in the player's language. With nothing to say ('' or null) it is `mute`: not even its label is shown. */
 export function reading(g: GaugeSpec, v: string | number | null | undefined): Reading {
   if (v === null || v === undefined || v === '') return { text: '', share: null, mid: null, hot: false, mute: true };
   const n = typeof v === 'number' ? v : parseFloat(v), bar = typeof v === 'number' && (!!g.range || (g.bar ?? PICTURE[g.id] === 'battery')), lo = g.range?.[0] ?? 0, hi = g.range?.[g.range.length - 1] ?? 1, along = Math.min(1, Math.max(0, (n - lo) / (hi - lo)));
   const mid = !bar || !g.range ? null : g.range.length === 3 ? (g.range[1] - lo) / (hi - lo) : lo < 0 && hi > 0 ? -lo / (hi - lo) : null;
   const share = !bar ? null : mid !== null ? Math.round(along * STEPS) / STEPS : Math.max(0, Math.ceil(along * DOTS - 1e-6)) / DOTS;
-  const text = share !== null ? '' : typeof v === 'string' ? v : PICTURE[g.id] === 'tape' && g.label === undefined ? `${Math.ceil(n)}MIN` : Number.isInteger(n) || Math.abs(n) >= 100 ? String(Math.round(n)) : n.toFixed(1);
+  const text = share !== null ? '' : typeof v === 'string' ? show('gauge', v) : PICTURE[g.id] === 'tape' && g.label === undefined ? `${Math.ceil(n)}MIN` : Number.isInteger(n) || Math.abs(n) >= 100 ? String(Math.round(n)) : n.toFixed(1);
   return { text, share, mid, hot: !!g.warn && Number.isFinite(n) && g.warn(n), mute: false };
 }
 
@@ -86,8 +87,8 @@ export function twoSides(c: Ink, r: Reading, x: number, cy: number, w: number, h
 const TWO = 134;
 /** One reading per row, in the camera's own display. Returns its width; without ink it only measures. */
 export function paintGauge(c: Ink | null, g: GaugeSpec, r: Reading, x: number, y: number, right: boolean, fill: Paint): number {
-  const cell = SIZE.rom.w * SIZE.dx, kind = PICTURE[g.id], two = r.mid !== null, label = g.label ?? (kind ? '' : g.id), cells = kind === 'battery' && !two, bar = r.share !== null && !two && !cells;
-  const words = `${label}${label && (r.text || two || bar) ? ' ' : ''}${r.text}`, pic = cells ? 54 : kind === 'tape' ? 48 : 0, gap = pic && words ? 6 : 0, long = [...words].length * cell, all = pic + gap + long + (two ? TWO : bar ? CELLS * cell : 0), more = r.jump ? r.jump.text.length * cell + 14 : 0, wide = all + more;
+  const cell = SIZE.rom.w * SIZE.dx, kind = PICTURE[g.id], two = r.mid !== null, label = g.label ?? (kind ? '' : show('gauge_label', g.id)), cells = kind === 'battery' && !two, bar = r.share !== null && !two && !cells;
+  const words = `${label}${label && (r.text || two || bar) ? ' ' : ''}${r.text}`, pic = cells ? 54 : kind === 'tape' ? 48 : 0, gap = pic && words ? 6 : 0, long = words ? romWide(SIZE, words) : 0, all = pic + gap + long + (two ? TWO : bar ? CELLS * cell : 0), more = r.jump ? r.jump.text.length * cell + 14 : 0, wide = all + more;
   if (!c) return wide;
   let at = right ? x - all : x;
   if (r.jump) romText(c, SIZE, r.jump.text, right ? x - wide : x + all + 14, y, { fill: JUMP[r.jump.good ? 'good' : 'bad'] }); // the reading itself does not move
@@ -100,7 +101,7 @@ export function paintGauge(c: Ink | null, g: GaugeSpec, r: Reading, x: number, y
 }
 
 /** How wide the label of a race gauge is, with the air behind it. */
-export const raceLabel = (m: Ink, g: GaugeSpec): number => { m.save(); const t = (g.label ?? g.id).toUpperCase(), w = t ? fit(m, t, 'race', 21, 150, { min: 21 * 0.75, track: 0.02, word: 0.1 }).width + 13 : 0; m.restore(); return w; };
+export const raceLabel = (m: Ink, g: GaugeSpec): number => { m.save(); const t = tongue.upper(g.label ?? show('gauge_label', g.id)), w = t ? fit(m, t, 'race', 21, 150, { min: 21 * 0.75, track: 0.02, word: 0.1 }).width + 13 : 0; m.restore(); return w; };
 /** From one reading of the race graphics to the next. */
 export const RACE_PITCH = 34;
 /** The readings a camera itself would show stay in its own display, whatever the programme looks like. */
@@ -108,7 +109,7 @@ export const ofCamera = (g: GaugeSpec): boolean => g.id in PICTURE && !g.range;
 const INK = '#f4f1e6', RED = '#ff4d32', GREEN = '#46d868';
 /** The same in the hand of a street-racing video: slanted heavy letters with a black ring, bars on black. `column` is where its value begins, the same for all of them. Returns its width; without ink it only measures, with the pen `m`. */
 export function paintRaceGauge(m: Ink, c: Ink | null, g: GaugeSpec, r: Reading, x: number, y: number, right: boolean, dark: boolean, column = 0): number {
-  const label = (g.label ?? g.id).toUpperCase(), set = (t: string, size: number, wide: number) => fit(m, t, 'race', size, wide, { min: size * 0.75, track: 0.02, word: 0.1 }), a = label ? set(label, 21, 150) : null, words = r.share === null ? r.text : '', bar = r.mid !== null ? 150 : 104, first = a ? Math.max(a.width + 13, column) : 4;
+  const label = tongue.upper(g.label ?? show('gauge_label', g.id)), set = (t: string, size: number, wide: number) => fit(m, t, 'race', size, wide, { min: size * 0.75, track: 0.02, word: 0.1 }), a = label ? set(label, 21, 150) : null, words = r.share === null ? r.text : '', bar = r.mid !== null ? 150 : 104, first = a ? Math.max(a.width + 13, column) : 4;
   m.save(); const v = words ? set(words, 24, 230) : null, all = first + (v ? v.width + 4 : bar + 4), wide = all + (r.jump ? set(r.jump.text, 24, 130).width + 12 : 0); m.restore();
   if (!c) return wide;
   const x0 = right ? x - all : x, base = y + 24, put = (t: string, at: number, size: number, room: number, fill: string): void => { const f = fit(c, t, 'race', size, room, { min: size * 0.75, track: 0.02, word: 0.1 }); ringText(c, t, at, base, fill, [['#0a0a0a', 6]], f.squeeze); };

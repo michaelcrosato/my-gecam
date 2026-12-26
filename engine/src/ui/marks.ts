@@ -2,6 +2,7 @@ import { Quaternion, Vector3 } from 'three/webgpu';
 import type { Player } from '../action/player.ts';
 import type { Game } from '../contract.ts';
 import { playersOf } from '../core/seats.ts';
+import { show, tongue } from '../core/tongue.ts';
 
 /** Seconds a name stands: when the picture first comes, and whenever somebody looks for himself. */
 const FIRST = 6, AGAIN = 2.4;
@@ -15,7 +16,7 @@ export class Marks {
   frame(dt: number): void {
     const off = { left: 0, right: 0 }, { g } = this, cam = g.cam, t = Math.tan((cam.fov * Math.PI) / 360), back = turn.copy(cam.quaternion).invert();
     for (const p of playersOf(g)) {
-      let m = this.all.get(p); if (!m) { const el = document.createElement('div'); el.className = 'mark'; el.style.setProperty('--who', p.color); el.innerHTML = '<b></b><i></i>'; el.firstElementChild!.textContent = p.name; this.root.append(el); this.all.set(p, (m = { el, shown: 0 })); }
+      let m = this.all.get(p); if (!m) { const el = document.createElement('div'); el.className = 'mark'; el.style.setProperty('--who', p.color); el.innerHTML = '<b></b><i></i>'; tongue.guide(el.firstElementChild as HTMLElement).textContent = show('who', p.name); this.root.append(el); this.all.set(p, (m = { el, shown: 0 })); }
       const v = p.vehicle as { half?: readonly number[]; position: Vector3 } | null; if (v) at.copy(v.position).setY(v.position.y + (v.half?.[1] ?? 0.8) * 2 + 0.5); else at.copy(p.head).setY(p.head.y + 0.32);
       const seen = cam.inFrame(at, { seen: false }), want = !p.out && p.alive && (g.time < FIRST || g.time - p.sought < AGAIN || !seen); m.shown = Math.min(1, Math.max(0, m.shown + (want ? dt / 0.12 : -dt / 0.35))); m.el.style.opacity = m.shown.toFixed(2); m.el.hidden = !m.shown; if (!m.shown) continue;
       // Out of the picture: on the side to which he has gone.
@@ -37,6 +38,6 @@ export const MARK_CSS = `
 .whose .offer{display:flex;align-items:center;gap:calc(var(--u)*1.4)}
 .whose .offer .prompt{order:2}.whose .offer::before{content:attr(data-who);position:static;height:auto;width:auto;background:none;box-shadow:none;font:400 max(calc(var(--u)*3.6),15px)/1 var(--sans);color:var(--who);text-shadow:0 0 .1em #000,0 .06em .2em #000}
 .whose .offer::after{background:var(--who)}
-.notice.his{border-left:.28em solid var(--who)}.notice.his b{color:var(--who)}
+.notice.his{border-inline-start:.28em solid var(--who)}.notice.his b{color:var(--who)}
 .over:has(>.ask) .mark,.over:has(>.leaf) .mark{visibility:hidden}
 `;

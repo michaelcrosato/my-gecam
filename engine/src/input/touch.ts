@@ -1,4 +1,5 @@
 // Touch controls for phones, as an add-on: they appear when a finger touches the screen and vanish when a pad or key is used.
+import { show, tongue } from '../core/tongue.ts';
 import { InputError, list, nearest } from './errors.ts';
 import { icon } from './icons.ts';
 import { touchLayout } from './touch-layout.ts';
@@ -89,7 +90,7 @@ export class Touch {
     if (this.input.need(action, null, 'touch offer').type !== 'button') return;
     let s = this.offers.get(action);
     if (!s) { const el = this.button({ action, label: text }, 'touch-offer'); this.offerBox.prepend(el); s = { el, frame: 0 }; this.offers.set(action, s); haptic(this.input, 'tick'); }
-    const words = long ? `Hold: ${text}` : text, span = s.el.querySelector('span')!; if (span.textContent !== words) span.textContent = words;
+    const words = show('use', long ? `Hold: ${text}` : text), span = s.el.querySelector('span')!; if (span.textContent !== words) span.textContent = words;
     s.el.classList.toggle('long', long); s.frame = this.input.frame;
   }
   /** Notch and home bar, from env(safe-area-inset-*). */
@@ -116,8 +117,8 @@ export class Touch {
   }
   private button(b: TouchButton, cls: string): HTMLElement {
     const el = div(cls); el.dataset['touch'] = b.action; if (b.drag) el.dataset['drag'] = ''; el.setAttribute('role', 'button');
-    const label = b.label ?? this.input.need(b.action, null, 'touch').def.label ?? b.action; const pic = icon(b.icon ?? b.action);
-    el.setAttribute('aria-label', label); el.innerHTML = `${pic ?? ''}<span></span>`; el.querySelector('span')!.textContent = label; if (!pic) el.classList.add('text');
+    const label = b.label !== undefined ? show('use', b.label) : show('action', this.input.need(b.action, null, 'touch').def.label ?? b.action); const pic = icon(b.icon ?? b.action);
+    el.setAttribute('aria-label', label); el.innerHTML = `${pic ?? ''}<span></span>`; const words = tongue.guide(el.querySelector('span')!); words.textContent = label; if (!pic) el.classList.add('text');
     return el;
   }
   private show(on: boolean): void { this.el.classList.toggle('on', on); this.o.root.classList.toggle('touching', on); if (!on) this.releaseAll(); this.place(); }

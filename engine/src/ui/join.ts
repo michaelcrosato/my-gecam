@@ -1,6 +1,7 @@
 import { COLORS, type Seat } from '../core/seats.ts';
 import type { Session } from '../core/session.ts';
 import { isLocal, type Way, waysOf } from '../core/together.ts';
+import { show, tongue } from '../core/tongue.ts';
 import { glyph, type PadStyle } from '../input/glyphs.ts';
 import type { Input } from '../input/input.ts';
 import { padStyle } from '../input/prompts.ts';
@@ -16,10 +17,16 @@ const YES = 0, NO = 1, MENU = 9;
 /** Seconds before it begins by itself, once every place is taken. */
 const SOON = 1.6;
 const HOW: Record<string, string> = { 'co-op': 'Together', versus: 'Against each other' }, WHERE: Record<string, string> = { 'split-screen': 'split screen', 'same-screen': 'one screen' };
+/** What is still free, beside controllers: by how many sit at the keyboard already, where it has two sides and where one has all of it. */
+const FREE = {
+  sides: ['Everybody presses a button on what he plays with: a controller, or a side of the keyboard.', 'Everybody presses a button on what he plays with: a controller, or the other side of the keyboard.', 'Everybody presses a button on what he plays with: a controller.'],
+  whole: ['Everybody presses a button on what he plays with: a controller, or the keyboard.', 'Everybody presses a button on what he plays with: a controller.'],
+};
+const own = (text: string): string => escape(show('engine', text));
 const pads = (): Gamepad[] => Array.from(navigator.getGamepads?.() ?? []).filter((p): p is Gamepad => !!p?.connected && p.mapping === 'standard');
 const brand = (id: string): string => (/054c|sony|playstation|dualsense|dualshock/i.test(id) ? 'PlayStation controller' : /045e|xbox|xinput/i.test(id) ? 'Xbox controller' : 'Controller');
 
-/** What a menu calls a way to play: "2 players, split screen". Where there are two of that kind it says how as well: "2 to 4 players against each other, split screen". */
+/** What a menu calls a way to play: "2 players, split screen". Where there are two of that kind it says how as well: "2 to 4 players against each other, split screen". In English: whoever shows it looks it up, piece by piece (`engine.together` in own-lines.ts). */
 export function wayWords(w: Way, all: readonly Way[]): string {
   const how = all.some((o) => o !== w && o.where === w.where) && w.how && HOW[w.how] ? ` ${HOW[w.how]!.toLowerCase()}` : '';
   return `${w.min === w.max ? w.min : `${Math.max(2, w.min)} to ${w.max}`} players${how}, ${WHERE[w.where] ?? w.where}`;
@@ -65,7 +72,7 @@ export class Couch {
 
   private get lost(): Seat | null { if (!this.on) return null; const here = pads(), i = this.devices.findIndex((d) => d.kind === 'pad' && !here.some((p) => p.index === d.pad)); return i < 0 ? null : this.s.run.seats[i] ?? null; }
   /** For the pause page: whose controller is gone, or who has stopped the game. Nothing for somebody who plays alone. */
-  word(): string { const who = (this.missed = this.lost) ?? this.s.pausedBy; return who ? `<p class="waits" style="--who:${who.color}">${escape(this.missed ? `${who.name}: the controller is gone. Plug it in again, or press a button on another one.` : `${who.name} has stopped the tape.`)}</p>` : ''; }
+  word(): string { const who = (this.missed = this.lost) ?? this.s.pausedBy; return who ? `<p class="waits${this.missed ? ' lost' : ''}" style="--who:${who.color}">${own(tongue.line(this.missed ? '{name}: the controller is gone. Plug it in again, or press a button on another one.' : '{name} has stopped the tape.', { name: who.name }))}</p>` : ''; }
   /** While the game waits: a controller that was unplugged comes back, or somebody presses a button on one that is nobody's. */
   seek(root: HTMLElement): void {
     if (!this.on) return; const { lost } = this;
@@ -74,7 +81,7 @@ export class Couch {
       if (lost && now && !was && !this.devices.some((d) => d.kind === 'pad' && d.pad === p.index)) { this.devices[lost.n - 1]!.pad = p.index; break; }
     }
     const next = this.lost, text = root.querySelector<HTMLElement>('.pause .waits'); if (next === this.missed) return;
-    if (text && next) text.outerHTML = this.word(); else if (text && this.missed) text.textContent = `${this.missed.name} has a controller again.`; this.missed = next;
+    if (text && next) text.outerHTML = this.word(); else if (text && this.missed) text.textContent = show('engine', tongue.line('{name} has a controller again.', { name: this.missed.name })); this.missed = next;
   }
 }
 
@@ -92,7 +99,7 @@ export class Join {
   private closed = false;
   constructor(o: JoinOptions) {
     this.o = o; this.shares = sharesKeys(o.controls, o.way.where === 'same-screen'); const { el } = this;
-    el.className = 'screen join'; el.innerHTML = `<div class="who"><h2>${wayWords(o.way, [])}</h2><p>${HOW[o.way.how ?? ''] ?? ''}</p><ol></ol><p class="hint"></p></div>`; o.root.append(el);
+    el.className = 'screen join'; tongue.guide(el).innerHTML = `<div class="who"><h2>${own(wayWords(o.way, []))}</h2><p>${own(HOW[o.way.how ?? ''] ?? '')}</p><ol></ol><p class="hint"></p></div>`; o.root.append(el);
     addEventListener('keydown', this.key, true); el.addEventListener('pointerdown', this.click); for (const p of pads()) this.down.set(p.index, p.buttons.map((b) => b.value > 0.5)); this.paint();
   }
   private get ready(): boolean { return this.places.length >= Math.max(2, this.o.way.min); }
@@ -127,23 +134,23 @@ export class Join {
   private close(): void { this.closed = true; removeEventListener('keydown', this.key, true); this.el.remove(); }
 
   private paint(): void {
-    const { places, o, shares } = this, keys = (p: Place): string => (p.device.kind === 'pad' || p.device.part === 'all' ? '' : (p.side === 'left' ? ['KeyW', 'KeyA', 'KeyS', 'KeyD'] : ['ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight']).map((k) => glyph(k)).join(''));
-    this.el.querySelector('ol')!.innerHTML = Array.from({ length: o.way.max }, (_, i) => { const p = places[i], [name, color] = COLORS[i % COLORS.length]!; return `<li style="--who:${color}" class="${p ? 'on' : ''}"><b>${i + 1}</b><span>${name}</span><i>${p ? `${p.name}${keys(p)}` : i === places.length ? 'Press a button' : ''}</i></li>`; }).join('');
-    const taken = this.at('keys').length, left = shares ? (taken < 2 ? `, or ${taken ? 'the other' : 'a'} side of the keyboard` : '') : taken ? '' : ', or the keyboard';
-    this.el.querySelector('.hint')!.innerHTML = this.soon > 0 ? 'Here we go' : this.ready ? `${this.at('pad').length ? glyph('cross', o.style) : glyph('Enter')}<span>Start with ${places.length}</span>` : `<span>Everybody presses a button on what he plays with: a controller${left}.</span>`;
+    const { places, o, shares } = this, keys = (p: Place): string => (p.device.kind === 'pad' || p.device.part === 'all' ? '' : `<em>${(p.side === 'left' ? ['KeyW', 'KeyA', 'KeyS', 'KeyD'] : ['ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight']).map((k) => glyph(k)).join('')}</em>`);
+    this.el.querySelector('ol')!.innerHTML = Array.from({ length: o.way.max }, (_, i) => { const p = places[i], [name, color] = COLORS[i % COLORS.length]!; return `<li style="--who:${color}" class="${p ? 'on' : ''}"><b>${i + 1}</b><span>${escape(show('who', name))}</span><i>${p ? `${own(p.name)}${keys(p)}` : i === places.length ? own('Press a button') : ''}</i></li>`; }).join('');
+    const free = shares ? FREE.sides : FREE.whole, left = free[Math.min(this.at('keys').length, free.length - 1)]!;
+    this.el.querySelector('.hint')!.innerHTML = this.soon > 0 ? own('Here we go') : this.ready ? `${this.at('pad').length ? glyph('cross', o.style) : glyph('Enter', o.style, 'Enter')}<span>${own(`Start with ${places.length}`)}</span>` : `<span>${own(left)}</span>`;
   }
 }
 export const JOIN_CSS = `
 .title-menu [data-id^=way]{grid-column:1/-1;justify-self:start}
-.art .player{display:flex;gap:.7em;align-items:baseline}.art .player .name{color:var(--who);font-weight:400}.art .player:has(span) .name{min-width:7.5em;text-align:left}.art .player span{min-width:4em;text-align:right}
+.art .player{display:flex;gap:.7em;align-items:baseline}.art .player .name{color:var(--who);font-weight:400}.art .player:has(span) .name{min-width:7.5em;text-align:start}.art .player span{min-width:4em;text-align:end}
 .art .paper .player .name{color:color-mix(in srgb,var(--who) 58%,#1b1430)}
-.pause .waits{color:var(--who)!important}
+.pause .waits{color:var(--who)!important}.pause .waits.lost~p{display:none}
 .screen.join{display:grid;place-items:center;background:#060709e8;font:400 max(calc(var(--u)*3.9),16px)/1.2 var(--sans);color:var(--ink)}
 .join .who{width:min(calc(var(--u)*92),92vw)}.join h2{font-size:1.7em;font-weight:400;margin:0 0 .15em}.join p{margin:0;color:var(--dim);min-height:1.3em}
 .join ol{list-style:none;margin:1em 0;padding:0;display:grid;gap:.4em}
 .join li{display:grid;grid-template-columns:2.2em 7.5em 1fr;align-items:center;min-height:2.9em;background:#17191e;color:var(--dim)}
 .join li b{font-weight:400;font-size:1.25em;height:100%;display:grid;place-items:center;background:color-mix(in srgb,var(--who) 30%,#17191e);color:#0b0c0e}
-.join li span{padding-left:.8em;color:color-mix(in srgb,var(--who) 55%,#777)}.join li i{font-style:normal;display:flex;align-items:center;gap:.3em}.join li i .glyph{height:1.75em}.join li i .glyph:first-of-type{margin-left:.6em}
+.join li span{padding-inline-start:.8em;color:color-mix(in srgb,var(--who) 55%,#777)}.join li i{font-style:normal;display:flex;align-items:center;gap:.3em}.join li i .glyph{height:1.75em}.join li em{display:flex;align-items:center;gap:.3em;margin-left:.6em;direction:ltr}.join[dir=rtl] li em{margin:0 .6em 0 0}
 .join li.on{background:#22252c;color:var(--ink)}.join li.on b{background:var(--who)}.join li.on span{color:var(--who)}
 .join .hint{display:flex;align-items:center;gap:.5em;color:var(--ink)}.join .hint .glyph{height:1.75em}
 `;

@@ -41,6 +41,11 @@ describe('several players at one device', { timeout: 1200000 }, () => {
     await h.key('Escape'); await h.until('pause'); assert.equal(await waits(h), '', 'a key that two share says nothing about who it was'); await h.click('.pause [data-id=how]'); await h.see('.sheet.how'); assert.deepEqual(await texts(h, '.how h3'), ['RED', 'BLUE', 'YELLOW']); assert.ok((await h.eval(() => [...document.querySelectorAll('.how section')].map((e) => e.querySelector('.key')!.innerHTML))).every((t: string, i: number, all: string[]) => all.indexOf(t) === i), 'they all read the same keys'); await h.close();
   });
 
+  test('two at one keyboard need no controller: they read how to begin, and begin', async () => {
+    const h = await open(); await to(h, '2 to 4 players together, one screen'); await h.key('KeyW'); await h.key('ArrowUp'); assert.match(await hint(h), /Start with 2$/); assert.equal(await h.eval(() => document.querySelectorAll('.join .hint .glyph').length), 1); await h.key('Enter'); await h.until('play');
+    assert.deepEqual(await keys(h, 'KeyW'), [1]); assert.deepEqual(await keys(h, 'ArrowUp'), [2]); await h.close();
+  });
+
   test('a controller that is unplugged stops the game and says whose it is; another one may take its place', async () => {
     const h = await open(); await plug(h, 0, 1, 2); await to(h, '2 to 4 players together, one screen'); await press(h, 0, 0); await press(h, 1, 0); await press(h, 1, 9); await h.until('play'); assert.deepEqual(await stick(h, 1), [2]);
     await h.p.gamepad.disconnect(1); await h.until('pause'); assert.match(await waits(h), /^BLUE: the controller is gone/); await plug(h, 1); await h.becomes(() => waits(h), 'BLUE has a controller again.'); await press(h, 0, 0); await h.until('play'); assert.deepEqual(await stick(h, 1), [2]);
