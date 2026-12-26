@@ -168,6 +168,9 @@ describe('the screens around a game', { timeout: 1800000 }, () => {
     const say = () => h.eval(() => { const { ui } = (globalThis as any).__gecamSession.run; ui.cues.clear(); ui.subtitle('Did you hear that? It came from the mill.', { who: 'Owen', seconds: 1e3 }); });
     let was = await looks(), at = await h.see('.goal.on'); await draw(at.x - at.w * 0.3, at.y, 24, 0, true); assert.equal(await h.eval(() => document.querySelectorAll('.goal.on').length), 1, 'too short: it springs back');
     await draw(at.x - at.w * 0.3, at.y, at.w * 0.6); await h.becomes(() => h.eval(() => document.querySelectorAll('.goal.on, .goal.off').length), 0, 'the goal cannot be thrown away'); assert.deepEqual(await looks(), was, 'the finger went through the goal and turned the view');
+    // The game takes a goal away while a finger holds it: the next one goes with a flick all the same.
+    await h.eval(() => (globalThis as any).__gecamSession.run.ui.goal('Find the ladder')); at = await h.see('.goal.on'); await h.p.touch([{ id: 4, x: at.x, y: at.y }]); await h.p.touch([{ id: 4, x: at.x + 30, y: at.y }]); await h.eval(() => (globalThis as any).__gecamSession.run.ui.goal(null)); await rest(); await h.p.touch([]); await rest();
+    await h.eval(() => (globalThis as any).__gecamSession.run.ui.goal('Get to the water tower before the light goes')); at = await h.see('.goal.on'); await draw(at.x - at.w * 0.3, at.y, at.w * 0.6); await h.becomes(() => h.eval(() => document.querySelectorAll('.goal.on, .goal.off').length), 0, 'the next goal cannot be thrown away'); assert.deepEqual(await looks(), was);
     await say(); let w = await words(); await draw(w.x, w.y, 24, 0, true); assert.match(await said(), /hear that/i, 'too short'); assert.equal(await h.eval(() => (globalThis as any).__gecamSession.run.ui.pulled), 0, 'it is not back in its place');
     await draw(w.x - w.w * 0.3, w.y, w.w * 0.6); assert.equal(await said(), '', 'what is said cannot be thrown away'); assert.deepEqual(await looks(), was, 'the finger went through the words and turned the view');
     // Whoever comes down on the words and means the view: up and down, or a finger beside them.
@@ -186,9 +189,9 @@ describe('the screens around a game', { timeout: 1800000 }, () => {
     // A list that is longer than the screen: a finger that comes down on a slider and goes up means the list, and leaves the slider alone.
     await h.eval(() => { const l = document.querySelector<HTMLElement>('.p-sound .menu-list')!; l.style.flex = 'none'; l.style.height = '120px'; }); t = await h.see('.p-sound [data-id=volume] .menu-label'); const down = () => h.eval(() => document.querySelector('.p-sound .menu-list')!.scrollTop); await stroke(t.x, t.y, 3, -70); await h.soon('the list does not scroll', async () => (await down()) > 20); assert.equal(await volume(), 0.6, 'whoever scrolls has not touched the slider'); assert.equal(await menus(), 2);
     await h.eval(() => { const s = (globalThis as any).__gecamSession.screens; while (s.stack.length > 1) s.stack.at(-1).close(); }); await h.tap('[data-id=play]'); await h.until('play');
-    for (const [row, way] of [['resume', 1], ['settings', -1], ['quit', 1]] as const) {
-      await h.eval(() => (globalThis as any).__gecamSession.pause(true)); await h.until('pause'); const r = await h.see(`.pause [data-id=${row}]`); await stroke(r.x - way * r.w * 0.3, r.y, way * 20, 0); assert.equal(await h.phase(), 'pause', 'too short: it springs back');
-      await stroke(r.x - way * r.w * 0.3, r.y, way * r.w * 0.6, 0); await h.until('play'); assert.equal(await menus(), 0, `flicked away from "${row}"`);
+    for (const [row, left] of [['resume', false], ['settings', true], ['quit', false]] as const) { // more than a third of the screen, so that it counts however slowly this machine draws
+      await h.eval(() => (globalThis as any).__gecamSession.pause(true)); await h.until('pause'); const r = await h.see(`.pause [data-id=${row}]`), far = SHAPES[shape].width * 0.4, way = left && r.l + r.w * 0.85 > far + 8 ? -1 : 1, x = r.l + r.w * (way < 0 ? 0.85 : 0.15); await stroke(x, r.y, way * 20, 0, () => new Promise((r) => setTimeout(r, 160))); assert.equal(await h.phase(), 'pause', 'too short: it springs back');
+      await stroke(x, r.y, way * far, 0); await h.until('play'); assert.equal(await menus(), 0, `flicked away from "${row}"`);
     }
     await h.close();
   });
