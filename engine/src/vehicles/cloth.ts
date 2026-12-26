@@ -30,7 +30,7 @@ export const OWN_EYES = 0.32;
  */
 export function own(m: Material, shoulder: number | null): Material {
   const key = shoulder === null ? 'headless' : 'bodyOnly'; if (m.userData[key]) return m.userData[key]; const k = new MeshStandardNodeMaterial({ roughness: 0.72, map: (m as MeshStandardMaterial).map }), away = cameraPosition.sub(modelWorldMatrix.mul(vec4(0, 0, 0, 1)).xyz).length().greaterThan(OWN_EYES);
-  k.colorNode = (m as MeshStandardNodeMaterial).colorNode; k.maskNode = away.or(shoulder === null ? positionGeometry.length().greaterThan(0.3) : positionGeometry.y.lessThan(-0.165).and(positionGeometry.x.abs().lessThan(shoulder + 0.125))); k.userData.plain = m; k.userData.cloth = m.userData.cloth; return (m.userData[key] = k);
+  k.colorNode = (m as MeshStandardNodeMaterial).colorNode; k.maskNode = away.or(shoulder === null ? positionGeometry.length().greaterThan(0.3) : positionGeometry.y.lessThan(-0.165).and(positionGeometry.x.abs().lessThan(shoulder + 0.125))); k.userData.plain = m; k.userData.cloth = m.userData.cloth; k.userData.surface = m.userData.surface; return (m.userData[key] = k);
 }
 /** The fine arms on those shoulders: only in the pictures where the body does without its own. The blue of their roughness picture says what is cloth. */
 export function armMaterial(m: MeshStandardMaterial): MeshStandardNodeMaterial {
