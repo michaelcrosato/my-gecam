@@ -159,6 +159,8 @@ export class BodyMotion {
 
   /** The next step starts looking where the carrier looks: after a hard cut. */
   restart(): void { this.started = false; }
+  /** Where the lens points without shake: a moment behind where its carrier looks. Radians. */
+  get heading(): number { return this.yaw.x; }
 
   /** A shove: gunshot, landing, collision. Degrees per second for tilt, pan, roll. */
   hit(tilt: number, pan = 0, roll = 0): void {

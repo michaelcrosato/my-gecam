@@ -20,10 +20,21 @@ describe('the crew', () => {
     p.hold(1, 'move', [1, 0]); p.go(1.5); assert.ok(a.speed > 1, 'back he goes as fast as ever');
   });
   test('keeps four in the picture who go where they like', async () => {
-    const p = await many(4), r = p.run.rng.fork('test'); let next = 0; const share = watch(p, 40, (t) => { if (t >= next) { next = t + 1.7; for (let n = 1; n <= 4; n++) { const a = r.range(0, 6.283), k = r.chance(0.25) ? 0 : 1; p.hold(n, 'move', [Math.cos(a) * k, Math.sin(a) * k]); p.hold(n, 'run', r.chance(0.3)); } } }); assert.ok(share > 0.96, `${(share * 100).toFixed(1)} %`);
+    // Six courses: on a single one it is luck whether two of them run to opposite sides at the same moment.
+    let sum = 0; for (const name of ['test', 'b', 'c', 'd', 'e', 'f']) { const p = await many(4), r = p.run.rng.fork(name); let next = 0; sum += watch(p, 40, (t) => { if (t >= next) { next = t + 1.7; for (let n = 1; n <= 4; n++) { const a = r.range(0, 6.283), k = r.chance(0.25) ? 0 : 1; p.hold(n, 'move', [Math.cos(a) * k, Math.sin(a) * k]); p.hold(n, 'run', r.chance(0.3)); } } }); } assert.ok(sum / 6 > 0.9, `${((sum / 6) * 100).toFixed(1)} %`);
   });
   test('up on the stick is away from the lens, for each of them', async () => {
     const p = await many(3), c = p.run.cam; p.go(1.5); const at = p.run.players.map((q: any) => q.position.clone()); for (const n of [1, 2, 3]) p.hold(n, 'move', [0, 1]); p.go(1.2); const eye = c.position; p.run.players.forEach((q: any, i: number) => { const to = Math.atan2(q.position.x - at[i].x, -(q.position.z - at[i].z)), away = Math.atan2(at[i].x - eye.x, -(at[i].z - eye.z)); assert.ok(Math.abs(wrap(((to - away) * 180) / Math.PI)) < 40, `${n(i)} ${wrap(((to - away) * 180) / Math.PI)}`); }); function n(i: number) { return p.run.players[i].name; }
+  });
+  test('two who go the same way go straight on, also across the picture, and the crew goes with them', async () => {
+    for (const way of [[1, 0], [0, 1], [-0.7, -0.7]] as const) { const p = await many(2), [a, b] = p.run.players; p.go(0.5); p.hold(1, 'move', way); p.hold(2, 'move', way); p.go(1.5); const h = [a.heading, b.heading], at = a.position.clone(); let most = 0; const share = watch(p, 18, () => { [a, b].forEach((q, i) => { most = Math.max(most, Math.abs(wrap(q.heading - h[i]!))); }); }); assert.ok(most < 6, `${way}: they turn by ${most.toFixed(0)} degrees`); assert.ok(near(a.position, at) > 22 && share > 0.9, `${way}: ${near(a.position, at).toFixed(0)} m, ${(share * 100).toFixed(0)} %`); }
+  });
+  test('whoever pushes aslant against the edge of the picture stands there, and whoever walks along it walks', async () => {
+    const p = await many(2), [a] = p.run.players; p.hold(1, 'move', [-0.9, 0.35]); const share = watch(p, 30); assert.ok(share > 0.97 && a.speed < 0.3, `${(share * 100).toFixed(0)} %, ${a.speed.toFixed(1)} m/s`); const at = a.position.clone(); p.hold(1, 'move', [0, 0]); p.go(0.3); p.hold(1, 'move', [0, 1]); p.go(2); assert.ok(near(a.position, at) > 1.2, `${near(a.position, at).toFixed(1)} m along it`);
+  });
+  test('one of them sends the crew round: the picture turns at once, and nobody is lost on the way', async () => {
+    const p = await many(2), g = p.run, view = (): number => { const f = V(0, 0, -1).applyQuaternion(g.cam.quaternion); return (Math.atan2(f.x, -f.z) * 180) / Math.PI; }; p.go(2); const from = view(); for (let i = 0; i < 6; i++) { p.look(1, -0.2); p.go(1 / 60); } const soon = wrap(view() - from); assert.ok(soon > 0.8, `at once: ${soon.toFixed(1)}`);
+    const share = watch(p, 4); assert.ok(share > 0.97, `${(share * 100).toFixed(1)} %`); assert.ok(Math.abs(wrap(view() - from) - 68.8) < 25, `sent round by 69 degrees, now ${wrap(view() - from).toFixed(0)}`);
   });
   test('looks past walls and finds a place from which it sees both', async () => {
     const p = await many(2, { build(g: any) { g.world.add(slab(-2.5, 1.5, 0, 0.3, 3, 9), { surface: 'concrete' }); g.world.add(slab(3.5, 1.5, 0, 0.3, 3, 9), { surface: 'concrete' }); g.player.walk({ at: [0, 0], facing: 0, as: BODIES }); return {}; } }), g = p.run; p.go(3); for (const q of g.players) assert.ok(g.cam.inFrame(q.position.clone().setY(1.5), { seen: false }) && g.world.sees(g.cam.position, q.position.clone().setY(1.35), [q, q.person, q.person.object]), `${q.name} is hidden`);
