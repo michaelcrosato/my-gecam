@@ -140,7 +140,8 @@ fn dyed(c: vec3f, d: vec4f) -> vec3f { let l = pow(c, vec3f(2.2)); return pow(ma
   let zu = dot(d, u); let zw = dot(d, w); let most = 3.0 * z / see.scale.y; let slope = clamp(vec2f(C * zu - B * zw, A * zw - B * zu) / det, vec2f(-most), vec2f(most));
   let zp = max(-was.z, 0.03); let motion = 2.0 / see.size * vec2f(see.scale.x * v.x / z - see.scaleP.x * was.x / zp, see.scale.y * v.y / z - see.scaleP.y * was.y / zp);
   // Directions as seen from the lens, spread out flat: what faces it lies in the middle, and neighbours can be mixed without a seam.
-  n.z = max(n.z, -0.75); n = normalize(n); let spread = n.xy / (1.0 + n.z);
+  // Hair that looks away counts as if it looked just past the edge: the farther round, the farther out it would lie, up to infinity, and one such blob would outweigh all others.
+  if (n.z < -0.75) { n = vec3f(n.xy * (0.6614378 / max(length(n.xy), 1e-6)), -0.75); } let spread = n.xy / (1.0 + n.z);
   var rgb = unpack4x8unorm(b.w[5]).rgb; let code = (b.w[1] >> 19u) & 3u; if (code > 0u) { rgb = dyed(rgb, items[k].dye[code - 1u]); }
   let row = (items[k].rows[part >> 1u] >> ((part & 1u) * 16u)) & 0xfffu;
   recs[slot] = Rec(vec4u(bitcast<vec2u>(place), bitcast<u32>(z), pack2x16float(slope)), vec4u(pack2x16float(sg.x * ax), pack2x16float(sg.y * vec2f(-ax.y, ax.x)), pack4x8unorm(vec4f(rgb, al)), pack2x16float(spread)), vec4u(pack2x16float(motion), (row << 20u) | (at.w & 0xfffffu), bitcast<u32>(cut), b.w[6] >> 24u));
@@ -268,6 +269,26 @@ export class BlobStore {
 export interface Target { camera: PerspectiveCamera; jitter: readonly number[]; albedo: GPUTexture; normal: GPUTexture; glow: GPUTexture; velocity: GPUTexture; id: GPUTexture; depth: GPUTexture; index: number; /** It is lit with little work. */ low: boolean }
 interface Seen { b: Blobs; rect: [number, number, number, number]; near: number; far: number; ppm: number; levels: { level: number; share: number }[]; turn: number; base: number }
 
+/** The shaders, the same for every camera of a card: whoever opens a second picture or divides the screen has them already. */
+interface Kit { passes: { skin: ComputePass; count: ComputePass; total: ComputePass; place: ComputePass; tidy: ComputePass }; layouts: Record<string, GPUBindGroupLayout>; make: { blend: GPURenderPipelineDescriptor; resolve: GPURenderPipelineDescriptor }; pipes: { blend: GPURenderPipeline | null; resolve: GPURenderPipeline | null } }
+const kits = new WeakMap<Gpu, Kit>();
+/** Builds them in the background, before anybody is in the picture: `gpu.ready()` waits for it. Used before they are ready, they are built on the spot, and the game stands still meanwhile. */
+function kitOf(gpu: Gpu, formats: Formats): Kit {
+  let kit = kits.get(gpu); if (kit) return kit;
+  const d = gpu.device, over: GPUBlendComponent = { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' }, soft: GPUColorTargetState = { format: 'rgba16float', blend: { color: over, alpha: over } }, layouts: Record<string, GPUBindGroupLayout> = {};
+  const uniform: GPUBindGroupLayoutEntry = { binding: 0, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, buffer: { type: 'uniform', hasDynamicOffset: true, minBindingSize: 96 } }, list = (binding: number): GPUBindGroupLayoutEntry => ({ binding, visibility: GPUShaderStage.VERTEX, buffer: { type: 'read-only-storage' } }), image = (binding: number, sampleType: GPUTextureSampleType): GPUBindGroupLayoutEntry => ({ binding, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType } });
+  const layout = (label: string, entries: GPUBindGroupLayoutEntry[]) => d.createPipelineLayout({ label, bindGroupLayouts: [(layouts[label] = d.createBindGroupLayout({ label, entries }))] });
+  const one = d.createShaderModule({ label: 'blobs: blend', code: BLEND }), two = d.createShaderModule({ label: 'blobs: resolve', code: RESOLVE(formats.glow === 'rg11b10ufloat' ? 'vec3f' : 'vec4f') });
+  const make: Kit['make'] = {
+    blend: { label: 'blobs: blend', layout: layout('blend', [uniform, list(1), list(2)]), vertex: { module: one }, fragment: { module: one, targets: [soft, soft, soft, { format: 'r32uint' }] }, primitive: { topology: 'triangle-strip' }, depthStencil: { format: formats.depth, depthCompare: 'greater-equal', depthWriteEnabled: false } },
+    resolve: { label: 'blobs: resolve', layout: layout('resolve', [uniform, image(1, 'unfilterable-float'), image(2, 'unfilterable-float'), image(3, 'unfilterable-float'), image(4, 'uint')]), vertex: { module: two }, fragment: { module: two, targets: [formats.albedo, formats.normal, formats.glow, formats.velocity, formats.id].map((format) => ({ format })) }, primitive: { topology: 'triangle-strip' }, depthStencil: { format: formats.depth, depthCompare: 'greater-equal', depthWriteEnabled: true } },
+  };
+  const pipes: Kit['pipes'] = { blend: null, resolve: null }; for (const k of ['blend', 'resolve'] as const) gpu.compiling.push(d.createRenderPipelineAsync(make[k]).then((p) => void (pipes[k] ??= p), () => undefined));
+  kit = { passes: { skin: gpu.pass('blobs: skin', SKIN), count: gpu.pass('blobs: order', COUNT), total: gpu.pass('blobs: order', TOTAL), place: gpu.pass('blobs: order', PLACE), tidy: gpu.pass('blobs: order', TIDY) }, layouts, make, pipes }; kits.set(gpu, kit); return kit;
+}
+/** The textures of the G-buffer, as they are made in render/gbuffer.ts. */
+export interface Formats { albedo: GPUTextureFormat; normal: GPUTextureFormat; glow: GPUTextureFormat; velocity: GPUTextureFormat; id: GPUTextureFormat; depth: GPUTextureFormat }
+
 /** Draws the people made of blobs for one camera. */
 export class BlobLayer {
   /** Blobs that one picture may take, by its size; if there are more, everybody gets a coarser level. */
@@ -280,9 +301,7 @@ export class BlobLayer {
   readonly stats = { people: 0, blobs: 0, turns: 0 };
   private gpu: Gpu;
   private width = 0; private height = 0;
-  private passes: { skin: ComputePass; count: ComputePass; total: ComputePass; place: ComputePass; tidy: ComputePass } | null = null;
-  private pipes: { blend: GPURenderPipeline | null; resolve: GPURenderPipeline | null } = { blend: null, resolve: null };
-  private make: { blend: GPURenderPipelineDescriptor; resolve: GPURenderPipelineDescriptor } | null = null;
+  private kit: Kit | null = null;
   private t: Record<string, GPUTexture> = {};
   private b: Record<string, GPUBuffer> = {};
   private slots = 0; private people = 0;
@@ -300,21 +319,9 @@ export class BlobLayer {
   /** Gives everything back to the card. */
   free(): void { for (const x of [...Object.values(this.t), ...Object.values(this.b), ...this.froms.values()]) x.destroy(); this.t = {}; this.b = {}; this.froms.clear(); this.groups = null; this.slots = this.people = 0; }
 
-  /** Builds shaders in the background. Used before they are ready, they are built on the spot. */
-  prepare(formats: { albedo: GPUTextureFormat; normal: GPUTextureFormat; glow: GPUTextureFormat; velocity: GPUTextureFormat; id: GPUTextureFormat; depth: GPUTextureFormat }): void {
-    if (this.make) return; const { gpu } = this, d = gpu.device, over: GPUBlendComponent = { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' }, soft: GPUColorTargetState = { format: 'rgba16float', blend: { color: over, alpha: over } };
-    this.passes = { skin: gpu.pass('blobs: skin', SKIN), count: gpu.pass('blobs: order', COUNT), total: gpu.pass('blobs: order', TOTAL), place: gpu.pass('blobs: order', PLACE), tidy: gpu.pass('blobs: order', TIDY) };
-    const uniform: GPUBindGroupLayoutEntry = { binding: 0, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, buffer: { type: 'uniform', hasDynamicOffset: true, minBindingSize: 96 } }, list = (binding: number): GPUBindGroupLayoutEntry => ({ binding, visibility: GPUShaderStage.VERTEX, buffer: { type: 'read-only-storage' } }), image = (binding: number, sampleType: GPUTextureSampleType): GPUBindGroupLayoutEntry => ({ binding, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType } });
-    const layout = (label: string, entries: GPUBindGroupLayoutEntry[]) => d.createPipelineLayout({ label, bindGroupLayouts: [(this.layouts[label] = d.createBindGroupLayout({ label, entries }))] });
-    const one = d.createShaderModule({ label: 'blobs: blend', code: BLEND }), two = d.createShaderModule({ label: 'blobs: resolve', code: RESOLVE(formats.glow === 'rg11b10ufloat' ? 'vec3f' : 'vec4f') });
-    this.make = {
-      blend: { label: 'blobs: blend', layout: layout('blend', [uniform, list(1), list(2)]), vertex: { module: one }, fragment: { module: one, targets: [soft, soft, soft, { format: 'r32uint' }] }, primitive: { topology: 'triangle-strip' }, depthStencil: { format: formats.depth, depthCompare: 'greater-equal', depthWriteEnabled: false } },
-      resolve: { label: 'blobs: resolve', layout: layout('resolve', [uniform, image(1, 'unfilterable-float'), image(2, 'unfilterable-float'), image(3, 'unfilterable-float'), image(4, 'uint')]), vertex: { module: two }, fragment: { module: two, targets: [formats.albedo, formats.normal, formats.glow, formats.velocity, formats.id].map((format) => ({ format })) }, primitive: { topology: 'triangle-strip' }, depthStencil: { format: formats.depth, depthCompare: 'greater-equal', depthWriteEnabled: true } },
-    };
-    for (const k of ['blend', 'resolve'] as const) gpu.compiling.push(d.createRenderPipelineAsync(this.make[k]).then((p) => void (this.pipes[k] ??= p), () => undefined));
-  }
-  private layouts: Record<string, GPUBindGroupLayout> = {};
-  private pipe(k: 'blend' | 'resolve'): GPURenderPipeline { return (this.pipes[k] ??= this.gpu.device.createRenderPipeline(this.make![k])); }
+  /** Has the shaders built before they are needed. */
+  prepare(formats: Formats): void { this.kit ??= kitOf(this.gpu, formats); }
+  private pipe(k: 'blend' | 'resolve'): GPURenderPipeline { return (this.kit!.pipes[k] ??= this.gpu.device.createRenderPipeline(this.kit!.make[k])); }
 
   /** Rooms on the card for so many blobs and people. */
   private hold(slots: number, people: number): void {
@@ -379,10 +386,10 @@ export class BlobLayer {
     this.hold(slot, seen.length); const B = this.b, chunks: number[] = [], starts: [Cloud, number, number][] = []; for (const [cloud, l] of work) { starts.push([cloud, chunks.length / 4, l.length / 4]); for (const x of l) chunks.push(x); }
     this.see.set([sx, sy, jx, jy, this.scale[0], this.scale[1], W, H]); q.writeBuffer(B.see, 0, this.see); q.writeBuffer(B.items, 0, items, 0, item * 56); q.writeBuffer(B.chunks, 0, Uint32Array.from(chunks)); q.writeBuffer(B.bases, 0, bases, 0, seen.length * 4); q.writeBuffer(B.who, 0, who, 0, seen.length * 64);
     enc.clearBuffer(B.hist, 0, seen.length * BUCKETS * 4);
-    const p = this.passes!, share = { see: B.see, joints: store.joints!, items: B.items, chunks: B.chunks, recs: B.recs, keys: B.keys, hist: B.hist, sums: B.sums, bases: B.bases, order: B.order, draws: B.draws };
+    const p = this.kit!.passes, share = { see: B.see, joints: store.joints!, items: B.items, chunks: B.chunks, recs: B.recs, keys: B.keys, hist: B.hist, sums: B.sums, bases: B.bases, order: B.order, draws: B.draws };
     for (const [cloud, at, n] of starts) { let from = this.froms.get(cloud); if (!from) this.froms.set(cloud, (from = gpu.buffer('blobs from', 16, GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST))); q.writeBuffer(from, 0, new Uint32Array([at, 0, 0, 0])); p.skin.run(enc, { ...share, first: from, blobs: store.cloud(cloud) }, [n], [1]); }
     p.count.run(enc, share, [seen.length * (BUCKETS / 256)], [1]); p.total.run(enc, share, [seen.length], [1]); p.place.run(enc, share, [chunks.length / 4], [1]); p.tidy.run(enc, share, [seen.length * (BUCKETS / 64)], [1]);
-    const g = (this.groups ??= { blend: gpu.device.createBindGroup({ layout: this.layouts.blend, entries: [{ binding: 0, resource: { buffer: B.who, size: 96 } }, { binding: 1, resource: { buffer: B.recs } }, { binding: 2, resource: { buffer: B.order } }] }), resolve: gpu.device.createBindGroup({ layout: this.layouts.resolve, entries: [{ binding: 0, resource: { buffer: B.who, size: 96 } }, ...['color', 'turn', 'move', 'ids'].map((k, i) => ({ binding: i + 1, resource: this.t[k].createView() }))] }) });
+    const g = (this.groups ??= { blend: gpu.device.createBindGroup({ layout: this.kit!.layouts.blend, entries: [{ binding: 0, resource: { buffer: B.who, size: 96 } }, { binding: 1, resource: { buffer: B.recs } }, { binding: 2, resource: { buffer: B.order } }] }), resolve: gpu.device.createBindGroup({ layout: this.kit!.layouts.resolve, entries: [{ binding: 0, resource: { buffer: B.who, size: 96 } }, ...['color', 'turn', 'move', 'ids'].map((k, i) => ({ binding: i + 1, resource: this.t[k].createView() }))] }) });
     const turns = seen.reduce((a, s) => Math.max(a, s.turn), 0) + 1, clear = (k: string): GPURenderPassColorAttachment => ({ view: this.t[k].createView(), loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0, 0] }), keep = (t: GPUTexture): GPURenderPassColorAttachment => ({ view: t.createView(), loadOp: 'load', storeOp: 'store' });
     for (let turn = 0; turn < turns; turn++) {
       const blend = enc.beginRenderPass({ label: 'blobs: blend', timestampWrites: gpu.stamp('blobs: blend'), colorAttachments: ['color', 'turn', 'move', 'ids'].map(clear), depthStencilAttachment: { view: to.depth.createView(), depthReadOnly: true } }); blend.setPipeline(this.pipe('blend'));

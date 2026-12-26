@@ -3,6 +3,7 @@ import {
   SRGBColorSpace, type Texture, UnsignedByteType, UnsignedInt101111Type, UnsignedIntType, type WebGPURenderer,
 } from 'three/webgpu';
 import * as TSL from 'three/tsl';
+import type { Formats } from './blobs.ts';
 
 const { mrt, vec4, vec3, float, uniform, diffuseColor, roughness, metalness, emissive, normalWorld, positionLocal, positionPrevious, modelWorldMatrix, packNormalToOctahedral, instanceIndex, Fn } = TSL as any;
 
@@ -90,7 +91,13 @@ export class GBuffer {
 
   render(scene: Scene, camera: Camera): void { this.within(() => this.renderer.render(scene, camera)); }
   /** Builds every pipeline up front, so nothing stutters when it first appears. */
-  compile(scene: Scene, camera: Camera): Promise<unknown> { return this.within(() => (this.renderer as any).compileAsync(scene, camera)); }
+  compile(scene: Scene, camera: Camera): Promise<unknown> {
+    // three.js leaves out what this camera does not see at the moment, and whoever comes in later would make the game stand still for up to half a second. It gathers all it is going to compile before it waits for the first time.
+    const culled: Object3D[] = []; scene.traverse((o) => { if (o.frustumCulled) { o.frustumCulled = false; culled.push(o); } });
+    try { return this.within(() => (this.renderer as any).compileAsync(scene, camera)); } finally { for (const o of culled) o.frustumCulled = true; }
+  }
+  /** What the card calls the textures above: for passes that draw into them and are prepared before there is a picture. */
+  get formats(): Formats { return { albedo: 'rgba8unorm-srgb', normal: 'rgb10a2unorm', glow: this.emissive.type === HalfFloatType ? 'rgba16float' : 'rg11b10ufloat', velocity: 'rg16float', id: 'r32uint', depth: 'depth32float' }; }
   resize(width: number, height: number): void { this.target.setSize(width, height); }
   dispose(): void { this.target.dispose(); }
 }
