@@ -402,6 +402,8 @@ export class Input<A extends Record<string, ActionDefs>> {
   /** Show "click to look" while this is true. */
   get needsClick(): boolean { return this.device === 'kbm' && !!this.mouse?.attached && this.mouse.needsClick; }
   get mouseCaptured(): boolean { return !!this.mouse?.captured; }
+  /** What it moves at the moment is the stick of an aircraft, and not the view. */
+  get mouseFlies(): boolean { return [...this.table.values()].some((a) => a.bind.mouse === 'stick' && !!(a.def as VectorDef).pull && this.within(a)); }
   get mouseRaw(): boolean { return !!this.mouse?.raw; }
   /**
    * Fullscreen plus keyboard lock, from a click or button press. Only then are Ctrl+W and Esc safe game keys: Chrome
