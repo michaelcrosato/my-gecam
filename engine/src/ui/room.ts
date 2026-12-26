@@ -5,6 +5,9 @@ export interface Rect { x0: number; y0: number; x1: number; y1: number; /** For 
 /** Air between two things that are written. */
 export const AIR = 6;
 export const meets = (a: Rect, b: Rect, air = 0): boolean => a.x0 < b.x1 + air && a.x1 > b.x0 - air && a.y0 < b.y1 + air && a.y1 > b.y0 - air;
+/** So much of somebody, from the top of his head, is what one looks at. */
+const FACE = 0.34;
+export const faceOf = (r: Rect): Rect => ({ ...r, y1: r.y0 + (r.y1 - r.y0) * FACE });
 /** The same boxes give the same words. */
 export const keyOf = (all: readonly Rect[]): string => all.map((r) => `${Math.round(r.x0)},${Math.round(r.y0)},${Math.round(r.x1)},${Math.round(r.y1)}`).join(' ');
 /** Two things that lie on each other, if there are any. A `place` that is only kept free does not count. */
@@ -24,6 +27,8 @@ export class Room {
   /** What stands in the way of this box; with `hard` only what must not be written over, and never what is called `but`. */
   inWay(box: Rect, air = AIR, hard = false, but?: string): Rect | null { for (const r of this.taken) if (!(hard && r.soft) && r.what !== but && meets(box, r, air)) return r; return null; }
   free(box: Rect, air = AIR): boolean { return !this.inWay(box, air); }
+  /** May what stands here and is being read stay? What a game draws itself is known by blocks only (`BLOCK`): grazing one of those is no reason to go. `graze`: so far such a drawing may reach into it. */
+  stays(box: Rect, air = 0, graze = BLOCK / 2): boolean { const inner = { x0: box.x0 + graze, x1: box.x1 - graze, y0: box.y0 + graze, y1: box.y1 - graze }; return !this.taken.some((r) => !(r.soft && r.what === 'place') && (r.what === 'own' ? meets(inner, r) : meets(box, r, air))); }
 
   /** A box `h` high that would like to stand on the line `foot`: it rises until nothing is in its way. Returns the line it stands on, or null if it would pass `top`. `but` names what it may be written over. */
   rise(x0: number, x1: number, h: number, foot: number, top: number, o: { air?: number; hard?: boolean; but?: string } = {}): number | null {

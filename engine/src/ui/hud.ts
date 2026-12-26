@@ -132,15 +132,15 @@ export class Hud {
   private told = new Told();
   /** What there is to say now, one thing at a time: the goal, then the tips as they came. A prompt belongs to the moment and stands beside that. */
   private get lines(): Line[] {
-    if (this.alone || this.bare) return []; const out: Line[] = [...this.offered.values()].map((o) => ({ kind: 'offer', text: o.words, action: o.action, held: o.share, who: o.who })), tip = this.messages[0];
+    if (this.alone || this.bare) return []; const out: Line[] = [...this.offered.values()].map((o) => ({ kind: 'offer', text: o.words, action: o.action, held: o.share, who: o.who })), [tip] = this.ready;
     const piece = this.cut > 1 ? { piece: [this.piece, this.cut] as const } : {};
-    if (this.goalLeft > 0 && this.aims) out.push({ kind: 'goal', text: this.aims, ...piece }); else if (tip) out.push({ kind: 'tip', title: tip.title, text: tip.text, who: tip.who, ...piece });
+    if (this.goalLeft > 0 && this.aims && !this.deferred(this.aimed)) out.push({ kind: 'goal', text: this.aims, ...piece }); else if (tip) out.push({ kind: 'tip', title: tip.title, text: tip.text, who: tip.who, ...piece });
     if (!this.pointer.hidden && !this.offered.size) out.push({ kind: 'hint', text: 'Click to look around', button: { control: 'MouseLeft', style: padStyle(this.input) } });
     return out;
   }
   /** The measure of what is written on the picture: whoever writes sets it. */
   get on(): Space { return this.space; }
-  set on(s: Space) { this.space = s; this.spot = null; this.dirty = true; this.size(); }
+  set on(s: Space) { this.space = s; this.spot = null; this.told.move(); this.dirty = true; this.size(); }
   private space = STANDARD;
   /** The goal as it stands; the pause screen shows it again. */
   get aim(): string | null { return this.aims ?? [...this.parts][0]?.aim ?? null; }
@@ -149,7 +149,23 @@ export class Hud {
   private goalLeft = 0;
   private open: Asked | null = null;
   private texts: { el: HTMLElement; text: string; input: Input<any> }[] = [];
-  private messages: { left: number; text: string; title: string | undefined; card: Element | null; close(): void; who: Whose | null }[] = [];
+  private messages: { left: number; text: string; title: string | undefined; card: Element | null; close(): void; who: Whose | null; /** The scene it was told in. That is known in the next step: a game may hold him still first or tell him first. */ scene: number | null; /** For so long it has been up as a whole. */ up: number }[] = [];
+  /** Those that need not wait for the end of a talk. */
+  private get ready(): typeof this.messages { return this.messages.filter((m) => !this.deferred(m.scene)); }
+  /** The scene in which the game holds the player still, by its number; 0 while he is free. And whether that is a talk with somebody: what he had been told before then waits until it is over. */
+  get scene(): number { return this.held; }
+  set scene(n: number) { this.held = n; this.talk = false; }
+  private held = 0; private aimed: number | null = 0; private aimUp = 0;
+  get talk(): boolean { return this.talks; }
+  set talk(on: boolean) {
+    if (on === this.talks) return; this.talks = on; this.dirty = true;
+    // What he has had time to read does not come back; anything else has that time once more.
+    const again = (left: number, text: string, up: number): number => (up > readIn(text) ? 0 : Math.max(left, readIn(text)));
+    if (this.goalLeft > 0 && this.deferred(this.aimed) && !(this.goalLeft = again(this.goalLeft, this.aims!, this.aimUp))) this.goalEl.className = 'goal';
+    this.messages = this.messages.filter((m) => { if (this.deferred(m.scene) && !(m.left = again(m.left, `${m.title ?? ''} ${m.text}`, m.up))) { m.close(); return false; } m.card?.classList.toggle('waits', this.deferred(m.scene)); return true; }); this.goalEl.classList.toggle('waits', this.deferred(this.aimed));
+  }
+  private talks = false;
+  private deferred(told: number | null): boolean { return this.talks && told !== null && told !== this.held; }
   private column: HTMLElement;
   private pointer: HTMLElement;
   private offersEl: HTMLElement;
@@ -197,7 +213,7 @@ export class Hud {
   changed(): boolean {
     const was = (this.dirty ||= !this.inside && !this.alone && this.over.grown); if (!was) return false;
     this.dirty = false; this.turn++; this.fixed = this.measured(); const { box, shape, edges, stage, on, whole } = this;
-    this.told.fresh(); if (box.w && !this.inside) this.over.fresh({ on, whole, box, shape, w: stage.clientWidth || innerWidth, h: stage.clientHeight || innerHeight, notch: this.touch?.room().left ?? 0, mirrored: this.mirrored, thumbs: this.fixed.filter((r) => r.what === 'thumb'), edges }, this.messages.length);
+    this.told.fresh(); if (box.w && !this.inside) this.over.fresh({ on, whole, box, shape, w: stage.clientWidth || innerWidth, h: stage.clientHeight || innerHeight, notch: this.touch?.room().left ?? 0, mirrored: this.mirrored, thumbs: this.fixed.filter((r) => r.what === 'thumb'), edges }, this.ready.length);
     return true;
   }
   /** A held button fills up: nothing moves, but the picture has to be written once more. */
@@ -285,7 +301,7 @@ export class Hud {
   /** What to do next, in the game's own language: it is compared and timed by that, and shown in the player's. */
   goal(text: string | null): void {
     if (text === this.aim) return;
-    this.aims = text; this.goalLeft = text ? 5 + text.length * 0.06 : 0; this.known = false;
+    this.aims = text; this.aimed = null; this.aimUp = 0; this.goalLeft = text ? 5 + text.length * 0.06 : 0; this.known = false;
     this.goalEl.className = `goal${text ? ' on' : ''}`; if (text) this.word(this.goalEl, 'goal', text); this.dirty = true; this.came ||= !!text;
   }
   /** What is being said, and where it stands in the picture: whoever writes that says so. */
@@ -302,10 +318,10 @@ export class Hud {
   /** `who`: whom of several who share this screen it is for. Then it has his name and his colour, and names the buttons he has in his hands. */
   tell(text: string, o: { seconds?: number; title?: string }, who: Whose | null = null): void {
     if (who) o = { ...o, title: o.title ?? who.name }; const plain = text.replace(NAMED, '$1'), left = o.seconds ?? Math.max(3.2, 1.6 + plain.length * 0.06), same = this.messages.find((m) => m.text === text && m.title === o.title && m.card?.isConnected);
-    if (same) { same.left = Math.max(same.left, left); return; } // said again while it is still up: it stays longer
+    if (same) { same.left = Math.max(same.left, left); if (this.deferred(same.scene)) this.dirty = true; same.scene = null; same.card!.classList.remove('waits'); return; } // said again while it is still up: it stays longer
     // Timed by the game's clock: what comes up just before a pause is still there after it.
     const close = this.notices.show({ title: o.title && show('tell_title', o.title), text: plain, seconds: 1e6 }), card = this.notices.el.lastElementChild;
-    this.messages.push({ left, text, title: o.title, card, close, who }); this.dirty = this.came = true;
+    this.messages.push({ left, text, title: o.title, card, close, who, scene: null, up: 0 }); this.dirty = this.came = true;
     if (who && card) { card.classList.add('his'); (card as HTMLElement).style.setProperty('--who', who.color); }
     const el = card?.querySelector<HTMLElement>('.notice-text');
     if (el) this.word(el, 'tell', text, who?.input);
@@ -387,6 +403,7 @@ export class Hud {
 
   /** Game time goes by. */
   step(dt: number): void {
+    this.aimed ??= this.held; for (const m of this.messages) m.scene ??= this.held;
     if (this.leaf) return; // goal and messages wait until the paper is out of the way
     const a = this.open;
     if (a) { // one thing at a time: while a question is open, goal and messages wait for it
@@ -396,9 +413,9 @@ export class Hud {
     if (this.inside) return this.pass(dt);
     const { waits } = this.over; // what has to wait for a place does not grow old meanwhile
     if (this.over.step(dt, !this.messages.length && this.goalLeft <= 0)) this.dirty = true;
-    if (waits && this.goalLeft > 0) { /* the goal waits */ } else if (this.goalLeft > 0 && (this.goalLeft -= dt) <= 0) this.goalEl.className = 'goal off';
+    if (this.goalLeft > 0 && (waits || this.deferred(this.aimed))) { /* the goal waits */ } else if (this.goalLeft > 0) { this.aimUp += dt; if ((this.goalLeft -= dt) <= 0) this.goalEl.className = 'goal off'; }
     else if (this.goalLeft <= 0 && this.goalLeft > -1 && this.aims && (this.goalLeft -= dt) <= -1) { this.goalEl.className = 'goal'; this.dirty = true; }
-    if (this.messages.length) this.messages = this.messages.filter((m, i, all) => { const up = !!m.card?.isConnected; if (up && (waits === 'all' || (waits === 'most' && i < all.length - 1) || (m.left -= dt) > 0)) return true; m.close(); this.dirty = true; return false; });
+    if (this.messages.length) this.messages = this.messages.filter((m, i, all) => { const up = !!m.card?.isConnected; if (up && (this.deferred(m.scene) || waits === 'all' || (waits === 'most' && i < all.length - 1) || ((m.up += dt), (m.left -= dt) > 0))) return true; m.close(); this.dirty = true; return false; });
     this.moment();
   }
   /** Prompts belong to the moment: what is not offered any more goes by itself. */
@@ -409,15 +426,15 @@ export class Hud {
   /** The same where it is written into the picture, one thing at a time: only what is up grows older, and it makes room for the next as soon as it can have been read. */
   private pass(dt: number): void {
     const n = this.messages.length; this.messages = this.messages.filter((m) => m.card?.isConnected); if (this.messages.length !== n) this.dirty = true;
-    if (this.told.step(dt)) this.dirty = true; const goal = this.goalLeft > 0, m = goal ? undefined : this.messages[0], up = goal ? this.aims : m ?? null; if (up !== this.up) { this.up = up; this.seen = 0; this.given = false; this.entire(); }
+    if (this.told.step(dt)) this.dirty = true; const goal = this.goalLeft > 0 && !this.deferred(this.aimed), { ready } = this, m = goal ? undefined : ready[0], up = goal ? this.aims : m ?? null; if (up !== this.up) { this.up = up; this.seen = 0; this.given = false; this.entire(); }
     if (up) {
-      const text = goal ? this.aims! : `${m!.title ?? ''} ${m!.text}`, waits = this.messages.length > (goal ? 0 : 1), over = (): void => { if (goal) { this.goalLeft = 0; this.goalEl.className = 'goal'; } else this.messages.shift()!.close(); this.entire(); this.dirty = true; };
+      const text = goal ? this.aims! : `${m!.title ?? ''} ${m!.text}`, waits = ready.length > (goal ? 0 : 1), over = (): void => { if (goal) { this.goalLeft = 0; this.goalEl.className = 'goal'; } else { this.messages = this.messages.filter((x) => x !== m); m!.close(); } this.entire(); this.dirty = true; };
       if (this.told.lacks) {
         // No place for so long: as a whole it is too much for what is free of this picture. It comes in two pieces then, or in more, and goes on where it was. What fits nowhere even so makes room for
         // what comes after it; alone it goes on waiting, for whatever fills the picture may be gone in a while.
         if ((this.lost += dt) > (this.cut > 1 ? 1 : PATIENCE + 1)) { this.lost = 0; if (this.cut < Math.min(PIECES, Math.floor(readIn(text) / MORSEL))) { this.piece = Math.floor((this.piece * (this.cut + 1)) / this.cut); this.cut++; this.seen = 0; this.dirty = true; } else { if (!this.given) this.homeless = text.trim(); this.given = true; if (waits) over(); else this.entire(); } }
       } else {
-        this.lost = 0; this.seen += dt; const read = goal && this.known && this.cut < 2 ? 0.5 : readIn(text) / this.cut + (this.cut > 1 ? 0.5 : 0), left = goal ? this.goalLeft : m!.left;
+        this.lost = 0; this.seen += dt; if (this.cut < 2) { if (goal) this.aimUp += dt; else m!.up += dt; } const read = goal && this.known && this.cut < 2 ? 0.5 : readIn(text) / this.cut + (this.cut > 1 ? 0.5 : 0), left = goal ? this.goalLeft : m!.left;
         if (this.cut > 1) { if (this.seen > (waits ? read : Math.max(read, left / this.cut))) { this.seen = 0; this.dirty = true; if (++this.piece >= this.cut) over(); } }
         else if ((waits && this.seen > read) || (goal ? (this.goalLeft -= dt) : (m!.left -= dt)) <= 0) over();
       }
@@ -430,15 +447,14 @@ export class Hud {
   private entire(): void { if (this.cut > 1) this.dirty = true; this.cut = 1; this.piece = this.lost = 0; }
   /** What finds no place in this picture, not even in pieces: whoever steps this one notes it down for the maker of the game, and takes it away. */
   homeless = '';
-  /** Where people are in the picture, a few times a second. Somebody has walked behind what is written, and stays there: it moves out of his way, if there is anywhere to go. */
-  passes(him: readonly Rect[]): void { this.behind = this.told.covers(him) ? this.behind + 1 : Math.min(0, this.behind + 1); if (this.behind > 2) { this.behind = -6; this.told.move(); this.dirty = true; } }
-  private behind = 0;
-  /** Is anything written that somebody could be behind, here or in one of the parts of a divided screen? */
+  /** Where in the picture the goal or tip stands that is being read right now. */
+  get reading(): Rect | null { return this.inside ? this.told.reads(this.lines) : null; }
+  /** Is anything of this written into the picture, here or in one of the parts of a divided screen? */
   get writes(): boolean { return (this.inside && this.told.taken.length > 0) || [...this.parts].some((p) => p.writes); }
   /** Between runs nothing of the old one may stay. */
   clear(): void {
     this.answer(null); this.read(null); this.notices.clear(); this.goal(null); this.texts = []; this.messages = []; this.clicks = false;
-    this.dropOffers(); this.each.clear(); this.told.move(); this.said = null;
+    this.dropOffers(); this.each.clear(); this.told.move(); this.said = null; this.scene = 0;
     this.stage.style.setProperty('--held', '0');
   }
 

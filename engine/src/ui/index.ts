@@ -18,7 +18,7 @@ import { dryPen, type Ink, type Paint, romText, romWide, WHITE } from './letteri
 import { paintBug, paintReading, READING_PITCH } from './network.ts';
 import { KINDS, type PaperKind, sharedOut, sheetsOf } from './paper.ts';
 import { Reader, readingTime } from './reader.ts';
-import { AIR, keyOf, meets, type Rect, Room } from './room.ts';
+import { AIR, faceOf, keyOf, meets, type Rect, Room } from './room.ts';
 import { Sheet, type Whole } from './sheet.ts';
 import { type Insets, Space } from './space.ts';
 import { setIn } from '../input/sets.ts';
@@ -50,6 +50,10 @@ const ALL: Back = {};
 const some = (t: string | null | undefined): t is string => !!t?.trim();
 /** What the deck writes, "PLAY ▶", with its word in the player's language. */
 const deck = (t: string): string => t.replace(/[A-Z]{2,}/, (w) => show('engine', w));
+/** Seconds after which words that have come up are being read: then no drawing of the game's pushes them away any more. */
+const READ = 1;
+/** So near one stands to somebody one talks with, in metres. */
+const TALK = 3.6;
 /** Seconds between two looks at what a game draws itself. */
 const LOOK = 0.25;
 /** Units a board takes with its longest rows on the left and the clock on the right. */
@@ -115,8 +119,6 @@ export class Ui implements UiPart {
   /** The first picture of the take that was written on last. */
   private shot = 0;
   private poll = 0;
-  /** When it was last asked whether somebody has walked behind what is written. */
-  private passed = 0;
   private t = 0;
   private robot: { left: number; pick: string } | null = null;
   /** How far to the side a finger has drawn what is being said, in units of the picture. */
@@ -140,7 +142,7 @@ export class Ui implements UiPart {
     if (this.sheet?.target === titles && this.off && (['top', 'right', 'bottom', 'left'] as const).every((k) => Math.abs(this.off![k] - off[k]) < 1)) return false;
     const on = (this.on = hud.on = new Space(view.shape, off)); this.off = off; this.sheet = new Sheet(this.g.engine.device, titles, on);
     this.stand();
-    if (this.title) this.title.at = null; if (this.shout) this.shout.at = null; this.given.clear(); this.crowd = ''; this.looked = -1; this.due = this.t; this.second = null; this.spread = this.said = this.widest(); this.turned = this.stale = this.comes = true; return true;
+    if (this.title) this.title.at = null; if (this.shout) this.shout.at = null; this.given.clear(); this.crowd = ''; this.looked = -1; this.due = this.t; this.second = null; this.spread = this.said = this.widest(); this.stood.version = -1; this.turned = this.stale = this.comes = true; return true;
   }
   /** A second picture stands where the machine's own writing does, a little nearer to the corner; at the foot between the thumbs, or above the buttons that pop up over them. */
   private stand(): void {
@@ -173,6 +175,16 @@ export class Ui implements UiPart {
   }
   /** Of several who share this screen the one for whom the game runs right now: what it says then is meant for him. */
   private get whose(): Whose | null { return shared(this.g) ? ((this.g as unknown as { root: { turn: Whose | null } }).root.turn) : null; }
+  /**
+   * The game holds the player still: is that a talk, does he stand before somebody? What he had been told before then waits until it is over, or it would run across their faces and between their words. What he is told
+   * in it belongs to it: "Next scene".
+   */
+  private scene(): void {
+    const all = (shared(this.g) ? playersOf(this.g) : [this.peek('player')]).filter((p) => p && p.alive && !p.out) as any[], still = all.length > 0 && all.every((p) => p.frozen), { hud } = this; // whoever is out is held as well, and the others play on
+    if (still !== !!hud.scene) hud.scene = still ? ++this.scenes : 0;
+    if (hud.scene && !hud.talk) hud.talk = all.some((p) => { const { person, position: at } = p, facing = (p.filmed ? person?.heading : null) ?? p.heading; return ((this.peek('people')?.all ?? []) as Person[]).some((q) => { const x = q.position.x - at.x, z = q.position.z - at.z, far = Math.hypot(x, z); return q.alive && !all.some((o) => o.person === q) && far > 0.2 && far < TALK && Math.abs(((((Math.atan2(x, -z) * 180) / Math.PI - facing) % 360) + 540) % 360 - 180) < 50; }); });
+  }
+  private scenes = 0;
   private marks: Marks | null = null;
   /** Those who share this screen all rest while a question is open or a sheet is read: anybody may answer. */
   private resting: { until: Done; all: Input<any>[] } | null = null;
@@ -295,7 +307,7 @@ export class Ui implements UiPart {
     if (this.shout && (this.shout.t += dt) >= this.shout.length) { this.shout.done = true; this.shout = null; this.stale = true; }
     if (this.robot && (this.robot.left -= dt) <= 0) this.settle!(this.robot.pick);
     this.reader.step(dt); this.wake();
-    if (this.g.demo) return; const { hud } = this; hud.step(dt); hud.thumbs?.step(dt, this.g, this.foes); if (hud.homeless) { this.remark(`ui.goal, ui.tell: "${hud.homeless.replace(/^(.{70}).+$/s, '$1...')}" finds no place in a picture of this shape, not even in pieces. Say it in fewer words, or draw less of your own there`); hud.homeless = ''; }
+    if (this.g.demo) return; const { hud } = this; this.scene(); hud.step(dt); hud.thumbs?.step(dt, this.g, this.foes); if (hud.homeless) { this.remark(`ui.goal, ui.tell: "${hud.homeless.replace(/^(.{70}).+$/s, '$1...')}" finds no place in a picture of this shape, not even in pieces. Say it in fewer words, or draw less of your own there`); hud.homeless = ''; }
   }
   frame(dt = 1 / 60): void {
     if (shared(this.g)) (this.marks ??= new Marks(this.g, this.hud.root)).frame(dt);
@@ -324,7 +336,6 @@ export class Ui implements UiPart {
     const { reader } = this, paper = reader.up && !this.sign && !this.hud.bare;
     if (paper !== this.held) { this.held = paper; this.stale = true; }
     if (this.inset() || this.hud.filled()) this.stale = true;
-    if (this.hud.writes && this.t - this.passed > 0.4) { this.passed = this.t; this.hud.passes(this.bodies()); }
     if (this.hud.changed()) { this.stale = true; this.comes ||= this.hud.came; this.hud.came = false; this.measure(); this.spread = this.widest(); this.stand(); if (this.turned) { this.turned = false; this.said = this.spread; this.cues.large = this.spread.large; this.cues.refold(this.spread.columns); } }
     const { sheet } = this, own = this.sign || this.hud.bare ? null : this.own; // a game's own writing steps back under a title as well
     let drawn = false;
@@ -333,7 +344,7 @@ export class Ui implements UiPart {
       if (drawn) { if (this.t + 1e-6 >= this.due) this.due = Math.max(this.t, this.due) + this.every; this.asked.clear(); sheet.own(own, g.time, this.whole); }
       if (this.comes || this.t - this.looked > LOOK) { this.looked = this.t; sheet.look(this.asked.size > 0); const key = keyOf(sheet.steady); if (key !== this.drawnAt) { this.drawnAt = key; this.stale = true; this.stand(); } }
     } else if (this.looked >= 0) { this.looked = -1; this.drawnAt = ''; sheet.blank(); this.stale = true; }
-    if (this.stale) { sheet.draw((c) => this.write(c, spec)); this.overlaps(); }
+    if (this.stale) { sheet.draw((c) => this.write(c, spec)); const { spoke: y, cues: { version } } = this; if (y === null) this.stood.version = -1; else if (version !== this.stood.version || y !== this.stood.y) this.stood = { version, y, since: this.t }; this.overlaps(); }
     if (this.stale || drawn || paper) sheet.send(!!own, paper ? (c) => reader.paint(c, this.on) : null);
     this.stale = this.comes = false;
   }
@@ -348,6 +359,9 @@ export class Ui implements UiPart {
   private widest(): Spread { const { left, right } = this.hud.edges; return spreadOf(this.film, left, right, this.on, this.hud.captions === 'large'); }
   /** Where the words that are up now have begun. They stay there, whatever comes up beside them. */
   private said!: Spread;
+  /** The line on which speech was put just now; and the one on which the words of this version stand in the picture. */
+  private spoke: number | null = null;
+  private stood = { version: -1, y: 0, since: 0 };
   end(): void { this.wake(true); this.marks?.clear(); this.reader.drop(); this.sheet.draw(() => undefined); this.sheet.blank(); if (this.sheet.target === this.view.recorder.titles) this.sheet.send(false); this.hud.drop(); }
   /** Looks whether a second picture is up and where. True when that has changed. */
   private inset(): boolean {
@@ -446,7 +460,7 @@ export class Ui implements UiPart {
    */
   private paint(c: Ink, spec: import('../camera/index.ts').StampSpec | null, back: Back, under = { left: 0, right: 0 }): number {
     const { model } = this.g.engine.view, fill = this.white, room = (this.layout = new Room()), { on } = this, { W, H } = on, { bare } = this.hud;
-    this.feet = null; this.hud.said = null; if (bare === 'all') return 0;
+    this.feet = this.spoke = null; this.hud.said = null; if (bare === 'all') return 0;
     if (this.sign && !bare) { // a title or the results lie over the picture: only the deck's own sign stays, so that nothing is written on top of anything
       const right = !this.hud.scores; if (model.tape) romText(c, STAMP.camcorder.size, deck(this.sign), right ? on.right : on.left, on.top, { fill, right });
       return 0;
@@ -503,16 +517,26 @@ export class Ui implements UiPart {
     }
     // Where people speak at all, their place is kept free, or everything else would hop about between two sentences. In a film it is below the names, whether anybody speaks or not.
     const spread = speaks ? this.said : this.spread, box = { x0: spread.from, x1: spread.to }, mid = (box.x0 + box.x1) / 2, { large } = spread, tall = film ? printHeight(large) : cueHeight(2, large);
-    let speech = cockpit ? (room.sink(box.x0, box.x1, tall, first, on.at(220), { hard }) ?? first) + tall : film ? room.rise(box.x0, box.x1, tall, on.low - (480 - PRINT.bottom) + 4, on.at(150), { hard }) : null;
+    /**
+     * Words that are up stay on their line until others come, whatever goes meanwhile. New ones are written above the hint that is being read at the foot, unless that takes them up to the middle of the picture or
+     * to somebody's face: then the hint has to go.
+     */
+    const spoken = (usual: number | null, air: number): number | null => {
+      if (!speaks || cockpit || usual === null) return usual; const { from, to } = film ? printReach(c, rows, spread, large) : cueReach(rows, mid, large), high = film ? (tall * rows.length) / 2 : cueHeight(rows.length, large), at = (y: number): Rect => ({ x0: from, x1: to, y0: y - high, y1: y });
+      const { reading: hint } = this.hud, { version, y, since } = this.stood, read = hint && { ...hint, x0: hint.x0 + 3, x1: hint.x1 - 3, y0: hint.y0 + 3, y1: hint.y1 - 3 }, under = (y: number): boolean => !!read && meets(at(y), read, air); // 3 smaller, for a hint may stand nearer to them than they come to anything
+      if (version === this.cues.version && room.stays(at(y), air, this.t - since > READ ? Infinity : undefined) && !under(y)) return y; if (!read || !under(usual)) return usual;
+      room.taken.push(read); const up = room.rise(box.x0, box.x1, tall, usual, on.at(240), { hard, air }); room.taken.pop(); return up === null || this.bodies().some((p) => meets(faceOf(p), at(up))) ? usual : up;
+    };
+    let speech = cockpit ? (room.sink(box.x0, box.x1, tall, first, on.at(220), { hard }) ?? first) + tall : film ? spoken(room.rise(box.x0, box.x1, tall, on.low - (480 - PRINT.bottom) + 4, on.at(150), { hard }), AIR) : null;
     if (film && speech !== null) room.take(speaks ? 'speech' : 'place', box.x0, speech - tall, box.x1, speech, !speaks);
     if (title) {
       const text = { title: title.title, sub: back.line ? '' : title.sub, station: title.style === 'network' ? this.look.letters : this.look.station };
       if (!title.at || !room.free(title.at, 0) || title.at.sub !== !!text.sub) title.at = placeCaption(title.style, text, room, foot, on.at(130), hard, this.hud.edges, on);
       if (title.at) { paintCaption(c, title.at, title.phase); room.take('name', title.at.x0, title.at.y0, title.at.x1, title.at.y1); if (title.sub && !title.at.sub) lost += LOST.line; } else lost += LOST.name;
     }
-    if (!film) { speech = room.rise(box.x0, box.x1, tall, foot, on.at(84), { hard, air: AIR + 2 }) ?? room.rise(box.x0, box.x1, tall, foot, on.high + 24, { hard: true }) ?? room.rise(box.x0, box.x1, tall, foot, on.high + 24, { hard: true, but: 'thumb' }); if (speaks) { const at = cueReach(rows, mid, large), y0 = (speech ?? 0) - cueHeight(rows.length, large); if (speech !== null) { if (room.inWay({ x0: at.from, x1: at.to, y0, y1: speech }, 0, hard)) lost += LOST.over; room.take('speech', at.from, y0, at.to, speech); } } }
+    if (!film) { speech = spoken(room.rise(box.x0, box.x1, tall, foot, on.at(84), { hard, air: AIR + 2 }) ?? room.rise(box.x0, box.x1, tall, foot, on.high + 24, { hard: true }) ?? room.rise(box.x0, box.x1, tall, foot, on.high + 24, { hard: true, but: 'thumb' }), AIR + 2); if (speaks) { const at = cueReach(rows, mid, large), y0 = (speech ?? 0) - cueHeight(rows.length, large); if (speech !== null) { if (room.inWay({ x0: at.from, x1: at.to, y0, y1: speech }, 0, hard)) lost += LOST.over; room.take('speech', at.from, y0, at.to, speech); } } }
     if (speaks) {
-      const { pulled } = this; if (speech === null) lost += LOST.speech; else if (film) paintSubtitles(c, rows, this.cues.aside, cockpit ? speech - tall - PRINT.top : speech - 4, { from: spread.from + pulled, to: spread.to + pulled }, cockpit, large); else paintCues(c, rows, speech, mid + pulled, large);
+      this.spoke = speech; const { pulled } = this; if (speech === null) lost += LOST.speech; else if (film) paintSubtitles(c, rows, this.cues.aside, cockpit ? speech - tall - PRINT.top : speech - 4, { from: spread.from + pulled, to: spread.to + pulled }, cockpit, large); else paintCues(c, rows, speech, mid + pulled, large);
       if (speech !== null && !held) { const { from, to } = film ? printReach(c, rows, spread, large) : cueReach(rows, mid, large), high = film ? (tall * rows.length) / 2 : cueHeight(rows.length, large), y0 = cockpit ? speech - tall : speech - high; this.hud.said = { at: { x0: from, x1: to, y0, y1: y0 + high }, ...this.grip }; } // where a finger takes hold of it
     }
 
