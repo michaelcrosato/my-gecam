@@ -244,11 +244,11 @@ export function* night(g: Game) {
     s.phase = 'cut'; s.flow?.stop(); second.on = false; car.limit = 999; patrol.siren = false;
     const at = along({ position: road.spots.bridge }), by = (d: number, side: number, up: number) => { const p = route.at(at + d, side).point; return [p.x, p.y + up, p.z] as [number, number, number]; };
     const row = (from: number) => { for (const [c, lane, on] of [[car, 1, 0], [rivals[0]!, 0, -9], [rivals[1]!, 2, -16], [rivals[2]!, 1, 21]] as const) { const p = spot(at + from + on, lane); c.parked = false; c.lights = 'low'; c.place(p.at, p.facing, 60 / 3.6); c.driver = g.vehicles.follow(route, { kmh: 60, lane, overtake: false }); } };
-    g.cam.cut(() => { row(-140); g.sky.change('broken', 0); g.sky.time = clock(Math.max(s.clock + 6, 293)); g.sky.haze = 0.0005; g.cam.exposure = 0.2; g.cam.tripod(by(40, -6.3, 2.3), car); g.cam.zoom(7, { snap: true }); });      // through a long lens the morning mist over the bay hides where the clouds end
+    g.cam.cut(() => { row(-140); g.sky.change('broken', 0); g.sky.time = clock(Math.max(s.clock + 6, 293)); g.sky.haze = 0.0004; g.cam.exposure = 0.2; g.cam.tripod(by(40, -6.3, 2.3), car); g.cam.zoom(7, { snap: true }); });      // through a long lens the morning mist over the bay hides where the clouds end
     g.log('home'); g.sound.music('music_night_drive', { gain: 0.35 });
     yield 1.4; for (const c of rivals) c.indicator = 'both';      // thank you, in lamps
     const asked = midori('Same time next week?'); yield 2.8; if (asked) yield asked;
-    g.cam.cut(() => { row(-100); g.sky.haze = 0.0002; g.cam.tripod(by(-60, -6.3, 1.5), by(140, -1, 6)); g.cam.zoom(1.3, { snap: true }); });
+    g.cam.cut(() => { row(-100); g.cam.tripod(by(-60, -6.3, 1.5), by(140, -1, 6)); g.cam.zoom(1.3, { snap: true }); });
     yield 0.8; const told = dentist('I have a patient at nine.'); yield 2.2; if (told) yield told; for (const c of rivals) c.indicator = 'off';
     yield 0.4; ogawa('All three, on one tape. Go home, all of you.'); yield 5.4;
   }
