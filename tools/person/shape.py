@@ -326,6 +326,8 @@ def cavity(s, first):
         if (turn, lift) == (0, 0):
             tooth &= p[:, 2] > cv2.erode(depth, np.ones((7, 7), np.uint8))[y, x] + 0.0015  # behind the lips, though there may be a gap between them
     skin = np.nonzero(mine & seen & ~tooth)[0]
+    if not len(skin):  # a helmet with its visor down
+        return np.zeros(0, int), np.zeros(0), skin
     deep, _ = cKDTree(first[skin]).query(first)
     share = np.where(tooth, 1, np.where(seen, 0, np.clip((deep - 0.003) / 0.005, 0, 1))) * near
     ring = skin[np.linalg.norm(first[skin] - lip, axis=1) < 0.022]
@@ -338,6 +340,26 @@ def carry(s, first):
     inner, share, ring = s.inner
     if len(inner) and len(ring):
         s.X[inner] = first[inner] + (s.X[inner] - first[inner]) * (1 - share[:, None]) + ((s.X - first)[ring].mean(0) + [0, 0, -0.001]) * share[:, None]
+
+
+def soles(s, views):
+    """A body in high heels can stand in flat boots: where the photo from that side shows shoe between arch and ground, the sole goes down to it"""
+    N, J = s.normals(), s.body.J
+    foot = np.zeros((len(s.X), 2))
+    for k, side in enumerate(('left', 'right')):
+        np.maximum.at(foot[:, k], s.place, (np.isin(s.V['J'], [i for n, i in J.items() if n.startswith(side) and ('Foot' in n or 'Toe' in n)]) * s.V['W']).sum(1))
+    for v in views:
+        k = {90: 0, 270: 1}.get(v.c.turn)
+        if k is None or v.share != 1 or v.c.lift or v.only is not None:
+            continue
+        under = np.nonzero((foot[:, k] > 0.5) & (foot.argmax(1) == k) & (N[:, 1] < -0.3) & (s.X[:, 1] < 0.08))[0]
+        if not len(under):
+            continue
+        p = v.c(s.X[under])
+        x, y = np.clip(p[:, 0].astype(int), 0, v.c.w - 1), np.clip(p[:, 1].astype(int), 0, v.c.h - 1)
+        gone = np.array([next((i for i, a in enumerate(v.matte[b:, a0]) if a < 0.5), 0) for a0, b in zip(x, y)]) / v.per / 100  # metres of shoe below it
+        down = np.where(gone > 0.006, np.minimum(gone, s.X[under, 1] - s.X[:, 1].min()), 0)
+        s.X[under, 1] -= np.clip(down, 0, 0.06)
 
 
 def fit(s, views, rounds=3, log=print, picture=None, first=None, marks=None):
@@ -457,5 +479,6 @@ def fit(s, views, rounds=3, log=print, picture=None, first=None, marks=None):
         tuck(s, under)
         eyes(s, first)
         carry(s, first)
+        soles(s, views)
         log(f'  round {r + 1}: outlines {np.mean(told):.1f} mm off (worst {max(told):.1f}), moved {1000 * np.median(np.linalg.norm(s.X - first, axis=1)):.0f} mm in the middle, {1000 * np.percentile(np.linalg.norm(s.X - first, axis=1), 99):.0f} mm at most{told_marks}')
     return s
