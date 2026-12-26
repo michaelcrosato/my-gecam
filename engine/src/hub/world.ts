@@ -107,7 +107,7 @@ export abstract class World implements Link {
     this.learn = new Learn(this.names, (l) => lines.get(l));
   }
   /** A lens, a door or the body of something that has a number: 'v3.driver', 'v3.' for the whole of it. */
-  private partOf(o: object): string | null {
+  protected partOf(o: object): string | null {
     if (!(o as Object3D).isObject3D) return null; const t = this.run.things!, { name, parent } = o as Object3D;
     for (const kind of ['person', 'vehicle'] as const) for (const [, x] of t.all<Any>(kind)) { if (x.object === o) return `${t.word(x)}.`; if (kind === 'vehicle' && parent === x.object && x.placed?.(name) === o) return `${t.word(x)}.${name}`; } return null;
   }

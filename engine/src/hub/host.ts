@@ -170,7 +170,7 @@ export class Host extends World {
       o.open = open; o.told = told; this.events.push([this.n, 'open', `u${n}`, open, told]);
     }
   }
-  private mirror(): void { const now = this.look.take(this.state); if (now === undefined) return; const c = changes(this.mirrored, now); this.mirrored = now; if (c !== undefined) this.events.push([this.n, 'state', c as Plain]); if (!this.look.full) this.lacks('its state holds more than 3000 objects: players elsewhere get only a part of it.'); }
+  private mirror(): void { const now = this.look.take(this.state); if (now === undefined) return; const c = changes(this.mirrored, now, this.look.from); this.mirrored = now; if (c !== undefined) this.events.push([this.n, 'state', c as Plain]); if (!this.look.full) this.lacks('its state holds more than 3000 objects: players elsewhere get only a part of it.'); }
   /** What is his to say, or what he alone has: where he looks, fear and breath, the lamp in his hand. The rules may change it all the same. */
   private own({ p }: Guest): Guest['own'] { const t = p.torch, rides = !!p.vehicle; return { fear: p.fear, tired: p.tired, stamina: p.stamina, on: t.on ? 1 : 0, battery: t.battery, drain: t.drain, at: t.at ?? null, pitch: rides ? 0 : p.pitch, heading: rides ? 0 : p.heading, carry: p.carry.join() }; }
   private order(g: Guest): void {

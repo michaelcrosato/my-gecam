@@ -272,7 +272,7 @@ export class Weapons implements WeaponsPart {
   /** One step of hands at another machine: what they hold, where it points, and the shots that were heard of. */
   private shown(dt: number, p: Player, c: Carried | null): void {
     this.wait = Math.max(0, this.wait - dt); this.heat = Math.max(0, this.heat - dt * 0.55); this.change(dt); this.lamp(this.g.input, false); this.draw(dt); if (!p.alive || !this.now) return;
-    this.aiming = clamp(this.aiming + (p.aiming ? dt * 5.5 : -dt * 6.5), 0, 1); if (c?.gun && p.due > 0 && this.wait <= 0.03) { p.due--; const n = p.shots; c.rounds++; this.blank = true; try { this.pullTrigger(c, c.gun); } finally { this.blank = false; p.shots = n; } } else if (!c?.gun) p.due = 0;
+    this.aiming = clamp(this.aiming + (p.aiming ? dt * 5.5 : -dt * 6.5), 0, 1); if (c?.gun && p.due > 0 && this.wait <= 0.03) { p.due--; const n = p.shots, at = p.heading; c.rounds++; this.blank = true; try { this.pullTrigger(c, c.gun); } finally { this.blank = false; p.shots = n; p.heading = at; } } // where the kick has turned him he says himself else if (!c?.gun) p.due = 0;
     this.body(p.aiming ? 1 : 0, p.speed > 3.1);
   }
   /**

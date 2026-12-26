@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { Vector3 } from 'three/webgpu';
-import { changes, Learn, Look, type Names } from '../engine/src/hub/mirror.ts';
+import { apart, changes, Learn, Look, type Names } from '../engine/src/hub/mirror.ts';
 import { Delay, Track, type TrackShape } from '../engine/src/hub/track.ts';
 import { get, head, headed, In, KINDS, LAYOUT, type Layout, lettersOf, Out, put, since } from '../engine/src/hub/wire.ts';
 import { rngOf } from './hub-lab.ts';
@@ -32,7 +32,7 @@ describe('numbers as letters', () => {
 
 describe("a game's state on the other copies", () => {
   /** Two copies of one state: things are known on both by the same word. */
-  const pair = (make: (thing: (w: string) => object) => any) => { const side = () => { const things = new Map<string, object>(), thing = (w: string): object => { let t = things.get(w); if (!t) things.set(w, (t = new (class Thing {})())); return t; }, names: Names = { of: (o) => [...things].find(([, t]) => t === o)?.[0] ?? null, get: (w) => things.get(w) }; return { thing, names, s: make(thing) }; }, a = side(), b = side(), look = new Look(a.names), learn = new Learn(b.names); let was = look.take(a.s)!; return { a: a.s, b: b.s, A: a, B: b, look, tell(): string | null { const now = look.take(a.s)!, c = changes(was, now); was = now; if (c === undefined) return null; const t = JSON.stringify(c); learn.into(b.s, JSON.parse(t)); return t; } }; };
+  const pair = (make: (thing: (w: string) => object) => any) => { const side = () => { const things = new Map<string, object>(), thing = (w: string): object => { let t = things.get(w); if (!t) things.set(w, (t = new (class Thing {})())); return t; }, names: Names = { of: (o) => [...things].find(([, t]) => t === o)?.[0] ?? null, get: (w) => things.get(w) }; return { thing, names, s: make(thing) }; }, a = side(), b = side(), look = new Look(a.names), learn = new Learn(b.names); let was = look.take(a.s)!; return { a: a.s, b: b.s, A: a, B: b, look, tell(): string | null { const now = look.take(a.s)!, c = changes(was, now, look.from); was = now; if (c === undefined) return null; const t = JSON.stringify(c); learn.into(b.s, JSON.parse(t)); return t; } }; };
   test('only what has changed is told, and what the game holds in its functions stays the same thing', () => {
     const p = pair((t) => ({ stage: 'street', found: 0, nerve: [1, 1], cast: [{ p: t('p1'), out: false }, { p: t('p2'), out: false }], mark: null, at: new Vector3(1, 2, 3), run() { return 7; }, get twice() { return this.found * 2; } })), { nerve, cast, at } = p.b; assert.equal(p.tell(), null);
     p.a.found = 3; p.a.cast[1].out = true; p.a.mark = p.a.cast[1].p; p.a.at.set(4, 5, 6.00001); p.a.nerve[0] = 0.123456; const t = p.tell()!; assert.ok(t.length < 170, t); assert.deepEqual([p.b.found, p.b.twice, p.b.cast[1].out, p.b.cast[0].out, p.b.nerve[0], p.b.run()], [3, 6, true, false, 0.123, 7]);
@@ -41,6 +41,24 @@ describe("a game's state on the other copies", () => {
   test('lists grow and shrink, keys come and go, things change their place', () => {
     const p = pair((t) => ({ list: [1, 2, 3], by: { a: 1, b: 2 } as any, queue: [t('p1'), t('p2')], deep: { x: { y: [] as any[] } } })); p.a.list.push(4, 5); delete p.a.by.a; p.a.by.c = { d: [true, null] }; p.a.queue.shift(); p.a.deep.x.y.push({ n: 1 }); p.tell(); assert.deepEqual([p.b.list, p.b.by, p.b.deep], [[1, 2, 3, 4, 5], { b: 2, c: { d: [true, null] } }, { x: { y: [{ n: 1 }] } }]); assert.ok(p.b.queue.length === 1 && p.b.queue[0] === p.B.thing('p2'));
     p.a.list.length = 1; p.a.by.c = 5; p.a.queue = []; p.a.deep.x.y[0].n = Infinity; p.tell(); assert.deepEqual([p.b.list, p.b.by, p.b.queue, p.b.deep.x.y[0].n], [[1], { b: 2, c: 5 }, [], Infinity]);
+  });
+  test('a table that is sorted, a queue in which the first goes: the rows change their places and stay who they are, whoever holds one of them', () => {
+    const p = pair(() => { const crews = ['Ladder 4', 'Engine 9', 'Rescue 1'].map((name) => ({ name, points: 0 })), jobs = ['Water main', 'Fire', 'Cat in a tree'].map((what) => ({ what })); return { crews, mine: crews[0]!, jobs, first: jobs[0]! }; }), [ladder, engine, rescue] = p.b.crews, [, fire] = p.b.jobs; apart(p.b, p.B.names, new Set()); assert.ok(p.b.crews[0] === ladder && p.b.mine !== ladder && p.b.first !== p.b.jobs[0], 'two names, two objects');
+    p.a.crews[1].points = 5; p.a.crews.sort((x: any, y: any) => y.points - x.points); p.a.jobs.shift(); const t = p.tell()!; assert.ok(t.length < 90, t); assert.deepEqual(p.b.crews.map((c: any) => `${c.name} ${c.points}`), ['Engine 9 5', 'Ladder 4 0', 'Rescue 1 0']); assert.ok(p.b.crews[0] === engine && p.b.crews[1] === ladder && p.b.jobs[0] === fire && p.b.jobs.length === 2); assert.deepEqual([p.b.mine, p.b.first], [{ name: 'Ladder 4', points: 0 }, { what: 'Water main' }]);
+    p.a.mine.points = 9; p.a.crews[2] = { name: 'Engine 1', points: 3 }; p.a.crews = p.a.crews.filter((c: any) => c.points !== 5); p.tell(); assert.deepEqual([p.b.crews, p.b.mine.points, rescue.name, engine.points], [[{ name: 'Ladder 4', points: 9 }, { name: 'Engine 1', points: 3 }], 9, 'Rescue 1', 5]); assert.ok(p.b.crews[0] === ladder); assert.equal(p.tell(), null);
+    p.a.crews = p.a.crews.map((c: any) => ({ ...c })); assert.equal(p.tell(), null, 'written anew with the same words: nothing to say'); p.a.crews.push(p.a.crews[0]); p.tell(); assert.equal(p.b.crews[2].name, 'Ladder 4'); assert.equal(p.tell(), null, 'the same row twice is not told for ever');
+  });
+  test('whatever is done to a list, both copies have the same in it, and a row that stays in it stays itself', () => {
+    const rnd = rngOf(11), pick = (n: number): number => Math.floor(rnd() * n), p = pair(() => ({ rows: Array.from({ length: 5 }, (_, i) => ({ id: i, n: 0, in: { x: i } })), by: new Map<string, any>() })), who = new Map<object, object>(); let id = 5; apart(p.b, p.B.names, new Set()); p.a.rows.forEach((r: any, i: number) => who.set(r, p.b.rows[i]));
+    for (let k = 0; k < 600; k++) {
+      const { a } = p, l = a.rows as any[]; for (let j = pick(4); j >= 0; j--) { const i = pick(l.length || 1); [() => { if (l[i]) l[i].n = pick(9); }, () => { if (l[i]) l[i].in.x = pick(9); }, () => l.sort((x, y) => x.n - y.n), () => l.reverse(), () => l.shift(), () => l.push({ id: id++, n: pick(9), in: { x: 1 } }), () => l.unshift({ id: id++, n: 1, in: { x: 2 } }), () => { if (l.length) l[i] = { id: id++, n: 2, in: { x: 3 } }; }, () => l.splice(i, 2), () => a.by.set(`k${pick(3)}`, { v: pick(5) }), () => a.by.delete(`k${pick(3)}`)][pick(11)]!(); }
+      if (k % 9 === 4) a.rows = l.filter((r) => r.n !== 3); p.tell(); assert.deepEqual(JSON.parse(JSON.stringify([p.b.rows, [...p.b.by]])), JSON.parse(JSON.stringify([a.rows, [...a.by]])), `after ${k}`);
+      const now = new Map<object, object>(); a.rows.forEach((r: any, i: number) => { const was = who.get(r); if (was) assert.ok(was === p.b.rows[i], `after ${k}: row ${r.id} is somebody else`); now.set(r, p.b.rows[i]); }); who.clear(); for (const [x, y] of now) who.set(x, y);
+    }
+  });
+  test('a place that the engine keeps, or one under two names, is not written to; what the game alone holds is', () => {
+    const live = new Vector3(1, 0, 1), own = new Vector3(2, 0, 2), deep: any = { a: { at: live } }; deep.a.self = deep.a; const s: any = { target: live, at: own, again: own, deep, list: [live, own], far: new Map([['x', live]]), get twice() { return 2; } }; apart(s, { of: () => null }, new Set([live]));
+    assert.ok(s.at === own && s.target !== live && s.again !== own && s.deep.a.at !== live && s.list[0] !== live && s.list[1] !== own && s.far.get('x') !== live && s.deep === deep && s.deep.a.self === s.deep.a); assert.deepEqual(s.target.toArray(), [1, 0, 1]); new Learn({ of: () => null, get: () => null }).into(s, { '~': { target: { '=': { $: 'v', v: [9, 9, 9] } }, at: { '=': { $: 'v', v: [8, 8, 8] } } } }); assert.deepEqual([live.x, own.x, s.target.x], [1, 8, 9]);
   });
   test('maps and sets, also by things; what cannot travel stays what it is there', () => {
     const p = pair((t) => (t('P2'), { carry: new Map<any, any>([[t('P1'), 'gnome']]), told: new Set(['keys']), odd: new Map([[Symbol('x'), 1]]), steps: [() => 1, { go: () => 2, n: 0 }], loop: null as any })), { carry, steps } = p.b, [first] = steps; p.a.carry.delete(p.A.thing('P1')); p.a.carry.set(p.A.thing('P2'), 'apples'); p.a.told.add('light'); p.a.steps[1].n = 4; p.a.loop = p.a; p.tell();

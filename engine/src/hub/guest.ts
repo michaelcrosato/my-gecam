@@ -4,7 +4,7 @@ import type { Results } from '../contract.ts';
 import { putAt, SURFACES, type Wish } from '../core/link.ts';
 import { Presses } from '../input/presses.ts';
 import type { Car } from '../vehicles/car.ts';
-import type { Plain } from './mirror.ts';
+import { apart, type Plain } from './mirror.ts';
 import { Delay, Track } from './track.ts';
 import { get, headed, In, Out, type RecordKind } from './wire.ts';
 import { DT, type Event, kindOf, Mover, SELDOM, shownIn, shownOut, TOLD, World } from './world.ts';
@@ -49,7 +49,18 @@ export class Follower extends World {
   }
   moves(vehicle: object): boolean { return this.wheel.mine && this.me?.vehicle === vehicle; }
 
+  /** Every place that the engine itself keeps: where things and people are and how fast they go, where the lenses are, and what the places have told the game. */
+  private kept(): Set<object> {
+    const { run } = this, out = new Set<object>(), seen = new Set<object>(); let left = 60000;
+    const at = (x: Any, deep: number): void => {
+      if (!x || typeof x !== 'object' || seen.has(x) || left-- < 0) return; if (x.isVector3) { out.add(x); return; } seen.add(x); if (x.isObject3D) { out.add(x.position); out.add(x.scale); return; } if (deep <= 0 || ArrayBuffer.isView(x)) return;
+      if (x instanceof Map || x instanceof Set || Array.isArray(x)) { for (const v of x.values()) at(v, deep - 1); return; } for (const k of Object.keys(x)) { const d = Object.getOwnPropertyDescriptor(x, k)!; if (!d.get) at(d.value, deep - 1); }
+    };
+    run.scene.traverse((o) => at(o, 0)); for (const b of this.telling.built) at(b, 6); for (const kind of ['person', 'vehicle', 'door', 'race'] as const) for (const [, x] of run.things!.all<Any>(kind)) { at(x, 1); if (x.position) out.add(x.position); if (x.velocity) out.add(x.velocity); }
+    for (const p of run.players as readonly Any[]) { at(p, 1); at(p.g.engine.eye, 1); } return out;
+  }
   protected start(): void {
+    apart(this.state, { of: (o) => this.names.of(o) ?? this.partOf(o) }, this.kept());
     const { run } = this, all = run.players as readonly Player[]; this.telling.counts = false; for (const p of all) if (p.here) this.me = p; else this.others.set(p.n, new Mover(p)); this.presses = new Presses((this.me as Any).g.input);
     for (const [w, x] of this.all()) this.facts.set(w, this.plain(x.facts())); for (const p of all) { this.facts.set(`F${p.n}`, this.plain(p.fate())); this.facts.set(`P${p.n}`, this.plain(p.facts())); }
     for (const [n, u] of run.things!.all<Any>('use')) u.when = this.offered(n, u.when); this.said.set('me', this.plain(this.me.facts())); this.wishes.push(['sum', run.things!.sum(), run.things!.counts()]);
