@@ -21,9 +21,9 @@ export const moments: Record<string, Challenge<any>> = {
     watch: (_g, s: Night) => (s.phase === 'duel' ? 100 : Math.max(0, Math.min(99, Math.round(190 + s.gap())))),
   },
   ahead: {
-    kind: 'moment', seconds: 15, verb: 'race', goal: 'Side by side into the bend. Get 15 metres clear', label: 'metres', target: 15, args: { duel: '0' },
+    kind: 'moment', seconds: 15, verb: 'race', goal: 'Side by side into the bend. Get 10 metres clear', label: 'metres', target: 10, args: { duel: '0' },
     set: (_g, s: Night) => quiet(s, () => { s.place({ gap: 0, kmh: 215, his: 215, on: 1990, duel: true, lanes: 0 }); s.others([[265, 1, 96], [390, 0, 92]]); }, gap(s)),
-    watch: (_g, s: Night) => ({ score: Math.max(0, Math.round(s.gap())), lost: down(s) }),
+    watch: (_g, s: Night) => ({ score: Math.max(0, Math.min(10, Math.round(s.gap()))), lost: down(s) }),
   },
   lorries: {
     kind: 'moment', seconds: 14, verb: 'dodge', goal: 'Two lorries, then two more. Find the free lane twice', label: 'metres', target: 420, args: { duel: '0', traffic: '0.3' },
@@ -52,7 +52,7 @@ export const moments: Record<string, Challenge<any>> = {
     watch: (_g, s: Night) => { s.rival.lights = 'off'; return { score: Math.max(0, Math.round(80 * Math.min(1, (80 + s.gap()) / 85))), lost: down(s) }; },
   },
   slipstream: {
-    kind: 'moment', seconds: 15, verb: 'steer', goal: 'Get close behind her and stay there for four seconds', label: 'seconds', target: 4, args: { duel: '0' },
+    kind: 'moment', seconds: 15, verb: 'steer', goal: 'Get close behind her and stay there for four seconds', label: 'seconds', target: 4, args: { duel: '0', traffic: '0' },
     set: (g, s: Night) => quiet(s, () => { s.place({ gap: -44, kmh: 218, his: 212, on: 1060, duel: true, lane: 0, lanes: 2 }); s.rival.driver = g.vehicles.follow(s.route, { kmh: 224, skill: 0.9 }); s.lets = null; s.others([[420, 0, 92]]); }, { what: 'seconds', now: () => Math.min(4, s.best), of: 4 }),
     watch: (_g, s: Night) => { if (s.gap() > -30 && s.gap() < -4 && Math.abs(side(s, s.car) - side(s, s.rival)) < 1.7) s.best += 1 / 60; return { score: Math.min(4, Math.floor(s.best * 10) / 10), lost: down(s) }; },
     autopilot: (_g, s: Night, pad) => { at(s, pad, side(s, s.rival)); const far = -s.gap() - 16, slower = s.rival.speed - s.car.speed; pad.set('throttle', Math.max(0, Math.min(1, 0.55 + far * 0.06 + slower * 0.25))); pad.set('brake', far + slower * 1.2 < -4 ? 0.5 : 0); },
