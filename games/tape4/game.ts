@@ -1,5 +1,5 @@
 import { game, THREE } from 'gecam';
-import { creature, dress, eyes, lit as lamp } from './it.ts';
+import { awhile, creature, dress, eyes, lit as lamp } from './it.ts';
 import { clearing, upstairs } from './places.ts';
 import { across, crosses, opening, sixth, stairs, waits, window } from './scenes.ts';
 import { among, blind, left, listens, outOfTheCloset, stays, upstairsItComes } from './trials.ts';
@@ -537,13 +537,13 @@ function calls(g: any, s: any) {
 function hunts(g: any, s: any) {
   if (s.over || s.found < 2 || s.found > 4) return;
   const [calm, quick] = ({ shy: [1.6, 0.93], real: [1, 1], hungry: [0.55, 1.06] } as Record<string, [number, number]>)[g.choices.it] ?? [1, 1], q = [{ patience: 0.65, rest: 26, speed: 4.3 }, { patience: 0.48, rest: 21, speed: 4.5 }, { patience: 0.36, rest: 18, speed: 4.6 }][s.found - 2]!;
-  const o = { patience: Math.min(1, q.patience * calm * g.tune.patience), rest: q.rest * calm * g.tune.rest, speed: q.speed * quick * g.tune.speed, light: g.tune.light };
+  const o = { patience: Math.min(1, q.patience * calm * g.tune.patience), rest: q.rest * calm * g.tune.rest, speed: q.speed * quick * g.tune.speed, light: g.tune.light, misses: g.choices.it === 'hungry' ? 0.9 : 1 };        // lamp out, aside, low: whoever does that is safe, or nobody would learn it
   s.at = g.rng.range(...([[25, 30], [22, 38], [30, 42]] as P2[])[s.found - 2]!);      // metres before the next place
   s.rest = o.rest; s.lost = 0; s.hunt = s.it.stalk(g.players.length > 1 ? g.players : g.player, { ...o, enters: false, near: 5 });      // of two it wants whoever strays, or carries a light
   const h = s.hunt;
   h.on('comes', () => { g.log('it is about'); g.sound.play(g.rng.pick(['branch_snap', 'twig_snap', 'crawl_brush']), { at: behind(g, 16), gain: 1.2 }); });
   h.on('seen', () => { const me = mine(g, s); g.log('seen', Math.round(h.distance)); if (!me.taught) { me.taught = true; g.ui.tell('Do not look at it. Look away'); } });
-  h.on('near', () => { g.log('near'); g.sound.play('creature_breath', { at: s.it }); });
+  h.on('near', () => { g.log('near'); awhile(g, 'creature_breath', { at: s.it }, 4); });
   h.on('hunt', () => { g.log('hunts'); s.hide = 0; g.input.rumble({ strong: 0.9, weak: 0.6, seconds: 0.5 }); g.player.fear = 1; g.ui.tell(g.player.torch.on ? '{light} lamp off, step aside, hold {crouch}' : 'Step aside, hold {crouch}, wait', { seconds: 5 }); });
   // it goes past now, close by, and whoever keeps still sees it go; then he has some peace (update)
   h.on('lost', () => { const me = mine(g, s); g.log('lost you'); s.lost = g.time; s.near = 99; if (!me.praised) { me.praised = true; g.ui.tell('It has lost you. Keep still, let it pass', { seconds: 5 }); } });
@@ -578,7 +578,7 @@ function* afterRecorder(g: any, s: any): any {
   yield owen("[whisper] It hears you when you run. So don't run.");
   yield 0.5;
   yield owen('[whisper] And it comes to the light. I put mine out and I kept low, and it walked right past me.');
-  yield 0.8; g.sound.play('creature_breath', { gain: 0.6 }); yield 1.6;
+  yield 0.8; awhile(g, 'creature_breath', { gain: 0.6 }, 1.7); yield 1.6;
   g.sound.play('tape_eject'); g.player.fear = 0.6;
   yield 1.5; for (const p of g.players) p.ui.tell('It comes to the light: {light} lamp off, hold {crouch} to keep low', { seconds: 7 });
   g.run(echo(g, s));
@@ -590,14 +590,14 @@ function* echo(g: any, s: any): any {
   yield () => up(g).some((p) => p.position.x > 1 && p.position.z < 24) || s.found > 2 || s.over; if (s.found > 2 || s.over || s.hunt?.state === 'hunts') return;
   g.sound.play('tape_play'); yield 0.9; g.player.fear = Math.max(g.player.fear, 0.6);
   yield g.sound.speak('[whisper] Nell? Owen, are you out there?', { voice: 'man_young', radio: 'phone', name: "Owen's recorder", must: true });
-  yield 0.5; g.sound.play('tape_eject', { gain: 0.6 }); yield 1.7; if (!s.over && s.hunt?.state !== 'hunts') yield sam(g, "[whisper] That's me.");
+  yield 0.5; g.sound.play('tape_eject', { gain: 0.45 }); yield 2.2; if (!s.over && s.hunt?.state !== 'hunts') yield sam(g, "[whisper] That's me.");
 }
 
 function* afterPhotos(g: any, s: any): any {
   s.hunt?.leave(60);        // for as long as another one stands in the ring
   yield* sheet(g, s, 'photos');
   goal(g, GOALS[3]!); calls(g, s); yield* sixth(g, s, GATE, sam); if (s.over || s.found > 3) return;
-  g.sound.play('whisper_many', { at: [44, -12], gain: 0.7 }); hunts(g, s);
+  awhile(g, 'whisper_many', { at: [44, -12], gain: 0.7 }, 5); hunts(g, s);
   yield 2.5; for (const l of ['twig_snap', 'branch_snap']) { g.sound.play(l, { at: behind(g, 14) }); yield 0.8; }
   yield sam(g, "[whisper] Don't look. Don't look. Just walk.");
 }
@@ -675,7 +675,7 @@ function* seized(g: any, s: any): any {
   g.input.rumble({ strong: 1, weak: 1, seconds: 0.8 });
   yield 0.55; g.cam.glitch(1, 0.4); g.sound.play('gasp'); const push = [g.rng.range(-1, 1), 1, g.rng.range(-1, 1)]; if (g.players.length > 1) g.player.hurt(1e3, to); else g.cam.drop({ push }); g.sound.play('body_fall'); // one of two is seen to fall
   yield 2.4; if (g.cam.lampObject) g.cam.lampObject.flicker = 1;
-  g.sound.play('creature_breath', { at: s.it }); yield 1.8; g.cam.glitch(1, 1.2); yield 0.8;
+  awhile(g, 'creature_breath', { at: s.it }, 2.4); yield 1.8; g.cam.glitch(1, 1.2); yield 0.8;
 }
 function* caught(g: any, s: any): any { yield* seized(g, s); ends(g, s); }
 function* nobody(g: any, s: any): any { for (const p of g.players) if (!p.gone) p.cam.glitch(1, 0.9); yield 0.9; ends(g, s); }
@@ -701,7 +701,7 @@ function* noises(g: any, s: any): any {
     else if (what === 4) { for (let i = 0; i < 4; i++) { g.sound.play('step_leaves', { at: near }); yield 0.55; } who.fear = 0.5; }
     else if (what === 5) for (let i = 0; i < 3; i++) { g.sound.play('axe_wood', { at: far, gain: 0.7 }); yield 0.9; }
     else if (what === 6) g.sound.play('laugh_child', { at: far, gain: 0.8 });
-    else g.sound.play('whisper_many', { at: near, gain: 0.5 });
+    else awhile(g, 'whisper_many', { at: near, gain: 0.5 }, 4);
   }
 }
 

@@ -1,5 +1,5 @@
 import { THREE } from 'gecam';
-import { creature } from './it.ts';
+import { awhile, creature } from './it.ts';
 
 // The scenes in which one sees it, or nearly. Each holds for one who plays and for two: whoever is still in it may be the one who sees it, and what happens happens to both.
 type P2 = [number, number];
@@ -32,7 +32,7 @@ export function* opening(g: any, lens: P2, heading: number): any {
   }
   const it = creature(g, along(2.3, 3.3), along(2.3, 0)); it.goTo(along(2.1, 0.35), { speed: 1.05, near: 0.15 });
   g.sound.play('camcorder_beep'); yield 3.1;
-  it.stop(); it.face(lens); g.sound.play('creature_breath', { at: it, gain: 1.2 }); yield 1.7;
+  it.stop(); it.face(lens); awhile(g, 'creature_breath', { at: it, gain: 1.2 }, 3); yield 1.7;
   it.goTo(along(2.4, -6), { speed: 1.2 }); const t0 = g.time; yield () => !shows(g, it.position) || g.time - t0 > 7; yield 0.3;
   g.sound.play('crawl_brush', { at: it.position.clone(), gain: 0.8 })?.stop(2.2); it.remove(); yield 0.7;
   g.sound.play('branch_snap', { at: along(24, -22) }); yield 0.4;

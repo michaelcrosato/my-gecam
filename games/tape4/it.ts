@@ -29,5 +29,7 @@ const NEAR = [0.13, 0.022] as const, FAR = [0.95, 0.22] as const, lamp = uniform
 export const lit = (k: number): void => { lamp.value = k; };
 /** Long dark streaks from top to bottom, so that a lamp close by finds something to show. */
 const bark = (): any => smoothstep(float(-0.55), float(0.5), mx_noise_float(positionGeometry.mul(vec3(34, 3.2, 34))).add(mx_noise_float(positionGeometry.mul(vec3(90, 14, 90))).mul(0.5))).mul(0.72).add(0.28);
+/** A sound of the library that goes on until somebody stops it (its breath, the many voices), for so many seconds. */
+export function awhile(g: any, id: string, o: any, seconds: number): void { const s = g.sound.play(id, o); g.after(seconds, () => s?.stop?.(0.9)); }
 let disc: any = null, shine: any = null;
 const DISC = (): any => (disc ??= new THREE.CircleGeometry(0.014, 12)), SHINE = (): any => { if (!shine) { shine = new THREE.MeshStandardMaterial({ color: 0xc8d2a8, roughness: 0.3, side: THREE.DoubleSide }); shine.userData.surface = { retro: 1 }; } return shine; };
