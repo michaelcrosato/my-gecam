@@ -31,6 +31,7 @@ export const OWN: Readonly<Record<string, readonly OwnLine[]>> = {
     ['engine.boot.failed', 'The game could not start.', 'In place of the game.'],
     ['engine.boot.broke', 'The game cannot go on from here.', 'In place of the game after a fault. Below it is the button "Try again".'],
     ['engine.boot.lost', 'The graphics card is gone: that happens after sleep, with a new driver, or when its memory is full. Close other games and tabs if it happens again.', 'In place of the game. Tabs are those of the browser.'],
+    ['engine.boot.full', 'Other programs or browser tabs fill the memory of the graphics card. Close some of them and try again.', 'Behind "The game could not start." or "The game cannot go on from here.", as a sentence of its own. Tabs are those of the browser.'],
     ['engine.boot.again', 'Try again', 'Button: loads the game afresh.', 18],
     ['engine.boot.copy', 'Copy the report', 'Button: puts a few technical lines about the fault on the clipboard, for whoever can help.', 26],
     ['engine.boot.copied', 'Copied', 'On the same button, once that is done.', 26],

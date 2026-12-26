@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import type { Engine } from '../engine/src/engine.ts';
 import { TV } from '../engine/src/camera/frame.ts';
+import { CardFull } from '../engine/src/core/report.ts';
 import type { View } from '../engine/src/render/view.ts';
 import { Card, engineOn, play } from './card-lab.ts';
 
@@ -23,6 +24,21 @@ describe('a machine that cannot keep up', () => {
       const sheets = e.panes.map((p) => p.view.recorder.titles); e.use('sheets', { end: () => { for (const texture of sheets) card.device.queue.copyExternalImageToTexture({ source: {} }, { texture }, [1, 1]); } });
       e.lighten(); assert.ok(e.low); e.reset(2); await play(e, 12); assert.deepEqual(card.errors, [], `${n} players`);
     }
+  });
+});
+
+describe('a card without room', () => {
+  const start = async (e: Engine): Promise<void> => { e.reset(1); await e.first(); await e.warmUp(); }, moment = () => new Promise((r) => setTimeout(r, 5));
+  test('ends a start before anybody looks at it; with less light the same card has room', async () => {
+    await assert.rejects(start(engineOn(new Card(200e6))), (e: Error) => e instanceof CardFull && /no room left .*no memory for/.test(e.message)); await start(engineOn(new Card(200e6), { quality: 'low' }));
+    const late = new Card(), e = engineOn(late); late.deny = /^surf0/; e.lighten(); await assert.rejects(start(e), CardFull, 'also when it comes to that only later');
+  });
+  test('ends nothing in the middle of a game, unless three pictures in a row cannot be drawn', async () => {
+    const card = new Card(), e = engineOn(card), heard: string[] = []; e.onBlind = (x) => { heard.push(x.message); }; await start(e); const picture = async (n: number): Promise<void> => { for (; n--; ) { await e.draw(); await moment(); } };
+    card.deny = /^nobody looks at it/; e.gpu.buffer('nobody looks at it', 64); await moment(); await picture(12); assert.deepEqual(heard, []);
+    // Every picture needs this one. After two of them there is room again, and the third is as good as ever.
+    card.deny = /^surf0/; e.lighten(); await moment(); await picture(2); card.deny = null; e.lighten(false); await picture(6); assert.deepEqual(heard, [], 'two are no reason');
+    card.deny = /^surf0/; e.lighten(); await picture(2); assert.deepEqual(heard, []); await picture(4); assert.equal(heard.length, 1, 'said once'); assert.match(heard[0]!, /no room left, and three pictures/);
   });
 });
 
