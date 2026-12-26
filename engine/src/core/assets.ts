@@ -1,6 +1,6 @@
 import type { BufferGeometry, Mesh, Object3D, Texture } from 'three/webgpu';
 import { fail, nearest } from './errors.ts';
-import { notices } from './licences.ts';
+import { calledOf, named, notices } from './licences.ts';
 
 /** One entry of library/index.json. `files` are paths inside the pack; parts read what their kind needs from `data`. */
 export interface LibraryItem {
@@ -8,6 +8,8 @@ export interface LibraryItem {
   /** 'model', 'material', 'picture', 'person', 'clip', 'vehicle', 'backdrop', 'sound', 'voice', 'font', ... */
   kind: string;
   about: string;
+  /** In a finished game, which keeps no `about`: its first words, where the maker has to be named. */
+  called?: string;
   tags?: string[];
   files: Record<string, string>;
   /** Other ids this one cannot do without. */
@@ -169,7 +171,7 @@ export class Assets {
   /** Who made the things in this game, and under which terms. */
   credits(): string[] {
     const by = new Map<string, Set<string>>();
-    for (const i of Object.values(this.source.items)) if (!/^CC0|public domain/i.test(i.licence)) { const k = `${i.author} (${i.licence})`; by.set(k, (by.get(k) ?? new Set()).add(i.id.replace(/_/g, ' '))); }
-    return [...by].map(([who, what]) => `${[...what].slice(0, 6).join(', ')}${what.size > 6 ? ' and more' : ''}: ${who}`).concat(notices(Object.values(this.source.items)));
+    for (const i of Object.values(this.source.items)) if (named(i)) { const k = `${i.author} (${i.licence})`; by.set(k, (by.get(k) ?? new Set()).add(calledOf(i))); }
+    return [...by].map(([who, what]) => `${[...what].slice(0, 3).join(', ')}${what.size > 3 ? ' and more' : ''}: ${who}`).concat(notices(Object.values(this.source.items)));
   }
 }
