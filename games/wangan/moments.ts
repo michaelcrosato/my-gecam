@@ -16,7 +16,7 @@ const left = (s: Night, all: readonly { position: any }[]) => Math.min(0, ...all
 /** Stretches of the night with a goal of their own. */
 export const moments: Record<string, Challenge<any>> = {
   flash: {
-    kind: 'moment', seconds: 12, verb: 'catch', goal: 'Close up behind Midori and flash your lights at her', label: 'metres', target: 100, args: { duel: '0' },
+    kind: 'moment', seconds: 10, verb: 'catch', goal: 'Close up behind Midori and flash your lights at her', label: 'metres', target: 100, args: { duel: '0' },
     set: (_g, s: Night) => quiet(s, () => s.place({ gap: -190, kmh: 185, his: 138, on: 3140 }), gap(s)),
     watch: (_g, s: Night) => (s.phase === 'duel' ? 100 : Math.max(0, Math.min(99, Math.round(190 + s.gap())))),
   },
