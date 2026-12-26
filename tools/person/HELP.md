@@ -31,7 +31,7 @@ and take another one with `--body`:
 
 Nobody there has a hat with a wide brim: a cowboy's comes out as a cap.
 
-**How long**: five minutes for Codex and six on eight threads of the processor, up to 4 GB of memory, no graphics card. One person at a time has the processor. If others are being made on this
+**How long**: five minutes for Codex and six on eight threads of the processor, up to 5 GB of memory, no graphics card. One person at a time has the processor. If others are being made on this
 machine yours waits for its turn and says so: behind three of them it has taken 33 minutes. Let it run in the background and write on, with somebody of the library in his place. What has been
 photographed stays: if it stops, the same command goes on from there. Without Codex it names the request and the pictures for any other image generator.
 
