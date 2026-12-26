@@ -77,6 +77,8 @@ export class GameRun implements Game {
   follows = false;
   /** Everything the test report wants to know: [seconds, words]. */
   readonly journal: [number, string][] = [];
+  /** What whoever makes the game should know about what he draws, each once. It depends on the shape of the window, so it is no part of the run and stands in no journal. */
+  readonly notes = new Set<string>();
   /** Lines from the middle of the journal there was no room for. */
   dropped = 0;
   /** The parts that belong to everybody; alone all of them. */

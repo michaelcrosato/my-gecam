@@ -5,11 +5,15 @@ import { icon } from '../input/icons.ts';
 import { actionGlyphs, fitPicture, type Input, type Menu, createMenu, InputError, NAMED, Notices, Prompts, say, wayOf } from '../input/index.ts';
 import type { Touch } from '../input/touch.ts';
 import { sheetOfStyles } from './css.ts';
-import { H, W } from './lettering.ts';
+import { shapeOf } from '../camera/frame.ts';
 import { Over } from './over.ts';
-import { AIR, corner, type Rect, type Room, SIDE, type Spot } from './room.ts';
+import { AIR, corner, type Rect, type Room, type Spot } from './room.ts';
+import { type Insets, type Space, STANDARD } from './space.ts';
 
 export interface Box { x: number; y: number; w: number; h: number }
+const CLEAR: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
+/** How large a button is that pops up on a phone, in pixels: "Hold: Take the map". */
+const POP = { w: 190, h: 54 };
 export type Shape = 'wide' | 'portrait' | 'landscape';
 /** One of several who share a screen. */
 export interface Whose { readonly n: number; readonly name: string; readonly color: string; readonly input: Input<any> }
@@ -93,6 +97,12 @@ export class Hud {
   onSound: ((what: 'move' | 'select' | 'back' | 'change') => void) | undefined;
   shape: Shape = 'wide';
   box: Box = { x: 0, y: 0, w: 0, h: 0 };
+  /** The picture fills the window. The controls of a phone lie on it then, and not beside it. */
+  whole = true;
+  /** The measure of what is written on the picture: whoever writes sets it. */
+  get on(): Space { return this.space; }
+  set on(s: Space) { this.space = s; this.spot = null; this.dirty = true; this.size(); }
+  private space = STANDARD;
   /** The goal as it stands; the pause screen shows it again. */
   aim: string | null = null;
   private goalEl: HTMLElement;
@@ -116,25 +126,32 @@ export class Hud {
     column.append(this.goalEl); this.root.append(column, offers, this.pointer); this.stage.append(this.root); this.over = new Over({ stage: this.stage, column, offers, pointer: this.pointer, fit: (width) => this.refit(width) });
     this.prompts = new Prompts(input, offers); this.notices = new Notices(input, column);
     input.on('device', () => this.reword()); input.on('bindings', () => this.reword()); input.on('settings', () => this.reword()); input.on('mode', () => this.reword());
-    const fresh = (): void => { if (!this.touch) this.place(fitPicture(this.stage.clientWidth || innerWidth, this.stage.clientHeight || innerHeight), 'wide'); };
+    const fresh = (): void => { const w = this.stage.clientWidth || innerWidth, h = this.stage.clientHeight || innerHeight; if (!this.touch) this.place(this.whole ? { x: 0, y: 0, w, h } : fitPicture(w, h), 'wide', this.whole); };
     addEventListener('resize', fresh); fresh();
   }
 
-  /** Puts everything on the picture's place and sets the measure all sizes follow: one hundredth of its height. */
-  place(b: Box, shape: Shape): void {
-    this.box = b; this.shape = shape; this.dirty = true;
+  /** Puts everything on the picture's place. `reach`: what notch and controls take from its edges, in pixels. */
+  place(b: Box, shape: Shape, whole: boolean, reach: Insets = CLEAR): void {
+    this.box = b; this.shape = shape; this.whole = whole; this.reach = reach; this.dirty = true;
     const s = this.stage.style, set = (k: string, v: number): void => s.setProperty(k, `${v}px`);
-    set('--px', b.x); set('--py', b.y); set('--pw', b.w); set('--ph', b.h); set('--u', b.h / 100);
-    this.stage.dataset['shape'] = shape; this.stage.dataset['bars'] = b.x - (this.touch?.safeArea().left ?? 0) >= 130 ? 'wide' : 'narrow'; this.stage.dataset['deck'] = shape === 'portrait' && (this.stage.clientHeight || innerHeight) - b.y - b.h < 430 ? 'short' : 'long';
+    set('--px', b.x); set('--py', b.y); set('--pw', b.w); set('--ph', b.h); this.size(); this.stage.dataset['fill'] = whole ? 'whole' : 'old';
+    this.stage.dataset['shape'] = shape; this.stage.dataset['bars'] = b.x - (this.touch?.safeArea().left ?? 0) >= 130 ? 'wide' : 'narrow'; this.stage.dataset['deck'] = shape === 'portrait' && (whole ? b.h - 220 : (this.stage.clientHeight || innerHeight) - b.y - b.h) < 430 ? 'short' : 'long';
   }
+  private reach: Insets = CLEAR;
+  /** Has the place the picture has on the page this shape, width by height? */
+  fits(aspect: number): boolean { const { w, h } = this.box; return !h || Math.abs(shapeOf(w / h).aspect / aspect - 1) < 0.02; }
+  /** The same in lines of a picture that has so many of them. */
+  insets(lines: number): Insets { const k = this.box.h ? lines / this.box.h : 0, { top, right, bottom, left } = this.reach; return { top: top * k, right: right * k, bottom: bottom * k, left: left * k }; }
+  /** The measure all sizes on the page follow: one hundredth of the height of a picture of 480 lines, however many this one has. So lettering over the picture is as large as the one in it. */
+  private size(): void { this.stage.style.setProperty('--u', `${(this.box.h / this.space.H) * 4.8}px`); }
   // ---- where everything stands ----------------------------------------------------------------------------------------
   /** Something here has come, gone or changed its size since everything was arranged last. */
   private dirty = true;
   private offered = new Map<string, { label: string; frame: number; input: Input<any> }>();
   changed(): boolean {
     const was = (this.dirty ||= !this.alone && this.over.grown); if (!was) return false;
-    this.dirty = false; this.turn++; this.fixed = this.measured(); const { box, shape, edges, stage } = this;
-    if (box.w) this.over.fresh({ box, shape, w: stage.clientWidth || innerWidth, h: stage.clientHeight || innerHeight, notch: this.touch?.safeArea().left ?? 0, thumbs: this.fixed.filter((r) => r.what === 'thumb'), edges }, this.messages.length);
+    this.dirty = false; this.turn++; this.fixed = this.measured(); const { box, shape, edges, stage, on, whole } = this;
+    if (box.w) this.over.fresh({ on, whole, box, shape, w: stage.clientWidth || innerWidth, h: stage.clientHeight || innerHeight, notch: this.touch?.safeArea().left ?? 0, thumbs: this.fixed.filter((r) => r.what === 'thumb'), edges }, this.messages.length);
     return true;
   }
   /** How often that has been. */
@@ -144,15 +161,32 @@ export class Hud {
   private over: Over;
   /** What stands over the picture, or beside it, and cannot give way: an open question and the thumbs' controls. In units of the picture. */
   fixed: readonly Rect[] = [];
-  /** What the thumbs leave of the lower half of the picture, from left to right. All of it, except on narrow phones held sideways. */
-  edges = { left: 0, right: W };
-  private rect(el: Element, what: string, soft = false): Rect { const r = el.getBoundingClientRect(), { box } = this, kx = W / box.w, ky = H / box.h, q: Rect = { what, x0: (r.left - box.x) * kx, y0: (r.top - box.y) * ky, x1: (r.right - box.x) * kx, y1: (r.bottom - box.y) * ky }; return soft ? { ...q, soft } : q; }
+  /**
+   * What the thumbs leave of the lower half of the picture, from left to right, and of its upper part on the right. All of it, except on phones held sideways: upright they hold all of
+   * the foot, and that is no part of what is written on (Space.low).
+   */
+  edges = { left: 0, right: Infinity, above: Infinity };
+  /** Where buttons pop up when there is something to do, whether one is up or not. Null where they do not lie on the picture. */
+  get pop(): Rect | null { const { ground: g, on, box } = this, up = (this.raised * on.H) / box.h; return g && { ...g, y0: g.y0 - up, y1: g.y1 - up }; }
+  /** The same where only the thumbs count, and by how many pixels they stand higher: upright the lines above the thumbs belong to the date, and to what the game itself draws there. */
+  private ground: Rect | null = null;
+  private raised = 0;
+  /** Something is written at the foot of an upright picture, from this line on; null when nothing is. */
+  dated(line: number | null): void {
+    const { ground: g, on, box } = this, up = g && line !== null && this.shape === 'portrait' ? Math.max(0, Math.round(((g.y1 - line + AIR + 2) * box.h) / on.H)) : 0; if (up === this.raised) return;
+    this.raised = up; this.stage.style.setProperty('--raised', `${up}px`); this.dirty = true;
+  }
+  private rect(el: Element, what: string, soft = false): Rect { const r = el.getBoundingClientRect(), { box, on } = this, kx = on.W / box.w, ky = on.H / box.h, q: Rect = { what, x0: (r.left - box.x) * kx, y0: (r.top - box.y) * ky, x1: (r.right - box.x) * kx, y1: (r.bottom - box.y) * ky }; return soft ? { ...q, soft } : q; }
   private measured(): Rect[] {
-    const out: Rect[] = []; this.edges = { left: 0, right: W };
-    if (!this.box.w) return out;
+    const out: Rect[] = [], { on, box } = this, e = (this.edges = { left: 0, right: Infinity, above: Infinity }); this.ground = null;
+    if (!box.w) return out;
     if (this.open?.menu) for (const el of this.open.menu.el.querySelectorAll('h2, .menu-item')) { const q = this.rect(el, 'question'), had = out[0]; if (!had) out.push(q); else { had.x0 = Math.min(had.x0, q.x0); had.x1 = Math.max(had.x1, q.x1); had.y0 = Math.min(had.y0, q.y0); had.y1 = Math.max(had.y1, q.y1); } }
     if (this.touch && this.input.device === 'touch' && !this.root.hidden) for (const el of this.touch.el.querySelectorAll<HTMLElement>('.touch-button, .touch-stick, .touch-run, .touch-offer, .rocker')) if (!el.hidden) out.push(this.rect(el, 'thumb', true));
-    const e = (this.edges = { left: 0, right: W }); for (const r of out) if (r.what === 'thumb' && r.y1 > 220 && r.y0 < H - 36) { if ((r.x0 + r.x1) / 2 < W / 2) e.left = Math.max(e.left, r.x1 + AIR + 2.1); else e.right = Math.min(e.right, r.x0 - AIR - 2.1); } // a little more than speech keeps clear of things, or it would rise above them for nothing
+    if (this.whole && this.touch && this.shape !== 'wide') {
+      const { right, bottom } = this.touch.el.querySelector<HTMLElement>('.touch-offers')!.style, k = on.H / box.h, x1 = on.W - (parseFloat(right) || 0) * k, y1 = on.H - (parseFloat(bottom) || 0) * k; this.ground = { what: 'pop', x0: x1 - POP.w * k, x1, y0: y1 - POP.h * k, y1 };
+      if (this.shape === 'landscape') for (const r of out) if (r.what === 'thumb' && r.x1 > on.W / 2 && r.x0 < on.right && r.y0 < on.at(210)) e.above = Math.min(e.above, r.x0 - AIR);
+    }
+    if (!this.whole || this.shape !== 'portrait') for (const r of out) if (r.what === 'thumb' && r.y1 > on.at(220) && r.y0 < on.low - 36) { if ((r.x0 + r.x1) / 2 < on.W / 2) e.left = Math.max(e.left, r.x1 + AIR + 2.1); else e.right = Math.min(e.right, r.x0 - AIR - 2.1); } // a little more than speech keeps clear of things, or it would rise above them for nothing
     return out;
   }
   /** Puts everything over the picture in its place round what is written in it. Says what is lost, in the coin of the tape. Call it whenever something there or here has changed. */
@@ -179,10 +213,10 @@ export class Hud {
   corner(taken: readonly Rect[]): void {
     const el = this.line;
     if (!el || !this.box.w) return;
-    const to = corner((el.offsetWidth / this.box.w) * W, (el.offsetHeight / this.box.h) * H, taken, this.spot);
+    const { on } = this, to = corner((el.offsetWidth / this.box.w) * on.W, (el.offsetHeight / this.box.h) * on.H, taken, this.spot, on);
     if (to === this.spot && el.dataset['at']) return;
     this.spot = to; el.dataset['at'] = to ? 'here' : 'off';
-    if (to) { const edge = `${(SIDE / W) * 100}%`; Object.assign(el.style, { top: `${(to.y / H) * 100}%`, left: to.right ? 'auto' : edge, right: to.right ? edge : 'auto', textAlign: to.right ? 'right' : 'left' }); el.dataset['side'] = to.right ? 'right' : 'left'; el.getAnimations().forEach((a) => { if (a instanceof CSSAnimation) { a.cancel(); a.play(); } }); }
+    if (to) { const edge = `${((to.right ? on.W - on.right + 1 : on.left + 1) / on.W) * 100}%`; Object.assign(el.style, { top: `${(to.y / on.H) * 100}%`, left: to.right ? 'auto' : edge, right: to.right ? edge : 'auto', textAlign: to.right ? 'right' : 'left' }); el.dataset['side'] = to.right ? 'right' : 'left'; el.getAnimations().forEach((a) => { if (a instanceof CSSAnimation) { a.cancel(); a.play(); } }); }
   }
   show(on: boolean): void { this.root.hidden = !on; this.dirty = true; if (this.open?.menu) this.open.menu.el.hidden = !on; this.useOnPaper(on && this.leaf !== null); }
 
@@ -238,7 +272,7 @@ export class Hud {
     el.className = 'leaf'; el.dataset['ui'] = ''; el.innerHTML = '<p></p>';
     let finger = -1, x0 = 0, t0 = 0, far = 0, most = 0, was = 0;
     el.addEventListener('pointerdown', (e) => { if (e.pointerType !== 'touch') { if (e.button === 0) o.turn(1); else if (e.button === 2) o.away(); } else if (finger < 0) { finger = e.pointerId; x0 = e.clientX; t0 = e.timeStamp; far = most = 0; } }, s);
-    el.addEventListener('pointermove', (e) => { if (e.pointerId === finger) { far = e.clientX - x0; most = Math.max(most, Math.abs(far)); o.push(Math.abs(far) > 8 ? (far / this.box.w) * W : 0); } }, s);
+    el.addEventListener('pointermove', (e) => { if (e.pointerId === finger) { far = e.clientX - x0; most = Math.max(most, Math.abs(far)); o.push(Math.abs(far) > 8 ? (far / this.box.w) * this.on.W : 0); } }, s);
     const up = (e: PointerEvent, lost: boolean): void => {
       if (e.pointerId !== finger) return; finger = -1;
       const a = Math.abs(far), flick = a > 24 && a / Math.max(1, e.timeStamp - t0) > 0.45;

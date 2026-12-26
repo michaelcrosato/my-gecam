@@ -1,4 +1,5 @@
 import { type Mesh, type Object3D, Quaternion, Scene, Vector3, type WebGPURenderer } from 'three/webgpu';
+import { type Shape, shapeOf } from './camera/frame.ts';
 import type { CameraModel } from './camera/models.ts';
 import { fail } from './core/errors.ts';
 import { Random } from './core/random.ts';
@@ -13,7 +14,7 @@ import { Sky } from './light/sky.ts';
 import { openDevice, openRenderer } from './render/device.ts';
 import { MaterialTable } from './render/materials.ts';
 import { SceneSync } from './render/sync.ts';
-import { View } from './render/view.ts';
+import { type Lit, View } from './render/view.ts';
 
 /** A part of the engine or of a game. `step` runs 60 times per game second, `frame` once per picture, `end` when the run is over. */
 export interface System {
@@ -37,11 +38,18 @@ export function engineWith(e: Engine, view: unknown, o: { eye?: Eye; canvas?: HT
 /** Who holds the world still, for each engine. */
 const holds = new WeakMap<Engine, Map<object, (dt: number) => void>>();
 
+/** What a machine that cannot keep up works with, and what is enough for a picture that is small on the screen. That one may grow again, so it knows the world as well as a large one does. */
+const SMALL: Lit = { size: [480, 324], quality: { ...LIGHT_QUALITY.low, cacheCells: LIGHT_QUALITY.high.cacheCells } };
 /** The engine brings all matrices up to date once per picture; three.js would do it again before every pass. */
 const _to = new Vector3();
 const quiet = (s: Scene): Scene => { s.matrixWorldAutoUpdate = false; return s; };
 
-export interface EngineOptions { canvas: HTMLCanvasElement; model: CameraModel; seed?: number; quality?: keyof typeof LIGHT_QUALITY }
+/**
+ * What the picture is shown in: width by height, whether it runs on to the very edge, as on a television, or shows where a tape's line ends and the rim of a film's gate
+ * (`Recorder.open`), and how many pixels of the screen it is high: a small one is lit with less work (`detailOf` in camera/frame.ts). Left out: it fills a screen.
+ */
+export interface Window { aspect: number; open: boolean; high?: number }
+export interface EngineOptions { canvas: HTMLCanvasElement; model: CameraModel; seed?: number; quality?: keyof typeof LIGHT_QUALITY; window?: Window }
 
 /**
  * The machine under a game: one scene, its light, its cameras and a clock. The renderer and the graphics card stay open
@@ -109,20 +117,24 @@ export class Engine {
     this.sky = new Sky(this.gpu);
     const software = /swiftshader|llvmpipe|basic render/i.test(`${(device as any).adapterInfo?.architecture} ${(device as any).adapterInfo?.description}`), phone = /Android|Mobile/i.test(navigator.userAgent);
     this.low = this.sky.small = software || phone || o.quality === 'low';
-    this.build(o.model, software ? [200, 136] : this.low ? [480, 324] : [800, 540]);
+    const { aspect, open, high }: Window = o.window ?? { aspect: 4 / 3, open: false }, [w, h] = software ? [200, 136] : this.low ? SMALL.size : [800, 540];
+    this.view = new View(renderer, this.gpu, o.model, w, h, LIGHT_QUALITY[this.low ? 'low' : 'high'], this.format, { shape: shapeOf(aspect), high, least: this.low ? undefined : SMALL }); this.view.recorder.open = open;
   }
-  private freeView = () => {};
-  private build(model: CameraModel, [w, h]: [number, number]): void {
-    const { value, free } = this.gpu.owned(() => new View(this.renderer, this.gpu, model, w, h, LIGHT_QUALITY[this.low ? 'low' : 'high'], this.format));
-    this.view = value; this.freeView = free;
-  }
-  /** For machines that cannot keep up: a smaller picture and fewer rays from now on. Call between runs only, parts hold on to the view. */
-  lighten(): void {
-    if (this.low) return;
-    this.low = true;
-    const free = this.freeView;
-    this.build(this.view.model, [480, 324]);
-    void this.device.queue.onSubmittedWorkDone().then(free);
+  /** For machines that cannot keep up: a smaller picture and fewer rays from now on, in the middle of a run as well. */
+  lighten(): void { if (this.low) return; this.low = true; this.view.lighten(); }
+
+  private next: { shape: Shape; open: boolean; width: number; height: number; high?: number } | null = null;
+  /**
+   * The window has another shape or size: `width` and `height` in pixels of the canvas. The next picture follows it, canvas and all in one go, so that nobody ever sees an empty one;
+   * until then the page stretches the last one over it. The run goes on, and so do exposure, focus and the tape.
+   */
+  fit(width: number, height: number, { aspect, open, high }: Window = { aspect: width / height, open: true, high: height }): void { this.next = { shape: shapeOf(aspect), open, width, height, high }; }
+  /** For a game that rests while its window changes: takes pictures of the world as it stands, as many as light needs to come to rest. The game does not notice. */
+  retake(): void { const debt = this.pictureDebt; for (let i = 0; i < 10; i++) void this.draw(); this.pictureDebt = debt; }
+  private follow(): void {
+    const n = this.next, { canvas, view } = this; if (!n || view.settling) return; this.next = null; // right after a cut nothing is shown for some pictures: an emptied canvas would stay black
+    if (canvas.width !== n.width || canvas.height !== n.height) { canvas.width = n.width; canvas.height = n.height; }
+    view.recorder.open = n.open; view.resize(n.shape, n.high);
   }
 
   /** Adds a system, or replaces the one with that name. Lower `order` runs earlier in each step; the engine's own parts use 0 to 10. */
@@ -154,6 +166,7 @@ export class Engine {
 
   /** Records one picture with the main camera (and any extra ones) and shows it. */
   draw(): Promise<void> {
+    this.follow();
     this.pictureDebt = Math.min(this.pictureDebt - 1, 1);
     const dt = 1 / this.view.model.rate, waits: Promise<void>[] = [], r = this.renderer as any, rand = this.dice.next;
     for (const s of this.systems.values()) s.frame?.(dt);
@@ -179,15 +192,18 @@ export class Engine {
     const l = a.distanceTo(b); return l <= short + 0.1 || this.rays.clear(a, _to.copy(b).lerp(a, short / l));
   }
 
-  /** Puts the latest picture on the canvas again, for example after a resize or while paused. */
+  /** Pixels in which the picture as it is recorded now can be shown without losing anything. */
+  get size(): [width: number, height: number] { const { aspect, lines } = this.view.shape; return [Math.round(lines * 1.5 * aspect), lines * 1.5]; }
+
+  /** Puts the latest picture on the canvas again, for example while paused. */
   show(): void {
     const enc = this.device.createCommandEncoder({ label: 'show' });
     this.view.recorder.show(enc, this.context.getCurrentTexture(), this.fade);
     this.device.queue.submit([enc.finish()]);
   }
 
-  /** The latest picture as it looks on screen, RGBA. */
-  async photo(width = 960, height = 720): Promise<Uint8ClampedArray<ArrayBuffer>> {
+  /** The latest picture as it looks on screen, RGBA. By itself half as large again as it was recorded, 960 x 720 at 4:3. */
+  async photo(width = this.size[0], height = this.size[1]): Promise<Uint8ClampedArray<ArrayBuffer>> {
     const d = this.device, row = Math.ceil((width * 4) / 256) * 256;
     const t = d.createTexture({ size: [width, height], format: this.format, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC });
     const b = d.createBuffer({ size: row * height, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ }), e = d.createCommandEncoder();

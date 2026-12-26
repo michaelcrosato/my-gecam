@@ -7,6 +7,7 @@ import { LIGHT_QUALITY } from '../light/lighting.ts';
 import { Lamp } from '../light/lamps.ts';
 import { View } from '../render/view.ts';
 import { Fingers } from './fingers.ts';
+import { bendOf, shareOf, type Slopes, slopes, straighten } from './frame.ts';
 import { Group, Party } from './group.ts';
 import { Dropped, FILM, Held, Helicopter, type Holder, Mounted, Operator, placeOf, Stand, Trackside, Walker } from './holders.ts';
 import { type CameraId, type CameraModel, MODELS } from './models.ts';
@@ -101,6 +102,12 @@ class Rig {
     this.motor(times); this.by = this.g.time;
     if (o.snap) this.view.electronics.zoom = this.zoomTo;
   }
+  /** Degrees the lens takes in across a 4:3 picture. How much of that is seen depends on the window: `sees`. */
+  get fov(): number { return (2 * Math.atan(Math.tan((this.view.model.lens.fov * Math.PI) / 360) / this.view.electronics.zoom) * 180) / Math.PI; }
+  /** Half of what is in the picture across and down, one metre away. */
+  get sees(): Slopes { return slopes(this.view.shape.aspect, (this.fov * Math.PI) / 180); }
+  /** The same for the largest 4:3 part in its middle, which every window shows: there the light is metered. */
+  get middle(): Slopes { const a = (this.fov * Math.PI) / 180, x = Math.tan(a / 2) * shareOf(this.view.shape.aspect, a); return { x, y: x * 0.75 }; }
   /** When the game itself last moved the zoom, and whether it still has its hand on it. */
   private by = -99;
   get handed(): boolean { return this.g.time - this.by < 1.5; }
@@ -120,7 +127,7 @@ class Rig {
   private expose(): void {
     const e = this.view.electronics, m = this.view.model, p = this.holder?.face; e.spot = null; e.wheel = m.electronics.afSeconds === 0 && m.lens.zoom > 6 && !this.own('whiteBalance') && (this.sun > 0.09 && ((this.g as any).made?.get('sound')?.room?.roof ?? 0) < 0.5 ? 'day' : true); if (!p || m.electronics.afSeconds > 0 || !(m.lens.zoom > 6) || e.manual.exposure !== undefined) return;
     const v = new Vector3(p.x, p.y + 0.03, p.z).sub(this.eye.position).applyQuaternion(this.eye.quaternion.clone().invert()), far = -v.z; if (far < 0.4) return; // face and neck
-    const tx = Math.tan((m.lens.fov * Math.PI) / 360) / e.zoom, ty = tx * 0.75; e.spot = { x: v.x / far / tx, y: -v.y / far / ty, w: 0.13 / far / tx, h: 0.19 / far / ty };
+    const { x: tx, y: ty } = this.middle; e.spot = { x: v.x / far / tx, y: -v.y / far / ty, w: 0.13 / far / tx, h: 0.19 / far / ty };
   }
   protected lens(dt: number): void {
     this.pull(dt); this.expose(); const e = this.view.electronics, k = Math.log(this.wanted / e.zoom), max = 0.9 * dt; // a servo zoom: about a second per doubling
@@ -162,7 +169,6 @@ export class Cam extends Rig implements CamPart {
   }
   get position() { return this.eye.position; }
   get quaternion() { return this.eye.quaternion; }
-  get fov() { return (2 * Math.atan(Math.tan((this.view.model.lens.fov * Math.PI) / 360) / this.view.electronics.zoom) * 180) / Math.PI; }
 
   use(model: CameraId | CameraModel): void { this.view.setModel(typeof model === 'string' ? choose('cam.use', 'camera', model, MODELS) : model); if (this.top) { const { on, level } = this.top; this.g.scene.remove(this.top); this.top = null; this.lamp = on; this.top!.level = level; } } // another machine has another lamp
   held(how: HoldId): void { choose('cam.held', 'way of holding', how, HOLDS); const lifted = this.holder instanceof Dropped && !this.cutting; this.set(new Held(this.g, how, this.seed++, this.carrier));
@@ -225,13 +231,18 @@ export class Cam extends Rig implements CamPart {
     this.view.recorder.setInset({ texture: view.recorder.picture, corner: () => v.corner ?? ((this.stampSpec?.corner ?? { camcorder: 'bl', cctv: 'bl', dashcam: 'br', bodycam: 'tr' }[this.stampSpec?.style ?? 'dashcam']) === 'bl' ? 'br' : 'bl'), size: v.size, border: v.border, on: () => rig.on && !!rig.holder });
     return rig;
   }
+  /** The rules of a game ask here, and so it is the same picture in every window: 4:3. Or whoever has a wider one would find people sooner, and no run could be played again on another screen. */
   inFrame(p: Vector3, o: { seen?: boolean } = {}): { x: number; y: number; size: number } | null {
+    const t = Math.tan((this.fov * Math.PI) / 360); return this.framed(p, { x: t, y: t * 0.75 }, 0, o.seen);
+  }
+  onScreen(p: Vector3, o: { seen?: boolean } = {}): { x: number; y: number; size: number } | null { return this.framed(p, this.sees, bendOf(this.view.model.lens, (this.fov * Math.PI) / 180), o.seen); }
+  private framed(p: Vector3, s: Slopes, bend: number, seen = true): { x: number; y: number; size: number } | null {
     const q = p.clone().sub(this.eye.position).applyQuaternion(this.eye.quaternion.clone().invert());
     if (q.z > -0.05) return null;
-    const t = Math.tan((this.fov * Math.PI) / 360), x = 0.5 + q.x / -q.z / t / 2, y = 0.5 - (q.y / -q.z / (t * 0.75)) / 2;
+    const u = q.x / -q.z / s.x, v = q.y / -q.z / s.y, k = straighten(u, v, s.x / s.y, bend), x = 0.5 + (u * k) / 2, y = 0.5 - (v * k) / 2;
     if (x < 0 || x > 1 || y < 0 || y > 1) return null;
-    if (o.seen !== false && !this.g.world.sees(this.eye.position, p)) return null;
-    return { x, y, size: 1 / (-q.z * t * 1.5) }; // share of the picture height that one metre fills there
+    if (seen && !this.g.world.sees(this.eye.position, p)) return null;
+    return { x, y, size: k / (-q.z * s.y * 2) }; // share of the picture height that one metre fills there
   }
 
   /** Whoever a game has asked about in the last seconds: where he was in the picture, and how much he moves in it. */

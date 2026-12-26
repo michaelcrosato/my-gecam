@@ -1,5 +1,6 @@
 import type { Genre, Results } from '../contract.ts';
 import { actionsOf } from '../core/game.ts';
+import { shapeOf } from '../camera/frame.ts';
 import type { Phase, Screens, Session } from '../core/session.ts';
 import type { Way } from '../core/together.ts';
 import { actionGlyphs, actionsIn, CALLED, controlsMenu, createMenu, fitPicture, fittings, glyph, type Input, keepAwake, type Menu, type MenuItem, type MenuOptions, MODE, type Mode, presets, setsOf } from '../input/index.ts';
@@ -77,10 +78,13 @@ export class GameScreens implements Screens {
     this.veil.innerHTML = `<div class="tube">${romSVG('LOADING', { edge: '#000' })}<i class="bar"><b></b></i></div>`; this.veil.classList.add('blue');
     this.sign('PLAY ▶'); this.hud.onPause = () => s.pause(true); this.hud.onSound = (w) => this.sound(w);
     this.controls(null);
-    s.settings.watch((p) => { this.hud.captions = p.subtitles; this.clicks.volume = p.volume; canvas.style.filter = p.brightness === 1 ? '' : this.gamma(p.brightness); });
     // The touch layer arranges itself on the same events: measure after it.
     const later = (): void => { requestAnimationFrame(() => this.fit()); };
-    addEventListener('resize', later); this.fit();
+    addEventListener('resize', later); let filled = s.settings.value.picture;
+    s.settings.watch((p) => {
+      this.hud.captions = p.subtitles; this.clicks.volume = p.volume; canvas.style.filter = p.brightness === 1 ? '' : this.gamma(p.brightness);
+      if (p.picture !== filled) { filled = p.picture; this.controls(this.known()); this.fit(true); }
+    }); this.fit(true);
     document.addEventListener('fullscreenchange', () => { const m = this.stack.at(-1), item = m?.model.items.find((i) => i.id === 'fullscreen') as { value?: boolean } | undefined; if (item) { item.value = !!document.fullscreenElement; m!.paint(); } });
     addEventListener('keydown', (e) => { if (e.code === 'Escape') this.escape = true; }, true); addEventListener('keyup', (e) => { if (e.code === 'Escape') this.escape = false; }, true); addEventListener('blur', () => { this.escape = false; });
     addEventListener('keydown', (e) => {
@@ -305,15 +309,14 @@ export class GameScreens implements Screens {
   private card(title: string, sub: string, lines: readonly string[]): Card { const { camera, date } = this.s.spec; return { title, sub, lines, date: date ?? '', machine: typeof camera === 'object' ? camera.id : camera ?? 'vhs', station: this.look.station, letters: this.look.letters }; }
   /** Lettering that has to be measured or painted: long titles and long endings shrink until they fit, the station gets its sign. */
   private finish(el: HTMLElement): void {
-    const all = el.querySelector<HTMLElement>('.art')!, foot = el.querySelector('.foot'), wide = this.hud.shape === 'wide', u = this.hud.box.h / 100;
-    const body = all.querySelector('.paper, .group') ?? all.lastElementChild ?? all, end = wide && foot ? foot.getBoundingClientRect().top + parseFloat(getComputedStyle(foot).paddingTop) - u : this.hud.box.y + this.hud.box.h - u;
-    all.style.removeProperty('--u');
+    const all = el.querySelector<HTMLElement>('.art')!, foot = el.querySelector('.foot'), wide = this.hud.shape === 'wide'; all.style.removeProperty('--u');
+    const card = all.getBoundingClientRect(), u = card.height / 100, body = all.querySelector('.paper, .group') ?? all.lastElementChild ?? all, end = wide && foot ? foot.getBoundingClientRect().top + parseFloat(getComputedStyle(foot).paddingTop) - u : card.bottom - u;
     for (let size = 1; size > 0.5; size -= 0.04) {
       if (size < 1) all.style.setProperty('--u', `${(u * size).toFixed(2)}px`);
       for (const h of all.querySelectorAll<HTMLElement>('h1')) for (let k = 1; k > 0.4; k -= 0.04) { h.style.setProperty('--k', k.toFixed(2)); if (h.scrollWidth <= h.clientWidth + 1) break; }
-      const r = body.getBoundingClientRect(); if (r.bottom <= end && r.top >= this.hud.box.y + u * 2) break; // some stand on the menu and grow upwards
+      const r = body.getBoundingClientRect(); if (r.bottom <= end && r.top >= card.top + u * 2) break; // some stand on the menu and grow upwards
     }
-    const r = body.getBoundingClientRect(), b = this.hud.box; if (!el.classList.contains('away')) this.tall = r.top < b.y + u * 13.2 && r.right > b.x + b.w * 0.74; this.sign(this.word); // the deck's sign ends at 14, and labels lie a little crooked
+    const r = body.getBoundingClientRect(), { box: b, on } = this.hud, k = b.h / on.H; if (!el.classList.contains('away')) this.tall = r.top < b.y + (on.top + 31) * k && r.right > b.x + (on.right - 126) * k; this.sign(this.word); // where the deck's sign stands; labels lie a little crooked
     const c = el.querySelector<HTMLCanvasElement>('canvas.sign');
     if (c) { const p = c.getContext('2d')!; p.clearRect(0, 0, 360, 360); badge(p as any, 168, 164, 156, c.dataset['channel'] ?? '6'); }
   }
@@ -330,8 +333,8 @@ export class GameScreens implements Screens {
     const go = (): void => void this.go(false, at.data ?? {}), label = `From ${at.name.replace(/^(The|A|An) /, (w) => w.toLowerCase())}`;
     return [ask ? this.sure('from', label, go) : { id: 'from', label, onSelect: go }];
   }
-  /** What the deck writes into the corner of the picture: nothing while the recording speaks for itself, and nothing behind a title that already reaches up there. */
-  private sign(word: string | null): void { this.word = word; this.hud.sign = word && this.tall ? ' ' : word; }
+  /** What the deck writes into the corner of the picture: nothing while the recording speaks for itself, and nothing behind a title that already reaches up there, or a page that lies on it. */
+  private sign(word: string | null): void { this.word = word; this.hud.sign = word && (this.tall || (this.hud.shape === 'portrait' && this.hud.whole && this.stack.length > 1)) ? ' ' : word; }
   private word: string | null = null;
   private tall = false;
   /** "Save clip", only where the browser can make one. */
@@ -354,7 +357,7 @@ export class GameScreens implements Screens {
   private open(o: MenuOptions): Menu { const m = ownPress(createMenu(this.input, { root: this.layer, onSound: (w) => this.sound(w), ...o })); this.keep(m); m.open(); return m; }
   private keep(m: Menu): void { const close = m.close.bind(m); m.close = () => { this.stack = this.stack.filter((x) => x !== m); close(); this.cover(); }; this.stack.push(m); this.cover(); }
   /** The title steps back while a page lies on it. */
-  private cover(): void { this.screen?.classList.toggle('covered', this.stack.length > 1); }
+  private cover(): void { this.screen?.classList.toggle('covered', this.stack.length > 1); if (this.screen) this.sign(this.word); }
   private closeAll(): void { for (const m of [...this.stack].reverse()) m.close(); this.main = null; this.screen?.remove(); this.screen = null; this.tall = false; this.hud.small = null; }
 
   // ---- starting and stopping ------------------------------------------------------------------------------------------------
@@ -422,20 +425,30 @@ export class GameScreens implements Screens {
   private controls(asked: ReadonlySet<string> | null): void {
     const { settings } = this.input, { set } = this;
     this.thumbs?.dispose(); this.planned = [...(asked ?? [])].join(); this.laid = this.seat; this.christen();
-    this.thumbs = new Thumbs(this.input, this.hud, this.canvas, set.genre, this.plan(set, asked, { throttleByItself: settings.touchAutoThrottle, shiftByHand: !settings.touchAutoGears && !!(this.s.run as any)?.made?.get?.('player')?.manual }));
+    this.thumbs = new Thumbs(this.input, this.hud, this.canvas, set.genre, this.plan(set, asked, { throttleByItself: settings.touchAutoThrottle, shiftByHand: !settings.touchAutoGears && !!(this.s.run as any)?.made?.get?.('player')?.manual }), this.whole ? undefined : 4 / 3);
     this.hud.thumbs = this.thumbs;
     this.fit();
   }
 
   // ---- the picture ------------------------------------------------------------------------------------------------------------
-  /** The canvas gets as many pixels as it covers, up to what old footage can use. */
-  private fit(): void {
-    const w = this.stage.clientWidth || innerWidth, h = this.stage.clientHeight || innerHeight, touch = this.input.device === 'touch' ? this.thumbs?.touch.layout : undefined, b = touch?.picture ?? fitPicture(w, h);
-    this.hud.place(b, touch?.kind ?? 'wide');
+  /** The player's choice: the picture fills the window, or it is 4:3 with black around it, as it was. */
+  private get whole(): boolean { return this.s.settings.value.picture !== 'old'; }
+  private pulls: ReturnType<typeof setTimeout> | undefined;
+  private fitted = '';
+  /**
+   * Lays the picture on its place. A window that is being pulled changes at every move of the mouse: the page stretches the last picture over it meanwhile, and a new one is taken in the
+   * new shape once it has been at rest for a moment. The canvas gets as many pixels as it covers, up to what old footage can use.
+   */
+  private fit(now = false): void {
+    const w = this.stage.clientWidth || innerWidth, h = this.stage.clientHeight || innerHeight, { whole } = this, touch = this.input.device === 'touch' ? this.thumbs?.touch.layout : undefined, b = touch?.picture ?? (whole ? { x: 0, y: 0, w, h } : fitPicture(w, h));
+    if (!touch) this.hud.place(b, 'wide', whole, whole ? this.thumbs?.touch.safeArea() : undefined);
     if (this.screen) this.finish(this.screen); // the phone was turned, the window pulled
-    const high = Math.round(Math.min(1080, Math.max(480, b.h * (globalThis.devicePixelRatio || 1))) / 4) * 4, wide = Math.round((high * 4) / 3);
-    if (this.canvas.height !== high || this.canvas.width !== wide) { this.canvas.width = wide; this.canvas.height = high; if (this.phase !== 'loading') this.still.again(); }
+    const aspect = b.w / b.h, { lines } = shapeOf(aspect), on = b.h * (globalThis.devicePixelRatio || 1), high = Math.round(Math.min(lines * 2.25, Math.max(lines, on)) / 4) * 4, wide = Math.round(high * aspect), key = [wide, high, aspect, whole, on].join();
+    if (key === this.fitted) return; this.fitted = key; clearTimeout(this.pulls);
+    const follow = (): void => { this.s.engine.fit(wide, high, { aspect, open: whole, high: on }); if (this.phase === 'pause') this.retake(); }; if (now) follow(); else this.pulls = setTimeout(follow, 150);
   }
+  /** While the game rests nobody takes pictures: one is taken of the world as it stands, and the tape rests on that. */
+  private retake(): void { this.s.engine.retake(); this.still.start(); }
   /** Brightness as a curve, like the knob on a television: the dark comes up, white stays white. */
   private gamma(b: number): string {
     let f = document.getElementById('gc-bright') as unknown as SVGElement | null;
