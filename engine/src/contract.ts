@@ -767,6 +767,11 @@ export interface GameSpec<S> {
    * police programmes), 'dot', 'bar' over the eyes, or 'shown'. It follows every head by itself, also in insets and saved clips. Change it later with `g.cam.faces`.
    */
   faces?: 'blocks' | 'soft' | 'dot' | 'bar' | 'shown';
+  /**
+   * What the people of the library wear. By itself anything those years had. 'notSkin': nobody in salmon, tan, wine red, beige, cream, white or grey, which a torch from close by turns into bare skin, whatever chance draws
+   * and whatever somebody was photographed in; they wear dark greens and blues then. For games in which one meets people by the light of a torch. Uniforms, and who keeps his own clothes ('none' in the library), stay.
+   */
+  clothes?: 'any' | 'notSkin';
   /** Clock on the tape: '1994-10-21 23:48'. Also decides sun, moon and stars. */
   date?: string;
   /** Latitude and longitude, for the sun. Default Maryland. */

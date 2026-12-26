@@ -128,7 +128,7 @@ export class Person implements Contract {
   constructor(g: Game, people: People, proto: Prototype, o: { at: Vector3; heading: number; name: string; voice?: string; mood: Mood; health: number; rng: Random; original: boolean }) {
     this.g = g; this.born = g.time; this.people = people; this.id = proto.id; this.name = o.name; this.rng = o.rng; this.whims = o.rng.fork('whims'); this.mood = o.mood; this.health = o.health; this.child = proto.child;
     this.voice = o.voice ?? voiceFor(proto);
-    this.body = new Body(proto, people.clips, o.rng.fork('body'), o.original);
+    this.body = new Body(proto, people.clips, o.rng.fork('body'), o.original, (g as any).spec?.clothes === 'notSkin');
     this.object = this.body.root; this.object.name = o.name; this.position = guard(this.object, this); this.position.copy(o.at);
     this.object.userData.person = this;
     this.body_ = { position: this.position, velocity: this.velocity, radius: this.child ? 0.18 : 0.24, height: proto.height * this.body.scale[1] };

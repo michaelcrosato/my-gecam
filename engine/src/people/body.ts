@@ -210,7 +210,7 @@ export class Body {
   /** What makes this one move a little differently from everybody else. */
   readonly ways: { swing: number; stoop: number; sway: number; toes: number; chin: number; pace: number };
 
-  constructor(proto: Prototype, clips: ReadonlyMap<string, Clip>, r: Random, original: boolean) {
+  constructor(proto: Prototype, clips: ReadonlyMap<string, Clip>, r: Random, original: boolean, notSkin = false) {
     this.proto = proto;
     this.sk = new Skeleton80(proto.rest);
     this.face = new Face(r.fork('face'));
@@ -228,7 +228,7 @@ export class Body {
     for (let i = 0; i < N; i++) { const b = new Bone(); b.name = JOINTS[i]; b.matrixAutoUpdate = b.matrixWorldAutoUpdate = false; if (PARENT[i] >= 0) this.bones[PARENT[i]].add(b); this.bones.push(b); }
     this.skeleton = new Bones(this.bones, proto.inverses);
     const size = new Group(); size.scale.set(...this.scale); this.root.add(size); size.userData.head = this.head = { joint: this.bones[J.head].matrixWorld, ...eyesOf(proto), hidden: true };
-    const dye = dress(proto.wear, proto.dye, r.fork('clothes'), original), id = new Matrix4();
+    const dye = dress(proto.wear, proto.dye, r.fork('clothes'), original, notSkin), id = new Matrix4();
     const room = new Box3(new Vector3(-0.3, 0, -0.22), new Vector3(0.3, proto.height, 0.24)); // for whoever asks how big a person is
     for (const p of proto.parts) {
       const m = new SkinnedMesh(p.geometry, p.material); m.name = p.name; m.bindMode = DetachedBindMode; m.bind(p.loose ? (this.locks ??= new Bones(this.bones, proto.inverses)) : this.skeleton, id); m.boundingSphere = p.geometry.boundingSphere!; m.boundingBox = room; m.userData.rays = false; m.userData.solid = false; m.userData.dye = dye; m.updateMorphTargets(); size.add(m); this.meshes.push(m);

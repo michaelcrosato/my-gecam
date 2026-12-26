@@ -8,6 +8,7 @@ import { mouthOf } from '../engine/src/people/face.ts';
 import { HABITS } from '../engine/src/people/habits.ts';
 import type { Person } from '../engine/src/people/index.ts';
 import { FITS } from '../engine/src/people/load.ts';
+import { dress, type Dye, likeSkin, worn } from '../engine/src/people/look.ts';
 import { J, N, PARENT, Skeleton80 } from '../engine/src/people/rig.ts';
 import { rounded, type Shape } from '../engine/src/people/shape.ts';
 import { skinPieces } from '../engine/src/render/sync.ts';
@@ -52,6 +53,15 @@ describe('people', () => {
       const parts = skinPieces(solid); let n = 0, off = 0; for (const q of parts) { m.multiplyMatrices(solid.skeleton.bones[q.bone].matrixWorld, solid.skeleton.boneInverses[q.bone]); for (let i = 0; i < q.triangles.pos.length; i += 9) { let near = 1; for (let c = 0; c < 9 && near > 0.05 ** 2; c += 3) { v.fromArray(q.triangles.pos, i + c).applyMatrix4(m); for (let k = 0; k < drawn.length; k += 3) near = Math.min(near, (drawn[k] - v.x) ** 2 + (drawn[k + 1] - v.y) ** 2 + (drawn[k + 2] - v.z) ** 2); } n++; if (near > 0.05 ** 2) off++; } } // all three corners: the lids that close a piece meet in the middle of the body
       assert.ok(parts.length >= 16, `${id}: ${parts.length} pieces`); assert.ok(off / n < 0.015, `${id}, ${act}: ${((100 * off) / n).toFixed(1)}% of the light body is somewhere else`);
     }
+  });
+  test('a game with torches can forbid clothes that look like bare skin in their light, whatever chance draws and whatever somebody was photographed in', () => {
+    const skin = ['#d8957d', '#c98a72', '#a9705a', '#c8a27c', '#8b6244', '#7d4741', '#5a2632', '#e6dcc4', '#ffffff', '#85857f', '#3b3b3d', '#46586a'], kept = ['#35503f', '#355553', '#3b5a6b', '#1f3a5c', '#2b4a73', '#264d3b'], lin = (hex: string) => { const c = new THREE.Color(hex); return [c.r, c.g, c.b]; }; // salmon, tan, brown, wine red, cream, white, grey, charcoal, blue-grey: seen in the torch of WARRANT
+    for (const c of skin) assert.ok(likeSkin(lin(c)), c); for (const c of kept) assert.ok(!likeSkin(lin(c)), c); assert.ok(!likeSkin(lin('#3a4350'), true), 'dark jeans are trousers'); assert.ok(likeSkin(lin('#857a68'), true), 'beige ones could be bare legs');
+    let before = 0, n = 0; for (const id of ['man_denim_jacket', 'woman_cardigan', 'woman_long_hair']) for (let seed = 1; seed <= 60; seed++) {
+      const proto = bodies.get(id)!, { mean } = proto.dye!, first = seed % 5 === 0, [free, safe] = [false, true].map((no) => dress(proto.wear, proto.dye, new Random(seed), first, no)) as [Dye, Dye]; n++; if (likeSkin(worn(mean![0]!, free[0]))) before++; else if (!likeSkin(worn(mean![1]!, free[1]), true)) assert.deepEqual(safe, free, 'what is no skin stays as it was drawn');
+      assert.ok(!likeSkin(worn(mean![0]!, safe[0])) && !likeSkin(worn(mean![1]!, safe[1]), true), `${id} ${seed}: ${worn(mean![0]!, safe[0])}`); }
+    assert.ok(before > n * 0.6, `${before} of ${n} would have been taken for bare skin`); const police = bodies.get('police_vest')!; assert.deepEqual(dress(police.wear, police.dye, new Random(3), false, true), dress(police.wear, police.dye, new Random(3), false), 'a uniform stays a uniform');
+    const l = lab(3, true), top = (o: THREE.Object3D): THREE.Vector4 => { let d: any = null; o.traverse((x: any) => { d ??= x.userData.dye?.[0] ?? null; }); return d; }, mean = bodies.get('woman_cardigan')!.dye!.mean![0]!; l.g.spec = { clothes: 'notSkin' }; for (let i = 0; i < 12; i++) assert.ok(!likeSkin(worn(mean, top(l.people.add('woman_cardigan', { at: [i, 0] }).object))), `person ${i}`);
   });
   test('whoever takes the place of somebody wears his clothes; every further one of a kind has others', () => {
     const l = lab(7, true), dye = (p: Person): string => { let d = ''; p.object.traverse((o: any) => { if (!d && o.userData.dye) d = JSON.stringify(o.userData.dye); }); return d; }, add = (o = {}) => l.people.add('man_denim_jacket', { at: [0, 0], ...o });
