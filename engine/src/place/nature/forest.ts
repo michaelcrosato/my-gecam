@@ -10,7 +10,7 @@ import { Ground, type P2, wander, woodland } from './ground.ts';
 import { addHeights, whenClaimed, yields } from './heights.ts';
 import { barkMaterial, type FloorSheets, floorMaterial, leafMaterial, stoneMaterial, waterMaterial, weather } from './materials.ts';
 import { Mold } from './mold.ts';
-import { clamp, fbm2, noise2, smooth } from './noise.ts';
+import { clamp, fbm2, hash2, noise2, smooth } from './noise.ts';
 import { Palette } from './palette.ts';
 import { occupied } from './cover.ts';
 import { type Crown, Crowns, draw, inAny, melted, pose, post, solidOnly, Spacing } from './planting.ts';
@@ -96,7 +96,8 @@ export function forest(g: Game, opts: ForestOptions = {}): Forest {
   const o = options('place.forest', opts, { size: ['positive', 150], at: ['point', [0, 0]], kind: 'string?', density: ['positive', 1], hills: ['number', 0.5], paths: ['array|number', 1], clearings: ['array|number', 0], stream: ['boolean|array', false], mist: 'number?', snow: 'number?', undergrowth: ['number', 1], seed: 'number?' });
   if (o.size < 20 || o.size > 600) fail('place.forest', `the size is ${o.size} m`, 'use 20 to 600; 150 takes about a minute to cross on foot. For more, use g.place.wilderness.');
   const spec = (g as any).spec as { date?: string; weather?: string } | undefined, month = +(spec?.date ?? '1994-10').slice(5, 7), kind = (o.kind ?? (month >= 12 || month <= 3 ? 'bare' : month >= 10 ? 'autumn' : 'summer')) as ForestKind;
-  const W = choose('place.forest', 'kind of forest', kind, WOODS), seed = (o.seed ?? Math.floor(g.rng.fork('forest').range(1, 1e6))) % 100000, chance = o.seed === undefined ? g.rng : new Random(1), r = chance.fork('forest ' + seed), half = o.size / 2, rim = 62, at = [o.at[0], o.at[o.at.length - 1]] as P2;
+  const usual = choose('place.forest', 'kind of forest', kind, WOODS), W: Wood = (month === 10 || month === 11) && usual.shrub === 'branch_bush' && /pine|spruce/.test(kind) ? { ...usual, shrub: 'branch_bush_fall' } : usual; // no bush is fresh and green in October, whatever the trees over it are
+  const seed = (o.seed ?? Math.floor(g.rng.fork('forest').range(1, 1e6))) % 100000, chance = o.seed === undefined ? g.rng : new Random(1), r = chance.fork('forest ' + seed), half = o.size / 2, rim = 62, at = [o.at[0], o.at[o.at.length - 1]] as P2;
   const line = (list: unknown, what: string): P2[] => { if (!Array.isArray(list) || list.length < 2 || list.some((p) => !Array.isArray(p) || p.length !== 2 || !p.every(Number.isFinite))) fail('place.forest', `${what} is not a list of places`, `write it as [[0, 40], [5, 0], [-20, -45]]: at least two points, each [x, z].`); return list as P2[]; };
   // Where people and water go.
   const holes = (typeof o.clearings === 'number' ? [...Array(o.clearings)].map(() => ({ at: [at[0] + r.range(-0.36, 0.36) * o.size, at[1] + r.range(-0.36, 0.36) * o.size] as P2, radius: r.range(6, 11) })) : o.clearings) as { at: P2; radius: number }[];
@@ -106,7 +107,7 @@ export function forest(g: Game, opts: ForestOptions = {}): Forest {
   const brook = o.stream ? [{ points: wander(o.stream === true ? run(seed, at, half + rim * 0.8, holes) : line(o.stream, 'the stream'), seed + 40, 2.2), width: 2.1 }] : [];
   const land = woodland(seed, o.hills, half + 8), size = o.size + rim * 2, cells = size > 330 ? 1024 : 512, snowy = (o.snow ?? (spec?.weather === 'snow' ? 1 : 0)) as number;
   const root = new Group();
-  root.name = 'forest';
+  root.name = 'forest'; root.userData.sown = true; // it has leaves, sticks and grass of its own
   g.scene.add(root);
   const bounds = square(half + 27, 22), left: Left = (x, z) => bounds(x - at[0], z - at[1]) + 2.5 * noise2(x / 14 + seed, z / 14), toEnd = ends(g, root, left);
   const ground = new Ground({ beside: { claims: () => (g.world as any).claims ?? [], owner: root, half: half + 8 }, size, at, seed, cells: Math.max(512, cells), inner: half + 4, shape: (x, z, rough) => land(x - at[0], z - at[1], rough), trails, streams: brook, clearings: holes, surface: floorOf });
@@ -196,10 +197,14 @@ export function forest(g: Game, opts: ForestOptions = {}): Forest {
     // Where the wood meets a neighbour's meadow nobody mows: high grass, young trees and bushes hide the seam.
     if (ground.o.beside!.claims().some((c) => c.owner !== root)) {
       const rank = [0, 1, 2].map((i) => small('tuft', [{ parts: tuft(W.tuft, seed + 50 + i, leaves.layer, { size: 0.62, count: 5, spread: 0.55 }), far: 24 }, { parts: tuft(W.tuft, seed + 50 + i, leaves.layer, { size: 0.8, count: 2, spread: 0.4, planes: 2 }), far: 90 }], 1.1)), shrubs = W.bush ? [0, 1, 2].map((i) => small('bush', [{ parts: tuft(W.shrub, seed + 60 + i, leaves.layer, { size: 0.95, count: 5, spread: 0.5, planes: 2, sway: 0.6 }), far: 24 }, { parts: tuft(W.shrub, seed + 60 + i, leaves.layer, { size: 1.2, count: 3, spread: 0.4, planes: 2 }), far: 110 }], 1.5, 0.5)) : [];
+      // It begins low and in tongues, some metres before it stands high: where the mower turns.
+      const edge = [0, 1, 2].map((i) => flora.kind({ name: 'tuft', looks: [{ parts: tuft(W.tuft, seed + 50 + i, leaves.layer, { size: 0.62, count: 4, spread: 0.42 }), far: 20 }, { parts: tuft(W.tuft, seed + 50 + i, leaves.layer, { size: 0.8, count: 2, spread: 0.4, planes: 2 }), far: 70 }], radius: 1, middle: 0.2 }));
       each(2.8, total, (x, z, v) => {
-        const e = ground.seam(x, z); if (e < -4.5 || e > 12) return; const like = smooth(-4.5, -2, e) * smooth(12, 3, e) * (0.7 + 0.6 * v), bush = shrubs.length > 0 && e > -1 && q.next() < 0.055; if (q.next() > like || filled(x, z, bush ? 0.6 : 0.15) || ground.read(ground.toPath, x, z) < (bush ? 1.3 : 0.7) || (bush && !room.free(x, z, 0.6))) return;
+        const e = ground.seam(x, z), ragged = e + 1.6 * noise2(x / 3.1, z / 3.1 + 7) + 0.8 * noise2(x / 1.1 - 3, z / 1.1);
+        if (e > -10 && e < -0.6) { const h = hash2(Math.round(x * 131), Math.round(z * 131)), k = hash2(Math.round(x * 131) + 1, Math.round(z * 131)); if (h < smooth(-8.5, -3, ragged) * 0.95 && !filled(x, z, 0.12) && ground.read(ground.toPath, x, z) > 0.6) flora.add({ kind: edge[Math.floor(k * 2.99)], x, y: Math.max(ground.y(x, z), g.world.ground(x, z).y) - 0.02, z, turn: h * 97, size: (0.16 + 0.4 * smooth(-8.5, -1, ragged)) * (0.65 + 0.7 * k), tint: (0.75 + 0.35 * k) * (0.6 + 0.4 * smooth(-7, -1, ragged)) }); }
+        if (e < -4.5 || e > 12) return; const like = smooth(-4.5, -2, e) * smooth(12, 3, e) * (0.7 + 0.6 * v), bush = shrubs.length > 0 && e > -1 && q.next() < 0.055; if (q.next() > like || filled(x, z, bush ? 0.6 : 0.15) || ground.read(ground.toPath, x, z) < (bush ? 1.3 : 0.7) || (bush && !room.free(x, z, 0.6))) return;
         // The meadow may lie over the wood's own ground there.
-        flora.add({ kind: q.pick(bush ? shrubs : rank), x, y: Math.max(ground.y(x, z), g.world.ground(x, z).y) - 0.02, z, turn: q.range(0, 6.28), size: q.range(0.6, 1.3), tint: q.range(0.75, 1.1) });
+        flora.add({ kind: q.pick(bush ? shrubs : rank), x, y: Math.max(ground.y(x, z), g.world.ground(x, z).y) - 0.02, z, turn: q.range(0, 6.28), size: q.range(0.6, 1.3) * (bush ? 1 : 0.3 + 0.7 * smooth(-5.5, 0.2, ragged)), tint: q.range(0.75, 1.1) });
       });
     }
     // The floor: leaves that lie on each other, sticks.

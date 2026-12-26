@@ -120,6 +120,17 @@ A generated place that brings its own ground reports its yard with `g.world.clai
 it, whichever was built first: its land is level at the yard and lies below it, nothing grows there, and the hills at a wood's rim do not
 bury the neighbour's meadow (`Ground.beside`, `yields()` in `place/nature`). A new kind of place needs only the one line with `claim`.
 
+## Small things on the ground
+
+Nothing gives a place away as quickly as ground that is only a picture. So stones, blades, leaves, twigs, crumbs and weeds lie within ten metres of the lens on
+every level ground out of doors, a game's own mesh as well (`place/nature/strew.ts`, set up by the world with the first step). `underfoot.ts` asks the world with rays
+what lies there, some forty in a picture and all at once after a cut; the graphics card sows by place, so the same stone lies at the same spot whenever one comes
+by. One draw for each of two materials, nothing in the ray world, nothing the rules could notice. Colours come from the material of the ground (`toneOf`), or from
+`userData.turf` and `userData.soil` where only a shader knows them. Places that grow by themselves say `userData.sown`.
+
+Wear in houses is the same thought indoors: `Room.wear` and `untidy` (`place/buildings`) put marks where hands and feet go and things where nobody has to walk. Both
+use a chance of their own (`rng.fork('wear')`), so that no wall, door or chair moves when they change.
+
 ## Who is playing
 
 `g.demo` is true on the title screen only; `g.auto` whenever the autopilot has the controls, so also in `gecam play`, `shot`, `film` and in
