@@ -164,7 +164,7 @@ export class Engine {
    * written over it. Called between two runs: making a camera takes a tenth of a second.
    */
   divide(n: number): readonly Pane[] {
-    const { panes, spare, canvas } = this, stage = canvas.parentElement; for (const p of panes) p.peg?.closest('.part')?.remove(); panes.length = 0; this.before.clear(); this.turns = n > 2 || this.slow ? 2 : 1; this.taken = 0;
+    const { panes, spare, canvas } = this, stage = canvas.parentElement; for (const p of panes) p.peg?.closest('.part')?.remove(); panes.length = 0; for (const b of this.before.values()) b.anew(() => undefined); this.before.clear(); this.turns = n > 2 || this.slow ? 2 : 1; this.taken = 0;
     const parts = divided(n, this.window.aspect), { open, high, aspect } = this.window;
     parts.forEach((at, i) => {
       const want = partOf(at, parts.length, aspect, high); let peg: HTMLElement | null = null;

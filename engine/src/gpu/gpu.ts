@@ -246,7 +246,7 @@ export class Uniforms<T extends Record<string, number | readonly number[]>> {
       o += n;
     }
     this.data = new Float32Array(Math.ceil(o / 4) * 4);
-    this.buffer = gpu.device.createBuffer({ label, size: this.data.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    this.buffer = gpu.own(gpu.device.createBuffer({ label, size: this.data.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }));
   }
   wgsl(name: string): string {
     const f = Object.entries(this.value).map(([k, v]) => `  ${k}: ${typeof v === 'number' ? 'f32' : v.length === 16 ? 'mat4x4f' : `vec${v.length}f`},`);

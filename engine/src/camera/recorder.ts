@@ -13,6 +13,8 @@ export interface Take {
   /** How much wider than the lens the scene was rendered (1.1 = 10% margin all round for distortion and blur). */
   overscan: number;
   preExposure: number;
+  /** Pictures a second that this camera gets. Among several on one screen, and in the corner of a picture, that may be every other one of what its machine would take: `motion` then spans twice the time, but the shutter is open no longer than ever. */
+  rate: number;
   /** Hot air over the ground, 0..1, and how far the camera looks up, in radians. */
   heat?: number;
   pitch?: number;
@@ -135,7 +137,7 @@ export class Recorder {
     };
     this.present.set(canvasFormat, this.onto(canvasFormat));
     this.faces = new Faces(gpu, u.lens.wgsl('LensU'));
-    this.presentU = d.createBuffer({ size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    this.presentU = gpu.own(d.createBuffer({ label: 'present', size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }));
   }
 
   /**
@@ -185,7 +187,7 @@ export class Recorder {
   /** Records one picture. `index` counts pictures; `time` is in seconds. */
   record(enc: GPUCommandEncoder, shot: Take, set: Settings, index: number, time: number): void {
     const { u, p, t, model } = this, { lens, sensor, electronics: el } = model;
-    this.lastExposure = set.exposure;
+    this.lastExposure = set.exposure; const open = Math.min(1, set.shutter * shot.rate); // for this share of the time since its last picture light came in: what moves is smeared over as much of its way
     const fresh = this.fresh; this.fresh = false; if (fresh) this.skip = true;
     const [rw, rh] = this.size, { aspect, samples, lines } = this.shape, S0 = [rw, rh], S1 = [samples, lines], tan = Math.tan(set.fov / 2), { y: high } = slopes(aspect, set.fov);
     // How many times finer than in the picture that fills a television a pixel is on the sensor, down the picture; and whether there are enough of them for many samples to be seen.
@@ -201,7 +203,7 @@ export class Recorder {
       p.dof.run(enc, { U: u.dof.buffer, src: img, motion: shot.motion, tiles: t.tilesB, dst: t.focused }, S0);
       img = t.focused;
     }
-    u.blur.set({ size: [rw, rh], taps: fine ? 128 : 32, shutter: Math.min(1, set.shutter * model.rate), frame: index }).upload();
+    u.blur.set({ size: [rw, rh], taps: fine ? 128 : 32, shutter: open, frame: index }).upload();
     p.blur.run(enc, { U: u.blur.buffer, src: img, motion: shot.motion, tiles: t.tilesB, dst: t.shuttered }, S0);
     img = t.shuttered;
     const by = Math.log2(finer); if (Math.abs(by - this.finer) > 0.01) { this.finer = by; scattered(by).forEach((own, i) => this.glareU[i].set({ own, below: 1 - own }).upload()); }
@@ -216,7 +218,7 @@ export class Recorder {
       heat: ((shot.heat ?? 0) * 1.15e-5) / high, cells: Math.min(45, Math.max(3, (high * set.focus * 0.5) / 0.12)), tan: high, pitch: shot.pitch ?? 0, time: time % 600,
     }).upload();
     p.expose.run(enc, { U: u.lens.buffer, src: img, glare: this.glareUp[0], wide: this.glareUp[3], samp: this.samp, dst: t.photo, motion: shot.motion }, S1);
-    const f = shot.faces, hides = f ? this.faces.plan(f.heads, f.as, f.camera, this.shape, set.fov, bend, set.shutter * model.rate, index) : 0; if (f && hides) this.faces.count(enc, u.lens.buffer, f.ids, f.mats, t.photo);
+    const f = shot.faces, hides = f ? this.faces.plan(f.heads, f.as, f.camera, this.shape, set.fov, bend, open, index) : 0; if (f && hides) this.faces.count(enc, u.lens.buffer, f.ids, f.mats, t.photo);
     // The light meter looks at the middle, as much of it as a television would show: a wide window does not darken the picture because of the sky beside it.
     const mw = aspect > TV.aspect ? (samples * TV.aspect) / aspect : samples, mh = aspect > TV.aspect ? lines : (lines * aspect) / TV.aspect, cell = [Math.floor(mw / 32), Math.floor(mh / 24)];
     u.meter.set({ at: [Math.floor((samples - mw) / 2), Math.floor((lines - mh) / 2)], cell }).upload();
