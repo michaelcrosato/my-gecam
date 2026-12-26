@@ -12,7 +12,7 @@ import scipy.sparse as sp
 from scipy.sparse.linalg import cg
 from scipy.spatial import cKDTree
 
-from body import drawn, sample, unit
+from body import Camera, drawn, sample, unit
 from photos import FINGERS
 
 GREY = 0.74
@@ -235,7 +235,7 @@ def hold(s):
 
 def neighbours(s):
     t = s.place[s.I]
-    e = np.concatenate([t[:, [0, 1]], t[:, [1, 2]], t[:, [2, 0]]])
+    e = np.concatenate([t[:, [0, 1]], t[:, [1, 2]], t[:, [2, 0]], s.twins])
     e = e[e[:, 0] != e[:, 1]]
     return np.unique(np.sort(e, 1), axis=0)
 
@@ -304,6 +304,42 @@ def eyes(s, first):
             s.X[ball] = first[ball] + s.eye[side]
 
 
+def cavity(s, first):
+    """The inside of the mouth: teeth and tongue, and what of the head cannot be seen while the lips are shut.
+    ->  its places, how far each goes with the whole and not with its neighbours (0 at the lips), and the skin round the lips"""
+    J, n = s.body.J, len(first)
+    lip, t = (s.joints[J['lipTop']] + s.joints[J['lipBottom']]) / 2, s.place[s.I]
+    head = np.nonzero(s.V['part'][s.I[:, 0]] == s.names.index('head'))[0]
+    mine, tooth = np.zeros(n, bool), np.zeros(n, bool)
+    mine[t[head]] = True
+    near = mine & (np.linalg.norm((first - lip - [0, 0, -0.03]) / [1, 1, 1.3], axis=1) < 0.06)
+    box = head[(np.abs(first[t[head]].mean(1) - lip) < [0.032, 0.018, 0.05]).all(1) & (first[t[head]].mean(1)[:, 2] < lip[2] - 0.001)]
+    c = s.texture(box, np.full((len(box), 3), 1 / 3))[:, :3]
+    tooth[t[box[(c.min(1) > 0.74 * c.max(1)) & (c.max(1) > 0.4)]]] = True  # white and not the colour of skin
+    seen, N = np.zeros(n, bool), s.normals(first)
+    for turn, lift in ((0, 0), (40, 0), (320, 0), (80, 0), (280, 0), (0, 25), (0, -25)):
+        c = Camera(turn, 400, 400, 1600, middle=lip, lift=lift)
+        depth, p = s.seen(c, first)[2], c(first)
+        depth = np.where(np.isfinite(depth), depth, 99).astype(np.float32)
+        x, y = (np.clip(p[:, k], 0, 399).astype(int) for k in (0, 1))
+        seen |= (p[:, 2] < depth[y, x] + 0.0015) & ((N * c.rays(first)).sum(1) > 0.05)
+        if (turn, lift) == (0, 0):
+            tooth &= p[:, 2] > cv2.erode(depth, np.ones((7, 7), np.uint8))[y, x] + 0.0015  # behind the lips, though there may be a gap between them
+    skin = np.nonzero(mine & seen & ~tooth)[0]
+    deep, _ = cKDTree(first[skin]).query(first)
+    share = np.where(tooth, 1, np.where(seen, 0, np.clip((deep - 0.003) / 0.005, 0, 1))) * near
+    ring = skin[np.linalg.norm(first[skin] - lip, axis=1) < 0.022]
+    inner = np.nonzero(share > 0)[0]
+    return inner, share[inner], ring
+
+
+def carry(s, first):
+    """the inside of the mouth keeps its form and goes where the lips went: no photo looked in there"""
+    inner, share, ring = s.inner
+    if len(inner) and len(ring):
+        s.X[inner] = first[inner] + (s.X[inner] - first[inner]) * (1 - share[:, None]) + ((s.X - first)[ring].mean(0) + [0, 0, -0.001]) * share[:, None]
+
+
 def fit(s, views, rounds=3, log=print, picture=None, first=None, marks=None):
     """moves the surface s.X onto the photographs. `picture(view)` draws the body as the photo should show it (None: only outline and folds count);
     without it the library's own textures are compared. marks: the places of the face, which count there instead of the pattern"""
@@ -311,11 +347,13 @@ def fit(s, views, rounds=3, log=print, picture=None, first=None, marks=None):
     E, stiff = neighbours(s), hold(s)
     m = len(s.X)
     first = s.X.copy() if first is None else first
+    if not hasattr(s, 'inner'):
+        s.inner = cavity(s, first)
     deg = np.bincount(E.ravel(), minlength=m).astype(float)
     # each place against the middle of its neighbours
     G = sp.csr_matrix((np.ones(2 * len(E)), (np.r_[E[:, 0], E[:, 1]], np.r_[E[:, 1], E[:, 0]])), (m, m))
     L = sp.identity(m, format='csr') - sp.diags(1 / np.maximum(deg, 1)) @ G
-    P2, under = layers(s, first), covers(s, first)
+    P2, under = np.concatenate([layers(s, first), s.twins]), covers(s, first)  # the mouth stays shut
     for r in range(rounds):
         rows, vals, rhs, k = [], [], [], 0  # rows of the big sum, in millimetres each divided by its trust
 
@@ -418,5 +456,6 @@ def fit(s, views, rounds=3, log=print, picture=None, first=None, marks=None):
         s.X = s.X + x.reshape(-1, 3)
         tuck(s, under)
         eyes(s, first)
+        carry(s, first)
         log(f'  round {r + 1}: outlines {np.mean(told):.1f} mm off (worst {max(told):.1f}), moved {1000 * np.median(np.linalg.norm(s.X - first, axis=1)):.0f} mm in the middle, {1000 * np.percentile(np.linalg.norm(s.X - first, axis=1), 99):.0f} mm at most{told_marks}')
     return s
