@@ -2,9 +2,11 @@ import { MODELS } from '../camera/models.ts';
 import type { GameSpec, Results } from '../contract.ts';
 import { Engine } from '../engine.ts';
 import { createInput, type Input, NAMED, setsOf } from '../input/index.ts';
+import { hire } from './aside.ts';
 import type { AssetSource } from './assets.ts';
 import { Assets } from './assets.ts';
 import { ClipSaver } from '../record/index.ts';
+import type { Stage } from './loading.ts';
 import { Bot } from './autopilot.ts';
 import { fail, GecamError } from './errors.ts';
 import { actionsOf, GameRun } from './game.ts';
@@ -13,7 +15,14 @@ import { Settings } from './settings.ts';
 
 export type Phase = 'loading' | 'title' | 'play' | 'pause' | 'over';
 /** Screens around the game. The ui folder supplies the real ones; tools run without any. */
-export interface Screens { show(phase: Phase, session: Session): void; frame(dt: number): void; loading(share: number): void; broken?(e: unknown): void }
+export interface Screens {
+  show(phase: Phase, session: Session): void; frame(dt: number): void; broken?(e: unknown): void;
+  /**
+   * A start goes on. `share`, 0 to 1, says how far this stage is, and `of` how many things that are; null: nobody knows, and the screen goes by how long it took the last time.
+   * Whoever is about to hold the page up waits for the answer: then the words stand there, and the bar moves by itself.
+   */
+  loading(share: number | null, stage?: Stage, of?: number): void | Promise<void>;
+}
 
 /** One visit: loads once, then runs the game again and again: by itself on the title screen, or with a player. */
 export class Session {
@@ -33,6 +42,10 @@ export class Session {
   private watched = 0;
   run!: GameRun;
   phase: Phase = 'loading';
+  /** Milliseconds that each stage of the last start took. The packer hands on what its test run took, so that the first bar a player sees knows how long it has to be. */
+  readonly took: Partial<Record<Stage, number>> = {};
+  private stage: { id: Stage; since: number } | null = null;
+  private enter(id: Stage | null): void | Promise<void> { const t = performance.now(); if (this.stage) this.took[this.stage.id] = Math.round(t - this.stage.since); this.stage = id && { id, since: t }; if (id) return this.screens?.loading(null, id); }
   /** Runs so far, demos included: each gets its own seed, so the title screen does not repeat itself. */
   count = 0;
   /** Runs of the player so far, and the seed of the last one: from a checkpoint the same world is built again. */
@@ -66,20 +79,25 @@ export class Session {
 
   static async open(spec: GameSpec<any>, source: AssetSource, canvas: HTMLCanvasElement, o: { quality?: 'high' | 'low' } = {}): Promise<Session> {
     const model = typeof spec.camera === 'string' || !spec.camera ? MODELS[(spec.camera ?? 'vhs') as keyof typeof MODELS] : spec.camera;
+    // Things are unpacked while the graphics card is still being opened. If something goes wrong with them, `load` says so.
+    const assets = new Assets(source); Assets.hurry = true; hire(); void assets.loadAll(Session.wanted(spec, source).filter((id) => source.items[id]?.kind !== 'backdrop')).catch(() => {}); // panoramas go straight to the card
     const engine = await Engine.open({ canvas, model, seed: typeof spec.seed === 'number' ? spec.seed : 1, quality: o.quality });
-    return new Session(spec, source, engine);
+    return new Session(spec, assets, engine);
   }
-  private constructor(spec: GameSpec<any>, source: AssetSource, engine: Engine) {
+  private constructor(spec: GameSpec<any>, assets: Assets, engine: Engine) {
     this.spec = spec; this.engine = engine;
-    this.assets = new Assets(source);
+    this.assets = assets;
     this.settings = new Settings(spec.title); this.saved = new Saved(spec.title, '__gecamTools' in globalThis);
     const known = actionsOf(spec), help = (name: string): boolean => { const [n, mode] = name.split('@'); return !!known[n] && (!mode || [known[n]].flat().some((d: { mode?: string | readonly string[] }) => [d.mode].flat().includes(mode))); }; for (const line of spec.help ?? []) for (const [, name] of String(line).matchAll(NAMED)) if (!help(name)) fail('game', `help says {${name}}, and there is no such action`, `write one of these in the braces: ${Object.keys(known).join(', ')}.`);
     this.input = createInput({ actions: known, controls: setsOf(spec.controls), storageKey: `gecam-input:${spec.title}` }) as Input<any>;
     this.input.on('takeover', () => { if (this.phase === 'title') this.bot = null; });
   }
 
-  async load(progress?: (share: number) => void): Promise<void> {
-    await this.assets.loadAll([...Object.keys(this.assets.source.items).filter((id) => (this.assets.source as any).preload?.includes(id) ?? true), ...(this.spec.assets ?? [])], progress);
+  /** What a game needs before its first world: all that lies in its file, or on the command line what the tools found, and what it lists itself. */
+  private static wanted(spec: GameSpec<any>, source: AssetSource): string[] { return [...Object.keys(source.items).filter((id) => (source as any).preload?.includes(id) ?? true), ...(spec.assets ?? [])]; }
+  /** `progress`: how much of it is ready, 0 to 1, and of how many things. */
+  async load(progress?: (share: number, of: number) => void): Promise<void> {
+    const t = performance.now(); try { await this.assets.loadAll(Session.wanted(this.spec, this.assets.source), progress); } finally { Assets.hurry = false; } this.took.things = Math.round(performance.now() - t);
   }
 
   /** The seed of the next run: the game's own number, or with 'each run' a new one for every try of the player (the first is always 1). */
@@ -94,7 +112,7 @@ export class Session {
     this.screens?.show(this.phase, this);
   }
   private async build(demo: boolean, seed: number, from: unknown): Promise<void> {
-    if (this.tooSlow) this.engine.lighten();
+    await this.enter('place'); if (this.tooSlow) this.engine.lighten();
     this.watched = 0;
     this.engine.reset(seed);
     const model = typeof this.spec.camera === 'string' || !this.spec.camera ? MODELS[(this.spec.camera ?? 'vhs') as keyof typeof MODELS] : this.spec.camera;
@@ -107,14 +125,14 @@ export class Session {
     const g = this.run as any;
     void g.sky; // clock and weather always run
     g.shake = this.settings.value.shake;
-    this.state = this.guard('build', () => this.spec.build(g));
+    const made = this.guard('build', () => this.spec.build(g)); this.state = typeof made?.next === 'function' && typeof made[Symbol.iterator] === 'function' ? await this.engine.piecemeal(() => this.guard('build', () => made.next())) : made;
     void g.cam; void g.ui; void g.sound;
     this.engine.use('game', { step: (dt) => this.update(dt) }, 0);
     this.bot = demo ? new Bot(g) : null; this.begun = false;
     if (g.cam.holder) { g.cam.holder.shake = this.settings.value.shake; g.cam.holder.step(1 / 60, this.engine.eye); } // the lens is where it belongs before anything looks for it
     this.input.update(0);
-    await this.engine.first();
-    await this.engine.warmUp();
+    await this.engine.first(Assets.complete());
+    await this.engine.warmUp((id) => void this.enter(id)); void this.enter(null);
     this.phase = demo ? 'title' : 'play';
     if (!demo && this.screens && this.wantsClip) { this.wantsClip = false; void ClipSaver.create(this, (g.sound as any)?.output instanceof AudioNode ? (g.sound as any).output : null).then((c) => { this.clip = c; }); }
   }

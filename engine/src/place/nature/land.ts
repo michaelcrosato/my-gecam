@@ -1,4 +1,5 @@
 import { ClampToEdgeWrapping, DataTexture, FloatType, LinearFilter, LinearMipmapLinearFilter, NearestFilter, RGBAFormat, SRGBColorSpace, Texture } from 'three/webgpu';
+import { aside } from '../../core/aside.ts';
 import { Assets, type LibraryItem } from '../../core/assets.ts';
 import type { Surface } from '../../contract.ts';
 import { image } from '../../props/load.ts';
@@ -22,18 +23,53 @@ export interface Country {
 }
 
 async function inflate(b: Uint8Array<ArrayBuffer>): Promise<Uint8Array> { return new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer()); }
-function heights(b: Uint8Array, n: number, step: number, base: number): Float32Array {
-  const m = n * n, out = new Float32Array(m), row = new Int32Array(n);
-  for (let j = 0; j < n; j++) for (let i = 0, q = 0; i < n; i++) { const k = j * n + i, z = b[k] | (b[k + m] << 8); row[i] += z & 1 ? -((z + 1) >> 1) : z >> 1; q += row[i]; out[k] = q * step + base; }
-  return out;
+/** What is known of a country before anybody can ask for a height, and what its maps are made into for that. It is the same for every world that lies there, so it is done once. */
+type Measures = Pick<Country, 'size' | 'n' | 'h' | 'mask' | 'farN' | 'far' | 'sea'>;
+interface Maps { data: Float32Array<ArrayBuffer>; farData: Float32Array<ArrayBuffer>; min: number; max: number; floor: number }
+/** The long work on a country. It uses nothing from outside: while a game starts, a helper does it beside the page's thread (core/aside.ts). */
+function landCore() {
+  const clamp = (x: number): number => (x < 0 ? 0 : x > 1 ? 1 : x), smooth = (a: number, b: number, x: number): number => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
+  function heights(b: Uint8Array, n: number, step: number, base: number): Float32Array {
+    const m = n * n, out = new Float32Array(m), row = new Int32Array(n);
+    for (let j = 0; j < n; j++) for (let i = 0, q = 0; i < n; i++) { const k = j * n + i, z = b[k] | (b[k + m] << 8); row[i] += z & 1 ? -((z + 1) >> 1) : z >> 1; q += row[i]; out[k] = q * step + base; }
+    return out;
+  }
+  function pixels(im: ImageBitmap): Uint8ClampedArray { const c = new OffscreenCanvas(im.width, im.height), g = c.getContext('2d', { willReadFrequently: true, colorSpace: 'srgb' })!; g.drawImage(im, 0, 0); return g.getImageData(0, 0, im.width, im.height).data; }
+  function survey(c: Measures): Maps {
+    const n = c.n, d = new Float32Array(n * n * 4), cell = c.size / n, sd = (k: number) => c.mask[k * 3 + 1] - 128; let min = Infinity, max = -Infinity;
+    // Level of the nearest water, spread outwards by five samples, so banks can meet it: each time only from those that got theirs the time before.
+    const level = new Float32Array(n * n).fill(NaN), beside = (k: number, fn: (q: number) => void) => { const i = k % n, j = (k - i) / n; for (let b = Math.max(0, j - 1); b <= Math.min(n - 1, j + 1); b++) for (let a = Math.max(0, i - 1); a <= Math.min(n - 1, i + 1); a++) fn(b * n + a); };
+    let ring: number[] = []; const taken = new Uint8Array(n * n); for (let k = 0; k < n * n; k++) if (sd(k) < 0) level[k] = c.h[k];
+    for (let pass = 0; pass < 5; pass++) {
+      const next: number[] = [], look = (q: number) => { if (!taken[q] && Number.isNaN(level[q])) { taken[q] = 1; next.push(q); } };
+      if (pass) for (const k of ring) beside(k, look); else for (let k = 0; k < n * n; k++) if (sd(k) < 0) beside(k, look);
+      const got = next.map((k) => { let s = 0, m = 0; beside(k, (q) => { const v = level[q]; if (!Number.isNaN(v)) { s += v; m++; } }); return s / m; }); next.forEach((k, i) => (level[k] = got[i])); ring = next;
+    }
+    const flat = (0.1199 * 2 * cell) ** 2, wall = (0.8501 * 2 * cell) ** 2; // slopes that count for nothing or for all
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const k = j * n + i, h = c.h[k], shore = sd(k); let rough = 0;
+      if (shore > 4) { const x = c.h[k + (i < n - 1 ? 1 : 0)] - c.h[k - (i > 0 ? 1 : 0)], z = c.h[k + (j < n - 1 ? n : 0)] - c.h[k - (j > 0 ? n : 0)], q = x * x + z * z, ice = c.mask[k * 3 + 2] / 255; rough = (0.10 + 0.9 * (q < flat ? 0 : q > wall ? 1 : smooth(0.12, 0.85, Math.hypot(x, z) / (2 * cell)))) * (1 - 0.72 * ice) * smooth(4, 60, shore); }
+      d[k * 4] = h; d[k * 4 + 1] = rough; d[k * 4 + 2] = Number.isNaN(level[k]) ? h : level[k]; d[k * 4 + 3] = shore;
+      if (h < min) min = h; if (h > max) max = h;
+    }
+    const floor = (min -= 30); for (const h of c.far) { if (h < min) min = h; if (h > max) max = h; } min -= 30; max += 30;
+    const fn = c.farN, f = new Float32Array(fn * fn * 4);
+    for (let k = 0; k < fn * fn; k++) { f[k * 4] = c.far[k]; f[k * 4 + 1] = 0.6; f[k * 4 + 2] = c.far[k]; f[k * 4 + 3] = c.sea !== null && c.far[k] < c.sea ? -100 : 100; }
+    return { data: d, farData: f, min, max, floor };
+  }
+  /** From the files as they lie in the library. `d`: what its index says. */
+  function read(h: Uint8Array, far: Uint8Array, mask: ImageBitmap, d: Record<string, any>): Pick<Country, 'h' | 'far' | 'mask' | 'sea'> & { maps: Maps } {
+    const p = pixels(mask), m = new Uint8Array(d.n * d.n * 3); for (let i = 0; i < d.n * d.n; i++) { m[i * 3] = p[i * 4]; m[i * 3 + 1] = p[i * 4 + 1]; m[i * 3 + 2] = p[i * 4 + 2]; }
+    const c: Measures = { size: d.size, n: d.n, h: heights(h, d.n, d.step, d.base), mask: m, farN: d.farN, far: heights(far, d.farN, d.farStep, d.farBase), sea: d.min < 1 ? 0.6 : null }; return { h: c.h, far: c.far, mask: m, sea: c.sea, maps: survey(c) };
+  }
+  return { survey, read };
 }
-function pixels(im: ImageBitmap): Uint8ClampedArray { const c = new OffscreenCanvas(im.width, im.height), g = c.getContext('2d', { willReadFrequently: true, colorSpace: 'srgb' })!; g.drawImage(im, 0, 0); return g.getImageData(0, 0, im.width, im.height).data; }
+const { survey } = landCore(), landAside = aside('land', landCore), maps = new WeakMap<Country, Maps>();
 export function registerTerrain(): void {
   Assets.loader('terrain', async (item: LibraryItem, get): Promise<Country> => {
     const d = item.data!, f = item.files, [h, far, mask, color, farColor] = await Promise.all([get('heights').then(inflate), get('far').then(inflate), get('mask').then((b) => image(b, f.mask)), get('color').then((b) => image(b, f.color)), get('farColor').then((b) => image(b, f.farColor))]);
-    const p = pixels(mask), m = new Uint8Array(d.n * d.n * 3);
-    for (let i = 0; i < d.n * d.n; i++) { m[i * 3] = p[i * 4]; m[i * 3 + 1] = p[i * 4 + 1]; m[i * 3 + 2] = p[i * 4 + 2]; }
-    return { name: item.id, size: d.size, n: d.n, h: heights(h, d.n, d.step, d.base), mask: m, color, ring: d.ring, farN: d.farN, far: heights(far, d.farN, d.farStep, d.farBase), farColor, sea: d.min < 1 ? 0.6 : null, strips: d.strips, round: d.round };
+    const { maps: made, ...r } = await landAside('read', d.n * d.n * 4, () => [[h, far, mask, d]]).result, c: Country = { name: item.id, size: d.size, n: d.n, color, ring: d.ring, farN: d.farN, farColor, strips: d.strips, round: d.round, ...r };
+    maps.set(c, made); return c;
   });
 }
 
@@ -54,33 +90,19 @@ export class Land implements HeightSource {
   readonly grades: Grade[] = [];
   readonly x0: number; readonly z0: number; readonly cell = 1; readonly nx: number; readonly nz: number;
   readonly block = 32;
-  min = Infinity; max = -Infinity;
+  readonly min: number; readonly max: number;
   /** Metres from the middle to where the ground stops: as far as it is drawn, not only as far as it was measured closely. No aircraft gets there. */
   readonly reach: number;
   /** The lowest place of the inner part. */
-  floor = Infinity;
+  readonly floor: number;
   private memo = new Float32Array(1 << 16);
   private memoKey = new Float64Array(1 << 16).fill(-1);
   private blocks = new Map<number, [number, number]>();
   private s = new Float64Array(4);
 
   constructor(c: Country) {
-    this.c = c;
-    const n = c.n, d = (this.data = new Float32Array(n * n * 4)), cell = c.size / n;
-    this.reach = 2 ** Math.ceil(Math.log2((c.size * c.ring) / 32)) * 32; this.nx = this.nz = this.reach * 2 + 1; this.x0 = this.z0 = -this.reach;
-    // Level of the nearest water, spread outwards, so banks can meet it.
-    const level = new Float32Array(n * n).fill(NaN), sd = (k: number) => c.mask[k * 3 + 1] - 128;
-    for (let k = 0; k < n * n; k++) if (sd(k) < 0) level[k] = c.h[k];
-    for (let pass = 0; pass < 5; pass++) { const old = level.slice(); for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const k = j * n + i; if (!Number.isNaN(old[k])) continue; let s = 0, m = 0; for (let b = Math.max(0, j - 1); b <= Math.min(n - 1, j + 1); b++) for (let a = Math.max(0, i - 1); a <= Math.min(n - 1, i + 1); a++) { const v = old[b * n + a]; if (!Number.isNaN(v)) { s += v; m++; } } if (m) level[k] = s / m; } }
-    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
-      const k = j * n + i, l = c.h[k - (i > 0 ? 1 : 0)], r = c.h[k + (i < n - 1 ? 1 : 0)], u = c.h[k - (j > 0 ? n : 0)], q = c.h[k + (j < n - 1 ? n : 0)], slope = Math.hypot(r - l, q - u) / (2 * cell), ice = c.mask[k * 3 + 2] / 255;
-      const rough = (0.10 + 0.9 * smooth(0.12, 0.85, slope)) * (1 - 0.72 * ice) * smooth(4, 60, sd(k));
-      d[k * 4] = c.h[k]; d[k * 4 + 1] = rough; d[k * 4 + 2] = Number.isNaN(level[k]) ? c.h[k] : level[k]; d[k * 4 + 3] = sd(k);
-      if (c.h[k] < this.min) this.min = c.h[k]; if (c.h[k] > this.max) this.max = c.h[k];
-    }
-    this.floor = this.min -= 30; for (const h of c.far) { if (h < this.min) this.min = h; if (h > this.max) this.max = h; } this.min -= 30; this.max += 30;
-    const fn = c.farN, f = (this.farData = new Float32Array(fn * fn * 4));
-    for (let k = 0; k < fn * fn; k++) { f[k * 4] = c.far[k]; f[k * 4 + 1] = 0.6; f[k * 4 + 2] = c.far[k]; f[k * 4 + 3] = c.sea !== null && c.far[k] < c.sea ? -100 : 100; }
+    this.c = c; this.reach = 2 ** Math.ceil(Math.log2((c.size * c.ring) / 32)) * 32; this.nx = this.nz = this.reach * 2 + 1; this.x0 = this.z0 = -this.reach;
+    let m = maps.get(c); if (!m) maps.set(c, (m = survey(c))); this.data = m.data; this.farData = m.farData; this.min = m.min; this.max = m.max; this.floor = m.floor;
   }
 
   /** Cubic B-spline through a grid of four values per sample. */
@@ -116,6 +138,15 @@ export class Land implements HeightSource {
   rough(x: number, z: number, what: 0 | 3 = 0): number { const c = this.c, k = c.size / c.n, i = Math.round(clamp((x + c.size / 2) / k - 0.5, 0, c.n - 1)), j = Math.round(clamp((z + c.size / 2) / k - 0.5, 0, c.n - 1)); return this.data[(j * c.n + i) * 4 + what]; }
   /** Metres to the nearest shore; negative on the water. */
   shore(x: number, z: number): number { const c = this.c; return Math.max(Math.abs(x), Math.abs(z)) > c.size / 2 - 250 ? (c.sea !== null ? this.spline(this.farData, c.farN, c.size * c.ring, x, z)[3] : 100) : this.spline(this.data, c.n, c.size, x, z)[3]; }
+  /** Whether the shore is nearer than `least`: the same as asking `shore`, but where no sample around lies that near nothing is worked out. */
+  wet(x: number, z: number, least: number): boolean {
+    const c = this.c, cell = c.size / c.n; if (Math.max(Math.abs(x), Math.abs(z)) > c.size / 2 - 250) return this.shore(x, z) < least;
+    const i = Math.floor((x + c.size / 2) / cell / 8), j = Math.floor((z + c.size / 2) / cell / 8), m = Math.ceil(c.n / 8), k = j * m + i; this.dry ??= new Float32Array(m * m).fill(NaN);
+    let d = this.dry[k]; if (Number.isNaN(d)) { d = Infinity; for (let b = Math.max(0, j * 8 - 3); b < Math.min(c.n, j * 8 + 11); b++) for (let a = Math.max(0, i * 8 - 3); a < Math.min(c.n, i * 8 + 11); a++) d = Math.min(d, this.data[(b * c.n + a) * 4 + 3]); this.dry[k] = d; }
+    return d < least + 0.5 && this.shore(x, z) < least;
+  }
+  /** The nearest shore of anything in blocks of 8 by 8 samples and just round them. */
+  private dry: Float32Array | null = null;
   private pick(x: number, z: number, e: number): number { const c = this.c, k = c.size / c.n, i = Math.round(clamp((x + c.size / 2) / k - 0.5, 0, c.n - 1)), j = Math.round(clamp((z + c.size / 2) / k - 0.5, 0, c.n - 1)); return c.mask[(j * c.n + i) * 3 + e] / 255; }
   trees(x: number, z: number): number { return this.pick(x, z, 0); }
   ice(x: number, z: number): number { return this.pick(x, z, 2); }

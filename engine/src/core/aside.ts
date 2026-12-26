@@ -28,12 +28,13 @@ interface Helper { worker: Worker; load: number; here: boolean }
 /** Work that somebody else may be doing. Whoever does not want to wait for it any more calls it off. */
 export interface Asked<T> { readonly result: Promise<T>; cancel(): void }
 
-const kits = new Map<string, () => Kit>(), jobs = new Map<number, Job>(), own: Job[] = [];
+interface Made { make: (...uses: unknown[]) => Kit; uses: readonly unknown[] }
+const kits = new Map<string, Made>(), jobs = new Map<number, Job>(), own: Job[] = [];
 let helpers: Helper[] = [], refused = false, count = 0, busy = false, url = '';
 
-/** Names a kit. Do it where the module begins: the helpers get all of them when they are hired. */
-export function aside<K extends Kit>(name: string, make: () => K): <F extends keyof K & string>(fn: F, weight: number, parts: () => readonly [args: Parameters<K[F]>, move?: Transferable[]]) => Asked<ReturnType<K[F]>> {
-  kits.set(name, make);
+/** Names a kit. Do it where the module begins: the helpers get all of them when they are hired. `uses`: classes or functions it is handed when it is made, which use nothing from outside either. */
+export function aside<K extends Kit, U extends unknown[] = []>(name: string, make: (...uses: U) => K, ...uses: U): <F extends keyof K & string>(fn: F, weight: number, parts: () => readonly [args: Parameters<K[F]>, move?: Transferable[]]) => Asked<Awaited<ReturnType<K[F]>>> {
+  kits.set(name, { make: make as unknown as Made['make'], uses });
   return (fn, weight, parts) => {
     let job!: Job; const result = new Promise<any>((done, failed) => { job = { n: ++count, kit: name, fn, parts: parts as Parts, weight, done, failed, helper: null }; }); result.catch(() => {}); // whoever asked hears of it; whoever has called it off need not
     jobs.set(job.n, job); give(job);
@@ -46,17 +47,19 @@ function give(job: Job): void {
   own.push(job); void self();
 }
 const free = (job: Job): void => { if (job.helper) job.helper.load -= job.weight; job.helper = null; };
+const kitOf = (name: string): Kit => { const k = kits.get(name)!; return k.make(...k.uses); };
 /** What nobody helps with. */
 async function self(): Promise<void> {
   if (busy) return; busy = true; const made = new Map<string, Kit>();
-  try { for (let since = -Infinity; ;) { if (performance.now() - since > SLICE) { await breathe(); since = performance.now(); } const j = own.shift(); if (!j) return; jobs.delete(j.n); let k = made.get(j.kit); if (!k) made.set(j.kit, (k = kits.get(j.kit)!())); try { j.done(k[j.fn](...j.parts()[0])); } catch (e) { j.failed(e as Error); } } } finally { busy = false; }
+  try { for (let since = -Infinity; ;) { if (performance.now() - since > SLICE) { await breathe(); since = performance.now(); } const j = own.shift(); if (!j) return; jobs.delete(j.n); let k = made.get(j.kit); if (!k) made.set(j.kit, (k = kitOf(j.kit))); try { j.done(k[j.fn](...j.parts()[0])); } catch (e) { j.failed(e as Error); } } } finally { busy = false; }
 }
 /** This helper will never answer: its work goes to the others, or is done here. */
 function lose(h: Helper): void { if (!helpers.includes(h)) return; helpers = helpers.filter((x) => x !== h); h.worker.terminate(); if (!h.here && !helpers.length) refused = true; for (const j of jobs.values()) if (j.helper === h) { free(j); give(j); } }
 
-/** What a helper runs. It hands its results over instead of copying them. `__name` is there because some bundlers call it inside functions. */
-const source = (): string => `const __name=(f)=>f,kits={${[...kits].map(([n, make]) => `${n}:(${make})()`).join()}};postMessage(0);onmessage=({data:[n,kit,fn,args]})=>{let r;try{r=kits[kit][fn](...args)}catch(e){postMessage([n,null,String(e&&e.stack||e)]);return}
-const move=new Set();for(const v of [r,...Object.values(r||{})])if(ArrayBuffer.isView(v))move.add(v.buffer);postMessage([n,r],[...move])}`;
+/** What a helper runs. It hands its results over instead of copying them: lists of numbers and pictures, however deep they lie. `__name` is there because some bundlers call it inside functions. */
+const source = (): string => `const __name=(f)=>f,kits={${[...kits].map(([n, { make, uses }]) => `${n}:(${make})(${uses.map((u) => `(${u})`).join()})`).join()}};postMessage(0);
+const dig=(v,to)=>{if(ArrayBuffer.isView(v))to.add(v.buffer);else if(typeof ImageBitmap!=='undefined'&&v instanceof ImageBitmap)to.add(v);else if(v&&typeof v==='object'&&typeof v[0]!=='number')for(const x of Object.values(v))dig(x,to);return to};
+onmessage=async({data:[n,kit,fn,args]})=>{let r;try{r=await kits[kit][fn](...args)}catch(e){postMessage([n,null,String(e&&e.stack||e)]);return}postMessage([n,r],[...dig(r,new Set())])}`;
 
 /** Hires helpers, as many as this computer has room for. They come while the page goes on; what is asked for meanwhile waits for them. */
 export function hire(): void {

@@ -59,5 +59,5 @@ export const takeRays = (g: BufferGeometry, flags: Uint32Array, keeps: boolean):
 /** Bodies may want to stand on this shape soon. */
 export function askBody(g: BufferGeometry): void { bodies.ask(g, '', () => far('body', many(g), () => { const { shape, move } = parcel(g, true); return [[shape], move]; })); }
 export const takeBody = (g: BufferGeometry): Body => bodies.take(g, '', () => trees.body(raw(g)), false);
-/** When everything that was asked for has come. */
-export async function settled(): Promise<void> { while (rays.open.size + bodies.open.size) await Promise.all([...rays.open, ...bodies.open]); }
+/** When everything that was asked for has come, or the bodies alone. */
+export async function settled(what?: 'bodies'): Promise<void> { for (;;) { const open = what ? [...bodies.open] : [...rays.open, ...bodies.open]; if (!open.length) return; await Promise.all(open); } }

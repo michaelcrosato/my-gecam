@@ -2,7 +2,7 @@ import { BufferAttribute, BufferGeometry, Color, DataTexture, Group, InstancedBu
 import * as TSL from 'three/tsl';
 import type { Game } from '../../contract.ts';
 import { wrapTexture } from '../../render/interop.ts';
-import { type Land, LAND_WGSL } from './land.ts';
+import { type Country, type Land, LAND_WGSL } from './land.ts';
 import { weather } from './materials.ts';
 import type { Palette } from './palette.ts';
 import { raysOnly } from './planting.ts';
@@ -12,6 +12,16 @@ const { Fn, abs, attribute, clamp, dot, exp, float, floor, fract, int, max, min,
 const CELLS = 32, REACH = 3.2, FINEST = 32; // cells along a patch; how many of its own sizes away a patch may be; metres of the smallest
 /** The far side of the air: what light is lost and what is added on the way, for things kilometres away. */
 export interface Distance { /** rgb share of light that arrives */ through: any; /** cd/m2 added by the air */ glow: any }
+
+/** The tiles that light meets, per country: every world that lies there has the same ones. */
+const casts = new WeakMap<Country, BufferGeometry[]>();
+/** One of them: `w` samples from `i0, j0` on, every `st`th, and as much lower as `drop` says. */
+function tile(h: Float32Array, n: number, size: number, i0: number, j0: number, w: number, st: number, pic: number, drop: (i: number, j: number) => number): BufferGeometry {
+  const m = Math.ceil(w / st), pos: number[] = [], uv: number[] = [], idx: number[] = [], cs = size / n, at = (i: number, j: number) => { const a = Math.min(n - 1, i), b = Math.min(n - 1, j); let lo = Infinity; for (let v = -1; v <= 1; v++) for (let u = -1; u <= 1; u++) lo = Math.min(lo, h[Math.max(0, Math.min(n - 1, b + v * (st >> 1))) * n + Math.max(0, Math.min(n - 1, a + u * (st >> 1)))]); return lo - drop(a, b); };
+  for (let j = 0; j <= m; j++) for (let i = 0; i <= m; i++) { const x = Math.min(w, i * st), y = Math.min(w, j * st), a = i0 + x, b = j0 + y; pos.push((a + 0.5) * cs - size / 2, at(a, b), (b + 0.5) * cs - size / 2); uv.push((0.5 + (x / w) * (pic - 1)) / pic, (0.5 + (y / w) * (pic - 1)) / pic); } // half a texel inside: at the very edge a picture that repeats shows its other side. And the last row lies on the first of the next tile, or rays slip through
+  for (let j = 0; j < m; j++) for (let i = 0; i < m; i++) { const a = j * (m + 1) + i, d = a + m + 1; idx.push(a, d, d + 1, a, d + 1, a + 1); }
+  const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(Float32Array.from(pos), 3)); g.setAttribute('uv', new BufferAttribute(Float32Array.from(uv), 2)); g.setIndex(idx); g.computeVertexNormals(); return g;
+}
 
 /** Land to the horizon: one grid, laid out again and again, finer near the camera, bending into the next size before it changes. */
 export class Terrain {
@@ -160,18 +170,15 @@ export class Terrain {
 
   /** What light meets: the same land, coarse and a little lower, in tiles with their own small pictures. */
   private cast(): void {
-    const PIC = 128, c = this.land.c, T = 4, step = 3, q = c.n / T, make = (h: Float32Array, n: number, size: number, i0: number, j0: number, w: number, st: number, drop: (i: number, j: number) => number, im: ImageBitmap | ImageData) => {
-      const m = Math.ceil(w / st), pos: number[] = [], uv: number[] = [], idx: number[] = [], cs = size / n, at = (i: number, j: number) => { const a = Math.min(n - 1, i), b = Math.min(n - 1, j); let lo = Infinity; for (let v = -1; v <= 1; v++) for (let u = -1; u <= 1; u++) lo = Math.min(lo, h[Math.max(0, Math.min(n - 1, b + v * (st >> 1))) * n + Math.max(0, Math.min(n - 1, a + u * (st >> 1)))]); return lo - drop(a, b); };
-      for (let j = 0; j <= m; j++) for (let i = 0; i <= m; i++) { const x = Math.min(w, i * st), y = Math.min(w, j * st), a = i0 + x, b = j0 + y; pos.push((a + 0.5) * cs - size / 2, at(a, b), (b + 0.5) * cs - size / 2); uv.push((0.5 + (x / w) * (PIC - 1)) / PIC, (0.5 + (y / w) * (PIC - 1)) / PIC); } // half a texel inside: at the very edge a picture that repeats shows its other side. And the last row lies on the first of the next tile, or rays slip through
-      for (let j = 0; j < m; j++) for (let i = 0; i < m; i++) { const a = j * (m + 1) + i, d = a + m + 1; idx.push(a, d, d + 1, a, d + 1, a + 1); }
-      const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(Float32Array.from(pos), 3)); g.setAttribute('uv', new BufferAttribute(Float32Array.from(uv), 2)); g.setIndex(idx); g.computeVertexNormals();
+    const PIC = 128, c = this.land.c, T = 4, step = 3, q = c.n / T, known = casts.get(c) ?? [], make = (h: Float32Array, n: number, size: number, i0: number, j0: number, w: number, st: number, drop: (i: number, j: number) => number, im: ImageBitmap | ImageData) => {
+      const mold = (known[this.shadows.length] ??= tile(h, n, size, i0, j0, w, st, PIC, drop)), g = new BufferGeometry(); for (const k of ['position', 'normal', 'uv']) g.setAttribute(k, mold.attributes[k]); g.setIndex(mold.index);
       const s = PIC, cv = new OffscreenCanvas(s, s), x = cv.getContext('2d')!; let src: any = im; if ('data' in im) { src = new OffscreenCanvas(im.width, im.height); src.getContext('2d').putImageData(im, 0, 0); } const k = im.width / n; x.drawImage(src, i0 * k, j0 * k, w * k, w * k, 0, 0, s, s);
       const t = new DataTexture(new Uint8Array(x.getImageData(0, 0, s, s).data.buffer as ArrayBuffer), s, s, RGBAFormat); t.colorSpace = SRGBColorSpace; t.needsUpdate = true;
       const me = raysOnly(new Mesh(g, new MeshStandardMaterial({ map: t, roughness: 0.95 }))); me.name = 'land for light'; me.frustumCulled = false; me.userData.solid = false; this.shadows.push(me); this.root.add(me); this.painted.push({ t, h, n, size, i0, j0, w });
     };
     const drop = (i: number, j: number) => 2 + this.land.data[(j * c.n + i) * 4 + 1] ** 2 * 22;
     for (let b = 0; b < T; b++) for (let a = 0; a < T; a++) make(c.h, c.n, c.size, a * q, b * q, q, step, drop, c.color);
-    make(c.far, c.farN, c.size * c.ring, 0, 0, c.farN, 4, () => 90, c.farColor);
+    make(c.far, c.farN, c.size * c.ring, 0, 0, c.farN, 4, () => 90, c.farColor); casts.set(c, known);
   }
 
   private painted: { t: DataTexture; h: Float32Array; n: number; size: number; i0: number; j0: number; w: number }[] = [];
@@ -183,7 +190,7 @@ export class Terrain {
       for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) {
         const i = Math.round(i0 + ((x + 0.5) / s) * w), j = Math.round(j0 + ((y + 0.5) / s) * w), e = at(i, j); if (e < line - 90) continue;
         const steep = 1 - 1 / Math.hypot(1, (at(i + 1, j) - at(i - 1, j)) / (2 * cs), (at(i, j + 1) - at(i, j - 1)) / (2 * cs)), k = soft(e - line - steep * 420, -90, 110) * soft(-steep, -0.62, -0.4); if (k < 0.02) continue;
-        if (near && this.land.shore((i + 0.5) * cs - size / 2, (j + 0.5) * cs - size / 2) < 0) continue; // open water
+        if (near && this.land.wet((i + 0.5) * cs - size / 2, (j + 0.5) * cs - size / 2, 0)) continue; // open water
         const q = (y * s + x) * 4; d[q] += (225 - d[q]) * k; d[q + 1] += (228 - d[q + 1]) * k; d[q + 2] += (232 - d[q + 2]) * k;
       }
       t.needsUpdate = true;

@@ -576,7 +576,8 @@ export interface GameSpec<S> {
   help?: string[];
   /** Who made what, besides the library (whose credits are added by themselves). */
   credits?: string[];
-  build(g: Game): S;
+  /** Makes the world; what it returns is your state. Written `*build(g)` it may say `yield` between big things: the page breathes there, and the loading screen of a slow machine goes on. */
+  build(g: Game): S | Generator<unknown, S, unknown>;
   update?(g: Game, s: S, dt: number): void;
   autopilot(g: Game, s: S, pad: Pad): void;
 }

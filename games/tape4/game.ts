@@ -82,7 +82,7 @@ export default game({
   ],
   actions: { nightShot: { type: 'button', pad: null, keys: null, label: 'Night shot' } },    // Hi8 had none before 1998
 
-  build(g) {
+  *build(g) {
     const from: { found: number; tape: number; battery: number } | null = g.from ? g.from : g.args.stage ? { found: +g.args.stage, tape: 400, battery: 0.8 } : (g.demo ? { found: 2, tape: 520, battery: 0.72 } : null);
     const found = from?.found ?? 0;
 
@@ -92,9 +92,12 @@ export default game({
       stream: [[-140, 30], [-60, 43], [-17, 31], [30, 44], [140, 30]],
       clearings: [{ at: CAMP, radius: 8 }, { at: TWIGS, radius: 8 }, { at: SHACK, radius: 8 }, { at: [-57, -66], radius: 8 }],
     });
+    yield;
     const road = g.place.countryRoad({ along: [[-150, -119], [-60, -114], [-20, -114], [60, -117], [150, -122]], land: false });
+    yield;
     g.sky.moonlight = 23;
     const house = g.place.cabin({ at: HOUSE, facing: 90, seed: 'corry', state: 'abandoned', lights: 'off' });
+    yield;
 
     // ---- the camp
     g.props.add('camping_tent', { at: [19.5, 87], facing: 250 });

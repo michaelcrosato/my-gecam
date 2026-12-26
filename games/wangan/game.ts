@@ -24,8 +24,9 @@ export default game({
     'A big crash ends the night. So does the sun: every lost duel costs twenty minutes.',
   ],
 
-  build(g) {
+  *build(g) {
     const road = g.place.expressway({ km: 20, seed: 4, bends: 'sweeping', tunnels: 3 }), route = road.route;
+    yield;
     const spot = (d: number, lane: number) => { const p = route.at(d, road.lane(lane)); return { at: p.point, facing: p.heading }; };
     const first = Math.min(2, Number(g.from?.duel ?? g.args.duel ?? (g.demo ? (g.seed - 1) % 3 : 0)));
 

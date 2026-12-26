@@ -1,10 +1,11 @@
 import { Color, DataArrayTexture, DataTexture, DoubleSide, LinearFilter, LinearMipmapLinearFilter, MeshStandardNodeMaterial, RepeatWrapping, SRGBColorSpace, type Texture, Vector2 } from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import type { Game } from '../../contract.ts';
+import { aside } from '../../core/aside.ts';
 import { Assets, type LibraryItem } from '../../core/assets.ts';
 import { fail } from '../../core/errors.ts';
 import { Random } from '../../core/random.ts';
-import { type Flat, image, texture as load } from '../../props/load.ts';
+import { type Flat, pixels, texture as load } from '../../props/load.ts';
 
 const { abs, attribute, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, clamp, distance, dot, exp, float, floor, Fn, fract, fwidth, hash, int, length, max, min, mix, normalize, normalMap, normalWorldGeometry, positionGeometry, positionPrevious, positionWorld, pow, screenCoordinate, sin, smoothstep, sqrt, step, texture, uniform, uniformArray, uv, vec2, vec3, vec4 } = TSL as any;
 
@@ -18,9 +19,7 @@ interface Fronts { c: DataArrayTexture; e: DataArrayTexture; fronts: Front[] }
 
 /** Pictures stacked on top of each other become the layers of one texture. */
 async function layers(bytes: Uint8Array<ArrayBuffer>, path: string): Promise<DataArrayTexture> {
-  const im = await image(bytes, path), w = im.width, n = Math.round(im.height / w), c = new OffscreenCanvas(w, im.height), g = c.getContext('2d', { willReadFrequently: true })!;
-  g.drawImage(im, 0, 0);
-  const t = new DataArrayTexture(new Uint8Array(g.getImageData(0, 0, w, w * n).data.buffer), w, w, n);
+  const { data, width: w, height } = await pixels(bytes, path), n = Math.round(height / w), t = new DataArrayTexture(data.subarray(0, w * w * n * 4), w, w, n);
   t.colorSpace = SRGBColorSpace; t.wrapS = t.wrapT = RepeatWrapping; t.magFilter = LinearFilter; t.minFilter = LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4;
   t.needsUpdate = true;
   return t;
@@ -34,9 +33,9 @@ Assets.loader('roadfronts', async (it, get): Promise<Fronts> => ({ c: await laye
 let dirt: DataTexture | null = null;
 /** Grass on video is duller than on photographs: how much of its colour it keeps, and the olive that takes the place of the rest. */
 const FRESH = 0.42, FADED = [1.12, 1, 0.52] as const, faded = (c: readonly number[]): number[] => { const l = c[0] * 0.3 + c[1] * 0.6 + c[2] * 0.1; return c.map((v, i) => l * FADED[i] * (1 - FRESH) + v * FRESH); };
-function grime(): DataTexture {
-  if (dirt) return dirt;
-  const N = 256, r = new Random(77), d = new Uint8Array(N * N * 4);
+/** Clouds, runs, cracks and grain in one picture. It uses nothing from outside but the dice it is handed: a helper draws it (core/aside.ts), and it comes while the world is still being built. */
+const far = aside('grime', (Dice: typeof Random) => ({ draw: (): Uint8Array<ArrayBuffer> => {
+  const N = 256, r = new Dice(77), d = new Uint8Array(N * N * 4);
   const field = (cx: number, cy: number): Float32Array => {
     const v = Float32Array.from({ length: cx * cy }, r.next), o = new Float32Array(N * N);
     for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
@@ -53,9 +52,12 @@ function grime(): DataTexture {
     const i = y * N + x, sx = (x + Math.round(wa[i] * 40)) % N, sy = (y + Math.round(wb[i] * 40)) % N, e = Math.abs(ridge[sy * N + sx] - 0.5);
     d[i * 4] = C[i] * 255; d[i * 4 + 1] = D[i] * 255; d[i * 4 + 2] = Math.max(0, 1 - e * 42) * 255; d[i * 4 + 3] = r.next() * 255;
   }
-  dirt = new DataTexture(d, N, N);
-  dirt.wrapS = dirt.wrapT = RepeatWrapping; dirt.magFilter = LinearFilter; dirt.minFilter = LinearMipmapLinearFilter; dirt.generateMipmaps = true; dirt.anisotropy = 8; dirt.needsUpdate = true;
-  return dirt;
+  return d;
+} }), Random);
+function grime(): DataTexture {
+  if (dirt) return dirt;
+  const t = (dirt = new DataTexture(null, 256, 256)); Assets.owe(far('draw', 1e6, () => [[]]).result.then((d) => { t.image.data = d; t.needsUpdate = true; }));
+  t.wrapS = t.wrapT = RepeatWrapping; t.magFilter = LinearFilter; t.minFilter = LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 8; return t;
 }
 
 /** Materials of which a road has only a few triangles here and there: long stretches share one mesh of them. */

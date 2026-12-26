@@ -1,6 +1,7 @@
 import { type BufferGeometry, ClampToEdgeWrapping, Color, type Group, type Material, type Mesh, MeshStandardMaterial, RepeatWrapping, SRGBColorSpace, Texture } from 'three/webgpu';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { aside } from '../core/aside.ts';
 import { Assets, type LibraryItem } from '../core/assets.ts';
 import type { Surface } from '../contract.ts';
 
@@ -12,17 +13,33 @@ export interface Tile { item: LibraryItem; material: MeshStandardMaterial; metre
 export interface Flat { item: LibraryItem; color: Texture; glow: Texture | null; size: [number, number]; nits: number }
 
 const mime = (path: string) => (path.endsWith('.avif') ? 'image/avif' : path.endsWith('.webp') ? 'image/webp' : path.endsWith('.png') ? 'image/png' : 'image/jpeg');
-export async function image(bytes: Uint8Array<ArrayBuffer>, path: string): Promise<ImageBitmap> {
-  return createImageBitmap(new Blob([bytes], { type: mime(path) }), { colorSpaceConversion: 'none', premultiplyAlpha: 'none', imageOrientation: 'none' });
+/** Even where the browser unpacks a picture by itself, taking it in keeps the thread that asked for it busy: with hundreds of them a helper should. */
+const far = aside('pictures', () => {
+  const unpack = (bytes: ArrayBuffer, type: string): Promise<ImageBitmap> => createImageBitmap(new Blob([bytes], { type }), { colorSpaceConversion: 'none', premultiplyAlpha: 'none', imageOrientation: 'none' });
+  return { unpack, pixels: async (bytes: ArrayBuffer, type: string): Promise<{ data: Uint8Array<ArrayBuffer>; width: number; height: number }> => {
+    const im = await unpack(bytes, type), { width, height } = im, g = new OffscreenCanvas(width, height).getContext('2d', { willReadFrequently: true })!; g.drawImage(im, 0, 0); im.close(); return { data: new Uint8Array(g.getImageData(0, 0, width, height).data.buffer), width, height };
+  } };
+});
+const parcel = (bytes: ArrayBuffer | Uint8Array<ArrayBuffer>, type: string) => (): [[ArrayBuffer, string], Transferable[]] => { const own = bytes.slice(), b = own instanceof ArrayBuffer ? own : own.buffer; return [[b, type], [b]]; };
+const unpack = (bytes: ArrayBuffer | Uint8Array<ArrayBuffer>, type: string): Promise<ImageBitmap> => far('unpack', bytes.byteLength, parcel(bytes, type)).result;
+/** A picture as numbers, RGBA. */
+export const pixels = (bytes: Uint8Array<ArrayBuffer>, path: string): Promise<{ data: Uint8Array<ArrayBuffer>; width: number; height: number }> => far('pixels', bytes.byteLength, parcel(bytes, mime(path))).result;
+export async function image(bytes: Uint8Array<ArrayBuffer>, path: string): Promise<ImageBitmap> { return unpack(bytes, mime(path)); }
+const coming = new WeakMap<object, Promise<ImageBitmap>>();
+/** The picture of a texture as soon as it is unpacked: whoever builds with its pixels asks here. */
+export async function pictured(t: Texture): Promise<ImageBitmap> { return coming.get(t.source) ?? (t.image as ImageBitmap); }
+/** Gives a texture its picture. While a game starts nobody waits for that: it comes while the world is being built (`Assets.complete`). */
+async function fill(t: Texture, p: Promise<ImageBitmap>): Promise<void> {
+  coming.set(t.source, p); const there = p.then((im) => { t.image = im; t.needsUpdate = true; coming.delete(t.source); }); if (Assets.hurry) Assets.owe(there); else await there;
 }
 export async function texture(bytes: Uint8Array<ArrayBuffer>, path: string, o: { srgb?: boolean; tile?: boolean } = {}): Promise<Texture> {
-  const t = new Texture(await image(bytes, path));
+  const t = new Texture();
   t.flipY = false;
   t.wrapS = t.wrapT = o.tile ? RepeatWrapping : ClampToEdgeWrapping;
   t.anisotropy = 8;
   if (o.srgb) t.colorSpace = SRGBColorSpace;
   t.userData.keep = true;
-  t.needsUpdate = true;
+  await fill(t, image(bytes, path));
   return t;
 }
 /** Average alpha of a picture: how much light a leaf card or lace curtain stops. */
@@ -37,10 +54,23 @@ export function coverOf(t: Texture | null | undefined): number {
   return Math.max(0.04, s / 1024);
 }
 
+/**
+ * Reads models. three.js gives every picture in them an address and fetches it from there, which for the hundreds of a game takes the page's thread longer than all the rest: here
+ * they are unpacked from where they lie, and a texture does not wait for its picture. Only cut-outs do: how much light they stop is counted in it.
+ */
+export function reader(): GLTFLoader {
+  return new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).register((parser: any) => {
+    const { materials = [], textures = [] } = parser.json, usual = parser.loadImageSource.bind(parser), cut = new Set(materials.filter((m: any) => (m.alphaMode ?? 'OPAQUE') !== 'OPAQUE').map((m: any) => { const t = textures[m.pbrMetallicRoughness?.baseColorTexture?.index]; return t?.extensions?.EXT_texture_avif?.source ?? t?.extensions?.EXT_texture_webp?.source ?? t?.source; }));
+    parser.loadImageSource = (source: number) => usual(source, { isKTX2Loader: true, parse: (bytes: ArrayBuffer, done: (t: Texture) => void, failed: (e: unknown) => void) => { // the one way on which it hands over bytes
+      const t = new Texture(), p = unpack(bytes, parser.json.images[source].mimeType); fill(t, p).then(() => (cut.has(source) ? p : null)).then(() => done(t), failed);
+    } });
+    return { name: 'gecam_pictures' };
+  });
+}
 let gltf: GLTFLoader | null = null;
 /** GLB bytes to a three.js group, with materials prepared for traced light. */
 export async function glb(bytes: Uint8Array<ArrayBuffer>): Promise<Group> {
-  gltf ??= new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+  gltf ??= reader();
   await MeshoptDecoder.ready;
   const r = await gltf.parseAsync(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer, '');
   r.scene.traverse((o) => { const m = o as Mesh; if (m.isMesh) { m.geometry.userData.keep = true; for (const x of Array.isArray(m.material) ? m.material : [m.material]) prepare(x, m.geometry); } });
@@ -75,7 +105,7 @@ export function registerLoaders(): void {
     if (item.data?.normalScale) m.normalScale.setScalar(item.data.normalScale);
     m.userData.ground = item.data?.surface;
     if (item.data?.light) m.userData.surface = item.data.light;
-    if (item.data?.cut) { m.alphaTest = 0.45; m.side = 2; m.userData.cover = coverOf(color); }
+    if (item.data?.cut) { if (color) await pictured(color); m.alphaTest = 0.45; m.side = 2; m.userData.cover = coverOf(color); }
     return { item, material: m, metres: item.data?.metres ?? 1 };
   });
   // Panoramas go straight to the graphics card, with smaller copies for soft light.

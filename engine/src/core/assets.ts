@@ -86,10 +86,21 @@ export class Assets {
     return p;
   }
 
-  async loadAll(ids: Iterable<string>, progress?: (share: number) => void): Promise<void> {
+  /**
+   * While a game starts, a thing may be handed over before its pictures are there: the browser unpacks them beside the page's thread, and the world is built in the meantime.
+   * At any other time a thing is only there when all of it is.
+   */
+  static hurry = false;
+  private static owed = new Set<Promise<unknown>>();
+  /** This still comes, and has to be there before anybody looks. */
+  static owe(p: Promise<unknown>): void { Assets.owed.add(p); p.then(() => Assets.owed.delete(p), () => {}); }
+  /** When nothing is owed any more. Says so if something could not be unpacked. */
+  static async complete(): Promise<void> { try { while (Assets.owed.size) await Promise.all(Assets.owed); } finally { Assets.owed.clear(); } }
+
+  async loadAll(ids: Iterable<string>, progress?: (share: number, of: number) => void): Promise<void> {
     const list = [...new Set(ids)];
     let done = 0;
-    await Promise.all(list.map((id) => this.load(id).then(() => progress?.(++done / list.length))));
+    await Promise.all(list.map((id) => this.load(id).then(() => progress?.(++done / list.length, list.length))));
   }
 
   /** Licence lines for the credits screen, for everything in the pack that asks to be named. */

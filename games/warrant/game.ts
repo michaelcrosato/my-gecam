@@ -28,9 +28,10 @@ export default game({
     'Two hits and you are down. Twelve rounds, no more. Your torch gives you away: {light}.',
   ],
 
-  build(g) {
+  *build(g) {
     const from = (g.from ?? (g.args.scene === 'from' ? { ground: 1, killed: 0, shots: 2, dale: true, time: 60 } : null)) as { ground: number; killed: number; shots: number; dale: boolean; time: number } | null, start = from ? 'stairs' : g.args.scene ?? '';   // on from the stairs, after a loss
     const house = g.place.rowhouse({ seed: 'warrant', at: [0, 0], facing: 180, state: 'squalid', locked: start !== 'stairs', lights: 'off', cars: 2 });
+    yield;
     const { door, living, dining, kitchen, stairs, landing } = house.spots, rng = g.rng;
     const upstairs = start === 'stairs';
 

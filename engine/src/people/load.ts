@@ -1,12 +1,13 @@
 import { type BufferGeometry, Matrix4, type Mesh, type MeshStandardMaterial, Quaternion, type SkinnedMesh, type Texture, Vector3 } from 'three/webgpu';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import type { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { Assets, type LibraryItem } from '../core/assets.ts';
+import { pictured, reader } from '../props/load.ts';
 import { type Clip, inflate, readPack } from './clips.ts';
 import { type AnyMaterial, cloth, eye, forRays, fur, glasses, hair, hide, skin } from './look.ts';
 import { furOver, furTexture } from './fur.ts';
 import { J, JOINTS, N, PARENT, Skeleton80 } from './rig.ts';
-import { geometryOf, joinShapes, rounded, type Shape, shapeOf, tidy, upright } from './shape.ts';
+import { geometryOf, joinShapes, type Shape, shapeOf, shapesAside, tidy } from './shape.ts';
 
 export interface Part { name: string; geometry: BufferGeometry; material: AnyMaterial; morphs: string[]; /** Hair that hangs below the chin and swings. */ loose?: boolean }
 /** A person of the library, ready to be put into the world any number of times. */
@@ -34,13 +35,13 @@ export interface Prototype {
 
 /** Phones draw 324 lines: pictures of half the size look the same there and take a quarter of the memory. */
 async function halve(t: Texture): Promise<void> {
-  const i = t.image as ImageBitmap; if (i.width < 512) return;
+  const i = await pictured(t); if (i.width < 512) return;
   t.image = await createImageBitmap(i, { resizeWidth: i.width >> 1, resizeHeight: i.height >> 1, resizeQuality: 'medium', colorSpaceConversion: 'none', premultiplyAlpha: 'none' }); t.needsUpdate = true; i.close?.();
 }
 
 let gltf: GLTFLoader | null = null;
 export async function readPerson(item: LibraryItem, bytes: Uint8Array<ArrayBuffer>): Promise<Prototype> {
-  gltf ??= new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+  gltf ??= reader();
   await MeshoptDecoder.ready;
   const g = await gltf.parseAsync(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer, ''), meshes = new Map<string, SkinnedMesh>();
   let info: any = {};
@@ -54,21 +55,23 @@ export async function readPerson(item: LibraryItem, bytes: Uint8Array<ArrayBuffe
   });
   const parts: Part[] = [], far: { name: string; shape: Shape; map: Texture | null; orm: Texture | null }[] = [], phone = typeof navigator !== 'undefined' && /Android|Mobile/i.test(navigator.userAgent);
   if (phone) { const all = new Set<Texture>(); for (const m of meshes.values()) { const x = m.material as MeshStandardMaterial; for (const t of [x.map, x.normalMap, x.roughnessMap]) if (t) all.add(t); } await Promise.all([...all].map(halve)); }
-  const made = new Map<string, AnyMaterial>();
+  // The long work on the shapes goes first, on all of them at once.
+  const made = new Map<string, AnyMaterial>(), shaped = (fn: 'near' | 'far' | 'upright', s: Shape) => shapesAside(fn, s.P.length, () => [[s]]).result, shapes = new Map([...meshes].map(([name, m]) => {
+    const s = shapeOf(m.geometry, info.unit ?? 2, Object.entries(m.morphTargetDictionary ?? {}).sort((a, b) => a[1] - b[1]).map((e) => e[0]));
+    return [name, name === 'far_hair' ? tidy({ ...s, M: {} }) : name.startsWith('far_') ? shaped('far', { ...s, M: {} }) : /^(hair|glasses|eyes)$/.test(name) ? s : shaped(phone ? 'upright' : 'near', s)] as const;
+  }));
   for (const [name, m] of meshes) {
-    const src = m.material as MeshStandardMaterial, maps = { color: src.map!, normal: src.normalMap, orm: src.roughnessMap }, targets = Object.entries(m.morphTargetDictionary ?? {}).sort((a, b) => a[1] - b[1]).map((e) => e[0]);
+    const src = m.material as MeshStandardMaterial, maps = { color: src.map!, normal: src.normalMap, orm: src.roughnessMap }, fine = (await shapes.get(name))!;
     for (const t of [maps.color, maps.normal, maps.orm]) if (t) t.anisotropy = 4;
-    const s = shapeOf(m.geometry, info.unit ?? 2, targets);
-    if (name.startsWith('far_')) { far.push({ name: name.slice(4), shape: name === 'far_hair' ? tidy({ ...s, M: {} }) : upright(tidy({ ...s, M: {} })), map: maps.color, orm: maps.orm }); continue; }
+    if (name.startsWith('far_')) { far.push({ name: name.slice(4), shape: fine, map: maps.color, orm: maps.orm }); continue; }
     const kind = name === 'cloth' || name === 'gear' ? 'cloth' : name;
     let mat = made.get(name);
     if (!mat) { mat = item.data?.fur && /^(cloth|skin|head)$/.test(kind) ? hide(maps) : kind === 'cloth' ? cloth(maps, name === 'gear' ? 0.25 : 0.55) : kind === 'eyes' ? eye(maps, item.data?.eyes) : kind === 'hair' ? hair(maps) : kind === 'glasses' ? glasses(maps) : skin(maps); mat.name = `${item.id} ${name}`; mat.userData.ground = 'flesh'; made.set(name, mat); }
-    const card = name === 'hair' || name === 'glasses', fine = card || name === 'eyes' ? s : upright(phone ? s : rounded(tidy(s)));
     const loose = name === 'hair' && loosen(fine, rest);
     parts.push({ name, geometry: geometryOf(fine), material: mat, morphs: Object.keys(fine.M), loose });
   }
   const all = joinShapes(far.map((f) => f.shape));
-  if (item.data?.fur) parts.push({ name: 'fur', geometry: furOver(all.ranges.map(([a, n]) => ({ ...all.shape, I: all.shape.I.slice(a, a + n) })), (n) => new Vector3().setFromMatrixPosition(inverses[JOINTS.indexOf(n)].clone().invert()), phone ? 0.5 : 1), material: fur(furTexture()), morphs: [] });
+  if (item.data?.fur) parts.push({ name: 'fur', geometry: await furOver(all.ranges.map(([a, n]) => ({ ...all.shape, I: all.shape.I.slice(a, a + n) })), (n) => new Vector3().setFromMatrixPosition(inverses[JOINTS.indexOf(n)].clone().invert()), phone ? 0.5 : 1), material: fur(await furTexture()), morphs: [] });
   const d = item.data ?? {};
   return {
     item, id: item.id, sex: info.sex ?? 'm', child: !!d.child, age: d.age ?? 35, wear: d.wear ?? 'civil', height: info.height, hip: info.hip, rest, inverse, inverses, parts, dye: info.dye ?? null,

@@ -137,26 +137,32 @@ export class Engine {
   opening = false;
   /** This comes into the world being made. The trees in which rays look for it are begun beside the page's thread. */
   expect(o: Object3D): void { if (this.opening) this.sync.expect(o); }
+  /** Work that stops where it likes, as a game's `*build` does at every `yield`: there the page breathes, and the bodies that helpers have in hand come in, for what follows may stand on them. */
+  async piecemeal<T>(next: () => IteratorResult<unknown, T>): Promise<T> { for (;;) { const r = next(); if (r.done) return r.value; await breathe(); await settled('bodies'); } }
   /** For while a world is being made: what has to look at all of it, once its first step is done and before its first picture. */
   soon(fn: () => void): void { this.late.push(fn); }
   private late: (() => void)[] = [];
   /**
    * The first step of a world. It is like any other, but whatever is done once goes in slices, each at its turn, so that it finds the world as it always did. Meanwhile
-   * the shaders of what stands already are compiled. Cameras look for a place through the trees of rays: before theirs is the turn those have come.
+   * the shaders of what stands already are compiled. Some look through the trees of rays in their first step (`clear`), for a place to stand: nobody has to wait for them then. `ready`: what else it takes
+   * before anybody may look, as the pictures that are still being unpacked.
    */
-  async first(): Promise<void> {
-    await breathe(); this.expect(this.scene); await breathe(); this.compiling = this.compile(); this.compiling.catch(() => {}); // whoever waits for it hears of it
+  async first(ready?: Promise<unknown>): Promise<void> {
+    ready?.catch(() => {}); await breathe(); this.expect(this.scene); await breathe(); await ready; this.compiling = this.compile(); this.compiling.catch(() => {}); // whoever waits for it hears of it
     if (this.still) this.step(); else {
-      this.count();
-      for (const [name, s] of this.systems) { if (s.once) { await inSlices(s.once()); this.expect(this.scene); } if (name === 'cam') await settled(); s.step?.(Engine.dt); }
+      await settled(); this.count();
+      for (const s of this.systems.values()) { if (s.once) { await inSlices(s.once()); this.expect(this.scene); } await settled(); s.step?.(Engine.dt); }
       this.pictureDebt += this.view.model.rate / 60;
     }
     for (const f of this.late.splice(0)) f();
   }
   private compiling: Promise<void> | null = null;
-  /** Compiles what the first picture will show, through a lens a little wider than the camera's, and hands its shapes and pictures to the card. In slices, beside whatever else goes on. */
-  private async compile(): Promise<void> {
-    const v = this.view, c = v.camera, wide = (1.3 * Math.tan((v.model.lens.fov * Math.PI) / 360)) / v.electronics.zoom;
+  /**
+   * Compiles what the first picture will show, through a lens a little wider than the camera's, and hands its shapes and pictures to the card. In slices, beside whatever else goes on.
+   * Everything learns by it where it stood before the next picture; not so with `unmoved`, between the preparations for a picture and the picture itself (tools/lib/bundle.mjs).
+   */
+  private async compile(unmoved = false): Promise<void> {
+    (this.renderer as any).unmoved = unmoved; const v = this.view, c = v.camera, wide = (1.3 * Math.tan((v.model.lens.fov * Math.PI) / 360)) / v.electronics.zoom;
     c.position.copy(this.eye.position); c.quaternion.copy(this.eye.quaternion); c.aspect = Math.max(4 / 3, this.canvas.width / this.canvas.height); c.fov = (Math.atan(wide * 0.75) * 360) / Math.PI; c.updateProjectionMatrix(); c.updateMatrixWorld(true);
     this.scene.updateMatrixWorld(); this.sync.dress(this.scene); await v.gbuffer.compile(this.scene, c); await v.layer.compile(this.scene, c);
   }
@@ -226,12 +232,13 @@ export class Engine {
 
   /**
    * Takes the first pictures, once everything they need is there: the trees that the helpers were asked for, and the shaders. Many things get their looks only when a picture is
-   * taken (cars, people): those are compiled between that and the picture itself, for whatever is compiled on the spot makes the card wait.
+   * taken (cars, people): those are compiled between that and the picture itself, for whatever is compiled on the spot makes the card wait. `say` hears when each part begins.
    */
-  async warmUp(): Promise<void> {
+  async warmUp(say: (stage: 'camera' | 'picture') => void = () => {}): Promise<void> {
+    say('camera');
     this.expect(this.scene); await Promise.all([this.compiling, this.gpu.ready(), settled()]); this.compiling = null;
     this.scene.updateMatrixWorld(); this.sync.update(this.scene);
-    this.frames(); this.expect(this.scene); await this.compile(); await settled(); await this.take();
+    await this.compile(); this.frames(); this.expect(this.scene); await this.compile(true); await settled(); say('picture'); await this.take();
     for (let i = 0; i < 2; i++) await this.draw();
     await this.device.queue.onSubmittedWorkDone();
     // three.js remembers every drawn object, and with it its whole world. Library things stay loaded, so nothing tells it to forget them:
