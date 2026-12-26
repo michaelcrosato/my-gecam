@@ -33,6 +33,12 @@ describe('rounds in which something goes wrong', { timeout: 600000 }, () => {
     test('go on when nobody looks at the page, from before the start on: whoever does nothing is lost there as well', async () => {
       const spec = { build: (g: any) => walks(g, [0, 0]), challenges: { hold } }; for (const hides of [undefined, { slot: 0, from: 1 }, { slot: 0, from: -2 }]) { const r = await ride({ mode: 'moments', spec, challenges: ['hold'], hides }), { time, ...said } = brief(r.results[0]); assert.deepEqual(r.problems, []); assert.deepEqual(said, { won: false, score: 3, target: 10, label: 'seconds' }, JSON.stringify(hides)); assert.ok(Math.abs(time - 3) < 0.4, `after ${time} s`); }
     });
+    test('are not held out by a page that stands still altogether, as a phone does with something else in front; but by a machine that is only slow', async () => {
+      const spec = { build: (g: any) => walks(g, [0, 0]), challenges: { hold, long: { ...hold, kind: 'short', seconds: 90, watch: () => 0 } } }, of = async (id: string, o: Partial<Plan>): Promise<any> => { const r = await ride({ mode: 'moments', spec, challenges: [id], most: 130, ...o }), { won, score } = brief(r.results[0]); assert.deepEqual([r.problems, r.issues], [[], []]); return { won, score, lived: r.pages[0]!.s.run.time }; };
+      const early = await of('hold', { stands: { slot: 0, from: 1, to: 8 } }); assert.deepEqual([early.won, early.score], [false, 3], 'looked at again in time: the world makes up for it, and he is found as he would have been'); // whoever does nothing is lost after three seconds
+      const late = await of('hold', { stands: { slot: 0, from: 1, to: 10.4 } }); assert.deepEqual([late.won, late.score], [false, 1], 'looked at again when time was called already');
+      const slow = await of('long', { prepare: (p) => { const step = p.bench.step.bind(p.bench); p.bench.step = () => { p.clock.freeze(14); step(); }; } }); assert.ok(slow.lived < 75, `it really was too slow: its world has lived ${slow.lived.toFixed(0)} s of 90`); assert.deepEqual([slow.won, slow.score], [true, 90]);
+    });
     test('are not won by a game that breaks down', async () => {
       const boom = (g: any): void => { if (g.time > 3) throw new Error('boom'); }, of = async (o: object, is: object): Promise<any> => { const r = await ride({ mode: 'moments', challenges: ['x'], spec: { build: (g: any) => ({ ...walks(g), found: 5 }), ...o, challenges: { x: is } } }); assert.deepEqual(r.problems, []); assert.equal(r.pages[0]!.errors.length, 1, 'said once'); const { won, score, target } = brief(r.results[0]); return { won, score, target }; };
       assert.deepEqual(await of({ update: boom }, { ...hold, kind: 'short', seconds: undefined, watch: undefined }), { won: false, score: 3, target: 150 }); assert.deepEqual(await of({}, { ...hold, watch: boom }), { won: false, score: 3, target: 10 });
@@ -65,17 +71,27 @@ describe('rounds in which something goes wrong', { timeout: 600000 }, () => {
     }
   });
 
+  test('whoever is loaded again is told what the others look like, also while the round is counted down, and by somebody who is done already', async () => {
+    const as = ['police_vest', 'man_denim_jacket'], drives = (g: any): void => { g.world.add(slab(0, -0.51, 0, 900, 1, 900), { surface: 'asphalt' }); g.player.drive(g.vehicles.add('sedan_us', { at: [8, 60], facing: 0 })); };
+    for (const rides of [false, true]) for (const [when, at, done, loads] of [['two seconds before the start', -2, Infinity, 6], ['a moment before it', -0.5, Infinity, 6], ['in the first second', 0.6, Infinity, 6], ['while the first one is done already', 12, 5, 1]] as const) {
+      const spec = (n: number) => ({ controls: ['walk', 'drive'], build(g: any) { if (n || !rides) walks(g, [n * 3, 60], as[n]); else drives(g); return {}; }, update(g: any) { if (n || !rides) onward(g); else g.input.bot?.set('throttle', g.player.vehicle.speed < 9 ? 0.6 : 0); if (!n && g.time > done) g.end({ won: true }); } }), what = `loaded again ${when}, the first one ${rides ? 'drives' : 'walks'}`;
+      let back = false; const r = await ride({ mode: 'ghost', n: 2, spec, limit: 22000, most: 80, loads, during: (_pages, now, again) => { if (!back && now > at) { back = true; again(1); } } }); assert.deepEqual([r.issues, r.pages.map((p) => p.error), r.pages.flatMap((p) => [...p.thrown, ...p.errors])], [[], [null, null], []], what);
+      for (const [p, q] of [[r.pages[0]!, r.pages[1]!], [r.pages[1]!, r.pages[0]!]] as const) { const o = ghosts(p).all.get(q.id), own = ghosts(q).look(); assert.deepEqual([o.guess, o.look.ride, o.look.ride ? null : o.look.as], [false, own.ride, own.ride ? null : own.as], `${what}: what ${p.id} knows of ${q.id}`); assert.ok(o.figure?.object.visible, `${what}: ${p.id} sees nobody`); }
+      const said = r.pages[0]!.posts.filter((m) => m.type === 'send' && m.data?.k === 'look').length; assert.ok(said <= 4, `${what}: said ${said} times`);
+    }
+  });
+
   describe("other players' pages", () => {
     const spec = { build: (g: any) => walks(g, [0, 20], 'man_denim_jacket') }, bodies = (p: Page): any[] => p.s.run.scene.children.filter((o: any) => o.visible && o.getObjectByProperty('isSkinnedMesh', true)), kits = (p: Page): number => p.s.run.made.get('vehicles')?.fleet?.kits?.size ?? 0;
     test('may say what they like: nobody is thrown out for it, nobody stands about who is no ghost, and nothing piles up', async () => {
       const odd: [string, (i: number) => unknown][] = [
         ['a prototype', () => look({ as: '__proto__', hand: 'constructor' })], ['holds a car', () => look({ hand: 'sedan_us' })], ['holds a person', () => look({ hand: 'woman_cardigan', as: null })], ['rides a person', () => look({ ride: 'woman_cardigan' })], ['rides a wreck nobody knows', () => look({ ride: 'sedan_us|nonsense' })], ['rides thin air', () => look({ ride: 'air nothing' })],
         ['numbers, lists and nothing', (i) => [look({ as: 5, hand: [1], torch: {} }), { k: 'look' }, { k: null }, null, 7, 'x', [1, 2], [], [NaN], { k: 'look', as: 'x'.repeat(5000) }][i % 10]], ['somebody else in every message', (i) => look({ as: ['police_vest', 'woman_cardigan', 'soldier_desert', 'creature_tall', 'woman_long_hair'][i % 5] })], ['another car in every message', (i) => look({ ride: `sedan_us|${i}` })],
-        ['another weapon in every message', (i) => look({ hand: ['pistol', 'rifle', 'bat', 'torch', 'grenade'][i % 5], torch: i % 2 ? 'torch' : null })], ['frames from tomorrow and yesterday', (i) => [i % 2 ? 9e5 : 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]],
+        ['another weapon in every message', (i) => look({ hand: ['pistol', 'rifle', 'bat', 'torch', 'grenade'][i % 5], torch: i % 2 ? 'torch' : null })], ['asks in every message', () => ({ k: 'who' })], ['frames from tomorrow and yesterday', (i) => [i % 2 ? 9e5 : 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]],
       ];
       for (const [what, words] of odd) {
         let i = 0, most = 0; const r = await ride({ mode: 'ghost', n: 2, spec, limit: 6000, during: ([a], now) => { if (now > 0.5 && now < 5.5) { says(a!, 1, words(i++)); most = Math.max(most, bodies(a!).length); } } }), [a] = r.pages;
-        assert.deepEqual([a!.thrown, a!.errors, a!.error, r.record.status], [[], [], null, 'played'], what); assert.ok(i > 200); assert.ok(most <= 2, `${what}: ${most} people stand there`); assert.ok(kits(a!) <= 1, `${what}: ${kits(a!)} models of cars`);
+        assert.deepEqual([a!.thrown, a!.errors, a!.error, r.record.status], [[], [], null, 'played'], what); assert.ok(a!.posts.filter((m) => m.type === 'send' && m.data?.k).length < 14, `${what}: he has answered all of it`); assert.ok(i > 200); assert.ok(most <= 2, `${what}: ${most} people stand there`); assert.ok(kits(a!) <= 1, `${what}: ${kits(a!)} models of cars`);
         for (const b of bodies(a!)) if (b !== a!.s.run.player.person?.object) assert.ok(b.userData.haunts, `${what}: somebody stands there who is no ghost`);
         const o = ghosts(a!).all.get(1), all = [...o.kept.values()].filter(Boolean); assert.ok(all.length <= 3, `${what}: ${all.length} figures are kept for one player`); let things = 0; for (const f of all) f.object.traverse(() => { things++; }); assert.ok(things < 700, `${what}: ${things} things hang on him`);
       }

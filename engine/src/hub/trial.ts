@@ -2,8 +2,8 @@ import type { Challenge, Watched } from '../contract.ts';
 import { fail } from '../core/errors.ts';
 import { KINDS } from './spec.ts';
 
-/** Seconds a world can be behind the round's clock and still catch up: what `RoundPlay.due` forgives, and a little. */
-const SLEPT = 12;
+/** Seconds one may have missed of so many and still have held out: a tenth of them, but two at least, and never more than twelve. */
+const missed = (t: number): number => Math.min(12, Math.max(2, t / 10));
 /** What a challenge says to the hub when it is over (https://52in1.com/lib/hub/README.md, "The goal"). */
 export interface Verdict { won?: boolean; score: number; target: number; label: string }
 
@@ -38,12 +38,11 @@ export class Trial {
     return t >= this.seconds - 1e-6 ? this.late(t) : null;
   }
   /**
-   * The clock has run out, here or at the hub. `lived`: seconds the world itself has gone through. A slow machine is a little behind the clock, and nobody loses for that; a world that
-   * has missed more than it can ever make up, because the computer slept, was not survived.
+   * The clock has run out, here or at the hub. `there`: for how many of these seconds he was there at all, or his world has gone through them. Nobody loses for a slow machine; but a phone with something
+   * else in front, or a computer that slept, has held out nothing meanwhile, and what counts is how far his world has come.
    */
-  late(t: number, lived = t): Verdict {
-    if (this.over) return this.over; if (!this.is.lasts) return this.end(false);
-    if (t - lived > SLEPT) { this.score = Math.max(this.score, lived); return this.end(false); }
+  late(t: number, there = t): Verdict {
+    if (this.over) return this.over; if (!this.is.lasts || t - there > missed(t)) return this.end(false);
     this.score = t > this.seconds - 0.5 ? this.target : Math.max(0, t); return this.end(true, t);
   }
   /** `t`: whoever is called away while still holding out has reached the goal, with the seconds he lasted. */
