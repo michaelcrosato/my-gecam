@@ -19,6 +19,20 @@ test('the driver in the corner of the picture is as sharp at 250 km/h as in a ca
   } finally { await s.close(); }
 });
 
+test('a second picture may be a mirror: what is left in it is right', { timeout: 600000 }, async () => {
+  const s: any = await Stage.open(path.join(import.meta.dirname, 'labs/cars/ride'), { gpu: soft ? 'swiftshader' : undefined, width: 640, height: 480 });
+  /** Brightness of 16 x 10 parts of the second picture, without its white line. */
+  const parts = async (mirrored: boolean): Promise<number[][]> => {
+    const [x0, y0, x1, y1]: number[] = await s.page.evalWith({}, (on: boolean) => { const g = (globalThis as any).gecam.session.run; g.cam.insets[0].mirrored = on; return g.engine.view.recorder.inset.rect; }, mirrored); await s.call('advance', 0.2, 0.2); const { data } = decodePng(await s.photo(undefined, 640, 480)), w = (x1! - x0!) * 640, h = (y1! - y0!) * 480;
+    return Array.from({ length: 10 }, (_, j) => Array.from({ length: 16 }, (_, i) => { let v = 0, n = 0; for (let y = Math.ceil(y0! * 480 + h * (0.06 + 0.088 * j)); y < y0! * 480 + h * (0.06 + 0.088 * (j + 1)); y++) for (let x = Math.ceil(x0! * 640 + w * (0.06 + 0.055 * i)); x < x0! * 640 + w * (0.06 + 0.055 * (i + 1)); x++) { v += data[(y * 640 + x) * 4 + 1]!; n++; } return v / n; }));
+  };
+  const alike = (p: number[][], q: number[][]): number => { const a = p.flat(), b = q.flat(), m = a.reduce((x, y) => x + y, 0) / a.length, n = b.reduce((x, y) => x + y, 0) / b.length; let u = 0, v = 0, w = 0; a.forEach((x, i) => { u += (x - m) * (b[i]! - n); v += (x - m) ** 2; w += (b[i]! - n) ** 2; }); return u / Math.sqrt(v * w); };
+  try {
+    await s.page.evalWith({}, () => { (globalThis as any).gecam.session.args = { kmh: '0' }; }); await s.call('begin', true, 1); await s.call('advance', 1.5, soft ? 0.35 : 1); const plain = await parts(false), mirror = await parts(true), turned = mirror.map((r) => [...r].reverse());
+    assert.ok(alike(plain, turned) > 0.9, `turned back it is ${alike(plain, turned).toFixed(2)} like the other`); assert.ok(alike(plain, mirror) < alike(plain, turned) - 0.1, `as it is, ${alike(plain, mirror).toFixed(2)}`);
+  } finally { await s.close(); }
+});
+
 test('rain lies on the glass and fades from it; wipers run while somebody drives, and come to rest when it is over', { timeout: 600000 }, async () => {
   const s: any = await Stage.open(path.join(import.meta.dirname, 'games/meadow'), { gpu: soft ? 'swiftshader' : undefined, width: 480, height: 360 });
   /** Of every car in sight: how much rain is on its glass, and where its wipers are (below 0: at rest). */

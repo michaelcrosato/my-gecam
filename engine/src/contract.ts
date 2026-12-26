@@ -289,7 +289,7 @@ export interface CamPart extends System {
   /** The same as `inFrame` in the picture as this player's window shows it, bent by the lens and all: for what is only there for the eye, a mark over a head or a name beside it. No rule may depend on it. */
   onScreen(p: Vector3, o?: { seen?: boolean }): { x: number; y: number; size: number } | null;
 }
-export type Inset = Pick<CamPart, 'mount' | 'tripod' | 'wall' | 'film' | 'attend' | 'trackside' | 'helicopter' | 'cut' | 'zoom'> & { on: boolean; readonly texture: GPUTexture };
+export type Inset = Pick<CamPart, 'mount' | 'tripod' | 'wall' | 'film' | 'attend' | 'trackside' | 'helicopter' | 'cut' | 'zoom'> & { on: boolean; /** Left is right, as in a mirror: for a camera that stands in for one. */ mirrored: boolean; readonly texture: GPUTexture };
 
 // ------------------------------------------------------------------------------------------------ the player
 export interface PlayerPart extends System {

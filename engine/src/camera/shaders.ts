@@ -331,7 +331,7 @@ fn core(d: f32) -> f32 { return sign(d) * min(max(abs(d) - U.coring, 0.0), U.det
   let uv = vec2f(f32(x) + 0.5, f32(2 * j + i32(U.parity)) + 0.5) / vec2f(textureDimensions(video));
   if (U.inset.z > U.inset.x) {
     let q = (uv - U.inset.xy) / (U.inset.zw - U.inset.xy); let e = min(min(q.x, 1.0 - q.x) * (U.inset.z - U.inset.x) * U.shape, min(q.y, 1.0 - q.y) * (U.inset.w - U.inset.y));
-    if (e > 0.0) { let n = vec2i(q * vec2f(textureDimensions(inset))); c = toYuv(textureLoad(inset, n, 0).rgb); if (U.border > 0.5) { c = mix(vec3f(0.86, 0.0, 0.0), c, smoothstep(0.004, 0.0075, e)); } }
+    if (e > 0.0) { let n = vec2i(vec2f(select(q.x, 1.0 - q.x, U.flip > 0.5), q.y) * vec2f(textureDimensions(inset))); c = toYuv(textureLoad(inset, n, 0).rgb); if (U.border > 0.5) { c = mix(vec3f(0.86, 0.0, 0.0), c, smoothstep(0.004, 0.0075, e)); } }
   }
   let t = textureLoad(titles, vec2i(x, clamp(2 * j + i32(U.parity), 0, i32(textureDimensions(titles).y) - 1)), 0);
   c = mix(c, toYuv(t.rgb / max(t.a, 0.001)), t.a);

@@ -148,6 +148,7 @@ class Rig {
 
 class InsetRig extends Rig implements Inset {
   on = true;
+  mirrored = false;
   constructor(g: Game, view: View, eye: Eye) { super(g, view, eye); }
   get texture(): GPUTexture { return this.view.recorder.picture; }
   /** Is anything of it to be seen? In every window it is 4:3, and a bent one takes in a little more. */
@@ -247,7 +248,7 @@ export class Cam extends Rig implements CamPart {
     const eye = { position: new Vector3(), quaternion: new Quaternion() }, { value: view, free } = e.gpu.owned(() => new View(e.renderer, e.gpu, this.view.model, 288, 196, { ...LIGHT_QUALITY.low, cacheCells: 1 << 15 })), rig = new InsetRig(this.g, view, eye);
     e.extra.push({ view, eye, every: 2, get on() { return rig.on && !!rig.holder; } } as any);
     this.insets.push(rig); this.free = () => { free(); view.gbuffer.dispose(); };
-    this.view.recorder.setInset({ texture: view.recorder.picture, corner: () => v.corner ?? ((this.stampSpec?.corner ?? { camcorder: 'bl', cctv: 'bl', dashcam: 'br', bodycam: 'tr' }[this.stampSpec?.style ?? 'dashcam']) === 'bl' ? 'br' : 'bl'), size: v.size, border: v.border, on: () => rig.on && !!rig.holder });
+    this.view.recorder.setInset({ texture: view.recorder.picture, corner: () => v.corner ?? ((this.stampSpec?.corner ?? { camcorder: 'bl', cctv: 'bl', dashcam: 'br', bodycam: 'tr' }[this.stampSpec?.style ?? 'dashcam']) === 'bl' ? 'br' : 'bl'), size: v.size, border: v.border, on: () => rig.on && !!rig.holder, mirrored: () => rig.mirrored });
     return rig;
   }
   /** The rules of a game ask here, and so it is the same picture in every window: 4:3. Or whoever has a wider one would find people sooner, and no run could be played again on another screen. */
