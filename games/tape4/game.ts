@@ -115,7 +115,7 @@ export default game({
     plan: 'Five things on one trail. Something hears you, comes to your light and must not be looked at: lamp off, step aside, keep low, let it pass. It is seen rarely, and never well',
     art: 'A wood in Maryland, October 1994, by the lamp of a camcorder and by the moon; traced light, and a tape with all its faults', animation: 'Recorded movement, and a hunter that finds its own way from tree to tree',
     audio: 'No music. The wood as the camera hears it, and three voices made on the computer it was built on', online: 'Rounds, ghosts and challenges with friends on 52in1',
-    testing: 'An autopilot that plays it to the end, every challenge in four worlds by it and by people who do nothing or hold one button, and by hand with real keys', research: 'One still of the film, for looking at only',
+    testing: 'An autopilot that plays it to the end and wins every challenge in four worlds, players who do nothing or hold one button, and nine of the twelve challenges by hand with real keys', research: 'One still of the film, for looking at only',
     environment: 'Linux, Chrome, RTX 4070 SUPER', model: 'Anthropic, Claude Opus 5.6', effort: 'max',
     feedback: {
       testing: ['The autopilot won, and the creature had been in the picture for one second of four and a half minutes. Somebody has to ask what was seen, not only who won.'],
