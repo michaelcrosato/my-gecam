@@ -57,5 +57,9 @@
  "vehicles-ways.test.ts": 12,
  "vehicles.test.ts": 33,
  "walk.test.ts": 2,
+ "words-engine.test.ts": 2,
+ "words-lines.test.ts": 4,
+ "words-page.test.ts": 1,
+ "words.test.ts": 1,
  "world.test.ts": 1
 }
