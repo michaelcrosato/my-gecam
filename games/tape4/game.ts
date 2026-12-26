@@ -97,11 +97,11 @@ export default game({
     'Never keep it in the picture. When the wood falls silent, it is near.',
   ],
   words: {
-    brief: 'A found-footage horror game: quiet, dry and frightening, without a single joke. October 1994, a wood in Maryland. The player is Sam, a young man with a camcorder who looks for his friends Nell (a woman) and Owen (a man). Sam only whispers to himself, in short, unfinished sentences. '
+    brief: 'A found-footage horror game: quiet, dry and frightening, without a single joke. October 1994, a wood in Maryland. The player is Sam, a young man with a camcorder who looks for his friends Nell (a woman) and Owen (a man). Sam only whispers to himself, in short, unfinished sentences. If two play, Kim, a young woman, is with him and has a camcorder of her own. '
       + 'Nell and Owen are never met: Nell has left handwritten notes, in a hurry, and Owen has whispered advice onto a tape. "It" is a tall creature that has no name and is never explained; it hears running and comes to light. '
       + "Nell's sentence \"Sam, it's Nell. I'm upstairs. I have the car keys. Please hurry.\" is a recording that lures Sam: it comes over the radio and from a tape in exactly the same words, and he notices that it is the same. The messages to the player are plain orders.",
-    names: ['Sam', 'Nell', 'Owen', 'Elk Hollow', 'Maryland'],
-    notes: { Tape: 'Not a person: the voice comes from a tape that plays by itself', Radio: 'Not a person: the voice comes from a radio that lies on the ground', 'Car radio': 'Not a person: the radio in the dashboard of the car starts by itself', twigs: 'on a map: a clearing full of figures made of twigs', shack: 'on a map: a hut of boards', 'pictures of it': 'under a score: how many pictures of the tape show the creature', metres: 'under a score: how far he has got' },
+    names: ['Sam', 'Kim', 'Nell', 'Owen', 'Elk Hollow', 'Maryland'],
+    notes: { Tape: 'Not a person: the voice comes from a tape that plays by itself', Radio: 'Not a person: the voice comes from a radio that lies on the ground', 'Car radio': 'Not a person: the radio in the dashboard of the car starts by itself', twigs: 'on a map: a clearing full of figures made of twigs', shack: 'on a map: a hut of boards', 'pictures of it': 'under a score: how many pictures of the tape show the creature', metres: 'under a score: how far he has got', 'Kim? Kim!': 'Sam calls her name, afraid: it has caught her', 'Sam? Sam!': 'Kim calls his name, afraid: it has caught him' },
   },
   actions: { nightShot: { type: 'button', pad: null, keys: null, label: 'Night shot' } },    // Hi8 had none before 1998
   choices: { it: ['What follows you', { shy: 'Shy', real: 'As it is', hungry: 'Hungry' }, 'real', { hint: 'How long it waits before it comes, and how fast it is then' }] },
@@ -131,7 +131,7 @@ export default game({
   },
   clips: {
     'beside the fire': { seconds: 12, from: { found: 0, tape: TAPE, battery: 0.9 } },
-    'the figures in the clearing': { seconds: 12.5, from: { found: 2, tape: 480, battery: 0.8 }, args: { at: 'photos' } },     // 52in1's picture of it is taken at 40 %: there the sixth one stands
+    'the figures in the clearing': { seconds: 15, from: { found: 2, tape: 480, battery: 0.8 }, args: { at: 'twigs' } },
     'it goes past': { seconds: 14.5, challenge: 'it-comes' },
     'a light upstairs': { seconds: 11.5, from: { found: 4, tape: 290, battery: 0.8 }, args: { at: 'house' } },
     'the door': { seconds: 10, from: { found: 5, tape: 170, battery: 0.6 }, args: { at: 'door' }, skip: 12.5 },
@@ -272,7 +272,7 @@ export default game({
     g.player.usable(car.object, { label: 'Get in', reach: 2.8, when: () => s.found === 5 && !s.over, use(who) { if (up(g).some((p) => p.position.distanceTo(car.position) > 7)) who.ui.tell(who.n === 1 ? 'Not without Kim' : 'Not without Sam'); else g.run(drive(g, s)); } });
 
     // ---- how it begins
-    if (found === 0) g.run(wake(g, s)); else { calls(g, s); goal(g, GOALS[found]!); if (found >= 2 && g.args.at !== 'photos') g.after(g.demo ? 5 : 14, () => { if (!s.hunt) hunts(g, s); }); if (found === 5) { if (g.args.at === 'door') { s.atHouse = true; room.light(1); g.run(afterKeys(g, s)); } else g.run(outside(g, s)); } if (g.args.at === 'car') s.free = true; }
+    if (found === 0) g.run(wake(g, s)); else { calls(g, s); goal(g, GOALS[found]!); if (found >= 2 && !/twigs|photos/.test(g.args.at ?? '')) g.after(g.demo ? 5 : 14, () => { if (!s.hunt) hunts(g, s); }); if (found === 5) { if (g.args.at === 'door') { s.atHouse = true; room.light(1); g.run(afterKeys(g, s)); } else g.run(outside(g, s)); } if (g.args.at === 'car') s.free = true; }
     g.run(noises(g, s));
     return s;
   },
@@ -479,8 +479,11 @@ const one = (g: any): any => (g.players.length > 1 ? g.rng.pick(up(g)) ?? g.play
 const close = (g: any, at: THREE.Vector3): number => Math.min(...up(g).map((p) => p.position.distanceTo(at)));
 const indoors = (g: any, s: any): boolean => up(g).some((p) => s.house.roomAt(p.position));
 
-/** Alone Sam speaks close to his own microphone; of two each speaks from where he stands, and only as long as he is there. */
-const says = (g: any, n: number, text: string) => { const two = g.players.length > 1, who = g.players[n]; return two && !up(g).includes(who) ? { done: true } : g.sound.speak(text, { voice: n ? 'woman' : 'man_young', name: n ? 'Kim' : 'Sam', must: true, ...(two ? { at: who } : {}) }); };
+/** Alone Sam speaks close to his own microphone; of two each speaks from where he stands, and only as long as he is there. For that he holds his breath: panting he would drown himself out. */
+const says = (g: any, n: number, text: string) => {
+  const two = g.players.length > 1, who = g.players[n]; if (two && !up(g).includes(who)) return { done: true }; who.fear = Math.min(who.fear, 0.25);
+  return g.sound.speak(text, { voice: n ? 'woman' : 'man_young', name: n ? 'Kim' : 'Sam', must: true, ...(two ? { at: who } : {}) });
+};
 const sam = (g: any, text: string) => says(g, 0, text), kim = (g: any, text: string) => (g.players.length > 1 ? says(g, 1, text) : { done: true });
 const behind = (g: any, metres: number, spread = 70, who = g.player): P2 => {
   const a = THREE.MathUtils.degToRad(who.heading + 180 + g.rng.range(-spread, spread)), p = who.position;
@@ -587,10 +590,11 @@ function* echo(g: any, s: any): any {
   yield () => up(g).some((p) => p.position.x > 1 && p.position.z < 24) || s.found > 2 || s.over; if (s.found > 2 || s.over || s.hunt?.state === 'hunts') return;
   g.sound.play('tape_play'); yield 0.9; g.player.fear = Math.max(g.player.fear, 0.6);
   yield g.sound.speak('[whisper] Nell? Owen, are you out there?', { voice: 'man_young', radio: 'phone', name: "Owen's recorder", must: true });
-  yield 0.5; g.sound.play('tape_eject'); yield 1.1; if (!s.over) yield sam(g, "[whisper] That's me.");
+  yield 0.5; g.sound.play('tape_eject', { gain: 0.6 }); yield 1.7; if (!s.over && s.hunt?.state !== 'hunts') yield sam(g, "[whisper] That's me.");
 }
 
 function* afterPhotos(g: any, s: any): any {
+  s.hunt?.leave(60);        // for as long as another one stands in the ring
   yield* sheet(g, s, 'photos');
   goal(g, GOALS[3]!); calls(g, s); yield* sixth(g, s, GATE, sam); if (s.over || s.found > 3) return;
   g.sound.play('whisper_many', { at: [44, -12], gain: 0.7 }); hunts(g, s);
