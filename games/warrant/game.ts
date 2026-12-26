@@ -543,7 +543,7 @@ export default game({
         p.suspect({ complies: 0.95, courage: 0.1, holds: 'phone', hesitates: 1.4 }); g.sound.play('sob', { at: p, gain: 2.4 }); s.house.door('bedroom', 'landing').open(0.1); s.house.door('child', 'landing').open(0.1);
         g.player.warp(on(0.55, -0.6, true), g.rng.pick([0, 180])); s.tip('Listen. {interact} opens doors');
         g.run(function* () { yield () => p.answer === 'complies'; yield 1.6; p.say('It was me. I\'m the one who called.', { mood: 'scared' }); });
-      }, watch(g, s) { const c = s.house.closets.find((x) => x.room === s.cast.at(-1)!.room)!; return +(c.door.isOpen && flat(g.player.position, c.front) < 2.4 && g.player.position.y > 3); },
+      }, watch(g, s) { const c = s.house.closets.find((x) => x.room === s.cast.at(-1)!.room)!; if (s.hurt) return SHOT; return +(c.door.isOpen && flat(g.player.position, c.front) < 2.4 && g.player.position.y > 3); },
       autopilot(g, s, pad) { const c = s.house.closets.find((x) => x.room === s.cast.at(-1)!.room)!; if (pad.walkTo(c.front, { near: 1, run: true }) && pad.lookAt(new THREE.Vector3(c.door.position.x, c.door.position.y + 1.2, c.door.position.z)) && !c.door.isOpen) pad.press('interact'); const p = s.cast.at(-1)!.p; if (p.cuffed) return stepBack(g, pad, p); if (c.door.isOpen && g.time > 5.2 && pad.walkTo(p, { near: 1.2 }) && pad.lookAt(p)) pad.set('interact', true); },
     },
     'light-switch': {
@@ -552,7 +552,7 @@ export default game({
         g.player.warp(on(-1.1, 5.2, true), g.rng.pick([46, 6])); g.player.torch.battery = 0; g.player.torch.on = false; g.player.fear = 0.7; s.mark = new THREE.Vector3(1.21, 3.54, 1.95); s.goal = flat(g.player.position, s.mark);
         s.eddie.position.set(-1.5, 3.54, 3.1); s.cast.find((c) => c.p === s.eddie)!.active = true; s.eddie.stop(); s.eddie.suspect({ complies: 0.99, courage: 0.3 }); g.run(function* () { yield 0.6; s.eddie.goTo(g.player, { speed: 0.55, near: 0.5 }); });
         g.run(function* () { while (!s.house.rooms.bedroom.lamps.some((l) => l.on)) yield 0.05; s.lit = true; s.eddie.act('surrender'); s.eddie.say('Okay! Okay!', { mood: 'scared', loud: true }); });
-      }, watch: (g, s) => (s.lit ? 5 : { score: Math.min(4, Math.max(0, Math.round(s.goal - flat(g.player.position, s.mark!)))), lost: flat(s.eddie.position, g.player.position) < 0.62 }),
+      }, watch: (g, s) => (s.hurt ? SHOT : s.lit ? 5 : { score: Math.min(4, Math.max(0, Math.round(s.goal - flat(g.player.position, s.mark!)))), lost: flat(s.eddie.position, g.player.position) < 0.62 }),
       autopilot(_g, s, pad) { if (pad.walkTo(s.mark!, { near: 0.45 }) && pad.lookAt(new THREE.Vector3(1.21, 4.74, 1.69))) pad.press('interact'); },
     },
     alley: {
@@ -564,13 +564,13 @@ export default game({
           g.sound.play('door_handle', { at: back.position }); yield 0.9; if (s.lit) return; back.locked = false; back.open(0.2); yield 0.25; run = p.goTo([1.3, -16], { run: true, near: 0.6 }); while (!run.done && !s.lit) { (p as any).hurry(2.6); yield 0.1; }
         });
         g.run(function* () { yield () => s.lit; p.stop(); p.suspect({ complies: 1, courage: 0 }); (p as any).mind.gaveUp(); p.act('surrender'); p.say('Okay! Okay! You got me!', { mood: 'scared', loud: true }); });
-      }, watch: (g, s) => { const p = s.cast.at(-1)!.p, gap = flat(p.position, g.player.position); if (gap < 1.15 && Math.abs(p.position.y - g.player.position.y) < 1) s.lit = true; return s.lit ? 4 : { score: Math.min(3.9, Math.max(0, Math.round((s.goal - gap) * 10) / 10)), lost: p.position.z < -14.4 }; },
+      }, watch: (g, s) => { const p = s.cast.at(-1)!.p, gap = flat(p.position, g.player.position); if (gap < 1.15 && Math.abs(p.position.y - g.player.position.y) < 1) s.lit = true; return s.hurt ? SHOT : s.lit ? 4 : { score: Math.min(3.9, Math.max(0, Math.round((s.goal - gap) * 10) / 10)), lost: p.position.z < -14.4 }; },
       autopilot(g, s, pad) { const p = s.cast.at(-1)!.p; if (p.cuffed) return stepBack(g, pad, p); if (pad.walkTo(p, { near: s.lit ? 1.15 : 0.8, run: true }) && s.lit && pad.lookAt(p)) pad.set('interact', true); },
     },
     ruiz: {
       kind: 'moment', seconds: 13, verb: 'reach', goal: 'Ruiz is hit. Get down to him and stop the bleeding', label: 'metres', target: 12, args: { scene: 'room' },
       set(g, s) { s.ruiz.position.copy(s.house.spots.living); s.ruiz.heading = 40; s.ruiz.wound({ where: 'leg' }); g.player.warp(on(0.55, 0.9, true), g.rng.pick([350, 10])); s.goal = 0; s.tip('Hold {interact} beside him'); },
-      watch: (g, s) => { if (s.ruiz.healthy) return 12; s.goal = Math.max(s.goal, Math.min(11, Math.round(11.6 - way(g, s, s.ruiz.position)))); return s.goal; },
+      watch: (g, s) => { if (s.hurt) return SHOT; if (s.ruiz.healthy) return 12; s.goal = Math.max(s.goal, Math.min(11, Math.round(11.6 - way(g, s, s.ruiz.position)))); return s.goal; },
       autopilot(_g, s, pad) { if (pad.walkTo(s.ruiz, { near: 1.5, run: true }) && pad.lookAt(s.ruiz)) pad.set('interact', true); },
     },
     'way-out': {
@@ -586,7 +586,7 @@ export default game({
     },
     'the-caller': {
       kind: 'short', seconds: 90, verb: 'find', goal: 'She hides in the dark house. Follow the crying', label: 'found', target: 1, args: { scene: 'room' },
-      set(g, s) { s.house.power = false; g.player.warp(s.house.spots.landing, 180); s.hides(); }, watch: (_g, s) => +s.cast.find((c) => c.p === s.denise)!.found,
+      set(g, s) { s.house.power = false; g.player.warp(s.house.spots.landing, 180); s.hides(); }, watch: (_g, s) => (s.hurt ? SHOT : +s.cast.find((c) => c.p === s.denise)!.found),
     },
     upstairs: {
       kind: 'medium', verb: 'catch', goal: 'Four people upstairs. Bring in as many as you can', label: 'in cuffs', target: 2, most: true, args: { scene: 'stairs' },
@@ -636,6 +636,8 @@ const stepBack = (g: Game, pad: { vector(name: string, x: number, y: number): vo
 
 /** A place in the house: its floors lie 0.62 and 3.54 metres up. */
 const on = (x: number, z: number, upstairs = false): [number, number, number] => [x, upstairs ? 3.56 : 0.64, z];
+/** Whoever shoots at somebody in one of the small challenges has lost it, whatever he has reached: nobody is caught, found or passed by with a shot. */
+const SHOT = { score: 0, lost: true };
 /** Guns that lie on the floor because their owners were talked out of them. */
 const dropped = (s: { cast: One[] }): number => s.cast.filter((c) => c.armedOnce && !c.p.armed && c.p.answer === 'complies').length;
 /** Metres to walk to a place, worked out five times a second. */
