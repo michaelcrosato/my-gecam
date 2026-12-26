@@ -107,10 +107,10 @@ export function mayHappen(gameDir, items, parts, ground = null) {
   const none = ground ? new Set([...Object.keys(STEP).filter((s) => !ground.has(s)).flatMap((s) => [...STEP[s][0], ...(RUN[s] ? [RUN[s]] : [])]), ...(['grass', 'leaves', 'dirt'].some((s) => ground.has(s)) ? [] : ['crawl_brush', 'twig_snap']), ...(['dirt', 'mud', 'sand', 'grass', 'snow'].some((s) => ground.has(s)) ? [] : ['shovel_dirt']), ...(ground.has('water') ? [] : ['splash'])]) : new Set(), here = ground ? new Set([...ground, 'wood', 'carpet', 'glass', 'concrete'].flatMap((s) => [...(STEP[s]?.[0] ?? []), ...(RUN[s] ? [RUN[s]] : [])])) : new Set();
   return ids.filter((id) => Object.hasOwn(items, id) && (!none.has(id) || here.has(id)));
 }
-/** What nobody asks for where every car only stands there: drivers, the arms on the wheel, tyres and starters. `wanted`: what the game needs for other reasons. */
-export function unmanned(gameDir, items, wanted) {
+/** What nobody asks for where every car only stands there: drivers, the arms on the wheel, tyres and starters, and a siren that the source never switches on. `wanted`: what the game needs for other reasons; `named`: what its source names, for a car takes its drivers out of the library whether one sits in it or not. */
+export function unmanned(gameDir, items, wanted, named = wanted) {
   const text = bare(sources(gameDir).map((f) => fs.readFileSync(f, 'utf8')).join('\n')); if (/\.\s*boards\s*=|\bboards\s*:|\.\s*drive\s*\(|\bdriver\s*:|\.\s*driver\b|(['\"`])traffic\1|\.\s*traffic\b|\.\s*race\s*\(|\.\s*parked\s*=|\bparked\s*:(?!\s*true\b)|\.\s*mount\s*\(|\bsleeves\s*:|\.\s*sleeves\b/.test(text)) return new Set();
-  const all = withNeeds(new Set(wanted), items), cars = [...all].filter((id) => items[id].kind === 'vehicle'), asked = new Set(wanted); return new Set(cars.flatMap((id) => items[id].needs ?? []).filter((id) => (/^(?:arms|driver|rider|tire)_/.test(id) || /^car_(?:start|crash)$/.test(id)) && !asked.has(id)));
+  const all = withNeeds(new Set(wanted), items), cars = [...all].filter((id) => items[id].kind === 'vehicle'), asked = new Set(wanted), told = new Set(named); return new Set(cars.flatMap((id) => items[id].needs ?? []).filter((id) => (/^(?:crew|sleeve)$/.test(items[id]?.kind) ? !told.has(id) : (/^(?:tire_\w+|car_start|car_crash)$/.test(id) || (/^siren_(?:wail|yelp|hilo)$/.test(id) && !/\.\s*siren\b|\bsiren\s*:/.test(text))) && !asked.has(id))));
 }
 export function withNeeds(ids, items) {
   const all = new Set(), todo = [...ids];
