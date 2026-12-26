@@ -33,7 +33,7 @@ describe('the crew', () => {
     const p = await many(2), [a] = p.run.players; p.hold(1, 'move', [-0.9, 0.35]); const share = watch(p, 30); assert.ok(share > 0.97 && a.speed < 0.3, `${(share * 100).toFixed(0)} %, ${a.speed.toFixed(1)} m/s`); const at = a.position.clone(); p.hold(1, 'move', [0, 0]); p.go(0.3); p.hold(1, 'move', [0, 1]); p.go(2); assert.ok(near(a.position, at) > 1.2, `${near(a.position, at).toFixed(1)} m along it`);
   });
   test('one of them sends the crew round: the picture turns at once, and nobody is lost on the way', async () => {
-    const p = await many(2), g = p.run, view = (): number => { const f = V(0, 0, -1).applyQuaternion(g.cam.quaternion); return (Math.atan2(f.x, -f.z) * 180) / Math.PI; }; p.go(2); const from = view(); for (let i = 0; i < 6; i++) { p.look(1, -0.2); p.go(1 / 60); } const soon = wrap(view() - from); assert.ok(soon > 0.8, `at once: ${soon.toFixed(1)}`);
+    const p = await many(2), g = p.run, view = (): number => { const f = V(0, 0, -1).applyQuaternion(g.cam.quaternion); return (Math.atan2(f.x, -f.z) * 180) / Math.PI; }; p.go(2); const from = view(); for (let i = 0; i < 6; i++) { p.look(1, (-0.2 / 3) * g.input.lookScale); p.go(1 / 60); } const soon = wrap(view() - from); assert.ok(soon > 0.8, `at once: ${soon.toFixed(1)}`);
     const share = watch(p, 4); assert.ok(share > 0.97, `${(share * 100).toFixed(1)} %`); assert.ok(Math.abs(wrap(view() - from) - 68.8) < 25, `sent round by 69 degrees, now ${wrap(view() - from).toFixed(0)}`);
   });
   test('looks past walls and finds a place from which it sees both', async () => {

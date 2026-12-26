@@ -16,6 +16,8 @@ import { behead } from './headless.ts';
 import { sleevesOf } from './sleeves.ts';
 
 const RAD = Math.PI / 180;
+/** How much further a mouse sends whoever films than it would turn a head. */
+const SWING = 3;
 /** The shortest turn that comes to the same, -180 to 180, however often it goes round. */
 const around = (d: number) => (((d % 360) + 540) % 360) - 180;
 const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x));
@@ -467,13 +469,14 @@ export class Player implements PlayerPart {
   /** Heading of what he has just used, until he walks on. */
   private turnTo: number | null = null;
   private fromOutside(m: { x: number; y: number }, look: { yaw: number; pitch: number }, dt: number): { x: number; y: number } {
-    const eye = this.g.cam.position, from = Math.atan2(this.position.x - eye.x, -(this.position.z - eye.z)) / RAD, len = Math.min(1, Math.hypot(m.x, m.y)), push = Math.atan2(m.x, m.y) / RAD, holder = (this.g.cam as any).holder as Holder, sends = !!look.yaw && !!holder.orbit && !(this.outside && (this.g.input as any).has('fire'));
-    if (sends) holder.orbit!(-look.yaw, this, (this.g.input as any).device === 'pad' ? 0.5 : undefined);
+    const eye = this.g.cam.position, from = Math.atan2(this.position.x - eye.x, -(this.position.z - eye.z)) / RAD, len = Math.min(1, Math.hypot(m.x, m.y)), push = Math.atan2(m.x, m.y) / RAD, holder = (this.g.cam as any).holder as Holder, i = this.g.input as any, sends = !!look.yaw && !!holder.orbit && !(this.outside && i.has('fire'));
+    // A mouse that turns a head by so much sends a crew round by three times that: nobody aims with it, and half a turn has to fit on a desk. How long the lens is does not count either.
+    const turn = look.yaw * (i.device === 'kbm' ? SWING : 1) / (i.lookScale || 1); if (sends) holder.orbit!(-turn, this, i.device === 'pad' ? 0.5 : undefined);
     // Up is what it is in the picture when he begins to push, and stays that for as long as he pushes the same way: whoever films may walk round him, and he goes straight on. When he pushes
     // another way he has looked at the picture again; but for a moment after a cut he still thinks of the one before. Whoever turns the camera himself steers with it.
     this.uncut = Math.abs(around(from - this.picture)) > 40 ? 0 : this.uncut + dt; this.picture = from; const up = holder.due == null ? from : holder.due / RAD;
     if (this.g.time - this.free > 0.3) this.pushed = null; this.free = this.g.time; // a scene in which he stood still has shown him where he is
-    if (len <= 0.15 || this.pushed === null) { this.view = up; this.pushed = len <= 0.15 ? null : push; } else { if (sends) this.view = around(this.view - look.yaw / RAD); if (Math.abs(around(push - this.pushed)) > 35) { if (this.uncut > 1) this.view = up; this.pushed = push; } }
+    if (len <= 0.15 || this.pushed === null) { this.view = up; this.pushed = len <= 0.15 ? null : push; } else { if (sends) this.view = around(this.view - turn / RAD); if (Math.abs(around(push - this.pushed)) > 35) { if (this.uncut > 1) this.view = up; this.pushed = push; } }
     if (this.outside) { // he pushes a stick to see which one he is, or sets off again after a while
       if ((look.yaw || look.pitch) && !(this.g.input as any).has('fire')) this.sought = this.g.time; this.rested = len > 0.15 ? 0 : this.rested + dt; if (len > 0.15 && this.idle > 5) this.sought = this.g.time; this.idle = this.rested;
       if ((this.g.input as any).has('fire')) return this.aimed(m, look, len, dt);
