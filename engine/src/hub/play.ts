@@ -65,7 +65,7 @@ export class RoundPlay implements Hooks {
   cast(g: GameRun, state: unknown): void { this.world?.begin(g, state); if (this.round.mode === 'ghost' && this.round.players.length > 1) this.ghosts = new Ghosts(g, this.round); }
   /** The world is built and waits for the start: a camcorder on standby, whose picture is live and in which nothing moves. */
   wait(): void { const e = this.s.engine; this.held = e.still; e.still = () => undefined; }
-  private go(): void { if (this.on) return; this.on = true; this.s.input.stays = true; this.s.engine.still = this.held; this.s.screens?.sign?.(null); }
+  private go(): void { if (this.on) return; this.on = true; this.s.input.stays = true; this.s.engine.still = this.held; this.s.screens?.sign?.(null); const hud = (this.s.run as any).made?.get('ui')?.hud; if (hud) hud.known = true; } // the goal has been in the picture since the countdown: how to do it comes at once
 
   /** Steps that are due now: before the start as many as the camera needs to go on recording, then what the hub's clock says. */
   due(was: number, dt: number): number {

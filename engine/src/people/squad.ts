@@ -62,6 +62,8 @@ class Soldier extends Fighter {
   private stalks = false;
   /** Seconds for which he goes on into the house in spite of an enemy in sight, weapon up. */
   private pushes = 0;
+  /** Has an enemy before him. */
+  get busy(): boolean { return this.state === 'fight' || this.state === 'warn'; }
   private sent = new Vector3(1e9, 0, 0); private sentAt = -9; private bound = 0; private empty = 0;
   constructor(p: Person, g: Game, people: People, squad: Team, o: { weapon: string; skill: number; courage: number; warns: boolean }) { super(p, g, people, { against: [], ...o }); this.squad = squad; this.care = 15; this.post.copy(p.position); this.gone.copy(p.position); p.patience = 1; }
 
@@ -290,7 +292,7 @@ export class Team implements Squad {
   // ---------------------------------------------------------------------------------------------- every step
   step(dt: number): void {
     this.clock += dt; this.thought = false; const all = this.soldiers; if (this.leader) this.track(dt);
-    if ((this.thinkIn -= dt) <= 0) { this.thinkIn = 0.25; this.notice(all); this.care(all); this.stragglers(all); }
+    if ((this.thinkIn -= dt) <= 0) { this.thinkIn = 0.25; this.notice(all); this.care(all); this.stragglers(all); this.clearPicture(all, 0.25); }
     if (this.clock - this.turnAt > 4.5) { this.turn = 1 - this.turn; this.turnAt = this.clock; } if (this.leader && (this.leader as any).speed > 0.35) this.makeWay(all, this.leader, this.here); if (this.people.players.length > 1) for (const p of this.people.players) if (p !== this.leader && p.speed > 0.35 && !p.vehicle) this.makeWay(all, p, p.position); // nobody who plays is held up by them
     const o = this.order; if (!all.length) o.done = true; // nobody is left standing: whoever waits for them goes on
     if (o.kind === 'follow') { if (this.leader && !(this.leader as any).vehicle) all.forEach((s, i) => { if (s.p === this.leader) { s.post.copy(s.p.position); s.arrived = true; s.leash = 40; return; } const t = (this.slotIn.get(s.p) ?? i * 0.07) - dt; this.slotIn.set(s.p, t > 0 ? t : 0.3); if (t <= 0) this.slot(i, s); }); }
@@ -344,6 +346,23 @@ export class Team implements Squad {
       const gx = s.post.x - p.position.x, gz = s.post.z - p.position.z, side = (gx * gx + gz * gz > 1 ? gx * -vz + gz * vx : dx * -vz + dz * vx) >= 0 ? 1 : -1, // to the side he wants to go to anyway
         free = (x: number, z: number, m: number) => [0.4, 0.9].every((h) => !W.ray(b.set(p.position.x, p.position.y + h, p.position.z), c.set(x, 0, z), m, { people: false }));
       if (free(-vz * side, vx * side, 0.75)) p.nudge(-vz * side * 1.8, vx * side * 1.8, 0.45); else if (free(vz * side, -vx * side, 0.95)) p.nudge(vz * side * 1.9, -vx * side * 1.9, 0.6); else if (free(vx, vz, 0.8)) p.nudge(vx * (v + 0.5), vz * (v + 0.5), 0.35);
+    }
+  }
+  /** Seconds for which one of them has stood close before the eyes of whoever plays. */
+  private readonly shows = new Map<Soldier, number>();
+  /**
+   * In a small room somebody who stands a step before the lens is all there is to be seen. Whoever finds himself there and has nothing to do gives the picture free after a moment: to the side on
+   * which he is already, or to the other, or back until all of him fits into it.
+   */
+  private clearPicture(all: Soldier[], dt: number): void {
+    const W = this.g.world; for (const s of all) {
+      const p = s.p; let near: { dx: number; dz: number; fx: number; fz: number } | null = null; if (!p.nudged && !p.tending && !p.riding && !p.leads && p !== this.leader && !s.busy) for (const q of this.people.players) {
+        if (q.vehicle || q.alive === false || q.out || q.person === p) continue; const dx = p.position.x - q.position.x, dz = p.position.z - q.position.z, d = Math.hypot(dx, dz); if (d > 1.7 || d < 0.05 || Math.abs(p.position.y - q.position.y) > 1.2) continue;
+        const h = ((q.heading ?? 0) * Math.PI) / 180, fx = Math.sin(h), fz = -Math.cos(h); if ((dx * fx + dz * fz) / d > 0.8 && W.sees(b.set(q.position.x, q.position.y + 1.3, q.position.z), c.set(p.position.x, p.position.y + 1.2, p.position.z))) near = { dx, dz, fx, fz };
+      }
+      const shown = near ? (this.shows.get(s) ?? 0) + dt : 0; this.shows.set(s, shown); if (!near || shown < 0.5) continue;
+      const { dx, dz, fx, fz } = near, side = dx * -fz + dz * fx >= 0 ? 1 : -1, free = (x: number, z: number, m: number): boolean => [0.4, 0.9].every((h) => !W.ray(b.set(p.position.x, p.position.y + h, p.position.z), c.set(x, 0, z), m, { people: false })) && Math.abs(W.ground(p.position.x + x * m, p.position.z + z * m, p.position.y + 0.5).y - p.position.y) < 0.3;
+      for (const [x, z, m, v, t] of [[-fz * side - fx * 0.35, fx * side - fz * 0.35, 1.1, 1.7, 0.65], [fz * side - fx * 0.35, -fx * side - fz * 0.35, 1.3, 1.8, 0.75], [fx, fz, 0.9, 1.4, 0.6]]) { const l = Math.hypot(x!, z!); if (!free(x! / l, z! / l, m!)) continue; p.nudge((x! / l) * v!, (z! / l) * v!, t!); this.shows.set(s, -1.2); break; }
     }
   }
   /** Everybody towards the enemy next to him, as near as his weapon wants; and right up to where he was seen last when nobody sees him. */

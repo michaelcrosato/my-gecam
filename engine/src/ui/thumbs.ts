@@ -118,7 +118,7 @@ export class Thumbs {
   private help(dt: number, g: Game, foes: (() => readonly Person[]) | null): void {
     const i = this.input, s = i.settings, made = (g as any).made as Map<string, any> | undefined, player = made?.get('player');
     if (i.device !== 'touch' || i.mode === 'ui') { if (this.helping) this.letGo(); return; }
-    this.helping = true;
+    this.helping = true; this.touch.el.classList.toggle('still', !!player?.frozen); // a scene is there to be looked at: what does nothing now is out of the way, pause and what can be used stay
     if (this.genre === 'drive' && s.touchAutoThrottle && !this.plan.buttons.some((b) => b.action === 'throttle')) {
       const car = player?.vehicle;
       i.touch.set('throttle', autoThrottle({ speed: car?.speed ?? 0, brake: i.value('brake'), handbrake: 'handbrake' in this.actions && i.held('handbrake') }));

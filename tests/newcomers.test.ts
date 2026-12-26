@@ -29,6 +29,21 @@ describe('whoever comes while the game runs', { timeout: 1200000 }, () => {
       for (const [name, before, after] of r.seen.slice(0, 3)) { assert.equal(before, 0, `${name} was in the picture already`); assert.ok(after > 100, `${name}: ${after} pixels in the first picture`); } // glass is drawn after the light
     } finally { await s.close(); }
   });
+  test('a car that is put before the lens has a body in the third picture (in the first it is tiny, so that nothing smears): nobody waits for one that was in the world from the start, and one that was not is worth waiting for', async () => {
+    const s = await Stage.open(path.join(ROOT, 'tests/labs/cars/ride'), { gpu, width: 640, height: 480 }); try {
+      await s.page.evalWith({ timeout: 60000 }, () => { (globalThis as any).gecam.session.args = { kmh: '0', far: 'yes' }; }); await s.call('begin', false, 1); await s.call('advance', 0.3, soft ? 0.1 : 0.3); await s.page.evalWith({ timeout: 60000 }, WATCH);
+      const r: { gt: number; spot: string[]; taxi: number } = await s.page.evalWith({ timeout: 600000 }, async () => {
+        const w = globalThis as any, S = w.gecam.session, g = S.run, e = S.engine, d = e.gpu.device;
+        /** Dots of the picture on which a car of this kind is, in full or simple. */
+        const pixels = async (id: string): Promise<number> => {
+          for (let i = 0; i < 3; i++) { S.step(); await e.draw(); } await d.queue.onSubmittedWorkDone(); const t = e.renderer.backend.get(e.view.gbuffer.id).texture, row = Math.ceil((t.width * 4) / 256) * 256, b = d.createBuffer({ size: row * t.height, usage: 9 }), k = d.createCommandEncoder(); k.copyTextureToBuffer({ texture: t }, { buffer: b, bytesPerRow: row }, [t.width, t.height]); d.queue.submit([k.finish()]); await b.mapAsync(1);
+          const rows = new Set<number>(); g.scene.traverseVisible((o: any) => { if (!o.isMesh) return; let p = o; while (p && p.name !== id && p.name !== `far ${id}`) p = p.parent; if (p) for (const m of [o.material].flat()) if (m.userData.gid !== undefined) rows.add(m.userData.gid); }); let n = 0; for (const v of new Uint32Array(b.getMappedRange())) if (rows.has(v >>> 20)) n++; return n;
+        };
+        const gt = [...g.vehicles.all].find((c: any) => c.id === 'gt_jp'); gt.place([0, -14], 0); const first = await pixels('gt_jp'), spot = [...w.spot]; gt.place([0, 3000], 0); g.vehicles.add('taxi_us', { at: [0, -14], parked: true }); return { gt: first, spot, taxi: await pixels('taxi_us') };
+      });
+      assert.ok(r.gt > 1500, `the car from the start: ${r.gt} dots`); assert.deepEqual(r.spot, [], 'built while everybody waited'); assert.ok(r.taxi > 1500, `the one that came later: ${r.taxi} dots`);
+    } finally { await s.close(); }
+  });
   // The creature of TAPE 4 comes 28 seconds after the beginning, hidden, and shows itself at 31. In WANGAN every kind of car gets its full model when one of them is near for the first time.
   for (const game of ['tape4', 'wangan']) test(`a minute of ${game}, played by its autopilot: nobody ever waits for the card`, { skip: soft && 'hundreds of pictures: only with a graphics card' }, async () => {
     const s = await Stage.open(path.join(ROOT, 'games', game), { width: 960, height: 540, whole: true }); try {

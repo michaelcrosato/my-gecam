@@ -53,6 +53,9 @@ export default game({
 
 Engine parts the game neither names nor touches are left out (`bundle.mjs`); those that others reach for by themselves always stay. `./gecam test`
 then plays the packed file itself with the seeds of its title screen, so a missing piece shows there and not at a player's.
+What nobody can come to stays out: steps for ground that a world which is the same in every run does not have, drivers, tyres and sirens of cars that only stand there, a camcorder for ghosts where
+nobody films. The test runs say what was used and the source what could be (`mayHappen`, `unmanned` in `tools/lib/library.mjs`). `peopleDetail` joins neighbouring blobs of people
+(`fewer` in `people/levels.ts`).
 
 ## How a game starts
 
@@ -82,6 +85,8 @@ hear and answer. Who adds something that takes long should know:
 - Shaders are built before the first picture for all there is, seen or not, hidden people included (`Engine.warmUp`). Whatever comes into a world that runs already is met right after the next
   picture (`Engine.welcome`): behind the lens, in the next room or hidden, it is made ready beside the game, and nobody waits when it is seen. What is new and has to be seen at once is the one
   case left; whoever has a stand-in for it, as the simple model of a car, shows that until `engine.expect(object)` is done.
+  The stand-in itself has to be there: every kind of car in a world has its simple model from the start, and the full models of those a game has placed itself are made beside the first seconds. What is closer
+  than 120 m and has neither is built on the spot. Tools that step by hand wait for `engine.idle()` after a picture, or theirs would show what a player never sees.
 - Things may be handed over before their pictures are there (`Assets.owe`). A world can be built from them; whoever needs the pixels themselves asks `pictured(texture)`.
 - What a part does once, before its first step, goes into `once()`, a generator: it is run in slices, at the turn it has in every other step, and where it yields a promise it waits for that. Also in a
   game that opens with a letter and stands still from the beginning: the place stands behind the paper.

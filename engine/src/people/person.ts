@@ -16,6 +16,7 @@ import { Body, clamp, ease, type Held, type Layer, UPPER } from './body.ts';
 import { Checked, degrees, guard, reserve, toward } from './checked.ts';
 import type { Clip } from './clips.ts';
 import { mouthOf } from './face.ts';
+import { Handover } from './handover.ts';
 import type { People } from './index.ts';
 import { Interview } from './interview.ts';
 import { Limp } from './limp.ts';
@@ -349,6 +350,20 @@ export class Person implements Contract {
     let grip = unit(at('grip')); let size: Vector3 | undefined; if (!grip && kind === 'carry' && BOXY.test(o.name) && !this.body.held[hand === 'right' ? 'left' : 'right']) { const b = boxOf(o, hand); if (b) { ({ grip, size } = b); kind = 'box'; } } if (!grip && kind === 'carry') { grip = handle(o); if (!grip) kind = 'flat'; } // no grip of its own: hangs from the fingers by the middle of its top; flat things lie in the hand
     this.body.hold(hand, { object: o, kind, hand, grip: grip ?? (foot ? new Matrix4().makeTranslation(foot) : new Matrix4()), grip2: unit(at('grip2')), size } satisfies Held);
   }
+  /**
+   * Hands something over: what he holds, or `item`, which he takes from beside him. The other one stretches a hand as well, and has it from then on: `yield june.handTo(walt)`.
+   * Stand within a step of each other, or at the window of a car or an aircraft. Whoever sits at controls takes it with the hand that is nearer and lays it in his lap; there it is gone, and yours.
+   * Done when it has changed hands.
+   */
+  handTo(to: Contract, item?: string | Object3D): Done {
+    if (!(to instanceof Person) || to === this) fail('person.handTo', 'that is nobody to give something to', "pass another person: june.handTo(walt), or june.handTo(walt, 'bread').");
+    this.free('handTo'); to.free('handTo'); this.handing?.stop(); if (!this.able || !to.able) return FINISHED; return (this.handing = new Handover(this.g, this, to, item));
+  }
+  private handing: Handover | null = null;
+  /** A hand goes to a place, as far as the arm is long, with what it holds, and stays there until it is told null: to hold a lamp up, to touch a wall. */
+  reach(what: Target | Place | null, hand: 'right' | 'left' = 'right'): void {
+    choose('person.reach', 'hand', hand, { left: 1, right: 1 }); if (what === null || !this.able) { this.body.out[hand] = null; return; } this.free('reach'); this.body.out[hand] = this.spot(what, 'person.reach')().clone();
+  }
   /** What is in a hand. A thing of the library that was named for it has its origin in its middle there, so that what is added to it sits on it. */
   holding(hand: 'right' | 'left' = 'right'): Object3D | null { return this.body.held[hand]?.object ?? null; }
   aimAt(what: Target | Place | null): void { this.aiming = what === null || this.hurting ? null : isPlace(what) ? (Array.isArray(what) ? this.g.world.point(what) : (what as Vector3)) : what; if (this.aiming && this.child && !this.mic) this.refuse('aimAt'); }
@@ -583,6 +598,8 @@ export class Person implements Contract {
   }
   /** Did the game give him a name? Else captions call him what a stranger would. */
   introduced = false;
+  /** By what word his looks were drawn, and whether he wears what he was photographed in: for somebody who takes his place (`like`). @internal */
+  sown = ''; original = true;
   get called(): string { return this.introduced ? this.name : /^(police|guard|officer)/.test(this.id) ? 'Officer' : /^(soldier|fighter|marine)/.test(this.id) ? 'Soldier' : /^girl/.test(this.id) || (this.child && this.body.proto.sex === 'f') ? 'Girl' : /^boy/.test(this.id) || this.child ? 'Boy' : this.body.proto.sex === 'f' ? 'Woman' : 'Man'; }
   /** Is pushed this far along the ground, or as far as there is room; says how far. Busy hands and feet stay where they are. */
   shift(x: number, z: number, far: number): number {
@@ -758,6 +775,7 @@ export class Person implements Contract {
     if (this.leans && ((this.leans.left -= dt) <= 0 || this.strides > 0.2 || this.trip || this.seat || this.minded || this.aiming || this.hurting || (this.deed && !ABOUT.test(this.deed.name) && !RISES.test(this.deed.name)))) this.upright();
     if (this.leans && !this.slide && (this.leans.feels -= dt) < 0) { this.leans.feels = 0.5; if (!this.held()) this.upright(); }
     if (this.reloadLeft > 0) { this.reloadLeft -= dt; this.body.reload = 1 - this.reloadLeft / this.reloadFor; if (this.reloadLeft <= 0) { this.body.reload = -1; this.reloading?.end(); this.reloading = null; } }
+    if (this.handing && !this.handing.step(dt)) this.handing = null;
     if (this.pointing) { const q = this.pointing; if (this.g.time >= q.until) { q.task.end(); this.pointing = null; this.body.point = null; } else { this.pointed.copy(q.at()); if (q.high) this.pointed.y += 1.2; this.body.point = this.pointed; } }
     for (const d of [this.deed, this.over]) {
       if (!d) continue;
@@ -831,6 +849,8 @@ export class Person implements Contract {
     if (!moving && this.grounded) { if ((this.groundCheck -= dt) > 0) return; this.groundCheck = 0.8; const f = this.g.world.ground(p.x, p.z, p.y + 0.4); this.surface = f.surface; if (f.y > p.y - 0.25) return; }
     if (this.trip && !(this.trip.back > 0) && !this.nudged && this.grounded && this.onWay(dt)) { this.level.copy(p); return; }
     v.y = this.grounded && !moving ? -1 : v.y - 9.81 * dt; const x0 = p.x, y0 = p.y, z0 = p.z, r = this.g.world.walk(this.body_, dt);
+    // Between the swing of a door and a wall there may be less room than he needs: whatever pushes him, he stays on this side of the wall.
+    const gx = p.x - x0, gz = p.z - z0, far = Math.hypot(gx, gz); if (far > 1e-4) { const h = this.g.world.ray(tmp.set(x0, y0 + 0.9, z0), tmp2.set(gx / far, 0, gz / far), far, { people: false, vehicles: false }); if (h && !(this.g.world as unknown as { back: boolean }).back /* into it: whoever has cut the corner of one may leave it */ && !(h.object as { userData?: { door?: unknown } } | null)?.userData?.door) { p.x = x0; p.z = z0; v.x = v.z = 0; } }
     if (r.grounded && p.y < y0 - 1e-4) { const f = this.g.world.ground(p.x, p.z, y0 + 0.3); if (!f.none && f.y > p.y && f.y < y0 + 0.05) p.y = f.y; } // wedged between two walls nobody sinks into the floor
     const L = this.level, rise = p.y - L.y, gone = Math.hypot(p.x - L.x, p.z - L.z);
     if ((this.trip && !this.nudged) || rise < 0.6 * gone + 0.02 || rise > 1 || gone > 1) L.copy(p); else if (rise > 0.2 + 0.6 * gone) { p.set(x0, y0, z0); v.x = v.z = 0; } // steps aside, up a kerb or a slope too, but not up on the furniture
@@ -847,7 +867,7 @@ export class Person implements Contract {
   }
   private edgeIn = 0;
   private groundCheck = 0; private firm = new Vector3(); private stood = false;
-  private wayFrom = new Vector3(); private wayTo = new Vector3(); private lookAhead = 0; private blocked = 0; private floorY = 0; private floorIn = 0;
+  private wayFrom = new Vector3(); private wayTo = new Vector3(); private lookAhead = 0; private blocked = 0; private floorY = 0; private floorIn = 0; /** When he last went by his way, and not as a body among things. */ private wayAt = -9;
   /** A planned way has room for a body everywhere, so it is followed exactly; pushing against furniture is only for those who left it. */
   private onWay(dt: number): boolean {
     const n = this.trip!.way[0], p = this.position, v = this.velocity, w = this.g.world; if (!n) return false;
@@ -857,7 +877,7 @@ export class Person implements Contract {
     if (!over && (this.lookAhead -= dt) <= 0) { // doors and cars that were not there a moment ago, along the way and not straight ahead
       this.lookAhead = 0.2; let left = 0.35 + this.speed * 0.2, a = p; for (const q of this.trip!.way) { tmp2.subVectors(q, a); const l = tmp2.length(); if (l > 0.01 && w.ray(tmp.set(a.x, a.y + 0.75, a.z), tmp2.divideScalar(l), Math.min(l, left), { people: false })) { this.blocked = 0.8; this.trip!.replan = Math.min(this.trip!.replan, 0.3); return false; } if ((left -= l) <= 0) break; a = q; }
     }
-    p.x += v.x * dt; p.z += v.z * dt; v.y = 0;
+    p.x += v.x * dt; p.z += v.z * dt; v.y = 0; if (this.g.time - this.wayAt > dt * 1.5) this.floorIn = 0; this.wayAt = this.g.time; // the floor he knew when he last went by the way may be the one at the foot of the stairs
     if ((this.floorIn -= dt) <= 0) { const f = w.ground(p.x + v.x * 0.06, p.z + v.z * 0.06, p.y + 0.45); if (f.y < p.y - 0.7) { this.blocked = 1; return false; } this.floorIn = f.normal.y > 0.999 && Math.abs(f.y - p.y) < 0.01 ? 0.05 : 0; this.floorY = f.y; this.surface = f.surface; }
     p.y += clamp(this.floorY - p.y, -dt * 3.2, dt * 2.6); return true;
   }

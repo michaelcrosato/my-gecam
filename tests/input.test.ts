@@ -326,3 +326,12 @@ test('the mouse goes back when the game stops wanting it before the browser has 
   m.want(false); m.want(true); await new Promise((r) => setTimeout(r)); doc.exitPointerLock(); await picture(); assert.ok(lost.length > 1, 'also when that was before anybody knew that it was there');
   m.want(false); m.want(true); await picture(); const n = lost.length; m.want(false); m.want(true); await picture(); await picture(); assert.deepEqual([m.captured, lost.length], [true, n], 'a question that is gone at once is no Esc: the mouse comes back by itself');
 });
+
+test('the first key does what a click does: in a round that begins by itself nobody is asked to click', async () => {
+  const page = (allowed: () => boolean) => {
+    const doc: any = new EventTarget(), asked = { times: 0 }, el: any = { requestPointerLock: async () => { asked.times++; if (!allowed()) throw new DOMException('no gesture yet', 'NotAllowedError'); doc.pointerLockElement = el; doc.dispatchEvent(new Event('pointerlockchange')); } }; doc.pointerLockElement = null; doc.exitPointerLock = () => { doc.pointerLockElement = null; doc.dispatchEvent(new Event('pointerlockchange')); };
+    const m = new MouseCapture(doc, new AbortController().signal, () => {}); m.attach(el); return { m, asked, wait: () => new Promise((r) => setTimeout(r)) };
+  };
+  let touched = false; const a = page(() => touched); a.m.want(true); await a.wait(); assert.equal(a.m.needsClick, true, 'nobody has touched anything yet'); touched = true; a.m.key(); await a.wait(); assert.deepEqual([a.m.captured, a.m.needsClick], [true, false]); const n = a.asked.times; a.m.key(); assert.equal(a.asked.times, n, 'who has the mouse does not ask for it');
+  const b = page(() => false); b.m.want(true); await b.wait(); for (let i = 0; i < 9; i++) { b.m.key(); await b.wait(); } assert.equal(b.asked.times, 4, 'a page that never hands it over is not asked at every key'); const c = page(() => true); c.m.key(); await c.wait(); assert.equal(c.asked.times, 0, 'in a menu keys are keys');
+});

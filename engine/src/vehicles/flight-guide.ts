@@ -30,7 +30,7 @@ export class Guide implements Guidance {
   private strip!: Strip; private gate = 1300; private path: readonly { x: number; z: number }[] = []; private at = 0; private planned = 0; private beside = 0; private orbit = 0;
   /** On the way in: from now on along the line of the strip. `final` is the part of it on which one also points that way. */
   private line = false;
-  private flew = false; private hill = 0; private lacks = 0; private look = 0; private word: Word | null = null; private since = 0; private said = 9; private away = 0;
+  private flew = false; private hill = 0; private lacks = 0; private look = 0; private falls = 0; private word: Word | null = null; private since = 0; private said = 9; private away = 0;
   constructor(a: Flown, route: Route, rotary: boolean) { this.a = a; this.route = route; this.rotary = rotary; this.middle = route.at(route.length / 2).point.clone(); this.pick(); this.step(0); }
 
   private get size(): number { return Math.max(0.9, this.a.spec.speeds.approach / 33); }
@@ -89,10 +89,12 @@ export class Guide implements Guidance {
       else { const l = Math.hypot(x - p.x, z - p.z) || 1; for (const q of [250, 500, 800, 1100]) if (q * k < l + 200) this.hill = Math.max(this.hill, a.land(p.x + ((x - p.x) * q * k) / l, p.z + ((z - p.z) * q * k) / l) + 45 - p.y - q * k * 0.05); }
     }
     if (!air) return null;
-    if (!this.final) return n.height < 25 ? null : this.hill > 0 || (this.lacks > 0.03 && n.sink > -2.5) ? 'climb' : n.cas > S.approach * (this.beside || this.line ? 1.55 : 1.75) && d < 1800 * k && this.path.length < 2 ? 'fast' : null; // a turn at that speed is too wide
+    if (!this.final) { this.falls = 0; return n.height < 25 ? null : this.hill > 0 || (this.lacks > 0.03 && n.sink > -2.5) ? 'climb' : n.cas > S.approach * (this.beside || this.line ? 1.55 : 1.75) && d < 1800 * k && this.path.length < 2 ? 'fast' : null; } // a turn at that speed is too wide
     if (out < 100 * k) return null; const down = Math.atan2(this.above, this.left + 80) / RAD, path = Math.atan2(n.sink, Math.max(10, n.ground)) / RAD;
     // Far out it is no harm to come in level: the way down begins later.
     if (this.left > 130 * k && (this.hill > 0 || (this.left < 1000 * k ? down < 2.2 && !(out < 300 * k && this.above > 12) : this.above < 25 * k)) && path > -0.3) return 'low';
+    // Coming down much steeper than the strip lies she ends short of it, as in the falling air before a shelf: that is said while there is height left to do something about it.
+    this.falls += (path - this.falls) * Math.min(1, dt / 1.5); if (this.left > 260 * k && this.left < 1000 * k && down < 8 && Math.min(path, this.falls) > down + 3.5 && n.cas < S.approach * 1.3) return 'low';
     return down > 9.5 && path < down ? 'high' : this.left < 1000 * k && n.cas > S.approach * 1.5 ? 'fast' : down > 6.2 && path < down - 1.5 ? 'high' : null;
   }
 }

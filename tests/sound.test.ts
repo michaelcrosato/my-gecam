@@ -24,7 +24,7 @@ import { createStudioCore, LAYOUT } from '../engine/src/sound/studio-core.ts';
 import { Surroundings, Ways } from '../engine/src/sound/surroundings.ts';
 import { NOTICED, studioSource } from '../engine/src/sound/tape.ts';
 import { World } from '../engine/src/world/index.ts';
-import { loadIndex, mayHappen } from '../tools/lib/library.mjs';
+import { loadIndex, mayHappen, unmanned } from '../tools/lib/library.mjs';
 import { speakers } from '../tools/lib/speakers.mjs';
 import { clean, unheard, wav, whisper } from '../tools/lib/voices.mjs';
 
@@ -177,6 +177,18 @@ describe('g.sound', () => {
     const [still, start, middle, after] = tape((p) => p.stop(0.7)); assert.ok(start > still * 5, `heard: ${start} against ${still}`); assert.ok(middle < start * 0.75 && middle > still * 1.5, `fades: ${middle}`); assert.ok(after < still * 2, `and is gone: ${after}`);
     const [quiet, none] = tape((p) => p.stop()); assert.ok(none < quiet * 1.5, `silent at once: ${none} against ${quiet}`); const far = tape((p) => p.stop(0.7), -60); assert.ok(far[2] > far[0] * 2, `also when it is still on its way: ${far}`); const { s, run } = make(), p = s.play('hum', { at: [0, -2], loop: true }); p.stop(0.7); run(0.1); assert.equal(p.done, true);
   });
+  test('a car hears itself come back from what is close: a wall on one side, a lorry it goes past, nothing on open road', () => {
+    const { g, s } = make(), of = (id: string, x: number, z: number, speed: number, half: number[]) => ({ id, position: V(x, 0, z), heading: 0, speed, half, object: new THREE.Object3D() }), car = of('coupe_jp', 0, 0, 62, [0.85, 0.65, 2.2]), lorry = of('truck_jp', -2.9, 40, 22, [1.1, 1.5, 3]);
+    g.made = new Map([['vehicles', { all: [car, lorry] }]]); const side = (): [number, number] => { for (let i = 0; i < 40; i++) (s as any).thrown(car, 1 / 60); return [...(s as any).near] as [number, number]; }; (s as any).ear.set(0, 1.1, 0);
+    assert.deepEqual(side().map((x) => x < 0.02), [true, true], 'open road'); lorry.position.z = 1; const [left, right] = side(); assert.ok(left > 0.6 && right < 0.02, `beside the lorry ${left}, ${right}`); lorry.speed = 61; assert.ok(side()[0] < left * 0.4, 'one that drives along does not hiss'); lorry.position.z = 30;
+    const wall = new THREE.Mesh(new THREE.BoxGeometry(0.3, 4, 60), new THREE.MeshStandardMaterial()); wall.position.set(2.4, 1, 0); g.world.add(wall, { surface: 'concrete' }); const [l, r] = side(); assert.ok(r > 0.15 && l < 0.02, `beside the wall ${l}, ${r}`);
+  });
+  test('right behind another car there is less wind to hear', () => {
+    const blows = (draft: number): number => { const { g, s, run } = make(), car = { id: 'coupe_jp', position: V(0, 0, 0), heading: 0, speed: 62, draft, half: [0.85, 0.65, 2.2], object: new THREE.Object3D() }; g.cam.position = V(0, 1.1, 0); g.made = new Map([['vehicles', { all: [car] }]]); s.listen(); run(0.5); const f = new Float32Array(400), n = (s as any).engines(1 / 60, f, 0); assert.equal(n, 1, 'tyres and wind'); return f[3]!; };
+    const heard = (air: number): number => { const e = createEngineCore(SR, ENGINES.roadInside, 3), one = new Float32Array(SR), two = new Float32Array(SR); e.jump({ speed: 62, load: 0.25, air }); e.process(one, two, { speed: 62, load: 0.25, air }); return dB(rms(one.map((x, i) => x + two[i]!), 9000, SR)); };
+    assert.equal(blows(0) + 0, 0); assert.ok(blows(1) < -15, `${blows(1)} m/s`); const free = heard(blows(0)), behind = heard(blows(0.7)); assert.ok(behind < free - 1.5 && behind > free - 9, `${free.toFixed(1)} dB in the open, ${behind.toFixed(1)} dB behind somebody`);
+  });
+  test('a line that is cut off is not written to its end', () => { const { g, s, run } = make(), cut: string[] = []; g.ui.unsaid = (t: string) => cut.push(t); const a = s.speak('Camera is running. Flash your lights.', { voice: 'man', radio: true }); run(0.3); assert.deepEqual(g.said, ['Camera is running. Flash your lights.']); a.stop(); assert.deepEqual(cut, g.said); const b = s.speak('Good.', { voice: 'man', radio: true }); run(b.seconds + 1); b.stop(); assert.equal(cut.length, 1, 'what has been said to the end stays as long as it takes to read'); });
   test('nearer is louder, and the same run gives the same loudness', () => { const at = (z: number) => { const { s, run } = make(); s.play('hum', { at: [0, z], loop: true }); run(1); return s.level2; }; near(at(-4) - at(-16), 12, 1.5, 'four times as far'); assert.equal(at(-7), at(-7)); });
   test('on a divided screen a sound is heard by the microphone it is nearest to: as loud as for whoever stands there alone, and on that side', () => {
     const at = (x: number, z: number, second: boolean) => {
@@ -330,6 +342,17 @@ describe('g.sound', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gecam-hands-')), carries = (text: string) => { fs.writeFileSync(path.join(dir, 'game.ts'), text); return mayHappen(dir, items, new Set()); };
     assert.deepEqual(carries("g.player.usable(box, { label: 'Search', hold: 1.4, use }); g.player.usable(cold, { label: `Open the ${name}`, use }); const name = 'fridge';"), ['fridge_open', 'rummage', 'cloth_move']); assert.deepEqual(carries("ray.say('Search the drawer, close the window, I will take the pills and open the fridge.');"), []);
     assert.deepEqual(handled("say('Whatever you do, do not open that drawer or the fridge tonight.')"), [], 'long ones are talk');
+  });
+  test('a world that is the same in every run carries the steps for the ground it has, and no snow', () => {
+    const items = loadIndex(), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gecam-ground-')), carries = (ground: Set<string> | null) => { fs.writeFileSync(path.join(dir, 'game.ts'), 'g.player.walk({ at: [0, 0] });'); return new Set(mayHappen(dir, items, new Set(['people']), ground)); }, all = carries(null), house = carries(new Set(['tile', 'asphalt', 'wood']));
+    for (const id of ['step_snow', 'step_mud', 'step_sand', 'step_gravel', 'step_gravel_run', 'step_leaves', 'step_forest', 'step_water', 'crawl_brush', 'twig_snap', 'shovel_dirt', 'splash']) assert.ok(all.has(id) && !house.has(id), id);
+    for (const id of ['step_wood', 'step_wood_hollow', 'step_tile', 'step_concrete', 'step_concrete_run', 'step_carpet', 'step_glass', 'body_fall', 'impact_thud', 'glass_break']) assert.ok(house.has(id), id); // what lies about, breaks or falls is heard in every house
+    const yard = carries(new Set(['grass'])); assert.ok(yard.has('step_grass') && yard.has('twig_snap') && yard.has('shovel_dirt') && !yard.has('step_snow') && !yard.has('splash'));
+  });
+  test('where every car only stands there nobody carries drivers, tyres and starters along', () => {
+    const items = loadIndex(), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gecam-parked-')), left = (source: string, ...more: string[]) => { fs.writeFileSync(path.join(dir, 'game.ts'), source); return unmanned(dir, items, ['sedan_us', 'police_us', ...more, 'driver_suit', 'arms_suit'], more) as Set<string>; }, stands = "g.vehicles.add('sedan_us', { at: [0, 0], parked: true }); /* nobody is the driver here */ g.ui.tell('The boards creak. Traffic: none.'); ";
+    assert.ok(!left(stands, 'driver_suit').has('driver_suit')); const out = left(stands, 'tire_skid'); for (const id of ['arms_suit', 'arms_police', 'driver_suit', 'driver_police', 'tire_squeal', 'car_start', 'car_crash']) assert.ok(out.has(id), id); for (const id of ['tire_skid', 'car_horn', 'glass_break', 'sedan_us']) assert.ok(!out.has(id), id); assert.ok(out.has('siren_wail') && !left(`${stands} cruiser.siren = true;`).has('siren_wail'));
+    for (const more of ['g.player.drive(car);', 'g.player.boards = [car];', "g.vehicles.add('sedan_us', { driver: 'traffic' });", 'car.parked = false;', "car.mount('dash');"]) assert.equal(left(stands + more).size, 0, more);
   });
   test('hands are heard: rummaging while the button is held, a drawer when it is used, nothing where the game plays its own', () => {
     const sound = (id: string, long: number) => ({ id, kind: 'sound', data: { spl: 60, pa: 0.1, takes: [[0, long], [0.1, long]] } });

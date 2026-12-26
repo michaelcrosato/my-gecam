@@ -11,7 +11,7 @@ Japan `sedan_jp` `coupe_jp` 230 km/h `gt_jp` 250, four-wheel drive `fastback_jp`
 racing `touring_car` `stock_car` | `motorcycle` `jeep_army` `carrier_army` (tracks) | wrecks `wreck_crashed` `wreck_burnt` `wreck_rusty` `wreck_jp`; any id becomes one with `wear: 'rusty' | 'burnt' | 'crashed'`.
 
 **add** options: `at`, `facing` (heading or place), `color` '#rrggbb' or a name (else what was common then), `name` for lists and captions, `plate`, `dirt` 0..1,
-`cabin` the colour of its dashboard, doors and seats ('#171615', black vinyl; `{ color: '#4a3626', shine: 0.6 }`: street lamps run across it), `sleeves` of whoever drives it: 'sports' 'suit' 'denim' 'hoodie' 'police' 'soldier'
+`cabin` the colour of its dashboard, doors and seats ('#171615', black vinyl; `{ color: '#4a3626', shine: 0.6 }`: street lamps run across it; `mirror: 'wide'`: the one racers clip on, with the lanes beside in it), `sleeves` of whoever drives it: 'sports' 'suit' 'denim' 'hoodie' 'police' 'soldier'
 or a colour, '#5a2320' (else what suits the car; both can be set later too), `speed` in m/s it already has (or `kmh`), `driver`, `parked: true` (engine off, until somebody takes the wheel), `tune`: factors, 1 = as built:
 `power grip mass brakes gearing stiff drag steer balance`, and `down` 0..1 (race car wings). A car that nobody drives stands with its brake on, on hills too, also the one the player gets out of, until somebody drives it or hits it hard. `car.parked = true` after `g.player.drive(car)`: it will not start.
 Racing cars paint themselves, each differently: colours, design, invented sponsors, number. Or say it, whole or in part: `number: 43`, `livery: { base: '#12357e', second: '#f0c01a', third: '#fff',
@@ -65,6 +65,6 @@ const mine = g.vehicles.add('police_us', at(60)), partner = g.vehicles.add('poli
 g.player.drive(mine); mine.siren = partner.siren = true; g.vehicles.traffic(road.route, { perKm: 4, kmh: 85, ids: ['sedan_us', 'pickup_us', 'van_us'] });
 // update: if (suspect.wrecked) g.end({ won: true });       several police cars: another distance for each (6, 14, 25), one of them ram: true
 ```
-Without asking: engine, tyre and crash sounds, skid marks, smoke, dents, broken lamps, steam, rumble, people hurt when hit, somebody at the wheel whose hands hold it, feed it through and change gear. Player: a tap on the
+Without asking: tail lamps that are red dots 150 m away by night, engine, tyre and crash sounds, skid marks, smoke, dents, broken lamps, steam, rumble, people hurt when hit, somebody at the wheel whose hands hold it, feed it through and change gear. Player: a tap on the
 headlight button flashes, holding it switches; `reset` goes back to where it last stood well, the road first, pressed again further back; `g.player.drive(car, { gears: 'manual' })` shifts with E and Q.
 Mistakes people make: `[x, z]` for a car on a bridge or expressway (use `route.at(d, side).point`); a new driver in every `update`; `controls` of a car that has a driver; `lane` or less than 150 km/h for a race driver (that is traffic).

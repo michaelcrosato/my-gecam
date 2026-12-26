@@ -10,13 +10,13 @@ export default game({
   challenges: { ... }, clips: { ... },                                                                    // below
 ```
 More of `hub`, each with a default from the game itself: `genre: 'Horror'`, `tags: ['story', 'exploration']`, `color: '#7a2f1a'` (its icon), `goal` (how to win, 60 letters) and `howto` (the controls, 80) for the
-card before a round, `minutes`, `source: 'The Blair Witch Project'` if it is based on something, `as: 'ranger'` (whose body the others see, where the player has none), `ghost: false` (nobody sees anybody).
+card before a round, `controls` (160, for its page: 'WASD or left stick to move; H or D-pad down to shout'), `minutes`, `source: 'The Blair Witch Project'` if it is based on something, `as: 'ranger'` (whose body the others see, where the player has none), `ghost: false` (nobody sees anybody).
 
 **What counts** `g.standing(s.found * 100 + metres, 'points')`: how the player stands right now, higher is better, in every `update`. It is shown on 52in1's scoreboard and counts when time is called. At the end
 `g.end({ won, score })` ranks by `score`; a win without one ranks by its time, before everybody who has not won; a loss without one by the last standing. So use one scale for both. A game that says nothing gets metres
 from the start (on foot), kilometres (driving, flying) or seconds held out (`shooter`, `camera`).
 
-**In a round** there is no title, no pause and no second run, and time does not wait, not even for somebody who reads a `g.ui.note`; in a challenge neither, wherever it is played. `g.round` is `{ mode, players, me, seconds, limit }`, otherwise null: `if (g.round) skipTheOpening();`. `players` have `name` and
+**In a round** there is no title, no pause and no second run, the first key or click takes the mouse, and time does not wait, not even for somebody who reads a `g.ui.note`; in a challenge neither, wherever it is played. `g.round` is `{ mode, players, me, seconds, limit }`, otherwise null: `if (g.round) skipTheOpening();`. `players` have `name` and
 `color`: draw names as text. The top right corner of the window belongs to 52in1's scores: gauges, captions and `g.ui.room(...)` keep away by themselves, a drawing at fixed places has to do it.
 On a phone held upright everything written begins below the scores, your drawing too, and the pause button always stands at the left then.
 The same start for all comes from `g.rng` and `g.seed`; never from real time.
@@ -37,7 +37,7 @@ challenges: {
 ```
 - `kind`: a **moment** lasts `seconds` 3 to 15; a game has five of them or none, and three are played in a row. **short** up to 150 s, **medium** 300, **long** 600: one is enough.
 - Three sorts of goal: reach `target` (over as soon as `watch` gives it), `lasts: true` (hold out; seconds are counted), `most: true` (as much as possible; `target` is what a good first try makes).
-- `goal` also stands on the screen; in a moment nothing else does, whatever the game itself passes to `g.ui.goal`. `watch` starts at 0 and says how far he has got also when he fails. `args` and `from` give `build` what `g.args` and `g.from` are, to begin further in. `g.challenge` is its name, or null.
+- `goal` also stands on the screen, from the countdown on; in a moment nothing else does, whatever the game itself passes to `g.ui.goal`. How it is done, which keys, belongs into one `g.ui.tell` in `set`: it follows as soon as the clock runs. `watch` starts at 0 and says how far he has got also when he fails. `args` and `from` give `build` what `g.args` and `g.from` are, to begin further in. `g.challenge` is its name, or null.
 - If the game ends itself meanwhile, by `g.end` from wherever, that is the end of the challenge too, and its `won` decides.
 - `verb` is one of 52in1's thirty: aim balance block build catch climb collect defeat defend destroy dodge drift escape find fly hide hit jump land park race reach score shoot sneak solve steer stop survive throw.
 - Most people reach it at the first try, but not nearly all. The autopilot has to win it, in four worlds; where it would not, write one beside it: `autopilot(g, s, pad)`. Nobody wins by doing nothing or holding one button.
@@ -60,5 +60,5 @@ camera itself writes, `?noui=all` not even that.
 ./gecam package games/x --model "Claude Opus 5.6" --effort max --harness "Claude Code"     PACKAGE/: the page and its three pictures, read by 52in1's checker
 ./gecam hub games/x                            the finished page in 52in1's harness: every round it tries before friends may play it (--mode ghost --players 3, --mode shared-world: only those)
 ```
-Look at the pictures `hub` leaves in `out/hub/`: do all start alike, do the others look right? The three on the wall are the title and two moments of the autopilot's run: `hub: { covers: [12, 'the stairs'] }` chooses
+Look at the pictures `hub` leaves in `out/hub/`: do all start alike, do the others look right? The three on the wall are the title and two moments of the autopilot's run: `hub: { covers: [12, 'the stairs', ['the door', 4.5]] }` chooses
 others, by second or by clip. Of a shared world look at one moment on all copies side by side. The page is called after the title, and in other letters than Latin ones after the game's folder. `NOT JUDGED` in the report means that this machine was too slow or that nobody moved: try it alone.

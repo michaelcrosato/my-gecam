@@ -111,6 +111,10 @@ declare module '../contract.ts' {
     glanceAt(what: Target | Place, seconds?: number): void;
     /** What the hand holds. A library thing that was named (`hold('microphone')`) has its origin in its middle and its front at +Z, so what you `add` to it sits on it. */
     holding(hand?: 'right' | 'left'): Object3D | null;
+    /** Hands over what he holds, or `item`, which he takes from beside him: both stretch a hand, and it changes hands where they meet. Within a step of each other, or at a pilot's or driver's window: whoever sits at controls lays it in his lap, and there it is gone. Done when the other one has it. */
+    handTo(to: Person, item?: string | Object3D): Done;
+    /** A hand goes to a place, as far as the arm is long, with what it holds, and stays there until it is told null: to hold a lamp up. */
+    reach(what: Target | Place | null, hand?: 'right' | 'left'): void;
     /** Lets go of what is in the hand; it falls to the ground. */
     drop(hand?: 'right' | 'left'): Object3D | null;
     /** 'walk', 'talk', 'stand', 'down', 'wounded' or the name of the act. */
@@ -232,13 +236,15 @@ export class People implements PeoplePart, Hittable {
   private ready(where: string): void { if (this.clips.size) return; for (const p of PACKS) for (const c of this.assets.get<Clip[]>(p, 'motions', where)) this.clips.set(c.name, c); learnHanging(this.clip('m_idle_neutral_01', where)); }
   clip(name: string, where: string): Clip { const c = this.clips.get(name); if (!c) fail(where, `the movement "${name}" is missing`, 'the library is incomplete: run ./setup again.'); return c; }
 
-  add(id: string, o: { at: Place; facing?: Facing | Target; name?: string; voice?: string; mood?: Mood; doing?: string; holds?: string; health?: number; seed?: string; signed?: boolean }): Person {
-    const v = options('people.add', o, { at: 'point', facing: 'any?', name: 'string?', voice: 'string?', mood: ['calm|happy|angry|scared|sad|tired|hurt|drunk', 'calm'], doing: 'string?', holds: 'string?', health: ['positive', 100], seed: 'string?', signed: ['boolean', false] }), proto = this.assets.get<Prototype>(id, 'person', 'people.add');
+  add(id: string, o: { at: Place; facing?: Facing | Target; name?: string; voice?: string; mood?: Mood; doing?: string; holds?: string; health?: number; seed?: string; signed?: boolean; like?: Person }): Person {
+    const v = options('people.add', o, { at: 'point', facing: 'any?', name: 'string?', voice: 'string?', mood: ['calm|happy|angry|scared|sad|tired|hurt|drunk', 'calm'], doing: 'string?', holds: 'string?', health: ['positive', 100], seed: 'string?', signed: ['boolean', false], like: 'any?' }), proto = this.assets.get<Prototype>(id, 'person', 'people.add');
     this.ready('people.add');
     const n = this.seen.get(id) ?? 0; this.seen.set(id, n + 1); this.count++;
-    const rng = diceFor(this.g, v.seed ?? `person ${id} ${n}`), dice = rng.dice, on = this.g.world.point(v.at), at = !Array.isArray(v.at) || v.at.length !== 2 || /^(sit|lie|sleep)/.test(v.doing ?? '') ? on : footing(this.g, this.g.world as World, on, (x, y, z) => this.all.some((q) => Math.hypot(q.position.x - x, q.position.z - z) < 0.7 && Math.abs(q.position.y - y) < 1)), p = new Person(this.g, this, proto, { at, heading: v.facing === undefined ? rng.range(0, 360) : toward(this.g, v.facing, at, 'people.add', v.name ?? id), name: v.name ?? (n ? `${id} ${n + 1}` : id), voice: v.voice, mood: v.mood, health: v.health, rng, original: n === 0 && v.seed === undefined });
+    // `like`: he takes somebody's place, in the same clothes. The other copies of a shared world are told only whether those were the ones he was photographed in.
+    const twin = v.like as Person | boolean | undefined, sown = twin instanceof Person ? twin.sown : v.seed ?? `person ${id} ${n}`, original = twin instanceof Person ? twin.original : typeof twin === 'boolean' ? twin : n === 0 && v.seed === undefined; if (twin !== undefined && typeof twin !== 'boolean' && !(twin instanceof Person)) fail('people.add', '`like` is nobody', 'give the person whose clothes he wears: like: norm.');
+    const rng = diceFor(this.g, sown), dice = rng.dice, on = this.g.world.point(v.at), at = !Array.isArray(v.at) || v.at.length !== 2 || /^(sit|lie|sleep)/.test(v.doing ?? '') ? on : footing(this.g, this.g.world as World, on, (x, y, z) => this.all.some((q) => Math.hypot(q.position.x - x, q.position.z - z) < 0.7 && Math.abs(q.position.y - y) < 1)), p = new Person(this.g, this, proto, { at, heading: v.facing === undefined ? rng.range(0, 360) : toward(this.g, v.facing, at, 'people.add', v.name ?? id), name: v.name ?? (n ? `${id} ${n + 1}` : id), voice: v.voice, mood: v.mood, health: v.health, rng, original }); p.sown = sown; p.original = original;
     p.introduced = v.name !== undefined; if (v.signed) p.signed = true;
-    this.g.scene.add(p.object); this.all.push(p); numbered(this.g, 'person', p, { id, dice, o: { name: p.name, voice: v.voice, mood: v.mood, health: v.health, signed: v.signed } }); if (v.holds) p.hold(v.holds); if (v.doing && !follows(this.g)) p.habit = habit(v.doing, p, this.g);
+    this.g.scene.add(p.object); this.all.push(p); numbered(this.g, 'person', p, { id, dice, o: { name: p.name, voice: v.voice, mood: v.mood, health: v.health, signed: v.signed, ...(twin === undefined ? {} : { like: original }) } }); if (v.holds) p.hold(v.holds); if (v.doing && !follows(this.g)) p.habit = habit(v.doing, p, this.g);
     return p;
   }
   /** Somebody of whom nobody here knows: he is in no list, meets nobody and is met by nobody. The other players of a ghost race (hub/ghosts.ts). */

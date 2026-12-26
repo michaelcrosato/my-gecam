@@ -10,10 +10,12 @@
    "man.air.1x0qa4psvb": "man.air.1x0qa4psvb.opus",
    "man.air.5cvyw85r2": "man.air.5cvyw85r2.opus",
    "man.air.dwkq1d5x": "man.air.dwkq1d5x.opus",
+   "man_young.air.15l9alr9cb": "man_young.air.15l9alr9cb.opus",
    "man_young.air.1bj210p6s": "man_young.air.1bj210p6s.opus",
    "man_young.air.1mujhcff81": "man_young.air.1mujhcff81.opus",
    "man_young.air.1u5rp2lgvf": "man_young.air.1u5rp2lgvf.opus",
    "man_young.air.7hzyvir7c": "man_young.air.7hzyvir7c.opus",
+   "man_young.air.cbh2gy2xc": "man_young.air.cbh2gy2xc.opus",
    "man_young.air.ptxysjcn3": "man_young.air.ptxysjcn3.opus",
    "man_young.air.rn9sy9n5b": "man_young.air.rn9sy9n5b.opus",
    "man_young.air.th8rk25d2": "man_young.air.th8rk25d2.opus",
@@ -62,6 +64,12 @@
     "seconds": 5.29,
     "radio": "phone"
    },
+   "man_young.air.15l9alr9cb": {
+    "voice": "man_young",
+    "how": "air",
+    "text": "There were five of them.",
+    "seconds": 1.3
+   },
    "man_young.air.1bj210p6s": {
     "voice": "man_young",
     "how": "air",
@@ -85,6 +93,12 @@
     "how": "air",
     "text": "Nell? Owen, are you out there?",
     "seconds": 2.54
+   },
+   "man_young.air.cbh2gy2xc": {
+    "voice": "man_young",
+    "how": "air",
+    "text": "That's me.",
+    "seconds": 0.83
    },
    "man_young.air.ptxysjcn3": {
     "voice": "man_young",
@@ -155,7 +169,7 @@
     "radio": "police"
    }
   },
-  "bytes": 145681,
+  "bytes": 152741,
   "licence": "CC0-1.0",
   "author": "rendered for this game with designed voices",
   "source": "tools/lib/voices.mjs"

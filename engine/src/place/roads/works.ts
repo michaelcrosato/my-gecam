@@ -6,7 +6,7 @@ import { Lamp } from '../../light/lamps.ts';
 import { atOnce } from '../../core/aside.ts';
 import { abide } from '../nature/presence.ts';
 import type { RoadLine } from './line.ts';
-import { Look } from './look.ts';
+import { awakeAt, Look } from './look.ts';
 import { hue, Soup, type Spot } from './mesh.ts';
 
 /** A lamp that could shine. Only those near the camera get a real Lamp. */
@@ -207,20 +207,20 @@ export class Works {
     for (const m of used) if (m.name !== 'glints') { const s = new Soup(); s.tri(s.vert(0, -900, 0, 0, 1, 0, 0, 0, 0), s.vert(0.01, -900, 0, 0, 1, 0, 1, 0, 0), s.vert(0, -900, 0.01, 0, 1, 0, 0, 1, 0)); const x = new Mesh(s.geometry(), m); x.frustumCulled = false; x.userData.rays = false; x.userData.solid = false; specks.add(x); }
     object.add(specks);
     g.scene.add(object); ring.follow(0);
-    let night = g.sky.night, shown = night, check = 0;
+    let night = g.sky.night, shown = night, awake = look.awake.value, clock = '', check = 0;
     // It works as long as the place can be seen, and stops for good when somebody takes it out of the world.
     abide(g, `${object.name} ${++Works.count}`, object, {
       end() { object.traverse((o) => { (o as Mesh).geometry?.dispose(); }); },
       step: (dt: number) => {
         const eyes = eyesOf(g); while (rings.length < eyes.length) rings.push(new LampRing(object, this.lamps, !!line?.closed, eyes.length > 2 ? Math.round(this.lampCount * 0.6) : this.lampCount, night));
-        if ((check -= dt) <= 0) { check = 1; night = g.sky.night; for (const r of rings) r.shining = night; }
+        const time = g.sky.time, at = time.slice(0, 16); if (at !== clock || (check -= dt) <= 0) { clock = at; check = 1; night = g.sky.night; awake = awakeAt(time); for (const r of rings) r.shining = night; }
         rings.forEach((r, i) => r.follow(line ? line.nearest(eyes[i]!.position).distance : 0)); LampRing.share(rings);
       },
       frame: (dt: number) => {
         const eye = g.engine.eye.position, eyes = sightsOf(g).map((s) => s.eye.position), off = (c: { x: number; z: number }): number => { let d = Infinity; for (const e of eyes) d = Math.min(d, Math.hypot(c.x - e.x, c.z - e.z)); return d; };
         this.pictures++;
         if (this.pictures === 5) { if (far) far.visible = night; specks.removeFromParent(); for (const s of this.sections) s.group.traverse((o) => { o.frustumCulled = true; }); for (const p of this.patches) p.mesh.frustumCulled = true; }
-        if (night !== shown) { shown = night; if (far) far.visible = night; look.dusk(night); }
+        if (night !== shown || awake !== look.awake.value) { shown = night; if (far) far.visible = night; look.dusk(night, awake); }
         look.time.value = g.time;
         // Everything is shown for the first pictures, so that the graphics card has it all before the game starts.
         if (this.pictures > 4) for (const s of this.sections) { if (s.far) continue; const b = s.ball, d = off(b.center) - b.radius, on = s.group.visible ? d < this.reach + 120 : d < this.reach, fine = s.small.visible ? d < this.smallReach + 60 : d < this.smallReach; if (on !== s.group.visible) s.group.visible = on; if (fine !== s.small.visible) s.small.visible = fine; }

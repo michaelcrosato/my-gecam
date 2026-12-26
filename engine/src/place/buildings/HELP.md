@@ -16,7 +16,7 @@ const home = g.place.house({ at: [0, 0], facing: 180, state: 'birthday' });   //
 const raid = g.place.rowhouse({ at: [0, 0], locked: true });   // run-down Baltimore row house, 1996: street, two storeys, yard, alley
 const ruin = g.place.cabin({ at: [-20, -52], facing: 20 });    // rotting two-storey house in the woods, stands on any ground
 g.place.shop({ name: 'FOOD MART' });  g.place.diner();  g.place.office();  g.place.warehouse();
-g.place.gardenCentre({ lawn: '#c88a60' });   // `lawn` tints the green meadow round shop, diner and garden centre: this one dry as in autumn
+g.place.gardenCentre({ lawn: '#c88a60' });   // `lawn` tints the green meadow round shop, diner and garden centre: this one dry as in autumn. `cars: false`: none parked before the garden centre; `inside: false`: its rooms are empty; `clutter: 0`: no carts, benches and gnomes before the door. For games that stay behind it (a page 3 MB smaller)
 ```
 **Streets** return `path` (the middle, end to end), `houses`, `lanes`, `cover`, `spots.start .middle .end .pavement`:
 ```ts

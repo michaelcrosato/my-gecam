@@ -1,11 +1,18 @@
 {
- "source": "96b566441105",
+ "source": "50807f31442c",
  "lines": [
   {
    "voice": "man_japanese",
    "how": "loud",
    "text": "Two lorries, side by side! Keep right!",
    "radio": "police"
+  },
+  {
+   "voice": "man_japanese",
+   "how": "loud",
+   "text": "Two lorries, side by side! Keep left!",
+   "radio": "police",
+   "together": true
   },
   {
    "voice": "man_japanese",
@@ -23,6 +30,24 @@
    "voice": "man_japanese",
    "how": "calm",
    "text": "Good! You are in front. Now make it a big gap.",
+   "radio": "police"
+  },
+  {
+   "voice": "man_japanese",
+   "how": "loud",
+   "text": "A little more! A little more!",
+   "radio": "police"
+  },
+  {
+   "voice": "woman_japanese",
+   "how": "calm",
+   "text": "I can still see your lights, you know.",
+   "radio": "police"
+  },
+  {
+   "voice": "man_japanese",
+   "how": "loud",
+   "text": "Two hundred and seventy! I have it on tape!",
    "radio": "police"
   },
   {
@@ -44,9 +69,27 @@
    "radio": "police"
   },
   {
+   "voice": "man_japanese",
+   "how": "calm",
+   "text": "Did you see that? Again, again!",
+   "radio": "police"
+  },
+  {
    "voice": "man_british",
    "how": "calm",
    "text": "My insurance does not cover this, you know.",
+   "radio": "police"
+  },
+  {
+   "voice": "man_british",
+   "how": "calm",
+   "text": "After you. I insist.",
+   "radio": "police"
+  },
+  {
+   "voice": "man_japanese",
+   "how": "loud",
+   "text": "Three lorries! All lanes! Brake, brake!",
    "radio": "police"
   },
   {
@@ -70,15 +113,46 @@
   {
    "voice": "man_japanese",
    "how": "loud",
+   "text": "He has switched his lights off!",
+   "radio": "police"
+  },
+  {
+   "voice": "man_japanese",
+   "how": "loud",
    "text": "Patrol car ahead! Do not slow down now!",
    "radio": "police"
   },
   {
    "voice": "man_deep",
    "how": "calm",
-   "text": "Keep the tape.",
+   "text": "You are still there. Good.",
+   "radio": "police"
+  },
+  {
+   "voice": "man_japanese",
+   "how": "loud",
+   "text": "In the mirror! Here he comes!",
+   "radio": "police"
+  },
+  {
+   "voice": "man_japanese",
+   "how": "calm",
+   "text": "The patrol car gave up. Go, go!",
    "radio": "police"
   }
  ],
- "cast": {}
+ "cast": {
+  "MIDORI": {
+   "voice": "woman_reporter",
+   "mood": "calm"
+  },
+  "THE DENTIST": {
+   "voice": "man_gravel",
+   "mood": "calm"
+  },
+  "THE BLACK GT": {
+   "voice": "man",
+   "mood": "calm"
+  }
+ }
 }

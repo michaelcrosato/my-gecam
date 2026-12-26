@@ -46,7 +46,7 @@ g.cam.shake(1);           // a knock: 1 is a hard hit, 3 a crash
 g.cam.glitch(0.6, 0.5);   // tape trouble: strength 0..1, seconds
 g.cam.stamp('camcorder'); // date and time in the picture: 'camcorder' 'dashcam' 'cctv' 'bodycam', or null
 g.cam.stamp('dashcam', { corner: 'br', lines: () => [`${Math.round(car.kmh * 0.62)} MPH`] });
-const second = g.cam.inset({ corner: 'bl' }); second.trackside(route, car);   // picture in the corner, also mount tripod wall film helicopter; second.on = false hides it
+const second = g.cam.inset({ corner: 'bl' }); second.trackside(route, car);   // picture in the corner, also mount tripod wall film helicopter; second.on = false hides it (switched on, it comes up when its light meter has seen the place, a tenth of a second later), second.mirrored = true makes a mirror of it
 g.cam.shot(dale).score         // 0..1: how good the picture of him is (also kind 'close' 'medium' 'wide' 'far', seen, x, y, size, face, steady, light): for games in which filming counts
 g.cam.inFrame(dale.position, { seen: true })   // { x, y, size } in the picture, or null when out of frame or, with `seen`, behind something
 g.cam.maySee(place)                            // could anybody see it, in the widest or the highest window there is, or in the second picture? Before somebody comes from nowhere or is gone: yield () => !g.cam.maySee(place)

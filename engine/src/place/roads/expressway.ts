@@ -44,6 +44,8 @@ export interface Road extends Built {
 export interface Ramp { at: number; on: boolean; route: RoadLine }
 export interface Expressway extends Road { readonly tunnels: readonly { from: number; to: number }[]; readonly ramps: readonly Ramp[] }
 
+/** Green once, and faded: motion blur makes one flat band of them along the whole road, and under orange lamps that must not be the greenest thing in the picture. */
+const BLADES = hue(0x46534a, 0.78);
 const LANE = 3.25, INNER = 0.8, OUTER = 1.3, MID = 0.35, CEILING = 5.35, RAMP = 3.4, RAMP_LONG = 270, STREET = 130, CROSS = 380;
 /** A ramp, and the piece of street at its foot. */
 interface Merge { at: number; on: boolean; ramp: RoadLine; street: RoadLine }
@@ -164,7 +166,7 @@ export function expressway(g: Game, opts: ExpresswayOptions = {}): Expressway {
     // Middle: concrete with blades against glare, or steel beams.
     const beams = r.fork('middle' + Math.floor(a / 1900)).chance(0.4);
     if (beams) { for (const f of [1, -1] as const) rail(s, look, axis, a, b, -0.16 * f, f, { posts: 4, height: 0.78, color: hue(0x9ea29c, 0.55), reflect: 3 }); sweep(conc, axis, at, [[-MID, 0], [-MID, 0.12], [MID, 0.12], [MID, 0]], { e: out, u0 }); }
-    else { sweep(conc, axis, at, [[-MID, 0], [-0.19, 0.24], [-0.1, 0.86], [0.1, 0.86], [0.19, 0.24], [MID, 0]], { e: extra(0.62, 0.25, 0.25, 0.7), u0 }); if (q.chance(0.7)) every(a, b, 1.1, (d) => fine.box(spot(axis, d, 0, 0.86, 28), -0.13, 0, -0.012, 0.13, 0.62, 0.012, GREEN, 'DRL')); }
+    else { sweep(conc, axis, at, [[-MID, 0], [-0.19, 0.24], [-0.1, 0.86], [0.1, 0.86], [0.19, 0.24], [MID, 0]], { e: extra(0.62, 0.25, 0.25, 0.7), u0 }); if (q.chance(0.7)) every(a, b, 1.1, (d) => fine.box(spot(axis, d, 0, 0.86, 28), -0.13, 0, -0.012, 0.13, 0.62, 0.012, BLADES, 'DRL')); }
     // Pipes on the parapet where no barrier stands, and reflectors on it.
     for (const f of [-1, 1]) {
       if (f < 0 && bare_) continue;

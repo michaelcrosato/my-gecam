@@ -27,6 +27,8 @@ export class Easy {
   wall = 0; hush = 0;
   /** Let go, the wings come level. Else a turn of more than 16 degrees goes on until somebody ends it. */
   levels = false;
+  /** It brings whoever closes the throttle before a strip down to it. Else finding the line and the way down are his; only the last metres stay soft. */
+  lands = true;
   /** The strip it rolls on: let go it keeps to the middle. And how hard the feet brake after a landing, 0..1. */
   lane: Runway | null = null; toes = 0;
   private x = 0; private y = 0; private pause = 0; private kept = false; private heading = 0;
@@ -53,11 +55,12 @@ export class Easy {
       const low = n.height < (jet ? 400 : 260) && n.cas < S.approach * 1.55 && st.throttle < 0.62 && !this.taking; if (low && !this.lowered) st.wheels = true; this.lowered = low || (this.lowered && n.height < 500 && st.throttle < 0.9);
     }
     // --- is this a landing? Near the line of a strip and slowing down, or slow with flaps out, wherever that is.
-    // With the flaps out more power is only more power, up to nine tenths: who drags it in low has not changed his mind.
-    let best: Runway | null = null, least = 1e9; if (st.throttle < (this.sure > 0.5 && f.surfaces.flaps > 0.25 ? 0.9 : 0.62) && f.wheelsDown && !this.taking) for (const s of strips) {
+    // With the flaps out more power is only more power, up to nine tenths: who drags it in low has not changed his mind. And who is below the way down to it needs all there is to get there: full power is no going round then.
+    const to = this.strip, near = this.sure > 0.5 && f.surfaces.flaps > 0.25, short = near && !!to && p.y - to.ay < Math.hypot(p.x - to.ax, p.z - to.az) * 0.06;
+    let best: Runway | null = null, least = 1e9; if (this.lands && (short || st.throttle < (near ? 0.9 : 0.62)) && f.wheelsDown && !this.taking) for (const s of strips) {
       const along = (p.x - s.ax) * s.dx + (p.z - s.az) * s.dz, side = -(p.x - s.ax) * s.dz + (p.z - s.az) * s.dx, off = Math.abs(wrap(Math.atan2(s.dx, -s.dz) - track)), out = -along, far = Math.hypot(p.x - s.ax, p.z - s.az), to = Math.abs(wrap(Math.atan2(s.ax - p.x, -(s.az - p.z)) - track));
-      // On its line, or on the way to where it begins.
-      if (!(out < 1900 && along < s.length * 0.8 && Math.abs(side) < 45 + Math.max(0, out) * 0.3 && off < (out > 250 ? 1 : 0.55)) && !(far < 1900 && far > 150 && out > 100 && to < 0.6 && off < 1.5)) continue; const c = Math.abs(side) + off * 200 + far * 0.05; if (c < least) { least = c; best = s; }
+      // On its line, or on the way to where it begins; that one only from where it can still turn onto the line before it is there. Further to the side the needle leads round, and a help that pulls the other way would be none.
+      if (!(out < 1900 && along < s.length * 0.8 && Math.abs(side) < 45 + Math.max(0, out) * 0.3 && off < (out > 250 ? 1 : 0.55)) && !(far < 1900 && far > 150 && out > 100 && to < 0.6 && off < 1.5 && Math.abs(side) < 45 + (out - 100) * 0.5)) continue; const c = Math.abs(side) + off * 200 + far * 0.05; if (c < least) { least = c; best = s; }
     }
     if (best) this.strip = best; this.sure = clamp(this.sure + (best ? dt * 1.2 : -dt * 0.8), 0, 1); if (!this.sure) this.strip = null;
     // On the way down to it the flaps come out one after the other as she slows down, all of them where it is steep or close: they are what brakes in the air.
@@ -72,7 +75,7 @@ export class Easy {
     if (f.onGround) this.lane = strips.find((s) => { const a = (p.x - s.ax) * s.dx + (p.z - s.az) * s.dz; return a > -60 && a < s.length + 60 && Math.abs(-(p.x - s.ax) * s.dz + (p.z - s.az) * s.dx) < 45 && Math.abs(wrap(Math.atan2(s.dx, -s.dz) - track)) < 0.5; }) ?? null;
     // --- the land: the climb it takes to stay clear of it, with the turn it is in. Straight to there, or down for three more seconds and then up as well as it climbs, whichever asks less.
     const can = Math.asin(clamp(this.energy + (n.cas - S.approach * 1.15) * 0.006, -0.2, 0.9)), soar = V * clamp(Math.sin(can) * 0.4, 0, 0.07), need = (up: number, t: number): number => { const straight = Math.atan2(up, V * t); return t < 3 ? straight : Math.min(straight, Math.atan2(up - soar * (t - 3), V * 3)); };
-    const turn = clamp((G / Math.max(12, n.tas)) * Math.tan(clamp(n.bank * RAD, -1, 1)), -0.6, 0.6), room = jet ? 26 : 15; const to = this.strip, gap = to ? Math.hypot(p.x - to.ax, p.z - to.az) - 220 : 0; const turnOf = (this.tick - 1) / 6 % 3, seen = this.looks[turnOf]; seen.fill(-1.5); let x = p.x, z = p.z, t0 = 0;
+    const turn = clamp((G / Math.max(12, n.tas)) * Math.tan(clamp(n.bank * RAD, -1, 1)), -0.6, 0.6), room = jet ? 26 : 15; const gap = this.strip ? Math.hypot(p.x - this.strip.ax, p.z - this.strip.az) - 220 : 0; const turnOf = (this.tick - 1) / 6 % 3, seen = this.looks[turnOf]; seen.fill(-1.5); let x = p.x, z = p.z, t0 = 0;
     for (const t1 of AHEAD) { const t = t1 * FURTHER[turnOf], a = track + turn * Math.min(4, (t + t0) / 2), s = V * (t - t0); x += Math.sin(a) * s; z -= Math.cos(a) * s; t0 = t; const y = met(f, x, z), clear = f.stand + 4 + (room - 4) * Math.min(1, t / 3.5); seen[0] = Math.max(seen[0], need(y + clear - p.y, t)); seen[1] = Math.max(seen[1], need(y + f.stand + 1.5 + Math.min(4, t) - p.y, t)); if (V * t < gap) seen[2] = Math.max(seen[2], Math.atan2(y + f.stand + 5 - p.y, V * t)); if (y > p.y - n.height + 10) seen[3] = Math.max(seen[3], Math.atan2(y + clear - p.y, V * t)); }
     const [low, deck, hill, slope] = [0, 1, 2, 3].map((i) => Math.max(this.looks[0][i], this.looks[1][i], this.looks[2][i]));
     let there = -1.5; this.down = -1.5; const s = this.strip; if (s && this.sure) { // no lower than straight to the beginning of the strip
@@ -92,8 +95,9 @@ export class Easy {
   step(h: number, f: Flight, rolling: boolean): boolean {
     const st = f.sticks, n = f.now, S = f.spec.speeds, jet = f.spec.engines[0].kind === 'jet', cas = n.tas * Math.sqrt(f.sample.density / 1.225), V = Math.max(n.tas, 10), phi = n.bank * RAD, theta = n.pitch * RAD, alpha = n.alpha * RAD, G1 = Math.max(0.2, Math.cos(phi));
     // Keys are on or off: the hand behind them moves the stick in a third of a second, and lets it spring back faster.
-    this.x = this.slow(this.x, st.roll, h); this.y = this.slow(this.y, st.pitch, h);
-    this.leans = Math.abs(st.roll) > 0.6 ? this.leans + h : Math.max(0, this.leans - h * 3); // a tap is a small correction, holding it rolls it over
+    // Whoever has never flown steers with his feet as well: here the pedals lean it over like the stick.
+    const over = clamp(st.roll + st.yaw * 0.8, -1, 1); this.x = this.slow(this.x, over, h); this.y = this.slow(this.y, st.pitch, h);
+    this.leans = Math.abs(over) > 0.6 ? this.leans + h : Math.max(0, this.leans - h * 3); // a tap is a small correction, holding it rolls it over
     const x = this.x, y = this.y, high = Math.max(0, n.height - f.stand), lift = (0.45 * f.sample.density * V * V * f.spec.wing.area * f.spec.wing.slope) / f.mass, gamma = Math.asin(clamp(-n.sink / V, -0.95, 0.95));
     this.rise += (Math.sin(gamma) - this.rise) * Math.min(1, h * 3); this.energy += (clamp(this.gains / G, -1, 1.5) + this.rise - this.energy) * Math.min(1, h * 0.8); // the climb as late as the gain in speed is known
     if (rolling) {
@@ -104,7 +108,7 @@ export class Easy {
 
     // --- to the sides: the stick leans it over. Small banks come back when it is let go, larger ones stay; near the ground the wings stay clear of it.
     // Slow means no steep turns: in a bank the wings have to carry more.
-    const stall = (S.approach / 1.3) * Math.sqrt(f.mass / (f.spec.empty + f.spec.fuel * 1.5 + f.spec.load)) * (1 - 0.1 * f.surfaces.flaps) * (1 + 0.12 * f.ice), most = Math.min((jet ? 72 : 52) * RAD, Math.max(12 * RAD, Math.acos(clamp((stall * 1.17 / Math.max(12, cas)) ** 2, 0.2, 0.98)))), roll = jet ? 0.8 + 1.8 * clamp(this.leans * 1.6 - 0.4, 0, 1) : 0.6, clear = Math.min(most, (6 + high * (jet ? 0.8 : 1.3) * (11 / Math.max(11, f.spec.wing.span))) * RAD) * (1 - 0.4 * this.sure * clamp(1.4 - high / 90, 0, 1)), off = Math.abs(st.roll) < 0.04 && Math.abs(x) < 0.05; let want: number;
+    const stall = (S.approach / 1.3) * Math.sqrt(f.mass / (f.spec.empty + f.spec.fuel * 1.5 + f.spec.load)) * (1 - 0.1 * f.surfaces.flaps) * (1 + 0.12 * f.ice), most = Math.min((jet ? 72 : 52) * RAD, Math.max(12 * RAD, Math.acos(clamp((stall * 1.17 / Math.max(12, cas)) ** 2, 0.2, 0.98)))), roll = jet ? 0.8 + 1.8 * clamp(this.leans * 1.6 - 0.4, 0, 1) : 0.6, clear = Math.min(most, (6 + high * (jet ? 0.8 : 1.3) * (11 / Math.max(11, f.spec.wing.span))) * RAD) * (1 - 0.4 * this.sure * clamp(1.4 - high / 90, 0, 1)), off = Math.abs(over) < 0.04 && Math.abs(x) < 0.05; let want: number;
     const s = this.strip, line = s ? wrap(Math.atan2(s.dx, -s.dz) - n.track * RAD) : 9;
     // Before a strip it turns onto its line by itself, and keeps to it against taps: only who holds the stick over takes it away from there.
     const onto = s && this.sure > 0.5 && Math.abs(line) < 0.8 ? clamp(wrap(line - clamp(Math.atan((-(f.position.x - s.ax) * s.dz + (f.position.z - s.az) * s.dx) / Math.max(150, n.ground * 5.5)), -0.5, 0.5)) * 1.4, -0.38, 0.38) * this.sure : null;
@@ -113,7 +117,7 @@ export class Easy {
       if (this.kept) want = clamp(wrap(this.heading - n.heading * RAD) * 1.3, -0.16, 0.16);
     }
     // Away from a slope, also against a stick that is pushed over for a moment. Who holds it for longer knows what he does.
-    this.against = this.wall && st.roll * this.wall < -0.3 ? this.against + h : Math.max(0, this.against - h * 2);
+    this.against = this.wall && over * this.wall < -0.3 ? this.against + h : Math.max(0, this.against - h * 2);
     if (this.wall && this.against < 2.5) want = this.wall > 0 ? Math.max(want, 34 * RAD) : Math.min(want, -34 * RAD);
     want = clamp(want, -clear, clear);
     // Rolling out of a turn it stops with the wings level for a moment: who corrects late and too much ends there and not in the next turn.

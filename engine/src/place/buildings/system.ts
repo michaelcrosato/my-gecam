@@ -182,8 +182,8 @@ export class Buildings implements System {
         const near = Math.min(Math.hypot(dx0, dz0), Math.hypot(dx1, dz1), Math.hypot(dx0 + dx1, dz0 + dz1) / 2);
         if (room < 0 && near > 45) return;
         let a = wrap(Math.atan2(dx0, -dz0) - heading), c = wrap(Math.atan2(dx1, -dz1) - heading);
-        if (near < 0.7) { a = -half; c = half; } // standing in it
-        if (Math.abs(a - c) > Math.PI) return; // behind the camera
+        const across = Math.abs(a - c) > Math.PI; // it lies across what is behind the camera: out of the picture, unless one looks so steeply down that the picture goes all round
+        if (near < 0.7 || (across && hi - lo > Math.PI)) { a = lo; c = hi; } else if (across) return; // near: standing in it
         const l = Math.max(lo, Math.min(a, c) - 0.03), h = Math.min(hi, Math.max(a, c) + 0.03);
         if (l < h && !(o < 0 && room < 0)) walk(o, l, h, depth + 1, i);
       });

@@ -112,6 +112,8 @@ export class Ui implements UiPart {
   private tried = false;
   private bare: Hud['bare'] = null;
   private stale = true;
+  /** The first picture of the take that was written on last. */
+  private shot = 0;
   private poll = 0;
   /** When it was last asked whether somebody has walked behind what is written. */
   private passed = 0;
@@ -254,8 +256,10 @@ export class Ui implements UiPart {
     const said = spokenOnly(text);
     this.cues.columns = this.spread.columns; this.cues.large = this.spread.large; this.said = this.spread; if (said) this.cues.add(said, { ...v, unclear: this.unclear(v.who, person) });
   }
-  gauge(id: string, read: (() => string | number | null) | null, o: { label?: string; bar?: boolean; range?: Range; warn?: (v: number) => boolean; flash?: number } = {}): void {
-    const v = options('ui.gauge', o as object, { label: 'string?', bar: 'boolean?', range: 'array?', warn: 'function?', flash: 'number?' }) as { label?: string; bar?: boolean; range?: Range; warn?: (v: number) => boolean; flash?: number }, at = this.gauges.findIndex((x) => x.id === id);
+  /** A voice was cut off: what it had not said yet does not stay in the picture. */
+  unsaid(text: string): void { const said = spokenOnly(text); if (said) this.cues.cut(said); }
+  gauge(id: string, read: (() => string | number | null) | null, o: { label?: string; bar?: boolean; range?: Range; warn?: (v: number) => boolean; flash?: number; side?: 'left' | 'right' } = {}): void {
+    const v = options('ui.gauge', o as object, { label: 'string?', bar: 'boolean?', range: 'array?', warn: 'function?', flash: 'number?', side: 'left|right?' }) as { label?: string; bar?: boolean; range?: Range; warn?: (v: number) => boolean; flash?: number; side?: 'left' | 'right' }, at = this.gauges.findIndex((x) => x.id === id);
     if (v.range) { const bad = badRange(v.range); if (bad) fail('ui.gauge', `the range of "${id}": ${bad}`, "give what the two ends stand for: range: [-180, 180]; three numbers mark another middle: [60, 90, 120]."); if (v.bar === false) fail('ui.gauge', `"${id}" has a range and bar: false`, 'a range belongs to a bar: leave bar out.'); }
     this.stale = true;
     if (read === null) { if (at >= 0) this.gauges.splice(at, 1); return; }
@@ -309,6 +313,7 @@ export class Ui implements UiPart {
     if (dark !== this.dark) { this.dark = dark; this.stale = true; }
     if (this.title) { const p = captionPhase(this.title.style, this.title.t, this.title.length); if (p !== this.title.phase) { this.title.phase = p; this.stale = true; } }
     if (this.shout) { const p = bannerPhase(this.net ? 'network' : this.look.style, this.shout.t, this.shout.length); if (p !== this.shout.phase) { this.shout.phase = p; this.stale = true; } }
+    if (this.g.engine.view.cutAt !== this.shot) { this.shot = this.g.engine.view.cutAt; this.stale = this.comes = true; this.sheet.anew(); } // another place: what lies over it is looked at anew, and what the game draws there as well
     if (this.cues.version !== this.seenCues) { this.seenCues = this.cues.version; this.stale = true; }
     if (this.hud.sign !== this.sign || this.hud.captions !== this.spoken || this.hud.dev !== this.tried || this.hud.bare !== this.bare) { this.sign = this.hud.sign; this.spoken = this.hud.captions; this.spread = this.widest(); this.tried = this.hud.dev; this.bare = this.hud.bare; this.stale = true; }
     if (this.reader.open && (this.sign || g.over)) this.reader.away();
@@ -417,7 +422,7 @@ export class Ui implements UiPart {
   private feet: number | null = null;
 
   /** Who writes what the player is told, and round whom. */
-  private writer(c: Ink): Writer { return { c, fill: this.white, style: this.look.style, large: this.hud.captions === 'large', cockpit: this.cockpit, him: this.hud.inside ? [...this.bodies(), ...(this.marks?.taken(this.on) ?? [])] : [] }; }
+  private writer(c: Ink): Writer { return { c, fill: this.white, style: this.look.style, large: this.hud.captions === 'large', cockpit: this.cockpit, him: [...this.bodies(), ...(this.marks?.taken(this.on) ?? [])], take: this.g.engine.view.cutAt }; }
   /** White as this machine's tape shows it: a poor one gives it a shimmer. */
   private get white(): Paint { const { tape } = this.g.engine.view.model, poor = tape ? Math.min(1, Math.max(0, (2.6 - tape.luma) / 0.75)) : 0; return poor > 0.05 ? { shimmer: poor } : WHITE; }
   /** Where people are in the picture whom it shows large enough to be what it is about. The one who carries the camera is too near to be one of them, and nobody behind a wall is. */
@@ -526,7 +531,7 @@ export class Ui implements UiPart {
       const place = (r: boolean): number | null => (net && r ? null : room.sink(r ? on.right - wide : on.left, r ? on.right : on.left + wide, high, head, on.at(330), { hard, air: 4 })), l: number | null = place(false), q: number | null = place(true); // all on one side, as long as there is room; for something small they rather step down than over
       const amid = l === null && q === null && edges.left > on.left ? room.sink(edges.left, edges.left + wide, high, head, on.at(330), { hard, air: 4 }) : null; // on a phone held sideways, where the thumbs have both sides
       if (l === null && q === null && amid === null) { lost += LOST.gauge; continue; }
-      const there: boolean = amid === null && ( (right ??= l === null || (q !== null && q < l - 50)) ? q !== null : l === null), y = (amid ?? (there ? q : l))!, at = amid !== null ? edges.left : there ? on.right - wide : on.left;
+      const there: boolean = amid === null && ( (right ??= l === null || (q !== null && (x.side === 'right' || q < l - 50))) ? q !== null : l === null), y = (amid ?? (there ? q : l))!, at = amid !== null ? edges.left : there ? on.right - wide : on.left;
       if (net) paintReading(c, c, x, x, at + 2, y, this.dark); else if (race) paintRaceGauge(c, c, x, x, there ? on.right : at, y, there, this.dark, column); else if (!(x.hot && this.dark)) paintGauge(c, x, x, there ? on.right : at, y, there, fill);
       room.take(net ? 'reading' : 'gauge', at, y, at + wide, y + high);
     }

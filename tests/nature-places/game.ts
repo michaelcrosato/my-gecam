@@ -6,7 +6,7 @@ type P2 = [number, number];
  * a slab far away until he is sent somewhere. tests/nature-places.test.ts asks the questions.
  */
 export default game({
-  title: 'PLACES', controls: 'walk', date: '1994-10-21 13:00', weather: 'clear', camera: 'betacam',
+  title: 'PLACES', controls: 'walk', date: '1994-10-21 13:00', weather: 'clear', camera: 'betacam', assets: ['alaska_valley'], // a real country: its colours come from a picture taken from space
   build(g) {
     const W = g.world as any, kinds: Record<string, (o: any) => any> = {
       forest: (o) => g.place.forest(o), park: (o) => g.place.park(o), countryside: (o) => g.place.countryside(o), desert: (o) => g.place.desert(o), shore: (o) => g.place.shore(o), wilderness: (o) => g.place.wilderness(o),

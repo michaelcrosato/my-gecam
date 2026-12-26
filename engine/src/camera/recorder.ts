@@ -117,7 +117,7 @@ export class Recorder {
       meter: gpu.uniforms('meter window', { at: [0, 0], cell: [22, 20] }),
       lens: gpu.uniforms('lens', { aspect: 4 / 3, overscan: 1, k1: 0, k2: 0, keep: 0, fringe: 0, scatter: 0, ghost: 0, tan2: 0, vignette: 0, exposure: 1, heat: 0, filterTint: [1, 1, 1], cells: 10, tan: 1, pitch: 0, time: 0 }),
       elec: gpu.uniforms('elec', { balance: [1, 1, 1], frame: 0, chips: 1, shot: 0, read: 0, well: 3, pattern: 0, colorNoise: 1, smear: 0, dark: 0, lag: 0, comet: 0, knee: 0.8, kneeSlope: 0.2, whiteClip: 1.05, pedestal: 0, gamma: 0.45, toe: 4.5, toeEnd: 0.018, saturation: 1, night: 0 }),
-      field: gpu.uniforms('field', { inset: [0, 0, 0, 0], shape: 1.3333, border: 1, parity: 0, detailH: 0, detailV: 0, detailClip: 0.12, coring: 0.012, detailWidth: 2, whiteClip: 1.06 }),
+      field: gpu.uniforms('field', { inset: [0, 0, 0, 0], shape: 1.3333, border: 1, flip: 0, parity: 0, detailH: 0, detailV: 0, detailClip: 0.12, coring: 0.012, detailWidth: 2, whiteClip: 1.06 }),
       tape: gpu.uniforms('tape', { lp: [0, 0], lpA: [0, 0], frame: 0, emph: 3, emphA: 0.056, playA: 0.7, peak: 0.5, noise: 0, darkClip: -0.6, brightClip: 1.9, streak: 0, chromaA: 0.2, chromaNoise: 0, chromaNoiseA: 0.06, phase: 0, jitter: 0, wobble: 0, wander: 0, bend: 0, switchLines: 0, switchShift: 0, dropouts: 0, dropLevel: 1, blankL: 0, blankR: 0, lagY: 0, lagC: 0, hiss: 0.75, perField: 262.5 }),
       play: gpu.uniforms('play', { parity: 0, comb: 0.5, comb2: 0.05, weave: 1, contrast: 1, bright: 0, color: 1, lines: 0.25 }),
       film: gpu.uniforms('film', { balance: [1, 1, 1], frame: 0, time: 0, contrast: 1, base: 0.05, white: 0.9, mono: 1, grain: 0.1, grainSize: 2, halation: 0, weave: 0, flicker: 0, dust: 0, scratch: 0, gate: 5, saturation: 1, area: 1 }),
@@ -167,17 +167,17 @@ export class Recorder {
   private fresh = true;
   /** 1 while the infra-red mode is on. */
   night = 0;
-  private inset: { texture: GPUTexture; rect: [number, number, number, number]; border: boolean; on: () => boolean } | null = null;
+  private inset: { texture: GPUTexture; rect: [number, number, number, number]; border: boolean; on: () => boolean; shown?: () => boolean; mirrored?: () => boolean } | null = null;
   /** In whose corners a second picture stands, in shares of width and height: between which edges at the top and at the foot, and between which lines. Whoever writes on the picture knows best what is free. */
   place: Place = EDGES;
   /** Another camera's picture in a corner, mixed in before the tape. `size` is its share of a television's width, and it is as large in every window; an upright one gives it two fifths of its width at most. */
-  setInset(o: { texture: GPUTexture; corner: () => 'tl' | 'tr' | 'bl' | 'br'; size: number; border: boolean; on: () => boolean } | null): void {
+  setInset(o: { texture: GPUTexture; corner: () => 'tl' | 'tr' | 'bl' | 'br'; size: number; border: boolean; on: () => boolean; shown?: () => boolean; mirrored?: () => boolean } | null): void {
     if (!o) { this.inset = null; return; }
     const me = this;
     this.inset = { texture: o.texture, get rect(): [number, number, number, number] {
       const c = o.corner(), { aspect } = me.shape, { y: [y0, y1] } = me.place, [x0, x1] = c[0] === 't' ? me.place.top : me.place.foot, w = Math.min(o.size * (TV.aspect / aspect), aspect < TV.aspect ? (x1 - x0) * 0.4 : 1), h = w * (aspect / TV.aspect), x = c[1] === 'l' ? x0 : x1 - w, y = c[0] === 't' ? y0 : y1 - h;
       return [x, y, x + w, y + h];
-    }, border: o.border, on: o.on };
+    }, border: o.border, on: o.on, shown: o.shown, mirrored: o.mirrored };
   }
 
   setModel(model: CameraModel): void { this.model = model; }
@@ -239,8 +239,8 @@ export class Recorder {
     }).upload();
     p.elec.run(enc, { U: u.elec.buffer, photo: t.photo, columns: this.columns, lagIn: lagA, lagOut: lagB, dst: t.video }, S1);
     const parity = index & 1, tp = model.tape!;
-    const ins = this.inset?.on() ? this.inset : null;
-    u.field.set({ inset: ins ? ins.rect : [0, 0, 0, 0], shape: aspect === TV.aspect ? 1.3333 : aspect, border: ins?.border ? 1 : 0, parity, detailH: el.detail[0], detailV: el.detail[1], detailWidth: el.detailWidth, whiteClip: el.whiteClip }).upload();
+    const box = this.inset, ins = box && (box.shown ?? box.on)() ? box : null; // whoever writes makes room for it as soon as it is on; it is shown when it has something to show
+    u.field.set({ inset: ins ? ins.rect : [0, 0, 0, 0], shape: aspect === TV.aspect ? 1.3333 : aspect, border: ins?.border ? 1 : 0, flip: ins?.mirrored?.() ? 1 : 0, parity, detailH: el.detail[0], detailV: el.detail[1], detailWidth: el.detailWidth, whiteClip: el.whiteClip }).upload();
     p.field.run(enc, { U: u.field.buffer, video: t.video, titles: this.titles, inset: ins?.texture ?? t.tilesA, dst: t.field, F: this.faces.box, level: this.faces.level }, [samples, lines / 2]);
     const q = biquad(tp.luma * 1.12, 0.78), late = MHZ / (0.78 * Math.PI * tp.luma * 1.12) + 0.5, bad = 1 + set.damage * 6;
     u.tape.set({

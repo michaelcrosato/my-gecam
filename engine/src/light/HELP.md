@@ -45,4 +45,4 @@ g.sky.moonlight = 20;                                   // nights are lifted (9)
 if (g.sky.night) ...    g.sky.wind.speed    g.sky.wet    g.sky.falling
 ```
 Materials can answer light in special ways: `material.userData.surface = { retro: 1 }` road signs and number plates (they burn out white in a lamp; a marker that must keep its colour: `retro: 0.09`, roughness 0.15 and a dark colour), `{ thin: 0.6 }` leaves lit from behind,
-`{ thin: 0.5, lets: 0.4 }` lampshades and net curtains (lets = share of light that passes), `{ skin: true }`, `{ sheen: 0.5 }` cloth; `material.userData.glass = true` a window pane (roughness = dirt).
+`{ thin: 0.5, lets: 0.4 }` lampshades and net curtains (lets = share of light that passes), `{ skin: true }`, `{ sheen: 0.5 }` cloth, `{ keen: true }` a lamp so small or far away that it covers less than a dot and has to be seen all the same (tail lamps have it); `material.userData.glass = true` a window pane (roughness = dirt).

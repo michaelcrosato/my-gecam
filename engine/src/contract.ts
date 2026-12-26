@@ -103,7 +103,7 @@ export interface LightPart {
 // ------------------------------------------------------------------------------------------------ things and places
 export interface PropsPart {
   /** One library model, standing on the ground. */
-  add(id: string, o?: Collider & { at?: Place; facing?: Facing; scale?: number; tilt?: number; on?: Object3D; /** Lamps shine after dark by themselves; this decides it. They are in `object.userData.lamps`. */ lit?: boolean }): Object3D;
+  add(id: string, o?: Collider & { at?: Place; facing?: Facing; scale?: number; /** Degrees it leans to its side; past 20 it lies on its side or stands on edge, resting on the ground. */ tilt?: number; on?: Object3D; /** Lamps shine after dark by themselves; this decides it. They are in `object.userData.lamps`. */ lit?: boolean }): Object3D;
   /** Many of them, instanced, spread by a rule. */
   scatter(ids: readonly string[], o: { area: Area; count?: number; every?: number; avoid?: readonly Area[]; scale?: [number, number]; solid?: boolean; seed?: string }): Object3D;
   /** A tiling library material for your own meshes; uv in metres divided by `metres`. */
@@ -179,10 +179,10 @@ export interface Person {
 }
 export interface PeoplePart extends System {
   /**
-   * `doing` is what they do until told otherwise ('guard', 'smoke', ...); `seed`: any word, for other clothes and ways; `voice` fits the body by itself. `at: [x, z]` means the
+   * `doing` is what they do until told otherwise ('guard', 'smoke', ...); `seed`: any word, for other clothes and ways; `like: norm`: in his clothes, for somebody who takes his place; `voice` fits the body by itself. `at: [x, z]` means the
    * ground: where a vehicle or a table stands, free ground beside it. `[x, y, z]` puts them up there.
    */
-  add(id: string, o: { at: Place; facing?: Facing | Target; name?: string; voice?: string; mood?: Mood; doing?: string; holds?: string; health?: number; seed?: string; signed?: boolean }): Person;
+  add(id: string, o: { at: Place; facing?: Facing | Target; name?: string; voice?: string; mood?: Mood; doing?: string; holds?: string; health?: number; seed?: string; signed?: boolean; like?: Person }): Person;
   readonly all: readonly Person[];
   /** Background people who walk about, stand and talk; a shot scatters them. `look`: what they all face, for those who watch or cheer. */
   crowd(o: { area: Area; count: number; ids?: readonly string[]; doing?: 'walk' | 'stand' | 'cheer' | 'sit'; look?: Place }): Object3D;
@@ -300,7 +300,7 @@ export interface CamPart extends System {
   /** The same as `inFrame` in the picture as this player's window shows it, bent by the lens and all: for what is only there for the eye, a mark over a head or a name beside it. No rule may depend on it. */
   onScreen(p: Vector3, o?: { seen?: boolean }): { x: number; y: number; size: number } | null;
 }
-export type Inset = Pick<CamPart, 'mount' | 'tripod' | 'wall' | 'film' | 'attend' | 'trackside' | 'helicopter' | 'cut' | 'zoom'> & { on: boolean; readonly texture: GPUTexture };
+export type Inset = Pick<CamPart, 'mount' | 'tripod' | 'wall' | 'film' | 'attend' | 'trackside' | 'helicopter' | 'cut' | 'zoom'> & { on: boolean; /** Left is right, as in a mirror: for a camera that stands in for one. */ mirrored: boolean; readonly texture: GPUTexture };
 
 // ------------------------------------------------------------------------------------------------ the player
 export interface PlayerPart extends System {
@@ -467,7 +467,7 @@ export interface UiPart extends System {
    * or a balance) the bar has two sides: 0 is marked, each half has its own shade, a pointer shows the value. A third number marks another middle: [60, 90, 120], a temperature.
    * `flash: 3`: when the value jumps by 3 or more, "+8" stands beside it for two seconds, with the unit of the text (`() => '47%'` gives "+8%"); -3 where less is better.
    */
-  gauge(id: string, read: (() => string | number | null) | null, o?: { label?: string; bar?: boolean; range?: readonly [number, number] | readonly [number, number, number]; warn?: (v: number) => boolean; flash?: number }): void;
+  gauge(id: string, read: (() => string | number | null) | null, o?: { label?: string; bar?: boolean; range?: readonly [number, number] | readonly [number, number, number]; warn?: (v: number) => boolean; flash?: number; /** Where it stands if there is room: on the left as usual, or on the right, when a mirror or whatever counts is at the left. */ side?: 'left' | 'right' }): void;
   /** Choices in the world or on screen; every device can pick. Waits: `const pick = g.ui.ask(...); yield pick; pick.value`. */
   ask(question: string, options: Record<string, string>, o?: { seconds?: number }): Done & { readonly value: string | null };
   /**
@@ -691,6 +691,8 @@ export interface HubSpec {
   name?: string; tagline?: string;
   /** How to win, 60 letters, and the controls, 80: for the card before a round. By themselves the first line of `help` and the game's own buttons. */
   goal?: string; howto?: string;
+  /** The controls for its page on the wall, 160 letters with what the engine adds about a second player, what matters most first: 'WASD or left stick to move; H or D-pad down to shout'. By itself the buttons every game of its kind has, then its own as far as they fit. */
+  controls?: string;
   /** How long a round takes a good player. By itself from the test run. */
   minutes?: number;
   /** Library person the others see as this player's ghost. By itself the body he wears, or somebody who is packed anyway. */
@@ -700,7 +702,7 @@ export interface HubSpec {
   /** What several play at one device (`together`) they also play online, in one world, each at his own. false: not this game; ['co-op']: only that. */
   online?: boolean | ('co-op' | 'versus' | 'other')[];
   /** Up to three pictures for the wall: seconds of the autopilot's run, or names of clips. By itself the title and the two best of many. */
-  covers?: (number | string)[];
+  covers?: (number | string | readonly [clip: string, second: number])[];
   /** Who wrote this build: the model by its maker's name for it ('Claude Opus 5.6'), its effort, the agent tool it ran in. Also `./gecam package --model ... --effort ... --harness ...`. */
   model?: string; effort?: string; harness?: string;
 }
@@ -779,6 +781,11 @@ export interface GameSpec<S> {
   actions?: OwnActions;
   /** Library ids that are not written as plain strings in the source. */
   assets?: string[];
+  /**
+   * How much of the people made of blobs the finished page carries, 0.5 to 1 (the usual). 0.7 takes 130 kB off the page for each of them: neighbours of one colour that face the same way become one, and in the
+   * pictures of a tape camera nobody sees it, not at arm's length either. Compare it on the page itself: on the command line everybody stays as he is in the library.
+   */
+  peopleDetail?: number;
   /** Look of title, results and captions. By itself it follows the camera and the controls. */
   style?: 'tape' | 'evidence' | 'race' | 'film' | 'station' | 'network';
   /** Channel on a `station` sign ('6', 'KDRZ'), or the letters of the `network` ('CTN' becomes CTN SPORTS). A reporter's microphone wears it on its cube. */

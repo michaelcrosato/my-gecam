@@ -45,7 +45,7 @@ strip, looking the way one lands. First leg 2.5 to 4 km, the others 3 to 6, time
 each value chooses other places):
 two to four minutes for the autopilot at 1. One end is free above 3 degrees. Read from 1.5 km: worn track, orange boards every 50 m (flags in snow), threshold
 cloths, a landing T, a smoke pot for the wind; none solid. `lit: true`: barrel fires, seen from 3 km (by itself at night; `false`: never); `strip.lit = true`: later.
-`land.height(x, z)`, `land.shore(x, z)` in metres to water (< 0 on it), `land.trees(x, z)` 0..1. Clouds hang between the peaks and can be flown into; they
+`land.height(x, z)`, `land.shore(x, z)` in metres to water (< 0 on it; the first 40 m beside it are bare gravel, also from the air), `land.trees(x, z)` 0..1. Clouds hang between the peaks and can be flown into; they
 follow g.sky.weather, slowly: `g.sky.change('snow', 60)`. `land.cloud(p)`, `land.shower(p)`: 0..1 inside one, for icing, bumps, blind flying.
 
 ```ts
@@ -62,7 +62,7 @@ All four return `spots`, `paths`, `height`, `clear`, `toEnd` and `wild` like the
 g.place.trees({ at: [[12, -4], [15, 3]], kind: 'maple', height: [9, 13] });   // oak maple beech birch spruce fir bush hedge, or a list to mix
 g.place.trees({ at: [{ at: [4, 0, -6], height: 1.4, kind: 'bush' }, [20, 8]], season: 'autumn', within: house, solid: false });
 ```
-`[x, z]` is put on the ground, `[x, y, z]` taken as given; `within` measures in a house or an object, and the trees go when it goes. Left out, `kind` is
+`clear: 2.8` (for all, or for one in the list) keeps the leaves above people's heads: in a yard they hang into the lens otherwise. `[x, z]` is put on the ground, `[x, y, z]` taken as given; `within` measures in a house or an object, and the trees go when it goes. Left out, `kind` is
 what grows there (mostly firs in the Pacific Northwest, spruce and birch in Alaska), `season` the date's: `summer` `late` (September) `autumn` `winter`.
 
 **Backdrops** are photographed panoramas as far view and light, for small places that need a wide world: `g.sky.backdrop('view_park_autumn', { heading: 90 })`.
