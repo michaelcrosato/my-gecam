@@ -26,6 +26,19 @@ describe('a machine that cannot keep up', () => {
   });
 });
 
+describe('the time between two pictures', () => {
+  test('is what really went by, so that snow falls and pictures smear as fast on a slow machine as on a quick one', async () => {
+    for (const [model, every, right] of [['vhs', 1, 1 / 60], ['vhs', 2, 1 / 30], ['vhs', 3, 1 / 20], ['vhs', 30, 0.1], ['film16color', 1, 1 / 24], ['film16color', 6, 0.1]] as const) {
+      const e = engineOn(new Card(), { model }), told: number[] = []; e.reset(1); e.use('probe', { frame: (dt: number) => { told.push(dt); } }); await play(e, 60); told.length = 0;
+      for (let i = 1; i <= 120; i++) { e.step(); if (i % every === 0 && e.due) await e.draw(); }
+      const v = e.view, blur = (v.recorder as unknown as { u: { blur: { value: { shutter: number } } } }).u.blur.value.shutter, last = told.at(-1)!;
+      assert.ok(told.length > 2 && Math.abs(last - right) < 1e-6, `${model}, a picture every ${every} steps: ${last.toFixed(4)} s instead of ${right.toFixed(4)}`);
+      assert.ok(Math.abs(blur * last - Math.min(last, v.model.sensor.shutter)) < 1e-6, `${model}, every ${every} steps: smeared over ${(blur * last * 1000).toFixed(1)} ms`);
+    }
+    const e = engineOn(new Card()), told: number[] = []; e.reset(1); e.use('probe', { frame: (dt: number) => { told.push(dt); } }); await play(e, 5); await e.draw(); assert.equal(told.at(-1), 1 / 60, 'the same moment once more is one picture');
+  });
+});
+
 describe('the shutter', () => {
   test('is open as long as the machine says, however often a camera gets a picture', async () => {
     for (const model of ['vhs', 'film16color'] as const) for (const [n, slow] of [[1, false], [2, false], [2, true], [3, false], [4, false]] as const) {

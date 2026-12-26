@@ -318,10 +318,15 @@ export class Engine {
 
   /** Records one picture with the main camera (and any extra ones) and shows it. */
   draw(): Promise<void> { this.follow(); this.frames(); const taken = this.take(); if (!this.opening && this.sync.fresh.length + this.coming.length) this.welcome(); return taken; }
+  /** Game seconds since the camera's last picture: what one lasts, and longer where a slow machine leaves some out. Blur, exposure, rain and snow go by it. */
+  private since = 0; private shotAt = 0;
   /** What everybody does once per picture, before it is taken. */
-  private frames(): void { this.pictureDebt = Math.min(this.pictureDebt - 1, 1); for (const s of this.systems.values()) s.frame?.(1 / this.view.model.rate); }
+  private frames(): void {
+    const one = 1 / this.view.model.rate, gone = this.time - this.shotAt; this.shotAt = this.time; this.since = gone > one * 1.5 ? Math.min(gone, Math.max(0.1, one)) : one;
+    this.pictureDebt = Math.min(this.pictureDebt - 1, 1); for (const s of this.systems.values()) s.frame?.(this.since);
+  }
   private take(): Promise<void> {
-    const dt = 1 / this.view.model.rate, waits: Promise<void>[] = [], r = this.renderer as any, rand = this.dice.next, { panes } = this, many = panes.length > 1;
+    const dt = this.since || 1 / this.view.model.rate, waits: Promise<void>[] = [], r = this.renderer as any, rand = this.dice.next, { panes } = this, many = panes.length > 1;
     this.scene.updateMatrixWorld();
     this.sync.update(this.scene);
     this.blobs.update(this.sync.blobs);
