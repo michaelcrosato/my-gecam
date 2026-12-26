@@ -65,7 +65,6 @@ async function buildGame(dir, { stage, seconds = 900, say = () => {}, who = {}, 
 /** Who wrote this build: 52in1 names him with the game. */
 const author = (c) => Object.fromEntries(['model', 'effort', 'harness'].map((k) => [k, typeof c.flags[k] === 'string' ? c.flags[k] : '']));
 async function build(c) {
-  if (c.flags.out && fs.existsSync(c.flags.out) && fs.statSync(c.flags.out).isDirectory()) c.oops(`--out ${c.flags.out} is a folder`, `name the file: --out ${path.join(c.flags.out, 'game.html')}`);
   const dir = c.gameDir(), out = path.resolve(c.flags.out ?? path.join(dir, 'game.html')), { html } = await buildGame(dir, { stage: c.stage, seconds: c.num('seconds', 900), say: (t) => console.log(t), who: author(c), old: out });
   fs.writeFileSync(out, html); console.log(`${c.rel(out)}  ${kb(html.length)}`);
 }

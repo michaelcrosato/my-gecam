@@ -225,6 +225,7 @@ commands['-h'] = commands['--help'] = commands.help;
 
 const run = commands[cmd] ?? (await import('./lib/more.mjs')).commands[cmd];
 try {
+  if (typeof flags.out === 'string' && fs.existsSync(flags.out) && fs.statSync(flags.out).isDirectory()) oops(`--out ${flags.out} is a folder`, `name the file: --out ${path.join(flags.out, cmd === 'build' ? 'game.html' : `${cmd}.png`)}`);
   if (!run) { const { nearest } = await import('../engine/src/core/errors.ts'); const n = nearest(cmd, [...Object.keys(commands), 'new', 'look', 'person', 'keys', 'screens', 'sound', 'voices', 'build', 'test', 'package', 'hub'])[0]; oops(`there is no command "${cmd}"`, n ? `did you mean "${n}"? See: ./gecam help` : 'see: ./gecam help'); }
   const known = [...(FLAGS[cmd] ?? '').split(' ').filter(Boolean), 'soft'], odd = FLAGS[cmd] === undefined || flags.help ? undefined : Object.keys(flags).find((f) => !known.includes(f)); if (odd) oops(`gecam ${cmd} does not know --${odd}`, `it knows ${known.map((f) => '--' + f).join(' ')}. See ./gecam help`);
   if (flags.help) { rest.splice(0, rest.length, cmd); flags.command = true; await commands.help(); process.exit(0); }

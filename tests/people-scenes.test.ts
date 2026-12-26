@@ -1,13 +1,16 @@
 // What games ask of people in a scene: the player's own body, faces that turn, a camera crew, notes on people, free ground, doors that stay shut.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { before, describe, test } from 'node:test';
 import * as THREE from 'three/webgpu';
 import { TV } from '../engine/src/camera/frame.ts';
 import type { Person } from '../engine/src/people/index.ts';
 import { Suspect } from '../engine/src/people/police.ts';
 import { search } from '../tools/lib/library.mjs';
-import { entry } from '../tools/lib/person.mjs';
+// @ts-ignore plain modules of the command line
+import { entry, listed, named } from '../tools/lib/person.mjs';
 import { lab as playing, load as arms } from './action-lab.ts';
 import { ACTS } from '../engine/src/people/acts.ts';
 import { furTexture } from '../engine/src/people/fur.ts';
@@ -121,9 +124,13 @@ test('whoever is made from a sentence comes into the library with age and build,
   const old = index.ranger, again = entry({ about: 'somebody else', data: { age: 20, sex: 'm', height: 2 }, files: { blobs: 'people/ranger.blobs' }, bytes: 7 }, old); assert.deepEqual([again.about, again.tags, again.files.model, again.data.age, again.bytes], [old.about, old.tags, old.files.model, 60, 7], 'who was there keeps what is said about him');
   const joe = entry({ about: 'a stout trucker of 55', data: { age: 55, sex: 'm', height: 1.8 }, files: { blobs: 'people/joe.blobs' }, bytes: 7 }, undefined), anew = entry({ about: 'a slim trucker of 30 in a red cap', data: { age: 30, sex: 'm', height: 1.8 }, files: { blobs: 'people/joe.blobs' }, bytes: 8 }, joe); found('joe made anew', anew); assert.match(anew.about, /^Man about 30, slim/, 'whoever is made from a sentence is what the newest one says'); assert.equal(anew.data.age, 30);
 });
+test('whoever is new comes onto the page that says who there is, once', () => {
+  const f = path.join(os.tmpdir(), `gecam-people-${process.pid}.md`); fs.copyFileSync(new URL('../engine/src/people/HELP.md', import.meta.url), f);
+  try { listed(['trucker_joe', 'man_black_suit'], f); listed(['aunt_may', 'trucker_joe'], f); const page = fs.readFileSync(f, 'utf8').match(/\*\*Who there is\*\*[\s\S]*?\n\n/)![0]; assert.match(page, / Others: trucker_joe aunt_may\.\n\n$/); assert.ok(named(page, 'woman_parka') && !named(page, 'uncle_bob')); } finally { fs.rmSync(f, { force: true }); }
+});
 test('everybody can be found by age and build, and stands on the page that lists them', () => {
   const people = Object.fromEntries(Object.entries(index).filter(([id, it]) => it.kind === 'person' && !/^creature/.test(id))), first = (words: string): string => search(people, words)[0]?.id, page = fs.readFileSync(new URL('../engine/src/people/HELP.md', import.meta.url), 'utf8').match(/\*\*Who there is\*\*[\s\S]*?\n\n/)![0];
-  for (const [id, it] of Object.entries(people)) { found(id, it); assert.ok(new RegExp(`\\b${id}\\b|(?<=\\s)${id.replace(/^(wo)?man/, '')}(?![a-z_])`).test(page), `${id} is missing in people/HELP.md`); }
+  for (const [id, it] of Object.entries(people)) { found(id, it); assert.ok(named(page, id), `${id} is missing in people/HELP.md`); }
   assert.equal(first('old woman'), 'woman_long_cardigan'); assert.equal(first('stout man'), 'man_bald_tie'); assert.match(first('teenager'), /^teen/); assert.ok(people[first('young woman')].data.age < 29 && people[first('old man')].data.age > 54);
 });
 
