@@ -112,7 +112,9 @@ const MENUS = `
 .keys{display:grid;grid-template-columns:repeat(2,minmax(0,max-content));gap:.35em 2.2em;margin-top:.7em}
 .keys.two{grid-template-columns:repeat(2,minmax(0,max-content));align-items:start;gap:.7em 2.3em}.keys.two section{display:grid;gap:.35em}.keys h3,.menu-group{margin:0;font-weight:400;font-size:.92em;color:var(--hot)}.menu-group{margin:.55em 0 .05em 1.45em}.menu-group:first-child{margin-top:0}.menu-group+.menu-item{scroll-margin-top:2.4em}
 .key{display:flex;align-items:center;gap:.7em}.key .g{display:flex;gap:.12em;flex:none}.key .glyph{height:1.85em}.key .touch-pic{width:1.85em;height:1.85em}
-.how{background:#060709d9}#stage[data-shape=wide] .how .body{max-width:min(calc(var(--pw) - var(--u)*18),calc(var(--u)*150))}.credits{background:#060709eb}
+.how{background:#060709d9}#stage[data-shape=wide] .how .body{max-width:min(calc(var(--pw) - var(--u)*18),calc(var(--u)*150))}.sheet .body.more{-webkit-mask-image:linear-gradient(#000 calc(100% - 3.2em),#0000);mask-image:linear-gradient(#000 calc(100% - 3.2em),#0000)}
+/* The words on the left and the keys on the right, where the window is wide enough for both: then nobody has to scroll. */
+@media (min-aspect-ratio:8/5){#stage[data-shape=wide] .how .body:has(>.keys:not(.two)){display:grid;grid-template-columns:minmax(0,1fr) max-content;column-gap:calc(var(--u)*7);align-items:start;max-width:min(calc(var(--pw) - var(--u)*18),calc(var(--u)*176))}#stage[data-shape=wide] .how .keys:not(.two){margin-top:.25em}}.credits{background:#060709eb}
 .roll p{margin:0 0 .75em;max-width:30em;line-height:1.25}.roll small{display:block;font-size:.8em;color:var(--dim)}
 .pause{justify-content:flex-end}
 /* The head of it stands above the rows and never under them: they are as high as it leaves them room for. */

@@ -86,6 +86,24 @@ describe('the screens around a game', { timeout: 1800000 }, () => {
     }
   });
 
+  test('how to play: the buttons no other game has come first, a wide window has words and keys side by side, a narrow one shows that there is more; and only what the game reads can be given another button', async () => {
+    const reads = ['move', 'look', 'fire', 'aim', 'reload', 'interact', 'crouch', 'sprint', 'lean', 'light', 'shout', 'map'], read = (h: any) => h.eval((ids: string[]) => { const { screens } = (globalThis as any).__gecamSession; for (const n of ids) screens.hands.robot.asked.add(n); }, reads), words = ['Shout', 'What is left', 'Move', 'Look'];
+    for (const [shape, beside] of [['tv', true], ['wide', true], ['old', false], ['small', false]] as const) {
+      const h = await open(shape, { controls: 'shooter', own: 'yes' }); await read(h); await h.eval(() => (globalThis as any).__gecamSession.screens.how()); await h.see('.sheet .keys'); await h.beat(3);
+      const r: any = await h.eval(() => { const b = document.querySelector<HTMLElement>('.how .body')!, w = b.querySelector('.words')!.getBoundingClientRect(), k = b.querySelector('.keys')!.getBoundingClientRect(); return { all: [...b.querySelectorAll('.key')].map((e) => e.lastElementChild!.textContent), beside: k.left >= w.right, over: b.scrollHeight - b.clientHeight, more: b.classList.contains('more') }; });
+      assert.deepEqual(r.all.slice(0, 4), words, shape); assert.equal(r.all.length, 12, `${shape}: ${r.all}`); assert.equal(r.beside, beside, shape); if (beside) assert.ok(r.over < 3, `${shape}: one has to scroll by ${r.over} pixels`); assert.equal(r.more, r.over > 2, shape);
+      if (r.more) { await h.eval(() => { const b = document.querySelector<HTMLElement>('.how .body')!; b.scrollTop = b.scrollHeight; }); await h.becomes(() => h.eval(() => document.querySelector('.how .body')!.classList.contains('more')), false, `${shape}: the last line is there`); } await h.close();
+    }
+    const h = await open('tv', { controls: 'shooter', own: 'yes' }), rows = () => h.eval(() => [...document.querySelectorAll('.controls .menu-item')].map((e) => (e as HTMLElement).dataset['id'])); await read(h); await h.eval(() => (globalThis as any).__gecamSession.screens.settings('controls')); await h.click('[data-id=buttons]'); await h.see('.controls'); const all = await rows(); for (const id of [...reads, 'pause', 'reset-all']) assert.ok(all.includes(id), id); for (const id of ['grenade', 'gadget', 'melee', 'nextWeapon', 'prevWeapon']) assert.ok(!all.includes(id), `${id} does nothing in this game`); await h.close();
+  });
+
+  test('a long title stays inside the frame of its card', async () => {
+    for (const [shape, style, camera] of [['tv', 'evidence', 'vhs'], ['old', 'evidence', 'vhs'], ['tv', 'tape', 'hi8'], ['tv', 'race', 'onboard'], ['tv', 'film', 'film16color'], ['tall', 'evidence', 'vhs']] as const) for (const title of ['OFFICER DOWN', 'EVERYBODY OUT ALIVE', 'CAREER OVER']) {
+      const h = await open(shape, { style, camera }); await h.click('[data-id=play]'); await h.until('play'); await h.eval((t: string) => (globalThis as any).__gecamSession.run.end({ won: false, title: t, lines: ['1 brought out, 4 still inside', 'The deck ran on for another forty minutes.'], score: 1200 }), title); await h.see('.results h1'); await h.beat(20);
+      const over = await h.eval(() => { const t = document.querySelector<HTMLElement>('.results h1')!; return Math.max(...[...t.querySelectorAll<HTMLElement>('.row')].map((r) => r.scrollWidth - r.clientWidth)); }); assert.ok(over <= 1, `${style} on ${shape}: "${title}" runs ${over} pixels into the frame`); await h.close();
+    }
+  });
+
   test('the mouse moves the focus by hovering', async () => {
     const h = await open(); const at = await h.see('[data-id=credits]'); await h.p.mouseMove(at.x - 40, at.y); await h.p.mouseMove(at.x, at.y); await h.becomes(h.focus, 'credits'); await h.p.mouseDown(); await h.p.mouseUp(); await h.see('.credits .roll'); await h.click('.credits [data-do=back]'); await h.becomes(h.focus, 'credits'); await h.close();
   });
