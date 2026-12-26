@@ -1,5 +1,5 @@
 // A graphics card made of nothing. It draws no pixel, but it keeps count of what is made on it and what is given back, and it complains like a real one when something is used after that.
-// With it the real engine runs in Node within a moment: for whatever is about sizes, order and what stays on the card. What a picture looks like it cannot say.
+// With it the real engine runs in Node within a moment: for whatever is about sizes, order and what stays on the card. What a picture looks like it cannot say. It can be full (`room`).
 import { MODELS } from '../engine/src/camera/models.ts';
 import { Engine } from '../engine/src/engine.ts';
 
@@ -7,11 +7,14 @@ const G = globalThis as any, BYTES: Record<string, number> = { rgba16float: 8, r
 G.GPUBufferUsage ??= { MAP_READ: 1, MAP_WRITE: 2, COPY_SRC: 4, COPY_DST: 8, INDEX: 16, VERTEX: 32, UNIFORM: 64, STORAGE: 128, INDIRECT: 256, QUERY_RESOLVE: 512 };
 G.GPUTextureUsage ??= { COPY_SRC: 1, COPY_DST: 2, TEXTURE_BINDING: 4, STORAGE_BINDING: 8, RENDER_ATTACHMENT: 16 };
 G.GPUShaderStage ??= { VERTEX: 1, FRAGMENT: 2, COMPUTE: 4 }; G.GPUMapMode ??= { READ: 1, WRITE: 2 };
+class GPUError extends Error {} class GPUOutOfMemoryError extends GPUError {} class GPUValidationError extends GPUError {}
 Object.defineProperty(G, 'navigator', { value: { userAgent: 'x', gpu: { getPreferredCanvasFormat: () => 'bgra8unorm' } }, configurable: true });
 
 class Thing {
   readonly label: string; readonly bytes: number; gone = false; private readonly card: Card;
-  constructor(card: Card, label: string, bytes: number) { this.card = card; this.label = label; this.bytes = bytes; card.live.add(this); }
+  /** There was no room for it: it is handed out all the same, and nothing can be done with it. */
+  readonly refused: boolean;
+  constructor(card: Card, label: string, bytes: number) { this.card = card; this.label = label; this.bytes = bytes; this.refused = card.refuses(label, bytes); if (!this.refused) card.live.add(this); }
   destroy(): void { this.gone = true; this.card.live.delete(this); }
 }
 class Texture extends Thing {
@@ -32,7 +35,14 @@ export class Card {
   /** What a real card would have said. */
   readonly errors: string[] = [];
   readonly device: any;
-  constructor() {
+  /** So many bytes it has, and these things find no place on it whatever is free. */
+  room: number; deny: RegExp | null = null;
+  private ears: ((e: { error: Error }) => void)[] = []; private scopes: { filter: string; first: Error | null }[] = [];
+  /** Whoever has asked for errors of this kind gets it, else everybody who listens, a moment later. */
+  private say(kind: 'out-of-memory' | 'validation', e: Error): void { const s = this.scopes.findLast((x) => x.filter === kind); if (s) s.first ??= e; else setTimeout(() => { for (const f of this.ears) f({ error: e }); }); }
+  refuses(label: string, bytes: number): boolean { let all = bytes; for (const x of this.live) all += x.bytes; if (all <= this.room && !this.deny?.test(label)) return false; this.say('out-of-memory', new GPUOutOfMemoryError(`no memory for "${label}"`)); return true; }
+  constructor(room = Infinity) {
+    this.room = room;
     const { errors } = this, pipe = () => ({ getBindGroupLayout: () => ({}) }), nothing = (): void => {};
     const uses = (all: Set<Thing>, x: any, what: string): void => { const t = x?.of ?? x?.buffer ?? x; if (t instanceof Thing) { all.add(t); if (t.gone) errors.push(`${what} uses "${t.label}", which is gone`); } };
     const pass = (all: Set<Thing>, d: any = {}) => {
@@ -44,9 +54,10 @@ export class Card {
     const queue = {
       writeBuffer: (b: Buffer, at: number, d: any, from = 0, n?: number) => { write(b, 'writeBuffer'); const each = d.BYTES_PER_ELEMENT ?? 1, many = (n ?? (d.length ?? d.byteLength) - from) * each; if (at + many > b.size) errors.push(`${at + many} bytes for "${b.label}", which has ${b.size}`); },
       writeTexture: (to: any) => write(to.texture, 'writeTexture'), copyExternalImageToTexture: (_: unknown, to: any) => write(to.texture, 'copyExternalImageToTexture'),
-      submit: (l: { all: Set<Thing>; label?: string }[]) => { for (const c of l) for (const t of c.all) if (t.gone) errors.push(`"${c.label}" is submitted with "${t.label}", which is gone`); }, onSubmittedWorkDone: async () => {},
+      submit: (l: { all: Set<Thing>; label?: string }[]) => { for (const c of l) { const bad = [...c.all].find((t) => t.refused); if (bad) this.say('validation', new GPUValidationError(`[Invalid ${bad.label}] is invalid due to a previous error`)); for (const t of c.all) if (t.gone) errors.push(`"${c.label}" is submitted with "${t.label}", which is gone`); } }, onSubmittedWorkDone: async () => {},
     };
-    this.device = { features: new Set(), limits: {}, adapterInfo: {}, lost: new Promise(() => {}), queue, createTexture: (d: any) => new Texture(this, d), createBuffer: (d: any) => new Buffer(this, d), createSampler: () => ({}), createShaderModule: () => ({}), createBindGroupLayout: () => ({}), createPipelineLayout: () => ({}), createBindGroup: (d: any) => ({ entries: d.entries }), createQuerySet: () => ({}), createComputePipeline: pipe, createRenderPipeline: pipe, createComputePipelineAsync: async () => pipe(), createRenderPipelineAsync: async () => pipe(), createCommandEncoder: encoder };
+    this.device = { features: new Set(), limits: {}, adapterInfo: {}, lost: new Promise(() => {}), queue, createTexture: (d: any) => new Texture(this, d), createBuffer: (d: any) => new Buffer(this, d), createSampler: () => ({}), createShaderModule: () => ({}), createBindGroupLayout: () => ({}), createPipelineLayout: () => ({}), createBindGroup: (d: any) => ({ entries: d.entries }), createQuerySet: () => ({}), createComputePipeline: pipe, createRenderPipeline: pipe, createComputePipelineAsync: async () => pipe(), createRenderPipelineAsync: async () => pipe(), createCommandEncoder: encoder,
+      addEventListener: (_: string, f: (e: { error: Error }) => void) => { this.ears.push(f); }, pushErrorScope: (filter: string) => { this.scopes.push({ filter, first: null }); }, popErrorScope: async () => this.scopes.pop()!.first, destroy: () => { for (const x of [...this.live]) x.destroy(); } };
   }
   /** How many things of that name lie on it. */
   count(label: string): number { return [...this.live].filter((x) => x.label === label).length; }

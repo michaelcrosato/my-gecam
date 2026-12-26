@@ -3,6 +3,10 @@ import { pageScreen } from './loading.ts';
 
 /** The graphics card has left the page: after sleep, with a new driver, or because its memory was full. */
 export class CardGone extends Error {}
+/** It is still there, and has no room for something the picture needs. */
+export class CardFull extends Error {}
+/** Was it for want of room on the card? Whoever is refused a card at all gets the browser's own error. */
+export const crowded = (e: unknown): boolean => e instanceof CardFull || /OutOfMemory|OUT_OF_\w*MEMORY/.test(String((e as Error | null)?.message ?? e));
 
 /**
  * What somebody needs to find out why a game did what it did: the error, the build, the run and how to get there again, the machine. For the screen of a game that cannot go on, and

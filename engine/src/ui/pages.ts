@@ -33,7 +33,7 @@ export function pagesOf(r: Reach): Page[] {
   const { session: s, input } = r, p = s.settings.value, touch = input.device === 'touch', word = (value: string, label: string) => ({ value, label });
   const put = <K extends keyof Prefs>(k: K) => (v: unknown): void => { s.settings.set(k, v as Prefs[K]); };
   const picture: MenuItem[] = [
-    { kind: 'slider', id: 'shake', label: 'Camera shake', value: p.shake, min: 0, max: 1, step: 0.1, format: share, hint: 'How much the hand or the car moves the picture.', onChange: (v) => { s.settings.set('shake', v); applyShake(s, v); } },
+    { kind: 'slider', id: 'shake', label: 'Camera shake', value: p.shake, min: 0, max: 1, step: 0.1, format: share, hint: 'How much the picture sways and shakes.', onChange: (v) => { s.settings.set('shake', v); applyShake(s, v); } },
     { kind: 'choice', id: 'flashes', label: 'Flashes', value: p.flashes, options: [word('full', 'Full'), word('soft', 'Soft')], hint: 'Soft: shots, lightning and beacons come and go gently, for eyes that cannot bear flashes.', onChange: put('flashes') },
     { kind: 'slider', id: 'brightness', label: 'Brightness', value: p.brightness, min: 0.6, max: 1.6, step: 0.1, format: share, hint: 'Raise it until you can just see into the dark corners.', onChange: put('brightness') },
     { kind: 'choice', id: 'captions', label: 'Captions', value: p.captions, options: [word('off', 'Off'), word('on', 'On'), word('large', 'Large')], hint: 'Speech in writing, as a television shows it.', onChange: put('captions') },

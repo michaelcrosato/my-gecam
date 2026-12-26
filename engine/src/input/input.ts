@@ -10,7 +10,7 @@ import { MouseCapture } from './mouse.ts';
 import { RumbleMixer, RumbleSender } from './rumble.ts';
 import type { Mix, Pulse } from './rumble.ts';
 import { approach, axial, curved, radial } from './stick.ts';
-import { type Extras, HubPad, NoPad } from './extras.ts';
+import { type Extras, HubPad, NoPad, type Use } from './extras.ts';
 import { OWN_PAD } from './own-pad.ts';
 import { type HubSettings, hubSettings } from '../core/hub-settings.ts';
 import { bothSets, type Genre } from './sets.ts';
@@ -182,7 +182,7 @@ export class Input<A extends Record<string, ActionDefs>> {
   /** Light bar, triggers and gyro of a DualSense. `on` is false for everybody else: a game must be whole without them. */
   readonly dualsense: Extras;
   /** What this game does with a DualSense, in 52in1's words, noted whether one is there or not: the packer tells 52in1. */
-  readonly extras = new Set<'light bar' | 'adaptive triggers' | 'haptics' | 'motion' | 'touchpad' | 'speaker' | 'microphone'>(); // 'touchpad' is for the fingers on it: as one more button many controllers have it
+  readonly extras = new Set<Use>();
   /** Drives actions on its own: attract mode, demos, automated tests. A real press stops it (event 'takeover'). */
   readonly bot: VirtualSource;
   /** Used by the touch layer. */
@@ -270,7 +270,7 @@ export class Input<A extends Record<string, ActionDefs>> {
     this.kept = o.kept ?? (o.storageKey ? new Kept(this.env.storage, o.storageKey) : null);
     this.load();
     this.tracker = new DeviceTracker(o.device ?? (this.env.coarse ? 'touch' : 'kbm'));
-    this.dualsense = this.env.hub ? new HubPad(this.env.hub) : o.ownPad && OWN_PAD ? OWN_PAD(this.env.hid) : new NoPad();
+    this.dualsense = this.env.hub ? new HubPad(this.env.hub) : o.ownPad && OWN_PAD ? OWN_PAD(this.env.hid) : new NoPad(); this.dualsense.uses = this.extras;
     this.bot = new VirtualSource(this, 'bot');
     this.touch = new VirtualSource(this, 'touch');
     this.connect();
