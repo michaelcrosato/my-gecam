@@ -128,7 +128,7 @@ export class Engine {
    */
   fit(width: number, height: number, { aspect, open, high }: Window = { aspect: width / height, open: true, high: height }): void { this.next = { shape: shapeOf(aspect), open, width, height, high }; }
   /** For a game that rests while its window changes: takes pictures of the world as it stands, as many as light needs to come to rest. The game does not notice. */
-  retake(): void { const debt = this.pictureDebt; for (let i = 0; i < 10; i++) void this.draw(); this.pictureDebt = debt; }
+  retake(pictures = 10): void { const debt = this.pictureDebt; for (let i = 0; i < pictures; i++) void this.draw(); this.pictureDebt = debt; }
   private follow(): void {
     const n = this.next, { canvas, view } = this; if (!n || view.settling) return; this.next = null; // right after a cut nothing is shown for some pictures: an emptied canvas would stay black
     if (canvas.width !== n.width || canvas.height !== n.height) { canvas.width = n.width; canvas.height = n.height; }

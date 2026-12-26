@@ -89,12 +89,12 @@ export class Stage {
     })();
   }
   /**
-   * What the player sees: the recording, and over it goal, tips, prompts and questions. The page itself is only photographed while something of that is up. Straight from Chrome
+   * What the player sees: the recording, and over it questions and paper, on a phone goal, tips and prompts as well. The page itself is only photographed while something of that is up. Straight from Chrome
    * and not through page.screenshot(): that one waits for the canvas's next frame first, and here nothing draws by itself (it gave up after ten seconds, each time).
    */
   async photo(file, w = this.size[0], h = this.size[1]) {
     const over = await this.page.eval(async () => {
-      if (![...document.querySelectorAll('.over:not([hidden]) :is(.goal.on, .notice, .offer, .menu, .leaf)')].some((e) => e.getClientRects().length)) return false;
+      if (![...document.querySelectorAll('.over:not([hidden]) :is(.menu, .leaf), .over:not([hidden], [data-inside]) :is(.goal.on, .notice, .offer)')].some((e) => e.getClientRects().length)) return false;
       for (const a of document.getAnimations()) try { a.finish(); } catch { /* endless ones */ }
       const c = document.querySelector('#picture'), i = new Image(), { left, top, width, height } = c.getBoundingClientRect(); // the canvas is empty between two pictures: the photo stands in for it
       i.id = 'photo'; i.src = `data:image/png;base64,${await gecam.photo()}`; Object.assign(i.style, { position: 'absolute', left: `${left}px`, top: `${top}px`, width: `${width}px`, height: `${height}px` }); await i.decode(); c.after(i); return true;

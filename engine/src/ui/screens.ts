@@ -134,7 +134,7 @@ export class GameScreens implements Screens {
     }
     this.rest(true); this.hud.show(false);
     if (phase === 'title') { this.asleep?.(); this.asleep = null; this.lift(); this.title(); }
-    else if (phase === 'pause') { this.still.start(); this.pause(); }
+    else if (phase === 'pause') { if (this.hud.writes) this.s.engine.retake(4); this.still.start(); this.pause(); } // the page says the goal itself: the still picture is taken without it, and tape needs a few pictures to forget what was written
     else if (phase === 'over') { this.sign('STOP ■'); this.results(this.s.result!); }
   }
   /** The game's sets of controls, and the mode each counts in; null for the only one of a game with one. */

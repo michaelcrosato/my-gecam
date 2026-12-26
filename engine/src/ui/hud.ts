@@ -2,12 +2,13 @@ import type { Game, Person } from '../contract.ts';
 import { fail } from '../core/errors.ts';
 import { glyph } from '../input/glyphs.ts';
 import { icon } from '../input/icons.ts';
-import { actionGlyphs, fitPicture, type Input, type Menu, createMenu, InputError, NAMED, Notices, Prompts, say, wayOf } from '../input/index.ts';
+import { actionGlyphs, fitPicture, type Input, type Menu, createMenu, InputError, NAMED, Notices, padStyle, Prompts, pressWord, say, wayOf } from '../input/index.ts';
 import type { Touch } from '../input/touch.ts';
 import { sheetOfStyles } from './css.ts';
 import { shapeOf } from '../camera/frame.ts';
 import { Over } from './over.ts';
 import { AIR, corner, type Rect, type Room, type Spot } from './room.ts';
+import { type Line, readIn, Told, type Writer } from './told.ts';
 import { type Insets, type Space, STANDARD } from './space.ts';
 
 export interface Box { x: number; y: number; w: number; h: number }
@@ -67,7 +68,8 @@ export function checkActions(input: Input<any>, text: string, where: string): vo
 }
 
 /**
- * What lies over the picture while playing, crisp and never in a saved clip: prompts, messages, the goal, questions.
+ * What a player is told while playing: the goal, tips, prompts, questions. On televisions and at desks all but the questions is written into the picture, by the machine that records it (told.ts);
+ * on a phone it lies over the picture, crisp and within reach of a finger.
  * There is one per page; the screens and every run share it.
  */
 export class Hud {
@@ -101,6 +103,16 @@ export class Hud {
   box: Box = { x: 0, y: 0, w: 0, h: 0 };
   /** The picture fills the window. The controls of a phone lie on it then, and not beside it. */
   whole = true;
+  /** Goal, tips and prompts are written into the picture; on a phone they are things for fingers, and lie on it. */
+  get inside(): boolean { return this.shape === 'wide'; }
+  private told = new Told();
+  /** What there is to say now, one thing at a time: the goal, then the tips as they came. A prompt belongs to the moment and stands beside that. */
+  private get lines(): Line[] {
+    if (this.alone || this.bare) return []; const out: Line[] = [...this.offered].map(([action, o]) => ({ kind: 'offer', text: o.words, action, held: o.share })), tip = this.messages[0];
+    if (this.goalLeft > 0 && this.aim) out.push({ kind: 'goal', text: this.aim }); else if (tip) out.push({ kind: 'tip', title: tip.title, text: tip.text });
+    if (!this.pointer.hidden && !this.offered.size) out.push({ kind: 'hint', text: 'Click to look around', button: { control: 'MouseLeft', style: padStyle(this.input) } });
+    return out;
+  }
   /** The measure of what is written on the picture: whoever writes sets it. */
   get on(): Space { return this.space; }
   set on(s: Space) { this.space = s; this.spot = null; this.dirty = true; this.size(); }
@@ -126,14 +138,14 @@ export class Hud {
     this.prompts = new Prompts(input, offers); this.notices = new Notices(input, column);
     input.on('device', () => this.reword()); input.on('bindings', () => this.reword()); input.on('settings', () => this.reword()); input.on('mode', () => this.reword());
     const fresh = (): void => { const w = this.stage.clientWidth || innerWidth, h = this.stage.clientHeight || innerHeight; if (!this.touch) this.place(this.whole ? { x: 0, y: 0, w, h } : fitPicture(w, h), 'wide', this.whole); };
-    addEventListener('resize', fresh); fresh();
+    addEventListener('resize', fresh); fresh(); document.fonts?.addEventListener('loadingdone', () => { this.dirty = true; }); // letters that come late are wider than those that stood in for them
   }
 
   /** Puts everything on the picture's place. `reach`: what notch and controls take from its edges, in pixels. */
   place(b: Box, shape: Shape, whole: boolean, reach: Insets = CLEAR): void {
     this.box = b; this.shape = shape; this.whole = whole; this.reach = reach; this.dirty = true;
     const s = this.stage.style, set = (k: string, v: number): void => s.setProperty(k, `${v}px`);
-    set('--px', b.x); set('--py', b.y); set('--pw', b.w); set('--ph', b.h); this.size(); this.stage.dataset['fill'] = whole ? 'whole' : 'old';
+    this.root.toggleAttribute('data-inside', this.inside); set('--px', b.x); set('--py', b.y); set('--pw', b.w); set('--ph', b.h); this.size(); this.stage.dataset['fill'] = whole ? 'whole' : 'old';
     this.stage.dataset['shape'] = shape; this.stage.dataset['bars'] = b.x - (this.touch?.room().left ?? 0) >= 130 ? 'wide' : 'narrow'; this.stage.dataset['deck'] = shape === 'portrait' && (whole ? b.h - 220 : (this.stage.clientHeight || innerHeight) - b.y - b.h) < 430 ? 'short' : 'long';
   }
   private reach: Insets = CLEAR;
@@ -146,13 +158,16 @@ export class Hud {
   // ---- where everything stands ----------------------------------------------------------------------------------------
   /** Something here has come, gone or changed its size since everything was arranged last. */
   private dirty = true;
-  private offered = new Map<string, { label: string; frame: number }>();
+  private offered = new Map<string, { label: string; frame: number; words: string; share: number | null }>();
   changed(): boolean {
-    const was = (this.dirty ||= !this.alone && this.over.grown); if (!was) return false;
+    const was = (this.dirty ||= !this.inside && !this.alone && this.over.grown); if (!was) return false;
     this.dirty = false; this.turn++; this.fixed = this.measured(); const { box, shape, edges, stage, on, whole } = this;
-    if (box.w) this.over.fresh({ on, whole, box, shape, w: stage.clientWidth || innerWidth, h: stage.clientHeight || innerHeight, notch: this.touch?.room().left ?? 0, mirrored: this.mirrored, thumbs: this.fixed.filter((r) => r.what === 'thumb'), edges }, this.messages.length);
+    this.told.fresh(); if (box.w && !this.inside) this.over.fresh({ on, whole, box, shape, w: stage.clientWidth || innerWidth, h: stage.clientHeight || innerHeight, notch: this.touch?.room().left ?? 0, mirrored: this.mirrored, thumbs: this.fixed.filter((r) => r.what === 'thumb'), edges }, this.messages.length);
     return true;
   }
+  /** A held button fills up: nothing moves, but the picture has to be written once more. */
+  filled(): boolean { const was = this.fills; this.fills = false; return was; }
+  private fills = false;
   /** How often that has been. */
   turn = 0;
   /** Something new is up, and not only gone or changed. */
@@ -191,13 +206,16 @@ export class Hud {
     return out;
   }
   /** Puts everything over the picture in its place round what is written in it. Says what is lost, in the coin of the tape. Call it whenever something there or here has changed. */
-  arrange(room: Room): number {
+  arrange(room: Room, w: Writer): number {
     if (!this.box.w) return 0;
     if (this.line) { this.corner(room.taken); return 0; }
-    return this.alone ? 0 : this.over.put(room);
+    return this.inside ? this.told.put(w, this.on, room, this.input, this.lines) : this.alone ? 0 : this.over.put(room);
   }
   /** What would be lost if the tape were written like this. */
-  try(room: Room): number { return this.box.w && !this.line && !this.alone ? this.over.try(room) : 0; }
+  try(room: Room, w: Writer): number {
+    if (!this.box.w || this.line) return 0; if (!this.inside) return this.alone ? 0 : this.over.try(room);
+    const n = room.taken.length, lost = this.told.put(w, this.on, room, this.input, this.lines, true); room.taken.length = n; return lost;
+  }
   /** A title, paper or a question is up: nothing else is. */
   private get alone(): boolean { return !!this.root.hidden || !!this.leaf || !!this.open; }
   /** In a narrow column a key and its words may part rather than stick out of their box. */
@@ -241,7 +259,7 @@ export class Hud {
   offer(action: string, words: string, held: number | null): void {
     if (this.open) return; // one thing at a time
     this.prompts.offer(action, words, undefined, held !== null);
-    const label = `${held === null ? '' : 'Hold '}${words}`, had = this.offered.get(action); if (!had || had.label !== label) { this.offered.set(action, { label, frame: this.input.frame }); this.dirty = this.came = true; } else had.frame = this.input.frame;
+    const share = held ?? (pressWord(this.input, action) ? this.input.holdProgress(action as never) : null), label = `${share === null ? '' : 'Hold '}${words}`, had = this.offered.get(action); if (!had || had.label !== label) { this.offered.set(action, { label, frame: this.input.frame, words, share }); this.dirty = this.came = true; } else { had.frame = this.input.frame; if (share !== had.share) { had.share = share; this.fills ||= this.inside; } }
     this.stage.style.setProperty('--held', String(held ?? 0));
   }
   /** Shows a question. Every device can answer; `seconds` lets the moment pass. */
@@ -314,6 +332,7 @@ export class Hud {
       if (a.seconds) { a.left -= dt; a.menu!.el.style.setProperty('--left', String(Math.max(0, a.left / a.seconds))); if (a.left <= 0) a.settle(null); }
       return;
     }
+    if (this.inside) return this.pass(dt);
     const { waits } = this.over; // what has to wait for a place does not grow old meanwhile
     if (this.over.step(dt, !this.messages.length && this.goalLeft <= 0)) this.dirty = true;
     if (waits && this.goalLeft > 0) { /* the goal waits */ } else if (this.goalLeft > 0 && (this.goalLeft -= dt) <= 0) this.goalEl.className = 'goal off';
@@ -322,6 +341,24 @@ export class Hud {
     this.prompts.update();
     for (const [k, o] of this.offered) if (this.input.frame - o.frame > 1) { this.offered.delete(k); this.dirty = true; }
   }
+  /** The same where it is written into the picture, one thing at a time: only what is up grows older, and it makes room for the next as soon as it can have been read. */
+  private pass(dt: number): void {
+    const n = this.messages.length; this.messages = this.messages.filter((m) => m.card?.isConnected); if (this.messages.length !== n) this.dirty = true;
+    if (this.told.step(dt)) this.dirty = true; const goal = this.goalLeft > 0, m = goal ? undefined : this.messages[0], up = goal ? this.aim : m ?? null; if (up !== this.up) { this.up = up; this.seen = 0; }
+    if (up && !this.told.lacks) {
+      this.seen += dt; const next = this.messages.length > (goal ? 0 : 1) && this.seen > readIn(goal ? this.aim! : `${m!.title ?? ''} ${m!.text}`), left = goal ? (this.goalLeft -= dt) : (m!.left -= dt);
+      if (next || left <= 0) { if (goal) { this.goalLeft = 0; this.goalEl.className = 'goal'; } else this.messages.shift()!.close(); this.dirty = true; }
+    }
+    this.prompts.update(); for (const [k, o] of this.offered) if (this.input.frame - o.frame > 1) { this.offered.delete(k); this.dirty = true; }
+  }
+  /** What of goal and tips is up, and for how long already. */
+  private up: unknown = null;
+  private seen = 0;
+  /** Where people are in the picture, a few times a second. Somebody has walked behind what is written, and stays there: it moves out of his way, if there is anywhere to go. */
+  passes(him: readonly Rect[]): void { this.behind = this.told.covers(him) ? this.behind + 1 : Math.min(0, this.behind + 1); if (this.behind > 2) { this.behind = -6; this.told.move(); this.dirty = true; } }
+  private behind = 0;
+  /** Is anything written that somebody could be behind? */
+  get writes(): boolean { return this.inside && this.told.taken.length > 0; }
   /** Between runs nothing of the old one may stay. */
   clear(): void {
     this.answer(null); this.read(null); this.notices.clear(); this.goal(null); this.texts = []; this.messages = []; this.clicks = false;

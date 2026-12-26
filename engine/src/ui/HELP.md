@@ -1,7 +1,7 @@
 # g.ui - what is written on the screen
 
-Two layers. **In the picture** (stamps, captions, speech, readings, boards) goes through the tape and is in saved clips. **Over the picture** (goal, messages, prompts, questions, all
-screens) stays sharp and is not. Title, how to play, pause, settings (camera shake down to 0 %, soft flashes, brightness, captions off / on / large, detail, full screen, volumes, buttons), results, credits and the phone layout are there already: do not build your own. An empty text means nothing in all calls, the same as null. The title card gives way to the
+Two layers. **In the picture** (stamps, captions, speech, readings, boards, and on televisions and desks also goal, tips and prompts) goes through the tape and is in saved clips. **Over the picture**
+(questions, all screens, and on phones goal, tips and prompts, for the thumbs) stays sharp and is not. Title, how to play, pause, settings (camera shake down to 0 %, soft flashes, brightness, captions off / on / large, detail, full screen, volumes, buttons), results, credits and the phone layout are there already: do not build your own. An empty text means nothing in all calls, the same as null. The title card gives way to the
 running demo after a few seconds, with everything your game writes: let the autopilot begin with something worth watching.
 
 ```ts
@@ -22,7 +22,7 @@ g.run(function* () {
 
 | call | options and defaults |
 |---|---|
-| `tell(text, o)` | `seconds` (by length), `title`. The same text again while it is up only keeps it longer |
+| `goal(text)`, `tell(text, o)` | `seconds` (by length), `title`. In the picture in the letters of the machine: camcorder display, lower third, race graphics, film subtitle. **One at a time**: the goal, then the tips as they came; what is up makes room for the next once it can have been read (12 letters 1.5 s, 60 letters 4 s), so say what is urgent in few words. Never over somebody close to the camera if there is a place beside him. The same text again while it is up only keeps it longer |
 | `banner(text, o)` | `color` red, yellow, green, blue, white (yellow), `seconds` (about 3); `null` takes it away |
 | `caption(title, sub, o)` | `style` news, cops, documentary, race, home, network (follows the game's), `seconds` (about 4) |
 | `subtitle(text, o)` | `who` (named only when viewers cannot see who speaks), `seconds` = length of the voice. Directions like `[whisper]` are left out. Style `film` prints subtitles instead: without `who` it is a narrator, in italics |

@@ -1,6 +1,7 @@
 import { game, THREE, write } from 'gecam';
 import type { Game } from 'gecam';
 import type { Board, Ui } from 'gecam/ui/index.ts';
+import { plate } from 'gecam/ui/keys.ts';
 
 /**
  * Everything the ui part can do. By itself (title screen, `gecam shot`) it is a show reel of a minute: every five seconds another
@@ -10,7 +11,9 @@ import type { Board, Ui } from 'gecam/ui/index.ts';
  */
 const ask = new URLSearchParams(globalThis.location?.search ?? ''), set = (globalThis as any).__gecamTools?.args ?? {}, query = (k: string, d?: string): any => set[k] ?? ask.get(k) ?? d;
 
-if (globalThis.location) (globalThis as any).__write = write; // for tests that draw as a game does
+if (globalThis.location) Object.assign(globalThis, { __write: write, __plate: plate }); // for tests that draw as a game does, and as a machine does
+/** With ?buttons=yes an action for every button there is, so that all their pictures can be looked at: {bCross}, {bL1}; on the keyboard the keys of the same place in this list. */
+const BUTTONS = ['cross E', 'circle Q', 'square W', 'triangle R', 'L1 Space', 'R1 Shift', 'L2 CapsLock', 'R2 G', 'create Tab', 'options Enter', 'L3 Backspace', 'R3 Escape', 'up ArrowUp', 'down ArrowDown', 'left ArrowLeft', 'right ArrowRight', 'touchpad 7', 'mic F5', 'fnLeft MouseLeft', 'fnRight MouseRight', 'paddleLeft MouseMiddle', 'paddleRight WheelUp'].map((t) => t.split(' '));
 const spec = game({
   title: query('title', 'TAPE 4'),
   subtitle: query('subtitle', 'Tanner Creek, October 21 to 23'),
@@ -19,6 +22,7 @@ const spec = game({
   weather: query('weather', 'clear'),
   controls: query('controls', 'walk').includes(',') ? query('controls').split(',') : query('controls', 'walk'),
   style: query('style'), // left out: the one that suits the camera
+  ...(query('buttons') ? { actions: Object.fromEntries(BUTTONS.map(([pad, keys]) => [`b${pad[0].toUpperCase()}${pad.slice(1)}`, { type: 'button' as const, pad: /^(touchpad|mic|fn|paddle)/.test(pad) ? [pad as 'mic', 'create'] as const : pad as 'cross', keys, shared: true, label: pad }])) } : {}),
   help: ['Find what the others left behind.', 'The lamp shows you the way, and shows you to everyone else.'],
   credits: ['Written and built for the test bench'],
   ...(query('about') ? { about: {

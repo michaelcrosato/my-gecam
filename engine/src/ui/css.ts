@@ -24,6 +24,8 @@ const SERVICE = `
 .title-menu [data-id=on]{grid-column:1/-1;justify-self:start}.title-menu [data-id=on] .menu-label{white-space:normal;text-wrap:balance}
 #stage:is([data-shape=portrait],[data-shape=landscape]) .foot [data-id=on]{justify-self:stretch;text-align:center;line-height:1.15}#stage:is([data-shape=portrait],[data-shape=landscape]) .foot [data-id=on] .menu-label{flex:0 1 auto;min-width:0}
 .pause .deck p.why{color:var(--hot)}
+/* Written into the picture: on the page it is only there for those who have it read to them. */
+.over[data-inside] :is(.message,.offers,.look){opacity:0!important;pointer-events:none!important}.over[data-inside] .notice{pointer-events:none}
 /* The credits: twelve lines at a time, and they roll on by themselves. */
 .credits .body{max-height:15em}#stage[data-shape=portrait] .credits .body{max-height:none}
 #stage[data-shape=landscape] .free-camera button{right:50%;transform:translateX(50%)}
