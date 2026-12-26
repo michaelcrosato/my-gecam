@@ -164,7 +164,8 @@ export class Sound implements SoundPart {
   private sorted = 0;
   private felt = 0;
   private vol = 1;
-  private watching = false;
+  /** Ends following the player's volume. */
+  private leave: (() => void) | null = null;
   private listening = false;
 
   constructor(g: Game) {
@@ -393,7 +394,7 @@ export class Sound implements SoundPart {
     if (cut && this.g.time > 0.5) this.out.send({ cut: true });
     if (this.tape) this.tape.step(f, n, this.level2, this.sources, this.motors, this.inside, this.layers); else { const m = f.slice(0, n); this.out.send({ step: m }, [m.buffer]); }
   }
-  end(): void { this.hushBooth(); this.turns.clear(); this.speaking = null; this.out?.send({ clear: true }); this.sources.length = 0; this.layers.length = 0; this.motors.length = 0; }
+  end(): void { this.leave?.(); this.leave = null; this.hushBooth(); this.turns.clear(); this.speaking = null; this.out?.send({ clear: true }); this.sources.length = 0; this.layers.length = 0; this.motors.length = 0; }
 
   // ------------------------------------------------------------------------------------------------ inside
   /** Finds the loudspeakers as soon as the browser allows them, and keeps them awake while the game runs. */
@@ -402,7 +403,7 @@ export class Sound implements SoundPart {
     const d = Desk.open(); if (!d) return;
     if (this.desk !== d) {
       this.desk = d; if (!d.started) { d.started = true; void d.load(STUDIO, studioSource()).catch((e) => console.warn(`No sound: ${e?.message ?? e}`)); }
-      this.attach(d as Out); const p = (globalThis as any).__gecamSession?.settings; if (p && !this.watching) { this.watching = true; p.watch((x: { volume: number }) => { this.volume = x.volume; }); } else d.volume = this.vol;
+      this.attach(d as Out); const p = (globalThis as any).__gecamSession?.settings; if (p) this.leave ??= p.watch((x: { volume: number }) => { this.volume = x.volume; }); else d.volume = this.vol;
     }
     d.wake();
   }

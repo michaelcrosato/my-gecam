@@ -39,6 +39,7 @@
  "sets.test.ts": 1,
  "sound-voices.test.ts": 11,
  "sound.test.ts": 26,
+ "standard-screens.test.ts": 60,
  "templates.test.ts": 732,
  "tools-keys.test.ts": 376,
  "tools-pack.test.ts": 512,

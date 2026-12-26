@@ -14,5 +14,6 @@ export class Settings {
     try { localStorage.setItem(this.key, JSON.stringify(this.value)); } catch { /* as above */ }
     this.told.forEach((f) => f(this.value));
   }
-  watch(fn: (p: Prefs) => void): void { this.told.add(fn); fn(this.value); }
+  /** Tells `fn` now and after every change. Returns what ends it: whoever belongs to one run has to leave with it, or the whole world of that run stays in memory. */
+  watch(fn: (p: Prefs) => void): () => void { this.told.add(fn); fn(this.value); return () => { this.told.delete(fn); }; }
 }
