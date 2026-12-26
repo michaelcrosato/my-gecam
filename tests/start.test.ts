@@ -134,7 +134,7 @@ test('a house is handed over at once and made in slices; whoever asks it anythin
 test('who opens with a letter has the whole place standing behind it before anybody reads, and nothing has moved', async () => {
   const { Engine } = await import('../engine/src/engine.ts'), log: string[] = [], start = async (still: (() => void) | null) => {
     const parts: [string, object][] = [['wood', { *once() { log.push('trees'); yield; log.push('brush'); }, step: () => log.push('wind') }], ['people', { step: () => log.push('somebody walks') }], ['brook', { *once() { log.push('water'); }, step: () => log.push('it runs') }]];
-    const e = Object.assign(Object.create(Engine.prototype), { still, time: 0, tick: 0, settles: 0, pictureDebt: 0, late: [() => log.push('somebody looks round')], scripts: { step: () => log.push('the game goes on') }, view: { model: { rate: 60 } }, systems: new Map(parts) }); await e.first(undefined, true); return [e.tick, e.pictureDebt, ...log.splice(0)];
+    const e = Object.assign(Object.create(Engine.prototype), { still, opening: true, sync: { expect() {} }, time: 0, tick: 0, settles: 0, pictureDebt: 0, late: [() => log.push('somebody looks round')], scripts: { step: () => log.push('the game goes on') }, view: { model: { rate: 60 } }, systems: new Map(parts) }); await e.first(undefined, true); return [e.tick, e.pictureDebt, ...log.splice(0)];
   };
   assert.deepEqual(await start(null), [1, 1, 'the game goes on', 'trees', 'brush', 'wind', 'somebody walks', 'water', 'it runs', 'somebody looks round']);
   assert.deepEqual(await start(() => log.push('paper')), [0, 1, 'trees', 'brush', 'water', 'paper', 'somebody looks round']);
