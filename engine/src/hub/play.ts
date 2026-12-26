@@ -124,7 +124,7 @@ export class RoundPlay implements Hooks {
 /** One world for all of them: everybody has the same seat on every copy, in the order in which the hub names them. Whoever sits elsewhere is played by his own copy. */
 export function takeSeats(s: Session, info: RoundInfo, link: World): void {
   const ways = waysFor(s.spec).filter((w) => w.where === 'shared-world'), n = info.players.length, way = ways.find((w) => w.how === info.play) ?? ways.find((w) => w.min <= n && w.max >= n) ?? ways[0]; if (!way) throw new Error('This game has no world for several players.');
-  s.sit(way.key, { count: n, link, plan: info.players.map((p) => ({ where: p.id === info.me ? 'here' : 'net', name: String(p.name ?? '').slice(0, 24), color: /^#[0-9a-f]{6}$/i.test(p.color) ? p.color : undefined, input: p.id === info.me ? s.input : undefined })) });
+  s.sit(way.key, { count: n, link, plan: info.players.map((p) => ({ where: p.id === info.me ? 'here' : 'net', name: String(p.name ?? '').slice(0, 24), color: /^#[0-9a-f]{6}$/i.test(p.color) ? p.color : undefined })) });
 }
 
 /** Opens straight into the round: no title, no question, and one world only. `up` is called when the first picture is there. */

@@ -110,10 +110,10 @@ export class Session {
 
   /**
    * The next runs are played like this: 'split-screen versus', 'same-screen co-op 3', one of the ways the game names in `together`; null: alone. `plan` says who sits where, by number; a seat
-   * without an input gets one that only a bot or a far copy presses. `link`: this is one of several copies of the run (core/link.ts). The demo of the title is always played alone.
+   * without an input gets one that only a bot or a far copy presses, or, for whoever sits at this one of several copies, the session's own. `link`: this is one of several copies of the run (core/link.ts). The demo of the title is always played alone.
    */
   sit(text: string | null, o: { count?: number; plan?: readonly Partial<SeatPlan>[]; link?: Link | null } = {}): void {
-    const was = this.table?.seats ?? []; let next: Table | null = null; if (text !== null) { const { way, count } = wayBy(waysFor(this.spec), text, o.count); next = { way, seats: Array.from({ length: count }, (_, i) => ({ ...o.plan?.[i], input: o.plan?.[i]?.input ?? deafInput(this.spec) })), link: o.link ?? null }; }
+    const was = this.table?.seats ?? []; let next: Table | null = null; if (text !== null) { const { way, count } = wayBy(waysFor(this.spec), text, o.count); const own = { get: () => this.input, enumerable: true }; next = { way, seats: Array.from({ length: count }, (_, i) => { const p = o.plan?.[i]; return o.link && p?.where === 'here' && !p.input ? Object.defineProperty({ ...p }, 'input', own) as SeatPlan : { ...p, input: p?.input ?? deafInput(this.spec) }; }), link: o.link ?? null }; }
     this.table = next; for (const s of was) if (s.input !== this.input && !next?.seats.some((n) => n.input === s.input)) { this.resting = this.resting.filter((i) => i !== s.input); s.input.dispose(); }
   }
   /** The inputs of those who play, beside the session's own, which works the menus. */
