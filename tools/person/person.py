@@ -450,7 +450,7 @@ HELP = """One person of the library, or one sentence -> somebody who looks like 
 
   python tools/person/setup.py                                       once: networks and packages (2.5 GB, no account, no graphics card)
   python tools/person/person.py man_checked_shirt                    somebody of the library, as photographs of a real person in those clothes
-  python tools/person/person.py "a stout trucker of 55, quilted waistcoat, cap" --id trucker_joe      somebody new
+  python tools/person/person.py "a stout man of 55, a trucker, quilted waistcoat, cap" --id trucker_joe      somebody new
   python tools/person/person.py look trucker_joe                     the check pictures again          (pack: the file; blobs: the blobs, from the photographs that are there)
 
   --id name      what the new person is called          --body id      which body of the library to start from (else the closest in sex, age, build and outline)
