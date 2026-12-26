@@ -15,7 +15,8 @@ const SERVICE = `
 #stage:not([data-shape=portrait]) .service .kind-slider .menu-value{min-width:4.1em}#stage:not([data-shape=portrait]) .service .menu-track{width:6.72em}
 .readings{position:absolute;left:calc(var(--px) + var(--pw)*.05);bottom:max(6px,calc(100% - var(--py) - var(--ph) + var(--u)*1.2));font-size:max(calc(var(--u)*2.9),13px);z-index:45;pointer-events:none;color:var(--ink)}
 .free-camera{position:absolute;inset:0;z-index:25;touch-action:none;cursor:grab}.free-camera:active{cursor:grabbing}#stage[data-free] :is(.over,.touch){visibility:hidden!important}
-.free-camera p{position:absolute;left:calc(var(--px) + var(--pw)*.05);bottom:max(calc(100% - var(--py) - var(--ph) + var(--u)*7),24px);margin:0;max-width:calc(var(--pw)*.9);box-sizing:border-box;padding:.5em .8em;background:#08090be6;display:flex;flex-wrap:wrap;gap:.4em 1.1em;font:400 max(calc(var(--u)*2.7),14px)/1.2 var(--sans);color:var(--ink);animation:gc-off 1.2s 8s forwards;pointer-events:none}
+.free-camera p{position:absolute;left:calc(var(--px) + var(--pw)*.05);bottom:calc(100% - var(--py) - var(--ph) + var(--u)*25);margin:0;max-width:calc(var(--pw)*.9);box-sizing:border-box;padding:.5em .8em;background:#08090be6;display:flex;flex-wrap:wrap;gap:.4em 1.1em;font:400 max(calc(var(--u)*2.7),14px)/1.2 var(--sans);color:var(--ink);animation:gc-off 1.2s 8s forwards;pointer-events:none}
+#stage[data-shape=portrait] .free-camera p{bottom:max(24px,env(safe-area-inset-bottom))}
 .free-camera p span{display:flex;align-items:center;gap:.35em}.free-camera .glyph{height:1.7em}@keyframes gc-off{to{opacity:0}}
 .free-camera button{all:unset;position:absolute;right:max(14px,env(safe-area-inset-right));top:max(14px,env(safe-area-inset-top));min-width:92px;min-height:48px;display:grid;place-items:center;background:#22252bd9;box-shadow:inset 0 0 0 1px #eceae355;color:var(--ink);font:400 17px var(--sans)}
 .words.dev p{font-size:max(calc(var(--u)*3.4),15px);line-height:1.4;max-width:none;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text}
@@ -24,7 +25,11 @@ const SERVICE = `
 #stage:is([data-shape=portrait],[data-shape=landscape]) .foot [data-id=on]{justify-self:stretch;text-align:center;line-height:1.15}#stage:is([data-shape=portrait],[data-shape=landscape]) .foot [data-id=on] .menu-label{flex:0 1 auto;min-width:0}
 .pause .deck p.why{color:var(--hot)}
 /* The credits: twelve lines at a time, and they roll on by themselves. */
-.credits .body{max-height:15em}.roll h3{margin:1.6em 0 .7em;font-weight:400;font-size:1.05em;color:var(--hot)}.roll h3:first-child{margin-top:0}
+.credits .body{max-height:15em}#stage[data-shape=portrait] .credits .body{max-height:none}
+#stage[data-shape=landscape] .free-camera button{right:50%;transform:translateX(50%)}
+/* Six tabs beside the camera's counter, and on a phone. */
+.service .tabs button{padding-inline:.38em;white-space:nowrap}.touching .service .tabs button{padding:0 .4em}
+.roll h3{margin:1.6em 0 .7em;font-weight:400;font-size:1.05em;color:var(--hot)}.roll h3:first-child{margin-top:0}
 /* Answers on a short phone: every one large enough for a finger, two in a row where there are many. */
 #stage[data-shape=portrait][data-deck=short] .ask .menu-item{min-height:44px}#stage[data-shape=portrait][data-deck=short] .ask .menu-list:has(.menu-item:nth-child(4)){display:grid;grid-template-columns:1fr 1fr;align-content:start;overflow-y:auto;gap:6px}#stage[data-shape=portrait][data-deck=short] .ask .menu-list:has(.menu-item:nth-child(4)) .menu-item{min-width:0;padding:2px 8px}#stage[data-shape=portrait][data-deck=short] .ask .menu-list:has(.menu-item:nth-child(4)) .menu-label{white-space:normal;line-height:1.1;font-size:.94em}#stage[data-shape=portrait][data-deck=short] .ask .menu-item:last-child:nth-child(odd):nth-child(n+5){grid-column:1/-1}
 `;
