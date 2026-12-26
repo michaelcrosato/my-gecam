@@ -34,6 +34,7 @@ export async function boot(spec: GameSpec<any>): Promise<void> {
     const s = session, { GameScreens } = await import('./ui/screens.ts'), screens = new GameScreens(s, stage, canvas); s.screens = screens;
     // Sleep, a driver update, a phone that needed the memory: said instead of played on in the dark. In a round the others hear of it at once, whatever was still loading here.
     void s.engine.device.lost.then((why) => { if (why.reason === 'destroyed') return; const e = new CardGone(why.message || 'device lost'); if (mates) { gone = true; s.stop(); if (s.round) s.round.broke(e); else hub!.fail(e.message); } screens.broken(e); });
+    void round?.then((info) => { if (info?.server) s.dark = true; }, () => undefined); // it plays nobody and shows nothing
     await s.load((share, of) => void screens.loading(share, 'things', of));
     const info = await round; mates = !!info; if (info) { await s.everybody(); if (gone) return; await playRound(s, hub!, info, () => gcPack?.ready?.()); return; }
     await session.begin(true);

@@ -29,6 +29,19 @@ describe('one world, several copies', () => {
   test('everybody walks on his own copy and is seen on the others, on slow screens and fast ones', async () => {
     for (const hz of [22, 60, 144]) { const r = await strolls({ hz }); clean(r, `${hz}`); assert.equal(r.pictures.length, 2); for (const p of r.pictures) assert.ok(p.judged && p.lag - p.network < 150 && p.still < 0.06 && p.jumps < 0.2, JSON.stringify(p)); }
   });
+  test('feet stand as still on the ground for whoever is told of somebody as on the copy that moves him', async () => {
+    const was = new Map<string, { feet: number[][]; t: number }>(), slip = new Map<string, number[]>(), r = await share({
+      spec: { controls: 'walk', build(g: any) { g.player.walk({ ...walk, at: [0, 20] }); const w = g.people.add('woman_cardigan', { at: [4, 20], facing: 0 }); g.run(function* () { for (;;) { yield w.goTo([4, -20]); yield 1; yield w.goTo([4, 20]); yield 1; } }); return { w }; } }, n: 2, play: 14,
+      each: (all, t) => {
+        for (const c of all) c.session.input.bot.vector('move', 0, t % 5 > 3.6 ? 0 : 1);
+        for (const c of all) for (const [name, p] of [['one', c.run.players[0].person], ['two', c.run.players[1].person], ['she', state(c).w]] as const) {
+          const key = `${name} ${c.key}`, feet = ['leftFoot', 'rightFoot'].map((j) => p.joint(j).getWorldPosition(V(0, 0, 0)).toArray() as number[]), o = was.get(key); was.set(key, { feet, t }); if (!o || t <= o.t || t < 1.5 || p.speed < 0.5) continue;
+          const k = feet[0]![1]! < feet[1]![1]! ? 0 : 1; (slip.get(key) ?? slip.set(key, []).get(key)!).push(Math.hypot(feet[k]![0]! - o.feet[k]![0]!, feet[k]![2]! - o.feet[k]![2]!) / (t - o.t)); // the lower one bears him
+        }
+      },
+    }), half = (key: string): number => { const l = slip.get(key)!.sort((a, b) => a - b); return l[l.length >> 1]!; }; assert.deepEqual([r.errors, r.fails], [[], []]);
+    for (const [name, own, other] of [['one', 'p0', 'p1'], ['two', 'p1', 'p0'], ['she', 'p0', 'p1']]) assert.ok(half(`${name} ${other}`) < half(`${name} ${own}`) + 0.05, `${name}: ${half(`${name} ${other}`).toFixed(2)} m/s, on the own copy ${half(`${name} ${own}`).toFixed(2)}`);
+  });
   test('any copy may decide, also one without a player; one alone plays on', async () => {
     for (const o of [{ n: 3, host: 1 }, { n: 4 }, { n: 2, server: true }, { n: 1 }]) { const r = await strolls(o, 5), what = JSON.stringify(o); clean(r, what); assert.deepEqual(r.record.standings.flat().sort(), Array.from({ length: o.n }, (_, i) => i), what); assert.equal(r.copies.find((c) => c.world.decides)!.key, o.server ? 'server' : `p${o.host ?? 0}`); for (const c of r.copies) assert.equal(c.bench.warmed, c.key === 'server' ? 0 : 1, 'whoever only runs the rules needs no graphics card'); for (const p of r.pictures) assert.ok(p.judged && p.lag - p.network < 90 * p.hops + 60, `${what}: ${JSON.stringify(p)}`); if (o.n > 2) assert.ok(Math.max(...r.weights) < 20000, `${r.weights}`); }
   });

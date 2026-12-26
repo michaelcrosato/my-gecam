@@ -177,9 +177,12 @@ export class Session {
    * card's own process takes longer than the page. It can be busy with them while the world is being built. Normals and roughness go when something shows them.
    */
   private async handOver(): Promise<void> {
+    if (this.dark) return;
     const r = this.engine.renderer as any, list = this.assets.firstColours().filter((t) => !this.given.has(t)), here = list.filter((t) => t.image); for (const t of list) this.given.add(t); for (const t of list) if (!t.image) void Assets.comes(t.source).then(() => r.initTexture(t), () => {}); // `complete` says what went wrong
     await inSlices((function* () { for (const t of here) { r.initTexture(t); yield; } })());
   }
+  /** This copy only runs a world for others (`server`, hub/round.ts): no picture is taken here, and nothing of the world goes to the graphics card, which may be busy with a copy that somebody looks at. */
+  dark = false;
   /** All who are still on their way: a round of 52in1 may begin with somebody whom the title does not show. */
   everybody(): Promise<void> { return this.gather(NEVER); }
   private given = new WeakSet<object>();
@@ -224,10 +227,10 @@ export class Session {
     this.bots = []; this.byItself = demo; this.steer(); this.begun = false; this.engine.use('dev', this.dev, 12);
     for (const c of this.run.lenses as any[]) if (c.holder) { c.holder.shake = this.settings.value.shake; c.holder.step(1 / 60, c.eye); } // the lens is where it belongs before anything looks for it
     this.input.update(0); for (const i of this.others) i.update(0);
-    await this.engine.first(Assets.complete()); this.run.follow();
+    await this.engine.first(Assets.complete(), this.dark); this.run.follow();
     this.run.unseen = true; await inSlices(this.skip(Math.round((scene?.skip ?? 0) * 60))); this.run.unseen = false;
     this.round?.cast(this.run, this.state);
-    await this.everybody(); if (this.round?.round.server) this.engine.scene.updateMatrixWorld(); else await this.engine.warmUp((id) => void this.enter(id)); /* whoever only runs the rules for others takes no pictures, and nothing of his world goes to the graphics card */ void this.enter(null); this.settings.doubt(false);
+    await this.everybody(); if (this.dark) { this.engine.scene.updateMatrixWorld(); this.engine.opened(); } else await this.engine.warmUp((id) => void this.enter(id)); void this.enter(null); this.settings.doubt(false);
     this.phase = demo ? 'title' : 'play';
     if (!demo && this.screens && this.wantsClip && !this.round) { this.wantsClip = false; void ClipSaver.create(this, (g.sound as any)?.output instanceof AudioNode ? (g.sound as any).output : null).then((c) => { this.clip = c; }); }
   }
@@ -355,7 +358,7 @@ export class Session {
     try {
       while (this.debt >= 1 && !this.building && (!round || !stepped || round.spends(began, seen))) { this.debt--; if (this.phase === 'title' && this.flops > 2) this.input.update(Engine.dt); else { this.step(); stepped = true; } if (this.phase === 'play' && this.wantsPause()) this.pause(true); }
       if (!pace) { for (const i of this.others) i.update(Math.min(dt, 0.1)); this.input.update(Math.min(dt, 0.1)); if (this.wantsPause()) this.pause(true); } // the game stands still, the menu must open all the same
-      if (this.look && this.phase === 'play') { this.look(dt); if (this.drawing < 3) this.spare(); } else if (seen && stepped && this.phase !== 'pause' && this.engine.due && !round?.round.server) { if (!(full = this.drawing >= 3)) { this.draw(); if (this.phase !== 'title') this.clip?.frame(this); } }
+      if (this.look && this.phase === 'play') { this.look(dt); if (this.drawing < 3) this.spare(); } else if (seen && stepped && this.phase !== 'pause' && this.engine.due && !this.dark) { if (!(full = this.drawing >= 3)) { this.draw(); if (this.phase !== 'title') this.clip?.frame(this); } }
       if (stepped) this.bad = 0;
     } catch (e) { this.failed(e); } finally { if (seen) { this.screens?.frame(dt); this.watch(dt, full); } round?.round.tick(); }
     this.cpuMs += (performance.now() - began - this.cpuMs) * 0.02;

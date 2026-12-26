@@ -241,8 +241,8 @@ export class Engine {
    * the shaders of what stands already are compiled. Some look through the trees of rays in their first step (`clear`), for a place to stand: nobody has to wait for them then. `ready`: what else it takes
    * before anybody may look, as the pictures that are still being unpacked.
    */
-  async first(ready?: Promise<unknown>): Promise<void> {
-    ready?.catch(() => {}); await breathe(); this.expect(this.scene); await breathe(); await ready; this.compiling = this.compile(); this.compiling.catch(() => {}); // whoever waits for it hears of it
+  async first(ready?: Promise<unknown>, dark = false): Promise<void> {
+    ready?.catch(() => {}); await breathe(); this.expect(this.scene); await breathe(); await ready; this.compiling = dark ? Promise.resolve() : this.compile(); this.compiling.catch(() => {}); // whoever waits for it hears of it
     if (this.still) this.step(); else {
       let since = performance.now(); const rest = async (): Promise<void> => { if (performance.now() - since > SLICE) await breathe(); since = performance.now(); };
       await settled(); await rest(); this.count();

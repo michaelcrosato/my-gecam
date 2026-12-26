@@ -148,7 +148,7 @@ export function takeSeats(s: Session, info: RoundInfo, link: World): void {
 export async function playRound(s: Session, client: HubClient, info: RoundInfo, up: () => void): Promise<void> {
   const id = info.mode === 'moments' ? info.moment ?? '' : null, is = id === null ? null : s.spec.challenges?.[id];
   if (id !== null && !is) throw new Error(`This game has no challenge called "${id}".`);
-  const p = (s.round = new RoundPlay(s, client, info)); if (p.world) takeSeats(s, info, p.world); s.scene = id === null ? null : { challenge: id }; s.tries = Math.max(0, (info.attempt ?? 1) - 1);
+  s.dark = info.server === true; const p = (s.round = new RoundPlay(s, client, info)); if (p.world) takeSeats(s, info, p.world); s.scene = id === null ? null : { challenge: id }; s.tries = Math.max(0, (info.attempt ?? 1) - 1);
   await s.begin(false, worldOf(s.spec.seed, is ?? null, id, info, (label) => client.rng(label)));
   if (p.round.failed) return; // the graphics card is gone meanwhile
   s.screens?.sign?.('STBY'); p.wait(); up(); s.loop();
