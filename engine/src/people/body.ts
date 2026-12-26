@@ -86,7 +86,7 @@ const CARRY: Record<string, { rest: Carry | null; ready: Carry; aim: Carry }> = 
 
 /** The same with a camera on the chest: everything low enough for the lens to look over arms and gun. */
 const CHEST: Record<string, { rest: Carry | null; ready: Carry; aim: Carry }> = {
-  pistol: { rest: null, ready: { at: [-0.03, -0.33, 0.44], yaw: 0, down: 24, both: true }, aim: { at: [-0.015, -0.2, 0.58], yaw: 0, down: 0, both: true } },
+  pistol: { rest: null, ready: { at: [-0.03, -0.33, 0.44], yaw: 0, down: 24, both: true }, aim: { at: [-0.015, -0.21, 0.5], yaw: 0, down: 0, both: true } }, // not at arm's length: a straight arm goes past the lens from the shoulder, and its sleeve hides a third of the picture
   long: { rest: { at: [-0.15, -0.42, 0.25], yaw: 44, down: 26, both: true }, ready: { at: [-0.13, -0.38, 0.22], yaw: 10, down: 16, both: true }, aim: { at: [-0.1, -0.29, 0.21], yaw: 0, down: 0, both: true } },
   torch: { rest: { at: [-0.19, -0.24, 0.42], yaw: 3, down: 5, both: false }, ready: { at: [-0.18, -0.22, 0.44], yaw: 2, down: 3, both: false }, aim: { at: [-0.17, -0.2, 0.46], yaw: 0, down: 0, both: false } },
 };

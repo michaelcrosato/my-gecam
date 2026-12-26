@@ -39,6 +39,9 @@ describe('the own arms in the picture of a camera on the chest', () => {
     g.scene.updateMatrixWorld(true); for (const side of ['right', 'left']) b.held[side]?.object.traverse((o: any) => { const P = o.isMesh && o.geometry.attributes.position; for (let i = 0; P && i < P.count; i++) { v.fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld); look(o.name || 'gun'); } });
     return [...out].map(([n, d]) => `${n} at ${(d * 100).toFixed(0)} cm`);
   };
+  test('a pistol is aimed with bent arms: no sleeve of a jacket goes past a wide lens and hides who stands there', () => {
+    const { g, w, pad, run } = lab({ lens: 'chest', body: 'man_denim_jacket', controls: 'shooter' }), bad: string[] = []; g.player.torch.on = true; w.give('pistol'); run(1); pad.down.add('aim'); for (const pitch of [-15, 0, 15]) { run(0.8, () => { g.player.pitch = pitch; }); for (const x of seen(g, 0.15, 1.3, 0.73)) bad.push(`${pitch} degrees: ${x}`); } assert.deepEqual(bad, []);
+  });
   for (const id of ['pistol', 'smg', 'rifle', 'rifle_ak', 'shotgun', 'rifle_bolt', '']) test(id || 'only a torch', () => {
     const { g, w, pad, run } = lab({ lens: 'chest', body: 'police_vest', controls: 'shooter' }), bad: string[] = []; g.player.torch.on = id === 'pistol' || !id; if (id) w.give(id); run(1.5);
     for (const aim of [false, true]) { if (aim) pad.down.add('aim'); for (const pitch of [-40, -15, 0, 15, 30, 45]) { run(0.8, () => { g.player.pitch = pitch; });
