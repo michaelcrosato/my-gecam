@@ -196,7 +196,7 @@ export default game({
   actions: {
     heat: { type: 'button', pad: 'left', keys: 'H', label: 'Carb heat' },
     drop: { type: 'button', pad: 'circle', keys: 'Space', label: 'Drop the bag' },
-    skip: { type: 'button', pad: 'cross', keys: 'Enter', label: 'Next scene' },
+    interact: { type: 'button', pad: 'cross', keys: 'Enter', label: 'Next scene' },              // by this name it has no place of its own on a phone: it pops up while a scene is on
     fire: { type: 'button', pad: null, keys: null, label: 'Fire' },
     missile: { type: 'button', pad: null, keys: null, label: 'Missile' },
   },
@@ -340,11 +340,11 @@ export default game({
 
     /** The stop: a cut, somebody at the window, a few words, something changes hands, a cut, engine up. */
     const stop = (i: number) => {
-      s.scene = true; m.done += apart(i);
+      s.scene = g.player.frozen = true; m.done += apart(i);
       return g.run(function* () {
         const f = FOLK[i], strip = stops[i], walt = plane.pilot as Person;
         yield 1.2;
-        let gone = false; const pass = (d: { done: boolean }) => () => { if (g.input.consume('skip')) gone = true; return gone || d.done; }, wait = (seconds: number) => { const to = g.time + seconds; return pass({ get done() { return g.time >= to; } }); };
+        let gone = false, asks = false; const pass = (d: { done: boolean }) => () => { if (g.input.consume('interact')) gone = true; return gone || d.done; }, wait = (seconds: number) => { const to = g.time + seconds; return pass({ get done() { return g.time >= to; } }); };
         let who!: Person; const running: { stop(): void }[] = [];
         const at = (ahead: number, right: number): [number, number] => { const a = plane.heading * RAD, p = plane.position; return [p.x + Math.sin(a) * ahead + Math.cos(a) * right, p.z - Math.cos(a) * ahead + Math.sin(a) * right]; };
         g.cam.cut(() => {
@@ -369,7 +369,8 @@ export default game({
         g.sound.play('film_camera', { gain: 0.5 }).stop(9);
         const there = plane.meets(who); g.cam.attend(who, { seconds: 60 });
         g.ui.caption(f.title, f.job);
-        if (i || g.tries) g.ui.tell('{skip} Next scene', { seconds: 4 });
+        // Whoever has seen a scene, or knows how they go by now, may leave it: four seconds of a hint, and on a phone a button as long as it lasts.
+        if (i || g.tries) { const to = g.time + 4; running.push(g.run(function* () { while (!gone && !asks && s.scene && (g.time < to || g.input.device === 'touch')) { g.ui.offer('interact', 'Next scene'); yield 0; } })); }
         yield pass(there);
         /** A place before her: metres ahead, to her right, and up. */
         const before = (ahead: number, right: number, up: number): [number, number, number] => { const a = who.heading * RAD, p = who.position; return [p.x + Math.sin(a) * ahead + Math.cos(a) * right, p.y + up, p.z - Math.cos(a) * ahead + Math.sin(a) * right]; };
@@ -385,7 +386,7 @@ export default game({
           yield pass(voice(line, who)); if (hands) yield pass(hands); if (i === 2 && n === 1) who.ready = 0.65;
         }
         if (i === 1) {
-          const pick = g.ui.ask('Two hours of light left. The tanks are low.', { go: 'Go now, with the light', gas: 'Pump the gas. Lose the light' }, { seconds: 14 });
+          asks = true; const pick = g.ui.ask('Two hours of light left. The tanks are low.', { go: 'Go now, with the light', gas: 'Pump the gas. Lose the light' }, { seconds: 14 });
           yield pick; s.late = pick.value === 'gas'; g.log('choice', pick.value ?? 'none');
           if (s.late) plane.fuel += 0.11;
           yield voice(s.late ? { who: 'walt', text: 'Okay. Pump it.', mood: 'tired' } : { who: 'walt', text: 'Can\'t wait. I want the daylight.', mood: 'calm' });
@@ -405,7 +406,7 @@ export default game({
         g.checkpoint(strip.name, { leg: s.leg, fuel: Math.max(plane.fuel, FULL[s.leg] * gas), score: s.score, hard: s.hard, late: s.late });
         g.cam.cut(() => { for (const r of running) r.stop(); who.remove(); if (i === 0) loaf(); crew(); plane.homing = stops[s.leg]; day(s.leg); patch(); leave(s.leg); plane.engine.on = true; plane.fill = 2.2; if (i === 2) away(); });
         begin();
-        s.scene = false;
+        s.scene = g.player.frozen = false;
       });
     };
     /** She leaves the ledge as those see her who stay behind: a man with a tripod stands where it ends. When she is over his head the film goes on on board. */
