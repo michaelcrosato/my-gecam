@@ -6,7 +6,7 @@ import { worldOf } from '../engine/src/hub/play.ts';
 import { checkHub, KINDS } from '../engine/src/hub/spec.ts';
 import { BEHIND, Pace, Track, type TrackShape } from '../engine/src/hub/track.ts';
 import { Trial } from '../engine/src/hub/trial.ts';
-import { driver, type Ran, ride, rngOf, walker } from './hub-lab.ts';
+import { driver, type Ran, resultProblems, ride, rngOf, walker } from './hub-lab.ts';
 
 /** The hub has nothing to say against it, and neither have its client and the measure of how people move. */
 function clean(r: Ran, what: string): void {
@@ -29,6 +29,13 @@ describe('frames of the others', () => {
     const m = new Track(shape); m.push(0, at(0)); m.push(0.1, at(0.1)); assert.ok(m.at(3)![0]! <= 0.5 + 5 * 0.2 + 1e-9, 'he has not walked on for three seconds');
   });
   test('put somewhere else he is there, and did not slide', () => { const k = new Track(shape); k.push(0, [0, 0, 0, 0, 0, 0, 0, 0]); k.push(0.1, [100, 0, 0, 0, 0, 0, 0, 1]); assert.equal(k.at(0.05)![0], 0); assert.equal(k.at(0.1)![0], 100); assert.ok(BEHIND < 0.1); });
+  test('a clock that has nothing to do with this one, before and after it begins to run: everybody is where he is, and nobody is lost sight of', () => {
+    for (const carry of [false, true]) for (const [mine, his] of [[20, 0], [0, 20]] as const) { // this page has played for 20 s when he begins; he has when this one does
+      const k = new Track({ ...shape, carry: () => carry, lead: [6] }), v = 10, late = 0.1, want = (now: number): number => Math.max(0, now - mine + his) * v; let next = 0;
+      for (let now = mine - 3; now < mine + 6; now += 1 / 60) { while (next < now - late) { const t = next - mine + his; if (t < 0) { if (Math.round(next * 60) % 30 === 0) k.push(0, [0, 0, 0, 0, 0, 0, 0, 0], next + late); } else k.push(t, [v * t, 0, 0, v, 0, 0, 0, 0], next + late); next += 1 / 30; if (next < mine - 3) next = mine - 3; }
+        const s = k.view(now); if (!s || now < mine - 2.5) continue; const off = Math.abs(s[0]! - want(now)), news = now - mine < 0.35 && !his ? 2 : 0.6; assert.ok(off < (carry ? news : (late + BEHIND) * v + 0.6), `${carry ? 'carried on' : 'on foot'}, ${his ? 'he has played before' : 'he begins'}: ${off.toFixed(2)} m off at ${(now - mine).toFixed(2)} s`); assert.ok(now - k.heard < 1.2, 'not heard of any more'); }
+    }
+  });
   test('a car goes on by itself: where it is now, not where it was', () => {
     const k = new Track({ ...shape, carry: () => true, lead: [6] }), v = 40; for (let i = 0; i <= 30; i++) k.push(i / 30, [v * (i / 30), 0, 0, v, 0, 0, 0, 0], i / 30 + 0.15); for (let n = 1.0; n < 1.15; n += 1 / 60) k.view(n); const x = k.view(1.15)![0]!; assert.ok(Math.abs(x - v * 1.15) < 0.5, `it is at ${x.toFixed(1)} of ${(v * 1.15).toFixed(1)} m`);
   });
@@ -80,6 +87,11 @@ describe('challenges', () => {
   test('time is called early, as the harness does: the numbers agree', async () => { for (const is of [reach, lasts, most]) clean(await play(is, (t) => t, 2, 3), is.goal); });
   test('2 players, and the host leaves', async () => { clean(await ride({ mode: 'moments', n: 2, hostLeaves: true, play: 9, challenge: { id: 'x', is: reach, watch: (_c, t) => t } }), 'host leaves'); });
   test('whole things are counted in whole numbers: a near miss is one less', () => { const t = new Trial('x', { ...reach, target: 3 }); t.step(1, 2); assert.equal(t.late(6).score, 2); const u = new Trial('x', { ...reach, target: 1 }); assert.deepEqual([u.late(6).score, u.over!.won], [0, false]); });
+  test('a goal missed by a hair stays below its target in the hub\'s eyes, half a kilometre as well as twenty', () => {
+    for (let i = 1; i <= 400; i++) for (const share of [0, 0.3, 0.5, 0.7, 0.9, 0.95, 0.99, 0.999]) { const target = i / 20, t = new Trial('x', { ...reach, target }); t.step(1, target * share); const v = t.late(6); assert.deepEqual(resultProblems({ ...v, time: 6000 }), [], `${target * share} of ${target}`); assert.ok(v.score <= target * share + 0.051, `${v.score} for ${target * share} of ${target}`); }
+    for (const target of [0.1, 0.5, 1, 3]) { const t = new Trial('x', { ...reach, target }); t.step(1, target); assert.deepEqual([t.over!.won, t.over!.score, resultProblems({ ...t.over, time: 1000 })], [true, target, []]); }
+  });
+  test('a computer that slept has held out nothing; one that is a little behind has', () => { const of = (t: number, lived: number): unknown[] => { const v = new Trial('x', { ...lasts, kind: 'short', seconds: undefined }).late(t, lived); return [v.won, v.score, resultProblems({ ...v, time: t * 1000 })]; }; assert.deepEqual(of(150, 60), [false, 60, []]); assert.deepEqual(of(150, 145), [true, 150, []]); });
   test('longer kinds bring their own time, and a second try has less of it', () => { assert.equal(new Trial('x', { ...reach, kind: 'short', seconds: undefined }).seconds, KINDS.short); assert.equal(new Trial('x', { ...lasts, kind: 'medium', seconds: undefined }, 120).target, 120); });
   test('the same world for everybody: one of a few, or the one a game names', () => {
     const rng = (l: string) => rngOf(l.length * 31); assert.equal(worldOf('each run', reach, 'x', { seed: 5 }, rng), worldOf(3, reach, 'x', { seed: 99 }, rng)); assert.equal(worldOf(3, { ...reach, seed: 12 }, 'x', { seed: 5 }, rng), 12); assert.equal(worldOf(3, null, null, { seed: 5 }, rng), 3); assert.equal(worldOf('each run', null, null, { seed: 4_000_000_000 }, rng), worldOf('each run', null, null, { seed: 4_000_000_000 }, rng)); assert.equal(worldOf(undefined, null, null, { seed: 5 }, rng), 1);

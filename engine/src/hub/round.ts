@@ -36,6 +36,8 @@ export interface Hooks {
   woken?(): void;
   /** Something another copy says once. */
   heard?(data: unknown, from: number): void;
+  /** Play has begun anew for this player, whose page was loaded again: it knows nothing of what was said once. */
+  back?(from: number): void;
   /** The hub has started the count, and play begins at `now` 0. */
   started?(): void;
   over?(why: string): void;
@@ -44,6 +46,8 @@ export interface Hooks {
 
 /** A frame is one packet: anything longer travels as several, and is lost whole if one of them is. */
 const PACKET = 1100, SILENT = 3;
+/** Whoever is this many seconds further back than before has begun anew; whoever has been silent meanwhile, if he is back at all. */
+const AGAIN = 2;
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 /** Two decimals are a centimetre, three enough for a sixtieth of a second. */
 export const cm = (v: number): number => Math.round(v * 100) / 100;
@@ -73,7 +77,8 @@ export class Round {
   private pace = new Pace();
   private said = -Infinity;
   private readied = false;
-  private tracks = new Map<number, Track>();
+  /** The way each of the others has gone, and the latest moment of his play that was heard of. */
+  private tracks = new Map<number, { way: Track; last: number }>();
   private shape: TrackShape | null = null;
   private words: unknown[] = [];
   private off: (() => void)[] = [];
@@ -91,6 +96,8 @@ export class Round {
 
   /** Seconds of play on the hub's clock: below 0 while it counts down, -Infinity before. */
   get now(): number { return this.client.time() / 1000; }
+  /** The same for whoever looks at the others: before the count there is no time, and nothing moves. */
+  private get clock(): number { const t = this.now; return Number.isFinite(t) ? t : 0; }
   /** Play has begun and nothing is over yet. */
   get playing(): boolean { return this.now >= 0 && this.phase !== 'over'; }
   /** Numbers that are the same on every copy, whenever they are drawn. */
@@ -132,15 +139,17 @@ export class Round {
   /** Another copy's page is somebody else's: only what looks like a frame counts as one, and nothing else gets into the world. */
   private receive(d: unknown, from: number): void {
     if (from === this.me || !this.players.some((p) => p.id === from && !p.left)) return;
-    if (!Array.isArray(d)) { if (d && typeof d === 'object') this.hooks.heard?.(d, from); return; }
+    // Whatever it says, it never comes out of here as an error: the hub's client would hand that on to the window, and while a page loads 52in1 takes it for a game that cannot run.
+    if (!Array.isArray(d)) { if (d && typeof d === 'object') try { this.hooks.heard?.(d, from); } catch (e) { console.info(`A word of player ${from} makes no sense here.`, e); } return; }
     if (!this.shape || d.length !== this.size + 1 || !d.every((x) => finite(x) && Math.abs(x) < 1e6)) return;
-    const now = Math.max(this.now, 0), t = Math.min(now, Math.max(0, d[0])); // nobody is ahead of the clock
-    let k = this.tracks.get(from); if (!k) this.tracks.set(from, (k = new Track(this.shape))); k.push(t, d.slice(1), now); this.hooks.woken?.();
+    const now = this.clock, t = Math.max(0, d[0]), had = this.tracks.get(from), anew = !!had && t < had.last - (now - had.way.heard > SILENT ? 0 : AGAIN);
+    let k = had; if (!k || anew) this.tracks.set(from, (k = { way: new Track(this.shape), last: t })); k.last = Math.max(k.last, t); k.way.push(t, d.slice(1), now);
+    if (anew) this.hooks.back?.(from); this.hooks.woken?.();
   }
   /** The others as they are to be drawn now. Whoever has said nothing for three seconds is not there. */
   others(): { who: Mate; s: number[]; quiet: number }[] {
-    const now = Math.max(this.now, 0), out: { who: Mate; s: number[]; quiet: number }[] = [];
-    for (const who of this.players) { const k = who.id !== this.me && !who.left ? this.tracks.get(who.id) : undefined, quiet = k ? now - k.heard : 9; if (!k || quiet > SILENT) continue; const s = k.view(now); if (s) out.push({ who, s, quiet }); }
+    const now = this.clock, out: { who: Mate; s: number[]; quiet: number }[] = [];
+    for (const who of this.players) { const k = who.id !== this.me && !who.left ? this.tracks.get(who.id)?.way : undefined, quiet = k ? now - k.heard : 9; if (!k || quiet > SILENT) continue; const s = k.view(now); if (s) out.push({ who, s, quiet }); }
     return out;
   }
   /** Says where this copy shows a player in this picture. Only the harness listens. */

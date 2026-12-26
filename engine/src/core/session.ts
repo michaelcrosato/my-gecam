@@ -49,6 +49,8 @@ export class Session {
   /** Seconds between pictures on screen, averaged; and for how long that was watched. */
   private pace = 1 / 60;
   private watched = 0;
+  /** Pictures in a row that took a tenth of a second and more. */
+  private long = 0;
   run!: GameRun;
   phase: Phase = 'loading';
   /** Runs so far, demos included: each gets its own seed, so the title screen does not repeat itself. */
@@ -230,7 +232,8 @@ export class Session {
     for (const i of this.others) i.update(Engine.dt); this.input.update(Engine.dt);
     if (this.phase === 'pause') return;
     if (this.round && this.phase === 'over') { this.round.stepped(); return; } // done, while others still play: the picture rests
-    this.engine.step(); this.round?.stepped();
+    this.engine.step(); if (this.trial && !this.trial.over && this.run.over) this.judge(this.trial); // a game ends itself in timers, sequences and events as well, not only in its update()
+    this.round?.stepped();
     if (this.run.over && this.replays && this.phase !== 'over' && (this.after += Engine.dt) > 2.2) {
       this.result = this.run.over; const score = this.result.score; if (!this.run.demo && score !== undefined && (this.best === null || score > this.best)) this.saved.set(this.record, score);
       if (this.run.demo) { this.after = -1e9; if (!this.screens?.scene) void this.fadeTo(() => this.begin(true)); } else { this.phase = 'over'; this.rest(true); this.screens?.show('over', this); }
@@ -287,13 +290,14 @@ export class Session {
   /** The title screen doubles as a speed test: a machine that cannot keep up gets lighter light from the next run on. */
   private get tooSlow(): boolean { return this.watched > 4 && this.pace > 1 / 42 && this.cpuMs < 12; }
   private watch(dt: number): void {
-    if (document.hidden || dt >= 0.1 || this.round) return;
+    if (document.hidden) return; if (dt < 0.1) this.long = 0; else if (++this.long < 10) return; // one long picture is a hitch, ten in a row are a card that can do no better
     if (this.engine.panes.length > 1) { // two seconds below fifty pictures: from then on the panes take turns
       if (this.phase !== 'play') return; this.late = dt > 1 / 50 ? this.late + dt : Math.max(0, this.late - dt * 1.5); if (this.late > 2 && this.engine.turns < 2) { this.engine.turns = 2; this.engine.slow = true; this.late = 0; } return;
     }
     if (this.engine.low) return;
     this.pace += (dt - this.pace) * 0.015;
     this.watched += dt;
+    if (this.round) { if (this.tooSlow) this.engine.lighten(); return; } // no title before it, and no next run: at once, as a rule while everybody still stands by
     if (this.tooSlow && this.phase === 'title') { this.phase = 'loading'; void this.fadeTo(() => this.begin(true)); }
   }
 }

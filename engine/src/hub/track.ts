@@ -50,6 +50,8 @@ export const BEHIND = 0.05;
 const AHEAD = 0.2, ROLLS = 0.7;
 /** What a late frame changes is drawn away in this time, but never faster than one and a half times his own best pace: after a second without news he hurries to where he is, and does not fly there. */
 const EASE = 0.1, HURRY = 1.5;
+/** Seconds the quickest of his messages takes, more or less, where nobody can tell the way from the clocks. */
+const WAY = 0.1;
 /** What arrives within so many seconds came in one go. */
 const ONCE = 0.01;
 /** Nothing here brakes or turns harder than this for long, m/s2; what does has hit something. */
@@ -63,8 +65,14 @@ export class Track {
   private late: { at: number; by: number }[] = [];
   /** The fastest he has been lately, m/s. */
   private top = 0;
-  /** Seconds nine messages in ten take, over the last sixty. */
+  /** Seconds nine messages in ten take, over the last sixty: from the moment they show, by his clock, to their arrival by this one's. */
   lag = 0;
+  /** The same for the quickest of them. */
+  private least = 0;
+  /** He is still waiting for his start: what he says shows the moment 0, however late it is. */
+  private waits = true;
+  /** Nothing of what was known about the way counts any more. */
+  private anew = true;
   /** When the last one arrived. */
   heard = -Infinity;
   constructor(shape: TrackShape) { this.shape = shape; }
@@ -72,13 +80,14 @@ export class Track {
 
   /** A frame of the time `t` that arrived at `at`. One that comes late slots in; one that came before is dropped. */
   push(t: number, s: readonly number[], at = t): void {
-    const F = this.frames; let i = F.length; while (i > 0 && F[i - 1].t > t) i--;
+    this.heard = Math.max(this.heard, at); const F = this.frames; let i = F.length; while (i > 0 && F[i - 1].t > t) i--;
     if (i > 0 && F[i - 1].t === t) return;
     F.splice(i, 0, { t, s }); const old = F[F.length - 1].t - 1; while (F.length > 2 && F[0].t < old) F.shift();
-    this.heard = Math.max(this.heard, at); this.top = Math.max(this.top * 0.995, Math.hypot(...this.shape.vel.map((k) => s[k])));
+    this.top = Math.max(this.top * 0.995, Math.hypot(...this.shape.vel.map((k) => s[k])));
     // A page that has stood still for a while sends and takes what has piled up in one go. That counts once, as the newest of it: it says nothing about the way.
-    const L = this.late, z = L.at(-1); if (z && Math.abs(at - z.at) < ONCE) z.by = Math.min(z.by, at - t); else L.push({ at, by: at - t }); if (L.length > 60) L.shift();
-    const q = L.map((x) => x.by).sort((a, b) => a - b); this.lag = Math.max(0, q[Math.max(0, Math.ceil(q.length * 0.9) - 1)]);
+    const L = this.late; if (this.waits || at < L.at(-1)!.at - 1) { L.length = 0; this.anew = true; } this.waits = t <= 0; // his clock has begun to run, or this page's
+    const z = L.at(-1); if (z && Math.abs(at - z.at) < ONCE) z.by = Math.min(z.by, at - t); else L.push({ at, by: at - t }); if (L.length > 60) L.shift();
+    const q = L.map((x) => x.by).sort((a, b) => a - b); this.lag = q[Math.max(0, Math.ceil(q.length * 0.9) - 1)]; this.least = q[0];
   }
 
   /** The frames read at one time: numbers in between, never across a change of `area`; past the newest carried on for a moment. */
@@ -100,13 +109,20 @@ export class Track {
   }
   private before(z: Frame): Frame | null { const F = this.frames, { area } = this.shape; for (let i = F.length - 2; i >= 0; i--) if (z.t - F[i].t > 0.08) return area !== undefined && F[i].s[area] !== z.s[area] ? null : F[i]; return null; }
 
+  /**
+   * How far his clock is behind this one. As a rule not at all, for both are the hub's; but in a page that was loaded again play has begun anew, and a machine that is too slow is behind with
+   * its whole world. Then even the quickest message seems to have been under way for a second and more, or to come from the future. Whoever is drawn a moment late needs no telling: he is
+   * late by what his messages take, whatever the clocks say. A car that is carried on does: it would be carried on by all of the difference.
+   */
+  private get skew(): number { return Math.abs(this.least) > 1 ? this.least - WAY : 0; }
+
   private shown: { now: number; back: number; raw: number[]; off: number[]; out: number[] } | null = null;
   /** What to draw now. The same moment gives the same answer; null before the first frame. */
   view(now: number): number[] | null {
     if (!this.frames.length) return null; const was = this.shown; if (was && was.now === now) return was.out;
-    const { pos, vel, area, snap = 4 } = this.shape, carry = !!this.shape.carry?.(this.newest!), dt = was ? now - was.now : 0, want = carry ? 0 : this.lag + BEHIND;
+    const { pos, vel, area, snap = 4 } = this.shape, carry = !!this.shape.carry?.(this.newest!), dt = was ? now - was.now : 0, want = carry ? this.skew : this.lag + BEHIND;
     // The delay follows at a tenth of time's own pace, so nobody ever walks backwards for it.
-    const back = was && dt > 0 ? Math.max(was.back - dt * 0.1, Math.min(was.back + dt * 0.1, want)) : want, raw = this.at(now - back)!;
+    const back = was && dt > 0 && !this.anew ? Math.max(was.back - dt * 0.1, Math.min(was.back + dt * 0.1, want)) : want, raw = this.at(now - back)!; this.anew = false;
     let off = [0, 0, 0];
     if (was && dt > 0 && (area === undefined || raw[area] === was.raw[area])) {
       // A frame that came late has moved him by more than his own way: he is drawn where he was, and glides over.

@@ -18,6 +18,7 @@
  "flight.test.ts": 27,
  "hands.test.ts": 1,
  "hub-page.test.ts": 150,
+ "hub-real.test.ts": 12,
  "hub.test.ts": 2,
  "input-dualsense-protocol.test.ts": 1,
  "input-dualsense.test.ts": 1,

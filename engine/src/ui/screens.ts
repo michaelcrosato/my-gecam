@@ -201,7 +201,7 @@ export class GameScreens implements Screens {
       if (this.input.unsupportedPad !== this.odd) this.dressTitle();
     }
     if (this.phase === 'pause') { this.still.frame(dt); this.couch.seek(this.layer); }
-    if (this.phase === 'over' && this.input.idleSeconds > 120) void this.go(true); // nobody is there any more: play the title again. A paused run waits as long as it takes
+    if (this.phase === 'over' && !this.s.round && this.input.idleSeconds > 120) void this.go(true); // nobody is there any more: play the title again. A paused run waits as long as it takes, and in a round he waits for the others
     { const { mouse } = this.couch, on = this.phase === 'play' && !!mouse?.needsClick && !this.hud.asking, hud = this.hud.of(mouse); if (hud !== this.clicked) { if (this.clicked) this.clicked.clicks = false; this.clicked = hud; } hud.clicks = on; }
   }
 
@@ -441,7 +441,7 @@ export class GameScreens implements Screens {
   }
   /** A new run: with a player, or by itself on the title screen. `from` is what a checkpoint kept; without it the run starts at the beginning. */
   private async go(demo: boolean, from: unknown = null): Promise<void> {
-    if (this.busy) return; if (demo) this.couch.leave();
+    if (this.busy || this.s.round) return; if (demo) this.couch.leave(); // a round has one world only, and when it is over nothing begins here any more
     this.busy = true; this.held = null; if (!demo) this.cut('stopped'); this.closeAll(); this.rest(true); this.still.stop(); this.hud.show(false);
     this.veil.classList.remove('blue'); this.veil.innerHTML = demo ? '' : `<div class="standby">${romSVG(show('engine', 'STBY'))}</div>`; this.veil.classList.add('on'); this.stage.dataset['phase'] = 'loading';
     this.sign(demo ? 'PLAY ▶' : null);

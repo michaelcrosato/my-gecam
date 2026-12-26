@@ -460,7 +460,7 @@ export interface UiPart extends System {
    * Something found is read: a sheet of paper is held in front of the lens, in the light and noise of the picture. `kind`: a 'diary' page torn out (default), a 'letter', a 'form'
    * (typed; `title` is its heading), a 'postcard' (`title` is the address, ' - ' starts a new row), a 'label' as on a cassette. `by` signs it. `hand: false` types it, `hand: true` fills
    * in a form by hand. Line breaks stay; long texts take several sheets, about 270 letters each. `draw` sketches below the text with the same pen, a map for example: w x h is 366 x 330 on a sheet of its own, about 366 x 200 below 120 letters.
-   * The world stands still meanwhile, unless `pause: false`; the player's controls rest in both cases. Any device turns the sheets and puts the last one away, the autopilot after
+   * The world stands still meanwhile, unless `pause: false`, or in a round or a challenge of 52in1, whose clock waits for nobody; the player's controls rest in every case. Any device turns the sheets and puts the last one away, the autopilot after
    * reading time. Done when it is put away: `yield g.ui.note('It sees the lamp. Turn it off.', { title: 'Sam -', by: 'Nell' })`.
    */
   note(text: string, o?: { kind?: 'diary' | 'letter' | 'form' | 'postcard' | 'label'; title?: string; by?: string; hand?: boolean; pause?: boolean; draw?: (c: OffscreenCanvasRenderingContext2D, w: number, h: number) => void }): Done;
