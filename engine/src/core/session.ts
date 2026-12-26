@@ -9,7 +9,9 @@ import { ClipSaver } from '../record/index.ts';
 import { Desk } from '../sound/desk.ts';
 import { Bot } from './autopilot.ts';
 import { fail, GecamError } from './errors.ts';
+import { Dev } from './dev.ts';
 import { actionsOf, GameRun } from './game.ts';
+import { Readings } from './readings.ts';
 import { hubSettings } from './hub-settings.ts';
 import { Saved } from './saved.ts';
 import { Settings } from './settings.ts';
@@ -28,6 +30,11 @@ export class Session {
   readonly settings: Settings;
   /** Everything this game keeps in the player's browser. */
   readonly store: Store;
+  /** What somebody who tries the game out has changed about it, and what the machine makes of it. */
+  readonly dev: Dev;
+  readonly readings = new Readings(this);
+  /** Looks through the camera in place of the game: called at every refresh, in real time, also while the game stands still. The free camera of the dev mode. */
+  look: ((dt: number) => void) | null = null;
   screens: Screens | null = null;
   /** Saves the last minute as a video. Set once somebody plays and the browser can encode. */
   clip: ClipSaver | null = null;
@@ -81,6 +88,7 @@ export class Session {
     this.assets = new Assets(source);
     this.store = new Store(spec.title, source.made?.id, '__gecamTools' in globalThis ? memory() : undefined); // in the tools every run starts with nothing kept, so that it can be repeated
     this.settings = new Settings(this.store.part('prefs')); this.saved = new Saved(this.store.part('saved'));
+    this.dev = new Dev(spec, this.store.part('dev')); this.dev.onMark = () => { this.saved.locked = true; };
     this.settings.watch((p) => Desk.turn(p)); hubSettings()?.addEventListener('change', () => Desk.turn(this.settings.value)); // the page's own, once: runs come and go
     const known = actionsOf(spec), help = (name: string): boolean => { const [n, mode] = name.split('@'); return !!known[n] && (!mode || [known[n]].flat().some((d: { mode?: string | readonly string[] }) => [d.mode].flat().includes(mode))); }; for (const line of spec.help ?? []) for (const [, name] of String(line).matchAll(NAMED)) if (!help(name)) fail('game', `help says {${name}}, and there is no such action`, `write one of these in the braces: ${Object.keys(known).join(', ')}.`);
     this.input = createInput({ actions: known, controls: setsOf(spec.controls), kept: this.store.part('input'), ownPad: spec.ownPad }) as Input<any>;
@@ -111,15 +119,15 @@ export class Session {
     this.input.fresh();
     this.result = null; this.after = 0; this.debt = 0;
     this.run = new GameRun(this.spec, this.engine, this.input, this.assets, demo && !this.asPlayer, this.args, from, demo, this.saved, seed, demo ? (this.asPlayer && typeof this.spec.seed !== 'number' ? Math.max(0, seed - 1) : 0) : this.tries);
-    this.saved.locked = this.run.demo; this.best = this.record; if (!demo) { this.tries++; if (from === null) this.fresh++; this.lastSeed = seed; }
-    this.run.onCheckpoint = (name, data) => { if (!this.run.demo) this.checkpoint = { name, data }; };
+    this.dev.begin(this.run); this.saved.locked = this.run.demo || this.dev.marked; this.best = this.record; if (!demo) { this.tries++; if (from === null) this.fresh++; this.lastSeed = seed; }
+    this.run.onCheckpoint = (name, data) => { this.dev.places.delete(name); this.dev.places.set(name, structuredClone(data)); if (!this.run.demo) this.checkpoint = { name, data }; };
     const g = this.run as any;
     void g.sky; // clock and weather always run
     g.shake = this.settings.value.shake;
-    this.state = this.guard('build', () => this.spec.build(g));
+    this.state = this.guard('build', () => this.spec.build(g)); this.dev.built();
     void g.cam; void g.ui; void g.sound;
     this.engine.use('game', { step: (dt) => this.update(dt) }, 0); this.engine.use('tally', new Tally(this.run), 11);
-    this.bot = demo ? new Bot(g) : null; this.begun = false;
+    this.bot = null; this.byItself = demo; this.steer(); this.begun = false; this.engine.use('dev', this.dev, 12);
     if (g.cam.holder) { g.cam.holder.shake = this.settings.value.shake; g.cam.holder.step(1 / 60, this.engine.eye); } // the lens is where it belongs before anything looks for it
     this.input.update(0);
     this.engine.step();
@@ -128,6 +136,9 @@ export class Session {
     if (!demo && this.screens && this.wantsClip) { this.wantsClip = false; void ClipSaver.create(this, (g.sound as any)?.output instanceof AudioNode ? (g.sound as any).output : null).then((c) => { this.clip = c; }); }
   }
 
+  /** Who has the controls: the autopilot on the title, and in the player's own run where the dev mode has asked for it. */
+  steer(): void { const g = this.run as any, on = this.byItself || this.dev.autopilot; if (on !== !!this.bot) { this.bot = on ? new Bot(g) : null; this.input.bot.clear(); } g.auto = on; }
+  private byItself = false;
   private begun = false;
   private update(dt: number): void {
     const g = this.run as any;
@@ -196,11 +207,12 @@ export class Session {
       this.last = now;
       this.watch(dt);
       const began = performance.now();
-      this.debt = Math.min(this.debt + dt * 60, 4);
+      const pace = this.phase === 'play' ? this.dev.speed : 1; this.debt = Math.min(this.debt + dt * 60 * pace, 4 * Math.max(1, pace)); this.readings.look();
       let stepped = false;
       try {
         while (this.debt >= 1 && !this.building) { this.debt--; if (this.phase === 'title' && this.flops > 2) this.input.update(Engine.dt); else { this.step(); stepped = true; } if (this.phase === 'play' && this.input.pressed('pause' as never)) this.pause(true); }
-        if (stepped && this.phase !== 'pause' && this.engine.due && this.drawing < 3) { this.draw(); if (this.phase !== 'title') this.clip?.frame(this); }
+        if (!pace) { this.input.update(Math.min(dt, 0.1)); if (this.input.pressed('pause' as never)) this.pause(true); } // the game stands still, the menu must open all the same
+        if (this.look && this.phase === 'play') { this.look(dt); if (this.drawing < 3) this.spare(); } else if (stepped && this.phase !== 'pause' && this.engine.due && this.drawing < 3) { this.draw(); if (this.phase !== 'title') this.clip?.frame(this); }
         if (stepped) this.bad = 0;
       } catch (e) { this.failed(e); } finally { this.screens?.frame(dt); }
       this.cpuMs += (performance.now() - began - this.cpuMs) * 0.02;
@@ -213,7 +225,11 @@ export class Session {
    * further behind one's hands (0.4 to 1.6 s on a card that others used to 92 %). With three on the way the next one is left out; the game itself goes on in time.
    */
   private drawing = 0;
-  private draw(): void { this.drawing++; const done = (): void => { this.drawing--; }; void Promise.all([this.engine.draw(), this.engine.device.queue.onSubmittedWorkDone()]).then(done, done); }
+  private draw(): void { this.drawing++; const done = (): void => { this.drawing--; }; const all = Promise.all([this.engine.draw(), this.engine.device.queue.onSubmittedWorkDone()]); this.readings.drawn(all); void all.then(done, done); }
+  /** A picture nobody has planned: the camera's own count of them goes on as if there had been none. */
+  private spare(): void { const e = this.engine as unknown as { pictureDebt: number }, debt = e.pictureDebt; this.draw(); e.pictureDebt = debt; }
+  /** Out of a pause: the game goes on by one picture, and stands still again. */
+  one(): void { let n = 0; do { this.input.update(Engine.dt); this.engine.step(); } while (!this.engine.due && ++n < 8); this.draw(); }
 
   /** The title screen doubles as a speed test: a machine that cannot keep up gets lighter light from the next run on. */
   private get tooSlow(): boolean { return this.watched > 4 && this.pace > 1 / 42 && this.cpuMs < 12; }

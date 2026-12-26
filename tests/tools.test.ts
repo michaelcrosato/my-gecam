@@ -22,7 +22,7 @@ test('help answers what agents type: parts, calls with or without g., any word o
 
 test('every command tells about itself with --help, and about nothing else', async () => {
   const { execFileSync } = await import('node:child_process'), ask = (...t: string[]) => execFileSync('./gecam', t, { cwd: new URL('..', import.meta.url).pathname, encoding: 'utf8' });
-  for (const c of ['shot', 'film', 'play', 'keys', 'sound', 'screens', 'voices', 'build', 'test', 'find', 'look', 'check', 'new']) { const t = ask(c, '--help'), first = t.split('\n').filter((l) => /^ {2}\S/.test(l)); assert.ok(first.length > 0, `${c} says nothing`); assert.ok(first.every((l) => l.startsWith(`  ${c}`) || l.startsWith('  ... --set')), `${c} tells of others:\n${t}`); }
+  for (const c of ['shot', 'film', 'play', 'keys', 'sound', 'screens', 'voices', 'build', 'test', 'find', 'look', 'check', 'new']) { const t = ask(c, '--help'), first = t.split('\n').filter((l) => /^ {2}\S/.test(l)); assert.ok(first.length > 0, `${c} says nothing`); assert.ok(first.every((l) => l.startsWith(`  ${c}`) || /^ {2}\.\.\. --(set|tune)/.test(l)), `${c} tells of others:\n${t}`); }
 });
 
 test('every call the help pages show can be asked for with all its options', async () => {

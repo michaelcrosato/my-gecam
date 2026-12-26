@@ -87,6 +87,8 @@ export class Ui implements UiPart {
   private dark = false;
   private sign: string | null = null;
   private spoken = true;
+  private tried = false;
+  private bare: 'most' | null = null;
   private stale = true;
   private poll = 0;
   private t = 0;
@@ -256,7 +258,7 @@ export class Ui implements UiPart {
     if (this.title) { const p = captionPhase(this.title.style, this.title.t, this.title.length); if (p !== this.title.phase) { this.title.phase = p; this.stale = true; } }
     if (this.shout) { const p = bannerPhase(this.net ? 'network' : this.look.style, this.shout.t, this.shout.length); if (p !== this.shout.phase) { this.shout.phase = p; this.stale = true; } }
     if (this.cues.version !== this.seenCues) { this.seenCues = this.cues.version; this.stale = true; }
-    if (this.hud.sign !== this.sign || this.hud.captions !== this.spoken) { this.sign = this.hud.sign; this.spoken = this.hud.captions; this.stale = true; }
+    if (this.hud.sign !== this.sign || this.hud.captions !== this.spoken || this.hud.dev !== this.tried || this.hud.bare !== this.bare) { this.sign = this.hud.sign; this.spoken = this.hud.captions; this.tried = this.hud.dev; this.bare = this.hud.bare; this.stale = true; }
     if (this.reader.open && (this.sign || g.over)) this.reader.away();
     this.reader.frame();
     const { reader, sheet } = this, paper = reader.up && !this.sign;
@@ -333,7 +335,7 @@ export class Ui implements UiPart {
   /** Writes everything, on the tape and over it, in the way that leaves out the least. Nearly always that is all of it, at the first attempt. */
   private write(c: Ink, spec: import('../camera/index.ts').StampSpec | null): void {
     const { title, shout, boardNow: b } = this, up = this.gauges.filter((x) => !x.mute);
-    const now = [this.rows.length, spec?.style, spec?.corner, this.sign, this.held, this.cockpit, this.hud.captions, !!this.cues.version, this.cues.rows.length > 0, b && [!!b.lap, b.flag, !!b.position, !!b.time, b.rows?.length, b.speed !== undefined, b.replay], title?.id, shout?.id, up.map((x) => `${x.id}${x.text.length} ${x.jump?.text.length ?? ''}`), this.drawnAt, keyOf(this.second ? [this.second, ...this.hud.fixed] : this.hud.fixed), this.hud.turn].join('|');
+    const now = [this.hud.dev, this.hud.bare, this.rows.length, spec?.style, spec?.corner, this.sign, this.held, this.cockpit, this.hud.captions, !!this.cues.version, this.cues.rows.length > 0, b && [!!b.lap, b.flag, !!b.position, !!b.time, b.rows?.length, b.speed !== undefined, b.replay], title?.id, shout?.id, up.map((x) => `${x.id}${x.text.length} ${x.jump?.text.length ?? ''}`), this.drawnAt, keyOf(this.second ? [this.second, ...this.hud.fixed] : this.hud.fixed), this.hud.turn].join('|');
     if (now === this.crowd) { this.paint(c, spec, this.back); this.hud.arrange(this.layout); return; }
     this.crowd = now; this.back = ALL;
     const had = [title?.at ?? null, shout?.at ?? null] as const, again = (): void => { if (title) title.at = had[0]; if (shout) shout.at = had[1]; };
@@ -394,6 +396,12 @@ export class Ui implements UiPart {
       romText(c, size, time, x, top + pitch, { fill, right });
       room.take('state', right ? x - wide : x, top, right ? x : x + wide, top + high);
     }
+
+    if (this.hud.dev && !held) { // somebody has changed the game: no picture of it may pass for one of the game as it is
+      const { size, pitch } = STAMP.camcorder, wide = 3 * size.rom.w * size.dx, left = room.inWay({ x0: W - EDGE.x - wide, x1: W - EDGE.x, y0: 120, y1: 120 + pitch }, 2, true) !== null, x0 = left ? EDGE.x : W - EDGE.x - wide, y = room.sink(x0, x0 + wide, pitch, head, 300, { hard: true, air: 4 }) ?? head;
+      romText(c, size, 'DEV', left ? EDGE.x : W - EDGE.x, y, { fill: '#ffb938', right: !left }); room.take('dev', x0, y, x0 + wide, y + pitch);
+    }
+    if (this.hud.bare) return 0;
 
     // ---- the foot: speed and sign, the name on them, speech on that
     const { edges } = this.hud, end = Math.min(W - 40, edges.right), from = Math.max(40, edges.left), car = this.boardLook === 'race';

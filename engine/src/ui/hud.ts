@@ -84,6 +84,10 @@ export class Hud {
   thumbs: { step(dt: number, g: Game, foes: (() => readonly Person[]) | null): void } | null = null;
   /** What the deck writes into the picture instead of the camera's own stamps: PLAY under a title, STOP under the results. */
   sign: string | null = null;
+  /** Somebody has changed something about the game in this run: the picture says DEV. */
+  dev = false;
+  /** 'most': nothing but what the camera itself writes. For films of the game, and for whoever wants to look. */
+  bare: 'most' | null = null;
   /** The player's choice: closed captions on or off. */
   captions = true;
   /** Set by the screens: a question must not keep the player from pausing. */

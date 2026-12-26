@@ -21,13 +21,14 @@ const spec = game({
   style: query('style'), // left out: the one that suits the camera
   help: ['Find what the others left behind.', 'The lamp shows you the way, and shows you to everyone else.'],
   credits: ['Written and built for the test bench'],
+  tune: { patience: [0.7, 0, 1, 'Its patience'], drain: [0.01, 0, 0.1, 'Battery used in a second', 0.005], far: [3.4, 1, 9, 'Metres to the box', 0.2] },
   build(g) {
     const ui = g.ui as Ui, std = (color: number, roughness = 0.9, metalness = 0) => new THREE.MeshStandardMaterial({ color, roughness, metalness });
     g.world.add(new THREE.Mesh(new THREE.PlaneGeometry(120, 120).rotateX(-Math.PI / 2), std(0x3e3e3c, 0.8)), { surface: 'asphalt' });
     const box = (x: number, z: number, w: number, h: number, d: number, m: THREE.Material, y = h / 2) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); g.world.add(b); return b; };
     for (let i = 0; i < 7; i++) box(-15 + i * 5, -14 - (i % 3), 4.7, 5 + ((i * 7) % 5), 5, std([0x8a5a44, 0x9b8f7c, 0x6d6257, 0x7c4b3c][i % 4]));
     box(3.4, -6.4, 1.8, 0.7, 4.2, std(0xe8e6de, 0.3, 0.2), 0.75); box(3.5, -6.2, 1.5, 0.6, 2, std(0x202428, 0.1, 0.3), 1.35);
-    box(-4.2, -5, 0.9, 2.3, 0.9, std(0x9a2a22, 0.4)); const crate = box(-1.6, -3.4, 0.7, 0.6, 0.6, std(0x7a6a4a));
+    box(-4.2, -5, 0.9, 2.3, 0.9, std(0x9a2a22, 0.4)); const crate = box(-1.6, -g.tune.far, 0.7, 0.6, 0.6, std(0x7a6a4a));
     for (const x of [-7, 1.2, 9]) { box(x, -8.6, 0.12, 5, 0.12, std(0x30343a, 0.5, 0.6)); g.light.lamp({ kind: 'bulb', lm: 5200, kelvin: 2100, radius: 0.12, at: [x, 5.1, -8.4] }); }
     if (query('note')) paper(g, ui, crate);
     else if (g.auto && query('reel', 'yes') !== 'no') { g.cam.tripod([0.3, 1.6, 3.2], [0.2, 1.5, -6]); g.run(() => reel(g, ui)); }
@@ -121,12 +122,13 @@ function play(g: Game, ui: Ui, crate: THREE.Object3D): void {
   const drive = spec.controls === 'drive' || spec.controls === 'fly';
   if (drive) g.cam.tripod([0.3, 1.6, 3.2], [0.2, 1.5, -6]); else g.player.walk({ at: [0.3, 3.2], facing: 0 });
   if (['hi8', 'vhs'].includes(String(spec.camera))) g.cam.stamp('camcorder'); if (spec.camera === 'dashcam') g.cam.stamp('dashcam'); if (spec.camera === 'cctv') g.cam.stamp('cctv');
-  let battery = 1; g.every(1, () => { battery = Math.max(0, battery - 0.01); }); ui.gauge('battery', () => battery, { warn: (v) => v < 0.2 });
+  let battery = 1; g.every(1, () => { battery = Math.max(0, battery - g.tune.drain); }); ui.gauge('battery', () => battery, { warn: (v) => v < 0.2 });
   if (!drive) g.player.usable(crate, { label: 'Open the box', reach: 3, use: () => g.run(function* () {
     const pick = ui.ask('Take the tape?', { take: 'Take it', leave: 'Leave it here' }, { seconds: 20 }); yield pick; g.log('answer', pick.value);
     if (pick.value === 'take') g.end({ won: true, title: 'You got out', lines: ['4 of 5 things found', '12 minutes of tape left', 'Seen twice'] });
     else ui.tell('You leave it where it is.');
   }) });
+  if (query('places')) g.after(3, () => g.checkpoint('The box', { box: 1 }));
   g.run(function* () {
     yield 0.6; ui.goal('Look in the box by the wall');
     yield 1.4; const say = { drive: 'Hold {brake} before the bend', fly: 'Press {flaps} to come in slowly' } as Record<string, string>;

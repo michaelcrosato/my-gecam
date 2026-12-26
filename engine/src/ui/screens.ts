@@ -7,11 +7,13 @@ import { icon } from '../input/icons.ts';
 import type { Assist } from '../input/menu.ts';
 import { badge } from './captions.ts';
 import { Clicks } from './clicks.ts';
+import { FreeCamera } from './free.ts';
 import { separateHands } from './hands.ts';
 import { Hud, ownPress, spoken } from './hud.ts';
 import { mic } from './mic.ts';
-import { pagesOf } from './pages.ts';
+import { type Page, pagesOf } from './pages.ts';
 import { romSVG } from './rom.ts';
+import { servicePages } from './service.ts';
 import { Still } from './still.ts';
 import { lookOf } from './style.ts';
 import { planTouch, Thumbs, type TouchPlan } from './thumbs.ts';
@@ -157,6 +159,7 @@ export class GameScreens implements Screens {
     if (flyingHelp !== 'game' && v?.flight && v.assist !== to) v.assist = to;
   }
   frame(dt: number): void {
+    this.hud.dev = this.phase === 'play' && this.s.dev.marked; this.tell(dt);
     if (this.phase === 'play' && !this.hands.demo) { this.help(); void this.further; }
     if (this.phase === 'play' && this.input.device === 'touch') { // out of the car: other buttons at once, whatever a finger still holds
       const known = this.known(); if (this.laid !== this.seat || (this.planned !== [...known].join() && !this.thumbs?.held)) this.controls(known);
@@ -256,27 +259,44 @@ export class GameScreens implements Screens {
   }
 
   private settings(at = 'picture'): void {
-    let menu: Menu;
-    const flying = this.sets.some((x) => x.genre === 'fly') && this.craft?.assist, pages = pagesOf({ session: this.s, input: this.input, assists: this.assists(), ...(flying ? { flying: flying === 'gentle' } : {}), repaint: () => { if (menu.isOpen) menu.paint(); }, changeButtons: () => { this.christen(); const m = controlsMenu(this.input, { title: 'Buttons', root: this.layer, className: 'page', onSound: (w) => this.sound(w), groups: this.sets.length > 1 ? [...this.sets.map((s) => ({ title: CALLED[s.mode!], ids: this.idsOf(s) })), { title: 'Always', ids: this.input.idsIn(null) }].filter((g) => g.ids.length) : undefined }); this.keep(m); m.open(); } });
-    const n = Math.max(0, pages.findIndex((p) => p.id === at)), page = pages[n], turn = (by: number): void => { menu.close(); this.sound('move'); this.settings(pages[(n + by + pages.length) % pages.length].id); };
-    menu = this.open({ title: 'Settings', className: `page p-${page.id}`, items: page.items });
+    this.book('Settings', at, (menu) => {
+      const flying = this.sets.some((x) => x.genre === 'fly') && this.craft?.assist;
+      return pagesOf({ session: this.s, input: this.input, assists: this.assists(), ...(flying ? { flying: flying === 'gentle' } : {}), repaint: menu.paint, changeButtons: () => { this.christen(); const m = controlsMenu(this.input, { title: 'Buttons', root: this.layer, className: 'page', onSound: (w) => this.sound(w), groups: this.sets.length > 1 ? [...this.sets.map((s) => ({ title: CALLED[s.mode!], ids: this.idsOf(s) })), { title: 'Always', ids: this.input.idsIn(null) }].filter((g) => g.ids.length) : undefined }); this.keep(m); m.open(); } });
+    });
+  }
+  /** The dev mode: what whoever tries the game out may change about it (core/dev.ts), in the shape of a camcorder's service menu. */
+  private service(at = 'tune'): void {
+    const { s, hud } = this, reel = (this as unknown as { reel?: { names: string[] } }).reel; // the scenes of the title come with branch hub
+    this.book('SERVICE', at, (menu) => servicePages({
+      session: s, input: this.input, repaint: (anew) => (anew ? menu.anew() : menu.paint()), go: (from, seed) => void this.go(false, from, seed), resume: () => s.pause(false), on: () => { s.one(); this.still.start(); },
+      scenes: reel?.names ?? [], scene: (name) => void (this as unknown as { play(name: string): Promise<unknown> }).play(name).catch(() => undefined), fly: () => { s.dev.byHand(); s.pause(false); this.flight = new FreeCamera(s, this.input, this.stage, () => { this.flight = null; s.pause(true); this.service('view'); }); },
+      get bare() { return hud.bare !== null; }, set bare(on) { hud.bare = on ? 'most' : null; }, show: (title, text) => this.sheet(title, `<div class="words dev">${text.split('\n').map((l) => `<p>${escape(l)}</p>`).join('')}</div>`, 'how'),
+    }));
+  }
+  private flight: FreeCamera | null = null;
+  /** A menu of several pages with tabs. `make` gives them anew each time: they differ with the device in the hands, and with what has just been changed. `row`: where the focus goes. */
+  private book(name: string, at: string, make: (menu: { paint(): void; anew(): void }) => Page[], row?: string): void {
+    let menu: Menu; const open = (to: string, row?: string): void => { menu.close(); this.book(name, to, make, row); };
+    const pages = make({ paint: () => { if (menu.isOpen) menu.paint(); }, anew: () => { if (this.stack.at(-1) === menu) open(page.id, menu.model.current.id); } }), n = Math.max(0, pages.findIndex((p) => p.id === at)), page = pages[n], turn = (by: number): void => { this.sound('move'); open(pages[(n + by + pages.length) % pages.length].id); };
+    menu = this.open({ title: name, className: `page p-${page.id}${name === 'SERVICE' ? ' service' : ''}`, items: page.items }); if (name === 'SERVICE') menu.el.querySelector('h2')!.innerHTML = romSVG('SERVICE ❚', { edge: '#000' });
+    const to = page.items.findIndex((i) => i.id === row); if (to >= 0) { menu.model.index = to; menu.paint(); }
     const turner = (by: number, action: string): string => (this.input.device === 'touch' ? '' : `<button data-turn="${by}" tabindex="-1">${actionGlyphs(this.input, action)}</button>`);
     const tabs = div('tabs', `${turner(-1, 'uiPrev')}${pages.map((p) => `<button data-page="${p.id}" tabindex="-1" class="${p === page ? 'on' : ''}">${p.name}</button>`).join('')}${turner(1, 'uiNext')}`);
     tabs.dataset['noswipe'] = '';
     menu.el.querySelector('h2')!.after(tabs);
-    tabs.addEventListener('click', (e) => { const b = (e.target as Element).closest<HTMLElement>('button'); if (!b) return; if (b.dataset['page'] && b.dataset['page'] !== page.id) { menu.close(); this.sound('move'); this.settings(b.dataset['page']); } else if (b.dataset['turn']) turn(+b.dataset['turn']); });
+    tabs.addEventListener('click', (e) => { const b = (e.target as Element).closest<HTMLElement>('button'); if (!b) return; if (b.dataset['page'] && b.dataset['page'] !== page.id) { this.sound('move'); open(b.dataset['page']); } else if (b.dataset['turn']) turn(+b.dataset['turn']); });
     const watch = this.input.addUi(() => {
       if (!menu.isOpen) { watch(); return; }
       if (this.stack.at(-1) !== menu) return;
       if (this.input.pressed('uiNext')) turn(1); else if (this.input.pressed('uiPrev')) turn(-1);
     });
-    const dress = this.input.on('device', () => { if (!menu.isOpen) { dress(); return; } if (this.stack.at(-1) === menu) { menu.close(); this.settings(page.id); } }); // another device has other settings
+    const dress = this.input.on('device', () => { if (!menu.isOpen) { dress(); return; } if (this.stack.at(-1) === menu) open(page.id, menu.model.current.id); }); // another device has other settings
   }
 
   private pause(): void {
     const m = this.open({ className: 'pause', items: [
       { id: 'resume', label: 'Resume', onSelect: () => this.s.pause(false) }, ...this.clip(), { id: 'settings', label: 'Settings', onSelect: () => this.settings() },
-      this.sure('restart', 'Restart', () => void this.go(false)), ...this.checkpoint(true), this.sure('quit', 'Quit', () => void this.go(true)),
+      this.sure('restart', 'Restart', () => void this.go(false)), ...this.checkpoint(true), { id: 'dev', label: 'Dev mode', onSelect: () => this.service() }, this.sure('quit', 'Quit', () => void this.go(true)),
     ], onBack: () => this.s.pause(false) });
     m.el.prepend(div('deck', `${romSVG('PAUSE ❚', { edge: '#000' })}${this.hud.aim ? `<p>${spoken(this.input, this.hud.aim)}</p>` : ''}`));
   }
@@ -287,6 +307,13 @@ export class GameScreens implements Screens {
     this.open({ className: 'end-menu', root: foot, onBack: () => false, items: [...(r.won ? [] : this.checkpoint(false)), { id: 'again', label: !r.won && this.further ? 'From the start' : 'Again', onSelect: () => void this.go(false) }, ...this.clip(), { id: 'title', label: 'Title', onSelect: () => void this.go(true) }] });
     this.finish(this.screen);
   }
+
+  /** The line at the foot that says what the machine makes of the game. */
+  private tell(dt: number): void {
+    const { readings } = this.s; if (!readings.on) { this.line?.remove(); this.line = null; return; } if (!this.line) this.stage.append((this.line = div('readings')));
+    if ((this.due -= dt) > 0) return; this.due = 0.5; this.line.innerHTML = romSVG(readings.text, { edge: '#000' });
+  }
+  private line: HTMLElement | null = null; private due = 0;
 
   // ---- parts of screens ---------------------------------------------------------------------------------------------------
   private card(title: string, sub: string, lines: readonly string[]): Card { const { camera, date } = this.s.spec; return { title, sub, lines, date: date ?? '', machine: typeof camera === 'object' ? camera.id : camera ?? 'vhs', station: this.look.station, letters: this.look.letters }; }
@@ -342,7 +369,7 @@ export class GameScreens implements Screens {
   private keep(m: Menu): void { const close = m.close.bind(m); m.close = () => { this.stack = this.stack.filter((x) => x !== m); close(); this.cover(); }; this.stack.push(m); this.cover(); }
   /** The title steps back while a page lies on it. */
   private cover(): void { this.screen?.classList.toggle('covered', this.stack.length > 1); }
-  private closeAll(): void { for (const m of [...this.stack].reverse()) m.close(); this.main = null; this.screen?.remove(); this.screen = null; this.tall = false; this.hud.small = null; }
+  private closeAll(): void { this.flight?.end(false); this.flight = null; for (const m of [...this.stack].reverse()) m.close(); this.main = null; this.screen?.remove(); this.screen = null; this.tall = false; this.hud.small = null; }
 
   // ---- starting and stopping ------------------------------------------------------------------------------------------------
   /** Any other button on the title starts the game as well, unless a page lies on top of it. */
@@ -359,13 +386,13 @@ export class GameScreens implements Screens {
     if (touched) this.wake();
   }
   /** A new run: with a player, or by itself on the title screen. `from` is what a checkpoint kept; without it the run starts at the beginning. */
-  private async go(demo: boolean, from: unknown = null): Promise<void> {
+  private async go(demo: boolean, from: unknown = null, seed?: number): Promise<void> {
     if (this.busy) return;
     this.busy = true; this.closeAll(); this.rest(true); this.still.stop(); this.hud.show(false);
     this.veil.classList.remove('blue'); this.veil.innerHTML = demo ? '' : `<div class="standby">${romSVG('STBY')}</div>`; this.veil.classList.add('on'); this.stage.dataset['phase'] = 'loading';
     this.sign(demo ? 'PLAY ▶' : null);
     this.s.stop(); await nextFrame(); await nextFrame(); // the old loop has to end before a new one may start
-    try { await this.s.begin(demo, undefined, from); this.s.loop(); } catch (e: any) { this.broken(e); throw e; } finally { this.busy = false; }
+    try { await this.s.begin(demo, seed, from); this.s.loop(); } catch (e: any) { this.broken(e); throw e; } finally { this.busy = false; }
   }
   /** The game cannot go on: says so on the tape's blue screen, and any button loads the page afresh. */
   broken(e: unknown): void {

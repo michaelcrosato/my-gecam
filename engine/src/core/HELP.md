@@ -25,8 +25,16 @@ own, so that a change here does not change everything there. The same seed gives
 **Ending** `g.end({ won: false, title: 'THE TAPE ENDS HERE', lines: ['3 of 5 found'], score: 1200 })`; once is enough, later calls do nothing. `g.over` holds it.
 `g.checkpoint('Moose Bar', { strip: 2 })` offers "From Moose Bar" after a loss; in that run `g.from` is `{ strip: 2 }`, otherwise null: read it at the start of `build`.
 
-**Kept between visits** `g.saved.set('tapes', 3)`, `g.saved.get('tapes', 0)`: plain values. The best `score` is kept and shown by itself. `g.tries` is 0 in a player's first run
+**Kept between visits** `g.saved.set('tapes', 3)`, `g.saved.get('tapes', 0)`: plain values; one of another kind than you ask with counts as none. The first build writes `games/<name>/id`: what players have kept hangs on it, so it stays with the game. The best `score` is kept and shown by itself. `g.tries` is 0 in a player's first run
 (show the hints), `g.seed` this run's number.
+
+**For whoever tries it out** Name the four to eight numbers that decide how your game feels, and they are sliders in the pause menu's Dev mode, live while the game runs:
+```ts
+tune: { patience: [0.7, 0, 1, 'Its patience'], far: [24, 8, 60, 'Metres it walks', 2] },   // in game(): value, least, most, name (26 letters), step
+if (watched > g.tune.patience * 40) ...                  // read it where it is needed: a copy made in build counts only from the next try on, and the slider says so
+```
+`./gecam play games/x --tune patience=0.4` (shot, film, keys as well) moves the same ones. Dev mode has more by itself: pace, stamina, health, battery, moonlight and the car's strength, nothing that hurts or runs out, slow motion, single
+pictures, every checkpoint, the autopilot, a free camera, readings of the machine, and "Copy the values" for whoever changes the source. While anything is changed the picture says DEV and nothing is saved.
 
 **For yourself** `g.log('door open', n)` appears in `play` and `shot` with its time. `g.args.scene` is what `--set scene=house` says: begin there, to look at a later part.
 `g.demo` is true on the title screen only (`shot --title` shows that run): start it where there is something to see. `g.auto` is true whenever the autopilot plays.

@@ -13,6 +13,10 @@ interface Base {
   disabled?: boolean;
   /** Nothing can be done with it here, and this line under its name says what would have to happen first. Grey, and passed over like a disabled one. */
   locked?: string;
+  /** A word or two behind the name, smaller: 'from the next try'. */
+  note?: string;
+  /** Its value is not the usual one: it stands out. */
+  changed?: boolean;
   /** Places the item over the picture instead of in the list, 0..1 from the top left. For doors, monitors, map marks. */
   at?: { x: number; y: number };
 }
@@ -205,7 +209,7 @@ export class Menu {
   paint(): void {
     for (const it of this.model.items) {
       const r = this.rows.get(it.id)!; const on = it === this.model.current && !it.locked, label = r.querySelector('.menu-label')!;
-      r.classList.toggle('focus', on); r.classList.toggle('disabled', shut(it)); r.classList.toggle('locked', !!it.locked); label.textContent = it.label; if (it.locked) { const why = document.createElement('small'); why.textContent = it.locked; label.append(why); r.setAttribute('aria-disabled', 'true'); } else r.removeAttribute('aria-disabled');
+      r.classList.toggle('focus', on); r.classList.toggle('disabled', shut(it)); r.classList.toggle('locked', !!it.locked); label.textContent = it.label; if (it.locked) { const why = document.createElement('small'); why.textContent = it.locked; label.append(why); r.setAttribute('aria-disabled', 'true'); } else r.removeAttribute('aria-disabled'); if (it.note) { const n = document.createElement('i'); n.textContent = it.note; label.append(n); } r.classList.toggle('changed', !!it.changed);
       const v = r.querySelector('.menu-value');
       if (it.kind === 'slider') { v!.textContent = it.format ? it.format(it.value) : String(it.value); (r.querySelector('.menu-track') as HTMLElement).style.setProperty('--v', String((it.value - it.min) / (it.max - it.min))); }
       if (it.kind === 'toggle') { v!.textContent = it.value ? 'On' : 'Off'; r.setAttribute('aria-checked', String(it.value)); }
@@ -310,6 +314,8 @@ export const MENU_CSS = `
 .menu-item{display:flex;align-items:center;gap:.8em;min-height:max(1.75em,44px);padding:.1em .7em;border-radius:.25em;cursor:pointer;flex:none}
 .menu-item.focus{background:#f6f4ee;color:#131418}
 .menu-item.disabled{opacity:.4}.menu-item.locked{opacity:1;cursor:default;color:#8f8c84}.locked .menu-label small{display:block;font-size:.76em;line-height:1.25;color:#c9c6bd;white-space:normal}.locked :is(.menu-track,.menu-value){display:none}
+.kind-choice.focus .menu-value::before{content:"\u2039\u00a0"}.kind-choice.focus .menu-value::after{content:"\u00a0\u203a"}
+.menu-label i{font-style:normal;font-size:.72em;margin-left:.9em;opacity:.72}.menu-item.changed:not(.focus) .menu-value{color:#ffb938}
 .menu-group{margin:.6em 0 .1em .75em;font-size:.86em;font-weight:600;color:#ffb938}.menu-group:first-child{margin-top:0}
 .menu-label{flex:1}
 .menu-value{min-width:3.2em;text-align:right;display:flex;justify-content:flex-end;gap:.15em}

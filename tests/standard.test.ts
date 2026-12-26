@@ -1,6 +1,8 @@
 // The comfort features of every game, as far as they need no browser: what is kept between visits, 52in1's settings, the controller through 52in1, volumes, the dev mode's values.
 import assert from 'node:assert/strict';
 import test, { describe } from 'node:test';
+import { Dev } from '../engine/src/core/dev.ts';
+import { game } from '../engine/src/core/game.ts';
 import { Saved } from '../engine/src/core/saved.ts';
 import { Settings } from '../engine/src/core/settings.ts';
 import { type Area, Kept, memory, Store } from '../engine/src/core/store.ts';
@@ -168,5 +170,43 @@ describe('the controller through 52in1', () => {
     for (const o of [{ hurt: true }, { siren: true }]) { const c = many({ ...o, calm: true }); assert.ok(c.every((v, i) => !i || Math.hypot(...v.map((x, k) => x - c[i - 1]![k]!)) < 0.06), JSON.stringify(o)); }
     const { hub, input } = held(), g: any = { input, time: 0, over: null, engine: { eye: { position: { x: 0, y: 0, z: 0 } } }, made: new Map<string, any>([['player', { torch: { battery: 1 }, weak: false }]]) }, t = new Tally(g), run = (s: number) => { for (let i = 0; i < s * 60; i++) { g.time += 1 / 60; t.step(1 / 60); } }; assert.ok(input.extras.has('light bar'));
     run(0.5); assert.equal(last(hub, 'light'), '#4d0000'); const n = hub.said.length; run(3); assert.equal(hub.said.length, n, 'the same colour is said once'); g.made.get('player').weak = true; run(1); assert.ok(hub.said.length > n + 5); input.dualsense.light(0, 1, 0); run(1); assert.equal(last(hub, 'light'), '#00ff00', "a game's own colour stays"); g.over = {}; input.dualsense.light(null); run(0.2); assert.equal(last(hub, 'light'), '#000000');
+  });
+});
+
+describe('the dev mode', () => {
+  const TUNE = { patience: [0.7, 0, 1, 'Its patience'], far: [24, 8, 60, 'Metres it walks', 2] } as const, spec = (more: object = {}): any => ({ title: 'T', tune: TUNE, ...more });
+  /** A run as the session makes one: on foot by night with a lamp that burns down, and a car that waits. */
+  const run = (more: object = {}): any => ({ demo: false, seed: 3, time: 12, from: null, made: new Map<string, any>([['player', { started: true, harm: 1, health: 50, o: { speed: 1.75, run: 4.6, stamina: 14, health: 100 }, torch: { drain: 1 / 600 }, vehicle: null }], ['sky', { night: true, moonlight: 9 }]]), ...more });
+  /** Has built its world, and read `early` meanwhile and `live` since. */
+  const at = (area = memory(), early: string[] = [], live: string[] = [], s = spec(), r = run()) => { const d = new Dev(s, new Store('T', 'g1', area).part('dev')); d.begin(r); for (const n of early) void r.tune[n]; d.built(); for (const n of live) void r.tune[n]; return { d, r, knob: (id: string) => d.knobs.find((k) => k.id === id)! }; };
+  test('a wrong line in game() says what to write', () => {
+    const tune = (t: unknown) => () => game({ title: 'T', controls: 'walk', build: () => 0, autopilot() {}, tune: t } as any), told = (t: unknown, problem: RegExp) => assert.throws(tune(t), (e: any) => e.name === 'GecamError' && problem.test(e.message) && /patience: \[0\.7, 0, 1, 'Its patience'\]/.test(e.fix));
+    told([1], /no list of names/); told({ a: 5 }, /"a" has no list/); told({ a: [1, 2] }, /2 entries/); told({ a: [1, 0, 'x', 'A'] }, /its most is "x"/); told({ a: [5, 0, 1, 'A'] }, /is 5, outside of 0 to 1/); told({ a: [1, 2, 0, 'A'] }, /goes from 2 to 0/); told({ a: [1, 0, 2, ''] }, /1 to 26 letters/); told({ a: [1, 0, 2, 'A', 9] }, /step of 9/); assert.ok(tune(TUNE)());
+  });
+  test('g.tune is the number as it is now; what only build reads is known to count from the next try', () => {
+    const { d, r, knob } = at(memory(), ['far', 'patience'], ['patience']); assert.equal(r.tune.patience, 0.7); d.turn('patience', 0.4); assert.equal(r.tune.patience, 0.4); assert.deepEqual([knob('patience').later, knob('far').later], [false, true]); assert.equal(JSON.stringify(r.tune), '{"patience":0.4,"far":24}');
+    assert.throws(() => r.tune.patince, (e: any) => /no value called "patince"/.test(e.message) && /"patience"/.test(e.fix)); assert.throws(() => at(memory(), [], [], spec({ tune: undefined })).r.tune.x, (e: any) => /add it in game/.test(e.fix)); assert.throws(() => { r.tune.patience = 1; }, /cannot be set from the game/);
+  });
+  test('the engine offers what the game uses, and nothing else', () => {
+    const { d, knob } = at(); assert.deepEqual(d.knobs.map((k) => k.id), ['patience', 'far', '.pace', '.run', '.stamina', '.health', '.harm', '.battery', '.moonlight']); assert.equal(knob('.battery').value, 10); assert.equal(knob('patience').step, 0.05); assert.equal(knob('far').step, 2);
+    const car = at(memory(), [], [], spec({ tune: undefined }), run({ made: new Map<string, any>([['player', { torch: { drain: 0 }, vehicle: { fragile: 0.5 } }], ['sky', { night: false }]]) })); assert.deepEqual(car.d.knobs.map((k) => [k.id, k.value]), [['.car', 2]]); car.d.turn('.car', 4); assert.equal(car.r.made.get('player').vehicle.fragile, 0.25);
+  });
+  test('sliders move the game at once, last through restarts and visits, and one row puts all of it back', () => {
+    const area = memory(), { d, r, knob } = at(area), p = r.made.get('player'); d.turn('.pace', 3); d.turn('.health', 200); d.turn('patience', 0.2); assert.deepEqual([p.o.speed, p.o.health, p.health], [3, 200, 100], 'who had half his health has half of the new one'); p.o.speed = 1.75; d.step(); assert.equal(p.o.speed, 3, 'the game set it anew: the tester keeps his');
+    const next = run(); d.begin(next); d.built(); assert.equal(next.made.get('player').o.speed, 3, 'the next try'); const again = at(area); assert.equal(again.r.made.get('player').o.speed, 3, 'the next visit'); assert.equal(again.knob('.pace').usual, 1.75); assert.equal(again.r.tune.patience, 0.2);
+    again.d.back(); assert.deepEqual([again.r.made.get('player').o.speed, again.r.tune.patience, again.d.changed], [1.75, 0.7, false]); assert.equal(at(area).d.changed, false); assert.throws(() => again.d.turn('patience', 3), /is 3/); assert.throws(() => again.d.turn('nose', 3), /no slider "nose"/); void knob;
+    const older = memory(); older.setItem('gecam:g1:dev', '{"v":2,"values":{"patience":9,"gone":1,".pace":"x",".run":6}}'); assert.deepEqual(at(older).d.flags, 'run=6', 'what does not fit any more counts for nothing');
+  });
+  test('a run in which something was changed keeps nothing, though it is put back; the next one does again', () => {
+    const { d, r } = at(); let marks = 0; d.onMark = () => marks++; assert.equal(d.marked, false); d.turn('patience', 0.7); assert.equal(d.marked, false, 'moved to where it was'); d.turn('patience', 0.5); d.turn('patience', 0.7); assert.deepEqual([d.changed, d.marked, marks], [false, true, 1]); d.begin(run()); assert.equal(d.marked, false);
+    for (const what of [() => { d.speed = 0.5; }, () => d.set('safe', true), () => d.set('endless', true), () => { d.autopilot = true; }, () => d.byHand()]) { d.speed = 1; d.set('safe', false); d.set('endless', false); d.autopilot = false; d.begin(run()); assert.equal(d.marked, false); what(); assert.equal(d.marked, true, String(what)); } void r;
+  });
+  test('rules: the engine is told through g.cheat; rounds and challenges are the same for everybody', () => {
+    const { d, r } = at(); assert.equal(r.cheat, false); d.set('safe', true); assert.equal(r.cheat, true); d.set('safe', false); d.set('endless', true); assert.equal(r.cheat, true); d.set('endless', false); assert.equal(r.cheat, false); d.turn('patience', 0.2);
+    for (const what of [{ round: {} }, { challenge: 'battery' }]) { const x = run(what); d.begin(x); d.built(); assert.deepEqual([x.tune.patience, d.changed, d.marked, x.cheat], [0.7, false, false, undefined]); }
+  });
+  test('what a tester hands over names everything he has moved, and the command line takes it', () => {
+    const { d } = at(); d.turn('patience', 0.4); d.turn('.pace', 2.1); d.set('safe', true); d.speed = 0.5; assert.equal(d.words, 'patience 0.4 (0.7), walking pace 2.1 (1.75), nothing hurts, speed 50 %'); assert.equal(d.flags, 'patience=0.4,pace=2.1');
+    const e = at().d; e.from({ patience: '0.4', pace: '2.1' }); assert.equal(e.flags, d.flags); for (const [v, problem, fix] of [[{ patince: '1' }, /no value called "patince"/, /did you mean patience/], [{ patience: 'much' }, /is "much"/, /from 0 to 1/], [{ pace: '99' }, /is "99"/, /from 0\.5 to 4/], [{ zzz: '1' }, /"zzz"/, /there are: patience, far, pace/]] as const) assert.throws(() => at().d.from(v as any), (x: any) => problem.test(x.message) && fix.test(x.fix));
   });
 });

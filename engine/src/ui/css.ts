@@ -4,12 +4,22 @@ import { FACE } from './lettering.ts';
 /** Puts the style sheet into the page, once. The input module's own comes first; ours goes on top. */
 export function sheetOfStyles(): void {
   if (document.getElementById('gecam-ui')) return;
-  const s = document.createElement('style'); s.id = 'gecam-ui'; s.textContent = MENU_CSS + PROMPT_CSS + NOTICE_CSS + TOUCH_CSS + BASE + HUD + MENUS + ART + PHONE;
+  const s = document.createElement('style'); s.id = 'gecam-ui'; s.textContent = MENU_CSS + PROMPT_CSS + NOTICE_CSS + TOUCH_CSS + BASE + HUD + MENUS + ART + PHONE + SERVICE;
   document.head.append(s);
 }
 
 /** A hard shadow pulled out to the lower right, step by step. */
 const pulled = (steps: number, by: number): string => Array.from({ length: steps }, (_, i) => `${((i + 1) * by).toFixed(3)}em ${((i + 1) * by * 1.15).toFixed(3)}em 0 #050507`).join();
+/** The dev mode: its sliders, the readings at the foot of the picture, and the free camera. */
+const SERVICE = `
+#stage:not([data-shape=portrait]) .service .kind-slider .menu-value{min-width:4.1em}#stage:not([data-shape=portrait]) .service .menu-track{width:6.72em}
+.readings{position:absolute;left:calc(var(--px) + var(--pw)*.05);bottom:max(6px,calc(100% - var(--py) - var(--ph) + var(--u)*1.2));font-size:max(calc(var(--u)*2.9),13px);z-index:45;pointer-events:none;color:var(--ink)}
+.free-camera{position:absolute;inset:0;z-index:25;touch-action:none;cursor:grab}.free-camera:active{cursor:grabbing}#stage[data-free] :is(.over,.touch){visibility:hidden!important}
+.free-camera p{position:absolute;left:calc(var(--px) + var(--pw)*.05);bottom:max(calc(100% - var(--py) - var(--ph) + var(--u)*7),24px);margin:0;max-width:calc(var(--pw)*.9);box-sizing:border-box;padding:.5em .8em;background:#08090be6;display:flex;flex-wrap:wrap;gap:.4em 1.1em;font:400 max(calc(var(--u)*2.7),14px)/1.2 var(--sans);color:var(--ink);animation:gc-off 1.2s 8s forwards;pointer-events:none}
+.free-camera p span{display:flex;align-items:center;gap:.35em}.free-camera .glyph{height:1.7em}@keyframes gc-off{to{opacity:0}}
+.free-camera button{all:unset;position:absolute;right:max(14px,env(safe-area-inset-right));top:max(14px,env(safe-area-inset-top));min-width:92px;min-height:48px;display:grid;place-items:center;background:#22252bd9;box-shadow:inset 0 0 0 1px #eceae355;color:var(--ink);font:400 17px var(--sans)}
+.words.dev p{font-size:max(calc(var(--u)*3.4),15px);line-height:1.4;max-width:none;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text}
+`;
 /** Paper that is not quite flat: a little noise, made by the browser itself. */
 const GRAIN = `url("data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240"><filter id="n"><feTurbulence type="fractalNoise" baseFrequency=".75" numOctaves="3" stitchTiles="stitch"/><feColorMatrix values="0 0 0 0 .32 0 0 0 0 .27 0 0 0 0 .18 0 0 0 .55 -.17"/></filter><rect width="240" height="240" filter="url(#n)"/></svg>')}")`;
 

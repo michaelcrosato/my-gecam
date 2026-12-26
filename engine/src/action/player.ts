@@ -239,7 +239,10 @@ export class Player implements PlayerPart {
     if (since > 0) { if (since < o.mercy) damage *= 0.2; else this.struck = this.g.time; }
     this.hurt(damage, from);
   }
+  /** How much of what hits him counts: the dev mode turns it. */
+  harm = 1;
   hurt(damage: number, from?: Vector3): void {
+    damage *= this.harm;
     if (!this.alive || !(damage > 0)) return;
     this.health = Math.max(0, this.health - damage);
     this.fear = Math.min(1, this.fear + 0.3 + damage / 120);

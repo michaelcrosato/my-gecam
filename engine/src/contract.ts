@@ -6,6 +6,7 @@ import type { MeshStandardMaterial, Object3D, Quaternion, Vector3 } from 'three/
 import type { CameraId, CameraModel } from './camera/models.ts';
 import type { HoldId } from './camera/motion.ts';
 import type { Shot } from './camera/shot.ts';
+import type { Tuned } from './core/dev.ts';
 import type { Random } from './core/random.ts';
 import type { Running, Sequence } from './core/script.ts';
 import type { Engine, System } from './engine.ts';
@@ -460,6 +461,8 @@ export interface Game {
   /** Number of this run's chance, and how many runs this player has played before it since the game was opened (0 in the first). */
   readonly seed: number;
   readonly tries: number;
+  /** The numbers of `tune` in game({...}) as they are now, a tester may be moving them: read them where they are needed, do not copy them. */
+  readonly tune: Readonly<Record<string, number>>;
   /** Kept between visits: `g.saved.set('tapes', 3)`, `g.saved.get('tapes', 0)`. Plain values. Nothing is kept while the title screen plays; in the tools every run starts empty. The best `score` keeps itself. */
   readonly saved: { get<T>(name: string, otherwise: T): T; set(name: string, value: unknown): void; clear(): void };
   /** What the command line set: `./gecam shot games/x --at 3 --set scene=house` gives `g.args.scene === 'house'`. For starting in the middle while you build; empty in the finished game. */
@@ -576,6 +579,11 @@ export interface GameSpec<S> {
   help?: string[];
   /** Who made what, besides the library (whose credits are added by themselves). */
   credits?: string[];
+  /**
+   * The four to eight numbers that decide how the game feels, for whoever tries it out: sliders in the dev mode of the pause menu, `--tune patience=0.4` on the command line. Read them as
+   * `g.tune.patience` where they are needed: value, least, most, what it is called (26 letters), and the step if it is not to be the usual one.
+   */
+  tune?: Readonly<Record<string, Tuned>>;
   /** Only for a page of your own, never for 52in1: the page opens a DualSense itself, over WebHID, when the player switches its extras on and the browser asks him. */
   ownPad?: boolean;
   build(g: Game): S;
