@@ -446,8 +446,8 @@ export default game({
     // ---- people who know better
     const talk = (who: typeof norm, id: string, label: string, says: () => Generator<any, any, any>) => {
       g.player.usable(who, { label, reach: 2.8, ...(mate ? { for: g.players[0] } : {}), when: () => !scene && !s.talked[id] && free() && s.act > 0 && s.act < 3, use() { s.talked[id] = s.busy = true; g.log('talks to', who.name); g.run(function* () {
-        s.busy = true; freeze(true); who.lookAt(dale); who.face(dale); dale.face(who); if (g.cam.shot(who).seen && g.cam.shot(dale).seen) g.cam.film([dale, who], { style: 'documentary' }); else { pair(dale, who); g.after(0.05, () => keep(true)); }
-        yield 0.5; yield* says(); who.lookAt(null); g.cam.film(dale, { style: 'documentary', distance: g.tune.near! }); freeze(false); s.busy = false;
+        s.busy = true; freeze(true); who.lookAt(dale); who.face(dale); dale.face(who); const near = !mate && g.cam.shot(who).seen && g.cam.shot(dale).seen; if (near) g.cam.film([dale, who], { style: 'documentary' }); else { pair(dale, who); g.after(0.05, () => keep(true)); }
+        yield 0.5; yield* says(); who.lookAt(null); if (near) g.cam.film(dale, { style: 'documentary', distance: g.tune.near! }); else refilm(); freeze(false); s.busy = false;
       }); } });
     };
     talk(norm, 'norm', 'Talk to Norm', function* () {
