@@ -69,20 +69,24 @@ hear and answer. Who adds something that takes long should know:
 
 - A *kit* is one function that uses nothing from outside and gives back functions; its text is what the helpers are made of. So they come out of the page itself, also from a file on disk
   and inside a frame of another site. Where no helpers are allowed the same work is done on the page's thread, in slices. There is one for ray trees and bodies, pictures, people's shapes, fur,
-  recordings, countries and the grime of roads. A whole module can be a kit as well, if nothing of three.js is in it: put an empty `x.text.ts` beside `x.ts`, and the packer writes into it what the
-  helpers need (`asideModule`). People made of blobs are unpacked that way (`people/unpack.ts`), and trees get their
-  leaves (`place/nature/looks.ts`). Whoever asks says how long it takes, and may add that it can wait: pictures do, for nobody misses them before the first one is taken.
+  recordings, countries and the grime of roads.
+- A whole module can be a kit as well, if nothing of three.js is in it: put an empty `x.text.ts` beside `x.ts`, and the packer writes into it what the helpers need (`asideModule`). People made
+  of blobs are unpacked that way (`people/unpack.ts`), and the trees of a wood get their leaves (`place/nature/looks.ts`).
+- Whoever asks a helper says how long it takes and whose turn it is: 0 somebody waits for it, 1 it takes long and lets everything short pass, 2 nobody misses it yet, as pictures before the first
+  one is taken. Work of the second kind takes a breath (`breathe`) between its parts.
 - Trees are asked for as soon as a shape comes into the world (`engine.expect`) and taken when somebody needs them; what has not come by then is made on the spot, so nothing ever fails for it.
 - Things may be handed over before their pictures are there (`Assets.owe`). A world can be built from them; whoever needs the pixels themselves asks `pictured(texture)`.
-- What a part does once, before its first step, goes into `once()`, a generator: it is run in slices, at the turn it has in every other step, and where it yields a promise it waits for that. What a big place still has to do once its maker has
-  everything he gives back goes to `engine.afterwards`: it is done in slices where the game's `*build` stops at a `yield`, or as soon as anybody asks the world for something.
+- What a part does once, before its first step, goes into `once()`, a generator: it is run in slices, at the turn it has in every other step, and where it yields a promise it waits for that.
+- What a big place still has to do once its maker has everything he gives back goes to `engine.afterwards`: it is done in slices where the game's `*build` stops at a `yield`, or as soon as
+  anybody asks the world for something. Take what you need of `g.rng` before that: its numbers come in the order in which they are asked for.
 - A long search whose answer depends on nothing but its question asks `known(question, search)` (`core/known.ts`): the packer puts the answers of the first world into the file.
-- The packer also writes down what the first world needs of each thing at once (`Assets.seen`): colour pictures, which go to the card while the world is still being built, and shapes that bodies
-  meet, whose trees are made while everything else is unpacked. All others go and are made when something shows or meets them.
+- The packer also writes down what the first world needs of each thing, and when (`Assets.seen`): colour pictures go to the card while the world is still being built, trees of shapes that bodies
+  meet are made while everything else is unpacked, and people whom the build does not ask for before its first `yield` may come later than that (`Session.gather`). If a game asks for somebody
+  who is not there yet, its world is begun once more when he is.
 - three.js tells shaders apart by the nodes they are made of. Materials that differ only in pictures and numbers should share one set of nodes and ask the material for the rest
-  (`people/look.ts`): putting one shader together takes 3 to 10 ms, and nothing else on this list is so easily done a hundred times for nothing.
-- **Nothing of this may change a world.** The same seed gives the same tape, whoever did the work and in whatever order it came back. `tests/start.test.ts` holds the trees against those of
-  the engine before.
+  (`people/look.ts`): putting one shader together takes 3 to 10 ms, and nothing else here is so easily done a hundred times for nothing.
+- **Nothing of this may change a world.** The same seed gives the same tape, whoever did the work and in whatever order it came back. `tests/start.test.ts` holds trees, people and woods made by
+  helpers against those made here.
 
 The loading screen is written by the packer as readable HTML (`tools/lib/loading.mjs`), because it has to stand there before anything is unpacked. The same screen, with its words in one
 list, shows below STBY when a restart takes longer than a moment, and says it when a game cannot go on, with a report to copy (`core/report.ts`). Its bar is moved by an animation of the browser's

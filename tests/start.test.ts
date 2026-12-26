@@ -120,9 +120,9 @@ describe('what is worked out sooner', () => {
 });
 
 /** A finished page of a small test game, packed without playing it first. */
-async function pageOf(name: string, o: Record<string, unknown> = {}): Promise<string> {
+async function pageOf(name: string, o: Record<string, unknown> = {}, change: (item: any) => object = () => ({})): Promise<string> {
   const { bundle } = await import('../tools/lib/bundle.mjs'), { fileOf, loadIndex, mentioned, withNeeds } = await import('../tools/lib/library.mjs'), { packHtml } = await import('../tools/lib/pack.mjs'), dir = path.join(import.meta.dirname, 'games', name), items = loadIndex(dir), ids = [...withNeeds(mentioned(dir, items), items)] as string[], { code } = await bundle(dir, { minify: true }), files: Record<string, unknown> = {};
-  for (const id of ids) for (const p of Object.values(items[id].files) as string[]) files['lib/' + p] ??= fs.readFileSync(fileOf(p, dir)); files['library.json'] = JSON.stringify(Object.fromEntries(ids.map((id) => [id, items[id]])));
+  for (const id of ids) for (const p of Object.values(items[id].files) as string[]) files['lib/' + p] ??= fs.readFileSync(fileOf(p, dir)); files['library.json'] = JSON.stringify(Object.fromEntries(ids.map((id) => [id, { ...items[id], ...change(items[id]) }])));
   return packHtml({ title: name.toUpperCase(), main: code, files, ...o } as any);
 }
 const STAGES = ['Reading the tape', 'Unpacking', 'Building the place', 'Preparing the camera', 'First picture'];
@@ -158,6 +158,12 @@ describe('a page that starts', { timeout: 900000 }, () => {
     const f = file('box.html', await pageOf('box')), lists: any[] = [], how = { here: 'globalThis.answers = 0; const W = Worker; globalThis.Worker = class extends W { constructor(...a) { super(...a); this.addEventListener("message", () => answers++); } }', refused: "globalThis.Worker = class { constructor() { throw new DOMException('no', 'SecurityError'); } }", mute: 'globalThis.Worker = class { postMessage() {} terminate() {} }' };
     for (const [n, script] of Object.entries(how)) { const p = await open(f, script); await up(p); lists.push([n, await world(p)]); assert.deepEqual(p.errors, [], n); if (n === 'here') { const answers = await p.eval(() => (globalThis as any).answers); assert.ok(answers > 5, `${answers} answers from helpers`); } await p.close(); }
     assert.ok(lists[0][1].out.length > 0, 'there is something to compare'); for (const [n, w] of lists.slice(1)) assert.equal(w.stats, lists[0][1].stats, n);
+  });
+  test('people may come while the world is being built; one that asks for somebody too early is begun once more', async () => {
+    // As the packer writes it down when nobody is asked for before the title: here somebody is, right at the beginning.
+    const f = [0, 99].map((when) => pageOf('faces', {}, (it) => (it.kind === 'person' ? { when } : {}))), seen: unknown[] = [];
+    for (const [i, html] of f.entries()) { const p = await open(file(`people${i}.html`, await html)); await up(p); assert.deepEqual(p.errors, []); seen.push(await p.eval(() => { const s = (globalThis as any).__gecamSession; return [s.run.people.all.map((q: any) => [q.name, ...q.position.toArray()]), s.engine.view.people.stats.people, [...s.assets.ready.keys()].sort()]; })); await p.close(); }
+    assert.equal((seen[0] as any)[0].length, 1); assert.equal((seen[0] as any)[1], 1, 'he is in the picture'); assert.deepEqual(seen[1], seen[0]);
   });
   test('holds the page up only for moments', { skip: soft }, async () => {
     // A generous limit: a busy computer is slower than ours, and before, one stretch alone took two to five seconds.

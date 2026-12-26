@@ -4,7 +4,7 @@ import { Engine, type Window } from '../engine.ts';
 import { createInput, type Input, NAMED, setsOf } from '../input/index.ts';
 import { hire, inSlices } from './aside.ts';
 import type { AssetSource } from './assets.ts';
-import { Assets } from './assets.ts';
+import { Assets, NEVER, STEP, StillComing } from './assets.ts';
 import { ClipSaver } from '../record/index.ts';
 import type { Stage } from './loading.ts';
 import { Bot } from './autopilot.ts';
@@ -98,7 +98,7 @@ export class Session {
   private static wanted(spec: GameSpec<any>, source: AssetSource): string[] { return [...Object.keys(source.items).filter((id) => (source as any).preload?.includes(id) ?? true), ...(spec.assets ?? [])]; }
   /** `progress`: how much of it is ready, 0 to 1, and of how many things. */
   async load(progress?: (share: number, of: number) => void): Promise<void> {
-    const t = performance.now(); try { await this.assets.loadAll(Session.wanted(this.spec, this.assets.source), progress); } finally { Assets.hurry = false; } await this.handOver(); this.took.things = Math.round(performance.now() - t);
+    const t = performance.now(); try { await this.assets.loadAll(Session.wanted(this.spec, this.assets.source), progress); } finally { Assets.hurry = this.assets.waiting; } await this.handOver(); this.took.things = Math.round(performance.now() - t);
   }
 
   /**
@@ -106,9 +106,12 @@ export class Session {
    * card's own process takes longer than the page. It can be busy with them while the world is being built. Normals and roughness go when something shows them.
    */
   private async handOver(): Promise<void> {
-    const r = this.engine.renderer as any, list = this.assets.firstColours(), here = list.filter((t) => t.image); for (const t of list) if (!t.image) void Assets.comes(t.source).then(() => r.initTexture(t), () => {}); // `complete` says what went wrong
+    const r = this.engine.renderer as any, list = this.assets.firstColours().filter((t) => !this.given.has(t)), here = list.filter((t) => t.image); for (const t of list) this.given.add(t); for (const t of list) if (!t.image) void Assets.comes(t.source).then(() => r.initTexture(t), () => {}); // `complete` says what went wrong
     await inSlices((function* () { for (const t of here) { r.initTexture(t); yield; } })());
   }
+  private given = new WeakSet<object>();
+  /** Everybody is there whom the build asks for up to its next `yield`; and whom the first step asks for; and at last whoever comes later. */
+  private async gather(part: number): Promise<void> { const { assets } = this; assets.part = part; if (!assets.waiting) return; await assets.until(part); if (!assets.waiting) Assets.hurry = false; void this.handOver(); }
   /** The seed of the next run: the game's own number, or with 'each run' a new one for every try of the player (the first is always 1). */
   private nextSeed(demo: boolean, from: unknown): number { const own = this.spec.seed; if (demo) return (typeof own === 'number' ? own : 1) + this.count; if (from !== null) return this.lastSeed; return typeof own === 'number' ? own : this.fresh + 1; }
   /** Builds the world afresh. `demo` puts the autopilot in charge. */
@@ -116,7 +119,8 @@ export class Session {
     if (from === null) this.checkpoint = null;
     seed ??= this.nextSeed(demo, from);
     this.count++; this.building = true; this.bad = 0; if (!demo) this.flops = 0;
-    try { await this.build(demo, seed, from); } catch (e) { this.flops = 9; this.engine.opened(); throw e; } finally { this.building = false; }
+    const again = async (e: unknown): Promise<void> => { if (!(e instanceof StillComing)) throw e; await this.gather(NEVER); await this.build(demo, seed!, from); };
+    try { await this.build(demo, seed, from).catch(again); } catch (e) { this.flops = 9; this.engine.opened(); throw e; } finally { this.building = false; }
     this.debt = 0; this.last = 0;
     this.screens?.show(this.phase, this);
   }
@@ -134,13 +138,13 @@ export class Session {
     const g = this.run as any;
     void g.sky; // clock and weather always run
     g.shake = this.settings.value.shake;
-    const made = this.guard('build', () => this.spec.build(g)); this.state = typeof made?.next === 'function' && typeof made[Symbol.iterator] === 'function' ? await this.engine.piecemeal(() => this.guard('build', () => made.next())) : made;
+    let part = (this.assets.part = 0); const made = this.guard('build', () => this.spec.build(g)); this.state = typeof made?.next === 'function' && typeof made[Symbol.iterator] === 'function' ? await this.engine.piecemeal(() => this.guard('build', () => made.next()), () => this.gather(++part)) : made; await this.gather(STEP);
     void g.cam; void g.ui; void g.sound;
     this.engine.use('game', { step: (dt) => this.update(dt) }, 0);
     this.bot = demo ? new Bot(g) : null; this.begun = false;
     if (g.cam.holder) { g.cam.holder.shake = this.settings.value.shake; g.cam.holder.step(1 / 60, this.engine.eye); } // the lens is where it belongs before anything looks for it
     this.input.update(0);
-    await this.engine.first(Assets.complete());
+    await this.engine.first(Assets.complete()); await this.gather(NEVER);
     await this.engine.warmUp((id) => void this.enter(id)); void this.enter(null);
     this.phase = demo ? 'title' : 'play';
     if (!demo && this.screens && this.wantsClip) { this.wantsClip = false; void ClipSaver.create(this, (g.sound as any)?.output instanceof AudioNode ? (g.sound as any).output : null).then((c) => { this.clip = c; }); }

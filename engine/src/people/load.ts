@@ -1,7 +1,7 @@
 import { type BufferGeometry, Matrix4, type Mesh, type MeshStandardMaterial, Quaternion, type SkinnedMesh, type Texture, Vector3 } from 'three/webgpu';
 import type { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
-import { aside, asideModule, type Asked, breathe } from '../core/aside.ts';
+import { aside, asideModule, type Asked } from '../core/aside.ts';
 import { Assets, type LibraryItem } from '../core/assets.ts';
 import { pictured, reader } from '../props/load.ts';
 import type { BlobBody } from './blobs.ts';
@@ -95,10 +95,10 @@ export async function readPerson(item: LibraryItem, bytes: Uint8Array<ArrayBuffe
   };
 }
 const HANDS = new Set(JOINTS.map((_, i) => i).filter((i) => /Hand|Thumb|Index|Middle|Ring|Little/.test(JOINTS[i])));
-const unpackHere = (bytes: Uint8Array<ArrayBuffer>, id: string) => unpack(bytes, id, breathe), far = asideModule('soft', text, { unpack: unpackHere });
+const far = asideModule('soft', text, { unpack });
 /** Somebody made of blobs. No model is needed: what rays meet and what a far crowd shows is made from the blobs themselves. */
 export async function readSoft(item: LibraryItem, bytes: Uint8Array<ArrayBuffer>): Promise<Prototype> {
-  const { body, inside } = await far('unpack', bytes.byteLength * 3, () => { const b = bytes.slice(); return [[b, item.id], [b.buffer]]; }).result.catch(() => unpackHere(bytes, item.id)); // what is wrong with a file is said here, in plain words
+  const { body, inside } = await far('unpack', bytes.byteLength * 3, () => { const b = bytes.slice(); return [[b, item.id], [b.buffer]]; }, 1).result.catch(() => unpack(bytes, item.id)); // what is wrong with a file is said here, in plain words
   return softPerson(item, body, painted(inside));
 }
 export function softPerson(item: LibraryItem, b: BlobBody, own: Shell = shell(b.cloud, b.at)): Prototype {
@@ -170,9 +170,9 @@ export function fitCore() {
 }
 export const { skinned, fitted } = fitCore();
 const fitAside = aside('fits', fitCore), fits = new WeakMap<Prototype, ReturnType<typeof posesOf> & { job: Asked<ReturnType<typeof fitted>>; here: ReturnType<typeof fitted> | null }>();
-/** He will stand somewhere soon. */
-function askStandIn(p: Prototype, clips: ReadonlyMap<string, Clip>): void {
-  if (p.rays || fits.has(p)) return; const { P, N, J, W } = p.far.shape, how = posesOf(p, clips), it = { ...how, here: null as ReturnType<typeof fitted> | null, job: fitAside('fitted', P.length * 10, () => [[{ P, N, J, W }, ...how.poses, PIECE]]) }; fits.set(p, it); it.job.result.then((r) => { it.here = r; }, () => {});
+/** He will stand somewhere soon. Gives a word when all is ready for it, or when nobody waits for that any more. */
+async function askStandIn(p: Prototype, clips: ReadonlyMap<string, Clip>): Promise<unknown> {
+  if (p.rays || fits.has(p)) return fits.get(p)?.job.result.catch(() => {}); const { P, N, J, W } = p.far.shape, how = posesOf(p, clips), it = { ...how, here: null as ReturnType<typeof fitted> | null, job: fitAside('fitted', P.length * 10, () => [[{ P, N, J, W }, ...how.poses, PIECE]]) }; fits.set(p, it); return it.job.result.then((r) => { it.here = r; }, () => {});
 }
 
 /**
@@ -206,5 +206,5 @@ export function registerLoaders(): void {
   registered = true;
   Assets.loader('person', async (item, get) => (item.files.blobs ? readSoft(item, await get('blobs')) : readPerson(item, await get('model'))));
   Assets.loader('motions', async (_item, get): Promise<Clip[]> => readPack(await inflate(await get('data'))));
-  Assets.whenAll((ready) => { const clips = new Map<string, Clip>(), people: Prototype[] = []; for (const v of ready.values()) if (Array.isArray(v)) { if (v[0]?.sample) for (const c of v as Clip[]) clips.set(c.name, c); } else if ((v as Prototype | null)?.far?.shape) people.push(v as Prototype); if (FITS.every((f) => clips.has(f[0]) && clips.has(f[1]))) for (const p of people) askStandIn(p, clips); });
+  Assets.whenAll((ready) => { const clips = new Map<string, Clip>(), people: Prototype[] = []; for (const v of ready.values()) if (Array.isArray(v)) { if (v[0]?.sample) for (const c of v as Clip[]) clips.set(c.name, c); } else if ((v as Prototype | null)?.far?.shape) people.push(v as Prototype); return FITS.every((f) => clips.has(f[0]) && clips.has(f[1])) ? Promise.all(people.map((p) => askStandIn(p, clips))) : undefined; });
 }

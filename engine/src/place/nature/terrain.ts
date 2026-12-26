@@ -2,7 +2,7 @@ import { BufferAttribute, BufferGeometry, Color, DataTexture, Group, InstancedBu
 import * as TSL from 'three/tsl';
 import type { Game } from '../../contract.ts';
 import { wrapTexture } from '../../render/interop.ts';
-import { type Country, type Land, LAND_WGSL } from './land.ts';
+import { type Country, type Land, LAND_WGSL, SHADE, shaded, shades } from './land.ts';
 import { weather } from './materials.ts';
 import type { Palette } from './palette.ts';
 import { raysOnly } from './planting.ts';
@@ -170,15 +170,14 @@ export class Terrain {
 
   /** What light meets: the same land, coarse and a little lower, in tiles with their own small pictures. */
   private cast(): void {
-    const PIC = 128, c = this.land.c, T = 4, step = 3, q = c.n / T, known = casts.get(c) ?? [], make = (h: Float32Array, n: number, size: number, i0: number, j0: number, w: number, st: number, drop: (i: number, j: number) => number, im: ImageBitmap | ImageData) => {
+    const { size: PIC, tiles: T } = SHADE, c = this.land.c, step = 3, q = c.n / T, known = casts.get(c) ?? [], pictures = shaded.get(c) ?? shades(c.color, c.farColor, T, PIC), make = (h: Float32Array, n: number, size: number, i0: number, j0: number, w: number, st: number, drop: (i: number, j: number) => number) => {
       const mold = (known[this.shadows.length] ??= tile(h, n, size, i0, j0, w, st, PIC, drop)), g = new BufferGeometry(); for (const k of ['position', 'normal', 'uv']) g.setAttribute(k, mold.attributes[k]); g.setIndex(mold.index);
-      const s = PIC, cv = new OffscreenCanvas(s, s), x = cv.getContext('2d')!; let src: any = im; if ('data' in im) { src = new OffscreenCanvas(im.width, im.height); src.getContext('2d').putImageData(im, 0, 0); } const k = im.width / n; x.drawImage(src, i0 * k, j0 * k, w * k, w * k, 0, 0, s, s);
-      const t = new DataTexture(new Uint8Array(x.getImageData(0, 0, s, s).data.buffer as ArrayBuffer), s, s, RGBAFormat); t.colorSpace = SRGBColorSpace; t.needsUpdate = true;
+      const t = new DataTexture(pictures[this.shadows.length].slice(), PIC, PIC, RGBAFormat); t.colorSpace = SRGBColorSpace; t.needsUpdate = true;
       const me = raysOnly(new Mesh(g, new MeshStandardMaterial({ map: t, roughness: 0.95 }))); me.name = 'land for light'; me.frustumCulled = false; me.userData.solid = false; this.shadows.push(me); this.root.add(me); this.painted.push({ t, h, n, size, i0, j0, w });
     };
     const drop = (i: number, j: number) => 2 + this.land.data[(j * c.n + i) * 4 + 1] ** 2 * 22;
-    for (let b = 0; b < T; b++) for (let a = 0; a < T; a++) make(c.h, c.n, c.size, a * q, b * q, q, step, drop, c.color);
-    make(c.far, c.farN, c.size * c.ring, 0, 0, c.farN, 4, () => 90, c.farColor); casts.set(c, known);
+    for (let b = 0; b < T; b++) for (let a = 0; a < T; a++) make(c.h, c.n, c.size, a * q, b * q, q, step, drop);
+    make(c.far, c.farN, c.size * c.ring, 0, 0, c.farN, 4, () => 90); casts.set(c, known); shaded.set(c, pictures);
   }
 
   private painted: { t: DataTexture; h: Float32Array; n: number; size: number; i0: number; j0: number; w: number }[] = [];

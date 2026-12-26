@@ -157,10 +157,10 @@ export class Engine {
   opening = false;
   /** This comes into the world being made. The trees in which rays look for it are begun beside the page's thread. */
   expect(o: Object3D): void { if (this.opening) this.sync.expect(o); }
-  /** Work that stops where it likes, as a game's `*build` does at every `yield`: there the page breathes, and the bodies that helpers have in hand come in, for what follows may stand on them. */
-  async piecemeal<T>(next: () => IteratorResult<unknown, T>): Promise<T> {
+  /** Work that stops where it likes, as a game's `*build` does at every `yield`: there the page breathes, and the bodies that helpers have in hand come in, for what follows may stand on them. `between`: what else has to come before it goes on. */
+  async piecemeal<T>(next: () => IteratorResult<unknown, T>, between?: () => Promise<void>): Promise<T> {
     this.stops = true;
-    try { for (;;) { const r = next(); while (this.left.length) await inSlices(this.leftover()); if (r.done) return r.value; await breathe(); await settled('bodies'); } } finally { this.stops = false; this.left.length = 0; }
+    try { for (;;) { const r = next(); while (this.left.length) await inSlices(this.leftover()); if (r.done) return r.value; await breathe(); await between?.(); await settled('bodies'); } } finally { this.stops = false; this.left.length = 0; }
   }
   /**
    * What a big place still has to do once its maker has everything it gives back. In a build that stops at `yield` this is done in slices, right there; anywhere else at once. If somebody asks

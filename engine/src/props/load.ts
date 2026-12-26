@@ -1,4 +1,4 @@
-import { type BufferGeometry, ClampToEdgeWrapping, Color, type Group, type Material, type Mesh, MeshStandardMaterial, RepeatWrapping, SRGBColorSpace, Texture } from 'three/webgpu';
+import { type BufferGeometry, ClampToEdgeWrapping, Color, type Group, type Material, type Mesh, MeshStandardMaterial, type Object3D, RepeatWrapping, SRGBColorSpace, Texture } from 'three/webgpu';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { aside, type Asked } from '../core/aside.ts';
@@ -7,9 +7,9 @@ import { askBody } from '../light/bvh/shapes.ts';
 import type { Surface } from '../contract.ts';
 
 /** A loaded model: clone it, never change it. */
-export interface Prefab { item: LibraryItem; scene: Group; size: [number, number, number]; ground?: Surface }
+export interface Prefab { item: LibraryItem; scene: Group; size: [number, number, number]; ground?: Surface; /** What each of its cut-outs covers. */ covers?: number[] }
 /** A tiling material and how many metres one repeat covers. */
-export interface Tile { item: LibraryItem; material: MeshStandardMaterial; metres: number }
+export interface Tile { item: LibraryItem; material: MeshStandardMaterial; metres: number; covers?: number[] }
 /** A photographed flat with the light it gives off at night. */
 export interface Flat { item: LibraryItem; color: Texture; glow: Texture | null; size: [number, number]; nits: number }
 
@@ -28,7 +28,7 @@ const far = aside('pictures', () => {
 });
 const parcel = (bytes: ArrayBuffer | Uint8Array<ArrayBuffer>, type: string) => (): [[ArrayBuffer, string], Transferable[]] => { const own = bytes.slice(), b = own instanceof ArrayBuffer ? own : own.buffer; return [[b, type], [b]]; };
 /** While a game starts nobody waits for a picture, but for many other things. */
-const unpack = (bytes: ArrayBuffer | Uint8Array<ArrayBuffer>, type: string): Asked<ImageBitmap> => far('unpack', bytes.byteLength, parcel(bytes, type), Assets.hurry);
+const unpack = (bytes: ArrayBuffer | Uint8Array<ArrayBuffer>, type: string): Asked<ImageBitmap> => far('unpack', bytes.byteLength, parcel(bytes, type), Assets.hurry ? 2 : 0);
 /** A picture as numbers, RGBA. */
 export const pixels = (bytes: Uint8Array<ArrayBuffer>, path: string): Promise<{ data: Uint8Array<ArrayBuffer>; width: number; height: number }> => far('pixels', bytes.byteLength, parcel(bytes, mime(path))).result;
 export async function image(bytes: Uint8Array<ArrayBuffer>, path: string): Promise<ImageBitmap> { return far('unpack', bytes.byteLength, parcel(bytes, mime(path))).result; }
@@ -56,26 +56,28 @@ export async function texture(bytes: Uint8Array<ArrayBuffer>, path: string, o: {
 
 /**
  * Reads models. three.js gives every picture in them an address and fetches it from there, which for the hundreds of a game takes the page's thread longer than all the rest: here
- * they are unpacked from where they lie, and a texture does not wait for its picture. Only cut-outs do: how much light they stop is counted in it.
+ * they are unpacked from where they lie, and a texture does not wait for its picture. Only cut-outs do, if `count`: how much light they stop is counted in it.
  */
-export function reader(): GLTFLoader {
+export function reader(count = false): GLTFLoader {
   return new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).register((parser: any) => {
-    const { materials = [], textures = [] } = parser.json, usual = parser.loadImageSource.bind(parser), cut = new Set(materials.filter((m: any) => (m.alphaMode ?? 'OPAQUE') !== 'OPAQUE').map((m: any) => { const t = textures[m.pbrMetallicRoughness?.baseColorTexture?.index]; return t?.extensions?.EXT_texture_avif?.source ?? t?.extensions?.EXT_texture_webp?.source ?? t?.source; }));
+    const { materials = [], textures = [] } = parser.json, usual = parser.loadImageSource.bind(parser), cut = new Set(!count ? [] : materials.filter((m: any) => (m.alphaMode ?? 'OPAQUE') !== 'OPAQUE').map((m: any) => { const t = textures[m.pbrMetallicRoughness?.baseColorTexture?.index]; return t?.extensions?.EXT_texture_avif?.source ?? t?.extensions?.EXT_texture_webp?.source ?? t?.source; }));
     parser.loadImageSource = (source: number) => usual(source, { isKTX2Loader: true, parse: (bytes: ArrayBuffer, done: (t: Texture) => void, failed: (e: unknown) => void) => { // the one way on which it hands over bytes
       const t = new Texture(), p = (cut.has(source) ? cutOut : unpack)(bytes, parser.json.images[source].mimeType); fill(t, p).then(() => (cut.has(source) ? p.result : null)).then(() => done(t), failed);
     } });
     return { name: 'gecam_pictures' };
   });
 }
-let gltf: GLTFLoader | null = null;
-/** GLB bytes to a three.js group, with materials prepared for traced light. */
-export async function glb(bytes: Uint8Array<ArrayBuffer>): Promise<Group> {
-  gltf ??= reader();
+const readers: GLTFLoader[] = [];
+/** GLB bytes to a three.js group, with materials prepared for traced light. `covers`: what its cut-outs cover, if somebody has counted it already. */
+export async function glb(bytes: Uint8Array<ArrayBuffer>, covers?: readonly number[]): Promise<Group> {
   await MeshoptDecoder.ready;
-  const r = await gltf.parseAsync(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer, '');
+  const r = await (readers[+!covers] ??= reader(!covers)).parseAsync(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer, '');
   r.scene.traverse((o) => { const m = o as Mesh; if (m.isMesh) { m.geometry.userData.keep = true; for (const x of Array.isArray(m.material) ? m.material : [m.material]) prepare(x, m.geometry); } });
+  if (covers) cutOuts(r.scene).forEach((m, i) => { m.userData.cover = covers[i]; });
   return r.scene as unknown as Group;
 }
+/** Its materials with holes in them, always in the same order. */
+function cutOuts(scene: Object3D): Material[] { const out = new Set<Material>(); scene.traverse((o) => { if ((o as Mesh).isMesh) for (const m of [(o as Mesh).material].flat()) if (m.alphaTest > 0) out.add(m); }); return [...out]; }
 const seen = new WeakSet<Material>();
 function prepare(m: Material, g: BufferGeometry): void {
   if (seen.has(m)) return;
@@ -95,19 +97,19 @@ function keep(m: Material): void { m.userData.keep = true; for (const k in m) { 
 export function registerLoaders(): void {
   // data.surfaces: { materialName or '*': Surface } says how its materials treat light (lampshade, curtain, mirror, ...).
   Assets.loader('model', async (item, get): Promise<Prefab> => {
-    const scene = await glb(await get('model')), special = item.data?.surfaces as Record<string, object> | undefined;
+    const scene = await glb(await get('model'), item.covers), special = item.data?.surfaces as Record<string, object> | undefined;
     if (item.met) Assets.shapes(scene).forEach((g, i) => { if (item.met![i] === '1') askBody(g); }); // the first world stands bodies on them as soon as it has them
     if (special) scene.traverse((o) => { const m = o as Mesh; if (m.isMesh) for (const x of Array.isArray(m.material) ? m.material : [m.material]) { const s = special[x.name] ?? special['*']; if (s) x.userData.surface = { ...x.userData.surface, ...s }; } });
-    return { item, scene, size: item.data?.size ?? [1, 1, 1], ground: item.data?.surface };
+    const cut = cutOuts(scene); return { item, scene, size: item.data?.size ?? [1, 1, 1], ground: item.data?.surface, covers: cut.length ? cut.map((m) => m.userData.cover) : undefined };
   });
   Assets.loader('material', async (item, get): Promise<Tile> => {
-    const f = item.files, [color, normal, orm] = await Promise.all((['color', 'normal', 'orm'] as const).map(async (k) => (f[k] ? texture(await get(k), f[k], { srgb: k === 'color', tile: true, cut: k === 'color' && !!item.data?.cut }) : null)));
+    const f = item.files, [color, normal, orm] = await Promise.all((['color', 'normal', 'orm'] as const).map(async (k) => (f[k] ? texture(await get(k), f[k], { srgb: k === 'color', tile: true, cut: k === 'color' && !!item.data?.cut && !item.covers }) : null)));
     const m = new MeshStandardMaterial({ map: color, normalMap: normal, roughnessMap: orm, metalnessMap: item.data?.metal ? orm : null, roughness: orm ? 1 : item.data?.rough ?? 0.85, metalness: item.data?.metal ? 1 : 0, color: new Color(item.data?.tint ?? 0xffffff) });
     if (item.data?.normalScale) m.normalScale.setScalar(item.data.normalScale);
     m.userData.ground = item.data?.surface;
     if (item.data?.light) m.userData.surface = item.data.light;
-    if (item.data?.cut) { if (color) await pictured(color); m.alphaTest = 0.45; m.side = 2; m.userData.cover = coverOf(color); }
-    return { item, material: m, metres: item.data?.metres ?? 1 };
+    if (item.data?.cut) { if (color && !item.covers) await pictured(color); m.alphaTest = 0.45; m.side = 2; m.userData.cover = item.covers?.[0] ?? coverOf(color); }
+    return { item, material: m, metres: item.data?.metres ?? 1, covers: item.data?.cut ? [m.userData.cover] : undefined };
   });
   // Panoramas go straight to the graphics card, with smaller copies for soft light.
   Assets.loader('backdrop', async (item, get) => {

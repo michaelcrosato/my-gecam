@@ -16,6 +16,10 @@ export interface LibraryItem {
   bytes: number;
   /** In a finished game: which of its colour pictures the card needs for the very first picture, as '101', and which of its shapes bodies meet in the first world, says the packer. */
   first?: string; met?: string;
+  /** Likewise: what its cut-outs cover, one after the other. Nobody has to count it in their pictures then. */
+  covers?: number[];
+  /** Of somebody: the part of the game's build that asks for him first, counted by its `yield`s, or `STEP`, or `NEVER` in the first world. */
+  when?: number;
   licence: string;
   author: string;
   source: string;
@@ -33,6 +37,11 @@ export type Loader = (item: LibraryItem, get: (file: string) => Promise<Uint8Arr
 /** Which call takes which kind, for error messages. */
 const CALLS: Record<string, string> = { model: 'g.props.add', picture: 'g.props.picture', material: 'g.props.material', person: 'g.people.add', vehicle: 'g.vehicles.add', aircraft: 'g.vehicles.add', sound: 'g.sound.play', ambience: 'g.sound.ambience', music: 'g.sound.music', voice: "the voice option of g.people.add", backdrop: 'g.sky.backdrop' };
 
+/** The first step of a world, and what its build and its first step do not ask for, in the count of `when`. */
+export const STEP = 90, NEVER = 99;
+/** A game asks for somebody sooner than it did when it was packed. Its world is begun once more, when he is there. */
+export class StillComing extends Error {}
+
 export class Assets {
   readonly source: AssetSource;
   /** Everything a run asked for: the packer packs exactly this. */
@@ -46,8 +55,8 @@ export class Assets {
 
   static loader(kind: string, fn: Loader): void { Assets.loaders.set(kind, fn); }
   /** What can be begun as soon as all things a game starts with are there, and will be needed soon after. */
-  static whenAll(fn: (ready: ReadonlyMap<string, unknown>) => void): void { Assets.after.push(fn); }
-  private static after: ((ready: ReadonlyMap<string, unknown>) => void)[] = [];
+  static whenAll(fn: (ready: ReadonlyMap<string, unknown>) => Promise<unknown> | void): void { Assets.after.push(fn); }
+  private static after: ((ready: ReadonlyMap<string, unknown>) => Promise<unknown> | void)[] = [];
 
   /** The library entry, or an error that names the closest ids. */
   item(id: string, kind?: string, where = 'library'): LibraryItem {
@@ -62,7 +71,7 @@ export class Assets {
     return it;
   }
 
-  has(id: string): boolean { return this.ready.has(id); }
+  has(id: string): boolean { return this.ready.has(id) || this.late.has(id); }
   /**
    * Was it at hand when the game was made? Whoever lets chance choose from a list asks this, not `has`: a finished game holds only what was chosen, and choosing
    * among less would furnish another house than the one that was tried out. For choices a seed decides; what is chosen anew in every run needs `has`.
@@ -73,8 +82,9 @@ export class Assets {
   /** The decoded thing. It must have been loaded: ids written as plain strings in the game are, by themselves. */
   get<T>(id: string, kind?: string, where = 'library'): T {
     const it = this.item(id, kind, where);
-    this.used.add(id);
+    this.used.add(id); if (!this.asked.has(id)) this.asked.set(id, this.part);
     if (!this.ready.has(id)) {
+      if (this.late.has(id)) throw new StillComing(`"${id}" is still being unpacked`);
       const place = `place:${/^place\.(\w+)/.exec(where)?.[1]}`; // called by a name made up at run time: then it needs all of its things, not this one
       if (this.source.items[place]) fail(where, `the things of ${where} are not loaded: its name does not stand in the game's source`, `write g.${where}(...) there, or list it: assets: ['${place}'].`);
       fail(where, `"${id}" (${it.kind}) is not loaded yet`, `write the id as a plain string somewhere in the game's source, or list it: assets: ['${id}'].`);
@@ -94,10 +104,21 @@ export class Assets {
   /** The shapes of a model, always in the same order. */
   static shapes(scene: Object3D | undefined): BufferGeometry[] { const out = new Set<BufferGeometry>(); scene?.traverse((o) => { if ((o as Mesh).isMesh) out.add((o as Mesh).geometry); }); return [...out]; }
   /** What the packer writes down once the first world stands: for every thing `first` and `met`. `card`: does this picture lie there? `body`: has this shape got one? */
-  seen(card: (t: Texture) => boolean, body: (g: BufferGeometry) => boolean): Record<string, Pick<LibraryItem, 'first' | 'met'>> {
+  seen(card: (t: Texture) => boolean, body: (g: BufferGeometry) => boolean): Record<string, Pick<LibraryItem, 'first' | 'met' | 'covers' | 'when'>> {
     const bits = (l: boolean[]): string | undefined => (l.includes(true) ? l.map(Number).join('') : undefined);
-    return Object.fromEntries([...this.ready].map(([id, v]) => [id, { first: bits(this.colours(id).map(card)), met: bits(Assets.shapes((v as { scene?: Object3D } | null)?.scene).map(body)) }] as const).filter(([, s]) => s.first ?? s.met));
+    return Object.fromEntries([...this.ready].map(([id, v]) => [id, { first: bits(this.colours(id).map(card)), met: bits(Assets.shapes((v as { scene?: Object3D } | null)?.scene).map(body)), covers: (v as { covers?: number[] } | null)?.covers, when: this.source.items[id].kind === 'person' ? this.asked.get(id) ?? NEVER : undefined }] as const).filter(([, s]) => s.first ?? s.met ?? s.covers ?? s.when));
   }
+  /** Which part of a build is running, and in which each thing was asked for first. */
+  part = 0; private asked = new Map<string, number>();
+  /**
+   * People take longest to unpack. Those whom the first world does not begin with are not waited for: they come while it is being built, and `until` says when all are there whom
+   * the parts up to this one need. What the packer has not seen is there from the beginning.
+   */
+  async until(part: number): Promise<void> {
+    const due = [...this.late].filter(([id]) => this.source.items[id].when! <= part); if (!due.length) return; await Promise.all(due.map(([, p]) => p)); for (const [id] of due) this.late.delete(id); await Promise.all(Assets.after.map((fn) => fn(this.ready)));
+  }
+  get waiting(): boolean { return this.late.size > 0; }
+  private late = new Map<string, Promise<unknown>>();
   /** Those colours that the card needs for the very first picture. */
   firstColours(): Texture[] { return Object.entries(this.source.items).flatMap(([id, it]) => (it.first ? this.colours(id).filter((_, i) => it.first![i] === '1') : [])); }
 
@@ -126,10 +147,11 @@ export class Assets {
   static async complete(): Promise<void> { try { while (Assets.owed.size) await Promise.all(Assets.owed); } finally { Assets.owed.clear(); } }
 
   async loadAll(ids: Iterable<string>, progress?: (share: number, of: number) => void): Promise<void> {
-    // Whatever goes back and forth between here and the helpers begins first: people and other models. People made of blobs keep a helper busy for long: nothing small should have to wait behind them. All the rest goes last.
-    const rank = (id: string): number => { const it = this.source.items[id]; return it?.kind === 'person' ? (it.files.blobs ? 2 : 0) : it?.kind === 'model' ? 1 : 3; }, list = [...new Set(ids)].sort((a, b) => rank(a) - rank(b));
+    // What has the longest way to go begins first: it passes between here and the helpers several times.
+    const rank = (id: string): number => ['terrain', 'person', 'model'].indexOf(this.source.items[id]?.kind) >>> 0, all = [...new Set(ids)].sort((a, b) => rank(a) - rank(b)), list = all.filter((id) => !(this.source.items[id]?.when! > 0 && !this.ready.has(id)));
+    for (const id of all) if (!list.includes(id)) { const p = this.load(id); p.catch(() => {}); this.late.set(id, p); } // `until` says what went wrong
     let done = 0;
-    await Promise.all(list.map((id) => this.load(id).then(() => progress?.(++done / list.length, list.length)))); if (Assets.hurry) for (const fn of Assets.after) fn(this.ready);
+    await Promise.all(list.map((id) => this.load(id).then(() => progress?.(++done / list.length, list.length)))); if (Assets.hurry) for (const fn of Assets.after) void fn(this.ready);
   }
 
   /** Licence lines for the credits screen, for everything in the pack that asks to be named. */

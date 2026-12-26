@@ -1,4 +1,5 @@
 import { DataTexture, LinearFilter, SRGBColorSpace, type Texture } from 'three/webgpu';
+import { atOnce } from '../core/aside.ts';
 import { type Cloud, PART } from '../render/blob.ts';
 import { blobAt, LATE, TIP } from './blobs.ts';
 import { J, JOINTS, N } from './rig.ts';
@@ -43,7 +44,9 @@ export function shell(c: Cloud, at: Float32Array): Shell { return painted(plain(
 export function painted({ map, orm, ...p }: Plain): Shell {
   const make = (d: Uint8Array): DataTexture => { const t = new DataTexture(d as any, PAGE, PAGE); t.minFilter = t.magFilter = LinearFilter; t.userData.keep = true; t.needsUpdate = true; return t; }, m = make(map), o = make(orm); m.colorSpace = SRGBColorSpace; return { ...p, maps: [m, m], orm: [o, o] };
 }
-export function plain(c: Cloud, at: Float32Array): Plain {
+export const plain = (c: Cloud, at: Float32Array): Plain => atOnce(plainly(c, at));
+/** The same with stops. */
+export function* plainly(c: Cloud, at: Float32Array): Generator<undefined, Plain, void> {
   const from = c.n[0], n = c.n[1], cells = new Map<number, number[]>(), key = (x: number, y: number, z: number) => (x + 512) * 1048576 + (y + 512) * 1024 + (z + 512), joint = (i: number): V3 => [at[i * 3], at[i * 3 + 1], at[i * 3 + 2]];
   const blobs = Array.from({ length: n }, (_, i) => { const q = blobAt(c, from + i); let k = 0; for (let j = 1; j < 4; j++) if (q.weights[j] > q.weights[k]) k = j; return { ...q, main: Math.min(q.joints[k], JOINTS.length - 1) === q.joints[k] ? q.joints[k] : J.head }; });
   blobs.forEach((q, i) => { if (q.part === PART.mouth || q.part === PART.lid) return; const k = key(Math.floor(q.place[0] / CELL), Math.floor(q.place[1] / CELL), Math.floor(q.place[2] / CELL)), l = cells.get(k); if (l) l.push(i); else cells.set(k, [i]); });
@@ -64,7 +67,7 @@ export function plain(c: Cloud, at: Float32Array): Plain {
     for (const h of hits) if (Math.abs(h.t - end.t) < 0.02) blobs[h.i].joints.forEach((j, k) => { const w = blobs[h.i].weights[k] * h.o; if (!w) return; const r = j < N ? j : j === TIP ? J.head : LATE[j - N - 1]; if (!pull[r]) used.push(r); pull[r] += w; });
     used.sort((a, b) => pull[b] - pull[a]); let sum = 0; for (let k = 0; k < Math.min(4, used.length); k++) sum += pull[used[k]]; for (let k = 0; k < Math.min(4, used.length); k++) { to.J[at * 4 + k] = used[k]; to.W[at * 4 + k] = pull[used[k]] / sum; } for (const j of used) pull[j] = 0; used.length = 0; return end.t;
   };
-  const list = tubes(joint), made = list.map((t) => tube(t, skin, joint)), body = made.filter((_, i) => list[i].name === 'body'), head = made.filter((_, i) => list[i].name === 'head'), parts = [joinShapes(body.map((m) => m.shape)).shape, joinShapes(head.map((m) => m.shape)).shape], { shape, ranges } = joinShapes(parts), { map, orm } = paint(blobs, list, made.map((m) => m.radius));
+  yield; const list = tubes(joint), made: ReturnType<typeof tube>[] = []; for (const [i, t] of list.entries()) { made.push(tube(t, skin, joint)); if (i % 4 === 3) yield; } const body = made.filter((_, i) => list[i].name === 'body'), head = made.filter((_, i) => list[i].name === 'head'), parts = [joinShapes(body.map((m) => m.shape)).shape, joinShapes(head.map((m) => m.shape)).shape], { shape, ranges } = joinShapes(parts), { map, orm } = paint(blobs, list, made.map((m) => m.radius));
   const share = [0, 0, 0, 0]; for (const q of blobs) share[q.code] += q.alpha / n; const r = made[0].radius, T = list[0], S = T.sides, rings = Array.from({ length: T.rings }, (_, k) => k), arm = list.findIndex((t) => t.joints[1] === J.leftUpperArm), thick = (x: number) => { const t = list[arm], k = Math.round(x * (t.rings - 1)); let m = 0; for (let i = 0; i < t.sides; i++) m += made[arm].radius[k * t.sides + i] / t.sides; return m; };
   const trunk = { low: T.at[0][1], high: T.at[1][1], wide: rings.map((k) => Math.max(r[k * S + (S >> 2)], r[k * S + ((3 * S) >> 2)])), deep: rings.map((k) => (r[k * S] + r[k * S + (S >> 1)]) / 2), z: rings.map((k) => mix(T.at[0], T.at[1], k / (T.rings - 1))[2] + (r[k * S] - r[k * S + (S >> 1)]) / 2), elbow: thick(0.55), wrist: thick(0.93) };
   return { shape, ranges, names: ['body', 'head'], map, orm, share, trunk };

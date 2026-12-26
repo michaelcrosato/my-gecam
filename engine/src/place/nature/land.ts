@@ -57,19 +57,29 @@ function landCore() {
     for (let k = 0; k < fn * fn; k++) { f[k * 4] = c.far[k]; f[k * 4 + 1] = 0.6; f[k * 4 + 2] = c.far[k]; f[k * 4 + 3] = c.sea !== null && c.far[k] < c.sea ? -100 : 100; }
     return { data: d, farData: f, min, max, floor };
   }
+  /** The land from above in small pictures, for what light meets (terrain.ts): the measured part in `t` times `t` tiles, and then all of the land around it. `s`: pixels of each. */
+  function shades(color: ImageBitmap | ImageData, farColor: ImageBitmap | ImageData, t: number, s: number): Uint8Array<ArrayBuffer>[] {
+    const one = (im: ImageBitmap | ImageData, i: number, j: number, w: number): Uint8Array<ArrayBuffer> => {
+      const x = new OffscreenCanvas(s, s).getContext('2d')!; let src: any = im; if ('data' in im) { src = new OffscreenCanvas(im.width, im.height); src.getContext('2d').putImageData(im, 0, 0); }
+      x.drawImage(src, i * w, j * w, w, w, 0, 0, s, s); return new Uint8Array(x.getImageData(0, 0, s, s).data.buffer as ArrayBuffer);
+    }, out: Uint8Array<ArrayBuffer>[] = [];
+    for (let b = 0; b < t; b++) for (let a = 0; a < t; a++) out.push(one(color, a, b, color.width / t)); out.push(one(farColor, 0, 0, farColor.width)); return out;
+  }
   /** From the files as they lie in the library. `d`: what its index says. */
   function read(h: Uint8Array, far: Uint8Array, mask: ImageBitmap, d: Record<string, any>): Pick<Country, 'h' | 'far' | 'mask' | 'sea'> & { maps: Maps } {
     const p = pixels(mask), m = new Uint8Array(d.n * d.n * 3); for (let i = 0; i < d.n * d.n; i++) { m[i * 3] = p[i * 4]; m[i * 3 + 1] = p[i * 4 + 1]; m[i * 3 + 2] = p[i * 4 + 2]; }
     const c: Measures = { size: d.size, n: d.n, h: heights(h, d.n, d.step, d.base), mask: m, farN: d.farN, far: heights(far, d.farN, d.farStep, d.farBase), sea: d.min < 1 ? 0.6 : null }; return { h: c.h, far: c.far, mask: m, sea: c.sea, maps: survey(c) };
   }
-  return { survey, read };
+  return { survey, read, shades };
 }
-const { survey } = landCore(), landAside = aside('land', landCore), maps = new WeakMap<Country, Maps>();
+export const { survey, shades } = landCore(); const landAside = aside('land', landCore), maps = new WeakMap<Country, Maps>();
+/** How many tiles the land for light has along a side, and how many pixels each of their pictures; and those pictures, before any snow has fallen on them. */
+export const SHADE = { tiles: 4, size: 128 }, shaded = new WeakMap<Country, Uint8Array<ArrayBuffer>[]>();
 export function registerTerrain(): void {
   Assets.loader('terrain', async (item: LibraryItem, get): Promise<Country> => {
     const d = item.data!, f = item.files, [h, far, mask, color, farColor] = await Promise.all([get('heights').then(inflate), get('far').then(inflate), get('mask').then((b) => image(b, f.mask)), get('color').then((b) => image(b, f.color)), get('farColor').then((b) => image(b, f.farColor))]);
-    const { maps: made, ...r } = await landAside('read', d.n * d.n * 4, () => [[h, far, mask, d]]).result, c: Country = { name: item.id, size: d.size, n: d.n, color, ring: d.ring, farN: d.farN, farColor, strips: d.strips, round: d.round, ...r };
-    maps.set(c, made); return c;
+    const painting = landAside('shades', (color.width * color.height) / 4, () => [[color, farColor, SHADE.tiles, SHADE.size]]).result, { maps: made, ...r } = await landAside('read', d.n * d.n * 4, () => [[h, far, mask, d]]).result, c: Country = { name: item.id, size: d.size, n: d.n, color, ring: d.ring, farN: d.farN, farColor, strips: d.strips, round: d.round, ...r };
+    maps.set(c, made); shaded.set(c, await painting); return c;
   });
 }
 
