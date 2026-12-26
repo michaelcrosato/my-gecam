@@ -34,6 +34,10 @@ describe('what a phone tells its player', () => {
     const room = new Room(); room.take('gauge', 20, 40, 60, 60); assert.deepEqual(lies(o, [man(W / 2, 170, 420)], room), first, 'a clock that goes on moves nothing');
     o.fresh(upright, 1); assert.notDeepEqual(lies(o, [man(W / 2, 170, 420)]), first);
   });
+  test('and does not go back when what had pushed it aside has gone: whoever reads has found it once', () => {
+    const o = page(), busy = new Room(); o.fresh(upright, 1); busy.take('board', 0, on.high + 90, W, on.high + 200); const aside = lies(o, [], busy); assert.ok(aside.y0 > on.high + 200 || aside.y1 < on.high + 90, JSON.stringify(aside)); assert.deepEqual(lies(o, []), aside); assert.deepEqual(lies(o, [], busy), aside);
+    const there = new Room(); there.take('name', aside.x0, aside.y0 + 10, aside.x1, aside.y1); assert.notDeepEqual(lies(o, [], there), aside, 'something else needs its place'); o.fresh(upright, 1); assert.equal(lies(o, []).y0, on.high + 100, 'new words stand where they always do');
+  });
   test('and after a cut, which shows another place', () => {
     const o = page(), room = new Room(); o.fresh(upright, 1); const first = lies(o, [man(W - 30, 200, 200)]); room.taken.length = 0; o.put(room, [man(W / 2, 150, 440)], 7); assert.notDeepEqual(room.taken.at(-1), first);
   });
