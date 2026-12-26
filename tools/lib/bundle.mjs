@@ -12,9 +12,10 @@ const STUBS = {
 };
 /**
  * three.js compiles in slices of 8 ms and waits for the next picture after each: right behind a running game, but a world is opened behind a screen that moves by itself, and there most of
- * the time went into waiting. Longer slices, and only a breath between them. Whoever compiles a second time, for what has come since, only tells what is ready where it stands now, and with `unmoved` not even that. What is not found any more stops the build: then three.js has changed, and this has to be looked at again.
+ * the time went into waiting. Longer slices, and only a breath between them. Whoever compiles a second time, for what has come since, only tells what is ready where it stands now, and with `unmoved` not even that; and a world that nobody wants any more (`off`) is not compiled to its end. What is not found any more stops the build: then three.js has changed, and this has to be looked at again.
  */
 const HASTE = [['const _compileYieldInterval = 8;', 'const _compileYieldInterval = 30;'], ["if ( typeof requestAnimationFrame === 'undefined' || ( typeof document !== 'undefined' && document.hidden === true ) ) {", 'if ( true ) {'],
+  ['for ( const item of compilationPromises ) {', 'for ( const item of compilationPromises ) { if ( this.off?.aborted ) break;'],
   ['await yieldToMain();', 'await new Promise( ( r ) => { const c = new MessageChannel(); c.port1.onmessage = () => r(); c.port2.postMessage( 0 ); } );'],
   ['renderObject.group = item.group;', 'renderObject.group = item.group; if ( this._pipelines.isReady( renderObject ) ) { if ( ! this.unmoved ) for ( const f of [ "updateBefore", "updateForRender", "updateAfter" ] ) this._nodes[ f ]( renderObject ); onLoaded(); continue; }']];
 const threeSmall = { name: 'three', setup(b) {

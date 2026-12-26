@@ -75,8 +75,13 @@ hear and answer. Who adds something that takes long should know:
 - Whoever asks a helper says how long it takes and whose turn it is: 0 somebody waits for it, 1 it takes long and lets everything short pass, 2 nobody misses it yet, as pictures before the first
   one is taken. Work of the second kind takes a breath (`breathe`) between its parts.
 - Trees are asked for as soon as a shape comes into the world (`engine.expect`) and taken when somebody needs them; what has not come by then is made on the spot, so nothing ever fails for it.
+- A helper that never says hello, or says nothing more with work in hand, is sent home, and the others do what it had. Only the time counts in which the page is awake itself: phones stop it.
+- **One world at a time.** Whoever calls `Session.begin` while another world is being made, as the player does who presses Play while the title makes its next scene, stops that one where it next waits
+  for something. From then on it touches nothing and counts for nothing, and whoever had begun it hears `false`. So everything in a start that waits, waits with `orOff(promise, off)` or asks `off`
+  right behind (`core/aside.ts`): what comes after an `await` may stand in somebody else's world.
 - Things may be handed over before their pictures are there (`Assets.owe`). A world can be built from them; whoever needs the pixels themselves asks `pictured(texture)`.
-- What a part does once, before its first step, goes into `once()`, a generator: it is run in slices, at the turn it has in every other step, and where it yields a promise it waits for that.
+- What a part does once, before its first step, goes into `once()`, a generator: it is run in slices, at the turn it has in every other step, and where it yields a promise it waits for that. Also in a
+  game that opens with a letter and stands still from the beginning: the place stands behind the paper.
 - What a big place still has to do once its maker has everything he gives back goes to `engine.afterwards`: it is done in slices where the game's `*build` stops at a `yield`, or as soon as
   anybody asks the world for something. Take what you need of `g.rng` before that: its numbers come in the order in which they are asked for.
 - A house or a country has to be handed over at once and takes half a second. `inPieces` (`place/pieces.ts`, `engine.later`) gives a stand-in for it, which is the house as soon as that is

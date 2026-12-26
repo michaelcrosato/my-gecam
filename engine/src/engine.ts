@@ -3,7 +3,7 @@ import { type Mesh, type Object3D, Quaternion, Scene, Vector3, type WebGPURender
 import type { Hides } from './camera/faces.ts';
 import { type Shape, shapeOf } from './camera/frame.ts';
 import type { CameraModel } from './camera/models.ts';
-import { atOnce, breathe, dismiss, hire, inSlices, SLICE } from './core/aside.ts';
+import { atOnce, breathe, dismiss, hire, inSlices, type Off, orOff, SLICE } from './core/aside.ts';
 import { fail } from './core/errors.ts';
 import { Random } from './core/random.ts';
 import { Scripts } from './core/script.ts';
@@ -224,12 +224,14 @@ export class Engine {
 
   /** A world is being made: nobody looks at it before it stands. */
   opening = false;
+  /** Says when nobody wants it any more, because another one is to be made (Session.begin): then whatever works on it stops where it next waits. */
+  private off: Off = null;
   /** This comes into the world being made. The trees in which rays look for it are begun beside the page's thread. */
   expect(o: Object3D): void { if (this.opening) this.sync.expect(o); }
   /** Work that stops where it likes, as a game's `*build` does at every `yield`: there the page breathes, and the bodies that helpers have in hand come in, for what follows may stand on them. `between`: what else has to come before it goes on. */
   async piecemeal<T>(next: () => IteratorResult<unknown, T>, between?: () => Promise<void>): Promise<T> {
     this.stops = true;
-    try { for (;;) { const r = next(); while (this.left.length) await inSlices(this.leftover()); if (r.done) return r.value; await breathe(); await between?.(); await settled('bodies'); } } finally { this.stops = false; this.left.length = 0; }
+    try { for (;;) { const r = next(); while (this.left.length) await inSlices(this.leftover(), this.off); if (r.done) return r.value; await breathe(); this.off?.throwIfAborted(); if (between) await orOff(between(), this.off); await orOff(settled('bodies'), this.off); } } finally { this.stops = false; this.left.length = 0; }
   }
   /**
    * What a big place still has to do once its maker has everything it gives back. In a build that stops at `yield` this is done in slices, right there; anywhere else at once. If somebody asks
@@ -258,16 +260,15 @@ export class Engine {
   /**
    * The first step of a world. It is like any other, but whatever is done once goes in slices, each at its turn, so that it finds the world as it always did. Meanwhile
    * the shaders of what stands already are compiled. Some look through the trees of rays in their first step (`clear`), for a place to stand: nobody has to wait for them then. `ready`: what else it takes
-   * before anybody may look, as the pictures that are still being unpacked.
+   * before anybody may look, as the pictures that are still being unpacked. A game that opens with a letter stands still from the beginning (`still`): what is done once is done all the same, for the whole place is to be
+   * seen behind the paper, and nobody wants to wait for it when he puts that away.
    */
   async first(ready?: Promise<unknown>, dark = false): Promise<void> {
-    ready?.catch(() => {}); await breathe(); this.expect(this.scene); await breathe(); await ready; this.compiling = dark ? Promise.resolve() : this.compile(); this.compiling.catch(() => {}); // whoever waits for it hears of it
-    if (this.still) this.step(); else {
-      let since = performance.now(); const rest = async (): Promise<void> => { if (performance.now() - since > SLICE) await breathe(); since = performance.now(); };
-      await settled(); await rest(); this.count();
-      for (const s of this.systems.values()) { await rest(); if (s.once) { await inSlices(s.once()); this.expect(this.scene); } await settled(); await rest(); s.step?.(Engine.dt); }
-      this.pictureDebt += this.view.model.rate / 60;
-    }
+    const { off } = this; ready?.catch(() => {}); await breathe(); off?.throwIfAborted(); this.expect(this.scene); await breathe(); await orOff(Promise.resolve(ready), off); this.compiling = dark ? Promise.resolve() : this.compile(); this.compiling.catch(() => {}); // whoever waits for it hears of it
+    const goes = !this.still; let since = performance.now(); const rest = async (): Promise<void> => { if (performance.now() - since > SLICE) await breathe(); off?.throwIfAborted(); since = performance.now(); };
+    await orOff(settled(), off); await rest(); if (goes) this.count();
+    for (const s of this.systems.values()) { await rest(); if (s.once) { await inSlices(s.once(), off); this.expect(this.scene); } await orOff(settled(), off); await rest(); if (goes) s.step?.(Engine.dt); }
+    if (goes) this.pictureDebt += this.view.model.rate / 60; else this.step();
     for (const f of this.late.splice(0)) f();
   }
   private compiling: Promise<void> | null = null;
@@ -276,12 +277,12 @@ export class Engine {
    * Everything learns by it where it stood before the next picture; not so with `unmoved`, between the preparations for a picture and the picture itself (tools/lib/bundle.mjs).
    */
   private async compile(unmoved = false): Promise<void> {
-    (this.renderer as any).unmoved = unmoved; this.scene.updateMatrixWorld(); this.sync.dress(this.scene); for (const p of this.panes) await this.through(p);
+    const { off } = this; Object.assign(this.renderer, { unmoved, off }); this.scene.updateMatrixWorld(); this.sync.dress(this.scene); for (const p of this.panes) { await this.through(p); off?.throwIfAborted(); }
   }
   private async through({ view: v, eye }: Pane): Promise<void> {
     const c = v.camera, wide = (1.3 * Math.tan((v.model.lens.fov * Math.PI) / 360)) / v.electronics.zoom; // three.js wants a camera, though nothing is left out for it (`everywhere`)
     c.position.copy(eye.position); c.quaternion.copy(eye.quaternion); c.aspect = Math.max(4 / 3, this.canvas.width / this.canvas.height); c.fov = (Math.atan(wide * 0.75) * 360) / Math.PI; c.updateProjectionMatrix(); c.updateMatrixWorld(true);
-    await v.gbuffer.compile(this.scene, c); await v.layer.compile(this.scene, c);
+    await v.gbuffer.compile(this.scene, c); this.off?.throwIfAborted(); await v.layer.compile(this.scene, c);
   }
   private count(): void { this.time += Engine.dt; this.tick++; this.scripts.step(Engine.dt); }
 
@@ -398,12 +399,12 @@ export class Engine {
    * taken (cars, people): those are compiled between that and the picture itself, for whatever is compiled on the spot makes the card wait. `say` hears when each part begins.
    */
   async warmUp(say: (stage: 'camera' | 'picture') => void = () => {}): Promise<void> {
-    say('camera');
-    this.expect(this.scene); await Promise.all([this.compiling, this.gpu.ready(), settled()]); this.compiling = null;
+    const { off } = this; say('camera');
+    this.expect(this.scene); await orOff(Promise.all([this.compiling, this.gpu.ready(), settled()]), off); this.compiling = null;
     if (this.low) { this.scene.updateMatrixWorld(); this.sync.update(this.scene); } else this.survey(true); // before the first picture, which hides what is far away
-    const back = this.comes(); await this.compile(); back(); this.follow(); this.frames(); this.expect(this.scene); await this.compile(true); await settled(); say('picture'); await this.take();
-    for (let i = 0; i < 2; i++) await this.draw(); if (this.turns > 1) for (let i = 0; i < 3; i++) await this.draw();
-    await this.device.queue.onSubmittedWorkDone(); this.opened();
+    const back = this.comes(); await this.compile(); back(); this.follow(); this.frames(); this.expect(this.scene); await this.compile(true); await orOff(settled(), off); say('picture'); await orOff(this.take(), off);
+    for (let i = this.turns > 1 ? 5 : 2; i--;) await orOff(this.draw(), off);
+    await orOff(this.device.queue.onSubmittedWorkDone(), off); this.opened();
   }
   /**
    * Lets go of every world but this one, once it has taken over the shaders they share: three.js remembers each drawn object, and with it its whole world. Library things stay loaded, so
@@ -423,10 +424,13 @@ export class Engine {
     if (all.length) { this.scene.updateMatrixWorld(); this.sync.update(this.scene); } return () => { for (const o of all) o.visible = false; };
   }
   /** The world stands, or could not be made: nothing is hurried on any more. */
-  opened(): void { this.opening = false; dismiss(); this.compiling = null; }
+  opened(): void { this.opening = false; dismiss(); }
+  /** When nothing works on the last world any more: its shaders are compiled beside everything else, and may still be when it has failed or is not wanted. */
+  async idle(): Promise<void> { await this.compiling?.catch(() => {}); this.compiling = null; }
 
-  /** Empties the world for a new run. Loaded library things stay loaded. */
-  reset(seed: number): void {
+  /** Empties the world for a new run. Loaded library things stay loaded. `off` says when nobody wants that one any more. */
+  reset(seed: number, off: Off = null): void {
+    this.off = off;
     for (const s of [...this.systems.values()].reverse()) s.end?.();
     this.systems.clear();
     this.scripts.clear();

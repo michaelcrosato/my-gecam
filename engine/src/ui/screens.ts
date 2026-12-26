@@ -271,7 +271,7 @@ export class GameScreens implements Screens {
   private held: (() => void) | null = null;
   /** The next scene is built behind the card and stands there, like a tape in pause, until the card goes. */
   private async build(): Promise<void> {
-    this.building = true; this.held = null; this.reel.want = this.reel.next(); if (this.bare !== null) this.veil.classList.add('on'); await this.s.fadeTo(() => this.s.begin(true)); this.building = false; if (this.bare !== null) { this.lift(true); return; }
+    this.building = true; this.held = null; this.reel.want = this.reel.next(); if (this.bare !== null) this.veil.classList.add('on'); const stands = await this.s.fadeTo(() => this.s.begin(true)); this.building = false; if (stands === false) return; if (this.bare !== null) { this.lift(true); return; } // the player has not waited for it
     if (this.phase !== 'title' || this.busy) return; const e = this.s.engine, was = e.still; e.still = () => undefined; if (!this.turns.away) this.sign('PAUSE ❚'); this.held = () => { this.held = null; if (this.s.engine === e && !this.busy) e.still = was; };
   }
   /** `window.attract.play`: this scene now, from whatever screen, the same every time. Answers when it is over, or when somebody has asked for another one, also while its world is still being built. */
@@ -493,8 +493,8 @@ export class GameScreens implements Screens {
     this.busy = true; this.held = null; if (!demo) this.cut('stopped'); this.closeAll(); this.rest(true); this.still.stop(); this.hud.show(false);
     this.veil.innerHTML = `${demo ? '' : `<div class="standby">${romSVG(show('engine', 'STBY'))}</div>`}<div class="wait"></div>`; this.veil.classList.add('on'); this.stage.dataset['phase'] = 'loading'; const over = pageScreen()?.again(this.veil.querySelector<HTMLElement>('.wait')!);
     this.sign(demo ? 'PLAY ▶' : null);
-    this.s.stop(); await nextFrame(); await nextFrame(); // the old loop has to end before a new one may start
-    try { await this.s.begin(demo, seed, from); this.s.loop(); } catch (e: any) { this.broken(e); throw e; } finally { this.busy = false; over?.(); }
+    this.s.stop(); this.s.drop(); await nextFrame(); await nextFrame(); // the old loop has to end before a new one may start; and the title's next scene, if it is being built, does not come up any more
+    try { if ((await this.s.begin(demo, seed, from)) !== false) this.s.loop(); } catch (e: any) { this.broken(e); throw e; } finally { this.busy = false; over?.(); }
   }
   private told = false;
   /** The game cannot go on. The page's own screen says so in plain words, with a report to copy; trying again loads the page afresh, but not in a round, which would not let it in any more. */
