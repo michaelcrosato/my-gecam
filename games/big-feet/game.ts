@@ -170,7 +170,7 @@ export default game({
     about: 'Dale swears that Bigfoot lives behind the garden centre, and a local TV crew films all he does. Show them proof, or make some with a wooden foot, and keep people watching until seven.',
     genre: 'Adventure', tags: ['comedy', 'story', 'stealth', 'exploration', 'third-person'], color: '#2f66b0', tagline: 'A Channel 6 special report',
     goal: 'Get PROOF to 100% before seven, and keep them watching', howto: 'WASD or stick to move; E or Square to use; Q or L1 to joke; R or R1 to shout',
-    controls: 'WASD or left stick to move; Shift or L3 to run; E or Square to use; R or R1 to shout; Q or L1 to joke', covers: ['right behind you', 'good apples'], minutes: 7,
+    controls: 'WASD or left stick to move; Shift or L3 to run; E or Square to use; R or R1 to shout; Q or L1 to joke', covers: [['right behind you', 10.1], ['good apples', 6.6]], minutes: 7,
   },
   clips: {
     'right behind you': { seconds: 15 },
