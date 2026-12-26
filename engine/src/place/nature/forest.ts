@@ -140,7 +140,7 @@ export function forest(g: Game, opts: ForestOptions = {}): Forest {
   // It thins out as it gets dark, whenever that is: a wood built by day may have its night later.
   const mist = (o.mist ?? W.mist) as number, where = ((g as any).spec?.where ?? [45, 0]) as [number, number], air = g.engine.air, before = { haze: g.sky.haze, height: air.height, base: air.base }, thick = (): number => { const day = smooth(-7, 3, sunAt(g.sky.time.slice(0, 16), ...where).altitude); return Math.max(before.haze, mist * (0.013 * day + (o.mist === undefined ? 0.0028 : 0.006) * (1 - day))); };
   let hung = -1, minute = '';
-  if (mist > 0) { g.sky.haze = hung = thick(); air.height = 9; air.base = ground.y(at[0], at[1]) - 1; }
+  if (mist > 0) { g.sky.haze = hung = thick(); air.height = 9; air.base = ground.peek(at[0], at[1]) - 1; }
   const breathe = (): void => { if (mist <= 0 || g.sky.haze !== hung) return; const now = g.sky.time.slice(0, 16); if (now === minute) return; minute = now; const h = thick(); air.density = Math.max(0, air.density + h - hung); g.sky.haze = hung = h; };
 
   const trunks: { position: Vector3; radius: number }[] = [], keep: Area[] = [], flora: Flora = new Flora(g, { bark: (n) => barkMaterial(sheets, n), leaf: (n) => leafMaterial(leaves, n, { rich: kind === 'summer' || kind === 'rain' ? 1.0 : 0.88 }), stone: (n) => stoneMaterial(floors, 'ground_cliff', n, 0.8), picture: (n) => pictureMaterial(pictures!, n) }), life = new Life(g, { leaves, falling: W.falling, kinds: W.fallen, trees: trunks, home: root });

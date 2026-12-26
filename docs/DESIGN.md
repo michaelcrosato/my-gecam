@@ -79,6 +79,8 @@ hear and answer. Who adds something that takes long should know:
 - What a part does once, before its first step, goes into `once()`, a generator: it is run in slices, at the turn it has in every other step, and where it yields a promise it waits for that.
 - What a big place still has to do once its maker has everything he gives back goes to `engine.afterwards`: it is done in slices where the game's `*build` stops at a `yield`, or as soon as
   anybody asks the world for something. Take what you need of `g.rng` before that: its numbers come in the order in which they are asked for.
+- A house has to be handed over at once and takes half a second. `engine.later` gives a stand-in for it, which is the house as soon as that is made: in slices, where the `*build` stops next, or on
+  the spot if somebody asks it anything before. So a game says `yield` right after `g.place.house(...)`, not three lines further down.
 - A long search whose answer depends on nothing but its question asks `known(question, search)` (`core/known.ts`): the packer puts the answers of the first world into the file.
 - The packer also writes down what the first world needs of each thing, and when (`Assets.seen`): colour pictures go to the card while the world is still being built, trees of shapes that bodies
   meet are made while everything else is unpacked, and people whom the build does not ask for before its first `yield` may come later than that (`Session.gather`). If a game asks for somebody
@@ -138,7 +140,8 @@ sharp through a long zoom.
 
 Two questions sound alike and have different answers. `g.world.sees(a, b)` asks what is **solid** (bullets, minds, footing).
 `g.engine.clear(a, b)` asks what is **drawn**, exact to the triangle, by walking the ray tracer's own trees in main memory; cameras that
-look for a place use it, because a noise barrier or a tower block beside a road need not be solid. It is null on phones. It knows what stood there when the
+look for a place use it, because a noise barrier or a tower block beside a road need not be solid. It is null on phones, so no rule may rest on it: what hangs before a
+window, for one, the house says itself (`Veil` in `place/buildings/shell.ts`). It knows what stood there when the
 world had been built, and leaves out what has moved or gone since: moving things are asked of `g.world`. So the answer never depends on whether a picture has
 been drawn, and a run goes the same way unwatched, filmed at three moments or at thirty. Whatever a game's rules can read is worked out in the steps.
 
@@ -176,6 +179,8 @@ run without `together` is what it was, step for step.
 - **A picture each**: `engine.divide(n)` gives every pane a `View`, a `Ui`, a `Sheet` and a `Hud` (`render/panes.ts`). A pane is lit as finely as its size on the screen deserves. Where the card is too slow they are
   taken in turns, every other picture each. Code that draws for one eye has to know two calls, made for every pane before it is drawn, and never without panes:
   `through(view, eye, dt)` arranges what this lens sees (plants, rooms, sprites, rain), and `unseen(view)` names what it does not see (the hands of the others, their dashboards) while light and shadow still do.
+- **What outlives a run must not hold it.** Inputs, settings and the page's own screens go on from run to run: whoever listens to one of them stops when his part ends (`Hud.drop`), or every restart keeps a whole world. What is
+  written to a player's `g.engine` is written to the one engine (`engineWith`); a method that writes to the run writes to `this.root`. Menus lie over each other only where they answer to the same input.
 - **Elsewhere**: a seat is `here`, `net` or `bot`. For the last two `render/blind.ts` stands in for the picture, so that `inFrame` still answers. `core/link.ts` is one run on several machines: every copy builds the same
   world, one decides what happens, the others are told. Things made in the same order have the same number (`Things`); `take`/`give` say where one of them is, `facts`/`learn` what changes seldom, `run.grant`
   what somebody has asked for. A new thing that changes during the game needs these four, or the others do not see it change.
@@ -242,8 +247,10 @@ anything for it. The head of the page asks for the round before anything is unpa
 stands by like a camcorder until the hub's clock reaches 0, and from there that clock says which step is due (`RoundPlay.due`): a slow machine catches up, skips what it
 could never catch up with, and is not behind for ever. Every second step carries where the player is to the others, as a row of numbers with the world's own time in it (`ghosts.ts`), never more
 than 30 a second. They show him as a ghost, half exposed: somebody on foot a moment late, so that his steps are whole ones, a car or an aircraft carried on to where it is now, because at 60 metres
-a second a moment late is a car length and more. Ghosts take part in nothing: no rule, no ray, no shadow, no sound. `hub/` knows nothing of the network but the hub's own client (`tools/hub/session.js`,
-never edited), and is tested with the hub's own code on one virtual clock (`tests/hub-lab.ts`).
+a second a moment late is a car length and more. Ghosts take part in nothing: no rule, no ray, no shadow, no sound. What another page says is somebody else's word: it is read against what this
+page has, builds at most one new figure in two seconds, and is never an error. A page that nobody looks at goes on by the timer of a worker. One that was loaded again begins at a 0 of its own, so
+everybody is shown by his own clock (`round.ts`). `hub/` knows nothing of the network but the hub's own client (`tools/hub/session.js`, never edited), and is tested with the hub's own code on one
+virtual clock: with a stand-in for the game on a poor network (`tests/hub-lab.ts`), and with the engine's own session and whatever can go wrong (`tests/hub-real.ts`).
 
 One world for all of them is another matter. It has a place to go: another player is a `VirtualSource` (`input/input.ts`), as the autopilot and the touch screen are, that feeds actions into
 a second person or car, and the game itself need not know where they come from. What it takes: controls that travel as small numbers for each step, one side that decides, `Saved`-like snapshots
@@ -257,7 +264,8 @@ the text alone, together with those of the engine that this game can show (`core
 measured, `show(kind, text)` finds the line again (`core/tongue.ts`), fills in numbers, names and other lines, and says it in the language of the page. Without a translation, or with a broken
 one, that is the English. How long a text stays, its voice, the journal and what a robot does come from the English one: a run is the same in every language. A line with a letter that a font of
 ours lacks is set in the device's own from end to end (`fontOf`), and the dot letters of cameras and decoders are made of it as well (`strange` in `ui/rom.ts`), accents out of their own capitals.
-What games draw themselves goes through `ui/pen.ts`. Nobody translates anything here; the three test languages of `--lang` are made of the same lines and show whether a game is ready.
+What games draw themselves goes through `ui/pen.ts`. Words never stop anything: a line with a {tag} the original does not have, or under a code no browser knows, counts as missing, and a source that
+the reader cannot follow gives a hint and a page without the game's own lines. Nobody translates anything here; the three test languages of `--lang` are made of the same lines and show whether a game is ready.
 
 ## Opening it up
 

@@ -12,6 +12,7 @@ THREADS = int(os.environ.get('GECAM_THREADS', min(10, os.cpu_count() or 4)))  # 
 for k in ('OMP_NUM_THREADS', 'OPENBLAS_NUM_THREADS', 'MKL_NUM_THREADS', 'NUMBA_NUM_THREADS'):
     os.environ[k] = str(THREADS)
 
+import cv2
 import numpy as np
 from PIL import Image
 from scipy.spatial import cKDTree
@@ -22,12 +23,14 @@ HOME = Path(os.environ.get('GECAM_PERSON', ROOT / '.cache' / 'person'))
 NET, FACE = HOME / 'weights' / 'multi.onnx', HOME / 'weights' / 'face' / 'face_landmarker.task'
 sys.path.insert(0, str(HERE))
 
+import adults
+import ask
 import face
 import photos
 import see
+from adults import Missing
 from body import Body, Camera, Surface, drawn, stand, unit
 from paint import begin, strange
-from photos import Missing
 from shape import View, fit, hold, steady
 
 
@@ -75,9 +78,11 @@ def memory():
         return ''
 
 
-def shoot(work, sheet, text, guide, others=()):
-    guide = sheet.join(guide)
-    guide = guide if guide.dtype == np.uint8 else (np.clip(guide, 0, 1) * 255 + 0.5).astype(np.uint8)
+def shoot(work, sheet, text, draw, others=()):
+    """the photograph of a sheet, made over what `draw(camera)` shows from there"""
+    def guide():
+        g = sheet.join([draw(c) for c in sheet.cameras])
+        return g if g.dtype == np.uint8 else (np.clip(g, 0, 1) * 255 + 0.5).astype(np.uint8)
     return photos.photograph(work / sheet.name, text, guide, others, log=say)
 
 
@@ -96,7 +101,7 @@ def paint_all(s, work, who, texture=True):
     s.reshod = not texture
     say('1. four sides')
     A = photos.body_sheet(s, 'sides', (0, 90, 180, 270), ('front', 'left', 'back', 'right'))
-    raw = shoot(work, A, photos.ask_sides(who, texture, s.body.data.get('wear', 'civil')), [drawn(s, c)[0] for c in A.cameras])
+    raw = shoot(work, A, ask.sides(who, texture, s.body.data.get('wear', 'civil')), lambda c: drawn(s, c)[0])
     va = views_of(s, A, raw, work / 'sides')
     own = (lambda v: drawn(s, v.c, fine=1, only=v.only)[0].astype(np.float32) / 255) if texture else (lambda v: None)
     say('   ' + clock(), 'size and place: ' + ', '.join('{} {:.1%} {:+.0f} {:+.0f} mm'.format(v.name, *steady(s, v, own(v))) for v in va))
@@ -109,7 +114,7 @@ def paint_all(s, work, who, texture=True):
     p.lay(2)
     say('2. four corners', clock())
     B = photos.body_sheet(s, 'corners', (45, 135, 225, 315), ('front left', 'back left', 'back right', 'front right'))
-    raw = shoot(work, B, photos.ask_corners(who), [p.picture(c, 2)[0] for c in B.cameras], [work / 'sides' / 'photo.png'])
+    raw = shoot(work, B, ask.corners(who), lambda c: p.picture(c, 2)[0], [work / 'sides' / 'photo.png'])
     vb = views_of(s, B, raw, work / 'corners')
     say('   ' + clock(), 'size and place: ' + ', '.join('{} {:.1%} {:+.0f} {:+.0f} mm'.format(v.name, *steady(s, v, p.picture(v.c)[0])) for v in vb))
     say('   other light: ' + ', '.join(f'{v.name} {p.match(v)[0]:.1%}' for v in vb))
@@ -122,11 +127,11 @@ def paint_all(s, work, who, texture=True):
     p.lay(1)
     say('3. head', clock())
     H = photos.head_sheet(s, photos.lifted(work / 'head'))
-    raw = shoot(work, H, photos.ask_head(who), [p.picture(c, 2)[0] for c in H.cameras], [work / 'sides' / 'photo.png'])
+    raw = shoot(work, H, ask.head(who), lambda c: p.picture(c, 2)[0], [work / 'sides' / 'photo.png'])
     vh = views_of(s, H, raw, work / 'head', share=H.cameras[0].f / A.cameras[0].f)
     say('4. hands', clock())
     G = photos.hand_sheet(s)
-    raw = shoot(work, G, photos.ask_hand(who), [p.picture(c, 2, only=G.only)[0] for c in G.cameras], [work / 'sides' / 'photo.png'])
+    raw = shoot(work, G, ask.hand(who), lambda c: p.picture(c, 2, only=G.only)[0], [work / 'sides' / 'photo.png'])
     vg = views_of(s, G, raw, work / 'hand', share=G.cameras[0].f / A.cameras[0].f)
     say('   ' + clock(), 'size and place: ' + ', '.join('{} {:.1%} {:+.0f} {:+.0f} mm'.format(v.name, *steady(s, v, p.picture(v.c, only=v.only)[0])) for v in vh + vg))
     for v in vh + vg:
@@ -155,11 +160,25 @@ def paint_all(s, work, who, texture=True):
 
 
 def unpack(id, work):
-    """the library's body as plain files"""
+    """the library's body as plain files: always that of a grown-up"""
     to = work / 'body'
     if not (to / 'body.json').exists():
-        subprocess.run(['node', str(HERE / 'body.mjs'), id, str(to)], check=True, cwd=ROOT)
-    return Body(to)
+        r = subprocess.run(['node', str(HERE / 'body.mjs'), id, str(to)], cwd=ROOT, stderr=subprocess.PIPE, text=True)
+        if r.returncode:
+            raise Missing(f'the body of {id} could not be unpacked:\n{r.stderr.strip()[-600:]}')
+    b = Body(to)
+    adults.body(b.id, b.data)
+    return b
+
+
+def put_aside(work, folders):
+    """what is to be made anew keeps lying beside it: sides-old1"""
+    for k in folders:
+        if (work / k).exists():
+            n = 1
+            while (work / f'{k}-old{n}').exists():
+                n += 1
+            (work / k).rename(work / f'{k}-old{n}')
 
 
 # ---------------------------------------------------------------- blobs
@@ -183,7 +202,7 @@ def soften(s, p, steps=1450, many=MANY):
     say('   parts: ' + ', '.join(f'{n} {(a.part == k).mean():.0%}' for k, n in enumerate(('clothes', 'face', 'hair', 'mouth', 'lid', 'hand', 'skin', 'shoes')) if (a.part == k).any()))
     tri = s.place[s.I]
     inside = (a.part[tri] == MOUTH).sum(1) >= 2
-    f, w, gap = scatter(s, a.wish, many - 750, only=~inside)
+    f, w, gap = scatter(s, a.wish, many - 1000, only=~inside)
     t = tri[f]
     x = (s.X[t] * w[..., None]).sum(1)
     color, _ = p.at(t, w, face=f)
@@ -219,13 +238,13 @@ def discs(x, n, size, color, W, part, rough, alpha=0.95):
     """flat round blobs, made by hand"""
     size = np.broadcast_to(size, len(x))[:, None, None]
     S = size ** 2 * (np.eye(3) - n[:, :, None] * n[:, None]) + (0.2 * size) ** 2 * n[:, :, None] * n[:, None]
-    return dict(x=x, S=S, alpha=np.full(len(x), alpha), color=np.clip(color, 0, 1), normal=n, rough=np.broadcast_to(rough, len(x)).astype(float), W=W, part=np.broadcast_to(part, len(x)).astype(int))
+    return dict(x=x, S=S, alpha=np.broadcast_to(alpha, len(x)).astype(float), color=np.clip(color, 0, 1), normal=n, rough=np.broadcast_to(rough, len(x)).astype(float), W=W, part=np.broadcast_to(part, len(x)).astype(int))
 
 
 def mouth(s, p, a, inside, flesh=460, teeth=80):
     """What one sees when it opens: a dark hole behind the lips and two pale rows in it. No photo looked in there, so the bending may have left it crooked: it is the
     mouth of the library's head as it was made, carried along with the lips."""
-    from blobs import MOUTH, ROUGH, scatter
+    from blobs import MOUTH, ROUGH, SPEAKING, moved, scatter
     if inside.sum() < 20:
         return []
     J, I, X, third = s.body.J, s.place[s.I], s.first, np.full((1, 3), 1 / 3)
@@ -234,25 +253,46 @@ def mouth(s, p, a, inside, flesh=460, teeth=80):
     if not ring.any():  # nobody can see it
         return []
     step = (s.X - X)[ring].mean(0)
+    front = Camera(0, 360, 260, 4000, middle=lip + step)
+    depth = s.seen(front)[2]
+    depth = cv2.medianBlur(cv2.medianBlur(np.where(np.isfinite(depth), depth, front.far).astype(np.float32), 5), 5)  # without the slit between the lips
+    skin = lambda x: front.eye[2] - depth[tuple(np.clip(front(x)[:, k].astype(int), 0, m - 1) for k, m in ((1, front.h), (0, front.w)))]
+    # how far the upper lip comes down when the mouth is open
+    upright = s.toT[J['head']] @ np.linalg.inv(s.body.moves(SPEAKING)[0][J['head']])
+    face = s.seen(front, moved(s, SPEAKING, a.W)[0] @ upright[:3, :3].T + upright[:3, 3])[0]
+    hole = ((face >= 0) & inside[face])[:, front.w // 2 - 32:front.w // 2 + 33]
+    hole = hole[:, hole.any(0)]
+    edge = front.eye[1] + (front.h / 2 - np.median(hole.argmax(0))) / 4000 if hole.shape[1] > 20 else None
     ids = np.nonzero(inside)[0]
     hard = np.zeros(len(I), bool)
-    hard[ids] = s.texture(ids, np.repeat(third, len(ids), 0))[:, :3].min(1) > 0.42
+    white = s.texture(ids, np.repeat(third, len(ids), 0))[:, :3]
+    hard[ids] = (white.min(1) > 0.42) & (white.min(1) > 0.7 * white.max(1))
     turned_to = unit(np.cross(X[I[:, 1]] - X[I[:, 0]], X[I[:, 2]] - X[I[:, 0]]))
     hangs = (np.isin(s.V['J'], [J['jaw']]) * s.V['W']).sum(1)[s.I].mean(1)
+    # The upper teeth show two millimetres below the lip, wherever the photo has it; gums and palate go with them.
+    row = np.nonzero(hard & (hangs <= 0.1) & (turned_to[:, 2] > 0.15) & (np.abs(X[I].mean(1)[:, 0] - lip[0]) < 0.009))[0]
+    lift = -0.0025 if edge is None or len(row) < 4 else np.clip(edge - 0.0022 - np.percentile(X[I[row]][..., 1], 4) - step[1], -0.012, 0.012)
     # the flesh
     f, w, gap = scatter(s, np.ones(len(s.X)), flesh, only=inside & ~hard)
     x, n = (X[I[f]] * w[..., None]).sum(1) + step + [0, 0, -0.0015], unit((s.normals(X)[I[f]] * w[..., None]).sum(1))
+    x[:, 1] += max(lift, 0) * np.clip(1 - hangs[f] / 0.3, 0, 1) * np.clip(1 - (lip[2] + step[2] - x[:, 2] - 0.012) / 0.025, 0, 1)
     red = (a.name == 'head') & (np.linalg.norm(X - s.joints[J['lipBottom']], axis=1) < 0.012) & (a.exposed > 0.1)
     lips = np.median(p.color[red], 0) if red.any() else np.array([0.55, 0.35, 0.33])
     deep = np.clip((lip[2] + step[2] - x[:, 2] - 0.004) / 0.03, 0, 1)[:, None] ** 0.6
     color = lips * [0.55, 0.42, 0.42] * (1 - deep) + np.array([0.09, 0.035, 0.032]) * deep
     size = np.where(deep[:, 0] > 0.4, 0.65 * gap, np.minimum(0.6 * gap, 0.0024))
     d, _ = cKDTree(s.X[(a.name == 'head') & (a.exposed > 0.1)]).query(x)
-    size, ok = np.minimum(size, 0.6 * d), d > 0.0025  # nothing may stick out through the skin
+    size, ok = np.minimum(size, 0.6 * d), (d > 0.0025) & (x[:, 2] < skin(x) - 0.002)  # nothing may stick out through the skin
     out = [discs(x[ok], n[ok], size[ok], color[ok], on_surface(s, a, f, w)[0][ok], MOUTH, ROUGH[MOUTH])]
-    # The teeth, spread evenly over what faces the lips. The library lets the lower ones hang half on the skull: here each row is one piece. The upper ones may show below the lip.
-    rng, bone = np.random.default_rng(5), np.eye(len(J))
-    for row, W, down in ((hangs <= 0.1, bone[J['head']], 0.0025), (hangs > 0.1, 0.25 * bone[J['head']] + 0.75 * bone[J['jaw']], 0)):
+    # and darkness behind it all, or one looks through at the back of the head from inside
+    bone = np.eye(len(J))
+    x = lip + step + np.stack(np.meshgrid(np.linspace(-0.022, 0.022, 10), np.linspace(-0.022, 0.012, 8), [-0.034]), -1).reshape(-1, 3)
+    d, _ = cKDTree(s.X[(a.name == 'head') & (a.exposed > 0.1)]).query(x)
+    x = x[(d > 0.006) & (x[:, 2] < skin(x) - 0.012)]
+    out.append(discs(x, np.repeat([[0, 0, 1.0]], len(x), 0), 0.0042, np.repeat([[0.075, 0.03, 0.028]], len(x), 0), np.repeat(0.5 * (bone[J['head']] + bone[J['jaw']])[None], len(x), 0).astype(np.float32), MOUTH, ROUGH[MOUTH]))
+    # the teeth, spread evenly over what faces the lips; the library lets the lower ones hang half on the skull: here each row is one piece
+    rng = np.random.default_rng(5)
+    for row, W, up in ((hangs <= 0.1, bone[J['head']], lift), (hangs > 0.1, 0.25 * bone[J['head']] + 0.75 * bone[J['jaw']], 0)):
         t = np.nonzero(hard & row & (turned_to[:, 2] > 0.15))[0]
         if len(t) < 6:
             continue
@@ -264,15 +304,16 @@ def mouth(s, p, a, inside, flesh=460, teeth=80):
         while len(pick) < teeth:  # always the place that is farthest from all chosen ones
             far = np.minimum(far, np.linalg.norm(q - q[pick[-1]], axis=1))
             pick.append(int(far.argmax()))
-        x = q[pick] + step + [0, -down, 0.0005]
+        x = q[pick] + step + [0, up, 0.0005]
+        x[:, 2] = np.minimum(x[:, 2], skin(x) - 0.003)  # whatever lips the photo gave him, they lie before the teeth
         back = np.clip((lip[2] + step[2] - x[:, 2] - 0.006) / 0.03, 0, 1)[:, None]
-        out.append(discs(x, unit(turned_to[t[pick]] + [0, 0, 0.5]), 0.62 * far.max() * 1.25, np.array([0.60, 0.55, 0.48]) * (1 - 0.7 * back), np.repeat(W[None], teeth, 0).astype(np.float32), MOUTH, ROUGH[MOUTH]))
+        out.append(discs(x, unit(turned_to[t[pick]] + [0, 0, 0.5]), 0.62 * far.max() * 1.25, np.array([0.65, 0.58, 0.49]) * (1 - 0.7 * back), np.repeat(W[None], teeth, 0).astype(np.float32), MOUTH, ROUGH[MOUTH]))
     return out
 
 
-def lids(s, p, a, many=26):
-    """The lids are skin like the rest of the face and come down with their joint. What is added are the lashes along their edge, which close the last gap: there
-    only as far as the eye is shut."""
+def lids(s, p, a, many=26, skin=150):
+    """The lids are skin like the rest of the face and come down with their joint. What is added is there only as far as the eye is shut: the lashes along their
+    edge, which close the last gap, and skin over a lid that lies in the shadow of the brow. Drawn down as it is, it would be a black curtain."""
     from blobs import LID, ROUGH
     J, out = s.body.J, []
     if 'eyes' not in s.names:
@@ -296,9 +337,45 @@ def lids(s, p, a, many=26):
         x, W, n = ((v[t] * w[..., None]).sum(1) for v in (s.X, a.W, up))
         x = np.stack([np.convolve(np.pad(x[:, k], 2, 'edge'), np.ones(5) / 5, 'valid') for k in range(3)], 1)
         dark = np.percentile(np.concatenate([look[np.clip(top + d, 0, front.h - 1), cols] for d in range(-4, 6)]), 12, 0) * 0.8
+        out += shaded(s, p, a, side, skin)
         for down, size in ((0.0004, 0.0010), (0.0016, 0.0009)):
             out.append(discs(x + [0, -down, 0.0007], unit(n + [0, 0, 1.0]), size, np.repeat(dark[None], many, 0), W, LID, ROUGH[LID], 0.9))
     return out
+
+
+def shaded(s, p, a, side, many):
+    """skin for the upper lid of one eye, where the photographs show nothing but shadow"""
+    from blobs import BLINK, LID, ROUGH
+    J, t, X = s.body.J, s.place[s.I], s.X
+    down, eye = a.W[:, J[side + 'LidTop']], s.joints[J[side + 'Eye']]
+    head = a.name == 'head'
+    strip = np.nonzero((down[t].min(1) > 0.03) & head[t].all(1) & (np.abs(X[t[:, 0]] - eye).max(1) < 0.03))[0]
+    away = np.linalg.norm((X - eye)[:, :2], axis=1)
+    beside = head & (down < 0.02) & (away > 0.013) & (away < 0.028) & (X[:, 1] < eye[1] + 0.003) & (a.exposed > 0.2)
+    if len(strip) < 8 or beside.sum() < 12:
+        return []
+    c = p.color[beside]
+    tone = np.median(c[c.mean(1) >= np.median(c.mean(1))], 0)  # the brighter half of the skin around it
+    shut = X + down[:, None] * BLINK['slide'][side + 'LidTop']
+    rng = np.random.default_rng(7)
+    size = np.linalg.norm(np.cross(shut[t[strip, 1]] - shut[t[strip, 0]], shut[t[strip, 2]] - shut[t[strip, 0]]), axis=1)
+    f, w = strip[rng.choice(len(strip), 5000, p=size / size.sum())], rng.dirichlet(np.ones(3), 5000)
+    at = lambda v: (v[t[f]] * w[..., None]).sum(1)
+    q = at(shut)
+    pick, far = [0], np.full(len(q), 9.0)
+    while len(pick) < many:  # always the place that is farthest from all chosen ones
+        far = np.minimum(far, np.linalg.norm(q - q[pick[-1]], axis=1))
+        pick.append(int(far.argmax()))
+    near = cKDTree(q).query_ball_point(q[pick], 0.002)
+    own = np.array([at(p.color)[i].mean(0) for i in near])
+    f, w = f[pick], w[pick]
+    v, n = at(down[:, None])[:, 0], unit(at(s.normals()))
+    alpha = 0.93 * np.clip((0.86 - own.mean(1) / tone.mean()) / 0.2, 0, 1) * np.clip(v / 0.25, 0, 1) * np.clip((1 - v) / 0.06, 0, 1)
+    ok = alpha > 0.05
+    if not ok.any():
+        return []
+    color = tone * [1.02, 0.98, 0.95] * (0.78 + 0.16 * v[:, None]) * rng.normal(1, 0.025, (many, 1))
+    return [discs((at(X) + n * 0.0006)[ok], unit(n + [0, 0, 0.6])[ok], 0.62 * far.max() * 1.3, color[ok], at(a.W)[ok].astype(np.float32), LID, ROUGH[LID], alpha[ok])]
 
 
 def t_pose(moves, l):
@@ -337,6 +414,7 @@ HELP = """One person of the library, or one sentence -> somebody who looks like 
   --id name      what the new person is called          --body id      which body of the library to start from (else the closest in sex, age, build and outline)
   --note "..."   something more to ask of the photographs, for example "his jacket is open"
   --again step   photographs anew: sides (and all that follow from them), corners (the same), head or hand (the old ones are kept beside it)
+The same name with another sentence, body or note makes that person anew; a name of the library is never taken. Only grown-ups are made: say the age.
 
 About ten minutes, four pictures of Codex. LOOK at what it names in the end: body.png, close.png and tape.png. If a photograph went wrong, take it again.
 Everything lies in .cache/person/: work/<id> the photographs, out/<id> the finished file <id>.blobs, the same in full precision (full.npz), and the check pictures."""
@@ -364,6 +442,7 @@ def again_blobs(id):
         raise Missing(f'"{id}" has not been painted yet.\n  Fix: python tools/person/person.py {id}')
     photos.take(say)
     s, p = pickle.loads(f.read_bytes())
+    adults.body(s.body.id, s.body.data)
     if not hasattr(s, 'first'):
         s.first = Surface(s.body, stand()).X
     finish(id, s, p, {'id': id})
@@ -407,58 +486,27 @@ def look(id):
     say('Look at them, all three, at full size:\n  ' + '\n  '.join(str(HOME / 'out' / id / f'{n}.png') for n in ('body', 'close', 'tape')))
 
 
-def make(what, id=None, body=None, note='', again=None):
+def make(what, **flags):
     import setup
-    from choose import closest, library
+    from choose import plan
+    w = plan(what, **flags)  # first of all: nothing has been made yet, and what may not be made never is
     gone = setup.missing()
     if gone:
         raise Missing(f'{", ".join(gone)} not there yet.\n  Fix: python tools/person/setup.py')
     import blobs, look, pack  # now, so that nobody can change them half way
-    people = library()
-    index = json.loads((ROOT / 'library/index/people.json').read_text())
-    was = HOME / 'work' / what / 'who.json'
-    if what not in people and was.exists():  # made from a sentence before: the same once more
-        old = json.loads(was.read_text())
-        id, what, body, note = what, old['what'], body or old['body'], note or old['note']
-    if what in index:
-        if what not in people:
-            raise Missing(f'"{what}" stays as it is: children, teenagers and creatures are not made this way, and who was made from a sentence needs that sentence again.')
-        id, base, dressed = id or what, body or what, body is None
-        who = people[what]['about'].split('. ')[0].rstrip('.') + '.'  # what comes after are roles
-    else:
-        if ' ' not in what.strip():
-            raise Missing(f'the library has no person "{what}".\n  Fix: ./gecam find --kind person, or describe somebody in a sentence: "a woman of 60 in a raincoat"')
-        base, want, others = closest(what)
-        if want['age'] is not None and want['age'] < 18:
-            raise Missing('only adults are made this way. Children and teenagers of the library stay as they are.')
-        if not id:
-            id = '_'.join(w for w in ''.join(c if c.isalnum() else ' ' for c in what.lower()).split() if w not in ('a', 'an', 'the', 'in', 'of', 'with', 'and', 'about'))[:28].strip('_')
-        base, who, dressed = body or base, what, False
-        say(f'"{what}": starting from the body of {base} (others that would do: {", ".join(o for o in others if o != base)}; --body takes another one)')
-    if not id.replace('_', '').isalnum() or id != id.lower():
-        raise Missing(f'"{id}" is no good name.\n  Fix: --id with small letters, digits and _: --id trucker_ann')
+    for line in w['said']:
+        say(line)
+    id, who, dressed = w['id'], w['who'], w['dressed']
     work = HOME / 'work' / id
     work.mkdir(parents=True, exist_ok=True)
-    if not dressed:
-        (work / 'who.json').write_text(json.dumps(dict(what=what, body=base, note=note)))
-    if again:
-        steps = ('sides', 'corners', 'head', 'hand')
-        if again not in steps:
-            raise Missing(f'--again {again} is none of the steps: {", ".join(steps)}')
-        for k in steps[steps.index(again):] if again in steps[:2] else (again,):  # head and hand show nothing of each other
-            if (work / k).exists():
-                n = 1
-                while (work / f'{k}-old{n}').exists():
-                    n += 1
-                (work / k).rename(work / f'{k}-old{n}')
-    s = Surface(unpack(base, work), stand())
-    p = paint_all(s, work, f'{who}{"" if who.rstrip().endswith(".") else "."} {note}'.strip(), dressed)
+    put_aside(work, w['aside'] + ['body'] * w['other_body'])
+    (work / 'who.json').write_text(json.dumps({'what': w['what'], 'body': w['base'], 'note': w['note']}))
+    s = Surface(unpack(w['base'], work), stand())
+    p = paint_all(s, work, adults.said(who, w['age'], w['note']), dressed)
     (work / 'painted.pkl').write_bytes(pickle.dumps((s, p), protocol=5))
-    d = dict(s.body.data)
-    if not dressed:
-        d.update({k: v for k, v in (('age', want['age']), ('wear', 'civil')) if v})
+    d = {**s.body.data, 'age': w['age'], **({} if dressed else {'wear': 'civil'})}
     size, n = finish(id, s, p, {'id': id})
-    (HOME / 'out' / id / 'entry.json').write_text(json.dumps({id: {'kind': 'person', 'about': who, 'files': {'blobs': f'people/{id}.blobs'}, 'bytes': size, 'data': d, 'licence': 'MIT', 'author': 'gecam; body: Microsoft Rocketbox',
+    (HOME / 'out' / id / 'entry.json').write_text(json.dumps({id: {'kind': 'person', 'about': w['about'], 'tags': w['tags'], 'files': {'blobs': f'people/{id}.blobs'}, 'bytes': size, 'data': d, 'licence': 'MIT', 'author': 'gecam; body: Microsoft Rocketbox',
                                                               'source': 'tools/person; body: https://github.com/microsoft/Microsoft-Rocketbox'}}, indent=1))
     return id
 
@@ -476,8 +524,12 @@ def main(argv):
             rest.append(a)
     if not rest or rest[0] in ('help', '-h'):
         return print(HELP)
-    if rest[0] in ('look', 'pack', 'blobs') and len(rest) == 2:
-        return {'look': look, 'pack': write, 'blobs': again_blobs}[rest[0]](rest[1])
+    if rest[0] in ('look', 'pack', 'blobs'):
+        if not rest[1:]:
+            raise Missing(f'{rest[0]} whom?\n  Fix: python tools/person/person.py {rest[0]} trucker_joe')
+        for id in rest[1:]:
+            {'look': look, 'pack': write, 'blobs': again_blobs}[rest[0]](id)
+        return
     make(' '.join(rest), **flags)
 
 

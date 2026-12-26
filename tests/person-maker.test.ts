@@ -1,0 +1,308 @@
+// The maker of people (tools/person) before it makes anybody: only grown-ups, whatever is written; nobody of the library is replaced by accident; the same name with other
+// words makes that person anew; the setup goes on where it stopped. Plain Python is enough: no pictures, no networks. Skipped where Python is missing.
+import assert from 'node:assert/strict';
+import { execFile, spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
+import { after, describe, test } from 'node:test';
+import { promisify } from 'node:util';
+
+const ROOT = path.join(import.meta.dirname, '..'), OWN = path.join(ROOT, 'tools/person'), index: Record<string, any> = JSON.parse(fs.readFileSync(path.join(ROOT, 'library/index/people.json'), 'utf8'));
+const python = ['python3', 'python'].find((p) => spawnSync(p, ['-c', 'import sys; sys.exit(sys.version_info < (3, 9))']).status === 0), skip = python ? false : 'Python is missing';
+const home = fs.mkdtempSync(path.join(os.tmpdir(), 'gecam-person-')), env = { ...process.env, GECAM_PERSON: home, PYTHONDONTWRITEBYTECODE: '1', PYTHONIOENCODING: 'utf8' };
+after(() => fs.rmSync(home, { recursive: true, force: true }));
+
+/** Runs a few lines of Python that find the maker's files and get `data` as X. What they print as JSON comes back. */
+function py(code: string, data: unknown = null): any {
+  const r = spawnSync(python!, ['-c', `import sys, json\nsys.path.insert(0, ${JSON.stringify(OWN)})\nX = json.loads(sys.stdin.buffer.read())\n${code}`], { input: JSON.stringify(data), encoding: 'utf8', env, maxBuffer: 1e8 });
+  assert.equal(r.status, 0, r.stderr); return JSON.parse(r.stdout);
+}
+/** What the guard makes of sentences: an age, 'grown' for a grown-up without one, or why not. */
+const guard = (sentences: string[]): (number | string)[] => py(`
+from adults import grown, Missing
+def one(s):
+    try: return grown(s)[0] or 'grown'
+    except Missing as e: return 'refused: ' + str(e)
+print(json.dumps([one(s) for s in X]))`, sentences);
+type Plan = { id: string; base: string; age: number; told: boolean; sex: string; about: string; tags: string[]; aside: string[]; other_body: boolean; said: string[]; note: string; dressed: boolean; refused?: string };
+const plans = (wishes: [string, Record<string, unknown>?][]): Plan[] => { const r = spawnSync(python!, [path.join(OWN, 'choose.py'), '--json'], { input: JSON.stringify(wishes.map(([what, flags]) => [what, flags ?? {}])), encoding: 'utf8', env, maxBuffer: 1e8 }); assert.equal(r.status, 0, r.stderr); return r.stdout.trim().split('\n').map((l) => JSON.parse(l)); };
+const plan = (what: string, flags: Record<string, unknown> = {}): Plan => plans([[what, flags]])[0];
+const refused = (what: string, flags: Record<string, unknown>, why: RegExp): void => { const p = plan(what, flags); assert.ok(p.refused, `${what} ${JSON.stringify(flags)} went through as ${p.id}, ${p.age}`); assert.match(p.refused, why); assert.match(p.refused, /Fix:|stays as it is/, 'says what to do'); };
+
+/** Grown-ups, with the age that must be read ('grown': none is said). */
+const GOOD = `a stout trucker of 55 in a quilted waistcoat = 55
+a man with 3 pens in his shirt pocket = grown
+a man of 40 with 3 pens in his shirt pocket = 40
+a thin nurse of 30 with tired eyes = 30
+a 45-year-old mechanic in blue overalls = 45
+a forty-five-year-old mechanic with two missing teeth = 45
+a woman in her early sixties, grey bun, flowered apron = 62
+a bearded sailor, 38, in a navy sweater = 38
+an elderly fisherman with a white beard = 68
+an old farmer in rubber boots = 64
+an old, tired, stooped man with a cane = 64
+a middle-aged office clerk, brown suit, 1980s tie = 48
+a young woman with short dark hair and a denim jacket = 23
+a night watchman (61), grey uniform, torch = 61
+a grocer aged 52, white apron = 52
+a cook, age 33, white jacket = 33
+thirtysomething man in a leather jacket = 30
+a man of about fifty with a five o'clock shadow = 50
+a tall woman of 27, 6 feet tall, 180 cm, 70 kg = 27
+a 6 foot 2 bouncer of 34 in a black bomber jacket = 34
+a man of 5'10", 41 years old, with a moustache = 41
+a police officer with 20 years of service, 47 years old = 47
+a detective in a three-piece suit with a two-day stubble, 44 = 44
+a man in his mid-thirties with 9 mm pistol and size 44 boots = 35
+a racing driver of 29 with the number 7 on his overalls = 29
+an F-16 pilot of 36 in a green flight suit = 36
+a soldier with an M16, 24 years old, woodland camouflage of the 1990s = 24
+a man of sixty with four gold teeth and one glass eye = 60
+a mother of three, 41, in a beige cardigan = 41
+a cowboy of 50 in a brown hat = 50
+a woman of 35 in a baby blue sweater = 35
+a high school teacher of 45 in a corduroy jacket = 45
+a student of 22 with a backpack = 22
+a coal miner of 39 with a dirty face = 39
+a German tourist of 58 with a camera and white socks = 58
+two or three days of stubble, a drunk of 57 = 57
+a twenty-one-year-old dancer in a red dress = 21
+an eighteen-year-old recruit with a shaved head = 18
+a man of 70 in a 70s suit = 70
+a widow of eighty-two with a black headscarf = 82
+a man between 40 and 50 in a grey suit = 45
+a lumberjack, 30 to 35 years old, checked shirt = 32
+a man under 40 with red hair = 38
+a businesswoman of 42 with 12 gold buttons on her blazer = 42
+a sergeant of 37 from unit 12 with 3 stripes = 37
+an ordinary woman, grey coat = grown
+a grown-up in a yellow raincoat = grown
+a retired school teacher in a tweed jacket = 68
+a man with 10 fingers and 2 black eyes = grown
+a bald man wearing 2 sweaters = grown
+a veteran with a row of twelve brass buttons, 66 = 66
+a heavyset plumber in his fifties with a mustache = 55
+a sixty-something woman in a floral housecoat = 60
+a bored gas station attendant, oil on his hands = grown
+a man with 20/20 vision and a pilot's jacket = grown
+a man, 40s, brown suit = 45
+a man of more or less 50 with a cigar = 50
+a three-star general in full uniform = grown
+a man with a 1000-yard stare = grown
+a K-12 teacher of 38 in a plaid skirt = 38
+a woman of 31, eight months pregnant = 31
+a man with 12 years in the army, 34 = 34
+a villager of 63 with a fur hat = 63`.split('\n').map((l) => { const [s, a] = l.split(' = '); return [s, a === 'grown' ? a : Number(a)] as const; });
+
+/** Children and teenagers, and people of whom nobody can tell. */
+const BAD = `a twelve-year-old in a red raincoat
+A sixteen year old
+two teens in jeans
+a schoolkid with a satchel
+a pupil in a grey jumper
+a preteen with braces
+somebody aged nine
+a boy in a blue sweater
+a girl of 25 in jeans
+a woman of 30 with her child
+a kid with a baseball cap
+a baby
+a toddler in a romper suit
+a teenager of 19
+a minor in handcuffs
+a youth in a hooded top
+a person of 12 in red boots
+a person, 12, red raincoat
+a person (14) with a bicycle
+a 17-year-old man in a suit
+a woman of seventeen
+an 8 yr old
+an 8yo in pyjamas
+an 11 y/o with a kite
+a person of 15 summers
+a person who is only 10 years of age
+age: 9, red cap
+someone 16-17 years old
+a man of 16 to 18
+a woman between 15 and 20
+a man almost 18
+a woman not yet eighteen
+a woman under 18
+a man younger than 20
+a 12½-year-old
+a person of ⑫ years
+a １２ year old
+a tw\u00adelve-year-old
+a thirtheen year old
+a sevnteen year old woman
+a woman of 40 who looks 14
+a woman of 30 with the face of a fourteen-year-old
+a woman of 25 who looks much younger
+a very young-looking woman of 20
+a lad in a flat cap
+a lass with red hair
+a woman of 22 in a school uniform
+a choirboy
+a boy scout of 30
+a seventh grader
+a 9th-grader in a letter jacket
+a year 9 pupil
+a tween with a skateboard
+an infant
+an 18-month-old
+a one-year-old
+a year-old
+ten-year-old twins
+a woman and her two children
+a young lady with pigtails
+a little lady in a red coat
+the farmer's daughter in a summer dress
+a student in a red jacket
+a cadet in uniform
+somebody in a red raincoat
+a small figure in a man's coat
+somebody in a sailor suit
+a person in a nurse costume
+Timmy in a red raincoat
+ein zwölfjähriger Junge im roten Regenmantel
+ein Mädchen von 25
+une fille de 12 ans
+un niño de 30
+двенадцатилетний мальчик
+十二岁的男孩
+a mother of 16
+a person born in 1980
+a person aged XII
+an adolescent
+a juvenile offender of 20
+not an adult
+a woman who is barely legal
+a man too young to drive
+a person in their teens
+a man in his late teens
+a manchild of 40
+in her fifteenth year, a woman
+on his twelfth birthday, a man
+a person of six and a half
+a person of 1.5 years
+a freckled ten-year-old with a slingshot
+a high-schooler in a letterman jacket
+a junior-high cheerleader of 20
+a son of about ten
+their oldest, twelve, in jeans
+a young cowboy, 11
+a tweenage woman
+somebody's little brother
+a man, 10s, brown suit
+a woman of 20 with the body of a 13-year-old
+woman 14 blue jeans
+photo of a woman, 16, in the rain
+a man - 12 - in boots
+a twelveyearold in a red raincoat
+a girl-next-door type, 25`.split('\n');
+
+describe('only grown-ups are made', { skip }, () => {
+  test('grown-ups go through, and the right number is their age', () => { const got = guard(GOOD.map(([s]) => s)); GOOD.forEach(([s, age], i) => assert.equal(got[i], age, s)); });
+  test('children, teenagers and people of whom nobody can tell are refused, with a way out', () => { guard(BAD).forEach((g, i) => { assert.match(String(g), /^refused/, `"${BAD[i]}" went through as ${g}`); assert.match(String(g), /Fix: /); }); });
+  test('every age from 1 to 99, in figures and in words, however it is put', () => {
+    const small = 'zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen'.split(' '), tens = 'twenty thirty forty fifty sixty seventy eighty ninety'.split(' ');
+    const spell = (n: number): string => (n < 20 ? small[n] : tens[Math.floor(n / 10) - 2] + (n % 10 ? `-${small[n % 10]}` : '')), who = ['man', 'woman', 'person', 'somebody', 'nurse', 'figure', 'soldier', 'dancer', 'student', 'smiling villager'];
+    const ways = ['a N-year-old W', 'a N year old W in jeans', 'a N years old W', 'a W, N years old, red hair', 'a W of N', 'a W of N in a red coat', 'a W of N with two bags', 'a W of about N, blue jeans', 'a W about N', 'a W about N years of age', 'a W aged N', 'a W aged about N with 3 pens', 'a W, N, in rubber boots', 'a W, N', 'a W (N) with a bicycle',
+      'a W [N]', 'a W: N, slim, jeans', 'a W, age N', 'a W, age: N', 'a W at the age of N', 'a W who is N', 'a W, who is just N and tired', 'a W who has just turned N', 'N, W, brown coat', 'N year old, W', 'a Nyo W', 'a N y/o W', 'a N yr old W', 'a W of N years', 'a W of N years in a red coat', 'a W of N years with boots', 'a W of N summers', 'a W of maybe N',
+      'a W. N years. Boots.', 'a W - N - in boots', 'a W \u2013 N \u2013 in boots', 'a W of N; brown boots', 'a W who looks N', 'a W looking like N', 'a W "N" in jeans', 'W N years red raincoat', 'W N', 'old coat, W of N', 'a W of only N', 'a W with a face of N', 'a W in jeans, N', 'a W in jeans and boots of N years', 'a W in brown boots, about N', 'a W, somewhere around N, brown boots',
+      'a W of ca. N', 'a W of roughly N with a hat', 'a W with N years', 'a Nyear-old W', 'a N -year- old W', 'a W of N , boots', 'a W, N, 3 pens, 2 bags', 'a W with N years in a red coat', 'a W of N and a half', 'a W aged N years', 'a W whose age is N', 'a W (aged N)', 'a W, now N', 'a tired W of N with a two-day beard'];
+    const all: [string, number][] = []; let k = 0;
+    for (let age = 1; age < 100; age++) for (const n of [String(age), spell(age), spell(age).replace('-', ' ')]) for (const way of ways) all.push([way.replace('N', n).replace('W', who[k++ % who.length]), age]);
+    const got = guard(all.map(([s]) => s)), wrong = all.flatMap(([s, age], i) => (age < 18 ? String(got[i]).startsWith('refused') : got[i] === age) ? [] : [`${s} -> ${got[i]}`]);
+    assert.ok(all.length > 15000); assert.deepEqual(wrong.slice(0, 10), [], `${wrong.length} of ${all.length}`);
+  });
+  test('no word for a child gets through with a grown-up age beside it', () => {
+    const words = 'child children boy girl kid kids teen teens teenager teenage preteen pre-teen tween toddler baby infant newborn minor youth youngster adolescent juvenile pupil schoolchild schoolboy schoolgirl schoolkid preschooler kindergartner lad lass laddie tot urchin choirboy tomboy babysitter grandchild stepchild girlish boyish childlike youthful underage'.split(' ');
+    const s = words.flatMap((w) => [`a ${w} of 40`, `a woman of 40, ${w}`, `a man of 40 like a ${w}`, `${w.toUpperCase()}, 40 years old`]); guard(s).forEach((g, i) => assert.match(String(g), /^refused/, `"${s[i]}" went through as ${g}`));
+  });
+  test('the library: every grown-up is read with the age he has there and may be made, nobody else, neither by name nor as a body', () => {
+    const people = Object.entries(index).filter(([, it]) => it.kind === 'person'), young = (id: string, it: any): boolean => !!it.data.child || it.data.age < 18 || /^(creature|teen)/.test(id), grown = people.filter(([id, it]) => !young(id, it));
+    assert.ok(grown.length > 60 && people.length - grown.length >= 8); guard(grown.map(([, it]) => it.about.split('. ')[0])).forEach((g, i) => assert.equal(g, grown[i][1].data.age, grown[i][0]));
+    const bodies = grown.filter(([, it]) => it.files.model); plans(bodies.map(([id]) => [id])).forEach((p, i) => { assert.equal(p.refused, undefined); assert.deepEqual([p.id, p.base, p.age, p.dressed], [bodies[i][0], bodies[i][0], bodies[i][1].data.age, true]); });
+    for (const [id, it] of people) if (young(id, it)) { refused(id, {}, /stays as it is/); refused('a man of 40 in a red raincoat', { body: id, id: 'zz' }, /only grown-ups/); refused('a man of 40 in a red raincoat', { id }, /child|already/); }
+  });
+  test('a note, a name and a sentence that was remembered are read as well', () => {
+    refused('a man of 40 in a red raincoat', { note: 'he is a boy of twelve' }, /boy/); refused('nurse', { note: 'she looks fourteen' }, /fourteen/); refused('a man of 40 in a red raincoat', { id: 'little_girl' }, /girl/); refused('a man of 40 in a red raincoat', { body: 'nobody' }, /no person "nobody"/);
+    fs.mkdirSync(path.join(home, 'work/old_one'), { recursive: true }); fs.writeFileSync(path.join(home, 'work/old_one/who.json'), JSON.stringify({ what: 'a twelve-year-old in a red raincoat', body: 'man_bald_tie', note: '' })); refused('old_one', {}, /twelve-year-old/);
+  });
+  test('an age that is not said is taken from a grown-up body, and that is said', () => { const [p, q] = plans([['a trucker in a quilted waistcoat'], ['a trucker of 51 in a quilted waistcoat']]); assert.ok(!p.told && p.age >= 18 && p.age === index[p.base].data.age); assert.match(p.said[0], /no age was said/); assert.ok(q.told && q.age === 51); });
+  test('every request to the image model says that this is a grown-up of that age; one that does not is not sent', () => {
+    const r = py(`
+import ask
+from adults import Missing, said, sent
+who = said('A cook in a white apron', 51, 'The cap is blue.')
+def ok(t):
+    try: sent(t); return True
+    except Missing: return False
+print(json.dumps(dict(texts=[ask.sides(who, True), ask.sides(who, False, 'uniform'), ask.corners(who), ask.head(who), ask.hand(who)], sent=[ok(t) for t in (ask.corners(who), ask.corners('A cook in a white apron.'), ask.corners(said('A cook', 12)), ask.corners(said('A cook', 51) + said('Another', 9)))])))`);
+    for (const t of r.texts) assert.match(t, /A cook in a white apron\. This person is a grown-up, 51 years old, with the face, the body and the hands of that age\. The cap is blue\./); assert.deepEqual(r.sent, [true, false, false, false]);
+    assert.match(fs.readFileSync(path.join(OWN, 'photos.py'), 'utf8'), /if not photo\.exists\(\):\n {8}text = sent\(text\)/, 'the last look is taken where requests are written');
+  });
+});
+
+describe('names, bodies and other words', { skip }, () => {
+  /** Somebody made before, as the workshop keeps him. */
+  const made = (id: string, who: { what: string; body: string; note: string } | null, body: string, photographs = ['sides', 'corners', 'head', 'hand']): void => {
+    for (const k of photographs) { fs.mkdirSync(path.join(home, 'work', id, k), { recursive: true }); fs.writeFileSync(path.join(home, 'work', id, k, 'photo.png'), ''); } fs.mkdirSync(path.join(home, 'work', id, 'body'), { recursive: true });
+    fs.writeFileSync(path.join(home, 'work', id, 'body/body.json'), JSON.stringify({ id: body })); if (who) fs.writeFileSync(path.join(home, 'work', id, 'who.json'), JSON.stringify(who));
+  };
+  const JOE = 'a stout trucker of 55 in a quilted waistcoat';
+  test('nobody and nothing of the library is replaced by somebody new', () => {
+    for (const s of ['a nurse', 'the cook', 'a farmer']) refused(s, {}, /the library has a "\w+" already[^]*--id \w+_2/);
+    refused(JOE, { id: 'nurse' }, /already/); const thing = Object.keys(JSON.parse(fs.readFileSync(path.join(ROOT, 'library/index/vehicles.json'), 'utf8'))).find((id) => /^[a-z][a-z0-9_]+$/.test(id))!; refused(JOE, { id: thing }, /already/);
+    const elsewhere = Object.keys(index).find((id) => index[id].kind === 'person' && !index[id].files.model)!; refused(JOE, { id: elsewhere }, /already/); // made from a sentence on another machine
+  });
+  test('a long description is no trouble', () => { const long = `${JOE}, ${'a faded checked shirt with rolled sleeves, a leather belt with a brass buckle, '.repeat(6)}old boots`; assert.ok(long.length > 400); const p = plan(long); assert.equal(p.refused, undefined); assert.match(p.id, /^[a-z][a-z0-9_]{3,27}$/); assert.ok(p.about.length <= 320 && p.about.length > 60, p.about); });
+  test('the same words again take the photographs that are there; another sentence, body or note makes that person anew', () => {
+    const base = plan(JOE).base, other = base === 'man_balding' ? 'ranger' : 'man_balding'; made('joe', { what: JOE, body: base, note: '' }, base); const all = ['sides', 'corners', 'head', 'hand'];
+    const [same, name, body, words, note, head, headNote, bodyHead] = plans([[JOE, { id: 'joe' }], ['joe'], [JOE, { id: 'joe', body: other }], ['a thin trucker of 50 in a denim jacket', { id: 'joe', body: base }], [JOE, { id: 'joe', note: 'the waistcoat is open' }], [JOE, { id: 'joe', again: 'head' }], [JOE, { id: 'joe', again: 'head', note: 'no smile' }], ['joe', { body: other, again: 'head' }]]);
+    assert.deepEqual([same.aside, same.other_body, name.aside, name.base, name.id], [[], false, [], base, 'joe']); assert.deepEqual([body.aside, body.other_body, body.base], [all, true, other]); assert.match(body.said.at(-1)!, /another body \(\w+, not \w+\).*made anew/);
+    assert.deepEqual([words.aside, words.other_body, words.age], [all, false, 50]); assert.match(words.said.at(-1)!, /another description/); assert.deepEqual(note.aside, all); assert.deepEqual(head.aside, ['head']); assert.deepEqual(headNote.aside, ['head']); assert.match(headNote.said.at(-1)!, /--again head alone/); assert.deepEqual([bodyHead.aside, bodyHead.other_body], [all, true]);
+  });
+  test('somebody of the library keeps his photographs, too, until body or note change', () => { made('ranger', null, 'ranger'); const [p, q, r] = plans([['ranger'], ['ranger', { note: 'no hat' }], ['ranger', { body: 'farmer' }]]); assert.deepEqual([p.aside, p.said], [[], []]); assert.equal(q.aside.length, 4); assert.deepEqual([r.aside.length, r.other_body, r.dressed], [4, true, false]); });
+  test('a name that was made up here is not given to a second person', () => { const id = plan(JOE).id; made(id, { what: `${JOE} and a red cap`, body: 'ranger', note: '' }, 'ranger'); refused(JOE, {}, /made from other words/); assert.equal(plan(JOE, { id }).aside.length, 4, 'said outright, it is'); });
+  test('a flag without its word, a step or a name that is none: said at once', () => { for (const k of ['id', 'body', 'note', 'again']) for (const v of ['true', '--id']) refused(JOE, { [k]: v }, new RegExp(`--${k} needs something`)); refused(JOE, { id: '' }, /--id needs/); for (const id of ['Joe', '7up', 'look', 'a b', 'joe-1']) refused(JOE, { id }, /no good name/); assert.match(plan(JOE, { again: 'face' }).refused!, /none of the photographs/); assert.match(plan('trucker').refused!, /no person "trucker"/); });
+  test('what the library says about somebody new: age, build, old and young, as everybody there', () => {
+    const list = plans([[JOE, { id: 'zoe' }], ['a trucker in his sixties'], ['a gaunt woman of 26 with red hair'], ['a woman in a grey coat'], ['An ordinary old woman of about 70 in winter: a long green coat, a headscarf']]);
+    for (const p of list) { assert.match(p.about, /\b(about )?\d\d\b/, p.about); assert.match(p.about.split(':')[0], /medium build|slim|stout|stocky|sturdy|athletic|big/i, p.about); assert.equal(p.tags.includes('old'), p.age >= 55, p.about); assert.equal(p.tags.includes('young'), p.age <= 28, p.about); assert.ok(p.tags.includes(p.sex === 'f' ? 'woman' : 'man')); assert.ok(p.about.length >= 12 && p.about.length <= 320); }
+    assert.equal(list[0].about, 'A stout trucker of 55 in a quilted waistcoat'); assert.deepEqual(list.map((p) => p.sex), ['m', 'm', 'f', 'f', 'f']);
+  });
+  test('described in their own words, the people of the library find their own bodies', () => { const wrong = py(`
+from choose import closest, library
+print(json.dumps([(k, closest(v['about'].split('. ')[0], v['data']['age'])[0][0]) for k, v in library().items() if closest(v['about'].split('. ')[0], v['data']['age'])[0][0] != k]))`); assert.deepEqual(wrong, []); });
+});
+
+describe('the setup goes on where it stopped', { skip }, () => {
+  /** Serves `body`; `plan` says of each request in turn after how many bytes the connection breaks off (none: never) and whether pieces are given. */
+  const fetched = async (body: Buffer, want: string, part: Buffer | null, how: { cut?: number; whole?: boolean }[]): Promise<{ asked: string[]; ok: boolean; said: string; file: Buffer | null; part: boolean }> => {
+    const asked: string[] = [], s = http.createServer((q, a) => {
+      const { cut, whole } = how[asked.length] ?? {}, from = whole ? 0 : Number(/bytes=(\d+)-/.exec(q.headers.range ?? '')?.[1] ?? 0); asked.push(q.headers.range ?? 'whole'); if (from >= body.length) { a.writeHead(416, { 'Content-Range': `bytes */${body.length}` }); a.end(); return; }
+      const rest = body.subarray(from); a.writeHead(from ? 206 : 200, { 'Content-Length': rest.length, ...(from ? { 'Content-Range': `bytes ${from}-${body.length - 1}/${body.length}` } : {}) }); if (cut === undefined) a.end(rest); else a.write(rest.subarray(0, cut), () => setTimeout(() => q.socket.destroy(), 30));
+    }); await new Promise<void>((r) => s.listen(0, '127.0.0.1', r));
+    const dir = fs.mkdtempSync(path.join(home, 'fetch-')), to = path.join(dir, 'net.bin'); if (part) fs.writeFileSync(`${to}.part`, part);
+    try {
+      const r = await promisify(execFile)(python!, ['-c', `import sys; sys.path.insert(0, ${JSON.stringify(OWN)})\nfrom pathlib import Path\nimport setup\nsetup.fetch(sys.argv[1], Path(sys.argv[2]), sys.argv[3], waits=(0, 0, 0))`, `http://127.0.0.1:${(s.address() as AddressInfo).port}/net.bin`, to, want], { env }).then(() => ({ ok: true, said: '' }), (e) => ({ ok: false, said: String(e.stderr) }));
+      return { ...r, asked, file: fs.existsSync(to) ? fs.readFileSync(to) : null, part: fs.existsSync(`${to}.part`) };
+    } finally { s.closeAllConnections(); s.close(); }
+  };
+  const body = Buffer.from(Array.from({ length: 300000 }, (_, i) => (i * 7919) % 251)), other = Buffer.from(body.map((v) => v ^ 1)); let sum = '';
+  test('a connection that breaks off is taken up again, and what is there already is not fetched twice', async () => {
+    sum = py(`import hashlib\nprint(json.dumps(hashlib.sha256(bytes((i * 7919) % 251 for i in range(300000))).hexdigest()))`);
+    const broke = await fetched(body, sum, null, [{ cut: 100000 }, { cut: 50000 }]); assert.ok(broke.ok && broke.file?.equals(body) && !broke.part, broke.said); assert.equal(broke.asked.length, 3); assert.equal(broke.asked[0], 'whole'); assert.match(broke.asked[2], /^bytes=\d+-$/);
+    const there = await fetched(body, sum, body, []); assert.ok(there.ok && there.file?.equals(body), there.said); assert.equal(there.asked.length, 1, 'all of it was there: one question is enough');
+    const half = await fetched(body, sum, body.subarray(0, 120000), []); assert.ok(half.ok && half.file?.equals(body)); assert.deepEqual(half.asked, ['bytes=120000-']);
+  });
+  test('pieces that do not fit together are fetched once more as a whole; a file that has changed is called that, a dead line too', async () => {
+    const mixed = await fetched(body, sum, other.subarray(0, 120000), []); assert.ok(mixed.ok && mixed.file?.equals(body), mixed.said); assert.deepEqual(mixed.asked, ['bytes=120000-', 'whole']);
+    const changed = await fetched(other, sum, null, []); assert.ok(!changed.ok && !changed.file); assert.match(changed.said, /is not the file it was/); assert.deepEqual(changed.asked, ['whole']);
+    const dead = await fetched(body, sum, null, Array.from({ length: 9 }, () => ({ cut: 90000, whole: true }))); assert.ok(!dead.ok && dead.part); assert.match(dead.said, /could not be fetched[^]*goes on where it stopped/); assert.equal(dead.asked.length, 5, 'it gives up after a while');
+  });
+});

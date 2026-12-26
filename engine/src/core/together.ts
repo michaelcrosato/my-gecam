@@ -9,6 +9,8 @@ export interface Way { readonly where: Where; readonly how: How | null; readonly
 const LOCAL = ['same-screen', 'split-screen', 'hot-seat'], ONLINE = ['shared-world', 'parallel', 'ghost', 'moments'], RACES = ['parallel', 'ghost', 'moments'], HOWS = ['co-op', 'versus', 'other'];
 /** The most players: online the four seats of a session, on one device eight. A split screen has four panes. */
 const MOST = { online: 4, local: 8, panes: 4 };
+/** So many find something to hold at every device: most browsers show four controllers, and there is the keyboard. */
+const HANDS = 5;
 const EXAMPLE = "together: 'shared-world co-op 1-2, split-screen co-op 2, same-screen versus 2-4'";
 export const isLocal = (w: { where: string }): boolean => LOCAL.includes(w.where);
 
@@ -30,6 +32,7 @@ export function waysOf(text: unknown): readonly Way[] {
     if (!seats || words.length > (race ? 2 : 3)) wrong('it does not end with the players', `one number, or the least and the most: ${where}${how ? ` ${how}` : ''} 2 or ${where}${how ? ` ${how}` : ''} 2-4.`);
     const min = +seats![1]!, max = +(seats![2] ?? seats![1]!), local = LOCAL.includes(where), most = where === 'split-screen' ? MOST.panes : local ? MOST.local : MOST.online;
     if (min < 1 || max < min || max > most) wrong(max < min && min >= 1 ? 'the least is more than the most' : `${min < 1 ? min : max} players`, `${where === 'split-screen' ? 'a screen is split into four at most' : local ? `on one device up to ${most} play` : `online a round has ${most} seats at most`}: ${where}${how ? ` ${how}` : ''} ${Math.max(1, Math.min(min || 1, max, most))}-${Math.min(most, Math.max(min, max))}.`);
+    if (local && min > HANDS) wrong(`it begins with ${min} players at least`, `most browsers show four controllers, and with the keyboard that makes ${HANDS}: ${where} ${how} 2-${max} begins with whoever is there.`);
     if (local && max < 2) wrong('one player on one device plays alone', `leave it out, or write ${where} ${how} 2.`);
     if (where === 'hot-seat') wrong('the engine has no hot seat', `turns can be taken without its help: whoever is next presses Again. Write same-screen or split-screen for games that two play at once.`);
     const key = how ? `${where} ${how}` : where; if (out.some((w) => w.key === key)) wrong(`${key} is named twice`, `once, with all its players: ${key} ${Math.min(min, ...out.filter((w) => w.key === key).map((w) => w.min))}-${Math.max(max, ...out.filter((w) => w.key === key).map((w) => w.max))}.`);

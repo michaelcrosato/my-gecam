@@ -86,6 +86,19 @@ export class Ground implements HeightSource {
 
   /** Heights as the land would like them, with the neighbours seen to. */
   private shape(x: number, z: number, rough: boolean): number { const y = this.o.shape(x, z, rough), b = this.o.beside; if (b) for (const c of b.claims()) if (c.owner !== b.owner && !this.far(c, x, z, c.country ? 90 : 15)) return this.yielding(x, z, y, b.claims()); return y; }
+  /**
+   * How high one place is, without working out all the others if nobody has yet: what a path does to it depends on the land along the path, and on nothing else. The very number that `y` would
+   * give now.
+   */
+  peek(x: number, z: number): number {
+    if (!this.stale) return this.y(x, z); const { o, H: h, nx: n, cell: c } = this, b = o.beside, others = b ? b.claims().filter((q) => q.owner !== b.owner) : [], some = new Set<number>();
+    for (const p of [[x, z] as const, ...(o.trails ?? []).flatMap((t) => t.points)]) { const k = this.corner(p[0], p[1]); some.add(k).add(k + 1).add(k + n).add(k + n + 1); }
+    this.some = [...some]; this.about.clear();
+    for (const k of this.some) { const x = this.x0 + (k % n) * c, z = this.z0 + Math.floor(k / n) * c, y = o.shape(x, z, true); this.toP[k] = this.toS[k] = 8; this.op[k] = -8; this.wa[k] = -1e9; h[k] = others.length ? this.yielding(x, z, y, others) : y; }
+    this.work(); this.some = null; return this.read(h, x, z);
+  }
+  /** The only corners that are worked out just now; null: all. */
+  private some: number[] | null = null;
   /** Works out all heights. */
   private make(): void {
     const { o, H: h, nx: n, cell: c, nb } = this, b = o.beside, others = b ? b.claims().filter((q) => q.owner !== b.owner) : []; this.stale = false; this.about.clear();
@@ -97,6 +110,16 @@ export class Ground implements HeightSource {
       const i1 = a === nb - 1 ? n : a * 16 + 16, j1 = v === nb - 1 ? n : v * 16 + 16, near = others.filter((q) => !this.far(q, this.x0 + (a * 16 + 8) * c, this.z0 + (v * 16 + 8) * c, q.country ? 90 : 20));
       for (let j = v * 16; j < j1; j++) for (let i = a * 16; i < i1; i++) { const k = j * n + i, x = this.x0 + i * c, z = this.z0 + j * c; if (!near.length) { h[k] = this.wild[k]; continue; } h[k] = this.yielding(x, z, this.wild[k], near); by![k] = +(this.toYard(x, z, 20) < 20); }
     }
+    this.work();
+    for (let b = 0; b < this.nb; b++) for (let a = 0; a < this.nb; a++) {
+      let lo = Infinity, hi = -Infinity;
+      for (let j = b * 16; j <= Math.min(n - 1, b * 16 + 16); j++) for (let i = a * 16; i <= Math.min(n - 1, a * 16 + 16); i++) { const y = h[j * n + i]; if (y < lo) lo = y; if (y > hi) hi = y; }
+      this.lo[b * this.nb + a] = lo; this.hi[b * this.nb + a] = hi; this.low0 = Math.min(this.low0, lo); this.high0 = Math.max(this.high0, hi);
+    }
+  }
+  /** What people and water have done to the land. */
+  private work(): void {
+    const { o, H: h } = this;
     for (const q of o.clearings ?? []) this.each(q.at, q.radius + 8, (k, d, x, z) => {
       const edge = q.radius * (1 + 0.16 * noise2(x * 0.35 + 3, z * 0.35)) - d;
       this.op[k] = Math.max(this.op[k], edge);
@@ -104,11 +127,6 @@ export class Ground implements HeightSource {
     });
     for (const s of this.brooks) this.brook(s);
     for (const t of o.trails ?? []) this.tread(t);
-    for (let b = 0; b < this.nb; b++) for (let a = 0; a < this.nb; a++) {
-      let lo = Infinity, hi = -Infinity;
-      for (let j = b * 16; j <= Math.min(n - 1, b * 16 + 16); j++) for (let i = a * 16; i <= Math.min(n - 1, a * 16 + 16); i++) { const y = h[j * n + i]; if (y < lo) lo = y; if (y > hi) hi = y; }
-      this.lo[b * this.nb + a] = lo; this.hi[b * this.nb + a] = hi; this.low0 = Math.min(this.low0, lo); this.high0 = Math.max(this.high0, hi);
-    }
   }
   /**
    * Is a place surely farther than `r` metres from somebody's yard? Told from a coarse map of distances, for asking exactly means looking for the nearest piece of a road.
@@ -148,11 +166,13 @@ export class Ground implements HeightSource {
   surface(x: number, z: number): Surface { return this.o.surface?.(x, z, this) ?? 'dirt'; }
 
   private each(p: P2, r: number, fn: (k: number, d: number, x: number, z: number) => void): void {
+    if (this.some) { for (const k of this.some) { const x = this.x0 + (k % this.nx) * this.cell, z = this.z0 + Math.floor(k / this.nx) * this.cell, d = Math.hypot(x - p[0], z - p[1]); if (d <= r) fn(k, d, x, z); } return; }
     const n = this.nx, c = this.cell, i0 = Math.max(0, Math.ceil((p[0] - r - this.x0) / c)), i1 = Math.min(n - 1, Math.floor((p[0] + r - this.x0) / c)), j0 = Math.max(0, Math.ceil((p[1] - r - this.z0) / c)), j1 = Math.min(n - 1, Math.floor((p[1] + r - this.z0) / c));
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const x = this.x0 + i * c, z = this.z0 + j * c, d = Math.hypot(x - p[0], z - p[1]); if (d <= r) fn(j * n + i, d, x, z); }
   }
   /** Distance to a line for every cell near it, and which part of the line is nearest: the first of those that are equally near. */
   private near(pts: readonly P2[], reach: number, fn: (k: number, d: number, i: number) => void): void {
+    if (this.some) { for (const k of this.some) { const x = this.x0 + (k % this.nx) * this.cell, z = this.z0 + Math.floor(k / this.nx) * this.cell; let best = Infinity, which = 0; pts.forEach((p, q) => { const d = Math.hypot(x - p[0], z - p[1]); if (d < best) { best = d; which = q; } }); if (best <= reach) fn(k, best, which); } return; }
     const n = this.nx, c = this.cell, X = this.x0, Z = this.z0, west = (p: P2) => Math.max(0, Math.ceil((p[0] - reach - X) / c)), east = (p: P2) => Math.min(n - 1, Math.floor((p[0] + reach - X) / c)), north = (p: P2) => Math.max(0, Math.ceil((p[1] - reach - Z) / c)), south = (p: P2) => Math.min(n - 1, Math.floor((p[1] + reach - Z) / c));
     let i0 = n, i1 = -1, j0 = n, j1 = -1; for (const p of pts) { i0 = Math.min(i0, west(p)); i1 = Math.max(i1, east(p)); j0 = Math.min(j0, north(p)); j1 = Math.max(j1, south(p)); } if (i1 < i0 || j1 < j0) return;
     const w = i1 - i0 + 1, all = w * (j1 - j0 + 1), best = new Float64Array(all).fill(Infinity), which = new Int32Array(all), most = new Float64Array(all).fill(reach * reach * (1 + 1e-12));
@@ -164,7 +184,7 @@ export class Ground implements HeightSource {
     for (let j = j0, k = 0; j <= j1; j++) for (let i = i0; i <= i1; i++, k++) if (best[k] < Infinity) fn(j * n + i, best[k], which[k]);
   }
   private tread(t: Trail): void {
-    const y = t.points.map(([x, z]) => this.y(x, z)), n = this.nx; // the land as it is now: a path goes down to a ford, not over a dam
+    const y = t.points.map(([x, z]) => this.read(this.H, x, z)), n = this.nx; // the land as it is now: a path goes down to a ford, not over a dam
     for (let r = 0; r < 14; r++) for (let i = 1; i < y.length - 1; i++) y[i] = (y[i - 1] + y[i] * 2 + y[i + 1]) / 4;
     this.near(t.points, t.width * 0.5 + 2.4, (k, d, i) => {
       this.toP[k] = Math.min(this.toP[k], Math.max(0, d - t.width * 0.5 + 0.5));
@@ -193,6 +213,8 @@ export class Ground implements HeightSource {
     });
   }
 
+  /** The corner of the square a place lies in. */
+  private corner(x: number, z: number): number { const n = this.nx; return Math.floor(clamp((z - this.z0) / this.cell, 0, n - 1.001)) * n + Math.floor(clamp((x - this.x0) / this.cell, 0, n - 1.001)); }
   /** Bilinear look-up in any of the maps. */
   read(map: Float32Array, x: number, z: number): number {
     const n = this.nx, u = clamp((x - this.x0) / this.cell, 0, n - 1.001), v = clamp((z - this.z0) / this.cell, 0, n - 1.001), i = Math.floor(u), j = Math.floor(v), f = u - i, g = v - j, k = j * n + i;

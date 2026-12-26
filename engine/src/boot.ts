@@ -26,16 +26,16 @@ export async function boot(spec: GameSpec<any>): Promise<void> {
   stage.append(canvas); document.body.append(stage);
   if (!document.title || tongue.lang !== tongue.own) document.title = show('title', spec.title);
   // Opened by 52in1 for a round: the page's head has asked for its welcome already, whatever is still loading (tools/lib/head.mjs).
-  const hub = (globalThis as any).AIHub as HubClient | undefined, round = !tools && hub?.active ? ((globalThis as any).gcRound as Promise<RoundInfo | null> | undefined) : undefined; let session: Session | null = null;
+  const hub = (globalThis as any).AIHub as HubClient | undefined, round = !tools && hub?.active ? ((globalThis as any).gcRound as Promise<RoundInfo | null> | undefined) : undefined; let session: Session | null = null, mates = !!round, gone = false; // others wait for us; the graphics card is gone
   try {
     session = await Session.open(spec, await source(tools), canvas, { quality: tools?.quality, window: tools && { aspect: innerWidth / innerHeight, open: !!tools.whole, high: innerHeight * devicePixelRatio } });
     if (tools) { hook(session); return; }
     (globalThis as any).__gecamSession = session; // for tests and the curious
     const s = session, { GameScreens } = await import('./ui/screens.ts'), screens = new GameScreens(s, stage, canvas); s.screens = screens;
-    // Sleep, a driver update, a phone that needed the memory: said instead of played on in the dark.
-    void s.engine.device.lost.then((why) => { if (why.reason === 'destroyed') return; const e = new CardGone(why.message || 'device lost'); if (s.round) { s.stop(); s.round.broke(e); } screens.broken(e); });
+    // Sleep, a driver update, a phone that needed the memory: said instead of played on in the dark. In a round the others hear of it at once, whatever was still loading here.
+    void s.engine.device.lost.then((why) => { if (why.reason === 'destroyed') return; const e = new CardGone(why.message || 'device lost'); if (mates) { gone = true; s.stop(); if (s.round) s.round.broke(e); else hub!.fail(e.message); } screens.broken(e); });
     await s.load((share, of) => void screens.loading(share, 'things', of));
-    const info = await round; if (info) { await s.everybody(); await playRound(s, hub!, info, () => gcPack?.ready?.()); return; }
+    const info = await round; mates = !!info; if (info) { await s.everybody(); if (gone) return; await playRound(s, hub!, info, () => gcPack?.ready?.()); return; }
     await session.begin(true);
     gcPack?.ready?.();
     session.loop();
@@ -83,7 +83,7 @@ function hook(s: Session): void {
   /** Texts that were shown and stand in no line of the page: nobody could translate them. No results are shown here, so theirs are asked for. */
   const unlisted = () => { const o = s.run.over; if (o) { if (o.title) show('end_title', o.title); for (const l of o.lines ?? []) show('end_line', String(l)); for (const p of o.players ?? []) show('who', p.name); } return [...tongue.missing.values()]; };
   /** What the packer tells 52in1: which buttons the game reads, whether somebody else films the player, whether he drives, what it does with a DualSense. */
-  const about = () => { const i = s.input as any, p = (s.run as any).made?.get('player'); return { standing: s.run.stands, asked: [...i.asked, ...(p?.usables?.length ? ['interact'] : [])].filter((a: string) => !/^ui[A-Z]/.test(a)), filmed: !!p?.filmed, rides: !!p?.vehicle, extras: [...(i.extras ?? [])] }; };
+  const about = () => { const i = s.input as any, p = (s.run as any).made?.get('player'); return { standing: s.run.stands, asked: [...i.asked, ...(p?.usables?.length ? ['interact'] : [])].filter((a: string) => !/^ui[A-Z]/.test(a)), filmed: !!p?.filmed, rides: !!p?.vehicle, goes: !!p && p.mode !== 'none', extras: [...(i.extras ?? [])] }; };
   (globalThis as any).gecam = {
     session: s,
     // Several play: the autopilot for each of them, or for all but the first, who has the real keys.
@@ -123,7 +123,7 @@ function hook(s: Session): void {
     trial: async (id: string, seed: number, lazy?: [string, number | [number, number]] | null) => {
       tail = 60; s.asPlayer = true; s.saved.clear(); s.scene = { challenge: id }; await s.begin(lazy === undefined, seed); const bot = s.input.bot, t = s.trial!;
       for (let n = 1; !t.over && !s.run.over && n < 60 * 700; n++) { if (lazy) { const [a, v] = lazy; if (Array.isArray(v)) bot.vector(a, v[0], v[1]); else bot.set(a, v); } s.step(); if (s.engine.due) (s.engine as any).pictureDebt -= 1; if (n % 600 === 0) await new Promise((r) => setTimeout(r)); }
-      return { ...(t.over ?? t.end(false)), seconds: s.run.time, of: t.seconds };
+      return { ...(t.over ?? t.end(!!s.run.over?.won)), seconds: s.run.time, of: t.seconds };
     },
     photo: (w?: number, h?: number) => { const [W, H] = s.engine.size; return png(w ?? W, h ?? H); },
   };

@@ -13,6 +13,7 @@ export interface Facts {
   /** How long the autopilot took. */ seconds?: number | null;
   /** Share of the run in which somebody else filmed the player. */ outside?: number;
   /** He was in a vehicle. */ rides?: boolean;
+  /** He was somewhere in the world, on foot or in something: `g.player` alone says nothing, for others ask it too. */ goes?: boolean;
   /** What it does with a DualSense. */ extras?: readonly string[];
 }
 export interface Offered { id: string; kind: keyof typeof KINDS; verb: string; goal: string; seconds: number }
@@ -74,7 +75,7 @@ const short = (t: string, most: number): string => { const one = plain(t).split(
 const COLOR: Record<string, string> = { tape: '#3f5f8a', evidence: '#b4532f', race: '#d0342c', film: '#a08a5a', station: '#2f66b0', network: '#c79a2b' }, GENRE: Record<string, string> = { fly: 'Flight', drive: 'Racing', shooter: 'Shooter', walk: 'Adventure', camera: 'Adventure' }, GOAL: Record<string, string> = { fly: 'Land safely before the others', drive: 'Get further than the others, or there first', shooter: 'Hold out longer than the others', walk: 'Get further than the others, or out first', camera: 'Film more than the others' };
 
 /** Does its player go about in a world, so that others can be shown in it? */
-export const haunted = (spec: Pick<GameSpec<any>, 'hub'>, f: Facts): boolean => spec.hub?.ghost !== false && (!f.parts || f.parts.includes('player'));
+export const haunted = (spec: Pick<GameSpec<any>, 'hub'>, f: Facts): boolean => spec.hub?.ghost !== false && f.goes !== false;
 
 export function offerOf(spec: GameSpec<any>, f: Facts = {}): Offer {
   const h = spec.hub, sets = setsOf(spec.controls), style = spec.style ?? styleFor(spec), notes: string[] = [], help = (spec.help ?? []).map(String), ghost = haunted(spec, f);

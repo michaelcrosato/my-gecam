@@ -54,7 +54,7 @@ export function halfOf(all: Record<string, ActionDefs>, part: 'left' | 'right'):
 
 /**
  * The input of one of several players: it hears his device and no other. Settings and keys are the ones this browser has saved for the game (`storageKey`), and follow `like`, the input
- * that works the menus, when somebody changes them there. Nothing is saved from here.
+ * that works the menus, when somebody changes them there; half a keyboard keeps the keys of its side. Nothing is saved from here.
  */
 export function inputFor(spec: Controls, d: Device, o: { env?: InputEnv; like?: Input<any>; storageKey?: string } = {}): Input<any> {
   const all = actionsFor(spec.controls, spec.actions), env = o.env ?? browserEnv(), pad = d.kind === 'pad', half = !pad && d.part && d.part !== 'all' ? d.part : null, { storage } = env;
@@ -63,6 +63,6 @@ export function inputFor(spec: Controls, d: Device, o: { env?: InputEnv; like?: 
     env: { ...env, window: pad ? null : env.window, hid: undefined, hub: null, within: !!(env.within || env.hub), // light and triggers rest where several play; which buttons are 52in1's stays
       coarse: false, vibrate: () => false, storage: storage && { getItem: (k) => storage.getItem(k), setItem: () => {} }, getGamepads: () => (pad ? Array.from(env.getGamepads() ?? []).filter((p) => p?.index === d.pad) : []) },
   });
-  const deaf = o.like?.on('settings', (c) => input.set({ ...c, dualsense: false })), end = input.dispose.bind(input); input.dispose = () => { deaf?.(); end(); };
+  const { like } = o, deaf = like ? [like.on('settings', (c) => input.set({ ...c, dualsense: false })), ...(half ? [] : [like.on('bindings', () => input.learn(like))])] : [], end = input.dispose.bind(input); input.dispose = () => { deaf.forEach((f) => f()); end(); };
   return input;
 }

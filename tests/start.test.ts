@@ -73,7 +73,7 @@ describe('work beside the page', () => {
   });
   test('somebody made of blobs is the same, unpacked by a helper from what the packer has written down', async () => {
     const { textOf } = await import('../tools/lib/bundle.mjs'), { unpack } = await import('../engine/src/people/unpack.ts'), root = path.join(import.meta.dirname, '..'), file = () => new Uint8Array(fs.readFileSync(path.join(root, 'library/people/man_checked_shirt.blobs')));
-    const text = await textOf(path.join(root, 'engine/src/people/unpack.ts'), true), kit = new Function(`${text};return KIT`)() as { unpack: typeof unpack }, flat = (v: any): unknown => (ArrayBuffer.isView(v) ? `${v.constructor.name} ${v.byteLength} ${createHash('md5').update(bytes(v)).digest('hex')}` : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, flat(x)])) : v);
+    const text = await textOf(path.join(root, 'engine/src/people/unpack.ts'), true), /* without a page, as in Node: a page's way to take a breath would keep this process waiting for ever */ kit = new Function('document', `${text};return KIT`)() as { unpack: typeof unpack }, flat = (v: any): unknown => (ArrayBuffer.isView(v) ? `${v.constructor.name} ${v.byteLength} ${createHash('md5').update(bytes(v)).digest('hex')}` : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, flat(x)])) : v);
     const far = await kit.unpack(file(), 'x'), here = await unpack(file(), 'x'); assert.deepEqual(flat(far), flat(here)); assert.ok(far.body.cloud.words.length > 1e5 && far.inside.map.length > 1e4); assert.ok(text.length < 60000, `${text.length} letters: something came along that helpers have no use for`);
     await assert.rejects(kit.unpack(file().slice(0, 5000), 'x'), /the blobs of "x".*copy it again/s);
     // The body that rays meet, cut and fitted to his poses: here to two of them, with every joint a little out of place.
@@ -98,6 +98,12 @@ describe('work beside the page', () => {
   });
 });
 
+test('a house is handed over at once and made in slices; whoever asks it anything before that finds it made', async () => {
+  const { Engine } = await import('../engine/src/engine.ts'), e = Object.assign(Object.create(Engine.prototype), { left: [], stops: false, within: false }), log: string[] = [], work = function* (n: string) { log.push(`${n} begun`); yield; log.push(`${n} made`); return { n, get up() { return n.toUpperCase(); }, list: [1, 2] }; };
+  assert.equal(e.later(work('hut')).up, 'HUT'); assert.deepEqual(log.splice(0), ['hut begun', 'hut made'], 'a build that never stops has it at once');
+  const game = (function* () { const shop = e.later(work('shop')); log.push('goes on'); yield; log.push('and on'); const barn = e.later(work('barn')); assert.equal(barn.n, 'barn'); log.push('asked'); return { shop, barn }; })(), { shop, barn } = await e.piecemeal(() => game.next());
+  assert.deepEqual(log, ['goes on', 'shop begun', 'shop made', 'and on', 'barn begun', 'barn made', 'asked']); assert.deepEqual({ ...shop }, { n: 'shop', up: 'SHOP', list: [1, 2] }); assert.deepEqual(Object.keys(barn), ['n', 'up', 'list']); assert.ok('list' in shop && !('isObject3D' in shop)); shop.sold = 7; assert.equal(shop.sold, 7);
+});
 describe('what is worked out sooner', () => {
   test('landing strips are where they were, in a country that is surveyed as it was', async () => {
     (globalThis as any).ImageData ??= class { data: Uint8ClampedArray; width: number; height: number; constructor(d: Uint8ClampedArray, w: number, h: number) { this.data = d; this.width = w; this.height = h; } };
@@ -149,7 +155,7 @@ describe('a page that starts', { timeout: 900000 }, () => {
     const numbers = said.map((t: string) => +t[0]); assert.deepEqual([...new Set(said.map((t: string) => t.slice(4)))], STAGES, said.join(' | ')); assert.deepEqual(numbers, [...numbers].sort((a: number, b: number) => a - b));
     for (let i = 1; i < bar.length; i++) assert.ok(bar[i][1] >= bar[i - 1][1] - 0.004, `back from ${bar[i - 1][1].toFixed(3)} to ${bar[i][1].toFixed(3)} at ${bar[i][0]} ms`); assert.ok(bar.at(-1)[1] <= 1);
     // What somebody saw meanwhile: the light part of the bar, picture by picture as the browser sent them out.
-    const seen = shots.filter(([t]) => t > zero + held[0] + 150 && t < zero + held[1]).map(([, png]) => { const { data, width, height } = decodePng(png), y = Math.round(height * row); let n = 0; for (let x = 0; x < width; x++) { const i = (y * width + x) * 4; if (data[i] > 200 && data[i + 1] > 200) n++; } return n; });
+    const seen = shots.filter(([t]) => t > zero + held[0] + 150 && t < zero + held[1]).sort(([a], [b]) => a - b).map(([, png]) => { const { data, width, height } = decodePng(png), y = Math.round(height * row); let n = 0; for (let x = 0; x < width; x++) { const i = (y * width + x) * 4; if (data[i] > 200 && data[i + 1] > 200) n++; } return n; });
     assert.ok(new Set(seen).size >= 8, `${new Set(seen).size} places of the bar in ${seen.length} pictures while nothing else could run: ${seen.join(' ')}`); for (let i = 1; i < seen.length; i++) assert.ok(seen[i] >= seen[i - 1] - 3, `back from ${seen[i - 1]} to ${seen[i]}`);
     // The next visit goes by what this one took.
     const kept = await p.eval(() => Object.entries(localStorage).filter(([k]) => k.endsWith(':load')).map(([k, v]) => [k, JSON.parse(v as string)])); assert.equal(kept.length, 1); assert.ok(kept[0][1].place >= 1800, JSON.stringify(kept)); await p.close();
