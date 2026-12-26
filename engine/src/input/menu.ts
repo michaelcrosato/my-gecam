@@ -141,12 +141,14 @@ export interface MenuOptions {
   /** For sounds: 'move', 'select', 'back', 'change'. */
   onSound?(what: 'move' | 'select' | 'back' | 'change'): void;
 }
-const stack: Menu[] = [];
+/** All that are open, the newest last. Whoever has an Input of his own, on a screen that several share, has menus of his own as well: over his lies only what answers to the same Input. */
+const stack: Menu[] = [], topOf = (input: Input<any>): Menu | undefined => stack.findLast((m) => m.input === input);
 
 export class Menu {
   readonly model: MenuModel;
   readonly el: HTMLElement;
-  private readonly input: Input<any>;
+  /** Whose buttons it answers to. */
+  readonly input: Input<any>;
   private readonly o: MenuOptions;
   private readonly rows = new Map<string, HTMLElement>();
   private readonly repeat = new Repeater();
@@ -162,7 +164,7 @@ export class Menu {
   get isOpen(): boolean { return stack.includes(this); }
   open(): this {
     if (this.isOpen) throw new InputError(`Menu "${this.o.title ?? ''}" is already open.`, 'Check menu.isOpen first.');
-    stack.at(-1)?.el.classList.add('behind');
+    topOf(this.input)?.el.classList.add('behind');
     stack.push(this); (this.o.root ?? document.body).append(this.el); this.input.pushUi();
     this.unhook = [this.input.addUi((dt) => this.step(dt)), this.input.on('device', () => this.paint()), this.input.on('settings', () => this.paint()), this.input.on('bindings', () => this.paint())];
     this.paint(); return this;
@@ -170,7 +172,7 @@ export class Menu {
   close(): void {
     const i = stack.indexOf(this); if (i < 0) return;
     stack.splice(i, 1); this.unhook.forEach((f) => f()); this.unhook = []; this.el.remove(); this.input.popUi();
-    stack.at(-1)?.el.classList.remove('behind');
+    topOf(this.input)?.el.classList.remove('behind');
   }
   /** Moves an item that has `at`, for things that move in the picture. 0..1. */
   place(id: string, x: number, y: number): void { const i = this.model.item(id); i.at = { x, y }; const r = this.rows.get(id)!; r.style.left = `${x * 100}%`; r.style.top = `${y * 100}%`; }
@@ -178,7 +180,7 @@ export class Menu {
   select(): void { if (this.deaf > 0) return; this.o.onSound?.('select'); this.model.accept(); }
 
   private step(dt: number): void {
-    this.deaf -= dt; if (stack.at(-1) !== this) return;
+    this.deaf -= dt; if (topOf(this.input) !== this || this.el.hidden) return; // a question under the pause menu waits: presses are for that one, whoever's they are
     const i = this.input;
     if (i.rebinding) return;
     const d = this.repeat.step(i.vector('uiMove'), dt);
@@ -227,7 +229,7 @@ export class Menu {
       if (it.kind === 'choice') v!.textContent = words(it.options.find((o) => o.value === it.value)!.label);
       if (on && this.isOpen) r.scrollIntoView({ block: 'nearest' });
     }
-    this.el.querySelector('.menu-hint')!.textContent = show('engine', this.model.current.hint ?? '');
+    this.el.querySelector('.menu-hint')!.textContent = show(this.o.kind === 'choice' ? 'choice_hint' : 'engine', this.model.current.hint ?? '');
     const touch = this.input.device === 'touch';
     const g = (a: string): string => (touch ? '' : actionGlyphs(this.input, a));
     this.el.querySelector('.menu-help')!.innerHTML = `${touch ? '' : `<button data-do="select" tabindex="-1">${g('uiAccept')}<span>${own('Select')}</span></button>`}<button data-do="back" tabindex="-1">${g('uiBack') || '<span class="menu-arrow">‹</span>'}<span>${own('Back')}</span></button>`;
@@ -238,7 +240,7 @@ export function createMenu(input: Input<any>, o: MenuOptions): Menu { return new
 export function sure(input: Input<any>, id: string, label: string, then: () => void): ButtonItem {
   let off: (() => void) | null = null; const back = (m: Menu | undefined): void => { off?.(); off = null; item.label = label; if (m?.isOpen) m.paint(); };
   const item: ButtonItem = { id, label, onSelect: () => {
-    const m = stack.at(-1); if (off) { back(m); then(); return; }
+    const m = topOf(input); if (off) { back(m); then(); return; }
     item.label = tongue.line('{what}? Press again', { what: label }); off = input.addUi(() => { if (!m?.isOpen || m.model.current !== item) back(m); }); m?.paint();
   } };
   return item;
@@ -332,7 +334,7 @@ export const MENU_CSS = `
 .menu-item.focus{background:#f6f4ee;color:#131418}
 .menu-item.disabled{opacity:.4}.menu-item.locked{opacity:1;cursor:default;color:#8f8c84}.locked .menu-label small{display:block;font-size:.76em;line-height:1.25;color:#c9c6bd;white-space:normal}.locked :is(.menu-track,.menu-value){display:none}
 .kind-choice.focus .menu-value::before{content:"\u2039\u00a0"}.kind-choice.focus .menu-value::after{content:"\u00a0\u203a"}
-.menu-label i{font-style:normal;font-size:.72em;margin-inline-start:.9em;opacity:.72}.menu-item.changed:not(.focus) .menu-value{color:#ffb938}
+.menu-label i{display:inline-block;font-style:normal;font-size:.72em;margin-inline-start:.9em;opacity:.72}.menu-item.changed:not(.focus) .menu-value{color:#ffb938}
 .menu-group{margin:.6em 0 .1em;margin-inline-start:.75em;font-size:.86em;font-weight:600;color:#ffb938}.menu-group:first-child{margin-top:0}
 .menu-label{flex:1}
 .menu-value{min-width:3.2em;text-align:end;display:flex;justify-content:flex-end;gap:.15em}

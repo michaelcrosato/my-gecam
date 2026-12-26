@@ -141,15 +141,17 @@ export default game({
     },
   },
 
-  build(g) {
+  *build(g) {
     const act0 = Number(g.args.act ?? g.from?.act ?? 0), scene = g.args.scene ?? null;      // a scene of its own (moments.ts): then no programme runs
     g.place.gardenCentre({ at: [0, 0], facing: 180, seed: 'pine hollow', lawn: '#c08856', trees: 0 });
     g.place.trees({ at: [{ at: [6.6, 0, -15.2], height: 12.5, kind: 'maple' }, { at: [-15.4, 0, -12.6], height: 10.5, kind: 'birch' }, { at: [18.4, 0, -14.6], height: 11, kind: 'fir' }, { at: [-19.6, 0, -20.5], height: 8, kind: 'fir' }] as any, season: 'autumn' });
+    yield;
     const woods = g.place.forest({
       size: 90, at: [0, -56], kind: 'pine', density: 0.62, hills: 0.25, mist: 0.12, undergrowth: 0.75, seed: 'pine hollow',
       paths: [TRAIL, WEST, EAST],
       clearings: [{ at: [-20, -40], radius: 5 }, { at: [19, -47], radius: 5 }, { at: [-1, -50], radius: 5 }, { at: DEN, radius: 7 }, { at: [0, -14], radius: 11 }],
     });
+    yield;
 
     // Grass and gravel are too rough to shine. As they are in the library they do from afar, and against the sun the lawn was snow.
     g.scene.traverse((o: any) => { const m = o.material; if (m?.name === 'lawn_mown' || m?.name === 'gravel_yard') { m.roughness = 1; m.roughnessMap = null; } });

@@ -8,41 +8,73 @@ export const CELL = 0.25, SIDE = 80, FINE = CELL / 2, WIDE = SIDE * 2;
 interface Sheet { object: Object3D; surface: Surface; mesh: TriMesh; inv: Matrix4; x0: number; x1: number; z0: number; z1: number }
 export const first = (m: Mesh): Material | undefined => (Array.isArray(m.material) ? m.material[0] : m.material);
 const from = new Vector3(), p = new Vector3(), q = new Vector3(), DOWN = new Vector3(0, -1, 0), UP = new Vector3(0, 1, 0), PAVED = new Set<Surface>(['asphalt', 'concrete']), NOBODY = { people: false, vehicles: false }, HIT: RawHit = { t: 0, tri: 0, nx: 0, ny: 0, nz: 0 }, wrap = (i: number, n: number): number => ((i % n) + n) % n;
+/** The place of a square in the lists: they go round, and whoever walks on writes over what lies behind him. And how upright a slope is that has this share of its normal to each side. */
+const FAR = SIDE * 100000, key = (ix: number, iz: number): number => ((iz + FAR) % SIDE) * SIDE + ((ix + FAR) % SIDE), steep = (x: number, z: number): number => Math.sqrt(Math.max(0.3, 1 - x * x - z * z)), ROUND = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const;
 
-/** What the ground round the lens is, everywhere within ten metres: learned with rays, a few in every picture, all at once after a cut. */
+/** Rays in one picture while the lens goes along, while it goes faster than they can follow, after something was added or taken away, and after something has only moved. */
+const RATE = 6, HASTE = 10, QUICK = 10, SLOW = 2;
+/** So many squares from the lens outwards are asked one by one (2 m), then every other one (5 m), then every fourth. */
+const EXACT = 201, HALF = 1256;
+
+/**
+ * What the ground round the lens is, everywhere within ten metres: learned with rays, few of them, for every one costs some microseconds. A lattice is asked, close by every square;
+ * where its corners are alike, what lies between is taken from them, where they are not, it is asked as well, and in quarters. All of that at once after a cut, else a little in every picture.
+ */
 export class Underfoot {
   /** Height, kind (1.. as `kind` says, 0 none, -1 not known yet) and slope of every quarter, by its place in the world modulo WIDE. */
   readonly map = new Float32Array(WIDE * WIDE * 4);
   /** The square under the lens. */
   at: [number, number] = [1 << 29, 1 << 29];
   private g: Game; private kind: (surface: Surface, object: Object3D | null, x: number, y: number, z: number) => number; private known: (s: Surface) => boolean;
-  private is = new Int32Array(SIDE * SIDE * 2).fill(1 << 30); private seen = new Int32Array(SIDE * SIDE).fill(-1); private fine = new Int32Array(SIDE * SIDE).fill(-1);
-  private order: Int16Array; private next = 0; private then = 0; private turn = 0; private high = 1e9; private version = -1;
+  /** Of every square: where in the world it is, what is there, how it is known (0 not at all, 1 asked, 2 or 4 taken from a lattice of so many squares), and whether its quarters have been looked at. */
+  private is = new Int32Array(SIDE * SIDE * 2).fill(1 << 30); private own = new Float32Array(SIDE * SIDE * 4); private how = new Uint8Array(SIDE * SIDE); private edge = new Uint8Array(SIDE * SIDE);
+  private order: Int16Array; private high = 1e9; private version = -1; private count = 0;
+  /** How far each round has come: what is there, where it ends, and a second look at what may have changed. */
+  private next = 0; private then = 0; private again = 1e9; private quick = false; private more = false; private hurried = -9; private roof = false; private roofIn = 0; private swept = false;
   constructor(g: Game, known: (s: Surface) => boolean, kind: Underfoot['kind']) {
     this.g = g; this.known = known; this.kind = kind; const far = (i: number) => Math.hypot((i % SIDE) - SIDE / 2 + 0.5, Math.floor(i / SIDE) - SIDE / 2 + 0.5);
     const by = Array.from({ length: SIDE * SIDE }, (_, i) => i).filter((i) => far(i) * CELL < 10).sort((a, b) => far(a) - far(b)); this.order = new Int16Array(by.flatMap((i) => [(i % SIDE) - SIDE / 2, Math.floor(i / SIDE) - SIDE / 2]));
   }
-  /** The square that is number `i` from the lens outwards. */
-  private slot(i: number): [ix: number, iz: number, k: number] { const ix = this.at[0] + this.order[i * 2], iz = this.at[1] + this.order[i * 2 + 1]; return [ix, iz, wrap(iz, SIDE) * SIDE + wrap(ix, SIDE)]; }
   /** Goes along with the lens. True when something has been learned. */
   follow(eye: Vector3, cut: boolean): boolean {
-    const w = this.g.world as any, cx = Math.floor(eye.x / CELL), cz = Math.floor(eye.z / CELL), n = this.order.length / 2, { is, seen } = this; if (Math.abs(eye.y - this.high) > 1.1) { this.high = eye.y; this.version = -2; }
-    if (cx !== this.at[0] || cz !== this.at[1] || w.version !== this.version) { if (w.version !== this.version) this.turn++; this.at = [cx, cz]; this.version = w.version; this.next = this.then = 0; } if (this.then >= n) return false;
-    let left = cut ? 2600 : 40, news = false; for (; this.next < n && left > 0; this.next++) { const [ix, iz, k] = this.slot(this.next), mine = is[k * 2] === ix && is[k * 2 + 1] === iz; if (mine && seen[k] === this.turn) continue; is[k * 2] = ix; is[k * 2 + 1] = iz; seen[k] = this.turn; this.fine[k] = -1; this.learn(ix, iz); left--; news = true; }
-    if (this.next < n && news) for (let i = this.next; i < n; i++) { const [ix, iz, k] = this.slot(i); if (is[k * 2] !== ix || is[k * 2 + 1] !== iz) this.write(ix, iz, null); } // what lay there belongs to another place
-    if (this.next >= n || cut) { left = cut ? 700 : left; const upTo = Math.min(n, cut ? this.next : n); for (; this.then < upTo && left > 0; this.then++) { const [ix, iz, k] = this.slot(this.then); if (this.fine[k] === this.turn) continue; this.fine[k] = this.turn; if (this.border(ix, iz, k)) { for (let j = 0; j < 4; j++) this.quarter(ix, iz, j & 1, j >> 1); left -= 4; news = true; } } if (cut) this.then = 0; }
+    const w = this.g.world as any, cx = Math.floor(eye.x / CELL), cz = Math.floor(eye.z / CELL), n = this.order.length / 2, { how, edge, order } = this; let news = false;
+    if (Math.abs(eye.y - this.high) > 1.1) { this.high = eye.y; how.fill(0); this.next = this.then = 0; } // seen from another floor: until it has been asked, what was there stays
+    if (cx !== this.at[0] || cz !== this.at[1]) { this.at = [cx, cz]; this.next = this.then = 0; this.swept = false; }
+    if (w.version !== this.version) { const count = w.solids.length + w.flats.length; if (this.version !== -1) { if (count !== this.count && !this.quick && this.g.time - this.hurried > 4 && this.fertile()) { this.again = 0; this.quick = true; this.hurried = this.g.time; } else if (this.again < n) this.more = true; else { this.again = 0; this.quick = false; } } this.count = count; this.version = w.version; }
+    if (this.next >= n && this.then >= n && this.again >= n) return false;
+    // Under a roof hardly any of it can be seen: there it is learned at leisure.
+    if (--this.roofIn < 0) { this.roofIn = 30; this.roof = !!w.ray(from.set(eye.x, eye.y + 0.2, eye.z), UP, 9, NOBODY); } let left = cut ? 1e9 : (this.next < n ? HASTE : RATE) * (this.roof ? 0.35 : 1);
+    for (; this.next < n && left > 0; this.next++) {
+      const ix = cx + order[this.next * 2], iz = cz + order[this.next * 2 + 1], k = key(ix, iz), s = this.next < EXACT ? 1 : this.next < HALF ? 2 : 4; if (this.here(ix, iz, k) && how[k] && how[k] <= s) continue;
+      const bx = ix - wrap(ix, s), bz = iz - wrap(iz, s), b = key(bx, bz); let alike = s > 1 && this.inside(bx, bz);
+      for (let c = 0; c < 4 && alike; c++) { const jx = bx + (c & 1) * s, jz = bz + (c >> 1) * s, j = key(jx, jz); if (!this.inside(jx, jz)) continue; if (!this.here(jx, jz, j) || how[j] !== 1) { this.ask(jx, jz, j); left--; } if (c && !this.same(b, this.own, j * 4, (c & 1) * s, (c >> 1) * s)) alike = false; }
+      if (!alike) { if (this.here(ix, iz, k) && how[k] === 1) continue; this.ask(ix, iz, k); left--; } else if (ix !== bx || iz !== bz) { const o = b * 4, O = this.own, up = steep(O[o + 2], O[o + 3]); this.set(ix, iz, k, [O[o] - ((O[o + 2] * (ix - bx) + O[o + 3] * (iz - bz)) * CELL) / up, O[o + 1], O[o + 2], O[o + 3]], s); }
+      news = true;
+    }
+    if (this.next < n && !this.swept) for (let i = this.next; i < n; i++) { const ix = cx + order[i * 2], iz = cz + order[i * 2 + 1], k = key(ix, iz); if (this.is[k * 2] !== 1 << 30 && !this.here(ix, iz, k)) { this.is[k * 2] = 1 << 30; this.how[k] = 0; this.write(ix, iz, null); } } this.swept = true; // what lay there belongs to another place
+    if (this.next >= n) { if (cut) left = 700; for (const to = cut ? HALF : n; this.then < to && left > 0; this.then++) { const ix = cx + order[this.then * 2], iz = cz + order[this.then * 2 + 1], k = key(ix, iz); if (how[k] !== 1 || edge[k]) continue; edge[k] = 1; if (this.border(ix, iz)) { for (let j = 0; j < 4; j++) this.quarter(ix, iz, j & 1, j >> 1); left -= 4; news = true; } } }
+    if (this.next >= n && this.then >= n && !cut) { for (let r = this.quick ? QUICK : SLOW; this.again < n && r > 0; this.again++) { const ix = cx + order[this.again * 2], iz = cz + order[this.again * 2 + 1], k = key(ix, iz); if (how[k] !== 1) continue; r--; if (this.changed(ix, iz, k)) { news = true; this.next = this.then = 0; } } if (this.again >= n) { this.quick = false; if (this.more) { this.more = false; this.again = 0; } } }
     return news;
   }
+  /** Does anything lie on any of it? Not in a house: there things are added and taken away all the time, and none of that is worth a second look at once. */
+  private fertile(): boolean { for (let k = 0; k < SIDE * SIDE; k++) if (this.how[k] && this.own[k * 4 + 1] > 0) return true; return false; }
+  private here(ix: number, iz: number, k: number): boolean { return this.is[k * 2] === ix && this.is[k * 2 + 1] === iz; }
+  private inside(ix: number, iz: number): boolean { return Math.abs(ix - this.at[0]) < SIDE / 2 && Math.abs(iz - this.at[1]) < SIDE / 2; }
+  private set(ix: number, iz: number, k: number, s: readonly number[], how: number): void { this.is[k * 2] = ix; this.is[k * 2 + 1] = iz; this.own.set(s, k * 4); this.how[k] = how; this.edge[k] = 0; this.write(ix, iz, s); }
+  private ask(ix: number, iz: number, k: number): void { this.set(ix, iz, k, this.look((ix + 0.5) * CELL, (iz + 0.5) * CELL), 1); for (const [x, z] of ROUND) this.edge[key(ix + x, iz + z)] = 0; }
+  /** Does the ground of square `a` go on as it is, so many squares farther, in what `q` holds at `o`? */
+  private same(a: number, q: ArrayLike<number>, o: number, x: number, z: number): boolean { const O = this.own, i = a * 4; return O[i + 1] === q[o + 1] && (!O[i + 1] || Math.abs(q[o] - (O[i] - ((O[i + 2] * x + O[i + 3] * z) * CELL) / steep(O[i + 2], O[i + 3]))) < 0.035); }
+  /** Asks once more. If something else is there by now, everything round it that was taken from it is open again. */
+  private changed(ix: number, iz: number, k: number): boolean {
+    const s = this.look((ix + 0.5) * CELL, (iz + 0.5) * CELL); if (this.same(k, s, 0, 0, 0)) return false; this.set(ix, iz, k, s, 1);
+    for (let z = -4; z <= 4; z++) for (let x = -4; x <= 4; x++) { const j = key(ix + x, iz + z); if (this.how[j] > 1) this.how[j] = 0; this.edge[j] = 0; } return true;
+  }
   private quarter(ix: number, iz: number, a: number, b: number): void { const s = this.look((ix * 2 + a + 0.5) * FINE, (iz * 2 + b + 0.5) * FINE), o = (wrap(iz * 2 + b, WIDE) * WIDE + wrap(ix * 2 + a, WIDE)) * 4; this.map.set(s, o); }
-  private learn(ix: number, iz: number): void { this.write(ix, iz, this.look((ix + 0.5) * CELL, (iz + 0.5) * CELL)); }
   private write(ix: number, iz: number, s: readonly number[] | null): void {
-    for (let b = 0; b < 2; b++) for (let a = 0; a < 2; a++) { const o = (wrap(iz * 2 + b, WIDE) * WIDE + wrap(ix * 2 + a, WIDE)) * 4, M = this.map; if (!s) { M[o + 1] = -1; continue; } const up = Math.sqrt(Math.max(0.3, 1 - s[2] * s[2] - s[3] * s[3])); M[o] = s[0] - ((s[2] * (a - 0.5) + s[3] * (b - 0.5)) * FINE) / up; M[o + 1] = s[1]; M[o + 2] = s[2]; M[o + 3] = s[3]; }
+    for (let b = 0; b < 2; b++) for (let a = 0; a < 2; a++) { const o = (wrap(iz * 2 + b, WIDE) * WIDE + wrap(ix * 2 + a, WIDE)) * 4, M = this.map; if (!s) { M[o + 1] = -1; continue; } M[o] = s[0] - ((s[2] * (a - 0.5) + s[3] * (b - 0.5)) * FINE) / steep(s[2], s[3]); M[o + 1] = s[1]; M[o + 2] = s[2]; M[o + 3] = s[3]; }
   }
   /** Does another ground begin here, or a step? */
-  private border(ix: number, iz: number, k: number): boolean {
-    const M = this.map, at = (x: number, z: number) => (wrap(z * 2, WIDE) * WIDE + wrap(x * 2, WIDE)) * 4, o = at(ix, iz), up = Math.sqrt(Math.max(0.3, 1 - M[o + 2] ** 2 - M[o + 3] ** 2)); void k;
-    for (const [x, z] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const e = at(ix + x, iz + z); if (M[e + 1] < 0) continue; if (M[e + 1] !== M[o + 1]) return true; if (M[o + 1] > 0 && Math.abs(M[e] - (M[o] - ((M[o + 2] * x + M[o + 3] * z) * CELL) / up)) > 0.035) return true; } return false;
-  }
+  private border(ix: number, iz: number): boolean { const k = key(ix, iz); for (const [x, z] of ROUND) { const j = key(ix + x, iz + z); if (this.here(ix + x, iz + z, j) && this.how[j] && !this.same(k, this.own, j * 4, x, z)) return true; } return false; }
   private readonly out: [number, number, number, number] = [0, 0, 0, 0];
   /** What is there: the highest thing below the lens, and on it a sheet that a game has laid there without making it solid. */
   private look(x: number, z: number): readonly number[] {

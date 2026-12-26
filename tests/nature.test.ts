@@ -33,6 +33,11 @@ test('noise is steady, smooth and stays in range', () => {
   for (let i = 0; i < 4000; i++) { const x = i * 0.037 - 60, v = noise2(x, x * 0.7); lo = Math.min(lo, v); hi = Math.max(hi, v); step = Math.max(step, Math.abs(noise2(x + 0.001, x * 0.7) - v)); assert.ok(Math.abs(fbm2(x, 3, 5)) <= 1); }
   assert.ok(lo >= -1 && hi <= 1 && hi - lo > 1.4); assert.ok(step < 0.01, `jumps by ${step}`);
 });
+test('one height by itself is the very number that the whole land has there: on trails, at a ford, in a clearing, beside a yard', () => {
+  const owner = new THREE.Group(), claims = [{ owner, y: 0.4, country: null, verge: true, level: (x: number) => 0.4 + 0.01 * x, out: (x: number, z: number) => Math.min(99, Math.abs(z - 34 + x * 0.2) - 3.5) }, { owner: new THREE.Group(), y: 1, country: (x: number, z: number) => 1 + 0.02 * x + 0.01 * z, out: (x: number, z: number) => Math.hypot(Math.max(0, Math.abs(x + 40) - 12), Math.max(0, Math.abs(z + 30) - 9)) }] as any[];
+  const make = (beside: boolean) => wood({ cells: 256, at: [12, -7], trails: [{ points: wander([[-60, -40], [0, 0], [50, 60]], 3), width: 1.15 }, { points: wander([[-50, 50], [2, -3], [70, -60]], 9), width: 2 }], streams: [{ points: wander([[-70, 10], [0, 12], [75, -5]], 4, 2), width: 2.1 }], clearings: [{ at: [10, -12], radius: 9 }], ...(beside && { beside: { claims: () => claims, owner: new THREE.Group(), half: 60 } }) });
+  for (const beside of [false, true]) { const all = make(beside), r = new Random(4), at: [number, number][] = [[12, -7], [0, 0], [10, -12], [0, 12], [2, -3], [-67.9, -86.9], [200, 0], ...Array.from({ length: 40 }, () => [r.range(-66, 90), r.range(-85, 70)] as [number, number])]; for (const [x, z] of at) { const one = make(beside); assert.equal(one.peek(x, z), all.y(x, z), `${x}, ${z}`); assert.equal(one.y(x, z), all.y(x, z)); } }
+});
 test('ground answers rays and feet the same as its own height', () => {
   const g = wood(), s = new HeightSolid(g), r = new Random(9), out: any = {};
   for (let i = 0; i < 1500; i++) {

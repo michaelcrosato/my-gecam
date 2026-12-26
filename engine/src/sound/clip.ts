@@ -1,4 +1,5 @@
 import { Assets, type LibraryItem } from '../core/assets.ts';
+import { type Measured, tape, tapeAside } from './links.ts';
 
 /** What the index knows about a recording. */
 export interface SoundInfo {
@@ -37,30 +38,25 @@ export class Clip {
   readonly loud: Float32Array;
   readonly top: number;
   readonly mean: number;
-  constructor(id: string, info: SoundInfo, x: Float32Array, rate: number, keep = false) {
-    this.id = id; this.info = info; this.rate = rate; this.seconds = x.length / rate; this.keep = keep;
-    const s = new Int16Array(x.length + 8), n = rate / STEPS, e = new Float32Array(Math.max(1, Math.ceil(x.length / n)));
-    let k = 0, next = n, sum = 0, c = 0, top = 1e-6, low = 0, all = 0; const deep = 1 - Math.exp((-2 * Math.PI * 500) / rate);
-    for (let i = 0; i < x.length; i++) {
-      const v = x[i]; s[i + 4] = v > 1 ? 32767 : v < -1 ? -32768 : v * 32767; low += (v - low) * deep; sum += (v - low) ** 2; c++;
-      if (i + 1 >= next || i + 1 === x.length) { if (k < e.length) { e[k] = Math.sqrt(sum / c); if (e[k] > top) top = e[k]; all += sum; } k++; next += n; sum = c = 0; }
-    }
-    this.samples = s; this.loud = e; this.top = top; this.mean = Math.sqrt(all / Math.max(1, x.length));
+  constructor(id: string, info: SoundInfo, x: Float32Array | Measured, rate: number, keep = false) {
+    const m = x instanceof Float32Array ? tape.measure(x, rate, STEPS) : x; this.id = id; this.info = info; this.rate = rate; this.seconds = (m.samples.length - 8) / rate; this.keep = keep; this.samples = m.samples; this.loud = m.loud; this.top = m.top; this.mean = m.mean;
   }
   /** The samples as numbers from -1 to 1. */
-  wave(): Float32Array | null { const s = this.samples; if (!s) return null; const x = new Float32Array(s.length - 8); for (let i = 0; i < x.length; i++) x[i] = s[i + 4] / 32768; return x; }
+  wave(): Float32Array | null { return this.samples && tape.wave(this.samples); }
   at(seconds: number): number { const k = Math.floor(seconds * STEPS); return k >= 0 && k < this.loud.length ? this.loud[k] : 0; }
 }
 
 const decks = new Map<number, OfflineAudioContext>();
 /** Unpacks a compressed file at the rate asked for. Works before the first click: nothing is played. */
-export async function decode(bytes: Uint8Array<ArrayBuffer>, rate: number): Promise<Float32Array> {
+export async function decode(bytes: Uint8Array<ArrayBuffer>, rate: number): Promise<Float32Array<ArrayBuffer>> {
   let c = decks.get(rate); if (!c) decks.set(rate, (c = new OfflineAudioContext(1, 1, rate)));
   const b = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), a = await c.decodeAudioData(b);
-  return a.getChannelData(0);
+  return a.getChannelData(0) as Float32Array<ArrayBuffer>;
 }
+/** How loud it is from moment to moment, worked out by a helper if there is one. */
+export const measured = (x: Float32Array, rate: number): Promise<Measured> => tapeAside('measure', x.length, () => [[x, rate, STEPS]]).result;
 /** Above 16 kHz there is nothing on any of the tapes. */
 export const RATE = 32000;
-const load = (keep: boolean) => async (item: LibraryItem, get: (f: string) => Promise<Uint8Array<ArrayBuffer>>): Promise<Clip> => new Clip(item.id, item.data as SoundInfo, await decode(await get('audio'), RATE), RATE, keep);
+const load = (keep: boolean) => async (item: LibraryItem, get: (f: string) => Promise<Uint8Array<ArrayBuffer>>): Promise<Clip> => new Clip(item.id, item.data as SoundInfo, await measured(await decode(await get('audio'), RATE), RATE), RATE, keep);
 Assets.loader('sound', load(false));
 Assets.loader('music', load(true));

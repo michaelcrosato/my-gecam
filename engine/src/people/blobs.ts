@@ -1,5 +1,5 @@
-import { Matrix4 } from 'three/webgpu';
-import { type Cloud, PART, PULL, STEPS, WORDS } from '../render/blobs.ts';
+import { atOnce } from '../core/aside.ts';
+import { type Cloud, PART, PULL, STEPS, WORDS } from '../render/blob.ts';
 import { type BlobColumns, type BlobFile, type BlobInfo, half, inOrder, readBlobFile } from './blobs-file.ts';
 import { coarser } from './levels.ts';
 import { BELOW, J, N, PARENT } from './rig.ts';
@@ -25,17 +25,21 @@ const linear = (c: number): number => (c /= 255) <= 0.04045 ? c / 12.92 : ((c + 
 
 /** Reads somebody from a .blobs file and makes the coarser levels: 4 and 16 neighbours joined into one. */
 export async function readBlobs(bytes: Uint8Array<ArrayBuffer>, id: string): Promise<BlobBody> { return blobBody(await readBlobFile(bytes, id), id); }
-export function blobBody(f: BlobFile, id: string): BlobBody {
-  const at = places(f), fine = inOrder(f.blobs), loose = hangs(fine, at), joined = coarser(fine, 4), levels = [fine, joined, coarser(fine, 16)], pulled = stretch(joined, 0.032), inverse = new Float32Array(N * 16), m = new Matrix4(); for (let i = 0; i < N; i++) m.makeTranslation(-at[i * 3], -at[i * 3 + 1], -at[i * 3 + 2]).toArray(inverse, i * 16);
+export const blobBody = (f: BlobFile, id: string): BlobBody => atOnce(bodyOf(f, id));
+/** The same with a stop between its parts, for whoever has other things to do as well. */
+export function* bodyOf(f: BlobFile, id: string): Generator<undefined, BlobBody, void> {
+  const at = places(f), fine = inOrder(f.blobs), loose = hangs(fine, at), joined = coarser(fine, 4); yield; const levels = [fine, joined, coarser(fine, 16)]; yield; const pulled = stretch(joined, 0.032); yield; const inverse = new Float32Array(N * 16); for (let i = 0; i < N; i++) inverse.set([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -at[i * 3], -at[i * 3 + 1], -at[i * 3 + 2], 1], i * 16);
   const box = [1e9, 1e9, 1e9, -1e9, -1e9, -1e9]; for (const l of levels) for (let i = 0; i < l.n * 3; i++) { const k = i % 3; box[k] = Math.min(box[k], l.place[i] - 1e-3); box[k + 3] = Math.max(box[k + 3], l.place[i] + 1e-3); }
-  const words = new Uint32Array(levels.reduce((s, l) => s + l.n, 0) * WORDS), sum = [0, 0, 0].map(() => [0, 0, 0, 0]); let o = 0; levels.forEach((l, i) => pack(l, words.subarray(o, (o += l.n * WORDS)), box, at, loose, i ? (i > 1 ? stretch(l, 0.06) : pulled) : handDown(pulled, joined.from, l.n), i ? null : sum));
+  const words = new Uint32Array(levels.reduce((s, l) => s + l.n, 0) * WORDS), sum = [0, 0, 0].map(() => [0, 0, 0, 0]); let o = 0; for (const [i, l] of levels.entries()) { pack(l, words.subarray(o, (o += l.n * WORDS)), box, at, loose, i ? (i > 1 ? stretch(l, 0.06) : pulled) : handDown(pulled, joined.from, l.n), i ? null : sum); yield; }
   return { cloud: { id, n: levels.map((l) => l.n), box, words, joints: ALL }, rest: Float32Array.from(f.rest), at, inverse, hip: f.hip, height: f.height, sex: f.sex, skin: f.skin, loose, mean: sum.map((s) => (s[3] > 2000 ? [s[0] / s[3], s[1] / s[3], s[2] / s[3]] : null)) };
 }
 
 /** Places of all joints with the arms held out. */
 function places(h: Pick<BlobInfo, 'rest' | 'hip'>): Float32Array { const at = new Float32Array(N * 3), r = h.rest; for (let i = 0; i < N; i++) for (let k = 0; k < 3; k++) at[i * 3 + k] = i ? at[PARENT[i] * 3 + k] + r[i * 3 + k] : r[k]; if (!r[0] && !r[1] && !r[2]) for (let i = 0; i < N; i++) at[i * 3 + 1] += h.hip; return at; }
-/** Is there hair a hand's width below the head's joint? */
-function hangs(b: BlobColumns, at: Float32Array): boolean { const low = at[J.head * 3 + 1] - 0.12; for (let i = 0; i < b.n; i++) if (b.part[i] === PART.hair && b.alpha[i] > 90 && b.place[i * 3 + 1] < low) return true; return false; }
+/** What lies under the chin is a collar or a shadow on the throat, whatever the file calls it: hair hangs beside the neck and behind it. */
+const throat = (b: BlobColumns, i: number, at: Float32Array): boolean => Math.abs(b.place[i * 3] - at[J.head * 3]) < 0.06 && b.place[i * 3 + 2] > at[J.head * 3 + 2] + 0.04;
+/** Is there hair a hand's width below the head's joint? A few stray blobs are none. */
+function hangs(b: BlobColumns, at: Float32Array): boolean { const low = at[J.head * 3 + 1] - 0.12; let n = 0; for (let i = 0; i < b.n; i++) if (b.part[i] === PART.hair && b.alpha[i] > 90 && b.place[i * 3 + 1] < low && !throat(b, i, at)) n++; return n > b.n / 500; }
 
 const TRUNK = new Set([J.chest, J.upperChest, J.leftShoulder, J.rightShoulder, J.leftUpperArm, J.rightUpperArm, J.leftLowerArm, J.rightLowerArm]), SHIN = new Set([J.leftLowerLeg, J.rightLowerLeg, J.leftFoot, J.rightFoot]), HEAD = new Set([J.head, ...BELOW[J.head]]);
 /** Which garment every blob of cloth belongs to: 1 the top, 2 the trousers. Chest and shins are plain; what lies between goes to whom its colour and its height speak for. */
@@ -68,7 +72,7 @@ function pack(b: BlobColumns, W: Uint32Array, box: number[], at: Float32Array, l
   for (let i = 0; i < b.n; i++) {
     const o = i * WORDS, p = b.part[i], code = p === PART.shoes ? 3 : p === PART.clothes ? worn[i] : 0; let head = p >= PART.face && p <= PART.lid ? 255 : 0; for (let k = 0; k < 4; k++) { js[k] = b.joint[i * 4 + k]; ws[k] = b.weight[i * 4 + k]; if (HEAD.has(js[k])) head += ws[k]; }
     // The lower part of long hair goes to the joint that swings.
-    if (loose && p === PART.hair) { const u = Math.min(1, Math.max(0, (top - 0.01 - b.place[i * 3 + 1]) / 0.2)), w = Math.round(255 * u * u * (3 - 2 * u)); if (w) { const k = ws.indexOf(Math.min(...ws)), rest = 255 - ws[k] || 1; let left = 255 - w; for (let c = 0; c < 4; c++) if (c !== k) { ws[c] = Math.min(left, Math.round((ws[c] / rest) * (255 - w))); left -= ws[c]; } js[k] = TIP; ws[k] = w + left; } }
+    if (loose && p === PART.hair && !throat(b, i, at)) { const u = Math.min(1, Math.max(0, (top - 0.01 - b.place[i * 3 + 1]) / 0.2)), w = Math.round(255 * u * u * (3 - 2 * u)); if (w) { const k = ws.indexOf(Math.min(...ws)), rest = 255 - ws[k] || 1; let left = 255 - w; for (let c = 0; c < 4; c++) if (c !== k) { ws[c] = Math.min(left, Math.round((ws[c] / rest) * (255 - w))); left -= ws[c]; } js[k] = TIP; ws[k] = w + left; } }
     // Loose cloth hangs on its two strongest joints as they are, and as they were.
     if (hangs[i] > 0.01) { let p1 = 0; for (let c = 1; c < 4; c++) if (ws[c] > ws[p1]) p1 = c; let p2 = p1 ? 0 : 1; for (let c = 0; c < 4; c++) if (c !== p1 && ws[c] > ws[p2]) p2 = c; const a = js[p1], c = js[p2], both = ws[p1] + ws[p2] || 1, w = Math.round((ws[p1] / both) * 255), la = lateOf.get(a), lc = lateOf.get(c), k = hangs[i]; js[0] = a; js[1] = c; js[2] = la ?? a; js[3] = lc ?? c; ws[2] = Math.round(w * k); ws[3] = Math.round((255 - w) * k); ws[0] = w - ws[2]; ws[1] = 255 - w - ws[3]; }
     // First comes the joint whose share of the skin changes here, with where it was if that counts; then the others.

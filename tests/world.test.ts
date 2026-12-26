@@ -63,6 +63,13 @@ test('paths go round walls and through doors, and end nearby when shut out', () 
 test('whoever starts inside something low neither sinks nor falls out of the world', () => {
   for (const high of [0.25, 0.45, 0.6, 0.85, 1.2]) { const w = make(); floor(w); w.add(box(0, high / 2, 0, 1.4, high, 1.4)); const b = { position: V(0.1, 0, 0.15), velocity: V(0, 0, 0), radius: 0.27, height: 1.78 }; stroll(w, b, 0, 0, 3); assert.ok(b.position.y > -0.02, `${high} m high: he is at ${b.position.y.toFixed(2)}`); }
 });
+test('where a box is free no ray meets anything, and searches rely on it: over open ground they ask few rays', () => {
+  const w = make(); floor(w); let k = 7, rays = 0, free = 0; const rnd = () => (k = (Math.imul(k, 1103515245) + 12345) & 0x7fffffff) / 0x80000000, R = (a: number, b: number) => a + (b - a) * rnd();
+  for (let i = 0; i < 40; i++) { const m = box(R(-9, 9), R(0, 2), R(-9, 9), R(0.05, 3), R(0.05, 2), R(0.05, 1)); m.rotation.set(R(-0.4, 0.4), R(0, 6.28), R(-0.4, 0.4)); if (i % 5 === 0) m.scale.set(R(0.4, 2), -1, R(0.4, 2)); w.add(m, { moves: i % 7 === 0 }); }
+  for (let i = 0; i < 3000; i++) { const x = R(-10, 10), y = R(-0.3, 2.5), z = R(-10, 10), a = R(0.1, 1.5), b = R(0.1, 1.2), c = R(0.1, 1.5); if (!w.free(x, y, z, x + a, y + b, z + c)) continue; free++; for (let n = 0; n < 12; n++) assert.ok(w.sees(V(R(x, x + a), R(y, y + b), R(z, z + c)), V(R(x, x + a), R(y, y + b), R(z, z + c)))); }
+  assert.ok(free > 500 && free < 2700, `${free} of 3000 boxes are free`); assert.ok(!w.free(-0.1, -0.1, 20, 0.1, 0.1, 20.2) && w.free(-0.1, 0.01, 20, 0.1, 3, 20.2), 'the floor is not free, the air over it is');
+  const open = make(); floor(open); const sees = open.sees.bind(open); open.sees = (...a) => { rays++; return sees(...a); }; open.add(box(0, 1.5, 0, 12, 3, 0.2)); assert.ok(open.path(V(0, 0, 9), V(0, 0, -9)).length >= 2); assert.ok(rays < 2000, `${rays} rays for one way round a wall, not some 20000`);
+});
 test('a goal nobody can reach is given up quickly', () => {
   const w = make(); floor(w); for (const [x, z, a, d] of [[10, 8.5, 3.2, 0.2], [10, 11.5, 3.2, 0.2], [8.5, 10, 0.2, 3.2], [11.5, 10, 0.2, 3.2]]) w.add(box(x, 1.25, z, a, 2.5, d)); w.add(box(-12, 0.5, -12, 3, 1, 3));
   for (const to of [V(10, 0, 10), V(-12, 0, -12)]) { const t = performance.now(), way = w.path(V(-20, 0, 18), to), ms = performance.now() - t; assert.ok(ms < 400 * slower(), `${ms.toFixed(0)} ms`); assert.ok(way.length > 0 && way.at(-1)!.distanceTo(to) < 3.5, 'and ends as near as one can get'); }

@@ -82,11 +82,11 @@ async function grab(s) {
 export async function keys(c) {
   const dir = c.gameDir(), text = c.rest.slice(1).join(' '), file = path.join(c.outDir(dir), 'keys.json'), on = !!c.flags.on, was = on && fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : null;
   if (on && !was) c.oops('there is nothing to go on from yet', 'start without --on: ./gecam keys games/<name> "W 2, wait 1"');
-  const seed = was?.seed ?? c.num('seed', 1), after = was?.after ?? c.num('after', 0), set = was?.set ?? c.flags.set, together = was?.together ?? c.flags.together; if (was?.set) c.flags.set = was.set; if (was?.together) c.flags.together = was.together;
+  const seed = was?.seed ?? c.num('seed', 1), after = was?.after ?? c.num('after', 0), set = was?.set ?? c.flags.set, together = was?.together ?? c.flags.together; for (const k of ['set', 'tune', 'choose', 'together']) if (was?.[k]) c.flags[k] = was[k];
   const s = await c.stage(dir, { keys: true }), eye = s.browser.gpu.hardware ? 1.5 : 0.35; // so many seconds of pictures before the one that is kept: the camera has to get used to what it sees, and without a graphics card each of them takes long
   try {
     // The autopilot plays the beginning, if somebody wants to try a later scene; then it takes its hands off.
-    const challenge = was?.challenge ?? c.flags.challenge; await s.call('begin', after > 0, seed, false, challenge ? { challenge: String(challenge) } : null); const rows = await table(s);
+    const challenge = was?.challenge ?? c.flags.challenge; if (challenge && c.flags.choose !== undefined) c.oops('--choose does nothing in a challenge', 'there everybody has the usual game: leave --choose out, or play the game itself'); await s.call('begin', after > 0, seed, false, challenge ? { challenge: String(challenge) } : null); const rows = await table(s);
     if (!text) { console.log(`Keys here: ${say(rows)}\nPlay: ./gecam keys ${c.rel(dir)} "W 2, look 40, F, click, wait 1"   (key or action and seconds; look: degrees right, then up). It prints what happened and shows a picture for each step. Menus work as for a player: Esc, Enter, arrows, "click Restart".\n--on goes on from where the last call stopped, --after 40 lets the autopilot play the first 40 seconds.`); return; }
     const old = was ? parse(was.steps, rows, c.oops) : [], now = parse(text, rows, c.oops), all = [...old, ...now], list = [], lines = []; if (all.length > 400) c.oops(`${all.length} steps are too many for one run`, 'begin again without --on, from later: --after <seconds>');
     if (after) { await s.call('advance', after, now.length && !old.length ? Math.min(eye, 1.2) : 0); await s.page.eval(() => { const x = gecam.session; x.bot = null; x.input.bot.clear(); }); }
@@ -109,7 +109,7 @@ export async function keys(c) {
       if (st.run !== before.run) lines.push('            a new run'); for (const [t, w] of st.journal.slice(seen)) lines.push(`       ${typeof t === 'number' ? `${t.toFixed(1).padStart(6)} s` : String(t).padStart(8)}  ${w}`); seen = st.journal.length;
       list.push({ png: await picture(s), label: String(n) });
     }
-    fs.writeFileSync(file, JSON.stringify({ seed, after, set, challenge, together, steps: all.map((a) => a.step).join(', ') }));
+    fs.writeFileSync(file, JSON.stringify({ seed, after, set, tune: c.flags.tune, choose: c.flags.choose, challenge, together, steps: all.map((a) => a.step).join(', ') }));
     const shown = list.slice(-24), f = path.resolve(c.flags.out ?? path.join(c.outDir(dir), 'keys.png')), { sheet } = await import('./sheet.mjs'); if (shown.length) fs.writeFileSync(f, shown.length === 1 ? shown[0].png : sheet(shown, shown.length > 4 ? 3 : 2, shown.length > 9 ? 480 : 640, s.size));
     console.log(lines.join('\n')); if (st.over) console.log(`The run is over: ${st.over.won ? 'won' : 'lost'}${st.over.title ? `, "${st.over.title}"` : ''}${st.over.lines?.length ? ` (${st.over.lines.join(' | ')})` : ''}`);
     const more = st.over ? (st.menu ? '--on "Enter"' : '--on "wait 2, Enter"') : '--on "..."'; console.log(`${st.goal && !st.over ? `Goal: ${st.goal}. ` : ''}Go on from here: ./gecam keys ${c.rel(dir)} ${more}`);

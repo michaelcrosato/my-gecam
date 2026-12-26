@@ -1,7 +1,7 @@
 import { Assets, type LibraryItem } from '../core/assets.ts';
 import { type Asked, keyOf, type Manner, type RoomId } from './cast.ts';
-import { Clip, decode } from './clip.ts';
-import { inRoom, type Link, type LinkId, LINKS, throughLink } from './links.ts';
+import { Clip, decode, measured, STEPS } from './clip.ts';
+import { type LinkId, type Measured, tape, tapeAside, wayOf } from './links.ts';
 
 /** Id of the item that holds a game's own rendered lines (games/<name>/voices). */
 export const LINES = 'lines';
@@ -11,15 +11,18 @@ interface Entry { voice: string; how: Manner; text: string; radio?: LinkId | Roo
 
 Assets.loader('lines', async (item: LibraryItem, get) => {
   const out = new Map<string, Clip>(), all = (item.data ?? {}) as Record<string, Entry>;
-  await Promise.all(Object.keys(item.files).map(async (key) => { const c = new Clip(`line ${key}`, { spl: 63, pa: 0.1 }, await decode(await get(key), RATE), RATE, true), r = all[key]?.radio; out.set(key, c); if (r) through(c, r); }));
+  await Promise.all(Object.keys(item.files).map(async (key) => { const c = new Clip(`line ${key}`, { spl: 63, pa: 0.1 }, await measured(await decode(await get(key), RATE), RATE), RATE, true), r = all[key]?.radio; out.set(key, c);
+    if (r) { const [how, signal] = wayOf(r); keep(c, r, await tapeAside('sent', c.samples!.length * 8, () => [[c.samples!, c.rate, how, signal, c.num, STEPS]]).result); } // a radio is worked out once, and here nobody waits for it
+  }));
   return out;
 });
 const radios = new Map<string, Clip>();
 /** The same recording as a radio, a telephone or a loudspeaker gives it, or as it was spoken in a commentary booth. Made once and kept as long as the page lives. */
 export function through(c: Clip, link: LinkId | RoomId): Clip {
-  const key = `${link}:${c.num}`, have = radios.get(key); if (have) return have; const x = c.wave(); if (!x) return c;
-  const r = new Clip(`${c.id} (${link})`, { ...c.info, takes: undefined }, link === 'booth' || link === 'studio' ? inRoom(x, c.rate, link, c.num) : throughLink(x, c.rate, link, (LINKS[link] as Link).signal ?? 0.86, c.num), c.rate, true); radios.set(key, r); return r;
+  const have = radios.get(`${link}:${c.num}`); if (have) return have; if (!c.samples) return c;
+  const [how, signal] = wayOf(link); return keep(c, link, tape.sent(c.samples, c.rate, how, signal, c.num, STEPS));
 }
+function keep(c: Clip, link: LinkId | RoomId, m: Measured): Clip { const r = new Clip(`${c.id} (${link})`, { ...c.info, takes: undefined }, m, c.rate, true); radios.set(`${link}:${c.num}`, r); return r; }
 
 /** Finds the recording of a spoken line. */
 export class Lines {

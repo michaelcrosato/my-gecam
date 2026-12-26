@@ -16,8 +16,8 @@ import { mic } from './mic.ts';
 import { checkActions, Hud, type Whose } from './hud.ts';
 import { dryPen, type Ink, type Paint, romText, romWide, WHITE } from './lettering.ts';
 import { paintBug, paintReading, READING_PITCH } from './network.ts';
-import { KINDS, type PaperKind, sheetsOf, sheetTime } from './paper.ts';
-import { Reader } from './reader.ts';
+import { KINDS, type PaperKind, sharedOut, sheetsOf } from './paper.ts';
+import { Reader, readingTime } from './reader.ts';
 import { AIR, keyOf, meets, type Rect, Room } from './room.ts';
 import { Sheet, type Whole } from './sheet.ts';
 import { type Insets, Space } from './space.ts';
@@ -209,11 +209,12 @@ export class Ui implements UiPart {
     if (![text, v.title, v.by].some(some) && !v.draw) return { done: true };
     if (this.hud.asking || this.robot) fail('ui.note', 'a question is still open', 'wait for the answer first: const pick = g.ui.ask(...); yield pick; then show the sheet.');
     const written = (text: string, title: string, by: string) => sheetsOf(text, { kind: v.kind, title, by, hand: v.hand ?? KINDS[v.kind].hands, draw: v.draw ?? null }), title = v.title.trim(), by = v.by.trim(), said = [show('note', text), show('note_title', title), show('who', by)] as const; let pages = written(text, title, by);
-    if (said[0] !== text || said[1] !== title || said[2] !== by) { const time = pages.reduce((n, p) => n + sheetTime(p), 0), more = written(...said); pages = more.map((p) => ({ ...p, time: time / more.length })); } // other words, and a robot is through with them in the same time
+    if (said[0] !== text || said[1] !== title || said[2] !== by) { const more = written(...said), times = sharedOut(pages.map((p) => readingTime(p, this.g.demo)), more.length); pages = more.map((p, i) => ({ ...p, time: times[i] })); } // other words, and a robot is through with them in the same time
     if (pages.length > 6) this.g.log(`ui.note takes ${pages.length} sheets; more than three are rarely read to the end`);
     this.g.log(`reads: ${[v.title, text, v.by].filter((t) => t.trim()).join(' / ').replace(/\s+/g, ' ') || 'a drawing'}`);
     if (this.hud.sign || this.g.over) return { done: true }; // behind a title or the results nobody reads
-    return this.rest(this.reader.show(pages, v.pause));
+    const { round, challenge } = this.g as unknown as { round: unknown; challenge: string | null }; // where a clock is running, time waits for nobody who reads: or whoever holds up his notes would outlast everything
+    return this.rest(this.reader.show(pages, v.pause && !round && challenge === null));
   }
 
   /** Who the enemies are, for players without a trigger: thumbs aim at them more easily, and the gun fires by itself while one is in the sights. */
@@ -414,7 +415,7 @@ export class Ui implements UiPart {
   private feet: number | null = null;
 
   /** Who writes what the player is told, and round whom. */
-  private writer(c: Ink): Writer { return { c, fill: this.white, style: this.look.style, large: this.hud.captions === 'large', cockpit: this.cockpit, him: this.hud.inside ? this.bodies() : [] }; }
+  private writer(c: Ink): Writer { return { c, fill: this.white, style: this.look.style, large: this.hud.captions === 'large', cockpit: this.cockpit, him: this.hud.inside ? [...this.bodies(), ...(this.marks?.taken(this.on) ?? [])] : [] }; }
   /** White as this machine's tape shows it: a poor one gives it a shimmer. */
   private get white(): Paint { const { tape } = this.g.engine.view.model, poor = tape ? Math.min(1, Math.max(0, (2.6 - tape.luma) / 0.75)) : 0; return poor > 0.05 ? { shimmer: poor } : WHITE; }
   /** Where people are in the picture whom it shows large enough to be what it is about. The one who carries the camera is too near to be one of them, and nobody behind a wall is. */

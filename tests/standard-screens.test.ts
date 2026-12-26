@@ -10,15 +10,17 @@ const open = pagesOf(path.join(import.meta.dirname, 'labs/ui'), { reel: 'no' }, 
 /** The controller of a PlayStation 5, as Chrome names it. */
 const dualSense = async (h: { eval(f: () => unknown): Promise<unknown>; beat(n?: number): Promise<void> }): Promise<void> => { await h.eval(() => (globalThis as any).__gc.pad.connect(0, 'DualSense Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 0ce6)')); await h.beat(3); };
 
+/** Remembers every run from now on: only weakly, and only the runs, for whatever still holds a finished one holds its whole world with it. */
+const watched = (h: Watched): Promise<unknown> => h.eval(() => { const g = globalThis as any, s = g.__gecamSession, begin = s.begin.bind(s); g.__runs = [new WeakRef(s.run)]; s.begin = async (...a: unknown[]) => { await begin(...a); g.__runs.push(new WeakRef(s.run)); }; });
+/** How many there have been, and how many are still in memory once everything that nobody needs has been collected. */
+const alive = async (h: Watched): Promise<unknown> => { for (let i = 0; i < 3; i++) { await h.p.send('HeapProfiler.collectGarbage', {}, 120000); await h.beat(); } return h.eval(() => { const all = (globalThis as any).__runs as WeakRef<object>[]; return { runs: all.length, alive: all.filter((r) => r.deref()).length }; }); };
+const restart = async (h: Watched): Promise<void> => { await h.eval(() => void (globalThis as any).__gecamSession.screens.go(false)); await h.until('play'); await h.beat(6); };
+type Watched = Awaited<ReturnType<typeof open>>;
+
 describe('what every game has', { timeout: 1800000 }, () => {
-  test('five restarts leave one run in memory', async () => {
-    const h = await open(), page = h.p as any;
-    // Only weak references, and only to runs: whatever still holds a finished one holds its whole world with it.
-    await h.eval(() => { const g = globalThis as any, s = g.__gecamSession, begin = s.begin.bind(s); g.__runs = [new WeakRef(s.run)]; s.begin = async (...a: unknown[]) => { await begin(...a); g.__runs.push(new WeakRef(s.run)); }; });
-    const alive = async () => { for (let i = 0; i < 3; i++) { await page.send('HeapProfiler.collectGarbage', {}, 120000); await h.beat(); } return h.eval(() => { const all = (globalThis as any).__runs as WeakRef<object>[]; return { runs: all.length, alive: all.filter((r) => r.deref()).length }; }); };
-    await h.key('Enter'); await h.until('play'); await h.beat(6);
-    for (let n = 1; n <= 5; n++) { await h.eval(() => void (globalThis as any).__gecamSession.screens.go(false)); await h.until('play'); await h.beat(6); }
-    await h.becomes(alive, { runs: 7, alive: 1 }, 'finished runs stay in memory'); await h.close();
+  test('five restarts leave one run in memory, and so does going back to the title five times', async () => {
+    const h = await open(); await watched(h); await h.key('Enter'); await h.until('play'); await h.beat(6); for (let n = 1; n <= 5; n++) await restart(h); await h.becomes(() => alive(h), { runs: 7, alive: 1 }, 'finished runs stay in memory');
+    for (let n = 1; n <= 5; n++) { await h.toTitle(); await h.beat(6); await h.key('Enter'); await h.until('play'); await h.beat(6); } await h.becomes(() => alive(h), { runs: 17, alive: 1 }, 'what was played before the title came back stays in memory'); await h.close();
   });
   test('52in1 can silence the whole game between two rounds, and gives it its sound back', async () => {
     const h = await open('tv', { hush: 'yes' }), states = () => h.eval(() => (globalThis as any).__contexts.map((c: AudioContext) => c.state)), hush = (on: boolean) => h.eval((on: boolean) => (globalThis as any).__hush(on), on);
@@ -178,9 +180,21 @@ describe('what every game has', { timeout: 1800000 }, () => {
     await h.key('Enter'); await h.until('play'); await h.ahead(4); await S("s.run.checkpoint('The stairs', { n: 2 })"); await again(); assert.equal(await offer(), 'Go on from the stairs'); await h.key('ArrowDown'); assert.equal(await h.focus(), 'on'); await h.key('ArrowDown'); assert.equal(await h.focus(), 'how'); await h.key('ArrowUp'); await h.becomes(h.focus, 'on'); await h.key('Enter'); await h.until('play'); assert.deepEqual(await S('[s.run.from, s.run.seed, s.checkpoint.name]'), [{ n: 2 }, 1, 'The stairs']); await h.ahead(2);
     await h.key('Escape'); await h.until('pause'); assert.equal(await h.eval(() => document.querySelector('.pause [data-id=from] .menu-label')!.textContent), 'From the stairs'); await again(); assert.equal(await offer(), 'Go on from the stairs', 'as often as he likes');
     // A version of the game that cannot build this place any more: it is tried once.
-    await h.eval(() => { const s = (globalThis as any).__gecamSession, build = s.spec.build; s.spec.build = (g: any) => { if (g.from) throw new Error('no such stairs'); return build(g); }; }); assert.equal(await h.eval(async () => { const { main } = (globalThis as any).__gecamSession.screens; main.model.focus('on'); main.select(); for (let i = 0; i < 100 && !document.querySelector('.tube p'); i++) await new Promise((r) => setTimeout(r, 50)); return !!document.querySelector('.tube p'); }), true, 'nobody says that it has failed'); h.p.errors.length = 0; await again(); assert.equal(await offer(), null, 'what has failed is not offered again'); h.p.errors.length = 0;
+    await h.eval(() => { const s = (globalThis as any).__gecamSession, build = s.spec.build; s.spec.build = (g: any) => { if (g.from) throw new Error('no such stairs'); return build(g); }; }); assert.equal(await h.eval(async () => { const g = globalThis as any, { main } = g.__gecamSession.screens; let said = ''; g.gcPack.screen = { text: { broke: 'It cannot go on from here.' }, build: '', stage: async () => {}, done() {}, again: () => () => {}, facts: () => [], fail(t: string) { said = t; } }; main.model.focus('on'); main.select(); for (let i = 0; i < 100 && !said; i++) await new Promise((r) => setTimeout(r, 50)); return said; }), 'It cannot go on from here.', 'nobody says that it has failed'); h.p.errors.length = 0; await again(); assert.equal(await offer(), null, 'what has failed is not offered again'); h.p.errors.length = 0;
     await h.key('Enter'); await h.until('play'); await h.ahead(4); await S("s.run.checkpoint('The attic', {})"); await h.end({ won: false }); await h.toTitle(); assert.equal(await offer(), 'Go on from the attic', 'lost: he may'); await h.key('Enter'); await h.until('play'); await h.ahead(4); await S("s.run.checkpoint('The roof', {})"); await h.end({ won: true }); await h.toTitle(); assert.equal(await offer(), null, 'won: there is nothing left to go on with');
     await h.key('Enter'); await h.until('play'); await S("s.dev.turn('patience', 0.1)"); await h.ahead(4); await S("s.run.checkpoint('The cellar', {})"); await h.toTitle(); assert.equal(await offer(), null, 'a changed game leaves nothing behind'); await h.close();
+  });
+  test("in a round of 52in1 there is no dev mode, no restart, no way out and nothing from another day: all of that is the hub's", async () => {
+    const h = await open(), S = (fn: string) => h.eval((fn: string) => new Function('s', `return ${fn}`)((globalThis as any).__gecamSession), fn), kept = () => h.eval(() => JSON.stringify(Object.entries(localStorage).filter(([k]) => !/gecam-input/.test(k)).sort()));
+    // Somebody has been here before: he has turned the game's knobs, and has reached the stairs.
+    await h.key('Enter'); await h.until('play'); await h.ahead(4); await S("s.run.checkpoint('The stairs', { n: 2 })"); await S("s.dev.turn('patience', 0.1)"); await S("s.dev.set('safe', true)"); assert.deepEqual(await S('[s.run.tune.patience, s.run.cheat.safe, s.dev.marked]'), [0.1, true, true]); const before = await kept(); assert.match(before, /stairs/); assert.match(before, /patience/);
+    // A round as hub/play.ts plays it, with a clock of our own.
+    await h.eval(async () => { const s = (globalThis as any).__gecamSession, none = () => {}; s.round = { part: { players: [{ you: true }, {}] }, round: { tick: none }, due: (debt: number, dt: number) => Math.min(4, debt + dt * 60), spends: () => true, stepped: none, cast: none, broke: none }; await s.begin(false); }); await h.until('play'); await h.beat(8);
+    assert.deepEqual(await S('[s.run.tune.patience, s.run.cheat, s.dev.marked, s.dev.speed, s.screens.hud.dev]'), [0.7, { safe: false, endless: false }, false, 1, false], 'everybody plays the same game');
+    const rows = () => h.eval(() => [...document.querySelectorAll('.menu:not(.behind) .menu-item .menu-label')].map((e) => e.textContent)), time = await S('s.run.time'); await h.key('Escape'); await h.see('.pause'); assert.deepEqual(await rows(), ['Resume', 'Settings']); await h.beat(20); assert.equal(await h.phase(), 'play', 'nobody can stop a round'); assert.ok((await S('s.run.time')) > time);
+    await h.key('ArrowDown'); await h.key('Enter'); await h.see('.p-picture'); assert.deepEqual(await h.eval(() => [...document.querySelectorAll('.tabs [data-page]')].map((e) => e.textContent)), ['Picture', 'Sound', 'Controls']); await h.key('Escape'); await h.key('Escape'); await h.soon('the menu is gone', async () => !(await h.eval(() => document.querySelector('.menu')))); assert.equal(await S('s.screens.hud.root.hidden'), false);
+    await h.ahead(4); await S("s.run.checkpoint('The attic', { n: 3 })"); await h.eval(() => (globalThis as any).__gecamSession.run.end({ won: true, score: 9, lines: ['Nine of nine'] })); await h.until('over'); await h.see('.results'); assert.deepEqual(await rows(), [], 'what comes next is the hub\'s'); assert.match(await h.eval(() => document.querySelector('.results')!.textContent), /Nine of nine.*Waiting for the others/s);
+    assert.equal(await kept(), before, 'a round has left something behind, or has taken something away'); await h.close();
   });
   test('Create and Options together, and the PS button, mean nothing to a game on 52in1', async () => {
     const h = await open('tv', { hub: '{}' }), set = (buttons: Record<number, number>) => h.p.gamepad.set({ buttons }), S = (fn: string) => h.eval((fn: string) => new Function('s', `return ${fn}`)((globalThis as any).__gecamSession), fn); await dualSense(h);
@@ -204,6 +218,21 @@ describe('what every game has', { timeout: 1800000 }, () => {
     const { high, line } = await h.eval(() => { const b = document.querySelector('.credits .body')!, p = b.querySelector('p')!; return { high: b.clientHeight, line: parseFloat(getComputedStyle(p).lineHeight) }; }); assert.ok(high / line <= 12.1 && high / line > 8, `${(high / line).toFixed(1)} lines`); assert.equal(await top(), 0); await h.ahead(5); await h.soon('it does not roll', async () => (await top()) > 20); const was = await top(); await h.p.keyDown('ArrowUp'); await h.soon('one can go back', async () => (await top()) < was - 5); await h.p.keyUp('ArrowUp'); await h.key('Escape');
     // Whoever publishes the page has written who built it, and what it took.
     await h.eval(() => { const m = document.createElement('meta'); m.name = 'gecam:usage'; m.content = 'Claude Opus 5.6 at high effort. Took 3 h 12 min'; document.head.append(m); }); await h.click('[data-id=credits]'); await h.see('.credits .roll'); assert.equal((await lines()).find((x) => x[0] === 'Usage')![1], 'Claude Opus 5.6 at high effort. Took 3 h 12 min'); await h.close();
-    const plain = await open(); await plain.click('[data-id=credits]'); await plain.see('.credits .roll'); const few = await plain.eval(() => document.querySelector('.credits .roll')!.textContent!); assert.doesNotMatch(few, /unknown/i); assert.match(few, /Made withgecam|Made withGecam/); await plain.close();
+    const plain = await open(); await plain.click('[data-id=credits]'); await plain.see('.credits .roll'); const few = await plain.eval(() => document.querySelector('.credits .roll')!.textContent!); assert.doesNotMatch(few, /unknown/i); assert.match(few, /Made withgecam, TypeScript/); await plain.close();
+  });
+});
+
+describe('several at one device', { timeout: 900000 }, () => {
+  const table = pagesOf(path.join(import.meta.dirname, 'labs/seats'), { scene: 'plain' });
+  /** Two with a controller each take their places, for one of the ways the title offers. */
+  const sit = async (h: Watched, way: string): Promise<void> => {
+    const press = async (pad: number): Promise<void> => { await h.p.gamepad.set({ buttons: { 0: 1 } }, pad); await h.beat(2); await h.p.gamepad.set({ buttons: { 0: 0 } }, pad); await h.beat(2); }; for (const i of [0, 1]) await h.p.gamepad.connect(i); await h.beat(3);
+    await h.click('.title-menu [data-id=way0]'); await h.eval((w: string) => { const s = (globalThis as any).__gecamSession.screens, m = s.stack.at(-1).model; m.focus(m.items.find((i: any) => i.label === w).id); }, way); await h.key('Enter'); await h.see('.join'); await press(0); await press(1); await press(0); await h.until('play'); await h.beat(20);
+  };
+  test('their runs leave the memory as well: five restarts on one screen and on a divided one, and from there back to somebody who plays alone', async () => {
+    for (const way of ['2 to 4 players together, one screen', '2 to 4 players together, split screen']) {
+      const h = await table(); await watched(h); await sit(h, way); assert.equal(await h.eval(() => (globalThis as any).__gecamSession.run.seats.length), 2); for (let n = 1; n <= 5; n++) await restart(h); await h.becomes(() => alive(h), { runs: 7, alive: 1 }, way);
+      await h.toTitle(); await h.beat(20); await h.key('Enter'); await h.until('play'); await h.beat(20); await h.toTitle(); await h.beat(20); assert.equal(await h.eval(() => (globalThis as any).__gecamSession.run.seats.length), 1); await h.becomes(() => alive(h), { runs: 10, alive: 1 }, `${way}: after it one alone, and the title again`); await h.close();
+    }
   });
 });

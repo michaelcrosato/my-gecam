@@ -7,7 +7,7 @@ const RAD = Math.PI / 180, NAMES_TOL = (j: number): number => TOL[j];
 /** Error allowed per joint when the clips were packed; the size of one unit of their keys follows from it. */
 const TOL = (() => { const t = new Float32Array(N).fill(1.2), set = (v: number, ...n: string[]) => n.forEach((x) => { t[J[x]] = v; }); set(0.12, 'hips', 'spine', 'chest', 'upperChest'); set(0.2, 'neck', 'head'); for (const s of ['left', 'right']) { set(0.14, s + 'UpperLeg', s + 'LowerLeg'); set(0.35, s + 'Foot'); set(0.25, s + 'Shoulder', s + 'UpperArm', s + 'LowerArm'); set(0.5, s + 'Hand'); set(1, s + 'Toes'); set(0.7, s + 'Eye'); } set(0.3, 'jaw'); return t; })();
 
-/** A recorded movement. Sampled straight from its curves, so a clip costs a few kilobytes of memory. */
+/** A recorded movement. Sampled straight from its curves, so a clip costs a few kilobytes of memory; they are unpacked when somebody first moves by it, for of the hundreds in a file most are never seen. */
 export class Clip {
   readonly name: string;
   readonly seconds: number;
@@ -20,20 +20,25 @@ export class Clip {
   readonly fps: number;
   /** Seconds at which the left and the right foot come down, for walks and runs; and how long each stays. */
   readonly strikes: { left: number[]; right: number[]; stayL: number; stayR: number } | null;
-  private curves: (Curve | null)[] = new Array(N).fill(null);
-  private hipsAt: Offset;
-  private rootAt: Offset | null = null;
-  readonly face: Offset[] = [];
+  private packed: { h: any; data: Uint8Array } | null;
+  private curves_: (Curve | null)[] = []; private hips_!: Offset; private root_: Offset | null = null; private face_: Offset[] = [];
+  private get curves(): (Curve | null)[] { this.unpack(); return this.curves_; }
+  private get hipsAt(): Offset { this.unpack(); return this.hips_; }
+  private get rootAt(): Offset | null { this.unpack(); return this.root_; }
+  get face(): readonly Offset[] { this.unpack(); return this.face_; }
 
   constructor(h: any, data: Uint8Array) {
-    this.name = h.name; this.fps = h.fps; this.seconds = (h.n - 1) / h.fps; this.loop = !!h.loop; this.cut = !!h.cut; this.speed = h.v ?? 0; this.hip = h.hip;
+    this.name = h.name; this.fps = h.fps; this.seconds = (h.n - 1) / h.fps; this.loop = !!h.loop; this.cut = !!h.cut; this.speed = h.v ?? 0; this.hip = h.hip; this.packed = { h, data };
+    this.strikes = h.use === 'gait' ? this.steps(h.cl, h.cr, h.n * (30 / h.fps)) : null;
+  }
+  private unpack(): void {
+    if (!this.packed) return; const { h, data } = this.packed; this.packed = null; this.curves_ = new Array(N).fill(null);
     let o = 0;
     const read = (): number => { let v = 0, m = 1, b: number; do { b = data[o++]; v += (b & 127) * m; m *= 128; } while (b & 128); return v & 1 ? -(v + 1) / 2 : v / 2; };
     const keys = (step: number): [number, Int32Array] => { const m = Math.ceil((h.n - 1) / step) + 1, k = new Int32Array(m * 3); for (let a = 0; a < 3; a++) { let p = 0, pp = 0; for (let i = 0; i < m; i++) { const v = read() + (i > 1 ? 2 * p - pp : p); k[i * 3 + a] = v; pp = p; p = v; } } return [m, k]; };
-    for (const [joint, step, ...m] of h.r as number[][]) { const l = Math.hypot(...m), [n, k] = step ? keys(step) : [0, new Int32Array(0)]; this.curves[joint] = { joint, step, keys: n, unit: NAMES_TOL(joint) * RAD * h.tol * 0.5, k, x: m[0] / l, y: m[1] / l, z: m[2] / l, w: m[3] / l }; }
-    this.hipsAt = { joint: -1, step: 0, keys: 0, unit: 0, k: null, x: 0, y: h.hip, z: 0 };
-    for (const [joint, step, tol, x, y, z] of h.p as number[][]) { const [n, k] = step ? keys(step) : [0, null], c: Offset = { joint, step, keys: n, unit: tol * 0.5, k, x, y, z }; if (joint === -1) this.hipsAt = c; else if (joint === -2) this.rootAt = c; else this.face.push(c); }
-    this.strikes = h.use === 'gait' ? this.steps(h.cl, h.cr, h.n * (30 / h.fps)) : null;
+    for (const [joint, step, ...m] of h.r as number[][]) { const l = Math.hypot(...m), [n, k] = step ? keys(step) : [0, new Int32Array(0)]; this.curves_[joint] = { joint, step, keys: n, unit: NAMES_TOL(joint) * RAD * h.tol * 0.5, k, x: m[0] / l, y: m[1] / l, z: m[2] / l, w: m[3] / l }; }
+    this.hips_ = { joint: -1, step: 0, keys: 0, unit: 0, k: null, x: 0, y: h.hip, z: 0 };
+    for (const [joint, step, tol, x, y, z] of h.p as number[][]) { const [n, k] = step ? keys(step) : [0, null], c: Offset = { joint, step, keys: n, unit: tol * 0.5, k, x, y, z }; if (joint === -1) this.hips_ = c; else if (joint === -2) this.root_ = c; else this.face_.push(c); }
   }
   private steps(cl: number[] | null, cr: number[] | null, n: number): Clip['strikes'] {
     if (!cl?.length || !cr?.length) return null;

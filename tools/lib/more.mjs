@@ -2,7 +2,6 @@
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { spawn } from 'node:child_process';
 import { bundle, entryOf } from './bundle.mjs'; import { fileOf, kitsFor, loadIndex, mayHappen, mentioned, ROOT, search, withNeeds } from './library.mjs'; import { headOf, licences, offerOf } from './head.mjs'; import { made } from './identity.mjs'; import { packHtml } from './pack.mjs'; import { tryChallenges, tryScenes } from './trials.mjs';
 const kb = (n) => (n > 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.round(n / 1e3)} kB`);
-const titleOf = (dir) => /title:\s*(['"`])((?:\\.|(?!\1).)*)\1/.exec(fs.readFileSync(entryOf(dir), 'utf8'))?.[2] ?? path.basename(dir);
 
 async function make(c) {
   const [name] = c.rest; if (!name || !/^[a-z][a-z0-9-]*$/.test(name)) c.oops(`"${name ?? ''}" cannot be a game's name`, 'use small letters, digits and dashes: ./gecam new night-shift --like shooter');
@@ -18,24 +17,29 @@ async function make(c) {
  * `run` is how that ended: { over, time, where }; `facts` what the run says about the game to 52in1 (engine/src/hub/offer.ts).
  */
 async function survey(s, seconds) {
-  await s.call('begin', true); let run, was, looks = 0, filmed = 0, rides = false; do { was = run?.time ?? -1; run = await s.call('advance', 15, run ? 0 : 0.1); looks++; filmed += run.filmed; rides ||= run.rides; } while (!run.over && run.time < seconds && run.time > was);
-  const parts = new Set(run.parts), asked = new Set(run.asked), extras = new Set(run.extras), spec = await s.call('spec'); let last = run; const visit = async (t) => { last = await s.call('advance', t, 0.1); last.parts.forEach((p) => parts.add(p)); last.asked.forEach((a) => asked.add(a)); last.extras.forEach((e) => extras.add(e)); };
+  await s.call('begin', true); let run, was, looks = 0, filmed = 0, rides = false, goes = false; do { was = run?.time ?? -1; run = await s.call('advance', 15, run ? 0 : 0.1); looks++; filmed += run.filmed; rides ||= run.rides; goes ||= run.goes; } while (!run.over && run.time < seconds && run.time > was);
+  const parts = new Set(run.parts), asked = new Set(run.asked), extras = new Set(run.extras), spec = await s.call('spec'); let last = run; const visit = async (t) => { last = await s.call('advance', t, 0.1); last.parts.forEach((p) => parts.add(p)); last.asked.forEach((a) => asked.add(a)); last.extras.forEach((e) => extras.add(e)); goes ||= last.goes; };
   for (const { data } of new Map(run.points.map((p) => [p.name + JSON.stringify(p.data), p])).values()) { await s.call('resume', data, run.seed); await visit(2); }
   // With several there are more people and other prompts in the world: the first two minutes of each way to play together.
   for (const way of await s.call('ways')) { await s.call('sit', way); await s.call('begin', true); for (let t = -1; ; t = last.time) { await visit(15); if (last.over || last.time >= 120 || last.time <= t) break; } }
   await s.call('sit', null);
   for (const challenge of Object.keys(spec.challenges ?? {})) { await s.call('begin', true, null, false, { challenge }); await visit(5); }
   const { scenes, notes } = await tryScenes(s, spec, run.points); await visit(0.1);
-  return { run, parts, used: last.used, open: last.open, spec, scenes, notes, facts: { parts: [...parts], asked: [...asked], extras: [...extras], seconds: run.over ? run.time : null, outside: filmed / looks, rides } };
+  return { run, parts, used: last.used, open: last.open, spec, scenes, notes, facts: { parts: [...parts], asked: [...asked], extras: [...extras], seconds: run.over ? run.time : null, outside: filmed / looks, rides, goes } };
 }
+/**
+ * What a finished page begins with, the first scene of its title, in a browser of its own: what the page has to know before anything of the game runs, { title, took, style }, `first` what of each
+ * thing that world needs at once and when (`Assets.seen`), and `known` what long searches found for it.
+ */
+async function opening(dir, stage, { seed, ...scene }) { const s = await stage(dir); try { await s.call('begin', true, seed, true, { ...scene, seed }); return { ...(await s.call('start')), first: await s.call('first'), known: await s.call('known') }; } finally { await s.close(); } }
 /** Whose body the others wear in a ghost race where the player has none, and what they hold in front of their faces: everybody films. */
 const LENDS = 'man_grey_jacket', FILMS = 'camcorder', onFoot = (spec) => [spec.controls].flat().some((g) => ['walk', 'shooter', 'camera'].includes(g));
-/** Packs what the game uses and what it may still need: whole kits for places that differ from run to run, the noises of ground nobody walked on. `who`: --model, --effort, --harness. `old`: the page this one replaces. */
+/** Packs what the game uses and what it may still need: whole kits for places that differ from run to run, the noises of ground nobody walked on. `who`: --model, --effort, --harness. `old`: the page this one replaces, or several in which somebody may have put something. */
 async function buildGame(dir, { stage, seconds = 900, say = () => {}, who = {}, old = path.join(dir, 'game.html') }) {
   const { prepareVoices } = await import('./voices.mjs'); await prepareVoices(dir, { stage, say });
   const items = loadIndex(dir), s = await stage(dir); let seen;
   try { seen = await survey(s, seconds); } finally { await s.close(); }
-  const { parts, run, spec, scenes } = seen, offer = { ...offerOf(spec, seen.facts), clips: scenes.map((t) => t.name) }, named = mentioned(dir, items), place = (id) => id.startsWith('place:'), kit = (id) => [...withNeeds(new Set([id]), items)];
+  const { parts, run, spec, scenes } = seen, { args, from, seed, skip, challenge } = scenes[0], opened = await opening(dir, stage, { args, from, seed, skip, challenge }), offer = { ...offerOf(spec, seen.facts), clips: scenes.map((t) => t.name) }, own = made(dir), named = mentioned(dir, items), place = (id) => id.startsWith('place:'), kit = (id) => [...withNeeds(new Set([id]), items)];
   /** 'place:street:suburb' is a kit of g.place.street. */
   const of = (id) => id.split(':').slice(0, 2).join(':'), open = seen.open.filter((id) => items[of(id)]);
   // A place with a seed of its own is the same for ever: what the run used is what it needs, and the noises its doors may still make.
@@ -48,11 +52,12 @@ async function buildGame(dir, { stage, seconds = 900, say = () => {}, who = {}, 
   // A kit that has trees in it needs the code that plants them, even if the test run came by none.
   const { code } = await bundle(dir, { minify: true, only: new Set([...parts, ...whole, ...seen.used, ...ids.filter(place), ...ids.map((id) => 'kind:' + items[id].kind)]) }), files = {}, index = {}, by = {};
   // Whoever is made of blobs needs nothing of the model he was made from.
-  for (const id of ids) { const it = items[id], needed = it.kind === 'person' && it.files.blobs ? { blobs: it.files.blobs } : it.files; index[id] = { ...it, files: needed, tags: undefined, about: undefined }; for (const p of Object.values(needed)) if (!files['lib/' + p]) { const b = fs.readFileSync(fileOf(p, dir)); files['lib/' + p] = b; by[it.kind] = (by[it.kind] ?? 0) + b.length; } }
+  for (const id of ids) { const it = items[id], needed = it.kind === 'person' && it.files.blobs ? { blobs: it.files.blobs } : it.files; index[id] = { ...it, files: needed, tags: undefined, about: undefined, ...opened.first[id] }; for (const p of Object.values(needed)) if (!files['lib/' + p]) { const b = fs.readFileSync(fileOf(p, dir)); files['lib/' + p] = b; by[it.kind] = (by[it.kind] ?? 0) + b.length; } }
   files['library.json'] = JSON.stringify(index); files['left.json'] = JSON.stringify([...withNeeds(named, items)].filter((id) => !index[id])); // generators choose as they did here, though it is not in the file
-  files['licences.txt'] = licences(); files['scenes.json'] = JSON.stringify(scenes); files['made.json'] = JSON.stringify(made(dir));
-  const { carried, tagOf, wordsOf } = await import('./lines.mjs'), words = await wordsOf(dir), theirs = carried(old, words.block); if (theirs) say(`(${theirs.note})`);
-  const html = packHtml({ ...headOf(offer, who), main: code, files, lines: tagOf(words.block) + (theirs?.tag ?? '') }); say(`${ids.length} library things: ${Object.entries(by).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${kb(v)}`).join(', ') || 'none'}; code ${kb(code.length)}`);
+  if (Object.keys(opened.known).length) files['known.json'] = JSON.stringify(opened.known);
+  files['licences.txt'] = licences(); files['scenes.json'] = JSON.stringify(scenes); files['made.json'] = JSON.stringify(own);
+  const { carried, hintOf, tagOf, wordsOf } = await import('./lines.mjs'), words = await wordsOf(dir), theirs = carried(old, words.block); if (theirs) say(`(${theirs.note})`); if (hintOf(words)) say(`(${hintOf(words)})`);
+  const html = packHtml({ ...headOf(offer, who), name: opened.title, style: opened.style, took: opened.took, made: own, main: code, files, lines: tagOf(words.block) + (theirs?.tag ?? '') }); say(`${ids.length} library things: ${Object.entries(by).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${kb(v)}`).join(', ') || 'none'}; code ${kb(code.length)}`);
   const big = [...new Set(whole.filter((id) => new Set(kit(id)).size > 100).map((id) => `g.place.${of(id).slice(6)}`))];
   if (html.length > 30e6 && big.length) say(`(${big.join(' and ')} differ${big.length > 1 ? '' : 's'} from run to run, so everything ${big.length > 1 ? 'they' : 'it'} may ever need is inside. With a seed, such as { seed: 'maple' }, only what is there would be.)`);
   return { html, run, offer, spec, notes: seen.notes, words };
@@ -60,6 +65,7 @@ async function buildGame(dir, { stage, seconds = 900, say = () => {}, who = {}, 
 /** Who wrote this build: 52in1 names him with the game. */
 const author = (c) => Object.fromEntries(['model', 'effort', 'harness'].map((k) => [k, typeof c.flags[k] === 'string' ? c.flags[k] : '']));
 async function build(c) {
+  if (c.flags.out && fs.existsSync(c.flags.out) && fs.statSync(c.flags.out).isDirectory()) c.oops(`--out ${c.flags.out} is a folder`, `name the file: --out ${path.join(c.flags.out, 'game.html')}`);
   const dir = c.gameDir(), out = path.resolve(c.flags.out ?? path.join(dir, 'game.html')), { html } = await buildGame(dir, { stage: c.stage, seconds: c.num('seconds', 900), say: (t) => console.log(t), who: author(c), old: out });
   fs.writeFileSync(out, html); console.log(`${c.rel(out)}  ${kb(html.length)}`);
 }
@@ -103,16 +109,20 @@ async function testGame(c, dir) {
           const r = { clip: take.name, seed: take.seed, time: 0 }; out.push(r);
           try { s.asPlayer = false; s.screens.reel.want = take; await s.begin(true); const from = s.run.time; for (let n = 1; !s.run.over && s.run.time - from < take.seconds; n++) { s.step(); if (s.engine.due) s.engine.pictureDebt -= 1; if (n % 600 === 0) await new Promise((x) => setTimeout(x)); } r.time = s.run.time - from; } catch (e) { r.error = String(e?.message ?? e); return out; }
         }
+        for (const { id, usual, options } of s.choices.rows) for (const { value } of options) if (value !== usual) { // what players may choose: each answer once, for a while
+          const r = { choice: `${id}=${value}`, seed: 1, time: 0 }; out.push(r); s.asPlayer = true; s.scene = null; s.choices.set(id, value);
+          try { await s.begin(true, 1); for (let n = 1; !s.run.over && s.run.time < 45; n++) { s.step(); if (s.engine.due) s.engine.pictureDebt -= 1; if (n % 600 === 0) await new Promise((x) => setTimeout(x)); } } catch (e) { r.error = String(e?.message ?? e); } s.choices.set(id, usual); r.time = s.run.time; if (r.error) return out;
+        }
         for (const seed of [1, 2, 3]) {
           const t0 = performance.now(), r = { seed, time: 0 }; out.push(r); s.asPlayer = true; s.scene = null;
           try { await s.begin(true, seed); for (let n = 1; !s.run.over && s.run.time < 900 && performance.now() - t0 < 60000; n++) { s.step(); if (s.engine.due) s.engine.pictureDebt -= 1; if (n % 600 === 0) await new Promise((x) => setTimeout(x)); } } catch (e) { r.error = String(e?.message ?? e); }
           r.time = s.run.time; if (r.error) break;
         }
         return out;
-      }), wrong = demos.find((d) => d.error), scenes = demos.filter((d) => d.clip);
-      const unlisted = await p.eval(() => [...__gecamSession.tongue.missing.values()].map((m) => m.text)), { wrongWords } = await import('./lines.mjs'), left = await wrongWords(dir);
-      check(!unlisted.length && !left.length, `its words are ready for translators: ${words.own} lines of its own, ${Object.keys(words.block.lines).length - words.own} of the engine; all that was shown in these runs is among them`, left.length ? `${c.rel(left[0].file)}:${left[0].line}: ${left[0].what}. ${left[0].fix}${left.length > 1 ? ` (${left.length - 1} more: ./gecam check ${c.rel(dir)})` : ''}` : `shown and in no line: ${unlisted.slice(0, 5).map((t) => JSON.stringify(t)).join(', ')}. Texts are found where they are written in the source: ./gecam play ${c.rel(dir)} says where these come from.`);
-      check(!wrong, `the finished file plays through: ${scenes.length} scene${scenes.length > 1 ? 's' : ''} of its title (${scenes.map((d) => d.clip).join(', ')}) and ${demos.length - scenes.length} whole runs`, wrong ? `${wrong.clip ? `the scene "${wrong.clip}", where g.demo and g.cheat are true` : `a run with seed ${wrong.seed}`}, ${wrong.time.toFixed(0)} s after it began: ${wrong.error.split('\n').slice(0, 2).join(' ')}` : '');
+      }), wrong = demos.find((d) => d.error), scenes = demos.filter((d) => d.clip), picks = demos.filter((d) => d.choice);
+      const unlisted = await p.eval(() => [...__gecamSession.tongue.missing.values()].map((m) => m.text)), { wrongWords } = await import('./lines.mjs'), left = await wrongWords(dir, words);
+      if (!words.failed) check(!unlisted.length && !left.length, `its words are ready for translators: ${words.own} lines of its own, ${Object.keys(words.block.lines).length - words.own} of the engine; all that was shown in these runs is among them`, left.length ? `${c.rel(left[0].file)}:${left[0].line}: ${left[0].what}. ${left[0].fix}${left.length > 1 ? ` (${left.length - 1} more: ./gecam check ${c.rel(dir)})` : ''}` : `shown and in no line: ${unlisted.slice(0, 5).map((t) => JSON.stringify(t)).join(', ')}. Texts are found where they are written in the source: ./gecam play ${c.rel(dir)} says where these come from.`);
+      check(!wrong, `the finished file plays through: ${scenes.length} scene${scenes.length > 1 ? 's' : ''} of its title (${scenes.map((d) => d.clip).join(', ')})${picks.length ? `, ${picks.length} more answer${picks.length > 1 ? 's' : ''} a player can choose` : ''} and ${demos.length - scenes.length - picks.length} whole runs`, wrong ? `${wrong.clip ? `the scene "${wrong.clip}", where g.demo and g.cheat are true` : wrong.choice ? `a run with --choose ${wrong.choice}` : `a run with seed ${wrong.seed}`}, ${wrong.time.toFixed(0)} s after it began: ${wrong.error.split('\n').slice(0, 2).join(' ')}` : '');
     }
     check(!p.errors.length, 'no errors', p.errors[0]?.text.split('\n').slice(0, 3).join(' '));
   } finally { await b.close(); free(); }
