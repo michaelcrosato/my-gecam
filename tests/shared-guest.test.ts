@@ -25,6 +25,18 @@ describe('what a guest does, has and sees', () => {
     }
   });
 
+  test('a machine that manages fewer than sixty steps a second does not fall further and further behind, and what it hits counts to the end', async () => {
+    const aim = (c: Copy, p: any): void => { const me = c.run.players[c.id], e = me.cam.position; me.heading = (Math.atan2(p.x - e.x, -(p.z - e.z)) * 180) / Math.PI; me.pitch = (Math.atan2(p.y - e.y, Math.hypot(p.x - e.x, p.z - e.z)) * 180) / Math.PI; };
+    for (const [who, able] of [[1, 45], [0, 50]] as const) { // steps a second it manages
+      let asked = 0, granted = 0, budget = 0, last = 0, next = 0, late = 0, slow = false; const r = await share({ n: 2, play: 11, net: { latency: 60, jitter: 10, loss: 0 }, spec: { controls: 'shooter', build(g: any) {
+        g.player.walk(walk); for (const p of g.players) p.weapons.give('pistol', { rounds: 15, spare: 900 }); const w = g.people.add('woman_cardigan', { at: [-6, -6], facing: 90, health: 1e6 }); g.run(function* () { for (;;) { yield w.goTo([6, -6]); yield w.goTo([-6, -6]); } }); g.weapons.onHit((h: any, by: any) => { if (by === g.players[1] && h.person === w) granted++; }); return { w };
+      } }, each: (all, t) => {
+        const c = all[who]!, g = all[1]!; if (!slow && c.world) { slow = true; const s = c.session as any, step = s.step.bind(s), turn = s.turn.bind(s); s.round.spends = () => budget >= 1; s.step = () => { budget--; step(); }; s.turn = (now: number, seen: boolean) => { const at = s.round.round.now; budget = Math.min(6, budget + Math.max(0, at - last) * able); last = Math.max(last, at); if (budget >= 1) turn(now, seen); }; const w = g.world as any, ask = w.ask.bind(w); w.ask = (what: string, ...n: number[]) => { if (what === 'hit') asked++; ask(what, ...n); }; }
+        g.session.input.bot.set('aim', true); aim(g, state(g).w.joint('chest').getWorldPosition(V(0, 0, 0))); if (t > 1 && t < 10 && t >= next) { next = t + 0.35; g.session.input.bot.press('fire', 0.05); } if (t > 3) late = Math.max(late, t - (c.world as any).n / 60);
+      } }); sound(r); assert.ok(late < (who ? 0.45 : 1.3), `${late.toFixed(1)} s behind with ${able} steps a second`); assert.ok(asked > 15 && granted > asked * 0.8, `${granted} of ${asked} hits counted`);
+    }
+  });
+
   test('a goal that is the place of a thing moves no thing, a state that knows where somebody is does not hold him, and a table that is sorted is the same table for all', async () => {
     const far: number[] = [], stood = new Set<string>(), r = await share({ spec: { controls: 'walk', build(g: any) {
       g.player.walk({ ...walk, at: [0, 6] }); const signs = [[-6, -4], [6, -4], [0, -12]].map(([x, z]) => ({ done: false, thing: g.world.add(slab(x!, 0.5, z!, 0.5, 1, 0.5), { solid: false }) })), crews = g.players.map((p: any) => ({ p, points: 0, name: `crew ${p.n}` })), s: any = { signs, target: signs[0]!.thing.position, crews, first: crews[0], his: g.players[1].position };

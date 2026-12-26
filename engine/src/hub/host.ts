@@ -128,10 +128,10 @@ export class Host extends World {
   }
   /** Whoever has been asked something and is gone will not answer: nobody waits for him. */
   override left(n: number): void { const p = this.run?.players[n - 1]; if (p && !p.gone) (p as Any).g.ui.answer?.(''); super.left(n); }
-  /** Was he there when he was seen there? Whoever shoots at what is shown to him hits what was here a moment ago. */
+  /** Was he there when he was seen there? Whoever shoots at what is shown to him hits what was here a moment ago; and if this copy is slow, what it has not come to yet: then where he is now counts. */
   private was([kind, n, , , , , x, y, z, when]: number[]): boolean {
     const { run } = this, g = kind === 1 ? this.guests.find((q) => q.p.n === n) : undefined, it = kind === 1 ? run.players[n! - 1] : run.things!.get<Any>(kind === 2 ? 'vehicle' : 'person', n!); if (!it) return false; let at: readonly number[] | null = null;
-    if (g) at = g.track.at(when!); else { const l = this.were.get(it), k = Math.round(when! * 60); if (l && k > this.n - LOG && k <= this.n) at = [...l.subarray((k % LOG) * 3, (k % LOG) * 3 + 3)]; } if (!at) return false;
+    if (g) at = g.track.at(when!); else { const l = this.were.get(it), k = Math.min(this.n, Math.round(when! * 60)); if (l && k > this.n - LOG) at = [...l.subarray((k % LOG) * 3, (k % LOG) * 3 + 3)]; } if (!at) return false;
     const wide = kind === 2 ? 5 : 1.4, up = y! - at[1]!; return Math.hypot(at[0]! - x!, at[2]! - z!) < wide && up > -0.6 && up < (kind === 2 ? 5 : 2.6);
   }
   private log(n: number): void {
