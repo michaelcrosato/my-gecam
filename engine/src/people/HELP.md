@@ -11,9 +11,9 @@ Options: `at` (`[x, z]`: free ground, beside the car or table that stands there)
 guard_old guard_woman guard_red_beret soldier_woodland soldier_desert soldier_cap_woodland soldier_olive fighter_afghan paramedic nurse doctor
 firefighter ranger. At work: farmer lumberjack worker_tool_belt worker_dungarees mechanic cook pilot_airline pilot_white_shirt racing_driver.
 Men: _black_suit _bald_tie _club_suit _waistcoat _white_shirt _checked_shirt _denim_cap _heavy_coat grandfather _blue_shirt _dark_tshirt
-_track_jacket _denim_jacket _balding _hood_up _hoodie _beige_sweater _afro _red_top _grey_jacket _dark_shirt _diamond_sweater _sports_jacket
+_track_jacket _denim_jacket _down_jacket (winter, fur hat) _balding _hood_up _hoodie _beige_sweater _afro _red_top _grey_jacket _dark_shirt _diamond_sweater _sports_jacket
 runner teen_boy_striped. Women: _red_blazer _navy_suit _skirt_suit teen_girl_hoodie _pink_blouse _brown_jacket _long_hair _cardigan
-_leather_jacket _pink_blazer _long_cardigan _short_blond _blue_blouse _party_curls _party_blond.
+_leather_jacket _pink_blazer _long_cardigan _short_blond _blue_blouse _party_curls _party_blond _parka (winter) _wool_coat (winter, 70).
 Children: boy_blue_sweater girl_pink_top boy_orange_shirt girl_headscarf. Creatures: creature_tall creature_ape (no words; show little of them; the ape is nearly black: by night he needs a lamp near him or the moon behind him).
 
 **Somebody else**: `./gecam person "a woman of 60 in a raincoat, grey bob" --id aunt_may`, one sentence with age, build, hair and every garment. Ten minutes later she is in the library, made of photographs, and does all that is
