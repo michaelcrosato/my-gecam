@@ -1,6 +1,7 @@
 import { Vector3 } from 'three/webgpu';
 import type { Game, Playing, Stalk, Target } from '../contract.ts';
 import { choose, fail, options } from '../core/errors.ts';
+import { heardBy } from '../core/link.ts';
 import { inNameOf } from '../core/seats.ts';
 import type { People } from './index.ts';
 import { chestOf, headOf, standing } from './mind.ts';
@@ -60,7 +61,7 @@ export class Stalker extends Lurker implements Stalk {
   private readonly prey: readonly Target[]; private choose = 0;
 
   constructor(p: Person, g: Game, people: People, whom: Target | readonly Target[], o: StalkOptions) {
-    const all = (Array.isArray(whom) ? whom : [whom]) as Target[], who = all[0]!; for (const t of all as any[]) if (!t || !(t.isObject3D || t.position)) fail('person.stalk', 'there is nobody to hunt', 'creature.stalk(g.player), creature.stalk(g.players), or a person made before this call.');
+    const all = (Array.isArray(whom) ? whom : [whom]) as Target[], who = all[0]!; if (!all.length) fail('person.stalk', 'the list of those to hunt is empty', 'creature.stalk(g.players) once they are there, or creature.stalk([dale, norm]).'); for (const t of all as any[]) if (!t || !(t.isObject3D || t.position)) fail('person.stalk', 'there is nobody to hunt', 'creature.stalk(g.player), creature.stalk(g.players), or a person made before this call.');
     super(p, g, people, who); this.prey = all; const v = options('person.stalk', o as any, { patience: ['number', 0.5], nerve: ['freezes|flees|charges', 'freezes'], light: ['number', 2], enters: ['boolean', true], near: ['positive', 7], rest: ['number', 25], catches: ['positive', 1.2], speed: ['positive', 4.8] }), t = who as any;
     if (t === p) fail('person.stalk', `${p.name} cannot hunt himself`, 'creature.stalk(g.player).');
     if (v.catches >= v.near) fail('person.stalk', `it charges from ${v.near} m but catches at ${v.catches} m`, 'leave room between them: near: 7, catches: 1.2.');
@@ -296,9 +297,9 @@ export class Stalker extends Lurker implements Stalk {
   }
 
   // ---------------------------------------------------------------------------------------------- what one hears of it
-  private sound(id: string, gain: number, at?: Vector3): Playing | null { const g = this.g as any; return typeof g.sound?.play === 'function' && g.assets?.has(id) && (this.p.voice === 'none' || !/^creature/.test(id)) ? g.sound.play(id, { at: at ?? this.p, gain }) : null; }
+  private sound(id: string, gain: number, at?: Vector3): Playing | null { const g = this.g as any; return typeof g.sound?.play === 'function' && g.assets?.has(id) && (this.p.voice === 'none' || !/^creature/.test(id)) ? heardBy(g).sound.play(id, { at: at ?? this.p, gain }) : null; }
   private breathes(): void {
     const g = this.g as any, d = this.far, close = this.state !== 'away' && d < (this.state === 'hunts' ? 12 : 6.5); if (close && d < 6) this.frighten(0.75 - d * 0.08); if (close === !!this.breath) return;
-    if (!close) { this.breath!.stop(1.2); this.breath = null; } else if (this.p.voice === 'none' && typeof g.sound?.play === 'function' && g.assets?.has('creature_breath')) this.breath = g.sound.play('creature_breath', { at: this.p, loop: true, gain: 1.4 });
+    if (!close) { this.breath!.stop(1.2); this.breath = null; } else if (this.p.voice === 'none' && typeof g.sound?.play === 'function' && g.assets?.has('creature_breath')) this.breath = heardBy(g).sound.play('creature_breath', { at: this.p, loop: true, gain: 1.4 });
   }
 }

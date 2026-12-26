@@ -103,6 +103,13 @@ const FOLDED: Record<string, readonly [x: number, y: number, z: number, down: nu
 
 interface Foot { left: boolean; on: boolean; /** Where it stands in the world: x, z and the direction of the toes. */ x: number; z: number; yaw: number; /** The same for the ball of the foot, once the heel lifts. */ bx: number; bz: number; ball: boolean; /** How far the foot is from where the motion wants it. */ ox: number; oz: number; oyaw: number; step: number; sx: number; sz: number; syaw: number; y: number; slope: [number, number, number]; fell: boolean; seen: boolean }
 
+const backs = new WeakMap<Prototype, number>();
+/** How far his clothes reach behind the joint of the hips where cuffed hands lie, metres: a coat with a lining is 8 cm thicker than a shirt. */
+function backOf(p: Prototype): number {
+  let far = backs.get(p); if (far !== undefined) return far; const sk = new Skeleton80(p.rest), h = J.hips * 3, { P } = p.far.shape; sk.solve(); far = 0;
+  for (let i = 0; i < P.length; i += 3) { const up = P[i + 1] - sk.P[h + 1]; if (Math.abs(P[i] - sk.P[h]) < 0.08 && up > -0.02 && up < 0.13) far = Math.max(far, sk.P[h + 2] - P[i + 2]); } backs.set(p, far); return far;
+}
+
 /** The visible person: skeleton, meshes, motion. Decides nothing; `Person` tells it what to do. */
 export class Body {
   readonly proto: Prototype;
@@ -535,8 +542,8 @@ export class Body {
   }
   /** Wrists together at the small of the back, the backs of the hands against each other. Goes along with the hips: standing, kneeling, lying face down. On the way there the hands go round the body, not through it. */
   private behind(w: number): void {
-    const P = this.sk.P, h = J.hips * 3, { f, l, u } = this.facing(J.hips), round = Math.sin(Math.PI * w), W = M6.copy(this.root.matrixWorld).scale(vx.set(...this.scale)); if (w < 0.1 && this.free) for (const s of SIDES) { const k = s === 'left' ? 0.72 : -0.72; this.room[s === 'left' ? 'sideLeft' : 'sideRight'] = this.free(vC.set(P[h], P[h + 1] + 0.05, P[h + 2]).applyMatrix4(W), vD.set(P[h] + l[0] * k, P[h + 1] + l[1] * k + 0.05, P[h + 2] + l[2] * k).applyMatrix4(W)); }
-    for (const s of SIDES) { const k = s === 'left' ? 1 : -1, wide = Math.max(0.3, 0.72 * (s === 'left' ? this.room.sideLeft : this.room.sideRight) - 0.1), at = (i: number) => P[h + i] + u[i] * 0.07 - f[i] * 0.178 + l[i] * k * (0.042 + wide * round); this.lay(s, at(0), at(1), at(2), [0, 1, 2].map((i) => -u[i] * 0.93 - f[i] * 0.2 - l[i] * k * 0.22), [0, 1, 2].map((i) => -l[i] * k - f[i] * 0.25), [0, 1, 2].map((i) => l[i] * k * 0.42 - f[i] * 0.55 - u[i] * 0.1), w); this.curl(s, 'flat', w); }
+    const P = this.sk.P, h = J.hips * 3, far = Math.max(0.178, backOf(this.proto) + 0.02), { f, l, u } = this.facing(J.hips), round = Math.sin(Math.PI * w), W = M6.copy(this.root.matrixWorld).scale(vx.set(...this.scale)); if (w < 0.1 && this.free) for (const s of SIDES) { const k = s === 'left' ? 0.72 : -0.72; this.room[s === 'left' ? 'sideLeft' : 'sideRight'] = this.free(vC.set(P[h], P[h + 1] + 0.05, P[h + 2]).applyMatrix4(W), vD.set(P[h] + l[0] * k, P[h + 1] + l[1] * k + 0.05, P[h + 2] + l[2] * k).applyMatrix4(W)); }
+    for (const s of SIDES) { const k = s === 'left' ? 1 : -1, wide = Math.max(0.3, 0.72 * (s === 'left' ? this.room.sideLeft : this.room.sideRight) - 0.1), at = (i: number) => P[h + i] + u[i] * 0.07 - f[i] * far + l[i] * k * (0.042 + wide * round); this.lay(s, at(0), at(1), at(2), [0, 1, 2].map((i) => -u[i] * 0.93 - f[i] * 0.2 - l[i] * k * 0.22), [0, 1, 2].map((i) => -l[i] * k - f[i] * 0.25), [0, 1, 2].map((i) => l[i] * k * 0.42 - f[i] * 0.55 - u[i] * 0.1), w); this.curl(s, 'flat', w); }
   }
   /** The cuffs themselves: a ring round each wrist, and the links between them. */
   private shackle(on: boolean): void { for (const o of this.irons.splice(0)) o.removeFromParent(); if (on) for (const s of SIDES) { const o = SMALL.cuff(); if (s === 'right') o.getObjectByName('links')?.removeFromParent(); o.traverse((x) => { x.userData.solid = false; }); this.anchor(J[s + 'Hand']).add(o); this.irons.push(o); } }

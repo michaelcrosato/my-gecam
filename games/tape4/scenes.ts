@@ -31,7 +31,7 @@ export function* opening(g: any, lens: P2, heading: number): any {
   const it = creature(g, along(2.3, 3.3), along(2.3, 0)); it.goTo(along(2.1, 0.35), { speed: 1.05, near: 0.15 });
   g.sound.play('camcorder_beep'); yield 3.1;
   it.stop(); it.face(lens); g.sound.play('creature_breath', { at: it, gain: 1.2 }); yield 1.7;
-  it.goTo(along(2.4, -6), { speed: 1.2 }); yield () => !shows(g, it.position); yield 0.3;
+  it.goTo(along(2.4, -6), { speed: 1.2 }); const t0 = g.time; yield () => !shows(g, it.position) || g.time - t0 > 7; yield 0.3;
   g.sound.play('crawl_brush', { at: it.position.clone(), gain: 0.8 })?.stop(2.2); it.remove(); yield 0.7;
   g.sound.play('branch_snap', { at: along(24, -22) }); yield 0.4;
 }
@@ -48,10 +48,10 @@ export function* sixth(g: any, s: any, gate: P2): any {
   const flames = s.twigs.flames.length;
   if (seen >= 0.55) {
     g.log('the sixth figure'); scare(g, 0.9, 0.6);
-    for (let i = 0; i < flames; i++) { s.twigs.out(i); g.sound.play('cloth_move', { at: s.twigs.flames[i], gain: 0.7 }); yield 0.1; }
+    for (let i = 0; i < flames; i++) { s.candles = i + 1; g.sound.play('cloth_move', { at: s.twigs.flames[i], gain: 0.7 }); yield 0.1; }        // `show` puts them out, on every copy
     const lit = all(g).filter((p) => p.torch.on); s.black = g.time + 1.25; for (const p of lit) p.torch.on = false; scare(g, 0.9, 0, 0.7); yield 0.55;
     g.sound.play('crawl_brush', { at: it.position.clone(), gain: 1.1 })?.stop(2.6); it.remove(); yield 0.75; if (!s.over) for (const p of lit) p.torch.on = true;
-  } else { yield () => !shows(g, it.position) || s.over; it.remove(); g.sound.play('branch_snap', { at: q, gain: 1.2 }); for (let i = 0; i < flames; i++) { s.twigs.out(i); yield 0.12; } }
+  } else { yield () => !shows(g, it.position) || s.over; it.remove(); g.sound.play('branch_snap', { at: q, gain: 1.2 }); for (let i = 0; i < flames; i++) { s.candles = i + 1; yield 0.12; } }
   g.sound.ambience('forest_night', { seconds: 5 }); yield 0.9; if (!s.over) yield sam(g, '[whisper] There were five of them.');
 }
 

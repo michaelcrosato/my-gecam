@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { after, before, describe, test } from 'node:test';
-import { bendOf, detailOf, marginOf, pixelsOf, shapeOf, slopes, straighten, TV } from '../engine/src/camera/frame.ts';
+import { bendOf, detailOf, marginOf, pixelsOf, shapeOf, slopes, straighten, TV, widest } from '../engine/src/camera/frame.ts';
 import { MODELS } from '../engine/src/camera/models.ts';
 import { clipSize } from '../engine/src/record/index.ts';
 import { Space } from '../engine/src/ui/space.ts';
@@ -28,6 +28,9 @@ describe('the rule', () => {
     let was = { x: 0, y: Infinity }; for (let a = 0.3; a <= 4; a += 0.05) { const l = slopes(a, 50 * RAD), s = shapeOf(a); assert.ok(l.x > was.x && l.y <= was.y + 1e-9, `at ${a.toFixed(2)} it sees less although it is wider`); assert.ok(s.samples <= 1920 && s.samples % 8 === 0 && s.lines % 4 === 0 && s.lines >= 480, JSON.stringify(s)); was = l; }
     assert.deepEqual([shapeOf(9).aspect, shapeOf(0.1).aspect], [4, 0.3]);
   });
+  test('no window shows more than what counts as in anybody\'s picture: no phone, no cinema and no two monitors side by side', () => {
+    for (const fov of [6, 27, 50, 74]) for (const a of [9 / 21, 9 / 16, 1, 4 / 3, 16 / 9, 21 / 9, 32 / 9, 5]) { const most = widest(fov * RAD), l = slopes(shapeOf(a).aspect, fov * RAD); assert.ok(l.x <= most.x + 1e-9 && l.y <= most.y + 1e-9, `${a.toFixed(2)} to 1 with a lens of ${fov} degrees`); }
+  });
   test('the light costs as much at every shape, and less in a small window', () => {
     for (let a = 0.3; a <= 4; a += 0.1) for (const [w, h] of [[800, 540], [480, 324]] as const) { const s = shapeOf(a), [x, y] = pixelsOf(s, [w, h]); assert.ok(x * y < w * h * 1.02, `${a.toFixed(1)}: ${x} x ${y}`); assert.ok((x / s.samples) * 0.9 > 0.42 * (w / 800) && y / s.lines > 0.6 * (h / 540), `${a.toFixed(1)}: ${x} x ${y} for ${s.samples} x ${s.lines}`); }
     assert.equal(detailOf(TV, 720), 1); assert.equal(detailOf(TV, 500), 0); assert.ok(detailOf(TV, 600) > 0.3 && detailOf(TV, 600) < 0.6); assert.equal(detailOf(shapeOf(457 / 332), 332), 0); assert.equal(detailOf(shapeOf(457 / 697), 697), 0); // four copies on a page of the hub
@@ -46,6 +49,8 @@ describe('the rule', () => {
 });
 
 const soft = process.env['GC_GPU'] === 'swiftshader', gpu = soft ? 'swiftshader' : undefined, dir = path.join(import.meta.dirname, 'games/window'), wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** Waits for something that should happen within a moment; without a graphics card a moment is long. What has not come by then is for the assertion that follows. */
+const until = async (ok: () => Promise<boolean>, most = soft ? 90000 : 10000): Promise<void> => { for (const end = Date.now() + most; Date.now() < end && !(await ok()); ) await wait(40); };
 /** Brightness of the outermost rows and columns and of the four corners, as shares of the picture's middle. */
 const edges = (png: Buffer): Record<string, number> => {
   const { data, width: w, height: h } = decodePng(png), n = data.length / (w * h), L = (x: number, y: number): number => { const o = (y * w + x) * n; return data[o] * 0.3 + data[o + 1] * 0.59 + data[o + 2] * 0.11; };
@@ -82,7 +87,7 @@ describe('in the browser', { timeout: 1500000 }, () => {
   });
   test('maySee takes in what any window shows, however bent, and says the same in all of them', async () => {
     const said: string[] = [];
-    for (const [w, h] of [[2160, 900], [360, 840], [1600, 900], [960, 720]]) for (const bent of [true, false]) {
+    for (const [w, h] of [[1920, 540], [360, 840], [1600, 900], [960, 720]]) for (const bent of [true, false]) {
       const s = await Stage.open(dir, { gpu, width: w, height: h, whole: true });
       try {
         await s.call('begin', false, 1); if (bent) await s.page.eval((m: any) => (globalThis as any).gecam.session.run.cam.use(m), model); await s.call('advance', 0.4, 0);
@@ -107,13 +112,15 @@ describe('in the browser', { timeout: 1500000 }, () => {
 
   describe('a window that changes', () => {
     let s: any; before(async () => { s = await Stage.open(dir, { gpu, page: true, width: 1280, height: 720 }); }); after(async () => { await s?.close(); });
-    const eval_ = (fn: any, ...a: any[]): Promise<any> => s.page.eval(fn, ...a), size = async (w: number, h: number, rest = 420) => { await s.page.setViewport({ width: w, height: h }); await wait(soft ? rest * 6 : rest); };
+    const eval_ = (fn: any, ...a: any[]): Promise<any> => s.page.eval(fn, ...a);
     const now = () => eval_(() => { const x = (globalThis as any).__gecamSession, e = x.engine, r = e.view.recorder, c = document.querySelector('#picture')!.getBoundingClientRect(); return { phase: x.phase, time: x.run.time, count: x.count, found: [...x.state.found].join(), box: [c.x, c.y, c.width, c.height], canvas: [e.canvas.width, e.canvas.height], lines: [r.picture.width, r.picture.height], exposure: Math.log2(e.view.settings.exposure), waits: e.next !== null }; });
-    const errors = () => s.page.errors.map((e: any) => e.text);
+    const errors = () => s.page.errors.map((e: any) => e.text), shown = (samples: number, lines: number) => until(async () => { const n = await now(); return !n.waits && n.lines[0] === samples && n.lines[1] === lines; });
+    /** Pulls the window to that size and waits until the picture has its shape. */
+    const size = async (w: number, h: number) => { await s.page.setViewport({ width: w, height: h }); await until(() => eval_((w: number) => innerWidth === w, w)); await wait(200); const { samples, lines } = shapeOf(w / h); await shown(samples, lines); };
     test('goes on with the same run, fills the page at once, and keeps its exposure', async () => {
       await eval_(() => (globalThis as any).__gecamSession.begin(false, 1)); await wait(soft ? 8000 : 2500); const was = await now(); assert.equal(was.phase, 'play');
       for (const [w, h] of [...WINDOWS, [1280, 720]]) {
-        await s.page.setViewport({ width: w, height: h }); await wait(60); const early = await now(); assert.deepEqual(early.box, [0, 0, w, h], 'until the new picture is there the old one is stretched');
+        await s.page.setViewport({ width: w, height: h }); await until(async () => (await now()).box[2] === w, soft ? 90000 : 140); const early = await now(); assert.deepEqual(early.box, [0, 0, w, h], 'until the new picture is there the old one is stretched'); // which takes at least 150 ms
         await size(w, h); const then = await now(), { samples, lines } = shapeOf(w / h); assert.deepEqual([then.lines, then.count, then.phase, then.waits], [[samples, lines], was.count, 'play', false], `${w} x ${h}`); assert.ok(then.time > early.time, 'the run stands still'); near(then.exposure, was.exposure, 0.6, `stops at ${w} x ${h}`);
         const e = edges(await s.page.screenshot(undefined, { source: 'page' })); for (const k of ['left', 'right', 'top', 'foot']) assert.ok(e[k] > 0.3, `${w} x ${h}: ${k} ${e[k].toFixed(2)}`);
       }
@@ -121,25 +128,32 @@ describe('in the browser', { timeout: 1500000 }, () => {
     });
     test('many times in a row is once, and nothing piles up on the card', async () => {
       await eval_(() => { const e = (globalThis as any).__gecamSession.engine, d = e.device, live = ((globalThis as any).__live = new Map()); for (const k of ['createTexture', 'createBuffer']) { const make = d[k].bind(d); d[k] = (o: any) => { const x = make(o), end = x.destroy.bind(x); live.set(x, o.label ?? ''); x.destroy = () => { live.delete(x); end(); }; return x; }; } const fit = e.view.resize.bind(e.view); (globalThis as any).__resized = 0; e.view.resize = (...a: any[]) => { (globalThis as any).__resized++; fit(...a); }; });
-      for (let w = 900; w < 1280; w += 20) await s.page.setViewport({ width: w, height: 720 }); await wait(soft ? 3000 : 500); assert.ok((await eval_(() => (globalThis as any).__resized)) <= 3, 'every step of a pulled window made a picture of its own');
-      const held = () => eval_(() => [...(globalThis as any).__live.values()].filter((l: string) => !/^recorder read/.test(l)).length), round = async () => { for (const [w, h] of [[2100, 900], [390, 844], [1280, 720]]) await size(w, h, 350); await wait(600); return held(); }; await round(); const first = await round(); for (let i = 0; i < 3; i++) await round(); const last = await held(); assert.ok(last <= first + 2, `${first} textures and buffers after two rounds, ${last} after five`); assert.ok((await eval_(() => (globalThis as any).__live.size)) - last <= 80, 'the clips keep more than two sets of buffers'); assert.deepEqual(errors(), []); // how many a clip needs depends on how busy the card is
+      for (let w = 900; w <= 1280; w += 20) await s.page.setViewport({ width: w, height: 720 }); await size(1280, 720); assert.ok((await eval_(() => (globalThis as any).__resized)) <= 3, 'every step of a pulled window made a picture of its own');
+      const held = () => eval_(() => [...(globalThis as any).__live.values()].filter((l: string) => !/^recorder read/.test(l)).length), round = async () => { for (const [w, h] of [[2100, 900], [390, 844], [1280, 720]]) await size(w, h); await wait(600); return held(); }; await round(); const first = await round(); for (let i = 0; i < 3; i++) await round(); const last = await held(); assert.ok(last <= first + 2, `${first} textures and buffers after two rounds, ${last} after five`); assert.ok((await eval_(() => (globalThis as any).__live.size)) - last <= 80, 'the clips keep more than two sets of buffers'); assert.deepEqual(errors(), []); // how many a clip needs depends on how busy the card is
     });
     test('right after a cut, in the pause, and with the results up', async () => {
       await eval_(() => { const x = (globalThis as any).__gecamSession; x.run.cam.cut(() => undefined); }); await size(1600, 900); assert.deepEqual((await now()).lines, [960, 480]);
       await eval_(() => (globalThis as any).__gecamSession.pause(true)); await wait(400); await size(390, 844); const still = await now(); assert.deepEqual([still.phase, still.lines], ['pause', [424, 816]]); const lit = () => s.page.screenshot(undefined, { source: 'page' }).then((p: Buffer) => { const { data } = decodePng(p); let m = 0; for (let i = 0; i < data.length; i += 4) m += data[i + 1]; return m / (data.length / 4); }); assert.ok((await lit()) > 20, 'the paused picture is black');
       const t = still.time; await wait(300); assert.equal((await now()).time, t, 'the world goes on in the pause'); await eval_(() => (globalThis as any).__gecamSession.pause(false)); await wait(300); assert.ok((await now()).time > t);
-      await eval_(() => (globalThis as any).__gecamSession.run.end({ won: true, title: 'DONE' })); await wait(soft ? 20000 : 4000); await size(2100, 900); assert.deepEqual([(await now()).phase, (await now()).lines], ['over', [1264, 480]]); assert.ok((await lit()) > 10); assert.deepEqual(errors(), []);
+      await eval_(() => (globalThis as any).__gecamSession.run.end({ won: true, title: 'DONE' })); await until(async () => (await now()).phase === 'over'); await size(2100, 900); assert.deepEqual([(await now()).phase, (await now()).lines], ['over', [1264, 480]]); assert.ok((await lit()) > 10); assert.deepEqual(errors(), []);
+    });
+    test('a machine the title finds too slow goes on with lighter light, and its card has nothing to complain of', { skip: soft ? 'without a graphics card the light is light from the start' : false }, async () => {
+      const r = await eval_(async () => { const x = (globalThis as any).__gecamSession; Object.assign(x, { watched: 5, pace: 1 / 30, cpuMs: 3 }); const slow = x.tooSlow; await x.begin(true, 1); await x.engine.device.queue.onSubmittedWorkDone(); return [slow, x.engine.low]; }); assert.deepEqual(r, [true, true]);
+      await wait(400); assert.deepEqual(errors(), []); await eval_(() => { const x = (globalThis as any).__gecamSession; x.slow = false; x.light(); }); await wait(400); assert.equal(await eval_(() => (globalThis as any).__gecamSession.engine.low), false); assert.deepEqual(errors(), []);
     });
     test('4:3, as it was: at once, black around it, and back', async () => {
-      await size(1600, 900); await eval_(() => (globalThis as any).__gecamSession.begin(false, 1)); await wait(1500); await eval_(() => (globalThis as any).__gecamSession.settings.set('picture', 'old')); await wait(400); const old = await now(); assert.deepEqual([old.box, old.lines], [[200, 0, 1200, 900], [720, 480]]);
+      await size(1600, 900); await eval_(() => (globalThis as any).__gecamSession.begin(false, 1)); await wait(1500); await eval_(() => (globalThis as any).__gecamSession.settings.set('picture', 'old')); await shown(720, 480); const old = await now(); assert.deepEqual([old.box, old.lines], [[200, 0, 1200, 900], [720, 480]]);
       const e = edges(await s.page.screenshot(undefined, { source: 'page' })); assert.ok(e.left < 0.05 && e.right < 0.05, JSON.stringify(e)); assert.equal(await eval_(() => (globalThis as any).__gecamSession.engine.view.recorder.open), false); assert.equal(await eval_(() => JSON.parse(localStorage.getItem(Object.keys(localStorage).find((k) => /window-test|WINDOW TEST/i.test(k) && /"picture"/.test(localStorage.getItem(k)!))!)!).picture), 'old');
-      await eval_(() => (globalThis as any).__gecamSession.settings.set('picture', 'whole')); await wait(400); assert.deepEqual((await now()).box, [0, 0, 1600, 900]); assert.deepEqual(errors(), []);
+      await eval_(() => (globalThis as any).__gecamSession.settings.set('picture', 'whole')); await shown(960, 480); assert.deepEqual((await now()).box, [0, 0, 1600, 900]); assert.deepEqual(errors(), []);
     });
     test('a clip has the shape of the window it was made in, and turning a phone does not lose the last minute', async () => {
       const clip = (seconds: number) => s.page.evalWith({ timeout: 120000 }, async (n: number) => { const c = (globalThis as any).__gecamSession.clip; if (!c) return null; const k = await c.take(n), v = document.createElement('video'); v.muted = true; v.src = URL.createObjectURL(k.blob); await new Promise((r, no) => { v.onloadedmetadata = r; v.onerror = () => no(new Error(`the clip cannot be played: ${v.error?.message}`)); }); return { size: [v.videoWidth, v.videoHeight], seconds: k.seconds }; }, seconds);
-      await size(1280, 720); await wait(soft ? 12000 : 4000); const wide = await clip(60); if (!wide) return; assert.deepEqual(wide.size, [1280, 720]);
-      await size(390, 844); await wait(1200); const just = await clip(60); assert.deepEqual(just!.size, [1280, 720], 'just after the turn the minute before is worth more'); assert.ok(just!.seconds >= wide.seconds - 1.1, `${just!.seconds} s of ${wide.seconds}`); // a clip begins with a whole picture, and there is one every second
-      await wait(soft ? 60000 : 13500); const tall = await clip(60); assert.deepEqual(tall!.size, [568, 1224]); assert.ok(tall!.seconds > 8, `${tall!.seconds} s`); assert.deepEqual(errors(), []);
+      const low = await eval_(() => (globalThis as any).__gecamSession.engine.low), of = (w: number, h: number) => clipSize(shapeOf(w / h), low); // a weak machine saves a smaller one
+      // The longer one of two is handed out, so the one that runs now has to be longer than what the tests before have left.
+      const counts = (seconds: number) => until(() => eval_((s: number) => { const c = (globalThis as any).__gecamSession.clip; return !c || c.r.seconds > Math.max(s, c.old?.seconds ?? 0); }, seconds), soft ? 180000 : 25000);
+      await size(1280, 720); await counts(4); const wide = await clip(60); if (!wide) return; assert.deepEqual(wide.size, of(1280, 720));
+      await size(390, 844); await wait(1200); const just = await clip(60); assert.deepEqual(just!.size, of(1280, 720), 'just after the turn the minute before is worth more'); assert.ok(just!.seconds >= wide.seconds - 1.1, `${just!.seconds} s of ${wide.seconds}`); // a clip begins with a whole picture, and there is one every second
+      await counts(8); const tall = await clip(60); assert.deepEqual(tall!.size, of(390, 844)); if (!low) assert.deepEqual(tall!.size, [568, 1224]); assert.ok(tall!.seconds > 8, `${tall!.seconds} s`); assert.deepEqual(errors(), []);
     });
   });
 });

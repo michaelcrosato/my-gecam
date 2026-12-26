@@ -34,6 +34,10 @@ All tests: `./gecam test` (with a graphics card), `./gecam test --soft` (without
 `tests/times.json`, seconds per file without a card, which `GC_TIMES=$PWD/tests/times.json ./gecam test --soft` writes anew. A change to the light or the
 camera shows in games that were made before it: play a few of them again (`gecam play`) and look, before and after.
 
+What tests without a card do not have in common with a machine that has one: a picture takes about half a second, so wait for what should happen (`until` in `tests/window.test.ts`), never for so many
+milliseconds; light, clips and much else are those of a weak machine (`engine.low`); and a floor of 300 m in one piece is drawn a pixel and a half too low now and then, and is black in that picture.
+Pieces of 75 m are exact: `new THREE.BoxGeometry(300, 1, 300, 8, 1, 8)`. What is about sizes, order and what stays on the card needs no picture at all: `tests/card-lab.ts` runs the real engine in Node.
+
 Whatever lies in the picture or over it is looked at in more than one window: `--size 2100x900` and `--size 390x844`, a phone held upright. Look at every picture you make at full size. Then say what gives it away as computer-made, fix the worst thing, and look again.
 Do this until you run out of things a stranger would notice, not until it works. The real stills to compare with are in
 `reference/` (private: never copy, commit or publish them). Judge motion from strips, not single frames.
@@ -58,7 +62,8 @@ But every text has to be ready for the day it happens, by the rules of https://5
    stays, its voice, its sound and the journal are worked out from the English one, so that a run is the same in every language.
 2. Every word the engine itself shows is a line of `core/own-lines.ts`: id, the text letter by letter, a note, the room it has. Texts of the dev mode and of the page that says how a game was made
    get ids that begin with `dev.`: 52in1 has nobody translate those. `tests/words-engine.test.ts` names the ones that were forgotten.
-3. Whole sentences with blanks in them, never glued from pieces; in each at most one number that counts, with the forms `one` and `other`; a button is `{interact}`.
+3. Whole sentences with blanks in them, never glued from pieces; in each at most one number that counts, with the forms `one` and `other`; a button is `{interact}`. Names that players have
+   given themselves go through `tongue.stranger(name)` before anybody else gets them: nobody translates those, and a brace in one is no button.
 4. A text goes into the page as text (`textContent`, or `escape` before `innerHTML`). Capitals with `tongue.upper`, rows broken with `tongue.words`, widths measured (`fit`, `romWide`) and
    never counted in letters. Fonts through `fit` or `fontOf`: they know what each lacks. Whoever sets single words says in which line they stand (`line`), or half of it gets other letters. `tongue.guide(el)` turns a part of the page that holds words; what changes sides with them stands in `OTHERS`
    of `ui/css.ts`. The world, the thumbs' controls and race boards stay where they are.

@@ -1,5 +1,5 @@
 import { game, THREE } from 'gecam';
-import { creature } from './it.ts';
+import { creature, dress } from './it.ts';
 import { clearing, upstairs } from './places.ts';
 import { across, opening, sixth, stairs, waits, window } from './scenes.ts';
 import { among, blind, left, listens, outOfTheCloset, stays, upstairsItComes } from './trials.ts';
@@ -87,7 +87,8 @@ export default game({
   camera: 'hi8',
   date: '1994-10-22 23:41',
   weather: 'hazy',
-  controls: 'walk',
+  controls: 'walk', together: 'split-screen co-op 2',       // a friend with a camcorder of her own: one tape each, five things between them
+  assets: ['man_hoodie', 'woman_brown_jacket'],             // whom one of them sees in the picture of the other
   seed: 'each run',
   style: 'tape',
   help: [
@@ -138,7 +139,7 @@ export default game({
   },
 
   *build(g) {
-    const from: { found: number; tape: number; battery: number } | null = g.from ? g.from : g.args.stage ? { found: +g.args.stage, tape: 400, battery: 0.8 } : (g.demo ? { found: 2, tape: 520, battery: 0.72 } : null);
+    Object.assign(own, { read: '', dark: [], step: [], candles: 0, sky: 0 }); const from: { found: number; tape: number; battery: number } | null = g.from ? g.from : g.args.stage ? { found: +g.args.stage, tape: 400, battery: 0.8 } : (g.demo ? { found: 2, tape: 520, battery: 0.72 } : null);
     const found = from?.found ?? 0, whole = g.tune.tape! * 60, apart = g.tune.posts!;
 
     // ---- the wood
@@ -200,8 +201,8 @@ export default game({
     const starts: [P2 | any, number][] = [[[15.3, 78.3], 180], [[15.6, 79], 330], [[-16.6, 32], 5], [[37, -5], 356], [[-3, -46], 280], [house.spots.child, house.views.child!]];
     const way = house.door('landing', 'child').position, places: Record<string, [any, any]> = { twigs: [[33.2, 0.2], 50], house: [[-41.5, -61.2], 251], door: [house.spots.child, [way.x, way.z]], keys: [house.spots.child_corner, house.spots.child], car: [[-26, -107], 40], radio: [[-4.9, -47.6], 341] };
     const [at, facing] = places[g.args.at!] ?? starts[g.demo && !g.from && !g.args.stage ? 2 : Math.min(found, 5)]!;
-    g.player.walk({ at, facing, stamina: 13, jump: false });
-    g.player.torch = { on: true, battery: from ? Math.max(from.battery, 0.5) : 0.9, drain: 1 / (g.tune.lamp! * 60), at: 'camera' };
+    g.player.walk({ at, facing, stamina: 13, jump: false, ...(g.players.length > 1 ? { as: ['man_hoodie', 'woman_brown_jacket'] } : {}) });
+    for (const p of g.players) p.torch = { on: true, battery: from ? Math.max(from.battery, 0.5) : 0.9, drain: 1 / (g.tune.lamp! * 60), at: 'camera' };
     g.cam.held('hand'); g.cam.stamp('camcorder');
 
     // ---- the five things
@@ -228,8 +229,10 @@ export default game({
       found, things, woods, house, car, twigs, room, atHouse: false, player2, road, hunt: null as any, it: null as any,
       tape: from ? Math.max(from.tape, [0, 0, 480, 390, 290, 170][found]!) : whole, used: 0, stare: 0, over: false, scene: false, taught: false, warned: false, stuck: 0, hinted: 0,
       cell: cell as any, loops: [] as any[], wp: 0, leg: -1, hide: 0, aside: 0, side: 1, free: false, praised: false, charged: 0, at: 0, far: 0, inCar: false, spot: null as any,
-      /** Until then the lamp does not come on; how far the picture has got used to the dark, and what mist there is by the lamp; when it lost him, how near it has come since, and how long it stays away; its steps; the wood holds its breath. */
-      black: 0, dark: 0, air: g.sky.haze, lost: 0, near: 99, visits: 0, rest: 20, step: 0, hush: false,
+      /** What each of two has for himself: how long it has been in his picture, what he was told, how his bot gets on; whose turn it is to read; until when it leaves the other one alone; how many it has in its hands. */
+      one: g.players.map(() => ({ stare: 0, warned: false, taught: false, praised: false, hide: 0, aside: 0, side: 1 })), paper: null as null | { n: number; what: 'notebook' | 'photos' }, peace: 0, taking: 0,
+      /** Until then no lamp comes on; how dark it is for somebody's eyes when it begins, and what mist there is by the lamp; when it lost him, how near it has come since, and how long it stays away; the wood holds its breath; candles that are out. */
+      black: 0, dark: 0, air: g.sky.haze, lost: 0, near: 99, visits: 0, rest: 20, hush: false, candles: 0,
       /** Of the challenges: when it has heard him, pictures in a row that have it in them, and the most there were, that it is too late, that nothing is to be taken here, and when the door was shut. */
       noticed: 0, frames: 0, best: 0, late: false, only: false, shut: 0,
     };
@@ -245,7 +248,7 @@ export default game({
     // ---- what each of them does
     const take = (i: number, label: string, then: () => void) => g.player.usable(things[i], {
       label, reach: 2.3, when: () => s.found === i && !s.over && !s.only && !s.noticed && (i < 4 || house.roomAt(g.player.position) === 'child'), use() {
-        g.world.remove(things[i]); s.found = i + 1; s.stuck = 0; s.hinted = 0; g.log('found', FOUND[i]);
+        g.world.remove(things[i]); s.found = i + 1; s.stuck = 0; s.hinted = 0; g.log('found', FOUND[i]); for (const p of g.players) if (p !== g.player) p.ui.tell(FOUND[i]!, { title: 'Found' });
         g.input.rumble({ strong: 0.3, weak: 0.5, seconds: 0.12 });
         for (const l of s.loops) l.stop(0.2); s.loops = [];
         then();
@@ -261,37 +264,55 @@ export default game({
       g.world.remove(cell); s.cell = null; g.player.torch.battery = Math.min(1, g.player.torch.battery + 0.55); g.sound.play('gun_handling', { gain: 0.5 }); g.sound.play('camcorder_beep');
       g.ui.tell('Fresh battery for the lamp'); g.input.rumble({ strong: 0.2, weak: 0.4, seconds: 0.1 }); g.log('battery');
     } });
-    g.player.usable(car.object, { label: 'Get in', reach: 2.8, when: () => s.found === 5 && !s.over, use() { g.run(drive(g, s)); } });
+    g.player.usable(car.object, { label: 'Get in', reach: 2.8, when: () => s.found === 5 && !s.over, use(who) { if (up(g).some((p) => p.position.distanceTo(car.position) > 7)) who.ui.tell(who.n === 1 ? 'Not without Kim' : 'Not without Sam'); else g.run(drive(g, s)); } });
 
     // ---- how it begins
-    if (found === 0) g.run(wake(g, s)); else { calls(g, s); g.ui.goal(GOALS[found]!); if (found >= 2) g.after(g.demo ? 5 : 14, () => hunts(g, s)); if (found === 5) { if (g.args.at === 'door') { s.atHouse = true; room.light(1); g.run(afterKeys(g, s)); } else g.run(outside(g, s)); } if (g.args.at === 'car') s.free = true; }
+    if (found === 0) g.run(wake(g, s)); else { calls(g, s); goal(g, GOALS[found]!); if (found >= 2) g.after(g.demo ? 5 : 14, () => hunts(g, s)); if (found === 5) { if (g.args.at === 'door') { s.atHouse = true; room.light(1); g.run(afterKeys(g, s)); } else g.run(outside(g, s)); } if (g.args.at === 'car') s.free = true; }
     g.run(noises(g, s));
     return s;
   },
 
-  update(g, s, dt) {
-    s.tape = Math.max(0, s.tape - dt); s.used += dt;            // the camera runs on, whatever becomes of him
-    // without the lamp the picture comes up slowly, as far as the machine can: the mist between the trunks lights up under the moon, and what goes past stands black before it
-    if (g.time < s.black) g.player.torch.on = false; const was = s.dark, lit = g.player.torch.on && g.player.torch.battery > 0;
-    s.dark = THREE.MathUtils.clamp(s.dark + (lit ? -dt * 3 : g.time < s.black ? 0 : dt / 2.5), 0, 1); if (s.dark !== was) { g.sky.moonlight = 23 + (g.tune.dark! - 23) * s.dark; g.sky.haze = s.air + (g.tune.mist! / 1000 - s.air) * s.dark; }
-    if (s.over) { g.input.hum('dread', 0, 0); return; }
-    s.stuck += dt;
-    s.far = Math.max(s.far, along(s.found, g.player.position)); g.standing(Math.round(s.far), 'metres of the trail');
-    if (s.tape <= 0) { s.over = true; g.log('tape out'); g.run(tapeOut(g, s)); return; }
-    if (g.player.torch.battery < 0.2 && !s.warned) { s.warned = true; g.ui.tell('The lamp is dying. {light} saves it'); }
-
+  /** What is before his own eyes, in his ears and in his own hands. Online this runs on everybody's own machine, and so do the dark and the mist: each has his own. */
+  show(g, s, dt) {
+    const p = g.player, n = p.n, two = g.players.length > 1; night(g, s, dt);
+    for (const q of g.people.all as any) if (q.id === 'creature_tall') dress(q); while (own.candles < s.candles) s.twigs.out(own.candles++);
+    if (p.out) return;
     if (g.input.consume('notes') && s.found > 0 && !s.scene) g.ui.note(`${NOTES[s.found]}`, { title: 'The map', draw: map(s.found) });
+    if (s.paper?.n === n && p.here && own.read !== s.paper.what) { own.read = s.paper.what; if (own.read === 'notebook') notebook(g); else photos(g); }
+    if (!s.it || (!two && !s.hunt) || s.over) return;
+    const d = two ? (s.it.object.visible ? s.it.position.distanceTo(p.position) : 99) : s.hunt.distance as number, lit = p.torch.on && p.torch.battery > 0;
+    const want = Math.max(d < 9 ? (1 - d / 9) * (lit ? 0.8 : 0.4) : 0, mine(g, s).stare * 0.75);        // in the dark he is to see it go past
+    if (want > 0.05) g.cam.glitch(want);
+    const dread = d < 22 ? 1 - d / 22 : 0;
+    if (dread > 0) p.fear = Math.max(p.fear, dread * 0.8);
+    if (d < 11 && s.it.speed > 0.4) { own.step[n] = (own.step[n] ?? 0) + s.it.speed * dt; if (own.step[n]! > 0.95) { own.step[n] = 0; g.input.rumble({ strong: 0.35 * (1 - d / 11), weak: 0, seconds: 0.07 }); } }     // its steps, through the ground
+    const beat = g.time % 0.9 < 0.09 || (g.time % 0.9 > 0.24 && g.time % 0.9 < 0.32);
+    g.input.hum('dread', beat ? dread * 0.5 : 0, beat ? dread * 0.35 : 0);
+    if (g.cam.lampObject) g.cam.lampObject.flicker = d < 11 ? 0.55 * (1 - d / 11) : 0;
+  },
+
+  update(g, s, dt) {
+    const all = up(g), two = g.players.length > 1, near = (q: { x: number; z: number }) => Math.min(...all.map((p) => Math.hypot(p.position.x - q.x, p.position.z - q.z)));
+    s.tape = Math.max(0, s.tape - dt); s.used += dt;            // the camera runs on, whatever becomes of him
+    if (g.time < s.black) for (const p of all) p.torch.on = false;
+    if (s.over) { for (const p of g.players) p.input.hum('dread', 0, 0); return; }
+    // one of them was caught and the other one has left, or both are out of it: nobody is left to carry a tape on
+    if (two && !all.length && !s.taking) { s.over = true; g.log('nobody left'); g.run(nobody(g, s)); return; }
+    s.stuck += dt;
+    for (const p of all) s.far = Math.max(s.far, along(s.found, p.position)); g.standing(Math.round(s.far), 'metres of the trail');
+    if (s.tape <= 0) { s.over = true; g.log('tape out'); g.run(tapeOut(g, s)); return; }
+    for (const p of all) { const me = mine(g, s, p); if (p.torch.battery < 0.2 && !me.warned) { me.warned = true; p.ui.tell('The lamp is dying. {light} saves it'); } }
     // lost: the way is on the map
     if (s.stuck > 80 + s.hinted * 60 && s.found > 0) { s.hinted++; g.ui.tell('Follow the orange reflectors. {notes} shows the map'); }
 
     // it does not follow to the house: it is there already
-    if (s.found === 4 && !s.atHouse) { const left = Math.hypot(g.player.position.x - s.room.window.x, g.player.position.z - s.room.window.z); if (left < 16 || (left < 27 && !/hunts|searches/.test(s.hunt?.state ?? ''))) { s.atHouse = true; s.hunt?.leave(600); g.run(window(g, s)); } }
-    if (s.found === 4 && !s.room.level && s.house.roomAt(g.player.position)) s.room.light(1);
+    if (s.found === 4 && !s.atHouse) { const left = near(s.room.window); if (left < 16 || (left < 27 && !/hunts|searches/.test(s.hunt?.state ?? ''))) { s.atHouse = true; s.hunt?.leave(600); g.run(window(g, s)); } }
+    if (s.found === 4 && !s.room.level && indoors(g, s)) s.room.light(1);
 
     const h = s.hunt;
     // on every leg it comes for him once, however quick he is: walking on with the lamp lit is no way through
     if (h && s.charged < s.found && s.found >= 2 && s.found <= 4 && !s.atHouse) {
-      const [x, z] = [[0, 0], [0, 0], TWIGS, SHACK, HOUSE][s.found]!, left = Math.hypot(g.player.position.x - x!, g.player.position.z - z!);
+      const [x, z] = [[0, 0], [0, 0], TWIGS, SHACK, HOUSE][s.found]!, left = near({ x: x!, z: z! });
       if (h.state === 'hunts') s.charged = s.found;
       else if (left < s.at && h.distance > 12) { s.charged = s.found; g.log('comes for you'); h.charge(); }
     }
@@ -302,24 +323,17 @@ export default game({
     }
     // while it is about, nothing else in the wood makes a sound
     const hush = !!h && h.state !== 'away' && h.distance < 32; if (hush !== s.hush) { s.hush = hush; g.sound.ambience('forest_night', { seconds: hush ? 2.5 : 7, gain: hush ? 0.25 : 1 }); }
-    if (h && s.it) {
-      const d = h.distance as number, chest = s.it.position.clone(); chest.y += 1.5;
-      const f = h.seen ? g.cam.inFrame(chest, { seen: true }) : null;
-      s.stare = THREE.MathUtils.clamp(s.stare + (f && f.x > 0.25 && f.x < 0.75 && h.state !== 'hunts' ? dt / (g.tune.stare! + d * 0.06) : -dt / 3), 0, 1);
-      if (s.stare >= 1) { s.stare = 0; g.log('stared too long'); h.charge(); }
-      const want = Math.max(d < 9 ? (1 - d / 9) * (lit ? 0.8 : 0.4) : 0, s.stare * 0.75);        // in the dark he is to see it go past
-      if (want > 0.05) g.cam.glitch(want);
-      const dread = d < 22 ? 1 - d / 22 : 0;
-      if (dread > 0) g.player.fear = Math.max(g.player.fear, dread * 0.8);
-      if (d < 11 && s.it.speed > 0.4) { s.step += s.it.speed * dt; if (s.step > 0.95) { s.step = 0; g.input.rumble({ strong: 0.35 * (1 - d / 11), weak: 0, seconds: 0.07 }); } }     // its steps, through the ground
-      const beat = g.time % 0.9 < 0.09 || (g.time % 0.9 > 0.24 && g.time % 0.9 < 0.32);
-      g.input.hum('dread', beat ? dread * 0.5 : 0, beat ? dread * 0.35 : 0);
-      if (g.cam.lampObject) g.cam.lampObject.flicker = d < 11 ? 0.55 * (1 - d / 11) : 0;
+    if (h && s.it) for (const p of all) {
+      const me = mine(g, s, p), d = two ? s.it.position.distanceTo(p.position) : h.distance as number, chest = s.it.position.clone(); chest.y += 1.5;
+      const f = h.seen ? p.cam.inFrame(chest, { seen: true }) : null;
+      me.stare = THREE.MathUtils.clamp(me.stare + (f && f.x > 0.25 && f.x < 0.75 && h.state !== 'hunts' && g.time >= s.peace ? dt / (g.tune.stare! + d * 0.06) : -dt / 3), 0, 1);
+      if (me.stare >= 1) { me.stare = 0; g.log('stared too long'); h.charge(); }
     }
   },
 
   autopilot(g, s, pad) {
     if (s.over || s.scene || g.cam.dropped) return;
+    if (g.player !== up(g)[0]) return beside(g, s, pad);        // Kim keeps close to Sam, and does what he does; alone she goes on by herself
     const h = s.hunt, final = s.found === 5;
     if (s.leg !== s.found) {                                  // a new leg: from the point of it that is nearest
       const way = TRAIL[s.found] ?? [], p = g.player.position, far = (q: P2) => Math.hypot(q[0] - p.x, q[1] - p.z);
@@ -412,25 +426,63 @@ const GOALS = ["Nell's notebook is by the fire. Take it", "Follow the reflectors
 /** The bot gets out of its way as somebody would who hears from where it comes: across that line, to the side with more room. */
 const line = (g: any, s: any): number => { const p = g.player.position, q = s.it?.position ?? p; return s.it && Math.hypot(p.x - q.x, p.z - q.z) < 60 ? Math.atan2(p.x - q.x, -(p.z - q.z)) : THREE.MathUtils.degToRad(g.player.heading); };
 const freer = (g: any, s: any): number => { const a = line(g, s), from = g.player.position.clone().setY(g.player.position.y + 0.6), room = (k: number) => g.world.ray(from, new THREE.Vector3(Math.cos(a) * k, 0, Math.sin(a) * k), 5, { people: false })?.distance ?? 5; return room(1) > room(-1) + 0.3 ? 1 : room(-1) > room(1) + 0.3 ? -1 : g.rng.chance(0.5) ? 1 : -1; };
-const sideways = (g: any, s: any, pad: any): void => { const to = line(g, s) + (s.side * Math.PI) / 2 - THREE.MathUtils.degToRad(g.player.heading); pad.vector('move', Math.sin(to), Math.cos(to)); };
+const sideways = (g: any, s: any, pad: any, side = s.side): void => { const to = line(g, s) + (side * Math.PI) / 2 - THREE.MathUtils.degToRad(g.player.heading); pad.vector('move', Math.sin(to), Math.cos(to)); };
 const NOTES = ['', 'Orange reflectors all the way.', 'It hears you run. It comes to the light.', "Don't look at it.", 'House. Upstairs.', 'Out. Road. Car.'];
 
-const sam = (g: any, text: string) => g.sound.speak(text, { voice: 'man_young', name: 'Sam', must: true });
-const behind = (g: any, metres: number, spread = 70): P2 => {
-  const a = THREE.MathUtils.degToRad(g.player.heading + 180 + g.rng.range(-spread, spread)), p = g.player.position;
+const notebook = (g: any) => g.ui.note("Owen hears it every night. He took his recorder down to the creek. I'm going after him.\nTrail is marked. Orange.", { title: 'Sam -', by: 'Nell', draw: map(1) });
+const photos = (g: any) => g.ui.note("It's in every picture I took. It only came closer when I looked.\nDON'T LOOK AT IT.", { by: 'Nell', draw: figure });
+/** What only this device knows: the sheet whoever sits here has read last, how far each picture has got used to the dark and what that has made of the sky, its steps, and the candles that are out. */
+const own = { read: '', dark: [] as number[], step: [] as number[], candles: 0, sky: 0 };
+/**
+ * Without the lamp the picture comes up slowly, as far as the machine can: the mist between the trunks lights up under the moon, and what goes past stands black before it. Two at one device have one night,
+ * half as dark for both when one lamp burns; whoever is out sees through the lens of the other one.
+ */
+function night(g: any, s: any, dt: number): void {
+  const n = g.player.n, p = g.player.out ? up(g)[0] ?? g.player : g.player, lit = p.torch.on && p.torch.battery > 0; own.dark[n] = THREE.MathUtils.clamp((own.dark[n] ?? s.dark) + (lit ? -dt * 3 : g.time < s.black ? 0 : dt / 2.5), 0, 1);
+  const here = g.players.filter((q: any) => q.here), k = here.reduce((sum: number, q: any) => sum + (own.dark[q.n] ?? s.dark), 0) / (here.length || 1); if (k === own.sky) return;
+  own.sky = k; g.sky.moonlight = 23 + (g.tune.dark - 23) * k; g.sky.haze = s.air + (g.tune.mist / 1000 - s.air) * k;
+}
+
+/** Whoever is still in it: alone it is Sam, whatever becomes of him. Whoever has left is not. */
+const up = (g: any): any[] => (g.players.length > 1 ? g.players.filter((p: any) => p.alive && !p.out) : [...g.players]);
+/** What each of two has for himself; alone it is all his. */
+const mine = (g: any, s: any, p = g.player): any => (g.players.length > 1 ? s.one[p.n - 1] : s);
+/** What to do next is for both, whoever has found the last thing. */
+const goal = (g: any, text: string): void => { for (const p of g.players) p.ui.goal(text); };
+/** One of those who are still in it, for what happens near somebody. */
+const one = (g: any): any => (g.players.length > 1 ? g.rng.pick(up(g)) ?? g.player : g.player);
+/** Metres from there to whoever is nearest. */
+const close = (g: any, at: THREE.Vector3): number => Math.min(...up(g).map((p) => p.position.distanceTo(at)));
+const indoors = (g: any, s: any): boolean => up(g).some((p) => s.house.roomAt(p.position));
+
+/** Alone Sam speaks close to his own microphone; of two each speaks from where he stands, and only as long as he is there. */
+const says = (g: any, n: number, text: string) => { const two = g.players.length > 1, who = g.players[n]; return two && !up(g).includes(who) ? { done: true } : g.sound.speak(text, { voice: n ? 'woman' : 'man_young', name: n ? 'Kim' : 'Sam', must: true, ...(two ? { at: who } : {}) }); };
+const sam = (g: any, text: string) => says(g, 0, text), kim = (g: any, text: string) => (g.players.length > 1 ? says(g, 1, text) : { done: true });
+const behind = (g: any, metres: number, spread = 70, who = g.player): P2 => {
+  const a = THREE.MathUtils.degToRad(who.heading + 180 + g.rng.range(-spread, spread)), p = who.position;
   return [p.x + Math.sin(a) * metres, p.z - Math.cos(a) * metres];
 };
 
+/** Kim's bot: a few steps behind Sam, on her own side of the trail, lamp off and down when he is. */
+function beside(g: any, s: any, pad: any): void {
+  const him = g.players[0], me = s.one[g.player.n - 1], hunted = s.hunt?.state === 'hunts', h = THREE.MathUtils.degToRad(him.heading), at: P2 = [him.position.x + Math.cos(h) * 1.6 - Math.sin(h) * 1.4, him.position.z + Math.sin(h) * 1.6 + Math.cos(h) * 1.4];
+  if (hunted) { if (g.time > me.hide) { me.side = freer(g, s); me.aside = g.time + 1.2; } me.hide = g.time + 6; } else if (g.time < me.hide && s.hunt?.distance < 12) me.hide = Math.max(me.hide, g.time + 1.5);
+  const hide = g.time < me.hide && s.found < 5; if (g.player.torch.on === hide && g.player.torch.battery > 0 && g.time > s.black) pad.press('light');
+  if (hide) { if (g.time < me.aside) sideways(g, s, pad, me.side); else pad.set('crouch', true); return; }
+  if (me.stare > 0.35) { pad.look(-0.8, -0.2); pad.vector('move', 0, 1); return; } const far = Math.hypot(at[0] - g.player.position.x, at[1] - g.player.position.z); if (s.found === 5 && g.player.position.distanceTo(s.car.position) < 9) return void pad.walkTo(s.car, { near: 3 }); pad.walkTo(at, { near: 1, run: far > 5 });
+}
+
 function* wake(g: any, s: any): any {
   if (!g.round && !g.challenge) {             // with friends nobody lies about first
-    s.scene = true; g.player.frozen = true; yield* opening(g, [15.45, 78.1], 176);
-    g.sound.play('tape_handling'); g.cam.held('hand'); g.player.frozen = false; s.scene = false;
+    s.scene = true; for (const p of g.players) p.frozen = true; yield* opening(g, [15.45, 78.1], 176);
+    g.sound.play('tape_handling'); g.cam.held('hand'); for (const p of g.players) p.frozen = false; s.scene = false;
   }
   if (g.challenge === 'at-the-fire') return;
-  g.ui.goal(GOALS[0]!);
+  goal(g, GOALS[0]!);
   yield sam(g, '[whisper] Nell? Owen, are you out there?');
   yield 1.2;
   yield sam(g, '[whisper] Their tents are empty.');
+  if (g.players.length > 1) { yield 0.8; yield kim(g, "[whisper] Their boots are still here, Sam."); }
 }
 
 /** What can be heard of the next thing, so that ears find it as well as eyes. */
@@ -440,16 +492,16 @@ function calls(g: any, s: any) {
     s.loops.push(g.sound.play('radio_static', { at: s.things[1], loop: true, gain: 0.25 }));
     g.run(function* () {
       const lines = ['[whisper] It was right there. By the water.', '[whisper] Nell, turn the light off.', '[whisper] Did you hear that?'];
-      for (let i = 0; s.found === 1 && !s.over; i++) { yield 2.5; if (s.found !== 1 || g.player.position.distanceTo(s.things[1].position) > 17) continue; yield g.sound.speak(lines[i % 3]!, { voice: 'man', at: s.things[1], radio: 'phone', name: 'Tape', gain: 2 }); yield 4; }
+      for (let i = 0; s.found === 1 && !s.over; i++) { yield 2.5; if (s.found !== 1 || close(g, s.things[1].position) > 17) continue; yield g.sound.speak(lines[i % 3]!, { voice: 'man', at: s.things[1], radio: 'phone', name: 'Tape', gain: 2 }); yield 4; }
     });
   }
   if (n === 2) { s.loops.push(g.sound.play('creak_rope', { at: [42, -7], loop: true }), g.sound.play('wind_chimes', { at: [43.6, -8], loop: true, gain: 0.8 })); }
   if (n === 3) {
     s.loops.push(g.sound.play('radio_static', { at: s.things[3], loop: true, gain: 0.6 }));
-    g.run(function* () { while (s.found === 3 && !s.over) { yield 9; if (s.found === 3 && g.player.position.distanceTo(s.things[3].position) < 34) yield g.sound.speak('Sam? Sam, are you there?', { voice: 'woman_young', at: s.things[3], radio: true, name: 'Radio' }); } });
+    g.run(function* () { while (s.found === 3 && !s.over) { yield 9; if (s.found === 3 && close(g, s.things[3].position) < 34) yield g.sound.speak('Sam? Sam, are you there?', { voice: 'woman_young', at: s.things[3], radio: true, name: 'Radio' }); } });
   }
   if (n === 4) g.run(function* () {
-    while (s.found === 4 && !s.over) { yield 7; if (s.found === 4 && g.player.position.distanceTo(s.player2.position) < 24) yield g.sound.speak("Sam, it's Nell. I'm upstairs. I have the car keys. Please hurry.", { voice: 'woman_young', at: s.player2, radio: 'phone', name: 'Nell' }); }
+    while (s.found === 4 && !s.over) { yield 7; if (s.found === 4 && close(g, s.player2.position) < 24) yield g.sound.speak("Sam, it's Nell. I'm upstairs. I have the car keys. Please hurry.", { voice: 'woman_young', at: s.player2, radio: 'phone', name: 'Nell' }); }
   });
 }
 
@@ -460,22 +512,28 @@ function hunts(g: any, s: any) {
   const o = { patience: Math.min(1, q.patience * calm * g.tune.patience), rest: q.rest * calm * g.tune.rest, speed: q.speed * quick * g.tune.speed, light: g.tune.light };
   if (!s.it) s.it = creature(g, [-90, 90]);
   s.at = g.rng.range(...([[25, 30], [22, 38], [30, 42]] as P2[])[s.found - 2]!);      // metres before the next place
-  s.rest = o.rest; s.lost = 0; s.hunt = s.it.stalk(g.player, { ...o, enters: false, near: 5 });
+  s.rest = o.rest; s.lost = 0; s.hunt = s.it.stalk(g.players.length > 1 ? g.players : g.player, { ...o, enters: false, near: 5 });      // of two it wants whoever strays, or carries a light
   const h = s.hunt;
   h.on('comes', () => { g.log('it is about'); g.sound.play(g.rng.pick(['branch_snap', 'twig_snap', 'crawl_brush']), { at: behind(g, 16), gain: 1.2 }); });
-  h.on('seen', () => { g.log('seen', Math.round(h.distance)); if (!s.taught) { s.taught = true; g.ui.tell('Do not look at it. Look away'); } });
+  h.on('seen', () => { const me = mine(g, s); g.log('seen', Math.round(h.distance)); if (!me.taught) { me.taught = true; g.ui.tell('Do not look at it. Look away'); } });
   h.on('near', () => { g.log('near'); g.sound.play('creature_breath', { at: s.it }); });
   h.on('hunt', () => { g.log('hunts'); s.hide = 0; g.input.rumble({ strong: 0.9, weak: 0.6, seconds: 0.5 }); g.player.fear = 1; g.ui.tell(g.player.torch.on ? '{light} lamp off, step aside, hold {crouch}' : 'Step aside, hold {crouch}, wait', { seconds: 5 }); });
   // it goes past now, close by, and whoever keeps still sees it go; then he has some peace (update)
-  h.on('lost', () => { g.log('lost you'); s.lost = g.time; s.near = 99; if (!s.praised) { s.praised = true; g.ui.tell('It has lost you. Keep still, let it pass', { seconds: 5 }); } });
-  h.on('caught', () => { if (!s.over) { s.over = true; g.log('caught'); g.run(caught(g, s)); } });
+  h.on('lost', () => { const me = mine(g, s); g.log('lost you'); s.lost = g.time; s.near = 99; if (!me.praised) { me.praised = true; g.ui.tell('It has lost you. Keep still, let it pass', { seconds: 5 }); } });
+  h.on('caught', () => taken(g, s));
+}
+/** It has somebody. Alone that is the end of the tape; the other one of two goes on, and it is back for him soon. */
+function taken(g: any, s: any) {
+  if (s.over) return; const who = g.player, h = s.hunt, left = up(g).filter((p) => p !== who), other = left[0]; g.log('caught'); if (!other) { s.over = true; g.run(caught(g, s)); return; }
+  s.taking++; g.run(function* () { yield* seized(g, s); s.taking--; g.out(who, 'caught'); if (h === s.hunt && !s.over) { h.leave(22); s.peace = g.time + 10; } });
+  g.as(other, () => g.run(function* () { yield 1.4; other.fear = 1; other.ui.tell(who.n === 1 ? 'It has Sam. Go on without him' : 'It has Kim. Go on without her', { seconds: 5 }); yield other.n === 1 ? sam(g, 'Kim? Kim!') : kim(g, 'Sam? Sam!'); }));
 }
 
 function* afterNotebook(g: any, s: any): any {
-  yield g.ui.note("Owen hears it every night. He took his recorder down to the creek. I'm going after him.\nTrail is marked. Orange.", { title: 'Sam -', by: 'Nell', draw: map(1) });
-  g.ui.goal(GOALS[1]!); g.ui.tell('{notes} shows the map again'); calls(g, s);
+  yield* sheet(g, s, 'notebook');
+  goal(g, GOALS[1]!); for (const p of g.players) p.ui.tell('{notes} shows the map again'); calls(g, s);
   yield 6; yield sam(g, '[whisper] Orange. Okay. Follow the orange.');
-  yield () => g.player.position.z < 62 || s.found > 1;
+  yield () => up(g).some((p) => p.position.z < 62) || s.found > 1;
   // three knocks on a trunk, far to the left; the first thing that is wrong
   for (let i = 0; i < 3; i++) { g.sound.play('axe_wood', { at: [-34, 46], gain: 0.8 }); yield 0.9; }
   yield 1.5; g.player.fear = 0.5; yield sam(g, '[whisper] Owen? Is that you?');
@@ -487,8 +545,11 @@ function* afterNotebook(g: any, s: any): any {
   yield () => s.found > 1; show.leave(); yield () => show.state === 'away'; ghost.remove();
 }
 
+/** Alone the world waits until it is read. With somebody else in it, it does not: whoever has found the sheet reads it, and the other one keeps watch. */
+function* sheet(g: any, s: any, what: 'notebook' | 'photos'): any { if (g.players.length > 1) { goal(g, ''); s.paper = { n: g.player.n, what }; yield 5; } else yield what === 'notebook' ? notebook(g) : photos(g); }
+
 function* afterRecorder(g: any, s: any): any {
-  s.scene = false; g.ui.goal(GOALS[2]!); calls(g, s);
+  s.scene = false; goal(g, GOALS[2]!); calls(g, s);
   g.sound.play('tape_play'); yield 0.6;
   const owen = (text: string) => g.sound.speak(text, { voice: 'man', radio: 'phone', name: 'Owen, on tape', must: true });
   yield owen("[whisper] It hears you when you run. So don't run.");
@@ -496,29 +557,29 @@ function* afterRecorder(g: any, s: any): any {
   yield owen('[whisper] And it comes to the light. I put mine out and I kept low, and it walked right past me.');
   yield 0.8; g.sound.play('creature_breath', { gain: 0.6 }); yield 1.6;
   g.sound.play('tape_eject'); g.player.fear = 0.6;
-  yield 1.5; g.ui.tell('It comes to the light: {light} lamp off, hold {crouch} to keep low', { seconds: 7 });
+  yield 1.5; for (const p of g.players) p.ui.tell('It comes to the light: {light} lamp off, hold {crouch} to keep low', { seconds: 7 });
   g.run(echo(g, s));
   yield 9; hunts(g, s);
 }
 
 /** Half way to the clearing the recorder in his pocket starts by itself. What it plays is what he said at the camp. */
 function* echo(g: any, s: any): any {
-  yield () => (g.player.position.x > 1 && g.player.position.z < 24) || s.found > 2 || s.over; if (s.found > 2 || s.over || s.hunt?.state === 'hunts') return;
+  yield () => up(g).some((p) => p.position.x > 1 && p.position.z < 24) || s.found > 2 || s.over; if (s.found > 2 || s.over || s.hunt?.state === 'hunts') return;
   g.sound.play('tape_play'); yield 0.9; g.player.fear = Math.max(g.player.fear, 0.6);
   yield g.sound.speak('[whisper] Nell? Owen, are you out there?', { voice: 'man_young', radio: 'phone', name: "Owen's recorder", must: true });
   yield 0.5; g.sound.play('tape_eject'); yield 1.1; if (!s.over) yield sam(g, "[whisper] That's me.");
 }
 
 function* afterPhotos(g: any, s: any): any {
-  yield g.ui.note("It's in every picture I took. It only came closer when I looked.\nDON'T LOOK AT IT.", { by: 'Nell', draw: figure });
-  g.ui.goal(GOALS[3]!); calls(g, s); yield* sixth(g, s, GATE); if (s.over || s.found > 3) return;
+  yield* sheet(g, s, 'photos');
+  goal(g, GOALS[3]!); calls(g, s); yield* sixth(g, s, GATE); if (s.over || s.found > 3) return;
   g.sound.play('whisper_many', { at: [44, -12], gain: 0.7 }); hunts(g, s);
   yield 2.5; for (const l of ['twig_snap', 'branch_snap']) { g.sound.play(l, { at: behind(g, 14) }); yield 0.8; }
   yield sam(g, "[whisper] Don't look. Don't look. Just walk.");
 }
 
 function* afterRadio(g: any, s: any): any {
-  g.player.torch.battery = Math.min(1, g.player.torch.battery + 0.4); g.ui.goal(GOALS[4]!); hunts(g, s);
+  g.player.torch.battery = Math.min(1, g.player.torch.battery + 0.4); goal(g, GOALS[4]!); hunts(g, s);
   const nell = () => g.sound.speak("Sam, it's Nell. I'm upstairs. I have the car keys. Please hurry.", { voice: 'woman_young', radio: true, name: 'Nell, on the radio', must: true });
   yield 0.8; yield nell(); yield 1;
   yield sam(g, 'Nell? Nell, where are you?'); yield 1.6;
@@ -530,57 +591,58 @@ function* afterRadio(g: any, s: any): any {
 
 function* afterKeys(g: any, s: any): any {
   s.hunt?.leave(500);
-  g.ui.goal('');
+  goal(g, '');
   yield 0.8; g.sound.play('tape_eject', { at: s.player2 }); yield 1;
   yield sam(g, "[whisper] It's a tape. It's just a tape."); yield 0.8;
   // it comes in below and up the stairs; whoever is downstairs by then, or out, does not have to wait for it
-  const up = () => !!s.house.roomAt(g.player.position) && g.player.position.y - s.house.spots.entry.y > 1.4;
-  if (up()) yield* stairs(g, s, up); else { s.room.light(0); g.sound.play('door_slam', { at: s.house.spots.kitchen, gain: 1.2 }); g.cam.shake(0.4); }
+  const above = () => up(g).some((p) => s.house.roomAt(p.position) && p.position.y - s.house.spots.entry.y > 1.4);
+  if (above()) yield* stairs(g, s, above); else { s.room.light(0); g.sound.play('door_slam', { at: s.house.spots.kitchen, gain: 1.2 }); g.cam.shake(0.4); }
   yield 0.8; g.run(outside(g, s));
 }
 
 /** The last run: from the house to the road. */
 function* outside(g: any, s: any): any {
   s.free = true;
-  g.ui.goal(GOALS[5]!);
+  goal(g, GOALS[5]!);
   g.run(function* () { yield 1.5; yield sam(g, '[whisper] Go. Go. Go.'); }); g.run(waits(g, s, ROADWARDS));
-  yield () => !s.house.roomAt(g.player.position) && g.player.position.distanceTo(s.house.spots.entry) > 9;
-  g.sound.play('creature_scream', { at: s.house.spots.child, gain: 1.3 }); g.cam.shake(0.6); g.player.fear = 1; g.log('the last run');
-  g.input.rumble({ strong: 1, weak: 1, seconds: 0.7 });
-  g.ui.tell('Hold {run} and do not look back', { seconds: 4 });
+  yield () => up(g).some((p) => !s.house.roomAt(p.position) && p.position.distanceTo(s.house.spots.entry) > 9);
+  g.sound.play('creature_scream', { at: s.house.spots.child, gain: 1.3 }); g.log('the last run');
+  for (const p of up(g)) { p.cam.shake(0.6); p.fear = 1; p.input.rumble({ strong: 1, weak: 1, seconds: 0.7 }); p.ui.tell('Hold {run} and do not look back', { seconds: 4 }); }
   if (!s.it) s.it = creature(g, HOUSE);
   yield 1.5; if (s.over) return;
-  s.hunt = s.it.stalk(g.player, { patience: 0, rest: 6, speed: 3.3, light: 1, near: 6 });
-  s.hunt.on('caught', () => { if (!s.over) { s.over = true; g.log('caught'); g.run(caught(g, s)); } });
+  s.hunt = s.it.stalk(g.players.length > 1 ? g.players : g.player, { patience: 0, rest: 6, speed: 3.3, light: 1, near: 6 });
+  s.hunt.on('caught', () => taken(g, s));
   s.hunt.charge();
 }
 
 function* drive(g: any, s: any): any {
-  s.over = s.inCar = true; g.log('in the car'); g.ui.goal(''); g.ui.tell(''); s.hunt?.leave(500);
-  g.sound.play('car_door', { at: s.car }); g.player.frozen = true; g.player.torch.on = false;
+  s.over = s.inCar = true; g.log('in the car'); goal(g, ''); for (const p of g.players) p.ui.tell(''); s.hunt?.leave(500);
+  const all = up(g); g.sound.play('car_door', { at: s.car }); for (const p of all) { p.frozen = true; p.torch.on = false; }
   yield 0.4;
-  g.cam.cut(() => { s.car.indicator = 'off'; g.cam.mount(s.car, 'passenger'); });
+  // two sit in it, or one, and then whoever has only watched sees it from there as well; nobody is left standing on the road
+  const far = s.road.route.at(s.road.route.nearest(s.car.position).distance - 45, 14).point; s.car.indicator = 'off';
+  for (const p of g.players) p.cam.cut(() => { p.cam.mount(s.car, p === all[1] ? 'rear' : 'passenger'); if (g.players.length > 1) p.warp([far.x + p.n, far.z], 0); });
   yield 0.8; g.sound.play('car_door_in'); yield 0.7; g.sound.play('keys_jingle'); yield 0.8;
   g.sound.play('car_start_fail'); yield 2.2;
   yield sam(g, 'Come on. Come on!');
   const here = s.road.route.nearest(s.car.position).distance; g.run(across(g, (ahead, right) => s.road.route.at(here + ahead, 1.7 + right).point)); yield 2.7;
-  g.sound.play('impact_metal', { at: s.car, gain: 1.2 }); g.cam.shake(0.8); g.input.rumble({ strong: 1, weak: 0.5, seconds: 0.3 }); yield 0.8;
+  g.sound.play('impact_metal', { at: s.car, gain: 1.2 }); for (const p of g.players) { p.cam.shake(0.8); p.input.rumble({ strong: 1, weak: 0.5, seconds: 0.3 }); } yield 0.8;
   g.sound.play('car_start_fail'); yield 1.7;
   g.sound.play('car_start'); yield 1.1;
   // the headlamps come on, and it is there
   const p = s.road.route.nearest(s.car.position).distance, ahead = s.road.route.at(p + 13, 1.2);
   const it = creature(g, ahead.point, s.car.position);
   yield 0.6; s.car.parked = false; s.car.lights = 'high'; g.sound.play('creature_growl', { at: it }); yield 1.1;
-  g.cam.glitch(1, 0.35); yield 0.2; it.remove(); yield 0.6;
+  for (const p of g.players) p.cam.glitch(1, 0.35); yield 0.2; it.remove(); yield 0.6;
   s.car.driver = g.vehicles.follow(s.road.route, { kmh: 70 });
   // he is out; and then the car radio finds a station
   yield 4.6; g.sound.play('radio_tune'); yield 1.5;
   g.sound.speak("Sam, it's Nell. I'm upstairs. I have the car keys. Please hurry.", { voice: 'woman_young', radio: true, name: 'Car radio', must: true });
-  yield 2.5; g.cam.glitch(0.9, 1.2); yield 0.9;
-  g.end({ won: true, title: 'YOU MADE IT OUT', lines: ['5 of 5 things found', `${clock(s.used)} of tape used`, 'Nell and Owen were never found'] });
+  yield 2.5; for (const p of g.players) p.cam.glitch(0.9, 1.2); yield 0.9;
+  g.end({ won: true, title: all.length < g.players.length ? 'ONE OF YOU MADE IT OUT' : 'YOU MADE IT OUT', lines: ['5 of 5 things found', `${clock(s.used)} of tape used`, 'Nell and Owen were never found'] });
 }
 
-function* caught(g: any, s: any): any {
+function* seized(g: any, s: any): any {
   g.ui.tell(''); g.ui.goal('');
   // the lamp comes on once more, and there it is
   const p = g.player.position, to = s.it.position;
@@ -588,14 +650,16 @@ function* caught(g: any, s: any): any {
   g.player.frozen = true; if (g.player.torch.battery < 0.05) g.player.torch.battery = 0.05; g.player.torch.on = true;
   g.sound.play('creature_scream', { at: s.it }); g.cam.shake(1.2); g.cam.glitch(0.5, 0.5);
   g.input.rumble({ strong: 1, weak: 1, seconds: 0.8 });
-  yield 0.55; g.cam.glitch(1, 0.4); g.sound.play('gasp'); g.cam.drop({ push: [g.rng.range(-1, 1), 1, g.rng.range(-1, 1)] }); g.sound.play('body_fall');
+  yield 0.55; g.cam.glitch(1, 0.4); g.sound.play('gasp'); const push = [g.rng.range(-1, 1), 1, g.rng.range(-1, 1)]; if (g.players.length > 1) g.player.hurt(1e3, to); else g.cam.drop({ push }); g.sound.play('body_fall'); // one of two is seen to fall
   yield 2.4; if (g.cam.lampObject) g.cam.lampObject.flicker = 1;
   g.sound.play('creature_breath', { at: s.it }); yield 1.8; g.cam.glitch(1, 1.2); yield 0.8;
-  g.end({ won: false, title: 'THE TAPE ENDS HERE', lines: [`${s.found} of 5 things found`, `${clock(s.used)} of tape used`] });
 }
+function* caught(g: any, s: any): any { yield* seized(g, s); ends(g, s); }
+function* nobody(g: any, s: any): any { for (const p of g.players) if (!p.gone) p.cam.glitch(1, 0.9); yield 0.9; ends(g, s); }
+const ends = (g: any, s: any): void => g.end({ won: false, title: 'THE TAPE ENDS HERE', lines: [`${s.found} of 5 things found`, `${clock(s.used)} of tape used`] });
 
 function* tapeOut(g: any, s: any): any {
-  g.player.frozen = true; g.cam.glitch(1, 1.4); g.sound.play('camcorder_beep'); yield 1; g.sound.play('tape_eject'); yield 0.6;
+  for (const p of up(g)) { p.frozen = true; p.cam.glitch(1, 1.4); } g.sound.play('camcorder_beep'); yield 1; g.sound.play('tape_eject'); yield 0.6;
   g.end({ won: false, title: 'END OF TAPE', lines: [`${s.found} of 5 things found`, 'The tape ran out before you did'] });
 }
 
@@ -604,17 +668,17 @@ function* noises(g: any, s: any): any {
   yield 25;
   while (!s.over) {
     yield g.rng.range(16, 32) - Math.min(8, s.found * 2);
-    if (s.over || s.scene || s.hush || s.house.roomAt(g.player.position) || (s.hunt && s.hunt.state === 'hunts')) continue;
-    const far = behind(g, g.rng.range(28, 45), 150), close = behind(g, g.rng.range(11, 18));
+    if (s.over || s.scene || s.hush || indoors(g, s) || (s.hunt && s.hunt.state === 'hunts')) continue;
+    const who = one(g), far = behind(g, g.rng.range(28, 45), 150, who), near = behind(g, g.rng.range(11, 18), 70, who);
     const what = g.rng.int(0, s.found < 2 ? 3 : 7);
-    if (what === 0) g.sound.play('twig_snap', { at: close });
+    if (what === 0) g.sound.play('twig_snap', { at: near });
     else if (what === 1) g.sound.play('bird_owl', { at: far });
     else if (what === 2) g.sound.play('branch_snap', { at: far, gain: 1.3 });
-    else if (what === 3) g.sound.play('fox_scream', { at: behind(g, 60, 180) });
-    else if (what === 4) { for (let i = 0; i < 4; i++) { g.sound.play('step_leaves', { at: close }); yield 0.55; } g.player.fear = 0.5; }
+    else if (what === 3) g.sound.play('fox_scream', { at: behind(g, 60, 180, who) });
+    else if (what === 4) { for (let i = 0; i < 4; i++) { g.sound.play('step_leaves', { at: near }); yield 0.55; } who.fear = 0.5; }
     else if (what === 5) for (let i = 0; i < 3; i++) { g.sound.play('axe_wood', { at: far, gain: 0.7 }); yield 0.9; }
     else if (what === 6) g.sound.play('laugh_child', { at: far, gain: 0.8 });
-    else g.sound.play('whisper_many', { at: close, gain: 0.5 });
+    else g.sound.play('whisper_many', { at: near, gain: 0.5 });
   }
 }
 

@@ -1,7 +1,7 @@
 import { BoxGeometry, Group, Mesh, MeshBasicMaterial, Object3D, Vector3 } from 'three/webgpu';
 import type { Done, Game } from '../../contract.ts';
 import { fail } from '../../core/errors.ts';
-import { follows, numbered, type Shape, Tally } from '../../core/link.ts';
+import { follows, numbered, type Shape, SHAPES, Tally } from '../../core/link.ts';
 import { playersOf, wearerOf } from '../../core/seats.ts';
 import type { Look } from './look.ts';
 import { Builder, type V3 } from './mesh.ts';
@@ -184,7 +184,7 @@ export class Door {
   }
   // ---- on another copy of the run (core/link.ts)
   /** Degrees it stands open. */
-  static readonly SHAPE: Shape = { pos: [], vel: [], angles: [], steps: [] };
+  static readonly SHAPE: Shape = SHAPES.door;
   take(): number[] { return [this.angle]; }
   give(n: readonly number[]): void { this.angle = this.from = this.to = Math.max(0, n[0]!); this.t = 1; this.burst = 0; this.pose(); }
   /** What was heard of it, in this order. */

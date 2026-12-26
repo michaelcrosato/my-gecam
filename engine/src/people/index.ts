@@ -2,14 +2,14 @@ import { type Object3D, Vector3 } from 'three/webgpu';
 import type { Area, Done, Facing, Game, Hit, Mood, PeoplePart, Person as Contract, Place, Target } from '../contract.ts';
 import type { Assets } from '../core/assets.ts';
 import { fail, options } from '../core/errors.ts';
-import { follows, goneFrom, numbered } from '../core/link.ts';
+import { diceFor, follows, goneFrom, numbered } from '../core/link.ts';
 import { eyesOf, lensesOf, ofPlayer, playersOf } from '../core/seats.ts';
 import type { Random } from '../core/random.ts';
 import type { Hittable, World } from '../world/index.ts';
 import { type GroundPoint, learnHanging } from './body.ts';
 import type { Clip } from './clips.ts';
 import { toward } from './checked.ts';
-import { Crowd } from './crowd.ts';
+import { Crowd, film } from './crowd.ts';
 import { footing } from './footing.ts';
 import { habit } from './habits.ts';
 import type { Lamp } from '../light/lamps.ts';
@@ -44,7 +44,7 @@ declare module '../contract.ts' {
      * stands in the line. Every shot passes children by.
      */
     fight(o?: FightOptions): Done;
-    /** Unarmed and afraid of somebody: startles, backs away, runs, puts the hands up when cornered (children hide their heads). Done when they have given up. */
+    /** Unarmed and afraid of somebody: startles, backs away, runs, puts the hands up when cornered (children hide their heads). Done when they have given up, or are dead. */
     fear(o: FearOptions): Done;
     /**
      * Hunts somebody in the dark; for creatures, and for people without a word. It comes nearer in stages, from trunk to trunk and corner to corner, walks when he walks and stops a
@@ -236,16 +236,16 @@ export class People implements PeoplePart, Hittable {
     const v = options('people.add', o, { at: 'point', facing: 'any?', name: 'string?', voice: 'string?', mood: ['calm|happy|angry|scared|sad|tired|hurt|drunk', 'calm'], doing: 'string?', holds: 'string?', health: ['positive', 100], seed: 'string?', signed: ['boolean', false] }), proto = this.assets.get<Prototype>(id, 'person', 'people.add');
     this.ready('people.add');
     const n = this.seen.get(id) ?? 0; this.seen.set(id, n + 1); this.count++;
-    const rng = this.g.rng.fork(v.seed ?? `person ${id} ${n}`), on = this.g.world.point(v.at), at = !Array.isArray(v.at) || v.at.length !== 2 || /^(sit|lie|sleep)/.test(v.doing ?? '') ? on : footing(this.g, this.g.world as World, on, (x, y, z) => this.all.some((q) => Math.hypot(q.position.x - x, q.position.z - z) < 0.7 && Math.abs(q.position.y - y) < 1)), p = new Person(this.g, this, proto, { at, heading: v.facing === undefined ? rng.range(0, 360) : toward(this.g, v.facing, at, 'people.add', v.name ?? id), name: v.name ?? (n ? `${id} ${n + 1}` : id), voice: v.voice, mood: v.mood, health: v.health, rng, original: n === 0 && v.seed === undefined });
+    const rng = diceFor(this.g, v.seed ?? `person ${id} ${n}`), dice = rng.dice, on = this.g.world.point(v.at), at = !Array.isArray(v.at) || v.at.length !== 2 || /^(sit|lie|sleep)/.test(v.doing ?? '') ? on : footing(this.g, this.g.world as World, on, (x, y, z) => this.all.some((q) => Math.hypot(q.position.x - x, q.position.z - z) < 0.7 && Math.abs(q.position.y - y) < 1)), p = new Person(this.g, this, proto, { at, heading: v.facing === undefined ? rng.range(0, 360) : toward(this.g, v.facing, at, 'people.add', v.name ?? id), name: v.name ?? (n ? `${id} ${n + 1}` : id), voice: v.voice, mood: v.mood, health: v.health, rng, original: n === 0 && v.seed === undefined });
     p.introduced = v.name !== undefined; if (v.signed) p.signed = true;
-    this.g.scene.add(p.object); this.all.push(p); numbered(this.g, 'person', p); if (v.holds) p.hold(v.holds); if (v.doing) p.habit = habit(v.doing, p, this.g);
+    this.g.scene.add(p.object); this.all.push(p); numbered(this.g, 'person', p, { id, dice, o: { name: p.name, voice: v.voice, mood: v.mood, health: v.health, signed: v.signed } }); if (v.holds) p.hold(v.holds); if (v.doing && !follows(this.g)) p.habit = habit(v.doing, p, this.g);
     return p;
   }
   /** Somebody of whom nobody here knows: he is in no list, meets nobody and is met by nobody. The other players of a ghost race (hub/ghosts.ts). */
   apart(id: string, name: string, rng: Random): Person {
     this.ready('hub.as'); const p = new Person(this.g, this, this.assets.get<Prototype>(id, 'person', 'hub.as'), { at: new Vector3(), heading: 0, name, voice: 'none', mood: 'calm', health: 100, rng, original: true }); this.g.scene.add(p.object); return p;
   }
-  forget(p: Person): void { const i = this.all.indexOf(p); if (i >= 0) this.all.splice(i, 1); goneFrom(this.g, 'person', p); }
+  forget(p: Person): void { const i = this.all.indexOf(p); if (i >= 0) this.all.splice(i, 1); goneFrom(this.g, p); }
   /** Many background people for the price of one or two. `look`: what they all face, for those who watch or cheer. */
   crowd(o: { area: Area; count: number; ids?: readonly string[]; doing?: 'walk' | 'stand' | 'cheer' | 'sit'; look?: Place }): Object3D {
     const v = options('people.crowd', o as any, { area: 'object', count: 'integer', ids: 'array?', doing: ['walk|stand|cheer|sit', 'walk'], look: 'point?' }); if (v.count < 1 || v.count > 400) fail('people.crowd', `the count is ${v.count}`, 'use 1 to 400 people; put several crowds in different places instead of one huge one.');
@@ -436,7 +436,7 @@ export class People implements PeoplePart, Hittable {
   }
   private heardOf = new Map<unknown, { stepIn: number; gun: { id: string; rounds: number } }>();
 
-  step(dt: number): void { eyesOf(this.g).forEach((e, i) => { ((this.lenses[i] ??= { position: new Vector3(), isLens: true } as any).position as Vector3).copy(e.position); }); const told = follows(this.g); if (!told) this.listenToPlayers(dt); this.watchLens(); if (!told) { for (const s of this.squads) s.step(dt); this.police.step(dt); } for (const p of [...this.all]) p.step(dt); if (!told) this.solid(dt); for (const c of this.crowds) c.step(dt, this.sight ? this : null); }
-  frame(dt: number): void { nextGrain(this.g.engine.view.index); for (const p of this.all) p.frame(dt); for (const c of this.crowds) c.frame(); }
+  step(dt: number): void { eyesOf(this.g).forEach((e, i) => { ((this.lenses[i] ??= { position: new Vector3(), isLens: true } as any).position as Vector3).copy(e.position); }); const told = follows(this.g); if (!told) this.listenToPlayers(dt); this.watchLens(); if (!told) { for (const s of this.squads) s.step(dt); this.police.step(dt); } for (const p of [...this.all]) p.step(dt); if (!told) this.solid(dt); for (const c of this.crowds) if (c.object.parent) c.step(dt, this.sight ? this : null); }
+  frame(dt: number): void { nextGrain(this.g.engine.view.index); for (const p of this.all) p.frame(dt); film(this.crowds.filter((c) => c.object.parent), dt, this.g.engine.low, this.all.filter((p) => p.body.proto.blobs && p.object.visible).length); }
   end(): void { for (const p of this.all) p.object.removeFromParent(); this.all.length = 0; this.crowds.length = 0; this.squads.length = 0; (this.g.world as World).hittables.delete(this); }
 }

@@ -282,8 +282,8 @@ export interface CamPart extends System {
   /** Position in the picture, 0..1 from the top left; null when out of frame or behind. It is always a 4:3 picture that is asked, whatever the player's window is like: so a run is the same on every screen. `size` is the share of its height that one metre fills there. */
   inFrame(p: Vector3, o?: { seen?: boolean }): { x: number; y: number; size: number } | null;
   /**
-   * Could anybody see that place, whatever window he has? It asks the widest and the highest picture there is, with nothing solid in between (`seen: false` leaves that out), and has the
-   * same answer in every window. Before somebody comes from nowhere, goes for good or stands somewhere else: `yield () => !g.cam.maySee(p)`.
+   * Could anybody see that place, whatever window he has? It asks the widest and the highest picture there is, and the second one of `inset`, with nothing solid in between (`seen: false`
+   * leaves that out), and has the same answer in every window. Before somebody comes from nowhere, goes for good or stands somewhere else: `yield () => !g.cam.maySee(p)`.
    */
   maySee(p: Vector3, o?: { seen?: boolean }): boolean;
   /** The same as `inFrame` in the picture as this player's window shows it, bent by the lens and all: for what is only there for the eye, a mark over a head or a name beside it. No rule may depend on it. */
@@ -686,6 +686,8 @@ export interface HubSpec {
   as?: string;
   /** false: nobody sees the others' ghosts in this game. */
   ghost?: boolean;
+  /** What several play at one device (`together`) they also play online, in one world, each at his own. false: not this game; ['co-op']: only that. */
+  online?: boolean | ('co-op' | 'versus' | 'other')[];
   /** Up to three pictures for the wall: seconds of the autopilot's run, or names of clips. By itself the title and the two best of many. */
   covers?: (number | string)[];
   /** Who wrote this build: the model by its maker's name for it ('Claude Opus 5.6'), its effort, the agent tool it ran in. Also `./gecam package --model ... --effort ... --harness ...`. */
@@ -805,6 +807,11 @@ export interface GameSpec<S> {
   update?(g: Game, s: S, dt: number): void;
   /** Rules that hold for every player: called after `update`, once for each who is not out; `g.player`, `g.input`, `g.cam`, `g.ui` and `g.weapons` are his. Alone it is called once. */
   each?(g: Game, s: S, dt: number): void;
+  /**
+   * What only has to be seen, heard or felt, and follows from the state: a lamp that hangs at the player's camera, tape trouble when the creature is near. Called after `each`, for every player. Nothing in here
+   * decides anything: online, where the rules run on one player's machine alone, this runs on everybody's own, and so it is there at once.
+   */
+  show?(g: Game, s: S, dt: number): void;
   autopilot(g: Game, s: S, pad: Pad): void;
 }
 export type { Running, Sequence };

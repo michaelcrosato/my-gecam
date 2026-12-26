@@ -14,12 +14,14 @@ export interface Shape {
 export interface Slopes { x: number; y: number }
 
 const OLD = 4 / 3, DEGREE = Math.PI / 180, soft = (x: number, a: number, b: number): number => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+/** The narrowest and the widest shape there is. */
+const NARROW = 0.3, WIDE = 4;
 /** The shape all machines had: 720 x 480. */
 export const TV: Shape = { aspect: OLD, samples: 720, lines: 480 };
 
 export function shapeOf(aspect: number): Shape {
   if (!(Math.abs(aspect / OLD - 1) > 1e-3)) return TV; // a window that is a pixel off, or none at all
-  const a = Math.min(4, Math.max(0.3, aspect)), lines = 4 * Math.round(120 * Math.sqrt(Math.max(1, OLD / a)));
+  const a = Math.min(WIDE, Math.max(NARROW, aspect)), lines = 4 * Math.round(120 * Math.sqrt(Math.max(1, OLD / a)));
   return { aspect: a, lines, samples: Math.min(1920, 8 * Math.round((1.125 * a * lines) / 8)) };
 }
 
@@ -31,8 +33,8 @@ export function slopes(aspect: number, fov: number): Slopes {
   return aspect >= OLD ? { x: y * aspect, y } : { x: x * k, y: (x * k) / aspect };
 }
 
-/** Half of what may be in anybody's picture: as wide as a window of 2.4 to 1 shows it and as high as the longest phone held upright. What is outside of that nobody sees, whatever window he has. */
-export const widest = (fov: number): Slopes => ({ x: slopes(2.4, fov).x, y: slopes(9 / 21, fov).y });
+/** Half of what may be in anybody's picture: as wide as the widest window shows it, two monitors side by side, and as high as the longest phone held upright. What is outside of that nobody sees, whatever window he has. */
+export const widest = (fov: number): Slopes => ({ x: slopes(WIDE, fov).x, y: slopes(9 / 21, fov).y });
 
 /** How much a lens bends a straight line at the corner of what it sees: `barrel` at its widest (`fov` in degrees), less when it is zoomed in to `now`, in radians. */
 export const bendOf = ({ barrel, fov }: { barrel: number; fov: number }, now: number): number => barrel * Math.min(1, Math.tan(now / 2) / Math.tan((fov * DEGREE) / 2));

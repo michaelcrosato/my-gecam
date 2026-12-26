@@ -9,8 +9,8 @@
  */
 export function pageWords() {
   const own = (o, k) => (o && typeof o === 'object' && Object.prototype.hasOwnProperty.call(o, k) ? o[k] : undefined), block = (id) => { try { return JSON.parse(document.getElementById(id).textContent); } catch { return null; } };
-  const source = block('game-lines'), all = block('game-translations'), home = own(source, 'language'), has = [typeof home === 'string' && home ? home : 'en']; let lang = has[0], saved = null;
-  if (all && typeof all === 'object' && !Array.isArray(all)) for (const k of Object.keys(all)) { const l = own(all[k], 'lines'); if (k !== lang && l && typeof l === 'object' && !Array.isArray(l)) has.push(k); }
+  const source = block('game-lines'), all = block('game-translations'), home = own(source, 'language'), code = (k) => { try { return typeof k === 'string' && Intl.getCanonicalLocales(k).length === 1; } catch { return false; } }, has = [code(home) ? home : 'en']; let lang = has[0], saved = null;
+  if (all && typeof all === 'object' && !Array.isArray(all)) for (const k of Object.keys(all)) { const l = own(all[k], 'lines'); if (k !== lang && code(k) && l && typeof l === 'object' && !Array.isArray(l)) has.push(k); }
   const asked = new URLSearchParams(location.search).get('lang'), parts = (c) => { try { const l = new Intl.Locale(c).maximize(); return [l.language, l.script]; } catch { return []; } }; try { saved = localStorage.getItem('lang:' + location.pathname); } catch { /* private window */ }
   for (const want of [asked, saved, ...(navigator.languages ?? [])]) { if (!want) continue; const [l, s] = parts(want), hit = has.find((a) => a.toLowerCase() === want.toLowerCase()) ?? has.find((a) => l && parts(a)[0] === l && parts(a)[1] === s) ?? has.find((a) => l && parts(a)[0] === l); if (hit) { lang = hit; break; } }
   if (/^(?:en-XA|zh-XC|ar-XB)$/.test(asked)) lang = asked;
@@ -23,6 +23,6 @@ export function pageWords() {
   }, fake = (t, max) => { // {blanks} stay as they are
     const x = t.split(/(\{[^{}]*\})/).map((p, i) => (i % 2 ? p : inside(p))).join(''), n = [...x.replace(/\{[^{}]*\}/g, '')].length; return lang !== 'en-XA' ? x : max ? `[${x}${'·'.repeat(Math.max(0, max - n - 2))}]` : `[${x} ${'·'.repeat(Math.ceil(n * 0.4))}]`;
   };
-  const say = (t) => { const id = ids.find((i) => lines[i] === t), theirs = id === undefined ? undefined : own(table, id); return typeof theirs === 'string' && theirs ? theirs : id !== undefined && lang === asked && /-X.$/.test(lang) ? fake(t, own(own(source, 'max'), id)) : t; };
+  const say = (t) => { const id = ids.find((i) => lines[i] === t), theirs = id === undefined ? undefined : own(table, id); const tags = (x) => x.match(/\{[^{}]*\}/g) ?? []; return typeof theirs === 'string' && theirs && tags(theirs).every((x) => tags(t).includes(x)) ? theirs : id !== undefined && lang === asked && /-X.$/.test(lang) ? fake(t, own(own(source, 'max'), id)) : t; };
   return { say, lang, dir };
 }

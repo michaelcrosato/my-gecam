@@ -79,6 +79,8 @@ hear and answer. Who adds something that takes long should know:
 - What a part does once, before its first step, goes into `once()`, a generator: it is run in slices, at the turn it has in every other step, and where it yields a promise it waits for that.
 - What a big place still has to do once its maker has everything he gives back goes to `engine.afterwards`: it is done in slices where the game's `*build` stops at a `yield`, or as soon as
   anybody asks the world for something. Take what you need of `g.rng` before that: its numbers come in the order in which they are asked for.
+- A house or a country has to be handed over at once and takes half a second. `inPieces` (`place/pieces.ts`, `engine.later`) gives a stand-in for it, which is the house as soon as that is
+  made: in slices, where the `*build` stops next, or on the spot if somebody asks it anything before. So a game says `yield` right after `g.place.house(...)`, not three lines further down.
 - A long search whose answer depends on nothing but its question asks `known(question, search)` (`core/known.ts`): the packer puts the answers of the first world into the file.
 - The packer also writes down what the first world needs of each thing, and when (`Assets.seen`): colour pictures go to the card while the world is still being built, trees of shapes that bodies
   meet are made while everything else is unpacked, and people whom the build does not ask for before its first `yield` may come later than that (`Session.gather`). If a game asks for somebody
@@ -138,7 +140,8 @@ sharp through a long zoom.
 
 Two questions sound alike and have different answers. `g.world.sees(a, b)` asks what is **solid** (bullets, minds, footing).
 `g.engine.clear(a, b)` asks what is **drawn**, exact to the triangle, by walking the ray tracer's own trees in main memory; cameras that
-look for a place use it, because a noise barrier or a tower block beside a road need not be solid. It is null on phones. It knows what stood there when the
+look for a place use it, because a noise barrier or a tower block beside a road need not be solid. It is null on phones, so no rule may rest on it: what hangs before a
+window, for one, the house says itself (`Veil` in `place/buildings/shell.ts`). It knows what stood there when the
 world had been built, and leaves out what has moved or gone since: moving things are asked of `g.world`. So the answer never depends on whether a picture has
 been drawn, and a run goes the same way unwatched, filmed at three moments or at thirty. Whatever a game's rules can read is worked out in the steps.
 
@@ -161,7 +164,7 @@ distortion are as large in every window, and the light meter looks at the same 4
 - **Rules never ask the window.** `g.cam.inFrame` and `g.cam.shot` always mean a 4:3 picture, or whoever has a wider screen would find people sooner, and no run could be played again
   elsewhere. The same seed gives the same run at every shape (`tests/window.test.ts`). `g.cam.onScreen` is for the eye alone.
 - **Nobody comes or goes in anybody's picture.** Creatures, traffic, comrades who fell behind, whoever is put somewhere else because nobody sees it asks `g.cam.maySee`: one frame for all, as
-  wide as a window of 2.4 to 1 and as high as the longest phone. Asked with `inFrame` they would come out of nothing at the sides of every ordinary screen.
+  wide as the widest window there is, 4 to 1, and as high as the longest phone. Asked with `inFrame` they would come out of nothing at the sides of every ordinary screen.
 - "4:3, as it was" in the settings brings back the old picture, the edges of its tape and the black around it; so do the tools without `--size`.
 
 ## Several players
@@ -176,9 +179,11 @@ run without `together` is what it was, step for step.
 - **A picture each**: `engine.divide(n)` gives every pane a `View`, a `Ui`, a `Sheet` and a `Hud` (`render/panes.ts`). A pane is lit as finely as its size on the screen deserves. Where the card is too slow they are
   taken in turns, every other picture each. Code that draws for one eye has to know two calls, made for every pane before it is drawn, and never without panes:
   `through(view, eye, dt)` arranges what this lens sees (plants, rooms, sprites, rain), and `unseen(view)` names what it does not see (the hands of the others, their dashboards) while light and shadow still do.
+- **What outlives a run must not hold it.** Inputs, settings and the page's own screens go on from run to run: whoever listens to one of them stops when his part ends (`Hud.drop`), or every restart keeps a whole world. What is
+  written to a player's `g.engine` is written to the one engine (`engineWith`); a method that writes to the run writes to `this.root`. Menus lie over each other only where they answer to the same input.
 - **Elsewhere**: a seat is `here`, `net` or `bot`. For the last two `render/blind.ts` stands in for the picture, so that `inFrame` still answers. `core/link.ts` is one run on several machines: every copy builds the same
   world, one decides what happens, the others are told. Things made in the same order have the same number (`Things`); `take`/`give` say where one of them is, `facts`/`learn` what changes seldom, `run.grant`
-  what somebody has asked for. A new thing that changes during the game needs these four, or the others do not see it change.
+  what somebody has asked for. A new thing that changes during the game needs these four, or the others do not see it change. What travels, when and how: "One world on several machines" below.
 - Tests: `tests/seats*.test.ts`; to look at: `tests/labs/seats` with `--together`.
 
 ## Parts and what they promise
@@ -197,7 +202,7 @@ run without `together` is what it was, step for step.
 | `input/` | `g.input` | Actions over pad, keyboard + mouse and touch; prompts; DualSense extras; virtual pad for autopilots |
 | `ui/` | `g.ui` | On-screen display burned into the picture, subtitles, menus shared by all devices, the phone layout |
 | `sound/` | `g.sound` | Library sounds in space, engines, voices, room acoustics, microphone and tape |
-| `hub/` | `g.round`, `g.standing`, `g.challenge` | Rounds with others on 52in1.com: clock, ghosts, challenges, what counts; the scenes of the title; what the head of a finished page says of its game |
+| `hub/` | `g.round`, `g.standing`, `g.challenge` | Rounds with others on 52in1.com: clock, ghosts, one world on several machines, challenges, what counts; the scenes of the title; what the head of a finished page says of its game |
 
 `tools/` holds the command line (`gecam new|find|look|help|check|shot|film|play|keys|sound|screens|voices|build|test|package|hub`), `library/` the assets with
 `index.json`, `games/` the games, `tests/` the engine's tests.
@@ -247,9 +252,25 @@ page has, builds at most one new figure in two seconds, and is never an error. A
 everybody is shown by his own clock (`round.ts`). `hub/` knows nothing of the network but the hub's own client (`tools/hub/session.js`, never edited), and is tested with the hub's own code on one
 virtual clock: with a stand-in for the game on a poor network (`tests/hub-lab.ts`), and with the engine's own session and whatever can go wrong (`tests/hub-real.ts`).
 
-One world for all of them is another matter. It has a place to go: another player is a `VirtualSource` (`input/input.ts`), as the autopilot and the touch screen are, that feeds actions into
-a second person or car, and the game itself need not know where they come from. What it takes: controls that travel as small numbers for each step, one side that decides, `Saved`-like snapshots
-of a run to correct the others, and no game rule that asks for "the player" where it means "a player".
+**One world on several machines** (`hub/world.ts` for both sides, `host.ts` for the copy that decides, `guest.ts` for the others) stands on `core/link.ts`. Every copy builds the world and takes its first
+step; from then on one of them runs the rules, and the others hold still (`run.follow()`): no `update`, no sequence, no will, no harm. Step n is due at n / 60 s of the hub's clock everywhere, and every
+message says of which step it speaks.
+
+- **Where things are**, thirty times a second, unreliable: one message of 1050 letters at most, six bits a letter (`wire.ts`, `LAYOUT`: how finely each number of `take()` is told). Whole records, never
+  differences; a new one twice more in case it was lost and all once a second; near ones first, and what finds no room weighs more the next time.
+- **What happens**, reliable, fifteen lists a second at most, each entry with its step: `facts()` that are no longer the same, things made and gone, shots with their chance, what the game has changed in the
+  state `build` returned (`mirror.ts`), and everything it says to eyes and ears. For that its code gets a view of the run instead of the run (`telling.ts`): `g.sound.play`, `g.cam.cut`, `g.ui.tell` go
+  through it and are told, and no author writes a line. Sentences go as lines of the list with what stands in their blanks.
+- **What a guest sees** is the world of a moment ago, as far back as nine messages in ten need plus 50 ms: people (on a curve that has their speed at both ends), doors and loose things lie between two
+  records, and what happens waits until that moment has come. Vehicles are carried on to now; one that somebody else moves while our own lens sits in it goes there on a soft spring (`ride.ts`), for a
+  lens answers every centimetre. How late somebody's words set off and how long they were on the way are kept apart (`Delay` in `track.ts`): a page that has stood still for a second is not shown late
+  for the next ten.
+- **Everybody moves himself**, on foot, at the wheel and at the stick, and says where he is and how often he has pressed what. What he wants of the world he asks for (`Wish`): this used, that hit, seen there
+  at that moment, and whoever decides looks where it was then. If the rules change something that is his to say, his place, his light, his fear, it is found after the step and sent to him as an order.
+- **A new part of the engine** is told by itself if it says what changes: with `take`/`give` what moves, with `facts`/`learn` what changes seldom, with `tells(g, ...)` what happens once. Better still it is
+  worked out on every copy from what is there already, as a race does (`Race.told`). Where will, harm or chance are decided it asks `follows(g)` first.
+- Tests: `tests/shared-lab.ts` plays whole rounds with the hub's own code and network on one clock, two to four real sessions in Node; `./gecam hub` with the finished page. A copy that has built another world
+  is named there, with what it differs in.
 
 ## Words
 
@@ -259,7 +280,8 @@ the text alone, together with those of the engine that this game can show (`core
 measured, `show(kind, text)` finds the line again (`core/tongue.ts`), fills in numbers, names and other lines, and says it in the language of the page. Without a translation, or with a broken
 one, that is the English. How long a text stays, its voice, the journal and what a robot does come from the English one: a run is the same in every language. A line with a letter that a font of
 ours lacks is set in the device's own from end to end (`fontOf`), and the dot letters of cameras and decoders are made of it as well (`strange` in `ui/rom.ts`), accents out of their own capitals.
-What games draw themselves goes through `ui/pen.ts`. Nobody translates anything here; the three test languages of `--lang` are made of the same lines and show whether a game is ready.
+What games draw themselves goes through `ui/pen.ts`. Words never stop anything: a line with a {tag} the original does not have, or under a code no browser knows, counts as missing, and a source that
+the reader cannot follow gives a hint and a page without the game's own lines. Nobody translates anything here; the three test languages of `--lang` are made of the same lines and show whether a game is ready.
 
 ## Opening it up
 

@@ -82,6 +82,7 @@ export default game({
     'To leave: full {throttle+}, then pull {stick.back}. Cloud means ice. Watch the fuel. Land gently.',
   ],
   // with friends on 52in1, and on its title screen
+  // No world for several (no `together`): it would have one sky, and here hour and weather jump at every stop, for each when he gets there. Everybody flies in a world of his own, against the others' ghosts.
   hub: {
     about: 'Fly the last mail over the mountains of Alaska in an old bush plane: four strips, one afternoon, less light and more weather on every leg, and a film crew behind your shoulder.',
     tags: ['story', 'exploration'], color: '#6f8f9f', goal: 'Bring the mail to all four strips, and land gently', covers: ['on the way to the lake', 'over the pass'],
