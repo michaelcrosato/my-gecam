@@ -1,4 +1,4 @@
-import { AdditiveBlending, type Camera, CustomBlending, DepthTexture, FloatType, HalfFloatType, Lighting, type Material, type Mesh, NearestFilter, OneFactor, RenderTarget, RGBAFormat, type Scene, SrcAlphaFactor, UnsignedByteType, type WebGPURenderer, ZeroFactor } from 'three/webgpu';
+import { AdditiveBlending, type Camera, CustomBlending, DepthTexture, FloatType, HalfFloatType, Lighting, type Material, type Mesh, NearestFilter, type Object3D, OneFactor, RenderTarget, RGBAFormat, type Scene, SrcAlphaFactor, UnsignedByteType, type WebGPURenderer, ZeroFactor } from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import { everywhere } from './gbuffer.ts';
 import { wrapTexture } from './interop.ts';
@@ -49,8 +49,8 @@ export class SeeThrough {
     try { return fn(r); } finally { r.setRenderTarget(old[0]); r.setMRT(old[1]); r.lighting = old[2]; scene.background = old[3]; camera.layers.mask = old[4]; r.setClearAlpha(old[5]); r.depth = old[6]; }
   }
   private draw(scene: Scene, camera: Camera, layer: number): void { this.within(scene, camera, layer, (r) => r.render(scene, camera)); }
-  /** Compiles what will be drawn here, so that the first picture need not wait for it. */
-  async compile(scene: Scene, camera: Camera): Promise<void> { for (const layer of [LAYER.glass, LAYER.haze]) await everywhere(scene, () => this.within(scene, camera, layer, (r) => r.compileAsync(scene, camera))); }
+  /** Compiles what will be drawn here, so that the first picture need not wait for it: of all there is, or only `of` this. Both are gathered at once: what is shown for that may be hidden again right after the call. */
+  async compile(scene: Scene, camera: Camera, of: Object3D = scene): Promise<void> { await Promise.all([LAYER.glass, LAYER.haze].map((layer) => everywhere(of, () => this.within(scene, camera, layer, (r) => r.compileAsync(of, camera, scene))))); }
   /** The same panes for a picture of another size; what lies behind them is told by another texture then. */
   resize(w: number, h: number, motion: GPUTexture): void { this.glass.setSize(w, h); this.haze.setSize(w, h); this.scene.value = wrapTexture(motion); this.wraps.clear(); this.dirty = true; }
   dispose(): void { this.glass.dispose(); this.haze.dispose(); }

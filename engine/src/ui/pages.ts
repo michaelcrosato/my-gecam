@@ -22,6 +22,8 @@ export interface Reach {
 const share = (v: number): string => `${Math.round(v * 100)}%`;
 /** More rows do not fit on a page that is read from the sofa. */
 const MOST = 8;
+/** The last row of a page. No game can call one of its own like this: their names begin with a letter. */
+const NORMAL = '.normal';
 /** Which of the controls' rows go to a page of their own when all of them do not fit on one. */
 const BUTTONS = ['glyphs', 'crouch', 'steady', 'aim', 'run', 'sprint', 'touchSide', 'touchSize', 'touchAutoFire', 'touchAutoThrottle', 'touchAutoGears'];
 const SOUND = ['volume', 'music', 'effects', 'voices', 'microphone'] as const, PICTURE = ['shake', 'flashes', 'brightness', 'captions', 'picture', 'detail'] as const;
@@ -42,28 +44,30 @@ export function pagesOf(r: Reach): Page[] {
   const sound: MenuItem[] = ([['volume', 'Volume'], ['music', 'Music'], ['effects', 'Effects'], ['voices', 'Voices']] as const).map(([id, label]) => ({ kind: 'slider', id, label, value: p[id], min: 0, max: 1, step: 0.1, format: share, onChange: put(id) }));
   if (mic.wanted) sound.push({ kind: 'toggle', id: 'microphone', label: 'Microphone', value: mic.chosen, hint: mic.muted ? 'Muted on the controller.' : 'The game hears how loud you are. Nothing is recorded or sent.', locked: mic.problem || undefined, onChange: (v) => { mic.chosen = v; s.settings.set('microphone', v); } });
 
-  const controls = inputSettings(input, { ...(touch ? { assists: r.assists } : {}), flying: r.flying, holds: touch ? r.holds.filter((n) => input.touch.steady !== n) : r.holds });
-  if (!touch) controls.push({ id: 'buttons', label: 'Change buttons', onSelect: r.changeButtons });
+  // Where nobody plays, the hands have nothing to set but whether they feel it, and what the buttons of the menus look like.
+  const plays = input.actionNames().some((n) => n !== 'pause'), controls = inputSettings(input, { ...(touch ? { assists: r.assists } : {}), flying: r.flying, holds: touch ? r.holds.filter((n) => input.touch.steady !== n) : r.holds }).filter((i) => plays || i.id === 'rumble' || i.id === 'glyphs');
+  if (!touch && plays) controls.push({ id: 'buttons', label: 'Change buttons', onSelect: r.changeButtons });
   // The extras of a DualSense where one is in hand; or where the page itself would open it, for which it needs a click.
   const ds = input.dualsense, extras: MenuItem[] = !touch && (ds.asks || ds.on || (input.device === 'pad' && input.pad?.brand === 'playstation')) ? dualSenseSettings(input) : [];
   ds.onChange = () => r.repaint(true);
 
   const back = (items: MenuItem[], names: readonly (keyof Prefs)[], own: readonly string[] = []): MenuItem[] => {
     const mine = own.filter((n) => !r.holds.includes(n)) as (keyof InputSettings)[], held = own.filter((n) => r.holds.includes(n)), usual = (): boolean => names.every((k) => s.settings.value[k] === s.settings.start[k]) && input.usual(mine, held);
-    const row: ButtonItem = sure(input, 'normal', 'Back to normal', () => { s.settings.reset(names); input.reset(mine, held); if (names.includes('shake')) applyShake(s, s.settings.value.shake); if (names.includes('microphone')) mic.chosen = s.settings.value.microphone; r.repaint(true); });
+    const row: ButtonItem = sure(input, NORMAL, 'Back to normal', () => { s.settings.reset(names); input.reset(mine, held); if (names.includes('shake')) applyShake(s, s.settings.value.shake); if (names.includes('microphone')) mic.chosen = s.settings.value.microphone; r.repaint(true); });
     row.disabled = usual(); for (const i of items as { kind?: string; onChange?: (v: never) => void }[]) if (i.kind) { const change = i.onChange; i.onChange = (v) => { change?.(v); row.disabled = usual(); }; }
     return items.some((i) => i.kind && !i.locked) ? [...items, row] : items;
   }, ids = (items: readonly MenuItem[]): string[] => items.filter((i) => i.kind).map((i) => i.id);
   const page = (id: string, name: string, items: MenuItem[]): Page => ({ id, name, items: back(items, [], ids(items)) }), first = controls.filter((i) => !BUTTONS.includes(i.id) && i.id !== 'buttons'), rest = controls.filter((i) => !first.includes(i));
   return [
-    ...(s.choices.rows.length ? [ownPage(r)] : []), { id: 'picture', name: 'Picture', items: back(picture, PICTURE) }, { id: 'sound', name: 'Sound', items: back(sound, mic.wanted ? SOUND : SOUND.slice(0, 4)) },
-    ...(controls.length < MOST ? [page('controls', 'Controls', controls)] : [page('controls', 'Controls', first), page('buttons', 'Buttons', rest)]), ...(extras.length ? [page('extras', 'DualSense', extras)] : []),
+    ...(s.choices.rows.length && !s.round ? [ownPage(r)] : []), // in a round everybody plays the usual game, and nothing on that page would count
+    { id: 'picture', name: 'Picture', items: back(picture, PICTURE) }, { id: 'sound', name: 'Sound', items: back(sound, mic.wanted ? SOUND : SOUND.slice(0, 4)) },
+    ...(!controls.length ? [] : controls.length < MOST ? [page('controls', 'Controls', controls)] : [page('controls', 'Controls', first), page('buttons', 'Buttons', rest)]), ...(extras.length ? [page('extras', 'DualSense', extras)] : []),
   ];
 }
 
 /** "This game": what the game itself lets a player choose. A run that is on goes by what was chosen before it, and a row that differs says so. */
 function ownPage(r: Reach): Page {
-  const { choices } = r.session, normal = sure(r.input, 'normal', 'Back to normal', () => { choices.back(); r.repaint(true); });
+  const { choices } = r.session, normal = sure(r.input, NORMAL, 'Back to normal', () => { choices.back(); r.repaint(true); });
   const items = choices.rows.map((c): ChoiceItem => {
     const item: ChoiceItem = { kind: 'choice', id: c.id, label: c.label, value: c.value, options: c.options, ...(c.hint ? { hint: c.hint } : {}) }, tell = (): void => { const now = choices.rows; item.note = now.find((x) => x.id === c.id)!.later ? 'from the next run' : undefined; normal.disabled = now.every((x) => x.value === x.usual); };
     item.onChange = (v) => { choices.set(c.id, v); tell(); }; tell(); return item;

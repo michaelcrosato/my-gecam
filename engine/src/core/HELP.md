@@ -2,16 +2,20 @@
 
 **The file** `games/<name>/game.ts` exports `game({ title, camera, date, controls, build, update, autopilot })`. `controls: ['walk', 'drive']` if he also drives or flies (`help input`). More options: `subtitle`, `where: [61, -153]`
 (sun and seasons), `weather`, `help: [...]` (two or three lines), `style` (`'tape'` `'evidence'` `'race'` `'film'` `'station'` `'network'`: titles and captions),
-`station: '6'`, `credits: [...]`, `seed: 'each run'` (every try is another run; without it all are the same), `assets: [...]` (library ids that are not written as plain strings), `peopleDetail: 0.7` (130 kB less in the finished page for each person made of blobs; no tape camera shows it), `actions: { whistle: { type: 'button', pad: 'down', keys: 'J', label: 'Whistle' } }`.
+`station: '6'`, `captions: false` (what people say is not written into the picture, unless the player switches it on), `credits: [...]`, `seed: 'each run'` (every try is another run; without it all are the same), `assets: [...]` (library ids that are not written as plain strings), `peopleDetail: 0.7` (130 kB less in the finished page for each person made of blobs; no tape camera shows it), `actions: { whistle: { type: 'button', pad: 'down', keys: 'J', label: 'Whistle' } }`.
+
+**A scene that is only watched**, an interview, a commercial: `controls: 'none'`. Nobody stands in it whom a car could run over, nothing lies on a phone's picture, there is no `autopilot` to write, 52in1 deals no rounds of it; pause,
+settings and "Watch again" are there as always. Say in `build` who films (`help cam`), tell it in one `g.run(function* () { ... })`, and end it with `g.end()` or `g.end({ title: 'POST AND ALL' })`.
 
 **A big world** can be built piece by piece: write `*build(g)` instead of `build(g)` and say `yield;` after each big `g.place...` call. The page breathes there, so that the loading screen and
-other pages of the same browser go on. What you return is still your state.
+other pages of the same browser go on. What you return is still your state. No time goes by meanwhile: a `yield` in there waits for nothing, that is what `g.run` is for.
 
 **Words** Write plain English everywhere, whole sentences, numbers and names in `${}`: `` `${n} of 5 found` ``. The game stays in English; the tools collect its texts into a list in the finished page, for whoever
 translates it one day. They cannot know what `words` in game() tells: `words: { brief: 'what the game is, its tone, who talks and how, the player a man or a woman, jokes explained', names: ['Owen', 'Elk Hollow'],
 notes: { Strike: 'a button: he hits' } }`. `./gecam check` says what is missing and where; `shot`, `play` and `screens` with `--lang en-XA` show every word that is in the list with accents. Two things that are counted
 are two texts, or stand with a comma between them. Lists go together with commas, signs or new rows, `` `Not cleared: ${rooms.join(', ')}` ``, never with words (`join(' and ')`): nobody can take that
-apart again. A text the tools cannot follow gets into the list by its note: `notes: { 'The whole text': 'where it stands' }`. For a correct plural or a line for none:
+apart again. A text the tools cannot follow gets into the list by its note: `notes: { 'The whole text': 'where it stands' }`. What no note fits, the check goes on naming, as a remark. For a correct
+plural or a line for none:
 ```ts
 g.ui.goal(g.line({ zero: 'No reels left', one: '{count} reel left', other: '{count} reels left' }, { count: n }));   // plain English, goes wherever a text goes
 g.clock(16 * 60 + 35)                    // '4:35 PM', and on the screen every language shows it its own way
@@ -54,7 +58,7 @@ tune: { patience: [0.7, 0, 1, 'Its patience'], far: [24, 8, 60, 'Metres it walks
 if (watched > g.tune.patience * 40) ...                  // read it where it is needed: a copy made in build counts only from the next try on, and the slider says so
 ```
 `./gecam play games/x --tune patience=0.4` (shot, film, keys as well) moves the same ones. Dev mode has more by itself: pace, stamina, health, battery, moonlight and the car's strength, nothing that hurts or runs out, slow motion, single
-pictures, every checkpoint, the autopilot, a free camera, readings of the machine, and "Copy the values" for whoever changes the source. While anything is changed the picture says DEV and nothing is saved.
+pictures, every checkpoint, the autopilot, a free camera, readings of the machine, and "Copy the values" for whoever changes the source. While anything is changed the picture says DEV and nothing is saved, nor after a checkpoint that was reached that way.
 
 **For yourself** `g.log('door open', n)` appears in `play` and `shot` with its time. `g.args.scene` is what `--set scene=house` says: begin there, to look at a later part.
 `g.demo` is true on the title screen only (`shot --title` shows that run): start it where there is something to see. `g.auto` is true whenever the autopilot plays.

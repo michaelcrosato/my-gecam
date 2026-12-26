@@ -8,6 +8,7 @@ import type { Engine, Eye, System } from '../../engine.ts';
 import type { Lamp } from '../../light/lamps.ts';
 import type { View } from '../../render/view.ts';
 import type { World } from '../../world/index.ts';
+import { presence } from '../nature/presence.ts';
 import type { Door } from './doors.ts';
 import { sfx } from './doors.ts';
 import type { Plan } from './plan.ts';
@@ -59,6 +60,8 @@ export interface Building {
   outer?: readonly (readonly [number, number, number])[][];
   /** Free floor of every room. */
   spaces?: (Space | null)[];
+  /** What it offers to use besides its doors. */
+  uses: { remove(): void }[];
 }
 const v = new Vector3(), q = new Vector3();
 const HIDDEN = 0;
@@ -69,11 +72,11 @@ export class Buildings implements System {
   static get(g: Game): Buildings {
     let s = Buildings.of.get(g.engine);
     if (!s || s.g !== g) { s = new Buildings(g); Buildings.of.set(g.engine, s); g.engine.use('buildings', s, 7.5); }
-    return s;
+    s.sweep(); return s;
   }
   readonly all: Building[] = [];
-  /** Told when it gets dark or light during a game: street lamps, and the lamps people would switch on. */
-  readonly dusk: ((night: boolean) => void)[] = [];
+  /** Told when it gets dark or light during a game: street lamps, and the lamps people would switch on. `of`: for as long as this stands. */
+  readonly dusk: { of: Object3D; go(night: boolean): void }[] = [];
   private dark: boolean | null = null;
   /** Lawns with real grass near the camera. */
   readonly sods: Sod[] = [];
@@ -90,19 +93,30 @@ export class Buildings implements System {
     this.g = g;
     const w = g.world as World & { path: World['path'] };
     this.ways = new Ways(w, this.all, () => g.time);
-    w.path = (from: Vector3, to: Vector3): Vector3[] => this.ways.find(from, to); // people and the autopilot go by rooms and doors
+    this.lost = w.lost; w.path = (from: Vector3, to: Vector3): Vector3[] => { this.sweep(); return this.ways.find(from, to); }; // people and the autopilot go by rooms and doors
   }
   add(b: Building): void { this.all.push(b); numbered(this.g, 'house', b.mains); for (const s of b.tvs) s.lamp.dances = true; this.g.engine.grown?.(); }
-  /** Leaves a building alone that the game has taken away. */
-  forget(root: Object3D): void { const i = this.all.findIndex((b) => b.root === root); if (i >= 0) { for (const z of this.all[i].zones.values()) { this.shown.delete(z); this.meshes.delete(z); } this.all.splice(i, 1); } }
+  private lost = 0;
+  /**
+   * What the game has taken away, `world.remove(house.object)`, is no building any more: no way leads through it, nothing of it can be used or waits for the evening, and the card gets back
+   * what was drawn. Shapes of the library stay loaded.
+   */
+  private sweep(): void {
+    const { lost } = this.g.world as World; if (!(lost > this.lost)) return; this.lost = lost; const gone = (o: Object3D): boolean => presence(o) === 'gone', clear = <T>(l: T[], of: (x: T) => Object3D): T[] => { const out = l.filter((x) => gone(of(x))); for (const x of out) l.splice(l.indexOf(x), 1); return out; };
+    for (const b of clear(this.all, (q) => q.root)) {
+      for (const u of [...b.uses, ...b.doors.flatMap((d) => d.uses)]) u.remove(); for (const z of b.zones.values()) { this.shown.delete(z); this.meshes.delete(z); }
+      const { engine } = this.g; engine.drop(b.root); this.g.after(10, () => engine.drop(b.root, true));
+    }
+    clear(this.sods, (s) => s.mesh); clear(this.dusk, (d) => d.of);
+  }
   /** Has a look at what is solid in every room, or in one, so that people find their way at once. */
   /** All its rooms, one after the other. */
   *learning(b: Building): Generator<unknown, void, void> { for (let i = 0; i < b.names.length; i++) { this.ways.learn(b, i); yield; } }
   learn(b: Building, room?: number): void { if (room !== undefined) this.ways.learn(b, room, true); else b.names.forEach((_, i) => this.ways.learn(b, i)); }
 
   step(dt: number): void {
-    const t = this.g.time, told = follows(this.g);
-    if (this.count % 30 === 0) { const now = this.g.sky.night; if (this.dark !== null && this.dark !== now) for (const f of this.dusk) f(now); this.dark = now; }
+    this.sweep(); const t = this.g.time, told = follows(this.g);
+    if (this.count % 30 === 0) { const now = this.g.sky.night; if (this.dark !== null && this.dark !== now) for (const d of this.dusk) d.go(now); this.dark = now; }
     if (this.count % 10 === 0) { const s = (this.g as any).made?.get('sound'), eyes = eyesOf(this.g); if (s) s.powerless = eyes.every((e) => this.all.some((b) => !b.mains.on && this.room(b, e.position) >= 0)); } // the fridge in the surroundings falls silent
     for (const b of this.all) {
       b.mains.keep();
@@ -206,7 +220,7 @@ function flood(b: Building, from: number): Set<number> {
   return seen;
 }
 /** A lamp outdoors: burns in the dark, whenever that comes. */
-export function atDusk(g: Game, lamp: Lamp, night: boolean, works: boolean, mains?: Mains): void { lamp.on = night && works; mains?.wire(lamp); Buildings.get(g).dusk.push((n) => { if (mains) mains.set(lamp, n && works); else lamp.on = n && works; }); }
+export function atDusk(g: Game, lamp: Lamp, night: boolean, works: boolean, mains?: Mains): void { lamp.on = night && works; mains?.wire(lamp); Buildings.get(g).dusk.push({ of: lamp, go: (n) => { if (mains) mains.set(lamp, n && works); else lamp.on = n && works; } }); }
 /** The click of a switch and what it does: nothing while there is no power. The game itself may say how the lamps shall be afterwards. */
 export function toggle(g: Game, lamps: readonly RoomLamp[], at: Vector3, mains: Mains, on?: boolean): void {
   if (mains.on || on !== undefined) { const now = on ?? !lamps.some((l) => l.lamp.on); for (const l of lamps) mains.set(l.lamp, now && l.works); }

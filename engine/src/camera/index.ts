@@ -3,6 +3,7 @@ import type { CamPart, Game, Inset, Person, Place, PlayerPart, Route, Target, Ve
 import { choose, fail, options } from '../core/errors.ts';
 import { driverOf, playersOf, plays, shared, turnOf } from '../core/seats.ts';
 import { type Eye } from '../engine.ts';
+import { watched } from '../input/sets.ts';
 import { LIGHT_QUALITY } from '../light/lighting.ts';
 import { Lamp } from '../light/lamps.ts';
 import { Blind } from '../render/blind.ts';
@@ -38,7 +39,9 @@ class Rig {
   protected byHand = false;
   /** Height of the sun: sine of its altitude, below 0 at night. */
   private get sun(): number { const s = this.g.engine.sky as any; return this.g.sky.night ? -1 : s.keyDir.y; }
-  protected set(h: Holder): void { this.byHand = false; this.view.electronics.outlook = false; h.shake = this.holder?.shake ?? (this.g as any).shake ?? 1; this.holder = h; this.zoomTo = this.rest = 1; }
+  /** Another camera takes over. Whoever waits for a walk of the one before goes on: it will not come to its end any more. */
+  protected set(h: Holder): void { this.cuts(); this.byHand = false; this.view.electronics.outlook = false; h.shake = this.holder?.shake ?? (this.g as any).shake ?? 1; this.holder = h; this.zoomTo = this.rest = 1; }
+  protected cuts(): void { if (this.holder instanceof Walker) this.holder.done = true; }
   protected target(x: Target | Place | readonly Target[], where: string): Target | Vector3 {
     if (isTarget(x)) return this.together(x) ?? x;
     if (Array.isArray(x) && x.some(isTarget)) { const all = x as unknown as readonly Target[]; if (!all.every(isTarget)) fail(where, 'one of them is missing', 'pass people, vehicles or objects that are there: g.players, or [dale, norm, hank].'); return this.together(all.find((t) => this.together(t))) ?? (new Group(() => all) as unknown as Target); }
@@ -65,8 +68,12 @@ class Rig {
     const q = options('cam.along', o as any, { seconds: 'positive?', hold: ['hand|shoulder|chest|head', 'hand'], height: 'positive?', stress: ['number', 0] }); if (!Array.isArray(way) || way.length < 2 || typeof way[0] === 'number') fail('cam.along', 'the way needs at least two places', "for example g.cam.along([[22, 82], [17, 85], [10, 90]], tent, { seconds: 12, height: 1.9 }); for a camera that stands still use cam.tripod.");
     const h = new Walker(this.g, way.map((p) => this.g.world.point(p)), look === null ? null : this.target(look, 'cam.along'), { ...q, hold: q.hold as HoldId }, this.seed++); this.set(h); return h;
   }
-  tripod(at: Place, look: Target | Place): void { const p = this.g.world.point(at); if (Array.isArray(at) && at.length === 2) p.y += 1.5; this.set(new Stand(p, this.target(look, 'cam.tripod'), { human: true }, this.seed++)); }
-  wall(at: Place, look: Place, o: { pan?: number } = {}): void { const v = options('cam.wall', o, { pan: ['number', 0] }), p = this.g.world.point(at); if (Array.isArray(at) && at.length === 2) p.y += 2.8; this.set(new Stand(p, this.target(look, 'cam.wall'), { human: false, sweep: v.pan }, this.seed++)); }
+  tripod(at: Place, look: Target | Place, o: { height?: number } = {}): void { const v = options('cam.tripod', o, { height: 'number?' }); this.set(new Stand(this.above(at, v.height, 1.5, 'cam.tripod'), this.target(look, 'cam.tripod'), { human: true, sees: () => this.middle.y }, this.seed++)); }
+  wall(at: Place, look: Place, o: { pan?: number; height?: number } = {}): void { const v = options('cam.wall', o, { pan: ['number', 0], height: 'number?' }); this.set(new Stand(this.above(at, v.height, 2.8, 'cam.wall'), this.target(look, 'cam.wall'), { human: false, sweep: v.pan }, this.seed++)); }
+  /** Where a camera stands: so high over the ground there, or, with three numbers, exactly at that point of the world. */
+  private above(at: Place, height: number | undefined, usual: number, where: string): Vector3 {
+    const p = this.g.world.point(at), flat = Array.isArray(at) && at.length === 2; if (flat) { p.y += height ?? usual; return p; } if (height !== undefined) fail(where, 'the height is said twice', `three numbers are a point in the world, whatever the ground does there; for ${height} m over the ground give two: ${where}([${[p.x, p.z].map((n) => +n.toFixed(2)).join(', ')}], ..., { height: ${height} }).`); return p;
+  }
   film(who: Target | readonly Target[] | null, o: { style?: string; distance?: number; side?: string; mic?: boolean } = {}): void {
     const v = options('cam.film', o as any, { style: ['cops|news|home|documentary|sports|sneak', 'documentary'], distance: 'positive?', side: 'behind|front|any?', mic: ['boolean', true] });
     let two = Array.isArray(who) && typeof who[0] !== 'number' ? (who as unknown as Target[]) : null; if (two && two.length === 1) [who, two] = [two[0]!, null]; if (two && (two.length < 2 || new Set(two).size < two.length)) fail('cam.film', two.length ? 'it is the same person twice' : 'the list is empty', 'one, or several who belong into one picture: g.cam.film([dale, norm]), g.cam.film(g.players).');
@@ -116,6 +123,9 @@ class Rig {
   /** Where the zoom motor is going. */
   get zooming(): number { return this.zoomTo; }
   motor(times: number): void { this.zoomTo = Math.min(Math.max(times, 0.55), this.longest); this.byHand = true; } // whoever films leaves the lens alone until somebody else takes over
+  /** Where the zoom stands at this moment; and the one of somebody at another machine, by his own word. @internal */
+  get zoomed(): number { return this.view.electronics.zoom; }
+  stands(times: number): void { this.view.electronics.zoom = this.zoomTo = Math.min(Math.max(times, 0.5), 100); this.byHand = true; }
   private ring = 0;
   /** Betacam and film have no autofocus: whoever films turns the ring, on his subject, or on what the middle of the picture shows. */
   private pull(dt: number): void {
@@ -152,7 +162,7 @@ class InsetRig extends Rig implements Inset {
   get texture(): GPUTexture { return this.view.recorder.picture; }
   /** Is anything of it to be seen? In every window it is 4:3, and a bent one takes in a little more. */
   maySee(p: Vector3, o: { seen?: boolean } = {}): boolean { if (!this.on || !this.holder) return false; const a = (this.fov * Math.PI) / 180, t = Math.tan(a / 2) * (1 + 1.25 * bendOf(this.view.model.lens, a)); return this.framed(p, { x: t, y: t * 0.75 }, 0, o.seen) !== null; }
-  run(dt: number): void { if (!this.on || !this.holder) return; this.holder.step(dt, this.eye); if (this.late) { this.late = false; this.over(); } this.lens(dt); }
+  run(dt: number): void { if (!this.on) return this.cuts(); if (!this.holder) return; this.holder.step(dt, this.eye); if (this.late) { this.late = false; this.over(); } this.lens(dt); }
 }
 
 /** The recording camera: what the player sees is what it sees. */
@@ -184,7 +194,10 @@ export class Cam extends Rig implements CamPart {
   get quaternion() { return this.eye.quaternion; }
 
   use(model: CameraId | CameraModel): void { this.view.setModel(typeof model === 'string' ? choose('cam.use', 'camera', model, MODELS) : model); if (this.top) { const { on, level } = this.top; this.g.scene.remove(this.top); this.top = null; this.lamp = on; this.top!.level = level; } } // another machine has another lamp
-  held(how: HoldId): void { choose('cam.held', 'way of holding', how, HOLDS); const lifted = this.holder instanceof Dropped && !this.cutting; this.set(new Held(this.g, how, this.seed++, this.carrier));
+  held(how: HoldId): void {
+    choose('cam.held', 'way of holding', how, HOLDS);
+    if (watched((this.g as any).spec?.controls)) fail('g.cam', "nobody plays this scene (controls: 'none'), so no player holds the camera", "say in build() who films it: a cameraman, g.cam.film(gene, { style: 'news' }), or somebody with a tripod, g.cam.tripod([x, z], gene).");
+    const lifted = this.holder instanceof Dropped && !this.cutting; this.set(new Held(this.g, how, this.seed++, this.carrier));
     // What is strapped to a body is a small camera with a wide lens, whatever tape it records to: arms and gun belong into the picture. A machine that is wider by itself stays as it is.
     const own = this.view.model.lens.fov, wide = (how === 'chest' || how === 'head') && own < WORN ? Math.tan((own * Math.PI) / 360) / Math.tan((WORN * Math.PI) / 360) : 1; if (wide !== 1 || this.rest !== 1) { this.motor(wide); this.rest = this.view.electronics.zoom = this.zoomTo; }
     if (lifted) this.lift = { p: this.eye.position.clone(), q: this.eye.quaternion.clone(), t: 0 }; }

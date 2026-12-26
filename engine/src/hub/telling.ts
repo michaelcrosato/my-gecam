@@ -18,6 +18,8 @@ const SAID = {
   input: new Set(['rumble', 'hum', 'setMode']),
   ui: new Set(['goal', 'tell', 'caption', 'banner', 'subtitle', 'note', 'ask', 'answer']),
 } as const;
+/** Calls that hold a function or make a piece of the world: they have to be made on every copy, and so in `build`. Taking one away can be told. */
+const HERE = { ui: new Set(['gauge', 'draw', 'race', 'targets']), props: new Set(['scatter', 'picture']), people: new Set(['crowd']) } as const;
 /** What a game sets instead of calling it. */
 const SETS = { sky: new Set(['time', 'frozen', 'speed', 'weather', 'glow', 'moonlight', 'haze', 'hazeTint', 'heat', 'wind']), cam: new Set(['faces', 'capped', 'exposure', 'balance', 'lamp', 'nightShot']), fx: new Set(['lens']) } as const;
 
@@ -33,14 +35,18 @@ export class Telling {
   private run: GameRun; private tell: Tell | null;
   private parts = new Map<unknown, unknown>();
 
-  /** `tell`: null on a copy that is told. */
-  constructor(run: GameRun, tell: Tell | null) {
-    this.run = run; this.tell = tell; const own: { [k: string]: () => unknown } = {
-      place: () => this.part(run.place, (raw, k) => (...a: unknown[]) => { const b = raw[k](...a); if (b && typeof b === 'object' && !this.built.includes(b)) this.built.push(b); return b; }),
-      world: () => this.part(run.world, (raw, k) => (k === 'add' ? (o: Object3D, ...a: unknown[]) => { const r = raw.add(o, ...a); if (!run.things!.of(o)) numbered(run, 'mesh', o); return r; } : null)),
+  /** The world stands and play has begun: what is built now is built on one copy only. */
+  plays = false;
+  private readonly lacks: (what: string) => void;
+
+  /** `tell`: null on a copy that is told. `lacks`: takes down what players elsewhere miss. */
+  constructor(run: GameRun, tell: Tell | null, lacks: (what: string) => void = () => {}) {
+    this.run = run; this.tell = tell; this.lacks = lacks; const own: { [k: string]: () => unknown } = {
+      place: () => this.part(run.place, (raw, k) => (...a: unknown[]) => { this.late('place', k); const b = raw[k](...a); if (b && typeof b === 'object' && !this.built.includes(b)) this.built.push(b); return b; }),
+      world: () => this.part(run.world, (raw, k) => (k === 'add' ? (o: Object3D, ...a: unknown[]) => { const r = raw.add(o, ...a); numbered(run, 'mesh', o, a[0]); return r; } : null)),
       scene: () => this.scene,
       sound: () => this.sound, fx: () => this.said('fx', run.fx, 0),
-      ...(tell ? { sky: () => this.said('sky', run.sky, 0), cam: () => this.theirs('cam'), ui: () => this.theirs('ui'), input: () => this.his((run.turn ?? run.seats[0]!).g.player as unknown as Player, 'input') } : {}),
+      ...(tell ? { props: () => this.part(run.props as object, (raw, k) => (HERE.props.has(k as never) ? (...a: unknown[]) => { this.late('props', k); return raw[k](...a); } : null)), people: () => this.part(run.people as object, (raw, k) => (HERE.people.has(k as never) ? (...a: unknown[]) => { this.late('people', k); return raw[k](...a); } : null)), sky: () => this.said('sky', run.sky, 0), cam: () => this.theirs('cam'), ui: () => this.theirs('ui'), input: () => this.his((run.turn ?? run.seats[0]!).g.player as unknown as Player, 'input') } : {}),
     };
     const bound = new Map<PropertyKey, { of: unknown; fn: unknown }>();
     this.game = new Proxy(run, {
@@ -49,6 +55,7 @@ export class Telling {
     }) as unknown as Game;
   }
 
+  private late(part: string, k: string): void { if (this.plays && this.tell) this.lacks(`g.${part}.${k}() is begun during play: players elsewhere do not get it. Begin it in build(), empty or hidden until its time comes.`); }
   /** A part of the engine with some of its calls in other hands. `make`: null for those that go straight through. */
   private part<T extends object>(raw: T, make: (raw: Any, k: string) => ((...a: Any[]) => unknown) | null, set?: (k: string, v: unknown) => void): T {
     let p = this.parts.get(raw) as T | undefined; if (p) return p; const fns = new Map<unknown, unknown>(); // by the function itself: a game may put another one in its place
@@ -85,12 +92,12 @@ export class Telling {
       const s = run.turn, o = (k === 'play' || k === 'speak') && s && a[1]?.at === undefined ? a[1] ?? {} : null; if (!o) return this.lasting('sound', raw[k](...a), k, a);
       const who = s!.g.player as unknown as Player, there = { ...o, at: who.figure?.object ?? who }, his = 1 << (s!.n - 1), all = run.seats.reduce((m, x) => m | (1 << (x.n - 1)), 0), back = raw[k](a[0], who.here ? o : there);
       this.lasting('sound', back, k, [a[0], o], his); if (all !== his) this.tell?.('sound', all & ~his, k, [a[0], there]); return back;
-    } : null)) as Game['sound'];
+    } : null), (k, v) => { if (k === 'wears') this.tell?.('sound', 0, '=wears', [v]); }) as Game['sound'];
   }
   /** Something the game hangs into the scene itself: a lamp of its own, a mesh without a body. */
   private get scene(): Scene {
     const { run } = this, raw = run.scene as Any; let p = this.parts.get(raw) as Scene | undefined;
-    if (!p) this.parts.set(raw, (p = new Proxy(raw, { get: (t, k) => (k === 'add' ? (...o: Object3D[]) => { t.add(...o); for (const x of o) if (!run.things!.of(x)) numbered(run, 'mesh', x); return p; } : typeof t[k] === 'function' ? t[k].bind(t) : t[k]), set: (t, k, v) => { t[k] = v; return true; } }) as Scene)); return p;
+    if (!p) this.parts.set(raw, (p = new Proxy(raw, { get: (t, k) => (k === 'add' ? (...o: Object3D[]) => { t.add(...o); for (const x of o) numbered(run, 'mesh', x); return p; } : typeof t[k] === 'function' ? t[k].bind(t) : t[k]), set: (t, k, v) => { t[k] = v; return true; } }) as Scene)); return p;
   }
 
   // ---- cameras, screens and buttons of those who sit elsewhere -------------------------------------------------
@@ -102,13 +109,16 @@ export class Telling {
     const raw = (p as unknown as { g: Any }).g[part] as object, { tell } = this, seat = 1 << (p.n - 1); if (!tell || p.here) return raw; const said = SAID[part] as ReadonlySet<string>;
     return this.part(raw, (r, k) => {
       if (part === 'cam' && k === 'cut') return (change: () => void) => { tell('cam', seat, 'cut<', []); try { return r.cut(change); } finally { tell('cam', seat, 'cut>', []); } };
+      if (part === 'ui' && HERE.ui.has(k as never)) return (...a: unknown[]) => { if (this.plays) if (a.some((x) => typeof x === 'function')) this.late('ui', k); else tell(part, seat, k, a); return r[k](...a); };
+      if (part === 'cam' && k === 'inset') return (...a: unknown[]) => { const no = (): void => { if (this.plays) this.lacks('the second picture of g.cam.inset() is moved or switched by the rules: players elsewhere do not see that. Do it in show().'); }; no(); return this.part(r.inset(...a), (x, j) => (...b) => { no(); return x[j](...b); }, no); };
+      if (part === 'input' && k === 'look') return (...a: unknown[]) => { this.lacks('g.input.look() is read by the rules: of a player elsewhere it is always 0. Ask where he looks: p.heading and p.pitch.'); return r[k](...a); };
       return said.has(k) ? (...a: unknown[]) => { tell(part, seat, k, a); return r[k](...a); } : null;
-    }, (k, v) => { if (part === 'cam' && (SETS.cam as ReadonlySet<string>).has(k)) tell('cam', seat, `=${k}`, [v]); });
+    }, (k, v) => { if (part === 'cam' && k === 'holder' && v && this.plays) this.lacks('g.cam.holder = ... is set by the rules: the camera of a player elsewhere stays with him. Set it in show().'); if (part === 'cam' && (SETS.cam as ReadonlySet<string>).has(k)) tell('cam', seat, `=${k}`, [v]); });
   }
   private all: { cam?: Any; ui?: Any } = {};
   /** What the game says while it is nobody's turn goes to every camera and every screen, as `everyone` does it for the run itself. */
   private theirs(part: 'cam' | 'ui'): Any {
     const { run } = this; if (!run.apart) return run[part]; if (run.turn) return this.his(run.turn.g.player as unknown as Player, part);
-    return (this.all[part] ??= everyone<Any>({ seats: () => run.seats.filter((s) => !s.gone), part: (s) => this.his(s.g.player as unknown as Player, part), as: (s, fn) => (run as Any).for(s, fn), crews: run.crews }));
+    return (this.all[part] ??= everyone<Any>({ seats: () => run.seats.filter((s) => !s.gone), part: (s) => this.his(s.g.player as unknown as Player, part), as: (s, fn) => (run as Any).for(s, fn), until: (fn) => void run.engine.scripts.run(function* () { yield fn; }, 'a question to everybody'), crews: run.crews }));
   }
 }

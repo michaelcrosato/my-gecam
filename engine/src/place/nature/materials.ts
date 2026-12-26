@@ -169,7 +169,7 @@ export function floorMaterial(p: Palette, wear: Texture, area: { x0: number; z0:
     m.roughnessNode = mix(mix(m.roughnessNode as any, 0.3, run.wet), 0.08, run.film).add(run.foam.mul(0.6)).clamp(0.08, 1);
     m.normalNode = bump(t, mix(1.25, 0.1, run.film.max(run.wet.mul(0.6))));
   }
-  m.color = new Color(0.085, 0.062, 0.04);
+  m.color = new Color(0.085, 0.062, 0.04); m.userData.anywhere = true; // it asks nothing but where in the world a point is: a bank that somebody lays on this ground can be painted with it as well
   return m;
 }
 

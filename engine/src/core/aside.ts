@@ -15,9 +15,16 @@ export const breathe: () => Promise<void> = (() => {
 })();
 /** Milliseconds of work after which the page gets a breath: a bar that moves by itself does not mind, and nobody else has to wait long. */
 export const SLICE = 40;
+/** Says when nobody wants some work any more (`AbortController`). Whoever does it asks after every wait, and goes no further then. */
+export type Off = AbortSignal | null | undefined;
+/** Waits for what comes by itself, but only as long as somebody wants it: then it throws at once, also if that never comes. */
+export async function orOff<T>(p: Promise<T>, off: Off): Promise<T> {
+  if (!off) return p; let stop!: () => void; const gone = new Promise<never>((_, no) => { stop = () => no(off.reason); if (off.aborted) stop(); else off.addEventListener('abort', stop, { once: true }); });
+  try { const v = await Promise.race([gone, p]); off.throwIfAborted(); return v; } finally { off.removeEventListener('abort', stop); }
+}
 /** Runs what stops at every `yield`, and lets the page breathe where a slice is over. Where it yields a promise, the work waits for that. Gives back what it returns. */
-export async function inSlices<T>(work: Generator<unknown, T, void>): Promise<T> {
-  for (let since = performance.now(); ;) { const r = work.next(); if (r.done) return r.value; if (r.value instanceof Promise) await r.value; else if (performance.now() - since > SLICE) await breathe(); else continue; since = performance.now(); }
+export async function inSlices<T>(work: Generator<unknown, T, void>, off?: Off): Promise<T> {
+  for (let since = performance.now(); ;) { const r = work.next(); if (r.done) return r.value; if (r.value instanceof Promise) await orOff(r.value, off); else if (performance.now() - since > SLICE) await breathe(); else continue; off?.throwIfAborted(); since = performance.now(); }
 }
 /** The same at once, for whoever cannot wait: not for promises either. */
 export function atOnce<T>(work: Generator<unknown, T, void>): T { for (;;) { const r = work.next(); if (r.done) return r.value; } }
@@ -27,8 +34,8 @@ type Parts = () => readonly [args: unknown[], move?: Transferable[]];
 /** Whose turn it is: 0 somebody waits for it; 1 it takes long, everything short goes first; 2 nobody misses it yet, it comes last. */
 type Turn = 0 | 1 | 2;
 interface Job { n: number; kit: string; fn: string; parts: Parts; weight: number; turn: Turn; done(v: any): void; failed(e: Error): void; helper: Helper | null }
-/** `load`: what it has in hand of each turn. */
-interface Helper { worker: Worker; load: [number, number, number]; here: boolean }
+/** `load`: what it has in hand of each turn. `here`: it has said hello. `quiet`: milliseconds for which it has said nothing, though its hello or a result is waited for. */
+interface Helper { worker: Worker; load: [number, number, number]; here: boolean; quiet: number }
 /** Work that somebody else may be doing. Whoever does not want to wait for it any more calls it off; whoever said it can wait and needs it after all says `now`. */
 export interface Asked<T> { readonly result: Promise<T>; cancel(): void; now(): void }
 
@@ -67,6 +74,20 @@ async function self(): Promise<void> {
 /** This helper will never answer: its work goes to the others, or is done here. */
 function lose(h: Helper): void { if (!helpers.includes(h)) return; helpers = helpers.filter((x) => x !== h); h.worker.terminate(); if (!h.here && !helpers.length) refused = true; for (const j of jobs.values()) if (j.helper === h) { free(j); give(j); } }
 
+/** So many milliseconds somebody waits for a hello, and for a word of one who has work in hand. Here the longest silence is half a second: the rest is for slow phones, and for four games in one page. */
+const HELLO = 5000, WORD = 20000;
+/**
+ * Whoever was refused without a word never says hello, and one who is struck dumb later would be waited for without end: the others do his work then. That costs time and nothing else, so it does no harm if he was
+ * only slow. What counts is the time in which this page is awake, at most a second from one look to the next: a phone stops a page that is put away, helpers and all, and when it goes on the timers come first.
+ */
+async function look(mine: readonly Helper[]): Promise<void> {
+  for (let last = performance.now(); mine.some((h) => helpers.includes(h));) {
+    await new Promise<void>((r) => { (setTimeout(r, 250) as { unref?(): void }).unref?.(); }); await breathe(); await breathe(); // however busy the page was, a word that lies here already is heard
+    const now = performance.now(), gone = Math.min(1000, now - last), at = new Set([...jobs.values()].map((j) => j.helper)); last = now;
+    for (const h of mine) if (h.here && !at.has(h)) h.quiet = 0; else if ((h.quiet += gone) > (h.here ? WORD : HELLO)) lose(h);
+  }
+}
+
 /** What a helper runs. What can wait lies in lists of its own: one long job at a time, and only when there is none left four of the last ones, or everything else would have to get past hundreds of pictures. It hands its results over instead of copying them: lists of numbers and pictures, however deep they lie. `__name` is there because some bundlers call it inside functions. */
 const source = (): string => `const __name=(f)=>f,kits={${[...kits].filter(([, k]) => k.text !== '').map(([n, { make, uses, text }]) => `${n}:${text ? `(()=>{${text};return KIT})()` : `(${make})(${uses.map((u) => `(${u})`).join()})`}`).join()}};postMessage(0);
 const dig=(v,to)=>{if(ArrayBuffer.isView(v))to.add(v.buffer);else if(typeof ImageBitmap!=='undefined'&&v instanceof ImageBitmap)to.add(v);else if(v&&typeof v==='object'&&typeof v[0]!=='number')for(const x of Object.values(v))dig(x,to);return to};
@@ -85,13 +106,12 @@ export function hire(): void {
   };
   try {
     for (let i = 0; i < many; i++) {
-      const h: Helper = { worker: start(), load: [0, 0, 0], here: false }; helpers.push(h);
-      h.worker.onmessage = ({ data }) => { h.here = true; if (!data) return; const j = jobs.get(data[0]); if (!j) return; jobs.delete(j.n); free(j); if (data[1] === null) j.failed(new Error(data[2])); else j.done(data[1]); };
+      const h: Helper = { worker: start(), load: [0, 0, 0], here: false, quiet: 0 }; helpers.push(h);
+      h.worker.onmessage = ({ data }) => { h.here = true; h.quiet = 0; if (!data) return; const j = jobs.get(data[0]); if (!j) return; jobs.delete(j.n); free(j); if (data[1] === null) j.failed(new Error(data[2])); else j.done(data[1]); };
       h.worker.onerror = (e) => { e.preventDefault(); lose(h); };
     }
   } catch { refused = true; helpers = []; }
-  // Refused without a word: whoever has not said hello by now does not come any more. The page may have been busy all the while: one more breath, so that a word that lies here already is heard.
-  setTimeout(() => void breathe().then(breathe).then(() => { for (const h of [...helpers]) if (!h.here) lose(h); }), 5000);
+  void look([...helpers]);
 }
 /** Sends them home, with everything they still hold in their hands. */
 export function dismiss(): void { const all = helpers; helpers = []; for (const h of all) h.worker.terminate(); for (const j of jobs.values()) if (j.helper) { free(j); give(j); } }

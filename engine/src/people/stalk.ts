@@ -105,8 +105,8 @@ export class Stalker extends Lurker implements Stalk {
     if (d < near * 1.25 && !this.closed) { this.closed = true; this.frighten(0.5); if (!this.tell('near')) return; }
     // Its patience is at an end, and it has come near or cannot come any nearer; or he stumbles over it.
     if (this.will < 0 && (d < near * 1.25 || (this.will < -14 && d < 34))) return this.attack(false); if (d < Math.min(3, near * 0.5) && this.state === 'watches') return this.o.nerve === 'flees' ? this.leave() : this.attack(false);
-    // At first it keeps its distance, and stands beside a tree ahead of somebody who walks with a light: where that does not reach yet.
-    if ((this.glimpse -= dt) < 0 && !this.job && this.early) { this.glimpse = p.rng.range(8, 16); if (this.unseen > 6 && this.dark < 1 && this.hush < 1) this.look(p.rng.range(25, 30), true, true, (h) => { if (!h || this.seen || !this.covered(h.at) || !this.covered(p.position)) return; this.appear(h); if (h.out) p.position.copy(h.out); this.left = p.rng.range(12, 18); }); }
+    // At first it keeps its distance, and stands beside a tree ahead of somebody who walks with a light: where that does not reach yet. Where one could see it come there it steps out from behind it.
+    if ((this.glimpse -= dt) < 0 && !this.job && this.early) { this.glimpse = p.rng.range(8, 16); if (this.unseen > 6 && this.dark < 1 && this.hush < 1) this.look(p.rng.range(25, 30), true, true, (h) => { if (!h || this.seen || !this.covered(h.at) || !this.covered(p.position)) return; this.appear(h); if (h.out) this.beside(h.at, h.out); this.left = p.rng.range(12, 18); }); }
     if (this.state === 'nears') this.nears(dt, d); else this.watches(dt, d);
   }
 
@@ -205,7 +205,9 @@ export class Stalker extends Lurker implements Stalk {
 
   // ---------------------------------------------------------------------------------------------- coming and going
   protected override vanish(): void { super.vanish(); this.breath?.stop(0.8); this.breath = null; }
-  private appear(h: Hide): void { this.stand(h.at); this.place = h; this.show = Infinity; this.state = 'watches'; }
+  private appear(h: Hide): void { this.stand(h.at); this.place = h; this.show = Infinity; this.out = false; this.state = 'watches'; }
+  /** From behind a tree to where he can find it: it has been standing there if nobody can know better, else it steps out before his eyes. A little further than that place, for whoever walks there stops a little before it. */
+  private beside(at: Vector3, out: Vector3): void { if (this.secret(out)) { this.p.position.copy(out); return; } this.trip = this.p.goTo(out.clone().addScaledVector(dir.subVectors(out, at).normalize(), 0.12), { speed: 1.2, near: 0.08 }); }
   /** From where it stands. */
   private begin(): void {
     this.state = this.place ? 'watches' : 'nears'; this.left = this.place ? this.p.rng.range(2, 5) : 0; this.will = 20 + 80 * this.o.patience; this.closed = false; this.startled = false; this.gaze = 0; this.unseen = this.alone = 9; this.trace = 0; this.at(this.known); this.angry = false; this.arrived = true; this.slips = false;

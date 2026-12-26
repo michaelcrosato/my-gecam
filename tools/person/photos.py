@@ -141,7 +141,7 @@ def hand_sheet(s):
 
 # ---------------------------------------------------------------- asking
 
-TURN = Path.home() / '.cache' / 'gecam-person.lock'
+TURN = Path(os.environ.get('GECAM_TURN', Path.home() / '.cache' / 'gecam-person.lock'))  # another name: another one beside it, for machines with room for two
 _turn = None
 
 

@@ -85,4 +85,6 @@ export const presets = {
     nightShot: { type: 'button', pad: 'square', keys: 'N', label: 'Night shot' },
     run: { type: 'button', pad: 'L3', keys: 'Shift', toggle: 'pad', label: 'Run' },
   }),
+  /** Nobody plays: a scene that is only watched. What the game adds itself is all there is to press. */
+  none: () => make({}),
 } as const;

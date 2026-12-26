@@ -13,10 +13,16 @@ import { WORLDS } from './spec.ts';
 import type { Verdict } from './trial.ts';
 import type { World } from './world.ts';
 
-/** A world that has fallen further behind the round's clock than this many steps lets the rest go: ten seconds. A computer that slept does not play the night after. */
-const FORGIVE = 600;
+/**
+ * A world that has fallen further behind the round's clock than this many steps lets the rest go. Where each has a world of his own that is ten seconds: a computer that slept does not play the night after. In
+ * one world for several nobody can wait so long for anybody: a second for the copy that decides, and a quarter of one for whoever is told, for all he sees comes from there and has gone on. A machine that
+ * manages fifty steps a second would otherwise be three seconds behind after twenty, and shoot at where people were.
+ */
+const FORGIVE = { apart: 600, decides: 60, told: 15 };
 /** Steps between the end of a shared world and the word to the hub: the others see it that much later, and a little more. */
 const LAST = 24;
+/** Seconds a page that is alive may take no notice of the clock: at a hard moment. Longer than that it stands still altogether. */
+const STILL = 1;
 /** Milliseconds one picture may spend on steps that are owed, and one call without a picture. */
 const SPEND = { seen: 28, unseen: 120 };
 
@@ -39,6 +45,8 @@ export class RoundPlay implements Hooks {
   on = false;
   private s: Session;
   private steps = 0;
+  /** Seconds of play this page was there for, and up to when that is counted. */
+  private there = 0; private counted = 0;
   /** What stood still before we made the whole world stand: a sheet of paper that is up from the beginning. */
   private held: ((dt: number) => void) | null = null;
   private ticks: () => void;
@@ -62,9 +70,14 @@ export class RoundPlay implements Hooks {
   /** Steps that are due now: before the start as many as the camera needs to go on recording, then what the hub's clock says. */
   due(was: number, dt: number): number {
     if (!(this.round.now >= 0)) return Math.min(was + dt * 60, 4);
-    this.go(); const owed = Math.floor(this.round.now * 60 + 1e-6) - this.steps; if (owed > FORGIVE) this.steps += owed - FORGIVE;
-    return Math.min(owed, FORGIVE);
+    this.go(); this.present(); const { world } = this, most = FORGIVE[!world ? 'apart' : world.decides ? 'decides' : 'told'], owed = Math.floor(this.round.now * 60 + 1e-6) - this.steps; if (owed > most) this.steps += owed - most;
+    return Math.min(owed, most);
   }
+  /**
+   * How long it was there. One that stands still altogether, such as a phone with something else in front or a computer that sleeps, misses the time; one that is only slow does not, however far its world
+   * is behind the clock.
+   */
+  private present(): number { const { now } = this.round; this.there += Math.min(Math.max(0, now - this.counted), STILL); this.counted = now; return this.there; }
   /** May this picture take one more of them? It has a picture to draw as well. */
   spends(since: number, seen: boolean): boolean { return performance.now() - since < (seen ? SPEND.seen : SPEND.unseen); }
   /** A step is about to be done: first whatever has come in from the others. */
@@ -88,7 +101,6 @@ export class RoundPlay implements Hooks {
   state(): number[] | null { return this.ghosts?.state() ?? null; }
   heard(d: unknown, from: number, sent: number): void { this.world?.heard(d, from, sent); this.ghosts?.heard(d, from); }
   left(who: { id: number }): void { this.world?.left(this.round.players.findIndex((p) => p.id === who.id) + 1); this.ghosts?.gone(who.id); }
-  back(): void { this.ghosts?.again(); }
 
   // ---- what it reports -----------------------------------------------------------------------------------------------
   private measure(): void {
@@ -110,12 +122,12 @@ export class RoundPlay implements Hooks {
   /** Time is up, and this player was still at it. */
   final(): Record<string, unknown> {
     const { trial, run } = this.s, { world } = this; if (world instanceof Host) { const r = this.last?.r ?? world.called(); if (!this.last) world.ends(r); return world.sum(r); }
-    return run.over ? this.sum(run.over) : trial ? this.told(trial.late(this.round.now, run.time)) : { score: this.standing().score };
+    return run.over ? this.sum(run.over) : trial ? this.told(trial.late(this.round.now, Math.max(run.time, this.present()))) : { score: this.standing().score };
   }
 
   // ---- how it ends --------------------------------------------------------------------------------------------------
   over(): void {
-    this.ticks(); this.s.stop(); this.s.input.stopRumble(); this.s.input.stays = false; if (globalThis.document?.pointerLockElement) document.exitPointerLock();
+    this.ticks(); this.s.stop(); this.s.drop(); this.s.input.stopRumble(); this.s.input.stays = false; if (globalThis.document?.pointerLockElement) document.exitPointerLock();
     void Desk.current?.context.suspend().catch(() => undefined); // after this nothing here makes a sound
     this.s.screens?.done?.();
   }
@@ -149,8 +161,8 @@ export async function playRound(s: Session, client: HubClient, info: RoundInfo, 
   const id = info.mode === 'moments' ? info.moment ?? '' : null, is = id === null ? null : s.spec.challenges?.[id];
   if (id !== null && !is) throw new Error(`This game has no challenge called "${id}".`);
   s.dark = info.server === true; const p = (s.round = new RoundPlay(s, client, info)); if (p.world) takeSeats(s, info, p.world); s.scene = id === null ? null : { challenge: id }; s.tries = Math.max(0, (info.attempt ?? 1) - 1);
-  await s.begin(false, worldOf(s.spec.seed, is ?? null, id, info, (label) => client.rng(label)));
-  if (p.round.failed) return; // the graphics card is gone meanwhile
+  const gone = (): boolean => p.round.failed || p.round.phase === 'over'; // the graphics card, or the round: the others have not waited any longer
+  if (gone() || (await s.begin(false, worldOf(s.spec.seed, is ?? null, id, info, (label) => client.rng(label)))) === false || gone()) return;
   s.screens?.sign?.('STBY'); p.wait(); up(); s.loop();
   await s.engine.device.queue.onSubmittedWorkDone(); p.round.ready();
 }

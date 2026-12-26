@@ -26,11 +26,14 @@ export interface Page {
   /** Mistakes of the game itself. */ errors: string[];
   /** Seconds of play at which the light was made lighter. */ lighter: number[];
   /** Why it never got into the round. */ error: string | null; alive: boolean; frames: ((t: number) => void)[]; /** Milliseconds its graphics card takes for a picture. */ card: number;
+  /** The clock of all of them, for whoever has to hold this page up: `freeze(ms)`. */ clock: ReturnType<typeof makeClock>; /** Reads the messages that have come in while it stood still. */ read(): void;
 }
 export interface Plan {
   mode: 'parallel' | 'ghost' | 'moments'; n?: number; spec: any | ((slot: number) => any); hz?: number; seed?: number; /** Milliseconds. */ limit?: number;
   /** Ids of the challenges, one round each. */ challenges?: string[]; /** Seconds of play after which time is called, as the harness does. */ call?: number;
   /** This page is not looked at from this second of play on; below 0: from before the start. */ hides?: { slot: number; from: number };
+  /** This page stands still altogether between these seconds of play, as a phone's does with something else in front: no picture, no timer, no message. */ stands?: { slot: number; from: number; to: number };
+  /** Seconds every page needs until its world stands. */ loads?: number;
   /** Called fifty times a second, with the seconds the first page has played; `again`: the page of this player is loaded again. */ during?(pages: Page[], now: number, again: (slot: number) => Page): void;
   /** Before a page takes part. */ prepare?(p: Page): void; /** Seconds, the loading included. */ most?: number;
 }
@@ -44,21 +47,22 @@ export async function ride(o: Plan): Promise<Played> {
   const coord = mode === 'moments' ? createMoments({ ...common, moments: o.challenges!.map((id) => ({ id, verb: all[id].verb, seconds: all[id].seconds ?? 150, goal: all[id].goal })) }) : createRound({ ...common, mode, limitMs: o.limit ?? 20000 }); hub.onMessage((from: string, env: any) => { if (env.k === 'c' && env.r === 1) coord.receive(from, env.m); });
   const pages: Page[] = [];
   const mount = (slot: number): Page => {
-    const p = players[slot]!, end = net.endpoint(p.key), listeners: ((e: any) => void)[] = [], { s, bench } = sessionOf(specOf(slot)), c: Page = { id: slot, s: s as Page['s'], bench, client: null!, bridge: null, posts: [], lines: [], thrown: [], errors: [], lighter: [], error: null, alive: true, frames: [], card: 0 }; pages[slot] = c; let free = 0;
+    const p = players[slot]!, end = net.endpoint(p.key), listeners: ((e: any) => void)[] = [], { s, bench } = sessionOf(specOf(slot)), c: Page = { id: slot, s: s as Page['s'], bench, client: null!, bridge: null, posts: [], lines: [], thrown: [], errors: [], lighter: [], error: null, alive: true, frames: [], card: 0, clock: C, read: () => { for (const q of mail.splice(0)) for (const f of [...listeners]) f({ source: parent, data: q, origin: 'null' }); } }, mail: any[] = [], warm = bench.warmUp; pages[slot] = c; let free = 0;
+    bench.warmUp = async () => { if (o.loads) await new Promise<void>((ok) => { C.setTimeout(ok, o.loads! * 1000); }); await warm(); };
     bench.device.queue.onSubmittedWorkDone = () => { if (!c.card) return Promise.resolve(); free = Math.max(free, C.T) + c.card; return new Promise((ok) => { C.setTimeout(ok, free - C.T); }); }; // one after the other
     Object.assign(bench, { due: true, draw: () => { bench.picture(); return Promise.resolve(); }, lighten: (low = true) => { if (low && !bench.low) c.lighter.push(c.client.time() / 1000); bench.low = low; } });
-    const bridge = (c.bridge = createBridge({ key: p.key, round: 1, coordinator: 'hub', step: mode === 'moments' ? 0 : null, net: end, clock: C, post: (m: any) => { const q = JSON.parse(JSON.stringify(m)); C.setTimeout(() => { if (c.alive) for (const f of [...listeners]) f({ source: parent, data: q, origin: 'null' }); }, 0); }, onProgress: (id: number, q: any) => { if (id === bridge.me) coord.progress(id, q.score); } })); end.onMessage((from: string, env: any) => bridge.fromNet(from, env));
+    const bridge = (c.bridge = createBridge({ key: p.key, round: 1, coordinator: 'hub', step: mode === 'moments' ? 0 : null, net: end, clock: C, post: (m: any) => { const q = JSON.parse(JSON.stringify(m)); C.setTimeout(() => { mail.push(q); if (c.alive && !still(c)) c.read(); }, 0); }, onProgress: (id: number, q: any) => { if (id === bridge.me) coord.progress(id, q.score); } })); end.onMessage((from: string, env: any) => bridge.fromNet(from, env));
     const parent = { postMessage: (m: any) => { const q = JSON.parse(JSON.stringify(m)); c.posts.push({ now: c.client?.time() / 1000, ...q }); C.setTimeout(() => { if (c.alive) bridge.fromGame(q); }, 0); } }, say = (...a: unknown[]) => { c.lines.push(a.map(String).join(' ')); };
     const page: any = { console: { log: say, warn: say, error: say, info() {}, debug() {} }, parent, performance: C.performance, setTimeout: (f: () => void, ms: number) => C.setTimeout(() => { try { f(); } catch (e) { c.thrown.push(String((e as Error)?.message ?? e)); } }, ms), clearTimeout: C.clearTimeout, location: { search: `?aihub=1&aihub-seed=${seed}`, pathname: '/game.html', hash: '' }, addEventListener: (t: string, f: (e: any) => void) => { if (t === 'message') listeners.push(f); }, removeEventListener() {} };
     page.window = page; vm.createContext(page); CLIENT.runInContext(page); c.client = page.AIHub; o.prepare?.(c);
-    const z = s as any, turn = z.turn.bind(z); z.turn = (...a: unknown[]) => { g.reportError = (e: any) => c.errors.push(String(e?.message ?? e)); turn(...a); }; // whose mistake it is
+    const z = s as any, turn = z.turn.bind(z); z.turn = (...a: unknown[]) => { if (still(c)) return; g.reportError = (e: any) => c.errors.push(String(e?.message ?? e)); turn(...a); }; // whose mistake it is
     z.loop = () => { if (z.looping) return; z.looping = true; const tick = (now: number): void => { if (!z.looping) return; c.frames.push(tick); z.turn(now); }; c.frames.push(tick); }; // its own refreshes, not those of a browser
     // as boot.ts begins
     const asked = c.client.connect({ mode: ['parallel', 'ghost', 'moments'], seats: [1, 4] }); void (async () => { try { const info = await asked; if (info) await playRound(s, c.client, info, () => undefined); } catch (e) { c.error = String((e as Error)?.message ?? e); c.client.fail(c.error.split('\n')[0]!); } })(); return c;
   };
   for (const p of players) mount(p.slot);
-  const again = (slot: number): Page => { const was = pages[slot]!; was.alive = false; was.s.stop(); was.s.round?.ticks(); return mount(slot); }, clockOf = (c: Page): number => { const t = c.client.time() / 1000; return Number.isFinite(t) ? t : -99; };
-  const refresh = (): void => { for (const c of pages) if (c.alive && !(o.hides?.slot === c.id && clockOf(c) >= o.hides.from)) for (const f of c.frames.splice(0)) f(C.T); C.setTimeout(refresh, (1000 / hz) * (0.9 + 0.2 * rnd())); }; C.setTimeout(refresh, 5);
+  const again = (slot: number): Page => { const was = pages[slot]!; was.alive = false; was.s.stop(); was.s.round?.ticks(); return mount(slot); }, clockOf = (c: Page): number => { const t = c.client.time() / 1000; return Number.isFinite(t) ? t : -99; }, still = (c: Page): boolean => o.stands?.slot === c.id && clockOf(c) >= o.stands.from && clockOf(c) < o.stands.to;
+  const refresh = (): void => { for (const c of pages) if (c.alive && !still(c)) { c.read(); if (!(o.hides?.slot === c.id && clockOf(c) >= o.hides.from)) for (const f of c.frames.splice(0)) f(C.T); } C.setTimeout(refresh, (1000 / hz) * (0.9 + 0.2 * rnd())); }; C.setTimeout(refresh, 5);
   let released = false, called = false;
   try {
     for (const most = (o.most ?? 60) * 1000; C.T < most && !record; await C.advance(20)) {

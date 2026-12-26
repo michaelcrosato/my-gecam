@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import * as THREE from 'three/webgpu';
-import { aside, atOnce, breathe, crew, dismiss, hire, inSlices } from '../engine/src/core/aside.ts';
+import { aside, atOnce, breathe, crew, dismiss, hire, inSlices, orOff } from '../engine/src/core/aside.ts';
 import { treeCore } from '../engine/src/light/bvh/core.ts';
 import { askBody, askRays, raw, settled, takeBody, takeRays } from '../engine/src/light/bvh/shapes.ts';
 import { flagsOf, RayWorld } from '../engine/src/light/rays.ts';
@@ -40,18 +40,20 @@ async function asked(): Promise<Record<string, [string, string]>> { const list =
 /** Helpers for Node: they run the very text a page would send them, a moment later, on copies of what they get. `how` makes them fail. */
 class Helper {
   static how: 'well' | 'silent' | 'dying' | 'refused' = 'well'; static made = 0; static jobs = 0;
+  /** When it says that it is there; and after how many jobs the next one that is made falls silent. */
+  static hello = (say: () => void): void => { setTimeout(say); }; static dumb = Infinity; private left = Helper.dumb;
   onmessage: ((e: any) => void) | null = null; onerror: ((e: any) => void) | null = null; private gone = false; private inside: any = {};
   constructor(url: string) {
     if (Helper.how === 'refused') throw new DOMException('not in this page', 'SecurityError'); Helper.made++; const { how } = Helper, self = this.inside, text = decodeURIComponent(url.slice(url.indexOf(',') + 1));
-    if (how === 'silent') return; if (how === 'dying') { setTimeout(() => this.onerror?.({ preventDefault() {} }), 20); return; }
-    self.postMessage = (data: any, move: Transferable[] = []) => { const d = structuredClone(data, { transfer: move }); setTimeout(() => { if (!this.gone) this.onmessage?.({ data: d }); }); };
+    Helper.dumb = Infinity; if (how === 'silent') return; if (how === 'dying') { setTimeout(() => this.onerror?.({ preventDefault() {} }), 20); return; }
+    self.postMessage = (data: any, move: Transferable[] = []) => { const d = structuredClone(data, { transfer: move }), say = () => { if (!this.gone) this.onmessage?.({ data: d }); }; if (data === 0) Helper.hello(say); else setTimeout(say); };
     new Function('self', 'postMessage', `${text};self.onmessage=onmessage`.replace('onmessage=(', 'const onmessage=('))(self, self.postMessage);
   }
-  postMessage(data: any, move: Transferable[]): void { Helper.jobs++; const d = structuredClone(data, { transfer: move }); setTimeout(() => { if (!this.gone) this.inside.onmessage?.({ data: d }); }, 1); }
+  postMessage(data: any, move: Transferable[]): void { Helper.jobs++; if (this.left-- <= 0) return; const d = structuredClone(data, { transfer: move }); setTimeout(() => { if (!this.gone) this.inside.onmessage?.({ data: d }); }, 1); }
   terminate(): void { this.gone = true; }
 }
 
-describe('work beside the page', () => {
+describe('work beside the page', { timeout: 120000 }, () => {
   const make = URL.createObjectURL;
   before(() => { const g = globalThis as any; g.document ??= {}; g.Worker = Helper; URL.createObjectURL = () => { throw new Error('as in a frame without an origin of its own: then the text stands in the address'); }; });
   after(() => { delete (globalThis as any).document; delete (globalThis as any).Worker; URL.createObjectURL = make; });
@@ -65,11 +67,29 @@ describe('work beside the page', () => {
     const g = new THREE.BoxGeometry(2, 2, 2); askBody(g); await settled(); assert.equal(takeBody(g).nodeCount > 0, true); askRays(g, flagsOf(mats)); g.attributes.position.setX(0, 5); g.attributes.position.needsUpdate = true; const now = takeRays(g, flagsOf(mats), false); assert.equal(now.bounds[3], 5, 'the corner that was moved after it had been asked for'); await settled();
     dismiss(); assert.equal(crew().helpers, 0);
   });
+  /** Time that passes only when it is told to: for whoever waits for seconds. `jump` lets everything go off together that is due by then, as in a page that a phone had stopped. */
+  const clock = (t: any) => {
+    let now = 5000; const g = globalThis as any, was = g.setTimeout, all: { at: number; fn: () => void }[] = []; g.setTimeout = (fn: () => void, ms = 0) => { all.push({ at: now + Math.max(1, ms), fn }); return { unref() {} }; }; t.mock.method(performance, 'now', () => now); t.after(() => { g.setTimeout = was; });
+    const jump = async (ms: number) => { now += ms; const due = all.filter((x) => x.at <= now).sort((a, b) => a.at - b.at); for (const x of due) { all.splice(all.indexOf(x), 1); x.fn(); } for (let k = 0; k < 6; k++) await new Promise((r) => setImmediate(r)); };
+    return { jump, pass: async (ms: number, by = 5) => { for (let i = 0; i < ms; i += by) await jump(by); } };
+  };
+  test('whoever looks after the helpers of one world leaves those of the next alone', async (t) => {
+    const { pass } = clock(t), hello = Helper.hello; Helper.hello = (say) => { setTimeout(say, 250); };
+    try { hire(); await pass(1000); assert.ok(crew().here > 0 && crew().here === crew().helpers); dismiss(); await pass(3850); hire(); const many = crew().helpers; await pass(900); assert.deepEqual(crew(), { helpers: many, here: many, refused: false, jobs: 0 }); } finally { dismiss(); Helper.hello = hello; }
+  });
+  test('a page that was put away in its first moments still has its helpers when somebody comes back to it', async (t) => {
+    const { jump, pass } = clock(t), hello = Helper.hello, stopped: (() => void)[] = []; Helper.hello = (say) => { stopped.push(say); }; // they stand still with the page
+    try { hire(); const many = crew().helpers; await pass(100); await jump(90000); await pass(20); assert.equal(crew().helpers, many, 'sent home before they could say a word'); for (const say of stopped) setTimeout(say, 200); await pass(400); assert.deepEqual(crew(), { helpers: many, here: many, refused: false, jobs: 0 }); await pass(60000, 50); assert.equal(crew().helpers, many, 'who has nothing to do has nothing to say'); } finally { dismiss(); Helper.hello = hello; }
+  });
+  test('a helper that falls silent with work in hand is not waited for without end', async (t) => {
+    const { pass } = clock(t), far = aside('plus', () => ({ add: (a: number, b: number) => a + b })), got: number[] = []; Helper.dumb = 3; hire(); const many = crew().helpers; await pass(20);
+    try { for (let i = 0; i < 40; i++) void far('add', 1, () => [[i, 1]]).result.then((v) => got.push(v)); await pass(500); assert.ok(got.length > 0 && got.length < 40, `${got.length} of 40 are done`); await pass(30000, 50); assert.deepEqual(got.sort((a, b) => a - b), Array.from({ length: 40 }, (_, i) => i + 1)); assert.deepEqual(crew(), { helpers: many - 1, here: many - 1, refused: false, jobs: 0 }); } finally { dismiss(); await pass(200); }
+  });
   test('a helper that dies leaves its work to others, and a page without any does it itself', async () => {
     const was = Helper.made; Helper.how = 'dying'; hire(); assert.ok(Helper.made > was); assert.deepEqual(await asked(), BEFORE); assert.equal(crew().helpers, 0); assert.ok(crew().refused, 'nobody ever said a word: not asked again'); hire(); assert.equal(crew().helpers, 0);
   });
   test('the kits use nothing from outside: their text alone gives the same trees', () => {
-    const core = new Function(`const __name = (f) => f; return (${treeCore})()`)() as ReturnType<typeof treeCore>, list = shapes(); for (const [n, g] of Object.entries(list)) { const a = core.rays(raw(g), flagsOf(mats)), b = takeRays(g, flagsOf(mats), false); assert.deepEqual(Buffer.compare(bytes(a.nodes), bytes(b.nodes)), 0, n); }
+    const core = new Function(`const __name = (f) => f; return (${treeCore})()`)() as ReturnType<typeof treeCore>, list = shapes(); for (const [n, g] of Object.entries(list)) { const a = core.rays(raw(g), flagsOf(mats)), b = takeRays(g, flagsOf(mats), false); assert.deepEqual(Buffer.compare(bytes(a.nodes), bytes(b.nodes)), 0, n); assert.deepEqual(a.opaque, b.opaque, `${n}, for cameras`); }
   });
   test('somebody made of blobs is the same, unpacked by a helper from what the packer has written down', async () => {
     const { textOf } = await import('../tools/lib/bundle.mjs'), { unpack } = await import('../engine/src/people/unpack.ts'), root = path.join(import.meta.dirname, '..'), file = () => new Uint8Array(fs.readFileSync(path.join(root, 'library/people/man_checked_shirt.blobs')));
@@ -90,6 +110,13 @@ describe('work beside the page', () => {
     }
     assert.deepEqual(plain(lookOf(grow(SPECIES.spruce as any, 7), 0, layer, layer)), plain(kit.shaped(ways[0], [0], { [SPECIES.spruce.bark]: layer(SPECIES.spruce.bark) }, Object.fromEntries(SPECIES.spruce.leaf.map((id) => [id, layer(id)])))[0]), 'a tree nobody asked for');
   });
+  test('whoever waits for what nobody wants any more goes no further, whether it comes, fails or never ends', async () => {
+    const said: unknown[] = [], on = (e: unknown) => { said.push(e); }; process.on('unhandledRejection', on); let done = 0; function* work(): Generator<unknown, void, void> { for (;;) { done++; const t = performance.now(); while (performance.now() - t < 15); yield; } }
+    try {
+      for (const p of [new Promise(() => {}), wait(5), wait(5).then(() => { throw new Error('too late to matter'); })]) for (const early of [true, false]) { const c = new AbortController(); if (early) c.abort(); const w = orOff(p, c.signal); if (!early) c.abort(); await assert.rejects(w, { name: 'AbortError' }); }
+      const c = new AbortController(), w = inSlices(work(), c.signal); setTimeout(() => c.abort(), 60); await assert.rejects(w, { name: 'AbortError' }); const was = done; await wait(120); assert.equal(done, was); assert.equal(await orOff(Promise.resolve(7), new AbortController().signal), 7); assert.equal(await orOff(Promise.resolve(8), null), 8); await wait(20); assert.deepEqual(said, [], 'and nobody hears of what became of it');
+    } finally { process.off('unhandledRejection', on); }
+  });
   test('slices give back what the work gives back, in its order, and let others in between', async () => {
     const list: number[] = []; function* work(): Generator<unknown, string, void> { for (let i = 0; i < 6; i++) { const t = performance.now(); while (performance.now() - t < 25); list.push(i); yield; } return 'done'; }
     let turns = 0; const other = setInterval(() => turns++, 1), said = await inSlices(work()); clearInterval(other); assert.equal(said, 'done'); assert.deepEqual(list, [0, 1, 2, 3, 4, 5]); assert.ok(turns >= 2, `${turns} turns for others`); list.length = 0; assert.equal(atOnce(work()), 'done'); assert.equal(list.length, 6);
@@ -103,6 +130,14 @@ test('a house is handed over at once and made in slices; whoever asks it anythin
   assert.equal(e.later(work('hut')).up, 'HUT'); assert.deepEqual(log.splice(0), ['hut begun', 'hut made'], 'a build that never stops has it at once');
   const game = (function* () { const shop = e.later(work('shop')); log.push('goes on'); yield; log.push('and on'); const barn = e.later(work('barn')); assert.equal(barn.n, 'barn'); log.push('asked'); return { shop, barn }; })(), { shop, barn } = await e.piecemeal(() => game.next());
   assert.deepEqual(log, ['goes on', 'shop begun', 'shop made', 'and on', 'barn begun', 'barn made', 'asked']); assert.deepEqual({ ...shop }, { n: 'shop', up: 'SHOP', list: [1, 2] }); assert.deepEqual(Object.keys(barn), ['n', 'up', 'list']); assert.ok('list' in shop && !('isObject3D' in shop)); shop.sold = 7; assert.equal(shop.sold, 7);
+});
+test('who opens with a letter has the whole place standing behind it before anybody reads, and nothing has moved', async () => {
+  const { Engine } = await import('../engine/src/engine.ts'), log: string[] = [], start = async (still: (() => void) | null) => {
+    const parts: [string, object][] = [['wood', { *once() { log.push('trees'); yield; log.push('brush'); }, step: () => log.push('wind') }], ['people', { step: () => log.push('somebody walks') }], ['brook', { *once() { log.push('water'); }, step: () => log.push('it runs') }]];
+    const e = Object.assign(Object.create(Engine.prototype), { still, opening: true, sync: { expect() {} }, time: 0, tick: 0, settles: 0, pictureDebt: 0, late: [() => log.push('somebody looks round')], scripts: { step: () => log.push('the game goes on') }, view: { model: { rate: 60 } }, systems: new Map(parts) }); await e.first(undefined, true); return [e.tick, e.pictureDebt, ...log.splice(0)];
+  };
+  assert.deepEqual(await start(null), [1, 1, 'the game goes on', 'trees', 'brush', 'wind', 'somebody walks', 'water', 'it runs', 'somebody looks round']);
+  assert.deepEqual(await start(() => log.push('paper')), [0, 1, 'trees', 'brush', 'water', 'paper', 'somebody looks round']);
 });
 describe('what is worked out sooner', () => {
   test('landing strips are where they were, in a country that is surveyed as it was', async () => {
@@ -125,10 +160,10 @@ describe('what is worked out sooner', () => {
   });
 });
 
-/** A finished page of a small test game, packed without playing it first. */
-async function pageOf(name: string, o: Record<string, unknown> = {}, change: (item: any) => object = () => ({})): Promise<string> {
+/** A finished page of a small test game, packed without playing it first. `harm`: does something to one of its files. */
+async function pageOf(name: string, o: Record<string, unknown> = {}, change: (item: any) => object = () => ({}), harm: (file: string, bytes: Buffer) => Buffer = (_, b) => b): Promise<string> {
   const { bundle } = await import('../tools/lib/bundle.mjs'), { fileOf, loadIndex, mentioned, withNeeds } = await import('../tools/lib/library.mjs'), { packHtml } = await import('../tools/lib/pack.mjs'), dir = path.join(import.meta.dirname, 'games', name), items = loadIndex(dir), ids = [...withNeeds(mentioned(dir, items), items)] as string[], { code } = await bundle(dir, { minify: true }), files: Record<string, unknown> = {};
-  for (const id of ids) for (const p of Object.values(items[id].files) as string[]) files['lib/' + p] ??= fs.readFileSync(fileOf(p, dir)); files['library.json'] = JSON.stringify(Object.fromEntries(ids.map((id) => [id, { ...items[id], ...change(items[id]) }])));
+  for (const id of ids) for (const p of Object.values(items[id].files) as string[]) files['lib/' + p] ??= harm(p, fs.readFileSync(fileOf(p, dir))); files['library.json'] = JSON.stringify(Object.fromEntries(ids.map((id) => [id, { ...items[id], ...change(items[id]) }])));
   return packHtml({ title: name.toUpperCase(), main: code, files, ...o } as any);
 }
 const STAGES = ['Reading the tape', 'Unpacking', 'Building the place', 'Preparing the camera', 'First picture'];
@@ -159,7 +194,8 @@ describe('a page that starts', { timeout: 900000 }, () => {
     for (let i = 1; i < bar.length; i++) assert.ok(bar[i][1] >= bar[i - 1][1] - 0.004, `back from ${bar[i - 1][1].toFixed(3)} to ${bar[i][1].toFixed(3)} at ${bar[i][0]} ms`); assert.ok(bar.at(-1)[1] <= 1);
     // What somebody saw meanwhile: the light part of the bar, picture by picture as the browser sent them out.
     const seen = shots.filter(([t]) => t > zero + held[0] + 150 && t < zero + held[1]).sort(([a], [b]) => a - b).map(([, png]) => { const { data, width, height } = decodePng(png), y = Math.round(height * row); let n = 0; for (let x = 0; x < width; x++) { const i = (y * width + x) * 4; if (data[i] > 200 && data[i + 1] > 200) n++; } return n; });
-    const places = new Set(seen).size, told = `${places} places of the bar in ${seen.length} pictures while nothing else could run: ${seen.slice(0, 60).join(' ')}`; if (soft) t.diagnostic(told); if (!soft || seen.length > 3) assert.ok(places >= (soft ? 3 : 8), told); // fewer than four pictures: too slow to tell for (let i = 1; i < seen.length; i++) assert.ok(seen[i] >= seen[i - 1] - 3, `back from ${seen[i - 1]} to ${seen[i]}`);
+    const places = new Set(seen).size, told = `${places} places of the bar in ${seen.length} pictures while nothing else could run: ${seen.slice(0, 60).join(' ')}`; if (soft) t.diagnostic(told); if (!soft || seen.length > 3) assert.ok(places >= (soft ? 2 : 8), told); // fewer than four pictures: too slow to tell; and where everything takes minutes the bar creeps
+    for (let i = 1; i < seen.length; i++) assert.ok(seen[i] >= seen[i - 1] - 3, `back from ${seen[i - 1]} to ${seen[i]}`);
     // The next visit goes by what this one took.
     const kept = await p.eval(() => Object.entries(localStorage).filter(([k]) => k.endsWith(':load')).map(([k, v]) => [k, JSON.parse(v as string)])); assert.equal(kept.length, 1); assert.ok(kept[0][1].place >= hold, JSON.stringify(kept)); await p.close();
   });
@@ -174,9 +210,50 @@ describe('a page that starts', { timeout: 900000 }, () => {
     for (const [i, html] of f.entries()) { const p = await open(file(`people${i}.html`, await html), 'globalThis.STILL = true'); await up(p); if (!fine(t, p)) return; seen.push(await p.eval(() => { const s = (globalThis as any).__gecamSession; return [s.run.people.all.map((q: any) => [q.name, ...q.position.toArray()]), s.engine.view.people.stats.people, [...s.assets.ready.keys()].sort()]; })); await p.close(); }
     assert.equal((seen[0] as any)[0].length, 1); assert.equal((seen[0] as any)[1], 1, 'he is in the picture'); assert.deepEqual(seen[1], seen[0]);
   });
+  test('whoever presses Play while the title makes its next scene is in his own run at once, behind STBY and with nothing of that scene', async (t) => {
+    const p = await open(file('parts.html', await pageOf('parts'))); await up(p);
+    // At the third part, at the last one, and at its first picture; the press comes from inside the page, for it has to come at that very moment, and once from a real key. Any key starts the game.
+    // Without a graphics card every picture takes a second or more: there one moment is enough, and the picture does not go dark first.
+    if (soft) await p.eval(() => { (globalThis as any).__gecamSession.fadeTo = (then: () => unknown) => then(); });
+    for (const [i, when] of (soft ? ['key'] : ['3 parts', 'key', '17 parts', 'picture']).entries()) {
+      const made: any = p.evalWith({ timeout: 240000 }, async (when: string) => {
+        const g = globalThis as any, s = g.__gecamSession, u = s.screens, shown: string[] = [], show = u.show, parts = (): Record<string, number> => { const all: Record<string, number> = {}; s.engine.scene.traverse((o: any) => { if (/^run/.test(o.name)) all[o.name] = (all[o.name] ?? 0) + 1; }); return all; }, next = () => new Promise((r) => requestAnimationFrame(r)), was = Object.keys(parts())[0]; let bare = 0, pictures = 0, goes = false;
+        u.show = (p: string) => { shown.push(p); show.call(u, p); }; void u.build(); const at = (): boolean => { const [k, n] = Object.entries(parts())[0] ?? ['', 0]; return k !== was && (when === 'key' ? n >= 6 : when.endsWith('parts') ? n >= parseInt(when) : s.stage?.id === when); };
+        await new Promise<void>((done) => { const c = new MessageChannel(); c.port1.onmessage = () => { if (at() || shown.length) done(); else c.port2.postMessage(0); }; c.port2.postMessage(0); });
+        if (when === 'key') { g.now = true; while (!u.busy) await new Promise((r) => setTimeout(r, 1)); } else dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyJ', key: 'j' })); const seen = [...shown]; shown.length = 0;
+        const busy = u.busy; while (u.busy) { await next(); if (!u.busy) break; pictures++; if (!document.querySelector('.veil.on .standby') || document.querySelector('.title-menu')) bare++; } u.show = show; const t = s.run.time; for (let k = 0; k < 600 && !goes; k++) { await new Promise((r) => setTimeout(r, 50)); goes = s.run.time > t; }
+        return { busy, seen, shown, bare, pictures, parts: parts(), phase: s.phase, demo: s.run.demo, tries: s.tries, seed: s.run.seed, goes, held: !!s.engine.still };
+      }, when);
+      if (when === 'key') { await p.waitFor(() => (globalThis as any).now, { timeout: 240000, poll: 5 }); await p.press('Enter', 50); } const r = await made; if (!fine(t, p, when)) return;
+      assert.equal(r.busy, true, when); assert.deepEqual(r.seen, [], `${when}: the scene stood already`); assert.deepEqual(Object.values(r.parts), [17], `${when}: ${JSON.stringify(r.parts)}`); assert.deepEqual(r.shown, ['play'], when); assert.equal(r.bare, 0, `${when}: ${r.bare} of ${r.pictures} pictures without STBY`); assert.deepEqual([r.phase, r.demo, r.tries, r.seed, r.goes, r.held], ['play', false, i + 1, i + 1, true, false], when);
+      await p.eval(() => void (globalThis as any).__gecamSession.screens.go(true)); await p.waitFor(() => { const s = (globalThis as any).__gecamSession; return s.phase === 'title' && !s.screens.busy; }, { timeout: 240000 }); await wait(300);
+    }
+    await p.close();
+  });
   test('holds the page up only for moments', { skip: soft }, async () => {
     // A generous limit: a busy computer is slower than ours, and before, one stretch alone took two to five seconds.
     const f = file('smoke2.html', await pageOf('smoke')), p = await open(f); await up(p); const long: [number, number][] = await p.eval(() => (globalThis as any).long); const worst = Math.max(0, ...long.map((x) => x[1])); assert.ok(worst < 1500, `${worst} ms in one stretch: ${JSON.stringify(long)}`); await p.close();
+  });
+  test('a model does without a picture that cannot be read, and the game starts; a picture of its own is named', async (t) => {
+    /** Makes noise of what lies behind the head of the first AVIF in it. */
+    const noise = (b: Buffer): Buffer => { const c = Buffer.from(b), at = c.indexOf('mdat'); assert.ok(at > 0); for (let i = at + 4, end = at - 4 + c.readUInt32BE(at - 4); i < end; i++) c[i] = (c[i]! * 7 + 13) & 255; return c; };
+    const ends = (p: any) => p.waitFor(() => { const bad = document.querySelector('#gc-load[role=alert]'); return bad ? bad.textContent : (globalThis as any).__gecamSession?.phase === 'title' && !document.querySelector('#gc-load') ? 'title' : null; }, { timeout: 240000 }), tell = 'globalThis.warned = []; { const w = console.warn; console.warn = (...a) => { warned.push(a.join(" ")); w.apply(console, a); }; }';
+    const p = await open(file('tape.html', await pageOf('pictures', {}, undefined, (f, b) => (f.includes('vhs_tape') ? noise(b) : b))), tell); assert.equal(await ends(p), 'title'); if (!fine(t, p, 'a tape without its colours')) return;
+    const warned: string[] = await p.eval(() => (globalThis as any).warned.filter((w: string) => /does without/.test(w))); assert.ok(warned.length >= 1 && warned.every((w) => /^"vhs_tape" does without one of its pictures \(.+\): the browser cannot read it/.test(w)), JSON.stringify(warned)); await p.close();
+    const q = await open(file('paper.html', await pageOf('pictures', {}, undefined, (f, b) => (f.includes('wallpaper_stripes') ? noise(b) : b)))), said = await ends(q); assert.match(said, /could not start[\s\S]*Loading "wallpaper_stripes" failed: the browser cannot read its picture wallpaper_stripes\.c\.avif[\s\S]*Fix: save it once more/); await q.close();
+  });
+  test('what is written from the right fills from the right, at the first start as well as at every other; an English name in it keeps its order', async () => {
+    const { loadingScreen, screen, stagesOf, TEXT } = await import('../tools/lib/loading.mjs') as any, title = 'WHO GOES THERE?', show = loadingScreen({ title, text: TEXT, stages: stagesOf(), id: 'x' });
+    for (const dir of ['rtl', 'ltr']) {
+      const f = file(`${dir}.html`, `<!doctype html><meta charset="utf-8"><style>${show.css}</style><body>${show.html}<div dir="${dir}"><div class="wait"></div></div><script>globalThis.gc=(${screen})(${JSON.stringify({ ...show.config, text: TEXT, dir }).replace(/</g, '\\u003c')})</script>`), p = await b.newPage({ width: 800, height: 600, hook: false }); await p.goto(f);
+      const r = await p.eval(async () => {
+        const gc = (globalThis as any).gc, late = (ms: number) => new Promise((r) => setTimeout(r, ms)), side = async (bar: Element) => { // from which side it fills, as soon as there is something to see
+          for (let k = 0; ; k++) { const o = bar.getBoundingClientRect(), i = bar.firstElementChild!.getBoundingClientRect(); if (i.width < 20 && k < 200) { await late(50); continue; } return i.width < 20 || i.width > o.width - 20 ? `${i.width} of ${o.width}` : Math.abs(i.left - o.left) < 1 ? 'left' : Math.abs(i.right - o.right) < 1 ? 'right' : 'nowhere'; }
+        };
+        const name = document.querySelector('.gc-name')!, text = document.createTreeWalker(name, NodeFilter.SHOW_TEXT).nextNode() as Text, x = (i: number) => { const q = document.createRange(); q.setStart(text, i); q.setEnd(text, i + 1); return q.getBoundingClientRect().left; }, order = x(0) < x(text.length - 2) && x(text.length - 2) < x(text.length - 1);
+        await late(100); gc.stage('tape', 1, 1, 'mb'); await gc.stage('place', 1, 2); const first = await side(document.querySelector('#gc-load .gc-bar')!); gc.done(); const over = gc.again(document.querySelector('.wait')); await gc.stage('place', 1, 2); const again = await side(document.querySelector('.wait .gc-bar')!); over(); return { order, first, again };
+      }); assert.deepEqual(r, { order: true, first: dir === 'rtl' ? 'right' : 'left', again: dir === 'rtl' ? 'right' : 'left' }, dir); await p.close();
+    }
   });
   test('says in plain words what is wrong, and what to do', async () => {
     const good = await pageOf('box'), at = good.indexOf('<script type="text/plain">') + 5000, state = (p: any) => p.eval(() => { const b = document.querySelector('#gc-load'); return { alert: b?.getAttribute('role'), why: b?.querySelector('.gc-why')?.textContent, all: b?.textContent, keys: [...(b?.querySelectorAll('button') ?? [])].map((x) => x.textContent), on: document.activeElement?.textContent }; }), said = (p: any) => p.waitFor(() => document.querySelector('#gc-load')?.getAttribute('role') === 'alert', { timeout: 60000 });

@@ -22,7 +22,7 @@ export async function boot(spec: GameSpec<any>): Promise<void> {
   const tools = (globalThis as any).__gecamTools as undefined | { library: string; preload: string[]; quality?: 'high' | 'low'; args?: Record<string, string>; tune?: Record<string, string>; choose?: Record<string, string>; together?: string; keys?: boolean; /** As a player's window shows it: the picture runs on to its very edge. */ whole?: boolean };
   tongue.begin(); tongue.watch = !!tools; // before anything is shown or measured
   const stage = document.createElement('div'), canvas = document.createElement('canvas');
-  stage.id = 'stage'; canvas.id = 'picture'; canvas.width = innerWidth; canvas.height = innerHeight;
+  stage.id = 'stage'; canvas.id = 'picture'; canvas.width = Math.max(1, innerWidth); canvas.height = Math.max(1, innerHeight); // a frame that is not shown yet has no size
   stage.append(canvas); document.body.append(stage);
   if (!document.title || tongue.lang !== tongue.own) document.title = show('title', spec.title);
   // Opened by 52in1 for a round: the page's head has asked for its welcome already, whatever is still loading (tools/lib/head.mjs).

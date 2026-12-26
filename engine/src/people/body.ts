@@ -74,7 +74,7 @@ const CARRY: Record<string, { rest: Carry | null; ready: Carry; aim: Carry }> = 
   pistol: { rest: null, ready: { at: [-0.03, -0.17, 0.33], yaw: 0, down: 38, both: true }, aim: { at: [-0.025, 0.1, 0.5], yaw: 0, down: 0, both: true } },
   long: { rest: { at: [-0.17, -0.27, 0.2], yaw: 48, down: 32, both: true }, ready: { at: [-0.13, -0.08, 0.25], yaw: 14, down: 34, both: true }, aim: { at: [-0.105, 0.065, 0.27], yaw: 0, down: 0, both: true } },
   torch: { rest: { at: [-0.2, -0.24, 0.3], yaw: 4, down: 9, both: false }, ready: { at: [-0.2, -0.16, 0.34], yaw: 2, down: 5, both: false }, aim: { at: [-0.19, -0.05, 0.36], yaw: 0, down: 0, both: false } },
-  mic: { rest: { at: [-0.05, -0.05, 0.21], yaw: 0, down: -62, both: false }, ready: { at: [-0.04, 0, 0.2], yaw: 0, down: -58, both: false }, aim: { at: [-0.06, 0.02, 0.5], yaw: 0, down: -28, both: false } },
+  mic: { rest: { at: [-0.05, -0.05, 0.21], yaw: 0, down: -62, both: false }, ready: { at: [-0.06, 0.02, 0.5], yaw: 0, down: -24, both: false }, aim: { at: [-0.06, 0.02, 0.5], yaw: 0, down: -28, both: false } }, // to her own mouth; held out straight ahead; held out to somebody
   camera: { rest: { at: [-0.13, 0.19, 0.17], yaw: 0, down: 0, both: true }, ready: { at: [-0.13, 0.19, 0.17], yaw: 0, down: 0, both: true }, aim: { at: [-0.13, 0.19, 0.17], yaw: 0, down: 0, both: true } },
   radio: { rest: null, ready: { at: [-0.09, 0.07, 0.17], yaw: 160, down: -10, both: false }, aim: { at: [-0.09, 0.07, 0.17], yaw: 160, down: -10, both: false } },
   club: { rest: null, ready: { at: [-0.22, 0.12, 0.2], yaw: 20, down: -75, both: false }, aim: { at: [-0.24, 0.26, 0.08], yaw: 0, down: -110, both: false } },

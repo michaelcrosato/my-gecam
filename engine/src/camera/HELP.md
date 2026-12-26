@@ -21,8 +21,8 @@ g.cam.film(g.player.person, { style: 'cops' });  // a cameraman follows: 'cops' 
 g.cam.film(dale, { style: 'news', side: 'front', distance: 3 });  // side: 'behind' 'front' 'any' (his choice: by day he likes the sun behind whom he films, and walks round when that one stops). Called again for the same person the same man walks there; inside cut() he is there at once
 g.cam.film([dale, norm], { style: 'documentary' });      // two who talk: both faces in one picture, from the side, neither hiding the other; farther apart he looks past the first at the second: [dale, bigfoot], "he is right behind you"
 g.cam.attend(gnome, { seconds: 3, shot: 'close' });     // "look at that!": whoever films turns to it, a moment late, and comes back; 'close' fills half the picture with it. He walks to where he sees it
-g.cam.tripod([4, -2], dale);             // stands there and follows the target (or looks at a place)
-yield g.cam.along([[22, 82], [17, 85], [10, 90]], tent, { seconds: 12, height: 1.9 });  // somebody unseen walks there with the camera: another tape, an intruder's eyes, an opening shot
+g.cam.tripod([4, -2], dale);             // stands there, 1.5 m over the ground, and follows the target (or looks at a place); { height: 0.6 } is another height, three numbers are a point of the world. The zoom frames people: from 4 m, 1 shows all of them, 3 down to the belt, 8 the face
+yield g.cam.along([[22, 82], [17, 85], [10, 90]], tent, { seconds: 12, height: 1.9 });  // somebody unseen walks there with the camera: another tape, an intruder's eyes, an opening shot. Over as well when another camera takes over
 g.cam.wall([3, 2.7, -4], [0, 0, 0], { pan: 40 });  // security camera, sweeping 40 degrees each way
 g.cam.trackside(route, car, { every: 150 });       // men with cameras along any road, handing over: on the towers of a track, at the rail of an expressway, in its tunnels
 g.cam.helicopter(car, { height: 90, distance: 140 });      // goes where it can see: along the road, or steeply above it between houses

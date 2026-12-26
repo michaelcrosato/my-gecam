@@ -1,13 +1,16 @@
 // What games ask of people in a scene: the player's own body, faces that turn, a camera crew, notes on people, free ground, doors that stay shut.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { before, describe, test } from 'node:test';
 import * as THREE from 'three/webgpu';
 import { TV } from '../engine/src/camera/frame.ts';
 import type { Person } from '../engine/src/people/index.ts';
 import { Suspect } from '../engine/src/people/police.ts';
 import { search } from '../tools/lib/library.mjs';
-import { entry } from '../tools/lib/person.mjs';
+// @ts-ignore plain modules of the command line
+import { entry, listed, named } from '../tools/lib/person.mjs';
 import { lab as playing, load as arms } from './action-lab.ts';
 import { ACTS } from '../engine/src/people/acts.ts';
 import { furTexture } from '../engine/src/people/fur.ts';
@@ -119,11 +122,15 @@ test('whoever is made from a sentence comes into the library with age and build,
     const it = entry({ about, data: { age, sex, height: 1.8 }, files: { blobs: 'people/x.blobs' }, bytes: 1 }, undefined, index[body]); found(about, it); assert.match(it.about, says); assert.ok(it.tags.includes(tag), `${about}: ${it.tags}`); assert.ok(it.tags.includes(sex === 'f' ? 'woman' : 'man'));
   }
   const old = index.ranger, again = entry({ about: 'somebody else', data: { age: 20, sex: 'm', height: 2 }, files: { blobs: 'people/ranger.blobs' }, bytes: 7 }, old); assert.deepEqual([again.about, again.tags, again.files.model, again.data.age, again.bytes], [old.about, old.tags, old.files.model, 60, 7], 'who was there keeps what is said about him');
-  const joe = entry({ about: 'a stout trucker of 55', data: { age: 55, sex: 'm', height: 1.8 }, files: { blobs: 'people/joe.blobs' }, bytes: 7 }, undefined), anew = entry({ about: 'a slim trucker of 30 in a red cap', data: { age: 30, sex: 'm', height: 1.8 }, files: { blobs: 'people/joe.blobs' }, bytes: 8 }, joe); found('joe made anew', anew); assert.match(anew.about, /^Man about 30, slim/, 'whoever is made from a sentence is what the newest one says'); assert.equal(anew.data.age, 30);
+  const joe = entry({ about: 'a stout trucker of 55', data: { age: 55, sex: 'm', height: 1.8 }, files: { blobs: 'people/joe.blobs' }, bytes: 7 }, undefined), anew = entry({ about: 'a slim trucker of 30 in a red cap', data: { age: 30, sex: 'm', height: 1.8 }, files: { blobs: 'people/joe.blobs' }, bytes: 8 }, joe); found('joe made anew', anew); assert.match(anew.about, /^Man about 30, slim/, 'whoever is made from a sentence is what the newest one says'); assert.equal(anew.data.age, 30); const long = entry({ about: `a man of 50 in ${Array.from({ length: 40 }, (_, i) => `garment number ${i}`).join(', ')}`, data: { age: 50, sex: 'm', height: 1.8 }, files: { blobs: 'people/x.blobs' }, bytes: 1 }, undefined); assert.ok(long.about.length <= 300 && /garment number \d+$/.test(long.about), long.about);
+});
+test('whoever is new comes onto the page that says who there is, once', () => {
+  const f = path.join(os.tmpdir(), `gecam-people-${process.pid}.md`); fs.copyFileSync(new URL('../engine/src/people/HELP.md', import.meta.url), f);
+  try { listed(['trucker_joe', 'man_black_suit'], f); listed(['aunt_may', 'trucker_joe'], f); const page = fs.readFileSync(f, 'utf8').match(/\*\*Who there is\*\*[\s\S]*?\n\n/)![0]; assert.match(page, / Others: trucker_joe aunt_may\.\n\n$/); assert.ok(named(page, 'woman_parka') && !named(page, 'uncle_bob')); } finally { fs.rmSync(f, { force: true }); }
 });
 test('everybody can be found by age and build, and stands on the page that lists them', () => {
   const people = Object.fromEntries(Object.entries(index).filter(([id, it]) => it.kind === 'person' && !/^creature/.test(id))), first = (words: string): string => search(people, words)[0]?.id, page = fs.readFileSync(new URL('../engine/src/people/HELP.md', import.meta.url), 'utf8').match(/\*\*Who there is\*\*[\s\S]*?\n\n/)![0];
-  for (const [id, it] of Object.entries(people)) { found(id, it); assert.ok(new RegExp(`\\b${id}\\b|(?<=\\s)${id.replace(/^(wo)?man/, '')}(?![a-z_])`).test(page), `${id} is missing in people/HELP.md`); }
+  for (const [id, it] of Object.entries(people)) { found(id, it); assert.ok(named(page, id), `${id} is missing in people/HELP.md`); }
   assert.equal(first('old woman'), 'woman_long_cardigan'); assert.equal(first('stout man'), 'man_bald_tie'); assert.match(first('teenager'), /^teen/); assert.ok(people[first('young woman')].data.age < 29 && people[first('old man')].data.age > 54);
 });
 
@@ -171,6 +178,18 @@ describe('looks', () => {
     assert.ok(n > 40000, 'strands'); assert.ok(sum / n < 0.03, `gives back ${((100 * sum) / n).toFixed(1)} percent of the light`); assert.ok(ape.height * index.creature_ape.data.scale > 2.05, 'as tall as the text says');
     let eyes = 9, low = 9, wide = 0; const e = ['leftEye', 'rightEye'].map((j) => new THREE.Vector3().setFromMatrixPosition(ape.inverses[J[j]].clone().invert())); for (let i = 0; i < at.length; i += 3) { for (const q of e) eyes = Math.min(eyes, Math.hypot(at[i] - q.x, at[i + 1] - q.y, at[i + 2] - q.z - 0.02)); low = Math.min(low, at[i + 1]); wide = Math.max(wide, Math.abs(at[i])); }
     assert.ok(eyes > 0.012, `fur ${(eyes * 1000).toFixed(0)} mm from an eye`); assert.ok(low < 0.12 && wide > 0.5, 'down to the feet and out to the wrists'); assert.ok(!bodies.get('man_denim_jacket')!.parts.some((p) => p.name === 'fur'));
+  });
+});
+
+describe('a crowd in a street', () => {
+  test('whoever is out with somebody goes round houses, kiosks and parked things like everybody else, and stays with him', () => {
+    let inside = 0, near = 0, all = 0; const through = new Set<string>();
+    for (const seed of [1, 2, 3]) {
+      const l = lab(seed), boxes: number[][] = [], add = (x: number, z: number, w: number, d: number) => { boxes.push([x - w / 2 + 0.05, x + w / 2 - 0.05, z - d / 2 + 0.05, z + d / 2 - 0.05]); l.g.world.add(slab(x, 1.5, z, w, 3, d), { surface: 'concrete' }); }; add(0, 12, 60, 8); add(0, -12, 60, 8); for (let i = 0; i < 6; i++) add(-20 + i * 8, i % 2 ? 4.6 : -4.6, 4.2, 1.8);
+      l.people.crowd({ area: { from: [-28, -7.6], to: [28, 7.6] }, count: 40, ids: ['man_denim_jacket', 'woman_cardigan'], doing: 'walk' }); const M = l.people.crowds[0]!.members, within = (m: { x: number; z: number }) => boxes.some(([a, b, c, d]) => m.x > a! && m.x < b! && m.z > c! && m.z < d!), born = new Set(M.filter(within)), out = M.filter((m) => m.lead && !born.has(m) && !born.has(m.lead)); assert.ok(out.length > 5);
+      l.run(120, () => { for (const m of out) { all++; if (flat(m, m.lead!) < 1.6) near++; } for (const [i, m] of M.entries()) if (!born.has(m) && within(m)) { inside++; through.add(`${seed} ${i}`); } });
+    }
+    assert.ok(inside / 60 < 0.5, `${through.size} walked through something, ${(inside / 60).toFixed(0)} s in all`); assert.ok(near / all > 0.7, `they are side by side for only ${((100 * near) / all).toFixed(0)} % of the time`);
   });
 });
 

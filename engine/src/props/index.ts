@@ -4,6 +4,7 @@ import type { Assets } from '../core/assets.ts';
 import { fail, options } from '../core/errors.ts';
 import { numbered } from '../core/link.ts';
 import { type Flat, type Prefab, registerLoaders, type Tile } from './load.ts';
+import { StationSign } from './station.ts';
 registerLoaders();
 
 /** Library models, many or one, and photographed flats. */
@@ -12,6 +13,8 @@ export class Props implements PropsPart {
   private assets: Assets;
   private tiles = new Map<string, MeshStandardMaterial>();
   private flats = new Map<string, MeshStandardMaterial>();
+  /** What the station has printed on its microphones. */
+  private sign: StationSign | null = null;
   constructor(g: Game) { this.g = g; this.assets = (g as any).assets; }
 
   /** The loaded model itself, for parts that place things their own way. */
@@ -25,6 +28,7 @@ export class Props implements PropsPart {
     c.rotation.z = (v.tilt * Math.PI) / 180;
     // It turns about the middle of its foot. What only leans a little sinks in on one side, as it should; what lies on its side or stands on edge would be half in the ground: it comes up until it rests on it.
     const up = Math.abs(v.tilt) > 20 ? -new Box3().setFromObject(c, true).min.y : 0;
+    this.signed(id, c);
     // Lamps bring their own light: data.lamps = [{ at: [x, y, z] in the model, kind, lm, kelvin, ... }]. On after dark unless told otherwise.
     if (p.item.data?.lamps) c.userData.lamps = (p.item.data.lamps as any[]).map(({ at, look, ...q }) => { const l = this.g.light.lamp(q); l.position.fromArray(at); if (look) l.lookAt(new Vector3().fromArray(look)); l.on = v.lit ?? this.g.sky.night; c.add(l); return l; });
     // Small things block nobody's way; big ones do, by their real shape.
@@ -33,6 +37,9 @@ export class Props implements PropsPart {
     let at: Place = v.at ?? [0, 0]; if (up) { at = Array.isArray(at) ? new Vector3(at[0], at.length === 3 ? at[1] : this.g.world.ground(at[0], at[1]).y, at[at.length - 1]) : at.clone(); at.y += up; }
     this.g.world.add(c, { at, facing: v.facing, solid, surface: v.surface ?? p.ground, moves: v.moves }); numbered(this.g, 'prop', c, { id, o: { scale: v.scale, solid, surface: v.surface, moves: v.moves, lit: v.lit } }); return c;
   }
+
+  /** A reporter's microphone wears the sign of the game's station on its cube, in whose hand it ever is. @internal */
+  signed(id: string, o: Object3D): void { const s = (this.g as any).spec?.station; if (id === 'microphone' && s) (this.sign ??= new StationSign(s)).on(o); }
 
   /** A tiling library material for your own meshes. `metres` is what one repeat covers. */
   material(id: string, o: { metres?: number; tint?: string | number; rough?: number } = {}): MeshStandardMaterial {

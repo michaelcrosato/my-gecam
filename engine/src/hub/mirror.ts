@@ -11,8 +11,11 @@ export interface Names { /** Null: only this copy knows it. */ of(thing: object)
 export interface Words { /** Null: it is no line, and travels as it is. */ of(text: string): Plain | null; get(line: unknown): string }
 /** What JSON can carry. A '$' in an object says that it stands for something else: a thing, a place, a map, a set, a line of words, a number JSON has no word for, or '?', something that does not travel. */
 export type Plain = null | boolean | number | string | Plain[] | { [k: string]: Plain };
-/** A change: a new value as it is, `{ '=': value }` where it is a list or an object, or `{ '~': changes by key }` for what has changed inside. '#' is a new length, '-' the keys that are gone. */
-export type Change = null | boolean | number | string | { '=': Plain } | { '~'?: { [k: string]: Change }; '#'?: number; '-'?: string[] };
+/**
+ * A change: a new value as it is, `{ '=': value }` where it is a list or an object, or `{ '~': changes by key }` for what has changed inside. '#' is a new length, '-' the keys that are gone, '@' the rows
+ * of a list by the place each of them had before, -1 for one that is new.
+ */
+export type Change = null | boolean | number | string | { '=': Plain } | { '~'?: { [k: string]: Change }; '#'?: number; '-'?: string[]; '@'?: number[] };
 
 /** So many objects are looked into, and so deep: a state that holds more than that holds a world. */
 const MOST = 3000, DEEP = 7;
@@ -25,22 +28,27 @@ const near = (x: number): number => (Number.isInteger(x) ? x : Number(x.toFixed(
 export class Look {
   /** Objects it has seen the last time, and whether those were all there are. */
   seen = 0; full = true;
+  /** Of which object of the game each picture of one is: whether a row of a list is the same one as before. */
+  readonly from = new WeakMap<object, object>();
   private readonly names: Names; private readonly words: Words['of'] | null;
   /** What the engine has returned to the game: places with all their rooms. They do not change, and the other copies have them. */
   private readonly skip: (o: object) => boolean;
   private way: object[] = [];
-  constructor(names: Names, skip: (o: object) => boolean = () => false, words: Words['of'] | null = null) { this.names = names; this.skip = skip; this.words = words; }
+  /** An object of the scene that has no name is told as the place where it is: for what is only heard or seen there. */
+  private readonly places: boolean;
+  constructor(names: Names, skip: (o: object) => boolean = () => false, words: Words['of'] | null = null, places = false) { this.names = names; this.skip = skip; this.words = words; this.places = places; }
   take(x: unknown): Plain | undefined { this.seen = 0; this.full = true; this.way.length = 0; return this.at(x, 0); }
   private at(x: unknown, deep: number): Plain | undefined {
     if (typeof x === 'number') return Number.isFinite(x) ? near(x) : { $: 'n', v: String(x) }; if (typeof x === 'string') { const l = this.words?.(x); return l ? { $: 'l', v: l } : x; } if (x === null || typeof x === 'boolean') return x;
     if (typeof x !== 'object' || ++this.seen > MOST) { if (typeof x === 'object') this.full = false; return undefined; }
     const v = x as any, word = this.names.of(v); if (word !== null) return { $: word }; if (v.isVector3) return { $: 'v', v: [near(v.x), near(v.y), near(v.z)] };
+    if (this.places && v.isObject3D) { const p = v.getWorldPosition(new Vector3()); return { $: 'v', v: [near(p.x), near(p.y), near(p.z)] }; }
     if (deep > DEEP || this.skip(v) || this.way.includes(v)) return undefined; this.way.push(v);
     try {
-      const at = (e: unknown): Plain => { const p = this.at(e, deep + 1); return p === undefined ? { $: '?' } : p; }; if (Array.isArray(v)) return v.map(at); // null is a value and travels
+      const at = (e: unknown): Plain => { const p = this.at(e, deep + 1); return p === undefined ? { $: '?' } : p; }; if (Array.isArray(v)) { const l = v.map(at); this.from.set(l, v); return l; } // null is a value and travels
       if (v instanceof Map) { const l: Plain[] = []; for (const [k, e] of v) { const a = this.at(k, deep + 1), b = this.at(e, deep + 1); if (a === undefined || b === undefined) return undefined; l.push([a, b]); } return { $: 'm', v: l }; }
       if (v instanceof Set) { const l: Plain[] = []; for (const e of v) { const a = this.at(e, deep + 1); if (a === undefined) return undefined; l.push(a); } return { $: 's', v: l }; }
-      if (!plain(v)) return undefined; const out: { [k: string]: Plain } = {};
+      if (!plain(v)) return undefined; const out: { [k: string]: Plain } = {}; this.from.set(out, v);
       for (const k of Object.keys(v)) { const d = Object.getOwnPropertyDescriptor(v, k)!; if (d.get || k === '$' || d.value === undefined || typeof d.value === 'function') continue; out[k] = at(d.value); } // what is worked out from other values is worked out there as well
       return out;
     } finally { this.way.pop(); }
@@ -48,12 +56,42 @@ export class Look {
 }
 
 const whole = (x: Plain): Change => (isObject(x) ? { '=': x } : x);
-/** What is no longer as it was; undefined when nothing is. */
-export function changes(was: Plain | undefined, now: Plain): Change | undefined {
+/**
+ * Where each row of a list stood before, if any of them stands elsewhere now or another one has come in its place; null if they are where they were, and for a list that has been written anew from end to
+ * end. A function of the game may hold one of them: when a table is sorted, that one goes to its new place on every copy, instead of being filled with what is written about another.
+ */
+function moved(was: readonly Plain[], now: readonly Plain[], from: WeakMap<object, object>): number[] | null {
+  const row = (x: Plain | undefined): object | undefined => (isObject(x) ? from.get(x) : undefined), at = new Map<object, number>(); was.forEach((x, j) => { const o = row(x); if (o) at.set(o, j); }); if (!at.size) return null;
+  const to = now.map((x, i) => { const o = row(x); return !o ? -1 : row(was[i]) === o ? i : at.get(o) ?? -1; }); return to.some((j) => j >= 0) && to.some((j, i) => (j >= 0 ? j !== i : !!row(now[i]) && !!row(was[i]))) ? to : null;
+}
+/** What is no longer as it was; undefined when nothing is. `from`: which objects the pictures are of (`Look.from`). */
+export function changes(was: Plain | undefined, now: Plain, from: WeakMap<object, object> = new WeakMap()): Change | undefined {
   if (!isObject(now) || !isObject(was) || Array.isArray(now) !== Array.isArray(was) || '$' in now || '$' in was) return was !== undefined && JSON.stringify(was) === JSON.stringify(now) ? undefined : whole(now);
-  const inner: { [k: string]: Change } = {}; let any = false; for (const k of Object.keys(now)) { const c = changes((was as any)[k], (now as any)[k]); if (c !== undefined) { inner[k] = c; any = true; } }
-  const list = Array.isArray(now), gone = list ? [] : Object.keys(was).filter((k) => !Object.hasOwn(now, k)), shorter = list && now.length < (was as unknown as Plain[]).length; if (!any && !gone.length && !shorter) return undefined;
-  const c: Change = { ...(any ? { '~': inner } : {}), ...(shorter ? { '#': now.length } : {}), ...(gone.length ? { '-': gone } : {}) }; return list && !now.some(isObject) && JSON.stringify(c).length > JSON.stringify(now).length + 6 ? { '=': now } : c; // a list of numbers is often shorter as a whole
+  const list = Array.isArray(now), order = list ? moved(was as unknown as Plain[], now, from) : null;
+  const inner: { [k: string]: Change } = {}; let any = false; for (const k of Object.keys(now)) { const c = changes((was as any)[order ? order[Number(k)]! : k], (now as any)[k], from); if (c !== undefined) { inner[k] = c; any = true; } }
+  const gone = list ? [] : Object.keys(was).filter((k) => !Object.hasOwn(now, k)), shorter = list && !order && now.length < (was as unknown as Plain[]).length; if (!any && !gone.length && !shorter && !order) return undefined;
+  const c: Change = { ...(order ? { '@': order } : {}), ...(any ? { '~': inner } : {}), ...(shorter ? { '#': now.length } : {}), ...(gone.length ? { '-': gone } : {}) }; return list && !now.some(isObject) && JSON.stringify(c).length > JSON.stringify(now).length + 6 ? { '=': now } : c; // a list of numbers is often shorter as a whole
+}
+
+/** The same change in pieces of at most so many letters, one after the other: a message has an end. What cannot be divided, a new text as long as a book, stays as long as it is. */
+export function parts(c: Change, most: number): Change[] {
+  const size = (x: unknown): number => JSON.stringify(x).length; if (!isObject(c) || !('~' in c) || size(c) <= most) return [c]; const { '~': inner, ...first } = c as { '~': { [k: string]: Change } }, out: Change[] = []; let now: { [k: string]: Change } = {}, room = most;
+  for (const [k, d] of Object.entries(inner)) for (const e of parts(d, most - k.length - 12)) { const l = size(e) + k.length + 4; if (l > room || k in now) { if (Object.keys(now).length) out.push({ '~': now }); now = {}; room = most; } now[k] = e; room -= l; }
+  if (Object.keys(now).length) out.push({ '~': now }); if (Object.keys(first).length) out.unshift(first); return out; // rows first go to their places, and then they change
+}
+/**
+ * Makes a state its copy's own, before anything is written into it. Everything in it is told under its name. So what stands there under two names gets an object for each, or one word would change both; and
+ * a place that the engine keeps, where a thing stands or somebody is, gets a place of the state's own, or the word that something else is the goal now would move the thing itself. `kept`: those.
+ */
+export function apart(state: object, names: Pick<Names, 'of'>, kept: ReadonlySet<object>): void {
+  const seen = new Set<object>([state]); let left = MOST;
+  const own = (v: any, way: readonly object[]): any => {
+    if (!isObject(v) || way.includes(v) || way.length > DEEP + 1 || names.of(v) !== null || left-- < 0) return v; const twice = seen.has(v); seen.add(v); if (v['isVector3']) return twice || kept.has(v) ? v['clone']() : v;
+    const list = Array.isArray(v), map = v instanceof Map; if (!list && !map && !plain(v)) return v; const mine: any = !twice ? v : list ? [...(v as unknown as unknown[])] : map ? new Map(v as any) : Object.create(Object.getPrototypeOf(v), Object.getOwnPropertyDescriptors(v)); inside(mine, [...way, v]); return mine;
+  }, inside = (o: any, way: readonly object[]): void => {
+    if (o instanceof Map) { for (const [k, v] of [...o]) { const w = own(v, way); if (w !== v) o.set(k, w); } return; }
+    for (const k of Object.keys(o)) { const d = Object.getOwnPropertyDescriptor(o, k)!; if (d.get || !d.writable) continue; const w = own(d.value, way); if (w !== d.value) o[k] = w; }
+  }; inside(state, [state]);
 }
 
 /** Puts a change into the state of this copy. Lists, objects, maps and places stay the ones they are, because the game holds them in its functions. */
@@ -64,7 +102,8 @@ export class Learn {
   value(x: unknown): unknown { return this.made(x as Plain, undefined, 0); }
   into(state: object, c: unknown): void { if (isObject(c) && !('=' in c)) this.inside(state, c, 0); else if (isObject(c)) this.fill(state, c['='] as Plain, 0); }
   private inside(o: any, c: { [k: string]: any }, deep: number): void {
-    if (deep > DEEP + 2) return; if (Array.isArray(o) && Number.isInteger(c['#']) && c['#'] >= 0 && c['#'] < o.length) o.length = c['#'];
+    if (deep > DEEP + 2) return; if (Array.isArray(o) && Array.isArray(c['@']) && c['@'].length < 1e5) { const were = [...o]; o.length = 0; for (const j of c['@']) o.push(Number.isInteger(j) && j >= 0 && j < were.length ? were[j] : undefined); }
+    if (Array.isArray(o) && Number.isInteger(c['#']) && c['#'] >= 0 && c['#'] < o.length) o.length = c['#'];
     for (const k of Array.isArray(c['-']) ? c['-'] : []) if (typeof k === 'string' && Object.hasOwn(o, k)) delete o[k];
     for (const [k, d] of Object.entries(isObject(c['~']) ? c['~'] : {})) {
       if (!this.may(o, k)) continue;
@@ -79,7 +118,7 @@ export class Learn {
     if (typeof sign === 'string') {
       const v = (x as any)['v']; if (sign === '?') return here ?? null; if (sign === 'n') return Number(v); if (sign === 'l') return this.words ? this.words(v) : here ?? null;
       if (sign === 'v') { if (!Array.isArray(v) || !v.every(Number.isFinite)) return here ?? null; return here?.isVector3 ? here.set(v[0], v[1], v[2]) : new Vector3(v[0], v[1], v[2]); }
-      if (sign === 'm') { const m = here instanceof Map ? here : new Map(); m.clear(); for (const e of Array.isArray(v) ? v : []) if (Array.isArray(e)) m.set(this.made(e[0], undefined, deep + 1), this.made(e[1], undefined, deep + 1)); return m; }
+      if (sign === 'm') { const m = here instanceof Map ? here : new Map(), were = new Map(m); m.clear(); for (const e of Array.isArray(v) ? v : []) if (Array.isArray(e)) { const k = this.made(e[0], undefined, deep + 1); m.set(k, this.made(e[1], were.get(k), deep + 1)); } return m; }
       if (sign === 's') { const s = here instanceof Set ? here : new Set(); s.clear(); for (const e of Array.isArray(v) ? v : []) s.add(this.made(e, undefined, deep + 1)); return s; }
       return this.names.get(sign) ?? null;
     }

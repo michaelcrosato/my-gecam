@@ -38,23 +38,26 @@ def scatter(s, wish, n, seed=1, only=None):
     x = (s.X[t[f]] * w[..., None]).sum(1)
     d = np.maximum((wish[t[f]] * w).sum(1), 1e-6)
     want = np.sqrt((p.sum() / n) / d)  # how far apart they should be here
-    # one after the other in random order: stay only where there is room; the room shrinks until there are enough
+    # One after the other: stay only where there is room all round; the room shrinks until there are enough. The closely covered places come first, and everybody asks for the room
+    # he needs himself: in a random order one large blob from beside the lips could sweep a finger's breadth of them away, and it was luck who came out whole.
     tree = cKDTree(x)
     order = rng.permutation(many)
+    order = order[np.argsort(np.round(3 * np.log2(want[order])), kind='stable')]
     lo, hi, best = 0.3, 1.2, None
-    for _ in range(9):
+    for _ in range(10):
         k = (lo + hi) / 2
-        free, keep = np.ones(many, bool), []
+        free, there, keep = np.ones(many, bool), np.zeros(many, bool), []
         near = tree.query_ball_point(x, want * k, workers=THREADS)
         for i in order:
-            if free[i]:
+            if free[i] and not there[near[i]].any():
                 keep.append(i)
+                there[i] = True
                 free[near[i]] = False
         if len(keep) >= n:
             lo, best = k, keep
         else:
             hi = k
-    keep = np.array((best or keep)[:n])
+    keep = rng.permutation(np.array(best or keep))[:n]  # the few too many go anywhere
     return f[keep], w[keep], want[keep]
 
 
@@ -464,7 +467,11 @@ class Atlas:
         close = np.choose(part, [1.0, 3.2, 2.0, 0, 0, 3.2, 2.0, 1.1])
         high = s.X[:, 1] / b.info['height']  # chest and shoulders fill the picture, trousers seldom do
         close = close * np.interp(high, [0.1, 0.45, 0.56, 0.75, 1], [0.7, 0.75, 1.15, 1.5, 1.2])
-        self.wish = close * (0.35 + 0.65 * self.fine) * np.clip(0.12 + self.ever / 0.06, 0.12, 1)
+        # Everybody looks at the face first: smooth as it is, it is never plain. Long hair is fine all over and would take what the lips need.
+        fine = np.where(part == FACE, np.maximum(self.fine, 0.85), np.where(part == HAIR, np.minimum(self.fine, 1.6), self.fine))
+        self.wish = close * (0.35 + 0.65 * fine) * np.clip(0.12 + self.ever / 0.06, 0.12, 1)
+        lip = np.linalg.norm((s.X - (s.joints[J['lipTop']] + s.joints[J['lipBottom']]) / 2) / [1.3, 1, 1.5], axis=1)
+        self.wish *= 1 + 1.3 * np.clip((0.028 - lip) / 0.01, 0, 1) * (part == FACE)  # lips stretch when they speak
         eyes = np.min([np.linalg.norm((s.X - s.joints[J[k]]) / [1.3, 1, 1.5], axis=1) for k in ('leftEye', 'rightEye')], 0)
         self.wish *= 1 + 1.5 * np.clip((0.024 - eyes) / 0.008, 0, 1) * (self.name != 'cloth')  # everybody looks at the eyes
         self.dense = np.clip(self.tear, 1, 2.5)  # so many more blobs, of the size they have elsewhere
