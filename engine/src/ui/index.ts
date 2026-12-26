@@ -140,7 +140,7 @@ export class Ui implements UiPart {
 
   /** For the command line, which opens games without any screens: puts those of a player round the run that is on. */
   async screens(s: Session): Promise<void> {
-    const { GameScreens } = await import('./screens.ts'), { canvas } = this.g.engine, all = new GameScreens(s, canvas.parentElement!, canvas); all.joins(); s.screens = all;
+    const { GameScreens } = await import('./screens.ts'), { canvas } = s.engine, all = new GameScreens(s, canvas.parentElement!, canvas); for (const p of s.run.seats) (p.g.ui as unknown as Ui).hud.under((all as unknown as { hud: Hud }).hud); all.joins(); s.screens = all;
   }
 
   // ---- over the picture ---------------------------------------------------------------------------------------------
