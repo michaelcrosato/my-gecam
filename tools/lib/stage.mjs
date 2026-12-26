@@ -19,22 +19,22 @@ function explain(e, dir, where) {
 }
 export class Stage {
   /** `lang`: one of the three test languages, as the address of a page names them. `whole`: the picture as a player's window of this size shows it. Without it the tape shows where its lines end, as in all pictures that were made before. */
-  static async open(dir, { gpu, width = 960, height = 720, whole = false, quality, seed = null, modest = false, page = false, mobile = false, args = {}, together = null, keys = false, lang = null } = {}) {
+  static async open(dir, { gpu, width = 960, height = 720, whole = false, quality, seed = null, modest = false, page = false, mobile = false, args = {}, tune = {}, together = null, keys = false, lang = null } = {}) {
     const s = new Stage(); s.dir = path.resolve(dir); s.size = [width, height]; s.free = await takeSlot();
     // A crowded graphics card is somebody else's doing and passes: wait for it instead of failing.
     for (let tries = 0; ; tries++) {
-      try { return await s.#open({ gpu, width, height, whole, quality, seed, modest, page, mobile, args, together, keys, lang }); } catch (e) {
+      try { return await s.#open({ gpu, width, height, whole, quality, seed, modest, page, mobile, args, tune, together, keys, lang }); } catch (e) {
         if (tries >= 20 || !/no memory left|vkCreateDevice|requestDevice/.test(String(e.message))) { s.free(); throw e; }
         if (!tries) console.log('(the graphics card is full: waiting for other programs to finish)');
         s.browser = s.server = s.page = undefined; await new Promise((r) => setTimeout(r, 15000));
       }
     }
   }
-  async #open({ gpu, width, height, whole, quality, seed, modest, page, mobile, args, together, keys, lang }) {
+  async #open({ gpu, width, height, whole, quality, seed, modest, page, mobile, args, tune, together, keys, lang }) {
     const s = this; const { tagOf, wordsOf } = await import('./lines.mjs'), lines = tagOf((s.words = await wordsOf(s.dir)).block); // the same list as in the finished page
     const items = (s.items = loadIndex(s.dir)), { code } = await bundle(s.dir), preload = [...withNeeds(mentioned(s.dir, items), items)];
     s.where = sourceMapper(code, ROOT); s.packed = new Set(preload);
-    const html = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><style>html,body{margin:0;height:100%;background:#000;overflow:hidden}</style>${lines}<script>${page ? `globalThis.gcPack={names:[],bytes:async(n)=>{const r=await fetch(n==='library.json'?'/library/needed.json':'/library/'+n.slice(4));if(!r.ok)throw new Error(n+': '+r.status);return new Uint8Array(await r.arrayBuffer())}}` : `globalThis.__gecamTools=${JSON.stringify({ library: '/library/', preload, quality, modest, args, together, keys, whole })}`}</script><script type="module" src="/game.js"></script>`;
+    const html = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><style>html,body{margin:0;height:100%;background:#000;overflow:hidden}</style>${lines}<script>${page ? `globalThis.gcPack={names:[],bytes:async(n)=>{const r=await fetch(n==='library.json'?'/library/needed.json':'/library/'+n.slice(4));if(!r.ok)throw new Error(n+': '+r.status);return new Uint8Array(await r.arrayBuffer())}}` : `globalThis.__gecamTools=${JSON.stringify({ library: '/library/', preload, quality, modest, args, tune, together, keys, whole })}`}</script><script type="module" src="/game.js"></script>`;
     s.server = await serve(LIBRARY, { handler: async (q, r, url) => {
       const p = decodeURIComponent(url.pathname), send = (type, body) => { r.writeHead(200, { 'content-type': type, 'cache-control': 'no-store' }).end(body); return true; };
       if (p === '/') return send('text/html; charset=utf-8', html);
@@ -91,12 +91,12 @@ export class Stage {
     })();
   }
   /**
-   * What the player sees: the recording, and over it goal, tips, prompts and questions. The page itself is only photographed while something of that is up. Straight from Chrome
+   * What the player sees: the recording, and over it questions and paper, on a phone goal, tips and prompts as well. The page itself is only photographed while something of that is up. Straight from Chrome
    * and not through page.screenshot(): that one waits for the canvas's next frame first, and here nothing draws by itself (it gave up after ten seconds, each time).
    */
   async photo(file, w = this.size[0], h = this.size[1]) {
     const over = await this.page.eval(async () => {
-      if (![...document.querySelectorAll('.over:not([hidden]) :is(.goal.on, .notice, .offer, .menu, .leaf, .mark:not([hidden]))')].some((e) => e.getClientRects().length)) return false;
+      if (![...document.querySelectorAll('.over:not([hidden]) :is(.menu, .leaf, .mark:not([hidden])), .over:not([hidden], [data-inside]) :is(.goal.on, .notice, .offer)')].some((e) => e.getClientRects().length)) return false;
       for (const a of document.getAnimations()) try { a.finish(); } catch { /* endless ones */ }
       const c = document.querySelector('#picture'), i = new Image(), { left, top, width, height } = c.getBoundingClientRect(); // the canvas is empty between two pictures: the photo stands in for it
       i.id = 'photo'; i.src = `data:image/png;base64,${await gecam.photo()}`; Object.assign(i.style, { position: 'absolute', left: `${left}px`, top: `${top}px`, width: `${width}px`, height: `${height}px` }); await i.decode(); c.after(i); return true;

@@ -1,6 +1,6 @@
 // The less frequent commands: new, look, build, test.
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { spawn } from 'node:child_process';
-import { bundle, entryOf } from './bundle.mjs'; import { fileOf, kitsFor, loadIndex, mayHappen, mentioned, ROOT, search, withNeeds } from './library.mjs'; import { headOf, licences, offerOf } from './head.mjs'; import { packHtml } from './pack.mjs'; import { tryChallenges, tryScenes } from './trials.mjs';
+import { bundle, entryOf } from './bundle.mjs'; import { fileOf, kitsFor, loadIndex, mayHappen, mentioned, ROOT, search, withNeeds } from './library.mjs'; import { headOf, licences, offerOf } from './head.mjs'; import { made } from './identity.mjs'; import { packHtml } from './pack.mjs'; import { tryChallenges, tryScenes } from './trials.mjs';
 const kb = (n) => (n > 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.round(n / 1e3)} kB`);
 const titleOf = (dir) => /title:\s*(['"`])((?:\\.|(?!\1).)*)\1/.exec(fs.readFileSync(entryOf(dir), 'utf8'))?.[2] ?? path.basename(dir);
 
@@ -50,7 +50,7 @@ async function buildGame(dir, { stage, seconds = 900, say = () => {}, who = {}, 
   // Whoever is made of blobs needs nothing of the model he was made from.
   for (const id of ids) { const it = items[id], needed = it.kind === 'person' && it.files.blobs ? { blobs: it.files.blobs } : it.files; index[id] = { ...it, files: needed, tags: undefined, about: undefined }; for (const p of Object.values(needed)) if (!files['lib/' + p]) { const b = fs.readFileSync(fileOf(p, dir)); files['lib/' + p] = b; by[it.kind] = (by[it.kind] ?? 0) + b.length; } }
   files['library.json'] = JSON.stringify(index); files['left.json'] = JSON.stringify([...withNeeds(named, items)].filter((id) => !index[id])); // generators choose as they did here, though it is not in the file
-  files['licences.txt'] = licences(); files['scenes.json'] = JSON.stringify(scenes);
+  files['licences.txt'] = licences(); files['scenes.json'] = JSON.stringify(scenes); files['made.json'] = JSON.stringify(made(dir));
   const { carried, hintOf, tagOf, wordsOf } = await import('./lines.mjs'), words = await wordsOf(dir), theirs = carried(old, words.block); if (theirs) say(`(${theirs.note})`); if (hintOf(words)) say(`(${hintOf(words)})`);
   const html = packHtml({ ...headOf(offer, who), main: code, files, lines: tagOf(words.block) + (theirs?.tag ?? '') }); say(`${ids.length} library things: ${Object.entries(by).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${kb(v)}`).join(', ') || 'none'}; code ${kb(code.length)}`);
   const big = [...new Set(whole.filter((id) => new Set(kit(id)).size > 100).map((id) => `g.place.${of(id).slice(6)}`))];

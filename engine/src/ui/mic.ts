@@ -1,34 +1,39 @@
-/** The player's own microphone, for games in which something out there listens. Only Settings may switch it on. */
+import { hubSettings } from '../core/hub-settings.ts';
+
+/**
+ * The player's own microphone, for games in which something out there listens. It comes from 52in1 alone, where the player has said once whether games may hear him: this page never asks, and on a page of its own there
+ * is none. Then it is on by itself, unless he has switched it off in this game, and open only while the game really listens: not on the title, not in a pause.
+ */
 export class Mic {
-  on = false;
-  /** Why it does not work, in words for the settings page. */
-  problem = '';
-  /** A game has asked for it, so the settings page offers it. */
+  /** The game has asked for it, so the settings page offers it. */
   wanted = false;
-  private stream: MediaStream | null = null;
-  private context: AudioContext | null = null;
-  private ear: AnalyserNode | null = null;
+  private choice = true;
+  private ear: { stream: MediaStream; context: AudioContext; of: AnalyserNode } | null = null;
+  private opening = false; private heard = 0; private hub: ReturnType<typeof hubSettings> = null; private timer: ReturnType<typeof setInterval> | undefined;
   private wave = new Float32Array(1024);
-  get supported(): boolean { return !!globalThis.navigator?.mediaDevices?.getUserMedia; }
-  /** Asks the browser. Call it straight from the player's choice in Settings. */
-  async enable(): Promise<boolean> {
-    try {
-      this.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: false, autoGainControl: false } });
-      this.context = new AudioContext(); this.ear = this.context.createAnalyser(); this.ear.fftSize = 1024;
-      this.context.createMediaStreamSource(this.stream).connect(this.ear);
-      this.on = true; this.problem = '';
-    } catch (e: any) { this.disable(); this.problem = e?.name === 'NotFoundError' ? 'No microphone is connected.' : 'The browser did not allow it.'; }
-    return this.on;
-  }
-  disable(): void { this.stream?.getTracks().forEach((t) => t.stop()); void this.context?.close().catch(() => undefined); this.stream = this.context = this.ear = null; this.on = false; }
+  get on(): boolean { return this.ear !== null; }
+  /** The player's switch in this game. */
+  get chosen(): boolean { return this.choice; }
+  set chosen(on: boolean) { this.choice = on; this.follow(); }
+  /** What would have to happen first, in words for the settings page; '' when it may be used. */
+  get problem(): string { const h = hubSettings(); return !h ? 'Allow it on 52in1.com, in Settings.' : h.mic ? '' : h.micLater ? 'Allowed. Open the game again to use it.' : "Allow it in 52in1's Settings, under Sound."; }
+  get muted(): boolean { return !!hubSettings()?.muted; }
   /** 0 quiet room, about 0.5 speaking, 1 shouting. 0 while it is off. */
   get level(): number {
-    this.wanted = true;
-    if (!this.ear) return 0;
-    this.ear.getFloatTimeDomainData(this.wave);
-    let s = 0; for (const v of this.wave) s += v * v;
-    const db = 10 * Math.log10(s / this.wave.length + 1e-9);
-    return Math.min(1, Math.max(0, (db + 52) / 42));
+    this.wanted = true; this.heard = performance.now(); if (!this.ear) { this.follow(); return 0; }
+    const { context, of } = this.ear; if (context.state === 'suspended' && navigator.userActivation?.hasBeenActive) void context.resume().catch(() => undefined);
+    of.getFloatTimeDomainData(this.wave); let s = 0; for (const v of this.wave) s += v * v;
+    return Math.min(1, Math.max(0, (10 * Math.log10(s / this.wave.length + 1e-9) + 52) / 42));
   }
+  /** Open or shut, as the game, the player and 52in1 have it at this moment. */
+  private follow(): void {
+    const h = hubSettings(); if (h && this.hub !== h) { this.hub = h; h.addEventListener('change', () => this.follow()); }
+    const may = !!h?.mic && this.choice && this.wanted && performance.now() - this.heard < 5000; if (!may) return this.shut(); if (this.ear || this.opening || typeof AudioContext === 'undefined') return;
+    this.opening = true; void h!.openMicrophone().catch(() => null).then((stream) => {
+      this.opening = false; if (!stream) return; const context = new AudioContext(), of = context.createAnalyser(); of.fftSize = 1024; context.createMediaStreamSource(stream).connect(of); this.ear = { stream, context, of };
+      clearInterval(this.timer); this.timer = setInterval(() => this.follow(), 1000); this.follow(); // taken back while it opened?
+    });
+  }
+  private shut(): void { clearInterval(this.timer); const e = this.ear; if (!e) return; this.ear = null; for (const t of e.stream.getTracks()) t.stop(); void e.context.close().catch(() => undefined); }
 }
 export const mic = new Mic();
