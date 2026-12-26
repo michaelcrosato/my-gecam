@@ -143,28 +143,31 @@ const halton = (i: number, b: number) => { let r = 0, k = 1; while (i > 0) { k /
 
 /** Lights one view: lamps, sun, sky, bounces and reflections, all by rays, then filtered. */
 export class Lighting {
-  /** Lit picture, linear, multiplied by the exposure. */
+  /** Lit picture, linear, multiplied by the exposure. None before the first one, and after a change of size. */
   color!: GPUTexture;
   /** What the camera needs for focus and shutter: xy = way back to where the point was in the last picture, in pixels; w = metres along the view axis. */
-  readonly motion: GPUTexture;
+  motion!: GPUTexture;
   /** Sub-pixel shift for this picture; the view applies it to the projection before drawing the G-buffer. */
   jitter: [number, number] = [0, 0];
-  readonly width: number;
-  readonly height: number;
+  width = 0;
+  height = 0;
   /** Smallest cell of the lamp grid and of the bounce cache, metres. Interiors like them small, cities larger. */
   lampCell = 1.2;
   cacheCell = 0.12;
   /** What every light pass can bind, for passes added on top (air, glass, a game's own). Valid after render(). */
   shared: Record<string, Bindable> = {};
   private gpu: Gpu;
+  /** How much work it does now, and how much it shall do as soon as the shaders for that are there. */
   private q: LightQuality;
+  private want: LightQuality;
   private t: Record<string, GPUTexture> = {};
   private p: Record<string, ComputePass> = {};
+  private sets = new Map<LightQuality, Record<string, ComputePass>>();
   private fb: GPUBuffer;
   private fd = new Float32Array(84);
   private fu = new Uint32Array(this.fd.buffer);
   private grid: GPUBuffer;
-  private res: GPUBuffer[];
+  private res: GPUBuffer[] = [];
   private acc: GPUBuffer;
   private val: GPUBuffer;
   private samp: GPUSampler;
@@ -172,40 +175,59 @@ export class Lighting {
   private frame = 0;
   private cut = true;
   private lastExposure = 0;
+  private anew: (fn: () => void) => void;
+  /** No picture has been lit in this size yet, so there is none to blend the next one with. */
+  private blank = false;
 
   constructor(gpu: Gpu, width: number, height: number, quality: LightQuality = LIGHT_QUALITY.high) {
-    this.gpu = gpu; this.width = width; this.height = height; this.q = quality;
-    const q = quality, n = width * height, d = gpu.device;
+    this.gpu = gpu; this.q = this.want = quality; this.anew = gpu.renewable();
+    const q = quality, d = gpu.device;
     this.fb = gpu.buffer('frame', 336, GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST);
     this.grid = gpu.buffer('light grid', 8192 * 32 * 8);
-    this.res = [0, 1, 2].map((i) => gpu.buffer('reservoirs ' + i, n * 16));
     // One atomic buffer: the cache's sums, then what the lamp grid learned. Eight storage buffers is all a phone allows.
     this.acc = gpu.buffer('light atomics', (q.cacheCells * 9 + 8192 * (MAX_LAMPS + 1)) * 4);
     this.val = gpu.buffer('cache', q.cacheCells * 16);
     this.samp = d.createSampler({ magFilter: 'linear', minFilter: 'linear' });
     this.wrap = d.createSampler({ magFilter: 'linear', minFilter: 'linear', addressModeU: 'repeat', addressModeV: 'repeat' });
-    const hw = Math.ceil(width / q.giDiv), hh = Math.ceil(height / q.giDiv), F: GPUTextureFormat = 'rgba16float';
-    const T = (name: string, f: GPUTextureFormat = F, w = width, h = height) => (this.t[name] = gpu.texture(name, w, h, f));
-    for (const i of [0, 1]) { T('surf' + i, 'rgba32uint'); T('out' + i); for (const s of ['dir', 'refl']) { T(s + 'H' + i); T(s + 'M' + i); } T('giH' + i, F, hw, hh); T('giM' + i, F, hw, hh); }
-    T('albedo', 'rgba8unorm');
-    for (const s of ['emit', 'dir', 'dspec', 'refl', 'hdr', 'dirA', 'dirB', 'reflA', 'reflB']) T(s);
-    for (const s of ['gi', 'giA', 'giB']) T(s, F, hw, hh);
-    T('veil', F, Math.ceil(width / 2), Math.ceil(height / 2));
-    this.motion = T('motion', 'rgba32float');
-    this.compile();
+    this.resize(width, height); this.blank = false;
+    this.library(); this.use(quality);
+  }
+
+  /**
+   * Works as much from now on, or as little. Shaders for it are compiled the first time, in the background, and until they are there it goes on as it did. What it knows of the
+   * world stays, so both need a cache of the same size (`cacheCells`), and bounced light at the same share of the picture (`giDiv`).
+   */
+  use(quality: LightQuality): void { this.want = quality; if (!this.sets.has(quality)) this.sets.set(quality, this.compile(quality)); if (this.q === quality || !this.frame) { this.q = quality; this.p = this.sets.get(quality)!; } }
+
+  /** Makes everything that has the size of the picture, for the first time or anew. What the world has been found to look like stays: only what was remembered pixel by pixel is gone. */
+  resize(width: number, height: number): void {
+    const { gpu, q } = this, hw = Math.ceil(width / q.giDiv), hh = Math.ceil(height / q.giDiv), F: GPUTextureFormat = 'rgba16float', T = (name: string, f: GPUTextureFormat = F, w = width, h = height) => (this.t[name] = gpu.texture(name, w, h, f));
+    this.width = width; this.height = height; this.cut = this.blank = true; this.color = undefined!;
+    this.anew(() => {
+      this.res = [0, 1, 2].map((i) => gpu.buffer('reservoirs ' + i, width * height * 16));
+      for (const i of [0, 1]) { T('surf' + i, 'rgba32uint'); T('out' + i); for (const s of ['dir', 'refl']) { T(s + 'H' + i); T(s + 'M' + i); } T('giH' + i, F, hw, hh); T('giM' + i, F, hw, hh); }
+      T('albedo', 'rgba8unorm');
+      for (const s of ['emit', 'dir', 'dspec', 'refl', 'hdr', 'dirA', 'dirB', 'reflA', 'reflB']) T(s);
+      for (const s of ['gi', 'giA', 'giB']) T(s, F, hw, hh);
+      T('veil', F, Math.ceil(width / 2), Math.ceil(height / 2));
+      this.motion = T('motion', 'rgba32float');
+    });
   }
 
   /** Compiles WGSL that may `#include` any part of the light library: "head", "lights", "lightgrid", "cache", "hitlight", ... */
   build!: (source: string, defs?: Defs) => string;
 
-  private compile(): void {
-    const { q } = this, files: Record<string, string> = { ...LIGHT_SHADERS, surface: SURFACE_WGSL(MATERIAL_WGSL), tracer: `#include "common"\n${TRACE_WGSL}`, prepare: PREPARE, clouds: CLOUD_VIEW };
+  private files: Record<string, string> = {};
+  private defs(q: LightQuality): Defs { return { CANDIDATES: q.candidates, VIS_INITIAL: q.visInitial, NEIGHBOURS: q.neighbours, RADIUS: q.radius.toFixed(1), MCAP: q.mcap.toFixed(1), GI_DIV: q.giDiv, GI_SPP: q.giSpp, CACHE_N: q.cacheCells, CACHE_KEEP: q.cacheKeep, CACHE_ALPHA: q.cacheAlpha, TAA_ALPHA: q.taaAlpha, MAX_LIGHTS: MAX_LAMPS, VIS_AT: q.cacheCells * 9, GRID_LEARN: false, DIV: 1, SPP: 1, BOUNCES: 7 }; }
+  private library(): void {
+    const files: Record<string, string> = (this.files = { ...LIGHT_SHADERS, surface: SURFACE_WGSL(MATERIAL_WGSL), tracer: `#include "common"\n${TRACE_WGSL}`, prepare: PREPARE, clouds: CLOUD_VIEW });
     files.frame = SKY_MAP + files.frame;
     files.head = files.slim = '#include "tracer"\n#include "frame"\n#include "gsurf"\n#include "surface"';
     files.lite = '#include "common"\n#include "frame"\n#include "gsurf"';
-    const base: Defs = { CANDIDATES: q.candidates, VIS_INITIAL: q.visInitial, NEIGHBOURS: q.neighbours, RADIUS: q.radius.toFixed(1), MCAP: q.mcap.toFixed(1), GI_DIV: q.giDiv, GI_SPP: q.giSpp, CACHE_N: q.cacheCells, CACHE_KEEP: q.cacheKeep, CACHE_ALPHA: q.cacheAlpha, TAA_ALPHA: q.taaAlpha, MAX_LIGHTS: MAX_LAMPS, VIS_AT: q.cacheCells * 9, GRID_LEARN: false, DIV: 1, SPP: 1, BOUNCES: 7 };
-    this.build = (source, defs = {}) => compose({ ...files, extra: source }, 'extra', { ...base, ...defs });
-    const make = (key: string, file: string, defs: Defs = {}, constants?: Record<string, number>) => { this.p[key] = this.gpu.pass(key, compose(files, file, { ...base, ...defs }), 'main', constants); };
+    const base = this.defs(this.q); this.build = (source, defs = {}) => compose({ ...files, extra: source }, 'extra', { ...base, ...defs });
+  }
+  private compile(q: LightQuality): Record<string, ComputePass> {
+    const { files } = this, base = this.defs(q), p: Record<string, ComputePass> = {}, make = (key: string, file: string, defs: Defs = {}, constants?: Record<string, number>) => { p[key] = this.gpu.pass(key, compose(files, file, { ...base, ...defs }), 'main', constants); };
     make('clouds', 'clouds', { CLOUD_STEPS: q.cloudSteps });
     make('prepare', 'prepare');
     make('light grid', 'lightgrid-build', { GRID_BUILD: true });
@@ -224,6 +246,7 @@ export class Lighting {
       make('refl temporal', 'temporal', { SPEC: true, CLAMP_R: 1, CLAMP_K: '1.5', MAXN: q.reflFrames.toFixed(1) });
       for (let i = 0; i < q.reflPasses; i++) make('refl wave ' + i, 'atrous', { SPEC: true, KERNEL_R: 1, SIGMA_L: '3.0', NORMAL_POW: '128.0' }, { STEP: 1 << i });
     }
+    return p;
   }
 
   /** Forget what earlier pictures looked like: after a cut to another place. */
@@ -241,7 +264,7 @@ export class Lighting {
   }
 
   render(enc: GPUCommandEncoder, f: LightFrame, gb: GBuffer, tex: (t: any) => GPUTexture, rays: RayWorld, lamps: LampList, sky: Sky, table: MaterialTable): void {
-    this.setFrame(f, lamps, sky);
+    this.setFrame(f, lamps, sky); if (this.want !== this.q) { const set = this.sets.get(this.want)!; if (Object.values(set).every((x) => x.ready)) { this.q = this.want; this.p = set; } }
     const { t, p, q, res } = this, i = this.frame & 1, j = 1 - i, W = [this.width, this.height], H = [t.gi.width, t.gi.height], S = t['surf' + i], P = t['surf' + j];
     const shared: Record<string, Bindable> = {
       ...rays.resources, mats: table.buffer, hitTex: this.layers(table), hitSamp: this.wrap, frame: this.fb, lights: lamps.buffer, lightGrid: this.grid, skyMap: sky.map, skySamp: this.wrap,
@@ -271,8 +294,8 @@ export class Lighting {
     const direct = filter('dir', q.directPasses, 0, W), gi = filter('gi', q.giPasses, 1, H), refl = q.reflections ? filter('refl', q.reflPasses, 0, W) : t.refl;
     run('composite', { direct, spec: t.dspec, refl, gi, outC: t.hdr });
     this.color = t['out' + i];
-    run('taa', { cur: t.hdr, hist: t['out' + j], outC: this.color });
-    this.frame++;
+    run('taa', { cur: t.hdr, hist: this.blank ? t.hdr : t['out' + j], outC: this.color });
+    this.frame++; this.blank = false;
   }
 
   private layerView?: { t: GPUTexture; v: GPUTextureView };

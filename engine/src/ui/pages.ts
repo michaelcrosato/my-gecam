@@ -16,6 +16,7 @@ export function pagesOf(r: Reach): Page[] {
     { kind: 'slider', id: 'shake', label: 'Camera shake', value: p.shake, min: 0, max: 1, step: 0.1, format: share, hint: 'How much the hand or the car moves the picture.', onChange: (v) => { s.settings.set('shake', v); applyShake(s, v); } },
     { kind: 'slider', id: 'brightness', label: 'Brightness', value: p.brightness, min: 0.6, max: 1.6, step: 0.1, format: share, hint: 'Raise it until you can just see into the dark corners.', onChange: (v) => s.settings.set('brightness', v) },
     { kind: 'toggle', id: 'captions', label: 'Captions', value: p.subtitles, hint: 'Speech in writing, as a television shows it.', onChange: (v) => s.settings.set('subtitles', v) },
+    { kind: 'choice', id: 'picture', label: 'Picture', value: p.picture, options: [{ value: 'whole', label: 'Whole screen' }, { value: 'old', label: '4:3, as it was' }], onChange: (v) => s.settings.set('picture', v as 'whole' | 'old') },
   ];
   if (!touch && document.fullscreenEnabled) picture.push({ kind: 'toggle', id: 'fullscreen', label: 'Full screen', value: !!document.fullscreenElement, onChange: (v) => void (v ? input.fullscreen() : document.exitFullscreen().catch(() => undefined)) });
   const sound: MenuItem[] = [{ kind: 'slider', id: 'volume', label: 'Volume', value: p.volume, min: 0, max: 1, step: 0.1, format: share, onChange: (v) => s.settings.set('volume', v) }];
