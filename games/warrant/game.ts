@@ -507,7 +507,7 @@ export default game({
     'which-one': {
       kind: 'moment', seconds: 9, verb: 'aim', goal: 'One has a gun, one has a phone. Aim at the gun', label: 'seconds on the gun', target: 1.2, args: { scene: 'room' },
       set(g, s) {
-        const [a, b] = g.rng.shuffle([[-0.7, 1.45], [1.62, 1.55]] as [number, number][]); g.player.warp(on(-0.4, 4.9), g.rng.pick([8, 18])); s.tip('Hold {aim} to aim');
+        const [a, b] = g.rng.shuffle([[-0.7, 1.45], [1.62, 1.55]] as [number, number][]), to = (q: [number, number]) => Math.atan2(q[0] + 0.4, 4.9 - q[1]) / RAD; g.player.warp(on(-0.4, 4.9), to(b!) + (to(a!) > to(b!) ? 10 : -10)); s.tip('Hold {aim} to aim');   // both are in the picture, the one with the telephone nearer to its middle
         const p = s.join(g.people.add('man_track_jacket', { at: on(...a!), facing: 330, name: 'Danny', voice: 'man' }), 'living'), q = s.join(g.people.add('man_hoodie', { at: on(...b!), facing: 20, name: 'Dale', voice: 'man_young' }), 'living');
         q.suspect({ complies: 0.95, courage: 0.1, holds: 'phone', hesitates: 1.6 }); p.hold('pistol'); s.cast.at(-2)!.armedOnce = true;
         g.run(function* () { yield 0.5; p.face(g.player); q.face(g.player); p.mood = 'angry'; (p as any).ready = 0.45; yield 1.4; if (!s.lit) p.say('Get out of here!', { mood: 'angry', loud: true }); yield 2.3; if (!s.lit) p.fight({ against: g.player, weapon: 'pistol', skill: 0.45, courage: 0.9, warns: false }); });
@@ -586,7 +586,7 @@ export default game({
       set(g, s) { s.house.power = false; g.player.warp(s.house.spots.landing, 180); s.hides(); }, watch: (_g, s) => +s.cast.find((c) => c.p === s.denise)!.found,
     },
     upstairs: {
-      kind: 'medium', verb: 'catch', goal: 'Three people upstairs. Bring in as many as you can', label: 'in cuffs', target: 2, most: true, args: { scene: 'stairs' },
+      kind: 'medium', verb: 'catch', goal: 'Four people upstairs. Bring in as many as you can', label: 'in cuffs', target: 2, most: true, args: { scene: 'stairs' },
       watch: (g, s) => { const mine = s.cast.filter((c) => c.up && !c.late), left = mine.filter((c) => c.p.alive && !c.p.cuffed); return { score: mine.filter((c) => c.p.cuffed).length, lost: s.lost || !g.player.alive || !left.length }; },
     },
     'whole-house': {
