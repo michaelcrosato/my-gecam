@@ -1,0 +1,115 @@
+{
+ "source": "1de432e45683",
+ "lines": [
+  {
+   "voice": "woman_reporter",
+   "how": "calm",
+   "text": "For thirty-one years, Gene Tully's mailbox stood at the end of his drive. Then, last Monday, it moved.",
+   "radio": "booth"
+  },
+  {
+   "voice": "woman_reporter",
+   "how": "calm",
+   "text": "When did you first notice?"
+  },
+  {
+   "voice": "man_southern",
+   "how": "sad",
+   "text": "Monday. I come out for the paper, and it's, uh..."
+  },
+  {
+   "voice": "man_southern",
+   "how": "sad",
+   "text": "it's across the road. Post and all."
+  },
+  {
+   "voice": "woman_reporter",
+   "how": "calm",
+   "text": "So you put it back."
+  },
+  {
+   "voice": "man_southern",
+   "how": "sad",
+   "text": "Well, yeah. I figured kids."
+  },
+  {
+   "voice": "man_southern",
+   "how": "sad",
+   "text": "Dug it in deep. Next morning, it's out past the gate."
+  },
+  {
+   "voice": "man_southern",
+   "how": "sad",
+   "text": "So Wednesday I sat up with it."
+  },
+  {
+   "voice": "man_southern",
+   "how": "sad",
+   "text": "In the truck. All night."
+  },
+  {
+   "voice": "woman_reporter",
+   "how": "calm",
+   "text": "And you saw it move?"
+  },
+  {
+   "voice": "man_southern",
+   "how": "sad",
+   "text": "No, ma'am."
+  },
+  {
+   "voice": "man_southern",
+   "how": "sad",
+   "text": "I looked down to pour my coffee..."
+  },
+  {
+   "voice": "man_southern",
+   "how": "sad",
+   "text": "and it was further off."
+  },
+  {
+   "voice": "woman_reporter",
+   "how": "calm",
+   "text": "What does your wife say?"
+  },
+  {
+   "voice": "man_southern",
+   "how": "sad",
+   "text": "[chuckle] She thinks it's me."
+  },
+  {
+   "voice": "woman_reporter",
+   "how": "calm",
+   "text": "Where do you think it's going?"
+  },
+  {
+   "voice": "man_southern",
+   "how": "sad",
+   "text": "Town, looks like."
+  },
+  {
+   "voice": "woman_reporter",
+   "how": "calm",
+   "text": "On Sugar Run Road, Carol Dunn, Channel Six News.",
+   "radio": "booth"
+  }
+ ],
+ "cast": {
+  "Gene Tully": {
+   "voice": "man_southern",
+   "mood": "tired"
+  },
+  "Carol Dunn": {
+   "voice": "woman_reporter",
+   "mood": "calm"
+  },
+  "gene": {
+   "voice": "man_southern",
+   "mood": "calm"
+  },
+  "carol": {
+   "voice": "woman_reporter",
+   "mood": "calm"
+  }
+ }
+}
