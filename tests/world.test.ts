@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three/webgpu';
+import { Props } from '../engine/src/props/index.ts';
 import { World } from '../engine/src/world/index.ts';
 import { slower } from './helpers/speed.ts';
 
@@ -81,4 +82,12 @@ test('mistakes explain themselves', () => {
 test('a cliff has a height too', () => {
   const w = make(), g = new THREE.PlaneGeometry(20, 20); g.rotateX(-Math.PI / 2); const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial()); m.rotation.z = (72 * Math.PI) / 180; m.position.set(200, 30, 0); w.add(m); m.updateMatrixWorld(true);
   const f = w.ground(201, 0); assert.equal(f.none, undefined); assert.ok(Math.abs(f.y - (30 + Math.tan((72 * Math.PI) / 180))) < 0.05, `${f.y}`); assert.ok(f.normal.y < 0.4); assert.ok(Math.abs(w.point([199, 0]).y - (30 - Math.tan((72 * Math.PI) / 180))) < 0.05);
+});
+test('what stands on edge or lies on its side rests on the ground, and is solid there', () => {
+  const w = make(); floor(w); const model = new THREE.Group(), m = box(0, 0.1, 0, 1.5, 0.2, 2); model.add(m);
+  const props = new Props({ world: w, light: {}, sky: {}, assets: { get: () => ({ item: {}, scene: model, size: [1.5, 0.2, 2] }) } } as any), low = (o: THREE.Object3D) => new THREE.Box3().setFromObject(o, true).min.y;
+  for (const o of [{ at: [2, 0], tilt: 84 }, { at: [6, 0, 3], tilt: -90, facing: 40 }, { at: V(-4, 0, 1), tilt: 180 }] as const) { const c = props.add('mattress', { ...o, at: o.at as any }); assert.ok(Math.abs(low(c)) < 1e-3, `${o.tilt}: ${low(c)}`); }
+  assert.ok(Math.abs(w.ray(V(2, 5, 0), V(0, -1, 0))!.point.y - 1.5) < 0.04, 'as high as it is wide');
+  const zone = new THREE.Group(); (w as any).g.scene.add(zone); assert.ok(Math.abs(low(props.add('mattress', { on: zone, at: [9, 0, 0], tilt: 80 }))) < 1e-3);
+  assert.ok(low(props.add('mattress', { at: [-9, 0, 0], tilt: 5 })) < -0.05, 'what leans a little sinks in on one side');
 });
