@@ -1,6 +1,6 @@
 // The less frequent commands: new, look, build, test.
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { spawn } from 'node:child_process';
-import { bundle, entryOf } from './bundle.mjs'; import { fileOf, kitsFor, loadIndex, mayHappen, mentioned, ROOT, search, unmanned, withNeeds } from './library.mjs'; import { headOf, licences, offerOf } from './head.mjs'; import { made } from './identity.mjs'; import { packHtml } from './pack.mjs'; import { tryChallenges, tryScenes } from './trials.mjs';
+import { bundle, entryOf } from './bundle.mjs'; import { fileOf, kitsFor, loadIndex, mayHappen, mentioned, ROOT, search, unmanned, withNeeds } from './library.mjs'; import { headOf, licences, offerOf } from './head.mjs'; import { made } from './identity.mjs'; import { packHtml } from './pack.mjs'; import { thinned } from './blobs-thin.mjs'; import { tryChallenges, tryScenes } from './trials.mjs';
 const kb = (n) => (n > 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.round(n / 1e3)} kB`);
 
 async function make(c) {
@@ -52,7 +52,7 @@ async function buildGame(dir, { stage, seconds = 900, say = () => {}, who = {}, 
   // A kit that has trees in it needs the code that plants them, even if the test run came by none.
   const { code } = await bundle(dir, { minify: true, only: new Set([...parts, ...whole, ...seen.used, ...ids.filter(place), ...ids.map((id) => 'kind:' + items[id].kind)]) }), files = {}, index = {}, by = {};
   // Whoever is made of blobs needs nothing of the model he was made from.
-  for (const id of ids) { const it = items[id], needed = it.kind === 'person' && it.files.blobs ? { blobs: it.files.blobs } : it.files; index[id] = { ...it, files: needed, tags: undefined, about: undefined, ...(it.needs?.some((n) => idle.has(n)) ? { needs: it.needs.filter((n) => !idle.has(n)) } : {}), ...opened.first[id] }; for (const p of Object.values(needed)) if (!files['lib/' + p]) { const b = fs.readFileSync(fileOf(p, dir)); files['lib/' + p] = b; by[it.kind] = (by[it.kind] ?? 0) + b.length; } }
+  for (const id of ids) { const it = items[id], needed = it.kind === 'person' && it.files.blobs ? { blobs: it.files.blobs } : it.files; index[id] = { ...it, files: needed, tags: undefined, about: undefined, ...(it.needs?.some((n) => idle.has(n)) ? { needs: it.needs.filter((n) => !idle.has(n)) } : {}), ...opened.first[id] }; for (const p of Object.values(needed)) if (!files['lib/' + p]) { const raw = fs.readFileSync(fileOf(p, dir)), b = /\.blobs$/.test(p) && spec.peopleDetail < 1 ? await thinned(raw, id, spec.peopleDetail) : raw; files['lib/' + p] = b; by[it.kind] = (by[it.kind] ?? 0) + b.length; } }
   files['library.json'] = JSON.stringify(index); files['left.json'] = JSON.stringify([...withNeeds(named, items)].filter((id) => !index[id])); // generators choose as they did here, though it is not in the file
   if (Object.keys(opened.known).length) files['known.json'] = JSON.stringify(opened.known);
   files['licences.txt'] = licences(); files['scenes.json'] = JSON.stringify(scenes); files['made.json'] = JSON.stringify(own);

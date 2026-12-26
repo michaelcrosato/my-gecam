@@ -8,7 +8,7 @@ import { type BlobColumns, type BlobFile, inOrder, readBlobFile, writeBlobs } fr
 import { ALL, blobAt, blobBody, LATE, TIP } from '../engine/src/people/blobs.ts';
 import { elbowRoom } from '../engine/src/people/elbows.ts';
 import { grimace } from '../engine/src/people/grimace.ts';
-import { coarser } from '../engine/src/people/levels.ts';
+import { coarser, fewer } from '../engine/src/people/levels.ts';
 import { matrices, type Prototype, skinned, softPerson, standIn } from '../engine/src/people/load.ts';
 import { palmOf } from '../engine/src/people/palm.ts';
 import { J, JOINTS, N, Skeleton80 } from '../engine/src/people/rig.ts';
@@ -78,9 +78,15 @@ describe('files of people made of blobs', () => {
 });
 
 describe('levels', () => {
+  /** How much they cover, and where and in which colour on the whole. */
+  const sum = (c: BlobColumns) => { let w = 0; const at = [0, 0, 0], col = [0, 0, 0]; for (let i = 0; i < c.n; i++) { const s = S(c.shape, i * 6), area = Math.sqrt(Math.max(0, s[0] * s[4] - s[1] * s[1] + s[0] * s[8] - s[2] * s[2] + s[4] * s[8] - s[5] * s[5])) * c.alpha[i]; w += area; for (let k = 0; k < 3; k++) { at[k] += area * c.place[i * 3 + k]; col[k] += area * c.color[i * 3 + k]; } } return { w, at: at.map((v) => v / w), col: col.map((v) => v / w) }; };
   test('are joined from neighbours: a quarter and a sixteenth, as tight as before, in the same place and colour', () => {
-    const b = inOrder(file.blobs), sum = (c: BlobColumns) => { let w = 0; const at = [0, 0, 0], col = [0, 0, 0]; for (let i = 0; i < c.n; i++) { const s = S(c.shape, i * 6), area = Math.sqrt(Math.max(0, s[0] * s[4] - s[1] * s[1] + s[0] * s[8] - s[2] * s[2] + s[4] * s[8] - s[5] * s[5])) * c.alpha[i]; w += area; for (let k = 0; k < 3; k++) { at[k] += area * c.place[i * 3 + k]; col[k] += area * c.color[i * 3 + k]; } } return { w, at: at.map((v) => v / w), col: col.map((v) => v / w) }; }, was = sum(b);
+    const b = inOrder(file.blobs), was = sum(b);
     for (const many of [4, 16]) { const c = coarser(b, many), is = sum(c); assert.ok(c.n > b.n / many - 1 && c.n < (b.n / many) * 1.7, `${b.n} -> ${c.n} by ${many}`); assert.ok(is.w > was.w * 0.8 && is.w < was.w * 1.25, `cover ${is.w / was.w}`); for (let k = 0; k < 3; k++) { assert.ok(Math.abs(is.at[k] - was.at[k]) < 0.01); assert.ok(Math.abs(is.col[k] - was.col[k]) < 3); } for (let i = 0; i < c.n; i++) { assert.equal(c.weight[i * 4] + c.weight[i * 4 + 1] + c.weight[i * 4 + 2] + c.weight[i * 4 + 3], 255); assert.ok(Math.hypot(c.normal[i * 3], c.normal[i * 3 + 1], c.normal[i * 3 + 2]) > 120); } }
+  });
+  test('somebody keeps his looks with seven tenths of his blobs, for a page that has to be small', async () => {
+    const b = inOrder(file.blobs), c = fewer(b, Math.round(b.n * 0.7)), was = sum(b), is = sum(c); assert.ok(Math.abs(c.n / b.n - 0.7) < 0.01, `${b.n} -> ${c.n}`); assert.ok(is.w > was.w * 0.8 && is.w < was.w * 1.1, `cover ${is.w / was.w}`); for (let k = 0; k < 3; k++) { assert.ok(Math.abs(is.at[k] - was.at[k]) < 0.004); assert.ok(Math.abs(is.col[k] - was.col[k]) < 1.5); }
+    const count = (q: BlobColumns, part: number) => q.part.filter((x) => x === part).length; for (const part of new Set(b.part)) assert.ok(count(c, part) > count(b, part) * 0.45, `part ${part}: ${count(b, part)} -> ${count(c, part)}`); assert.equal(fewer(b, b.n), b);
   });
   test('no blob of a coarser level lies inside a limb: both sides of a hand never become one', () => { const c = coarser(inOrder(file.blobs), 16), at = blobBody(file, 'doll').at; let deep = 0, all = 0; for (let i = 0; i < c.n; i++) { if (c.part[i] !== PART.hand) continue; const s = c.joint[i * 4] < J.rightShoulder ? 'left' : 'right', y = c.place[i * 3 + 1] - at[J[s + 'Hand'] * 3 + 1], z = c.place[i * 3 + 2] - at[J[s + 'Hand'] * 3 + 2]; all++; if (Math.hypot(y, z) < 0.018) deep++; } assert.ok(all > 8 && deep <= all * 0.1, `${deep} of ${all}`); });
   test('give way to each other without a jump', () => {

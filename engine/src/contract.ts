@@ -766,6 +766,11 @@ export interface GameSpec<S> {
   actions?: OwnActions;
   /** Library ids that are not written as plain strings in the source. */
   assets?: string[];
+  /**
+   * How much of the people made of blobs the finished page carries, 0.5 to 1 (the usual). 0.7 takes 130 kB off the page for each of them: neighbours of one colour that face the same way become one, and in the
+   * pictures of a tape camera nobody sees it, not at arm's length either. Compare it on the page itself: on the command line everybody stays as he is in the library.
+   */
+  peopleDetail?: number;
   /** Look of title, results and captions. By itself it follows the camera and the controls. */
   style?: 'tape' | 'evidence' | 'race' | 'film' | 'station' | 'network';
   /** Channel on a `station` sign ('6', 'KDRZ'), or the letters of the `network` ('CTN' becomes CTN SPORTS). */
