@@ -12,7 +12,7 @@ import { dress, type Dye, likeSkin, worn } from '../engine/src/people/look.ts';
 import { J, N, PARENT, Skeleton80 } from '../engine/src/people/rig.ts';
 import { rounded, type Shape } from '../engine/src/people/shape.ts';
 import { skinPieces } from '../engine/src/render/sync.ts';
-import { bodies, clips, DT, field, flat, held, house, index, lab, load, out, same, skinOf, slab, spot, state, V } from './people-lab.ts';
+import { bodies, clips, DT, field, flat, held, house, index, lab, load, out, read, same, skinOf, slab, spot, state, V } from './people-lab.ts';
 import { slower } from './helpers/speed.ts';
 import { type Bar, Hands } from '../engine/src/vehicles/flight-hands.ts';
 import { ring, rod, type Thing } from '../engine/src/vehicles/grip.ts';
@@ -265,6 +265,10 @@ describe('bodies', () => {
   });
   test('get down from where no way starts, and do not climb the furniture when pushed', () => {
     const l = lab(44); l.g.world.add(slab(0, 0.35, 0, 0.7, 0.7, 0.7)); const p = l.people.add('man_denim_jacket', { at: [0, 0.7, 0] }), t = p.goTo([4, 4]); l.run(9); assert.ok(t.done && p.position.distanceTo(V(4, 0, 4)) < 0.6, `at ${p.position.toArray()}`); l.g.world.add(slab(4, 0.3, 5, 2, 0.6, 1)); for (let i = 0; i < 8; i++) { p.nudge(0, 1.8, 0.5); l.run(0.5); } assert.ok(p.position.y < 0.22, `${p.position.y.toFixed(2)} m up`);
+  });
+  test('a long coat holds the knees of whoever falls in it together, or its hem would be torn between them', async () => {
+    if (!bodies.has('man_heavy_coat')) bodies.set('man_heavy_coat', await read('man_heavy_coat')); const apart = (id: string): number[] => Array.from({ length: 14 }, (_, seed) => { const l = lab(seed + 1, true), r = new Random(seed + 90), p = l.people.add(id, { at: [0, 0], facing: r.range(0, 360) }); l.run(0.4); if (seed % 3 === 0) { p.goTo([0, -6], { run: true }); l.run(0.8); } const at = p.position; p.hit(1e6, V(at.x + r.range(-3, 3), 1.5, at.z + r.range(-3, 3)), V(at.x + r.range(-0.15, 0.15), r.range(0.4, 1.6), at.z)); l.run(5); const a = spot(p, 'leftLowerLeg'), b = spot(p, 'rightLowerLeg'); assert.ok(!p.alive && p.position.y < 0.3); return a.distanceTo(b); });
+    const coat = apart('man_heavy_coat'), jacket = apart('man_denim_jacket'); assert.ok(Math.max(...coat) < 0.42, `in the coat ${coat.map((d) => d.toFixed(2))}`); assert.ok(Math.max(...jacket) > 0.5, `in trousers ${jacket.map((d) => d.toFixed(2))}`);
   });
   test('without strength fall and lie still, also inside a crate, and are never thrown', () => {
     for (let seed = 1; seed <= 24; seed++) { const l = lab(seed), r = l.g.rng.fork('b') as Random; for (let i = 0; i < 3; i++) l.g.world.add(slab(r.range(-1.6, 1.6), 0.5, r.range(-1.6, 1.6), r.range(0.4, 1), r.range(0.3, 1.2), r.range(0.4, 1))); const p = l.people.add('police_vest', { at: [0, 0] }), floor = p.position.y; let top = 0; if (seed % 3) p.wound({ bleeds: 1 + (seed % 4) }); else p.hit(200, V(3, 1.4, 1)); l.run(8, () => { if (!p.alive) top = Math.max(top, p.position.y - floor); }); assert.ok(!p.alive && top < 1.3, `seed ${seed}: ${top.toFixed(2)} m up`); const was = p.position.clone(); l.run(1); assert.ok(was.distanceTo(p.position) < 0.002, `seed ${seed}: still moves`); }
