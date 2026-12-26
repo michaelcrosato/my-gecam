@@ -12,6 +12,7 @@
 // WebGPU canvas (captureStream, VideoFrame, drawImage) comes back black on a graphics card.
 // Sound: an AudioWorklet taps the node that also feeds the loudspeakers. Its sample counter is the clock for the sound;
 // the difference between that clock and performance.now() is measured all the time and keeps both tracks together.
+// Time: the recording has a clock of its own, which runs only while pictures come. In a pause it stands still, so the last minute is the last minute of play, however long somebody thinks about it.
 // Storage: segments of two seconds. A finished one becomes a Blob, which Chrome keeps outside the page's memory.
 import { mp4Head } from './mp4.js';
 
@@ -59,6 +60,8 @@ class Disk {
 const COLOR = { primaries: 'bt709', transfer: 'bt709', matrix: 'bt709', fullRange: false };
 const emptySound = () => ({ data: [], sizes: [], times: [], lag: [] });
 const BLOCK = 1920; // sound comes in 40 ms pieces
+/** Seconds without a picture after which the recording stands still. The slowest machines take half a second for one. */
+const STANDS = 0.75;
 const TAPS = new WeakMap(); // by context: the worklet is on its way, or there
 
 export class Recorder {
@@ -86,7 +89,7 @@ export class Recorder {
     const r = new Recorder(); width &= ~1; height &= ~1;
     const codecs = await Recorder.codecs({ width, height, fps, bitrate, sampleRate: audio?.context.sampleRate });
     if (!codecs) throw new Error('Recorder: this browser has no video encoder (WebCodecs), so runs cannot be saved');
-    Object.assign(r, { device, width, height, fps, keep, whole, onError, codecs, segments: [], open: null, stats: { frames: 0, encoded: 0, droppedBusy: 0, droppedQueue: 0, bytes: 0, soundGaps: 0 }, last: -1, skew: null, closed: false });
+    Object.assign(r, { device, width, height, fps, keep, whole, onError, codecs, segments: [], open: null, stats: { frames: 0, encoded: 0, droppedBusy: 0, droppedQueue: 0, bytes: 0, soundGaps: 0 }, last: -1, skew: null, closed: false, heard: [], away: 0, cuts: 0 });
     if (whole) r.disk = await Disk.open().catch(() => null); // without it a long run stays in memory
     r.#gpu(); r.#encoders(); if (audio && codecs.audio) await r.#sound(audio);
     return r;
@@ -147,11 +150,14 @@ export class Recorder {
     if (!TAPS.has(ctx)) TAPS.set(ctx, load()); // a second recorder in the same context: the name is taken, and the module there already
     try { await TAPS.get(ctx); } catch (e) { return this.onError(new Error(`no sound in recordings, the page may not load worklets: ${e.message}`)); }
     this.ctx = ctx; this.tap = new AudioWorkletNode(ctx, 'gc-tap', { numberOfInputs: 1, numberOfOutputs: 0, channelCount: 2, channelCountMode: 'explicit', processorOptions: { size: BLOCK } });
-    node.connect(this.tap); this.node = node; let expect = null, take = 0, n = 0, off = 0; const rate = ctx.sampleRate;
+    node.connect(this.tap); this.node = node; let expect = null, take = 0, n = 0, off = 0, cuts = 0; const rate = ctx.sampleRate;
     const feed = (data, t) => { const d = new AudioData({ format: 'f32-planar', sampleRate: rate, numberOfFrames: data.length / 2, numberOfChannels: 2, timestamp: Math.round(t * 1e6), data }); this.audio.encode(d); d.close(); };
     this.tap.port.onmessage = ({ data: { at, b } }) => {
       if (this.ended || this.closed || this.failed) return; // a last piece may still be on its way when the encoder is gone
-      const t = at / rate - this.#offset(); // on the clock of the pictures
+      const when = at / rate - this.#offset(); if (when < this.seen + STANDS) this.heard.push({ when, b }); this.#listen(); // later ones are heard while it stands still
+    };
+    this.hear = (b, t) => {
+      if (cuts !== this.cuts) { cuts = this.cuts; take++; n = 0; } // it has stood still: how far the clocks are apart is measured anew
       if (expect === null) expect = Math.min(t, this.first ?? t); // silence from the first picture on, if the sound begins later
       // The context was paused, or the page was asleep: fill with silence, so that sound and picture stay together.
       if (t - expect > 0.08) { this.stats.soundGaps++; take++; n = 0; for (let left = Math.min(t - expect, 3600); left > 0.001;) { const k = Math.max(128, Math.round(Math.min(left, 1) * rate)); feed(new Float32Array(k * 2), expect); expect += k / rate; left -= k / rate; } }
@@ -161,6 +167,8 @@ export class Recorder {
       feed(b, expect); expect += b.length / 2 / rate;
     };
   }
+  /** What was heard belongs to the recording as far as pictures have come: whether another one will come nobody knows before. */
+  #listen() { while (this.heard.length && this.heard[0].when <= this.seen) { const { when, b } = this.heard.shift(); if (when >= this.since) this.hear(b, when - this.away); } }
   // Seconds between the sound clock and the page clock. currentTime moves in steps, so it is averaged; a paused context
   // stands still, so the average begins anew when it runs again.
   #offset() {
@@ -178,6 +186,9 @@ export class Recorder {
     if (this.closed || this.failed || this.ended) return false;
     const own = this.width / this.height, k = Math.abs(shape / own - 1) < 0.004 ? 1 : own / shape, x = Math.min(1, k), y = Math.min(1, 1 / k); if (x !== this.part[0] || y !== this.part[1]) this.#part(x, y);
     this.#offset(); this.stats.frames++;
+    // From here on `time` is that of the recording. After a standstill this picture follows the one before it at once, and what was heard in between is left out.
+    if (this.seen === undefined) this.since = time; else if (time - this.seen > STANDS) { this.away += time - this.seen - 1 / this.fps; this.since = time; this.cuts++; }
+    this.seen = time; this.#listen(); time -= this.away;
     if (time - this.last < 0.75 / this.fps) return false; // a faster screen than the video
     if (this.video.encodeQueueSize > 8) { this.stats.droppedQueue++; return false; }
     const buffer = this.#buffer(); if (!buffer) { this.stats.droppedBusy++; return false; }
