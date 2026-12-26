@@ -4,6 +4,15 @@
 (sun and seasons), `weather`, `help: [...]` (two or three lines), `style` (`'tape'` `'evidence'` `'race'` `'film'` `'station'` `'network'`: titles and captions),
 `station: '6'`, `credits: [...]`, `seed: 'each run'` (every try is another run; without it all are the same), `assets: [...]` (library ids that are not written as plain strings), `actions: { whistle: { type: 'button', pad: 'down', keys: 'J', label: 'Whistle' } }`.
 
+**Words** Write plain English everywhere, whole sentences, numbers and names in `${}`: `` `${n} of 5 found` ``. The game stays in English; the tools collect its texts into a list in the finished page, for whoever
+translates it one day. They cannot know what `words` in game() tells: `words: { brief: 'what the game is, its tone, who talks and how, the player a man or a woman, jokes explained', names: ['Owen', 'Elk Hollow'],
+notes: { Strike: 'a button: he hits' } }`. `./gecam check` says what is missing and where; `shot`, `play` and `screens` with `--lang en-XA` show every word that is in the list with accents. Two things that are counted
+are two texts, or stand with a comma between them. For a correct plural or a line for none:
+```ts
+g.ui.goal(g.line({ zero: 'No reels left', one: '{count} reel left', other: '{count} reels left' }, { count: n }));   // plain English, goes wherever a text goes
+g.clock(16 * 60 + 35)                    // '4:35 PM', and on the screen every language shows it its own way
+```
+
 **Time**
 ```ts
 g.time                                   // seconds since the run began; stands still while paused

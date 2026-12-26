@@ -48,7 +48,7 @@ export function pagesOf(r: Reach): Page[] {
 
   const back = (items: MenuItem[], names: readonly (keyof Prefs)[], own: readonly string[] = []): MenuItem[] => {
     const mine = own.filter((n) => !r.holds.includes(n)) as (keyof InputSettings)[], held = own.filter((n) => r.holds.includes(n)), usual = (): boolean => names.every((k) => s.settings.value[k] === s.settings.start[k]) && input.usual(mine, held);
-    const row: ButtonItem = sure(input, 'normal', 'Back to normal', 'Back to normal? Press again', () => { s.settings.reset(names); input.reset(mine, held); if (names.includes('shake')) applyShake(s, s.settings.value.shake); if (names.includes('microphone')) mic.chosen = s.settings.value.microphone; r.repaint(true); });
+    const row: ButtonItem = sure(input, 'normal', 'Back to normal', () => { s.settings.reset(names); input.reset(mine, held); if (names.includes('shake')) applyShake(s, s.settings.value.shake); if (names.includes('microphone')) mic.chosen = s.settings.value.microphone; r.repaint(true); });
     row.disabled = usual(); for (const i of items as { kind?: string; onChange?: (v: never) => void }[]) if (i.kind) { const change = i.onChange; i.onChange = (v) => { change?.(v); row.disabled = usual(); }; }
     return items.some((i) => i.kind && !i.locked) ? [...items, row] : items;
   }, ids = (items: readonly MenuItem[]): string[] => items.filter((i) => i.kind).map((i) => i.id);

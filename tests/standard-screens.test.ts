@@ -6,7 +6,7 @@ import { describe, test } from 'node:test';
 import { PRELUDE } from './helpers/hub.ts';
 import { pagesOf } from './ui-lab.ts';
 
-const open = pagesOf(path.join(import.meta.dirname, 'labs/ui'), { reel: 'no' }, PRELUDE);
+const open = pagesOf(path.join(import.meta.dirname, 'labs/ui'), { reel: 'no' }, undefined, PRELUDE);
 /** The controller of a PlayStation 5, as Chrome names it. */
 const dualSense = async (h: { eval(f: () => unknown): Promise<unknown>; beat(n?: number): Promise<void> }): Promise<void> => { await h.eval(() => (globalThis as any).__gc.pad.connect(0, 'DualSense Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 0ce6)')); await h.beat(3); };
 

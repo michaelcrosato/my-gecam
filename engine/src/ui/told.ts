@@ -1,11 +1,12 @@
+import { letters, show, tongue, unspaced, width } from '../core/tongue.ts';
 import type { Input } from '../input/index.ts';
 import { type Control, controlsFor, NAMED } from '../input/prompts.ts';
 import { PRINT, printHeight } from './cues.ts';
-import { dotted, paintPlate, type Plate, plate, type Print } from './keys.ts';
-import { FACE, type Face, type Ink, isJapanese, type Paint, romText, type Size } from './lettering.ts';
+import { paintPlate, type Plate, plate, type Print } from './keys.ts';
+import { BUILT, FACE, type Face, fontOf, type Ink, isJapanese, type Paint, romText, romWide, type Size } from './lettering.ts';
 import { paintBox } from './network.ts';
 import { AIR, meets, type Rect, type Room } from './room.ts';
-import { DISPLAY, spell } from './rom.ts';
+import { DISPLAY, flow } from './rom.ts';
 import type { Space } from './space.ts';
 import type { Style } from './style.ts';
 
@@ -15,7 +16,7 @@ import type { Style } from './style.ts';
  */
 export interface Line {
   kind: 'goal' | 'tip' | 'offer' | 'hint';
-  /** A word or two of its own above the text. */ title?: string;
+  /** A word or two of its own above the text. Like the text in the language of the game: here both find their lines. */ title?: string;
   /** With {actions} in it; the plain words beside the button where the line has one of its own. */ text: string;
   /** The button a prompt is about: of this action, or this control. */ action?: string; button?: Control;
   /** For what has to be held: how much of the time is over, 0..1. */ held?: number | null;
@@ -36,27 +37,29 @@ const held = (l: Line): boolean => l.held !== null && l.held !== undefined;
 /** A word, or a button. What stands together without a space stays together. */
 type Bit = { word: string; /** Not the colour of the rest. */ ink?: string } | Control;
 interface Token { bits: Bit[]; /** There is no space before it, but a row may end there: Japanese, and words that are too long for one. */ tight?: boolean }
-const isWord = (b: Bit): b is { word: string } => 'word' in b;
-/** Arabic and Hebrew run from right to left; Latin words and names in between keep their own order. */
-const RIGHT = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]/;
-/** One sign of a text without spaces, or a foreign word or number in it, with what must not begin a row after it. */
-const SIGN = /(?:[\p{Script=Latin}\p{N}]+|[\s\S])[、。，．・：；！？」』）ーぁぃぅぇぉっゃゅょァィゥェォッャュョ]*/gu;
-const words = (part: string): Token[] => (isJapanese(part) ? (part.match(SIGN) ?? []).map((word, i) => ({ bits: [{ word }], tight: i > 0 })) : [{ bits: [{ word: part }] }]);
-const parts = (text: string): string[] => text.trim().split(/\s+/).filter(Boolean);
-/** How many letters there are to read; a button is one. */
-const letters = (text: string): number => text.replace(NAMED, 'E').length;
-/** Splits a text at its spaces, and puts the buttons of the device in hand where it names actions. */
+const isWord = (b: Bit): b is { word: string; ink?: string } => 'word' in b;
+/** What the player reads of a line, in his language. */
+const KIND = { goal: 'goal', tip: 'tell', offer: 'use', hint: 'engine' } as const, said = (l: Line): string => show(KIND[l.kind], l.text);
+const words = (text: string): Token[] => tongue.words(text).map(({ t }, i, all) => ({ bits: [{ word: t }], tight: i > 0 && !all[i - 1].gap }));
+/** Splits a text where a row may end, and puts the buttons of the device in hand where it names actions. */
 export function tokensOf(input: Input<any>, text: string): Token[] {
-  return parts(text).flatMap((part): Token[] => {
-    const bits: Bit[] = []; let at = 0; if (!part.includes('{')) return words(part);
-    for (const m of part.matchAll(NAMED)) { if (m.index > at) bits.push({ word: part.slice(at, m.index) }); bits.push(...controlsFor(input, m[1], m[2] ?? '')); at = m.index + m[0].length; }
-    if (at < part.length) bits.push({ word: part.slice(at) }); return bits.length ? [{ bits }] : [];
+  return text.trim().split(/\s+/).filter(Boolean).flatMap((part): Token[] => {
+    if (!part.includes('{')) return words(part); const out: Token[] = [], loose = unspaced(part); let at = 0;
+    // What touches a button stays with it. Writing without spaces touches everywhere: there only a full stop stays, and a bracket that opens before it.
+    const add = (bits: readonly Bit[]): void => { const last = out.at(-1), end = last?.bits.at(-1), [b] = bits; if (last && (!loose || (isWord(b) && !/[\p{L}\p{N}]/u.test(b.word)) || (isWord(end!) && /[(\[「『【《（“‘]$/.test(end.word)))) last.bits.push(...bits); else out.push({ bits: [...bits], tight: !!last }); };
+    const plain = (t: string): void => { if (loose) for (const w of words(t)) add(w.bits); else if (t) add([{ word: t }]); };
+    for (const m of part.matchAll(NAMED)) { plain(part.slice(at, m.index)); const keys = controlsFor(input, m[1], m[2] ?? ''); if (keys.length) add(keys); at = m.index + m[0].length; }
+    plain(part.slice(at)); return out;
   });
 }
 /** The words of a line; before those of a prompt its button. */
 function wordsOf(input: Input<any>, l: Line): Token[] {
-  if (!l.action && !l.button) return tokensOf(input, l.text);
-  const keys = l.button ? [l.button] : controlsFor(input, l.action!); return [...(l.who ? [{ bits: [{ word: l.who.name, ink: l.who.color }] }] : []), ...(held(l) ? words('Hold') : []), ...(keys.length ? [{ bits: keys }] : []), ...parts(l.text).flatMap(words)];
+  if (!l.action && !l.button) return tokensOf(input, said(l));
+  const keys = l.button ? [l.button] : controlsFor(input, l.action!); return [...(l.who ? [{ bits: [{ word: show('who', l.who.name), ink: l.who.color }] }] : []), ...(held(l) ? words(show('engine', 'Hold')) : []), ...(keys.length ? [{ bits: keys }] : []), ...words(said(l))];
+}
+/** A word that is longer than any row: Japanese where its words end, anything else in the middle. */
+function apart(t: string): string[] {
+  const all = unspaced(t) ? tongue.words(t, true).map((w) => w.t) : []; if (all.length > 1) return all; const l = letters(t), n = Math.ceil(l.length / 2); return l.length > 1 ? [l.slice(0, n).join(''), l.slice(n).join('')] : [t];
 }
 
 // ---- the hands ----------------------------------------------------------------------------------------------------------
@@ -70,8 +73,9 @@ interface Hand {
   /** Its rows stand in the middle, as in a film. */ centre?: boolean;
   /** One size only: a character generator has no other. */ fixed?: boolean;
   /** Room round the text for what lies under it: left, top, right, bottom. `slim`: the same for a prompt, where that has nothing under it. */ pad: Pad; slim?: Pad;
-  wide(c: Ink, word: string): number;
-  write(c: Ink, word: string, x: number, y: number, o: { kind: Line['kind']; title: boolean; fill: Paint; ink?: string }): void;
+  /** `line`: everything that stands there. A line in two kinds of letters looks broken, so one letter that a hand does not have puts all of it into another. */
+  wide(c: Ink, word: string, line: string): number;
+  write(c: Ink, word: string, x: number, y: number, o: { line: string; kind: Line['kind']; title: boolean; fill: Paint; ink?: string }): void;
   key(c: Ink, p: Plate, x: number, y: number): void;
   /** Under the text: a rule, a slab, a box. `rows` are where each row begins and how wide it is. */
   ground?(c: Ink, box: Rect, rows: readonly { x: number; y: number; w: number }[], kind: Line['kind']): void;
@@ -80,15 +84,18 @@ interface Hand {
 const AMBER = '#ffc43a', SMALL: Size = { rom: DISPLAY, dx: 1.46, dy: 2 }, CELL = DISPLAY.w * SMALL.dx, BLACK = '#060606';
 /** Only for the moment, not for the whole picture: these get no rule and no tab. */
 const brief = (kind: Line['kind']): boolean => kind === 'offer' || kind === 'hint', padOf = (hand: Hand, kind: Line['kind']): Pad => (brief(kind) && hand.slim) || hand.pad;
-/** A letter that no camcorder had: the word comes from a font of the computer then, in the same dots. */
-const strange = (t: string): boolean => [...t].some((ch) => /\p{L}/u.test(ch) && !spell(DISPLAY, ch).trim());
-const face = (t: string, own: Face): Face => (isJapanese(t) ? 'gothic' : own);
-function set(c: Ink, t: string, own: Face, size: number, track: number): void { c.textAlign = 'left'; c.textBaseline = 'alphabetic'; c.font = `${size}px ${FACE[face(t, own)]}`; c.letterSpacing = `${track * size}px`; c.wordSpacing = '0px'; }
-/** How wide a word is in a face of the library, without the air behind its last letter. */
-function typed(c: Ink, t: string, own: Face, size: number, track: number): number { c.save(); set(c, t, own, size, track); const w = c.measureText(t).width - track * size; c.restore(); return w; }
-/** Text with a hard shadow pulled out to the lower right. */
-function hard(c: Ink, t: string, x: number, y: number, own: Face, size: number, track: number, fill: string, depth: number): void {
-  c.save(); set(c, t, own, size, track); c.fillStyle = BLACK; for (let i = 1; i <= depth; i++) c.fillText(t, x + i, y + i); c.fillStyle = fill; c.fillText(t, x, y); c.restore();
+/** A face of the library as one of these programmes sets it. */
+interface Type { face: Face; size: number; /** Room between two letters, in parts of their size. */ track: number; capitals?: boolean }
+const NEWS: Type = { face: 'broadcast', size: 30, track: 0.03 }, RACE: Type = { face: 'race', size: 25, track: 0.02 }, SPORTS: Type = { face: 'network', size: 32, track: 0.02, capitals: true }, FILM: Type = { face: 'broadcast', size: 26, track: 0.014 };
+const cased = (f: Type, t: string): string => (f.capitals ? tongue.upper(t) : t);
+function set(c: Ink, f: Type, line: string): void {
+  const all = cased(f, line); c.textAlign = 'left'; c.textBaseline = 'alphabetic'; c.font = fontOf(isJapanese(all) ? 'gothic' : f.face, f.size, all); c.letterSpacing = `${BUILT.test(all) ? 0 : f.track * f.size}px`; c.wordSpacing = '0px'; c.direction = flow(all);
+}
+/** How wide a word is, without the air behind its last letter. */
+function typed(c: Ink, f: Type, t: string, line: string): number { c.save(); set(c, f, line); const w = c.measureText(cased(f, t)).width - parseFloat(c.letterSpacing); c.restore(); return w; }
+/** With a hard shadow pulled out to the lower right. */
+function hard(c: Ink, f: Type, t: string, line: string, x: number, y: number, fill: string, depth: number): void {
+  const text = cased(f, t); c.save(); set(c, f, line); c.fillStyle = BLACK; for (let i = 1; i <= depth; i++) c.fillText(text, x + i, y + i); c.fillStyle = fill; c.fillText(text, x, y); c.restore();
 }
 function lean(c: Ink, x: number, y: number, w: number, h: number): void { const s = h * 0.2; c.beginPath(); c.moveTo(x + s, y); c.lineTo(x + w + s, y); c.lineTo(x + w - s, y + h); c.lineTo(x - s, y + h); c.closePath(); c.fill(); }
 
@@ -96,35 +103,35 @@ const HANDS: Record<'rom' | 'news' | 'race' | 'network' | 'film', Hand> = {
   // A camcorder or a recorder in a car has one set of letters, for the date and for everything else it has to say.
   rom: {
     print: { high: 36, dot: { dx: SMALL.dx, dy: SMALL.dy }, font: 'monospace' }, pitch: 42, tall: 36, gap: CELL, most: 540, foot: false, fixed: true, pad: [0, 0, 0, 0], bar: '#efefef',
-    wide: (_, t) => (strange(t) ? dotted(t, SMALL, 36, '').w : [...spell(DISPLAY, t)].length * CELL), key: (c, p, x, y) => paintPlate(c, p, x, y, { edge: 2, dots: true }),
-    write: (c, t, x, y, { title, fill, ink: own }) => { const ink = own ?? (title ? AMBER : fill); if (strange(t)) paintPlate(c, dotted(t, SMALL, 36, typeof ink === 'string' ? ink : '#efefef'), x, y, { edge: 2, dots: true }); else romText(c, SMALL, t, x, y, { fill: ink }); },
+    wide: (_, t, line) => romWide(SMALL, t, line), key: (c, p, x, y) => paintPlate(c, p, x, y, { edge: 2, dots: true }),
+    write: (c, t, x, y, { line, title, fill, ink }) => { romText(c, SMALL, t, x, y, { fill: ink ?? (title ? AMBER : fill), line }); },
   },
   // The lower third of a local station: white under a yellow heading, everything with a hard shadow, and the station's red rule.
   news: {
     print: { high: 32, font: FACE.broadcast, track: 0.02 }, pitch: 37, tall: 32, gap: 10, most: 500, foot: true, pad: [0, 0, 4, 14], slim: [0, 0, 4, 4], bar: '#ea2a50',
-    wide: (c, t) => typed(c, t, 'broadcast', 30, 0.03), key: (c, p, x, y) => paintPlate(c, p, x, y, { shadow: 4 }),
-    write: (c, t, x, y, { title, ink }) => hard(c, t, x, y + 26, 'broadcast', 30, 0.03, ink ?? (title ? '#ecc62c' : '#ededec'), 4),
+    wide: (c, t, line) => typed(c, NEWS, t, line), key: (c, p, x, y) => paintPlate(c, p, x, y, { shadow: 4 }),
+    write: (c, t, x, y, { line, title, ink }) => hard(c, NEWS, t, line, x, y + 26, ink ?? (title ? '#ecc62c' : '#ededec'), 4),
     ground: (c, b) => { const y = b.y1 - 10, w = b.x1 - b.x0 - 3, g = c.createLinearGradient(0, y, 0, y + 7); g.addColorStop(0, '#ea2a50'); g.addColorStop(1, '#a30f34'); c.fillStyle = BLACK; c.fillRect(b.x0 + 3, y + 3, w, 7); c.fillStyle = g; c.fillRect(b.x0, y, w, 7); },
   },
   // A racing video: each row on a leaning slab of its own.
   race: {
     print: { high: 29, font: FACE.race }, pitch: 40, tall: 36, gap: 10, most: 520, foot: true, pad: [32, 0, 26, 0], bar: '#f2c81e',
-    wide: (c, t) => typed(c, t, 'race', 25, 0.02), key: (c, p, x, y) => paintPlate(c, p, x, y),
-    write: (c, t, x, y, { title, ink }) => hard(c, t, x, y + 27, 'race', 25, 0.02, ink ?? (title ? '#f5d633' : '#f2f2ee'), 0),
+    wide: (c, t, line) => typed(c, RACE, t, line), key: (c, p, x, y) => paintPlate(c, p, x, y),
+    write: (c, t, x, y, { line, title, ink }) => hard(c, RACE, t, line, x, y + 27, ink ?? (title ? '#f5d633' : '#f2f2ee'), 0),
     ground: (c, _, rows, kind) => { for (const [i, r] of rows.entries()) { c.fillStyle = '#0b0b0e'; lean(c, r.x - 25, r.y, r.w + 44, 36); if (i === 0 && !brief(kind)) { c.fillStyle = '#f2c81e'; lean(c, r.x - 25, r.y, 14, 36); } } },
   },
   // A sports network fills a box in its blue. A prompt has only the letters.
   network: {
     print: { high: 32, font: FACE.network, track: 0.02 }, pitch: 36, tall: 32, gap: 9, most: 480, foot: true, pad: [14, 11, 20, 18], slim: [0, 0, 4, 4], bar: '#f6d31f',
-    wide: (c, t) => typed(c, t.toUpperCase(), 'network', 32, 0.02), key: (c, p, x, y) => paintPlate(c, p, x, y, { shadow: 3 }),
-    write: (c, t, x, y, { title, kind, ink }) => hard(c, t.toUpperCase(), x, y + 26, 'network', 32, 0.02, ink ?? (title || kind === 'goal' ? '#f6d31f' : '#f1efe6'), 3),
+    wide: (c, t, line) => typed(c, SPORTS, t, line), key: (c, p, x, y) => paintPlate(c, p, x, y, { shadow: 3 }),
+    write: (c, t, x, y, { line, title, kind, ink }) => hard(c, SPORTS, t, line, x, y + 26, ink ?? (title || kind === 'goal' ? '#f6d31f' : '#f1efe6'), 3),
     ground: (c, b) => paintBox(c, b.x0, b.y0, b.x1 - b.x0 - 6, b.y1 - b.y0 - 7, null),
   },
   // A film has only the letters of its print: small, slightly warm, with a thin dark edge. What nobody in the picture says leans.
   film: {
     print: { high: 28, font: FACE.broadcast, track: 0.014 }, pitch: 32, tall: 28, gap: 8, most: 540, foot: true, centre: true, pad: [4, 0, 6, 2], bar: '#f4ecd8',
-    wide: (c, t) => typed(c, t, 'broadcast', 26, 0.014), key: (c, p, x, y) => paintPlate(c, p, x, y, { edge: 1.6 }),
-    write: (c, t, x, y, { kind, ink }) => { c.save(); c.translate(x, y + 22); if (!brief(kind)) c.transform(1, 0, -0.21, 1, 0, 0); set(c, t, 'broadcast', 26, 0.014); c.lineJoin = 'round'; c.strokeStyle = 'rgba(16,11,7,.9)'; c.lineWidth = 3.6; c.strokeText(t, 0, 0); c.fillStyle = ink ?? '#f4ecd8'; c.fillText(t, 0, 0); c.restore(); },
+    wide: (c, t, line) => typed(c, FILM, t, line), key: (c, p, x, y) => paintPlate(c, p, x, y, { edge: 1.6 }),
+    write: (c, t, x, y, { line, kind, ink }) => { c.save(); c.translate(x, y + 22); if (!brief(kind)) c.transform(1, 0, -0.21, 1, 0, 0); set(c, FILM, line); c.lineJoin = 'round'; c.strokeStyle = 'rgba(16,11,7,.9)'; c.lineWidth = 3.6; c.strokeText(t, 0, 0); c.fillStyle = ink ?? '#f4ecd8'; c.fillText(t, 0, 0); c.restore(); },
   },
 };
 /** Which hand writes for which look: a tape and a police recorder write with what is in the machine. */
@@ -134,14 +141,16 @@ const LARGE = 1.26, LONG = 0.86, MANY = 62;
 
 // ---- rows ---------------------------------------------------------------------------------------------------------------
 /** A text broken into rows, with every word and button in its place from the row's left end. */
-interface Laid { w: number; h: number; /** Its rows begin at the right. */ back: boolean; rows: { y: number; w: number; title: boolean; bits: { x: number; bit: Bit; plate?: Plate }[] }[] }
+interface Laid { w: number; h: number; /** Everything that stands there. */ line: string; /** Its rows begin at the right. */ back: boolean; rows: { y: number; w: number; title: boolean; bits: { x: number; bit: Bit; plate?: Plate }[] }[] }
 interface Sized { bits: { x: number; bit: Bit; plate?: Plate }[]; w: number; key: boolean; /** Air before it, unless it begins a row. */ gap: number }
 /** Breaks tokens into rows no longer than `most`, and not between a button and the words it belongs to. */
 function lay(c: Ink, hand: Hand, pad: Pad, title: Token[], text: Token[], most: number): Laid {
-  const { gap, pitch, tall } = hand, room = most - pad[0] - pad[2], close = 3, back = [...title, ...text].some((t) => t.bits.some((b) => isWord(b) && RIGHT.test(b.word)));
+  const { gap, pitch, tall } = hand, room = most - pad[0] - pad[2], close = 3, line = [...title, ...text].flatMap((t) => t.bits.map((b) => (isWord(b) ? b.word : ''))).join(' '), back = flow(line) === 'rtl';
+  /** From right to left, but keys that belong together lie as they do on the keyboard. */
+  const mirror = (bits: readonly Bit[]): Bit[] => { const runs: Bit[][] = []; for (const b of bits) if (!isWord(b) && runs.length && !isWord(runs.at(-1)![0])) runs.at(-1)!.push(b); else runs.push([b]); return runs.reverse().flat(); };
   const sized = (t: Token): Sized[] => {
-    let x = 0; const bits = (back ? [...t.bits].reverse() : t.bits).map((bit) => { const p = isWord(bit) ? null : plate(bit, hand.print), at = { x, bit, ...(p ? { plate: p } : {}) }; x += (p ? p.w : hand.wide(c, (bit as { word: string }).word)) + close; return at; }), w = x - close, one = t.bits[0];
-    if (w > room && t.bits.length === 1 && isWord(one) && one.word.length > 1) { const half = Math.ceil(one.word.length / 2); return [...sized({ ...t, bits: [{ word: one.word.slice(0, half) }] }), ...sized({ bits: [{ word: one.word.slice(half) }], tight: true })]; } // no row is as long as this word
+    let x = 0; const bits = (back ? mirror(t.bits) : t.bits).map((bit) => { const p = isWord(bit) ? null : plate(bit, hand.print), at = { x, bit, ...(p ? { plate: p } : {}) }; x += (p ? p.w : hand.wide(c, (bit as { word: string }).word, line)) + close; return at; }), w = x - close, one = t.bits[0];
+    if (w > room && t.bits.length === 1 && isWord(one)) { const l = apart(one.word); if (l.length > 1) return l.flatMap((word, i) => sized({ bits: [{ ...one, word }], tight: i > 0 || !!t.tight })); }
     return [{ bits, w, key: t.bits.some((b) => !isWord(b)), gap: t.tight ? 0 : gap }];
   };
   const long = (p: readonly Sized[]): number => p.reduce((n, t, i) => n + t.w + (i ? t.gap : 0), 0);
@@ -150,18 +159,19 @@ function lay(c: Ink, hand: Hand, pad: Pad, title: Token[], text: Token[], most: 
     const pieces: Sized[][] = []; for (const [i, t] of all.entries()) { const last = pieces.at(-1), kept = last && (all[i - 1].key || (t.key && all[i - 1].w < gap * 8)) && long([...last, t]) < room * 0.62; if (kept) last.push(t); else pieces.push([t]); }
     // As few rows as there can be; of all ways to do that the one with rows of about the same length, rather broken where a sentence or a clause ends.
     const n = pieces.length, wide = (i: number, j: number): number => long(pieces.slice(i, j).flat()); let few = 1; for (let i = 0, j = 1; j <= n; j++) if (j > i + 1 && wide(i, j) > room) { few++; i = j - 1; } if (few < 2) return [pieces.flat()];
-    const ends = (j: number): boolean => { const { bit } = pieces[j - 1].at(-1)!.bits.at(-1)!; return j === n || (isWord(bit) && /[.,;:!?。、]$/.test(bit.word)); }, row = (i: number, j: number): number => { const w = wide(i, j) / room; return (w <= 1 ? w * w : j - i > 1 ? Infinity : 4) + (ends(j) ? 0 : 0.12); };
+    const ends = (j: number): boolean => { const { bit } = pieces[j - 1].at(-1)!.bits.at(-1)!; return j === n || (isWord(bit) && /[.,;:!?。、，；：！？،؛؟]$/.test(bit.word)); }, row = (i: number, j: number): number => { const w = wide(i, j) / room; return (w <= 1 ? w * w : j - i > 1 ? Infinity : 4) + (ends(j) ? 0 : 0.12); };
     const least = Array.from({ length: few + 1 }, () => new Array(n + 1).fill(Infinity) as number[]), from = least.map((r) => r.map(() => 0)); least[0][0] = 0;
     for (let r = 1; r <= few; r++) for (let j = r; j <= n; j++) for (let i = r - 1; i < j; i++) { const cost = least[r - 1][i] + row(i, j); if (cost < least[r][j]) { least[r][j] = cost; from[r][j] = i; } }
     const rows: Sized[][] = []; for (let r = few, j = n; r > 0; j = from[r--][j]) rows.unshift(pieces.slice(from[r][j], j).flat()); return rows;
   };
-  const latin = (t: Sized): boolean => t.bits.some(({ bit }) => isWord(bit) && /\p{L}/u.test(bit.word) && !RIGHT.test(bit.word));
+  const latin = (t: Sized): boolean => t.bits.some(({ bit }) => isWord(bit) && /\p{L}/u.test(bit.word) && flow(bit.word) === 'ltr');
+  /** Latin words and names in between keep their own order. */
   const turned = (row: Sized[]): Sized[] => { const runs: Sized[][] = []; for (const [i, t] of row.entries()) if (i && latin(t) && latin(row[i - 1])) runs.at(-1)!.push(t); else runs.push([t]); return runs.reverse().flat(); };
   const rows: Laid['rows'] = []; let y = pad[1], wide = 0;
   for (const [tokens, isTitle] of [[title, true], [text, false]] as const) if (tokens.length) for (const row of fold(tokens.flatMap(sized))) {
     let x = 0; const bits: Sized['bits'] = []; for (const [i, t] of (back ? turned(row) : row).entries()) { if (i) x += t.gap; for (const b of t.bits) bits.push({ ...b, x: x + b.x }); x += t.w; } rows.push({ y, w: x, title: isTitle, bits }); wide = Math.max(wide, x); y += pitch;
   }
-  return { w: wide + pad[0] + pad[2], h: y - pitch + tall + pad[3], back, rows };
+  return { w: wide + pad[0] + pad[2], h: y - pitch + tall + pad[3], line, back, rows };
 }
 
 // ---- places -------------------------------------------------------------------------------------------------------------
@@ -201,7 +211,7 @@ export class Told {
   put(w: Writer, on: Space, room: Room, input: Input<any>, lines: readonly Line[], dry = false): number {
     const hand = HANDS[WHOSE[w.style]]; let lost = 0;
     const all = lines.map((l, i) => {
-      const k = hand.fixed ? 1 : (w.large ? LARGE : 1) * (letters(l.text) > MANY ? LONG : 1), key = [w.style, k, Math.round(on.W), l.kind, l.who?.name, l.title, l.action, l.button?.control, held(l), l.text].join('|');
+      const k = hand.fixed ? 1 : (w.large ? LARGE : 1) * (width(said(l)) > MANY ? LONG : 1), key = [w.style, k, Math.round(on.W), l.kind, l.who?.name, l.title, l.action, l.button?.control, held(l), l.text].join('|');
       const name = `${l.kind}${lines.slice(0, i).filter((o) => o.kind === l.kind).length}`, had = this.at.get(name); return { l, k, key, name, shapes: this.shapes(w.c, on, hand, k, l.who?.input ?? input, key, l), had: had?.key === key ? had : null };
     });
     if (!dry) { this.taken.length = 0; this.lacks = false; if (lines.every((l) => brief(l.kind))) this.waited = 0; for (const n of this.at.keys()) if (!all.some((a) => a.name === n)) this.at.delete(n); }
@@ -219,7 +229,7 @@ export class Told {
   }
   /** The same words in rows of different length, the longest first: beside somebody there is only room for short ones. */
   private shapes(c: Ink, on: Space, hand: Hand, k: number, input: Input<any>, key: string, l: Line): Laid[] {
-    let had = this.cache.get(key); if (had) return had; const most = Math.min(hand.most / Math.min(1, k), (on.right - on.left) / k), title = l.title ? tokensOf(input, l.title) : [], text = wordsOf(input, l); had = [];
+    let had = this.cache.get(key); if (had) return had; const most = Math.min(hand.most / Math.min(1, k), (on.right - on.left) / k), title = l.title ? tokensOf(input, show('tell_title', l.title)) : [], text = wordsOf(input, l); had = [];
     for (const share of brief(l.kind) ? [1, 0.45] : [1, 0.68, 0.5, 0.4]) { const laid = lay(c, hand, padOf(hand, l.kind), title, text, most * share); if (!had.length || laid.w < had.at(-1)!.w - 20) had.push(laid); } this.cache.set(key, had); return had;
   }
   /** The free place nearest to where such a line belongs; over somebody only when there is none beside him. Where it is crowded less air will do. */
@@ -245,10 +255,10 @@ export class Told {
   private paint({ c, fill }: Writer, hand: Hand, laid: Laid, l: Line): void {
     const pad = padOf(hand, l.kind), inner = laid.w - pad[0] - pad[2], from = (w: number): number => pad[0] + (hand.centre || brief(l.kind) ? (inner - w) / 2 : laid.back ? inner - w : 0);
     if (pad !== hand.slim) hand.ground?.(c, { x0: 0, y0: 0, x1: laid.w, y1: laid.h }, laid.rows.map((r) => ({ x: from(r.w), y: r.y, w: r.w })), l.kind);
-    for (const r of laid.rows) for (const { x, bit, plate: p } of r.bits) if (p) hand.key(c, p, from(r.w) + x, r.y + (hand.tall - p.h) / 2); else { const { word, ink } = bit as { word: string; ink?: string }; hand.write(c, word, from(r.w) + x, r.y, { kind: l.kind, title: r.title, fill, ink: ink ?? (r.title ? l.who?.color : undefined) }); }
+    for (const r of laid.rows) for (const { x, bit, plate: p } of r.bits) if (p) hand.key(c, p, from(r.w) + x, r.y + (hand.tall - p.h) / 2); else { const { word, ink } = bit as { word: string; ink?: string }; hand.write(c, word, from(r.w) + x, r.y, { line: laid.line, kind: l.kind, title: r.title, fill, ink: ink ?? (r.title ? l.who?.color : undefined) }); }
     if (!held(l)) return;
     const y = laid.h + 3; c.fillStyle = '#050505'; c.fillRect(pad[0] - 2, y - 2, inner + 4, 9); c.fillStyle = '#5b5b58'; c.fillRect(pad[0], y, inner, 5); c.fillStyle = hand.bar; c.fillRect(pad[0], y, inner * Math.min(1, l.held!), 5);
   }
 }
-/** What stands for a text in time: seconds after which it can have been read, while also watching the picture. */
-export const readIn = (text: string): number => 0.9 + letters(text) * 0.052;
+/** What stands for a text in time: seconds after which it can have been read, while also watching the picture. Of the game's own words, a button being one letter, so that a run is the same in every language. */
+export const readIn = (text: string): number => 0.9 + text.replace(NAMED, 'E').length * 0.052;

@@ -1,6 +1,24 @@
 {
- "source": "8d54af407c05",
+ "source": "29a6639bd213",
  "lines": [
+  {
+   "voice": "man_southern",
+   "how": "loud",
+   "text": "Drop it!",
+   "together": true
+  },
+  {
+   "voice": "man_southern",
+   "how": "loud",
+   "text": "Police! Don't move!",
+   "together": true
+  },
+  {
+   "voice": "man_southern",
+   "how": "loud",
+   "text": "Clear!",
+   "together": true
+  },
   {
    "voice": "man_latino",
    "how": "scared",
@@ -538,24 +556,6 @@
    "how": "calm",
    "text": "Copy, fourteen. House clear.",
    "radio": "police"
-  },
-  {
-   "voice": "man_southern",
-   "how": "loud",
-   "text": "Drop it!",
-   "together": true
-  },
-  {
-   "voice": "man_southern",
-   "how": "loud",
-   "text": "Police! Don't move!",
-   "together": true
-  },
-  {
-   "voice": "man_southern",
-   "how": "loud",
-   "text": "Clear!",
-   "together": true
   }
  ],
  "cast": {

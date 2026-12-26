@@ -1,4 +1,5 @@
 import { fail, options } from './errors.ts';
+import { tongue } from './tongue.ts';
 
 /**
  * How a game was made, for whoever opens its credits: what it is based on, what it is built with, who built it and what he found on the way. All of it plain text. What the tool knows by itself,
@@ -36,13 +37,13 @@ export interface Told { title: string; lines: { label: string; text: string }[] 
  * `made`: what the packer knows.
  */
 export function aboutOf(about: About | undefined, made: { build: string; tool: string } | undefined): Told[] {
-  const day = made?.build.split(' ')[0], tech = `${made?.tool ?? 'gecam'}, TypeScript, three.js and WebGPU`, cost = usage(), a = about ?? {}, say = (label: string, text: string | undefined): { label: string; text: string } => ({ label, text: sentence(text?.trim() || 'unknown') });
+  const day = made?.build.split(' ')[0], tech = tongue.line('{tool}, TypeScript, three.js and WebGPU', { tool: made?.tool ?? 'gecam' }), cost = usage(), a = about ?? {}, say = (label: string, text: string | undefined): { label: string; text: string } => ({ label, text: sentence(text?.trim() || 'unknown') });
   if (!about) return [{ title: 'About this game', lines: [...(day ? [say('Made on', day)] : []), say('Made with', tech), ...(cost !== NOT_YET ? [say('Made by', cost)] : [])] }];
   const answers = (title: string, list: readonly string[] | undefined): Told[] => (list?.length ? [{ title, lines: list.map((text) => ({ label: '', text: sentence(text.trim()) })) }] : []);
   return [
     { title: 'About this game', lines: [
       say('Date', a.date ?? day), say('Source', a.source), say('Plan', a.plan), say('Genre and perspective', [a.genre, a.perspective].filter(Boolean).join(', ')), say('Tech', a.tech ?? tech), say('Art direction', a.art), say('Animation', a.animation), say('Audio', a.audio),
-      say('Online', a.online), say('Testing', a.testing), say('Research', a.research), say('Environment', a.environment), say('Model', a.model && a.effort ? `${a.model}, reasoning effort ${a.effort}` : a.model), say('Usage', cost),
+      say('Online', a.online), say('Testing', a.testing), say('Research', a.research), say('Environment', a.environment), say('Model', a.model && a.effort ? tongue.line('{model}, reasoning effort {effort}', { model: a.model, effort: a.effort }) : a.model), say('Usage', cost),
     ] },
     ...answers('Testing feedback', a.feedback?.testing), ...answers('Engine feedback', a.feedback?.engine), ...answers('Prompt feedback', a.feedback?.prompt),
   ];

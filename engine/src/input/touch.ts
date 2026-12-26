@@ -1,4 +1,5 @@
 // Touch controls for phones, as an add-on: they appear when a finger touches the screen and vanish when a pad or key is used.
+import { show, tongue } from '../core/tongue.ts';
 import { InputError, list, nearest } from './errors.ts';
 import { icon } from './icons.ts';
 import { SIZES, touchLayout } from './touch-layout.ts';
@@ -29,6 +30,8 @@ export interface TouchOptions {
   aspect?: number;
   /** Go fullscreen at the first tap. Default true. A function is asked at every tap. */
   fullscreen?: boolean | (() => boolean);
+  /** How many players stand in 52in1's scores over the top right corner right now: the small buttons keep out of it. Asked whenever the controls are laid out. */
+  scores?: () => number;
   onLayout?(l: TouchLayout): void;
 }
 interface Finger { role: 'stick' | 'look' | 'button'; x: number; y: number; x0: number; y0: number; t0: number; t: number; path: number; action?: string; drag?: boolean; el?: HTMLElement; held?: boolean }
@@ -89,7 +92,7 @@ export class Touch {
     if (this.input.need(action, null, 'touch offer').type !== 'button') return;
     let s = this.offers.get(action);
     if (!s) { const el = this.button({ action, label: text }, 'touch-offer'); this.offerBox.prepend(el); s = { el, frame: 0 }; this.offers.set(action, s); haptic(this.input, 'tick'); }
-    const words = long ? `Hold: ${text}` : text, span = s.el.querySelector('span')!; if (span.textContent !== words) span.textContent = words;
+    const words = show('use', long ? `Hold: ${text}` : text), span = s.el.querySelector('span')!; if (span.textContent !== words) span.textContent = words;
     s.el.classList.toggle('long', long); s.frame = this.input.frame;
   }
   /** The buttons lie under the left thumb. Everything here is laid out for the right one, and the whole layer is then seen as in a mirror. */
@@ -104,7 +107,7 @@ export class Touch {
   private check(): void {
     const o = this.o; const need = (n: string | undefined, types: ('button' | 'vector' | 'axis' | 'look')[], what: string): void => { if (n !== undefined) this.input.need(n, types, `touch ${what}`); };
     for (const k of ['root', 'picture'] as const) if (!(o?.[k] instanceof HTMLElement)) throw new InputError(`createTouch() has no ${k} element.`, `Pass { root: document.body, picture: renderer.domElement, ... }.`);
-    const known = ['root', 'picture', 'stick', 'run', 'look', 'buttons', 'corner', 'gestures', 'prompts', 'aspect', 'fullscreen', 'onLayout'];
+    const known = ['root', 'picture', 'stick', 'run', 'look', 'buttons', 'corner', 'gestures', 'prompts', 'aspect', 'scores', 'fullscreen', 'onLayout'];
     for (const k of Object.keys(o)) if (!known.includes(k)) throw new InputError(`createTouch() has no option "${k}".`, nearest(k, known) ? `Write "${nearest(k, known)}".` : `Options: ${list(known)}.`);
     const meta = document.querySelector<HTMLMetaElement>('meta[name=viewport]')?.content ?? '';
     if (!/width=device-width/.test(meta) || !/viewport-fit=cover/.test(meta)) throw new InputError(`The page's viewport tag is ${meta ? `"${meta}"` : 'missing'}, so phones shrink the page or leave bars beside the notch.`, `Put this in <head>: <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">.`);
@@ -121,15 +124,15 @@ export class Touch {
   }
   private button(b: TouchButton, cls: string): HTMLElement {
     const el = div(cls); el.dataset['touch'] = b.action; if (b.drag) el.dataset['drag'] = ''; el.setAttribute('role', 'button');
-    const label = b.label ?? this.input.need(b.action, null, 'touch').def.label ?? b.action; const pic = icon(b.icon ?? b.action);
-    el.setAttribute('aria-label', label); el.innerHTML = `${pic ?? ''}<span></span>`; el.querySelector('span')!.textContent = label; if (!pic) el.classList.add('text');
+    const label = b.label !== undefined ? show('use', b.label) : show('action', this.input.need(b.action, null, 'touch').def.label ?? b.action); const pic = icon(b.icon ?? b.action);
+    el.setAttribute('aria-label', label); el.innerHTML = `${pic ?? ''}<span></span>`; const words = tongue.guide(el.querySelector('span')!); words.textContent = label; if (!pic) el.classList.add('text');
     return el;
   }
   private show(on: boolean): void { this.el.classList.toggle('on', on); this.o.root.classList.toggle('touching', on); if (!on) this.releaseAll(); this.place(); }
   private place(): void {
     const { root, picture } = this.o; const w = root.clientWidth || innerWidth; const h = root.clientHeight || innerHeight;
     if (this.input.device !== 'touch') { for (const p of ['left', 'top', 'width', 'height', 'position']) picture.style.removeProperty(p); for (const k of ['x', 'w', 'b']) root.style.removeProperty(`--notes-${k}`); return; }
-    const l = touchLayout(w, h, this.room(), this.buttons.length, this.o.aspect, SIZES[this.input.settings.touchSize]); this.layout = l;
+    const l = touchLayout(w, h, this.room(), this.buttons.length, this.o.aspect, SIZES[this.input.settings.touchSize], this.o.scores?.(), this.mirrored); this.layout = l;
     this.el.dataset['kind'] = l.kind; this.el.classList.toggle('mirrored', this.mirrored);
     put(picture, l.picture.x, l.picture.y, l.picture.w, l.picture.h); picture.style.position = 'absolute';
     const body = this.el.querySelector<HTMLElement>('.touch-body')!; body.style.top = l.kind === 'portrait' ? `${l.picture.y + l.picture.h}px` : '0';

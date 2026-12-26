@@ -94,6 +94,17 @@ describe('one layout for everything that is written', { timeout: 1500000 }, () =
     }
     assert.deepEqual(wrong, []);
   });
+  // A round of 52in1: the scores of four lie over the top right corner of the window and take the taps there.
+  for (const shape of (process.env['GC_SHAPES']?.split(',') ?? ['flat', 'tall', 'mini']) as (keyof typeof SHAPES)[]) if ('touch' in SHAPES[shape]) test(`in a round nothing stands under the scores, and pause can be pressed: ${shape}, ${SHAPES[shape].width} x ${SHAPES[shape].height}`, async () => {
+    // The smallest phone has no room left under them for the date, a second picture and a drawing at the foot all at once: six lines are missing.
+    const wrong: string[] = [], sets = [...names.map((n) => [n]), ...pairs, ...PLAYED].filter((q) => !(shape === 'mini' && q.includes('own foot') && q.includes('second')));
+    for (const [style, query] of Object.entries({ tape: CAMERAS.tape, race: CAMERAS.race, 'tape, shooter': THUMBS['tape, shooter'] })) {
+      const h = await open(shape, { ...query, style: style.split(',')[0] }); await start(h, shape); await h.eval(() => { const { screens } = (globalThis as any).__gecamSession; screens.hud.scores = 4; screens.controls(null); }); await h.beat(3);
+      for (const x of (await h.eval(lie, sets, THINGS, NONE, false)) as ReturnType<typeof lie>) { const on = [...new Set(x.on)]; if (on.length) wrong.push(`${style}, ${x.set}: ${on.join(', ')} ${process.env['GC_WHERE'] ? JSON.stringify(x.at) : ''}`); }
+      await h.tap('[data-touch=pause]'); await h.until('pause'); await h.close();
+    }
+    assert.deepEqual(wrong, []);
+  });
   test("the title screen's small line makes way for a second picture in any corner", async () => {
     const h = await open('tv', { camera: 'hi8', title: 'THE LONGEST NIGHT' }); await h.turn(true); await h.stay(); await h.eval(() => { const s = (globalThis as any).__gecamSession; const second = s.run.cam.inset({ corner: 'br' }), r = s.engine.view.recorder; second.tripod([0, 2, 4], [0, 1, -6]); r.setInset({ texture: r.inset.texture, corner: () => (globalThis as any).__corner ?? 'br', size: 0.36, border: true, on: () => true }); });
     for (const corner of ['br', 'tl', 'bl', 'tr']) {

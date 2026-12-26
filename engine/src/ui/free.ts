@@ -1,6 +1,8 @@
 import { Euler, Quaternion, Vector3 } from 'three/webgpu';
 import type { Session } from '../core/session.ts';
+import { show, tongue } from '../core/tongue.ts';
 import { actionGlyphs, glyph, type Input } from '../input/index.ts';
+import { escape } from '../input/prompts.ts';
 
 const turn = new Euler(0, 0, 0, 'YXZ'), way = new Vector3();
 /** Metres a second, and as fast as it gets with the right trigger, Shift or a thumb pushed far. */
@@ -22,7 +24,7 @@ export class FreeCamera {
   /** `done`: Options, Esc, the circle or the button on the glass: whoever has looked enough gets the menu back. */
   constructor(s: Session, input: Input<any>, stage: HTMLElement, done: () => void) {
     this.s = s; this.input = input; this.done = done; const { eye } = s.engine; this.was.p.copy(eye.position); this.was.q.copy(eye.quaternion); this.at.copy(eye.position); turn.setFromQuaternion(eye.quaternion); this.yaw = turn.y; this.pitch = turn.x;
-    this.el.className = 'free-camera'; this.el.dataset['ui'] = ''; stage.append(this.el); stage.dataset['free'] = ''; input.pushUi();
+    tongue.guide(this.el).className = 'free-camera'; this.el.dataset['ui'] = ''; stage.append(this.el); stage.dataset['free'] = ''; input.pushUi();
     const o = { signal: this.off.signal }, { el } = this;
     el.addEventListener('pointerdown', (e) => { if ((e.target as Element).closest('button')) return; const touch = e.pointerType === 'touch', moves = touch && e.clientX < el.clientWidth * 0.45 && ![...this.hands.values()].some((h) => h.moves); this.hands.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, moves }); try { el.setPointerCapture(e.pointerId); } catch { /* lifted already */ } }, o);
     el.addEventListener('pointermove', (e) => { const h = this.hands.get(e.pointerId); if (!h) return; if (!h.moves) { this.yaw -= (e.clientX - h.x) * 0.0045; this.pitch -= (e.clientY - h.y) * 0.0045; } h.x = e.clientX; h.y = e.clientY; }, o);
@@ -34,10 +36,10 @@ export class FreeCamera {
   }
   /** What the hands do here, for as long as somebody needs to read it. */
   private say(): void {
-    const { input, el } = this, g = (a: string): string => actionGlyphs(input, a), row = input.device === 'touch' ? '<button>Menu</button><p><span>Left thumb: move</span><span>Right thumb: look</span></p>'
-      : input.device === 'pad' ? `<p><span>${glyph('leftStick')} Move</span><span>${glyph('rightStick')} Look</span><span>${glyph('R2')} Faster</span><span>${g('uiPrev')} ${g('uiNext')} Down, up</span><span>${g('uiStart')} Menu</span></p>`
-      : `<p><span>${g('uiMove')} Move</span><span>${glyph('MouseLeft')} Hold and drag to look</span><span>${glyph('ShiftLeft', undefined, 'Shift')} Faster</span><span>${g('uiPrev')} ${g('uiNext')} Down, up</span><span>${g('uiBack')} Menu</span></p>`;
-    el.innerHTML = row;
+    const { input } = this, g = (a: string): string => actionGlyphs(input, a), row = (keys: string, words: string): string => `<span>${keys} ${escape(show('dev', words))}</span>`;
+    this.el.innerHTML = input.device === 'touch' ? `<button>${escape(show('dev', 'Menu'))}</button><p>${row('', 'Left thumb: move')}${row('', 'Right thumb: look')}</p>`
+      : input.device === 'pad' ? `<p>${row(glyph('leftStick'), 'Move')}${row(glyph('rightStick'), 'Look')}${row(glyph('R2'), 'Faster')}${row(`${g('uiPrev')} ${g('uiNext')}`, 'Down, up')}${row(g('uiStart'), 'Menu')}</p>`
+      : `<p>${row(g('uiMove'), 'Move')}${row(glyph('MouseLeft'), 'Hold and drag to look')}${row(glyph('ShiftLeft', undefined, 'Shift'), 'Faster')}${row(`${g('uiPrev')} ${g('uiNext')}`, 'Down, up')}${row(g('uiBack'), 'Menu')}</p>`;
   }
   private fly(dt: number): void {
     const { input, at } = this, m = { ...input.vector('uiMove') }, pads = navigator.getGamepads?.() ?? []; let look = { x: 0, y: 0 }, fast = this.quick ? 1 : 0;

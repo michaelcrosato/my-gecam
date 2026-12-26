@@ -93,6 +93,7 @@ def paint_all(s, work, who, texture=True):
     t0 = time.time()
     clock = lambda: f'[{time.time() - t0:.0f} s{memory()}]'
     first = s.first = s.X.copy()
+    s.reshod = not texture
     say('1. four sides')
     A = photos.body_sheet(s, 'sides', (0, 90, 180, 270), ('front', 'left', 'back', 'right'))
     raw = shoot(work, A, photos.ask_sides(who, texture, s.body.data.get('wear', 'civil')), [drawn(s, c)[0] for c in A.cameras])

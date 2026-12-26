@@ -1,7 +1,8 @@
 // Menus with one focus for every device: d-pad and stick move it, the mouse moves it by hovering, a tap moves and selects.
+import { type Kind, show, tongue } from '../core/tongue.ts';
 import { InputError, list, nearest, needNumber } from './errors.ts';
 import { glyph } from './glyphs.ts';
-import { actionGlyphs, padStyle, pressWord } from './prompts.ts';
+import { actionGlyphs, escape, padStyle, pressWord } from './prompts.ts';
 import { swipeAway } from './swipe.ts';
 import type { ActionDef } from './actions.ts';
 import type { Input } from './input.ts';
@@ -135,6 +136,8 @@ export interface MenuOptions {
   /** Element that covers the picture. Default: the page. */
   root?: HTMLElement;
   className?: string;
+  /** What its items are, for whoever finds their words in the player's language: 'answer' to a question, 'action' in a list of buttons. Default: the engine's own words. */
+  kind?: Kind;
   /** For sounds: 'move', 'select', 'back', 'change'. */
   onSound?(what: 'move' | 'select' | 'back' | 'change'): void;
 }
@@ -153,7 +156,7 @@ export class Menu {
   constructor(input: Input<any>, o: MenuOptions) {
     this.input = input; this.o = o; this.deaf = o.deaf ?? 0; this.model = new MenuModel(o.items);
     this.model.onChange = (what) => { this.paint(); o.onSound?.(what === 'focus' ? 'move' : 'change'); };
-    this.el = document.createElement('div'); this.el.className = `menu ${o.className ?? ''}`; this.el.dataset['ui'] = '';
+    this.el = tongue.guide(document.createElement('div')); this.el.className = `menu ${o.className ?? ''}`; this.el.dataset['ui'] = '';
     this.build();
   }
   get isOpen(): boolean { return stack.includes(this); }
@@ -188,7 +191,7 @@ export class Menu {
     const free = this.model.items.every((i) => i.at);
     if (free) this.el.classList.add('free');
     this.el.innerHTML = `${this.o.title ? '<h2></h2>' : ''}<div class="menu-list" role="menu"></div><p class="menu-hint"></p><div class="menu-help"></div>`;
-    if (this.o.title) this.el.querySelector('h2')!.textContent = this.o.title;
+    if (this.o.title) this.el.querySelector('h2')!.textContent = show(this.o.kind === 'answer' ? 'ask' : 'engine', this.o.title);
     const listEl = this.el.querySelector('.menu-list')!;
     for (const it of this.model.items) {
       const r = document.createElement('div'); r.className = `menu-item kind-${it.kind ?? 'button'}`; r.setAttribute('role', it.kind === 'toggle' ? 'menuitemcheckbox' : 'menuitem'); r.dataset['id'] = it.id;
@@ -212,30 +215,31 @@ export class Menu {
     const t = this.rows.get(it.id)!.querySelector('.menu-track')!.getBoundingClientRect(); const f = Math.min(1, Math.max(0, (clientX - t.left) / t.width));
     this.model.setValue(it.id, tidy(it.min + Math.round((f * (it.max - it.min)) / it.step) * it.step, it.step));
   }
-  /** Redraws values, focus and the help line. Runs by itself; call it after changing items from outside. */
+  /** Redraws values, focus and the help line. Runs by itself; call it after changing items from outside. Every word of a menu gets into the player's language here. */
   paint(): void {
+    const words = (t: string): string => show(this.o.kind ?? 'engine', t), own = (t: string): string => escape(show('engine', t));
     for (const it of this.model.items) {
       const r = this.rows.get(it.id)!; const on = it === this.model.current && !it.locked, label = r.querySelector('.menu-label')!;
-      r.classList.toggle('focus', on); r.classList.toggle('disabled', shut(it)); r.classList.toggle('locked', !!it.locked); label.textContent = it.label; if (it.locked) { const why = document.createElement('small'); why.textContent = it.locked; label.append(why); r.setAttribute('aria-disabled', 'true'); } else r.removeAttribute('aria-disabled'); if (it.note) { const n = document.createElement('i'); n.textContent = it.note; label.append(n); } r.classList.toggle('changed', !!it.changed);
+      r.classList.toggle('focus', on); r.classList.toggle('disabled', shut(it)); r.classList.toggle('locked', !!it.locked); label.textContent = words(it.label); if (it.locked) { const why = document.createElement('small'); why.textContent = show('engine', it.locked); label.append(why); r.setAttribute('aria-disabled', 'true'); } else r.removeAttribute('aria-disabled'); if (it.note) { const n = document.createElement('i'); n.textContent = show('engine', it.note); label.append(n); } r.classList.toggle('changed', !!it.changed);
       const v = r.querySelector('.menu-value');
       if (it.kind === 'slider') { v!.textContent = it.format ? it.format(it.value) : String(it.value); (r.querySelector('.menu-track') as HTMLElement).style.setProperty('--v', String((it.value - it.min) / (it.max - it.min))); }
-      if (it.kind === 'toggle') { v!.textContent = it.value ? 'On' : 'Off'; r.setAttribute('aria-checked', String(it.value)); }
-      if (it.kind === 'choice') v!.textContent = it.options.find((o) => o.value === it.value)!.label;
+      if (it.kind === 'toggle') { v!.textContent = show('engine', it.value ? 'On' : 'Off'); r.setAttribute('aria-checked', String(it.value)); }
+      if (it.kind === 'choice') v!.textContent = words(it.options.find((o) => o.value === it.value)!.label);
       if (on && this.isOpen) r.scrollIntoView({ block: 'nearest' });
     }
-    this.el.querySelector('.menu-hint')!.textContent = this.model.current.hint ?? '';
+    this.el.querySelector('.menu-hint')!.textContent = show('engine', this.model.current.hint ?? '');
     const touch = this.input.device === 'touch';
     const g = (a: string): string => (touch ? '' : actionGlyphs(this.input, a));
-    this.el.querySelector('.menu-help')!.innerHTML = `${touch ? '' : `<button data-do="select" tabindex="-1">${g('uiAccept')}<span>Select</span></button>`}<button data-do="back" tabindex="-1">${g('uiBack') || '<span class="menu-arrow">‹</span>'}<span>Back</span></button>`;
+    this.el.querySelector('.menu-help')!.innerHTML = `${touch ? '' : `<button data-do="select" tabindex="-1">${g('uiAccept')}<span>${own('Select')}</span></button>`}<button data-do="back" tabindex="-1">${g('uiBack') || '<span class="menu-arrow">‹</span>'}<span>${own('Back')}</span></button>`;
   }
 }
 export function createMenu(input: Input<any>, o: MenuOptions): Menu { return new Menu(input, o); }
-/** A row for what cannot be undone: the first press puts `question` in its place, the second does it, and moving on takes the question back. */
-export function sure(input: Input<any>, id: string, label: string, question: string, then: () => void): ButtonItem {
+/** A row for what cannot be undone: the first press asks, the second does it, and moving on takes the question back. */
+export function sure(input: Input<any>, id: string, label: string, then: () => void): ButtonItem {
   let off: (() => void) | null = null; const back = (m: Menu | undefined): void => { off?.(); off = null; item.label = label; if (m?.isOpen) m.paint(); };
   const item: ButtonItem = { id, label, onSelect: () => {
     const m = stack.at(-1); if (off) { back(m); then(); return; }
-    item.label = question; off = input.addUi(() => { if (!m?.isOpen || m.model.current !== item) back(m); }); m?.paint();
+    item.label = tongue.line('{what}? Press again', { what: label }); off = input.addUi(() => { if (!m?.isOpen || m.model.current !== item) back(m); }); m?.paint();
   } };
   return item;
 }
@@ -297,10 +301,10 @@ export function dualSenseSettings(input: Input<any>): MenuItem[] {
 export function controlsMenu(input: Input<any>, { groups, ...o }: Omit<MenuOptions, 'items'> & { groups?: readonly { title: string; ids: readonly string[] }[] } = {}): Menu {
   const names = groups ? groups.flatMap((g) => g.ids) : input.actionNames(); let busy = false, clicked = -1e9;
   const items: MenuItem[] = names.map((n) => ({ id: n, label: input.need(n, null, 'controlsMenu').def.label ?? n, onSelect: () => void change(n) }));
-  items.push(sure(input, 'reset-all', 'Reset all', 'Reset all? Press again', () => input.resetBindings()));
-  const menu = new Menu(input, { title: 'Controls', ...o, items, className: `controls ${o.className ?? ''}` });
-  for (const g of groups ?? []) { const h = document.createElement('h3'); h.className = 'menu-group'; h.textContent = g.title; menu.el.querySelector(`[data-id="${g.ids[0]}"]`)!.before(h); }
-  const show = (): void => { for (const n of names) { const r = menu.el.querySelector(`[data-id="${n}"]`)!; let g = r.querySelector('.menu-value'); if (!g) { g = document.createElement('span'); g.className = 'menu-value'; r.append(g); } const hold = pressWord(input, n); g.innerHTML = `${hold ? `<small>${hold}</small>` : ''}${actionGlyphs(input, n) || '-'}`; } };
+  items.push(sure(input, 'reset-all', 'Reset all', () => input.resetBindings()));
+  const menu = new Menu(input, { title: 'Controls', kind: 'action', ...o, items, className: `controls ${o.className ?? ''}` });
+  for (const g of groups ?? []) { const h = document.createElement('h3'); h.className = 'menu-group'; h.textContent = show('engine', g.title); menu.el.querySelector(`[data-id="${g.ids[0]}"]`)!.before(h); }
+  const keys = (): void => { for (const n of names) { const r = menu.el.querySelector(`[data-id="${n}"]`)!; let g = r.querySelector('.menu-value'); if (!g) { g = document.createElement('span'); g.className = 'menu-value'; r.append(g); } const hold = pressWord(input, n); g.innerHTML = `${hold ? `<small>${escape(show('engine', hold))}</small>` : ''}${actionGlyphs(input, n) || '-'}`; } };
   const change = async (n: string): Promise<void> => {
     const a = input.need(n, null, 'controlsMenu') as { type: string; def: ActionDef }; const it = menu.model.item(n);
     if (a.type !== 'button') { it.hint = 'Sticks, triggers and movement keys stay as they are.'; menu.paint(); return; }
@@ -308,9 +312,9 @@ export function controlsMenu(input: Input<any>, { groups, ...o }: Omit<MenuOptio
     const device = input.device === 'pad' ? 'pad' : 'keys'; it.hint = device === 'pad' ? 'Press the new button. Options cancels.' : 'Press the new key or mouse button. Esc cancels.'; menu.paint();
     let r: Awaited<ReturnType<typeof input.rebind>>; try { r = await input.rebind(n as never, device); } finally { busy = false; }
     clicked = r.control === 'MouseLeft' ? performance.now() : -1e9;
-    it.hint = { bound: '', swapped: `Swapped with ${input.need(r.with ?? n, null, '').def.label}.`, refused: r.with ? `That one belongs to ${input.need(r.with, null, '').def.label}.` : 'This key does not work in a browser window. Take another one.', cancelled: '' }[r.status]; menu.paint(); show();
+    it.hint = { bound: '', swapped: `Swapped with ${input.need(r.with ?? n, null, '').def.label}.`, refused: r.with ? `That one belongs to ${input.need(r.with, null, '').def.label}.` : 'This key does not work in a browser window. Take another one.', cancelled: '' }[r.status]; menu.paint(); keys();
   };
-  const paint = menu.paint.bind(menu); menu.paint = () => { paint(); show(); };
+  const paint = menu.paint.bind(menu); menu.paint = () => { paint(); keys(); };
   return menu;
 }
 /** Small picture of a control for custom screens, in the player's style. */
@@ -328,18 +332,18 @@ export const MENU_CSS = `
 .menu-item.focus{background:#f6f4ee;color:#131418}
 .menu-item.disabled{opacity:.4}.menu-item.locked{opacity:1;cursor:default;color:#8f8c84}.locked .menu-label small{display:block;font-size:.76em;line-height:1.25;color:#c9c6bd;white-space:normal}.locked :is(.menu-track,.menu-value){display:none}
 .kind-choice.focus .menu-value::before{content:"\u2039\u00a0"}.kind-choice.focus .menu-value::after{content:"\u00a0\u203a"}
-.menu-label i{font-style:normal;font-size:.72em;margin-left:.9em;opacity:.72}.menu-item.changed:not(.focus) .menu-value{color:#ffb938}
-.menu-group{margin:.6em 0 .1em .75em;font-size:.86em;font-weight:600;color:#ffb938}.menu-group:first-child{margin-top:0}
+.menu-label i{font-style:normal;font-size:.72em;margin-inline-start:.9em;opacity:.72}.menu-item.changed:not(.focus) .menu-value{color:#ffb938}
+.menu-group{margin:.6em 0 .1em;margin-inline-start:.75em;font-size:.86em;font-weight:600;color:#ffb938}.menu-group:first-child{margin-top:0}
 .menu-label{flex:1}
-.menu-value{min-width:3.2em;text-align:right;display:flex;justify-content:flex-end;gap:.15em}
-.menu-value .glyph{height:1.55em}.menu-value small{align-self:center;font-size:.8em;margin-right:.3em}
+.menu-value{min-width:3.2em;text-align:end;display:flex;justify-content:flex-end;gap:.15em}
+.menu-value .glyph{height:1.55em}.menu-value small{align-self:center;font-size:.8em;margin-inline-end:.3em}
 .menu-track{position:relative;width:min(8em,22vw);height:.42em;border-radius:1em;background:currentColor;flex:none;--v:0}
 .menu-track i{position:absolute;top:50%;left:calc(var(--v)*100%);width:.95em;height:.95em;border-radius:50%;transform:translate(-50%,-50%);background:#ffb938;box-shadow:0 0 0 .13em #131418}
 .menu-hint{margin:0;min-height:1.2em;font-size:.78em;font-weight:500;color:#c9c6bd}
 .menu-help{display:flex;gap:1.2em}
 .menu-help button{all:unset;display:flex;align-items:center;gap:.4em;cursor:pointer;min-height:44px}
 .menu-help .glyph{height:1.7em}
-.menu-arrow{font-size:1.6em;line-height:1}
+.menu-arrow{font-size:1.6em;line-height:1}[dir=rtl] .menu-arrow{transform:scaleX(-1)}
 .menu.free{background:none;padding:0;touch-action:none}
 .menu.free .menu-list{position:absolute;inset:0;width:auto;overflow:visible;pointer-events:none}
 .menu-item.at{position:absolute;transform:translate(-50%,-50%);pointer-events:auto;background:#131418cc;border:.1em solid #f6f4ee88}

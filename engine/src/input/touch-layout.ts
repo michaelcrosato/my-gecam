@@ -33,9 +33,24 @@ const TALL: Fan = [[0, 0, 1], [-2.05, 0.45, 0.72], [-1.5, -1.45, 0.72], [0.3, -2
 
 /** How much larger or smaller than usual the player wants his buttons. */
 export const SIZES = { small: 0.84, normal: 1, large: 1.25 } as const;
-/** `aspect`: the picture keeps this shape, 4 / 3 as it was, instead of filling the screen. `size`: large buttons shrink until nothing lies on anything else. */
-export function touchLayout(width: number, height: number, safe: Insets = { top: 0, right: 0, bottom: 0, left: 0 }, buttons = 1, aspect?: number, size = 1): TouchLayout {
-  for (let k = size; ; k -= 0.03) { const l = laid(width, height, safe, buttons, aspect, Math.max(k, Math.min(size, 1))); if (k <= 1 || !crowded(l, height, aspect)) return l; }
+/** What 52in1 lays over the top right corner of the window while a round with so many players runs, and takes the taps of; after .session-board in its assets/css/session.css. */
+export const scoresOf = (width: number, players: number): { w: number; h: number } => (players > 0 ? { w: Math.max(176, Math.min(288, 0.45 * width)), h: 29 + 23.2 * players } : { w: 0, h: 0 });
+/**
+ * `aspect`: the picture keeps this shape, 4 / 3 as it was, instead of filling the screen. `size`: large buttons shrink until nothing lies on anything else. `scores`: so many players stand
+ * in 52in1's scores, and the small buttons leave that corner; for whoever has his buttons under the left thumb all this is seen in a mirror, `mirrored`, and it is the other one.
+ */
+export function touchLayout(width: number, height: number, safe: Insets = { top: 0, right: 0, bottom: 0, left: 0 }, buttons = 1, aspect?: number, size = 1, scores = 0, mirrored = false): TouchLayout {
+  let l: TouchLayout; for (let k = size; ; k -= 0.03) { l = laid(width, height, safe, buttons, aspect, Math.max(k, Math.min(size, 1))); if (k <= 1 || !crowded(l, height, aspect)) break; }
+  if (!(scores > 0)) return l; const s = scoresOf(width, scores), over = !aspect && l.kind === 'portrait';
+  return { ...l, corner: aside(l, width, safe, s, mirrored), inset: over ? { ...l.inset, top: Math.max(l.inset.top, s.h - 6) } : l.inset }; // on a narrow picture nothing much fits beside the scores: what is written begins right below them, some air of its own comes on top
+}
+/** The small buttons out of the scores' way: held sideways they all go to the left edge, one under the other above the stick; upright they are there already and move closer together where it is narrow. In a mirror two stand right as they are, held sideways, and the third goes beside the first; upright the row begins at the other edge. */
+function aside(l: TouchLayout, width: number, safe: Insets, scores: { w: number; h: number }, mirrored: boolean): Spot[] {
+  const [first, second] = l.corner as [Spot, Spot], { y: row, r } = first, x = safe.left + 8 + r, far = width - safe.right - 8 - r, y = safe.top + 8 + r;
+  if (l.kind === 'portrait') { const pitch = Math.max(2 * r, Math.min(52, (width - scores.w - (mirrored ? width - far : x) - r) / 2)); return row - r > scores.h ? l.corner : l.corner.map((c, i) => ({ ...c, x: mirrored ? far - i * pitch : x + i * pitch })); }
+  if (mirrored) return [first, second, { ...first, x: first.x - 50 }];
+  const free = l.stick.y - l.stick.r - r - y, pitch = Math.max(2 * r, Math.min(50, free / 2 - 2)), beside = 2 * pitch > free; // above a large stick on a small phone there is room for two only
+  return l.corner.map((_, i) => (i === 2 && beside ? { x: x + 50, y, r } : { x, y: y + i * pitch, r }));
 }
 function crowded(l: TouchLayout, height: number, aspect: number | undefined): boolean {
   const all = [...l.buttons, ...l.corner.slice(0, aspect ? 2 : 3), l.stick], z = l.stickZone;

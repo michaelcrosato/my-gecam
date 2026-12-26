@@ -57,7 +57,7 @@ export class Thumbs {
   constructor(input: Input<any>, hud: Hud, picture: HTMLElement, genre: Genre, plan: TouchPlan, aspect?: number, fullscreen?: () => boolean) {
     this.input = input; this.hud = hud; this.plan = plan; this.genre = genre; this.aspect = aspect;
     if (plan.rocker) this.rocker = this.makeRocker(plan.rocker);
-    this.touch = createTouch(input, { root: hud.stage, picture, stick: plan.stick, run: plan.run, look: plan.look, buttons: plan.buttons, corner: plan.corner, prompts: hud.prompts, aspect, fullscreen, onLayout: (l) => this.arrange(l) });
+    this.touch = createTouch(input, { root: hud.stage, picture, stick: plan.stick, run: plan.run, look: plan.look, buttons: plan.buttons, corner: plan.corner, prompts: hud.prompts, aspect, fullscreen, scores: () => hud.scores, onLayout: (l) => this.arrange(l) });
     if (this.rocker) this.touch.el.append(this.rocker);
     hud.touch = this.touch;
     this.touch.el.classList.add(genre);
@@ -73,8 +73,8 @@ export class Thumbs {
     if (!this.touch) return;
     if (whole) this.touch.el.querySelectorAll<HTMLElement>('.touch-button.small').forEach((el) => { el.style.zIndex = '1'; }); else
     // Beside a wide picture bar the small buttons lie in a row, out of the way of the thumb's fan.
-    if (l.kind === 'landscape' && l.picture.x >= 60 + 50 * this.plan.corner.length) ['pause', ...this.plan.corner].forEach((a, i) => { const el = this.touch.el.querySelector<HTMLElement>(`.touch-button.small[data-touch="${a}"]`), p = l.corner[0]; if (el) { el.style.left = `${p.x - p.r - i * 50}px`; el.style.top = `${p.y - p.r}px`; } });
-    else if (l.kind === 'landscape' && this.plan.corner.length > 1) { // where the bar is too narrow for that, the third one goes over to the other thumb: on this side it would lie on the fan
+    if (l.kind === 'landscape' && l.picture.x >= 60 + 50 * this.plan.corner.length) ['pause', ...this.plan.corner].forEach((a, i) => { const el = this.touch.el.querySelector<HTMLElement>(`.touch-button.small[data-touch="${a}"]`), p = l.corner[0]; if (el) { el.style.left = `${p.x - p.r + (p.x < w / 2 ? i : -i) * 50}px`; el.style.top = `${p.y - p.r}px`; } });
+    else if (l.kind === 'landscape' && this.plan.corner.length > 1 && !this.hud.scores) { // where the bar is too narrow for that, the third one goes over to the other thumb: on this side it would lie on the fan
       const el = this.touch.el.querySelector<HTMLElement>(`.touch-button.small[data-touch="${this.plan.corner[1]}"]`), p = l.corner[0]; if (el) { el.style.left = `${this.touch.room().left + 30 - p.r}px`; el.style.top = `${p.y - p.r}px`; }
     }
     if (!this.rocker) return;

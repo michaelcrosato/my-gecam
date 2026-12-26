@@ -1,4 +1,5 @@
 // Anything temporary can be flicked away with a finger: messages, dialogue, menus.
+import { tongue } from '../core/tongue.ts';
 import { InputError } from './errors.ts';
 import { glyph } from './glyphs.ts';
 import { actionGlyphs } from './prompts.ts';
@@ -48,7 +49,7 @@ export class Notices {
     const seconds = o.seconds ?? (o.closeWith ? 0 : Math.max(3, o.text.length * 0.07));
     if (seconds === 0 && !o.closeWith) throw new InputError('This notice would stay forever for players without a touch screen.', `Give it seconds: 6, or closeWith: 'interact'.`);
     if (o.closeWith) this.input.need(o.closeWith, ['button'], 'notices.show closeWith');
-    const card = document.createElement('div'); card.className = 'notice'; card.dataset['ui'] = '';
+    const card = tongue.guide(document.createElement('div')); card.className = 'notice'; card.dataset['ui'] = '';
     card.innerHTML = `${o.title ? '<b></b>' : ''}<span class="notice-text"></span><span class="notice-close"></span>`;
     if (o.title) card.querySelector('b')!.textContent = o.title;
     card.querySelector('.notice-text')!.textContent = o.text;

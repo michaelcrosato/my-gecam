@@ -589,6 +589,13 @@ export interface Game {
   readonly challenge: string | null;
   /** Anything worth a line in the test report: g.log('found tape', n). */
   log(...what: unknown[]): void;
+  /**
+   * A sentence with a number or a name in it, where a template is not enough: plural forms and a line for none. `g.ui.goal(g.line({ zero: 'No reels left', one: '{count} reel left',
+   * other: '{count} reels left' }, { count: n }))`. It is plain English and goes wherever a text goes; whoever translates the game gets one line with its forms.
+   */
+  line(text: string | { zero?: string; one: string; other: string }, values?: Record<string, string | number>): string;
+  /** A time of day as text, from minutes since midnight: `g.clock(995)` is '4:35 PM', and on the screen every language shows it its own way. */
+  clock(minutes: number): string;
 }
 /** Generated places. Each part of the world adds its generators here; `gecam help place` lists them all. */
 export interface PlacePart {}
@@ -642,6 +649,17 @@ export interface Pad extends Pick<VirtualSource, 'set' | 'press' | 'vector' | 'c
   flyTo(to: Place, o?: { height?: number; kmh?: number }): boolean;
 }
 
+/** What a translator who has never seen the game has to be told. Nobody translates it by itself: the game stays in English until its owner has it done. */
+export interface Words {
+  /** Some sentences: what the game is and its tone, who talks and how, whether the player is a man or a woman, and every joke with what is funny about it. */
+  brief: string;
+  /** Proper names of people, places and invented things, as they are written. Names made of ordinary words (The Dentist) are translated and stay off the list. */
+  names?: string[];
+  /** A word more about a text that says too little alone: { Strike: 'a button: he hits with the gun in his hand' }. A text the tools could not find gets into the list this way as well. */
+  notes?: Record<string, string>;
+  /** true where the play is the words themselves (a quiz, an anagram): such a game cannot be translated. */
+  wordPlay?: boolean;
+}
 // ------------------------------------------------------------------------------------------------ with others: 52in1.com
 /** What a game says of itself on 52in1.com. Only `about` is asked for; the rest is worked out from the game. */
 export interface HubSpec {
@@ -749,6 +767,8 @@ export interface GameSpec<S> {
   help?: string[];
   /** Who made what, besides the library (whose credits are added by themselves). */
   credits?: string[];
+  /** For whoever translates the game one day: what the texts alone do not say. The texts themselves are found by the tools. */
+  words?: Words;
   /**
    * The four to eight numbers that decide how the game feels, for whoever tries it out: sliders in the dev mode of the pause menu, `--tune patience=0.4` on the command line. Read them as
    * `g.tune.patience` where they are needed: value, least, most, what it is called (26 letters), and the step if it is not to be the usual one.

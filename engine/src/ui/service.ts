@@ -29,7 +29,7 @@ export function report(s: Session): string {
 export function servicePages(h: Hands): Page[] {
   const { session: s, input } = h, { dev } = s, neat = (v: number, step: number): string => v.toFixed(Math.max(0, Math.min(3, (String(step).split('.')[1] ?? '').length))), knobs = dev.knobs, pages: Page[] = [];
   const last = (): MenuItem[] => [
-    sure(input, 'usual', "Back to the game's values", "Back to the game's values? Press again", () => { dev.back(); h.repaint(true); }),
+    sure(input, 'usual', "Back to the game's values", () => { dev.back(); h.repaint(true); }),
     { id: 'copy', label: 'Copy the values', hint: 'What you have changed, with build and seed, for whoever makes the game.', onSelect() { const text = report(s); void (navigator.clipboard?.writeText(text) ?? Promise.reject()).then(() => { this.label = 'Copied'; h.repaint(); }, () => h.show('The values', text)); } },
   ];
   for (let i = 0; i < Math.max(1, knobs.length); i += ROWS) pages.push({ id: i ? `tune${i / ROWS + 1}` : 'tune', name: i ? 'More' : 'Tune', items: [...knobs.slice(i, i + ROWS).map((k): MenuItem => {

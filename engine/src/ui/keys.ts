@@ -1,6 +1,6 @@
 import type { Control } from '../input/prompts.ts';
 import { FACE, type Ink } from './lettering.ts';
-import { DISPLAY, dots, spell } from './rom.ts';
+import { DISPLAY, dots, foreign, spell } from './rom.ts';
 
 /**
  * Buttons as a character generator of the time would have drawn them: a light plate with a dark sign on it, no colours, so that worn tape leaves them readable from across the room. One drawing for all
@@ -60,9 +60,9 @@ const made = new Map<string, Plate>();
 /** The picture of one control, drawn once. */
 export function plate(k: Control, print: Print): Plate {
   const key = JSON.stringify([k.control, k.style, k.label, print]), had = made.get(key); if (had) return had;
-  const { high: h, dot } = print, control = k.control === 'create' && k.style === 'xbox' ? 'view' : k.control, text = letters(k), mark = text.length === 1 && !/[\p{L}\p{N}]/u.test(text), size = dot ? 0 : h * (mark ? 1 : 0.68), stick = /^(?:left|right)Stick(?:\.(\w+))?$/.exec(control), way = (ARROWS[control] ?? (control in WAYS ? control : (stick?.[1] ?? '') in WAYS ? stick![1] : /^mouse movement\.(\w+)$/.exec(control)?.[1] ?? null)) as Way | null, measure = new OffscreenCanvas(4, 4).getContext('2d')!;
-  measure.font = `${size}px ${print.font}`; measure.letterSpacing = `${(print.track ?? 0) * size}px`;
-  const wideText = dot ? spell(DISPLAY, text).length * DISPLAY.w * dot.dx : text ? measure.measureText(text).width - (print.track ?? 0) * size : 0, disced = /^[LR]3$|^fn|^ps$/.test(control) || stick !== null || (k.style === 'xbox' && /^(cross|circle|square|triangle)$/.test(control));
+  const { high: h, dot } = print, control = k.control === 'create' && k.style === 'xbox' ? 'view' : k.control, text = letters(k), type = text !== '' && (!dot || foreign(DISPLAY, text)), mark = text.length === 1 && !/[\p{L}\p{N}]/u.test(text), size = type ? h * (mark ? 1 : 0.68) : 0, stick = /^(?:left|right)Stick(?:\.(\w+))?$/.exec(control), way = (ARROWS[control] ?? (control in WAYS ? control : (stick?.[1] ?? '') in WAYS ? stick![1] : /^mouse movement\.(\w+)$/.exec(control)?.[1] ?? null)) as Way | null, measure = new OffscreenCanvas(4, 4).getContext('2d')!;
+  measure.font = dot ? `700 ${size}px ${FACE.gothic}` : `${size}px ${print.font}`; measure.letterSpacing = `${(print.track ?? 0) * size}px`;
+  const wideText = type ? measure.measureText(text).width - (print.track ?? 0) * size : dot ? spell(DISPLAY, text).length * DISPLAY.w * dot.dx : 0, disced = /^[LR]3$|^fn|^ps$/.test(control) || stick !== null || (k.style === 'xbox' && /^(cross|circle|square|triangle)$/.test(control));
   const both = stick?.[1] === 'y', sides = stick?.[1] === 'x' ? 2 : both || ((stick || /^mouse movement\./.test(control)) && way) ? 1 : control === 'mouse movement' ? 2 : 0, side = sides * h * 0.36, body = text ? (disced ? Math.max(h, wideText + h * 0.3) : Math.max(h * 0.86, wideText + h * 0.36)) : /^(Mouse|mouse|Wheel)/.test(control) ? h * 0.72 + (/^Wheel/.test(control) ? h * 0.52 : 0) : SIGNS[control] ? h * SIGNS[control][0] : h, w = body + side;
   // In dots: one pixel each. Smooth: three to a unit, and the sheet makes less of them.
   const sx = dot ? 1 / dot.dx : FINE, sy = dot ? 1 / dot.dy : FINE, W = Math.max(1, Math.round(w * sx)), H = Math.max(1, Math.round(h * sy)), sheet = new OffscreenCanvas(W, H), c = sheet.getContext('2d', { willReadFrequently: !!dot })!, p: Pen = { c, h };
@@ -72,19 +72,12 @@ export function plate(k: Control, print: Print): Plate {
   else if (/^(Mouse|mouse|Wheel)/.test(control)) { mouse(p, x0, h * 0.72, control); if (/^Wheel/.test(control)) { const up = control === 'WheelUp', x = h * 1; line(p, [x, h * 0.2, x, h * 0.8], h * 0.09, LIGHT); arrow(p, x, up ? h * 0.24 : h * 0.76, h * 0.2, up ? 'up' : 'down', LIGHT); } if (sides === 2) { arrow(p, h * 0.14, h / 2, h * 0.17, 'left', LIGHT); arrow(p, w - h * 0.14, h / 2, h * 0.17, 'right', LIGHT); } else if (sides) arrow(p, way === 'left' ? h * 0.14 : w - h * 0.14, h / 2, h * 0.17, way!, LIGHT); }
   else if (text) { if (disced) round(p, x0, 0, body, h, h / 2); else round(p, x0, h * 0.02, body, h * 0.96, h * 0.17); if (sides === 2) { arrow(p, h * 0.14, h / 2, h * 0.19, 'left', LIGHT); arrow(p, w - h * 0.14, h / 2, h * 0.19, 'right', LIGHT); } else if (both) { arrow(p, w - h * 0.14, h * 0.27, h * 0.17, 'up', LIGHT); arrow(p, w - h * 0.14, h * 0.73, h * 0.17, 'down', LIGHT); } else if (sides) arrow(p, way === 'left' ? h * 0.14 : w - h * 0.14, h / 2, h * 0.19, way!, LIGHT); }
   else if (SIGNS[control]) SIGNS[control][1](p, body); else round(p, 0, 0, w, h, h * 0.17);
+  if (type) { c.font = measure.font; c.letterSpacing = measure.letterSpacing; c.fillStyle = DARK; c.textAlign = 'left'; c.textBaseline = 'alphabetic'; const m = c.measureText(text); c.fillText(text, x0 + (body - wideText) / 2, h / 2 + (mark ? (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2 : size * 0.36)); } // a comma stands in the middle of its key
   if (dot) { // every dot is on or off, and light or dark
     const d = c.getImageData(0, 0, W, H), a = d.data; for (let i = 0; i < a.length; i += 4) { const on = a[i + 3] > 127, light = a[i] > 120; for (let j = 0; j < 3; j++) a[i + j] = light ? 236 : 8; a[i + 3] = on ? 255 : 0; }
-    const t = spell(DISPLAY, text), from = Math.round((x0 + body / 2) * sx - (t.length * DISPLAY.w) / 2) + 1; [...t].forEach((ch, n) => dots(DISPLAY, ch)?.forEach((bits, y) => { for (let x = 0; x < DISPLAY.w; x++) if (bits & (1 << x)) { const i = ((y + Math.round((H - DISPLAY.h) / 2)) * W + from + n * DISPLAY.w + x) * 4; if (i >= 0 && i < a.length) a[i] = a[i + 1] = a[i + 2] = 8; } })); c.putImageData(d, 0, 0);
-  } else if (text) { c.font = measure.font; c.letterSpacing = measure.letterSpacing; c.fillStyle = DARK; c.textAlign = 'left'; c.textBaseline = 'alphabetic'; const m = c.measureText(text); c.fillText(text, x0 + (body - wideText) / 2, h / 2 + (mark ? (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2 : size * 0.36)); } // a comma stands in the middle of its key
+    const t = type ? '' : spell(DISPLAY, text), from = Math.round((x0 + body / 2) * sx - (t.length * DISPLAY.w) / 2) + 1; [...t].forEach((ch, n) => dots(DISPLAY, ch)?.forEach((bits, y) => { for (let x = 0; x < DISPLAY.w; x++) if (bits & (1 << x)) { const i = ((y + Math.round((H - DISPLAY.h) / 2)) * W + from + n * DISPLAY.w + x) * 4; if (i >= 0 && i < a.length) a[i] = a[i + 1] = a[i + 2] = 8; } })); c.putImageData(d, 0, 0);
+  }
   const out = { sheet, w, h }; if (made.size > 200) made.clear(); made.set(key, out); return out;
-}
-/** A word in letters that no character generator of the time had, Japanese or Greek: from a font of the computer, but in the same dots. */
-export function dotted(text: string, dot: { dx: number; dy: number }, high: number, ink: string): Plate {
-  const key = `word ${text} ${dot.dx} ${high} ${ink}`, had = made.get(key); if (had) return had;
-  const H = Math.round(high / dot.dy), k = dot.dy / dot.dx, probe = new OffscreenCanvas(4, 4).getContext('2d')!; probe.font = `700 ${H - 1}px ${FACE.gothic}`; // a dot is higher than wide
-  const W = Math.ceil(probe.measureText(text).width * k) + 2, sheet = new OffscreenCanvas(W, H), c = sheet.getContext('2d', { willReadFrequently: true })!; c.save(); c.scale(k, 1); c.font = probe.font; c.fillStyle = ink || LIGHT; c.fillText(text, 1 / k, H * 0.86); c.restore();
-  const d = c.getImageData(0, 0, W, H); for (let i = 3; i < d.data.length; i += 4) d.data[i] = d.data[i] > 105 ? 255 : 0; c.putImageData(d, 0, 0); c.globalCompositeOperation = 'source-in'; c.fillStyle = ink || LIGHT; c.fillRect(0, 0, W, H);
-  const out = { sheet, w: W * dot.dx, h: high }; if (made.size > 200) made.clear(); made.set(key, out); return out;
 }
 /** Lays it down, its upper left corner at `x`, `y`, on whole samples and even lines like everything a machine writes. `edge`: a dark rim of so many units, or a hard shadow to the lower right. */
 export function paintPlate(c: Ink, p: Plate, x: number, y: number, { edge = 0, shadow = 0, dots: on = false }: { edge?: number; shadow?: number; dots?: boolean } = {}): void {
