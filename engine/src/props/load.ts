@@ -30,7 +30,7 @@ const coming = new WeakMap<object, Promise<ImageBitmap>>();
 export async function pictured(t: Texture): Promise<ImageBitmap> { return coming.get(t.source) ?? (t.image as ImageBitmap); }
 /** Gives a texture its picture. While a game starts nobody waits for that: it comes while the world is being built (`Assets.complete`). */
 async function fill(t: Texture, p: Promise<ImageBitmap>): Promise<void> {
-  coming.set(t.source, p); const there = p.then((im) => { t.image = im; t.needsUpdate = true; coming.delete(t.source); }); if (Assets.hurry) Assets.owe(there); else await there;
+  coming.set(t.source, p); const there = p.then((im) => { t.image = im; t.needsUpdate = true; coming.delete(t.source); }); if (Assets.hurry) { Assets.fresh.push(t); Assets.owe(there); } else await there;
 }
 export async function texture(bytes: Uint8Array<ArrayBuffer>, path: string, o: { srgb?: boolean; tile?: boolean } = {}): Promise<Texture> {
   const t = new Texture();

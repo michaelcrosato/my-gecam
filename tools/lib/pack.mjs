@@ -27,7 +27,8 @@ export function packHtml({ title = 'Game', main, files = {}, lang = 'en', backgr
   if (typeof main !== 'string' || !main) throw new Error('packHtml: main must be the bundled game code as a string (esbuild --bundle --format=esm)');
   if (/^\s*import\s*[\w{*'"]/m.test(main.slice(0, 20000)) && /from\s*['"][^'"]+['"]/.test(main.slice(0, 20000))) throw new Error('packHtml: main still has import statements; bundle it first, one HTML file cannot load modules from beside itself');
   const index = [], parts = []; let at = 0;
-  for (const [name, content] of Object.entries({ 'main.js': main, ...files })) {
+  const lists = Object.entries(files).sort(([a], [b]) => a.startsWith('lib/') - b.startsWith('lib/')); // what says what there is comes before all of it: on a slow line the game can begin with the first things
+  for (const [name, content] of [['main.js', main], ...lists]) {
     const raw = Buffer.isBuffer(content) ? content : Buffer.from(content);
     let stored = raw, how = 0;
     if (!packed.test(name)) { const d = deflateRawSync(raw, { level: 9 }); if (d.length < raw.length * 0.97) { stored = d; how = 1; } }

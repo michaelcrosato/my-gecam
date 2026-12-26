@@ -64,7 +64,7 @@ onmessage=async({data:[n,kit,fn,args]})=>{try{const r=await kits[kit][fn](...arg
 /** Hires helpers, as many as this computer has room for. They come while the page goes on; what is asked for meanwhile waits for them. */
 export function hire(): void {
   if (helpers.length || refused || typeof Worker === 'undefined' || typeof document === 'undefined') return;
-  const many = Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 4) - 2)), text = source();
+  const many = Math.max(1, Math.min(6, (navigator.hardwareConcurrency || 4) >> 1)), text = source(); // other copies of the page may be starting beside this one
   const start = (): Worker => { // a page in a frame without an origin of its own may only read a script that stands in the address itself
     try { return new Worker((url ||= URL.createObjectURL(new Blob([text], { type: 'text/javascript' })))); } catch { return new Worker(`data:text/javascript;charset=utf-8,${encodeURIComponent(text)}`); }
   };

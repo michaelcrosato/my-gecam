@@ -12,6 +12,7 @@ import { abide, drawn } from './presence.ts';
 import { type Cover, Scrub } from './scrub.ts';
 import { type Rule, Sower, STEP, treeIn } from './sow.ts';
 import { chooseStrips, really, type StripKind, wished } from './strips.ts';
+import { known } from '../../core/known.ts';
 import { Terrain } from './terrain.ts';
 import { furnish } from './things.ts';
 import { grow, shadowTree, shapeTree, SPECIES, type Species } from './trees.ts';
@@ -99,7 +100,8 @@ export function wilderness(g: Game, opts: WildernessOptions = {}): Wilderness {
   root.name = 'wilderness';
   g.scene.add(root);
   // Strips: the easiest first, each next one harder and a short flight from the one before.
-  const chosen = list ? wished(land, list.map((s) => s.kind), o.spread, g.sky.wind.heading) : chooseStrips(land, country.strips.length ? country.strips : sitesOf(land), many, o.spread, g.sky.wind.heading, country.round), used = new Set<string>(list?.flatMap((s) => s.name ?? []) ?? []), strips: Strip[] = [];
+  const asked = list?.map((s) => s.kind) ?? many, wind = g.sky.wind.heading, search = () => (list ? wished(land, list.map((s) => s.kind), o.spread, wind) : chooseStrips(land, country.strips.length ? country.strips : sitesOf(land), many, o.spread, wind, country.round));
+  const chosen = o.terrain ? known(['strips', o.terrain, asked, o.spread, wind], search) : search(), used = new Set<string>(list?.flatMap((s) => s.name ?? []) ?? []), strips: Strip[] = [];
   chosen.forEach((s, i) => {
     const a = (s.heading * Math.PI) / 180, grade: Grade = { x: s.at[0], z: s.at[1], dx: Math.sin(a), dz: -Math.cos(a), long: s.length / 2, wide: s.width / 2, y: s.y, rise: s.rise };
     land.grades.push(grade);

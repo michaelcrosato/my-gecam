@@ -1,3 +1,4 @@
+import type { Texture } from 'three/webgpu';
 import { fail, nearest } from './errors.ts';
 import { notices } from './licences.ts';
 
@@ -91,6 +92,8 @@ export class Assets {
    * At any other time a thing is only there when all of it is.
    */
   static hurry = false;
+  /** Textures that came meanwhile, with or without their pictures yet. */
+  static readonly fresh: Texture[] = [];
   private static owed = new Set<Promise<unknown>>();
   /** This still comes, and has to be there before anybody looks. */
   static owe(p: Promise<unknown>): void { Assets.owed.add(p); p.then(() => Assets.owed.delete(p), () => {}); }

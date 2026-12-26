@@ -1,6 +1,6 @@
 import { type Mesh, type Object3D, Quaternion, Scene, Vector3, type WebGPURenderer } from 'three/webgpu';
 import type { CameraModel } from './camera/models.ts';
-import { breathe, dismiss, hire, inSlices } from './core/aside.ts';
+import { atOnce, breathe, dismiss, hire, inSlices, SLICE } from './core/aside.ts';
 import { fail } from './core/errors.ts';
 import { Random } from './core/random.ts';
 import { Scripts } from './core/script.ts';
@@ -14,6 +14,7 @@ import { RayWorld } from './light/rays.ts';
 import { Sky } from './light/sky.ts';
 import { openDevice, openRenderer } from './render/device.ts';
 import { MaterialTable } from './render/materials.ts';
+import './render/quick.ts';
 import { SceneSync } from './render/sync.ts';
 import { View } from './render/view.ts';
 
@@ -138,7 +139,19 @@ export class Engine {
   /** This comes into the world being made. The trees in which rays look for it are begun beside the page's thread. */
   expect(o: Object3D): void { if (this.opening) this.sync.expect(o); }
   /** Work that stops where it likes, as a game's `*build` does at every `yield`: there the page breathes, and the bodies that helpers have in hand come in, for what follows may stand on them. */
-  async piecemeal<T>(next: () => IteratorResult<unknown, T>): Promise<T> { for (;;) { const r = next(); if (r.done) return r.value; await breathe(); await settled('bodies'); } }
+  async piecemeal<T>(next: () => IteratorResult<unknown, T>): Promise<T> {
+    this.stops = true;
+    try { for (;;) { const r = next(); while (this.left.length) await inSlices(this.leftover()); if (r.done) return r.value; await breathe(); await settled('bodies'); } } finally { this.stops = false; this.left.length = 0; }
+  }
+  /**
+   * What a big place still has to do once its maker has everything it gives back. In a build that stops at `yield` this is done in slices, right there; anywhere else at once. If somebody asks
+   * the world for something before that, it is done then (`complete`): so everything happens in the order in which it was written.
+   */
+  afterwards(work: Generator<unknown, void, void>): void { this.left.push(work); if (!this.stops) this.complete(); }
+  /** Whoever adds to the world or looks for something in it finds nothing half done. */
+  complete(): void { if (this.left.length && !this.within) atOnce(this.leftover()); }
+  private left: Generator<unknown, void, void>[] = []; private stops = false; private within = false;
+  private *leftover(): Generator<unknown, void, void> { while (this.left.length) { const w = this.left[0]; for (let done = false; !done;) { this.within = true; try { done = !!w.next().done; } finally { this.within = false; } if (!done) yield; } if (this.left[0] === w) this.left.shift(); } }
   /** For while a world is being made: what has to look at all of it, once its first step is done and before its first picture. */
   soon(fn: () => void): void { this.late.push(fn); }
   private late: (() => void)[] = [];
@@ -150,8 +163,9 @@ export class Engine {
   async first(ready?: Promise<unknown>): Promise<void> {
     ready?.catch(() => {}); await breathe(); this.expect(this.scene); await breathe(); await ready; this.compiling = this.compile(); this.compiling.catch(() => {}); // whoever waits for it hears of it
     if (this.still) this.step(); else {
-      await settled(); this.count();
-      for (const s of this.systems.values()) { if (s.once) { await inSlices(s.once()); this.expect(this.scene); } await settled(); s.step?.(Engine.dt); }
+      let since = performance.now(); const rest = async (): Promise<void> => { if (performance.now() - since > SLICE) await breathe(); since = performance.now(); };
+      await settled(); await rest(); this.count();
+      for (const s of this.systems.values()) { await rest(); if (s.once) { await inSlices(s.once()); this.expect(this.scene); } await settled(); await rest(); s.step?.(Engine.dt); }
       this.pictureDebt += this.view.model.rate / 60;
     }
     for (const f of this.late.splice(0)) f();

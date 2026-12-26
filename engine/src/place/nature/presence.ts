@@ -12,6 +12,9 @@ export function presence(o: Object3D | null): 'seen' | 'hidden' | 'gone' {
 /** The work of a place: `begin` once on the first step of the game, in slices where it stops at a `yield`; `step` and `frame` while it can be seen, `end` when it is over. */
 export interface Work { begin?(): unknown; step?(dt: number): void; frame?(dt: number): void; end(): void }
 
+/** What a place still has to do once its maker has everything it gives back: in slices if the game's build stops for it, else at once (Engine.afterwards). */
+export function afterwards(g: Game, work: Generator<unknown, void, void>): void { const { engine } = g as any; if (engine.afterwards) engine.afterwards(work); else atOnce(work); } // stand-ins of tests know nothing of slices
+
 /**
  * A place lives as long as its object does. Hidden (`object.visible = false`) it rests: nothing rustles, falls or holds anybody. Taken
  * away with `g.world.remove(object)` it gives back what it held, once, and is not reckoned any more.

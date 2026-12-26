@@ -2,7 +2,8 @@ import { MODELS } from '../camera/models.ts';
 import type { GameSpec, Results } from '../contract.ts';
 import { Engine } from '../engine.ts';
 import { createInput, type Input, NAMED, setsOf } from '../input/index.ts';
-import { hire } from './aside.ts';
+import type { Texture } from 'three/webgpu';
+import { hire, inSlices } from './aside.ts';
 import type { AssetSource } from './assets.ts';
 import { Assets } from './assets.ts';
 import { ClipSaver } from '../record/index.ts';
@@ -97,9 +98,14 @@ export class Session {
   private static wanted(spec: GameSpec<any>, source: AssetSource): string[] { return [...Object.keys(source.items).filter((id) => (source as any).preload?.includes(id) ?? true), ...(spec.assets ?? [])]; }
   /** `progress`: how much of it is ready, 0 to 1, and of how many things. */
   async load(progress?: (share: number, of: number) => void): Promise<void> {
-    const t = performance.now(); try { await this.assets.loadAll(Session.wanted(this.spec, this.assets.source), progress); } finally { Assets.hurry = false; } this.took.things = Math.round(performance.now() - t);
+    const t = performance.now(); try { await this.assets.loadAll(Session.wanted(this.spec, this.assets.source), progress); } finally { Assets.hurry = false; } await this.handOver(Assets.fresh.splice(0)); this.took.things = Math.round(performance.now() - t);
   }
 
+  /**
+   * The colours of what a finished game carries go to the card at once: light that bounces wants all of them for the very first picture, and over some hundred pictures the card's own process
+   * takes longer than the page. It can be busy with them while the world is being built. Normals and roughness go when something shows them.
+   */
+  private async handOver(fresh: readonly Texture[]): Promise<void> { if (!(this.assets.source as any).preload) await inSlices((function* (r: any) { for (const t of fresh) if (t.colorSpace === 'srgb' && t.image) { r.initTexture(t); yield; } })(this.engine.renderer)); }
   /** The seed of the next run: the game's own number, or with 'each run' a new one for every try of the player (the first is always 1). */
   private nextSeed(demo: boolean, from: unknown): number { const own = this.spec.seed; if (demo) return (typeof own === 'number' ? own : 1) + this.count; if (from !== null) return this.lastSeed; return typeof own === 'number' ? own : this.fresh + 1; }
   /** Builds the world afresh. `demo` puts the autopilot in charge. */

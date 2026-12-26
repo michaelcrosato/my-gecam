@@ -32,7 +32,7 @@ export class World implements WorldPart {
   constructor(g: Game) { this.g = g; this.bodies = new Tumbling(this); }
 
   add<T extends Object3D>(object: T, opts: Collider & { at?: Place; facing?: Facing } = {}): T {
-    if (!(object as any)?.isObject3D) fail('world.add', 'the first argument is not a three.js object', 'pass a Mesh or Group: g.world.add(new THREE.Mesh(geometry, material)). Library models come from g.props.add(id).');
+    this.g.engine?.complete?.(); if (!(object as any)?.isObject3D) fail('world.add', 'the first argument is not a three.js object', 'pass a Mesh or Group: g.world.add(new THREE.Mesh(geometry, material)). Library models come from g.props.add(id).');
     const v = options('world.add', opts, { solid: ['any', 'mesh'], surface: 'string?', moves: ['boolean', false], at: 'point?', facing: 'number|point?' });
     if (v.at) object.position.copy(this.point(v.at));
     if (v.facing !== undefined) object.rotation.y = (((object as any).isLamp ? 0 : 180) - this.heading(v.facing, object.position)) * (Math.PI / 180); // the +Z side is the front, as in glTF files; a lamp shines along -Z
@@ -98,6 +98,7 @@ export class World implements WorldPart {
   }
 
   private tree(): Bvh2 | undefined {
+    this.g.engine?.complete?.(); // a road whose city still has to be built (Engine.afterwards)
     if (this.dirty) {
       this.dirty = false;
       const box = new Float32Array(this.solids.length * 6);

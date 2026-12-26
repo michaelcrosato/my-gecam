@@ -60,7 +60,7 @@ describe('work beside the page', () => {
   test('trees are what they were, asked for and made here in slices where nobody helps', async () => { assert.equal(crew().helpers, 0); assert.deepEqual(await asked(), BEFORE); assert.equal(crew().jobs, 0); });
   test('trees are what they were, made by helpers out of the text of the page', async () => {
     Helper.how = 'well'; const early = asked(); hire(); // the first ones are asked for before anybody was hired
-    assert.ok(crew().helpers >= 1 && crew().helpers <= 4, `${crew().helpers} helpers`); assert.deepEqual(await early, BEFORE); assert.deepEqual(await asked(), BEFORE); assert.ok(Helper.jobs >= 10, `${Helper.jobs} jobs went to them`);
+    assert.ok(crew().helpers >= 1 && crew().helpers <= 6, `${crew().helpers} helpers`); assert.deepEqual(await early, BEFORE); assert.deepEqual(await asked(), BEFORE); assert.ok(Helper.jobs >= 10, `${Helper.jobs} jobs went to them`);
     // What lies ready is taken, not made again; other corners make it worthless.
     const g = new THREE.BoxGeometry(2, 2, 2); askBody(g); await settled(); assert.equal(takeBody(g).nodeCount > 0, true); askRays(g, flagsOf(mats)); g.attributes.position.setX(0, 5); g.attributes.position.needsUpdate = true; const now = takeRays(g, flagsOf(mats), false); assert.equal(now.bounds[3], 5, 'the corner that was moved after it had been asked for'); await settled();
     dismiss(); assert.equal(crew().helpers, 0);
@@ -76,6 +76,27 @@ describe('work beside the page', () => {
     let turns = 0; const other = setInterval(() => turns++, 1), said = await inSlices(work()); clearInterval(other); assert.equal(said, 'done'); assert.deepEqual(list, [0, 1, 2, 3, 4, 5]); assert.ok(turns >= 2, `${turns} turns for others`); list.length = 0; assert.equal(atOnce(work()), 'done'); assert.equal(list.length, 6);
     await breathe(); const far = aside('sums', () => ({ add: (a: number, b: number) => a + b, fail: () => { throw new Error('on purpose'); } })); assert.equal(await far('add', 1, () => [[2, 3]]).result, 5); await assert.rejects(far('fail', 1, () => [[]]).result, /on purpose/);
     const off = far('add', 1, () => [[1, 1]]); off.cancel(); await assert.rejects(off.result, /called off/); assert.equal(crew().jobs, 0);
+  });
+});
+
+describe('what is worked out sooner', () => {
+  test('landing strips are where they were, in a country that is surveyed as it was', async () => {
+    (globalThis as any).ImageData ??= class { data: Uint8ClampedArray; width: number; height: number; constructor(d: Uint8ClampedArray, w: number, h: number) { this.data = d; this.width = w; this.height = h; } };
+    const { Land, madeUp } = await import('../engine/src/place/nature/land.ts'), { chooseStrips, wished } = await import('../engine/src/place/nature/strips.ts'), { sitesOf } = await import('../engine/src/place/nature/wilderness.ts'), md5 = (x: unknown) => createHash('md5').update(ArrayBuffer.isView(x) ? bytes(x) : JSON.stringify(x)).digest('hex').slice(0, 12), land = new Land(madeUp(3, 16384, 512));
+    // From the engine before it left out what could not win.
+    assert.deepEqual([md5(land.data), md5([land.min, land.max, land.floor]), md5(wished(land, ['airfield', 'gravel_bar', 'ledge'], 1, 60)), md5(chooseStrips(land, sitesOf(land), 3, 1, 200))], ['4796935fd887', '79e344514246', '6e59f1bd0622', 'c295ad4f60cd']);
+  });
+  test('balls round shapes and the ways their corners face are three.js\' own, to the last bit', async () => {
+    const P = THREE.BufferGeometry.prototype, ball = P.computeBoundingSphere, ways = P.computeVertexNormals; await import('../engine/src/render/quick.ts'); assert.notEqual(P.computeBoundingSphere, ball);
+    let s = 11; const r = () => { s = (Math.imul(s, 48271) >>> 0) % 2147483647; return s / 2147483647; };
+    for (let k = 0; k < 60; k++) {
+      const n = 3 + Math.floor(r() * 300), p = new Float32Array(n * 3).map(() => (r() - 0.5) * 10 ** (r() * 5)), [a, b] = [0, 1].map(() => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p.slice(), 3)); if (k % 4) g.setIndex(Array.from({ length: 3 * (1 + ((k * 7) % 90)) }, (_, i) => (i * 7919 + k) % n)); return g; });
+      a.computeBoundingSphere(); ball.call(b); assert.equal(a.boundingSphere!.radius, b.boundingSphere!.radius); assert.ok(a.boundingSphere!.center.equals(b.boundingSphere!.center)); a.computeVertexNormals(); ways.call(b); assert.deepEqual(a.attributes.normal.array, b.attributes.normal.array);
+    }
+  });
+  test('an answer the packer has put into the file is the one that would be worked out', async () => {
+    const { known, learn, learned } = await import('../engine/src/core/known.ts'); let times = 0; const work = () => { times++; return { at: [0.1 + 0.2, -7e-12], name: 'x' }; }, first = known(['q', 1.5], work), again = known(['q', 1.5], work); assert.equal(times, 1); assert.deepEqual(first, again); assert.notEqual(first, again, 'nobody shares his answer with somebody who may change it'); assert.equal(first.at[0], 0.1 + 0.2);
+    const file = JSON.parse(JSON.stringify(learned())); known(['q', 2], work); assert.equal(times, 2); learn({ '["q",3]': file['["q",1.5]'] }); assert.deepEqual(known(['q', 3], work), first); assert.equal(times, 2);
   });
 });
 

@@ -47,7 +47,7 @@ export function loadingScreen({ title, style = 'tape', text, stages, id, build =
   const word = (t) => romSVG(t.toUpperCase(), { edge: '#000' });
   return {
     css: CSS,
-    html: `<div id="gc-load" class="gc-screen" data-dress="${DRESS[style] ? style : 'tape'}" role="status"><div class="gc-word">${word(TEXT.loading)}</div><p class="gc-name">${esc(title)}</p><div class="gc-line"><p class="gc-stage"><span>1/${stages.length} ${esc(text.tape)}</span><i></i></p><div class="gc-bar"><b></b></div><p class="gc-long">${esc(text.long)}</p></div></div>`,
+    html: `<div id="gc-load" class="gc-screen" data-dress="${DRESS[style] ? style : 'tape'}" role="status"><div class="gc-word">${word(TEXT.loading)}</div><p class="gc-name">${esc(title)}</p><div class="gc-line"><p class="gc-stage"><span>1/${stages.length} ${esc(text.tape)}</span><i aria-hidden="true"></i></p><div class="gc-bar"><b></b></div><p class="gc-long">${esc(text.long)}</p></div></div>`,
     config: { stages, id, build, title, drawn: [TEXT.loading, TEXT.error, word(TEXT.error)] },
   };
 }
@@ -71,7 +71,7 @@ export function screen({ stages, id, build, title, drawn: [loading, error, error
   const track = (host, list, sure) => {
     const bar = host.querySelector('.gc-bar b'), say = host.querySelector('.gc-stage span'), count = host.querySelector('.gc-stage i'), all = list.reduce((s, [, ms]) => s + ms, 0), took = {}, plan = {};
     let at = 0; list.forEach(([k, ms], n) => { plan[k] = { n: n + 1, from: at / all, to: (at + ms) / all, ms }; at += ms; });
-    let now = null, since = performance.now(), run = null, legs = [[0, 0]], pace = 1, last = 0;
+    let now = null, since = performance.now(), run = null, legs = [[0, 0]], pace = 1, last = 0, reading = false, held = null;
     // Where the bar is, by the clock: while the page was busy its own idea of the animation stood still, but what one saw did not. From there it goes on, and never back.
     const here = () => { const t = performance.now(), n = legs.findIndex(([s]) => s > t); if (n < 0) return legs.at(-1)[1]; if (!n) return legs[0][1]; const [a, x] = legs[n - 1], [b, y] = legs[n]; return x + ((y - x) * (t - a)) / (b - a); };
     const move = (points, ms) => { const x = here(), t = performance.now(), to = points.map(([y, o]) => [Math.max(x, y), o]); legs = [[t, x], ...to.map(([y, o]) => [t + o * ms, y])]; run?.cancel(); run = bar.animate([{ transform: `scaleX(${x})` }, ...to.map(([y, offset]) => ({ transform: `scaleX(${y})`, offset }))], { duration: ms, fill: 'forwards' }); };
@@ -81,6 +81,7 @@ export function screen({ stages, id, build, title, drawn: [loading, error, error
      * Wait for the answer before long work: by then the words stand on the screen, and the bar moves without us.
      */
     const stage = async (k, n, whole, unit = 'of') => {
+      if (k === 'tape') { reading = n < whole; if (!reading && held) { const h = held; held = null; await stage(k, n, whole, unit); return stage(...h); } } else if (reading) { held = [k, n, whole, unit]; return; } // on a slow line things are unpacked while the page is still coming in: that is what one waits for
       const p = plan[k]; if (!p || (now && plan[now].n > p.n)) return; const t = performance.now();
       if (now !== k) {
         if (now) took[now] = Math.round(t - since); if (!sure && took.things && now === 'things') pace = clamp(took.things / plan.things.ms, 0.5, 12); // a slower machine than the one that packed the game
@@ -116,7 +117,7 @@ export function screen({ stages, id, build, title, drawn: [loading, error, error
     done() { if (dead || !start) return; times = start.end(); start = null; try { localStorage.setItem(key, JSON.stringify({ v: 2, ...times })); } catch { /* then the packer's times will do again */ } box.classList.add('gone'); setTimeout(() => { if (!dead) box.remove(); }, 350); },
     /** A restart: words and bar appear below whatever `host` shows, once it has taken longer than one likes to wait. */
     again(host) {
-      again?.end(); const line = document.createElement('div'); line.className = 'gc-line late'; line.innerHTML = '<p class="gc-stage"><span></span><i></i></p><div class="gc-bar"><b></b></div>'; host.append(line);
+      again?.end(); const line = document.createElement('div'); line.className = 'gc-line late'; line.innerHTML = '<p class="gc-stage"><span></span><i aria-hidden="true"></i></p><div class="gc-bar"><b></b></div>'; host.append(line);
       again = track(line, known({ ...times }).filter(([k]) => k !== 'tape' && k !== 'things'), true); return () => { times = { ...times, ...again?.end() }; again = null; };
     },
     get dead() { return dead; },

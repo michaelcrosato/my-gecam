@@ -1,6 +1,7 @@
 import type { GameSpec } from './contract.ts';
 import type { AssetSource, LibraryItem } from './core/assets.ts';
 import { Session } from './core/session.ts';
+import { learn, learned } from './core/known.ts';
 import { pageScreen } from './core/loading.ts';
 import { CardGone, report } from './core/report.ts';
 import { NoWebGpu } from './render/device.ts';
@@ -42,6 +43,7 @@ async function source(tools?: { library: string; preload: string[] }): Promise<A
   // Freed once read, unless several things share the file.
   const users = new Map<string, number>(); for (const it of Object.values(items)) for (const f of Object.values(it.files)) users.set(f, (users.get(f) ?? 0) + 1);
   const left = gcPack.names.includes('left.json') ? (JSON.parse(new TextDecoder().decode(await gcPack.bytes('left.json'))) as string[]) : [];
+  if (gcPack.names.includes('known.json')) learn(JSON.parse(new TextDecoder().decode(await gcPack.bytes('known.json'))) as Record<string, string>);
   return { items, left, bytes: (p) => ((users.get(p) ?? 0) > 1 ? gcPack.bytes('lib/' + p, true) : gcPack.bytes('lib/' + p)) };
 }
 
@@ -61,6 +63,8 @@ function hook(s: Session): void {
   (globalThis as any).gecam = {
     session: s,
     load: () => s.load(),
+    /** What long searches have found (core/known.ts): goes into the finished page. */
+    known: () => learned(),
     /** For the loading screen of the finished page: the game's name, how long each stage of the last start took, and the style that dresses it. */
     start: () => ({ title: s.spec.title, took: s.took, style: s.spec.style ?? styleFor(s.spec) }),
     // No seed arrives as null from outside: it must mean the same run in every tool.
