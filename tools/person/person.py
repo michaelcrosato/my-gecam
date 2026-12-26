@@ -198,7 +198,7 @@ def soften(s, p, steps=1450, many=MANY):
     """the finest level: blobs on the surface, sharpened against every photograph  ->  numbers of each blob, standing as photographed"""
     import torch
     torch.set_num_threads(THREADS)
-    from blobs import HAIR, MOUTH, Atlas, Blobs, Target, in_motion, scatter, sharpen
+    from blobs import FACE, HAIR, MOUTH, Atlas, Blobs, Target, in_motion, scatter, sharpen
     a = Atlas(s, p)
     say('   parts: ' + ', '.join(f'{n} {(a.part == k).mean():.0%}' for k, n in enumerate(('clothes', 'face', 'hair', 'mouth', 'lid', 'hand', 'skin', 'shoes')) if (a.part == k).any()))
     tri = s.place[s.I]
@@ -212,17 +212,24 @@ def soften(s, p, steps=1450, many=MANY):
     dense, tear = (a.dense[t] * w).sum(1), (a.tear[t] * w).sum(1)
     size = gap * np.sqrt(dense) * 0.62
     most = np.log(np.maximum((a.largest[t] * w).sum(1), 1.05 * gap * 0.62) / size)  # never so small that the skin has holes
-    B = Blobs(x, N, size, color, low=np.minimum(-1.6 + 1.3 * np.clip((tear - 1.15) / 0.5, 0, 1), most - 0.3), high=np.minimum(most, 1.0))
     targets = []
     for v, W in zip(p.views, p.W):
         hit = v.face >= 0
         weight = np.zeros(v.face.shape, np.float32)
         weight[hit] = (W[tri[v.face[hit]]] * v.bary[hit]).sum(1)
         targets.append(Target(v.c, v.on, weight * (1 - v.lost), np.maximum(v.cover, v.lost), own=None if v.only is None else torch.from_numpy(v.only[f].astype(np.float32))))
-    B.both[:] = torch.from_numpy(a.part[t[np.arange(len(t)), w.argmax(1)]] == HAIR)
+    of = a.part[t[np.arange(len(t)), w.argmax(1)]]
     poses = in_motion(s, a, p, f, w)
     say(f'   {len(f)} blobs, {np.percentile(gap, 5) * 1000:.1f} to {np.percentile(gap, 95) * 1000:.1f} mm apart, against {len(targets)} photographs and {len(poses)} pictures in motion')
-    sharpen(B, targets + poses, steps, say)
+    for seed in (3, 4):
+        B = Blobs(x, N, size, color, low=np.minimum(-1.6 + 1.3 * np.clip((tear - 1.15) / 0.5, 0, 1), most - 0.3), high=np.minimum(most, 1.0))
+        B.both[:] = torch.from_numpy(of == HAIR)
+        sharpen(B, targets + poses, steps, say, seed=seed)
+        with torch.no_grad():
+            thin = thinned(x[of == FACE], x, B()[0].numpy())
+        if thin < 0.04:
+            break
+        say(f'   {thin:.0%} of the dense places of the face have lost their blobs' + (': once more' if seed == 3 else ' again: look at the mouth'))
     with torch.no_grad():
         x, S, alpha, color = (v.numpy().astype(np.float64) for v in B())
     born = B.born.numpy()
@@ -233,6 +240,14 @@ def soften(s, p, steps=1450, many=MANY):
     out = dict(x=x, S=S, alpha=alpha, color=color, normal=look, rough=rough, W=W, part=part)
     more = [out, *mouth(s, p, a, inside), *lids(s, p, a)]
     return {k: np.concatenate([m[k] for m in more]) for k in out}, a
+
+
+def thinned(places, before, after, reach=0.007):
+    """Once in some thirty people the blobs round the lips were gone after the sharpening, for a reason I have not found; the same start came out whole the next time.
+    ->  the share of closely covered places that have kept less than a third of what lay round them (5 % then; 0 to 2 % in everybody else)"""
+    was, now = (cKDTree(q).query_ball_point(places, reach, return_length=True) for q in (before, after))
+    dense = was >= 6
+    return float((now[dense] < 0.35 * was[dense]).sum() / max(dense.sum(), 1500))  # dark glasses and a chin strap leave few such places
 
 
 def discs(x, n, size, color, W, part, rough, alpha=0.95):
@@ -594,6 +609,7 @@ def make(what, **flags):
     s = Surface(unpack(w['base'], work), stand())
     p = paint_all(s, work, adults.said(who, w['age'], w['note']), dressed)
     (work / 'painted.pkl').write_bytes(pickle.dumps((s, p), protocol=5))
+    s, p = pickle.loads((work / 'painted.pkl').read_bytes())  # on from what was kept, so that `blobs` later on starts from the very same
     d = {**s.body.data, 'age': w['age'], **({} if dressed else {'wear': 'civil'})}
     size, n = finish(id, s, p, {'id': id})
     (HOME / 'out' / id / 'entry.json').write_text(json.dumps({id: {'kind': 'person', 'about': w['about'], 'tags': w['tags'], 'files': {'blobs': f'people/{id}.blobs'}, 'bytes': size, 'data': d, 'licence': 'MIT', 'author': 'gecam; body: Microsoft Rocketbox',

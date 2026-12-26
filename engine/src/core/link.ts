@@ -78,13 +78,18 @@ export class Things {
   /** Somebody who wants to hear of whatever is made from now on, and taken away. */
   onMade: ((kind: Kind, n: number, thing: any, how: unknown) => void) | null = null;
   onGone: ((kind: Kind, n: number, thing: any) => void) | null = null;
+  /** And of a mesh or a model that was taken out of the world and is put into it again, with its old number. */
+  onBack: ((kind: Kind, n: number, thing: any, how: unknown) => void) | null = null;
+  /** Those that are not in the world at the moment, by their word. */
+  readonly away = new Map<string, object>();
   private of_(kind: Kind) { let k = this.kinds.get(kind); if (!k) this.kinds.set(kind, (k = { all: new Map(), next: 1, own: -1, due: [] })); return k; }
   /** `how`: what it was made from, for whoever has to make it in turn. */
   add(kind: Kind, thing: object, how?: unknown): void {
-    if (this.silent || this.numbers.get(thing)?.kind === kind) return; const k = this.of_(kind), due = k.due.shift(), n = due ?? (this.told ? k.own-- : k.next++); if (due !== undefined) k.next = Math.max(k.next, n + 1);
+    const was = this.numbers.get(thing); if (this.silent || (was && this.kinds.get(was.kind)?.all.get(was.n) === thing)) return;
+    if (was && (was.kind === 'mesh' || was.kind === 'prop')) { this.of_(was.kind).all.set(was.n, thing); this.away.delete(LETTER[was.kind] + was.n); if (was.n > 0) this.onBack?.(was.kind, was.n, thing, how); return; } if (was?.kind === kind) return; const k = this.of_(kind), due = k.due.shift(), n = due ?? (this.told ? k.own-- : k.next++); if (due !== undefined) k.next = Math.max(k.next, n + 1);
     k.all.set(n, thing); this.numbers.set(thing, { kind, n }); if (n > 0) this.onMade?.(kind, n, thing, how);
   }
-  gone(thing: object): void { const x = this.numbers.get(thing), k = x && this.kinds.get(x.kind); if (!x || k?.all.get(x.n) !== thing) return; k.all.delete(x.n); if (x.n > 0) this.onGone?.(x.kind, x.n, thing); }
+  gone(thing: object): void { const x = this.numbers.get(thing), k = x && this.kinds.get(x.kind); if (!x || k?.all.get(x.n) !== thing) return; k.all.delete(x.n); if (x.kind === 'mesh' || x.kind === 'prop') this.away.set(LETTER[x.kind] + x.n, thing); if (x.n > 0) this.onGone?.(x.kind, x.n, thing); }
   /** The next things of this kind that are made have these numbers. */
   expect(kind: Kind, ...n: number[]): void { this.of_(kind).due = n; }
   /** Its number, 0 for what has none. */
@@ -113,13 +118,20 @@ export const goneFrom = (g: Game, thing: object): void => thingsOf(g)?.gone(thin
 export function diceFor(g: Game, name: string): Random { const r = g.rng.fork(name), t = thingsOf(g); if (t && t.dice !== null) { r.dice = t.dice; t.dice = null; } return r; }
 export function unnumbered<T>(g: Game, fn: () => T): T { const t = thingsOf(g); if (!t) return fn(); t.silent++; try { return fn(); } finally { t.silent--; } }
 
+/** A number out of what somebody else's page has said: one that is some, between these two; else `or`. */
+export const within = (x: unknown, low: number, high: number, or: number): number => (typeof x === 'number' && Number.isFinite(x) ? Math.max(low, Math.min(high, x)) : or);
+export const whole = (x: unknown, low: number, high: number): number => Math.round(within(x, low, high, low));
+
 /**
  * Things that happen one after another, dents, slams of a door, guns that were handed out, as a fact: how many there were, and the last few. Whoever learns it catches up with those he has not had.
  */
 export class Tally<T> {
   private n = 0;
   private last: T[] = [];
-  add(x: T): void { this.n++; this.last.push(x); if (this.last.length > 4) this.last.shift(); }
+  /** So many are told at once. */
+  private readonly most: number;
+  constructor(most = 4) { this.most = most; }
+  add(x: T): void { this.n++; this.last.push(x); if (this.last.length > this.most) this.last.shift(); }
   facts(): [number, T[]] { return [this.n, [...this.last]]; }
   /** What is new in these facts. After that this tally says the same as the other one. */
   learn([n, last]: [number, T[]]): T[] { const fresh = Math.max(0, Math.min(last.length, n - this.n)); this.n = n; this.last = [...last]; return fresh ? last.slice(-fresh) : []; }
@@ -133,16 +145,22 @@ export function putAt(o: Object3D, n: readonly number[]): void { o.position.set(
 /** What things are made of, by number. */
 export const SURFACES: readonly Surface[] = ['asphalt', 'concrete', 'gravel', 'dirt', 'grass', 'leaves', 'mud', 'sand', 'snow', 'ice', 'wood', 'carpet', 'tile', 'metal', 'water', 'glass', 'cloth', 'flesh'];
 const V = (n: readonly number[], i: number): Vector3 => new Vector3(n[i], n[i + 1], n[i + 2]);
+/** What this needs of somebody's weapons (action/weapons.ts), which this file must not load. */
+const armsOf = (run: GameRun): { claimed(him: unknown, damage: number, from: Vector3, at: Vector3): void; credible(damage: number, from: Vector3, at: Vector3, player: boolean): number; meets(from: Vector3, at: Vector3): boolean; throws(): boolean } => run.weapons as never;
 /** Metres further than his arm reaches: he was somewhere else when he pressed the button. */
 const LATE = 1.5;
-/** Does what somebody on another copy has asked for, if it can be so. True when it was done. */
+/**
+ * Does what somebody on another copy has asked for, if it can be so. True when it was done. His page may be anybody's and say anything: he must live and be in the game, near enough to what he uses, have been
+ * given what he shoots with and have fired it, and there must be a way for the bullet.
+ */
 export function grant(run: GameRun, what: Wish, who: number, ...n: number[]): boolean {
   const seat = run.seats[who - 1], p = seat && (run.players[who - 1] as Player); if (!p || seat!.out !== null || seat!.gone || run.over) return false;
   if (what === 'use') return run.as(seat!, () => p.usesThing(n[0]!, LATE));
   if (what === 'leave') return run.as(seat!, () => p.leaves());
-  if (what === 'hurt') { if (!(n[0]! > 0)) return false; run.as(seat!, () => p.hurt(n[0]!)); return true; }
-  if (what === 'bump') { const c = p.vehicle as { bumped?(speed: number, surface: Surface, car: unknown): void } | null; if (!c?.bumped || !(n[0]! > 0)) return false; c.bumped(Math.min(n[0]!, 120), SURFACES[n[1]!] ?? 'metal', run.things?.get('vehicle', n[2]!) ?? null); return true; }
-  if (what === 'throw') { const from = V(n, 0), v = V(n, 3); if (!(from.distanceTo(p.head) < 4 && v.length() < 30)) return false; tells(run, 'throw', p.n, from, v); run.as(seat!, () => (run.weapons as unknown as { thrown(from: Vector3, v: Vector3): void }).thrown(from, v)); return true; }
+  if (what === 'hurt') { if (!(n[0]! > 0)) return false; run.as(seat!, () => p.hurt(Math.min(n[0]!, 1000))); return true; }
+  if (what === 'bump') { const c = p.vehicle as { bumped?(speed: number, surface: Surface, car: unknown): void } | null; if (!c?.bumped || !(n[0]! > 0)) return false; const other = run.things?.get<{ position: Vector3 }>('vehicle', n[2]!) ?? null; c.bumped(Math.min(n[0]!, 120), SURFACES[n[1]!] ?? 'metal', other && other.position.distanceTo(p.position) < 25 ? other : null); return true; }
+  if (what === 'throw') { const from = V(n, 0), v = V(n, 3); if (!p.alive || !(from.distanceTo(p.head) < 4 && v.length() < 30) || !run.as(seat!, () => armsOf(run).throws())) return false; tells(run, 'throw', p.n, from, v); run.as(seat!, () => (run.weapons as unknown as { thrown(from: Vector3, v: Vector3): void }).thrown(from, v)); return true; }
+  if (n[0] === 3) return run.as(seat!, () => armsOf(run).meets(V(n, 3), V(n, 6)));
   const him = n[0] === 1 ? (run.players[n[1]! - 1] as Player | undefined) : run.things?.get(n[0] === 2 ? 'vehicle' : 'person', n[1]!); if (!him || him === p || ('alive' in him && !him.alive)) return false;
-  return run.as(seat!, () => { (run.weapons as unknown as { claimed(him: unknown, damage: number, from: Vector3, at: Vector3): void }).claimed(him, Math.min(n[2]!, 400), V(n, 3), V(n, 6)); return true; });
+  return run.as(seat!, () => { const damage = armsOf(run).credible(n[2]!, V(n, 3), V(n, 6), n[0] === 1); if (damage > 0) armsOf(run).claimed(him, damage, V(n, 3), V(n, 6)); return damage > 0; });
 }

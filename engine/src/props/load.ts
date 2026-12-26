@@ -43,35 +43,44 @@ export async function pictured(t: Texture): Promise<ImageBitmap> { const a = com
 async function fill(t: Texture, a: Asked<ImageBitmap>): Promise<void> {
   coming.set(t.source, a); const there = a.result.then((im) => { t.image = im; t.needsUpdate = true; coming.delete(t.source); }); if (Assets.hurry) Assets.owe(there, t.source); else await there;
 }
-export async function texture(bytes: Uint8Array<ArrayBuffer>, path: string, o: { srgb?: boolean; tile?: boolean; cut?: boolean } = {}): Promise<Texture> {
+/** One picture of a thing. `of`: the thing's id, for what is said if the browser cannot read it: with a picture of one's own that happens easily, and nobody else could tell which one it is. */
+export async function texture(bytes: Uint8Array<ArrayBuffer>, path: string, o: { srgb?: boolean; tile?: boolean; cut?: boolean; of?: string } = {}): Promise<Texture> {
   const t = new Texture();
   t.flipY = false;
   t.wrapS = t.wrapT = o.tile ? RepeatWrapping : ClampToEdgeWrapping;
   t.anisotropy = 8;
   if (o.srgb) t.colorSpace = SRGBColorSpace;
   t.userData.keep = true;
-  await fill(t, (o.cut ? cutOut : unpack)(bytes, mime(path)));
+  const { hurry } = Assets, a = (o.cut ? cutOut : unpack)(bytes, mime(path));
+  await fill(t, { ...a, result: a.result.catch((e) => { const why = new Error(`the browser cannot read its picture ${path.split('/').pop()} (${e?.message ?? e})\n  Fix: save it once more as PNG, JPEG, WebP or AVIF, and look at it in a browser.`); throw hurry && o.of ? Assets.failed(o.of, why) : why; }) }); // if somebody waits for it he adds the name himself
   return t;
 }
 
 /**
  * Reads models. three.js gives every picture in them an address and fetches it from there, which for the hundreds of a game takes the page's thread longer than all the rest: here
- * they are unpacked from where they lie, and a texture does not wait for its picture. Only cut-outs do, if `count`: how much light they stop is counted in it.
+ * they are unpacked from where they lie, and a texture does not wait for its picture. Only cut-outs do, if `count`: how much light they stop is counted in it. A picture that cannot be
+ * read does not keep the game from starting: the material does without, and the console says in which thing (the path that is given to `parse`).
  */
 export function reader(count = false): GLTFLoader {
   return new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).register((parser: any) => {
-    const { materials = [], textures = [] } = parser.json, usual = parser.loadImageSource.bind(parser), cut = new Set(!count ? [] : materials.filter((m: any) => (m.alphaMode ?? 'OPAQUE') !== 'OPAQUE').map((m: any) => { const t = textures[m.pbrMetallicRoughness?.baseColorTexture?.index]; return t?.extensions?.EXT_texture_avif?.source ?? t?.extensions?.EXT_texture_webp?.source ?? t?.source; }));
-    parser.loadImageSource = (source: number) => usual(source, { isKTX2Loader: true, parse: (bytes: ArrayBuffer, done: (t: Texture) => void, failed: (e: unknown) => void) => { // the one way on which it hands over bytes
-      const t = new Texture(), p = (cut.has(source) ? cutOut : unpack)(bytes, parser.json.images[source].mimeType); fill(t, p).then(() => (cut.has(source) ? p.result : null)).then(() => done(t), failed);
+    const { materials = [], textures = [], images = [] } = parser.json, usual = parser.loadImageSource.bind(parser), source = (i?: number) => { const t = textures[i!]; return t?.extensions?.EXT_texture_avif?.source ?? t?.extensions?.EXT_texture_webp?.source ?? t?.source; };
+    const cut = new Set(!count ? [] : materials.filter((m: any) => (m.alphaMode ?? 'OPAQUE') !== 'OPAQUE').map((m: any) => source(m.pbrMetallicRoughness?.baseColorTexture?.index)));
+    /** What stands in for one that cannot be read: an even surface, no glow of its own, and else what the material says itself. */
+    const none = (n: number): string => { const is = (of: (m: any) => { index: number } | undefined): boolean => materials.some((m: any) => source(of(m)?.index) === n); return is((m) => m.normalTexture) ? '#8080ff' : is((m) => m.emissiveTexture) && !is((m) => m.pbrMetallicRoughness?.baseColorTexture) ? '#000' : '#fff'; };
+    parser.loadImageSource = (n: number) => usual(n, { isKTX2Loader: true, parse: (bytes: ArrayBuffer, done: (t: Texture) => void, failed: (e: unknown) => void) => { // the one way on which it hands over bytes
+      const t = new Texture(), a = (cut.has(n) ? cutOut : unpack)(bytes, images[n].mimeType), p = { ...a, result: a.result.catch((e) => { console.warn(`"${parser.options.path || 'a model'}" does without one of its pictures (${images[n].name || `number ${n + 1} of ${images.length}`}): the browser cannot read it (${e?.message ?? e}).`); return plain(none(n)); }) };
+      fill(t, p).then(() => (cut.has(n) ? p.result : null)).then(() => done(t), failed);
     } });
     return { name: 'gecam_pictures' };
   });
 }
+/** One point of one colour, instead of a picture that cannot be read. */
+const plain = (colour: string): ImageBitmap => { const c = new OffscreenCanvas(1, 1), g = c.getContext('2d')!; g.fillStyle = colour; g.fillRect(0, 0, 1, 1); return c.transferToImageBitmap(); };
 const readers: GLTFLoader[] = [];
-/** GLB bytes to a three.js group, with materials prepared for traced light. `covers`: what its cut-outs cover, if somebody has counted it already. */
-export async function glb(bytes: Uint8Array<ArrayBuffer>, covers?: readonly number[]): Promise<Group> {
+/** GLB bytes to a three.js group, with materials prepared for traced light. `covers`: what its cut-outs cover, if somebody has counted it already. `id`: whose they are. */
+export async function glb(bytes: Uint8Array<ArrayBuffer>, covers?: readonly number[], id = ''): Promise<Group> {
   await MeshoptDecoder.ready;
-  const r = await (readers[+!covers] ??= reader(!covers)).parseAsync(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer, '');
+  const r = await (readers[+!covers] ??= reader(!covers)).parseAsync(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer, id);
   r.scene.traverse((o) => { const m = o as Mesh; if (m.isMesh) { m.geometry.userData.keep = true; for (const x of Array.isArray(m.material) ? m.material : [m.material]) prepare(x, m.geometry); } });
   if (covers) cutOuts(r.scene).forEach((m, i) => { m.userData.cover = covers[i]; });
   return r.scene as unknown as Group;
@@ -97,13 +106,13 @@ function keep(m: Material): void { m.userData.keep = true; for (const k in m) { 
 export function registerLoaders(): void {
   // data.surfaces: { materialName or '*': Surface } says how its materials treat light (lampshade, curtain, mirror, ...).
   Assets.loader('model', async (item, get): Promise<Prefab> => {
-    const scene = await glb(await get('model'), item.covers), special = item.data?.surfaces as Record<string, object> | undefined;
+    const scene = await glb(await get('model'), item.covers, item.id), special = item.data?.surfaces as Record<string, object> | undefined;
     if (item.met) Assets.shapes(scene).forEach((g, i) => { if (item.met![i] === '1') askBody(g); }); // the first world stands bodies on them as soon as it has them
     if (special) scene.traverse((o) => { const m = o as Mesh; if (m.isMesh) for (const x of Array.isArray(m.material) ? m.material : [m.material]) { const s = special[x.name] ?? special['*']; if (s) x.userData.surface = { ...x.userData.surface, ...s }; } });
     const cut = cutOuts(scene); return { item, scene, size: item.data?.size ?? [1, 1, 1], ground: item.data?.surface, covers: cut.length ? cut.map((m) => m.userData.cover) : undefined };
   });
   Assets.loader('material', async (item, get): Promise<Tile> => {
-    const f = item.files, [color, normal, orm] = await Promise.all((['color', 'normal', 'orm'] as const).map(async (k) => (f[k] ? texture(await get(k), f[k], { srgb: k === 'color', tile: true, cut: k === 'color' && !!item.data?.cut && !item.covers }) : null)));
+    const f = item.files, [color, normal, orm] = await Promise.all((['color', 'normal', 'orm'] as const).map(async (k) => (f[k] ? texture(await get(k), f[k], { of: item.id, srgb: k === 'color', tile: true, cut: k === 'color' && !!item.data?.cut && !item.covers }) : null)));
     const m = new MeshStandardMaterial({ map: color, normalMap: normal, roughnessMap: orm, metalnessMap: item.data?.metal ? orm : null, roughness: orm ? 1 : item.data?.rough ?? 0.85, metalness: item.data?.metal ? 1 : 0, color: new Color(item.data?.tint ?? 0xffffff) });
     if (item.data?.normalScale) m.normalScale.setScalar(item.data.normalScale);
     m.userData.ground = item.data?.surface;
@@ -118,5 +127,5 @@ export function registerLoaders(): void {
     for (let i = 0, w = im.width, h = im.height; i < mips; i++, w >>= 1, h >>= 1) d.queue.copyExternalImageToTexture({ source: i ? await createImageBitmap(im, { resizeWidth: w, resizeHeight: h, resizeQuality: 'medium' }) : im }, { texture: t, mipLevel: i, colorSpace: 'srgb' }, [w, h]);
     return { texture: t, nits: item.data?.nits ?? 4000, heading: 0, sun: item.data?.sun };
   });
-  Assets.loader('picture', async (item, get): Promise<Flat> => ({ item, color: await texture(await get('color'), item.files.color, { srgb: true }), glow: item.files.glow ? await texture(await get('glow'), item.files.glow, { srgb: true }) : null, size: item.data?.size ?? [1, 1], nits: item.data?.nits ?? 120 }));
+  Assets.loader('picture', async (item, get): Promise<Flat> => ({ item, color: await texture(await get('color'), item.files.color, { of: item.id, srgb: true }), glow: item.files.glow ? await texture(await get('glow'), item.files.glow, { of: item.id, srgb: true }) : null, size: item.data?.size ?? [1, 1], nits: item.data?.nits ?? 120 }));
 }

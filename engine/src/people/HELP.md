@@ -22,7 +22,7 @@ photographs, and does all that is written here. What makes a good sentence, whos
 **doing** (until told otherwise): stand wait guard patrol wander pace jog smoke drink phone write read film work fix search push direct_traffic
 sit sit_table sit_nervous crouch kneel lie sleep dance dance_wild cheer clap lean lean_rail arms_folded hands_in_pockets shiver cry stagger argue
 present surrender cower, and every name of `act` below (`doing: 'wave'`). For `sit` give the seat as `at`: `{ at: sofa.position, facing: 180, doing: 'sit' }`.
-`lean`: with back, shoulder or hips against the wall, car or counter within a step; wait, smoke, drink, phone and stand do so by themselves where one is right there.
+`lean`: with back, shoulder or hips against the wall, car or counter within a step; wait, smoke, drink, phone and stand do so by themselves where one is right there. It ends when that drives off or is gone.
 
 **Orders.** Everything returns something to wait for: `yield joe.goTo([3, -2])` in a `g.run(function* () {...})`. A new order replaces the old one.
 ```ts

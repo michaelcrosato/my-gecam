@@ -24,9 +24,9 @@ async function layers(bytes: Uint8Array<ArrayBuffer>, path: string): Promise<Dat
   t.needsUpdate = true;
   return t;
 }
-Assets.loader('roadskin', async (it: LibraryItem, get): Promise<Skin> => ({ c: await load(await get('c'), it.files.c, { srgb: true, tile: true }), n: await load(await get('n'), it.files.n, { tile: true }), metres: it.data!.metres, mean: it.data!.mean }));
-Assets.loader('roadatlas', async (it, get): Promise<Atlas> => ({ c: await load(await get('c'), it.files.c, { srgb: true }), at: it.data!.at }));
-Assets.loader('roadleaf', async (it, get): Promise<Leaf> => ({ c: await load(await get('c'), it.files.c, { srgb: true }), tiles: it.data!.tiles, mean: it.data!.mean }));
+Assets.loader('roadskin', async (it: LibraryItem, get): Promise<Skin> => ({ c: await load(await get('c'), it.files.c, { of: it.id, srgb: true, tile: true }), n: await load(await get('n'), it.files.n, { of: it.id, tile: true }), metres: it.data!.metres, mean: it.data!.mean }));
+Assets.loader('roadatlas', async (it, get): Promise<Atlas> => ({ c: await load(await get('c'), it.files.c, { of: it.id, srgb: true }), at: it.data!.at }));
+Assets.loader('roadleaf', async (it, get): Promise<Leaf> => ({ c: await load(await get('c'), it.files.c, { of: it.id, srgb: true }), tiles: it.data!.tiles, mean: it.data!.mean }));
 Assets.loader('roadfronts', async (it, get): Promise<Fronts> => ({ c: await layers(await get('c'), it.files.c), e: await layers(await get('e'), it.files.e), fronts: it.data!.fronts }));
 
 /** Dirt for everything: R soft clouds, G streaks running down, B cracks, A speckle. Tiles. */
