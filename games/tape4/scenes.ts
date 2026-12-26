@@ -15,6 +15,8 @@ const shows = (g: any, q: { x: number; y: number; z: number }): boolean => three
 /** Has anybody that point in his picture, well inside of it, with nothing before it? */
 const has = (g: any, v: THREE.Vector3, edge = 0.1): boolean => all(g).some((p) => { const f = p.cam.inFrame(v, { seen: true }); return !!f && f.x > edge && f.x < 1 - edge && f.y > 0.05 && f.y < 0.95; });
 const near = (g: any, q: { x: number; z: number }): number => Math.min(...all(g).map((p) => flat(p.position, q)));
+/** What anybody would stop for and look at, for so many seconds. The autopilot does; `zoom`: and brings it closer. */
+const gaze = (g: any, s: any, q: { x: number; y: number; z: number }, up: number, seconds: number, zoom = false): void => { s.gaze = { x: q.x, y: q.y + up, z: q.z, until: g.time + seconds, zoom }; };
 /** A fright for everybody: how much, the knock in the hands, trouble on the tape. */
 const scare = (g: any, fear: number, knock = 0, glitch = 0): void => { for (const p of all(g)) { p.fear = Math.max(p.fear, fear); if (knock) p.input.rumble({ strong: knock, weak: knock * 0.5, seconds: 0.3 }); if (glitch) p.cam.glitch(glitch, 0.45); } };
 
@@ -43,9 +45,9 @@ export function* opening(g: any, lens: P2, heading: number): any {
 export function* sixth(g: any, s: any, gate: P2): any {
   const { x: cx, z: cz } = s.twigs.middle, places = [0, 318, 345, 300, 10, 200, 90].map((h, i): P2 => { const r = i < 3 ? 6.2 : 5.6; return i ? [cx + Math.sin(h * RAD) * r, cz - Math.cos(h * RAD) * r] : gate; });
   let q: P2 | undefined; yield () => (q = places.find((p) => { const w = g.world.point(p); return near(g, w) > 3.8 && !shows(g, w); })) || s.over || s.found > 3; if (!q) return;
-  const it = creature(g, q, [cx, cz]), t0 = g.time; it.lookAt(g.player); g.sound.ambience('forest_night', { seconds: 0.8, gain: 0.12 });
+  const it = creature(g, q, [cx, cz]), t0 = g.time; it.lookAt(g.player); g.sound.ambience('forest_night', { seconds: 0.8, gain: 0.12 }); gaze(g, s, it.position, 1.6, 5);
   let seen = 0; while (g.time - t0 < 14 && seen < 0.55 && !s.over) { yield 0.05; if (has(g, at(it))) seen += 0.05; if (near(g, it.position) < 3.2) break; }
-  const flames = s.twigs.flames.length;
+  const flames = s.twigs.flames.length; if (s.gaze) s.gaze.until = g.time + (seen >= 0.55 ? 2.6 : 0);
   if (seen >= 0.55) {
     g.log('the sixth figure'); scare(g, 0.9, 0.6);
     for (let i = 0; i < flames; i++) { s.candles = i + 1; g.sound.play('cloth_move', { at: s.twigs.flames[i], gain: 0.7 }); yield 0.1; }        // `show` puts them out, on every copy
@@ -56,16 +58,25 @@ export function* sixth(g: any, s: any, gate: P2): any {
 }
 
 /**
- * The old house is dark until he stands before it. Then somebody lights a lantern upstairs, and what stands in the window is no woman. It stays there as long as he comes no nearer.
+ * The old house is dark until he stands before it. Then somebody lights a lantern upstairs, and what stands in the window is no woman. From there it is as large as a finger nail: whoever brings it closer
+ * sees it, and as soon as it has been looked at the light goes out.
  */
 export function* window(g: any, s: any): any {
-  const w = s.room.window as THREE.Vector3, looks = () => has(g, s.room.before, 0.08), inside = () => all(g).some((p) => s.house.roomAt(p.position));
+  const w = s.room.window as THREE.Vector3, looks = () => has(g, s.room.before, 0.08), inside = () => all(g).some((p) => s.house.roomAt(p.position)), closer = () => all(g).some((p) => p.cam.fov < 26 && !!p.cam.inFrame(s.room.before, { seen: true }));
   yield () => g.time > 1.2 && (near(g, w) < 17 || (near(g, w) < 25 && looks()) || s.found > 4); if (s.found > 4 || s.over) return;
-  g.log('at the house'); const it = creature(g, s.room.behind, [w.x, w.z]);
+  // it stands where he sees it in the middle of the pane, and so low that its head is under the lintel: nobody sees from outside that its feet are not on the floor
+  const him = all(g).reduce((a, b) => (flat(b.position, w) < flat(a.position, w) ? b : a), all(g)[0] ?? g.player), into = new THREE.Vector3().subVectors(w, him.position).setY(0).normalize(), y = s.house.spots.child.y - 0.45;
+  g.log('at the house'); const it = creature(g, [w.x + into.x * 0.7, y, w.z + into.z * 0.7], [w.x, w.z]); it.position.y = y; it.lookAt(him);
   g.sound.play('creak_house', { at: s.house.spots.landing, gain: 1.2 });
   for (const k of [0.35, 0, 0.6, 0.15, 0.8, 1]) { s.room.light(k, 0.2); yield 0.09; }
-  let seen = 0; const t0 = g.time; while (g.time - t0 < 12 && seen < 2.6 && near(g, w) > 9 && !inside()) { yield 0.1; if (looks()) { if (!seen) { g.log('in the window'); scare(g, 0.75, 0, 0.25); } seen += 0.1; } }
-  it.goTo(s.room.aside, { speed: 0.9 }); yield 1.6; it.remove(); g.sound.play('creak_floor', { at: s.house.spots.child, gain: 1.2 });
+  for (const p of all(g)) p.ui.tell('{zoom+} looks closer', { seconds: 5 }); gaze(g, s, w, 0, 7, true);
+  let seen = 0, big = 0; const t0 = g.time;
+  while (g.time - t0 < 14 && seen < 5.5 && big < 2.2 && near(g, w) > 9 && !inside()) { yield 0.1; if (!looks()) continue; if (!seen) { g.log('in the window'); scare(g, 0.6); } seen += 0.1; if (closer()) big += 0.1; }
+  if (big >= 2.2) {
+    g.log('it has seen him, too'); yield 0.3; for (const k of [0.45, 0.9, 0.2]) { s.room.light(k, 0.3); yield 0.07; }
+    s.room.light(0); scare(g, 0.95, 0.6, 0.4); s.gaze.until = g.time + 0.9; yield 1.4; it.remove(); return;
+  }
+  s.gaze.until = 0; it.goTo(s.room.aside, { speed: 0.9 }); yield 1.6; it.remove(); g.sound.play('creak_floor', { at: s.house.spots.child, gain: 1.2 });
 }
 
 /** Upstairs, with the keys in his hand: the door falls shut behind him, somebody comes up the stairs, stops on the other side of it, and tries the handle. Then it opens by itself, and there is nobody. */
@@ -87,7 +98,7 @@ export function* stairs(g: any, s: any, above: () => boolean): any {
 export function* waits(g: any, s: any, place: P2): any {
   const w = g.world.point(place); yield () => !shows(g, w) || s.over; if (s.over) return;
   const it = creature(g, place, s.house.spots.door); it.lookAt(g.player); let seen = 0;
-  yield () => { if (near(g, it.position) < 17 && has(g, at(it), 0.15)) seen += 1 / 60; return seen > 0.7 || s.over || near(g, it.position) < 7; };
+  yield () => { if (near(g, it.position) < 17 && has(g, at(it), 0.15)) { if (!seen) gaze(g, s, it.position, 1.5, 0.8); seen += 1 / 60; } return seen > 0.7 || s.over || near(g, it.position) < 7; };
   if (seen > 0.7) { g.log('waits outside'); scare(g, 1, 0.5); } it.goTo([place[0] - 9, place[1] - 6], { speed: 3.4 }); const t0 = g.time; yield () => !shows(g, it.position) || g.time - t0 > 4; it.remove();
 }
 
