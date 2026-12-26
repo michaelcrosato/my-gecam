@@ -6,13 +6,13 @@ import { People, type Person } from '../engine/src/people/index.ts';
 import { J } from '../engine/src/people/rig.ts';
 import type { Car } from '../engine/src/vehicles/car.ts';
 import type { Bar } from '../engine/src/vehicles/flight-hands.ts';
-import { ring, rod, type Thing } from '../engine/src/vehicles/grip.ts';
+import { known, ring, rod, type Thing } from '../engine/src/vehicles/grip.ts';
 import { facing } from '../engine/src/vehicles/hands.ts';
 import { add as fly, airfield } from './flight-lab.ts';
-import { cast, DT, held, index, load, V } from './people-lab.ts';
+import { bodies, cast, DT, held, index, load, read, V } from './people-lab.ts';
 import { floor, road, stage } from './vehicles-lab.ts';
 
-before(load);
+before(async () => { await load(); bodies.set('police_patrol', await read('police_patrol')); });
 
 /** Real cars and real people. `go` runs time; `each` looks at the picture that has just been worked out. */
 function traffic(g: any = stage(5)): { g: any; people: People; go(seconds: number, each?: (t: number) => void): void } {
@@ -60,6 +60,10 @@ describe('whoever rides', () => {
   test('holds the grips of a motorcycle that lies in the bend', () => {
     const { g, people, go } = traffic(), track = road(g, 'raceTrack', { layout: 'forest_ring' }), p = track.route.at(20, 0), bike = g.vehicles.add('motorcycle', { at: p.point, facing: p.heading, speed: 25 }) as Car, joe = people.add('man_denim_jacket', { at: [0, 0] }), w = new Ride(), { at, axis, r } = bike.data.grips!, z = V(...axis).normalize(), bars = [part(bike, [-at[0], at[1], at[2]], new THREE.Quaternion().setFromUnitVectors(V(0, 0, 1), V(-z.x, z.y, z.z))), part(bike, at, new THREE.Quaternion().setFromUnitVectors(V(0, 0, 1), z))], bar = rod(r, 0.07);
     joe.ride(bike); joe.joint('head'); bike.driver = g.vehicles.follow(track, { kmh: 100 }); let lean = 0; go(60, (t) => { lean = Math.max(lean, Math.abs((bike as any).lean)); if (Math.round(t * 60) % 9) return; w.hands(held(joe, 'left', bars[0], bar), held(joe, 'right', bars[1], bar)); w.seat(within(bike, joe)); }); assert.ok(lean > 0.3, `it leans ${(lean * 57.3).toFixed(0)} degrees`); w.good('on the motorcycle');
+  });
+  test('holds them as he does, whoever rode before him in this page: a model, or somebody made of blobs', () => {
+    const last = (...ids: string[]): string => { known.clear(); let seen = ''; for (const id of ids) { const { g, people, go } = traffic(); floor(g); const bike = g.vehicles.add('motorcycle', { at: [0, 0], facing: 30 }) as Car, p = people.add(id, { at: [3, 0], seed: 'rider' } as any); p.ride(bike); p.joint('head'); go(1); seen = ['hips', 'leftHand', 'rightHand', 'rightIndexIntermediate'].map((j) => within(bike, p, j).toArray().map((v) => v.toFixed(4)).join()).join(' | '); } return seen; };
+    assert.ok(index.police_patrol.files.blobs && !index.man_denim_jacket.files.blobs); for (const [who, before] of [['man_denim_jacket', 'police_patrol'], ['police_patrol', 'man_denim_jacket'], ['police_vest', 'police_patrol']]) assert.equal(last(before, who), last(who), `${who} after ${before}`);
   });
   test('whoever is put at [x, z] where a car is parked stands beside it, before it is solid and afterwards, alone and in a crowd', () => {
     const { g, people, go } = traffic(); floor(g); const cars = (['sedan_us', 'truck_jp', 'bus_city'] as const).map((id, i) => g.vehicles.add(id, { at: [i * 14, 0], facing: 20 + i * 40, parked: true }) as Car), all: Person[] = [], put = () => { for (const c of cars) all.push(people.add('man_denim_jacket', { at: [c.position.x, c.position.z] })); };

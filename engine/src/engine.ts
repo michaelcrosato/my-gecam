@@ -1,3 +1,4 @@
+import { modelDirection, modelPosition, modelRadius, modelScale, modelViewPosition, modelWorldMatrix } from 'three/tsl';
 import { type Mesh, type Object3D, Quaternion, Scene, Vector3, type WebGPURenderer } from 'three/webgpu';
 import type { Hides } from './camera/faces.ts';
 import { type Shape, shapeOf } from './camera/frame.ts';
@@ -22,6 +23,8 @@ import { divided, type Looks, type Pane, partOf, pixelsIn, turnOf } from './rend
 import { SceneSync } from './render/sync.ts';
 import { type Lit, View } from './render/view.ts';
 
+/** Nodes that all of three.js shares, and that each keep what was drawn with them last. */
+const LAST = [modelWorldMatrix, modelPosition, modelScale, modelDirection, modelViewPosition, modelRadius] as unknown as { object3d: object | null }[];
 /**
  * A part of the engine or of a game. `step` runs 60 times per game second, `frame` once per picture, `end` when the run is over; the rest is for divided screens (render/panes.ts). `once` is what
  * is done once, before its first step and takes long: it stops at every `yield`, so that a world can be opened in slices. Whoever comes into a world that runs already does that in his first step.
@@ -294,7 +297,7 @@ export class Engine {
     this.rays.commit();
     this.lamps.update(this.scene, this.time, many ? panes.map((p) => p.eye.position) : this.eye.position, this.flashes < 1);
     r.updateFrame?.(dt); if (!many && this.spare.length) { for (const s of this.spare) s.free(); this.spare.length = 0; }
-    const world = { scene: this.scene, rays: this.rays, lamps: this.lamps, sky: this.sky, table: this.table, air: this.air, seeThrough: this.sync.seeThrough, heads: this.sync.heads, faces: this.faces, wet: this.wet, heat: this.heat };
+    const world = { scene: this.scene, rays: this.rays, lamps: this.lamps, sky: this.sky, table: this.table, air: this.air, seeThrough: this.sync.seeThrough, heads: this.sync.heads, faces: this.faces, wet: this.wet, heat: this.heat, picture: this.view.index };
     if (!many) waits.push(this.view.record(world, this.eye.position, this.eye.quaternion, dt, this.time, rand).settled);
     else {
       this.keep(); const by = this.turns, n = this.taken++; let dimmed = false;
@@ -407,7 +410,7 @@ export class Engine {
     this.systems.clear();
     this.scripts.clear();
     this.scripts = new Scripts(); this.late.length = 0;
-    this.release(this.scene); this.table.forget(); this.past.add(this.scene);
+    this.release(this.scene); this.table.forget(); this.past.add(this.scene); this.forget();
     this.rays.dispose(); this.sight = null; this.settles = 0;
     this.scene = quiet(new Scene());
     this.rays = new RayWorld(this.gpu); this.rays.keeps = !this.low;
@@ -423,6 +426,12 @@ export class Engine {
     this.fade = 1;
     this.pictureDebt = 1;
     this.view.cut(); this.opening = true; hire();
+  }
+
+  /** three.js remembers what it has drawn last, for nobody, and its lists for ten more pictures: until others come, that thing's whole world would stay. */
+  private forget(): void {
+    const r = this.renderer as any, f = r._nodes?.nodeFrame; if (f) f.object = f.material = f.scene = f.camera = null;
+    r._renderLists?.dispose(); for (const n of LAST) n.object3d = null;
   }
 
   /** Frees what an old world holds on the graphics card. Library things are marked `userData.keep` and stay; anything else still used elsewhere is simply uploaded again. */

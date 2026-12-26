@@ -624,7 +624,7 @@ export class Sound implements SoundPart {
   wanted(state?: unknown): { lines: (Asked & { radio?: string; who?: string; named?: boolean })[]; cast: Record<string, Actor> } {
     this.census(); const cast: Record<string, Actor> = {}, seen = new Set<unknown>();
     const put = (name: string, p: any): void => { const t = this.people.get(p); if (t && name && !cast[name]) cast[name] = { voice: t.voice, mood: p.mood ?? 'calm', ...(t.fights ? { fights: true } : {}), ...(t.fears ? { fears: true } : {}) }; };
-    const walk = (x: any, name: string, deep: number): void => { if (!x || typeof x !== 'object' || seen.has(x) || deep > 4) return; seen.add(x); if (this.people.has(x)) { put(name, x); return; } if (x.isObject3D || x instanceof Vector3 || ArrayBuffer.isView(x)) return; for (const [k, y] of x instanceof Map ? x : Object.entries(x).slice(0, 200)) walk(y, /^\d+$/.test(String(k)) ? name : String(k), deep + 1); };
+    const walk = (x: any, name: string, deep: number): void => { if (!x || typeof x !== 'object' || seen.has(x) || deep > 4) return; seen.add(x); if (this.people.has(x)) { put(name, x); return; } if ('isObject3D' in x || x instanceof Vector3 || ArrayBuffer.isView(x)) return; /* `in`: `g.tune` minds being asked for what it does not have */ for (const [k, y] of x instanceof Map ? x : Object.entries(x).slice(0, 200)) walk(y, /^\d+$/.test(String(k)) ? name : String(k), deep + 1); };
     for (const p of this.people.keys()) put((p as Person).name, p); walk(state, '', 0);
     return { lines: [...this.asked.values()].map(({ found: _, ...l }) => l), cast };
   }
