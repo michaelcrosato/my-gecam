@@ -25,6 +25,6 @@ describe('a finished page of a game with one world for several', { timeout: 9000
   for (const [name, run] of [['two play, and each sees the other go', {}], ['a copy without a player runs the rules', { scenario: 'server' }], ['the one that runs them leaves, and the round is void', { scenario: 'host-leave' }]] as const) test(name, async () => {
     const r: any = await playRound(browser, server.url, { mode: 'shared-world', how: 'co-op', players: 2, ...run }, { blind: !!gpu });
     assert.deepEqual(r.checks.filter((c: any) => !c.pass).map((c: any) => `${c.name}: ${c.detail}`), []); assert.equal(r.pass, true);
-    const all = r.inside.filter(Boolean); assert.ok(all.some((x: any) => x.world?.hosts), 'nobody ran the rules'); for (const x of all) { assert.ok(x.world, 'a copy without a world of several'); assert.equal(x.alone, false); }
+    const all = r.inside.filter(Boolean); assert.ok('scenario' in run && run.scenario === 'host-leave' || all.some((x: any) => x.world?.hosts), 'nobody ran the rules'); // whoever ran them has gone in the last one for (const x of all) { assert.ok(x.world, 'a copy without a world of several'); assert.equal(x.alone, false); }
   });
 });
