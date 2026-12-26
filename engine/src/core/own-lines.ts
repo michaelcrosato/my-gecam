@@ -364,6 +364,7 @@ export const OWN: Readonly<Record<string, readonly OwnLine[]>> = {
     ['engine.race.lap', 'LAP', 'Label on the race board, in front of "3/12".', 6],
     ['engine.race.position', 'POS', 'Label on the race board: the place in the race, in front of "3/24".', 6],
     ['engine.race.time', 'TIME', 'Label on the race board.', 6],
+    ['engine.race.kmh', 'km/h', 'Behind the speed on the race board. A unit: kilometres an hour. American boards write it in capitals.', 6], ['engine.race.mph', 'mph', 'Behind the speed on the race board. A unit: miles an hour. American boards write it in capitals.', 6],
     ['engine.race.replay', 'REPLAY', 'Large over a repeat in slow motion.', 14],
     ['engine.race.lap_of', 'LAP {lap}', 'The lap that is driven right now.', 12],
     ['engine.race.to_go', { one: '{count} TO GO', other: '{count} TO GO' }, 'So many laps are left to drive.', 14],
