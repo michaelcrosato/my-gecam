@@ -217,7 +217,8 @@ the text alone, together with those of the engine that this game can show (`core
 measured, `show(kind, text)` finds the line again (`core/tongue.ts`), fills in numbers, names and other lines, and says it in the language of the page. Without a translation, or with a broken
 one, that is the English. How long a text stays, its voice, the journal and what a robot does come from the English one: a run is the same in every language. A line with a letter that a font of
 ours lacks is set in the device's own from end to end (`fontOf`), and the dot letters of cameras and decoders are made of it as well (`strange` in `ui/rom.ts`), accents out of their own capitals.
-What games draw themselves goes through `ui/pen.ts`. Nobody translates anything here; the three test languages of `--lang` are made of the same lines and show whether a game is ready.
+What games draw themselves goes through `ui/pen.ts`. Words never stop anything: a line with a {tag} the original does not have, or under a code no browser knows, counts as missing, and a source that
+the reader cannot follow gives a hint and a page without the game's own lines. Nobody translates anything here; the three test languages of `--lang` are made of the same lines and show whether a game is ready.
 
 ## Opening it up
 

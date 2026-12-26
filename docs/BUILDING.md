@@ -58,7 +58,8 @@ But every text has to be ready for the day it happens, by the rules of https://5
    stays, its voice, its sound and the journal are worked out from the English one, so that a run is the same in every language.
 2. Every word the engine itself shows is a line of `core/own-lines.ts`: id, the text letter by letter, a note, the room it has. Texts of the dev mode get ids that begin with
    `dev.`. `tests/words-engine.test.ts` names the ones that were forgotten.
-3. Whole sentences with blanks in them, never glued from pieces; in each at most one number that counts, with the forms `one` and `other`; a button is `{interact}`.
+3. Whole sentences with blanks in them, never glued from pieces; in each at most one number that counts, with the forms `one` and `other`; a button is `{interact}`. Names that players have
+   given themselves go through `tongue.stranger(name)` before anybody else gets them: nobody translates those, and a brace in one is no button.
 4. A text goes into the page as text (`textContent`, or `escape` before `innerHTML`). Capitals with `tongue.upper`, rows broken with `tongue.words`, widths measured (`fit`, `romWide`) and
    never counted in letters. Fonts through `fit` or `fontOf`: they know what each lacks. `tongue.guide(el)` turns a part of the page that holds words; what changes sides with them stands in `OTHERS`
    of `ui/css.ts`. The world, the thumbs' controls and race boards stay where they are.

@@ -31,7 +31,7 @@ export class Stage {
     }
   }
   async #open({ gpu, width, height, whole, quality, seed, modest, page, mobile, args, together, keys, lang }) {
-    const s = this; let lines = ''; try { const { tagOf, wordsOf } = await import('./lines.mjs'); s.words = await wordsOf(s.dir); lines = tagOf(s.words.block); } catch (e) { console.log(`(the list of its words could not be made: ${String(e.message).split('\n')[0]})`); } // the same list as in the finished page
+    const s = this; const { tagOf, wordsOf } = await import('./lines.mjs'), lines = tagOf((s.words = await wordsOf(s.dir)).block); // the same list as in the finished page
     const items = (s.items = loadIndex(s.dir)), { code } = await bundle(s.dir), preload = [...withNeeds(mentioned(s.dir, items), items)];
     s.where = sourceMapper(code, ROOT); s.packed = new Set(preload);
     const html = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><style>html,body{margin:0;height:100%;background:#000;overflow:hidden}</style>${lines}<script>${page ? `globalThis.gcPack={names:[],bytes:async(n)=>{const r=await fetch(n==='library.json'?'/library/needed.json':'/library/'+n.slice(4));if(!r.ok)throw new Error(n+': '+r.status);return new Uint8Array(await r.arrayBuffer())}}` : `globalThis.__gecamTools=${JSON.stringify({ library: '/library/', preload, quality, modest, args, together, keys, whole })}`}</script><script type="module" src="/game.js"></script>`;

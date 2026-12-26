@@ -46,7 +46,8 @@ export async function takeCovers(browser, file, { covers = [], seconds = null, c
 
 /** The command. */
 export async function pack(c) {
-  const dir = c.gameDir(), who = author(c), { html, run, offer, spec, notes } = await buildGame(dir, { stage: c.stage, say: (t) => { if (/^voices|Fix:|murmur|^\(/.test(t)) console.log(t); }, who }), name = fileNameOf(offer.name), out = path.join(dir, 'PACKAGE'), { slugOf } = await import('../hub/catalogue-check.mjs'), { slug } = slugOf(name);
+  const dir = c.gameDir(), who = author(c), was = path.join(dir, 'PACKAGE/games'), old = [path.join(dir, 'game.html'), ...(fs.existsSync(was) ? fs.readdirSync(was).filter((f) => /\.html$/.test(f)).map((f) => path.join(was, f)) : [])]; // translations are put into the page that is handed in, too
+  const { html, run, offer, spec, notes } = await buildGame(dir, { stage: c.stage, old, say: (t) => { if (/^voices|Fix:|murmur|^\(/.test(t)) console.log(t); }, who }), name = fileNameOf(offer.name), out = path.join(dir, 'PACKAGE'), { slugOf } = await import('../hub/catalogue-check.mjs'), { slug } = slugOf(name);
   for (const n of offer.notes) console.log(`For 52in1: ${n}`); for (const n of notes) console.log(`${n.what}\n  Fix: ${n.fix}`);
   const lacks = ['model', 'effort', 'harness'].filter((k) => !(who[k] || offer[k])); if (lacks.length) console.log(`52in1 names whoever wrote a build, and this one does not say it: ${lacks.map((k) => `--${k}`).join(', ')} ${lacks.length > 1 ? 'are' : 'is'} missing.\n  Fix: ./gecam package ${c.rel(dir)} --model "Claude Opus 5.6" --effort max --harness "Claude Code"   (the model's name as its maker writes it; or once and for all in game({ hub: { model, effort, harness } }))`);
   // Of an earlier package only what one like this has written is cleared away.

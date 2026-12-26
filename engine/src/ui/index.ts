@@ -15,8 +15,8 @@ import { mic } from './mic.ts';
 import { checkActions, Hud, type Whose } from './hud.ts';
 import { dryPen, type Ink, type Paint, romText, romWide, WHITE } from './lettering.ts';
 import { paintBug, paintReading, READING_PITCH } from './network.ts';
-import { KINDS, type PaperKind, sheetsOf, sheetTime } from './paper.ts';
-import { Reader } from './reader.ts';
+import { KINDS, type PaperKind, sharedOut, sheetsOf } from './paper.ts';
+import { Reader, readingTime } from './reader.ts';
 import { AIR, keyOf, meets, type Rect, Room } from './room.ts';
 import { Sheet, type Whole } from './sheet.ts';
 import { type Insets, Space } from './space.ts';
@@ -203,7 +203,7 @@ export class Ui implements UiPart {
     if (![text, v.title, v.by].some(some) && !v.draw) return { done: true };
     if (this.hud.asking || this.robot) fail('ui.note', 'a question is still open', 'wait for the answer first: const pick = g.ui.ask(...); yield pick; then show the sheet.');
     const written = (text: string, title: string, by: string) => sheetsOf(text, { kind: v.kind, title, by, hand: v.hand ?? KINDS[v.kind].hands, draw: v.draw ?? null }), title = v.title.trim(), by = v.by.trim(), said = [show('note', text), show('note_title', title), show('who', by)] as const; let pages = written(text, title, by);
-    if (said[0] !== text || said[1] !== title || said[2] !== by) { const time = pages.reduce((n, p) => n + sheetTime(p), 0), more = written(...said); pages = more.map((p) => ({ ...p, time: time / more.length })); } // other words, and a robot is through with them in the same time
+    if (said[0] !== text || said[1] !== title || said[2] !== by) { const more = written(...said), times = sharedOut(pages.map((p) => readingTime(p, this.g.demo)), more.length); pages = more.map((p, i) => ({ ...p, time: times[i] })); } // other words, and a robot is through with them in the same time
     if (pages.length > 6) this.g.log(`ui.note takes ${pages.length} sheets; more than three are rarely read to the end`);
     this.g.log(`reads: ${[v.title, text, v.by].filter((t) => t.trim()).join(' / ').replace(/\s+/g, ' ') || 'a drawing'}`);
     if (this.hud.sign || this.g.over) return { done: true }; // behind a title or the results nobody reads

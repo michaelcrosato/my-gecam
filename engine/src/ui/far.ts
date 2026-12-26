@@ -1,6 +1,7 @@
 /**
  * The screen of a player who sits elsewhere, or whom the autopilot plays: nothing of it is drawn here. What the game tells him is kept in the order in which it came, for whoever carries
- * it to him (`take`), and what he answers comes back through `answer`. Readings and boards are functions of the game: his own copy asks them itself.
+ * it to him (`take`), and what he answers comes back through `answer`. Readings and boards are functions of the game: his own copy asks them itself. The texts in it are English:
+ * whoever sends them sends what `tongue.find(kind, text)` makes of each, the line and what stands in its blanks, so that he reads it in his own language (`tongue.fill`).
  */
 export class Far {
   private told: [call: string, args: unknown[]][] = [];

@@ -33,6 +33,7 @@ export const OWN: Readonly<Record<string, readonly OwnLine[]>> = {
     ['engine.deck.pause', 'PAUSE', 'What a video deck writes into the picture while the tape is paused. Many languages keep the word.', 10],
     ['engine.deck.standby', 'STBY', 'Standby: a camera writes it into its display just before it records. Many languages keep it.', 8],
     ['engine.deck.error', 'TAPE ERROR', 'Heading on the blue screen when the game cannot go on.', 16],
+    ['engine.deck.no_card', 'The graphics card is gone.', 'Below TAPE ERROR, in the middle of a round with others: the computer has taken the graphics card away from the game.'],
     ['engine.deck.rewind_tap', 'Tap to rewind the tape.', 'Below the error on a phone: a tap starts the game afresh.'],
     ['engine.deck.rewind_press', 'Press any button to rewind the tape.', 'Below the error: any key or button starts the game afresh.'],
     ['engine.title.press', 'Press {key:uiAccept} to start', 'On the title screen. The tag becomes the picture of a button.', 30],

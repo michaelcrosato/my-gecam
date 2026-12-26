@@ -33,6 +33,8 @@ const div = (cls: string, html = ''): HTMLElement => { const d = document.create
 const nextFrame = (): Promise<number> => new Promise((r) => requestAnimationFrame(r));
 /** One of the engine's own texts for the page, in the player's language. */
 const own = (text: string): string => escape(show('engine', text));
+/** Why the game cannot go on: in the player's language if it is one of our sentences, else the report of a mistake, in English and from left to right. */
+const why = (text: string): string => { const said = show('engine', text); return `<p${said === text ? ' dir="ltr"' : ''}>${escape(said)}</p>`; };
 /** A name in the middle of an English sentence begins small; in other languages it stays as their list has it. */
 const amid = (t: string): string => t.replace(/^(The|A|An) /, (w) => w.toLowerCase()), english = (): boolean => tongue.lang === tongue.own;
 /** Keys that move through a menu or belong to the browser; every other one starts the game. */
@@ -452,7 +454,7 @@ export class GameScreens implements Screens {
   /** The game cannot go on: says so on the tape's blue screen, and any button loads the page afresh. */
   broken(e: unknown): void {
     this.closeAll(); this.still.stop(); this.hud.show(false); this.sign(null); const { round } = this.s;
-    this.veil.classList.add('blue', 'on'); this.veil.innerHTML = `<div class="tube">${romSVG(show('engine', 'TAPE ERROR'), { edge: '#000' })}<p dir="ltr">${escape(String((e as any)?.message ?? e).split('\n')[0])}</p>${round ? '' : `<p>${own(this.input.device === 'touch' ? 'Tap to rewind the tape.' : 'Press any button to rewind the tape.')}</p>`}</div>`;
+    this.veil.classList.add('blue', 'on'); this.veil.innerHTML = `<div class="tube">${romSVG(show('engine', 'TAPE ERROR'), { edge: '#000' })}${why(String((e as any)?.message ?? e).split('\n')[0]!)}${round ? '' : `<p>${own(this.input.device === 'touch' ? 'Tap to rewind the tape.' : 'Press any button to rewind the tape.')}</p>`}</div>`;
     if (round) return; // a page that is loaded again in the middle of a round is not let in any more
     const again = (): void => location.reload(), t0 = performance.now(), pads = (): void => { if (performance.now() - t0 > 800 && (navigator.getGamepads?.() ?? []).some((p) => p?.buttons.some((b, i) => b.pressed && i !== PS))) again(); else requestAnimationFrame(pads); };
     setTimeout(() => { addEventListener('keydown', again); addEventListener('pointerdown', again); }, 800); pads();
