@@ -33,6 +33,23 @@ test('a second picture may be a mirror: what is left in it is right', { timeout:
   } finally { await s.close(); }
 });
 
+test('a second picture comes up when its camera has seen the place, not as a black box before that', { timeout: 600000 }, async () => {
+  const s: any = await Stage.open(path.join(import.meta.dirname, 'labs/cars/ride'), { gpu: soft ? 'swiftshader' : undefined, width: 640, height: 480 });
+  /** How bright it is inside, or null as long as it is not up. */
+  const inside = async (): Promise<number | null> => {
+    const rect: number[] | null = await s.page.eval(() => { const i = (globalThis as any).gecam.session.run.engine.view.recorder.inset; return i.on() ? i.rect : null; }); if (!rect) return null;
+    const { data } = decodePng(await s.photo(undefined, 640, 480)), [x0, y0, x1, y1] = rect as [number, number, number, number]; let v = 0, n = 0;
+    for (let y = Math.ceil((y0 + (y1 - y0) * 0.1) * 480); y < (y0 + (y1 - y0) * 0.9) * 480; y += 3) for (let x = Math.ceil((x0 + (x1 - x0) * 0.1) * 640); x < (x0 + (x1 - x0) * 0.9) * 640; x += 3) { const k = (y * 640 + x) * 4; v += 0.3 * data[k]! + 0.59 * data[k + 1]! + 0.11 * data[k + 2]!; n++; } return v / n;
+  };
+  try {
+    await s.page.evalWith({}, () => { (globalThis as any).gecam.session.args = { kmh: '0' }; }); await s.call('begin', true, 1); await s.page.eval(() => { const g = (globalThis as any).gecam.session.run; g.cam.insets[0].on = false; }); await s.call('advance', 0.5, 0.2); assert.equal(await inside(), null, 'it is up while it is off');
+    await s.page.eval(() => { const g = (globalThis as any).gecam.session.run, i = g.cam.insets[0]; i.cut(() => i.mount([...g.vehicles.all][0], 'face')); i.on = true; });
+    const seen: number[] = []; for (let i = 0; i < 24; i++) { await s.call('advance', 1 / 60, 1 / 60); const v = await inside(); if (v !== null) seen.push(v); }
+    const last = seen.at(-1)!; assert.ok(seen.length > 2, `after ${24} pictures it is up in ${seen.length}`); assert.ok(last > 12, `it shows nothing: ${last.toFixed(1)}`); assert.ok(seen.every((v) => v > last * 0.6 && v < last * 1.7), `its first pictures: ${seen.slice(0, 8).map((v) => v.toFixed(0))}, later ${last.toFixed(0)}`);
+    await s.page.eval(() => { const g = (globalThis as any).gecam.session.run, i = g.cam.insets[0]; i.cut(() => i.mount([...g.vehicles.all][0], 'behind')); }); await s.call('advance', 1 / 60, 1 / 60); assert.notEqual(await inside(), null, 'a cut inside it takes it away');
+  } finally { await s.close(); }
+});
+
 test('rain lies on the glass and fades from it; wipers run while somebody drives, and come to rest when it is over', { timeout: 600000 }, async () => {
   const s: any = await Stage.open(path.join(import.meta.dirname, 'games/meadow'), { gpu: soft ? 'swiftshader' : undefined, width: 480, height: 360 });
   /** Of every car in sight: how much rain is on its glass, and where its wipers are (below 0: at rest). */

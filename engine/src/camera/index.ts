@@ -151,6 +151,9 @@ class InsetRig extends Rig implements Inset {
   mirrored = false;
   constructor(g: Game, view: View, eye: Eye) { super(g, view, eye); }
   get texture(): GPUTexture { return this.view.recorder.picture; }
+  private up = false;
+  /** Asked once for every picture: whether it is up. When it comes on, its light meter has not seen the place yet, and what it has recorded is black or white: a vision mixer puts it up a few pictures later. A cut from one place to another while it is up leaves it there. */
+  get shown(): boolean { return (this.up = this.on && !!this.holder && (this.up || !this.view.settling)); }
   /** Is anything of it to be seen? In every window it is 4:3, and a bent one takes in a little more. */
   maySee(p: Vector3, o: { seen?: boolean } = {}): boolean { if (!this.on || !this.holder) return false; const a = (this.fov * Math.PI) / 180, t = Math.tan(a / 2) * (1 + 1.25 * bendOf(this.view.model.lens, a)); return this.framed(p, { x: t, y: t * 0.75 }, 0, o.seen) !== null; }
   run(dt: number): void { if (!this.on || !this.holder) return; this.holder.step(dt, this.eye); if (this.late) { this.late = false; this.over(); } this.lens(dt); }
@@ -248,7 +251,7 @@ export class Cam extends Rig implements CamPart {
     const eye = { position: new Vector3(), quaternion: new Quaternion() }, { value: view, free } = e.gpu.owned(() => new View(e.renderer, e.gpu, this.view.model, 288, 196, { ...LIGHT_QUALITY.low, cacheCells: 1 << 15 })), rig = new InsetRig(this.g, view, eye);
     e.extra.push({ view, eye, every: 2, get on() { return rig.on && !!rig.holder; } } as any);
     this.insets.push(rig); this.free = () => { free(); view.gbuffer.dispose(); };
-    this.view.recorder.setInset({ texture: view.recorder.picture, corner: () => v.corner ?? ((this.stampSpec?.corner ?? { camcorder: 'bl', cctv: 'bl', dashcam: 'br', bodycam: 'tr' }[this.stampSpec?.style ?? 'dashcam']) === 'bl' ? 'br' : 'bl'), size: v.size, border: v.border, on: () => rig.on && !!rig.holder, mirrored: () => rig.mirrored });
+    this.view.recorder.setInset({ texture: view.recorder.picture, corner: () => v.corner ?? ((this.stampSpec?.corner ?? { camcorder: 'bl', cctv: 'bl', dashcam: 'br', bodycam: 'tr' }[this.stampSpec?.style ?? 'dashcam']) === 'bl' ? 'br' : 'bl'), size: v.size, border: v.border, on: () => rig.shown, mirrored: () => rig.mirrored });
     return rig;
   }
   /** The rules of a game ask here, and so it is the same picture in every window: 4:3. Or whoever has a wider one would find people sooner, and no run could be played again on another screen. */
