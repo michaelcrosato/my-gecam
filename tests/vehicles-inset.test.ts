@@ -42,10 +42,11 @@ test('a second picture comes up when its camera has seen the place, not as a bla
     for (let y = Math.ceil((y0 + (y1 - y0) * 0.1) * 480); y < (y0 + (y1 - y0) * 0.9) * 480; y += 3) for (let x = Math.ceil((x0 + (x1 - x0) * 0.1) * 640); x < (x0 + (x1 - x0) * 0.9) * 640; x += 3) { const k = (y * 640 + x) * 4; v += 0.3 * data[k]! + 0.59 * data[k + 1]! + 0.11 * data[k + 2]!; n++; } return v / n;
   };
   try {
-    await s.page.evalWith({}, () => { (globalThis as any).gecam.session.args = { kmh: '0' }; }); await s.call('begin', true, 1); await s.page.eval(() => { const g = (globalThis as any).gecam.session.run; g.cam.insets[0].on = false; }); await s.call('advance', 0.5, 0.2); assert.equal(await inside(), null, 'it is up while it is off');
+    await s.page.evalWith({}, () => { (globalThis as any).gecam.session.args = { kmh: '0', off: 'yes' }; }); await s.call('begin', true, 1); await s.call('advance', 0.5, 0.2); assert.equal(await inside(), null, 'it is up while it is off');
     await s.page.eval(() => { const g = (globalThis as any).gecam.session.run, i = g.cam.insets[0]; i.cut(() => i.mount([...g.vehicles.all][0], 'face')); i.on = true; });
-    const seen: number[] = []; for (let i = 0; i < 24; i++) { await s.call('advance', 1 / 60, 1 / 60); const v = await inside(); if (v !== null) seen.push(v); }
-    const last = seen.at(-1)!; assert.ok(seen.length > 2, `after ${24} pictures it is up in ${seen.length}`); assert.ok(last > 12, `it shows nothing: ${last.toFixed(1)}`); assert.ok(seen.every((v) => v > last * 0.6 && v < last * 1.7), `its first pictures: ${seen.slice(0, 8).map((v) => v.toFixed(0))}, later ${last.toFixed(0)}`);
+    // The copy of the tape keeps a little of the picture before, so that whatever is new takes three pictures to be there in full.
+    const seen: number[] = []; for (let i = 0; i < 30; i++) { await s.call('advance', 1 / 60, 1 / 60); const v = await inside(); if (v !== null) seen.push(v); }
+    const last = seen.at(-1)!, share = seen.map((v) => v / last); assert.ok(seen.length > 5, `of 30 pictures it is up in ${seen.length}`); assert.ok(last > 12, `it shows nothing: ${last.toFixed(1)}`); assert.ok(share[0]! > 0.45 && share.slice(1).every((v) => v > 0.7 && v < 1.4), `its first pictures: ${seen.slice(0, 8).map((v) => v.toFixed(0))}, later ${last.toFixed(0)}`);
     await s.page.eval(() => { const g = (globalThis as any).gecam.session.run, i = g.cam.insets[0]; i.cut(() => i.mount([...g.vehicles.all][0], 'behind')); }); await s.call('advance', 1 / 60, 1 / 60); assert.notEqual(await inside(), null, 'a cut inside it takes it away');
   } finally { await s.close(); }
 });
