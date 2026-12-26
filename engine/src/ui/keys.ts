@@ -37,7 +37,8 @@ const arrow = ({ c }: Pen, x: number, y: number, r: number, way: Way, fill = DAR
 const SIGNS: Record<string, readonly [wide: number, draw: (p: Pen, w: number) => void]> = {
   cross: [1, (p, w) => { const m = w / 2, r = w * 0.2; disc(p, m, p.h / 2, m); line(p, [m - r, p.h / 2 - r, m + r, p.h / 2 + r], w * 0.115); line(p, [m + r, p.h / 2 - r, m - r, p.h / 2 + r], w * 0.115); }],
   circle: [1, (p, w) => { disc(p, w / 2, p.h / 2, w / 2); p.c.strokeStyle = DARK; p.c.lineWidth = w * 0.105; p.c.beginPath(); p.c.arc(w / 2, p.h / 2, w * 0.215, 0, TURN); p.c.stroke(); }],
-  square: [1, (p, w) => { const m = w / 2, r = w * 0.19; disc(p, m, p.h / 2, m); line(p, [m - r, p.h / 2 - r, m + r, p.h / 2 - r, m + r, p.h / 2 + r, m - r, p.h / 2 + r], w * 0.105, DARK, true); }],
+  // Four full corners, and uprights heavier than what lies between them: a tape smears everything to the right, and with a thin right side it read as a D.
+  square: [1, (p, w) => { const m = w / 2, y = p.h / 2, r = w * 0.275; disc(p, m, y, m); p.c.fillStyle = DARK; p.c.fillRect(m - r, y - r, r * 2, r * 2); p.c.fillStyle = LIGHT; p.c.fillRect(m - w * 0.12, y - w * 0.155, w * 0.24, w * 0.31); }],
   triangle: [1, (p, w) => { const m = w / 2, r = w * 0.235; disc(p, m, p.h / 2, m); line(p, [m, p.h / 2 - r * 1.08, m + r, p.h / 2 + r * 0.72, m - r, p.h / 2 + r * 0.72], w * 0.1, DARK, true); }],
   options: [1, (p, w) => { disc(p, w / 2, p.h / 2, w / 2); for (const k of [-1, 0, 1]) line(p, [w * 0.27, p.h / 2 + k * p.h * 0.165, w * 0.73, p.h / 2 + k * p.h * 0.165], p.h * 0.08); }],
   create: [1, (p, w) => { disc(p, w / 2, p.h / 2, w / 2); line(p, [w / 2, p.h * 0.24, w / 2, p.h * 0.5], w * 0.085); line(p, [w * 0.26, p.h * 0.32, w * 0.39, p.h * 0.53], w * 0.085); line(p, [w * 0.74, p.h * 0.32, w * 0.61, p.h * 0.53], w * 0.085); line(p, [w * 0.3, p.h * 0.7, w * 0.7, p.h * 0.7], w * 0.085); }],
