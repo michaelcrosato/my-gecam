@@ -55,6 +55,14 @@ describe('something hunts', () => {
     }
     assert.ok(hid >= 10 && saved >= hid - 3, `lost ${saved} of ${hid} who hid`); assert.ok(back >= saved - 3, `came back to ${back}`);
   });
+  test('passes on the other side also whoever is only on his way to the side when it loses him', () => {
+    let far = 0, crossed = 0, clear = 0; for (let seed = 1; seed <= 30; seed++) {
+      const l = wood(seed, { trunks: 0 }), { p, hunt } = hunter(l, { rest: 0 }), me = l.me; me.heading = 0; p.object.visible = true; p.position.set(0, 0, -24); let out = 0, side = 0, least = 99; hunt.charge();
+      l.go(24, () => { if (hunt.state === 'hunts' && !out) out = l.g.time + 0.4; if (!out || l.g.time < out) return; me.torch.on = false; const t = l.g.time - out; if (t > 0.6 && t < 0.62) me.way = [V(2.2, 0, 0)]; me.crouching = t > 2.2; if (t > 2.4 && p.object.visible) least = Math.min(least, flat(p.position, me.position)); if (!side && p.object.visible && p.position.z > -0.6 && t > 2) side = p.position.x; });
+      if (side) { crossed++; if (side < 0.4) far++; if (least > 2.6) clear++; }
+    }
+    assert.ok(crossed >= 20, `went past in ${crossed} of 30 nights`); assert.ok(far >= crossed * 0.75, `on the side away from him in ${far} of ${crossed}`); assert.ok(clear >= crossed * 0.75, `with room between them in ${clear} of ${crossed}`);
+  });
   test('goes by steps, by the ground under them, by light, and hardly by a dark body', () => {
     const knows = (o: { d: number; pace?: number; low?: boolean; lit?: boolean; surface?: string }) => { const l = wood(3, { trunks: 0, surface: o.surface }), { p, hunt } = hunter(l, { rest: 0 }), me = l.me; me.torch.on = !!o.lit; me.crouching = !!o.low; me.pace = o.pace ?? 1.75; l.go(0.05); p.position.set(0, 0, o.d); p.stop(); (hunt as any).trace = 5; if (o.pace || (o.low && o.pace !== 0)) me.way = [V(o.d, 0, 0)]; me.heading = 0; l.go(0.3); return (hunt as any).trace < 1; };
     for (const [what, o, yes] of [['running on leaves', { d: 34, pace: 4.6 }, true], ['running on carpet', { d: 34, pace: 4.6, surface: 'carpet' }, false], ['walking on leaves', { d: 13, pace: 1.75 }, true], ['walking on grass', { d: 13, pace: 1.75, surface: 'grass' }, false], ['creeping', { d: 7, low: true, pace: 0.8 }, false], ['a light', { d: 44, lit: true }, true], ['a dark body near by', { d: 2.5, pace: 0 }, true], ['a dark body', { d: 9, pace: 0 }, false]] as const) assert.equal(knows(o), yes, `${what}, ${o.d} m away`);
