@@ -518,7 +518,7 @@ export default game({
     // What Walt says about how it goes
     const warn = p.warning;
     if (warn && !p.onGround && g.time > s.shout) { s.shout = g.time + 7; p.pilot.say(SHOUTS[warn], { ...headset(p), mood: 'scared', loud: true }); }
-    const word = way?.say ?? (way?.final && way.above > way.left * 0.055 && g.time > (s.told.low ?? -99) + 12 && p.controls.throttle > 0.6 && !p.onGround && p.verticalSpeed < 1.5 && way.left > 150 ? 'down' : null);
+    const word = way?.say ?? (way?.final && Math.abs(way.turn) < 15 && way.above > way.left * 0.055 && g.time > (s.told.low ?? -99) + 12 && p.controls.throttle > 0.6 && !p.onGround && p.verticalSpeed < 1.5 && way.left > 150 ? 'down' : null);
     if (word !== s.said && !p.onGround && g.time > 16 && !(word === 'climb' && (s.air < 20 || p.verticalSpeed > 1.5))) {
       s.said = word; const call = word && CALLS[word];
       if (call && g.time > (s.told[word] ?? -99) + 9) { s.told[word] = g.time; if (!g.auto) g.ui.tell(call.tell, { seconds: 5 }); if (!p.pilot.talking && g.time > s.story) p.pilot.say(call.say[s.calls++ % call.say.length], { ...headset(p), mood: 'calm' }); }
