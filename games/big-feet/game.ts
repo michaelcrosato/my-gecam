@@ -1,6 +1,6 @@
 import { game, type Game, THREE, write } from 'gecam';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { covers, moments } from './moments.ts';
+import { covers, LAMP, moments } from './moments.ts';
 
 /**
  * BIG FEET, SMALL TOWN. You are Dale; a Channel 6 crew films you. VIEWERS must stay above 100, PROOF must reach 100 % before the news at seven.
@@ -210,7 +210,7 @@ export default game({
       ape: null as null | ReturnType<typeof foot.appear>, real: 0, sighted: 0, taped: false, mudTold: false, asking: null as null | { ids: string[]; at: number }, muttered: 0, mutterIndex: 0, apeInShot: 0, taught: false, tapped: 0,
       signs: [] as Sign[], muds: [] as Mud[], shown: 0, faked: 0,
       carry: new Map<unknown, string>(), items: [] as Item[], traps: [] as Trap[], alarm: null as null | Trap, checked: 0,
-      target: null as null | THREE.Vector3, targetName: '', talked: {} as Record<string, boolean>, claim: '', hamIndex: 0,
+      target: null as null | THREE.Vector3, targetName: '', mark: null as null | THREE.Object3D, talked: {} as Record<string, boolean>, claim: '', hamIndex: 0,
       print: 0, footage: 0, showing: 0, called: false, walks: false, tree: g.cam.inset({ corner: 'br', size: 0.4 }), stamping: new Map<unknown, number>(), shows: null as null | typeof dale, offers: null as null | { who: typeof dale; held: THREE.Object3D; from: number; until: number },
       fakeRisk: new Map<unknown, number>(), hamHot: 0, decoyHot: 0, normIndex: 0, gnomes: [] as THREE.Object3D[], botDecoy: 0,
     };
@@ -222,12 +222,15 @@ export default game({
     g.ui.gauge('trust', () => s.act === 0 || short || s.trust > 0.97 ? null : s.trust, { label: 'TRUST', bar: true, warn: (v) => v < 0.25 });
     g.ui.draw((c, _, all) => {                                     // in the upper right corner, in a window of any shape
       const free = g.round && s.act ? g.ui.room(210, 118, 'tr') : null, edge = free ? free.x + 208 : all.right - 2, top = free ? free.y : all.top;      // with friends 52in1's scores may lie in that corner
-      if (s.act === 0) return; if (g.time < s.you + 2.4 && !g.tries && !g.demo) you(c, all, g.time - s.you);
+      if (s.act === 0) return; if (g.time < s.you + (s.mark ? 5 : 2.4) && !g.tries && !g.demo) { const age = g.time - s.you; if (age < 2.4) ring(c, all, age, dale.position, 1.86, 'YOU'); if (s.mark) ring(c, all, age - 0.5, s.mark.position, 0.5, 'GARY'); }
       if (brief) { const left = Math.max(0, Math.ceil(brief - g.time)); write(c, `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`, edge, top + 34, { size: short ? 40 : 30, align: 'right', face: 'broadcast', color: left <= 5 ? '#ffd23a' : '#ffffff' }); }
       else write(c, g.clock(s.minutes), edge, top + 30, { size: 27, align: 'right', face: 'broadcast', color: s.minutes > 18 * 60 + 50 ? '#ffd23a' : '#ffffff' });
       if (!s.busy && !short && !s.live) {
         const good = s.seen && s.score > 0.5 && s.front;
         write(c, s.lost > 0.5 ? 'CREW LOST YOU' : good ? 'GOOD SHOT' : 'FILMING YOU', edge, top + 60, { size: 23, align: 'right', face: 'broadcast', color: s.lost > 0.5 ? '#ff7a5a' : good ? '#a8f08c' : '#ffffff' });
+      }
+      if (s.steps !== null && !s.busy) {               // before the lens, with somebody behind him: does one see that one?
+        const shows = s.showing > (s.live ? 0.4 : 0.7), good = shows !== s.live; write(c, shows ? 'THEY SEE HIM' : s.live ? 'JUST TREES' : 'HE HIDES', edge, top + (short ? 72 : 60), { size: 25, align: 'right', face: 'broadcast', color: good ? '#a8f08c' : s.live ? '#ff7a5a' : '#ffffff' });
       }
       const arrow = (goal: THREE.Vector3, name: string, y: number, ink: string) => {      // it shows which way to push the stick
         const f = new THREE.Vector3(0, 0, -1).applyQuaternion(g.cam.quaternion), to = goal.clone().sub(middle(g));
@@ -246,12 +249,12 @@ export default game({
       if (mud) arrow(mud.point, 'MUD', top + 118, '#d8b48a');
     }, { every: 0.1, whole: true });
 
-    /** With the pen of the sports people: this one is you. */
-    const you = (c: OffscreenCanvasRenderingContext2D, all: { width: number; height: number; left: number; right: number; top: number }, age: number) => {
-      const hip = g.cam.onScreen(dale.position.clone().setY(dale.position.y + 0.93)), top = g.cam.onScreen(dale.position.clone().setY(dale.position.y + 1.86)); if (!hip || !top) return;
+    /** With the pen of the sports people: this one is you, and that one is what you want. */
+    const ring = (c: OffscreenCanvasRenderingContext2D, all: { width: number; height: number; left: number; right: number; top: number }, age: number, at: THREE.Vector3, high: number, label: string) => {
+      const hip = g.cam.onScreen(at.clone().setY(at.y + high / 2)), top = g.cam.onScreen(at.clone().setY(at.y + high)); if (!hip || !top || age <= 0) return;
       const tall = (hip.y - top.y) * all.height * 1.12, near = tall > all.height * 0.42, x = hip.x * all.width, h = near ? all.height * 0.21 : Math.max(26, tall), y = near ? top.y * all.height + h * 0.8 : hip.y * all.height, w = near ? h * 0.85 : Math.max(18, h * 0.42), drawn = Math.min(1, age / 0.45);
       c.save(); c.lineCap = 'round'; for (const [ink, wide] of [['#101010', 7.5], ['#ffe23a', 4.2]] as const) { c.strokeStyle = ink; c.lineWidth = wide; c.beginPath(); for (let i = 0; i <= 46 * drawn; i++) { const a = -1.1 + (i / 46) * 6.75, k = 1 + 0.035 * Math.sin(a * 2 + 1) + i * 0.0014; const px = x + Math.cos(a) * w * k, py = y + Math.sin(a) * h * k; if (i) c.lineTo(px, py); else c.moveTo(px, py); } c.stroke(); } c.restore();
-      if (drawn === 1) write(c, 'YOU', Math.min(all.right - 60, x + w * 1.15), Math.max(all.top + 60, y - h * 0.72), { size: 34, face: 'hand', color: '#ffe23a', edge: 'ring' });
+      if (drawn === 1) write(c, label, Math.min(all.right - 60, x + w * 1.15), Math.max(all.top + 60, y - h * 0.72), { size: 34, face: 'hand', color: '#ffe23a', edge: 'ring' });
     };
     const like = (n: number) => { s.viewers = Math.max(0, Math.min(999, s.viewers + n)); if (Math.abs(n) >= 12) g.log(n > 0 ? 'viewers up' : 'viewers down', Math.round(n), 'to', Math.round(s.viewers)); };
     const prove = (n: number) => { s.proof = Math.max(0, Math.min(100, s.proof + n)); g.log('proof', Math.round(n), 'to', Math.round(s.proof)); };
@@ -279,7 +282,8 @@ export default game({
         turns.map((turn) => p.clone().addScaledVector(to.clone().applyAxisAngle(up, turn), away).setY(p.y + high)).find((q) => g.world.sees(q, clear) && g.world.sees(q, p.clone().setY(p.y + Math.max(0.35, size.y + 0.1))));
       if (low) g.run(function* () {
         const who = g.players.find((q) => q.person === by), to = by.position.clone().sub(p).setY(0); if (!who || to.length() < 0.3) return; to.normalize();
-        yield 1.1; const above = around([2.4, -2.4, 1.7, -1.7, 3.1], 0.55 + size.y, 1 + size.y * 0.6, p.clone().setY(p.y + size.y + 0.12), to); if (!s.busy) return;
+        const front = new THREE.Vector3(0, 0, 1).applyQuaternion(thing.quaternion), shows = (turn: number) => to.clone().applyAxisAngle(up, turn).dot(front);      // a radio from behind is a box
+        yield 1.1; const above = around(thing.userData.sown ? [2.4, -2.4, 1.7, -1.7, 3.1] : [2.4, -2.4, 1.5, -1.5, 3.1, 0.9, -0.9].sort((a, b) => shows(b) - shows(a)), 0.55 + size.y, 1 + size.y * 0.6, p.clone().setY(p.y + size.y + 0.12), to); if (!s.busy) return;
         if (above) { s.insert = 'thing'; g.cam.cut(() => { g.cam.tripod([above.x, above.y, above.z], [p.x, p.y + size.y * 0.5, p.z]); g.cam.zoom(1.2, { snap: true }); }); }
         yield 2; if (!s.busy) return; const at = p.clone().addScaledVector(to, 0.8), lens = p.z > -22.6 ? around([Math.PI, 2.6, -2.6, 2, -2], 2.3, 0.95, at.clone().setY(at.y + 0.75), to) : null;
         if (!lens) { s.insert = 'man'; g.cam.cut(() => g.cam.film(by, { style: 'documentary', distance: 2.4, side: 'front' })); return; }
@@ -510,7 +514,16 @@ export default game({
     };
     const debbie = (text: string) => g.sound.speak(text, reporter);
     /** For two who stand close to the lens by night: a hand torch in a face takes all the light there is, so it goes out, and the lamp on the camera down. */
-    const lit = (on: boolean) => { for (const p of g.players) p.torch.on = on; g.cam.lampObject.level = on ? 1 : 0.35; g.cam.exposure = on ? 0 : 0.4; };
+    const lit = (on: boolean) => { for (const p of g.players) p.torch.on = on; g.cam.lampObject.level = on ? LAMP : 0.35; g.cam.exposure = on ? 0 : 0.4; };
+    /** Two people who have something to say to each other, in one picture: he stands where he sees both, and no trunk is before his lens. */
+    const pair = (a: { position: THREE.Vector3 }, b: { position: THREE.Vector3 }, about: THREE.Vector3 | null = null) => {      // `about`: what it is about, which is to lie on his side
+      const m = a.position.clone().add(b.position).multiplyScalar(0.5), to = b.position.clone().sub(a.position).setY(0).normalize(), up = new THREE.Vector3(0, 1, 0), heads = [a, b].map((w) => w.position.clone().setY(w.position.y + 0.95));
+      const side = about && to.x * (about.z - a.position.z) - to.z * (about.x - a.position.x) > 0 ? -1 : 1; for (const away of [3.7, 4.4, 3.1]) for (const turn of [1.57, 1.1, 2, -1.57, -1.1, -2].map((x) => x * side)) {
+        const q = m.clone().addScaledVector(to.clone().applyAxisAngle(up, turn), away); q.y = g.world.ground(q.x, q.z).y + 1.5; if (woods.trees.some((w) => Math.hypot(w.position.x - q.x, w.position.z - q.z) < w.radius + 0.9) || !heads.every((h) => g.world.sees(q, h))) continue;
+        g.cam.cut(() => { g.cam.tripod([q.x, q.y, q.z], [m.x, m.y + 1.05, m.z]); g.cam.zoom(1.15, { snap: true }); }); return true;
+      }
+      g.cam.film([a, b] as any, { style: 'documentary' }); return false;
+    };
     /** Behind the scenes: waits until nobody can see these places, but not for ever. */
     const unseen = (...at: THREE.Vector3[]) => { const t = g.time; return () => g.time - t > 6 || at.every((p) => !g.cam.maySee(p.clone().setY(p.y + 1))); };
 
@@ -544,7 +557,7 @@ export default game({
     });
 
     if (scene === 'finale') g.run(function* () {               // the last minute by itself, for the title and for whoever wants to look at it
-      s.busy = true; freeze(true); s.act = 3; s.proof = 100; s.viewers = 610; g.cam.lamp = true; g.sound.ambience('forest_night'); g.sky.moonlight = 24; for (const p of g.players) p.torch = { on: true, battery: 1, drain: 0 };
+      s.busy = true; freeze(true); s.act = 3; s.proof = 100; s.viewers = 610; g.cam.lamp = true; g.cam.lampObject.level = LAMP; g.sound.ambience('forest_night'); g.sky.moonlight = 24; for (const p of g.players) p.torch = { on: true, battery: 1, drain: 0 };
       g.cam.cut(() => { cutTo(18 * 60 + 53, '18:51', [DEN[0] + 0.6, DEN[1] + 5.2], 0, 0.12); g.cam.film(dale, { style: 'documentary', distance: g.tune.near! }); }); s.busy = false; yield* finale();
     });
     if (!scene) g.run(function* () {
@@ -608,7 +621,7 @@ export default game({
       g.checkpoint('the evening', { act: 3, proof: s.proof, viewers: s.viewers, trust: s.trust, strikes: s.strikes });
       const thief = mate ? marge : norm;
       for (const p of mate ? [marge, ellis] : [norm, marge, ellis]) { p.stop(); p.position.copy(g.world.point([p === norm ? 1 : p === marge ? 3 : 5, 14])); }
-      g.cam.cut(() => { cutTo(18 * 60 + 34, '18:34', [1, -21], 180, 0.12); g.cam.lamp = true; if (!g.challenge) interview([1, -21], 180, 'Has not had dinner', 2.9); });
+      g.cam.cut(() => { cutTo(18 * 60 + 34, '18:34', [1, -21], 180, 0.12); g.cam.lamp = true; g.cam.lampObject.level = LAMP; if (!g.challenge) interview([1, -21], 180, 'Has not had dinner', 2.9); });
       g.sound.ambience('forest_night'); g.sky.moonlight = 24; for (const p of g.players) p.torch = { on: true, battery: 1, drain: 0 };
       s.ape?.leave(30); if (!s.ape) letOut(38); s.ape!.leave(28);
       if (!g.challenge) {
@@ -629,10 +642,10 @@ export default game({
         yield () => far(t.point) < 3.4 && !s.busy;
         t.checked = true; s.checked++; s.alarm = null; g.log('checks', t.id);
         if (t.id === 'bucket_bait') {
-          s.busy = true; freeze(true); g.cam.film([dale, thief], { style: 'documentary' }); dale.face(thief); dale.aimAt(t.thing!); lit(false); const late = g.time + 3.5; yield () => (g.cam.shot(thief).seen && g.cam.shot(dale).seen) || g.time > late; yield 0.4;
+          s.busy = true; freeze(true); pair(dale, thief, t.thing!.position); dale.face(thief); dale.aimAt(t.thing!); lit(false); const late = g.time + 3.5; yield () => (g.cam.shot(thief).seen && g.cam.shot(dale).seen) || g.time > late; yield 0.4;
           yield dale.say('Nobody move! It\'s him!', { loud: true }); thief.stop(); thief.face(dale); yield 0.6; dale.aimAt(null); yield thief.say('They\'re good apples, Dale.');
           if (mate) { yield norm.say('Marge. Those are my apples.'); yield marge.say('I get a discount.'); } else { yield dale.say('Norm.'); yield norm.say('I was going to pay for them. They\'re mine.'); }
-          lit(true); like(50); prove(5); thief.goTo([4, -24]); g.cam.film(dale, { style: 'documentary', distance: g.tune.near! }); freeze(false); s.busy = false; yield 2;
+          lit(true); like(50); prove(5); thief.goTo([4, -24]); g.cam.cut(() => g.cam.film(dale, { style: 'documentary', distance: g.tune.near! })); freeze(false); s.busy = false; yield 2;
         } else if (t.id === 'boombox_silver') {
           yield* show(t.thing!, 7, () => dale.say('[whisper] He turned it off. He didn\'t like it.'));
           s.ape!.show(); g.sound.play('creature_breath', { at: foot, gain: 1.3 }); yield 9;
@@ -701,11 +714,11 @@ export default game({
         g.cam.cut(() => goLive(lamp)); g.ui.caption('LIVE  Dale Hutchins', 'Has seen nothing', { seconds: 2.4 }); g.ui.goal('Stand in front of him until they are off the air'); s.busy = false; freeze(false);
         const he = g.run(() => potters(40)), says = g.run(function* () {
           yield 2.3; yield dale.say('Good evening. There\'s nothing out here. Just trees.'); g.ui.goal(null);
-          yield debbie('Nothing at all?'); if (s.out > 0.7) { yield 0.3; yield debbie('Then what is that behind you?'); yield dale.say('That\'s a tree.'); }
+          yield debbie('Nothing at all?'); if (s.out > 1.1) { yield 0.3; yield debbie('Then what is that behind you?'); yield dale.say('That\'s a tree.'); }
           yield dale.say('Not a thing. Go home, everybody. Drive safe.'); yield 0.4;
         });
         yield () => says.done || s.tells; tells = s.tells; says.stop(); he.stop();      // he can still think better of it, with the button he has lied with all day
-        const seen = s.out > 1.6; s.live = false; s.steps = null; s.busy = true; freeze(true); g.ui.goal(null);
+        const seen = s.out > 2.4; s.live = false; s.steps = null; s.busy = true; freeze(true); g.ui.goal(null);
         if (!tells) {                                                      // and the tape runs on
           g.ui.banner('OFF THE AIR', { color: 'white', seconds: 2 }); const side = dale.position.x > DEN[0] ? -1 : 1, l = g.cam.position; yield foot.goTo([DEN[0] + side * 2.4, DEN[1] - 2.2], { speed: 2 });
           foot.face(l.clone()); foot.lookAt(l.clone()); g.cam.tripod([l.x, l.z], foot); g.cam.zoom(2.8); yield 0.8; g.cam.lampObject.level = 1.5; lamp.level = 3; foot.act('wave_long'); dale.lookAt(foot); yield 3.4;
@@ -723,7 +736,7 @@ export default game({
       }
     }
 
-    return Object.assign(s, { ham, decoy, caught, like, prove, open, mud, freeze, away, den, goLive, potters, bare, lit });
+    return Object.assign(s, { ham, decoy, caught, like, prove, open, mud, freeze, away, den, goLive, potters, bare, lit, pair });
   },
 
   update(g, s, dt) {
@@ -746,7 +759,7 @@ export default game({
 
     if (s.steps !== null) {
       for (const p of g.players) { p.frozen = true; const q = p as any, x = p.input.vector('move').x, off = p.position.x - s.steps, edge = Math.abs(off) > s.reach && x * off > 0; q.velocity.x = edge ? 0 : q.velocity.x + (x * 1.5 - q.velocity.x) * Math.min(1, dt * 16); q.heading = 180; }
-      const bare = s.bare(); s.showing = bare; if (s.live && bare > 0.3) s.out += dt * bare; if (!s.live && bare > 0.7) s.footage += dt;
+      const bare = s.bare(); if (s.live && bare > 0.4 && s.showing <= 0.4) g.input.rumble({ strong: 0.35, seconds: 0.12 }); s.showing = bare; if (s.live && bare > 0.4) s.out += dt * bare; if (!s.live && bare > 0.7) s.footage += dt;
     }
 
     // ---- whoever is looked at in a garden centre in October had better be a scarecrow
