@@ -86,6 +86,8 @@ export class Stance {
   side: 1 | -1;
   /** He talks, listens or was told to look at something: no time for the watch. */
   attentive = false;
+  /** Somebody talks with him: then no hand goes to nose, ear or neck, and one that is there goes home. */
+  polite = false;
   /** While this is set the eyes go there: to the watch, to the belt. */
   eyes: [number, number, number] | null = null;
   private readonly r: Random; private readonly p: Prototype;
@@ -137,6 +139,7 @@ export class Stance {
     for (const s of SIDES) { // a hand leaves one place before it goes to another
       const want = this.next[s], here = this.place[s] === want; if (!here && this.held[s] <= 0) this.place[s] = want; this.held[s] = clamp(this.held[s] + (here && want && this.on && this.arms !== 'folded' ? (this.fold < 0.35 ? dt * 1.2 : 0) : -dt * 1.5), 0, 1);
     }
+    if (this.polite) { this.errandIn = Math.max(this.errandIn, 2); const e = this.errand; if (e && e.t < e.go + e.stay) e.t = e.go + e.stay + e.back * (1 - Math.min(1, e.t / e.go)); }
     const e = this.errand; if (e) { e.t += dt; this.eyes = e.what === 'watch' && !this.attentive && e.t > 0.15 && e.t < e.go + e.stay ? this.look : null; if (e.t > e.go + e.stay + e.back || this.free[e.side] < 0.5 || !this.on) { this.errand = null; this.eyes = null; } }
     if (!this.on) return;
     if ((this.settleIn -= dt) < 0) { this.settleIn = r.range(7, 24); this.lean = r.range(this.propped ? 0.7 : 0.3, 1); } // eases one leg, but stays on it

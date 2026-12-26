@@ -149,7 +149,7 @@ export interface Person {
   flee(from: Target, o?: { until?: number; speed?: number }): Done;
   /** Drops every order and act. A mind (`fight`, `fear`) goes on: `peace()` ends that. */
   stop(): void;
-  /** Head and eyes follow it; null lets them wander. */
+  /** Eyes, head and shoulders follow it; what is behind them they turn to by the short way, no further than they must. null lets the eyes wander. */
   lookAt(what: Target | Place | null): void;
   /** Turns there: degrees, a place, or whatever has one (the player, a person, a vehicle, an object). On `g.player.person` it turns the player. */
   face(f: Facing | Target): Done;
@@ -163,7 +163,13 @@ export interface Person {
    * says how: 'pistol' | 'long' | 'torch' | 'mic' | 'radio' | 'camera' | 'club' | 'ball' | 'carry'.
    */
   hold(item: string | Object3D | null, hand?: 'right' | 'left'): void;
+  /** Points what they hold at it; a microphone they hold out to somebody's mouth. */
   aimAt(what: Target | Place | null): void;
+  /**
+   * With a microphone in the hand: asks somebody. It is held out to him from the first question on, while he answers and while everybody waits for him, and comes back to her own mouth for
+   * every line of hers. They look at each other, unless told to look at something else. null: that was all.
+   */
+  interview(who: Person | PlayerPart | null): void;
   /** Hurts them where they were hit (`from`: where it came from, `at`: the point on the body); at 0 health they fall. A hit in the leg makes them limp, one in the arm can cost them the weapon. Refused for children. */
   hit(damage: number, from?: Vector3, at?: Vector3): void;
   /** Where a named joint is: 'head', 'chest', 'rightHand', 'leftFoot', ... */
@@ -236,9 +242,13 @@ export interface CamPart extends System {
   views(on: Vehicle | Object3D, list: readonly (string | [number, number, number] | (() => void))[]): void;
   /** Somebody nobody sees walks along these places with the camera and looks at something, or where he goes: another tape, an intruder's eyes, an opening shot. `height` of the lens in metres, `stress` 0..1. Wait for it with yield. */
   along(way: readonly Place[], look?: Target | Place | null, o?: { seconds?: number; hold?: 'hand' | 'shoulder' | 'chest' | 'head'; height?: number; stress?: number }): Done;
-  tripod(at: Place, look: Target | Place): void;
-  /** Fixed high in a corner; `pan` swings it slowly from side to side, in degrees. */
-  wall(at: Place, look: Place, o?: { pan?: number }): void;
+  /**
+   * Stands there and follows somebody or something, or looks at a place. `[x, z]` is 1.5 m over the ground there, or `height`; three numbers are a point of the world, whatever the ground does.
+   * The zoom frames people as one expects: near on the face, then head and shoulders, wide on all of him.
+   */
+  tripod(at: Place, look: Target | Place, o?: { height?: number }): void;
+  /** Fixed high in a corner, `[x, z]` 2.8 m over the floor or at `height`; `pan` swings it slowly from side to side, in degrees. */
+  wall(at: Place, look: Place, o?: { pan?: number; height?: number }): void;
   /** A person with a camera who follows somebody: runs after them, reframes, zooms, loses them and finds them again. Called again for the same person, he walks to where he can film it that way; inside `cut` he is there at once. Two in brackets, `film([dale, norm])`: both in one picture, from the side, for as long as they stand together. Farther apart he looks past the first at the other: somebody behind his back. */
   film(who: Target | readonly Target[] | null, o?: { style?: 'cops' | 'news' | 'home' | 'documentary' | 'sports' | 'sneak'; distance?: number; side?: 'behind' | 'front' | 'any'; /** false: no wireless microphone on whom a TV crew follows ('cops', 'news', 'documentary' on betacam and film16color). */ mic?: boolean }): void;
   /** "Look at that!": whoever films (a person or a tripod) turns to it, a moment late, stays for some seconds and comes back. He walks to where he sees it. A thing fills about half the picture's height in 'close', a third in 'medium'. */
@@ -500,7 +510,7 @@ export interface Results {
 export interface Placed { readonly n: number; readonly name: string; readonly color: string; readonly won: boolean; readonly score: number | null; readonly out: boolean }
 /** What `g.end` takes. */
 export interface Ending {
-  /** May be left out where `winner` or `scores` say it. */
+  /** May be left out where `winner` or `scores` say it, and in a scene that is only watched. */
   won?: boolean;
   title?: string; lines?: string[]; score?: number;
   /** Who has won: one, several, or [] for nobody. Without a title it says "RED WINS". */
@@ -582,7 +592,7 @@ export interface Game {
   /** One of several is out and watches the others; `each` is not called for him any more. When nobody is left, `end` is still yours to call. */
   out(who: PlayerPart, why?: string): void;
   /** Ends the run for everybody and shows the results. In a round of 52in1 it reports them instead: with a `score` he ranks by it, a win without one ranks by its time, a loss without one by his `standing`. */
-  end(r: Ending): void;
+  end(r?: Ending): void;
   readonly over: Results | null;
   /** How the player stands right now, higher is better, and in a word or two what is counted: `g.standing(s.found * 100 + metres, 'points')`. Call it as often as you like, it shows nowhere by itself: 52in1's scoreboard has it in a round, and it counts when time is called. Without it metres from the start or seconds held out count. */
   standing(score: number, label?: string): void;
@@ -739,7 +749,8 @@ export interface ClipSpec {
 
 export type Afoot = 'walk' | 'shooter' | 'camera';
 export type Seated = 'drive' | 'fly';
-export type Genre = Afoot | Seated;
+/** 'none': nobody plays. */
+export type Genre = Afoot | Seated | 'none';
 export interface GameSpec<S> {
   title: string;
   /** One line under the title. */
@@ -758,7 +769,10 @@ export interface GameSpec<S> {
   /** Latitude and longitude, for the sun. Default Maryland. */
   where?: [number, number];
   weather?: Weather;
-  /** Ready-made controls for the genre. For a game in which the player also drives or flies, both, the first one first: ['walk', 'drive']. `g.player.walk()`, `drive()` and `fly()` change over by themselves. */
+  /**
+   * Ready-made controls for the genre. For a game in which the player also drives or flies, both, the first one first: ['walk', 'drive']. `g.player.walk()`, `drive()` and `fly()` change over by themselves.
+   * 'none' for a scene that is only watched, an interview or a commercial: nobody stands in it whom one could run over, nothing lies on a phone's picture, and it needs no `autopilot`.
+   */
   controls: Genre | readonly [Afoot, Seated] | readonly [Seated, Afoot];
   /** More actions, or changes to the ready-made ones. */
   actions?: OwnActions;
@@ -766,8 +780,13 @@ export interface GameSpec<S> {
   assets?: string[];
   /** Look of title, results and captions. By itself it follows the camera and the controls. */
   style?: 'tape' | 'evidence' | 'race' | 'film' | 'station' | 'network';
-  /** Channel on a `station` sign ('6', 'KDRZ'), or the letters of the `network` ('CTN' becomes CTN SPORTS). */
+  /** Channel on a `station` sign ('6', 'KDRZ'), or the letters of the `network` ('CTN' becomes CTN SPORTS). A reporter's microphone wears it on its cube. */
   station?: string;
+  /**
+   * false: what people say is not written into the picture, for a scene they would lie on somebody's face in. The player still switches them on in Settings, and what he has chosen comes first.
+   * Where a line says what to do, leave them on: not everybody hears it.
+   */
+  captions?: boolean;
   /** Two or three lines on the title screen's "how to play". Buttons in braces: '{interact} opens doors', 'Pull {stick.back} to climb'. */
   help?: string[];
   /** Who made what, besides the library (whose credits are added by themselves). */
@@ -812,6 +831,7 @@ export interface GameSpec<S> {
    * decides anything: online, where the rules run on one player's machine alone, this runs on everybody's own, and so it is there at once.
    */
   show?(g: Game, s: S, dt: number): void;
-  autopilot(g: Game, s: S, pad: Pad): void;
+  /** Plays the game with the player's own buttons, on the title screen and in every test. Only a scene that is watched (`controls: 'none'`) has none. */
+  autopilot?(g: Game, s: S, pad: Pad): void;
 }
 export type { Running, Sequence };

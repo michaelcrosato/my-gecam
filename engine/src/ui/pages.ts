@@ -44,8 +44,9 @@ export function pagesOf(r: Reach): Page[] {
   const sound: MenuItem[] = ([['volume', 'Volume'], ['music', 'Music'], ['effects', 'Effects'], ['voices', 'Voices']] as const).map(([id, label]) => ({ kind: 'slider', id, label, value: p[id], min: 0, max: 1, step: 0.1, format: share, onChange: put(id) }));
   if (mic.wanted) sound.push({ kind: 'toggle', id: 'microphone', label: 'Microphone', value: mic.chosen, hint: mic.muted ? 'Muted on the controller.' : 'The game hears how loud you are. Nothing is recorded or sent.', locked: mic.problem || undefined, onChange: (v) => { mic.chosen = v; s.settings.set('microphone', v); } });
 
-  const controls = inputSettings(input, { ...(touch ? { assists: r.assists } : {}), flying: r.flying, holds: touch ? r.holds.filter((n) => input.touch.steady !== n) : r.holds });
-  if (!touch) controls.push({ id: 'buttons', label: 'Change buttons', onSelect: r.changeButtons });
+  // Where nobody plays, the hands have nothing to set but whether they feel it, and what the buttons of the menus look like.
+  const plays = input.actionNames().some((n) => n !== 'pause'), controls = inputSettings(input, { ...(touch ? { assists: r.assists } : {}), flying: r.flying, holds: touch ? r.holds.filter((n) => input.touch.steady !== n) : r.holds }).filter((i) => plays || i.id === 'rumble' || i.id === 'glyphs');
+  if (!touch && plays) controls.push({ id: 'buttons', label: 'Change buttons', onSelect: r.changeButtons });
   // The extras of a DualSense where one is in hand; or where the page itself would open it, for which it needs a click.
   const ds = input.dualsense, extras: MenuItem[] = !touch && (ds.asks || ds.on || (input.device === 'pad' && input.pad?.brand === 'playstation')) ? dualSenseSettings(input) : [];
   ds.onChange = () => r.repaint(true);
@@ -60,7 +61,7 @@ export function pagesOf(r: Reach): Page[] {
   return [
     ...(s.choices.rows.length && !s.round ? [ownPage(r)] : []), // in a round everybody plays the usual game, and nothing on that page would count
     { id: 'picture', name: 'Picture', items: back(picture, PICTURE) }, { id: 'sound', name: 'Sound', items: back(sound, mic.wanted ? SOUND : SOUND.slice(0, 4)) },
-    ...(controls.length < MOST ? [page('controls', 'Controls', controls)] : [page('controls', 'Controls', first), page('buttons', 'Buttons', rest)]), ...(extras.length ? [page('extras', 'DualSense', extras)] : []),
+    ...(!controls.length ? [] : controls.length < MOST ? [page('controls', 'Controls', controls)] : [page('controls', 'Controls', first), page('buttons', 'Buttons', rest)]), ...(extras.length ? [page('extras', 'DualSense', extras)] : []),
   ];
 }
 

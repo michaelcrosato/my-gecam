@@ -22,6 +22,12 @@ test('rays hit scaled and turned objects at the true distance', () => {
   assert.ok(w.ray(V(0, 5, 0), V(0, 0, -1)) === null);
   assert.throws(() => w.ray(V(0, 0, 0), V(0, 0, 0)), /direction/);
 });
+test('a vehicle that stands is in a lens\'s way like one that drives, a wall is not asked about, and whoever sits in it does not hide himself', () => {
+  const w = make(), car = { object: new THREE.Object3D() }, block = (x: number, moves: boolean) => { const o = new THREE.Object3D(); o.userData.vehicle = car; o.add(box(0, 0.8, 0, 1.8, 1.6, 4)); o.position.x = x; w.add(o, { solid: 'mesh', moves }); return o; };
+  const stands = block(0, false), drives = block(10, true); w.add(box(20, 1, 0, 1, 2, 4)); const between = (x: number, ignore?: unknown[]) => w.passing(V(x - 4, 1, 0), V(x + 4, 1, 0), ignore);
+  assert.deepEqual([between(0), between(10), between(20)], [true, true, false]); assert.deepEqual([between(0, [car.object]), between(10, [car.object])], [false, false], 'his own car'); assert.equal(w.passing(V(-4, 3, 0), V(4, 3, 0)), false, 'over the roof');
+  w.remove(stands); drives.position.x = 0; w.step(1 / 60); assert.deepEqual([between(0), between(10)], [true, false], 'one has gone, the other has come'); w.remove(drives); assert.equal(between(0), false);
+});
 test('walking: stops at walls, slides along them, stays on the floor', () => {
   const w = make(); floor(w); w.add(box(0, 1.5, -3, 10, 3, 0.3));
   const b = { position: V(0, 0.5, 0), velocity: V(0, 0, 0), radius: 0.3, height: 1.8 }, r = stroll(w, b, 1.0, -2, 3);

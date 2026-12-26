@@ -109,7 +109,7 @@ declare module '../contract.ts' {
     pointAt(what: Target | Place | null, o?: { seconds?: number }): Done;
     /** Looks there for a moment, then goes back to what it was watching. */
     glanceAt(what: Target | Place, seconds?: number): void;
-    /** What the hand holds. */
+    /** What the hand holds. A library thing that was named (`hold('microphone')`) has its origin in its middle and its front at +Z, so what you `add` to it sits on it. */
     holding(hand?: 'right' | 'left'): Object3D | null;
     /** Hands over what he holds, or `item`, which he takes from beside him: both stretch a hand, and it changes hands where they meet. Within a step of each other, or at a pilot's or driver's window: whoever sits at controls lays it in his lap, and there it is gone. Done when the other one has it. */
     handTo(to: Person, item?: string | Object3D): Done;
