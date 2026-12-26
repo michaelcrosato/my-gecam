@@ -6,15 +6,18 @@ import type { Person } from './person.ts';
 import { SMALL } from './small.ts';
 
 export interface Habit { step(dt: number): void; end(): void }
+type Deed = { left: number; done: boolean };
 type Make = (p: Person, g: Game) => Habit;
 
 /** An act that goes on, with pauses in which the person just stands. `lounges`: with something to lean on right by him, he leans on it meanwhile, as often as that says. */
 const busy = (act: string, o: { item?: string; hand?: 'left' | 'right'; on?: [number, number]; off?: [number, number]; lounges?: number } = {}): Make => (p) => {
   let left = p.rng.range(0, 1.5), doing = false, task: { done: boolean } | null = null, rest = 0; const thing = o.item ? SMALL[o.item]() : null, hand = o.hand ?? 'right';
   if (thing) { const had = p.holding(hand), other = hand === 'right' ? 'left' : 'right'; if (had && !p.holding(other)) { p.hold(null, hand); p.hold(had, other); } thing.userData.hold = o.item === 'cup' ? 'cup' : 'flat'; thing.name = o.item!; p.hold(thing, hand); }
+  /** Something else that he has been asked for, and that is not over: `act('crouch', { loop: true })` of a game counts for more than what he does by himself. */
+  const asked = (): boolean => { const d = (p as unknown as { deed: Deed | null; over: Deed | null }).deed ?? (p as unknown as { over: Deed | null }).over; return !!d && d !== task && d.left > 0; };
   return {
     step(dt) {
-      if (o.lounges && !p.leaning && p.speed < 0.1 && (rest -= dt) <= 0) { rest = 20; p.lounge(0.9, 110, o.lounges); } if (p.talking && !o.item) return;
+      if (asked()) return; if (o.lounges && !p.leaning && p.speed < 0.1 && (rest -= dt) <= 0) { rest = 20; p.lounge(0.9, 110, o.lounges); } if (p.talking && !o.item) return;
       if (doing && task?.done && ACTS[act].stands && p.speed < 0.1) { left = Math.min(left, 0.6); task = null; doing = false; } // he has walked off meanwhile
       if ((left -= dt) > 0) return; if (doing && o.off) { doing = false; left = p.rng.range(...o.off); p.lull(); return; } if (p.leaning && !ACTS[act].upper) { left = 2; return; } doing = true; left = o.on ? p.rng.range(...o.on) : 1e9; task = p.act(act, { loop: true });
     },
