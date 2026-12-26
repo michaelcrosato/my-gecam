@@ -143,14 +143,14 @@ export function runs(rom: Rom, text: string): Runs[] {
   return out;
 }
 
-/** The device's own letters for a writing no generator has, how much of a cell they are high, and how wide a cell is for its height. */
-const STRANGE = '"Helvetica Neue", Arial, sans-serif', TALL = 0.84, WIDE = 0.58;
+/** The device's own letters for a writing no generator has, in a cell so many lines high; and how wide a cell is for its height. */
+const strangeFont = (high: number): string => `700 ${high * 0.84}px "Helvetica Neue", Arial, sans-serif`, WIDE = 0.58;
 let pen: OffscreenCanvasRenderingContext2D | null = null;
 const met = new Map<string, { wide: number; k: number; base: number }>(), laid = new Map<string, { list: Runs[]; wide: number }>();
 /** How such a line stands in a cell `high` lines high: its width, how much smaller it gets where accents or tails would not fit, and the line it stands on. */
 function meet(text: string, high: number): { wide: number; k: number; base: number } {
   const key = `${high} ${text}`, had = met.get(key); if (had) return had; pen ??= new OffscreenCanvas(8, 8).getContext('2d')!;
-  pen.font = `700 ${high * TALL}px ${STRANGE}`; pen.direction = flow(text); const m = pen.measureText(text), up = m.actualBoundingBoxAscent, down = m.actualBoundingBoxDescent, k = Math.min(1, high / Math.max(1, up + down)), out = { wide: m.width * k, k, base: Math.min(high - down * k, Math.max(up * k, high * 0.79)) };
+  pen.font = strangeFont(high); pen.direction = flow(text); const m = pen.measureText(text), up = m.actualBoundingBoxAscent, down = m.actualBoundingBoxDescent, k = Math.min(1, high / Math.max(1, up + down)), out = { wide: m.width * k, k, base: Math.min(high - down * k, Math.max(up * k, high * 0.79)) };
   met.set(key, out); if (met.size > 400) met.delete(met.keys().next().value!); return out;
 }
 /** How much wider than usual the dots of a generator are set here. */
@@ -170,7 +170,7 @@ export function strange(rom: Rom, text: string, dx: number, dy: number, dense: n
     const out = { list: [...word.list.map((r) => ({ ...r, x: r.x + by })), ...runs(rom, s[2]!).flatMap((r) => Array.from({ length: dy }, (_, i) => ({ x: at + r.x * kx, y: r.y * dy + i, n: r.n * kx })))], wide: word.wide + 1.6 * rom.w * kx }; laid.set(key, out); return out; // never mirrored: it says which way the tape runs
   }
   const { wide, k, base } = meet(text, high), W = Math.ceil(wide * across) + 8, c = new OffscreenCanvas(W, high).getContext('2d', { willReadFrequently: true })!, list: Runs[] = [];
-  c.font = pen!.font; c.direction = flow(text); c.textAlign = 'left'; c.setTransform(across * k, 0, 0, k, 4, base); c.fillText(text, 0, 0);
+  c.font = strangeFont(high); c.direction = flow(text); c.textAlign = 'left'; c.setTransform(across * k, 0, 0, k, 4, base); c.fillText(text, 0, 0);
   const { data: d } = c.getImageData(0, 0, W, high), on = (x: number, y: number): boolean => x < W && d[(y * W + x) * 4 + 3]! > 117; for (let y = 0; y < high; y++) for (let x = 0; x < W; x++) if (on(x, y)) { const from = x; while (on(x + 1, y)) x++; list.push({ x: from - 4, y, n: x - from + 1 }); }
   const out = { list, wide: wide * across }; laid.set(key, out); if (laid.size > 60) laid.delete(laid.keys().next().value!); return out;
 }

@@ -59,9 +59,11 @@ But every text has to be ready for the day it happens, by the rules of https://5
 2. Every word the engine itself shows is a line of `core/own-lines.ts`: id, the text letter by letter, a note, the room it has. Texts of the dev mode get ids that begin with
    `dev.`. `tests/words-engine.test.ts` names the ones that were forgotten.
 3. Whole sentences with blanks in them, never glued from pieces; in each at most one number that counts, with the forms `one` and `other`; a button is `{interact}`.
-4. A text goes into the page as text (`textContent`, or `escape` before `innerHTML`). Capitals with `tongue.upper`, rows broken with `tongue.words`, widths measured and never
-   counted in letters. In CSS `inline-start` and `inline-end` instead of left and right; the world, the thumbs' controls and race boards stay where they are.
+4. A text goes into the page as text (`textContent`, or `escape` before `innerHTML`). Capitals with `tongue.upper`, rows broken with `tongue.words`, widths measured (`fit`, `romWide`) and
+   never counted in letters. Fonts through `fit` or `fontOf`: they know what each lacks. `tongue.guide(el)` turns a part of the page that holds words; what changes sides with them stands in `OTHERS`
+   of `ui/css.ts`. The world, the thumbs' controls and race boards stay where they are.
 5. Look at it with `--lang en-XA` (every word has accents and every `[` its `]`), `zh-XC` (no `?`, no empty box, nothing sticks out) and `ar-XB` (text and menus run from right to left).
+   `tests/words-screen.test.ts` looks as well: at every page and every kind of text (`tests/games/words`; a new kind gets a scene there), and `tests/words-runs.test.ts` at nine runs of the five games.
 
 ## Reporting back
 

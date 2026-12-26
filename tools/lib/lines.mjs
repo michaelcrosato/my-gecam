@@ -109,7 +109,7 @@ function read({ text: code, where }) {
     } else if (mem && p === 'order' && (people(o) || player(o))) shows('say', arg(0), false, { by: 'the player, an order to everybody there', how: 'shouting' });
     else if (mem && p === 'add' && people(o)) { shows('name', opt(1, 'name')); if (!arg(0)(null).every((v) => v.n.t === 'str' && /^creature/.test(v.n.v)) && !opt(1, 'name')(null).length) spec.nameless = true; } else if (mem && p === 'add' && vehicles(o)) { shows('car', opt(1, 'name')); shows('name', (e) => prop(opt(1, 'pilot')(e), 'name') ?? []); if (!(prop(opt(1, 'pilot')(null), 'name') ?? []).length) spec.pilotless = true; }
     else if (mem && places(o)) shows('place', (e) => elems(opt(0, 'strips')(e)).flatMap((v) => prop([v], 'name') ?? []));
-    else if (!mem && p === 'write') shows('write', arg(1), true); else if (!mem && p === 'romText') shows('write', arg(2), true); else if (mem && (p === 'fillText' || p === 'strokeText')) shows('draw', arg(0), true);
+    else if (!mem && p === 'write') shows('write', arg(1), true); else if (!mem && /^(?:fit|shadowText|ringText|thinText)$/.test(p) && a.length > 3) shows('write', arg(1)); else if (!mem && p === 'romText') shows('write', arg(2), true); else if (mem && (p === 'fillText' || p === 'strokeText')) shows('draw', arg(0), true);
     else if (!mem && p === 'game' && a.length === 1) {
       const s = vals(a[0]), str = (l) => (l ?? []).filter(text).map((v) => wordings(v)).filter((w) => w.length === 1 && !w[0].blanks.length).map((w) => w[0].parts[0]), ofObj = (l) => (l ?? []).filter((v) => v.n.t === 'obj'); if (!s.some((v) => v.n.t === 'obj' && v.n.props.some((q) => q.key === 'build'))) continue;
       for (const k of ['title', 'subtitle', 'help', 'credits']) keep(k, c, prop(s, k) ?? []); spec.at = where(c.at);
@@ -144,6 +144,7 @@ const sourceOf = (dir) => (typeof dir === 'object' ? dir : entryOf(path.resolve(
 function groupsOf(code, spec) {
   const has = (re) => re.test(code), call = (...n) => new RegExp(`\\.(?:${n.join('|')})\\s*\\(`).test(code), sets = spec.controls ?? [], own = spec.actions.filter((a) => !a.off).map((a) => a.name), out = ['boot', 'always'], add = (g, yes) => { if (yes) out.push(g); };
   let style = spec.style; try { style ??= styleFor({ camera: spec.camera, controls: sets.length > 1 ? sets : sets[0] ?? 'walk' }); } catch { style ??= 'tape'; } add(`style:${style}`, !!OWN[`style:${style}`]);
+  add('gauge:names', /^(?:network|race)$/.test(style) && has(/\.gauge\(\s*["'`](?:battery|light|torch|lamp|tape)["'`]/)); // everywhere else a picture says it
   add('stamp:camcorder', has(/\.stamp\(\s*(?!["'`](?:dashcam|cctv|bodycam))/)); add('stamp:cctv', has(/\.stamp\(\s*(?!["'`](?:dashcam|camcorder|bodycam))/));
   add('note', call('note')); add('note:form', call('note') && has(/["'`]form["'`]/)); add('note:label', call('note') && has(/["'`]label["'`]/)); add('mic', has(/\bui\.voice\b/));
   add('look', sets.some((s) => ['walk', 'shooter', 'camera'].includes(s))); add('shooter', sets.includes('shooter') || ['aim', 'fire'].every((n) => own.includes(n))); add('drive', sets.includes('drive')); add('fly', sets.includes('fly')); add('two sets', sets.length > 1);

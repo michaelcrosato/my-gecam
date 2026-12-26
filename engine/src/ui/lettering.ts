@@ -89,7 +89,7 @@ export function romText(c: Ink, s: Size, text: string, x: number, y: number, o: 
 /** Sets a font that makes `text` fit: first a smaller size down to `min`, then narrower letters, as a caption operator would. */
 export function fit(c: Ink, text: string, face: Face, size: number, width: number, o: { min?: number; track?: number; word?: number } = {}): { size: number; squeeze: number; width: number } {
   const track = BUILT.test(text) ? 0 : o.track ?? 0, set = (s: number): number => { c.font = fontOf(face, s, text); c.letterSpacing = `${track * s}px`; c.wordSpacing = `${(o.word ?? 0) * s}px`; return c.measureText(text).width - track * s; };
-  if (tongue.dir === 'rtl') c.direction = flow(text);
+  if (tongue.dir === 'rtl') { c.direction = flow(text); if (c.textAlign === 'start') c.textAlign = 'left'; } // where it begins is for whoever draws to say, and he means the left
   let s = size, w = set(s);
   if (w > width) { s = Math.max(o.min ?? size * 0.7, (size * width) / w); w = set(s); }
   const squeeze = Math.min(1, width / w);

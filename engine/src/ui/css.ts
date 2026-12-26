@@ -340,6 +340,7 @@ const OTHERS = `
 #stage[data-shape=landscape] .title-menu .menu-list:has([data-id=language]) .menu-item:not(:first-child){min-height:44px}
 #stage[data-words=told][data-shape=portrait] .title-menu .menu-list:not(:has([data-id=language])){grid-template-columns:repeat(3,minmax(0,1fr))}
 #stage[data-words=told]:is([data-shape=portrait],[data-shape=landscape]) .foot .menu-label{flex:0 1 auto;min-width:0;white-space:normal;overflow-wrap:anywhere;text-align:center;line-height:1.15}
+#stage[data-words=told] .menu-label{white-space:normal;overflow-wrap:anywhere}
 #stage[data-words=told] .tape h1{padding-top:calc(var(--u)*5)}
 
 .goal[dir=rtl]{border-left:0;border-right:calc(var(--u)*.9) solid var(--hot);padding:.42em .6em .4em .7em}

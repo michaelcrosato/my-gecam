@@ -1,0 +1,68 @@
+// A game in the three test languages, in a real browser: every page of the menus and every kind of text a game can show (tests/games/words), on a television and on a phone.
+// Nobody has translated anything: the test languages are made of the game's own lines, and what stands for a translation at the end is the English text with a mark in front.
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import { describe, test } from 'node:test';
+import { tagOf } from '../tools/lib/lines.mjs';
+import { pagesOf } from './ui-lab.ts';
+import { allStyles, STAYS, watchPen, wrongWords } from './words-lab.ts';
+
+const NAMES = ['Colleen', 'Barrett', 'Moreau', 'Hayashi', 'Lindqvist', 'Enter', 'Space'], LANGS = ['en-XA', 'zh-XC', 'ar-XB'] as const, STYLES = ['evidence', 'race', 'film', 'station', 'network'] as const;
+/** A language that is none: every line with a mark in front, so that one sees which text has been looked up. It stands where a translation would; tests/words-lines.test.ts makes sure that there is no real one anywhere. */
+const ID = 'game-' + 'translations';
+const marked = (lines: Record<string, any>): object => ({ by: 'nobody', lines: Object.fromEntries(Object.entries(lines).map(([id, l]) => [id, typeof l === 'string' ? `~${l}` : Object.fromEntries(Object.entries(l).map(([f, t]) => [f, `~${t}`]))])) });
+const open = pagesOf(path.join(import.meta.dirname, 'games/words'), {}, (list, query) => { allStyles(list); return query.has('more') ? tagOf({ de: marked(list.lines) }).replace('game-lines', ID) : ''; });
+type Hands = Awaited<ReturnType<typeof open>>;
+const eye = (h: Hands, lang: string): Promise<string[]> => h.eval(wrongWords, { lang, stays: [...STAYS, ...NAMES] }), clean = async (h: Hands, lang: string, what: string): Promise<void> => { await h.beat(3); assert.deepEqual(await eye(h, lang), [], `${lang}, ${what}`); };
+/** Most of a second of play, or of reading, while the world stands still. */
+const steps = (h: Hands, n = 48): Promise<void> => h.eval((n: number) => { for (let i = 0; i < n; i++) (globalThis as any).__gecamSession.step(); }, n);
+const scene = async (h: Hands, name: string): Promise<void> => { await h.eval((n: string) => (globalThis as any).__scene(n), name); await steps(h); await h.beat(3); };
+
+describe('in the test languages', { timeout: 1500000 }, () => {
+  test('the eye that looks for mistakes sees them', async () => {
+    const h = await open('tv', { lang: 'en-XA' }); await h.eval(watchPen); assert.deepEqual(await eye(h, 'en-XA'), []);
+    await h.eval(() => {
+      const put = (css: string, text: string): void => { const d = document.createElement('div'); d.style.cssText = `position:absolute;font:20px sans-serif;${css}`; d.textContent = text; document.getElementById('stage')!.append(d); };
+      put('left:10px;top:10px', 'Left alone'); put('left:300px;top:10px;width:60px;background:#333;white-space:nowrap', '[Múçh tóó lóñg fór ít]'); put('right:-80px;top:60px;white-space:nowrap', '[Óvér thé édgé óf ít]'); put('left:10px;top:60px', '12 km/h, Hayashi');
+      (globalThis as any).__gecamSession.tongue.show = (_: string, t: string) => t; (globalThis as any).__gecamSession.run.ui.stale = true; // as if a place had been forgotten
+    });
+    await h.beat(3); const seen = (await eye(h, 'en-XA')).join('\n'); for (const want of [/still English on the page: Left alone/, /sticks out of its box \(DIV\): "\[Múçh/, /sticks out of the window: "\[Óvér/, /still English in the picture: PLAY/]) assert.match(seen, want); assert.doesNotMatch(seen, /Hayashi/);
+    const ar = (await eye(h, 'ar-XB')).join('\n'); assert.match(ar, /still English on the page: Left alone/); await h.close();
+  });
+
+  for (const lang of LANGS) for (const shape of ['tv', 'tall', 'flat'] as const) test(`${lang}: every page of the menus, ${{ tv: 'on a television', tall: 'on a phone held upright', flat: 'on a phone held sideways' }[shape]}`, async () => {
+    const h = await open(shape, { lang }), press = (sel: string): Promise<void> => (shape === 'tv' ? h.click(sel) : h.tap(sel)); await h.eval(watchPen); await h.eval(() => { (globalThis as any).__gecamSession.run.ui.stale = true; }); await clean(h, lang, 'the title');
+    for (const [id, page] of [['how', '.how'], ['credits', '.credits']] as const) { await press(`[data-id=${id}]`); await h.see(page); await clean(h, lang, id); await press(`${page} [data-do=back]`); }
+    for (const page of ['picture', 'sound', 'controls']) { await h.eval((at: string) => { const s = (globalThis as any).__gecamSession.screens; while (s.stack.length > 1) s.stack.at(-1).close(); s.settings(at); }, page); await h.see(`.p-${page}`); await clean(h, lang, `settings, ${page}`); }
+    if (shape === 'tv') { await h.click('[data-id=buttons]'); await h.see('.controls'); await clean(h, lang, 'the list of buttons'); }
+    await h.eval(() => { const s = (globalThis as any).__gecamSession.screens; while (s.stack.length > 1) s.stack.at(-1).close(); void s.go(false); }); await h.until('play'); for (const name of ['hints', 'question']) { await scene(h, name); await clean(h, lang, name); } await h.eval(() => (globalThis as any).__gecamSession.run.ui.answer('no'));
+    await h.eval(() => (globalThis as any).__gecamSession.pause(true)); await h.until('pause'); await h.see('.pause'); await clean(h, lang, 'the pause'); await press('.pause [data-id=restart]'); await clean(h, lang, '"Restart? Press again"'); await h.eval(() => (globalThis as any).__gecamSession.pause(false)); await h.until('play');
+    await h.end({ won: false, title: 'ALL REELS FOUND', lines: ['3 of 3 reels', '7 seconds on tape'], score: 120 }); await h.see('[data-id=again]'); await clean(h, lang, 'the results'); await h.close();
+  });
+
+  for (const lang of LANGS) test(`${lang}: everything a game shows while it is played`, async () => {
+    const h = await open('tv', { lang }); await h.eval(watchPen); await h.eval(() => void (globalThis as any).__gecamSession.screens.go(false)); await h.until('play');
+    for (const name of ['hints', 'speech', 'name', 'warning', 'readings', 'camera', 'bay', 'board', 'sunday', 'own', 'diary', 'form', 'label', 'postcard']) {
+      await scene(h, name); await clean(h, lang, name); if (/diary|form|label|postcard/.test(name)) { await h.eval(() => (globalThis as any).__gecamSession.run.ui.reader.away()); await steps(h, 60); }
+    }
+    assert.deepEqual((await h.eval(() => [...(globalThis as any).__gecamSession.tongue.missing.values()].map((m: any) => m.text))) as string[], [], 'every text was in the list'); await h.close();
+  });
+
+  for (const style of STYLES) test(`title and results as ${style} shows them, in all three`, async () => {
+    for (const lang of LANGS) { const h = await open('tv', { lang, style }); await h.eval(watchPen); await clean(h, lang, 'the title'); await h.turn(true); await clean(h, lang, 'the small line'); await h.eval(() => void (globalThis as any).__gecamSession.screens.go(false)); await h.until('play'); await h.end({ won: true, lines: ['3 of 3 reels'], score: 120 }); await h.see('[data-id=again]'); await clean(h, lang, 'the results'); await h.close(); }
+  });
+});
+
+describe('the choice of language', { timeout: 600000 }, () => {
+  const texts = (h: Hands) => h.eval(() => [...document.querySelectorAll('.title-menu .menu-item:not([data-id=play]) .menu-label')].map((e) => e.textContent));
+  test('stands on the title when the page has more than one language, and is kept', async () => {
+    const h = await open('tv', { more: 'yes' }); assert.deepEqual(await texts(h), ['How to play', 'Settings', 'Credits', 'Language']);
+    await h.click('[data-id=language]'); await h.see('.languages'); assert.deepEqual(await h.eval(() => [...document.querySelectorAll('.languages .menu-item .menu-label')].map((e) => e.textContent)), ['English', 'Deutsch']);
+    const at = await h.see('[data-id=lang-de]'); await h.p.click(at.x, at.y); await h.soon('the page did not come back in the other language', () => h.eval(() => document.documentElement.lang === 'de' && (globalThis as any).__gecamSession?.phase === 'title').catch(() => false)); await h.see('[data-id=play]');
+    assert.deepEqual(await texts(h), ['~How to play', '~Settings', '~Credits', '~Language']); await h.close();
+    const again = await open('tall', { more: 'yes' }); assert.deepEqual(await texts(again), ['How to play', 'Settings', 'Credits', 'Language'], 'on another visit from the beginning it is English again'); await again.close();
+  });
+  test('is left to the page around the game when the address names one, and is not there where there is nothing to choose', async () => {
+    const h = await open('tv', { more: 'yes', lang: 'de' }); assert.deepEqual(await texts(h), ['~How to play', '~Settings', '~Credits']); await h.close(); const one = await open('tv'); assert.deepEqual(await texts(one), ['How to play', 'Settings', 'Credits']); assert.equal(await one.eval(() => document.documentElement.lang), 'en'); await one.close();
+  });
+});

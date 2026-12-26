@@ -243,9 +243,10 @@ export class GameScreens implements Screens {
     const known = this.known(s, true), new_ = !known.has(MAIN[s.genre][0]), none = fittings(this.craft) as Record<string, string | null>;
     return [...this.idsOf(s), ...this.input.idsIn(null)].filter((id) => { const n = id.split('@')[0]; return n !== 'pause' && (n === 'interact' ? known.has(n) || use : new_ ? MAIN[s.genre].includes(n) && (s.genre !== 'fly' || none[n] !== null) : known.has(n)); });
   }
+  /** The game's own lines, and who has made what is in the library: names and licences, which stay in the words they were given in. */
   private credits(): void {
     const names = (this.s.spec.credits ?? []).map((l) => `<p>${escape(show('credits', l))}</p>`).join(''), library = this.s.assets.credits().map((l) => { const m = /^(.*): (.*?)( \([^()]*\))?$/.exec(l); return m ? `<p><small>${escape(m[1])}</small>${escape(m[2])}<nobr>${escape(m[3] ?? '')}</nobr></p>` : `<p>${escape(l)}</p>`; }).join('');
-    this.sheet('Credits', `<div class="roll">${names}${library}<p>${escape(show('dev', 'Made with gecam and three.js'))}</p></div>`, 'credits');
+    this.sheet('Credits', `<div class="roll">${names}<div lang="en" dir="ltr">${library}</div><p>${escape(show('dev', 'Made with gecam and three.js'))}</p></div>`, 'credits');
   }
   /** The languages this page has, each called what it is called in itself. */
   private languages(): void { const m = this.open({ title: 'Language', className: 'page languages', items: [...tongue.languages.map((l) => ({ id: `lang-${l}`, label: languageName(l), onSelect: () => (l === tongue.lang ? m.close() : tongue.choose(l)) }))] }); if (tongue.languages.includes(tongue.lang)) m.model.focus(`lang-${tongue.lang}`); }

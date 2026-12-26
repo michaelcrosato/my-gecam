@@ -206,8 +206,8 @@ function words(c: Ink, p: Page, h: number, r: Random): void {
   }
   if (!p.by) return;
   if (p.kind === 'form') { // signed on the line at the foot of the form
-    const at = Math.min(k.foot + 26, Math.max(y + 12, 250)); rule(c, 220, at + 6, KINDS.form.w - 34, '#23312c', 1.8); c.fillStyle = '#23312c'; print(c, show('engine', 'Signature'), 34, at + 4, 17, 160); c.fillStyle = c.strokeStyle = '#1c2450'; scrawl(c, p.by, 236, at + 1, 36, r); return;
+    const at = Math.min(k.foot + 26, Math.max(y + 12, 250)); rule(c, 220, at + 6, KINDS.form.w - 34, '#23312c', 1.8); c.fillStyle = '#23312c'; print(c, show('engine', 'Signature'), 34, at + 4, 17, 160); c.fillStyle = c.strokeStyle = '#1c2450'; c.font = fontOf('hand', 36, p.by); c.save(); c.translate(236, at + 1); c.scale(Math.min(1, (KINDS.form.w - 256) / c.measureText(p.by).width), 1); scrawl(c, p.by, 0, 0, 36, r); c.restore(); return; // a long name gets narrower before it leaves the sheet
   }
-  const name = k.hand * p.scale * 1.14; c.save(); c.font = fontOf('hand', name, p.by); const wide = c.measureText(p.by).width, x = k.left + k.wide - wide - 14, down = p.draw ? k.foot + 12 : Math.min(y + (p.kind === 'label' ? -4 : 6), h > 480 ? k.foot + 12 : h - 16);
-  c.fillStyle = c.strokeStyle = p.hand ? k.ink : '#1c2450'; c.translate(Math.max(k.left, x), down); c.rotate(-0.045); scrawl(c, p.by, 0, 0, name, r); c.restore();
+  const name = k.hand * p.scale * 1.14; c.save(); c.font = fontOf('hand', name, p.by); const full = c.measureText(p.by).width, wide = Math.min(k.wide, full), x = k.left + k.wide - wide - 14, down = p.draw ? k.foot + 12 : Math.min(y + (p.kind === 'label' ? -4 : 6), h > 480 ? k.foot + 12 : h - 16);
+  c.fillStyle = c.strokeStyle = p.hand ? k.ink : '#1c2450'; c.translate(Math.max(k.left, x), down); c.rotate(-0.045); c.scale(wide / full, 1); scrawl(c, p.by, 0, 0, name, r); c.restore();
 }

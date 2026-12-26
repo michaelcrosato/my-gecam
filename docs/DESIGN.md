@@ -163,7 +163,9 @@ A game is in English, and its English text is the key to every other language it
 reads the source, follows every call that shows a text back to where its words come from, and puts them into the head of the page as the block `game-lines`, each under an id that depends on
 the text alone, together with those of the engine that this game can show (`core/own-lines.ts`). On the way to the screen, after everything that is worked out from a text and before anything is
 measured, `show(kind, text)` finds the line again (`core/tongue.ts`), fills in numbers, names and other lines, and says it in the language of the page. Without a translation, or with a broken
-one, that is the English. Nobody translates anything here; the three test languages of `--lang` are made of the same lines and show whether a game is ready.
+one, that is the English. How long a text stays, its voice, the journal and what a robot does come from the English one: a run is the same in every language. A line with a letter that a font of
+ours lacks is set in the device's own from end to end (`fontOf`), and the dot letters of cameras and decoders are made of it as well (`strange` in `ui/rom.ts`), accents out of their own capitals.
+What games draw themselves goes through `ui/pen.ts`. Nobody translates anything here; the three test languages of `--lang` are made of the same lines and show whether a game is ready.
 
 ## Opening it up
 
