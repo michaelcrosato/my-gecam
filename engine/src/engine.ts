@@ -1,5 +1,5 @@
 import { modelDirection, modelPosition, modelRadius, modelScale, modelViewPosition, modelWorldMatrix } from 'three/tsl';
-import { Frustum, Group, Matrix4, type Mesh, type Object3D, Quaternion, Scene, Vector3, type WebGPURenderer } from 'three/webgpu';
+import { type BufferGeometry, Frustum, Group, type InstancedMesh, Matrix4, type Mesh, type Object3D, Quaternion, Scene, Vector3, type WebGPURenderer } from 'three/webgpu';
 import type { Hides } from './camera/faces.ts';
 import { type Shape, shapeOf } from './camera/frame.ts';
 import type { CameraModel } from './camera/models.ts';
@@ -266,6 +266,8 @@ export class Engine {
   }
   /** Whoever adds to the world or looks for something in it finds nothing half done. */
   complete(): void { if (this.left.length && !this.within) atOnce(this.leftover()); }
+  /** Something that was handed over before it was finished is being made right now: nobody can be asked what it is. */
+  get making(): boolean { return this.within; }
   private left: Generator<unknown, void, void>[] = []; private stops = false; private within = false;
   private *leftover(): Generator<unknown, void, void> { while (this.left.length) { const w = this.left[0]; for (let done = false; !done;) { this.within = true; try { done = !!w.next().done; } finally { this.within = false; } if (!done) yield; } if (this.left[0] === w) this.left.shift(); } }
   /** For while a world is being made: what has to look at all of it, once its first step is done and before its first picture. */
@@ -429,6 +431,14 @@ export class Engine {
     const drawn = (this.renderer as any)._objects?._renderObjects as Set<{ scene: Scene; dispose(): void }> | undefined;
     for (const o of [...(drawn ?? [])]) if (o.scene !== this.scene) o.dispose();
     for (const r of ((this.renderer.info as any).resources ?? []) as Set<{ creator: unknown }>) r.creator = null; // who was drawing when a texture was made: a scene as well
+  }
+  /**
+   * Something has been taken away for good, a house: the card gets back its shapes. three.js goes on remembering that it has drawn it, and with it all it was made of, until `drawn` says that this
+   * may go as well: some seconds later, when whatever stands there instead has taken over the shaders. What belongs to the library stays loaded.
+   */
+  drop(root: Object3D, drawn = false): void {
+    const own = new Set<Object3D>(), shapes = new Set<BufferGeometry>(); root.traverse((o) => { const m = o as InstancedMesh; if (!m.isMesh) return; own.add(m); if (!m.geometry.userData.keep) shapes.add(m.geometry); if (drawn && m.isInstancedMesh) m.dispose(); }); for (const s of shapes) s.dispose();
+    if (drawn) for (const o of [...((this.renderer as any)._objects?._renderObjects ?? [])] as { object: Object3D; dispose(): void }[]) if (own.has(o.object)) o.dispose();
   }
   /**
    * Somebody who is hidden when the game begins, a creature that hunts, steps into the picture without notice, and that is the worst moment for the game to stand still: what the card and the

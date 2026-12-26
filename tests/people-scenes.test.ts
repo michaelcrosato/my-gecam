@@ -181,6 +181,18 @@ describe('looks', () => {
   });
 });
 
+describe('a crowd in a street', () => {
+  test('whoever is out with somebody goes round houses, kiosks and parked things like everybody else, and stays with him', () => {
+    let inside = 0, near = 0, all = 0; const through = new Set<string>();
+    for (const seed of [1, 2, 3]) {
+      const l = lab(seed), boxes: number[][] = [], add = (x: number, z: number, w: number, d: number) => { boxes.push([x - w / 2 + 0.05, x + w / 2 - 0.05, z - d / 2 + 0.05, z + d / 2 - 0.05]); l.g.world.add(slab(x, 1.5, z, w, 3, d), { surface: 'concrete' }); }; add(0, 12, 60, 8); add(0, -12, 60, 8); for (let i = 0; i < 6; i++) add(-20 + i * 8, i % 2 ? 4.6 : -4.6, 4.2, 1.8);
+      l.people.crowd({ area: { from: [-28, -7.6], to: [28, 7.6] }, count: 40, ids: ['man_denim_jacket', 'woman_cardigan'], doing: 'walk' }); const M = l.people.crowds[0]!.members, within = (m: { x: number; z: number }) => boxes.some(([a, b, c, d]) => m.x > a! && m.x < b! && m.z > c! && m.z < d!), born = new Set(M.filter(within)), out = M.filter((m) => m.lead && !born.has(m) && !born.has(m.lead)); assert.ok(out.length > 5);
+      l.run(120, () => { for (const m of out) { all++; if (flat(m, m.lead!) < 1.6) near++; } for (const [i, m] of M.entries()) if (!born.has(m) && within(m)) { inside++; through.add(`${seed} ${i}`); } });
+    }
+    assert.ok(inside / 60 < 0.5, `${through.size} walked through something, ${(inside / 60).toFixed(0)} s in all`); assert.ok(near / all > 0.7, `they are side by side for only ${((100 * near) / all).toFixed(0)} % of the time`);
+  });
+});
+
 describe('a crowd before the lens', () => {
   /** A camera of 48 degrees at (x, z) that looks along `heading`, as the engine keeps it for each picture that is taken. */
   const shooting = (x: number, z: number, heading: number, height = 540) => { const c = new THREE.PerspectiveCamera(37, 4 / 3, 0.05, 1000); c.position.set(x, 1.6, z); c.rotation.y = (-heading * Math.PI) / 180; c.updateProjectionMatrix(); c.updateMatrixWorld(true); return { camera: c, lighting: { height }, shape: TV }; };

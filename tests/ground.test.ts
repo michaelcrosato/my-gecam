@@ -6,7 +6,7 @@ import type { Surface } from '../engine/src/contract.ts';
 import { Builder } from '../engine/src/place/buildings/mesh.ts';
 import { Land, madeUp } from '../engine/src/place/nature/land.ts';
 import { crack, dropped, flakes, grit, leaves, PAINT, pebble, turf, tussock, twig } from '../engine/src/place/nature/scatter.ts';
-import { toneOf } from '../engine/src/place/nature/strew.ts';
+import { Kinds, toneOf } from '../engine/src/place/nature/strew.ts';
 import { FINE, Underfoot, WIDE } from '../engine/src/place/nature/underfoot.ts';
 import { World } from '../engine/src/world/index.ts';
 
@@ -28,9 +28,58 @@ describe('the ground round the lens', () => {
   });
   test('knows a sheet that is only laid there, no floor of a room, nothing under a table', () => { const { floor, at } = yard(); floor.follow(V(0, 1.6, 0), true); for (let i = 0; i < 400; i++) floor.follow(V(0, 1.6, 0), false); assert.deepEqual([at(4, -4)[1], at(4, -5.3)[1], at(-7, -7)[1], at(-4, 0)[1], at(-4, 1)[1]], ['mud', 'gravel', 'nothing', 'nothing', 'grass']); assert.ok(at(4, -4)[0] > 0.02); });
   test('goes along with the lens a little in every picture, and learns again what has changed', () => {
-    const { world, floor, at } = yard(), eye = V(0, 1.6, 0); floor.follow(eye, true); const ray = world.ray.bind(world); let n = 0, most = 0; (world as any).ray = (...a: Parameters<typeof ray>) => { n++; return ray(...a); };
+    const { world, floor, at } = yard(), eye = V(0, 1.6, 0); floor.follow(eye, true); const ray = (world as any).solidRay.bind(world), meets = (world as any).meets.bind(world); let n = 0, most = 0; (world as any).solidRay = (...a: any[]) => { n++; return ray(...a); }; (world as any).meets = (...a: any[]) => { n++; return meets(...a); };
     for (let i = 0; i < 600; i++) { eye.x -= 1.5 / 60; n = 0; floor.follow(eye, false); if (i > 200) most = Math.max(most, n); } assert.ok(most <= 90, `${most} rays in one picture`); assert.equal(at(eye.x - 1, 0.6)[1], 'grass'); for (let i = 0; i < 200; i++) floor.follow(eye, false); n = 0; assert.ok(!floor.follow(eye, false) && n === 0, 'asks again although nothing has changed');
     world.add(plate(3, 0.02, 3), { at: [eye.x, 0.01, 0], surface: 'gravel' }); for (let i = 0; i < 300; i++) floor.follow(eye, false); assert.equal(at(eye.x, 0.4)[1], 'gravel');
+  });
+});
+
+/** A world of a game's own with a map of the ground round a lens; `kinds` are the grounds that things lie on, and `lies` says how many square metres that is. */
+function own(kinds: Surface[]): { g: any; world: World; floor: Underfoot; go(eye: THREE.Vector3, seconds: number): void; lies(kind?: Surface): number; at(x: number, z: number): [y: number, kind: number] } {
+  const g: any = { scene: new THREE.Scene(), engine: { tick: 0 }, time: 9 }, world = (g.world = new World(g)), floor = new Underfoot(g, (s) => kinds.includes(s), (s) => kinds.indexOf(s) + 1), wrap = (i: number) => ((i % WIDE) + WIDE) % WIDE;
+  return { g, world, floor, go(eye, seconds) { for (let i = 0; i < seconds * 60; i++) { g.time += 1 / 60; world.step(1 / 60); floor.follow(eye, false); } }, lies(kind) { let n = 0; for (let k = 0; k < WIDE * WIDE; k++) { const q = floor.map[k * 4 + 1]; if (kind ? q === kinds.indexOf(kind) + 1 : q > 0) n++; } return n * FINE * FINE; }, at: (x, z) => { const o = (wrap(Math.floor(z / FINE)) * WIDE + wrap(Math.floor(x / FINE))) * 4; return [floor.map[o], floor.map[o + 1]]; } };
+}
+describe('things lie on ground only', () => {
+  test('not on what a game has made without saying what it is: tables, crates, stages', () => {
+    const { world, floor, go, at } = own(['grass', 'concrete', 'dirt']); world.add(plate(40, 1, 40), { at: [0, -0.5, 0], surface: 'grass' }); world.add(plate(1.8, 0.05, 0.9), { at: [0, 0.72, -3] }); world.add(plate(3, 0.6, 3), { at: [5, 0.3, -3] }); const yard = plate(3, 0.1, 3); (yard.material as THREE.Material).userData.ground = 'concrete'; world.add(yard, { at: [-5, 0.05, -3] });
+    const eye = V(0, 1.6, 0); floor.follow(eye, true); go(eye, 8); assert.deepEqual([at(0, -3)[1], at(5, -3)[1], at(-5, -3)[1], at(0, 2)[1]], [0, 0, 2, 1], 'table, stage, a yard whose material says that it is concrete, lawn');
+  });
+  test('not in a closed room, whatever its floor is, nor under a roof', () => { const { world, floor, go, lies } = own(['dirt', 'sand']); world.add(plate(8, 0.2, 8), { at: [0, -0.1, 0], surface: 'dirt' }); world.add(plate(8.4, 0.2, 8.4), { at: [0, 2.6, 0], surface: 'concrete' }); for (const [x, z, w, d] of [[0, 4.1, 8.4, 0.2], [0, -4.1, 8.4, 0.2], [4.1, 0, 0.2, 8.4], [-4.1, 0, 0.2, 8.4]]) world.add(plate(w, 2.5, d), { at: [x, 1.25, z], surface: 'concrete' }); const eye = V(1, 1.6, 1); floor.follow(eye, true); go(eye, 6); assert.equal(lies(), 0); });
+  test('not on a raft, a lift or a stage that moves: nothing stays behind in the air', () => {
+    for (const [vx, vy] of [[1, 0], [0.3, 0], [0, 0.5]]) { const { world, floor, go, lies } = own(['dirt']); world.add(plate(200, 1, 200), { at: [0, -0.5, 0], surface: 'water' }); const raft = plate(5, 0.2, 5); world.add(raft, { at: [0, 1, 0], surface: 'dirt', moves: true }); const eye = V(0, 2.7, 0); floor.follow(eye, true); go(eye, 2); assert.equal(lies(), 0);
+      for (let i = 0; i < 360; i++) { raft.position.x += vx / 60; raft.position.y += vy / 60; eye.x += vx / 60; eye.y += vy / 60; raft.updateMatrixWorld(true); go(eye, 1 / 60); } assert.equal(lies(), 0); }
+  });
+  test('and they go with it: what is taken away leaves nothing in the air, in the very next picture', () => {
+    const { world, floor, go, lies, at } = own(['dirt']); world.add(plate(200, 1, 200), { at: [0, -8.5, 0], surface: 'water' }); world.add(plate(10, 0.2, 5), { at: [-9, 1, 0], surface: 'dirt' }); const span = plate(10, 0.2, 5); world.add(span, { at: [1, 1, 0], surface: 'dirt' }); const sheet = new THREE.Mesh(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), mat()); world.add(sheet, { at: [-8, 1.12, 0], solid: false, surface: 'dirt' });
+    const eye = V(-5, 2.7, 0); floor.follow(eye, true); go(eye, 10); const both = lies(); assert.ok(both > 90, `${both}`); world.remove(span); const ray = (world as any).solidRay.bind(world); let n = 0; (world as any).solidRay = (...a: any[]) => { n++; return ray(...a); }; go(eye, 1 / 60); assert.ok(lies() < 52 && lies() > 40, `${lies().toFixed(1)} of ${both.toFixed(1)} m2 are left; the half that still stands is 48`); assert.ok(n < 60, `${n} rays`); go(eye, 20); assert.ok(lies() > 44 && lies() < 52, `${lies()}`);
+    const high = at(-8, 0)[0]; assert.ok(Math.abs(high - 1.12) < 0.01); world.remove(sheet); go(eye, 1.5); assert.ok(Math.abs(at(-8, 0)[0] - 1.1) < 0.01, 'on the boards again');
+    const plank = plate(3, 0.05, 0.36), edge = () => { let n = 0; for (let x = -7.4; x < -4.6; x += FINE) { const [y, kind] = at(x, 1.31); if (kind > 0 && Math.abs(y - 1.185) < 0.01) n++; } return n; }; world.add(plank, { at: [-6, 1.16, 1.18], surface: 'dirt' }); go(eye, 12); assert.ok(edge() > 15, `${edge()} quarters of squares, the middle of which lies beside the plank`); world.remove(plank); go(eye, 1 / 60); assert.equal(edge(), 0);
+    for (const x of [-7, -4.8]) world.add(new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), mat()), { at: [x, 1.13, -1], solid: false, surface: 'dirt' }); go(eye, 6); assert.ok(at(-7, -1)[0] > 1.12 && at(-4.8, -1)[0] > 1.12); for (const f of [...(world as any).flats]) { world.remove(f.object); go(eye, 0.2); } go(eye, 2); assert.ok(Math.abs(at(-7, -1)[0] - 1.1) < 0.01 && Math.abs(at(-4.8, -1)[0] - 1.1) < 0.01, 'two sheets, one right after the other');
+  });
+  test('uphill they are known as far ahead as on the level, and on the way down as well', () => {
+    const wrap = (i: number) => ((i % WIDE) + WIDE) % WIDE; for (const k of [0.1, 0.2, 0.3, 0.45]) for (const way of [1, -1]) {
+      const { world, floor, go } = own(['grass']), hill = new THREE.Mesh(new THREE.PlaneGeometry(120, 120).rotateX(-Math.PI / 2), mat()), P = hill.geometry.attributes.position, y = (z: number) => 5 - z * k; for (let i = 0; i < P.count; i++) P.setY(i, y(P.getZ(i))); hill.geometry.computeVertexNormals(); world.add(hill, { surface: 'grass' }); const eye = V(0, y(way * 12) + 1.6, way * 12); floor.follow(eye, true); let least = 1;
+      for (let i = 0; i < 60 * 12; i++) { eye.z -= (way * 1.4) / 60; eye.y = y(eye.z) + 1.6; go(eye, 1 / 60); if (i % 12) continue; let ok = 0, all = 0; for (let a = -3; a <= 3; a += 0.5) for (let d = 1; d <= 7; d += 0.25) { const x = eye.x + a, z = eye.z - way * d, o = (wrap(Math.floor(z / FINE)) * WIDE + wrap(Math.floor(x / FINE))) * 4; all++; if (floor.map[o + 1] === 1 && Math.abs(floor.map[o] - y((Math.floor(z / FINE) + 0.5) * FINE)) < 0.05) ok++; } least = Math.min(least, ok / all); }
+      assert.ok(least > 0.97, `${way > 0 ? 'up' : 'down'} a hill of ${k * 100} %: once only ${(100 * least).toFixed(0)} % of the ground 1 to 7 m ahead is known`);
+    }
+  });
+  test('but not on the storey above: under a bridge the way below counts, on it the way above', () => {
+    const { world, floor, go, at } = own(['grass', 'gravel']); world.add(plate(60, 1, 60), { at: [0, -0.5, 0], surface: 'grass' }); world.add(plate(4, 0.3, 30), { at: [6, 4, 0], surface: 'gravel' }); const eye = V(0, 1.6, 0); floor.follow(eye, true); go(eye, 6); assert.deepEqual([at(2, 1)[1], at(6, 1)[1]], [1, 0], 'beside it grass, below it nothing'); eye.set(6, 5.75, 0); floor.follow(eye, true); go(eye, 3); assert.deepEqual([at(6, 1)[1], at(2, 1)[1]], [2, 1]);
+    // Nor on a roof behind a high shelf: what stands on the ground is no ground from which one looks further.
+    const y = own(['grass', 'gravel']); y.world.add(plate(60, 1, 60), { at: [0, -0.5, 0], surface: 'grass' }); y.world.add(plate(3, 1.4, 1), { at: [0, 0.7, -3] }); y.world.add(plate(4, 0.1, 3), { at: [0, 3, -5.2], surface: 'gravel' }); const e = V(0, 1.6, 0); y.floor.follow(e, true); y.go(e, 6); assert.equal(y.lies('gravel'), 0); assert.deepEqual([y.at(0, -5)[1], y.at(0, -7.6)[1], y.at(0, -3)[1]], [0, 1, 0]);
+  });
+  test('from the seat of a slow car, past walls and over tables they are known as well, and not asked for again and again', () => {
+    for (const [what, eyes, block] of [['a car', 1.2, [1.8, 1.4, 4.4]], ['an aeroplane', 2.5, [1.4, 3, 7]], ['a camera on its boom', 1.6, null]] as [string, number, number[] | null][]) {
+      const { world, floor, go } = own(['grass']), wrap = (i: number) => ((i % WIDE) + WIDE) % WIDE; world.add(plate(200, 1, 200), { at: [0, -0.5, 0], surface: 'grass' }); const car = block && plate(block[0]!, block[1]!, block[2]!); if (car) world.add(car, { at: [0, block![1]! / 2, 0], moves: true, surface: 'metal' }); else for (let i = 1; i < 9; i++) world.add(plate(2, 0.75 + (i % 3) * 0.3, 0.8), { at: [0, 0.375 + (i % 3) * 0.15, -i * 3] });
+      const eye = V(0.3, eyes, 0); floor.follow(eye, true); let n = 0, least = 1; const ray = (world as any).solidRay.bind(world); (world as any).solidRay = (...a: any[]) => { n++; return ray(...a); };
+      for (let i = 0; i < 600; i++) { eye.z -= 2.5 / 60; if (car) { car.position.z = eye.z; car.updateMatrixWorld(true); } go(eye, 1 / 60); if (i % 20) continue; let ok = 0, all = 0; for (let a = -3; a <= 3; a += 0.5) for (let d = 3; d <= 8; d += 0.25) { const x = eye.x + a, z = eye.z - d, o = (wrap(Math.floor(z / FINE)) * WIDE + wrap(Math.floor(x / FINE))) * 4; if (!car && Math.abs(x) < 1.3) continue; all++; if (floor.map[o + 1] === 1 && Math.abs(floor.map[o]) < 0.02) ok++; } least = Math.min(least, ok / all); }
+      assert.ok(least > 0.9, `${what}: once only ${(100 * least).toFixed(0)} % of the ground 3 to 8 m ahead is known`); assert.ok(n / 600 < 11, `${what}: ${(n / 600).toFixed(1)} rays a picture`);
+    }
+  });
+  test('a lawn that is laid later is not forgotten, and there are always numbers for new kinds of ground', () => {
+    const { world, g } = own(['grass']), made: string[] = []; (world as any).strews = () => { made.push('strewn'); return {}; }; g.engine.device = {}; g.engine.use = () => {}; (globalThis as any).GPUBufferUsage ??= {}; const box = plate(5, 1, 5); world.add(box, { at: [0, -0.5, 0] }); world.step(1 / 60); world.step(1 / 60); assert.equal(made.length, 0, 'a box that says nothing is no ground'); world.remove(box); world.add(plate(20, 1, 20), { at: [0, -1, 0], surface: 'grass' }); world.step(1 / 60); world.step(1 / 60); assert.equal(made.length, 1);
+    const near = new Set<number>(), kinds = new Kinds(4, () => near); for (let i = 0; i < 4; i++) assert.deepEqual(kinds.of(`k${i}`), { n: i + 1, fresh: true }); assert.deepEqual(kinds.of('k0'), { n: 1, fresh: false }); near.add(2); assert.deepEqual(kinds.of('new'), { n: 3, fresh: true }, 'number 2 has been met before it, but lies round a lens'); assert.deepEqual(kinds.of('k1'), { n: 2, fresh: false });
+    assert.deepEqual(kinds.of('k2'), { n: 4, fresh: true }); assert.deepEqual(kinds.of('more'), { n: 1, fresh: true }); assert.equal(kinds.of('yet more'), null, 'all of them lie round a lens'); near.clear(); assert.equal(kinds.of('yet more')!.fresh, true);
   });
 });
 
