@@ -27,7 +27,7 @@ import { Saved } from './saved.ts';
 import type { Seat, SeatPlan } from './seats.ts';
 import { Settings } from './settings.ts';
 import { memory, Store } from './store.ts';
-import { wayBy, waysOf } from './together.ts';
+import { wayBy, waysFor } from './together.ts';
 import { tongue } from './tongue.ts';
 
 export type Phase = 'loading' | 'title' | 'play' | 'pause' | 'over';
@@ -155,14 +155,14 @@ export class Session {
 
   /**
    * The next runs are played like this: 'split-screen versus', 'same-screen co-op 3', one of the ways the game names in `together`; null: alone. `plan` says who sits where, by number; a seat
-   * without an input gets one that only a bot or a far copy presses. `link`: this is one of several copies of the run (core/link.ts). The demo of the title is always played alone.
+   * without an input gets one that only a bot or a far copy presses, or, for whoever sits at this one of several copies, the session's own. `link`: this is one of several copies of the run (core/link.ts). The demo of the title is always played alone.
    */
   sit(text: string | null, o: { count?: number; plan?: readonly Partial<SeatPlan>[]; link?: Link | null } = {}): void {
-    const was = this.table?.seats ?? []; let next: Table | null = null; if (text !== null) { const { way, count } = wayBy(waysOf(this.spec.together), text, o.count); next = { way, seats: Array.from({ length: count }, (_, i) => ({ ...o.plan?.[i], input: o.plan?.[i]?.input ?? deafInput(this.spec) })), link: o.link ?? null }; }
+    const was = this.table?.seats ?? []; let next: Table | null = null; if (text !== null) { const { way, count } = wayBy(waysFor(this.spec), text, o.count); const own = { get: () => this.input, enumerable: true }; next = { way, seats: Array.from({ length: count }, (_, i) => { const p = o.plan?.[i]; return o.link && p?.where === 'here' && !p.input ? Object.defineProperty({ ...p }, 'input', own) as SeatPlan : { ...p, input: p?.input ?? deafInput(this.spec) }; }), link: o.link ?? null }; }
     this.table = next; for (const s of was) if (s.input !== this.input && !next?.seats.some((n) => n.input === s.input)) { this.resting = this.resting.filter((i) => i !== s.input); s.input.dispose(); }
   }
   /** The inputs of those who play, beside the session's own, which works the menus. */
-  private get others(): Input<any>[] { return this.run?.seats.length > 1 ? this.run.seats.map((s) => s.input).filter((i) => i !== this.input) : NONE; }
+  private get others(): Input<any>[] { return this.run?.several ? this.run.seats.map((s) => s.input).filter((i) => i !== this.input) : NONE; }
   /** While a menu is open what they press means nothing to the game, and the mouse is free. */
   private rest(on: boolean): void { for (const i of this.resting) i.popUi(); this.resting = on ? this.others : NONE; for (const i of this.resting) i.pushUi(); }
   private resting: Input<any>[] = NONE;
@@ -179,9 +179,12 @@ export class Session {
    * card's own process takes longer than the page. It can be busy with them while the world is being built. Normals and roughness go when something shows them.
    */
   private async handOver(): Promise<void> {
+    if (this.dark) return;
     const r = this.engine.renderer as any, list = this.assets.firstColours().filter((t) => !this.given.has(t)), here = list.filter((t) => t.image); for (const t of list) this.given.add(t); for (const t of list) if (!t.image) void Assets.comes(t.source).then(() => r.initTexture(t), () => {}); // `complete` says what went wrong
     await inSlices((function* () { for (const t of here) { r.initTexture(t); yield; } })());
   }
+  /** This copy only runs a world for others (`server`, hub/round.ts): no picture is taken here, and nothing of the world goes to the graphics card, which may be busy with a copy that somebody looks at. */
+  dark = false;
   /** All who are still on their way: a round of 52in1 may begin with somebody whom the title does not show. */
   everybody(): Promise<void> { return this.gather(NEVER); }
   private given = new WeakSet<object>();
@@ -216,20 +219,20 @@ export class Session {
       this.dev.places.delete(name); this.dev.places.set(name, structuredClone(data)); if (this.run.demo || this.run.play.how === 'versus') return;
       this.checkpoint = { name, data }; if (this.keeps && (this.run.from !== null || this.run.time > 3)) this.lastPlace.set(name, data, seed);
     };
-    const g = this.run as any;
+    const g = this.run as any, game = this.run.forGame;
     void g.sky; // clock and weather always run
     g.shake = this.settings.value.shake;
-    let part = (this.assets.part = 0); const made = this.guard('build', () => this.spec.build(g)); this.state = typeof made?.next === 'function' && typeof made[Symbol.iterator] === 'function' ? await this.engine.piecemeal(() => this.guard('build', () => made.next()), () => this.gather(++part)) : made; await this.gather(STEP); this.dev.built();
-    if (is) { g.ui.goal(is.goal); if (is.set) this.guard(`challenge "${id}": set`, () => is.set!(g, this.state)); }
+    let part = (this.assets.part = 0); const made = this.guard('build', () => this.spec.build(game)); this.state = typeof made?.next === 'function' && typeof made[Symbol.iterator] === 'function' ? await this.engine.piecemeal(() => this.guard('build', () => made.next()), () => this.gather(++part)) : made; await this.gather(STEP); this.run.link?.built?.(this.state); this.dev.built();
+    if (is) { g.ui.goal(is.goal); if (is.set) this.guard(`challenge "${id}": set`, () => is.set!(game, this.state)); }
     this.seated(); this.spectators.clear(); this.run.onOut = (s) => this.watches(s); void g.cam; void g.ui; void g.sound; this.run.films();
     this.watches(); this.engine.use('game', { step: (dt) => { this.watches(); this.update(dt); } }, 0); this.engine.use('tally', new Tally(this.run), 11);
     this.bots = []; this.byItself = demo; this.steer(); this.begun = false; this.engine.use('dev', this.dev, 12);
     for (const c of this.run.lenses as any[]) if (c.holder) { c.holder.shake = this.settings.value.shake; c.holder.step(1 / 60, c.eye); } // the lens is where it belongs before anything looks for it
     this.input.update(0); for (const i of this.others) i.update(0);
-    await this.engine.first(Assets.complete()); this.run.follow();
+    await this.engine.first(Assets.complete(), this.dark); this.run.follow();
     this.run.unseen = true; await inSlices(this.skip(Math.round((scene?.skip ?? 0) * 60))); this.run.unseen = false;
-    this.round?.cast(this.run);
-    await this.everybody(); await this.engine.warmUp((id) => void this.enter(id)); this.engine.leave(); void this.enter(null); this.settings.doubt(false);
+    this.round?.cast(this.run, this.state);
+    await this.everybody(); if (this.dark) { this.engine.scene.updateMatrixWorld(); this.engine.opened(); } else await this.engine.warmUp((id) => void this.enter(id)); this.engine.leave(); void this.enter(null); this.settings.doubt(false);
     this.phase = demo ? 'title' : 'play';
     if (!demo && this.screens && this.wantsClip && !this.round) { this.wantsClip = false; void ClipSaver.create(this, (g.sound as any)?.output instanceof AudioNode ? (g.sound as any).output : null).then((c) => { this.clip = c; }); }
   }
@@ -250,7 +253,7 @@ export class Session {
   private get record(): string { const { play } = this.run; return ['best score', ...(play.how === null ? [] : [play.where, play.how]), ...(this.choices.mark ? [this.choices.mark] : [])].join(' '); }
   /** After build() everybody has to be somewhere; and whoever has a screen of his own gets it before the first step. */
   private seated(): void {
-    const { seats, apart } = this.run; if (seats.length < 2) return;
+    const { seats, apart, several } = this.run; if (!several) return;
     for (const s of seats) { if ((s.g.player as any).mode === 'none') fail('build', `${s.n === 1 ? 'nobody has' : `${seats.length} play, and ${s.name} has not`} been put anywhere`, s.n === 1 ? 'g.player.walk({ at }) puts everybody on his feet; whoever drives gets a car of his own: g.players.forEach((p, i) => p.drive(cars[i])).' : `g.player.walk() brings the others along; whoever drives needs a car of his own: g.players.forEach((p, i) => p.drive(cars[i])).`); if (apart) { void s.g.cam; void s.g.ui; } void s.g.weapons; }
   }
   /**
@@ -268,14 +271,16 @@ export class Session {
   private readonly spectators = new Map<Seat, { who: Player; what: unknown; by: unknown }>();
   private begun = false;
   private update(dt: number): void {
-    const run = this.run, g = run as any, plays = this.trial?.is.autopilot ?? this.spec.autopilot;
-    if (run.over) return; if (run.follows) { this.bots.forEach((bot, i) => { const s = run.seats[i]!; if (bot && s.out === null) { bot.fresh(); this.guard('autopilot', () => run.as(s, () => plays(g, this.state, bot))); } }); return; } // the rules run elsewhere
+    const run = this.run, g = run.forGame, plays = this.trial?.is.autopilot ?? this.spec.autopilot;
+    if (run.over) return; if (run.follows) { this.bots.forEach((bot, i) => { const s = run.seats[i]!; if (bot && s.out === null) { bot.fresh(); this.guard('autopilot', () => run.as(s, () => plays(g, this.state, bot))); } }); this.shows(dt); return; } // the rules run elsewhere
     // `update` has always run once before the autopilot asks for what it sets. Of several each plays with his own hands: `g.player` in the autopilot is the one it presses for.
     if (this.begun) this.bots.forEach((bot, i) => { if (!bot) return; const s = run.seats[i]!; bot.fresh(); if (s.out === null) this.guard('autopilot', () => run.as(s, () => plays(g, this.state, bot))); });
     this.guard('update', () => this.spec.update?.(g, this.state, dt)); this.begun = true;
     if (this.spec.each) for (const s of run.seats) if (s.out === null && !run.over) this.guard('each', () => run.as(s, () => this.spec.each!(g, this.state, dt)));
-    if (this.trial) this.judge(this.trial);
+    this.shows(dt); if (this.trial) this.judge(this.trial);
   }
+  /** On every copy of a shared world: what follows from the state for eyes and ears. */
+  private shows(dt: number): void { const { run } = this; if (this.spec.show) for (const s of run.seats) if (!s.gone && !run.over) this.guard('show', () => run.as(s, () => this.spec.show!(run.root, this.state, dt))); }
   /** After every step of a challenge: how far he has got, and whether it is over. If the game itself comes to an end, that is its end as well. */
   private judge(t: Trial): void {
     const { run } = this, own = run.over, v = t.step(run.time, this.guard(`challenge "${t.id}": watch`, () => t.is.watch?.(run as any, this.state))) ?? (own && t.end(own.won)); if (!v || (run.demo && !own)) return; // a scene of the title shows how it is done, and goes on
@@ -310,7 +315,7 @@ export class Session {
     for (const i of this.others) i.update(Engine.dt); this.input.update(Engine.dt);
     if (this.phase === 'pause') return;
     if (this.round && this.phase === 'over') { this.round.stepped(); return; } // done, while others still play: the picture rests
-    this.engine.step(); if (this.trial && !this.trial.over && this.run.over) this.judge(this.trial); // a game ends itself in timers, sequences and events as well, not only in its update()
+    this.round?.before(); this.engine.step(); if (this.trial && !this.trial.over && this.run.over) this.judge(this.trial); // a game ends itself in timers, sequences and events as well, not only in its update()
     this.round?.stepped(); if (this.run.time > 1 && !this.run.demo && !this.round) this.lastPlace.works();
     if (this.run.over && this.replays && this.phase !== 'over' && (this.after += Engine.dt) > 2.2) {
       this.result = this.run.over; const score = this.result.score; if (!this.run.demo && !this.round && score !== undefined && (this.best === null || score > this.best)) this.saved.set(this.record, score); if (this.keeps && this.result.won) this.lastPlace.forget();
@@ -322,6 +327,9 @@ export class Session {
     for (let i = 0; i < 20; i++) { e.fade = 1 - i / 20; await new Promise((r) => requestAnimationFrame(r)); if (this.count !== n) return; } // the player has begun meanwhile: that run stands
     try { await then(); } catch (x) { this.failed(x); }
   }
+
+  /** The autopilot plays for whoever sits here, from now on: for those who look at a round with nobody at the keys. */
+  selfPlay(): void { this.byItself = true; this.steer(); }
 
   /** Where the run is and what the autopilot is at, in words: for whoever has to find out why it does not end. */
   report(): string[] { const { bots } = this, several = bots.length > 1; return bots.flatMap((b, i) => (b ? b.report().map((l) => (several ? `${this.run.seats[i]!.name}: ${l}` : l)) : [])); }
@@ -358,7 +366,7 @@ export class Session {
     try {
       while (this.debt >= 1 && !this.building && (!round || !stepped || round.spends(began, seen))) { this.debt--; if (this.phase === 'title' && this.flops > 2) this.input.update(Engine.dt); else { this.step(); stepped = true; } if (this.phase === 'play' && this.wantsPause()) this.pause(true); }
       if (!pace) { for (const i of this.others) i.update(Math.min(dt, 0.1)); this.input.update(Math.min(dt, 0.1)); if (this.wantsPause()) this.pause(true); } // the game stands still, the menu must open all the same
-      if (this.look && this.phase === 'play') { this.look(dt); if (this.drawing < 3) this.spare(); } else if (seen && stepped && this.phase !== 'pause' && this.engine.due) { if (!(full = this.drawing >= 3)) { this.draw(); if (this.phase !== 'title') this.clip?.frame(this); } }
+      if (this.look && this.phase === 'play') { this.look(dt); if (this.drawing < 3) this.spare(); } else if (seen && stepped && this.phase !== 'pause' && this.engine.due && !this.dark) { if (!(full = this.drawing >= 3)) { this.draw(); if (this.phase !== 'title') this.clip?.frame(this); } }
       if (stepped) this.bad = 0;
     } catch (e) { this.failed(e); } finally { if (seen) { this.screens?.frame(dt); this.watch(dt, full, waiting); } round?.round.tick(); }
     this.cpuMs += (performance.now() - began - this.cpuMs) * 0.02;

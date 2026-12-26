@@ -4,6 +4,7 @@ import type { Controls, Done, Driver, Facing, Game, Hit, Person, Place, Route, S
 import { Assets } from '../core/assets.ts';
 import { Bot } from '../core/autopilot.ts';
 import { choose, fail, options } from '../core/errors.ts';
+import { diceFor, follows, type Shape, SHAPES } from '../core/link.ts';
 import type { Random } from '../core/random.ts';
 import { driverOf, handsOf, lensesOf, looksOf, nearestEye } from '../core/seats.ts';
 import type { Lamp } from '../light/lamps.ts';
@@ -138,6 +139,8 @@ export class Aircraft implements Vehicle {
   onKnock: ((k: Knock) => void) | null = null;
   private g: Game;
   private rng: Random;
+  /** The chance it was made with: paint, marks, wear. */
+  readonly dice: number;
   private self: readonly unknown[];
   private driving: Driver | null = null;
   /** Whoever flies it without a player's hands, for the curious. */
@@ -154,7 +157,7 @@ export class Aircraft implements Vehicle {
   private clock = 0;
 
   constructor(g: Game, id: string, o: AircraftOptions) {
-    this.g = g; this.id = id; this.rng = g.rng.fork(`${id}|${g.engine.tick}|${counted(g)}`); this.air = airOf(g);
+    this.g = g; this.id = id; this.rng = diceFor(g, `${id}|${g.engine.tick}|${counted(g)}`); this.dice = this.rng.dice; this.air = airOf(g);
     const where = ((g as any).spec?.where as [number, number]) ?? [39, -77], { rotor, spec } = tuned(id, o.tune), jet = !rotor && spec.engines[0].kind === 'jet'; this.rotary = !!rotor;
     this.units = o.units ?? (jet || rotor || spec.engines.length > 1 ? 'knots' : where[1] < -50 ? 'mph' : where[1] > 60 ? 'kmh' : 'knots');
     const floor = (x: number, z: number, y: number) => below(g, x, y, z, this.self); this.flight = rotor ? (new HeliFlight(rotor, this.air, floor) as unknown as Flight) : new Flight(spec, this.air, floor, 1 + Math.floor(this.rng.next() * 900));
@@ -209,7 +212,7 @@ export class Aircraft implements Vehicle {
   get verticalSpeed(): number { return -this.flight.now.sink; }
   private get tank(): number { return this.flight.spec.fuel * (this.rotary ? 0.5 : 1); }
   get fuel(): number { const f = this.flight; return (f.fuel[0] + f.fuel[1]) / (2 * this.tank); }
-  set fuel(x: number) { if (!(x >= 0 && x <= 1)) fail('aircraft.fuel', `fuel is ${x}`, 'it is a share of full tanks: 0 empty .. 1 full.'); this.flight.fuel = [x * this.tank, x * this.tank]; }
+  set fuel(x: number) { if (!(x >= 0 && x <= 1)) fail('aircraft.fuel', `fuel is ${x}`, 'it is a share of full tanks: 0 empty .. 1 full.'); this.flight.fuel = [x * this.tank, x * this.tank]; this.filled = `${++this.count}|${x}`; }
   /** How many times faster than in reality it burns its fuel. A game of ten minutes wants 6 to 10. */
   get thirst(): number { return this.flight.thirst; }
   set thirst(x: number) { if (!(x >= 0)) fail('aircraft.thirst', `the thirst is ${x}`, 'give how many times faster than in reality it burns its fuel: 1 as real, 8 for a short game, 0 never.'); this.flight.thirst = x; }
@@ -266,13 +269,13 @@ export class Aircraft implements Vehicle {
   fail(what: Fault, o: { seconds?: number; power?: number } = {}): Done {
     choose('aircraft.fail', 'fault', what, { engine: 1, carburettor: 1, electrics: 1, leak: 1 }); const v = options('aircraft.fail', o, { seconds: ['positive', { engine: 6, carburettor: 20, electrics: 1, leak: 120 }[what]], power: ['number', 0] }), f = this.flight;
     if (what === 'carburettor' && !f.engines.some((e) => e.spec.kind === 'piston')) fail('aircraft.fail', `the ${this.id.replace(/_/g, ' ')} has no carburettor`, 'use "engine", "electrics" or "leak".');
-    const it = { seconds: v.seconds as number, power: clamp(v.power, 0, 1), rate: (f.fuel[0] + f.fuel[1]) / v.seconds }; this.faulty.set(what, it); if (what === 'engine') this.engine.fail(v); if (what === 'carburettor' && this.carbHeat === true) this.carbHeat = 'auto';
+    const it = { seconds: v.seconds as number, power: clamp(v.power, 0, 1), rate: (f.fuel[0] + f.fuel[1]) / v.seconds }; this.broke = `${++this.count}|${what}|${it.seconds}|${it.power}`; this.faulty.set(what, it); if (what === 'engine') this.engine.fail(v); if (what === 'carburettor' && this.carbHeat === true) this.carbHeat = 'auto';
     const all = this.faulty; return { get done() { return all.get(what) !== it; } };
   }
   /** Puts one thing right, or without a name everything, dents and a wreck as well: as good as new. */
   mend(what?: Fault): void {
     const f = this.flight; if (what !== undefined) { choose('aircraft.mend', 'fault', what, { engine: 1, carburettor: 1, electrics: 1, leak: 1 }); this.faulty.delete(what); if (what === 'carburettor') for (const e of f.engines) e.choke = 0; if (what === 'engine') { this.trouble = null; for (const e of f.engines) { e.health = 1; e.on = e.starter = true; } } return; }
-    this.faulty.clear(); f.damage = 0; f.wrecked = this.crashed = false; f.wings[0] = f.wings[1] = 1; f.broken = f.ruin = ''; this.helpless = 0; this.engine.fix();
+    this.mended = ++this.count; this.faulty.clear(); f.damage = 0; f.wrecked = this.crashed = false; f.wings[0] = f.wings[1] = 1; f.broken = f.ruin = ''; this.helpless = 0; this.engine.fix();
   }
   /** What `fail` broke and nothing has mended yet. */
   get faults(): readonly Fault[] { return [...this.faulty.keys()]; }
@@ -307,11 +310,11 @@ export class Aircraft implements Vehicle {
   }
   private send(goal: Goal): Done {
     const p = (this.brain ??= this.rotary ? new RotorPilot(this.flown) : new Pilot(this.flown)), self = this; p.knows(this.fields); p.set(goal); let done = false;
-    const d: Driver = { step(_c, dt) { done = p.step(dt); self.obey(p, dt); } }; this.driver = d;
+    const d: Driver = { step(_c, dt) { done = p.step(dt); self.steers(p, dt); } }; this.driver = d;
     return { get done() { return done || self.driving !== d || self.wrecked; } };
   }
   /** Hands of an AI pilot: the lever moves no faster than a player's. */
-  private obey(p: Pilot | RotorPilot, dt: number): void { const o = p.out, c = this.controls, s = this.flight.sticks; c.steer = o.roll; c.pitch = o.pitch; c.rudder = o.yaw; c.brake = o.brake; c.boost = o.boost; c.throttle = clamp(o.throttle, s.throttle - dt * 0.6, s.throttle + dt * 0.6); s.flaps = o.flaps; s.wheels = o.wheels; s.steady = true; }
+  private steers(p: Pilot | RotorPilot, dt: number): void { const o = p.out, c = this.controls, s = this.flight.sticks; c.steer = o.roll; c.pitch = o.pitch; c.rudder = o.yaw; c.brake = o.brake; c.boost = o.boost; c.throttle = clamp(o.throttle, s.throttle - dt * 0.6, s.throttle + dt * 0.6); s.flaps = o.flaps; s.wheels = o.wheels; s.steady = true; }
   /** Flies to a strip and lands there, from the air or from wherever it is parked. */
   land(strip: Route | { route: Route }): Done { return this.send({ do: 'land', route: routeOf(strip, 'aircraft.land') }); }
   /** Flies to a place; `height` above the sea (default: safely over the land), `kmh`. */
@@ -335,11 +338,45 @@ export class Aircraft implements Vehicle {
     if (![p.x, p.y, p.z, h, speed].every(Number.isFinite)) fail('aircraft.place', `the place is ${p.x}, ${p.y}, ${p.z}, heading ${h}, speed ${speed}`, 'a calculation before this call produced a broken number.');
     const g0 = below(this.g, p.x, p.y + 4, p.z, this.self); if (speed > 1 && !flat && p.y < g0.y + 3) fail('aircraft.place', `it is to fly ${speed} m/s at ${p.y.toFixed(0)} m, but the ground there is at ${g0.y.toFixed(0)} m`, 'give a greater height: at: [x, 300, z], speed: 50.');
     if (speed > 1) f.place(p.x, flat ? g0.y + 300 : p.y, p.z, h, speed); else f.place(p.x, g0.y, p.z, h, 0, g0);
-    this.controls.throttle = f.sticks.throttle; this.controls.steer = this.controls.pitch = this.controls.rudder = 0; this.stand = f.onGround ? f.position.y - g0.y : this.stand; this.down = null; this.brain?.restart();
+    this.moved++; this.controls.throttle = f.sticks.throttle; this.controls.steer = this.controls.pitch = this.controls.rudder = 0; this.stand = f.onGround ? f.position.y - g0.y : this.stand; this.down = null; this.brain?.restart();
     if (this.air.floor === 0 && !this.floored) { this.floored = true; let low = Infinity; for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) low = Math.min(low, below(this.g, p.x + i * 1500, 6000, p.z + j * 1500, this.self).y); this.air.floor = low; }
     this.pose();
   }
   private floored = false;
+  // ---------------------------------------------------------------------------------- on another copy of the run (core/link.ts)
+  /**
+   * The same numbers as a car says (Car.SHAPE), and in the places of wheel and gears what a pilot has in his hands: middle of its mass, speed, attitude, turning; pedals, throttle, brake, revs, stick; stick
+   * to the side, flaps, wheels, engine, boost and lamps in one; how often it was put somewhere.
+   */
+  static readonly SHAPE: Shape = SHAPES.plane;
+  /** How often the rules have put it somewhere. */
+  moved = 0;
+  private readonly said = new Quaternion(); private told: readonly number[] | null = null; private put = -1; private landed = false;
+  take(): number[] {
+    const f = this.flight, p = f.position, v = f.velocity, w = f.spin, s = f.sticks, l = this.lights, q = this.said, k = q.dot(f.quaternion) < 0 ? -1 : 1; q.set(f.quaternion.x * k, f.quaternion.y * k, f.quaternion.z * k, f.quaternion.w * k); // never the other sign for the same attitude
+    return [p.x, p.y, p.z, v.x, v.y, v.z, q.x, q.y, q.z, q.w, w.x, w.y, w.z, s.yaw * 60, s.throttle, s.brake, (f.engines[0].rpm / f.engines[0].spec.rpm) * 5000, s.pitch * 15, (Math.round(s.roll * 7) + 7) | (Math.round(s.flaps) << 4) | (s.wheels ? 64 : 0) | (f.engines.some((e) => e.on) ? 128 : 0) | (s.boost ? 256 : 0) | (l === 'low' ? 512 : l === 'high' ? 1024 : 0), this.moved];
+  }
+  give(n: readonly number[], _dt: number): void {
+    const f = this.flight, s = f.sticks, c = this.controls, b = n[18]!; if (n[19] !== this.put) { this.put = n[19]!; this.moved++; } this.told = n; this.held(n); c.rudder = s.yaw = n[13]! / 60; c.throttle = s.throttle = n[14]!; c.brake = s.brake = n[15]!; c.pitch = s.pitch = n[17]! / 15; c.steer = s.roll = ((b & 15) - 7) / 7;
+    s.flaps = (b >> 4) & 3; s.wheels = !!(b & 64); s.boost = c.boost = !!(b & 256); this.lamps = b & 1024 ? 'high' : b & 512 ? 'low' : 'off'; for (const e of f.engines) { e.on = !!(b & 128); e.starter = false; e.rpm = (n[16]! / 5000) * e.spec.rpm; } this.asleep = !(b & 128) && n[14]! < 0.02;
+  }
+  private held(n: readonly number[]): void { const f = this.flight; f.position.set(n[0]!, n[1]!, n[2]!); f.velocity.set(n[3]!, n[4]!, n[5]!); f.quaternion.set(n[6]!, n[7]!, n[8]!, n[9]!).normalize(); f.spin.set(n[10]!, n[11]!, n[12]!); }
+  /** Another copy flies it: here it is held where it is said to be, and nothing hurts it. */
+  get given(): boolean { return this.told !== null; }
+  /** This copy flies it again. @internal */
+  release(): void { this.told = null; }
+  facts() { const f = this.flight, r = (x: number): number => Math.round(x * 100) / 100, d = this.lastLanding; return { wrecked: f.wrecked ? this.cause : null, damage: r(f.damage), fuel: r(this.fuel), ice: r(f.ice), landing: d && { ...d, verticalSpeed: r(d.verticalSpeed), centre: r(d.centre), distance: r(d.distance), speed: r(d.speed), roll: Math.round(d.roll) } }; }
+  learn(k: ReturnType<Aircraft['facts']>): void { const f = this.flight; f.damage = k.damage; f.ice = k.ice; f.fuel = [k.fuel * this.tank, k.fuel * this.tank]; this.lastLanding = k.landing as Landing | null; if (k.wrecked && !f.wrecked) { f.wreck(k.wrecked); this.crashed = true; this.driving = null; } }
+  /** What the rules say of one that somebody else flies: the help he gets, how fast fuel goes and ice comes, freight; that it was filled up, mended, or something in it broken. */
+  terms(): (number | string | null)[] { return [this.assist, this.thirst, this.icing, this.load, this.filled, this.mended, this.broke]; }
+  obey(t: Readonly<Record<string, any>>): void {
+    if ('0' in t) this.assist = t[0]; if ('1' in t) this.thirst = t[1]; if ('2' in t) this.icing = t[2]; if ('3' in t) this.load = t[3]; if ('5' in t && t[5]) this.mend(); if ('4' in t && t[4]) this.fuel = Number(String(t[4]).split('|')[1]);
+    if ('6' in t && t[6]) { const [, what, seconds, power] = String(t[6]).split('|'); this.fail(what as Fault, { seconds: Number(seconds), power: Number(power) }); }
+  }
+  /** What was done to it last, with a number in front that goes up: 'filled up to so much', 'mended', 'this broke'. */
+  private filled = ''; private mended = 0; private broke = ''; private count = 0;
+  bumped(): void {}
+
   /**
    * Ready to take off at one end of a strip, turned round and standing, without ice: for the cut between two legs. Without a strip: the one it stands on.
    * `from`: 'start' = the way one lands there, 'end' = from the far end back, or about which way, in degrees; default: the better way out.
@@ -368,8 +405,12 @@ export class Aircraft implements Vehicle {
   // ---------------------------------------------------------------------------------------------- every step
   step(dt: number): void {
     if (this.gone) return; airOf(this.g); if (this.asleep && (this.driving || this.mine)) { this.parked = false; if (!this.pilot) this.seat(this.who); }
-    const f = this.flight, c = this.controls, s = f.sticks, g = this.g; this.clock += dt;
-    s.steady = worked(this, g.engine.tick); if (this.driving && !f.wrecked) this.driving.step(this, dt);
+    const f = this.flight, c = this.controls, s = f.sticks, g = this.g, told = this.told; this.clock += dt;
+    if (told) { // the air is asked for revs, surfaces, readings and sound, and then it is where it is said to be
+      s.steady = true; f.step(dt); this.held(told); if (f.onGround !== this.landed) { this.landed = f.onGround; if (f.onGround && this.speed > 4) (g as any).sound?.contact?.('hit', 'dirt', f.position.clone(), 0.5); }
+      this.pose(); this.near = nearestEye(g, this.position).far < 30; if (this.near) this.work(dt); this.crew(); this.hum(dt); this.shell.step(dt, this.speed, this.height); return;
+    }
+    s.steady = worked(this, g.engine.tick); if (this.driving && !f.wrecked && !follows(g)) this.driving.step(this, dt);
     // Let go, the lever of a helicopter comes back to the middle: it stays at the height it has.
     if (this.rotary && f.assist === 'gentle' && this.mine && !s.steady) { if (!f.onGround && c.throttle === this.lever) c.throttle += clamp(0.5 - c.throttle, -dt * 1.4, dt * 1.4); this.lever = c.throttle; }
     if (!this.rotary) f.runways = this.runways;

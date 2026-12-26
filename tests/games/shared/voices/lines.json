@@ -1,0 +1,38 @@
+{
+ "source": "d81ebb5bc853",
+ "lines": [
+  {
+   "voice": "man",
+   "how": "calm",
+   "text": "All quiet.",
+   "together": true
+  },
+  {
+   "voice": "man_young",
+   "how": "calm",
+   "text": "All quiet."
+  }
+ ],
+ "cast": {
+  "RED": {
+   "voice": "man",
+   "mood": "calm"
+  },
+  "BLUE": {
+   "voice": "man_young",
+   "mood": "calm"
+  },
+  "Ed": {
+   "voice": "man_young",
+   "mood": "calm"
+  },
+  "guard": {
+   "voice": "man_young",
+   "mood": "calm"
+  },
+  "you": {
+   "voice": "man",
+   "mood": "calm"
+  }
+ }
+}

@@ -226,6 +226,18 @@ export class Tongue {
     if (what.worn) { if (what.worn !== 'stop') t = t.replace(/\p{L}/u, (c) => this.upper(c)); if (what.worn !== 'capital' && !/\p{Sentence_Terminal}$/u.test(t)) t += BROAD.test(t.at(-1) ?? '') ? '\u3002' : '.'; }
     return ours(!done && !fake && this.dir === 'rtl' && !RTL.test(this.own) ? `\u2068${t}\u2069` : t); // an English line in the middle of Arabic keeps its order
   }
+  /** The text again that `find` was given, in the game's own language. Another copy has sent it as a line and what stands in its blanks; from here it goes on like any other the game says. */
+  original(what: Found): string {
+    const put = (p: Piece): string => (typeof p === 'object' ? this.original(p) : String(p)); let t: string;
+    if ('list' in what) t = what.list.map(put).join(what.by ?? ', ');
+    else {
+      const { id, values, worn } = what, line = own(this.source.lines, id); if (!usable(line)) return id; t = ours((typeof line === 'string' ? line : pickForm(line, Number(values['count'] ?? 0), this.own)).replace(BLANK, (tag, k: string) => (Object.hasOwn(values, k) ? put(values[k]!) : tag)));
+      if (worn && worn !== 'stop') t = t.charAt(0).toUpperCase() + t.slice(1); if (worn && worn !== 'capital') t += '.';
+    }
+    return what.loud ? raised(t) : t;
+  }
+  /** Whoever plays from another machine has a name that is in no list: with it in the book a sentence about him is found. */
+  meet(names: readonly string[]): void { for (const n of names) if (n && !this.book.names.has(n)) this.book.names.set(n, n); this.big = this.called = null; this.kept.clear(); }
   /** What goes into a blank: another line, a number or a clock as the player writes it, or a name, spelled as the translation spells it. */
   private value(v: Piece, lang: string): string {
     if (typeof v === 'object') return this.fill(v); const t = String(v), clock = CLOCK.exec(t);

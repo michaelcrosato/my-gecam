@@ -4,8 +4,9 @@ A game for one stays as it is; playing together extends it. Name the ways, and t
 ```ts
 export default game({ title: 'WARRANT', controls: 'shooter', together: 'split-screen co-op 2, same-screen versus 2-4', ... })
 ```
-**Where** `split-screen`: a camera, a tape and a screen for each, 2 to 4. `same-screen`: one picture, and a crew that keeps everybody in it, 2 to 8. (`shared-world`, online in one world, is not finished: leave it out.)
-**How** `co-op` `versus` `other`. **How many** `2` or `2-4`. Then `g.play` is `{ where: 'split-screen', how: 'co-op', online: false }`; alone `where` is `'alone'` and `how` null: `if (g.play.how === 'versus') ...`.
+**Where** `split-screen`: a camera, a tape and a screen for each, 2 to 4. `same-screen`: one picture, and a crew that keeps everybody in it, 2 to 8. Both can be played online as well, by up to four in one world, each
+at his own device: `shared-world`, comes by itself (`./gecam help shared-world`; `hub: { online: false }` switches it off).
+**How** `co-op` `versus` `other`. **How many** `2` or `2-4`. Then `g.play` is `{ where: 'split-screen', how: 'co-op', online: false }`, online `where` is `'shared-world'`; alone it is `'alone'` and `how` null: `if (g.play.how === 'versus') ...`.
 Racing each other online, each in a copy of his own, comes by itself (`./gecam help hub`): there `where` is `'ghost'`, `'parallel'` or `'moments'`, and `g.players` is one.
 
 A page on which everybody presses a button to take a seat (a controller each, one may take the keyboard), names and colours, "RED: the controller is gone", pause by anybody, results with everybody's
@@ -25,6 +26,7 @@ each(g, s, dt) {          // once a step for everybody who is not out: g.player,
   if (g.input.consume('shout')) g.people.order();
   if (!g.player.alive) { g.out(g.player, 'hit'); if (g.players.every((p) => p.out)) g.end({ won: false }); }     // who is out watches the others
 },
+show(g, s, dt) {},        // the same for what only eyes, ears and hands get and what decides nothing: online it runs on every copy
 autopilot(g, s, pad) {}   // for each as well: give them different things to do, by g.player.n
 ```
 - One of them by hand: `p.input` `p.cam` `p.ui` `p.weapons` `p.torch`, or `g.as(p, () => { ... })` for a whole piece of code. `p.name` and `p.color` are what the others see; `walk({ name: 'Keane' })` gives a name.

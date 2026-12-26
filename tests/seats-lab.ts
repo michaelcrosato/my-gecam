@@ -1,6 +1,7 @@
 // Several players in a real run without a browser: the engine's own session, players, hands, cameras, people, cars and effects. No picture is taken and no sound is made; what the
 // screens were told is written down.
 import { stage } from './vehicles-lab.ts'; // first of all: it reads the cars before the engine learns to decode sounds, which Node cannot
+import fs from 'node:fs';
 import * as THREE from 'three/webgpu';
 import { MODELS } from '../engine/src/camera/models.ts';
 import { game } from '../engine/src/core/game.ts';
@@ -21,6 +22,8 @@ export const slab = (x: number, y: number, z: number, w: number, h: number, d: n
 /** Reads bodies, movements, guns and cars, once for each file of tests. */
 export const load = async (): Promise<void> => { await arms(); await folk(); };
 
+/** Aircraft are built, not loaded: what they need are their names, and somebody who draws their paint. */
+const planes = JSON.parse(fs.readFileSync(new URL('../library/index/aircraft.json', import.meta.url), 'utf8')) as Record<string, object>;
 const glass = (): any => Object.assign(new Blind(MODELS.vhs), { blind: false, settings: { exposure: 0.01 }, lighting: { width: 720, height: 540, motion: { format: 'rgba16float', width: 720, height: 540, depthOrArrayLayers: 1, dimension: '2d' } } });
 /** Stands in for the engine: its clock, its order of systems and its lists, and a view that takes no picture. */
 export class Bench {
@@ -37,7 +40,8 @@ export class Bench {
   step(): void { if (this.still) return this.still(DT); this.time += DT; this.tick++; this.scripts.step(DT); for (const s of this.systems.values()) s.step?.(DT); this.scene.updateMatrixWorld(); }
   picture(): void { for (const s of this.systems.values()) s.frame?.(DT); this.scene.updateMatrixWorld(); if (this.panes.length > 1) for (const p of this.panes) for (const s of this.systems.values()) { s.through?.(p.view, p.eye, DT); void s.unseen?.(p.view); } this.view.index++; }
   /** A world is opened in one go here: nobody watches. */
-  first = async (): Promise<void> => this.step(); opened(): void {} leave(): void {} warmUp = async (): Promise<void> => {};
+  first = async (): Promise<void> => this.step(); opened(): void {} leave(): void {} /** How often it was asked for a first picture. */ warmed = 0;
+  warmUp = async (): Promise<void> => { this.warmed++; };
   async piecemeal(next: () => IteratorResult<unknown, unknown>, between?: () => Promise<void>): Promise<unknown> { for (;;) { const r = next(); if (r.done) return r.value; await between?.(); } }
 }
 
@@ -49,6 +53,10 @@ export class Paper {
     this.g = g; this.n = Object.hasOwn(g, 'seat') ? g.seat.n : 0; Paper.all.push(this);
     return new Proxy(this, { get: (t: any, k) => (k in t || typeof k === 'symbol' ? t[k] : ['step', 'frame', 'end', 'then', 'foes'].includes(k) ? undefined : (...a: unknown[]) => { t.told.push(`${String(k)} ${a.filter((x) => typeof x !== 'object' && typeof x !== 'function').join(' ')}`.trim()); return { done: true }; }) });
   }
+  /** A question stays until somebody answers it: `answer`. */
+  ask(text: string): { done: boolean; value: string | null } { this.told.push(`ask ${text}`); return (this.open = { done: false, value: null }); }
+  answer(id: string): boolean { const q = this.open; if (q) { q.value = id; q.done = true; this.open = null; } return !!q; }
+  private open: { done: boolean; value: string | null } | null = null;
   offer(_key: string, label: string): void { this.last = this.g.engine.tick; this.now = label; }
   private now: string | null = null;
   get offered(): string | null { return this.g.engine.tick - this.last < 2 ? this.now : null; }
@@ -59,9 +67,9 @@ Object.assign(PARTS, { ui: Paper, sky: Skies, sound: quiet() });
 export interface Play { session: Session; run: any; bench: Bench; papers: Paper[]; go(seconds: number, each?: (t: number) => void): void; press(n: number, action: string, seconds?: number): void; hold(n: number, action: string, v: number | boolean | readonly [number, number]): void; log(): string[] }
 /** The engine's own session for a game that stands on a floor of concrete, 200 m wide, with everything loaded that Node can read. Nothing is built yet. */
 export function sessionOf(spec: any): { s: Session; bench: Bench } {
-  const { build, ...rest } = spec, cars = stage(1).assets as any, items = { ...cars.source.items, ...all, ...Object.fromEntries(Object.entries(index).map(([id, it]) => [id, { id, ...it }])) }, bench = new Bench(), store = new Store('Lab', undefined, memory());
+  const { build, ...rest } = spec, cars = stage(1).assets as any, items = { ...cars.source.items, ...all, ...Object.fromEntries([...Object.entries(index), ...Object.entries(planes)].map(([id, it]) => [id, { id, ...it }])) }, bench = new Bench(), store = new Store('Lab', undefined, memory());
   const s = new (Session as any)(game({ title: 'Lab', controls: 'walk', autopilot() {}, build: (g: any) => { g.world.add(slab(0, -0.5, 0, 200, 1, 200), { surface: 'concrete' }); return build?.(g) ?? {}; }, ...rest }), { items, bytes: async () => new Uint8Array() }, bench, store, new Settings(store.part('prefs'))) as Session;
-  for (const list of [cars.ready as Map<string, unknown>, loaded, clips, bodies]) for (const [k, v] of list) (s.assets as any).ready.set(k, v);
+  for (const list of [cars.ready as Map<string, unknown>, loaded, clips, bodies]) for (const [k, v] of list) (s.assets as any).ready.set(k, v); for (const [id, it] of Object.entries(planes)) (s.assets as any).ready.set(id, { item: { id, ...it }, scene: (it as any).files?.model ? new THREE.Group() : null });
   return { s, bench };
 }
 /**

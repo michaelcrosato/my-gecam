@@ -1,0 +1,30 @@
+{
+ "lines": {
+  "kind": "lines",
+  "about": "Spoken lines of this game",
+  "hidden": true,
+  "always": true,
+  "files": {
+   "man.calm.qdhnvid04": "man.calm.qdhnvid04.opus",
+   "man_young.calm.qdhnvid04": "man_young.calm.qdhnvid04.opus"
+  },
+  "data": {
+   "man.calm.qdhnvid04": {
+    "voice": "man",
+    "how": "calm",
+    "text": "All quiet.",
+    "seconds": 0.82
+   },
+   "man_young.calm.qdhnvid04": {
+    "voice": "man_young",
+    "how": "calm",
+    "text": "All quiet.",
+    "seconds": 0.74
+   }
+  },
+  "bytes": 5048,
+  "licence": "CC0-1.0",
+  "author": "rendered for this game with designed voices",
+  "source": "tools/lib/voices.mjs"
+ }
+}

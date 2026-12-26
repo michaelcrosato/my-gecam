@@ -30,7 +30,7 @@ import { plain, words } from './words.ts';
 export function game<S>(spec: GameSpec<S>): GameSpec<S> {
   const s = options('game', spec as any, {
     title: 'string', subtitle: 'string?', seed: ['number|each run', 1], camera: ['string|object', 'vhs'], faces: ['blocks|soft|dot|bar|shown', 'blocks'], date: ['string', '1994-06-18 16:20'], where: ['array', [39, -77]], weather: ['clear|hazy|broken|overcast|rain|storm|snow|fog', 'clear'],
-    controls: 'any?', actions: 'object?', assets: 'array?', style: 'tape|evidence|race|film|station|network?', station: 'string?', help: 'array?', credits: 'array?', words: 'object?', ownPad: 'boolean?', tune: 'any?', choices: 'any?', about: 'any?', together: 'string?', build: 'function', update: 'function?', each: 'function?', autopilot: 'function', hub: 'object?', challenges: 'any?', clips: 'any?',
+    controls: 'any?', actions: 'object?', assets: 'array?', style: 'tape|evidence|race|film|station|network?', station: 'string?', help: 'array?', credits: 'array?', words: 'object?', ownPad: 'boolean?', tune: 'any?', choices: 'any?', about: 'any?', together: 'string?', build: 'function', update: 'function?', each: 'function?', show: 'function?', autopilot: 'function', hub: 'object?', challenges: 'any?', clips: 'any?',
   }) as GameSpec<S>;
   const wrong = wrongSets(s.controls); if (wrong) fail('game', wrong, SETS_HELP); if (Array.isArray(s.controls) && s.controls.length === 1) s.controls = s.controls[0];
   if (typeof s.camera === 'string') choose('game', 'camera', s.camera, MODELS);
@@ -84,6 +84,12 @@ export class GameRun implements Game {
   turn: Seat | null = null;
   /** Each has a picture of his own: on a split screen, and online. */
   readonly apart: boolean;
+  /** A game in which one crew films all of them, played online: each has a crew of his own, and it films him. */
+  readonly crews: boolean;
+  /** Not somebody alone in front of his own screen: there are others, or the only one there is sits elsewhere. */
+  readonly several: boolean;
+  /** The run as the game's own code gets it. In a shared world it is told to the others what that says to eyes and ears (hub/telling.ts); else it is the run itself. */
+  get forGame(): Game { return this.link?.game?.(this.root) ?? this.root; }
   /** The other copies of this run, if there are any (core/link.ts); numbers for all that is made, so that they can speak of it. */
   readonly link: Link | null;
   readonly things: Things | null;
@@ -121,12 +127,12 @@ export class GameRun implements Game {
   constructor(spec: GameSpec<any>, engine: Engine, input: Input<any>, assets: Assets, demo: boolean, args: Record<string, string>, from: unknown, auto: boolean, saved: Saved, seed = 1, tries = 0, table: Table | null = null) {
     this.auto = auto; this.saved = saved; this.seed = seed; this.tries = tries;
     this.args = args; this.from = from; this.spec = spec; this.engine = engine; this.assets = assets; this.demo = demo;
-    const plans = table?.seats ?? [{ input }], several = plans.length > 1; this.played = table && { where: table.way.where as Play['where'], how: table.way.how, online: !isLocal(table.way) }; this.apart = several && this.play.where !== 'same-screen'; this.link = table?.link ?? null; this.things = this.link && new Things();
+    const plans = table?.seats ?? [{ input }], several = (this.several = plans.length > 1 || plans[0]!.where === 'net'); this.played = table && { where: table.way.where as Play['where'], how: table.way.how, online: !isLocal(table.way) }; this.apart = several && this.play.where !== 'same-screen'; this.crews = this.apart && !!table!.way.crews; this.link = table?.link ?? null; this.things = this.link && new Things();
     this.seats = plans.map((p, i) => new Seat(i + 1, p, !several)); if (several) this.made = new Shelf(() => this.now.own, this.common);
     // The pictures are for those who sit here. Whoever has none looks through a camera without one.
     const here = this.apart ? this.seats.filter((s) => s.where === 'here') : [], panes: readonly Glass[] = here.length ? engine.divide(here.length) : []; for (const s of this.seats) s.g = several ? this.view(s, panes[here.indexOf(s)] ?? null) : this; this.fourth = here.length === 3 ? panes[3] ?? null : null;
     if (several && !this.apart) this.leash = engine.use('leash', new Leash(this), 8.5);
-    if (this.apart) { const all = <T extends object>(name: PartName): T => everyone<T>({ seats: () => this.seats.filter((s) => !s.gone), part: (s) => this.own<T>(s, name), as: (s, fn) => this.for(s, fn) }); this.cams = all('cam'); this.uis = all('ui'); }
+    if (this.apart) { const all = <T extends object>(name: PartName): T => everyone<T>({ seats: () => this.seats.filter((s) => !s.gone), part: (s) => this.own<T>(s, name), as: (s, fn) => this.for(s, fn), crews: this.crews }); this.cams = all('cam'); this.uis = all('ui'); }
   }
   /** Keeps those who share a picture in it. */
   readonly leash: Leash | null = null;
@@ -158,7 +164,7 @@ export class GameRun implements Game {
   }
   /** One player's own part. Its steps and pictures run in his name, so that the game's own code finds him from there: what `use` does, what a gauge reads. */
   private own<T>(s: Seat, name: PartName): T {
-    const run = this.root; if (run.seats.length < 2) return run.part(name); let p = s.own.get(name);
+    const run = this.root; if (!run.several) return run.part(name); let p = s.own.get(name);
     if (!p) {
       p = name === 'ui' && (s.g.engine.view as unknown as Blind).blind ? new Far() : new (PARTS[name] as any)(s.g); s.own.set(name, p); if (name === 'player') { run.present.push(p); run.present.sort((a, b) => a.n - b.n); }
       const his = (fn: ((dt: number) => void) | undefined) => (fn ? (dt: number) => run.as(s, () => fn.call(p, dt)) : undefined); if (p.step || p.frame || p.end) run.engine.use(s.n > 1 ? `${name} ${s.n}` : name, { step: his(p.step), frame: his(p.frame), end: () => p.end?.(), through: p.through?.bind(p), unseen: p.unseen?.bind(p) }, (ORDER[name] ?? 11) + (s.n - 1) / 100);
@@ -185,7 +191,7 @@ export class GameRun implements Game {
     if (all.every((p) => p.vehicle)) cam.helicopter(all as any, all.some((p) => 'flight' in p.vehicle!) ? { height: 60, distance: 160 } : { height: 34, distance: 30 }); else cam.film(all as any, { style: 'documentary' });
     run.crew = { cam, eye: pane.eye, view: pane.view }; run.taken = null; const c = cam as any; run.engine.use('cam of the crew', { step: (dt) => c.step?.(dt), frame: (dt) => c.frame?.(dt), end: () => c.end?.() }, ORDER.cam! + 0.5);
   }
-  private seatOf(who: unknown, where: string): Seat { const run = this.root, s = who instanceof Seat ? who : run.seats.find((x) => (run.seats.length < 2 ? run.common : x.own).get('player') === who); if (!s) fail(where, 'that is none of the players', `pass one of g.players${run.seats.length > 1 ? ` (${run.seats.length} of them, g.players[0] is the first)` : ''}, for example g.player.`); return s; }
+  private seatOf(who: unknown, where: string): Seat { const run = this.root, s = who instanceof Seat ? who : run.seats.find((x) => (run.several ? x.own : run.common).get('player') === who); if (!s) fail(where, 'that is none of the players', `pass one of g.players${run.seats.length > 1 ? ` (${run.seats.length} of them, g.players[0] is the first)` : ''}, for example g.player.`); return s; }
   as<T>(who: PlayerPart | Seat, fn: () => T): T {
     const run = this.root, s = run.seatOf(who, 'g.as'); if (typeof fn !== 'function') fail('g.as', 'there is nothing to run', 'g.as(player, () => { g.ui.goal(...); }).'); return run.for(s, fn);
   }
@@ -219,7 +225,7 @@ export class GameRun implements Game {
 
   run(sequence: Sequence | (() => Sequence)): Running { const s = this.whose; return this.engine.scripts.run(sequence, typeof sequence === 'function' ? sequence.name || 'g.run' : 'g.run', s && ((fn) => this.root.as(s, fn))); }
   /** In whose name something begins here, among several: his whose view of the run this is, or whose turn it is. Null for nobody in particular. */
-  private get whose(): Seat | null { const run = this.root; return run.seats.length < 2 ? null : this === run ? run.turn : this.seat; }
+  private get whose(): Seat | null { const run = this.root; return !run.several ? null : this === run ? run.turn : this.seat; }
   after(seconds: number, fn: () => void): Running { return this.run(function* () { yield seconds; fn(); }); }
   every(seconds: number, fn: () => void): Running {
     if (!(seconds > 0)) fail('g.every', `the interval is ${seconds}`, 'use a number of seconds above 0.');
@@ -228,7 +234,7 @@ export class GameRun implements Game {
   standing(score: number, label = ''): void {
     if (typeof score !== 'number' || !Number.isFinite(score)) fail('g.standing', `the score is ${String(score)}`, "give a number, higher is better: g.standing(s.found * 100, 'things').");
     if (typeof label !== 'string' || label.length > 24) fail('g.standing', `the label is ${typeof label === 'string' ? `${label.length} letters long` : typeof label}`, "say in a word or two what is counted, at most 24 letters: g.standing(s.found, 'reels').");
-    const run = this.root, s = (this as unknown as { seat?: Seat }).seat ?? run.turn, mine = run.seats.find((x) => x.where === 'here') ?? run.seats[0]; if (!s || s === mine) run.stands = { score, label }; // of several only the one who sits at this device
+    const run = this.root, s = (this as unknown as { seat?: Seat }).seat ?? run.turn, mine = run.seats.find((x) => x.where === 'here') ?? run.seats[0]; if (!s || s === mine) run.stands = { score, label }; for (const x of run.seats) if (!s || s === x) x.stands = { score, label }; // of several only the one who sits at this device counts here
   }
   out(who: PlayerPart, why = ''): void {
     const run = this.root, s = run.seatOf(who, 'g.out'); if (s.out !== null || run.over) return;
@@ -247,7 +253,7 @@ export class GameRun implements Game {
   /** On the copy that decides: does what somebody on another one has asked for. */
   grant(what: Wish, who: number, ...n: number[]): boolean { return grant(this, what, who, ...n); }
   /** His copy of the game is gone, and he will not be back: he is out, and nobody waits for him. */
-  leave(who: PlayerPart): void { const run = this.root, s = run.seatOf(who, 'run.leave'); if (s.gone) return; s.gone = true; run.out(who, 'has left'); }
+  leave(who: PlayerPart): void { const run = this.root, s = run.seatOf(who, 'run.leave'); if (s.gone) return; s.gone = true; run.out(who, 'has left'); (who as Player).vanish(); }
   /** The session lets whoever is out watch the others. */
   onOut: ((s: Seat) => void) | null = null;
   end(r: Ending): void {

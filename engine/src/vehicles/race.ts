@@ -69,7 +69,7 @@ export class Race implements Done {
     const room = open ? route.length - (grid === false ? Math.max(...cars.map((c) => l.find(c.position, null).d)) : base) : 1e9, stop = clamp(route.length * 0.1, 40, 250);
     if (room < 150) fail('vehicles.race', `only ${Math.max(0, room).toFixed(0)} m of this road are left to race on`, 'use a longer road or fewer cars.');
     if (o.km && o.km * 1000 > room - 20) fail('vehicles.race', `km is ${o.km}, but from the start line this road goes on for ${(room / 1000).toFixed(2)} km`, `write km: ${Math.max(0.1, Math.floor((room - stop) / 100) / 10)} or less, or leave km out to race to its end.`);
-    this.laps = o.laps ?? (o.km ? 0 : route.closed ? 3 : 0); this.length = o.km ? o.km * 1000 : this.laps ? this.laps * route.length : room - stop; this.countdown = o.countdown; this.rules = { tyres: !!o.tyres, fuel: !!o.fuel, cautions: o.cautions };
+    this.laps = o.laps ?? (o.km ? 0 : route.closed ? 3 : 0); this.length = o.km ? o.km * 1000 : this.laps ? this.laps * route.length : room - stop; this.countdown = o.countdown; this.starts = v.time + Math.max(0, o.countdown); this.rules = { tyres: !!o.tyres, fuel: !!o.fuel, cautions: o.cautions };
     if ((o.tyres || o.fuel) && T.pit && T.stalls) { const p = (this.lane = Line.of(T.pit)), a = p.at(0), e = l.find({ x: a.x, y: a.y, z: a.z }, null); this.enter = e.d; }
     // Whoever comes from another race leaves it first: what that one asked of him is over.
     const again = cars.map((c) => { const r = c.race; r?.release(c); return !!r; }), rolling = (d: number, side: number) => (o.countdown > 0 ? 0 : Math.min(22, Math.sqrt((0.5 * 9.81) / Math.max(1e-4, Math.abs(l.at(d, side).k)))));
@@ -107,12 +107,12 @@ export class Race implements Done {
   }
 
   private lamp(c: 'off' | 'red' | 'yellow' | 'green'): void { if ('lights' in this.track) this.track.lights = c; }
-  private go(): void { this.state = 'racing'; this.flag = 'green'; this.lamp('green'); for (const s of this.list ?? []) { if (s.left) continue; const c = s.car as unknown as Car; c.waiting = false; c.controls.handbrake = false; c.controls.brake = 0; } this.v.g.log('race: go'); this.onEvent?.('go'); }
+  private go(): void { this.state = 'racing'; this.flag = 'green'; this.lamp('green'); this.off(); this.v.g.log('race: go'); this.onEvent?.('go'); }
 
   step(dt: number): void {
     if (this.state === 'over') return;
     if (this.state === 'grid') {
-      const was = Math.ceil(this.countdown); this.countdown -= dt; for (const s of this.list) { if (s.left) continue; const c = s.car as unknown as Car; c.waiting = true; c.controls.brake = 1; c.controls.handbrake = true; } if (Math.ceil(this.countdown) !== was) this.onEvent?.('lights');
+      const was = Math.ceil(this.countdown); this.countdown -= dt; this.held(); if (Math.ceil(this.countdown) !== was) this.onEvent?.('lights');
       if (this.countdown <= 0) this.go(); return;
     }
     this.time += dt; const l = this.line, now = this.v.time;
@@ -129,10 +129,31 @@ export class Race implements Done {
     }
     if (this.crew) { if (this.v.tick % 15 === 0) this.muster(); this.crew.step(); const s = this.crew.car && this.list.find((x) => (x.car as unknown as Car) === this.crew!.car); if (s) { if (s.pit === 'served') this.crew.work(Math.min(1, s.work / s.took)); else this.crew.end(); } }
     if (this.rules.cautions) this.caution(dt);
-    this.list.sort((a, b) => +a.out - +b.out || (a.finished !== null && b.finished !== null && Math.abs(a.distance - b.distance) < 1 ? a.finished - b.finished : b.distance - a.distance)); const first = this.list[0];
-    this.list.forEach((s, i) => { s.place = i + 1; const k = Math.max(0, Math.floor(s.distance / 25)); s.down = this.laps && !s.out ? Math.max(0, Math.floor((first.distance - s.distance) / l.length)) : 0; s.gap = i && first.trail[k] !== undefined ? Math.max(0, this.time - first.trail[k]) : 0; if (s.finished !== null && first.finished !== null) s.gap = Math.max(0, s.finished - first.finished); });
+    this.places();
     if (this.list.every(home)) this.state = 'over';
   }
+  // ------------------------------------------------------------------------------------------------ on another copy of the run (core/link.ts)
+  /** When the lights go out, by the clock of the cars, which is the same on every copy. */
+  private starts: number;
+  /** What the rules have made of it. Where everybody is follows from the cars. */
+  facts(): unknown { const r = (x: number | null): number | null => (x === null ? null : Math.round(x * 1000) / 1000); return { state: this.state, flag: this.flag, starts: r(this.starts), first: r(this.first), cars: this.list.map((s) => [(this.v.g as any).things.of(s.car), s.lap, r(s.lapAt), r(s.finished), r(s.best), r(s.last), s.out, s.stops, s.pit]).sort((a, b) => (a[0] as number) - (b[0] as number)) }; }
+  learn(f: any): void {
+    if (f.state !== 'grid' && this.state === 'grid') this.off(); this.state = f.state; if (f.flag !== this.flag) this.lamp(f.flag === 'red' || f.flag === 'yellow' ? f.flag : 'green'); this.flag = f.flag; this.first = f.first; this.starts = f.starts;
+    for (const [n, lap, lapAt, finished, best, last, out, stops, pit] of f.cars) { const s = this.list.find((x) => (this.v.g as any).things.of(x.car) === n); if (!s) continue; if (finished !== null) s.distance = this.laps ? lap * this.line.length : this.length; else if (lap !== s.lap) s.distance = Math.max(s.distance, lap * this.line.length); Object.assign(s, { lap, lapAt, finished, best, last, out, stops, pit }); }
+    if (this.state !== 'grid') this.places();
+  }
+  /** The rules of it run elsewhere: here everybody is held until the lights go out, at the same moment as there, and places and gaps are reckoned from where the cars are seen. */
+  told(): void {
+    if (this.state === 'over') return; const l = this.line, now = this.v.time; this.time = Math.max(0, now - this.starts); if (this.state === 'grid') { this.countdown = this.starts - now; if (this.countdown > 0) this.held(); else { this.state = 'racing'; this.flag = 'green'; this.lamp('green'); this.off(); } return; }
+    for (const s of this.list) { const c = s.car as unknown as Car; if (home(s) || c.gone) continue; const q = onLine(c, l, now), step = l.ahead(s.at, q.d); if (Math.abs(step) < 60) s.distance += step; s.at = q.d; while (s.trail.length * 25 <= s.distance) s.trail.push(this.time); } this.places();
+  }
+  private held(): void { for (const s of this.list) { if (s.left) continue; const c = s.car as unknown as Car; c.waiting = true; c.controls.brake = 1; c.controls.handbrake = true; } }
+  private off(): void { for (const s of this.list ?? []) { if (s.left) continue; const c = s.car as unknown as Car; c.waiting = false; c.controls.handbrake = false; c.controls.brake = 0; } }
+  private places(): void {
+    const l = this.line; this.list.sort((a, b) => +a.out - +b.out || (a.finished !== null && b.finished !== null && Math.abs(a.distance - b.distance) < 1 ? a.finished - b.finished : b.distance - a.distance)); const first = this.list[0];
+    this.list.forEach((s, i) => { s.place = i + 1; const k = Math.max(0, Math.floor(s.distance / 25)); s.down = this.laps && !s.out ? Math.max(0, Math.floor((first.distance - s.distance) / l.length)) : 0; s.gap = i && first.trail[k] !== undefined ? Math.max(0, this.time - first.trail[k]) : 0; if (s.finished !== null && first.finished !== null) s.gap = Math.max(0, s.finished - first.finished); });
+  }
+
   private retire(s: Runner): void { s.out = true; this.leave(s, s.car as unknown as Car); this.v.g.log(`race: ${s.name} is out`); this.onEvent?.('out', s); }
   /** After the flag: a lap to cool down, out of the way of those who still race. */
   private home(s: Runner, c: Car): void { if (c.gone || c.wrecked || s.out) return; if (c.detour) this.leave(s, c); if (s.cool) return; s.cool = true; if (!driverOf(this.v.g, c)) c.orders = { side: null, top: 24, hold: true }; } // until somebody else takes the wheel, or the next race

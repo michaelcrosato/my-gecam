@@ -2,9 +2,9 @@ import { Box3, Color, Matrix4, Object3D, Vector3 } from 'three/webgpu';
 import type { Done, Facing, Game, Mood, Person as Contract, Place, Speech, Surface, Target, Vehicle } from '../contract.ts';
 import { HOLDS } from '../camera/motion.ts';
 import { choose, fail, options } from '../core/errors.ts';
-import { follows, type Shape, type Things, unnumbered } from '../core/link.ts';
+import { byWord, follows, type Shape, SHAPES, tells, type Things, unnumbered, wordOf } from '../core/link.ts';
 import type { Random } from '../core/random.ts';
-import { camOf, wearerOf } from '../core/seats.ts';
+import { camOf, ofPlayer, wearerOf } from '../core/seats.ts';
 import { haunt } from '../hub/ghostly.ts';
 import { Hands } from '../vehicles/flight-hands.ts';
 import { DriversHands, type Rim, wheelOf } from '../vehicles/hands.ts';
@@ -360,7 +360,7 @@ export class Person implements Contract {
     // Close to others he waits for his turn (sound/turns.ts). Lips, hands and caption begin with the voice; `done` when it has ended or was dropped.
     const it: { line: Person['line']; voice?: { level: number; seconds: number; done: boolean } } = { line: null }, begins = (seconds: number): void => { it.line = this.voiced(text, seconds, mood, v.loud, !!v.radio, () => (typeof it.voice?.level === 'number' ? it.voice.level : null)); };
     it.voice = (this.g.sound as any).speak(text, { voice: this.voice, at: this, radio: v.radio, mood, loud: v.loud, over: v.over, must: v.must, begins });
-    if (!it.line && !(typeof it.voice?.seconds === 'number' && it.voice.seconds > 0)) begins(mouthOf(text).seconds);
+    if (!it.line && !(typeof it.voice?.seconds === 'number' && it.voice.seconds > 0)) begins(mouthOf(text).seconds); tells(this.g, 'say', this, text, o);
     return { get done() { return it.line ? it.line.done : it.voice!.done; } };
   }
   /** His voice begins. */
@@ -393,7 +393,7 @@ export class Person implements Contract {
   suspect(o: SuspectOptions = {}): Suspect { if (this.child) this.refuse('suspect'); this.deserts(); this.mind?.end(); const m = new Suspect(this, this.g, this.people, o); this.mind = m; if (this.bound) m.taken(); return m; }
   /** What he does about an order. */
   get answer(): Answer {
-    const m = this.mind; if (m instanceof Suspect) return m.answer; if (m instanceof Fighter) return m.state === 'gave up' ? 'complies' : m.state === 'calm' || m.state === 'alert' ? 'none' : 'fights'; if (m instanceof Afraid) return m.state === 'gave up' ? 'complies' : 'none';
+    if (this.told && !this.driven) return this.told.answer; const m = this.mind; if (m instanceof Suspect) return m.answer; if (m instanceof Fighter) return m.state === 'gave up' ? 'complies' : m.state === 'calm' || m.state === 'alert' ? 'none' : 'fights'; if (m instanceof Afraid) return m.state === 'gave up' ? 'complies' : 'none';
     return this.bound || /^surrender/.test(this.deed?.name ?? '') ? 'complies' : 'none';
   }
   /** A gun in the hand, or on its way there. */
@@ -606,7 +606,7 @@ export class Person implements Contract {
 
   // ---------------------------------------------------------------------------------------------- on another copy of the run (core/link.ts)
   /** Place and speed, heading; where he looks or aims, as heading and pitch from his eyes; how ready his hands are; and grounded 1, aims 2, looks 4, low 8, to be seen 16. */
-  static readonly SHAPE: Shape = { pos: [0, 1, 2], vel: [3, 4, 5], angles: [6, 7, 8], steps: [10] };
+  static readonly SHAPE: Shape = SHAPES.person;
   take(): number[] {
     const p = this.position, v = this.velocity, b = this.body, to = b.aim ?? b.gaze, e = this.eye(tmp2), x = to ? to.x - e.x : 0, y = to ? to.y - e.y : 0, z = to ? to.z - e.z : 0;
     return [p.x, p.y, p.z, v.x, v.y, v.z, this.heading, to ? Math.atan2(x, -z) / RAD : 0, to ? Math.atan2(y, Math.hypot(x, z)) / RAD : 0, b.alert, (this.grounded ? 1 : 0) | (b.aim ? 2 : 0) | (b.gaze ? 4 : 0) | (this.low || b.duck > 0.5 ? 8 : 0) | (this.object.visible ? 16 : 0)];
@@ -617,25 +617,33 @@ export class Person implements Contract {
     const e = this.eye(tmp2), h = n[7]! * RAD, k = Math.cos(n[8]! * RAD) * 10; this.toldLook.set(e.x + Math.sin(h) * k, e.y + Math.sin(n[8]! * RAD) * 10, e.z - Math.cos(h) * k); this.aiming = f & 2 ? this.toldLook : null; this.eyes = f & 4 ? this.toldLook : null;
   }
   private toldLook = new Vector3();
-  /** Movements by the number in which they were begun: the same one again is another one. */
+  /**
+   * Movements by the number in which they were begun: the same one again is another one. Of a player's own body only what the rules have asked of it: where he goes and what his hands hold he says
+   * himself (Player.take, Player.facts).
+   */
   facts() {
-    const b = this.body, clip = (l: Layer | null | undefined): Move => (l && l.to > 0 ? [l.id, l.clip.name, l.loop ? 1 : 0, l.speed, l.from, l.until, l.hold ? 1 : 0] as const : null), in_ = this.seat && this.rides, name = (h: 'right' | 'left') => { const o = this.holding(h); return o ? o.name : null; }, q = this.pointing, p = q?.at(), near = (v: number) => Math.round(v * 5) / 5;
-    return { act: clip(this.deed?.layer), over: clip(this.over?.layer), sits: this.seated ? 1 : 0, high: b.handsUp, seat: Math.round(b.seat * 100) / 100, wound: b.wound, cuffs: this.bound ? 1 : 0, gait: this.walks, mood: this.mood, right: name('right'), left: name('left'), in: in_ ? [this.things.of(in_.on as object) || 0, in_.seat] as const : null, points: q && p ? [near(p.x), near(p.y + (q.high ? 1.2 : 0)), near(p.z)] as const : null, fell: this.limp || this.fell ? this.fell : null };
+    const b = this.body, me = this.driven ? this.owner : null, clip = (l: Layer | null | undefined): Move => (l && l.to > 0 ? [l.id, l.clip.name, l.loop ? 1 : 0, l.speed, l.from, l.until, l.hold ? 1 : 0] as const : null), in_ = this.seat && this.rides, name = (h: 'right' | 'left') => { const o = this.holding(h); return o && !(me && ofPlayer(this.g, me, 'weapons')?.holds(o)) ? this.tag(o) : null; }, q = this.pointing, p = q?.at(), near = (v: number) => Math.round(v * 5) / 5;
+    return { act: clip(this.deed?.layer), over: clip(this.over?.layer), sits: this.seated ? 1 : 0, high: b.handsUp, seat: Math.round(b.seat * 100) / 100, wound: b.wound, cuffs: this.bound ? 1 : 0, gait: this.walks, mood: this.mood, answer: this.answer, right: name('right'), left: name('left'), in: in_ && !me ? [this.things.of(in_.on as object) || 0, in_.seat] as const : null, points: q && p ? [near(p.x), near(p.y + (q.high ? 1.2 : 0)), near(p.z)] as const : null, fell: !me && (this.limp || this.fell) ? this.fell : null, looks: me && this.eyes && this.eyes !== this.ownLook ? wordOf(this.g, this.eyes) : null };
   }
   learn(f: ReturnType<Person['facts']>): void {
-    const b = this.body, was = this.told; this.told = f; if (!this.alive) return; this.mood = f.mood; if (f.gait !== was?.gait) this.gait(f.gait);
-    for (const hand of ['right', 'left'] as const) if (f[hand] !== (this.holding(hand)?.name ?? null)) { const id = f[hand]; this.hold(id && (this.g as any).assets.source.items[id] ? id : null, hand); }
+    const b = this.body, was = this.told, own = this.driven; this.told = f; if (!this.alive) return; this.mood = f.mood; if (f.gait !== was?.gait) this.gait(f.gait);
+    if (own && JSON.stringify(f.looks) !== JSON.stringify(was?.looks ?? null)) this.lookAt(byWord(this.g, f.looks));
+    for (const hand of ['right', 'left'] as const) if (f[hand] !== (own ? was?.[hand] ?? null : this.tag(this.holding(hand)))) { const id = f[hand]; this.hold(!id ? null : id[0] === '#' ? this.things.by(id.slice(1)) as Object3D | null : id in SMALL || (this.g as any).assets.source.items[id] ? id : null, hand); }
     if (JSON.stringify(f.in) !== JSON.stringify(was?.in ?? null)) { const on = f.in && (this.things.get('vehicle', f.in[0]) ?? this.things.get('prop', f.in[0])); if (on) this.ride(on, typeof f.in![1] === 'string' && !/^(driver|passenger)$/.test(f.in![1]) ? on.mount(f.in![1]) : f.in![1] as any); else if (this.seat) this.ride(null); }
     this.moves(this.seat ? was?.act ?? null : f.act, f.over, was); b.handsUp = f.high; b.seat = f.seat; b.wound = f.wound; this.bound = !!f.cuffs; b.bound = f.cuffs;
     if (!f.points) this.pointing = b.point = null; else if (JSON.stringify(f.points) !== JSON.stringify(was?.points)) { const to = new Vector3(...f.points), at = this.pointing?.at() ?? to.clone(); this.pointing = { at: () => at.lerp(to, 0.15), until: Infinity, task: new Task(), high: false }; } // it ends when it ends there
     if (f.fell) this.die(tmp.set(f.fell[0]!, f.fell[1]!, f.fell[2]!), null);
   }
+  /** What is in a hand, by a word that all copies know: a thing with a number, '#m7', or the name of what it is made from. */
+  private tag(o: Object3D | null): string | null { if (!o) return null; const w = this.things.word(o); return w ? `#${w}` : o.name || null; }
   /** Movements as another copy has begun them. A player's own body has them from its player's. @internal */
   moves(act: Move, over: Move, was: { act: Move; over: Move } | null): void {
     const b = this.body, T = this.shown, play = (list: 'base' | 'upper', l: NonNullable<Move>): Layer => b.play(list, this.people.clip(l[1], 'person.learn'), { fade: 0.3, loop: !!l[2], speed: l[3], from: l[4], until: l[5], hold: !!l[6] });
     if (act?.[0] !== was?.act?.[0]) { if (act) { T.base = play('base', act); this.idle = null; } else { T.base = null; this.stand(0.4); } }
     if (over?.[0] !== was?.over?.[0]) { if (over) T.upper = play('upper', over); else { b.fadeOut(T.upper, 0.4); T.upper = null; } }
   }
+  /** On the copy that decides, for the body of somebody who sits elsewhere: the rules want him to turn there, and he does it himself. @internal */
+  wants(): number | null { const h = this.wantHeading; if (h !== null) { this.wantHeading = null; this.facing?.end(); this.facing = null; } return h; }
   private told: ReturnType<Person['facts']> | null = null;
   private readonly shown: { base: Layer | null; upper: Layer | null } = { base: null, upper: null };
   private get things(): Things { return (this.g as any).things; }

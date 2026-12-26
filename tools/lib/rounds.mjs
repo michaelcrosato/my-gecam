@@ -42,7 +42,13 @@ const PICTURES = async () => {
   }
 }, AWAY = () => { for (const f of document.querySelectorAll('iframe')) f.contentDocument?.querySelectorAll('.hub-photo').forEach((o) => o.remove()); };
 /** What our own copies know that the harness does not ask. */
-const INSIDE = () => [...document.querySelectorAll('iframe')].map((f) => { const s = f.contentWindow?.__gecamSession, p = s?.round, r = p?.round; return r ? { id: (f.contentWindow.gcCopy ??= Math.random()), pictures: s.engine.view.index, at: performance.now(), steps: p.steps, ready: r.readied, clock: Math.max(-999, r.now) /* no number has infinity in JSON */, sent: r.stats.sent, refused: r.stats.refused, seed: s.run.seed, low: s.engine.low, phase: s.phase, stands: p.standing(), alone: s.run.players.length === 1 && s.run.play.where, cpu: +s.cpuMs.toFixed(1) } : null; });
+const INSIDE = () => [...document.querySelectorAll('iframe')].map((f) => { const s = f.contentWindow?.__gecamSession, p = s?.round, r = p?.round; return r ? { id: (f.contentWindow.gcCopy ??= Math.random()), server: r.server, pictures: s.engine.view.index, at: performance.now(), steps: p.steps, ready: r.readied, clock: Math.max(-999, r.now) /* no number has infinity in JSON */, sent: r.stats.sent, refused: r.stats.refused, seed: s.run.seed, low: s.engine.low, phase: s.phase, stands: p.standing(), alone: s.run.players.length === 1 && s.run.play.where, cpu: +s.cpuMs.toFixed(1), world: p.world && { odd: p.world.odd, complaints: [...p.world.complaints], unlisted: [...p.world.lines.unlisted], missed: [...p.world.missed], stats: { ...p.world.stats }, hosts: p.world.decides } } : null; });
+
+/** One world for several: have all copies built the same, and could each do what it was told? The harness sees neither. */
+function worlds(inside) {
+  const all = inside.filter((x) => x?.world).map((x) => x.world), odd = all.map((w) => w.odd).filter(Boolean), cannot = [...new Set(all.flatMap((w) => w.complaints))], loose = [...new Set(all.flatMap((w) => w.unlisted ?? []))], missed = [...new Set(all.flatMap((w) => w.missed ?? []))], host = all.find((w) => w.hosts)?.stats;
+  return [{ name: 'all copies have built the same world', pass: !odd.length, detail: odd.join('; ') }, { name: 'every copy can do what it is told', pass: !cannot.length, detail: cannot.slice(0, 4).join('; ') }, { name: 'players elsewhere get everything the game does', pass: !missed.length, detail: missed.join('; ') }, { name: 'the copies tell each other lines of the list, no sentences', pass: !loose.length, detail: loose.slice(0, 4).map((t) => `"${t}"`).join(', ') }, { name: 'the world fits into its messages', pass: !host || host.longest <= 1100, detail: host ? `the longest has ${host.longest} letters; ${host.events} things happened in ${host.batches} messages` : '' }];
+}
 
 /** One round in the harness, to its end. */
 export async function playRound(browser, url, run, o = {}) {
@@ -57,8 +63,8 @@ export async function playRound(browser, url, run, o = {}) {
       await wait(150);
     }
     const report = (await page.eval(() => window.__hubCheck).catch(() => null)) ?? { pass: false, checks: [] }, checks = [...(report.checks ?? [])], done = await page.eval(() => document.body?.dataset.complete === 'true').catch(() => false); if (!done) checks.push({ name: 'the harness came to its end', pass: false, detail: `it stopped after: ${checks.at(-1)?.name ?? 'nothing'}` });
-    const said = page.logs.filter((l) => l.text.startsWith('[AIHub]')).map((l) => l.text), bad = page.errors.filter((e) => !/favicon/.test(e.text)).map((e) => e.text.split('\n')[0]); if (said.length) checks.push({ name: 'the client warns of nothing', pass: false, detail: [...new Set(said)].slice(0, 3).join('; ') }); if (bad.length) checks.push({ name: 'no errors, from the first script on', pass: false, detail: [...new Set(bad)].slice(0, 3).join('; ') });
-    const fps = [...drew.values()].filter((d) => d.last.at - d.first.at > 1000).map((d) => ((d.last.pictures - d.first.pictures) / (d.last.at - d.first.at)) * 1000);
+    const said = page.logs.filter((l) => l.text.startsWith('[AIHub]')).map((l) => l.text), bad = page.errors.filter((e) => !/favicon/.test(e.text)).map((e) => e.text.split('\n')[0]); if (run.mode === 'shared-world' && inside) checks.push(...worlds(inside)); if (said.length) checks.push({ name: 'the client warns of nothing', pass: false, detail: [...new Set(said)].slice(0, 3).join('; ') }); if (bad.length) checks.push({ name: 'no errors, from the first script on', pass: false, detail: [...new Set(bad)].slice(0, 3).join('; ') });
+    const fps = [...drew.values()].filter((d) => !d.last.server && d.last.at - d.first.at > 1000).map((d) => ((d.last.pictures - d.first.pictures) / (d.last.at - d.first.at)) * 1000);
     return { ...run, pass: report.pass === true && done && checks.every((c) => c.pass), checks, smooth: report.smooth, fps, ready, inside, seconds: (performance.now() - t0) / 1000, log: report.log };
   } finally { await page.close(); }
 }

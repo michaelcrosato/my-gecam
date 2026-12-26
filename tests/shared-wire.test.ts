@@ -1,0 +1,66 @@
+// The shared world, piece by piece: how its numbers travel, what is told of a game's state, and how things that are only told of when they change are shown. Whole rounds: shared.test.ts.
+import assert from 'node:assert/strict';
+import { describe, test } from 'node:test';
+import { Vector3 } from 'three/webgpu';
+import { changes, Learn, Look, type Names } from '../engine/src/hub/mirror.ts';
+import { Delay, Track, type TrackShape } from '../engine/src/hub/track.ts';
+import { get, head, headed, In, KINDS, LAYOUT, type Layout, lettersOf, Out, put, since } from '../engine/src/hub/wire.ts';
+import { rngOf } from './hub-lab.ts';
+
+const over = <T>(x: T): T => JSON.parse(JSON.stringify(x));
+
+describe('numbers as letters', () => {
+  test('bits come back as they were written, in any width, and JSON adds nothing to them', () => {
+    const rnd = rngOf(5), all: [number, number][] = []; const o = new Out(); for (let i = 0; i < 4000; i++) { const bits = 1 + Math.floor(rnd() * 40), v = Math.floor(rnd() * 2 ** bits); all.push([v, bits]); o.u(v, bits); }
+    const t = o.text, r = new In(t); assert.equal(JSON.stringify(t).length, t.length + 2); for (const [v, bits] of all) assert.equal(r.u(bits), v); assert.equal(r.broken, false); assert.equal(t.length, Math.ceil(all.reduce((n, [, b]) => n + b, 0) / 6));
+  });
+  test('what does not fit stops at the end of the scale, what is no number is nothing, and a message that was cut off says so', () => {
+    const r = new In(new Out().u(99, 4).u(-5, 4).u(NaN, 6).s(1e9, 0.5, 8).s(-1e9, 0.5, 8).u(1, 4).text); assert.deepEqual([r.u(4), r.u(4), r.u(6), r.s(0.5, 8), r.s(0.5, 8)], [15, 0, 0, 63.5, -64]); r.u(4); assert.equal(r.broken, false); r.u(12); assert.equal(r.broken, true); const x = new In('A€A'); x.u(18); assert.equal(x.broken, true);
+  });
+  test('an attitude is right to a fifth of a degree, a heading goes round, and a count is found again from its last digits', () => {
+    const rnd = rngOf(9), l: Layout = [['q', 11], ['a', 12], ['c', 6]]; let worst = 0;
+    for (let i = 0; i < 2000; i++) { const q = [rnd() - 0.5, rnd() - 0.5, rnd() - 0.5, rnd() - 0.5], n = Math.hypot(...q), u = q.map((x) => x / n), h = (rnd() - 0.5) * 2000, [a, b, c, d, back, k] = get(new In(put(new Out(), l, [...u, h, i]).text), l) as number[]; worst = Math.max(worst, 2 * Math.acos(Math.min(1, Math.abs(a! * u[0]! + b! * u[1]! + c! * u[2]! + d! * u[3]!))) * 57.3); assert.ok(Math.abs((((back! - h) % 360) + 540) % 360 - 180) < 0.05); assert.equal(since(i - 20, k!, 6), i); assert.equal(since(i + 20, k!, 6), i); }
+    assert.ok(worst < 0.2, `${worst.toFixed(2)} degrees`);
+  });
+  test('records: a kind, a number of any size, a list; and twenty-six cars or forty people fit into one packet', () => {
+    const lists: { [K in keyof typeof LAYOUT]: number[] } = { player: [12.345, 1.002, -8000.5, 3.2, -9.8, 0.1, 271.3, -44.75, -0.4, 13, 71, 3], person: [-250.004, 2.5, 90.12, 1.2, 0, -0.6, 359.9, 12, -33, 1, 21], car: [5150.123, 12.001, -3300.4, 60.02, -1.2, 33, 0.1, 0.7, 0.1, 0.7, 0.3, -0.9, 0.03, -12.5, 1, 0.4, 7150, -1, 1028, 9], plane: [-15150.123, 2012.001, 23300.4, 260.1, -120.5, 33, 0.1, 0.7, 0.1, 0.7, 0.3, -0.9, 0.04, -42, 1, 0.4, 5000, -11, 1239, 9], door: [97.25], thing: [1.234, 0.5, -99.998, 0, 0.6, 0, 0.8, 1] };
+    for (const [name, list] of Object.entries(lists)) { const l = LAYOUT[name as keyof typeof LAYOUT] as Layout, t = put(new Out(), l, list).text, back = get(new In(t), l); assert.equal(t.length, lettersOf(l), name); assert.equal(back.length, list.length, name); list.forEach((x, i) => { const q = name === 'car' || name === 'plane' ? i > 5 && i < 10 : name === 'thing' && i > 2 && i < 7; assert.ok(Math.abs(name === 'person' && i === 6 ? ((((back[i]! - x) % 360) + 540) % 360) - 180 : back[i]! - (q ? x / Math.hypot(...(name === 'thing' ? list.slice(3, 7) : list.slice(6, 10))) : name === 'player' && i === 10 ? x % 64 : x)) < (name === 'person' ? 0.8 : 0.51 * (i === 16 ? 50 : name === 'plane' ? 1 : 0.55)), `${name} ${i}: ${x} became ${back[i]}`); }); }
+    const o = new Out(); for (const [i, n] of [[1, 7], [4, 254], [4, 255], [3, 200000]] as const) head(o, KINDS[i]!, n).raw('x'); const r = new In(o.text); for (const [i, n] of [[1, 7], [4, 254], [4, 255], [3, 200000]] as const) { assert.deepEqual(headed(r), { kind: KINDS[i], n }); assert.equal(r.raw(1), 'x'); } assert.ok(r.done && !r.broken);
+    assert.ok(26 * (lettersOf(LAYOUT.car) + 2) < 1080 && 2 * (lettersOf(LAYOUT.player) + 2) + 40 * (lettersOf(LAYOUT.person) + 2) < 1080, `${lettersOf(LAYOUT.player)} ${lettersOf(LAYOUT.person)} ${lettersOf(LAYOUT.car)}`);
+  });
+});
+
+describe("a game's state on the other copies", () => {
+  /** Two copies of one state: things are known on both by the same word. */
+  const pair = (make: (thing: (w: string) => object) => any) => { const side = () => { const things = new Map<string, object>(), thing = (w: string): object => { let t = things.get(w); if (!t) things.set(w, (t = new (class Thing {})())); return t; }, names: Names = { of: (o) => [...things].find(([, t]) => t === o)?.[0] ?? null, get: (w) => things.get(w) }; return { thing, names, s: make(thing) }; }, a = side(), b = side(), look = new Look(a.names), learn = new Learn(b.names); let was = look.take(a.s)!; return { a: a.s, b: b.s, A: a, B: b, look, tell(): string | null { const now = look.take(a.s)!, c = changes(was, now); was = now; if (c === undefined) return null; const t = JSON.stringify(c); learn.into(b.s, JSON.parse(t)); return t; } }; };
+  test('only what has changed is told, and what the game holds in its functions stays the same thing', () => {
+    const p = pair((t) => ({ stage: 'street', found: 0, nerve: [1, 1], cast: [{ p: t('p1'), out: false }, { p: t('p2'), out: false }], mark: null, at: new Vector3(1, 2, 3), run() { return 7; }, get twice() { return this.found * 2; } })), { nerve, cast, at } = p.b; assert.equal(p.tell(), null);
+    p.a.found = 3; p.a.cast[1].out = true; p.a.mark = p.a.cast[1].p; p.a.at.set(4, 5, 6.00001); p.a.nerve[0] = 0.123456; const t = p.tell()!; assert.ok(t.length < 170, t); assert.deepEqual([p.b.found, p.b.twice, p.b.cast[1].out, p.b.cast[0].out, p.b.nerve[0], p.b.run()], [3, 6, true, false, 0.123, 7]);
+    assert.ok(p.b.mark === p.B.thing('p2') && p.b.nerve === nerve && p.b.cast === cast && p.b.at === at); assert.deepEqual(at.toArray(), [4, 5, 6]); assert.equal(p.tell(), null, 'told twice'); p.a.mark = null; p.tell(); assert.equal(p.b.mark, null, 'what is gone is gone there as well');
+  });
+  test('lists grow and shrink, keys come and go, things change their place', () => {
+    const p = pair((t) => ({ list: [1, 2, 3], by: { a: 1, b: 2 } as any, queue: [t('p1'), t('p2')], deep: { x: { y: [] as any[] } } })); p.a.list.push(4, 5); delete p.a.by.a; p.a.by.c = { d: [true, null] }; p.a.queue.shift(); p.a.deep.x.y.push({ n: 1 }); p.tell(); assert.deepEqual([p.b.list, p.b.by, p.b.deep], [[1, 2, 3, 4, 5], { b: 2, c: { d: [true, null] } }, { x: { y: [{ n: 1 }] } }]); assert.ok(p.b.queue.length === 1 && p.b.queue[0] === p.B.thing('p2'));
+    p.a.list.length = 1; p.a.by.c = 5; p.a.queue = []; p.a.deep.x.y[0].n = Infinity; p.tell(); assert.deepEqual([p.b.list, p.b.by, p.b.queue, p.b.deep.x.y[0].n], [[1], { b: 2, c: 5 }, [], Infinity]);
+  });
+  test('maps and sets, also by things; what cannot travel stays what it is there', () => {
+    const p = pair((t) => (t('P2'), { carry: new Map<any, any>([[t('P1'), 'gnome']]), told: new Set(['keys']), odd: new Map([[Symbol('x'), 1]]), steps: [() => 1, { go: () => 2, n: 0 }], loop: null as any })), { carry, steps } = p.b, [first] = steps; p.a.carry.delete(p.A.thing('P1')); p.a.carry.set(p.A.thing('P2'), 'apples'); p.a.told.add('light'); p.a.steps[1].n = 4; p.a.loop = p.a; p.tell();
+    assert.ok(p.b.carry === carry && carry.get(p.B.thing('P2')) === 'apples' && carry.size === 1); assert.deepEqual([...p.b.told], ['keys', 'light']); assert.ok(p.b.steps[0] === first && p.b.steps[1].go() === 2 && p.b.steps[1].n === 4); assert.equal(p.b.loop, null); assert.equal(p.b.odd.size, 1);
+  });
+  test('a state that holds half a world is looked through only so far, and says so; what the engine has made is left out', () => {
+    const big = { rooms: Array.from({ length: 5000 }, (_, i) => ({ i })) }, names: Names = { of: () => null, get: () => undefined }, look = new Look(names, (o) => o === big); look.take({ big, n: 1 }); assert.ok(look.full && look.seen < 5); const all = new Look(names); all.take({ big }); assert.equal(all.full, false);
+  });
+  test("a message is somebody else's: it reaches no function and nothing but the state", () => {
+    const p = pair(() => ({ go: () => 1, get fixed() { return 1; }, list: [1], n: 1 })), learn = new Learn(p.B.names), before = Object.prototype as any; for (const bad of [null, 5, 'x', [], { '~': { go: 5, fixed: 9, __proto__: { x: 1 }, constructor: 1 } }, over(JSON.parse('{"~":{"__proto__":{"~":{"polluted":1}}}}')), { '~': { list: { '#': 1e9, '~': { length: 1e9, 99999999: 1 } } } }, { '=': { $: 'v', v: 'x' } }, { '~': { n: { '=': { $: 'nobody' } } } }]) learn.into(p.b, bad);
+    assert.equal(p.b.go(), 1); assert.equal(p.b.fixed, 1); assert.deepEqual(p.b.list, [1]); assert.equal(before.polluted, undefined); assert.equal(p.b.n, null);
+  });
+});
+
+describe('what is told only when it changes', () => {
+  const door: TrackShape = { pos: [], vel: [], rests: 0.12 };
+  test('a door that has stood for a second sets off when it did there, and not a second earlier', () => { const k = new Track(door, new Delay()); k.push(1, [0]); k.push(2, [3]); assert.equal(k.at(1.9)![0], 0); assert.ok(Math.abs(k.at(2 - 1 / 60)![0]! - 1.5) < 1e-6); assert.equal(k.at(2.5)![0], 3); });
+  test('somebody who walks is not held up by lost messages', () => { const walk: TrackShape = { pos: [0], vel: [1], rests: 0.12 }, k = new Track(walk, new Delay()); k.push(1, [0, 1.5]); k.push(1.3, [0.45, 1.5]); assert.ok(Math.abs(k.at(1.15)![0]! - 0.225) < 1e-6); const s = new Track(walk, new Delay()); s.push(1, [0, 0]); s.push(2, [0.05, 1.5]); assert.equal(s.at(1.9)![0], 0); });
+  test('an attitude never turns the long way round because its sign has changed', () => { const k = new Track({ pos: [], vel: [], quats: [0] }, new Delay()); k.push(0, [0.71, 0, 0, 0.704]); k.push(0.1, [-0.7, 0, 0, -0.714]); const [x, , , w] = k.at(0.05)! as [number, number, number, number]; assert.ok(Math.hypot(x, w) > 0.99); });
+  test('all that comes from one sender is shown at one moment, a little behind nine messages in ten, and time never runs backwards', () => {
+    const d = new Delay(), rnd = rngOf(4); let last = -1; for (let i = 0; i < 600; i++) { const t = i / 30; d.heard(t, t + 0.1 + rnd() * 0.1 + (i > 300 ? 0.1 : 0)); const a = t + 0.2 - d.back(t + 0.2); assert.ok(a > last, 'time stood still or ran back'); last = a; } assert.ok(d.lag > 0.28 && d.lag < 0.31, `${d.lag}`); assert.ok(Math.abs(d.back(20.2) - d.lag - 0.05) < 0.01);
+  });
+});
