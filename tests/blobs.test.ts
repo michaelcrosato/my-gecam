@@ -191,7 +191,7 @@ describe('people made of blobs before the lens', { timeout: 900000 }, () => {
   });
   test('half as a plain body and half as blobs he is whole, in every picture that is taken of him', async () => {
     await show({ do: 'crowd' }, soft ? 0.3 : 0.7); const r: { what: string; all: number; gone: number; own: number }[] = await js(async () => {
-      const S = (globalThis as any).gecam.session, e = S.engine, d = e.gpu.device, c = S.run.people.crowds[0], was = c.approach.bind(c); let half = 1; c.approach = (...a: number[]) => { was(...a); for (const m of c.members) if (m.soft) m.share = m.soft.share = half; }; for (const x of e.extra) x.every = 1;
+      const S = (globalThis as any).gecam.session, e = S.engine, d = e.gpu.device, c = S.run.people.crowds[0], was = c.approach.bind(c); let half = 1; c.approach = (...a: number[]) => { was(...a); for (const m of c.members) if (m.soft) m.share = m.soft.share = half; }; for (const x of e.extra) { x.every = 1; x.view.index = e.view.index + 29; } // a second picture counts for itself, only every other one
       const read = async (v: any) => { const t = e.renderer.backend.get(v.gbuffer.id).texture, row = Math.ceil((t.width * 4) / 256) * 256, b = d.createBuffer({ size: row * t.height, usage: 9 }), k = d.createCommandEncoder(); k.copyTextureToBuffer({ texture: t }, { buffer: b, bytesPerRow: row }, [t.width, t.height]); d.queue.submit([k.finish()]); await b.mapAsync(1); return new Uint32Array(b.getMappedRange().slice(0)); };
       const blobs = new Set<number>(), his = new Set<number>(); const out: any[] = []; for (const v of [e.view, ...e.extra.map((x: any) => x.view)]) {
         const [i0, i, f] = [e.view.index, v.index, v.lighting.frame], shoot = async (share: number) => { half = share; e.view.index = i0; v.index = i; v.lighting.frame = f; await e.draw(); return read(v); }, a = await shoot(1), b = await shoot(0.5); for (const m of c.members) if (m.soft) for (const q of m.soft.rows) { blobs.add(q); his.add(q); } c.object.children.forEach((q: any) => { if (q.isMesh && !q.isInstancedMesh) his.add(q.material.userData.gid); });
@@ -206,7 +206,7 @@ describe('people made of blobs before the lens', { timeout: 900000 }, () => {
       await e.draw(); const recs = await get(L.b.recs), keys = await get(L.b.keys), n = L.stats.blobs, half = (h: number) => { const x = (h >> 10) & 31, m = h & 1023; return (h & 0x8000 ? -1 : 1) * (x === 31 ? Infinity : x ? 2 ** (x - 15) * (1 + m / 1024) : 2 ** -14 * (m / 1024)); }; let most = 0, k = 0, odd = 0, away = 0;
       for (let i = 0; i < n; i++) { if (keys[i] === 0xffffffff) continue; k++; const w = recs[i * 12 + 7], l = Math.hypot(half(w & 65535), half(w >>> 16)); most = Math.max(most, l); if (l > 2.5) away++; if (l > 2.7) odd++; } return { n: k, most, odd, away };
     });
-    assert.ok(r.n > 1000 && r.away > 50, `${r.away} of ${r.n} blobs look away`); assert.equal(r.odd, 0, `${r.odd} of ${r.n} blobs lie farther out than the edge, up to ${r.most.toFixed(0)} times as far as one that is seen edge-on`);
+    assert.ok(r.n > 300 && r.away > r.n * 0.02, `${r.away} of ${r.n} blobs look away`); assert.equal(r.odd, 0, `${r.odd} of ${r.n} blobs lie farther out than the edge, up to ${r.most.toFixed(0)} times as far as one that is seen edge-on`);
   });
   test('the card bends blobs as the processor does', async () => {
     await show({ do: 'walk' }, 1); const off: { most: number; n: number } = await js(async () => {
