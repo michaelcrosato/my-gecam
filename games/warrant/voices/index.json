@@ -25,10 +25,6 @@
    "man.scared.1sork2za6t": "man.scared.1sork2za6t.opus",
    "man.scared.ga5faxmof": "man.scared.ga5faxmof.opus",
    "man.scared.ts31au8ny": "man.scared.ts31au8ny.opus",
-   "man_deep.scared.13xz742xc8": "man_deep.scared.13xz742xc8.opus",
-   "man_deep.scared.150uyo0r7e": "man_deep.scared.150uyo0r7e.opus",
-   "man_deep.scared.1sork2za6t": "man_deep.scared.1sork2za6t.opus",
-   "man_deep.scared.ts31au8ny": "man_deep.scared.ts31au8ny.opus",
    "man_gravel.loud.10p986xoa5": "man_gravel.loud.10p986xoa5.opus",
    "man_gravel.loud.139615suk4": "man_gravel.loud.139615suk4.opus",
    "man_gravel.loud.17fvjztj15": "man_gravel.loud.17fvjztj15.opus",
@@ -79,6 +75,7 @@
    "man_latino.loud.gkl5spqf9": "man_latino.loud.gkl5spqf9.opus",
    "man_latino.sad.1iuh1svkjh": "man_latino.sad.1iuh1svkjh.opus",
    "man_latino.sad.1vt8mftbuj": "man_latino.sad.1vt8mftbuj.opus",
+   "man_latino.sad.zqjg2e90q": "man_latino.sad.zqjg2e90q.opus",
    "man_latino.scared.1hle3tl09": "man_latino.scared.1hle3tl09.opus",
    "man_latino.scared.hr94s3po3": "man_latino.scared.hr94s3po3.opus",
    "man_latino.scared.ns918rgnp": "man_latino.scared.ns918rgnp.opus",
@@ -94,17 +91,10 @@
    "man_russian.loud.cv7gd4tyu": "man_russian.loud.cv7gd4tyu.opus",
    "man_russian.loud.dnme1o3t2": "man_russian.loud.dnme1o3t2.opus",
    "man_russian.loud.ga5faxmof": "man_russian.loud.ga5faxmof.opus",
-   "man_russian.scared.134cmyt6g3": "man_russian.scared.134cmyt6g3.opus",
-   "man_russian.scared.13xz742xc8": "man_russian.scared.13xz742xc8.opus",
-   "man_russian.scared.150uyo0r7e": "man_russian.scared.150uyo0r7e.opus",
-   "man_russian.scared.1ohiou3vfz": "man_russian.scared.1ohiou3vfz.opus",
-   "man_russian.scared.1sork2za6t": "man_russian.scared.1sork2za6t.opus",
-   "man_russian.scared.ga5faxmof": "man_russian.scared.ga5faxmof.opus",
-   "man_russian.scared.ts31au8ny": "man_russian.scared.ts31au8ny.opus",
    "man_southern.calm.10p986xoa5": "man_southern.calm.10p986xoa5.opus",
    "man_southern.loud.10p986xoa5": "man_southern.loud.10p986xoa5.opus",
    "man_southern.loud.134cmyt6g3": "man_southern.loud.134cmyt6g3.opus",
-   "man_southern.loud.139615suk4": "man_southern.loud.139615suk4.opus",
+   "man_southern.loud.17fvjztj15": "man_southern.loud.17fvjztj15.opus",
    "man_southern.loud.17jwft82s6": "man_southern.loud.17jwft82s6.opus",
    "man_southern.loud.1eogu8e4t4": "man_southern.loud.1eogu8e4t4.opus",
    "man_southern.loud.1g81xjaqja": "man_southern.loud.1g81xjaqja.opus",
@@ -113,7 +103,6 @@
    "man_southern.loud.1rrhnh5fmz": "man_southern.loud.1rrhnh5fmz.opus",
    "man_southern.loud.1t8azstr1z": "man_southern.loud.1t8azstr1z.opus",
    "man_southern.loud.83fyou25e": "man_southern.loud.83fyou25e.opus",
-   "man_southern.loud.axzehr0sp": "man_southern.loud.axzehr0sp.opus",
    "man_southern.loud.cv7gd4tyu": "man_southern.loud.cv7gd4tyu.opus",
    "man_southern.loud.dnme1o3t2": "man_southern.loud.dnme1o3t2.opus",
    "man_southern.loud.ga5faxmof": "man_southern.loud.ga5faxmof.opus",
@@ -168,11 +157,7 @@
    "woman_young.scared.1ohiou3vfz": "woman_young.scared.1ohiou3vfz.opus",
    "woman_young.scared.1sork2za6t": "woman_young.scared.1sork2za6t.opus",
    "woman_young.scared.ga5faxmof": "woman_young.scared.ga5faxmof.opus",
-   "woman_young.scared.ts31au8ny": "woman_young.scared.ts31au8ny.opus",
-   "man_latino.loud.5525b1ld5": "man_latino.loud.5525b1ld5.opus",
-   "man_russian.scared.y88ne77oh": "man_russian.scared.y88ne77oh.opus",
-   "man_southern.loud.1diprs961f": "man_southern.loud.1diprs961f.opus",
-   "man_southern.scared.y88ne77oh": "man_southern.scared.y88ne77oh.opus"
+   "woman_young.scared.ts31au8ny": "woman_young.scared.ts31au8ny.opus"
   },
   "data": {
    "man.calm.1ebofy2ccq": {
@@ -296,30 +281,6 @@
     "how": "scared",
     "text": "I didn't do anything!",
     "seconds": 1.22
-   },
-   "man_deep.scared.13xz742xc8": {
-    "voice": "man_deep",
-    "how": "scared",
-    "text": "Please, don't!",
-    "seconds": 1.1
-   },
-   "man_deep.scared.150uyo0r7e": {
-    "voice": "man_deep",
-    "how": "scared",
-    "text": "Okay, okay!",
-    "seconds": 1.46
-   },
-   "man_deep.scared.1sork2za6t": {
-    "voice": "man_deep",
-    "how": "scared",
-    "text": "Don't shoot, please!",
-    "seconds": 1.4
-   },
-   "man_deep.scared.ts31au8ny": {
-    "voice": "man_deep",
-    "how": "scared",
-    "text": "I didn't do anything!",
-    "seconds": 1.43
    },
    "man_gravel.loud.10p986xoa5": {
     "voice": "man_gravel",
@@ -627,6 +588,12 @@
     "text": "On your feet. Slowly.",
     "seconds": 2.07
    },
+   "man_latino.sad.zqjg2e90q": {
+    "voice": "man_latino",
+    "how": "sad",
+    "text": "That's all of them. Nice work.",
+    "seconds": 2.82
+   },
    "man_latino.scared.1hle3tl09": {
     "voice": "man_latino",
     "how": "scared",
@@ -717,48 +684,6 @@
     "text": "Don't shoot!",
     "seconds": 0.89
    },
-   "man_russian.scared.134cmyt6g3": {
-    "voice": "man_russian",
-    "how": "scared",
-    "text": "I'm putting it down!",
-    "seconds": 1.1
-   },
-   "man_russian.scared.13xz742xc8": {
-    "voice": "man_russian",
-    "how": "scared",
-    "text": "Please, don't!",
-    "seconds": 0.91
-   },
-   "man_russian.scared.150uyo0r7e": {
-    "voice": "man_russian",
-    "how": "scared",
-    "text": "Okay, okay!",
-    "seconds": 1.39
-   },
-   "man_russian.scared.1ohiou3vfz": {
-    "voice": "man_russian",
-    "how": "scared",
-    "text": "Okay! Okay!",
-    "seconds": 1.27
-   },
-   "man_russian.scared.1sork2za6t": {
-    "voice": "man_russian",
-    "how": "scared",
-    "text": "Don't shoot, please!",
-    "seconds": 1.4
-   },
-   "man_russian.scared.ga5faxmof": {
-    "voice": "man_russian",
-    "how": "scared",
-    "text": "Don't shoot!",
-    "seconds": 0.84
-   },
-   "man_russian.scared.ts31au8ny": {
-    "voice": "man_russian",
-    "how": "scared",
-    "text": "I didn't do anything!",
-    "seconds": 1.28
-   },
    "man_southern.calm.10p986xoa5": {
     "voice": "man_southern",
     "how": "calm",
@@ -777,11 +702,11 @@
     "text": "I'm putting it down!",
     "seconds": 1.4
    },
-   "man_southern.loud.139615suk4": {
+   "man_southern.loud.17fvjztj15": {
     "voice": "man_southern",
     "how": "loud",
-    "text": "You're under arrest. Stay still.",
-    "seconds": 2.12
+    "text": "Other hand. Give me the other hand.",
+    "seconds": 1.91
    },
    "man_southern.loud.17jwft82s6": {
     "voice": "man_southern",
@@ -830,12 +755,6 @@
     "how": "loud",
     "text": "All right, I give up!",
     "seconds": 1.39
-   },
-   "man_southern.loud.axzehr0sp": {
-    "voice": "man_southern",
-    "how": "loud",
-    "text": "Easy. It's over. Hands behind you.",
-    "seconds": 2.89
    },
    "man_southern.loud.cv7gd4tyu": {
     "voice": "man_southern",
@@ -1172,33 +1091,9 @@
     "how": "scared",
     "text": "I didn't do anything!",
     "seconds": 1.28
-   },
-   "man_latino.loud.5525b1ld5": {
-    "voice": "man_latino",
-    "how": "loud",
-    "text": "I'll walk this one out. Stay sharp.",
-    "seconds": 2.17
-   },
-   "man_russian.scared.y88ne77oh": {
-    "voice": "man_russian",
-    "how": "scared",
-    "text": "Help me!",
-    "seconds": 0.62
-   },
-   "man_southern.loud.1diprs961f": {
-    "voice": "man_southern",
-    "how": "loud",
-    "text": "Get on the ground!",
-    "seconds": 1.01
-   },
-   "man_southern.scared.y88ne77oh": {
-    "voice": "man_southern",
-    "how": "scared",
-    "text": "Help me!",
-    "seconds": 0.58
    }
   },
-  "bytes": 788572,
+  "bytes": 742846,
   "licence": "CC0-1.0",
   "author": "rendered for this game with designed voices",
   "source": "tools/lib/voices.mjs"
