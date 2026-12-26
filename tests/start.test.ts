@@ -98,6 +98,12 @@ describe('work beside the page', () => {
   });
 });
 
+test('a house is handed over at once and made in slices; whoever asks it anything before that finds it made', async () => {
+  const { Engine } = await import('../engine/src/engine.ts'), e = Object.assign(Object.create(Engine.prototype), { left: [], stops: false, within: false }), log: string[] = [], work = function* (n: string) { log.push(`${n} begun`); yield; log.push(`${n} made`); return { n, get up() { return n.toUpperCase(); }, list: [1, 2] }; };
+  assert.equal(e.later(work('hut')).up, 'HUT'); assert.deepEqual(log.splice(0), ['hut begun', 'hut made'], 'a build that never stops has it at once');
+  const game = (function* () { const shop = e.later(work('shop')); log.push('goes on'); yield; log.push('and on'); const barn = e.later(work('barn')); assert.equal(barn.n, 'barn'); log.push('asked'); return { shop, barn }; })(), { shop, barn } = await e.piecemeal(() => game.next());
+  assert.deepEqual(log, ['goes on', 'shop begun', 'shop made', 'and on', 'barn begun', 'barn made', 'asked']); assert.deepEqual({ ...shop }, { n: 'shop', up: 'SHOP', list: [1, 2] }); assert.deepEqual(Object.keys(barn), ['n', 'up', 'list']); assert.ok('list' in shop && !('isObject3D' in shop)); shop.sold = 7; assert.equal(shop.sold, 7);
+});
 describe('what is worked out sooner', () => {
   test('landing strips are where they were, in a country that is surveyed as it was', async () => {
     (globalThis as any).ImageData ??= class { data: Uint8ClampedArray; width: number; height: number; constructor(d: Uint8ClampedArray, w: number, h: number) { this.data = d; this.width = w; this.height = h; } };

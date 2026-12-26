@@ -79,6 +79,8 @@ hear and answer. Who adds something that takes long should know:
 - What a part does once, before its first step, goes into `once()`, a generator: it is run in slices, at the turn it has in every other step, and where it yields a promise it waits for that.
 - What a big place still has to do once its maker has everything he gives back goes to `engine.afterwards`: it is done in slices where the game's `*build` stops at a `yield`, or as soon as
   anybody asks the world for something. Take what you need of `g.rng` before that: its numbers come in the order in which they are asked for.
+- A house has to be handed over at once and takes half a second. `engine.later` gives a stand-in for it, which is the house as soon as that is made: in slices, where the `*build` stops next, or on
+  the spot if somebody asks it anything before. So a game says `yield` right after `g.place.house(...)`, not three lines further down.
 - A long search whose answer depends on nothing but its question asks `known(question, search)` (`core/known.ts`): the packer puts the answers of the first world into the file.
 - The packer also writes down what the first world needs of each thing, and when (`Assets.seen`): colour pictures go to the card while the world is still being built, trees of shapes that bodies
   meet are made while everything else is unpacked, and people whom the build does not ask for before its first `yield` may come later than that (`Session.gather`). If a game asks for somebody
@@ -177,6 +179,8 @@ run without `together` is what it was, step for step.
 - **A picture each**: `engine.divide(n)` gives every pane a `View`, a `Ui`, a `Sheet` and a `Hud` (`render/panes.ts`). A pane is lit as finely as its size on the screen deserves. Where the card is too slow they are
   taken in turns, every other picture each. Code that draws for one eye has to know two calls, made for every pane before it is drawn, and never without panes:
   `through(view, eye, dt)` arranges what this lens sees (plants, rooms, sprites, rain), and `unseen(view)` names what it does not see (the hands of the others, their dashboards) while light and shadow still do.
+- **What outlives a run must not hold it.** Inputs, settings and the page's own screens go on from run to run: whoever listens to one of them stops when his part ends (`Hud.drop`), or every restart keeps a whole world. What is
+  written to a player's `g.engine` is written to the one engine (`engineWith`); a method that writes to the run writes to `this.root`. Menus lie over each other only where they answer to the same input.
 - **Elsewhere**: a seat is `here`, `net` or `bot`. For the last two `render/blind.ts` stands in for the picture, so that `inFrame` still answers. `core/link.ts` is one run on several machines: every copy builds the same
   world, one decides what happens, the others are told. Things made in the same order have the same number (`Things`); `take`/`give` say where one of them is, `facts`/`learn` what changes seldom, `run.grant`
   what somebody has asked for. A new thing that changes during the game needs these four, or the others do not see it change.
