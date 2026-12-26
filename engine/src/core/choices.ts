@@ -52,7 +52,7 @@ export class Choices {
   /** `g.choices`: the answers as they count now. Wrong names are told. */
   readonly now: Readonly<Record<string, string>> = new Proxy({} as Record<string, string>, {
     get: (_, name) => {
-      const { all } = this; if (typeof name === 'symbol' || (/^(toJSON|then|constructor)$/.test(name) && !Object.hasOwn(all, name))) return undefined; // what JavaScript asks of everything
+      const { all } = this; if (typeof name === 'symbol' || (/^(toJSON|then|constructor|nodeType|position|is[A-Z]\w*)$/.test(name) && !Object.hasOwn(all, name))) return undefined; // what JavaScript asks of everything
       if (!Object.hasOwn(all, name)) { const near = nearest(name, Object.keys(all), 2); fail('g.choices', `there is no choice called "${name}"`, near.length ? `did you mean "${near.join('" or "')}"?` : `add it in game({ ... }): choices: { ${name}: ['What it is', { off: 'Off', on: 'On' }, 'off'] }.`); }
       return this.open && all[name]![3]?.live ? this.chosen(name) : this.fixed[name] ?? all[name]![2];
     },
