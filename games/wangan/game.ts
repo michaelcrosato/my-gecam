@@ -24,10 +24,24 @@ export default game({
     names: ['Wangan', 'Midori', 'Ogawa', 'Tokyo'],
     notes: { NERVE: 'how much courage the driver has left, in per cent', WIN: 'a duel was won', LOST: 'a duel was lost', 'TO THE RIVAL': 'below a distance: so far to the rival', YOU: "the player's car", SUNRISE: 'the night is over, and with it the game', SLIPSTREAM: 'he drives in the calm air behind another car' },
   },
+  // how it was made, for the credits
+  about: {
+    source: 'An original story. It looks like the street-racing videos that were sold in Japanese car shops around 1993', genre: 'Racing', perspective: 'From beside the head of the driver, by a camera as large as a lipstick',
+    art: 'Hi8 tape: lamps that burn out white and drag streaks, a dashboard that is nearly black, red capitals over it', animation: 'Cars stand on four springs and tyres that slip; everybody else on the road drives by himself',
+    audio: 'Engines computed cylinder by cylinder; four voices on the radio, made on the computer it was built on', online: 'Rounds, ghosts and challenges with friends on 52in1.com',
+    testing: 'An autopilot that plays whole nights, every challenge in four worlds by it and by people who only hold one button, and by hand with real keys', research: 'Stills of night drives on tape, looked at and not copied',
+    environment: 'Claude Code on Linux, Chrome, RTX 4070 SUPER', model: 'Anthropic, Claude Opus 5.6', effort: 'max',
+    feedback: {
+      testing: ['Whoever only stood on the gas ran into the first rival after fourteen seconds, and the night was over. Now she sees him coming.'],
+      engine: ['The best picture of the game is a mirror: two lamps in it say more than any arrow on the screen.'],
+      prompt: ['"The gap decides" was all the rules it needed.'],
+    },
+  },
   // with friends on 52in1, and on its title screen
   hub: {
-    about: 'One night on the bay expressway, filmed from beside your head. Flash your lights at three rivals, get past them and open the gap before the sun comes up.',
-    tags: ['arcade', 'story'], color: '#c22a24', goal: 'Beat three rivals before the sun comes up', covers: ['the dentist, in the rain', 'two lorries'],
+    about: 'A street-racing tape from Tokyo in 1993, with you at the wheel. Flash your lights at a stranger on the bay expressway, get past, open the gap. Three rivals, one night: at five it is light.',
+    tags: ['arcade', 'story', 'procedural'], color: '#c22a24', minutes: 8, covers: ['the dentist, in the rain', 'two lorries'],
+    goal: 'Beat three rivals before the sun comes up', howto: 'W or R2 to go; A or D or left stick to steer; F or Square to flash your lights',
   },
   // what decides how it feels, for whoever tries it out
   tune: {
