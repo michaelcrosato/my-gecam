@@ -38,8 +38,8 @@ interface Token { bits: Bit[]; /** There is no space before it, but a row may en
 const isWord = (b: Bit): b is { word: string } => 'word' in b;
 /** Arabic and Hebrew run from right to left; Latin words and names in between keep their own order. */
 const RIGHT = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]/;
-/** One sign of a text without spaces, with what must not begin a row after it. */
-const SIGN = /[\s\S][、。，．・：；！？」』）ーぁぃぅぇぉっゃゅょァィゥェォッャュョ]*/gu;
+/** One sign of a text without spaces, or a foreign word or number in it, with what must not begin a row after it. */
+const SIGN = /(?:[\p{Script=Latin}\p{N}]+|[\s\S])[、。，．・：；！？」』）ーぁぃぅぇぉっゃゅょァィゥェォッャュョ]*/gu;
 const words = (part: string): Token[] => (isJapanese(part) ? (part.match(SIGN) ?? []).map((word, i) => ({ bits: [{ word }], tight: i > 0 })) : [{ bits: [{ word: part }] }]);
 const parts = (text: string): string[] => text.trim().split(/\s+/).filter(Boolean);
 /** How many letters there are to read; a button is one. */
