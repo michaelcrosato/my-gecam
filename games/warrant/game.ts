@@ -70,9 +70,10 @@ export default game({
     'behind the closet door': { seconds: 12, challenge: 'hiding' },
   },
 
-  build(g) {
+  *build(g) {
     const from = (g.from ?? null) as From | null, start: string = from?.at ?? g.args.scene ?? '';   // '' is the street; further in: 'stairs', 'dark', and 'room', an empty house for the challenges
     const house = g.place.rowhouse({ seed: 'warrant', at: [0, 0], facing: 180, state: 'squalid', locked: !start, lights: 'off', cars: 2 });
+    yield;
     const { door, living, dining, kitchen, stairs, landing } = house.spots, rng = g.rng;
     // what the player has chosen, and the sliders of Dev mode
     const T = g.tune, ease = { calm: { nerve: 1.5, bold: 0.6, guns: 0.5, aim: 0.6 }, real: { nerve: 1, bold: 1, guns: 1, aim: 1 }, edge: { nerve: 0.6, bold: 1.35, guns: 1.7, aim: 1.6 } }[g.choices.suspects as 'real'];

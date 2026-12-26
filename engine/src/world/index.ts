@@ -2,7 +2,7 @@ import { Box3, BufferGeometry, type InstancedMesh, type Material, Matrix4, type 
 import type { Collider, Facing, Game, Hit, Place, Surface, WorldPart } from '../contract.ts';
 import { fail, options } from '../core/errors.ts';
 import { goneFrom } from '../core/link.ts';
-import { type Bvh2, buildBvh2 } from '../light/bvh/build.ts';
+import { type Bvh2, trees } from '../light/bvh/core.ts';
 import { findPath, roomy } from './paths.ts';
 import { segmentTriangle, TriMesh } from './trimesh.ts';
 import type { Claimed } from './claims.ts';
@@ -17,6 +17,15 @@ export interface Hittable { kind: 'person' | 'vehicle'; ray(from: Vector3, dir: 
 const UP = new Vector3(0, 1, 0), DOWN = new Vector3(0, -1, 0);
 const raw = { t: 0, tri: 0, nx: 0, ny: 0, nz: 0 };
 const o = new Vector3(), d = new Vector3(), n = new Vector3(), a = new Vector3(), b = new Vector3(), s = new Vector3(), q = new Vector3(), tri = [new Vector3(), new Vector3(), new Vector3()];
+
+/** Is this one of those, or part of one of them? */
+const among = (x: Solid, list: readonly unknown[]): boolean => { if (list.includes(x.object) || list.includes(x.owner)) return true; const v = x.owner.userData.vehicle; return !!v && (list.includes(v) || list.includes(v.object)); };
+let met = false; const meets = (): void => { met = true; };
+/** Does the box of any of its triangles touch this one? */
+function touches(s: Solid, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): boolean {
+  const b = within.set(o.set(x0, y0, z0), d.set(x1, y1, z1)).applyMatrix4(s.toLocal); met = false; s.mesh.touching(b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z, meets); return met;
+}
+const within = new Box3();
 
 /** Ground, walls, rays, walking and falling. Everything added here is lit and filmed, and solid unless told otherwise. */
 export class World implements WorldPart {
@@ -34,12 +43,12 @@ export class World implements WorldPart {
   constructor(g: Game) { this.g = g; this.bodies = new Tumbling(this); }
 
   add<T extends Object3D>(object: T, opts: Collider & { at?: Place; facing?: Facing } = {}): T {
-    if (!(object as any)?.isObject3D) fail('world.add', 'the first argument is not a three.js object', 'pass a Mesh or Group: g.world.add(new THREE.Mesh(geometry, material)). Library models come from g.props.add(id).');
+    this.g.engine?.complete?.(); if (!(object as any)?.isObject3D) fail('world.add', 'the first argument is not a three.js object', 'pass a Mesh or Group: g.world.add(new THREE.Mesh(geometry, material)). Library models come from g.props.add(id).');
     const v = options('world.add', opts, { solid: ['any', 'mesh'], surface: 'string?', moves: ['boolean', false], at: 'point?', facing: 'number|point?' });
     if (v.at) object.position.copy(this.point(v.at));
     if (v.facing !== undefined) object.rotation.y = (((object as any).isLamp ? 0 : 180) - this.heading(v.facing, object.position)) * (Math.PI / 180); // the +Z side is the front, as in glTF files; a lamp shines along -Z
     if (!object.parent) this.g.scene.add(object);
-    object.updateWorldMatrix(true, true);
+    object.updateWorldMatrix(true, true); this.g.engine?.expect?.(object);
     if (v.solid !== false) this.solidify(object, v.solid === 'box', v.surface, v.moves); else this.flats.push({ object, surface: v.surface });
     return object;
   }
@@ -54,8 +63,8 @@ export class World implements WorldPart {
   readonly ends: { land: Object3D; left(x: number, z: number): number }[] = [];
 
   /** Makes something that is not a mesh solid, for example ground worked out by a function: it answers the same questions as a TriMesh, in world space. Taken away with remove(owner). */
-  heights(owner: Object3D, solid: { min: Vector3; max: Vector3; surface: Surface }): void {
-    this.solids.push({ object: owner, owner, mesh: solid as unknown as TriMesh, toWorld: new Matrix4(), toLocal: new Matrix4(), box: new Box3(solid.min.clone(), solid.max.clone()), get surface() { return solid.surface; }, moves: false } as Solid);
+  heights(owner: Object3D, solid: { readonly min: Vector3; readonly max: Vector3; readonly surface: Surface }): void {
+    const box = new Box3(); this.solids.push({ object: owner, owner, mesh: solid as unknown as TriMesh, toWorld: new Matrix4(), toLocal: new Matrix4(), get box() { return box.set(solid.min, solid.max); }, get surface() { return solid.surface; }, moves: false } as Solid);
     this.dirty = true; this.version++;
   }
 
@@ -75,7 +84,7 @@ export class World implements WorldPart {
         if (!m.isMesh || m.userData.solid === false || (m as any).isSkinnedMesh) return;
         const mat = Array.isArray(m.material) ? m.material[0] : m.material;
         if (mat.transparent && !mat.userData.glass) return;
-        const tm = TriMesh.of(m.geometry), im = m as InstancedMesh;
+        const tm = TriMesh.of(m.geometry), im = m as InstancedMesh; if (this.g.engine?.opening) tm.ask();
         if (im.isInstancedMesh) { const x = new Matrix4(); for (let i = 0; i < im.count; i++) { im.getMatrixAt(i, x); put(m, tm, x.premultiply(m.matrixWorld), mat); } } else put(m, tm, m.matrixWorld, mat);
       });
     }
@@ -105,11 +114,12 @@ export class World implements WorldPart {
   private *surfaces(): Generator<Surface | undefined> { for (const s of this.solids) yield s.surface; for (const f of this.flats) yield f.surface ?? ((f.object as Mesh).material as Material | undefined)?.userData?.ground; }
 
   private tree(): Bvh2 | undefined {
+    this.g.engine?.complete?.(); // a road whose city still has to be built (Engine.afterwards)
     if (this.dirty) {
       this.dirty = false;
       const box = new Float32Array(this.solids.length * 6);
       this.solids.forEach((x, i) => { box.set([x.box.min.x, x.box.min.y, x.box.min.z, x.box.max.x, x.box.max.y, x.box.max.z], i * 6); });
-      this.top = this.solids.length ? buildBvh2(box, this.solids.length, { maxLeaf: 2 }) : undefined;
+      this.top = this.solids.length ? trees.buildBvh2(box, this.solids.length, { maxLeaf: 2 }) : undefined;
     }
     return this.top;
   }
@@ -136,7 +146,7 @@ export class World implements WorldPart {
   private solidRay(from: Vector3, dir: Vector3, max: number, ignore?: readonly unknown[], still = true): Hit | null {
     let best = max, found: Solid | null = null, mirrored = false;
     const normal = new Vector3(), test = (x: Solid) => {
-      if (ignore && (ignore.includes(x.object) || ignore.includes(x.owner) || (x.owner.userData.vehicle && (ignore.includes(x.owner.userData.vehicle) || ignore.includes(x.owner.userData.vehicle.object))))) return;
+      if (ignore && among(x, ignore)) return;
       o.copy(from).applyMatrix4(x.toLocal);
       d.copy(dir).transformDirection(x.toLocal);
       // Lengths differ when the object is scaled: measure along the local ray.
@@ -169,6 +179,24 @@ export class World implements WorldPart {
     return { point: new Vector3().copy(from).addScaledVector(dir, best), normal, distance: best, surface: hit.surface, object: hit.object, person: null, vehicle: null };
   }
 
+  /** Is there anything on this line at all? What `solidRay` would find there, without asking which of it is the nearest. */
+  private meets(from: Vector3, dir: Vector3, max: number, ignore?: readonly unknown[]): boolean {
+    const t = this.tree(), { x: dx, y: dy, z: dz } = dir, hit = (x: Solid): boolean => {
+      if (ignore && among(x, ignore)) return false; o.copy(from).applyMatrix4(x.toLocal); d.copy(dir).transformDirection(x.toLocal);
+      const e = x.toLocal.elements, k = Math.hypot(e[0] * dx + e[4] * dy + e[8] * dz, e[1] * dx + e[5] * dy + e[9] * dz, e[2] * dx + e[6] * dy + e[10] * dz); return x.mesh.ray(o.x, o.y, o.z, d.x, d.y, d.z, max * k, raw, true);
+    };
+    if (t) {
+      const f = t.f32, u = t.u32, st = this.stack, { x: px, y: py, z: pz } = from, ix = 1 / (dx || 1e-12), iy = 1 / (dy || 1e-12), iz = 1 / (dz || 1e-12); let sp = 0;
+      for (st[sp++] = 0; sp; ) {
+        const n = st[--sp], z = n * 8, x0 = (f[z] - px) * ix, x1 = (f[z + 4] - px) * ix, y0 = (f[z + 1] - py) * iy, y1 = (f[z + 5] - py) * iy, z0 = (f[z + 2] - pz) * iz, z1 = (f[z + 6] - pz) * iz;
+        if (!(Math.max(Math.min(x0, x1), Math.min(y0, y1), Math.min(z0, z1), 0) <= Math.min(Math.max(x0, x1), Math.max(y0, y1), Math.max(z0, z1), max) * 1.0000002)) continue;
+        const first = u[z + 3], count = u[z + 7]; if (!count) { st[sp++] = first; st[sp++] = first + 1; } else for (let i = 0; i < count; i++) if (hit(this.solids[t.order[first + i]])) return true;
+      }
+    }
+    for (const m of this.moving) if (hit(m)) return true;
+    return false;
+  }
+
   ray(from: Vector3, direction: Vector3, max = 1000, opts: { ignore?: readonly unknown[]; people?: boolean; vehicles?: boolean } = {}): Hit | null {
     const l = direction.length();
     if (!(l > 1e-9) || !Number.isFinite(l)) fail('world.ray', `the direction is ${direction.toArray().join(', ')}`, 'pass a direction, not a target: target.clone().sub(from).');
@@ -184,7 +212,21 @@ export class World implements WorldPart {
 
   sees(from: Vector3, to: Vector3, ignore?: readonly unknown[]): boolean {
     const dir = to.clone().sub(from), l = dir.length();
-    return l < 0.05 || !this.solidRay(from, dir.multiplyScalar(1 / l), l - 0.03, ignore);
+    return l < 0.05 || !this.meets(from, dir.multiplyScalar(1 / l), l - 0.03, ignore);
+  }
+
+  /**
+   * Is there surely nothing solid in this box? Then no ray inside it needs to be sent: a search for a way through open ground asks this once where it would send eighty rays. `false`
+   * says nothing: only rays can tell then.
+   */
+  free(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): boolean {
+    const t = this.tree(), st = this.stack; let sp = 0;
+    if (t) for (st[sp++] = 0; sp; ) {
+      const k = st[--sp], z = k * 8, f = t.f32; if (f[z] > x1 || f[z + 4] < x0 || f[z + 1] > y1 || f[z + 5] < y0 || f[z + 2] > z1 || f[z + 6] < z0) continue;
+      const first = t.u32[z + 3], count = t.u32[z + 7]; if (!count) { st[sp++] = first; st[sp++] = first + 1; } else for (let i = 0; i < count; i++) if (touches(this.solids[t.order[first + i]], x0, y0, z0, x1, y1, z1)) return false;
+    }
+    for (const m of this.moving) if (m.box.min.x <= x1 && m.box.max.x >= x0 && m.box.min.y <= y1 && m.box.max.y >= y0 && m.box.min.z <= z1 && m.box.max.z >= z0 && touches(m, x0, y0, z0, x1, y1, z1)) return false;
+    return true;
   }
 
   /** Is anything between two places that is solid and can move: a car, a door? */

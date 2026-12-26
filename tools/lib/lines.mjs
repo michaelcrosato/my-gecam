@@ -119,8 +119,9 @@ function read({ text: code, where }) {
       for (const k of ['title', 'subtitle', 'help', 'credits']) keep(k, c, prop(s, k) ?? []); spec.at = where(c.at);
       // Settings of its own: what they are called, their answers, and the line that explains them.
       for (const v of ofObj(prop(s, 'choices'))) for (const q of v.n.props) { const [label, answers, , more] = vals(q.value, v.env).flatMap((x) => (x.n.t === 'arr' ? x.n.list.map((e) => vals(e, x.env)) : [])); keep('choice', c, label ?? []); keep('choice', c, ofObj(answers).flatMap((x) => x.n.props.flatMap((y) => vals(y.value, x.env)))); keep('choice_hint', c, prop(more ?? [], 'hint') ?? []); }
-      // What only testers and readers of the credits see: the names of the sliders, and how the game was made.
+      // What only testers and readers of the credits see: the names of sliders and scenes, and how the game was made.
       for (const v of ofObj(prop(s, 'tune'))) for (const q of v.n.props) keep('dev', c, elems(vals(q.value, v.env)));
+      for (const v of ofObj(prop(s, 'clips'))) for (const q of v.n.props) keep('dev', c, [{ n: { t: 'str', at: q.value.at, v: q.key }, env: null }]);
       for (const v of ofObj(prop(s, 'about'))) for (const q of v.n.props) keep('dev', c, vals(q.value, v.env).flatMap((x) => (x.n.t === 'obj' ? x.n.props.flatMap((y) => vals(y.value, x.env)) : [x])));
       for (const v of ofObj(prop(s, 'actions'))) for (const q of v.n.props) for (const d of vals(q.value, v.env).flatMap((x) => (x.n.t === 'arr' ? elems([x]) : [x])).filter((x) => x.n.t === 'obj')) { const off = ['pad', 'keys'].every((k) => d.n.props.some((x) => x.key === k && x.value.t === 'none')), label = prop([d], 'label') ?? []; spec.actions.push({ name: q.key, label: str(label)[0], off }); if (!off) keep('action', c, label.length ? label : [{ n: { t: 'str', at: q.value.at, v: q.key }, env: null }]); } // an action taken away everywhere has no button
       for (const v of ofObj(prop(s, 'challenges'))) for (const q of v.n.props) for (const d of vals(q.value, v.env)) keep('count', c, prop([d], 'label') ?? []);

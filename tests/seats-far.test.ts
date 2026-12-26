@@ -13,7 +13,7 @@ import { Person } from '../engine/src/people/person.ts';
 import { Player } from '../engine/src/action/player.ts';
 
 const plain = <T>(x: T): T => JSON.parse(JSON.stringify(x)), same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b), far = (a: any, b: any): number => a.distanceTo(b);
-const paint = new MeshStandardMaterial(), look = new Proxy({ has: () => false, brass: paint, steel: paint } as any, { get: (t, k) => t[k] ?? (() => paint) });
+const paint = new MeshStandardMaterial(), look = new Proxy({ has: () => false, worn: () => null, brass: paint, steel: paint } as any, { get: (t, k) => t[k] ?? (() => paint) });
 interface Pair { host: Play; guest: Play; asked: unknown[][]; go(seconds: number, each?: (t: number) => void): void; told: Map<string, unknown> }
 /** The first sits at the machine that decides, the second at another one. */
 async function pair(spec: any): Promise<Pair> {

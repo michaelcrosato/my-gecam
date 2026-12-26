@@ -1,5 +1,5 @@
-import { Matrix4 } from 'three/webgpu';
-import { type Cloud, PART, PULL, STEPS, WORDS } from '../render/blobs.ts';
+import { atOnce } from '../core/aside.ts';
+import { type Cloud, PART, PULL, STEPS, WORDS } from '../render/blob.ts';
 import { type BlobColumns, type BlobFile, type BlobInfo, half, inOrder, readBlobFile } from './blobs-file.ts';
 import { coarser } from './levels.ts';
 import { BELOW, J, N, PARENT } from './rig.ts';
@@ -25,10 +25,12 @@ const linear = (c: number): number => (c /= 255) <= 0.04045 ? c / 12.92 : ((c + 
 
 /** Reads somebody from a .blobs file and makes the coarser levels: 4 and 16 neighbours joined into one. */
 export async function readBlobs(bytes: Uint8Array<ArrayBuffer>, id: string): Promise<BlobBody> { return blobBody(await readBlobFile(bytes, id), id); }
-export function blobBody(f: BlobFile, id: string): BlobBody {
-  const at = places(f), fine = inOrder(f.blobs), loose = hangs(fine, at), joined = coarser(fine, 4), levels = [fine, joined, coarser(fine, 16)], pulled = stretch(joined, 0.032), inverse = new Float32Array(N * 16), m = new Matrix4(); for (let i = 0; i < N; i++) m.makeTranslation(-at[i * 3], -at[i * 3 + 1], -at[i * 3 + 2]).toArray(inverse, i * 16);
+export const blobBody = (f: BlobFile, id: string): BlobBody => atOnce(bodyOf(f, id));
+/** The same with a stop between its parts, for whoever has other things to do as well. */
+export function* bodyOf(f: BlobFile, id: string): Generator<undefined, BlobBody, void> {
+  const at = places(f), fine = inOrder(f.blobs), loose = hangs(fine, at), joined = coarser(fine, 4); yield; const levels = [fine, joined, coarser(fine, 16)]; yield; const pulled = stretch(joined, 0.032); yield; const inverse = new Float32Array(N * 16); for (let i = 0; i < N; i++) inverse.set([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -at[i * 3], -at[i * 3 + 1], -at[i * 3 + 2], 1], i * 16);
   const box = [1e9, 1e9, 1e9, -1e9, -1e9, -1e9]; for (const l of levels) for (let i = 0; i < l.n * 3; i++) { const k = i % 3; box[k] = Math.min(box[k], l.place[i] - 1e-3); box[k + 3] = Math.max(box[k + 3], l.place[i] + 1e-3); }
-  const words = new Uint32Array(levels.reduce((s, l) => s + l.n, 0) * WORDS), sum = [0, 0, 0].map(() => [0, 0, 0, 0]); let o = 0; levels.forEach((l, i) => pack(l, words.subarray(o, (o += l.n * WORDS)), box, at, loose, i ? (i > 1 ? stretch(l, 0.06) : pulled) : handDown(pulled, joined.from, l.n), i ? null : sum));
+  const words = new Uint32Array(levels.reduce((s, l) => s + l.n, 0) * WORDS), sum = [0, 0, 0].map(() => [0, 0, 0, 0]); let o = 0; for (const [i, l] of levels.entries()) { pack(l, words.subarray(o, (o += l.n * WORDS)), box, at, loose, i ? (i > 1 ? stretch(l, 0.06) : pulled) : handDown(pulled, joined.from, l.n), i ? null : sum); yield; }
   return { cloud: { id, n: levels.map((l) => l.n), box, words, joints: ALL }, rest: Float32Array.from(f.rest), at, inverse, hip: f.hip, height: f.height, sex: f.sex, skin: f.skin, loose, mean: sum.map((s) => (s[3] > 2000 ? [s[0] / s[3], s[1] / s[3], s[2] / s[3]] : null)) };
 }
 

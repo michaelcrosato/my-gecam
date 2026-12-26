@@ -16,7 +16,7 @@ export const V = (x: number, y: number, z: number) => new Vector3(x, y, z);
 export function stage(night = true): any {
   const made = new Map<string, unknown>(), tex = () => new Texture(), g: any = { scene: new Scene(), rng: new Random(1), time: 0, systems: [] as any[] };
   g.assets = { has: () => true, get(id: string, kind: string) { let v = made.get(id); if (!v) { const d = index[id]?.data ?? {}; if (kind !== 'picture' && !index[id]) throw new Error(`"${id}" is not in the index`); v = kind === 'roadskin' ? { c: tex(), n: tex(), metres: d.metres, mean: d.mean } : kind === 'roadatlas' ? { c: tex(), at: d.at } : kind === 'roadleaf' ? { c: tex(), tiles: d.tiles, mean: d.mean } : kind === 'roadfronts' ? { c: new DataArrayTexture(new Uint8Array(4 * d.fronts.length), 1, 1, d.fronts.length), e: new DataArrayTexture(new Uint8Array(4 * d.fronts.length), 1, 1, d.fronts.length), fronts: d.fronts } : { color: tex(), glow: tex(), size: [1, 1], nits: 100 }; made.set(id, v); } return v; } };
-  g.sky = { night, glow: 0, moonlight: 9, wind: { speed: 3, heading: 40 } }; g.engine = { eye: { position: new Vector3() }, use: (_: string, s: any) => { g.systems.push(s); return s; } }; g.world = new World(g);
+  g.sky = { night, glow: 0, moonlight: 9, wind: { speed: 3, heading: 40 } }; g.engine = { eye: { position: new Vector3() }, extra: [], use: (_: string, s: any) => { g.systems.push(s); return s; } }; g.world = new World(g);
   return g;
 }
 /** A second world made of what one can see: whatever stands in the way of a car stands in the way of its rays. `only` picks meshes by name. */

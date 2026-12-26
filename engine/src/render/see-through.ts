@@ -42,11 +42,14 @@ export class SeeThrough {
     this.noLights.enabled = false;
   }
 
-  private draw(scene: Scene, camera: Camera, target: RenderTarget, out: any, layer: number): void {
-    const r = this.renderer as any, old = [r.getRenderTarget(), r.getMRT(), r.lighting, scene.background, camera.layers.mask, r.getClearAlpha()];
-    r.setRenderTarget(target); r.setMRT(out); r.lighting = this.noLights; scene.background = null; camera.layers.set(layer); r.setClearAlpha(0);
-    try { r.render(scene, camera); } finally { r.setRenderTarget(old[0]); r.setMRT(old[1]); r.lighting = old[2]; scene.background = old[3]; camera.layers.mask = old[4]; r.setClearAlpha(old[5]); }
+  private within<T>(scene: Scene, camera: Camera, layer: number, fn: (r: any) => T): T {
+    const r = this.renderer as any, old = [r.getRenderTarget(), r.getMRT(), r.lighting, scene.background, camera.layers.mask, r.getClearAlpha(), r.depth], [target, out] = layer === LAYER.glass ? [this.glass, this.glassOut] : [this.haze, this.hazeOut];
+    r.setRenderTarget(target); r.setMRT(out); r.lighting = this.noLights; scene.background = null; camera.layers.set(layer); r.setClearAlpha(0); r.depth = target.depthBuffer; // compiling goes by the last, drawing by the target
+    try { return fn(r); } finally { r.setRenderTarget(old[0]); r.setMRT(old[1]); r.lighting = old[2]; scene.background = old[3]; camera.layers.mask = old[4]; r.setClearAlpha(old[5]); r.depth = old[6]; }
   }
+  private draw(scene: Scene, camera: Camera, layer: number): void { this.within(scene, camera, layer, (r) => r.render(scene, camera)); }
+  /** Compiles what will be drawn here, so that the first picture need not wait for it. */
+  async compile(scene: Scene, camera: Camera): Promise<void> { for (const layer of [LAYER.glass, LAYER.haze]) await this.within(scene, camera, layer, (r) => r.compileAsync(scene, camera)); }
   /** The same panes for a picture of another size; what lies behind them is told by another texture then. */
   resize(w: number, h: number, motion: GPUTexture): void { this.glass.setSize(w, h); this.haze.setSize(w, h); this.scene.value = wrapTexture(motion); this.wraps.clear(); this.dirty = true; }
   dispose(): void { this.glass.dispose(); this.haze.dispose(); }
@@ -60,8 +63,8 @@ export class SeeThrough {
     let glass = false, haze = false;
     for (const o of list) { const l = layerOf(Array.isArray(o.material) ? o.material[0] : o.material); if (l === LAYER.glass) glass = true; }
     haze = smoky(list);
-    if (glass) this.draw(scene, camera, this.glass, this.glassOut, LAYER.glass);
-    if (haze || this.dirty) this.draw(scene, camera, this.haze, this.hazeOut, LAYER.haze);
+    if (glass) this.draw(scene, camera, LAYER.glass);
+    if (haze || this.dirty) this.draw(scene, camera, LAYER.haze);
     this.dirty = haze;
     return { glass, haze };
   }

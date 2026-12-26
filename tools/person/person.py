@@ -12,6 +12,7 @@ THREADS = int(os.environ.get('GECAM_THREADS', min(10, os.cpu_count() or 4)))  # 
 for k in ('OMP_NUM_THREADS', 'OPENBLAS_NUM_THREADS', 'MKL_NUM_THREADS', 'NUMBA_NUM_THREADS'):
     os.environ[k] = str(THREADS)
 
+import cv2
 import numpy as np
 from PIL import Image
 from scipy.spatial import cKDTree
@@ -22,12 +23,14 @@ HOME = Path(os.environ.get('GECAM_PERSON', ROOT / '.cache' / 'person'))
 NET, FACE = HOME / 'weights' / 'multi.onnx', HOME / 'weights' / 'face' / 'face_landmarker.task'
 sys.path.insert(0, str(HERE))
 
+import adults
+import ask
 import face
 import photos
 import see
+from adults import Missing
 from body import Body, Camera, Surface, drawn, stand, unit
 from paint import begin, strange
-from photos import Missing
 from shape import View, fit, hold, steady
 
 
@@ -75,9 +78,11 @@ def memory():
         return ''
 
 
-def shoot(work, sheet, text, guide, others=()):
-    guide = sheet.join(guide)
-    guide = guide if guide.dtype == np.uint8 else (np.clip(guide, 0, 1) * 255 + 0.5).astype(np.uint8)
+def shoot(work, sheet, text, draw, others=()):
+    """the photograph of a sheet, made over what `draw(camera)` shows from there"""
+    def guide():
+        g = sheet.join([draw(c) for c in sheet.cameras])
+        return g if g.dtype == np.uint8 else (np.clip(g, 0, 1) * 255 + 0.5).astype(np.uint8)
     return photos.photograph(work / sheet.name, text, guide, others, log=say)
 
 
@@ -96,7 +101,7 @@ def paint_all(s, work, who, texture=True):
     s.reshod = not texture
     say('1. four sides')
     A = photos.body_sheet(s, 'sides', (0, 90, 180, 270), ('front', 'left', 'back', 'right'))
-    raw = shoot(work, A, photos.ask_sides(who, texture, s.body.data.get('wear', 'civil')), [drawn(s, c)[0] for c in A.cameras])
+    raw = shoot(work, A, ask.sides(who, texture, s.body.data.get('wear', 'civil')), lambda c: drawn(s, c)[0])
     va = views_of(s, A, raw, work / 'sides')
     own = (lambda v: drawn(s, v.c, fine=1, only=v.only)[0].astype(np.float32) / 255) if texture else (lambda v: None)
     say('   ' + clock(), 'size and place: ' + ', '.join('{} {:.1%} {:+.0f} {:+.0f} mm'.format(v.name, *steady(s, v, own(v))) for v in va))
@@ -109,7 +114,7 @@ def paint_all(s, work, who, texture=True):
     p.lay(2)
     say('2. four corners', clock())
     B = photos.body_sheet(s, 'corners', (45, 135, 225, 315), ('front left', 'back left', 'back right', 'front right'))
-    raw = shoot(work, B, photos.ask_corners(who), [p.picture(c, 2)[0] for c in B.cameras], [work / 'sides' / 'photo.png'])
+    raw = shoot(work, B, ask.corners(who), lambda c: p.picture(c, 2)[0], [work / 'sides' / 'photo.png'])
     vb = views_of(s, B, raw, work / 'corners')
     say('   ' + clock(), 'size and place: ' + ', '.join('{} {:.1%} {:+.0f} {:+.0f} mm'.format(v.name, *steady(s, v, p.picture(v.c)[0])) for v in vb))
     say('   other light: ' + ', '.join(f'{v.name} {p.match(v)[0]:.1%}' for v in vb))
@@ -122,11 +127,11 @@ def paint_all(s, work, who, texture=True):
     p.lay(1)
     say('3. head', clock())
     H = photos.head_sheet(s, photos.lifted(work / 'head'))
-    raw = shoot(work, H, photos.ask_head(who), [p.picture(c, 2)[0] for c in H.cameras], [work / 'sides' / 'photo.png'])
+    raw = shoot(work, H, ask.head(who), lambda c: p.picture(c, 2)[0], [work / 'sides' / 'photo.png'])
     vh = views_of(s, H, raw, work / 'head', share=H.cameras[0].f / A.cameras[0].f)
     say('4. hands', clock())
     G = photos.hand_sheet(s)
-    raw = shoot(work, G, photos.ask_hand(who), [p.picture(c, 2, only=G.only)[0] for c in G.cameras], [work / 'sides' / 'photo.png'])
+    raw = shoot(work, G, ask.hand(who), lambda c: p.picture(c, 2, only=G.only)[0], [work / 'sides' / 'photo.png'])
     vg = views_of(s, G, raw, work / 'hand', share=G.cameras[0].f / A.cameras[0].f)
     say('   ' + clock(), 'size and place: ' + ', '.join('{} {:.1%} {:+.0f} {:+.0f} mm'.format(v.name, *steady(s, v, p.picture(v.c, only=v.only)[0])) for v in vh + vg))
     for v in vh + vg:
@@ -155,11 +160,25 @@ def paint_all(s, work, who, texture=True):
 
 
 def unpack(id, work):
-    """the library's body as plain files"""
+    """the library's body as plain files: always that of a grown-up"""
     to = work / 'body'
     if not (to / 'body.json').exists():
-        subprocess.run(['node', str(HERE / 'body.mjs'), id, str(to)], check=True, cwd=ROOT)
-    return Body(to)
+        r = subprocess.run(['node', str(HERE / 'body.mjs'), id, str(to)], cwd=ROOT, stderr=subprocess.PIPE, text=True)
+        if r.returncode:
+            raise Missing(f'the body of {id} could not be unpacked:\n{r.stderr.strip()[-600:]}')
+    b = Body(to)
+    adults.body(b.id, b.data)
+    return b
+
+
+def put_aside(work, folders):
+    """what is to be made anew keeps lying beside it: sides-old1"""
+    for k in folders:
+        if (work / k).exists():
+            n = 1
+            while (work / f'{k}-old{n}').exists():
+                n += 1
+            (work / k).rename(work / f'{k}-old{n}')
 
 
 # ---------------------------------------------------------------- blobs
@@ -337,6 +356,7 @@ HELP = """One person of the library, or one sentence -> somebody who looks like 
   --id name      what the new person is called          --body id      which body of the library to start from (else the closest in sex, age, build and outline)
   --note "..."   something more to ask of the photographs, for example "his jacket is open"
   --again step   photographs anew: sides (and all that follow from them), corners (the same), head or hand (the old ones are kept beside it)
+The same name with another sentence, body or note makes that person anew; a name of the library is never taken. Only grown-ups are made: say the age.
 
 About ten minutes, four pictures of Codex. LOOK at what it names in the end: body.png, close.png and tape.png. If a photograph went wrong, take it again.
 Everything lies in .cache/person/: work/<id> the photographs, out/<id> the finished file <id>.blobs, the same in full precision (full.npz), and the check pictures."""
@@ -364,6 +384,7 @@ def again_blobs(id):
         raise Missing(f'"{id}" has not been painted yet.\n  Fix: python tools/person/person.py {id}')
     photos.take(say)
     s, p = pickle.loads(f.read_bytes())
+    adults.body(s.body.id, s.body.data)
     if not hasattr(s, 'first'):
         s.first = Surface(s.body, stand()).X
     finish(id, s, p, {'id': id})
@@ -407,58 +428,27 @@ def look(id):
     say('Look at them, all three, at full size:\n  ' + '\n  '.join(str(HOME / 'out' / id / f'{n}.png') for n in ('body', 'close', 'tape')))
 
 
-def make(what, id=None, body=None, note='', again=None):
+def make(what, **flags):
     import setup
-    from choose import closest, library
+    from choose import plan
+    w = plan(what, **flags)  # first of all: nothing has been made yet, and what may not be made never is
     gone = setup.missing()
     if gone:
         raise Missing(f'{", ".join(gone)} not there yet.\n  Fix: python tools/person/setup.py')
     import blobs, look, pack  # now, so that nobody can change them half way
-    people = library()
-    index = json.loads((ROOT / 'library/index/people.json').read_text())
-    was = HOME / 'work' / what / 'who.json'
-    if what not in people and was.exists():  # made from a sentence before: the same once more
-        old = json.loads(was.read_text())
-        id, what, body, note = what, old['what'], body or old['body'], note or old['note']
-    if what in index:
-        if what not in people:
-            raise Missing(f'"{what}" stays as it is: children, teenagers and creatures are not made this way, and who was made from a sentence needs that sentence again.')
-        id, base, dressed = id or what, body or what, body is None
-        who = people[what]['about'].split('. ')[0].rstrip('.') + '.'  # what comes after are roles
-    else:
-        if ' ' not in what.strip():
-            raise Missing(f'the library has no person "{what}".\n  Fix: ./gecam find --kind person, or describe somebody in a sentence: "a woman of 60 in a raincoat"')
-        base, want, others = closest(what)
-        if want['age'] is not None and want['age'] < 18:
-            raise Missing('only adults are made this way. Children and teenagers of the library stay as they are.')
-        if not id:
-            id = '_'.join(w for w in ''.join(c if c.isalnum() else ' ' for c in what.lower()).split() if w not in ('a', 'an', 'the', 'in', 'of', 'with', 'and', 'about'))[:28].strip('_')
-        base, who, dressed = body or base, what, False
-        say(f'"{what}": starting from the body of {base} (others that would do: {", ".join(o for o in others if o != base)}; --body takes another one)')
-    if not id.replace('_', '').isalnum() or id != id.lower():
-        raise Missing(f'"{id}" is no good name.\n  Fix: --id with small letters, digits and _: --id trucker_ann')
+    for line in w['said']:
+        say(line)
+    id, who, dressed = w['id'], w['who'], w['dressed']
     work = HOME / 'work' / id
     work.mkdir(parents=True, exist_ok=True)
-    if not dressed:
-        (work / 'who.json').write_text(json.dumps(dict(what=what, body=base, note=note)))
-    if again:
-        steps = ('sides', 'corners', 'head', 'hand')
-        if again not in steps:
-            raise Missing(f'--again {again} is none of the steps: {", ".join(steps)}')
-        for k in steps[steps.index(again):] if again in steps[:2] else (again,):  # head and hand show nothing of each other
-            if (work / k).exists():
-                n = 1
-                while (work / f'{k}-old{n}').exists():
-                    n += 1
-                (work / k).rename(work / f'{k}-old{n}')
-    s = Surface(unpack(base, work), stand())
-    p = paint_all(s, work, f'{who}{"" if who.rstrip().endswith(".") else "."} {note}'.strip(), dressed)
+    put_aside(work, w['aside'] + ['body'] * w['other_body'])
+    (work / 'who.json').write_text(json.dumps({'what': w['what'], 'body': w['base'], 'note': w['note']}))
+    s = Surface(unpack(w['base'], work), stand())
+    p = paint_all(s, work, adults.said(who, w['age'], w['note']), dressed)
     (work / 'painted.pkl').write_bytes(pickle.dumps((s, p), protocol=5))
-    d = dict(s.body.data)
-    if not dressed:
-        d.update({k: v for k, v in (('age', want['age']), ('wear', 'civil')) if v})
+    d = {**s.body.data, 'age': w['age'], **({} if dressed else {'wear': 'civil'})}
     size, n = finish(id, s, p, {'id': id})
-    (HOME / 'out' / id / 'entry.json').write_text(json.dumps({id: {'kind': 'person', 'about': who, 'files': {'blobs': f'people/{id}.blobs'}, 'bytes': size, 'data': d, 'licence': 'MIT', 'author': 'gecam; body: Microsoft Rocketbox',
+    (HOME / 'out' / id / 'entry.json').write_text(json.dumps({id: {'kind': 'person', 'about': w['about'], 'tags': w['tags'], 'files': {'blobs': f'people/{id}.blobs'}, 'bytes': size, 'data': d, 'licence': 'MIT', 'author': 'gecam; body: Microsoft Rocketbox',
                                                               'source': 'tools/person; body: https://github.com/microsoft/Microsoft-Rocketbox'}}, indent=1))
     return id
 
@@ -476,8 +466,12 @@ def main(argv):
             rest.append(a)
     if not rest or rest[0] in ('help', '-h'):
         return print(HELP)
-    if rest[0] in ('look', 'pack', 'blobs') and len(rest) == 2:
-        return {'look': look, 'pack': write, 'blobs': again_blobs}[rest[0]](rest[1])
+    if rest[0] in ('look', 'pack', 'blobs'):
+        if not rest[1:]:
+            raise Missing(f'{rest[0]} whom?\n  Fix: python tools/person/person.py {rest[0]} trucker_joe')
+        for id in rest[1:]:
+            {'look': look, 'pack': write, 'blobs': again_blobs}[rest[0]](id)
+        return
     make(' '.join(rest), **flags)
 
 

@@ -1,26 +1,19 @@
 import { type BufferGeometry, type InstancedMesh, type Material, Matrix4, type Mesh, type Object3D, type SkinnedMesh } from 'three/webgpu';
 import type { Head } from '../camera/faces.ts';
+import type { RayTriangles } from '../light/bvh/core.ts';
+import { askRays, stateOf as stateOfShape, triangles } from '../light/bvh/shapes.ts';
+import { flagsOf } from '../light/rays.ts';
 import type { MaterialTable } from './materials.ts';
-import { blocks } from './materials.ts';
+import { blocks, spread } from './materials.ts';
 import { LAYER, layerOf, tidyBlending } from './see-through.ts';
 import type { Blobs } from './blobs.ts';
-
-/** Triangles for the ray builder: nothing shared, one material slot per triangle. */
-export interface RayTriangles {
-  /** 9 floats per triangle. */
-  pos: Float32Array;
-  nrm: Float32Array;
-  /** 6 floats per triangle. */
-  uv: Float32Array;
-  /** Index into the mesh's own list of materials. */
-  slot: Uint16Array;
-}
 
 /** What the sync needs from the ray world. */
 export interface RayTarget {
   /** Is this shape still there? One that nothing has used for a while makes room. */
   has(id: number): boolean;
   mesh(t: RayTriangles, materials: Material[]): number;
+  shape(g: BufferGeometry, materials: Material[]): number;
   /** Row-major 3x4 matrix at `at` in `m`. `rows` are material-table rows, one per slot. */
   add(mesh: number, rows: number[], m: ArrayLike<number>, at: number, tint?: number): number;
   move(id: number, m: ArrayLike<number>, at: number): void;
@@ -70,6 +63,23 @@ export class SceneSync {
 
   constructor(rays: RayTarget, table: MaterialTable) { this.rays = rays; this.table = table; }
 
+  /** This will be drawn soon: the trees that rays need of it are asked for, unless light knows it already. */
+  expect(root: Object3D): void {
+    root.traverse((o) => { const m = o as Mesh; if (!m.isMesh || (o as SkinnedMesh).isSkinnedMesh || o.userData.rays === false || this.meshes.get(m.geometry)?.size) return; const mats = Array.isArray(m.material) ? m.material : [m.material]; if (layerOf(mats[0]) === LAYER.solid) askRays(m.geometry, flagsOf(mats)); });
+  }
+
+  /** Tells every thing which pass draws it, so that its shaders can be compiled before anything else is known about it. `update` finds that done. */
+  dress(o: Object3D): void {
+    if (!o.visible) return; const mat = (o as Mesh).material as Material | Material[] | undefined;
+    if (mat) { const mats = Array.isArray(mat) ? mat : [mat]; for (const m of mats) spread(m); this.pass(o, mats); }
+    for (const c of o.children) this.dress(c);
+  }
+  private pass(o: Object3D, mats: Material[]): number {
+    const layer = layerOf(mats[0]); if (!(o as Mesh).isMesh) { o.layers.set(layer); return layer; }
+    if (o.userData.layer !== layer) { o.userData.layer = layer; o.layers.set(o.userData.rays === 'only' ? LAYER.rays : layer); mats.forEach(tidyBlending); }
+    return layer;
+  }
+
   update(scene: Object3D): void {
     this.tick++;
     this.table.begin();
@@ -84,7 +94,7 @@ export class SceneSync {
   private walk(o: Object3D): void {
     if (!o.visible) return; if (o.userData.head) this.heads.push(o.userData.head); if ((o as Blobs).isBlobs) this.cloud(o as Blobs);
     if ((o as Mesh).isMesh) this.mesh(o as Mesh);
-    else if ((o as any).isSprite || (o as any).isPoints || (o as any).isLine) { const layer = layerOf((o as any).material); o.layers.set(layer); if (layer !== LAYER.solid) this.seeThrough.push(o as Mesh); }
+    else if ((o as any).isSprite || (o as any).isPoints || (o as any).isLine) { if (this.pass(o, [(o as any).material]) !== LAYER.solid) this.seeThrough.push(o as Mesh); }
     for (const c of o.children) this.walk(c);
   }
 
@@ -99,9 +109,7 @@ export class SceneSync {
     if (o.userData.gid === undefined) { o.userData.gid = this.nextId; this.nextId = (this.nextId + Math.max(1, n)) % 0xf0000 || 1; }
     if ((o as SkinnedMesh).isSkinnedMesh) for (const m of mats) m.userData.soft = true;
     const rows = mats.map((m) => this.table.row(m));
-    const layer = layerOf(mats[0]);
-    if (o.userData.layer !== layer) { o.userData.layer = layer; o.layers.set(o.userData.rays === 'only' ? LAYER.rays : layer); mats.forEach(tidyBlending); }
-    if (layer !== LAYER.solid) { this.seeThrough.push(o); return; }
+    if (this.pass(o, mats) !== LAYER.solid) { this.seeThrough.push(o); return; }
     if (o.userData.rays === false) return;
     let e = this.entries.get(o);
     const st = stateOf(o); if (e && (e.geometry !== o.geometry || e.material !== o.material || e.count !== n || e.state !== st)) { if ((o as any).isInstancedMesh) (o as any).boundingSphere = null; e.ids.forEach((i) => this.rays.drop(i)); this.entries.delete(o); e = undefined; }
@@ -129,7 +137,7 @@ export class SceneSync {
     }
     const g = o.geometry, key = `${stateOf(o, false)}|${mats.map((m) => blocks(m)).join()}`; let all = this.meshes.get(g); if (!all) this.meshes.set(g, (all = new Map()));
     for (const [k, id] of all) if (!this.rays.has(id) || !k.startsWith(`${stateOf(o, false)}|`)) all.delete(k);
-    let id = all.get(key); if (id === undefined) all.set(key, (id = this.rays.mesh(triangles(g), mats))); const known = { id };
+    let id = all.get(key); if (id === undefined) all.set(key, (id = this.rays.shape(g, mats))); const known = { id };
     const im = o as InstancedMesh;
     const own = mats.some((m) => (m as any).vertexColors) ? meanColour(g) : null, c = im.isInstancedMesh ? im.instanceColor : null, b = (k: number) => Math.round(Math.sqrt(Math.min(1, Math.max(0, k))) * 255);
     for (let i = 0; i < n; i++) {
@@ -147,37 +155,12 @@ function meanColour(g: BufferGeometry): number[] | null {
   const c = g.attributes.color; if (!c) { means.set(g, null); return null; }
   m = [0, 0, 0]; for (let i = 0; i < c.count; i++) { m[0] += c.getX(i) / c.count; m[1] += c.getY(i) / c.count; m[2] += c.getZ(i) / c.count; } means.set(g, m); return m;
 }
-/** Changes when corners, order, drawn part or instance colours do. Interleaved corners carry their version one level down; without it this was NaN, which never equals itself, and such a model was entered anew in every picture. */
-function stateOf(o: Mesh, colours = true): number { const g = o.geometry, r = g.drawRange, c = (o as InstancedMesh).instanceColor; const p = g.attributes.position as any; return (((p.version ?? p.data?.version ?? 0) * 31 + ((g.index as any)?.version ?? 0)) * 31 + r.start) * 31 + (Number.isFinite(r.count) ? r.count : 0) + (colours && c ? c.version * 0.0001 : 0); }
+/** Changes when corners, order, drawn part or instance colours do. */
+function stateOf(o: Mesh, colours = true): number { const c = (o as InstancedMesh).instanceColor; return stateOfShape(o.geometry) + (colours && c ? c.version * 0.0001 : 0); }
 function moved(o: Object3D, e: Entry): boolean {
   const a = o.matrixWorld.elements, b = e.last;
   for (let i = 0; i < 16; i++) if (Math.abs(a[i] - b[i]) > 1e-7 * (1 + Math.abs(a[i]))) { b.set(a); return true; }
   return false;
-}
-
-/** Flattens any BufferGeometry, indexed or not, with or without normals and uv. */
-export function triangles(g: BufferGeometry, keep?: (a: number, b: number, c: number) => boolean): RayTriangles {
-  const P = g.attributes.position, N = g.attributes.normal, T = g.attributes.uv, I = g.index, r = g.drawRange;
-  const total = I ? I.count : P.count, start = Math.min(r.start, total), end = Math.min(total, r.start + r.count), list: number[] = [], slots: number[] = [];
-  const groups = g.groups.length ? g.groups : [{ start, count: end - start, materialIndex: 0 }];
-  for (const q of groups) for (let i = Math.max(start, q.start); i + 3 <= Math.min(end, q.start + q.count); i += 3) {
-    const a = I ? I.getX(i) : i, b = I ? I.getX(i + 1) : i + 1, c = I ? I.getX(i + 2) : i + 2;
-    if (a === b || b === c || a === c || (keep && !keep(a, b, c))) continue;
-    list.push(a, b, c); slots.push(q.materialIndex ?? 0);
-  }
-  const n = slots.length, pos = new Float32Array(n * 9), nrm = new Float32Array(n * 9), uv = new Float32Array(n * 6);
-  for (let i = 0; i < list.length; i++) {
-    const v = list[i];
-    pos[i * 3] = P.getX(v); pos[i * 3 + 1] = P.getY(v); pos[i * 3 + 2] = P.getZ(v);
-    if (N) { nrm[i * 3] = N.getX(v); nrm[i * 3 + 1] = N.getY(v); nrm[i * 3 + 2] = N.getZ(v); }
-    if (T) { uv[i * 2] = T.getX(v); uv[i * 2 + 1] = T.getY(v); }
-  }
-  if (!N) for (let t = 0; t < n; t++) {
-    const o = t * 9, ax = pos[o + 3] - pos[o], ay = pos[o + 4] - pos[o + 1], az = pos[o + 5] - pos[o + 2], bx = pos[o + 6] - pos[o], by = pos[o + 7] - pos[o + 1], bz = pos[o + 8] - pos[o + 2];
-    const x = ay * bz - az * by, y = az * bx - ax * bz, z = ax * by - ay * bx, l = Math.hypot(x, y, z) || 1;
-    for (let k = 0; k < 9; k += 3) { nrm[o + k] = x / l; nrm[o + k + 1] = y / l; nrm[o + k + 2] = z / l; }
-  }
-  return { pos, nrm, uv, slot: Uint16Array.from(slots) };
 }
 
 /**
