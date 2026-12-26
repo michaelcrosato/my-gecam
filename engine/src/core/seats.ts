@@ -23,7 +23,9 @@ export class Seat {
   /** 1 for the first. */
   readonly n: number;
   readonly where: Sits;
-  readonly name: string;
+  /** What he is called: as whoever set the table wrote it, else as the game calls his figure, else by his colour. */
+  name: string;
+  private readonly known: boolean;
   readonly color: string;
   readonly input: Input<any>;
   /** The autopilot plays for him, whatever the others do. */
@@ -34,9 +36,11 @@ export class Seat {
   readonly own = new Map<string, any>();
   /** Why he is out, '' without a reason; null while he plays. */
   out: string | null = null;
+  /** The game has a name for the one he plays: 'Dale'. */
+  called(name: string): void { if (!this.known) this.name = name.toUpperCase(); }
   /** Has left for good: his copy of the game is gone. */
   gone = false;
-  constructor(n: number, plan: SeatPlan, alone: boolean) { this.n = n; this.where = plan.where ?? 'here'; this.auto = plan.auto ?? this.where === 'bot'; const [name, color] = COLORS[(n - 1) % COLORS.length]!; this.name = plan.name?.trim() || (alone ? 'Player' : name); this.color = plan.color ?? color; this.input = plan.input; }
+  constructor(n: number, plan: SeatPlan, alone: boolean) { this.n = n; this.where = plan.where ?? 'here'; this.auto = plan.auto ?? this.where === 'bot'; const [name, color] = COLORS[(n - 1) % COLORS.length]!; this.known = !!plan.name?.trim(); this.name = plan.name?.trim() || (alone ? 'Player' : name); this.color = plan.color ?? color; this.input = plan.input; }
 }
 
 /** The parts of a run with several players as one of them finds them: his own first, then everybody's. For `made.get('player')`, a part of the engine only if the game uses it. */
@@ -75,7 +79,7 @@ export const wearerOf = (g: Game, body: unknown): Player | null => playersOf(g).
 export const plays = (g: Game, who: unknown): boolean => playersOf(g).some((p) => p === who || (!!who && (p.person === who || p.double === who)));
 
 /** Where all lenses are through which somebody looks, near or far. Whoever sits elsewhere has one, too, though no picture of it is taken here. */
-export function eyesOf(g: Game): readonly Eye[] { return (g as unknown as Several).eyes ?? [g.engine.eye]; }
+export function eyesOf(g: Game): readonly Eye[] { return (g as unknown as Several).eyes ?? [g.engine.eye ?? (g.cam as unknown as Eye)]; }
 /** The cameras behind them, for `inFrame`. */
 export function lensesOf(g: Game): readonly Cam[] { return (g as unknown as Several).lenses ?? [g.cam as unknown as Cam]; }
 /** All pictures that are taken here, for whatever is only drawn: how near somebody is to it, and what his camera makes of the light. */

@@ -93,7 +93,7 @@ export class Stage {
    */
   async photo(file, w = 960, h = 720) {
     const over = await this.page.eval(async () => {
-      if (![...document.querySelectorAll('.over:not([hidden]) :is(.goal.on, .notice, .offer, .menu, .leaf)')].some((e) => e.getClientRects().length)) return false;
+      if (![...document.querySelectorAll('.over:not([hidden]) :is(.goal.on, .notice, .offer, .menu, .leaf, .mark:not([hidden]))')].some((e) => e.getClientRects().length)) return false;
       for (const a of document.getAnimations()) try { a.finish(); } catch { /* endless ones */ }
       const c = document.querySelector('#picture'), i = new Image(), { left, top, width, height } = c.getBoundingClientRect(); // the canvas is empty between two pictures: the photo stands in for it
       i.id = 'photo'; i.src = `data:image/png;base64,${await gecam.photo(960, 720)}`; Object.assign(i.style, { position: 'absolute', left: `${left}px`, top: `${top}px`, width: `${width}px`, height: `${height}px` }); await i.decode(); c.after(i); return true;

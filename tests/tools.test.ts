@@ -17,7 +17,7 @@ test('a program that grows without end is stopped, also when it was started by a
 
 test('help answers what agents type: parts, calls with or without g., any word of the help pages', async () => {
   const { execFileSync } = await import('node:child_process'), ask = (...t: string[]) => { try { return execFileSync('./gecam', ['help', ...t], { cwd: new URL('..', import.meta.url).pathname, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }); } catch (e: any) { return String(e.stdout) + String(e.stderr); } };
-  assert.match(ask('g.end'), /end\(r: Results\)/); assert.match(ask('g.cam.drop'), /drop\(o\?/); assert.match(ask('torch'), /drain[^]*In the help pages:/); assert.match(ask('pad'), /pad\.walkTo/); assert.match(ask('game', 'pad.lookAt'), /The autopilot[^]*True when on it/); assert.match(ask('blorb'), /no help on "blorb"[^]*parts: game/);
+  assert.match(ask('g.end'), /end\(r: Ending\)/); assert.match(ask('g.cam.drop'), /drop\(o\?/); assert.match(ask('torch'), /drain[^]*In the help pages:/); assert.match(ask('pad'), /pad\.walkTo/); assert.match(ask('game', 'pad.lookAt'), /The autopilot[^]*True when on it/); assert.match(ask('blorb'), /no help on "blorb"[^]*parts: game/);
 });
 
 test('every command tells about itself with --help, and about nothing else', async () => {

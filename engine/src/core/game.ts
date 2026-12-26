@@ -1,3 +1,4 @@
+import { Leash } from '../action/leash.ts';
 import type { Player } from '../action/player.ts';
 import type { Cam } from '../camera/index.ts';
 import type { Ending, Game, GameSpec, PlacePart, Placed, Play, PlayerPart, Results } from '../contract.ts';
@@ -89,8 +90,11 @@ export class GameRun implements Game {
     this.seats = plans.map((p, i) => new Seat(i + 1, p, !several)); if (several) this.made = new Shelf(() => this.now.own, this.common);
     // The pictures are for those who sit here. Whoever has none looks through a camera without one.
     const here = this.apart ? this.seats.filter((s) => s.where === 'here') : [], views = here.length ? ((engine as unknown as Panes).panes?.(here.length) ?? [engine.view]) : []; for (const s of this.seats) s.g = several ? this.view(s, views[here.indexOf(s)] ?? null) : this;
+    if (several && !this.apart) this.leash = engine.use('leash', new Leash(this), 8.5);
     if (this.apart) { const all = <T extends object>(name: PartName): T => everyone<T>({ seats: () => this.seats.filter((s) => !s.gone), part: (s) => this.own<T>(s, name), as: (s, fn) => this.for(s, fn) }); this.cams = all('cam'); this.uis = all('ui'); }
   }
+  /** Keeps those who share a picture in it. */
+  readonly leash: Leash | null = null;
   /** Every camera and every screen, for what the game says to nobody in particular (core/everyone.ts). Null where all have the same. */
   private cams: Game['cam'] | null = null;
   private uis: Game['ui'] | null = null;

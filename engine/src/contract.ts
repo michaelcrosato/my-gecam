@@ -233,12 +233,12 @@ export interface CamPart extends System {
   /** Fixed high in a corner; `pan` swings it slowly from side to side, in degrees. */
   wall(at: Place, look: Place, o?: { pan?: number }): void;
   /** A person with a camera who follows somebody: runs after them, reframes, zooms, loses them and finds them again. Called again for the same person, he walks to where he can film it that way; inside `cut` he is there at once. Two in brackets, `film([dale, norm])`: both in one picture, from the side, for as long as they stand together. Farther apart he looks past the first at the other: somebody behind his back. */
-  film(who: Target | readonly [Target, Target] | null, o?: { style?: 'cops' | 'news' | 'home' | 'documentary' | 'sports' | 'sneak'; distance?: number; side?: 'behind' | 'front' | 'any'; /** false: no wireless microphone on whom a TV crew follows ('cops', 'news', 'documentary' on betacam and film16color). */ mic?: boolean }): void;
+  film(who: Target | readonly Target[] | null, o?: { style?: 'cops' | 'news' | 'home' | 'documentary' | 'sports' | 'sneak'; distance?: number; side?: 'behind' | 'front' | 'any'; /** false: no wireless microphone on whom a TV crew follows ('cops', 'news', 'documentary' on betacam and film16color). */ mic?: boolean }): void;
   /** "Look at that!": whoever films (a person or a tripod) turns to it, a moment late, stays for some seconds and comes back. He walks to where he sees it. A thing fills about half the picture's height in 'close', a third in 'medium'. */
   attend(what: Target | Place, o?: { seconds?: number; shot?: 'wide' | 'medium' | 'close'; delay?: number }): void;
   /** Cameras along a track that hand over to each other, as on television. */
-  trackside(road: Route | { route: Route }, who: Target | (() => Target), o?: { every?: number }): void;
-  helicopter(who: Target, o?: { height?: number; distance?: number }): void;
+  trackside(road: Route | { route: Route }, who: Target | readonly Target[] | (() => Target), o?: { every?: number }): void;
+  helicopter(who: Target | readonly Target[], o?: { height?: number; distance?: number }): void;
   /** Whoever holds the camera. Put your own there: `{ step(dt, eye) { eye.position...; eye.quaternion... }, hit(strength) {}, shake: 1, handling: 0 }`. */
   holder: any;
   /** Hard cut: do anything to the camera inside, and no blur or old light leaks across. */

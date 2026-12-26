@@ -1,7 +1,7 @@
 import { Object3D, Vector3 } from 'three/webgpu';
 import { Operator } from '../camera/holders.ts';
 import { type HoldId, HOLDS, LEAN } from '../camera/motion.ts';
-import type { Facing, Game, Hit, Person, Place, PlayerPart, Surface, Vehicle } from '../contract.ts';
+import type { Facing, Game, Hit, Person, Place, PlayerPart, Surface, Target, Vehicle } from '../contract.ts';
 import { fail, options } from '../core/errors.ts';
 import { driverOf, playersOf, type Seat } from '../core/seats.ts';
 import { burns } from './torch.ts';
@@ -106,6 +106,8 @@ export class Player implements PlayerPart {
   /** Others play as well, here or elsewhere; and all of them share one picture. */
   private get several(): boolean { return ((this.g as any).seats?.length ?? 1) > 1; }
   private get shares(): boolean { return this.several && !(this.g as any).apart; }
+  /** When he last looked for himself in a picture he shares: then his name stands over him for a moment (ui/marks.ts). @internal */
+  sought = -99;
   /** What the others see of him, and what bullets and cars meet: his body, or the figure that stands in for it. */
   get figure(): Person | null { return this.person ?? this.double; }
 
@@ -127,13 +129,14 @@ export class Player implements PlayerPart {
     if (v.hits !== undefined && v.heals === undefined) o.heals = 0; // whoever counts hits does not want them healed behind his back
     o.run = Math.max(o.run, o.speed); if (v.health !== undefined || !this.started) this.health = o.health;
     if ((v.sleeves ?? this.wear.sleeves) !== this.wear.sleeves || (v.gloves ?? this.wear.gloves) !== this.wear.gloves) this.wear = { sleeves: v.sleeves ?? this.wear.sleeves, gloves: v.gloves ?? this.wear.gloves };
+    if (this.several && v.name) this.who!.called(v.name);
     this.mode = 'walk'; this.sit(null); this.vehicle = null; this.started = true; this.hands('foot');
     this.warp(v.at, v.facing);
     const was = this.person as { id: string; name: string; voice: string } | null, same = v.as !== undefined && was?.id === v.as; // the same body put somewhere else keeps its name and voice as well
     if (v.as) { this.person?.remove(); this.person = this.g.people.add(v.as, { at: [this.position.x, this.position.y, this.position.z], facing: this.heading, name: v.name ?? (same ? was!.name : this.several ? this.name : 'you'), voice: v.voice ?? (same ? was!.voice : undefined) }); this.bare = false; }
     else if (was) { was.name = v.name ?? was.name; was.voice = v.voice ?? was.voice; } else if (v.name !== undefined || v.voice !== undefined) fail('player.walk', 'a name and a voice belong to a body', "give him one: g.player.walk({ as: 'man_checked_shirt', name: 'Dale', voice: 'man_gravel' }).");
     if (this.several) this.together(opts);
-    if (!(this.g.cam as any).holder) this.g.cam.held(this.person ? 'chest' : 'hand');
+    if (!(this.g.cam as any).holder) if (this.shares) this.g.cam.film(this.g.players as unknown as Target[], { style: 'documentary' }); else this.g.cam.held(this.person ? 'chest' : 'hand');
   }
   /** Which figure of a list is his. On a screen everybody shares nobody can do without one: then it is one of those the game has anyway. */
   private figureOf(as: unknown): string | undefined {
@@ -198,7 +201,10 @@ export class Player implements PlayerPart {
     return { remove: () => { b.door.remove(); if (this.boarding.get(v) === b) this.boarding.delete(v); } };
   }
   /** What he sees from the seat: his own eyes, or the views the game has named for the camera button. */
-  private seat(v: Vehicle): void { const cam = this.g.cam, views = this.boarding.get(v)?.views; if (views) cam.views(v, views); else cam.mount(v, 'driver'); }
+  private seat(v: Vehicle): void {
+    const cam = this.g.cam, views = this.boarding.get(v)?.views; if (views) cam.views(v, views); else if (!this.shares) cam.mount(v, 'driver');
+    else cam.helicopter(this.g.players as unknown as Target[], 'flight' in v ? { height: 60, distance: 160 } : { height: 34, distance: 30 }); // who shares a picture sees his car from outside, together with the others
+  }
   /** Into the seat. A camera of his own changes over with a cut; whoever else films goes on filming. */
   private enter(b: Boarding): void {
     const cam = this.g.cam as any, h = cam.holder, own = !h || h.own === true, go = (): void => { if ('flight' in b.v) this.fly(b.v); else this.drive(b.v, { gears: b.gears }); if (own) this.seat(b.v); };
@@ -325,10 +331,11 @@ export class Player implements PlayerPart {
   }
   /**
    * Somebody else films the player on foot: a cameraman, a tripod, a camera on the wall. Then the stick means what it looks like in the picture
-   * (up is away from the lens), the body turns the way it walks, and looking about asks the cameraman to walk round. Whoever aims a weapon keeps the usual way.
+   * (up is away from the lens), the body turns the way it walks, and looking about asks the cameraman to walk round. Whoever aims a weapon keeps the usual way, unless he shares the
+   * picture with others: then his other stick says where he aims, as seen in the picture as well.
    */
   get filmed(): boolean {
-    const h = (this.g.cam as any).holder; if (this.mode !== 'walk' || !this.person || !h || this.carries(h) || (this.g.input as any).has('fire')) return false;
+    const h = (this.g.cam as any).holder; if (this.mode !== 'walk' || !this.person || !h || this.carries(h) || (!this.shares && (this.g.input as any).has('fire'))) return false;
     return h.own === false || !!h.orbit || !!h.attend || this.g.cam.position.distanceTo(this.position) > 2.2;
   }
   /** Is that camera in his own hand or strapped to him? One that another player carries films him from outside. */
@@ -339,15 +346,45 @@ export class Player implements PlayerPart {
   private winded = false;
   /** Heading of what he has just used, until he walks on. */
   private turnTo: number | null = null;
-  private fromOutside(m: { x: number; y: number }, turn: number, dt: number): { x: number; y: number } {
+  private fromOutside(m: { x: number; y: number }, look: { yaw: number; pitch: number }, dt: number): { x: number; y: number } {
     const eye = this.g.cam.position, to = Math.atan2(this.position.x - eye.x, -(this.position.z - eye.z)) / RAD, off = around(to - this.view), len = Math.min(1, Math.hypot(m.x, m.y));
     // After a cut the stick keeps its old meaning until it is let go, or whoever holds it would suddenly walk back.
     this.late = len > 0.15 && Math.abs(off) > 55 ? this.late + dt : 0; if (len <= 0.15) this.view = to; else if (Math.abs(off) <= 55 || this.late > 2.5) this.view = around(this.view + off * (1 - Math.exp(-dt * (this.late ? 1 : 3)))); // whoever films may walk round him again and again
-    if (turn) (this.g.cam as any).holder.orbit?.(-turn);
+    if (this.shares) { // he pushes a stick to see which one he is, or sets off again after a while
+      if ((look.yaw || look.pitch) && !(this.g.input as any).has('fire')) this.sought = this.g.time; this.rested = len > 0.15 ? 0 : this.rested + dt; if (len > 0.15 && this.idle > 5) this.sought = this.g.time; this.idle = this.rested;
+      if ((this.g.input as any).has('fire')) return this.aimed(m, look, len, dt);
+    }
+    if (look.yaw) (this.g.cam as any).holder.orbit?.(-look.yaw, this);
     this.pitch *= 1 - Math.min(1, dt * 5);
     if (len <= 0.12) { if (this.turnTo !== null) this.heading = (((this.heading + (((this.turnTo - this.heading + 540) % 360) - 180) * (1 - Math.exp(-dt * 7))) % 360) + 360) % 360; return { x: 0, y: 0 }; }
     this.turnTo = null; const want = around(this.view + Math.atan2(m.x, m.y) / RAD - this.heading); this.heading = (((this.heading + want * (1 - Math.exp(-dt * 9))) % 360) + 360) % 360;
     return { x: 0, y: len * Math.max(0.12, Math.cos(want * RAD)) };
+  }
+  private rested = 0; private idle = 0;
+  /** Where the stick for aiming points, in the picture; how long ago it did. A mouse pushes it about. */
+  private readonly sight = { x: 0, y: 0, since: 9 };
+  /**
+   * With a gun in a picture that several share: one stick walks, the other aims, both as seen in the picture. Without the second one he looks where he goes. Up and down his eyes find by
+   * themselves, and somebody he nearly aims at he aims at.
+   */
+  private aimed(m: { x: number; y: number }, look: { yaw: number; pitch: number }, len: number, dt: number): { x: number; y: number } {
+    const g = this.g, i = g.input as any, s = this.sight, face = (to: number, k: number): void => { this.heading = (((this.heading + (((to - this.heading + 540) % 360) - 180) * (1 - Math.exp(-dt * k))) % 360) + 360) % 360; };
+    if (g.auto) { if (look.yaw || look.pitch) { this.heading = (((this.heading - look.yaw / RAD) % 360) + 360) % 360; this.pitch = clamp(this.pitch + look.pitch / RAD, -60, 60); } else if (len > 0.12) face(this.view + Math.atan2(m.x, m.y) / RAD, 10); } // a bot turns to what it aims at
+    else {
+      const x = -look.yaw, y = (look.pitch / 0.7) * (i.settings?.invertY ? -1 : 1), on = Math.hypot(x, y) > 1e-4; if (on) { const k = i.device === 'kbm' ? 5 : 40, a = i.device === 'kbm' ? 1 : 0; s.x = s.x * a + x * k; s.y = s.y * a + y * k; const l = Math.hypot(s.x, s.y); if (l > 1) { s.x /= l; s.y /= l; } s.since = 0; } else s.since += dt;
+      const aims = s.since < (i.held('aim') || i.held('fire') ? 9 : 0.7) && Math.hypot(s.x, s.y) > 0.2; if (aims) face(this.view + Math.atan2(s.x, s.y) / RAD, 16); else if (len > 0.12) face(this.view + Math.atan2(m.x, m.y) / RAD, 10);
+      const foe = this.near(aims ? 11 : 16); if (foe) { if (aims || i.held('fire')) face(foe.heading, 9); this.pitch += (foe.pitch - this.pitch) * (1 - Math.exp(-dt * 12)); } else this.pitch *= 1 - Math.min(1, dt * 5);
+    }
+    if (len <= 0.12) return { x: 0, y: 0 }; const rel = (around(this.view + Math.atan2(m.x, m.y) / RAD - this.heading)) * RAD; return { x: Math.sin(rel) * len, y: Math.cos(rel) * len };
+  }
+  /** The enemy he nearly aims at: within so many degrees of where he looks, and nothing between. */
+  private near(within: number): { heading: number; pitch: number } | null {
+    const g = this.g, made = (g as any).made as Map<string, any>, eye = from.copy(this.head); if (!made.get('weapons')?.armed) return null; let best: { heading: number; pitch: number } | null = null, least = within;
+    for (const p of this.foes(made)) {
+      if (!p.alive || p === this.figure) continue; const at = p.joint('chest').getWorldPosition(new Vector3()), d = Math.hypot(at.x - eye.x, at.z - eye.z); if (d < 0.4 || d > 45) continue; const h = Math.atan2(at.x - eye.x, -(at.z - eye.z)) / RAD, off = Math.abs(around(h - this.heading)); if (off >= least) continue;
+      if (!g.world.sees(eye.clone(), at, [p, p.object, this, this.figure, this.figure?.object])) continue; least = off; best = { heading: h, pitch: Math.atan2(at.y - eye.y, d) / RAD };
+    }
+    return best;
   }
   private wedged = 0;
   private unwedge(toward: number): void {
@@ -364,7 +401,7 @@ export class Player implements PlayerPart {
     // A longer lens turns more slowly, so aiming through it stays possible.
     const zoom = this.g.engine.view.electronics.zoom;
     if (zoom !== this.lens) { this.lens = zoom; i.lookScale = 1 / Math.max(1, zoom); }
-    const filmed = this.filmed, seen = can && filmed ? this.fromOutside(i.vector('move'), i.look('look').yaw, dt) : null, m = seen ?? (can ? i.vector('move') : { x: 0, y: 0 }), l = can && !filmed ? this.helped(i.look('look'), m, dt) : { yaw: 0, pitch: 0 };
+    const filmed = this.filmed, seen = can && filmed ? this.fromOutside(i.vector('move'), i.look('look'), dt) : null, m = seen ?? (can ? i.vector('move') : { x: 0, y: 0 }), l = can && !filmed ? this.helped(i.look('look'), m, dt) : { yaw: 0, pitch: 0 };
     this.heading = (((this.heading - l.yaw / RAD) % 360) + 360) % 360;
     this.pitch = clamp(this.pitch + l.pitch / RAD, -82, 82);
     const runKey = have('run') ? 'run' : have('sprint') ? 'sprint' : null;
@@ -374,7 +411,7 @@ export class Player implements PlayerPart {
     this.tired = clamp(this.tired + (wantsRun ? dt / this.o.stamina : -dt / (this.o.stamina * 0.7)), 0, 1.02);
     const top = this.crouching ? this.o.speed * 0.5 : wantsRun ? this.o.run * (1 - 0.35 * Math.max(0, this.tired - 0.6) / 0.4) : this.o.speed * (this.aiming ? 0.65 : 1) * (m.y < -0.2 ? 0.8 : 1) * (1 - 0.4 * Math.abs(this.leant));
     const slow = { mud: 0.75, snow: 0.8, sand: 0.85, water: 0.6 }[this.surface as string] ?? 1, h = this.heading * RAD, s = Math.sin(h), c = Math.cos(h);
-    const wx = (m.x * c + m.y * s) * top * slow, wz = (m.x * s - m.y * c) * top * slow, grip = this.grounded ? (this.surface === 'ice' ? 1.2 : 11) : 1.2, k = 1 - Math.exp(-dt * grip);
+    let wx = (m.x * c + m.y * s) * top * slow, wz = (m.x * s - m.y * c) * top * slow; if (this.shares) [wx, wz] = (this.g as any).leash.hold(this, wx, wz); const grip = this.grounded ? (this.surface === 'ice' ? 1.2 : 11) : 1.2, k = 1 - Math.exp(-dt * grip);
     this.velocity.x += (wx - this.velocity.x) * k; this.velocity.z += (wz - this.velocity.z) * k;
     this.velocity.y -= 9.81 * dt;
     if (can && this.o.jump && have('jump') && this.grounded && !this.crouching) { i.quiet = !this.leaps; const hop = i.consume('jump', 0.12); i.quiet = false; if (hop) { this.velocity.y = 3.9; this.grounded = false; } }

@@ -1,12 +1,13 @@
 import { Object3D, Quaternion, Vector3 } from 'three/webgpu';
 import type { CamPart, Game, Inset, Person, Place, PlayerPart, Route, Target, Vehicle } from '../contract.ts';
 import { choose, fail, options } from '../core/errors.ts';
-import { playersOf, shared, turnOf } from '../core/seats.ts';
+import { driverOf, playersOf, plays, shared, turnOf } from '../core/seats.ts';
 import { type Eye } from '../engine.ts';
 import { LIGHT_QUALITY } from '../light/lighting.ts';
 import { Lamp } from '../light/lamps.ts';
 import { View } from '../render/view.ts';
 import { Fingers } from './fingers.ts';
+import { Group, Party } from './group.ts';
 import { Dropped, FILM, Held, Helicopter, type Holder, Mounted, Operator, placeOf, Stand, Trackside, Walker } from './holders.ts';
 import { type CameraId, type CameraModel, MODELS } from './models.ts';
 import { HOLDS, type HoldId } from './motion.ts';
@@ -35,12 +36,16 @@ class Rig {
   /** Height of the sun: sine of its altitude, below 0 at night. */
   private get sun(): number { const s = this.g.engine.sky as any; return this.g.sky.night ? -1 : s.keyDir.y; }
   protected set(h: Holder): void { this.byHand = false; this.view.electronics.outlook = false; h.shake = this.holder?.shake ?? (this.g as any).shake ?? 1; this.holder = h; this.zoomTo = this.rest = 1; }
-  protected target(x: Target | Place, where: string): Target | Vector3 {
-    if (isTarget(x)) return x;
+  protected target(x: Target | Place | readonly Target[], where: string): Target | Vector3 {
+    if (isTarget(x)) return this.together(x) ?? x;
+    if (Array.isArray(x) && x.some(isTarget)) { const all = x as unknown as readonly Target[]; if (!all.every(isTarget)) fail(where, 'one of them is missing', 'pass people, vehicles or objects that are there: g.players, or [dale, norm, hank].'); return this.together(all.find((t) => this.together(t))) ?? (new Group(() => all) as unknown as Target); }
     if (x === null) fail(where, 'the target is null: the player has no body to film', "give him one: g.player.walk({ as: 'man_checked_shirt' }).");
     if (Array.isArray(x) || (x as any) instanceof Vector3) return this.g.world.point(x as Place);
     fail(where, `the target is ${x === undefined ? 'missing' : typeof x}`, 'pass a person, a vehicle, a three.js object or a place like [3, 1.5, -8].');
   }
+  /** Where several share one picture, whoever films one of them films them all: a player, his body, what he drives. */
+  private together(x: unknown): Target | null { if (!x || !shared(this.g) || !(plays(this.g, x) || driverOf(this.g, x))) return null; return (this.players ??= new Group(() => playersOf(this.g) as unknown as readonly Target[])) as unknown as Target; }
+  private players: Group | null = null;
   mount(on: Vehicle | Object3D, at: string | [number, number, number], o: { look?: [number, number]; fov?: number; stiff?: number } = {}): void {
     const v = options('cam.mount', o, { look: ['array', [0, 0]], fov: 'positive?', stiff: ['number', 0.6] }), car = (on as any)?.isObject3D || !(on as any)?.controls ? null : (on as Vehicle), man = !car && typeof (on as any)?.joint === 'function' ? (on as unknown as Person) : null;
     if (man) fail('cam.mount', `${man.name} is a person, not a vehicle`, `hang it on a joint, a person's front is +Z: g.cam.mount(${man.name.toLowerCase()}.joint('head'), [0, 0.12, 0.15], { look: [180, 0] }).`);
@@ -59,21 +64,24 @@ class Rig {
   }
   tripod(at: Place, look: Target | Place): void { const p = this.g.world.point(at); if (Array.isArray(at) && at.length === 2) p.y += 1.5; this.set(new Stand(p, this.target(look, 'cam.tripod'), { human: true }, this.seed++)); }
   wall(at: Place, look: Place, o: { pan?: number } = {}): void { const v = options('cam.wall', o, { pan: ['number', 0] }), p = this.g.world.point(at); if (Array.isArray(at) && at.length === 2) p.y += 2.8; this.set(new Stand(p, this.target(look, 'cam.wall'), { human: false, sweep: v.pan }, this.seed++)); }
-  film(who: Target | readonly [Target, Target] | null, o: { style?: string; distance?: number; side?: string; mic?: boolean } = {}): void {
+  film(who: Target | readonly Target[] | null, o: { style?: string; distance?: number; side?: string; mic?: boolean } = {}): void {
     const v = options('cam.film', o as any, { style: ['cops|news|home|documentary|sports|sneak', 'documentary'], distance: 'positive?', side: 'behind|front|any?', mic: ['boolean', true] });
-    const two = Array.isArray(who) && typeof who[0] !== 'number' ? (who as unknown as Target[]) : null; if (two && (two.length !== 2 || two[0] === two[1])) fail('cam.film', two.length === 2 ? 'it is the same person twice' : `${two.length} subjects`, 'one, or two who belong into one picture: g.cam.film([dale, norm]). For more, film the middle one.');
+    let two = Array.isArray(who) && typeof who[0] !== 'number' ? (who as unknown as Target[]) : null; if (two && two.length === 1) [who, two] = [two[0]!, null]; if (two && (two.length < 2 || new Set(two).size < two.length)) fail('cam.film', two.length ? 'it is the same person twice' : 'the list is empty', 'one, or several who belong into one picture: g.cam.film([dale, norm]), g.cam.film(g.players).');
+    // Two are filmed as two who talk; more of them, and those who play, are all kept in the picture wherever they go.
+    if (two && (two.length > 2 || (shared(this.g) && two.some((x) => plays(this.g, x))))) { who = this.target(two, 'cam.film') as Target; two = null; }
     const t = this.target((two ? two[0] : who) as Target, 'cam.film'), mate = two ? this.target(two[1], 'cam.film') : null; if (mate instanceof Vector3) fail('cam.film', 'the second subject is a fixed place', 'film two people, or somebody and a thing; to show a place use g.cam.attend(place).');
     if (t instanceof Vector3) fail('cam.film', 'the subject is a fixed place', 'film a person, a vehicle or an object; for a place use cam.tripod.');
     (this.g.sound as any).wears = v.mic && /^(?:cops|news|documentary)$/.test(v.style) && /^(?:betacam|film16color)$/.test(this.view.model.id) && typeof (t as any).say === 'function' ? t : null; // the sound man's wireless microphone
     const style = { ...FILM[v.style], ...(v.distance ? { distance: v.distance } : {}), ...(v.side ? { side: v.side } : {}) }, now = this.holder;
+    if (t instanceof Group) { if (!this.cutting && now instanceof Party && now.films(t, style.hold)) now.change(style); else this.set(new Party(this.g, t, style, this.seed++, this.g.rng.fork('operator' + this.seed), () => { this.late = true; })); return; }
     if (!this.cutting && now instanceof Operator && now.films(t, style.hold)) { now.change(style); now.with(mate as Target | null); return; } // the same man walks to where he can film it that way
     const man = new Operator(this.g, t, style, this.seed++, this.g.rng.fork('operator' + this.seed), () => { this.late = true; }); man.with(mate as Target | null); this.set(man);
   }
-  helicopter(who: Target, o: { height?: number; distance?: number } = {}): void { const v = options('cam.helicopter', o, { height: ['positive', 90], distance: ['positive', 140] }), t = this.target(who, 'cam.helicopter'); this.set(new Helicopter(this.g, t instanceof Vector3 ? { position: t } : t, v, this.g.rng.fork('heli'))); }
-  trackside(road: Route | { route: Route }, who: Target | (() => Target), o: { every?: number } = {}): void {
+  helicopter(who: Target | readonly Target[], o: { height?: number; distance?: number } = {}): void { const v = options('cam.helicopter', o, { height: ['positive', 90], distance: ['positive', 140] }), t = this.target(who, 'cam.helicopter'); this.set(new Helicopter(this.g, t instanceof Vector3 ? { position: t } : t, v, this.g.rng.fork('heli'))); }
+  trackside(road: Route | { route: Route }, who: Target | readonly Target[] | (() => Target), o: { every?: number } = {}): void {
     const v = options('cam.trackside', o, { every: ['positive', 160] }), route = ((road as any)?.route ?? road) as Route; if (typeof route?.at !== 'function' || typeof (route as any).nearest !== 'function') fail('cam.trackside', 'the first thing is no road', 'pass the road, then the car: g.cam.trackside(track.route, car).');
-    if (typeof who !== 'function') this.target(who, 'cam.trackside');
-    this.set(new Trackside(this.g, route, typeof who === 'function' ? (who as () => Target) : () => who as Target, v.every, this.g.rng.fork('trackside'), () => { this.late = true; })); }
+    const one = typeof who === 'function' ? null : this.target(who, 'cam.trackside');
+    this.set(new Trackside(this.g, route, one ? () => one as Target : (who as () => Target), v.every, this.g.rng.fork('trackside'), () => { this.late = true; })); }
   protected cutting = false;
   /** The programme has gone over to another camera in this step: cut as soon as that one is in place. */
   protected late = false;
