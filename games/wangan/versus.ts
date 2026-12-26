@@ -57,7 +57,7 @@ export function build(g: Game): Night {
   };
   function* police() {                                      // hunts whoever is in front when he wakes up
     const p = spot(empty(along(first().car) + 900), 0); patrol.parked = false; patrol.place(p.at, p.facing, 25); patrol.driver = g.vehicles.follow(route, { kmh: 85, lane: 0, overtake: false }); ogawa('Patrol car ahead! Do not slow down now!', true);
-    yield () => Math.abs(along(patrol) - along(first().car)) < 25; const prey = first(); patrol.siren = true; g.log('patrol car hunts', prey.p.name); g.as(prey.p, () => g.ui.caption('PATROL CAR', 'STAY ABOVE 100 km/h', { style: 'race', seconds: 3 }));      // on his tape only, and beside the mirror: that is where he is
+    yield () => s.phase !== 'duel' || Math.abs(along(patrol) - along(first().car)) < 25; if (s.phase !== 'duel') return; const prey = first(); patrol.siren = true; g.log('patrol car hunts', prey.p.name); g.as(prey.p, () => g.ui.caption('PATROL CAR', 'STAY ABOVE 100 km/h', { style: 'race', seconds: 3 }));      // on his tape only, and beside the mirror: that is where he is
     patrol.driver = g.vehicles.chase(prey.car, { distance: 18, help: 0.2, route }); const until = g.time + 45; yield () => s.phase !== 'duel' || along(prey.car) - along(patrol) > 260 || g.time > until;
     if (s.phase === 'duel') { patrol.siren = false; patrol.driver = g.vehicles.follow(route, { kmh: 80, lane: 0, overtake: false }); g.log('patrol car gave up'); ogawa('The patrol car gave up. Go, go!'); }
   }
@@ -123,7 +123,7 @@ export function show(g: Game, s: Night): void {
   const mine = own.get(s); if (!mine) return; const { glass, ahead } = mine, i = g.player.n - 1, { car } = s.one[i]!; g.cam.exposure = s.stretch === 2 ? 0.5 : -0.3;
   if (glass) { const gap = s.gap(i), p = s.patrol.siren ? s.between(car, s.patrol) : -1; glass[i]!.on = (s.phase === 'duel' && gap > 2 && gap < 110) || (p > 0 && p < 70); }
   const h = (car.heading * Math.PI) / 180, fx = Math.sin(h), fz = -Math.cos(h), was = ahead[i]!;
-  for (const t of (g.vehicles as unknown as { near(at: unknown, within: number): Vehicle[] }).near(car.position, 16)) {
+  for (const t of (g.vehicles as unknown as { near(at: unknown, within: number): Vehicle[] }).near(car, 16)) {
     if (t === car) continue; const dx = t.position.x - car.position.x, dz = t.position.z - car.position.z, at = dx * fx + dz * fz, side = dz * fx - dx * fz, before = was.get(t); was.set(t, at);
     if (before === undefined || before < 0 || at >= 0 || Math.abs(side) > 5 || car.speed - t.speed < 14) continue;
     const k = Math.min(1, (car.speed - t.speed) / 45) * (t.id === 'truck_jp' ? 1 : 0.4) * Math.min(1, 1.6 - Math.abs(side) / 5); g.cam.shake(0.32 * k); g.input.rumble({ strong: 0.5 * k, weak: 0.7 * k, seconds: 0.1 + 0.08 * k });
