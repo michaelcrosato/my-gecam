@@ -1,7 +1,7 @@
 import type { Game, Pad } from 'gecam';
 import { TriggerEffect } from 'gecam/input/index.ts';
 import { guide } from './guide.ts';
-import { gapBar, head, thumbs, upright, YELLOW } from './hud.ts';
+import { gapBar, head, tight, upright, YELLOW } from './hud.ts';
 
 /** Where on the loop, in which weather, against whom. `push`: so many metres he tries to be in front; `rest`: when he takes it easy, which is when one gets past him. */
 export const DUELS = [
@@ -87,7 +87,7 @@ export function* night(g: Game) {
   // ---- what stands in the picture. The mirror is at the left: numbers keep out of it
   const rolls = () => s.phase === 'find' || s.phase === 'duel';
   g.ui.gauge('nerve', () => (rolls() ? `${Math.round(s.nerve * 100)}%` : null), { label: 'NERVE', side: 'right', warn: () => s.nerve < 0.35, flash: 3 });
-  g.ui.gauge('speed', () => (rolls() && !thumbs(g) ? `${Math.round(car.kmh)}` : null), { label: 'KM/H', side: 'right' });
+  g.ui.gauge('speed', () => (rolls() && !tight(g) ? `${Math.round(car.kmh)}` : null), { label: 'KM/H', side: 'right' });
   g.ui.gauge('gear', () => (rolls() && s.gears === 'hand' ? Math.max(0, car.gear) : null), { label: 'GEAR', side: 'right', warn: () => s.revs });
   g.ui.draw((c, _time, p) => {
     if (!rolls()) return;

@@ -6,14 +6,16 @@ export const YELLOW = '#ffe23a', RED = '#ff5a3c', WHITE = '#ffffff';
 
 /** A picture held upright: roof and dashboard would leave a strip of road between them. */
 export const upright = (g: Game): boolean => (g.engine.view as any).shape.aspect < 0.8;
-/** Thumbs need the right side of a phone. There the speed stands under the bar, or it would end up on the mirror. */
-export const thumbs = (g: Game): boolean => g.input.device === 'touch';
+/** Thumbs need the right side of a phone, and in a round of 52in1 the scores have its upper corner. There the speed stands under the bar, or something would end up on the mirror. */
+export const tight = (g: Game): boolean => g.input.device === 'touch' || !!g.round;
 
-/** Rows of large and small letters at the top, right of the mirror; upright they stand at the left, below the buttons. `speed` is the last row, and only there with thumbs. */
+/** Rows of large and small letters at the top, right of the mirror; upright they stand at the left, below the buttons. `speed` is the last row, and only there where the right side is needed for something else. */
 export function head(g: Game, c: Pen, p: Pic, kmh: number) {
-  const tall = p.height > p.width, half = Math.min(96, p.width * 0.19), x = tall ? p.left + half + 6 : p.width / 2 + 8, y = p.top + (tall && thumbs(g) ? 44 : 28);
+  const tall = p.height > p.width, half = Math.min(96, p.width * 0.19), x = tall ? p.left + half + 6 : p.width / 2 + 8, y = p.top + (tall && g.input.device === 'touch' ? 44 : 28);
+  // Everything written goes round what a game draws. A breath of shade on the mirror, too little to be seen, keeps the counter off it, which the scores drive out of its corner.
+  if (g.round && !tall && !(g.cam as unknown as { seat?: number }).seat) { c.fillStyle = 'rgba(0,0,0,.07)'; const mid = p.width / 2, from = Math.max(0, mid - 396); c.fillRect(from, 24, mid - 80 - from, 96); }
   const row = (text: string, at: number, color = WHITE, size = 22) => write(c, text, x, y + at, { size, face: 'race', align: 'center', color, width: half * 2 + (tall ? 10 : 40) });
-  return { x, y, half, row, speed: () => { if (thumbs(g)) row(`${Math.round(kmh)} km/h`, 54, YELLOW); } };
+  return { x, y, half, row, speed: () => { if (tight(g)) row(`${Math.round(kmh)} km/h`, 54, YELLOW); } };
 }
 
 /** The two cars on a line, and the gap that decides at either end. */

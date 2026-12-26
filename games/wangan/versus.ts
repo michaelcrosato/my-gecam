@@ -1,5 +1,5 @@
 import type { Game, Pad, PlayerPart } from 'gecam';
-import { gapBar, thumbs, upright } from './hud.ts';
+import { gapBar, tight, upright } from './hud.ts';
 import { aside } from './night.ts';
 
 /**
@@ -44,7 +44,7 @@ export function build(g: Game): Night {
 
   // Each has these on his own tape, and reads his own numbers there.
   g.ui.gauge('nerve', () => (rolls() ? `${Math.round(me().nerve * 100)}%` : null), { label: 'NERVE', side: 'right', warn: () => me().nerve < 0.35, flash: 3 });
-  g.ui.gauge('speed', () => (rolls() && !thumbs(g) ? `${Math.round(me().car.kmh)}` : null), { label: 'KM/H', side: 'right' });
+  g.ui.gauge('speed', () => (rolls() && !tight(g) ? `${Math.round(me().car.kmh)}` : null), { label: 'KM/H', side: 'right' });
   g.ui.draw((c, _time, p) => { if (s.phase === 'duel') { const i = g.player.n - 1, limit = s.limit(), { car } = s.one[i]!; gapBar(g, c, p, { gap: s.gap(i), limit, behind: limit, kmh: car.kmh, draft: car.draft }); } }, { every: 0.1, whole: true });
 
   const ogawa = (text: string, loud = false): void => void g.sound.speak(text, { voice: 'man_japanese', radio: true, name: 'Ogawa', loud }), first = (): One => (s.gap(0) >= 0 ? s.one[0]! : s.one[1]!);

@@ -21,8 +21,8 @@ export const moments: Record<string, Challenge<any>> = {
     watch: (_g, s: Night) => (s.phase === 'duel' ? 100 : Math.max(0, Math.min(99, Math.round(190 + s.gap())))),
   },
   ahead: {
-    kind: 'moment', seconds: 15, verb: 'race', goal: 'Side by side into the bend. Get 10 metres clear', label: 'metres', target: 10, args: { duel: '0' },
-    set: (_g, s: Night) => quiet(s, () => { s.place({ gap: 0, kmh: 215, his: 215, on: 1990, duel: true, lanes: 0 }); s.flow?.stop(); s.others([[300, 0, 92]]); }, gap(s)),      // somebody slow in her lane, nobody in his: he only has to hold it in the bend
+    kind: 'moment', seconds: 12, verb: 'race', goal: 'Side by side into the bend. Get 10 metres clear', label: 'metres', target: 10, args: { duel: '0' },
+    set: (_g, s: Night) => quiet(s, () => { s.place({ gap: 0, kmh: 215, his: 215, on: 1990, duel: true, lanes: 0 }); s.flow?.stop(); s.others([[345, 0, 92]]); }, gap(s)),      // somebody slow in her lane, nobody in his: he only has to hold it in the bend
     watch: (_g, s: Night) => ({ score: Math.max(0, Math.min(10, Math.round(s.gap()))), lost: down(s) }),
   },
   lorries: {
