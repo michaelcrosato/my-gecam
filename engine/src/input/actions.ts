@@ -27,7 +27,7 @@ export interface ButtonDef extends Common {
    */
   on?: PressKind | { pad?: PressKind; keys?: PressKind };
   holdSeconds?: number;
-  /** Press once for on, again for off; 'pad' does that on the controller only. Players can change it: input.set({ toggles: { crouch: true } }). */
+  /** Press once for on, again for off. 'pad': only on the controller, and there a press that lasts holds it for as long as the button is down. Players can change it: input.set({ toggles: { crouch: true } }). */
   toggle?: boolean | 'pad';
   /** How far L2 / R2 must travel, 0..1. Default 0.3. */
   pressPoint?: number;
@@ -125,7 +125,7 @@ export function compileAction(name: string, def: ActionDef): Action {
     for (const v of typeof def.on === 'object' ? Object.entries(def.on) : [['pad', def.on ?? 'press']]) {
       if (!['pad', 'keys'].includes(v[0]!) || !['press', 'tap', 'hold'].includes(v[1]!)) throw new InputError(`${at} has on: ${JSON.stringify(def.on)}.`, `Use 'press', 'tap' or 'hold', or per device: on: { pad: 'hold' }.`);
     }
-    if (![undefined, true, false, 'pad'].includes(def.toggle)) throw new InputError(`${at} has toggle: ${JSON.stringify(def.toggle)}.`, `Use true, or 'pad' to toggle on the controller only.`);
+    if (![undefined, true, false, 'pad'].includes(def.toggle)) throw new InputError(`${at} has toggle: ${JSON.stringify(def.toggle)}.`, `Use true, or 'pad' for a controller only: there a tap switches it, and a longer press holds it.`);
     if (def.holdSeconds !== undefined) needNumber(`${at} holdSeconds`, def.holdSeconds, 0.1, 5, ' seconds');
     if (def.pressPoint !== undefined) needNumber(`${at} pressPoint`, def.pressPoint, 0.05, 0.95);
   }
