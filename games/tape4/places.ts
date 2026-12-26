@@ -30,17 +30,20 @@ export function clearing(g: any, woods: any, [cx, cz]: readonly [number, number]
 
 /**
  * The room upstairs in the old house, with a lantern on a crate behind the window to the front. Whoever comes from below sees the lit ceiling through it, and black against that whoever stands between.
- * `light(0..1)`; `behind`: where one stands in the window; `aside`: where one is out of it; `window`: the middle of the pane; `before`: half a metre outside of it.
+ * `light(0..1)`; `behind`: where one stands in the window; `aside`: where one is out of it; `window`: the middle of the pane; `before`: half a metre outside of it; `exit`: a step inside the door, from where
+ * one goes on after a death. The leaf stands wide open there and nothing lies in the way: whoever has the keys must be able to run.
  */
-export function upstairs(g: any, house: any): { light(level: number, flicker?: number): void; level: number; window: any; before: any; behind: P3; aside: P3; lantern: any } {
+export function upstairs(g: any, house: any): { light(level: number, flicker?: number): void; level: number; window: any; before: any; behind: P3; aside: P3; exit: P3; lantern: any } {
   const w = house.windows.find((q: any) => q.name === 'window5')!, y = house.spots.child.y as number, look = (w.facing as number) * RAD, fx = Math.sin(look), fz = -Math.cos(look);
   // the opening itself is the lamp that lets the sky in
   let near = 1.6; const pos = new THREE.Vector3(), window = new THREE.Vector3(); house.object.updateWorldMatrix(true, true);
   house.object.traverse((o: any) => { if (!o.isLamp || o.kind !== 'window') return; o.getWorldPosition(pos); const d = Math.hypot(pos.x - w.at.x, pos.z - w.at.z); if (pos.y > y && d < near) { near = d; window.copy(pos); } });
   const inside = (metres: number, side = 0, up = 0): P3 => [window.x - fx * metres - fz * side, y + up, window.z - fz * metres + fx * side];
-  // the lantern on a crate, three metres into the room
-  const [lx, , lz] = inside(3.1, 0.1), crate = g.props.add('crate_wood', { at: [lx, y, lz], facing: 200 }), top = new THREE.Box3().setFromObject(crate).max.y, lantern = g.props.add('lantern_kerosene', { at: [lx, top, lz], lit: true });
+  // the lantern on a crate beside the door, at the foot of the bed; the broken chair that came with the house lay between door and keys
+  const door = house.door('landing', 'child'), into = door.sides[door.rooms[0] === 'child' ? 0 : 1].clone().sub(door.position).setY(0).normalize(), hinge = door.object.getWorldPosition(new THREE.Vector3()), off = door.position.clone().sub(hinge).setY(0).normalize();
+  door.open(0.05); for (const { object } of g.world.near(door.position, 2.4)) if (object.name === 'chair_broken') g.world.remove(object);
+  const { x: lx, z: lz } = door.position.clone().addScaledVector(off, 0.95).addScaledVector(into, 0.4), out = door.position.clone().addScaledVector(into, 1.06), crate = g.props.add('crate_wood', { at: [lx, y, lz], facing: 200 }), top = new THREE.Box3().setFromObject(crate).max.y, lantern = g.props.add('lantern_kerosene', { at: [lx, top, lz], lit: true });
   const glow = g.light.lamp({ kind: 'bulb', lm: 2400, kelvin: 2050, radius: 0.03, at: [lx, top + 0.17, lz], bare: true }); g.scene.add(glow); const all = [glow, ...(lantern.userData.lamps ?? [])] as any[];
-  const room = { level: 1, lantern, window, before: window.clone().add(new THREE.Vector3(fx * 0.5, 0, fz * 0.5)), behind: inside(0.75, 0.05), aside: inside(1.5, 1.6), light(level: number, flicker = 0.12) { room.level = level; for (const l of all) { l.on = level > 0.01; l.level = level; l.flicker = flicker; } } };
+  const room = { level: 1, lantern, window, before: window.clone().add(new THREE.Vector3(fx * 0.5, 0, fz * 0.5)), behind: inside(0.75, 0.05), aside: inside(1.5, 1.6), exit: [out.x, y, out.z] as P3, light(level: number, flicker = 0.12) { room.level = level; for (const l of all) { l.on = level > 0.01; l.level = level; l.flicker = flicker; } } };
   room.light(1); return room;
 }
