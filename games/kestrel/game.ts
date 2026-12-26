@@ -90,6 +90,8 @@ const pointOf = (d: number): readonly [number, number] => { for (let i = 1; i < 
 
 /** How a longer challenge stands: metres of its way, all of them once the last bag is out. */
 const flown = (all: { s: { dead: boolean }; behind(): number }, target: number): { score: number; lost: boolean } => { const k = all.behind(); return { score: k >= 1 ? target : Math.min(target - 1, Math.round(target * k)), lost: all.s.dead }; };
+/** The crew's second camera, bolted behind the left wheel: it looks straight ahead, for whoever has to steer by it. */
+const WHEEL: [number, number, number] = [-1.75, -0.45, 0.5], AHEAD: { look: [number, number] } = { look: [1, -9] };
 /** The challenges that are whole legs of the route. */
 const LONGER = new Set(['gravel-bar', 'last-light', 'over-the-pass', 'mail-run']);
 
@@ -99,25 +101,24 @@ const num = (g: any) => (k: string, v: number): number => Number(g.args[k] ?? v)
 const work = (pad: Pad, p: Aircraft, bank: number, climb: number): void => pad.vector('stick', clamp((bank - p.bank) / 12, -1, 1), clamp((climb - p.verticalSpeed) * 0.45, -1, 1));
 /** How far to lean over to come round to a heading. */
 const turnTo = (p: Aircraft, heading: number, most = 42): number => clamp(wrap(heading - p.heading) * 2.4, -most, most);
-/** How far to lean over to come onto the middle of a strip and stay there, wind or no wind. */
-const ontoLine = (p: Aircraft, strip: { route: { at(d: number): { heading: number } } }, at: { side: number }, most = 38): number => {
-  const a = strip.route.at(0).heading * RAD, over = p.velocity.x * Math.cos(a) + p.velocity.z * Math.sin(a); return clamp(Math.atan(-(0.3 * at.side + 1.05 * over) / 9.81) / RAD, -most, most);
-};
+/** How far to lean over to come onto a line that runs in that direction and stay there, wind or no wind. `side`: metres to the right of it. */
+const ontoLine = (p: Aircraft, heading: number, side: number, most = 38): number => { const a = heading * RAD, over = p.velocity.x * Math.cos(a) + p.velocity.z * Math.sin(a); return clamp(Math.atan(-(0.3 * side + 1.05 * over) / 9.81) / RAD, -most, most); };
 /** The way down to a place so many metres behind the beginning of a strip, m/s. */
 const down = (p: Aircraft, at: { along: number; up: number }, to = 50): number => (at.up < 5 ? -0.9 : -Math.max(0.6, (at.up - 1.5) / Math.max(1.2, (to - at.along) / Math.max(20, p.speed))));
 
-/** One bag goes out of the door and flies on with the aircraft until it is down. What counts is how near it comes down to the cross at `mark`. */
-function drop(g: any, s: { plane: Aircraft; stops: readonly any[] }, m: { mark: number; bags: number; falling: number; far: number }): void {
-  const p = s.plane, a = p.heading * RAD, bag = g.props.add('mail_bag', { at: [p.position.x - Math.cos(a) * 0.9, p.position.y - 0.9, p.position.z - Math.sin(a) * 0.9], facing: p.heading, solid: false }) as THREE.Object3D, to = s.stops[3].route.at(m.mark).point as THREE.Vector3;
-  m.bags--; m.falling++; g.sound.play('cloth_move', { gain: 2 }); const body = g.world.tumble(bag, { mass: 14, bounce: 0.1, surface: 'cloth', velocity: p.velocity.clone(), spin: new THREE.Vector3(g.rng.range(-2, 2), g.rng.range(-1, 1), g.rng.range(-3, 3)) }) as { v?: THREE.Vector3; done: boolean };
+/** A bag goes out of the door and flies on with the aircraft until it is down. What counts is how near to the cross. Whoever films on the ground is there to see it. */
+function drop(g: any, s: { plane: Aircraft; land: { strips: readonly Strip[] } }, m: { mark: number; bags: number; falling: number; far: number }): void {
+  const p = s.plane, a = p.heading * RAD, bag = g.props.add('mail_bag', { at: [p.position.x - Math.cos(a) * 0.9, p.position.y - 0.9, p.position.z - Math.sin(a) * 0.9], facing: p.heading, solid: false }) as THREE.Object3D, home = s.land.strips[0], to = home.route.at(m.mark).point;
+  m.bags--; m.falling++; g.sound.play('cloth_move', { gain: 2 }); const body = g.world.tumble(bag, { mass: 14, bounce: 0.1, surface: 'cloth', velocity: p.velocity.clone(), spin: new THREE.Vector3(g.rng.range(-2, 2), g.rng.range(-1, 1), g.rng.range(-3, 3)) }) as { v?: THREE.Vector3 };
   g.run(function* () {
-    const down = g.time + 9; yield () => bag.position.y < g.world.ground(bag.position.x, bag.position.z).y + 0.55 || g.time > down; body.v?.multiplyScalar(0.3);
-    const far = Math.hypot(bag.position.x - to.x, bag.position.z - to.z); m.falling--; m.far = Math.max(m.far, 60 - far); g.fx.burst('dust', bag.position.clone(), { size: 2.2, surface: 'snow' }); g.sound.contact('drop', 'cloth', bag.position, 1); g.input.rumble({ strong: 0.3, weak: 0.3, seconds: 0.12 }); g.log('bag down', far.toFixed(0), 'm from the cross');
+    yield 0.35; const eye = home.route.at(m.mark - 9, 12).point; g.cam.cut(() => g.cam.tripod([eye.x, eye.y + 1.5, eye.z], { position: bag.position }));
+    const late = g.time + 8; yield () => bag.position.y < g.world.ground(bag.position.x, bag.position.z).y + 0.55 || g.time > late; body.v?.multiplyScalar(0.3);
+    const far = Math.hypot(bag.position.x - to.x, bag.position.z - to.z); g.fx.burst('dust', bag.position.clone(), { size: 2.2, surface: 'snow' }); g.sound.contact('drop', 'cloth', bag.position, 1); g.cam.shake(far < 25 ? 0.4 : 0.1); g.log('bag down', far.toFixed(0), 'm from the cross'); m.far = Math.max(m.far, 60 - far); m.falling--;
   });
 }
 
 /** A landing that counts by itself: metres of the way that are behind her, all of them once she touches the strip. Over when she comes down anywhere else, or flies past. */
-function land(s: { plane: Aircraft; stops: readonly any[] }, m: { by(strip: any): { along: number; side: number; up: number; away: number }; far: number }, i: number, all: number): { score: number; lost: boolean } | number {
+function land(s: { plane: Aircraft; stops: readonly Strip[] }, m: { by(strip: Strip): { along: number; side: number; up: number; away: number }; far: number }, i: number, all: number): { score: number; lost: boolean } | number {
   const p = s.plane, strip = s.stops[i], at = m.by(strip); if (!m.far) m.far = Math.max(1, at.away);
   if (p.onGround && !p.wrecked && at.away < 3) return all; const score = Math.max(0, Math.min(all - 1, Math.round(all * (1 - at.away / m.far))));
   return { score, lost: p.wrecked || p.onGround || at.along > strip.length };
@@ -475,28 +476,28 @@ export default game({
       kind: 'moment', seconds: 15, verb: 'land', goal: 'The engine has quit. Glide her onto the beach strip', label: 'metres', target: 300, args: { leg: '0' },
       set(g, { s, m }) { const n = num(g), p = s.plane; p.lands = false; g.sky.wind.speed = n('wind', 1.5); m.way = g.rng.pick([-1, 1]); m.put(s.stops[0], n('from', -300), n('side', 45) * m.way, n('up', 48), n('off', 0) * m.way, 39); p.engine.on = false; p.controls.throttle = 0; p.flaps = 1; g.cam.mount(p, 'tail'); g.ui.tell('{stick.left} {stick.right} over to the strip, then level', { seconds: 6 }); },
       watch: (_g, { s, m }) => land(s, m, 0, 300),
-      autopilot(_g, { s, m }, pad) { const at = m.by(s.stops[0]); work(pad, s.plane, ontoLine(s.plane, s.stops[0], at), down(s.plane, at)); },
+      autopilot(_g, { s, m }, pad) { const at = m.by(s.stops[0]); work(pad, s.plane, ontoLine(s.plane, s.stops[0].route.at(0).heading, at.side), down(s.plane, at)); },
     },
     crosswind: {
       kind: 'moment', seconds: 15, verb: 'land', goal: 'Wind from the side. Keep her over the snow and set her down', label: 'metres', target: 300, args: { leg: '3' },
       set(g, { s, m }) {
         const n = num(g), p = s.plane, strip = s.stops[3]; p.lands = false; strip.lit = true; m.way = g.rng.pick([-1, 1]);
-        g.sky.wind.heading = (strip.route.at(0).heading + 90 * m.way + 360) % 360; g.sky.wind.speed = n('wind', 6.5); m.put(strip, n('from', -210), n('side', 0) * m.way, n('up', 24), 0, 34); p.controls.throttle = n('gas', 0.4); p.flaps = 2;
+        g.sky.wind.heading = (strip.route.at(0).heading + 90 * m.way + 360) % 360; g.sky.wind.speed = n('wind', 6.5); m.put(strip, n('from', -210), n('side', 0) * m.way, n('up', 24), 0, 34); p.controls.throttle = n('gas', 0.4); p.flaps = 2; g.cam.mount(p, WHEEL, AHEAD);
         g.run(function* () { yield 1.2; g.log('gust'); g.cam.shake(0.5); g.sound.play('mic_wind', { gain: 1.6 }).stop(3); for (let k = 0; k < 1; k += 1 / 45) { g.sky.wind.speed = n('wind', 6.5) + n('gust', 4) * k; yield 0; } });
         g.ui.tell('Steer against it. Over the strip: {throttle-}', { seconds: 6 });
       },
       watch: (_g, { s, m }) => land(s, m, 3, 300),
-      autopilot(_g, { s, m }, pad) { const at = m.by(s.stops[3]); pad.set('throttle', s.plane.controls.throttle > 0.02 ? -1 : 0); work(pad, s.plane, ontoLine(s.plane, s.stops[3], at), down(s.plane, at)); },
+      autopilot(_g, { s, m }, pad) { const at = m.by(s.stops[3]); pad.set('throttle', s.plane.controls.throttle > 0.02 ? -1 : 0); work(pad, s.plane, ontoLine(s.plane, s.stops[3].route.at(0).heading, at.side), down(s.plane, at)); },
     },
     'two-bends': {
       kind: 'moment', seconds: 15, verb: 'fly', goal: 'Low over the river. Stay with it round both bends', label: 'metres', target: 600, args: { leg: '1' },
-      set(g, { s, m }) { const n = num(g), p = s.plane; p.lands = false; const [x, z] = RIVER[1]; p.place([x, n('high', 352), z], n('head', 139), n('speed', 50)); p.controls.throttle = n('gas', 0.6); g.cam.mount(p, 'gear'); m.far0 = along(x, z).along; m.far = 0; g.ui.tell('{stick.left} {stick.right} along the river', { seconds: 5 }); },
+      set(g, { s, m }) { const n = num(g), p = s.plane; p.lands = false; const [x, z] = RIVER[1]; p.place([x, n('high', 352), z], n('head', 139), n('speed', 50)); p.controls.throttle = n('gas', 0.6); g.cam.mount(p, WHEEL, AHEAD); m.far0 = along(x, z).along; m.far = 0; g.ui.tell('{stick.left} {stick.right} along the river', { seconds: 5 }); },
       watch(g, { s, m }) { const n = num(g), r = along(s.plane.position.x, s.plane.position.z); m.far = Math.max(m.far, r.along - m.far0); m.since = Math.abs(r.side) > n('wide', 60) ? m.since + 1 / 60 : 0; return { score: Math.round(m.far), lost: s.plane.wrecked || s.plane.onGround || m.since > 0.7 }; },
       autopilot(_g, { s }, pad) { const p = s.plane, r = along(p.position.x, p.position.z), to = pointOf(r.along + 110); work(pad, p, turnTo(p, Math.atan2(to[0] - p.position.x, p.position.z - to[1]) / RAD), (350 - p.position.y) * 0.3); },
     },
     'off-the-ledge': {
       kind: 'moment', seconds: 15, verb: 'climb', goal: 'The ledge is short. Get her off it and over the trees', label: 'metres', target: 40, args: { leg: '3' },
-      set(g, { s, m }) { const n = num(g), p = s.plane, strip = s.stops[2]; g.sky.time = '18:05'; g.sky.change('broken', 0); g.cam.exposure = 0; p.load = n('load', 200); m.put(strip, n('from', 110), 0, 0, 0, n('speed', 13)); p.controls.throttle = 0; g.ui.tell('Full {throttle+}, then pull {stick.back}', { seconds: 6 }); },
+      set(g, { s, m }) { const n = num(g), p = s.plane, strip = s.stops[2]; g.sky.time = '18:05'; g.sky.change('broken', 0); g.cam.exposure = 0; p.load = n('load', 200); m.put(strip, n('from', 110), 0, 0, 0, n('speed', 13)); p.controls.throttle = 0; g.sky.wind.speed = 1.5; const eye = strip.route.at(n('ex', 185), n('ey', -11)).point; g.cam.tripod([eye.x, eye.y + 1.3, eye.z], p); g.ui.tell('Full {throttle+}, then pull {stick.back}', { seconds: 6 }); },
       watch: (_g, { s, m }) => { const at = m.by(s.stops[2]); m.far = Math.max(m.far, at.along > s.stops[2].length + 40 ? at.up : 0); return { score: Math.max(0, Math.round(m.far)), lost: s.plane.wrecked }; },
       autopilot(_g, { s }, pad) { const p = s.plane; pad.set('throttle', 1); pad.vector('stick', 0, p.speed > 27 ? 0.8 : 0); },
     },
@@ -518,28 +519,30 @@ export default game({
     },
     'touch-and-go': {
       kind: 'moment', seconds: 14, verb: 'jump', goal: 'Touch the snow with the wheels, then climb away again', label: 'metres', target: 20, args: { leg: '3' },
-      set(g, { s, m }) { const n = num(g), p = s.plane, strip = s.stops[3]; p.lands = false; g.sky.time = '18:30'; g.cam.exposure = 0; m.put(strip, 30, -3, n('up', 9), 0, n('speed', 37)); p.controls.throttle = n('gas', 0.45); p.flaps = 1; g.cam.mount(p, 'gear'); m.far = 0; g.ui.tell('{stick.forward} down onto the snow, then full {throttle+} and {stick.back}', { seconds: 7 }); },
+      set(g, { s, m }) { const n = num(g), p = s.plane, strip = s.stops[3]; p.lands = false; g.sky.time = '18:30'; g.cam.exposure = 0; g.sky.wind.speed = 1.5; m.put(strip, 30, -3, n('up', 9), 0, n('speed', 37)); p.controls.throttle = n('gas', 0.45); p.flaps = 1; g.cam.mount(p, WHEEL, AHEAD); m.far = 0; g.ui.tell('{stick.forward} down onto the snow, then full {throttle+} and {stick.back}', { seconds: 7 }); },
       watch: (_g, { s, m }) => { const p = s.plane; if (p.onGround) m.seen = 1; if (m.seen) m.far = Math.max(m.far, p.height); return { score: m.seen ? Math.min(20, 1 + Math.floor(m.far * 0.96)) : 0, lost: p.wrecked }; },
       autopilot(_g, { s, m }, pad) { const p = s.plane; if (!m.seen) { pad.vector('stick', 0, p.height > 3 ? -0.5 : -0.2); pad.set('throttle', p.height < 8 ? -1 : 0); } else { pad.set('throttle', 1); pad.vector('stick', 0, p.airspeed > 29 ? 0.8 : 0); } },
     },
     'mail-drop': {
-      kind: 'moment', seconds: 14, verb: 'throw', goal: 'Drop a mail bag by the orange cross. You have three', label: 'points', target: 35, args: { leg: '3' },
+      kind: 'moment', seconds: 13, verb: 'throw', goal: 'Drop the mail on the orange cross. You have one bag', label: 'points', target: 40, args: { leg: '0' },
       set(g, { s, m }) {
-        const n = num(g), p = s.plane, strip = s.stops[3], { point, heading } = strip.route.at(m.mark); p.lands = false; g.sky.time = '17:20'; g.sky.change('broken', 0); g.cam.exposure = 0; m.way = g.rng.pick([-1, 1]); m.put(strip, n('from', -60), n('side', 20) * m.way, n('up', 30), 0, n('speed', 39)); p.controls.throttle = n('gas', 0.45); m.bags = 3; m.far = 0;
-        const cloth = new THREE.MeshStandardMaterial({ color: '#d4501c', roughness: 0.95 }); for (const turn of [45, -45]) { const strip = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.05, 9), cloth); g.world.add(strip, { at: [point.x, point.y + 0.09, point.z], facing: heading + turn, solid: false }); }
-        g.cam.mount(p, [n('cx', 0), -0.8, n('cz', 0.3)], { look: [0, n('down', -52)], fov: n('fov', 74) }); g.ui.tell('{drop} drops a bag. It flies on with you: let go early', { seconds: 6 });
+        // The noon sun stands right behind her and as high as a bag falls: where her shadow is, there it comes down.
+        const n = num(g), p = s.plane, home = s.land.strips[0], { point, heading } = home.route.at(m.mark = 600); p.lands = false; g.sky.time = '12:03'; g.sky.change('clear', 0); g.cam.exposure = 0.2; g.sky.wind.speed = 1; m.way = g.rng.pick([-1, 1]);
+        m.put(home, m.mark + n('from', 330), n('side', 16) * m.way, n('up', 30), 180, n('speed', 40)); p.controls.throttle = n('gas', 0.48); m.bags = 1; m.far = 0;
+        const cloth = new THREE.MeshStandardMaterial({ color: '#d4501c', roughness: 0.95 }); for (const turn of [45, -45]) g.world.add(new THREE.Mesh(new THREE.BoxGeometry(2, 0.05, 11), cloth), { at: [point.x, point.y + 0.09, point.z], facing: heading + turn, solid: false });
+        g.cam.mount(p, WHEEL, { look: [1, n('down', -12)] }); g.ui.tell('Let go when your shadow touches the cross: {drop}', { seconds: 7 });
       },
-      watch: (_g, { m }) => ({ score: Math.max(0, Math.round(m.far)), lost: m.bags === 0 && m.falling === 0 }),
+      watch: (_g, { m }) => ({ score: Math.max(0, Math.round(m.far)), lost: m.bags === 0 && m.falling === 0 && m.far < 40 }),
       autopilot(_g, { s, m }, pad) {
-        const p = s.plane, strip = s.stops[3], at = m.by(strip), a = strip.route.at(0).heading * RAD, v = p.velocity.x * Math.sin(a) - p.velocity.z * Math.cos(a), h = Math.max(1, p.position.y - strip.route.at(m.mark).point.y - 1), t = (p.verticalSpeed + Math.sqrt(p.verticalSpeed ** 2 + 2 * 9.81 * h)) / 9.81;
-        work(pad, p, ontoLine(p, strip, at, 25), (30 - at.up) * 0.2); if (m.bags === 3 && at.along + v * t * 0.97 > m.mark - 2) pad.press('drop'); else if (m.bags < 3 && m.falling === 0 && at.along < m.mark - 60) pad.press('drop');
+        const p = s.plane, home = s.land.strips[0], at = m.by(home), h = Math.max(1, p.position.y - 0.9 - home.route.at(m.mark).point.y), t = (p.verticalSpeed + Math.sqrt(p.verticalSpeed ** 2 + 2 * 9.81 * h)) / 9.81;
+        work(pad, p, ontoLine(p, home.route.at(0).heading + 180, -at.side, 25), (30 - at.up) * 0.2); if (m.bags && at.along - p.speed * t < m.mark + 2) pad.press('drop');
       },
     },
     'beside-roy': {
       kind: 'moment', seconds: 13, verb: 'stop', goal: 'Roll up to Roy and stop with the window beside him', label: 'metres', target: 110, args: { leg: '2' },
       set(g, { s, m }) {
         const n = num(g), p = s.plane, strip = s.stops[2]; g.sky.time = '17:50'; m.mark = n('mark', 250); m.put(strip, m.mark - n('from', 118), 0, 0, 0, n('speed', 17)); p.controls.throttle = n('gas', 0.3); const { point, heading } = strip.route.at(m.mark, -4.2), f = FOLK[2];
-        const roy = g.people.add(f.id, { at: [point.x, point.z], facing: heading + 160, name: f.name, voice: f.voice }); roy.act('wave_long', { loop: true }); g.ui.tell('{throttle-} rolls out and brakes, {throttle+} rolls on', { seconds: 6 });
+        const roy = g.people.add(f.id, { at: [point.x, point.z], facing: heading + 160, name: f.name, voice: f.voice }); roy.act('wave_long', { loop: true }); g.sky.wind.speed = 1.5; const eye = strip.route.at(m.mark + n('ex', 5), n('ey', -7.4)).point; g.cam.tripod([eye.x, eye.y + 1.65, eye.z], p); g.ui.tell('{throttle-} rolls out and brakes, {throttle+} rolls on', { seconds: 6 });
       },
       watch: (_g, { s, m }) => { const p = s.plane, d = m.by(s.stops[2]).along - m.mark; m.far = Math.max(m.far, 118 - Math.abs(d)); return { score: p.speed < 0.7 && Math.abs(d) < 8 ? 110 : Math.max(0, Math.min(109, Math.round(m.far))), lost: p.wrecked || d > 30 }; },
       autopilot(_g, { s, m }, pad) { const p = s.plane, d = m.mark - m.by(s.stops[2]).along, need = p.speed ** 2 / (2 * Math.max(0.3, d)); pad.set('throttle', need > 2.2 ? -1 : p.speed < Math.min(8, d * 0.8) ? 1 : p.controls.throttle > 0.12 && need > 1.2 ? -1 : 0); pad.set('airbrake', need > 3.2 || d < 1.5); },
