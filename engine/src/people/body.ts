@@ -39,7 +39,7 @@ export const ARMS = mask((n) => (/Shoulder|Arm|Hand|Thumb|Index|Middle|Ring|Litt
 export const HEAD = mask((n) => (/neck|head|jaw|Eye/.test(n) ? 1 : 0));
 export const WHOLE = mask(() => 1);
 
-export interface Layer { clip: Clip; t: number; w: number; to: number; fade: number; speed: number; loop: boolean; mask: Float32Array | null; /** Keeps the last pose when it is over. */ hold: boolean; done: boolean; from: number; until: number }
+export interface Layer { /** Counts the movements this body has begun. */ id: number; clip: Clip; t: number; w: number; to: number; fade: number; speed: number; loop: boolean; mask: Float32Array | null; /** Keeps the last pose when it is over. */ hold: boolean; done: boolean; from: number; until: number }
 /** Something in the hands, and how it is carried. */
 export interface Held { object: Object3D; kind: string; hand: 'left' | 'right'; grip: Matrix4; grip2: Matrix4 | null }
 export interface GroundPoint { y: number; nx: number; ny: number; nz: number }
@@ -260,8 +260,9 @@ export class Body {
   }
 
   // ---------------------------------------------------------------------------------------------- layers
+  private begun = 0;
   play(list: 'base' | 'upper', clip: Clip, o: { fade?: number; loop?: boolean; speed?: number; from?: number; until?: number; mask?: Float32Array; weight?: number; hold?: boolean; keep?: boolean } = {}): Layer {
-    const l: Layer = { clip, t: o.from ?? 0, from: o.from ?? 0, until: o.until ?? clip.seconds, w: 0, to: o.weight ?? 1, fade: o.fade ?? 0.3, speed: o.speed ?? 1, loop: o.loop ?? clip.loop, mask: o.mask ?? (list === 'upper' ? UPPER : null), hold: !!o.hold, done: false }, all = list === 'base' ? this.base : this.uppers;
+    const l: Layer = { id: ++this.begun, clip, t: o.from ?? 0, from: o.from ?? 0, until: o.until ?? clip.seconds, w: 0, to: o.weight ?? 1, fade: o.fade ?? 0.3, speed: o.speed ?? 1, loop: o.loop ?? clip.loop, mask: o.mask ?? (list === 'upper' ? UPPER : null), hold: !!o.hold, done: false }, all = list === 'base' ? this.base : this.uppers;
     if (!o.keep) for (const x of all) { x.to = 0; x.fade = l.fade; }
     if (list === 'base' && !all.length) l.w = l.to;
     all.push(l);

@@ -1,6 +1,7 @@
 import type { GameSpec } from './contract.ts';
 import type { AssetSource, LibraryItem } from './core/assets.ts';
 import { type Scene, Session } from './core/session.ts';
+import { waysOf } from './core/together.ts';
 import { playRound } from './hub/play.ts';
 import type { HubClient, RoundInfo } from './hub/round.ts';
 import { NoWebGpu } from './render/device.ts';
@@ -9,7 +10,7 @@ declare const gcPack: undefined | { names: string[]; bytes(n: string, keep?: boo
 
 /** The page behind every game: finds its assets, opens the session, and hands the tools a way in. */
 export async function boot(spec: GameSpec<any>): Promise<void> {
-  const tools = (globalThis as any).__gecamTools as undefined | { library: string; preload: string[]; quality?: 'high' | 'low'; args?: Record<string, string>; /** As a player's window shows it: the picture runs on to its very edge. */ whole?: boolean };
+  const tools = (globalThis as any).__gecamTools as undefined | { library: string; preload: string[]; quality?: 'high' | 'low'; args?: Record<string, string>; together?: string; keys?: boolean; /** As a player's window shows it: the picture runs on to its very edge. */ whole?: boolean };
   const stage = document.createElement('div'), canvas = document.createElement('canvas');
   stage.id = 'stage'; canvas.id = 'picture'; canvas.width = innerWidth; canvas.height = innerHeight;
   stage.append(canvas); document.body.append(stage);
@@ -63,13 +64,18 @@ function hook(s: Session): void {
     return btoa(t);
   };
   s.engine.gpu.profile = true;
-  s.replays = false; s.asPlayer = true; s.args = (globalThis as any).__gecamTools?.args ?? {};
+  const { args = {}, together = null, keys = false } = (globalThis as any).__gecamTools ?? {};
+  s.replays = false; s.asPlayer = true; s.args = args;
   let tail = 60; const spent = { step: 0, draw: 0 };
   /** What the packer tells 52in1: which buttons the game reads, whether somebody else films the player, whether he drives, what it does with a DualSense. */
   const about = () => { const i = s.input as any, p = (s.run as any).made?.get('player'); return { standing: s.run.stands, asked: [...i.asked, ...(p?.usables?.length ? ['interact'] : [])].filter((a: string) => !/^ui[A-Z]/.test(a)), filmed: !!p?.filmed, rides: !!p?.vehicle, extras: [...(i.extras ?? [])] }; };
   (globalThis as any).gecam = {
     session: s,
-    load: () => s.load(),
+    // Several play: the autopilot for each of them, or for all but the first, who has the real keys.
+    load: async () => { await s.load(); s.sit(together, { plan: keys ? [{ input: s.input }, ...Array.from({ length: 7 }, () => ({ auto: true }))] : [] }); },
+    /** The ways to play together in which more people and things are in the world than alone, and one of them for the next runs. */
+    ways: () => waysOf(s.spec.together).filter((w) => w.how !== null).map((w) => w.key),
+    sit: (way: string | null) => s.sit(way),
     // No seed arrives as null from outside: it must mean the same run in every tool.
     begin: (demo: boolean, seed?: number | null, title = false, scene: Scene | null = null) => { tail = 60; s.asPlayer = !title; s.saved.clear(); s.scene = scene; return s.begin(demo, seed ?? undefined); },
     /** From one of the checkpoints a run came by, as `status` named them with that run's seed. The run that starts there has a list of its own. */
@@ -83,8 +89,8 @@ function hook(s: Session): void {
       for (let left = all, still = 0, i = 1; left > 0; i++) {
         if (s.run.over) { if (tail === 0) break; left = Math.min(left, tail); tail = 0; } // a second of aftermath, then the run is done
         const was = s.run.time, began = performance.now(); s.step(); spent.step += (performance.now() - began - spent.step) * 0.02; const goes = s.run.time > was, seen = left <= view;
-        if (goes) { left--; still = 0; if (left === view - 1 && all > view) s.engine.view.electronics.reset(); } else if (++still > (seen ? 45 : 10800)) break;
-        if (left < view && s.engine.due) { const at = performance.now(), drawn = s.engine.draw(); spent.draw += (performance.now() - at - spent.draw) * 0.05; await drawn; const e = s.engine as any, debt = e.pictureDebt; for (let k = 0; k < 8 && s.engine.view.settling; k++) await s.engine.draw(); e.pictureDebt = debt; } else if (s.engine.due) (s.engine as any).pictureDebt -= 1;
+        if (goes) { left--; still = 0; if (left === view - 1 && all > view) for (const p of s.engine.panes) p.view.electronics.reset(); } else if (++still > (seen ? 45 : 10800)) break;
+        if (left < view && s.engine.due) { const at = performance.now(), drawn = s.engine.draw(); spent.draw += (performance.now() - at - spent.draw) * 0.05; await drawn; const e = s.engine as any, debt = e.pictureDebt; for (let k = 0; k < 8 && s.engine.settling; k++) await s.engine.draw(); e.pictureDebt = debt; } else if (s.engine.due) (s.engine as any).pictureDebt -= 1;
         if (i % 240 === 0) await new Promise((r) => setTimeout(r));
       }
       return this.status();

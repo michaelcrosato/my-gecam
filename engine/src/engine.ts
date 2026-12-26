@@ -15,11 +15,12 @@ import { Sky } from './light/sky.ts';
 import { BlobStore } from './render/blobs.ts';
 import { openDevice, openRenderer } from './render/device.ts';
 import { MaterialTable } from './render/materials.ts';
+import { divided, type Looks, type Pane, partOf, pixelsIn, turnOf } from './render/panes.ts';
 import { SceneSync } from './render/sync.ts';
 import { type Lit, View } from './render/view.ts';
 
-/** A part of the engine or of a game. `step` runs 60 times per game second, `frame` once per picture, `end` when the run is over. */
-export interface System {
+/** A part of the engine or of a game. `step` runs 60 times per game second, `frame` once per picture, `end` when the run is over; the rest is for divided screens (render/panes.ts). */
+export interface System extends Looks {
   step?(dt: number): void;
   frame?(dt: number): void;
   end?(): void;
@@ -27,6 +28,18 @@ export interface System {
 
 /** Where a view's camera is right now. Whoever holds the camera keeps this up to date. */
 export interface Eye { position: Vector3; quaternion: Quaternion }
+
+/** The engine as one of several players has it: a view and an eye of his own, and everything else, clock and world and card, as it is. */
+export function engineWith(e: Engine, view: unknown, o: { eye?: Eye; canvas?: HTMLCanvasElement } = {}): Engine {
+  const me = {}, all = holds.get(e) ?? holds.set(e, new Map()).get(e)!; let mine: Engine['still'] = null;
+  return Object.create(e, {
+    view: { value: view, writable: true }, eye: { value: o.eye ?? { position: new Vector3(0, 1.6, 0), quaternion: new Quaternion() } }, canvas: { value: o.canvas ?? e.canvas }, use: { value: (name: string, system: System, order?: number) => e.use(name, system, order) },
+    // Everybody may hold a sheet of paper in front of his lens: the world goes on when the last one has put his away.
+    still: { get: () => mine, set: (fn: Engine['still']) => { mine = fn; if (fn) all.set(me, fn); else all.delete(me); e.still = all.size ? (dt) => { for (const f of [...all.values()]) f(dt); } : null; } },
+  }) as Engine;
+}
+/** Who holds the world still, for each engine. */
+const holds = new WeakMap<Engine, Map<object, (dt: number) => void>>();
 
 /** What a machine that cannot keep up works with, and what is enough for a picture that is small on the screen. That one may grow again, so it knows the world as well as a large one does. */
 const SMALL: Lit = { size: [480, 324], quality: { ...LIGHT_QUALITY.low, cacheCells: LIGHT_QUALITY.high.cacheCells } };
@@ -70,6 +83,18 @@ export class Engine {
   faces: Hides = 'blocks';
   view!: View;
   readonly eye: Eye = { position: new Vector3(0, 1.6, 0), quaternion: new Quaternion() };
+  /** The pictures the screen is divided into; mostly one, that of `view` and `eye`, and it fills it. */
+  readonly panes: Pane[] = [];
+  /** Those there were at most. They wait here for the next run that needs them, and go when one begins that does not. */
+  private readonly spare: { view: View; free(): void }[] = [];
+  /** 2: every pane gets every other picture, for a card that has not the time to take them all sixty times a second. */
+  turns = 1;
+  /** That has been found out, in this run or in one before. */
+  slow = false;
+  private taken = 0;
+  /** What each pane showed before its camera cut to somewhere else, for as long as that one gets used to the light. */
+  private readonly before = new Map<View, { texture: GPUTexture; on: boolean; anew(fn: () => void): void }>();
+  private window: Window;
   /** Extra cameras: insets, monitors. Drawn after the main one, each as often as `every` says. */
   readonly extra: { view: View; eye: Eye; every: number; on: boolean }[] = [];
   /** Seconds and steps since the run began. */
@@ -112,24 +137,47 @@ export class Engine {
     this.sky = new Sky(this.gpu);
     const software = /swiftshader|llvmpipe|basic render/i.test(`${(device as any).adapterInfo?.architecture} ${(device as any).adapterInfo?.description}`), phone = /Android|Mobile/i.test(navigator.userAgent);
     this.low = this.sky.small = software || phone || o.quality === 'low';
-    const { aspect, open, high }: Window = o.window ?? { aspect: 4 / 3, open: false }, [w, h] = software ? [200, 136] : this.low ? SMALL.size : [800, 540];
-    this.view = new View(renderer, this.gpu, o.model, w, h, LIGHT_QUALITY[this.low ? 'low' : 'high'], this.format, { shape: shapeOf(aspect), high, least: this.low ? undefined : SMALL }); this.view.recorder.open = open;
+    const { aspect, open, high }: Window = (this.window = o.window ?? { aspect: 4 / 3, open: false }), [w, h] = software ? [200, 136] : this.low ? SMALL.size : [800, 540];
+    this.view = new View(renderer, this.gpu, o.model, w, h, LIGHT_QUALITY[this.low ? 'low' : 'high'], this.format, { shape: shapeOf(aspect), high, least: this.low ? undefined : SMALL }); this.view.recorder.open = open; this.best = [w, h];
+    this.panes.push({ view: this.view, eye: this.eye, at: [0, 0, 1, 1], peg: null });
   }
   /** For machines that cannot keep up: a smaller picture and fewer rays from now on, in the middle of a run as well. */
-  lighten(): void { if (this.low) return; this.low = true; this.view.lighten(); }
+  lighten(): void { if (this.low) return; this.low = true; for (const { view } of [{ view: this.view }, ...this.spare]) view.lighten(); }
+  private readonly best: readonly [number, number];
 
-  private next: { shape: Shape; open: boolean; width: number; height: number; high?: number } | null = null;
+  /**
+   * Divides the screen among `n` pictures for the run that begins now, each with a camera of its own; the first is the one there has always been. In a page each gets a place of its own for what is
+   * written over it. Called between two runs: making a camera takes a tenth of a second.
+   */
+  divide(n: number): readonly Pane[] {
+    const { panes, spare, canvas } = this, stage = canvas.parentElement; for (const p of panes) p.peg?.closest('.part')?.remove(); panes.length = 0; this.before.clear(); this.turns = n > 2 || this.slow ? 2 : 1; this.taken = 0;
+    const parts = divided(n, this.window.aspect), { open, high, aspect } = this.window;
+    parts.forEach((at, i) => {
+      const want = partOf(at, parts.length, aspect, high); let peg: HTMLElement | null = null;
+      if (stage && n > 1) { const part = document.createElement('div'), pane = document.createElement('div'); part.className = 'part'; pane.className = 'pane'; pane.append((peg = document.createElement('i'))); part.append(pane); stage.append(part); }
+      if (i > spare.length) { const { value, free } = this.gpu.owned(() => new View(this.renderer, this.gpu, this.view.model, ...this.best, LIGHT_QUALITY[this.low ? 'low' : 'high'], this.format, { shape: want.shape, high: want.high, least: this.low ? undefined : SMALL })); spare.push({ view: value, free: () => { free(); value.gbuffer.dispose(); } }); }
+      const view = i ? spare[i - 1]!.view : this.view; if (view.model !== this.view.model) view.setModel(this.view.model); view.recorder.open = open; view.resize(want.shape, want.high); if (i) view.cut();
+      panes.push({ view, eye: i ? { position: new Vector3(0, 1.6, 0), quaternion: new Quaternion() } : this.eye, at, peg });
+    });
+    this.lay(); return panes;
+  }
+  /** Puts the places in the page where the pictures are: on all of it, or on as much of it as the screens leave to the picture (ui/hud.ts). */
+  private lay(): void { for (const { at: [x, y, w, h], peg } of this.panes) if (peg) Object.assign(peg.closest<HTMLElement>('.part')!.style, { left: `calc(var(--px,0px) + var(--pw,100%)*${x})`, top: `calc(var(--py,0px) + var(--ph,100%)*${y})`, width: `calc(var(--pw,100%)*${w})`, height: `calc(var(--ph,100%)*${h})` }); }
+  /** Does a camera still get used to the light of the place it has cut to? */
+  get settling(): boolean { return this.panes.some((p) => p.view.settling); }
+
+  private next: { window: Window; width: number; height: number } | null = null;
   /**
    * The window has another shape or size: `width` and `height` in pixels of the canvas. The next picture follows it, canvas and all in one go, so that nobody ever sees an empty one;
    * until then the page stretches the last one over it. The run goes on, and so do exposure, focus and the tape.
    */
-  fit(width: number, height: number, { aspect, open, high }: Window = { aspect: width / height, open: true, high: height }): void { this.next = { shape: shapeOf(aspect), open, width, height, high }; }
+  fit(width: number, height: number, window: Window = { aspect: width / height, open: true, high: height }): void { this.next = { window, width, height }; }
   /** For a game that rests while its window changes: takes pictures of the world as it stands, as many as light needs to come to rest. The game does not notice. */
   retake(): void { const debt = this.pictureDebt; for (let i = 0; i < 10; i++) void this.draw(); this.pictureDebt = debt; }
   private follow(): void {
-    const n = this.next, { canvas, view } = this; if (!n || view.settling) return; this.next = null; // right after a cut nothing is shown for some pictures: an emptied canvas would stay black
+    const n = this.next, { canvas, panes } = this; if (!n || this.settling) return; this.next = null; // right after a cut nothing is shown for some pictures: an emptied canvas would stay black
     if (canvas.width !== n.width || canvas.height !== n.height) { canvas.width = n.width; canvas.height = n.height; }
-    view.recorder.open = n.open; view.resize(n.shape, n.high);
+    const { open, high, aspect } = (this.window = n.window), parts = divided(panes.length, aspect); panes.forEach((p, i) => { p.at = parts[i]!; const { shape, high: h } = partOf(p.at, panes.length, aspect, high); p.view.recorder.open = open; p.view.resize(shape, h); }); if (panes.length > 1) this.lay();
   }
 
   /** Adds a system, or replaces the one with that name. Lower `order` runs earlier in each step; the engine's own parts use 0 to 10. */
@@ -163,18 +211,27 @@ export class Engine {
   draw(): Promise<void> {
     this.follow();
     this.pictureDebt = Math.min(this.pictureDebt - 1, 1);
-    const dt = 1 / this.view.model.rate, waits: Promise<void>[] = [], r = this.renderer as any, rand = this.dice.next;
+    const dt = 1 / this.view.model.rate, waits: Promise<void>[] = [], r = this.renderer as any, rand = this.dice.next, { panes } = this, many = panes.length > 1;
     for (const s of this.systems.values()) s.frame?.(dt);
     this.scene.updateMatrixWorld();
     this.sync.update(this.scene);
     this.blobs.update(this.sync.blobs);
     this.rays.commit();
-    this.lamps.update(this.scene, this.time, this.eye.position);
-    r.updateFrame?.(dt);
+    this.lamps.update(this.scene, this.time, many ? panes.map((p) => p.eye.position) : this.eye.position);
+    r.updateFrame?.(dt); if (!many && this.spare.length) { for (const s of this.spare) s.free(); this.spare.length = 0; }
     const world = { scene: this.scene, rays: this.rays, lamps: this.lamps, sky: this.sky, table: this.table, air: this.air, seeThrough: this.sync.seeThrough, heads: this.sync.heads, faces: this.faces, wet: this.wet, heat: this.heat };
-    waits.push(this.view.record(world, this.eye.position, this.eye.quaternion, dt, this.time, rand).settled);
+    if (!many) waits.push(this.view.record(world, this.eye.position, this.eye.quaternion, dt, this.time, rand).settled);
+    else {
+      this.keep(); const by = this.turns, n = this.taken++; let dimmed = false;
+      panes.forEach(({ view, eye }, i) => {
+        if (!turnOf(i, n, by) && !view.settling) return; const hidden: Object3D[] = [];
+        for (const s of this.systems.values()) { s.through?.(view, eye, dt * by); for (const o of s.unseen?.(view) ?? []) if (o?.visible) { o.visible = false; hidden.push(o); } }
+        const dim = hidden.some((o) => (o as unknown as { isLamp?: boolean }).isLamp); if (dim || dimmed) this.lamps.update(this.scene, this.time, panes.map((p) => p.eye.position)); dimmed = dim; // light that only one of the cameras sees
+        waits.push(view.record(world, eye.position, eye.quaternion, dt * by, this.time, rand).settled); for (const o of hidden) o.visible = true;
+      });
+    }
     for (const x of this.extra) if (x.on && this.view.index % x.every === 0) waits.push(x.view.record(world, x.eye.position, x.eye.quaternion, dt * x.every, this.time, rand).settled);
-    if (!this.view.settling) this.show();
+    if (many || !this.view.settling) this.show();
     return Promise.all(waits).then(() => undefined);
   }
 
@@ -188,13 +245,35 @@ export class Engine {
     const l = a.distanceTo(b); return l <= short + 0.1 || this.rays.clear(a, _to.copy(b).lerp(a, short / l));
   }
 
+  /** The shape of all that is seen: of the one picture, or of the screen that is divided. */
+  get shape(): Shape { return this.panes.length > 1 ? shapeOf(this.window.aspect) : this.view.shape; }
   /** Pixels in which the picture as it is recorded now can be shown without losing anything. */
-  get size(): [width: number, height: number] { const { aspect, lines } = this.view.shape; return [Math.round(lines * 1.5 * aspect), lines * 1.5]; }
+  get size(): [width: number, height: number] { const { aspect, lines } = this.shape; return [Math.round(lines * 1.5 * aspect), lines * 1.5]; }
+  /** A camera has cut: until it has got used to the light its pane goes on showing what it showed last. Alone nothing is shown anew for that moment, but the others go on. */
+  private keep(): void {
+    for (const { view } of this.panes) {
+      const b = this.before.get(view), p = view.recorder.picture; if (!view.settling) { if (b) b.on = false; continue; } if (b?.on) continue;
+      const k = b ?? { texture: null as unknown as GPUTexture, on: false, anew: this.gpu.renewable() }; if (k.texture?.width !== p.width || k.texture.height !== p.height) k.anew(() => { k.texture = this.gpu.texture('before the cut', p.width, p.height, 'rgba16float'); });
+      const enc = this.device.createCommandEncoder({ label: 'keep' }); enc.copyTextureToTexture({ texture: p }, { texture: k.texture }, [p.width, p.height]); this.device.queue.submit([enc.finish()]); k.on = true; this.before.set(view, k);
+    }
+  }
+  /** Draws all there is to see on a texture: one picture over all of it, or each in its part, and between them the thin line. */
+  private compose(enc: GPUCommandEncoder, target: GPUTexture, fade: number): void {
+    const { panes } = this; if (panes.length < 2) { this.view.recorder.show(enc, target, fade); return; }
+    panes.forEach(({ view, at }, i) => { const b = this.before.get(view); view.recorder.show(enc, target, fade, { at: pixelsIn(at, target.width, target.height), first: !i, picture: b?.on ? b.texture : undefined }); });
+  }
+  /** The picture for a saved clip: straight from the tape, or all of a divided screen on one. */
+  picture(): GPUTexture {
+    if (this.panes.length < 2) return this.view.recorder.picture; const { aspect, lines } = this.shape, w = 2 * Math.round((lines * aspect) / 2), T = this.tableau; this.renewTableau ??= this.gpu.renewable();
+    if (T?.width !== w || T.height !== lines) this.renewTableau(() => { this.tableau = this.gpu.texture('all panes', w, lines, 'rgba16float', { usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_SRC }); });
+    const enc = this.device.createCommandEncoder({ label: 'all panes' }); this.compose(enc, this.tableau!, 1); this.device.queue.submit([enc.finish()]); return this.tableau!;
+  }
+  private tableau: GPUTexture | null = null; private renewTableau: ((fn: () => void) => void) | null = null;
 
   /** Puts the latest picture on the canvas again, for example while paused. */
   show(): void {
     const enc = this.device.createCommandEncoder({ label: 'show' });
-    this.view.recorder.show(enc, this.context.getCurrentTexture(), this.fade);
+    this.compose(enc, this.context.getCurrentTexture(), this.fade);
     this.device.queue.submit([enc.finish()]);
   }
 
@@ -203,7 +282,7 @@ export class Engine {
     const d = this.device, row = Math.ceil((width * 4) / 256) * 256;
     const t = d.createTexture({ size: [width, height], format: this.format, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC });
     const b = d.createBuffer({ size: row * height, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ }), e = d.createCommandEncoder();
-    this.view.recorder.show(e, t, this.fade);
+    this.compose(e, t, this.fade);
     e.copyTextureToBuffer({ texture: t }, { buffer: b, bytesPerRow: row }, [width, height]);
     d.queue.submit([e.finish()]);
     await b.mapAsync(GPUMapMode.READ);
@@ -219,8 +298,8 @@ export class Engine {
     await this.gpu.ready();
     this.scene.updateMatrixWorld();
     this.sync.update(this.scene);
-    await this.view.gbuffer.compile(this.scene, this.view.camera);
-    for (let i = 0; i < 3; i++) await this.draw();
+    for (const p of this.panes) await p.view.gbuffer.compile(this.scene, p.view.camera);
+    for (let i = 0; i < 3; i++) await this.draw(); if (this.turns > 1) for (let i = 0; i < 3; i++) await this.draw();
     await this.device.queue.onSubmittedWorkDone();
     // three.js remembers every drawn object, and with it its whole world. Library things stay loaded, so nothing tells it to forget them:
     // done here, once the new world has taken over the shaders both share.
@@ -243,7 +322,7 @@ export class Engine {
     this.scene = quiet(new Scene());
     this.rays = new RayWorld(this.gpu); this.rays.keeps = !this.low;
     this.sync = new SceneSync(this.rays, this.table);
-    this.extra.length = 0;
+    this.extra.length = 0; if (this.panes.length > 1) this.divide(1);
     this.air = { ...CLEAR_AIR };
     this.sky.backdrop = null; this.sky.flash = 0; this.sky.drift[0] = this.sky.drift[1] = 0;
     this.wet = 0;

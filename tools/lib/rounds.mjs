@@ -42,7 +42,7 @@ const PICTURES = async () => {
   }
 }, AWAY = () => { for (const f of document.querySelectorAll('iframe')) f.contentDocument?.querySelectorAll('.hub-photo').forEach((o) => o.remove()); };
 /** What our own copies know that the harness does not ask. */
-const INSIDE = () => [...document.querySelectorAll('iframe')].map((f) => { const s = f.contentWindow?.__gecamSession, p = s?.round, r = p?.round; return r ? { id: (f.contentWindow.gcCopy ??= Math.random()), pictures: s.engine.view.index, at: performance.now(), steps: p.steps, ready: r.readied, clock: Math.max(-999, r.now) /* no number has infinity in JSON */, sent: r.stats.sent, refused: r.stats.refused, seed: s.run.seed, low: s.engine.low, phase: s.phase, stands: p.standing(), cpu: +s.cpuMs.toFixed(1) } : null; });
+const INSIDE = () => [...document.querySelectorAll('iframe')].map((f) => { const s = f.contentWindow?.__gecamSession, p = s?.round, r = p?.round; return r ? { id: (f.contentWindow.gcCopy ??= Math.random()), pictures: s.engine.view.index, at: performance.now(), steps: p.steps, ready: r.readied, clock: Math.max(-999, r.now) /* no number has infinity in JSON */, sent: r.stats.sent, refused: r.stats.refused, seed: s.run.seed, low: s.engine.low, phase: s.phase, stands: p.standing(), alone: s.run.players.length === 1 && s.run.play.where, cpu: +s.cpuMs.toFixed(1) } : null; });
 
 /** One round in the harness, to its end. */
 export async function playRound(browser, url, run, o = {}) {

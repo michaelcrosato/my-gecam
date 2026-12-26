@@ -1,8 +1,10 @@
 import { Vector3 } from 'three/webgpu';
 import type { Game, Place, Target } from '../contract.ts';
 import { choose, fail, options } from '../core/errors.ts';
+import { nearestEye, playersOf } from '../core/seats.ts';
 import type { People } from './index.ts';
-import { flat, type Hide, Lurker, RAD, toward, wrap } from './lurk.ts';
+import { flat, type Hide, type Looker, Lurker, RAD, toward, wrap } from './lurk.ts';
+import { standing } from './mind.ts';
 import type { Person } from './person.ts';
 
 export interface AppearOptions {
@@ -38,10 +40,12 @@ export class Appearance extends Lurker {
   private shy = 0; private runs = false;
   /** Has it been seen this time? And how long it is to stay away afterwards, if somebody has said so. */
   private met = false; private rest: number | null = null;
+  /** Among several players: for each time another one of them, whoever comes to its mind. */
+  private readonly any: boolean;
 
   constructor(p: Person, g: Game, people: People, o: AppearOptions) {
     const v = options('person.appear', o as any, { near: 'any?', from: 'positive?', to: 'positive?', seconds: ['positive', 6], every: ['positive', 30], at: 'array?', times: 'positive?' }), who = (v.near ?? (g as any).made?.get('player') ?? { position: g.engine.eye.position }) as any;
-    super(p, g, people, who); if (!(who.isObject3D || who.position)) fail('person.appear', '`near` is nobody', 'near: g.player, a person, a vehicle or an object.'); if (who === p) fail('person.appear', `${p.name} cannot appear to himself`, 'near: g.player.');
+    super(p, g, people, who); this.any = v.near === undefined && playersOf(g).length > 1; if (!(who.isObject3D || who.position)) fail('person.appear', '`near` is nobody', 'near: g.player, a person, a vehicle or an object.'); if (who === p) fail('person.appear', `${p.name} cannot appear to himself`, 'near: g.player.');
     const from = v.from ?? (v.at ? 0 : Math.min(14, (v.to ?? 30) * 0.5)), to = v.to ?? (v.at ? 1e9 : Math.max(30, from * 1.6)); if (from >= to) fail('person.appear', `it is to be at least ${from} m away and at most ${to} m`, 'leave room between them: from: 14, to: 30.');
     this.o = { from, to, seconds: v.seconds, every: v.every, times: v.times ?? Infinity }; this.spots = v.at ? v.at.map((q: any) => (q?.at?.isVector3 ? this.window(q.at, q.facing) : { at: g.world.point(q), facing: null, stands: [] })) : null; if (this.spots && !this.spots.length) fail('person.appear', 'the list of places is empty', 'at: house.windows, or [house.spots.landing, [4, 2.8, -6]]; without `at` it finds places by itself.');
     this.left = this.rest = v.every * p.rng.range(0.25, 0.4); if (g.time - p.born < 0.1) { this.vanish(); this.rest = null; } else this.state = 'goes'; // whoever has only just been made is not there yet; somebody who stands there goes away first
@@ -62,9 +66,11 @@ export class Appearance extends Lurker {
   heard(): void {} hurt(): void { if (!this.done && this.p.alive && !this.hidden) { this.state = 'goes'; this.trip = null; } }
   protected override sighted(): void {}
   protected override frighten(): void {}
-  /** Not he sees it, but the picture. */
-  protected override lens(out: Vector3): Vector3 { return out.copy(this.g.engine.eye.position); }
-  protected override framed(q: Vector3, e: Vector3, any = false): boolean { const cam = this.g.cam as any, ask = any ? 'maySee' : 'inFrame'; return (typeof cam?.[ask] === 'function' ? !!cam[ask](q, { seen: false }) : true) && this.through(e, q); }
+  /** Not he sees it, but the picture: his own, where each has one. */
+  private get his(): Looker { const all = this.lookers; return all.find((l) => l.who && l.who === this.player) ?? all[0]!; }
+  protected override get lookers(): readonly Looker[] { return this.everyLens; }
+  protected override lens(out: Vector3): Vector3 { return out.copy(this.his.eye); }
+  protected override framed(q: Vector3, l: Looker, any = false): boolean { const cam = l.cam as any, ask = any ? 'maySee' : 'inFrame'; return (typeof cam?.[ask] === 'function' ? !!cam[ask](q, { seen: false }) : true) && this.through(l.eye, q); }
   /**
    * Curtains are drawn but not solid, so they are looked at with the eyes of the ray tracer. Once, when the places are named: what hangs there keeps still, and the trees it
    * asks are those of the last picture, so whoever asked again during the game would have a filmed run go another way than one that nobody films.
@@ -83,14 +89,14 @@ export class Appearance extends Lurker {
     return { at: q, facing, net, stands };
   }
   /** Which way the lens looks, degrees, half of what it takes in, and half of what the widest window shows. */
-  private view(): [number, number, number] { const q = (this.g.engine.eye as any).quaternion, f = q ? dir.set(0, 0, -1).applyQuaternion(q) : null; return [f ? Math.atan2(f.x, -f.z) / RAD : ((this.who as any).heading ?? 0), ((this.g.cam as any)?.fov ?? 48) / 2, Math.atan((this.g.cam as any)?.most?.x ?? 0.8) / RAD]; }
-  /** Metres to him, or to the lens, whichever is nearer. */
-  private get gap(): number { return Math.min(this.far, flat(this.p.position, this.g.engine.eye.position)); }
+  private view(): [number, number, number] { const cam = this.his.cam, q = cam?.quaternion ?? (this.g.engine.eye as any).quaternion, f = q ? dir.set(0, 0, -1).applyQuaternion(q) : null; return [f ? Math.atan2(f.x, -f.z) / RAD : ((this.who as any).heading ?? 0), (cam?.fov ?? 48) / 2, Math.atan((cam as any)?.most?.x ?? 0.8) / RAD]; }
+  /** Metres to him, or to a lens, whichever is nearest. */
+  private get gap(): number { let far = this.far; for (const l of this.lookers) far = Math.min(far, flat(this.p.position, l.eye)); if (this.any) for (const p of playersOf(this.g)) far = Math.min(far, flat(this.p.position, p.position)); return far; }
 
   step(dt: number): void {
     const p = this.p; if (this.done || p.helpless || p.riding) return; this.looks(dt); this.searchOn();
     if (this.state === 'away') {
-      if ((this.left -= dt) > 0 || this.job) return; this.job = this.find(); this.then = (h) => { if (!h || !this.unlit(h.at)) { this.left = 1; return; } this.stand(h.at); this.place = h; this.state = 'waits'; this.left = 10; this.shown = this.stood = 0; this.met = this.runs = false; this.unseen = this.alone = 1; p.lookAt(this.people.camera); }; return;
+      if ((this.left -= dt) > 0 || this.job) return; if (this.any) { const all = playersOf(this.g).filter((q) => standing(q)); if (all.length) this.who = p.rng.pick(all); } this.job = this.find(); this.then = (h) => { if (!h || !this.unlit(h.at)) { this.left = 1; return; } this.stand(h.at); this.place = h; this.state = 'waits'; this.left = 10; this.shown = this.stood = 0; this.met = this.runs = false; this.unseen = this.alone = 1; p.lookAt(this.people.lensNear(h.at)); }; return;
     }
     this.stood += dt; if (this.seen && this.plain()) this.shown += dt; else if (!this.met && this.unseen > 0.5) this.shown = 0; const close = this.gap < this.shy;
     if (this.state === 'waits') { // there, but nobody has seen it yet: steps out from behind its cover, or stands where he will look next
@@ -103,35 +109,35 @@ export class Appearance extends Lurker {
     if (this.state === 'shows') { if (!this.trip || this.trip.done) this.turn(); if ((this.left -= dt) >= 0 && !close) return; this.state = 'goes'; this.trip = null; this.pause = 0; }
     // Somebody comes: it runs, and the first moment nobody sees it it is gone.
     if (close && !this.runs) { this.runs = true; this.trip = null; this.pause = 0; } if ((this.trip && !this.trip.done) || (this.pause -= dt) > 0) return; const e = this.lens(new Vector3()); p.lookAt(null);
-    if (this.runs) { this.pause = 0.2; this.trip = p.flee(flat(e, p.position) < this.far ? this.people.camera : this.who, { until: 60, speed: 5.4 }); p.mood = 'calm'; return; } // faster than the player
+    if (this.runs) { this.pause = 0.2; this.trip = p.flee(flat(e, p.position) < this.far ? this.people.lensNear(p.position) : this.who, { until: 60, speed: 5.4 }); p.mood = 'calm'; return; } // faster than the player
     // Its time is up: back behind its cover, or whatever else hides it now, or away from the lens.
     this.pause = 1; const h = this.place, to = h && h.out && flat(h.at, p.position) > 0.15 && this.covered(h.at) ? h.at : this.refuge(p.position); if (to) { this.trip = p.goTo(to, { speed: 1.4, near: 0.1 }); return; }
     const x = p.position.x - e.x, z = p.position.z - e.z, l = (Math.hypot(x, z) || 1) / 7, k = p.rng.range(-0.6, 0.6), on = new Vector3(p.position.x + (x * Math.cos(k) - z * Math.sin(k)) / l, 0, p.position.z + (z * Math.cos(k) + x * Math.sin(k)) / l);
     on.y = this.g.world.ground(on.x, on.z, p.position.y + 1.5).y; this.trip = p.goTo(on, { speed: 1.4, near: 0.6 });
   }
   private away(seconds: number): void { this.vanish(); this.state = 'away'; this.left = seconds; this.place = null; this.done = seconds === Infinity; }
-  private turn(): void { const p = this.p, e = this.g.engine.eye.position, to = Math.atan2(e.x - p.position.x, -(e.z - p.position.z)) / RAD; if (Math.abs(wrap(to - p.heading)) > 25) p.face(to); }
+  private turn(): void { const p = this.p, e = nearestEye(this.g, p.position).eye.position, to = Math.atan2(e.x - p.position.x, -(e.z - p.position.z)) / RAD; if (Math.abs(wrap(to - p.heading)) > 25) p.face(to); }
   /** Too dark to be made out. The light he carries himself counts as it shines. */
-  protected override gloom(q: Vector3, d: number): boolean { return this.lux(q, d) < DIM; }
-  private lux(q: Vector3, d: number): number { const cam = this.g.cam as any; return !this.g.sky.night || (cam?.nightShot && d < 14) ? 1000 : this.people.lightAt(q, this.g.engine.eye.position, true) + this.people.carried(q); }
+  protected override gloom(q: Vector3, d: number, l: Looker): boolean { return this.lux(q, d, l) < DIM; }
+  private lux(q: Vector3, d: number, l: Looker): number { return !this.g.sky.night || (l.cam?.nightShot && d < 14) ? 1000 : this.people.lightAt(q, l.eye, true) + this.people.carried(q); }
   /** Not only in the picture somewhere, but where one notices it, and in a light in which one can tell what it is. */
   private plain(): boolean {
-    const p = this.p.position, e = this.g.engine.eye.position, f = (this.g.cam as any)?.inFrame?.(b.set(p.x, p.y + 1.4 * this.p.object.scale.y, p.z), { seen: false }); if (f === null || (f && Math.max(Math.abs(f.x - 0.5), Math.abs(f.y - 0.5)) > 0.44)) return false; return this.lux(b, e.distanceTo(b)) >= PLAIN;
+    const p = this.p.position; return this.lookers.some((l) => { const f = l.cam?.inFrame?.(b.set(p.x, p.y + 1.4 * this.p.object.scale.y, p.z), { seen: false }); if (f === null || (f && Math.max(Math.abs(f.x - 0.5), Math.abs(f.y - 0.5)) > 0.44)) return false; return this.lux(b, l.eye.distanceTo(b), l) >= PLAIN; });
   }
   /** Somewhere beside this place, a few straight steps away, where the lens does not see it. */
   private refuge(q: Vector3): Vector3 | null {
-    const W = this.g.world, e = this.g.engine.eye.position, d = flat(q, e) || 1, x = -(q.z - e.z) / d, z = (q.x - e.x) / d, first = this.p.rng.chance(0.5) ? 1 : -1;
+    const W = this.g.world, e = this.his.eye, d = flat(q, e) || 1, x = -(q.z - e.z) / d, z = (q.x - e.x) / d, first = this.p.rng.chance(0.5) ? 1 : -1;
     for (const k of [0.8, 1.2, 1.7, 2.4]) for (const s of [first, -first]) { const g = W.ground(q.x + x * s * k, q.z + z * s * k, q.y + 0.6), to = new Vector3(q.x + x * s * k, g.y, q.z + z * s * k); if (!g.none && Math.abs(g.y - q.y) < 0.5 && this.roomy(to) && W.sees(a.set(q.x, q.y + 0.9, q.z), b.set(to.x, to.y + 0.9, to.z)) && this.covered(to)) return to; }
     return null;
   }
   /** Would nobody see it come into being there, or go? Asked at that very moment: the lens may just be turning that way. */
   private unlit(q: Vector3): boolean { return this.covered(q) || !this.touches(q); }
-  /** Is any of a body that stands there in anybody's picture? */
-  private touches(q: Vector3): boolean { const e = this.lens(new Vector3()); return [0.3, 1.1, 1.9].some((y) => this.framed(b.set(q.x, q.y + y, q.z), e, true)); }
+  /** Is any of a body that stands there in anybody's picture, whatever window he has? */
+  private touches(q: Vector3): boolean { return this.lookers.some((l) => [0.3, 1.1, 1.9].some((y) => this.framed(b.set(q.x, q.y + y, q.z), l, true))); }
 
   /** Is it as far from him as it is to be? In the dark it comes as near as a torch reaches. Then `shy` says how near is too near. */
   private fits(q: Vector3, far: number): boolean {
-    const { from, to } = this.o, night = this.g.sky.night && !this.spots; if (far >= from && far <= to && (!night || this.people.lightAt(b.set(q.x, q.y + 1.2, q.z), this.g.engine.eye.position, true) >= PLAIN)) { this.shy = this.spots && !from ? 3 : from * 0.7; return true; }
+    const { from, to } = this.o, night = this.g.sky.night && !this.spots; if (far >= from && far <= to && (!night || this.people.lightAt(b.set(q.x, q.y + 1.2, q.z), this.his.eye, true) >= PLAIN)) { this.shy = this.spots && !from ? 3 : from * 0.7; return true; }
     if (!night || far < Math.min(from, 6) || far > Math.min(to, 15)) return false; this.shy = Math.min(from, 6) * 0.7; return true;
   }
   /** Where it can stand: half behind something in the picture; or beside the picture, in the open, where the lens will turn sooner or later. */
@@ -156,7 +162,7 @@ export class Appearance extends Lurker {
     list.sort((m, n) => m.s - n.s);
     for (const { h, x, z, open } of list.slice(0, 12)) {
       yield; const q = h.at; if (!this.roomy(q) || !this.unlit(q) || !this.fits(q, h.far)) continue; if (open) { if (this.through(e, b.set(q.x, q.y + 1.6, q.z)) && this.through(e, b.set(q.x, q.y + 0.9, q.z)) && W.path(q, me).length) return h; continue; }
-      const side = r.chance(0.5) ? 1 : -1; for (const k of [0.45, 0.65, 0.9, 1.15]) for (const s of [side, -side]) if (!h.out && this.framed(b.set(q.x - z * s * k, q.y + 1.6, q.z + x * s * k), e) && this.framed(b.set(q.x - z * s * k, q.y + 1.1, q.z + x * s * k), e)) h.out = new Vector3(q.x - z * s * (k + 0.1), q.y, q.z + x * s * (k + 0.1)); if (h.out && W.path(q, me).length) return h;
+      const side = r.chance(0.5) ? 1 : -1; for (const k of [0.45, 0.65, 0.9, 1.15]) for (const s of [side, -side]) if (!h.out && this.framed(b.set(q.x - z * s * k, q.y + 1.6, q.z + x * s * k), this.his) && this.framed(b.set(q.x - z * s * k, q.y + 1.1, q.z + x * s * k), this.his)) h.out = new Vector3(q.x - z * s * (k + 0.1), q.y, q.z + x * s * (k + 0.1)); if (h.out && W.path(q, me).length) return h;
     }
     return null;
   }

@@ -108,7 +108,7 @@ export class Chassis {
   get ratio(): number { const g = this.gear; const f = this.d.final * this.tall; return g > 0 ? this.d.gears[g - 1] * f : g < 0 ? -this.d.reverse * f : 0; }
   get grounded(): number { let n = 0; for (const q of this.wheels) if (q.load > 0) n++; return n; }
 
-  private axes(): void {
+  axes(): void {
     const { qx: x, qy: y, qz: z, qw: w } = this;
     this.rx = 1 - 2 * (y * y + z * z); this.ry = 2 * (x * y + w * z); this.rz = 2 * (x * z - w * y);
     this.ux = 2 * (x * y - w * z); this.uy = 1 - 2 * (x * x + z * z); this.uz = 2 * (y * z + w * x);

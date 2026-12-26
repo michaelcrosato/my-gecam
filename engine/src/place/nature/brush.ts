@@ -1,8 +1,9 @@
-import { Mesh, MeshStandardNodeMaterial, type Object3D, PlaneGeometry, Vector3 } from 'three/webgpu';
+import { Mesh, MeshStandardNodeMaterial, type Object3D, PlaneGeometry, type Quaternion, Vector3 } from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import type { Game, Playing } from '../../contract.ts';
 import { fail } from '../../core/errors.ts';
 import type { Random } from '../../core/random.ts';
+import { camOf, eyesOf, handsOf, playersOf } from '../../core/seats.ts';
 import { clamp, smooth } from './noise.ts';
 import type { Palette } from './palette.ts';
 
@@ -39,8 +40,8 @@ export class Brush {
   readonly lens = new Vector3(0, -1e6, 0);
   /** Seconds the springs still have to be reckoned. */
   awake = 0;
-  /** 0 on a trail .. 1 in thick brush, for the player. */
-  thick = 0;
+  /** How thick the brush is round each player on foot: 0 on a trail .. 1. */
+  private readonly thick = new WeakMap<object, number>();
   private g: Game; private rng: Random; private soft: readonly (Soft | undefined)[];
   private x: Float32Array; private y: Float32Array; private z: Float32Array; private size: Float32Array; private kind: Uint16Array;
   private x0 = 0; private z0 = 0; private nx = 1; private nz = 1; private start: Uint32Array; private list: Uint32Array;
@@ -69,20 +70,20 @@ export class Brush {
     }
   }
   /** What the twig that crosses the picture looks like. */
-  face(p: Palette, id: string, home: Object3D): void { this.slap ??= new Slap(this.g, p, id, home); }
+  face(p: Palette, id: string, home: Object3D): void { this.slap ??= new Slap(p, id, home); }
 
   step(dt: number, wild: number): void {
     this.count = 0; this.awake = Math.max(0, this.awake - dt); this.lens.y = -1e6; this.tick++;
-    if (!(wild > 0)) { this.thick = 0; return; }
-    const g = this.g, made = (g as any).made as Map<string, any> | undefined, player = made?.get('player'), eye = g.cam.position, on = player && !player.vehicle && player.person !== undefined ? player : null, near: { who: any; d: number }[] = [];
-    if (on) { near.push({ who: on, d: -1 }); if (on.head.distanceTo(eye) < 0.8) this.lens.copy(eye); }
-    for (const p of made?.get('people')?.all ?? []) { if (p === on?.person || p.object?.visible === false) continue; const d = p.position.distanceTo(eye); if (d < HEARD) near.push({ who: p, d }); }
-    near.sort((a, b) => a.d - b.d); let thick = 0;
+    const g = this.g, all = playersOf(g) as readonly any[]; if (!(wild > 0)) { for (const p of all) this.thick.delete(p); return; }
+    const made = (g as any).made as Map<string, any> | undefined, eyes = eyesOf(g), walk = all.filter((p) => !p.vehicle && p.person !== undefined), near: { who: any; d: number }[] = [];
+    for (const on of walk) { near.push({ who: on, d: -1 }); const eye = camOf(g, on).position; if (on.head.distanceTo(eye) < 0.8) this.lens.copy(eye); }
+    for (const p of made?.get('people')?.all ?? []) { if (p.object?.visible === false || walk.some((on) => p === on.person || p === on.double)) continue; let d = Infinity; for (const e of eyes) d = Math.min(d, p.position.distanceTo(e.position)); if (d < HEARD) near.push({ who: p, d }); }
+    near.sort((a, b) => a.d - b.d);
     for (const { who, d } of near.slice(0, MOST)) {
-      const p = who.position as Vector3; let w = this.known.get(who);
+      const on = walk.includes(who), p = who.position as Vector3; let w = this.known.get(who);
       if (!w || w.seen !== this.tick - 1 || Math.hypot(p.x - w.x, p.z - w.z) > 1.5) this.known.set(who, (w = { x: p.x, y: p.y, z: p.z, vx: 0, vz: 0, speed: 0, rest: 0, seen: 0, touching: new Map() }));
       const k = Math.min(1, dt * 14); w.vx += ((p.x - w.x) / dt - w.vx) * k; w.vz += ((p.z - w.z) / dt - w.vz) * k; w.speed = Math.hypot(w.vx, w.vz); w.x = p.x; w.y = p.y; w.z = p.z; w.seen = this.tick; w.rest -= dt;
-      const o = this.count++ * 8, wide = clamp((who === on ? 1.75 : (who.body_?.height as number) || 1.75) / 1.75, 0.6, 1.7); this.bodies.set([p.x, p.y, p.z, REACH * wide, w.vx, w.vz, w.speed, 0], o);
+      const o = this.count++ * 8, wide = clamp((on ? 1.75 : (who.body_?.height as number) || 1.75) / 1.75, 0.6, 1.7); this.bodies.set([p.x, p.y, p.z, REACH * wide, w.vx, w.vz, w.speed, 0], o);
       const now = new Map<number, number>(); let loud = -1, most = 0, face = -1, hold = 0;
       this.round(p.x, p.y, p.z, REACH * wide * 0.8, (i, deep) => {
         now.set(i, deep); const s = this.soft[this.kind[i]]!, size = this.size[i], much = s.give * s.high * size * (w!.touching.has(i) ? 0.5 : 1); hold += holds(s, size) * smooth(0, 0.3, deep);
@@ -90,10 +91,10 @@ export class Brush {
         if (deep > 0.2 && (w!.touching.get(i) ?? 0) <= 0.2 && s.give > 0.4 && s.high * size > 1.3 && (this.x[i] - p.x) * w!.vx + (this.z[i] - p.z) * w!.vz > 0) face = i;
       });
       w.touching = now; if (now.size) this.awake = 5;
-      if (loud >= 0 && w.speed > 0.35 && w.rest <= 0) { w.rest = 0.5 - 0.3 * smooth(0.5, 4, w.speed); this.rustle(loud, w, Math.min(1.5, 0.35 + most * 0.5) * (who === on ? 1.4 : (1.4 + 3.6 * smooth(2, 9, d)) * wide)); }
-      if (who === on) { thick = Math.min(1, hold); if (face >= 0 && w.speed > 2.5 && this.lens.y > -1e5 && g.time - this.slapped > 0.75) this.hit(face, w); }
+      if (loud >= 0 && w.speed > 0.35 && w.rest <= 0) { w.rest = 0.5 - 0.3 * smooth(0.5, 4, w.speed); this.rustle(loud, w, Math.min(1.5, 0.35 + most * 0.5) * (on ? 1.4 : (1.4 + 3.6 * smooth(2, 9, d)) * wide)); }
+      if (!on) continue; if (face >= 0 && w.speed > 2.5 && who.head.distanceTo(camOf(g, who).position) < 0.8 && g.time - this.slapped > 0.75) this.hit(who, face, w);
+      const was = this.thick.get(who) ?? 0, now2 = was + (Math.min(1, hold) - was) * Math.min(1, dt * 7); this.thick.set(who, now2); slow(g, 1 - (1 - HELD) * now2 * Math.min(1, wild), who);
     }
-    if (on) { this.thick += (thick - this.thick) * Math.min(1, dt * 7); slow(g, 1 - (1 - HELD) * this.thick * Math.min(1, wild)); }
     for (const r of this.rustles) if ((r.left -= dt) <= 0) r.sound.stop(0.22); this.rustles = this.rustles.filter((r) => r.left > 0);
   }
   /** Once per picture, when the camera stands where it will be. */
@@ -108,10 +109,10 @@ export class Brush {
     if (s.sound === 'twigs' && r.chance(0.12 + 0.35 * fast)) this.g.sound.play('twig_snap', { at, gain: (0.25 + 0.6 * fast) * Math.min(2.5, Math.max(1, much * 0.4)), rate: r.range(0.95, 1.3) });
   }
   /** A sapling in the face of somebody who runs. */
-  private hit(i: number, w: Walker): void {
-    const g = this.g, at = this.lens.clone(), dx = this.x[i] - at.x, dz = this.z[i] - at.z, h = (g.player.heading * Math.PI) / 180, side = dx * Math.cos(h) + dz * Math.sin(h) < 0 ? -1 : 1, hard = smooth(2.2, 5, w.speed);
+  private hit(who: any, i: number, w: Walker): void {
+    const g = this.g, cam = camOf(g, who), at = cam.position.clone(), dx = this.x[i] - at.x, dz = this.z[i] - at.z, h = (who.heading * Math.PI) / 180, side = dx * Math.cos(h) + dz * Math.sin(h) < 0 ? -1 : 1, hard = smooth(2.2, 5, w.speed);
     this.slapped = g.time; at.x += Math.cos(h) * side * 0.15; at.z += Math.sin(h) * side * 0.15;
-    g.cam.shake(0.25); g.sound.play('twig_snap', { at, gain: 0.45 + 0.4 * hard, rate: this.rng.range(1.15, 1.45) }); this.excerpt(at, 1.1 + 0.6 * hard, 1.25, 0.2); g.input.rumble({ strong: 0.18, weak: 0.6, seconds: 0.08 }); this.slap?.start(side, this.rng);
+    cam.shake(0.25); g.sound.play('twig_snap', { at, gain: 0.45 + 0.4 * hard, rate: this.rng.range(1.15, 1.45) }); this.excerpt(at, 1.1 + 0.6 * hard, 1.25, 0.2); handsOf(g, who).rumble({ strong: 0.18, weak: 0.6, seconds: 0.08 }); this.slap?.start(side, this.rng, cam);
   }
   /** A short piece out of a long recording, never the same twice. */
   private excerpt(at: Vector3, gain: number, rate: number, seconds: number): void {
@@ -120,39 +121,40 @@ export class Brush {
   }
   end(): void { for (const r of this.rustles) r.sound.stop(0.22); this.rustles.length = 0; this.slap?.end(); this.slap = null; }
 }
-/** Leaves the player on foot this share of his pace for one step; of several the least counts. */
-export const slow = (g: Game, share: number): void => Brake.of(g).ask(share);
+/** Leaves a player on foot this share of his pace for one step; of several shares the least counts. */
+export const slow = (g: Game, share: number, who: object): void => Brake.of(g).ask(share, who);
 /** Checks what a game sets as `wild`. */
 export const tame = (where: string, v: unknown): number => { if (typeof v !== 'number' || !(v >= 0 && v <= 1)) fail(where, `it is ${v}`, 'give 1 for undergrowth that answers whoever walks through, 0 for none of that.'); return v; };
-/** Holds the player back, once for all places he is in. It works between the game's own rules and his next step, so that `g.player.speed` is what he really does. */
+/** Holds players back, each once for all places he is in. It works between the game's own rules and his next step, so that `g.player.speed` is what he really does. */
 class Brake {
   private static all = new WeakMap<Game, Brake>();
-  static of(g: Game): Brake { let b = Brake.all.get(g); if (!b) { Brake.all.set(g, (b = new Brake(g))); g.engine.use('brush', b, 0.5); } return b; }
-  private g: Game; private share = 1;
-  constructor(g: Game) { this.g = g; }
-  ask(share: number): void { this.share = Math.min(this.share, share); }
+  static of(g: Game): Brake { let b = Brake.all.get(g); if (!b) { Brake.all.set(g, (b = new Brake())); g.engine.use('brush', b, 0.5); } return b; }
+  private readonly shares = new Map<any, number>();
+  ask(share: number, who: object): void { this.shares.set(who, Math.min(this.shares.get(who) ?? 1, share)); }
   step(dt: number): void {
-    const p = this.g.player as any;
     // In the air nobody wins his pace back, so there it must not be taken either.
-    if (this.share < 0.99 && p.grounded !== false && !p.vehicle) { const f = brake(this.share, dt); p.velocity.x *= f; p.velocity.z *= f; }
-    this.share = 1;
+    for (const [p, share] of this.shares) if (share < 0.99 && p.grounded !== false && !p.vehicle) { const f = brake(share, dt); p.velocity.x *= f; p.velocity.z *= f; }
+    this.shares.clear();
   }
 }
 
 const { texture, uv, int, float, vec4 } = TSL as any;
+interface Sight { readonly position: Vector3; readonly quaternion: Quaternion }
 /** A twig that whips across the picture, close to the glass: out of focus, blurred, and white in the light of a lamp on the camera. */
 class Slap {
-  private mesh: Mesh; private g: Game; private t = 9; private side = 1; private turn = 0; private high = 0;
-  constructor(g: Game, p: Palette, id: string, home: Object3D) {
-    this.g = g; const q = new PlaneGeometry(0.42, 0.42), u = q.attributes.uv; for (let i = 0; i < u.count; i++) u.setXY(i, u.getX(i) * 0.48 + 0.01, (1 - u.getY(i)) * 0.48 + 0.01);
+  private mesh: Mesh; private t = 9; private side = 1; private turn = 0; private high = 0;
+  /** Whose glass it crosses. */
+  private eye: Sight | null = null;
+  constructor(p: Palette, id: string, home: Object3D) {
+    const q = new PlaneGeometry(0.42, 0.42), u = q.attributes.uv; for (let i = 0; i < u.count; i++) u.setXY(i, u.getX(i) * 0.48 + 0.01, (1 - u.getY(i)) * 0.48 + 0.01);
     const m = new MeshStandardNodeMaterial({ side: 2, roughness: 0.9, metalness: 0, alphaTest: 0.4 }), c = texture(p.color, uv()).depth(int(p.layer(id))); m.colorNode = vec4(c.rgb, 1); m.opacityNode = c.a; m.roughnessNode = float(0.9); m.userData.surface = { thin: 0.5 };
     this.mesh = new Mesh(q, m); this.mesh.name = 'twig in the face'; this.mesh.visible = false; this.mesh.frustumCulled = false; this.mesh.userData.rays = false; this.mesh.userData.solid = false; home.add(this.mesh);
   }
-  start(side: number, r: Random): void { this.t = 0; this.side = side; this.turn = r.range(-0.6, 0.6); this.high = r.range(-0.1, 0.05); }
+  start(side: number, r: Random, eye: Sight): void { this.eye = eye; this.t = 0; this.side = side; this.turn = r.range(-0.6, 0.6); this.high = r.range(-0.1, 0.05); }
   frame(dt: number): void {
-    this.t += dt; const k = this.t / 0.3, on = k < 1; this.mesh.visible = on && k > 0.08; if (!on) return; // unseen in its first picture: it has no motion yet
+    this.t += dt; const k = this.t / 0.3, on = k < 1; this.mesh.visible = on && k > 0.08; const eye = this.eye; if (!on || !eye) return; // unseen in its first picture: it has no motion yet
     // From the side it stood on, across, and back out: fast when it is let go.
-    const eye = this.g.engine.eye, x = this.side * (0.42 - 0.95 * smooth(0, 1, k)), y = this.high - 0.2 + 0.12 * Math.sin(k * 3.1), z = -0.42 + 0.14 * Math.sin(k * 3.1);
+    const x = this.side * (0.42 - 0.95 * smooth(0, 1, k)), y = this.high - 0.2 + 0.12 * Math.sin(k * 3.1), z = -0.42 + 0.14 * Math.sin(k * 3.1);
     this.mesh.quaternion.copy(eye.quaternion); this.mesh.rotateZ(this.side * (1.1 - 1.9 * k) + this.turn); this.mesh.position.set(x, y, z).applyQuaternion(eye.quaternion).add(eye.position);
   }
   end(): void { this.mesh.removeFromParent(); this.mesh.geometry.dispose(); }
