@@ -44,20 +44,22 @@ const sorts = (): Sort[] => [
   { name: 'litter', step: 0.45, side: 44, far: 9.6, kinds: [{ hard: dropped('butt', 1), radius: 0.02, high: 0 }, { hard: dropped('butt', 1), radius: 0.02, high: 0 }, { soft: dropped('scrap', 2), radius: 0.07, high: 0.01 }, { hard: dropped('cap', 3), radius: 0.02, high: 0 }], share: 'a.z * u[2].x * (0.2 + 1.6 * smoothstep(0.1, 0.7, patchy2) + rim * 1.6)', size: '0.9 + 0.3 * r3' },
 ];
 
+/** The ground round one lens, as far as it is known, and whether things are strewn there: not while it goes by fast. */
+interface Patch { readonly floor: Underfoot; readonly ground: GPUBuffer; readonly last: Vector3; calm: number; stale: boolean }
 /** Small things on the ground round the lens, by the same rule at the same place whenever one comes by: stones, grass, leaves, twigs, weeds where two grounds meet. */
 export class Strew implements System {
   private g: Game; private flora: Flora; private pass: ComputePass; private own: { destroy(): void }[] = []; private table = Array.from({ length: GREEN + 1 }, () => new Vector4(0.1, 0.1, 0.1, 0)); private colours: any;
-  private floor: Underfoot; private soils: string[] = []; private rows = new Float32Array(MOST * 12); private stale = true; private newRows = true;
-  private ground!: GPUBuffer; private soilBuffer!: GPUBuffer; private last = new Vector3(1e9, 0, 0); private calm = 1;
+  /** On a divided screen each lens has its own; `now` belongs to the one that draws next. */
+  private patches = new Map<object, Patch>(); private now: Patch; private soils: string[] = []; private rows = new Float32Array(MOST * 12); private newRows = true; private soilBuffer!: GPUBuffer;
   /** How much people drop here, 0..1. */
   dirty = 0.5;
 
   constructor(g: Game) {
-    this.g = g; this.floor = new Underfoot(g, (s) => !!SOILS[s], (...a) => this.soil(...a)); const d = g.engine.device, low = (g.engine as any).low as boolean, list = sorts(), sides = list.map((s) => (low ? Math.ceil(s.side * 0.55) : s.side)), far = list.map((s) => (low ? s.far * 0.55 : s.far)), total = sides.reduce((a, b) => a + b * b, 0); this.colours = uniformArray(this.table); let turf: any = null; g.scene.traverse((o) => { const m = (o as Mesh).material as Material | undefined; if (!turf && typeof m?.userData?.turf === 'function') turf = m.userData.turf(); });
+    this.g = g; this.now = this.patch(g.engine.view); const d = g.engine.device, low = (g.engine as any).low as boolean, list = sorts(), sides = list.map((s) => (low ? Math.ceil(s.side * 0.55) : s.side)), far = list.map((s) => (low ? s.far * 0.55 : s.far)), total = sides.reduce((a, b) => a + b * b, 0); this.colours = uniformArray(this.table); let turf: any = null; g.scene.traverse((o) => { const m = (o as Mesh).material as Material | undefined; if (!turf && typeof m?.userData?.turf === 'function') turf = m.userData.turf(); });
     PAINT.forEach((c, i) => this.table[MOST + i].set(...c, 0)); this.table[GREEN].set(...SOILS.grass!.tone, 0);
     const f = (this.flora = new Flora(g, { soft: (n) => cover(n, this.colours, true, turf), hard: (n) => cover(n, this.colours, false, turf) })), first: number[] = [], rooms: number[] = []; f.grass = true; f.root.name = 'strewn';
     list.forEach((s, i) => { first.push(f.kinds.length); for (const k of s.kinds) { f.kind({ name: s.name, looks: [{ parts: k.soft ? { soft: k.soft } : { hard: k.hard! }, far: 60 }], radius: k.radius, middle: k.high }); rooms.push(sides[i] ** 2); } });
-    const SB = GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST, u = d.createBuffer({ label: 'strewn: view', size: 48, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }); this.ground = d.createBuffer({ label: 'strewn: ground', size: this.floor.map.byteLength, usage: SB }); this.soilBuffer = d.createBuffer({ label: 'strewn: soils', size: this.rows.byteLength, usage: SB }); this.own.push(u, this.ground, this.soilBuffer);
+    const SB = GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST, u = d.createBuffer({ label: 'strewn: view', size: 48, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }); this.soilBuffer = d.createBuffer({ label: 'strewn: soils', size: this.rows.byteLength, usage: SB }); this.own.push(u, this.soilBuffer);
     this.pass = g.engine.gpu.pass('strewn', /* wgsl */ `${NOISE_WGSL}
 struct Plant { at: vec3f, turn: f32, size: f32, up: u32, kind: u32, tint: f32 }
 @group(0) @binding(0) var<uniform> u: array<vec4f, 3>; @group(0) @binding(1) var<storage, read> ground: array<vec4f>; @group(0) @binding(2) var<storage, read> soils: array<vec4f>; @group(0) @binding(3) var<storage, read_write> plants: array<Plant>;
@@ -80,7 +82,7 @@ fn cell(p: vec2f) -> vec4f { let i = vec2i(floor(p / ${FINE})); if (any(abs(vec2
   if (r5 >= share) { return; } let tone = select(clamp(1.0 + 0.8 * (r1 - 0.5) + 0.35 * patchy, 0.4, 1.8), 0.85 + 0.3 * r4, o == ${list.findIndex((s) => s.name === 'flakes')}); let v = vec2i(round(vec2f(G.z, G.w) * 32767.0));
   plants[id.x] = Plant(vec3f(p.x, y - S.w * size, p.y), r1 * 97.0 % 6.2831, size * grow, (u32(v.x) & 0xffffu) | ((u32(v.y) & 0xffffu) << 16u), kind, row * 4.0 + tone);
 }`);
-    const data = new Float32Array(12); f.feed = { count: total, room: rooms, fill: (enc: GPUCommandEncoder, cam: PerspectiveCamera, plants: GPUBuffer) => { const e = cam.matrixWorld.elements; data.set([e[12], e[13], e[14], 0, this.floor.at[0], this.floor.at[1], this.calm, this.season(), this.dirty, 0, 0, 0]); d.queue.writeBuffer(u, 0, data); if (this.stale) { this.stale = false; d.queue.writeBuffer(this.ground, 0, this.floor.map); } if (this.newRows) { this.newRows = false; d.queue.writeBuffer(this.soilBuffer, 0, this.rows); } this.pass.run(enc, { u, ground: this.ground, soils: this.soilBuffer, plants }, [total], [64]); } };
+    const data = new Float32Array(12); f.feed = { count: total, room: rooms, fill: (enc: GPUCommandEncoder, cam: PerspectiveCamera, plants: GPUBuffer) => { const e = cam.matrixWorld.elements, q = this.now; data.set([e[12], e[13], e[14], 0, q.floor.at[0], q.floor.at[1], q.calm, this.season(), this.dirty, 0, 0, 0]); d.queue.writeBuffer(u, 0, data); if (q.stale) { q.stale = false; d.queue.writeBuffer(q.ground, 0, q.floor.map); } if (this.newRows) { this.newRows = false; d.queue.writeBuffer(this.soilBuffer, 0, this.rows); } this.pass.run(enc, { u, ground: q.ground, soils: this.soilBuffer, plants }, [total], [64]); } };
     f.commit();
   }
   /** Leaves fall in autumn; what is left of them lies there in winter, and a few always do. */
@@ -98,13 +100,17 @@ fn cell(p: vec2f) -> vec4f { let i = vec2i(floor(p / ${FINE})); if (any(abs(vec2
     let best: Material | undefined, least = 1e18; this.g.scene.traverseVisible((o) => { const m = o as Mesh; if (!m.isMesh || (m as any).isInstancedMesh || first(m)?.userData.ground !== surface) return; const b = m.geometry.boundingBox ?? (m.geometry.computeBoundingBox(), m.geometry.boundingBox!), t = b.clone().applyMatrix4(m.matrixWorld), area = (t.max.x - t.min.x) * (t.max.z - t.min.z); if (x < t.min.x || x > t.max.x || z < t.min.z || z > t.max.z || y < t.min.y - 0.2 || y > t.max.y + 0.2 || area > least) return; least = area; best = first(m); }); return best;
   }
 
-  /** Follows the lens. From a car it would only flicker: there nothing is strewn. */
-  frame(dt: number): void {
-    const eye = this.g.engine.eye.position, speed = dt > 0 ? eye.distanceTo(this.last) / dt : 0, cut = this.last.distanceTo(eye) > 1.5; this.last.copy(eye);
-    this.calm += ((cut || speed < 9 ? 1 : speed > 15 ? 0 : 1 - (speed - 9) / 6) - this.calm) * (cut ? 1 : Math.min(1, dt * 3)); this.flora.root.visible = this.calm > 0.03; if (!this.flora.root.visible) return;
-    if (this.floor.follow(eye, cut)) this.stale = true; this.flora.frame(dt);
+  private patch(view: object): Patch {
+    let p = this.patches.get(view); if (p) return p; const floor = new Underfoot(this.g, (s) => !!SOILS[s], (...a) => this.soil(...a)); p = { floor, ground: this.g.engine.device.createBuffer({ label: 'strewn: ground', size: floor.map.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST }), last: new Vector3(1e9, 0, 0), calm: 1, stale: true }; this.patches.set(view, p); return p;
   }
-  end(): void { this.flora.end(); for (const b of this.own.splice(0)) b.destroy(); }
+  /** Follows a lens. From a car it would only flicker: there nothing is strewn. */
+  private follow(view: object, eye: Vector3, dt: number): void {
+    const q = (this.now = this.patch(view)), speed = dt > 0 ? eye.distanceTo(q.last) / dt : 0, cut = q.last.distanceTo(eye) > 1.5; q.last.copy(eye);
+    q.calm += ((cut || speed < 9 ? 1 : speed > 15 ? 0 : 1 - (speed - 9) / 6) - q.calm) * (cut ? 1 : Math.min(1, dt * 3)); this.flora.root.visible = q.calm > 0.03; if (this.flora.root.visible && q.floor.follow(eye, cut)) q.stale = true;
+  }
+  frame(dt: number): void { const e = this.g.engine; if ((e.panes?.length ?? 1) < 2) this.follow(e.view, e.eye.position, dt); this.flora.frame(dt); }
+  through(view: object, eye: { position: Vector3 }, dt: number): void { this.follow(view, eye.position, dt); }
+  end(): void { this.flora.end(); for (const p of this.patches.values()) p.ground.destroy(); this.patches.clear(); for (const b of this.own.splice(0)) b.destroy(); }
 }
 /** Everything strewn: the colour of its ground, or its own. A lawn that is not of one colour all over (`turf`) lends that of the very spot. */
 function cover(n: PlantNodes, colours: any, soft: boolean, turf: any): Material {

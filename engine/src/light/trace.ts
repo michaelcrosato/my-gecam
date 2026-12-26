@@ -66,7 +66,7 @@ ${walk(true)}
 /** Looking up what a ray hit: triangle attributes, the material table and the small hit textures. */
 export const SURFACE_WGSL = (material: string) => /* wgsl */ `
 ${material}
-const M_SKIN = 2u; const M_LAMP = 8u; const M_SOFT = 32u;
+const M_SKIN = 2u; const M_LAMP = 8u; const M_SOFT = 32u; const M_FUZZY = 128u;
 @group(1) @binding(1) var<storage, read> mats: array<Mat>;
 @group(1) @binding(4) var<storage, read> triAttrs: array<u32>;
 @group(1) @binding(7) var hitTex: texture_2d_array<f32>;
@@ -90,14 +90,16 @@ fn surfaceAt(h: Hit, ro: vec3f, rd: vec3f) -> Surface {
   let t = bitcast<u32>(bvhInst[h.inst * INST_STRIDE + 3u].w); if (t != 0u) { let c = unpack4x8unorm(t).rgb; s.albedo *= c * c; }
   return s;
 }
-/// Start point for a ray leaving a surface. Animated skin starts further out, because rays see it as rigid pieces.
+/// Start point for a ray leaving a surface. Animated skin starts further out, because rays see it as rigid pieces; people made of blobs further still, for those pieces only come near what one sees of them.
 fn leave(s: Surface) -> vec3f {
-  let soft = select(0.0, 0.012, (mats[s.mat].flags & M_SOFT) != 0u);
-  return s.pos + s.ng * (4e-4 + soft + 6e-5 * (s.dist + max(abs(s.pos.x), max(abs(s.pos.y), abs(s.pos.z))) * 0.05));
+  let f = mats[s.mat].flags; let soft = select(select(0.0, 0.012, (f & M_SOFT) != 0u), 0.03, (f & M_FUZZY) != 0u);
+  return s.pos + s.ng * (4e-4 + soft + frame.cache.z * (s.dist + max(abs(s.pos.x), max(abs(s.pos.y), abs(s.pos.z))) * 0.05));
 }
 /// The same towards a lamp: thin things may be lit from behind, and skin softens its own shadow line.
 fn leaveTo(s: Surface, l: vec3f) -> vec3f {
   let f = mats[s.mat].flags; var q = s;
+  // Bumps of the plain body for rays must not throw spots on people made of blobs, and light past their shadow line starts outside it.
+  if ((f & M_FUZZY) != 0u) { if (dot(s.ng, l) < -0.3) { q.ng = -s.ng; } return leave(q) + l * 0.05; }
   if (dot(s.ng, l) < 0.0) { q.ng = -s.ng; }
   return leave(q) + select(vec3f(0.0), l * 0.02, (f & M_SKIN) != 0u);
 }
@@ -106,13 +108,16 @@ struct Shaded { diff: vec3f, spec: vec3f }
 fn shadeMaterial(s: Surface, v: vec3f, ls: LightSample) -> Shaded {
   let m = mats[s.mat]; let raw = dot(s.n, ls.dir); let E = ls.li / frame.white;
   var o = Shaded(vec3f(0.0), vec3f(0.0));
+  let fuzzy = (m.flags & (M_FUZZY | M_SKIN)) == M_FUZZY; // cloth and hair of blobs: which way they look is only known roughly, so their shadow line is soft. Divided by (1 + 0.15) squared, as for skin: all in all they get no more light than others do
   if (raw <= 0.0 || dot(s.ng, ls.dir) <= 0.0) {
+    if (fuzzy) { o.diff = E * max(raw + 0.15, 0.0) / (1.3225 * PI); }
     if ((m.flags & M_SKIN) != 0u) { o.diff = E * max((raw + vec3f(0.18, 0.1, 0.07)) / vec3f(1.392, 1.21, 1.145), vec3f(0.0)) / PI; } // blood glows past the shadow line
-    if (m.thin > 0.0) { o.diff = E * abs(raw) * m.thin / PI; } // leaves, curtains, lampshades lit from behind; a leaf's normal may point to the sun while its card points away
+    if (m.thin > 0.0) { o.diff = max(o.diff, E * abs(raw) * m.thin / PI); } // leaves, curtains, lampshades lit from behind; a leaf's normal may point to the sun while its card points away
     return o;
   }
   var nl = vec3f(raw);
   if ((m.flags & M_SKIN) != 0u) { nl = (raw + vec3f(0.18, 0.1, 0.07)) / vec3f(1.392, 1.21, 1.145); }
+  if (fuzzy) { nl = vec3f((raw + 0.15) / 1.3225); }
   o.diff = E * nl / PI;
   // What one leaf mirrors its neighbours swallow, and cloth is matt. As if it were one smooth sheet, a picture of needles would shine grey all over: their own colour is no brighter than that.
   let share = lampShare(s.rough) * (1.0 - 0.88 * smoothstep(0.3, 0.48, m.thin)); if (share > 0.0) { o.spec = ggx(s.n, v, ls.dir, s.rough, f0Of(s)) * E * raw * share; }

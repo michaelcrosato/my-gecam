@@ -1,6 +1,7 @@
 import { Vector3 } from 'three/webgpu';
 import type { Done, Game, Person, Place, Target, Vehicle } from '../contract.ts';
 import { choose, fail, options } from '../core/errors.ts';
+import { inNameOf, mayBeSeen, playersOf } from '../core/seats.ts';
 import type { People } from './index.ts';
 import { type Enemy, Fighter, headOf, Watcher } from './mind.ts';
 import type { Person as Human } from './person.ts';
@@ -283,13 +284,13 @@ export class Police {
   /** Hiding places somebody has run to already. */
   readonly taken = new Set<Hideout>();
   tell(event: string, e: object): void { for (const [name, fn] of [...this.calls]) if (name === event) fn(e); }
-  /** Whom somebody has to fear: the player, those who go with him, and everybody who has given orders. */
+  /** Whom somebody has to fear: whoever plays, those who go with him, and everybody who has given orders. */
   officers(p: Human): Target[] {
-    const pl = this.player, out: Target[] = [], add = (q: any) => { if (q && q !== p && !out.includes(q) && !(pl && q === pl.person)) out.push(q); }; if (pl) { add(pl); for (const s of this.people.squads) if (s.has(pl)) for (const m of s.members) add(m); }
+    const all = this.people.players, out: Target[] = [], add = (q: any) => { if (q && q !== p && !out.includes(q) && !all.some((pl) => q === pl.person)) out.push(q); }; for (const pl of all) { add(pl); for (const s of this.people.squads) if (s.has(pl)) for (const m of s.members) add(m); }
     for (const q of this.force) { add(q); for (const s of this.people.squads) if (s.has(q)) for (const m of s.members) add(m); } return out;
   }
   /** One of them: orders are not meant for him, unless he was made a suspect. */
-  private uniformed(p: Human): boolean { const pl = this.player; return p === pl?.person || this.force.has(p) || (/^(police|guard)/.test(p.id) && !(p.mind instanceof Suspect)) || (!!pl && this.people.squads.some((s) => s.has(pl) && s.has(p))); }
+  private uniformed(p: Human): boolean { const all = this.people.players; return all.some((pl) => p === pl.person) || this.force.has(p) || (/^(police|guard)/.test(p.id) && !(p.mind instanceof Suspect)) || all.some((pl) => this.people.squads.some((s) => s.has(pl) && s.has(p))); }
   /** Does police work from now on. */
   private joins(p: Human): void { this.force.add(p); if (p.mind instanceof Suspect && !p.cuffed) p.peace(); }
   /** The doors of every house. */
@@ -339,10 +340,10 @@ export class Police {
     if (!who?.body || who === by) fail('person.escort', 'there is nobody to lead', "partner.escort(prisoner, [3, 9]): first who, then where to."); const lies = !by.alive || by.wounded ? by : !who.alive || who.wounded ? who : null; if (lies) { this.g.log(`person.escort: ${lies.name} ${lies.alive ? 'is wounded' : 'is dead'} and walks nowhere (${lies === by ? 'ask who is on his feet: person.healthy' : 'person.help(doc) first'})`); return { done: true } as unknown as Escort; } // whom a run has hurt no code can know beforehand: no error
     for (const e of this.escorts) if (e.who === who) e.stop(); const e = new Escort(this.g, this.people, by, who, to, o, this.escorts.filter((x) => x.by === by && !x.done)[0] ?? null); if (!who.child) this.joins(by); this.escorts.unshift(e); return e;
   }
-  /** The player has cuffed somebody and has not let go of the button since. */
-  pressing = false;
+  /** Who has cuffed somebody and has not let go of the button since. */
+  readonly pressing = new Set<any>();
   step(dt: number): void {
-    if (this.pressing && !(this.g.input as any)?.held?.('interact')) this.pressing = false;
+    for (const pl of this.pressing) if (!((pl?.input ?? this.g.input) as any)?.held?.('interact')) this.pressing.delete(pl);
     for (const l of [this.arrests, this.escorts] as { done: boolean; step(dt: number): void }[][]) for (let i = l.length - 1; i >= 0; i--) { if (!l[i].done) l[i].step(dt); if (l[i].done) l.splice(i, 1); }
   }
 }
@@ -353,13 +354,13 @@ export class Arrest implements Done {
   private readonly g: Game; private readonly police: Police; private readonly o: { seconds: number; by?: Human; then?: () => void }; private readonly prompt: { remove(): void } | null = null; private readonly mark = {}; private part = 0; private going: { done: boolean } | null = null; private wait = 0; private clicked = false; private on = 0;
   constructor(g: Game, police: Police, who: Human, o: { seconds: number; by?: Human; then?: () => void }) {
     this.g = g; this.police = police; this.who = who; this.o = o; const pl = g.player as any;
-    if (!o.by && pl?.usable) this.prompt = pl.usable(who, { label: 'Cuff', hold: o.seconds, reach: 1.9, when: () => this.ready, use: () => this.shut(pl) });
+    if (!o.by && pl?.usable) this.prompt = pl.usable(who, { label: 'Cuff', hold: o.seconds, reach: 1.9, when: () => this.ready, use: (by: unknown) => this.shut(by ?? pl) });
   }
   /** Has given up and is not going anywhere. */
   get ready(): boolean { const w = this.who; return !this.done && w.alive && !w.cuffed && (w.answer === 'complies' || w.wounded) && w.busy !== 'walk'; }
   remove(): void { this.done = true; this.prompt?.remove(); if (!this.who.cuffed) this.who.body.bound = 0; const by = this.o.by; if (by && by.leads === this.who) by.leads = null; }
   private shut(by: unknown): void {
-    const w = this.who, g = this.g as any, m = w.mind, armed = m instanceof Suspect && m.hides; if (this.done || !w.alive) return; this.police.sound('handcuffs', w); w.cuffed = true; if (!this.o.by) g.input?.rumble?.({ strong: 0.3, weak: 0.5, seconds: 0.12 }); this.g.log(`${w.name} is in cuffs`); if (!this.o.by) this.police.pressing = true; this.remove(); this.police.tell('cuffed', { who: w, by, armed }); this.o.then?.();
+    const w = this.who, g = this.g as any, m = w.mind, armed = m instanceof Suspect && m.hides; if (this.done || !w.alive) return; this.police.sound('handcuffs', w); w.cuffed = true; if (!this.o.by) ((by as any)?.input ?? g.input)?.rumble?.({ strong: 0.3, weak: 0.5, seconds: 0.12 }); this.g.log(`${w.name} is in cuffs`); if (!this.o.by) this.police.pressing.add(by); this.remove(); this.police.tell('cuffed', { who: w, by, armed }); this.o.then?.();
   }
   /** Hands go back as it is done; whoever stands turns his back first. */
   private works(k: number, from: Vector3): void {
@@ -368,8 +369,9 @@ export class Arrest implements Done {
   step(dt: number): void {
     const w = this.who, by = this.o.by; if (!w.alive || w.cuffed) return this.remove();
     if (!by) {
-      const pl = this.g.player as any, u = (pl?.usables as any[] | undefined)?.find((x) => x.what === w && x.label === 'Cuff'); // whoever still holds the button after one pair of cuffs goes on with the next man beside him
-      if (u && this.police.pressing && pl.focus === u && this.ready) { this.on += dt; u.held = this.on; if (this.on >= u.hold) return this.shut(pl); } else this.on = 0; const k = u ? u.held / u.hold : 0; if (k > 0) this.works(k, (this.g.player as any).position); else if (this.part) { this.part = 0; this.clicked = false; w.body.bound = 0; } return; }
+      const all = playersOf(this.g) as readonly any[], u = (all[0]?.usables as any[] | undefined)?.find((x) => x.what === w && x.label === 'Cuff'), next = u && this.ready ? all.find((pl) => this.police.pressing.has(pl) && pl.at?.(u)) : null; // whoever still holds the button after one pair of cuffs goes on with the next man beside him
+      if (next) { this.on += dt; next.progress(u, this.on); if (this.on >= u.hold) return inNameOf(this.g, next, () => this.shut(next)); } else this.on = 0;
+      let k = 0, who: any = null; if (u) for (const pl of all) { const q = pl.progress ? pl.progress(u) : u.held / u.hold; if (q > k) { k = q; who = pl; } } if (who) this.works(k, who.position); else if (this.part) { this.part = 0; this.clicked = false; w.body.bound = 0; } return; }
     if (!by.alive || by.wounded || by.cuffed) return this.remove(); if (by.leads && by.leads !== w) return; if (!this.ready) { if (this.part) { this.part = 0; w.body.bound = 0; } this.going = null; return; }
     // The partner: goes round behind him, holsters, does it.
     const h = w.heading * RAD, low = w.busy === 'prone', back = low ? a.set(w.position.x + Math.cos(h) * 0.62, w.position.y, w.position.z + Math.sin(h) * 0.62) : a.set(w.position.x - Math.sin(h) * 0.55, w.position.y, w.position.z + Math.cos(h) * 0.55), d = flat(by.position, w.position), near = d < 0.95 && Math.abs(by.position.y - w.position.y) < 0.8;
@@ -401,7 +403,8 @@ export class Escort implements Done {
   private seat(): [number, number, number] { const p = (this.o.into as any).data?.points ?? {}, e = p.eye_passenger ?? p.eye_driver ?? [0.36, 1.12, 0.15]; return [Math.abs(e[0]) * this.side * 0.9, e[1] - 0.02, e[2] + 0.68]; }
   /** When he last looked for a way out: a search that finds none is long, once a second is enough. */
   private asked = -9;
-  private seen(...at: Vector3[]): boolean { const cam = this.g.cam as any; return typeof cam?.inFrame === 'function' && at.some((p) => cam.inFrame(a.set(p.x, p.y + 1.2, p.z), { seen: true })); }
+  /** Could anybody see one of them there, whatever window he has? */
+  private seen(...at: Vector3[]): boolean { return at.some((p) => mayBeSeen(this.g, a.set(p.x, p.y + 1.2, p.z))); }
   private place(p: Human, at: Vector3): void { p.stop(); p.position.set(at.x, this.g.world.ground(at.x, at.z, at.y + 0.6).y, at.z); p.velocity.set(0, 0, 0); }
 
   step(dt: number): void {

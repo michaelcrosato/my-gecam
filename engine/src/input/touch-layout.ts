@@ -6,8 +6,10 @@ export interface Insets { top: number; right: number; bottom: number; left: numb
 export interface Spot { x: number; y: number; r: number }
 export interface TouchLayout {
   kind: 'portrait' | 'landscape';
-  /** 4:3 (or the given shape). Portrait: full width at the top. Landscape: full height in the centre. */
+  /** The whole screen, and the controls lie over it. With a shape of its own: portrait full width at the top, landscape full height in the centre, and the controls beside it where there is room. */
   picture: Box;
+  /** What notch, home bar and controls take from the edges of a picture that fills the screen: text keeps clear of it. Upright that is the row of small buttons and all the thumbs have; held sideways the small buttons alone, for the thumbs only hold the sides. */
+  inset: Insets;
   /** A finger that lands here becomes the stick; anywhere else it looks around. */
   stickZone: Box;
   /** Where the resting stick is drawn, and its radius. */
@@ -29,12 +31,14 @@ const WIDE: Fan = [[0, 0, 1], [-2.05, 0.45, 0.72], [-1.5, -1.45, 0.72], [0.3, -2
 /** Portrait leaves the left half to the stick, so the last two go below instead of further in. */
 const TALL: Fan = [[0, 0, 1], [-2.05, 0.45, 0.72], [-1.5, -1.45, 0.72], [0.3, -2.05, 0.72], [-1.25, 2.1, 0.66], [0.5, 2.05, 0.66]];
 
-export function touchLayout(width: number, height: number, safe: Insets = { top: 0, right: 0, bottom: 0, left: 0 }, buttons = 1, aspect = 4 / 3): TouchLayout {
+/** `aspect`: the picture keeps this shape, 4 / 3 as it was, instead of filling the screen. */
+export function touchLayout(width: number, height: number, safe: Insets = { top: 0, right: 0, bottom: 0, left: 0 }, buttons = 1, aspect?: number): TouchLayout {
   needNumber('Screen width', width, 200, 10000, ' CSS px'); needNumber('Screen height', height, 200, 10000, ' CSS px');
   if (buttons < 0 || buttons > MAX_BUTTONS) throw new InputError(`${buttons} touch buttons do not fit under one thumb.`, `Keep ${MAX_BUTTONS} or fewer. Show the rest only when they matter with prompts.offer(), or let an assist do them.`);
   let u = Math.max(34, Math.min(52, Math.min(width, height) * 0.108)); // main button radius: 42 px on a phone, at least 11 mm across
   const inner = { l: safe.left, r: width - safe.right, t: safe.top, b: height - safe.bottom };
   const box = (x: number, y: number, r: number): Spot => ({ x: Math.min(inner.r - r - 8, Math.max(inner.l + r + 8, x)), y: Math.min(inner.b - r - 8, Math.max(inner.t + r + 8, y)), r });
+  if (!aspect) return over(width, height, safe, buttons, u, inner, box);
   if (height > width) {
     const w = width; const h = Math.min(w / aspect, (inner.b - inner.t) * 0.62); const pw = h * aspect;
     const picture = { x: (width - pw) / 2, y: inner.t, w: pw, h };
@@ -44,7 +48,7 @@ export function touchLayout(width: number, height: number, safe: Insets = { top:
     const main = box(inner.r - u * 1.75, y, u);
     const spots = TALL.slice(0, buttons).map(([dx, dy, k]) => box(main.x + dx * u, main.y + dy * u, k * u));
     return {
-      kind: 'portrait', picture, stickZone: { x: 0, y: top + 56, w: width * 0.46, h: height - top - 56 }, stick: box(inner.l + u * 2.15, y, u * 1.35),
+      kind: 'portrait', picture, inset: NONE, stickZone: { x: 0, y: top + 56, w: width * 0.46, h: height - top - 56 }, stick: box(inner.l + u * 2.15, y, u * 1.35),
       buttons: spots,
       corner: [0, 1, 2].map((i) => ({ x: inner.l + 30 + i * 52, y: top + 30, r: 22 })), // left, so the pop-ups have the right side
       offers: { right: 14 + safe.right, bottom: height - Math.min(main.y - main.r, ...spots.map((s) => s.y - s.r)) + 12 },
@@ -57,14 +61,39 @@ export function touchLayout(width: number, height: number, safe: Insets = { top:
   const bottom = Math.max(safe.bottom + 14, height - (main.y + main.r + 20 + OFFER_HEIGHT)); // just under the buttons, also on a tablet
   const low = spots.filter((s) => s.y + s.r > height - bottom - OFFER_HEIGHT - 6);
   return {
-    kind: 'landscape', picture, stickZone: { x: 0, y: height * 0.18, w: Math.max(picture.x + u * 1.5, width * 0.3), h: height * 0.82 }, stick: box(inner.l + u * 1.75, height * 0.66, u * 1.35),
+    kind: 'landscape', picture, inset: NONE, stickZone: { x: 0, y: height * 0.18, w: Math.max(picture.x + u * 1.5, width * 0.3), h: height * 0.82 }, stick: box(inner.l + u * 1.75, height * 0.66, u * 1.35),
     buttons: spots,
     corner: [0, 1, 2].map((i) => ({ x: inner.r - 30, y: inner.t + 30 + i * 50, r: 22 })),
     offers: { right: width - Math.min(inner.r - 14, ...low.map((s) => s.x - s.r - 12)), bottom },
     notes: { x: picture.x + picture.w * 0.1, y: picture.y + picture.h * 0.66, w: picture.w * 0.8, h: picture.h * 0.3 },
   };
 }
-/** Largest box of the given shape inside the screen, centred: the layout for pads and mouse, on TVs and monitors. */
+const NONE: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
+/**
+ * The picture fills the screen and the controls lie on it. Upright both thumbs have the lower third and the small buttons the upper left corner; held sideways the thumbs have the sides, and the
+ * small buttons the upper corners, outside of what is written there.
+ */
+function over(width: number, height: number, safe: Insets, buttons: number, u: number, inner: { l: number; r: number; t: number; b: number }, box: (x: number, y: number, r: number) => Spot): TouchLayout {
+  const upright = height > width, picture = { x: 0, y: 0, w: width, h: height }, small = 22;
+  const main = upright ? box(inner.r - u * 1.75, Math.min(height * 0.8, inner.b - u * 2.76 - 8), u) : box(inner.r - u * 1.55, height * 0.66, u);
+  const spots = (upright ? TALL : WIDE).slice(0, buttons).map(([dx, dy, k]) => box(main.x + dx * u, main.y + dy * u, k * u)), top = Math.min(main.y - main.r, ...spots.map((s) => s.y - s.r));
+  // Held sideways the lower left corner belongs to what a camera writes there, two lines of it: the ring of the stick ends above them.
+  const stick = box(inner.l + u * (upright ? 2.15 : 1.75), upright ? main.y : Math.min(main.y, height * 0.745 - 4 - u * 1.35), u * 1.35), notes = { x: picture.w * 0.1, y: height * 0.5, w: width * 0.8, h: height * 0.2 };
+  if (upright) return {
+    kind: 'portrait', picture, stick, buttons: spots, notes, inset: { ...safe, top: safe.top + small * 2 + 10, bottom: height - Math.min(top, stick.y - stick.r) + 6 },
+    stickZone: { x: 0, y: main.y - u * 3.2, w: width * 0.46, h: height - main.y + u * 3.2 },
+    corner: [0, 1, 2].map((i) => ({ x: inner.l + 8 + small + i * 52, y: inner.t + 8 + small, r: small })),
+    offers: { right: 14 + safe.right, bottom: height - top + 12 },
+  };
+  const bottom = Math.max(safe.bottom + 14, height - (main.y + main.r + 20 + OFFER_HEIGHT)), low = spots.filter((s) => s.y + s.r > height - bottom - OFFER_HEIGHT - 6), at = 8 + small; // pop-ups just under the buttons, also on a tablet
+  return {
+    kind: 'landscape', picture, stick, buttons: spots, notes, inset: { ...safe, left: safe.left + at + small + 4, right: safe.right + at + small + 4 },
+    stickZone: { x: 0, y: height * 0.3, w: width * 0.36, h: height * 0.7 },
+    corner: [{ x: inner.r - at, y: inner.t + at, r: small }, { x: inner.r - at, y: inner.t + at + 50, r: small }, { x: inner.l + at, y: inner.t + at, r: small }],
+    offers: { right: width - Math.min(inner.r - 14, ...low.map((s) => s.x - s.r - 12)), bottom },
+  };
+}
+/** Largest box of the given shape inside the screen, centred: a picture that stays 4:3, for pads and mouse, on TVs and monitors. */
 export function fitPicture(width: number, height: number, aspect = 4 / 3): Box {
   const w = Math.min(width, height * aspect); const h = w / aspect; return { x: (width - w) / 2, y: (height - h) / 2, w, h };
 }

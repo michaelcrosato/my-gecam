@@ -1,6 +1,7 @@
 import { Box3, BufferGeometry, type InstancedMesh, type Material, Matrix4, type Mesh, type Object3D, Vector3 } from 'three/webgpu';
 import type { Collider, Facing, Game, Hit, Place, Surface, WorldPart } from '../contract.ts';
 import { fail, options } from '../core/errors.ts';
+import { goneFrom } from '../core/link.ts';
 import { type Bvh2, buildBvh2 } from '../light/bvh/build.ts';
 import { findPath, roomy } from './paths.ts';
 import { segmentTriangle, TriMesh } from './trimesh.ts';
@@ -89,7 +90,7 @@ export class World implements WorldPart {
     this.dirty = true;
     this.version++;
     for (const [l, owner] of [[this.claims, (c: any) => c.owner], [this.ends, (e: any) => e.land], [this.flats, (f: any) => f.object]] as [unknown[], (x: unknown) => Object3D][]) for (let i = l.length - 1; i >= 0; i--) if (under(owner(l[i]))) l.splice(i, 1);
-    object.removeFromParent(); this.bodies.forget(object);
+    object.removeFromParent(); this.bodies.forget(object); goneFrom(this.g, 'prop', object);
   }
 
   step(dt: number): void {

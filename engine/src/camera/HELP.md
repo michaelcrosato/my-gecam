@@ -7,6 +7,10 @@ imperfect, as they did. You decide which machine it is, who holds it and what it
 grainy at night, has night shot | `betacam` TV crew: clean, rich colour, 14x zoom | `dashcam` fixed focus, blown highlights | `onboard` wide
 lipstick camera in a car | `cctv` worn security tape | `film16` black-and-white film, 24 pictures a second | `film16color` documentary film (film needs light: 60 lux, a room by day or strong lamps; tape sees at 10. 24 pictures a second also feel slower under the hands: `camera: { ...MODELS.film16color, rate: 60 }`, with MODELS from 'gecam', where quick hands count).
 
+**Faces are hidden**, as television did with people it had not asked: blocks follow every head by themselves, in insets and saved clips as well. `faces: 'soft'` in game() is the blurred oval of American networks
+and police programmes, `'dot'` and `'bar'` are what they say, `'shown'` hides nobody; `g.cam.faces = 'soft'` changes it later. One person may be shown: `g.people.add('ranger', { at, signed: true })` or `walt.signed = true`.
+It is the look of the time, and it is kinder than any face we can draw: leave it on, and let clothes, stance, hands and voice say who somebody is. Creatures and masks are never hidden.
+
 **Who holds it** (call one; call again to change)
 ```ts
 g.cam.held('hand');                      // 'hand' 'shoulder' 'chest' 'head': carried by the player on foot; the two worn ones have a wide lens of their own, 70 degrees
@@ -44,7 +48,12 @@ g.cam.stamp('dashcam', { corner: 'br', lines: () => [`${Math.round(car.kmh * 0.6
 const second = g.cam.inset({ corner: 'bl' }); second.trackside(route, car);   // picture in the corner, also mount tripod wall film helicopter; second.on = false hides it
 g.cam.shot(dale).score         // 0..1: how good the picture of him is (also kind 'close' 'medium' 'wide' 'far', seen, x, y, size, face, steady, light): for games in which filming counts
 g.cam.inFrame(dale.position, { seen: true })   // { x, y, size } in the picture, or null when out of frame or, with `seen`, behind something
+g.cam.maySee(place)                            // could anybody see it, in the widest or the highest window there is? Before somebody comes from nowhere or is gone: yield () => !g.cam.maySee(place)
+g.cam.onScreen(dale.position)                  // the same as inFrame, as this player's window shows it, for a mark or a name you draw beside him
 ```
+Players have windows of every shape; the picture fills them all, a wide one sees more to the sides, a phone held upright more above and below. **Rules ask `inFrame` and `shot`**: those mean a
+4:3 picture in every window, so a run is the same for everybody. **Whatever happens behind the player's back asks `maySee`**: who is out of the 4:3 picture still stands in full view at the side of
+a wide window. That one is the same for everybody too. `onScreen` is only for what you draw. Look at your game with `--size 2100x900` and `--size 390x844` as well.
 Long lenses in the sun see hot air: far things swim and far roads mirror the sky. It comes by itself from sun, weather and season (`g.sky.heat = 0..1` sets it).
 Television: `g.run(function* () { while (true) { g.cam.cut(() => g.cam.trackside(track.route, car)); yield 24; g.cam.cut(() => g.cam.mount(car, 'driver')); yield 9; g.cam.cut(() => g.cam.helicopter(car)); yield 9; } })`.
 

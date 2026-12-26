@@ -71,16 +71,27 @@ then plays the packed file itself with the seeds of its title screen, so a missi
 ```
 input -> fixed steps (scripts, game.update, people, vehicles, bodies, camera holder) -> scene sync
  three.js     G-buffer: albedo+roughness, normal+metal, emission, motion, ids, depth       (engine/src/render)
+ our shaders  people made of soft blobs, sorted and blended into the same G-buffer          (engine/src/render/blobs.ts)
  our compute  direct light with traced shadows, bounced light, reflections, fog, denoise   (engine/src/light)
  three.js     glass, smoke, rain and other see-through things, lit from the same light     (engine/src/render)
  our compute  lens -> shutter -> sensor -> electronics -> tape or film -> playback         (engine/src/camera)
- canvas       4:3 picture, black around it
+ canvas       the whole window, whatever its shape (camera/frame.ts)
 sound: sources -> distance, walls, room -> microphone -> gain control -> tape -> speakers  (engine/src/sound)
 ```
 
 Everything that makes, blocks or bounces light is an ordinary three.js mesh in `g.scene`; the engine converts materials and
 builds the ray structures by itself. A game that adds its own mesh, with its own geometry, gets lit, shadowed, reflected,
 collided with and filmed like everything else.
+
+People are models, or they are made from photographs: then their library item has a file `blobs`, some 40,000 soft coloured spots (Gaussian splats) that bend with the same skeleton
+(`people/blobs-file.ts` is the format, `people/blobs.ts` what becomes of it at load). They are in the G-buffer before light begins, so nothing after it knows the difference. Rays never
+meet them but a plain body made from the blobs themselves (`people/shell.ts`), which is also what a far crowd shows and what lines the gaps where cloth is pulled apart. What all views
+share lies on the card once (`BlobStore`, 2 MB for each id); every view sorts and blends its own people (`BlobLayer`), whatever its size.
+
+Nobody's face is shown unless he has `signed` (`camera/faces.ts`). That is what the footage of the time looks like, and the one thing no engine draws well is gone. The box lies where a studio had it: after the
+camera's electronics and before the tape, so its blocks are free of sensor noise and soft from the tape; on film before it is developed. The world says where a head is (`userData.head`, gathered by the
+scene sync), the card counts in the same picture how many of its pixels (`FLAG.face` in the ids) can be seen, and so nothing shows through a wall and no face is there for even one picture. Every recorder has its own box.
+Mirrors show the plain body, which has no face to speak of. Game rules never read any of it.
 
 The sky is physical (air, haze, ozone); its six colour numbers are fitted to a calculation over the whole spectrum, because the usual samples at
 three wavelengths make every dusk violet. Its clouds are a lit volume (`light/clouds.ts`); a closed deck takes its light from above, not from a low sun. They are marched twice: coarsely into the
@@ -93,6 +104,40 @@ look for a place use it, because a noise barrier or a tower block beside a road 
 
 A `View` owns everything one camera needs (G-buffer, light history, recorder), so inset pictures, monitors in a control room and
 a second cameraman are just more views.
+
+## Every window
+
+The machines of the time recorded 4:3, and everything about them was measured there: at 4:3 the picture is 720 samples by 480 lines and must stay what it is, bit by bit. In a window of
+another shape the same camera sees more: `camera/frame.ts` says how much, for every width by height from 0.3 to 4. A wider one keeps the 480 lines and has more samples; an upright one has
+more lines, because it is a phone and held close. What a machine does to the picture is counted in lines, samples and angles, never in shares of the picture: so grain, noise, glare and
+distortion are as large in every window, and the light meter looks at the same 4:3 middle.
+
+- **The light** has a budget of pixels, 432,000, and spreads it over the shape. Where the picture is under some 500 pixels high on the screen it works as little as on a slow machine (`detailOf`).
+- **A resize** (`Engine.fit`, `View.resize`) waits until the window is at rest and is done at the start of the next picture. Only textures are made anew, through `gpu.renewable()`, which
+  frees the last ones; shaders, exposure, focus, the light known of the world and the run stay. Until then the page stretches the last picture.
+- **What is written** asks the picture for its measure, a `Space` (`ui/space.ts`): square units, one line high. There is no width or height to import, because two pictures can be up at once.
+- **Rules never ask the window.** `g.cam.inFrame` and `g.cam.shot` always mean a 4:3 picture, or whoever has a wider screen would find people sooner, and no run could be played again
+  elsewhere. The same seed gives the same run at every shape (`tests/window.test.ts`). `g.cam.onScreen` is for the eye alone.
+- **Nobody comes or goes in anybody's picture.** Creatures, traffic, comrades who fell behind, whoever is put somewhere else because nobody sees it asks `g.cam.maySee`: one frame for all, as
+  wide as a window of 2.4 to 1 and as high as the longest phone. Asked with `inFrame` they would come out of nothing at the sides of every ordinary screen.
+- "4:3, as it was" in the settings brings back the old picture, the edges of its tape and the black around it; so do the tools without `--size`.
+
+## Several players
+
+`together` in `game({ ... })` names the ways (`core/together.ts`, in the words of 52in1's checker). In such a run everybody has a **seat** (`core/seats.ts`): a `g` of his own, which inherits everything from
+the run and puts his player, hands and buttons in front, and with a picture of his own his camera and screen as well. A class of the engine that is made with it finds his without knowing it. What belongs to
+the world asks for all of them: `playersOf(g)`, `eyesOf(g)`, `lensesOf(g)`, `driverOf(g, car)`, `wearerOf(g, body)`. **Where anybody could be meant, `g.player` is a mistake.** Alone these are lists of one, and a
+run without `together` is what it was, step for step.
+
+- **In whose name.** `g.as(p, fn)` sets whose turn it is; sequences, timers and `use` remember for whom they were begun. In nobody's name `g.ui` and `g.cam` speak to everybody (`core/everyone.ts`).
+- **One picture for all**: a `Group` stands in for whoever is filmed (`camera/group.ts`), the leash keeps everybody in it (`action/leash.ts`), names stand over the heads (`ui/marks.ts`).
+- **A picture each**: `engine.divide(n)` gives every pane a `View`, a `Ui`, a `Sheet` and a `Hud` (`render/panes.ts`). A pane is lit as finely as its size on the screen deserves. Where the card is too slow they are
+  taken in turns, every other picture each. Code that draws for one eye has to know two calls, made for every pane before it is drawn, and never without panes:
+  `through(view, eye, dt)` arranges what this lens sees (plants, rooms, sprites, rain), and `unseen(view)` names what it does not see (the hands of the others, their dashboards) while light and shadow still do.
+- **Elsewhere**: a seat is `here`, `net` or `bot`. For the last two `render/blind.ts` stands in for the picture, so that `inFrame` still answers. `core/link.ts` is one run on several machines: every copy builds the same
+  world, one decides what happens, the others are told. Things made in the same order have the same number (`Things`); `take`/`give` say where one of them is, `facts`/`learn` what changes seldom, `run.grant`
+  what somebody has asked for. A new thing that changes during the game needs these four, or the others do not see it change.
+- Tests: `tests/seats*.test.ts`; to look at: `tests/labs/seats` with `--together`.
 
 ## Parts and what they promise
 
@@ -110,8 +155,9 @@ a second cameraman are just more views.
 | `input/` | `g.input` | Actions over pad, keyboard + mouse and touch; prompts; DualSense extras; virtual pad for autopilots |
 | `ui/` | `g.ui` | On-screen display burned into the picture, subtitles, menus shared by all devices, the phone layout |
 | `sound/` | `g.sound` | Library sounds in space, engines, voices, room acoustics, microphone and tape |
+| `hub/` | `g.round`, `g.standing`, `g.challenge` | Rounds with others on 52in1.com: clock, ghosts, challenges, what counts; the scenes of the title; what the head of a finished page says of its game |
 
-`tools/` holds the command line (`gecam new|find|look|help|check|shot|film|play|keys|sound|screens|voices|build|test`), `library/` the assets with
+`tools/` holds the command line (`gecam new|find|look|help|check|shot|film|play|keys|sound|screens|voices|build|test|package|hub`), `library/` the assets with
 `index.json`, `games/` the games, `tests/` the engine's tests.
 
 ## Places side by side
@@ -142,16 +188,23 @@ In the tools the first error ends the run and names the line of the game, also f
 finished page it is reported once and must not take the menus along: the title goes on with the next demo, a player can pause and leave, and a run that
 cannot go on shows TAPE ERROR, from which any button starts afresh (`Session.failed`).
 
-## The same run twice, and online later
+## The same run twice, and together with others
 
 A run is a function of its seed and of the controls in each of its 60 steps a second: no wall clock, no `Math.random`, and pictures and sounds never feed
 back into it (`tests/templates.test.ts`: "goes the same way whether or not somebody films it"). That is what makes `--runs`, `keys --on`, checkpoints and
 replays possible. What only a picture needs (how a head turns, where a foot lands) may be worked out for pictures only, as long as no rule reads it.
 
-Playing online is not built; its rules will be given later. It has a place to go: another player is a `VirtualSource` (`input/input.ts`), as the autopilot
-and the touch screen are, that feeds actions into a second person or car, and the game itself need not know where they come from. What it will take: controls
-that travel as small numbers for each step, one side that decides, `Saved`-like snapshots of a run to correct the others, and no game rule that asks for
-"the player" where it means "a player".
+**Rounds on 52in1.com** (`hub/`, `./gecam help hub`) rest on it. Up to four pages, each at its own player's, build the same world from the hub's seed, and no game has to do
+anything for it. The head of the page asks for the round before anything is unpacked (`tools/lib/head.mjs`), or a big game would miss the roll call. The session builds one world,
+stands by like a camcorder until the hub's clock reaches 0, and from there that clock says which step is due (`RoundPlay.due`): a slow machine catches up, skips what it
+could never catch up with, and is not behind for ever. Every second step carries where the player is to the others, as a row of numbers with the world's own time in it (`ghosts.ts`), never more
+than 30 a second. They show him as a ghost, half exposed: somebody on foot a moment late, so that his steps are whole ones, a car or an aircraft carried on to where it is now, because at 60 metres
+a second a moment late is a car length and more. Ghosts take part in nothing: no rule, no ray, no shadow, no sound. `hub/` knows nothing of the network but the hub's own client (`tools/hub/session.js`,
+never edited), and is tested with the hub's own code on one virtual clock (`tests/hub-lab.ts`).
+
+One world for all of them is another matter. It has a place to go: another player is a `VirtualSource` (`input/input.ts`), as the autopilot and the touch screen are, that feeds actions into
+a second person or car, and the game itself need not know where they come from. What it takes: controls that travel as small numbers for each step, one side that decides, `Saved`-like snapshots
+of a run to correct the others, and no game rule that asks for "the player" where it means "a player".
 
 ## Opening it up
 

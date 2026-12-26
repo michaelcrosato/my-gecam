@@ -55,6 +55,8 @@ export class ComputePass {
   }
 
   private get pipeline(): GPUComputePipeline { return (this.made ??= this.make()); }
+  /** Compiled: using it now holds nobody up. */
+  get ready(): boolean { return this.made !== null; }
 
   /** Records one dispatch. `size` is in pixels/items and is divided by the shader's workgroup size `wg`. */
   run(enc: GPUCommandEncoder, res: Record<string, Bindable>, size: number[] | { indirect: GPUBuffer; offset?: number }, wg: number[] = [8, 8, 1]): void {
@@ -126,10 +128,12 @@ export class Gpu {
   private q?: { set: GPUQuerySet; resolve: GPUBuffer; free: GPUBuffer[]; labels: string[] };
 
   readonly device: GPUDevice;
+  /** The processor draws, no card: slow, and its corners sit on a coarser grid. */
+  readonly software: boolean;
   constructor(device: GPUDevice) {
-    this.device = device;
+    this.device = device; const a = (device as any).adapterInfo; this.software = /swiftshader|llvmpipe|basic render/i.test(`${a?.architecture} ${a?.description}`);
     if (device.features.has('timestamp-query')) {
-      const n = 128;
+      const n = 256; // two for each pass that is timed
       this.q = {
         set: device.createQuerySet({ type: 'timestamp', count: n }),
         resolve: device.createBuffer({ size: n * 8, usage: GPUBufferUsage.QUERY_RESOLVE | GPUBufferUsage.COPY_SRC }),
@@ -143,7 +147,7 @@ export class Gpu {
   profile = false;
 
   stamp(label: string): GPUComputePassTimestampWrites | undefined {
-    if (!this.profile || !this.q || this.q.labels.length >= 64) return undefined;
+    if (!this.profile || !this.q || this.q.labels.length >= 128) return undefined;
     const i = this.q.labels.push(label) - 1;
     return { querySet: this.q.set, beginningOfPassWriteIndex: i * 2, endOfPassWriteIndex: i * 2 + 1 };
   }
@@ -196,6 +200,16 @@ export class Gpu {
   owned<T>(fn: () => T): { value: T; free: () => void } {
     const outer = this.made, mine: { destroy(): void }[] = (this.made = []);
     try { const value = fn(); return { value, free: () => { for (const x of mine) x.destroy(); mine.length = 0; } }; } finally { this.made = outer; }
+  }
+  /** Something made without these helpers belongs to whoever owns what is made right now. */
+  own<T extends { destroy(): void }>(x: T): T { this.made?.push(x); return x; }
+  /**
+   * For things that are made anew now and then, such as everything that has the size of a window. Each call of what this returns gives the last ones back to the card first.
+   * Whoever owns what is made right now owns them as well, also the later ones.
+   */
+  renewable(): (fn: () => void) => void {
+    const mine: { destroy(): void }[] = [], free = (): void => { for (const x of mine) x.destroy(); mine.length = 0; }; this.own({ destroy: free });
+    return (fn) => { free(); const outer = this.made; this.made = mine; try { fn(); } finally { this.made = outer; } };
   }
 
   buffer(label: string, size: number, usage = GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC): GPUBuffer {

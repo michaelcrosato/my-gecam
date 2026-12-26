@@ -1,7 +1,8 @@
 import { slab } from './captions.ts';
-import { type Face, fit, type Ink, isJapanese, presence, ringText, romText, shadowText, W } from './lettering.ts';
+import { type Face, fit, type Ink, isJapanese, presence, ringText, romText, shadowText } from './lettering.ts';
 import { AIR, type Rect, type Room } from './room.ts';
 import { DISPLAY } from './rom.ts';
+import { STANDARD, type Space } from './space.ts';
 import type { Style } from './style.ts';
 
 /** `fill` and `ink` for a bar, `letter` for lettering without one. */
@@ -49,28 +50,29 @@ export function bannerPhase(style: Style, t: number, length: number): number {
 
 /** A message as it is set, and where. The box holds it also in the dark moments of blinking: whatever has to keep clear of it stays where it is. */
 export interface Placed extends Rect { rows: readonly string[]; size: number; /** Its middle, and its first line. */ mid: number; y: number }
-/** The lowest line it may begin on: across the middle of the picture, where the eyes are anyway. */
-const LOWEST = 214;
+/** The lowest line it may begin on, in a picture 480 high: across the middle, where the eyes are anyway. That of an upright picture lies lower than its share of what is free would say. */
+const LOWEST = 214, lowestOn = (on: Space): number => Math.max(on.at(LOWEST), Math.min(on.H / 2 - 26, on.at(300)));
 
 /**
  * Finds the place for a message: on the line `head` between what stands there, as large as it can; else beside or below that, at last
  * across the middle. In the fewest rows that fit. Null when there is no room for it.
  */
-export function placeBanner(m: Ink, style: Style, text: string, room: Room, head: number, hard = false): Placed | null {
-  const h = HANDS[style], jp = isJapanese(text), face: Face | null = jp ? 'gothic' : h.face, pad = h.bar ? 16 : 0, ways = settings(face === 'film' || jp ? text : text.toUpperCase());
+export function placeBanner(m: Ink, style: Style, text: string, room: Room, head: number, hard = false, on: Space = STANDARD): Placed | null {
+  const lowest = lowestOn(on), centre = on.W / 2, h = HANDS[style], jp = isJapanese(text), face: Face | null = jp ? 'gothic' : h.face, pad = h.bar ? 16 : 0, ways = settings(face === 'film' || jp ? text : text.toUpperCase());
   const measure = (t: string, size: number): number => (face ? fit(m, t, face, size, 9999, { track: 0.02, word: 0.1 }).width : [...t].length * DISPLAY.w * size), wide = (rows: readonly string[], size: number): number => Math.max(...rows.map((r) => measure(r, size)));
-  const high = (rows: number, size: number): number => rows * (face ? size * 0.98 : 44) + (h.bar ? 13 : 0), lines = [head, ...room.taken.filter((r) => !(hard && r.soft) && r.y1 + AIR > head && r.y1 + AIR <= LOWEST).map((r) => r.y1 + AIR).sort((a, b) => a - b)];
+  const high = (rows: number, size: number): number => rows * (face ? size * 0.98 : 44) + (h.bar ? 13 : 0), lines = [head, ...room.taken.filter((r) => !(hard && r.soft) && r.y1 + AIR > head && r.y1 + AIR <= lowest).map((r) => r.y1 + AIR).sort((a, b) => a - b)];
   m.save(); m.textBaseline = 'alphabetic'; m.textAlign = 'left';
   let found: Placed | null = null;
   search: for (const y of lines) for (const least of [h.size, h.least]) for (const rows of ways) {
-    const tall = high(rows.length, h.size) + 4, lean = h.leans ? tall * 0.2 : 0, full = wide(rows, h.size), gaps = room.gaps(y, y + tall, 24, W - 24, { hard }), near = (g: { from: number; to: number }): number => Math.max(0, g.from - W / 2, W / 2 - g.to);
+    const tall = high(rows.length, h.size) + 4, lean = h.leans ? tall * 0.2 : 0, full = wide(rows, h.size), gaps = room.gaps(y, y + tall, on.left - 16, on.right + 16, { hard }), near = (g: { from: number; to: number }): number => Math.max(0, g.from - centre, centre - g.to);
     for (const g of gaps.sort((a, b) => near(a) - near(b) || b.to - b.from - (a.to - a.from))) {
       const space = Math.min(g.to - g.from, 592) - 6 - 2 * (pad + lean), size = Math.min(h.size, (h.size * space) / full); if (size < least) continue;
-      const w = wide(rows, size) + pad * 2, deep = high(rows.length, size), mid = Math.min(g.to - w / 2 - lean - 6, Math.max(g.from + w / 2 + lean, W / 2));
+      const w = wide(rows, size) + pad * 2, deep = high(rows.length, size), mid = Math.min(g.to - w / 2 - lean - 6, Math.max(g.from + w / 2 + lean, centre));
       found = { rows, size, mid, y, x0: mid - w / 2 - lean, x1: mid + w / 2 + lean + 6, y0: y, y1: y + deep + 4 }; break search;
     }
   }
-  if (!found && hard) { const rows = ways[ways.length - 1], size = Math.min(h.size, (h.size * 528) / wide(rows, h.size)), w = wide(rows, size) + pad * 2; found = { rows, size, mid: W / 2, y: LOWEST, x0: W / 2 - w / 2, x1: W / 2 + w / 2 + 6, y0: LOWEST, y1: LOWEST + high(rows.length, size) + 4 }; }
+  // Under thumbs there is no place left then: it waits rather than cover something.
+  if (!found && hard && !room.taken.some((r) => r.what === 'thumb')) { const rows = ways[ways.length - 1], size = Math.min(h.size, (h.size * Math.min(528, on.right - on.left - 32)) / wide(rows, h.size)), w = wide(rows, size) + pad * 2; found = { rows, size, mid: centre, y: lowest, x0: centre - w / 2, x1: centre + w / 2 + 6, y0: lowest, y1: lowest + high(rows.length, size) + 4 }; }
   m.restore();
   return found;
 }

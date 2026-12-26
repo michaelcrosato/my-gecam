@@ -187,7 +187,7 @@ const BAND = array<vec4f, 3>(${RINGS.map((q) => `vec4f(${q.map((v) => v.toFixed(
   private view(b: GPUBuffer, camera: PerspectiveCamera): void {
     const f = new Float32Array(this.data), i = new Int32Array(this.data), e = camera.matrixWorld.elements, m = PV.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).elements;
     [[0, 1], [0, -1], [1, 1], [1, -1]].forEach(([a, s], k) => { const p = [m[3] + s * m[a], m[7] + s * m[4 + a], m[11] + s * m[8 + a], m[15] + s * m[12 + a]], l = Math.hypot(p[0], p[1], p[2]) || 1; f.set(p.map((v) => v / l), k * 4); });
-    f.set([e[12], e[13], e[14], Math.tan((camera.fov * Math.PI) / 360) / 0.5], 16); i[20] = Math.floor(e[12] / STEP); i[21] = Math.floor(e[14] / STEP); i[22] = NEAR; f[23] = this.g.time;
+    f.set([e[12], e[13], e[14], (Math.tan((camera.fov * Math.PI) / 360) / 0.5) * (480 / (camera.userData.lines ?? 480))], 16); i[20] = Math.floor(e[12] / STEP); i[21] = Math.floor(e[14] / STEP); i[22] = NEAR; f[23] = this.g.time;
     this.g.engine.device.queue.writeBuffer(b, 0, this.data);
   }
   private look(camera: PerspectiveCamera): void {
