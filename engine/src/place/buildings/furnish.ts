@@ -182,11 +182,12 @@ export class Room {
   edgeAt(w: WindowPlace): Edge | null { const s = w.wall.axis === 'x' ? w.x : w.z; return this.space.edges.find((e) => e.axis === w.wall.axis && Math.abs(e.plane - w.wall.c) < 0.09 && s > e.a && s < e.b) ?? null; }
   /** Pictures on the walls, over furniture first. */
   pictures(n: number, kinds: readonly ('paintings' | 'photos' | 'drawings' | 'covers')[] = ['paintings', 'photos']): void {
+    const had = new Set<string>(), another = (kind: string, j: number, all: readonly number[]): number => { let at = all.indexOf(j); for (let k = 0; k < all.length && had.has(`${kind} ${all[at]}`); k++) at = (at + 1) % all.length; had.add(`${kind} ${all[at]}`); return all[at]!; }; // no picture hangs twice in one room
     for (let i = 0; i < n; i++) {
       const kind = this.r.pick(kinds), w = kind === 'photos' ? this.r.range(0.16, 0.3) : kind === 'drawings' ? 0.22 : this.r.range(0.34, 0.72), h = kind === 'photos' ? w * 1.27 : kind === 'drawings' ? 0.29 : w * this.r.range(0.72, 0.8), y = this.r.range(1.48, 1.66) + (kind === 'drawings' ? -0.25 : 0), p = this.space.bare(w + 0.06, y - h / 2 - 0.05, y + h / 2 + 0.05, this.tall);
       if (!p) return;
-      const crooked = this.r.bell(0.01 + this.age * 0.02) + (this.t.poor && this.t.r.chance(0.4) ? this.t.r.pick([-1, 1]) * this.t.r.range(0.06, 0.17) : 0), j = kind === 'photos' ? this.r.int(7, 10) : kind === 'drawings' ? this.r.int(5, 7) : this.r.pick([0, 1, 2, 3, 4, 5, 6, 11]);
-      this.hang(p.edge, p.s, () => { this.b.with(spin(y, crooked), () => this.t.picture(kind === 'drawings' ? 'papers' : kind === 'covers' ? 'covers' : 'paintings', kind === 'covers' ? this.r.int(8, 15) : j, w, h, y, kind === 'drawings' || kind === 'covers' ? 'none' : this.r.pick(['wood', 'wood', 'gold', 'thin']))); });
+      const crooked = this.r.bell(0.01 + this.age * 0.02) + (this.t.poor && this.t.r.chance(0.4) ? this.t.r.pick([-1, 1]) * this.t.r.range(0.06, 0.17) : 0), j = kind === 'photos' ? another(kind, this.r.int(7, 10), [7, 8, 9, 10]) : kind === 'drawings' ? another(kind, this.r.int(5, 7), [5, 6, 7]) : another('paintings', this.r.pick([0, 1, 2, 3, 4, 5, 6, 11]), [0, 1, 2, 3, 4, 5, 6, 11]);
+      this.hang(p.edge, p.s, () => { this.b.with(spin(y, crooked), () => this.t.picture(kind === 'drawings' ? 'papers' : kind === 'covers' ? 'covers' : 'paintings', kind === 'covers' ? another(kind, this.r.int(8, 15), [8, 9, 10, 11, 12, 13, 14, 15]) : j, w, h, y, kind === 'drawings' || kind === 'covers' ? 'none' : this.r.pick(['wood', 'wood', 'gold', 'thin']))); });
     }
   }
   /** Stains, scuffs and worse, by age. */
