@@ -184,6 +184,7 @@ describe('small windows, bumps and microphones', () => {
       try {
         const steps = async (n: number) => { for (let i = 0; i < n; i++) { t += 16; void mic.level; await settle(); } }; await steps(300); assert.equal(asked, 1); hub.turn({ mic: true }); await steps(10); assert.equal(asked, 2, 'something was changed on 52in1'); mic.chosen = false; await steps(5); mic.chosen = true; await steps(5); assert.equal(asked, 3, 'the player has switched it on');
         t += 31000; await steps(5); assert.equal(asked, 4, 'half a minute later');
+        (hub as any).openMicrophone = async () => { asked++; queueMicrotask(() => hub.turn({ mic: true })); return null; }; t += 31000; await steps(313); assert.ok(asked <= 10, `a 52in1 that tells of its own answer is asked ${asked - 4} times in five seconds`);
       } finally { performance.now = now; }
     });
   });
