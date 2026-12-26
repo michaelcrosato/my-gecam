@@ -40,7 +40,7 @@ const BLOCKS = 6;
 /** A line is so many times finer than the lines are apart. */
 const NARROW = 1.125;
 /** Cosines of the angle at which he looks past the lens: hidden from here on, and until there. And the height of a face in lines, the same way. */
-const TURNED = [-0.36, -0.5], SMALL = [10, 8];
+const TURNED = [-0.5, -0.62], SMALL = [10, 8]; // 120 and 128 degrees: close to the lens a profile shows until there, and whoever turns back has to be covered before it does
 
 interface Slot { head: Head; n: number; x: number; y: number; slowX: number; slowY: number; block: number; on: boolean; fresh: boolean; left: number; seen: number }
 interface Found { slot: number; tall: number; x: number; y: number; size: number; m: readonly [number, number, number, number] }
