@@ -48,7 +48,7 @@ describe('the lists of all games and starters', () => {
     const has = async (n: string, texts: string[]): Promise<void> => { const l = new Set(await lines(n)); for (const t of texts) assert.ok(l.has(t), `${n}: ${t}`); };
     await has('tape4', ["Nell's notebook is by the fire. Take it", 'twigs', 'Owen? Is that you?', '{key:light} lamp off, step aside, hold {key:crouch}', 'Owen, on tape', "Owen's recorder"]);
     await has('warrant', ['Not cleared: {todo}', 'closet, front bedroom', 'back bedroom', '{count} brought out alive', '{count} dead', '{count} still inside', '{name} had surrendered.', '{count} shot fired, {t} min {t_2} s', '{count} shots fired, {t} min {t_2} s']);
-    await has('big-feet', ['Show the bent bucket', 'Take Gary the gnome', 'SIGN {metres} FT', 'CAUGHT ON CAMERA - {strikes} OF 3', 'Look over there!', "You can't rush him. He isn't from the city."]);
+    await has('big-feet', ['Show the bent bucket', 'Take Gary the gnome', 'SIGN {metres} FT', 'CAUGHT ON CAMERA - {strikes} OF 3', 'Tell a joke', "You can't rush him. He isn't from the city."]);
     await has('kestrel', ['Barrier Bar. Gravel bar on the river', 'Trapper, Sourdough Ledge', 'Fuel left: {count} minute', 'Fuel left: {count} minutes', '{part} hit {thing}', 'Too high: {key:throttle-}', 'Low. We\'re low.']);
     await has('wangan', ['DUEL {n}  THE DENTIST', '{name} IS OUT', 'GOAL {limit} m', 'Close passes: {close}', 'duel {n}']);
   });

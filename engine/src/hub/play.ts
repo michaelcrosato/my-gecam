@@ -122,7 +122,7 @@ export class RoundPlay implements Hooks {
   /** Time is up, and this player was still at it. */
   final(): Record<string, unknown> {
     const { trial, run } = this.s, { world } = this; if (world instanceof Host) { const r = this.last?.r ?? world.called(); if (!this.last) world.ends(r); return world.sum(r); }
-    return run.over ? this.sum(run.over) : trial ? this.told(trial.late(this.round.now, Math.max(run.time, this.present()))) : { score: this.standing().score };
+    return run.over ? this.sum(run.over) : trial ? this.told(trial.late(this.round.now, Math.max(run.time - trial.from, this.present()))) : { score: this.standing().score };
   }
 
   // ---- how it ends --------------------------------------------------------------------------------------------------

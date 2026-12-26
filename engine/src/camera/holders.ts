@@ -25,8 +25,10 @@ export interface Holder {
   /** Carried or worn by the player: he sees what it sees. Anybody else's camera films him from outside. `by`: by which of several who share it. */
   readonly own?: boolean;
   readonly by?: PlayerPart | null;
-  /** Asks whoever films to walk round the subject, clockwise from above, in radians. `by`: which of several asks. */
-  orbit?(turn: number, by?: unknown): void;
+  /** Asks whoever films to walk round the subject, clockwise from above, in radians. `by`: which of several asks; `lead`: how far ahead of his legs one may ask. */
+  orbit?(turn: number, by?: unknown, lead?: number): void;
+  /** The heading, in radians, in which the lens will look when he has got to where he was asked to go; null when nobody has asked. */
+  readonly due?: number | null;
   /** Those whom he keeps in the picture together, where several share it: they must not run out of it. */
   readonly keeps?: Group | null;
   /** Asks him to look at something for a while. */
@@ -267,6 +269,34 @@ export class Walker implements Holder {
   hit(s: number): void { this.motion.hit(s * 4, s * 2, s * 2); }
 }
 
+/**
+ * Whoever films has been asked to walk round. His lens turns at once, as far as whom he films stays in the picture, and his legs bring him after it: what the player asks for he sees in
+ * the next picture, and all of it a moment later. He goes the way he was asked to go, also when it is the longer one.
+ */
+export class Errand {
+  /** Where he shall stand, seen from the subject: a heading in radians; null when nobody asks for anything. */
+  angle: number | null = null;
+  /** Radians by which the lens is turned further than his hands have brought it. */
+  pan = 0;
+  /** How far it looks past whom he films, and how firmly he holds it there: his hands are late, and as long as somebody asks him for something they may not be. */
+  private past = 0; private grip = 0;
+  private by: unknown = null; private until = -1; private stuck = 0; private slow = true;
+  /** `now`: where he stands, seen from the subject. A mouse says at once how far; a stick says it for as long as it is held, so with that nobody gets far ahead (`lead`). One of several at a time. */
+  ask(turn: number, now: number, time: number, by: unknown = null, lead = 2.4): void {
+    if (this.angle !== null && this.by !== by && time < this.until - 3) return;
+    this.angle = now + Math.max(-lead, Math.min(lead, (this.angle === null ? 0 : wrap(this.angle - now)) + turn)); this.until = time + 6; this.by = by; this.stuck = 0; this.slow = false;
+  }
+  drop(): void { this.angle = null; this.slow = true; }
+  /** How far he still has to go; `most` at once, for the way leads round whom he films and not through him. */
+  left(now: number, most = Math.PI): number { return this.angle === null ? 0 : Math.max(-most, Math.min(most, wrap(this.angle - now))); }
+  /** `ahead`: the heading of whom he films, seen from him; `points`: where his lens points, a moment late. `room`: how far it may turn away from whom he films. */
+  step(dt: number, time: number, now: number, walks: boolean, ahead: number, points: number, room: number): void {
+    if (this.angle !== null && time > this.until) this.drop(); let left = this.left(now);
+    this.stuck = Math.abs(left) > 0.3 && !walks ? this.stuck + dt : 0; if (this.stuck > 0.6) { this.angle = now; left = this.stuck = 0; this.slow = true; } // nobody can stand there: this is as far as it goes
+    this.past += (Math.max(-room, Math.min(room, left)) - this.past) * (1 - Math.exp(-dt * (this.slow ? 1.5 : 30))); this.grip += (Number(this.angle !== null) - this.grip) * (1 - Math.exp(-dt * (this.angle === null ? 4 : 30))); this.pan = this.grip * wrap(ahead + this.past - points);
+  }
+}
+
 export interface FilmStyle {
   hold: HoldId;
   /** Metres to the subject, and how far that may stretch before the operator moves. */
@@ -352,9 +382,10 @@ export class Operator implements Holder {
 
   private front(): number { const h = (this.who as any).heading; return typeof h === 'number' ? h * RAD : this.facing; }
 
-  /** Somebody asked him to walk round: where he shall stand, seen from the subject, and until when that counts. */
-  private order: { angle: number; until: number } | null = null;
-  orbit(turn: number): void { const now = this.order && this.time < this.order.until ? this.order.angle : headingTo(this.seen, this.position); this.order = { angle: now + turn, until: this.time + 6 }; this.scout = Math.min(this.scout, 0.12); }
+  /** Somebody asked him to walk round. */
+  private readonly sent = new Errand();
+  orbit(turn: number, _by?: unknown, lead?: number): void { this.sent.ask(turn, headingTo(this.seen, this.position), this.time, null, lead); this.scout = Math.min(this.scout, 0.12); this.shot = 0; this.think = Math.max(this.think, 3); } // on a long lens a few steps would lose him, and whoever looks round wants to see something
+  get due(): number | null { return this.sent.angle === null ? null : this.sent.angle + Math.PI; }
   private notice: { what: Target | Vector3; from: number; until: number; shot: 0 | 1 | 2; size?: number } | null = null;
   attend(what: Target | Vector3, o: Notice): void { const old = this.notice; if (old && old.what === what && old.until > this.time) { old.until = this.time + o.delay + o.seconds; old.shot = o.shot; return; } this.notice = { what, from: this.time + o.delay, until: this.time + o.delay + o.seconds, shot: o.shot }; this.look = 0; }
   /** Does he film this one already? Then another way of filming needs no other cameraman: he walks there. */
@@ -369,13 +400,13 @@ export class Operator implements Holder {
   private get half(): number { return Math.tan((this.g.engine.view.model.lens.fov * RAD) / 2); }
   private get reach(): number { return this.gap ? Math.max(this.s.distance, ((this.gap / 2 + 0.5) / this.half) * 1.1) : this.s.distance; }
   films(who: Target, hold: HoldId): boolean { return this.who === who && this.s.hold === hold; }
-  change(style: FilmStyle): void { if (JSON.stringify(style) === JSON.stringify(this.s)) return; this.s = style; this.order = null; this.think = 0; this.scout = 0; this.goal = null; }
+  change(style: FilmStyle): void { if (JSON.stringify(style) === JSON.stringify(this.s)) return; this.s = style; if (style.side !== 'any') this.sent.drop(); this.think = 0; this.scout = 0; this.goal = null; }
   /** Seconds that something drawn but not solid, such as branches, has been in front of the subject. */
   private veiled = 0; private peek = 0; private asked = 0;
 
   /** Seen from the subject, where the operator would like to stand: radians clockwise from north. */
   private wanted(): number {
-    if (this.order) { if (this.time < this.order.until) return this.order.angle; this.order = null; }
+    if (this.sent.angle !== null) { const now = headingTo(this.seen, this.position); return now + this.sent.left(now, 1.2); }
     if (this.gap) { // two: from the side, where more of both faces shows, and not across the line between them without need
       const a = headingTo(placeOf(this.who, w), placeOf(this.mate!, new Vector3())), now = headingTo(this.seen, this.position), rate = (side: number) => this.all.reduce((sum, t) => sum + (typeof (t as any).heading === 'number' ? Math.cos((t as any).heading * RAD - side) : 0), this.started ? 0.7 * Math.cos(now - side) : 0), l = a - Math.PI / 2, r = a + Math.PI / 2;
       return (rate(l) > rate(r) ? l : r) + this.angle * 0.35;
@@ -491,10 +522,10 @@ export class Operator implements Holder {
       : this.gap && !eyes ? Math.min(this.s.shots[2], Math.max(1, (there * this.half) / (this.gap / 2 + [0.95, 0.65, 0.45][shot]))) : this.deep && !eyes ? 1 : this.s.shots[shot] * Math.min(3, Math.max(1, there / (this.s.distance * 1.7)));
 
     // Legs. Looks round for a better place when the subject moves or something is in the way, and only now and then otherwise.
-    if ((this.scout -= dt) <= 0 || !this.goal) { this.scout = speed > 1.2 || !visible || this.veiled > 0.5 || this.hidden > 0.3 ? 0.3 : this.calm < 2 ? 0.4 : 1; const of = this.lost > 0.8 ? v.clone() : this.seen, at = this.place(of); if (at) { if (!this.goal || at.distanceTo(this.goal) > 0.5 || !visible || this.veiled > 0.5 || this.hidden > 0.3) this.goal = at.clone(); } else if (!this.goal) this.goal = this.position.clone();
-      this.covered = !!this.g.world.ray(new Vector3(of.x, of.y + 1.9, of.z), UP, 15, { people: false }); this.stroll = this.calm > (this.vel.length() > 0.6 ? 0.1 : 1.5) && visible && !this.veiled && !this.hidden && !this.order && !this.gap && !this.deep ? this.round(of) : null; if (this.stroll) this.goal = this.stroll.clone(); }
+    if ((this.scout -= dt) <= 0 || !this.goal) { this.scout = this.sent.angle !== null ? 0.2 : speed > 1.2 || !visible || this.veiled > 0.5 || this.hidden > 0.3 ? 0.3 : this.calm < 2 ? 0.4 : 1; const of = this.lost > 0.8 ? v.clone() : this.seen, at = this.place(of); if (at) { if (!this.goal || at.distanceTo(this.goal) > 0.5 || !visible || this.veiled > 0.5 || this.hidden > 0.3) this.goal = at.clone(); } else if (!this.goal) this.goal = this.position.clone();
+      this.covered = !!this.g.world.ray(new Vector3(of.x, of.y + 1.9, of.z), UP, 15, { people: false }); this.stroll = this.calm > (this.vel.length() > 0.6 ? 0.1 : 1.5) && visible && !this.veiled && !this.hidden && this.sent.angle === null && !this.gap && !this.deep ? this.round(of) : null; if (this.stroll) this.goal = this.stroll.clone(); }
     const goal = this.goal!, off = Math.hypot(goal.x - this.position.x, goal.z - this.position.z), near = far < this.reach * 0.55;
-    const must = !visible || ((this.veiled > 0.5 || this.hidden > 0.3) && off > 0.3) || (!!this.order && off > 0.35) || off > this.s.slack + this.reach * 0.35 || near || speed > 1.2;
+    const must = !visible || ((this.veiled > 0.5 || this.hidden > 0.3) && off > 0.3) || (this.sent.angle !== null && off > 0.35) || off > this.s.slack + this.reach * 0.35 || near || speed > 1.2;
     let want = 0;
     const dir = new Vector3();
     if (must && off > 0.25) {
@@ -506,10 +537,10 @@ export class Operator implements Holder {
       while (this.route.length && Math.hypot(this.route[0].x - this.position.x, this.route[0].z - this.position.z) < 0.45) this.route.shift();
       dir.subVectors(this.route[0] ?? goal, this.position).setY(0);
       if (near && visible && far > 0.3 && off < 0.6) dir.subVectors(this.position, this.seen).setY(0);
-      want = Math.min(this.s.top, Math.max(0.9, speed * 1.08 + (off - this.s.slack) * 1.1));
+      want = Math.min(this.s.top, Math.max(0.9, speed * 1.08 + (off - this.s.slack) * 1.1, this.sent.angle !== null ? Math.min(3.8, 1 + off * 1.8) : 0)); // whoever is asked to does not stroll
       dir.normalize().multiplyScalar(want);
     } else if (this.stroll && !must && off > 0.15) dir.subVectors(goal, this.position).setY(0).normalize().multiplyScalar(this.calm < 2.5 ? 1.2 : 0.7);
-    const gain = 1 - Math.exp(-dt * (want > Math.hypot(this.vel.x, this.vel.z) ? 3.2 : 5));
+    const gain = 1 - Math.exp(-dt * (want > Math.hypot(this.vel.x, this.vel.z) ? (this.sent.angle !== null ? 7 : 3.2) : 5));
     this.vel.x += (dir.x - this.vel.x) * gain; this.vel.z += (dir.z - this.vel.z) * gain; this.vel.y -= 9.81 * dt;
     this.g.world.walk(this.feet, dt);
     if (far > 40 || this.lost > this.s.wait || (this.veiled > this.s.wait + 1 && off < 0.7 && this.place(v)?.distanceTo(this.position)! > 1)) { this.started = false; this.lost = this.veiled = 0; this.onCut(); } // left hopelessly behind, or walled in: the programme cuts to where the crew caught up
@@ -527,7 +558,8 @@ export class Operator implements Holder {
     if (this.deep && !eyes) this.c.heading += wrap(headingTo(this.position, placeOf(this.mate!, w)) - headingTo(this.position, aim)) * 0.45; // the one on one side of the picture, the other on the other
     if (this.lost > 1.5) this.c.heading += Math.sin(this.time * 1.7) * 0.35; // looks about
     this.motion.step(dt, this.c);
-    eye.position.copy(this.motion.position); eye.quaternion.copy(this.motion.quaternion);
+    this.sent.step(dt, this.time, headingTo(this.seen, this.position), this.c.speed > 0.45, this.c.heading, this.motion.heading, eyes ? 0 : 0.62 * Math.atan(this.half / Math.max(1, this.g.engine.view.electronics.zoom)));
+    eye.position.copy(this.motion.position); eye.quaternion.copy(this.motion.quaternion).premultiply(q.setFromAxisAngle(UP, -this.sent.pan)); // over the hands, not through them: they would be late
   }
   hit(s: number): void { this.motion.hit(s * 4, s * 2, s * 2); }
 }

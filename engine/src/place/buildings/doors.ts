@@ -227,7 +227,7 @@ export class Door {
   step(dt: number): void {
     if (this.struck >= 0) { this.struck += dt; if (this.struck > 0.7) this.struck = -1; this.pose(); }
     if (this.rattle > 0) { this.rattle = Math.max(0, this.rattle - dt * 1.6); this.pose(); }
-    if (follows(this.g)) return; // it stands where it is said to stand
+    if (follows(this.g)) { for (const me of playersOf(this.g) as readonly any[]) this.leads(me, dt); return; } // it stands where it is said to stand
     if (this.t >= 1) { this.giveWay(dt); return; }
     const opens = this.to > this.from && !this.burst, inWay = opens && !this.heedless && this.retreat();
     const t = Math.min(1, this.t + dt / this.seconds), e = this.burst ? t : t * t * (3 - 2 * t), next = this.from + (this.to - this.from) * e;
@@ -253,7 +253,7 @@ export class Door {
     V2.copy(p); q.worldToLocal(V2).sub(this.object.position); const d = (Math.atan2(-V2.z, V2.x) - this.rest) * this.way / RAD;
     return { far: Math.hypot(V2.x, V2.z), deg: ((((d + 90) % 360) + 360) % 360) - 90 };
   }
-  /** An open leaf gives way to whoever walks against it, to either side: nobody is ever shut in behind a door. */
+  /** An open leaf gives way to whoever walks against it, to either side: nobody is ever shut in behind a door. But who can get round its edge is led there, or it would fall shut before his nose. */
   private giveWay(dt: number): void {
     if (this.angle < 2) return; const g = this.g as any, was = this.angle;
     const push = (p: Vector3) => {
@@ -261,13 +261,28 @@ export class Door {
       const reach = Math.min(this.width, s.far), half = s.far <= this.width ? Math.asin(r / s.far) : Math.acos(Math.min(1, (s.far * s.far + reach * reach - r * r) / (2 * s.far * reach))), off = this.angle - s.deg, need = half / RAD - Math.abs(off); if (need <= 0) return;
       const max = 300 * dt; this.angle = Math.max(0, Math.min(this.max, this.angle + (off >= 0 ? 1 : -1) * Math.min(max, need)));
     };
-    for (const me of playersOf(g) as readonly any[]) if (!me.vehicle && me.started) push(me.position);
+    for (const me of playersOf(g) as readonly any[]) if (!me.vehicle && me.started && !this.leads(me, dt)) push(me.position);
     for (const p of (g.made?.get('people')?.all ?? []) as { position: Vector3; alive: boolean; trip?: unknown }[]) if (!wearerOf(g, p) && p.alive && p.trip && Math.abs(p.position.x - this.position.x) < 1.6 && Math.abs(p.position.z - this.position.z) < 1.6) push(p.position);
     if (this.angle === was) { this.still += dt; return; }
     if (this.still > 0.6) sfx(this.g, 'door_open_wood', this.position, 0.35); else if (this.angle < 1 && was >= 1) sfx(this.g, 'door_close_wood', this.position, 0.6);
     this.still = 0; if (this.angle < 1) this.angle = 0; this.from = this.to = this.angle; this.pose();
   }
   private still = 9;
+  /**
+   * Behind an open leaf one sees nothing but wood, and it looks like a shut door. Whoever walks at it there goes along it and round its edge, and it stays as it is. Who has no room to do so pushes it,
+   * and so does who only brushes it, or does not get on. Somebody at another machine is led there; here it only waits for him.
+   */
+  private leads(me: any, dt: number): boolean {
+    const s = this.angle > 45 && !me.vehicle && me.started ? this.seen(me.position) : null, far = !!me.far, w = far ? me.velocity : me.goes, l = w ? Math.hypot(w.x, w.z) : 0, was = this.led.get(me), off = s ? (s.deg - this.angle) * RAD : 0;
+    if (!s || l < 0.3 || off <= 0 || off > 2.1 || s.far * Math.cos(off) > this.width + 0.12 || s.far * Math.sin(off) > 0.42) { this.led.delete(me); return false; }
+    const h = this.object.getWorldPosition(V1), e = V2.set(1, 0, 0).transformDirection(this.object.matrixWorld), ex = e.x, ez = e.z, hx = h.x, hz = h.z, side = Math.sign((me.position.x - hx) * -ez + (me.position.z - hz) * ex) || 1, into = -(w.x * -ez + w.z * ex) * side / l; // how squarely he walks at it
+    if (into < 0.5) { this.led.delete(me); return false; }
+    const now = was ?? { free: this.roomAt(new Vector3(hx + ex * (this.width + 0.36) - ez * side * 0.12, me.position.y, hz + ez * (this.width + 0.36) + ex * side * 0.12), me.position), x: me.position.x, z: me.position.z, hangs: 0 }; this.led.set(me, now);
+    if (Math.hypot(me.position.x - now.x, me.position.z - now.z) > 0.08) { now.x = me.position.x; now.z = me.position.z; now.hangs = 0; } else now.hangs += dt; if (!now.free || now.hangs > 0.7) return false;
+    if (!far && !me.frozen) { const v = Math.min(2.3, Math.max(1, l)); me.velocity.x = ex * v; me.velocity.z = ez * v; } return true;
+  }
+  /** Whom it leads: whether there is room beyond its edge, where he has got to, and how long he has not got any further. */
+  private readonly led = new Map<unknown, { free: boolean; x: number; z: number; hangs: number }>();
   /** Pulling a door open one takes a step back, out of its swing; who does not would be swept into the corner behind it. True as long as he is in its way. Whoever hides behind it stays there. */
   private retreat(): boolean { let any = false; for (const me of playersOf(this.g)) if (this.stepsBack(me)) any = true; return any; }
   private stepsBack(me: any): boolean {

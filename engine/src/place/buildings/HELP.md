@@ -89,7 +89,7 @@ has its number for good: window3 is the same one in every cabin. A street has `s
 
 A shut door hides whoever is behind it (`g.world.sees`), a glass one, too. `rooms.x.at` can be reached from every door of the room
 and has the most free floor round it that the room offers. Halls and landings leave a metre free, enough for two to pass.
-An open door gives way to whoever walks against it. People open those their way leads through, and leave the others shut.
+An open door gives way to whoever walks against it; who comes from behind its leaf is led round the edge if there is room, so that it does not fall shut before him. People open those their way leads through, and leave the others shut.
 The player opens doors, kicks in locked ones and uses light switches by `interact`; the prompts are there already. `goTo` and
 `pad.walkTo` lead through doors, up stairs and round furniture; a way ends in front of a locked door, and goes on once it is open.
 `lights`: 'some' (default) the rooms somebody would be in, 'on' all, 'off' none. Rooms one cannot see are not drawn.

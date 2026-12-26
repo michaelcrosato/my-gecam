@@ -320,7 +320,7 @@ export class GameScreens implements Screens {
   /** The game's own words, and every button it has, for what is in the hands now: first those no other game has, for nobody can guess them. */
   private helps(): string {
     this.christen(); const spec = this.s.spec, touch = this.input.device === 'touch', two = this.sets.length > 1;
-    const lines = (spec.help ?? []).map((l) => `<p>${spoken(this.input, show('help', l))}</p>`).join(''); if (this.bystander) return `<div class="words">${lines}</div>`;
+    const lines = (spec.help ?? []).map((l) => `<p>${spoken(this.couch.on ? this.s.run.seats.map((p) => p.input as Input<any>) : this.input, show('help', l))}</p>`).join(''); if (this.bystander) return `<div class="words">${lines}</div>`;
     const row = (g: string, t: string): string => `<div class="key"><span class="g">${g}</span><span>${t}</span></div>`;
     const label = (id: string): string => { const a = this.input.need(id, null, 'how to play'); return a.def.label ?? a.name; }, button = (id: string): string => escape(show('action', label(id)));
     const keysOf = (s: ControlSet, i = this.input): string => { const all = this.used(s), own = Object.keys(spec.actions ?? {}).flatMap((n) => all.filter((id) => id.split('@')[0] === n && this.ownAction(s, id))); return [...own, ...all.filter((id) => !own.includes(id))].map((id) => ({ g: actionGlyphs(i, id), id })).filter((x) => x.g).slice(0, two ? 8 : 12).map((x) => row(x.g, button(x.id))).join(''); };

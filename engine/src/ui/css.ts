@@ -70,7 +70,7 @@ const HUD = `
 .message{position:absolute;left:7%;top:21%;width:43%;display:flex;flex-direction:column;align-items:flex-start;gap:calc(var(--u)*1.6)}
 :is(#stage,.pane)[data-side=right]>.over>.message,:is(#stage,.pane)[data-side=right]>.over>.message>.notices{align-items:flex-end}
 .goal{display:none;box-sizing:border-box;max-width:100%;background:#08090be6;border-left:calc(var(--u)*.9) solid var(--hot);padding:.42em .7em .4em .6em;font-size:max(calc(var(--u)*4.4),18px);line-height:1.2;text-wrap:balance;width:max-content}
-.goal.on{display:block;animation:gc-in .18s ease-out;pointer-events:auto;touch-action:none;user-select:none;-webkit-user-select:none}.goal.off{display:block;opacity:0;transition:opacity .5s}
+.goal.on{display:block;animation:gc-in .18s ease-out;pointer-events:auto;touch-action:none;user-select:none;-webkit-user-select:none}.goal.off{display:block;opacity:0;transition:opacity .5s}.goal.waits,.notice.waits{display:none}
 @keyframes gc-in{from{opacity:0;transform:translateX(calc(var(--u)*-3))}}
 .message[data-tight]:not([data-tight='']) .goal,.message[data-tight=most] .notice:not(:last-child),.notices:empty{display:none}.message[data-tight=all]{visibility:hidden}
 .notices{position:static;width:100%;transform:none;gap:calc(var(--u)*1.2);font:400 max(calc(var(--u)*3.7),16px)/1.25 var(--sans)}
