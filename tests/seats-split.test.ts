@@ -58,6 +58,20 @@ describe('in the browser', { timeout: 900000 }, () => {
       const line = wide ? light(p, W / 2 - 1, 20, W / 2 + 1, H - 20) : light(p, 20, H / 2 - 1, W - 20, H / 2 + 1), beside = wide ? light(p, W / 2 - 9, 20, W / 2 - 4, H - 20) : light(p, 20, H / 2 - 9, W - 20, H / 2 - 4); assert.ok(line < 8, `the line is ${line.toFixed(0)} bright`); assert.ok(beside > mid * 0.2, 'more than a line is black'); assert.equal(x.panes, 2);
     }
   });
+  test('what is written in a part lies where there is room for it, and on nothing else', async () => {
+    for (const [W, H, n] of [[1600, 900, 2], [900, 1600, 2], [1600, 900, 4]] as const) {
+      const { x } = await shot(W, H, `split-screen co-op ${n}`, 'plain', async (s) => {
+        const each = (f: string) => s.page.eval((f: string) => { const run = (globalThis as any).gecam.session.run; return run.seats.map((q: any) => new Function('ui', 'run', `return (${f})(ui, run)`)(q.own.get('ui'), run)); }, f), out: any[] = [];
+        // A title at the foot, readings and a drawing at the head: only on the right is there room for the notes. Then without them, and they go back to the left.
+        await each(`(ui) => { ui.gauge('nerve', () => '100%', { label: 'NERVE' }); ui.gauge('speed', () => 122, { label: 'KM/H' }); ui.draw((c, _t, pic) => { c.fillStyle = '#fff'; c.fillRect(pic.width / 2 - 110, 20, 220, 80); }, { every: 0.1, whole: true }); ui.caption('DUEL 2', 'RED 1 - 0 BLUE', { style: 'race', seconds: 9 }); ui.banner('DUEL', { color: 'yellow', seconds: 3 }); ui.goal('Open the gap'); ui.tell('Ready', { seconds: 9 }); }`);
+        for (const t of [1.2, 3]) { await s.call('advance', t, 0.3); out.push(await each(`(ui) => { const h = ui.hud, { on } = ui, b = h.stage.getBoundingClientRect(), all = ui.taken.filter((q) => !q.soft).map((q) => ({ what: q.what, b: [q.x0, q.y0, q.x1, q.y1] })); return { all, notes: [...h.root.querySelectorAll('.goal.on, .notice')].map((e) => { const r = e.getBoundingClientRect(); return { what: e.className, b: [(r.left - b.left) * on.W / b.width, (r.top - b.top) * on.H / b.height, (r.right - b.left) * on.W / b.width, (r.bottom - b.top) * on.H / b.height] }; }) }; }`)); } return out;
+      });
+      for (const [k, now] of x.entries()) now.forEach(({ all, notes }: any, i: number) => {
+        const where = `${W} x ${H}, ${n} parts, part ${i + 1}, ${k ? 'later' : 'at first'}`, room = all.find((q: any) => q.what === 'message')?.b; assert.ok(room && notes.length === 2, `${where}: ${notes.length} notes, ${all.map((q: any) => q.what)}`);
+        for (const { what, b } of notes) { assert.ok(b[0] > room[0] - 3 && b[1] > room[1] - 3 && b[2] < room[2] + 3 && b[3] < room[3] + 3, `${where}: ${what} is at ${b.map(Math.round)}, its room at ${room.map(Math.round)}`); for (const q of all) if (q.what !== 'message') assert.ok(Math.min(b[2], q.b[2]) - Math.max(b[0], q.b[0]) < 1 || Math.min(b[3], q.b[3]) - Math.max(b[1], q.b[1]) < 1, `${where}: ${what} lies on ${q.what}`); }
+      });
+    }
+  });
   test('four, and three with somebody who films them', async () => {
     for (const n of [4, 3]) { const { p, x } = await shot(1280, 720, `split-screen co-op ${n}`, 'plain', (s) => s.page.eval(() => { const e = (globalThis as any).gecam.session.engine; return [e.panes.length, e.turns]; })); assert.deepEqual(x, [4, 2]); for (const [i, j] of [[0, 0], [1, 0], [0, 1], [1, 1]]) assert.ok(light(p, i! * 640 + 160, j! * 360 + 90, i! * 640 + 480, j! * 360 + 270) > 12, `${n}: quarter ${i} ${j} is dark`); assert.ok(light(p, 639, 10, 641, 350) < 8 && light(p, 10, 359, 630, 361) < 8); }
   });
