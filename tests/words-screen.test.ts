@@ -56,7 +56,7 @@ describe('in the test languages', { timeout: 1500000 }, () => {
   });
 
   for (const style of STYLES) test(`title and results as ${style} shows them, in all three`, async () => {
-    for (const lang of LANGS) { const h = await open('tv', { lang, style }); await h.eval(watchPen); await clean(h, lang, 'the title'); await h.turn(true); await clean(h, lang, 'the small line'); await h.eval(() => void (globalThis as any).__gecamSession.screens.go(false)); await h.until('play'); await h.end({ won: true, lines: ['3 of 3 reels'], score: 120 }); await h.see('[data-id=again]'); await clean(h, lang, 'the results'); await h.close(); }
+    for (const lang of LANGS) { const h = await open('tv', { lang, style }); await h.eval(watchPen); await clean(h, lang, 'the title'); await h.turn(true); await clean(h, lang, 'the small line'); await h.eval(() => void (globalThis as any).__gecamSession.screens.go(false)); await h.until('play'); await scene(h, 'hints'); await clean(h, lang, 'the goal'); assert.deepEqual(await h.eval(() => (globalThis as any).__gecamSession.run.ui.hud.told.taken.map((r: any) => [r.what, r.x1 - r.x0 > 60])), [['message', true]], `${lang}: ${style} writes no goal`); await h.end({ won: true, lines: ['3 of 3 reels'], score: 120 }); await h.see('[data-id=again]'); await clean(h, lang, 'the results'); await h.close(); }
   });
 });
 
