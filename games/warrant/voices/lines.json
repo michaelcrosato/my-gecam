@@ -1,6 +1,84 @@
 {
- "source": "7ac399a946f8",
+ "source": "1976bee250ef",
  "lines": [
+  {
+   "voice": "man_gravel",
+   "how": "loud",
+   "text": "Hands behind your back.",
+   "named": true
+  },
+  {
+   "voice": "man_southern",
+   "how": "loud",
+   "text": "Hands behind your back.",
+   "named": true,
+   "together": true
+  },
+  {
+   "voice": "man_gravel",
+   "how": "loud",
+   "text": "Don't move. Nice and slow.",
+   "named": true
+  },
+  {
+   "voice": "man_southern",
+   "how": "loud",
+   "text": "Don't move. Nice and slow.",
+   "named": true,
+   "together": true
+  },
+  {
+   "voice": "man_gravel",
+   "how": "loud",
+   "text": "Other hand. Give me the other hand.",
+   "named": true
+  },
+  {
+   "voice": "man_southern",
+   "how": "loud",
+   "text": "Other hand. Give me the other hand.",
+   "named": true,
+   "together": true
+  },
+  {
+   "voice": "man_gravel",
+   "how": "loud",
+   "text": "You're under arrest. Stay still.",
+   "named": true
+  },
+  {
+   "voice": "man_southern",
+   "how": "loud",
+   "text": "You're under arrest. Stay still.",
+   "named": true,
+   "together": true
+  },
+  {
+   "voice": "man_gravel",
+   "how": "loud",
+   "text": "Easy. It's over. Hands behind you.",
+   "named": true
+  },
+  {
+   "voice": "man_southern",
+   "how": "loud",
+   "text": "Easy. It's over. Hands behind you.",
+   "named": true,
+   "together": true
+  },
+  {
+   "voice": "man_gravel",
+   "how": "loud",
+   "text": "Stay right there. Don't turn around.",
+   "named": true
+  },
+  {
+   "voice": "man_southern",
+   "how": "loud",
+   "text": "Stay right there. Don't turn around.",
+   "named": true,
+   "together": true
+  },
   {
    "voice": "man_latino",
    "how": "scared",
@@ -345,12 +423,6 @@
   {
    "voice": "man_gravel",
    "how": "loud",
-   "text": "Easy. It's over. Hands behind you.",
-   "together": true
-  },
-  {
-   "voice": "man_gravel",
-   "how": "loud",
    "text": "Show me your hands!",
    "named": true
   },
@@ -384,11 +456,6 @@
    "text": "Got you. Walk. Watch your step."
   },
   {
-   "voice": "man_gravel",
-   "how": "loud",
-   "text": "Stay right there. Don't turn around."
-  },
-  {
    "voice": "man_southern",
    "how": "calm",
    "text": "Clear!",
@@ -413,12 +480,6 @@
    "together": true
   },
   {
-   "voice": "man_southern",
-   "how": "loud",
-   "text": "Don't move. Nice and slow.",
-   "together": true
-  },
-  {
    "voice": "man_gravel",
    "how": "loud",
    "text": "Clear!"
@@ -437,21 +498,10 @@
    "together": true
   },
   {
-   "voice": "man_gravel",
-   "how": "loud",
-   "text": "You're under arrest. Stay still.",
-   "together": true
-  },
-  {
    "voice": "man_southern",
    "how": "loud",
    "text": "Show me your hands!",
    "together": true
-  },
-  {
-   "voice": "man_gravel",
-   "how": "loud",
-   "text": "Other hand. Give me the other hand."
   },
   {
    "voice": "man_southern",
@@ -482,12 +532,6 @@
    "voice": "man_southern",
    "how": "loud",
    "text": "Police! Don't move!",
-   "together": true
-  },
-  {
-   "voice": "man_southern",
-   "how": "loud",
-   "text": "Hands behind your back.",
    "together": true
   },
   {
@@ -616,11 +660,6 @@
    "together": true
   },
   {
-   "voice": "man_gravel",
-   "how": "loud",
-   "text": "Hands behind your back."
-  },
-  {
    "voice": "man",
    "how": "loud",
    "text": "All right, I give up!",
@@ -693,12 +732,6 @@
    "how": "calm",
    "text": "That one's talking already. I'm coming in.",
    "radio": "police",
-   "together": true
-  },
-  {
-   "voice": "man_southern",
-   "how": "loud",
-   "text": "You're under arrest. Stay still.",
    "together": true
   },
   {

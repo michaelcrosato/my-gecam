@@ -120,6 +120,7 @@ export default game({
     if (two) g.as(g.players[1]!, () => g.player.walk({ at: g.player.position, facing: g.player.heading, name: 'Keane', voice: 'man_southern' }));
     g.cam.held('chest'); g.cam.stamp('bodycam', { corner: 'tr' }); g.cam.exposure = 0;
     for (const p of g.players) { p.weapons.give('pistol', { rounds: T.rounds, spare: T.rounds }); p.torch = { on: true, battery: 1, drain: 0 }; }
+    for (const line of ORDERS) g.players.forEach((_, i) => g.sound.prepare(line, { voice: i ? 'man_southern' : 'man_gravel', mood: 'angry' }));   // chance chooses among them, so each has to be recorded
     if (start) house.door().open(0.1);
     if (g.args.at) { g.player.warp(house.spots[g.args.at], +(g.args.face ?? 0)); g.player.torch.on = g.args.torch !== '0'; }
     const spills = g.players.map(() => { const spill = g.light.lamp({ kind: 'spot', lm: 10, angle: 100, soft: 1, kelvin: 3000, bare: true }); g.scene.add(spill); return spill; });   // what the torch throws back onto the own sleeves
@@ -193,7 +194,7 @@ export default game({
       checkpoint: !!start, stuck: 0, before: from?.time ?? 0, before0: start === 'room' ? 0 : gone.size, nextNoise: 30,
       /** In a challenge: what the buttons are, and whether anybody was hit. */
       tip: (text: string, seconds = 5) => g.ui.tell(text, { seconds }), hurt: false, goal: 0, mark: null as V3 | null, lit: false, walk: { at: -9, left: 0 },
-      save: () => {}, hides: () => {}, said: -9, orders: deck(rng.fork('cuffs'), ['Hands behind your back.', 'Don\'t move. Nice and slow.', 'Other hand. Give me the other hand.', 'You\'re under arrest. Stay still.', 'Easy. It\'s over. Hands behind you.', 'Stay right there. Don\'t turn around.']),
+      save: () => {}, hides: () => {}, said: -9, orders: deck(rng.fork('cuffs'), [...ORDERS]),
       /** The officers who can still do something: of two, those on their feet. */
       up: () => (two ? g.players.filter((p) => p.alive && !p.out) : g.players),
     };
@@ -616,6 +617,8 @@ function mess(g: Game): void {
   put(0, 'mattress_double', 0.95, 6.32, 90, { tilt: 82 });   // out in front, against the wall
 }
 
+/** What every officer says when the cuffs click. */
+const ORDERS = ['Hands behind your back.', 'Don\'t move. Nice and slow.', 'Other hand. Give me the other hand.', 'You\'re under arrest. Stay still.', 'Easy. It\'s over. Hands behind you.', 'Stay right there. Don\'t turn around.'] as const;
 /** Lines in a chance order; none comes again before all the others have been said. */
 const deck = (r: { shuffle<T>(all: readonly T[]): T[] }, all: string[]): (() => string) => { let left: string[] = []; return () => { if (!left.length) left = r.shuffle([...all]); return left.pop()!; }; };
 /** The noises that tell where somebody is, by the sound that is played. */
