@@ -58,7 +58,7 @@ declare module '../contract.ts' {
     stalk(who: Target | readonly Target[], o?: StalkOptions): Stalk;
     /**
      * Shows itself only now and then where the lens can find it (`g.cam.inFrame` with nothing in between), for creatures and people: half behind a tree in the picture, or beside the picture
-     * where he looks next. It stands there, looks into the lens, and is gone when somebody comes near, when the lens looks away, or after some seconds. It harms nobody and makes no
+     * where he looks next. It stands there, looks into the lens, and is gone when somebody comes near, when the lens looks away, or after some seconds, but never while anybody might see it (`g.cam.maySee`). It harms nobody and makes no
      * sound: give it one in 'seen' and 'gone'. Until it comes it is not there, wherever it was put. `peace()` ends it.
      */
     appear(o?: AppearOptions): Appear;

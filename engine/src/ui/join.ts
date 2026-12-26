@@ -44,10 +44,12 @@ export class Couch {
   }
   /** Do several play now? Their inputs are their own then, and `input` works the menus. */
   get on(): boolean { const { run } = this.s; return !!run && run.seats.length > 1 && !this.demo(); }
+  /** One of them plays with the input that works the menus as well: whoever tries a game from the command line (`gecam keys --together`) sits beside bots. */
+  get shares(): boolean { return this.on && this.s.run.seats.some((p) => p.input === this.input); }
   /** The ways to play together at this device. How to play with others elsewhere is not our business: the page around the game starts that. */
   get ways(): Way[] { return this.input.device === 'touch' ? [] : waysOf(this.s.spec.together).filter(isLocal); }
   /** Whose mouse looks around: of several, that of whoever has the keyboard to himself. */
-  get mouse(): Input<any> | null { if (!this.on) return this.input; const i = this.devices.findIndex((d) => d.kind === 'keys' && d.part === 'all'); return i < 0 ? null : this.s.run.seats[i]?.input ?? null; }
+  get mouse(): Input<any> | null { if (!this.on || this.shares) return this.input; const i = this.devices.findIndex((d) => d.kind === 'keys' && d.part === 'all'); return i < 0 ? null : this.s.run.seats[i]?.input ?? null; }
 
   /** Everybody presses a button and has a place; then it begins. */
   ask(way: Way, o: { root: HTMLElement; sound: Sound; start(): void; back(): void }): void {

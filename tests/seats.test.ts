@@ -8,7 +8,9 @@ import { everyone } from '../engine/src/core/everyone.ts';
 import { game } from '../engine/src/core/game.ts';
 import { Random } from '../engine/src/core/random.ts';
 import { waysOf } from '../engine/src/core/together.ts';
+import { mayBeSeen } from '../engine/src/core/seats.ts';
 import { Door } from '../engine/src/place/buildings/doors.ts';
+import { onPicture } from '../engine/src/vehicles/crew.ts';
 
 before(load);
 const near = (a: { x: number; z: number }, b: { x: number; z: number }): number => Math.hypot(a.x - b.x, a.z - b.z), WAYS = 'split-screen co-op 2, split-screen versus 2-4, same-screen co-op 2-4, shared-world co-op 1-4';
@@ -133,6 +135,15 @@ describe('people among several players', () => {
       const r = new Random(3); for (let i = 0; i < 70; i++) { const x = r.range(-45, 45), z = r.range(-45, 45); if (Math.hypot(x, z) > 3 && Math.hypot(x - 8, z + 4) > 3 && Math.hypot(x + 40, z - 30) > 3) g.world.add(slab(x, 1.3, z, r.range(1, 3), 2.6, r.range(1, 3)), { surface: 'wood' }); }
       g.player.walk({ at: [0, 0], facing: 180, as: 'police_vest' }); return { hunt: g.people.add('creature_tall', { at: [14, -10], facing: 0 }).stalk(g.players, { rest: 0, patience: 0.2 }) }; } }), g = p.run, [a, b] = g.players, { hunt } = (p.session as any).state, told: string[] = [];
     hunt.on('comes', (who: any) => told.push(`${who.name} ${g.player.name}`)); a.warp([-40, 30]); b.warp([8, -4]); b.torch = { on: true, battery: 1, drain: 0 }; p.go(8); assert.ok(hunt.who === b); assert.ok(told.length && told.every((t) => t === 'BLUE BLUE'), told.join()); g.out(b, 'caught'); p.go(8); assert.ok(hunt.who === a);
+  });
+  test('nobody comes or goes in the picture of any of them, whatever window he has; to be seen still means a 4:3 one', async () => {
+    const p = await two({ build(g: any) { g.player.walk({ at: [0, 0], facing: 0, as: ['police_vest', 'man_denim_jacket'] }); return { hunt: g.people.add('creature_tall', { at: [90, 90], facing: 0 }).stalk(g.players, { rest: 60 }), man: g.people.add('man_denim_jacket', { at: [-60, 60], facing: 0 }) }; } }), g = p.run, [a, b] = g.players, { hunt, man } = (p.session as any).state;
+    a.warp([0, 0], 0); b.warp([0, 60], 180); p.go(0.4); const wide = (q: any): any => q.cam.most.x, tv = (q: any) => Math.tan((q.cam.fov * Math.PI) / 360), edge = (q: any, s: number) => (tv(q) + (wide(q) - tv(q)) * 0.6) * s; assert.ok(wide(b) > tv(b) * 1.25, 'a wide window shows more');
+    // Before the second one, and beside the picture of a television, where only a wider window has it: nobody may come from nowhere there. Behind both of them he may.
+    const before = V(0, 1.1, 72), aside = V(-edge(b, 12), 1.1, 72), behind = V(3, 1.1, 30); p.go(0.1);
+    assert.deepEqual([before, aside, behind].map((q) => [!!g.cam.inFrame(q), g.cam.maySee(q)]), [[true, true], [false, true], [false, false]]); assert.deepEqual([before, aside, behind].map((q) => mayBeSeen(g, q)), [true, true, false]); assert.equal(a.cam.maySee(before), false, 'the first one alone sees nothing of it');
+    const foot = (q: any) => V(q.x, 0, q.z); assert.deepEqual([before, aside, behind].map((q) => hunt.covered(foot(q))), [false, false, true], 'the hunter'); assert.deepEqual([before, aside, behind].map((q) => onPicture(g, foot(q))), [true, true, false], 'traffic, and crews that are put back');
+    for (const near of [g.player, man]) { const it = g.people.add('man_denim_jacket', { at: [70, -70], facing: 0 }).appear({ near }); assert.deepEqual([before, aside, behind].map((q) => it.unlit(foot(q))), [false, false, true], 'whoever appears, for a player or for somebody else'); it.p.remove(); }
   });
   test('a squad follows whoever is left, and never shoots at those who play with its leader', async () => {
     const p = await two({ build(g: any) { g.player.walk({ at: [0, 0], facing: 0, as: 'police_vest' }); const m = [0, 1].map((i) => g.people.add('soldier_desert', { at: [i * 2 - 3, 3], facing: 0, name: `man ${i}` })); return { squad: g.people.squad(m) }; } }), g = p.run, [a, b] = g.players, { squad } = (p.session as any).state; assert.ok(squad.leader === a); assert.ok(squad.has(b) && squad.has(b.person));

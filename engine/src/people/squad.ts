@@ -322,7 +322,7 @@ export class Team implements Squad {
       this.call('help', who.p); who.p.aimAt(null); who.p.body.duck = 0; p.help(who.p);
     }
   }
-  /** Nobody is lost for good: whoever cannot get on is put back on the way as soon as no camera sees it. */
+  /** Nobody is lost for good: whoever cannot get on is put back on the way as soon as nobody can see it. */
   private stragglers(all: Soldier[]): void {
     for (const s of all) {
       const far = flat(s.post, s.p.position); if (s.lag < (far > 14 ? 5 : 9) || far < 2.5 || s.p === this.leader || s.p.tending || s.p.riding || !!(this.leader as any)?.vehicle || !this.hidden(s.p.position)) continue; let to: Vector3 | null = null;
@@ -333,8 +333,8 @@ export class Team implements Squad {
   /** Does nobody see this place through any lens? */
   private hidden(p: Vector3): boolean {
     const cams = lensesOf(this.g) as readonly any[]; return eyesOf(this.g).every(({ position: eye }, i) => {
-      const cam = cams[i]; if (eye.distanceTo(p) < 4) return false; if (typeof cam?.inFrame !== 'function') return !this.g.world.sees(eye, a.set(p.x, p.y + 1.3, p.z));
-      return !cam.inFrame(a.set(p.x, p.y + 1.6, p.z), { seen: true }) && !cam.inFrame(a.set(p.x, p.y + 0.6, p.z), { seen: true }); });
+      const cam = cams[i]; if (eye.distanceTo(p) < 4) return false; if (typeof cam?.maySee !== 'function') return !this.g.world.sees(eye, a.set(p.x, p.y + 1.3, p.z));
+      return !cam.maySee(a.set(p.x, p.y + 1.6, p.z)) && !cam.maySee(a.set(p.x, p.y + 0.6, p.z)); });
   }
   /** The leader walks towards somebody who stands in his way: that one steps aside, or goes ahead of him where there is no aside. */
   private makeWay(all: Soldier[], whom: Target, here: Vector3): void {

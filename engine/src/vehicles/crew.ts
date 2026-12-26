@@ -13,8 +13,8 @@ const steel = (color: number, metalness = 0.2): MeshStandardMaterial => new Mesh
 function jackModel(): Object3D { const o = new Group(), red = steel(0x8d1512), grey = steel(0x6c6e70, 0.6), a = new Mesh(new BoxGeometry(0.3, 0.12, 0.62), red), b = new Mesh(new CylinderGeometry(0.018, 0.018, 1.15, 6), grey), c = new Mesh(new CylinderGeometry(0.07, 0.07, 0.34, 8).rotateZ(Math.PI / 2), grey); a.position.y = 0.11; b.position.set(0, 0.52, 0.56); b.rotation.x = 0.85; c.position.set(0, 0.07, -0.24); o.add(a, b, c); o.name = 'jack'; return o; }
 function canModel(): Object3D { const o = new Group(), red = steel(0xa3170f), a = new Mesh(new CylinderGeometry(0.15, 0.15, 0.5, 14), red), b = new Mesh(new CylinderGeometry(0.03, 0.09, 0.24, 10), steel(0x2a2b2d)); b.position.y = -0.36; o.add(a, b); o.name = 'fuel can'; return o; }
 
-/** Would the viewer see something of a man's height standing there? */
-export function onPicture(g: Game, p: Vector3, within = 260): boolean { return lensesOf(g).some((c: any) => typeof c?.inFrame === 'function' && c.position?.distanceTo?.(p) < within * Math.max(1, (c.g ?? g).engine?.view?.electronics?.zoom ?? 1) && c.inFrame(new Vector3(p.x, p.y + 0.9, p.z), { seen: false }) != null); }
+/** Would a viewer see something of a man's height standing there, whatever window he has? Nobody may come, go or be put back there then. */
+export function onPicture(g: Game, p: Vector3, within = 260): boolean { return lensesOf(g).some((c: any) => typeof c?.maySee === 'function' && c.position?.distanceTo?.(p) < within * Math.max(1, (c.g ?? g).engine?.view?.electronics?.zoom ?? 1) && c.maySee(new Vector3(p.x, p.y + 0.9, p.z), { seen: false })); }
 
 /** Six people who jack a car up, change its wheels and fill its tank. They wait at the wall, run when it stands, and are back before it leaves. */
 export class Crew {

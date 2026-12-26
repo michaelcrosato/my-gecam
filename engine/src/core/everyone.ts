@@ -14,7 +14,7 @@ export function everyone<T extends object>(o: Round<T>): T {
   /** Calls of their own kind: a cut changes the world once and every picture; the others look for the best answer, or wait for one. */
   const own: Record<string, (...a: any[]) => unknown> = {
     cut: (change: () => void) => o.seats().reduceRight<() => void>((go, s) => () => o.as(s, () => (o.part(s) as any).cut(go)), () => o.as(null, change))(),
-    inFrame: (...a) => each((p) => p.inFrame(...a)).find((f) => f !== null) ?? null,
+    inFrame: (...a) => each((p) => p.inFrame(...a)).find((f) => f !== null) ?? null, maySee: (...a) => each((p) => p.maySee(...a)).some(Boolean),
     shot: (...a) => each((p) => p.shot(...a)).reduce((x, y) => (y.score > x.score ? y : x)),
     answer: (...a) => each((p) => p.answer(...a)).some(Boolean),
     ask: (...a) => {

@@ -82,6 +82,9 @@ def stand(arm=62, legs=4):
             'leftUpperLeg': (0, 0, l), 'rightUpperLeg': (0, 0, -l), 'leftFoot': (0, 0, -l), 'rightFoot': (0, 0, l)}
 
 
+LOWER = ('jaw', 'lipBottom', 'leftLipBottom', 'rightLipBottom', 'tongue')
+
+
 def blend(G, J, W):
     """per point: the blended 3x4 of its four joints"""
     W = W / np.maximum(W.sum(1, keepdims=True), 1e-9)
@@ -94,6 +97,7 @@ def bend(A, x):
 
 class Surface:
     """All parts of a body as one fine, round mesh. P is the place in the pose it was made for."""
+    twins = np.zeros((0, 2), int)
 
     def __init__(self, body, turns, longest=0.015, parts=PARTS):
         self.body = body
@@ -119,6 +123,7 @@ class Surface:
             pass
         self._trim()
         self.place = self._places()
+        self.twins = self._twins()
         self.X = np.zeros((self.place.max() + 1, 3))
         self.X[self.place] = self.V['P']
         self._outwards()
@@ -139,7 +144,19 @@ class Surface:
     def _places(self):
         # cloth, skin and head are one skin; hair, eyes and glasses lie on it, but are not grown together with it
         apart = np.array([k if n in ('eyes', 'hair', 'glasses') else -1 for k, n in enumerate(self.names)])[self.V['part']]
-        return np.unique(np.concatenate([np.round(self.V['P'] / 1e-4), apart[:, None]], 1).astype(np.int64), axis=0, return_inverse=True)[1].reshape(-1)
+        # the lips touch, and yet a mouth can open: what hangs on the jaw is another place than what hangs on the skull
+        below = (np.isin(self.V['J'], [self.body.J[n] for n in LOWER if n in self.body.J]) * self.V['W']).sum(1) > 0.5
+        return np.unique(np.concatenate([np.round(self.V['P'] / 1e-4), apart[:, None], below[:, None]], 1).astype(np.int64), axis=0, return_inverse=True)[1].reshape(-1)
+
+    def _twins(self):
+        """pairs of places that touch without being one: upper and lower lip"""
+        at = np.unique(np.round(self.V['P'] / 1e-4).astype(np.int64), axis=0, return_inverse=True)[1].reshape(-1)
+        pairs = np.unique(np.stack([at, self.place], 1), axis=0)
+        same = pairs[1:, 0] == pairs[:-1, 0]
+        a, b = pairs[:-1, 1][same], pairs[1:, 1][same]
+        head = np.zeros(self.place.max() + 1, bool)
+        head[self.place[self.V['part'] == self.names.index('head')]] = True
+        return np.stack([a, b], 1)[head[a] & head[b]]
 
     def _split(self, longest):
         """every edge that is too long gets a point in its middle, lifted onto the curve that the normals describe"""

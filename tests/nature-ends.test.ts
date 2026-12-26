@@ -147,6 +147,14 @@ test('no leaf falls under a roof', () => {
   for (let i = 0; i < 900; i++) { life.step(1 / 60); g.cam.position.x += 1.4 / 60 * (i % 600 < 300 ? 1 : -1); life.frame(); if (i % 9) continue; for (let k = 0; k < drift.count; k++) { drift.getMatrixAt(k, m); if (Math.hypot(e[0], e[1], e[2]) < 1e-6) continue; if (e[13] > 0 && e[13] < 2.2 && Math.max(Math.abs(e[12]), Math.abs(e[14])) < 3.6) assert.fail(`a leaf at ${[e[12], e[13], e[14]].map((v) => v.toFixed(1))}`); out++; } } assert.ok(out > 1500, 'outside they fall');
   life.end(); assert.equal(life.object.parent, null); assert.equal(life.object.children.length, 0);
 });
+test('birds that fly off are gone where nobody can see them, or when they are no more than a dot', () => {
+  const goes = (seen: boolean): number => {
+    const { g, place } = land({ flat: true }); Object.assign(g, { cam: { position: V(0, 1.6, 0), maySee: () => seen }, sky: { wind: { heading: 40, speed: 2 } } });
+    const life = new Life(g, { leaves: { color: new THREE.DataTexture(new Uint8Array(4), 1, 1), layer: () => 0 } as any, falling: 0, kinds: ['oak_dry'], trees: [], home: place }); life.ready(); life.scare(V(0, 0, -15));
+    const birds = (life as any).birds as { at: THREE.Vector3 }[]; assert.ok(birds.length > 6); let nearest = 0; for (let i = 0; i < 60 * 120 && birds.length; i++) { nearest = Math.min(...birds.map((b) => b.at.distanceTo(g.cam.position))); life.step(1 / 60); } life.end(); return birds.length ? Infinity : nearest;
+  };
+  const away = goes(false), watched = goes(true); assert.ok(away > 84 && away < 86, `${away.toFixed(0)} m`); assert.ok(watched > 239 && watched < 241, `${watched.toFixed(0)} m`);
+});
 
 test('wild land is solid as far as one sees it, and rays know how high it can be there', () => {
   const l = new Land(madeUp(4, 16384, 512)), h = new HeightSolid(l), r = new Random(6), o: any = {}; assert.ok(l.reach >= 32768, `only to ${l.reach} m`);

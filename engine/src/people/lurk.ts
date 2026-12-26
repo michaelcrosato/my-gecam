@@ -24,8 +24,10 @@ export abstract class Lurker {
   protected who: Target;
   /** Nobody can see it, because it is not there. */
   protected hidden = false; protected lookIn = 0;
-  /** Seconds it has been looked at, and not. */
-  protected gaze = 0; protected unseen = 9;
+  /** Seconds it has been looked at, and not; and for how long nobody can have seen it, whatever window he has: only then it may be gone. */
+  protected gaze = 0; protected unseen = 9; protected alone = 9;
+  /** Might it be in somebody's picture right now? `seen` is a rule of the game and means a 4:3 one. */
+  private watched = false;
   protected trip: { done: boolean } | null = null;
   /** The search for a place that is under way, and what comes of it. */
   protected job: Generator<undefined, Hide | null> | null = null; protected then: (h: Hide | null) => void = () => undefined;
@@ -39,8 +41,9 @@ export abstract class Lurker {
   protected get player(): any { return playersOf(this.g).find((p) => p === (this.who as unknown) || (p.person ?? p.double) === (this.who as unknown)) ?? null; }
   protected get byPlayer(): boolean { return !!this.player; }
   /** Everybody who might see it: all lenses there are, if it is there for a player, else only the one it is there for. */
-  protected get lookers(): readonly Looker[] {
-    if (!this.byPlayer) return [{ eye: headOf(this.who, new Vector3()), cam: null, who: null }];
+  protected get lookers(): readonly Looker[] { return this.byPlayer ? this.everyLens : [{ eye: headOf(this.who, new Vector3()), cam: null, who: null }]; }
+  /** The lenses of all who play. */
+  protected get everyLens(): readonly Looker[] {
     const cams = lensesOf(this.g); if (this.seers?.cams !== cams) { const eyes = eyesOf(this.g), all = playersOf(this.g); this.seers = { cams, list: cams.map((cam, i) => ({ eye: eyes[i]!.position, cam, get who() { return cams.length > 1 ? all[i] : null; } })) }; } return this.seers.list;
   }
   private seers: { cams: unknown; list: readonly Looker[] } | null = null;
@@ -51,8 +54,8 @@ export abstract class Lurker {
   }
   /** Where from he looks at it: through his lens, or with his eyes. */
   protected lens(out: Vector3): Vector3 { const pl = this.player; return pl ? out.copy(pl.cam?.position ?? this.g.engine.eye.position) : headOf(this.who, out); }
-  /** Is a point in somebody's picture, with nothing in between? */
-  protected framed(q: Vector3, l: Looker): boolean { if (typeof l.cam?.inFrame === 'function') return !!l.cam.inFrame(q, { seen: true }); return Math.abs(wrap(toward(l.eye, q) - ((this.who as any).heading ?? 0))) < 45 && this.g.world.sees(l.eye, q); }
+  /** Is a point in this one's picture, with nothing in between? With `any`: might it be, whatever window he has? */
+  protected framed(q: Vector3, l: Looker, any = false): boolean { const cam = l.cam as any, ask = any ? 'maySee' : 'inFrame'; if (typeof cam?.[ask] === 'function') return !!cam[ask](q, { seen: true }); return Math.abs(wrap(toward(l.eye, q) - ((this.who as any).heading ?? 0))) < 45 && this.g.world.sees(l.eye, q); }
   /** Nothing solid between two points; panes of glass do not count. */
   protected through(e: Vector3, q: Vector3): boolean {
     const from = a.copy(e), all = from.distanceTo(q); dir.subVectors(q, from).divideScalar(all || 1); let gone = 0;
@@ -60,19 +63,25 @@ export abstract class Lurker {
   }
   /** Too dark to be seen there: his own light, good for 18 m on tape, does not reach it, no other lamp shines on it, no night vision. */
   protected gloom(q: Vector3, d: number, l: Looker): boolean { return this.g.sky.night && !(d < 18 && (l.who ? burns(l.who.torch, l.cam) : this.light())) && !(d < 14 && l.cam?.nightShot) && this.people.lightAt(q, l.cam ? l.eye : this.g.engine.eye.position) < 0.7; }
+  /** Until the sun stands twelve degrees below the horizon a body is an outline against the sky at least, lamp or no lamp: too dark to be told, but not to come out of nothing. */
+  private get dusk(): boolean { return (this.g.sky.sun?.altitude ?? -90) > -12; }
   protected looks(dt: number): void {
     if ((this.lookIn -= dt) <= 0) {
-      this.lookIn = 0.06; const was = this.seen; if (this.hidden) this.seen = false; else { this.p.at(J.head, b); this.p.at(J.chest, c); this.seen = this.lookers.some((l) => !this.gloom(c, l.eye.distanceTo(c), l) && (this.framed(b, l) || this.framed(c, l))); }
+      this.lookIn = 0.06; const was = this.seen; this.seen = this.watched = false; if (!this.hidden) {
+        this.p.at(J.head, b); this.p.at(J.chest, c);
+        for (const l of this.lookers) { const lit = !this.gloom(c, l.eye.distanceTo(c), l); if (lit && (this.framed(b, l) || this.framed(c, l))) { this.seen = this.watched = true; break; } this.watched ||= (lit || this.dusk) && (this.framed(b, l, true) || this.framed(c, l, true)); }
+      }
       if (this.seen && !was && this.unseen > 1.5) this.sighted();
     }
     // From far away it bears more.
     if (this.seen) { this.gaze += dt * Math.min(1.2, Math.max(0.35, 8 / this.far)); this.unseen = 0; } else { this.unseen += dt; if (this.unseen > 1.2) this.gaze = Math.max(0, this.gaze - dt * 0.5); }
+    this.alone = this.watched ? 0 : this.alone + dt;
   }
-  /** Would nobody see a body that stood there: out of every picture, or behind something all over? */
+  /** Would nobody see a body that stood there: out of everybody's picture whatever window he has, behind something all over, or in the dark? */
   protected covered(q: Vector3): boolean { return this.lookers.every((l) => this.hides(q, l)); }
   private hides(q: Vector3, l: Looker): boolean {
-    const e = l.eye, d = flat(q, e); if (d < 3) return false; if (d > 6 && this.gloom(b.set(q.x, q.y + 1, q.z), d - 7, l)) return true; const x = -(q.z - e.z) / d, z = (q.x - e.x) / d;
-    for (const y of [0.4, 1.1, 1.9]) for (const k of [-0.36, 0, 0.36]) if (this.framed(b.set(q.x + x * k, q.y + y, q.z + z * k), l)) return false; return true;
+    const e = l.eye, d = flat(q, e); if (d < 3) return false; if (d > 6 && this.gloom(b.set(q.x, q.y + 1, q.z), d - 7, l) && !this.dusk) return true; const x = -(q.z - e.z) / d, z = (q.x - e.x) / d;
+    for (const y of [0.4, 1.1, 1.9]) for (const k of [-0.36, 0, 0.36]) if (this.framed(b.set(q.x + x * k, q.y + y, q.z + z * k), l, true)) return false; return true;
   }
   protected frighten(k: number): void { const pl = this.player; if (typeof pl?.fear === 'number') pl.fear = Math.max(pl.fear, k); }
 

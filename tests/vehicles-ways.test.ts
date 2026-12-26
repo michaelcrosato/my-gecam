@@ -47,7 +47,7 @@ describe('a road with two ends', () => {
   });
   test('nobody appears or vanishes close by in the picture', () => {
     for (const look of [0, 180, 40]) {
-      const g = stage(4), r = bridge(g, 500); g.engine.eye.position.copy(r.at(80, 6).point).setY(42); g.look = look; const flow = g.vehicles.traffic(r, { perKm: 14, kmh: 50, ids: ['sedan_us'] }), seen = new Map<Car, THREE.Vector3>(), eye = g.engine.eye.position as THREE.Vector3, close = (q: THREE.Vector3) => eye.distanceTo(q) < 88 && g.cam.inFrame(q) !== null; run(g, 0.2); for (const c of flow.cars as unknown as Car[]) seen.set(c, c.position.clone());
+      const g = stage(4), r = bridge(g, 500); g.engine.eye.position.copy(r.at(80, 6).point).setY(42); g.look = look; const flow = g.vehicles.traffic(r, { perKm: 14, kmh: 50, ids: ['sedan_us'] }), seen = new Map<Car, THREE.Vector3>(), eye = g.engine.eye.position as THREE.Vector3, close = (q: THREE.Vector3) => eye.distanceTo(q) < 88 && g.cam.maySee(q); run(g, 0.2); for (const c of flow.cars as unknown as Car[]) seen.set(c, c.position.clone());
       run(g, 200, () => { const now = new Set(flow.cars as unknown as Car[]); for (const c of now) { const q = seen.get(c); if (!q) assert.ok(!close(c.position), `one appears ${eye.distanceTo(c.position).toFixed(0)} m away in the picture, looking ${look}`); else { assert.ok(q.distanceTo(c.position) < 4 || (!close(q) && !close(c.position)), 'one jumps in the picture'); q.copy(c.position); } if (!q) seen.set(c, c.position.clone()); } for (const [c, q] of seen) if (!now.has(c)) { assert.ok(!close(q), `one vanishes ${eye.distanceTo(q).toFixed(0)} m away in the picture, looking ${look}`); seen.delete(c); } });
     }
   });

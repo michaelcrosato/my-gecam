@@ -79,7 +79,7 @@ export const wearerOf = (g: Game, body: unknown): Player | null => playersOf(g).
 export const plays = (g: Game, who: unknown): boolean => playersOf(g).some((p) => p === who || (!!who && (p.person === who || p.double === who)));
 
 /** Where all lenses are through which somebody looks, near or far. Whoever sits elsewhere has one, too, though no picture of it is taken here. */
-export function eyesOf(g: Game): readonly Eye[] { return (g as unknown as Several).eyes ?? [g.engine.eye ?? (g.cam as unknown as Eye)]; }
+export function eyesOf(g: Game): readonly Eye[] { return (g as unknown as Several).eyes ?? [(g.engine as Game['engine'] | undefined)?.eye ?? (g.cam as unknown as Eye)]; }
 /** The cameras behind them, for `inFrame`. */
 export function lensesOf(g: Game): readonly Cam[] { return (g as unknown as Several).lenses ?? [g.cam as unknown as Cam]; }
 /** All pictures that are taken here, for whatever is only drawn: how near somebody is to it, and what his camera makes of the light. */
@@ -88,5 +88,7 @@ export function looksOf(g: Game): readonly Look[] { return (g as unknown as Seve
 export function sightsOf(g: Game): { readonly eye: Eye; readonly view: View }[] { return [...looksOf(g), ...g.engine.extra.filter((x) => x.on)]; }
 /** The eye that is nearest to a place, and how far away it is. */
 export function nearestEye(g: Game, p: { x: number; y: number; z: number }): { eye: Eye; far: number } { let eye = eyesOf(g)[0]!, far = Infinity; for (const e of eyesOf(g)) { const q = e.position, d = Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z); if (d < far) { far = d; eye = e; } } return { eye, far }; }
-/** Is this point in anybody's picture? `seen`: with nothing in between. */
+/** Could anybody see this point, whatever window he has? Whoever comes, goes or is put somewhere else because nobody sees it has to ask all of them. `seen: false`: whatever is in between. */
+export const mayBeSeen = (g: Game, p: Vector3, o?: { seen?: boolean }): boolean => lensesOf(g).some((c) => typeof (c as any)?.maySee === 'function' && c.maySee(p, o));
+/** Is this point in anybody's picture? `seen`: with nothing in between. A rule of the game, for a 4:3 picture. */
 export const framed = (g: Game, p: Vector3, o?: { seen?: boolean }): boolean => lensesOf(g).some((c) => typeof (c as any)?.inFrame === 'function' && !!c.inFrame(p, o));

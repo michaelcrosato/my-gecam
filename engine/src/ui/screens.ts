@@ -129,7 +129,7 @@ export class GameScreens implements Screens {
     if (phase === 'play') {
       const others = this.s.round?.part.players.length ?? 1; this.hud.scores = others > 1 ? others : 0;
       // Several play with inputs of their own; this one works the menus.
-      this.sign(null); this.still.stop(); this.rest(this.couch.on); this.hud.show(true); this.lift(true); // also for whoever starts a run on the session itself, as the command line does
+      this.sign(null); this.still.stop(); this.rest(this.couch.on && !this.couch.shares); this.hud.show(true); this.lift(true); // also for whoever starts a run on the session itself, as the command line does
       if (was !== 'pause') { if (was !== 'loading') (this.s.run as any).cam?.glitch?.(0.8, 0.45); this.controls(this.known()); }
       this.mouse(); this.asleep ??= keepAwake();
       return;
