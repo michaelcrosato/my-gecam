@@ -68,6 +68,13 @@ describe('lands', { timeout: soft ? 2400000 : 1200000 }, () => {
   test('a seed is one place for ever; a wood without one follows the run', async () => {
     const print = async (o: object, seed: number) => { await begin({ forest: { size: 50, ...o } }, seed); return on((b) => b.print()); }; const a = await print({ seed: 7 }, 1), b = await print({ seed: 7 }, 2), c = await print({}, 1), d = await print({}, 2), e = await print({}, 1); assert.equal(a, b); assert.notEqual(c, d); assert.equal(c, e, 'the same run is the same wood'); assert.notEqual(a, c);
   });
+  test('the banks of a real river are gravel from the air, not the green that a picture from space has between water and land', async () => {
+    await begin({ wilderness: { terrain: 'alaska_valley', strips: 1 } }); const spots = await on((b) => { const w = b.all.wilderness, out: number[][] = [], bare = (x: number, z: number) => [[0, 0], [9, 0], [0, 9]].every(([a, c]) => w.trees(x + a, z + c) < 0.1); for (let i = 0; i < 60000 && out.length < 3; i++) { const x = 5700 + ((i * 97) % 900), z = 50 + ((i * 61) % 1100), d = w.shore(x, z); if (d > 14 && d < 20 && bare(x, z) && !out.some((o) => Math.hypot(o[0] - x, o[2] - z) < 90)) out.push([x, w.height(x, z), z]); } return out; });
+    assert.equal(spots.length, 3, `where is the river? ${JSON.stringify(spots)}`); for (const at of spots) {
+      await on((_b, g, [x, y, z]) => { g.player.warp([x, y + 170, z], 0); g.cam.tripod([x, y + 170, z + 2], [x, y, z]); }, at); await s.call('advance', ...some(2)); const { data, width: w, height: h } = decodePng(await s.photo(undefined, 320, 240)), sum = [0, 0, 0]; for (let v = h / 2 - 5; v < h / 2 + 5; v++) for (let u = w / 2 - 5; u < w / 2 + 5; u++) for (const c of [0, 1, 2]) sum[c] += data[(v * w + u) * 4 + c];
+      assert.ok(sum[1] / sum[0] < 1.07, `green at ${at.map(Math.round)}: ${(sum[1] / sum[0]).toFixed(3)} times as much green as red`);
+    }
+  });
   test('who ducks into the sea sees water', async () => {
     await begin({ shore: { size: 100 } }); const sea = () => on((_b, g) => [g.scene.getObjectByName('under water').visible, g.scene.getObjectByName('sea').visible]); await on((b, g) => { const p = b.all.shore; let z = 20; while (p.toEnd([0, z]) > 0.3) z += 0.1; b.send([0, z], 180); g.cam.held('shoulder'); }); await s.call('advance', ...some(0.5)); assert.deepEqual(await sea(), [false, true], 'standing, the water is at his chest'); await on((_b, g) => { const down = () => { g.engine.eye.position.y = -0.6; }; g.engine.use('diver', { step: down, frame: down }, 8.5); }); await s.call('advance', ...some(0.3)); assert.deepEqual(await sea(), [true, false]);
   });
