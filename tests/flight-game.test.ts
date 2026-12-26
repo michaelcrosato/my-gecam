@@ -78,6 +78,10 @@ describe('standing in the way', () => {
 test('the same seed paints the same aircraft, also in a second run', () => {
   const look = (seed: number): string => { const g = airfield(seed); floor(g); return TYPES.slice(0, 4).flatMap((id) => [0, 1].map((i) => { const a = add(g, id, { at: [i * 40, 0], parked: true }), m = a.craft.mats as any; return `${m.paint.color.getHexString()} ${m.accent.color.getHexString()}`; })).join(','); };
   const one = look(3); assert.equal(look(3), one); assert.notEqual(look(4), one);
+  // The plane of a story is the same one whatever the round: ground colour given, line and letters of the scheme it belongs to.
+  const own = (seed: number, o: object): string => { const g = airfield(seed); floor(g); const m = add(g, 'bush_plane', { at: [0, 0], parked: true, ...o }).craft.mats as any; return ['paint', 'accent', 'trim'].map((k) => m[k].color.getHexString()).join(' '); };
+  assert.deepEqual([...new Set([1, 2, 3, 4, 5, 6].map((seed) => own(seed, { base: '#cfae4a' })))], ['cfae4a 33372f 1d201b']); assert.equal(own(2, { base: '#d0b050', color: '#804020' }), 'd0b050 804020 1d201b');
+  assert.ok(new Set([1, 2, 3, 4, 5, 6].map((seed) => own(seed, {}))).size > 1, 'without it the lot decides'); assert.throws(() => own(1, { base: 'yellowish' }), /yellowish/);
 });
 
 describe('looking round from the seat', () => {
