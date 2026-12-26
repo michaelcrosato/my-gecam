@@ -108,7 +108,7 @@ export class Weapons implements WeaponsPart {
   }
   /** What he can have done it with, from there to there: a gun that he was given and has fired, the one that does most harm at that distance; or `null` for what is in his hand, within reach. Undefined: with nothing. */
   private means(from: Vector3, at: Vector3, what: 'hits' | 'holes'): Gun | null | undefined {
-    const p = this.g.player as unknown as Player, far = from.distanceTo(at), { time } = this.g, left = this.left[what]; if (!p.alive || !(from.distanceTo(p.head) < 4)) return undefined; const harm = (g: Gun): number => g.damage * 0.5 ** (far / g.half);
+    const p = this.g.player as unknown as Player, far = from.distanceTo(at), { time } = this.g, left = this.left[what]; if (!p.alive || !(from.distanceTo(p.head) < 4) || !(far > 0.01)) return undefined; const harm = (g: Gun): number => g.damage * 0.5 ** (far / g.half);
     let best: Gun | null = null; for (const { gun, most } of this.bag) if (gun && (left > 0 || ((most > 0 || this.g.cheat.endless) && left > -3 * gun.pellets * (what === 'hits' ? 1 : 4))) && (!best || harm(gun) > harm(best))) best = gun;
     if (best && this.reaches(best, from, at)) { this.left[what]--; return best; } if (far > 2.4 || time - this.struckAt < 0.4 || !this.reaches(null, from, at)) return undefined; this.struckAt = time; return null;
   }

@@ -131,7 +131,7 @@ export class Follower extends World {
     offer: (seat: number, action: Plain, label: Plain) => { if (seat === this.me.n) this.prompt = action === null ? null : [String(this.learn.value(action)), String(this.learn.value(label))]; },
     back: (w: string, o: Plain, at: number[]) => { const t = this.run.things!, x = t.away.get(w) as Object3D | undefined; if (!x || !Array.isArray(at)) return; putAt(x, at); this.run.world.add(x, this.learn.value(o) as Any); t.add(w[0] === 'o' ? 'prop' : 'mesh', x); },
     boards: (v: Plain, o: Plain) => { const car = this.learn.value(v) as Any; if (car?.controls) this.me.opened(car, this.learn.value(o) as Any); },
-    gone: (w: string) => { const { run } = this, x = run.things!.by(w) as Any; if (!x) return; this.tracks.delete(recordOf(w, x)); if (w[0] === 'u') { run.root.uses.list = run.root.uses.list.filter((u) => u !== x); run.things!.gone(x); this.open.delete(Number(w.slice(1))); } else if (w[0] === 'p' || w[0] === 'v') x.remove(); else run.world.remove(x as Object3D); },
+    gone: (w: string) => { const { run } = this, x = run.things!.by(w) as Any; if (!x) return; this.tracks.delete(recordOf(w, x)); this.facts.delete(w); if (w[0] === 'u') { run.root.uses.list = run.root.uses.list.filter((u) => u !== x); run.things!.gone(x); this.open.delete(Number(w.slice(1))); } else if (w[0] === 'p' || w[0] === 'v') x.remove(); else run.world.remove(x as Object3D); },
     end: (all: Plain) => { const r = this.learn.value(all) as Results; this.run.over = { ...r, won: r.players?.find((p) => p.n === this.me.n)?.won ?? r.won }; },
   };
 

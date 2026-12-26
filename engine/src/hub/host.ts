@@ -1,7 +1,7 @@
 import { type Object3D, Vector3 } from 'three/webgpu';
 import type { Player } from '../action/player.ts';
 import type { Results } from '../contract.ts';
-import { type Kind, placeOf, type Wish } from '../core/link.ts';
+import { type Kind, placeOf, type Wish, within } from '../core/link.ts';
 import { letters, show } from '../core/tongue.ts';
 import { Presses } from '../input/presses.ts';
 import type { Person } from '../people/person.ts';
@@ -130,7 +130,7 @@ export class Host extends World {
   }
   private wish(g: Guest, [what, ...a]: unknown[]): void {
     const { run } = this, { p } = g;
-    if (what === 'ask') { const [wish, ...n] = a.map((x) => (typeof x === 'string' || Number.isFinite(x) ? x : 0)) as [Wish, ...number[]]; if (['use', 'leave', 'hit', 'hurt', 'bump', 'throw'].includes(wish) && (wish !== 'hit' || n[0] === 3 || this.was(n))) run.grant(wish, p.n, ...n); }
+    if (what === 'ask') { const wish = a[0] as Wish, n = a.slice(1, 14).map((x) => within(x, -1e6, 1e6, 0)); if (['use', 'leave', 'hit', 'hurt', 'bump', 'throw'].includes(wish) && (wish !== 'hit' || n[0] === 3 || this.was(n))) run.grant(wish, p.n, ...n); }
     else { const said = this.learn.value(a[0]); if (typeof said === 'string' && a[1] === g.asked) run.as(p, () => (p as Any).g.ui.answer(said)); } // the question he means is still the one that is open
   }
   /** Whoever has been asked something and is gone will not answer: nobody waits for him. */
