@@ -4,7 +4,7 @@ import { game, MODELS, THREE, type Game, type Person } from 'gecam';
 const vest = {
   ...MODELS.vhs, id: 'vest', about: 'Chest lens cabled to a VHS deck on the belt, 1996',
   lens: { ...MODELS.vhs.lens, fov: 72, zoom: 1, barrel: 0.15, vignette: 0.24, fringe: 0.003 },
-  electronics: { ...MODELS.vhs.electronics, afSeconds: 0, saturation: 0.55 },
+  electronics: { ...MODELS.vhs.electronics, afSeconds: 0, saturation: 0.55, aePeak: 0.5 },
 };
 
 type V3 = THREE.Vector3;
@@ -121,6 +121,15 @@ export default game({
     const team = g.people.squad([ruiz], { weapon: 'pistol', skill: 0.3, formation: 'file' });
     const dwyer = g.people.add('police_patrol', { at: [door.x + 3, 8.4], facing: 0, name: 'Dwyer', voice: 'man', doing: 'guard' });
 
+    // whoever stands at arm's length gets the edge of the light and not its middle: nobody holds a torch like this into the face of somebody he is about to cuff, and the lens would see nothing but white
+    const low = g.players.map(() => 0);
+    g.engine.use('lowered light', { step(dt: number) {
+      g.players.forEach((p, i) => {
+        const h = p.heading * RAD, near = g.people.all.reduce((k, q) => { if (!q.alive || q.armed || q === p.person || Math.abs(q.position.y - p.position.y) > 1) return k; const x = q.position.x - p.position.x, z = q.position.z - p.position.z, d = Math.hypot(x, z), far = q.cuffed || q.answer === 'complies' || /^police/.test(q.id) ? 2.9 : 2.1; return d < far && (x * Math.sin(h) - z * Math.cos(h)) / (d || 1) > 0.6 ? Math.max(k, Math.min(1, (far - d) / 0.9)) : k; }, 0);
+        low[i]! += (near - low[i]!) * Math.min(1, dt * 7); const b = (p.weapons as any).beam as { centre: { level: number }; ring: { level: number } } | undefined; if (b && p.torch.on) { b.centre.level *= 1 - 0.997 * low[i]!; b.ring.level *= 1 - 0.95 * low[i]!; }
+      });
+    } }, 7.5);
+
     // ---- who is inside, and what they do about it. Each has chances of his own: who is out already changes nothing about the others
     const cast: One[] = [];
     const join = (p: Person, room: string, late = false) => {
@@ -130,7 +139,7 @@ export default game({
     };
 
     if (!gone.has('Rose')) {
-      const r = rng.fork('Rose'), rose = join(g.people.add('woman_cardigan', { at: living, facing: r.range(60, 300), name: 'Rose', voice: 'woman', doing: r.pick(['stand', 'smoke']) }), 'living');
+      const r = rng.fork('Rose'), rose = join(g.people.add('woman_cardigan', { at: living, facing: r.range(60, 300), name: 'Rose', voice: 'woman', seed: 'mavis', doing: r.pick(['stand', 'smoke']) }), 'living');
       suspect(rose, { complies: 0.95, holds: 'remote', hesitates: r.range(1.4, 2.6), deaf: r.chance(0.3) });
     }
     if (!gone.has('Dale')) {   // whoever was not caught downstairs has run up to the bathroom
@@ -172,7 +181,7 @@ export default game({
     if (start) for (const q of rooms) q.done = start === 'room' ? false : from?.todo ? !from.todo.includes(q.key) : start === 'dark' || !(q.closet !== undefined || UP.includes(q.key));
 
     const s = {
-      house, ruiz, dwyer, spills, join, hinted: g.tries > 0 || g.demo || start === 'room', back: false, team, cast, rooms, eddie, ray, denise, two, caller: rng.fork('caller').chance(g.seed === 1 ? 1 : 0.75) ? 'waits' : 'done' as 'waits' | 'calls' | 'done', cruiser,
+      house, ruiz, dwyer, spills, join, hinted: g.tries > 0 || g.demo || start === 'room', cuffHint: g.tries > 0 || g.demo || start !== '', shouted: false, hint: null as Person | null, back: false, team, cast, rooms, eddie, ray, denise, two, caller: rng.fork('caller').chance(g.seed === 1 ? 1 : 0.75) ? 'waits' : 'done' as 'waits' | 'calls' | 'done', cruiser,
       stage: (start ? 'inside' : 'street') as 'street' | 'inside' | 'dark' | 'leave', shots: from?.shots ?? 0, taken: gone.size - (from?.killed ?? 0), killed: from?.killed ?? 0, lost: false, queue: [] as One[], busy: false, lastNews: 0, rds: -1,
       checkpoint: !!start, stuck: 0, before: from?.time ?? 0, before0: start === 'room' ? 0 : gone.size, nextNoise: 30, pressed: [0, 0],
       /** Each bot's own plans: who is next, when it shouted last, where it still has to look, and until when it steps back. */
@@ -235,7 +244,7 @@ export default game({
     });
 
     // whoever has given up is offered with "Cuff" as soon as one stands beside him; only who keeps away is told so
-    g.people.on('answer', ({ who, answer }) => { if (answer === 'complies' && !s.hinted) g.after(5, () => { if (!s.lost && !s.hinted && who.alive && !who.cuffed) { s.hinted = true; g.ui.tell('Go up to them and hold {interact}.', { title: 'Cuff them', seconds: 5 }); } }); });
+    g.people.on('answer', ({ who, answer }) => { if (answer === 'complies' && s.hint === who) { s.hint = null; g.ui.tell(''); } if (answer === 'complies' && !s.cuffHint) g.after(5, () => { if (!s.lost && !s.cuffHint && !s.taken && who.alive && !who.cuffed) { s.cuffHint = true; g.ui.tell('Go up to them and hold {interact}.', { title: 'Cuff them', seconds: 5 }); } }); });
     g.people.on('shot', ({ who, by, armed, surrendered, cuffed, killed }) => {
       const one = cast.find((c) => c.p === who);
       if (killed && one) { s.killed++; one.found = true; s.lastNews = g.time; }
@@ -298,7 +307,7 @@ export default game({
         if (!g.demo && !g.challenge) {
           yield 0.8;
           yield g.sound.speak(two ? 'Fourteen, female caller says seven or eight people inside. More than one gun.' : 'Fourteen, female caller says four or five people inside. At least one gun.', { voice: 'woman_dispatcher', radio: true });
-          ruiz.say('You\'re first. I\'m right behind you.');
+          if (s.stage === 'street') ruiz.say('You\'re first. I\'m right behind you.');
         }
         yield () => g.players.some((p) => p.position.distanceTo(door) < 2.2) || house.door().isOpen;
         g.people.order('Police! Search warrant!');
@@ -323,7 +332,7 @@ export default game({
     g.players.forEach((p, i) => { const l = s.spills[i]!; l.position.copy(p.cam.position); l.position.y += 0.12; l.quaternion.copy(p.cam.quaternion); l.on = p.torch.on; });
     if (s.lost) return;
     const all = s.up(), me = all[0] ?? g.player, down = g.players.every((p) => !p.alive), { house, cast, rooms } = s, near = (at: V3) => Math.min(...all.map((p) => p.position.distanceTo(at)));
-    for (const p of all) if (p.input.consume('shout')) g.as(p, () => g.people.order());
+    for (const p of all) if (p.input.consume('shout')) { s.shouted = true; g.as(p, () => g.people.order()); }
 
     for (const one of cast) {
       // the first click of the cuffs: he says what every officer says
@@ -338,8 +347,8 @@ export default game({
       const by = one.found || !one.p.alive ? undefined : all.find((p) => one.p.position.distanceTo(p.position) < 9 && p.cam.inFrame(one.p.position.clone().setY(one.p.position.y + 1.2), { seen: true }));
       if (by) {
         one.found = true; s.lastNews = g.time; g.log('found', one.p.name, 'in', house.roomAt(by.position)); by.fear = Math.max(by.fear, 0.3);
-        // one hint, and only for whoever does not shout by himself
-        if (!s.hinted && s.stage !== 'street') g.after(1.6, () => { if (!s.hinted && !s.lost && one.p.alive && one.p.answer !== 'complies' && !one.p.cuffed) { s.hinted = true; g.ui.tell('{shout} shout. Hold {aim} to point the gun at them.', { title: 'Make them give up', seconds: 5 }); } });
+        // one hint, only for whoever does not shout by himself, and it goes as soon as nobody needs it
+        if (!s.hinted && !s.shouted && s.stage !== 'street') g.after(1.6, () => { if (!s.hinted && !s.shouted && !s.lost && one.p.alive && one.p.answer !== 'complies' && !one.p.cuffed) { s.hinted = true; s.hint = one.p; g.ui.tell('Press {shout} to shout, hold {aim} to aim.', { title: 'Make them give up', seconds: 5 }); } });
       }
     }
 
