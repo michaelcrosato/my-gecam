@@ -109,7 +109,7 @@ export function mayHappen(gameDir, items, parts, ground = null) {
 }
 /** What nobody asks for where every car only stands there: drivers, the arms on the wheel, tyres and starters. `wanted`: what the game needs for other reasons. */
 export function unmanned(gameDir, items, wanted) {
-  const text = bare(sources(gameDir).map((f) => fs.readFileSync(f, 'utf8')).join('\n')); if (/\bboards\b|\.\s*drive\s*\(|\bdriver\b|\btraffic\b|\.\s*race\s*\(|\.\s*parked\s*=|\.\s*mount\s*\(|\bsleeves\b/.test(text)) return new Set();
+  const text = bare(sources(gameDir).map((f) => fs.readFileSync(f, 'utf8')).join('\n')); if (/\.\s*boards\s*=|\bboards\s*:|\.\s*drive\s*\(|\bdriver\s*:|\.\s*driver\b|(['\"`])traffic\1|\.\s*traffic\b|\.\s*race\s*\(|\.\s*parked\s*=|\bparked\s*:(?!\s*true\b)|\.\s*mount\s*\(|\bsleeves\s*:|\.\s*sleeves\b/.test(text)) return new Set();
   const all = withNeeds(new Set(wanted), items), cars = [...all].filter((id) => items[id].kind === 'vehicle'), asked = new Set(wanted); return new Set(cars.flatMap((id) => items[id].needs ?? []).filter((id) => (/^(?:arms|driver|rider|tire)_/.test(id) || /^car_(?:start|crash)$/.test(id)) && !asked.has(id)));
 }
 export function withNeeds(ids, items) {

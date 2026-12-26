@@ -327,7 +327,7 @@ describe('g.sound', () => {
     const yard = carries(new Set(['grass'])); assert.ok(yard.has('step_grass') && yard.has('twig_snap') && yard.has('shovel_dirt') && !yard.has('step_snow') && !yard.has('splash'));
   });
   test('where every car only stands there nobody carries drivers, tyres and starters along', () => {
-    const items = loadIndex(), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gecam-parked-')), left = (source: string, ...more: string[]) => { fs.writeFileSync(path.join(dir, 'game.ts'), source); return unmanned(dir, items, ['sedan_us', 'police_us', ...more]) as Set<string>; }, stands = "g.vehicles.add('sedan_us', { at: [0, 0], parked: true }); /* nobody is the driver here */ ";
+    const items = loadIndex(), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gecam-parked-')), left = (source: string, ...more: string[]) => { fs.writeFileSync(path.join(dir, 'game.ts'), source); return unmanned(dir, items, ['sedan_us', 'police_us', ...more]) as Set<string>; }, stands = "g.vehicles.add('sedan_us', { at: [0, 0], parked: true }); /* nobody is the driver here */ g.ui.tell('The boards creak. Traffic: none.'); ";
     const out = left(stands, 'tire_skid'); for (const id of ['arms_suit', 'arms_police', 'driver_suit', 'driver_police', 'tire_squeal', 'car_start', 'car_crash']) assert.ok(out.has(id), id); for (const id of ['tire_skid', 'car_horn', 'siren_wail', 'glass_break', 'sedan_us']) assert.ok(!out.has(id), id);
     for (const more of ['g.player.drive(car);', 'g.player.boards = [car];', "g.vehicles.add('sedan_us', { driver: 'traffic' });", 'car.parked = false;', "car.mount('dash');"]) assert.equal(left(stands + more).size, 0, more);
   });
