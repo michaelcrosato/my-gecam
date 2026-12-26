@@ -112,6 +112,8 @@ export class Ui implements UiPart {
   private tried = false;
   private bare: Hud['bare'] = null;
   private stale = true;
+  /** The first picture of the take that was written on last. */
+  private shot = 0;
   private poll = 0;
   /** When it was last asked whether somebody has walked behind what is written. */
   private passed = 0;
@@ -311,6 +313,7 @@ export class Ui implements UiPart {
     if (dark !== this.dark) { this.dark = dark; this.stale = true; }
     if (this.title) { const p = captionPhase(this.title.style, this.title.t, this.title.length); if (p !== this.title.phase) { this.title.phase = p; this.stale = true; } }
     if (this.shout) { const p = bannerPhase(this.net ? 'network' : this.look.style, this.shout.t, this.shout.length); if (p !== this.shout.phase) { this.shout.phase = p; this.stale = true; } }
+    if (this.g.engine.view.cutAt !== this.shot) { this.shot = this.g.engine.view.cutAt; this.stale = this.comes = true; this.sheet.anew(); } // another place: what lies over it is looked at anew, and what the game draws there as well
     if (this.cues.version !== this.seenCues) { this.seenCues = this.cues.version; this.stale = true; }
     if (this.hud.sign !== this.sign || this.hud.captions !== this.spoken || this.hud.dev !== this.tried || this.hud.bare !== this.bare) { this.sign = this.hud.sign; this.spoken = this.hud.captions; this.spread = this.widest(); this.tried = this.hud.dev; this.bare = this.hud.bare; this.stale = true; }
     if (this.reader.open && (this.sign || g.over)) this.reader.away();
@@ -419,7 +422,7 @@ export class Ui implements UiPart {
   private feet: number | null = null;
 
   /** Who writes what the player is told, and round whom. */
-  private writer(c: Ink): Writer { return { c, fill: this.white, style: this.look.style, large: this.hud.captions === 'large', cockpit: this.cockpit, him: this.hud.inside ? [...this.bodies(), ...(this.marks?.taken(this.on) ?? [])] : [] }; }
+  private writer(c: Ink): Writer { return { c, fill: this.white, style: this.look.style, large: this.hud.captions === 'large', cockpit: this.cockpit, him: [...this.bodies(), ...(this.marks?.taken(this.on) ?? [])], take: this.g.engine.view.cutAt }; }
   /** White as this machine's tape shows it: a poor one gives it a shimmer. */
   private get white(): Paint { const { tape } = this.g.engine.view.model, poor = tape ? Math.min(1, Math.max(0, (2.6 - tape.luma) / 0.75)) : 0; return poor > 0.05 ? { shimmer: poor } : WHITE; }
   /** Where people are in the picture whom it shows large enough to be what it is about. The one who carries the camera is too near to be one of them, and nobody behind a wall is. */

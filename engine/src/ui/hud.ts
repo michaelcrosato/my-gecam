@@ -251,11 +251,11 @@ export class Hud {
   arrange(room: Room, w: Writer): number {
     if (!this.box.w) return 0;
     if (this.line) { this.corner(room.taken); return 0; }
-    return this.inside ? this.told.put(w, this.on, room, this.input, this.lines) : this.alone ? 0 : this.over.put(room);
+    return this.inside ? this.told.put(w, this.on, room, this.input, this.lines) : this.alone ? 0 : this.over.put(room, w.him, w.take);
   }
   /** What would be lost if the tape were written like this. */
   try(room: Room, w: Writer): number {
-    if (!this.box.w || this.line) return 0; if (!this.inside) return this.alone ? 0 : this.over.try(room);
+    if (!this.box.w || this.line) return 0; if (!this.inside) return this.alone ? 0 : this.over.try(room, w.him, w.take);
     const n = room.taken.length, lost = this.told.put(w, this.on, room, this.input, this.lines, true); room.taken.length = n; return lost;
   }
   /** A title, paper or a question is up: nothing else is. */

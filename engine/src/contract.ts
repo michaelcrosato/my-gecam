@@ -179,10 +179,10 @@ export interface Person {
 }
 export interface PeoplePart extends System {
   /**
-   * `doing` is what they do until told otherwise ('guard', 'smoke', ...); `seed`: any word, for other clothes and ways; `voice` fits the body by itself. `at: [x, z]` means the
+   * `doing` is what they do until told otherwise ('guard', 'smoke', ...); `seed`: any word, for other clothes and ways; `like: norm`: in his clothes, for somebody who takes his place; `voice` fits the body by itself. `at: [x, z]` means the
    * ground: where a vehicle or a table stands, free ground beside it. `[x, y, z]` puts them up there.
    */
-  add(id: string, o: { at: Place; facing?: Facing | Target; name?: string; voice?: string; mood?: Mood; doing?: string; holds?: string; health?: number; seed?: string; signed?: boolean }): Person;
+  add(id: string, o: { at: Place; facing?: Facing | Target; name?: string; voice?: string; mood?: Mood; doing?: string; holds?: string; health?: number; seed?: string; signed?: boolean; like?: Person }): Person;
   readonly all: readonly Person[];
   /** Background people who walk about, stand and talk; a shot scatters them. `look`: what they all face, for those who watch or cheer. */
   crowd(o: { area: Area; count: number; ids?: readonly string[]; doing?: 'walk' | 'stand' | 'cheer' | 'sit'; look?: Place }): Object3D;
@@ -691,7 +691,7 @@ export interface HubSpec {
   name?: string; tagline?: string;
   /** How to win, 60 letters, and the controls, 80: for the card before a round. By themselves the first line of `help` and the game's own buttons. */
   goal?: string; howto?: string;
-  /** The controls for its page on the wall, 160 letters, what matters most first: 'WASD or left stick to move; H or D-pad down to shout'. By itself the buttons every game of its kind has, then its own as far as they fit. */
+  /** The controls for its page on the wall, 160 letters with what the engine adds about a second player, what matters most first: 'WASD or left stick to move; H or D-pad down to shout'. By itself the buttons every game of its kind has, then its own as far as they fit. */
   controls?: string;
   /** How long a round takes a good player. By itself from the test run. */
   minutes?: number;
@@ -702,7 +702,7 @@ export interface HubSpec {
   /** What several play at one device (`together`) they also play online, in one world, each at his own. false: not this game; ['co-op']: only that. */
   online?: boolean | ('co-op' | 'versus' | 'other')[];
   /** Up to three pictures for the wall: seconds of the autopilot's run, or names of clips. By itself the title and the two best of many. */
-  covers?: (number | string)[];
+  covers?: (number | string | readonly [clip: string, second: number])[];
   /** Who wrote this build: the model by its maker's name for it ('Claude Opus 5.6'), its effort, the agent tool it ran in. Also `./gecam package --model ... --effort ... --harness ...`. */
   model?: string; effort?: string; harness?: string;
 }

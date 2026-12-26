@@ -225,7 +225,7 @@ export class GameScreens implements Screens {
     }
     if (this.phase === 'pause') { this.still.frame(dt); this.couch.seek(this.layer); }
     if (this.phase === 'over' && !this.s.round && this.input.idleSeconds > 120) void this.go(true); // nobody is there any more: play the title again. A paused run waits as long as it takes, and in a round he waits for the others
-    { const { mouse } = this.couch, on = this.phase === 'play' && !!mouse?.needsClick && !this.hud.asking, hud = this.hud.of(mouse); if (hud !== this.clicked) { if (this.clicked) this.clicked.clicks = false; this.clicked = hud; } hud.clicks = on; }
+    { const { mouse } = this.couch, on = this.phase === 'play' && !!mouse?.needsClick && !this.hud.asking && !this.watched, hud = this.hud.of(mouse); if (hud !== this.clicked) { if (this.clicked) this.clicked.clicks = false; this.clicked = hud; } hud.clicks = on; }
   }
 
   // ---- screens ----------------------------------------------------------------------------------------------------------
@@ -586,5 +586,7 @@ export class GameScreens implements Screens {
     f.querySelectorAll('feFuncR, feFuncG, feFuncB').forEach((e) => e.setAttribute('exponent', String(Math.round(100 / b) / 100)));
     return 'url(#gc-bright)';
   }
+  /** Somebody else films the player, from a stand or in a way nobody can send him round: there a mouse has nothing to look at, and nothing is said about it. */
+  private get watched(): boolean { const m = (this.s.run as any).made as Map<string, any> | undefined, h = m?.get('cam')?.holder; return !!h && !!m?.get('player')?.filmed && typeof h.orbit !== 'function'; }
   private sound(what: 'move' | 'select' | 'back' | 'change'): void { this.clicks.play(what); }
 }

@@ -60,5 +60,5 @@ camera itself writes, `?noui=all` not even that.
 ./gecam package games/x --model "Claude Opus 5.6" --effort max --harness "Claude Code"     PACKAGE/: the page and its three pictures, read by 52in1's checker
 ./gecam hub games/x                            the finished page in 52in1's harness: every round it tries before friends may play it (--mode ghost --players 3, --mode shared-world: only those)
 ```
-Look at the pictures `hub` leaves in `out/hub/`: do all start alike, do the others look right? The three on the wall are the title and two moments of the autopilot's run: `hub: { covers: [12, 'the stairs'] }` chooses
+Look at the pictures `hub` leaves in `out/hub/`: do all start alike, do the others look right? The three on the wall are the title and two moments of the autopilot's run: `hub: { covers: [12, 'the stairs', ['the door', 4.5]] }` chooses
 others, by second or by clip. Of a shared world look at one moment on all copies side by side. The page is called after the title, and in other letters than Latin ones after the game's folder. `NOT JUDGED` in the report means that this machine was too slow or that nobody moved: try it alone.

@@ -598,6 +598,8 @@ export class Person implements Contract {
   }
   /** Did the game give him a name? Else captions call him what a stranger would. */
   introduced = false;
+  /** By what word his looks were drawn, and whether he wears what he was photographed in: for somebody who takes his place (`like`). @internal */
+  sown = ''; original = true;
   get called(): string { return this.introduced ? this.name : /^(police|guard|officer)/.test(this.id) ? 'Officer' : /^(soldier|fighter|marine)/.test(this.id) ? 'Soldier' : /^girl/.test(this.id) || (this.child && this.body.proto.sex === 'f') ? 'Girl' : /^boy/.test(this.id) || this.child ? 'Boy' : this.body.proto.sex === 'f' ? 'Woman' : 'Man'; }
   /** Is pushed this far along the ground, or as far as there is room; says how far. Busy hands and feet stay where they are. */
   shift(x: number, z: number, far: number): number {

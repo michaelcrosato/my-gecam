@@ -7,6 +7,8 @@ const OFFERS = 288, MESSAGES = 100, HINT = 116;
 const WAYS = [{}, { but: 'place' }, { hard: true }] as const;
 /** Seconds a message waits for a place that is really free. */
 const PATIENCE = 3;
+/** So much of somebody, from the top of his head, is what one looks at. */
+const FACE = 0.34;
 
 /** Which of goal and messages are shown: all, all but the goal, only the newest message, or none until there is a place. */
 type Shown = '' | 'goal' | 'most' | 'all';
@@ -38,10 +40,14 @@ export class Over {
   private now: { shown: Shown; wide: number } | null = null;
   private tall = 0;
   private waited = 0;
+  /** Where people were filmed when what is up now came: it goes round them then, and stays where it is when they walk on, until the next cut. Nobody reads what hops about. */
+  private him: readonly Rect[] | null = null;
+  private take = 0;
+  private look(him: readonly Rect[], take: number): void { if (take !== this.take) { this.take = take; this.him = null; this.key = ''; } this.him ??= [...him]; }
   constructor(o: { stage: HTMLElement; column: HTMLElement; offers: HTMLElement; pointer: HTMLElement; fit(width: number): void }) { this.stage = o.stage; this.column = o.column; this.offers = o.offers; this.pointer = o.pointer; this.fit = o.fit; }
 
   /** Something has come, gone or changed its words: everything is measured anew. */
-  fresh(screen: Screen, messages: number): void { this.screen = screen; this.messages = messages; this.sizes.clear(); this.key = ''; this.now = null; }
+  fresh(screen: Screen, messages: number): void { this.screen = screen; this.messages = messages; this.sizes.clear(); this.key = ''; this.now = null; this.him = null; }
   /** Has the column grown since it got its place? A font that comes late does that. */
   get grown(): boolean { return this.tall > 0 && this.column.offsetHeight !== this.tall; }
   /** What waits for a place does not grow old meanwhile: whether goal, or all messages but the newest, stand still. */
@@ -54,10 +60,10 @@ export class Over {
   }
 
   /** What it would cost to have the tape written like this. */
-  try(room: Room): number { return this.screen ? this.find(room).lost : 0; }
+  try(room: Room, him: readonly Rect[] = [], take = 0): number { if (!this.screen) return 0; this.look(him, take); return this.find(room).lost; }
   /** Puts everything in its place and says what is lost. A clock that only goes on moves nothing. */
-  put(room: Room): number {
-    if (!this.screen) return 0;
+  put(room: Room, him: readonly Rect[] = [], take = 0): number {
+    if (!this.screen) return 0; this.look(him, take);
     const key = keyOf(room.taken) || 'nothing';
     if (key !== this.key || !this.found) { this.key = key; this.apply((this.found = this.find(room))); }
     room.taken.push(...this.found.at); return this.found.lost;
@@ -85,18 +91,20 @@ export class Over {
     }
     room.taken.length = n; return f;
   }
-  /** Goal and messages. Where they do not fit all together the goal waits, then all but the newest message; and where even that has no place it comes as soon as there is one. */
+  /** Goal and messages. Where they do not fit all together the goal waits, then all but the newest message; and where even that has no place it comes as soon as there is one. They go round whoever is filmed; where he fills the picture they lie low across him, as a caption does on television, and on his face only when there is no other way. */
   private lay(room: Room, f: Found, take: (what: string, x: number, y: number, s: Size) => void): void {
-    const lanes = this.lanes();
-    for (const way of this.waited > PATIENCE ? WAYS : WAYS.slice(0, 2)) for (const shown of ['', 'goal', 'most'] as const) {
+    const lanes = this.lanes(), him = this.him ?? [], faces = him.map((r) => ({ ...r, y1: r.y0 + (r.y1 - r.y0) * FACE })), n = room.taken.length, usual: readonly { but?: string; hard?: boolean; round?: readonly Rect[]; low?: boolean }[] = this.waited > PATIENCE ? WAYS : WAYS.slice(0, 2);
+    const clear = him.length ? [{ round: him }, { round: him, but: 'place' as const }, { round: faces, low: true }, { round: faces, low: true, but: 'place' as const }] : [], early = clear.length && !this.messages && this.waited <= PATIENCE; // a goal by itself can wait a little rather than lie on a face
+    for (const { round, low, ...way } of [...clear, ...(early ? [] : usual)] as typeof usual) for (const shown of ['', 'goal', 'most'] as const) {
       if (shown && this.messages < (shown === 'goal' ? 1 : 2)) continue;
-      let had: { lane: Lane; x: number; y: number; s: Size } | null = null;
+      let had: { lane: Lane; x: number; y: number; s: Size } | null = null, silent = false; if (round) room.taken.push(...round);
       for (const lane of lanes) {
-        const s = this.measured(shown, lane.wide); if (!s.w || !s.h) return; // nobody has anything to say
-        const x = lane.right ? lane.x - s.w : lane.x, y = room.sink(x, x + s.w, s.h, lane.head, lane.floor, way);
+        const s = this.measured(shown, lane.wide); if ((silent = !s.w || !s.h)) break; // nobody has anything to say
+        const x = lane.right ? lane.x - s.w : lane.x, foot = low ? room.rise(x, x + s.w, s.h, lane.floor, lane.head, way) : null, y = low ? foot && foot - s.h : room.sink(x, x + s.w, s.h, lane.head, lane.floor, way);
         // The first lane is the usual one; another only when it is much nearer to where messages belong.
-        if (y !== null && (!had || (lane.head === had.lane.head && lane.wide === had.lane.wide && had.y > lane.head + 105 && y < had.y - 20))) had = { lane, x, y, s };
+        if (y !== null && (!had || (!low && lane.head === had.lane.head && lane.wide === had.lane.wide && had.y > lane.head + 105 && y < had.y - 20))) had = { lane, x, y, s };
       }
+      room.taken.length = n; if (silent) return;
       if (had) { f.shown = shown; f.column = had; f.lost += shown === 'goal' ? 1 : shown === 'most' ? 2 : 0; take('message', had.x, had.y, had.s); return; }
     }
     f.shown = 'all'; f.lost += this.messages ? 5 : 2;

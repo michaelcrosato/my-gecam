@@ -62,7 +62,7 @@ All four return `spots`, `paths`, `height`, `clear`, `toEnd` and `wild` like the
 g.place.trees({ at: [[12, -4], [15, 3]], kind: 'maple', height: [9, 13] });   // oak maple beech birch spruce fir bush hedge, or a list to mix
 g.place.trees({ at: [{ at: [4, 0, -6], height: 1.4, kind: 'bush' }, [20, 8]], season: 'autumn', within: house, solid: false });
 ```
-`[x, z]` is put on the ground, `[x, y, z]` taken as given; `within` measures in a house or an object, and the trees go when it goes. Left out, `kind` is
+`clear: 2.8` (for all, or for one in the list) keeps the leaves above people's heads: in a yard they hang into the lens otherwise. `[x, z]` is put on the ground, `[x, y, z]` taken as given; `within` measures in a house or an object, and the trees go when it goes. Left out, `kind` is
 what grows there (mostly firs in the Pacific Northwest, spruce and birch in Alaska), `season` the date's: `summer` `late` (September) `autumn` `winter`.
 
 **Backdrops** are photographed panoramas as far view and light, for small places that need a wide world: `g.sky.backdrop('view_park_autumn', { heading: 90 })`.

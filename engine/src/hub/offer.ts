@@ -92,11 +92,11 @@ export function offerOf(spec: GameSpec<any>, f: Facts = {}): Offer {
   if (!h) notes.push(`it does not say what it is: add hub: { about: 'One or two sentences: what it is, and what one does in it.' } to game({ ... }). Until then its page says "${about}"`);
   const goal = h?.goal?.trim() ?? [...help, about].map((t) => short(t, 60)).find(Boolean) ?? GOAL[sets[0]!]!, tagline = h?.tagline?.trim() ?? (spec.subtitle ?? '').trim().replace(/\.$/, ''), asked = f.asked?.length ? f.asked : null; if (tagline.length > 60) notes.push(`its subtitle has ${tagline.length} letters and 52in1 takes 60: give a shorter one as hub: { tagline }.`);
   const outside = (f.outside ?? 0) > 0.5, view = seen || h?.tags?.some((t) => /^(first|third)-person$/.test(t)) ? [] : [outside ? 'third-person' : 'first-person'], rides = f.rides ?? sets.some((s) => s === 'drive' || s === 'fly');
-  const together = named.map((w) => w.how!).filter((w) => w !== 'other'), room = 160 - (others ? others.length + 2 : 0);
+  const together = named.map((w) => w.how!).filter((w) => w !== 'other'), room = 160 - (others ? others.length + 2 : 0), own = (h?.controls ?? '').trim().replace(/[;.]$/, ''); if (own.length > room) notes.push(`hub.controls has ${own.length} letters, and beside "${others}" there is room for ${room}: what does not fit is left out, the last first.`);
   return {
     name: (h?.name ?? spec.title).trim(), tagline: tagline.length > 60 ? upTo(tagline, 60) : tagline, about, genre: h?.genre ?? GENRE[sets[0]!]!, style, color: h?.color ?? COLOR[style]!, source: h?.source?.trim() ?? '', series: h?.series?.trim() ?? '',
     tags: [...new Set(['3d', ...view, 'gamepad', 'touch', ...(rides ? ['vehicles'] : []), ...(ghost ? ['race'] : []), ...together, ...(h?.tags ?? [])])],
-    controls: [h?.controls ? whole(h.controls, room) : controlsOf(spec, asked, room), others].filter(Boolean).join('; '), ...(seen ? { goal: '', howto: '', minutes: null } : { goal, howto: h?.howto?.trim() ?? controlsOf(spec, asked, 80), minutes: Math.max(1, Math.min(10, Math.ceil(h?.minutes ?? (f.seconds ? f.seconds / 60 : 5)))) }),
+    controls: [own ? whole(own, room) : controlsOf(spec, asked, room), others].filter(Boolean).join('; '), ...(seen ? { goal: '', howto: '', minutes: null } : { goal, howto: h?.howto?.trim() ?? controlsOf(spec, asked, 80), minutes: Math.max(1, Math.min(10, Math.ceil(h?.minutes ?? (f.seconds ? f.seconds / 60 : 5)))) }),
     ways, modes, seats: seen ? [] : [1, 4], main: seen ? '' : ghost ? 'ghost' : 'parallel', players: count.length ? `1-${Math.max(...count)}` : null,
     challenges, clips: Object.keys(spec.clips ?? {}), extras: [...(f.extras ?? [])], model: h?.model?.trim() ?? '', effort: h?.effort ?? '', harness: h?.harness?.trim() ?? '', notes,
   };
