@@ -182,7 +182,7 @@ export class Input<A extends Record<string, ActionDefs>> {
   /** Light bar, triggers and gyro of a DualSense. `on` is false for everybody else: a game must be whole without them. */
   readonly dualsense: Extras;
   /** What this game does with a DualSense, in 52in1's words, noted whether one is there or not: the packer tells 52in1. */
-  readonly extras = new Set<'light bar' | 'adaptive triggers' | 'haptics' | 'motion' | 'touchpad' | 'speaker' | 'microphone'>();
+  readonly extras = new Set<'light bar' | 'adaptive triggers' | 'haptics' | 'motion' | 'touchpad' | 'speaker' | 'microphone'>(); // 'touchpad' is for the fingers on it: as one more button many controllers have it
   /** Drives actions on its own: attract mode, demos, automated tests. A real press stops it (event 'takeover'). */
   readonly bot: VirtualSource;
   /** Used by the touch layer. */
@@ -543,7 +543,7 @@ export class Input<A extends Record<string, ActionDefs>> {
   }
   private read(name: string, type: ActionType | readonly ActionType[], call: string): State {
     const a = this.need(name, (Array.isArray(type) ? type : [type]) as ActionType[], `input.${call}`);
-    if (a.bind.padButtons.includes('touchpad')) this.extras.add('touchpad'); (this.quiet ? this.heard : this.asked).add(a.name); if (this.within(a) || a.modes?.includes('ui')) (this.quiet ? this.overheard : this.seen).add(a.id);
+    (this.quiet ? this.heard : this.asked).add(a.name); if (this.within(a) || a.modes?.includes('ui')) (this.quiet ? this.overheard : this.seen).add(a.id);
     if (this.frame === 0) throw new InputError(`input.${call}('${name}') was read before the first input.update().`, `In build() nothing is pressed yet: read it in update(), or in a sequence of g.run().`);
     return this.state.get(a.id)!;
   }
