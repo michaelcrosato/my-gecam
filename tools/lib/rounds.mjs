@@ -52,7 +52,7 @@ function worlds(inside) {
 
 /** One round in the harness, to its end. */
 export async function playRound(browser, url, run, o = {}) {
-  const page = await browser.newPage({ width: 1280, height: 860 }), t0 = performance.now(); if (o.blind) await page.send('Page.addScriptToEvaluateOnNewDocument', { source: BLIND });
+  const page = await browser.newPage(o.size ?? { width: 1280, height: 860 }), t0 = performance.now(); if (o.blind) await page.send('Page.addScriptToEvaluateOnNewDocument', { source: BLIND });
   const q = new URLSearchParams({ game: 'GAME.html', players: run.players, ...NET, auto: 1, scenario: run.scenario ?? 'standard', play: o.play ?? 8000, strict: 1, sendMinimum: 30, momentMinimum: 5, mode: run.mode, ...(run.how ? { how: run.how } : {}), ...(run.host ? { host: run.host } : {}), ...(run.kind ? { kind: run.kind } : {}), ...(o.seed ? { seed: o.seed } : {}), ...(o.limit ? { limit: o.limit } : {}) });
   try {
     await page.goto(`${url}harness.html?${q}`, { timeout: 60000 }); const last = t0 + 300000 + (run.ids?.length ?? 0) * 60000; let inside = null, begun = null, shot = null, ready = null; const drew = new Map(); // of every page there was: among challenges each one is a page of its own
@@ -98,7 +98,7 @@ const crowded = (r, others) => others > 0 && r.checks.some((c) => !c.pass && /OU
 
 /** The command. */
 export async function hub(c) {
-  const dir = c.gameDir(), file = finishedPage(dir), { flags } = c; if (!file) c.oops(`${c.rel(dir)} has no finished page yet`, `./gecam package ${c.rel(dir)}, then this again`);
+  const dir = c.gameDir(), file = finishedPage(dir), { flags } = c, { width, height } = c.size(), size = width && { width, height }; if (!file) c.oops(`${c.rel(dir)} has no finished page yet`, `./gecam package ${c.rel(dir)}, then this again`);
   for (const [k, all] of [['mode', ['parallel', 'ghost', 'moments', 'shared-world']], ['scenario', ['standard', 'host-leave', 'every', 'server']], ['kind', ['moment', 'short', 'medium', 'long']]]) if (flags[k] !== undefined && !all.includes(flags[k])) c.oops(`--${k} is "${flags[k]}"`, `one of: ${all.join(', ')}`);
   const newer = Math.max(...sources(dir).map((f) => fs.statSync(f).mtimeMs)) > fs.statSync(file).mtimeMs, html = fs.readFileSync(file, 'utf8'), { readPage } = await import('../hub/catalogue-check.mjs'), { parseMultiplayer, everyChallenge } = await import('../hub/round.js'), page = readPage(html), meta = (n) => page.metas?.find?.((m) => m.name === n)?.content ?? new RegExp(`<meta name="${n}" content="([^"]*)"`).exec(html)?.[1], all = (n) => [...html.slice(0, html.indexOf('</head>')).matchAll(new RegExp(`<meta name="${n}" content="([^"]*)"`, 'g'))].map((m) => m[1]);
   const { modes } = parseMultiplayer(meta('hub:multiplayer') ?? ''), online = modes.filter((m) => ['parallel', 'ghost', 'moments', 'shared-world'].includes(m.where)), challenges = everyChallenge({ moments: all('hub:moment'), short: all('hub:short'), medium: all('hub:medium'), long: all('hub:long') }), runs = runsFor(online, challenges, { mode: flags.mode, players: flags.players, scenario: flags.scenario, kind: flags.kind, how: flags.how }), one = ['mode', 'players', 'scenario', 'kind'].some((k) => flags[k] !== undefined);
@@ -110,7 +110,7 @@ export async function hub(c) {
     browser = await launch({ gpu: flags.soft ? 'swiftshader' : undefined, timeout: 240000, args: ['--autoplay-policy=no-user-gesture-required'], env: { __GL_SHADER_DISK_CACHE: '1', __GL_SHADER_DISK_CACHE_PATH: cache, __GL_SHADER_DISK_CACHE_SKIP_CLEANUP: '1' } });
     for (const run of runs) {
       // Waits for a calmer minute and plays it again, twice at most, and four times if the card was full; a game that is too slow by itself stays too slow.
-      const name = `${run.mode}-${run.players}${run.kind ? `-${run.kind}` : ''}${run.scenario ? `-${run.scenario}` : ''}${run.how ? `-${run.how}` : ''}${run.host ? `-host${run.host}` : ''}`, once = () => playRound(browser, server.url, run, { blind: !!flags.blind, play: c.num('play', 8000), seed: flags.seed ? c.num('seed') : undefined, limit: flags.limit ? c.num('limit') : undefined, shot: flags.blind ? undefined : path.join(out, `${name}.png`) });
+      const name = `${run.mode}-${run.players}${run.kind ? `-${run.kind}` : ''}${run.scenario ? `-${run.scenario}` : ''}${run.how ? `-${run.how}` : ''}${run.host ? `-host${run.host}` : ''}`, once = () => playRound(browser, server.url, run, { blind: !!flags.blind, size, play: c.num('play', 8000), seed: flags.seed ? c.num('seed') : undefined, limit: flags.limit ? c.num('limit') : undefined, shot: flags.blind ? undefined : path.join(out, `${name}.png`) });
       let r = await once();
       for (let again = 0; ; again++) {
         const others = running() - 1, full = crowded(r, others); if (again >= (full ? 4 : 2) || !(full || unfair(r))) break;

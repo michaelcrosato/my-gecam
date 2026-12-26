@@ -23,7 +23,7 @@ const gameDir = () => {
 const oneGame = () => { if (rest.length > 1 && !['help', 'find', 'look', 'keys', 'person'].includes(cmd)) oops(`"${rest.slice(1).join(' ')}" was not understood`, Object.keys(flags).length ? 'several values need commas and no spaces: --at 2,4,6   --set scene=house,foes=0' : `one game at a time: ./gecam ${cmd} ${rest[0]}`); };
 const outDir = (dir) => { const o = path.join(dir, 'out'); fs.mkdirSync(o, { recursive: true }); return o; };
 /** What each command understands: a flag that does nothing must not pass in silence. */
-const FLAGS = { help: 'types', find: 'kind max', look: 'out seed at facing set', person: 'id body note again out', check: '', new: 'like', shot: 'at demo title phone size seed set tune choose together out log challenge clip lang', film: 'from to every demo title phone size seed set tune choose together out log challenge clip lang', play: 'seconds seed log runs pictures set tune choose together out phone size challenge clip lang', keys: 'on after seed set tune choose together out size challenge lang', sound: 'from to seed set out', screens: 'phone size set out lang', voices: 'fresh set', build: 'out seconds set model effort harness', test: 'set part', hub: 'mode how players scenario kind blind play seed limit out', package: 'model effort harness offline set' };
+const FLAGS = { help: 'types', find: 'kind max', look: 'out seed at facing set', person: 'id body note again out', check: '', new: 'like', shot: 'at demo title phone size seed set tune choose together out log challenge clip lang', film: 'from to every demo title phone size seed set tune choose together out log challenge clip lang', play: 'seconds seed log runs pictures set tune choose together out phone size challenge clip lang', keys: 'on after seed set tune choose together out size challenge lang', sound: 'from to seed set out', screens: 'phone size set out lang', voices: 'fresh set', build: 'out seconds set model effort harness', test: 'set part', hub: 'mode how players scenario kind blind play seed limit out size', package: 'model effort harness offline set' };
 /** A slip of the finger, or a thing with the same words in its name: `drawer_open` is no `door_metal_open`. */
 function like(items, id, kinds, nearest) {
   const far = (a, b) => { let row = [...Array(b.length + 1).keys()]; for (let i = 1; i <= a.length; i++) { const next = [i]; for (let j = 1; j <= b.length; j++) next[j] = Math.min(next[j - 1] + 1, row[j] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); row = next; } return row[b.length]; };
@@ -90,7 +90,7 @@ const usage = () => `gecam - make games that look like real 1980s and 90s footag
   package <game> --model "Claude Opus 5.6"            PACKAGE/ as 52in1.com takes it: the page and three pictures, read by its own checker (--offline: without comparing it with the games there)
        --effort max --harness "Claude Code"
   hub <game> [--mode ghost] [--players 3] [--blind]   the finished page in 52in1's harness: every round 52in1 tries before it lets friends play it together (--blind: without
-       [--scenario host-leave] [--kind moment]        pictures, for machines without a graphics card)
+       [--scenario host-leave] [--kind moment]        pictures, for machines without a graphics card; --size 900x700: a smaller page, for a card that is busy)
   test [<game>]                                       checks a finished game, or the engine itself (--part 2/6: a sixth of its tests; --soft: without a graphics card)
 
 Start with GUIDE.md.`;
