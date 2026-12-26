@@ -46,8 +46,8 @@ export interface Hooks {
 
 /** A frame is one packet: anything longer travels as several, and is lost whole if one of them is. */
 const PACKET = 1100, SILENT = 3;
-/** Whoever is this many seconds further back than before has begun anew; whoever has been silent meanwhile, if he is back at all. */
-const AGAIN = 2;
+/** Whoever is this many seconds further back than before has begun anew; whoever has been silent meanwhile, if he is back at all. And whose play sets off this far from ours has a clock of his own. */
+const AGAIN = 2, APART = 3;
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 /** Two decimals are a centimetre, three enough for a sixtieth of a second. */
 export const cm = (v: number): number => Math.round(v * 100) / 100;
@@ -77,8 +77,9 @@ export class Round {
   private pace = new Pace();
   private said = -Infinity;
   private readied = false;
-  /** The way each of the others has gone, and the latest moment of his play that was heard of. */
-  private tracks = new Map<number, { way: Track; last: number }>();
+  private tracks = new Map<number, Track>();
+  /** The others' clocks. `last`: the latest moment of his play that was heard of, and `at` when; `off`: how far the least late of his messages was behind this clock when it left; `own`: it is another one. */
+  private clocks = new Map<number, { last: number; at: number; off: number; own: boolean | null }>();
   private shape: TrackShape | null = null;
   private words: unknown[] = [];
   private off: (() => void)[] = [];
@@ -90,14 +91,12 @@ export class Round {
     // The client keeps what came before somebody listened, so nothing is lost here.
     const on = (event: string, fn: (...a: any[]) => void): void => { this.off.push(client.on(event, (...a) => { if (this.phase !== 'over') fn(...a); })); };
     on('start', () => { this.phase = 'countdown'; this.hooks.started?.(); this.tick(); });
-    on('message', (d, from) => this.receive(d, from)); on('time-up', () => this.timeUp()); on('end', (e) => this.end(e?.reason ?? 'void'));
-    on('leave', (e) => { const p = this.players.find((x) => x.id === e?.id); if (!p || p.left) return; p.left = String(e.reason ?? 'left'); this.tracks.delete(p.id); this.hooks.left?.(p); });
+    on('message', (d, from, m) => this.receive(d, from, finite(m?.sent) ? m.sent / 1000 : this.now)); on('time-up', () => this.timeUp()); on('end', (e) => this.end(e?.reason ?? 'void'));
+    on('leave', (e) => { const p = this.players.find((x) => x.id === e?.id); if (!p || p.left) return; p.left = String(e.reason ?? 'left'); this.tracks.delete(p.id); this.clocks.delete(p.id); this.hooks.left?.(p); });
   }
 
   /** Seconds of play on the hub's clock: below 0 while it counts down, -Infinity before. */
   get now(): number { return this.client.time() / 1000; }
-  /** The same for whoever looks at the others: before the count there is no time, and nothing moves. */
-  private get clock(): number { const t = this.now; return Number.isFinite(t) ? t : 0; }
   /** Play has begun and nothing is over yet. */
   get playing(): boolean { return this.now >= 0 && this.phase !== 'over'; }
   /** Numbers that are the same on every copy, whenever they are drawn. */
@@ -106,7 +105,8 @@ export class Round {
   /** Everything stands: the round may begin. Once, and nobody has to press anything. */
   ready(): void { if (this.readied) return; this.readied = true; this.client.ready(); }
   /** The game cannot run here, or not on: the hub goes on without this player instead of waiting for him. */
-  fail(why: unknown): void { this.client.fail(String((why as Error)?.message ?? why).split('\n')[0].slice(0, 300)); }
+  fail(why: unknown): void { this.failed = true; this.client.fail(String((why as Error)?.message ?? why).split('\n')[0].slice(0, 300)); }
+  failed = false;
 
   /** Clock and progress. Called with every picture, and by a timer when there is none: a page that is hidden or busy goes on being heard. */
   tick(): void {
@@ -137,19 +137,27 @@ export class Round {
   follow(shape: TrackShape, size: number): void { this.shape = shape; this.size = size; }
   private size = 0;
   /** Another copy's page is somebody else's: only what looks like a frame counts as one, and nothing else gets into the world. */
-  private receive(d: unknown, from: number): void {
+  private receive(d: unknown, from: number, sent: number): void {
     if (from === this.me || !this.players.some((p) => p.id === from && !p.left)) return;
     // Whatever it says, it never comes out of here as an error: the hub's client would hand that on to the window, and while a page loads 52in1 takes it for a game that cannot run.
     if (!Array.isArray(d)) { if (d && typeof d === 'object') try { this.hooks.heard?.(d, from); } catch (e) { console.info(`A word of player ${from} makes no sense here.`, e); } return; }
     if (!this.shape || d.length !== this.size + 1 || !d.every((x) => finite(x) && Math.abs(x) < 1e6)) return;
-    const now = this.clock, t = Math.max(0, d[0]), had = this.tracks.get(from), anew = !!had && t < had.last - (now - had.way.heard > SILENT ? 0 : AGAIN);
-    let k = had; if (!k || anew) this.tracks.set(from, (k = { way: new Track(this.shape), last: t })); k.last = Math.max(k.last, t); k.way.push(t, d.slice(1), now);
-    if (anew) this.hooks.back?.(from); this.hooks.woken?.();
+    const now = this.now; if (!finite(now)) return; const t = Math.min(now, this.here(from, Math.max(0, d[0]), sent)); // nobody is ahead of the clock
+    let k = this.tracks.get(from); if (!k) this.tracks.set(from, (k = new Track(this.shape))); k.push(t, d.slice(1), now); this.hooks.woken?.();
+  }
+  /**
+   * A moment of his play by this copy's clock. As a rule it is the same, for both are the hub's; but in a page that was loaded again play begins at a new 0, while it goes on for all the others. The hub says
+   * when a message left, so his 0 lies as far from ours as the least late of them. A machine that is too slow falls behind bit by bit: that is no clock of its own but lateness, which the track knows how to show.
+   */
+  private here(from: number, t: number, sent: number): number {
+    let c = this.clocks.get(from); if (c && t < c.last - (this.now - c.at > SILENT ? 0 : AGAIN)) { this.tracks.delete(from); c = undefined; this.hooks.back?.(from); }
+    if (!c) this.clocks.set(from, (c = { last: t, at: 0, off: Infinity, own: null })); c.last = Math.max(c.last, t); c.at = this.now; if (t <= 0) return sent; // he waits for his start, and that is where he stands now
+    c.off = Math.min(c.off, sent - t); c.own ??= Math.abs(c.off) > APART; return c.own ? t + c.off : t;
   }
   /** The others as they are to be drawn now. Whoever has said nothing for three seconds is not there. */
   others(): { who: Mate; s: number[]; quiet: number }[] {
-    const now = this.clock, out: { who: Mate; s: number[]; quiet: number }[] = [];
-    for (const who of this.players) { const k = who.id !== this.me && !who.left ? this.tracks.get(who.id)?.way : undefined, quiet = k ? now - k.heard : 9; if (!k || quiet > SILENT) continue; const s = k.view(now); if (s) out.push({ who, s, quiet }); }
+    const now = this.now, out: { who: Mate; s: number[]; quiet: number }[] = [];
+    for (const who of this.players) { const k = who.id !== this.me && !who.left ? this.tracks.get(who.id) : undefined, quiet = k ? now - k.heard : 9; if (!k || quiet > SILENT) continue; const s = k.view(now); if (s) out.push({ who, s, quiet }); }
     return out;
   }
   /** Says where this copy shows a player in this picture. Only the harness listens. */

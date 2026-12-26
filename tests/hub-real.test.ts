@@ -50,8 +50,8 @@ describe('rounds in which something goes wrong', { timeout: 600000 }, () => {
     const as = ['police_vest', 'man_denim_jacket', 'woman_cardigan'], car = (g: any, x: number): any => { g.world.add(slab(0, -0.51, 0, 900, 1, 900), { surface: 'asphalt' }); return g.vehicles.add('sedan_us', { at: [x, 60], facing: 0 }); }, him = (p: Page): any => p.s.run.player, mean = (l: number[]): number => l.reduce((a, b) => a + b, 0) / l.length;
     for (const [what, spec, off] of [
       ['on foot', (n: number) => ({ build: (g: any) => walks(g, [n * 2, 60], as[n]), update: onward }), 0.8],
-      ['at the wheel', (n: number) => ({ controls: 'drive', build(g: any) { g.player.drive(car(g, n * 6)); return {}; }, update(g: any) { g.input.bot?.set('throttle', g.player.vehicle.speed < 9 ? 0.6 : 0); } }), 1],
-      ['one walks, two drive', (n: number) => ({ controls: ['walk', 'drive'], build(g: any) { if (!n) return walks(g, [0, 60], as[0]); g.player.drive(car(g, n * 6)); return {}; }, update(g: any) { if (!n) onward(g); else g.input.bot?.set('throttle', g.player.vehicle.speed < 9 ? 0.6 : 0); } }), 1],
+      ['at the wheel', (n: number) => ({ controls: 'drive', build(g: any) { g.player.drive(car(g, n * 6)); return {}; }, update(g: any) { g.input.bot?.set('throttle', g.player.vehicle.speed < 9 ? 0.6 : 0); } }), 0.5],
+      ['one walks, two drive', (n: number) => ({ controls: ['walk', 'drive'], build(g: any) { if (!n) return walks(g, [0, 60], as[0]); g.player.drive(car(g, n * 6)); return {}; }, update(g: any) { if (!n) onward(g); else g.input.bot?.set('throttle', g.player.vehicle.speed < 9 ? 0.6 : 0); } }), 0.6],
     ] as [string, (n: number) => any, number][]) {
       let back = -1; const wrong: number[] = [], gone: number[] = [];
       const r = await ride({ mode: 'ghost', n: 3, spec, limit: 34000, most: 70, during: (pages, now, again) => {
@@ -96,6 +96,8 @@ describe('rounds in which something goes wrong', { timeout: 600000 }, () => {
   test('a card that cannot keep up gets lighter light in the round, once and for all of it', async () => {
     const spec = { build: (g: any) => walks(g) }, of = async (hz: number, o: Partial<Plan> = {}): Promise<number[]> => (await ride({ mode: 'parallel', spec, hz, limit: 20000, ...o })).pages[0]!.lighter;
     for (const hz of [30, 15, 7]) { const [first, ...more] = await of(hz); assert.ok(first !== undefined && first < 9 && !more.length, `${hz} pictures a second: ${first} s`); } assert.deepEqual(await of(60), []); assert.deepEqual(await of(50), []);
+    // the screen goes on at its own pace, whatever the card can do: what counts is how often a picture gets there
+    for (const card of [120, 66, 33]) { const [first, ...more] = await of(60, { prepare: (p) => { p.card = card; } }); assert.ok(first !== undefined && first < 9 && !more.length, `${card} ms for a picture: ${first} s`); } assert.deepEqual(await of(60, { prepare: (p) => { p.card = 14; } }), []);
   });
 
   test('in a round the desk may play before anybody has touched the page', () => { const g = globalThis as any, was = g.AIHub; try { delete g.AIHub; assert.equal(Desk.allowed, false); g.AIHub = { active: true }; assert.equal(Desk.allowed, true); g.AIHub = { active: false }; assert.equal(Desk.allowed, false); } finally { g.AIHub = was; } });

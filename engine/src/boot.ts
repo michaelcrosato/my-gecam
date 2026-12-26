@@ -19,20 +19,20 @@ export async function boot(spec: GameSpec<any>): Promise<void> {
   if (!document.title || tongue.lang !== tongue.own) document.title = show('title', spec.title);
   // Opened by 52in1 for a round: the page's head has asked for its welcome already, whatever is still loading (tools/lib/head.mjs).
   const hub = (globalThis as any).AIHub as HubClient | undefined, round = !tools && hub?.active ? ((globalThis as any).gcRound as Promise<RoundInfo | null> | undefined) : undefined;
-  let alone = !round, gone = false;
+  let alone = !round, up = false, gone = false; // nobody waits for us; the first picture is there; the graphics card is not
   try {
     const session = await Session.open(spec, await source(tools), canvas, { quality: tools?.quality, window: tools && { aspect: innerWidth / innerHeight, open: !!tools.whole, high: innerHeight * devicePixelRatio } });
     if (tools) { hook(session); return; }
     (globalThis as any).__gecamSession = session; // for tests and the curious
     void session.engine.device.lost.then((why) => {
       if (why.reason === 'destroyed') return; if (alone) { location.reload(); return; } // sleep, a driver update, a phone that needed the memory: begin again instead of playing on in the dark
-      // In a round 52in1 greets a page that loads itself again no more, and the others would wait for it: they hear of it at once, whatever was still loading.
-      gone = true; session.stop(); const e = new Error('The graphics card is gone.'); if (session.round) session.round.broke(e); else hub!.fail(e.message); session.screens?.broken?.(e);
+      // In a round 52in1 greets a page that loads itself again no more, and the others would wait for it: they hear of it at once, whatever was still loading. Until the first picture the loader is up, and says it.
+      gone = true; session.stop(); const e = new Error('The graphics card is gone.'); if (session.round) session.round.broke(e); else hub!.fail(e.message); if (!up) throw e; session.screens?.broken?.(e);
     });
     const { GameScreens } = await import('./ui/screens.ts'), screens = new GameScreens(session, stage, canvas);
     session.screens = screens;
     await session.load((s) => session.screens!.loading(s));
-    const info = await round; alone = !info; if (gone) return; if (info) { await playRound(session, hub!, info, () => gcPack?.ready?.()); return; }
+    const info = await round; alone = !info; if (gone) return; if (info) { await playRound(session, hub!, info, () => { up = true; gcPack?.ready?.(); }); return; }
     await session.begin(true);
     gcPack?.ready?.();
     session.loop();

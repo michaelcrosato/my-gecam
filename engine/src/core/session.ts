@@ -65,6 +65,8 @@ export class Session {
   /** Seconds between pictures on screen, averaged; and for how long that was watched. */
   private pace = 1 / 60;
   private watched = 0;
+  /** Seconds since the last picture that was not left out. */
+  private since = 0;
   /** Pictures in a row that took a tenth of a second and more. */
   private long = 0;
   run!: GameRun;
@@ -307,16 +309,15 @@ export class Session {
     if (!this.looping) return;
     const dt = this.last ? Math.min(0.1, (now - this.last) / 1000) : Engine.dt, { round } = this;
     this.last = now; this.turned = performance.now();
-    if (seen) this.watch(dt);
     const began = performance.now(), pace = this.phase === 'play' ? this.dev.speed : 1; if (seen) this.readings.look();
     this.debt = round ? round.due(this.debt, dt) : Math.min(this.debt + dt * 60 * pace, 4 * Math.max(1, pace));
-    let stepped = false;
+    let stepped = false, full = false;
     try {
       while (this.debt >= 1 && !this.building && (!round || !stepped || round.spends(began, seen))) { this.debt--; if (this.phase === 'title' && this.flops > 2) this.input.update(Engine.dt); else { this.step(); stepped = true; } if (this.phase === 'play' && this.wantsPause()) this.pause(true); }
       if (!pace) { for (const i of this.others) i.update(Math.min(dt, 0.1)); this.input.update(Math.min(dt, 0.1)); if (this.wantsPause()) this.pause(true); } // the game stands still, the menu must open all the same
-      if (this.look && this.phase === 'play') { this.look(dt); if (this.drawing < 3) this.spare(); } else if (seen && stepped && this.phase !== 'pause' && this.engine.due && this.drawing < 3) { this.draw(); if (this.phase !== 'title') this.clip?.frame(this); }
+      if (this.look && this.phase === 'play') { this.look(dt); if (this.drawing < 3) this.spare(); } else if (seen && stepped && this.phase !== 'pause' && this.engine.due) { if (!(full = this.drawing >= 3)) { this.draw(); if (this.phase !== 'title') this.clip?.frame(this); } }
       if (stepped) this.bad = 0;
-    } catch (e) { this.failed(e); } finally { if (seen) this.screens?.frame(dt); round?.round.tick(); }
+    } catch (e) { this.failed(e); } finally { if (seen) { this.screens?.frame(dt); this.watch(dt, full); } round?.round.tick(); }
     this.cpuMs += (performance.now() - began - this.cpuMs) * 0.02;
   }
   stop(): void { this.looping = false; }
@@ -336,8 +337,10 @@ export class Session {
   /** As much light as the player wants, or as this machine keeps up with. */
   private light(): void { const { detail } = this.settings.value; this.engine.lighten(detail === 'light' || (detail === 'auto' && (this.slow || this.engine.weak))); }
   private get tooSlow(): boolean { return this.watched > 4 && this.pace > 1 / 42 && this.cpuMs < 12; }
-  private watch(dt: number): void {
-    if (document.hidden) return; if (dt < 0.1) this.long = 0; else if (++this.long < 10) return; // one long picture is a hitch, ten in a row are a card that can do no better
+  /** After every refresh. `full`: its picture was left out, so the next one comes late, and that is what counts: the screen itself goes on at its own pace, however slow the card is. */
+  private watch(dt: number, full: boolean): void {
+    if (document.hidden) { this.since = 0; return; } this.since += dt; if (full) return; dt = this.since; this.since = 0;
+    if (dt < 0.1) this.long = 0; else if (++this.long < 10) return; // one long picture is a hitch, ten in a row are a card that can do no better
     if (this.engine.panes.length > 1) { // two seconds below fifty pictures: from then on the panes take turns
       if (this.phase !== 'play') return; this.late = dt > 1 / 50 ? this.late + dt : Math.max(0, this.late - dt * 1.5); if (this.late > 2 && this.engine.turns < 2) { this.engine.turns = 2; this.engine.slow = true; this.late = 0; } return;
     }

@@ -206,7 +206,7 @@ could never catch up with, and is not behind for ever. Every second step carries
 than 30 a second. They show him as a ghost, half exposed: somebody on foot a moment late, so that his steps are whole ones, a car or an aircraft carried on to where it is now, because at 60 metres
 a second a moment late is a car length and more. Ghosts take part in nothing: no rule, no ray, no shadow, no sound. What another page says is somebody else's word: it is read against what this
 page has, builds at most one new figure in two seconds, and is never an error. A page that nobody looks at goes on by the timer of a worker. One that was loaded again begins at a 0 of its own, so
-everybody is shown by his own clock (`track.ts`). `hub/` knows nothing of the network but the hub's own client (`tools/hub/session.js`, never edited), and is tested with the hub's own code on one
+everybody is shown by his own clock (`round.ts`). `hub/` knows nothing of the network but the hub's own client (`tools/hub/session.js`, never edited), and is tested with the hub's own code on one
 virtual clock: with a stand-in for the game on a poor network (`tests/hub-lab.ts`), and with the engine's own session and whatever can go wrong (`tests/hub-real.ts`).
 
 One world for all of them is another matter. It has a place to go: another player is a `VirtualSource` (`input/input.ts`), as the autopilot and the touch screen are, that feeds actions into

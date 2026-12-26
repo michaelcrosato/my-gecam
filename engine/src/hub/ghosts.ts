@@ -169,8 +169,8 @@ export class Ghosts {
   private was = { at: new Vector3(NaN, 0, 0), t: 0, area: 0, rides: null as Vehicle | null, q: new Quaternion() };
   constructor(g: GameRun, round: Round) {
     this.g = g; this.round = round; round.follow(SHAPE, SIZE); const mine = this.read(this.look());
-    // All of them stand there before the first picture, or their shaders would be built in the middle of the race. They look like the player himself until they say otherwise.
-    for (const p of round.players) if (p.id !== round.me) this.all.set(p.id, this.make(p, mine));
+    // All of them stand there before the first picture, or their shaders would be built in the middle of the race. They look as the player himself does, or as `body` says of each, until they say otherwise.
+    for (const p of round.players) if (p.id !== round.me) this.all.set(p.id, this.make(p, this.player?.person ? mine : { ...mine, as: this.body(p.id) }));
     if (!mine.ride) this.rack = this.shelf(); g.engine.use('ghosts', this, 12); this.tell();
   }
   /** Everything somebody here may take into his hands is drawn once with the first pictures, unseen: in the middle of the race the card would stop for it. */

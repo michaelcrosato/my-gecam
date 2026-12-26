@@ -122,6 +122,7 @@ export async function playRound(s: Session, client: HubClient, info: RoundInfo, 
   if (id !== null && !is) throw new Error(`This game has no challenge called "${id}".`);
   const p = (s.round = new RoundPlay(s, client, info)); s.scene = id === null ? null : { challenge: id }; s.tries = Math.max(0, (info.attempt ?? 1) - 1);
   await s.begin(false, worldOf(s.spec.seed, is ?? null, id, info, (label) => client.rng(label)));
+  if (p.round.failed) return; // the graphics card is gone meanwhile
   s.screens?.sign?.('STBY'); p.wait(); up(); s.loop();
   await s.engine.device.queue.onSubmittedWorkDone(); p.round.ready();
 }

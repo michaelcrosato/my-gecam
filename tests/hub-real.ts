@@ -25,7 +25,7 @@ export interface Page {
   /** What the client warned of, and errors its handlers let through: in a browser they reach the page, and while it loads they are its end. */ lines: string[]; thrown: string[];
   /** Mistakes of the game itself. */ errors: string[];
   /** Seconds of play at which the light was made lighter. */ lighter: number[];
-  /** Why it never got into the round. */ error: string | null; alive: boolean; frames: ((t: number) => void)[];
+  /** Why it never got into the round. */ error: string | null; alive: boolean; frames: ((t: number) => void)[]; /** Milliseconds its graphics card takes for a picture. */ card: number;
 }
 export interface Plan {
   mode: 'parallel' | 'ghost' | 'moments'; n?: number; spec: any | ((slot: number) => any); hz?: number; seed?: number; /** Milliseconds. */ limit?: number;
@@ -44,7 +44,8 @@ export async function ride(o: Plan): Promise<Played> {
   const coord = mode === 'moments' ? createMoments({ ...common, moments: o.challenges!.map((id) => ({ id, verb: all[id].verb, seconds: all[id].seconds ?? 150, goal: all[id].goal })) }) : createRound({ ...common, mode, limitMs: o.limit ?? 20000 }); hub.onMessage((from: string, env: any) => { if (env.k === 'c' && env.r === 1) coord.receive(from, env.m); });
   const pages: Page[] = [];
   const mount = (slot: number): Page => {
-    const p = players[slot]!, end = net.endpoint(p.key), listeners: ((e: any) => void)[] = [], { s, bench } = sessionOf(specOf(slot)), c: Page = { id: slot, s: s as Page['s'], bench, client: null!, bridge: null, posts: [], lines: [], thrown: [], errors: [], lighter: [], error: null, alive: true, frames: [] }; pages[slot] = c;
+    const p = players[slot]!, end = net.endpoint(p.key), listeners: ((e: any) => void)[] = [], { s, bench } = sessionOf(specOf(slot)), c: Page = { id: slot, s: s as Page['s'], bench, client: null!, bridge: null, posts: [], lines: [], thrown: [], errors: [], lighter: [], error: null, alive: true, frames: [], card: 0 }; pages[slot] = c; let free = 0;
+    bench.device.queue.onSubmittedWorkDone = () => { if (!c.card) return Promise.resolve(); free = Math.max(free, C.T) + c.card; return new Promise((ok) => { C.setTimeout(ok, free - C.T); }); }; // one after the other
     Object.assign(bench, { due: true, draw: () => { bench.picture(); return Promise.resolve(); }, lighten: (low = true) => { if (low && !bench.low) c.lighter.push(c.client.time() / 1000); bench.low = low; } });
     const bridge = (c.bridge = createBridge({ key: p.key, round: 1, coordinator: 'hub', step: mode === 'moments' ? 0 : null, net: end, clock: C, post: (m: any) => { const q = JSON.parse(JSON.stringify(m)); C.setTimeout(() => { if (c.alive) for (const f of [...listeners]) f({ source: parent, data: q, origin: 'null' }); }, 0); }, onProgress: (id: number, q: any) => { if (id === bridge.me) coord.progress(id, q.score); } })); end.onMessage((from: string, env: any) => bridge.fromNet(from, env));
     const parent = { postMessage: (m: any) => { const q = JSON.parse(JSON.stringify(m)); c.posts.push({ now: c.client?.time() / 1000, ...q }); C.setTimeout(() => { if (c.alive) bridge.fromGame(q); }, 0); } }, say = (...a: unknown[]) => { c.lines.push(a.map(String).join(' ')); };
