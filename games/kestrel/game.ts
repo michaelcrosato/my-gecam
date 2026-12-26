@@ -249,11 +249,11 @@ export default game({
     const lose = (title: string, why: string, wait: number) => { if (s.dead) return; s.dead = true; g.ui.goal(''); g.ui.tell(''); g.log('lost', why); g.run(function* () { yield wait; s.frame = g.time; yield 1.1; finish(false, title, why); }); };
 
     // The end of the reel: the film runs out of the gate. Drawn into the picture, so it goes through grain and lens.
-    g.ui.draw((c, t) => {
+    g.ui.draw((c, t, all) => {
       if (!s.frame) return;
       const k = t - s.frame; c.fillStyle = k > 0.75 ? '#000' : Math.floor(k * 24) % 5 === 1 ? '#1a0a04' : k > 0.5 ? '#fff4dc' : Math.floor(k * 24) % 3 ? '#ff9a3c' : '#ffe9b8';
-      c.globalAlpha = k > 0.5 ? 1 : 0.35 + k; c.fillRect(0, 0, 720, 480); c.globalAlpha = 1;
-    });
+      c.globalAlpha = k > 0.5 ? 1 : 0.35 + k; c.fillRect(0, 0, all.width, all.height); c.globalAlpha = 1;
+    }, { whole: true });
 
     g.cam.cut(() => { day(leg); if (leg) { plane.homing = stops[leg]; leave(leg); } }); flight(leg); if (!leg) plane.homing = stops[0];
     if (!leg) g.run(function* () {

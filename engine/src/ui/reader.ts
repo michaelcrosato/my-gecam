@@ -1,7 +1,8 @@
 import type { Done, Game } from '../contract.ts';
 import type { Hud } from './hud.ts';
-import { H, type Ink, W } from './lettering.ts';
+import type { Ink } from './lettering.ts';
 import { type Leaf, type Lit, type Page, paintPaper, sheetTime, specks } from './paper.ts';
+import type { Space } from './space.ts';
 
 const ease = (k: number): number => { const q = Math.min(1, Math.max(0, k)); return q * q * (3 - 2 * q); };
 /** Seconds: a sheet is brought up, turned over, put away; and how long a press is ignored after each. */
@@ -84,16 +85,19 @@ export class Reader {
     if (k > 0) manual.focus = 1 / (n.from + (NEAR - n.from) * k); else if (n.set === undefined) delete manual.focus; else manual.focus = n.set;
   }
 
+  /** Sheets are held as in a picture of 640 x 480. Where that lies in this one: in the middle; and in an upright one as large as the sheet fits, at a height where one reads it without lifting it. */
+  private held(n: Reading, on: Space): { k: number; x: number; y: number } { const l = this.leaf(n, n.at), k = Math.min(1, (on.W - 8) / (l.w + 26)); return { k, x: (on.W - 640 * k) / 2, y: k < 1 ? on.high + Math.max(6, (on.low - on.high - l.h * k) * 0.42) - l.y * k : on.low - 480 }; }
   /** The part of the picture the paper covers, for what must not lie on it. */
-  area(): { x0: number; y0: number; x1: number; y1: number } | null { const n = this.now; if (!n || n.away >= 0) return null; const l = this.leaf(n, n.at); return { x0: l.x, y0: l.y, x1: l.x + l.w, y1: Math.min(H, l.y + l.h) }; }
+  area(on: Space): { x0: number; y0: number; x1: number; y1: number } | null { const n = this.now; if (!n || n.away >= 0) return null; const l = this.leaf(n, n.at), { k, x, y } = this.held(n, on); return { x0: x + l.x * k, y0: y + l.y * k, x1: x + (l.x + l.w) * k, y1: Math.min(on.H, y + (l.y + l.h) * k) }; }
 
   private leaf(n: Reading, i: number): Leaf { return (n.leaves[i] ??= paintPaper(n.pages[i], n.lit)); }
   /** Under everything the machine writes: this is in front of the lens, not on the tape. */
-  paint(c: Ink): void {
+  paint(c: Ink, on: Space): void {
     const n = this.now;
     if (!n) return;
     const out = n.away >= 0 ? ease(n.away / DOWN) : 0, into = 1 - ease(n.t / UP), here = (1 - out) * (1 - into * 0.6);
-    c.fillStyle = `rgba(3,4,7,${0.36 * here})`; c.fillRect(0, 0, W, H); // bright paper makes the iris close: the world behind it gets darker
+    c.fillStyle = `rgba(3,4,7,${0.36 * here})`; c.fillRect(0, 0, on.W, on.H); // bright paper makes the iris close: the world behind it gets darker
+    const hand = this.held(n, on); c.translate(hand.x, hand.y); c.scale(hand.k, hand.k);
     const k = ease(n.turned / TURN), sway = { x: 2.1 * Math.sin(n.t * 0.93) + 0.9 * Math.sin(n.t * 2.31 + 1), y: 1.7 * Math.sin(n.t * 1.13 + 2) + 0.7 * Math.sin(n.t * 2.7), r: 0.0042 * Math.sin(n.t * 0.71 + 0.5) + 0.0018 * Math.sin(n.t * 1.9) };
     // The next sheet peeps out from under this one.
     const lay = (i: number, x: number, y: number, r: number): void => { if (i >= 0 && i < n.pages.length) this.lay(c, n, i, sway.x + x, sway.y + y + into * 480 + (n.way ? 0 : out * 500), sway.r + r + into * 0.09 + out * 0.05); };

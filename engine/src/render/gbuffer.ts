@@ -91,5 +91,6 @@ export class GBuffer {
   render(scene: Scene, camera: Camera): void { this.within(() => this.renderer.render(scene, camera)); }
   /** Builds every pipeline up front, so nothing stutters when it first appears. */
   compile(scene: Scene, camera: Camera): Promise<unknown> { return this.within(() => (this.renderer as any).compileAsync(scene, camera)); }
+  resize(width: number, height: number): void { this.target.setSize(width, height); }
   dispose(): void { this.target.dispose(); }
 }

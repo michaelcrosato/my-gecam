@@ -35,7 +35,7 @@ export class SeeThrough {
     this.haze.texture.name = 'output';
     this.glassOut = mrt({ normal: vec4(packNormalToOctahedral(normalWorld).mul(0.5).add(0.5), 0, 1), tint: vec4(diffuseColor.rgb, max(roughness.sub(0.055), 0).div(0.945)) }); // three.js never lets roughness fall below about 0.05: clean glass must stay clean
     // Hidden behind something solid: fade out over a hand's width, so smoke never shows a hard cut.
-    const scene = texture(wrapTexture(motion)).sample(screenUV).w, z = positionView.z.negate(), show = clamp(scene.sub(z).div(softness), 0, 1);
+    const scene = (this.scene = texture(wrapTexture(motion))).sample(screenUV).w, z = positionView.z.negate(), show = clamp(scene.sub(z).div(softness), 0, 1);
     const slice = slices.mul(log(max(z, 0).add(0.4).div(0.4))).div(5.99146).div(slices), light = (this.air = texture3D(this.wrapped(air), vec3(screenUV, slice)));
     this.hazeOut = mrt({ output: vec4(diffuseColor.rgb.mul(light.rgb).mul(float(1)).add(vec3(emissive).mul(exposure)), diffuseColor.a.mul(show)) });
     this.noLights = new Lighting();
@@ -47,6 +47,10 @@ export class SeeThrough {
     r.setRenderTarget(target); r.setMRT(out); r.lighting = this.noLights; scene.background = null; camera.layers.set(layer); r.setClearAlpha(0);
     try { r.render(scene, camera); } finally { r.setRenderTarget(old[0]); r.setMRT(old[1]); r.lighting = old[2]; scene.background = old[3]; camera.layers.mask = old[4]; r.setClearAlpha(old[5]); }
   }
+  /** The same panes for a picture of another size; what lies behind them is told by another texture then. */
+  resize(w: number, h: number, motion: GPUTexture): void { this.glass.setSize(w, h); this.haze.setSize(w, h); this.scene.value = wrapTexture(motion); this.wraps.clear(); this.dirty = true; }
+  dispose(): void { this.glass.dispose(); this.haze.dispose(); }
+  private scene: any;
   private air: any;
   private wraps = new Map<GPUTexture, any>();
   private wrapped(t: GPUTexture): any { let w = this.wraps.get(t); if (!w) this.wraps.set(t, (w = wrapTexture(t))); return w; }

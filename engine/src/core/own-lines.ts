@@ -74,6 +74,8 @@ export const OWN: Readonly<Record<string, readonly OwnLine[]>> = {
     ['engine.set.brightness_hint', 'Raise it until you can just see into the dark corners.', 'Explains the setting "Brightness".'],
     ['engine.set.captions', 'Captions', 'Setting, on or off: what is said, in writing.', 24],
     ['engine.set.captions_hint', 'Speech in writing, as a television shows it.', 'Explains the setting "Captions".'],
+    ['engine.set.picture_whole', 'Whole screen', 'Value of the setting "Picture".', 18],
+    ['engine.set.picture_old', '4:3, as it was', 'Value of the setting "Picture": the shape of an old television, with black beside it.', 18],
     ['engine.set.fullscreen', 'Full screen', 'Setting, on or off.', 24],
     ['engine.set.volume', 'Volume', 'Setting, a slider in per cent.', 24],
     ['engine.set.on', 'On', 'Value of a setting.', 6],
