@@ -49,6 +49,7 @@ describe('the words of the engine', () => {
   test('that stand on a screen are in the table', async () => {
     const lost: string[] = []; let found = 0;
     for (const f of SCREEN) for (const n of pieces(await tree(f))) if (n.t === 'str' || n.t === 'mix') for (const t of said(n)) if (reads(t) && !UNNAMED[f]?.includes(t)) { found++; if (!known(t)) lost.push(`${f}: ${JSON.stringify(t)}`); }
+    for (const [, t] of fs.readFileSync(path.join(SRC, 'boot.ts'), 'utf8').matchAll(/new Error\('((?:[^'\\]|\\.)*)'\)/g)) if (!/\bgecam\b/.test(t!) && !known(t!)) lost.push(`boot.ts: ${JSON.stringify(t)}, which a player reads on the blue screen`); // everything else that is thrown is for whoever writes the game
     assert.ok(found > 150, `only ${found} texts found: does this test still read anything?`);
     assert.deepEqual([...new Set(lost)], [], 'Fix: add a line for each to engine/src/core/own-lines.ts (texts of the dev mode with ids that begin with "dev."), and hand the text through show() where it is shown.');
   });

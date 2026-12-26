@@ -27,15 +27,26 @@ export const FORMS = ['zero', 'one', 'two', 'few', 'many', 'other'] as const;
 const ONLY: { readonly [form: string]: number } = { zero: 0, one: 1, two: 2 };
 /** The test languages, made from the game's own lines when the address asks for one: accents and brackets, Chinese characters without spaces, Arabic letters from right to left. */
 export const FAKES: readonly string[] = ['en-XA', 'zh-XC', 'ar-XB'];
-const RTL = /^(ar|fa|ur|he|ps|sd|ug|yi|ckb|dv)\b/i, NUMBER = /^[+-]?\d+(?:\.\d+)?$/, CLOCK = /^(\d{1,2}):(\d\d) ?([AP]M)$/, BLANK = /\{(\w+)\}/g;
+const RTL = /^(ar|fa|ur|he|ps|sd|ug|yi|ckb|dv)\b/i, NUMBER = /^[+-]?\d+(?:\.\d+)?$/, /** Written by a game with toLocaleString(): 12,345. */ GROUPED = /^[+-]?\d{1,3}(?:,\d{3})+(?:\.\d+)?$/, CLOCK = /^(\d{1,2}):(\d\d) ?([AP]M)$/, BLANK = /\{(\w+)\}/g;
 /** Units, times and money stay as they are written, in every language. */
 const UNITS = new Set(['m', 'km', 'cm', 'mm', 'ft', 'mi', 'mph', 'kmh', 'kg', 'lb', 'g', 's', 'min', 'h', 'ps', 'hp', 'am', 'pm', 'x', 'hz', 'db']);
 const own = (o: unknown, k: string): any => (o && typeof o === 'object' && Object.hasOwn(o, k) ? (o as any)[k] : undefined);
 const escaped = (t: string): string => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /** The engine writes {interact} where the list writes {key:interact}. */
 const ours = (t: string): string => t.replace(/\{key:/g, '{');
-const usable = (v: unknown): v is Forms => (typeof v === 'string' && v !== '') || (!!v && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length > 0 && Object.values(v).every((s) => typeof s === 'string' && s !== ''));
+const filled = (v: unknown): v is string => typeof v === 'string' && /\S/.test(v);
+const usable = (v: unknown): v is Forms => filled(v) || (!!v && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length > 0 && Object.values(v).every(filled));
 const tags = (t: string): string => t.replace(/\{[^{}]*\}/g, ' ');
+/** Is this the code of a language? A browser throws at anything else: es_419, "my language". */
+const spoken = (code: unknown): code is string => { try { return typeof code === 'string' && Intl.getCanonicalLocales(code).length === 1; } catch { return false; } };
+/**
+ * Could this stand in the place of that line? It has to be text and may have no {tag} the original does not have: a button nobody has, {key:ducken}, or a blank nobody fills would stop the
+ * game where the original would not. One that was left out does no harm. A line that does not fit is as good as missing.
+ */
+const fits = (theirs: unknown, line: unknown): theirs is Forms => {
+  if (!usable(theirs) || !usable(line)) return false; const all = (l: Forms): string => (typeof l === 'string' ? l : Object.values(l).join(' ')), had = new Set(all(line).match(/\{[^{}]*\}/g)), t = all(theirs);
+  return (t.match(/\{[^{}]*\}/g) ?? []).every((x) => had.has(x)) && (!/[{}]/.test(tags(t)) || /[{}]/.test(tags(all(line))));
+};
 /** Capitals everywhere but in the names of buttons. */
 const raised = (t: string, up: (p: string) => string = (p) => p.toUpperCase()): string => t.split(/(\{[^{}]*\})/).map((p, i) => (i % 2 ? p : up(p))).join('');
 /** Is there a word in it that somebody reads? Not in numbers, clocks, units and the names of buttons. */
@@ -47,7 +58,7 @@ const BROAD = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Ha
 /** How wide a line is, as `max` in the list counts it: whole letters, Chinese, Japanese and Korean ones twice, {tags} nothing. */
 export const width = (t: string): number => letters(t.replace(/\{[^{}]*\}/g, '')).reduce((n, g) => n + (BROAD.test(g) ? 2 : 1), 0);
 /** What a language is called in itself: Deutsch, 繁體中文. */
-export const languageName = (code: string): string => { const n = new Intl.DisplayNames([code], { type: 'language' }).of(code) ?? code; return n.charAt(0).toLocaleUpperCase(code) + n.slice(1); };
+export const languageName = (code: string): string => { if (!spoken(code)) return code; const n = new Intl.DisplayNames([code], { type: 'language' }).of(code) ?? code; return n.charAt(0).toLocaleUpperCase(code) + n.slice(1); };
 
 export class Tongue {
   /** The language that is shown, and the one the game is written in. */
@@ -63,6 +74,8 @@ export class Tongue {
   readonly missing = new Map<string, { kind: Kind; text: string; stack: string }>();
   private source: Block = {};
   private table: unknown = {};
+  /** Names players have given themselves. */
+  private readonly strangers = new Set<string>();
   /** The player reads the game's own language: nothing is looked up. */
   private same = true;
   /** The spelling of names in another alphabet, as the translation gives it. */
@@ -90,9 +103,9 @@ export class Tongue {
   /** Reads the two blocks and chooses the language: the address, the player's own choice, the browser's, the game's own. A block that is broken is as good as none. */
   start(read: (id: string) => string | null | undefined, asked: string | null, saved: string | null, browser: readonly string[]): void {
     const block = (id: string): any => { try { return JSON.parse(read(id) ?? 'null'); } catch { return null; } }, all = block('game-translations');
-    this.source = block('game-lines') ?? {}; this.own = typeof this.source.language === 'string' && this.source.language ? this.source.language : 'en'; this.asked = asked !== null;
-    this.languages = [this.own, ...(all && typeof all === 'object' && !Array.isArray(all) ? Object.keys(all).filter((k) => { const l = own(all[k], 'lines'); return k !== this.own && !!l && typeof l === 'object' && !Array.isArray(l); }) : [])];
-    this.lang = asked && FAKES.includes(asked) ? asked : this.pick([asked, saved, ...browser]); this.dir = RTL.test(this.lang) ? 'rtl' : 'ltr'; this.same = this.lang === this.own; this.table = own(own(all, this.lang), 'lines'); this.spelled = own(own(all, this.lang), 'names');
+    this.source = block('game-lines') ?? {}; this.own = spoken(this.source.language) ? this.source.language : 'en'; this.asked = asked !== null;
+    this.languages = [this.own, ...(all && typeof all === 'object' && !Array.isArray(all) ? Object.keys(all).filter((k) => { const l = own(all[k], 'lines'); return k !== this.own && spoken(k) && !!l && typeof l === 'object' && !Array.isArray(l); }) : [])];
+    this.lang = asked && FAKES.includes(asked) ? asked : this.pick([asked, saved, ...browser]); this.dir = RTL.test(this.lang) ? 'rtl' : 'ltr'; this.same = this.lang === this.own; this.table = Object.fromEntries(Object.entries(own(own(all, this.lang), 'lines') ?? {}).filter(([id, l]) => fits(l, own(this.source.lines, id)))); this.spelled = own(own(all, this.lang), 'names');
     const { plain, open } = (this.book = { plain: new Map(), open: [], names: new Map((Array.isArray(this.source.names) ? this.source.names : []).filter((n) => typeof n === 'string').map((n) => [n, n])) } as Book); this.big = this.called = null; this.forms.clear(); this.made.clear(); this.kept.clear(); this.missing.clear();
     const lines = this.source.lines; if (!lines || typeof lines !== 'object') return;
     for (const [id, line] of Object.entries(lines)) if (usable(line)) for (const [form, t] of typeof line === 'string' ? [['', line]] : Object.entries(line)) {
@@ -119,13 +132,13 @@ export class Tongue {
     const has = (k: string): boolean => Object.hasOwn(values, k), form = typeof text === 'string' ? text : pickForm(text, Number(values['count'] ?? NaN), this.own), said = form.replace(BLANK, (tag, k: string) => (has(k) ? String(values[k]) : tag));
     if (this.same && !this.watch) return said;
     const id = this.forms.get(form.replace(BLANK, (tag, k: string) => (has(k) ? tag : `{key:${k}}`))); if (!id) return said;
-    this.made.delete(said); this.made.set(said, { id, values: Object.fromEntries(Object.entries(values).map(([k, v]) => [k, typeof v === 'string' ? (this.piece(v) ?? v) : v])) }); if (this.made.size > 4000) this.made.delete(this.made.keys().next().value!);
+    this.made.delete(said); this.made.set(said, { id, values: Object.fromEntries(Object.entries(values).map(([k, v]) => [k, typeof v === 'string' ? (this.piece(v, k) ?? v) : v])) }); if (this.made.size > 4000) this.made.delete(this.made.keys().next().value!);
     return said;
   }
 
   /** This text as the player reads it. */
   show(kind: Kind, text: string): string {
-    if (this.same && !this.watch) return text; // English in English: nothing to do, as in nearly every game
+    if ((this.same && !this.watch) || this.byName(text, kind)) return text; // English in English: nothing to do, as in nearly every game
     const key = `${kind}|${text}`, had = this.kept.get(key); if (had !== undefined && (had !== text || !this.made.has(text))) return had; // looked for in vain once, and made by `line` since: look again
     let out = text;
     if (CLOCK.test(text)) out = this.value(text, this.lang);
@@ -145,11 +158,30 @@ export class Tongue {
     // A piece that was made a sentence: "the left wing hit a tree" stands there as "The left wing hit a tree."
     const stop = /[^.]\.$/.test(t), low = t.charAt(0).toLowerCase() + t.slice(1), capital = low !== t, as = (inner: string, worn: 'stop' | 'both' | 'capital'): Found | null => { const m = this.match(kind, inner); return m && { ...m, worn }; };
     const worn = (stop && as(t.slice(0, -1), 'stop')) || (stop && capital && as(low.slice(0, -1), 'both')) || (capital && as(low, 'capital')); if (worn) return worn;
-    const names = t.split(', ').map((n) => this.name(n)); return this.row(kind, t) ?? (names.every((n) => n !== null) ? { list: names } : null) ?? this.score(t);
+    const all = t.split(', '), names = all.map((n) => this.name(n)); if (all.every((n) => this.strangers.has(n))) return { list: all }; return this.row(kind, t) ?? (names.every((n) => n !== null) ? { list: names } : null) ?? this.seams(kind, t);
   }
+  /**
+   * Pieces with signs or a new row between them, "KITCHEN - HALL", two paragraphs of a letter, "RED 1 - 0 BLUE": each is a line, a name or a figure, and what stands between them stays as it is.
+   * As a game puts them together with join(); words between them, "a map and a key", make a sentence that nobody can take apart.
+   */
+  private seams(kind: Kind, t: string): Found | null {
+    const all = t.split(SEAMS); if (all.length < 2) return this.figured(kind, t); if (all.length > 401) return null;
+    const list = all.map((p, i) => (i % 2 ? p : this.one(kind, p) ?? this.row(kind, p) ?? this.figured(kind, p))); return list.every((p) => p !== null) ? { list, by: '' } : null;
+  }
+  /** A line with figures before or behind it, "SIGN OF THE FOX 7"; or names and figures. */
+  private figured(kind: Kind, t: string): Found | null {
+    const m = /^((?:[^\p{L}\s]+\s+)*)(.*?)((?:\s+[^\p{L}\s]+)*)$/su.exec(t), line = m && (m[1] || m[3]) && !this.strangers.has(m[2]!) ? this.match(kind, m[2]!) : null; return line ? { list: [m![1]!, line, m![3]!].filter((p) => p !== ''), by: '' } : this.score(t);
+  }
+  /**
+   * A name a player has given himself, ready for every text: it is shown as he wrote it. It is no line, though the game may have one for "Light" or "RED", and a brace in it is no button. Whoever
+   * hands such names to a game passes them through here first.
+   */
+  /** Is this one of them? What reads like a line of the game as well, a button "Light" and a player called so, is the player where a name stands. `at`: a kind of text, or a blank. */
+  private byName(t: string, at: string): boolean { return this.strangers.has(t) && (/^(?:who|tell_title)$|name|player|winner|other/i.test(at) || !this.book.plain.has(t)); }
+  stranger(name: string): string { const safe = name.replace(/\{(?=\s*\w)/g, '{\u2060'); if (!this.strangers.has(safe)) { this.strangers.add(safe); this.kept.clear(); for (const [k, m] of this.missing) if (m.text === safe) this.missing.delete(k); } return safe; }
   /** A name, also in capitals where the list has it in small letters: one of several players is called HARDY in the middle of a sentence. */
   private name(t: string): Piece | null {
-    const n = this.book.names.get(t); if (n !== undefined || !SHOUTS.test(t) || t !== raised(t)) return n ?? null;
+    if (this.byName(t, 'name')) return t; const n = this.book.names.get(t); if (n !== undefined || !SHOUTS.test(t) || t !== raised(t)) return n ?? null;
     const loud = (this.called ??= new Map([...this.book.names.keys()].map((k) => [raised(k), k]))).get(t); return loud === undefined ? null : { list: [loud], loud: true };
   }
   /** Names and figures and nothing else, "RED 1 - 0 BLUE": every name for itself, and what stands between them as it is. */
@@ -164,22 +196,23 @@ export class Tongue {
   }
   /** Several lines with commas between them: "5 brought out alive, 2 dead" counts two things, and so it is two lines; "closet, front bedroom, landing" is two of three. As few pieces as there can be, each a line, a name or a figure. */
   private row(kind: Kind, t: string): Found | null {
-    const parts = t.split(', '), n = parts.length, best: (Piece[] | null)[] = [[]]; if (n < 2 || n > 12) return null;
+    const parts = t.split(', '), n = parts.length, best: (Piece[] | null)[] = [[]]; if (n < 2) return null;
+    if (n > 12) { const each = parts.map((p) => this.one(kind, p)); return each.every((p) => p !== null) && each.some((p) => typeof p === 'object') ? { list: each } : null; } // a long list: each entry for itself, or it would take too long
     for (let j = 1; j <= n; j++) { best[j] = null; for (let i = 0; i < j; i++) { const had = best[i], now = best[j]; if (!had || (now && now!.length <= had.length + 1)) continue; const p = this.one(kind, parts.slice(i, j).join(', ')); if (p !== null) best[j] = [...had, p]; } }
     const list = best[n]; return list && list.length > 1 && list.some((p) => typeof p === 'object') ? { list } : null;
   }
-  private one(kind: Kind, t: string): Piece | null { return this.match(kind, t) ?? (wordy(t) ? this.name(t) : t); }
+  private one(kind: Kind, t: string, blank = ''): Piece | null { return this.byName(t, blank) ? t : this.match(kind, t) ?? (wordy(t) ? this.name(t) : t); }
   private match(kind: Kind, t: string): One | null {
     const made = this.made.get(t); if (made) return made; const { plain, open } = this.book, all = plain.get(t); if (all) return all.find((l) => l.id.startsWith(`${kind}.`)) ?? all[0]!;
-    for (const o of open) { const m = o.re.exec(t), values = m?.slice(1).map((v) => this.piece(v)); if (values?.every((v) => v !== null)) return { id: o.id, values: Object.fromEntries(o.names.map((n, i) => [n, values[i]!])) }; }
+    for (const o of open) { const m = o.re.exec(t), values = m?.slice(1).map((v, i) => this.piece(v, o.names[i])); if (values?.every((v) => v !== null)) return { id: o.id, values: Object.fromEntries(o.names.map((n, i) => [n, values[i]!])) }; }
     return null;
   }
   /**
    * What may stand in a blank: a number, a clock, a unit; words that are a line of their own, or several of them; a name. Anything else means that the sentence was not made
    * from this line, or that a word is missing in the list: null, and it stays whole, in English, instead of coming out half and scrambled.
    */
-  private piece(v: string): Piece | null {
-    const names = v.split(', ').map((x) => this.name(x)); return this.one('word', v) ?? this.row('word', v) ?? (names.every((n) => n !== null) ? { list: names } : null);
+  private piece(v: string, blank = ''): Piece | null {
+    const names = v.split(', ').map((x) => this.name(x)); return this.one('word', v, blank) ?? this.row('word', v) ?? (names.every((n) => n !== null) ? { list: names } : null);
   }
 
   /** The words of a line in the player's language. A line that nobody has translated, or that is empty or no text, stays in the game's own. */
@@ -187,7 +220,7 @@ export class Tongue {
     if (what.loud) { const { loud, ...low } = what; return raised(this.fill(low as Found), (p) => this.upper(p)); }
     if ('list' in what) return what.list.map((w) => this.value(w, this.lang)).join(what.by ?? (/^(?:zh|ja)\b/.test(this.lang) ? '\u3001' : /^(?:ar|fa|ur|ps|sd|ug|ckb)\b/.test(this.lang) ? '\u060c ' : ', ')); // no "and": the English has none
     const { id, values } = what, fake = FAKES.includes(this.lang), theirs = own(this.table, id), done = usable(theirs), lang = done ? this.lang : this.own, line = done ? theirs : own(this.source.lines, id); if (!usable(line)) return id;
-    let t = typeof line === 'string' ? line : pickForm(line, Number(values['count'] ?? 0), lang); if (fake) t = disguise(this.lang, t, own(this.source.max, id));
+    let t = typeof line === 'string' ? line : pickForm(line, Number(typeof values['count'] === 'string' ? values['count'].replace(/,/g, '') : values['count'] ?? 0), lang); if (fake) t = disguise(this.lang, t, own(this.source.max, id));
     const put = (tag: string, k: string): string => (!Object.hasOwn(values, k) ? tag : k === 'number' ? String(values[k]) : this.value(values[k]!, lang)); // "No. {number}" counts nothing
     t = this.dir === 'rtl' ? t.replace(FIGURES, (run) => { const v = run.replace(BLANK, put); return v === run ? run : `\u2068${v}\u2069`; }) : t.replace(BLANK, put); // set apart, so that a Latin name or a number cannot scramble the sentence round it
     if (what.worn) { if (what.worn !== 'stop') t = t.replace(/\p{L}/u, (c) => this.upper(c)); if (what.worn !== 'capital' && !/\p{Sentence_Terminal}$/u.test(t)) t += BROAD.test(t.at(-1) ?? '') ? '\u3002' : '.'; }
@@ -210,7 +243,8 @@ export class Tongue {
     if (typeof v === 'object') return this.fill(v); const t = String(v), clock = CLOCK.exec(t);
     if (NUMBER.test(t) && !/^[+-]?0\d/.test(t)) { const d = t.split('.')[1]?.length ?? 0; return `${t[0] === '+' ? '+' : ''}${new Intl.NumberFormat(lang, { useGrouping: 'min2', minimumFractionDigits: d, maximumFractionDigits: d }).format(Number(t))}`; } // 'min2': 12,345 but 1994
     if (clock) return new Intl.DateTimeFormat(lang, { hour: 'numeric', minute: '2-digit', timeZone: 'UTC' }).format(Date.UTC(2000, 0, 1, (+clock[1]! % 12) + (clock[3] === 'PM' ? 12 : 0), +clock[2]!)).replace(/\u202f/g, ' ');
-    const name = own(this.spelled, t); return typeof name === 'string' && name ? name : t;
+    if (GROUPED.test(t)) { const d = t.split('.')[1]?.length ?? 0; return new Intl.NumberFormat(lang, { useGrouping: true, minimumFractionDigits: d, maximumFractionDigits: d, signDisplay: t[0] === '+' ? 'always' : 'auto' }).format(Number(t.replace(/,/g, ''))); }
+    const name = own(this.spelled, t); return filled(name) && !/[{}]/.test(name) ? name : t;
   }
 
   /** The time of day as an American tape shows it, "4:35 PM"; on the screen every language shows its own. `minutes` since midnight. */
@@ -247,6 +281,8 @@ export class Tongue {
 }
 /** A blank with the figures and signs that belong to it: "{minutes}:{seconds}", "{n}/5", "{share}%" are one thing, and read from left to right in every language. */
 const FIGURES = /(?:[+\u2212-]|\d+[:.,/])*\{\w+\}(?:[:.,/\u00d7-]?(?:\{\w+\}|\d+))*%?/g;
+/** What may stand between two texts that are looked up one by one; tools/lib/speakers.mjs (SEAM) takes the lists of a game apart the same way. */
+const SEAMS = /(\s*\n\s*|\s+[\p{P}\p{S}]+\s+|[;:]\s+)/u;
 const SHOUTS = /\p{Lu}{2}/u, UNSPACED = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u, OPENING = /^[([\u300c\u300e\u3010\u300a\uff08\u201c\u2018]+$/;
 /** Is some of it in a writing that puts no spaces between its words? */
 export const unspaced = (t: string): boolean => UNSPACED.test(t);

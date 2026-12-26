@@ -5,7 +5,7 @@
 import fs from 'node:fs'; import path from 'node:path';
 import { MODELS } from '../../engine/src/camera/models.ts'; import { ACTIONS, actionLine, OWN, slug } from '../../engine/src/core/own-lines.ts'; import { width, wordy } from '../../engine/src/core/tongue.ts'; import { NAMED } from '../../engine/src/input/prompts.ts'; import { presets } from '../../engine/src/input/presets.ts';
 import { MADE, NAMES } from '../../engine/src/place/nature/strip-words.ts'; import { CAST } from '../../engine/src/sound/cast.ts'; import { spokenOnly } from '../../engine/src/ui/cues.ts'; import { styleFor } from '../../engine/src/ui/style.ts';
-import { entryOf } from './bundle.mjs'; import { flat, follow, parse, speakers } from './speakers.mjs';
+import { entryOf } from './bundle.mjs'; import { sources } from './library.mjs'; import { flat, follow, parse, SEAM, speakers } from './speakers.mjs';
 
 /** What whoever translates a line is told about the place where it stands, and how much room there is. The kinds are those of core/tongue.ts. */
 export const KIND = {
@@ -34,16 +34,17 @@ function nameOf(code) {
   const n = /(\w+)\.length$/.exec(c)?.[1] ?? /([A-Za-z_]\w*)\s*$/.exec(c.replace(/\[[^\]]*\]$/, '').replace(/\([^()]*\)$/, ''))?.[1] ?? /([A-Za-z_]\w*)/.exec(c)?.[1] ?? 'n';
   return slug(n.replace(/\d+$/, '').replace(/([a-z])([A-Z])/g, '$1_$2')).replace(/^\d.*/, '') || 'n';
 }
-/** Numbers are counted and printed, anything else is a word of its own. `values`: what the source knows of it. */
-const numeric = (code, values) => (values.some((v) => v.n.t === 'str' || v.n.t === 'mix') ? false : values.some((v) => v.n.t === 'num') || !/(?:^|[.\s])(?:name|label|title|text|id|kind|word|what|who|where|place|hint|cause)$/i.test(code));
+/** Numbers are counted and printed, anything else is a word of its own. `values`: what the source knows of it; nothing at all, and only its name can tell, or what is done to it. */
+const TEXTLY = /\.\s*(?:(?:to(?:Locale)?(?:Upper|Lower)Case|trim(?:Start|End)?|replace(?:All)?|charAt)\s*\(|join\s*\(\s*["'`][^"'`]*\s)/; // 3:45 and dice are joined as well, but not with a space
+const numeric = (code, values) => (values.some((v) => v.n.t === 'str' || v.n.t === 'mix') ? false : values.some((v) => v.n.t === 'num') || (!values.length && TEXTLY.test(code) ? false : true) && !/(?:^|[.\s])(?:name|label|title|text|id|kind|word|what|who|where|hint|cause)$/i.test(code));
 
 /** Every text of one bundled script: { texts: [{ kind, parts, blanks, at, call }], lost: [what could not be followed], spec: what game() says about itself }. */
 function read({ text: code, where }) {
-  const tree = parse(code), F = follow(tree, { loose: true }), { vals, prop, elems, contexts, situations, rounds, sounds, people, lookup, is, master, mate } = F, texts = [], lost = [], spec = { words: null, actions: [] };
+  const tree = parse(code), F = follow(tree, { loose: true }), { vals, prop, elems, nth, contexts, situations, unused, rounds, sounds, people, lookup, is, master, mate } = F, texts = [], lost = [], spec = { words: null, actions: [] };
   /** In a game of several files the second `write` is called write2 in the bundle. */
   const imported = new Map([...code.matchAll(/\bimport\s*\{([^}]*)\}\s*from\s*["']gecam["']/g)].flatMap((m) => [...m[1].matchAll(/([\w$]+)\s+as\s+([\w$]+)/g)].map((x) => [x[2], x[1]])));
   const ui = is('ui'), player = is('player'), cam = is('cam'), vehicles = is('vehicles'), places = is('place'), text = (v) => ['str', 'mix', 'sum'].includes(v.n.t);
-  rounds(3, () => { for (const c of tree.calls) { if (c.f.t === 'mem') vals(c.f.o); c.args.forEach((a) => vals(a)); } });
+  rounds(3, () => { for (const c of tree.calls) { if (c.f.t === 'mem') vals(c.f.o); c.args.forEach((a) => vals(a)); } for (const { to, value } of tree.sets) { elems(vals(to)); vals(value); } }); // whatever is assigned to may lead back to itself, and is known only after it has been asked more than once
 
   // ---- one value, in every wording it can have
   /** `${w[0].toUpperCase()}${w.slice(1)}` is w with a capital, and that is one blank. The same for texts glued with +. */
@@ -62,27 +63,36 @@ function read({ text: code, where }) {
   const uniq = (l) => [...new Map(l.map((x) => [x.parts.join('\u0001'), x])).values()];
   /**
    * [{ parts, blanks: [{ code, name, count, told }], inside, guess }]. A blank whose words are all known is written out, for each of them; a number, or something unknown, stays a
-   * blank. `inside`: words that go into a blank which stays one, "Not cleared: {rooms}"; `guess`: what goes in there may be any text of that name in the whole game.
+   * blank. `inside`: words that go into a blank which stays one, "Not cleared: {rooms}"; `guess`: what goes in there may be any text of that name in the whole game. `glue`: pieces
+   * that are joined by these words, or by a loop: nobody could tell them apart again. `trail`: what is being put together already; a text that grows out of itself has its own beginning in it once.
    */
-  function wordings(v, d = 0) {
+  function wordings(v, d = 0, trail = []) {
     const { n, env } = v, none = { blanks: [], inside: [] }; if (n.t === 'str' || n.t === 'num') return [{ ...none, parts: [String(n.v)] }]; if (n.t === 'sum' && !glued(n)) return [{ ...none, parts: ['', ''], blanks: [{ code: 'n', name: 'n', count: true, told: true }] }]; if (d > 4) return [];
-    const w = whole(n); let all = [{ ...none, parts: [w.parts[0]] }];
+    const w = whole(n), on = [...trail, n], before = (q) => !on.includes(q.n) && !(n.grow && q.n.grow && q.n.grow.fn === n.grow.fn && q.n.at > n.at); let all = [{ ...none, parts: [w.parts[0]] }];
     w.list.forEach((e, i) => {
       const code = w.codes[i], next = w.parts[i + 1], is = w.names ? null : fixed(e); if (is !== null) { all = all.map((a) => ({ ...a, parts: [...a.parts.slice(0, -1), a.parts.at(-1) + is + next] })); return; }
-      const l = values(e, env), guess = l.length > 0 && l.every((q) => q.guess), known = l.length > 0 && l.length <= 40 && l.every((q) => q.n.t === 'str' || q.n.t === 'mix' || (q.n.t === 'sum' && glued(q.n))) ? uniq(l.flatMap((q) => wordings(q, d + 1))) : null, open = !known || !!w.names || guess || /\.join\(/.test(code) || all.length * known.length > 60;
-      const one = { code, name: w.names?.[i] ?? nameOf(code), count: numeric(code, l), told: l.length > 0 }, inside = open ? l.filter(text).flatMap((q) => wordings(q, d + 1)) : [];
-      all = open ? all.map((a) => ({ ...a, parts: [...a.parts, next], blanks: [...a.blanks, one], inside: [...a.inside, ...inside], guess: a.guess || guess })) : all.flatMap((a) => known.map((x) => { const p = [...a.parts.slice(0, -1), a.parts.at(-1) + x.parts[0], ...x.parts.slice(1)]; p[p.length - 1] += next; return { parts: p, blanks: [...a.blanks, ...x.blanks], inside: [...a.inside, ...x.inside], guess: a.guess || x.guess }; }));
+      const l = values(e, env).filter(before), glue = l.find((q) => q.glue !== undefined && wordings(q, d + 1, on).some((x) => wordy(x.parts.join(' '))))?.glue, guess = l.length > 0 && l.every((q) => q.guess), known = l.length > 0 && l.length <= 40 && l.every((q) => q.n.t === 'str' || q.n.t === 'mix' || (q.n.t === 'sum' && glued(q.n))) ? uniq(l.flatMap((q) => wordings(q, d + 1, on))) : null, open = !known || !!w.names || guess || glue !== undefined || /\.join\(/.test(code) || all.length * known.length > 60;
+      const one = { code, name: w.names?.[i] ?? nameOf(code), count: numeric(code, l), told: l.length > 0 || (someone(e) && !/(?:room|zone|spot|place)/i.test(code)) }, inside = open ? l.filter(text).flatMap((q) => wordings(q, d + 1, on)) : []; if (glue !== undefined) all = all.map((a) => (a.glue ? a : { ...a, glue, from: code }));
+      all = open ? all.map((a) => ({ ...a, parts: [...a.parts, next], blanks: [...a.blanks, one], inside: [...a.inside, ...inside], guess: a.guess || guess })) : all.flatMap((a) => known.map((x) => { const p = [...a.parts.slice(0, -1), a.parts.at(-1) + x.parts[0], ...x.parts.slice(1)]; p[p.length - 1] += next; return { ...(a.glue ? { glue: a.glue, from: a.from } : x.glue ? { glue: x.glue, from: x.from } : {}), parts: p, blanks: [...a.blanks, ...x.blanks], inside: [...a.inside, ...x.inside], guess: a.guess || x.guess }; }));
     });
-    return all;
+    return n.grow && all.some((a) => wordy(a.parts.join(' '))) && looped(n.grow) ? all.map((a) => (a.glue ? a : { ...a, glue: 'a loop', from: n.codes.join(' + ') })) : all;
   }
+  /** Does this text grow with every turn of a loop: `for (const r of rooms) text += r`? Whoever is declared inside that loop begins anew each time. */
+  function looped({ a, loop, fn }) {
+    const decl = a.t === 'id' ? lookup(a.name, a.scope)?.[0] : null; for (let l = loop; l; l = l.up) { let inside = false; for (let q = decl?.loop; q; q = q.up) if (q === l) inside = true; if (!inside) return true; }
+    for (let f = fn; f && f !== decl?.fn; f = f.outer) if (f.passed?.call.f.t === 'mem' && /^(?:forEach|map|every|some)$/.test(f.passed.call.f.p)) return true; return false;
+  }
+  /** Is this what somebody or something is called: `who.name`? The page knows the names of players and of everybody the game has named; a name that nobody could know before stays as it is written. */
+  const someone = (e, d = 0) => (d > 4 || !e ? false : e.t === 'mem' ? e.p === 'name' : e.t === 'id' ? !!lookup(e.name, e.scope)?.some((x) => (x.init ? someone(x.init, d + 1) : x.path?.at(-1) === 'name')) : e.t === 'call' && e.f.t === 'mem' ? /^(?:toUpperCase|toLowerCase|trim|slice)$/.test(e.f.p) && someone(e.f.o, d + 1) : e.t === 'any' ? e.list.some((x) => someone(x, d + 1)) : false);
   /** Lists and functions stand for what they hold or return. */
   const leaves = (list, d = 0) => (d > 6 ? [] : list.flatMap((v) => (v.n.t === 'arr' || v.n.t === 'bag' ? leaves(elems([v]).map((x) => (v.guess ? { ...x, guess: true } : x)), d + 1) : v.n.t === 'fn' ? leaves(v.n.returns.flatMap((r) => vals(r, v.env)), d + 1) : text(v) ? [v] : [])));
   /** The row of a table in which a sentence stands says who speaks it: { who: 'roy', text: '...' }. */
   const rowOf = (n) => { for (let b = n.box, k = 0; b && k < 3; b = b.node.box, k++) if (b.node.t === 'obj') { const p = b.node.props.find((q) => /^(?:who|by|speaker|says|from|actor|person)$/i.test(q.key ?? '') && q.value.t === 'str'); if (p) return p.value.v; } return null; };
   /** What is certain counts, a guess only where nothing is. `more`: what is known about this call besides. */
   const keep = (kind, c, list, more = {}) => {
+    const pieces = (glue, at, from) => { if (!lost.some((x) => x.glue && x.file === at.file && x.line === at.line)) lost.push({ kind, ...at, glue, code: (from ?? c.args.first ?? '').replace(/\s+/g, ' ').slice(0, 80) }); };
     let l = leaves(list); if (l.some((v) => !v.guess)) l = l.filter((v) => !v.guess); const by = new Map(); for (const v of l) { const had = by.get(v.n); if (had) had.push(v); else by.set(v.n, [v]); }
-    for (const [n, vs] of by) { let all = uniq(vs.flatMap((v) => wordings(v))); if (all.some((w) => !w.guess)) all = all.filter((w) => !w.guess); const at = where(n.at ?? c.at); for (const w of all) { if (w.parts.join('').trim() || w.blanks.length) texts.push({ kind, parts: w.parts, blanks: w.blanks, ...at, call: c.at, form: n.form, ...(kind === 'say' ? { row: rowOf(n) } : {}), ...(typeof more === 'function' ? more(n) : more) }); for (const x of uniq(w.inside)) texts.push({ kind: 'word', parts: x.parts, blanks: x.blanks, ...at, call: c.at, guess: w.guess }); } }
+    for (const [n, vs] of by) { let all = uniq(vs.flatMap((v) => wordings(v))); if (all.some((w) => !w.guess)) all = all.filter((w) => !w.guess); const at = where(n.at ?? c.at); { const glue = vs.find((v) => v.glue !== undefined && all.some((w) => wordy(w.parts.join(' '))))?.glue, one = all.find((w) => w.glue); if (one ?? glue !== undefined) pieces(one?.glue ?? glue, where(c.at), one?.from); } for (const w of all) { if (w.parts.join('').trim() || w.blanks.length) texts.push({ kind, parts: w.parts, blanks: w.blanks, ...at, call: c.at, form: n.form, ...(kind === 'say' ? { row: rowOf(n) } : {}), ...(typeof more === 'function' ? more(n) : more) }); for (const x of uniq(w.inside)) texts.push({ kind: 'word', parts: x.parts, blanks: x.blanks, ...at, call: c.at, guess: w.guess }); } }
     return l.length > 0;
   };
 
@@ -90,23 +100,25 @@ function read({ text: code, where }) {
   /** What stands in the blanks of the templates that are handed over: rows of one table have to stay together. */
   const blanks = (n, d = 0) => (!n || d > 6 ? [] : n.t === 'mix' ? n.list.flatMap((e) => [e, ...blanks(e, d + 1)]) : n.t === 'sum' ? [n.a, n.b, ...blanks(n.a, d + 1), ...blanks(n.b, d + 1)] : [...(n.list ?? []), ...(n.props ?? []).map((q) => q.value), ...(n.t === 'call' ? n.args : [])].flatMap((e) => blanks(e, d + 1)));
   const envs = (c) => { const all = new Set(); for (const e of contexts(c.fn)) for (const q of situations(c, e, [...c.args, ...c.args.flatMap((x) => blanks(x))])) { all.add(q); if (all.size > 3000) return all; } return all.size ? all : new Set([null]); };
+  /** `const tell = g.ui.tell.bind(g.ui)`: whoever calls tell() means that one. */
+  const bound = (f) => { const l = f.t === 'id' ? lookup(f.name, f.scope) : null, b = l?.length === 1 && !l[0].path && l[0].init?.t === 'call' && l[0].init.f.p === 'bind' ? l[0].init.f.o : null; return b?.t === 'mem' ? b : f; };
   for (const c of tree.calls) {
-    if (c.f.t !== 'mem' && c.f.t !== 'id') continue; const mem = c.f.t === 'mem', p = mem ? c.f.p : imported.get(c.f.name) ?? c.f.name, o = c.f.o, a = c.args, arg = (i) => (e) => (a[i] ? vals(a[i], e) : []), opt = (i, k) => (e) => prop(arg(i)(e), k) ?? [];
+    if (c.f.t !== 'mem' && c.f.t !== 'id') continue; const to = bound(c.f), mem = to.t === 'mem', p = mem ? to.p : imported.get(to.name) ?? to.name, o = to.o, a = c.args, all = a.findIndex((x) => x.t === 'spread'), arg = (i) => (e) => (all >= 0 && i >= all ? nth(vals(a[all].a, e), i - all) : a[i] ? vals(a[i], e) : []), opt = (i, k) => (e) => prop(arg(i)(e), k) ?? [];
     let every = null; // the situations of this call, worked out once
     /** `must`: something is always shown here, so it is told if nobody can see what. */
-    const shows = (kind, get, must = false, more = undefined) => { every ??= [...envs(c)]; let l = every.flatMap((e) => get(e)).filter((v) => v.n.t !== 'undef'); if (!l.length && every[0] !== null) l = get(null).filter((v) => v.n.t !== 'undef'); const ok = keep(kind, c, l, more) || l.some((v) => ['num', 'arr', 'bag', 'fn'].includes(v.n.t)); if (!ok && must) lost.push({ kind, ...where(c.at), code: a.first?.replace(/\s+/g, ' ').slice(0, 80) ?? '' }); };
+    const shows = (kind, get, must = false, more = undefined) => { every ??= [...envs(c)]; let l = every.flatMap((e) => get(e)).filter((v) => v.n.t !== 'undef'); if (!l.length && every[0] !== null) l = get(null).filter((v) => v.n.t !== 'undef'); const ok = keep(kind, c, l, more) || l.some((v) => ['num', 'arr', 'bag', 'fn'].includes(v.n.t)); if (!ok && must && !unused(c.fn)) lost.push({ kind, ...where(c.at), code: a.first?.replace(/\s+/g, ' ').slice(0, 80) ?? '' }); };
     if (mem && ui(o)) {
       if (/^(?:goal|tell|banner|note)$/.test(p) && a[0]?.t !== 'none') shows(p, arg(0), true); if (p === 'subtitle') { shows('say', arg(0), true); shows('who', opt(1, 'who')); } if (p === 'tell') shows('tell_title', opt(1, 'title'));
       if (p === 'caption') { shows('caption', arg(0), true); if (a[1]) shows('caption_sub', arg(1), true); } if (p === 'note') { shows('note_title', opt(1, 'title')); shows('by', opt(1, 'by')); }
       if (p === 'ask') { shows('ask', arg(0), true); shows('answer', (e) => arg(1)(e).flatMap((v) => (v.n.t === 'obj' ? v.n.props.flatMap((q) => vals(q.value, v.env)) : [])), true); } if (p === 'offer') shows('use', arg(1), true);
       if (p === 'gauge' && a[1]?.t !== 'none') { const named = opt(2, 'label')(null).some((v) => v.n.t !== 'undef'); shows('gauge_label', named ? opt(2, 'label') : (e) => arg(0)(e).filter((v) => v.n.t === 'str' && !PICTURES.test(v.n.v))); shows('gauge', arg(1)); } // without a label its id is shown
-      if (p === 'race') { const board = (e) => arg(0)(e).flatMap((v) => (v.n.t === 'fn' ? v.n.returns.flatMap((r) => vals(r, v.env)) : [])); for (const k of ['lap', 'position', 'time']) shows('race', (e) => prop(board(e), k) ?? []); shows('car', (e) => elems(prop(board(e), 'rows') ?? []).flatMap((v) => prop([v], 'name') ?? [])); }
+      if (p === 'race') { const board = (e) => arg(0)(e).flatMap((v) => (v.n.t === 'fn' ? v.n.returns.flatMap((r) => vals(r, v.env)) : [])); for (const k of ['lap', 'position', 'time']) shows('race', (e) => prop(board(e), k) ?? []); const rows = (k) => (e) => elems(prop(board(e), 'rows') ?? []).flatMap((v) => prop([v], k) ?? []); shows('car', rows('name')); shows('race', rows('gap')); }
     } else if (mem && p === 'stamp' && cam(o)) shows('stamp', opt(1, 'lines'));
     // Only players have these three, and with several of them it may be any: g.players.forEach((p) => p.usable(...)).
     else if (mem && p === 'usable') shows('use', opt(1, 'label'), true); else if (mem && p === 'boards') { shows('use', opt(1, 'in')); shows('use', opt(1, 'out')); }
     else if (mem && p === 'walk') { shows('name', opt(0, 'name')); if (opt(0, 'as')(null).length && !opt(0, 'name')(null).length) spec.nameless = true; } else if (mem && p === 'checkpoint') shows('checkpoint', arg(0), true);
     else if (mem && p === 'standing' && a.length > 1) shows('count', arg(1)); else if (mem && p === 'end' && master(o)) { shows('end_title', opt(0, 'title')); shows('end_line', opt(0, 'lines')); }
-    else if (mem && (p === 'say' || ((p === 'speak' || p === 'prepare') && sounds(o)))) {
+    else if (mem && a.length && (p === 'say' || ((p === 'speak' || p === 'prepare') && sounds(o)))) {
       const own = p === 'say' && o.t === 'mem' && o.p === 'person' && player(o.o), by = new Map(); // whoever has no body is known by the name in the captions, sentence by sentence
       if (p !== 'say' && a[1]) for (const e of (every = [...envs(c)])) { const l = opt(1, 'name')(e).filter((v) => v.n.t === 'str'); if (l.length === 1) for (const v of leaves(arg(0)(e))) by.set(v.n, by.has(v.n) && by.get(v.n) !== l[0].n.v ? null : l[0].n.v); }
       shows('say', arg(0), true, own ? { by: 'the player' } : (n) => (by.get(n) ? { by: by.get(n) } : {})); if (p !== 'say') shows('who', opt(1, 'name'));
@@ -124,14 +136,14 @@ function read({ text: code, where }) {
       for (const v of ofObj(prop(s, 'clips'))) for (const q of v.n.props) keep('dev', c, [{ n: { t: 'str', at: q.value.at, v: q.key }, env: null }]);
       for (const v of ofObj(prop(s, 'about'))) for (const q of v.n.props) keep('dev', c, vals(q.value, v.env).flatMap((x) => (x.n.t === 'obj' ? x.n.props.flatMap((y) => vals(y.value, x.env)) : [x])));
       for (const v of ofObj(prop(s, 'actions'))) for (const q of v.n.props) for (const d of vals(q.value, v.env).flatMap((x) => (x.n.t === 'arr' ? elems([x]) : [x])).filter((x) => x.n.t === 'obj')) { const off = ['pad', 'keys'].every((k) => d.n.props.some((x) => x.key === k && x.value.t === 'none')), label = prop([d], 'label') ?? []; spec.actions.push({ name: q.key, label: str(label)[0], off }); if (!off) keep('action', c, label.length ? label : [{ n: { t: 'str', at: q.value.at, v: q.key }, env: null }]); } // an action taken away everywhere has no button
-      for (const v of ofObj(prop(s, 'challenges'))) for (const q of v.n.props) for (const d of vals(q.value, v.env)) keep('count', c, prop([d], 'label') ?? []);
+      for (const v of ofObj(prop(s, 'challenges'))) for (const q of v.n.props) for (const d of vals(q.value, v.env)) { keep('goal', c, prop([d], 'goal') ?? []); keep('count', c, prop([d], 'label') ?? []); } // what one is to do, and what is counted
       const w = ofObj(prop(s, 'words'))[0]; if (w) spec.words = { at: where(w.n.at), brief: str(prop([w], 'brief'))[0], names: prop([w], 'names') ? str(elems(prop([w], 'names'))) : undefined, wordPlay: (prop([w], 'wordPlay') ?? []).some((v) => v.n.v === true), notes: Object.fromEntries(ofObj(prop([w], 'notes')).flatMap((v) => v.n.props.map((q) => [q.key, str(vals(q.value, v.env))[0] ?? '']))) };
       spec.title = str(prop(s, 'title'))[0]; spec.controls = (prop(s, 'controls') ?? []).flatMap((v) => (v.n.t === 'arr' ? str(elems([v])) : v.n.t === 'str' ? [v.n.v] : [])); spec.styles = str(prop(s, 'style'));
       // Which one it is may depend on something: then it can be any of them.
       spec.cameras = (prop(s, 'camera') ?? []).map(({ n: m }) => m?.t === 'str' ? m.v : m?.t === 'obj' ? { ...(MODELS[/\bMODELS\.(\w+)/.exec(code.slice(m.at, m.at + 400))?.[1]] ?? {}), ...(str(prop([{ n: m, env: null }], 'id'))[0] ? { id: str(prop([{ n: m, env: null }], 'id'))[0] } : {}) } : undefined).filter(Boolean);
     }
   }
-  return { texts, lost, spec, code };
+  return { texts, lost, spec, code, tired: F.tired };
 }
 
 // ------------------------------------------------------------------------------------------------ from texts to lines
@@ -168,23 +180,41 @@ function groupsOf(code, spec) {
   return out;
 }
 
+/** What the engine itself can show in this game: { id: { text, note, room } }. */
+function ownOf(groups, spec) {
+  const mine = {}, off = new Set(spec.actions.map((a) => a.name)), labels = (spec.controls ?? []).flatMap((g) => (presets[g] ? Object.entries(presets[g]()).filter(([n]) => !off.has(n)).map(([, d]) => d.label) : [])); if (spec.controls?.includes('fly')) labels.push('Wheel brakes', 'Brakes', 'Gear', 'Flaps', 'Full power', 'Afterburner'); if ((spec.controls ?? []).length > 1) labels.push('Get out');
+  for (const [id, text, note, room] of [...groups.flatMap((g) => OWN[g]), ...[...new Set(labels)].map(actionLine)]) mine[id] ??= { text, note, room }; return mine;
+}
+const roomFor = (l) => Math.max(l.room, ...[l.text].flatMap((x) => (typeof x === 'string' ? [x] : Object.values(x))).map((x) => width(x) + 2));
+
 /**
  * The list of lines of a game: { block, wrong: [{ file, line, what, fix }], guess: names it seems to have, texts: what was found }. `block` is what goes into the page. Works from
  * the source alone, so it is the same in every tool and in every build. `dir`: the game's folder, or { file, text } for a source that is no file.
+ *
+ * It never throws. A source that this reader cannot cope with is the reader's fault and no reason to stop a build: then the page has the lines of the engine, the game's own texts stay
+ * as they are written, and `failed` says why. Whoever asks shows that as a hint (`hintOf`).
  */
 export async function wordsOf(dir) {
-  const files = [sourceOf(dir)], lines = {}, notes = {}, max = {}, wrong = [], took = new Map(), all = [], lost = []; let spec = { words: null, actions: [] }, code = '';
-  for (const one of await flat(files)) { const r = read(one); all.push(...r.texts); lost.push(...r.lost); if (r.spec.at) spec = r.spec; code += r.code; }
+  try { return await listOf(dir); } catch (e) {
+    let code = ''; try { code = typeof dir === 'object' ? String(dir.text) : sources(path.resolve(dir)).map((f) => fs.readFileSync(f, 'utf8')).join('\n'); } catch { /* then what every game has will do */ }
+    const spec = { words: null, actions: [], controls: [...(/\bcontrols\s*:\s*(\[[^\]]*\]|["'`]\w+["'`])/.exec(code)?.[1] ?? '').matchAll(/\w+/g)].map((m) => m[0]), nameless: true, pilotless: true }, groups = groupsOf(code, spec), lines = {}, notes = {}, max = {};
+    for (const [id, l] of Object.entries(ownOf(groups, spec))) { lines[id] = l.text; notes[id] = l.note; if (l.room) max[id] = roomFor(l); }
+    return { block: { version: 1, language: 'en', lines, notes, max, names: [] }, wrong: [], guess: [], own: 0, groups, spec, texts: [], failed: `${String(e?.message ?? e).split('\n')[0].slice(0, 200) || 'no reason given'}` };
+  }
+}
+/** What to tell an author when his texts could not be read, or not all of them; '' if they could. Nothing is broken: the game is the same without it. */
+export const hintOf = (words) => (words.failed ? `The list of words for translators could not be made, so the page has none of the game's own texts in it. The game itself is not touched by that, and there is nothing to mend in it: tools/lib/lines.mjs met something it cannot read (${words.failed}).` : words.tired ? 'There are more ways through this source than tools/lib/lines.mjs can follow: some texts may be missing in the list of words for translators. The game itself is not touched by that.' : '');
+async function listOf(dir) {
+  const files = [sourceOf(dir)], lines = {}, notes = {}, max = {}, wrong = [], took = new Map(), all = [], lost = []; let spec = { words: null, actions: [] }, code = '', tired = false;
+  for (const one of await flat(files)) { const r = read(one); all.push(...r.texts); lost.push(...r.lost); if (r.spec.at) spec = r.spec; code += r.code; tired ||= r.tired; }
   const groups = groupsOf(code, spec), at = (t) => ({ file: t.file, line: t.line }), told = new Set(), bad = (t, what, fix) => { const k = `${t.file}:${t.line} ${what}`; if (!told.has(k)) { told.add(k); wrong.push({ ...at(t), what, fix }); } };
   // ---- the engine's own first, so that a game that says the same shares its line; they stand behind the game's in the list
-  const mine = {}, words = new Set(), share = (kind, t) => Object.entries(mine).find(([id, l]) => l.text === t && (id.startsWith(`engine.${kind}.`) || (kind === 'action' && id.startsWith('action.'))))?.[0];
-  const off = new Set(spec.actions.map((a) => a.name)), labels = (spec.controls ?? []).flatMap((g) => (presets[g] ? Object.entries(presets[g]()).filter(([n]) => !off.has(n)).map(([, d]) => d.label) : [])); if (spec.controls?.includes('fly')) labels.push('Wheel brakes', 'Brakes', 'Gear', 'Flaps', 'Full power', 'Afterburner'); if ((spec.controls ?? []).length > 1) labels.push('Get out');
-  for (const [id, text, note, room] of [...groups.flatMap((g) => OWN[g]), ...[...new Set(labels)].map(actionLine)]) mine[id] ??= { text, note, room };
+  const mine = ownOf(groups, spec), words = new Set(), share = (kind, t) => Object.entries(mine).find(([id, l]) => l.text === t && (id.startsWith(`engine.${kind}.`) || (kind === 'action' && id.startsWith('action.'))))?.[0];
 
   // ---- the game's own
   const said = await speakers(files, new Set(Object.keys(CAST))), who = new Map();
   for (const l of said.lines) if (l.text) { const t = spokenOnly(l.text), w = who.get(t) ?? { by: new Set(), voices: new Set(), how: new Set() }, by = l.people.map((q) => q.called?.[0] ?? (q.player ? 'the player' : null)).filter(Boolean); for (const q of by) w.by.add(q); if (!by.length) for (const v of l.voices) w.voices.add(v.replace(/_/g, ' ')); if (l.moods.length === 1 && l.moods[0] !== 'calm') w.how.add(l.moods[0]); if (l.loud?.length === 1 && l.loud[0]) w.how.add('shouting'); if (l.radio) w.how.add({ phone: 'from a tape or a telephone', intercom: 'over the intercom', megaphone: 'through a megaphone', tv: 'on television' }[l.radio] ?? 'over the radio'); if (/\[whisper\]/.test(l.text)) w.how.add('whispering'); who.set(t, w); }
-  const add = (id, text, note, room, t) => { const had = lines[id], long = room ? Math.max(...[text].flatMap((x) => (typeof x === 'string' ? [x] : Object.values(x))).map(width)) : 0; if (long > room) bad(t, `${json(text)} has ${long} letters, and there is room for ${room}`, 'say it shorter: many languages need a third more.'); if (had !== undefined) { if (json(had) !== json(text)) bad(t, `two texts have the id ${id}: ${json(had)} and ${json(text)}`, 'change a word in one of them.'); return; } lines[id] = text; notes[id] = note; if (room) max[id] = Math.max(room, ...[text].flatMap((x) => (typeof x === 'string' ? [x] : Object.values(x))).map((x) => width(x) + 2)); took.set(id, t); };
+  const add = (id, text, note, room, t) => { const had = lines[id], long = room ? Math.max(...[text].flatMap((x) => (typeof x === 'string' ? [x] : Object.values(x))).map(width)) : 0; if (long > room) bad(t, `${json(text)} has ${long} letters, and there is room for ${room}`, 'say it shorter: many languages need a third more.'); if (had !== undefined) { if (json(had) === json(text)) return; const forms = (l) => (typeof l === 'string' ? { other: l } : l), [a, b] = [forms(had), forms(text)], [big, small] = Object.keys(b).length > Object.keys(a).length ? [b, a] : [a, b]; if (Object.values(small).every((x) => Object.values(big).includes(x))) { lines[id] = big === b ? text : had; return; } bad(t, `the same sentence stands here with other forms than elsewhere: ${json(had)} and ${json(text)}`, 'write both with the same forms, or change a word in one of them.'); return; } lines[id] = text; notes[id] = note; if (room) max[id] = Math.max(room, ...[text].flatMap((x) => (typeof x === 'string' ? [x] : Object.values(x))).map((x) => width(x) + 2)); took.set(id, t); };
   const seen = new Map(), forms = new Map();
   for (const raw of all) for (const t of apart(raw)) {
     if (t.kind === 'place') continue; const kind = AS[t.kind] ?? t.kind; const used = new Map(), names = t.blanks.map((b) => { const k = used.get(b.name) ?? 0; used.set(b.name, k + 1); return k ? `${b.name}_${k + 1}` : b.name; });
@@ -212,21 +242,23 @@ export async function wordsOf(dir) {
 
   // ---- names, notes and the brief: what only the author knows
   const lands = /\bwilderness\b/.test(code) && !all.some((t) => t.kind === 'place') ? [...Object.entries(NAMES).filter(([k]) => { const l = /\bterrain:\s*["'`](\w+)["'`]/.exec(code)?.[1]; return !l || k === l; }).flatMap(([, v]) => Object.values(v).flat()), ...MADE] : [], guess = [...called].filter(proper), names = [...new Set([...(spec.words?.names ?? guess), ...lands])];
-  for (const [key, note] of Object.entries(spec.words?.notes ?? {})) { const text = key.replace(NAMED, (tag, n, way = '') => (lines[key] ? tag : `{key:${n}${way}}`)), id = lines[key] !== undefined ? key : Object.keys(lines).find((i) => [lines[i]].flatMap((l) => (typeof l === 'string' ? [l] : Object.values(l))).includes(text)); if (id) notes[id] = `${note.replace(/([^.!?])$/, '$1.')} ${notes[id]}`; else add(idOf('word', text), text, note, null, spec.words.at); } // a text nobody could find in the source gets into the list by its note
+  /** Texts with a note of the author's own, and whether he has named some that nobody could find: then he knows better than this reader what is shown where it could not follow. */
+  const noted = new Set(); let added = false;
+  for (const [key, note] of Object.entries(spec.words?.notes ?? {})) { const text = key.replace(NAMED, (tag, n, way = '') => (lines[key] ? tag : `{key:${n}${way}}`)), id = lines[key] !== undefined ? key : Object.keys(lines).find((i) => [lines[i]].flatMap((l) => (typeof l === 'string' ? [l] : Object.values(l))).includes(text)); if (id) { noted.add(text); notes[id] = `${note.replace(/([^.!?])$/, '$1.')} ${notes[id]}`; } else { added = true; add(idOf('word', text), text, note, null, spec.words.at); } } // a text nobody could find in the source gets into the list by its note
   const own = Object.keys(lines).length;
-  for (const [id, l] of Object.entries(mine)) if (lines[id] === undefined) { lines[id] = l.text; notes[id] = l.note; if (l.room) max[id] = Math.max(l.room, ...[l.text].flatMap((x) => (typeof x === 'string' ? [x] : Object.values(x))).map((x) => width(x) + 2)); }
+  for (const [id, l] of Object.entries(mine)) if (lines[id] === undefined) { lines[id] = l.text; notes[id] = l.note; if (l.room) max[id] = roomFor(l); }
   for (const [id, l] of Object.entries(lines)) if (typeof l === 'string' && names.includes(l)) notes[id] += ' A proper name.';
 
   // ---- what an author should look at
   const lent = (c) => new RegExp(`\\.(?:${Object.keys(LENT).join('|')})\\b`).test(c) || (/\.name\b/.test(c) && /\bwilderness\b/.test(code));
-  for (const l of lost) if (!lent(l.code)) bad(l, `what ${{ use: 'this button', say: 'is said', write: 'is written', draw: 'is drawn' }[l.kind] ?? `the ${l.kind.replace('_', ' ')}`} ${/^(?:say|write|draw)$/.test(l.kind) ? 'here' : 'shows'} cannot be told from the source: ${l.code}`, "write the words where they are shown, or in a table that is read there. If that cannot be, name them in game(): words: { notes: { 'The words': 'where they stand' } }.");
-  for (const q of single) q.blanks.forEach((b, i) => { if (!b.count && !b.told && !lent(b.code)) bad(q.t, `what goes into {${q.names[i]}} of ${json(q.text)} cannot be told from the source: ${b.code}`, "take it from a table in the source, or name its words in game(): words: { notes: { 'The words': 'what they are' } }."); });
+  if (!added) for (const l of lost) if (l.glue !== undefined) bad(l, `this text is put together from pieces ${l.glue === 'a loop' ? 'in a loop' : `with ${json(l.glue)} between them`}, and nobody could translate it: ${l.code}`, "write every sentence whole, or show a list with commas: `Still to do: ${rooms.join(', ')}`. If it has to be so, name what can come out of it in game(): words: { notes: { 'The whole sentence': 'where it stands' } }."); else if (!lent(l.code)) bad(l, `what ${{ use: 'this button', say: 'is said', write: 'is written', draw: 'is drawn' }[l.kind] ?? `the ${l.kind.replace('_', ' ')}`} ${/^(?:say|write|draw)$/.test(l.kind) ? 'here' : 'shows'} cannot be told from the source: ${l.code}`, "write the words where they are shown, or in a table that is read there. If that cannot be, name them in game(): words: { notes: { 'The words': 'where they stand' } }.");
+  if (!added) for (const q of single) if (!noted.has(q.text)) q.blanks.forEach((b, i) => { if (!b.count && !b.told && !lent(b.code)) bad(q.t, `what goes into {${q.names[i]}} of ${json(q.text)} cannot be told from the source: ${b.code}`, "take it from a table in the source, or name its words in game(): words: { notes: { 'The words': 'what they are' } }."); });
   const block = { version: 1, language: 'en', lines, notes, max, names, ...(spec.words?.brief ? { brief: spec.words.brief } : {}), ...(spec.words?.wordPlay ? { wordPlay: true } : {}) };
-  return { block, wrong, guess, own, groups, spec, texts: all };
+  return { block, wrong, guess, own, groups, spec, texts: all, ...(tired ? { tired } : {}) };
 }
 /** What is missing before the words of a game could be handed to a translator, for `gecam check` and `gecam test`: [{ file, line, what, fix }]. */
-export async function wrongWords(dir) {
-  const r = await wordsOf(dir), w = r.spec.words, at = w?.at ?? r.spec.at ?? { file: sourceOf(dir), line: 1 }, out = [...r.wrong], bad = (what, fix) => out.push({ ...at, what, fix }), own = path.resolve(import.meta.dirname, '../templates');
+export async function wrongWords(dir, words = null) {
+  const r = words ?? (await wordsOf(dir)); if (r.failed) return []; const w = r.spec.words, at = w?.at ?? r.spec.at ?? { file: sourceOf(dir), line: 1 }, out = [...r.wrong], bad = (what, fix) => out.push({ ...at, what, fix }), own = path.resolve(import.meta.dirname, '../templates');
   const names = `names: [${r.guess.map((n) => json(n).replace(/^"(.*)"$/, "'$1'")).join(', ')}]`;
   if (!w?.brief) bad('the brief for whoever translates the game one day is missing', `write it into game(), some sentences: what the game is and its tone, who talks and how, whether the player is a man or a woman, and what is meant as a joke and why. words: { brief: '...', ${names} }. Nothing gets translated by it.`);
   else if (fs.readdirSync(own).some((f) => { const t = fs.readFileSync(path.join(own, f), 'utf8').replace(/\\/g, ''); return t.includes(w.brief) && !t.includes(`title: '${r.spec.title}'`); })) bad('the brief for translators is still the one of the starter', 'say what your own game is: words: { brief: ... }.');
@@ -239,13 +271,17 @@ export const tagOf = (block) => `<script type="application/json" id="game-lines"
 export async function linesBlock(dir) { return tagOf((await wordsOf(dir)).block); }
 
 /**
- * Somebody may have put translations into the page that a build is about to replace: "game-translations", right behind our block. We never write one; it is only carried along.
+ * Somebody may have put translations into the page that a build is about to replace, or into the packaged one: "game-translations", right behind our block. We never write one; it is only
+ * carried along. `pages`: a file or several.
  * Lines that are gone from the original go, and so do those whose {tags} no longer fit. { tag, note } or null.
  */
-export function carried(file, block) {
-  if (!fs.existsSync(file)) return null; const html = fs.readFileSync(file, 'utf8'), head = html.slice(0, Math.max(0, html.indexOf('<body'))), m = /<script\b([^>]*\bid\s*=\s*["']?game-translations\b[^>]*)>([\s\S]*?)<\/script\s*>/i.exec(head); if (!m) return null;
-  let all; try { all = JSON.parse(m[2]); } catch { all = null; } if (!all || typeof all !== 'object' || Array.isArray(all)) return { tag: '', note: `the translations in ${rel(file)} cannot be read and were left out` };
+export function carried(pages, block) {
+  const found = [...new Set([pages].flat())].filter((f) => f && fs.existsSync(f)).flatMap((file) => {
+    const html = fs.readFileSync(file, 'utf8'), head = html.slice(0, Math.max(0, html.indexOf('<body'))), m = /<script\b([^>]*\bid\s*=\s*["']?game-translations\b[^>]*)>([\s\S]*?)<\/script\s*>/i.exec(head); if (!m) return [];
+    let all; try { all = JSON.parse(m[2]); } catch { all = null; } return [{ file, attrs: m[1], when: fs.statSync(file).mtimeMs, all: all && typeof all === 'object' && !Array.isArray(all) ? all : null }];
+  }).sort((a, b) => a.when - b.when), good = found.filter((x) => x.all), names = (l) => l.map((x) => rel(x.file)).join(' and '), lost = found.length > good.length ? `the translations in ${names(found.filter((x) => !x.all))} cannot be read and were left out` : '';
+  if (!good.length) return lost ? { tag: '', note: lost } : null; const all = Object.assign({}, ...good.map((x) => x.all)); // a language that is in both: the page that was changed last knows it better
   const tags = (l) => new Set([l].flatMap((x) => (typeof x === 'string' ? [x] : Object.values(x ?? {}))).flatMap((t) => String(t).match(/\{[^{}]*\}/g) ?? [])), ids = Object.keys(block.lines).filter((id) => !id.startsWith('dev.')), told = [], out = {};
   for (const [lang, t] of Object.entries(all)) { const had = t && typeof t === 'object' && t.lines && typeof t.lines === 'object' ? Object.entries(t.lines) : null; if (!had) { out[lang] = t; continue; } const lines = Object.fromEntries(had.filter(([id, l]) => Object.hasOwn(block.lines, id) && [...tags(l)].every((x) => tags(block.lines[id]).has(x)))), n = Object.keys(lines).length; out[lang] = { ...t, lines }; told.push(`${lang} ${n} lines${had.length > n ? `, ${had.length - n} gone` : ''}${ids.some((id) => !Object.hasOwn(lines, id)) ? `, ${ids.filter((id) => !Object.hasOwn(lines, id)).length} still English` : ''}`); }
-  return { tag: `<script${m[1]}>${json(out).replace(/</g, '\\u003c')}</script>`, note: `translations taken along from ${rel(file)}: ${told.join('; ') || 'an empty block'}` };
+  return { tag: `<script${good.at(-1).attrs}>${json(out).replace(/</g, '\\u003c')}</script>`, note: `translations taken along from ${names(good)}: ${told.join('; ') || 'an empty block'}${lost ? `; ${lost}` : ''}` };
 }

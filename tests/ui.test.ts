@@ -11,7 +11,7 @@ import { badRange, Jumps, type Range, reading } from '../engine/src/ui/gauges.ts
 import { Robot, separateHands } from '../engine/src/ui/hands.ts';
 import { write } from '../engine/src/ui/lettering.ts';
 import { cloth, lapLine, letters, ordinal } from '../engine/src/ui/network.ts';
-import { addressRows, breakRows, KINDS, onSheets, type PaperKind, sheetsOf, sheetTime, sketchRoom } from '../engine/src/ui/paper.ts';
+import { addressRows, breakRows, KINDS, onSheets, type PaperKind, sharedOut, sheetsOf, sheetTime, sketchRoom } from '../engine/src/ui/paper.ts';
 import { DECODER, DISPLAY, dots, foreign, MATRIX, romSVG, runs, spell } from '../engine/src/ui/rom.ts';
 import { AIR, area, BLOCK, boxesOf, clash, corner, type Rect, Room } from '../engine/src/ui/room.ts';
 import { counter, STAMP, stampRows } from '../engine/src/ui/stamps.ts';
@@ -95,6 +95,9 @@ describe('paper to read', () => {
       for (const s of p) assert.ok(k.first + (s.rows.length - 1 + s.head.length) * k.pitch * (kind === 'letter' || kind === 'postcard' ? s.scale : 1) <= k.foot + 1, `${kind}: written over the edge`);
     }
     const draw = (): void => {}, map = sheetsOf(letter, { kind: 'diary', hand: true, title: '', by: 'W.', draw }, by(12)); assert.equal(map[map.length - 1].draw, draw); assert.ok(map.slice(0, -1).every((s) => !s.draw)); assert.equal(sheetsOf('', { kind: 'diary', hand: true, title: '', by: '', draw }, by(12)).length, 1, 'a map needs no words');
+  });
+  test('a robot is through with a paper at the same step of the run in every language, however many sheets it has there', () => {
+    const steps = (t: number): number => { let n = 0; for (let left = t; ; ) { n++; if ((left -= 1 / 60) <= 0) return n; } }, all = (l: readonly number[]): number => l.reduce((s, t) => s + steps(t), 0); for (const english of [[2.4], [3.7311], [2.4, 11, 5.01], [5, 5, 5, 2.4], [7.123, 6.9999]]) for (const n of [1, 2, 3, 5]) { const l = sharedOut(english, n); assert.equal(l.length, n); assert.equal(all(l), all(english), `${english} on ${n}`); assert.ok(Math.max(...l) - Math.min(...l) < 0.03, 'each about as long'); }
   });
   test('reading takes as long as there is to read, and never for ever', () => { const s = (n: number): number => sheetTime({ rows: ['x'.repeat(n)], title: '', by: '', draw: null }); assert.ok(s(5) >= 2.4 && s(100) > s(30) && s(5000) <= 11); });
 });

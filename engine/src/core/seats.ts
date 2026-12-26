@@ -10,6 +10,7 @@ import type { Game } from '../contract.ts';
 import type { Eye } from '../engine.ts';
 import type { Input } from '../input/input.ts';
 import type { View } from '../render/view.ts';
+import { tongue } from './tongue.ts';
 
 /** Where whoever plays sits: at this device, far away at one of his own, or nowhere, and the autopilot plays for him. */
 export type Sits = 'here' | 'net' | 'bot';
@@ -42,7 +43,7 @@ export class Seat {
   gone = false;
   /** How he stands, by the game's own word (g.standing). */
   stands: { score: number; label: string } | null = null;
-  constructor(n: number, plan: SeatPlan, alone: boolean) { this.n = n; this.where = plan.where ?? 'here'; this.auto = plan.auto ?? this.where === 'bot'; const [name, color] = COLORS[(n - 1) % COLORS.length]!; this.known = !!plan.name?.trim(); this.name = plan.name?.trim() || (alone ? 'Player' : name); this.color = plan.color ?? color; this.input = plan.input; }
+  constructor(n: number, plan: SeatPlan, alone: boolean) { this.n = n; this.where = plan.where ?? 'here'; this.auto = plan.auto ?? this.where === 'bot'; const [name, color] = COLORS[(n - 1) % COLORS.length]!; this.known = !!plan.name?.trim(); this.name = plan.name?.trim() ? tongue.stranger(plan.name.trim()) : alone ? 'Player' : name; this.color = plan.color ?? color; this.input = plan.input; }
 }
 
 /** The parts of a run with several players as one of them finds them: his own first, then everybody's. For `made.get('player')`, a part of the engine only if the game uses it. */

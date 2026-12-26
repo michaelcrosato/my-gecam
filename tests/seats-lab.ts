@@ -40,7 +40,7 @@ export class Bench {
   step(): void { if (this.still) return this.still(DT); this.time += DT; this.tick++; this.scripts.step(DT); for (const s of this.systems.values()) s.step?.(DT); this.scene.updateMatrixWorld(); }
   picture(): void { for (const s of this.systems.values()) s.frame?.(DT); this.scene.updateMatrixWorld(); if (this.panes.length > 1) for (const p of this.panes) for (const s of this.systems.values()) { s.through?.(p.view, p.eye, DT); void s.unseen?.(p.view); } this.view.index++; }
   /** A world is opened in one go here: nobody watches. */
-  first = async (): Promise<void> => this.step(); opened(): void {} /** How often it was asked for a first picture. */ warmed = 0;
+  first = async (): Promise<void> => this.step(); opened(): void {} leave(): void {} /** How often it was asked for a first picture. */ warmed = 0;
   warmUp = async (): Promise<void> => { this.warmed++; };
   async piecemeal(next: () => IteratorResult<unknown, unknown>, between?: () => Promise<void>): Promise<unknown> { for (;;) { const r = next(); if (r.done) return r.value; await between?.(); } }
 }
