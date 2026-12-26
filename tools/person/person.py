@@ -487,7 +487,20 @@ def faithful(s, p):
             for _ in range(5):  # softly, or the cloth gets stains
                 hue, some = p.beside @ hue, p.beside @ some
             k[on] = min(dim, 1) * (f / dim) ** (hue / np.maximum(some, 1e-6))[on][:, None]
-    say('   light times: ' + ', '.join(f'{n} {np.round(np.median(k[m], 0), 2)}' for n, m in (('face', part == 'head'), ('kit', kit), ('hat', hat), ('cloth', plain), ('top', code == 1), ('trousers', code == 2), ('shoes', code == 3)) if m.any() and (np.median(k[m], 0) != 1).any()))
+    # Fair and grey hair comes out darker as a rule, and then the blonde is none. Brown and black may differ: nobody sees it.
+    bun, top, face = part == 'hair', s.joints[J['browMiddle']], np.median(p.lib[near], 0) if near.sum() > 60 else np.array([0.75, 0.6, 0.52])
+    crown = (part == 'head') & ~hat & ((s.X[:, 1] > top[1] + 0.02) | (s.X[:, 2] < top[2] - 0.09)) & (s.X[:, 1] > top[1] - 0.12)
+    sure = bun if bun.sum() > 200 else crown & (s.X[:, 1] > top[1] + 0.07)
+    own = np.median(p.lib[sure], 0) if sure.any() else face
+    to_face, to_hair = (np.linalg.norm(p.lib - c, axis=1) for c in (face, own))
+    w = np.where(bun, 1, np.where(crown, np.clip(0.5 + 1.5 * (to_face - to_hair) / np.maximum(to_face + to_hair, 0.02), 0, 1), 0))
+    for _ in range(3):
+        w = np.where(bun | crown, p.beside @ w, 0)
+    seen = (w > 0.7) & (p.known > 0.5)
+    if np.linalg.norm(own - face) > 0.07 and light(own) @ [0.2126, 0.7152, 0.0722] > 0.08 and seen.sum() > 200:
+        a, b = np.median(old[seen], 0), np.median(new[seen], 0)
+        k = k ** (1 - w[:, None]) * np.clip(((a + 0.006) / (b + 0.006)) ** 0.7, 0.7, 1.9) ** w[:, None]  # in place of what the face got
+    say('   light times: ' + ', '.join(f'{n} {np.round(np.median(k[m], 0), 2)}' for n, m in (('hair', w > 0.7), ('face', part == 'head'), ('kit', kit), ('hat', hat), ('cloth', plain), ('top', code == 1), ('trousers', code == 2), ('shoes', code == 3)) if m.any() and (np.median(k[m], 0) != 1).any()))
     return k
 
 
