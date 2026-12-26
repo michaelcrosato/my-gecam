@@ -183,7 +183,7 @@ export default game({
     'bread for ada': { seconds: 12.6, args: { leg: '0', stop: '1' }, skip: 2 },
     'off the ledge': { seconds: 13, from: { leg: 3, fuel: 0.2, score: 500, hard: 0.8, late: false }, skip: 7.5 },
     'fires in the snow': { seconds: 14, challenge: 'crosswind' },
-    'the last letter': { seconds: 10.6, args: { leg: '3', stop: '1' }, skip: 2 },          // until she has it in her hand: what is in it is for those who flew it there
+    'the last letter': { seconds: 10.3, args: { leg: '3', stop: '1' }, skip: 2 },          // until she has it in her hand: what is in it is for those who flew it there
   },
   // for whoever tries it out: these change how it plays
   tune: {
