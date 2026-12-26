@@ -192,6 +192,17 @@ describe('one world, several copies', () => {
     } }), [h, g] = r.copies as [Copy, Copy]; assert.deepEqual([r.errors, r.fails, r.issues, r.warnings], [[], [], [], []]); assert.ok(state(h).car.position.z < -5, 'the car has not moved'); assert.ok(h.run.players[1].vehicle === null && g.run.players[1].vehicle === null && !state(h).car.given); assert.deepEqual(unlike(h, g), []); assert.ok(g.run.players[1].position.distanceTo(state(g).car.position) > 2, 'he does not walk on');
   });
 
+  test('whoever sits in a car that the rules drive has as calm a picture as on the copy that drives it, and nothing leaps when the wheel changes hands', async () => {
+    const was = new Map<string, { q: any; t: number }>(), turns: Record<string, { t: number; v: number }[]> = {}, level = (g: any, c: any): object => ({ step() { c.controls.throttle = c.speed < 32.8 ? 0.5 : 0.1; c.controls.steer = Math.sin(g.time * 0.7) * 0.03; } });
+    const r = await share({ n: 2, how: 'versus', play: 10, spec: { controls: 'drive', build(g: any) {
+      g.world.add(slab(0, -0.5, -400, 60, 1, 2000), { surface: 'asphalt' }); const cars = [0, 1].map((i) => g.vehicles.add('sedan_us', { at: [i * 4, 60], facing: 0, kmh: 118 })); g.players.forEach((p: any, i: number) => { p.drive(cars[i]); p.cam.mount(cars[i], 'driver'); });
+      g.run(function* () { for (const c of cars) c.driver = level(g, c); yield 3.5; for (const c of cars) c.driver = null; yield 3; for (const c of cars) c.driver = level(g, c); }); return { cars };
+    } }, each: (all, t) => { for (const c of all) { c.session.input.bot.set('throttle', 0.35); const { quaternion: q } = c.run.players[c.id].g.engine.eye, o = was.get(c.key); was.set(c.key, { q: q.clone(), t }); if (o && t > o.t && t > 1) (turns[c.key] ??= []).push({ t, v: (q.angleTo(o.q) * 180) / Math.PI / (t - o.t) }); } } });
+    assert.deepEqual([r.errors, r.fails, r.issues, r.warnings], [[], [], [], []]);
+    for (const [from, to, what] of [[1.5, 3.4, 'the rules drive'], [3.4, 4.6, 'he takes it'], [4.6, 6.4, 'he drives'], [6.4, 7.6, 'the rules take it'], [7.6, 9.5, 'the rules drive again']] as const) {
+      const [own, his] = ['p0', 'p1'].map((k) => { const l = turns[k]!.filter((x) => x.t >= from && x.t < to).map((x) => x.v).sort((a, b) => a - b); return [l[l.length >> 1]!, l.at(-1)!]; }) as [number[], number[]]; assert.ok(his[0]! < own[0]! * 1.4 + 3 && his[1]! < own[1]! * 1.5 + 15, `${what}: his picture turns ${his[0]!.toFixed(0)} deg/s and ${his[1]!.toFixed(0)} at the most, on the copy that decides ${own[0]!.toFixed(0)} and ${own[1]!.toFixed(0)}`);
+    }
+  });
   test('who is dead or out at the wheel keeps nobody from the car: whoever takes it pulls him out of the seat, and all copies see him lie or stand at the same place', async () => {
     for (const [n, sits, takes, why] of [[2, 1, 0, 'dead'], [2, 0, 1, 'out'], [3, 2, 1, 'dead']] as const) {
       const o = once(), what = `${why}, ${sits} for ${takes} of ${n}`, r = await share({ spec: { controls: ['shooter', 'drive'], build(g: any) { g.player.walk({ ...walk, as: [...walk.as, 'woman_cardigan'] }); const car = g.vehicles.add('sedan_us', { at: [6, 2], facing: 0 }); g.player.boards(car); return { car }; } }, n, play: 11.5, each: (all, t) => {

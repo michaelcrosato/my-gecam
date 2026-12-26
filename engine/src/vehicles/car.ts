@@ -228,8 +228,14 @@ export class Car implements Vehicle {
   }
   /** Its driver sits at another copy, and there it has run into something: for the rules, which look at `contact`. It holds for one step. @internal */
   bumped(speed: number, surface: Surface, car: unknown): void { if (!this.given || speed < this.contact.speed) return; this.contact.speed = speed; this.contact.surface = surface; this.contact.car = car instanceof Car ? car : null; }
-  /** This copy drives it again. @internal */
-  mine(): void { if (!this.given) return; this.rail = NOBODY; this.loose(); }
+  /**
+   * This copy drives it again. @internal It goes on as it was shown until now, leaning and bouncing as it did there, unless the road lies otherwise here: whoever sits in it would see it leap to where it
+   * stands at rest.
+   */
+  mine(): void {
+    if (!this.given) return; const b = this.body, { px, py, pz, vx, vy, vz, qx, qy, qz, qw, wx, wy, wz, gear, engine } = b, { wheel } = this; this.rail = NOBODY; this.loose();
+    if (Math.abs(b.py - py) < 0.08 && Math.abs(b.qx * qx + b.qy * qy + b.qz * qz + b.qw * qw) > 0.9994) { Object.assign(b, { px, py, pz, vx, vy, vz, qx, qy, qz, qw, wx, wy, wz, gear, engine }); b.axes(); this.wheel = wheel; this.pose(); } // 4 degrees
+  }
   private put = -1;
   private readonly blows = new Tally<Dent>();
   facts() { return { dents: this.blows.facts(), broken: [...this.broken], glass: Math.round(this.glass * 100) / 100, damage: Math.round(this.damage * 100) / 100, wrecked: this.wrecked ? 1 : 0, flat: this.flat }; }

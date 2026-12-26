@@ -5,6 +5,7 @@ import type { GameRun } from '../core/game.ts';
 import { type Kind, type Link, numbered, PLACED, type Shape, SHAPES, type Wish } from '../core/link.ts';
 import { type Found, tongue, wordy } from '../core/tongue.ts';
 import { Learn, Look, type Names, type Plain, type Words } from './mirror.ts';
+import { Ride } from './ride.ts';
 import type { Round } from './round.ts';
 import { Telling } from './telling.ts';
 import { Delay, Track, type TrackShape } from './track.ts';
@@ -140,6 +141,17 @@ export abstract class World implements Link {
   private index(o: object, name: string, deep: number): void {
     if (this.back.size > 4000 || this.paths.has(o) || this.run.things!.word(o)) return; this.paths.set(o, name); this.back.set(name, o); if (deep > 2) return;
     for (const [k, v] of Object.entries(o).slice(0, 200)) if (v && typeof v === 'object' && !(v as Any).isVector3 && !(v as Any).isObject3D) this.index(v, `${name}/${k}`, deep + 1);
+  }
+  /** Vehicles that others move and that carry a lens of this copy. */
+  protected readonly rides = new Map<object, Ride>();
+  /** Where a vehicle is now that another copy moves; one in which we sit goes there on a spring. */
+  protected carried(v: Any, track: Track, now: number): number[] | null {
+    const at = track.view(now); if (!at || !this.aboard(v)) { this.rides.delete(v); return at; }
+    let r = this.rides.get(v); if (!r) this.rides.set(v, (r = new Ride(v.take(), at))); return r.step(at, DT);
+  }
+  /** Does somebody who plays at this copy sit in it, or is his lens fixed to it? */
+  private aboard(v: Any): boolean {
+    for (const s of this.run.seats) if (s.where !== 'net') { if (s.g.player.vehicle === v) return true; for (let o = (s.g.cam as Any).holder?.on; o?.isObject3D; o = o.parent) if (o === v.object) return true; } return false;
   }
   /** Before a step: what has come in since the last one. */
   abstract before(n: number): void;
