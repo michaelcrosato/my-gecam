@@ -146,7 +146,8 @@ export default game({
   // No world for several (no `together`): it would have one sky, and here hour and weather jump at every stop, for each when he gets there. Everybody flies in a world of his own, against the others' ghosts.
   hub: {
     about: 'Fly the last mail into the mountains of Alaska in an old bush plane: four strips in one afternoon, each with less light and more weather, and a film crew behind your shoulder.',
-    tagline: 'Four strips, one afternoon, one letter', genre: 'Flight', tags: ['story', 'exploration'], color: '#6f8f9f', minutes: 10,
+    tagline: 'Four strips, one afternoon, one letter', genre: 'Flight', tags: ['story', 'exploration', 'first-person', 'third-person'],   // from the crew's seat, and from the wing, the wheel and the ground
+    color: '#6f8f9f', minutes: 10,
     goal: 'Be the first to bring all four bags to their strips', howto: 'Arrows or left stick to fly; W and S or R2 and L2 to set the power',
     covers: [618, 'fires in the snow'],                 // 618 s into the run Ada holds the letter into the light
   },
@@ -243,7 +244,7 @@ export default game({
     const s = {
       land, plane, stops, leg, scene: false, choice: null as string | null, late: saved?.late ?? false,
       score: saved?.score ?? 0, hard: saved?.hard ?? 0, calls: 0, still: 0, astray: 0, off: 0, said: null as string | null, told: {} as Record<string, number>, shout: 0, story: 0, landing: null as unknown,
-      air: 0, dead: false, lastIce: 0, lastTouch: 0, bad: 0, fuelSaid: false, frame: 0, cough: 0, air0: { wind: 4, rough: 0.1, icing: 2, load: 320 },
+      air: 0, dead: false, lastIce: 0, lastTouch: 0, bad: 0, fuelSaid: false, frame: 0, cough: 0, cloudy: 0, tip: 0, air0: { wind: 4, rough: 0.1, icing: 2, load: 320 },
     };
 
     /** What a challenge counts. Of the longer ones: from which leg to which, how far it is from where he begins to the first strip, all of it, and what lies behind him. */
@@ -513,11 +514,18 @@ export default game({
     // What Walt says about how it goes
     const warn = p.warning;
     if (warn && !p.onGround && g.time > s.shout) { s.shout = g.time + 7; p.pilot.say(SHOUTS[warn], { ...headset(p), mood: 'scared', loud: true }); }
-    const word = way?.say ?? (way?.final && p.controls.throttle > 0.6 && !p.onGround && p.verticalSpeed < 1.5 && way.left > 150 ? 'down' : null);
+    const word = way?.say ?? (way?.final && way.above > way.left * 0.055 && g.time > (s.told.low ?? -99) + 12 && p.controls.throttle > 0.6 && !p.onGround && p.verticalSpeed < 1.5 && way.left > 150 ? 'down' : null);
     if (word !== s.said && !p.onGround && g.time > 16 && !(word === 'climb' && (s.air < 20 || p.verticalSpeed > 1.5))) {
       s.said = word; const call = word && CALLS[word];
       if (call && g.time > (s.told[word] ?? -99) + 9) { s.told[word] = g.time; if (!g.auto) g.ui.tell(call.tell, { seconds: 5 }); if (!p.pilot.talking && g.time > s.story) p.pilot.say(call.say[s.calls++ % call.say.length], { ...headset(p), mood: 'calm' }); }
+    } else if ((word === 'low' || word === 'high') && !g.auto && !p.onGround && g.time > (s.told[word] ?? 0) + 6) { // it still is so: short of a strip there are trees, and behind it as well
+      s.told[word] = g.time; if (word === 'high') g.ui.tell('Still too high: {throttle-} and {stick.forward}', { seconds: 5 }); else { g.ui.tell('Still too low: more {throttle+}', { seconds: 5 }); if (!p.pilot.talking) p.pilot.say('Little more power.', { ...headset(p), mood: 'calm' }); }
     }
+    // What nobody says aloud, but whoever has never flown cannot know
+    s.cloudy = p.inCloud > 0.4 && p.height > 140 ? s.cloudy + dt : 0;
+    const v = p.velocity, q = p.position, white = word !== 'climb' && v.y > 2 && p.air.cloud(q.x + v.x * 12, q.y + v.y * 12, q.z + v.z * 12) > 0.35;
+    const tip = p.ice > 0.35 && way?.final && p.controls.throttle < 0.35 && p.height < 160 ? 'Heavy with ice. Keep some {throttle+} until she is down' : s.cloudy > 5 && v.y > -1.5 ? 'In the cloud. Down out of it: {stick.forward}' : white ? 'Stay under the cloud: {stick.forward} a little' : way && !way.final && v.y > 3 && p.controls.throttle > 0.6 && q.y > way.point.y + 160 ? 'High enough: {stick.forward} a little' : null;
+    if (tip && !g.auto && !p.onGround && s.air > 25 && g.time > s.tip) { s.tip = g.time + 20; g.ui.tell(tip, { seconds: 5 }); }
     if (Math.max(p.ice, p.frost * 0.6) > 0.22 && g.time > s.lastIce && !p.onGround && !p.pilot.talking) { s.lastIce = g.time + 45; g.log('ice', p.ice.toFixed(2), 'glass', p.frost.toFixed(2)); p.pilot.say(g.rng.pick(['That\'s ice on the wing. Get us out of this cloud.', 'She\'s getting heavy. Get below it.']), { ...headset(p) }); g.ui.tell('Ice: get out of the cloud', { seconds: 4 }); }
     if (p.fuel < 0.115 && !s.fuelSaid && !p.onGround && !p.pilot.talking) { s.fuelSaid = true; g.log('fuel lamp'); p.pilot.say('Don\'t look at that one. It always says empty.', { ...headset(p), mood: 'tired' }); }
     if (p.fuel <= 0 && !p.onGround && g.time > s.bad) { s.bad = g.time + 30; g.log('tanks dry'); p.pilot.say('That\'s it. That\'s the gas gone.', { ...headset(p), mood: 'scared' }); g.ui.tell('No engine. Glide: keep the nose down and find somewhere flat', { seconds: 7 }); }
