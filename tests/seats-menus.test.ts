@@ -34,6 +34,18 @@ describe('several players at one device', { timeout: 1200000 }, () => {
     await h.key('Escape'); await h.key('Escape'); await h.see('.title-menu'); assert.equal(await h.eval(() => (globalThis as any).__gecamSession.table), null); await h.close();
   });
 
+  test('however many places there are and whatever window it is, all of them and the line that says how to begin are on the page', async () => {
+    for (const places of [8, 6, 4]) {
+      const h = await open('tv', { places: String(places) }); await plug(h, 0, 1); await to(h, '2 to 4 players together, one screen'.replace('4', String(places))); await press(h, 0, 0); await press(h, 1, 0); assert.equal((await rows(h)).length, places); assert.match(await hint(h), /Start with 2/);
+      for (const [width, height] of [[1280, 720], [800, 900], [1024, 768], [800, 600], [1024, 384], [2560, 1080]] as const) {
+        await h.p.setViewport({ width, height }); await h.beat(4);
+        const { low, high, row, text, top } = await h.eval(() => { const box = (e: Element) => e.getBoundingClientRect(), list = [...document.querySelectorAll('.join li')], r = document.createRange(); r.selectNodeContents(list[0]!.querySelector('span')!); return { low: box(document.querySelector('.join .hint')!).bottom, high: innerHeight, row: Math.min(...list.map((e) => box(e).height)), text: box(r as unknown as Element).height, top: box(document.querySelector('.join h2')!).top }; });
+        assert.ok(top >= 0 && low <= high, `${width} x ${height}, ${places} places: it reaches from ${Math.round(top)} to ${Math.round(low)}`); assert.ok(row > text, `${width} x ${height}, ${places} places: rows of ${Math.round(row)}, letters of ${Math.round(text)}`);
+      }
+      await h.close();
+    }
+  });
+
   test('each plays with what he has pressed, and with nothing else', async () => {
     const h = await open(); await plug(h, 0, 1, 2); await to(h, '2 to 4 players together, one screen'); await press(h, 2, 0); await h.key('KeyA'); await h.key('ArrowLeft'); await press(h, 2, 0); await h.until('play');
     assert.deepEqual(await h.eval(() => (globalThis as any).__gecamSession.run.players.map((p: any) => [p.name, p.input.device])), [['RED', 'pad'], ['BLUE', 'kbm'], ['YELLOW', 'kbm']]);
@@ -54,6 +66,17 @@ describe('several players at one device', { timeout: 1200000 }, () => {
     await press(h, 2, 9); await h.until('pause'); assert.equal(await waits(h), 'BLUE has stopped the tape.'); await press(h, 0, 9); await h.until('play'); await press(h, 0, 9); await h.until('pause'); assert.equal(await waits(h), 'RED has stopped the tape.');
     // Their hands rest in the menus and wake with the next run, also when it begins from here.
     await h.eval(() => { const m = (globalThis as any).__gecamSession.screens.stack.at(-1).model; m.focus('restart'); }); await h.key('Enter'); await h.key('Enter'); await h.until('play'); assert.deepEqual(await stick(h, 2), [2]); assert.deepEqual(await stick(h, 0), [1]); await h.close();
+  });
+
+  test('it is missed as well when it goes while a letter is read, a question is open or the results are up', async () => {
+    const lay = (h: Hands, what: 'note' | 'ask') => h.eval((what: string) => { const { ui } = (globalThis as any).__gecamSession.run; if (what === 'note') ui.note('It rained on Sunday.', { by: 'Marge' }); else ui.ask('Open the door?', { yes: 'Open it', no: 'Leave' }); }, what).then(() => h.beat(6));
+    for (const way of ['2 to 4 players together, split screen', '2 to 4 players together, one screen']) {
+      const h = await open(); await plug(h, 0, 1); await to(h, way); await press(h, 0, 0); await press(h, 1, 0); await press(h, 0, 0); await h.until('play');
+      for (const what of ['note', 'ask'] as const) { await lay(h, what); await h.p.gamepad.disconnect(1); await h.until('pause'); assert.match(await waits(h), /^BLUE: the controller is gone/, `${way}, ${what}`); await plug(h, 1); await h.becomes(() => waits(h), 'BLUE has a controller again.'); await press(h, 0, 0); await h.until('play'); await h.beat(20); assert.equal(await h.phase(), 'play'); await h.eval(() => void (globalThis as any).__gecamSession.screens.go(false)); await h.beat(1); await h.until('play'); }
+      // Those who go on without him are not asked again, until he has had it back and it goes once more.
+      await h.p.gamepad.disconnect(1); await h.until('pause'); await press(h, 0, 0); await h.until('play'); await h.beat(40); assert.equal(await h.phase(), 'play', 'nobody can go on without him'); await plug(h, 1); await h.beat(4); await h.end({ won: true }); await h.p.gamepad.disconnect(1); await h.beat(4); await press(h, 0, 0); await h.until('pause'); assert.match(await waits(h), /^BLUE: the controller is gone/, `${way}: the next run does not know it`); assert.ok((await h.eval(() => (globalThis as any).__gecamSession.run.time)) < 3); await h.close();
+    }
+    const alone = await open(); await plug(alone, 0); await press(alone, 0, 0); await alone.until('play'); await press(alone, 0, 12); await lay(alone, 'note'); await alone.p.gamepad.disconnect(0); await alone.until('pause'); assert.match((await texts(alone, '.pause .why'))[0] ?? '', /controller/i, 'alone it says why as well'); await alone.close();
   });
 
   test('another window in front stops the game once, in nobody\'s name', async () => {

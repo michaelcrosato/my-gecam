@@ -4,7 +4,7 @@ A game for one stays as it is; playing together extends it. Name the ways, and t
 ```ts
 export default game({ title: 'WARRANT', controls: 'shooter', together: 'split-screen co-op 2, same-screen versus 2-4', ... })
 ```
-**Where** `split-screen`: a camera, a tape and a screen for each, 2 to 4. `same-screen`: one picture, and a crew that keeps everybody in it, 2 to 8. (`shared-world`, online in one world, is not finished: leave it out.)
+**Where** `split-screen`: a camera, a tape and a screen for each, 2 to 4. `same-screen`: one picture, and a crew that keeps everybody in it, 2 to 8, though most browsers show four controllers: with the keyboard, or both its sides, five or six can play. (`shared-world`, online in one world, is not finished: leave it out.)
 **How** `co-op` `versus` `other`. **How many** `2` or `2-4`. Then `g.play` is `{ where: 'split-screen', how: 'co-op', online: false }`; alone `where` is `'alone'` and `how` null: `if (g.play.how === 'versus') ...`.
 Racing each other online, each in a copy of his own, comes by itself (`./gecam help hub`): there `where` is `'ghost'`, `'parallel'` or `'moments'`, and `g.players` is one.
 
@@ -30,6 +30,7 @@ autopilot(g, s, pad) {}   // for each as well: give them different things to do,
 - One of them by hand: `p.input` `p.cam` `p.ui` `p.weapons` `p.torch`, or `g.as(p, () => { ... })` for a whole piece of code. `p.name` and `p.color` are what the others see; `walk({ name: 'Keane' })` gives a name.
 - **The end** `g.end({ winner: p, scores: [2, 1] })` says "RED WINS"; `winner: []` is a draw; without `winner` the highest score wins. On one side `won` as ever. Everybody stands on the results.
 - Doors, traffic, arrests, blasts and people who look up know all of them. But only who is named is fought and hunted: `thug.fight({ against: [...g.players] })`, `hunter.stalk(g.players)`: it wants whoever strays from the others or carries a light.
+- **Out** `g.out(p)`: he watches the others, and `each` leaves him out. His car rolls to a stand; one with `boards()` is free for the next, who pulls him out of the seat, as he does with the dead. A `g.run` begun for him goes on: ask `g.player.out` before it touches `g.cam`.
 - Players can hurt each other. `g.weapons.onHit((hit, by) => { ... })` tells you: `hit.person` is the body, `p.person` of one of them, and `by` the player who has fired.
 - The usual mistakes: `distanceTo(g.player.position)` in `update`; `by === g.player` (write `g.players.includes(by)`); one counter for all; a goal that one alone can finish while the other is far away.
 

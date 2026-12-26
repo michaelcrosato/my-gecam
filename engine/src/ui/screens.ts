@@ -198,7 +198,7 @@ export class GameScreens implements Screens {
     for (const p of playersOf(this.s.run)) { const v = p.vehicle as any; if (p.here && v?.flight && v.assist !== to) v.assist = to; }
   }
   frame(dt: number): void {
-    this.hud.dev = this.phase === 'play' && this.s.dev.marked; this.tell(dt);
+    this.hud.dev = this.phase === 'play' && this.s.dev.marked; this.tell(dt); this.couch.watch();
     if (this.phase === 'play' && !this.hands.demo) { this.help(); void this.further; if (!this.told && !this.s.round && !this.s.scene && !this.s.dev.marked && this.s.run.time > 0.1 && !(this.s.run as any).made?.get('player')?.frozen) { this.told = true; dispatchEvent(new Event('52in1:playing')); } } // hub:play-start in the head: from here on somebody plays
     if (this.phase === 'play' && this.input.device === 'touch') { // out of the car: other buttons at once, whatever a finger still holds
       const known = this.known(); if (this.laid !== this.seat || (this.planned !== [...known].join() && !this.thumbs?.held)) this.controls(known);

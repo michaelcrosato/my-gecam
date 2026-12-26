@@ -116,6 +116,10 @@ describe('what the game says to nobody in particular', () => {
     const p = await two(), g = p.run, [a, b] = g.players; let n = 0; p.go(0.2); g.cam.cut(() => { n++; g.cam.tripod([9, 3], [0, 0]); }); p.go(0.1); assert.equal(n, 1); for (const q of [a, b]) assert.ok(near(q.cam.position, { x: 9, z: 3 }) < 0.3, `${q.cam.position.toArray()}`);
     assert.ok(g.cam.inFrame(V(0, 1, 0))); b.cam.cut(() => b.cam.tripod([9, 3], [30, 3])); p.go(0.1); assert.equal(b.cam.inFrame(V(0, 1, 0)), null); assert.ok(g.cam.inFrame(V(0, 1, 0)), 'in the first one still'); a.cam.cut(() => a.cam.tripod([9, 3], [30, 3])); p.go(0.1); assert.equal(g.cam.inFrame(V(0, 1, 0)), null);
   });
+  test('a lamp that dies in nobody\'s name dies on every camera', async () => {
+    const p = await two(), g = p.run, [a, b] = g.players; p.go(0.1); g.cam.lamp = true; g.cam.lampObject.flicker = 0.8; g.cam.lampObject.level = 0.4; assert.deepEqual([a, b].map((q) => [q.cam.lamp, q.cam.lampObject.flicker, q.cam.lampObject.level]), [[true, 0.8, 0.4], [true, 0.8, 0.4]]);
+    b.cam.lampObject.flicker = 0; assert.deepEqual([a.cam.lampObject.flicker, g.cam.lampObject.flicker, b.cam.lampObject.flicker], [0.8, 0.8, 0]); p.go(0.05); assert.ok(near(g.cam.lampObject.getWorldPosition(V(0, 0, 0)), a.cam.position) < 0.5 && near(b.cam.lampObject.getWorldPosition(V(0, 0, 0)), b.cam.position) < 0.5);
+  });
   test('and what is chosen in the pause menu holds for all of them: how much the hand shakes, how much an aircraft helps', async () => {
     for (const [way, count] of [['split-screen co-op', 2], ['same-screen co-op', 2], ['split-screen versus', 3]] as const) {
       const p = await two({}, { way, count }), g = p.run, films = [...new Set([...g.lenses, ...g.looks.map((l: any) => l.cam)])] as any[]; assert.equal(films.length, { 2: way.startsWith('same') ? 1 : 2, 3: 4 }[count]); p.go(0.3); applyShake(p.session, 0); assert.deepEqual(films.map((c) => c.holder.shake), films.map(() => 0), way); applyShake(p.session, 0.7); assert.deepEqual(films.map((c) => c.holder.shake), films.map(() => 0.7));
@@ -183,6 +187,17 @@ describe('people among several players', () => {
   });
 });
 
+describe('two pictures on one card', () => {
+  test('take turns when the card cannot finish both, not because the screen shows few pictures', async () => {
+    const page = (globalThis as any).document; (globalThis as any).document = { hidden: false };
+    try {
+      for (const [hz, waiting, cpu, turns] of [[60, 1, 4, 1], [50, 1, 4, 1], [48, 0, 4, 1], [30, 0, 4, 1], [144, 1, 4, 1], [60, 2, 4, 2], [30, 1, 4, 2], [24, 0, 30, 2]] as const) {
+        const p = await two(), s = p.session as any, e = p.bench as any; e.turns = 1; e.slow = false; s.drawing = waiting; s.cpuMs = cpu; for (let i = 0; i < hz * 6; i++) s.watch(1 / hz + (i % 2 ? 1e-4 : -1e-4)); assert.equal(e.turns, turns, `${hz} pictures a second, ${waiting} still on the card, ${cpu} ms of the processor`); assert.equal(!!e.slow, turns > 1);
+      }
+    } finally { (globalThis as any).document = page; }
+  });
+});
+
 describe('two at the wheel', () => {
   const cars = (more: object = {}, build: (g: any, c: any[]) => object = () => ({})) => play({ controls: 'drive', together: WAYS, build(g: any) { const c = [0, 1].map((i) => g.vehicles.add('sedan_us', { at: [i * 4, 0], facing: 0 })); g.players.forEach((p: any, i: number) => p.drive(c[i])); return { c, ...build(g, c) }; }, ...more }, { way: 'split-screen versus' });
   test('both cars have lights at night, somebody in them and no autopilot of their own', async () => {
@@ -235,7 +250,7 @@ describe('`together`', () => {
   });
   const bad: [string, RegExp][] = [
     ['', /empty/], ['split screen co-op 2', /"split" is no place to play together/], ['splitscreen co-op 2', /did you mean "split-screen"/], ['split-screen coop 2', /"coop" is no way to play[\s\S]*co-op/], ['split-screen 2', /does not say how they play/], ['split-screen co-op', /does not end with the players/], ['split-screen co-op two', /does not end with the players/],
-    ['split-screen co-op 2-6', /6 players[\s\S]*split into four at most/], ['shared-world co-op 2-8', /8 players[\s\S]*4 seats at most/], ['same-screen versus 4-2', /the least is more than the most/], ['same-screen co-op 1', /one player on one device plays alone/], ['parallel versus 2', /parallel is always a race/], ['hot-seat versus 2', /no hot seat/], ['split-screen co-op 2, split-screen co-op 3', /named twice[\s\S]*split-screen co-op 2-3/],
+    ['split-screen co-op 2-6', /6 players[\s\S]*split into four at most/], ['shared-world co-op 2-8', /8 players[\s\S]*4 seats at most/], ['same-screen co-op 6-8', /begins with 6 players at least[\s\S]*four controllers[\s\S]*same-screen co-op 2-8/], ['same-screen versus 4-2', /the least is more than the most/], ['same-screen co-op 1', /one player on one device plays alone/], ['parallel versus 2', /parallel is always a race/], ['hot-seat versus 2', /no hot seat/], ['split-screen co-op 2, split-screen co-op 3', /named twice[\s\S]*split-screen co-op 2-3/],
   ];
   for (const [text, says] of bad) test(`explains "${text}"`, () => { assert.throws(() => game({ title: 'T', controls: 'walk', together: text, build: () => ({}), autopilot() {} } as any), (e: any) => { assert.match(`${e.message}`, says); assert.match(`${e.message}\n${e.fix ?? ''}`, /Fix|write|leave|name|begin/i); return true; }); });
   test('a way that the game does not have is refused by name', async () => { await assert.rejects(two({}, { way: 'split-screen race' }), /this game has no "split-screen race"[\s\S]*It names: 'split-screen co-op'/); await assert.rejects(two({}, { way: 'split-screen' }), /may be "split-screen co-op" or "split-screen versus"/); await assert.rejects(two({}, { way: 'split-screen co-op', count: 3 }), /with 3 players[\s\S]*it takes 2/); const p = await two({}, { way: 'split-screen versus 3' }); assert.equal(p.run.players.length, 3); });

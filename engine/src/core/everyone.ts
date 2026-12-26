@@ -25,10 +25,12 @@ export function everyone<T extends object>(o: Round<T>): T {
     },
     note: (...a) => { const all = each((p) => p.note(...a) as Asked); return { get done() { return all.every((q) => q.done); } }; },
   };
+  /** A thing of which each has one, and what one changes on it is changed on all: `g.cam.lampObject.flicker = 1`. */
+  const things: Record<string, () => object> = { lampObject: () => { const all = each((p) => p.lampObject as object); return new Proxy(all[0]!, { get: (t, k) => { const v = Reflect.get(t, k); return typeof v === 'function' ? v.bind(t) : v; }, set: (_, k, v) => all.every((t) => Reflect.set(t, k, v)) }); } };
   const calls = new Map<PropertyKey, (...a: unknown[]) => unknown>();
   return new Proxy({} as T, {
     get(_, k) {
-      if (typeof k === 'string' && Object.hasOwn(own, k) && typeof first()[k] === 'function') return own[k]; const v = first()[k]; if (typeof v !== 'function') return v;
+      if (typeof k === 'string' && Object.hasOwn(own, k) && typeof first()[k] === 'function') return own[k]; if (typeof k === 'string' && Object.hasOwn(things, k)) return things[k]!(); const v = first()[k]; if (typeof v !== 'function') return v;
       let fn = calls.get(k); if (!fn) calls.set(k, (fn = (...a) => each((p) => p[k](...a))[0])); return fn;
     },
     set(_, k, v) { each((p) => { p[k] = v; }); return true; },

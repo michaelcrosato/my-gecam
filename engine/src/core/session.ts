@@ -343,8 +343,8 @@ export class Session {
   private get tooSlow(): boolean { return this.watched > 4 && this.pace > 1 / 42 && this.cpuMs < 12; }
   private watch(dt: number): void {
     if (document.hidden || dt >= 0.1 || this.round) return;
-    if (this.engine.panes.length > 1) { // two seconds below fifty pictures: from then on the panes take turns
-      if (this.phase !== 'play') return; this.late = dt > 1 / 50 ? this.late + dt : Math.max(0, this.late - dt * 1.5); if (this.late > 2 && this.engine.turns < 2) { this.engine.turns = 2; this.engine.slow = true; this.late = 0; } return;
+    if (this.engine.panes.length > 1) { // two seconds in which the card has not finished what it was given a fiftieth of a second ago, however many pictures the screen shows: from then on the panes take turns
+      if (this.phase !== 'play') return; const slow = dt > 1 / 50; this.late = this.drawing > (slow ? 0 : 1) || (slow && this.cpuMs > 14) ? this.late + dt : Math.max(0, this.late - dt * 1.5); if (this.late > 2 && this.engine.turns < 2) { this.engine.turns = 2; this.engine.slow = true; this.late = 0; } return;
     }
     if (this.engine.low || this.settings.value.detail === 'full') return;
     this.pace += (dt - this.pace) * 0.015;
