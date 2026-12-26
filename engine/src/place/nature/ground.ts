@@ -2,7 +2,7 @@ import type { Object3D } from 'three/webgpu';
 import type { Surface } from '../../contract.ts';
 import type { Claimed } from '../../world/claims.ts';
 import type { HeightSource } from './heights.ts';
-import { clamp, fbm2, mix, noise2, smooth } from './noise.ts';
+import { clamp, FbmNear, mix, noise2, NoiseNear, smooth } from './noise.ts';
 
 export type P2 = readonly [number, number];
 /** A line on the ground, sampled every half metre. */
@@ -42,112 +42,154 @@ export interface GroundOptions {
   beside?: { claims: () => readonly Claimed[]; owner: Object3D; half: number };
 }
 
-/** Walkable ground on a square grid, with what people and water did to it. */
+/** Walkable ground on a square grid, with what people and water did to it. It is worked out when somebody asks, and again only when somebody has built here and somebody asks once more. */
 export class Ground implements HeightSource {
   readonly x0: number; readonly z0: number; readonly cell: number; readonly nx: number; readonly nz: number;
   readonly block = 16;
-  min = Infinity; max = -Infinity;
-  readonly h: Float32Array;
-  /** Metres to the middle of the nearest trail (up to 8) and stream, and metres into a clearing's edge (positive inside). */
-  readonly toPath: Float32Array; readonly toStream: Float32Array; readonly open: Float32Array;
-  /** Water level where a stream runs, else -1e9. */
-  readonly water: Float32Array;
   readonly o: GroundOptions;
-  /** Stream lines with their falling water level, for the water mesh. */
-  readonly brooks: { points: P2[]; level: number[]; width: number }[] = [];
+  private stale = true;
+  private low0 = Infinity; private high0 = -Infinity;
+  private H: Float32Array; private toP: Float32Array; private toS: Float32Array; private op: Float32Array; private wa: Float32Array;
+  private lines: { points: P2[]; level: number[]; width: number }[] | null = null;
   private lo: Float32Array; private hi: Float32Array; private nb: number;
+  /** The land before anybody built here, for the next time somebody does. */
+  private wild: Float64Array | null = null;
+  /** For each neighbour: metres from the middle of every block of cells to his yard. */
+  private about = new Map<Claimed, Float32Array>();
+  /** Which corners lie beside a yard: whoever works out the heights knows it for nothing, asking a road once more costs as much as the heights did. */
+  private by: Uint8Array | null = null;
 
   constructor(o: GroundOptions) {
-    const natural = o.shape; this.o = o = o.beside ? { ...o, shape: (x, z, rough) => this.beside(x, z, natural(x, z, rough)) } : o;
-    const n = (o.cells ?? 512) + 1, at = o.at ?? [0, 0]; this.cell = o.size / (n - 1); this.h = new Float32Array(n * n);
+    this.o = o; const n = (o.cells ?? 512) + 1, at = o.at ?? [0, 0]; this.cell = o.size / (n - 1); this.H = new Float32Array(n * n);
     this.nx = this.nz = n; this.x0 = at[0] - o.size / 2; this.z0 = at[1] - o.size / 2;
-    this.toPath = new Float32Array(n * n).fill(8); this.toStream = new Float32Array(n * n).fill(8); this.open = new Float32Array(n * n).fill(-8); this.water = new Float32Array(n * n).fill(-1e9);
+    this.toP = new Float32Array(n * n); this.toS = new Float32Array(n * n); this.op = new Float32Array(n * n); this.wa = new Float32Array(n * n);
     this.nb = Math.ceil((n - 1) / this.block); this.lo = new Float32Array(this.nb * this.nb); this.hi = new Float32Array(this.nb * this.nb);
-    this.make();
   }
+  private fresh(): this { if (this.stale) this.make(); return this; }
+  get min(): number { return this.fresh().low0; }
+  get max(): number { return this.fresh().high0; }
+  get h(): Float32Array { return this.fresh().H; }
+  /** Metres to the middle of the nearest trail (up to 8) and stream, and metres into a clearing's edge (positive inside). */
+  get toPath(): Float32Array { return this.fresh().toP; }
+  get toStream(): Float32Array { return this.fresh().toS; }
+  get open(): Float32Array { return this.fresh().op; }
+  /** Water level where a stream runs, else -1e9. */
+  get water(): Float32Array { return this.fresh().wa; }
+  /** Stream lines with their falling water level, for the water mesh. They are known before the heights are: whoever wants no more need not wait for those. */
+  get brooks(): readonly { points: P2[]; level: number[]; width: number }[] { return (this.lines ??= (this.o.streams ?? []).map((s) => this.course(s))); }
   /** The land has been taken away. A game may still ask how high it was; what paths and brooks did to it nobody needs any more. */
-  fade(): void { const none = new Float32Array(this.nx + 2); Object.assign(this, { toPath: none, toStream: none, open: none, water: none }); }
-  /** Works out all heights, again when somebody has built here in the meantime. */
-  make(): void {
-    const { o, h, nx: n, cell: c } = this;
-    this.toPath.fill(8); this.toStream.fill(8); this.open.fill(-8); this.water.fill(-1e9); this.brooks.length = 0; this.min = Infinity; this.max = -Infinity;
-    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) h[j * n + i] = o.shape(this.x0 + i * c, this.z0 + j * c, true);
+  fade(): void { this.fresh(); this.toP = this.toS = this.op = this.wa = new Float32Array(this.nx + 2); this.settle(); }
+  /** Somebody has built here: whoever asks next finds the land laid out anew round him. */
+  spoil(): void { this.stale = true; this.lines = null; this.about.clear(); }
+  /** Nobody builds here any more, for now: what was kept for that goes. */
+  settle(): void { this.wild = null; this.about.clear(); }
+
+  /** Heights as the land would like them, with the neighbours seen to. */
+  private shape(x: number, z: number, rough: boolean): number { const y = this.o.shape(x, z, rough), b = this.o.beside; if (b) for (const c of b.claims()) if (c.owner !== b.owner && !this.far(c, x, z, c.country ? 90 : 15)) return this.yielding(x, z, y, b.claims()); return y; }
+  /** Works out all heights. */
+  private make(): void {
+    const { o, H: h, nx: n, cell: c, nb } = this, b = o.beside, others = b ? b.claims().filter((q) => q.owner !== b.owner) : []; this.stale = false; this.about.clear();
+    this.toP.fill(8); this.toS.fill(8); this.op.fill(-8); this.wa.fill(-1e9); this.low0 = Infinity; this.high0 = -Infinity;
+    if (!this.wild) { const w = (this.wild = new Float64Array(n * n)); for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) w[j * n + i] = o.shape(this.x0 + i * c, this.z0 + j * c, true); }
+    // Block by block, for most of them lie far from every yard and stay as they are.
+    const by = (this.by = others.length ? new Uint8Array(n * n) : null);
+    for (let v = 0; v < nb; v++) for (let a = 0; a < nb; a++) {
+      const i1 = a === nb - 1 ? n : a * 16 + 16, j1 = v === nb - 1 ? n : v * 16 + 16, near = others.filter((q) => !this.far(q, this.x0 + (a * 16 + 8) * c, this.z0 + (v * 16 + 8) * c, q.country ? 90 : 20));
+      for (let j = v * 16; j < j1; j++) for (let i = a * 16; i < i1; i++) { const k = j * n + i, x = this.x0 + i * c, z = this.z0 + j * c; if (!near.length) { h[k] = this.wild[k]; continue; } h[k] = this.yielding(x, z, this.wild[k], near); by![k] = +(this.toYard(x, z, 20) < 20); }
+    }
     for (const q of o.clearings ?? []) this.each(q.at, q.radius + 8, (k, d, x, z) => {
       const edge = q.radius * (1 + 0.16 * noise2(x * 0.35 + 3, z * 0.35)) - d;
-      this.open[k] = Math.max(this.open[k], edge);
-      h[k] = mix(h[k], o.shape(q.at[0] + (x - q.at[0]) * 0.55, q.at[1] + (z - q.at[1]) * 0.55, false), 0.75 * smooth(-3, 3, edge)); // people camp where it is level
+      this.op[k] = Math.max(this.op[k], edge);
+      h[k] = mix(h[k], this.shape(q.at[0] + (x - q.at[0]) * 0.55, q.at[1] + (z - q.at[1]) * 0.55, false), 0.75 * smooth(-3, 3, edge)); // people camp where it is level
     });
-    for (const s of o.streams ?? []) this.brook(s);
+    for (const s of this.brooks) this.brook(s);
     for (const t of o.trails ?? []) this.tread(t);
     for (let b = 0; b < this.nb; b++) for (let a = 0; a < this.nb; a++) {
       let lo = Infinity, hi = -Infinity;
       for (let j = b * 16; j <= Math.min(n - 1, b * 16 + 16); j++) for (let i = a * 16; i <= Math.min(n - 1, a * 16 + 16); i++) { const y = h[j * n + i]; if (y < lo) lo = y; if (y > hi) hi = y; }
-      this.lo[b * this.nb + a] = lo; this.hi[b * this.nb + a] = hi; this.min = Math.min(this.min, lo); this.max = Math.max(this.max, hi);
+      this.lo[b * this.nb + a] = lo; this.hi[b * this.nb + a] = hi; this.low0 = Math.min(this.low0, lo); this.high0 = Math.max(this.high0, hi);
     }
   }
+  /**
+   * Is a place surely farther than `r` metres from somebody's yard? Told from a coarse map of distances, for asking exactly means looking for the nearest piece of a road.
+   * Some metres to spare: a road knows its distance only near itself, and beyond that says "far".
+   */
+  private far(c: Claimed, x: number, z: number, r: number): boolean {
+    let m = this.about.get(c); const nb = this.nb, s = this.cell * 16;
+    if (!m) { this.about.set(c, (m = new Float32Array(nb * nb))); for (let j = 0; j < nb; j++) for (let i = 0; i < nb; i++) m[j * nb + i] = c.out(this.x0 + (i + 0.5) * s, this.z0 + (j + 0.5) * s); }
+    const i = Math.floor((x - this.x0) / s), j = Math.floor((z - this.z0) / s); return i >= 0 && j >= 0 && i < nb && j < nb && m[j * nb + i] > r + s * 0.71 + 4;
+  }
   /** Land beside a yard: level at its fence and just below its ground inside. Outside this land's own part it goes down under the meadow round the neighbour's house. */
-  private beside(x: number, z: number, y: number): number {
+  private yielding(x: number, z: number, y: number, claims: readonly Claimed[]): number {
     const b = this.o.beside!, at = this.o.at ?? [0, 0], past = Math.max(Math.abs(x - at[0]), Math.abs(z - at[1])) - b.half;
-    for (const c of b.claims()) {
+    for (const c of claims) {
       if (c.owner === b.owner) continue; const d = c.out(x, z); if (d > 90) continue;
       if (c.country) { const m = c.country(x, z) + 0.12, up = y > m + 0.6 ? y : m + 0.6 * Math.exp((y - m - 0.6) / 0.6); y = mix(mix(y, up, smooth(90, 60, d)), m - 1.4, smooth(0.5, 7, past) * smooth(72, 34, d)); y = mix(Math.min(m, c.y) - 1.4, y, smooth(8, 13, d + 2.5 * noise2(x / 6, z / 6))); } // the meadow reaches to the first trees
-      else { const h = c.level?.(x, z) ?? c.y, wide = c.verge ? Math.min(15, 1.5 + 3 * Math.abs(y - h)) : 15; y = d > 0 ? mix(h - 0.03, y, smooth(0.5, wide, d)) : c.verge ? h - 0.03 - 0.05 * smooth(0, 0.6, -d) : h - 0.03 - 0.42 * smooth(0, 1, -d); } // a yard runs out into the land slowly, a road has banks; a yard may have a street in it that lies lower than its lawns
+      else if (d < 15) { const h = c.level?.(x, z) ?? c.y, wide = c.verge ? Math.min(15, 1.5 + 3 * Math.abs(y - h)) : 15; y = d > 0 ? mix(h - 0.03, y, smooth(0.5, wide, d)) : c.verge ? h - 0.03 - 0.05 * smooth(0, 0.6, -d) : h - 0.03 - 0.42 * smooth(0, 1, -d); } // a yard runs out into the land slowly, a road has banks; a yard may have a street in it that lies lower than its lawns
     }
     return y;
   }
-  /** Metres to the nearest neighbour's yard, at most 99. Beside a road they count fourfold: its verge is as narrow as that. */
-  toYard(x: number, z: number): number { const b = this.o.beside; let d = 99; if (b) for (const c of b.claims()) if (c.owner !== b.owner) d = Math.min(d, c.out(x, z) * (c.verge ? 4 : 1)); return d; }
+  /** Metres to the nearest neighbour's yard, at most 99. Beside a road they count fourfold: its verge is as narrow as that. Whoever does not `care` beyond so many metres may hear 99 from there on. */
+  toYard(x: number, z: number, care = 99): number { const b = this.o.beside; let d = 99; if (b) for (const c of b.claims()) if (c.owner !== b.owner) { const k = c.verge ? 4 : 1; if (care < 99 && this.far(c, x, z, care / k)) continue; d = Math.min(d, c.out(x, z) * k); } return d; }
   /** Is this place under somebody else's yard or meadow? Nothing grows there. */
   covered(x: number, z: number, room = 0): boolean {
     const b = this.o.beside; if (!b) return false; const at = this.o.at ?? [0, 0], past = Math.max(Math.abs(x - at[0]), Math.abs(z - at[1])) - b.half;
-    return b.claims().some((c) => { if (c.owner === b.owner) return false; const d = c.out(x, z); return d < (c.country ? 10 : c.verge ? Math.min(2.5, room * 5) : 1.5) + room || (past > 3 && d < 50 && !!c.country); });
+    return b.claims().some((c) => { if (c.owner === b.owner || this.far(c, x, z, c.country ? 50 + room : 2.5 + room)) return false; const d = c.out(x, z); return d < (c.country ? 10 : c.verge ? Math.min(2.5, room * 5) : 1.5) + room || (past > 3 && d < 50 && !!c.country); });
   }
   /** Metres into this land from the line where a neighbour's yard or meadow ends, negative out there; 99 where nobody is near. */
-  seam(x: number, z: number): number {
+  seam(x: number, z: number, care = 99): number {
     const b = this.o.beside; if (!b) return 99; const at = this.o.at ?? [0, 0], past = Math.max(Math.abs(x - at[0]), Math.abs(z - at[1])) - b.half; let e = 99;
-    for (const c of b.claims()) { if (c.owner === b.owner) continue; const d = c.out(x, z); if (d < 72) e = Math.min(e, c.country ? Math.min(d - 10.5, 3.5 - past) : c.verge ? d * 3 - 2 : d - 2); }
+    for (const c of b.claims()) { if (c.owner === b.owner || this.far(c, x, z, c.country ? 72 : Math.min(72, c.verge ? (care + 2) / 3 : care + 2))) continue; const d = c.out(x, z); if (d < 72) e = Math.min(e, c.country ? Math.min(d - 10.5, 3.5 - past) : c.verge ? d * 3 - 2 : d - 2); }
     return e;
   }
   at(i: number, j: number): number { return this.h[j * this.nx + i]; }
-  low(a: number, b: number): number { return this.lo[b * this.nb + a]; }
-  high(a: number, b: number): number { return this.hi[b * this.nb + a]; }
+  low(a: number, b: number): number { return this.fresh().lo[b * this.nb + a]; }
+  high(a: number, b: number): number { return this.fresh().hi[b * this.nb + a]; }
   surface(x: number, z: number): Surface { return this.o.surface?.(x, z, this) ?? 'dirt'; }
 
   private each(p: P2, r: number, fn: (k: number, d: number, x: number, z: number) => void): void {
     const n = this.nx, c = this.cell, i0 = Math.max(0, Math.ceil((p[0] - r - this.x0) / c)), i1 = Math.min(n - 1, Math.floor((p[0] + r - this.x0) / c)), j0 = Math.max(0, Math.ceil((p[1] - r - this.z0) / c)), j1 = Math.min(n - 1, Math.floor((p[1] + r - this.z0) / c));
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const x = this.x0 + i * c, z = this.z0 + j * c, d = Math.hypot(x - p[0], z - p[1]); if (d <= r) fn(j * n + i, d, x, z); }
   }
-  /** Distance to a line for every cell near it, and which part of the line is nearest. */
+  /** Distance to a line for every cell near it, and which part of the line is nearest: the first of those that are equally near. */
   private near(pts: readonly P2[], reach: number, fn: (k: number, d: number, i: number) => void): void {
-    const best = new Map<number, number>(), which = new Map<number, number>();
-    pts.forEach((p, i) => this.each(p, reach, (k, d) => { if (d < (best.get(k) ?? 1e9)) { best.set(k, d); which.set(k, i); } }));
-    for (const [k, d] of best) fn(k, d, which.get(k)!);
+    const n = this.nx, c = this.cell, X = this.x0, Z = this.z0, west = (p: P2) => Math.max(0, Math.ceil((p[0] - reach - X) / c)), east = (p: P2) => Math.min(n - 1, Math.floor((p[0] + reach - X) / c)), north = (p: P2) => Math.max(0, Math.ceil((p[1] - reach - Z) / c)), south = (p: P2) => Math.min(n - 1, Math.floor((p[1] + reach - Z) / c));
+    let i0 = n, i1 = -1, j0 = n, j1 = -1; for (const p of pts) { i0 = Math.min(i0, west(p)); i1 = Math.max(i1, east(p)); j0 = Math.min(j0, north(p)); j1 = Math.max(j1, south(p)); } if (i1 < i0 || j1 < j0) return;
+    const w = i1 - i0 + 1, all = w * (j1 - j0 + 1), best = new Float64Array(all).fill(Infinity), which = new Int32Array(all), most = new Float64Array(all).fill(reach * reach * (1 + 1e-12));
+    // Every sixteenth point first, then those between: so most cells know early how near it gets, and the square of a distance is enough to pass on.
+    for (let by = 32; by > 1; by >>= 1) for (let q = by === 32 ? 0 : by >> 1; q < pts.length; q += by === 32 ? 16 : by) {
+      const p = pts[q], a0 = west(p), a1 = east(p), b1 = south(p);
+      for (let j = north(p); j <= b1; j++) { const dz = Z + j * c - p[1]; for (let i = a0, k = (j - j0) * w + a0 - i0; i <= a1; i++, k++) { const dx = X + i * c - p[0], d2 = dx * dx + dz * dz; if (d2 > most[k]) continue; const d = Math.hypot(dx, dz); if (d <= reach && (d < best[k] || (d === best[k] && q < which[k]))) { best[k] = d; which[k] = q; most[k] = d2 * (1 + 1e-12); } } }
+    }
+    for (let j = j0, k = 0; j <= j1; j++) for (let i = i0; i <= i1; i++, k++) if (best[k] < Infinity) fn(j * n + i, best[k], which[k]);
   }
   private tread(t: Trail): void {
     const y = t.points.map(([x, z]) => this.y(x, z)), n = this.nx; // the land as it is now: a path goes down to a ford, not over a dam
     for (let r = 0; r < 14; r++) for (let i = 1; i < y.length - 1; i++) y[i] = (y[i - 1] + y[i] * 2 + y[i + 1]) / 4;
     this.near(t.points, t.width * 0.5 + 2.4, (k, d, i) => {
-      this.toPath[k] = Math.min(this.toPath[k], Math.max(0, d - t.width * 0.5 + 0.5));
-      if (this.water[k] > -1e8) return; // a ford: the stream keeps its bed
+      this.toP[k] = Math.min(this.toP[k], Math.max(0, d - t.width * 0.5 + 0.5));
+      if (this.wa[k] > -1e8) return; // a ford: the stream keeps its bed
       const w = t.width * 0.5, x = this.x0 + (k % n) * this.cell, z = this.z0 + Math.floor(k / n) * this.cell;
       const keep = smooth(w * 0.55, w + 1.5, d), dip = 0.085 * smooth(w + 0.25, w * 0.3, d) - 0.03 * Math.exp(-(((d - w - 0.35) / 0.3) ** 2)); // worn in, with a small ridge at the side
-      this.h[k] = mix(y[i] + 0.035 * noise2(x * 1.3, z * 1.3) + 0.012 * noise2(x * 4.1, z * 4.1), this.h[k], keep) - dip;
+      this.H[k] = mix(y[i] + 0.035 * noise2(x * 1.3, z * 1.3) + 0.012 * noise2(x * 4.1, z * 4.1), this.H[k], keep) - dip;
     });
   }
-  private brook(s: Trail): void {
-    const { shape } = this.o, pts = s.points, raw = pts.map(([x, z]) => shape(x, z, false)), down = raw[0] >= raw[raw.length - 1] ? pts : [...pts].reverse(), y = down === pts ? raw : [...raw].reverse(), w = s.width / 2;
+  private course(s: Trail): { points: P2[]; level: number[]; width: number } {
+    const pts = s.points, raw = pts.map(([x, z]) => this.shape(x, z, false)), down = raw[0] >= raw[raw.length - 1] ? pts : [...pts].reverse(), y = down === pts ? raw : [...raw].reverse();
     for (let r = 0; r < 10; r++) for (let i = 1; i < y.length - 1; i++) y[i] = (y[i - 1] + y[i] * 2 + y[i + 1]) / 4;
     const level: number[] = [];
     for (let i = 0, l = Infinity; i < y.length; i++) level.push((l = Math.min(l - 0.0015, y[i] - 0.42 - 0.25 * (0.5 + 0.5 * noise2(i * 0.03, 9)))));
-    this.brooks.push({ points: [...down], level, width: s.width });
-    const n = this.nx;
-    this.near(down, w + 15, (k, d, i) => {
+    return { points: [...down], level, width: s.width };
+  }
+  private brook({ points, level, width }: { points: P2[]; level: number[]; width: number }): void {
+    const n = this.nx, w = width / 2;
+    this.near(points, w + 15, (k, d, i) => {
       const x = this.x0 + (k % n) * this.cell, z = this.z0 + Math.floor(k / n) * this.cell, e = w * (1 + 0.35 * noise2(x * 0.4, z * 0.4)), bed = level[i] - 0.24 * (1 - (Math.min(d, e) / e) ** 2) - 0.02 + 0.07 * noise2(x * 1.7, z * 1.7);
-      this.toStream[k] = Math.min(this.toStream[k], Math.max(0, d - e));
-      if (d < e + 0.9) this.water[k] = Math.max(this.water[k], level[i]);
+      this.toS[k] = Math.min(this.toS[k], Math.max(0, d - e));
+      if (d < e + 0.9) this.wa[k] = Math.max(this.wa[k], level[i]);
       // A cut edge of a hand or two, then a shallow valley that fades into the land.
       const cut = 0.30 + 0.16 * noise2(x * 0.23 + 5, z * 0.23), bank = level[i] + 0.03 + cut * smooth(0, 0.55, d - e) + Math.max(0, d - e) * 0.13;
-      this.h[k] = d < e ? Math.min(this.h[k], bed) : mix(Math.min(bank + 0.25 * (this.h[k] - shape(x, z, false)), Math.max(this.h[k], bank)), this.h[k], smooth(e + 2, w + 14, d));
+      const h = this.H; h[k] = d < e ? Math.min(h[k], bed) : mix(Math.min(bank + 0.25 * (h[k] - this.shape(x, z, false)), Math.max(h[k], bank)), h[k], smooth(e + 2, w + 14, d));
     });
   }
 
@@ -166,47 +208,49 @@ export class Ground implements HeightSource {
    * normals from the full grid, uv = metres from the corner.
    */
   mesh(fine = 0.03, coarse = 0.3): { position: Float32Array; normal: Float32Array; uv: Float32Array; index: Uint32Array } {
-    const n = this.nx, t = n - 1, h = this.h, err = new Float32Array(n * n), half = this.o.inner, cx = this.x0 + (t * this.cell) / 2, cz = this.z0 + (t * this.cell) / 2;
-    const allowed = (k: number): number => { const x = Math.abs(this.x0 + (k % n) * this.cell - cx), z = Math.abs(this.z0 + Math.floor(k / n) * this.cell - cz), d = Math.max(x, z) - half; const wide = mix(fine, coarse, smooth(-2, 30, d)); return this.o.beside && this.toYard(this.x0 + (k % n) * this.cell, this.z0 + Math.floor(k / n) * this.cell) < 20 ? Math.min(wide, 0.025) : wide; }; // beside a yard the drawn land must not poke through it
-    const num = t * t * 2 - 2, parents = num - t * t, coord = (id0: number, out: Int32Array): void => {
-      let id = id0 + 2, ax = 0, ay = 0, bx = 0, by = 0, qx = 0, qy = 0;
-      if (id & 1) bx = by = qx = t; else ax = ay = qy = t;
-      while ((id >>= 1) > 1) { const mx = (ax + bx) >> 1, my = (ay + by) >> 1; if (id & 1) { bx = ax; by = ay; ax = qx; ay = qy; } else { ax = bx; ay = by; bx = qx; by = qy; } qx = mx; qy = my; }
-      out[0] = ax; out[1] = ay; out[2] = bx; out[3] = by; out[4] = qx; out[5] = qy;
-    }, c = new Int32Array(6);
-    for (let i = num - 1; i >= 0; i--) {
-      coord(i, c);
-      const [ax, ay, bx, by, qx, qy] = c, mx = (ax + bx) >> 1, my = (ay + by) >> 1, m = my * n + mx, e = Math.abs((h[ay * n + ax] + h[by * n + bx]) / 2 - h[m]) / allowed(m);
-      if (e > err[m]) err[m] = e;
-      if (i < parents) { const l = ((ay + qy) >> 1) * n + ((ax + qx) >> 1), r = ((by + qy) >> 1) * n + ((bx + qx) >> 1), w = Math.max(err[m], err[l], err[r]); err[m] = w; }
+    const n = this.nx, t = n - 1, h = this.h, s = this.cell, X = this.x0, Z = this.z0, err = new Float32Array(n * n), half = this.o.inner, cx = X + (t * s) / 2, cz = Z + (t * s) / 2, { by } = this;
+    const allowed = (i: number, j: number): number => { const x = X + i * s, z = Z + j * s, d = Math.max(Math.abs(x - cx), Math.abs(z - cz)) - half, wide = mix(fine, coarse, smooth(-2, 30, d)); return by && by[j * n + i] ? Math.min(wide, 0.025) : wide; }; // beside a yard the drawn land must not poke through it
+    // How far the ground is from the middle of every line that could be left whole, in shares of what is allowed there; never less than that of the lines inside the two triangles on it.
+    // From the smallest up: first the sides of all squares of a size, then the diagonal that each is cut along. It leads to the middle of the square of which this one is a quarter.
+    const miss = (i: number, j: number, a: number, b: number): number => Math.abs((h[a] + h[b]) / 2 - h[j * n + i]) / allowed(i, j);
+    for (let q = 2; q <= t; q *= 2) {
+      const r = q >> 1, e = q >> 2, side = (i: number, j: number, step: number): void => {
+        const m = j * n + i; let w = Math.fround(miss(i, j, m - r * step, m + r * step));
+        if (e) { if (j >= e) { if (i >= e && err[m - e * n - e] > w) w = err[m - e * n - e]; if (i + e <= t && err[m - e * n + e] > w) w = err[m - e * n + e]; } if (j + e <= t) { if (i >= e && err[m + e * n - e] > w) w = err[m + e * n - e]; if (i + e <= t && err[m + e * n + e] > w) w = err[m + e * n + e]; } }
+        err[m] = w;
+      };
+      for (let j = 0; j <= t; j += q) for (let i = r; i < t; i += q) { side(i, j, 1); side(j, i, n); }
+      for (let j = r; j < t; j += q) for (let i = r; i < t; i += q) {
+        const m = j * n + i, across = (((i - r) / q) & 1) === (((j - r) / q) & 1) ? r * n + r : r * n - r;
+        err[m] = Math.max(Math.fround(miss(i, j, m - across, m + across)), err[m - r], err[m + r], err[m - r * n], err[m + r * n]);
+      }
     }
-    const ids = new Uint32Array(n * n), pos: number[] = [], nrm: number[] = [], uv: number[] = [], idx: number[] = [];
-    let count = 0;
-    const s = this.cell, vert = (x: number, y: number): number => {
-      const k = y * n + x;
-      if (ids[k]) return ids[k] - 1;
-      const l = h[k - (x > 0 ? 1 : 0)], r = h[k + (x < t ? 1 : 0)], u = h[k - (y > 0 ? n : 0)], d = h[k + (y < t ? n : 0)], a = (l - r) / (2 * s), b = (u - d) / (2 * s), q = Math.hypot(a, 1, b);
-      pos.push(this.x0 + x * s, h[k], this.z0 + y * s); nrm.push(a / q, 1 / q, b / q); uv.push(x * s, y * s);
-      return (ids[k] = ++count) - 1;
-    }, cut = (ax: number, ay: number, bx: number, by: number, qx: number, qy: number): void => {
+    const ids = new Uint32Array(n * n), at = new Uint32Array(n * n); let count = 0, idx = new Uint32Array(1 << 17), m = 0;
+    const vert = (x: number, y: number): number => { const k = y * n + x; if (!ids[k]) { at[count] = k; ids[k] = ++count; } return ids[k] - 1; }, cut = (ax: number, ay: number, bx: number, by: number, qx: number, qy: number): void => {
       const mx = (ax + bx) >> 1, my = (ay + by) >> 1;
-      if (Math.abs(ax - qx) + Math.abs(ay - qy) > 1 && err[my * n + mx] > 1) { cut(qx, qy, ax, ay, mx, my); cut(bx, by, qx, qy, mx, my); } else idx.push(vert(ax, ay), vert(bx, by), vert(qx, qy));
+      if (Math.abs(ax - qx) + Math.abs(ay - qy) > 1 && err[my * n + mx] > 1) { cut(qx, qy, ax, ay, mx, my); cut(bx, by, qx, qy, mx, my); return; }
+      if (m + 3 > idx.length) { const more = new Uint32Array(idx.length * 2); more.set(idx); idx = more; }
+      // Seen from above every triangle must turn the same way.
+      const a = vert(ax, ay), b = vert(bx, by), q = vert(qx, qy), turn = (by - ay) * (qx - ax) - (bx - ax) * (qy - ay) < 0; idx[m++] = a; idx[m++] = turn ? q : b; idx[m++] = turn ? b : q;
     };
     cut(0, 0, t, t, t, 0); cut(t, t, 0, 0, 0, t);
-    // Seen from above every triangle must turn the same way.
-    for (let i = 0; i < idx.length; i += 3) { const a = idx[i] * 3, b = idx[i + 1] * 3, q = idx[i + 2] * 3, y = (pos[b + 2] - pos[a + 2]) * (pos[q] - pos[a]) - (pos[b] - pos[a]) * (pos[q + 2] - pos[a + 2]); if (y < 0) { const w = idx[i + 1]; idx[i + 1] = idx[i + 2]; idx[i + 2] = w; } }
-    return { position: Float32Array.from(pos), normal: Float32Array.from(nrm), uv: Float32Array.from(uv), index: Uint32Array.from(idx) };
+    const position = new Float32Array(count * 3), normal = new Float32Array(count * 3), uv = new Float32Array(count * 2);
+    for (let i = 0; i < count; i++) {
+      const k = at[i], x = k % n, y = (k - x) / n, l = h[k - (x > 0 ? 1 : 0)], r = h[k + (x < t ? 1 : 0)], u = h[k - (y > 0 ? n : 0)], d = h[k + (y < t ? n : 0)], a = (l - r) / (2 * s), b = (u - d) / (2 * s), q = Math.hypot(a, 1, b);
+      position[i * 3] = X + x * s; position[i * 3 + 1] = h[k]; position[i * 3 + 2] = Z + y * s; normal[i * 3] = a / q; normal[i * 3 + 1] = 1 / q; normal[i * 3 + 2] = b / q; uv[i * 2] = x * s; uv[i * 2 + 1] = y * s;
+    }
+    return { position, normal, uv, index: idx.slice(0, m) };
   }
 }
 
 /** Rolling forest ground: ridges and hollows, mounds where old trees fell, small bumps; it climbs outside the playable part so no edge shows. */
 export function woodland(seed: number, hills: number, inner: number, rim = 1): GroundOptions['shape'] {
-  const s = seed * 13.37;
+  const s = seed * 13.37, wide = new FbmNear(2, 0.4), [mid, low, edge, mound, bump] = Array.from({ length: 5 }, () => new NoiseNear());
   return (x, z, rough) => {
-    let y = hills * (4.2 * fbm2(x / 78 + s, z / 78 - s, 2, 0.4) + 1.3 * noise2(x / 23 - s, z / 23 + s)) + 0.34 * noise2(x / 8.5 + s, z / 8.5);
+    let y = hills * (4.2 * wide.at(x / 78 + s, z / 78 - s) + 1.3 * mid.at(x / 23 - s, z / 23 + s)) + 0.34 * low.at(x / 8.5 + s, z / 8.5);
     const out = Math.max(Math.abs(x), Math.abs(z)) - inner;
-    if (out > 0) y += rim * (3 + 7 * hills) * smooth(0, 62, out) * (0.75 + 0.5 * noise2(x / 40, z / 40 + s));
-    if (rough) { const m = noise2(x / 2.6 + s, z / 2.6 - s); y += 0.12 * m * Math.abs(m) + 0.045 * noise2(x / 1.15, z / 1.15 + s); }
+    if (out > 0) y += rim * (3 + 7 * hills) * smooth(0, 62, out) * (0.75 + 0.5 * edge.at(x / 40, z / 40 + s));
+    if (rough) { const m = mound.at(x / 2.6 + s, z / 2.6 - s); y += 0.12 * m * Math.abs(m) + 0.045 * bump.at(x / 1.15, z / 1.15 + s); }
     return y;
   };
 }

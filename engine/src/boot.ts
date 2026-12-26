@@ -1,13 +1,21 @@
 import type { GameSpec } from './contract.ts';
+import { aside } from './core/aside.ts';
 import type { AssetSource, LibraryItem } from './core/assets.ts';
+import { learn, learned } from './core/known.ts';
+import { pageScreen } from './core/loading.ts';
+import { CardGone, report } from './core/report.ts';
 import { type Scene, Session } from './core/session.ts';
 import { show, tongue } from './core/tongue.ts';
 import { waysOf } from './core/together.ts';
 import { playRound } from './hub/play.ts';
 import type { HubClient, RoundInfo } from './hub/round.ts';
 import { NoWebGpu } from './render/device.ts';
+import { styleFor } from './ui/style.ts';
+import { TriMesh } from './world/trimesh.ts';
 
-declare const gcPack: undefined | { names: string[]; bytes(n: string, keep?: boolean): Promise<Uint8Array<ArrayBuffer>>; ready?(): void };
+/** What the packer has written into the page (tools/lib/pack.mjs), with the screen it shows until `ready` (core/loading.ts). */
+declare const gcPack: undefined | { names: string[]; bytes(n: string, keep?: boolean): Promise<Uint8Array<ArrayBuffer>>; ready?(): void; inflate?(b: Uint8Array<ArrayBuffer>): Promise<Uint8Array<ArrayBuffer>> };
+const far = aside('files', () => ({ inflate: async (b: Uint8Array<ArrayBuffer>): Promise<Uint8Array<ArrayBuffer>> => new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer()) }));
 
 /** The page behind every game: finds its assets, opens the session, and hands the tools a way in. */
 export async function boot(spec: GameSpec<any>): Promise<void> {
@@ -18,16 +26,16 @@ export async function boot(spec: GameSpec<any>): Promise<void> {
   stage.append(canvas); document.body.append(stage);
   if (!document.title || tongue.lang !== tongue.own) document.title = show('title', spec.title);
   // Opened by 52in1 for a round: the page's head has asked for its welcome already, whatever is still loading (tools/lib/head.mjs).
-  const hub = (globalThis as any).AIHub as HubClient | undefined, round = !tools && hub?.active ? ((globalThis as any).gcRound as Promise<RoundInfo | null> | undefined) : undefined;
+  const hub = (globalThis as any).AIHub as HubClient | undefined, round = !tools && hub?.active ? ((globalThis as any).gcRound as Promise<RoundInfo | null> | undefined) : undefined; let session: Session | null = null;
   try {
-    const session = await Session.open(spec, await source(tools), canvas, { quality: tools?.quality, window: tools && { aspect: innerWidth / innerHeight, open: !!tools.whole, high: innerHeight * devicePixelRatio } });
+    session = await Session.open(spec, await source(tools), canvas, { quality: tools?.quality, window: tools && { aspect: innerWidth / innerHeight, open: !!tools.whole, high: innerHeight * devicePixelRatio } });
     if (tools) { hook(session); return; }
     (globalThis as any).__gecamSession = session; // for tests and the curious
-    void session.engine.device.lost.then((why) => { if (why.reason === 'destroyed') return; if (!session.round) { location.reload(); return; } session.stop(); const e = new Error('The graphics card is gone.'); session.round.broke(e); session.screens?.broken?.(e); }); // sleep, a driver update, a phone that needed the memory: begin again instead of playing on in the dark
-    const { GameScreens } = await import('./ui/screens.ts'), screens = new GameScreens(session, stage, canvas);
-    session.screens = screens;
-    await session.load((s) => session.screens!.loading(s));
-    const info = await round; if (info) { await playRound(session, hub!, info, () => gcPack?.ready?.()); return; }
+    const s = session, { GameScreens } = await import('./ui/screens.ts'), screens = new GameScreens(s, stage, canvas); s.screens = screens;
+    // Sleep, a driver update, a phone that needed the memory: said instead of played on in the dark.
+    void s.engine.device.lost.then((why) => { if (why.reason === 'destroyed') return; const e = new CardGone(why.message || 'device lost'); if (s.round) { s.stop(); s.round.broke(e); } screens.broken(e); });
+    await s.load((share, of) => void screens.loading(share, 'things', of));
+    const info = await round; if (info) { await s.everybody(); await playRound(s, hub!, info, () => gcPack?.ready?.()); return; }
     await session.begin(true);
     gcPack?.ready?.();
     session.loop();
@@ -36,10 +44,7 @@ export async function boot(spec: GameSpec<any>): Promise<void> {
     a.clips = screens.reel.names; a.play = (name) => screens.play(name); for (const q of asked) await a.play(q.name).then(q.done, q.failed);
   } catch (e) {
     if (round) hub!.fail(String((e as Error)?.message ?? e).split('\n')[0]!.slice(0, 300)); // the others need not wait for this one
-    if (e instanceof NoWebGpu) {
-      document.body.innerHTML = `<main style="position:fixed;inset:0;display:grid;place-content:center;gap:1em;padding:8vw;background:#000;color:#ddd;font:600 clamp(18px,3vmin,40px)/1.4 system-ui;text-align:center" dir="${tongue.dir}"><p></p><p style="font-weight:400;opacity:.75"></p></main>`;
-      const [why, how] = document.querySelectorAll('main p'); why!.textContent = show('engine', e.message); how!.textContent = show('engine', 'Please open this game in a current version of Chrome, on a computer with a graphics card or a recent phone.'); return;
-    }
+    const screen = pageScreen(); screen?.fail((e instanceof NoWebGpu ? screen.text[isSecureContext ? 'noGpu' : 'insecure'] : screen.text['failed'])!, report(session, e), !round); if (screen && e instanceof NoWebGpu) return;
     throw e;
   }
 }
@@ -54,8 +59,10 @@ async function source(tools?: { library: string; preload: string[] }): Promise<A
   // Freed once read, unless several things share the file.
   const users = new Map<string, number>(); for (const it of Object.values(items)) for (const f of Object.values(it.files)) users.set(f, (users.get(f) ?? 0) + 1);
   const left = gcPack.names.includes('left.json') ? (JSON.parse(new TextDecoder().decode(await gcPack.bytes('left.json'))) as string[]) : [];
+  if (gcPack.names.includes('known.json')) learn(JSON.parse(new TextDecoder().decode(await gcPack.bytes('known.json'))) as Record<string, string>);
   const made = gcPack.names.includes('made.json') ? (JSON.parse(new TextDecoder().decode(await gcPack.bytes('made.json'))) as AssetSource['made']) : undefined;
   const scenes = gcPack.names.includes('scenes.json') ? (JSON.parse(new TextDecoder().decode(await gcPack.bytes('scenes.json'))) as AssetSource['scenes']) : undefined;
+  gcPack.inflate = (b) => far('inflate', b.byteLength / 16, () => { const own = b.slice(); return [[own], [own.buffer]]; }).result; // models and lists lie deflated in the file
   return { items, left, made, scenes, bytes: (p) => ((users.get(p) ?? 0) > 1 ? gcPack.bytes('lib/' + p, true) : gcPack.bytes('lib/' + p)) };
 }
 
@@ -84,6 +91,12 @@ function hook(s: Session): void {
     /** The ways to play together in which more people and things are in the world than alone, and one of them for the next runs. */
     ways: () => waysOf(s.spec.together).filter((w) => w.how !== null).map((w) => w.key),
     sit: (way: string | null) => s.sit(way),
+    /** What long searches have found (core/known.ts): goes into the finished page. */
+    known: () => learned(),
+    /** After the first world has been built: what of each thing it needed at once. */
+    first: () => { const r = s.engine.renderer as any; return s.assets.seen((t) => r.backend.get(t).texture !== undefined && r._textures.get(t).isDefaultTexture === false, TriMesh.has); },
+    /** For the loading screen of the finished page: the game's name, how long each stage of the last start took, and the style that dresses it. */
+    start: () => ({ title: s.spec.title, took: s.took, style: s.spec.style ?? styleFor(s.spec) }),
     // No seed arrives as null from outside: it must mean the same run in every tool.
     begin: (demo: boolean, seed?: number | null, title = false, scene: Scene | null = null) => { tail = 60; s.asPlayer = !title; s.saved.clear(); s.scene = scene; return s.begin(demo, seed ?? undefined); },
     /** From one of the checkpoints a run came by, as `status` named them with that run's seed. The run that starts there has a list of its own. */

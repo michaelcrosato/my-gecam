@@ -1,0 +1,421 @@
+/**
+ * The trees in which rays, feet and shots look for what they hit: binned-SAH BVH2 (Wald 2007) and its form for the graphics card.
+ * All of it stands inside one function that uses nothing from outside, because its text is also what the helpers beside the page's
+ * thread are made of (core/aside.ts). Plain typed arrays, so it runs anywhere.
+ */
+
+export interface Bvh2 {
+  /** 8 words per node: min.xyz, first | max.xyz, count. count 0 = inner node with children at first and first + 1. */
+  f32: Float32Array;
+  u32: Uint32Array;
+  nodeCount: number;
+  /** Primitive index for every leaf slot. */
+  order: Uint32Array;
+  /** Longest root-to-leaf path, in nodes. */
+  depth: number;
+}
+export interface BuildOptions {
+  /** Leaves never hold more than this. */
+  maxLeaf?: number;
+  /** Reuse the arrays of an earlier result (must be large enough). */
+  reuse?: Bvh2;
+}
+export interface GpuBvh2 { nodes: Uint32Array; nodeCount: number; order: Uint32Array; root: number; depth: number }
+
+/** One list of corners as it lies in memory: whole numbers may stand for -1..1. */
+export interface Corners { array: ArrayLike<number>; stride: number; at: number; /** What to divide by, 0 for numbers that are what they are. */ scale: number }
+/** A shape as three.js keeps it, without three.js. `groups`: first corner, how many, slot of the material. */
+export interface Raw { position: Corners; normal: Corners | null; uv: Corners | null; index: ArrayLike<number> | null; groups: readonly (readonly [number, number, number])[]; from: number; to: number }
+/** Triangles for the builders: nothing shared, one material slot per triangle. */
+export interface RayTriangles {
+  /** 9 floats per triangle. */
+  pos: Float32Array;
+  nrm: Float32Array;
+  /** 6 floats per triangle. */
+  uv: Float32Array;
+  /** Index into the mesh's own list of materials. */
+  slot: Uint16Array;
+}
+export interface BuiltMesh {
+  /** Node links count from `at`, those to triangles from `first`: both 0 until a ray world has found it a place. `world`: which one that was, by its number. */
+  nodes: Uint32Array; nodeCount: number; at: number; first: number; world?: number;
+  /** 12 words per triangle: v0 + flags, e1 + uv bits, e2 + uv bits. Leaf order. */
+  tris: Float32Array;
+  /** 6 words per triangle: for each corner an octahedral normal (2 x snorm16) and uv (2 x float16). Leaf order. */
+  attrs: Uint32Array;
+  triCount: number; root: number; depth: number;
+  /** min.xyz, max.xyz */
+  bounds: Float32Array;
+}
+/** What bodies walk on and shots hit: triangles with their search tree, and nothing for the eye. */
+export interface Body { pos: Float32Array; slot: Uint16Array; f32: Float32Array; order: Uint32Array; nodeCount: number; depth: number }
+
+export const TriFlag = { Alpha: 0x80000000, NoShadow: 0x40000000 } as const;
+
+export function treeCore() {
+  const BINS = 16, SMALL = 6, ALPHA = 0x80000000;
+
+  /** Bounds of each triangle, 6 floats: min.xyz, max.xyz. `pos` holds 9 floats per triangle. */
+  function triangleBoxes(pos: Float32Array, triCount = pos.length / 9): Float32Array {
+    const out = new Float32Array(triCount * 6);
+    for (let t = 0, p = 0, o = 0; t < triCount; t++, p += 9, o += 6) {
+      for (let k = 0; k < 3; k++) {
+        const a = pos[p + k], b = pos[p + 3 + k], c = pos[p + 6 + k];
+        const lo = a < b ? a : b, hi = a < b ? b : a;
+        out[o + k] = c < lo ? c : lo;
+        out[o + 3 + k] = c > hi ? c : hi;
+      }
+    }
+    return out;
+  }
+
+  // Working memory, reused between builds so per-frame top-level builds allocate nothing.
+  const bin = new Float64Array(3 * BINS * 8), area = new Float64Array(BINS), stack = new Int32Array(256), cent = new Float64Array(256 * 6), tmp = new Int32Array(SMALL), right = new Float64Array(SMALL + 1);
+
+  function buildBvh2(box: Float32Array, n: number, opts: BuildOptions = {}): Bvh2 {
+    const maxLeaf = opts.maxLeaf ?? 1;
+    const cap = Math.max(1, 2 * n);
+    let f: Float32Array, u: Uint32Array, order: Uint32Array;
+    if (opts.reuse && opts.reuse.f32.length >= cap * 8) {
+      f = opts.reuse.f32; u = opts.reuse.u32; order = opts.reuse.order;
+    } else {
+      const buf = new ArrayBuffer(cap * 32);
+      f = new Float32Array(buf); u = new Uint32Array(buf); order = new Uint32Array(n);
+    }
+    for (let i = 0; i < n; i++) order[i] = i;
+
+    // Root bounds and centroid bounds. Centroids are kept doubled (min + max) to save a multiply.
+    let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
+    let cx0 = Infinity, cy0 = Infinity, cz0 = Infinity, cx1 = -Infinity, cy1 = -Infinity, cz1 = -Infinity;
+    for (let i = 0, p = 0; i < n; i++, p += 6) {
+      const lx = box[p], ly = box[p + 1], lz = box[p + 2], hx = box[p + 3], hy = box[p + 4], hz = box[p + 5];
+      if (lx < x0) x0 = lx; if (ly < y0) y0 = ly; if (lz < z0) z0 = lz;
+      if (hx > x1) x1 = hx; if (hy > y1) y1 = hy; if (hz > z1) z1 = hz;
+      const cx = lx + hx, cy = ly + hy, cz = lz + hz;
+      if (cx < cx0) cx0 = cx; if (cy < cy0) cy0 = cy; if (cz < cz0) cz0 = cz;
+      if (cx > cx1) cx1 = cx; if (cy > cy1) cy1 = cy; if (cz > cz1) cz1 = cz;
+    }
+    if (n === 0) { x0 = y0 = z0 = x1 = y1 = z1 = 0; }
+    f[0] = x0; f[1] = y0; f[2] = z0; f[4] = x1; f[5] = y1; f[6] = z1; u[3] = 0; u[7] = n;
+    let nodeCount = 1, depth = 1;
+    // Stack entry: node, depth. Centroid bounds live in `cent` at the same slot.
+    let sp = 0;
+    if (n > 1) {
+      stack[0] = 0; stack[1] = 1; sp = 1;
+      cent[0] = cx0; cent[1] = cy0; cent[2] = cz0; cent[3] = cx1; cent[4] = cy1; cent[5] = cz1;
+    }
+
+    while (sp > 0) {
+      sp--;
+      const node = stack[sp * 2], d = stack[sp * 2 + 1], o = node * 8;
+      const first = u[o + 3], count = u[o + 7];
+      if (d > depth) depth = d;
+      if (count <= 1) continue;
+      const ex = f[o + 4] - f[o], ey = f[o + 5] - f[o + 1], ez = f[o + 6] - f[o + 2];
+      const nodeArea = ex * ey + ey * ez + ez * ex;
+
+      let axis = -1, split = 0, best = Infinity, nl = 0;
+      const L = nodeCount * 8, R = L + 8;
+
+      if (count <= SMALL) {
+        // Few primitives: sort on each axis and test every split exactly. Cheaper and better than binning.
+        let bestAxis = 0;
+        for (let a = 0; a < 3; a++) {
+          for (let i = 0; i < count; i++) {
+            const p = order[first + i], c = box[p * 6 + a] + box[p * 6 + 3 + a];
+            let j = i - 1;
+            while (j >= 0 && box[tmp[j] * 6 + a] + box[tmp[j] * 6 + 3 + a] > c) { tmp[j + 1] = tmp[j]; j--; }
+            tmp[j + 1] = p;
+          }
+          let ax = Infinity, ay = Infinity, az = Infinity, bx = -Infinity, by = -Infinity, bz = -Infinity;
+          for (let i = count - 1; i > 0; i--) {
+            const p = tmp[i] * 6;
+            if (box[p] < ax) ax = box[p]; if (box[p + 1] < ay) ay = box[p + 1]; if (box[p + 2] < az) az = box[p + 2];
+            if (box[p + 3] > bx) bx = box[p + 3]; if (box[p + 4] > by) by = box[p + 4]; if (box[p + 5] > bz) bz = box[p + 5];
+            const dx = bx - ax, dy = by - ay, dz = bz - az;
+            right[i] = (dx * dy + dy * dz + dz * dx) * (count - i);
+          }
+          ax = ay = az = Infinity; bx = by = bz = -Infinity;
+          for (let i = 0; i < count - 1; i++) {
+            const p = tmp[i] * 6;
+            if (box[p] < ax) ax = box[p]; if (box[p + 1] < ay) ay = box[p + 1]; if (box[p + 2] < az) az = box[p + 2];
+            if (box[p + 3] > bx) bx = box[p + 3]; if (box[p + 4] > by) by = box[p + 4]; if (box[p + 5] > bz) bz = box[p + 5];
+            const dx = bx - ax, dy = by - ay, dz = bz - az;
+            const c = (dx * dy + dy * dz + dz * dx) * (i + 1) + right[i + 1];
+            if (c < best) { best = c; bestAxis = a; nl = i + 1; }
+          }
+        }
+        if (count <= maxLeaf && nodeArea * count <= nodeArea * 1.2 + best) continue;
+        if (nl === 0) nl = count >> 1;
+        // Sort for real on the winning axis, then bound both halves.
+        for (let i = 1; i < count; i++) {
+          const p = order[first + i], c = box[p * 6 + bestAxis] + box[p * 6 + 3 + bestAxis];
+          let j = i - 1;
+          while (j >= 0 && box[order[first + j] * 6 + bestAxis] + box[order[first + j] * 6 + 3 + bestAxis] > c) { order[first + j + 1] = order[first + j]; j--; }
+          order[first + j + 1] = p;
+        }
+        for (let s = 0; s < 2; s++) {
+          let ax = Infinity, ay = Infinity, az = Infinity, bx = -Infinity, by = -Infinity, bz = -Infinity;
+          const e = s === 0 ? first + nl : first + count;
+          for (let i = s === 0 ? first : first + nl; i < e; i++) {
+            const p = order[i] * 6;
+            if (box[p] < ax) ax = box[p]; if (box[p + 1] < ay) ay = box[p + 1]; if (box[p + 2] < az) az = box[p + 2];
+            if (box[p + 3] > bx) bx = box[p + 3]; if (box[p + 4] > by) by = box[p + 4]; if (box[p + 5] > bz) bz = box[p + 5];
+          }
+          const q = s === 0 ? L : R;
+          f[q] = ax; f[q + 1] = ay; f[q + 2] = az; f[q + 4] = bx; f[q + 5] = by; f[q + 6] = bz;
+        }
+      } else {
+        const c = sp * 6;
+        cx0 = cent[c]; cy0 = cent[c + 1]; cz0 = cent[c + 2];
+        const wx = cent[c + 3] - cx0, wy = cent[c + 4] - cy0, wz = cent[c + 5] - cz0;
+        const sx = wx > 0 ? (BINS * 0.99999) / wx : 0, sy = wy > 0 ? (BINS * 0.99999) / wy : 0, sz = wz > 0 ? (BINS * 0.99999) / wz : 0;
+        for (let i = 0; i < 3 * BINS * 8; i += 8) {
+          bin[i] = bin[i + 1] = bin[i + 2] = Infinity; bin[i + 3] = bin[i + 4] = bin[i + 5] = -Infinity; bin[i + 6] = 0;
+        }
+        const end = first + count;
+        for (let i = first; i < end; i++) {
+          const p = order[i] * 6;
+          const lx = box[p], ly = box[p + 1], lz = box[p + 2], hx = box[p + 3], hy = box[p + 4], hz = box[p + 5];
+          let b = (((lx + hx - cx0) * sx) | 0) * 8;
+          if (lx < bin[b]) bin[b] = lx; if (ly < bin[b + 1]) bin[b + 1] = ly; if (lz < bin[b + 2]) bin[b + 2] = lz;
+          if (hx > bin[b + 3]) bin[b + 3] = hx; if (hy > bin[b + 4]) bin[b + 4] = hy; if (hz > bin[b + 5]) bin[b + 5] = hz;
+          bin[b + 6]++;
+          b = ((((ly + hy - cy0) * sy) | 0) + BINS) * 8;
+          if (lx < bin[b]) bin[b] = lx; if (ly < bin[b + 1]) bin[b + 1] = ly; if (lz < bin[b + 2]) bin[b + 2] = lz;
+          if (hx > bin[b + 3]) bin[b + 3] = hx; if (hy > bin[b + 4]) bin[b + 4] = hy; if (hz > bin[b + 5]) bin[b + 5] = hz;
+          bin[b + 6]++;
+          b = ((((lz + hz - cz0) * sz) | 0) + 2 * BINS) * 8;
+          if (lx < bin[b]) bin[b] = lx; if (ly < bin[b + 1]) bin[b + 1] = ly; if (lz < bin[b + 2]) bin[b + 2] = lz;
+          if (hx > bin[b + 3]) bin[b + 3] = hx; if (hy > bin[b + 4]) bin[b + 4] = hy; if (hz > bin[b + 5]) bin[b + 5] = hz;
+          bin[b + 6]++;
+        }
+        for (let a = 0; a < 3; a++) {
+          if ((a === 0 ? wx : a === 1 ? wy : wz) <= 0) continue;
+          const b0 = a * BINS * 8;
+          let ax = Infinity, ay = Infinity, az = Infinity, bx = -Infinity, by = -Infinity, bz = -Infinity, m = 0;
+          for (let i = BINS - 1; i > 0; i--) {
+            const b = b0 + i * 8;
+            if (bin[b + 6] > 0) {
+              if (bin[b] < ax) ax = bin[b]; if (bin[b + 1] < ay) ay = bin[b + 1]; if (bin[b + 2] < az) az = bin[b + 2];
+              if (bin[b + 3] > bx) bx = bin[b + 3]; if (bin[b + 4] > by) by = bin[b + 4]; if (bin[b + 5] > bz) bz = bin[b + 5];
+              m += bin[b + 6];
+            }
+            const dx = bx - ax, dy = by - ay, dz = bz - az;
+            area[i] = m > 0 ? (dx * dy + dy * dz + dz * dx) * m : Infinity;
+          }
+          ax = ay = az = Infinity; bx = by = bz = -Infinity; m = 0;
+          for (let i = 0; i < BINS - 1; i++) {
+            const b = b0 + i * 8;
+            if (bin[b + 6] > 0) {
+              if (bin[b] < ax) ax = bin[b]; if (bin[b + 1] < ay) ay = bin[b + 1]; if (bin[b + 2] < az) az = bin[b + 2];
+              if (bin[b + 3] > bx) bx = bin[b + 3]; if (bin[b + 4] > by) by = bin[b + 4]; if (bin[b + 5] > bz) bz = bin[b + 5];
+              m += bin[b + 6];
+            }
+            if (m === 0) continue;
+            const dx = bx - ax, dy = by - ay, dz = bz - az;
+            const cost = (dx * dy + dy * dz + dz * dx) * m + area[i + 1];
+            if (cost < best) { best = cost; axis = a; split = i; nl = m; }
+          }
+        }
+        if (count <= maxLeaf && nodeArea * count <= nodeArea * 1.2 + best) continue;
+        if (axis < 0) {
+          // Every centroid is the same point: halve the list so depth stays logarithmic.
+          nl = count >> 1;
+          for (let s = 0; s < 2; s++) {
+            let ax = Infinity, ay = Infinity, az = Infinity, bx = -Infinity, by = -Infinity, bz = -Infinity;
+            const e = s === 0 ? first + nl : end;
+            for (let i = s === 0 ? first : first + nl; i < e; i++) {
+              const p = order[i] * 6;
+              if (box[p] < ax) ax = box[p]; if (box[p + 1] < ay) ay = box[p + 1]; if (box[p + 2] < az) az = box[p + 2];
+              if (box[p + 3] > bx) bx = box[p + 3]; if (box[p + 4] > by) by = box[p + 4]; if (box[p + 5] > bz) bz = box[p + 5];
+            }
+            const q = s === 0 ? L : R;
+            f[q] = ax; f[q + 1] = ay; f[q + 2] = az; f[q + 4] = bx; f[q + 5] = by; f[q + 6] = bz;
+          }
+        } else {
+          const c0 = axis === 0 ? cx0 : axis === 1 ? cy0 : cz0, sc = axis === 0 ? sx : axis === 1 ? sy : sz;
+          const b0 = axis * BINS * 8;
+          for (let s = 0; s < 2; s++) {
+            let ax = Infinity, ay = Infinity, az = Infinity, bx = -Infinity, by = -Infinity, bz = -Infinity;
+            for (let i = s === 0 ? 0 : split + 1, e = s === 0 ? split + 1 : BINS; i < e; i++) {
+              const b = b0 + i * 8;
+              if (bin[b + 6] === 0) continue;
+              if (bin[b] < ax) ax = bin[b]; if (bin[b + 1] < ay) ay = bin[b + 1]; if (bin[b + 2] < az) az = bin[b + 2];
+              if (bin[b + 3] > bx) bx = bin[b + 3]; if (bin[b + 4] > by) by = bin[b + 4]; if (bin[b + 5] > bz) bz = bin[b + 5];
+            }
+            const q = s === 0 ? L : R;
+            f[q] = ax; f[q + 1] = ay; f[q + 2] = az; f[q + 4] = bx; f[q + 5] = by; f[q + 6] = bz;
+          }
+          let i = first, j = end - 1;
+          while (i <= j) {
+            const p = order[i];
+            if ((((box[p * 6 + axis] + box[p * 6 + 3 + axis] - c0) * sc) | 0) <= split) i++;
+            else { order[i] = order[j]; order[j--] = p; }
+          }
+          nl = i - first;
+        }
+      }
+
+      u[o + 3] = nodeCount; u[o + 7] = 0;
+      u[L + 3] = first; u[L + 7] = nl;
+      u[R + 3] = first + nl; u[R + 7] = count - nl;
+      // Push the larger half first so the stack never grows past log2(n) + 1.
+      const li = nodeCount, ri = nodeCount + 1;
+      nodeCount += 2;
+      const big = nl * 2 >= count ? 0 : 1;
+      for (let s = 0; s < 2; s++) {
+        const left = (s === 0) === (big === 0);
+        const cn = left ? nl : count - nl;
+        if (cn <= 1) { if (d + 1 > depth) depth = d + 1; continue; }
+        stack[sp * 2] = left ? li : ri; stack[sp * 2 + 1] = d + 1;
+        if (cn > SMALL) {
+          const b = left ? first : first + nl, e = b + cn, c = sp * 6;
+          let ax = Infinity, ay = Infinity, az = Infinity, bx = -Infinity, by = -Infinity, bz = -Infinity;
+          for (let i = b; i < e; i++) {
+            const p = order[i] * 6;
+            const px = box[p] + box[p + 3], py = box[p + 1] + box[p + 4], pz = box[p + 2] + box[p + 5];
+            if (px < ax) ax = px; if (px > bx) bx = px;
+            if (py < ay) ay = py; if (py > by) by = py;
+            if (pz < az) az = pz; if (pz > bz) bz = pz;
+          }
+          cent[c] = ax; cent[c + 1] = ay; cent[c + 2] = az; cent[c + 3] = bx; cent[c + 4] = by; cent[c + 5] = bz;
+        }
+        sp++;
+      }
+    }
+    return { f32: f, u32: u, nodeCount, order, depth };
+  }
+
+  /**
+   * For the graphics card: 64 bytes per inner node, both child boxes in the parent (Aila and Laine 2009).
+   *   0: c0.lo.x c0.hi.x c0.lo.y c0.hi.y
+   *   1: c1.lo.x c1.hi.x c1.lo.y c1.hi.y
+   *   2: c0.lo.z c0.hi.z c1.lo.z c1.hi.z
+   *   3: link0 link1 - -       link: inner node index, or 0x80000000 | first << 4 | count
+   */
+  function encodeBvh2(b: Bvh2, maxLeaf = 4, primCost = 1, nodeCost = 1.2): GpuBvh2 {
+    const { f32: f, u32: u, nodeCount: n } = b;
+    const cost = new Float32Array(n), cnt = new Uint32Array(n), leaf = new Uint8Array(n);
+    for (let i = n - 1; i >= 0; i--) {
+      const o = i * 8;
+      const x = f[o + 4] - f[o], y = f[o + 5] - f[o + 1], z = f[o + 6] - f[o + 2], A = x * y + y * z + z * x;
+      if (u[o + 7]) { cnt[i] = u[o + 7]; cost[i] = A * cnt[i] * primCost; leaf[i] = 1; continue; }
+      const l = u[o + 3], r = l + 1;
+      cnt[i] = cnt[l] + cnt[r];
+      const inner = A * nodeCost + cost[l] + cost[r], asLeaf = cnt[i] <= maxLeaf ? A * cnt[i] * primCost : Infinity;
+      if (asLeaf <= inner) { leaf[i] = 1; cost[i] = asLeaf; } else cost[i] = inner;
+    }
+    const out = new Uint32Array(Math.max(1, n) * 16), of = new Float32Array(out.buffer);
+    const order = new Uint32Array(b.order.length);
+    let nodes = 0, prims = 0, depth = 0;
+    const emitLeaf = (i: number): number => {
+      const first = prims;
+      const st = [i];
+      while (st.length) {
+        const k = st.pop()!, o = k * 8;
+        if (u[o + 7]) for (let j = 0; j < u[o + 7]; j++) order[prims++] = b.order[u[o + 3] + j];
+        else st.push(u[o + 3] + 1, u[o + 3]);
+      }
+      return (0x80000000 | (first << 4) | (prims - first)) >>> 0;
+    };
+    const stack: number[] = [];
+    let root: number;
+    if (leaf[0]) root = emitLeaf(0);
+    else { root = 0; nodes = 1; stack.push(0, 0, 1); }
+    while (stack.length) {
+      const d = stack.pop()!, g = stack.pop()!, i = stack.pop()!;
+      if (d > depth) depth = d;
+      const l = u[i * 8 + 3];
+      for (let s = 0; s < 2; s++) {
+        const c = l + s, o = c * 8, q = g * 16 + s * 4;
+        of[q] = f[o]; of[q + 1] = f[o + 4]; of[q + 2] = f[o + 1]; of[q + 3] = f[o + 5];
+        of[g * 16 + 8 + s * 2] = f[o + 2]; of[g * 16 + 9 + s * 2] = f[o + 6];
+        if (leaf[c]) out[g * 16 + 12 + s] = emitLeaf(c);
+        else { out[g * 16 + 12 + s] = nodes; stack.push(c, nodes, d + 1); nodes++; }
+      }
+    }
+    return { nodes: out.subarray(0, Math.max(1, nodes) * 16), nodeCount: nodes, order, root, depth };
+  }
+
+  /** Corner i of a list, number k of it. */
+  const read = (c: Corners, i: number, k: number): number => { const v = c.array[i * c.stride + c.at + k]; return c.scale ? Math.max(v / c.scale, -1) : v; };
+  /** Which corners make up the triangles of a shape, and the slot of each: what is drawn, without those that have no area by their numbers. */
+  function listed(g: Raw, keep?: (a: number, b: number, c: number) => boolean): { list: Uint32Array; slot: Uint16Array } {
+    const I = g.index; let most = 0; for (const [from, count] of g.groups) most += Math.max(0, Math.min(g.to, from + count) - Math.max(g.from, from));
+    const list = new Uint32Array(most), slots = new Uint16Array(Math.ceil(most / 3)); let n = 0;
+    for (const [from, count, slot] of g.groups) for (let i = Math.max(g.from, from), e = Math.min(g.to, from + count); i + 3 <= e; i += 3) {
+      const a = I ? I[i] : i, b = I ? I[i + 1] : i + 1, c = I ? I[i + 2] : i + 2;
+      if (a === b || b === c || a === c || (keep && !keep(a, b, c))) continue;
+      list[n * 3] = a; list[n * 3 + 1] = b; list[n * 3 + 2] = c; slots[n++] = slot;
+    }
+    return { list: list.subarray(0, n * 3), slot: slots.slice(0, n) };
+  }
+  function places(g: Raw, list: Uint32Array): Float32Array { const pos = new Float32Array(list.length * 3), P = g.position; for (let i = 0, o = 0; i < list.length; i++, o += 3) { const v = list[i]; pos[o] = read(P, v, 0); pos[o + 1] = read(P, v, 1); pos[o + 2] = read(P, v, 2); } return pos; }
+
+  /** Flattens any shape, indexed or not, with or without normals and uv. */
+  function flatten(g: Raw, keep?: (a: number, b: number, c: number) => boolean): RayTriangles {
+    const { list, slot } = listed(g, keep), n = slot.length, pos = places(g, list), nrm = new Float32Array(n * 9), uv = new Float32Array(n * 6), { normal: N, uv: T } = g;
+    if (N) for (let i = 0, o = 0; i < list.length; i++, o += 3) { const v = list[i]; nrm[o] = read(N, v, 0); nrm[o + 1] = read(N, v, 1); nrm[o + 2] = read(N, v, 2); }
+    if (T) for (let i = 0, o = 0; i < list.length; i++, o += 2) { const v = list[i]; uv[o] = read(T, v, 0); uv[o + 1] = read(T, v, 1); }
+    if (!N) for (let t = 0; t < n; t++) {
+      const o = t * 9, ax = pos[o + 3] - pos[o], ay = pos[o + 4] - pos[o + 1], az = pos[o + 5] - pos[o + 2], bx = pos[o + 6] - pos[o], by = pos[o + 7] - pos[o + 1], bz = pos[o + 8] - pos[o + 2];
+      const x = ay * bz - az * by, y = az * bx - ax * bz, z = ax * by - ay * bx, l = Math.hypot(x, y, z) || 1;
+      for (let k = 0; k < 9; k += 3) { nrm[o + k] = x / l; nrm[o + k + 1] = y / l; nrm[o + k + 2] = z / l; }
+    }
+    return { pos, nrm, uv, slot };
+  }
+
+  const f32 = new Float32Array(1), u32 = new Uint32Array(f32.buffer);
+  function toHalf(v: number): number {
+    f32[0] = v; const x = u32[0], s = (x >>> 16) & 0x8000, e = ((x >>> 23) & 255) - 112, m = x & 0x7fffff;
+    if (e <= 0) return e < -10 ? s : s | (((m | 0x800000) >> (1 - e)) + 0x1000 >> 13);
+    return e >= 31 ? s | 0x7bff : Math.min(s | 0x7bff, (s | (e << 10) | (m >> 13)) + ((m >> 12) & 1));
+  }
+  function octNormal(x: number, y: number, z: number): number {
+    const s = Math.abs(x) + Math.abs(y) + Math.abs(z) || 1; let u = x / s, v = y / s;
+    if (z < 0) { const a = (1 - Math.abs(v)) * (u >= 0 ? 1 : -1); v = (1 - Math.abs(u)) * (v >= 0 ? 1 : -1); u = a; }
+    return ((Math.round(u * 32767) & 0xffff) | (Math.round(v * 32767) << 16)) >>> 0;
+  }
+
+  /** The buffers the graphics card traces: nodes, leaf-ordered triangles and shading attributes. `matFlags`, for each material: TriFlag bits, plus average opacity (0-255) in bits 16-23. */
+  function buildMesh({ pos, nrm, uv, slot: mat }: RayTriangles, matFlags: Uint32Array): BuiltMesh {
+    const n = pos.length / 9, bvh = buildBvh2(triangleBoxes(pos, n), n), enc = encodeBvh2(bvh), { order } = enc;
+    const tris = new Float32Array(n * 12), tu = new Uint32Array(tris.buffer), attrs = new Uint32Array(n * 6);
+    const q10 = (x: number) => { const f = x - Math.floor(x); return Math.round((x !== 0 && f === 0 ? 1 : f) * 1023); };
+    for (let i = 0; i < n; i++) {
+      const t = order[i], p = t * 9, o = i * 12, a = i * 6, w = t * 6;
+      for (let k = 0; k < 3; k++) { tris[o + k] = pos[p + k]; tris[o + 4 + k] = pos[p + 3 + k] - pos[p + k]; tris[o + 8 + k] = pos[p + 6 + k] - pos[p + k]; }
+      tu[o + 3] = matFlags[mat[t]] | mat[t];
+      if (matFlags[mat[t]] & ALPHA) {
+        tu[o + 7] = q10(uv[w]) | (q10(uv[w + 1]) << 10) | (q10(uv[w + 2]) << 20); tu[o + 11] = q10(uv[w + 3]) | (q10(uv[w + 4]) << 10) | (q10(uv[w + 5]) << 20);
+      }
+      for (let k = 0; k < 3; k++) { attrs[a + k * 2] = octNormal(nrm[p + k * 3], nrm[p + k * 3 + 1], nrm[p + k * 3 + 2]); attrs[a + k * 2 + 1] = toHalf(uv[w + k * 2]) | (toHalf(uv[w + k * 2 + 1]) << 16); }
+    }
+    const f = bvh.f32;
+    return { nodes: enc.nodes.slice(), nodeCount: enc.nodeCount, at: 0, first: 0, tris, attrs, triCount: n, root: enc.root, depth: enc.depth, bounds: new Float32Array([f[0], f[1], f[2], f[4], f[5], f[6]]) };
+  }
+
+  /** How far the triangles of a shape reach, as the first node of their tree has it. */
+  function reach(g: Raw): Float32Array {
+    const out = new Float32Array(8), I = g.index, P = g.position; let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
+    for (const [from, count] of g.groups) for (let i = Math.max(g.from, from), e = Math.min(g.to, from + count); i + 3 <= e; i += 3) {
+      const a = I ? I[i] : i, b = I ? I[i + 1] : i + 1, c = I ? I[i + 2] : i + 2; if (a === b || b === c || a === c) continue;
+      for (let k = 0; k < 3; k++) { const v = k === 0 ? a : k === 1 ? b : c, x = read(P, v, 0), y = read(P, v, 1), z = read(P, v, 2); if (x < x0) x0 = x; if (y < y0) y0 = y; if (z < z0) z0 = z; if (x > x1) x1 = x; if (y > y1) y1 = y; if (z > z1) z1 = z; }
+    }
+    if (x0 <= x1) { out[0] = x0; out[1] = y0; out[2] = z0; out[4] = x1; out[5] = y1; out[6] = z1; } return out;
+  }
+
+  /** For bodies: up to four triangles in a leaf. */
+  function bodyOf(pos: Float32Array, slot: Uint16Array): Body { const b = buildBvh2(triangleBoxes(pos), pos.length / 9, { maxLeaf: 4 }); return { pos, slot, f32: b.f32.slice(0, b.nodeCount * 8), order: b.order, nodeCount: b.nodeCount, depth: b.depth }; }
+
+  return {
+    triangleBoxes, buildBvh2, encodeBvh2, flatten, buildMesh, bodyOf, reach,
+    /** A shape straight to what rays need, and to what bodies need. */
+    rays: (g: Raw, matFlags: Uint32Array): BuiltMesh => buildMesh(flatten(g), matFlags),
+    body: (g: Raw): Body => { const { list, slot } = listed(g); return bodyOf(places(g, list), slot); },
+  };
+}
+
+/** The same for whoever is in a hurry and works it out on the spot. */
+export const trees = treeCore();

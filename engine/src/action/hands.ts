@@ -1,7 +1,7 @@
 import { Bone, BoxGeometry, BufferAttribute, BufferGeometry, CylinderGeometry, Group, Matrix4, Mesh, MeshStandardMaterial, Quaternion, Skeleton, SkinnedMesh, Vector3 } from 'three/webgpu';
 import { Assets } from '../core/assets.ts';
-import { glb } from '../props/load.ts';
-import { triangles } from '../render/sync.ts';
+import { glb, pictured } from '../props/load.ts';
+import { triangles } from '../light/bvh/shapes.ts';
 import { segmentTriangle, TriMesh } from '../world/trimesh.ts';
 
 /** One right arm as it is stored: fingers along -X, palm down, thumb towards +Z. The left one is its mirror image. */
@@ -16,7 +16,7 @@ Assets.loader('arm', async (item, get): Promise<ArmModel> => {
   for (let i = 0; i < I.count; i += 3) { const b = I.getX(i + 1); I.setX(i + 1, I.getX(i + 2)); I.setX(i + 2, b); }
   flip.setIndex(I);
   const mat = m.material as MeshStandardMaterial;
-  mat.userData.surface = { sheen: 0.15 };
+  mat.userData.surface = { sheen: 0.15 }; if (mat.map) await pictured(mat.map); // sleeves are painted over it (sleeves.ts)
   return { geometry: g, mirrored: flip, material: mat, bones: list.map((b) => ({ name: b.name.replace('right', ''), parent: list.indexOf(b.parent as Bone), at: b.position.clone() })), watch: !!item.data?.watch };
 });
 

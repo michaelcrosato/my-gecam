@@ -792,7 +792,8 @@ export interface GameSpec<S> {
   challenges?: Record<string, Challenge<S>>;
   /** Scenes the title screen plays in turn, each one take; also what trailers are filmed from. Without them it plays the beginning and what comes after each checkpoint. */
   clips?: Record<string, ClipSpec>;
-  build(g: Game): S;
+  /** Makes the world; what it returns is your state. Written `*build(g)` it may say `yield` between big things: the page breathes there, and the loading screen of a slow machine goes on. */
+  build(g: Game): S | Generator<unknown, S, unknown>;
   update?(g: Game, s: S, dt: number): void;
   /** Rules that hold for every player: called after `update`, once for each who is not out; `g.player`, `g.input`, `g.cam`, `g.ui` and `g.weapons` are his. Alone it is called once. */
   each?(g: Game, s: S, dt: number): void;

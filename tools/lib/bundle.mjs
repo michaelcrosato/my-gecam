@@ -10,12 +10,20 @@ const STUBS = {
   'webgl-fallback/utils/WebGLCapabilities.js': 'export default class WebGLCapabilities {}',
   './XRManager.js': 'export default class XRManager { constructor() { this.enabled = false; this.isPresenting = false; this.cameraAutoUpdate = true; } getEnvironmentBlendMode() {} addEventListener() {} dispose() {} renderLayers() {} setAnimationLoop() {} }',
 };
+/**
+ * three.js compiles in slices of 8 ms and waits for the next picture after each: right behind a running game, but a world is opened behind a screen that moves by itself, and there most of
+ * the time went into waiting. Longer slices, and only a breath between them. Whoever compiles a second time, for what has come since, only tells what is ready where it stands now, and with `unmoved` not even that. What is not found any more stops the build: then three.js has changed, and this has to be looked at again.
+ */
+const HASTE = [['const _compileYieldInterval = 8;', 'const _compileYieldInterval = 30;'], ["if ( typeof requestAnimationFrame === 'undefined' || ( typeof document !== 'undefined' && document.hidden === true ) ) {", 'if ( true ) {'],
+  ['await yieldToMain();', 'await new Promise( ( r ) => { const c = new MessageChannel(); c.port1.onmessage = () => r(); c.port2.postMessage( 0 ); } );'],
+  ['renderObject.group = item.group;', 'renderObject.group = item.group; if ( this._pipelines.isReady( renderObject ) ) { if ( ! this.unmoved ) for ( const f of [ "updateBefore", "updateForRender", "updateAfter" ] ) this._nodes[ f ]( renderObject ); onLoaded(); continue; }']];
 const threeSmall = { name: 'three', setup(b) {
   b.onResolve({ filter: /^three(\/webgpu)?$/ }, () => ({ path: THREE + '/src/Three.WebGPU.js', sideEffects: false }));
   b.onResolve({ filter: /^three\/tsl$/ }, () => ({ path: THREE + '/src/Three.TSL.js', sideEffects: false }));
   b.onResolve({ filter: /^three\/(addons|examples\/jsm)\// }, (a) => ({ path: path.join(THREE, 'examples/jsm', a.path.replace(/^three\/(addons|examples\/jsm)\//, '')), sideEffects: false }));
   b.onResolve({ filter: /\.js$/ }, (a) => { for (const k in STUBS) if (a.path.endsWith(k) && a.importer.includes('/three/src/')) return { path: k, namespace: 'stub' }; });
   b.onLoad({ filter: /.*/, namespace: 'stub' }, (a) => ({ contents: STUBS[a.path] }));
+  b.onLoad({ filter: /three\/src\/renderers\/common\/Renderer\.js$/ }, async (a) => { let s = await fs.promises.readFile(a.path, 'utf8'); for (const [from, to] of HASTE) { if (!s.includes(from)) throw new Error(`three.js has changed: tools/lib/bundle.mjs looks in vain for "${from}"`); s = s.replace(from, to); } return { contents: s, loader: 'js' }; });
 } };
 /** Parts that others reach for by themselves, perhaps long after the test run: a man who draws a gun, a torch that is found, a storm. */
 const ALWAYS = ['fx', 'weapons', 'props', 'light'];
@@ -40,6 +48,7 @@ const engine = (minify, thin, only, ownPad) => ({ name: 'gecam', setup(b) {
   if (!ownPad) b.onLoad({ filter: /engine\/src\/input\/own-pad\.ts$/ }, () => ({ loader: 'ts', contents: 'export const OWN_PAD = null;' }));
   b.onResolve({ filter: /^gecam$/ }, () => ({ path: path.join(SRC, 'index.ts') }));
   b.onResolve({ filter: /^gecam\// }, (a) => ({ path: path.join(SRC, a.path.slice(6)) }));
+  b.onLoad({ filter: /engine\/src\/.*\.text\.ts$/ }, async (a) => ({ contents: await textOf(a.path.replace('.text.ts', '.ts'), minify), loader: 'text' }));
   if (minify) b.onLoad({ filter: /engine\/src\/.*\.ts$/ }, async (a) => {
     // Comments and indentation inside shader strings are dead weight in the finished page.
     let s = await fs.promises.readFile(a.path, 'utf8');
@@ -49,6 +58,14 @@ const engine = (minify, thin, only, ownPad) => ({ name: 'gecam', setup(b) {
     return { loader: 'ts', contents: s.replace(/\/\* wgsl \*\/ `((?:\\[\s\S]|\$\{(?:[^{}]|\{[^{}]*\})*\}|[^`\\])*)`/g, (_, w) => '`' + w.replace(/^\s*\/\/\/?.*$/gm, '').replace(/(^|[\s;{}])\/\/[^\n]*$/gm, '$1').replace(/\/\*[\s\S]*?\*\//g, '').replace(/[ \t]+$/gm, '').replace(/^[ \t]+/gm, '').replace(/\n{2,}/g, '\n') + '`') };
   });
 } });
+
+/** A module and all it needs as one text that leaves its exports in `KIT`: what the helpers beside the page's thread are made of (core/aside.ts). Whatever else its imports would do when they are loaded is left out. */
+export async function textOf(file, minify) {
+  const alone = { name: 'alone', setup(b) { b.onResolve({ filter: /^\.\.?\// }, (a) => (a.importer.startsWith(SRC) ? { path: path.resolve(a.resolveDir, a.path), sideEffects: false } : undefined)); } };
+  const { outputFiles, metafile } = await build({ entryPoints: [file], absWorkingDir: ROOT, bundle: true, write: false, format: 'iife', globalName: 'KIT', target: 'es2024', minify, legalComments: 'none', logLevel: 'silent', plugins: [alone, threeSmall], metafile: true, treeShaking: true });
+  const much = Object.entries(Object.values(metafile.outputs)[0].inputs).filter(([f, { bytesInOutput: n }]) => n && f.includes('/three/')); if (much.length) throw new Error(`${path.relative(ROOT, file)} brings along three.js (${much[0][0]}), and a helper has no use for it.\n  Fix: keep what makes objects of three.js out of the functions it exports`);
+  return outputFiles[0].text;
+}
 
 export function entryOf(gameDir) {
   const f = ['game.ts', 'game.js'].map((n) => path.join(gameDir, n)).find((p) => fs.existsSync(p));
