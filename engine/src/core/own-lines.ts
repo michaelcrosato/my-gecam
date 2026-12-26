@@ -157,9 +157,6 @@ export const OWN: Readonly<Record<string, readonly OwnLine[]>> = {
   'stamp:cctv': [
     ['engine.cam.camera', 'CAMERA {number}', 'Name of a security camera, burned into its picture.', 20],
   ],
-  'gauge:tape': [
-    ['engine.cam.minutes', '{minutes}MIN', 'Minutes of tape left, beside the picture of a cassette in the display of a camera.', 8],
-  ],
   note: [
     ['engine.paper.next', 'Next sheet', 'Beside the picture of a button while a found paper is read: turns to the next sheet.', 22],
     ['engine.paper.away', 'Put it away', 'Beside the picture of a button while a found paper is read: puts the paper away.', 22],

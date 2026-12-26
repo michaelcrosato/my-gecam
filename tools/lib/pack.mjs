@@ -21,7 +21,7 @@ const PIECE = 3 * 1024 * 1024; // a multiple of 3, so every piece is whole base6
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const packed = /\.(avif|webp|png|jpe?g|gif|ktx2|opus|ogg|mp3|m4a|aac|webm|mp4|woff2|gz|br|zip)$/i;
 
-export function packHtml({ title = 'Game', main, files = {}, lang = 'en', background = '#000', color = '#ccc', messages = {}, head = '' }) {
+export function packHtml({ title = 'Game', main, files = {}, lang = 'en', background = '#000', color = '#ccc', messages = {}, head = '', lines = '' }) {
   if (typeof main !== 'string' || !main) throw new Error('packHtml: main must be the bundled game code as a string (esbuild --bundle --format=esm)');
   if (/^\s*import\s*[\w{*'"]/m.test(main.slice(0, 20000)) && /from\s*['"][^'"]+['"]/.test(main.slice(0, 20000))) throw new Error('packHtml: main still has import statements; bundle it first, one HTML file cannot load modules from beside itself');
   const index = [], parts = []; let at = 0;
@@ -36,7 +36,7 @@ export function packHtml({ title = 'Game', main, files = {}, lang = 'en', backgr
   const text = { loading: 'Loading', noGpu: 'This game needs WebGPU. Please open it in a current version of Chrome on a computer with a graphics card, or on a recent phone.', insecure: 'WebGPU works only on https pages or in a file on your computer. Please open the https address of this game.', damaged: 'This copy of the game is damaged. Please download it again.', failed: 'The game could not start.', ...messages };
   const config = JSON.stringify({ index, sums, size: all.length, piece: PIECE, text }).replace(/</g, '\\u003c');
   return [
-    `<!doctype html>\n<html lang="${esc(lang)}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>${esc(title)}</title>${head}`,
+    `<!doctype html>\n<html lang="${esc(lang)}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>${esc(title)}</title>${head}${lines}`, // the list of lines before every script that runs: the loader reads it already
     `<style>html,body{margin:0;height:100%;background:${background};color:${color};overflow:hidden}#gc-load{position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:1em;padding:2em;text-align:center;font:18px/1.5 system-ui,sans-serif;white-space:pre-line}#gc-load i{display:block;width:min(60vw,16em);height:4px;background:#fff3}#gc-load b{display:block;height:100%;width:0;background:currentColor}</style></head><body>`,
     `<div id="gc-load" role="status"><span>${esc(text.loading)}</span><i><b></b></i></div>`,
     `<script>(${loader})(${config}, ${pageWords})</script>\n`,

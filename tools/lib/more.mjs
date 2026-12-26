@@ -41,7 +41,7 @@ async function buildGame(dir, { stage, seconds = 900, say = () => {}, old = path
   for (const id of ids) { const it = items[id]; index[id] = { ...it, tags: undefined, about: undefined }; for (const p of Object.values(it.files)) if (!files['lib/' + p]) { const b = fs.readFileSync(fileOf(p, dir)); files['lib/' + p] = b; by[it.kind] = (by[it.kind] ?? 0) + b.length; } }
   files['library.json'] = JSON.stringify(index); files['left.json'] = JSON.stringify([...withNeeds(named, items)].filter((id) => !index[id])); // generators choose as they did here, though it is not in the file
   const { carried, tagOf, wordsOf } = await import('./lines.mjs'), words = await wordsOf(dir), theirs = carried(old, words.block); if (theirs) say(`(${theirs.note})`);
-  const html = packHtml({ title: titleOf(dir), main: code, files, head: tagOf(words.block) + (theirs?.tag ?? '') }); say(`${ids.length} library things: ${Object.entries(by).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${kb(v)}`).join(', ') || 'none'}; code ${kb(code.length)}`);
+  const html = packHtml({ title: titleOf(dir), main: code, files, lines: tagOf(words.block) + (theirs?.tag ?? '') }); say(`${ids.length} library things: ${Object.entries(by).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${kb(v)}`).join(', ') || 'none'}; code ${kb(code.length)}`);
   const big = [...new Set(whole.filter((id) => new Set(kit(id)).size > 100).map((id) => `g.place.${of(id).slice(6)}`))];
   if (html.length > 30e6 && big.length) say(`(${big.join(' and ')} differ${big.length > 1 ? '' : 's'} from run to run, so everything ${big.length > 1 ? 'they' : 'it'} may ever need is inside. With a seed, such as { seed: 'maple' }, only what is there would be.)`);
   return { html, run, words };

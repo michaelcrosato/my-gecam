@@ -144,7 +144,7 @@ const sourceOf = (dir) => (typeof dir === 'object' ? dir : entryOf(path.resolve(
 function groupsOf(code, spec) {
   const has = (re) => re.test(code), call = (...n) => new RegExp(`\\.(?:${n.join('|')})\\s*\\(`).test(code), sets = spec.controls ?? [], own = spec.actions.filter((a) => !a.off).map((a) => a.name), out = ['boot', 'always'], add = (g, yes) => { if (yes) out.push(g); };
   let style = spec.style; try { style ??= styleFor({ camera: spec.camera, controls: sets.length > 1 ? sets : sets[0] ?? 'walk' }); } catch { style ??= 'tape'; } add(`style:${style}`, !!OWN[`style:${style}`]);
-  add('stamp:camcorder', has(/\.stamp\(\s*(?!["'`](?:dashcam|cctv|bodycam))/)); add('stamp:cctv', has(/\.stamp\(\s*(?!["'`](?:dashcam|camcorder|bodycam))/)); add('gauge:tape', has(/\.gauge\(\s*["'`]tape["'`]/));
+  add('stamp:camcorder', has(/\.stamp\(\s*(?!["'`](?:dashcam|cctv|bodycam))/)); add('stamp:cctv', has(/\.stamp\(\s*(?!["'`](?:dashcam|camcorder|bodycam))/));
   add('note', call('note')); add('note:form', call('note') && has(/["'`]form["'`]/)); add('note:label', call('note') && has(/["'`]label["'`]/)); add('mic', has(/\bui\.voice\b/));
   add('look', sets.some((s) => ['walk', 'shooter', 'camera'].includes(s))); add('shooter', sets.includes('shooter') || ['aim', 'fire'].every((n) => own.includes(n))); add('drive', sets.includes('drive')); add('fly', sets.includes('fly')); add('two sets', sets.length > 1);
   const squads = [...code.matchAll(/\.squad\s*\(/g)].length, police = has(/["'`](?:police|guard)_?\w*["'`]/), army = has(/["'`](?:soldier|fighter)_?\w*["'`]/);

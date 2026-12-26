@@ -12,7 +12,7 @@ import { Robot, separateHands } from '../engine/src/ui/hands.ts';
 import { write } from '../engine/src/ui/lettering.ts';
 import { cloth, lapLine, letters, ordinal } from '../engine/src/ui/network.ts';
 import { addressRows, breakRows, KINDS, onSheets, type PaperKind, sheetsOf, sheetTime, sketchRoom } from '../engine/src/ui/paper.ts';
-import { DECODER, DISPLAY, dots, MATRIX, romSVG, runs, spell } from '../engine/src/ui/rom.ts';
+import { DECODER, DISPLAY, dots, foreign, MATRIX, romSVG, runs, spell } from '../engine/src/ui/rom.ts';
 import { AIR, area, BLOCK, boxesOf, clash, corner, type Rect, Room } from '../engine/src/ui/room.ts';
 import { counter, STAMP, stampRows } from '../engine/src/ui/stamps.ts';
 import { lookOf, STYLES, styleFor } from '../engine/src/ui/style.ts';
@@ -33,8 +33,13 @@ describe('character generators', () => {
     }
   });
   test('texts lose what a generator cannot show, not their meaning', () => {
-    assert.equal(spell(DISPLAY, 'Café “Łódź” – 5×'), 'CAFE "LODZ" - 5X'); assert.equal(spell(DECODER, 'a☃b'), 'A B');
+    assert.equal(spell(DISPLAY, 'Café “Łódź” – 5×'), 'CAFÉ "ŁÓDŹ" - 5X'); assert.equal(spell(DECODER, 'a☃b'), 'A B');
   });
+  test('capitals keep their accents: a little shorter, with the mark above or below, each different from the plain one', () => {
+    for (const rom of [DISPLAY, DECODER, MATRIX]) for (const c of 'ÁÉÍÓÚÑÀÂÄÇĄĘČŠŽŘĚĞĂŻİŐŰŁØĐȘȚÅŮ¿¡·[]') { const g = dots(rom, c); assert.ok(g, `"${c}" is missing in the ${rom.w} x ${rom.h} generator`); assert.equal(g.length, rom.h); for (const row of g) assert.ok(row >= 0 && row < 2 ** rom.w, `"${c}" leaves its cell`); const plain = dots(rom, c.normalize('NFD')[0]!); assert.ok(!plain || c.normalize('NFD').length < 2 || g.join() !== plain.join(), `"${c}" looks like the plain letter`); }
+    assert.equal(spell(DISPLAY, '[Fíñd thé réél ··]'), '[FÍÑD THÉ RÉÉL ··]'); assert.equal(spell(DECODER, 'x\u2068y\u2069'), 'XY', 'marks for the direction of writing take no room');
+  });
+  test('a writing the generators do not have stays whole, for the device to draw', () => { for (const t of ['你好', 'Привет', 'مرحبا', 'नमस्ते', 'xin chào Ơ']) assert.ok(foreign(DISPLAY, t), t); for (const t of ['Plain 12:45', 'á☃b', '♪ la', '▶']) assert.ok(!foreign(DISPLAY, t), t); assert.equal(spell(DISPLAY, '你好, a'), '你好, A'); });
   test('a line of text becomes runs from left to right', () => {
     const r = runs(DISPLAY, '--'); assert.equal(r.length, 6); assert.ok(r.some((q) => q.x >= DISPLAY.w)); assert.equal(runs(DISPLAY, '   ').length, 0);
   });

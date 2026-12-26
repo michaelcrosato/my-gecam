@@ -1,3 +1,5 @@
+import { tongue } from '../core/tongue.ts';
+
 /**
  * Character generators: the 1-bit lettering that cameras, recorders and caption decoders put into a picture. Drawn for this
  * engine after the chips of the time. A glyph is a few strokes of a square pen on a grid, "x y" pairs in base 36, strokes apart
@@ -27,7 +29,7 @@ export const DISPLAY: Rom = {
     P: '0e006082866808', Q: '3050838b5e3e0b0330 5a8e', R: '0e006082866808 488c8e', S: '82602002052767898c6e2e0c', T: '0080 404e', U: '000c2e6e8c80', V: '00084e8880',
     W: '000e498e80', X: '00028c8e 80820c0e', Y: '0003478380 474e', Z: '0080820c0e8e', ':': '33434434 3a4a4b3b', '-': '0787 0888', '.': '3d4d4e3e', ',': '3d4d4e2g',
     '/': '80820c0e', "'": '4043', '"': '2023 6063', '!': '4049 4d4e', '?': '030220608285484a 4d4e', '(': '60333b6e', ')': '20535b2e', '+': '434b 0787',
-    '%': '0010 0111 81820c0d 7d8d 7e8e', '&': '8e151230506264090c2e5e8a', '#': '212d 616d 0484 0a8a', '*': '434b 147a 741a', '=': '0585 0989', '<': '71177d',
+    '%': '0010 0111 81820c0d 7d8d 7e8e', '&': '8e151230506264090c2e5e8a', '#': '212d 616d 0484 0a8a', '*': '434b 147a 741a', '=': '0585 0989', '·': '47', '<': '71177d',
     '>': '11771d', '°': '3050523230', _: '0e8e', '$': '82602002052767898c6e2e0c 404e', '[': '60303e6e', ']': '20505e2e',
   },
   icons: {
@@ -51,18 +53,46 @@ export const DECODER: Rom = {
     P: '080080a1a38404', Q: '2080a1a78828070120 66a8', R: '080080a1a38404 54a7a8', S: 'a1802001032484a5a7882807', T: '00a0 5058', U: '00072888a7a0', V: '000458a4a0',
     W: '000853a8a0', X: '0001a7a8 a0a10708', Y: '000154a1a0 5458', Z: '00a0a10708a8', '.': '5758', ',': '575839', "'": '5052', '"': '2022 8082', '!': '5055 5758',
     '?': '012080a1a355 5758', '-': '1494', ':': '5253 5657', ';': '5253 565738', '(': '80525688', ')': '20525628', '/': 'a0a10708', '&': 'a823214060717205072868a5',
-    '#': '3038 7078 02a2 06a6', '%': 'a0a10708 0010 98a8', '+': '5256 1494', '*': '5155 1294 9214', '=': '1393 1595', '>': '218427', '<': '812487', '[': '80404888',
+    '#': '3038 7078 02a2 06a6', '%': 'a0a10708 0010 98a8', '+': '5256 1494', '*': '5155 1294 9214', '=': '1393 1595', '·': '5455', '>': '218427', '<': '812487', '[': '80404888',
     ']': '20606828', '$': 'a1802001032484a5a7882807 5058', '♪': '6066 60a1a2 1636 0747',
   },
 };
 
 /** 5 x 7 dots, as columns with the top dot in bit 0: time-lapse recorders and old date generators. */
-const COLUMNS = '0000000000 00005f0000 0007000700 147f147f14 242a7f2a12 2313086462 3649552250 0005030000 001c224100 0041221c00 082a1c2a08 08083e0808 0050300000 0808080808 0060600000 2010080402 3e5149453e 00427f4000 4261514946 2141454b31 1814127f10 2745454539 3c4a494930 0171090503 3649494936 064949291e 0036360000 0056360000 0008142241 1414141414 4122140800 0201510906 3e4141594e 7e1111117e 7f49494936 3e41414122 7f4141221c 7f49494941 7f09090101 3e41415132 7f0808087f 00417f4100 2040413f01 7f08142241 7f40404040 7f0204027f 7f0408107f 3e4141413e 7f09090906 3e4151215e 7f09192946 4649494931 01017f0101 3f4040403f 1f2040201f 7f2018207f 6314081463 0304780403 6151494543'.split(' ');
+const COLUMNS = '0000000000 00005f0000 0007000700 147f147f14 242a7f2a12 2313086462 3649552250 0005030000 001c224100 0041221c00 082a1c2a08 08083e0808 0050300000 0808080808 0060600000 2010080402 3e5149453e 00427f4000 4261514946 2141454b31 1814127f10 2745454539 3c4a494930 0171090503 3649494936 064949291e 0036360000 0056360000 0008142241 1414141414 4122140800 0201510906 3e4141594e 7e1111117e 7f49494936 3e41414122 7f4141221c 7f49494941 7f09090101 3e41415132 7f0808087f 00417f4100 2040413f01 7f08142241 7f40404040 7f0204027f 7f0408107f 3e4141413e 7f09090906 3e4151215e 7f09192946 4649494931 01017f0101 3f4040403f 1f2040201f 7f2018207f 6314081463 0304780403 6151494543 007f414100 0204081020 0041417f00'.split(' ');
 const matrix = (code: number): number[] | null => { const s = COLUMNS[code - 32]; return s ? rows(9, (y) => { let b = 0; if (y >= 1 && y <= 7) for (let x = 0; x < 5; x++) if ((parseInt(s.slice(x * 2, x * 2 + 2), 16) >> (y - 1)) & 1) b |= 1 << x; return b; }) : null; };
-export const MATRIX: Rom = { w: 6, h: 9, top: 1, pen: [1, 1], glyphs: {}, icons: Object.fromEntries(COLUMNS.map((_, i) => [String.fromCharCode(32 + i), matrix(32 + i)!])) };
+export const MATRIX: Rom = { w: 6, h: 9, top: 1, pen: [1, 1], glyphs: {}, icons: { ...Object.fromEntries(COLUMNS.map((_, i) => [String.fromCharCode(32 + i), matrix(32 + i)!])), '·': rows(9, (y) => (y === 4 ? run(2, 2) : 0)) } };
+
+/** Accents as small pictures, a dot of theirs as wide as the pen: above a letter, and below it. */
+const ABOVE: Readonly<Record<string, readonly string[]>> = { '\u0301': ['..#', '.#.'], '\u0300': ['#..', '.#.'], '\u0302': ['.#.', '#.#'], '\u030c': ['#.#', '.#.'], '\u0303': ['.##', '##.'], '\u0308': ['#.#'], '\u030a': ['.#.', '#.#', '.#.'], '\u0306': ['#.#', '###'], '\u0304': ['###'], '\u0307': ['.#.'], '\u030b': ['#.#', '#.#'], '\u0309': ['.##', '.#.'] };
+const BELOW: Readonly<Record<string, readonly string[]>> = { '\u0327': ['.#', '#.'], '\u0328': ['#.', '.#'], '\u0323': ['#'], '\u0326': ['.#', '#.'] };
+/** Letters with a stroke through them, and those that stand on their heads. */
+const CROSSED: Readonly<Record<string, string>> = { Ł: 'L', Ø: 'O', Đ: 'D', Ħ: 'H' }, TURNED: Readonly<Record<string, string>> = { '¿': '?', '¡': '!' };
+/**
+ * A capital with its accent, made and not drawn: capitals fill their cell to the top, so the generators of the time made accented ones a little shorter. Rows that only repeat
+ * the one before go, and the mark stands in the room that leaves. Null when the letter or a mark is none of ours.
+ */
+function accented(rom: Rom, ch: string): number[] | null {
+  const upside = dots(rom, TURNED[ch] ?? ''); if (upside) { const a = upside.findIndex((r) => r), b = upside.findLastIndex((r) => r); return upside.map((_, y) => (y >= a && y <= b ? [...Array(rom.w).keys()].reduce((r, x) => r | (((upside[a + b - y]! >> (rom.w - 1 - x)) & 1) << x), 0) >> (rom.w - rom.pen[0] > 4 ? 1 : 0) : 0)); }
+  const crossed = CROSSED[ch], [base, ...marks] = crossed ? [crossed] : [...ch.normalize('NFD')], plain = base === ch ? null : dots(rom, base ?? ''); if (!plain || (!crossed && !marks.length) || marks.some((m) => !ABOVE[m] && !BELOW[m])) return null;
+  const out = [...plain], dot = rom.w > 8 ? 2 : 1, high = rom.pen[1], up = marks.filter((m) => ABOVE[m]), down = marks.filter((m) => BELOW[m]); let top = out.findIndex((r) => r), end = out.findLastIndex((r) => r);
+  /** Takes out `n` rows, from the top or from the foot: first those that are like their neighbour, then one in the middle. */
+  const shorter = (n: number, foot: boolean): void => {
+    for (; n > 0; n--) {
+      let y = -1; if (foot) { for (let i = end - 1; i > top && y < 0; i--) if (out[i] === out[i - 1]) y = i; } else for (let i = top + 2; i < end && y < 0; i++) if (out[i] === out[i - 1]) y = i;
+      if (y < 0) y = Math.round((top + end) / 2); if (foot) { for (let i = y; i < end; i++) out[i] = out[i + 1]!; out[end--] = 0; } else { for (let i = y; i > top; i--) out[i] = out[i - 1]!; out[top++] = 0; }
+    }
+  };
+  const put = (mark: readonly string[], x: number, y: number): number => { for (const row of mark) for (let j = 0; j < high; j++, y++) if (y >= 0 && y < rom.h) [...row].forEach((c, i) => { if (c === '#') out[y]! |= run(x + i * dot, x + i * dot + dot - 1); }); return y; };
+  const middle = (mark: readonly string[]): number => Math.round((rom.w - dot - mark[0]!.length * dot) / 2) + (rom.w > 14 ? 1 : 0), tall = (list: readonly string[], of: typeof ABOVE): number => list.reduce((n, m) => n + of[m]!.length * high, 0);
+  if (up.length) { const need = tall(up, ABOVE) + 1; shorter(Math.max(0, need - top), false); let y = top - need; for (const m of [...up].reverse()) y = put(ABOVE[m]!, middle(ABOVE[m]!), y); }
+  if (down.length) { const gap = down[0] === '\u0323' ? 1 : 0; shorter(Math.max(0, tall(down, BELOW) - (rom.h - 1 - end) + gap), true); let y = end + 1 + gap; for (const m of down) y = put(BELOW[m]!, m === '\u0328' ? rom.w - 3 - 2 * dot : middle(BELOW[m]!), y); }
+  if (crossed) { const flat = ch === 'Đ' || ch === 'Ħ', mid = (top + end) / 2; for (let i = 0; i < (ch === 'Đ' ? 3 : 6) * dot; i++) { const y = Math.round(flat ? mid : mid + (3 * dot - i) * (high > 1 ? 1 : 0.5)); for (let j = 0; j < high; j++) if (y + j >= 0 && y + j < rom.h) out[y + j]! |= run(Math.min(rom.w - 2, i + (ch === 'Ø' ? 1 : 0)), Math.min(rom.w - 2, i + (ch === 'Ø' ? 1 : 0))); } }
+  return out;
+}
 
 const drawn = new Map<Rom, Map<string, readonly number[] | null>>();
-/** The dots of one character: a number per row, bit 0 leftmost. Null when the generator does not have it. */
+/** The dots of one character: a number per row, bit 0 leftmost. Null when the generator does not have it, not even as a letter with an accent. */
 export function dots(rom: Rom, ch: string): readonly number[] | null {
   let cache = drawn.get(rom);
   if (!cache) drawn.set(rom, (cache = new Map()));
@@ -82,14 +112,17 @@ export function dots(rom: Rom, ch: string): readonly number[] | null {
       }
     }
   }
+  if (!out && ch) out = accented(rom, ch);
   cache.set(ch, out);
   return out;
 }
 
-/** What a generator can show of a text: capitals, without accents; what it does not know becomes a gap. */
+/** Is there a letter in it that this generator cannot write: Chinese, Arabic, Cyrillic? Then the whole line is drawn with the device's own font (lettering.ts), because half a line of each looks broken. */
+export const foreign = (rom: Rom, text: string): boolean => { for (const c of tongue.upper(text.normalize('NFC'))) if (c > '~' && /[\p{L}\p{M}]/u.test(c) && !dots(rom, c)) return true; return false; };
+/** What a generator can show of a text: capitals, plain quotation marks and dashes; what it does not know becomes a gap. A text in a writing it does not have at all stays as it is, for `foreign`. */
 export function spell(rom: Rom, text: string): string {
-  const flat = text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[‘’`´]/g, "'").replace(/[“”„]/g, '"').replace(/[–—−]/g, '-').replace(/…/g, '...').replace(/ß/g, 'SS').replace(/Ø/g, 'O').replace(/Æ/g, 'AE').replace(/Œ/g, 'OE').replace(/Ł/g, 'L').replace(/×/g, 'X');
-  let out = '';
+  const flat = tongue.upper(text.normalize('NFC')).replace(/[\u200b-\u200f\u2066-\u2069]/g, '').replace(/[‘’`´]/g, "'").replace(/[“”„]/g, '"').replace(/[–—−]/g, '-').replace(/…/g, '...').replace(/Æ/g, 'AE').replace(/Œ/g, 'OE').replace(/×/g, 'X');
+  if (foreign(rom, flat)) return flat; let out = '';
   for (const c of flat) out += c === ' ' || dots(rom, c) ? c : ' ';
   return out;
 }

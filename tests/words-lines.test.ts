@@ -128,7 +128,7 @@ describe('nobody has translated anything', () => {
     }
     assert.deepEqual(found, []);
   });
-  test('and a page is built without one', async () => { for (const [name, dir] of dirs()) { const html: string = packHtml({ title: name, main: 'void 0', head: await linesBlock(dir) }), head = html.slice(0, html.indexOf('<body')); assert.ok(head.includes('id="game-lines"'), name); assert.ok(!head.includes(`id="${ID}"`), name); } });
+  test('and a page is built without one', async () => { for (const [name, dir] of dirs()) { const html: string = packHtml({ title: name, main: 'void 0', lines: await linesBlock(dir) }), head = html.slice(0, html.indexOf('<body')); assert.ok(head.includes('id="game-lines"'), name); assert.ok(!head.includes(`id="${ID}"`), name); } });
   test('one that somebody else has put into a page is carried along by the next build, without what is gone, and never made', async () => {
     const dir = path.join(home, 'walk'), file = path.join(home, 'old.html'), { block } = (await wordsOf(dir)) as Words, ids = Object.keys(block.lines), put = (t: string, more = ''): void => fs.writeFileSync(file, `<!doctype html><html><head>${tagOf(block)}<script type="application/json" id="${ID}"${more}>${t}</script></head><body><script id="${ID}">{"no":{"lines":{}}}</script></body></html>`);
     assert.equal(carried(path.join(home, 'none.html'), block), null); fs.writeFileSync(file, `<html><head>${tagOf(block)}</head><body></body></html>`); assert.equal(carried(file, block), null);
