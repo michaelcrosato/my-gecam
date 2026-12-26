@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { after, before, describe, test } from 'node:test';
-import { deflateRawSync } from 'node:zlib';
+import { deflateRawSync, inflateRawSync } from 'node:zlib';
 import { Matrix4, Vector3 } from 'three/webgpu';
 import { type BlobColumns, type BlobFile, inOrder, readBlobFile, writeBlobs } from '../engine/src/people/blobs-file.ts';
 import { ALL, blobAt, blobBody, LATE, TIP } from '../engine/src/people/blobs.ts';
@@ -66,6 +66,14 @@ describe('files of people made of blobs', () => {
     const good = await writeBlobs(file, file.blobs), says = async (bytes: Uint8Array<ArrayBuffer>, re: RegExp) => assert.rejects(readBlobFile(bytes, 'joe'), (e: Error) => { assert.match(e.message, /blobs of "joe"/); assert.match(e.message, re); assert.match(e.message, /Fix: /); return true; }), head = (change: (h: any) => void) => old(file, change);
     await says(new Uint8Array([1, 2, 3]), /does not begin with "GBL2"/); await says(good.slice(0, 40), /cut off/); await says(good.slice(0, good.length - 900), /unpack/); await says(head((h) => { h.rest.length = 10; }), /rest has 10 numbers.*240/); await says(head((h) => { h.n = [5, 5]; }), /n is \[5,5\]/); await says(head((h) => { h.layout.pop(); }), /"part" is missing/); await says(head((h) => { h.sex = 'x'; }), /sex is "x"/);
     const b = file.blobs, bad = { ...b, joint: b.joint.slice() }; bad.joint[0] = 99; await says(old({ ...file, blobs: bad }), /joint 99, and there are 80/);
+  });
+  test('a file whose numbers are out of this world is refused with a reason, and before it has taken any memory', async () => {
+    const good = await writeBlobs(file, file.blobs, strong), long = new DataView(good.buffer).getUint32(4, true), head = JSON.parse(new TextDecoder().decode(good.slice(8, 8 + long))), raw = new Uint8Array(inflateRawSync(good.slice(8 + long))), n = head.n;
+    const made = (h: unknown, body: Uint8Array = raw): Uint8Array<ArrayBuffer> => { const t = new TextEncoder().encode(JSON.stringify(h)), b = strong(body), o = new Uint8Array(8 + t.length + b.length); o.set([71, 66, 76, 50]); new DataView(o.buffer).setUint32(4, t.length, true); o.set(t, 8); o.set(b, 8 + t.length); return o; };
+    const refused = async (b: Uint8Array<ArrayBuffer>, why: RegExp) => assert.rejects(readBlobFile(b, 'stranger'), (e: Error) => { assert.match(e.message, /stranger/); assert.match(e.message, why); assert.match(e.message, /Fix/); return true; }), changed = (at: number, ...v: number[]) => { const r = raw.slice(); r.set(v, at); return r; };
+    assert.equal((await readBlobFile(made(head), 'stranger')).blobs.n, n); for (const h of [null, [], 'x', 5]) await refused(made(h), /its head is .*an object/); for (const k of [100, NaN]) await refused(made({ ...head, step: head.step * k }), /step/); await refused(made({ ...head, lo: [900, 0, 0] }), /far from his skeleton/);
+    const stray = changed(n - 1, 0xfe); stray[2 * n - 1] = 0xff; await refused(made(head, stray), new RegExp(`blob ${n - 1} lies .* 0 to 4095`)); await refused(made({ ...head, hip: `${head.hip}` }), /hip is "/); await refused(made({ ...head, n: 1e8 }, new Uint8Array(1)), /number of blobs, 400000 at most/); await refused(made(head, changed((head.flat ? 18 : 17) * n + 3, 77)), /blob 3 belongs to part 77/);
+    await refused(made(head, new Uint8Array(6e7)), /unpacks to more than the/); // it stops there: how much more nobody will ever know
   });
 });
 

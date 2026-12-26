@@ -34,14 +34,21 @@ export interface BlobInfo {
 }
 export interface BlobFile extends BlobInfo { blobs: BlobColumns }
 
-const JOINTS = 80, AGAIN = 'make the file again: ./gecam person writes it.';
+const JOINTS = 80, PARTS = 8, AGAIN = 'make the file again: ./gecam person writes it.';
+/** Steps from one side of the box to the other in which places are counted. Nobody has more blobs than this, ten times as many as those of the library, and nobody is wider, with his arms held out, metres. */
+const STEPS = 4095, MANY = 400000, WIDE = 4;
 /** One step of size is 7 %: sizes are kept as logarithms. The smallest is a sixteenth of a millimetre. */
 const FINE = 0.1, LEAST = 14;
 /** Steps for the three numbers of a turn. */
 const TURN = 127;
 const zig = (d: number): number => (d >= 0 ? d * 2 : -d * 2 - 1), zag = (v: number): number => (v & 1 ? -((v + 1) >> 1) : v >> 1);
 const stream = async (bytes: Uint8Array<ArrayBuffer>, through: { readable: ReadableStream; writable: WritableStream }): Promise<Uint8Array<ArrayBuffer>> => new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(through as any)).arrayBuffer());
-const inflate = (b: Uint8Array<ArrayBuffer>) => stream(b, new DecompressionStream('deflate-raw')), squeeze = (b: Uint8Array<ArrayBuffer>) => stream(b, new CompressionStream('deflate-raw'));
+/** Unpacks so many bytes, or one more if there are more: a file of a megabyte may unpack to gigabytes, and a phone would not survive that. */
+async function inflate(b: Uint8Array<ArrayBuffer>, most: number): Promise<Uint8Array> {
+  const out = new Uint8Array(most + 1), from = new Blob([b]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader(); let n = 0;
+  for (;;) { const { done, value } = await from.read(); if (done) return out.subarray(0, n); const k = value.subarray(0, out.length - n); out.set(k, n); if ((n += k.length) > most) { await from.cancel(); return out; } }
+}
+const squeeze = (b: Uint8Array<ArrayBuffer>) => stream(b, new CompressionStream('deflate-raw'));
 
 /** How far along a Hilbert curve through a cube of 1024 steps a place lies (Skilling 2004): unlike other curves it never jumps. */
 function along(x: number, y: number, z: number): number {
@@ -89,7 +96,7 @@ export function triangle(a: number, b: number, c: number, d: number, e: number, 
 /** Writes a file. `pack` deflates: the browser's own by default, Node's strongest where size counts. */
 export async function writeBlobs(info: BlobInfo, blobs: BlobColumns, pack: (b: Uint8Array<ArrayBuffer>) => Promise<Uint8Array> | Uint8Array = squeeze): Promise<Uint8Array<ArrayBuffer>> {
   const b = inOrder(blobs), n = b.n, lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; for (let i = 0; i < n * 3; i++) { lo[i % 3] = Math.min(lo[i % 3], b.place[i]); hi[i % 3] = Math.max(hi[i % 3], b.place[i]); }
-  const step = Math.max(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / 4095 || 1e-6, columns: Uint8Array[] = [], one = (f: (i: number) => number): void => { const c = new Uint8Array(n); for (let i = 0; i < n; i++) c[i] = f(i); columns.push(c); }, two = (f: (i: number) => number): void => { const c = new Uint8Array(n * 2); for (let i = 0; i < n; i++) { const v = f(i); c[i] = v & 255; c[n + i] = v >> 8; } columns.push(c); };
+  const step = Math.max(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / STEPS || 1e-6, columns: Uint8Array[] = [], one = (f: (i: number) => number): void => { const c = new Uint8Array(n); for (let i = 0; i < n; i++) c[i] = f(i); columns.push(c); }, two = (f: (i: number) => number): void => { const c = new Uint8Array(n * 2); for (let i = 0; i < n; i++) { const v = f(i); c[i] = v & 255; c[n + i] = v >> 8; } columns.push(c); };
   /** The difference from the blob before, kept within a byte where the number itself is. */
   const since = (f: (i: number) => number, byte = true): ((i: number) => number) => { let was = 0; return (i) => { const v = f(i), d = v - was; was = v; return zig(byte ? ((d + 128) & 255) - 128 : d); }; };
   for (let k = 0; k < 3; k++) two(since((i) => Math.round((b.place[i * 3 + k] - lo[k]) / step), false));
@@ -116,21 +123,26 @@ export async function readBlobFile(bytes: Uint8Array<ArrayBuffer>, id: string): 
   if (kind !== 'GBL1' && kind !== 'GBL2') bad(`the file does not begin with "GBL2", it has ${bytes.length} bytes`, 'is this another kind of file? The library entry names it under files.blobs.');
   const long = new DataView(bytes.buffer, bytes.byteOffset).getUint32(4, true); if (long > bytes.length - 8) bad(`its head is to have ${long} bytes, and the whole file has ${bytes.length}`, 'the file is cut off: copy it again.');
   let h!: any; try { h = JSON.parse(new TextDecoder().decode(bytes.subarray(8, 8 + long))); } catch (e) { bad(`its head is no JSON: ${(e as Error).message}`); }
+  if (!h || typeof h !== 'object' || Array.isArray(h)) bad(`its head is ${JSON.stringify(h)?.slice(0, 40)}, and it has to be an object`);
   const numbers = (v: unknown, n: number): boolean => Array.isArray(v) && v.length === n && v.every((x) => Number.isFinite(x));
   if (!numbers(h.rest, JOINTS * 3)) bad(`rest has ${Array.isArray(h.rest) ? h.rest.length : 'no'} numbers, and the skeleton has ${JOINTS} joints: ${JOINTS * 3}`);
-  if (!(h.hip > 0.2 && h.height > h.hip)) bad(`hip is ${h.hip} and height is ${h.height}`); if (h.sex !== 'm' && h.sex !== 'f') bad(`sex is ${JSON.stringify(h.sex)}, and it is "m" or "f"`);
-  let raw!: Uint8Array; try { raw = await inflate(bytes.slice(8 + long)); } catch { bad('what follows its head cannot be unpacked', 'the file is damaged or cut off: copy it again.'); }
-  const blobs = kind === 'GBL2' ? tight(h, raw, bad, numbers) : loose(h, raw, bad, numbers), odd = blobs.joint.findIndex((j, i) => j >= JOINTS && blobs.weight[i] > 0); if (odd >= 0) bad(`blob ${odd >> 2} hangs on joint ${blobs.joint[odd]}, and there are ${JOINTS}`);
+  if (!numbers([h.hip, h.height], 2) || !(h.hip > 0.2 && h.height > h.hip)) { const say = (v: unknown) => (typeof v === 'number' ? `${v}` : JSON.stringify(v)); bad(`hip is ${say(h.hip)} and height is ${say(h.height)}, and they are metres above the ground`); } if (h.sex !== 'm' && h.sex !== 'f') bad(`sex is ${JSON.stringify(h.sex)}, and it is "m" or "f"`);
+  const unpack = async (size: number, what: string): Promise<Uint8Array> => {
+    let raw!: Uint8Array; try { raw = await inflate(bytes.slice(8 + long), size); } catch { bad('what follows its head cannot be unpacked', 'the file is damaged or cut off: copy it again.'); }
+    if (raw.length !== size) bad(raw.length > size ? `it unpacks to more than the ${size} bytes that ${what} take` : `it unpacks to ${raw.length} bytes, and ${what} take ${size}`); return raw;
+  };
+  const blobs = await (kind === 'GBL2' ? tight : loose)(h, unpack, bad, numbers), none = blobs.part.findIndex((p) => p >= PARTS), odd = blobs.joint.findIndex((j, i) => j >= JOINTS && blobs.weight[i] > 0); if (odd >= 0) bad(`blob ${odd >> 2} hangs on joint ${blobs.joint[odd]}, and there are ${JOINTS}`); if (none >= 0) bad(`blob ${none} belongs to part ${blobs.part[none]}, and there are ${PARTS}`);
   return { rest: h.rest, hip: h.hip, height: h.height, sex: h.sex, skin: numbers(h.skin, 3) ? h.skin : [0.7, 0.53, 0.45], blobs };
 }
-type Bad = (what: string, fix?: string) => never; type Numbers = (v: unknown, n: number) => boolean;
+type Bad = (what: string, fix?: string) => never; type Numbers = (v: unknown, n: number) => boolean; type Unpack = (size: number, what: string) => Promise<Uint8Array>;
 const empty = (n: number): BlobColumns => ({ n, place: new Float32Array(n * 3), shape: new Float32Array(n * 6), alpha: new Uint8Array(n), color: new Uint8Array(n * 3), rough: new Uint8Array(n), normal: new Int8Array(n * 3), joint: new Uint8Array(n * 4), weight: new Uint8Array(n * 4), part: new Uint8Array(n) });
 
-function tight(h: any, raw: Uint8Array, bad: Bad, numbers: Numbers): BlobColumns {
-  const n = h.n as number; if (!(Number.isInteger(n) && n > 0)) bad(`n is ${JSON.stringify(h.n)}, and it is the number of blobs`); if (!numbers(h.lo, 3) || !(h.step > 0)) bad(`lo is ${JSON.stringify(h.lo)} and step is ${h.step}: the corner all places are counted from, and one step of them in metres`);
-  const wide = h.flat ? 24 : 25; if (raw.length !== n * wide) bad(`it unpacks to ${raw.length} bytes, and ${n} blobs take ${n * wide}`);
+async function tight(h: any, unpack: Unpack, bad: Bad, numbers: Numbers): Promise<BlobColumns> {
+  const n = h.n as number; if (!(Number.isInteger(n) && n > 0 && n <= MANY)) bad(`n is ${JSON.stringify(h.n)}, and it is the number of blobs, ${MANY} at most`); if (!numbers(h.lo, 3) || !(h.step > 0)) bad(`lo is ${JSON.stringify(h.lo)} and step is ${h.step}: the corner all places are counted from, and one step of them in metres`);
+  if (h.step * STEPS > WIDE || h.lo.some((v: number) => Math.abs(v) > WIDE)) bad(`with lo ${JSON.stringify(h.lo)} and step ${h.step} he would be up to ${(h.step * STEPS).toFixed(1)} m large or stand far from his skeleton, and ${WIDE} m are the most`);
+  const raw = await unpack(n * (h.flat ? 24 : 25), `${n} blobs`);
   const b = empty(n), q = [0, 0, 0, 1], s = [0, 0, 0], sizes = Float32Array.from({ length: 256 }, (_, v) => 2 ** (v * FINE - LEAST)), f = h.flat ? 1 : 0, at = (c: number) => (c > 11 ? c + f : c) * n; // columns in bytes: place 0-5, sizes 6-8, turn 9-11 (and which way it faces, if flat), colour 12-14, alpha, rough, part 15-17, direction 18-19 unless flat, joints, weights
-  for (let k = 0; k < 3; k++) for (let i = 0, was = 0, o = at(k * 2); i < n; i++) { was += zag(raw[o + i] | (raw[o + n + i] << 8)); b.place[i * 3 + k] = h.lo[k] + was * h.step; }
+  for (let k = 0; k < 3; k++) for (let i = 0, was = 0, o = at(k * 2); i < n; i++) { was += zag(raw[o + i] | (raw[o + n + i] << 8)); if (was < 0 || was > STEPS) bad(`blob ${i} lies ${was} steps from the corner, and there are 0 to ${STEPS}`); b.place[i * 3 + k] = h.lo[k] + was * h.step; }
   const last = at(h.flat ? 18 : 20), was = new Int16Array(11), clip = (x: number) => (x < 0 ? 0 : x > 255 ? 255 : Math.round(x));
   /** Column `c` of blob `i`, running number `k` of them that are differences; `low`: the least it can be. */
   const next = (k: number, o: number, low: number): number => (was[k] = ((was[k] + zag(raw[o]) - low) & 255) + low);
@@ -149,11 +161,11 @@ const f32 = new Float32Array(1), u32 = new Uint32Array(f32.buffer);
 export const half = (h: number): number => { const e = (h >> 10) & 31, m = h & 1023; if (!e) return (h & 0x8000 ? -1 : 1) * m * 2 ** -24; u32[0] = ((h & 0x8000) << 16) | ((e + 112) << 23) | (m << 13); return f32[0]; };
 const COLUMNS: Record<string, [each: number, bytes: number]> = { pos: [3, 2], chol: [6, 2], alpha: [1, 1], color: [3, 1], normal: [3, 1], rough: [1, 1], joint: [4, 1], weight: [4, 1], part: [1, 1] };
 /** The older kind: three levels in 16-bit columns that the head describes. Only the finest is taken. */
-function loose(h: any, raw: Uint8Array, bad: Bad, numbers: Numbers): BlobColumns {
-  if (!numbers(h.n, 3) || h.n.some((n: number) => n < 1 || n % 1)) bad(`n is ${JSON.stringify(h.n)}, and it is three numbers of blobs`); if (!numbers(h.box, 6) || [0, 1, 2].some((i) => h.box[i + 3] <= h.box[i])) bad(`box is ${JSON.stringify(h.box)}, and it is [minx, miny, minz, maxx, maxy, maxz]`);
+async function loose(h: any, unpack: Unpack, bad: Bad, numbers: Numbers): Promise<BlobColumns> {
+  if (!numbers(h.n, 3) || h.n.some((n: number) => n < 1 || n % 1 || n > MANY)) bad(`n is ${JSON.stringify(h.n)}, and it is three numbers of blobs, ${MANY} at most each`); if (!numbers(h.box, 6) || [0, 1, 2].some((i) => h.box[i + 3] <= h.box[i])) bad(`box is ${JSON.stringify(h.box)}, and it is [minx, miny, minz, maxx, maxy, maxz]`); if (h.box.some((v: number) => Math.abs(v) > WIDE)) bad(`box is ${JSON.stringify(h.box)}: ${WIDE} m from his feet is the most`);
   const all = h.n[0] + h.n[1] + h.n[2], n = h.n[0], layout = (h.layout ?? []) as [string, number, number, number][], has = new Map(layout.map((c) => [c[0], c])); let size = 0;
   for (const [name, [each, b]] of Object.entries(COLUMNS)) { const c = has.get(name); if (!c) bad(`the column "${name}" is missing; it has ${[...has.keys()].join(', ') || 'none'}`); if (c![1] !== each || c![2] !== b) bad(`the column "${name}" has ${c![1]} x ${c![2]} bytes for each blob instead of ${each} x ${b}`); }
-  for (const c of layout) size += all * c[1] * c[2]; if (raw.length !== size) bad(`it unpacks to ${raw.length} bytes, and ${all} blobs with these columns take ${size}`);
+  for (const c of layout) size += all * c[1] * c[2]; const raw = await unpack(size, `${all} blobs with these columns`);
   const col: Record<string, Uint16Array | Uint8Array> = {}; let o = 0;
   for (const [name, each, b, delta] of layout) { const a = (col[name] = b === 2 ? new Uint16Array(n * each) : new Uint8Array(n * each)); for (let k = 0; k < each; k++) if (b === 2) { for (let i = 0, was = 0; i < n; i++) { let v = raw[o + i] | (raw[o + all + i] << 8); if (delta) was = v = (was + v) & 0xffff; a[i * each + k] = v; } o += all * 2; } else { for (let i = 0; i < n; i++) a[i * each + k] = raw[o + i]; o += all; } }
   return inOrder({ n, place: Float32Array.from(col.pos, (v, i) => h.box[i % 3] + (v / 65535) * (h.box[(i % 3) + 3] - h.box[i % 3])), shape: Float32Array.from(col.chol, half), alpha: col.alpha as Uint8Array, color: col.color as Uint8Array, rough: col.rough as Uint8Array, normal: Int8Array.from(col.normal), joint: col.joint as Uint8Array, weight: col.weight as Uint8Array, part: col.part as Uint8Array });
