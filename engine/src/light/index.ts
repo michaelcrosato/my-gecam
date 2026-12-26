@@ -1,5 +1,6 @@
 import { Mesh, MeshStandardMaterial, PlaneGeometry, SphereGeometry, CylinderGeometry, Vector3 } from 'three/webgpu';
 import type { Game, LightPart, Place } from '../contract.ts';
+import { numbered } from '../core/link.ts';
 import { Lamp, type LampOptions } from './lamps.ts';
 
 /** Lamps for games. Each comes with a glowing bulb, tube or panel, so it is seen as well as felt. */
@@ -11,7 +12,7 @@ export class Light implements LightPart {
     if (!bare && l.kind !== 'spot' && l.kind !== 'headlamp' && l.kind !== 'window') l.add(glow(l));
     if (at) { l.position.copy(this.g.world.point(at)); this.g.scene.add(l); }
     if (look) { const p = this.g.world.point(look); l.lookAt(p); }
-    return l;
+    numbered(this.g, 'lamp', l); return l;
   }
 }
 /** The visible part of a lamp. Its light already comes from the lamp, so shadow and bounce rays skip it; mirrors and puddles show it. */

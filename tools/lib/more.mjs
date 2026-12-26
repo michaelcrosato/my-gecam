@@ -21,6 +21,9 @@ async function survey(s, seconds) {
   await s.call('begin', true); let run, was, looks = 0, filmed = 0, rides = false; do { was = run?.time ?? -1; run = await s.call('advance', 15, run ? 0 : 0.1); looks++; filmed += run.filmed; rides ||= run.rides; } while (!run.over && run.time < seconds && run.time > was);
   const parts = new Set(run.parts), asked = new Set(run.asked), extras = new Set(run.extras), spec = await s.call('spec'); let last = run; const visit = async (t) => { last = await s.call('advance', t, 0.1); last.parts.forEach((p) => parts.add(p)); last.asked.forEach((a) => asked.add(a)); last.extras.forEach((e) => extras.add(e)); };
   for (const { data } of new Map(run.points.map((p) => [p.name + JSON.stringify(p.data), p])).values()) { await s.call('resume', data, run.seed); await visit(2); }
+  // With several there are more people and other prompts in the world: the first two minutes of each way to play together.
+  for (const way of await s.call('ways')) { await s.call('sit', way); await s.call('begin', true); for (let t = -1; ; t = last.time) { await visit(15); if (last.over || last.time >= 120 || last.time <= t) break; } }
+  await s.call('sit', null);
   for (const challenge of Object.keys(spec.challenges ?? {})) { await s.call('begin', true, null, false, { challenge }); await visit(5); }
   const { scenes, notes } = await tryScenes(s, spec, run.points); await visit(0.1);
   return { run, parts, used: last.used, open: last.open, spec, scenes, notes, facts: { parts: [...parts], asked: [...asked], extras: [...extras], seconds: run.over ? run.time : null, outside: filmed / looks, rides } };

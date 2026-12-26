@@ -1,6 +1,24 @@
 {
- "source": "62b9f04fd03f",
+ "source": "29a6639bd213",
  "lines": [
+  {
+   "voice": "man_southern",
+   "how": "loud",
+   "text": "Drop it!",
+   "together": true
+  },
+  {
+   "voice": "man_southern",
+   "how": "loud",
+   "text": "Police! Don't move!",
+   "together": true
+  },
+  {
+   "voice": "man_southern",
+   "how": "loud",
+   "text": "Clear!",
+   "together": true
+  },
   {
    "voice": "man_latino",
    "how": "scared",
@@ -601,6 +619,14 @@
   },
   "all": {
    "voice": "man_gravel",
+   "mood": "angry"
+  },
+  "Hardy": {
+   "voice": "man_gravel",
+   "mood": "angry"
+  },
+  "Keane": {
+   "voice": "man_southern",
    "mood": "angry"
   }
  }

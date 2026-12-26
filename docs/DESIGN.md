@@ -122,6 +122,23 @@ distortion are as large in every window, and the light meter looks at the same 4
   wide as a window of 2.4 to 1 and as high as the longest phone. Asked with `inFrame` they would come out of nothing at the sides of every ordinary screen.
 - "4:3, as it was" in the settings brings back the old picture, the edges of its tape and the black around it; so do the tools without `--size`.
 
+## Several players
+
+`together` in `game({ ... })` names the ways (`core/together.ts`, in the words of 52in1's checker). In such a run everybody has a **seat** (`core/seats.ts`): a `g` of his own, which inherits everything from
+the run and puts his player, hands and buttons in front, and with a picture of his own his camera and screen as well. A class of the engine that is made with it finds his without knowing it. What belongs to
+the world asks for all of them: `playersOf(g)`, `eyesOf(g)`, `lensesOf(g)`, `driverOf(g, car)`, `wearerOf(g, body)`. **Where anybody could be meant, `g.player` is a mistake.** Alone these are lists of one, and a
+run without `together` is what it was, step for step.
+
+- **In whose name.** `g.as(p, fn)` sets whose turn it is; sequences, timers and `use` remember for whom they were begun. In nobody's name `g.ui` and `g.cam` speak to everybody (`core/everyone.ts`).
+- **One picture for all**: a `Group` stands in for whoever is filmed (`camera/group.ts`), the leash keeps everybody in it (`action/leash.ts`), names stand over the heads (`ui/marks.ts`).
+- **A picture each**: `engine.divide(n)` gives every pane a `View`, a `Ui`, a `Sheet` and a `Hud` (`render/panes.ts`). A pane is lit as finely as its size on the screen deserves. Where the card is too slow they are
+  taken in turns, every other picture each. Code that draws for one eye has to know two calls, made for every pane before it is drawn, and never without panes:
+  `through(view, eye, dt)` arranges what this lens sees (plants, rooms, sprites, rain), and `unseen(view)` names what it does not see (the hands of the others, their dashboards) while light and shadow still do.
+- **Elsewhere**: a seat is `here`, `net` or `bot`. For the last two `render/blind.ts` stands in for the picture, so that `inFrame` still answers. `core/link.ts` is one run on several machines: every copy builds the same
+  world, one decides what happens, the others are told. Things made in the same order have the same number (`Things`); `take`/`give` say where one of them is, `facts`/`learn` what changes seldom, `run.grant`
+  what somebody has asked for. A new thing that changes during the game needs these four, or the others do not see it change.
+- Tests: `tests/seats*.test.ts`; to look at: `tests/labs/seats` with `--together`.
+
 ## Parts and what they promise
 
 | Folder in `engine/src` | `g.` | Promise |

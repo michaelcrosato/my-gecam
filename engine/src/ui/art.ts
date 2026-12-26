@@ -1,6 +1,7 @@
 import { show, tongue, width } from '../core/tongue.ts';
 import { type Face, lacks } from './lettering.ts';
 import { letters } from './network.ts';
+import type { Placed } from '../contract.ts';
 import type { Style } from './style.ts';
 
 /** The hands a title card is written in: its name, and its lines. */
@@ -9,7 +10,7 @@ const HANDS: Record<Style, readonly Face[]> = { tape: ['hand'], evidence: ['type
 export const plain = (style: Style, text: string): string => (HANDS[style].some((f) => lacks(f, text)) ? ' plain' : '');
 
 /** What stands on a title or on the results: title, second line and lines already in the player's language. */
-export interface Card { title: string; sub: string; lines: readonly string[]; /** Only on results. */ won?: boolean; date: string; machine: string; station: string; /** The network's, if the game named one. */ letters: string; /** Only on results of a game that counts. */ score?: Tally }
+export interface Card { title: string; sub: string; lines: readonly string[]; /** Only on results. */ won?: boolean; date: string; machine: string; station: string; /** The network's, if the game named one. */ letters: string; /** Only on results of a game that counts. */ score?: Tally; /** Only on results: everybody who has played, best first. */ players?: readonly Placed[] }
 /** The score of a run, and the best one before it, as they are written. `fresh`: that one is beaten now. */
 export interface Tally { now: string; best: string | null; fresh: boolean }
 /** A first score has nothing to be compared with, so it is no record yet. */
@@ -29,10 +30,13 @@ export function twoRows(t: string, from: number): string[] {
 }
 const CASSETTE: Record<string, string> = { hi8: '8 mm video cassette', vhs: 'VHS cassette', dashcam: 'VHS cassette', cctv: 'VHS cassette, time-lapse', onboard: 'VHS cassette', betacam: '1/2 inch video cassette', film16: '16 mm film, 1 reel', film16color: '16 mm film, 1 reel' };
 
+/** Everybody who has played, each in his colour: with his points where they count, else all in one line. */
+const whoRows = (all: readonly Placed[]): string => { const counts = all.some((p) => p.score !== null), name = (p: Placed): string => `<b class="name" style="--who:${p.color}">${escape(show('who', p.name))}</b>`; return counts ? all.map((p) => `<li class="player">${name(p)} <span>${p.score === null ? '' : escape(String(Math.round(p.score * 100) / 100))}</span></li>`).join('') : `<li class="player">${all.map(name).join(' ')}</li>`; };
+
 /** The programme's own lettering for a title or an ending. Everything is text, so it stays sharp on any screen. */
 export function art(style: Style, c: Card): string {
   const over = c.won !== undefined, d = when(c.date), rows = (from: number): string => twoRows(c.title, from).map((r) => `<span class="row" data-t="${escape(r)}">${escape(r)}</span>`).join(''), t = c.score, count = !t ? '' : `<li class="score"><span>${own('Score')}</span> <b>${escape(t.now)}</b></li>${t.fresh ? `<li class="new">${style === 'race' ? '<b lang="ja">新記録</b> ' : ''}<span>${own('New best')}</span></li>` : t.best !== null ? `<li class="best"><span>${own('Best')}</span> <b>${escape(t.best)}</b></li>` : ''}`,
-    lines = c.lines.map((l) => `<li>${escape(l)}</li>`).join('') + count, list = lines ? `<ul>${lines}</ul>` : '', sub = c.sub ? `<p>${escape(c.sub)}</p>` : '', small = c.machine === 'hi8', look = plain(style, [c.title, c.sub, ...c.lines, own('New best')].join(' '));
+    lines = c.lines.slice(0, c.players ? 2 : 9).map((l) => `<li>${escape(l)}</li>`).join('') + (c.players ? whoRows(c.players) : count), list = lines ? `<ul>${lines}</ul>` : '', sub = c.sub ? `<p>${escape(c.sub)}</p>` : '', small = c.machine === 'hi8', look = plain(style, [c.title, c.sub, ...c.lines, own('New best'), ...(c.players ?? []).map((p) => show('who', p.name))].join(' '));
   switch (style) {
     case 'tape': return `<div class="art tape${look}"><div class="paper"><header><b>${small ? 'Hi8' : 'T-120'}</b><span>${small ? 'P6-120 MP' : own('High grade')}</span></header><small>${own('Title')}</small><h1>${rows(13)}</h1>${over ? list : sub}<footer><span>${own('Date')}</span><i>${d.short}</i><span>${own('Speed')}</span><u></u><b>SP</b><u></u><b>LP</b></footer></div></div>`;
     case 'evidence': return `<div class="art evidence${look}"><div class="paper"><header>${own('Evidence')}</header><dl><div><dt>${own('Case no.')}</dt><dd>${d.year.slice(2)}-${String(hash(c.date) % 90000 + 10000)}</dd></div><div><dt>${own('Date')}</dt><dd>${d.short}</dd></div><div><dt>${own('Time')}</dt><dd>${d.clock}</dd></div></dl><h1>${rows(16)}</h1>${over ? list : sub}<footer><span>${own('Item')}</span><i>${own(CASSETTE[c.machine] ?? 'Video cassette')}</i></footer>${over ? `<em class="${c.won ? 'won' : 'lost'}">${own(c.won ? 'Closed' : 'Unsolved')}</em>` : ''}</div></div>`;

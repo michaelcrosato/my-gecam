@@ -63,7 +63,8 @@ But every text has to be ready for the day it happens, by the rules of https://5
    never counted in letters. Fonts through `fit` or `fontOf`: they know what each lacks. `tongue.guide(el)` turns a part of the page that holds words; what changes sides with them stands in `OTHERS`
    of `ui/css.ts`. The world, the thumbs' controls and race boards stay where they are.
 5. Look at it with `--lang en-XA` (every word has accents and every `[` its `]`), `zh-XC` (no `?`, no empty box, nothing sticks out) and `ar-XB` (text and menus run from right to left).
-   `tests/words-screen.test.ts` looks as well: at every page and every kind of text (`tests/games/words`; a new kind gets a scene there), and `tests/words-runs.test.ts` at nine runs of the five games.
+   `tests/words-screen.test.ts` looks as well: at every page and every kind of text (`tests/games/words`; a new kind gets a scene there), and `tests/words-runs.test.ts` at nine runs of
+   the five games and at one of each that two can play.
 
 ## Reporting back
 

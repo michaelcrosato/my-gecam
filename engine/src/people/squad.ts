@@ -1,6 +1,7 @@
 import { Vector3 } from 'three/webgpu';
 import type { Built, Done, Game, Mood, Place, Speech, Squad, Target } from '../contract.ts';
 import { choose, fail, options } from '../core/errors.ts';
+import { eyesOf, lensesOf, plays } from '../core/seats.ts';
 import type { People } from './index.ts';
 import { type Cover, type Enemy, Fighter, standing } from './mind.ts';
 import type { Person } from './person.ts';
@@ -126,9 +127,9 @@ interface Order extends Done { kind: 'follow' | 'goTo' | 'hold' | 'attack' | 'en
 /** People who act together. Knows where the leader has been, who sees whom, whose turn it is to run, and who needs help. */
 export class Team implements Squad {
   readonly members: Person[] = [];
-  /** Whom they were told to follow; undefined: the player, as soon as there is one. */
+  /** Whom they were told to follow; undefined: the player, as soon as there is one. Of several players the next one takes over when he falls. */
   private chosen: Target | null | undefined;
-  get leader(): Target | null { return this.chosen === undefined ? (this.people.player as Target | null) : this.chosen; }
+  get leader(): Target | null { const l = this.chosen === undefined ? (this.people.player as Target | null) : this.chosen, all = this.people.players; return all.length > 1 && (!l || (all.includes(l) && !standing(l))) ? all.find((p) => standing(p)) ?? l : l; }
   set leader(l: Target | null) { if (l && !((l as any).isObject3D || l.position)) fail('squad.leader', 'that is nobody one could follow', 'g.player, one of the people, or null.'); if (l !== this.leader) this.trail.length = 0; this.chosen = l; }
   /** Nobody fires. */
   quiet = false;
@@ -166,8 +167,8 @@ export class Team implements Squad {
     p.mind = new Soldier(p, this.g, this.people, this, { weapon: this.o.weapon ?? (held && /pistol|revolver|rifle|shotgun|smg|gun/.test(held) ? held : army ? 'rifle' : 'pistol'), skill: this.o.skill, courage: this.o.courage, warns: this.o.warns ?? police });
   }
   release(p?: Person): void { for (const q of p ? [p] : [...this.members]) { const i = this.members.indexOf(q); if (i < 0) continue; this.members.splice(i, 1); this.state.delete(q); q.patience = 2; if (q.mind instanceof Soldier && q.mind.squad === this) q.peace(); } }
-  /** One of them, or whom they follow. */
-  has(x: unknown): boolean { return this.members.includes(x as Person) || (!!this.leader && (x === this.leader || (x as any) === (this.leader as any).person || (x as any)?.person === this.leader)); }
+  /** One of them, or whom they follow; and all who play, if they follow one of those and he does not play against the others. */
+  has(x: unknown): boolean { return this.members.includes(x as Person) || (!!this.leader && (x === this.leader || (x as any) === (this.leader as any).person || (x as any)?.person === this.leader)) || (this.people.players.length > 1 && this.people.players.includes(this.leader) && (this.g as any).play?.how !== 'versus' && plays(this.g, x)); }
   get standing(): Person[] { return this.members.filter((p) => standing(p)); }
   private get soldiers(): Soldier[] { const out: Soldier[] = []; for (const p of this.members) if (p.mind instanceof Soldier && p.mind.squad === this && standing(p)) out.push(p.mind); return out; }
   private flatten(x: unknown, what: string): Target[] {
@@ -290,7 +291,7 @@ export class Team implements Squad {
   step(dt: number): void {
     this.clock += dt; this.thought = false; const all = this.soldiers; if (this.leader) this.track(dt);
     if ((this.thinkIn -= dt) <= 0) { this.thinkIn = 0.25; this.notice(all); this.care(all); this.stragglers(all); }
-    if (this.clock - this.turnAt > 4.5) { this.turn = 1 - this.turn; this.turnAt = this.clock; } if (this.leader && (this.leader as any).speed > 0.35) this.makeWay(all);
+    if (this.clock - this.turnAt > 4.5) { this.turn = 1 - this.turn; this.turnAt = this.clock; } if (this.leader && (this.leader as any).speed > 0.35) this.makeWay(all, this.leader, this.here); if (this.people.players.length > 1) for (const p of this.people.players) if (p !== this.leader && p.speed > 0.35 && !p.vehicle) this.makeWay(all, p, p.position); // nobody who plays is held up by them
     const o = this.order; if (!all.length) o.done = true; // nobody is left standing: whoever waits for them goes on
     if (o.kind === 'follow') { if (this.leader && !(this.leader as any).vehicle) all.forEach((s, i) => { if (s.p === this.leader) { s.post.copy(s.p.position); s.arrived = true; s.leash = 40; return; } const t = (this.slotIn.get(s.p) ?? i * 0.07) - dt; this.slotIn.set(s.p, t > 0 ? t : 0.3); if (t <= 0) this.slot(i, s); }); }
     else if (o.kind === 'hold' && o.left?.length) { const s = o.left.shift()!, n = o.left.length + o.taken!.length + 1, i = o.taken!.length, foe = this.where && this.clock - this.lastSeen < 30 ? this.g.world.heading(this.where, o.centre!) : null, h = foe !== null ? foe + (i - (n - 1) / 2) * 38 : this.g.world.heading([o.centre!.x + this.dir.x, o.centre!.z + this.dir.z], o.centre!) + (i * 360) / n, best = this.outlook(o, h, s.p.position); o.taken!.push(best.at); s.assign(best.at, { leash: 2.5, watch: h, low: best.low, delay: i * 0.25 }); }
@@ -329,15 +330,17 @@ export class Team implements Squad {
       s.p.stop(); s.p.position.copy(to); s.p.position.y = this.g.world.ground(to.x, to.z, to.y + 0.6).y; s.p.velocity.set(0, 0, 0); s.restart();
     }
   }
+  /** Does nobody see this place through any lens? */
   private hidden(p: Vector3): boolean {
-    const eye = this.g.engine.eye.position, cam = this.g.cam as any; if (eye.distanceTo(p) < 4) return false; if (typeof cam?.maySee !== 'function') return !this.g.world.sees(eye, a.set(p.x, p.y + 1.3, p.z));
-    return !cam.maySee(a.set(p.x, p.y + 1.6, p.z)) && !cam.maySee(a.set(p.x, p.y + 0.6, p.z));
+    const cams = lensesOf(this.g) as readonly any[]; return eyesOf(this.g).every(({ position: eye }, i) => {
+      const cam = cams[i]; if (eye.distanceTo(p) < 4) return false; if (typeof cam?.maySee !== 'function') return !this.g.world.sees(eye, a.set(p.x, p.y + 1.3, p.z));
+      return !cam.maySee(a.set(p.x, p.y + 1.6, p.z)) && !cam.maySee(a.set(p.x, p.y + 0.6, p.z)); });
   }
   /** The leader walks towards somebody who stands in his way: that one steps aside, or goes ahead of him where there is no aside. */
-  private makeWay(all: Soldier[]): void {
-    const l = this.leader as any, vel = l.velocity as Vector3 | undefined, v = l.speed as number; if (!vel) return; const vx = vel.x / v, vz = vel.z / v, W = this.g.world;
+  private makeWay(all: Soldier[], whom: Target, here: Vector3): void {
+    const l = whom as any, vel = l.velocity as Vector3 | undefined, v = l.speed as number; if (!vel) return; const vx = vel.x / v, vz = vel.z / v, W = this.g.world;
     for (const s of all) {
-      const p = s.p, dx = p.position.x - this.here.x, dz = p.position.z - this.here.z, d = Math.hypot(dx, dz); if (p === this.leader || p.tending || d > 1.55 || Math.abs(p.position.y - this.here.y) > 1.2 || p.nudged || (dx * vx + dz * vz) / (d || 1) < 0.5) continue;
+      const p = s.p, dx = p.position.x - here.x, dz = p.position.z - here.z, d = Math.hypot(dx, dz); if (p === this.leader || p.tending || d > 1.55 || Math.abs(p.position.y - here.y) > 1.2 || p.nudged || (dx * vx + dz * vz) / (d || 1) < 0.5) continue;
       const gx = s.post.x - p.position.x, gz = s.post.z - p.position.z, side = (gx * gx + gz * gz > 1 ? gx * -vz + gz * vx : dx * -vz + dz * vx) >= 0 ? 1 : -1, // to the side he wants to go to anyway
         free = (x: number, z: number, m: number) => [0.4, 0.9].every((h) => !W.ray(b.set(p.position.x, p.position.y + h, p.position.z), c.set(x, 0, z), m, { people: false }));
       if (free(-vz * side, vx * side, 0.75)) p.nudge(-vz * side * 1.8, vx * side * 1.8, 0.45); else if (free(vz * side, -vx * side, 0.95)) p.nudge(vz * side * 1.9, -vx * side * 1.9, 0.6); else if (free(vx, vz, 0.8)) p.nudge(vx * (v + 0.5), vz * (v + 0.5), 0.35);

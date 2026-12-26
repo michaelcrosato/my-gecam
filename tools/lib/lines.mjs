@@ -38,7 +38,9 @@ const numeric = (code, values) => (values.some((v) => v.n.t === 'str' || v.n.t =
 
 /** Every text of one bundled script: { texts: [{ kind, parts, blanks, at, call }], lost: [what could not be followed], spec: what game() says about itself }. */
 function read({ text: code, where }) {
-  const tree = parse(code), F = follow(tree, { loose: true }), { vals, prop, elems, contexts, situations, rounds, sounds, people, lookup, is, master } = F, texts = [], lost = [], spec = { words: null, actions: [] };
+  const tree = parse(code), F = follow(tree, { loose: true }), { vals, prop, elems, contexts, situations, rounds, sounds, people, lookup, is, master, mate } = F, texts = [], lost = [], spec = { words: null, actions: [] };
+  /** In a game of several files the second `write` is called write2 in the bundle. */
+  const imported = new Map([...code.matchAll(/\bimport\s*\{([^}]*)\}\s*from\s*["']gecam["']/g)].flatMap((m) => [...m[1].matchAll(/([\w$]+)\s+as\s+([\w$]+)/g)].map((x) => [x[2], x[1]])));
   const ui = is('ui'), player = is('player'), cam = is('cam'), vehicles = is('vehicles'), places = is('place'), text = (v) => ['str', 'mix', 'sum'].includes(v.n.t);
   rounds(3, () => { for (const c of tree.calls) { if (c.f.t === 'mem') vals(c.f.o); c.args.forEach((a) => vals(a)); } });
 
@@ -88,7 +90,7 @@ function read({ text: code, where }) {
   const blanks = (n, d = 0) => (!n || d > 6 ? [] : n.t === 'mix' ? n.list.flatMap((e) => [e, ...blanks(e, d + 1)]) : n.t === 'sum' ? [n.a, n.b, ...blanks(n.a, d + 1), ...blanks(n.b, d + 1)] : [...(n.list ?? []), ...(n.props ?? []).map((q) => q.value), ...(n.t === 'call' ? n.args : [])].flatMap((e) => blanks(e, d + 1)));
   const envs = (c) => { const all = new Set(); for (const e of contexts(c.fn)) for (const q of situations(c, e, [...c.args, ...c.args.flatMap((x) => blanks(x))])) { all.add(q); if (all.size > 3000) return all; } return all.size ? all : new Set([null]); };
   for (const c of tree.calls) {
-    if (c.f.t !== 'mem' && c.f.t !== 'id') continue; const mem = c.f.t === 'mem', p = mem ? c.f.p : c.f.name, o = c.f.o, a = c.args, arg = (i) => (e) => (a[i] ? vals(a[i], e) : []), opt = (i, k) => (e) => prop(arg(i)(e), k) ?? [];
+    if (c.f.t !== 'mem' && c.f.t !== 'id') continue; const mem = c.f.t === 'mem', p = mem ? c.f.p : imported.get(c.f.name) ?? c.f.name, o = c.f.o, a = c.args, arg = (i) => (e) => (a[i] ? vals(a[i], e) : []), opt = (i, k) => (e) => prop(arg(i)(e), k) ?? [];
     let every = null; // the situations of this call, worked out once
     /** `must`: something is always shown here, so it is told if nobody can see what. */
     const shows = (kind, get, must = false, more = undefined) => { every ??= [...envs(c)]; let l = every.flatMap((e) => get(e)).filter((v) => v.n.t !== 'undef'); if (!l.length && every[0] !== null) l = get(null).filter((v) => v.n.t !== 'undef'); const ok = keep(kind, c, l, more) || l.some((v) => ['num', 'arr', 'bag', 'fn'].includes(v.n.t)); if (!ok && must) lost.push({ kind, ...where(c.at), code: a.first?.replace(/\s+/g, ' ').slice(0, 80) ?? '' }); };
@@ -99,14 +101,15 @@ function read({ text: code, where }) {
       if (p === 'gauge' && a[1]?.t !== 'none') { const named = opt(2, 'label')(null).some((v) => v.n.t !== 'undef'); shows('gauge_label', named ? opt(2, 'label') : (e) => arg(0)(e).filter((v) => v.n.t === 'str' && !PICTURES.test(v.n.v))); shows('gauge', arg(1)); } // without a label its id is shown
       if (p === 'race') { const board = (e) => arg(0)(e).flatMap((v) => (v.n.t === 'fn' ? v.n.returns.flatMap((r) => vals(r, v.env)) : [])); for (const k of ['lap', 'position', 'time']) shows('race', (e) => prop(board(e), k) ?? []); shows('car', (e) => elems(prop(board(e), 'rows') ?? []).flatMap((v) => prop([v], 'name') ?? [])); }
     } else if (mem && p === 'stamp' && cam(o)) shows('stamp', opt(1, 'lines'));
-    else if (mem && p === 'usable' && player(o)) shows('use', opt(1, 'label'), true); else if (mem && p === 'boards' && player(o)) { shows('use', opt(1, 'in')); shows('use', opt(1, 'out')); }
-    else if (mem && p === 'walk' && player(o)) { shows('name', opt(0, 'name')); if (opt(0, 'as')(null).length && !opt(0, 'name')(null).length) spec.nameless = true; } else if (mem && p === 'checkpoint') shows('checkpoint', arg(0), true);
+    // Only players have these three, and with several of them it may be any: g.players.forEach((p) => p.usable(...)).
+    else if (mem && p === 'usable') shows('use', opt(1, 'label'), true); else if (mem && p === 'boards') { shows('use', opt(1, 'in')); shows('use', opt(1, 'out')); }
+    else if (mem && p === 'walk') { shows('name', opt(0, 'name')); if (opt(0, 'as')(null).length && !opt(0, 'name')(null).length) spec.nameless = true; } else if (mem && p === 'checkpoint') shows('checkpoint', arg(0), true);
     else if (mem && p === 'standing' && a.length > 1) shows('count', arg(1)); else if (mem && p === 'end' && master(o)) { shows('end_title', opt(0, 'title')); shows('end_line', opt(0, 'lines')); }
     else if (mem && (p === 'say' || ((p === 'speak' || p === 'prepare') && sounds(o)))) {
       const own = p === 'say' && o.t === 'mem' && o.p === 'person' && player(o.o), by = new Map(); // whoever has no body is known by the name in the captions, sentence by sentence
       if (p !== 'say' && a[1]) for (const e of (every = [...envs(c)])) { const l = opt(1, 'name')(e).filter((v) => v.n.t === 'str'); if (l.length === 1) for (const v of leaves(arg(0)(e))) by.set(v.n, by.has(v.n) && by.get(v.n) !== l[0].n.v ? null : l[0].n.v); }
       shows('say', arg(0), true, own ? { by: 'the player' } : (n) => (by.get(n) ? { by: by.get(n) } : {})); if (p !== 'say') shows('who', opt(1, 'name'));
-    } else if (mem && p === 'order' && (people(o) || player(o))) shows('say', arg(0), false, { by: 'the player, an order to everybody there', how: 'shouting' });
+    } else if (mem && p === 'order' && (people(o) || player(o) || mate(o))) shows('say', arg(0), false, { by: 'the player, an order to everybody there', how: 'shouting' });
     else if (mem && p === 'add' && people(o)) { shows('name', opt(1, 'name')); if (!arg(0)(null).every((v) => v.n.t === 'str' && /^creature/.test(v.n.v)) && !opt(1, 'name')(null).length) spec.nameless = true; } else if (mem && p === 'add' && vehicles(o)) { shows('car', opt(1, 'name')); shows('name', (e) => prop(opt(1, 'pilot')(e), 'name') ?? []); if (!(prop(opt(1, 'pilot')(null), 'name') ?? []).length) spec.pilotless = true; }
     else if (mem && places(o)) shows('place', (e) => elems(opt(0, 'strips')(e)).flatMap((v) => prop([v], 'name') ?? []));
     else if (!mem && p === 'write') shows('write', arg(1), true); else if (!mem && /^(?:fit|shadowText|ringText|thinText)$/.test(p) && a.length > 3) shows('write', arg(1)); else if (!mem && p === 'romText') shows('write', arg(2), true); else if (mem && (p === 'fillText' || p === 'strokeText')) shows('draw', arg(0), true);
@@ -116,8 +119,9 @@ function read({ text: code, where }) {
       for (const v of ofObj(prop(s, 'actions'))) for (const q of v.n.props) for (const d of vals(q.value, v.env).flatMap((x) => (x.n.t === 'arr' ? elems([x]) : [x])).filter((x) => x.n.t === 'obj')) { const off = ['pad', 'keys'].every((k) => d.n.props.some((x) => x.key === k && x.value.t === 'none')), label = prop([d], 'label') ?? []; spec.actions.push({ name: q.key, label: str(label)[0], off }); if (!off) keep('action', c, label.length ? label : [{ n: { t: 'str', at: q.value.at, v: q.key }, env: null }]); } // an action taken away everywhere has no button
       for (const v of ofObj(prop(s, 'challenges'))) for (const q of v.n.props) for (const d of vals(q.value, v.env)) keep('count', c, prop([d], 'label') ?? []);
       const w = ofObj(prop(s, 'words'))[0]; if (w) spec.words = { at: where(w.n.at), brief: str(prop([w], 'brief'))[0], names: prop([w], 'names') ? str(elems(prop([w], 'names'))) : undefined, wordPlay: (prop([w], 'wordPlay') ?? []).some((v) => v.n.v === true), notes: Object.fromEntries(ofObj(prop([w], 'notes')).flatMap((v) => v.n.props.map((q) => [q.key, str(vals(q.value, v.env))[0] ?? '']))) };
-      spec.title = str(prop(s, 'title'))[0]; spec.controls = (prop(s, 'controls') ?? []).flatMap((v) => (v.n.t === 'arr' ? str(elems([v])) : v.n.t === 'str' ? [v.n.v] : [])); spec.style = str(prop(s, 'style'))[0];
-      const m = (prop(s, 'camera') ?? [])[0]?.n; spec.camera = m?.t === 'str' ? m.v : m?.t === 'obj' ? { ...(MODELS[/\bMODELS\.(\w+)/.exec(code.slice(m.at, m.at + 400))?.[1]] ?? {}), ...(str(prop([{ n: m, env: null }], 'id'))[0] ? { id: str(prop([{ n: m, env: null }], 'id'))[0] } : {}) } : undefined;
+      spec.title = str(prop(s, 'title'))[0]; spec.controls = (prop(s, 'controls') ?? []).flatMap((v) => (v.n.t === 'arr' ? str(elems([v])) : v.n.t === 'str' ? [v.n.v] : [])); spec.styles = str(prop(s, 'style'));
+      // Which one it is may depend on something: then it can be any of them.
+      spec.cameras = (prop(s, 'camera') ?? []).map(({ n: m }) => m?.t === 'str' ? m.v : m?.t === 'obj' ? { ...(MODELS[/\bMODELS\.(\w+)/.exec(code.slice(m.at, m.at + 400))?.[1]] ?? {}), ...(str(prop([{ n: m, env: null }], 'id'))[0] ? { id: str(prop([{ n: m, env: null }], 'id'))[0] } : {}) } : undefined).filter(Boolean);
     }
   }
   return { texts, lost, spec, code };
@@ -128,8 +132,9 @@ function read({ text: code, where }) {
 const sum = (t) => { let h = 0x811c9dc5; for (const c of t) h = Math.imul(h ^ c.codePointAt(0), 16777619) >>> 0; return (h % 46656).toString(36).padStart(3, '0'); };
 /** The same words always give the same id, and nothing else in the list has a say in it: translations are filed under it. `use.take_the_recorder`; what the words alone do not give back gets a checksum. */
 export const idOf = (kind, text) => { const s = slug(text.replace(/\{key:[^}]*\}/g, ' ')), cut = s.length > 40 ? s.slice(0, 40).replace(/_[^_]*$/, '') : s; return `${kind}.${cut || 'line'}${cut !== s || !/^[A-Z][a-z0-9]*(?: [a-z0-9]+)*$/.test(text) ? `_${sum(text)}` : ''}`; };
-/** Which blank counts something: `{found} of 5 things`, and not `DUEL {n}`, `{gap} m`, `{a} of {b}`, `{a} OF 3`, `3:{seconds}`. */
-const counts = (parts, blanks) => blanks.map((b, i) => (b.count && !/\.join\(/.test(b.code) && wordy(/^\s+(?:more\s+|of\s+[\d.,]+\s*)?([\p{L}'\u2019]+)/iu.exec(parts[i + 1].replace(/^\s+of\s+[\d.,]+\s*(?:$|[^\p{L}\s].*)/isu, ''))?.[1] ?? '') && !/[:/.]$/.test(parts[i]) && !(i === 0 && /^\s*\p{Lu}[\p{L}]*\s$/u.test(parts[0])) && !/^\s+of\s*$/i.test(parts[i + 1]) ? i : -1)).filter((i) => i >= 0);
+/** Which blank counts something: `{found} of 5 things`, and not `DUEL {n}`, `{gap} m`, `{a} of {b}`, `{a} OF 3`, `3:{seconds}`; of `{a} to {b} duels` it is the last. */
+const JOINS = /^\s+(?:and|or|to|by|than|against)\s/i;
+const counts = (parts, blanks) => blanks.map((b, i) => (b.count && !/\.join\(/.test(b.code) && !JOINS.test(parts[i + 1]) && wordy(/^\s+(?:more\s+|of\s+[\d.,]+\s*)?([\p{L}'\u2019]+)/iu.exec(parts[i + 1].replace(/^\s+of\s+[\d.,]+\s*(?:$|[^\p{L}\s].*)/isu, ''))?.[1] ?? '') && !/[:/.]$/.test(parts[i]) && !(i === 0 && /^\s*\p{Lu}[\p{L}]*\s$/u.test(parts[0])) && !/^\s+of\s*$/i.test(parts[i + 1]) ? i : -1)).filter((i) => i >= 0);
 /** A text that counts two things is two lines, if a comma stands between them: "5 brought out alive, 2 dead". The page puts them together again. */
 function apart(t) {
   if (counts(t.parts, t.blanks).length < 2) return [t]; const out = [{ ...t, parts: [''], blanks: [] }];
@@ -144,15 +149,15 @@ const sourceOf = (dir) => (typeof dir === 'object' ? dir : entryOf(path.resolve(
 /** The groups of the engine's own lines that this game can show. In doubt a group comes along: a line too many is only read, a line too few stays English for ever. */
 function groupsOf(code, spec) {
   const has = (re) => re.test(code), call = (...n) => new RegExp(`\\.(?:${n.join('|')})\\s*\\(`).test(code), sets = spec.controls ?? [], own = spec.actions.filter((a) => !a.off).map((a) => a.name), out = ['boot', 'always', 'round'], add = (g, yes) => { if (yes) out.push(g); };
-  let style = spec.style; try { style ??= styleFor({ camera: spec.camera, controls: sets.length > 1 ? sets : sets[0] ?? 'walk' }); } catch { style ??= 'tape'; } add(`style:${style}`, !!OWN[`style:${style}`]);
-  add('gauge:names', /^(?:network|race)$/.test(style) && has(/\.gauge\(\s*["'`](?:battery|light|torch|lamp|tape)["'`]/)); // everywhere else a picture says it
+  const look = (camera) => { try { return styleFor({ camera, controls: sets.length > 1 ? sets : sets[0] ?? 'walk' }); } catch { return 'tape'; } }, styles = [...new Set(spec.styles?.length ? spec.styles : spec.cameras?.length ? spec.cameras.map(look) : [look(undefined)])]; for (const style of styles) add(`style:${style}`, !!OWN[`style:${style}`]);
+  add('gauge:names', styles.some((style) => /^(?:network|race)$/.test(style)) && has(/\.gauge\(\s*["'`](?:battery|light|torch|lamp|tape)["'`]/)); // everywhere else a picture says it
   add('stamp:camcorder', has(/\.stamp\(\s*(?!["'`](?:dashcam|cctv|bodycam))/)); add('stamp:cctv', has(/\.stamp\(\s*(?!["'`](?:dashcam|camcorder|bodycam))/));
   add('note', call('note')); add('note:form', call('note') && has(/["'`]form["'`]/)); add('note:label', call('note') && has(/["'`]label["'`]/)); add('mic', has(/\bui\.voice\b/));
   add('look', sets.some((s) => ['walk', 'shooter', 'camera'].includes(s))); add('shooter', sets.includes('shooter') || ['aim', 'fire'].every((n) => own.includes(n))); add('drive', sets.includes('drive')); add('fly', sets.includes('fly')); add('two sets', sets.length > 1);
   const squads = [...code.matchAll(/\.squad\s*\(/g)].length, police = has(/["'`](?:police|guard)_?\w*["'`]/), army = has(/["'`](?:soldier|fighter)_?\w*["'`]/);
   add('doors', has(INDOORS)); add('arrest', call('arrest')); add('wounded', squads || call('wound', 'help') || has(/\bholdsOut\b/)); add('strangers', (spec.nameless || (sets.includes('fly') && spec.pilotless)) && (squads > 0 || call('say', 'order', 'suspect', 'fight', 'fear')));
   add('orders', squads || call('order', 'suspect', 'fight')); add('answers', squads || call('order', 'suspect', 'fight', 'fear')); add('squad', squads); add('squad:police', squads && police); add('squad:army', squads && (army || !police || squads > 1));
-  add('challenge', has(/\bchallenges\s*:/)); add('race', call('race')); add('crash', has(/\.cause\b/)); if (has(/\.hint\b/) && has(/\bwilderness\b/)) { const land = /\bterrain:\s*["'`](\w+)["'`]/.exec(code)?.[1], known = land && (OWN[`strips:${land}`] ? [`strips:${land}`] : NAMES[land] ? ['strips:'] : null); out.push('strips', ...(known ?? Object.keys(OWN).filter((g) => /^strips:/.test(g)))); }
+  add('together', has(/\btogether\s*:/)); add('challenge', has(/\bchallenges\s*:/)); add('race', call('race')); add('crash', has(/\.cause\b/)); if (has(/\.hint\b/) && has(/\bwilderness\b/)) { const land = /\bterrain:\s*["'`](\w+)["'`]/.exec(code)?.[1], known = land && (OWN[`strips:${land}`] ? [`strips:${land}`] : NAMES[land] ? ['strips:'] : null); out.push('strips', ...(known ?? Object.keys(OWN).filter((g) => /^strips:/.test(g)))); }
   return out;
 }
 

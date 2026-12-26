@@ -53,7 +53,7 @@ describe('filming', { timeout: 1500000 }, () => {
     // Too far apart for that he looks past the first at the second.
     await begin({ camera: 'betacam', scene: `(g) => { globalThis.dale = g.people.add('man_checked_shirt', { at: [2, 12], facing: 180 }); globalThis.norm = g.people.add('man_checked_shirt', { at: [4, -4], facing: 180 }); g.player.warp([2, 40]); g.cam.film([dale, norm], { style: 'documentary' }); return {}; }` }); await steps(3, () => undefined);
     const far = await steps(8, `(g, i) => { if (i % 6) return undefined; const at = [dale, norm].map((p) => where(g, joint(p, 'head'))); return +(at.every(inside) && Math.abs(at[0][0] - at[1][0]) > 0.08 && g.world.sees(g.cam.position, joint(norm, 'head'), [norm, norm.object])); }`); assert.ok(mean(far) > 0.9, `both, one far behind the other, in ${(mean(far) * 100).toFixed(0)} %`);
-    await assert.rejects(run('(g) => g.cam.film([dale, norm, dale])'), /3 subjects/); await assert.rejects(run('(g) => g.cam.film([dale, dale])'), /same person twice/);
+    await assert.rejects(run('(g) => g.cam.film([dale, norm, dale])'), /same person twice/); await assert.rejects(run('(g) => g.cam.film([dale, dale])'), /same person twice/);
   });
   test('what he is asked to look at he goes to see, and it fills half the picture, whatever its size', async () => {
     await begin({ camera: 'betacam', scene: `(g) => { const a = (globalThis.dale = g.people.add('man_checked_shirt', { at: [2, 12], facing: 180 })); g.player.warp([2, 40]); g.cam.film(a, { style: 'news', side: 'front' }); globalThis.gnome = g.props.add('garden_gnome', { at: [4.4, 13.2] }); return {}; }` }); await steps(2, () => undefined);

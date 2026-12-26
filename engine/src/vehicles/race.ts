@@ -1,6 +1,7 @@
 import { Vector3 } from 'three/webgpu';
 import type { Done, Route, Vehicle } from '../contract.ts';
 import { fail, options } from '../core/errors.ts';
+import { driverOf, lensesOf } from '../core/seats.ts';
 import type { Car } from './car.ts';
 import { Crew, onPicture } from './crew.ts';
 import { Follow, onLine } from './drivers.ts';
@@ -76,7 +77,7 @@ export class Race implements Done {
     else if (grid !== false) cars.forEach((c, i) => { const side = cols === 2 ? (i % 2 ? 1 : -1) * Math.min(2.2, l.half * 0.45) : 0, d = l.wrap(base - 6 - i * row), v0 = rolling(d, side); l.at(d, side); c.place([l.x, l.y + 0.05, l.z], Math.atan2(l.hx, -l.hz) / RAD, v0); });
     const every = T.stallCount ? Math.max(1, Math.floor(T.stallCount / o.cars.length)) : 1, rng = v.g.rng.fork('race'), life = (x: unknown): number => (typeof x === 'number' ? x * route.length : x ? this.length * 0.72 : 0);
     this.list = cars.map((car, i) => {
-      const q = onLine(car, l, -1 - i); if (!car.driver && !car.player && car !== v.mine) car.driver = new Follow(v, route, { skill: o.skill }); car.race = this; car.life = { tyres: life(o.tyres), fuel: life(o.fuel) }; if (o.tyres || again[i]) car.tyres = 1; if (o.fuel || again[i]) car.fuel = 1; const at = { d: 0, side: 0 };
+      const q = onLine(car, l, -1 - i); if (!car.driver && !car.player && !driverOf(v.g, car)) car.driver = new Follow(v, route, { skill: o.skill }); car.race = this; car.life = { tyres: life(o.tyres), fuel: life(o.fuel) }; if (o.tyres || again[i]) car.tyres = 1; if (o.fuel || again[i]) car.fuel = 1; const at = { d: 0, side: 0 };
       if (this.lane) { const p = T.stalls!(i * every).point, w = this.lane.find(p, null); at.d = w.d; at.side = w.side; }
       return { car, name: car.name, place: i + 1, lap: 0, distance: 0, gap: 0, down: 0, finished: null, best: null, last: null, out: false, stops: 0, pit: null, wait: 0, from: q.d, at: q.d, lapAt: 0, trail: [], still: 0, call: false, stall: at, box: i * every, work: 0, took: 0, had: 0, burn: 0, tank: 1, luck: rng.next(), push: 0, left: false, cool: false } as Runner;
     });
@@ -134,7 +135,7 @@ export class Race implements Done {
   }
   private retire(s: Runner): void { s.out = true; this.leave(s, s.car as unknown as Car); this.v.g.log(`race: ${s.name} is out`); this.onEvent?.('out', s); }
   /** After the flag: a lap to cool down, out of the way of those who still race. */
-  private home(s: Runner, c: Car): void { if (c.gone || c.wrecked || s.out) return; if (c.detour) this.leave(s, c); if (s.cool) return; s.cool = true; if (c !== this.v.mine) c.orders = { side: null, top: 24, hold: true }; } // until somebody else takes the wheel, or the next race
+  private home(s: Runner, c: Car): void { if (c.gone || c.wrecked || s.out) return; if (c.detour) this.leave(s, c); if (s.cool) return; s.cool = true; if (!driverOf(this.v.g, c)) c.orders = { side: null, top: 24, hold: true }; } // until somebody else takes the wheel, or the next race
   private leave(s: Runner, c: Car): void { if (s.pit === 'served') c.stay = false; s.pit = null; c.detour = null; c.orders = null; c.leash = Infinity; c.jack = 0; }
 
   // ------------------------------------------------------------------------------------------------ pit stops
@@ -177,14 +178,14 @@ export class Race implements Done {
   }
   /** People at work in the next box: behind (-1) or ahead (1). */
   private beside(s: Runner, way: number): boolean { const c = this.crew?.car; if (!c || c === (s.car as unknown as Car)) return false; const x = this.list.find((q) => (q.car as unknown as Car) === c), g = x ? (x.stall.d - s.stall.d) * way : 0; return g > 3 && g < 13; }
-  private serve(s: Runner, c: Car): void { const w = this.crew; if (w?.free && T0.copy(this.track.stalls!(s.box).point).distanceTo(c.position) < 40 && (c === this.v.mine || w.near(c.position))) w.begin(c); s.pit = 'served'; c.stay = true; s.work = 0; s.push = 0; s.had = c.fuel; const r = this.v.g.rng.fork(`stop${s.name}${s.stops}`); s.took = Math.max(this.rules.tyres ? 12.2 + r.range(0, 3) + (r.chance(0.07) ? 3 : 0) : 0, this.rules.fuel ? 5 + (1 - c.fuel) * 9 : 0); }
+  private serve(s: Runner, c: Car): void { const w = this.crew; if (w?.free && T0.copy(this.track.stalls!(s.box).point).distanceTo(c.position) < 40 && (driverOf(this.v.g, c) || w.near(c.position))) w.begin(c); s.pit = 'served'; c.stay = true; s.work = 0; s.push = 0; s.had = c.fuel; const r = this.v.g.rng.fork(`stop${s.name}${s.stops}`); s.took = Math.max(this.rules.tyres ? 12.2 + r.range(0, 3) + (r.chance(0.07) ? 3 : 0) : 0, this.rules.fuel ? 5 + (1 - c.fuel) * 9 : 0); }
 
   // ------------------------------------------------------------------------------------------------ cautions
   private crew: Crew | null = null;
-  /** The crew waits at the player's box; when it has time, it serves whoever is on the picture. */
+  /** The crew waits at the player's box, or runs to that of the player who comes in; when it has time, it serves whoever is on the picture. */
   private muster(): void {
-    const c = this.crew!, mine = this.list.find((s) => (s.car as unknown as Car) === this.v.mine), T = this.track; if (!c.free) return; const eye = this.v.g.cam?.position, soon = this.list.filter((s) => (s.pit === 'coming' || s.pit === 'lane') && !s.out), near = (s: Runner) => (eye ? T.stalls!(s.box).point.distanceTo(eye as any) : 0);
-    const who = soon.find((s) => s === mine) ?? soon.sort((a, b) => near(a) - near(b))[0] ?? mine ?? this.list[0]; if (!who) return; const p = T.stalls!(who.box); c.stand(p.point, p.heading, who.stall.side < 0 ? -1 : 1, (who.car as unknown as Car).plan.half);
+    const c = this.crew!, mine = this.list.filter((s) => driverOf(this.v.g, s.car)), T = this.track; if (!c.free) return; const eyes = lensesOf(this.v.g).map((l) => l?.position), soon = this.list.filter((s) => (s.pit === 'coming' || s.pit === 'lane') && !s.out), near = (s: Runner) => (eyes[0] ? Math.min(...eyes.map((e) => T.stalls!(s.box).point.distanceTo(e as any))) : 0);
+    const who = soon.find((s) => mine.includes(s)) ?? soon.sort((a, b) => near(a) - near(b))[0] ?? mine[0] ?? this.list[0]; if (!who) return; const p = T.stalls!(who.box); c.stand(p.point, p.heading, who.stall.side < 0 ? -1 : 1, (who.car as unknown as Car).plan.half);
   }
   private trouble = 0;
   private caution(dt: number): void {

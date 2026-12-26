@@ -1,4 +1,5 @@
 import { game, write } from 'gecam';
+import * as versus from './versus.ts';
 
 /**
  * WANGAN 0:43. A lipstick camera beside the driver's head, one night on the bay route, sold on tape in car shops.
@@ -18,6 +19,7 @@ export default game({
   title: 'WANGAN 0:43',
   subtitle: 'Tokyo, 1993. Three duels before dawn.',
   camera: 'hi8', style: 'race', date: '1993-08-07 00:43', where: [35.6, 139.8], weather: 'hazy', controls: 'drive', seed: 'each run',
+  together: 'split-screen versus 2',
   help: [
     'Close up behind a rival and flash your lights with {headlights}. Get past, then pull away until the gap decides it.',
     'Hitting traffic costs speed and nerve. Slipping past it closely gives nerve back. Without nerve your foot lifts.',
@@ -26,7 +28,7 @@ export default game({
   words: {
     brief: 'A street-racing video as it was sold in Japanese car shops in 1993: loud capitals on the screen, dry humour in between. One night on the Wangan, the expressway round Tokyo Bay; "0:43" in the title is the time. The player drives and never speaks; a man or a woman, nobody says. '
       + 'Ogawa makes the video and talks over the radio from the car behind: excited, practical, in simple sentences. Midori is a young woman, quick and cheeky. The Dentist really is a dentist: exquisitely polite, he jokes about his insurance and his bedtime. The driver of the Black GT says almost nothing. The rivals know each other and respect a good driver. '
-      + 'A "duel" is a race between two cars, decided by the gap between them. "Nerve" is the courage of the driver, shown in per cent. "On tape" means that somebody has at last been filmed. PS is horsepower and stays.',
+      + 'A "duel" is a race between two cars, decided by the gap between them. "Nerve" is the courage of the driver, shown in per cent. "On tape" means that somebody has at last been filmed. PS is horsepower and stays. Two can play against each other: they are called RED and BLUE, and Ogawa talks to both.',
     names: ['Wangan', 'Midori', 'Ogawa', 'Tokyo'],
     notes: { NERVE: 'how much courage the driver has left, in per cent', WIN: 'a duel was won', LOST: 'a duel was lost', 'TO THE RIVAL': 'below a distance: so far to the rival', YOU: "the player's car", SUNRISE: 'the night is over, and with it the game' },
   },
@@ -44,6 +46,7 @@ export default game({
   },
 
   build(g) {
+    if (g.play.how === 'versus') return versus.build(g) as never;       // the other player is the rival
     const road = g.place.expressway({ km: 20, seed: 4, bends: 'sweeping', tunnels: 3 }), route = road.route;
     const spot = (d: number, lane: number) => { const p = route.at(d, road.lane(lane)); return { at: p.point, facing: p.heading }; };
     const first = Math.min(2, Number(g.from?.duel ?? g.args.duel ?? (g.demo ? (g.seed - 1) % 3 : 0)));
@@ -267,6 +270,7 @@ export default game({
   },
 
   update(g, s, dt) {
+    if (g.play.how === 'versus') return versus.update(g, s as never, dt);
     const { car, rival } = s;
     if (s.phase === 'find') {
       const d = s.gap();
@@ -326,6 +330,7 @@ export default game({
   },
 
   autopilot(g, s, pad) {
+    if (g.play.how === 'versus') return versus.autopilot(g, s as never, pad);
     const d = s.gap(), find = s.phase === 'find';
     pad.drive(s.road.route, find ? { kmh: d > -70 ? 112 : 190, skill: 0.9 } : { kmh: 300, skill: Number(g.args.skill ?? 0.92) });
     if (find && d > -58 && d < 30) pad.press('headlights');

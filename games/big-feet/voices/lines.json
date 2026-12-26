@@ -1,6 +1,96 @@
 {
- "source": "7a0a2bd253d8",
+ "source": "e1733ba70f6c",
  "lines": [
+  {
+   "voice": "man_gravel",
+   "how": "calm",
+   "text": "If he wants a gnome, he can pay for a gnome.",
+   "together": true
+  },
+  {
+   "voice": "man_gravel",
+   "how": "calm",
+   "text": "That's my gnome. I want that gnome back.",
+   "together": true
+  },
+  {
+   "voice": "man_gravel",
+   "how": "calm",
+   "text": "This is the smile.",
+   "together": true
+  },
+  {
+   "voice": "man_gravel",
+   "how": "calm",
+   "text": "Dale is my best customer. He's never bought anything.",
+   "together": true
+  },
+  {
+   "voice": "man_gravel",
+   "how": "calm",
+   "text": "If he takes it, I want a receipt.",
+   "together": true
+  },
+  {
+   "voice": "man_gravel",
+   "how": "calm",
+   "text": "I sell those. Four ninety-nine.",
+   "together": true
+  },
+  {
+   "voice": "man_gravel",
+   "how": "calm",
+   "text": "Open nine to five. Closed when it howls.",
+   "together": true
+  },
+  {
+   "voice": "man_gravel",
+   "how": "calm",
+   "text": "I've seen strange things in this yard. Most of them were Dale.",
+   "together": true
+  },
+  {
+   "voice": "man_gravel",
+   "how": "calm",
+   "text": "No comment. The comment is, ten percent off mulch.",
+   "together": true
+  },
+  {
+   "voice": "man_gravel",
+   "how": "calm",
+   "text": "It's not the dark I mind. It's the company.",
+   "together": true
+  },
+  {
+   "voice": "old_woman",
+   "how": "calm",
+   "text": "They're good apples, Dale.",
+   "together": true
+  },
+  {
+   "voice": "man_gravel",
+   "how": "calm",
+   "text": "Marge. Those are my apples.",
+   "together": true
+  },
+  {
+   "voice": "old_woman",
+   "how": "calm",
+   "text": "I get a discount.",
+   "together": true
+  },
+  {
+   "voice": "man_gravel",
+   "how": "calm",
+   "text": "I brought the good flashlight. Nobody gets the good flashlight.",
+   "together": true
+  },
+  {
+   "voice": "man_gravel",
+   "how": "calm",
+   "text": "I have a store to open in the morning.",
+   "together": true
+  },
   {
    "voice": "man",
    "how": "calm",

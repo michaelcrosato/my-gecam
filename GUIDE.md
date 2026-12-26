@@ -21,6 +21,7 @@ holds the camera are simulated, so **you never add a "retro" effect**. You make 
 ./gecam person "a stout trucker of 55 in a quilted waistcoat" --id trucker_joe   # somebody new, from photographs, if nobody of the library fits: ten minutes; person look <id>: him before the camera
 ./gecam look cabin --seed maple           # the plan of a house: rooms, doors, spots with coordinates, what comes with it; look games/<name>: all houses of your game
 ./gecam check games/night-walk            # types and common mistakes, in seconds
+./gecam screens games/night-walk --lang en-XA   # title, pause, results with accents on every word a translator would get: a word without them is missing in the list
 ./gecam test games/night-walk             # packs game.html and tries it like a player, with every device
 ```
 
@@ -104,6 +105,8 @@ export default game({
 - `update` runs 60 times per second of game time. Time is `g.time`, chance is `g.rng.range(a, b)`, `g.rng.pick(list)`, `g.rng.chance(0.3)`;
   later is `g.after(seconds, fn)`, `g.every(seconds, fn)`, `g.run(function* () {...})`. Never `Math.random`, `Date`, `setTimeout`.
 - Library ids are plain strings in your source (`g.props.add('sofa_brown')`): that is how the packer knows what to pack.
+- Write plain English where it is shown, in whole sentences; numbers and names may stand in `${}`. Two things that are counted are two sentences, or
+  have a comma between them. Nobody translates anything: `words: { brief, names }` is all a translator would need from you, and `check` says what is missing.
 - Every call checks what you pass. An error says what was wrong, what to write instead, and in which line. Do that first.
 - Underneath everything is three.js: `import { THREE } from 'gecam'`, build a mesh, `g.world.add(mesh, { at: [3, 0, 2] })`, and it is lit,
   shadowed, reflected, solid and filmed like the rest.

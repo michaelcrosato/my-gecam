@@ -13,10 +13,10 @@ import { follow, parse } from '../tools/lib/speakers.mjs';
 const SRC = path.resolve(import.meta.dirname, '../engine/src'), under = (d: string): string[] => fs.readdirSync(path.join(SRC, d), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? under(path.join(d, e.name)) : /\.ts$/.test(e.name) && !/\.d\.ts$/.test(e.name) ? [path.join(d, e.name)] : []));
 const lines = [...Object.values(OWN).flat(), ...Object.keys(ACTIONS).map(actionLine)], tongue = new Tongue();
 tongue.start((id) => (id === 'game-lines' ? JSON.stringify({ version: 1, language: 'en', lines: Object.fromEntries(lines.map(([id, t]) => [id, t])) }) : null), null, null, []);
-const known = (t: string): boolean => tongue.find('engine', t) !== null;
+const known = (t: string): boolean => tongue.find('engine', t) !== null || (/\{\w+\}/.test(t) && lines.some(([, l]) => (typeof l === 'string' ? [l] : Object.values(l)).some((x) => x.replace(/\{key:/g, '{') === t)));
 
 /** Files that write words on the screen: here every string that reads like words has to be in the table. */
-const SCREEN = [...under('ui').filter((f) => !/css\.ts$/.test(f)), 'boot.ts', 'render/device.ts', ...['menu', 'prompts', 'presets', 'sets', 'touch', 'swipe', 'dualsense', 'input'].map((n) => `input/${n}.ts`)];
+const SCREEN = [...under('ui').filter((f) => !/css\.ts$/.test(f)), 'boot.ts', 'render/device.ts', ...['menu', 'prompts', 'presets', 'sets', 'touch', 'swipe', 'dualsense', 'input'].map((n) => `input/${n}.ts`), 'core/seats.ts', 'core/game.ts'];
 /** What goes into one of these is for whoever writes games, or for the browser. */
 const OUT = /^(?:fail|InputError|GecamError|Error|options|choose|log|warn|error|need\w*|list|nearest|checkActions|DOMException|RegExp|refuse|reject|querySelector\w*|closest|matches|addEventListener|removeEventListener|setAttribute|setProperty|getContext|matchMedia|fork|dispatchEvent|glyph|icon|require|load|loader|lock|normalize|get|has)$/;
 /** Tables that only fail() prints. */
@@ -25,14 +25,14 @@ const HELP = new Set(['LOOKS', 'SETS_HELP']);
 const NOT = /^(?:about|keys|pad|minus|plus|mouse|className|id|kind|type|face|font|family|rom|style|color|colour|cloth|ink|mode|axis)$/;
 /** Words that stay as they are, everywhere: brands, sizes of cassettes, what is printed on a key; and the order in which three.js turns things. */
 const STAYS = new Set(['PlayStation', 'Xbox', 'Hi8', 'MP', 'VHS', 'DualSense', 'Num', 'YXZ']);
-/** Buttons of the menus that are only ever shown as a picture. */
-const UNNAMED = new Set(['Close', 'Next', 'Previous']);
+/** What is only ever shown as a picture, such as some buttons of the menus, or is shown nowhere: whoever plays alone is called 'Player' in reports and errors. */
+const UNNAMED: Record<string, readonly string[]> = { 'input/input.ts': ['Close', 'Next', 'Previous'], 'core/seats.ts': ['Player'] };
 const FONTS = /\b(?:sans-serif|serif|monospace|cursive|px)\b/;
 
 /** Does this read like something a player is told, and not like a class name, a key or a colour? */
 const reads = (t: string): boolean => wordy(t) && !FONTS.test(t) && !STAYS.has(t.trim()) && (/^\p{Lu}\p{Ll}+(?:$|[\s.!?,:'])/u.test(t) || /^\p{Lu}[\p{Lu}\s.'&!?-]{2,}$/u.test(t) || /\p{Ll}{2,}[,.!?:]?\s\p{L}{2,}.*[.!?]$/u.test(t) || /^\d[\d:.]*,?(?:\s\p{L}{2,}){2,}/u.test(t)); // the last: "4:3, as it was"
-/** The texts in a string: what stands between the tags, if there are any. `7` stands for whatever is filled in. */
-const said = (n: any): string[] => (n.t === 'str' ? n.v : n.parts.join('7')).split(/<[^<>]*>?/).map((t: string) => t.replace(/&\w+;/g, ' ').trim()).filter((t: string) => t && !/[{};=]|^7+$/.test(t));
+/** The texts in a string: what stands between the tags, if there are any. `7` stands for whatever is filled in, by the code or in a blank with a name. */
+const said = (n: any): string[] => (n.t === 'str' ? n.v : n.parts.join('7')).split(/<[^<>]*>?/).map((t: string) => t.replace(/&\w+;/g, ' ').trim()).filter((t: string) => t && !/[{};=]|^7+$/.test(t.replace(/\{\w+\}/g, '7')));
 
 async function tree(file: string): Promise<any> { return parse((await transform(fs.readFileSync(path.join(SRC, file), 'utf8'), { loader: 'ts', format: 'esm', target: 'esnext', charset: 'utf8' })).code); }
 /** Every piece of a syntax tree, with what it stands in. */
@@ -46,7 +46,7 @@ function* pieces(t: any): Generator<any> {
 describe('the words of the engine', () => {
   test('that stand on a screen are in the table', async () => {
     const lost: string[] = []; let found = 0;
-    for (const f of SCREEN) for (const n of pieces(await tree(f))) if (n.t === 'str' || n.t === 'mix') for (const t of said(n)) if (reads(t) && !(f === 'input/input.ts' && UNNAMED.has(t))) { found++; if (!known(t)) lost.push(`${f}: ${JSON.stringify(t)}`); }
+    for (const f of SCREEN) for (const n of pieces(await tree(f))) if (n.t === 'str' || n.t === 'mix') for (const t of said(n)) if (reads(t) && !UNNAMED[f]?.includes(t)) { found++; if (!known(t)) lost.push(`${f}: ${JSON.stringify(t)}`); }
     assert.ok(found > 150, `only ${found} texts found: does this test still read anything?`);
     assert.deepEqual([...new Set(lost)], [], 'Fix: add a line for each to engine/src/core/own-lines.ts (texts of the dev mode with ids that begin with "dev."), and hand the text through show() where it is shown.');
   });

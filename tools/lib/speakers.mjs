@@ -166,9 +166,11 @@ const NOT_HIM = /^(?:to|at|target|for|about|whom|listener|near|after|before|unti
  * text there is (lines.mjs) and not to know who says it.
  */
 export function follow(tree, { loose = false } = {}) {
-  const { fields, sets, calls } = tree, PLAYER = { t: 'call', player: true, named: ['player'], args: [] }, LIMIT = 6e5; let work = 0, before = new Map(), now = new Map(); const busy = new Set(), later = new Map(), MISSING = { n: { t: 'undef', v: undefined }, env: null };
+  const { fields, sets, calls } = tree, PLAYER = { t: 'call', player: 'player', named: ['player'], args: [] }, MATE = { t: 'call', player: 'mate', named: ['mate'], args: [] }, LIMIT = 6e5; let work = 0, before = new Map(), now = new Map(); const busy = new Set(), later = new Map(), MISSING = { n: { t: 'undef', v: undefined }, env: null };
   const lookup = (name, s) => { for (; s; s = s.up) { const l = s.vars.get(name); if (l) return l; } return null; };
   for (const s of sets) { const d = s.of ? { of: s.of } : { init: s.value }; if (s.to.t === 'id') { lookup(s.to.name, s.to.scope)?.push(d); if (d.init) tree.named(d.init, s.to.name); } else if (s.to.t === 'mem' && d.init) { tree.field(s.to.p, d.init); const l = later.get(s.to.p); if (l) l.push(d.init); else later.set(s.to.p, [d.init]); if (d.init.t !== 'id') tree.named(d.init, s.to.p); } }
+  /** Is this another one of those who play: `g.players[1]`, or a variable that holds him? He has a name and a voice of his own. */
+  const mate = (e, d = 0) => (!e || typeof e !== 'object' || d > 6 ? false : e.t === 'idx' ? e.o.p === 'players' && !(e.k?.t === 'num' && !+e.k.v) : e.t === 'id' ? (lookup(e.name, e.scope) ?? []).some((x) => (x.path ? x.init?.p === 'players' && +x.path[0] > 0 : mate(x.init, d + 1))) : e.t === 'any' || e.t === 'pass' ? [e.a, ...(e.list ?? [])].some((x) => mate(x, d + 1)) : false);
   // `rooms.push({ label: 'closet' })`: one more entry of that list, wherever it is told.
   if (loose) for (const c of calls) if (c.f.t === 'mem' && /^(?:push|unshift)$/.test(c.f.p) && c.args.length) { const more = { t: 'arr', at: c.at, list: [...c.args] }, o = c.f.o; if (o.t === 'id') lookup(o.name, o.scope)?.push({ init: more }); else if (o.t === 'mem') { tree.field(o.p, more); const l = later.get(o.p); if (l) l.push(more); else later.set(o.p, [more]); } }
   const uniq = (l) => { if (l.length < 2) return l; const seen = new Map(); return l.filter((v) => { const e = seen.get(v.n); if (e?.has(v.env)) return false; if (e) e.add(v.env); else seen.set(v.n, new Set([v.env])); return true; }); };
@@ -206,7 +208,7 @@ export function follow(tree, { loose = false } = {}) {
     return once(e, env, () => {
       switch (e.t) {
         case 'any': { if (e.first && env && matters(e.list[0], env)) { const l = vals(e.list[0], env); if (l.length && l.every((v) => v.n !== MISSING.n)) return l; } const t = loose ? null : e.test && (truth(e.test, env) ?? settled(e.test, env)); return t === true ? vals(e.list[0], env) : t === false ? vals(e.list[1], env) : e.list.flatMap((x) => vals(x, env)); } case 'seq': return vals(e.list.at(-1), env); case 'pass': return vals(e.a, env); case 'id': return (lookup(e.name, e.scope) ?? []).flatMap((x) => declared(x, env));
-        case 'mem': { if (e.p === 'person' && (e.o.p ?? e.o.name) === 'player') return [{ n: PLAYER, env: null }]; const from = vals(e.o, env); if (env && lacks(from, e.p) && !tree.moves.has('.' + e.p) && matters(e.o, env)) return [MISSING]; const l = full(from, e.p); return e.p === 'pilot' && !l.some((v) => v.n.t === 'call') ? [{ n: pilotOf(e.o, env), env: null }] : l; } // what `add` was given as `pilot` says who he is, it is not him
+        case 'mem': { if (e.p === 'person' && (e.o.p ?? e.o.name) === 'player') return [{ n: PLAYER, env: null }]; if (e.p === 'person' && mate(e.o)) return [{ n: MATE, env: null }]; const from = vals(e.o, env); if (env && lacks(from, e.p) && !tree.moves.has('.' + e.p) && matters(e.o, env)) return [MISSING]; const l = full(from, e.p); return e.p === 'pilot' && !l.some((v) => v.n.t === 'call') ? [{ n: pilotOf(e.o, env), env: null }] : l; } // what `add` was given as `pilot` says who he is, it is not him
         case 'idx': { const keys = (moving(e.k) ? [] : vals(e.k, env)).filter((v) => v.n.t === 'str' || v.n.t === 'num').map((v) => v.n.v); return vals(e.o, env).flatMap((v) => (v.n.t === 'obj' ? (keys.length ? keys.flatMap((k) => prop([v], String(k)) ?? []) : v.n.props.flatMap((p) => vals(p.value, v.env))) : keys.length === 1 && typeof keys[0] === 'number' ? nth([v], keys[0]) : elems([v]))); }
         case 'call': return called(e, env); default: return [];
       }
@@ -297,7 +299,9 @@ export function follow(tree, { loose = false } = {}) {
   }
   /** Which functions a call reaches, by name alone. */
   const reach = (f, d = 0) => { if (d > 5 || !f) return []; if (f.t === 'fn') return [f]; if (f.t === 'class') return f.props.filter((p) => p.key === 'constructor').map((p) => p.value); if (f.t === 'any') return f.list.flatMap((x) => reach(x, d + 1)); if (f.t === 'id') return (lookup(f.name, f.scope) ?? []).flatMap((x) => (x.init && !x.path ? reach(x.init, d + 1) : x.path ? (fields.get(x.path.at(-1)) ?? []).flatMap((v) => reach(v, d + 1)) : [])); return f.t === 'mem' ? (fields.get(f.p) ?? []).flatMap((v) => reach(v, d + 1)) : f.t === 'idx' && f.o.t === 'id' ? (lookup(f.o.name, f.o.scope) ?? []).flatMap((x) => (x.init?.t === 'obj' ? x.init.props.flatMap((q) => reach(q.value, d + 1)) : x.init?.t === 'arr' ? x.init.list.flatMap((q) => reach(q, d + 1)) : [])) : []; };
-  const callers = new Map(); for (const c of calls) for (const f of new Set(reach(c.f))) { const l = callers.get(f); if (l) l.push(c); else callers.set(f, [c]); }
+  // Two functions may have one name: once(id, text) here, once(who, id, text) there. A call with three arguments means the one that takes as many, if there is one.
+  const takes = (f, c) => f.rest !== undefined || f.params.length >= c.args.length || c.args.some((a) => a.t === 'spread');
+  const callers = new Map(); for (const c of calls) for (const f of new Set(reach(c.f).filter((f, _, l) => takes(f, c) || !l.some((o) => takes(o, c))))) { const l = callers.get(f); if (l) l.push(c); else callers.set(f, [c]); }
   /** Every way in which a function is called, a few helpers deep. */
   const contexts = (fn, d = 0, trail = NONE) => {
     if (!fn) return [null]; const outer = contexts(fn.outer, d, trail), cs = callers.get(fn) ?? [], p = fn.passed;
@@ -330,7 +334,7 @@ export function follow(tree, { loose = false } = {}) {
   }
   /** A helper that nobody calls. */
   const unused = (fn) => !!fn && fn.params.length > 0 && !fn.passed && !fn.box && !callers.get(fn)?.length;
-  return { vals, prop, elems, contexts, situations, spread, unused, is, master, people, sounds, lookup, rounds, traits, folk, forget, pilots, get tired() { return work > LIMIT; } };
+  return { vals, prop, elems, contexts, situations, spread, unused, is, master, people, sounds, lookup, mate, rounds, traits, folk, forget, pilots, get tired() { return work > LIMIT; } };
 }
 
 /** true, false or both, as far as one can see. */
@@ -348,7 +352,7 @@ export async function speakers(files, voices) {
   const out = { people: [], lines: [] }; for (const one of await flat(files)) { const r = read(one, voices); out.people.push(...r.people); out.lines.push(...r.lines); } return out;
 }
 function read({ text: code, where }, known) {
-  const tree = parse(code), { vals, prop, elems, contexts, situations, spread, unused, people: isPeople, sounds, rounds, traits, folk, forget, pilots } = follow(tree), strs = (l) => [...new Set(l.filter((v) => v.n.t === 'str').map((v) => v.n.v))], isVoice = (v) => known.has(v);
+  const tree = parse(code), { vals, prop, elems, contexts, situations, spread, unused, people: isPeople, sounds, mate, rounds, traits, folk, forget, pilots } = follow(tree), strs = (l) => [...new Set(l.filter((v) => v.n.t === 'str').map((v) => v.n.v))], isVoice = (v) => known.has(v);
   rounds(3, () => { for (const c of tree.calls) if (c.f.t === 'mem' && /^(?:say|speak|add)$/.test(c.f.p)) { vals(c.f.o); c.args.forEach((a) => vals(a)); } });
   // ---- everybody there is
   const people = new Map(), person = (n) => people.get(n) ?? null, names = (l) => l.filter((x) => typeof x === 'string' && x.trim());
@@ -365,14 +369,15 @@ function read({ text: code, where }, known) {
   for (const c of added) if (several.has(c)) for (const { n } of several.get(c).values()) known_(n, n.one, { names: c.named ?? [] }); else known_(c, options(c, null), { names: c.named ?? [] });
   rounds(3, () => { for (const c of tree.calls) if (c.f.t === 'mem' && /^(?:say|speak|assign)$/.test(c.f.p)) { vals(c.f.o); c.args.forEach((a) => vals(a)); } for (const x of tree.sets) if (x.to.t === 'mem' && /^(?:name|voice)$/.test(x.to.p)) vals(x.to.o); });
   for (const [call, n] of pilots) if (!people.has(n)) { const o = call?.args?.[1] ? prop(vals(call.args[1], null), 'pilot') ?? [] : [], of = (k) => strs(prop(o, k) ?? []); known_(n, { name: of('name'), voice: of('voice').filter(isVoice), id: [...strs(o), ...of('id')], mood: [] }, { names: ['pilot'] }); }
+  const who_ = (k) => { if (!people.has(k)) people.set(k, { names: new Set([k]), called: [], voices: [], ids: [], moods: [], player: true }); return people.get(k); };
   // Names and voices that come later: `plane.pilot.name = 'Walt'`, `Object.assign(plane.pilot, { name: 'Walt', voice: 'man_gravel' })`, and what the player is called.
   const later = (list, key, value) => { const l = names(strs(value)).filter((v) => key !== 'voice' || isVoice(v)); if (l.length) for (const v of list) { const t = traits.get(v.n); if (t) t[key].push(...l.filter((x) => !t[key].includes(x))); } };
   for (const x of tree.sets) if (x.to.t === 'mem' && /^(?:name|voice)$/.test(x.to.p) && x.value) later(vals(x.to.o), x.to.p, vals(x.value));
-  for (const c of tree.calls) { if (c.f.t !== 'mem') continue; if (c.f.p === 'assign' && c.f.o.name === 'Object' && c.args.length > 1) { const who = vals(c.args[0]); for (const k of ['name', 'voice']) later(who, k, c.args.slice(1).flatMap((a) => prop(vals(a), k) ?? [])); } if (c.f.p === 'walk' && c.args[0]) { const o = vals(c.args[0]), of = (k) => names(strs(prop(o, k) ?? [])), voice = of('voice').filter(isVoice), called = of('name'); if (voice.length || called.length) { const p = people.get('player') ?? { names: new Set(['player']), called: [], voices: [], ids: [], moods: [], player: true }; people.set('player', p); p.called.push(...called); p.voices.push(...voice); } } }
-  const holder = (v) => (v.n.player ? 'player' : v.n.t === 'call' ? v.n : null);
+  for (const c of tree.calls) { if (c.f.t !== 'mem') continue; if (c.f.p === 'assign' && c.f.o.name === 'Object' && c.args.length > 1) { const who = vals(c.args[0]); for (const k of ['name', 'voice']) later(who, k, c.args.slice(1).flatMap((a) => prop(vals(a), k) ?? [])); } if (c.f.p === 'walk' && c.args[0]) { const o = vals(c.args[0]), of = (k) => names(strs(prop(o, k) ?? [])), voice = of('voice').filter(isVoice), called = of('name'); if (voice.length || called.length) { const p = who_(mate(c.f.o) ? 'mate' : 'player'); p.called.push(...called); p.voices.push(...voice); } } }
+  const holder = (v) => v.n.player ?? (v.n.t === 'call' ? v.n : null);
   /** A squad speaks through one of its members. */
   const team = (v) => v.n.t === 'call' && v.n.f?.p === 'squad', each = (v) => (v.n.t === 'arr' || v.n.t === 'bag' ? elems([v]) : [v]);
-  for (const [k, list] of tree.fields) for (const v of list) if (v.t === 'id' || v.t === 'mem' || v.t === 'any') { const l = vals(v).map(holder); if (l.length === 1 && l[0]) { if (l[0] === 'player') { if (!people.has('player')) people.set('player', { names: new Set(['player']), called: [], voices: [], ids: [], moods: [], player: true }); } person(l[0])?.names.add(k); } }
+  for (const [k, list] of tree.fields) for (const v of list) if (v.t === 'id' || v.t === 'mem' || v.t === 'any') { const l = vals(v).map(holder); if (l.length === 1 && l[0]) { if (typeof l[0] === 'string') who_(l[0]); person(l[0])?.names.add(k); } }
   const first = (w) => w.trim().split(/[\s,]+/)[0]; const alias = new Map(); for (const [n, p] of people) { for (const a of [...p.names, ...p.called, ...p.called.map(first), ...p.ids]) { const k = a.toLowerCase(), l = alias.get(k); if (l) l.add(n); else alias.set(k, new Set([n])); } }
   const named = (w) => { const l = typeof w === 'string' && w.trim() ? alias.get(w.toLowerCase()) ?? (w.length < 30 ? alias.get(first(w).toLowerCase()) : null) : null; return l?.size === 1 ? [...l][0] : null; };
   // `VOICE = { ken: 'man', buddy: 'man_southern' }`, `RAY = { voice: 'pilot', over: true }`: names that stand for voices.
@@ -403,18 +408,18 @@ function read({ text: code, where }, known) {
       const o = c.args[1] ? vals(c.args[1], env) : [], opt = (k) => prop(o, k), moods = strs(opt('mood') ?? []), flag = (k) => { const src = o.flatMap((v) => (v.n.t === 'obj' ? [v] : [])); if (!src.length) return [false]; const all = src.flatMap((v) => { const p = v.n.props.findLast((q) => q.key === k); return p ? truths(p.value, v.env, vals) : v.n.props.some((q) => q.key === null) ? (prop([v], k) ?? [{ n: { v: false } }]).map((x) => !!x.n.v) : [false]; }); return [...new Set(all)]; };
       const loud = flag('loud'), over = flag('over').includes(true), radio = strs(opt('radio') ?? [])[0] ?? (flag('radio').includes(true) ? 'police' : undefined), placed = !!opt('at'), firm = o.length < 2 && moods.length < 2 && loud.length === 1, how = `${moods} ${loud} ${radio} ${over}`;
       let who = [], voice = [], stranger = false;
-      if (f.p === 'say') { let l = vals(f.o, env).filter((v) => v.n.t !== 'undef'); if (l.some(team)) { const by = opt('by'); l = by?.length ? by.flatMap(each) : l.flatMap((v) => (team(v) ? v.n.args.flatMap((a) => vals(a, v.env)).flatMap(each) : [v])); } who = [...new Set(l.map(holder).filter((x) => x && (people.has(x) || x === 'player')))]; stranger = !who.length && l.length > 0; if (stranger) continue; } // a scoreboard of the game's own that can say() is no speaker
+      if (f.p === 'say') { let l = vals(f.o, env).filter((v) => v.n.t !== 'undef'); if (l.some(team)) { const by = opt('by'); l = by?.length ? by.flatMap(each) : l.flatMap((v) => (team(v) ? v.n.args.flatMap((a) => vals(a, v.env)).flatMap(each) : [v])); } who = [...new Set(l.map(holder).filter((x) => x && (people.has(x) || typeof x === 'string')))]; stranger = !who.length && l.length > 0; if (stranger) continue; } // a scoreboard of the game's own that can say() is no speaker
       else { voice = strs(opt('voice') ?? []).filter(isVoice); const l = placed ? opt('at').map(holder).filter((x) => x && people.has(x)) : []; if (l.length === 1 && !voice.length) who = l; }
       const texts = vals(c.args[0], env).flatMap((v) => (v.n.t === 'arr' || v.n.t === 'bag' ? (v.n.list ?? []).flatMap((x) => (x.n ? [x] : vals(x, v.env))) : [v])).filter((v) => v.n.t === 'str' || v.n.t === 'mix' || v.n.t === 'sum');
       if (!texts.length && unused(c.fn)) continue; if (!texts.length) { put(null, env, { how, moods, loud, radio, over, placed, firm }); continue; }
       for (const t of texts) {
-        if (t.n.t === 'str' && !t.n.v.trim()) continue; const l = put(t.n, t.env, { how, moods, loud, radio, over, placed, firm }), several = who.length + voice.length !== 1 || (who.length === 1 && who[0] !== 'player' && person(who[0]).voices.length > 1), r = several ? row(t.n, t.env) : null;
+        if (t.n.t === 'str' && !t.n.v.trim()) continue; const l = put(t.n, t.env, { how, moods, loud, radio, over, placed, firm }), several = who.length + voice.length !== 1 || (who.length === 1 && typeof who[0] !== 'string' && person(who[0]).voices.length > 1), r = several ? row(t.n, t.env) : null;
         if (r && (!who.length || !r.person || who.includes(r.person))) { if (r.person) l.people.add(r.person); else l.voices.add(r.voice); continue; }
         for (const w of who) l.people.add(w); for (const v of voice) l.voices.add(v); if (!who.length && !voice.length) l.sure = false;
       }
     }
   }
   const list = new Map([...people].map(([k, p]) => [k, { names: [...new Set([...p.names, ...p.called])], called: p.called, voices: p.voices, ids: p.ids, moods: p.moods, player: !!p.player }]));
-  return { people: [...list.values()], lines: [...lines.values()].map((l) => ({ ...l, people: [...l.people].map((p) => list.get(p) ?? { names: ['player'], voices: [], ids: [], moods: [], player: true }), voices: [...l.voices], sure: l.sure && (l.people.size > 0 || l.voices.size > 0) })) };
+  return { people: [...list.values()], lines: [...lines.values()].map((l) => ({ ...l, people: [...l.people].map((p) => list.get(p) ?? { names: [p], voices: [], ids: [], moods: [], player: true }), voices: [...l.voices], sure: l.sure && (l.people.size > 0 || l.voices.size > 0) })) };
 }
 let ids = 0;

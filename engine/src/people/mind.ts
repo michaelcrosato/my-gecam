@@ -20,7 +20,7 @@ const ARMS: Record<string, Omit<Arm, 'id'>> = {
 const armOf = (id: string): Arm => ({ id, ...ARMS[id in ARMS ? id : /shotgun/.test(id) ? 'shotgun' : /bolt|sniper|hunting/.test(id) ? 'rifle_bolt' : /smg|sub/.test(id) ? 'smg' : /machine/.test(id) ? 'machine_gun' : /rifle|ak|m16/.test(id) ? 'rifle' : /revolver/.test(id) ? 'revolver' : 'pistol'] });
 
 export interface FightOptions {
-  /** Whom they fight: the player (the usual), people, a squad, or a list of these. Whoever shoots at them is added by itself. */
+  /** Whom they fight: whoever plays (the usual), people, a squad, or a list of these. Whoever shoots at them is added by itself. */
   against?: Target | Squad | readonly (Target | Squad)[];
   /** Any id from `./gecam find gun`; 'pistol'. */
   weapon?: string;
@@ -49,7 +49,7 @@ const wrap = (a: number) => ((((a + 180) % 360) + 360) % 360) - 180;
 export function chestOf(t: Target, out: Vector3): Vector3 { const p = t as any; if (p.chest?.isVector3) return out.copy(p.chest); if (p.body?.jointAt) return p.at(J.upperChest, out); if (p.isObject3D) return p.getWorldPosition(out); out.copy(p.position); out.y += p.crouching ? 0.75 : p.controls ? 0.9 : 1.25; return out; }
 export function headOf(t: Target, out: Vector3): Vector3 { const p = t as any; if (p.head?.isVector3) return out.copy(p.head); if (p.body?.jointAt) { p.at(J.head, out); out.y += 0.08; return out; } if (p.isObject3D) return p.getWorldPosition(out); out.copy(p.position); out.y += p.crouching ? 1.05 : p.controls ? 1.1 : 1.62; return out; }
 /** Still a danger or a target: alive, on his feet, and has not given up. */
-export const standing = (t: Target): boolean => (t as any).alive !== false && !(t as any).wounded && (t as any).mind?.state !== 'gave up';
+export const standing = (t: Target): boolean => (t as any).alive !== false && !(t as any).wounded && (t as any).mind?.state !== 'gave up' && (t as any).out !== true; // whoever is out only watches
 const armed = (t: Target): boolean => { const p = t as any; if (p.mind instanceof Fighter) return p.mind.state !== 'gave up'; return !!(p.carry || p.torch) || !p.body; };
 
 /** Senses shared by everybody who watches out for somebody. */
@@ -96,7 +96,7 @@ export class Fighter extends Watcher {
   /** Where he is running in to before he takes part, and since when. */
   private coming: { to: Vector3; since: number } | null = null;
   constructor(p: Person, g: Game, people: People, o: FightOptions) {
-    const x = options('person.fight', o as any, { against: ['any', undefined], weapon: ['string', 'pistol'], skill: ['number', 0.5], courage: ['number', 0.6], warns: 'boolean?', hold: ['boolean', false], from: 'point?' }), list = (x.against === undefined ? [g.player] : Array.isArray(x.against) ? x.against : [x.against]).flatMap((t: any) => (Array.isArray(t?.members) ? [...t.members, ...(t.members.includes(t.leader) || !t.leader ? [] : [t.leader])] : [t]));
+    const x = options('person.fight', o as any, { against: ['any', undefined], weapon: ['string', 'pistol'], skill: ['number', 0.5], courage: ['number', 0.6], warns: 'boolean?', hold: ['boolean', false], from: 'point?' }), list = (x.against === undefined ? [...(g.players ?? [g.player])] : Array.isArray(x.against) ? x.against : [x.against]).flatMap((t: any) => (Array.isArray(t?.members) ? [...t.members, ...(t.members.includes(t.leader) || !t.leader ? [] : [t.leader])] : [t]));
     for (const t of list) if (!t || !(t.isObject3D || t.position)) fail('person.fight', 'an enemy in `against` is missing', 'against: [g.player], or people made before this call.');
     const others = list.filter((t: unknown) => t !== p); if (list.length && !others.length) fail('person.fight', `${p.name} cannot fight himself`, 'against: g.player, other people, or a squad.');
     super(p, g, people, others); this.skill = Math.min(1, Math.max(0, x.skill)); this.courage = Math.min(1, Math.max(0, x.courage)); this.arm = armOf(x.weapon); this.rounds = this.arm.rounds; this.warns = x.warns ?? this.courage < 0.85; this.holds = x.hold;

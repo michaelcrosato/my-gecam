@@ -82,8 +82,8 @@ async function grab(s) {
 export async function keys(c) {
   const dir = c.gameDir(), text = c.rest.slice(1).join(' '), file = path.join(c.outDir(dir), 'keys.json'), on = !!c.flags.on, was = on && fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : null;
   if (on && !was) c.oops('there is nothing to go on from yet', 'start without --on: ./gecam keys games/<name> "W 2, wait 1"');
-  const seed = was?.seed ?? c.num('seed', 1), after = was?.after ?? c.num('after', 0), set = was?.set ?? c.flags.set; if (was?.set) c.flags.set = was.set;
-  const s = await c.stage(dir), eye = s.browser.gpu.hardware ? 1.5 : 0.35; // so many seconds of pictures before the one that is kept: the camera has to get used to what it sees, and without a graphics card each of them takes long
+  const seed = was?.seed ?? c.num('seed', 1), after = was?.after ?? c.num('after', 0), set = was?.set ?? c.flags.set, together = was?.together ?? c.flags.together; if (was?.set) c.flags.set = was.set; if (was?.together) c.flags.together = was.together;
+  const s = await c.stage(dir, { keys: true }), eye = s.browser.gpu.hardware ? 1.5 : 0.35; // so many seconds of pictures before the one that is kept: the camera has to get used to what it sees, and without a graphics card each of them takes long
   try {
     // The autopilot plays the beginning, if somebody wants to try a later scene; then it takes its hands off.
     const challenge = was?.challenge ?? c.flags.challenge; await s.call('begin', after > 0, seed, false, challenge ? { challenge: String(challenge) } : null); const rows = await table(s);
@@ -109,7 +109,7 @@ export async function keys(c) {
       if (st.run !== before.run) lines.push('            a new run'); for (const [t, w] of st.journal.slice(seen)) lines.push(`       ${typeof t === 'number' ? `${t.toFixed(1).padStart(6)} s` : String(t).padStart(8)}  ${w}`); seen = st.journal.length;
       list.push({ png: await picture(s), label: String(n) });
     }
-    fs.writeFileSync(file, JSON.stringify({ seed, after, set, challenge, steps: all.map((a) => a.step).join(', ') }));
+    fs.writeFileSync(file, JSON.stringify({ seed, after, set, challenge, together, steps: all.map((a) => a.step).join(', ') }));
     const shown = list.slice(-24), f = path.resolve(c.flags.out ?? path.join(c.outDir(dir), 'keys.png')), { sheet } = await import('./sheet.mjs'); if (shown.length) fs.writeFileSync(f, shown.length === 1 ? shown[0].png : sheet(shown, shown.length > 4 ? 3 : 2, shown.length > 9 ? 480 : 640, s.size));
     console.log(lines.join('\n')); if (st.over) console.log(`The run is over: ${st.over.won ? 'won' : 'lost'}${st.over.title ? `, "${st.over.title}"` : ''}${st.over.lines?.length ? ` (${st.over.lines.join(' | ')})` : ''}`);
     const more = st.over ? (st.menu ? '--on "Enter"' : '--on "wait 2, Enter"') : '--on "..."'; console.log(`${st.goal && !st.over ? `Goal: ${st.goal}. ` : ''}Go on from here: ./gecam keys ${c.rel(dir)} ${more}`);

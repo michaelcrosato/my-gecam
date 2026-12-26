@@ -55,6 +55,22 @@ describe('in the test languages', { timeout: 1500000 }, () => {
   });
 });
 
+describe('several at one device, in the test languages', { timeout: 900000 }, () => {
+  const table = pagesOf(path.join(import.meta.dirname, 'labs/seats'), { scene: 'desk' });
+  /** One press of a button on this controller, down and up again. */
+  const press = async (h: Hands, pad: number, button: number): Promise<void> => { await h.p.gamepad.set({ buttons: { [button]: 1 } }, pad); await h.beat(2); await h.p.gamepad.set({ buttons: { [button]: 0 } }, pad); await h.beat(2); };
+  for (const lang of LANGS) test(`${lang}: how they play, who plays with what, who has stopped, whose controller is gone and who has won`, async () => {
+    const h = await table('tv', { lang }), seats = async (what: string): Promise<void> => clean(h, lang, what), run = (js: string): Promise<any> => h.eval((js: string) => new Function('s', `return ${js}`)((globalThis as any).__gecamSession), js);
+    await h.eval(watchPen); await h.p.gamepad.connect(0); await h.p.gamepad.connect(1); await h.beat(3); await seats('the title'); await h.click('.title-menu [data-id=way0]'); await h.see('.menu.page'); await seats('the ways to play');
+    await h.click('.menu.page [data-id=way1]'); await h.see('.join'); await seats('nobody has a place'); await h.key('KeyW'); await seats('one at the keyboard'); await h.key('ArrowUp'); await seats('two at the keyboard'); await press(h, 1, 3); await seats('three of four'); await h.key('Escape'); await press(h, 0, 0); await h.key('ArrowUp'); await seats('all four'); await h.until('play'); assert.equal(await run('s.run.seats.length'), 4);
+    await steps(h, 60); await h.beat(4); await seats('names over their heads, readings, something to take'); await h.key('KeyE'); await steps(h, 20); await h.beat(3); await seats('one of them is told something');
+    await press(h, 0, 9); await h.until('pause'); await h.see('.pause .waits'); await seats('one has stopped the tape'); await h.click('.pause [data-id=how]'); await h.see('.sheet.how'); await seats('everybody finds his own keys'); await h.key('Escape'); await h.see('.pause');
+    await h.key('Escape'); await h.until('play'); await h.p.gamepad.disconnect(1); await h.until('pause'); await seats('a controller is gone'); await h.p.gamepad.connect(1); await h.beat(3); await seats('it is back');
+    await h.eval(() => (globalThis as any).__gecamSession.pause(false)); await h.until('play'); await run("(() => { const g = s.run; g.end({ winner: [g.players[0], g.players[2]], scores: [7, 2, 7, 3], lines: ['The tape ends here'] }); })()"); await h.until('over'); await h.see('[data-id=again]'); await seats('two have won');
+    assert.deepEqual(await run('[...s.tongue.missing.values()].map((m) => m.text)'), [], 'every text was in the list'); await h.close();
+  });
+});
+
 describe('a title of one long word', { timeout: 600000 }, () => {
   test('gets smaller, and is broken before it leaves its label', async () => { for (const style of ['tape', ...STYLES]) for (const shape of ['tv', 'tall'] as const) { const h = await open(shape, { lang: 'en-XA', style, one: 'yes' }); await clean(h, 'en-XA', `${style}, ${shape}`); assert.match(await h.eval(() => document.querySelector('.art h1')!.textContent), /^\[MÍLLWHÉÉL·+\]$/); await h.close(); } });
 });

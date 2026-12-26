@@ -13,7 +13,7 @@ export type Kind =
 export type Forms = string | { readonly [form: string]: string };
 export type Values = { readonly [blank: string]: string | number };
 /** Which line a text is, and what stands in its blanks: figures, names, other lines. Or several lines in a row. Copies of a game send each other this and never a sentence. */
-export type Found = (One | { list: readonly Piece[] }) & { /** All of it is in capitals, and the line is not. */ loud?: true };
+export type Found = (One | { list: readonly Piece[]; /** What stands between them, if it is no comma. */ by?: string }) & { /** All of it is in capitals, and the line is not. */ loud?: true };
 type Piece = string | number | Found;
 /** `worn`: with a capital in front or a full stop behind that the line itself does not have. */
 interface One { id: string; values: { readonly [blank: string]: Piece }; worn?: 'capital' | 'stop' | 'both' }
@@ -70,6 +70,8 @@ export class Tongue {
   private book: Book = { plain: new Map(), open: [], names: new Map() };
   /** The same in capitals, made when somebody shouts for the first time. */
   private big: Book | null = null;
+  /** Names by their capitals. */
+  private called: Map<string, string> | null = null;
   /** Lines by their words with the blanks in them, for sentences made by `line`. */
   private forms = new Map<string, string>();
   private made = new Map<string, One>();
@@ -91,7 +93,7 @@ export class Tongue {
     this.source = block('game-lines') ?? {}; this.own = typeof this.source.language === 'string' && this.source.language ? this.source.language : 'en'; this.asked = asked !== null;
     this.languages = [this.own, ...(all && typeof all === 'object' && !Array.isArray(all) ? Object.keys(all).filter((k) => { const l = own(all[k], 'lines'); return k !== this.own && !!l && typeof l === 'object' && !Array.isArray(l); }) : [])];
     this.lang = asked && FAKES.includes(asked) ? asked : this.pick([asked, saved, ...browser]); this.dir = RTL.test(this.lang) ? 'rtl' : 'ltr'; this.same = this.lang === this.own; this.table = own(own(all, this.lang), 'lines'); this.spelled = own(own(all, this.lang), 'names');
-    const { plain, open } = (this.book = { plain: new Map(), open: [], names: new Map((Array.isArray(this.source.names) ? this.source.names : []).filter((n) => typeof n === 'string').map((n) => [n, n])) } as Book); this.big = null; this.forms.clear(); this.made.clear(); this.kept.clear(); this.missing.clear();
+    const { plain, open } = (this.book = { plain: new Map(), open: [], names: new Map((Array.isArray(this.source.names) ? this.source.names : []).filter((n) => typeof n === 'string').map((n) => [n, n])) } as Book); this.big = this.called = null; this.forms.clear(); this.made.clear(); this.kept.clear(); this.missing.clear();
     const lines = this.source.lines; if (!lines || typeof lines !== 'object') return;
     for (const [id, line] of Object.entries(lines)) if (usable(line)) for (const [form, t] of typeof line === 'string' ? [['', line]] : Object.entries(line)) {
       const text = ours(t), names = [...t.matchAll(BLANK)].map((m) => m[1]!), told = this.forms.has(t); if (!told) this.forms.set(t, id);
@@ -143,7 +145,22 @@ export class Tongue {
     // A piece that was made a sentence: "the left wing hit a tree" stands there as "The left wing hit a tree."
     const stop = /[^.]\.$/.test(t), low = t.charAt(0).toLowerCase() + t.slice(1), capital = low !== t, as = (inner: string, worn: 'stop' | 'both' | 'capital'): Found | null => { const m = this.match(kind, inner); return m && { ...m, worn }; };
     const worn = (stop && as(t.slice(0, -1), 'stop')) || (stop && capital && as(low.slice(0, -1), 'both')) || (capital && as(low, 'capital')); if (worn) return worn;
-    const names = t.split(', ').map((n) => this.book.names.get(n)); return this.row(kind, t) ?? (names.every((n) => n !== undefined) ? { list: names as string[] } : null);
+    const names = t.split(', ').map((n) => this.name(n)); return this.row(kind, t) ?? (names.every((n) => n !== null) ? { list: names } : null) ?? this.score(t);
+  }
+  /** A name, also in capitals where the list has it in small letters: one of several players is called HARDY in the middle of a sentence. */
+  private name(t: string): Piece | null {
+    const n = this.book.names.get(t); if (n !== undefined || !SHOUTS.test(t) || t !== raised(t)) return n ?? null;
+    const loud = (this.called ??= new Map([...this.book.names.keys()].map((k) => [raised(k), k]))).get(t); return loud === undefined ? null : { list: [loud], loud: true };
+  }
+  /** Names and figures and nothing else, "RED 1 - 0 BLUE": every name for itself, and what stands between them as it is. */
+  private score(t: string): Found | null {
+    const w = t.split(/(\s+)/), list: Piece[] = []; let some = false;
+    for (let i = 0, j: number; i < w.length; i = j) {
+      if (!wordy(w[j = i]!)) { list.push(w[j++]!); continue; } let hit: Piece | null = null;
+      for (j = w.length; j > i; j -= 2) { const n = w.slice(i, j).join(''); hit = this.name(n) ?? this.book.plain.get(n)?.find((l) => l.id.startsWith('engine.color.')) ?? null; if (hit !== null) break; } // the longest that begins here
+      if (hit === null) return null; list.push(hit); some = true;
+    }
+    return some ? { list, by: '' } : null;
   }
   /** Several lines with commas between them: "5 brought out alive, 2 dead" counts two things, and so it is two lines; "closet, front bedroom, landing" is two of three. As few pieces as there can be, each a line, a name or a figure. */
   private row(kind: Kind, t: string): Found | null {
@@ -151,7 +168,7 @@ export class Tongue {
     for (let j = 1; j <= n; j++) { best[j] = null; for (let i = 0; i < j; i++) { const had = best[i], now = best[j]; if (!had || (now && now!.length <= had.length + 1)) continue; const p = this.one(kind, parts.slice(i, j).join(', ')); if (p !== null) best[j] = [...had, p]; } }
     const list = best[n]; return list && list.length > 1 && list.some((p) => typeof p === 'object') ? { list } : null;
   }
-  private one(kind: Kind, t: string): Piece | null { return this.match(kind, t) ?? (wordy(t) ? this.book.names.get(t) ?? null : t); }
+  private one(kind: Kind, t: string): Piece | null { return this.match(kind, t) ?? (wordy(t) ? this.name(t) : t); }
   private match(kind: Kind, t: string): One | null {
     const made = this.made.get(t); if (made) return made; const { plain, open } = this.book, all = plain.get(t); if (all) return all.find((l) => l.id.startsWith(`${kind}.`)) ?? all[0]!;
     for (const o of open) { const m = o.re.exec(t), values = m?.slice(1).map((v) => this.piece(v)); if (values?.every((v) => v !== null)) return { id: o.id, values: Object.fromEntries(o.names.map((n, i) => [n, values[i]!])) }; }
@@ -162,13 +179,13 @@ export class Tongue {
    * from this line, or that a word is missing in the list: null, and it stays whole, in English, instead of coming out half and scrambled.
    */
   private piece(v: string): Piece | null {
-    const names = v.split(', ').map((x) => this.book.names.get(x)); return this.one('word', v) ?? this.row('word', v) ?? (names.every((n) => n !== undefined) ? (names.length > 1 ? { list: names as string[] } : names[0]!) : null);
+    const names = v.split(', ').map((x) => this.name(x)); return this.one('word', v) ?? this.row('word', v) ?? (names.every((n) => n !== null) ? { list: names } : null);
   }
 
   /** The words of a line in the player's language. A line that nobody has translated, or that is empty or no text, stays in the game's own. */
   fill(what: Found): string {
     if (what.loud) { const { loud, ...low } = what; return raised(this.fill(low as Found), (p) => this.upper(p)); }
-    if ('list' in what) return what.list.map((w) => this.value(w, this.lang)).join(/^(?:zh|ja)\b/.test(this.lang) ? '\u3001' : /^(?:ar|fa|ur|ps|sd|ug|ckb)\b/.test(this.lang) ? '\u060c ' : ', '); // no "and": the English has none
+    if ('list' in what) return what.list.map((w) => this.value(w, this.lang)).join(what.by ?? (/^(?:zh|ja)\b/.test(this.lang) ? '\u3001' : /^(?:ar|fa|ur|ps|sd|ug|ckb)\b/.test(this.lang) ? '\u060c ' : ', ')); // no "and": the English has none
     const { id, values } = what, fake = FAKES.includes(this.lang), theirs = own(this.table, id), done = usable(theirs), lang = done ? this.lang : this.own, line = done ? theirs : own(this.source.lines, id); if (!usable(line)) return id;
     let t = typeof line === 'string' ? line : pickForm(line, Number(values['count'] ?? 0), lang); if (fake) t = disguise(this.lang, t, own(this.source.max, id));
     const put = (tag: string, k: string): string => (!Object.hasOwn(values, k) ? tag : k === 'number' ? String(values[k]) : this.value(values[k]!, lang)); // "No. {number}" counts nothing

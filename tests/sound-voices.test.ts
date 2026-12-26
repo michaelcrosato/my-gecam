@@ -103,6 +103,19 @@ test('ready lines need no model, and whoever fights or fears gets his cries', as
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
+test('what somebody says beside others is recorded as well, and takes nothing away from whoever plays alone', async () => {
+  const made = async (together: boolean) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gecam-voices-'));
+    try {
+      fs.writeFileSync(path.join(dir, 'game.ts'), "const dale = g.people.add('man_denim_jacket', { name: 'Dale', voice: 'man' }); dale.say('Everybody likes apples.');");
+      const stage = async () => { let way: string | null = null; return { call: async (what: string, x?: any) => (what === 'ways' ? (together ? ['split-screen co-op'] : []) : what === 'sit' ? (way = x) : { time: 1, over: { won: true } }), page: { eval: async () => ({ lines: [{ voice: 'man', how: way || !together ? 'scared' : 'calm', text: way || !together ? 'Everybody likes apples.' : 'Hello there.' }], cast: { Dale: { voice: 'man', mood: 'calm' } } }) }, close: async () => undefined }; };
+      return (await prepareVoices(dir, { stage: stage as any, tools: path.join(dir, 'none'), cache: null, say: () => undefined })).lines;
+    } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  };
+  assert.equal(await made(false), 1, 'alone the manner he used in the run is enough');
+  assert.equal(await made(true), 3, 'what he said alone, what he said beside others, and that once more as he would say it alone');
+});
+
 test('listening goes by the clock of the game: a note is a pause, an end is an end', async () => {
   // A stage without a browser: its game stands still or ends at `stop`.
   const stage = (stop: number, over: any) => { let time = 0; const go = (n: number) => { time = Math.min(stop, time + n); return { time, over: time >= stop ? over : null }; }; let from = 0; return { call: async (_: string, n: number) => go(n), page: { eval: async () => (from = time), evalWith: async (_: object, f: (...a: any[]) => unknown) => (/heard\(\)/.test(String(f)) ? { rate: 48000, pcm: Buffer.from(new Int16Array(Math.round((time - from) * 48000) * 2).fill(900).buffer).toString('base64'), heard: [{ at: 5, seconds: 0.3, what: 'door_creak', db: 50, above: 9, speech: false }], curve: [[0.1, 40, -70]], clipped: 0, own: 34 } : '') } }; };
