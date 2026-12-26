@@ -211,7 +211,7 @@ test('no marker is solid: a wheel that rolls onto a burning drum tips the plane 
 });
 
 /** A game in which one can walk, without any picture: what undergrowth needs of it. */
-function walkable(plants: { kind: number; x: number; z: number; size: number }[], soft: Soft[]) {
+function walkable(plants: { kind: number; x: number; y?: number; z: number; size: number }[], soft: Soft[]) {
   const heard: { id: string; at: THREE.Vector3; gain: number; t: number }[] = [], shaken: number[] = [], systems = new Map<string, any>(), player: any = { position: new THREE.Vector3(), velocity: new THREE.Vector3(), head: new THREE.Vector3(0, 1.62, 0), heading: 0, grounded: true, vehicle: null, person: null, get speed() { return Math.hypot(this.velocity.x, this.velocity.z); } }, people: any = { all: [] };
   const g: any = { time: 0, rng: { fork: () => new Random(5) }, player, cam: { position: new THREE.Vector3(0, 1.62, 0), shake: () => shaken.push(g.time) }, input: { rumble() {} }, sound: { play: (id: string, o: any) => (heard.push({ id, at: o.at.clone(), gain: o.gain, t: g.time }), { long: 10, from: 0, stop() {} }) }, engine: { use: (n: string, s: any) => systems.set(n, s) }, made: new Map([['player', player], ['people', people]]) };
   const b = new Brush(g, soft, plants.map((p) => ({ y: 0, ...p }))), dt = 1 / 60;
@@ -236,6 +236,11 @@ test('undergrowth rustles where the plant stands: louder and more often the fast
   for (const h of walk.heard) assert.ok(thicket(-1, -30).some((p) => Math.hypot(p.x - h.at.x, p.z - h.at.z) < 0.01), 'heard at a plant');
   // Somebody else in the dark: heard where he pushes through, twenty metres from the player.
   const w = walkable(thicket(0, -20).map((p) => ({ ...p, x: p.x + 20 })), [SAPLING]), it = { position: new THREE.Vector3(20, 0, 1), object: { visible: true } }; w.people.all.push(it); for (let i = 0; i < 180; i++) { it.position.z -= 1.4 / 60; w.walk(0, 1 / 60); } assert.ok(w.heard.length >= 3 && w.heard.every((h) => h.at.x > 18), `${w.heard.length} heard`); assert.equal(w.shaken.length, 0); it.object.visible = false; const n = w.heard.length; for (let i = 0; i < 120; i++) { it.position.z -= 1.4 / 60; w.walk(0, 1 / 60); } assert.equal(w.heard.length, n, 'who is not there is not heard');
+});
+test('undergrowth that lies under the ground one walks on holds nobody and is silent; what comes up through it is heard above it', () => {
+  const under = (soft: Soft, y: number) => walkable(thicket(-1, -30).map((p) => ({ ...p, y })), [soft]), buried = under(GRASS, -1.2), half = under(SAPLING, -1.2);
+  assert.ok(Math.abs(buried.walk(1.75, 4) - 1.75) < 0.02, 'held back by grass a metre under the lawn'); assert.equal(buried.heard.length, 0, 'grass under the lawn rustles');
+  half.walk(1.75, 4); assert.ok(half.heard.length > 3 && half.heard.every((h) => h.at.y >= 0.1), `heard at ${half.heard.map((h) => h.at.y.toFixed(2)).join(' ')}`);
 });
 test('a sapling slaps the lens of whoever runs, not of whoever walks; `wild` 0 switches everything off', () => {
   const run = walkable(thicket(-3, -30), [SAPLING]), walk = walkable(thicket(-3, -30), [SAPLING]), off = walkable(thicket(-3, -30), [SAPLING]); run.walk(4.6, 4); walk.walk(1.75, 6); assert.ok(run.shaken.length >= 2, `${run.shaken.length} slaps`); assert.equal(walk.shaken.length, 0); run.shaken.forEach((t, i) => assert.ok(!i || t - run.shaken[i - 1] > 0.74, 'not one upon the other'));

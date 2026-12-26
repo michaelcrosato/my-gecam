@@ -61,12 +61,15 @@ export class Brush {
   }
   /** A plant that is gone has size 0. */
   resize(plant: number, size: number): void { if (plant < this.size.length) this.size[plant] = size; }
-  /** Calls `fn` for every soft plant whose leaves reach within `r` of a place, with how deep it is in them. */
+  /**
+   * Calls `fn` for every soft plant whose leaves reach within `r` of a place, with how deep it is in them. Where a wood meets a yard or a meadow its own
+   * ground goes down under that, and its plants with it: what does not come up to the feet of whoever stands at `y` is not there for him.
+   */
   round(x: number, y: number, z: number, r: number, fn: (plant: number, deep: number) => void): void {
     const far = r + 1.4, i0 = Math.max(0, Math.floor((x - far - this.x0) / CELL)), i1 = Math.min(this.nx - 1, Math.floor((x + far - this.x0) / CELL)), j0 = Math.max(0, Math.floor((z - far - this.z0) / CELL)), j1 = Math.min(this.nz - 1, Math.floor((z + far - this.z0) / CELL));
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) for (let k = this.start[j * this.nx + i]; k < this.start[j * this.nx + i + 1]; k++) {
       const p = this.list[k]; if (!this.size[p]) continue; const s = this.soft[this.kind[p]]!, deep = r + s.wide * this.size[p] * 0.5 - Math.hypot(this.x[p] - x, this.z[p] - z);
-      if (deep > 0 && Math.abs(this.y[p] - y) < 2) fn(p, deep);
+      if (deep > 0 && Math.abs(this.y[p] - y) < 2 && this.y[p] + s.high * this.size[p] > y) fn(p, deep);
     }
   }
   /** What the twig that crosses the picture looks like. */
@@ -104,7 +107,7 @@ export class Brush {
    * are lifted with their distance: in a still night one hears them a dozen metres off, over the hiss of the tape.
    */
   private rustle(i: number, w: Walker, much: number): void {
-    const s = this.soft[this.kind[i]]!, r = this.rng, at = new Vector3(this.x[i], this.y[i] + Math.min(1.2, s.high * this.size[i] * 0.5), this.z[i]), fast = smooth(0.4, 4, w.speed), gain = much * (0.3 + 1.1 * fast) * (s.sound === 'grass' ? 0.45 : 1);
+    const s = this.soft[this.kind[i]]!, r = this.rng, at = new Vector3(this.x[i], Math.max(w.y + 0.1, this.y[i] + Math.min(1.2, s.high * this.size[i] * 0.5)), this.z[i]), fast = smooth(0.4, 4, w.speed), gain = much * (0.3 + 1.1 * fast) * (s.sound === 'grass' ? 0.45 : 1);
     this.excerpt(at, gain, (s.sound === 'grass' ? 1.3 : s.sound === 'twigs' ? 0.9 : 1) * (0.88 + 0.24 * fast) * r.range(0.93, 1.08), 0.25 + 0.35 * r.next());
     if (s.sound === 'twigs' && r.chance(0.12 + 0.35 * fast)) this.g.sound.play('twig_snap', { at, gain: (0.25 + 0.6 * fast) * Math.min(2.5, Math.max(1, much * 0.4)), rate: r.range(0.95, 1.3) });
   }
