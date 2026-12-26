@@ -6,6 +6,10 @@ export default game({
   subtitle: "Dad's new camcorder",
   camera: 'vhs', date: '1991-06-15 15:05', weather: 'broken', controls: 'camera',
   help: ['Keep the birthday boy in the picture.', 'Be close when something happens.'],
+  words: {                                                              // for whoever translates it one day; the game itself stays in English
+    brief: 'A home video of a birthday party in 1991, warm and a little clumsy. The player is the father with his new camcorder and never speaks; Danny is the birthday boy, Mom is his mother and talks to him the way mothers do. "One for the shelf" and "Mostly grass" judge the finished tape, gently.',
+    names: ['Danny'],
+  },
 
   build(g) {
     const home = g.place.house({ at: [0, 0], facing: 180, state: 'birthday' });

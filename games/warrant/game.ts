@@ -27,6 +27,13 @@ export default game({
     'Not everybody in there is armed. Shoot somebody who is not, or who has given up, and your career is over.',
     'Two hits and you are down. Twelve rounds, no more. Your torch gives you away: {light}.',
   ],
+  words: {
+    brief: 'The tape of a police camera, Baltimore, February 1996: a search of a dark house at night. Serious, terse, like a documentary; no jokes. The player is a police officer, a man in his fifties without a name, called "You" in the captions; on the radio he is "Fourteen", the number of his unit. '
+      + 'Ruiz is his partner, a man: calm, short sentences, on familiar terms with him. Dwyer is an officer outside. The dispatcher, a woman, speaks in the clipped way of police radio. Everybody else is a suspect in the house; Denise is the caller who hides there. What is shouted at them is what the police of the country really shouts. '
+      + '"Rounds" are bullets, "in cuffs" is arrested. "Nobody will ever ask to see this tape" is praise: nothing went wrong. "The deck ran on for another forty minutes" is bleak: the recorder on his belt went on after he had been shot.',
+    names: ['Ruiz', 'Dwyer', 'Rose', 'Dale', 'Kurt', 'Marcus', 'Tina', 'Eddie', 'Denise', 'Baltimore'],
+    notes: { Shout: 'a verb: he shouts an order at the people in the room', 'What is left': 'it shows which rooms have not been searched yet', landing: 'the space at the top of the stairs', You: 'the player himself, who speaks' },
+  },
 
   build(g) {
     const from = (g.from ?? (g.args.scene === 'from' ? { ground: 1, killed: 0, shots: 2, dale: true, time: 60 } : null)) as { ground: number; killed: number; shots: number; dale: boolean; time: number } | null, start = from ? 'stairs' : g.args.scene ?? '';   // on from the stairs, after a loss
@@ -281,7 +288,7 @@ export default game({
     }
     if (s.stage === 'leave' && me.position.z > 7.2) {
       const t = Math.round(s.before + g.time), alive = cast.filter((c) => c.active).length + s.before0 - s.killed;
-      g.end({ won: true, title: s.killed ? 'HOUSE CLEAR' : 'EVERYBODY OUT ALIVE', lines: [`${alive} brought out alive, ${s.killed} dead`, `${s.shots} shots fired, ${Math.floor(t / 60)} min ${t % 60} s`, s.killed ? 'The review board will watch this tape.' : 'Nobody will ever ask to see this tape.'], score: Math.max(0, alive * 1000 - s.shots * 60 - Math.max(0, t - 180) * 3 + (me.health > 99 ? 500 : 0)) });
+      g.end({ won: true, title: s.killed ? 'HOUSE CLEAR' : 'EVERYBODY OUT ALIVE', lines: [`${alive} brought out alive, ${s.killed} dead`, `${s.shots} shot${s.shots === 1 ? '' : 's'} fired, ${Math.floor(t / 60)} min ${t % 60} s`, s.killed ? 'The review board will watch this tape.' : 'Nobody will ever ask to see this tape.'], score: Math.max(0, alive * 1000 - s.shots * 60 - Math.max(0, t - 180) * 3 + (me.health > 99 ? 500 : 0)) });
     }
 
     // the units outside have the street and the alley

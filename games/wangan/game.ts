@@ -23,6 +23,13 @@ export default game({
     'Hitting traffic costs speed and nerve. Slipping past it closely gives nerve back. Without nerve your foot lifts.',
     'A big crash ends the night. So does the sun: every lost duel costs twenty minutes.',
   ],
+  words: {
+    brief: 'A street-racing video as it was sold in Japanese car shops in 1993: loud capitals on the screen, dry humour in between. One night on the Wangan, the expressway round Tokyo Bay; "0:43" in the title is the time. The player drives and never speaks; a man or a woman, nobody says. '
+      + 'Ogawa makes the video and talks over the radio from the car behind: excited, practical, in simple sentences. Midori is a young woman, quick and cheeky. The Dentist really is a dentist: exquisitely polite, he jokes about his insurance and his bedtime. The driver of the Black GT says almost nothing. The rivals know each other and respect a good driver. '
+      + 'A "duel" is a race between two cars, decided by the gap between them. "Nerve" is the courage of the driver, shown in per cent. "On tape" means that somebody has at last been filmed. PS is horsepower and stays.',
+    names: ['Wangan', 'Midori', 'Ogawa', 'Tokyo'],
+    notes: { NERVE: 'how much courage the driver has left, in per cent', WIN: 'a duel was won', LOST: 'a duel was lost', 'TO THE RIVAL': 'below a distance: so far to the rival', YOU: "the player's car", SUNRISE: 'the night is over, and with it the game' },
+  },
 
   build(g) {
     const road = g.place.expressway({ km: 20, seed: 4, bends: 'sweeping', tunnels: 3 }), route = road.route;

@@ -9,18 +9,20 @@ import { choose, fail, options } from './errors.ts';
 import type { Random } from './random.ts';
 import type { Saved } from './saved.ts';
 import type { Running, Sequence } from './script.ts';
+import { type Forms, FORMS, tongue, type Values } from './tongue.ts';
 import { plain, words } from './words.ts';
 
 /** Checks a game's description and hands it back. The default export of every game.ts. */
 export function game<S>(spec: GameSpec<S>): GameSpec<S> {
   const s = options('game', spec as any, {
     title: 'string', subtitle: 'string?', seed: ['number|each run', 1], camera: ['string|object', 'vhs'], date: ['string', '1994-06-18 16:20'], where: ['array', [39, -77]], weather: ['clear|hazy|broken|overcast|rain|storm|snow|fog', 'clear'],
-    controls: 'any?', actions: 'object?', assets: 'array?', style: 'tape|evidence|race|film|station|network?', station: 'string?', help: 'array?', credits: 'array?', build: 'function', update: 'function?', autopilot: 'function',
+    controls: 'any?', actions: 'object?', assets: 'array?', style: 'tape|evidence|race|film|station|network?', station: 'string?', help: 'array?', credits: 'array?', words: 'object?', build: 'function', update: 'function?', autopilot: 'function',
   }) as GameSpec<S>;
   const wrong = wrongSets(s.controls); if (wrong) fail('game', wrong, SETS_HELP); if (Array.isArray(s.controls) && s.controls.length === 1) s.controls = s.controls[0];
   if (typeof s.camera === 'string') choose('game', 'camera', s.camera, MODELS);
   if (!/^\d{4}-\d\d-\d\d \d\d:\d\d$/.test(s.date!)) fail('game', `date is "${s.date}"`, "write it as '1994-10-21 23:48' (local time).");
   if (!s.title.trim()) fail('game', 'the title is empty', 'give the game a name.');
+  if (s.words) { const w = options('game: words', s.words, { brief: 'string', names: 'array?', notes: 'object?', wordPlay: 'boolean?' }), odd = [...(w.names ?? []), ...Object.values(w.notes ?? {})].find((x) => typeof x !== 'string' || !x.trim()); if (odd !== undefined) fail('game: words', `there is ${JSON.stringify(odd)} among the names and notes`, "names are words, and so is a note: words: { brief: '...', names: ['Owen'], notes: { Strike: 'a button: he hits' } }."); }
   return s;
 }
 
@@ -106,6 +108,14 @@ export class GameRun implements Game {
     this.over = options('g.end', r as any, { won: 'boolean', title: 'string?', lines: 'array?', score: 'number?' });
     this.log(`END ${r.won ? 'won' : 'lost'}${r.title ? `: ${r.title}` : ''}${r.score !== undefined ? ` (score ${r.score})` : ''}`);
   }
+  line(text: Forms, values: Values = {}): string {
+    const forms = typeof text === 'string' ? { other: text } : text, help = "g.line({ one: '{count} reel left', other: '{count} reels left' }, { count: n }), or one text with blanks: g.line('From {place}', { place: name }).";
+    if (!forms || typeof forms !== 'object' || !Object.values(forms).every((t) => typeof t === 'string')) fail('g.line', `the text is ${JSON.stringify(text)}`, help); if (!values || typeof values !== 'object') fail('g.line', `what goes into the blanks is ${JSON.stringify(values)}`, help);
+    if (typeof text !== 'string') { const odd = Object.keys(forms).find((k) => !(FORMS as readonly string[]).includes(k)); if (odd) fail('g.line', `there is no plural form "${odd}"`, `English has one and other, and zero for none: ${help}`); if (!forms.other) fail('g.line', 'the form "other" is missing', help); if (typeof values['count'] !== 'number' || !Number.isFinite(values['count'])) fail('g.line', `count is ${JSON.stringify(values['count'])}`, `the number that chooses the form is called count: ${help}`); }
+    for (const [k, v] of Object.entries(values)) { if (typeof v !== 'string' && !(typeof v === 'number' && Number.isFinite(v))) fail('g.line', `"${k}" is ${typeof v === 'number' ? v : JSON.stringify(v) ?? typeof v}`, 'a blank takes a number or a text.'); if (!Object.values(forms).some((t) => t.includes(`{${k}}`))) fail('g.line', `there is no {${k}} in ${JSON.stringify(text)}`, help); }
+    return tongue.line(text, values);
+  }
+  clock(minutes: number): string { if (typeof minutes !== 'number' || !Number.isFinite(minutes)) fail('g.clock', `the time is ${minutes}`, 'give minutes since midnight: g.clock(16 * 60 + 35) is 4:35 PM.'); return tongue.clock(minutes); }
   log(...what: unknown[]): void {
     if (this.journal.length >= 2000) { this.journal.splice(1000, 1); this.dropped++; } // how it began and how it ended both stay
     this.journal.push([+this.time.toFixed(2), what.map((w) => words(w)).join(' ')]);

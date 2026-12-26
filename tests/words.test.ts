@@ -1,0 +1,128 @@
+// How a text finds its line and comes out in the player's language: the runtime alone, without a page. Nothing in here is a translation: where a test needs one, it is the
+// English line with a mark in front, so that one can see which entry was taken. English is the only language of this repository until its owner says otherwise.
+import assert from 'node:assert/strict';
+import { describe, test } from 'node:test';
+import { FAKES, type Kind, languageName, letters, Tongue, width, wordy } from '../engine/src/core/tongue.ts';
+
+const REELS = { zero: 'Nothing found', one: '{count} reel found', other: '{count} reels found' };
+const LINES = {
+  version: 1, language: 'en', names: ['Rose', 'Moose Bar'], max: { 'use.light': 12 },
+  lines: {
+    'goal.left': { one: '{count} left', other: '{count} left' }, 'goal.reels': REELS, 'tell.not_cleared': 'Not cleared: {rooms}', 'word.kitchen': 'kitchen', 'word.landing': 'landing', 'tell.pull': 'Full {key:throttle+}, then pull {key:stick.back}',
+    'use.light': 'Light', 'gauge_label.light': 'Light', 'end_line.top': 'Top speed {top} km/h', 'who.dentist': 'The Dentist', 'end_line.gave': '{name} had surrendered.', 'menu.from': 'From {place}', 'word.hit': '{part} hit {thing}', 'word.wing': 'the left wing', 'word.tree': 'a tree',
+    'end_line.alive': { one: '{count} brought out alive', other: '{count} brought out alive' }, 'end_line.dead': { one: '{count} dead', other: '{count} dead' }, 'end_line.one': { one: 'One duel left', other: '{count} duels left' }, 'say.long': 'First.\nSecond.', 'tell.lift': 'Hold {key:interact} to lift {what}',
+  } as Record<string, string | Record<string, string>>,
+};
+type Marked = Record<string, unknown>;
+/** Every line with the language's code in front, plural forms as that language has them: enough to see what was chosen. */
+const marked = (code: string): { by: string; lines: Marked } => ({ by: 'nobody', lines: Object.fromEntries(Object.entries(LINES.lines).map(([id, l]) => [id, typeof l === 'string' ? `${code}<${l}>` : Object.fromEntries([...(l['zero'] ? ['zero'] : []), ...new Intl.PluralRules(code).resolvedOptions().pluralCategories].map((f) => [f, `${code}.${f}<${l[f] ?? l['other']}>`]))])) });
+const J = JSON.stringify, all = (...codes: string[]): Marked => Object.fromEntries(codes.map((c) => [c, marked(c)]));
+const HAS = ['de', 'ru', 'ar', 'pt-BR', 'zh-Hans', 'zh-Hant', 'es-419'];
+function speaks(lang: string | null, o: { lines?: string | null; more?: string | null; saved?: string; browser?: string[] } = {}): Tongue {
+  const t = new Tongue(), lines = o.lines === undefined ? J(LINES) : o.lines, more = o.more === undefined ? J(all(...HAS)) : o.more;
+  t.start((id) => (id === 'game-lines' ? lines : more), lang, o.saved ?? null, o.browser ?? []); return t;
+}
+
+describe('a text finds its line', () => {
+  test('in English every text comes back as it is, whatever it is', () => { const t = speaks('en'); for (const x of ['Light', '3 left', 'nobody wrote this down', '', ' two  spaces ', '{interact}']) assert.equal(t.show('goal', x), x); assert.equal(t.missing.size, 0, 'and nobody keeps a list of it while a game is played'); });
+  test('word for word, and of two that read alike the one for that place', () => { const t = speaks('de'); assert.equal(t.show('use', 'Light'), 'de<Light>'); assert.deepEqual([t.find('use', 'Light'), t.find('gauge_label', 'Light')].map((f) => (f as { id: string }).id), ['use.light', 'gauge_label.light']); assert.equal((t.find('goal', 'Light') as { id: string }).id, 'use.light', 'none for this place: the first there is'); });
+  test('with numbers, names and words of the game in its blanks', () => {
+    const t = speaks('de');
+    assert.equal(t.show('goal', '1 left'), 'de.one<1 left>'); assert.equal(t.show('goal', '3 left'), 'de.other<3 left>'); assert.equal(t.show('end_line', 'Rose had surrendered.'), 'de<Rose had surrendered.>'); assert.equal(t.show('end_line', 'The Dentist had surrendered.'), 'de<de<The Dentist> had surrendered.>');
+    assert.equal(t.show('tell', 'Not cleared: kitchen'), 'de<Not cleared: de<kitchen>>'); assert.equal(t.show('tell', 'Not cleared: kitchen, landing'), 'de<Not cleared: de<kitchen>, de<landing>>'); assert.equal(t.show('word', 'the left wing hit a tree'), 'de<de<the left wing> hit de<a tree>>');
+  });
+  test('the names of buttons go with it, in the engine\'s own way of writing them', () => { assert.equal(speaks('de').show('tell', 'Full {throttle+}, then pull {stick.back}'), 'de<Full {throttle+}, then pull {stick.back}>'); });
+  test('a sentence with something in it that nobody knows stays whole, in English, and is told', () => {
+    const t = speaks('de'); for (const x of ['Not cleared: the moon', 'Bob had surrendered.', 'Nobody wrote this down', 'From the left lane']) assert.equal(t.show('tell', x), x);
+    assert.deepEqual([...t.missing.values()].map((m) => m.text), ['Not cleared: the moon', 'Bob had surrendered.', 'Nobody wrote this down', 'From the left lane']);
+  });
+  test('a piece that was made a sentence, and two things that are counted in one', () => {
+    const t = speaks('de'); assert.equal(t.show('end_line', 'The left wing hit a tree.'), 'De<de<the left wing> hit de<a tree>>.'); assert.equal(t.show('goal', 'Kitchen'), 'De<kitchen>');
+    assert.equal(t.show('end_line', '1 brought out alive, 5 dead'), 'de.one<1 brought out alive>, de.other<5 dead>'); assert.equal(t.show('end_line', '1 brought out alive, 5 asleep'), '1 brought out alive, 5 asleep');
+  });
+  test('commas stand between lines and inside them: as few pieces as there can be', () => {
+    const lines = J({ ...LINES, lines: { 'tell.not_cleared': 'Not cleared: {rooms}', 'word.closet': 'closet, front bedroom', 'word.landing': 'landing', 'word.beach': 'lake beach', 'word.up': '{kind}, uphill', 'word.away': { one: '{kind}, {count} mile {way}', other: '{kind}, {count} miles {way}' }, 'word.east': 'east' } }), t = speaks('de', { lines, more: null });
+    assert.deepEqual((t.find('tell', 'Not cleared: landing, closet, front bedroom') as any).values.rooms.list.map((x: any) => x.id), ['word.landing', 'word.closet']);
+    assert.equal(speaks('zh-XC', { lines }).show('goal', 'Moose Bar, lake beach, uphill, 9 miles east').replace(/\p{Script=Han}+/gu, '#'), 'Moose Bar、#，#，9#', 'the name stays, everything else is said');
+    assert.equal(t.find('goal', 'Moose Bar, Rose'), null, 'names alone are no line'); assert.equal(t.find('goal', 'lake beach, somewhere'), null);
+    assert.equal(speaks('zh-XC', { lines }).show('goal', 'landing, lake beach').split('、').length, 2); assert.equal(speaks('ar-XB', { lines }).show('goal', 'landing, lake beach').split('، ').length, 2);
+  });
+  test('line() makes a sentence and remembers of what', () => {
+    const t = speaks('de'); for (const [n, en, de] of [[0, 'Nothing found', 'de.zero<Nothing found>'], [1, '1 reel found', 'de.one<1 reel found>'], [2, '2 reels found', 'de.other<2 reels found>']] as const) { const said = t.line(REELS, { count: n }); assert.equal(said, en); assert.equal(t.show('goal', said), de); }
+    assert.equal(t.show('goal', t.line(LINES.lines['end_line.one']!, { count: 1 })), 'de.one<One duel left>'); assert.equal(speaks('ru').show('goal', 'One duel left'), 'ru.one<One duel left>', 'a form without a number still counts');
+    const odd = t.line('From {place}', { place: 'an unheard-of place' }); assert.equal(odd, 'From an unheard-of place'); assert.equal(t.show('goal', odd), 'de<From an unheard-of place>', 'what is handed over openly is not questioned');
+    assert.equal(t.show('tell', t.line('Hold {interact} to lift {what}', { what: 'kitchen' })), 'de<Hold {interact} to lift de<kitchen>>', 'a name in braces without a value is a button');
+    assert.equal(new Tongue().line(REELS, { count: 2 }), '2 reels found', 'also where there is no list at all');
+  });
+  test('the tools hear in English of what stands in no line, once each, and nothing else changes', () => {
+    const t = speaks(null); t.watch = true; for (const x of ['3 left', '3 left', 'Light', '12:45', '330 PS', '4:35 PM', 'KM/H', 'Not in there', 'Not in there', '{interact}', 'N']) assert.equal(t.show('goal', x), x);
+    assert.deepEqual([...t.missing.keys()], ['goal|Not in there']); assert.match(t.missing.get('goal|Not in there')!.stack, /words\.test\.ts/);
+  });
+});
+
+describe('numbers, plurals, directions', () => {
+  test('each language chooses its own form', () => { const t = speaks('ru'); for (const [n, form] of [[1, 'one'], [3, 'few'], [5, 'many'], [21, 'one'], [0, 'zero']] as const) assert.match(t.show('goal', t.line(REELS, { count: n })), new RegExp(`^ru\\.${form}<${n || 'Nothing'} `), String(n)); });
+  test('numbers are written the player\'s way, years and codes as they are', () => { const t = speaks('de'); assert.equal(t.show('end_line', 'Top speed 12345 km/h'), 'de<Top speed 12.345 km/h>'); assert.equal(t.show('end_line', 'Top speed 12.5 km/h'), 'de<Top speed 12,5 km/h>'); assert.equal(t.show('end_line', 'Top speed 1994 km/h'), 'de<Top speed 1994 km/h>'); assert.equal(t.show('end_line', 'Top speed 007 km/h'), 'de<Top speed 007 km/h>'); });
+  test('a clock is the player\'s, months and days too; in English they are what the tape always showed', () => {
+    const en = new Tongue(), de = speaks('de'); assert.deepEqual([0, 5, 725, 995, 1439, 1441].map((m) => en.clock(m)), ['12:00 AM', '12:05 AM', '12:05 PM', '4:35 PM', '11:59 PM', '12:01 AM']); assert.equal(de.show('write', de.clock(995)), '16:35'); assert.equal(en.show('write', en.clock(995)), '4:35 PM');
+    assert.deepEqual(Array.from({ length: 12 }, (_, i) => en.month(i)), ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC']); assert.deepEqual(Array.from({ length: 7 }, (_, i) => en.weekday(i)), ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT']);
+    assert.equal(speaks('en-XA').month(9), 'ÓÇT'); assert.match(speaks('zh-XC').month(9), /^10月$/); assert.match(speaks('ar-XB').month(9), /^\p{Script=Arabic}+$/u);
+  });
+  test('from right to left what is filled in is set apart, and an English line among the others as a whole', () => {
+    const t = speaks('ar', { more: J({ ar: { by: 'nobody', lines: { 'end_line.top': 'ar<Top speed {top} km/h>' } } }) }); assert.equal(t.dir, 'rtl'); assert.equal(t.show('end_line', 'Top speed 200 km/h'), 'ar<Top speed \u2068200\u2069 km/h>'); assert.equal(t.show('end_line', 'Rose had surrendered.'), '\u2068\u2068Rose\u2069 had surrendered.\u2069');
+    for (const [l, d] of [['he', 'rtl'], ['ckb', 'rtl'], ['ps', 'rtl'], ['de', 'ltr']] as const) assert.equal(speaks(l, { more: J(all('he', 'ckb', 'ps', 'de')) }).dir, d);
+  });
+  test('capitals follow the language, English ones are what they were', () => { assert.equal(new Tongue().upper('Pine Hollow'), 'PINE HOLLOW'); assert.equal(speaks('tr', { more: J(all('tr')) }).upper('i'), 'İ'); assert.equal(speaks('en-XA').upper('straße'), 'STRASSE'); });
+  test('names are spelled as the translation spells them, or stay', () => { const more = all('ru') as any; more.ru.names = { Rose: 'R-o-s-e' }; assert.equal(speaks('ru', { more: J(more) }).show('end_line', 'Rose had surrendered.'), 'ru<R-o-s-e had surrendered.>'); assert.equal(speaks('ru').show('end_line', 'Rose had surrendered.'), 'ru<Rose had surrendered.>'); });
+});
+
+describe('which language', () => {
+  test('the address, the player\'s choice here, the browser, the game\'s own: the first the page has', () => {
+    // The thirteen cases of the study: what is asked for in the address, and what comes out.
+    for (const [want, got] of [['de', 'de'], ['de-AT', 'de'], ['pt-PT', 'pt-BR'], ['zh-TW', 'zh-Hant'], ['zh-CN', 'zh-Hans'], ['es-MX', 'es-419'], ['fr', 'en'], ['xx-long', 'en'], ['en-XA', 'en-XA']] as const) assert.equal(speaks(want).lang, got, want);
+    assert.equal(speaks(null, { saved: 'ru', browser: ['de'] }).lang, 'ru'); assert.equal(speaks(null, { browser: ['fr', 'de-CH'] }).lang, 'de'); assert.equal(speaks(null, { browser: ['en-XA'] }).lang, 'en', 'no browser asks for a test language'); assert.equal(speaks('fr', { saved: 'ru' }).lang, 'ru');
+    assert.equal(speaks('tl', { more: J(all('fil')) }).lang, 'fil'); assert.equal(speaks('not a code!').lang, 'en'); assert.equal(speaks(null, { saved: 'zh-XC' }).lang, 'zh-Hans');
+  });
+  test('it says what there is to choose from, and whether the page around it has asked', () => { const t = speaks(null); assert.deepEqual(t.languages, ['en', ...HAS]); assert.equal(t.asked, false); assert.equal(speaks('de').asked, true); assert.deepEqual(speaks(null, { more: null }).languages, ['en']); assert.equal(languageName('de'), 'Deutsch'); assert.equal(languageName('es-419'), 'Español latinoamericano'); });
+});
+
+describe('a block that is missing or broken', () => {
+  const cases: [string, { lines?: string | null; more?: string | null }][] = [
+    ['no translations', { more: null }], ['no lines either', { lines: null, more: null }], ['lines missing, translations there', { lines: null }], ['not JSON', { more: '{broken' }], ['lines not JSON', { lines: '{broken' }], ['null', { lines: 'null', more: 'null' }], ['a list', { more: '[]' }], ['a word', { more: '"de"' }], ['a number', { more: '7' }],
+    ['a language that is null', { more: '{"de":null}' }], ['its lines are a word', { more: '{"de":{"lines":"x"}}' }], ['its lines are a list', { more: '{"de":{"lines":["x"]}}' }], ['our lines are a list', { lines: '{"lines":[]}' }], ['our lines hold numbers', { lines: '{"lines":{"goal.left":7,"goal.x":null,"goal.y":{},"goal.z":[]}}' }], ['names and max of the wrong kind', { lines: J({ ...LINES, names: 'Rose', max: 7, language: 12 }), more: null }],
+  ];
+  for (const [what, o] of cases) test(`${what}: the original line, and the game goes on`, () => { const t = speaks('de', o); for (const x of ['3 left', 'Light', 'Not cleared: kitchen, landing', 'Nobody wrote this down', '12:45', '']) assert.equal(t.show('goal', x), x); assert.equal(t.line(REELS, { count: 2 }), '2 reels found'); assert.equal(t.line('From {place}', { place: 'here' }), 'From here'); });
+  test('a line that is empty, missing or no text shows the original, and its neighbours are not touched', () => {
+    const more: any = all('de'), l = more.de.lines; l['use.light'] = ''; l['gauge_label.light'] = 7; delete l['tell.pull']; l['goal.left'] = { one: '', other: 'x' }; l['goal.reels'] = {}; l['menu.from'] = ['x']; l['end_line.top'] = null; const t = speaks('de', { more: J(more) });
+    for (const [k, x] of [['use', 'Light'], ['gauge_label', 'Light'], ['tell', 'Full {throttle+}, then pull {stick.back}'], ['goal', '3 left'], ['goal', '3 reels found'], ['goal', 'From Moose Bar'], ['end_line', 'Top speed 12345 km/h']] as [Kind, string][]) assert.equal(t.show(k, x), k === 'end_line' ? 'Top speed 12,345 km/h' : x);
+    assert.equal(t.show('goal', 'kitchen'), 'de<kitchen>'); assert.equal(t.missing.size, 0, 'they are in the list: nothing is missing there');
+  });
+  test('names that every object has are no lines', () => { const t = speaks('de', { more: '{"de":{"lines":{}},"__proto__":{"lines":{"use.light":"x"}}}' }); assert.equal(t.show('use', 'Light'), 'Light'); assert.equal(speaks('constructor').lang, 'en'); });
+});
+
+describe('the three test languages', () => {
+  test('accents and brackets, as wide as the line has room or two fifths longer, each paragraph by itself', () => {
+    const t = speaks('en-XA'); assert.equal(t.show('use', 'Light'), '[Líght·····]'); assert.equal(width(t.show('use', 'Light')), 12); assert.equal(t.show('goal', '3 left'), '[3 léft ··]'); assert.equal(t.show('say', 'First.\nSecond.'), '[Fírst. ···]\n[Séçóñd. ···]'); assert.equal(t.show('tell', 'Full {throttle+}, then pull {stick.back}'), `[Fúll {throttle+}, théñ púll {stick.back} ${'·'.repeat(7)}]`);
+    assert.equal(t.show('tell', 'Nobody wrote this down'), 'Nobody wrote this down', 'plain English on the screen is a line that is missing');
+  });
+  test('Chinese characters without spaces, and Arabic letters from right to left', () => {
+    const zh = speaks('zh-XC'), ar = speaks('ar-XB'), t = 'Full {throttle+}, then pull {stick.back}'; assert.match(zh.show('tell', t), /^\p{Script=Han}+\{throttle\+\}，\p{Script=Han}+\{stick\.back\}$/u); assert.equal(zh.dir, 'ltr'); assert.match(ar.show('tell', t), /^\p{Script=Arabic}+ \{throttle\+\}, \p{Script=Arabic}+ \p{Script=Arabic}+ \{stick\.back\}$/u); assert.equal(ar.dir, 'rtl');
+    assert.equal(ar.show('end_line', 'Top speed 200 km/h').includes('\u2068200\u2069'), true); assert.deepEqual([...FAKES], ['en-XA', 'zh-XC', 'ar-XB']);
+  });
+});
+
+describe('letters and words', () => {
+  test('width counts whole letters, broad ones twice, tags nothing', () => { assert.equal(width('你好 {key:x}ab'), 7); assert.equal(width('é'.normalize('NFD')), 1); assert.equal(width('नमस्ते'), letters('नमस्ते').length); });
+  test('what somebody reads, and what is only a figure, a unit or a button', () => { for (const t of ['No', '5 left', 'GOAL 30 m', 'не', '你好']) assert.equal(wordy(t), true, t); for (const t of ['12:45', '4:35 PM', '+30 m', '330 PS', '47%', '{interact}', 'N', '°', 'KM/H', '']) assert.equal(wordy(t), false, t); });
+  test('text is broken where words end, also where nobody writes spaces; signs stay with the word before', () => {
+    const t = speaks('zh-Hans'), back = (x: string): string => t.words(x).map((w, i, l) => w.t + (i < l.length - 1 ? w.gap : '')).join(''); assert.deepEqual(new Tongue().words('Take the  notebook.'), [{ t: 'Take', gap: ' ' }, { t: 'the', gap: ' ' }, { t: 'notebook.', gap: ' ' }]);
+    const w = t.words('找到那三卷胶片，别看它。Hi8 tape').map((x) => x.t); assert.ok(w.length > 5); assert.ok(w.every((x) => !/^[，。]/.test(x)), w.join('|')); assert.equal(back('找到那三卷胶片，别看它。Hi8 tape'), '找到那三卷胶片，别看它。Hi8 tape'); assert.ok(t.words('他说「不要看」。').every((x) => !/「$/.test(x.t)));
+  });
+});
+
+describe('copies of a game', () => {
+  test('send each other which line it is, never a sentence', () => {
+    const a = speaks('de'), b = speaks('ru'); for (const x of ['3 left', 'Not cleared: kitchen, landing', '1 brought out alive, 5 dead', 'The left wing hit a tree.']) { const sent = J(a.find('goal', x)); assert.ok(!/ left|kitchen,|brought| hit |a tree/.test(sent), sent); assert.match(b.fill(JSON.parse(sent)), /ru[.<]/i); }
+    assert.equal(b.fill({ id: 'no.such.line', values: {} }), 'no.such.line');
+  });
+});

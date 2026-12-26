@@ -23,8 +23,8 @@ async function survey(s, seconds) {
   for (const { data } of new Map(run.points.map((p) => [p.name + JSON.stringify(p.data), p])).values()) { await s.call('resume', data, run.seed); last = await s.call('advance', 2, 0.1); last.parts.forEach((p) => parts.add(p)); }
   return { run, parts, used: last.used, open: last.open };
 }
-/** Packs what the game uses and what it may still need: whole kits for places that differ from run to run, the noises of ground nobody walked on. */
-async function buildGame(dir, { stage, seconds = 900, say = () => {} }) {
+/** Packs what the game uses and what it may still need: whole kits for places that differ from run to run, the noises of ground nobody walked on. `old`: the page this one replaces. */
+async function buildGame(dir, { stage, seconds = 900, say = () => {}, old = path.join(dir, 'game.html') }) {
   const { prepareVoices } = await import('./voices.mjs'); await prepareVoices(dir, { stage, say });
   const items = loadIndex(dir), s = await stage(dir); let seen;
   try { seen = await survey(s, seconds); } finally { await s.close(); }
@@ -40,13 +40,14 @@ async function buildGame(dir, { stage, seconds = 900, say = () => {} }) {
   const { code } = await bundle(dir, { minify: true, only: new Set([...parts, ...whole, ...seen.used, ...ids.filter(place), ...ids.map((id) => 'kind:' + items[id].kind)]) }), files = {}, index = {}, by = {};
   for (const id of ids) { const it = items[id]; index[id] = { ...it, tags: undefined, about: undefined }; for (const p of Object.values(it.files)) if (!files['lib/' + p]) { const b = fs.readFileSync(fileOf(p, dir)); files['lib/' + p] = b; by[it.kind] = (by[it.kind] ?? 0) + b.length; } }
   files['library.json'] = JSON.stringify(index); files['left.json'] = JSON.stringify([...withNeeds(named, items)].filter((id) => !index[id])); // generators choose as they did here, though it is not in the file
-  const html = packHtml({ title: titleOf(dir), main: code, files }); say(`${ids.length} library things: ${Object.entries(by).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${kb(v)}`).join(', ') || 'none'}; code ${kb(code.length)}`);
+  const { carried, tagOf, wordsOf } = await import('./lines.mjs'), words = await wordsOf(dir), theirs = carried(old, words.block); if (theirs) say(`(${theirs.note})`);
+  const html = packHtml({ title: titleOf(dir), main: code, files, head: tagOf(words.block) + (theirs?.tag ?? '') }); say(`${ids.length} library things: ${Object.entries(by).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${kb(v)}`).join(', ') || 'none'}; code ${kb(code.length)}`);
   const big = [...new Set(whole.filter((id) => new Set(kit(id)).size > 100).map((id) => `g.place.${of(id).slice(6)}`))];
   if (html.length > 30e6 && big.length) say(`(${big.join(' and ')} differ${big.length > 1 ? '' : 's'} from run to run, so everything ${big.length > 1 ? 'they' : 'it'} may ever need is inside. With a seed, such as { seed: 'maple' }, only what is there would be.)`);
-  return { html, run };
+  return { html, run, words };
 }
 async function build(c) {
-  const dir = c.gameDir(), { html } = await buildGame(dir, { stage: c.stage, seconds: c.num('seconds', 900), say: (t) => console.log(t) }), out = path.resolve(c.flags.out ?? path.join(dir, 'game.html'));
+  const dir = c.gameDir(), out = path.resolve(c.flags.out ?? path.join(dir, 'game.html')), { html } = await buildGame(dir, { stage: c.stage, seconds: c.num('seconds', 900), say: (t) => console.log(t), old: out });
   fs.writeFileSync(out, html); console.log(`${c.rel(out)}  ${kb(html.length)}`);
 }
 
@@ -54,7 +55,7 @@ async function build(c) {
 async function testGame(c, dir) {
   const { launch } = await import('./chrome.mjs'), lines = []; let bad = 0;
   const check = (ok, what, fix) => { lines.push(`${ok ? 'ok  ' : 'FAIL'}  ${what}${ok ? '' : `\n      Fix: ${fix}`}`); if (!ok) bad++; };
-  const file = path.join(dir, 'game.html'), { html: packed, run } = await buildGame(dir, { stage: c.stage, say: (t) => { if (/^voices|Fix:|murmur|^\(/.test(t)) console.log(t); } }); fs.writeFileSync(file, packed);
+  const file = path.join(dir, 'game.html'), { html: packed, run, words } = await buildGame(dir, { stage: c.stage, say: (t) => { if (/^voices|Fix:|murmur|^\(/.test(t)) console.log(t); } }); fs.writeFileSync(file, packed);
   const { takeSlot, running } = await import('./queue.mjs'), free = await takeSlot(), b = await launch({ gpu: c.flags.soft ? 'swiftshader' : undefined, timeout: 240000 }), slow = !b.gpu.hardware, wait = (ms) => new Promise((r) => setTimeout(r, ms));
   try {
     const p = await b.newPage({ width: 1280, height: 720 }), net = []; await p.send('Network.enable'); p.on('Network.requestWillBeSent', (e) => { if (/^https?:/.test(e.request.url)) net.push(e.request.url); });
@@ -84,7 +85,7 @@ async function testGame(c, dir) {
     if (up) {
       // The finished file plays the runs its title screen will show: other seeds than `play`, and only with what was packed.
       const demos = await p.evalWith({ timeout: 600000 }, async () => {
-        const s = __gecamSession, out = []; s.stop(); s.replays = false; await new Promise((r) => setTimeout(r, 200));
+        const s = __gecamSession, out = []; s.stop(); s.replays = false; s.tongue.watch = true; await new Promise((r) => setTimeout(r, 200));
         for (const seed of [1, 2, 3]) {
           const t0 = performance.now(), r = { seed, time: 0 }; out.push(r);
           try { await s.begin(true, seed); for (let n = 1; !s.run.over && s.run.time < 900 && performance.now() - t0 < 60000; n++) { s.step(); if (s.engine.due) s.engine.pictureDebt -= 1; if (n % 600 === 0) await new Promise((x) => setTimeout(x)); } } catch (e) { r.error = String(e?.message ?? e); }
@@ -92,6 +93,8 @@ async function testGame(c, dir) {
         }
         return out;
       }), wrong = demos.find((d) => d.error);
+      const unlisted = await p.eval(() => [...__gecamSession.tongue.missing.values()].map((m) => m.text)), { wrongWords } = await import('./lines.mjs'), left = await wrongWords(dir);
+      check(!unlisted.length && !left.length, `its words are ready for translators: ${words.own} lines of its own, ${Object.keys(words.block.lines).length - words.own} of the engine; all that was shown in these runs is among them`, left.length ? `${c.rel(left[0].file)}:${left[0].line}: ${left[0].what}. ${left[0].fix}${left.length > 1 ? ` (${left.length - 1} more: ./gecam check ${c.rel(dir)})` : ''}` : `shown and in no line: ${unlisted.slice(0, 5).map((t) => JSON.stringify(t)).join(', ')}. Texts are found where they are written in the source: ./gecam play ${c.rel(dir)} says where these come from.`);
       check(!wrong, `the title screen's demos run through (${demos.length} of them)`, wrong ? `seed ${wrong.seed}, ${wrong.time.toFixed(0)} s into the run, where g.demo is true: ${wrong.error.split('\n').slice(0, 2).join(' ')}` : '');
     }
     check(!p.errors.length, 'no errors', p.errors[0]?.text.split('\n').slice(0, 3).join(' '));

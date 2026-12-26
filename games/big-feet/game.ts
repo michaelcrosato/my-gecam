@@ -56,6 +56,17 @@ export default game({
     '{decoy} makes them look away. Handy, if you want to help the evidence along. Do not wear it out: one day it is true.',
   ],
   credits: ['Story, dialogue and direction: made for this programme', 'No gnomes were harmed'],
+  words: {
+    brief: 'A comedy that looks like a local television report of 1991, played completely straight: nobody in it knows that he is funny. The player is Dale Hutchins, a man who is sure that Bigfoot lives behind the garden centre and helps the evidence along with a wooden foot. Dale is warm and sincere and says absurd things as if they were reasonable. '
+      + 'Debbie, the reporter, stays professional; Gil, the cameraman, is young and tired. Norm owns the garden centre and misses eleven gnomes; Marge at the till is old, dry and has seen Bigfoot often; Ellis is a forest ranger who has seen everything. They have all known each other for years. '
+      + 'The jokes: Bigfoot walks past behind Dale while Dale explains that one never sees him. "Fourteen ninety-five" is the price of a gnome, 14.95 dollars. Bigfoot takes the gnome Gary and "left change": he has paid for him. "Bumped for bowling": the report is dropped for a bowling match. '
+      + '"No gnomes were harmed" plays on what films say about animals. "Just trees" at the end is Dale\'s kindest lie: he keeps the secret.',
+    names: ['Dale', 'Hutchins', 'Norm', 'Pruitt', 'Marge', 'Tillery', 'Ellis', 'Debbie', 'Gil', 'Gary', 'Bigfoot', 'Pine Hollow'],
+    notes: {
+      'Play to the camera': 'Dale says something funny to the viewers', 'Look over there!': 'Dale points somewhere and lies, so that the camera crew looks away', PROOF: 'how much evidence of Bigfoot is on tape, in per cent', TRUST: 'how far the crew still believes Dale', VIEWERS: 'how many people are watching the report right now',
+      'the evening': 'the last part of the game', 'the traps': 'the second part of the game', Me: 'he means himself', Bears: 'the animals', 'Between us': 'said in confidence, like "do not tell anybody"', CANCELLED: 'the programme has been taken off the air',
+    },
+  },
 
   build(g) {
     const act0 = Number(g.args.act ?? g.from?.act ?? 0);
@@ -125,8 +136,7 @@ export default game({
     g.ui.draw((c) => {
       c.scale(1.125, 1);
       if (s.act === 0) return;
-      const h = Math.floor(s.minutes / 60), m = Math.floor(s.minutes % 60);
-      write(c, `${h > 12 ? h - 12 : h}:${String(m).padStart(2, '0')} PM`, 598, 62, { size: 27, align: 'right', face: 'broadcast', color: s.minutes > 18 * 60 + 50 ? '#ffd23a' : '#ffffff' });
+      write(c, g.clock(s.minutes), 598, 62, { size: 27, align: 'right', face: 'broadcast', color: s.minutes > 18 * 60 + 50 ? '#ffd23a' : '#ffffff' });
       if (!s.busy) {
         const good = s.seen && s.score > 0.5;
         write(c, s.lost > 0.5 ? 'CREW LOST YOU' : good ? 'GOOD SHOT' : 'FILMING YOU', 598, 92, { size: 23, align: 'right', face: 'broadcast', color: s.lost > 0.5 ? '#ff7a5a' : good ? '#a8f08c' : '#ffffff' });

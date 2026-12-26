@@ -1,6 +1,7 @@
 import type { GameSpec } from './contract.ts';
 import type { AssetSource, LibraryItem } from './core/assets.ts';
 import { Session } from './core/session.ts';
+import { show, tongue } from './core/tongue.ts';
 import { NoWebGpu } from './render/device.ts';
 
 declare const gcPack: undefined | { names: string[]; bytes(n: string, keep?: boolean): Promise<Uint8Array<ArrayBuffer>>; ready?(): void };
@@ -8,10 +9,11 @@ declare const gcPack: undefined | { names: string[]; bytes(n: string, keep?: boo
 /** The page behind every game: finds its assets, opens the session, and hands the tools a way in. */
 export async function boot(spec: GameSpec<any>): Promise<void> {
   const tools = (globalThis as any).__gecamTools as undefined | { library: string; preload: string[]; quality?: 'high' | 'low'; args?: Record<string, string> };
+  tongue.begin(); tongue.watch = !!tools; // before anything is shown or measured
   const stage = document.createElement('div'), canvas = document.createElement('canvas');
   stage.id = 'stage'; canvas.id = 'picture'; canvas.width = 960; canvas.height = 720;
   stage.append(canvas); document.body.append(stage);
-  document.title = spec.title;
+  document.title = show('title', spec.title);
   try {
     const session = await Session.open(spec, await source(tools), canvas, { quality: tools?.quality });
     if (tools) { hook(session); return; }
@@ -24,7 +26,10 @@ export async function boot(spec: GameSpec<any>): Promise<void> {
     gcPack?.ready?.();
     session.loop();
   } catch (e) {
-    if (e instanceof NoWebGpu) { document.body.innerHTML = `<main style="position:fixed;inset:0;display:grid;place-content:center;gap:1em;padding:8vw;background:#000;color:#ddd;font:600 clamp(18px,3vmin,40px)/1.4 system-ui;text-align:center"><p>${e.message}</p><p style="font-weight:400;opacity:.75">Please open this game in a current version of Chrome, on a computer with a graphics card or a recent phone.</p></main>`; return; }
+    if (e instanceof NoWebGpu) {
+      document.body.innerHTML = `<main style="position:fixed;inset:0;display:grid;place-content:center;gap:1em;padding:8vw;background:#000;color:#ddd;font:600 clamp(18px,3vmin,40px)/1.4 system-ui;text-align:center" dir="${tongue.dir}"><p></p><p style="font-weight:400;opacity:.75"></p></main>`;
+      const [why, how] = document.querySelectorAll('main p'); why!.textContent = show('engine', e.message); how!.textContent = show('engine', 'Please open this game in a current version of Chrome, on a computer with a graphics card or a recent phone.'); return;
+    }
     throw e;
   }
 }
@@ -77,7 +82,7 @@ function hook(s: Session): void {
       }
       return this.status();
     },
-    status: () => ({ where: s.run.over ? [] : s.report(), seed: s.run.seed, time: +s.run.time.toFixed(2), over: s.run.over, phase: s.phase, journal: s.run.journal, used: [...s.assets.used], open: [...s.assets.open], points: s.run.points, /** Seconds since the autopilot's man last got a metre further. */ stands: s.stands, moon: (s.run as any).sky?.moonlight, dropped: s.run.dropped, parts: s.run.parts, timings: s.engine.gpu.timings, /** Milliseconds of processor for each sixtieth of a second: the step, and its share of a picture. */ cpu: spent.step + (spent.draw * s.engine.view.model.rate) / 60, rays: s.engine.rays.stats }),
+    status: () => ({ where: s.run.over ? [] : s.report(), seed: s.run.seed, time: +s.run.time.toFixed(2), over: s.run.over, phase: s.phase, journal: s.run.journal, used: [...s.assets.used], open: [...s.assets.open], points: s.run.points, /** Seconds since the autopilot's man last got a metre further. */ stands: s.stands, moon: (s.run as any).sky?.moonlight, dropped: s.run.dropped, parts: s.run.parts, timings: s.engine.gpu.timings, /** Milliseconds of processor for each sixtieth of a second: the step, and its share of a picture. */ cpu: spent.step + (spent.draw * s.engine.view.model.rate) / 60, rays: s.engine.rays.stats, /** Texts that were shown and stand in no line of the page: nobody could translate them. */ unlisted: [...tongue.missing.values()] }),
     photo: (w = 960, h = 720) => png(w, h),
   };
 }

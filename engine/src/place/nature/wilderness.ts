@@ -11,10 +11,12 @@ import { ghosts, melted, pose, post, solidOnly } from './planting.ts';
 import { abide, drawn } from './presence.ts';
 import { type Cover, Scrub } from './scrub.ts';
 import { type Rule, Sower, STEP, treeIn } from './sow.ts';
+import { INSTEAD, KIND, LOCAL, MADE, NAMES, WINDS } from './strip-words.ts';
 import { chooseStrips, really, type StripKind, wished } from './strips.ts';
 import { Terrain } from './terrain.ts';
 import { furnish } from './things.ts';
 import { grow, shadowTree, shapeTree, SPECIES, type Species } from './trees.ts';
+export { KIND, LOCAL, NAMES };
 
 export interface WildernessOptions {
   /** Real country from the library: 'alaska_valley', 'alps', 'desert_basin', 'forest_hills', 'japan_mountains', 'island_coast'. Without it the land is made up from the seed. */
@@ -54,20 +56,6 @@ export interface Wilderness extends Built {
 }
 declare module '../../contract.ts' { interface PlacePart { /** Mountains to fly over, 30 km across and more: `g.place.wilderness({ terrain: 'alaska_valley', strips: 4 })`. */ wilderness(o?: WildernessOptions): Wilderness } }
 
-/** What a pilot would be told. Short: name, kind, slope, distance and direction have to fit into 60 letters of a goal line. */
-export const KIND: Record<string, string> = { airfield: 'airfield', meadow: 'valley grass', lake_shore: 'lake beach', gravel_bar: 'gravel bar', ledge: 'hillside ledge', snowfield: 'high snowfield' };
-/** What there is when the land has no such place in reach. */
-const INSTEAD: Record<string, string> = { lake_shore: 'old lake bed', gravel_bar: 'dry wash', ledge: 'low terrace', snowfield: 'high saddle' };
-/** The same kinds, as people there would call them. */
-export const LOCAL: Record<string, Record<string, string>> = { desert_basin: { meadow: 'salt flat', lake_shore: 'edge of the pan', gravel_bar: 'dry wash', ledge: 'mountain bench' }, island_coast: { meadow: 'coast pasture', lake_shore: 'sea beach', gravel_bar: 'river mouth', ledge: 'coast shelf' }, forest_hills: { meadow: 'hay field', lake_shore: 'lakeside field', gravel_bar: 'river bottom', ledge: 'ridge-top bald' }, japan_mountains: { meadow: 'plateau field', gravel_bar: 'dry river bed', ledge: 'volcano shoulder' }, alps: { meadow: 'valley meadow', gravel_bar: 'river flats', ledge: 'high alp' } };
-export const NAMES: Record<string, Record<string, string[]>> = {
-  alaska_valley: { airfield: ['Merrill Camp'], meadow: ['Shamrock Camp', 'Dall Creek', 'Moose Flat'], lake_shore: ['Barrier Beach', 'Chakachamna Point'], gravel_bar: ['Barrier Bar', 'Nagishlamina Bar'], ledge: ['Sourdough Ledge', 'Kestrel', 'Tin Cup'], snowfield: ['Shamrock Glacier', 'Neacola'] },
-  alps: { airfield: ['Samedan'], meadow: ['Samaden', 'Plaun', 'Bever'], lake_shore: ['Isola', 'Sankt Gian'], gravel_bar: ['Punt Muragl', 'Champagna'], ledge: ['Alp Surlej', 'Alp Muottas', 'Alp Languard'], snowfield: ['Vadret', 'Diavolezza'] },
-  desert_basin: { airfield: ['Furnace Creek'], meadow: ['Stovepipe', 'Borax Flat', 'Badwater'], lake_shore: ['Salt Creek'], gravel_bar: ['Furnace Wash', 'Lost Wagon'], ledge: ['Emigrant Bench', 'Echo Mine', 'Keane Wonder', 'Skidoo'] },
-  forest_hills: { airfield: ['Elkins'], meadow: ['Seneca Farm', 'Harman Field', 'Judy Gap'], gravel_bar: ['North Fork', 'Dry Run'], ledge: ['Spruce Knob', 'Dolly Sods', 'Roaring Plains', 'Bear Rocks'] },
-  japan_mountains: { airfield: ['Fujigawa'], meadow: ['Asagiri', 'Gotemba', 'Fujino'], lake_shore: ['Yamanaka', 'Shoji'], gravel_bar: ['Sakawa', 'Oshino'], ledge: ['Hakone Ridge', 'Hoei', 'Gogome', 'Ashigara'] },
-  island_coast: { airfield: ['Lihue'], meadow: ['Hanapepe', 'Kilauea', 'Poipu'], lake_shore: ['Hanalei', 'Barking Sands'], gravel_bar: ['Wailua', 'Waimea Mouth'], ledge: ['Kokee', 'Kalalau', 'Kapahi'] },
-};
 /** What grows there: species with changes, how full the woods are, highest wood in metres, size. */
 const WOODS: Record<string, { trees: (month: number) => [keyof typeof SPECIES, Partial<Species>][]; dense: number; line: number; tall: number }> = {
   alaska_valley: { trees: () => [['spruce', { h: [9, 17], crown: 1.7, clear: 0.12, dead: 6 }], ['spruce', { h: [8, 15], crown: 1.5, clear: 0.08, dead: 4 }], ['fir', { h: [8, 15], crown: 2.0 }], ['spruce', { h: [6, 12], crown: 1.4, clear: 0.05, dead: 3 }]], dense: 1.15, line: 760, tall: 1 },
@@ -81,7 +69,6 @@ const COVER: Record<string, Cover> = {
   alaska_valley: { grass: 'grass_dry', bush: 'branch_bush', tufts: 0.5, bushes: 0.16, stones: 0.05, tall: 0.34 }, alps: { grass: 'grass_green', bush: 'branch_bush', tufts: 0.75, bushes: 0.05, stones: 0.045, tall: 0.24 }, desert_basin: { grass: 'grass_dry', bush: 'branch_bush_fall', tufts: 0.10, bushes: 0.09, stones: 0.16, tall: 0.3, tint: 1.1 },
   forest_hills: { grass: 'grass_green', bush: 'branch_bush', tufts: 0.85, bushes: 0.05, stones: 0.01, tall: 0.42 }, japan_mountains: { grass: 'grass_green', bush: 'branch_bush', tufts: 0.8, bushes: 0.12, stones: 0.03, tall: 0.4 }, island_coast: { grass: 'grass_green', bush: 'branch_bush', tufts: 0.8, bushes: 0.24, stones: 0.02, tall: 0.45 },
 };
-const MADE = ['Mile Nine', 'Willow Bar', 'Goat Ledge', 'Lonesome', 'Teakettle', 'Whitlock'], WINDS = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
 
 /** A straight line on the ground as a route. */
 export function straight(land: Land, g: Grade): Route {

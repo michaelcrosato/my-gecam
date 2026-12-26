@@ -10,6 +10,7 @@ import { fail, GecamError } from './errors.ts';
 import { actionsOf, GameRun } from './game.ts';
 import { Saved } from './saved.ts';
 import { Settings } from './settings.ts';
+import { tongue } from './tongue.ts';
 
 export type Phase = 'loading' | 'title' | 'play' | 'pause' | 'over';
 /** Screens around the game. The ui folder supplies the real ones; tools run without any. */
@@ -23,6 +24,8 @@ export class Session {
   readonly assets: Assets;
   readonly settings: Settings;
   screens: Screens | null = null;
+  /** The words of this page: its language, its lines, and with `watch` what was shown and is in none of them. */
+  readonly tongue = tongue;
   /** Saves the last minute as a video. Set once somebody plays and the browser can encode. */
   clip: ClipSaver | null = null;
   private wantsClip = true;

@@ -8,6 +8,10 @@ export default game({
   weather: 'hazy',                     // clear hazy broken overcast rain storm snow fog
   controls: 'walk',                    // walk shooter drive fly camera: finished controls for pad, keyboard + mouse and touch
   help: ['Find the three reels.', 'It hears you run, and it sees your light.', 'When it comes: light out, step aside, keep low, wait.'],
+  words: {                             // for whoever translates it one day: tone, who talks to whom, jokes explained; the game itself stays in English
+    brief: 'Found footage, short and dry, meant to frighten. Somebody nobody ever sees, a man or a woman, is alone in a wood at night with a camcorder. "It" is a creature without a name.',
+    names: ['Garrett County'],         // people, places, invented things
+  },
 
   build(g) {                           // make the world; what you return is your state
     g.place.forest({ size: 150, paths: [[[0, 45], [6, 5], [-20, -45]]], clearings: [{ at: [-20, -45], radius: 9 }] });

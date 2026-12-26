@@ -6,7 +6,7 @@ import fs from 'node:fs'; import path from 'node:path'; import { build } from 'e
 /** The game's own files and nothing else: neither the engine nor three.js. */
 const OWN = { name: 'own', setup(b) { b.onResolve({ filter: /^[^./]/ }, (a) => (a.kind === 'entry-point' || path.isAbsolute(a.path) ? null : { path: a.path, external: true })); } };
 /** All files of a game as one plain script without types, and a function from a place in it back to file and line. */
-async function flat(files) {
+export async function flat(files) {
   const real = files.filter((f) => typeof f === 'string'), given = files.filter((f) => typeof f !== 'string'), entry = real.filter((f) => /(^|[\\/])game\.(ts|js|mjs)$/.test(f)), out = [];
   const o = { bundle: true, write: false, format: 'esm', platform: 'neutral', target: 'esnext', plugins: [OWN], sourcemap: 'external', outfile: 'all.js', treeShaking: false, charset: 'utf8', legalComments: 'none', logLevel: 'silent', loader: Object.fromEntries(['.png', '.jpg', '.webp', '.avif', '.glb', '.wav', '.opus', '.txt', '.css'].map((e) => [e, 'empty'])) };
   for (const f of [...(entry.length ? entry : real), ...given]) {
@@ -80,10 +80,10 @@ export function parse(src) {
   const moved = (e) => { if (e?.t === 'mem') moves.add('.' + e.p); else if (e?.t === 'id') moves.add(e.name); };
   let noIn = false;
   function binary(least) {
-    let a = unary(); for (;;) {
+    skip(); const from = i; let a = unary(); for (;;) {
       skip(); let op = hit(OP); if (!op) { const w = word(); op = w === 'instanceof' || (w === 'in' && !noIn) ? w : null; } if (!op || op === '=' || op === '!' || hit(SET)) return a; const p = BINARY[op]; if (p === undefined || p <= least) return a;
       const at = i, left = a, next = () => binary(op === '**' ? p - 1 : p); i += op.length; const b = op === '&&' ? under(left, true, next) : op === '||' ? under(left, false, next) : next();
-      a = op === '||' ? node('any', at, { list: [left, b], or: [left, b] }) : op === '??' ? node('any', at, { list: [left, b], first: true }) : op === '&&' ? node('any', at, { list: [b], and: [left, b] }) : op === '+' ? node('sum', at, { a: left, b }) : /^[=!]==?$/.test(op) ? node('is', at, { a: left, b, not: op[0] === '!' }) : node('none', at, {});
+      a = op === '||' ? node('any', at, { list: [left, b], or: [left, b] }) : op === '??' ? node('any', at, { list: [left, b], first: true }) : op === '&&' ? node('any', at, { list: [b], and: [left, b] }) : op === '+' ? node('sum', at, { a: left, b, codes: [src.slice(from, at).trim(), src.slice(at + 1, i).trim()] }) : /^[=!]==?$/.test(op) ? node('is', at, { a: left, b, not: op[0] === '!' }) : node('none', at, {});
     }
   }
   function unary() {
@@ -101,14 +101,14 @@ export function parse(src) {
   }
   /** Inside brackets `in` is an operator again, also in the head of a for loop. */
   function keep(f) { const was = noIn; noIn = false; try { return f(); } finally { noIn = was; } }
-  function template() { const at = i++, parts = [], list = []; let from = i; for (;;) { if (i >= src.length) oops('`'); const c = src[i]; if (c === '\\') { i += 2; continue; } if (c === '`') { parts.push(unescape(src.slice(from, i++))); break; } if (c === '$' && src[i + 1] === '{') { parts.push(unescape(src.slice(from, i))); i += 2; list.push(keep(expr)); need('}'); from = i; continue; } i++; } return list.length ? node('mix', at, { parts, list }) : node('str', at, { v: parts[0] }); }
+  function template() { const at = i++, parts = [], list = [], codes = []; let from = i; for (;;) { if (i >= src.length) oops('`'); const c = src[i]; if (c === '\\') { i += 2; continue; } if (c === '`') { parts.push(unescape(src.slice(from, i++))); break; } if (c === '$' && src[i + 1] === '{') { parts.push(unescape(src.slice(from, i))); i += 2; const c0 = i; list.push(keep(expr)); skip(); codes.push(src.slice(c0, i).trim()); need('}'); from = i; continue; } i++; } return list.length ? node('mix', at, { parts, list, codes }) : node('str', at, { v: parts[0] }); }
   const put = (box, child, key) => { child.box ??= { node: box, key }; };
   function primary() {
     skip(); const at = i, c = src[i];
     if (c === '(') { i++; const e = keep(expr); need(')'); return e; } if (c === '"' || c === "'") return node('str', at, { v: string() }); if (c === '`') return template();
     if (c === '[') { i++; const a = node('arr', at, { list: [] }); keep(() => { while (!eat(']')) { if (eat(',')) continue; const p = i, x = eat('...') ? node('spread', p, { a: assign() }) : assign(); put(a, x, a.list.length); a.list.push(x); eat(','); } }); return a; }
     if (c === '{') { i++; const o = node('obj', at, { props: [] }); keep(() => { while (!eat('}')) { member(o); eat(','); } }); return o; }
-    if (c === '/') { const r = hit(RE); if (!r) oops('a pattern'); i += r.length; return node('none', at, {}); } const n = hit(NUM); if (n) { i += n.length; return node('num', at, { v: Number(n.replace(/[n_]/g, '')) }); }
+    if (c === '/') { const r = hit(RE); if (!r) oops('a pattern'); i += r.length; return node('none', at, { re: r }); } const n = hit(NUM); if (n) { i += n.length; return node('num', at, { v: Number(n.replace(/[n_]/g, '')) }); }
     const w = word(); if (!w) oops('a value');
     if (w === 'function' || (w === 'async' && /^async\s+function\b/.test(src.slice(i, i + 40)))) { if (w === 'async') { i += 5; skip(); } i += 8; eat('*'); skip(); let own = null; if (src[i] !== '(') { own = word(); i += own.length; } return func(at, { name: own }); }
     if (w === 'class') return klass(); i += w.length;
@@ -156,16 +156,21 @@ export function parse(src) {
 
 // ------------------------------------------------------------------------------------------------ what a piece of the tree can be
 const LISTS = /^(?:filter|slice|sort|reverse|flat|toSorted|toReversed|splice|shuffle|concat)$/, ONE = /^(?:find|findLast|at|pop|shift|pick)$/, EACH = /^(?:forEach|map|flatMap|filter|find|some|every|findIndex|findLast)$/;
+/** What can be done to a text and worked out here as well as in the game. */
+const TEXTS = { toUpperCase: (t) => t.toUpperCase(), toLowerCase: (t) => t.toLowerCase(), trim: (t) => t.trim(), replace: (t, a, b) => t.replace(a, b), replaceAll: (t, a, b) => t.replaceAll(a, b), slice: (t, a, b) => t.slice(a, b), substring: (t, a, b) => t.substring(a, b), padStart: (t, a, b) => t.padStart(a, b), padEnd: (t, a, b) => t.padEnd(a, b), charAt: (t, a) => t.charAt(a) };
 /** Whoever a line is addressed to stands in its row as well: he does not speak. */
 const NOT_HIM = /^(?:to|at|target|for|about|whom|listener|near|after|before|until|when|place|title|label|caption|goal)$/i;
 /**
  * Follows values through a parsed script without running it: `vals(node, frame)` lists everything the node can be. A frame says with which arguments a function
- * was called; without one, whatever anybody passes counts. Better one value too many than a wrong one.
+ * was called; without one, whatever anybody passes counts. Better one value too many than a wrong one. `loose`: conditions rule nothing out, for whoever wants every
+ * text there is (lines.mjs) and not to know who says it.
  */
-function follow(tree) {
+export function follow(tree, { loose = false } = {}) {
   const { fields, sets, calls } = tree, PLAYER = { t: 'call', player: true, named: ['player'], args: [] }, LIMIT = 6e5; let work = 0, before = new Map(), now = new Map(); const busy = new Set(), later = new Map(), MISSING = { n: { t: 'undef', v: undefined }, env: null };
   const lookup = (name, s) => { for (; s; s = s.up) { const l = s.vars.get(name); if (l) return l; } return null; };
   for (const s of sets) { const d = s.of ? { of: s.of } : { init: s.value }; if (s.to.t === 'id') { lookup(s.to.name, s.to.scope)?.push(d); if (d.init) tree.named(d.init, s.to.name); } else if (s.to.t === 'mem' && d.init) { tree.field(s.to.p, d.init); const l = later.get(s.to.p); if (l) l.push(d.init); else later.set(s.to.p, [d.init]); if (d.init.t !== 'id') tree.named(d.init, s.to.p); } }
+  // `rooms.push({ label: 'closet' })`: one more entry of that list, wherever it is told.
+  if (loose) for (const c of calls) if (c.f.t === 'mem' && /^(?:push|unshift)$/.test(c.f.p) && c.args.length) { const more = { t: 'arr', at: c.at, list: [...c.args] }, o = c.f.o; if (o.t === 'id') lookup(o.name, o.scope)?.push({ init: more }); else if (o.t === 'mem') { tree.field(o.p, more); const l = later.get(o.p); if (l) l.push(more); else later.set(o.p, [more]); } }
   const uniq = (l) => { if (l.length < 2) return l; const seen = new Map(); return l.filter((v) => { const e = seen.get(v.n); if (e?.has(v.env)) return false; if (e) e.add(v.env); else seen.set(v.n, new Set([v.env])); return true; }); };
   /** Whose parameters does this piece depend on, directly or through variables beside it? */
   const uses = new Map(), NONE = new Set();
@@ -200,7 +205,7 @@ function follow(tree) {
     if (env && !matters(e, env)) env = null;
     return once(e, env, () => {
       switch (e.t) {
-        case 'any': { if (e.first && env && matters(e.list[0], env)) { const l = vals(e.list[0], env); if (l.length && l.every((v) => v.n !== MISSING.n)) return l; } const t = e.test && (truth(e.test, env) ?? settled(e.test, env)); return t === true ? vals(e.list[0], env) : t === false ? vals(e.list[1], env) : e.list.flatMap((x) => vals(x, env)); } case 'seq': return vals(e.list.at(-1), env); case 'pass': return vals(e.a, env); case 'id': return (lookup(e.name, e.scope) ?? []).flatMap((x) => declared(x, env));
+        case 'any': { if (e.first && env && matters(e.list[0], env)) { const l = vals(e.list[0], env); if (l.length && l.every((v) => v.n !== MISSING.n)) return l; } const t = loose ? null : e.test && (truth(e.test, env) ?? settled(e.test, env)); return t === true ? vals(e.list[0], env) : t === false ? vals(e.list[1], env) : e.list.flatMap((x) => vals(x, env)); } case 'seq': return vals(e.list.at(-1), env); case 'pass': return vals(e.a, env); case 'id': return (lookup(e.name, e.scope) ?? []).flatMap((x) => declared(x, env));
         case 'mem': { if (e.p === 'person' && (e.o.p ?? e.o.name) === 'player') return [{ n: PLAYER, env: null }]; const from = vals(e.o, env); if (env && lacks(from, e.p) && !tree.moves.has('.' + e.p) && matters(e.o, env)) return [MISSING]; const l = full(from, e.p); return e.p === 'pilot' && !l.some((v) => v.n.t === 'call') ? [{ n: pilotOf(e.o, env), env: null }] : l; } // what `add` was given as `pilot` says who he is, it is not him
         case 'idx': { const keys = (moving(e.k) ? [] : vals(e.k, env)).filter((v) => v.n.t === 'str' || v.n.t === 'num').map((v) => v.n.v); return vals(e.o, env).flatMap((v) => (v.n.t === 'obj' ? (keys.length ? keys.flatMap((k) => prop([v], String(k)) ?? []) : v.n.props.flatMap((p) => vals(p.value, v.env))) : keys.length === 1 && typeof keys[0] === 'number' ? nth([v], keys[0]) : elems([v]))); }
         case 'call': return called(e, env); default: return [];
@@ -236,6 +241,7 @@ function follow(tree) {
   function prop(list, name) {
     const out = []; let known = false;
     for (const { n, env } of list) {
+      if (n.t === 'call' && name === 'id' && n.f?.p === 'add' && !traits.has(n) && machines(n.f.o) && n.args[0]) { const l = vals(n.args[0], env).filter((v) => v.n.t === 'str'); if (l.length) { known = true; out.push(...l); continue; } }
       if (n.t === 'call' && /^(?:name|voice|mood|id)$/.test(name) && traits.has(n)) { const l = traits.get(n)[name]; if (l?.length) { known = true; out.push(...l.map((v) => ({ n: { t: 'str', v }, env: null }))); } continue; }
       const src = n.t === 'obj' || n.t === 'class' ? n.props : n.t === 'new' ? vals(n.f, env).flatMap((v) => (v.n.t === 'class' ? v.n.props : [])) : null; if (!src) continue;
       for (let i = src.length - 1; i >= 0; i--) { const p = src[i]; if (p.key === name) { known = true; out.push(...vals(p.value, env)); break; } if (p.key === '*') { known = true; out.push(...vals(p.value, env)); } if (p.key === null) { const sub = prop(vals(p.value, env), name); if (sub) { known = true; out.push(...sub); break; } } }
@@ -244,8 +250,8 @@ function follow(tree) {
   }
   /** The same with what is assigned to it afterwards: `ruiz: null` and later `s.ruiz = g.people.add(...)`. */
   const full = (list, name) => { const l = prop(list, name); if (l && list.every((v) => traits.has(v.n))) return l; return !l ? field(name) : later.has(name) ? [...l, ...once('=' + name, null, () => later.get(name).flatMap((v) => vals(v)))] : l; };
-  /** Which object it is remains unknown: every property of that name in the whole game. */
-  const field = (name) => once('.' + name, null, () => (fields.get(name) ?? []).flatMap((v) => vals(v)));
+  /** Which object it is remains unknown: every property of that name in the whole game. A guess, and marked as one for whoever wants to know. */
+  const field = (name) => once('.' + name, null, () => { const l = (fields.get(name) ?? []).flatMap((v) => vals(v)); return loose ? l.map((v) => ({ ...v, guess: true })) : l; });
   const elems = (list) => list.flatMap(({ n, env }) => (n.t === 'bag' ? n.list : n.t === 'arr' ? n.list.flatMap((x) => (x.t === 'spread' ? elems(vals(x.a, env)) : vals(x, env))) : [])), nth = (list, k) => list.flatMap((v) => (v.n.t === 'arr' && !v.n.list.some((q) => q.t === 'spread') ? vals(v.n.list[k], v.env) : elems([v]))), bag = (list) => [{ n: { t: 'bag', list }, env: null }];
   const covers = (env, fn) => { for (let f = env; f; f = f.up) if (f.fn === fn) return true; return false; };
   function declared(x, env) {
@@ -266,12 +272,28 @@ function follow(tree) {
   function called(e, env) {
     const { f, args } = e;
     if (f.t === 'mem') {
+      if (f.p in TEXTS || f.p === 'join') { const l = vals(f.o, env), r = l.some((v) => (f.p === 'join' ? v.n.t === 'arr' || v.n.t === 'bag' : v.n.t === 'str')) ? worked(f.p, l, args, env) : null; if (r) return r; }
+      if (f.p === 'line' && args.length && master(f.o)) return vals(args[0], env).flatMap((v) => sentences(v, args[1], env)); if (f.p === 'clock' && master(f.o)) return [{ n: { t: 'num', v: 0 }, env: null }];
       if (f.p === 'add' && people(f.o)) return folk.get(e)?.(env) ?? [{ n: e, env: null }]; if (f.p === 'add' && machines(f.o)) return [{ n: e, env: null }]; if (f.p === 'squad' && people(f.o)) return [{ n: e, env: matters(e, env) ? env : null }]; if (f.o.t === 'id' && f.o.name === 'Object' && args[0]) { const l = vals(args[0], env); if (f.p === 'values') return bag(l.flatMap((v) => (v.n.t === 'obj' ? v.n.props.flatMap((p) => vals(p.value, v.env)) : []))); if (f.p === 'entries') return bag(l.flatMap((v) => (v.n.t === 'obj' ? v.n.props.map((p) => ({ n: { t: 'arr', list: [{ t: 'str', v: p.key ?? '' }, p.value] }, env: v.env })) : []))); if (f.p === 'freeze') return l; if (f.p === 'assign') return args.flatMap((a) => vals(a, env)); }
       if (LISTS.test(f.p)) { const l = vals(f.o, env), more = args.length && (f.p === 'concat' || !l.length) ? vals(args[0], env) : [], open = (v) => (v.n.t === 'arr' || v.n.t === 'bag' ? elems([v]) : [v]); if (l.length || more.length) return f.p === 'flat' ? bag(elems(l).flatMap(open)) : f.p === 'concat' ? bag([...l, ...more].flatMap(open)) : [...l, ...more]; }
       if (ONE.test(f.p)) { const l = f.p === 'pick' ? vals(args[0], env) : vals(f.o, env); if (l.some((v) => v.n.t === 'arr' || v.n.t === 'bag')) return elems(l); }
       if ((f.p === 'map' || f.p === 'flatMap') && args[0]) { const l = elems(vals(f.o, env)), fs = vals(args[0], env).filter((v) => v.n.t === 'fn'); if (l.length && fs.length) { const r = l.flatMap((x) => fs.flatMap((v) => { const at = frame(v.n, [[x]], v.env, (env?.depth ?? 0) + 1); return v.n.returns.flatMap((q) => vals(q, at)); })); return bag(f.p === 'map' ? r : r.flatMap((v) => (v.n.t === 'arr' || v.n.t === 'bag' ? elems([v]) : [v]))); } }
     }
     return vals(f, env).filter((v) => v.n.t === 'fn').flatMap((v) => { const deep = (env?.depth ?? 0) + 1, at = deep > 6 || !v.n.returns.some((r) => owners(r).size) ? null : frame(v.n, bound(v.n, args, env), v.env, deep); return v.n.returns.flatMap((r) => vals(r, at)); });
+  }
+  /** `g`, whatever it is called in this function: the first thing build, update and autopilot get. */
+  const master = (o) => o.t === 'id' && (o.name === 'g' || o.name === 'game');
+  /** The same text after `.toUpperCase()`, `.replace('_', ' ')` and the like, or a list after `.join(' ')`; what depends on something unknown is unknown. */
+  function worked(how, l, args, env) {
+    const given = args.map((a) => (a.re ? [new RegExp(a.re.slice(1, a.re.lastIndexOf('/')), a.re.slice(a.re.lastIndexOf('/') + 1))] : vals(a, env).map((v) => (v.n.t === 'str' || v.n.t === 'num' ? v.n.v : null)))); if (given.some((g) => g.length !== 1 || g[0] === null)) return how === 'join' ? elems(l) : null; const with_ = given.map((g) => g[0]);
+    if (how === 'join') { const all = l.map((v) => (v.n.t === 'arr' ? v.n.list.map((x) => vals(x, v.env)) : v.n.list.map((x) => [x]))); return all.length === 1 && all[0].length && all[0].every((x) => x.length === 1 && x[0].n.t === 'str') && l[0].n.t === 'arr' ? [{ n: { t: 'str', at: l[0].n.at, v: all[0].map((x) => x[0].n.v).join(with_[0] ?? ','), box: l[0].n.box }, env: null }] : elems(l); }
+    const key = `${how} ${with_.join(' ')}`; return l.map((v) => (v.n.t !== 'str' ? v : { n: ((v.n.after ??= {})[key] ??= { t: 'str', at: v.n.at, v: TEXTS[how](v.n.v, ...with_), box: v.n.box }), env: null }));
+  }
+  /** What g.line(text, values) says: the text with its blanks, `{what}` as `${values.what}` would be; one for each plural form, and each knows the others. */
+  function sentences(v, given, env) {
+    const made = (n) => { if (n?.t !== 'str') return n; const o = given ? vals(given, env).filter((x) => x.n.t === 'obj') : [], of = (k) => o.flatMap((x) => x.n.props.filter((q) => q.key === k).map((q) => q.value))[0], names = [], list = [], parts = ['']; let from = 0; for (const m of n.v.matchAll(/\{(\w+)\}/g)) { const x = of(m[1]); if (!x) continue; parts[parts.length - 1] += n.v.slice(from, m.index); from = m.index + m[0].length; names.push(m[1]); list.push(x); parts.push(''); } parts[parts.length - 1] += n.v.slice(from); return names.length ? { t: 'mix', at: n.at, parts, list, codes: names, names, box: n.box } : n; };
+    if (v.n.t !== 'obj') return [{ n: ((v.n.said ??= new Map()).get(given) ?? v.n.said.set(given, made(v.n)).get(given)), env }];
+    const all = {}, set = ((v.n.said ??= new Map()).get(given) ?? v.n.said.set(given, { all }).get(given)); if (!set.list) set.list = v.n.props.filter((q) => q.key).map((q) => { const n = made(vals(q.value, v.env)[0]?.n); if (!n) return null; const one = { ...n, id: undefined, form: { name: q.key, of: set } }; set.all[q.key] = one; return one; }).filter(Boolean); return set.list.map((n) => ({ n, env }));
   }
   /** Which functions a call reaches, by name alone. */
   const reach = (f, d = 0) => { if (d > 5 || !f) return []; if (f.t === 'fn') return [f]; if (f.t === 'class') return f.props.filter((p) => p.key === 'constructor').map((p) => p.value); if (f.t === 'any') return f.list.flatMap((x) => reach(x, d + 1)); if (f.t === 'id') return (lookup(f.name, f.scope) ?? []).flatMap((x) => (x.init && !x.path ? reach(x.init, d + 1) : x.path ? (fields.get(x.path.at(-1)) ?? []).flatMap((v) => reach(v, d + 1)) : [])); return f.t === 'mem' ? (fields.get(f.p) ?? []).flatMap((v) => reach(v, d + 1)) : f.t === 'idx' && f.o.t === 'id' ? (lookup(f.o.name, f.o.scope) ?? []).flatMap((x) => (x.init?.t === 'obj' ? x.init.props.flatMap((q) => reach(q.value, d + 1)) : x.init?.t === 'arr' ? x.init.list.flatMap((q) => reach(q, d + 1)) : [])) : []; };
@@ -298,7 +320,7 @@ function follow(tree) {
    */
   function situations(c, env, args = c.args) {
     let out = [env]; const done = new Set(), split = (e, kind) => { const x = root(e), key = x && (x.param ? `${idOf(x.param)}.${x.index}` : x.init ?? x.of); if (!x || done.has(key)) return; done.add(key); const l = out.flatMap((q) => apart(x, q, kind)); if (l.length <= 4000) out = l; };
-    for (const e of tests(c.guard)) split(e, ANYBODY); for (const e of args) split(e, ROW); if (!c.guard) return out;
+    for (const e of tests(c.guard)) split(e, ANYBODY); for (const e of args) split(e, ROW); if (!c.guard || loose) return out;
     const left = out.filter((q) => { for (let g = c.guard; g; g = g.up) { const t = truth(g.test, q); if (t !== null && t !== g.yes) return false; } return true; }); return left.length ? left : env ? [] : out;
   }
   /** `g.people.add(FOLK[n], { name: NAMES[n], voice: VOICES[n] })`: one situation for each n, when nobody knows it beforehand. */
@@ -308,7 +330,7 @@ function follow(tree) {
   }
   /** A helper that nobody calls. */
   const unused = (fn) => !!fn && fn.params.length > 0 && !fn.passed && !fn.box && !callers.get(fn)?.length;
-  return { vals, prop, elems, contexts, situations, spread, unused, people, sounds, lookup, rounds, traits, folk, forget, pilots, get tired() { return work > LIMIT; } };
+  return { vals, prop, elems, contexts, situations, spread, unused, is, master, people, sounds, lookup, rounds, traits, folk, forget, pilots, get tired() { return work > LIMIT; } };
 }
 
 /** true, false or both, as far as one can see. */

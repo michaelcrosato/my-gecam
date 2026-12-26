@@ -15,6 +15,7 @@
 // The game's own code is inside the pack too: no host, minifier or mail scanner finds any code or address to rewrite.
 import { deflateRawSync } from 'node:zlib';
 import { createHash } from 'node:crypto';
+import { pageWords } from './page-words.mjs';
 
 const PIECE = 3 * 1024 * 1024; // a multiple of 3, so every piece is whole base64 without padding
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -38,17 +39,19 @@ export function packHtml({ title = 'Game', main, files = {}, lang = 'en', backgr
     `<!doctype html>\n<html lang="${esc(lang)}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>${esc(title)}</title>${head}`,
     `<style>html,body{margin:0;height:100%;background:${background};color:${color};overflow:hidden}#gc-load{position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:1em;padding:2em;text-align:center;font:18px/1.5 system-ui,sans-serif;white-space:pre-line}#gc-load i{display:block;width:min(60vw,16em);height:4px;background:#fff3}#gc-load b{display:block;height:100%;width:0;background:currentColor}</style></head><body>`,
     `<div id="gc-load" role="status"><span>${esc(text.loading)}</span><i><b></b></i></div>`,
-    `<script>(${loader})(${config})</script>\n`,
+    `<script>(${loader})(${config}, ${pageWords})</script>\n`,
     ...pieces.flatMap((p) => ['<script type="text/plain">', p, '</script><script>gcPack.piece()</script>\n']),
     '<script>gcPack.start()</script></body></html>\n',
   ].join('');
 }
 
 // Runs in the browser, so it uses nothing from this file. Keep it small: it is the only readable code in the page.
-function loader({ index, sums, size, piece, text }) {
+function loader({ index, sums, size, piece, text }, words) {
+  let own = { say: (t) => t, dir: 'ltr' }; try { own = words(); } catch (e) { console.warn(e); } for (const k in text) text[k] = own.say(text[k]); // in the player's language, if the page has it
   const box = document.getElementById('gc-load'), files = new Map(), checks = [];
   let next = 0, at = 0, dead = false, file = 0;
   const say = (message, detail) => { dead = true; box.style.display = ''; box.textContent = message + (detail ? '\n\n' + detail : ''); if (detail) console.error(message, detail); };
+  box.dir = own.dir; box.querySelector('span').textContent = text.loading;
   for (const [name, stored, raw, how] of index) files.set(name, { name, stored, raw, how, fill: 0, data: null });
   const list = [...files.values()];
   const hex = (b) => Array.from(new Uint8Array(b, 0, 8), (x) => x.toString(16).padStart(2, '0')).join('');
