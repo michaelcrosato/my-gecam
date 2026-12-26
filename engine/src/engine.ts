@@ -94,7 +94,7 @@ export class Engine {
     this.context = o.canvas.getContext('webgpu') as unknown as GPUCanvasContext;
     this.context.configure({ device, format: this.format, alphaMode: 'opaque', usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC });
     this.table = new MaterialTable(this.gpu, renderer);
-    this.blobs = new BlobStore(this.gpu);
+    this.blobs = BlobStore.of(this.gpu);
     this.rays = new RayWorld(this.gpu);
     this.sync = new SceneSync(this.rays, this.table);
     this.lamps = new LampList(this.gpu);
@@ -155,7 +155,7 @@ export class Engine {
     this.rays.commit();
     this.lamps.update(this.scene, this.time, this.eye.position);
     r.updateFrame?.(dt);
-    const world = { scene: this.scene, rays: this.rays, lamps: this.lamps, sky: this.sky, table: this.table, air: this.air, seeThrough: this.sync.seeThrough, blobs: this.blobs, wet: this.wet, heat: this.heat };
+    const world = { scene: this.scene, rays: this.rays, lamps: this.lamps, sky: this.sky, table: this.table, air: this.air, seeThrough: this.sync.seeThrough, wet: this.wet, heat: this.heat };
     waits.push(this.view.record(world, this.eye.position, this.eye.quaternion, dt, this.time, rand).settled);
     for (const x of this.extra) if (x.on && this.view.index % x.every === 0) waits.push(x.view.record(world, x.eye.position, x.eye.quaternion, dt * x.every, this.time, rand).settled);
     if (!this.view.settling) this.show();

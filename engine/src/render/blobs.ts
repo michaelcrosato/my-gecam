@@ -231,8 +231,11 @@ struct Out { @location(0) albedo: vec4f, @location(1) normal: vec4f, @location(2
 const M = new Matrix4(), V = new Matrix4();
 const rowsOf = (e: ArrayLike<number>, out: Float32Array, at: number, from = 0): void => { for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) out[at + r * 4 + c] = e[from + c * 4 + r]; };
 
+const stores = new WeakMap<Gpu, BlobStore>();
 /** What all cameras share: the blobs of everybody who has been seen so far, and the joints of everybody who is there. */
 export class BlobStore {
+  /** The one for this card. */
+  static of(gpu: Gpu): BlobStore { let s = stores.get(gpu); if (!s) stores.set(gpu, (s = new BlobStore(gpu))); return s; }
   /** Everybody made of blobs who is in the scene right now. */
   list: readonly Blobs[] = [];
   joints: GPUBuffer | null = null;
@@ -317,6 +320,7 @@ export class BlobLayer {
   private look(list: readonly Blobs[], view: Matrix4, sx: number, sy: number, jx: number, jy: number): Seen[] {
     const W = this.width, H = this.height, seen: Seen[] = [];
     for (const b of list) {
+      let up: Object3D | null = b; while (up?.visible) up = up.parent; if (up) continue; // hidden from this camera alone
       const e = M.multiplyMatrices(view, b.matrixWorld).elements, P = b.points; let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, near = 1e9, far = -1e9;
       for (let i = 0; i < P.length; i += 3) {
         const x = P[i], y = P[i + 1], z = P[i + 2], d = -(e[2] * x + e[6] * y + e[10] * z + e[14]), r = REACH; near = Math.min(near, d - r); far = Math.max(far, d + r); if (d + r < 0.06) continue;
