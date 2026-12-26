@@ -226,7 +226,7 @@ export class Player implements PlayerPart {
   }
   private stepOut(b: Boarding, p: Vector3, facing: number): void {
     const { v } = b, cam = this.g.cam as any, { film, how } = this.before.get(v) ?? { film: null, how: 'hand' as HoldId };
-    const own = !(film && cam.holder === film) && this.own(v), go = (): void => { this.walk({ at: [p.x, p.y, p.z], facing }); if (own) cam.held(how); if (!this.alive) { if (this.figure?.alive) this.figure.health = 0; if (own) cam.drop(); } }; if (own) cam.cut(go); else go();
+    const own = !this.out && !(film && cam.holder === film) && this.own(v), go = (): void => { this.walk({ at: [p.x, p.y, p.z], facing }); if (own) cam.held(how); if (!this.alive) { if (this.figure?.alive) this.figure.health = 0; if (own) cam.drop(); } }; if (own) cam.cut(go); else go();
     (this.g.fx as any).sound('car_door', v.position.clone().setY(p.y + 1), { gain: 0.9 });
   }
   /** In the seat, is the picture his own: in his hand, at his head, a view of the camera button? Whoever else films goes on: a cameraman, or the dashcam that sees him get out. Without a body there is nobody to film. */

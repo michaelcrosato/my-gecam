@@ -1,3 +1,5 @@
+import type { Player } from '../action/player.ts';
+import type { Cam } from '../camera/index.ts';
 import { MODELS } from '../camera/models.ts';
 import type { GameSpec, Results } from '../contract.ts';
 import { Engine, type Window } from '../engine.ts';
@@ -181,8 +183,8 @@ export class Session {
     void g.sky; // clock and weather always run
     g.shake = this.settings.value.shake;
     this.state = this.guard('build', () => this.spec.build(g)); this.dev.built(); if (is) { g.ui.goal(is.goal); if (is.set) this.guard(`challenge "${id}": set`, () => is.set!(g, this.state)); }
-    this.seated(); this.spectators.clear(); this.run.onOut = (s) => this.watches(s); void g.cam; void g.ui; void g.sound; this.run.films();
-    this.engine.use('game', { step: (dt) => this.update(dt) }, 0); this.engine.use('tally', new Tally(this.run), 11);
+    this.seated(); this.spectators.clear(); this.run.onOut = () => this.watches(); this.watches(); void g.cam; void g.ui; void g.sound; this.run.films();
+    this.engine.use('game', { step: (dt) => { this.watches(); this.update(dt); } }, 0); this.engine.use('tally', new Tally(this.run), 11);
     this.bots = []; this.byItself = demo; this.steer(); this.begun = false; this.engine.use('dev', this.dev, 12);
     for (const c of this.run.lenses as any[]) if (c.holder) { c.holder.shake = this.settings.value.shake; c.holder.step(1 / 60, c.eye); } // the lens is where it belongs before anything looks for it
     this.input.update(0); for (const i of this.others) i.update(0);
@@ -212,13 +214,19 @@ export class Session {
     const { seats, apart } = this.run; if (seats.length < 2) return;
     for (const s of seats) { if ((s.g.player as any).mode === 'none') fail('build', `${s.n === 1 ? 'nobody has' : `${seats.length} play, and ${s.name} has not`} been put anywhere`, s.n === 1 ? 'g.player.walk({ at }) puts everybody on his feet; whoever drives gets a car of his own: g.players.forEach((p, i) => p.drive(cars[i])).' : `g.player.walk() brings the others along; whoever drives needs a car of his own: g.players.forEach((p, i) => p.drive(cars[i])).`); if (apart) { void s.g.cam; void s.g.ui; } void s.g.weapons; }
   }
-  /** Whoever is out watches the others, where each has a picture of his own: somebody films the next one for him who is still in it, or he flies along with his car. */
-  private watches(out: Seat): void {
-    const run = this.run; if (!run.apart) return; const left = run.players.filter((p) => !p.out), next = left.find((p) => p.alive) ?? left[0]; if (!next) return;
-    for (const s of run.seats) if (s === out || (s.out !== null && this.spectators.get(s) === out)) { const cam = s.g.cam, { vehicle, figure } = next; this.spectators.set(s, run.seats[next.n - 1]!); run.as(s, () => cam.cut(() => (vehicle ? cam.helicopter(vehicle, { height: 26, distance: 34 }) : cam.film(figure!, { style: 'documentary' })))); }
+  /**
+   * Whoever is out watches the others, where each has a picture of his own: somebody films the next one for him who is still in it, or he flies along with his car. Asked in every step:
+   * that one gets into a car, or out of it, or is out as well. A camera that the game has given him meanwhile stays his.
+   */
+  private watches(): void {
+    const { run, spectators } = this; if (!run.apart) return; const left = (run.players as readonly Player[]).filter((p) => !p.out), next = left.find((p) => p.alive) ?? left[0];
+    for (const s of run.seats) {
+      if (s.out === null) continue; const cam = s.g.cam as unknown as Cam, w = spectators.get(s), who = w && !w.who.out ? w.who : next, what = who && (who.vehicle ?? who.figure); if (!what || what === w?.what || (w && cam.holder !== w.by)) continue;
+      run.as(s, () => cam.cut(() => { if (who.vehicle) cam.helicopter(who.vehicle, { height: 26, distance: 34 }); else cam.film(who.figure!, { style: 'documentary' }); })); spectators.set(s, { who, what, by: cam.holder });
+    }
   }
-  /** Whom they watch. */
-  private readonly spectators = new Map<Seat, Seat>();
+  /** Whom each of them watches: him, what of him is filmed, and who holds the camera. */
+  private readonly spectators = new Map<Seat, { who: Player; what: unknown; by: unknown }>();
   private begun = false;
   private update(dt: number): void {
     const run = this.run, g = run as any, plays = this.trial?.is.autopilot ?? this.spec.autopilot;

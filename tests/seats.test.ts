@@ -125,6 +125,23 @@ describe('what the game says to nobody in particular', () => {
   test('whoever is out sees what somebody films of the one who is left', async () => {
     const p = await two(), g = p.run, [a, b] = g.players; b.warp([20, 20]); p.go(0.5); g.out(b); p.go(1); assert.ok(near(b.cam.position, a.position) < 6, `${near(b.cam.position, a.position)}`); assert.ok(near(a.cam.position, a.position) < 1);
   });
+  test('and goes on seeing him when he gets into a car, drives off, and gets out again; his camera button does not put him back into his wreck', async () => {
+    for (const as of [undefined, ['police_vest', 'man_denim_jacket']]) {
+      const p = await play({ controls: ['walk', 'drive'], together: WAYS, build(g: any) { g.player.walk({ at: [0, 60], facing: 0, ...(as ? { as } : {}) }); const cars = [4, -30].map((x) => g.vehicles.add('sedan_us', { at: [x, 60], facing: 0 })); for (const c of cars) g.player.boards(c, { views: ['driver', 'bumper'] }); return { cars }; } }, { way: 'split-screen co-op' }), [a, b] = p.run.players, { cars } = (p.session as any).state;
+      /** How much of the time he has whom he watches in his picture. */
+      const seen = (seconds: number, each: () => void = () => {}): number => { let n = 0, k = 0; p.go(seconds, () => { each(); n++; if (b.cam.inFrame(a.vehicle ? a.vehicle.position.clone().setY(1) : a.chest, { seen: false })) k++; }); return k / n; }, what = as ? 'with bodies' : 'without', by = () => b.cam.holder.constructor.name;
+      b.warp([-31.6, 60], [-30, 60]); p.go(0.3); p.press(2, 'interact'); p.go(1); assert.ok(b.vehicle === cars[1], 'he sits in his car'); p.run.out(b, 'out of petrol'); p.go(1); const on = by(); assert.ok(seen(2) > 0.9, `${what}: on foot`);
+      a.warp([2.4, 60], [4, 60]); p.go(0.3); p.press(1, 'interact'); p.go(1); assert.ok(a.vehicle === cars[0], 'the other one as well'); assert.notEqual(by(), on, `${what}: still a ${by()}`); p.go(1); assert.ok(seen(12, () => { p.hold(1, 'throttle', a.vehicle.speed < 9 ? 0.6 : 0); p.hold(1, 'steer', 0.2); }) > 0.9, `${what}: at the wheel`);
+      p.press(2, 'camera'); p.go(0.5); assert.ok(near(b.cam.position, b.vehicle.position) > 6, `${what}: he sits in his wreck again`); assert.ok(seen(1) > 0.9); p.hold(1, 'throttle', 0); p.hold(1, 'steer', 0); p.hold(1, 'brake', 0.6); p.go(4, () => { if (a.vehicle.speed < 1) { p.hold(1, 'brake', 0); p.hold(1, 'handbrake', true); } }); p.press(1, 'interact'); p.go(1); assert.ok(!a.vehicle, 'he has got out'); assert.equal(by(), on);
+      p.hold(1, 'move', [0, 1]); p.hold(1, 'run', true); assert.ok(seen(12) > 0.8, `${what}: out of the car again`); assert.ok(near(a.position, cars[0].position) > 25);
+      // Nor does he lose him when he is pulled out of his wreck for him. What the game shows him is the game's business from then on; whoever still plays has his own picture all the time.
+      p.hold(1, 'move', [0, 0]); a.warp([-31.6, 60], [-30, 60]); p.go(0.3); p.press(1, 'interact'); p.go(1); assert.ok(a.vehicle === cars[1] && !b.vehicle, `${what}: he has not got the other car`); assert.ok(seen(2) > 0.9, `${what}: in the other car`); assert.ok(near(a.cam.position, a.position) < 1.5);
+      b.cam.tripod([9, 3], [0, 0]); const his = b.cam.holder; p.press(1, 'interact'); p.go(1); assert.ok(!a.vehicle && b.cam.holder === his, `${what}: the game's own camera is taken from him`); assert.ok(near(a.cam.position, a.position) < 1.5);
+    }
+    // Out from the first moment; and when the one he watches is out as well he sees the next one.
+    const p = await two({ build(g: any) { g.player.walk({ at: [0, 0], facing: 0, as: ['police_vest', 'man_denim_jacket', 'woman_cardigan'] }); g.players[1].warp([40, 40]); g.players[2].warp([-40, -40]); g.out(g.players[1], 'sits this one out'); return {}; } }, { way: 'split-screen versus', count: 3 }), g = p.run, [a, b, c] = g.players;
+    p.go(1); assert.ok(near(b.cam.position, a.position) < 8, `${near(b.cam.position, a.position)}`); g.out(a); p.go(1); for (const q of [a, b]) assert.ok(near(q.cam.position, c.position) < 8, `${q.name}: ${near(q.cam.position, c.position)}`); assert.ok(near(c.cam.position, c.position) < 1.5);
+  });
 });
 
 describe('people among several players', () => {
@@ -183,8 +200,8 @@ describe('two at the wheel', () => {
   test('a car belongs to nobody who is dead or out: whoever takes it pulls him out of the seat', async () => {
     for (const [as, how, why] of [[true, 'split-screen co-op', 'dead'], [false, 'split-screen co-op', 'dead'], [true, 'same-screen co-op', 'dead'], [false, 'split-screen co-op', 'out'], [true, 'same-screen co-op', 'out']] as const) {
       const p = await play({ controls: ['walk', 'drive'], together: WAYS, build(g: any) { g.player.walk({ at: [0, 0], facing: 0, ...(as ? { as: ['police_vest', 'man_denim_jacket'] } : {}) }); const car = g.vehicles.add('sedan_us', { at: [4, 0], facing: 0 }); g.player.boards(car); return { car }; } }, { way: how }), [a, b] = p.run.players, { car } = (p.session as any).state, what = `${how}, ${as ? 'bodies' : 'no bodies'}, ${why}`;
-      b.warp([2.4, 0], [4, 0]); a.warp([2.0, 1.0], [4, 0]); p.go(0.3); p.press(2, 'interact'); p.go(0.6); assert.equal(b.vehicle, car, what); a.warp([2.4, 0], [4, 0]); p.go(0.3); p.press(1, 'interact'); p.go(0.3); assert.equal(a.vehicle, null, `${what}: he sits there alive`);
-      if (why === 'dead') { b.hurt(500); assert.equal(b.alive, false); } else p.run.out(b, 'has gone home'); p.go(1); assert.equal(b.vehicle, car, 'by himself he stays where he is'); p.press(1, 'interact'); p.go(2.5); assert.equal(a.vehicle, car, what); assert.equal(b.vehicle, null);
+      b.warp([2.4, 0], [4, 0]); a.warp([2.0, 1.0], [4, 0]); p.go(0.3); p.press(2, 'interact'); p.go(0.6); assert.ok(b.vehicle === car, what); a.warp([2.4, 0], [4, 0]); p.go(0.3); p.press(1, 'interact'); p.go(0.3); assert.ok(!a.vehicle, `${what}: he sits there alive`);
+      if (why === 'dead') { b.hurt(500); assert.equal(b.alive, false); } else p.run.out(b, 'has gone home'); p.go(1); assert.ok(b.vehicle === car, 'by himself he stays where he is'); p.press(1, 'interact'); p.go(2.5); assert.ok(a.vehicle === car && !b.vehicle, what);
       const him = b.figure; assert.ok(him && !him.riding && near(him.position, car.position) > 0.9 && near(him.position, car.position) < 4 && him.position.y < 1, `${what}: he is ${near(him.position, car.position).toFixed(1)} m from the middle of the car, ${him.position.y.toFixed(1)} m up`); assert.equal(him.alive, why === 'out', what);
       p.hold(1, 'throttle', 1); p.go(3); assert.ok(car.speed > 4, `${what}: ${car.speed}`); assert.ok(near(him.position, car.position) > 4, 'he comes along');
     }
