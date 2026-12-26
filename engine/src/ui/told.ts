@@ -1,6 +1,6 @@
 import { letters, show, tongue, unspaced, width } from '../core/tongue.ts';
 import type { Input } from '../input/index.ts';
-import { type Control, controlsFor, NAMED } from '../input/prompts.ts';
+import { type Control, controlsFor, controlsForAll, NAMED } from '../input/prompts.ts';
 import { PRINT, printHeight } from './cues.ts';
 import { paintPlate, type Plate, plate, type Print } from './keys.ts';
 import { BUILT, FACE, type Face, fontOf, type Ink, isJapanese, type Paint, romText, romWide, type Size } from './lettering.ts';
@@ -43,21 +43,24 @@ const isWord = (b: Bit): b is { word: string; ink?: string } => 'word' in b;
 /** What the player reads of a line, in his language. */
 const KIND = { goal: 'goal', tip: 'tell', offer: 'use', hint: 'engine' } as const, said = (l: Line): string => show(KIND[l.kind], l.text);
 const words = (text: string): Token[] => tongue.words(text).map(({ t }, i, all) => ({ bits: [{ word: t }], tight: i > 0 && !all[i - 1].gap }));
-/** Splits a text where a row may end, and puts the buttons of the device in hand where it names actions. */
-export function tokensOf(input: Input<any>, text: string): Token[] {
+/** Those who are told: one, or all who share this screen. */
+export type Hands = Input<any> | readonly Input<any>[];
+/** Splits a text where a row may end, and puts the buttons of the device in hand where it names actions; for several those of each, with a stroke between them. */
+export function tokensOf(input: Hands, text: string): Token[] {
+  const all = [input].flat() as Input<any>[];
   return text.trim().split(/\s+/).filter(Boolean).flatMap((part): Token[] => {
     if (!part.includes('{')) return words(part); const out: Token[] = [], loose = unspaced(part); let at = 0;
     // What touches a button stays with it. Writing without spaces touches everywhere: there only a full stop stays, and a bracket that opens before it.
     const add = (bits: readonly Bit[]): void => { const last = out.at(-1), end = last?.bits.at(-1), [b] = bits; if (last && (!loose || (isWord(b) && !/[\p{L}\p{N}]/u.test(b.word)) || (isWord(end!) && /[(\[「『【《（“‘]$/.test(end.word)))) last.bits.push(...bits); else out.push({ bits: [...bits], tight: !!last }); };
     const plain = (t: string): void => { if (loose) for (const w of words(t)) add(w.bits); else if (t) add([{ word: t }]); };
-    for (const m of part.matchAll(NAMED)) { plain(part.slice(at, m.index)); const keys = controlsFor(input, m[1], m[2] ?? ''); if (keys.length) add(keys); at = m.index + m[0].length; }
+    for (const m of part.matchAll(NAMED)) { plain(part.slice(at, m.index)); controlsForAll(all, m[1], m[2] ?? '').forEach((keys, i) => { if (i) out.at(-1)!.bits.push({ word: '/' }, ...keys); else add(keys); }); at = m.index + m[0].length; }
     plain(part.slice(at)); return out;
   });
 }
 /** The words of a line; before those of a prompt its button. */
-function wordsOf(input: Input<any>, l: Line): Token[] {
+function wordsOf(input: Hands, l: Line): Token[] {
   if (!l.action && !l.button) return tokensOf(input, said(l));
-  const keys = l.button ? [l.button] : controlsFor(input, l.action!); return [...(l.who ? [{ bits: [{ word: show('who', l.who.name), ink: l.who.color }] }] : []), ...(held(l) ? words(show('engine', 'Hold')) : []), ...(keys.length ? [{ bits: keys }] : []), ...words(said(l))];
+  const keys = l.button ? [l.button] : controlsFor(([input].flat() as Input<any>[])[0]!, l.action!); return [...(l.who ? [{ bits: [{ word: show('who', l.who.name), ink: l.who.color }] }] : []), ...(held(l) ? words(show('engine', 'Hold')) : []), ...(keys.length ? [{ bits: keys }] : []), ...words(said(l))];
 }
 /** One piece of a text: all about equally long, and cut where a sentence ends, or a clause, if that is anywhere near. A button stays with the words round it. */
 function pieceOf(whole: Token[], n: number, pieces: number): Token[] {
@@ -220,10 +223,10 @@ export class Told {
   move(): void { this.at.clear(); }
 
   /** Finds places for these lines round everything in the room, and writes them. `dry`: only what that would cost. What stands already stays where it is as long as it can, and what comes goes round that too. */
-  put(w: Writer, on: Space, room: Room, input: Input<any>, lines: readonly Line[], dry = false): number {
+  put(w: Writer, on: Space, room: Room, input: Hands, lines: readonly Line[], dry = false): number {
     const hand = HANDS[WHOSE[w.style]]; let lost = 0;
     const all = lines.map((l, i) => {
-      const k = hand.fixed ? 1 : (w.large ? LARGE : 1) * (width(said(l)) > MANY ? LONG : 1), key = [w.style, k, Math.round(on.W), l.kind, l.who?.name, l.title, l.action, l.button?.control, held(l), l.piece?.join('/'), l.text].join('|');
+      const k = hand.fixed ? 1 : (w.large ? LARGE : 1) * (width(said(l)) > MANY ? LONG : 1), key = [w.style, k, Math.round(on.W), l.kind, l.who?.name, l.title, l.action, l.button?.control, held(l), l.piece?.join('/'), l.text, l.who ? '' : [input].flat().length].join('|');
       const name = `${l.kind}${lines.slice(0, i).filter((o) => o.kind === l.kind).length}`, had = this.at.get(name); return { l, k, key, name, shapes: this.shapes(w.c, on, hand, k, l.who?.input ?? input, key, l), had: had?.key === key ? had : null };
     });
     if (!dry) { this.taken.length = 0; this.lacks = false; if (lines.every((l) => brief(l.kind))) this.waited = 0; for (const n of this.at.keys()) if (!all.some((a) => a.name === n)) this.at.delete(n); }
@@ -240,7 +243,7 @@ export class Told {
     return lost;
   }
   /** The same words in rows of different length, the longest first: beside somebody there is only room for short ones. */
-  private shapes(c: Ink, on: Space, hand: Hand, k: number, input: Input<any>, key: string, l: Line): Laid[] {
+  private shapes(c: Ink, on: Space, hand: Hand, k: number, input: Hands, key: string, l: Line): Laid[] {
     let had = this.cache.get(key); if (had) return had; const most = Math.min(hand.most / Math.min(1, k), (on.right - on.left) / k), title = l.title ? tokensOf(input, show('tell_title', l.title)) : [], whole = wordsOf(input, l), text = l.piece ? pieceOf(whole, ...l.piece) : whole; had = [];
     for (const share of brief(l.kind) ? [1, 0.45] : [1, 0.68, 0.5, 0.4]) { const laid = lay(c, hand, padOf(hand, l.kind), title, text, most * share); if (!had.length || laid.w < had.at(-1)!.w - 20) had.push(laid); } this.cache.set(key, had); return had;
   }

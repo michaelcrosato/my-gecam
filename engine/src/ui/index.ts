@@ -128,7 +128,7 @@ export class Ui implements UiPart {
     this.film = this.look.style === 'film'; this.cockpit = this.film && this.set === 'fly';
     this.cues = new Cues(this.film ? PRINTED : DECODED);
     this.playback = g.demo;
-    this.hud = Hud.of(g.engine.canvas, g.input); this.measure();
+    this.hud = Hud.of(g.engine.canvas, g.input); this.measure(); this.hud.mates = () => (shared(this.g) ? playersOf(this.g).filter((p) => p.here && !p.gone).map((p) => p.input as Input<any>) : []);
     this.reader = new Reader(g, this.hud, (dt) => { this.t += dt; this.cues.step(dt); this.reader.step(dt); this.wake(); }); // a voice goes on while somebody reads
     this.hud.clear(); this.hud.show(!g.demo);
     for (const line of ((g as any).spec?.help ?? []) as unknown[]) checkActions(g.input, String(line), 'help');

@@ -36,6 +36,7 @@ export function halfOf(all: Record<string, ActionDefs>, part: 'left' | 'right'):
   // First what everybody's fingers know, then the rest: a game's own action must not get the key of the handbrake.
   const defs = Object.entries(all).flatMap(([name, d]) => [d].flat().map((def) => ({ name, def: def as ActionDef, out: null as ActionDef | null })));
   const known = (name: string, d: ActionDef): ActionDef['keys'] | undefined => {
+    if (d.keys === null) return undefined; // the game has taken it from the keyboard: it is on neither half of one
     if (part === 'right') { const k = RIGHT[name]; return k !== undefined && (typeof k === 'object') === (d.type === 'axis') ? k : undefined; }
     if (d.type === 'vector') return name === 'move' ? 'WASD' : undefined; if (d.type === 'look') return undefined;
     const here = (k: unknown): string[] => [k ?? []].flat().map(String).filter((x) => LEFT.has(key(x, '')));
