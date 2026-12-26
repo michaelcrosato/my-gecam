@@ -1,8 +1,9 @@
 import { Matrix4 } from 'three/webgpu';
-import { type Cloud, PART, WORDS } from '../render/blobs.ts';
+import { type Cloud, PART, PULL, STEPS, WORDS } from '../render/blobs.ts';
 import { type BlobColumns, type BlobFile, type BlobInfo, half, inOrder, readBlobFile } from './blobs-file.ts';
 import { coarser } from './levels.ts';
 import { BELOW, J, N, PARENT } from './rig.ts';
+import { handDown, stretch } from './stretch.ts';
 
 /** Somebody made of blobs, ready for the card. */
 export interface BlobBody extends Omit<BlobInfo, 'rest'> {
@@ -25,9 +26,9 @@ const linear = (c: number): number => (c /= 255) <= 0.04045 ? c / 12.92 : ((c + 
 /** Reads somebody from a .blobs file and makes the coarser levels: 4 and 16 neighbours joined into one. */
 export async function readBlobs(bytes: Uint8Array<ArrayBuffer>, id: string): Promise<BlobBody> { return blobBody(await readBlobFile(bytes, id), id); }
 export function blobBody(f: BlobFile, id: string): BlobBody {
-  const at = places(f), fine = inOrder(f.blobs), loose = hangs(fine, at), levels = [fine, coarser(fine, 4), coarser(fine, 16)], inverse = new Float32Array(N * 16), m = new Matrix4(); for (let i = 0; i < N; i++) m.makeTranslation(-at[i * 3], -at[i * 3 + 1], -at[i * 3 + 2]).toArray(inverse, i * 16);
+  const at = places(f), fine = inOrder(f.blobs), loose = hangs(fine, at), joined = coarser(fine, 4), levels = [fine, joined, coarser(fine, 16)], pulled = stretch(joined, 0.032), inverse = new Float32Array(N * 16), m = new Matrix4(); for (let i = 0; i < N; i++) m.makeTranslation(-at[i * 3], -at[i * 3 + 1], -at[i * 3 + 2]).toArray(inverse, i * 16);
   const box = [1e9, 1e9, 1e9, -1e9, -1e9, -1e9]; for (const l of levels) for (let i = 0; i < l.n * 3; i++) { const k = i % 3; box[k] = Math.min(box[k], l.place[i] - 1e-3); box[k + 3] = Math.max(box[k + 3], l.place[i] + 1e-3); }
-  const words = new Uint32Array(levels.reduce((s, l) => s + l.n, 0) * WORDS), sum = [0, 0, 0].map(() => [0, 0, 0, 0]); let o = 0; for (const l of levels) { pack(l, words.subarray(o, (o += l.n * WORDS)), box, at, loose, l === fine ? sum : null); }
+  const words = new Uint32Array(levels.reduce((s, l) => s + l.n, 0) * WORDS), sum = [0, 0, 0].map(() => [0, 0, 0, 0]); let o = 0; levels.forEach((l, i) => pack(l, words.subarray(o, (o += l.n * WORDS)), box, at, loose, i ? (i > 1 ? stretch(l, 0.06) : pulled) : handDown(pulled, joined.from, l.n), i ? null : sum));
   return { cloud: { id, n: levels.map((l) => l.n), box, words, joints: ALL }, rest: Float32Array.from(f.rest), at, inverse, hip: f.hip, height: f.height, sex: f.sex, skin: f.skin, loose, mean: sum.map((s) => (s[3] > 2000 ? [s[0] / s[3], s[1] / s[3], s[2] / s[3]] : null)) };
 }
 
@@ -62,7 +63,7 @@ const f32 = new Float32Array(1), u32 = new Uint32Array(f32.buffer);
 /** A number in 16 bits. */
 const toHalf = (v: number): number => { f32[0] = v; const x = u32[0], s = (x >>> 16) & 0x8000, e = ((x >>> 23) & 255) - 112, m = (x >>> 13) & 1023; return e <= 0 ? s | Math.round(Math.abs(v) * 2 ** 24) : e > 30 ? s | 0x7bff : s | (e << 10) | m; };
 /** Packs a level the way the card reads it. `sum` gathers the colours of the garments. */
-function pack(b: BlobColumns, W: Uint32Array, box: number[], at: Float32Array, loose: boolean, sum: number[][] | null): void {
+function pack(b: BlobColumns, W: Uint32Array, box: number[], at: Float32Array, loose: boolean, pulled: ReturnType<typeof stretch>, sum: number[][] | null): void {
   const worn = garments(b, at), hangs = looseness(b, worn, at), top = at[J.head * 3 + 1], js = [0, 0, 0, 0], ws = [0, 0, 0, 0], p16 = (i: number, k: number) => Math.round(((b.place[i * 3 + k] - box[k]) / (box[k + 3] - box[k])) * 65535);
   for (let i = 0; i < b.n; i++) {
     const o = i * WORDS, p = b.part[i], code = p === PART.shoes ? 3 : p === PART.clothes ? worn[i] : 0; let head = p >= PART.face && p <= PART.lid ? 255 : 0; for (let k = 0; k < 4; k++) { js[k] = b.joint[i * 4 + k]; ws[k] = b.weight[i * 4 + k]; if (HEAD.has(js[k])) head += ws[k]; }
@@ -70,6 +71,9 @@ function pack(b: BlobColumns, W: Uint32Array, box: number[], at: Float32Array, l
     if (loose && p === PART.hair) { const u = Math.min(1, Math.max(0, (top - 0.01 - b.place[i * 3 + 1]) / 0.2)), w = Math.round(255 * u * u * (3 - 2 * u)); if (w) { const k = ws.indexOf(Math.min(...ws)), rest = 255 - ws[k] || 1; let left = 255 - w; for (let c = 0; c < 4; c++) if (c !== k) { ws[c] = Math.min(left, Math.round((ws[c] / rest) * (255 - w))); left -= ws[c]; } js[k] = TIP; ws[k] = w + left; } }
     // Loose cloth hangs on its two strongest joints as they are, and as they were.
     if (hangs[i] > 0.01) { let p1 = 0; for (let c = 1; c < 4; c++) if (ws[c] > ws[p1]) p1 = c; let p2 = p1 ? 0 : 1; for (let c = 0; c < 4; c++) if (c !== p1 && ws[c] > ws[p2]) p2 = c; const a = js[p1], c = js[p2], both = ws[p1] + ws[p2] || 1, w = Math.round((ws[p1] / both) * 255), la = lateOf.get(a), lc = lateOf.get(c), k = hangs[i]; js[0] = a; js[1] = c; js[2] = la ?? a; js[3] = lc ?? c; ws[2] = Math.round(w * k); ws[3] = Math.round((255 - w) * k); ws[0] = w - ws[2]; ws[1] = 255 - w - ws[3]; }
+    // First comes the joint whose share of the skin changes here, with where it was if that counts; then the others.
+    let first = 0; const q = pulled.joint[i]; if (q < 255) for (let c = 0; c < 4; c++) if (ws[c] && (js[c] === q || js[c] === lateOf.get(q))) { const j = js[c], w = ws[c]; js[c] = js[first]; ws[c] = ws[first]; js[first] = j; ws[first++] = w; }
+    W[o + 9] = first << 30; if (first) for (let k = 0; k < 3; k++) W[o + 9] |= (Math.round((pulled.pull[i * 3 + k] / PULL) * STEPS) & 1023) << (10 * k);
     W[o] = p16(i, 0) | (p16(i, 1) << 16); W[o + 1] = p16(i, 2) | ((p & 7) << 16) | (code << 19) | (head > 100 ? 1 << 21 : 0); for (let k = 0; k < 3; k++) W[o + 2 + k] = toHalf(b.shape[i * 6 + k * 2]) | (toHalf(b.shape[i * 6 + k * 2 + 1]) << 16);
     W[o + 5] = b.color[i * 3] | (b.color[i * 3 + 1] << 8) | (b.color[i * 3 + 2] << 16) | (b.alpha[i] << 24); W[o + 6] = (b.normal[i * 3] & 255) | ((b.normal[i * 3 + 1] & 255) << 8) | ((b.normal[i * 3 + 2] & 255) << 16) | (b.rough[i] << 24); W[o + 7] = js[0] | (js[1] << 8) | (js[2] << 16) | (js[3] << 24); W[o + 8] = ws[0] | (ws[1] << 8) | (ws[2] << 16) | (ws[3] << 24);
     if (code && sum) { const s = sum[code - 1]; for (let k = 0; k < 3; k++) s[k] += linear(b.color[i * 3 + k]) * b.alpha[i]; s[3] += b.alpha[i]; }

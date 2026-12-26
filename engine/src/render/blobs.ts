@@ -12,7 +12,9 @@ import type { ComputePass, Gpu } from '../gpu/gpu.ts';
  */
 
 /** Numbers of four bytes for one blob, as the card reads it: see `Blob` in the shader. */
-export const WORDS = 9;
+export const WORDS = 10;
+/** The fastest that a joint's share of the skin can change, per metre, and the steps up to it in ten bits. */
+export const PULL = 128, STEPS = 511;
 /** Steps of depth in one person. */
 const BUCKETS = 4096;
 /** People at once in one picture, blobs that one workgroup looks after. */
@@ -100,16 +102,24 @@ fn dyed(c: vec3f, d: vec4f) -> vec3f { let l = pow(c, vec3f(2.2)); return pow(ma
   if (lo.w < 1.0) { al = 1.0 - pow(1.0 - min(al, 0.985), lo.w); } if (al < 0.0045) { return; }
   let p = vec4f(vec3f(f32(b.w[0] & 0xffffu), f32(b.w[0] >> 16u), f32(b.w[1] & 0xffffu)) / 65535.0 * span.xyz + lo.xyz, 1.0);
   var a0 = vec4f(0.0); var a1 = vec4f(0.0); var a2 = vec4f(0.0); var o0 = vec4f(0.0); var o1 = vec4f(0.0); var o2 = vec4f(0.0); let ww = unpack4x8unorm(b.w[8]);
+  let pull = b.w[9]; let front = pull >> 30u; var ahead = vec3f(0.0); var own = 0.0;
   for (var i = 0u; i < 4u; i++) {
     let w = ww[i]; if (w <= 0.0) { continue; } let j = at.x + ((b.w[7] >> (8u * i)) & 255u) * 3u; let q = j + at.y;
+    if (i < front) { ahead += w * vec3f(dot(joints[j], p), dot(joints[j + 1u], p), dot(joints[j + 2u], p)); own += w; }
     a0 += w * joints[j]; a1 += w * joints[j + 1u]; a2 += w * joints[j + 2u]; o0 += w * joints[q]; o1 += w * joints[q + 1u]; o2 += w * joints[q + 2u];
   }
   let v0 = items[k].v0; let v1 = items[k].v1; let v2 = items[k].v2;
   let h = vec4f(dot(a0, p), dot(a1, p), dot(a2, p), 1.0); let v = vec3f(dot(v0, h), dot(v1, h), dot(v2, h)); let z = -v.z; if (z < 0.06) { return; }
   let e = vec4f(dot(o0, p), dot(o1, p), dot(o2, p), 1.0); let was = vec3f(dot(items[k].w0, e), dot(items[k].w1, e), dot(items[k].w2, e));
+  // How the skin around it is deformed: turned as its joints are, and stretched where their shares of it change from place to place (people/stretch.ts).
+  var b0 = a0.xyz; var b1 = a1.xyz; var b2 = a2.xyz; var n = unpack4x8snorm(b.w[6]).xyz; n = vec3f(dot(b0, n), dot(b1, n), dot(b2, n));
+  if (front > 0u && own < 1.0) {
+    let g = vec3f(vec3i(i32(pull << 22u), i32(pull << 12u), i32(pull << 2u)) >> vec3u(22u)) * ${PULL / STEPS}; var apart = (ahead / own - h.xyz) / max(1.0 - own, 0.02); apart *= min(1.0, 3.0 / max(length(apart) * length(g), 1e-6));
+    b0 += apart.x * g; b1 += apart.y * g; b2 += apart.z * g; let k = unpack4x8snorm(b.w[6]).xyz; let c = vec3f(dot(cross(b1, b2), k), dot(cross(b2, b0), k), dot(cross(b0, b1), k)); n = select(-c, c, dot(c, n) > 0.0) + n * 1e-3;
+  }
   // How his own axes lie before the lens, and with them the blob's.
-  let r0 = v0.x * a0.xyz + v0.y * a1.xyz + v0.z * a2.xyz; let r1 = v1.x * a0.xyz + v1.y * a1.xyz + v1.z * a2.xyz; let r2 = v2.x * a0.xyz + v2.y * a1.xyz + v2.z * a2.xyz;
-  var n = unpack4x8snorm(b.w[6]).xyz; n = normalize(vec3f(dot(r0, n), dot(r1, n), dot(r2, n)) + vec3f(0.0, 0.0, 1e-6));
+  let r0 = v0.x * b0 + v0.y * b1 + v0.z * b2; let r1 = v1.x * b0 + v1.y * b1 + v1.z * b2; let r2 = v2.x * b0 + v2.y * b1 + v2.z * b2;
+  n = normalize(vec3f(dot(v0.xyz, n), dot(v1.xyz, n), dot(v2.xyz, n)) + vec3f(0.0, 0.0, 1e-6));
   // What looks away from the lens lies behind what looks at it. Hair has no such side.
   let toward = -dot(n, v) / length(v); if (toward < -0.3 && part != ${PART.hair}u) { return; }
   let l0 = unpack2x16float(b.w[2]); let l1 = unpack2x16float(b.w[3]); let l2 = unpack2x16float(b.w[4]); let c0 = vec3f(l0.x, l0.y, l1.y); let c1 = vec3f(0.0, l1.x, l2.x); let c2 = vec3f(0.0, 0.0, l2.y);

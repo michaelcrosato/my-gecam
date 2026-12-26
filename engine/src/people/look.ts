@@ -2,7 +2,7 @@ import { type Material, MeshStandardMaterial, MeshStandardNodeMaterial, type Tex
 import * as TSL from 'three/tsl';
 import type { Random } from '../core/random.ts';
 
-const { abs, attribute, cross, dFdx, dFdy, dot, float, fract, length, materialReference, min, mix, normalize, normalView, normalViewGeometry, positionView, screenCoordinate, sign, smoothstep, step: edge, uniform, vec2, vec3, vec4 } = TSL as any;
+const { abs, attribute, cameraPosition, cross, dFdx, dFdy, dot, float, fract, length, materialReference, min, mix, modelWorldMatrixInverse, normalize, normalLocal, normalView, normalViewGeometry, positionLocal, positionView, screenCoordinate, sign, smoothstep, step: edge, uniform, vec2, vec3, vec4 } = TSL as any;
 
 /** What a person wears today: tint (rgb) and how much of the cloth's own colour stays (a), for top, trousers and shoes. */
 export type Dye = [Vector4, Vector4, Vector4];
@@ -76,6 +76,10 @@ const kinds = new Map<boolean, MeshStandardMaterial[]>();
 export function blobLooks(hidden: boolean): readonly MeshStandardMaterial[] {
   let l = kinds.get(hidden); if (l) return l; const head = hidden ? { face: true } : {}, of = (name: string, surface: object): MeshStandardMaterial => { const m = new MeshStandardMaterial({ roughness: 0.7 }); m.name = `blobs ${name}`; Object.assign(m.userData, { surface, soft: true, fuzzy: true, keep: true, ground: 'flesh' }); return m; };
   const flesh = of('skin', { skin: true }), face = of('face', { skin: true, ...head }); l = [of('cloth', { sheen: 0.55 }), face, of('hair', { thin: 0.25, ...head }), of('mouth', { ...head }), face, flesh, flesh, of('shoes', {})]; kinds.set(hidden, l); return l;
+}
+/** What shows in a gap between blobs: the plain body in the same clothes, pushed away from the lens, so that it lies just behind them, and a little slimmer, so that it never looks out beside them. */
+export function lining(m: Maps): MeshStandardNodeMaterial {
+  const x = cloth(m), eye = modelWorldMatrixInverse.mul(vec4(cameraPosition, 1)).xyz; x.positionNode = positionLocal.add(normalize(positionLocal.sub(eye)).mul(0.02)).sub(normalLocal.mul(0.006)); x.name = 'blobs lining'; Object.assign(x.userData, { soft: true, fuzzy: true, ground: 'flesh' }); return x;
 }
 const bare = new WeakMap<Material, Material>();
 /** The material of a head, eyes, hair or glasses as `masked` wants it: with the mark by which the recorder finds a face to hide, as the library makes them, or the same without it. */

@@ -90,15 +90,15 @@ fn surfaceAt(h: Hit, ro: vec3f, rd: vec3f) -> Surface {
   let t = bitcast<u32>(bvhInst[h.inst * INST_STRIDE + 3u].w); if (t != 0u) { let c = unpack4x8unorm(t).rgb; s.albedo *= c * c; }
   return s;
 }
-/// Start point for a ray leaving a surface. Animated skin starts further out, because rays see it as rigid pieces.
+/// Start point for a ray leaving a surface. Animated skin starts further out, because rays see it as rigid pieces; people made of blobs further still, for those pieces only come near what one sees of them.
 fn leave(s: Surface) -> vec3f {
-  let soft = select(0.0, 0.012, (mats[s.mat].flags & M_SOFT) != 0u);
+  let f = mats[s.mat].flags; let soft = select(select(0.0, 0.012, (f & M_SOFT) != 0u), 0.03, (f & M_FUZZY) != 0u);
   return s.pos + s.ng * (4e-4 + soft + frame.cache.z * (s.dist + max(abs(s.pos.x), max(abs(s.pos.y), abs(s.pos.z))) * 0.05));
 }
 /// The same towards a lamp: thin things may be lit from behind, and skin softens its own shadow line.
 fn leaveTo(s: Surface, l: vec3f) -> vec3f {
   let f = mats[s.mat].flags; var q = s;
-  // People made of blobs have a plain body for rays that only comes near what one sees of them: its bumps must not throw spots on their skin, and light past their shadow line starts outside it.
+  // Bumps of the plain body for rays must not throw spots on people made of blobs, and light past their shadow line starts outside it.
   if ((f & M_FUZZY) != 0u) { if (dot(s.ng, l) < -0.3) { q.ng = -s.ng; } return leave(q) + l * 0.05; }
   if (dot(s.ng, l) < 0.0) { q.ng = -s.ng; }
   return leave(q) + select(vec3f(0.0), l * 0.02, (f & M_SKIN) != 0u);

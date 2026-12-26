@@ -1,7 +1,7 @@
 import { DataTexture, LinearFilter, SRGBColorSpace, type Texture } from 'three/webgpu';
 import { type Cloud, PART } from '../render/blobs.ts';
-import { blobAt } from './blobs.ts';
-import { J, JOINTS } from './rig.ts';
+import { blobAt, LATE, TIP } from './blobs.ts';
+import { J, JOINTS, N } from './rig.ts';
 import { joinShapes, type Shape } from './shape.ts';
 
 /** Edge of the cells in which blobs are looked for, metres. */
@@ -20,6 +20,8 @@ const HEADS = new Set([J.head, J.jaw, J.leftEye, J.rightEye, ...JOINTS.map((_, i
 const add = (a: ArrayLike<number>, b: ArrayLike<number>, k = 1): V3 => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k], mix = (a: V3, b: V3, t: number): V3 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], unit = (a: V3): V3 => { const l = Math.hypot(...a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
 
+/** Four joints and their shares for every corner of a tube. */
+interface Hang { J: Uint8Array; W: Float32Array }
 /** The plain body somebody made of blobs has inside, and what was learned about him on the way. */
 export interface Shell {
   shape: Shape; ranges: [number, number][]; names: string[]; maps: Texture[]; orm: Texture[];
@@ -38,9 +40,9 @@ export function shell(c: Cloud, at: Float32Array): Shell {
   const from = c.n[0], n = c.n[1], cells = new Map<number, number[]>(), key = (x: number, y: number, z: number) => (x + 512) * 1048576 + (y + 512) * 1024 + (z + 512), joint = (i: number): V3 => [at[i * 3], at[i * 3 + 1], at[i * 3 + 2]];
   const blobs = Array.from({ length: n }, (_, i) => { const q = blobAt(c, from + i); let k = 0; for (let j = 1; j < 4; j++) if (q.weights[j] > q.weights[k]) k = j; return { ...q, main: Math.min(q.joints[k], JOINTS.length - 1) === q.joints[k] ? q.joints[k] : J.head }; });
   blobs.forEach((q, i) => { if (q.part === PART.mouth || q.part === PART.lid) return; const k = key(Math.floor(q.place[0] / CELL), Math.floor(q.place[1] / CELL), Math.floor(q.place[2] / CELL)), l = cells.get(k); if (l) l.push(i); else cells.set(k, [i]); });
-  const hits: { t: number; o: number }[] = [];
-  /** How far the skin is from a point inside, going out: from there inwards, half of the light has been stopped. NaN: there is none. */
-  const skin = (o: V3, d: V3, reach: number, own: Set<number>): number => {
+  const hits: { t: number; o: number; i: number }[] = [], pull = new Float32Array(N), used: number[] = [];
+  /** How far the skin is from a point inside, going out: from there inwards, half of the light has been stopped. NaN: there is none. `to` gets the joints that skin hangs on, so that the plain body bends just as it does. */
+  const skin = (o: V3, d: V3, reach: number, own: Set<number>, to: Hang, at: number): number => {
     const e = add(o, d, reach), lo = o.map((v, a) => Math.floor((Math.min(v, e[a]) - 0.025) / CELL)), hi = o.map((v, a) => Math.floor((Math.max(v, e[a]) + 0.025) / CELL)); hits.length = 0;
     for (let cx = lo[0]; cx <= hi[0]; cx++) for (let cy = lo[1]; cy <= hi[1]; cy++) for (let cz = lo[2]; cz <= hi[2]; cz++) {
       const mx = (cx + 0.5) * CELL - o[0], my = (cy + 0.5) * CELL - o[1], mz = (cz + 0.5) * CELL - o[2], al = mx * d[0] + my * d[1] + mz * d[2]; if (mx * mx + my * my + mz * mz - al * al > 0.0064) continue; // too far beside the line
@@ -48,10 +50,12 @@ export function shell(c: Cloud, at: Float32Array): Shell {
         const q = blobs[i]; if (!own.has(q.main) || q.normal[0] * d[0] + q.normal[1] * d[1] + q.normal[2] * d[2] < -0.1) continue;
         // The line goes through the blob: where it comes closest to the middle, and how much the blob covers there.
         const [a, b, f, g, h, k] = q.shape, px = o[0] - q.place[0], py = o[1] - q.place[1], pz = o[2] - q.place[2], u0 = d[0] / a, u1 = (d[1] - b * u0) / f, u2 = (d[2] - g * u0 - h * u1) / k, w0 = px / a, w1 = (py - b * w0) / f, w2 = (pz - g * w0 - h * w1) / k, uu = u0 * u0 + u1 * u1 + u2 * u2, uw = u0 * w0 + u1 * w1 + u2 * w2, least = w0 * w0 + w1 * w1 + w2 * w2 - (uw * uw) / uu, t = -uw / uu;
-        if (least < 9 && t > 0.005 && t < reach) hits.push({ t, o: q.alpha * Math.exp(-0.5 * least) });
+        if (least < 9 && t > 0.005 && t < reach) hits.push({ t, o: q.alpha * Math.exp(-0.5 * least), i });
       }
     }
-    hits.sort((a, b) => b.t - a.t); let left = 1; for (const h of hits) { left *= 1 - h.o; if (left < 0.5) return h.t; } return NaN;
+    hits.sort((a, b) => b.t - a.t); let left = 1; const end = hits.find((h) => (left *= 1 - h.o) < 0.5); if (!end) return NaN;
+    for (const h of hits) if (Math.abs(h.t - end.t) < 0.02) blobs[h.i].joints.forEach((j, k) => { const w = blobs[h.i].weights[k] * h.o; if (!w) return; const r = j < N ? j : j === TIP ? J.head : LATE[j - N - 1]; if (!pull[r]) used.push(r); pull[r] += w; });
+    used.sort((a, b) => pull[b] - pull[a]); let sum = 0; for (let k = 0; k < Math.min(4, used.length); k++) sum += pull[used[k]]; for (let k = 0; k < Math.min(4, used.length); k++) { to.J[at * 4 + k] = used[k]; to.W[at * 4 + k] = pull[used[k]] / sum; } for (const j of used) pull[j] = 0; used.length = 0; return end.t;
   };
   const list = tubes(joint), made = list.map((t) => tube(t, skin, joint)), body = made.filter((_, i) => list[i].name === 'body'), head = made.filter((_, i) => list[i].name === 'head'), parts = [joinShapes(body.map((m) => m.shape)).shape, joinShapes(head.map((m) => m.shape)).shape], { shape, ranges } = joinShapes(parts), { map, orm } = paint(blobs, list, made.map((m) => m.radius));
   const share = [0, 0, 0, 0]; for (const q of blobs) share[q.code] += q.alpha / n; const r = made[0].radius, T = list[0], S = T.sides, rings = Array.from({ length: T.rings }, (_, k) => k), arm = list.findIndex((t) => t.joints[1] === J.leftUpperArm), thick = (x: number) => { const t = list[arm], k = Math.round(x * (t.rings - 1)); let m = 0; for (let i = 0; i < t.sides; i++) m += made[arm].radius[k * t.sides + i] / t.sides; return m; };
@@ -75,13 +79,13 @@ function tubes(j: (i: number) => V3): Tube[] {
   return out;
 }
 
-/** Radii of a tube, then its corners. Each goes with the two joints it lies between. A ring of few corners is made as large as the round it stands for (`full`). */
-function tube(t: Tube, skin: (o: V3, d: V3, reach: number, own: Set<number>) => number, joint: (i: number) => V3): { shape: Shape; radius: Float32Array } {
-  const R = t.rings, S = t.sides, r = new Float32Array(R * S), way = t.ball ? ([0, 1, 0] as V3) : unit(add(t.at[1], t.at[0], -1)), long = Math.hypot(...add(t.at[1], t.at[0], -1)), side = cross(way, t.turn), places = t.joints.map(joint), under = t.under ?? UNDER, full = Math.sqrt((2 * Math.PI) / (S * Math.sin((2 * Math.PI) / S))), centre = (k: number): V3 => (t.ball ? t.at[0] : mix(t.at[0], t.at[1], k / (R - 1)));
+/** Radii of a tube, then its corners. Each goes with the joints of the skin it lies below, or where there is none with the two it lies between. A ring of few corners is made as large as the round it stands for (`full`). */
+function tube(t: Tube, skin: (o: V3, d: V3, reach: number, own: Set<number>, to: Hang, at: number) => number, joint: (i: number) => V3): { shape: Shape; radius: Float32Array } {
+  const R = t.rings, S = t.sides, r = new Float32Array(R * S), hang: Hang = { J: new Uint8Array(R * S * 4), W: new Float32Array(R * S * 4) }, way = t.ball ? ([0, 1, 0] as V3) : unit(add(t.at[1], t.at[0], -1)), long = Math.hypot(...add(t.at[1], t.at[0], -1)), side = cross(way, t.turn), places = t.joints.map(joint), under = t.under ?? UNDER, full = Math.sqrt((2 * Math.PI) / (S * Math.sin((2 * Math.PI) / S))), centre = (k: number): V3 => (t.ball ? t.at[0] : mix(t.at[0], t.at[1], k / (R - 1)));
   /** Direction of a corner from the middle of its ring. A ball goes from the crown down to below the chin. */
   const toward = (k: number, i: number): V3 => { const a = (i / S) * 2 * Math.PI, flat = add([t.turn[0] * Math.cos(a), t.turn[1] * Math.cos(a), t.turn[2] * Math.cos(a)], side, Math.sin(a)); if (!t.ball) return flat; const p = 0.12 + (k / (R - 1)) * 2.35; return [flat[0] * Math.sin(p), Math.cos(p), flat[2] * Math.sin(p)]; };
   for (let k = 0; k < R; k++) for (let i = 0; i < S; i++) {
-    const o = centre(k), d = toward(k, i), wall = t.half && o[0] * d[0] < 0 ? -o[0] / d[0] : Infinity, x = skin(o, d, Math.min(t.reach, wall), t.own); r[k * S + i] = Number.isNaN(x) && wall < t.reach ? wall : x;
+    const o = centre(k), d = toward(k, i), wall = t.half && o[0] * d[0] < 0 ? -o[0] / d[0] : Infinity, x = skin(o, d, Math.min(t.reach, wall), t.own, hang, k * S + i); r[k * S + i] = Number.isNaN(x) && wall < t.reach ? wall : x;
   }
   // Holes are filled from beside, rings without anything are drawn in to nothing; then all of it is smoothed a little.
   const live = Array.from({ length: R }, (_, k) => { let c = 0; for (let i = 0; i < S; i++) if (!Number.isNaN(r[k * S + i])) c++; return c >= S * 0.4; });
@@ -92,8 +96,8 @@ function tube(t: Tube, skin: (o: V3, d: V3, reach: number, own: Set<number>) => 
   const bones = (v: number, x: number): void => { // x: 0..1 along the tube
     if (t.joints.length === 1) { Jn[v * 4] = t.joints[0]; W[v * 4] = 1; return; } const p = mix(t.at[0], t.at[1], x), d = (i: number): number => { const q = places[i]; return (p[0] - q[0]) * way[0] + (p[1] - q[1]) * way[1] + (p[2] - q[2]) * way[2]; }; let k = 0; while (k < t.joints.length - 1 && d(k + 1) > 0) k++;
     const soft = 0.05, before = d(k), after = k < t.joints.length - 1 ? -d(k + 1) : 1; let j = k, w = 0; if (k > 0 && before < soft && before <= after) { j = k - 1; w = 0.5 * (1 - before / soft); } else if (after < soft && k < t.joints.length - 1) { j = k + 1; w = 0.5 * (1 - after / soft); } Jn[v * 4] = t.joints[k]; W[v * 4] = 1 - w; Jn[v * 4 + 1] = t.joints[j]; W[v * 4 + 1] = w; };
-  const put = (v: number, p: V3, u: number, w: number, x: number): void => { P.set(p, v * 3); U[v * 2] = (px + 0.5 + u * (pw - 1)) / PAGE; U[v * 2 + 1] = (py + 0.5 + w * (ph - 1)) / PAGE; bones(v, x); };
-  for (let k = 0; k < R; k++) for (let i = 0; i <= S; i++) put(k * cols + i, add(centre(k), toward(k, i % S), Math.max(0, s[k * S + (i % S)] * full - under)), i / S, k / (R - 1), k / (R - 1));
+  const put = (v: number, p: V3, u: number, w: number, x: number, c = -1): void => { P.set(p, v * 3); U[v * 2] = (px + 0.5 + u * (pw - 1)) / PAGE; U[v * 2 + 1] = (py + 0.5 + w * (ph - 1)) / PAGE; if (c >= 0 && hang.W[c * 4]) { Jn.set(hang.J.subarray(c * 4, c * 4 + 4), v * 4); W.set(hang.W.subarray(c * 4, c * 4 + 4), v * 4); } else bones(v, x); };
+  for (let k = 0; k < R; k++) for (let i = 0; i <= S; i++) put(k * cols + i, add(centre(k), toward(k, i % S), Math.max(0, s[k * S + (i % S)] * full - under)), i / S, k / (R - 1), k / (R - 1), k * S + (i % S));
   const mean = (k: number) => { let m = 0; for (let i = 0; i < S; i++) m += s[k * S + i] / S; return m; }; if (t.ball) { put(R * cols, add(t.at[0], [0, mean(0) - under, 0]), 0.5, 0, 0); put(R * cols + 1, add(t.at[0], [0, -mean(R - 1) * 0.9, 0]), 0.5, 1, 1); } else { put(R * cols, centre(Math.max(0, first)), 0.5, Math.max(0, first) / (R - 1), Math.max(0, first) / (R - 1)); put(R * cols + 1, add(centre(Math.max(0, last)), way, Math.min(0.012, long * 0.05)), 0.5, Math.max(0, last) / (R - 1), Math.max(0, last) / (R - 1)); }
   const flip = t.ball ? 1 : 0, tri = (a: number, b: number, c: number) => { if (flip) I.push(a, b, c); else I.push(a, c, b); }; // seen from outside, a ball's rings run downwards
   for (let i = 0; i < S; i++) { if (first < 0) break; for (let k = first; k < last; k++) { const a = k * cols + i, b = a + 1, c = a + cols, d = c + 1; tri(a, c, b); tri(b, c, d); } tri(R * cols, first * cols + i, first * cols + i + 1); tri(R * cols + 1, last * cols + i + 1, last * cols + i); }

@@ -210,6 +210,7 @@ export class Body {
     }
     if (proto.blobs) {
       const b = (this.blobs = new Blobs(proto.blobs.cloud, blobLooks(true), new Float32Array(ALL * 16), new Float32Array(ALL * 16), this.sk.P)); b.dye = dye; b.userData.solid = false; size.add(b); if (proto.blobs.loose) this.locks = new Bones(this.bones, proto.inverses);
+      const l = proto.lining!, m = new SkinnedMesh(l.geometry, l.material); m.name = 'lining'; m.bindMode = DetachedBindMode; m.bind(this.skeleton, id); m.boundingSphere = l.geometry.boundingSphere!; m.boundingBox = room; m.userData.rays = false; m.userData.solid = false; m.userData.dye = dye; size.add(m);
     }
     // In mirrors and bounced light the clothes keep their dye as one average tint.
     const rays = standIn(proto, clips), tint = proto.dye ? this.average(dye) : null, mats = rays.materials.map((m, i) => (rays.names[i] !== 'body' || !tint || dye === PLAIN ? m : forRays(m.map, { color: tint })));

@@ -4,7 +4,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { Assets, type LibraryItem } from '../core/assets.ts';
 import { type BlobBody, readBlobs } from './blobs.ts';
 import { type Clip, inflate, readPack } from './clips.ts';
-import { type AnyMaterial, cloth, eye, forRays, fur, glasses, hair, hide, skin } from './look.ts';
+import { type AnyMaterial, cloth, eye, forRays, fur, glasses, hair, hide, lining, skin } from './look.ts';
 import { furOver, furTexture } from './fur.ts';
 import { J, JOINTS, N, PARENT, Skeleton80 } from './rig.ts';
 import { geometryOf, joinShapes, rounded, type Shape, shapeOf, tidy, upright } from './shape.ts';
@@ -29,6 +29,8 @@ export interface Prototype {
   parts: Part[];
   /** One light body for rays: shadows, mirrors, bounced light. */
   rays: { geometry: BufferGeometry; materials: MeshStandardMaterial[]; names: string[]; inverses: Matrix4[] } | null;
+  /** What shows between the blobs of somebody made of them, where cloth is pulled apart. */
+  lining: { geometry: BufferGeometry; material: AnyMaterial } | null;
   /** The light body as it was modelled, arms held out, with its pieces. */
   far: { shape: Shape; ranges: [number, number][]; names: string[]; maps: (Texture | null)[]; orm: (Texture | null)[] };
   dye: { share: number[]; mean: (number[] | null)[]; suit: boolean } | null;
@@ -78,17 +80,18 @@ export async function readPerson(item: LibraryItem, bytes: Uint8Array<ArrayBuffe
   const d = item.data ?? {};
   return {
     item, id: item.id, sex: info.sex ?? 'm', child: !!d.child, age: d.age ?? 35, wear: d.wear ?? 'civil', height: info.height, hip: info.hip, rest, inverse, inverses, parts, dye: info.dye ?? null,
-    rays: null, blobs: null,
+    rays: null, lining: null, blobs: null,
     far: { shape: all.shape, ranges: all.ranges, names: far.map((f) => f.name), maps: far.map((f) => f.map), orm: far.map((f) => f.orm) },
   };
 }
+const HANDS = new Set(JOINTS.map((_, i) => i).filter((i) => /Hand|Thumb|Index|Middle|Ring|Little/.test(JOINTS[i])));
 /** Somebody made of blobs. No model is needed: what rays meet and what a far crowd shows is made from the blobs themselves. */
 export async function readSoft(item: LibraryItem, bytes: Uint8Array<ArrayBuffer>): Promise<Prototype> { return softPerson(item, await readBlobs(bytes, item.id)); }
 export function softPerson(item: LibraryItem, b: BlobBody): Prototype {
-  const own = shell(b.cloud, b.at), d = item.data ?? {};
+  const own = shell(b.cloud, b.at), d = item.data ?? {}, { shape, ranges, maps, orm } = own, I: number[] = []; for (let t = ranges[0][0]; t < ranges[0][0] + ranges[0][1]; t += 3) { const v = shape.I.subarray(t, t + 3); if (!v.some((i) => HANDS.has(shape.J[i * 4]))) I.push(...v); } // through spread fingers one sees the wall
   return {
     item, id: item.id, sex: b.sex, child: !!d.child, age: d.age ?? 35, wear: d.wear ?? 'civil', height: b.height, hip: b.hip, rest: b.rest, inverse: b.inverse, inverses: JOINTS.map((_, i) => new Matrix4().fromArray(b.inverse, i * 16)), parts: [],
-    dye: { share: own.share, mean: b.mean, suit: !!d.suit }, rays: null, blobs: { ...b, trunk: own.trunk }, far: { shape: own.shape, ranges: own.ranges, names: own.names, maps: own.maps, orm: own.orm },
+    dye: { share: own.share, mean: b.mean, suit: !!d.suit }, rays: null, lining: { geometry: geometryOf({ ...shape, I: Uint32Array.from(I) }), material: lining({ color: maps[0], orm: orm[0] }) }, blobs: { ...b, trunk: own.trunk }, far: { shape: own.shape, ranges: own.ranges, names: own.names, maps: own.maps, orm: own.orm },
   };
 }
 

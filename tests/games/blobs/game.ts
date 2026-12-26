@@ -12,6 +12,7 @@ export default game({
     const p = g.people.add(as === 'blobs' ? 'soft' : id, { at: [0, -2], facing: 180, seed: 'twin' }), what = g.args.do ?? 'stand'; p.lookAt([0, 1.6, 4]);
     if (g.args.time) g.sky.time = `1994-06-18 ${g.args.time}`; if (g.args.torch) g.cam.lamp = true;
     if (what === 'walk') { p.position.set(-2.5, 0, -2); p.heading = 90; p.goTo([4, -2]); }
+    if (what === 'crouch') { p.heading = 0; void p.act('crouch', { loop: true }); }
     if (what === 'behind') g.world.add(new THREE.Mesh(new THREE.BoxGeometry(2, 1, 0.2), grey), { at: [0, 0.5, -1] });
     if (what === 'gone') g.world.add(new THREE.Mesh(new THREE.BoxGeometry(3, 2.6, 0.2), grey), { at: [0, 1.3, -1] });
     if (what === 'two') g.people.add(as === 'blobs' ? 'soft' : id, { at: [0.25, -3.4], facing: 180 });
