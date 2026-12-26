@@ -107,14 +107,18 @@ const MENUS = `
 .refused{flex:none;font-size:max(.74em,14px);line-height:1.3;color:var(--hot);max-width:36em}
 .sheet .menu-list,.sheet .menu-hint,.sheet [data-do=select]{display:none}
 .covered .art,.covered .foot{visibility:hidden!important}.covered::before{display:none}
-.sheet .body{max-width:calc(var(--u)*100);overflow-y:auto;scrollbar-width:none;flex:0 1 auto;min-height:0}
+.sheet{--wide:calc(var(--u)*100)}.sheet .body{max-width:var(--wide);padding-bottom:.25em;overflow-y:auto;scrollbar-width:none;flex:0 1 auto;min-height:0}
+/* Where a page goes on below its edge it fades out there, and an arrow under the middle of it says so. */
+.sheet.more .body{-webkit-mask-image:linear-gradient(#000 calc(100% - 2.7em),#0000 calc(100% - .3em));mask-image:linear-gradient(#000 calc(100% - 2.7em),#0000 calc(100% - .3em))}
+.sheet .menu-help{position:relative}.sheet.more .menu-help::before{content:"";position:absolute;bottom:calc(100% + .3em);inset-inline-start:calc(min(100%,var(--wide))/2);margin-inline-start:-.7em;border:.7em solid #0000;border-top:.8em solid var(--ink);border-bottom:0}
 .words p{margin:0 0 .5em;font-size:1.12em;line-height:1.25;max-width:26em;text-wrap:pretty}
 .keys{display:grid;grid-template-columns:repeat(2,minmax(0,max-content));gap:.35em 2.2em;margin-top:.7em}
 .keys.two{grid-template-columns:repeat(2,minmax(0,max-content));align-items:start;gap:.7em 2.3em}.keys.two section{display:grid;gap:.35em}.keys h3,.menu-group{margin:0;font-weight:400;font-size:.92em;color:var(--hot)}.menu-group{margin:.55em 0 .05em 1.45em}.menu-group:first-child{margin-top:0}.menu-group+.menu-item{scroll-margin-top:2.4em}
 .key{display:flex;align-items:center;gap:.7em}.key .g{display:flex;gap:.12em;flex:none}.key .glyph{height:1.85em}.key .touch-pic{width:1.85em;height:1.85em}
-.how{background:#060709d9}#stage[data-shape=wide] .how .body{max-width:min(calc(var(--pw) - var(--u)*18),calc(var(--u)*150))}
-/* On a television everything one has to know stands on it at once. */
-@media (min-aspect-ratio:3/2){#stage[data-shape=wide] .how .words p{max-width:35em}#stage[data-shape=wide] .how .keys:not(.two){grid-template-columns:repeat(3,minmax(0,max-content))}}
+.how{background:#060709d9}#stage[data-shape=wide] .how{--wide:calc(var(--u)*160)}#stage[data-shape=wide] .how .words p{font-size:1.05em;max-width:none}#stage[data-shape=wide] .how .keys{grid-template-columns:repeat(2,auto);justify-content:start}.how .words:empty{display:none}
+/* On a television the rules stand beside the buttons, and all one has to know is seen at once. No column is narrower than its longest word. */
+@media (min-aspect-ratio:3/2){#stage[data-shape=wide] .how .body{display:grid;grid-template-columns:minmax(34%,1fr) fit-content(50%);gap:0 1.9em;align-items:start}#stage[data-shape=wide] .how .keys{margin-top:0;column-gap:1.5em}#stage[data-shape=wide] .how .words:empty+.keys:not(.two){grid-template-columns:repeat(3,auto)}
+#stage[data-shape=wide] .how .two .key .glyph{height:1.6em}#stage[data-shape=wide] .how .two section{gap:.28em}}
 .credits{background:#060709eb}
 .roll p{margin:0 0 .75em;max-width:30em;line-height:1.25}.roll small{display:block;font-size:.8em;color:var(--dim)}
 .pause{justify-content:flex-end}
@@ -362,7 +366,7 @@ const WHOLE = `
 #stage[data-fill=whole][data-shape=landscape] .station .band{padding-right:calc(var(--out) + var(--u)*34)}#stage[data-fill=whole][data-shape=landscape] .station .sign{right:calc(var(--out) + var(--u)*2)}#stage[data-fill=whole][data-shape=landscape] .network :is(.band,p,ul){margin-right:var(--out)}
 #stage[data-fill=whole][data-shape=landscape] .screen .art.film{width:calc(100% - var(--foot) - max(14px,env(safe-area-inset-right)))}
 #stage[data-fill=whole][data-shape=landscape] :is(.title,.results) .paper{left:3%;width:94%}
-#stage[data-fill=whole][data-shape=landscape] .sheet .body{max-width:none}#stage[data-fill=whole][data-shape=landscape] .words p{max-width:none}#stage[data-fill=whole][data-shape=landscape] .keys:not(.two){grid-template-columns:repeat(3,max-content)}
+#stage[data-fill=whole][data-shape=landscape] .sheet{--wide:100vw}#stage[data-fill=whole][data-shape=landscape] .words p{max-width:none}#stage[data-fill=whole][data-shape=landscape] .keys:not(.two){grid-template-columns:repeat(3,auto);justify-content:start}
 `;
 
 /**
