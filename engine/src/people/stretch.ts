@@ -1,4 +1,4 @@
-import { PART, PULL } from '../render/blobs.ts';
+import { PART, PULL } from '../render/blob.ts';
 import type { BlobColumns } from './blobs-file.ts';
 
 /** Nowhere does a joint's share of the skin change faster than this, per metre. What looks faster is another sheet of it close by: the other lip, or the chest beneath a sleeve. */

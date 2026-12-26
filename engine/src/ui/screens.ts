@@ -2,6 +2,8 @@ import type { Genre, Results } from '../contract.ts';
 import { aboutOf } from '../core/about.ts';
 import { actionsOf } from '../core/game.ts';
 import { shapeOf } from '../camera/frame.ts';
+import { pageScreen, type Stage } from '../core/loading.ts';
+import { CardGone, report } from '../core/report.ts';
 import type { Phase, Screens, Session } from '../core/session.ts';
 import type { Way } from '../core/together.ts';
 import { languageName, show, tongue, width } from '../core/tongue.ts';
@@ -97,7 +99,7 @@ export class GameScreens implements Screens {
     this.still = new Still(s.engine);
     stage.dataset['style'] = this.look.style; stage.dataset['phase'] = 'loading'; if (!english()) stage.dataset['words'] = 'told';
     stage.append(this.layer, tongue.guide(this.veil));
-    this.veil.innerHTML = `<div class="tube">${romSVG(show('engine', 'LOADING'), { edge: '#000' })}<i class="bar"><b></b></i></div>`; this.veil.classList.add('blue');
+    this.veil.classList.add('on'); // until the title stands the page's own screen lies over all this (core/loading.ts)
     this.sign('PLAY ▶'); this.hud.onPause = () => s.pause(true); this.hud.onSound = (w) => this.sound(w);
     this.controls(null);
     mic.chosen = s.settings.value.microphone;
@@ -132,7 +134,7 @@ export class GameScreens implements Screens {
   joins(): void { this.hands.demo = false; this.show('play'); }
 
   // ---- what the session calls -----------------------------------------------------------------------------------------
-  loading(share: number): void { this.veil.style.setProperty('--share', String(share)); }
+  loading(share: number | null, stage: Stage = 'things', of = 0): void | Promise<void> { return share === null ? pageScreen()?.stage(stage) : void pageScreen()?.stage(stage, share * (of || 100), of || 100, of ? 'of' : ''); }
   /** Where the next demo begins. */
   scene(): Scene { this.fresh = true; return this.reel.scene(); }
   show(phase: Phase): void {
@@ -339,7 +341,7 @@ export class GameScreens implements Screens {
     });
   }
 
-  private settings(at = 'picture'): void {
+  private settings(at = this.s.choices.rows.length ? 'game' : 'picture'): void {
     this.book('Settings', at, (menu) => {
       const flying = this.sets.some((x) => x.genre === 'fly') && this.craft?.assist;
       return pagesOf({ session: this.s, input: this.input, assists: this.assists(), holds: this.holds, ...(flying ? { flying: flying === 'gentle' } : {}), fullscreen: (on) => this.fullscreen(on), repaint: (anew) => (anew ? menu.anew() : menu.paint()), changeButtons: () => { this.christen(); const m = controlsMenu(this.input, { title: 'Buttons', root: this.layer, className: 'page', onSound: (w) => this.sound(w), groups: this.sets.length > 1 ? [...this.sets.map((s) => ({ title: CALLED[s.mode!], ids: this.idsOf(s) })), { title: 'Always', ids: this.input.idsIn(null) }].filter((g) => g.ids.length) : undefined }); this.keep(m); m.open(); } });
@@ -366,7 +368,7 @@ export class GameScreens implements Screens {
   private book(name: string, at: string, make: (menu: { paint(): void; anew(): void }) => Page[], row?: string): void {
     let menu: Menu; const open = (to: string, row?: string): void => { menu.close(); this.book(name, to, make, row); };
     const pages = make({ paint: () => { if (menu.isOpen) menu.paint(); }, anew: () => { if (this.stack.at(-1) === menu) open(page.id, menu.model.current.id); } }), n = Math.max(0, pages.findIndex((p) => p.id === at), at === 'buttons' ? pages.findIndex((p) => p.id === 'controls') : 0), page = pages[n], turn = (by: number): void => { this.sound('move'); open(pages[(n + by + pages.length) % pages.length].id); };
-    menu = this.open({ title: name, className: `page p-${page.id}${name === 'SERVICE' ? ' service' : ''}`, kind: name === 'SERVICE' ? 'dev' : 'engine', items: page.items }); if (name === 'SERVICE') menu.el.querySelector('h2')!.innerHTML = romSVG(`${show('dev', 'SERVICE')} ❚`, { edge: '#000' });
+    menu = this.open({ title: name, className: `page p-${page.id}${name === 'SERVICE' ? ' service' : ''}`, kind: name === 'SERVICE' ? 'dev' : page.kind ?? 'engine', items: page.items }); if (name === 'SERVICE') menu.el.querySelector('h2')!.innerHTML = romSVG(`${show('dev', 'SERVICE')} ❚`, { edge: '#000' });
     const to = page.items.findIndex((i) => i.id === row && !i.disabled && !i.locked); if (to >= 0) { menu.model.index = to; menu.paint(); }
     if (this.s.store.refused && name === 'Settings') menu.el.querySelector('.menu-help')!.before(div('refused', own('This browser keeps nothing: settings last until you close the page.')));
     const turner = (by: number, action: string): string => (this.input.device === 'touch' ? '' : `<button data-turn="${by}" tabindex="-1">${actionGlyphs(this.input, action)}</button>`);
@@ -488,22 +490,19 @@ export class GameScreens implements Screens {
   private async go(demo: boolean, from: unknown = null, seed?: number): Promise<void> {
     if (this.busy) return; if (demo) this.couch.leave(); else if (this.s.settings.value.fullscreen && !this.left && !document.fullscreenElement) void this.input.fullscreen();
     this.busy = true; this.held = null; if (!demo) this.cut('stopped'); this.closeAll(); this.rest(true); this.still.stop(); this.hud.show(false);
-    this.veil.classList.remove('blue'); this.veil.innerHTML = demo ? '' : `<div class="standby">${romSVG(show('engine', 'STBY'))}</div>`; this.veil.classList.add('on'); this.stage.dataset['phase'] = 'loading';
+    this.veil.innerHTML = `${demo ? '' : `<div class="standby">${romSVG(show('engine', 'STBY'))}</div>`}<div class="wait"></div>`; this.veil.classList.add('on'); this.stage.dataset['phase'] = 'loading'; const over = pageScreen()?.again(this.veil.querySelector<HTMLElement>('.wait')!);
     this.sign(demo ? 'PLAY ▶' : null);
     this.s.stop(); await nextFrame(); await nextFrame(); // the old loop has to end before a new one may start
-    try { await this.s.begin(demo, seed, from); this.s.loop(); } catch (e: any) { this.broken(e); throw e; } finally { this.busy = false; }
+    try { await this.s.begin(demo, seed, from); this.s.loop(); } catch (e: any) { this.broken(e); throw e; } finally { this.busy = false; over?.(); }
   }
   private told = false;
-  /** The game cannot go on: says so on the tape's blue screen, and any button loads the page afresh. */
+  /** The game cannot go on. The page's own screen says so in plain words, with a report to copy; trying again loads the page afresh, but not in a round, which would not let it in any more. */
   broken(e: unknown): void {
-    this.closeAll(); this.still.stop(); this.hud.show(false); this.sign(null); const { round } = this.s;
-    this.veil.classList.add('blue', 'on'); this.veil.innerHTML = `<div class="tube">${romSVG(show('engine', 'TAPE ERROR'), { edge: '#000' })}<p dir="ltr">${escape(String((e as any)?.message ?? e).split('\n')[0])}</p>${round ? '' : `<p>${own(this.input.device === 'touch' ? 'Tap to rewind the tape.' : 'Press any button to rewind the tape.')}</p>`}</div>`;
-    if (round) return; // a page that is loaded again in the middle of a round is not let in any more
-    const again = (): void => location.reload(), t0 = performance.now(), pads = (): void => { if (performance.now() - t0 > 800 && (navigator.getGamepads?.() ?? []).some((p) => p?.buttons.some((b, i) => b.pressed && i !== PS))) again(); else requestAnimationFrame(pads); };
-    setTimeout(() => { addEventListener('keydown', again); addEventListener('pointerdown', again); }, 800); pads();
+    this.closeAll(); this.still.stop(); this.hud.show(false); this.sign(null); this.veil.innerHTML = ''; this.veil.classList.add('on'); if (document.pointerLockElement) document.exitPointerLock();
+    const page = pageScreen(); page?.fail(page.text[e instanceof CardGone ? 'lost' : 'broke']!, report(this.s, e), !this.s.round);
   }
   /** Recordings start with a cut; the title may come up softly. */
-  private lift(cut = false): void { this.veil.classList.toggle('cut', cut); this.veil.classList.remove('on', 'blue'); }
+  private lift(cut = false): void { this.veil.classList.toggle('cut', cut); this.veil.classList.remove('on'); }
   /** While a screen is open the game's own buttons rest and the mouse is free. */
   private rest(on: boolean): void { if (on === this.resting) return; this.resting = on; if (on) this.input.pushUi(); else this.input.popUi(); }
   /** The mouse belongs to one of them: to whoever plays alone, and of several to the one who has the keyboard. */

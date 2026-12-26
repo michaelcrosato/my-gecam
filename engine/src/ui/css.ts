@@ -49,13 +49,9 @@ const BASE = `
 .rom{height:1em;width:auto;display:block}
 .screens{position:absolute;inset:0;z-index:20;pointer-events:none}.screens>*{pointer-events:auto}
 .veil{position:absolute;inset:0;z-index:40;background:#000;opacity:0;visibility:hidden;pointer-events:none;transition:opacity .35s,visibility 0s .35s}
-.veil.on,.veil.blue{opacity:1;visibility:visible;pointer-events:auto;transition:none}.veil.cut{transition:none}.veil:not(.on,.blue)>*{display:none}
-.tube,.standby{position:absolute;left:var(--px);top:var(--py);width:var(--pw);height:var(--ph);box-sizing:border-box}
-.tube{background:#1a27a6;padding:calc(var(--u)*9) calc(var(--u)*9);font-size:calc(var(--u)*7.6)}
-#stage[data-style=film] .tube{background:#0c0b0a}
-.tube p{font-size:max(calc(var(--u)*3.6),15px);max-width:34em;margin:1em 0}
-.bar{display:block;position:absolute;left:calc(var(--u)*9);bottom:calc(var(--u)*10);width:calc(var(--pw) - var(--u)*18);height:calc(var(--u)*4);background:#ffffff40;-webkit-mask:repeating-linear-gradient(90deg,#000 0 calc(var(--u)*2.4),#0000 0 calc(var(--u)*3.2));mask:repeating-linear-gradient(90deg,#000 0 calc(var(--u)*2.4),#0000 0 calc(var(--u)*3.2))}
-.bar b{display:block;height:100%;width:calc(var(--share,0)*100%);background:var(--ink)}
+.veil.on{opacity:1;visibility:visible;pointer-events:auto;transition:none}.veil.cut{transition:none}.veil:not(.on)>*{display:none}
+.standby{position:absolute;left:var(--px);top:var(--py);width:var(--pw);height:var(--ph);box-sizing:border-box}
+.wait{position:absolute;left:calc(var(--px) + var(--u)*8);top:calc(var(--py) + var(--ph) - var(--u)*8);transform:translateY(-100%);width:calc(var(--pw) - var(--u)*16);font-size:max(calc(var(--u)*3.6),15px);color:#d9d6cc}
 .standby{padding:calc(var(--u)*7) calc(var(--u)*8);font-size:calc(var(--u)*7.2);color:#d9d6cc}.standby .rom{margin-left:auto;animation:gc-blink 1s steps(1) infinite}
 @keyframes gc-blink{60%{opacity:0}}
 .look{position:absolute;left:50%;top:24%;width:max-content;pointer-events:none;background:#08090be6;padding:calc(var(--u)*1.2) calc(var(--u)*2.4) calc(var(--u)*1.2) calc(var(--u)*1.2)}
@@ -290,6 +286,7 @@ const PHONE = `
 #stage[data-shape=portrait] .screens>.menu .menu-help{margin-top:auto}
 #stage[data-shape=portrait] .screens>.menu.page{padding-top:10px}#stage[data-shape=portrait] .page h2{display:none}
 #stage[data-shape=portrait] .tabs{margin:0 -12px;flex-wrap:wrap}.touching .tabs button{flex:1 1 auto}
+#stage[data-shape=portrait] .p-game .menu-label{white-space:normal;line-height:1.15;padding:.35em 0}#stage:is([data-shape=portrait],[data-shape=landscape]) .p-game .menu-label i{display:block;margin:.15em 0 0}#stage[data-shape=portrait] .p-game .menu-value{flex:0 0 auto;max-width:54%;line-height:1.15;text-wrap:balance}
 #stage[data-shape=portrait] .kind-slider{flex-wrap:wrap;gap:0 1em;padding:9px 1em 13px}#stage[data-shape=portrait] .kind-slider .menu-track{order:3;width:100%;height:18px}#stage[data-shape=portrait] .kind-slider .menu-label{line-height:28px}
 #stage[data-shape=portrait] .words p{font-size:1.1em}#stage[data-shape=portrait] .keys{grid-template-columns:1fr;gap:10px;margin-top:16px}
 #stage[data-shape=portrait] .screens>.menu.pause{justify-content:center}#stage[data-shape=portrait] .pause .deck{position:fixed;left:calc(var(--u)*5);top:calc(var(--py) + var(--u)*5);max-width:62%;background:#08090be6;padding:calc(var(--u)*2.4) calc(var(--u)*3.4)}#stage[data-shape=portrait] .pause .deck p{margin:calc(var(--u)*2) 0 0;font-size:15px}

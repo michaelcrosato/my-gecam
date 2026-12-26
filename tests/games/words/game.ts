@@ -29,6 +29,7 @@ export default game({
   help: ['Find the three reels.', 'Hold {interact} at the door, and press {light} when it comes.'], credits: ['Written for a test and for nobody else'],
   tune: { stream: [0.4, 0, 1, 'How fast the stream runs'], dark: [3, 0, 9, 'How dark it is', 1] }, clips: { 'the old wheel': { seconds: 22 } },
   about: { source: 'An old story about a mill', genre: 'Horror', perspective: 'first person', model: 'Somebody', effort: 'high', feedback: { testing: ['The first picture was black.'], engine: ['Quick to learn.'] } },
+  choices: { water: ['How high the river is', { low: 'Low', real: 'As it was that night', high: 'Over the bridge' }, 'real'], marks: ['The way is marked', { off: 'Off', on: 'On' }, 'off', { live: true, hint: 'Rags in the trees, for whoever loses his way in the dark.' }] },
   words: { brief: 'A test: every kind of text a game can show.', names: ['Colleen', 'Barrett', 'Moreau', 'Hayashi', 'Lindqvist'] },
   build(g) {
     g.world.add(new THREE.Mesh(new THREE.PlaneGeometry(80, 80).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x4a4a44 })), { surface: 'grass' }); g.player.walk({ at: [0, 0] }); g.cam.held('hand'); g.cam.stamp('camcorder');

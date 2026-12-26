@@ -14,27 +14,36 @@ const same = (id: string, note: string, lines: { readonly [end: string]: string 
 const each = (id: string, note: string, texts: readonly string[], max?: number): OwnLine[] => same(id, note, Object.fromEntries(texts.map((t) => [slug(t.replace(/^(?:the|an?) /, '')), t])), max);
 
 export const OWN: Readonly<Record<string, readonly OwnLine[]>> = {
-  boot: [ // before the engine runs: tools/lib/pack.mjs, whose loader looks them up in the page by itself, boot.ts and render/device.ts
-    ['engine.boot.loading', 'Loading', 'In the middle of an empty page while the game loads.', 20],
+  boot: [ // before the engine runs: tools/lib/loading.mjs, whose page looks them up by itself, and render/device.ts
+    ['engine.boot.loading', 'Loading', 'Large on the blue screen of a video deck while the game loads, in capitals.', 14],
+    ['engine.boot.error', 'Tape error', 'Large on the same screen when the game cannot start or go on, in capitals.', 16],
+    ['engine.boot.stage_tape', 'Reading the tape', 'The first of five stages while the game loads: the file itself arrives.', 30],
+    ['engine.boot.stage_things', 'Unpacking', 'Second stage: models, pictures and sounds. Behind it stands "214 of 238".', 24],
+    ['engine.boot.stage_place', 'Building the place', 'Third stage: the world of the game is put together.', 30],
+    ['engine.boot.stage_camera', 'Preparing the camera', 'Fourth stage.', 30],
+    ['engine.boot.stage_picture', 'First picture', 'Fifth stage: the camera takes its first picture. Then the title comes up.', 30],
+    ['engine.boot.of', '{n} of {all}', 'How many things are unpacked: "214 of 238".', 14],
+    ['engine.boot.of_mb', '{n} of {all} MB', 'How much of the file has arrived, in megabytes: "5 of 14 MB".', 18],
+    ['engine.boot.long', 'The first start takes longest.', 'Below the bar when loading takes more than eight seconds.', 50],
     ['engine.boot.no_gpu', 'This game needs WebGPU. Please open it in a current version of Chrome on a computer with a graphics card, or on a recent phone.', 'In place of the game. WebGPU and Chrome are names.'],
     ['engine.boot.insecure', 'WebGPU works only on https pages or in a file on your computer. Please open the https address of this game.', 'In place of the game. WebGPU and https stay as they are.'],
     ['engine.boot.damaged', 'This copy of the game is damaged. Please download it again.', 'In place of the game: the file is not complete.'],
     ['engine.boot.failed', 'The game could not start.', 'In place of the game.'],
-    ['engine.boot.no_webgpu', 'This browser has no WebGPU.', 'In place of the game, above "Please open this game in ...".'],
-    ['engine.boot.not_secure', 'WebGPU needs a secure page: open this file directly or over https.', 'In place of the game, above "Please open this game in ...".'],
-    ['engine.boot.no_card', 'WebGPU found no graphics card it can use.', 'In place of the game, above "Please open this game in ...".'],
-    ['engine.boot.please', 'Please open this game in a current version of Chrome, on a computer with a graphics card or a recent phone.', 'In place of the game, below the reason.'],
-    ['engine.boot.no_start', 'three.js did not start on WebGPU.', 'In place of the game, above "Please open this game in ...". three.js and WebGPU are names.'],
+    ['engine.boot.broke', 'The game cannot go on from here.', 'In place of the game after a fault. Below it is the button "Try again".'],
+    ['engine.boot.lost', 'The graphics card is gone: that happens after sleep, with a new driver, or when its memory is full. Close other games and tabs if it happens again.', 'In place of the game. Tabs are those of the browser.'],
+    ['engine.boot.again', 'Try again', 'Button: loads the game afresh.', 18],
+    ['engine.boot.copy', 'Copy the report', 'Button: puts a few technical lines about the fault on the clipboard, for whoever can help.', 26],
+    ['engine.boot.copied', 'Copied', 'On the same button, once that is done.', 26],
+    ['engine.boot.no_webgpu', 'This browser has no WebGPU.', 'In the report on a game that could not start.'],
+    ['engine.boot.not_secure', 'WebGPU needs a secure page: open this file directly or over https.', 'In the report on a game that could not start.'],
+    ['engine.boot.no_card', 'WebGPU found no graphics card it can use.', 'In the report on a game that could not start.'],
+    ['engine.boot.no_start', 'three.js did not start on WebGPU.', 'In the report on a game that could not start. three.js and WebGPU are names.'],
   ],
   always: [
-    ['engine.deck.loading', 'LOADING', 'Large on the blue screen of a video deck while the game loads.', 14],
     ['engine.deck.play', 'PLAY', 'What a video deck writes into the picture while it plays a tape. Many languages keep the word.', 8],
     ['engine.deck.stop', 'STOP', 'What a video deck writes into the picture when the tape has stopped. Many languages keep the word.', 8],
     ['engine.deck.pause', 'PAUSE', 'What a video deck writes into the picture while the tape is paused. Many languages keep the word.', 10],
     ['engine.deck.standby', 'STBY', 'Standby: a camera writes it into its display just before it records. Many languages keep it.', 8],
-    ['engine.deck.error', 'TAPE ERROR', 'Heading on the blue screen when the game cannot go on.', 16],
-    ['engine.deck.rewind_tap', 'Tap to rewind the tape.', 'Below the error on a phone: a tap starts the game afresh.'],
-    ['engine.deck.rewind_press', 'Press any button to rewind the tape.', 'Below the error: any key or button starts the game afresh.'],
     ['engine.title.press', 'Press {key:uiAccept} to start', 'On the title screen. The tag becomes the picture of a button.', 30],
     ['engine.title.tap', 'Tap to start', 'On the title screen of a phone.', 22],
     ['engine.title.play', 'Play', 'Button on the title screen: begins the game.', 12],
@@ -158,6 +167,10 @@ export const OWN: Readonly<Record<string, readonly OwnLine[]>> = {
     ...same('dev.about.', 'In the credits: an answer to how the game was made.', { unknown: 'unknown', on_import: 'added on import', with_effort: '{model}, reasoning effort {effort}', technique: '{tool}, TypeScript, three.js and WebGPU' }),
   ],
   /** A game that is opened by 52in1 for a round. Any game can be. */
+  choices: [
+    ['engine.page.game', 'This game', 'Tab of the settings, the first one: what can be chosen about this game alone, such as how hard it is.', 11],
+    ['engine.set.next', 'from the next run', 'Behind the name of a setting on that page that was changed in the middle of a run: this run goes on as it was. A run is one try, from the start to the results.', 20],
+  ],
   round: [
     ['engine.round.waiting', 'Waiting for the others', 'Last line of the results in a game that several people play at the same time: they are still at it.', 34],
     ['engine.count.points', 'points', 'What is counted, behind a number on a scoreboard: "120 points".', 24],
