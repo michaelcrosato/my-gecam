@@ -52,9 +52,9 @@ export const moments: Record<string, Challenge<any>> = {
     watch: (_g, s: Night) => { s.rival.lights = 'off'; return { score: Math.max(0, Math.round(80 * Math.min(1, (80 + s.gap()) / 85))), lost: down(s) }; },
   },
   slipstream: {
-    kind: 'moment', seconds: 15, verb: 'steer', goal: 'Get close behind her and stay there for five seconds', label: 'seconds', target: 5, args: { duel: '0' },
-    set: (g, s: Night) => quiet(s, () => { s.place({ gap: -30, kmh: 214, his: 212, on: 1060, duel: true }); s.rival.driver = g.vehicles.follow(s.route, { kmh: 224, skill: 0.9 }); s.lets = null; s.others([[230, 1, 96], [440, 0, 92]]); }, { what: 'seconds', now: () => s.best, of: 5 }),
-    watch: (_g, s: Night) => { if (s.car.draft > 0.33 && s.gap() < 0) s.best += 1 / 60; return { score: Math.floor(s.best * 10) / 10, lost: down(s) }; },
+    kind: 'moment', seconds: 15, verb: 'steer', goal: 'Get close behind her and stay there for four seconds', label: 'seconds', target: 4, args: { duel: '0' },
+    set: (g, s: Night) => quiet(s, () => { s.place({ gap: -38, kmh: 214, his: 212, on: 1060, duel: true }); s.rival.driver = g.vehicles.follow(s.route, { kmh: 224, skill: 0.9 }); s.lets = null; s.others([[230, 1, 96], [440, 0, 92]]); }, { what: 'seconds', now: () => Math.min(4, s.best), of: 4 }),
+    watch: (_g, s: Night) => { if (s.car.draft > 0.22 && s.gap() < 0) s.best += 1 / 60; return { score: Math.min(4, Math.floor(s.best * 10) / 10), lost: down(s) }; },
     autopilot: (_g, s: Night, pad) => { at(s, pad, side(s, s.rival)); const far = -s.gap() - 16, slower = s.rival.speed - s.car.speed; pad.set('throttle', Math.max(0, Math.min(1, 0.55 + far * 0.06 + slower * 0.25))); pad.set('brake', far + slower * 1.2 < -4 ? 0.5 : 0); },
   },
   'close-pass': {
