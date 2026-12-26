@@ -126,7 +126,7 @@ distortion are as large in every window, and the light meter looks at the same 4
 
 `together` in `game({ ... })` names the ways (`core/together.ts`, in the words of 52in1's checker). In such a run everybody has a **seat** (`core/seats.ts`): a `g` of his own, which inherits everything from
 the run and puts his player, hands and buttons in front, and with a picture of his own his camera and screen as well. A class of the engine that is made with it finds his without knowing it. What belongs to
-the world asks for all of them: `playersOf(g)`, `eyesOf(g)`, `lensesOf(g)`, `driverOf(g, car)`, `wearerOf(g, body)`. **Where anybody could be meant, `g.player` is a mistake.** Alone these are lists of one, and a
+the world asks for all of them: `playersOf(g)`, `eyesOf(g)`, `lensesOf(g)`, `driverOf(g, car)`, `wearerOf(g, body)`, `framed(g, p)` and `mayBeSeen(g, p)`. **Where anybody could be meant, `g.player` is a mistake.** Alone these are lists of one, and a
 run without `together` is what it was, step for step.
 
 - **In whose name.** `g.as(p, fn)` sets whose turn it is; sequences, timers and `use` remember for whom they were begun. In nobody's name `g.ui` and `g.cam` speak to everybody (`core/everyone.ts`).

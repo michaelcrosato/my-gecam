@@ -98,7 +98,9 @@ export class Hud {
    * is said to the one that lies over all of it.
    */
   private readonly parts = new Set<Hud>();
-  private readonly above: Hud | null;
+  private above: Hud | null;
+  /** Menus that come later than the run they belong to lie over its parts as well: `gecam keys` puts them round it. */
+  under(all: Hud): void { if (all === this || all === this.above) return; this.above = all; all.parts.add(this); }
   /** The one of a part whose player presses these buttons, or this one. */
   of(input: Input<any> | null): Hud { for (const p of this.parts) if (p.input === input) return p; return this; }
   /** What the deck writes into the picture instead of the camera's own stamps: PLAY under a title, STOP under the results. */
