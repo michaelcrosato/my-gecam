@@ -7,7 +7,7 @@ import { segmentTriangle, TriMesh } from '../world/trimesh.ts';
 /** One right arm as it is stored: fingers along -X, palm down, thumb towards +Z. The left one is its mirror image. */
 export interface ArmModel { geometry: BufferGeometry; mirrored: BufferGeometry; material: MeshStandardMaterial; bones: { name: string; parent: number; at: Vector3 }[]; watch: boolean }
 Assets.loader('arm', async (item, get): Promise<ArmModel> => {
-  const scene = await glb(await get('model'));
+  const scene = await glb(await get('model'), undefined, item.id);
   let mesh: SkinnedMesh | null = null;
   scene.updateMatrixWorld(true);
   scene.traverse((o) => { if ((o as SkinnedMesh).isSkinnedMesh) mesh = o as SkinnedMesh; });

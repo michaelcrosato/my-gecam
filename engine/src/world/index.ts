@@ -241,6 +241,9 @@ export class World implements WorldPart {
     return true;
   }
 
+  /** Is this inside something solid, as in the house across the street that is only one closed block? What is above one there is met from behind. (In a room that is a single box turned inside out it is, too.) */
+  inside(p: Vector3): boolean { return !!this.solidRay(p, UP, 1000) && this.back; }
+
   /** Is anything between two places that is solid and can move: a car, a door? */
   passing(from: Vector3, to: Vector3, ignore?: readonly unknown[]): boolean {
     const dir = to.clone().sub(from), l = dir.length();

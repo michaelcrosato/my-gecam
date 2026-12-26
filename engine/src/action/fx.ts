@@ -19,7 +19,7 @@ import { Falling } from './weather.ts';
 
 interface Sheets { sprites: any; marks: any; normal: any; size: [number, number]; strips: Record<string, Strip> }
 Assets.loader('fx', async (item, get): Promise<Sheets> => {
-  const [sprites, marks, normal] = await Promise.all([texture(await get('sprites'), item.files.sprites), texture(await get('marks'), item.files.marks, { srgb: true }), texture(await get('normal'), item.files.normal)]);
+  const [sprites, marks, normal] = await Promise.all([texture(await get('sprites'), item.files.sprites, { of: item.id }), texture(await get('marks'), item.files.marks, { of: item.id, srgb: true }), texture(await get('normal'), item.files.normal, { of: item.id })]);
   return { sprites, marks, normal, size: item.data!.size, strips: item.data!.strips };
 });
 
