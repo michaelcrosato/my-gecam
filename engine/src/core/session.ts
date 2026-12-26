@@ -82,6 +82,7 @@ export class Session {
     // Things are unpacked while the graphics card is still being opened. If something goes wrong with them, `load` says so.
     const assets = new Assets(source); Assets.hurry = true; hire(); void assets.loadAll(Session.wanted(spec, source).filter((id) => source.items[id]?.kind !== 'backdrop')).catch(() => {}); // panoramas go straight to the card
     const engine = await Engine.open({ canvas, model, seed: typeof spec.seed === 'number' ? spec.seed : 1, quality: o.quality, window: o.window ?? settings.window(innerWidth, innerHeight) });
+    if (Session.wanted(spec, source).some((id) => source.items[id]?.files.blobs)) engine.view.people.prepare(engine.view.gbuffer.formats); // people made of blobs have shaders of their own
     return new Session(spec, assets, engine, settings);
   }
   private constructor(spec: GameSpec<any>, assets: Assets, engine: Engine, settings: Settings) {

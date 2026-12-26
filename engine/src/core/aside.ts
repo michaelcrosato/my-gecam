@@ -3,6 +3,7 @@
  *
  * A kit is a function that uses nothing from outside and gives back functions. Its text is what the helpers are made of, so they come out of the page itself:
  * also from a file on disk, and inside somebody else's frame. Where a browser or the page's owner allows no helpers the same work is done here, in slices.
+ * A kit may also be a module with everything it imports, but for three.js: then the packer writes down what the helpers need of it (`asideModule`).
  */
 type Kit = Record<string, (...a: any[]) => any>;
 
@@ -28,13 +29,16 @@ interface Helper { worker: Worker; load: number; here: boolean }
 /** Work that somebody else may be doing. Whoever does not want to wait for it any more calls it off. */
 export interface Asked<T> { readonly result: Promise<T>; cancel(): void }
 
-interface Made { make: (...uses: unknown[]) => Kit; uses: readonly unknown[] }
+interface Made { make: (...uses: unknown[]) => Kit; uses: readonly unknown[]; /** What the packer wrote down; empty where nobody packs, as in Node. */ text?: string }
+type Asker<K extends Kit> = <F extends keyof K & string>(fn: F, weight: number, parts: () => readonly [args: Parameters<K[F]>, move?: Transferable[]]) => Asked<Awaited<ReturnType<K[F]>>>;
 const kits = new Map<string, Made>(), jobs = new Map<number, Job>(), own: Job[] = [];
 let helpers: Helper[] = [], refused = false, count = 0, busy = false, url = '';
 
 /** Names a kit. Do it where the module begins: the helpers get all of them when they are hired. `uses`: classes or functions it is handed when it is made, which use nothing from outside either. */
-export function aside<K extends Kit, U extends unknown[] = []>(name: string, make: (...uses: U) => K, ...uses: U): <F extends keyof K & string>(fn: F, weight: number, parts: () => readonly [args: Parameters<K[F]>, move?: Transferable[]]) => Asked<Awaited<ReturnType<K[F]>>> {
-  kits.set(name, { make: make as unknown as Made['make'], uses });
+export function aside<K extends Kit, U extends unknown[] = []>(name: string, make: (...uses: U) => K, ...uses: U): Asker<K> { kits.set(name, { make: make as unknown as Made['make'], uses }); return asker(name); }
+/** The same for a whole module x.ts. `text` is the default export of x.text.ts beside it, which stands empty there and is filled by the packer (tools/lib/bundle.mjs); `here`: what does the work on this thread. */
+export function asideModule<K extends Kit>(name: string, text: string, here: K): Asker<K> { kits.set(name, { make: () => here, uses: [], text }); return asker(name); }
+function asker<K extends Kit>(name: string): Asker<K> {
   return (fn, weight, parts) => {
     let job!: Job; const result = new Promise<any>((done, failed) => { job = { n: ++count, kit: name, fn, parts: parts as Parts, weight, done, failed, helper: null }; }); result.catch(() => {}); // whoever asked hears of it; whoever has called it off need not
     jobs.set(job.n, job); give(job);
@@ -42,7 +46,7 @@ export function aside<K extends Kit, U extends unknown[] = []>(name: string, mak
   };
 }
 function give(job: Job): void {
-  const h = helpers.length ? helpers.reduce((a, b) => (b.load < a.load ? b : a)) : null;
+  const h = helpers.length && kits.get(job.kit)!.text !== '' ? helpers.reduce((a, b) => (b.load < a.load ? b : a)) : null;
   if (h) try { const [args, move] = job.parts(); h.worker.postMessage([job.n, job.kit, job.fn, args], move ?? []); job.helper = h; h.load += job.weight; return; } catch { /* something that cannot be sent: then here */ }
   own.push(job); void self();
 }
@@ -57,7 +61,7 @@ async function self(): Promise<void> {
 function lose(h: Helper): void { if (!helpers.includes(h)) return; helpers = helpers.filter((x) => x !== h); h.worker.terminate(); if (!h.here && !helpers.length) refused = true; for (const j of jobs.values()) if (j.helper === h) { free(j); give(j); } }
 
 /** What a helper runs. It hands its results over instead of copying them: lists of numbers and pictures, however deep they lie. `__name` is there because some bundlers call it inside functions. */
-const source = (): string => `const __name=(f)=>f,kits={${[...kits].map(([n, { make, uses }]) => `${n}:(${make})(${uses.map((u) => `(${u})`).join()})`).join()}};postMessage(0);
+const source = (): string => `const __name=(f)=>f,kits={${[...kits].filter(([, k]) => k.text !== '').map(([n, { make, uses, text }]) => `${n}:${text ? `(()=>{${text};return KIT})()` : `(${make})(${uses.map((u) => `(${u})`).join()})`}`).join()}};postMessage(0);
 const dig=(v,to)=>{if(ArrayBuffer.isView(v))to.add(v.buffer);else if(typeof ImageBitmap!=='undefined'&&v instanceof ImageBitmap)to.add(v);else if(v&&typeof v==='object'&&typeof v[0]!=='number')for(const x of Object.values(v))dig(x,to);return to};
 onmessage=async({data:[n,kit,fn,args]})=>{try{const r=await kits[kit][fn](...args);postMessage([n,r],[...dig(r,new Set())])}catch(e){postMessage([n,null,String(e&&e.stack||e)])}}`;
 

@@ -1,15 +1,18 @@
 import { type BufferGeometry, Matrix4, type Mesh, type MeshStandardMaterial, Quaternion, type SkinnedMesh, type Texture, Vector3 } from 'three/webgpu';
 import type { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { asideModule, breathe } from '../core/aside.ts';
 import { Assets, type LibraryItem } from '../core/assets.ts';
 import { pictured, reader } from '../props/load.ts';
-import { type BlobBody, readBlobs } from './blobs.ts';
+import type { BlobBody } from './blobs.ts';
 import { type Clip, inflate, readPack } from './clips.ts';
 import { type AnyMaterial, cloth, eye, forRays, fur, glasses, hair, hide, lining, skin } from './look.ts';
 import { furOver, furTexture } from './fur.ts';
 import { J, JOINTS, N, PARENT, Skeleton80 } from './rig.ts';
 import { geometryOf, joinShapes, type Shape, shapeOf, shapesAside, tidy } from './shape.ts';
-import { type Shell, shell } from './shell.ts';
+import { pictured as painted, type Shell, shell } from './shell.ts';
+import { unpack } from './unpack.ts';
+import text from './unpack.text.ts';
 
 export interface Part { name: string; geometry: BufferGeometry; material: AnyMaterial; morphs: string[]; /** Hair that hangs below the chin and swings. */ loose?: boolean }
 /** A person of the library, ready to be put into the world any number of times. */
@@ -92,10 +95,14 @@ export async function readPerson(item: LibraryItem, bytes: Uint8Array<ArrayBuffe
   };
 }
 const HANDS = new Set(JOINTS.map((_, i) => i).filter((i) => /Hand|Thumb|Index|Middle|Ring|Little/.test(JOINTS[i])));
+const unpackHere = (bytes: Uint8Array<ArrayBuffer>, id: string) => unpack(bytes, id, breathe), far = asideModule('soft', text, { unpack: unpackHere });
 /** Somebody made of blobs. No model is needed: what rays meet and what a far crowd shows is made from the blobs themselves. */
-export async function readSoft(item: LibraryItem, bytes: Uint8Array<ArrayBuffer>): Promise<Prototype> { return softPerson(item, await readBlobs(bytes, item.id)); }
-export function softPerson(item: LibraryItem, b: BlobBody): Prototype {
-  const own = shell(b.cloud, b.at), d = item.data ?? {}, { shape, ranges, maps, orm } = own, I: number[] = []; for (let t = ranges[0][0]; t < ranges[0][0] + ranges[0][1]; t += 3) { const v = shape.I.subarray(t, t + 3); if (!v.some((i) => HANDS.has(shape.J[i * 4]))) I.push(...v); } // through spread fingers one sees the wall
+export async function readSoft(item: LibraryItem, bytes: Uint8Array<ArrayBuffer>): Promise<Prototype> {
+  const { body, inside } = await far('unpack', bytes.byteLength * 3, () => { const b = bytes.slice(); return [[b, item.id], [b.buffer]]; }).result.catch(() => unpackHere(bytes, item.id)); // what is wrong with a file is said here, in plain words
+  return softPerson(item, body, painted(inside));
+}
+export function softPerson(item: LibraryItem, b: BlobBody, own: Shell = shell(b.cloud, b.at)): Prototype {
+  const d = item.data ?? {}, { shape, ranges, maps, orm } = own, I: number[] = []; for (let t = ranges[0][0]; t < ranges[0][0] + ranges[0][1]; t += 3) { const v = shape.I.subarray(t, t + 3); if (!v.some((i) => HANDS.has(shape.J[i * 4]))) I.push(...v); } // through spread fingers one sees the wall
   return {
     item, id: item.id, sex: b.sex, child: !!d.child, age: d.age ?? 35, wear: d.wear ?? 'civil', height: b.height, hip: b.hip, rest: b.rest, inverse: b.inverse, inverses: JOINTS.map((_, i) => new Matrix4().fromArray(b.inverse, i * 16)), parts: [],
     dye: { share: own.share, mean: b.mean, suit: !!d.suit }, rays: null, lining: { geometry: geometryOf({ ...shape, I: Uint32Array.from(I) }), material: lining({ color: maps[0], orm: orm[0] }) }, blobs: { ...b, trunk: own.trunk }, far: { shape: own.shape, ranges: own.ranges, names: own.names, maps: own.maps, orm: own.orm },

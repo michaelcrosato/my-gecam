@@ -1,5 +1,5 @@
 import { DataTexture, LinearFilter, SRGBColorSpace, type Texture } from 'three/webgpu';
-import { type Cloud, PART } from '../render/blobs.ts';
+import { type Cloud, PART } from '../render/blob.ts';
 import { blobAt, LATE, TIP } from './blobs.ts';
 import { J, JOINTS, N } from './rig.ts';
 import { joinShapes, type Shape } from './shape.ts';
@@ -30,13 +30,20 @@ export interface Shell {
   /** What his arms must keep off: half widths of the trunk, to the side and to front or back, and its middle, at even heights from `low` to `high`, all with the arms held out. And how thick elbow and wrist are. */
   trunk: { low: number; high: number; wide: number[]; deep: number[]; z: number[]; elbow: number; wrist: number };
 }
+/** The same in plain numbers, as a helper hands it over: its two pictures are bytes yet. */
+export interface Plain extends Omit<Shell, 'maps' | 'orm'> { map: Uint8Array; orm: Uint8Array }
 
 /**
  * The plain body inside somebody made of blobs: what rays meet (shadows, mirrors, bounced light) and what a far crowd shows. Tubes round his bones, drawn in from outside
  * until they lie just below his skin: where half of the light coming in has been stopped. So he throws his own shadow, belly, hat and coat, and never stands in it.
  * `at`: places of the joints, arms held out as the blobs are.
  */
-export function shell(c: Cloud, at: Float32Array): Shell {
+export function shell(c: Cloud, at: Float32Array): Shell { return pictured(plain(c, at)); }
+/** Makes its pictures ready for the card. */
+export function pictured({ map, orm, ...p }: Plain): Shell {
+  const make = (d: Uint8Array): DataTexture => { const t = new DataTexture(d as any, PAGE, PAGE); t.minFilter = t.magFilter = LinearFilter; t.userData.keep = true; t.needsUpdate = true; return t; }, m = make(map), o = make(orm); m.colorSpace = SRGBColorSpace; return { ...p, maps: [m, m], orm: [o, o] };
+}
+export function plain(c: Cloud, at: Float32Array): Plain {
   const from = c.n[0], n = c.n[1], cells = new Map<number, number[]>(), key = (x: number, y: number, z: number) => (x + 512) * 1048576 + (y + 512) * 1024 + (z + 512), joint = (i: number): V3 => [at[i * 3], at[i * 3 + 1], at[i * 3 + 2]];
   const blobs = Array.from({ length: n }, (_, i) => { const q = blobAt(c, from + i); let k = 0; for (let j = 1; j < 4; j++) if (q.weights[j] > q.weights[k]) k = j; return { ...q, main: Math.min(q.joints[k], JOINTS.length - 1) === q.joints[k] ? q.joints[k] : J.head }; });
   blobs.forEach((q, i) => { if (q.part === PART.mouth || q.part === PART.lid) return; const k = key(Math.floor(q.place[0] / CELL), Math.floor(q.place[1] / CELL), Math.floor(q.place[2] / CELL)), l = cells.get(k); if (l) l.push(i); else cells.set(k, [i]); });
@@ -60,7 +67,7 @@ export function shell(c: Cloud, at: Float32Array): Shell {
   const list = tubes(joint), made = list.map((t) => tube(t, skin, joint)), body = made.filter((_, i) => list[i].name === 'body'), head = made.filter((_, i) => list[i].name === 'head'), parts = [joinShapes(body.map((m) => m.shape)).shape, joinShapes(head.map((m) => m.shape)).shape], { shape, ranges } = joinShapes(parts), { map, orm } = paint(blobs, list, made.map((m) => m.radius));
   const share = [0, 0, 0, 0]; for (const q of blobs) share[q.code] += q.alpha / n; const r = made[0].radius, T = list[0], S = T.sides, rings = Array.from({ length: T.rings }, (_, k) => k), arm = list.findIndex((t) => t.joints[1] === J.leftUpperArm), thick = (x: number) => { const t = list[arm], k = Math.round(x * (t.rings - 1)); let m = 0; for (let i = 0; i < t.sides; i++) m += made[arm].radius[k * t.sides + i] / t.sides; return m; };
   const trunk = { low: T.at[0][1], high: T.at[1][1], wide: rings.map((k) => Math.max(r[k * S + (S >> 2)], r[k * S + ((3 * S) >> 2)])), deep: rings.map((k) => (r[k * S] + r[k * S + (S >> 1)]) / 2), z: rings.map((k) => mix(T.at[0], T.at[1], k / (T.rings - 1))[2] + (r[k * S] - r[k * S + (S >> 1)]) / 2), elbow: thick(0.55), wrist: thick(0.93) };
-  return { shape, ranges, names: ['body', 'head'], maps: [map, map], orm: [orm, orm], share, trunk };
+  return { shape, ranges, names: ['body', 'head'], map, orm, share, trunk };
 }
 
 /** The pieces: trunk, head, and arm, hand, leg and foot on both sides. */
@@ -108,7 +115,7 @@ function tube(t: Tube, skin: (o: V3, d: V3, reach: number, own: Set<number>, to:
 }
 
 /** Every blob leaves its colour on the tube it lies on, those farther out on top. */
-function paint(blobs: readonly (ReturnType<typeof blobAt> & { main: number })[], list: readonly Tube[], radii: readonly Float32Array[]): { map: Texture; orm: Texture } {
+function paint(blobs: readonly (ReturnType<typeof blobAt> & { main: number })[], list: readonly Tube[], radii: readonly Float32Array[]): { map: Uint8Array; orm: Uint8Array } {
   const sum = new Float32Array(PAGE * PAGE * 4), codes = new Float32Array(PAGE * PAGE * 4), rough = new Float32Array(PAGE * PAGE), data = new Uint8Array(PAGE * PAGE * 4), more = new Uint8Array(PAGE * PAGE * 4);
   list.forEach((t, n) => {
     const way = t.ball ? ([0, 1, 0] as V3) : unit(add(t.at[1], t.at[0], -1)), long = Math.hypot(...add(t.at[1], t.at[0], -1)), side = cross(way, t.turn), R = radii[n], [px, py, pw, ph] = t.page;
@@ -121,5 +128,5 @@ function paint(blobs: readonly (ReturnType<typeof blobAt> & { main: number })[],
     for (let round = 0; round < 6; round++) { const from = sum.slice(); for (let y = 0; y < ph; y++) for (let x = 0; x < pw; x++) { const o = (py + y) * PAGE + px + x; if (from[o * 4 + 3] > 1e-3) continue; for (const [i, j] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const Y = y + j; if (Y < 0 || Y >= ph) continue; const e = (py + Y) * PAGE + px + ((x + i + pw) % pw), k = from[e * 4 + 3]; if (k <= 1e-3) continue; for (let a = 0; a < 3; a++) sum[o * 4 + a] += (from[e * 4 + a] / k) * 0.01; sum[o * 4 + 3] += 0.01; for (let a = 0; a < 4; a++) codes[o * 4 + a] += (codes[e * 4 + a] / k) * 0.01; rough[o] += (rough[e] / k) * 0.01; } } }
   });
   for (let o = 0; o < PAGE * PAGE; o++) { const w = sum[o * 4 + 3] || 1; let c = 0; for (let a = 1; a < 4; a++) if (codes[o * 4 + a] > codes[o * 4 + c]) c = a; for (let j = 0; j < 3; j++) data[o * 4 + j] = Math.round(Math.min(1, sum[o * 4 + j] / w) * 255); data[o * 4 + 3] = 255; more[o * 4] = c * 85; more[o * 4 + 1] = Math.round((rough[o] / w || 0.8) * 255); more[o * 4 + 3] = 255; }
-  const make = (d: Uint8Array): DataTexture => { const t = new DataTexture(d as any, PAGE, PAGE); t.minFilter = t.magFilter = LinearFilter; t.userData.keep = true; t.needsUpdate = true; return t; }, map = make(data); map.colorSpace = SRGBColorSpace; return { map, orm: make(more) };
+  return { map: data, orm: more };
 }

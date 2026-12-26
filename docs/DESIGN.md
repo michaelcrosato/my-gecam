@@ -69,10 +69,14 @@ hear and answer. Who adds something that takes long should know:
 
 - A *kit* is one function that uses nothing from outside and gives back functions; its text is what the helpers are made of. So they come out of the page itself, also from a file on disk
   and inside a frame of another site. Where no helpers are allowed the same work is done on the page's thread, in slices. There is one for ray trees and bodies, pictures, people's shapes, fur,
-  recordings, countries and the grime of roads.
+  recordings, countries and the grime of roads. A whole module can be a kit as well, if nothing of three.js is in it: put an empty `x.text.ts` beside `x.ts`, and the packer writes into it what the
+  helpers need (`asideModule`). People made of blobs are unpacked that way (`people/unpack.ts`).
 - Trees are asked for as soon as a shape comes into the world (`engine.expect`) and taken when somebody needs them; what has not come by then is made on the spot, so nothing ever fails for it.
 - Things may be handed over before their pictures are there (`Assets.owe`). A world can be built from them; whoever needs the pixels themselves asks `pictured(texture)`.
-- What a part does once, before its first step, goes into `once()`, a generator: it is run in slices, at the turn it has in every other step.
+- What a part does once, before its first step, goes into `once()`, a generator: it is run in slices, at the turn it has in every other step. What a big place still has to do once its maker has
+  everything he gives back goes to `engine.afterwards`: it is done in slices where the game's `*build` stops at a `yield`, or as soon as anybody asks the world for something.
+- A long search whose answer depends on nothing but its question asks `known(question, search)` (`core/known.ts`): the packer puts the answers of the first world into the file.
+- The packer also writes down which colour pictures the first picture needs (`first` in `library.json`). Those go to the card while the world is still being built; all others when something shows them.
 - **Nothing of this may change a world.** The same seed gives the same tape, whoever did the work and in whatever order it came back. `tests/start.test.ts` holds the trees against those of
   the engine before.
 

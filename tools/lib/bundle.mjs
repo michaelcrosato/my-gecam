@@ -45,6 +45,7 @@ function slim(gameDir, only) {
 const engine = (minify, thin, only) => ({ name: 'gecam', setup(b) {
   b.onResolve({ filter: /^gecam$/ }, () => ({ path: path.join(SRC, 'index.ts') }));
   b.onResolve({ filter: /^gecam\// }, (a) => ({ path: path.join(SRC, a.path.slice(6)) }));
+  b.onLoad({ filter: /engine\/src\/.*\.text\.ts$/ }, async (a) => ({ contents: await textOf(a.path.replace('.text.ts', '.ts'), minify), loader: 'text' }));
   if (minify) b.onLoad({ filter: /engine\/src\/.*\.ts$/ }, async (a) => {
     // Comments and indentation inside shader strings are dead weight in the finished page.
     let s = await fs.promises.readFile(a.path, 'utf8');
@@ -54,6 +55,14 @@ const engine = (minify, thin, only) => ({ name: 'gecam', setup(b) {
     return { loader: 'ts', contents: s.replace(/\/\* wgsl \*\/ `((?:\\[\s\S]|\$\{(?:[^{}]|\{[^{}]*\})*\}|[^`\\])*)`/g, (_, w) => '`' + w.replace(/^\s*\/\/\/?.*$/gm, '').replace(/(^|[\s;{}])\/\/[^\n]*$/gm, '$1').replace(/\/\*[\s\S]*?\*\//g, '').replace(/[ \t]+$/gm, '').replace(/^[ \t]+/gm, '').replace(/\n{2,}/g, '\n') + '`') };
   });
 } });
+
+/** A module and all it needs as one text that leaves its exports in `KIT`: what the helpers beside the page's thread are made of (core/aside.ts). Whatever else its imports would do when they are loaded is left out. */
+export async function textOf(file, minify) {
+  const alone = { name: 'alone', setup(b) { b.onResolve({ filter: /^\.\.?\// }, (a) => (a.importer.startsWith(SRC) ? { path: path.resolve(a.resolveDir, a.path), sideEffects: false } : undefined)); } };
+  const { outputFiles, metafile } = await build({ entryPoints: [file], absWorkingDir: ROOT, bundle: true, write: false, format: 'iife', globalName: 'KIT', target: 'es2024', minify, legalComments: 'none', logLevel: 'silent', plugins: [alone, threeSmall], metafile: true, treeShaking: true });
+  const much = Object.entries(Object.values(metafile.outputs)[0].inputs).filter(([f, { bytesInOutput: n }]) => n && f.includes('/three/')); if (much.length) throw new Error(`${path.relative(ROOT, file)} brings along three.js (${much[0][0]}), and a helper has no use for it.\n  Fix: keep what makes objects of three.js out of the functions it exports`);
+  return outputFiles[0].text;
+}
 
 export function entryOf(gameDir) {
   const f = ['game.ts', 'game.js'].map((n) => path.join(gameDir, n)).find((p) => fs.existsSync(p));

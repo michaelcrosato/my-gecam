@@ -105,7 +105,7 @@ function shapeCore() {
   return { tidy, rounded, upright, /** As it is drawn: close to the lens, and far away. */ near: (s: Shape): Shape => upright(rounded(tidy(s))), far: (s: Shape): Shape => upright(tidy(s)) };
 }
 export const { tidy, rounded, upright } = shapeCore();
-export const shapesAside = aside('shapes', shapeCore);
+export const shapesAside = /* @__PURE__ */ aside('shapes', shapeCore);
 
 /** A geometry three.js can draw as a skinned mesh. */
 export function geometryOf(s: Shape, groups?: [number, number][]): BufferGeometry {

@@ -71,6 +71,12 @@ describe('work beside the page', () => {
   test('the kits use nothing from outside: their text alone gives the same trees', () => {
     const core = new Function(`const __name = (f) => f; return (${treeCore})()`)() as ReturnType<typeof treeCore>, list = shapes(); for (const [n, g] of Object.entries(list)) { const a = core.rays(raw(g), flagsOf(mats)), b = takeRays(g, flagsOf(mats), false); assert.deepEqual(Buffer.compare(bytes(a.nodes), bytes(b.nodes)), 0, n); }
   });
+  test('somebody made of blobs is the same, unpacked by a helper from what the packer has written down', async () => {
+    const { textOf } = await import('../tools/lib/bundle.mjs'), { unpack } = await import('../engine/src/people/unpack.ts'), root = path.join(import.meta.dirname, '..'), file = () => new Uint8Array(fs.readFileSync(path.join(root, 'library/people/man_checked_shirt.blobs')));
+    const text = await textOf(path.join(root, 'engine/src/people/unpack.ts'), true), kit = new Function(`${text};return KIT`)() as { unpack: typeof unpack }, flat = (v: any): unknown => (ArrayBuffer.isView(v) ? `${v.constructor.name} ${v.byteLength} ${createHash('md5').update(bytes(v)).digest('hex')}` : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, flat(x)])) : v);
+    const far = await kit.unpack(file(), 'x'), here = await unpack(file(), 'x'); assert.deepEqual(flat(far), flat(here)); assert.ok(far.body.cloud.words.length > 1e5 && far.inside.map.length > 1e4); assert.ok(text.length < 60000, `${text.length} letters: something came along that helpers have no use for`);
+    await assert.rejects(kit.unpack(file().slice(0, 5000), 'x'), /the blobs of "x".*copy it again/s);
+  });
   test('slices give back what the work gives back, in its order, and let others in between', async () => {
     const list: number[] = []; function* work(): Generator<unknown, string, void> { for (let i = 0; i < 6; i++) { const t = performance.now(); while (performance.now() - t < 25); list.push(i); yield; } return 'done'; }
     let turns = 0; const other = setInterval(() => turns++, 1), said = await inSlices(work()); clearInterval(other); assert.equal(said, 'done'); assert.deepEqual(list, [0, 1, 2, 3, 4, 5]); assert.ok(turns >= 2, `${turns} turns for others`); list.length = 0; assert.equal(atOnce(work()), 'done'); assert.equal(list.length, 6);
