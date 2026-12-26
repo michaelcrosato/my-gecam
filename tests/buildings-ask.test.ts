@@ -38,6 +38,17 @@ describe('what a building is asked', { timeout: LIMIT }, () => {
     });
     assert.ok(r.shut > 0.5 && r.shut < 0.75, `${r.shut} m before the shut door`); assert.ok(r.open < -0.3, `${r.open} m: he did not go through`);
   });
+  test('knows what hangs before its windows: curtains, nets and boards are where rays would find them', async () => {
+    const all = { shut: 0, blocked: 0, free: 0, clear: 0, nets: 0, windows: 0, cloth: 0 }; for (const o of [{ of: 'house', seed: 'maple' }, { of: 'house', seed: 'elm' }, { of: 'rowhouse' }, { of: 'cabin', state: 'abandoned', seed: 'ruin' }].slice(0, soft ? 2 : 4)) {
+      const r = await ask(o, (b, g) => {
+        const out = { shut: 0, blocked: 0, free: 0, clear: 0, nets: 0, windows: 0, cloth: 0 }, V = b.windows[0].at.clone().setScalar(0); if (g.engine.clear(V.clone().setY(50), V.clone().setY(60)) === null) return null;
+        for (const w of b.windows) { const h = (w.facing * Math.PI) / 180, fx = Math.sin(h), fz = -Math.cos(h); out.windows++; if (w.veil.net) out.nets++; if (w.veil.cloth.length) out.cloth++;
+          for (let y = 1.15; y < 1.7; y += 0.1) for (let x = -0.45; x < 0.46; x += 0.1) { const at = (d: number) => V.clone().set(w.pane.x + fx * d - fz * x, w.pane.y + y, w.pane.z + fz * d + fx * x), clear = g.engine.clear(at(-0.4), at(0.9), 0), hid = w.veil.cloth.some(([p, q, lo, hi]: number[]) => x > p - 0.03 && x < q + 0.03 && y > lo && y < hi), near = w.veil.cloth.some(([p, q]: number[]) => Math.abs(x - p) < 0.06 || Math.abs(x - q) < 0.06); if (near) continue; if (hid) { out.shut++; if (!clear) out.blocked++; } else { out.free++; if (clear) out.clear++; } } } // folds wave a little at the hem
+        return out; });
+      if (r) for (const k in all) (all as any)[k] += (r as any)[k];
+    }
+    if (!all.windows) return; assert.ok(all.cloth > 5 && all.nets > 0, JSON.stringify(all)); assert.ok(all.blocked > all.shut * 0.93, `rays go through what hangs there: ${JSON.stringify(all)}`); assert.ok(all.clear > all.free * 0.6, `something else hangs there: ${JSON.stringify(all)}`);
+  });
   test('hiding places are only such as the player gets to with the doors as they are', async () => {
     const r = await ask({ of: 'rowhouse', seed: 'hideaway' }, (b, g, steps) => {
       const rooms = () => [...new Set(b.hides.map((h: any) => h.room))].sort() as string[], out: any = { all: b.hides.length }, child = b.door('landing', 'child'), closet = b.closets.find((c: any) => c.room === 'bedroom');

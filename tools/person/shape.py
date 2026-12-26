@@ -316,7 +316,13 @@ def cavity(s, first):
     near = mine & (np.linalg.norm((first - lip - [0, 0, -0.03]) / [1, 1, 1.3], axis=1) < 0.06)
     box = head[(np.abs(first[t[head]].mean(1) - lip) < [0.032, 0.018, 0.05]).all(1) & (first[t[head]].mean(1)[:, 2] < lip[2] - 0.001)]
     c = s.texture(box, np.full((len(box), 3), 1 / 3))[:, :3]
-    tooth[t[box[(c.min(1) > 0.74 * c.max(1)) & (c.max(1) > 0.4)]]] = True  # white and not the colour of skin
+    red = head[(np.linalg.norm(first[t[head]].mean(1) - s.joints[J['lipBottom']], axis=1) < 0.01) & (s.normals(first)[t[head][:, 0]][:, 2] > 0.3)]
+    lips = np.median(s.texture(red, np.full((len(red), 3), 1 / 3))[:, :3].mean(1)) if len(red) else 0.4
+    pale = c.min(1) > 0.74 * c.max(1)
+    white = np.zeros(n, bool)
+    tooth[t[box[pale & (c.mean(1) > 0.4)]]] = True
+    pale_place = tooth.copy()
+    white[t[box[pale & (c.mean(1) > max(0.4, 1.25 * lips))]]] = True  # so are dark lips now and then, but not this bright
     seen, N = np.zeros(n, bool), s.normals(first)
     for turn, lift in ((0, 0), (40, 0), (320, 0), (80, 0), (280, 0), (0, 25), (0, -25)):
         c = Camera(turn, 400, 400, 1600, middle=lip, lift=lift)
@@ -325,7 +331,14 @@ def cavity(s, first):
         x, y = (np.clip(p[:, k], 0, 399).astype(int) for k in (0, 1))
         seen |= (p[:, 2] < depth[y, x] + 0.0015) & ((N * c.rays(first)).sum(1) > 0.05)
         if (turn, lift) == (0, 0):
-            tooth &= p[:, 2] > cv2.erode(depth, np.ones((7, 7), np.uint8))[y, x] + 0.0015  # behind the lips, though there may be a gap between them
+            hidden = p[:, 2] > depth[y, x] + 0.0015
+            gap = (p[:, 2] > cv2.erode(depth, np.ones((7, 7), np.uint8))[y, x] + 0.0015) & (np.abs(first - lip) < [0.028, 0.005, 1]).all(1)  # there may be one between the lips
+            tooth &= hidden | (white & gap)  # a white moustache and grey stubble are neither
+            E = neighbours(s)
+            for _ in range(3):  # and whatever is as white beside them
+                beside = np.zeros(n, bool)
+                beside[E[tooth[E[:, 0]], 1]] = beside[E[tooth[E[:, 1]], 0]] = True
+                tooth |= beside & (hidden | gap) & pale_place
     skin = np.nonzero(mine & seen & ~tooth)[0]
     if not len(skin):  # a helmet with its visor down
         return np.zeros(0, int), np.zeros(0), skin

@@ -1,15 +1,18 @@
 // What games ask of people in a scene: the player's own body, faces that turn, a camera crew, notes on people, free ground, doors that stay shut.
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { before, describe, test } from 'node:test';
 import * as THREE from 'three/webgpu';
+import { TV } from '../engine/src/camera/frame.ts';
 import type { Person } from '../engine/src/people/index.ts';
 import { Suspect } from '../engine/src/people/police.ts';
 import { search } from '../tools/lib/library.mjs';
+import { entry } from '../tools/lib/person.mjs';
 import { lab as playing, load as arms } from './action-lab.ts';
 import { ACTS } from '../engine/src/people/acts.ts';
 import { furTexture } from '../engine/src/people/fur.ts';
 import { J } from '../engine/src/people/rig.ts';
-import { bodies, field, flat, index, lab, load, read, same, slab, spot, V } from './people-lab.ts';
+import { bodies, DT, type Field, field, flat, index, type Lab, lab, load, read, same, slab, spot, V } from './people-lab.ts';
 
 before(async () => { await load(); await arms(); });
 const turn = (a: number, b: number): number => Math.abs(((a - b + 540) % 360) - 180);
@@ -106,12 +109,20 @@ describe('a locked door', () => {
   });
 });
 
-test('everybody can be found by age and build', () => {
-  const people = Object.fromEntries(Object.entries(index).filter(([id, it]) => it.kind === 'person' && !/^creature/.test(id))), first = (words: string): string => search(people, words)[0]?.id;
-  for (const [id, it] of Object.entries(people)) {
-    const { age, child } = it.data, tags = it.tags as string[]; assert.match(it.about, /\b(about )?\d\d\b/, `${id}: how old?`); if (!child) assert.match(it.about.split(':')[0], /medium build|slim|stout|stocky|sturdy|athletic|big/i, `${id}: what build?`);
-    assert.equal(tags.includes('old'), age >= 55, `${id}, ${age}: old?`); assert.equal(tags.includes('young'), age <= 28, `${id}, ${age}: young?`);
+const found = (id: string, it: any): void => {
+  const { age, child } = it.data, tags = it.tags as string[]; assert.match(it.about, /\b(about )?\d\d\b/, `${id}: how old?`); if (!child) assert.match(it.about.split(':')[0], /medium build|slim|stout|stocky|sturdy|athletic|big/i, `${id}: what build?`);
+  assert.equal(tags.includes('old'), age >= 55, `${id}, ${age}: old?`); assert.equal(tags.includes('young'), age <= 28, `${id}, ${age}: young?`);
+};
+test('whoever is made from a sentence comes into the library with age and build, whatever the sentence leaves out', () => {
+  for (const [about, age, sex, body, says, tag] of [['a stout trucker of 55 in a quilted waistcoat', 55, 'm', 'ranger', /^Man about 55, stout: a stout trucker/, 'stout'], ['A woman of 60 in a raincoat, grey bob', 60, 'f', 'woman_long_cardigan', /^Woman about 60, slim: a woman of 60/, 'elderly'], ['a young man in slim trousers and a big scarf', 23, 'm', 'man_hoodie', /medium build/, 'young'],
+    ['a man of 48 in a grey suit, overweight, thin moustache', 48, 'm', 'man_black_suit', /^Man about 48, stout/, 'middle-aged'], ['White man about 40, stocky: brown overalls', 40, 'm', 'farmer', /^White man about 40, stocky: brown overalls$/, 'stocky'], ['an old, dirty tramp in sturdy boots, 35', 35, 'm', 'nobody', /^Man about 35, medium build/, 'tramp']] as const) {
+    const it = entry({ about, data: { age, sex, height: 1.8 }, files: { blobs: 'people/x.blobs' }, bytes: 1 }, undefined, index[body]); found(about, it); assert.match(it.about, says); assert.ok(it.tags.includes(tag), `${about}: ${it.tags}`); assert.ok(it.tags.includes(sex === 'f' ? 'woman' : 'man'));
   }
+  const old = index.ranger, again = entry({ about: 'somebody else', data: { age: 20, sex: 'm', height: 2 }, files: { blobs: 'people/ranger.blobs' }, bytes: 7 }, old); assert.deepEqual([again.about, again.tags, again.files.model, again.data.age, again.bytes], [old.about, old.tags, old.files.model, 60, 7], 'who was there keeps what is said about him');
+});
+test('everybody can be found by age and build, and stands on the page that lists them', () => {
+  const people = Object.fromEntries(Object.entries(index).filter(([id, it]) => it.kind === 'person' && !/^creature/.test(id))), first = (words: string): string => search(people, words)[0]?.id, page = fs.readFileSync(new URL('../engine/src/people/HELP.md', import.meta.url), 'utf8').match(/\*\*Who there is\*\*[\s\S]*?\n\n/)![0];
+  for (const [id, it] of Object.entries(people)) { found(id, it); assert.ok(new RegExp(`\\b${id}\\b|(?<=\\s)${id.replace(/^(wo)?man/, '')}(?![a-z_])`).test(page), `${id} is missing in people/HELP.md`); }
   assert.equal(first('old woman'), 'woman_long_cardigan'); assert.equal(first('stout man'), 'man_bald_tie'); assert.match(first('teenager'), /^teen/); assert.ok(people[first('young woman')].data.age < 29 && people[first('old man')].data.age > 54);
 });
 
@@ -119,6 +130,19 @@ test('twelve at most are posed in every step, and it does not matter who asks', 
   const go = (ask: boolean) => { const l = lab(6), a = l.people.add('man_denim_jacket', { at: [0, 0] }), b = l.people.add('woman_cardigan', { at: [3, 0] }); a.goTo([5, -5]); b.follow(a); l.run(5, () => { if (ask) a.joint('head'); }); return [a, b].map((p) => p.position.toArray().map((x) => x.toFixed(5)).join()).join(' '); }; assert.equal(go(true), go(false)); same(lab(1).people.few, true, 'nobody is a small cast');
 });
 
+test('whoever waits for something somebody was told to do goes on when he is shot dead or taken away', () => {
+  type Order = (p: any, q: any, l: Field) => any; const near = (p: any, x: number, z = 0): [number, number] => [p.position.x + x, p.position.z + z], put = (l: Field, p: any, x: number, y: number, z: number, w: number, h: number, d: number) => { const m = slab(p.position.x + x, y, p.position.z + z, w, h, d); l.g.world.add(m); return m; };
+  const orders: Record<string, Order> = {
+    goTo: (p) => p.goTo(near(p, 7, 7)), follow: (p, q) => p.follow(q), flee: (p, q) => p.flee(q), face: (p) => p.face(p.heading + 170), wave: (p) => p.act('wave', { seconds: 60 }), folded: (p) => p.act('arms_folded', { seconds: 60 }), dance: (p) => p.act('dance', { seconds: 60 }), sit: (p, _q, l) => p.sit(put(l, p, 3, 0.23, 0, 0.5, 0.46, 0.5)), 'sit far off': (p) => p.sit(near(p, 6), 90), 'sit near by': (p, _q, l) => { put(l, p, 1, 0.23, 0, 0.5, 0.46, 0.5); return p.act('sit'); },
+    lean: (p, _q, l) => { put(l, p, 0, 1.2, 0.45, 3, 2.4, 0.2); return p.act('lean', { seconds: 60 }); }, reload: (p) => { p.hold(slab(0, 0, 0, 0.1, 0.1, 0.3)); return p.act('reload', { seconds: 60 }); }, pointAt: (p) => p.pointAt([p.position.x + 5, 1.3, p.position.z - 5], { seconds: 60 }), say: (p) => p.say('We heard the bang, and then the lights went out in the whole street, all at once.'), wound: (p) => p.wound({ bleeds: 600 }), helps: (p, q) => { q.wound(); return q.help(p); }, 'is helped': (p, q) => { p.wound(); return p.help(q); },
+    fight: (p, q) => p.fight({ against: q }), fear: (p, q) => p.fear({ of: q }), suspect: (p) => p.suspect({ complies: 0.6 }), stalk: (p, _q, l) => p.stalk(l.me, { rest: 0 }), leads: (p, q) => p.escort(q, near(p, 7, 7)), 'is led': (p, q) => q.escort(p, near(p, 7, 7)),
+  }, list = Object.keys(orders);
+  for (const [how, end] of [['is shot dead', (p: any) => { p.hit(300, V(p.position.x + 3, 1.3, p.position.z), V(p.position.x, 1.2, p.position.z)); assert.ok(!p.alive); }], ['is taken away', (p: any) => p.remove()]] as [string, (p: any) => void][]) {
+    const l = field(4), went = new Set<string>(), all: any[] = []; (l.g as any).input = { actionNames: () => [] }; l.me.position.set(90, 0, 90); // each has his own corner of the world
+    list.forEach((name, i) => { const at: [number, number] = [-72 + (i % 6) * 26, -60 + Math.floor(i / 6) * 32], p = l.people.add('man_denim_jacket', { at, facing: 0, name }), q = l.people.add('soldier_desert', { at: [at[0] + 2, at[1] + 2], facing: 0, name: `beside ${name}` }), wait = orders[name](p, q, l); all.push(p); l.g.run(function* () { yield wait; went.add(name); }); });
+    l.go(0.2); assert.deepEqual([...went], [], `${how}: over before it began`); for (const p of all) end(p); l.go(3); assert.deepEqual(list.filter((n) => !went.has(n)), [], `he ${how}: these wait for ever`);
+  }
+});
 describe('acts that need a thing', () => {
   test('sit takes the chair, crate or wall that is there, before him or beside him, and says so where none is', () => {
     const l = lab(2, true), w = l.g.world, told: string[] = []; l.g.log = (t: string) => told.push(t); const sat = (at: [number, number], facing: number): Person => { const p = l.people.add('man_denim_jacket', { at, facing }); p.joint('head'); p.act('sit'); l.run(3.5); return p; };
@@ -146,5 +170,41 @@ describe('looks', () => {
     assert.ok(n > 40000, 'strands'); assert.ok(sum / n < 0.03, `gives back ${((100 * sum) / n).toFixed(1)} percent of the light`); assert.ok(ape.height * index.creature_ape.data.scale > 2.05, 'as tall as the text says');
     let eyes = 9, low = 9, wide = 0; const e = ['leftEye', 'rightEye'].map((j) => new THREE.Vector3().setFromMatrixPosition(ape.inverses[J[j]].clone().invert())); for (let i = 0; i < at.length; i += 3) { for (const q of e) eyes = Math.min(eyes, Math.hypot(at[i] - q.x, at[i + 1] - q.y, at[i + 2] - q.z - 0.02)); low = Math.min(low, at[i + 1]); wide = Math.max(wide, Math.abs(at[i])); }
     assert.ok(eyes > 0.012, `fur ${(eyes * 1000).toFixed(0)} mm from an eye`); assert.ok(low < 0.12 && wide > 0.5, 'down to the feet and out to the wrists'); assert.ok(!bodies.get('man_denim_jacket')!.parts.some((p) => p.name === 'fur'));
+  });
+});
+
+describe('a crowd before the lens', () => {
+  /** A camera of 48 degrees at (x, z) that looks along `heading`, as the engine keeps it for each picture that is taken. */
+  const shooting = (x: number, z: number, heading: number, height = 540) => { const c = new THREE.PerspectiveCamera(37, 4 / 3, 0.05, 1000); c.position.set(x, 1.6, z); c.rotation.y = (-heading * Math.PI) / 180; c.updateProjectionMatrix(); c.updateMatrixWorld(true); return { camera: c, lighting: { height }, shape: TV }; };
+  const takes = (l: Lab, ...views: ReturnType<typeof shooting>[]) => { l.g.looks = views.map((view) => ({ cam: null, eye: view.camera, view })); l.g.player = null; return views; }, IDS = ['police_vest', 'woman_cardigan', 'woman_long_hair']; // all of them blobs
+  test('nobody in the picture turns from the plain body into blobs, or back, from one picture to the next, however close they stand and wherever it looks', () => {
+    for (const low of [false, true]) {
+      const l = lab(1), [v] = takes(l, shooting(0, 12, 0, low ? 324 : 540)), c = v!.camera, was = new Map<any, number>(); l.g.engine.low = low; l.people.crowd({ area: { from: [-10, -12], to: [10, 10] }, count: 90, doing: 'walk', ids: IDS }); const all = l.people.crowds[0]!.members; let changed = 0, most = 0, soft = 0;
+      for (let i = 0; i < 60 * 12; i++) {
+        c.position.set(0, 1.6, 12 - i / 60); c.rotation.y = Math.sin(i / 90) * 0.5; c.updateMatrixWorld(true); l.run(DT); l.people.frame(DT); soft = Math.max(soft, all.filter((m) => m.soft).length);
+        for (const m of all) { const q = V(m.x, 1, m.z).applyMatrix4(c.matrixWorldInverse), by = Math.abs(m.share - (was.get(m) ?? 0)); was.set(m, m.share); assert.equal(!!m.soft?.visible, m.share > 0); if (i && q.z < -0.3 && Math.abs(q.x) < -q.z * 0.4) { if (by) changed++; most = Math.max(most, by); } }
+      }
+      assert.ok(changed > 200, `only ${changed} changes`); assert.ok(most < 0.0501, `${low ? 'on a phone ' : ''}by ${most.toFixed(2)} in one picture`); assert.ok(soft <= (low ? 12 : 34), `${soft} made of blobs at once`);
+      c.position.set(0, 1.6, -30); c.rotation.y = Math.PI; c.updateMatrixWorld(true); l.people.frame(DT); assert.ok(all.every((m) => !(m.far < 0.3) || m.share === 1), 'after a cut whoever is near is made of blobs in the first picture'); // nobody has seen him before
+    }
+  });
+  test('several crowds share the places there are for people made of blobs with those who have a name: nobody is left to somebody who does not draw him', () => {
+    for (const others of [0, 8, 44]) {
+      const l = lab(3); takes(l, shooting(0, 13, 0)); for (let i = 0; i < others; i++) l.people.add(IDS[i % 3]!, { at: [(i % 22) * 0.8 - 8.4, 10 + Math.floor(i / 22)], facing: 180 }); for (let i = 0; i < 4; i++) l.people.crowd({ area: { from: [-7 + i * 3.5, -3], to: [-4 + i * 3.5, 8] }, count: 40, doing: 'stand', ids: IDS });
+      l.run(0.5); l.people.frame(DT); const soft = l.people.crowds.flatMap((c) => c.members).filter((m) => m.soft), near = l.people.crowds.flatMap((c) => c.members).filter((m) => m.far < 1).sort((a, b) => a.far - b.far); assert.ok(soft.length + others <= 64 && soft.length <= 24, `${soft.length} of the crowds and ${others} others`); assert.ok(l.people.all.every((p) => p.body.proto.blobs));
+      assert.ok(soft.length > (others > 40 ? 5 : 20), `only ${soft.length}`); assert.deepEqual(new Set(near.slice(0, soft.length)), new Set(soft), 'they are the nearest of all');
+    }
+  });
+  test('every lens names the faces that are turned to it: those who show it their backs, and those before the other lenses, take none away', () => {
+    const l = lab(2); l.g.engine.faces = 'blocks'; const views = takes(l, shooting(-7, 7, 45, 324), shooting(7, 7, -45, 324), shooting(7, -7, -135, 324), shooting(-7, -7, 135, 324)); l.people.crowd({ area: { from: [-7, -7], to: [7, 7] }, count: 60, doing: 'stand', ids: IDS }); const c = l.people.crowds[0]!; let shown = 0, bare = 0, backs = 0;
+    for (let t = 0; t < 8; t++) {
+      l.run(2); l.people.frame(DT); for (const m of c.members) for (const { camera: v, shape } of views) {
+        const h = (c as any).head(m) as THREE.Matrix4, e = m.kind.face.eyes.clone().applyMatrix4(h), q = e.clone().applyMatrix4(v.matrixWorldInverse), P = v.projectionMatrix.elements, tall = (0.1 * shape.lines * P[5]!) / -q.z, turned = V(0, 0, 1).transformDirection(h).dot(v.position.clone().sub(e).normalize()); if (q.z > -0.3 || Math.abs(q.x * P[0]!) > -q.z || Math.abs(q.y * P[5]!) > -q.z || tall < 10) continue;
+        if (turned > -0.36) { shown++; if (!m.known?.visible) bare++; } else if (turned < -0.6) backs++;
+      }
+    } assert.ok(shown > 300 && backs > 100, `${shown} faces, ${backs} backs`); assert.equal(bare, 0, `${bare} of ${shown} faces have been named to nobody`);
+  });
+  test('taken out of the world it rests, and put back it goes on', () => {
+    const l = lab(4), o = l.people.crowd({ area: { round: [0, 0], radius: 12 }, count: 30, doing: 'walk', ids: IDS }), all = l.people.crowds[0]!.members, places = () => all.map((m) => [m.x, m.z].join()).join(' '); takes(l, shooting(0, 12, 0)); l.run(3); l.people.frame(DT); const was = places(); l.g.world.remove(o); l.run(3); l.people.frame(DT); assert.equal(places(), was); l.g.scene.add(o); l.run(3); l.people.frame(DT); assert.notEqual(places(), was);
   });
 });

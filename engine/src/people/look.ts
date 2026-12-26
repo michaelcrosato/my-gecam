@@ -25,7 +25,7 @@ const clothColor = once(() => {
 export interface Maps { color: Texture; normal?: Texture | null; orm?: Texture | null }
 /** Cloth: the garment's own dye, soft sheen towards the edges, folds a little deeper than photographed. */
 export function cloth(m: Maps, sheen = 0.55): MeshStandardNodeMaterial {
-  const x = new MeshStandardNodeMaterial({ map: m.color, normalMap: m.normal, roughnessMap: m.orm, metalnessMap: m.orm, roughness: 1, metalness: 1 } as any);
+  const x = new MeshStandardNodeMaterial({ map: m.color, ...(m.normal && { normalMap: m.normal }), roughnessMap: m.orm, metalnessMap: m.orm, roughness: 1, metalness: 1 } as any);
   x.normalScale.setScalar(1.35);
   x.colorNode = clothColor(); x.userData.surface = { sheen };
   return x;
@@ -67,7 +67,7 @@ export function fur(map: Texture): MeshStandardNodeMaterial {
 }
 /** The hide below, and the bare face and hands: dark leather. */
 export function hide(m: Maps): MeshStandardNodeMaterial {
-  const x = new MeshStandardNodeMaterial({ map: m.color, normalMap: m.normal, roughness: 1, metalness: 0.6 } as any);
+  const x = new MeshStandardNodeMaterial({ map: m.color, ...(m.normal && { normalMap: m.normal }), roughness: 1, metalness: 0.6 } as any);
   x.colorNode = hideColor(); return x;
 }
 const kinds = new Map<boolean, MeshStandardMaterial[]>();

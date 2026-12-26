@@ -25,7 +25,8 @@ g.place.street({ kind: 'rowhouses', enter: 2 });   // main rowhouses suburb toky
     // fronts (houses.house1 ...); life 0 deserted .. 1 busy (0.5): parked cars, walkers, a car now and then; cars: how many parked
 g.place.town({ facing: 90, places: ['diner', 'garden_centre', 'church', 'gas_station'] });   // main street, woods where the road ends
 const t = g.place.desertTown({ length: 120, crossroads: true, houses: 3 });   // for a fight: house1 has two storeys and stands at the crossroads
-t.houses.house1.windows.filter((w) => w.open && w.level === 1)   // no glass: { at, facing, room, level, name }; also spots.window1 ...
+t.houses.house1.windows.filter((w) => w.open && w.level === 1)   // no glass: { at, facing, room, level, name, veil }; also spots.window1 ...
+    // veil: what hangs before it, drawn but not solid: { net, cloth: [[from, to, low, high]] } curtains, blinds, boards
 t.cover[0]      // { at, facing, behind: 'wall' 'wreck' 'stall' 'sandbags' 'rubble' 'barrier' 'corner', high }   high hides who stands
 t.lanes         // [street across, back lane, back lane], points from end to end; yards open onto the lanes: spots.gate, .yard, .roof, .roof_front
 ```

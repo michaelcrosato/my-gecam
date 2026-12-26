@@ -44,6 +44,10 @@ describe('who sees what', () => {
     const film = w.run.looks[3].cam; w.bench.picture(); for (const p of w.run.players) assert.ok(film.inFrame(p.chest), `${p.name} is not in his picture`); assert.ok(film.position.distanceTo(w.run.players[0].position) > 2, 'he stands among them'); const v = V(film.position.x, film.position.y, film.position.z); assert.ok(w.run.players.every((p: any) => p.cam.position.distanceTo(v) > 1));
   });
   test('a second picture in a pane is a handle that shows nothing', async () => { const w = await play({ ...SPEC, build(g: any) { armed(g); const r = g.cam.inset({ size: 0.3 }); r.tripod([0, 3, 6], g.player); return { r }; } }, { way: 'split-screen co-op', count: 2 }); w.go(0.4); assert.equal(w.bench.extra.length, 0); });
+  test('whoever wants to come or go unseen asks the second picture as well, shown or not: a run is the same in every window', async () => {
+    const w = await play({ ...SPEC, build(g: any) { g.player.walk({ at: [0, 0], facing: 0, as: ['police_vest', 'man_denim_jacket'] }); const r = g.cam.inset({ size: 0.3 }); r.tripod([0, 1.6, 20], [0, 1, 30]); return { r }; } }, { way: 'split-screen co-op', count: 2 }), r = (w.session as any).state.r; w.go(0.4); const there = V(0, 1, 27), by = V(9, 1, 21), cam = w.run.players[0].cam;
+    assert.equal(cam.maySee(there), true, 'behind his back, and in the middle of the second picture'); assert.equal(cam.inFrame(there), null, 'to have it in the picture is another matter'); assert.equal(cam.maySee(by), false, 'beside that lens'); r.on = false; assert.equal(cam.maySee(there), false, 'it has been switched off');
+  });
 });
 
 const soft = process.env['GC_GPU'] === 'swiftshader', gpu = soft ? 'swiftshader' : undefined, dir = path.join(import.meta.dirname, 'labs/seats');
