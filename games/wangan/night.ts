@@ -223,8 +223,8 @@ export function* night(g: Game) {
     const d = DUELS[s.duel]!;
     s.flow?.stop(); s.passed.clear(); s.ahead.clear(); s.nerve = 1; s.slow = 0; s.result = null; s.led = false; second.on = false;
     g.cam.cut(() => {
-      const from = d.at + (g.demo && s.duel === 0 ? 500 : 0), me = spot(from, 1), him = spot(from + (g.demo ? 58 : 135), 1);
-      car.driver = null; car.place(me.at, me.facing, 150 / 3.6); s.placed = g.time; car.controls.gear = undefined;
+      const from = d.at + (s.alone ? 3100 : g.demo && s.duel === 0 ? 500 : 0), me = spot(from, 1), him = spot(from + (g.demo ? 58 : 135), 1);
+      car.driver = null; car.place(me.at, me.facing, (s.alone ? 190 : 150) / 3.6); s.placed = g.time; car.controls.gear = undefined;
       car.lights = 'low'; rivals.forEach((r, i) => {
         r.indicator = 'off'; r.lights = 'low';
         if (i === s.duel) { r.parked = false; r.place(him.at, him.facing, 138 / 3.6); r.driver = g.vehicles.follow(route, { kmh: 138, lane: 1, skill: 0.85, overtake: false }); }
@@ -235,7 +235,7 @@ export function* night(g: Game) {
       g.sky.time = clock(s.clock); g.sky.change(d.weather, 0); g.sky.haze = 0; g.cam.exposure = s.clock > 270 ? 0.5 : -0.3;      // against the morning sky the road would be black
       g.cam.mount(car, 'driver');
     });
-    s.flow = g.vehicles.traffic(route, { perKm: d.perKm * Math.max(0.05, g.tune.traffic! * Number(g.args.traffic ?? 1)), kmh: 88, clear: 450, overtake: 0.35, ids: ['sedan_jp', 'taxi_jp', 'truck_jp', 'compact_eu'] });
+    s.flow = g.vehicles.traffic(route, { perKm: d.perKm * Math.max(0.05, g.tune.traffic! * Number(g.args.traffic ?? 1)), kmh: 88, clear: s.alone ? 100 : 450, overtake: s.alone ? 0.15 : 0.35, ids: ['sedan_jp', 'taxi_jp', 'truck_jp', 'compact_eu'] });
     s.phase = 'find'; g.log('stretch', s.duel + 1, clock(s.clock));
   };
 
@@ -356,12 +356,12 @@ export function rules(g: Game, s: Night, dt: number): void {
     if (s.slow > 1.2) g.ui.banner('TOO SLOW', { color: 'red', seconds: 1 });
     if (s.slow > 6 && !g.cheat.safe) { s.phase = 'over'; g.log('pulled over'); return g.end({ won: false, title: 'PULLED OVER', lines: [`${s.beaten} of 3 rivals`, 'The patrol car keeps the tape.'], score: s.score() }); }
   }
+  if (s.phase === 'duel' && g.input.consume('headlights')) aside(g, s);
   if (s.phase !== 'duel' || s.alone) return;
   if (g.time - s.began < 4.5 && s.script) {                             // they saw the flash coming and are on the throttle first
     const h = (rival.heading * Math.PI) / 180, n = 5200;
     rival.push(Math.sin(h) * n, 0, -Math.cos(h) * n);
   }
-  if (g.input.consume('headlights')) aside(g, s);
   manners(g, s, gap);
   const limit = s.limit();
   const over = (won: boolean, title: string, line: string) => {
