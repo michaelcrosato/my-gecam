@@ -30,7 +30,7 @@ def one(s):
     try: return grown(s)[0] or 'grown'
     except Missing as e: return 'refused: ' + str(e)
 print(json.dumps([one(s) for s in X]))`, sentences);
-type Plan = { id: string; base: string; age: number; told: boolean; sex: string; about: string; tags: string[]; aside: string[]; other_body: boolean; said: string[]; note: string; dressed: boolean; refused?: string };
+type Plan = { id: string; base: string; age: number; told: boolean; sex: string; about: string; tags: string[]; others: string[]; aside: string[]; other_body: boolean; said: string[]; note: string; dressed: boolean; refused?: string };
 const plans = (wishes: [string, Record<string, unknown>?][]): Plan[] => { const r = spawnSync(python!, [path.join(OWN, 'choose.py'), '--json'], { input: JSON.stringify(wishes.map(([what, flags]) => [what, flags ?? {}])), encoding: 'utf8', env, maxBuffer: 1e8 }); assert.equal(r.status, 0, r.stderr); return r.stdout.trim().split('\n').map((l) => JSON.parse(l)); };
 const plan = (what: string, flags: Record<string, unknown> = {}): Plan => plans([[what, flags]])[0];
 const refused = (what: string, flags: Record<string, unknown>, why: RegExp): void => { const p = plan(what, flags); assert.ok(p.refused, `${what} ${JSON.stringify(flags)} went through as ${p.id}, ${p.age}`); assert.match(p.refused, why); assert.match(p.refused, /Fix:|stays as it is/, 'says what to do'); };
@@ -281,6 +281,16 @@ describe('names, bodies and other words', { skip }, () => {
   test('described in their own words, the people of the library find their own bodies', () => { const wrong = py(`
 from choose import closest, library
 print(json.dumps([(k, closest(v['about'].split('. ')[0], v['data']['age'])[0][0]) for k, v in library().items() if closest(v['about'].split('. ')[0], v['data']['age'])[0][0] != k]))`); assert.deepEqual(wrong, []); });
+  test('what is said not to be there is not there: neither in the choice of the body nor in what finds the person', () => {
+    const SAID: [string, string, string][] = [['no beard', '', 'beard'], ['without a hat', '', 'cap'], ['in a grey suit, no tie', 'suit', 'tie'], ['without a hood', '', 'hood, hood down'], ['no beard or hat', '', 'beard, cap'], ['not wearing a cap', '', 'cap'], ["who doesn't wear a tie", '', 'tie'],
+      ['no hat but a cap', 'cap', ''], ['not a cap but a beret', 'beret', 'cap'], ['no hat, a knitted cap', 'beret', 'cap'], ['bareheaded, in a long black coat', 'coat', 'beret, cap, fur hat, helmet, hood'], ['hat in hand', '', 'cap'], ['his helmet under his arm', '', 'helmet'], ['clean-shaven, in a raincoat', 'coat', 'beard'],
+      ['neither hat nor beard', '', 'beard, cap'], ['in a suit without a tie, with a hat', 'cap, suit', 'tie'], ['not in a suit but in overalls', 'overalls', 'suit'], ['his hood up, no cap', 'hood', 'cap'],
+      // and what only looks like it
+      ['no longer young, in a hat', 'cap', ''], ['not very tall, in a suit and tie', 'suit, tie', ''], ['with no money and a hat', 'cap', ''], ['in a green cap with nothing written on it', 'cap', ''], ['without glasses, in a cap', 'cap', ''], ['a skirt, no stockings, high boots', 'boots, skirt', '']];
+    const got = py(`from choose import read\nprint(json.dumps([[sorted(read(s)[k]) for k in ('outline', 'gone')] for s in X]))`, SAID.map(([s]) => `a man of 50, ${s}`)); assert.deepEqual(got.map(([o, g]: string[][]) => [o!.join(', '), g!.join(', ')]), SAID.map(([, o, g]) => [o, g]));
+    const [farmer, bare, tagged, open] = plans([['a tall, lean man of 62, a farmer, bareheaded'], ['a policeman of 40 without a cap'], ['a man of 50 without a beard, in a leather jacket'], ['a tall, lean farmer of 62']]); for (const p of [farmer!, bare!]) assert.doesNotMatch(index[p.base].about, /\b(?:cap|hat|helmet)\b/, p.base); assert.ok(!tagged!.tags.includes('beard') && tagged!.tags.includes('leather'), `${tagged!.tags}`);
+    assert.match(open!.said[0]!, /neither man nor woman was said/); assert.equal(new Set(open!.others.map((id) => index[id].data.sex)).size, 1, 'the others are of the same sex then'); assert.doesNotMatch(farmer!.said[0]!, /neither man/);
+  });
 });
 
 describe('the setup goes on where it stopped', { skip }, () => {
