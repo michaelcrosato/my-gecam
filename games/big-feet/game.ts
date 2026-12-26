@@ -274,6 +274,7 @@ export default game({
       s.decoyHot = g.time + 3; s.hamHot = Math.max(s.hamHot, g.time + 2); const f = s.ape;
       if (f && !s.taped && (f.state === 'shows' || s.apeInShot > 0 || (f.state === 'goes' && s.real > g.time))) {
         g.log('real sighting called, trust', s.trust.toFixed(2)); dale.pointAt(foot, { seconds: 3 }); dale.say('There! Behind you! No, behind me!', { loud: true, mood: 'scared', must: true });
+        g.after(5, () => { if (dale.mood === 'scared') dale.mood = 'calm'; });               // and on with his jokes, in the voice he always has for them
         g.cam.attend(foot, { seconds: 4, shot: 'close', delay: 0.1 + (1 - s.trust) * 2.2 }); s.sighted = g.time + 6; s.tapped = 0; g.input.rumble({ strong: 0.9, weak: 0.9, seconds: 0.4 });
         return;
       }

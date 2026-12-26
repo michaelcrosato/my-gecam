@@ -51,7 +51,9 @@ export function packHtml({ title = 'Game', main, files = {}, lang = 'en', backgr
 
 /** The files of a packed page again, by name: for whoever has to look into one. */
 export function unpack(html) {
-  const config = /\}\)\((\{"index":.*\})\)<\/script>/.exec(html); if (!config) throw new Error('unpack: this page was not made by packHtml'); const { index } = JSON.parse(config[1]), all = Buffer.concat([...html.matchAll(/<script type="text\/plain">([^<]*)<\/script>/g)].map((m) => Buffer.from(m[1], 'base64'))), out = new Map(); let at = 0;
+  // What the loader was started with: from its first brace to the one that closes it, whatever comes after that.
+  const from = html.indexOf('({"index":') + 1; if (!from) throw new Error('unpack: this page was not made by packHtml'); let deep = 0, end = from; for (let quoted = false; end < html.length; end++) { const c = html[end]; if (quoted) { if (c === '\\') end++; else if (c === '"') quoted = false; } else if (c === '"') quoted = true; else if (c === '{' || c === '[') deep++; else if ((c === '}' || c === ']') && !--deep) break; }
+  const { index } = JSON.parse(html.slice(from, end + 1)), all = Buffer.concat([...html.matchAll(/<script type="text\/plain">([^<]*)<\/script>/g)].map((m) => Buffer.from(m[1], 'base64'))), out = new Map(); let at = 0;
   for (const [name, stored, , how] of index) { const b = all.subarray(at, (at += stored)); out.set(name, how ? inflateRawSync(b) : b); }
   return out;
 }
