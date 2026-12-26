@@ -256,11 +256,11 @@ export class Ui implements UiPart {
     if (this.hud.sign !== this.sign || this.hud.captions !== this.spoken) { this.sign = this.hud.sign; this.spoken = this.hud.captions; this.stale = true; }
     if (this.reader.open && (this.sign || g.over)) this.reader.away();
     this.reader.frame();
-    const { reader, sheet } = this, paper = reader.up && !this.sign;
+    const { reader, sheet } = this, paper = reader.up && !this.sign && !this.hud.bare;
     if (paper !== this.held) { this.held = paper; this.stale = true; }
     if (this.inset()) this.stale = true;
     if (this.hud.changed()) { this.stale = true; this.comes ||= this.hud.came; this.hud.came = false; const { left, right } = this.hud.edges; this.spread = spreadOf(this.film, left, right); }
-    const own = this.sign ? null : this.own; // a game's own writing steps back under a title as well
+    const own = this.sign || this.hud.bare ? null : this.own; // a game's own writing steps back under a title as well
     let drawn = false;
     if (own) {
       drawn = !this.every || this.comes || this.t + 1e-6 >= this.due; // something new comes: what the game draws beside it may be new as well
@@ -356,8 +356,9 @@ export class Ui implements UiPart {
    * `back` says what steps back. Returns what is lost by that, and by what finds no place.
    */
   private paint(c: Ink, spec: import('../camera/index.ts').StampSpec | null, back: Back, under = { left: 0, right: 0 }): number {
-    const model = this.g.engine.view.model, poor = model.tape ? Math.min(1, Math.max(0, (2.6 - model.tape.luma) / 0.75)) : 0, fill: Paint = poor > 0.05 ? { shimmer: poor } : WHITE, room = (this.layout = new Room());
-    if (this.sign) { // a title or the results lie over the picture: only the deck's own sign stays, so that nothing is written on top of anything
+    const model = this.g.engine.view.model, poor = model.tape ? Math.min(1, Math.max(0, (2.6 - model.tape.luma) / 0.75)) : 0, fill: Paint = poor > 0.05 ? { shimmer: poor } : WHITE, room = (this.layout = new Room()), { bare } = this.hud;
+    if (bare === 'all') return 0;
+    if (this.sign && !bare) { // a title or the results lie over the picture: only the deck's own sign stays, so that nothing is written on top of anything
       const right = !this.hud.scores; if (model.tape) romText(c, STAMP.camcorder.size, this.sign, right ? W - EDGE.x : EDGE.x, EDGE.top, { fill, right });
       return 0;
     }
@@ -386,11 +387,12 @@ export class Ui implements UiPart {
       const clear = (r: boolean): boolean => !room.inWay(at(r), 2, true) && (hard || !this.sheet.under(at(r))); let right = corner !== 'tr'; if (!clear(right) && clear(!right)) right = !right;
       const x = right ? W - EDGE.x : EDGE.x, sink = (from: number): number | null => room.sink(at(right).x0, at(right).x1, high, from, 300, { hard: true, air: 4 }), first = sink(head) ?? head; let top: number | null = first;
       while (!hard && top !== null && this.sheet.under({ ...at(right), y0: top, y1: top + high })) top = sink(top + 5); top ??= first; // below what the game draws there, or else where it always is
-      if (this.playback) romText(c, size, 'PLAY ▶', x, top, { fill, right });
+      if (this.playback && !bare) romText(c, size, 'PLAY ▶', x, top, { fill, right });
       else { const w = romText(c, size, 'REC', right ? x : x + size.rom.w * size.dx * 1.55, top, { fill, right }), dot = size.rom.w * size.dx; romText(c, size, '●', right ? x - w - dot * 1.55 : x, top, { fill: '#f0241c' }); }
       romText(c, size, time, x, top + pitch, { fill, right });
       room.take('state', right ? x - wide : x, top, right ? x : x + wide, top + high);
     }
+    if (bare) return 0; // whoever films the game wants what the camera writes and nothing else
 
     // ---- the foot: speed and sign, the name on them, speech on that
     const { edges } = this.hud, end = Math.min(W - 40, edges.right), from = Math.max(40, edges.left), car = this.boardLook === 'race';

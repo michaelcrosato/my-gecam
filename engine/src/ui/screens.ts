@@ -1,7 +1,7 @@
 import type { Genre, Results } from '../contract.ts';
 import { actionsOf } from '../core/game.ts';
 import type { Phase, Screens, Session } from '../core/session.ts';
-import { actionGlyphs, actionsIn, CALLED, controlsMenu, createMenu, fitPicture, fittings, glyph, type Input, keepAwake, type Menu, type MenuItem, type MenuOptions, MODE, type Mode, presets, setsOf } from '../input/index.ts';
+import { actionGlyphs, actionsIn, CALLED, controlsMenu, createMenu, fitPicture, fittings, glyph, type Input, keepAwake, type Menu, type MenuItem, type MenuOptions, MODE, type Mode, presets, PS, setsOf } from '../input/index.ts';
 import { art, tally, type Card, ENDING, escape } from './art.ts';
 import { icon } from '../input/icons.ts';
 import { type Ended, Reel, takesOf } from '../hub/attract.ts';
@@ -32,7 +32,7 @@ const QUIET = /^(Arrow|Key[WASD]$|Enter$|NumpadEnter$|Space$|Escape$|Backspace$|
 /** What the line on the running demo names: these start the game even while the card is away. */
 const START = /^(Enter|NumpadEnter|Space)$/;
 /** Pad buttons that belong to the menu: cross, circle, the d-pad, and the one that belongs to the console. */
-const MENU_BUTTONS = new Set([0, 1, 12, 13, 14, 15, 16]);
+const MENU_BUTTONS = new Set([0, 1, 12, 13, 14, 15]), CREATE = 8, OPTIONS = 9;
 
 /** Loading, title, how to play, settings, credits, pause and results: the deck the tape is played on. */
 export class GameScreens implements Screens {
@@ -57,7 +57,7 @@ export class GameScreens implements Screens {
   private mouseReady = false;
   /** Esc is down right now. */
   private escape = false;
-  private pads: { down: boolean[]; tilt: boolean }[] = [];
+  private pads: { down: boolean[]; tilt: boolean; pair: boolean }[] = [];
   /** The title card and the scenes take turns; `woken`: the press that brought the card back must not move through the menu as well. */
   private turns = new Turns();
   private woken = false;
@@ -279,7 +279,7 @@ export class GameScreens implements Screens {
   }
   private credits(): void {
     const own = (this.s.spec.credits ?? []).map((l) => `<p>${escape(l)}</p>`).join(''), library = this.s.assets.credits().map((l) => { const m = /^(.*): (.*?)( \([^()]*\))?$/.exec(l); return m ? `<p><small>${escape(m[1])}</small>${escape(m[2])}<nobr>${escape(m[3] ?? '')}</nobr></p>` : `<p>${escape(l)}</p>`; }).join('');
-    this.sheet('Credits', `<div class="roll">${own}${library}<p>Made with gecam and three.js</p></div>`, 'credits');
+    this.sheet('Credits', `<div class="roll">${own}${library}<p>Made with gecam (Apache 2.0) and three.js (MIT)</p></div>`, 'credits');
   }
   /** A page to read, closed by any of the usual buttons. */
   private sheet(name: string, html: string, cls: string): void {
@@ -394,8 +394,13 @@ export class GameScreens implements Screens {
     const list = navigator.getGamepads?.() ?? [];
     let start = false, touched = false;
     for (let i = 0; i < list.length; i++) {
-      const p = list[i], before = this.pads[i], now = { down: p ? p.buttons.map((b) => b.value > 0.5) : [], tilt: !!p?.axes.some((a) => Math.abs(a) > 0.45) };
-      if (p && before) { now.down.forEach((d, b) => { if (d && !before.down[b]) { if (b) touched = true; if (!MENU_BUTTONS.has(b)) start = true; } }); if (now.tilt && !before.tilt) touched = true; } // cross starts the game by itself
+      const p = list[i], before = this.pads[i], down = p ? p.buttons.map((b) => b.value > 0.5) : [], either = !!down[CREATE] || !!down[OPTIONS];
+      const now = { down, tilt: !!p?.axes.some((a) => Math.abs(a) > 0.45), pair: either && (before?.pair || (!!down[CREATE] && !!down[OPTIONS])) };
+      if (p && before) {
+        // Create with Options opens 52in1's own bar: so either of them counts when it comes up, and only if it was down alone
+        down.forEach((d, b) => { if (b === CREATE || b === OPTIONS ? !d && before.down[b] && !before.pair : d && !before.down[b] && b !== PS) { if (b) touched = true; if (!MENU_BUTTONS.has(b)) start = true; } }); // cross starts the game by itself
+        if (now.tilt && !before.tilt) touched = true;
+      }
       this.pads[i] = now;
     }
     if (start) this.any(); // before the card is woken: while it is away the first press only brings it back
@@ -416,7 +421,7 @@ export class GameScreens implements Screens {
     this.closeAll(); this.still.stop(); this.hud.show(false); this.sign(null); const { round } = this.s;
     this.veil.classList.add('blue', 'on'); this.veil.innerHTML = `<div class="tube">${romSVG('TAPE ERROR', { edge: '#000' })}<p>${escape(String((e as any)?.message ?? e).split('\n')[0])}</p>${round ? '' : `<p>${this.input.device === 'touch' ? 'Tap' : 'Press any button'} to rewind the tape.</p>`}</div>`;
     if (round) return; // a page that is loaded again in the middle of a round is not let in any more
-    const again = (): void => location.reload(), t0 = performance.now(), pads = (): void => { if (performance.now() - t0 > 800 && (navigator.getGamepads?.() ?? []).some((p) => p?.buttons.some((b) => b.pressed))) again(); else requestAnimationFrame(pads); };
+    const again = (): void => location.reload(), t0 = performance.now(), pads = (): void => { if (performance.now() - t0 > 800 && (navigator.getGamepads?.() ?? []).some((p) => p?.buttons.some((b, i) => b.pressed && i !== PS))) again(); else requestAnimationFrame(pads); };
     setTimeout(() => { addEventListener('keydown', again); addEventListener('pointerdown', again); }, 800); pads();
   }
   /** Recordings start with a cut; the title may come up softly. */

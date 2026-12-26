@@ -20,7 +20,8 @@ from the start (on foot), kilometres (driving, flying) or seconds held out (`sho
 `color`: draw names as text. The top right corner of the window belongs to 52in1's scores: gauges, captions and `g.ui.room(...)` keep away by themselves, a drawing at fixed places has to do it.
 The same start for all comes from `g.rng` and `g.seed`; never from real time.
 
-**Challenges** are stretches of your game with a goal; 52in1 opens straight into them, so begin in the middle of things: no way there, no story, and what to do is plain within a second.
+**Challenges** are stretches of your game with a goal; 52in1 opens straight into them, so begin in the middle of things: no way there, no story, and what to do is plain within a second. Write them **below `build`**
+(from what that returns TypeScript learns what `s` is).
 ```ts
 challenges: {
   battery: { kind: 'moment', seconds: 12, verb: 'find', goal: 'Find the car before the light dies', label: 'metres', target: 40,

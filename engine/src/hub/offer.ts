@@ -57,7 +57,8 @@ export function controlsOf(spec: Pick<GameSpec<any>, 'controls' | 'actions'>, as
   return out || 'gamepad to play';
 }
 
-const plain = (t: string): string => t.replace(/\{[^{}]*\}/g, '').replace(/\s+/g, ' ').replace(/ ([.,;:!?])/g, '$1').trim();
+/** Without the sentences that show a button, "{light} flashes your headlights": away from the game they would lose half their words. */
+const plain = (t: string): string => t.split(/(?<=[.!?])\s+/).filter((s) => !/[{}]/.test(s)).join(' ').replace(/\s+/g, ' ').trim();
 /** Whole sentences, or at least whole words, of a text. */
 function upTo(t: string, most: number): string { if (t.length <= most) return t; const s = t.slice(0, most + 1), end = Math.max(s.lastIndexOf('. '), s.lastIndexOf('! '), s.lastIndexOf('? ')); return end > most * 0.4 ? s.slice(0, end + 1) : s.slice(0, s.lastIndexOf(' ')).replace(/[,;:]$/, ''); }
 /** A sentence of somebody else's as a goal: 'Find five things and get out'. */
@@ -69,8 +70,9 @@ export const haunted = (spec: Pick<GameSpec<any>, 'hub'>, f: Facts): boolean => 
 
 export function offerOf(spec: GameSpec<any>, f: Facts = {}): Offer {
   const h = spec.hub, sets = setsOf(spec.controls), style = spec.style ?? styleFor(spec), notes: string[] = [], help = (spec.help ?? []).map(String), ghost = haunted(spec, f);
-  const challenges: Offered[] = Object.entries(spec.challenges ?? {}).map(([id, c]) => ({ id, kind: c.kind, verb: c.verb, goal: c.goal, seconds: c.seconds ?? KINDS[c.kind] })), few = challenges.filter((c) => c.kind === 'moment').length, dealt = few >= MOMENTS || challenges.some((c) => c.kind !== 'moment');
-  if (challenges.length && !dealt) notes.push(`it has ${few} moment${few === 1 ? '' : 's'}, and 52in1 deals a game with at least ${MOMENTS}, or with one longer challenge: until then none is offered.`);
+  // Moments come up three at a time, so 52in1 deals them only from a game that has a few of them. A longer challenge is a round of its own.
+  const made: Offered[] = Object.entries(spec.challenges ?? {}).map(([id, c]) => ({ id, kind: c.kind, verb: c.verb, goal: c.goal, seconds: c.seconds ?? KINDS[c.kind] })), few = made.filter((c) => c.kind === 'moment').length, challenges = few < MOMENTS ? made.filter((c) => c.kind !== 'moment') : made, dealt = challenges.length > 0;
+  if (few && few < MOMENTS) notes.push(`it has ${few} moment${few === 1 ? '' : 's'}, and 52in1 deals moments only from a game with at least ${MOMENTS}: until then ${few === 1 ? 'it is' : 'they are'} not offered.`);
   // Several players in one world, or at one screen, are named by the author: `together` (docs: gecam help hub). What each plays for himself comes by itself.
   const more = String((spec as { together?: string }).together ?? '').split(',').map((w) => w.trim().toLowerCase().replace(/\s+/g, ' ')).filter((w) => w && !/^(parallel|ghost|moments)\b/.test(w)), online = more.filter((w) => w.startsWith('shared-world')), span = (w: string): [number, number] => { const m = /(\d+)(?:-(\d+))?$/.exec(w)!; return [+m[1]!, +(m[2] ?? m[1]!)]; };
   const ways = ['parallel 1-4', ...(ghost ? ['ghost 2-4'] : []), ...(dealt ? ['moments 1-4'] : []), ...more], modes = ['parallel', ...(ghost ? ['ghost'] : []), ...(online.length ? ['shared-world'] : []), ...(dealt ? ['moments'] : [])], count = [...(ghost ? [[2, 4] as [number, number]] : []), ...more.map(span)];
@@ -84,6 +86,6 @@ export function offerOf(spec: GameSpec<any>, f: Facts = {}): Offer {
     tags: [...new Set(['3d', ...view, 'gamepad', 'touch', ...(rides ? ['vehicles'] : []), ...(ghost ? ['race'] : []), ...together, ...(h?.tags ?? [])])],
     controls: controlsOf(spec, asked, 160), goal, howto: h?.howto?.trim() ?? controlsOf(spec, asked, 80), minutes: Math.max(1, Math.min(10, Math.ceil(h?.minutes ?? (f.seconds ? f.seconds / 60 : 5)))),
     ways, modes, seats: [1, 4], main: ghost ? 'ghost' : 'parallel', players: count.length ? `1-${Math.max(...count.map((c) => c[1]))}` : null,
-    challenges: dealt ? challenges : [], clips: Object.keys(spec.clips ?? {}), extras: [...(f.extras ?? [])], model: h?.model?.trim() ?? '', effort: h?.effort ?? '', harness: h?.harness?.trim() ?? '', notes,
+    challenges, clips: Object.keys(spec.clips ?? {}), extras: [...(f.extras ?? [])], model: h?.model?.trim() ?? '', effort: h?.effort ?? '', harness: h?.harness?.trim() ?? '', notes,
   };
 }

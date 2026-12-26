@@ -1,6 +1,6 @@
 // One input layer for pad, keyboard and mouse, touch and bots. Games name actions; this file knows the devices.
 import { InputError, list, nearest, needNumber } from './errors.ts';
-import { MOUSE_BUTTON_NAMES, PAD_BUTTONS, PAD_EXTRA_BUTTONS, keyLabel } from './controls.ts';
+import { MOUSE_BUTTON_NAMES, PAD_BUTTONS, PAD_EXTRA_BUTTONS, PS, keyLabel } from './controls.ts';
 import type { PadVector } from './controls.ts';
 import { assertNoClash, compileActions, compileBindings, controlsOf, findClash, overlap, pressKind } from './actions.ts';
 import type { Action, ActionDef, ActionDefs, ActionType, AxisDef, ButtonDef, LookDef, PressKind, VectorDef } from './actions.ts';
@@ -26,6 +26,8 @@ export interface InputEnv {
   storage: Pick<Storage, 'getItem' | 'setItem'> | null;
   vibrate(pattern: number[]): boolean;
   layoutMap(): Promise<ReadonlyMap<string, string>> | undefined;
+  /** Another page shows this one, as 52in1 does: some buttons of a controller are its own. */
+  within?: boolean;
   coarse: boolean;
 }
 export interface Settings {
@@ -101,6 +103,7 @@ interface State {
 const half = (): Half => ({ raw: false, for: 0, fired: false });
 const fresh = (): State => ({ pad: half(), keys: half(), virtual: false, down: false, pressed: false, released: false, value: 0, downFor: 0, toggled: false, pressAge: Infinity, axis: 0, digital: 0, x: 0, y: 0, yaw: 0, pitch: 0, ramp: 0 });
 const WHEEL_HOLD = 0.12; // one wheel notch acts like holding a key this long, so wheel and trigger zoom share one speed
+const PAIR = 0.1; // two buttons pressed together never go down at quite the same time
 const DEG = Math.PI / 180;
 
 /** Feeds actions directly: the touch screen, a bot, a test script or a replay. */
@@ -669,14 +672,28 @@ export class Input<A extends Record<string, ActionDefs>> {
     this.padButtons = best ? best.buttons.map((b) => b.value) : [];
     this.padAxes = best ? best.axes : [0, 0, 0, 0];
     if (this.unfocused()) { this.padButtons = []; this.padAxes = [0, 0, 0, 0]; }
+    if (this.env.within) this.leaveToHub(dt);
     for (const s of this.swallowed) if (s.startsWith('pad:')) { const i = [...PAD_BUTTONS, ...PAD_EXTRA_BUTTONS].indexOf(s.slice(4) as never); if ((this.padButtons[i] ?? 0) <= 0.1) this.swallowed.delete(s); }
+  }
+  /**
+   * On 52in1 two things on a controller are the hub's: PS, and Create with Options, which open its bar when they are held for a second. So whichever of the two goes down first
+   * waits a tenth of a second for the other one, and both together mean nothing here. Whoever lets go of one of them sooner than that has pressed it all the same.
+   */
+  private readonly pair = { for: [0, 0], both: false };
+  private leaveToHub(dt: number): void {
+    const b = this.padButtons, p = this.pair, create = 8, down = [0, 1].map((i) => (b[create + i] ?? 0) > 0.3); if (down[0] && down[1]) p.both = true;
+    [0, 1].forEach((i) => {
+      const was = p.for[i]!; p.for[i] = down[i] ? was + dt : 0; const tapped = !down[i] && was > 0 && was <= PAIR && !p.both;
+      if (b.length > create + i) b[create + i] = tapped ? 1 : p.both || p.for[i]! <= PAIR ? 0 : b[create + i]!;
+    });
+    if (!down[0] && !down[1]) p.both = false; if (b.length > PS) b[PS] = 0;
   }
   private meet(i: number, id: string): void { if (!this.known.has(i)) { this.known.set(i, id); this.emit('pad', { id, connected: true }); } }
   /** Device switching: a button press counts at once, a stick only when it is clearly pushed. Returns true if this pad was used. */
   private watch(i: number, now: readonly number[], axes: readonly number[], dt: number): boolean {
     const before = this.pads.get(i) ?? []; this.pads.set(i, [...now]); // Chrome reveals a pad by its first press, so that press counts
     if (this.unfocused()) return false;
-    const used = now.some((v, b) => v >= 0.3 && (before[b] ?? 0) < 0.3);
+    const used = now.some((v, b) => b !== PS && v >= 0.3 && (before[b] ?? 0) < 0.3);
     if (used) this.signal('pad', 1, true);
     const tilt = Math.max(Math.hypot(axes[0] ?? 0, axes[1] ?? 0), Math.hypot(axes[2] ?? 0, axes[3] ?? 0));
     if (tilt > 0.35) { this.tracker.busy('pad'); this.idleSeconds = 0; this.signal('pad', (tilt - 0.3) * dt * 12, false); }
@@ -822,7 +839,7 @@ function browserEnv(): InputEnv {
     getGamepads: () => (nav?.getGamepads ? (nav.getGamepads() as unknown as ArrayLike<PadLike | null>) : []),
     vibrate: (p) => (nav?.userActivation?.hasBeenActive === false ? false : (nav?.vibrate?.(p) ?? false)), // Chrome logs an error before the first tap
     layoutMap: () => nav?.keyboard?.getLayoutMap?.(),
-    coarse: !!g.window?.matchMedia?.('(hover: none) and (pointer: coarse)').matches,
+    coarse: !!g.window?.matchMedia?.('(hover: none) and (pointer: coarse)').matches, within: !!g.window && g.window.parent !== g.window,
   };
 }
 
