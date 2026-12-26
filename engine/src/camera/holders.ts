@@ -43,8 +43,8 @@ const pitchTo = (from: Vector3, to: Vector3) => Math.atan2(to.y - from.y, Math.h
 const wrap = (a: number) => ((((a + Math.PI) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)) - Math.PI;
 export const placeOf = (t: Target, out: Vector3): Vector3 => ((t as Object3D).isObject3D ? (t as Object3D).getWorldPosition(out) : out.copy(t.position));
 
-/** Whether a lens at `from` sees a place: by what is drawn, or, on phones, by what is solid. */
-const inView = (g: Game, from: Vector3, to: Vector3, short: number, ignore?: Target): boolean => g.engine.clear?.(from, to, short) ?? g.world.sees(from, to, ignore ? [ignore] : undefined);
+/** Whether a lens at `from` sees a place: by what is drawn and stands still, and by cars and doors where they are now; or, on phones, by what is solid. Never by the last picture: rules rest on where a camera stands. */
+const inView = (g: Game, from: Vector3, to: Vector3, short: number, ignore?: Target): boolean => { const own = ignore ? [ignore, (ignore as any).object ?? ignore, (ignore as any).riding] : undefined; return (g.engine.clear?.(from, to, short) ?? g.world.sees(from, to, own)) && !(g.world as any).passing?.(from, to, own); };
 
 /** The player carries it: hand, shoulder, chest or head. */
 export class Held implements Holder {

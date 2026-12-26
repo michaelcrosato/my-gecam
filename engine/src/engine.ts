@@ -8,7 +8,7 @@ import type { Air } from './light/air.ts';
 import { CLEAR_AIR } from './light/air.ts';
 import { LampList } from './light/lamps.ts';
 import { LIGHT_QUALITY } from './light/lighting.ts';
-import { RayWorld } from './light/rays.ts';
+import { RayWorld, type Sight } from './light/rays.ts';
 import { Sky } from './light/sky.ts';
 import { openDevice, openRenderer } from './render/device.ts';
 import { MaterialTable } from './render/materials.ts';
@@ -134,6 +134,7 @@ export class Engine {
     this.tick++;
     this.scripts.step(Engine.dt);
     for (const s of this.systems.values()) s.step?.(Engine.dt);
+    if (this.settles && !--this.settles && !this.low) this.survey();
     this.pictureDebt += this.view.model.rate / 60;
   }
 
@@ -158,13 +159,23 @@ export class Engine {
   }
 
   /**
-   * Whether something at `b` can be seen from `a`: by what is drawn, not by what is solid (that is `g.world.sees`). `short` metres before `b` do not count,
-   * so that a thing does not hide itself. Null on phones, which do not keep the trees for it.
+   * Whether something at `b` can be seen from `a`: by what is drawn, not by what is solid (that is `g.world.sees`), and of that only by what stands still where it stood when the game
+   * began; what moves is no business of this. `short` metres before `b` do not count, so that a thing does not hide itself. The answer is the same whether or not pictures are taken,
+   * so rules may rest on it. Null on phones, which do not keep the trees for it.
    */
   clear(a: Vector3, b: Vector3, short = 0.2): boolean | null {
     if (this.low) return null;
-    if (!this.rays.stats.still && !this.rays.stats.moving) { this.scene.updateMatrixWorld(); this.sync.update(this.scene); this.rays.commit(); this.rays.unplace(); }
-    const l = a.distanceTo(b); return l <= short + 0.1 || this.rays.clear(a, _to.copy(b).lerp(a, short / l));
+    if (!this.sight) this.survey();
+    const l = a.distanceTo(b); return l <= short + 0.1 || this.sight!.clear(a, _to.copy(b).lerp(a, short / l), this.tick);
+  }
+  private sight: Sight | null = null;
+  private settles = 0;
+  /** A place has been built while the game runs: cameras that look for somewhere to stand shall know it. In a moment, when it has grown and nothing of it is hidden yet. */
+  grown(): void { if (this.tick > 1) this.settles = 2; }
+  /** Remembers everything that stands there now, on top of what it knows. */
+  private survey(fresh = false): void {
+    const first = !this.rays.stats.still && !this.rays.stats.moving; this.scene.updateMatrixWorld(); this.sync.update(this.scene); this.rays.commit();
+    this.sight = this.rays.freeze(this.sync.owners(), this.scene, fresh ? undefined : this.sight ?? undefined); if (first || fresh) this.rays.unplace(); // the first picture may still put things in their place without their counting as moving
   }
 
   /** Puts the latest picture on the canvas again, for example after a resize or while paused. */
@@ -193,8 +204,7 @@ export class Engine {
   /** Builds every shader and pipeline before the first picture is shown. */
   async warmUp(): Promise<void> {
     await this.gpu.ready();
-    this.scene.updateMatrixWorld();
-    this.sync.update(this.scene);
+    if (this.low) { this.scene.updateMatrixWorld(); this.sync.update(this.scene); } else this.survey(true); // before the first picture, which hides what is far away
     await this.view.gbuffer.compile(this.scene, this.view.camera);
     for (let i = 0; i < 3; i++) await this.draw();
     await this.device.queue.onSubmittedWorkDone();
@@ -215,7 +225,7 @@ export class Engine {
     this.scripts.clear();
     this.scripts = new Scripts();
     this.release(this.scene); this.table.forget(); this.past.add(this.scene);
-    this.rays.dispose();
+    this.rays.dispose(); this.sight = null; this.settles = 0;
     this.scene = quiet(new Scene());
     this.rays = new RayWorld(this.gpu); this.rays.keeps = !this.low;
     this.sync = new SceneSync(this.rays, this.table);
