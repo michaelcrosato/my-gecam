@@ -438,7 +438,7 @@ export class Ui implements UiPart {
       }
       if (!(held && (corner![0] === 't' || speaks))) { const r = at(corner!); paintStamp(c, spec.style, this.rows, corner!, r, fill); room.taken.push(r); }
     }
-    const { pop } = this.hud, feet = [...(!spec || corner![0] === 't' || held ? [] : [on.foot - this.rows.length * STAMP[spec.style].pitch]), ...(pop && !hard ? this.sheet.steady.filter((r) => r.y1 > on.at(330) && r.x1 > pop.x0 && r.x0 < pop.x1).map((r) => r.y0) : [])];
+    const { pop } = this.hud, feet = [...(!spec || corner![0] === 't' || held ? [] : [on.foot - this.rows.length * STAMP[spec.style].pitch]), ...(pop ? this.sheet.steady.filter((r) => r.y1 > on.at(330) && r.x1 > pop.x0 && r.x0 < pop.x1).map((r) => r.y0) : [])]; // also where that may be written over: a button that then goes down makes room, that room makes the button go up again, and it would hop at every picture
     this.feet = feet.length ? Math.min(...feet) : null;
     if (spec?.style === 'camcorder' && !held) { // the machine's own state, in the corner the date leaves free
       const { size, pitch } = STAMP.camcorder, time = counter(this.g.time), wide = time.length * size.rom.w * size.dx, high = pitch * 2, at = (r: boolean): Rect => ({ x0: r ? on.right - wide : on.left, x1: r ? on.right : on.left + wide, y0: head, y1: head + high });
@@ -477,7 +477,7 @@ export class Ui implements UiPart {
       if (!title.at || !room.free(title.at, 0) || title.at.sub !== !!text.sub) title.at = placeCaption(title.style, text, room, foot, on.at(130), hard, this.hud.edges, on);
       if (title.at) { paintCaption(c, title.at, title.phase); room.take('name', title.at.x0, title.at.y0, title.at.x1, title.at.y1); if (title.sub && !title.at.sub) lost += LOST.line; } else lost += LOST.name;
     }
-    if (!film) { speech = room.rise(box.x0, box.x1, tall, foot, on.at(84), { hard, air: AIR + 2 }) ?? room.rise(box.x0, box.x1, tall, foot, on.high + 24, { hard: true }); if (speaks) { const at = cueReach(rows, mid, large), y0 = (speech ?? 0) - cueHeight(rows.length, large); if (speech !== null) { if (room.inWay({ x0: at.from, x1: at.to, y0, y1: speech }, 0, hard)) lost += LOST.over; room.take('speech', at.from, y0, at.to, speech); } } }
+    if (!film) { speech = room.rise(box.x0, box.x1, tall, foot, on.at(84), { hard, air: AIR + 2 }) ?? room.rise(box.x0, box.x1, tall, foot, on.high + 24, { hard: true }) ?? room.rise(box.x0, box.x1, tall, foot, on.high + 24, { hard: true, but: 'thumb' }); if (speaks) { const at = cueReach(rows, mid, large), y0 = (speech ?? 0) - cueHeight(rows.length, large); if (speech !== null) { if (room.inWay({ x0: at.from, x1: at.to, y0, y1: speech }, 0, hard)) lost += LOST.over; room.take('speech', at.from, y0, at.to, speech); } } }
     if (speaks) { if (speech === null) lost += LOST.speech; else if (film) paintSubtitles(c, rows, this.cues.aside, cockpit ? speech - tall - PRINT.top : speech - 4, spread, cockpit, large); else paintCues(c, rows, speech, mid, large); }
 
     // ---- the top: laps, places, running order, readings, one under the other in two columns
