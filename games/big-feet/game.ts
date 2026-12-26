@@ -10,6 +10,7 @@ import { covers, moments } from './moments.ts';
 
 const NEED = 100, CANCEL = 100, STRIKES = 3;
 type XZ = [number, number];
+type XYZ = [number, number, number];
 
 // ---- the place: garden centre at the origin, looking south; the wood is north of it
 const TRAIL: XZ[] = [[0, -11], [3, -22], [-3, -36], [0, -52], [2, -66]];
@@ -31,11 +32,34 @@ function woodenFoot(material: THREE.Material) {
   return foot;
 }
 const POLE = 1.18;
+/** Metres to the outline of that same foot, less than 0 in it; its toes point to -z. Whoever compares it with a print will notice something. */
+const sole = (x: number, z: number) => {
+  const u = x / 1.3, v = -z / 1.3, oval = (cx: number, cy: number, rx: number, ry: number) => (Math.hypot((u - cx) / rx, (v - cy) / ry) - 1) * Math.min(rx, ry); let d = Math.min(oval(0, -0.15, 0.066, 0.09), oval(-0.005, -0.03, 0.062, 0.13), oval(0.003, 0.09, 0.1, 0.085));
+  for (let i = 0; i < 5; i++) d = Math.min(d, oval(-0.075 + i * 0.044, 0.196 - Math.abs(i - 1) * 0.013, 0.029 - i * 0.003, 0.031 - i * 0.003)); return d * 1.3;
+};
 const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3();
 /** Both fists round the handle, `high` metres from the sole and a hand's breadth below. The engine holds wheels and rails like this. */
 function grips(who: any, foot: THREE.Object3D, high: number) {
   foot.updateMatrixWorld(true); const at = (y: number, side: number) => { v1.set(0, 1, 0).transformDirection(foot.matrixWorld); v2.set(Math.sin((who.heading * Math.PI) / 180), 0, -Math.cos((who.heading * Math.PI) / 180)); v3.crossVectors(v2, v1).normalize().multiplyScalar(side); return new THREE.Matrix4().makeBasis(v2.crossVectors(v3, v1).normalize(), v3.clone(), v1.clone()).setPosition(foot.localToWorld(new THREE.Vector3(0, y, 0))); };
   who.body.wheel = { right: at(high - 0.2, 1), left: at(high, -1) };
+}
+
+const hash = (x: number, y: number) => { const q = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return q - Math.floor(q); };
+/** Smooth noise from 0 to 1, a hill every `size` metres. */
+const lumps = (x: number, y: number, size: number) => { const u = x / size, v = y / size, i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, s = a * a * (3 - 2 * a), t = b * b * (3 - 2 * b); return (hash(i, j) * (1 - s) + hash(i + 1, j) * s) * (1 - t) + (hash(i, j + 1) * (1 - s) + hash(i + 1, j + 1) * s) * t; };
+const ease = (from: number, to: number, x: number) => { const k = Math.min(1, Math.max(0, (x - from) / (to - from))); return k * k * (3 - 2 * k); };
+/**
+ * Ground of another kind, laid over what is there. At its edge it dives under it, and because it is lumpy the edge is as ragged as real gravel in a lawn. `rim`: metres to the edge in a direction;
+ * `rings`: metres before the edge at which there is a row of points; `high`: how high it lies there. It throws no shadow, or a black line would run round it.
+ */
+function laid(rim: (a: number) => number, turns: number, rings: number[], high: (x: number, z: number, inside: number) => number, material: THREE.Material, metres: number, tone: null | ((x: number, z: number) => number) = null) {
+  const at: number[] = [0, high(0, 0, rim(0)), 0], uv: number[] = [0, 0], index: number[] = [], ink: number[] = []; if (tone) ink.push(...Array(3).fill(tone(0, 0)));
+  for (const [j, d] of rings.entries()) for (let i = 0; i < turns; i++) {
+    const a = (i / turns) * Math.PI * 2, r = Math.max(0.02, d > 1 ? (rim(a) * d) / 100 : rim(a) - d), x = Math.cos(a) * r, z = Math.sin(a) * r; at.push(x, high(x, z, rim(a) - r), z); uv.push(x / metres, z / metres); if (tone) { const k = tone(x, z); ink.push(k, k, k); }
+    const n = 1 + j * turns + i, next = 1 + j * turns + ((i + 1) % turns); if (!j) index.push(0, next, n); else index.push(n - turns, next, n, n - turns, next - turns, next);
+  }
+  const shape = new THREE.BufferGeometry(); shape.setAttribute('position', new THREE.Float32BufferAttribute(at, 3)); shape.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); if (tone) shape.setAttribute('color', new THREE.Float32BufferAttribute(ink, 3)); shape.setIndex(index); shape.computeVertexNormals();
+  const skin = new THREE.Mesh(shape, material); skin.castShadow = false; return skin;
 }
 
 const crew = { voice: 'man_young', name: 'Gil' }, reporter = { voice: 'woman_reporter', name: 'Debbie' };
@@ -92,7 +116,7 @@ export default game({
   hub: {
     about: 'Dale swears that Bigfoot lives behind the garden centre, and a local TV crew films all he does. Show them proof, or make some with a wooden foot, and keep people watching until seven.',
     genre: 'Adventure', tags: ['comedy', 'story', 'stealth', 'exploration', 'third-person'], color: '#2f66b0', tagline: 'A Channel 6 special report',
-    goal: 'Get PROOF to 100 % before seven, and keep them watching', howto: 'WASD or left stick to move; E or Square to use; Q or L1 to joke; R or R1 to lie', covers: ['right behind you', 'good apples'],
+    goal: 'Get PROOF to 100 % before seven, and keep them watching', howto: 'WASD or stick to move; E or Square to use; Q or L1 to joke; R or R1 to shout', covers: ['right behind you', 'good apples'],
   },
   clips: {
     'right behind you': { seconds: 15 },
@@ -120,27 +144,33 @@ export default game({
   build(g) {
     const act0 = Number(g.args.act ?? g.from?.act ?? 0), scene = g.args.scene ?? null;      // a scene of its own (moments.ts): then no programme runs
     g.place.gardenCentre({ at: [0, 0], facing: 180, seed: 'pine hollow', lawn: '#c08856', trees: 0 });
-    g.place.trees({ at: [{ at: [6.6, 0, -15.2], height: 12.5, kind: 'maple' }, { at: [-15.4, 0, -12.6], height: 9.5, kind: 'maple' }, { at: [18.4, 0, -14.6], height: 11, kind: 'fir' }, { at: [-19.6, 0, -20.5], height: 8, kind: 'fir' }] as any, season: 'autumn' });
+    g.place.trees({ at: [{ at: [6.6, 0, -15.2], height: 12.5, kind: 'maple' }, { at: [-15.4, 0, -12.6], height: 10.5, kind: 'birch' }, { at: [18.4, 0, -14.6], height: 11, kind: 'fir' }, { at: [-19.6, 0, -20.5], height: 8, kind: 'fir' }] as any, season: 'autumn' });
     const woods = g.place.forest({
       size: 90, at: [0, -56], kind: 'pine', density: 0.62, hills: 0.25, mist: 0.12, undergrowth: 0.75, seed: 'pine hollow',
       paths: [TRAIL, WEST, EAST],
       clearings: [{ at: [-20, -40], radius: 5 }, { at: [19, -47], radius: 5 }, { at: [-1, -50], radius: 5 }, { at: DEN, radius: 7 }, { at: [0, -14], radius: 11 }],
     });
 
+    // Grass and gravel are too rough to shine. As they are in the library they do from afar, and against the sun the lawn was snow.
+    g.scene.traverse((o: any) => { const m = o.material; if (m?.name === 'lawn_mown' || m?.name === 'gravel_yard') { m.roughness = 1; m.roughnessMap = null; } });
+
     // ---- the yard behind the shop: things to stand in front of, things to vanish behind
-    g.props.add('farm_shed', { at: [13, -15], facing: 0 });
+    const shed = g.props.add('farm_shed', { at: [13, -15], facing: 0 }); shed.traverse((o: any) => {      // it has stood there for twenty years: the roof is no longer the colour of toothpaste
+      const pic = o.material?.map?.image; if (!pic?.width) return; const c = new OffscreenCanvas(pic.width, pic.height), x = c.getContext('2d')!; x.drawImage(pic, 0, 0); const d = x.getImageData(0, 0, c.width, c.height), p = d.data;
+      for (let i = 0; i < p.length; i += 4) { const roof = p[i + 1]! - p[i]! > 14, grey = (p[i]! + p[i + 1]! + p[i + 2]!) / 3; for (let k = 0; k < 3; k++) p[i + k] = roof ? grey * [0.5, 0.55, 0.47][k]! : (p[i + k]! * 0.6 + grey * 0.4) * 0.74; }
+      x.putImageData(d, 0, 0); o.material = o.material.clone(); o.material.map = o.material.map.clone(); o.material.map.image = c; o.material.map.needsUpdate = true;
+    });
+    g.props.add('potting_bench', { at: [-3.1, -6.5], facing: 0 }); g.props.add('watering_can', { at: [-4.4, -8.2], facing: 200, solid: false }); g.props.add('garden_hose', { at: [-7.4, -7.1], facing: 20, solid: false }); g.props.add('bird_feeder', { at: [-7.6, -21.3], facing: 10 });
     g.props.add('hay_bale', { at: [-12, -16], facing: 20 }); g.props.add('hay_bale', { at: [-12.4, -14.4], facing: 80 });
     g.props.add('ibc_tank', { at: [9.2, -13.4], facing: 10 }); g.props.add('oil_drum_blue', { at: [9, -11.6] });
     g.props.add('pallet', { at: [-8, -8.6], facing: 15 }); g.props.add('wheelbarrow_old', { at: [-6.2, -9.4], facing: 130 });
     g.props.add('trash_bags_pile', { at: [4.6, -7.4], facing: 180 }); g.props.add('dumpster_green', { at: [8, -8.2], facing: 0 });
     g.props.add('tyre_old', { at: [-3.4, -7.4] }); g.props.add('ladder', { at: [-5.7, -6.2], facing: 0 }); g.props.add('tarp_blue', { at: [15.6, -11.4], facing: 60 });
     g.props.add('log_seat', { at: [0.8, -51.6], facing: 70 }); g.props.add('stone_cairn', { at: [-22.6, -42] }); g.props.add('chair_plastic', { at: [-10, -11.4], facing: 200 });
-    const ground = new THREE.Shape(); const edge = (a: number) => 1 + 0.07 * Math.sin(a * 3 + 1) + 0.05 * Math.sin(a * 7) + 0.012 * Math.sin(a * 23 + 2) + 0.007 * Math.sin(a * 61) + 0.004 * Math.sin(a * 149 + 1);
-    for (let i = 0; i <= 720; i++) { const a = (i / 720) * Math.PI * 2, x = Math.cos(a) * 17 * edge(a), y = 13.6 + Math.sin(a) * 8.6 * edge(a); if (i) ground.lineTo(x, y); else ground.moveTo(x, y); }
+    const edge = (a: number) => { const c = Math.cos(a) * 17, s = Math.sin(a) * 8.6; return Math.hypot(c, s) * (1 + 0.07 * Math.sin(a * 3 + 1) + 0.05 * Math.sin(a * 7) + 0.012 * Math.sin(a * 23 + 2)); };
     const gravel = (g.props.material('gravel_yard') as THREE.MeshStandardMaterial).clone(); gravel.color.setRGB(0.29, 0.248, 0.2); gravel.roughness = 1; gravel.roughnessMap = null;      // dry: the library's shines like wet stones against the sun
-    const yard = new THREE.ShapeGeometry(ground, 4); const uv = yard.attributes.uv!, metres = gravel.userData.metres ?? 2;
-    for (let i = 0; i < uv.count; i++) uv.setXY(i, yard.attributes.position!.getX(i) / metres, yard.attributes.position!.getY(i) / metres);
-    g.world.add(new THREE.Mesh(yard.rotateX(-Math.PI / 2), gravel), { at: [0, 0.03, 0], solid: false });
+    const yard = laid((a) => { const k = Math.atan2(Math.sin(a) / 8.6, Math.cos(a) / 17); return edge(k); }, 1300, [40, 75, 1, 0.75, 0.55, 0.42, 0.3, 0.2, 0.1, 0, -0.12], (x, z, d) => 0.03 - 0.055 * ease(1, 0, d) + (0.03 * (lumps(x, z, 0.5) - 0.5) + 0.03 * (lumps(x, z, 0.13) - 0.5)) * ease(1.1, 0.6, d), gravel, gravel.userData.metres ?? 2);
+    g.world.add(yard, { at: [0, 0, -13.6], surface: 'gravel' });
     const nursery = ['shrub_green', 'shrub_round', 'plant_potted', 'flower_pot'];
     for (let row = 0; row < 3; row++) for (let i = 0; i < 6; i++) if (row + i !== 4) g.props.add(nursery[(row * 2 + (i >> 1)) % 4]!, { at: [-19 + i * 1.25 + (row % 2) * 0.4, -7.6 - row * 1.9], facing: i * 71, solid: false });
     for (const [x, z, f] of [[-13, -21.6, 8], [-10.6, -21.9, 2], [7.4, -21.4, 355], [9.8, -21.2, 350], [12.2, -20.8, 352]] as const) g.props.add('picket_fence', { at: [x, z], facing: f });
@@ -175,7 +205,7 @@ export default game({
 
     const s = {
       woods, dale, norm, marge, ellis, deb, foot, wood,
-      men, act: act0, viewers: 320, proof: 0, strikes: 0, trust: 1, minutes: 14 * 60 + 10, rate: 0, live: false, steps: null as null | number, reach: 2.4, tells: false, out: 0, joked: false, tally: true, shouts: 0, told: 0, ring: false, you: scene ? 0 : -9, asks: false, crow: false, crowed: false,
+      men, act: act0, viewers: 320, proof: 0, strikes: 0, trust: 1, minutes: 14 * 60 + 10, rate: 0, live: false, insert: '' as '' | 'thing' | 'man', steps: null as null | number, reach: 2.4, tells: false, out: 0, joked: false, tally: true, shouts: 0, told: 0, ring: false, you: scene ? 0 : -9, asks: false, crow: false, crowed: false,
       busy: true, lost: 0, seen: true, front: true, sees: new Map(men.map((m) => [m, true])), score: 0, fresh: 1, noise: 0, warned: false, finale: false,
       ape: null as null | ReturnType<typeof foot.appear>, real: 0, sighted: 0, taped: false, mudTold: false, asking: null as null | { ids: string[]; at: number }, muttered: 0, mutterIndex: 0, apeInShot: 0, taught: false, tapped: 0,
       signs: [] as Sign[], muds: [] as Mud[], shown: 0, faked: 0,
@@ -233,33 +263,55 @@ export default game({
     /** A question; remembers what can be answered, for the autopilot. */
     const ask = (question: string, answers: Record<string, string>, o: { seconds: number }) => { const pick = g.ui.ask(question, answers, o); s.asking = { ids: Object.keys(answers), at: g.time + 1.2 }; return pick; };
 
+    /** Does he look that way? Whoever stands there is in his way when he goes on. */
+    const ahead = (at: THREE.Vector3) => { const a = (dale.heading * Math.PI) / 180; return (at.x - dale.position.x) * Math.sin(a) - (at.z - dale.position.z) * Math.cos(a) > 0; };
     // ---- showing something to the camera
     function* show(thing: THREE.Object3D, worth: number, talk: () => unknown, by = dale) {
-      s.busy = true; freeze(true);
+      s.busy = true; freeze(true); g.ui.tell('');
       if (!s.sees.get(by)) {
         yield by === dale ? dale.say('Guys? Guys! Over here!', { loud: true, must: true }) : norm.say('Over here. Bring the camera.', { loud: true, must: true });
         const until = g.time + 7; yield () => s.sees.get(by) || g.time > until;
       }
-      const low = new THREE.Box3().setFromObject(thing).getSize(new THREE.Vector3()).y < 0.45; by.lookAt(thing); if (low) by.act('crouch_talk', { loop: true }); else { by.pointAt(thing, { seconds: 2 }); g.after(2.1, () => { if (s.busy) by.act('present'); }); }
+      const size = new THREE.Box3().setFromObject(thing).getSize(new THREE.Vector3()), low = size.y < 0.6; by.lookAt(thing); if (low) by.act('crouch_talk', { loop: true }); else { by.pointAt(thing, { seconds: 2 }); g.after(2.1, () => { if (s.busy) by.act('present'); }); }
       g.cam.attend(thing, { seconds: 4.4, shot: 'close', delay: 0.25 });
+      // What lies on the ground is nothing from five metres away. So they do it as the news does: the thing from above, and then the expert behind it. In the wood, where he would be behind a bush, only the expert.
+      const up = new THREE.Vector3(0, 1, 0), p = thing.position, around = (turns: number[], away: number, high: number, clear: THREE.Vector3, to: THREE.Vector3) =>
+        turns.map((turn) => p.clone().addScaledVector(to.clone().applyAxisAngle(up, turn), away).setY(p.y + high)).find((q) => g.world.sees(q, clear) && g.world.sees(q, p.clone().setY(p.y + Math.max(0.35, size.y + 0.1))));
+      if (low) g.run(function* () {
+        const who = g.players.find((q) => q.person === by), to = by.position.clone().sub(p).setY(0); if (!who || to.length() < 0.3) return; to.normalize();
+        yield 1.1; const above = around([2.4, -2.4, 1.7, -1.7, 3.1], 0.55 + size.y, 1 + size.y * 0.6, p.clone().setY(p.y + size.y + 0.12), to); if (!s.busy) return;
+        if (above) { s.insert = 'thing'; g.cam.cut(() => { g.cam.tripod([above.x, above.y, above.z], [p.x, p.y + size.y * 0.5, p.z]); g.cam.zoom(1.2, { snap: true }); }); }
+        yield 2; if (!s.busy) return; const at = p.clone().addScaledVector(to, 0.8), lens = p.z > -22.6 ? around([Math.PI, 2.6, -2.6, 2, -2], 2.3, 0.95, at.clone().setY(at.y + 0.75), to) : null;
+        if (!lens) { s.insert = 'man'; g.cam.cut(() => g.cam.film(by, { style: 'documentary', distance: 2.4, side: 'front' })); return; }
+        s.insert = 'thing'; g.cam.cut(() => { if (by.position.distanceTo(p) > 1.05) { who.warp([at.x, at.z], p); by.act('crouch_talk', { loop: true }); } g.cam.tripod([lens.x, lens.y, lens.z], [p.x + to.x * 0.5, p.y + 0.14, p.z + to.z * 0.5]); g.cam.zoom(1, { snap: true }); by.lookAt(lens); });
+      });
       const since = g.time; let sum = 0, n = 0; const meter = g.every(0.1, () => { const a = g.cam.shot(by).score, b = g.cam.shot(thing); sum += Math.max(a, b.seen ? 0.85 : 0); n++; });
-      yield talk(); yield () => g.time > since + 4.2; meter.stop();
+      yield talk(); yield () => g.time > since + (low ? 5 : 4.2); meter.stop();
       const q = n ? Math.min(1, sum / n * 1.25) : 0;
       prove(worth * (0.45 + 0.55 * q)); like(12 + 24 * q);
       g.input.rumble({ strong: 0.2, weak: 0.5, seconds: 0.15 });
-      if (low) by.stop(); by.lookAt(null); freeze(false); s.busy = false; s.told++;
+      if (low) by.stop(); by.lookAt(null); const film = () => g.cam.film(dale, { style: 'documentary', distance: g.tune.near!, side: s.target && ahead(s.target) ? 'behind' : 'front' }); if (s.insert === 'thing') g.cam.cut(film); else if (s.insert) film(); s.insert = ''; freeze(false); s.busy = false; s.told++;
     }
 
     // ---- act one: signs under Dale's cones, and soft mud for whoever has a wooden foot
     type Sign = { thing: THREE.Object3D; done: boolean; name: string };
     type Mud = { at: XZ; done: boolean; rest: number; point: THREE.Vector3 };
+    const dirt = (g.props.material('sand_packed') as THREE.MeshStandardMaterial).clone(); dirt.color.setRGB(0.105, 0.072, 0.048); dirt.roughness = 0.62; dirt.roughnessMap = null;
+    const clods = (x: number, z: number) => 0.022 * (lumps(x, z, 0.27) - 0.5) + 0.017 * (lumps(x + 7, z - 5, 0.09) - 0.5);
+    const wet = dirt.clone(); wet.vertexColors = true; wet.color.multiplyScalar(1.25);
+    /** Earth with that foot in it: a pit with a rim, dark where it is wet. `under`: how the ground slopes. */
+    const print = (under: (x: number, z: number) => number = () => 0) => {
+      const it = laid((a) => 0.4 + 0.035 * Math.sin(a * 3 + 2) + 0.02 * Math.sin(a * 7 + 1), 150, [...Array(35).keys()].map((i) => 0.385 - i * 0.0125), (x, z, d) => { const f = sole(x, z); return 0.037 - 0.057 * ease(0.15, -0.04, d) + clods(x, z) * 0.8 * ease(0.01, 0.05, f) - 0.027 * ease(0.005, -0.016, f) + 0.009 * Math.exp(-(((f - 0.015) / 0.011) ** 2)) + under(x, z); }, wet, 1.4,
+        (x, z) => (1 - 0.6 * ease(0.004, -0.014, sole(x, z))) * (0.8 + 0.4 * lumps(x, z, 0.05)));
+      it.userData.sown = true; return it;
+    };
     const sign = (id: string, at: XZ, facing: number, name: string, worth: number, talk: () => unknown, cone: XZ | null = [at[0] + 0.7, at[1] + 0.4]) => {
-      const thing = g.props.add(id, { at, facing }); if (cone) g.props.add('traffic_cone', { at: cone, solid: false });
+      const floor = g.world.ground(at[0], at[1]).y, thing = id === 'print' ? g.world.add(print(), { at: [at[0], floor, at[1]], facing, solid: false, surface: 'mud' }) : g.props.add(id, { at: [at[0], floor, at[1]], facing, scale: id === 'wool_hat' ? 2.3 : 1 }); if (cone) g.props.add('traffic_cone', { at: cone, solid: false });
       const it: Sign = { thing, done: false, name }; s.signs.push(it);
       g.player.usable(thing, { label: `Show the ${name}`, reach: 2.4, when: () => !it.done && free(), use(who) { it.done = s.busy = true; s.shown++; g.log('sign', name); g.run(() => show(thing, worth, who === mate ? () => norm.say(NORM[name]!) : talk, who.person!)); } });
     };
     const signs = () => {
-      sign('footprint_big', [-8.6, -14.6], 330, 'footprint', 15, () => dale.say('Size twenty-two. Now, I called the shoe store. They haven\'t sold one.'));
+      sign('print', [-8.6, -14.6], 330, 'footprint', 15, () => dale.say('Size twenty-two. Now, I called the shoe store. They haven\'t sold one.'));
       const more = g.rng.shuffle([
         () => sign('trash_can_rusty', [3.4, -17.5], 140, 'trash can', 9, () => dale.say('He took the lid off. A raccoon wouldn\'t take the lid off. That\'s manners.')),
         () => sign('twig_figure', [-6.4, -30.5], 90, 'stick thing', 13, () => dale.say('This is either a warning, or a coat rack.')),
@@ -275,15 +327,16 @@ export default game({
     const away = (who: typeof dale) => { s.stamping.delete(who); wood.get(who)?.removeFromParent(); (who as any).body.wheel = null; (who as any).body.lean = [0, 0, 0]; };
     /** Soft ground that takes a wooden foot. */
     const mud = (at: XZ) => {
-      const puddle = new THREE.Shape(); for (let i = 0; i <= 40; i++) { const a = (i / 40) * Math.PI * 2, k = 1.1 + 0.16 * Math.sin(a * 3 + at[0]) + 0.09 * Math.sin(a * 5); if (i) puddle.lineTo(Math.cos(a) * k, Math.sin(a) * k); else puddle.moveTo(k, 0); }
-      const patch = new THREE.Mesh(new THREE.ShapeGeometry(puddle).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x1c1109, roughness: 0.95 }));
-      g.world.add(patch, { at: [at[0], woodsY(at) + 0.025, at[1]], solid: false, surface: 'mud' });
+      // Clods and puddles: where it lies low it is wet. The ground under it is hardly ever level, so it follows that.
+      const y0 = woodsY(at), slope = [[-1.4, 0], [1.4, 0], [0, -1.4], [0, 1.4]].map(([x, z]) => woodsY([at[0] + x!, at[1] + z!]) - y0) as [number, number, number, number], under = (x: number, z: number) => (x < 0 ? (slope[0] * -x) / 1.4 : (slope[1] * x) / 1.4) + (z < 0 ? (slope[2] * -z) / 1.4 : (slope[3] * z) / 1.4);
+      const patch = laid((a) => 1.12 + 0.17 * Math.sin(a * 3 + at[0]) + 0.1 * Math.sin(a * 5), 90, [18, 36, 52, 66, 78, 88, 0.1, 0.05, 0, -0.07], (x, z, d) => 0.022 - 0.045 * ease(0.34, -0.04, d) + clods(x + at[0], z + at[1]) * (0.3 + 0.7 * ease(0.25, 0.55, Math.hypot(x, z))) + under(x, z), dirt, 1.4);
+      g.world.add(patch, { at: [at[0], y0, at[1]], solid: false, surface: 'mud' });
       const it: Mud = { at, done: false, rest: 0, point: new THREE.Vector3(at[0], woodsY(at), at[1]) }; s.muds.push(it);
       g.player.usable(it.point, {
         label: 'Press the wooden foot', hold: g.tune.press, reach: 2.2, when: () => !it.done && s.act === 1 && g.time > it.rest && free(),
         use(who) {
           it.done = true; s.faked++; s.print = 1; away(who.person!); s.fakeRisk.clear(); g.log('faked a print'); g.sound.play('step_mud');
-          const thing = g.props.add('footprint_big', { at: [at[0], woodsY(at) + 0.035, at[1]], facing: g.rng.range(0, 360), solid: false });
+          const turn = g.rng.range(0, 360), c = Math.cos((turn * Math.PI) / 180), d = Math.sin((turn * Math.PI) / 180), thing = g.world.add(print((x, z) => under(-x * c + z * d, -x * d - z * c)), { at: [at[0], y0 + 0.02, at[1]], facing: turn, solid: false, surface: 'mud' });
           const fresh: Sign = { thing, done: false, name: 'fresh print' }; s.signs.push(fresh);
           g.player.usable(thing, { label: 'Discover the fresh print', reach: 2.4, when: () => !fresh.done && free(), use(who) {
             fresh.done = s.busy = true; s.shown++; g.run(() => show(thing, 17, () => who === mate ? norm.say(NORM[fresh.name]!) : dale.say(s.faked > 1 ? 'Another one! Boy, he gets around.' : 'Well, would you look at that. Fresh. Still damp, even.'), who.person!));
@@ -486,7 +539,7 @@ export default game({
     const thanks = () => { s.asks = false; deb.aimAt(null); dale.lookAt(null); g.cam.cut(() => g.cam.film(dale, { style: 'documentary', distance: g.tune.near! })); s.you = g.time; };
     // Otherwise she keeps behind the lens, and sometimes they turn round and she is in the picture.
     if (!scene) g.every(0.5, () => {
-      if (s.asks || g.over) return; const q = g.cam.quaternion, eye = g.cam.position, to = eye.clone().add(new THREE.Vector3(-0.9, 0, 0.5).applyQuaternion(q).setY(0).normalize().multiplyScalar(1.7)), d = Math.hypot(to.x - deb.position.x, to.z - deb.position.z);
+      if (s.asks || s.insert || g.over) return; const q = g.cam.quaternion, eye = g.cam.position, to = eye.clone().add(new THREE.Vector3(-0.9, 0, 0.5).applyQuaternion(q).setY(0).normalize().multiplyScalar(1.7)), d = Math.hypot(to.x - deb.position.x, to.z - deb.position.z);
       if (d > 26 && !g.cam.maySee(deb.position.clone().setY(deb.position.y + 1.4)) && !g.cam.maySee(to)) deb.position.copy(g.world.point([to.x, to.z])); else if (d > 2.4) deb.goTo([to.x, to.z], { run: d > 4.5, near: 0.7 }); else if (!deb.busy || deb.busy === 'stand') deb.lookAt(dale);
     });
 
@@ -526,10 +579,10 @@ export default game({
       s.act = 1; if (g.round || g.challenge) g.player.warp([0, -15], 180); thanks(); freeze(false); s.busy = false;
       g.ui.goal('Find 3 signs of Bigfoot and show them to the camera');
       g.run(function* () {
-        yield 2; g.ui.tell('Follow the arrow to Dale\'s orange cones. Wait for the crew before you show anything.', { seconds: 7 });
+        yield 2; g.ui.tell('Orange cones mark the signs. Wait for the crew before you show one.', { seconds: 6 });
         yield () => s.shown >= 1 && !s.busy; yield 0.5; g.ui.tell('{ham} plays to the camera and keeps people watching.', { seconds: 6 });
         yield () => s.shown + s.faked >= 1 && !s.busy; yield 6;
-        if (s.act === 1) s.mudTold = true; if (s.act === 1) g.ui.tell('Dark mud takes a wooden foot. {decoy} first, or slip behind the shed: caught three times and it is over.', { seconds: 9, title: 'Between us' });
+        if (s.act === 1) s.mudTold = true; if (s.act === 1) g.ui.tell('Dark mud takes a wooden foot. {decoy} first, so that nobody sees it.', { seconds: 7, title: 'Between us' });
       });
       yield () => s.shown >= 3 && !s.busy; yield 1.5;
     }

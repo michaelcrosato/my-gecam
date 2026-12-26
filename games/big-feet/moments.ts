@@ -12,6 +12,8 @@ export function covers(g: Game, s: any, pad: Pad, me: any): void {
   const lens = g.cam.position, f = s.foot.position, d = me.position, k = (d.z - lens.z) / (f.z - lens.z), x = lens.x + (f.x - lens.x) * k - d.x;
   if (Math.abs(x) > (g.demo ? 0.2 : 0.08)) pad.vector('move', Math.max(-1, Math.min(1, x * (g.demo ? 2 : 4))), 0);      // on the title he is a little late, or there would be nothing to laugh at
 }
+/** The goal in the picture, with the button in it, instead of the goal first and the button afterwards. */
+const told = (g: Game, text: string, seconds: number) => g.after(0, () => { g.ui.goal(null); g.ui.tell(text, { seconds }); });
 /** Somebody walks past behind Dale's back, from one side to the other, and is gone. */
 function* passes(g: Game, who: any, from: XZ, to: XZ, speed: number): Generator<any, any, any> {
   who.position.copy(g.world.point(from)); who.face(to); who.object.visible = true; yield who.goTo(to, { speed });
@@ -24,7 +26,7 @@ export const moments: All = {
     set(g, s) {
       s.open([0, -15], 180, { clock: '14:20' }); g.cam.cut(() => g.cam.tripod([0.5, -11.7], s.dale)); s.foot.object.visible = false;
       const way = g.rng.chance(0.5) ? 1 : -1, first = g.rng.chance(0.5), z = -24.5; if (first) s.norm.position.copy(g.world.point([-13 * way, z + 1.5]));
-      g.ui.tell('{decoy} shouts.', { seconds: 5 });
+      told(g, 'Bigfoot walks past behind you. {decoy} shouts.', 7);
       g.run(function* () {
         yield 0.4; s.dale.say("Today? No. It's very quiet today."); if (first) { g.run(() => passes(g, s.norm, [-13 * way, z + 1.5], [15 * way, z + 1], 3.2)); yield g.rng.range(3.4, 4.4); } else yield g.rng.range(1.6, 3.2);
         s.walks = true; g.run(function* () { yield () => s.called; s.foot.lookAt(g.cam.position.clone()); s.foot.act('wave'); yield 0.35; g.cam.zoom(2.4); });
@@ -37,7 +39,7 @@ export const moments: All = {
 
   /** He is shy, and he is quick. */
   'step-aside': {
-    kind: 'moment', seconds: 12, verb: 'dodge', goal: 'He hides behind you. Step aside so that they see him', label: 'seconds of Bigfoot', target: 5, args: { scene: 'aside' },
+    kind: 'moment', seconds: 12, verb: 'dodge', goal: 'Bigfoot hides behind you. Step aside so they see him', label: 'seconds of Bigfoot', target: 5, args: { scene: 'aside' },
     set(g, s) {
       const { foot } = s, z = -24.6; s.open([0, -15], 180, { clock: '14:20' }); s.steps = 0; s.reach = 1.4; g.cam.cut(() => g.cam.tripod([0, -11.7], [0, 1.3, -16])); foot.position.copy(g.world.point([0.9, z])); foot.object.visible = true; foot.face(g.cam.position.clone());
       g.run(function* () { yield 0.3; yield s.dale.say('Not a thing. Go home, everybody. Drive safe.'); g.ui.goal(null); });       // he needs the whole width
@@ -55,7 +57,7 @@ export const moments: All = {
     kind: 'moment', seconds: 10, verb: 'sneak', goal: 'Make them look away, then press the wooden foot', label: 'per cent of a footprint', target: 100, args: { scene: 'foot' },
     set(g, s) {
       s.foot.object.visible = false; s.mud([-5.5, -23.6]); s.open([-4.9, -22.6], 330, { distance: 3.4, clock: '14:20' });
-      g.ui.tell('{decoy} makes them look away. Then hold {interact}.', { seconds: 8 });
+      told(g, '{decoy} makes them look away. Then hold {interact}.', 6);
     },
     watch: (_g, s) => ({ score: Math.floor(s.print * 100), lost: s.strikes > 0 }),
     autopilot(g, s, pad) { if (g.time < 0.6) return; if (s.trust > 0.9) return void pad.press('decoy'); if (s.print < 1 ? s.lost > 0.15 || s.stamping.size : s.seen && s.score > 0.3 && g.time > 7) pad.set('interact', true); },      // and then he finds it, on the title
@@ -92,7 +94,7 @@ export const moments: All = {
       const { norm, dale } = s, side = g.rng.chance(0.5) ? 1 : -1, at: XZ = [-0.95 * side, -12.4], from: XZ = [3.2 * side, -28.6];
       for (const [x, z, f] of [[-3.2, -19.2, 20], [-3.6, -17.9, 100], [-4.6, -18.9, 60]] as const) g.props.add('hay_bale', { at: [x * side, z], facing: f });
       s.foot.object.visible = false; s.open(from, 180, { clock: '14:40' }); norm.stop(); norm.position.copy(g.world.point(at)); norm.heading = 180; g.cam.cut(() => g.cam.tripod([0, -9.5], [0.15 * side, 1.15, -20])); norm.lookAt([0, 1.5, -9.5]);
-      s.far = flat(dale.position, norm.position); s.hamIndex = 0; g.ui.tell('{ham} waves.', { seconds: 6 });
+      s.far = flat(dale.position, norm.position); s.hamIndex = 0; told(g, 'They film Norm. Run into his picture and wave: {ham}', 6);
       g.run(function* () { yield 0.5; yield norm.say("I've seen strange things in this yard. Most of them were Dale."); yield 0.6; yield norm.say("Dale is my best customer. He's never bought anything."); });
     },
     watch(g, s) { const near = flat(s.dale.position, s.norm.position); if (s.joked && s.sees.get(s.dale) && near < 3.2) return 16; return Math.max(0, Math.min(15, Math.floor(((s.far - near) / (s.far - 2)) * 15))); },
