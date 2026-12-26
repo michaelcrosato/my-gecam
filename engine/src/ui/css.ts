@@ -232,6 +232,8 @@ const ART = `
 
 .station .group{position:absolute;left:0;right:0;bottom:29%}
 .results .station .group{bottom:23%}
+/* Every row more in the title's menu, for two players or to go on from where one was, lifts the band: the line below it would lie under "Press Enter". */
+#stage[data-shape=wide] .title:is(:has([data-id^=way]),:has([data-id=on])) .station .group{bottom:35.5%}#stage[data-shape=wide] .title:has([data-id^=way]):has([data-id=on]) .station .group{bottom:42%}
 .station .band{position:relative;padding:calc(var(--u)*2.2) calc(var(--in) + var(--u)*39) calc(var(--u)*2.4) calc(var(--in) + var(--u)*9);background:linear-gradient(#2c4fc0,#13247a 70%,#0d1859);border-bottom:calc(var(--u)*1.7) solid #cf1f44;box-shadow:0 calc(var(--u)*1.1) 0 #000b}
 .station h1{font-size:calc(var(--u)*10*var(--k));line-height:1.12;text-transform:uppercase;letter-spacing:.02em;word-spacing:.1em;color:#f4f3ee;text-shadow:.012em .014em 0 #050508,.024em .028em 0 #050508,.036em .042em 0 #050508,.048em .056em 0 #050508,.06em .07em 0 #050508}
 .station p,.station ul{margin:calc(var(--u)*3) calc(var(--in) + var(--u)*9) 0;font-size:calc(var(--u)*5);line-height:1.25;color:#f0cb30;text-shadow:.02em .025em 0 #050508,.04em .05em 0 #050508,.06em .075em 0 #050508,.08em .1em 0 #050508}
