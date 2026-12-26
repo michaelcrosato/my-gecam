@@ -118,7 +118,7 @@ export class Follower extends World {
     say: (who: Plain, text: Plain, o: Plain) => (this.learn.value(who) as Any)?.say?.(String(this.learn.value(text)), this.learn.value(o) ?? {}),
     speak: (text: Plain, o: Plain) => { this.run.sound.speak(String(this.learn.value(text)), this.learn.value(o) as Any); },
     fire: (id: string, from: Plain, dir: Plain, by: Plain, dice: number) => { (this.run.weapons as Any).fire(id, this.learn.value(from), this.learn.value(dir), this.learn.value(by) ?? undefined, dice); },
-    blast: (at: Plain, size: number) => { this.run.weapons.blast(this.learn.value(at) as Vector3, size); },
+    blast: (at: Plain, size: number, by: Plain) => { this.run.weapons.blast(this.learn.value(at) as Vector3, size, this.learn.value(by) ?? undefined); },
     throw: (seat: number, from: Plain, v: Plain) => { if (seat !== this.me.n) (this.run.weapons as Any).thrown(this.learn.value(from), this.learn.value(v)); },
     made: (w: string, id: string, o: Plain, at: number[], dice: number, lamps: number[] | null) => this.make(w, id, this.learn.value(o) as Any, at, dice, lamps),
     lamp: (w: string, o: Plain, at: number[] | null) => { const t = this.run.things!; t.expect('lamp', Number(w.slice(1))); const l = this.run.light.lamp(this.learn.value(o) as Any); if (at) { this.run.scene.add(l); putAt(l, at); } },

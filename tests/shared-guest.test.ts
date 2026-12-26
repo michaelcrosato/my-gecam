@@ -116,6 +116,16 @@ describe('what a guest does, has and sees', () => {
       o(t, 6.5, () => { const dead = state(h).them.filter((p: any) => !p.alive).length; assert.ok(dead <= 7 + 3, `${dead} are dead by seven bullets`); assert.ok(state(h).far.alive && state(h).far.health > 60, `at 300 m: ${state(h).far.health}`); });
     } }); sound(r); const [h] = r.copies as [Copy, Copy]; const n = h.run.players[1].shots; assert.ok(n >= 6 && n <= 7, `${n} shots out of seven`);
   });
+  test('grenades fly from wherever somebody sits: as many as he has, they burst at the same place for all, and hurt whoever stands there', async () => {
+    const o = once(), seen = new Map<string, string[]>(), left: string[] = [], r = await share({ n: 2, play: 14, spec: { controls: 'shooter', build(g: any) {
+      g.player.walk(walk); g.player.warp([0, 0], 0); for (const p of g.players) { p.weapons.give('pistol'); p.weapons.give('grenade', { rounds: 1, spare: 2 }); } g.world.add(slab(0, 2, -24, 40, 4, 1)); return { them: [-2, 0, 2].map((x) => g.people.add('woman_cardigan', { at: [x, -20], facing: 0, health: 60 })) };
+    } }, each: (all, t) => {
+      o(t, 0.2, () => { for (const c of all) { const list: string[] = []; seen.set(c.key, list); for (const x of new Set([c.run.weapons, ...c.run.players.map((p: any) => p.weapons)]) as Set<any>) { const old = x.blast.bind(x); x.blast = (p: any, ...more: any[]) => { list.push(`${at(p)} by ${more[1]?.n ?? 0}`); old(p, ...more); }; } } });
+      for (let k = 0; k < 5; k++) o(t, 1.5 + k * 1.7, () => all[1]!.session.input.bot.press('grenade', 0.05)); o(t, 13, () => { for (const c of all) left.push(`${c.key}: ${c.run.players.map((p: any) => p.weapons.grenades).join()}`); });
+    } }); sound(r); const [h, g] = r.copies as [Copy, Copy]; assert.deepEqual(left, ['p0: 3,0', 'p1: 3,0'], 'what each has left, as each copy has it'); assert.equal(seen.get('p0')!.length, 3, `${seen.get('p0')}`); assert.deepEqual(seen.get('p1'), seen.get('p0'), 'the same bursts at the same places');
+    assert.ok(state(h).them.some((p: any) => p.health < 60), `nobody hurt, though they burst at ${seen.get('p0')}`); assert.deepEqual(state(g).them.map((p: any) => p.alive), state(h).them.map((p: any) => p.alive));
+  });
+
   test('a picture that cannot be taken is not waited for: after three of them there would be none any more', async () => {
     const s: any = { drawing: 0, readings: { drawn() {} }, engine: { draw() { throw new Error('a dent that is none'); }, device: { queue: { onSubmittedWorkDone: async () => undefined } } } }, draw = (Session.prototype as any).draw; for (let i = 0; i < 5; i++) assert.throws(() => draw.call(s), /none/); assert.equal(s.drawing, 0);
     s.engine.draw = async () => undefined; draw.call(s); assert.equal(s.drawing, 1); await new Promise((r) => setTimeout(r, 5)); assert.equal(s.drawing, 0);
