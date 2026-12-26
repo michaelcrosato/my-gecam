@@ -48,7 +48,7 @@ interface Found { slot: number; tall: number; x: number; y: number; size: number
 /** What the card is told: `F.list`, farthest first, and how strongly each is covered right now, in `level`. */
 const LIST = /* wgsl */ `
 struct Window { at: vec2f, size: f32, slot: f32, m: vec4f }
-struct Windows { n: f32, kind: f32, linear: f32, pad: f32, list: array<Window, ${MOST}> }`;
+struct Windows { n: f32, kind: f32, linear: f32, picture: f32, list: array<Window, ${MOST}> }`;
 /** For passes that hide: `hidden(p, c)` is the picture at p, in samples and lines, where it would be c. They bind `F`, `level` and the texture `src` themselves. */
 export const COVERED = (src: string, tone: string) => /* wgsl */ `${LIST}
 fn under(p: vec2f) -> vec3f { return textureLoad(${src}, clamp(vec2i(p), vec2i(0), vec2i(textureDimensions(${src})) - 1), 0).xyz; }
@@ -62,7 +62,12 @@ fn hidden(p: vec2f, c: vec3f) -> vec3f {
       for (var i = 0; i < 16; i++) { s += under((b + (vec2f(f32(i & 3), f32(i >> 2u)) + 0.5) * 0.25) * cell); } s /= 16.0; m = 1.0;
     } else if (kind == 2) {
       let r = length(turn * (p - w.at)); if (r > 1.14) { continue; } var all = 0.0;
-      for (var i = 0; i < 48; i++) { let d = 2.2 * sqrt((f32(i) + 0.5) / 48.0); let a = f32(i) * 2.39996; let g = exp(-0.5 * d * d); s += under(p + vec2f(${NARROW} * cos(a), sin(a)) * d * w.size) * g; all += g; }
+      // Each point looks round itself in directions of its own, others in every picture: a small bright thing beside the face becomes grain in the smear and not a pattern of dots.
+      let by = fract(52.9829189 * fract(dot(floor(p) + 5.588238 * F.picture, vec2f(0.06711056, 0.00583715))));
+      for (var i = 0; i < 48; i++) {
+        let d = 2.2 * sqrt((f32(i) + by) / 48.0); let a = f32(i) * 2.39996 + by * 6.28318; let g = exp(-0.5 * d * d); let at = p + vec2f(${NARROW} * cos(a), sin(a)) * d * w.size; let half = vec2f(-${NARROW} * sin(a), cos(a)) * 0.14 * w.size;
+        s += (under(at + half) + under(at - half)) * 0.5 * g; all += g;
+      }
       s /= all; m = 1.0 - smoothstep(0.84, 1.14, r);
     } else {
       let q = turn * (p - w.at); let r = select(length(q), max(abs(q.x), abs(q.y)), kind == 4); if (r > 1.05) { continue; }
@@ -141,7 +146,7 @@ export class Faces {
     // Who is gone from the picture leaves his place at once; who only turned away or went behind something fades.
     this.slots.forEach((s, i) => { if (s && s.seen !== index) this.slots[i] = null; });
     const was = this.n; this.n = Math.min(MOST, found.length); if (!this.n && !was) return 0;
-    const d = this.data; d[0] = this.n; d[1] = HIDES[kind]; found.sort((a, b) => a.tall - b.tall).slice(-MOST).forEach((f, i) => {
+    const d = this.data; d[0] = this.n; d[1] = HIDES[kind]; d[3] = index & 63; found.sort((a, b) => a.tall - b.tall).slice(-MOST).forEach((f, i) => {
       const s = this.slots[f.slot]!, o = 4 + i * EACH; d[o] = f.x; d[o + 1] = f.y; d[o + 2] = f.size; d[o + 3] = f.slot + (s.on ? 64 : 0) + (s.fresh ? 128 : 0); d.set(f.m, o + 4); s.fresh = false;
     });
     this.gpu.device.queue.writeBuffer(this.box, 0, d); return this.n;

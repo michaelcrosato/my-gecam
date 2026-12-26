@@ -13,6 +13,7 @@ import { ClipSaver } from '../record/index.ts';
 import { Desk } from '../sound/desk.ts';
 import { hire, inSlices, orOff } from './aside.ts';
 import { Assets, type AssetSource, NEVER, STEP, StillComing } from './assets.ts';
+import { CardFull } from './report.ts';
 import { Bot } from './autopilot.ts';
 import { fail, GecamError } from './errors.ts';
 import { Choices } from './choices.ts';
@@ -54,7 +55,9 @@ export interface Scene { challenge?: string; args?: Record<string, string>; from
 /** One visit: loads once, then runs the game again and again: by itself on the title screen, or with a player. */
 export class Session {
   readonly spec: GameSpec<any>;
-  readonly engine: Engine;
+  engine: Engine;
+  /** For a card that has no room for all of it: another engine in place of this one, lit as little as on a phone. Null where that would be no less, and once it has been tried. `onEngine`: it has taken over. */
+  lighter: (() => Promise<Engine>) | null = null; onEngine: (() => void) | null = null;
   readonly input: Input<any>;
   readonly assets: Assets;
   readonly settings: Settings;
@@ -145,16 +148,18 @@ export class Session {
     const store = new Store(spec.title, source.made?.id, '__gecamTools' in globalThis ? memory() : undefined), settings = new Settings(store.part('prefs'), spec.captions === false ? { captions: 'off' } : {}), full = settings.value.detail === 'full'; settings.doubt(full); // until the first picture stands. In the tools every run starts with nothing kept, so that it can be repeated
     // Things are unpacked while the graphics card is still being opened. If something goes wrong with them, `load` says so.
     const assets = new Assets(source); Assets.hurry = true; hire(); void assets.loadAll(Session.wanted(spec, source).filter((id) => source.items[id]?.kind !== 'backdrop')).catch(() => {}); // panoramas go straight to the card
-    const engine = await Engine.open({ canvas, model, seed: typeof spec.seed === 'number' ? spec.seed : 1, quality: o.quality ?? (full ? 'high' : undefined), window: o.window ?? settings.window(innerWidth, innerHeight) });
-    if (Session.wanted(spec, source).some((id) => source.items[id]?.files.blobs)) engine.view.people.prepare(engine.view.gbuffer.formats); // people made of blobs have shaders of their own
-    return new Session(spec, source, engine, store, settings, assets);
+    const wants = Session.wanted(spec, source).map((id) => source.items[id]), make = async (quality?: 'high' | 'low'): Promise<Engine> => {
+      const e = await Engine.open({ canvas, model, seed: typeof spec.seed === 'number' ? spec.seed : 1, quality, window: o.window ?? settings.window(innerWidth, innerHeight) });
+      if (wants.some((it) => it?.files.blobs)) e.view.people.prepare(e.view.gbuffer.formats); return e; // people made of blobs have shaders of their own
+    }, s = new Session(spec, source, await make(o.quality ?? (full ? 'high' : undefined)), store, settings, assets);
+    if (!('__gecamTools' in globalThis) && !s.engine.low && !wants.some((it) => it?.kind === 'backdrop')) s.lighter = () => make('low'); return s; // tools want the picture they have asked for; and a panorama is let go once it is on the card
   }
   private constructor(spec: GameSpec<any>, source: AssetSource, engine: Engine, store: Store, settings: Settings, assets = new Assets(source)) {
     this.spec = spec; this.engine = engine;
     this.assets = assets;
     this.store = store; this.settings = settings; this.saved = new Saved(store.part('saved'));
     this.lastPlace = new LastPlace(store.part('place')); this.choices = new Choices(spec, store.part('choices')); this.dev = new Dev(spec, store.part('dev')); this.dev.onMark = () => { this.saved.locked = true; };
-    settings.watch((p) => { Desk.turn(p); engine.flashes = p.flashes === 'soft' ? 0 : 1; this.light(); }); hubSettings()?.addEventListener('change', () => Desk.turn(settings.value)); // the page's own, once: runs come and go
+    settings.watch((p) => { Desk.turn(p); this.engine.flashes = p.flashes === 'soft' ? 0 : 1; this.light(); }); hubSettings()?.addEventListener('change', () => Desk.turn(settings.value)); // the page's own, once: runs come and go
     const known = actionsOf(spec), help = (name: string): boolean => { const [n, mode] = name.split('@'); return !!known[n] && (!mode || [known[n]].flat().some((d: { mode?: string | readonly string[] }) => [d.mode].flat().includes(mode))); }; for (const line of spec.help ?? []) for (const [, name] of String(line).matchAll(NAMED)) if (!help(name)) fail('game', `help says {${name}}, and there is no such action`, `write one of these in the braces: ${Object.keys(known).join(', ')}.`);
     this.input = createInput({ actions: known, controls: setsOf(spec.controls), kept: this.store.part('input'), ownPad: spec.ownPad }) as Input<any>;
     this.input.on('takeover', () => { if (this.phase === 'title') this.bot = null; }); this.input.on('away', () => this.pause(true));
@@ -195,6 +200,11 @@ export class Session {
   /** All who are still on their way: a round of 52in1 may begin with somebody whom the title does not show. */
   everybody(): Promise<void> { return this.gather(NEVER); }
   private given = new WeakSet<object>();
+  /** The card gets everything back, and the lighter engine begins anew: that takes a tenth less room. The things themselves are still here, and go to the card once more. */
+  private async yields(): Promise<boolean> {
+    const make = this.lighter; this.lighter = null; if (!make) return false; const { flashes } = this.engine; await this.engine.idle(); this.engine.device.destroy();
+    this.engine = await make(); this.engine.flashes = flashes; this.given = new WeakSet(); this.onEngine?.(); void this.handOver(); return true;
+  }
   /** Everybody is there whom the build asks for up to its next `yield`; and whom the first step asks for; and at last whoever comes later. */
   private async gather(part: number): Promise<void> { const { assets } = this; assets.part = part; if (!assets.waiting) return; await assets.until(part); if (!assets.waiting) Assets.hurry = false; void this.handOver(); }
   /** The seed of the next run: the game's own number, or with 'each run' a new one for every try of the player (the first is always 1). */
@@ -217,8 +227,9 @@ export class Session {
     seed ??= this.nextSeed(demo, from, nth);
     this.bad = 0; if (!demo) this.flops = 0;
     const { tries, fresh, lastSeed } = this, never = (): void => { this.tries = tries; this.fresh = fresh; this.lastSeed = lastSeed; this.stage = null; };
-    const again = async (e: unknown): Promise<void> => { if (!(e instanceof StillComing) || off.aborted) throw e; await orOff(this.everybody(), off); never(); await this.build(demo, seed!, from, past, off); };
-    try { await this.build(demo, seed, from, past, off).catch(again); } catch (e) { if (off.aborted) never(); else { this.flops = 9; this.engine.opened(); } throw e; }
+    /** Somebody was still on his way, and is there by now; or the card was full, and there is an engine that needs less. */
+    const mends = async (e: unknown): Promise<boolean> => { if (off.aborted) return false; if (e instanceof StillComing) { await orOff(this.everybody(), off); return true; } return e instanceof CardFull && this.yields(); };
+    try { for (;;) try { await this.build(demo, seed, from, past, off); break; } catch (e) { if (!(await mends(e))) throw e; never(); } } catch (e) { if (off.aborted) never(); else { this.flops = 9; this.engine.opened(); } throw e; }
     this.debt = 0; this.last = 0; this.rest(false);
     this.screens?.show(this.phase, this);
   }

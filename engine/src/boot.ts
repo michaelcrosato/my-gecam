@@ -3,7 +3,7 @@ import { aside } from './core/aside.ts';
 import type { AssetSource, LibraryItem } from './core/assets.ts';
 import { learn, learned } from './core/known.ts';
 import { pageScreen } from './core/loading.ts';
-import { CardGone, report } from './core/report.ts';
+import { CardGone, crowded, report } from './core/report.ts';
 import { type Scene, Session } from './core/session.ts';
 import { show, tongue } from './core/tongue.ts';
 import { waysFor } from './core/together.ts';
@@ -32,8 +32,9 @@ export async function boot(spec: GameSpec<any>): Promise<void> {
     if (tools) { hook(session); return; }
     (globalThis as any).__gecamSession = session; // for tests and the curious
     const s = session, { GameScreens } = await import('./ui/screens.ts'), screens = new GameScreens(s, stage, canvas); s.screens = screens;
-    // Sleep, a driver update, a phone that needed the memory: said instead of played on in the dark. In a round the others hear of it at once, whatever was still loading here.
-    void s.engine.device.lost.then((why) => { if (why.reason === 'destroyed') return; const e = new CardGone(why.message || 'device lost'); if (mates) { gone = true; s.stop(); if (s.round) s.round.broke(e); else hub!.fail(e.message); } screens.broken(e); });
+    // Sleep, a driver update, a phone that needed the memory, a card so full that no picture is drawn any more: said instead of played on in the dark. In a round the others hear of it at once, whatever was still loading here.
+    const over = (e: Error): void => { if (mates) { gone = true; s.stop(); if (s.round) s.round.broke(e); else hub!.fail(e.message); } screens.broken(e); };
+    const watch = (): void => { const { engine } = s; engine.onBlind = over; void engine.device.lost.then((why) => { if (why.reason !== 'destroyed') over(new CardGone(why.message || 'device lost')); }); }; watch(); s.onEngine = () => { screens.takes(); watch(); };
     void round?.then((info) => { if (info?.server) s.dark = true; }, () => undefined); // it plays nobody and shows nothing
     await s.load((share, of) => void screens.loading(share, 'things', of));
     const info = await round; mates = !!info; if (info) { await s.everybody(); if (gone) return; await playRound(s, hub!, info, () => gcPack?.ready?.()); return; }
@@ -45,7 +46,7 @@ export async function boot(spec: GameSpec<any>): Promise<void> {
     a.clips = screens.reel.names; a.play = (name) => screens.play(name); for (const q of asked) await a.play(q.name).then(q.done, q.failed);
   } catch (e) {
     if (round) hub!.fail(String((e as Error)?.message ?? e).split('\n')[0]!.slice(0, 300)); // the others need not wait for this one
-    const screen = pageScreen(); screen?.fail((e instanceof NoWebGpu ? screen.text[isSecureContext ? 'noGpu' : 'insecure'] : screen.text['failed'])!, report(session, e), !round); if (screen && e instanceof NoWebGpu) return;
+    const screen = pageScreen(); screen?.fail(e instanceof NoWebGpu ? screen.text[isSecureContext ? 'noGpu' : 'insecure']! : `${screen.text['failed']}${crowded(e) ? ` ${screen.text['full']}` : ''}`, report(session, e), !round); if (screen && e instanceof NoWebGpu) return;
     throw e;
   }
 }

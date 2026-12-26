@@ -112,12 +112,15 @@ const MENUS = `
 .keys{display:grid;grid-template-columns:repeat(2,minmax(0,max-content));gap:.35em 2.2em;margin-top:.7em}
 .keys.two{grid-template-columns:repeat(2,minmax(0,max-content));align-items:start;gap:.7em 2.3em}.keys.two section{display:grid;gap:.35em}.keys h3,.menu-group{margin:0;font-weight:400;font-size:.92em;color:var(--hot)}.menu-group{margin:.55em 0 .05em 1.45em}.menu-group:first-child{margin-top:0}.menu-group+.menu-item{scroll-margin-top:2.4em}
 .key{display:flex;align-items:center;gap:.7em}.key .g{display:flex;gap:.12em;flex:none}.key .glyph{height:1.85em}.key .touch-pic{width:1.85em;height:1.85em}
-.how{background:#060709d9}#stage[data-shape=wide] .how .body{max-width:min(calc(var(--pw) - var(--u)*18),calc(var(--u)*150))}.credits{background:#060709eb}
+.how{background:#060709d9}#stage[data-shape=wide] .how .body{max-width:min(calc(var(--pw) - var(--u)*18),calc(var(--u)*150))}
+/* On a television everything one has to know stands on it at once. */
+@media (min-aspect-ratio:3/2){#stage[data-shape=wide] .how .words p{max-width:35em}#stage[data-shape=wide] .how .keys:not(.two){grid-template-columns:repeat(3,minmax(0,max-content))}}
+.credits{background:#060709eb}
 .roll p{margin:0 0 .75em;max-width:30em;line-height:1.25}.roll small{display:block;font-size:.8em;color:var(--dim)}
 .pause{justify-content:flex-end}
 /* The head of it stands above the rows and never under them: they are as high as it leaves them room for. */
 .pause .deck{flex:none;margin:0 0 auto calc(var(--u)*-1);font-size:calc(var(--u)*8.4)}
-.pause .menu-list{flex:0 1 auto;min-height:0}.pause .menu-item{flex:0 1 max(1.9em,44px);min-height:1.32em}
+.pause .menu-list{flex:0 1 auto;min-height:0}.pause .menu-item{flex:0 1 max(1.9em,44px);min-height:auto;padding-block:.085em}.pause:has(.menu-item:nth-child(7)) .deck p{margin-top:.6em}
 .pause .deck p{font-size:max(calc(var(--u)*3.9),16px);margin:1.1em 0 0;max-width:20em;line-height:1.25;color:var(--ink)}
 .pause .menu-hint{display:none}
 .over:has(>.ask) :is(.message,.offers){visibility:hidden}
@@ -297,7 +300,7 @@ const PHONE = `
 #stage[data-shape=portrait] .kind-slider{flex-wrap:wrap;gap:0 1em;padding:9px 1em 13px}#stage[data-shape=portrait] .kind-slider .menu-track{order:3;width:100%;height:18px}#stage[data-shape=portrait] .kind-slider .menu-label{line-height:28px}
 #stage[data-shape=portrait] .words p{font-size:1.1em}#stage[data-shape=portrait] .keys{grid-template-columns:1fr;gap:10px;margin-top:16px}
 #stage[data-shape=portrait] .screens>.menu.pause{justify-content:center}#stage[data-shape=portrait] .pause .deck{position:fixed;margin:0;left:calc(var(--u)*5);top:calc(var(--py) + var(--u)*5);max-width:62%;background:#08090be6;padding:calc(var(--u)*2.4) calc(var(--u)*3.4)}#stage[data-shape=portrait] .pause .deck p{margin:calc(var(--u)*2) 0 0;font-size:15px}
-#stage[data-shape=portrait] .pause .menu-item{flex-basis:58px;min-height:42px;font-size:1.1em}
+#stage[data-shape=portrait] .pause .menu-item{flex-basis:58px;min-height:auto;padding-block:10px;font-size:1.1em}
 #stage[data-shape=portrait][data-deck=short] .page .menu-hint{display:none}
 #stage[data-shape=portrait] .over .menu.ask{position:fixed;inset:var(--deck) 0 0;padding:16px 22px 7vh;justify-content:center;background:linear-gradient(#25262b,#191a1e 22%,#141518);gap:16px}
 #stage[data-shape=portrait] .leaf p{left:22px;right:22px;top:calc(var(--py) + var(--ph) + 22px);transform:none;justify-content:center;min-height:62px;font-size:19px;background:#22252b;box-shadow:inset 0 0 0 1px #eceae32b}
@@ -323,7 +326,7 @@ const PHONE = `
 #stage[data-shape=landscape] .pause .deck{margin-left:0}#stage[data-shape=landscape] .pause .deck p{margin-top:.5em;max-width:min(66vw,34em)}
 /* Held sideways seven rows are too many for one column: two beside each other, and the first one across both. */
 #stage[data-shape=landscape] .screens>.menu.pause{background:linear-gradient(90deg,#060709fa 0,#060709ec 62%,#06070900 94%)}
-#stage[data-shape=landscape] .screens>.menu.pause .menu-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:minmax(38px,50px);width:min(66vw,34em);gap:8px}#stage[data-shape=landscape] .pause .menu-item{min-height:0}#stage[data-shape=landscape] .pause .menu-item:first-child{grid-column:1/-1}#stage[data-shape=landscape] .pause .menu-label{white-space:normal;line-height:1.1}
+#stage[data-shape=landscape] .screens>.menu.pause .menu-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:minmax(min-content,50px);width:min(66vw,34em);gap:8px}#stage[data-shape=landscape] .pause .menu-item{min-height:auto;padding-block:9px}#stage[data-shape=landscape] .pause .menu-item:first-child{grid-column:1/-1}#stage[data-shape=landscape] .pause .menu-label{white-space:normal;line-height:1.1}
 /* On a short deck a slider keeps to one line, or four of them would not fit. */
 #stage[data-shape=portrait][data-deck=short] .kind-slider{flex-wrap:nowrap;padding:0 1em}#stage[data-shape=portrait][data-deck=short] .kind-slider .menu-track{order:0;flex:0 1 32vw;width:auto;height:1em}
 /* Held sideways a phone has room for four rows, and most pages have more: two beside each other. */
