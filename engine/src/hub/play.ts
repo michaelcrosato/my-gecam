@@ -1,5 +1,6 @@
 import type { Results, RoundPart } from '../contract.ts';
 import type { Session } from '../core/session.ts';
+import { show } from '../core/tongue.ts';
 import { setsOf } from '../input/sets.ts';
 import { Desk } from '../sound/desk.ts';
 import type { GameRun } from '../core/game.ts';
@@ -104,7 +105,7 @@ export class RoundPlay implements Hooks {
     const v = this.s.trial?.over; if (v) return this.told(v);
     return r.score !== undefined ? { score: r.score } : r.won ? { time: this.time } : { score: this.standing().score };
   }
-  private told(v: Verdict): Record<string, unknown> { return { ...v, time: this.time }; }
+  private told(v: Verdict): Record<string, unknown> { return { ...v, label: show('count', v.label), time: this.time }; }
   /** Time is up, and this player was still at it. */
   final(): Record<string, unknown> {
     const { trial, run } = this.s, { world } = this; if (world instanceof Host) { const r = this.last?.r ?? world.called(); if (!this.last) world.ends(r); return world.sum(r); }

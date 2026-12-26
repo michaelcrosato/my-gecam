@@ -428,7 +428,14 @@ class Atlas:
         part[body & np.isin(code, (1, 2))] = CLOTHES
         part[body & ~cloth & (hand > 0.5)] = HAND
         part[body & (hand > 0.5) & (code == 0)] = HAND
-        if not paint.texture:  # other clothes than the library's: what has the colour of the face is bare
+        if not paint.texture:  # Other clothes than the library's: what has the colour of the face is bare, if it is bare in the library as well or goes on from there without a break.
+            near = body & bare & (paint.smooth((code == 0).astype(float)[:, None], np.full(n, 0.3))[:, 0] > 0.3)
+            for _ in range(80):  # a rust-red jacket has the colour of a face, too, but between it and the hand there is a cuff
+                more = near | (body & (off < 7) & (paint.beside @ near.astype(float) > 0))
+                if (more == near).all():
+                    break
+                near = more
+            bare = np.where(body, near, bare)
             part[body & (code != 3)] = np.where(bare, np.where(hand > 0.5, HAND, SKIN), np.where(hand > 0.7, HAND, CLOTHES))[body & (code != 3)]
         part[face] = np.where(bare[face], np.where(head[face] > 0.45, FACE, SKIN), HAIR)
         part[self.name == 'eyes'] = FACE

@@ -42,7 +42,7 @@ a prompt or a note for one has his colour. Rooms are hard for one picture: open 
 ## `split-screen`
 Two side by side, on upright windows one above the other, three and four in quarters; with three the fourth shows a crew that films all of them. Each records like his own camera, with his own exposure,
 focus and stamp; only a thin black line between.
-- In `build` and `update`, `g.cam` and `g.ui` speak to all: `g.cam.held('chest')`, `g.ui.goal('...')`, `g.cam.cut(...)`. `g.cam.inFrame(p)` is true if anybody has it in the picture.
+- In `build` and `update`, `g.cam` and `g.ui` speak to all: `g.cam.held('chest')`, `g.ui.goal('...')`, `g.cam.cut(...)`. `g.cam.inFrame(p)` is true if anybody has it in the picture, `g.cam.maySee(p)` if anybody could.
 - `g.ui.gauge` and `g.ui.draw` are read once for each: `() => s.nerve[g.player.n - 1]`. A half is narrow: two or three readings, short words, `{ whole: true }` and `pic.width` for drawings.
 - There is no second picture in the corner (`g.cam.inset`). Mirrors, dashboard and hands are there for each.
 - **What it costs** (RTX 4070 SUPER, 1600x900): two halves 10 to 14 ms of the graphics card where one picture takes 6 to 9, and up to twice the processor's drawing. Three and four take turns from the

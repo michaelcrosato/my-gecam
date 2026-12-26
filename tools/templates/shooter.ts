@@ -7,6 +7,10 @@ export default game({
   camera: 'vhs', date: '1996-12-14 23:41', controls: 'shooter',
   actions: { shout: { type: 'button', pad: 'down', keys: 'H', label: 'Shout' } },
   help: ['Shout {shout}: most people give up when they are told to, some need a gun pointed at them.', 'Hold {interact} beside them to cuff. Ruiz takes them out.', 'Not everybody in there is armed.'],
+  words: {                                                                                       // for whoever translates it one day; the game itself stays in English
+    brief: 'The tape of a police camera, serious and terse. The player is a police officer, a man; Ruiz, a man, is his partner. Rose is slow to understand, Dale runs away, Kurt may have a gun. What is shouted at them is what real police shout.',
+    names: ['Ruiz', 'Rose', 'Dale', 'Kurt'], notes: { Shout: 'a verb: he shouts an order at the people in the room' },
+  },
 
   build(g) {
     const house = g.place.rowhouse({ at: [0, 0], facing: 180 }), { street, door, pavement, living, kitchen, bedroom } = house.spots;

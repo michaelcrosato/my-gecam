@@ -93,6 +93,7 @@ def paint_all(s, work, who, texture=True):
     t0 = time.time()
     clock = lambda: f'[{time.time() - t0:.0f} s{memory()}]'
     first = s.first = s.X.copy()
+    s.reshod = not texture
     say('1. four sides')
     A = photos.body_sheet(s, 'sides', (0, 90, 180, 270), ('front', 'left', 'back', 'right'))
     raw = shoot(work, A, photos.ask_sides(who, texture, s.body.data.get('wear', 'civil')), [drawn(s, c)[0] for c in A.cameras])
@@ -229,7 +230,10 @@ def mouth(s, p, a, inside, flesh=460, teeth=80):
         return []
     J, I, X, third = s.body.J, s.place[s.I], s.first, np.full((1, 3), 1 / 3)
     lip = (s.joints[J['lipTop']] + s.joints[J['lipBottom']]) / 2
-    step = (s.X - X)[(a.name == 'head') & (np.linalg.norm(X - lip, axis=1) < 0.025) & (a.exposed > 0.1)].mean(0)
+    ring = (a.name == 'head') & (np.linalg.norm(X - lip, axis=1) < 0.025) & (a.exposed > 0.1)
+    if not ring.any():  # nobody can see it
+        return []
+    step = (s.X - X)[ring].mean(0)
     ids = np.nonzero(inside)[0]
     hard = np.zeros(len(I), bool)
     hard[ids] = s.texture(ids, np.repeat(third, len(ids), 0))[:, :3].min(1) > 0.42

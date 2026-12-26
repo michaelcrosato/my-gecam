@@ -126,7 +126,7 @@ distortion are as large in every window, and the light meter looks at the same 4
 
 `together` in `game({ ... })` names the ways (`core/together.ts`, in the words of 52in1's checker). In such a run everybody has a **seat** (`core/seats.ts`): a `g` of his own, which inherits everything from
 the run and puts his player, hands and buttons in front, and with a picture of his own his camera and screen as well. A class of the engine that is made with it finds his without knowing it. What belongs to
-the world asks for all of them: `playersOf(g)`, `eyesOf(g)`, `lensesOf(g)`, `driverOf(g, car)`, `wearerOf(g, body)`. **Where anybody could be meant, `g.player` is a mistake.** Alone these are lists of one, and a
+the world asks for all of them: `playersOf(g)`, `eyesOf(g)`, `lensesOf(g)`, `driverOf(g, car)`, `wearerOf(g, body)`, `framed(g, p)` and `mayBeSeen(g, p)`. **Where anybody could be meant, `g.player` is a mistake.** Alone these are lists of one, and a
 run without `together` is what it was, step for step.
 
 - **In whose name.** `g.as(p, fn)` sets whose turn it is; sequences, timers and `use` remember for whom they were begun. In nobody's name `g.ui` and `g.cam` speak to everybody (`core/everyone.ts`).
@@ -194,6 +194,16 @@ never edited), and is tested with the hub's own code on one virtual clock (`test
 One world for all of them is another matter. It has a place to go: another player is a `VirtualSource` (`input/input.ts`), as the autopilot and the touch screen are, that feeds actions into
 a second person or car, and the game itself need not know where they come from. What it takes: controls that travel as small numbers for each step, one side that decides, `Saved`-like snapshots
 of a run to correct the others, and no game rule that asks for "the player" where it means "a player".
+
+## Words
+
+A game is in English, and its English text is the key to every other language it may get one day: games and engine write plain sentences, and nothing about them changes. `tools/lib/lines.mjs`
+reads the source, follows every call that shows a text back to where its words come from, and puts them into the head of the page as the block `game-lines`, each under an id that depends on
+the text alone, together with those of the engine that this game can show (`core/own-lines.ts`). On the way to the screen, after everything that is worked out from a text and before anything is
+measured, `show(kind, text)` finds the line again (`core/tongue.ts`), fills in numbers, names and other lines, and says it in the language of the page. Without a translation, or with a broken
+one, that is the English. How long a text stays, its voice, the journal and what a robot does come from the English one: a run is the same in every language. A line with a letter that a font of
+ours lacks is set in the device's own from end to end (`fontOf`), and the dot letters of cameras and decoders are made of it as well (`strange` in `ui/rom.ts`), accents out of their own capitals.
+What games draw themselves goes through `ui/pen.ts`. Nobody translates anything here; the three test languages of `--lang` are made of the same lines and show whether a game is ready.
 
 ## Opening it up
 
