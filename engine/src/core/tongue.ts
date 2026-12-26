@@ -165,7 +165,7 @@ export class Tongue {
    * As a game puts them together with join(); words between them, "a map and a key", make a sentence that nobody can take apart.
    */
   private seams(kind: Kind, t: string): Found | null {
-    const all = t.split(SEAMS); if (all.length < 2) return this.figured(kind, t); if (all.length > 81) return null;
+    const all = t.split(SEAMS); if (all.length < 2) return this.figured(kind, t); if (all.length > 401) return null;
     const list = all.map((p, i) => (i % 2 ? p : this.one(kind, p) ?? this.row(kind, p) ?? this.figured(kind, p))); return list.every((p) => p !== null) ? { list, by: '' } : null;
   }
   /** A line with figures before or behind it, "SIGN OF THE FOX 7"; or names and figures. */
@@ -196,7 +196,8 @@ export class Tongue {
   }
   /** Several lines with commas between them: "5 brought out alive, 2 dead" counts two things, and so it is two lines; "closet, front bedroom, landing" is two of three. As few pieces as there can be, each a line, a name or a figure. */
   private row(kind: Kind, t: string): Found | null {
-    const parts = t.split(', '), n = parts.length, best: (Piece[] | null)[] = [[]]; if (n < 2 || n > 12) return null;
+    const parts = t.split(', '), n = parts.length, best: (Piece[] | null)[] = [[]]; if (n < 2) return null;
+    if (n > 12) { const each = parts.map((p) => this.one(kind, p)); return each.every((p) => p !== null) && each.some((p) => typeof p === 'object') ? { list: each } : null; } // a long list: each entry for itself, or it would take too long
     for (let j = 1; j <= n; j++) { best[j] = null; for (let i = 0; i < j; i++) { const had = best[i], now = best[j]; if (!had || (now && now!.length <= had.length + 1)) continue; const p = this.one(kind, parts.slice(i, j).join(', ')); if (p !== null) best[j] = [...had, p]; } }
     const list = best[n]; return list && list.length > 1 && list.some((p) => typeof p === 'object') ? { list } : null;
   }
