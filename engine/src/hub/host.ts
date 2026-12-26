@@ -129,7 +129,7 @@ export class Host extends World {
   }
   private wish(g: Guest, [what, ...a]: unknown[]): void {
     const { run } = this, { p } = g;
-    if (what === 'ask') { const [wish, ...n] = a.map((x) => (typeof x === 'string' || Number.isFinite(x) ? x : 0)) as [Wish, ...number[]]; if (['use', 'leave', 'hit', 'hurt', 'bump', 'throw'].includes(wish) && (wish !== 'hit' || this.was(n))) run.grant(wish, p.n, ...n); }
+    if (what === 'ask') { const [wish, ...n] = a.map((x) => (typeof x === 'string' || Number.isFinite(x) ? x : 0)) as [Wish, ...number[]]; if (['use', 'leave', 'hit', 'hurt', 'bump', 'throw'].includes(wish) && (wish !== 'hit' || n[0] === 3 || this.was(n))) run.grant(wish, p.n, ...n); }
     else { const said = this.learn.value(a[0]); if (typeof said === 'string' && a[1] === g.asked) run.as(p, () => (p as Any).g.ui.answer(said)); } // the question he means is still the one that is open
   }
   /** Whoever has been asked something and is gone will not answer: nobody waits for him. */

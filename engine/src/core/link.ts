@@ -138,7 +138,7 @@ export function putAt(o: Object3D, n: readonly number[]): void { o.position.set(
 export const SURFACES: readonly Surface[] = ['asphalt', 'concrete', 'gravel', 'dirt', 'grass', 'leaves', 'mud', 'sand', 'snow', 'ice', 'wood', 'carpet', 'tile', 'metal', 'water', 'glass', 'cloth', 'flesh'];
 const V = (n: readonly number[], i: number): Vector3 => new Vector3(n[i], n[i + 1], n[i + 2]);
 /** What this needs of somebody's weapons (action/weapons.ts), which this file must not load. */
-const armsOf = (run: GameRun): { claimed(him: unknown, damage: number, from: Vector3, at: Vector3): void; credible(damage: number, from: Vector3, at: Vector3, player: boolean): number; throws(): boolean } => run.weapons as never;
+const armsOf = (run: GameRun): { claimed(him: unknown, damage: number, from: Vector3, at: Vector3): void; credible(damage: number, from: Vector3, at: Vector3, player: boolean): number; meets(from: Vector3, at: Vector3): boolean; throws(): boolean } => run.weapons as never;
 /** Metres further than his arm reaches: he was somewhere else when he pressed the button. */
 const LATE = 1.5;
 /**
@@ -152,6 +152,7 @@ export function grant(run: GameRun, what: Wish, who: number, ...n: number[]): bo
   if (what === 'hurt') { if (!(n[0]! > 0)) return false; run.as(seat!, () => p.hurt(Math.min(n[0]!, 1000))); return true; }
   if (what === 'bump') { const c = p.vehicle as { bumped?(speed: number, surface: Surface, car: unknown): void } | null; if (!c?.bumped || !(n[0]! > 0)) return false; const other = run.things?.get<{ position: Vector3 }>('vehicle', n[2]!) ?? null; c.bumped(Math.min(n[0]!, 120), SURFACES[n[1]!] ?? 'metal', other && other.position.distanceTo(p.position) < 25 ? other : null); return true; }
   if (what === 'throw') { const from = V(n, 0), v = V(n, 3); if (!p.alive || !(from.distanceTo(p.head) < 4 && v.length() < 30) || !run.as(seat!, () => armsOf(run).throws())) return false; tells(run, 'throw', p.n, from, v); run.as(seat!, () => (run.weapons as unknown as { thrown(from: Vector3, v: Vector3): void }).thrown(from, v)); return true; }
+  if (n[0] === 3) return run.as(seat!, () => armsOf(run).meets(V(n, 3), V(n, 6)));
   const him = n[0] === 1 ? (run.players[n[1]! - 1] as Player | undefined) : run.things?.get(n[0] === 2 ? 'vehicle' : 'person', n[1]!); if (!him || him === p || ('alive' in him && !him.alive)) return false;
   return run.as(seat!, () => { const damage = armsOf(run).credible(n[2]!, V(n, 3), V(n, 6), n[0] === 1); if (damage > 0) armsOf(run).claimed(him, damage, V(n, 3), V(n, 6)); return damage > 0; });
 }
