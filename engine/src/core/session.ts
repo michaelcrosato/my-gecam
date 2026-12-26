@@ -11,7 +11,7 @@ import { known } from '../hub/spec.ts';
 import { Trial } from '../hub/trial.ts';
 import { ClipSaver } from '../record/index.ts';
 import { Desk } from '../sound/desk.ts';
-import { hire, inSlices } from './aside.ts';
+import { hire, inSlices, orOff } from './aside.ts';
 import { Assets, type AssetSource, NEVER, STEP, StillComing } from './assets.ts';
 import { Bot } from './autopilot.ts';
 import { fail, GecamError } from './errors.ts';
@@ -128,8 +128,11 @@ export class Session {
   private last = 0;
   private after = 0;
   private looping = false;
-  /** A new world is being built: time stands still until it is ready. */
-  private building = false;
+  /** Worlds that are being made: the last that was begun, and those before it, until they have come to their end. Meanwhile time stands still. */
+  private under = 0;
+  private get building(): boolean { return this.under > 0; }
+  /** Stops the last of them; when it has come to its end; and how often somebody has asked for another one than the one there is. */
+  private off: AbortController | null = null; private ends: Promise<unknown> = Promise.resolve(); private asks = 0;
   /** Steps in a row that failed, demos in a row that could not go on, and what was already reported. */
   private bad = 0;
   /** Seconds in which the card was behind with a divided screen: two pictures still on their way when the next is due, or one after a fortieth of a second. How many the screen itself shows says nothing about the card: there are some of 30 and of 48. */
@@ -195,22 +198,34 @@ export class Session {
   /** Everybody is there whom the build asks for up to its next `yield`; and whom the first step asks for; and at last whoever comes later. */
   private async gather(part: number): Promise<void> { const { assets } = this; assets.part = part; if (!assets.waiting) return; await assets.until(part); if (!assets.waiting) Assets.hurry = false; void this.handOver(); }
   /** The seed of the next run: the game's own number, or with 'each run' a new one for every try of the player (the first is always 1). */
-  private nextSeed(demo: boolean, from: unknown): number { const own = this.spec.seed; const { scene } = this; if (scene?.seed !== undefined) return scene.seed; if (scene?.challenge) return this.spec.challenges?.[scene.challenge]?.seed ?? 1; if (demo) return (typeof own === 'number' ? own : 1) + this.count; if (from !== null) return this.lastSeed; return typeof own === 'number' ? own : this.fresh + 1; }
-  /** Builds the world afresh. `demo` puts the autopilot in charge. */
-  async begin(demo: boolean, seed?: number, from: unknown = null, past: Past | null = null): Promise<void> {
+  private nextSeed(demo: boolean, from: unknown, nth: number): number { const own = this.spec.seed; const { scene } = this; if (scene?.seed !== undefined) return scene.seed; if (scene?.challenge) return this.spec.challenges?.[scene.challenge]?.seed ?? 1; if (demo) return (typeof own === 'number' ? own : 1) + nth; if (from !== null) return this.lastSeed; return typeof own === 'number' ? own : this.fresh + 1; }
+  /**
+   * Builds the world afresh. `demo` puts the autopilot in charge. One at a time: a world that is still being made for somebody else, as the title's next scene when the player presses Play, is not wanted
+   * any more. It stops where it next waits for something, touches nothing from then on and counts as if it had never been begun. Says whether this one stands: false if that has happened to it.
+   */
+  begin(demo: boolean, seed?: number, from: unknown = null, past: Past | null = null): Promise<boolean> {
+    this.drop(); const before = this.ends, { signal } = (this.off = new AbortController()), nth = this.count++; this.under++;
+    const made = (async () => { try { await before; await this.make(demo, seed, from, past, nth, signal); return true; } catch (e) { if (signal.aborted) return false; throw e; } finally { this.under--; } })();
+    this.ends = made.catch(() => {}); return made;
+  }
+  /** Nobody waits any more for the world that is being made, or is about to be. */
+  drop(): void { this.asks++; this.off?.abort(); this.off = null; }
+  private async make(demo: boolean, seed: number | undefined, from: unknown, past: Past | null, nth: number, off: AbortSignal): Promise<void> {
+    await this.engine.idle(); off.throwIfAborted();
     if (from === null) this.checkpoint = null;
     if (!this.round && !this.asPlayer && this.screens?.scene) this.scene = demo ? this.screens.scene() : null; // the title plays one scene after the other, a player the game itself; tools say what they want
-    seed ??= this.nextSeed(demo, from);
-    this.count++; this.building = true; this.bad = 0; if (!demo) this.flops = 0;
-    const { tries, fresh } = this, again = async (e: unknown): Promise<void> => { if (!(e instanceof StillComing)) throw e; await this.everybody(); this.tries = tries; this.fresh = fresh; await this.build(demo, seed!, from, past); };
-    try { await this.build(demo, seed, from, past).catch(again); } catch (e) { this.flops = 9; this.engine.opened(); throw e; } finally { this.building = false; }
+    seed ??= this.nextSeed(demo, from, nth);
+    this.bad = 0; if (!demo) this.flops = 0;
+    const { tries, fresh, lastSeed } = this, never = (): void => { this.tries = tries; this.fresh = fresh; this.lastSeed = lastSeed; this.stage = null; };
+    const again = async (e: unknown): Promise<void> => { if (!(e instanceof StillComing) || off.aborted) throw e; await orOff(this.everybody(), off); never(); await this.build(demo, seed!, from, past, off); };
+    try { await this.build(demo, seed, from, past, off).catch(again); } catch (e) { if (off.aborted) never(); else { this.flops = 9; this.engine.opened(); } throw e; }
     this.debt = 0; this.last = 0; this.rest(false);
     this.screens?.show(this.phase, this);
   }
-  private async build(demo: boolean, seed: number, from: unknown, past: Past | null): Promise<void> {
-    await this.enter('place'); if (this.tooSlow) this.slow = true; this.light();
+  private async build(demo: boolean, seed: number, from: unknown, past: Past | null, off: AbortSignal): Promise<void> {
+    await this.enter('place'); off.throwIfAborted(); if (this.tooSlow) this.slow = true; this.light();
     this.watched = 0;
-    this.engine.reset(seed);
+    this.engine.reset(seed, off);
     const model = typeof this.spec.camera === 'string' || !this.spec.camera ? MODELS[(this.spec.camera ?? 'vhs') as keyof typeof MODELS] : this.spec.camera;
     if (this.engine.view.model !== model) this.engine.view.setModel(model); this.engine.faces = this.spec.faces ?? 'blocks';
     const table = demo && !this.asPlayer ? null : this.table; this.input.fresh(); for (const { input } of table?.seats ?? []) { input.fresh(); if (input !== this.input) input.desert(); }
@@ -226,17 +241,19 @@ export class Session {
     const g = this.run as any, game = this.run.forGame;
     void g.sky; // clock and weather always run
     g.shake = this.settings.value.shake;
-    let part = (this.assets.part = 0); const made = this.guard('build', () => this.spec.build(game)); this.state = typeof made?.next === 'function' && typeof made[Symbol.iterator] === 'function' ? await this.engine.piecemeal(() => this.guard('build', () => made.next()), () => this.gather(++part)) : made; await this.gather(STEP); this.run.link?.built?.(this.state); this.dev.built();
+    // No time goes by while a world is made. Whoever waits there with `yield`, as he would in g.run, waits for ever: it shows in that nothing new comes into the world.
+    let had = '', idles = 0; const idle = (): void => { const e = this.engine, has = `${e.scene.children.length} ${e.rng.dice}`; if (has !== had) { had = has; idles = 0; } else if (++idles > IDLE) fail('build', `it has said yield ${IDLE} times in a row, and nothing new has come into the world`, 'nothing moves while the world is built, so what a build waits for never comes: wait for it in g.run(function* () { ... }). A build that only has much to work out says yield less often.'); };
+    let part = (this.assets.part = 0); const made = this.guard('build', () => this.spec.build(game)); this.state = typeof made?.next === 'function' && typeof made[Symbol.iterator] === 'function' ? await this.engine.piecemeal(() => this.guard('build', () => { const r = made.next(); if (!r.done) idle(); return r; }), () => this.gather(++part)) : made; await orOff(this.gather(STEP), off); this.run.link?.built?.(this.state); this.dev.built();
     if (is) { g.ui.goal(is.goal); if (is.set) this.guard(`challenge "${id}": set`, () => is.set!(game, this.state)); }
     this.seated(); this.spectators.clear(); this.run.onOut = (s) => this.watches(s); void g.cam; void g.ui; void g.sound; this.run.films();
     this.watches(); this.engine.use('game', { step: (dt) => { this.watches(); this.update(dt); } }, 0); this.engine.use('tally', new Tally(this.run), 11);
     this.bots = []; this.byItself = demo; this.steer(); this.begun = false; this.engine.use('dev', this.dev, 12);
     for (const c of this.run.lenses as any[]) if (c.holder) { c.holder.shake = this.settings.value.shake; c.holder.step(1 / 60, c.eye); } // the lens is where it belongs before anything looks for it
     this.input.update(0); for (const i of this.others) i.update(0);
-    await this.engine.first(Assets.complete(), this.dark); this.run.follow();
-    this.run.unseen = true; await inSlices(this.skip(Math.round((scene?.skip ?? 0) * 60))); this.run.unseen = false;
+    await this.engine.first(Assets.complete(), this.dark); off.throwIfAborted(); this.run.follow();
+    this.run.unseen = true; await inSlices(this.skip(Math.round((scene?.skip ?? 0) * 60)), off); this.run.unseen = false;
     this.round?.cast(this.run, this.state);
-    await this.everybody(); if (this.dark) { this.engine.scene.updateMatrixWorld(); this.engine.opened(); } else await this.engine.warmUp((id) => void this.enter(id)); this.engine.leave(); void this.enter(null); this.settings.doubt(false);
+    await orOff(this.everybody(), off); if (this.dark) { this.engine.scene.updateMatrixWorld(); this.engine.opened(); } else await this.engine.warmUp((id) => void this.enter(id)); off.throwIfAborted(); this.engine.leave(); void this.enter(null); this.settings.doubt(false);
     this.phase = demo ? 'title' : 'play';
     if (!demo && this.screens && this.wantsClip && !this.round) { this.wantsClip = false; void ClipSaver.create(this, (g.sound as any)?.output instanceof AudioNode ? (g.sound as any).output : null).then((c) => { this.clip = c; }); }
   }
@@ -328,10 +345,11 @@ export class Session {
       if (this.run.demo) { this.after = -1e9; if (!this.screens?.scene) void this.fadeTo(() => this.begin(true)); } else { this.phase = 'over'; this.rest(true); this.screens?.show('over', this); }
     }
   }
-  async fadeTo(then: () => Promise<void>): Promise<void> {
-    const e = this.engine, n = this.count;
-    for (let i = 0; i < 20; i++) { e.fade = 1 - i / 20; await new Promise((r) => requestAnimationFrame(r)); if (this.count !== n) return; } // the player has begun meanwhile: that run stands
-    try { await then(); } catch (x) { this.failed(x); }
+  /** The picture goes dark, and another world is begun. False if somebody has begun one meanwhile: then that one stands. */
+  async fadeTo(then: () => Promise<boolean>): Promise<boolean> {
+    const e = this.engine, n = this.asks;
+    for (let i = 0; i < 20; i++) { e.fade = 1 - i / 20; await new Promise((r) => requestAnimationFrame(r)); if (this.asks !== n) return false; }
+    try { return await then(); } catch (x) { this.failed(x); return true; }
   }
 
   /** The autopilot plays for whoever sits here, from now on: for those who look at a round with nobody at the keys. */
@@ -379,14 +397,16 @@ export class Session {
   }
   stop(): void { this.looping = false; }
   /** The game cannot go on: no more steps and no sound, and no world that is still being built starts them again. Only the page loaded afresh helps. */
-  halt(): void { this.halted = true; this.stop(); void Desk.current?.context.suspend().catch(() => undefined); }
+  halt(): void { this.halted = true; this.stop(); this.drop(); void Desk.current?.context.suspend().catch(() => undefined); }
   private halted = false;
   /**
    * Pictures the graphics card has been given and has not finished. A card that is slow, or busy with another program, would let them queue up, and what one sees would fall further and
    * further behind one's hands (0.4 to 1.6 s on a card that others used to 92 %). With three on the way the next one is left out; the game itself goes on in time.
    */
   private drawing = 0;
-  private draw(): void { this.drawing++; const done = (): void => { this.drawing--; }; const all = Promise.all([this.engine.draw(), this.engine.device.queue.onSubmittedWorkDone()]); this.readings.drawn(all); void all.then(done, done); }
+  private draw(): void {
+    this.drawing++; const done = (): void => { this.drawing--; }; try { const all = Promise.all([this.engine.draw(), this.engine.device.queue.onSubmittedWorkDone()]); this.readings.drawn(all); void all.then(done, done); } catch (e) { done(); throw e; } // one that fails is not on its way: after three of them no picture would be taken any more
+  }
   /** A picture nobody has planned: the camera's own count of them goes on as if there had been none. */
   private spare(): void { const e = this.engine as unknown as { pictureDebt: number }, debt = e.pictureDebt; this.draw(); e.pictureDebt = debt; }
   /** Out of a pause: the game goes on by one picture, and stands still again. */
@@ -414,3 +434,5 @@ export class Session {
   }
 }
 const NONE: Input<any>[] = [];
+/** So many times in a row a build may say `yield` without anything new in the world. */
+const IDLE = 10000;

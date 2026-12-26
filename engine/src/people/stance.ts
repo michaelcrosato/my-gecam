@@ -123,6 +123,8 @@ export class Stance {
     if (s.side) this.leg = s.side; this.lean = r.range(0.7, 1); if (!this.wish) this.take(this.grips ? 'hang' : draw(r, habits(this.p, this.mood, s)), at);
   }
   get leaning(): number { return this.propW; }
+  /** What he leans on. */
+  get support(): Support | null { return this.propped ? this.prop : null; }
   /** Does this hand rest somewhere? Then the other one talks. */
   keeps(side: Side): boolean { return this.on && (this.arms === 'folded' || !!this.next[side] || (this.grips && this.propped)); }
   get weight(): number { return this.w; }

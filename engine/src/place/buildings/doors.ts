@@ -107,6 +107,8 @@ export class Door {
   private knob = new Object3D();
   private rattle = 0;
   private toHigh: boolean;
+  /** What it offers whoever stands before it. */
+  readonly uses: readonly { remove(): void }[];
 
   constructor(g: Game, o: { root: Object3D; at: V3; yaw: number; way: number; width: number; height: number; rooms: [string, string]; look: Look; spec: DoorSpec; across: V3; high: boolean }) {
     this.g = g; this.rooms = o.rooms; this.toHigh = o.high; this.width = o.width; this.rest = o.yaw; this.way = o.way;
@@ -132,10 +134,10 @@ export class Door {
     const at = this.position.clone().setY(this.position.y + 1), can = () => !this.moving; // shut doors are used at their middle: the knob of a wide one is out of sight for who stands close
     /** One that stands ajar is pushed open by walking on; whoever it opens towards has to pull. */
     const pull = (who: Body) => this.angle < 8 || (this.angle < 60 && this.towards(who.position));
-    g.player.usable(at, { weak: true, label: 'Open the door', use: (who: Body = g.player) => void this.open(this.towards(who.position) ? 0.6 : 1.1), reach: 1.9, when: (who: Body = g.player) => can() && pull(who) && !this.locked });
-    g.player.usable(this.knob, { weak: true, gaze: 0.9, label: 'Close the door', use: () => void this.close(), reach: 1.7, when: (who: Body = g.player) => can() && !pull(who) && !this.broken });
-    g.player.usable(at, { weak: true, label: 'Kick the door in', use: () => void this.kick(), reach: 1.8, when: () => can() && this.angle < 8 && this.locked && this.strength > 0 });
-    g.player.usable(at, { weak: true, label: 'Locked', use: () => this.try(), reach: 1.8, when: () => can() && this.angle < 8 && this.locked && this.strength <= 0 });
+    this.uses = [g.player.usable(at, { weak: true, label: 'Open the door', use: (who: Body = g.player) => void this.open(this.towards(who.position) ? 0.6 : 1.1), reach: 1.9, when: (who: Body = g.player) => can() && pull(who) && !this.locked }),
+      g.player.usable(this.knob, { weak: true, gaze: 0.9, label: 'Close the door', use: () => void this.close(), reach: 1.7, when: (who: Body = g.player) => can() && !pull(who) && !this.broken }),
+      g.player.usable(at, { weak: true, label: 'Kick the door in', use: () => void this.kick(), reach: 1.8, when: () => can() && this.angle < 8 && this.locked && this.strength > 0 }),
+      g.player.usable(at, { weak: true, label: 'Locked', use: () => this.try(), reach: 1.8, when: () => can() && this.angle < 8 && this.locked && this.strength <= 0 })];
   }
   /** The leaf on the plan when it stands open as wide as it goes: from its hinge to its edge. */
   get reach(): readonly [number, number, number, number] { const h = this.object.position, a = this.rest + this.way * this.max * RAD; return [h.x, h.z, h.x + Math.cos(a) * this.width, h.z - Math.sin(a) * this.width]; }
