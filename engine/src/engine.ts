@@ -322,7 +322,7 @@ export class Engine {
   async warmUp(): Promise<void> {
     await this.gpu.ready();
     if (this.low) { this.scene.updateMatrixWorld(); this.sync.update(this.scene); } else this.survey(true); // before the first picture, which hides what is far away
-    for (const p of this.panes) await p.view.gbuffer.compile(this.scene, p.view.camera);
+    const back = this.comes(); for (const p of this.panes) await p.view.gbuffer.compile(this.scene, p.view.camera); back();
     for (let i = 0; i < 3; i++) await this.draw(); if (this.turns > 1) for (let i = 0; i < 3; i++) await this.draw();
     await this.device.queue.onSubmittedWorkDone();
     // three.js remembers every drawn object, and with it its whole world. Library things stay loaded, so nothing tells it to forget them:
@@ -331,6 +331,14 @@ export class Engine {
     if (drawn && this.past.size) for (const o of [...drawn]) if (this.past.has(o.scene)) o.dispose();
     for (const r of ((this.renderer.info as any).resources ?? []) as Set<{ creator: unknown }>) r.creator = null; // who was drawing when a texture was made: a scene as well
     this.past.clear();
+  }
+  /**
+   * Somebody who is hidden when the game begins, a creature that hunts, steps into the picture without notice, and that is the worst moment for the game to stand still: what the card and the
+   * rays need of him is made with everything else, as if he were there. Gives back what hides him again.
+   */
+  private comes(): () => void {
+    const all: Object3D[] = []; this.scene.traverse((o) => { if (!o.visible && o.userData.person) { o.visible = true; all.push(o); } });
+    if (all.length) { this.scene.updateMatrixWorld(); this.sync.update(this.scene); } return () => { for (const o of all) o.visible = false; };
   }
   /** Worlds that are over, until the next one stands. */
   private past = new Set<Scene>();
