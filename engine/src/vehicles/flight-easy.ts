@@ -94,8 +94,9 @@ export class Easy {
   step(h: number, f: Flight, rolling: boolean): boolean {
     const st = f.sticks, n = f.now, S = f.spec.speeds, jet = f.spec.engines[0].kind === 'jet', cas = n.tas * Math.sqrt(f.sample.density / 1.225), V = Math.max(n.tas, 10), phi = n.bank * RAD, theta = n.pitch * RAD, alpha = n.alpha * RAD, G1 = Math.max(0.2, Math.cos(phi));
     // Keys are on or off: the hand behind them moves the stick in a third of a second, and lets it spring back faster.
-    this.x = this.slow(this.x, st.roll, h); this.y = this.slow(this.y, st.pitch, h);
-    this.leans = Math.abs(st.roll) > 0.6 ? this.leans + h : Math.max(0, this.leans - h * 3); // a tap is a small correction, holding it rolls it over
+    // Whoever has never flown steers with his feet as well: here the pedals lean it over like the stick.
+    const over = clamp(st.roll + st.yaw * 0.8, -1, 1); this.x = this.slow(this.x, over, h); this.y = this.slow(this.y, st.pitch, h);
+    this.leans = Math.abs(over) > 0.6 ? this.leans + h : Math.max(0, this.leans - h * 3); // a tap is a small correction, holding it rolls it over
     const x = this.x, y = this.y, high = Math.max(0, n.height - f.stand), lift = (0.45 * f.sample.density * V * V * f.spec.wing.area * f.spec.wing.slope) / f.mass, gamma = Math.asin(clamp(-n.sink / V, -0.95, 0.95));
     this.rise += (Math.sin(gamma) - this.rise) * Math.min(1, h * 3); this.energy += (clamp(this.gains / G, -1, 1.5) + this.rise - this.energy) * Math.min(1, h * 0.8); // the climb as late as the gain in speed is known
     if (rolling) {
@@ -106,7 +107,7 @@ export class Easy {
 
     // --- to the sides: the stick leans it over. Small banks come back when it is let go, larger ones stay; near the ground the wings stay clear of it.
     // Slow means no steep turns: in a bank the wings have to carry more.
-    const stall = (S.approach / 1.3) * Math.sqrt(f.mass / (f.spec.empty + f.spec.fuel * 1.5 + f.spec.load)) * (1 - 0.1 * f.surfaces.flaps) * (1 + 0.12 * f.ice), most = Math.min((jet ? 72 : 52) * RAD, Math.max(12 * RAD, Math.acos(clamp((stall * 1.17 / Math.max(12, cas)) ** 2, 0.2, 0.98)))), roll = jet ? 0.8 + 1.8 * clamp(this.leans * 1.6 - 0.4, 0, 1) : 0.6, clear = Math.min(most, (6 + high * (jet ? 0.8 : 1.3) * (11 / Math.max(11, f.spec.wing.span))) * RAD) * (1 - 0.4 * this.sure * clamp(1.4 - high / 90, 0, 1)), off = Math.abs(st.roll) < 0.04 && Math.abs(x) < 0.05; let want: number;
+    const stall = (S.approach / 1.3) * Math.sqrt(f.mass / (f.spec.empty + f.spec.fuel * 1.5 + f.spec.load)) * (1 - 0.1 * f.surfaces.flaps) * (1 + 0.12 * f.ice), most = Math.min((jet ? 72 : 52) * RAD, Math.max(12 * RAD, Math.acos(clamp((stall * 1.17 / Math.max(12, cas)) ** 2, 0.2, 0.98)))), roll = jet ? 0.8 + 1.8 * clamp(this.leans * 1.6 - 0.4, 0, 1) : 0.6, clear = Math.min(most, (6 + high * (jet ? 0.8 : 1.3) * (11 / Math.max(11, f.spec.wing.span))) * RAD) * (1 - 0.4 * this.sure * clamp(1.4 - high / 90, 0, 1)), off = Math.abs(over) < 0.04 && Math.abs(x) < 0.05; let want: number;
     const s = this.strip, line = s ? wrap(Math.atan2(s.dx, -s.dz) - n.track * RAD) : 9;
     // Before a strip it turns onto its line by itself, and keeps to it against taps: only who holds the stick over takes it away from there.
     const onto = s && this.sure > 0.5 && Math.abs(line) < 0.8 ? clamp(wrap(line - clamp(Math.atan((-(f.position.x - s.ax) * s.dz + (f.position.z - s.az) * s.dx) / Math.max(150, n.ground * 5.5)), -0.5, 0.5)) * 1.4, -0.38, 0.38) * this.sure : null;
@@ -115,7 +116,7 @@ export class Easy {
       if (this.kept) want = clamp(wrap(this.heading - n.heading * RAD) * 1.3, -0.16, 0.16);
     }
     // Away from a slope, also against a stick that is pushed over for a moment. Who holds it for longer knows what he does.
-    this.against = this.wall && st.roll * this.wall < -0.3 ? this.against + h : Math.max(0, this.against - h * 2);
+    this.against = this.wall && over * this.wall < -0.3 ? this.against + h : Math.max(0, this.against - h * 2);
     if (this.wall && this.against < 2.5) want = this.wall > 0 ? Math.max(want, 34 * RAD) : Math.min(want, -34 * RAD);
     want = clamp(want, -clear, clear);
     // Rolling out of a turn it stops with the wings level for a moment: who corrects late and too much ends there and not in the next turn.
