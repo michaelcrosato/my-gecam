@@ -9,6 +9,7 @@ from concurrent.futures import ThreadPoolExecutor
 import cv2
 import numpy as np
 import scipy.sparse as sp
+from scipy.sparse.csgraph import connected_components
 from scipy.sparse.linalg import cg
 from scipy.spatial import cKDTree
 
@@ -343,16 +344,23 @@ def carry(s, first):
 
 
 def soles(s, views):
-    """A body in high heels can stand in flat boots: where the photo from that side shows shoe between arch and ground, the sole goes down to it"""
+    """For somebody in other shoes than the library's: a body in high heels can stand in flat boots. Where the photo from that side shows shoe between arch and
+    ground, the sole goes down to it."""
     N, J = s.normals(), s.body.J
     foot = np.zeros((len(s.X), 2))
     for k, side in enumerate(('left', 'right')):
         np.maximum.at(foot[:, k], s.place, (np.isin(s.V['J'], [i for n, i in J.items() if n.startswith(side) and ('Foot' in n or 'Toe' in n)]) * s.V['W']).sum(1))
+    code = s.texture(np.arange(len(s.I)), np.full((len(s.I), 3), 1 / 3), 'orm')[:, 0]  # the library marks its shoes with a full red
+    shoe = np.zeros(len(s.X), bool)
+    shoe[s.place[s.I[code > 0.85]]] = True
+    E = neighbours(s)
+    _, piece = connected_components(sp.csr_matrix((np.ones(len(E)), (E[:, 0], E[:, 1])), (len(s.X),) * 2), directed=False)
+    shoe &= np.isin(piece, np.unique(piece[s.X[:, 1] < s.X[:, 1].min() + 0.012]))  # not the hem of trousers, which hangs above the ground
     for v in views:
         k = {90: 0, 270: 1}.get(v.c.turn)
         if k is None or v.share != 1 or v.c.lift or v.only is not None:
             continue
-        under = np.nonzero((foot[:, k] > 0.5) & (foot.argmax(1) == k) & (N[:, 1] < -0.3) & (s.X[:, 1] < 0.08))[0]
+        under = np.nonzero(shoe & (foot[:, k] > 0.5) & (foot.argmax(1) == k) & (N[:, 1] < -0.3) & (s.X[:, 1] < 0.08))[0]
         if not len(under):
             continue
         p = v.c(s.X[under])
@@ -479,6 +487,7 @@ def fit(s, views, rounds=3, log=print, picture=None, first=None, marks=None):
         tuck(s, under)
         eyes(s, first)
         carry(s, first)
-        soles(s, views)
+        if getattr(s, 'reshod', False):
+            soles(s, views)
         log(f'  round {r + 1}: outlines {np.mean(told):.1f} mm off (worst {max(told):.1f}), moved {1000 * np.median(np.linalg.norm(s.X - first, axis=1)):.0f} mm in the middle, {1000 * np.percentile(np.linalg.norm(s.X - first, axis=1), 99):.0f} mm at most{told_marks}')
     return s
