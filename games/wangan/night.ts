@@ -113,7 +113,9 @@ export function* night(g: Game) {
   const second = g.cam.inset({ corner: s.tall ? 'tr' : 'br', size: 0.3 }); second.on = false;
   let hide: { stop(): void } | null = null, busy = 0;
   const show = (kind: Shot, seconds = 5) => {
-    if (s.tall && kind !== 'who') return; const d = along(car); if (kind === 'road' && road.tunnels.some((t) => d > t.from - 400 && d < t.to)) kind = 'behind';      // beside the road in a tunnel there is only wall; looking back, the lamps run away busy = g.time + seconds; second.mirrored = false;
+    if (s.tall && (kind !== 'who' || g.demo)) return;       // upright the title needs the corner itself
+    const d = along(car); if (kind === 'road' && road.tunnels.some((t) => d > t.from - 400 && d < t.to)) kind = 'behind';      // beside the road in a tunnel there is only wall; looking back, the lamps run away
+    busy = g.time + seconds; second.mirrored = false;
     second.cut(() => {
       second.zoom(1, { snap: true });
       if (kind === 'road') second.trackside(route, car, { every: 170 });
@@ -220,7 +222,7 @@ export function* night(g: Game) {
     const d = DUELS[s.duel]!;
     s.flow?.stop(); s.passed.clear(); s.ahead.clear(); s.nerve = 1; s.slow = 0; s.result = null; s.led = false; second.on = false;
     g.cam.cut(() => {
-      const from = d.at + (s.alone ? 3100 : g.demo && s.duel === 0 ? 500 : 0), me = spot(from, 1), him = spot(from + (g.demo ? 58 : 135), 1);
+      const from = d.at + (s.alone ? 3100 : g.demo && s.duel === 0 ? 500 : 0), me = spot(from, 1), him = spot(from + (g.demo ? 58 : g.challenge ? 72 : 135), 1);      // a challenge begins in the middle of it
       car.driver = null; car.place(me.at, me.facing, (s.alone ? 190 : 150) / 3.6); s.placed = g.time; car.controls.gear = undefined;
       car.lights = 'low'; rivals.forEach((r, i) => {
         r.indicator = 'off'; r.lights = 'low';
@@ -355,7 +357,7 @@ export function rules(g: Game, s: Night, dt: number): void {
     if (s.slow > 1.2) g.ui.banner('TOO SLOW', { color: 'red', seconds: 1 });
     if (s.slow > 6 && !g.cheat.safe) { s.phase = 'over'; g.log('pulled over'); return g.end({ won: false, title: 'PULLED OVER', lines: [`${s.beaten} of 3 rivals`, 'The patrol car keeps the tape.'], score: s.score() }); }
   }
-  if (s.tall) { const p = s.patrol.siren ? s.between(car, s.patrol) : -1; s.glass((gap > 2 && gap < 110) || (p > 0 && p < 70)); }
+  if (s.tall && !g.demo) { const p = s.patrol.siren ? s.between(car, s.patrol) : -1; s.glass((gap > 2 && gap < 110) || (p > 0 && p < 70)); }
   if (s.phase === 'duel' && g.input.consume('headlights')) aside(g, s);
   if (s.phase !== 'duel' || s.alone) return;
   if (g.time - s.began < 4.5 && s.script) {                             // they saw the flash coming and are on the throttle first
