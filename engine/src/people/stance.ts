@@ -67,7 +67,8 @@ function habits(p: Prototype, mood: Mood, on: Support | null = null): [Arms, num
 }
 const draw = <T>(r: Random, list: readonly (readonly [T, number])[]): T => { let s = r.next() * list.reduce((a, b) => a + b[1], 0); for (const [v, w] of list) if ((s -= w) <= 0) return v; return list[list.length - 1][0]; };
 
-const n3 = new Float64Array(3), u3 = new Float64Array(3), t3 = new Float64Array(3), c3 = new Float64Array(3), l3 = new Float64Array(3), f3 = new Float64Array(3), e4 = new Float64Array(4), h4 = new Float64Array(4);
+const n3 = new Float64Array(3), u3 = new Float64Array(3), t3 = new Float64Array(3), c3 = new Float64Array(3), l3 = new Float64Array(3), f3 = new Float64Array(3), e4 = new Float64Array(4), h4 = new Float64Array(4), g4 = new Float64Array(4), feet = new Float64Array(16), turns = new Float64Array(20);
+const SPINE = [J.hips, J.spine, J.chest, J.upperChest, J.neck], BACK = [J.spine, J.chest, J.upperChest, J.neck, J.head], FEET = [J.leftFoot, J.rightFoot], THIGHS = [J.leftUpperLeg, J.rightUpperLeg], SHINS = [J.leftLowerLeg, J.rightLowerLeg];
 /**
  * How somebody stands when nothing else is asked of him: on one leg more than on the other, hips and shoulders tilted against each other, hands where such people keep them.
  * He sways a little all the time, now and then a hand goes somewhere, and once in some minutes he really shifts. Each has his own chance, so nobody stands like his neighbour.
@@ -158,26 +159,27 @@ export class Stance {
 
   /** Hips over the leg that carries him, shoulders against them, the other foot a little ahead and turned out. The feet stay where the pose had them. */
   pelvis(b: Limbs): void {
-    const { sk } = b, P = sk.P, w = smooth(this.w), a = smooth(this.propW), q = a > 0.003 ? this.prop : null; if (w < 0.003 && !q) return; const free = 1 - 0.65 * a, L = this.legNow * w * free, T = this.t, [r1, r2, r3, r4] = this.rate, k = this.p.hip / 0.93, feet: number[][] = [], legs: number[] = [];
-    for (const s of SIDES) { const j = J[s + 'Foot'], u = J[s + 'UpperLeg'] * 3; feet.push([P[j * 3], P[j * 3 + 1], P[j * 3 + 2], sk.Q[j * 4], sk.Q[j * 4 + 1], sk.Q[j * 4 + 2], sk.Q[j * 4 + 3]]); legs.push(Math.hypot(P[u] - P[j * 3], P[u + 1] - P[j * 3 + 1], P[u + 2] - P[j * 3 + 2])); }
+    const { sk } = b, P = sk.P, Q = sk.Q, w = smooth(this.w), a = smooth(this.propW), q = a > 0.003 ? this.prop : null; if (w < 0.003 && !q) return; const free = 1 - 0.65 * a, L = this.legNow * w * free, T = this.t, [r1, r2, r3, r4] = this.rate, k = this.p.hip / 0.93;
+    for (let i = 0; i < 2; i++) { const j = FEET[i] * 3, o = FEET[i] * 4, u = THIGHS[i] * 3, f = i * 8; for (let c = 0; c < 3; c++) feet[f + c] = P[j + c]; for (let c = 0; c < 4; c++) feet[f + 3 + c] = Q[o + c]; feet[f + 7] = Math.hypot(P[u] - P[j], P[u + 1] - P[j + 1], P[u + 2] - P[j + 2]); }
     // Nobody stands still: a slow wander of a centimetre, more forwards and back than sideways.
     const sx = (Math.sin(T * r1 * 0.9) * 0.6 + Math.sin(T * r2 + 1) * 0.3) * 0.0055 * w * free, sz = (Math.sin(T * r3) * 0.65 + Math.sin(T * r4 + 2) * 0.3) * 0.0085 * w * (1 - a);
     sk.hips[0] += (L * 0.034 + sx) * k; sk.hips[1] -= (0.004 + 0.011 * Math.abs(L)) * k; sk.hips[2] += sz * k; let roll = 0; const D = q ? q.gap / b.scale[0] : 0;
     if (q) { // hips or shoulder up to what holds him; how far down that takes the hips the legs say
-      let dx = 0, dz = 0; if (!q.side) dz = (-(D - this.depth(q.edge === null ? -0.05 : clamp(q.edge / b.scale[1] - sk.hips[1], -0.28, 0.02), 180) - 0.004) - sk.hips[2]) * a; else { const s = (D - 0.07 * k) * q.side - P[J[(q.side > 0 ? 'left' : 'right') + 'UpperArm'] * 3]; dx = s * 0.56 * a; roll = -s * 0.62 * a; }
-      let drop = 0; SIDES.forEach((s, i) => { if (this.legs === 'up' && this.raised(s) > 0.2) return; const u = J[s + 'UpperLeg'] * 3, f = feet[i], x = P[u] + dx - f[0], z = P[u + 2] + dz - f[2], h = P[u + 1] - f[1]; drop = Math.max(drop, h - Math.sqrt(Math.max(h * h * 0.6, (legs[i] * 0.999) ** 2 - x * x - z * z))); }); sk.hips[0] += dx; sk.hips[2] += dz; sk.hips[1] -= drop;
+      let dx = 0, dz = 0; if (!q.side) dz = (-(D - this.depth(q.edge === null ? -0.05 : clamp(q.edge / b.scale[1] - sk.hips[1], -0.28, 0.02), 180) - 0.004) - sk.hips[2]) * a; else { const s = (D - 0.07 * k) * q.side - P[(q.side > 0 ? J.leftUpperArm : J.rightUpperArm) * 3]; dx = s * 0.56 * a; roll = -s * 0.62 * a; }
+      let drop = 0; for (let i = 0; i < 2; i++) { if (this.legs === 'up' && this.raised(SIDES[i]) > 0.2) continue; const u = THIGHS[i] * 3, f = i * 8, x = P[u] + dx - feet[f], z = P[u + 2] + dz - feet[f + 2], h = P[u + 1] - feet[f + 1]; drop = Math.max(drop, h - Math.sqrt(Math.max(h * h * 0.6, (feet[f + 7] * 0.999) ** 2 - x * x - z * z))); } sk.hips[0] += dx; sk.hips[2] += dz; sk.hips[1] -= drop;
     }
     for (let i = 0; i < 3; i++) P[i] = sk.hips[i];
-    euler(e4, 0, L * 0.05, L * 0.072 + roll); sk.turn(J.hips, e4); euler(e4, 0, -L * 0.03, -L * 0.045 - sx * 1.5 + roll * 0.38); sk.turn(J.spine, e4); sk.turn(J.chest, e4); euler(e4, -sz * 1.2, -L * 0.01, -L * 0.02); sk.turn(J.upperChest, e4); euler(e4, 0, 0, L * 0.028 - roll * 0.75); sk.turn(J.neck, e4);
+    const bend = (i: number, pitch: number, yaw: number, tilt: number): void => { euler(e4, pitch, yaw, tilt); for (let c = 0; c < 4; c++) turns[i * 4 + c] = e4[c]; };
+    bend(0, 0, L * 0.05, L * 0.072 + roll); bend(1, 0, -L * 0.03, -L * 0.045 - sx * 1.5 + roll * 0.38); bend(2, 0, -L * 0.03, -L * 0.045 - sx * 1.5 + roll * 0.38); bend(3, -sz * 1.2, -L * 0.01, -L * 0.02); bend(4, 0, 0, L * 0.028 - roll * 0.75); sk.chain(SPINE, turns);
     if (q && !q.side) { // the shoulder blades follow, as far as there is something for them; the head stays upright
-      let bend = 0.05 * a; if (q.edge === null) { this.skin(sk, 0.4 * k, 180); bend = -clamp((c3[2] + D - 0.006) / (0.27 * k), -0.25, 0.42) * a; } euler(e4, bend * 0.6, 0, 0); sk.turn(J.spine, e4); euler(e4, bend * 0.4, 0, 0); sk.turn(J.chest, e4); euler(e4, -bend * 0.45, 0, 0); sk.turn(J.neck, e4); sk.turn(J.head, e4);
+      let lean = 0.05 * a; if (q.edge === null) { this.skin(sk, 0.4 * k, 180); lean = -clamp((c3[2] + D - 0.006) / (0.27 * k), -0.25, 0.42) * a; } bend(0, lean * 0.6, 0, 0); bend(1, lean * 0.4, 0, 0); bend(2, 0, 0, 0); bend(3, -lean * 0.45, 0, 0); bend(4, -lean * 0.45, 0, 0); sk.chain(BACK, turns);
     }
-    SIDES.forEach((s, i) => {
-      const k2 = s === 'left' ? 1 : -1, loose = clamp(-this.legNow * k2, 0, 1) * w * (1 - a), f = feet[i], j = J[s + 'Foot'], turn = this.foot.turn * loose * k2, up = q ? this.raised(s) * a : 0; let x = f[0] + k2 * this.foot.out * loose, y = f[1], z = f[2] + this.foot.ahead * loose, pitch = 0;
-      if (up > 0 && this.legs === 'up') { y += (0.34 * k - y) * up; z += (-D + 0.1 * k - z) * up; pitch = 1.12 * up; } else if (up > 0 && this.legs === 'crossed') { const o = feet[1 - i]; x += (o[0] - k2 * 0.045 * k - x) * up; z += (o[2] + 0.13 * k - z) * up; y += 0.045 * k * up; pitch = 0.42 * up; }
-      sk.reach(J[s + 'UpperLeg'], J[s + 'LowerLeg'], j, x, y, z, x + (up ? k2 * 0.04 : 0), P[1] - 0.3, P[2] + 1, up > 0 && this.legs === 'up' ? up : 0);
-      for (let c = 0; c < 4; c++) h4[c] = f[3 + c]; if (turn || pitch) { euler(e4, pitch, turn, 0); qmul(e4, 0, [e4[0], e4[1], e4[2], e4[3]], 0, h4, 0); sk.setQ(j, e4); } else sk.setQ(j, h4); sk.below(j);
-    });
+    for (let i = 0; i < 2; i++) {
+      const s = SIDES[i], k2 = i ? -1 : 1, loose = clamp(-this.legNow * k2, 0, 1) * w * (1 - a), f = i * 8, j = FEET[i], turn = this.foot.turn * loose * k2, up = q ? this.raised(s) * a : 0; let x = feet[f] + k2 * this.foot.out * loose, y = feet[f + 1], z = feet[f + 2] + this.foot.ahead * loose, pitch = 0;
+      if (up > 0 && this.legs === 'up') { y += (0.34 * k - y) * up; z += (-D + 0.1 * k - z) * up; pitch = 1.12 * up; } else if (up > 0 && this.legs === 'crossed') { const o = 8 - f; x += (feet[o] - k2 * 0.045 * k - x) * up; z += (feet[o + 2] + 0.13 * k - z) * up; y += 0.045 * k * up; pitch = 0.42 * up; }
+      sk.reach(THIGHS[i], SHINS[i], j, x, y, z, x + (up ? k2 * 0.04 : 0), P[1] - 0.3, P[2] + 1, up > 0 && this.legs === 'up' ? up : 0);
+      for (let c = 0; c < 4; c++) h4[c] = feet[f + 3 + c]; if (turn || pitch) { euler(g4, pitch, turn, 0); qmul(e4, 0, g4, 0, h4, 0); sk.setQ(j, e4); } else sk.setQ(j, h4); sk.below(j);
+    }
   }
   /** How much of its way to the wall, or over the other foot, the foot has gone that carries nothing. */
   private raised(s: Side): number { return this.legs === 'flat' ? 0 : smooth((-this.legNow * (s === 'left' ? 1 : -1) - 0.15) / 0.4); }

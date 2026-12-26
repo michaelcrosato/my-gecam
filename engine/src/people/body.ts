@@ -467,9 +467,9 @@ export class Body {
     const slow = ease(this.aim ? 12 : 5.5, dt); this.headYaw += (head - shoulders * 0.6 - this.headYaw) * slow; this.headPitch += (pitch - this.headPitch) * slow; this.bodyYaw += (shoulders - this.bodyYaw) * ease(2.6, dt);
     const k = this.gazeW;
     if (k > 0.002) {
-      if (Math.abs(this.bodyYaw) > 0.002) for (const j of [J.spine, J.chest, J.upperChest]) { axisAngle(e4, 0, 1, 0, (this.bodyYaw * k) / 3); sk.turn(j, e4); }
       // The motion's own head movement stays in part, so that nobody stares like a gun turret.
-      for (const [j, part] of [[J.neck, 0.4], [J.head, 0.6]] as const) { axisOf(sk.Q, J.upperChest * 4, 1, 0, 0, v3); axisAngle(e4, v3[0], v3[1], v3[2], (ownPitch - this.headPitch) * part * k); axisAngle(g4, 0, 1, 0, (this.headYaw - ownYaw) * part * k); qmul(h4, 0, g4, 0, e4, 0); sk.turn(j, h4); }
+      const third = Math.abs(this.bodyYaw) > 0.002 ? (this.bodyYaw * k) / 3 : 0, c = Math.cos(third * 3), s = Math.sin(third * 3), put = (i: number, r: ArrayLike<number>): void => { for (let n = 0; n < 4; n++) bends[i * 4 + n] = r[n]; }; axisAngle(e4, 0, 1, 0, third); for (let i = 0; i < 3; i++) put(i, e4); axisOf(sk.Q, J.upperChest * 4, 1, 0, 0, v3); const ax = v3[0] * c + v3[2] * s, ay = v3[1], az = v3[2] * c - v3[0] * s;
+      for (let i = 0; i < 2; i++) { const part = i ? 0.6 : 0.4; axisAngle(e4, ax, ay, az, (ownPitch - this.headPitch) * part * k); axisAngle(g4, 0, 1, 0, (this.headYaw - ownYaw) * part * k); qmul(h4, 0, g4, 0, e4, 0); put(3 + i, h4); } sk.chain(TRUNK, bends);
     }
     // --- eyes: what is left of the way after the head
     axisOf(sk.Q, J.head * 4, 0, 0, 1, v3); const hy = Math.atan2(v3[0], v3[2]), hp = Math.asin(clamp(v3[1], -1, 1)), ey = clamp(angle(ty - hy), -0.5, 0.5) * reach, ep = clamp(tp - hp, -0.35, 0.3) * reach, jump = ease(38, dt);
@@ -659,6 +659,7 @@ const REST: [number, number][] = [[J.hips, 0.1], [J.upperChest, 0.12], [J.head, 
 const SWING = ['leftUpperArm', 'rightUpperArm', 'leftLowerArm', 'rightLowerArm'];
 /** Trunk forward, head forward, shoulders up, in radians: how a mood stands. */
 const MOOD_POSE: Record<Mood, [number, number, number]> = { calm: [0, 0, 0], happy: [-0.03, -0.04, 0], angry: [0.06, 0.03, 0.02], scared: [0.07, 0.02, 0.09], sad: [0.09, 0.2, -0.02], tired: [0.12, 0.13, -0.04], hurt: [0.22, 0.12, 0.05], drunk: [0.05, 0.06, -0.02] };
+const TRUNK = [J.spine, J.chest, J.upperChest, J.neck, J.head], bends = new Float64Array(20);
 const vA = new Vector3(), vB = new Vector3(), vC = new Vector3(), vD = new Vector3(), vE = new Vector3();
 const e4 = new Float64Array(4), g4 = new Float64Array(4), h4 = new Float64Array(4), v3 = new Float64Array(3), M1 = new Matrix4(), M2 = new Matrix4(), M3 = new Matrix4(), M4 = new Matrix4(), M5 = new Matrix4(), M6 = new Matrix4(), Q1 = new Quaternion(), vx = new Vector3(), vy = new Vector3(), vz = new Vector3(), v3b = new Vector3();
 const sockets = new Map<string, Matrix4>();
