@@ -95,7 +95,8 @@ describe('rounds in which something goes wrong', { timeout: 600000 }, () => {
 
   test('a card that cannot keep up gets lighter light in the round, once and for all of it', async () => {
     const spec = { build: (g: any) => walks(g) }, of = async (hz: number, o: Partial<Plan> = {}): Promise<number[]> => (await ride({ mode: 'parallel', spec, hz, limit: 20000, ...o })).pages[0]!.lighter;
-    for (const hz of [30, 15, 7]) { const [first, ...more] = await of(hz); assert.ok(first !== undefined && first < 9 && !more.length, `${hz} pictures a second: ${first} s`); } assert.deepEqual(await of(60), []); assert.deepEqual(await of(50), []);
+    for (const hz of [30, 15, 7]) { const [first, ...more] = await of(hz, { prepare: (p) => { p.card = 1100 / hz; } }); assert.ok(first !== undefined && first < 9 && !more.length, `${hz} pictures a second: ${first} s`); }
+    for (const hz of [60, 50, 30]) assert.deepEqual(await of(hz), [], `a screen that shows ${hz} pictures a second is no slow card`);
     // the screen goes on at its own pace, whatever the card can do: what counts is how often a picture gets there
     for (const card of [120, 66, 33]) { const [first, ...more] = await of(60, { prepare: (p) => { p.card = card; } }); assert.ok(first !== undefined && first < 9 && !more.length, `${card} ms for a picture: ${first} s`); } assert.deepEqual(await of(60, { prepare: (p) => { p.card = 14; } }), []);
   });
