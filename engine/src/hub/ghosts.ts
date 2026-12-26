@@ -31,8 +31,10 @@ interface Figure {
   readonly tall: number;
   /** His name appears this far from the lens. */
   readonly from: number;
-  /** `there`: how much of him, 0..1. */
-  show(s: readonly number[], dt: number, there: number): void;
+  /** Metres one sees of him from behind. */
+  readonly size: number;
+  /** `there`: whether he is, 0..1, while he comes and goes. `share`: how much of the picture's points are his. */
+  show(s: readonly number[], dt: number, there: number, share: number): void;
   /** Not to be seen at the moment. */
   hide(): void;
   remove(): void;
@@ -40,12 +42,12 @@ interface Figure {
 const at = new Vector3(), speed = new Vector3(), turn = new Quaternion(), eye = new Vector3(), back = new Matrix4();
 /** Lamps of a ghost and his name shine with the same strength whatever the light: a share of what the film can hold. */
 const film = uniform(1), lit = uniform(0).onObjectUpdate(({ object }: any) => object.userData.lit ?? 0);
-/** So much of a ghost is there. */
-const HALF = 0.52;
+/** So much of a ghost is there. Far away more of him: what is a few lines high hides nothing, and half of it nobody would find. */
+const HALF = 0.52, FAR = 0.9;
 
 /** On foot, in a body of the library that nobody in the game knows of. */
 class Walker implements Figure {
-  readonly object: Object3D; readonly tall: number; readonly from = 4;
+  readonly object: Object3D; readonly tall: number; readonly from = 4; readonly size = 1.7;
   private p: Person; private look: Look; private lamp: Mesh; private g: GameRun;
   constructor(g: GameRun, look: Look, id: string, h: Haunt, n: number) {
     this.look = look; const p = (this.p = (g.people as unknown as People).apart(id, `ghost ${n}`, new Random(n + 7))); this.object = p.object; this.tall = p.body.proto.height + 0.22;
@@ -55,9 +57,9 @@ class Walker implements Figure {
     // His lamp lights nothing here, but one sees it burn, and it blinds whoever he looks at.
     const m = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false }) as any, o = (this.lamp = new Mesh(new PlaneGeometry(0.16, 0.16), m)); m.colorNode = vec4(0, 0, 0, 1); m.emissiveNode = vec3(2.6, 2.4, 2.05).mul(film); m.opacityNode = lit.mul(smoothstep(0.5, 0.12, length(uv().sub(0.5)))); o.name = 'lamp'; o.frustumCulled = false; o.userData.rays = o.userData.solid = false; g.scene.add(o); this.g = g;
   }
-  show(s: readonly number[], dt: number, there: number): void {
+  show(s: readonly number[], dt: number, there: number, share: number): void {
     const { p, look } = this, f = s[FLAGS]; p.ready = f & F.aims || (f & F.light && look.torch) ? 1 : look.hand ? 0.35 : 0;
-    p.drive({ position: at.set(s[X], s[X + 1], s[X + 2]), heading: s[A], pitch: s[A + 1], velocity: speed.set(s[V], s[V + 1], s[V + 2]), crouch: s[D] > 0.5 ? 1 : 0, grounded: !(f & F.flies), aiming: !!(f & F.aims) }, dt); p.step(dt); p.frame(dt); p.ghost = Math.max(0.001, HALF * there);
+    p.drive({ position: at.set(s[X], s[X + 1], s[X + 2]), heading: s[A], pitch: s[A + 1], velocity: speed.set(s[V], s[V + 1], s[V + 2]), crouch: s[D] > 0.5 ? 1 : 0, grounded: !(f & F.flies), aiming: !!(f & F.aims) }, dt); p.step(dt); p.frame(dt); p.ghost = Math.max(0.001, share);
     const { lamp } = this, on = !!(f & F.light) && there > 0; lamp.visible = on; if (!on) return; const h = (s[A] * Math.PI) / 180, t = (s[A + 1] * Math.PI) / 180, e = this.g.engine.eye; speed.set(Math.sin(h) * Math.cos(t), Math.sin(t), -Math.cos(h) * Math.cos(t));
     p.eye(lamp.position).addScaledVector(speed, 0.24); lamp.quaternion.copy(e.quaternion); const k = Math.max(0, speed.dot(eye.subVectors(e.position, lamp.position).normalize())); lamp.userData.lit = there * (0.25 * k + 0.75 * k ** 6);
   }
@@ -67,7 +69,7 @@ class Walker implements Figure {
 
 /** A car: the same model as it stands in the library, all in one, its wheels turning. */
 class Rolling implements Figure {
-  readonly object = new Group(); readonly tall: number; readonly from = 14;
+  readonly object = new Group(); readonly tall: number; readonly from = 14; readonly size = 1.8;
   private wheels: { hub: Group; front: boolean; r: number }[] = [];
   private lamps: { head: Mesh[]; tail: Mesh[] } = { head: [], tail: [] };
   private rolled = 0;
@@ -93,7 +95,7 @@ class Rolling implements Figure {
 
 /** An aircraft: a copy of the one the player flies himself. */
 class Flying implements Figure {
-  readonly object: Object3D; readonly tall: number; readonly from = 30;
+  readonly object: Object3D; readonly tall: number; readonly from = 30; readonly size = 4;
   constructor(g: GameRun, own: Vehicle, h: Haunt) {
     const from = own.object, out = (this.object = new Group()); out.name = 'ghost'; this.tall = 2.6; from.updateWorldMatrix(true, true); back.copy(from.matrixWorld).invert();
     // As it stands at this moment, every piece where it is: rudders and flaps of a ghost do not move, and his propeller is a disc that nobody sees anyway.
@@ -111,18 +113,18 @@ class Flying implements Figure {
  */
 class Tag {
   readonly mesh: Mesh;
-  private wide: number;
+  private wide: number; private lines: number;
   constructor(g: GameRun, name: string, color: string) {
-    const tape = g.engine.view.model.tape, label = [...name.replace(/\s+/g, ' ').trim()].slice(0, 16).join('') || '?', high = 54, pen = new OffscreenCanvas(8, 8).getContext('2d')! as unknown as Ink; pen.font = `30px ${FACE.film}`;
-    const width = Math.ceil(tape ? [...label].length * DISPLAY.w * 2.25 + 12 : pen.measureText(label).width + 12), canvas = new OffscreenCanvas(width, high), c = canvas.getContext('2d')! as unknown as Ink;
-    if (tape) romText(c, { rom: DISPLAY, dx: 2, dy: 2 }, label, 6, 3); else { c.font = pen.font; c.textBaseline = 'middle'; c.lineWidth = 4; c.strokeStyle = '#0a0a0a'; c.fillStyle = '#efefe8'; c.strokeText(label, 6, 22); c.fillText(label, 6, 22); }
+    const tape = g.engine.view.model.tape, label = [...name.replace(/\s+/g, ' ').trim()].slice(0, 16).join('') || '?', high = 54, pen = new OffscreenCanvas(8, 8).getContext('2d')! as unknown as Ink; pen.font = `700 32px ${FACE.broadcast}`; // on film as its subtitles are
+    const width = Math.ceil(tape ? [...label].length * DISPLAY.w * 2.25 + 12 : pen.measureText(label).width + 16), canvas = new OffscreenCanvas(width, high), c = canvas.getContext('2d')! as unknown as Ink;
+    if (tape) romText(c, { rom: DISPLAY, dx: 2, dy: 2 }, label, 6, 3); else { c.font = pen.font; c.textBaseline = 'middle'; c.lineJoin = 'round'; c.lineWidth = 8; c.strokeStyle = '#100b07'; c.fillStyle = '#fff6e2'; c.strokeText(label, 8, 21); c.fillText(label, 8, 21); }
     c.fillStyle = '#050505'; c.fillRect(4, 42, width - 8, 11); c.fillStyle = color; c.fillRect(6, 44, width - 12, 7);
     const t = new CanvasTexture(canvas as unknown as HTMLCanvasElement); t.colorSpace = SRGBColorSpace; t.generateMipmaps = false; t.minFilter = LinearFilter; const m = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false }) as any, p = texture(t, uv());
-    m.colorNode = vec4(0, 0, 0, 1); m.emissiveNode = p.rgb.mul(0.9).mul(film); m.opacityNode = p.a.mul(lit).mul(float(0.92));
-    this.wide = width / high; this.mesh = new Mesh(new PlaneGeometry(1, 1), m); this.mesh.name = 'name'; this.mesh.frustumCulled = false; this.mesh.userData.rays = this.mesh.userData.solid = false; g.scene.add(this.mesh);
+    m.colorNode = vec4(0, 0, 0, 1); m.emissiveNode = p.rgb.mul(tape ? 0.9 : 1.5).mul(film); m.opacityNode = p.a.mul(lit).mul(float(0.92));
+    this.wide = width / high; this.lines = tape ? 30 : 34; this.mesh = new Mesh(new PlaneGeometry(1, 1), m); this.mesh.name = 'name'; this.mesh.frustumCulled = false; this.mesh.userData.rays = this.mesh.userData.solid = false; g.scene.add(this.mesh);
   }
   show(g: GameRun, p: Vector3, from: number, there: number): void {
-    const e = g.engine.eye, far = e.position.distanceTo(p), high = 2 * far * Math.tan((g.engine.view.settings?.fov ?? 0.9) / 2) * 0.75 * 0.062; // so many lines of 480
+    const e = g.engine.eye, far = e.position.distanceTo(p), high = 2 * far * Math.tan((g.engine.view.settings?.fov ?? 0.9) / 2) * 0.75 * (this.lines / 480); // so many lines of the picture
     this.mesh.position.copy(p).setY(p.y + high * 0.5); this.mesh.quaternion.copy(e.quaternion); this.mesh.scale.set(high * this.wide, high, 1);
     const k = Math.min(1, Math.max(0, (far - from) / (from * 0.4))) * Math.min(1, Math.max(0, (900 - far) / 300)); this.mesh.userData.lit = k * there; this.mesh.visible = k * there > 0.02;
   }
@@ -186,6 +188,12 @@ export class Ghosts {
   }
   gone(id: number): void { const s = this.all.get(id); if (!s) return; s.figure?.remove(); s.tag.remove(); this.all.delete(id); }
 
+  /** How much of him is shown, by how high he stands in the picture: half, and more from a tenth of it down. */
+  private much(f: Figure | null, s: readonly number[]): number {
+    if (!f) return HALF; const { eye: e, view } = this.g.engine, far = Math.hypot(s[X] - e.position.x, s[X + 1] - e.position.y, s[X + 2] - e.position.z), high = f.size / Math.max(0.1, 2 * far * Math.tan((view.settings?.fov ?? 0.9) / 2) * 0.75);
+    return HALF + (FAR - HALF) * Math.min(1, Math.max(0, (0.1 - high) / 0.08));
+  }
+
   private pictures = 0;
   frame(dt: number): void {
     if (this.pictures++ < 3) return; // everything about them is built with the first ones, unseen
@@ -193,8 +201,8 @@ export class Ghosts {
     for (const { who, s, quiet } of round.others()) {
       const o = this.all.get(who.id); if (!o) continue; seen.add(who.id); round.drawn(who.id, s[X], s[X + 1], s[X + 2]);
       // Whoever comes or goes does it softly. And nobody stands in the player's own body, where all of them begin: seen from outside that would be a man with six arms.
-      o.there = Math.min(1, Math.max(0, o.there + (quiet > 1 || s[FLAGS] & F.down ? -dt : dt) * 2)); const f = o.figure, rides = o.look.ride ? 3 : 1, k = o.there * (mine ? Math.min(1, Math.max(0, (Math.hypot(s[X] - mine.x, s[X + 1] - mine.y, s[X + 2] - mine.z) / rides - 0.3) / 0.8)) : 1); o.haunt.share = HALF * k; if (!f || !!(s[FLAGS] & F.rides) !== !!o.look.ride) { f?.hide(); o.tag.mesh.visible = false; continue; } // his new looks are on their way
-      if (k > 0) { f.object.visible = true; f.show(s, dt, k); } else f.hide(); o.tag.show(g, eye.set(s[X], s[X + 1] + (s[D] > 0.5 && !o.look.ride ? f.tall * 0.7 : f.tall), s[X + 2]), f.from, o.there);
+      o.there = Math.min(1, Math.max(0, o.there + (quiet > 1 || s[FLAGS] & F.down ? -dt : dt) * 2)); const f = o.figure, rides = o.look.ride ? 3 : 1, k = o.there * (mine ? Math.min(1, Math.max(0, (Math.hypot(s[X] - mine.x, s[X + 1] - mine.y, s[X + 2] - mine.z) / rides - 0.3) / 0.8)) : 1); o.haunt.share = k * this.much(f, s); if (!f || !!(s[FLAGS] & F.rides) !== !!o.look.ride) { f?.hide(); o.tag.mesh.visible = false; continue; } // his new looks are on their way
+      if (k > 0) { f.object.visible = true; f.show(s, dt, k, o.haunt.share); } else f.hide(); o.tag.show(g, eye.set(s[X], s[X + 1] + (s[D] > 0.5 && !o.look.ride ? f.tall * 0.7 : f.tall), s[X + 2]), f.from, o.there);
     }
     for (const [id, o] of this.all) if (!seen.has(id)) { o.there = 0; o.figure?.hide(); o.tag.mesh.visible = false; }
     if (mine) round.drawn(round.me, mine.x, mine.y, mine.z);
