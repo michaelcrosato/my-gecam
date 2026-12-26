@@ -92,7 +92,7 @@ export default game({
   hub: {
     about: 'Dale swears that Bigfoot lives behind the garden centre, and a local TV crew films all he does. Show them proof, or make some with a wooden foot, and keep people watching until seven.',
     genre: 'Adventure', tags: ['comedy', 'story', 'stealth', 'exploration', 'third-person'], color: '#2f66b0', tagline: 'A Channel 6 special report',
-    goal: 'Get PROOF to 100 % before seven, and keep them watching', howto: 'WASD or left stick to move; E or Square to use; Q or L1 to joke; R or R1 to lie', covers: ['dale explains', 'the evening'],
+    goal: 'Get PROOF to 100 % before seven, and keep them watching', howto: 'WASD or left stick to move; E or Square to use; Q or L1 to joke; R or R1 to lie', covers: ['right behind you', 'good apples'],
   },
   clips: {
     'right behind you': { seconds: 15 },
@@ -100,7 +100,7 @@ export default game({
     'norm counts his gnomes': { seconds: 15, challenge: 'gary' },
     'good apples': { seconds: 12, challenge: 'apples' },
     'just trees': { seconds: 13, challenge: 'just-trees' },
-    'every single gnome': { seconds: 19, args: { scene: 'finale', end: 'show' } },
+    'every single gnome': { seconds: 19, args: { scene: 'finale', end: 'show' }, skip: 6 },
   },
   credits: ['Story, dialogue and direction: made for this programme', 'No gnomes were harmed'],
   words: {
@@ -599,20 +599,20 @@ export default game({
     const den = () => {
       const ring: THREE.Object3D[] = [];
       for (let i = 0; i < 11; i++) { const a = (i / 11) * Math.PI * 2, at: XZ = [DEN[0] + Math.sin(a) * 2.3, DEN[1] + Math.cos(a) * 2.3]; ring.push(g.props.add('garden_gnome', { at, facing: DEN })); }
-      foot.position.copy(g.world.point([DEN[0], DEN[1] - 3.6])); foot.stop(); foot.heading = 180; foot.crouch = true; foot.object.visible = true;
-      const lamp = g.light.lamp({ kind: 'bulb', lm: 420, kelvin: 2500, at: [DEN[0] - 3.4, 1.2 + woodsY(DEN), DEN[1] - 1.6], bare: true }); lamp.flicker = 0.12;
-      g.props.add('lantern_kerosene', { at: [DEN[0] - 3.4, DEN[1] - 1.6] });
+      foot.position.copy(g.world.point([DEN[0], DEN[1] - 2.8])); foot.stop(); foot.heading = 180; foot.crouch = true; foot.object.visible = true;
+      const lamp = g.light.lamp({ kind: 'bulb', lm: 1000, kelvin: 2700, at: [DEN[0], 0.8 + woodsY(DEN), DEN[1]], bare: true }); lamp.flicker = 0.12;      // in the middle of the ring, as a fire would be: he is lit by it, and so is every face that looks at him
+      g.props.add('lantern_kerosene', { at: DEN });
       return { ring, lamp };
     };
     /**
      * Live at seven: Dale before the lens, and behind him what nobody may see. The camera stands still, he can only go sideways, and what counts is how much of the other one is in the clear.
      */
-    const goLive = (lamp: THREE.Object3D & { level: number }) => {
+    const goLive = (lamp: { level: number }) => {
       g.cam.zoom(1, { snap: true }); for (const p of g.players) p.torch = { on: false, battery: 1, drain: 0 };
       for (const m of men) { m.hold(null); m.hold(null, 'left'); m.aimAt(null); m.pointAt(null); m.ready = 0; m.stop(); m.lookAt(null); m.crouch = false; }
       const y = woodsY(DEN), z = DEN[1] + 4.6; g.player.warp([DEN[0] - 0.5, z], 180); mate?.warp([DEN[0] - 1.6, z], 180);
       foot.stop(); foot.crouch = false; foot.position.copy(g.world.point([DEN[0] + 1.7, DEN[1] - 3.2])); foot.heading = 180; foot.lookAt(null); foot.act('wave_long');
-      lamp.level = 1; lamp.position.set(DEN[0] - 3.2, y + 1.3, DEN[1] - 1.2); g.cam.lamp = true; g.cam.lampObject.level = 0.1;
+      lamp.level = 1; g.cam.lamp = true; g.cam.lampObject.level = 0.1;
       g.cam.tripod([DEN[0], DEN[1] + 7.5], [DEN[0], y + 1.3, DEN[1] - 1]); s.live = true; s.out = 0; s.steps = DEN[0];
     };
     /** He has things to do back there, and no idea that he is on television. */
@@ -629,14 +629,14 @@ export default game({
       const way: XZ[] = [[0.6, -56], [1.6, -62]]; if (!scene) yield unseen(foot.position, ...[...way, DEN].map((at) => g.world.point(at))); foot.peace(); s.ape = null;
       const { ring, lamp } = den(), trail = way.map((at) => g.props.add('garden_gnome', { at, facing: 180 })); s.gnomes = [...ring, ...trail];
       debbie('Dale. Is that one of the gnomes?'); g.ui.goal('Follow the gnomes up the trail');
-      yield () => far(foot.position) < 9.5 && !s.busy; s.ring = true;
+      yield () => far(foot.position) < 9.5 && !s.busy; s.ring = true; g.ui.goal(null); g.cam.lampObject.level = 0.3;      // a lamp two steps behind him makes a ghost of whoever stands in it
       s.busy = true; freeze(true); if (mate) g.cam.cut(() => { g.player.warp([DEN[0] + 0.4, DEN[1] + 5.4], foot.position); mate.warp([DEN[0] - 1.2, DEN[1] + 5.9], foot.position); norm.crouch = true; norm.face(foot); g.cam.film(dale, { style: 'documentary', distance: g.tune.near! }); }); dale.crouch = true; dale.face(foot); foot.lookAt(ring[5]!);
       g.cam.attend(ring[0]!, { seconds: 2.4, shot: 'medium' });
       g.after(2.6, () => g.cam.cut(() => {              // over Dale's shoulder: the ring, and who sits in it
         const to = foot.position.clone().sub(dale.position).setY(0).normalize(), lens = dale.position.clone().addScaledVector(to, -2.5).add(new THREE.Vector3(-to.z, 0, to.x).multiplyScalar(1.15));
         g.cam.tripod([lens.x, lens.z], foot); g.cam.zoom(1.25, { snap: true });
       }));
-      yield dale.say('[whisper] That\'s all of them. That\'s every single gnome.'); foot.lookAt(dale); g.sound.play('creature_breath', { at: foot, gain: 1.2 });
+      yield dale.say('[whisper] That\'s all of them. That\'s every single gnome.'); foot.lookAt(dale); foot.crouch = false; g.sound.play('creature_breath', { at: foot, gain: 1.2 }); yield 0.7;      // what looked like a bush gets up
       yield g.sound.speak('[whisper] We\'re live in ten seconds, Dale.', reporter);
       s.minutes = 18 * 60 + 59; const pick = ask('Live in ten seconds.', { show: 'Point at him', hush: 'Step in front of the camera' }, { seconds: 12 }); yield pick;
       for (const m of men) m.crouch = false; foot.crouch = false;
@@ -645,25 +645,27 @@ export default game({
       let tells = pick.value !== 'hush';
       if (!tells) {
         // He says that there is nothing, and has to see to it himself: whoever plays stands in front of what is not there.
-        g.cam.cut(() => goLive(lamp)); g.ui.caption('LIVE  Dale Hutchins', 'Has seen nothing'); g.ui.goal('Stand in front of him until they are off the air'); s.busy = false; freeze(false);
+        g.cam.cut(() => goLive(lamp)); g.ui.caption('LIVE  Dale Hutchins', 'Has seen nothing', { seconds: 2.4 }); g.ui.goal('Stand in front of him until they are off the air'); s.busy = false; freeze(false);
         const he = g.run(() => potters(40)), says = g.run(function* () {
-          yield 0.9; yield dale.say('Good evening. There\'s nothing out here. Just trees.');
+          yield 2.3; yield dale.say('Good evening. There\'s nothing out here. Just trees.'); g.ui.goal(null);
           yield debbie('Nothing at all?'); if (s.out > 0.7) { yield 0.3; yield debbie('Then what is that behind you?'); yield dale.say('That\'s a tree.'); }
           yield dale.say('Not a thing. Go home, everybody. Drive safe.'); yield 0.4;
         });
         yield () => says.done || s.tells; tells = s.tells; says.stop(); he.stop();      // he can still think better of it, with the button he has lied with all day
         const seen = s.out > 1.6; s.live = false; s.steps = null; s.busy = true; freeze(true); g.ui.goal(null);
         if (!tells) {                                                      // and the tape runs on
-          g.ui.banner('OFF THE AIR', { color: 'white', seconds: 2 }); const side = dale.position.x > DEN[0] ? -1 : 1; yield foot.goTo([DEN[0] + side * 2.6, DEN[1] - 2.9], { speed: 2 });
-          foot.face(g.cam.position.clone()); foot.lookAt(g.cam.position.clone()); foot.act('wave_long'); dale.lookAt(foot); yield 2.6;
+          g.ui.banner('OFF THE AIR', { color: 'white', seconds: 2 }); const side = dale.position.x > DEN[0] ? -1 : 1, l = g.cam.position; yield foot.goTo([DEN[0] + side * 2.4, DEN[1] - 2.2], { speed: 2 });
+          foot.face(l.clone()); foot.lookAt(l.clone()); g.cam.tripod([l.x, l.z], foot); g.cam.zoom(2.8); yield 0.8; g.cam.lampObject.level = 1.5; lamp.level = 3; foot.act('wave_long'); dale.lookAt(foot); yield 3.4;
           g.end(seen ? { won: true, title: 'LOCAL MAN SAYS IT WAS A TREE', lines: ['The tree waved.', ...tail], score: bonus + 50 } : { won: true, title: 'NOTHING OUT THERE', lines: ['Dale kept the secret. The camera got the wave.', ...tail], score: bonus + 100 });
         } else { const l = g.cam.position; g.cam.tripod([l.x, l.z], foot); }
       }
       if (tells) {
-        g.ui.caption('LIVE  Pine Hollow', 'Exclusive to Channel 6', { seconds: 3 }); dale.pointAt(foot, { seconds: 5 }); g.after(1.1, () => g.cam.zoom(3.4));
+        g.ui.caption('LIVE  Pine Hollow', 'Exclusive to Channel 6', { seconds: 3 }); dale.pointAt(foot, { seconds: 3 }); g.after(1.1, () => g.cam.zoom(4)); g.after(2, () => { g.cam.lampObject.level = 1; });
         yield dale.say('There he is. That\'s him. And that is Gary.'); foot.lookAt(null); foot.act('wave_long'); like(200); prove(30);
-        yield debbie('Oh my God. Gil, are you getting this?'); yield g.sound.speak('Battery is at two percent.', crew); foot.goTo([DEN[0] + 4, DEN[1] - 18]); yield 1.2;
-        yield dale.say('How come you can see his face?'); yield debbie('He signed the form.'); yield 0.5; yield dale.say('There\'s a form?'); yield 1.4;
+        yield debbie('Oh my God. Gil, are you getting this?'); yield g.sound.speak('Battery is at two percent.', crew); foot.stop(); foot.lookAt(g.cam.position.clone());
+        const l = g.cam.position.clone(), look = dale.position.clone().sub(l).setY(0).normalize(); g.cam.tripod([l.x, l.z], foot.joint('head').getWorldPosition(new THREE.Vector3())); g.cam.zoom(10); yield dale.say('How come you can see his face?');
+        dale.pointAt(null); dale.face(l); dale.lookAt(l); yield debbie('He signed the form.'); foot.lookAt(null); foot.goTo([DEN[0] + 4, DEN[1] - 18]);
+        g.cam.cut(() => { g.cam.tripod([l.x, l.z], [dale.position.x - look.z * 0.6, dale.position.y + 1.35, dale.position.z + look.x * 0.6]); g.cam.zoom(1.5, { snap: true }); g.cam.lampObject.level = 0.13; for (const p of g.players) p.torch.on = false; }); yield 0.9; yield dale.say('There\'s a form?'); yield 1.9;      // the man with the hidden face
         g.end({ won: true, title: 'TOP STORY AT SEVEN', lines: ['He waved. Then he went home.', ...tail], score: bonus });
       }
     }

@@ -63,7 +63,7 @@ export const moments: All = {
 
   /** Norm counts his gnomes, and looks round after every few. */
   gary: {
-    kind: 'moment', seconds: 15, verb: 'sneak', goal: 'Take the gnome. Stand still whenever Norm looks round', label: 'metres', target: 5, args: { scene: 'gary' },
+    kind: 'moment', seconds: 15, verb: 'sneak', goal: 'Take the gnome. Freeze when Norm looks', label: 'metres', target: 5, args: { scene: 'gary' },
     set(g, s) {
       const { norm, dale } = s, stands: XZ = [2.5, -13], gary: XZ = [1.3, -13.5], from: XZ = [-5.3, -13.4];
       s.foot.object.visible = false; s.open(from, 90, { clock: '15:20' }); s.act = 2; g.cam.cut(() => g.cam.tripod([-1.3, -21.4], [-1.15, 1.5, -13])); g.cam.exposure = 0.2;
@@ -78,6 +78,7 @@ export const moments: All = {
           norm.face(dale); norm.lookAt(dale); yield s.startled ? 0.2 : 0.42; s.startled = false; s.looks = g.time; yield g.rng.range(0.9, 1.4); s.looks = null; norm.lookAt(null); norm.face(90); yield 0.15;
         }
       });
+      g.after(5, () => g.ui.goal(null));
       g.every(1 / 30, () => { if (dale.speed > 2.7 && !s.looks) s.startled = true; if (s.looks && g.time > s.looks + 0.12 && dale.speed > 0.45 && !s.taken && !s.nabbed) { s.nabbed = true; s.crow = false; g.player.frozen = true; g.input.rumble({ strong: 0.7, seconds: 0.25 }); norm.say("They're fourteen ninety-five."); } else { const crow = !!s.looks && !s.nabbed && dale.speed < 0.3; if (crow && !s.crow) dale.face(g.cam.position.clone()); s.crow = crow; } });
     },
     watch: (_g, s) => (s.taken ? 5 : { score: Math.max(0, Math.min(4.9, flat(s.start, s.dale.position))), lost: !!s.nabbed }),
