@@ -1,11 +1,11 @@
-import { type Mesh, type Object3D, Vector3 } from 'three/webgpu';
+import { Box3, type Mesh, type Object3D, Vector3 } from 'three/webgpu';
 import type { Game } from '../../contract.ts';
 import type { Random } from '../../core/random.ts';
 import type { LampOptions } from '../../light/lamps.ts';
 import { TriMesh } from '../../world/trimesh.ts';
 import type { Look } from './look.ts';
 import { cellOf } from './look.ts';
-import type { Builder, Solids, V3 } from './mesh.ts';
+import type { Builder, Drawn, Solids, V3 } from './mesh.ts';
 import type { Plan, PlanRoom } from './plan.ts';
 import type { WindowPlace } from './shell.ts';
 import { type Edge, Space, type Spot, type WallWish } from './space.ts';
@@ -70,7 +70,7 @@ export class Room {
   add(id: string | null, x: number, z: number, facing: number, o: { y?: number; solid?: any; lit?: boolean; scale?: number; tilt?: number } = {}): Object3D | null {
     if (!id || !this.has(id)) return null;
     const m = this.g.props.add(id, { on: this.zone, at: [x, this.y + (o.y ?? 0), z], facing, scale: o.scale ?? 1, tilt: o.tilt ?? 0, ...(o.solid !== undefined ? { solid: o.solid } : {}), lit: o.lit ?? false });
-    if (o.solid !== false) this.props.push(m);
+    (o.solid !== false ? this.props : this.loose).push(m);
     const flame = FLAMES.test(id), screen = !!this.look.prefab(id).item.data?.screen;
     for (const lamp of m.userData.lamps ?? []) { if (o.lit) lamp.on = true; if (!flame) this.mains.wire(lamp); if (!screen) this.lamps.push({ lamp, level: 1, works: true, own: flame }); }
     return m;
@@ -82,7 +82,7 @@ export class Room {
     const [w, h, d] = this.size(id), s = this.space.wall(o.w ?? w + 0.04, o.d ?? d, h, o);
     if (!s) return null;
     this.add(id, s.x, s.z, s.facing + (o.turn ?? this.r.bell(this.age * 1.5)), { lit: o.lit, solid: o.solid });
-    this.tall.push(s);
+    this.tall.push(s); if (/stove|range|heater|radiator|fireplace/.test(id) && s.edge) this.hot.push({ e: s.edge, s: s.s, w: s.w, h });
     return s;
   }
   /** Something made in code against a wall, with a solid box round it. */
@@ -99,8 +99,22 @@ export class Room {
   /** A point given in the furniture's own directions: x to its right hand side as seen from the front, z forwards. */
   from(s: { x: number; z: number; facing: number }, dx: number, dz: number): P2 { const a = (180 - s.facing) * RAD, c = Math.cos(a), n = Math.sin(a); return { x: s.x + dx * c + dz * n, z: s.z - dx * n + dz * c }; }
   /** Small things standing on furniture. */
-  on(s: { x: number; z: number; facing: number }, height: number, dx: number, dz: number, turn: number, fn: () => void): void { const p = this.from(s, dx, dz); this.at({ x: p.x, z: p.z, facing: s.facing + turn }, fn, height); }
-  put(id: string | null, s: { x: number; z: number; facing: number }, height: number, dx: number, dz: number, turn = 0, o: { lit?: boolean } = {}): Object3D | null { const p = this.from(s, dx, dz); return this.add(id, p.x, p.z, s.facing + turn, { y: height, solid: false, lit: o.lit }); }
+  on(s: { x: number; z: number; facing: number }, height: number, dx: number, dz: number, turn: number, fn: () => void): void { const p = this.from(s, dx, dz); this.stands(p, height, () => this.at({ x: p.x, z: p.z, facing: s.facing + turn }, fn, height)); }
+  put(id: string | null, s: { x: number; z: number; facing: number }, height: number, dx: number, dz: number, turn = 0, o: { lit?: boolean } = {}): Object3D | null { const p = this.from(s, dx, dz); let m: Object3D | null = null; this.stands(p, height, () => { m = this.add(id, p.x, p.z, s.facing + turn, { y: height, solid: false, lit: o.lit }); }); return m; }
+  /** What stands on something, and where: drawn, put there or shining. */
+  private readonly small: { x: number; z: number; y: number; drawn: Drawn; from: number; to: number; lamps: RoomLamp[] }[] = [];
+  /** Library things that stand on other things. */
+  private readonly loose: Object3D[] = [];
+  private stands(p: P2, y: number, fn: () => void): void { const from = this.loose.length, n = this.lamps.length, drawn = this.b.noted(fn); this.small.push({ x: p.x, z: p.z, y, drawn, from, to: this.loose.length, lamps: this.lamps.slice(n) }); }
+  /** Takes a library thing out of the room again, and with it everything that stands on it: no bowl stays behind in the air. Says how much floor it leaves, in square metres. */
+  takeAway(o: Object3D): number {
+    const k = new Box3().setFromObject(o).applyMatrix4(new Matrix4().copy(this.zone.matrixWorld).invert()); this.g.world.remove(o); o.removeFromParent();
+    for (const q of this.small) if (q.x > k.min.x && q.x < k.max.x && q.z > k.min.z && q.z < k.max.z && this.y + q.y > k.max.y - 0.3 && this.y + q.y < k.max.y + 0.1) {
+      this.b.erase(q.drawn); q.y = -9; for (const m of this.loose.slice(q.from, q.to)) { this.g.world.remove(m); m.removeFromParent(); }
+      for (const l of q.lamps) { const i = this.lamps.indexOf(l); if (i < 0) continue; this.lamps.splice(i, 1); l.lamp.on = false; this.mains.unwire(l.lamp); l.lamp.removeFromParent(); }
+    }
+    return (k.max.x - k.min.x) * (k.max.z - k.min.z);
+  }
   /** Height of a library model's surface under a point of its own. */
   top(id: string, dx = 0, dz = 0, below = 9): number {
     const p = this.look.prefab(id);
@@ -132,7 +146,7 @@ export class Room {
     if (kind === 'tube') { const l = this.light(x, this.height + down, z, { kind: 'tube', lm, kelvin: o.kelvin ?? 4100, size: 1.18 }, on, works); l.lamp.rotation.y = -(o.turn ?? 0) * RAD; if (this.age > 0.6 && this.chance(0.4)) l.lamp.flicker = 0.35; } else { const l = this.light(x, this.height + down, z, { kind: 'bulb', lm, kelvin: o.kelvin ?? 2680, radius: kind === 'bulb' ? 0.03 : 0.045 }, on, works); if (this.age > 0.6 && this.chance(0.12)) l.lamp.flicker = 0.2; }
   }
   /** Standing or table lamp made in code; `s` where it stands, `height` of the table under it. */
-  smallLamp(s: { x: number; z: number; facing: number }, height: number, dx = 0, dz = 0, floor = false): void { let up = 0; const p = this.from(s, dx, dz); this.at({ ...p, facing: s.facing }, () => { up = floor ? this.t.floorLamp() : this.t.tableLamp(); }, height); this.light(p.x, height + up, p.z, { kind: 'bulb', lm: floor ? 900 : 560, kelvin: 2620, radius: 0.032 }, this.chance(0.85) && this.lit); }
+  smallLamp(s: { x: number; z: number; facing: number }, height: number, dx = 0, dz = 0, floor = false): void { let up = 0; const p = this.from(s, dx, dz); this.stands(p, floor ? -9 : height, () => { this.at({ ...p, facing: s.facing }, () => { up = floor ? this.t.floorLamp() : this.t.tableLamp(); }, height); this.light(p.x, height + up, p.z, { kind: 'bulb', lm: floor ? 900 : 560, kelvin: 2620, radius: 0.032 }, this.chance(0.85) && this.lit); }); }
   /** A television: the set, its light and its picture. */
   television(s: { x: number; z: number; facing: number }, height: number, dx: number, dz: number, on: boolean, id = this.pick(this.age > 0.5 ? ['tv_wood_70s', 'tv_portable_80s', 'tv_crt_90s', 'tv_wood_dark'] : ['tv_crt_90s', 'tv_wood_dark', 'tv_wood_70s'])): void {
     if (!id) return;
@@ -140,10 +154,12 @@ export class Room {
     const data = this.look.prefab(id).item.data?.screen as { at: V3; size: [number, number]; bulge?: number } | undefined, bulge = data?.bulge ?? 0.012, show = this.r.int(0, 7), seed = this.r.range(0, 99); // drawn even when it is off, so that a room looks the same at any hour
     if (!data || !on || this.state === 'abandoned') return;
     const p = this.from(s, dx + data.at[0], dz + data.at[2]), y = height + data.at[1], [w, h] = data.size, still = cellOf(show, 3, 3, 0.03), glow = this.look.screen('sheet_tv', `${this.mains.id} ${this.index} ${this.tvs.length}`);
+    this.stands(this.from(s, dx, dz), height, () => {
     this.at({ ...p, facing: s.facing }, () => this.b.sheet(glow, 10, 8, (u, v) => [(u - 0.5) * w, y + (v - 0.5) * h, bulge * (1 - ((u - 0.5) * 2) ** 2) * (1 - ((v - 0.5) * 2) ** 2) + 0.004], (u, v) => [still[0] + (still[2] - still[0]) * u, still[3] + (still[1] - still[3]) * v]));
     const l = this.light(p.x, y, p.z, { kind: 'panel', lm: 170, kelvin: 8200, size: [w, h], bare: true }, true), a = (180 - s.facing) * RAD;
     l.lamp.position.x += Math.sin(a) * 0.03; l.lamp.position.z += Math.cos(a) * 0.03; l.lamp.rotation.y = a + Math.PI;
     l.own = true; this.mains.glow(glow, 60, l.lamp); this.tvs.push({ lamp: l.lamp, seed });
+    });
   }
   curtains(cloth: string | null, o: { shut?: number; net?: boolean; long?: boolean; tint?: string; lets?: number } = {}): void {
     const net = o.net ? this.look.cloth(null, { tint: '#efece2', lets: 0.42, thin: 0.5, net: true }) : null, m = this.look.cloth(cloth, { tint: o.tint, lets: o.lets ?? 0.05, thin: 0.4, age: this.age * 0.8 });
@@ -172,17 +188,42 @@ export class Room {
     }
     if (a > 0.5) for (let i = 0; i < 1 + this.space.area / 7; i++) { const x = this.r.range(this.space.x0, this.space.x1), z = this.r.range(this.space.z0, this.space.z1), w = this.r.range(0.3, 1.1); if (this.space.fits(x, z, 180, w, w, true)) this.at({ x, z, facing: this.r.range(0, 360) }, () => this.b.tinted(0.6, () => this.t.spill('sheet_stains', this.r.pick([0, 5, 6, 1]), w))); }
   }
+  /** What is warm: dust rises over it and stays on the wall. */
+  private readonly hot: { e: Edge; s: number; w: number; h: number }[] = [];
+  /**
+   * What use leaves behind, each where its cause is: dirt along the foot of the walls and scuffs on the skirting, runs under the windows, dust over what is warm, the way from door to door
+   * on the floor, a paler place where a picture hung. It has its own chance, so nothing else in the room changes with it.
+   */
+  wear(): void {
+    const a = this.age, sp = this.space, r = this.r.fork('wear'), t = this.t, b = this.b; if (a < 0.2 || !this.look.worn('edge')) return;
+    const clear = (e: Edge, s: number, w: number, low = 0): boolean => !e.doors.some(([p, q]) => s + w / 2 > p - 0.04 && s - w / 2 < q + 0.04) && !e.windows.some((q) => q.sill < low && s + w / 2 > q.a && s - w / 2 < q.b);
+    b.tinted(1.75 - 0.75 * a, () => {
+      for (const e of sp.edges) {
+        const long = e.b - e.a, n = Math.max(1, Math.round(long / 1.1)), w = long / n; for (let i = 0; i < n; i++) { const s = e.a + (i + 0.5) * w; if (!clear(e, s, w)) continue; const h = 0.1 + 0.2 * a * r.range(0.5, 1.2), turn = r.chance(0.5) ? 1 : -1; this.hang(e, s, () => { // no mop gets into the corner between wall and floor
+          t.mark('edge', w * turn, h, 0.11 + h / 2); b.with(lie, () => t.mark('edge', w * turn, h * 1.3, h * 0.65, 0.0035)); if (r.chance(0.25 + 0.55 * a)) t.mark('scuffs', 0.55, 0.1, 0.07, 0.0185); if (r.chance(0.1 + 0.35 * a)) t.mark('scuffs', r.range(0.4, 0.7), 0.24, r.range(0.22, 0.34)); }); }
+        for (const q of e.windows) if (q.sill > 0.5 && q.b - q.a < 2.4 && r.chance(0.2 + 0.6 * a)) { const w2 = r.range(0.35, 0.6), h = Math.min(q.sill - 0.15, r.range(0.35, 0.7)); this.hang(e, r.chance(0.5) ? q.a + w2 * 0.4 : q.b - w2 * 0.4, () => t.mark('runs', w2, h, q.sill - 0.06 - h / 2)); }
+        for (const [p, q] of e.doors) for (const [s, k] of [[p - 0.09, 1], [q + 0.09, 1]]) if (k && s > e.a + 0.15 && s < e.b - 0.15 && r.chance(0.15 + 0.5 * a)) this.hang(e, s, () => t.mark('hands', 0.2, 0.5, r.range(1.05, 1.3))); // whoever comes round the corner holds on to it
+      }
+      for (const { e, s, w, h } of this.hot) this.hang(e, s, () => t.mark('dust', w * 1.15, Math.min(0.9, this.height - h - 0.1), h + Math.min(0.9, this.height - h - 0.1) / 2 - 0.03));
+      // From door to door, or from the only one to the middle: there the carpet is grey.
+      const ins = sp.edges.flatMap((e) => e.doors.map(([p, q]): [number, number] => { const m = (p + q) / 2, c = e.plane + e.sign * 0.35; return e.axis === 'x' ? [m, c] : [c, m]; })), mid: [number, number] = [(sp.x0 + sp.x1) / 2, (sp.z0 + sp.z1) / 2], ways: [[number, number], [number, number]][] = ins.length > 1 ? ins.slice(1).map((q, i) => [ins[i], q]) : ins.map((q) => [q, mid]);
+      for (const [[x0, z0], [x1, z1]] of ways) { const l = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.round(l / 0.62)), turn = Math.atan2(x1 - x0, z1 - z0) / RAD; for (let i = 0; i <= n; i++) { const k = i / n; if (r.chance(0.12)) continue; b.at(x0 + (x1 - x0) * k + r.bell(0.06), this.y, z0 + (z1 - z0) * k + r.bell(0.06), turn + r.bell(9) + (r.chance(0.5) ? 180 : 0), () => t.mark('path', r.range(0.6, 0.8), r.range(1, 1.25), 0.0045 + i * 0.0001, 0, true)); } }
+      if (a > 0.45 && r.chance(0.7)) for (let i = 0; i < 6; i++) { const e = r.pick(sp.edges.filter((q) => q.b - q.a > 1.2)); if (!e) break; const w = r.range(0.28, 0.5), h = w * r.pick([0.78, 1.28]), y = r.range(1.45, 1.65), s = r.range(e.a + w, e.b - w); if (!clear(e, s, w + 0.1, 2.2) || this.tall.some((q) => q.edge === e && Math.abs(q.s - s) < (q.w + w) / 2 && q.h > y - h / 2)) continue; this.hang(e, s, () => b.tinted(0.8, () => t.mark('ghost', w, h, y))); break; }
+    });
+  }
   /** Loose things on the floor, where nobody has to step over them. */
   litter(list: readonly (() => void)[], size = 0.3): void { for (const fn of list) { const s = this.space.floor(size, size, 0.1, { loose: true, tries: 25 }); if (s) this.at(s, fn); } }
   socketsAndSwitch(): V3 | null {
     let at: V3 | null = null;
-    for (const e of this.space.edges) for (const [a, b] of e.doors) if (!at) { const right = e.b - b > 0.3, s = right ? b + 0.2 : a - 0.2; if (s < e.a + 0.06 || s > e.b - 0.06) continue; this.hang(e, s, () => this.t.plateOnWall(1.2, false)); at = e.axis === 'x' ? [s, this.y + 1.2, e.plane + 0.03 * e.sign] : [e.plane + 0.03 * e.sign, this.y + 1.2, s]; }
+    for (const e of this.space.edges) for (const [a, b] of e.doors) if (!at) { const right = e.b - b > 0.3, s = right ? b + 0.2 : a - 0.2; if (s < e.a + 0.06 || s > e.b - 0.06) continue; this.hang(e, s, () => { if (this.age > 0.2) this.b.tinted(1.8 - this.age, () => this.t.mark('switch', 0.24, 0.3, 1.17, 0.002)); this.t.plateOnWall(1.2, false); }); at = e.axis === 'x' ? [s, this.y + 1.2, e.plane + 0.03 * e.sign] : [e.plane + 0.03 * e.sign, this.y + 1.2, s]; }
     for (let i = 0; i < 3; i++) { const e = this.r.pick(this.space.edges.filter((q) => q.b - q.a > 1)); if (!e) break; const s = this.r.range(e.a + 0.2, e.b - 0.2); if (!e.doors.some(([a, b]) => s > a - 0.12 && s < b + 0.12)) this.hang(e, s, () => this.t.plateOnWall(0.32, true)); }
     return at;
   }
-  radiators(id = 'radiator'): void { for (const w of this.windows) { const e = this.edgeAt(w), s = w.wall.axis === 'x' ? w.x : w.z; if (e && w.y - w.height / 2 - this.y > 0.62 && this.has(id)) { const [rw, , rd] = this.size(id), off = e.plane + e.sign * (rd / 2 + 0.04), sp: Spot = { x: e.axis === 'x' ? s : off, z: e.axis === 'x' ? off : s, facing: e.axis === 'x' ? (e.sign > 0 ? 180 : 0) : e.sign > 0 ? 90 : 270, w: rw, d: rd + 0.06, h: 0.62, edge: e, s }; if (this.space.claim(sp)) { this.add(id, sp.x, sp.z, sp.facing); this.tall.push(sp); } } } }
+  radiators(id = 'radiator'): void { for (const w of this.windows) { const e = this.edgeAt(w), s = w.wall.axis === 'x' ? w.x : w.z; if (e && w.y - w.height / 2 - this.y > 0.62 && this.has(id)) { const [rw, , rd] = this.size(id), off = e.plane + e.sign * (rd / 2 + 0.04), sp: Spot = { x: e.axis === 'x' ? s : off, z: e.axis === 'x' ? off : s, facing: e.axis === 'x' ? (e.sign > 0 ? 180 : 0) : e.sign > 0 ? 90 : 270, w: rw, d: rd + 0.06, h: 0.62, edge: e, s }; if (this.space.claim(sp)) { this.add(id, sp.x, sp.z, sp.facing); this.tall.push(sp); this.hot.push({ e, s, w: rw, h: 0.62 }); } } } }
   get dark(): Wood { return this.r.pick(['walnut', 'dark', 'cherry', 'oak']); }
 }
 import { Matrix4 } from 'three/webgpu';
 /** Turned a little in the plane of the wall, about a point y up. */
 const spin = (y: number, a: number) => new Matrix4().makeTranslation(0, y, 0).multiply(new Matrix4().makeRotationZ(a)).multiply(new Matrix4().makeTranslation(0, -y, 0));
+/** Lays what is drawn on a wall onto the floor before it. */
+const lie = new Matrix4().makeRotationY(Math.PI).multiply(new Matrix4().makeRotationX(-Math.PI / 2));

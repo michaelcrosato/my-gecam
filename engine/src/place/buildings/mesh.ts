@@ -2,7 +2,9 @@ import { BufferAttribute, BufferGeometry, Group, type Material, Matrix4, Mesh, t
 
 export type V3 = [number, number, number];
 export type Rect = [number, number, number, number];
-interface Part { material: Material; zone: string; pos: number[]; nrm: number[]; uv: number[]; col: number[]; idx: number[] }
+interface Part { material: Material; zone: string; pos: number[]; nrm: number[]; uv: number[]; col: number[]; idx: number[]; /** Something of it was taken back. */ gaps?: boolean }
+/** What was drawn while somebody took notes: pieces of the lists of triangles. */
+export type Drawn = readonly (readonly [part: Part, from: number, to: number])[];
 const a = new Vector3(), b = new Vector3(), n = new Vector3();
 
 /**
@@ -31,8 +33,18 @@ export class Builder {
     const key = material.uuid + '|' + this.zone;
     let p = this.parts.get(key);
     if (!p) this.parts.set(key, (p = { material, zone: this.zone, pos: [], nrm: [], uv: [], col: [], idx: [] }));
+    if (this.notes && !this.notes.has(p)) this.notes.set(p, p.idx.length);
     return p;
   }
+  private notes: Map<Part, number> | null = null;
+  /** Runs `fn` and says what it has drawn, for `erase`: the cup goes when the table goes. */
+  noted(fn: () => void): Drawn {
+    const outer = this.notes, own = (this.notes = new Map<Part, number>());
+    try { fn(); } finally { this.notes = outer; if (outer) for (const [p, n] of own) if (!outer.has(p)) outer.set(p, n); }
+    return [...own].map(([p, n]) => [p, n, p.idx.length] as const);
+  }
+  /** Takes back what was drawn, as long as nothing has been made of it yet. */
+  erase(what: Drawn): void { for (const [p, a, b] of what) if (b > a) { p.idx.fill(p.idx[a], a, b); p.gaps = true; } }
   /** One corner; returns its number. */
   vertex(p: Part, x: number, y: number, z: number, nx: number, ny: number, nz: number, u: number, v: number, shade = 1): number {
     if (!this.flat) { a.set(x, y, z).applyMatrix4(this.m); b.set(nx, ny, nz).transformDirection(this.m); x = a.x; y = a.y; z = a.z; nx = b.x; ny = b.y; nz = b.z; }
@@ -134,11 +146,12 @@ export class Builder {
     if (g.index) for (let i = 0; i < g.index.count; i++) p.idx.push(base + g.index.getX(i)); else for (let i = 0; i < P.count; i++) p.idx.push(base + i);
   }
 
-  /** One mesh per material and zone, grouped by zone. */
-  meshes(): Map<string, Group> {
+  /** One mesh per material and zone, grouped by zone: of everything that has been drawn, or of one zone, which is done then. */
+  meshes(zone?: string): Map<string, Group> {
     const out = new Map<string, Group>();
-    for (const p of this.parts.values()) {
-      if (!p.idx.length) continue;
+    for (const [key, p] of this.parts) {
+      if (zone !== undefined && p.zone !== zone) continue; if (zone !== undefined) this.parts.delete(key);
+      if (p.gaps) { const all = p.idx, left: number[] = (p.idx = []); for (let i = 0; i < all.length; i += 3) if (all[i] !== all[i + 1]) left.push(all[i], all[i + 1], all[i + 2]); p.gaps = false; } if (!p.idx.length) continue;
       const g = new BufferGeometry(), count = p.pos.length / 3;
       g.setAttribute('position', new BufferAttribute(new Float32Array(p.pos), 3));
       g.setAttribute('normal', new BufferAttribute(new Float32Array(p.nrm), 3));
@@ -194,8 +207,10 @@ export class Solids {
     if (!p) this.by.set(surface, (p = []));
     for (const [i, j, k, l] of [[0, 1, 2, 3], [4, 7, 6, 5], [0, 4, 5, 1], [1, 5, 6, 2], [2, 6, 7, 3], [3, 7, 4, 0]]) p.push(...c[i], ...c[j], ...c[k], ...c[i], ...c[k], ...c[l]);
   }
+  /** What has been put there since the last call. */
   meshes(material: Material): { surface: string; mesh: Mesh }[] {
-    return [...this.by].map(([surface, p]) => {
+    const fresh = [...this.by]; this.by.clear();
+    return fresh.map(([surface, p]) => {
       const g = new BufferGeometry();
       g.setAttribute('position', new BufferAttribute(new Float32Array(p), 3));
       const mesh = new Mesh(g, material);

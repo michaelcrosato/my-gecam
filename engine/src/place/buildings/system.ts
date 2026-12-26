@@ -21,6 +21,8 @@ export class Mains {
   readonly id: string;
   constructor(id: string) { this.id = id; }
   wire(lamp: Lamp): void { this.lamps.set(lamp, lamp.on); }
+  /** The lamp has been taken away. */
+  unwire(lamp: Lamp): void { this.lamps.delete(lamp); }
   /** Something that glows with electricity: always, or with its lamp. It must be of this house alone. */
   glow(m: { emissiveIntensity: number }, rated: number, lamp: Lamp | null = null): void { if (!this.glows.some((q) => q.m === m)) this.glows.push({ m, rated, lamp }); m.emissiveIntensity = rated; }
   /** Switches a lamp, or remembers it until the power is back. */
@@ -85,8 +87,8 @@ export class Buildings implements System {
   add(b: Building): void { this.all.push(b); }
   /** Leaves a building alone that the game has taken away. */
   forget(root: Object3D): void { const i = this.all.findIndex((b) => b.root === root); if (i >= 0) { for (const z of this.all[i].zones.values()) { this.shown.delete(z); this.meshes.delete(z); } this.all.splice(i, 1); } }
-  /** Has a look at what is solid in every room, so that people find their way at once. */
-  learn(b: Building): void { b.names.forEach((_, i) => this.ways.learn(b, i)); }
+  /** Has a look at what is solid in every room, or in one, so that people find their way at once. */
+  learn(b: Building, room?: number): void { if (room !== undefined) this.ways.learn(b, room, true); else b.names.forEach((_, i) => this.ways.learn(b, i)); }
 
   step(dt: number): void {
     const t = this.g.time;

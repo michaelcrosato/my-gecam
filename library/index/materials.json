@@ -3005,5 +3005,30 @@
   "licence": "CC0-1.0",
   "author": "gecam",
   "source": "library/make/models/own/textures.py"
+ },
+ "sheet_wear": {
+  "kind": "picture",
+  "hidden": true,
+  "about": "Twelve marks of use: hands round a handle, fingers round a switch, scuffs, kicks, trodden path, worn stair, dust over a radiator, hands along a wall, runs, dirt along an edge, where a picture hung, rings of cups (4 x 3)",
+  "tags": [
+   "dirt",
+   "wear",
+   "worn"
+  ],
+  "files": {
+   "color": "materials/sheet_wear.avif"
+  },
+  "data": {
+   "size": [
+    2,
+    1.5
+   ],
+   "nits": 0,
+   "cut": true
+  },
+  "bytes": 9707,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "library/make/materials/wear.py"
  }
 }
