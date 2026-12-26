@@ -260,14 +260,14 @@ export class Engine {
   }
   private compiling: Promise<void> | null = null;
   /**
-   * Compiles what the first picture will show, through a lens a little wider than the camera's, and hands its shapes and pictures to the card. In slices, beside whatever else goes on.
+   * Compiles all there is, in the first picture or not, and hands its shapes and pictures to the card. In slices, beside whatever else goes on.
    * Everything learns by it where it stood before the next picture; not so with `unmoved`, between the preparations for a picture and the picture itself (tools/lib/bundle.mjs).
    */
   private async compile(unmoved = false): Promise<void> {
     (this.renderer as any).unmoved = unmoved; this.scene.updateMatrixWorld(); this.sync.dress(this.scene); for (const p of this.panes) await this.through(p);
   }
   private async through({ view: v, eye }: Pane): Promise<void> {
-    const c = v.camera, wide = (1.3 * Math.tan((v.model.lens.fov * Math.PI) / 360)) / v.electronics.zoom;
+    const c = v.camera, wide = (1.3 * Math.tan((v.model.lens.fov * Math.PI) / 360)) / v.electronics.zoom; // three.js wants a camera, though nothing is left out for it (`everywhere`)
     c.position.copy(eye.position); c.quaternion.copy(eye.quaternion); c.aspect = Math.max(4 / 3, this.canvas.width / this.canvas.height); c.fov = (Math.atan(wide * 0.75) * 360) / Math.PI; c.updateProjectionMatrix(); c.updateMatrixWorld(true);
     await v.gbuffer.compile(this.scene, c); await v.layer.compile(this.scene, c);
   }
@@ -389,7 +389,7 @@ export class Engine {
     say('camera');
     this.expect(this.scene); await Promise.all([this.compiling, this.gpu.ready(), settled()]); this.compiling = null;
     if (this.low) { this.scene.updateMatrixWorld(); this.sync.update(this.scene); } else this.survey(true); // before the first picture, which hides what is far away
-    await this.compile(); this.follow(); this.frames(); this.expect(this.scene); await this.compile(true); await settled(); say('picture'); await this.take();
+    const back = this.comes(); await this.compile(); back(); this.follow(); this.frames(); this.expect(this.scene); await this.compile(true); await settled(); say('picture'); await this.take();
     for (let i = 0; i < 2; i++) await this.draw(); if (this.turns > 1) for (let i = 0; i < 3; i++) await this.draw();
     await this.device.queue.onSubmittedWorkDone(); this.opened();
   }
@@ -401,6 +401,14 @@ export class Engine {
     const drawn = (this.renderer as any)._objects?._renderObjects as Set<{ scene: Scene; dispose(): void }> | undefined;
     for (const o of [...(drawn ?? [])]) if (o.scene !== this.scene) o.dispose();
     for (const r of ((this.renderer.info as any).resources ?? []) as Set<{ creator: unknown }>) r.creator = null; // who was drawing when a texture was made: a scene as well
+  }
+  /**
+   * Somebody who is hidden when the game begins, a creature that hunts, steps into the picture without notice, and that is the worst moment for the game to stand still: what the card and the
+   * rays need of him is made with everything else, as if he were there. Gives back what hides him again.
+   */
+  private comes(): () => void {
+    const all: Object3D[] = []; this.scene.traverse((o) => { if (!o.visible && o.userData.person) { o.visible = true; all.push(o); } });
+    if (all.length) { this.scene.updateMatrixWorld(); this.sync.update(this.scene); } return () => { for (const o of all) o.visible = false; };
   }
   /** The world stands, or could not be made: nothing is hurried on any more. */
   opened(): void { this.opening = false; dismiss(); this.compiling = null; }

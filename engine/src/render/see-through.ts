@@ -1,5 +1,6 @@
 import { AdditiveBlending, type Camera, CustomBlending, DepthTexture, FloatType, HalfFloatType, Lighting, type Material, type Mesh, NearestFilter, OneFactor, RenderTarget, RGBAFormat, type Scene, SrcAlphaFactor, UnsignedByteType, type WebGPURenderer, ZeroFactor } from 'three/webgpu';
 import * as TSL from 'three/tsl';
+import { everywhere } from './gbuffer.ts';
 import { wrapTexture } from './interop.ts';
 
 const { mrt, vec4, vec3, float, uniform, diffuseColor, emissive, normalWorld, roughness, packNormalToOctahedral, positionView, screenUV, texture, texture3D, log, max, clamp } = TSL as any;
@@ -49,7 +50,7 @@ export class SeeThrough {
   }
   private draw(scene: Scene, camera: Camera, layer: number): void { this.within(scene, camera, layer, (r) => r.render(scene, camera)); }
   /** Compiles what will be drawn here, so that the first picture need not wait for it. */
-  async compile(scene: Scene, camera: Camera): Promise<void> { for (const layer of [LAYER.glass, LAYER.haze]) await this.within(scene, camera, layer, (r) => r.compileAsync(scene, camera)); }
+  async compile(scene: Scene, camera: Camera): Promise<void> { for (const layer of [LAYER.glass, LAYER.haze]) await everywhere(scene, () => this.within(scene, camera, layer, (r) => r.compileAsync(scene, camera))); }
   /** The same panes for a picture of another size; what lies behind them is told by another texture then. */
   resize(w: number, h: number, motion: GPUTexture): void { this.glass.setSize(w, h); this.haze.setSize(w, h); this.scene.value = wrapTexture(motion); this.wraps.clear(); this.dirty = true; }
   dispose(): void { this.glass.dispose(); this.haze.dispose(); }

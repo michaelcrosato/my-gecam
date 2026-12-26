@@ -37,6 +37,14 @@ export function rememberPlaces(scene: Object3D): void {
 }
 
 /**
+ * three.js compiles only what the camera sees at the moment, and whoever comes into the picture later would make the game stand still for up to half a second. It gathers what it is going to compile before it
+ * waits for the first time: so long nothing counts as out of the picture.
+ */
+export function everywhere<T>(scene: Object3D, gather: () => T): T {
+  const culled: Object3D[] = []; scene.traverse((o) => { if (o.frustumCulled) { o.frustumCulled = false; culled.push(o); } }); try { return gather(); } finally { for (const o of culled) o.frustumCulled = true; }
+}
+
+/**
  * Everything the light needs to know about each pixel, drawn once by three.js:
  *   albedo   rgba8unorm-srgb  base colour, roughness
  *   normal   rgb10a2unorm     world normal (octahedral), metalness, 1 for people made of blobs: no flat normal can be had from their depth
@@ -91,11 +99,7 @@ export class GBuffer {
 
   render(scene: Scene, camera: Camera): void { this.within(() => this.renderer.render(scene, camera)); }
   /** Builds every pipeline up front, so nothing stutters when it first appears. */
-  compile(scene: Scene, camera: Camera): Promise<unknown> {
-    // three.js leaves out what this camera does not see at the moment, and whoever comes in later would make the game stand still for up to half a second. It gathers all it is going to compile before it waits for the first time.
-    const culled: Object3D[] = []; scene.traverse((o) => { if (o.frustumCulled) { o.frustumCulled = false; culled.push(o); } });
-    try { return this.within(() => (this.renderer as any).compileAsync(scene, camera)); } finally { for (const o of culled) o.frustumCulled = true; }
-  }
+  compile(scene: Scene, camera: Camera): Promise<unknown> { return everywhere(scene, () => this.within(() => (this.renderer as any).compileAsync(scene, camera))); }
   /** What the card calls the textures above: for passes that draw into them and are prepared before there is a picture. */
   get formats(): Formats { return { albedo: 'rgba8unorm-srgb', normal: 'rgb10a2unorm', glow: this.emissive.type === HalfFloatType ? 'rgba16float' : 'rg11b10ufloat', velocity: 'rg16float', id: 'r32uint', depth: 'depth32float' }; }
   resize(width: number, height: number): void { this.target.setSize(width, height); }
