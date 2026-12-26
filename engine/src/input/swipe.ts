@@ -26,8 +26,9 @@ export function swipeAway(el: HTMLElement, o: SwipeOptions): () => void {
   const show = (v: number): void => { el.style.transform = v ? `translate${axis.toUpperCase()}(${v}px)` : ''; el.style.opacity = v ? String(Math.max(0.15, 1 - Math.abs(v) / size())) : ''; };
   const settle = (v: number, then?: () => void): void => { el.style.transition = 'transform .16s ease-out, opacity .16s'; show(v); setTimeout(() => { el.style.transition = ''; then?.(); }, 170); };
   el.addEventListener('pointerdown', (e) => {
-    if (id !== -1 || (e.pointerType === 'mouse' && !o.mouse) || (e.target as Element).closest('.kind-slider, [data-noswipe]')) return;
-    id = e.pointerId; x0 = e.clientX; y0 = e.clientY; active = false; pull = new Throw();
+    if (id !== -1) return; pull = new Throw(); // whatever was drawn before says nothing about this press
+    if ((e.pointerType === 'mouse' && !o.mouse) || (e.target as Element).closest('.kind-slider, [data-noswipe]')) return;
+    id = e.pointerId; x0 = e.clientX; y0 = e.clientY; active = false;
   }, { signal });
   el.addEventListener('pointermove', (e) => {
     if (e.pointerId !== id) return;
@@ -40,6 +41,7 @@ export function swipeAway(el: HTMLElement, o: SwipeOptions): () => void {
     if (!cancelled && pull.gone(size(), e.timeStamp)) settle(Math.sign(pull.moved) * size() * 1.15, () => { show(0); o.onDismiss(); }); else settle(0);
   };
   el.addEventListener('pointerup', (e) => end(e, false), { signal }); el.addEventListener('pointercancel', (e) => end(e, true), { signal });
+  el.addEventListener('lostpointercapture', (e) => { if (e.target === el) end(e, true); }, { signal }); // not when what lies on it gives the finger up to it
   el.addEventListener('click', (e) => { if (Math.abs(pull.moved) > 10) { e.stopPropagation(); e.preventDefault(); pull.moved = 0; } }, { signal, capture: true });
   return () => off.abort();
 }
