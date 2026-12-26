@@ -1,6 +1,6 @@
 import type { GameSpec } from '../contract.ts';
 import { fail, nearest } from './errors.ts';
-import { isFields, type Kept } from './store.ts';
+import { bare, isFields, type Kept } from './store.ts';
 
 /** Something a player may choose about this one game: what it is called, the answers by the word the game reads and by what they are called, the usual one, and what else there is to say. */
 export type Choice = readonly [name: string, answers: Readonly<Record<string, string>>, usual: string, more?: {
@@ -34,9 +34,9 @@ export function checkChoices(choices: unknown): void {
 export class Choices {
   private spec: Pick<GameSpec<any>, 'choices'>; private kept: Kept;
   /** What was chosen, where it is not the usual. */
-  private values: Record<string, string> = {};
+  private values = bare<string>();
   /** What the run that is on goes by, and whether a player's choice counts in it. */
-  private fixed: Record<string, string> = {}; private open = false;
+  private fixed = bare<string>(); private open = false;
 
   constructor(spec: Pick<GameSpec<any>, 'choices'>, kept: Kept) {
     this.spec = spec; this.kept = kept; const { values } = kept.read().value; if (!isFields(values)) return;
@@ -47,7 +47,7 @@ export class Choices {
 
   /** Before `build`: this is what the run goes by. */
   begin(run: { demo: boolean; round: unknown; challenge: unknown; choices: Readonly<Record<string, string>> }): void {
-    this.open = !run.demo && !run.round && run.challenge === null; this.fixed = Object.fromEntries(Object.entries(this.all).map(([id, c]) => [id, this.open ? this.chosen(id) : c[2]])); run.choices = this.now;
+    this.open = !run.demo && !run.round && run.challenge === null; this.fixed = bare(Object.fromEntries(Object.entries(this.all).map(([id, c]) => [id, this.open ? this.chosen(id) : c[2]]))); run.choices = this.now;
   }
   /** `g.choices`: the answers as they count now. Wrong names are told. */
   readonly now: Readonly<Record<string, string>> = new Proxy({} as Record<string, string>, {
@@ -62,11 +62,17 @@ export class Choices {
   /** What sets this run apart from the usual game, for the best score: whoever has made it easier has a record of his own there. What counts at once is only a help and says nothing. '' where all is as usual. */
   get mark(): string { return Object.entries(this.all).filter(([id, c]) => !c[3]?.live && (this.fixed[id] ?? c[2]) !== c[2]).map(([id]) => `${id}=${this.fixed[id]}`).join(' '); }
 
+  private get other(): [id: string, answer: string, usual: string][] { return Object.entries(this.all).flatMap(([id, c]) => (this.now[id] === c[2] ? [] : [[id, this.now[id]!, c[2]] as [string, string, string]])); }
+  /** What the run goes by that is not the usual, for whoever makes the game: 'suspects hard (real)'. */
+  get words(): string { return this.other.map(([id, now, usual]) => `${id} ${now} (${usual})`).join(', '); }
+  /** The same as --choose takes it: 'suspects=hard'. */
+  get flags(): string { return this.other.map(([id, now]) => `${id}=${now}`).join(','); }
+
   /** The rows of the page "This game". */
   get rows(): Row[] { return Object.entries(this.all).map(([id, [label, answers, usual, more]]) => ({ id, label, options: Object.entries(answers).map(([value, label]) => ({ value, label })), value: this.chosen(id), usual, live: !!more?.live, ...(more?.hint ? { hint: more.hint } : {}), later: this.open && !more?.live && this.chosen(id) !== this.fixed[id] })); }
   set(id: string, answer: string): void { if (!Object.hasOwn(this.all, id) || !Object.hasOwn(this.all[id]![1], answer)) this.from({ [id]: answer }); if (answer === this.all[id]![2]) delete this.values[id]; else this.values[id] = answer; this.keep(); }
   /** The usual answers, all of them. */
-  back(): void { this.values = {}; this.keep(); }
+  back(): void { this.values = bare(); this.keep(); }
   private keep(): void { this.kept.write({ values: this.values }); }
   /** From outside: `--choose suspects=hard`. */
   from(values: Readonly<Record<string, string>>): void {

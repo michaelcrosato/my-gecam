@@ -59,6 +59,7 @@
  "sound-voices.test.ts": 11,
  "sound.test.ts": 73,
  "standard-flashes.test.ts": 1,
+ "standard-own.test.ts": 8,
  "standard-screens.test.ts": 220,
  "standard-told.test.ts": 46,
  "standard.test.ts": 15,

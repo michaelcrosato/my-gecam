@@ -1,12 +1,12 @@
 import { VERSION_NAME } from '../core/dev.ts';
-import type { Session } from '../core/session.ts';
+import type { Past, Session } from '../core/session.ts';
 import { type Input, type MenuItem, sure } from '../input/index.ts';
 import type { Page } from './pages.ts';
 
 /** What the pages may do to the game that waits behind them. */
 export interface Hands {
   session: Session; input: Input<any>;
-  /** Another run, for the player: from a place's data, with this seed. */ go(from: unknown, seed?: number): void;
+  /** Another run, for the player: from a place's data, with this seed, and with what is known of how that place was reached. */ go(from: unknown, seed?: number, past?: Past): void;
   /** The menu closes and the game goes on. */ resume(): void;
   /** One picture further, and the pause shows that one. */ on(): void;
   /** The scenes of the title, and one of them now, played by the autopilot. */ readonly scenes: readonly string[]; scene(name: string): void;
@@ -16,21 +16,21 @@ export interface Hands {
   /** Values have moved: the rows are painted again, or, with `anew`, made again. */ repaint(anew?: boolean): void;
 }
 /** Six sliders and two rows below them: more do not fit on a page that is read from the sofa. */
-const ROWS = 6;
+const ROWS = 6; // and those two have ids that no slider can have: a game's own begin with a letter
 const SPEEDS = [0, 0.1, 0.25, 0.5, 1, 2, 4];
 
 /** What a tester hands over: words for whoever reads, and what whoever makes the game types to see the same. */
 export function report(s: Session): string {
-  const { run, dev, spec } = s, { made } = s.assets.source, from = run.from === null ? '' : `, from ${JSON.stringify(run.from)}`;
-  return `${spec.title}, ${made ? `build ${made.build}` : VERSION_NAME}, seed ${run.seed}, ${run.time.toFixed(0)} s into the run${from}: ${dev.words || 'nothing is changed'}\n./gecam play games/<name> --seed ${run.seed}${dev.flags ? ` --tune ${dev.flags}` : ''}`;
+  const { run, dev, choices, spec } = s, { made } = s.assets.source, from = run.from === null ? '' : `, from ${JSON.stringify(run.from)}`;
+  return `${spec.title}, ${made ? `build ${made.build}` : VERSION_NAME}, seed ${run.seed}, ${run.time.toFixed(0)} s into the run${from}: ${[choices.words, dev.words].filter(Boolean).join(', ') || 'nothing is changed'}\n./gecam play games/<name> --seed ${run.seed}${choices.flags ? ` --choose ${choices.flags}` : ''}${dev.flags ? ` --tune ${dev.flags}` : ''}`;
 }
 
 /** The dev mode, in the shape of a camcorder's service menu: pages of sliders and switches, for whoever tries the game out. */
 export function servicePages(h: Hands): Page[] {
   const { session: s, input } = h, { dev } = s, neat = (v: number, step: number): string => v.toFixed(Math.max(0, Math.min(3, (String(step).split('.')[1] ?? '').length))), knobs = dev.knobs, pages: Page[] = [];
   const last = (): MenuItem[] => [
-    sure(input, 'usual', "Back to the game's values", () => { dev.back(); h.repaint(true); }),
-    { id: 'copy', label: 'Copy the values', hint: 'What you have changed, with build and seed, for whoever makes the game.', onSelect() { const text = report(s); void (navigator.clipboard?.writeText(text) ?? Promise.reject()).then(() => { this.label = 'Copied'; h.repaint(); }, () => h.show('The values', text)); } },
+    sure(input, '.usual', "Back to the game's values", () => { dev.back(); h.repaint(true); }),
+    { id: '.copy', label: 'Copy the values', hint: 'What you have changed, with build and seed, for whoever makes the game.', onSelect() { const text = report(s); void (navigator.clipboard?.writeText(text) ?? Promise.reject()).then(() => { this.label = 'Copied'; h.repaint(); }, () => h.show('The values', text)); } },
   ];
   for (let i = 0; i < Math.max(1, knobs.length); i += ROWS) pages.push({ id: i ? `tune${i / ROWS + 1}` : 'tune', name: i ? 'More' : 'Tune', items: [...knobs.slice(i, i + ROWS).map((k): MenuItem => {
     const row: MenuItem = { kind: 'slider', id: k.id, label: k.label, value: k.value, min: k.min, max: k.max, step: k.step, changed: Math.abs(k.value - k.usual) > k.step * 0.01, ...(k.later && k.label.length < 19 ? { note: 'next try' } : {}), format: (v) => `${neat(v, k.step)}${k.unit ? ` ${k.unit}` : ''}`, hint: k.later ? `The game has ${neat(k.usual, k.step)}. Counts from the next try on.` : `The game has ${neat(k.usual, k.step)}.`, onChange: (v) => { dev.turn(k.id, v); row.changed = Math.abs(v - k.usual) > k.step * 0.01; } }; return row;
@@ -46,7 +46,7 @@ export function servicePages(h: Hands): Page[] {
   ] });
   const places = [...dev.places.keys()], { seed } = s.run; let to = places.at(-1) ?? '', take = h.scenes[0] ?? '';
   pages.push({ id: 'goto', name: 'Go to', items: [
-    ...(places.length ? [{ kind: 'choice', id: 'place', label: 'Place', value: to, options: places.map((p) => ({ value: p, label: p })), hint: 'Every checkpoint that was reached since the page was opened.', onChange: (v) => { to = v; } } as MenuItem, { id: 'there', label: 'Go there', onSelect: () => h.go(dev.places.get(to) ?? {}) } as MenuItem] : []),
+    ...(places.length ? [{ kind: 'choice', id: 'place', label: 'Place', value: to, options: places.map((p) => ({ value: p, label: p })), hint: 'Every checkpoint that was reached since the page was opened.', onChange: (v) => { to = v; } } as MenuItem, { id: 'there', label: 'Go there', onSelect: () => { const p = dev.places.get(to); h.go(p?.data ?? {}, p?.seed, { marked: true, choices: '' }); } } as MenuItem] : []),
     ...(h.scenes.length ? [{ kind: 'choice', id: 'scene', label: 'Scene', value: take, options: h.scenes.map((p) => ({ value: p, label: p })), hint: 'The scenes of the title: the autopilot plays them.', onChange: (v) => { take = v; } } as MenuItem, { id: 'show', label: 'Show it', onSelect: () => h.scene(take) } as MenuItem] : []),
     { id: 'start', label: 'From the start', onSelect: () => h.go(null, seed) }, { id: 'other', label: 'Another run', hint: `This one is number ${seed}.`, onSelect: () => h.go(null, seed + 1) },
     ...(s.run.over ? [] : ([['won', 'Win now'], ['lost', 'Lose now']] as const).map(([id, label]): MenuItem => ({ id, label, onSelect: () => { dev.byHand(); s.run.end({ won: id === 'won' }); h.resume(); } }))),

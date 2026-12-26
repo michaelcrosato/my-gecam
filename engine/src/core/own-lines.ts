@@ -101,6 +101,7 @@ export const OWN: Readonly<Record<string, readonly OwnLine[]>> = {
     ['engine.set.detail_hint', 'Light runs smoothly on weaker machines.', 'Explains the setting "Detail".'],
     ['engine.set.detail_phone', 'Full is meant for computers. It counts from the next time you open the game.', 'Explains the setting "Detail" on a phone.'],
     ['engine.set.fullscreen', 'Full screen', 'Setting, on or off.', 24],
+    ['engine.set.fullscreen_no', 'Your browser wants a key or a click for this: press Enter here.', 'Below the setting "Full screen", when it was switched on with a controller and the browser has refused. Enter is the key.'],
     ['engine.set.volume', 'Volume', 'Setting, a slider in per cent: everything one hears.', 24],
     ...each('engine.set.', 'Setting, a slider in per cent: how loud this is.', ['Music', 'Effects', 'Voices'], 24),
     ['engine.set.normal', 'Back to normal', 'Last row of each page of the settings: everything on it as it was at first.', 24],

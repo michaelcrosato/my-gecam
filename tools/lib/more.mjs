@@ -1,6 +1,6 @@
 // The less frequent commands: new, look, build, test.
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { spawn } from 'node:child_process';
-import { bundle, entryOf } from './bundle.mjs'; import { fileOf, kitsFor, loadIndex, mayHappen, mentioned, ROOT, search, withNeeds } from './library.mjs'; import { headOf, licences, offerOf } from './head.mjs'; import { made } from './identity.mjs'; import { packHtml } from './pack.mjs'; import { tryChallenges, tryScenes } from './trials.mjs';
+import { bundle, entryOf } from './bundle.mjs'; import { fileOf, kitsFor, loadIndex, mayHappen, mentioned, ROOT, search, withNeeds } from './library.mjs'; import { headOf, licences, offerOf } from './head.mjs'; import { identityOf, made } from './identity.mjs'; import { packHtml } from './pack.mjs'; import { tryChallenges, tryScenes } from './trials.mjs';
 const kb = (n) => (n > 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.round(n / 1e3)} kB`);
 
 async function make(c) {
@@ -36,6 +36,7 @@ async function opening(dir, stage, { seed, ...scene }) { const s = await stage(d
 const LENDS = 'man_grey_jacket', FILMS = 'camcorder', onFoot = (spec) => [spec.controls].flat().some((g) => ['walk', 'shooter', 'camera'].includes(g));
 /** Packs what the game uses and what it may still need: whole kits for places that differ from run to run, the noises of ground nobody walked on. `who`: --model, --effort, --harness. `old`: the page this one replaces, or several in which somebody may have put something. */
 async function buildGame(dir, { stage, seconds = 900, say = () => {}, who = {}, old = path.join(dir, 'game.html') }) {
+  identityOf(dir); // a folder that was copied for a new game: told before the long part, not after it
   const { prepareVoices } = await import('./voices.mjs'); await prepareVoices(dir, { stage, say });
   const items = loadIndex(dir), s = await stage(dir); let seen;
   try { seen = await survey(s, seconds); } finally { await s.close(); }

@@ -11,13 +11,15 @@ import { sheetOfStyles } from './css.ts';
 import { shapeOf } from '../camera/frame.ts';
 import { Over } from './over.ts';
 import { AIR, corner, type Rect, type Room, type Spot } from './room.ts';
-import { type Line, readIn, Told, type Writer } from './told.ts';
+import { type Line, PATIENCE, readIn, Told, type Writer } from './told.ts';
 import { type Insets, type Space, STANDARD } from './space.ts';
 
 export interface Box { x: number; y: number; w: number; h: number }
 const CLEAR: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
 /** How large a button is that pops up on a phone, in pixels: "Hold: Take the map". */
 const POP = { w: 190, h: 54 };
+/** Into so many pieces a text is cut at most, and none of them is read in less than so many seconds. */
+const PIECES = 4, MORSEL = 2;
 export type Shape = 'wide' | 'portrait' | 'landscape';
 /** One of several who share a screen. */
 export interface Whose { readonly n: number; readonly name: string; readonly color: string; readonly input: Input<any> }
@@ -131,7 +133,8 @@ export class Hud {
   /** What there is to say now, one thing at a time: the goal, then the tips as they came. A prompt belongs to the moment and stands beside that. */
   private get lines(): Line[] {
     if (this.alone || this.bare) return []; const out: Line[] = [...this.offered.values()].map((o) => ({ kind: 'offer', text: o.words, action: o.action, held: o.share, who: o.who })), tip = this.messages[0];
-    if (this.goalLeft > 0 && this.aims) out.push({ kind: 'goal', text: this.aims }); else if (tip) out.push({ kind: 'tip', title: tip.title, text: tip.text, who: tip.who });
+    const piece = this.cut > 1 ? { piece: [this.piece, this.cut] as const } : {};
+    if (this.goalLeft > 0 && this.aims) out.push({ kind: 'goal', text: this.aims, ...piece }); else if (tip) out.push({ kind: 'tip', title: tip.title, text: tip.text, who: tip.who, ...piece });
     if (!this.pointer.hidden && !this.offered.size) out.push({ kind: 'hint', text: 'Click to look around', button: { control: 'MouseLeft', style: padStyle(this.input) } });
     return out;
   }
@@ -396,16 +399,27 @@ export class Hud {
   /** The same where it is written into the picture, one thing at a time: only what is up grows older, and it makes room for the next as soon as it can have been read. */
   private pass(dt: number): void {
     const n = this.messages.length; this.messages = this.messages.filter((m) => m.card?.isConnected); if (this.messages.length !== n) this.dirty = true;
-    if (this.told.step(dt)) this.dirty = true; const goal = this.goalLeft > 0, m = goal ? undefined : this.messages[0], up = goal ? this.aims : m ?? null; if (up !== this.up) { this.up = up; this.seen = 0; }
-    if (up && !this.told.lacks) {
-      this.seen += dt; const next = this.messages.length > (goal ? 0 : 1) && this.seen > readIn(goal ? this.aims! : `${m!.title ?? ''} ${m!.text}`), left = goal ? (this.goalLeft -= dt) : (m!.left -= dt);
-      if (next || left <= 0) { if (goal) { this.goalLeft = 0; this.goalEl.className = 'goal'; } else this.messages.shift()!.close(); this.dirty = true; }
+    if (this.told.step(dt)) this.dirty = true; const goal = this.goalLeft > 0, m = goal ? undefined : this.messages[0], up = goal ? this.aims : m ?? null; if (up !== this.up) { this.up = up; this.seen = 0; this.given = false; this.entire(); }
+    if (up) {
+      const text = goal ? this.aims! : `${m!.title ?? ''} ${m!.text}`, waits = this.messages.length > (goal ? 0 : 1), over = (): void => { if (goal) { this.goalLeft = 0; this.goalEl.className = 'goal'; } else this.messages.shift()!.close(); this.entire(); this.dirty = true; };
+      if (this.told.lacks) {
+        // No place for so long: as a whole it is too much for what is free of this picture. It comes in two pieces then, or in more, and goes on where it was. What fits nowhere even so makes room for
+        // what comes after it; alone it goes on waiting, for whatever fills the picture may be gone in a while.
+        if ((this.lost += dt) > (this.cut > 1 ? 1 : PATIENCE + 1)) { this.lost = 0; if (this.cut < Math.min(PIECES, Math.floor(readIn(text) / MORSEL))) { this.piece = Math.floor((this.piece * (this.cut + 1)) / this.cut); this.cut++; this.seen = 0; this.dirty = true; } else { if (!this.given) this.homeless = text.trim(); this.given = true; if (waits) over(); else this.entire(); } }
+      } else {
+        this.lost = 0; this.seen += dt; const read = readIn(text) / this.cut + (this.cut > 1 ? 0.5 : 0), left = goal ? this.goalLeft : m!.left;
+        if (this.cut > 1) { if (this.seen > (waits ? read : Math.max(read, left / this.cut))) { this.seen = 0; this.dirty = true; if (++this.piece >= this.cut) over(); } }
+        else if ((waits && this.seen > read) || (goal ? (this.goalLeft -= dt) : (m!.left -= dt)) <= 0) over();
+      }
     }
     this.moment();
   }
-  /** What of goal and tips is up, and for how long already. */
-  private up: unknown = null;
-  private seen = 0;
+  /** What of goal and tips is up, and for how long already; into how many pieces it is cut because it had no place as a whole, which of them is on, and for how long there has been none. */
+  private up: unknown = null; private seen = 0;
+  private cut = 1; private piece = 0; private lost = 0; private given = false;
+  private entire(): void { if (this.cut > 1) this.dirty = true; this.cut = 1; this.piece = this.lost = 0; }
+  /** What finds no place in this picture, not even in pieces: whoever steps this one notes it down for the maker of the game, and takes it away. */
+  homeless = '';
   /** Where people are in the picture, a few times a second. Somebody has walked behind what is written, and stays there: it moves out of his way, if there is anywhere to go. */
   passes(him: readonly Rect[]): void { this.behind = this.told.covers(him) ? this.behind + 1 : Math.min(0, this.behind + 1); if (this.behind > 2) { this.behind = -6; this.told.move(); this.dirty = true; } }
   private behind = 0;

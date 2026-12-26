@@ -16,11 +16,13 @@ const NEAR = 70;
 
 /**
  * Every camera of that time has a red lamp in front: it is on while the tape runs. On a DualSense that is the light bar, by itself in every game: dim red while the camera records, blinking when the battery runs
- * out, like a heart when the player is badly hurt, red and blue near a siren. A game that sets a colour of its own has the light bar until the run is over; menus give it back.
+ * out, like a heart when the player is badly hurt, red and blue near a siren. A game that sets a colour of its own has the light bar until the run is over; menus give it back. Of several in one
+ * world, each at a screen of his own, it tells how whoever sits here is doing.
  */
 export class Tally {
-  private g: any; private due = 0; private told: Told = { low: false, hurt: false, siren: false, calm: false }; private was: readonly number[] = [];
-  constructor(g: Game) { this.g = g; g.input.extras.add('light bar'); }
+  private readonly run: any; private due = 0; private told: Told = { low: false, hurt: false, siren: false, calm: false }; private was: readonly number[] = [];
+  constructor(run: Game) { this.run = run; this.g.input.extras.add('light bar'); }
+  private get g(): any { return this.run.seats?.find((s: { where: string }) => s.where === 'here')?.g ?? this.run; }
   step(dt: number): void {
     const { g } = this, ds = g.input.dualsense; if (!ds.on) return;
     if ((this.due -= dt) <= 0) { this.due = 0.1; this.told = this.look(); }
