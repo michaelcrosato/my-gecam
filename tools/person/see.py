@@ -32,7 +32,9 @@ def read(weights, pictures, finer=0.5):
     with tempfile.TemporaryDirectory() as d:
         a, b = Path(d) / 'in.npz', Path(d) / 'out.npz'
         np.savez(a, finer=-1 if finer is None else finer, **{f'p{i}': p for i, p in enumerate(pictures)})
-        subprocess.run([sys.executable, __file__, str(weights), str(a), str(b)], check=True, stderr=subprocess.DEVNULL)
+        r = subprocess.run([sys.executable, __file__, str(weights), str(a), str(b)], stderr=subprocess.PIPE, text=True)
+        if r.returncode:  # -9: the system took it away because the memory was full
+            raise SystemExit(f'gecam person: the network could not look at the photographs ({"not enough memory: it needs 3 GB" if r.returncode in (-9, 137) else f"exit {r.returncode}"}).\n{r.stderr.strip()[-800:]}\n  Fix: free some memory and run the same command again; it goes on from here')
         with np.load(b) as z:
             return [(z[f'n{i}'], z[f'm{i}']) for i in range(len(pictures))]
 
