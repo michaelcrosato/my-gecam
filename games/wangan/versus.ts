@@ -34,10 +34,9 @@ export function build(g: Game): Night {
     once(o, id, text) { if (!o.told.has(id)) { o.told.add(id); g.as(o.p, () => g.ui.tell(text, { seconds: 5 })); } },
   };
   const me = (): One => s.one[g.player.n - 1]!, rolls = (): boolean => s.phase === 'ready' || s.phase === 'duel';
-  // Upright, a picture of one's own shows more from the bonnet. The mirror is missing there: then whoever is close behind is in a second picture.
+  // Upright, a picture of one's own shows more from the bonnet. The mirror is missing there: then whoever is close behind is in a second picture, see show().
   const tall = g.play.where === 'shared-world' && upright(g), views = tall ? ['bonnet', 'driver', 'shoulder'] : ['driver', 'shoulder', 'bonnet'];
-  const glass = tall ? s.one.map((o) => { const second = o.p.cam.inset({ corner: 'tr', size: 0.3 }); second.mount(o.car, 'behind'); second.zoom(1.5, { snap: true }); second.mirrored = true; second.on = false; return second; }) : null;
-  own.set(s, { glass, ahead: s.one.map(() => new Map()) });
+  own.set(s, { tall, glass: null, on: null, ahead: s.one.map(() => new Map()) });
   for (const o of s.one) { o.p.drive(o.car); o.p.cam.views(o.car, views); o.p.cam.stamp('camcorder'); }
   g.sound.ambience('highway', { gain: 0.3 }); g.sky.glow = 0.15; g.sky.moonlight = 5;
   g.vehicles.traffic(road.opposite, { perKm: 6, kmh: 95, ids: ['sedan_jp', 'taxi_jp', 'truck_jp', 'compact_eu'] });
@@ -115,13 +114,17 @@ export function update(g: Game, s: Night, dt: number): void {
   }));
 }
 
-/** The mirror of each upright picture, and where everybody around was a moment ago: this machine's own, nothing of it is told to the other. */
-const own = new WeakMap<Night, { glass: ReturnType<Game['cam']['inset']>[] | null; ahead: Map<unknown, number>[] }>();
+/** The mirror of an upright picture and the car it hangs on, and where everybody around was a moment ago: this machine's own, nothing of it is told to the other. */
+const own = new WeakMap<Night, { tall: boolean; glass: ReturnType<Game['cam']['inset']> | null; on: Vehicle | null; ahead: Map<unknown, number>[] }>();
 
 /** What each sees and feels of it, on his own machine: the light of the hour, the breath of a car he goes past, and upright whoever is close behind him. */
 export function show(g: Game, s: Night): void {
-  const mine = own.get(s); if (!mine) return; const { glass, ahead } = mine, i = g.player.n - 1, { car } = s.one[i]!; g.cam.exposure = s.stretch === 2 ? 0.5 : -0.3;
-  if (glass) { const gap = s.gap(i), p = s.patrol.siren ? s.between(car, s.patrol) : -1; glass[i]!.on = (s.phase === 'duel' && gap > 2 && gap < 110) || (p > 0 && p < 70); }
+  const mine = own.get(s); if (!mine) return; const { ahead } = mine, i = g.player.n - 1, { car } = s.one[i]!; g.cam.exposure = s.stretch === 2 ? 0.5 : -0.3;
+  if (mine.tall && g.player.here) {      // of the other one there is only a stand-in on this machine, without a picture
+    const second = (mine.glass ??= g.cam.inset({ corner: 'tr', size: 0.3 })), gap = s.gap(i), p = s.patrol.siren ? s.between(car, s.patrol) : -1, on = (s.phase === 'duel' && gap > 2 && gap < 110) || (p > 0 && p < 70);
+    if (mine.on !== car) { mine.on = car; second.mirrored = true; second.cut(() => { second.mount(car, 'behind'); second.zoom(1.5, { snap: true }); }); }      // also when he has got another car after a crash
+    if (second.on !== on) second.on = on;
+  }
   const h = (car.heading * Math.PI) / 180, fx = Math.sin(h), fz = -Math.cos(h), was = ahead[i]!;
   for (const t of (g.vehicles as unknown as { near(at: unknown, within: number): Vehicle[] }).near(car, 16)) {
     if (t === car) continue; const dx = t.position.x - car.position.x, dz = t.position.z - car.position.z, at = dx * fx + dz * fz, side = dz * fx - dx * fz, before = was.get(t); was.set(t, at);
