@@ -37,6 +37,7 @@
  "people-scenes.test.ts": 4,
  "people-stalk.test.ts": 35,
  "people.test.ts": 56,
+ "person-maker.test.ts": 12,
  "rays.test.ts": 1,
  "roads-ground.test.ts": 39,
  "roads-places.test.ts": 65,
