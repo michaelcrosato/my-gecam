@@ -199,6 +199,11 @@ export default game({
           plane.lineUp(strip); plane.engine.on = false; plane.flaps = 0; plane.fill = i === 3 ? 4 : 3; if (i === 1) g.sky.time = '17:10';
           const a = plane.heading * Math.PI / 180, p = plane.position;
           who = g.people.add(f.id, { at: [p.x - Math.cos(a) * 5 + Math.sin(a) * 2.5, p.z - Math.sin(a) * 5 - Math.cos(a) * 2.5], name: f.name, voice: f.voice });
+          // They have come over from the trees; beside the strip their prints lie in the snow.
+          if (i !== 1) for (let d = strip.width / 2 + 2, n = 0; d < 46; d += 0.64, n++) {
+            const f = 2.5 + d * 0.2 + Math.sin(d * 0.4) * 0.5 + (n % 2 ? 0.12 : -0.12), q = g.world.ground(p.x - Math.cos(a) * d + Math.sin(a) * f, p.z - Math.sin(a) * d - Math.cos(a) * f);
+            if (q.surface !== 'water') g.fx.mark('footprint', g.world.point([q.x, q.y + 0.035, q.z]), q.normal, { size: 0.36, turn: plane.heading + 101 + (n % 2 ? 6 : -6) });
+          }
           if (i === 0) who.hold('bread'); if (i === 1) who.hold('spanner');
           if (i === 3) { who.hold('lantern_kerosene'); glow = g.light.lamp({ kind: 'bulb', lm: 420, kelvin: 2100, bare: true, at: [p.x, p.y, p.z] }); }
         });

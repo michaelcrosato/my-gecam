@@ -62,6 +62,7 @@ export class Player implements PlayerPart {
   private o = { speed: 1.75, run: 4.6, jump: true, stamina: 14, health: 100, mercy: 0, heals: 0, hits: 0 };
   private feet = { position: this.position, velocity: this.velocity, radius: 0.27, height: 1.78 };
   private usables: Usable[] = [];
+  private left = false;
   private stride = 0;
   private lens = 1;
   private manual = false;
@@ -331,7 +332,7 @@ export class Player implements PlayerPart {
     if (r.fell > 3.2) { this.g.cam.shake(Math.min(3, r.fell / 4)); this.g.sound.contact('hit', r.surface, this.position, Math.min(1, r.fell / 9)); if (r.fell > 8) this.hurt((r.fell - 8) * 14); }
     if (this.position.y < -200) fail('player', 'fell out of the world', 'there is no ground under the player: add some with g.place or g.world.add before g.player.walk, or start at another place.');
     const v = this.speed;
-    if (this.grounded && v > 0.4) { this.stride += v * dt; const len = 0.62 + 0.19 * v; if (this.stride > len) { this.stride -= len; this.g.sound.contact('step', this.surface, this.position, (this.crouching ? 0.25 : 0.4) + v * 0.11); } }
+    if (this.grounded && v > 0.4) { this.stride += v * dt; const len = 0.62 + 0.19 * v; if (this.stride > len) { this.stride -= len; this.g.sound.contact('step', this.surface, this.position, (this.crouching ? 0.25 : 0.4) + v * 0.11); const e = (this.left = !this.left) ? -0.1 : 0.1; (this.g.fx as any).tread?.(this.surface, { x: this.position.x + c * e, y: this.position.y, z: this.position.z + s * e }, this.heading); } }
     // A worn body bends at the waist and puts its weight on the outer leg.
     const b = (this.person as any)?.body, side = this.out * 0.2; if (b?.lean) b.lean[1] = -0.5 * this.out;
     if (this.person) (this.person as unknown as Puppet).drive?.({ position: from.set(this.position.x + c * side, this.position.y, this.position.z + s * side), heading: this.heading, pitch: this.pitch, velocity: this.velocity, crouch: this.crouching ? 1 : 0, grounded: this.grounded, aiming: this.aiming }, dt);
