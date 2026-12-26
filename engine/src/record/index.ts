@@ -39,10 +39,10 @@ export class ClipSaver {
     if (k > NEAR || k < 1 / NEAR) void this.turn(shape); else this.r.frame(s.engine.picture(), undefined, shape.aspect);
     if (this.old && this.r.seconds > WORTH) { this.old.close(); this.old = null; }
   }
-  /** The window has another shape, and a video cannot change its own: another one begins, and the one of before can be saved until this is long enough. */
+  /** The window has another shape, and a video cannot change its own: another one begins, and the one of before can be saved until this is long enough. Of two from before, turned twice in a row, the longer one. */
   private async turn(shape: Shape): Promise<void> {
     this.turning = true; const was = this.r, r = await this.make(shape); this.aspect = shape.aspect; // where it cannot be made the old one goes on, trimmed
-    if (r) { void was.end(); if (!this.old || was.seconds > WORTH) { this.old?.close(); this.old = was; } else was.close(); this.r = r; } this.turning = false;
+    if (r) { void was.end(); if (!this.old || was.seconds > Math.min(WORTH, this.old.seconds)) { this.old?.close(); this.old = was; } else was.close(); this.r = r; } this.turning = false;
   }
   private get best(): Recorder { return this.old && this.old.seconds > this.r.seconds ? this.old : this.r; }
   get seconds(): number { return this.best.seconds; }

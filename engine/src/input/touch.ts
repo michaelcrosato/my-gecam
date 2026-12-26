@@ -28,6 +28,8 @@ export interface TouchOptions {
   /** Offers become buttons under the thumb. */
   prompts?: Prompts;
   aspect?: number;
+  /** How many players stand in 52in1's scores over the top right corner right now: the small buttons keep out of it. Asked whenever the controls are laid out. */
+  scores?: () => number;
   /** Go fullscreen at the first tap. Default true. */
   fullscreen?: boolean;
   onLayout?(l: TouchLayout): void;
@@ -100,7 +102,7 @@ export class Touch {
   private check(): void {
     const o = this.o; const need = (n: string | undefined, types: ('button' | 'vector' | 'axis' | 'look')[], what: string): void => { if (n !== undefined) this.input.need(n, types, `touch ${what}`); };
     for (const k of ['root', 'picture'] as const) if (!(o?.[k] instanceof HTMLElement)) throw new InputError(`createTouch() has no ${k} element.`, `Pass { root: document.body, picture: renderer.domElement, ... }.`);
-    const known = ['root', 'picture', 'stick', 'run', 'look', 'buttons', 'corner', 'gestures', 'prompts', 'aspect', 'fullscreen', 'onLayout'];
+    const known = ['root', 'picture', 'stick', 'run', 'look', 'buttons', 'corner', 'gestures', 'prompts', 'aspect', 'scores', 'fullscreen', 'onLayout'];
     for (const k of Object.keys(o)) if (!known.includes(k)) throw new InputError(`createTouch() has no option "${k}".`, nearest(k, known) ? `Write "${nearest(k, known)}".` : `Options: ${list(known)}.`);
     const meta = document.querySelector<HTMLMetaElement>('meta[name=viewport]')?.content ?? '';
     if (!/width=device-width/.test(meta) || !/viewport-fit=cover/.test(meta)) throw new InputError(`The page's viewport tag is ${meta ? `"${meta}"` : 'missing'}, so phones shrink the page or leave bars beside the notch.`, `Put this in <head>: <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">.`);
@@ -125,7 +127,7 @@ export class Touch {
   private place(): void {
     const { root, picture } = this.o; const w = root.clientWidth || innerWidth; const h = root.clientHeight || innerHeight;
     if (this.input.device !== 'touch') { for (const p of ['left', 'top', 'width', 'height', 'position']) picture.style.removeProperty(p); for (const k of ['x', 'w', 'b']) root.style.removeProperty(`--notes-${k}`); return; }
-    const l = touchLayout(w, h, this.safeArea(), this.buttons.length, this.o.aspect); this.layout = l;
+    const l = touchLayout(w, h, this.safeArea(), this.buttons.length, this.o.aspect, this.o.scores?.()); this.layout = l;
     this.el.dataset['kind'] = l.kind;
     put(picture, l.picture.x, l.picture.y, l.picture.w, l.picture.h); picture.style.position = 'absolute';
     const body = this.el.querySelector<HTMLElement>('.touch-body')!; body.style.top = l.kind === 'portrait' ? `${l.picture.y + l.picture.h}px` : '0';
