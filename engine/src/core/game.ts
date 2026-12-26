@@ -15,7 +15,7 @@ import { plain, words } from './words.ts';
 /** Checks a game's description and hands it back. The default export of every game.ts. */
 export function game<S>(spec: GameSpec<S>): GameSpec<S> {
   const s = options('game', spec as any, {
-    title: 'string', subtitle: 'string?', seed: ['number|each run', 1], camera: ['string|object', 'vhs'], date: ['string', '1994-06-18 16:20'], where: ['array', [39, -77]], weather: ['clear|hazy|broken|overcast|rain|storm|snow|fog', 'clear'],
+    title: 'string', subtitle: 'string?', seed: ['number|each run', 1], camera: ['string|object', 'vhs'], faces: ['blocks|soft|dot|bar|shown', 'blocks'], date: ['string', '1994-06-18 16:20'], where: ['array', [39, -77]], weather: ['clear|hazy|broken|overcast|rain|storm|snow|fog', 'clear'],
     controls: 'any?', actions: 'object?', assets: 'array?', style: 'tape|evidence|race|film|station|network?', station: 'string?', help: 'array?', credits: 'array?', build: 'function', update: 'function?', autopilot: 'function', hub: 'object?', challenges: 'any?', clips: 'any?',
   }) as GameSpec<S>;
   const wrong = wrongSets(s.controls); if (wrong) fail('game', wrong, SETS_HELP); if (Array.isArray(s.controls) && s.controls.length === 1) s.controls = s.controls[0];
@@ -49,6 +49,8 @@ export class GameRun implements Game {
   over: Results | null = null;
   /** Everything the test report wants to know: [seconds, words]. */
   readonly journal: [number, string][] = [];
+  /** What whoever makes the game should know about what he draws, each once. It depends on the shape of the window, so it is no part of the run and stands in no journal. */
+  readonly notes = new Set<string>();
   /** Lines from the middle of the journal there was no room for. */
   dropped = 0;
   /** The round of 52in1 and the challenge this run belongs to; the session sets them before `build`. */

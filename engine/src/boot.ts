@@ -9,15 +9,15 @@ declare const gcPack: undefined | { names: string[]; bytes(n: string, keep?: boo
 
 /** The page behind every game: finds its assets, opens the session, and hands the tools a way in. */
 export async function boot(spec: GameSpec<any>): Promise<void> {
-  const tools = (globalThis as any).__gecamTools as undefined | { library: string; preload: string[]; quality?: 'high' | 'low'; args?: Record<string, string> };
+  const tools = (globalThis as any).__gecamTools as undefined | { library: string; preload: string[]; quality?: 'high' | 'low'; args?: Record<string, string>; /** As a player's window shows it: the picture runs on to its very edge. */ whole?: boolean };
   const stage = document.createElement('div'), canvas = document.createElement('canvas');
-  stage.id = 'stage'; canvas.id = 'picture'; canvas.width = 960; canvas.height = 720;
+  stage.id = 'stage'; canvas.id = 'picture'; canvas.width = innerWidth; canvas.height = innerHeight;
   stage.append(canvas); document.body.append(stage);
   if (!document.title) document.title = spec.title;
   // Opened by 52in1 for a round: the page's head has asked for its welcome already, whatever is still loading (tools/lib/head.mjs).
   const hub = (globalThis as any).AIHub as HubClient | undefined, round = !tools && hub?.active ? ((globalThis as any).gcRound as Promise<RoundInfo | null> | undefined) : undefined;
   try {
-    const session = await Session.open(spec, await source(tools), canvas, { quality: tools?.quality ?? (round && smallFrame(innerWidth, innerHeight, devicePixelRatio) ? 'low' : undefined) });
+    const session = await Session.open(spec, await source(tools), canvas, { quality: tools?.quality ?? (round && smallFrame(innerWidth, innerHeight, devicePixelRatio) ? 'low' : undefined), window: tools && { aspect: innerWidth / innerHeight, open: !!tools.whole, high: innerHeight * devicePixelRatio } });
     if (tools) { hook(session); return; }
     (globalThis as any).__gecamSession = session; // for tests and the curious
     void session.engine.device.lost.then((why) => { if (why.reason === 'destroyed') return; if (!session.round) { location.reload(); return; } session.stop(); const e = new Error('The graphics card is gone.'); session.round.broke(e); session.screens?.broken?.(e); }); // sleep, a driver update, a phone that needed the memory: begin again instead of playing on in the dark
@@ -89,7 +89,7 @@ function hook(s: Session): void {
       }
       return this.status();
     },
-    status: () => ({ where: s.run.over ? [] : s.report(), seed: s.run.seed, time: +s.run.time.toFixed(2), over: s.run.over, phase: s.phase, journal: s.run.journal, used: [...s.assets.used], open: [...s.assets.open], points: s.run.points, /** Seconds since the autopilot's man last got a metre further. */ stands: s.stands, moon: (s.run as any).sky?.moonlight, dropped: s.run.dropped, parts: s.run.parts, timings: s.engine.gpu.timings, /** Milliseconds of processor for each sixtieth of a second: the step, and its share of a picture. */ cpu: spent.step + (spent.draw * s.engine.view.model.rate) / 60, rays: s.engine.rays.stats, ...about(), trial: s.trial && { id: s.trial.id, score: s.trial.score, target: s.trial.target, label: s.trial.label, over: s.trial.over } }),
+    status: () => ({ where: s.run.over ? [] : s.report(), seed: s.run.seed, time: +s.run.time.toFixed(2), over: s.run.over, phase: s.phase, journal: s.run.journal, notes: [...s.run.notes], used: [...s.assets.used], open: [...s.assets.open], points: s.run.points, /** Seconds since the autopilot's man last got a metre further. */ stands: s.stands, moon: (s.run as any).sky?.moonlight, dropped: s.run.dropped, parts: s.run.parts, timings: s.engine.gpu.timings, /** Milliseconds of processor for each sixtieth of a second: the step, and its share of a picture. */ cpu: spent.step + (spent.draw * s.engine.view.model.rate) / 60, rays: s.engine.rays.stats, ...about(), trial: s.trial && { id: s.trial.id, score: s.trial.score, target: s.trial.target, label: s.trial.label, over: s.trial.over } }),
     /** The game's own description, as far as it is words and numbers: for the head of its page. */
     spec: () => JSON.parse(JSON.stringify(s.spec)),
     /** A challenge from its beginning to its end, without pictures: by the autopilot, or by somebody who does nothing (null) or holds one thing down all the time, [action, how far]. */
@@ -98,6 +98,6 @@ function hook(s: Session): void {
       for (let n = 1; !t.over && !s.run.over && n < 60 * 700; n++) { if (lazy) { const [a, v] = lazy; if (Array.isArray(v)) bot.vector(a, v[0], v[1]); else bot.set(a, v); } s.step(); if (s.engine.due) (s.engine as any).pictureDebt -= 1; if (n % 600 === 0) await new Promise((r) => setTimeout(r)); }
       return { ...(t.over ?? t.end(false)), seconds: s.run.time, of: t.seconds };
     },
-    photo: (w = 960, h = 720) => png(w, h),
+    photo: (w?: number, h?: number) => { const [W, H] = s.engine.size; return png(w ?? W, h ?? H); },
   };
 }

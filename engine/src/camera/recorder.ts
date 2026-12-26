@@ -1,4 +1,7 @@
 import { type ComputePass, Gpu, type Uniforms } from '../gpu/gpu.ts';
+import type { PerspectiveCamera } from 'three/webgpu';
+import { Faces, type Head, type Hides } from './faces.ts';
+import { bendOf, type Shape, slopes, TV } from './frame.ts';
 import type { CameraModel } from './models.ts';
 import * as S from './shaders.ts';
 
@@ -13,6 +16,8 @@ export interface Take {
   /** Hot air over the ground, 0..1, and how far the camera looks up, in radians. */
   heat?: number;
   pitch?: number;
+  /** Whose faces are not to be shown, and how: the heads, the camera that sees them, the G-buffer's ids and the material table that says which of them are faces. */
+  faces?: { heads: readonly Head[]; as: Hides; camera: PerspectiveCamera; ids: GPUTexture; mats: GPUBuffer };
 }
 
 /** The camera's settings for one picture, decided by its own electronics. */
@@ -28,15 +33,13 @@ export interface Settings {
   focal: number;
   /** Focus distance in metres. */
   focus: number;
-  /** Horizontal field of view in radians. */
+  /** Field of view in radians across a 4:3 picture; what another shape shows of it: `slopes` in frame.ts. */
   fov: number;
   shutter: number;
   /** Extra tape damage 0..1. */
   damage: number;
 }
 
-export const WIDTH = 720;
-export const HEIGHT = 480;
 const MHZ = 13.5;
 
 const biquad = (f: number, q: number) => {
@@ -44,19 +47,40 @@ const biquad = (f: number, q: number) => {
   return { b0: (1 - c) / 2 / n, b1: (1 - c) / n, a1: (-2 * c) / n, a2: (1 - a) / n };
 };
 const onePole = (f: number) => 1 - Math.exp((-2 * Math.PI * f) / MHZ);
+/** Lens scatter as a sum of wider and wider blurs: the wide tail is what veils night scenes around lamps. The share of what is left that each keeps for itself. */
+const SCATTER = [0.42, 0.36, 0.34, 0.36, 0.42, 0.55, 1];
+/** The same for pixels that are finer (+) or coarser (-) by so many halvings: light strays as far on the lens as ever, whatever it is drawn with. */
+function scattered(by: number): number[] {
+  const each: number[] = [], k = Math.min(1, Math.abs(by)), last = SCATTER.length - 1; let left = 1; for (const own of SCATTER) { each.push(left * own); left *= 1 - own; }
+  const moved = each.map(() => 0); each.forEach((w, i) => { moved[i] += w * (1 - k); moved[Math.min(last, Math.max(0, i + Math.sign(by)))] += w * k; });
+  left = 1; return moved.map((w, i) => { const own = i === last || left <= w ? 1 : w / left; left -= w; return own; });
+}
+/** Lines and samples of the shape everything here was measured in, and how near to its edges a second picture stands. */
+const LINES = TV.lines, SAMPLES = TV.samples;
+type Pair = readonly [number, number];
+export interface Place { top: Pair; foot: Pair; y: Pair }
+const EDGES: Place = { top: [0.045, 1 - 0.045], foot: [0.045, 1 - 0.045], y: [0.045, 1 - 0.045] };
 
 export class Recorder {
-  /** The finished picture, 720x480 RGB. */
-  readonly picture: GPUTexture;
-  /** Text and captions burned in by the camera or the studio (premultiplied RGBA, 720x480). */
-  readonly titles: GPUTexture;
+  /** The finished picture, RGB. As many samples and lines as its shape has; another texture after `resize`. */
+  picture!: GPUTexture;
+  /** Text and captions burned in by the camera or the studio (premultiplied RGBA), sample by sample. */
+  titles!: GPUTexture;
+  /** What shape it records. */
+  shape: Shape = TV;
+  /**
+   * A tape's line does not reach the edges of its picture, and a film has the rounded rim of its gate. Whoever watches it in a window has a television in front of him, which hides
+   * both: then the picture runs on to the very edge.
+   */
+  open = false;
   private t: Record<string, GPUTexture> = {};
   private glare: GPUTexture[] = [];
   private glareUp: GPUTexture[] = [];
   private glareU: Uniforms<{ own: number; below: number }>[] = [];
   private p: Record<string, ComputePass> = {};
+  private faces: Faces;
   private samp: GPUSampler;
-  private columns: GPUBuffer;
+  private columns!: GPUBuffer;
   private meterBuf: GPUBuffer;
   private meterFree: GPUBuffer[];
   private present: GPURenderPipeline;
@@ -64,7 +88,7 @@ export class Recorder {
   private presentBind?: { key: GPUTexture; g: GPUBindGroup };
   private u;
   private flip = 0;
-  /** Latest light-meter reading: 32x24 cells of 8 numbers (see METER), or undefined before the first one arrives. */
+  /** Latest light-meter reading: 32x24 cells of 8 numbers (see METER) over the 4:3 middle of the picture, or undefined before the first one arrives. */
   meter?: Float32Array;
   /** The exposure that reading was taken with. */
   meterExposure = 0;
@@ -72,116 +96,133 @@ export class Recorder {
   meterIndex = -1;
   private lastExposure = 0;
   private gpu: Gpu;
+  private anew: (fn: () => void) => void;
   private model: CameraModel;
+  /** Pixels of the light passes, and how many a television would get: what is measured in pixels is measured there. */
+  private size: readonly [number, number] = [0, 0];
+  private tv: readonly [number, number];
 
-  constructor(gpu: Gpu, model: CameraModel, rw: number, rh: number, canvasFormat: GPUTextureFormat) {
-    this.gpu = gpu;
-    this.model = model;
+  constructor(gpu: Gpu, model: CameraModel, tv: readonly [number, number], canvasFormat: GPUTextureFormat) {
+    this.gpu = gpu; this.anew = gpu.renewable();
+    this.model = model; this.tv = tv;
     const d = gpu.device;
     const u = (this.u = {
-      dof: gpu.uniforms('dof', { size: [rw, rh], focus: 5, k: 0, maxR: 22, count: rw > 600 ? 240 : 90, frame: 0, aspect: 1 }),
-      blur: gpu.uniforms('blur', { size: [rw, rh], shutter: 1, frame: 0, taps: rw > 600 ? 128 : 32, pad: 0 }),
+      dof: gpu.uniforms('dof', { size: [...tv], focus: 5, k: 0, maxR: 22, count: 240, frame: 0, aspect: 1 }),
+      blur: gpu.uniforms('blur', { size: [...tv], shutter: 1, frame: 0, taps: 128, pad: 0 }),
+      meter: gpu.uniforms('meter window', { at: [0, 0], cell: [22, 20] }),
       lens: gpu.uniforms('lens', { aspect: 4 / 3, overscan: 1, k1: 0, k2: 0, keep: 0, fringe: 0, scatter: 0, ghost: 0, tan2: 0, vignette: 0, exposure: 1, heat: 0, filterTint: [1, 1, 1], cells: 10, tan: 1, pitch: 0, time: 0 }),
       elec: gpu.uniforms('elec', { balance: [1, 1, 1], frame: 0, chips: 1, shot: 0, read: 0, well: 3, pattern: 0, colorNoise: 1, smear: 0, dark: 0, lag: 0, comet: 0, knee: 0.8, kneeSlope: 0.2, whiteClip: 1.05, pedestal: 0, gamma: 0.45, toe: 4.5, toeEnd: 0.018, saturation: 1, night: 0 }),
-      field: gpu.uniforms('field', { inset: [0, 0, 0, 0], border: 1, parity: 0, detailH: 0, detailV: 0, detailClip: 0.12, coring: 0.012, detailWidth: 2, whiteClip: 1.06 }),
-      tape: gpu.uniforms('tape', { lp: [0, 0], lpA: [0, 0], frame: 0, emph: 3, emphA: 0.056, playA: 0.7, peak: 0.5, noise: 0, darkClip: -0.6, brightClip: 1.9, streak: 0, chromaA: 0.2, chromaNoise: 0, chromaNoiseA: 0.06, phase: 0, jitter: 0, wobble: 0, wander: 0, bend: 0, switchLines: 0, switchShift: 0, dropouts: 0, dropLevel: 1, blankL: 0, blankR: 0, lagY: 0, lagC: 0, hiss: 0.75 }),
+      field: gpu.uniforms('field', { inset: [0, 0, 0, 0], shape: 1.3333, border: 1, parity: 0, detailH: 0, detailV: 0, detailClip: 0.12, coring: 0.012, detailWidth: 2, whiteClip: 1.06 }),
+      tape: gpu.uniforms('tape', { lp: [0, 0], lpA: [0, 0], frame: 0, emph: 3, emphA: 0.056, playA: 0.7, peak: 0.5, noise: 0, darkClip: -0.6, brightClip: 1.9, streak: 0, chromaA: 0.2, chromaNoise: 0, chromaNoiseA: 0.06, phase: 0, jitter: 0, wobble: 0, wander: 0, bend: 0, switchLines: 0, switchShift: 0, dropouts: 0, dropLevel: 1, blankL: 0, blankR: 0, lagY: 0, lagC: 0, hiss: 0.75, perField: 262.5 }),
       play: gpu.uniforms('play', { parity: 0, comb: 0.5, comb2: 0.05, weave: 1, contrast: 1, bright: 0, color: 1, lines: 0.25 }),
-      film: gpu.uniforms('film', { balance: [1, 1, 1], frame: 0, time: 0, contrast: 1, base: 0.05, white: 0.9, mono: 1, grain: 0.1, grainSize: 2, halation: 0, weave: 0, flicker: 0, dust: 0, scratch: 0, gate: 5, saturation: 1 }),
+      film: gpu.uniforms('film', { balance: [1, 1, 1], frame: 0, time: 0, contrast: 1, base: 0.05, white: 0.9, mono: 1, grain: 0.1, grainSize: 2, halation: 0, weave: 0, flicker: 0, dust: 0, scratch: 0, gate: 5, saturation: 1, area: 1 }),
       copy: gpu.uniforms('copy', { quant: 0.03, slope: 0.15, dead: 0.17, panic: 0.03, keep: 1, overscan: 1 }),
     });
-    const T = (n: string, w: number, h: number, f: GPUTextureFormat = 'rgba16float') => (this.t[n] = gpu.texture(n, w, h, f));
-    T('focused', rw, rh); T('shuttered', rw, rh);
-    T('tilesA', Math.ceil(rw / 20), Math.ceil(rh / 20)); T('tilesB', Math.ceil(rw / 20), Math.ceil(rh / 20));
-    T('photo', WIDTH, HEIGHT); T('video', WIDTH, HEIGHT); T('lag0', WIDTH, HEIGHT); T('lag1', WIDTH, HEIGHT);
-    T('field', WIDTH, HEIGHT / 2); T('play0', WIDTH, HEIGHT / 2); T('play1', WIDTH, HEIGHT / 2);
-    T('master', WIDTH, HEIGHT); T('coded', WIDTH, HEIGHT); T('ref0', WIDTH, HEIGHT); T('ref1', WIDTH, HEIGHT);
-    this.picture = T('picture', WIDTH, HEIGHT);
-    this.titles = d.createTexture({ label: 'titles', size: [WIDTH, HEIGHT], format: 'rgba8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT });
-    let w = rw, h = rh;
-    for (let i = 0; i < 7; i++) {
-      w = Math.max(4, w >> 1); h = Math.max(3, h >> 1);
-      this.glare.push(gpu.texture('glare' + i, w, h, 'rgba16float'));
-      this.glareUp.push(gpu.texture('glareUp' + i, w, h, 'rgba16float'));
-      this.glareU.push(gpu.uniforms('glareU' + i, { own: 0.5, below: 0.5 }));
-    }
     this.samp = d.createSampler({ magFilter: 'linear', minFilter: 'linear', addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge' });
-    this.columns = gpu.buffer('columns', WIDTH * 16);
     this.meterBuf = gpu.buffer('meter', 32 * 24 * 32);
-    this.meterFree = [0, 1, 2].map(() => d.createBuffer({ size: 32 * 24 * 32, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ }));
+    this.meterFree = [0, 1, 2].map(() => gpu.buffer('meter back', 32 * 24 * 32, GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ));
+    this.glareU = SCATTER.map((own, i) => { const g = gpu.uniforms('glareU' + i, { own, below: 1 - own }); g.upload(); return g; });
     this.p = {
       dof: gpu.pass('dof', S.DOF(u.dof.wgsl('DofU'))), tiles: gpu.pass('tiles', S.TILES), tilesNear: gpu.pass('tilesNear', S.TILES_NEAR),
       blur: gpu.pass('blur', S.BLUR(u.blur.wgsl('BlurU'))), down: gpu.pass('glareDown', S.GLARE_DOWN), up: gpu.pass('glareUp', S.GLARE_UP),
-      expose: gpu.pass('expose', S.EXPOSE(u.lens.wgsl('LensU'))), columns: gpu.pass('columns', S.COLUMNS), meter: gpu.pass('meter', S.METER),
+      expose: gpu.pass('expose', S.EXPOSE(u.lens.wgsl('LensU'))), columns: gpu.pass('columns', S.COLUMNS), meter: gpu.pass('meter', S.METER(u.meter.wgsl('MeterU'))),
       elec: gpu.pass('electronics', S.ELECTRONICS(u.elec.wgsl('ElecU'))), field: gpu.pass('field', S.FIELD(u.field.wgsl('FieldU'))),
       tape: gpu.pass('tape', S.TAPE(u.tape.wgsl('TapeU'))), play: gpu.pass('playback', S.PLAYBACK(u.play.wgsl('PlayU'))), film: gpu.pass('film', S.FILM(u.film.wgsl('FilmU'))),
       copy: gpu.pass('copy', S.COPY(u.copy.wgsl('CopyU'))), deblock: gpu.pass('deblock', S.DEBLOCK(u.copy.wgsl('CopyU'))),
     };
+    this.faces = new Faces(gpu, u.lens.wgsl('LensU'));
     const m = d.createShaderModule({ label: 'present', code: S.PRESENT });
     this.present = d.createRenderPipeline({ label: 'present', layout: 'auto', vertex: { module: m }, fragment: { module: m, targets: [{ format: canvasFormat }] } });
     this.presentU = d.createBuffer({ size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
-    this.setModel(model);
+  }
+
+  /** Makes everything that has the size of the picture: for the first time, or anew for another shape, and what was there goes back to the card. No shader is compiled for it, and the machine remembers what it knew. */
+  resize(shape: Shape, size: readonly [number, number]): void {
+    const { gpu } = this, [rw, rh] = size, { samples, lines } = shape, T = (n: string, w: number, h: number, f: GPUTextureFormat = 'rgba16float') => (this.t[n] = gpu.texture(n, w, h, f)), tiles = [Math.ceil(rw / 20), Math.ceil(rh / 20)] as const;
+    this.shape = shape; this.size = size; this.presentBind = undefined;
+    this.anew(() => {
+      T('focused', rw, rh); T('shuttered', rw, rh); T('tilesA', ...tiles); T('tilesB', ...tiles);
+      for (const n of ['photo', 'video', 'lag0', 'lag1', 'master', 'coded', 'ref0', 'ref1']) T(n, samples, lines);
+      for (const n of ['field', 'play0', 'play1']) T(n, samples, lines / 2);
+      this.picture = T('picture', samples, lines);
+      this.titles = gpu.texture('titles', samples, lines, 'rgba8unorm', { usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT });
+      this.columns = gpu.buffer('columns', samples * 16);
+      let w = rw, h = rh; this.glare = []; this.glareUp = [];
+      for (let i = 0; i < SCATTER.length; i++) { w = Math.max(4, w >> 1); h = Math.max(3, h >> 1); this.glare.push(gpu.texture('glare' + i, w, h, 'rgba16float')); this.glareUp.push(gpu.texture('glareUp' + i, w, h, 'rgba16float')); }
+    });
+    this.fresh = true; // nothing has been recorded in this shape yet
   }
 
   /** The next picture comes from another place: nothing of the last one stays in the tube, in the comb filter or in the copy. */
-  cut(): void { this.fresh = true; }
+  cut(): void { this.fresh = true; this.faces.cut(); }
   private fresh = true;
   /** 1 while the infra-red mode is on. */
   night = 0;
   private inset: { texture: GPUTexture; rect: [number, number, number, number]; border: boolean; on: () => boolean } | null = null;
-  /** Another camera's picture in a corner, mixed in before the tape. `size` is its share of the width. */
+  /** In whose corners a second picture stands, in shares of width and height: between which edges at the top and at the foot, and between which lines. Whoever writes on the picture knows best what is free. */
+  place: Place = EDGES;
+  /** Another camera's picture in a corner, mixed in before the tape. `size` is its share of a television's width, and it is as large in every window; an upright one gives it two fifths of its width at most. */
   setInset(o: { texture: GPUTexture; corner: () => 'tl' | 'tr' | 'bl' | 'br'; size: number; border: boolean; on: () => boolean } | null): void {
     if (!o) { this.inset = null; return; }
-    const m = 0.045;
-    this.inset = { texture: o.texture, get rect(): [number, number, number, number] { const c = o.corner(), x = c[1] === 'l' ? m : 1 - m - o.size, y = c[0] === 't' ? m : 1 - m - o.size; return [x, y, x + o.size, y + o.size]; }, border: o.border, on: o.on };
+    const me = this;
+    this.inset = { texture: o.texture, get rect(): [number, number, number, number] {
+      const c = o.corner(), { aspect } = me.shape, { y: [y0, y1] } = me.place, [x0, x1] = c[0] === 't' ? me.place.top : me.place.foot, w = Math.min(o.size * (TV.aspect / aspect), aspect < TV.aspect ? (x1 - x0) * 0.4 : 1), h = w * (aspect / TV.aspect), x = c[1] === 'l' ? x0 : x1 - w, y = c[0] === 't' ? y0 : y1 - h;
+      return [x, y, x + w, y + h];
+    }, border: o.border, on: o.on };
   }
 
-  setModel(model: CameraModel): void {
-    this.model = model;
-    // Lens scatter as a sum of wider and wider blurs: the wide tail is what veils night scenes around lamps.
-    const own = [0.42, 0.36, 0.34, 0.36, 0.42, 0.55, 1];
-    this.glareU.forEach((g, i) => { g.set({ own: own[i], below: 1 - own[i] }); g.upload(); });
-  }
+  setModel(model: CameraModel): void { this.model = model; }
+  /** By how many halvings the pixels are finer than a television's, as the scatter of the lens is set for now. */
+  private finer = 0;
 
   /** Records one picture. `index` counts pictures; `time` is in seconds. */
   record(enc: GPUCommandEncoder, shot: Take, set: Settings, index: number, time: number): void {
     const { u, p, t, model } = this, { lens, sensor, electronics: el } = model;
     this.lastExposure = set.exposure;
     const fresh = this.fresh; this.fresh = false; if (fresh) this.skip = true;
-    const rw = shot.color.width, rh = shot.color.height, S0 = [rw, rh], S1 = [WIDTH, HEIGHT];
+    const [rw, rh] = this.size, { aspect, samples, lines } = this.shape, S0 = [rw, rh], S1 = [samples, lines], tan = Math.tan(set.fov / 2), { y: high } = slopes(aspect, set.fov);
+    // How many times finer than in the picture that fills a television a pixel is on the sensor, down the picture; and whether there are enough of them for many samples to be seen.
+    const finer = (tan * 0.75 * rh) / (high * this.tv[1]), fine = rw * rh > 3e5;
     // Circle of confusion radius in rendered pixels: A*f*(1/focus - 1/z), A = f/N.
-    const focalM = set.focal / 1000, k = ((focalM / set.aperture) * focalM * 0.5) / (lens.sensor / 1000) * (rw / shot.overscan);
+    const focalM = set.focal / 1000, k = ((focalM / set.aperture) * focalM * 0.5) / (lens.sensor / 1000) * ((this.tv[0] * finer) / shot.overscan);
     let img = shot.color;
     p.tiles.run(enc, { motion: shot.motion, dst: t.tilesA }, [t.tilesA.width, t.tilesA.height]);
     p.tilesNear.run(enc, { tiles: t.tilesA, dst: t.tilesB }, [t.tilesA.width, t.tilesA.height]);
     const worst = k * Math.max(1 / set.focus, Math.abs(1 / set.focus - 1 / 0.6));
     if (worst > 0.7) {
-      u.dof.set({ focus: set.focus, k, frame: index, maxR: 24, aspect: (rw / rh) / (4 / 3) }).upload();
+      u.dof.set({ size: [rw, rh], count: fine ? 240 : 90, focus: set.focus, k, frame: index, maxR: 24, aspect: (rw / rh) / aspect }).upload();
       p.dof.run(enc, { U: u.dof.buffer, src: img, motion: shot.motion, tiles: t.tilesB, dst: t.focused }, S0);
       img = t.focused;
     }
-    u.blur.set({ shutter: Math.min(1, set.shutter * model.rate), frame: index }).upload();
+    u.blur.set({ size: [rw, rh], taps: fine ? 128 : 32, shutter: Math.min(1, set.shutter * model.rate), frame: index }).upload();
     p.blur.run(enc, { U: u.blur.buffer, src: img, motion: shot.motion, tiles: t.tilesB, dst: t.shuttered }, S0);
     img = t.shuttered;
+    const by = Math.log2(finer); if (Math.abs(by - this.finer) > 0.01) { this.finer = by; scattered(by).forEach((own, i) => this.glareU[i].set({ own, below: 1 - own }).upload()); }
     for (let i = 0; i < 7; i++) p.down.run(enc, { src: i ? this.glare[i - 1] : img, samp: this.samp, dst: this.glare[i] }, [this.glare[i].width, this.glare[i].height]);
     for (let i = 5; i >= 0; i--) p.up.run(enc, { U: this.glareU[i].buffer, src: this.glare[i], below: i === 5 ? this.glare[6] : this.glareUp[i + 1], samp: this.samp, dst: this.glareUp[i] }, [this.glare[i].width, this.glare[i].height]);
-    const tan = Math.tan(set.fov / 2), wideness = Math.min(1, tan / Math.tan((lens.fov * Math.PI) / 360));
+    const wideness = Math.min(1, tan / Math.tan((lens.fov * Math.PI) / 360)), bend = bendOf(lens, set.fov);
     const gain = 10 ** (set.gain / 20);
-    u.lens.set({
-      overscan: shot.overscan, k1: lens.barrel * wideness, k2: lens.barrel * 0.25 * wideness, keep: 0, fringe: lens.fringe, scatter: lens.scatter, ghost: lens.ghost,
+    u.lens.set({ // bent, tinted and darkened by how far it is from the middle to the corner of what is seen
+      aspect, overscan: shot.overscan, k1: bend, k2: bend * 0.25, keep: 0, fringe: lens.fringe, scatter: lens.scatter, ghost: lens.ghost,
       tan2: tan * tan * 1.56 * 0.6, vignette: lens.vignette * (0.4 + 0.6 * wideness), exposure: set.exposure / shot.preExposure,
       // How far light strays in turbulent air over hot ground: about 85 microradians after 300 m. Its eddies are about 12 cm wide, half way out.
-      heat: ((shot.heat ?? 0) * 1.15e-5) / (tan * 0.75), cells: Math.min(45, Math.max(3, (tan * 0.75 * set.focus * 0.5) / 0.12)), tan: tan * 0.75, pitch: shot.pitch ?? 0, time: time % 600,
+      heat: ((shot.heat ?? 0) * 1.15e-5) / high, cells: Math.min(45, Math.max(3, (high * set.focus * 0.5) / 0.12)), tan: high, pitch: shot.pitch ?? 0, time: time % 600,
     }).upload();
     p.expose.run(enc, { U: u.lens.buffer, src: img, glare: this.glareUp[0], wide: this.glareUp[3], samp: this.samp, dst: t.photo, motion: shot.motion }, S1);
-    p.meter.run(enc, { photo: t.photo, cells: this.meterBuf, motion: shot.motion }, [32, 24]);
+    const f = shot.faces, hides = f ? this.faces.plan(f.heads, f.as, f.camera, this.shape, set.fov, bend, set.shutter * model.rate, index) : 0; if (f && hides) this.faces.count(enc, u.lens.buffer, f.ids, f.mats, t.photo);
+    // The light meter looks at the middle, as much of it as a television would show: a wide window does not darken the picture because of the sky beside it.
+    const mw = aspect > TV.aspect ? (samples * TV.aspect) / aspect : samples, mh = aspect > TV.aspect ? lines : (lines * aspect) / TV.aspect, cell = [Math.floor(mw / 32), Math.floor(mh / 24)];
+    u.meter.set({ at: [Math.floor((samples - mw) / 2), Math.floor((lines - mh) / 2)], cell }).upload();
+    p.meter.run(enc, { U: u.meter.buffer, photo: t.photo, cells: this.meterBuf, motion: shot.motion }, [32, 24]);
     if (model.film) {
       const f = model.film;
-      u.film.set({ balance: set.balance, frame: index, time, contrast: f.contrast, base: f.base, white: f.white, mono: +f.mono, grain: f.grain, grainSize: f.grainSize, halation: f.halation, weave: f.weave, flicker: f.flicker, dust: f.dust, scratch: f.scratch, saturation: el.saturation }).upload();
-      p.film.run(enc, { U: u.film.buffer, photo: t.photo, halo: this.glareUp[1], titles: this.titles, samp: this.samp, dst: t.master }, S1);
+      u.film.set({ balance: set.balance, frame: index, time, contrast: f.contrast, base: f.base, white: f.white, mono: +f.mono, grain: f.grain, grainSize: f.grainSize, halation: f.halation, weave: f.weave, flicker: f.flicker, dust: f.dust, scratch: f.scratch, saturation: el.saturation, gate: this.open ? -20 : 5, area: (samples * lines) / (SAMPLES * LINES) }).upload();
+      if (hides) this.faces.film(enc, t.photo, t.video);
+      p.film.run(enc, { U: u.film.buffer, photo: hides ? t.video : t.photo, halo: this.glareUp[1], titles: this.titles, samp: this.samp, dst: t.master }, S1);
       this.copy(enc, shot, index);
       return;
     }
-    p.columns.run(enc, { photo: t.photo, columns: this.columns }, [WIDTH], [16]);
+    p.columns.run(enc, { photo: t.photo, columns: this.columns }, [samples], [16]);
     const e0 = sensor.electrons / gain, lagA = this.flip ? t.lag0 : t.lag1, lagB = this.flip ? t.lag1 : t.lag0;
     u.elec.set({
       balance: set.balance, frame: index, chips: sensor.chips, shot: 1 / e0, read: sensor.read / e0, well: Math.max(1.15, sensor.well / Math.sqrt(gain)), pattern: 0.0006 * gain, colorNoise: sensor.colorNoise,
@@ -190,19 +231,20 @@ export class Recorder {
     p.elec.run(enc, { U: u.elec.buffer, photo: t.photo, columns: this.columns, lagIn: lagA, lagOut: lagB, dst: t.video }, S1);
     const parity = index & 1, tp = model.tape!;
     const ins = this.inset?.on() ? this.inset : null;
-    u.field.set({ inset: ins ? ins.rect : [0, 0, 0, 0], border: ins?.border ? 1 : 0, parity, detailH: el.detail[0], detailV: el.detail[1], detailWidth: el.detailWidth, whiteClip: el.whiteClip }).upload();
-    p.field.run(enc, { U: u.field.buffer, video: t.video, titles: this.titles, inset: ins?.texture ?? t.tilesA, dst: t.field }, [WIDTH, HEIGHT / 2]);
+    u.field.set({ inset: ins ? ins.rect : [0, 0, 0, 0], shape: aspect === TV.aspect ? 1.3333 : aspect, border: ins?.border ? 1 : 0, parity, detailH: el.detail[0], detailV: el.detail[1], detailWidth: el.detailWidth, whiteClip: el.whiteClip }).upload();
+    p.field.run(enc, { U: u.field.buffer, video: t.video, titles: this.titles, inset: ins?.texture ?? t.tilesA, dst: t.field, F: this.faces.box, level: this.faces.level }, [samples, lines / 2]);
     const q = biquad(tp.luma * 1.12, 0.78), late = MHZ / (0.78 * Math.PI * tp.luma * 1.12) + 0.5, bad = 1 + set.damage * 6;
     u.tape.set({
       lp: [q.b0, q.b1], lpA: [q.a1, q.a2], frame: index, playA: onePole(Math.max(1.7, tp.luma * 1.05)), peak: tp.peak, noise: tp.noise * 3.4 * Math.sqrt(bad), streak: tp.noise * tp.streak, hiss: tp.hiss,
       chromaA: onePole(tp.chroma * 1.9), chromaNoise: tp.chromaNoise * Math.sqrt(bad), chromaNoiseA: onePole(0.16 + tp.chroma * 0.2), phase: tp.phase * Math.sqrt(bad),
       jitter: tp.jitter * bad, wobble: tp.wobble * bad, wander: tp.wander * Math.sqrt(bad), bend: tp.bend * bad, switchLines: tp.switchLines * (1 + set.damage), switchShift: tp.switchShift,
-      dropouts: tp.dropouts * bad * bad, dropLevel: 1.6, blankL: tp.border[0], blankR: tp.border[1],
+      // A longer line takes more tape: flakes are missing as often per second of signal, not per line.
+      dropouts: tp.dropouts * bad * bad * (samples / SAMPLES), dropLevel: 1.6, blankL: this.open ? -1e3 : tp.border[0], blankR: this.open ? -1e3 : tp.border[1], perField: (262.5 * lines) / LINES,
       // Both filters are taken back out; what is left between them is chromaDelay. A smeared edge is seen where its filter peaks.
       lagY: Math.round(late), lagC: Math.max(0, Math.round(2 / onePole(tp.chroma * 1.9) - 2 + Math.round(late) - late - tp.chromaDelay)),
     }).upload();
     const now = this.flip ? t.play0 : t.play1, before = this.flip ? t.play1 : t.play0;
-    p.tape.run(enc, { U: u.tape.buffer, field: t.field, dst: now }, [HEIGHT / 2], [1]);
+    p.tape.run(enc, { U: u.tape.buffer, field: t.field, dst: now }, [lines / 2], [1]);
     u.play.set({ parity, comb2: fresh ? 0 : 0.045, weave: fresh ? 0 : 1, lines: tp.lines, bright: tp.lift, contrast: 1 - tp.lift * 0.9 }).upload();
     p.play.run(enc, { U: u.play.buffer, now, before, dst: t.master }, S1);
     this.copy(enc, shot, index);
@@ -212,7 +254,7 @@ export class Recorder {
   private copyFlip = 0;
   private skip = false;
   private copy(enc: GPUCommandEncoder, shot: Take, index: number): void {
-    const { u, p, t } = this, c = this.model.copy, S1 = [WIDTH, HEIGHT];
+    const { u, p, t } = this, c = this.model.copy, S1 = [this.shape.samples, this.shape.lines];
     const before = this.copyFlip ? t.ref0 : t.ref1, after = this.copyFlip ? t.ref1 : t.ref0;
     this.copyFlip ^= 1;
     u.copy.set({ quant: Math.max(0.002, c.quant), slope: c.slope, keep: index === 0 || this.skip ? 0 : c.keep, overscan: 1 / shot.overscan }).upload();
@@ -236,10 +278,10 @@ export class Recorder {
     };
   }
 
+  /** Puts the picture on all of the target. Where that has another shape, because a window has just been pulled and the next picture is still to come, it is stretched for that moment. */
   show(enc: GPUCommandEncoder, target: GPUTexture, fade = 1): void {
-    const d = this.gpu.device, W = target.width, H = target.height;
-    const h = Math.min(H, (W * 3) / 4), w = (h * 4) / 3;
-    d.queue.writeBuffer(this.presentU, 0, new Float32Array([(W - w) / 2, (H - h) / 2, w, h, WIDTH, HEIGHT, fade, 0]));
+    const d = this.gpu.device, { samples, lines } = this.shape;
+    d.queue.writeBuffer(this.presentU, 0, new Float32Array([0, 0, target.width, target.height, samples, lines, fade, 0]));
     if (this.presentBind?.key !== this.picture) {
       this.presentBind = { key: this.picture, g: d.createBindGroup({ layout: this.present.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: this.presentU } }, { binding: 1, resource: this.picture.createView() }] }) };
     }

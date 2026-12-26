@@ -3,7 +3,7 @@ import { game, THREE, type Person, type Vehicle } from 'gecam';
 /** Photographs library things one by one for `gecam look`. The list is filled in by the tool. */
 const THINGS: { id: string; kind: string }[] = [/* THINGS */];
 export default game({
-  title: 'STUDIO', camera: 'betacam', date: '1994-06-18 10:40', weather: 'hazy', controls: 'walk',
+  title: 'STUDIO', camera: 'betacam', faces: 'shown', date: '1994-06-18 10:40', weather: 'hazy', controls: 'walk',
   build(g) {
     const grey = new THREE.MeshStandardMaterial({ color: '#77766f', roughness: 0.95 }), white = new THREE.MeshStandardMaterial({ color: '#d8d4c8', roughness: 0.7 }), red = new THREE.MeshStandardMaterial({ color: '#b03020', roughness: 0.7 });
     g.world.add(new THREE.Mesh(new THREE.PlaneGeometry(4000, 400).rotateX(-Math.PI / 2), grey), { at: [0, 0, 0], surface: 'concrete' });

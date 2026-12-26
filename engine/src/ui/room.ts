@@ -1,6 +1,6 @@
-import { H, W } from './lettering.ts';
+import { STANDARD, type Space } from './space.ts';
 
-/** Something that is up, in units of the picture (640 x 480). On a phone things also stand beside or below it: there the same units simply go on. */
+/** Something that is up, in units of the picture (space.ts). Beside and below a 4:3 picture on a phone the same units simply go on. */
 export interface Rect { x0: number; y0: number; x1: number; y1: number; /** For messages, tests and the curious. */ what?: string; /** Is only gone round while there is another way: what a game draws itself, a place that is kept free. */ soft?: boolean }
 /** Air between two things that are written. */
 export const AIR = 6;
@@ -49,20 +49,19 @@ export class Room {
 // ---- the title screen's small line --------------------------------------------------------------------------------------
 /** Where it stands: at the left or right edge, `y` its upper end. */
 export interface Spot { right: boolean; y: number }
-export const SIDE = 41, HEAD = 31, FOOT = H - 30;
 /** How far from a corner it may get before it is no corner any more. */
 const REACH = 215;
-export const area = (s: Spot, w: number, h: number): Rect => ({ x0: s.right ? W - SIDE - w : SIDE, x1: s.right ? W - SIDE : SIDE + w, y0: s.y, y1: s.y + h });
+export const area = (s: Spot, w: number, h: number, on: Space = STANDARD): Rect => ({ x0: s.right ? on.right - 1 - w : on.left + 1, x1: s.right ? on.right - 1 : on.left + 1 + w, y0: s.y, y1: s.y + h });
 /**
  * A place of `w` x `h` that nothing else uses right now. It stays where it is as long as it can, so it does not wander about; else it goes
  * to the free place nearest to a corner, rather at the top. Null when there is none: then it steps aside.
  */
-export function corner(w: number, h: number, taken: readonly Rect[], now: Spot | null): Spot | null {
-  const free = (s: Spot): boolean => { const a = area(s, w, h); return !taken.some((t) => meets(a, t, AIR + 1)); };
+export function corner(w: number, h: number, taken: readonly Rect[], now: Spot | null, on: Space = STANDARD): Spot | null {
+  const head = on.top - 1, foot = on.foot + 4, free = (s: Spot): boolean => { const a = area(s, w, h, on); return !taken.some((t) => meets(a, t, AIR + 1)); };
   if (now && free(now)) return now;
   let best: Spot | null = null, score = Infinity;
   const look = (s: Spot, far: number): void => { if (far < score && free(s)) { best = s; score = far; } };
-  for (const right of [false, true]) for (let d = 0; d <= REACH; d += 3) { look({ right, y: HEAD + d }, d + (right ? 4 : 0)); look({ right, y: FOOT - h - d }, d + 70 + (right ? 4 : 0)); }
+  for (const right of [false, true]) for (let d = 0; d <= REACH; d += 3) { look({ right, y: head + d }, d + (right ? 4 : 0)); look({ right, y: foot - h - d }, d + 70 + (right ? 4 : 0)); }
   return best;
 }
 

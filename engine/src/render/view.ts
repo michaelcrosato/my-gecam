@@ -1,5 +1,7 @@
 import { Matrix4, type Mesh, type Object3D, PerspectiveCamera, type Scene, type WebGPURenderer } from 'three/webgpu';
 import { Electronics } from '../camera/electronics.ts';
+import type { Head, Hides } from '../camera/faces.ts';
+import { bendOf, detailOf, marginOf, pixelsOf, type Shape, type Slopes, slopes, TV } from '../camera/frame.ts';
 import type { CameraModel } from '../camera/models.ts';
 import { Recorder, type Settings } from '../camera/recorder.ts';
 import type { ComputePass, Gpu } from '../gpu/gpu.ts';
@@ -8,11 +10,16 @@ import { type Air, AirVolume, CLEAR_AIR, GLASS } from '../light/air.ts';
 import { LIGHT_QUALITY, Lighting, type LightQuality } from '../light/lighting.ts';
 import type { RayWorld } from '../light/rays.ts';
 import type { Sky } from '../light/sky.ts';
+import { BlobLayer, BlobStore } from './blobs.ts';
 import { GBuffer, motion, recall, rememberPlaces } from './gbuffer.ts';
 import type { MaterialTable } from './materials.ts';
 import { SeeThrough, smoky } from './see-through.ts';
 
-export interface World3 { scene: Scene; rays: RayWorld; lamps: LampList; sky: Sky; table: MaterialTable; air?: Air; wet?: number; heat?: number; seeThrough: readonly Mesh[] }
+
+/** Pixels of the light passes for a 4:3 picture, and how much work goes into each. */
+export interface Lit { size: readonly [number, number]; quality: LightQuality }
+/** `heads`: everybody's, and `faces` how those are hidden that must not be shown. */
+export interface World3 { scene: Scene; rays: RayWorld; lamps: LampList; sky: Sky; table: MaterialTable; air?: Air; wet?: number; heat?: number; seeThrough: readonly Mesh[]; heads?: readonly Head[]; faces?: Hides }
 
 /** Everything one camera needs to see and record: its own G-buffer, light history, electronics and tape. */
 export class View {
@@ -23,11 +30,16 @@ export class View {
   readonly gbuffer: GBuffer;
   readonly air: AirVolume;
   readonly layer: SeeThrough;
+  /** Draws the people made of blobs. */
+  readonly people: BlobLayer;
   settings!: Settings;
   /** Pictures recorded so far. */
   index = 0;
   /** The scene is drawn a little wider than the lens sees, for distortion and shutter blur at the edges. */
-  readonly overscan = 1.12;
+  overscan = 1.12;
+  /** The shape of the window it is seen in, and half of what is in the picture across and down, one metre away. */
+  shape: Shape;
+  sees: Slopes = { x: 1, y: 0.75 };
   model: CameraModel;
   private renderer: WebGPURenderer;
   private gpu: Gpu;
@@ -37,19 +49,44 @@ export class View {
   /** Radians the camera looks up. */
   private pitch = 0;
   private glassPass: ComputePass;
-  private behind: GPUTexture[];
+  private behind: GPUTexture[] = [];
+  private anew: (fn: () => void) => void;
+  /** How well a 4:3 picture is lit that fills a screen, and how well one that is small on it: pixels, and work for each. */
+  private best: Lit;
+  private least: Lit;
 
-  constructor(renderer: WebGPURenderer, gpu: Gpu, model: CameraModel, width = 800, height = 540, quality: LightQuality = LIGHT_QUALITY.high, format: GPUTextureFormat = 'rgba8unorm') {
+  /** `width` and `height`: pixels of the light passes for a 4:3 picture that fills a screen. Another shape gets as many as `pixelsOf` in camera/frame.ts says, and a small one as few as `least`; `high`: how many pixels high it is on the screen. */
+  constructor(renderer: WebGPURenderer, gpu: Gpu, model: CameraModel, width = 800, height = 540, quality: LightQuality = LIGHT_QUALITY.high, format: GPUTextureFormat = 'rgba8unorm', { shape = TV, high = Infinity, least }: { shape?: Shape; high?: number; least?: Lit } = {}) {
+    this.best = { size: [width, height], quality }; this.least = least ?? this.best; quality = this.light((this.shape = shape), high); [width, height] = this.pixels; this.anew = gpu.renewable();
     this.renderer = renderer; this.gpu = gpu; this.model = model;
     this.gbuffer = new GBuffer(renderer, width, height);
+    this.people = new BlobLayer(gpu);
     this.lighting = new Lighting(gpu, width, height, quality);
-    this.recorder = new Recorder(gpu, model, width, height, format);
+    this.recorder = new Recorder(gpu, model, this.best.size, format); this.recorder.resize(shape, [width, height]);
     this.electronics = new Electronics(model);
-    this.air = new AirVolume(gpu, [Math.round(width / 16) * 2, Math.round(height / 8), 48], (src) => this.lighting.build(src));
+    this.air = new AirVolume(gpu, [Math.round(this.best.size[0] / 16) * 2, Math.round(this.best.size[1] / 8), 48], (src) => this.lighting.build(src)); // the same cells for every shape: they are compiled into its shaders, and cost next to nothing
     this.layer = new SeeThrough(renderer, width, height, this.lighting.motion, this.air.texture);
-    this.glassPass = gpu.pass('glass', this.lighting.build(GLASS));
-    this.behind = [0, 1].map((i) => gpu.texture('through ' + i, width, height, 'rgba16float'));
+    this.glassPass = gpu.pass('glass', this.lighting.build(GLASS)); this.through(width, height);
+    for (const x of [this.gbuffer, this.layer]) gpu.own({ destroy: () => x.dispose() });
   }
+  private pixels: readonly [number, number] = [0, 0];
+  private high = Infinity;
+  /** Decides how well a picture of this shape and height on the screen is lit. */
+  private light(shape: Shape, high: number): LightQuality {
+    const { best, least } = this, k = detailOf(shape, high); this.high = high; this.pixels = pixelsOf(shape, [0, 1].map((i) => least.size[i] + (best.size[i] - least.size[i]) * k) as [number, number]); return k > 0 ? best.quality : least.quality;
+  }
+  private through(w: number, h: number): void { this.anew(() => { this.behind = [0, 1].map((i) => this.gpu.texture('through ' + i, w, h, 'rgba16float')); }); }
+  /**
+   * The window has another shape or size, `high` pixels of the screen: the same camera goes on in it. Only what has the size of the picture is made anew. Nothing waits for a shader, and
+   * exposure, focus, tape and the light in the world stay as they are; what was remembered pixel by pixel begins again, as after a turn of the head.
+   */
+  resize(shape: Shape, high = Infinity): void {
+    const { samples, lines } = this.shape, was = this.pixels; this.shape = shape; this.lighting.use(this.light(shape, high)); const [w, h] = this.pixels;
+    if (samples === shape.samples && lines === shape.lines && w === was[0] && h === was[1]) { this.recorder.shape = shape; return; } // a window that is a few pixels wider
+    this.gbuffer.resize(w, h); this.lighting.resize(w, h); this.recorder.resize(shape, [w, h]); this.air.restart(); this.layer.resize(w, h, this.lighting.motion); this.through(w, h); this.fresh = true;
+  }
+  /** From now on every picture is lit with as little work as a small one: for a machine that cannot keep up. */
+  lighten(): void { this.best = this.least; this.resize(this.shape, this.high); }
 
   /** Swaps the machine: another lens, sensor and tape from the next picture on. */
   setModel(model: CameraModel): void { this.model = model; this.recorder.setModel(model); this.electronics.swap(model); }
@@ -58,15 +95,17 @@ export class View {
   /** The first pictures after a cut are for the light meter: a camera in a studio is ready before it goes on air. */
   get settling(): boolean { return !this.electronics.ready && this.index - this.cutAt < 9; }
   /** After a cut: no motion blur between shots, no light remembered from the other place. */
-  cut(): void { this.fresh = true; this.cutAt = this.index; this.lighting.reset(); this.air.restart(); this.electronics.reset(); this.recorder.cut(); }
+  cut(): void { this.fresh = true; this.cutAt = this.index; this.lighting.reset(); this.people.cut(); this.air.restart(); this.electronics.reset(); this.recorder.cut(); }
 
   /** Poses the camera; call after the electronics decided the field of view for this picture. */
   private aim(position: Object3D['position'], rotation: Object3D['quaternion'], fov: number): void {
     const c = this.camera;
     c.position.copy(position); c.quaternion.copy(rotation);
     this.pitch = Math.asin(Math.max(-1, Math.min(1, 2 * (rotation.w * rotation.x - rotation.y * rotation.z))));
-    c.aspect = 4 / 3;
-    c.fov = (2 * Math.atan(Math.tan(fov / 2) * 0.75 * this.overscan) * 180) / Math.PI;
+    const { aspect } = this.shape; this.sees = slopes(aspect, fov);
+    this.overscan = marginOf(aspect, bendOf(this.model.lens, fov));
+    c.aspect = aspect; c.userData.lines = this.shape.lines;
+    c.fov = (2 * Math.atan(this.sees.y * this.overscan) * 180) / Math.PI;
     c.updateProjectionMatrix();
     c.updateMatrixWorld(true);
     recall(this, this.fresh);
@@ -89,6 +128,7 @@ export class View {
     this.gbuffer.render(world.scene, this.camera);
     const q = this.gpu.device.queue, tex = (t: any) => (this.renderer.backend as any).get(t).texture as GPUTexture, some = smoky(world.seeThrough);
     let enc = this.gpu.device.createCommandEncoder({ label: 'light' });
+    const g = this.gbuffer; this.people.draw(enc, BlobStore.of(this.gpu), { camera: this.camera, jitter: this.lighting.jitter, albedo: tex(g.albedo), normal: tex(g.normal), glow: tex(g.emissive), velocity: tex(g.velocity), id: tex(g.id), depth: tex(g.depth), index: this.index, low: this.lighting.weak });
     world.sky.record(enc);
     world.table.flush(enc);
     this.lighting.render(enc, { camera: this.camera, time, exposure: s.exposure, wet: world.wet, heat: world.heat }, this.gbuffer, tex, world.rays, world.lamps, world.sky, world.table);
@@ -103,7 +143,7 @@ export class View {
       lit = this.behind[0];
     }
     if (air.density > 0 || drew.haze) { this.air.apply(enc, shared, lit, this.lighting.motion, tex(this.layer.haze.texture), this.behind[1]); lit = this.behind[1]; }
-    this.recorder.record(enc, { color: lit, motion: this.lighting.motion, overscan: this.overscan, preExposure: s.exposure, heat: world.heat ?? 0, pitch: this.pitch }, s, this.index, time);
+    this.recorder.record(enc, { color: lit, motion: this.lighting.motion, overscan: this.overscan, preExposure: s.exposure, heat: world.heat ?? 0, pitch: this.pitch, faces: world.heads && { heads: world.heads, as: world.faces ?? 'blocks', camera: this.camera, ids: tex(this.gbuffer.id), mats: world.table.buffer } }, s, this.index, time);
     const back = this.recorder.readMeter(enc, this.index), stamps = this.gpu.resolveTimings(enc);
     q.submit([enc.finish()]);
     stamps?.();

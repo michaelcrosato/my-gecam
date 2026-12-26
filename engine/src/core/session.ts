@@ -1,6 +1,6 @@
 import { MODELS } from '../camera/models.ts';
 import type { GameSpec, Results } from '../contract.ts';
-import { Engine } from '../engine.ts';
+import { Engine, type Window } from '../engine.ts';
 import { createInput, type Input, NAMED, setsOf } from '../input/index.ts';
 import type { AssetSource } from './assets.ts';
 import { Assets } from './assets.ts';
@@ -81,15 +81,15 @@ export class Session {
   private flops = 0;
   private told = new Set<string>();
 
-  static async open(spec: GameSpec<any>, source: AssetSource, canvas: HTMLCanvasElement, o: { quality?: 'high' | 'low' } = {}): Promise<Session> {
-    const model = typeof spec.camera === 'string' || !spec.camera ? MODELS[(spec.camera ?? 'vhs') as keyof typeof MODELS] : spec.camera;
-    const engine = await Engine.open({ canvas, model, seed: typeof spec.seed === 'number' ? spec.seed : 1, quality: o.quality });
-    return new Session(spec, source, engine);
+  static async open(spec: GameSpec<any>, source: AssetSource, canvas: HTMLCanvasElement, o: { quality?: 'high' | 'low'; window?: Window } = {}): Promise<Session> {
+    const model = typeof spec.camera === 'string' || !spec.camera ? MODELS[(spec.camera ?? 'vhs') as keyof typeof MODELS] : spec.camera, settings = new Settings(spec.title);
+    const engine = await Engine.open({ canvas, model, seed: typeof spec.seed === 'number' ? spec.seed : 1, quality: o.quality, window: o.window ?? settings.window(innerWidth, innerHeight) });
+    return new Session(spec, source, engine, settings);
   }
-  private constructor(spec: GameSpec<any>, source: AssetSource, engine: Engine) {
+  private constructor(spec: GameSpec<any>, source: AssetSource, engine: Engine, settings: Settings) {
     this.spec = spec; this.engine = engine;
     this.assets = new Assets(source);
-    this.settings = new Settings(spec.title); this.saved = new Saved(spec.title, '__gecamTools' in globalThis);
+    this.settings = settings; this.saved = new Saved(spec.title, '__gecamTools' in globalThis);
     const known = actionsOf(spec), help = (name: string): boolean => { const [n, mode] = name.split('@'); return !!known[n] && (!mode || [known[n]].flat().some((d: { mode?: string | readonly string[] }) => [d.mode].flat().includes(mode))); }; for (const line of spec.help ?? []) for (const [, name] of String(line).matchAll(NAMED)) if (!help(name)) fail('game', `help says {${name}}, and there is no such action`, `write one of these in the braces: ${Object.keys(known).join(', ')}.`);
     this.input = createInput({ actions: known, controls: setsOf(spec.controls), storageKey: `gecam-input:${spec.title}` }) as Input<any>;
     this.input.on('takeover', () => { if (this.phase === 'title') this.bot = null; });
@@ -116,7 +116,7 @@ export class Session {
     this.watched = 0;
     this.engine.reset(seed);
     const model = typeof this.spec.camera === 'string' || !this.spec.camera ? MODELS[(this.spec.camera ?? 'vhs') as keyof typeof MODELS] : this.spec.camera;
-    if (this.engine.view.model !== model) this.engine.view.setModel(model);
+    if (this.engine.view.model !== model) this.engine.view.setModel(model); this.engine.faces = this.spec.faces ?? 'blocks';
     this.input.fresh();
     this.result = null; this.after = 0; this.debt = 0;
     const { scene } = this, id = scene?.challenge, is = id === undefined ? null : this.spec.challenges?.[id] ?? fail('session', `there is no challenge "${id}"`, known(this.spec, id)); from = structuredClone(is?.from ?? scene?.from ?? from);

@@ -1,10 +1,12 @@
 import { InstancedBufferAttribute, InstancedBufferGeometry, Mesh, MeshBasicNodeMaterial, PlaneGeometry, type Quaternion, Vector3 } from 'three/webgpu';
 import * as TSL from 'three/tsl';
+import type { Slopes } from '../camera/frame.ts';
 import type { View } from '../render/view.ts';
 import { wrapTexture } from '../render/interop.ts';
 
 const { Fn, attribute, float, max, mix, screenUV, smoothstep, texture, uniform, uv, varying, vec2, vec3, vec4 } = TSL as any;
 const ROOM = 46;
+/** `x` and `y`: 1 is the edge of the picture, `r` in half heights of a 4:3 one. */
 interface Drop { x: number; y: number; r: number; age: number; life: number; slide: number; rest: number }
 
 /**
@@ -41,16 +43,17 @@ export class LensDrops {
   step(dt: number, amount: number, rnd: () => number): void {
     this.debt += dt * amount * 5;
     if (amount > 0 && !this.drops.length) this.debt += 9 * amount;
-    while (this.debt >= 1) { this.debt--; if (this.drops.length >= ROOM) this.drops.shift(); this.drops.push({ x: (rnd() * 2 - 1) * 1.36, y: rnd() * 2 - 1, r: 0.07 + 0.2 * rnd() ** 2.4, age: 0, life: 5 + 16 * rnd(), slide: 0, rest: 0.6 + 6 * rnd() }); }
+    while (this.debt >= 1) { this.debt--; if (this.drops.length >= ROOM) this.drops.shift(); this.drops.push({ x: (rnd() * 2 - 1) * 1.02, y: rnd() * 2 - 1, r: 0.07 + 0.2 * rnd() ** 2.4, age: 0, life: 5 + 16 * rnd(), slide: 0, rest: 0.6 + 6 * rnd() }); }
     for (const d of this.drops) { d.age += dt; if (d.r > 0.13 && (d.rest -= dt) < 0) { d.slide += ((d.rest < -0.7 ? 0 : 1.1) - d.slide) * Math.min(1, dt * 5); d.y -= d.slide * dt; d.r *= 1 - 0.1 * d.slide * dt; if (d.rest < -1.1) d.rest = 0.4 + 4 * rnd(); } }
     this.drops = this.drops.filter((d) => d.age < d.life && d.y > -1.4);
   }
-  frame(view: View, eye: Vector3, turn: Quaternion, fovY: number): void {
+  /** `sees`: half of what is in the picture, one metre away; `old`: half the height of a 4:3 one. A drop is as large on the lens in every window, and a run is the same in all of them: they only lie further apart. */
+  frame(view: View, eye: Vector3, turn: Quaternion, sees: Slopes, old: number): void {
     const n = view.lighting.color ? this.drops.length : 0; this.mesh.visible = n > 0; // nothing to show before the first picture
     if (!n) return;
-    this.drops.forEach((d, i) => this.data.setXYZW(i, d.x, d.y, d.r, Math.min(1, d.age * 14) * Math.min(1, (d.life - d.age) * 0.7)));
+    this.drops.forEach((d, i) => this.data.setXYZW(i, (d.x * sees.x) / old, (d.y * sees.y) / old, d.r, Math.min(1, d.age * 14) * Math.min(1, (d.life - d.age) * 0.7)));
     this.data.needsUpdate = true; this.geometry.instanceCount = n;
-    const z = 0.1; this.mesh.position.set(0, 0, -z).applyQuaternion(turn).add(eye); this.mesh.quaternion.copy(turn); this.mesh.scale.setScalar(z * Math.tan(fovY / 2));
+    const z = 0.1; this.mesh.position.set(0, 0, -z).applyQuaternion(turn).add(eye); this.mesh.quaternion.copy(turn); this.mesh.scale.setScalar(z * old);
     this.picture.value = this.wrap(view.lighting.color); this.exposure.value = view.settings?.exposure ?? 1;
   }
 }

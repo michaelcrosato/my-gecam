@@ -14,10 +14,11 @@ holds the camera are simulated, so **you never add a "retro" effect**. You make 
 ./gecam play games/night-walk             # the autopilot plays it: story of the run, nine pictures, errors, speed (--log: every event)
 ./gecam play games/night-walk --runs 8    # eight runs without pictures, in seconds: who wins, how long, and where those stand that do not end
 ./gecam keys games/night-walk "W 2, look 40, F, wait 1"   # play it yourself: real keys, a picture and what happened for every step; --on goes on from there, menus and results too: Enter, "click Restart"
-./gecam shot games/night-walk --at 3,20   # pictures at those seconds
+./gecam shot games/night-walk --at 3,20   # pictures at those seconds; --size 2100x900 or 390x844: in a wide window, on a phone. The picture fills every window
 ./gecam film games/night-walk --from 5 --to 8   # a strip of frames: does it move right?
 ./gecam sound games/night-walk --from 5 --to 20   # what the microphone hears, in words: which lines can be understood
 ./gecam find old sofa, tent, radio        # search the library (without words: all its names); look <id> <id> ... shows pictures
+./gecam person "a stout trucker of 55 in a quilted waistcoat" --id trucker_joe   # somebody new, from photographs, if nobody of the library fits: ten minutes; person look <id>: him before the camera
 ./gecam look cabin --seed maple           # the plan of a house: rooms, doors, spots with coordinates, what comes with it; look games/<name>: all houses of your game
 ./gecam check games/night-walk            # types and common mistakes, in seconds
 ./gecam test games/night-walk             # packs game.html and tries it like a player, with every device
@@ -45,6 +46,7 @@ export default game({
   title: 'THE LAST REEL',
   subtitle: 'Found in a car, Garrett County',
   camera: 'hi8',                       // vhs hi8 betacam dashcam onboard cctv film16 film16color
+  // faces: 'soft',                    // the tape hides faces, as television did: 'blocks' by itself, 'soft' oval, 'dot', 'bar', 'shown'
   date: '1994-10-21 23:10',            // clock on the tape; decides sun, moon and season (where: [latitude, longitude] says for which place)
   weather: 'hazy',                     // clear hazy broken overcast rain storm snow fog
   controls: 'walk',                    // walk shooter drive fly camera: finished controls for pad, keyboard + mouse and touch

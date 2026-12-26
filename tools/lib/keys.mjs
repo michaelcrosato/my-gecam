@@ -65,7 +65,7 @@ async function picture(s) {
   if (!(await s.page.eval(() => !!document.querySelector('.screens > *')))) return s.photo();
   await s.page.eval(async () => {
     for (const a of document.getAnimations()) try { a.finish(); } catch { /* endless ones */ }
-    const c = document.querySelector('#picture'), i = new Image(), { left, top, width, height } = c.getBoundingClientRect(); i.id = 'photo'; i.src = `data:image/png;base64,${await gecam.photo(960, 720)}`; Object.assign(i.style, { position: 'absolute', left: `${left}px`, top: `${top}px`, width: `${width}px`, height: `${height}px` }); await i.decode(); c.after(i);
+    const c = document.querySelector('#picture'), i = new Image(), { left, top, width, height } = c.getBoundingClientRect(); i.id = 'photo'; i.src = `data:image/png;base64,${await gecam.photo()}`; Object.assign(i.style, { position: 'absolute', left: `${left}px`, top: `${top}px`, width: `${width}px`, height: `${height}px` }); await i.decode(); c.after(i);
   });
   try { return Buffer.from((await s.page.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false, optimizeForSpeed: true })).data, 'base64'); } finally { await s.page.eval(() => document.querySelector('#photo')?.remove()); }
 }
@@ -73,7 +73,7 @@ async function picture(s) {
 async function grab(s) {
   const wants = () => s.page.eval(() => !!gecam.session.input.needsClick);
   for (let n = 0; n < 3 && (await wants()); n++) {
-    await s.page.eval(() => { const i = gecam.session.input; addEventListener('mousedown', (e) => { if (!i.needsClick) e.stopImmediatePropagation(); }, { capture: true, once: true }); }); await s.page.click(480, 360);
+    await s.page.eval(() => { const i = gecam.session.input; addEventListener('mousedown', (e) => { if (!i.needsClick) e.stopImmediatePropagation(); }, { capture: true, once: true }); }); await s.page.click(s.size[0] / 2, s.size[1] / 2);
     for (let k = 0; k < 40 && (await wants()); k++) await new Promise((r) => setTimeout(r, k < 5 ? 20 : 50));
   }
   await s.page.eval(() => { const x = gecam.session; if (x.input.needsClick) x.input.mouse.vain = 9; x.screens.hud.clicks = false; }); // no mouse to be had here: then a click is a click at once
@@ -110,7 +110,7 @@ export async function keys(c) {
       list.push({ png: await picture(s), label: String(n) });
     }
     fs.writeFileSync(file, JSON.stringify({ seed, after, set, challenge, steps: all.map((a) => a.step).join(', ') }));
-    const shown = list.slice(-24), f = path.resolve(c.flags.out ?? path.join(c.outDir(dir), 'keys.png')), { sheet } = await import('./sheet.mjs'); if (shown.length) fs.writeFileSync(f, shown.length === 1 ? shown[0].png : sheet(shown, shown.length > 4 ? 3 : 2, shown.length > 9 ? 480 : 640));
+    const shown = list.slice(-24), f = path.resolve(c.flags.out ?? path.join(c.outDir(dir), 'keys.png')), { sheet } = await import('./sheet.mjs'); if (shown.length) fs.writeFileSync(f, shown.length === 1 ? shown[0].png : sheet(shown, shown.length > 4 ? 3 : 2, shown.length > 9 ? 480 : 640, s.size));
     console.log(lines.join('\n')); if (st.over) console.log(`The run is over: ${st.over.won ? 'won' : 'lost'}${st.over.title ? `, "${st.over.title}"` : ''}${st.over.lines?.length ? ` (${st.over.lines.join(' | ')})` : ''}`);
     const more = st.over ? (st.menu ? '--on "Enter"' : '--on "wait 2, Enter"') : '--on "..."'; console.log(`${st.goal && !st.over ? `Goal: ${st.goal}. ` : ''}Go on from here: ./gecam keys ${c.rel(dir)} ${more}`);
     console.log(`Pictures: ${c.rel(f)}${list.length > 24 ? `   (of the last 24 of ${list.length} steps)` : ''}`);

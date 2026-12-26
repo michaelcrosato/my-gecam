@@ -5,7 +5,7 @@ const joe = g.people.add('ranger', { at: [4, -8], facing: 90 });      // ids: ./
 g.people.add('guard_old', { at: [0, -20], doing: 'guard', name: 'Walt', voice: 'old_man_slow', mood: 'tired' });
 ```
 Options: `at` (`[x, z]`: free ground, beside the car or table that stands there), `facing` (heading, place, or whom to), `name` (shown in captions), `mood`,
-`health` (100), `doing`, `voice` (fits the body by itself), `seed` (other clothes). The first of an id wears what `look` shows, every further one other colours. They breathe, blink, look at people and
+`health` (100), `doing`, `voice` (fits the body by itself), `seed` (other clothes), `signed` (true: the tape shows the face; by itself it hides everybody's, see `./gecam help cam`). The first of an id wears what `look` shows, every further one other colours. They breathe, blink, look at people and
 into the lens, step round each other and make room for you, and turn their heads to whoever speaks. Do nothing for that.
 
 **Who there is** (`_x` stands for `man_x` or `woman_x`). In uniform: police_patrol police_vest police_detective police_swat police_blue_shirt
@@ -16,6 +16,9 @@ _track_jacket _denim_jacket _balding _hood_up _hoodie _beige_sweater _afro _red_
 runner teen_boy_striped. Women: _red_blazer _navy_suit _skirt_suit teen_girl_hoodie _pink_blouse _brown_jacket _long_hair _cardigan
 _leather_jacket _pink_blazer _long_cardigan _short_blond _blue_blouse _party_curls _party_blond.
 Children: boy_blue_sweater girl_pink_top boy_orange_shirt girl_headscarf. Creatures: creature_tall creature_ape (no words; show little of them; the ape is nearly black: by night he needs a lamp near him or the moon behind him).
+
+**Somebody else**: `./gecam person "a woman of 60 in a raincoat, grey bob" --id aunt_may`, one sentence with age, build, hair and every garment. Ten minutes later she is in the library, made of photographs, and does all that is
+written here. The command ends with pictures of her before the camera: look at them. Adults only, invented ones; no badges or brands of real firms.
 
 **doing** (until told otherwise): stand wait guard patrol wander pace jog smoke drink phone write read film work fix search push direct_traffic
 sit sit_table sit_nervous crouch kneel lie sleep dance dance_wild cheer clap lean_rail arms_folded hands_in_pockets shiver cry stagger argue
@@ -62,5 +65,5 @@ girl.appear({ at: house.windows });     // or places of yours: { at: [[4, 2.8, -
 ```
 Your own body: `g.player.walk({ as: 'police_vest', name: 'Reyes', voice: 'man_gravel' })`; `g.player.person` is that person: film it, give it things, let it speak; its `face` turns you.
 Filmed by somebody else (`g.cam.film`, a tripod): whoever follows, stands or walks about keeps out of the line from the lens to the face it films.
-Mistakes people make: more than 12 full people near the camera (use a crowd behind them) or 12 different ids (each 28 MB of graphics memory; the same id again is
+Mistakes people make: more than 12 full people near the camera (use a crowd behind them) or 12 different ids (each up to 28 MB of graphics memory; the same id again is
 free and wears other colours); children in violent parts (refused, shots pass them by); `act` in every `update` step (call it once); no ground under `at`.
