@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // The engine's command line. Everything an agent needs to make a game without a human: ./gecam help
 import fs from 'node:fs'; import path from 'node:path';
-import { ROOT, loadIndex, search } from './lib/library.mjs'; import { findChrome } from './lib/find-chrome.mjs';
+import { ROOT, loadIndex, search, shown as rel } from './lib/library.mjs'; import { findChrome } from './lib/find-chrome.mjs';
 process.env.CHROME_PATH ??= findChrome() ?? '';
 if (!process.env.CHROME_PATH) delete process.env.CHROME_PATH;
 
@@ -12,7 +12,6 @@ class Oops extends Error {}
 if (typeof flags.out === 'string') fs.mkdirSync(path.dirname(path.resolve(flags.out)), { recursive: true });
 const oops = (what, fix) => { throw new Oops(`${what}\n  Fix: ${fix}`); };
 const num = (n, d) => { if (flags[n] === undefined) return d; const v = +flags[n]; if (!Number.isFinite(v)) oops(`--${n} is "${flags[n]}"`, `give a number: --${n} ${d ?? 5}`); return v; };
-const rel = (p) => path.relative(process.cwd(), p) || '.';
 const gameDir = () => {
   const n = rest[0]; if (!n) oops(`gecam ${cmd} needs a game`, `./gecam ${cmd} games/<name>`);
   const d = [n, path.join('games', n), path.join(ROOT, 'games', n)].map((p) => path.resolve(p)).find((p) => fs.existsSync(path.join(p, 'game.ts')) || fs.existsSync(path.join(p, 'game.js')));
@@ -23,7 +22,7 @@ const gameDir = () => {
 const oneGame = () => { if (rest.length > 1 && !['help', 'find', 'look', 'keys', 'person'].includes(cmd)) oops(`"${rest.slice(1).join(' ')}" was not understood`, Object.keys(flags).length ? 'several values need commas and no spaces: --at 2,4,6   --set scene=house,foes=0' : `one game at a time: ./gecam ${cmd} ${rest[0]}`); };
 const outDir = (dir) => { const o = path.join(dir, 'out'); fs.mkdirSync(o, { recursive: true }); return o; };
 /** What each command understands: a flag that does nothing must not pass in silence. */
-const FLAGS = { help: 'types', find: 'kind max', look: 'out seed at facing set', person: 'id body note again out', check: '', new: 'like', shot: 'at demo title phone size seed set tune choose together out log challenge clip lang', film: 'from to every demo title phone size seed set tune choose together out log challenge clip lang', play: 'seconds seed log runs pictures set tune choose together out phone size challenge clip lang', keys: 'on after seed set tune choose together out size challenge lang', sound: 'from to seed set out', screens: 'phone size set out lang', voices: 'fresh set', build: 'out seconds set model effort harness', test: 'set part', hub: 'mode how players scenario kind blind play seed limit out size', package: 'model effort harness offline set' };
+const FLAGS = { help: 'types', find: 'kind max', look: 'out seed at facing set', person: 'id body note again out', check: '', new: 'like', shot: 'at demo title phone size seed set tune choose together out log challenge clip lang captions', film: 'from to every demo title phone size seed set tune choose together out log challenge clip lang captions', play: 'seconds seed log runs pictures set tune choose together out phone size challenge clip lang captions', keys: 'on after seed set tune choose together out size challenge lang', sound: 'from to seed set out', screens: 'phone size set out lang', voices: 'fresh set', build: 'out seconds set model effort harness', test: 'set part', hub: 'mode how players scenario kind blind play seed limit out size', package: 'model effort harness offline set' };
 /** A slip of the finger, or a thing with the same words in its name: `drawer_open` is no `door_metal_open`. */
 function like(items, id, kinds, nearest) {
   const far = (a, b) => { let row = [...Array(b.length + 1).keys()]; for (let i = 1; i <= a.length; i++) { const next = [i]; for (let j = 1; j <= b.length; j++) next[j] = Math.min(next[j - 1] + 1, row[j] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); row = next; } return row[b.length]; };
@@ -38,7 +37,9 @@ const together = () => { const t = flags.together; if (t === true || (t !== unde
 const size = () => { if (flags.size === undefined) return {}; const [, w, h] = /^(\d+)x(\d+)$/i.exec(String(flags.size)) ?? []; if (!(w >= 200 && h >= 200 && w <= 4096 && h <= 4096)) oops(`--size is "${flags.size}"`, 'width x height of the window in pixels, 200 to 4096: --size 1600x900, --size 2100x900, --size 390x844 for a phone held upright'); return { width: +w, height: +h, whole: true }; };
 /** Games are in English and nothing else; the test languages are made of their own lines and show whether they are ready for more. */
 const testLanguage = () => { if (flags.lang === undefined) return null; if (!['en-XA', 'zh-XC', 'ar-XB'].includes(flags.lang)) oops(`--lang is "${flags.lang}"`, 'games are in English only. Three test languages show whether a game is ready for others: --lang en-XA (accents and brackets: a word without them is missing in the list for translators, a bracket that is missing is cut off), zh-XC (Chinese characters without spaces), ar-XB (from right to left).'); return flags.lang; };
-const stage = async (dir, o = {}) => { const lang = testLanguage(), { Stage } = await import('./lib/stage.mjs'); const s = await Stage.open(dir, { gpu: flags.soft ? 'swiftshader' : undefined, quality: flags.phone ? 'low' : undefined, args: settings(), tune: settings('tune'), choose: settings('choose'), together: together(), lang, ...size(), ...o }); if (!s.browser.gpu.hardware) console.log(`(${s.browser.gpu.summary})`); return s; };
+/** --captions off: what is said is not written into the picture, as if the player had switched that off in Settings. */
+const captions = () => { if (flags.captions === undefined) return null; if (!['off', 'on', 'large'].includes(flags.captions)) oops(`--captions is "${flags.captions}"`, 'one of the three in Settings: --captions off, on or large'); return flags.captions; };
+const stage = async (dir, o = {}) => { const lang = testLanguage(), { Stage } = await import('./lib/stage.mjs'); const s = await Stage.open(dir, { gpu: flags.soft ? 'swiftshader' : undefined, quality: flags.phone ? 'low' : undefined, args: settings(), tune: settings('tune'), choose: settings('choose'), together: together(), lang, captions: captions(), ...size(), ...o }); if (!s.browser.gpu.hardware) console.log(`(${s.browser.gpu.summary})`); return s; };
 /** --challenge battery, --clip "the stairs": where the run begins instead of at the game's own start. A clip is played as the title does it: g.demo is true, and nothing happens to the player. */
 const scene = async (s) => {
   const { challenge, clip } = flags; if (challenge === undefined && clip === undefined) return null; const spec = await s.call('spec'), all = Object.keys((challenge !== undefined ? spec.challenges : spec.clips) ?? {}), name = String(challenge ?? clip), what = challenge !== undefined ? 'challenge' : 'clip';
@@ -48,8 +49,11 @@ const scene = async (s) => {
 };
 const journal = (list, max = 40) => { if (flags.log) max = 1e9; const l = list.length > max ? [...list.slice(0, max >> 1), ['...', `${list.length - max} more: --log shows all of it`], ...list.slice(-(max >> 1))] : list; return l.map(([t, w]) => `  ${typeof t === 'number' ? t.toFixed(1).padStart(6) + ' s' : t.padStart(8)}  ${w}`).join('\n'); };
 
-/** What the engine noticed about what the game draws itself. */
-const notes = (st) => { for (const n of st.notes ?? []) console.log(`Note: ${n}`); };
+/** What the engine noticed about what the game draws itself, and once, that nobody can tell yet how long what is said will take. */
+const notes = async (st) => {
+  for (const n of st.notes ?? []) console.log(`Note: ${n}`); if (!st.mute) return; const { speaks } = await import('./lib/voices.mjs'), one = st.mute === 1;
+  console.log(`(${one ? 'One line that is said here has' : `${st.mute} lines that are said here have`} no voice yet: a murmur stands in, and how long ${one ? 'it takes' : 'they take'} is guessed. ${speaks() ? '' : 'The speech model is missing on this machine: ./setup fetches it once, 570 MB. Then '}./gecam voices ${rest[0]} records ${one ? 'it' : 'them'}.)`);
+};
 /** Seconds without a step and without news after which `play` gives a run up: distant noises are no news. */
 const IDLE = 120, stirs = (list, from) => list.slice(from).some(([, w]) => !/^sound /.test(w));
 
@@ -58,9 +62,11 @@ const usage = () => `gecam - make games that look like real 1980s and 90s footag
   new <name> [--like walk|shooter|drive|fly|camera]   a new game in games/<name>, ready to run
   find <words>[, <words> ...] [--kind person]         search the library, for several things at once; without words: every id there is
   look <id> [<id> ...]                                a picture of library things
-  person "<one sentence>" --id trucker_joe            a new person from photographs, for every game: about ten minutes, needs Codex or another image generator. Adults only.
+  person "<one sentence>" --id trucker_joe            a new person from photographs, for every game: about eleven minutes, more if others are being made. Needs Codex or another image
+                                                      generator. Adults only. What makes a good sentence, whose outline he gets, what to do about mistakes: help person
        [--body ranger] [--note "jacket open"] [--again head]   whose build to start from, what else to ask of the pictures, which of them to take anew
-  person look <id> [<id> ...]                         somebody of the library before the camera: near, talking, walking, by lamp, from behind, sitting
+  person look <id> [<id> ...]                         somebody of the library before the camera: near, talking, walking, by lamp, from behind, sitting, and close as he speaks
+  person back <id>                                    who he was before he was made anew, with --again or another sentence; the same again: the new one
   look <place> [--seed maple] [--set state=squalid]   the plan of a house, shop or street, as text and picture: rooms, doors, spots, closets, what comes with it
        [--at -12,-60 --facing 20]                     with the coordinates of your game; look <game>: the plans of all its houses
   help <topic> [<topic> ...] [--types]                exact calls of the parts: game together buildings nature roads people vehicles flight action camera light sound ui input world hub
@@ -69,7 +75,7 @@ const usage = () => `gecam - make games that look like real 1980s and 90s footag
   check <game>                                        types and common mistakes, and what translators would miss, in seconds
   shot <game> --at 2,10,30 [--demo no] [--phone]      pictures at those seconds, as one sheet (--demo no: nobody plays; --title: the run behind the title screen, g.demo is true;
                                                       --phone: the lighter light of phones; --out <file> with shot, film and play, when several run at once)
-  film <game> --from 5 --to 8 [--every 0.25]          a strip of frames, to judge motion
+  film <game> --from 5 --to 8 [--every 0.25]          a strip of frames, to judge motion: up to 96, on a sheet for every 24
   ... --size 1600x900                                 with shot, film, play, keys, screens: in a window of that size, filled to its edges. Players have
                                                       all shapes: look at 2100x900 and at 390x844, a phone held upright, as well (without it: 960x720)
   play <game> [--seconds 900] [--seed 3] [--log]      the autopilot plays; what happened, pictures, problems, speed
@@ -82,8 +88,9 @@ const usage = () => `gecam - make games that look like real 1980s and 90s footag
   ... --choose suspects=hard                          with shot, film, play, keys: what a player can choose in Settings, This game (choices in game())
   ... --together 'split-screen versus'                with shot, film, play: several play, each by the autopilot; with keys: you are the first of them
       --lang en-XA                                    with shot, film, play, keys, screens: a test language, to see whether the game is ready for translators; en-XA accents, zh-XC Chinese signs, ar-XB right to left
+  ... --captions off                                  with shot, film, play: without the writing of what is said, as a player can switch it off in Settings (or large)
   ... --challenge last-battery, --clip "the stairs"   with shot, film, play (the first also with keys): begins with this challenge, or with this scene of the title screen
-  sound <game> --from 5 --to 20                       what the microphone hears, in words and as a picture
+  sound <game> --from 5 --to 20                       what the microphone hears, in words and as a picture, and what was played and nobody hears
   screens <game> [--phone] [--lang en-XA]             title, play, pause and results as a player sees them, on a television and on a phone held upright (--phone: held both ways)
   voices <game>                                       records the spoken lines (build and test do it too)
   build <game>                                        one self-contained HTML file
@@ -102,7 +109,7 @@ const commands = {
     for (const asked of rest) {
       const topic = asked.replace(/^g\.(?=.)/, '');
 const dirs = { challenge: 'hub', challenges: 'hub', clip: 'hub', clips: 'hub', ghosts: 'hub', rounds: 'hub', '52in1': 'hub', online: 'hub', together: 'core/together', players: 'core/together', seats: 'core/together', 'co-op': 'core/together', coop: 'core/together', versus: 'core/together', 'split-screen': 'core/together', 'same-screen': 'core/together', 'shared-world': 'hub/shared-world', shared: 'hub/shared-world', conflict: 'people/conflict', police: 'people/conflict', arrest: 'people/conflict', squad: 'people/conflict', squads: 'people/conflict', fight: 'people/conflict', fighting: 'people/conflict', stalk: 'people/conflict', hunter: 'people/conflict', cam: 'camera', cars: 'vehicles', driving: 'vehicles', traffic: 'vehicles', flight: 'vehicles/flight', aircraft: 'vehicles/flight', flying: 'vehicles/flight', planes: 'vehicles/flight', player: 'action', weapons: 'action', fx: 'action', effects: 'action', voices: 'sound', music: 'sound', controls: 'input', dualsense: 'input', props: 'world', sky: 'light', weather: 'light', lamps: 'light', buildings: 'place/buildings', rooms: 'place/buildings', house: 'place/buildings', street: 'place/buildings', nature: 'place/nature', forest: 'place/nature', wilderness: 'place/nature', backdrop: 'place/nature', roads: 'place/roads', track: 'place/roads', airfield: 'place/roads' };
-      if (['shot', 'film', 'play', 'screens', 'find', 'look', 'person', 'check', 'build', 'test', 'new', 'voices', 'keys', 'package'].includes(topic) || (['sound', 'hub'].includes(topic) && rest.length === 1 && flags.command)) { let mine = false; const t = usage().split('\n').filter((l) => { if (/^ {2}\S/.test(l)) mine = new RegExp(`^ {2}${topic}\\b`).test(l) || (/^ {2}\.\.\. --set/.test(l) && ['shot', 'film', 'play', 'sound', 'keys'].includes(topic)) || (/^ {2}\.\.\. --(?:tune|choose)/.test(l) && ['shot', 'film', 'play', 'keys'].includes(topic)) || (/^ {2}\.\.\. --challenge/.test(l) && ['shot', 'film', 'play', 'keys'].includes(topic)) || (/^ {2}\.\.\. --size/.test(l) && ['shot', 'film', 'play', 'keys', 'screens'].includes(topic)) || (/^ {2}\.\.\. --together/.test(l) && ['shot', 'film', 'play', 'keys'].includes(topic)); return mine && l.trim(); }); console.log(`./gecam\n${t.join('\n')}`); continue; }
+      if (['shot', 'film', 'play', 'screens', 'find', 'look', 'person', 'check', 'build', 'test', 'new', 'voices', 'keys', 'package'].includes(topic) || (['sound', 'hub'].includes(topic) && rest.length === 1 && flags.command)) { let mine = false; const t = usage().split('\n').filter((l) => { if (/^ {2}\S/.test(l)) mine = new RegExp(`^ {2}${topic}\\b`).test(l) || (/^ {2}\.\.\. --set/.test(l) && ['shot', 'film', 'play', 'sound', 'keys'].includes(topic)) || (/^ {2}\.\.\. --(?:tune|choose)/.test(l) && ['shot', 'film', 'play', 'keys'].includes(topic)) || (/^ {2}\.\.\. --challenge/.test(l) && ['shot', 'film', 'play', 'keys'].includes(topic)) || (/^ {2}\.\.\. --size/.test(l) && ['shot', 'film', 'play', 'keys', 'screens'].includes(topic)) || (/^ {2}\.\.\. --together/.test(l) && ['shot', 'film', 'play', 'keys'].includes(topic)) || (/^ {2}\.\.\. --captions/.test(l) && ['shot', 'film', 'play'].includes(topic)); return mine && l.trim(); }); console.log(`./gecam\n${t.join('\n')}`); if (topic === 'person') console.log(`\n${fs.readFileSync(path.join(ROOT, 'tools/person/HELP.md'), 'utf8').trim()}`); continue; }
       if (/^places?$/.test(topic)) { console.log('g.place has three help pages: ./gecam help buildings (houses, rooms, streets, shops), help nature (forest, wilderness, countryside, shore), help roads (expressway, track, mountain road, airfield).'); continue; }
       if (topic.includes('.')) { const { callOf } = await import('./lib/types.mjs'), [a, b] = topic.split('.'), t = callOf((/^people\/c/.test(dirs[a] ?? '') ? 'people' : dirs[a]) ?? dirs[a + 's'] ?? { game: 'core', g: 'core', pad: 'core', autopilot: 'core', rng: 'core', saved: 'core', engine: 'engine', person: 'people', crowd: 'people', hunt: 'people', vehicle: 'vehicles', car: 'vehicles', plane: 'vehicles/flight', route: 'place/roads', track: 'place/roads', camera: 'camera', weapon: 'action' }[a] ?? a, b); if (!t.text) oops(`there is no call "${b}" in ${a}`, t.near ? `did you mean ${t.near}? All of them: ./gecam help ${a}` : `see ./gecam help ${a}`); console.log(t.text + '\n'); continue; }
       const part = dirs[topic] ?? dirs[topic + 's'] ?? (/^(vehicle|sound|camera|light|building|road)$/.test(topic) ? dirs[topic + 's'] ?? { vehicle: 'vehicles' }[topic] : null) ?? { person: 'people', game: 'core', autopilot: 'core' }[topic] ?? topic, f = path.join(ROOT, 'engine/src', part, 'HELP.md');
@@ -132,6 +139,7 @@ const dirs = { challenge: 'hub', challenges: 'hub', clip: 'hub', clips: 'hub', g
     const hits = search(items, asked[0] ?? '', { kind: flags.kind, max: num('max', asked.length ? 24 : 400) });
     if (!hits.length) oops(`nothing in the library matches "${rest.join(' ')}"`, `${rest.length > 2 ? 'several things at once need commas: ./gecam find tent, radio, truck. Or ' : ''}try fewer or simpler words${flags.kind ? ', or leave out --kind' : ''}. Kinds: ${[...new Set(Object.values(items).filter((i) => !i.hidden).map((i) => i.kind))].join(', ')}`);
     for (const { id, it } of hits) console.log(`${id.padEnd(26)} ${it.kind.padEnd(9)} ${it.about}`);
+    const near = hits.filter(({ it }) => it.kind === 'person' && it.files.blobs).map((h) => h.id); if (near.length) console.log(`Made from photographs, so ${near.length > 1 ? 'their faces hold' : 'the face holds'} up near, where the tape is to show ${near.length > 1 ? 'them' : 'it'} (./gecam help camera): ${near.join(' ')}`);
   },
 
   async check() {
@@ -164,21 +172,25 @@ const dirs = { challenge: 'hub', challenges: 'hub', clip: 'hub', clips: 'hub', g
       const { sheet } = await import('./lib/sheet.mjs'), f = path.resolve(flags.out ?? path.join(outDir(dir), 'shot.png'));
       fs.writeFileSync(f, list.length === 1 ? list[0].png : sheet(list, list.length > 4 ? 3 : 2, 640, s.size));
       if (list.length < at.length) console.log(`The run ended after ${st.time.toFixed(1)} s (${st.over.won ? 'won' : 'lost'}${st.over.title ? `: "${st.over.title}"` : ''}): no pictures for ${at.slice(list.length).join(', ')} s. --demo no keeps the autopilot out, --seed <n> takes another run.`);
-      console.log(rel(f)); if (st.journal.length) console.log(journal(st.journal, 16)); notes(st);
+      console.log(rel(f)); if (st.journal.length) console.log(journal(st.journal, 16)); await notes(st);
     } finally { await s.close(); }
   },
 
   async film() {
-    const dir = gameDir(), from = num('from', 2), to = num('to', from + 2), every = num('every', Math.max(1 / 30, (to - from) / 11));
-    if (!(to > from)) oops(`--to ${to} is not after --from ${from}`, 'for example --from 5 --to 8');
+    const dir = gameDir(), from = num('from', 2), to = num('to', from + 2); if (!(to > from)) oops(`--to ${to} is not after --from ${from}`, 'for example --from 5 --to 8'); if (flags.every !== undefined && !(num('every') >= 1 / 60)) oops(`--every is "${flags.every}"`, 'seconds from one picture to the next, 0.0167 at least: --every 0.25');
+    const every = num('every', Math.max(1 / 30, (to - from) / 11)), { STRIP, strips } = await import('./lib/sheet.mjs'), many = Math.floor((to - from) / every + 1e-6) + 1, most = Math.min(many, STRIP * 4);
     const s = await stage(dir);
     try {
       await s.call('begin', flags.demo !== 'no', flags.seed ? num('seed') : undefined, !!(flags.title || flags.clip), await scene(s)); await s.call('advance', from);
       const list = [{ png: await s.photo(), label: `${from}s` }]; let st = await s.call('status');
-      for (let t = from + every; t <= to + 1e-6 && list.length < 24 && !st.over; t += every) { st = await s.call('advance', every, every); list.push({ png: await s.photo(), label: st.time.toFixed(2) }); }
+      for (let t = from + every; list.length < most && !st.over; t += every) { st = await s.call('advance', every, every); list.push({ png: await s.photo(), label: st.time.toFixed(2) }); }
       if (st.over) console.log(`The run ended after ${st.time.toFixed(1)} s (${st.over.won ? 'won' : 'lost'}${st.over.title ? `: "${st.over.title}"` : ''}): nothing to film after that. --demo no keeps the autopilot out, --seed <n> takes another run.`);
-      const { sheet } = await import('./lib/sheet.mjs'), f = path.resolve(flags.out ?? path.join(outDir(dir), 'film.png'));
-      fs.writeFileSync(f, sheet(list, 4, 480, s.size)); console.log(rel(f));
+      else if (most < many) { const next = +(from + most * every).toFixed(3); console.log(`These are the first ${most} of ${many} pictures: more at once nobody can look at. The others: --from ${next} --to ${to} --every ${+every.toFixed(4)}, or fewer of them with a larger --every.`); }
+      // More than one sheet can show at a size at which one still sees something: several, one after the other.
+      const { sheet } = await import('./lib/sheet.mjs'), f = path.resolve(flags.out ?? path.join(outDir(dir), 'film.png')), name = (i) => (i ? f.replace(/(\.\w+)?$/, (e) => `-${i + 1}${e}`) : f); let had = 0;
+      strips(list.length).forEach((n, i) => { const own = list.slice(had, (had += n)); fs.writeFileSync(name(i), sheet(own, 4, 480, s.size)); console.log(`${rel(name(i))}${list.length > n ? `   (${own[0].label.replace(/s?$/, ' s')} to ${own.at(-1).label.replace(/s?$/, ' s')})` : ''}`); });
+      if (!flags.out) for (let i = strips(list.length).length; i < 9; i++) fs.rmSync(name(i), { force: true }); // what is left of a longer film would only confuse
+      await notes(st);
     } finally { await s.close(); }
   },
 
@@ -217,7 +229,7 @@ const dirs = { challenge: 'hub', challenges: 'hub', clip: 'hub', clips: 'hub', g
       const missing = st.used.filter((id) => s.items[id] && !s.items[id].hidden && !s.packed.has(id)), own = missing.length ? (await import('./lib/library.mjs')).engineOwn() : null, left = missing.filter((id) => !own.has(id)); if (left.length) console.log(`Not packed into game.html: ${left.join(', ')}\n  Fix: write these names as plain strings somewhere in the source, or list them: game({ assets: ['${left[0]}'], ... }).`);
       const { hintOf } = await import('./lib/lines.mjs'); if (hintOf(s.words)) console.log(`(${hintOf(s.words)})`); if (st.unlisted?.length && !s.words.failed) console.log(`Shown, but in no line of the list for translators: ${st.unlisted.slice(0, 8).map((u) => `${JSON.stringify(u.text)}${s.place(u.stack) ? ` (${s.place(u.stack)})` : ''}`).join(', ')}${st.unlisted.length > 8 ? ` and ${st.unlisted.length - 8} more` : ''}\n  Fix: write the words where they are shown, or in a table that is read there; what goes into a blank has to stand in the source as well. ./gecam check ${rest[0]} says what else is missing.`);
       if (black.length > 1 && black.length > list.length * 0.2) console.log(`Black: in ${black.length} of ${list.length} pictures (${black.slice(0, 8).map((p) => p.label).join(', ')}) there is nothing to be seen.\n  Fix: dark is fine, blind is not. Leave something: trunks against the sky (g.sky.moonlight, ${st.moon} now, 20 shows them), a far lamp, a window. Or keep such moments to a few seconds.`);
-      if (st.journal.length) console.log(journal(st.journal)); if (st.dropped) console.log(`(${st.dropped} more lines from the middle were thrown away: more than 2000 are too many to keep)`); notes(st); console.log(`Pictures: ${rel(f)}   (${((Date.now() - t0) / 1000).toFixed(0)} s to run${gpu ? `; one picture takes ${gpu.toFixed(1)} ms of graphics card and ${st.cpu.toFixed(1)} ms of processor${slow ? ', and 16.7 ms are all there is' : ''}${others ? `, while ${others} other game${others > 1 ? 's' : ''} ran on this machine: alone it is less` : ''}` : ''})`);
+      if (st.journal.length) console.log(journal(st.journal)); if (st.dropped) console.log(`(${st.dropped} more lines from the middle were thrown away: more than 2000 are too many to keep)`); await notes(st); console.log(`Pictures: ${rel(f)}   (${((Date.now() - t0) / 1000).toFixed(0)} s to run${gpu ? `; one picture takes ${gpu.toFixed(1)} ms of graphics card and ${st.cpu.toFixed(1)} ms of processor${slow ? ', and 16.7 ms are all there is' : ''}${others ? `, while ${others} other game${others > 1 ? 's' : ''} ran on this machine: alone it is less` : ''}` : ''})`);
     } finally { await s.close(); }
   },
 };

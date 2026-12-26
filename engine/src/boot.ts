@@ -19,7 +19,7 @@ const far = aside('files', () => ({ inflate: async (b: Uint8Array<ArrayBuffer>):
 
 /** The page behind every game: finds its assets, opens the session, and hands the tools a way in. */
 export async function boot(spec: GameSpec<any>): Promise<void> {
-  const tools = (globalThis as any).__gecamTools as undefined | { library: string; preload: string[]; quality?: 'high' | 'low'; args?: Record<string, string>; tune?: Record<string, string>; choose?: Record<string, string>; together?: string; keys?: boolean; /** As a player's window shows it: the picture runs on to its very edge. */ whole?: boolean };
+  const tools = (globalThis as any).__gecamTools as undefined | { library: string; preload: string[]; quality?: 'high' | 'low'; args?: Record<string, string>; tune?: Record<string, string>; choose?: Record<string, string>; together?: string; keys?: boolean; /** What Settings says about captions, for this run. */ captions?: 'off' | 'on' | 'large' | null; /** As a player's window shows it: the picture runs on to its very edge. */ whole?: boolean };
   tongue.begin(); tongue.watch = !!tools; // before anything is shown or measured
   const stage = document.createElement('div'), canvas = document.createElement('canvas');
   stage.id = 'stage'; canvas.id = 'picture'; canvas.width = Math.max(1, innerWidth); canvas.height = Math.max(1, innerHeight); // a frame that is not shown yet has no size
@@ -78,7 +78,7 @@ function hook(s: Session): void {
     return btoa(t);
   };
   s.engine.gpu.profile = true;
-  const { args = {}, tune = {}, choose = {}, together = null, keys = false } = (globalThis as any).__gecamTools ?? {};
+  const { args = {}, tune = {}, choose = {}, together = null, keys = false, captions = null } = (globalThis as any).__gecamTools ?? {}; if (captions) s.settings.set('captions', captions);
   s.replays = false; s.asPlayer = true; s.args = args; s.dev.from(tune); s.choices.from(choose);
   let tail = 60; const spent = { step: 0, draw: 0 };
   /** Texts that were shown and stand in no line of the page: nobody could translate them. No results are shown here, so theirs are asked for. */
@@ -88,7 +88,7 @@ function hook(s: Session): void {
   (globalThis as any).gecam = {
     session: s,
     // Several play: the autopilot for each of them, or for all but the first, who has the real keys.
-    load: async () => { await s.load(); s.sit(together, { plan: keys ? [{ input: s.input }, ...Array.from({ length: 7 }, () => ({ auto: true }))] : [] }); },
+    load: async () => { const { Hud } = await import('./ui/hud.ts'); s.settings.watch((p) => { Hud.of(s.engine.canvas, s.input).captions = p.captions; }); /* else the screens do it, which are not here */ await s.load(); s.sit(together, { plan: keys ? [{ input: s.input }, ...Array.from({ length: 7 }, () => ({ auto: true }))] : [] }); },
     /** The ways to play together in which more people and things are in the world than alone, and one of them for the next runs. */
     ways: () => waysFor(s.spec).filter((w) => w.how !== null).map((w) => w.key),
     sit: (way: string | null) => s.sit(way),
@@ -117,7 +117,7 @@ function hook(s: Session): void {
       }
       return this.status();
     },
-    status: () => ({ where: s.run.over ? [] : s.report(), seed: s.run.seed, time: +s.run.time.toFixed(2), over: s.run.over, phase: s.phase, journal: s.run.journal, notes: [...s.run.notes], used: [...s.assets.used], open: [...s.assets.open], points: s.run.points, /** Seconds since the autopilot's man last got a metre further. */ stands: s.stands, moon: (s.run as any).sky?.moonlight, dropped: s.run.dropped, parts: s.run.parts, timings: s.engine.gpu.timings, /** Milliseconds of processor for each sixtieth of a second: the step, and its share of a picture. */ cpu: spent.step + (spent.draw * s.engine.view.model.rate) / 60, rays: s.engine.rays.stats, ...about(), trial: s.trial && { id: s.trial.id, score: s.trial.score, target: s.trial.target, label: s.trial.label, over: s.trial.over } , unlisted: unlisted() }),
+    status: () => ({ where: s.run.over ? [] : s.report(), seed: s.run.seed, time: +s.run.time.toFixed(2), over: s.run.over, phase: s.phase, journal: s.run.journal, notes: [...s.run.notes], used: [...s.assets.used], open: [...s.assets.open], points: s.run.points, /** Seconds since the autopilot's man last got a metre further. */ stands: s.stands, moon: (s.run as any).sky?.moonlight, dropped: s.run.dropped, parts: s.run.parts, timings: s.engine.gpu.timings, /** Milliseconds of processor for each sixtieth of a second: the step, and its share of a picture. */ cpu: spent.step + (spent.draw * s.engine.view.model.rate) / 60, rays: s.engine.rays.stats, ...about(), trial: s.trial && { id: s.trial.id, score: s.trial.score, target: s.trial.target, label: s.trial.label, over: s.trial.over }, unlisted: unlisted(), /** Lines that were said and have no recording. */ mute: (s.run as any).sound?.murmured?.size ?? 0 }),
     /** The game's own description, as far as it is words and numbers: for the head of its page. */
     spec: () => JSON.parse(JSON.stringify(s.spec)),
     /** A challenge from its beginning to its end, without pictures: by the autopilot, or by somebody who does nothing (null) or holds one thing down all the time, [action, how far]. */

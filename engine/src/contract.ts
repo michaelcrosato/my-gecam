@@ -17,6 +17,7 @@ import type { Input, VirtualSource } from './input/input.ts';
 import type { Lamp, LampOptions } from './light/lamps.ts';
 import type { Board } from './ui/board.ts';
 
+/** [x, z]: on the ground there, a tripod 1.5 m above it. [x, y, z] or a Vector3: exactly there; y counts from zero, not from the ground, whose height is g.world.point([x, z]).y. */
 export type Place = [number, number] | [number, number, number] | Vector3;
 /** A heading in degrees, or a place to face. */
 export type Facing = number | Place;
