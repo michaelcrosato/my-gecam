@@ -58,3 +58,5 @@ export const TOOLS: Record<string, { use: 'light' | 'talk' | 'swing' | 'spray' |
   torch: { use: 'light', weight: 0.8 }, torch_old: { use: 'light', weight: 0.4 }, radio: { use: 'talk', weight: 0.5 }, microphone: { use: 'talk', weight: 0.35 }, camcorder: { use: 'film', weight: 0.8 },
   crowbar: { use: 'swing', weight: 1.8, damage: 48 }, bat: { use: 'swing', weight: 1, damage: 44 }, extinguisher: { use: 'spray', weight: 8 }, grenade: { use: 'throw', weight: 0.4 },
 };
+/** What hands begin so that others see or hear it. A shot is counted by itself. */
+export const DEEDS = ['reload', 'thrust', 'swing', 'throw', 'click', 'switch', 'talk', 'film'] as const;

@@ -27,7 +27,7 @@ export async function tryScenes(s, spec, points = []) {
   const found = own.length ? own : [{ name: 'the beginning', seconds: 22 }, ...[...new Map(points.map((p) => [p.name, p])).values()].slice(0, 6).map((p) => ({ name: p.name, seconds: 22, from: p.data }))];
   for (const t of found) {
     let best = null; for (const seed of t.seed !== undefined ? [t.seed] : [0, 1, 2, 3, 4].map((i) => first + i)) { await s.call('begin', true, seed, true, { args: t.args, from: t.from, seed, skip: t.skip, challenge: t.challenge }); const r = await s.call('advance', t.seconds, 0.1), lasted = r.over ? r.time - (t.skip ?? 0) - 1 : t.seconds; if (!best || lasted > best.lasted) best = { seed, lasted }; if (lasted >= t.seconds - 0.1) break; }
-    out.push({ ...t, seed: best.seed }); if (best.lasted < t.seconds - 0.1) notes.push({ what: `clip "${t.name}" is over after ${best.lasted.toFixed(0)} s of ${t.seconds}${t.seed === undefined ? ', in each of five worlds' : ''}`, fix: `make it shorter, begin it elsewhere (from, args, skip), or keep the game from ending there: if (caught && !g.cheat) g.end(...).` });
+    out.push({ ...t, seed: best.seed }); if (best.lasted < t.seconds - 0.1) notes.push({ what: `clip "${t.name}" is over after ${best.lasted.toFixed(0)} s of ${t.seconds}${t.seed === undefined ? ', in each of five worlds' : ''}`, fix: `make it shorter, begin it elsewhere (from, args, skip), or keep the game from ending there: if (caught && !g.cheat.safe) g.end(...).` });
   }
   return { scenes: out, notes };
 }

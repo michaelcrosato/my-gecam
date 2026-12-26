@@ -11,7 +11,8 @@ other pages of the same browser go on. What you return is still your state.
 translates it one day. They cannot know what `words` in game() tells: `words: { brief: 'what the game is, its tone, who talks and how, the player a man or a woman, jokes explained', names: ['Owen', 'Elk Hollow'],
 notes: { Strike: 'a button: he hits' } }`. `./gecam check` says what is missing and where; `shot`, `play` and `screens` with `--lang en-XA` show every word that is in the list with accents. Two things that are counted
 are two texts, or stand with a comma between them. Lists go together with commas, signs or new rows, `` `Not cleared: ${rooms.join(', ')}` ``, never with words (`join(' and ')`): nobody can take that
-apart again. A text the tools cannot follow gets into the list by its note: `notes: { 'The whole text': 'where it stands' }`. For a correct plural or a line for none:
+apart again. A text the tools cannot follow gets into the list by its note: `notes: { 'The whole text': 'where it stands' }`. What no note fits, the check goes on naming, as a remark. For a correct
+plural or a line for none:
 ```ts
 g.ui.goal(g.line({ zero: 'No reels left', one: '{count} reel left', other: '{count} reels left' }, { count: n }));   // plain English, goes wherever a text goes
 g.clock(16 * 60 + 35)                    // '4:35 PM', and on the screen every language shows it its own way
@@ -54,7 +55,7 @@ tune: { patience: [0.7, 0, 1, 'Its patience'], far: [24, 8, 60, 'Metres it walks
 if (watched > g.tune.patience * 40) ...                  // read it where it is needed: a copy made in build counts only from the next try on, and the slider says so
 ```
 `./gecam play games/x --tune patience=0.4` (shot, film, keys as well) moves the same ones. Dev mode has more by itself: pace, stamina, health, battery, moonlight and the car's strength, nothing that hurts or runs out, slow motion, single
-pictures, every checkpoint, the autopilot, a free camera, readings of the machine, and "Copy the values" for whoever changes the source. While anything is changed the picture says DEV and nothing is saved.
+pictures, every checkpoint, the autopilot, a free camera, readings of the machine, and "Copy the values" for whoever changes the source. While anything is changed the picture says DEV and nothing is saved, nor after a checkpoint that was reached that way.
 
 **For yourself** `g.log('door open', n)` appears in `play` and `shot` with its time. `g.args.scene` is what `--set scene=house` says: begin there, to look at a later part.
 `g.demo` is true on the title screen only (`shot --title` shows that run): start it where there is something to see. `g.auto` is true whenever the autopilot plays.

@@ -34,7 +34,7 @@ const BIKE: [number, number, number] = [0, 1.14, 0.03];
 /** Something a person is doing until it is over or something else takes its place. */
 class Task implements Done { done = false; end(): void { this.done = true; } }
 interface Trip extends Task { goal: () => Vector3; near: number; speed: number; way: Vector3[]; aim: Vector3; /** Height from which the way was planned. */ from: number; replan: number; keep: boolean; stuck: number; /** Steps back for this long after getting nowhere, and how often that has happened. */ back: number; tries: number; bx: number; bz: number }
-interface Deed extends Task { name: string; layer: Layer; left: number; stays: boolean; upper: boolean; then: Clip | null; travels: boolean; root: [number, number, number]; up: number; hide: Object3D | null }
+interface Deed extends Task { name: string; layer: Layer; left: number; stays: boolean; upper: boolean; then: Clip | null; travels: boolean; root: [number, number, number]; up: number; hide: Object3D | null; /** Begun by a player's hands: see `acts`. */ own?: boolean }
 const isPlace = (x: any): x is Place => Array.isArray(x) || x instanceof Vector3;
 /** Whoever does this lies on the ground. */
 const LIES = /^(lie|sleep|prone|fall|wounded)$/;
@@ -215,6 +215,8 @@ export class Person implements Contract {
     if (this.limping && (name === null || name === 'tactical')) { if (this.health < 90) name = 'limp'; else this.limping = false; } if (name === null) { this.body.gait.styleShare = 0.25; return; } const [m, f] = choose('person.gait', 'walk', name, GAITS), c = this.people.clips.get((this.body.proto.sex === 'f' && f) || m); this.body.gait.style = this.body.gait.pace(c); this.body.gait.styleShare = 1; }
 
   // ---------------------------------------------------------------------------------------------- doing
+  /** A movement of his hands that every copy of the run begins by itself (Weapons.does): `facts` leaves it out, or his body would make it twice. @internal */
+  acts(name: string): void { this.act(name); for (const d of [this.over, this.deed]) if (d?.name === name) d.own = true; }
   act(name: string, o: { loop?: boolean; seconds?: number; speed?: number } = {}): Done {
     const v = options('person.act', o, { loop: 'boolean?', seconds: 'positive?', speed: ['positive', 1] });
     if (name === 'reload') return this.reload(v.seconds ?? 2.2);
@@ -341,7 +343,9 @@ export class Person implements Contract {
   /** Point the held thing really points at, with the wavering of the arms. */
   aimPoint(out = new Vector3()): Vector3 { return out.copy(this.aimed); }
   private reloading: Task | null = null; private reloadLeft = 0; private reloadFor = 1;
-  private reload(seconds: number): Done { this.reloading?.end(); this.reloadLeft = this.reloadFor = Math.max(0.6, seconds); this.body.reload = 0; return (this.reloading = new Task()); }
+  /** How often he has reloaded, and how long it takes him, for other copies. That of a player's body his hands tell. */
+  private loads: readonly [n: number, seconds: number] = [0, 0];
+  private reload(seconds: number): Done { if (!this.driven) this.loads = [this.loads[0] + 1, seconds]; this.reloading?.end(); this.reloadLeft = this.reloadFor = Math.max(0.6, seconds); this.body.reload = 0; return (this.reloading = new Task()); }
   /** Stretches an arm out towards something: over there! */
   pointAt(what: Target | Place | null, o: { seconds?: number } = {}): Done {
     const v = options('person.pointAt', o, { seconds: ['positive', 2] }); this.pointing?.task.end(); this.pointing = null; this.body.point = null; if (what === null || !this.able) return FINISHED;
@@ -572,7 +576,7 @@ export class Person implements Contract {
   ride(on: Vehicle | Object3D | null, seat: 'driver' | 'passenger' | Object3D | [number, number, number] = 'driver'): Done {
     if (on === null) {
       const t = new Task(), { seat } = this; if (!seat) return FINISHED;
-      if (!this.alive) { this.seat = null; this.deed = null; this.steering = null; this.body.wheel = null; this.body.lean = [0, 0, 0]; this.limp = new Limp(this.body, this.g.world as World, new Vector3(), new Vector3(), null); this.fellAt.copy(this.position); return FINISHED; } // the dead fall to wherever somebody puts them
+      if (!this.alive) { this.pin(); this.seat = null; this.deed = null; this.steering = null; this.body.wheel = null; this.body.lean = [0, 0, 0]; this.limp = new Limp(this.body, this.g.world as World, new Vector3(), new Vector3(), null); this.fellAt.copy(this.position); return FINISHED; } // the dead fall to wherever somebody puts them
       this.stop(); this.g.after(this.rising + 0.05, () => t.end()); return t;
     }
     const car = (on as any)?.isObject3D ? null : (on as Vehicle), base = car ? car.object : (on as Object3D); if (!base?.isObject3D) fail('person.ride', 'there is nothing to get into', 'pass a vehicle from g.vehicles.add() or a three.js object.');
@@ -623,11 +627,11 @@ export class Person implements Contract {
    */
   facts() {
     const b = this.body, me = this.driven ? this.owner : null, clip = (l: Layer | null | undefined): Move => (l && l.to > 0 ? [l.id, l.clip.name, l.loop ? 1 : 0, l.speed, l.from, l.until, l.hold ? 1 : 0] as const : null), in_ = this.seat && this.rides, name = (h: 'right' | 'left') => { const o = this.holding(h); return o && !(me && ofPlayer(this.g, me, 'weapons')?.holds(o)) ? this.tag(o) : null; }, q = this.pointing, p = q?.at(), near = (v: number) => Math.round(v * 5) / 5;
-    return { act: clip(this.deed?.layer), over: clip(this.over?.layer), sits: this.seated ? 1 : 0, high: b.handsUp, seat: Math.round(b.seat * 100) / 100, wound: b.wound, cuffs: this.bound ? 1 : 0, gait: this.walks, mood: this.mood, answer: this.answer, right: name('right'), left: name('left'), in: in_ && !me ? [this.things.of(in_.on as object) || 0, in_.seat] as const : null, points: q && p ? [near(p.x), near(p.y + (q.high ? 1.2 : 0)), near(p.z)] as const : null, fell: !me && (this.limp || this.fell) ? this.fell : null, looks: me && this.eyes && this.eyes !== this.ownLook ? wordOf(this.g, this.eyes) : null };
+    return { act: clip(this.deed?.own ? null : this.deed?.layer), over: clip(this.over?.own ? null : this.over?.layer), loads: this.loads, sits: this.seated ? 1 : 0, high: b.handsUp, seat: Math.round(b.seat * 100) / 100, wound: b.wound, cuffs: this.bound ? 1 : 0, gait: this.walks, mood: this.mood, health: Math.round(this.health), answer: this.answer, right: name('right'), left: name('left'), in: in_ && !me ? [this.things.of(in_.on as object) || 0, in_.seat] as const : null, points: q && p ? [near(p.x), near(p.y + (q.high ? 1.2 : 0)), near(p.z)] as const : null, fell: !me && (this.limp || this.fell) ? this.fell : null, looks: me && this.eyes && this.eyes !== this.ownLook ? wordOf(this.g, this.eyes) : null };
   }
   learn(f: ReturnType<Person['facts']>): void {
-    const b = this.body, was = this.told, own = this.driven; this.told = f; if (!this.alive) return; this.mood = f.mood; if (f.gait !== was?.gait) this.gait(f.gait);
-    if (own && JSON.stringify(f.looks) !== JSON.stringify(was?.looks ?? null)) this.lookAt(byWord(this.g, f.looks));
+    const b = this.body, was = this.told, own = this.driven; this.told = f; if (!this.alive) return; this.mood = f.mood; if (f.health > 0) this.health = f.health; if (f.gait !== was?.gait) this.gait(f.gait);
+    if (own && JSON.stringify(f.looks) !== JSON.stringify(was?.looks ?? null)) this.lookAt(byWord(this.g, f.looks)); if (!own && f.loads[0] !== this.loads[0]) { this.reload(f.loads[1]); this.loads = f.loads; }
     for (const hand of ['right', 'left'] as const) if (f[hand] !== (own ? was?.[hand] ?? null : this.tag(this.holding(hand)))) { const id = f[hand]; this.hold(!id ? null : id[0] === '#' ? this.things.by(id.slice(1)) as Object3D | null : id in SMALL || (this.g as any).assets.source.items[id] ? id : null, hand); }
     if (JSON.stringify(f.in) !== JSON.stringify(was?.in ?? null)) { const on = f.in && (this.things.get('vehicle', f.in[0]) ?? this.things.get('prop', f.in[0])); if (on) this.ride(on, typeof f.in![1] === 'string' && !/^(driver|passenger)$/.test(f.in![1]) ? on.mount(f.in![1]) : f.in![1] as any); else if (this.seat) this.ride(null); }
     this.moves(this.seat ? was?.act ?? null : f.act, f.over, was); b.handsUp = f.high; b.seat = f.seat; b.wound = f.wound; this.bound = !!f.cuffs; b.bound = f.cuffs;

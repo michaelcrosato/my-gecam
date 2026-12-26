@@ -68,7 +68,7 @@ const around = (d: number): number => ((((d + 180) % 360) + 360) % 360) - 180;
 /** How late what one sender says arrives, and how far behind the clock it is shown for that. In a shared world one for all that comes from him, so that everything in it is shown at one and the same moment. */
 export class Delay {
   private late: { at: number; way: number; own: number }[] = [];
-  /** Seconds after which what he says is here, as a rule, and below 0 in a world that is so late that he is further on than it is: what nine messages in ten need for the way, over the last sixty, and what two in three of the last thirty were behind the clock when they set off. */
+  /** Seconds after which what he says is here, as a rule, and below 0 in a world that is so late that he is further on than it is: what nine messages in ten have needed for the way in the last two seconds, and what two in three of the last second were behind the clock when they set off. */
   lag = 0;
   private was: { now: number; back: number } | null = null;
   private newest = -Infinity;
@@ -80,13 +80,16 @@ export class Delay {
    */
   heard(t: number, at: number, sent = t): void {
     // A page that has stood still for a while sends and takes what has piled up in one go. That counts once, as the newest of it: it says nothing about the way.
-    if (t < this.newest) return; this.newest = t; const L = this.late, z = L.at(-1), s = Math.min(at, Math.max(t, sent)), way = at - s, own = s - t; if (z && Math.abs(at - z.at) < ONCE) { z.way = Math.min(z.way, way); z.own = Math.min(z.own, own); } else L.push({ at, way, own }); if (L.length > 60) L.shift();
-    const share = (k: 'way' | 'own', last: number, part: number): number => { const q = L.slice(-last).map((x) => x[k]).sort((a, b) => a - b); return q[Math.max(0, Math.ceil(q.length * part) - 1)]!; }; this.lag = share('way', 60, 0.9) + share('own', 30, 0.66);
+    if (t < this.newest) return; this.newest = t; const L = this.late, z = L.at(-1), s = Math.min(at, Math.max(t, sent)), way = at - s, own = s - t; if (z && Math.abs(at - z.at) < ONCE) { z.way = Math.min(z.way, way); z.own = Math.min(z.own, own); } else L.push({ at, way, own }); while (L[0]!.at < at - 2) L.shift();
+    const share = (k: 'way' | 'own', last: number, part: number): number => { const q = L.filter((x) => x.at > at - last).map((x) => x[k]).sort((a, b) => a - b); return q[Math.max(0, Math.ceil(q.length * part) - 1)]!; }; this.lag = share('way', 2, 0.9) + share('own', 1, 0.66);
   }
-  /** It grows at a tenth of time's own pace, so nobody ever stands still for it or walks backwards, and shrinks at a quarter of it: nobody sees that somebody walks so much faster for a second. */
+  /**
+   * It grows at a tenth of time's own pace, and at up to half of it when it is far off, as when somebody else's machine cannot keep up: nobody ever stands still for it or walks backwards. It shrinks at a
+   * quarter of it: nobody sees that somebody walks so much faster for a second.
+   */
   back(now: number): number {
     const w = this.was, want = this.lag + BEHIND, dt = w ? now - w.now : 0; if (w && !dt) return w.back;
-    const back = w && dt > 0 ? Math.max(w.back - dt * 0.25, Math.min(w.back + dt * 0.1, want)) : want; this.was = { now, back }; return back;
+    const back = w && dt > 0 ? Math.max(w.back - dt * 0.25, Math.min(w.back + dt * Math.min(0.5, Math.max(0.1, (want - w.back) * 2)), want)) : want; this.was = { now, back }; return back;
   }
 }
 

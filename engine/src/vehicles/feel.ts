@@ -1,5 +1,6 @@
 import { Object3D, Quaternion, Vector3 } from 'three/webgpu';
 import type { Playing, Surface } from '../contract.ts';
+import { tells } from '../core/link.ts';
 import { camOf, handsOf, inNameOf, nearestEye } from '../core/seats.ts';
 import { TriggerEffect } from '../input/index.ts';
 import type { Car } from './car.ts';
@@ -43,9 +44,9 @@ export class Feel {
   step(dt: number): void {
     const v = this.v, g = v.g, fx = this.fx, driven = v.driven, mine = (c: Car): boolean => driven.some((d) => d.car === c), far = (c: Car): number => nearestEye(g, c.position).far;
     for (const [c, e] of this.ears) if (c.gone || (!mine(c) && far(c) > 130)) { this.hush(e); this.ears.delete(c); }
-    // The nearest few are heard one by one; the rest is the murmur of the road.
-    const close = v.all.filter((c) => mine(c) || (!c.rail && far(c) < 110)); if (close.length > 9) { close.sort((a, b) => +mine(b) - +mine(a) || far(a) - far(b)); close.length = 9; for (const [c, e] of this.ears) if (!close.includes(c)) { this.hush(e); this.ears.delete(c); } }
-    for (const c of close) this.car(c, dt, fx);
+    // The nearest few are heard one by one; the rest is the murmur of the road. Those that another copy moves are as near as any.
+    const close = v.all.filter((c) => mine(c) || ((!c.rail || c.given) && far(c) < 110)); if (close.length > 9) { close.sort((a, b) => +mine(b) - +mine(a) || far(a) - far(b)); close.length = 9; for (const [c, e] of this.ears) if (!close.includes(c)) { this.hush(e); this.ears.delete(c); } }
+    for (const c of close) this.car(c, dt, fx); for (const c of v.all) if (c.given) c.knock.speed = 0; // heard and seen by now
     const hands = driven.filter((d) => !d.who.out); /* whoever is out only watches */ for (const { car, who } of hands) this.player(car, who, dt); for (const [who, h] of this.hands) if (h.hum && !hands.some((d) => d.who === who)) { const i = handsOf(g, who) as any; i.hum('engine', 0, 0); i.hum('road', 0, 0); h.hum = false; }
   }
   private hush(e: Ears): void { e.engine?.stop?.(); for (const p of e.loops.values()) p.stop?.(0.2); e.steam?.stop(); }
@@ -75,10 +76,10 @@ export class Feel {
   }
   /** Two vehicles hit each other. */
   clash(a: Car, b: Car, speed: number, x: number, y: number, z: number): void {
-    for (const c of [a, b]) if (speed > c.knock.speed) { c.knock.speed = 0; } at.set(x, y, z); const e = this.ears.get(a) ?? this.ears.get(b); if (e && e.cool > 0) return; if (e) e.cool = 0.16; const fx = this.fx;
+    for (const c of [a, b]) { if (speed > c.knock.speed) c.knock.speed = 0; c.clashed = this.v.g.time; } at.set(x, y, z); const e = this.ears.get(a) ?? this.ears.get(b); if (e && e.cool > 0) return; if (e) e.cool = 0.16; const fx = this.fx;
     if (speed > 5) this.play('crash', { at: at.clone(), gain: clamp(speed / 14, 0.35, 1.2) }); else if (speed > 0.8) this.v.g.sound.contact?.('hit', 'metal', at, clamp(speed / 5, 0.2, 1)); this.debris(a, fx, at, dir.set(0, 0.6, 0), speed); for (const c of [a, b]) if (c.player) this.bump(c, speed);
   }
-  thud(c: Car, p: Vector3, speed: number): void { this.v.g.sound.contact?.('hit', 'flesh', p, clamp(speed / 10, 0.3, 1)); if (c.player) this.bump(c, speed * 0.25); }
+  thud(c: Car, p: Vector3, speed: number): void { tells(this.v.g, 'thud', c, p, speed); this.v.g.sound.contact?.('hit', 'flesh', p, clamp(speed / 10, 0.3, 1)); if (c.player) this.bump(c, speed * 0.25); }
 
   /** A blow that whoever drives it feels: hands, camera, tape. */
   private bump(c: Car, speed: number): void {
