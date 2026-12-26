@@ -20,6 +20,8 @@ export function makeClock() {
     now: () => T, performance: { now: () => T }, get T() { return T; },
     setTimeout: (fn: () => void, ms = 0) => { all.set(++id, { at: T + Math.max(0, Number(ms) || 0), fn, every: 0 }); return id; }, clearTimeout: (h: number) => { all.delete(h); },
     setInterval: (fn: () => void, ms: number) => { all.set(++id, { at: T + ms, fn, every: ms }); return id; }, clearInterval: (h: number) => { all.delete(h); },
+    /** The thread is busy for so long: nothing happens, and whatever was due comes right after it. */
+    freeze(ms: number) { T += ms; },
     async advance(ms: number) {
       const end = T + ms;
       for (;;) {
@@ -71,7 +73,7 @@ export interface Plan {
   /** What the game does after each step, with the seconds it has played. */ game?: (c: Copy, t: number) => void;
   challenge?: { id: string; is: Challenge<any>; watch: (c: Copy, t: number) => number | { score: number; lost?: boolean } };
   /** This copy's page is hidden from this second on. */ hides?: { copy: number; from: number };
-  /** Milliseconds for which no copy gets a turn, from this second of play. */ stalls?: { at: number; ms: number };
+  /** Milliseconds for which the harness's page does nothing at all, from this second of play: no picture, no timer, no message. That happens when a copy leaves and its world is torn down. */ stalls?: { at: number; ms: number };
   /** Steps a picture has time for: a machine that is too slow. */ slow?: number;
 }
 
@@ -107,7 +109,7 @@ export async function ride(o: Plan): Promise<Ran> {
   let stall: number | null = null; const send = copies.map(() => 0); void send;
   const frame = (): void => {
     if (record && copies.every((c) => c.ends || !c.alive)) return; const now = copies.find((c) => c.play?.on)?.play!.round.now ?? -1; let next = (1000 / hz) * (0.8 + 0.4 * rnd());
-    if (o.stalls && stall === null && now >= o.stalls.at) { stall = C.T; next = o.stalls.ms; }
+    if (o.stalls && stall === null && now >= o.stalls.at) { stall = C.T; C.freeze(o.stalls.ms); }
     smooth.frame(C.T);
     for (const c of copies) { if (!c.alive || !c.session) continue; if (o.hides && o.hides.copy === c.id && now >= o.hides.from) { c.hidden = true; continue; } c.session.turn(C.T, true); const r = c.play!.round; if (r.playing && !c.ends && mode === 'ghost' && c.play!.on) { for (const { who, s } of r.others()) r.drawn(who.id, s[0]!, s[1]!, s[2]!); r.drawn(r.me, ...c.mover.at()); } }
     C.setTimeout(frame, next);

@@ -48,8 +48,10 @@ interface Frame { t: number; s: readonly number[] }
 export const BEHIND = 0.05;
 /** So far a picture may run on past the newest frame before it stands: somebody on foot; a car, which goes on anyway. */
 const AHEAD = 0.2, ROLLS = 0.7;
-/** What a late frame changes is drawn away in this time. */
-const EASE = 0.1;
+/** What a late frame changes is drawn away in this time, but never faster than one and a half times his own best pace: after a second without news he hurries to where he is, and does not fly there. */
+const EASE = 0.1, HURRY = 1.5;
+/** What arrives within so many seconds came in one go. */
+const ONCE = 0.01;
 /** Nothing here brakes or turns harder than this for long, m/s2; what does has hit something. */
 const HARD = 60;
 const around = (d: number): number => ((((d + 180) % 360) + 360) % 360) - 180;
@@ -58,7 +60,9 @@ const around = (d: number): number => ((((d + 180) % 360) + 360) % 360) - 180;
 export class Track {
   readonly shape: TrackShape;
   private frames: Frame[] = [];
-  private late: number[] = [];
+  private late: { at: number; by: number }[] = [];
+  /** The fastest he has been lately, m/s. */
+  private top = 0;
   /** Seconds nine messages in ten take, over the last sixty. */
   lag = 0;
   /** When the last one arrived. */
@@ -71,8 +75,10 @@ export class Track {
     const F = this.frames; let i = F.length; while (i > 0 && F[i - 1].t > t) i--;
     if (i > 0 && F[i - 1].t === t) return;
     F.splice(i, 0, { t, s }); const old = F[F.length - 1].t - 1; while (F.length > 2 && F[0].t < old) F.shift();
-    this.heard = Math.max(this.heard, at); const L = this.late; L.push(at - t); if (L.length > 60) L.shift();
-    const q = [...L].sort((a, b) => a - b); this.lag = Math.max(0, q[Math.max(0, Math.ceil(q.length * 0.9) - 1)]);
+    this.heard = Math.max(this.heard, at); this.top = Math.max(this.top * 0.995, Math.hypot(...this.shape.vel.map((k) => s[k])));
+    // A page that has stood still for a while sends and takes what has piled up in one go. That counts once, as the newest of it: it says nothing about the way.
+    const L = this.late, z = L.at(-1); if (z && Math.abs(at - z.at) < ONCE) z.by = Math.min(z.by, at - t); else L.push({ at, by: at - t }); if (L.length > 60) L.shift();
+    const q = L.map((x) => x.by).sort((a, b) => a - b); this.lag = Math.max(0, q[Math.max(0, Math.ceil(q.length * 0.9) - 1)]);
   }
 
   /** The frames read at one time: numbers in between, never across a change of `area`; past the newest carried on for a moment. */
@@ -106,7 +112,7 @@ export class Track {
       // A frame that came late has moved him by more than his own way: he is drawn where he was, and glides over.
       const on = dt - (back - was.back), dev = pos.map((k, i) => raw[k] - was.raw[k] - raw[vel[i]] * on), far = Math.hypot(...dev), way = Math.hypot(...vel.map((k) => raw[k] * on));
       off = far > (carry ? 1e-3 : way + 1e-3) ? was.off.map((o, i) => o - dev[i]) : [...was.off];
-      const keep = carry ? Math.exp(-dt / 0.16) : Math.max(0, 1 - dt / EASE); off = off.map((o) => o * keep); if (Math.hypot(...off) > snap + Math.hypot(...vel.map((k) => raw[k])) * 0.5) off = [0, 0, 0];
+      const gap = Math.hypot(...off), keep = Math.max(carry ? Math.exp(-dt / 0.16) : 1 - dt / EASE, gap ? 1 - (HURRY * Math.max(1, this.top) * dt) / gap : 0, 0); off = off.map((o) => o * keep); if (Math.hypot(...off) > snap + Math.hypot(...vel.map((k) => raw[k])) * 0.5) off = [0, 0, 0];
     }
     const out = [...raw]; pos.forEach((k, i) => { out[k] += off[i]; }); this.shown = { now, back, raw, off, out }; return out;
   }

@@ -48,6 +48,9 @@ describe('rounds as 52in1 plays them', () => {
     for (const hz of [25, 60]) { const r = await ride({ mode: 'ghost', n: 2, hz, play: 12, make: () => driver(45, true) }); clean(r, `${hz}`); assert.ok(r.pictures.every((p) => p.judged && Math.abs(p.lag) < 40 && p.apart < 15), JSON.stringify(r.pictures.map((p) => [Math.round(p.lag), p.apart]))); }
   });
   test('a picture that takes a third of a second: everybody catches up, and nothing jumps', async () => { const r = await ride({ mode: 'ghost', n: 2, play: 10, stalls: { at: 4, ms: 330 } }); clean(r, 'stall'); assert.ok(r.copies.every((c) => Math.abs(c.steps - 10.3 * 60) < 60), `${r.copies.map((c) => c.steps)}`); });
+  test('a page that stands still for a second, because a world is torn down beside it: the others hurry to where they are, and do not fly', async () => {
+    for (const make of [undefined, () => walker(1.9), () => driver(45, true)]) for (const ms of [600, 1000]) { const r = await ride({ mode: 'ghost', n: 3, hostLeaves: true, play: 10, make, stalls: { at: 3, ms } }); clean(r, `${ms} ms`); for (const p of r.pictures.filter((x) => x.judged)) assert.ok(p.jumps === 0 && p.lag - p.network < 180, `${ms} ms: ${JSON.stringify(p)}`); }
+  });
   test('a page that nobody sees goes on playing, and the others still see its player', async () => {
     const r = await ride({ mode: 'ghost', n: 2, play: 9, hides: { copy: 0, from: 3 } }); assert.deepEqual([r.fails, r.issues, r.warnings, r.record.status], [[], [], [], 'played']); assert.ok(r.copies[0]!.steps > 500, `it did ${r.copies[0]!.steps} steps`); assert.ok(r.rates[0]! > 27, `${r.rates[0]} messages a second`); assert.ok(r.copies[0]!.play!.round.outcome, 'it answered when time was called');
   });
