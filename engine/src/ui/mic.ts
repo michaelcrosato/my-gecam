@@ -1,7 +1,7 @@
 import { hubSettings } from '../core/hub-settings.ts';
 
-/** None is plugged in, or the browser has said no: it is asked again after so many milliseconds, or as soon as 52in1 or the player has changed something about it. */
-const AGAIN = 30000;
+/** None is plugged in, or the browser has said no: it is asked again after so many milliseconds, or as soon as the player or 52in1 has changed something about it, though never twice within a second because of the latter: its news may be that answer. */
+const AGAIN = 30000, NEWS = 1000;
 /**
  * The player's own microphone, for games in which something out there listens. It comes from 52in1 alone, where the player has said once whether games may hear him: this page never asks, and on a page of its own there
  * is none. Then it is on by itself, unless he has switched it off in this game, and open only while the game really listens: not on the title, not in a pause.
@@ -11,7 +11,7 @@ export class Mic {
   wanted = false;
   private choice = true;
   private ear: { stream: MediaStream; context: AudioContext; of: AnalyserNode } | null = null;
-  private opening = false; private heard = 0; private later = 0; private hub: ReturnType<typeof hubSettings> = null; private timer: ReturnType<typeof setInterval> | undefined;
+  private opening = false; private heard = 0; private asked = 0; private later = 0; private hub: ReturnType<typeof hubSettings> = null; private timer: ReturnType<typeof setInterval> | undefined;
   private wave = new Float32Array(1024);
   get on(): boolean { return this.ear !== null; }
   /** The player's switch in this game. */
@@ -29,9 +29,9 @@ export class Mic {
   }
   /** Open or shut, as the game, the player and 52in1 have it at this moment. */
   private follow(): void {
-    const h = hubSettings(); if (h && this.hub !== h) { this.hub = h; h.addEventListener('change', () => { this.later = 0; this.follow(); }); }
+    const h = hubSettings(); if (h && this.hub !== h) { this.hub = h; h.addEventListener('change', () => { this.later = Math.min(this.later, this.asked + NEWS); this.follow(); }); }
     const may = !!h?.mic && this.choice && this.wanted && performance.now() - this.heard < 5000; if (!may) return this.shut(); if (this.ear || this.opening || performance.now() < this.later || typeof AudioContext === 'undefined') return;
-    this.opening = true; void h!.openMicrophone().catch(() => null).then((stream) => {
+    this.opening = true; this.asked = performance.now(); void h!.openMicrophone().catch(() => null).then((stream) => {
       this.opening = false; if (!stream) { this.later = performance.now() + AGAIN; return; } const context = new AudioContext(), of = context.createAnalyser(); of.fftSize = 1024; context.createMediaStreamSource(stream).connect(of); this.ear = { stream, context, of };
       clearInterval(this.timer); this.timer = setInterval(() => this.follow(), 1000); this.follow(); // taken back while it opened?
     });

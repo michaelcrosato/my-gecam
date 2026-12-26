@@ -3,7 +3,7 @@ of which age. Needs nothing but Python."""
 
 ABOVE = 'from behind and above'
 SNAP = '''Amateur snapshot photos, 1991, disposable camera, muted colours, flat overcast daylight that comes from everywhere: no sun, no flash, no hard shadows, no bright and no dark side.'''
-END = '''Nothing may look rendered, smooth, painted, retouched, posed or like a game or an advertisement. No brand marks, no logos, no lettering that is not in the guide, no little tabs or labels sewn to pockets, seams or shoes; the back pockets of jeans are plain, without a line stitched across them.'''
+END = '''Nothing may look rendered, smooth, painted, retouched, posed or like a game or an advertisement. No brand marks, no logos, no lettering that is not in the guide, no little tabs or labels sewn to pockets, seams or shoes; the back pockets of jeans are plain, without a line stitched across them; the sides of shoes are plain, without stripes, waves or crossed lines.'''
 SAVE = '''Use your image generation tool once, {how}. Then save the resulting picture, unchanged and at its full original resolution, as photo.png in the current folder. Do nothing else; answer with its pixel size only.'''
 
 

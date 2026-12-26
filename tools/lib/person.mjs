@@ -8,13 +8,15 @@ const NEEDS = ['motions_rocketbox', 'motions_100style', 'motions_cmu', 'motions_
 /** How people are built: as the library says it, words that only people are called, words that things are called as well, and what it is filed under besides. */
 const BUILDS = [['stout', 'stout|obese|overweight|chubby|plump|heavyset|rotund', 'fat', 'heavy overweight'], ['stocky', 'stocky|burly|thickset', '', 'heavy'], ['sturdy', '', 'sturdy|robust|strong|broad|big', ''], ['athletic', 'athletic|muscular|brawny', 'fit', ''],
   ['slim', 'gaunt|skinny|slender|wiry|bony|lanky', 'slim|thin|lean', 'thin'], ['medium build', '(?:medium|average|normal) build', 'medium|average', '']].map(([say, own, any, tags]) => ({ say, own: new RegExp(`\\b(${own || '-'})\\b`, 'i'), any: new RegExp(`\\b(${[own, any].filter(Boolean).join('|')})\\b`, 'i'), tags: `${say === 'medium build' ? '' : say} ${tags}`.trim().split(' ').filter(Boolean) }));
+/** Agents pay for every letter of the library: a long sentence ends at the last comma before 300 of them. */
+const brief = (t) => (t.length <= 300 ? t : t.slice(0, 300).replace(/[,;:]?\s*[^,;:]*$/, ''));
 /** What the index says about somebody: age and build come first, whatever the sentence left out, for by them people are looked for. Whoever was there as a model keeps what is said about him; somebody made from a sentence is what his newest sentence says. `body`: the entry of the one whose body was taken. */
 export function entry(made, was, body) {
   const old = was?.files.model ? was : undefined;
   const { age, sex } = made.data, [head] = made.about.split(/:|\b(?:in|with|wearing) /i), find = (t, k) => BUILDS.find((b) => b[k].test(t ?? '')); // "a big scarf" says nothing about who wears it
   const build = find(head, 'any') ?? find(made.about, 'own') ?? find(body?.about.split(':')[0], 'any') ?? BUILDS.at(-1), said = new RegExp(`\\b${age}\\b.*\\b${build.say}\\b[^:]*:`, 'i').test(made.about), about = said ? made.about : `${sex === 'f' ? 'Woman' : 'Man'} about ${age}, ${build.say}: ${made.about.replace(/^[A-Z](?=[a-z ])/, (c) => c.toLowerCase())}`;
   const words = [...new Set(made.about.toLowerCase().match(/[a-z]{4,}/g) ?? [])].filter((w) => !STOP.has(w) && !BUILDS.some((b) => b.any.test(w))), tags = [...words, ...build.tags, ...(age >= 55 ? ['old', 'elderly', 'senior'] : age >= 40 ? ['middle-aged'] : age <= 28 ? ['young'] : []), sex === 'f' ? 'woman' : 'man', ...(made.tags ?? [])];
-  return { kind: 'person', about: old?.about ?? about, tags: old?.tags ?? [...new Set(tags)], files: { ...old?.files, ...made.files }, needs: old?.needs ?? NEEDS, data: { ...made.data, ...old?.data }, bytes: made.bytes, licence: 'MIT', author: made.author, source: made.source };
+  return { kind: 'person', about: old?.about ?? brief(about), tags: old?.tags ?? [...new Set(tags)], files: { ...old?.files, ...made.files }, needs: old?.needs ?? NEEDS, data: { ...made.data, ...old?.data }, bytes: made.bytes, licence: 'MIT', author: made.author, source: made.source };
 }
 /** Whether the page that says who there is names somebody: `_black_suit` there stands for man_black_suit. */
 export const named = (page, id) => new RegExp(`\\b${id}\\b|(?<=\\s)${id.replace(/^(wo)?man/, '')}(?![a-z_])`).test(page);

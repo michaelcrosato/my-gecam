@@ -8,7 +8,7 @@
 settings and "Watch again" are there as always. Say in `build` who films (`help cam`), tell it in one `g.run(function* () { ... })`, and end it with `g.end()` or `g.end({ title: 'POST AND ALL' })`.
 
 **A big world** can be built piece by piece: write `*build(g)` instead of `build(g)` and say `yield;` after each big `g.place...` call. The page breathes there, so that the loading screen and
-other pages of the same browser go on. What you return is still your state.
+other pages of the same browser go on. What you return is still your state. No time goes by meanwhile: a `yield` in there waits for nothing, that is what `g.run` is for.
 
 **Words** Write plain English everywhere, whole sentences, numbers and names in `${}`: `` `${n} of 5 found` ``. The game stays in English; the tools collect its texts into a list in the finished page, for whoever
 translates it one day. They cannot know what `words` in game() tells: `words: { brief: 'what the game is, its tone, who talks and how, the player a man or a woman, jokes explained', names: ['Owen', 'Elk Hollow'],

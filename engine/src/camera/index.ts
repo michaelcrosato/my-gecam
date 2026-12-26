@@ -123,6 +123,9 @@ class Rig {
   /** Where the zoom motor is going. */
   get zooming(): number { return this.zoomTo; }
   motor(times: number): void { this.zoomTo = Math.min(Math.max(times, 0.55), this.longest); this.byHand = true; } // whoever films leaves the lens alone until somebody else takes over
+  /** Where the zoom stands at this moment; and the one of somebody at another machine, by his own word. @internal */
+  get zoomed(): number { return this.view.electronics.zoom; }
+  stands(times: number): void { this.view.electronics.zoom = this.zoomTo = Math.min(Math.max(times, 0.5), 100); this.byHand = true; }
   private ring = 0;
   /** Betacam and film have no autofocus: whoever films turns the ring, on his subject, or on what the middle of the picture shows. */
   private pull(dt: number): void {

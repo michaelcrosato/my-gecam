@@ -27,6 +27,19 @@ const SOILS: Partial<Record<Surface, Soil>> = {
   asphalt: { grains: 0.1, stones: 0.02, leaves: 0.14, twigs: 0.05, weeds: 0.45, cracks: 0.45, litter: 0.3, tall: 0.6, tone: [0.075, 0.075, 0.075] },
   concrete: { grains: 0.08, stones: 0.015, leaves: 0.12, twigs: 0.04, weeds: 0.4, cracks: 0.3, litter: 0.25, tall: 0.6, tone: [0.22, 0.21, 0.19] },
 };
+/** Numbers from 1 on for `most` kinds of ground. When all are taken, a new kind gets that of the one met longest ago of those that lie round no lens (`round` knows them): a run meets more kinds than there are numbers, but not in one place. */
+export class Kinds {
+  private readonly keys: string[] = []; private readonly met: number[] = []; private count = 0; private readonly most: number; private readonly round: () => Set<number>;
+  constructor(most: number, round: () => Set<number>) { this.most = most; this.round = round; }
+  /** Null when all of them lie round a lens just now. */
+  of(key: string): { n: number; fresh: boolean } | null {
+    let i = this.keys.indexOf(key); if (i >= 0) { this.met[i] = ++this.count; return { n: i + 1, fresh: false }; }
+    if ((i = this.keys.length) >= this.most) { const near = this.round(); i = -1; for (let k = 0; k < this.most; k++) if (!near.has(k + 1) && (i < 0 || this.met[k]! < this.met[i]!)) i = k; if (i < 0) return null; near.add(i + 1); }
+    this.keys[i] = key; this.met[i] = ++this.count; return { n: i + 1, fresh: true };
+  }
+  /** One that is there and stands for this kind as well as it can. */
+  like(start: string): number { return this.keys.findIndex((k) => k.startsWith(start)) + 1; }
+}
 /** So many kinds of ground at once; then come the colours of things, and that of weeds. */
 const MOST = 16, GREEN = MOST + PAINT.length, EARTH = GREEN - 1, SNOW = GREEN - 2;
 /** One sort of thing: a place for each square of `step` metres, `side` of them each way, none farther than `far`. `share` and `size` in WGSL, from the soil `s` (rows a, b, c), chance, `rim` (1 where another ground begins) and `patchy` noise. */
@@ -44,13 +57,15 @@ const sorts = (): Sort[] => [
   { name: 'litter', step: 0.45, side: 44, far: 9.6, kinds: [{ hard: dropped('butt', 1), radius: 0.02, high: 0 }, { hard: dropped('butt', 1), radius: 0.02, high: 0 }, { soft: dropped('scrap', 2), radius: 0.07, high: 0.01 }, { hard: dropped('cap', 3), radius: 0.02, high: 0 }], share: 'a.z * u[2].x * (0.2 + 1.6 * smoothstep(0.1, 0.7, patchy2) + rim * 1.6)', size: '0.9 + 0.3 * r3' },
 ];
 
+/** A kind of ground: by what name it is known, what lies on it, its colour, and whether that is not the same all over. */
+interface Ground { key: string; spec: Soil; tone: Tone; turf: boolean }
 /** The ground round one lens, as far as it is known, and whether things are strewn there: not while it goes by fast. */
 interface Patch { readonly floor: Underfoot; readonly ground: GPUBuffer; readonly last: Vector3; /** How far it went between the last two pictures. */ step: number; calm: number; stale: boolean }
 /** Small things on the ground round the lens, by the same rule at the same place whenever one comes by: stones, grass, leaves, twigs, weeds where two grounds meet. */
 export class Strew implements System {
   private g: Game; private flora: Flora; private pass: ComputePass; private own: { destroy(): void }[] = []; private table = Array.from({ length: GREEN + 1 }, () => new Vector4(0.1, 0.1, 0.1, 0)); private colours: any;
   /** On a divided screen each lens has its own; `now` belongs to the one that draws next. */
-  private patches = new Map<object, Patch>(); private now: Patch; private soils: string[] = []; private rows = new Float32Array(MOST * 12); private newRows = true; private soilBuffer!: GPUBuffer;
+  private patches = new Map<object, Patch>(); private now: Patch; private rows = new Float32Array(MOST * 12); private newRows = true; private soilBuffer!: GPUBuffer;
   /** How much people drop here, 0..1. */
   dirty = 0.5;
 
@@ -88,14 +103,22 @@ fn cell(p: vec2f) -> vec4f { let i = vec2i(floor(p / ${FINE})); if (any(abs(vec2
   /** Leaves fall in autumn; what is left of them lies there in winter, and a few always do. */
   private season(): number { const m = +this.g.sky.time.slice(5, 7); return m >= 10 && m <= 11 ? 1 : m === 12 || m < 4 ? 0.55 : m === 9 ? 0.4 : 0.2; }
 
-  /** A number for this kind of ground in this colour. What one walks on is often something else than what one sees: then the sheet that is seen there tells the colour. */
+  /** A number for this kind of ground in this colour, 0 where nothing lies. What one walks on is often something else than what one sees: then the sheet that is seen there tells the colour. */
   private soil(surface: Surface, object: Object3D | null, x: number, y: number, z: number): number {
-    const says = (object?.userData.soil as ((x: number, z: number) => { key: string; surface: Surface; tone: Tone; has?: Partial<Soil> }) | undefined)?.(x, z); if (says) surface = says.surface; const plain = SOILS[surface]; if (!plain) return 0; const spec: Soil = says?.has ? { ...plain, ...says.has } : plain; const id = says?.key ?? `${surface} ${object?.uuid ?? ''}`, known = this.ids.get(id); if (known !== undefined) return known; let n = 0, own = false; for (let o = object; o; o = o.parent) own ||= !!o.userData.sown; // grows by itself
-    if (!own) { const mat = says ? undefined : object && presence(object) === 'seen' && (object as Mesh).isMesh ? first(object as Mesh) : this.sheetAt(surface, x, y, z), key = says?.key ?? `${surface} ${mat?.uuid ?? ''}`; n = this.soils.indexOf(key) + 1; if (!n && this.soils.length >= MOST) n = this.soils.findIndex((k) => k.startsWith(surface + ' ')) + 1; else if (!n) {
-      n = this.soils.push(key); const t = says?.tone ?? toneOf(mat) ?? spec.tone, i = n - 1; this.table[i].set(t[0], t[1], t[2], typeof mat?.userData.turf === 'function' ? 1 : 0); this.rows.set([spec.white ?? 0, spec.big ?? 1, spec.litter ?? 0, spec.mown ?? 0, spec.tufts ?? 0, spec.grains ?? 0, spec.stones ?? 0, spec.weeds ?? 0, spec.leaves ?? 0, spec.twigs ?? 0, spec.cracks ?? 0, spec.tall ?? 1], i * 12); this.newRows = true; } }
-    this.ids.set(id, n); return n;
+    const says = (object?.userData.soil as ((x: number, z: number) => { key: string; surface: Surface; tone: Tone; has?: Partial<Soil> }) | undefined)?.(x, z), id = says?.key ?? `${surface} ${object?.uuid ?? ''}`; let q = this.grounds.get(id); if (q === undefined) this.grounds.set(id, (q = this.ground(says?.surface ?? surface, object, x, y, z, says))); if (!q) return 0;
+    const r = this.kinds.of(q.key); if (!r) return this.kinds.like(q.key.split(' ')[0]! + ' '); if (r.fresh) this.enter(r.n - 1, q); return r.n;
   }
-  private ids = new Map<string, number>();
+  private ground(surface: Surface, object: Object3D | null, x: number, y: number, z: number, says?: { key: string; tone: Tone; has?: Partial<Soil> }): Ground | null {
+    const plain = SOILS[surface]; if (!plain) return null; for (let o = object; o; o = o.parent) if (o.userData.sown) return null; // grows by itself
+    const spec: Soil = says?.has ? { ...plain, ...says.has } : plain, mat = says ? undefined : object && presence(object) === 'seen' && (object as Mesh).isMesh ? first(object as Mesh) : this.sheetAt(surface, x, y, z), turf = typeof mat?.userData.turf === 'function', tone = says?.tone ?? toneOf(mat) ?? spec.tone;
+    return { key: says ? `${surface} ${says.key}` : `${surface} ${turf ? mat!.uuid : tone.map((v) => Math.round(Math.log2(Math.max(v, 0.002)) * 8)).join()}`, spec, tone, turf }; // two of the same colour are one kind, whatever they are made of
+  }
+  private enter(i: number, { spec, tone: t, turf }: Ground): void {
+    this.table[i].set(t[0], t[1], t[2], turf ? 1 : 0); this.rows.set([spec.white ?? 0, spec.big ?? 1, spec.litter ?? 0, spec.mown ?? 0, spec.tufts ?? 0, spec.grains ?? 0, spec.stones ?? 0, spec.weeds ?? 0, spec.leaves ?? 0, spec.twigs ?? 0, spec.cracks ?? 0, spec.tall ?? 1], i * 12); this.newRows = true;
+  }
+  private grounds = new Map<string, Ground | null>();
+  private readonly kinds = new Kinds(MOST, () => { if (this.nearFor !== this.g.time) { this.nearFor = this.g.time; this.near.clear(); for (const { floor: { map } } of this.patches.values()) for (let o = 1; o < map.length; o += 4) if (map[o] > 0) this.near.add(map[o]); } return this.near; });
+  private readonly near = new Set<number>(); private nearFor = NaN;
   private sheetAt(surface: Surface, x: number, y: number, z: number): Material | undefined {
     let best: Material | undefined, least = 1e18; this.g.scene.traverseVisible((o) => { const m = o as Mesh; if (!m.isMesh || (m as any).isInstancedMesh || first(m)?.userData.ground !== surface) return; const b = m.geometry.boundingBox ?? (m.geometry.computeBoundingBox(), m.geometry.boundingBox!), t = b.clone().applyMatrix4(m.matrixWorld), area = (t.max.x - t.min.x) * (t.max.z - t.min.z); if (x < t.min.x || x > t.max.x || z < t.min.z || z > t.max.z || y < t.min.y - 0.2 || y > t.max.y + 0.2 || area > least) return; least = area; best = first(m); }); return best;
   }
@@ -129,4 +152,4 @@ export function toneOf(m: Material | undefined): Tone | null {
   tones.set(m, out); return out;
 }
 /** Is there any ground here that things lie on? */
-export const strewable = (surfaces: Iterable<Surface | undefined>): boolean => { for (const s of surfaces) if (s && SOILS[s]) return true; return false; };
+export const strewable = (s: Surface | undefined): boolean => !!s && !!SOILS[s];

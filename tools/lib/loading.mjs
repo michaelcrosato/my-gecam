@@ -36,7 +36,6 @@ ${Object.entries(DRESS).map(([k, [back, ink, bar]]) => `.gc-screen[data-dress=${
 .gc-stage i{font-style:normal;margin-inline-start:auto;opacity:.78;font-variant-numeric:tabular-nums}
 .gc-bar{height:max(calc(var(--u)*4),16px);background:#ffffff40;--s:max(calc(var(--u)*2.4),10px);--g:max(calc(var(--u)*.8),3px);-webkit-mask:repeating-linear-gradient(90deg,#000 0 var(--s),#0000 0 calc(var(--s) + var(--g)));mask:repeating-linear-gradient(90deg,#000 0 var(--s),#0000 0 calc(var(--s) + var(--g)))}
 .gc-bar b{display:block;height:100%;background:var(--bar,#f1eee4);transform:scaleX(0);transform-origin:0 0;will-change:transform}
-.gc-screen[dir=rtl] .gc-bar b{transform-origin:100% 0}
 .gc-line .gc-long{min-height:1.3em;margin-top:.8em;opacity:0;animation:gc-late .4s 8s forwards}@keyframes gc-late{to{opacity:.78}}
 .gc-line.late{opacity:0;animation:gc-soon .4s 1.5s forwards}@keyframes gc-soon{to{opacity:1}}
 .gc-screen .gc-why{max-width:34em;margin-top:1.1em}.gc-screen pre{margin:1em 0 0;font:.72em/1.45 ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere;opacity:.78;overflow:auto;min-height:0;flex:0 1 auto;user-select:text;-webkit-user-select:text}
@@ -48,7 +47,7 @@ export function loadingScreen({ title, style = 'tape', text, stages, id, build =
   const word = (t) => romSVG(t.toUpperCase(), { edge: '#000' });
   return {
     css: CSS,
-    html: `<div id="gc-load" class="gc-screen" data-dress="${DRESS[style] ? style : 'tape'}" role="status"><div class="gc-word">${word(TEXT.loading)}</div><p class="gc-name">${esc(title)}</p><div class="gc-line"><p class="gc-stage"><span>1/${stages.length} ${esc(text.tape)}</span><i aria-hidden="true"></i></p><div class="gc-bar"><b></b></div><p class="gc-long">${esc(text.long)}</p></div></div>`,
+    html: `<div id="gc-load" class="gc-screen" data-dress="${DRESS[style] ? style : 'tape'}" role="status"><div class="gc-word">${word(TEXT.loading)}</div><p class="gc-name"><bdi>${esc(title)}</bdi></p><div class="gc-line"><p class="gc-stage"><span>1/${stages.length} ${esc(text.tape)}</span><i aria-hidden="true"></i></p><div class="gc-bar"><b></b></div><p class="gc-long">${esc(text.long)}</p></div></div>`,
     config: { stages, id, build, title, drawn: [TEXT.loading, TEXT.error, word(TEXT.error)] },
   };
 }
@@ -62,7 +61,7 @@ export function loadingParts(title) {
 /** Runs in the browser, so it uses nothing from this file. `text`: the list above, by now in the language of whoever plays, and `dir` which way that is written. */
 export function screen({ stages, id, build, title, drawn: [loading, error, errorWord], text, dir = 'ltr' }) {
   const box = document.getElementById('gc-load'), key = `gecam:${id}:load`, clamp = (v, a, b) => Math.min(b, Math.max(a, v)), fill = (line, v) => line.replace(/\{(\w+)\}/g, (_, k) => v[k]);
-  box.dir = dir; box.querySelector('.gc-name').textContent = title; if (text.loading !== loading) box.querySelector('.gc-word').textContent = text.loading.toUpperCase(); box.querySelector('.gc-long').textContent = text.long; // the deck's own letters are drawn for its own two words only
+  box.dir = dir; box.querySelector('.gc-name bdi').textContent = title; if (text.loading !== loading) box.querySelector('.gc-word').textContent = text.loading.toUpperCase(); box.querySelector('.gc-long').textContent = text.long; // the deck's own letters are drawn for its own two words only
   // A page that nobody looks at gets no pictures, and must not wait for one.
   const frames = () => (document.hidden ? Promise.resolve() : Promise.race([new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))), new Promise((r) => setTimeout(r, 150))]));
   let kept = null; try { const v = JSON.parse(localStorage.getItem(key)); if (v && typeof v === 'object') kept = v; } catch { /* a page that may keep nothing */ }
@@ -71,6 +70,7 @@ export function screen({ stages, id, build, title, drawn: [loading, error, error
   /** Words and a bar in `host`, for stages that take about so many milliseconds each. `sure`: these are times of this very machine. */
   const track = (host, list, sure) => {
     const bar = host.querySelector('.gc-bar b'), say = host.querySelector('.gc-stage span'), count = host.querySelector('.gc-stage i'), all = list.reduce((s, [, ms]) => s + ms, 0), took = {}, plan = {};
+    if (getComputedStyle(host).direction === 'rtl') bar.style.transformOrigin = '100% 0'; // it fills the way one reads, here as well as below the veil of a restart
     let at = 0; list.forEach(([k, ms], n) => { plan[k] = { n: n + 1, from: at / all, to: (at + ms) / all, ms }; at += ms; });
     let now = null, since = performance.now(), run = null, legs = [[0, 0]], pace = 1, last = 0, reading = false, held = null;
     // Where the bar is, by the clock: while the page was busy its own idea of the animation stood still, but what one saw did not. From there it goes on, and never back.

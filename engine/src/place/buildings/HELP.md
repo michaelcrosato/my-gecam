@@ -94,6 +94,8 @@ The player opens doors, kicks in locked ones and uses light switches by `interac
 `pad.walkTo` lead through doors, up stairs and round furniture; a way ends in front of a locked door, and goes on once it is open.
 `lights`: 'some' (default) the rooms somebody would be in, 'on' all, 'off' none. Rooms one cannot see are not drawn.
 
+**Next scene:** `g.world.remove(home.object)` takes a building away with its doors, lamps, lawns and ways, for good; of a street also each of its `houses`.
+
 Mistakes people make: two buildings in one place (houses reach 40 m with their street: `street: false` for the second);
 a floor under a house (it brings its own); `facing` of a street is along it, not across; guessing where a room lies
 (`./gecam look`). Furniture one by one: `./gecam find sofa`, `./gecam find --kind material wallpaper`, `./gecam look sofa_brown`.
