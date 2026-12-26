@@ -7,7 +7,7 @@ export default game({
   title: 'HOMES TEST', controls: 'walk', date: '1994-05-20 14:05',
   build(g) {
     const sys = Buildings.get(g), up = (p: V, h: number) => p.clone().setY(p.y + h); let old: any = null;
-    const clear = () => { if (!old) return; for (const h of Object.values(old.houses ?? {}) as any[]) { g.world.remove(h.object); sys.forget(h.object); } g.world.remove(old.object); sys.forget(old.object); old = null; };
+    const clear = () => { if (!old) return; for (const h of Object.values(old.houses ?? {}) as any[]) g.world.remove(h.object); g.world.remove(old.object); old = null; };
     const kinds: Record<string, (o: object) => any> = {
       rowhouse: (o) => g.place.rowhouse(o), house: (o) => g.place.house(o), cabin: (o) => g.place.cabin(o), rooms: (o) => g.place.rooms(o), shop: (o) => g.place.shop(o), diner: (o) => g.place.diner(o), office: (o) => g.place.office(o),
       warehouse: (o) => g.place.warehouse(o), gardenCentre: (o) => g.place.gardenCentre(o), street: (o) => g.place.street(o), town: (o) => g.place.town(o), desertTown: (o) => g.place.desertTown(o),

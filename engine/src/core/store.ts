@@ -12,6 +12,8 @@ export const VERSION = 2;
 export type Area = Pick<Storage, 'getItem' | 'setItem'>;
 type Fields = Record<string, unknown>;
 const OLD: Partial<Record<Kind, string>> = { prefs: 'gecam:', saved: 'gecam-saved:', input: 'gecam-input:' };
+/** Fields by names that somebody else has chosen: `constructor` and `toString` are names like any other in it, and not what every object has. */
+export const bare = <T>(o: Readonly<Record<string, T>> = {}): Record<string, T> => Object.assign(Object.create(null) as Record<string, T>, o);
 export const isFields = (v: unknown): v is Fields => typeof v === 'object' && v !== null && !Array.isArray(v);
 
 /** One thing that is kept. Whoever owns it says what its fields are, and checks them with `fitting`. */

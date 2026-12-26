@@ -27,7 +27,7 @@ g.player.torch = { on: true, battery: 1, drain: 1 / 480, at: 'camera' };   // or
 g.player.hurt(30, from);  g.player.warp([2, -8], 90);  g.player.frozen = true;  g.player.fear = 0.8;  g.player.lean = 1;   // fear: trembling, fades
 g.player.position  .heading  .pitch  .speed  .health  .alive  .crouching  .lean  .head  .chest  .looking(3)?.object  .person  .vehicle  .carry   // carry: your own list of strings
 ```
-**usable** takes an object, a person or a place. The prompt shows within `reach` metres, less than 57 degrees off the way the player faces, up to 2.2 m higher or lower,
+**usable** takes an object, a person or a place, and is gone with it. The prompt shows within `reach` metres, less than 57 degrees off the way the player faces, up to 2.2 m higher or lower,
 while `when` says so; the best placed one wins. `hold: 2`: the button must be held for 2 s, and the prompt says so. Works from a car too. Doors of generated houses bring their own.
 **What one sees.** Without `as`: two forearms and what they hold; no legs, shadow or reflection, and nothing at all with empty hands. With `as` (any person): own arms and gun from
 'chest' and 'head' (there along the sights), own shadow and reflection, and others can film you. `sleeves` for the two forearms: shirt (default) bare jacket desert woodland olive black
@@ -62,7 +62,7 @@ g.fx.mark('blood', hit.point, hit.normal, { size: 0.4 });        // sizes in met
 g.fx.lens = 0.7;                                                 // rain on the camera's glass, 0..1; it dries when set to 0
 ```
 Kinds: smoke steam dust fire embers sparks muzzle glass splinters blood splash exhaust breath leaves explosion tyre. Size 1 = a camp fire (from afar a point of light, up to 2 km), a metre of dust, a broken pane, a hand grenade.
-Marks (usual size): bullet 0.085 (fits what it hits), crack 0.42, scorch 1.6, blood 0.38, footprint 0.3, skid 0.24 wide (one every half metre), oil 0.7. Feet of people and players leave prints in snow, sand and mud by themselves.
+Marks (usual size): bullet 0.085 (fits what it hits), crack 0.42, scorch 1.6, blood 0.38, footprint 0.3, skid 0.24 wide (one every half metre), oil 0.7. Feet of people and players leave prints in snow, sand and mud by themselves; they never take the place of the 120 footprints a game may lay.
 Rain, snow, splashes, dripping roofs, breath in the cold come from the weather (`help sky`), only under open sky. Cars smoke, spark and leave tracks alone.
 
 Mistakes people make: `burst` in every `update` step where a `stream` belongs (room for 4,000 particles) | a target passed as a direction: write `to.clone().sub(from)` | ids only

@@ -1,11 +1,15 @@
 // The rounds of 52in1: clock, frames, what is reported and when. With the hub's own code, without a browser. The pages themselves: hub-page.test.ts.
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import { describe, test } from 'node:test';
 import type { Challenge } from '../engine/src/contract.ts';
 import { worldOf } from '../engine/src/hub/play.ts';
 import { checkHub, KINDS } from '../engine/src/hub/spec.ts';
 import { BEHIND, Pace, Track, type TrackShape } from '../engine/src/hub/track.ts';
 import { Trial } from '../engine/src/hub/trial.ts';
+import { cheatAlone, wrongCheats } from '../tools/lib/spec.mjs';
+import { tryScenes } from '../tools/lib/trials.mjs';
 import { driver, type Ran, resultProblems, ride, rngOf, walker } from './hub-lab.ts';
 
 /** The hub has nothing to say against it, and neither have its client and the measure of how people move. */
@@ -84,7 +88,10 @@ describe('challenges', () => {
     for (let i = 1; i <= 400; i++) for (const share of [0, 0.3, 0.5, 0.7, 0.9, 0.95, 0.99, 0.999]) { const target = i / 20, t = new Trial('x', { ...reach, target }); t.step(1, target * share); const v = t.late(6); assert.deepEqual(resultProblems({ ...v, time: 6000 }), [], `${target * share} of ${target}`); assert.ok(v.score <= target * share + 0.051, `${v.score} for ${target * share} of ${target}`); }
     for (const target of [0.1, 0.5, 1, 3]) { const t = new Trial('x', { ...reach, target }); t.step(1, target); assert.deepEqual([t.over!.won, t.over!.score, resultProblems({ ...t.over, time: 1000 })], [true, target, []]); }
   });
-  test('a computer that slept has held out nothing; one that is a little behind has', () => { const of = (t: number, lived: number): unknown[] => { const v = new Trial('x', { ...lasts, kind: 'short', seconds: undefined }).late(t, lived); return [v.won, v.score, resultProblems({ ...v, time: t * 1000 })]; }; assert.deepEqual(of(150, 60), [false, 60, []]); assert.deepEqual(of(150, 145), [true, 150, []]); });
+  test('whoever was not there has held out nothing, in ten seconds as little as in five minutes; whoever was, however slow his machine is, has', () => {
+    const of = (seconds: number, lived: number, there = lived): unknown[] => { const x = new Trial('x', { ...lasts, kind: 'medium', seconds }); x.step(lived, undefined); const v = x.late(seconds, there); return [v.won, v.score, resultProblems({ ...v, time: seconds * 1000 })]; }, no = (score: number) => [false, score, []], yes = (score: number) => [true, score, []];
+    assert.deepEqual([of(10, 1, 2), of(15, 12), of(150, 60), of(300, 280)], [no(1), no(12), no(60), no(280)]); assert.deepEqual([of(3, 1.5), of(10, 8.4), of(150, 140), of(300, 230, 300)], [yes(3), yes(10), yes(150), yes(300)]);
+  });
   test('longer kinds bring their own time, and a second try has less of it', () => { assert.equal(new Trial('x', { ...reach, kind: 'short', seconds: undefined }).seconds, KINDS.short); assert.equal(new Trial('x', { ...lasts, kind: 'medium', seconds: undefined }, 120).target, 120); });
   test('the same world for everybody: one of a few, or the one a game names', () => {
     const rng = (l: string) => rngOf(l.length * 31); assert.equal(worldOf('each run', reach, 'x', { seed: 5 }, rng), worldOf(3, reach, 'x', { seed: 99 }, rng)); assert.equal(worldOf(3, { ...reach, seed: 12 }, 'x', { seed: 5 }, rng), 12); assert.equal(worldOf(3, null, null, { seed: 5 }, rng), 3); assert.equal(worldOf('each run', null, null, { seed: 4_000_000_000 }, rng), worldOf('each run', null, null, { seed: 4_000_000_000 }, rng)); assert.equal(worldOf(undefined, null, null, { seed: 5 }, rng), 1);
@@ -99,5 +106,14 @@ describe('what a game says of itself', () => {
     bad({ hub: {} }, /about/); bad({ hub: { about: 'x'.repeat(201) } }, /201/); bad({ hub: { ...ok.hub, genre: 'Horor' } }, /Horror/); bad({ hub: { ...ok.hub, tags: ['storry'] } }, /story/); bad({ hub: { ...ok.hub, color: 'red' } }, /#/); bad({ hub: { ...ok.hub, series: 'A' } }, /source/); bad({ hub: { ...ok.hub, model: 'claude-opus-5-6' } }, /name its maker/);
     bad({ challenges: { 'Last Battery': moment } }, /small letters/); bad({ challenges: { a: { ...moment, seconds: 20 } } }, /3 to 15/); bad({ challenges: { a: { ...moment, verb: 'locate' } } }, /verb/); bad({ challenges: { a: { ...moment, watch: undefined } } }, /watch/); bad({ challenges: { a: { ...moment, lasts: true } } }, /target/); bad({ challenges: { a: { ...moment, goal: 'x'.repeat(61) } } }, /61/);
     bad({ clips: { a: { seconds: 60 } } }, /60/); bad({ clips: { a: { seconds: 12, challenge: 'b' } } }, /challenge/); bad({ clips: [] }, /list/);
+  });
+  test('g.cheat asked as if it were yes or no is found in the source, by its line; and nothing that we say ourselves advises it', async () => {
+    const found = async (...lines: string[]): Promise<number[]> => (await wrongCheats([{ file: 'game.ts', text: lines.join('\n') }])).map((w: { line: number }) => w.line);
+    assert.deepEqual(await found('export const update = (g: any, s: { caught: boolean; cheat: boolean }): number => {', '  // never write if (s.caught && !g.cheat)', '  if (s.caught && !g.cheat) g.end({ won: false });', '  const { cheat, time } = g as any, free = g.cheat;', '  if (time > 3 || free) g.log("x");', '  if (g.cheat) return 1;', '  return cheat ? 1 : 2;', '};'), [3, 5, 6, 7]);
+    assert.deepEqual(await found('export const update = (g: any, s: { caught: boolean; cheat: boolean }): number => {', '  if (s.caught && !g.cheat.safe) g.end({ won: false });', '  const { cheat } = g as any, { safe } = g.cheat;', '  if (safe || cheat.endless || g.cheat?.safe) g.log(g.cheat);', '  return s.cheat ? 1 : 2;', '};'), []);
+    // What is over too soon gets this advice, and whoever follows it to the letter must have a game that can be lost.
+    const { notes } = await tryScenes({ call: async (what: string) => (what === 'advance' ? { over: true, time: 4 } : null) }, { seed: 1, clips: { 'the yard': { seconds: 12 } } }); assert.match(notes[0].fix, /if \(caught && !g\.cheat\.safe\) g\.end/);
+    const root = path.join(import.meta.dirname, '..'), files = ['tools', 'engine/src', 'docs', 'games'].flatMap((d) => fs.readdirSync(path.join(root, d), { recursive: true, encoding: 'utf8' }).map((f) => path.join(root, d, f))).filter((f) => /\.(?:mjs|ts|md)$/.test(f) && !/\/(?:out|PACKAGE)\//.test(f)); assert.ok(files.length > 300);
+    assert.deepEqual([...files, path.join(root, 'GUIDE.md')].filter((f) => cheatAlone(fs.readFileSync(f, 'utf8')).length).map((f) => path.relative(root, f)), []);
   });
 });

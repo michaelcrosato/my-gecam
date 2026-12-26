@@ -288,7 +288,7 @@ export class Ui implements UiPart {
     if (this.shout && (this.shout.t += dt) >= this.shout.length) { this.shout.done = true; this.shout = null; this.stale = true; }
     if (this.robot && (this.robot.left -= dt) <= 0) this.settle!(this.robot.pick);
     this.reader.step(dt); this.wake();
-    if (!this.g.demo) { this.hud.step(dt); this.hud.thumbs?.step(dt, this.g, this.foes); }
+    if (this.g.demo) return; const { hud } = this; hud.step(dt); hud.thumbs?.step(dt, this.g, this.foes); if (hud.homeless) { this.remark(`ui.goal, ui.tell: "${hud.homeless}" finds no place in a picture of this shape, not even in pieces. Say it in fewer words, or draw less of your own there`); hud.homeless = ''; }
   }
   frame(dt = 1 / 60): void {
     if (shared(this.g)) (this.marks ??= new Marks(this.g, this.hud.root)).frame(dt);
@@ -352,10 +352,12 @@ export class Ui implements UiPart {
   /** Where the date has gone, for the stamp that is on now, and when its own corner was taken last. */
   private dated: { spec: object | null; at: Corner; since: number } = { spec: null, at: 'bl', since: 0 };
   private noted = new Set<string>();
+  /** For whoever makes the game. It hangs on the shape of the window, so it does not stand in the journal of the run. */
+  private remark(what: string): void { (this.g as unknown as { notes?: Set<string> }).notes?.add(what); }
   /** Date or REC under a game's own drawing, because it has asked for that corner or covers all of them: said once. */
   private overlaps(): void {
     if (!this.drawnAt) return; const { taken } = this.layout, own = this.sheet;
-    for (const r of taken) if ((r.what === 'stamp' || r.what === 'state') && !this.noted.has(r.what) && own.under(r)) { this.noted.add(r.what); (this.g as unknown as { notes?: Set<string> }).notes?.add(`ui.draw: your drawing lies on the ${r.what === 'stamp' ? 'date' : 'REC and counter'} of the camera (x ${Math.round(r.x0)} to ${Math.round(r.x1)}, y ${Math.round(r.y0)} to ${Math.round(r.y1)}); g.ui.room(width, height, 'bl') says where there is room`); }
+    for (const r of taken) if ((r.what === 'stamp' || r.what === 'state') && !this.noted.has(r.what) && own.under(r)) { this.noted.add(r.what); this.remark(`ui.draw: your drawing lies on the ${r.what === 'stamp' ? 'date' : 'REC and counter'} of the camera (x ${Math.round(r.x0)} to ${Math.round(r.x1)}, y ${Math.round(r.y0)} to ${Math.round(r.y1)}); g.ui.room(width, height, 'bl') says where there is room`); }
   }
   /** What stands still, and has a better right to its place than a drawing. */
   private static STILL = new Set(['stamp', 'state', 'second', 'gauge', 'reading', 'left', 'right', 'speed', 'bug', 'question', 'thumb', 'scores']);
