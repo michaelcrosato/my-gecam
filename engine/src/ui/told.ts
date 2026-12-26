@@ -19,6 +19,7 @@ export interface Line {
   /** A word or two of its own above the text. Like the text in the language of the game: here both find their lines. */ title?: string;
   /** With {actions} in it; the plain words beside the button where the line has one of its own. */ text: string;
   /** The button a prompt is about: of this action, or this control. */ action?: string; button?: Control;
+  /** Only this piece of the text, the first being 0, and into how many it is cut: what is too long for the free part of a picture comes piece by piece. */ piece?: readonly [n: number, of: number];
   /** For what has to be held: how much of the time is over, 0..1. */ held?: number | null;
   /** Whom of several who share this screen it is for: it has his name, in his colour, and names the buttons in his hands. */ who?: { readonly name: string; readonly color: string; readonly input: Input<any> } | null;
 }
@@ -56,6 +57,14 @@ export function tokensOf(input: Input<any>, text: string): Token[] {
 function wordsOf(input: Input<any>, l: Line): Token[] {
   if (!l.action && !l.button) return tokensOf(input, said(l));
   const keys = l.button ? [l.button] : controlsFor(input, l.action!); return [...(l.who ? [{ bits: [{ word: show('who', l.who.name), ink: l.who.color }] }] : []), ...(held(l) ? words(show('engine', 'Hold')) : []), ...(keys.length ? [{ bits: keys }] : []), ...words(said(l))];
+}
+/** One piece of a text: all about equally long, and cut where a sentence ends, or a clause, if that is anywhere near. A button stays with the words round it. */
+function pieceOf(whole: Token[], n: number, pieces: number): Token[] {
+  const all = whole.flatMap((t): Token[] => { const [b] = t.bits; return t.bits.length === 1 && isWord(b) && unspaced(b.word) ? apart(b.word).map((word, i) => ({ bits: [{ ...b, word }], tight: i > 0 || !!t.tight })) : [t]; }), of = Math.min(pieces, all.length);
+  const upTo = [0]; for (const t of all) upTo.push(upTo.at(-1)! + 1 + t.bits.reduce((k, b) => k + (isWord(b) ? width(b.word) : 1), 0)); const sum = upTo.at(-1)!, keyed = (t: Token): boolean => t.bits.some((b) => !isWord(b)), cuts = [0];
+  const price = (j: number): number => { const { word = '' } = all[j - 1].bits.at(-1) as { word?: string }; return /[.!?。！？؟]$/.test(word) ? 0 : /[,;:、，；：،؛]$/.test(word) ? 0.05 : keyed(all[j - 1]) || keyed(all[j]) ? 0.25 : 0.15; };
+  for (let i = 1; i < of; i++) { let best = 0, least = Infinity; for (let j = cuts[i - 1] + 1; j < all.length; j++) { const cost = Math.abs(upTo[j] / sum - i / of) + price(j); if (cost < least) { least = cost; best = j; } } cuts.push(best || all.length); }
+  return all.slice(cuts[Math.min(n, of - 1)], cuts[n + 1] ?? all.length);
 }
 /** A word that is longer than any row: Japanese where its words end, anything else in the middle. */
 function apart(t: string): string[] {
@@ -183,7 +192,8 @@ const PLACE = 24, OWN = 700, HIM = 1500;
 /** And what each narrower shape costs: short rows are for places beside somebody, not for a few lines less to go. */
 const NARROW = 45;
 /** Seconds goal and tips wait for a place that is really free; then one on the game's own drawing will do. A prompt cannot wait, but something else may step back for it: that is what it says it has lost. */
-const PATIENCE = 3, LOST = { offer: 40, hint: 1, tip: 5, goal: 2 }, ON_OWN = 45;
+export const PATIENCE = 3;
+const LOST = { offer: 40, hint: 1, tip: 5, goal: 2 }, ON_OWN = 45;
 /** What a held button needs under its line. Air above and below a message, or it would read as one more of the camera's own readings; air beside a prompt, or it would read as one row with the date. */
 const BAR = 11, APART = 15, SIDE = 16;
 interface Stands { key: string; x: number; y: number; /** Which of its shapes it has. */ n: number }
@@ -212,7 +222,7 @@ export class Told {
   put(w: Writer, on: Space, room: Room, input: Input<any>, lines: readonly Line[], dry = false): number {
     const hand = HANDS[WHOSE[w.style]]; let lost = 0;
     const all = lines.map((l, i) => {
-      const k = hand.fixed ? 1 : (w.large ? LARGE : 1) * (width(said(l)) > MANY ? LONG : 1), key = [w.style, k, Math.round(on.W), l.kind, l.who?.name, l.title, l.action, l.button?.control, held(l), l.text].join('|');
+      const k = hand.fixed ? 1 : (w.large ? LARGE : 1) * (width(said(l)) > MANY ? LONG : 1), key = [w.style, k, Math.round(on.W), l.kind, l.who?.name, l.title, l.action, l.button?.control, held(l), l.piece?.join('/'), l.text].join('|');
       const name = `${l.kind}${lines.slice(0, i).filter((o) => o.kind === l.kind).length}`, had = this.at.get(name); return { l, k, key, name, shapes: this.shapes(w.c, on, hand, k, l.who?.input ?? input, key, l), had: had?.key === key ? had : null };
     });
     if (!dry) { this.taken.length = 0; this.lacks = false; if (lines.every((l) => brief(l.kind))) this.waited = 0; for (const n of this.at.keys()) if (!all.some((a) => a.name === n)) this.at.delete(n); }
@@ -230,7 +240,7 @@ export class Told {
   }
   /** The same words in rows of different length, the longest first: beside somebody there is only room for short ones. */
   private shapes(c: Ink, on: Space, hand: Hand, k: number, input: Input<any>, key: string, l: Line): Laid[] {
-    let had = this.cache.get(key); if (had) return had; const most = Math.min(hand.most / Math.min(1, k), (on.right - on.left) / k), title = l.title ? tokensOf(input, show('tell_title', l.title)) : [], text = wordsOf(input, l); had = [];
+    let had = this.cache.get(key); if (had) return had; const most = Math.min(hand.most / Math.min(1, k), (on.right - on.left) / k), title = l.title ? tokensOf(input, show('tell_title', l.title)) : [], whole = wordsOf(input, l), text = l.piece ? pieceOf(whole, ...l.piece) : whole; had = [];
     for (const share of brief(l.kind) ? [1, 0.45] : [1, 0.68, 0.5, 0.4]) { const laid = lay(c, hand, padOf(hand, l.kind), title, text, most * share); if (!had.length || laid.w < had.at(-1)!.w - 20) had.push(laid); } this.cache.set(key, had); return had;
   }
   /** The free place nearest to where such a line belongs; over somebody only when there is none beside him. Where it is crowded less air will do. */
