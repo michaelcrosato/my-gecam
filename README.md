@@ -33,6 +33,5 @@ Games need a browser with WebGPU: Chrome on a computer with a graphics card, or 
 
 ## Licence
 
-The engine is under the [Mozilla Public License 2.0](LICENSE): use it for anything, sell what you make with it, and share your changes to the engine's own
-files. Your game stays yours, open or closed. Library items keep their own licences; every game's credits screen names those who must be named. What applies
-to which folder: [LICENSES.md](LICENSES.md).
+The engine is under the [Apache License 2.0](LICENSE): use it for anything, change it, sell what you make with it, open or closed. Library items keep their
+own licences; every game's credits screen names those who must be named. What applies to which folder: [LICENSES.md](LICENSES.md).
