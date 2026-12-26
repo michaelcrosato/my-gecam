@@ -197,6 +197,12 @@ describe('the screens around a game', { timeout: 1800000 }, () => {
     const s = await h.see('.touch-stick'); await h.p.touch([{ id: 1, x: s.x, y: s.y }]); for (let i = 1; i < 6; i++) await h.p.touch([{ id: 1, x: s.x, y: s.y - i * 10 }]); await h.soon('the stick does not walk', async () => (await forward()) > 0.5);
     await reads('melee'); await h.beat(12); assert.ok((await forward()) > 0.5, 'the player stands still although the thumb is still on the stick'); await h.p.touch([]); await h.soon('the new button does not come', () => has('melee')); await h.becomes(forward, 0); await h.close();
   });
+  test('while a scene is on and nobody can move, a phone shows pause and what can be used, and nothing else', async () => {
+    const h = await open('tall'), seen = () => h.eval(() => [...document.querySelectorAll<HTMLElement>('.touch-stick, .touch-button, .touch-offer, .rocker')].filter((e) => !e.hidden && e.getClientRects().length && getComputedStyle(e).visibility === 'visible').map((e) => e.dataset['touch'] ?? e.classList[0]).sort().join()), still = (on: boolean) => h.eval((on: boolean) => { const r = (globalThis as any).__gecamSession.run; r.player.frozen = on; }, on);
+    await h.tap('[data-id=play]'); await h.until('play'); await h.beat(12); const before = await seen(); assert.match(before, /touch-stick/);
+    await still(true); await h.soon('the controls lie over the scene', async () => !(await seen()).includes('touch-stick'), seen); assert.match(await seen(), /pause/); assert.ok((await seen()).split(',').length <= 2, await seen());
+    await still(false); await h.soon('they do not come back', async () => (await seen()).includes('touch-stick'), seen); await h.close();
+  });
   test('thumbs get help with driving, a keyboard does not', async () => {
     const h = await open('flat', { controls: 'drive', camera: 'onboard' }), gas = () => h.eval(() => (globalThis as any).__gecamSession.input.value('throttle')); await h.tap('[data-id=play]'); await h.until('play'); await h.becomes(gas, 1);
     const b = await h.see('[data-touch=brake]'); await h.p.touch([{ id: 1, x: b.x, y: b.y }]); await h.becomes(gas, 0, 'braking has to lift the foot'); await h.p.touch([]); await h.becomes(gas, 1);

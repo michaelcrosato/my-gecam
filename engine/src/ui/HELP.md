@@ -8,6 +8,7 @@ running demo after a few seconds, with everything your game writes: let the auto
 ```ts
 g.ui.goal('Find the three reels');                    // under 60 letters; shown a while when it changes and again in the pause menu
 g.ui.tell('Hold {crouch} to hide', { title: 'Tip' }); // {action} becomes the player's own button, key or touch picture; one way of it: {throttle+} {stick.back}
+g.ui.offer('interact', 'Next scene');                  // every step while it is possible: the button and what it does now; on a phone a button that pops up, even where the others step aside for a scene
 g.ui.banner('WRECK AHEAD - GO LOW', { color: 'red' }); // big and short, at the top or right below what stands there; ' - ' starts a new row
 g.ui.caption('Sgt. Ray Moss', 'Patrol, 3rd district'); // name or place, in the style of the programme; can be waited for
 g.ui.subtitle('Did you hear that?', { who: 'Owen' }); // closed captions; person.say() does this by itself
@@ -27,7 +28,7 @@ g.run(function* () {
 | `banner(text, o)` | `color` red, yellow, green, blue, white (yellow), `seconds` (about 3); `null` takes it away |
 | `caption(title, sub, o)` | `style` news, cops, documentary, race, home, network (follows the game's), `seconds` (about 4) |
 | `subtitle(text, o)` | `who` (named only when viewers cannot see who speaks), `seconds` = length of the voice. Directions like `[whisper]` are left out. Style `film` prints subtitles instead: without `who` it is a narrator, in italics |
-| `gauge(id, read, o)` | three at most; `null` removes. While the reading is `''` or `null` it is gone, label and all. `battery`, `light`, `tape` have a picture. 0..1 with `bar: true` draws a bar, `range: [0, 200]` gives it other ends. With 0 between them, or a middle of your own (`[60, 90, 120]`), it has two sides and a pointer; `label`; `warn` blinks; `flash: 3`: when the value jumps by 3 or more, "+8%" stands beside it for two seconds (-3 where less is better) |
+| `gauge(id, read, o)` | three at most; `null` removes. While the reading is `''` or `null` it is gone, label and all. `battery`, `light`, `tape` have a picture. 0..1 with `bar: true` draws a bar, `range: [0, 200]` gives it other ends. With 0 between them, or a middle of your own (`[60, 90, 120]`), it has two sides and a pointer; `label`; `side: 'right'` where a mirror is at the left; `warn` blinks; `flash: 3`: when the value jumps by 3 or more, "+8%" stands beside it for two seconds (-3 where less is better) |
 | `ask(question, answers, o)` | 1 to 6 answers `{ id: 'text' }`; `seconds`. The player's own controls rest meanwhile. An autopilot gets the first answer unless it calls `g.ui.answer('leave')` |
 | `note(text, o)` | `kind` diary, letter, form (typed, `title` is its heading), postcard (`title` is the address, `' - '` a new row), label; `title`, `by` signs it, `hand: false` types it, `draw: (c, w, h) => {}` sketches below the text with the same pen, a map for example. A sheet holds about 270 letters, 180 with title and name; above a drawing 120, or 60 with title and name: with more the drawing gets a sheet of its own (366 x 330). Long titles take several rows. The world and `g.time` stand still unless `pause: false` (the reading still counts in `--at` of `shot`), but never in a round or a challenge of 52in1; the controls rest either way |
 

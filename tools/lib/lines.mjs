@@ -5,7 +5,7 @@
 import fs from 'node:fs'; import path from 'node:path';
 import { MODELS } from '../../engine/src/camera/models.ts'; import { ACTIONS, actionLine, OWN, slug } from '../../engine/src/core/own-lines.ts'; import { width, wordy } from '../../engine/src/core/tongue.ts'; import { NAMED } from '../../engine/src/input/prompts.ts'; import { presets } from '../../engine/src/input/presets.ts';
 import { MADE, NAMES } from '../../engine/src/place/nature/strip-words.ts'; import { CAST } from '../../engine/src/sound/cast.ts'; import { spokenOnly } from '../../engine/src/ui/cues.ts'; import { styleFor } from '../../engine/src/ui/style.ts';
-import { entryOf } from './bundle.mjs'; import { sources } from './library.mjs'; import { ask } from './reader.mjs'; import { flat, follow, parse, SEAM, speakers } from './speakers.mjs';
+import { entryOf } from './bundle.mjs'; import { shown as rel, sources } from './library.mjs'; import { ask } from './reader.mjs'; import { flat, follow, parse, SEAM, speakers } from './speakers.mjs';
 
 /** What whoever translates a line is told about the place where it stands, and how much room there is. The kinds are those of core/tongue.ts. */
 export const KIND = {
@@ -24,7 +24,7 @@ const PICTURES = /^(?:battery|light|torch|lamp|tape)$/;
 /** What the engine hands to a game in words of its own, and the group of its lines they are in: `plane.cause`, `strip.hint`. */
 const LENT = { cause: 'crash', hint: 'strips' };
 const INDOORS = /\bplace\s*(?:\.\s*(?:house|rowhouse|cabin|rooms|shop|diner|office|warehouse|street|town|desertTown|gardenCentre)\b|\[)/;
-const plain = (t) => t.replace(/\{[^{}]*\}/g, ' '), rel = (f) => path.relative(process.cwd(), f), json = JSON.stringify;
+const plain = (t) => t.replace(/\{[^{}]*\}/g, ' '), json = JSON.stringify;
 
 // ------------------------------------------------------------------------------------------------ what the source shows
 /** `Math.round(s.top)` is called top, `todo.slice(0, 3).map(...)` todo, `g.clock(m)` clock. */

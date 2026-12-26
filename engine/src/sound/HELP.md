@@ -4,7 +4,7 @@ There is no mixing desk. Things have their real loudness where they are; the mic
 echo, doppler, wind and the hand on the camera, and a gain control that pumps puts them on tape. You say **what** sounds and **where**.
 
 **Comes by itself**: footsteps of everybody (by surface and pace), falls, knocks and rolling things, the voices of `person.say`, engines, tyres, horns
-and sirens of vehicles, shots and hits, rain by where one stands (open sky, roof, car), wind, thunder after its lightning, the breath of a frightened
+and sirens of vehicles, the noise of one's own car thrown back by walls, tunnels and the lorry one goes past (and less wind right behind somebody), shots and hits, rain by where one stands (open sky, roof, car), wind, thunder after its lightning, the breath of a frightened
 or running camera holder, rooms and tunnels that ring, tape hiss, dropouts with `g.cam.glitch`. And hands: a `player.usable` with the label 'Search ...'
 rustles while its button is held; 'Open the drawer', 'Close the fridge', 'Take the pills' and the like sound when used, unless the game plays something there.
 
@@ -71,7 +71,7 @@ sentences out in full**: lists and `say(left > 1 ? 'Two left.' : 'One left.')` w
 260 short lines are ready-made: `grep announcer_race library/voices/phrases.json`. Keep `games/<name>/voices` with the game.
 
 ## Checking without ears
-`./gecam sound games/x --from 5 --to 20` writes sound.wav and a picture, and tells what was heard, which lines can be understood, what drowns the others and what helps.
+`./gecam sound games/x --from 5 --to 20` writes sound.wav and a picture, and tells what was heard, which lines can be understood, what drowns the others and what helps; and what was played and nobody hears, how far away it is, what stands between, and which gain would do.
 
 Mistakes people make: no ambience at all; `gain: 5` to make something frightening (move it nearer instead: the gain control only clips); music from the first
 second to the last; a sound that matters while an engine roars; a loop that nobody ever stops.

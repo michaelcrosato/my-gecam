@@ -349,7 +349,10 @@ function abandoned(m: Room): void {
   for (let i = 0; i < n; i++) { const x = r.range(space.x0, space.x1), z = r.range(space.z0, space.z1), w = r.range(1.1, 2.3); if (space.fits(x, z, 180, w * 0.55, w * 0.55, true)) m.at({ x, z, facing: r.range(0, 360) }, () => t.spill('sheet_litter', 0, w, 0.004 + i * 0.0009)); }
   const plaster = m.look.paint('#b3aa97', { rough: 0.95, age: 0.6 }), lath = t.wood('grey');
   for (let i = 0; i < space.area * 9; i++) { const e = r.pick(space.edges), near = r.chance(0.65), s = r.range(e.a, e.b), off = near ? Math.abs(r.bell(0.35)) + 0.04 : r.range(0.1, 2), x = e.axis === 'x' ? s : e.plane + e.sign * off, z = e.axis === 'x' ? e.plane + e.sign * off : s; if (space.at(x, z) === 1) continue; const k = r.next(); m.at({ x, z, facing: r.range(0, 360) }, () => t.b.tinted(r.range(0.6, 1.1), () => { if (k < 0.72) { const a = r.range(0.015, 0.09); t.b.with(tz(0, 0, 0), () => t.b.block(plaster, 0, 0, 0, a, a * r.range(0.2, 0.5), a * r.range(0.6, 1.3))); } else t.b.with(leaning(r.range(0, 0.12)), () => t.b.block(lath, 0, 0.004, 0, r.range(0.2, 0.9), 0.008, 0.035)); })); }
-  const e = r.pick(space.edges.filter((q) => q.b - q.a > 1.2)); if (e && m.chance(0.35)) m.hang(e, r.range(e.a + 0.6, e.b - 0.6), () => t.stain('sheet_graffiti', r.pick([0, 3, 4]), 1.1, 1.1, 1.4, 0.004));
+  const e = r.pick(space.edges.filter((q) => q.b - q.a > 1.2)); if (e && m.chance(0.35)) { // on the wall, never across a window and its curtains or a door: there it would hang in the air
+    const want = r.range(e.a + 0.6, e.b - 0.6), kind = r.pick([0, 3, 4]), holes = [...e.doors, ...e.windows.map((q) => [q.a - 0.2, q.b + 0.2] as const)], free = (s: number) => s - 0.55 >= e.a && s + 0.55 <= e.b && !holes.some(([p, q]) => s + 0.6 > p && s - 0.6 < q);
+    const s = Array.from({ length: 80 }, (_, i) => want + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 0.1).find(free); if (s !== undefined) m.hang(e, s, () => t.stain('sheet_graffiti', kind, 1.1, 1.1, 1.4, 0.004));
+  }
   m.litter([() => t.bottle('whiskey'), () => t.bottle('beer'), () => t.can(4), () => t.pile('newspapers', 1), () => t.shoe(), () => t.book(undefined, true)], 0.2);
   if (m.chance(0.5)) m.curtains('cover_grubby', { long: false, shut: r.range(0.15, 0.6), lets: 0.2 });
   m.ceilingLamp('bulb', { on: false }); m.pictures(1);

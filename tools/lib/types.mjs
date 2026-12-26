@@ -36,30 +36,38 @@ function block(text, from) {
   for (let i = from; i < text.length; i++) {
     if (text.startsWith('//', i)) { i = text.indexOf('\n', i); continue; } if (text.startsWith('/*', i)) { i = text.indexOf('*/', i) + 1; continue; }
     const c = text[i]; if (c === "'" || c === '`') { i = text.indexOf(c, i + 1); continue; }
-    if (c === '{') { depth++; seen = true; } else if (c === '}') { if (--depth === 0 && !/^\s*[&|[]/.test(text.slice(i + 1))) return text.slice(from, i + 1); } else if (c === ';' && depth === 0) return text.slice(from, i + 1);
+    if (c === '{') { depth++; seen = true; } else if (c === '}') { if (--depth === 0 && !/^\s*[&|[]/.test(text.slice(i + 1))) return text.slice(from, i + (text[i + 1] === ';' ? 2 : 1)); } else if (c === ';' && depth === 0) return text.slice(from, i + 1);
     if (!seen && c === '\n' && depth === 0 && /^\n(export|\n)/.test(text.slice(i))) return text.slice(from, i);
   }
   return text.slice(from);
 }
 const files = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(path.join(d, e.name)) : e.name.endsWith('.ts') ? [path.join(d, e.name)] : []));
 
+/** A declaration of that name with the comment above it, or ''. */
+const declared = (text, name) => { const m = new RegExp(`^((?:/\\*\\*(?:(?!\\*/)[\\s\\S])*\\*/\\n)?)(?:export )?(?:interface|type) ${name}\\b`, 'm').exec(text); return m ? m[1] + block(text, m.index + m[1].length) : ''; };
+/** Types of the contract up to this size are printed wherever a call mentions them: Place, Target, Done. The larger ones have a page of their own, and so have the parts. */
+const SMALL = 300, elsewhere = (name, text) => text.length > SMALL || /Part$/.test(name);
+/** Where a file has a type from: { name there, file }, or null. */
+const imported = ({ file, text }, name) => { for (const [, list, from] of text.matchAll(/\bimport\s+(?:type\s+)?\{([^}]*)\}\s+from\s+'(\.[^']*)'/g)) for (const x of list.split(',')) { const [a, b] = x.trim().replace(/^type /, '').split(/\s+as\s+/); if ((b ?? a) === name) return { name: a, file: path.resolve(path.dirname(file), from) }; } return null; };
+
 export function typesOf(part) {
-  const [names, dir, skip] = PARTS[part] ?? [[], part], text = fs.readFileSync(path.join(SRC, 'contract.ts'), 'utf8'), out = [];
-  for (const n of names) { const m = new RegExp(`((?:/\\*\\*(?:(?!\\*/)[\\s\\S])*\\*/\\n)?)export (?:interface|type) ${n}\\b`).exec(text); if (m) out.push(m[1] + block(text, m.index + m[1].length)); }
-  for (const c of CLASSES[part] ?? []) out.push(publicOf(c));
-  for (const f of fs.existsSync(path.join(SRC, dir)) ? files(path.join(SRC, dir)) : []) {
-    if (skip?.test(path.relative(SRC, f))) continue;
-    const t = fs.readFileSync(f, 'utf8'); for (const m of t.matchAll(/declare module '[^']*contract\.ts' \{/g)) { const b = block(t, m.index); out.push(b.slice(m[0].length, -1).replace(/^\s*\n/, '').trimEnd()); }
-  }
-  // The types of options and results those calls mention, if the part's own files declare them.
-  const own = (fs.existsSync(path.join(SRC, dir)) ? files(path.join(SRC, dir)) : []).filter((f) => !skip?.test(path.relative(SRC, f))).map((f) => fs.readFileSync(f, 'utf8')), done = new Set(names);
-  for (let round = 0; round < 3; round++) for (const n of new Set(out.join('\n').replace(/\/\*[\s\S]*?\*\/|\/\/.*|'[^']*'/g, '').match(/\b[A-Z][A-Za-z]{3,}\b/g))) {
+  const [names, dir, skip] = PARTS[part] ?? [[], part], contract = fs.readFileSync(path.join(SRC, 'contract.ts'), 'utf8'), out = []; // [text, the file of the part it comes from]
+  for (const n of names) { const b = declared(contract, n); if (b) out.push([b]); }
+  for (const c of CLASSES[part] ?? []) out.push([publicOf(c)]);
+  const own = (fs.existsSync(path.join(SRC, dir)) ? files(path.join(SRC, dir)) : []).filter((f) => !skip?.test(path.relative(SRC, f))).map((f) => ({ file: f, text: fs.readFileSync(f, 'utf8') }));
+  for (const f of own) for (const m of f.text.matchAll(/declare module '[^']*contract\.ts' \{/g)) { const b = block(f.text, m.index); out.push([b.slice(m[0].length, -1).replace(/^\s*\n/, '').trimEnd(), f]); }
+  // The types of options and results those calls mention. What the contract declares is meant wherever somebody says it, though a part may have something else of that name for itself (the camera's
+  // recorder has a Place). Among the part's own files the one counts that mentions it, then the others.
+  const done = new Set(names), said = (t) => new Set(t.replace(/\/\*[\s\S]*?\*\/|\/\/.*|'[^']*'/g, '').match(/\b[A-Z][A-Za-z]{3,}\b/g));
+  for (let round = 0; round < 3; round++) for (const [n, from] of new Map(out.flatMap(([t, f]) => [...said(t)].map((n) => [n, f])).reverse())) {
     if (done.has(n) || (part === 'people' && CONFLICT.test(n))) continue; done.add(n);
-    if (n === 'CameraModel') { out.push("/** Your own machine: `{ ...MODELS.hi8, id: 'mine', lens: { ...MODELS.hi8.lens, fov: 70 } }`, with `import { MODELS } from 'gecam'`. All numbers of lens, sensor, electronics, tape and film are explained in engine/src/camera/models.ts. */\ntype CameraModel = typeof MODELS.hi8;"); for (const x of ['LensSpec', 'SensorSpec', 'ElectronicsSpec', 'TapeSpec', 'FilmSpec', 'CopySpec']) done.add(x); continue; }
-    for (const t of own) { const m = new RegExp(`^((?:/\\*\\*(?:(?!\\*/)[\\s\\S])*\\*/\\n)?)(?:export )?(?:interface|type) ${n}\\b`, 'm').exec(t); if (m) { const b = m[1] + block(t, m.index + m[1].length); if (b.length < 2500) out.push(b); break; } }
+    if (n === 'CameraModel') { out.push(["/** Your own machine: `{ ...MODELS.hi8, id: 'mine', lens: { ...MODELS.hi8.lens, fov: 70 } }`, with `import { MODELS } from 'gecam'`. All numbers of lens, sensor, electronics, tape and film are explained in engine/src/camera/models.ts. */\ntype CameraModel = typeof MODELS.hi8;"]); for (const x of ['LensSpec', 'SensorSpec', 'ElectronicsSpec', 'TapeSpec', 'FilmSpec', 'CopySpec']) done.add(x); continue; }
+    const c = declared(contract, n), mine = own.some((f) => declared(f.text, n)); if (c) { if (!elsewhere(n, c) || (mine && !out.some(([t]) => declared(t.replace(/^ +/gm, ''), n)))) out.push([c]); continue; }
+    const at = from && imported(from, n), there = at && own.find((f) => f.file === at.file);
+    for (const f of [...(there ? [there] : []), ...(from ? [from] : []), ...own]) { const b = declared(f.text, f === there ? at.name : n); if (b) { if (b.length < 2500) out.push([b, f]); break; } }
   }
-  if (part === 'people') out.push('// The options of fight, fear, stalk, appear, suspect, escort, squads, orders and arrests: ./gecam help conflict --types, or one of them: ./gecam help people.fight');
-  return out.join('\n').replace(/^export /gm, '');
+  if (part === 'people') out.push(['// The options of fight, fear, stalk, appear, suspect, escort, squads, orders and arrests: ./gecam help conflict --types, or one of them: ./gecam help people.fight']);
+  return out.map(([t]) => t).join('\n').replace(/^export /gm, '');
 }
 /** What a type or class of that name looks like, wherever the engine declares it: `./gecam help Aircraft --types`. */
 export function typeNamed(name) {

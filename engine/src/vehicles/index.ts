@@ -3,11 +3,11 @@ import type { Driver, Facing, Game, Hit, Place, Route, Surface, Target, Vehicle,
 import type { Assets, LibraryItem } from '../core/assets.ts';
 import { fail, options } from '../core/errors.ts';
 import { diceFor, follows, goneFrom, type Link, numbered } from '../core/link.ts';
-import { driverOf, eyesOf, playersOf } from '../core/seats.ts';
+import { driverOf, eyesOf, playersOf, presentOf } from '../core/seats.ts';
 import type { Hittable, World } from '../world/index.ts';
 import { makeAircraft } from './aircraft.ts';
 import { bump, collide } from './bump.ts';
-import { Car, type Help, type VehicleData } from './car.ts';
+import { Car, type Help, type Inside, type VehicleData } from './car.ts';
 import { colorFor, hexOf } from './colors.ts';
 import { Chase, type ChaseOptions, Follow, type FollowOptions, where } from './drivers.ts';
 import { Feel } from './feel.ts';
@@ -25,12 +25,12 @@ import { type Flow, Traffic, type TrafficOptions } from './traffic.ts';
 import { agedData, blows, type Wear, wearOf } from './wear.ts';
 registerVehicleLoader();
 
-export interface AddOptions { at: Place; facing?: Facing; color?: string; plate?: string; /** Factors, 1 = as built: power, grip, mass, brakes, gearing, stiff, drag, steer, balance; down 0..1. */ tune?: { [part: string]: number | undefined }; driver?: Driver | null; /** 0 showroom .. 1 barn find. */ dirt?: number; /** The inside of the player's car: colour of dashboard, doors and seats ('#171615', black vinyl), or { color, shine }: 0 matt, 1 polished, so that street lamps run across it. */ cabin?: string | { color?: string; shine?: number }; /** What whoever drives it wears: 'sports' 'suit' 'denim' 'hoodie' 'police' 'soldier', or a colour for the sleeves that suit the car: '#5a2320'. */ sleeves?: Sleeves; /** Metres per second it already has; or say it in km/h. */ speed?: number; kmh?: number; /** Engine off, nobody in it. */ parked?: boolean; /** What became of it: a wreck by the road. */ wear?: Wear; /** What captions, lists and race graphics call it. */ name?: string; /** Race number 0..99 on doors and roof of racing cars; without it each gets one of its own. */ number?: number; /** Racing cars: colours, design and sponsors; what is left out is made up, different for every car. Police cars and taxis: only `town`. */ livery?: Partial<Livery> & { number?: number; town?: string }; extra?: boolean }
+export interface AddOptions { at: Place; facing?: Facing; color?: string; plate?: string; /** Factors, 1 = as built: power, grip, mass, brakes, gearing, stiff, drag, steer, balance; down 0..1. */ tune?: { [part: string]: number | undefined }; driver?: Driver | null; /** 0 showroom .. 1 barn find. */ dirt?: number; /** The inside of the player's car: colour of dashboard, doors and seats ('#171615', black vinyl), or { color, shine }: 0 matt, 1 polished, so that street lamps run across it. */ cabin?: string | { color?: string; shine?: number; mirror?: 'flat' | 'wide' }; /** What whoever drives it wears: 'sports' 'suit' 'denim' 'hoodie' 'police' 'soldier', or a colour for the sleeves that suit the car: '#5a2320'. */ sleeves?: Sleeves; /** Metres per second it already has; or say it in km/h. */ speed?: number; kmh?: number; /** Engine off, nobody in it. */ parked?: boolean; /** What became of it: a wreck by the road. */ wear?: Wear; /** What captions, lists and race graphics call it. */ name?: string; /** Race number 0..99 on doors and roof of racing cars; without it each gets one of its own. */ number?: number; /** Racing cars: colours, design and sponsors; what is left out is made up, different for every car. Police cars and taxis: only `town`. */ livery?: Partial<Livery> & { number?: number; town?: string }; extra?: boolean }
 /** What a road vehicle tells on top of what every vehicle has. */
 export interface RoadVehicle extends Vehicle {
   /** 0 showroom .. 1 barn find. */ dirt: number; /** Emergency lights without the siren. */ beacon: boolean;
   /** Tyres sliding: 0 rolling .. 1 gone. */ readonly slide: number; /** Sideways g, to the right. */ readonly lateral: number;
-  /** The inside: '#3a2f26', or { color, shine }. */ get cabin(): { readonly color: string; readonly shine: number }; set cabin(o: string | { color?: string; shine?: number });
+  /** The inside: '#3a2f26', or { color, shine, mirror: 'wide' }. */ get cabin(): Inside; set cabin(o: string | { color?: string; shine?: number; mirror?: 'flat' | 'wide' });
   /** What whoever drives it wears: 'suit', '#5a2320'; null: what suits the car. */ sleeves: Sleeves | null;
   readonly onGround: boolean; readonly upsideDown: boolean; /** What the front wheels stand on: 'asphalt', 'grass', 'gravel', ... */ readonly surface: Surface;
   /** Engine off, nobody in it. */ parked: boolean; /** How easily it breaks: 1 like the real thing, 0.3 for a film hero. */ fragile: number;
@@ -114,7 +114,7 @@ export class Vehicles implements VehiclesPart {
     if (data.numbers) { const taken = new Set(this.all.map((c) => c.number)), r = rng.fork('number'); let n = o.number ?? r.int(1, 99); while (o.number === undefined && taken.has(n) && taken.size < 90) n = r.int(1, 99); car.number = n; }
     if (data.livery) { car.livery = liveryFor(o.livery, o.color === undefined ? undefined : hexOf(String(o.color)), rng.fork('livery'), this.all.map((c) => c.livery)); car.color = car.livery.base; if (data.numbers?.ink === 'black') { car.livery.ink = o.livery?.ink ?? '#141416'; car.livery.edge = o.livery?.edge ?? '#f1eee5'; } }
     else if (o.livery) { const { town, ...more } = o.livery; if (!data.town || typeof town !== 'string' || !town || Object.keys(more).length) fail('vehicles.add', `"${id}" cannot wear that livery`, 'colours, design and sponsors are for stock_car and touring_car; police cars and taxis take { town: \'Harlan County\' }.'); car.town = town; }
-    car.name = o.name ?? (car.number !== null ? `No. ${car.number}` : id.replace(/_(us|jp|eu)$/, '').replace(/_/g, ' ')); this.g.scene.add(car.object); car.place(o.at, o.facing ?? 0, o.speed ?? 0); if (o.driver) car.driver = o.driver; car.parked = o.parked ?? (!!wear && !o.driver);
+    car.name = o.name ?? (car.number !== null ? `No. ${car.number}` : id.replace(/_(us|jp|eu)$/, '').replace(/_/g, ' ')); this.g.scene.add(car.object); car.extra = !!o.extra; car.place(o.at, o.facing ?? 0, o.speed ?? 0); if (o.driver) car.driver = o.driver; car.parked = o.parked ?? (!!wear && !o.driver);
     if (o.cabin !== undefined) car.cabin = o.cabin as string; if (o.sleeves != null) car.sleeves = o.sleeves;
     if (wear) { car.wear = wear; car.dents.push(...blows(wear, data, rng)); car.dirt = o.dirt ?? 0.9; if (wear !== 'rusty') { car.wrecked = true; car.glass = 1; } }
     const { at, facing, driver, speed, kmh, ...rest } = o; this.all.push(car); numbered(this.g, 'vehicle', car, { id, dice, o: { ...rest, parked: car.parked } });
@@ -206,9 +206,9 @@ export class Vehicles implements VehiclesPart {
     this.feel.clash(a, b, bump.speed, bump.x, bump.y, bump.z);
   }
 
-  /** People in the way get hurt, by speed. */
+  /** People in the way get hurt, by speed; and whoever plays, once he has been put somewhere: until then nobody stands at [0, 0]. */
   private people(): void {
-    const parts = (this.g as any).made as Map<string, any> | undefined, crowd = parts?.get('people')?.all as any[] | undefined, all = playersOf(this.g) as readonly any[], walk = all.filter((p) => !p.vehicle && p.alive); if (!crowd?.length && !walk.length) return;
+    const parts = (this.g as any).made as Map<string, any> | undefined, crowd = parts?.get('people')?.all as any[] | undefined, all = presentOf(this.g) as readonly any[], walk = all.filter((p) => !p.vehicle && p.alive); if (!crowd?.length && !walk.length) return;
     for (const c of this.all) {
       const v = Math.hypot(c.velocity.x, c.velocity.z); if (v < 0.3 || (c.rail && !c.given)) continue;
       const near = (p: Vector3): boolean => { const dx = p.x - c.position.x, dz = p.z - c.position.z; if (dx * dx + dz * dz > 40 || Math.abs(p.y - c.position.y) > 1.6) return false; const b = c.body, x = dx * b.rx + dz * b.rz, z = dx * b.bx + dz * b.bz; return Math.abs(x) < c.plan.half + 0.22 && z > c.plan.from - 0.25 && z < c.plan.to + 0.25; };

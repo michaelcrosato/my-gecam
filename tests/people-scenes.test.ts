@@ -15,7 +15,7 @@ import { lab as playing, load as arms } from './action-lab.ts';
 import { ACTS } from '../engine/src/people/acts.ts';
 import { furTexture } from '../engine/src/people/fur.ts';
 import { J } from '../engine/src/people/rig.ts';
-import { bodies, DT, type Field, field, flat, index, type Lab, lab, load, read, same, slab, spot, V } from './people-lab.ts';
+import { bodies, DT, type Field, field, flat, index, type Lab, lab, load, mat, read, same, slab, spot, V } from './people-lab.ts';
 
 before(async () => { await load(); await arms(); });
 const turn = (a: number, b: number): number => Math.abs(((a - b + 540) % 360) - 180);
@@ -112,6 +112,28 @@ describe('a locked door', () => {
   });
 });
 
+describe('what is solid', () => {
+  test('lets whoever has got into it by half a step out again at once, the shortest way, and he goes where he was going', () => {
+    const round = (r: number) => (p: THREE.Vector3): boolean => Math.hypot(p.x, p.z) < r, things: [string, () => THREE.Mesh, (p: THREE.Vector3) => boolean][] = [['a trunk', () => new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.33, 9, 8, 1, true), mat), round(0.27)], ['a boulder', () => new THREE.Mesh(new THREE.IcosahedronGeometry(1.4, 1), mat), round(1.1)], ['a wall', () => slab(0, 1.4, 0, 7, 2.8, 0.3), (p) => Math.abs(p.z) < 0.15 && Math.abs(p.x) < 3.5]];
+    for (const [name, make, within] of things) for (const [x, z] of [[0, 0], [0.1, 0.08], [-0.12, -0.1]] as const) for (const flees of [false, true]) {
+      const l = lab(3), p = l.people.add('man_denim_jacket', { at: [9, 9] }); l.g.world.add(make()); p.position.set(x, 0, z);
+      const t = flees ? p.flee({ position: V(0.4, 0, -4) }, { until: 12 }) : p.goTo([5, 6]); let out = 0; l.run(9, () => { if (!out && !within(p.position)) out = l.g.time; }); const at = `${p.position.x.toFixed(2)}, ${p.position.z.toFixed(2)}`;
+      assert.ok(out > 0 && out < 1, `${name}, ${flees ? 'fleeing' : 'going'} from ${x}, ${z}: ${out ? `out after ${out.toFixed(1)} s` : `still in it, at ${at}`}`); if (!flees) assert.ok(t.done, `${name}: never got there, stands at ${at}`);
+    }
+  });
+  test('lets nobody in who turns at speed or cuts a corner: four people in dense woods', () => {
+    for (const seed of [5, 8, 11, 40]) { // each of them had somebody in a trunk, one for the last 24 of 40 seconds
+      const l = lab(seed), r = l.g.rng.fork('wood'), trunks: [number, number, number][] = []; for (let i = 0; i < 130; i++) { const R = r.range(0.14, 0.34), x = r.range(-14, 14), z = r.range(-14, 14); if (trunks.some((q) => Math.hypot(q[0] - x, q[1] - z) < q[2] + R + 0.9)) continue; trunks.push([x, z, R]); const m = new THREE.Mesh(new THREE.CylinderGeometry(R, R, 9, 10), mat); m.position.set(x, 4.5, z); l.g.world.add(m); }
+      const open = (): [number, number] => { for (;;) { const x = r.range(-13, 13), z = r.range(-13, 13); if (trunks.every((q) => Math.hypot(q[0] - x, q[1] - z) > q[2] + 0.5)) return [x, z]; } }, all = ['man_denim_jacket', 'woman_cardigan', 'police_vest', 'creature_tall'].map((id) => l.people.add(id, { at: open() })), next = all.map(() => 0); let within = 0, first = '';
+      l.run(40, () => all.forEach((p, i) => { if (l.g.time > next[i]!) { next[i] = l.g.time + r.range(0.6, 3); if (r.chance(0.3)) { const q = open(); p.flee({ position: V(q[0], 0, q[1]) }, { until: 18 }); } else p.goTo(open(), { run: r.chance(0.6) }); } if (trunks.some(([x, z, R]) => Math.hypot(p.position.x - x, p.position.z - z) < R * 0.9)) { within++; first ||= `${p.name} at ${l.g.time.toFixed(1)} s`; } }));
+      assert.equal(within, 0, `wood ${seed}: ${first}, ${(within / 60).toFixed(1)} s in all`);
+    }
+  });
+  test('is no room, though a room may be a box turned inside out: nobody is put through its wall because he finds no way', () => {
+    for (const size of [3, 6]) { const l = lab(2), room = new THREE.Mesh(new THREE.BoxGeometry(size, 3, size), new THREE.MeshStandardMaterial({ side: THREE.BackSide })); room.position.y = 1.5; l.g.world.add(room); const p = l.people.add('man_denim_jacket', { at: [size / 2 - 0.4, size / 2 - 0.4] }); p.goTo([12, 3]); l.run(12, () => assert.ok(Math.max(Math.abs(p.position.x), Math.abs(p.position.z)) < size / 2, `${size} m: he is outside at ${p.position.x.toFixed(1)}, ${p.position.z.toFixed(1)}`)); }
+  });
+});
+
 const found = (id: string, it: any): void => {
   const { age, child } = it.data, tags = it.tags as string[]; assert.match(it.about, /\b(about )?\d\d\b/, `${id}: how old?`); if (!child) assert.match(it.about.split(':')[0], /medium build|slim|stout|stocky|sturdy|athletic|big/i, `${id}: what build?`);
   assert.equal(tags.includes('old'), age >= 55, `${id}, ${age}: old?`); assert.equal(tags.includes('young'), age <= 28, `${id}, ${age}: young?`);
@@ -122,7 +144,7 @@ test('whoever is made from a sentence comes into the library with age and build,
     const it = entry({ about, data: { age, sex, height: 1.8 }, files: { blobs: 'people/x.blobs' }, bytes: 1 }, undefined, index[body]); found(about, it); assert.match(it.about, says); assert.ok(it.tags.includes(tag), `${about}: ${it.tags}`); assert.ok(it.tags.includes(sex === 'f' ? 'woman' : 'man'));
   }
   const old = index.ranger, again = entry({ about: 'somebody else', data: { age: 20, sex: 'm', height: 2 }, files: { blobs: 'people/ranger.blobs' }, bytes: 7 }, old); assert.deepEqual([again.about, again.tags, again.files.model, again.data.age, again.bytes], [old.about, old.tags, old.files.model, 60, 7], 'who was there keeps what is said about him');
-  const joe = entry({ about: 'a stout trucker of 55', data: { age: 55, sex: 'm', height: 1.8 }, files: { blobs: 'people/joe.blobs' }, bytes: 7 }, undefined), anew = entry({ about: 'a slim trucker of 30 in a red cap', data: { age: 30, sex: 'm', height: 1.8 }, files: { blobs: 'people/joe.blobs' }, bytes: 8 }, joe); found('joe made anew', anew); assert.match(anew.about, /^Man about 30, slim/, 'whoever is made from a sentence is what the newest one says'); assert.equal(anew.data.age, 30);
+  const joe = entry({ about: 'a stout trucker of 55', data: { age: 55, sex: 'm', height: 1.8 }, files: { blobs: 'people/joe.blobs' }, bytes: 7 }, undefined), anew = entry({ about: 'a slim trucker of 30 in a red cap', data: { age: 30, sex: 'm', height: 1.8 }, files: { blobs: 'people/joe.blobs' }, bytes: 8 }, joe); found('joe made anew', anew); assert.match(anew.about, /^Man about 30, slim/, 'whoever is made from a sentence is what the newest one says'); assert.equal(anew.data.age, 30); const long = entry({ about: `a man of 50 in ${Array.from({ length: 40 }, (_, i) => `garment number ${i}`).join(', ')}`, data: { age: 50, sex: 'm', height: 1.8 }, files: { blobs: 'people/x.blobs' }, bytes: 1 }, undefined); assert.ok(long.about.length <= 300 && /garment number \d+$/.test(long.about), long.about);
 });
 test('whoever is new comes onto the page that says who there is, once', () => {
   const f = path.join(os.tmpdir(), `gecam-people-${process.pid}.md`); fs.copyFileSync(new URL('../engine/src/people/HELP.md', import.meta.url), f);
@@ -178,6 +200,18 @@ describe('looks', () => {
     assert.ok(n > 40000, 'strands'); assert.ok(sum / n < 0.03, `gives back ${((100 * sum) / n).toFixed(1)} percent of the light`); assert.ok(ape.height * index.creature_ape.data.scale > 2.05, 'as tall as the text says');
     let eyes = 9, low = 9, wide = 0; const e = ['leftEye', 'rightEye'].map((j) => new THREE.Vector3().setFromMatrixPosition(ape.inverses[J[j]].clone().invert())); for (let i = 0; i < at.length; i += 3) { for (const q of e) eyes = Math.min(eyes, Math.hypot(at[i] - q.x, at[i + 1] - q.y, at[i + 2] - q.z - 0.02)); low = Math.min(low, at[i + 1]); wide = Math.max(wide, Math.abs(at[i])); }
     assert.ok(eyes > 0.012, `fur ${(eyes * 1000).toFixed(0)} mm from an eye`); assert.ok(low < 0.12 && wide > 0.5, 'down to the feet and out to the wrists'); assert.ok(!bodies.get('man_denim_jacket')!.parts.some((p) => p.name === 'fur'));
+  });
+});
+
+describe('a crowd in a street', () => {
+  test('whoever is out with somebody goes round houses, kiosks and parked things like everybody else, and stays with him', () => {
+    let inside = 0, near = 0, all = 0; const through = new Set<string>();
+    for (const seed of [1, 2, 3]) {
+      const l = lab(seed), boxes: number[][] = [], add = (x: number, z: number, w: number, d: number) => { boxes.push([x - w / 2 + 0.05, x + w / 2 - 0.05, z - d / 2 + 0.05, z + d / 2 - 0.05]); l.g.world.add(slab(x, 1.5, z, w, 3, d), { surface: 'concrete' }); }; add(0, 12, 60, 8); add(0, -12, 60, 8); for (let i = 0; i < 6; i++) add(-20 + i * 8, i % 2 ? 4.6 : -4.6, 4.2, 1.8);
+      l.people.crowd({ area: { from: [-28, -7.6], to: [28, 7.6] }, count: 40, ids: ['man_denim_jacket', 'woman_cardigan'], doing: 'walk' }); const M = l.people.crowds[0]!.members, within = (m: { x: number; z: number }) => boxes.some(([a, b, c, d]) => m.x > a! && m.x < b! && m.z > c! && m.z < d!), born = new Set(M.filter(within)), out = M.filter((m) => m.lead && !born.has(m) && !born.has(m.lead)); assert.ok(out.length > 5);
+      l.run(120, () => { for (const m of out) { all++; if (flat(m, m.lead!) < 1.6) near++; } for (const [i, m] of M.entries()) if (!born.has(m) && within(m)) { inside++; through.add(`${seed} ${i}`); } });
+    }
+    assert.ok(inside / 60 < 0.5, `${through.size} walked through something, ${(inside / 60).toFixed(0)} s in all`); assert.ok(near / all > 0.7, `they are side by side for only ${((100 * near) / all).toFixed(0)} % of the time`);
   });
 });
 

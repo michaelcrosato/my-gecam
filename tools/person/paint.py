@@ -82,9 +82,20 @@ class Paint:
             self.hair[s.place[np.isin(s.V['part'], [k for k, q in enumerate(s.names) if q == 'hair'])]] = True
             self.face = np.zeros(n, bool)
             self.face[s.place[np.isin(s.V['part'], [k for k, q in enumerate(s.names) if q in ('head', 'eyes')])]] = True
-            # Wires, antennas, the ball of a microphone: no thicker than a photograph is out of place, so it shows what lies beside them. They keep the library's colours.
+            # Wires, antennas, the ball of a microphone, earrings: no thicker than a photograph is out of place, so it shows what lies beside them. They keep the library's colours.
             _, piece = connected_components(self.near, directed=False)
-            gear = np.unique(s.place[np.isin(s.V['part'], [k for k, q in enumerate(s.names) if q == 'gear'])])
+            of = lambda name: np.unique(s.place[np.isin(s.V['part'], [k for k, q in enumerate(s.names) if q == name])])
+            loose = of('cloth')
+            loose = loose[np.bincount(piece)[piece[loose]] < 200]
+            small = np.zeros(n, bool)
+            small[loose] = True
+            off = np.zeros(n)
+            if len(loose):
+                off[loose] = cKDTree(s.X[~small]).query(s.X[loose])[0]
+            each = [loose[piece[loose] == k] for k in np.unique(piece[loose])]
+            free = [i for i in each if np.percentile(off[i], 70) > 0.009]  # the library calls earrings cloth
+            self.badges = [i for i in each if len(i) > 5 and np.percentile(off[i], 70) <= 0.009]  # and this lies on it: badges, name plates, pens
+            gear = np.unique(np.concatenate([of('gear'), *free]))
             self.tiny = np.zeros(n, bool)
             for i, near in zip(gear, cKDTree(s.X[gear]).query_ball_point(s.X[gear], 0.02) if len(gear) else ()):
                 near = gear[near]
@@ -94,7 +105,7 @@ class Paint:
         self.W = self.two = None
 
     def __getstate__(self):
-        return {k: v for k, v in self.__dict__.items() if k not in ('W', 'near', 'lib', 'tone', 'color', 'known', 'face', 'facing', 'risky', 'beside', 'pattern', 'tiny', 'two')}
+        return {k: v for k, v in self.__dict__.items() if k not in ('W', 'near', 'lib', 'tone', 'color', 'known', 'face', 'facing', 'risky', 'beside', 'pattern', 'tiny', 'badges', 'two')}
 
     def __setstate__(self, d):
         views = d['views']
@@ -235,6 +246,12 @@ class Paint:
             if again:
                 self.tones(col, known)
                 self.doubt(other)
+        if self.texture:  # a badge that the photographs have replaced must not come back at its edges, where they are not believed
+            sure = np.nonzero((known > 0.6) & (self.facing.max(0) > 0.5) & ~self.hair & ~self.face)[0]
+            for on in self.badges if len(sure) > 200 else ():
+                seen = on[(known[on] > 0.6) & (self.facing.max(0)[on] > 0.5)]
+                if len(seen) > 3 and np.median(strange(col[seen], other[seen])) > 0.4:
+                    other[on] = col[sure[cKDTree(self.s.X[sure]).query(self.s.X[on])[1]]]
         self.known = known
         if self.texture:
             strands = self.smooth(col, k * 20)  # between its strands the library's hair has no colour that means anything

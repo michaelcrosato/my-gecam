@@ -102,9 +102,9 @@ export class Banks {
         X[c] = q.x + q.ux * r; Z[c] = q.z + q.uz * r; Y[c] = y; E[c] = extra([0.95, 0.9, 0.45, 0.2, 0.1, 0][k], 0);
       }
     });
-    const most = [...votes].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 'dirt', green = most === 'grass', mid = rims[n >> 1], own = plain(this.g.world.ray(v.set(mid.x + mid.ux * foot[n >> 1], mid.y + 4, mid.z + mid.uz * foot[n >> 1]), DOWN, 40)?.object);
+    const most = [...votes].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 'dirt', green = most === 'grass', beside = (i: number): Object3D | null | undefined => { const q = rims[i]; return this.g.world.ray(v.set(q.x + q.ux * foot[i], q.y + 4, q.z + q.uz * foot[i]), DOWN, 40)?.object; }, own = plain(beside(n >> 1)) ?? [n >> 1, n >> 2, (n * 3) >> 2, 0, n - 1].map((i) => wild(beside(i))).find(Boolean) ?? null;
     const { grass, bare, shoulder } = this.of, soil = s.soup(this.look.ground('bank', { flat: green ? grass : bare, other: shoulder ?? bare, otherTint: shoulder ? 0.95 : 0.4, otherHue: shoulder && '#b4d4f2', tint: green ? 0.4 : 0.3, dull: green ? '#7c7a40' : '#4a3e2c', surface: green ? 'grass' : 'dirt' }));
-    // On ground of one plain colour the bank has that colour as well.
+    // On ground of one plain colour the bank has that colour as well, and on nature's land it is painted as the land is: whatever grows there, and in whatever season, no seam shows.
     sheet(soil, X, Y, Z, E, m, n, flip, (_, k) => !own || k < 1); if (own) sheet(s.soup(own), X, Y, Z, E, m, n, flip, (_, k) => k > 0); this.stop(s, most, X, Y, Z, E, m, n, flip);
   }
   /** Makes a sheet solid. The ground that was there may lie far below it: floors that face down lie between, so that nobody who asks for the ground at a place is sent there. */
@@ -121,6 +121,8 @@ export class Banks {
 const v = new Vector3(), DOWN = new Vector3(0, -1, 0);
 /** The material of a mesh, if it is one plain colour and nothing else. */
 function plain(o: Object3D | null | undefined): Material | null { const m = (o as Mesh | null | undefined)?.material as (MeshStandardMaterial & { colorNode?: unknown }) | Material[] | undefined; return m && !Array.isArray(m) && m.isMeshStandardMaterial && !m.map && !m.colorNode && !m.vertexColors && !m.transparent && !m.normalMap ? m : null; }
+/** The material of nature's own ground, which can be laid anywhere on it. */
+function wild(o: Object3D | null | undefined): Material | null { const m = (o as Mesh | null | undefined)?.material as Material | undefined; return m?.userData?.anywhere ? m : null; }
 /** A rim beside a road: `side` metres to the right of it at a distance, looking out sideways, or over its end (`way`) and `turn` degrees to the right of that. */
 function rim(line: RoadLine, d: number, side: number, turn: number, way: 0 | 1 | -1 = 0): Rim {
   const p = line.pose(d, newPose()), y = p.y + line.cross(p.lean, side), x = p.x + p.rx * side, z = p.z + p.rz * side; if (!way) return { x, y, z, ux: p.rx * Math.sign(side), uz: p.rz * Math.sign(side) };

@@ -54,7 +54,7 @@ const joined = async () => {
     for (let left = all; left > 0; left--) {
       await ready(); if (look) s.input.bot.look('look', (-look[0] * Math.PI) / 180 / all, (look[1] * Math.PI) / 180 / all);
       s.step(); if (s.phase === 'play' && s.input.pressed('pause')) s.pause(true); if (left === view && all > view) e.view.electronics.reset();
-      if (e.due && s.phase !== 'pause') { if (left > view) e.pictureDebt -= 1; else { await e.draw(); const debt = e.pictureDebt; for (let k = 0; k < 8 && e.view.settling; k++) await e.draw(); e.pictureDebt = debt; } }
+      if (e.due && s.phase !== 'pause') { if (left > view) e.pictureDebt -= 1; else { await e.draw(); await e.idle(); const debt = e.pictureDebt; for (let k = 0; k < 8 && e.view.settling; k++) await e.draw(); e.pictureDebt = debt; } }
       s.screens.frame(1 / 60); if (left % 240 === 0) await wait(0);
     }
     await ready(); return gecam.now();

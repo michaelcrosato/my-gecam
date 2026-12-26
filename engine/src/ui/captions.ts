@@ -72,10 +72,10 @@ const styles: Record<CaptionStyle, Look> = {
       const f = fit(c, title, 'gothic', 50, room - 100, { min: 34, track: 0.02 }); far = f.width + 18; squeeze = f.squeeze;
       c.save(); c.translate(left, 372); c.transform(1, 0, -0.12, 1, 0, 0); ringText(c, title, 0, 0, '#f4f4f0', [['#0a0a0a', 17], ['#c4152c', 10]], f.squeeze); c.restore();
     } else {
-      const name = tongue.upper(title), f = fit(c, name, 'race', 34, room - 210, { min: 24, track: 0.01, word: 0.05 }), w = f.width + 58; far = w - 5; squeeze = f.squeeze;
+      const name = tongue.upper(title), f = fit(c, name, 'race', 34, room - 210, { min: 24, track: 0.01, word: 0.05 }), w = f.width + 58, back = tongue.dir === 'rtl'; far = w - 5; squeeze = f.squeeze;
       c.fillStyle = '#0b0b0e'; slab(c, left - 14, 338, w, 42);
-      c.fillStyle = '#f2c81e'; slab(c, left - 14, 338, 16, 42);
-      c.save(); c.translate(left + 14, 371); c.scale(f.squeeze, 1); c.fillStyle = '#f2f2ee'; c.fillText(name, 0, 0); c.restore();
+      c.fillStyle = '#f2c81e'; slab(c, back ? left + w - 30 : left - 14, 338, 16, 42); // where one begins to read
+      c.save(); c.translate(left + (back ? 16 : 14), 371); c.scale(f.squeeze, 1); c.fillStyle = '#f2f2ee'; c.fillText(name, 0, 0); c.restore();
     }
     if (sub) {
       const own = isJapanese(sub), f = fit(c, sub, own ? 'gothic' : 'broadcast', own ? 30 : 29, room - 140, { min: 23, track: 0.02, word: 0.1 }), y = 414;

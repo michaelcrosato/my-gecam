@@ -17,6 +17,7 @@ import type { Input, VirtualSource } from './input/input.ts';
 import type { Lamp, LampOptions } from './light/lamps.ts';
 import type { Board } from './ui/board.ts';
 
+/** [x, z]: on the ground there, a tripod 1.5 m above it. [x, y, z] or a Vector3: exactly there; y counts from zero, not from the ground, whose height is g.world.point([x, z]).y. */
 export type Place = [number, number] | [number, number, number] | Vector3;
 /** A heading in degrees, or a place to face. */
 export type Facing = number | Place;
@@ -102,7 +103,7 @@ export interface LightPart {
 // ------------------------------------------------------------------------------------------------ things and places
 export interface PropsPart {
   /** One library model, standing on the ground. */
-  add(id: string, o?: Collider & { at?: Place; facing?: Facing; scale?: number; tilt?: number; on?: Object3D; /** Lamps shine after dark by themselves; this decides it. They are in `object.userData.lamps`. */ lit?: boolean }): Object3D;
+  add(id: string, o?: Collider & { at?: Place; facing?: Facing; scale?: number; /** Degrees it leans to its side; past 20 it lies on its side or stands on edge, resting on the ground. */ tilt?: number; on?: Object3D; /** Lamps shine after dark by themselves; this decides it. They are in `object.userData.lamps`. */ lit?: boolean }): Object3D;
   /** Many of them, instanced, spread by a rule. */
   scatter(ids: readonly string[], o: { area: Area; count?: number; every?: number; avoid?: readonly Area[]; scale?: [number, number]; solid?: boolean; seed?: string }): Object3D;
   /** A tiling library material for your own meshes; uv in metres divided by `metres`. */
@@ -149,7 +150,7 @@ export interface Person {
   flee(from: Target, o?: { until?: number; speed?: number }): Done;
   /** Drops every order and act. A mind (`fight`, `fear`) goes on: `peace()` ends that. */
   stop(): void;
-  /** Head and eyes follow it; null lets them wander. */
+  /** Eyes, head and shoulders follow it; what is behind them they turn to by the short way, no further than they must. null lets the eyes wander. */
   lookAt(what: Target | Place | null): void;
   /** Turns there: degrees, a place, or whatever has one (the player, a person, a vehicle, an object). On `g.player.person` it turns the player. */
   face(f: Facing | Target): Done;
@@ -163,7 +164,13 @@ export interface Person {
    * says how: 'pistol' | 'long' | 'torch' | 'mic' | 'radio' | 'camera' | 'club' | 'ball' | 'carry'.
    */
   hold(item: string | Object3D | null, hand?: 'right' | 'left'): void;
+  /** Points what they hold at it; a microphone they hold out to somebody's mouth. */
   aimAt(what: Target | Place | null): void;
+  /**
+   * With a microphone in the hand: asks somebody. It is held out to him from the first question on, while he answers and while everybody waits for him, and comes back to her own mouth for
+   * every line of hers. They look at each other, unless told to look at something else. null: that was all.
+   */
+  interview(who: Person | PlayerPart | null): void;
   /** Hurts them where they were hit (`from`: where it came from, `at`: the point on the body); at 0 health they fall. A hit in the leg makes them limp, one in the arm can cost them the weapon. Refused for children. */
   hit(damage: number, from?: Vector3, at?: Vector3): void;
   /** Where a named joint is: 'head', 'chest', 'rightHand', 'leftFoot', ... */
@@ -172,10 +179,10 @@ export interface Person {
 }
 export interface PeoplePart extends System {
   /**
-   * `doing` is what they do until told otherwise ('guard', 'smoke', ...); `seed`: any word, for other clothes and ways; `voice` fits the body by itself. `at: [x, z]` means the
+   * `doing` is what they do until told otherwise ('guard', 'smoke', ...); `seed`: any word, for other clothes and ways; `like: norm`: in his clothes, for somebody who takes his place; `voice` fits the body by itself. `at: [x, z]` means the
    * ground: where a vehicle or a table stands, free ground beside it. `[x, y, z]` puts them up there.
    */
-  add(id: string, o: { at: Place; facing?: Facing | Target; name?: string; voice?: string; mood?: Mood; doing?: string; holds?: string; health?: number; seed?: string; signed?: boolean }): Person;
+  add(id: string, o: { at: Place; facing?: Facing | Target; name?: string; voice?: string; mood?: Mood; doing?: string; holds?: string; health?: number; seed?: string; signed?: boolean; like?: Person }): Person;
   readonly all: readonly Person[];
   /** Background people who walk about, stand and talk; a shot scatters them. `look`: what they all face, for those who watch or cheer. */
   crowd(o: { area: Area; count: number; ids?: readonly string[]; doing?: 'walk' | 'stand' | 'cheer' | 'sit'; look?: Place }): Object3D;
@@ -236,9 +243,13 @@ export interface CamPart extends System {
   views(on: Vehicle | Object3D, list: readonly (string | [number, number, number] | (() => void))[]): void;
   /** Somebody nobody sees walks along these places with the camera and looks at something, or where he goes: another tape, an intruder's eyes, an opening shot. `height` of the lens in metres, `stress` 0..1. Wait for it with yield. */
   along(way: readonly Place[], look?: Target | Place | null, o?: { seconds?: number; hold?: 'hand' | 'shoulder' | 'chest' | 'head'; height?: number; stress?: number }): Done;
-  tripod(at: Place, look: Target | Place): void;
-  /** Fixed high in a corner; `pan` swings it slowly from side to side, in degrees. */
-  wall(at: Place, look: Place, o?: { pan?: number }): void;
+  /**
+   * Stands there and follows somebody or something, or looks at a place. `[x, z]` is 1.5 m over the ground there, or `height`; three numbers are a point of the world, whatever the ground does.
+   * The zoom frames people as one expects: near on the face, then head and shoulders, wide on all of him.
+   */
+  tripod(at: Place, look: Target | Place, o?: { height?: number }): void;
+  /** Fixed high in a corner, `[x, z]` 2.8 m over the floor or at `height`; `pan` swings it slowly from side to side, in degrees. */
+  wall(at: Place, look: Place, o?: { pan?: number; height?: number }): void;
   /** A person with a camera who follows somebody: runs after them, reframes, zooms, loses them and finds them again. Called again for the same person, he walks to where he can film it that way; inside `cut` he is there at once. Two in brackets, `film([dale, norm])`: both in one picture, from the side, for as long as they stand together. Farther apart he looks past the first at the other: somebody behind his back. */
   film(who: Target | readonly Target[] | null, o?: { style?: 'cops' | 'news' | 'home' | 'documentary' | 'sports' | 'sneak'; distance?: number; side?: 'behind' | 'front' | 'any'; /** false: no wireless microphone on whom a TV crew follows ('cops', 'news', 'documentary' on betacam and film16color). */ mic?: boolean }): void;
   /** "Look at that!": whoever films (a person or a tripod) turns to it, a moment late, stays for some seconds and comes back. He walks to where he sees it. A thing fills about half the picture's height in 'close', a third in 'medium'. */
@@ -289,7 +300,7 @@ export interface CamPart extends System {
   /** The same as `inFrame` in the picture as this player's window shows it, bent by the lens and all: for what is only there for the eye, a mark over a head or a name beside it. No rule may depend on it. */
   onScreen(p: Vector3, o?: { seen?: boolean }): { x: number; y: number; size: number } | null;
 }
-export type Inset = Pick<CamPart, 'mount' | 'tripod' | 'wall' | 'film' | 'attend' | 'trackside' | 'helicopter' | 'cut' | 'zoom'> & { on: boolean; readonly texture: GPUTexture };
+export type Inset = Pick<CamPart, 'mount' | 'tripod' | 'wall' | 'film' | 'attend' | 'trackside' | 'helicopter' | 'cut' | 'zoom'> & { on: boolean; /** Left is right, as in a mirror: for a camera that stands in for one. */ mirrored: boolean; readonly texture: GPUTexture };
 
 // ------------------------------------------------------------------------------------------------ the player
 export interface PlayerPart extends System {
@@ -456,7 +467,7 @@ export interface UiPart extends System {
    * or a balance) the bar has two sides: 0 is marked, each half has its own shade, a pointer shows the value. A third number marks another middle: [60, 90, 120], a temperature.
    * `flash: 3`: when the value jumps by 3 or more, "+8" stands beside it for two seconds, with the unit of the text (`() => '47%'` gives "+8%"); -3 where less is better.
    */
-  gauge(id: string, read: (() => string | number | null) | null, o?: { label?: string; bar?: boolean; range?: readonly [number, number] | readonly [number, number, number]; warn?: (v: number) => boolean; flash?: number }): void;
+  gauge(id: string, read: (() => string | number | null) | null, o?: { label?: string; bar?: boolean; range?: readonly [number, number] | readonly [number, number, number]; warn?: (v: number) => boolean; flash?: number; /** Where it stands if there is room: on the left as usual, or on the right, when a mirror or whatever counts is at the left. */ side?: 'left' | 'right' }): void;
   /** Choices in the world or on screen; every device can pick. Waits: `const pick = g.ui.ask(...); yield pick; pick.value`. */
   ask(question: string, options: Record<string, string>, o?: { seconds?: number }): Done & { readonly value: string | null };
   /**
@@ -500,7 +511,7 @@ export interface Results {
 export interface Placed { readonly n: number; readonly name: string; readonly color: string; readonly won: boolean; readonly score: number | null; readonly out: boolean }
 /** What `g.end` takes. */
 export interface Ending {
-  /** May be left out where `winner` or `scores` say it. */
+  /** May be left out where `winner` or `scores` say it, and in a scene that is only watched. */
   won?: boolean;
   title?: string; lines?: string[]; score?: number;
   /** Who has won: one, several, or [] for nobody. Without a title it says "RED WINS". */
@@ -582,7 +593,7 @@ export interface Game {
   /** One of several is out and watches the others; `each` is not called for him any more. When nobody is left, `end` is still yours to call. */
   out(who: PlayerPart, why?: string): void;
   /** Ends the run for everybody and shows the results. In a round of 52in1 it reports them instead: with a `score` he ranks by it, a win without one ranks by its time, a loss without one by his `standing`. */
-  end(r: Ending): void;
+  end(r?: Ending): void;
   readonly over: Results | null;
   /** How the player stands right now, higher is better, and in a word or two what is counted: `g.standing(s.found * 100 + metres, 'points')`. Call it as often as you like, it shows nowhere by itself: 52in1's scoreboard has it in a round, and it counts when time is called. Without it metres from the start or seconds held out count. */
   standing(score: number, label?: string): void;
@@ -680,6 +691,8 @@ export interface HubSpec {
   name?: string; tagline?: string;
   /** How to win, 60 letters, and the controls, 80: for the card before a round. By themselves the first line of `help` and the game's own buttons. */
   goal?: string; howto?: string;
+  /** The controls for its page on the wall, 160 letters with what the engine adds about a second player, what matters most first: 'WASD or left stick to move; H or D-pad down to shout'. By itself the buttons every game of its kind has, then its own as far as they fit. */
+  controls?: string;
   /** How long a round takes a good player. By itself from the test run. */
   minutes?: number;
   /** Library person the others see as this player's ghost. By itself the body he wears, or somebody who is packed anyway. */
@@ -689,7 +702,7 @@ export interface HubSpec {
   /** What several play at one device (`together`) they also play online, in one world, each at his own. false: not this game; ['co-op']: only that. */
   online?: boolean | ('co-op' | 'versus' | 'other')[];
   /** Up to three pictures for the wall: seconds of the autopilot's run, or names of clips. By itself the title and the two best of many. */
-  covers?: (number | string)[];
+  covers?: (number | string | readonly [clip: string, second: number])[];
   /** Who wrote this build: the model by its maker's name for it ('Claude Opus 5.6'), its effort, the agent tool it ran in. Also `./gecam package --model ... --effort ... --harness ...`. */
   model?: string; effort?: string; harness?: string;
 }
@@ -739,7 +752,8 @@ export interface ClipSpec {
 
 export type Afoot = 'walk' | 'shooter' | 'camera';
 export type Seated = 'drive' | 'fly';
-export type Genre = Afoot | Seated;
+/** 'none': nobody plays. */
+export type Genre = Afoot | Seated | 'none';
 export interface GameSpec<S> {
   title: string;
   /** One line under the title. */
@@ -758,16 +772,29 @@ export interface GameSpec<S> {
   /** Latitude and longitude, for the sun. Default Maryland. */
   where?: [number, number];
   weather?: Weather;
-  /** Ready-made controls for the genre. For a game in which the player also drives or flies, both, the first one first: ['walk', 'drive']. `g.player.walk()`, `drive()` and `fly()` change over by themselves. */
+  /**
+   * Ready-made controls for the genre. For a game in which the player also drives or flies, both, the first one first: ['walk', 'drive']. `g.player.walk()`, `drive()` and `fly()` change over by themselves.
+   * 'none' for a scene that is only watched, an interview or a commercial: nobody stands in it whom one could run over, nothing lies on a phone's picture, and it needs no `autopilot`.
+   */
   controls: Genre | readonly [Afoot, Seated] | readonly [Seated, Afoot];
   /** More actions, or changes to the ready-made ones. */
   actions?: OwnActions;
   /** Library ids that are not written as plain strings in the source. */
   assets?: string[];
+  /**
+   * How much of the people made of blobs the finished page carries, 0.5 to 1 (the usual). 0.7 takes 130 kB off the page for each of them: neighbours of one colour that face the same way become one, and in the
+   * pictures of a tape camera nobody sees it, not at arm's length either. Compare it on the page itself: on the command line everybody stays as he is in the library.
+   */
+  peopleDetail?: number;
   /** Look of title, results and captions. By itself it follows the camera and the controls. */
   style?: 'tape' | 'evidence' | 'race' | 'film' | 'station' | 'network';
-  /** Channel on a `station` sign ('6', 'KDRZ'), or the letters of the `network` ('CTN' becomes CTN SPORTS). */
+  /** Channel on a `station` sign ('6', 'KDRZ'), or the letters of the `network` ('CTN' becomes CTN SPORTS). A reporter's microphone wears it on its cube. */
   station?: string;
+  /**
+   * false: what people say is not written into the picture, for a scene they would lie on somebody's face in. The player still switches them on in Settings, and what he has chosen comes first.
+   * Where a line says what to do, leave them on: not everybody hears it.
+   */
+  captions?: boolean;
   /** Two or three lines on the title screen's "how to play". Buttons in braces: '{interact} opens doors', 'Pull {stick.back} to climb'. */
   help?: string[];
   /** Who made what, besides the library (whose credits are added by themselves). */
@@ -812,6 +839,7 @@ export interface GameSpec<S> {
    * decides anything: online, where the rules run on one player's machine alone, this runs on everybody's own, and so it is there at once.
    */
   show?(g: Game, s: S, dt: number): void;
-  autopilot(g: Game, s: S, pad: Pad): void;
+  /** Plays the game with the player's own buttons, on the title screen and in every test. Only a scene that is watched (`controls: 'none'`) has none. */
+  autopilot?(g: Game, s: S, pad: Pad): void;
 }
 export type { Running, Sequence };

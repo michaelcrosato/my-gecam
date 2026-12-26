@@ -42,6 +42,11 @@ describe('lands', { timeout: soft ? 2400000 : 1200000 }, () => {
     const all = await at(); assert.equal(all.length, 3, `trees at ${all}`); await on((b) => { b.all.cabin.object.visible = false; }); await s.call('advance', ...some(0.1)); assert.deepEqual(await at(), ['909.2,906.4']); await on((b, g) => { g.world.remove(b.all.cabin.object); }); await s.call('advance', ...some(0.1)); assert.deepEqual(await at(), ['909.2,906.4']);
     for (const bad of ['7', '{}', '"house"']) assert.match(await s.page.eval(`(() => { try { gecam.session.run.place.trees({ at: [[1, 2]], within: ${bad} }); return 'planted'; } catch (e) { return e.message; } })()`), /neither a place nor an object/);
   });
+  test('where people walk under a tree its leaves begin above their heads', async () => {
+    const lowest = async (o: object): Promise<number> => { await begin({ trees: { at: [[896, 893]], kind: 'maple', height: 13, ...o } }); return on((_b, g) => { let y = 99; const v = g.cam.position.clone(); g.scene.traverse((q: any) => { if (!q.isInstancedMesh || q.name !== 'crowns') return; const p = q.geometry.attributes.position, m = q.matrixWorld.clone(); for (let i = 0; i < q.count; i++) { q.getMatrixAt(i, m); m.premultiply(q.matrixWorld); for (let k = 0; k < p.count; k++) y = Math.min(y, v.fromBufferAttribute(p, k).applyMatrix4(m).y); } }); return y - g.world.ground(896, 893).y; }); };
+    const meadow = await lowest({}), yard = await lowest({ clear: 3 }), one = await lowest({ at: [{ at: [896, 893], clear: 3 }] }); assert.ok(meadow < 2 && yard > 2.4 && Math.abs(one - yard) < 0.3, `lowest leaves at ${[meadow, yard, one].map((y) => y.toFixed(2))} m`);
+    assert.match(await s.page.eval(`(() => { try { gecam.session.run.place.trees({ at: [[1, 2]], kind: 'maple', height: 6, clear: 5 }); return 'planted'; } catch (e) { return e.message; } })()`), /six tenths of its height/);
+  });
   test('a wood of 420 m runs, and its shade comes along', async () => {
     await begin({ forest: { size: 420, seed: 4 } }); for (const at of [[0, 0], [185, 185], [-190, 20]]) { await on((b, _g, a) => b.send(a), at); await s.call('advance', ...some(0.3)); const n = await on((b, g) => [b.crowns(90), g.engine.rays.stats.still, g.engine.rays.stats.moving]); assert.ok(n[0] > 900, `only ${n[0]} crowns within 90 m of ${at}`); assert.ok(n[1] < 12000 && n[2] < 300, `${n[1]} still and ${n[2]} moving`); }
   });
@@ -53,6 +58,16 @@ describe('lands', { timeout: soft ? 2400000 : 1200000 }, () => {
       await begin(land); const n = await on((b, g) => { const r = b.all.road.route, w = g.scene.getObjectByName('countryside ground').userData.wear, S = 200 + 2 * 170, N = w.image.width, at = (p: any) => w.image.data[(Math.floor(((p.z + S / 2) / S) * N) * N + Math.floor(((p.x + S / 2) / S) * N)) * 4 + 2]; let on = 0, beside = 0; for (let d = 6; d < r.length - 6; d += 3) { for (const s of [-2, 0, 2]) if (at(r.at(d, s).point) > 90) on++; for (const s of [-9, 9]) if (at(r.at(d, s).point) > 90) beside++; } return { on, beside }; });
       assert.equal(n.on, 0, `${Object.keys(land)[0]} first: grass on the road`); assert.ok(n.beside > 5, `${Object.keys(land)[0]} first: none beside it either`);
     }
+  });
+  test('no seam runs along a road through the fields: its bank has the colour of the meadow, in autumn as in summer', async () => {
+    // The date of this game is in October. From above, so that no grass stands in the way: places on the bank, a hand beyond the shoulder, and in the field behind it.
+    await begin({ countryside: { size: 200, seed: 3, farm: false, wires: false, lanes: [[[-190, 80], [190, 82]]] }, road: { along: [[-90, -40], [-20, -25], [40, -35], [90, -20]], land: false } }); const off: number[] = [];
+    for (const d of [60, 84, 100, 120]) for (const f of [-1, 1]) {
+      await on((b, g, [d, f]: any) => { const r = b.all.road.route, up = (s: number, y: number) => { const p = r.at(d, f * s).point.clone(); p.y = g.world.ground(p.x, p.z).y + y; return p; }; g.cam.cut(() => { g.cam.tripod(up(6.4, 4.2), up(4.3, 0)); }); }, [d, f]); await s.call('advance', 1.6, soft ? 0.12 : 1.6);
+      const at: [number, number][][] = await on((b, g, [d, f]: any) => { const r = b.all.road.route; return [[4.3, 4.45], [5.6, 5.9]].map((S) => { const l: [number, number][] = []; for (let u = -1.2; u <= 1.2; u += 0.04) for (const s of S) { const p = r.at(d + u, f * s).point.clone(); p.y = g.world.ground(p.x, p.z).y; const q = g.cam.onScreen(p, { seen: false }); if (q) l.push([q.x, q.y]); } return l; }); }, [d, f]);
+      const { data, width: w, height: h } = decodePng(await s.photo(undefined, 640, 480)), [bank, field] = at.map((l) => { let r = 0, g = 0; for (const [x, y] of l) { const i = (Math.min(h - 1, Math.floor(y * h)) * w + Math.min(w - 1, Math.floor(x * w))) * 4; r += data[i]!; g += data[i + 1]!; } return (g - r) / (g + r); }); assert.ok(at.every((l) => l.length > 60), `${at.map((l) => l.length)} places in the picture`); off.push(bank! - field!);
+    }
+    const worst = Math.max(...off.map(Math.abs)), mean = off.reduce((a, b) => a + b) / off.length; assert.ok(worst < 0.05 && Math.abs(mean) < 0.025, `greener than the field by ${off.map((v) => v.toFixed(3)).join(' ')}`);
   });
   test('it does not matter whether cabin or wood comes first: the door is at the ground', async () => {
     for (const land of [{ cabin: { at: [16, -14], facing: 180 }, forest: { size: 100, seed: 3 } }, { forest: { size: 100, seed: 3 }, cabin: { at: [16, -14], facing: 180 } }, { cabin: { at: [0, -30], facing: 180 }, shore: { size: 120 } }]) { await begin(land); for (const h of await on((b) => b.sill())) assert.ok(h > -0.12 && h < 0.95, `${Object.keys(land)}: the ground lies ${h.toFixed(2)} m below the sill`); }
@@ -67,6 +82,13 @@ describe('lands', { timeout: soft ? 2400000 : 1200000 }, () => {
   });
   test('a seed is one place for ever; a wood without one follows the run', async () => {
     const print = async (o: object, seed: number) => { await begin({ forest: { size: 50, ...o } }, seed); return on((b) => b.print()); }; const a = await print({ seed: 7 }, 1), b = await print({ seed: 7 }, 2), c = await print({}, 1), d = await print({}, 2), e = await print({}, 1); assert.equal(a, b); assert.notEqual(c, d); assert.equal(c, e, 'the same run is the same wood'); assert.notEqual(a, c);
+  });
+  test('the banks of a real river are gravel from the air, not the green that a picture from space has between water and land', async () => {
+    await begin({ wilderness: { terrain: 'alaska_valley', strips: 1 } }); const spots = await on((b) => { const w = b.all.wilderness, out: number[][] = [], bare = (x: number, z: number) => [[0, 0], [9, 0], [0, 9]].every(([a, c]) => w.trees(x + a, z + c) < 0.1); for (let i = 0; i < 60000 && out.length < 3; i++) { const x = 5700 + ((i * 97) % 900), z = 50 + ((i * 61) % 1100), d = w.shore(x, z); if (d > 14 && d < 20 && bare(x, z) && !out.some((o) => Math.hypot(o[0] - x, o[2] - z) < 90)) out.push([x, w.height(x, z), z]); } return out; });
+    assert.equal(spots.length, 3, `where is the river? ${JSON.stringify(spots)}`); for (const at of spots) {
+      await on((_b, g, [x, y, z]) => { g.player.warp([x, y + 170, z], 0); g.cam.tripod([x, y + 170, z + 2], [x, y, z]); }, at); await s.call('advance', ...some(2)); const { data, width: w, height: h } = decodePng(await s.photo(undefined, 320, 240)), sum = [0, 0, 0]; for (let v = h / 2 - 5; v < h / 2 + 5; v++) for (let u = w / 2 - 5; u < w / 2 + 5; u++) for (const c of [0, 1, 2]) sum[c] += data[(v * w + u) * 4 + c];
+      assert.ok(sum[1] / sum[0] < 1.07, `green at ${at.map(Math.round)}: ${(sum[1] / sum[0]).toFixed(3)} times as much green as red`);
+    }
   });
   test('who ducks into the sea sees water', async () => {
     await begin({ shore: { size: 100 } }); const sea = () => on((_b, g) => [g.scene.getObjectByName('under water').visible, g.scene.getObjectByName('sea').visible]); await on((b, g) => { const p = b.all.shore; let z = 20; while (p.toEnd([0, z]) > 0.3) z += 0.1; b.send([0, z], 180); g.cam.held('shoulder'); }); await s.call('advance', ...some(0.5)); assert.deepEqual(await sea(), [false, true], 'standing, the water is at his chest'); await on((_b, g) => { const down = () => { g.engine.eye.position.y = -0.6; }; g.engine.use('diver', { step: down, frame: down }, 8.5); }); await s.call('advance', ...some(0.3)); assert.deepEqual(await sea(), [true, false]);

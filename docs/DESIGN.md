@@ -29,7 +29,7 @@ export default game({
   seed: 7,
   camera: 'hi8',                      // which machine records it
   date: '1994-10-21 23:48',           // clock on the tape, and where the sun and moon are
-  controls: 'walk',                   // genre bindings: walk, shoot, drive, fly, film
+  controls: 'walk',                   // genre bindings: walk, shoot, drive, fly, film; 'none' for a scene that is only watched
   build(g) {                          // make the world; whatever you return is your state, typed
     const woods = g.place.forest({ size: 160 });
     const ranger = g.people.add('ranger', { at: [4, -12] });
@@ -53,6 +53,9 @@ export default game({
 
 Engine parts the game neither names nor touches are left out (`bundle.mjs`); those that others reach for by themselves always stay. `./gecam test`
 then plays the packed file itself with the seeds of its title screen, so a missing piece shows there and not at a player's.
+What nobody can come to stays out: steps for ground that a world which is the same in every run does not have, drivers, tyres and sirens of cars that only stand there, a camcorder for ghosts where
+nobody films. The test runs say what was used and the source what could be (`mayHappen`, `unmanned` in `tools/lib/library.mjs`). `peopleDetail` joins neighbouring blobs of people
+(`fewer` in `people/levels.ts`).
 
 ## How a game starts
 
@@ -75,11 +78,18 @@ hear and answer. Who adds something that takes long should know:
 - Whoever asks a helper says how long it takes and whose turn it is: 0 somebody waits for it, 1 it takes long and lets everything short pass, 2 nobody misses it yet, as pictures before the first
   one is taken. Work of the second kind takes a breath (`breathe`) between its parts.
 - Trees are asked for as soon as a shape comes into the world (`engine.expect`) and taken when somebody needs them; what has not come by then is made on the spot, so nothing ever fails for it.
+- A helper that never says hello, or says nothing more with work in hand, is sent home, and the others do what it had. Only the time counts in which the page is awake itself: phones stop it.
+- **One world at a time.** Whoever calls `Session.begin` while another world is being made, as the player does who presses Play while the title makes its next scene, stops that one where it next waits
+  for something. From then on it touches nothing and counts for nothing, and whoever had begun it hears `false`. So everything in a start that waits, waits with `orOff(promise, off)` or asks `off`
+  right behind (`core/aside.ts`): what comes after an `await` may stand in somebody else's world.
 - Shaders are built before the first picture for all there is, seen or not, hidden people included (`Engine.warmUp`). Whatever comes into a world that runs already is met right after the next
   picture (`Engine.welcome`): behind the lens, in the next room or hidden, it is made ready beside the game, and nobody waits when it is seen. What is new and has to be seen at once is the one
   case left; whoever has a stand-in for it, as the simple model of a car, shows that until `engine.expect(object)` is done.
+  The stand-in itself has to be there: every kind of car in a world has its simple model from the start, and the full models of those a game has placed itself are made beside the first seconds. What is closer
+  than 120 m and has neither is built on the spot. Tools that step by hand wait for `engine.idle()` after a picture, or theirs would show what a player never sees.
 - Things may be handed over before their pictures are there (`Assets.owe`). A world can be built from them; whoever needs the pixels themselves asks `pictured(texture)`.
-- What a part does once, before its first step, goes into `once()`, a generator: it is run in slices, at the turn it has in every other step, and where it yields a promise it waits for that.
+- What a part does once, before its first step, goes into `once()`, a generator: it is run in slices, at the turn it has in every other step, and where it yields a promise it waits for that. Also in a
+  game that opens with a letter and stands still from the beginning: the place stands behind the paper.
 - What a big place still has to do once its maker has everything he gives back goes to `engine.afterwards`: it is done in slices where the game's `*build` stops at a `yield`, or as soon as
   anybody asks the world for something. Take what you need of `g.rng` before that: its numbers come in the order in which they are asked for.
 - A house or a country has to be handed over at once and takes half a second. `inPieces` (`place/pieces.ts`, `engine.later`) gives a stand-in for it, which is the house as soon as that is
@@ -128,8 +138,10 @@ collided with and filmed like everything else.
 
 People are models, or they are made from photographs: then their library item has a file `blobs`, some 40,000 soft coloured spots (Gaussian splats) that bend with the same skeleton
 (`people/blobs-file.ts` is the format, `people/blobs.ts` what becomes of it at load). They are in the G-buffer before light begins, so nothing after it knows the difference. Rays never
-meet them but a plain body made from the blobs themselves (`people/shell.ts`), which is also what a far crowd shows and what lines the gaps where cloth is pulled apart. What all views
-share lies on the card once (`BlobStore`, 2 MB for each id); every view sorts and blends its own people (`BlobLayer`), whatever its size.
+meet them but a plain body made from the blobs themselves (`people/shell.ts`), which is also what a far crowd shows and what lines the gaps where cloth is pulled apart. Its head is the
+outline of the blobs with peak, rim and chin (`people/husk.ts`), so a cap shades the face under it. The plain body lies only nearly where one sees the blobs: a ray towards a light that leaves
+such a person may begin inside a piece of it, and looks twice at what it meets close by (`shy` in `light/trace.ts`).
+What all views share lies on the card once (`BlobStore`, 2 MB for each id); every view sorts and blends its own people (`BlobLayer`), whatever its size.
 
 Nobody's face is shown unless he has `signed` (`camera/faces.ts`). That is what the footage of the time looks like, and the one thing no engine draws well is gone. The box lies where a studio had it: after the
 camera's electronics and before the tape, so its blocks are free of sensor noise and soft from the tape; on film before it is developed. The world says where a head is (`userData.head`, gathered by the
@@ -142,11 +154,16 @@ three wavelengths make every dusk violet. Its clouds are a lit volume (`light/cl
 sharp through a long zoom.
 
 Two questions sound alike and have different answers. `g.world.sees(a, b)` asks what is **solid** (bullets, minds, footing).
-`g.engine.clear(a, b)` asks what is **drawn**, exact to the triangle, by walking the ray tracer's own trees in main memory; cameras that
-look for a place use it, because a noise barrier or a tower block beside a road need not be solid. It is null on phones, so no rule may rest on it: what hangs before a
-window, for one, the house says itself (`Veil` in `place/buildings/shell.ts`). It knows what stood there when the
-world had been built, and leaves out what has moved or gone since: moving things are asked of `g.world`. So the answer never depends on whether a picture has
+`g.engine.clear(a, b)` asks what is **drawn**, triangle by triangle; cameras that
+look for a place use it, because a noise barrier or a tower block beside a road need not be solid. What hangs before a
+window the house says itself (`Veil` in `place/buildings/shell.ts`). It knows what stood there when the
+world had been built and what has grown since, and leaves out what has moved or gone. People, crowds and vehicles are never in it, for pictures bring what rays see of them and take it away again: vehicles,
+whether they drive or stand, and doors are asked of `g.world.passing`. So the answer never depends on whether a picture has
 been drawn, and a run goes the same way unwatched, filmed at three moments or at thirty. Whatever a game's rules can read is worked out in the steps.
+
+Nor may it depend on the machine: two who play one round of 52in1 must play the same run, and one of them may be found too slow in the middle of it. So the trees that `clear` walks are not the
+graphics card's (80 bytes per triangle, 53 MB in big-feet), which a phone has no room for, but a small copy that every machine keeps (`Opaque` in `light/bvh/core.ts`: 16 bytes, 11 MB): corners on
+a grid of 16 bits, eight triangles to a leaf that share them. What `engine.low` changes is the picture and nothing else (`tests/filming.test.ts`: "play the same run").
 
 A `View` owns everything one camera needs (G-buffer, light history, recorder), so inset pictures, monitors in a control room and
 a second cameraman are just more views.
@@ -176,7 +193,8 @@ distortion are as large in every window, and the light meter looks at the same 4
 `together` in `game({ ... })` names the ways (`core/together.ts`, in the words of 52in1's checker). In such a run everybody has a **seat** (`core/seats.ts`): a `g` of his own, which inherits everything from
 the run and puts his player, hands and buttons in front, and with a picture of his own his camera and screen as well. A class of the engine that is made with it finds his without knowing it. What belongs to
 the world asks for all of them: `playersOf(g)`, `eyesOf(g)`, `lensesOf(g)`, `driverOf(g, car)`, `wearerOf(g, body)`, `framed(g, p)` and `mayBeSeen(g, p)`. **Where anybody could be meant, `g.player` is a mistake.** Alone these are lists of one, and a
-run without `together` is what it was, step for step.
+run without `together` is what it was, step for step. Whatever meets a body in the world, cars, bullets, doors, grass, asks `presentOf(g)`: until the game has put a player somewhere he stands nowhere, and not at
+[0, 0]; in a scene that is only watched (`controls: 'none'`) that is so to the end.
 
 - **In whose name.** `g.as(p, fn)` sets whose turn it is; sequences, timers and `use` remember for whom they were begun. In nobody's name `g.ui` and `g.cam` speak to everybody (`core/everyone.ts`).
 - **One picture for all**: a `Group` stands in for whoever is filmed (`camera/group.ts`), the leash keeps everybody in it (`action/leash.ts`), names stand over the heads (`ui/marks.ts`).
@@ -274,6 +292,13 @@ message says of which step it speaks.
   for the next ten.
 - **Everybody moves himself**, on foot, at the wheel and at the stick, and says where he is and how often he has pressed what. What he wants of the world he asks for (`Wish`): this used, that hit, seen there
   at that moment, and whoever decides looks where it was then. If the rules change something that is his to say, his place, his light, his fear, it is found after the step and sent to him as an order.
+- **What his hands begin**, a blow, a magazine, a throw, a switch (`DEEDS`), is a counted list among his facts, and every copy does it there itself (`Weapons.does`): his body moves, it makes its noise, and
+  nothing comes of it. What tyres and flanks of a car do and one cannot see from how it moves, they slip, spin, scrape, goes as switches in its record, and a new dent is heard and seen as the crash it was.
+  To find what is still missing let the host's player do a thing once and a guest once, and compare what all copies let see and hear (`shared-guest.test.ts`): that way about thirty gaps came up at once.
+- **What a guest says is a claim**, for his page may be anybody's. It is granted if it can be true (`grant` in `core/link.ts`, `Weapons.credible`, `meets`, `throws`): he lives, was given what he shoots with and has fired it,
+  is near enough, and a bullet gets there. What he says of himself and of his car is taken in as numbers within their bounds (`credible` of `Player`, `Car`, `Aircraft`), and goes on to the others as this copy's word.
+- **A copy that cannot keep up** lets steps go, who is told after a quarter of a second, who decides after one, and `Delay` follows: so nobody falls behind for good.
+- **The state of a guest** is made his own before the first word (`apart` in `mirror.ts`): no place that the engine keeps, no object under two names. A list says which of its rows have moved. It waits while the messages are full.
 - **A new part of the engine** is told by itself if it says what changes: with `take`/`give` what moves, with `facts`/`learn` what changes seldom, with `tells(g, ...)` what happens once. Better still it is
   worked out on every copy from what is there already, as a race does (`Race.told`). Where will, harm or chance are decided it asks `follows(g)` first.
 - Tests: `tests/shared-lab.ts` plays whole rounds with the hub's own code and network on one clock, two to four real sessions in Node; `./gecam hub` with the finished page. A copy that has built another world

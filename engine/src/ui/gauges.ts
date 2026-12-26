@@ -4,7 +4,7 @@ import { DISPLAY } from './rom.ts';
 
 /** What the ends of a bar stand for, 0 and 1 by themselves. With 0 between them, or a third number in the middle, the bar has two sides. */
 export type Range = readonly [low: number, high: number] | readonly [low: number, middle: number, high: number];
-export interface GaugeSpec { id: string; read: () => string | number | null | undefined; /** In the player's language already. */ label?: string; bar?: boolean; range?: Range; warn?: (v: number) => boolean; /** A jump by this much shows beside it for a moment; below 0 where less is better. */ flash?: number }
+export interface GaugeSpec { id: string; read: () => string | number | null | undefined; /** In the player's language already. */ label?: string; bar?: boolean; range?: Range; warn?: (v: number) => boolean; /** A jump by this much shows beside it for a moment; below 0 where less is better. */ flash?: number; /** The side it prefers. */ side?: 'left' | 'right' }
 /** What a gauge shows right now. `share` is 0..1 along a bar, null when it is words; `mid` where a bar with two sides is marked, else null; `jump` stands beside it: "+8%". */
 export interface Reading { text: string; share: number | null; mid: number | null; hot: boolean; mute: boolean; jump?: Jump | null }
 export interface Jump { text: string; good: boolean }

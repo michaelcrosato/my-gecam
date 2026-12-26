@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three/webgpu';
+import { Props } from '../engine/src/props/index.ts';
 import { World } from '../engine/src/world/index.ts';
 import { slower } from './helpers/speed.ts';
 
@@ -21,6 +22,12 @@ test('rays hit scaled and turned objects at the true distance', () => {
   assert.ok(Math.abs(h.distance - (5 - Math.SQRT2)) < 1e-3, String(h.distance)); assert.ok(h.object === m);
   assert.ok(w.ray(V(0, 5, 0), V(0, 0, -1)) === null);
   assert.throws(() => w.ray(V(0, 0, 0), V(0, 0, 0)), /direction/);
+});
+test('a vehicle that stands is in a lens\'s way like one that drives, a wall is not asked about, and whoever sits in it does not hide himself', () => {
+  const w = make(), car = { object: new THREE.Object3D() }, block = (x: number, moves: boolean) => { const o = new THREE.Object3D(); o.userData.vehicle = car; o.add(box(0, 0.8, 0, 1.8, 1.6, 4)); o.position.x = x; w.add(o, { solid: 'mesh', moves }); return o; };
+  const stands = block(0, false), drives = block(10, true); w.add(box(20, 1, 0, 1, 2, 4)); const between = (x: number, ignore?: unknown[]) => w.passing(V(x - 4, 1, 0), V(x + 4, 1, 0), ignore);
+  assert.deepEqual([between(0), between(10), between(20)], [true, true, false]); assert.deepEqual([between(0, [car.object]), between(10, [car.object])], [false, false], 'his own car'); assert.equal(w.passing(V(-4, 3, 0), V(4, 3, 0)), false, 'over the roof');
+  w.remove(stands); drives.position.x = 0; w.step(1 / 60); assert.deepEqual([between(0), between(10)], [true, false], 'one has gone, the other has come'); w.remove(drives); assert.equal(between(0), false);
 });
 test('walking: stops at walls, slides along them, stays on the floor', () => {
   const w = make(); floor(w); w.add(box(0, 1.5, -3, 10, 3, 0.3));
@@ -70,6 +77,16 @@ test('where a box is free no ray meets anything, and searches rely on it: over o
   assert.ok(free > 500 && free < 2700, `${free} of 3000 boxes are free`); assert.ok(!w.free(-0.1, -0.1, 20, 0.1, 0.1, 20.2) && w.free(-0.1, 0.01, 20, 0.1, 3, 20.2), 'the floor is not free, the air over it is');
   const open = make(); floor(open); const sees = open.sees.bind(open); open.sees = (...a) => { rays++; return sees(...a); }; open.add(box(0, 1.5, 0, 12, 3, 0.2)); assert.ok(open.path(V(0, 0, 9), V(0, 0, -9)).length >= 2); assert.ok(rays < 2000, `${rays} rays for one way round a wall, not some 20000`);
 });
+test('inside a house that is one closed block one is inside, in a room, under a roof and in the open one is not', () => {
+  const w = make(); floor(w); w.add(box(10, 3.5, 0, 8, 7, 8)); w.add(box(5.9, 1.3, 0, 0.3, 2.6, 8)); // the wall of the house beside it reaches into the block
+  for (const [a, b] of [[-10, 0.1], [-10, 2.7], [-10, 5.4]] as const) w.add(box(a, b, 0, 6, 0.2, 6)); w.add(box(-13, 1.4, 0, 0.2, 2.8, 6)); const roof = new THREE.Mesh(new THREE.PlaneGeometry(4, 4), new THREE.MeshStandardMaterial()); roof.rotation.x = Math.PI / 2; roof.position.set(0, 2.5, 12); w.add(roof);
+  for (const [x, z, is] of [[10, 0, true], [6.2, 3, true], [13.9, -3.9, true], [-10, 0, false], [0, 12, false], [0, 0, false], [5.5, 0, false]] as const) assert.equal(w.inside(V(x, 1.1, z)), is, `${x}, ${z}`);
+});
+test('a room that can only be entered from corner to corner is no closed room', () => {
+  const w = make(), wall = (x: number, z: number, wide: number, deep: number, turn = 0) => { const m = box(x, 1.3, z, wide, 2.6, deep); m.rotation.y = turn; w.add(m); }, e = 0.46 / Math.SQRT2; w.add(box(0, -0.5, 0, 80, 1, 80));
+  for (const s of [1, -1]) wall(-1.47 + s * e, -1.47 - s * e, 0.2, 5, Math.PI / 4); wall(2.225, -0.1, 3.15, 0.2); wall(-0.1, 2.225, 0.2, 3.15); wall(3.8, 1.85, 0.2, 4.1); wall(1.85, 3.8, 4.1, 0.2); // four walls, and from one of their corners two more with 72 cm between them
+  for (const [from, to, what] of [[V(6, 0, 11), V(1.8, 0, 1.8), 'the room'], [V(6, 0, 11), V(-2.25, 0, -2.25), 'the passage'], [V(-6, 0, -6), V(1.8, 0, 1.8), 'straight through']] as const) { const way = w.path(from, to), end = way[way.length - 1]; assert.ok(end && end.distanceTo(to) < 0.05, `${what}: ${end ? `the way ends ${end.distanceTo(to).toFixed(2)} m from it` : 'no way'}`); }
+});
 test('a goal nobody can reach is given up quickly', () => {
   const w = make(); floor(w); for (const [x, z, a, d] of [[10, 8.5, 3.2, 0.2], [10, 11.5, 3.2, 0.2], [8.5, 10, 0.2, 3.2], [11.5, 10, 0.2, 3.2]]) w.add(box(x, 1.25, z, a, 2.5, d)); w.add(box(-12, 0.5, -12, 3, 1, 3));
   for (const to of [V(10, 0, 10), V(-12, 0, -12)]) { const t = performance.now(), way = w.path(V(-20, 0, 18), to), ms = performance.now() - t; assert.ok(ms < 400 * slower(), `${ms.toFixed(0)} ms`); assert.ok(way.length > 0 && way.at(-1)!.distanceTo(to) < 3.5, 'and ends as near as one can get'); }
@@ -88,4 +105,12 @@ test('mistakes explain themselves', () => {
 test('a cliff has a height too', () => {
   const w = make(), g = new THREE.PlaneGeometry(20, 20); g.rotateX(-Math.PI / 2); const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial()); m.rotation.z = (72 * Math.PI) / 180; m.position.set(200, 30, 0); w.add(m); m.updateMatrixWorld(true);
   const f = w.ground(201, 0); assert.equal(f.none, undefined); assert.ok(Math.abs(f.y - (30 + Math.tan((72 * Math.PI) / 180))) < 0.05, `${f.y}`); assert.ok(f.normal.y < 0.4); assert.ok(Math.abs(w.point([199, 0]).y - (30 - Math.tan((72 * Math.PI) / 180))) < 0.05);
+});
+test('what stands on edge or lies on its side rests on the ground, and is solid there', () => {
+  const w = make(); floor(w); const model = new THREE.Group(), m = box(0, 0.1, 0, 1.5, 0.2, 2); model.add(m);
+  const props = new Props({ world: w, light: {}, sky: {}, assets: { get: () => ({ item: {}, scene: model, size: [1.5, 0.2, 2] }) } } as any), low = (o: THREE.Object3D) => new THREE.Box3().setFromObject(o, true).min.y;
+  for (const o of [{ at: [2, 0], tilt: 84 }, { at: [6, 0, 3], tilt: -90, facing: 40 }, { at: V(-4, 0, 1), tilt: 180 }] as const) { const c = props.add('mattress', { ...o, at: o.at as any }); assert.ok(Math.abs(low(c)) < 1e-3, `${o.tilt}: ${low(c)}`); }
+  assert.ok(Math.abs(w.ray(V(2, 5, 0), V(0, -1, 0))!.point.y - 1.5) < 0.04, 'as high as it is wide');
+  const zone = new THREE.Group(); (w as any).g.scene.add(zone); assert.ok(Math.abs(low(props.add('mattress', { on: zone, at: [9, 0, 0], tilt: 80 }))) < 1e-3);
+  assert.ok(low(props.add('mattress', { at: [-9, 0, 0], tilt: 5 })) < -0.05, 'what leans a little sinks in on one side');
 });

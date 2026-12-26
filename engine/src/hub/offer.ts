@@ -1,7 +1,7 @@
 import type { GameSpec } from '../contract.ts';
 import { isLocal, type Way, waysFor } from '../core/together.ts';
 import { type Action, compileActions } from '../input/actions.ts';
-import { actionsFor, MODE, setsOf } from '../input/sets.ts';
+import { actionsFor, MODE, setsOf, watched } from '../input/sets.ts';
 import { sharesKeys } from '../input/share.ts';
 import { styleFor } from '../ui/style.ts';
 import { KINDS, MOMENTS } from './spec.ts';
@@ -19,9 +19,9 @@ export interface Facts {
 export interface Offered { id: string; kind: keyof typeof KINDS; verb: string; goal: string; seconds: number }
 /** What the page's head tells 52in1 (https://52in1.com/lib/hub/catalogue.md), worked out from the game. */
 export interface Offer {
-  name: string; tagline: string; about: string; genre: string; tags: string[]; color: string; style: string; controls: string; goal: string; howto: string; minutes: number;
-  /** Each way it can be played together, as `hub:multiplayer` says it: 'parallel 1-4'. */
-  ways: string[]; /** For connect(): its modes, and the seats of all of them. */ modes: string[]; seats: [number, number]; main: string; players: string | null;
+  name: string; tagline: string; about: string; genre: string; tags: string[]; color: string; style: string; controls: string; goal: string; howto: string; minutes: number | null;
+  /** Each way it can be played together, as `hub:multiplayer` says it: 'parallel 1-4'. None for a scene that is only watched: 52in1 deals no round of it, and nothing of a session stands in its page. */
+  ways: string[]; /** For connect(): its modes, and the seats of all of them. */ modes: string[]; seats: [number, number] | []; main: string; players: string | null;
   challenges: Offered[]; clips: string[]; source: string; series: string; extras: string[]; model: string; effort: string; harness: string;
   /** What only the author can say, and what stands there meanwhile. */
   notes: string[];
@@ -57,7 +57,7 @@ export function controlsOf(spec: Pick<GameSpec<any>, 'controls' | 'actions'>, as
     const by = heldBy(a), does = (a.name === 'throttle' && a.modes?.includes('plane')) || (a.name === 'throttle' && sets.includes('fly') && sets.length < 2) ? 'set the throttle' : (own.has(a.name) && a.def.label ? a.def.label.toLowerCase().replace(/[!?.;,]+$/, '') : DOES[a.name]) ?? (a.def.label ?? a.name).toLowerCase(); if (!by || said.has(does)) continue;
     const more = `${out ? '; ' : ''}${by} to ${does}`; if (out.length + more.length > most) continue; out += more; said.add(does);
   }
-  return out || 'gamepad to play';
+  return out || (watched(spec.controls) ? 'Esc or Options to pause' : 'gamepad to play');
 }
 
 /** With what the others play who sit at the same device: a controller each; the second one may take the arrows where two can share the keyboard (ui/join.ts lets them sit down). */
@@ -66,35 +66,38 @@ function othersOf(spec: Pick<GameSpec<any>, 'controls'>, ways: readonly Way[]): 
   return !keys ? `gamepad to play as player${most > 2 ? `s 2 to ${most}` : ' 2'}` : `arrows or gamepad to play as player 2${most > 2 ? `; gamepad to play as player${most > 3 ? `s 3 to ${most}` : ' 3'}` : ''}`;
 }
 
+/** As many controls of a list as fit into so many letters. */
+const whole = (list: string, most: number): string => list.split(';').map((c) => c.trim()).filter(Boolean).reduce((out, c) => { const t = out ? `${out}; ${c}` : c; return t.length > most ? out : t; }, '');
+
 /** Without the sentences that show a button, "{light} flashes your headlights": away from the game they would lose half their words. */
 const plain = (t: string): string => t.split(/(?<=[.!?])\s+/).filter((s) => !/[{}]/.test(s)).join(' ').replace(/\s+/g, ' ').trim();
 /** Whole sentences, or at least whole words, of a text. */
 function upTo(t: string, most: number): string { if (t.length <= most) return t; const s = t.slice(0, most + 1), end = Math.max(s.lastIndexOf('. '), s.lastIndexOf('! '), s.lastIndexOf('? ')); return end > most * 0.4 ? s.slice(0, end + 1) : s.slice(0, s.lastIndexOf(' ')).replace(/[,;:]$/, ''); }
 /** A sentence of somebody else's as a goal: 'Find five things and get out'. */
 const short = (t: string, most: number): string => { const one = plain(t).split(/(?<=[.!?])\s/)[0]!.replace(/[.]$/, ''); return one.length <= most ? one : ''; };
-const COLOR: Record<string, string> = { tape: '#3f5f8a', evidence: '#b4532f', race: '#d0342c', film: '#a08a5a', station: '#2f66b0', network: '#c79a2b' }, GENRE: Record<string, string> = { fly: 'Flight', drive: 'Racing', shooter: 'Shooter', walk: 'Adventure', camera: 'Adventure' }, GOAL: Record<string, string> = { fly: 'Land safely before the others', drive: 'Get further than the others, or there first', shooter: 'Hold out longer than the others', walk: 'Get further than the others, or out first', camera: 'Film more than the others' };
+const COLOR: Record<string, string> = { tape: '#3f5f8a', evidence: '#b4532f', race: '#d0342c', film: '#a08a5a', station: '#2f66b0', network: '#c79a2b' }, GENRE: Record<string, string> = { fly: 'Flight', drive: 'Racing', shooter: 'Shooter', walk: 'Adventure', camera: 'Adventure', none: 'Simulation' }, GOAL: Record<string, string> = { fly: 'Land safely before the others', drive: 'Get further than the others, or there first', shooter: 'Hold out longer than the others', walk: 'Get further than the others, or out first', camera: 'Film more than the others' };
 
 /** Does its player go about in a world, so that others can be shown in it? */
 export const haunted = (spec: Pick<GameSpec<any>, 'hub'>, f: Facts): boolean => spec.hub?.ghost !== false && f.goes !== false;
 
 export function offerOf(spec: GameSpec<any>, f: Facts = {}): Offer {
-  const h = spec.hub, sets = setsOf(spec.controls), style = spec.style ?? styleFor(spec), notes: string[] = [], help = (spec.help ?? []).map(String), ghost = haunted(spec, f);
+  const h = spec.hub, seen = watched(spec.controls), sets = setsOf(spec.controls), style = spec.style ?? styleFor(spec), notes: string[] = [], help = (spec.help ?? []).map(String), ghost = !seen && haunted(spec, f);
   // Moments come up three at a time, so 52in1 deals them only from a game that has a few of them. A longer challenge is a round of its own.
   const made: Offered[] = Object.entries(spec.challenges ?? {}).map(([id, c]) => ({ id, kind: c.kind, verb: c.verb, goal: c.goal, seconds: c.seconds ?? KINDS[c.kind] })), few = made.filter((c) => c.kind === 'moment').length, challenges = few < MOMENTS ? made.filter((c) => c.kind !== 'moment') : made, dealt = challenges.length > 0;
   if (few && few < MOMENTS) notes.push(`it has ${few} moment${few === 1 ? '' : 's'}, and 52in1 deals moments only from a game with at least ${MOMENTS}: until then ${few === 1 ? 'it is' : 'they are'} not offered. Write ${MOMENTS - few} more, or one of kind: 'short', which is a round by itself.`);
   // Several players in one world, or at one screen, are named by the author: `together` (docs: gecam help together). What each plays for himself comes by itself.
   const named = waysFor(spec).filter((w) => w.how !== null), more = named.map((w) => `${w.key} ${w.min === w.max ? w.min : `${w.min}-${w.max}`}`), online = named.filter((w) => !isLocal(w)), others = othersOf(spec, named);
-  const ways = ['parallel 1-4', ...(ghost ? ['ghost 2-4'] : []), ...(dealt ? ['moments 1-4'] : []), ...more], modes = ['parallel', ...(ghost ? ['ghost'] : []), ...(online.length ? ['shared-world'] : []), ...(dealt ? ['moments'] : [])], count = [...(ghost ? [4] : []), ...named.map((w) => w.max)];
-  const about = h?.about.trim() ?? upTo(plain([spec.subtitle, ...help].filter(Boolean).map((t) => (/[.!?]$/.test(t!) ? t : `${t}.`)).join(' ')) || 'A game in first person that looks like camera footage of the 1980s and 90s.', 200);
+  const ways = seen ? [] : ['parallel 1-4', ...(ghost ? ['ghost 2-4'] : []), ...(dealt ? ['moments 1-4'] : []), ...more], modes = seen ? [] : ['parallel', ...(ghost ? ['ghost'] : []), ...(online.length ? ['shared-world'] : []), ...(dealt ? ['moments'] : [])], count = [...(ghost ? [4] : []), ...named.map((w) => w.max)];
+  const about = h?.about.trim() ?? upTo(plain([spec.subtitle, ...help].filter(Boolean).map((t) => (/[.!?]$/.test(t!) ? t : `${t}.`)).join(' ')) || `A ${seen ? 'scene' : 'game in first person'} that looks like camera footage of the 1980s and 90s.`, 200);
   if (!h) notes.push(`it does not say what it is: add hub: { about: 'One or two sentences: what it is, and what one does in it.' } to game({ ... }). Until then its page says "${about}"`);
   const goal = h?.goal?.trim() ?? [...help, about].map((t) => short(t, 60)).find(Boolean) ?? GOAL[sets[0]!]!, tagline = h?.tagline?.trim() ?? (spec.subtitle ?? '').trim().replace(/\.$/, ''), asked = f.asked?.length ? f.asked : null; if (tagline.length > 60) notes.push(`its subtitle has ${tagline.length} letters and 52in1 takes 60: give a shorter one as hub: { tagline }.`);
-  const outside = (f.outside ?? 0) > 0.5, view = h?.tags?.some((t) => /^(first|third)-person$/.test(t)) ? [] : [outside ? 'third-person' : 'first-person'], rides = f.rides ?? sets.some((s) => s === 'drive' || s === 'fly');
-  const together = named.map((w) => w.how!).filter((w) => w !== 'other');
+  const outside = (f.outside ?? 0) > 0.5, view = seen || h?.tags?.some((t) => /^(first|third)-person$/.test(t)) ? [] : [outside ? 'third-person' : 'first-person'], rides = f.rides ?? sets.some((s) => s === 'drive' || s === 'fly');
+  const together = named.map((w) => w.how!).filter((w) => w !== 'other'), room = 160 - (others ? others.length + 2 : 0), own = (h?.controls ?? '').trim().replace(/[;.]$/, ''); if (own.length > room) notes.push(`hub.controls has ${own.length} letters, and beside "${others}" there is room for ${room}: what does not fit is left out, the last first.`);
   return {
     name: (h?.name ?? spec.title).trim(), tagline: tagline.length > 60 ? upTo(tagline, 60) : tagline, about, genre: h?.genre ?? GENRE[sets[0]!]!, style, color: h?.color ?? COLOR[style]!, source: h?.source?.trim() ?? '', series: h?.series?.trim() ?? '',
     tags: [...new Set(['3d', ...view, 'gamepad', 'touch', ...(rides ? ['vehicles'] : []), ...(ghost ? ['race'] : []), ...together, ...(h?.tags ?? [])])],
-    controls: [controlsOf(spec, asked, 160 - (others ? others.length + 2 : 0)), others].filter(Boolean).join('; '), goal, howto: h?.howto?.trim() ?? controlsOf(spec, asked, 80), minutes: Math.max(1, Math.min(10, Math.ceil(h?.minutes ?? (f.seconds ? f.seconds / 60 : 5)))),
-    ways, modes, seats: [1, 4], main: ghost ? 'ghost' : 'parallel', players: count.length ? `1-${Math.max(...count)}` : null,
+    controls: [own ? whole(own, room) : controlsOf(spec, asked, room), others].filter(Boolean).join('; '), ...(seen ? { goal: '', howto: '', minutes: null } : { goal, howto: h?.howto?.trim() ?? controlsOf(spec, asked, 80), minutes: Math.max(1, Math.min(10, Math.ceil(h?.minutes ?? (f.seconds ? f.seconds / 60 : 5)))) }),
+    ways, modes, seats: seen ? [] : [1, 4], main: seen ? '' : ghost ? 'ghost' : 'parallel', players: count.length ? `1-${Math.max(...count)}` : null,
     challenges, clips: Object.keys(spec.clips ?? {}), extras: [...(f.extras ?? [])], model: h?.model?.trim() ?? '', effort: h?.effort ?? '', harness: h?.harness?.trim() ?? '', notes,
   };
 }

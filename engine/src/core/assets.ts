@@ -133,7 +133,7 @@ export class Assets {
     if (have) return have;
     const it = this.item(id), fn = Assets.loaders.get(it.kind);
     const get = (file: string) => { const path = it.files[file]; if (!path) throw new Error(`"${id}" has no file "${file}"; it has ${Object.keys(it.files).join(', ')}`); return this.source.bytes(path); };
-    const p = Promise.all([...(it.needs ?? []).map((n) => this.load(n)), fn ? fn(it, get) : Promise.resolve(it)]).then((r) => { const v = r[r.length - 1]; this.ready.set(id, v); return v; }, (e) => { throw new Error(`Loading "${id}" failed: ${e?.message ?? e}`); });
+    const p = Promise.all([...(it.needs ?? []).map((n) => this.load(n)), fn ? fn(it, get) : Promise.resolve(it)]).then((r) => { const v = r[r.length - 1]; this.ready.set(id, v); return v; }, (e) => { throw Assets.failed(id, e); });
     this.pending.set(id, p);
     return p;
   }
@@ -143,6 +143,8 @@ export class Assets {
    * At any other time a thing is only there when all of it is.
    */
   static hurry = false;
+  /** What is said of a thing that could not be loaded. */
+  static failed(id: string, e: unknown): Error { return new Error(`Loading "${id}" failed: ${(e as Error | null)?.message ?? e}`); }
   private static owed = new Set<Promise<unknown>>();
   /** This still comes, and has to be there before anybody looks. `of`: what it belongs to, for whoever asks `comes`. */
   static owe(p: Promise<unknown>, of?: object): void { Assets.owed.add(p); p.then(() => Assets.owed.delete(p), () => {}); if (of) Assets.coming.set(of, p); }

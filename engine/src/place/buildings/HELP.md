@@ -16,7 +16,7 @@ const home = g.place.house({ at: [0, 0], facing: 180, state: 'birthday' });   //
 const raid = g.place.rowhouse({ at: [0, 0], locked: true });   // run-down Baltimore row house, 1996: street, two storeys, yard, alley
 const ruin = g.place.cabin({ at: [-20, -52], facing: 20 });    // rotting two-storey house in the woods, stands on any ground
 g.place.shop({ name: 'FOOD MART' });  g.place.diner();  g.place.office();  g.place.warehouse();
-g.place.gardenCentre({ lawn: '#c88a60' });   // `lawn` tints the green meadow round shop, diner and garden centre: this one dry as in autumn
+g.place.gardenCentre({ lawn: '#c88a60' });   // `lawn` tints the green meadow round shop, diner and garden centre: this one dry as in autumn. `cars: false`: none parked before the garden centre; `inside: false`: its rooms are empty; `clutter: 0`: no carts, benches and gnomes before the door. For games that stay behind it (a page 3 MB smaller)
 ```
 **Streets** return `path` (the middle, end to end), `houses`, `lanes`, `cover`, `spots.start .middle .end .pavement`:
 ```ts
@@ -93,6 +93,8 @@ An open door gives way to whoever walks against it. People open those their way 
 The player opens doors, kicks in locked ones and uses light switches by `interact`; the prompts are there already. `goTo` and
 `pad.walkTo` lead through doors, up stairs and round furniture; a way ends in front of a locked door, and goes on once it is open.
 `lights`: 'some' (default) the rooms somebody would be in, 'on' all, 'off' none. Rooms one cannot see are not drawn.
+
+**Next scene:** `g.world.remove(home.object)` takes a building away with its doors, lamps, lawns and ways, for good; of a street also each of its `houses`.
 
 Mistakes people make: two buildings in one place (houses reach 40 m with their street: `street: false` for the second);
 a floor under a house (it brings its own); `facing` of a street is along it, not across; guessing where a room lies

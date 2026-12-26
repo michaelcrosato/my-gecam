@@ -8,8 +8,8 @@ import { type BlobColumns, type BlobFile, inOrder, readBlobFile, writeBlobs } fr
 import { ALL, blobAt, blobBody, LATE, TIP } from '../engine/src/people/blobs.ts';
 import { elbowRoom } from '../engine/src/people/elbows.ts';
 import { grimace } from '../engine/src/people/grimace.ts';
-import { coarser } from '../engine/src/people/levels.ts';
-import { matrices, type Prototype, skinned, softPerson, standIn } from '../engine/src/people/load.ts';
+import { coarser, fewer } from '../engine/src/people/levels.ts';
+import { matrices, type Prototype, skinned, softPerson, SOLID, standIn } from '../engine/src/people/load.ts';
 import { palmOf } from '../engine/src/people/palm.ts';
 import { J, JOINTS, N, Skeleton80 } from '../engine/src/people/rig.ts';
 import { shell } from '../engine/src/people/shell.ts';
@@ -17,7 +17,7 @@ import { levelsAt, PART, PULL, STEPS, WORDS } from '../engine/src/render/blobs.t
 import { calm } from '../tools/lib/blobs-calm.mjs';
 import { Stage } from '../tools/lib/stage.mjs';
 import { doll } from './helpers/doll.ts';
-import { bodies, clips, index, lab, load, slab, spot } from './people-lab.ts';
+import { bodies, clips, index, lab, load, read, slab, spot } from './people-lab.ts';
 
 const percent = (l: number[], p: number): number => [...l].sort((a, b) => a - b)[Math.min(l.length - 1, Math.floor(l.length * p))], S = (L: ArrayLike<number>, o: number): number[] => { const l = [[L[o], 0, 0], [L[o + 1], L[o + 2], 0], [L[o + 3], L[o + 4], L[o + 5]]]; return l.flatMap((r) => l.map((q) => r[0] * q[0] + r[1] * q[1] + r[2] * q[2])); };
 const strong = (b: Uint8Array) => deflateRawSync(b, { level: 9 }), item = (id: string): any => ({ id, ...index.man_denim_jacket });
@@ -78,9 +78,15 @@ describe('files of people made of blobs', () => {
 });
 
 describe('levels', () => {
+  /** How much they cover, and where and in which colour on the whole. */
+  const sum = (c: BlobColumns) => { let w = 0; const at = [0, 0, 0], col = [0, 0, 0]; for (let i = 0; i < c.n; i++) { const s = S(c.shape, i * 6), area = Math.sqrt(Math.max(0, s[0] * s[4] - s[1] * s[1] + s[0] * s[8] - s[2] * s[2] + s[4] * s[8] - s[5] * s[5])) * c.alpha[i]; w += area; for (let k = 0; k < 3; k++) { at[k] += area * c.place[i * 3 + k]; col[k] += area * c.color[i * 3 + k]; } } return { w, at: at.map((v) => v / w), col: col.map((v) => v / w) }; };
   test('are joined from neighbours: a quarter and a sixteenth, as tight as before, in the same place and colour', () => {
-    const b = inOrder(file.blobs), sum = (c: BlobColumns) => { let w = 0; const at = [0, 0, 0], col = [0, 0, 0]; for (let i = 0; i < c.n; i++) { const s = S(c.shape, i * 6), area = Math.sqrt(Math.max(0, s[0] * s[4] - s[1] * s[1] + s[0] * s[8] - s[2] * s[2] + s[4] * s[8] - s[5] * s[5])) * c.alpha[i]; w += area; for (let k = 0; k < 3; k++) { at[k] += area * c.place[i * 3 + k]; col[k] += area * c.color[i * 3 + k]; } } return { w, at: at.map((v) => v / w), col: col.map((v) => v / w) }; }, was = sum(b);
+    const b = inOrder(file.blobs), was = sum(b);
     for (const many of [4, 16]) { const c = coarser(b, many), is = sum(c); assert.ok(c.n > b.n / many - 1 && c.n < (b.n / many) * 1.7, `${b.n} -> ${c.n} by ${many}`); assert.ok(is.w > was.w * 0.8 && is.w < was.w * 1.25, `cover ${is.w / was.w}`); for (let k = 0; k < 3; k++) { assert.ok(Math.abs(is.at[k] - was.at[k]) < 0.01); assert.ok(Math.abs(is.col[k] - was.col[k]) < 3); } for (let i = 0; i < c.n; i++) { assert.equal(c.weight[i * 4] + c.weight[i * 4 + 1] + c.weight[i * 4 + 2] + c.weight[i * 4 + 3], 255); assert.ok(Math.hypot(c.normal[i * 3], c.normal[i * 3 + 1], c.normal[i * 3 + 2]) > 120); } }
+  });
+  test('somebody keeps his looks with seven tenths of his blobs, for a page that has to be small', async () => {
+    const b = inOrder(file.blobs), c = fewer(b, Math.round(b.n * 0.7)), was = sum(b), is = sum(c); assert.ok(Math.abs(c.n / b.n - 0.7) < 0.01, `${b.n} -> ${c.n}`); assert.ok(is.w > was.w * 0.8 && is.w < was.w * 1.1, `cover ${is.w / was.w}`); for (let k = 0; k < 3; k++) { assert.ok(Math.abs(is.at[k] - was.at[k]) < 0.004); assert.ok(Math.abs(is.col[k] - was.col[k]) < 1.5); }
+    const count = (q: BlobColumns, part: number) => q.part.filter((x) => x === part).length; for (const part of new Set(b.part)) assert.ok(count(c, part) > count(b, part) * 0.45, `part ${part}: ${count(b, part)} -> ${count(c, part)}`); assert.equal(fewer(b, b.n), b);
   });
   test('no blob of a coarser level lies inside a limb: both sides of a hand never become one', () => { const c = coarser(inOrder(file.blobs), 16), at = blobBody(file, 'doll').at; let deep = 0, all = 0; for (let i = 0; i < c.n; i++) { if (c.part[i] !== PART.hand) continue; const s = c.joint[i * 4] < J.rightShoulder ? 'left' : 'right', y = c.place[i * 3 + 1] - at[J[s + 'Hand'] * 3 + 1], z = c.place[i * 3 + 2] - at[J[s + 'Hand'] * 3 + 2]; all++; if (Math.hypot(y, z) < 0.018) deep++; } assert.ok(all > 8 && deep <= all * 0.1, `${deep} of ${all}`); });
   test('give way to each other without a jump', () => {
@@ -130,6 +136,32 @@ describe('what is made from the blobs', () => {
     for (let i = 0; i < s.shape.P.length / 3; i++) { if (s.shape.J[i * 4] !== J.leftUpperLeg || s.shape.W[i * 4] < 0.99 || s.shape.P[i * 3 + 1] > base.hip - 0.12) continue; const a = b.at, r = Math.hypot(s.shape.P[i * 3] - a[J.leftUpperLeg * 3], s.shape.P[i * 3 + 2] - a[J.leftUpperLeg * 3 + 2]); if (r < 0.03) continue; n++; if (r > 0.086) out++; if (r < 0.072) deep++; } assert.ok(n > 20 && out === 0 && deep === 0, `${out} outside, ${deep} too deep of ${n}`);
     for (let y = 0.1; y < base.hip + 0.4; y += 0.01) { let wide = 0; for (let i = 0; i < s.shape.I.length; i += 3) { const v = [0, 1, 2].map((k) => s.shape.I[i + k]), h = v.map((k) => s.shape.P[k * 3 + 1]); if (Math.min(...h) <= y && Math.max(...h) >= y) wide = Math.max(wide, ...v.map((k) => Math.abs(s.shape.P[k * 3]))); } assert.ok(wide > 0.1, `a slit at ${y.toFixed(2)} m`); }
     assert.ok(t.wide.some((w) => Math.abs(w - 0.15) < 0.012), `trunk ${Math.max(...t.wide)}`); assert.ok(s.share[1] > s.share[2] && s.share[2] > s.share[3] && s.share[3] > 0); const p = softPerson(item('soft'), b), rays = standIn(p, all()); assert.ok(rays.geometry.index!.count / 3 > 600); assert.deepEqual(rays.names, ['body', 'top', 'trousers', 'shoes', 'head']); assert.equal(rays.materials.length, 5); // each garment has its own dye in a mirror
+  });
+  /** Of a face, the share that lies in the shade of its own head when the sun stands 65 degrees high before it: points between brows and mouth, rays that begin a little off the skin. */
+  const shade = (s: { shape: { P: Float32Array; I: Uint32Array }; ranges: [number, number][] }, face: number[][]): number => {
+    const { P } = s.shape, I = s.shape.I.subarray(s.ranges[1][0], s.ranges[1][0] + s.ranges[1][1]), d = [0.1, 0.906, 0.41]; let dark = 0;
+    for (const p of face) { const o = [p[0], p[1], p[2] + 0.012]; for (let i = 0; i < I.length; i += 3) { const [a, b, c] = [I[i] * 3, I[i + 1] * 3, I[i + 2] * 3], e = [0, 1, 2].map((k) => P[b + k] - P[a + k]), f = [0, 1, 2].map((k) => P[c + k] - P[a + k]), h = [d[1] * f[2] - d[2] * f[1], d[2] * f[0] - d[0] * f[2], d[0] * f[1] - d[1] * f[0]], det = e[0] * h[0] + e[1] * h[1] + e[2] * h[2], t = [0, 1, 2].map((k) => o[k] - P[a + k]), u = (t[0] * h[0] + t[1] * h[1] + t[2] * h[2]) / det, q = [t[1] * e[2] - t[2] * e[1], t[2] * e[0] - t[0] * e[2], t[0] * e[1] - t[1] * e[0]], v = (d[0] * q[0] + d[1] * q[1] + d[2] * q[2]) / det, far = (f[0] * q[0] + f[1] * q[1] + f[2] * q[2]) / det; if (det < 0 || u < 0 || v < 0 || u + v > 1 || far < 0.004) continue; dark++; break; } } return dark / face.length; // det > 0: met from outside
+  };
+  test('a cap keeps its peak in the plain body, a helmet its rim and a head its chin: the face lies in their shade, and a bare one does not', async () => {
+    const dolls = [true, false].map((cap) => { const b = blobBody(doll(base.rest, base.hip, { cap, count: 30000 }), 'x'), s = shell(b.cloud, b.at), h = J.head * 3, face: number[][] = []; for (let i = 0; i < b.cloud.n[0]; i++) { const q = blobAt(b.cloud, i); if (q.part === PART.face && q.normal[2] > 0.75 && Math.abs(q.place[1] - b.at[h + 1] - 0.09) < 0.05) face.push(q.place); } assert.ok(face.length > 100); return shade(s, face); });
+    assert.ok(dolls[0] > 0.9, `only ${(dolls[0] * 100).toFixed(0)} % of the doll's face are in the shade of its cap`); assert.ok(dolls[1] < 0.1, `${(dolls[1] * 100).toFixed(0)} % of a bare face lie in the shade`);
+    for (const [id, from, to] of [['pilot_white_shirt', 0.7, 1], ['police_patrol', 0.7, 1], ['soldier_olive', 0.7, 1], ['man_denim_cap', 0.6, 1], ['firefighter', 0.5, 1], ['man_blue_shirt', 0, 0.35]] as const) {
+      const p = await read(id), { cloud, at } = p.blobs!, eye = at[J.leftEye * 3 + 1], face: number[][] = []; for (let i = 0; i < cloud.n[0]; i++) { const q = blobAt(cloud, i); if (q.part === PART.face && q.alpha > 0.5 && q.normal[2] > 0.6 && q.place[1] < eye && q.place[1] > eye - 0.05 && Math.abs(q.place[0]) < 0.045) face.push(q.place); }
+      const s = shade(p.far as any, face); assert.ok(face.length > 100 && s >= from && s <= to, `${id}: ${(s * 100).toFixed(0)} % of ${face.length} places between eyes and mouth lie in the shade`);
+    }
+  });
+  test('all of the body for rays shades what is close, but for what stands out somewhere: the ends of the upper arms before the armpit, a few fingers', async () => {
+    for (const id of ['pilot_white_shirt', 'man_heavy_coat', 'woman_long_hair']) {
+      const { geometry: g } = standIn(await read(id), all()), bone = g.attributes.skinIndex, shy = g.userData.shy as Uint8Array, loud = (re: RegExp): number => { let n = 0, l = 0; for (let v = 0; v < bone.count; v++) if (re.test(JOINTS[SOLID[bone.getX(v)]])) { n++; if (!shy[v]) l++; } return l / n; };
+      assert.ok(loud(/^head$/) > 0.7 && loud(/LowerArm/) > 0.8 && loud(/UpperArm/) > 0.4 && loud(/UpperArm/) < 0.95 && loud(/Hand/) > 0.6, `${id}: head ${loud(/^head$/)}, arms ${loud(/UpperArm/)} and ${loud(/LowerArm/)}, hands ${loud(/Hand/)}`); assert.equal(loud(/hips|spine|[cC]hest|Leg|Foot/), 1);
+    }
+  });
+  test('the head of the plain body is closed, looks outwards, has nothing inside, lies on the blobs, and takes no more room than the ball did', async () => {
+    for (const id of ['pilot_white_shirt', 'soldier_woodland', 'woman_long_hair', 'man_down_jacket', 'firefighter']) {
+      const { shape: s, ranges: [, [from, n]] } = (await read(id)).far, edges = new Map<string, number>(), at = (v: number) => [0, 1, 2].map((k) => Math.round(s.P[v * 3 + k] * 1e5)).join(); let litres = 0; assert.ok(n / 3 <= 420 && s.I.length / 3 < 2200, `${id}: ${n / 3} triangles`);
+      for (let i = from; i < from + n; i += 3) { const v = [s.I[i], s.I[i + 1], s.I[i + 2]], [a, b, c] = v.map((q) => [s.P[q * 3], s.P[q * 3 + 1] - 1.5, s.P[q * 3 + 2]]); litres += ((a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0])) / 6) * 1000; for (let k = 0; k < 3; k++) { const x = at(v[k]), y = at(v[(k + 1) % 3]); if (x !== y) edges.set(x < y ? `${x} ${y}` : `${y} ${x}`, (edges.get(x < y ? `${x} ${y}` : `${y} ${x}`) ?? 0) + (x < y ? 1 : -1)); } }
+      const open = [...edges.values()].filter(Boolean).length; assert.ok(open < 12, `${id}: ${open} of ${edges.size} edges are open`); assert.ok(litres > 4.5 && litres < 12, `${id}: ${litres.toFixed(1)} litres, so it looks inwards or is hollow`);
+    }
   });
   test('arms keep off a belly, and slim people move as before', () => {
     for (const belly of [0.12, 0.26]) {
@@ -188,6 +220,8 @@ describe('people made of blobs before the lens', { timeout: 900000 }, () => {
   test('the recorder finds the face in the ids, unless it may be shown', async () => {
     const faces = async () => { const { on, id, h } = await people(), rows: number[] = await js(() => { const e = (globalThis as any).gecam.session.engine; return Array.from({ length: 4096 }, (_, i) => i).filter((i) => e.table.ints[i * 16 + 8] & 64); }), set = new Set(rows), f = on.filter(([x, y]) => set.has(id.at(x, y)[0] >>> 20)); void h; return { f, on }; };
     await show({}); const { f, on } = await faces(), top = Math.min(...on.map((p) => p[1])), foot = Math.max(...on.map((p) => p[1])); assert.ok(f.length > on.length * 0.03, `${f.length} of ${on.length}`); assert.ok(f.every(([, y]) => y < top + (foot - top) * 0.25)); await js(() => { (globalThis as any).gecam.session.run.people.all[0].body.masked = false; }); await s.call('advance', 0.1, 0.1); assert.equal((await faces()).f.length, 0);
+    // Blobs of his own arms beside the lens, off the picture, once grew until their faint edges lay over all of him, and his face was a sleeve.
+    await show({ do: 'wheel' }); const w = await faces(); assert.ok(w.f.length > w.on.length * 0.2, `${w.f.length} of ${w.on.length} at the wheel, the lens between his arms`);
   });
   test('half as a plain body and half as blobs he is whole, in every picture that is taken of him', async () => {
     await show({ do: 'crowd' }, soft ? 0.3 : 0.7); const r: { what: string; all: number; gone: number; own: number }[] = await js(async () => {
@@ -207,6 +241,10 @@ describe('people made of blobs before the lens', { timeout: 900000 }, () => {
       for (let i = 0; i < n; i++) { if (keys[i] === 0xffffffff) continue; k++; const w = recs[i * 12 + 7], l = Math.hypot(half(w & 65535), half(w >>> 16)); most = Math.max(most, l); if (l > 2.5) away++; if (l > 2.7) odd++; } return { n: k, most, odd, away };
     });
     assert.ok(r.n > 300 && r.away > r.n * 0.02, `${r.away} of ${r.n} blobs look away`); assert.equal(r.odd, 0, `${r.odd} of ${r.n} blobs lie farther out than the edge, up to ${r.most.toFixed(0)} times as far as one that is seen edge-on`);
+  });
+  test('the peak of a cap throws its shadow on the face below it, in the sun and under a lamp', async () => {
+    const lit = async (as: string, time: string): Promise<number> => { await show({ as, time, ...(time === '23:30' ? { lamp: 'yes' } : {}) }); const { on } = await people(), a = await read('albedo'), l = await read('light'), top = Math.min(...on.map((p) => p[1])), foot = Math.max(...on.map((p) => p[1])), face = on.filter(([x, y]) => { const [r, g, b] = a.at(x, y); return r > 150 && g > 105 && g < 185 && b < 165 && y > top + (foot - top) * 0.05 && y < top + (foot - top) * 0.12; }); assert.ok(face.length > 20, `${face.length} pixels of the face`); return face.reduce((s, [x, y]) => s + l.at(x, y)[1], 0) / face.length; };
+    for (const [time, most] of [['13:00', 0.75], ['23:30', 0.5]] as const) { const bare = await lit('doll', time), cap = await lit('capped', time); console.log(`      ${time}: his face has ${bare.toFixed(3)} without a cap and ${cap.toFixed(3)} with one`); assert.ok(bare > 0.02 && cap < bare * most, `at ${time} his face has ${bare.toFixed(3)} without a cap and ${cap.toFixed(3)} with one`); } // by day the sky still lights it
   });
   test('the card bends blobs as the processor does', async () => {
     await show({ do: 'walk' }, 1); const off: { most: number; n: number } = await js(async () => {

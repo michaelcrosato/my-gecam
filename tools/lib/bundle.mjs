@@ -1,7 +1,7 @@
 // Turns a game folder into one JavaScript file: three.js without its WebGL parts, only the engine parts in use, small shaders.
 import fs from 'node:fs'; import path from 'node:path';
 import { build } from 'esbuild';
-import { ROOT, sources } from './library.mjs';
+import { ROOT, shown, sources } from './library.mjs';
 const THREE = path.join(ROOT, 'node_modules/three'), SRC = path.join(ROOT, 'engine/src');
 
 const STUBS = {
@@ -12,9 +12,10 @@ const STUBS = {
 };
 /**
  * three.js compiles in slices of 8 ms and waits for the next picture after each: right behind a running game, but a world is opened behind a screen that moves by itself, and there most of
- * the time went into waiting. Longer slices, and only a breath between them; `calm` keeps to short ones and to three.js' own wait, for whatever is compiled behind a running game. Whoever compiles a second time, for what has come since, only tells what is ready where it stands now, and with `unmoved` not even that. What is not found any more stops the build: then three.js has changed, and this has to be looked at again.
+ * the time went into waiting. Longer slices, and only a breath between them; `calm` keeps to short ones and to three.js' own wait, for whatever is compiled behind a running game. Whoever compiles a second time, for what has come since, only tells what is ready where it stands now, and with `unmoved` not even that; and a world that nobody wants any more (`off`) is not compiled to its end. What is not found any more stops the build: then three.js has changed, and this has to be looked at again.
  */
 const HASTE = [['>= _compileYieldInterval;', '>= ( this.calm ? 4 : 30 );'], ["if ( typeof requestAnimationFrame === 'undefined' || (", "if ( ! this.calm || typeof requestAnimationFrame === 'undefined' || ("], ['const scheduler = new CompileScheduler();', 'const scheduler = new CompileScheduler(); scheduler.calm = this.calm;'],
+  ['if ( targetScene === null ) targetScene = scene;', 'if ( targetScene === null ) targetScene = scene; const { off } = this;'], ['for ( const item of compilationPromises ) {', 'for ( const item of compilationPromises ) { if ( off?.aborted ) break;'],
   ['await yieldToMain();', 'await new Promise( ( r ) => { const c = new MessageChannel(); c.port1.onmessage = () => r(); c.port2.postMessage( 0 ); } );'],
   ['renderObject.group = item.group;', 'renderObject.group = item.group; if ( this._pipelines.isReady( renderObject ) ) { if ( ! this.unmoved ) for ( const f of [ "updateBefore", "updateForRender", "updateAfter" ] ) this._nodes[ f ]( renderObject ); onLoaded(); continue; }']];
 const threeSmall = { name: 'three', setup(b) {
@@ -82,7 +83,7 @@ export async function bundle(gameDir, { minify = false, only = null } = {}) {
     });
     return { code: r.outputFiles[0].text, ms: Math.round(performance.now() - t), meta: r.metafile };
   } catch (e) {
-    const list = (e.errors ?? []).slice(0, 8).map((x) => `${x.location ? `${path.relative(process.cwd(), path.resolve(ROOT, x.location.file))}:${x.location.line}: ` : ''}${x.text}${x.location ? `\n    ${x.location.lineText.trim()}` : ''}`);
+    const list = (e.errors ?? []).slice(0, 8).map((x) => `${x.location ? `${shown(path.resolve(ROOT, x.location.file))}:${x.location.line}: ` : ''}${x.text}${x.location ? `\n    ${x.location.lineText.trim()}` : ''}`);
     throw new Error(list.length ? `The game does not compile:\n  ${list.join('\n  ')}` : String(e));
   }
 }

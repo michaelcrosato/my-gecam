@@ -22,11 +22,11 @@ import { murmur } from '../engine/src/sound/murmur.ts';
 import { createRecorderCore } from '../engine/src/sound/recorder-core.ts';
 import { createStudioCore, LAYOUT } from '../engine/src/sound/studio-core.ts';
 import { Surroundings, Ways } from '../engine/src/sound/surroundings.ts';
-import { studioSource } from '../engine/src/sound/tape.ts';
+import { NOTICED, studioSource } from '../engine/src/sound/tape.ts';
 import { World } from '../engine/src/world/index.ts';
-import { loadIndex, mayHappen } from '../tools/lib/library.mjs';
+import { loadIndex, mayHappen, unmanned } from '../tools/lib/library.mjs';
 import { speakers } from '../tools/lib/speakers.mjs';
-import { clean, wav, whisper } from '../tools/lib/voices.mjs';
+import { clean, unheard, wav, whisper } from '../tools/lib/voices.mjs';
 
 const SR = 48000, B = 128, { HEAD, ECHO, SOUND, ENGINE } = LAYOUT, V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z), dB = (x: number) => 20 * Math.log10(x + 1e-12);
 const near = (a: number, b: number, off: number, what = '') => assert.ok(Math.abs(a - b) <= off, `${what} ${a} should be ${b} +- ${off}`);
@@ -177,6 +177,18 @@ describe('g.sound', () => {
     const [still, start, middle, after] = tape((p) => p.stop(0.7)); assert.ok(start > still * 5, `heard: ${start} against ${still}`); assert.ok(middle < start * 0.75 && middle > still * 1.5, `fades: ${middle}`); assert.ok(after < still * 2, `and is gone: ${after}`);
     const [quiet, none] = tape((p) => p.stop()); assert.ok(none < quiet * 1.5, `silent at once: ${none} against ${quiet}`); const far = tape((p) => p.stop(0.7), -60); assert.ok(far[2] > far[0] * 2, `also when it is still on its way: ${far}`); const { s, run } = make(), p = s.play('hum', { at: [0, -2], loop: true }); p.stop(0.7); run(0.1); assert.equal(p.done, true);
   });
+  test('a car hears itself come back from what is close: a wall on one side, a lorry it goes past, nothing on open road', () => {
+    const { g, s } = make(), of = (id: string, x: number, z: number, speed: number, half: number[]) => ({ id, position: V(x, 0, z), heading: 0, speed, half, object: new THREE.Object3D() }), car = of('coupe_jp', 0, 0, 62, [0.85, 0.65, 2.2]), lorry = of('truck_jp', -2.9, 40, 22, [1.1, 1.5, 3]);
+    g.made = new Map([['vehicles', { all: [car, lorry] }]]); const side = (): [number, number] => { for (let i = 0; i < 40; i++) (s as any).thrown(car, 1 / 60); return [...(s as any).near] as [number, number]; }; (s as any).ear.set(0, 1.1, 0);
+    assert.deepEqual(side().map((x) => x < 0.02), [true, true], 'open road'); lorry.position.z = 1; const [left, right] = side(); assert.ok(left > 0.6 && right < 0.02, `beside the lorry ${left}, ${right}`); lorry.speed = 61; assert.ok(side()[0] < left * 0.4, 'one that drives along does not hiss'); lorry.position.z = 30;
+    const wall = new THREE.Mesh(new THREE.BoxGeometry(0.3, 4, 60), new THREE.MeshStandardMaterial()); wall.position.set(2.4, 1, 0); g.world.add(wall, { surface: 'concrete' }); const [l, r] = side(); assert.ok(r > 0.15 && l < 0.02, `beside the wall ${l}, ${r}`);
+  });
+  test('right behind another car there is less wind to hear', () => {
+    const blows = (draft: number): number => { const { g, s, run } = make(), car = { id: 'coupe_jp', position: V(0, 0, 0), heading: 0, speed: 62, draft, half: [0.85, 0.65, 2.2], object: new THREE.Object3D() }; g.cam.position = V(0, 1.1, 0); g.made = new Map([['vehicles', { all: [car] }]]); s.listen(); run(0.5); const f = new Float32Array(400), n = (s as any).engines(1 / 60, f, 0); assert.equal(n, 1, 'tyres and wind'); return f[3]!; };
+    const heard = (air: number): number => { const e = createEngineCore(SR, ENGINES.roadInside, 3), one = new Float32Array(SR), two = new Float32Array(SR); e.jump({ speed: 62, load: 0.25, air }); e.process(one, two, { speed: 62, load: 0.25, air }); return dB(rms(one.map((x, i) => x + two[i]!), 9000, SR)); };
+    assert.equal(blows(0) + 0, 0); assert.ok(blows(1) < -15, `${blows(1)} m/s`); const free = heard(blows(0)), behind = heard(blows(0.7)); assert.ok(behind < free - 1.5 && behind > free - 9, `${free.toFixed(1)} dB in the open, ${behind.toFixed(1)} dB behind somebody`);
+  });
+  test('a line that is cut off is not written to its end', () => { const { g, s, run } = make(), cut: string[] = []; g.ui.unsaid = (t: string) => cut.push(t); const a = s.speak('Camera is running. Flash your lights.', { voice: 'man', radio: true }); run(0.3); assert.deepEqual(g.said, ['Camera is running. Flash your lights.']); a.stop(); assert.deepEqual(cut, g.said); const b = s.speak('Good.', { voice: 'man', radio: true }); run(b.seconds + 1); b.stop(); assert.equal(cut.length, 1, 'what has been said to the end stays as long as it takes to read'); });
   test('nearer is louder, and the same run gives the same loudness', () => { const at = (z: number) => { const { s, run } = make(); s.play('hum', { at: [0, z], loop: true }); run(1); return s.level2; }; near(at(-4) - at(-16), 12, 1.5, 'four times as far'); assert.equal(at(-7), at(-7)); });
   test('on a divided screen a sound is heard by the microphone it is nearest to: as loud as for whoever stands there alone, and on that side', () => {
     const at = (x: number, z: number, second: boolean) => {
@@ -199,6 +211,16 @@ describe('g.sound', () => {
     s.listen(); run(2.2); const l = s.heard().heard.find((x) => x.speech)!; assert.ok(l.above >= 3, `${l.above} dB above the rest`); assert.ok(l.at < 0.15);
   });
   test('works without loudspeakers and keeps a tape for the tools', () => { const { s, run } = make(); assert.equal(s.output, null); s.listen(); s.play('hum', { at: [0, -2], loop: true }); s.speak('Testing.', { voice: 'woman' }); run(2); const h = s.heard(); near(h.pcm.length / 2 / h.rate, 2, 0.01); assert.ok(rms(h.pcm) > 300, 'something is on it'); assert.ok(h.heard.some((x) => x.what === 'hum') && h.heard.some((x) => x.speech)); });
+  test('what was played and nobody could hear is told all the same, with what kept it away and what would do', () => {
+    // A hum that was there before anybody listened; a bell across the field, one behind a wall, one that is hardly struck, one with a `far` that ends before the camera; and two that are heard.
+    const { g, s, run } = make(), wall = new THREE.Mesh(new THREE.BoxGeometry(30, 12, 2), new THREE.MeshStandardMaterial()), then = (o: any): void => { s.play('bell', o); run(1.8); }; wall.position.set(0, 6, -20); g.world.add(wall, { surface: 'concrete' }); s.play('hum', { at: [70, 0], loop: true }); run(1); s.listen();
+    then({ at: [90, 0], gain: 0.02 }); then({ at: [0, -24], gain: 0.03 }); then({ gain: 0.0002 }); then({ at: [40, 5], far: 30 }); then({ at: [3, 0] }); s.contact('step', 'wood', V(60, 0, 60), 0.3); then({ at: [0, 5] });
+    const t = s.heard(), m = t.missed; assert.deepEqual(t.heard.filter((h) => h.above > NOTICED).map((h) => h.what), ['bell', 'bell']); assert.deepEqual(m.map((x) => x.what), ['hum', 'bell', 'bell', 'bell', 'bell'], 'a step nobody asked for is no news');
+    const [hum, field, behind, soft, short] = m as [typeof m[0], typeof m[0], typeof m[0], typeof m[0], typeof m[0]]; near(hum.far, 70, 0.5); near(field.far, 90, 0.5); assert.ok(field.wall === 0 && behind.wall >= 5, `the wall takes ${behind.wall} dB`); assert.equal(soft.far, 0); assert.equal(short.limit, 30); for (const x of m) assert.ok(x.db < x.rest - 10, `${x.what} at ${x.at}: ${x.db} against ${x.rest}`);
+    assert.match(unheard(field), /^90 m away: \d+ dB at the microphone, and everything else makes \d+ \(nearer/); assert.match(unheard(behind), /^24 m away and behind something that takes \d+ dB of it: /); assert.match(unheard({ ...behind, far: 5, db: 20 }), /^behind something .*\(nearer, with an open way, or gain: [\d.]+\)$/); assert.match(unheard(soft), /^too soft: .*gain: [\d.]+\)$/); assert.match(unheard(short), /^40 m away, and with far: 30 it ends before that: 0 dB .*\(a larger far, or nearer\)$/);
+    // With the gain it names it is heard.
+    const gain = +/gain: ([\d.]+)/.exec(unheard(soft))![1]!, again = make(); again.run(1); again.s.listen(); again.s.play('bell', { gain }); again.run(1.5); const h = again.s.heard(); assert.deepEqual([h.heard.length, h.missed.length], [1, 0]); assert.ok(h.heard[0]!.above > -8, `${h.heard[0]!.above} dB`);
+  });
   test('narrators lie over the programme, the owner of the camera is close to it', () => {
     const { s, run } = make(), n = s.speak('For the people of the valley it was the beginning.', { voice: 'narrator' }); let top = 0; for (let i = 0; i < 40; i++) { run(1 / 60); top = Math.max(top, s.level2); } assert.ok(top < 20, `not in the scene: ${top}`); n.stop(); run(0.5);
     s.speak('Is this thing on?', { voice: 'man' }); top = 0; for (let i = 0; i < 60; i++) { run(1 / 60); top = Math.max(top, s.level2); } assert.ok(top > 62, `close to the lens: ${top}`);
@@ -305,7 +327,8 @@ describe('g.sound', () => {
     const { s } = make(), strict = new Proxy({}, { get: (_, k) => { if (typeof k === 'string') throw new Error(`there is no value called "${k}"`); return undefined; } }); // as `g.tune`, which every car leads to
     assert.deepEqual(s.wanted({ car: { g: { tune: strict } }, at: V(1, 2, 3) }).cast, {});
   });
-  test('lines can be named beforehand for the voice tool', () => { const { g, s, run } = make(); s.prepare('Trouble in turn one!', { voice: 'announcer_race', loud: true }); s.prepare('Pit this time.', { voice: 'man_gravel', radio: true }); run(0.5); assert.deepEqual(g.said, []); assert.deepEqual(s.wanted().lines.map((l) => [l.how, l.radio]), [['loud', 'booth'], ['calm', 'police']]); });
+  test('lines can be named beforehand for the voice tool', () => { const { g, s, run } = make(); s.prepare('Trouble in turn one!', { voice: 'announcer_race', loud: true }); s.prepare('Pit this time.', { voice: 'man_gravel', radio: true }); run(0.5); assert.deepEqual(g.said, []); assert.deepEqual(s.wanted().lines.map((l) => [l.how, l.radio]), [['loud', 'booth'], ['calm', 'police']]);
+    assert.equal(s.murmured.size, 0, 'named is not said'); s.speak('Pit this time.', { voice: 'man_gravel', radio: true }); s.speak('Pit this time.', { voice: 'man_gravel', radio: true }); assert.equal(s.murmured.size, 1, 'said without a recording, one line however often'); });
   test('steps are heard, far steps cost nothing', () => { const { s, run } = make(); s.contact('step', 'wood', V(0, 0, -2), 0.6); run(0.05); const close = s.level2; assert.ok(close > 35, `${close}`); run(2); s.contact('step', 'wood', V(0, 0, -300), 1); run(0.05); assert.ok(s.level2 < 20, `${s.level2}`); });
   test('engines are heard by rpm and load, and stop', () => { const { s, run } = make(), car = { position: V(0, 0.5, -10) }, m = s.engine('truck', car); m.rpm = 1500; m.load = 0.8; run(1); assert.ok(s.level2 > 60, `${s.level2}`); m.stop(); run(3); assert.ok(s.level2 < 40, `${s.level2}`); for (const k of Object.keys(ENGINE_NAMES)) assert.ok(ENGINES[ENGINE_NAMES[k]], k); });
   test('hands are heard: the words of a prompt say how', () => {
@@ -319,6 +342,17 @@ describe('g.sound', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gecam-hands-')), carries = (text: string) => { fs.writeFileSync(path.join(dir, 'game.ts'), text); return mayHappen(dir, items, new Set()); };
     assert.deepEqual(carries("g.player.usable(box, { label: 'Search', hold: 1.4, use }); g.player.usable(cold, { label: `Open the ${name}`, use }); const name = 'fridge';"), ['fridge_open', 'rummage', 'cloth_move']); assert.deepEqual(carries("ray.say('Search the drawer, close the window, I will take the pills and open the fridge.');"), []);
     assert.deepEqual(handled("say('Whatever you do, do not open that drawer or the fridge tonight.')"), [], 'long ones are talk');
+  });
+  test('a world that is the same in every run carries the steps for the ground it has, and no snow', () => {
+    const items = loadIndex(), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gecam-ground-')), carries = (ground: Set<string> | null) => { fs.writeFileSync(path.join(dir, 'game.ts'), 'g.player.walk({ at: [0, 0] });'); return new Set(mayHappen(dir, items, new Set(['people']), ground)); }, all = carries(null), house = carries(new Set(['tile', 'asphalt', 'wood']));
+    for (const id of ['step_snow', 'step_mud', 'step_sand', 'step_gravel', 'step_gravel_run', 'step_leaves', 'step_forest', 'step_water', 'crawl_brush', 'twig_snap', 'shovel_dirt', 'splash']) assert.ok(all.has(id) && !house.has(id), id);
+    for (const id of ['step_wood', 'step_wood_hollow', 'step_tile', 'step_concrete', 'step_concrete_run', 'step_carpet', 'step_glass', 'body_fall', 'impact_thud', 'glass_break']) assert.ok(house.has(id), id); // what lies about, breaks or falls is heard in every house
+    const yard = carries(new Set(['grass'])); assert.ok(yard.has('step_grass') && yard.has('twig_snap') && yard.has('shovel_dirt') && !yard.has('step_snow') && !yard.has('splash'));
+  });
+  test('where every car only stands there nobody carries drivers, tyres and starters along', () => {
+    const items = loadIndex(), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gecam-parked-')), left = (source: string, ...more: string[]) => { fs.writeFileSync(path.join(dir, 'game.ts'), source); return unmanned(dir, items, ['sedan_us', 'police_us', ...more, 'driver_suit', 'arms_suit'], more) as Set<string>; }, stands = "g.vehicles.add('sedan_us', { at: [0, 0], parked: true }); /* nobody is the driver here */ g.ui.tell('The boards creak. Traffic: none.'); ";
+    assert.ok(!left(stands, 'driver_suit').has('driver_suit')); const out = left(stands, 'tire_skid'); for (const id of ['arms_suit', 'arms_police', 'driver_suit', 'driver_police', 'tire_squeal', 'car_start', 'car_crash']) assert.ok(out.has(id), id); for (const id of ['tire_skid', 'car_horn', 'glass_break', 'sedan_us']) assert.ok(!out.has(id), id); assert.ok(out.has('siren_wail') && !left(`${stands} cruiser.siren = true;`).has('siren_wail'));
+    for (const more of ['g.player.drive(car);', 'g.player.boards = [car];', "g.vehicles.add('sedan_us', { driver: 'traffic' });", 'car.parked = false;', "car.mount('dash');"]) assert.equal(left(stands + more).size, 0, more);
   });
   test('hands are heard: rummaging while the button is held, a drawer when it is used, nothing where the game plays its own', () => {
     const sound = (id: string, long: number) => ({ id, kind: 'sound', data: { spl: 60, pa: 0.1, takes: [[0, long], [0.1, long]] } });

@@ -196,11 +196,13 @@ export class Suspect extends Watcher {
     const p = this.p, W = this.g.world, at = this.at; if (W.sees(headOf(p, a), b.copy(at).setY(at.y + 1.5))) return null; let door: any = null, near = 4.5;
     const doors = this.people.police.doors(), shut = (d: any): boolean => !d.broken && d.angle <= 25 && !!d.sides && Math.abs(d.position.y - p.position.y) < 1.2; for (const d of doors) {
       const l = flat(d.position, p.position); if (l >= near || !shut(d)) continue; const [x, y] = d.sides as [Vector3, Vector3], mine = flat(x, p.position) < flat(y, p.position) ? x : y, out = mine === x ? y : x; if (l > 0.9 && !W.sees(a.set(p.position.x, p.position.y + 1, p.position.z), b.set(mine.x, mine.y + 1, mine.z))) { const way = W.path(p.position, mine), end = way[way.length - 1]; if (!end || flat(end, mine) > 0.5 || way.length > 30 || doors.some((o) => shut(o) && way.some((q) => flat(q, o.position) < 0.4))) continue; }
-      if (flat(out, at) > 1.3 && !W.sees(a.set(out.x, out.y + 1.4, out.z), b.set(at.x, at.y + 1.5, at.z))) { const way = W.path(out, at), end = way[way.length - 1]; if (!end || flat(end, at) > 0.6 || doors.some((o) => o !== d && shut(o) && way.some((q) => flat(q, o.position) < 0.4))) continue; } // it has to lead to whoever calls him, and not into his wardrobe
+      if (flat(out, at) > 1.3 && !W.sees(a.set(out.x, out.y + 1.4, out.z), b.set(at.x, at.y + 1.5, at.z))) { const way = W.path(out, at), end = way[way.length - 1]; if (!end || flat(end, at) > 0.6 || doors.some((o) => o !== d && shut(o) && way.some((q) => flat(q, o.position) < 0.4)) || this.passes([out, ...way], mine)) continue; } // it has to lead to whoever calls him: not into his wardrobe, and not out of the back door and in again by the same way
       near = l; door = d; }
     if (!door || (door.locked && !(door.strength > 0) && door !== this.behindMe && door !== this.refuge?.door)) return null; const [x, y] = door.sides as [Vector3, Vector3], out = flat(x, p.position) > flat(y, p.position) ? x : y, k = 0.55 / (flat(out, door.position) || 1);
     return { door, to: new Vector3(out.x + (out.x - door.position.x) * k, out.y, out.z + (out.z - door.position.z) * k), at: this.clock + p.rng.range(0.5, 0.9), went: false };
   }
+  /** Does a way go past this place? */
+  private passes(way: readonly Vector3[], place: Vector3): boolean { for (let i = 1; i < way.length; i++) { const p = way[i - 1]!, q = way[i]!, n = Math.max(1, Math.ceil(flat(p, q) / 0.2)); for (let k = 1; k <= n; k++) if (flat(v.lerpVectors(p, q, k / n), place) < 0.4) return true; } return false; }
   private comesOut(): void {
     const p = this.p, q = this.exit!, d = q.door; p.body.handsUp = 1; if (!this.going && this.clock < q.at) return;
     if (!q.went) { // first the door, then he; whoever stands right before it is given room: then he waits in the doorway
@@ -243,14 +245,15 @@ export class Suspect extends Watcher {
   private shuts(): void { const p = this.p; for (const d of this.people.police.doors()) if (!d.moving && d.angle > 8 && !d.broken && Math.abs(d.position.y - p.position.y) < 1) { const x = d.position.x - p.position.x, z = d.position.z - p.position.z, l = Math.hypot(x, z); if (l > 0.75 && l < 1.5 && x * p.velocity.x + z * p.velocity.z < 0) { void d.close(); this.behindMe = d; } } }
   /** A place they do not see and a way there that does not lead past them. One place in every step. */
   private *search(): Generator<undefined, Hideout | null> {
-    const p = this.p, W = this.g.world, r = p.rng, from = p.position.clone(), turn = r.range(0, 360), list: { h: Hideout; s: number }[] = [], they = () => this.foes.filter((f) => (f.who as any).alive !== false && (f.who as any).position).map((f) => (f.who as any).position as Vector3), of = they().length ? they() : [this.at.clone()];
+    const p = this.p, W = this.g.world, r = p.rng, from = p.position.clone(), turn = r.range(0, 360), list: { h: Hideout; s: number; found?: true }[] = [], inside = (q: Vector3): boolean => (W as unknown as { inside(p: Vector3): boolean }).inside(v.set(q.x, q.y + 1.1, q.z)), they = () => this.foes.filter((f) => (f.who as any).alive !== false && (f.who as any).position).map((f) => (f.who as any).position as Vector3), of = they().length ? they() : [this.at.clone()];
     for (const h of this.x.hides) if (flat(h.at, from) < 22 && !this.people.police.taken.has(h) && !of.some((o) => flat(o, h.at) < 3 || W.sees(b.set(o.x, o.y + 1.6, o.z), a.copy(h.at).setY(h.at.y + (h.low ? 0.6 : 1.2))))) list.push({ h, s: 30 - flat(h.at, from) * 0.5 + r.range(0, 6) });
     for (let i = 0; i < 24; i++) {
       if (i % 6 === 5) yield; const h = (turn + i * 15 + r.range(-6, 6)) * RAD, l = [4, 7, 11, 15][i % 4] * r.range(0.85, 1.15), x = from.x + Math.sin(h) * l, z = from.z - Math.cos(h) * l, g = W.ground(x, z, from.y + 1.2); if (g.none || Math.abs(g.y - from.y) > 1.5 || g.normal.y < 0.7) continue;
       const q = new Vector3(x, g.y, z); a.set(x, g.y + 1.1, z); const open = of.some((o) => W.sees(b.set(o.x, o.y + 1.6, o.z), a)); if (open && Math.min(...of.map((o) => flat(o, q))) < 11) continue; if (!W.sees(b.set(x - 0.3, g.y + 0.6, z), v.set(x + 0.3, g.y + 0.6, z)) || !W.sees(b.set(x, g.y + 0.6, z - 0.3), v.set(x, g.y + 0.6, z + 0.3))) continue;
-      list.push({ h: { at: q }, s: Math.min(...of.map((o) => flat(o, q))) - l * 0.35 + r.range(0, 3) - (open ? 14 : 0) }); // out of sight, or far away if there is nothing to hide behind
+      list.push({ found: true, h: { at: q }, s: Math.min(...of.map((o) => flat(o, q))) - l * 0.35 + r.range(0, 3) - (open ? 14 : 0) }); // out of sight, or far away if there is nothing to hide behind
     }
-    list.sort((m, n) => n.s - m.s); for (const { h } of list.slice(0, 7)) { yield; const q = h.at, w = W.path(q, from), end = w[w.length - 1]; if (!end || flat(end, from) > 0.4 || Math.abs(end.y - from.y) > 1) continue; let s = q, free = true, long = 0; for (const e of w) { long += s.distanceTo(e); for (const o of they()) { const dx = e.x - s.x, dz = e.z - s.z, k = clamp(((o.x - s.x) * dx + (o.z - s.z) * dz) / (dx * dx + dz * dz || 1), 0, 1); if (Math.hypot(s.x + dx * k - o.x, s.z + dz * k - o.z) < 1.8 && Math.abs(o.y - s.y) < 1.5) free = false; } s = e; } if (!free || long > 32) continue; yield; if (this.people.follows(q)) return h; }
+    // He may have thought of a place in the neighbours' house, and that is one closed block: a search for the way from there would go through all of it, tens of thousands of rays, before it finds none.
+    const here = inside(from); list.sort((m, n) => n.s - m.s); for (const { h, found } of list.slice(0, 7)) { yield; const q = h.at; if (found && !here && inside(q)) continue; const w = W.path(q, from), end = w[w.length - 1]; if (!end || flat(end, from) > 0.4 || Math.abs(end.y - from.y) > 1) continue; let s = q, free = true, long = 0; for (const e of w) { long += s.distanceTo(e); for (const o of they()) { const dx = e.x - s.x, dz = e.z - s.z, k = clamp(((o.x - s.x) * dx + (o.z - s.z) * dz) / (dx * dx + dz * dz || 1), 0, 1); if (Math.hypot(s.x + dx * k - o.x, s.z + dz * k - o.z) < 1.8 && Math.abs(o.y - s.y) < 1.5) free = false; } s = e; } if (!free || long > 32) continue; yield; if (this.people.follows(q)) return h; }
     return null;
   }
 }
@@ -402,6 +405,20 @@ export class Escort implements Done {
   /** Where his eyes are on the back seat: cars look along -Z. */
   private side = 1;
   private seat(): [number, number, number] { const p = (this.o.into as any).data?.points ?? {}, e = p.eye_passenger ?? p.eye_driver ?? [0.36, 1.12, 0.15]; return [Math.abs(e[0]) * this.side * 0.9, e[1] - 0.02, e[2] + 0.68]; }
+  /** Where he goes to stand beside him, once he is near; null: any side will do. */
+  private aim: Vector3 | null | undefined = undefined;
+  /**
+   * The side of the prisoner on which he takes hold of him: near, free, and not between him and whoever plays, who stands there in most cases, for he has just put the cuffs on; the back of a
+   * partner a step before the lens is all one would see. Null: nobody who plays is near, or there is no such place, and any side will do.
+   */
+  private past(): Vector3 | null {
+    const { by, who } = this, W = this.g.world, p = who.position, near = playersOf(this.g).filter((q: any) => !q.vehicle && q.alive !== false && flat(q.position, p) < 2.6 && Math.abs(q.position.y - p.y) < 1.2) as any[]; if (!near.length) return null; let best: Vector3 | null = null, least = 1e9;
+    for (let i = 0; i < 8; i++) {
+      const w = i * 45 * RAD, q = new Vector3(p.x + Math.sin(w) * 0.8, p.y, p.z - Math.cos(w) * 0.8); if (Math.abs(W.ground(q.x, q.z, p.y + 0.5).y - p.y) > 0.25 || ![0.45, 1.1].every((h) => W.sees(a.set(p.x, p.y + h, p.z), b.set(q.x, q.y + h, q.z)))) continue;
+      let s = flat(q, by.position) * 0.35; for (const pl of near) { const d = flat(q, pl.position), h = (pl.heading ?? 0) * RAD, on = ((q.x - pl.position.x) * Math.sin(h) - (q.z - pl.position.z) * Math.cos(h)) / (d || 1); s += d < 0.7 ? 6 : on > 0.75 && d < 1.9 ? (1.9 - d) * 3 : 0; } if (s < least) { least = s; best = q; }
+    }
+    return best;
+  }
   /** When he last looked for a way out: a search that finds none is long, once a second is enough. */
   private asked = -9;
   /** Could anybody see one of them there, whatever window he has? */
@@ -411,8 +428,9 @@ export class Escort implements Done {
   step(dt: number): void {
     const { by, who, g } = this; if (!who.alive || !by.alive || who.wounded || by.wounded || by.cuffed) return this.stop(); if (this.after && !this.after.done) return; if (!this.begun) this.begin(); this.t += dt; this.all += dt; const d = flat(by.position, who.position), level = Math.abs(by.position.y - who.position.y) < 0.9; this.unseen = this.seen(who.position, by.position) ? 0 : this.unseen + dt;
     if (this.stage === 'comes') {
-      if (level && (d < 1 || (d < 2 && this.tries > 0 && g.world.sees(a.set(by.position.x, by.position.y + 1.3, by.position.z), b.set(who.position.x, who.position.y + 1.3, who.position.z))))) { by.stop(); by.leads = who; /* over the rubbish between them, if he gets no closer */ who.led = by; this.stage = 'lifts'; this.t = 0; this.mark.copy(who.position); this.stuck = this.tries = 0; if (/^(surrender_kneel|kneel|prone|sit|crouch|cower|lie|surrender)/.test(who.busy)) who.stop(); return; }
-      if (!this.going || (this.going.done && this.t > 1)) { this.t = 0; by.leads = who; this.going = by.goTo(who, { near: 0.8, run: d > 7 }); } 
+      if (level && ((d < 1 && (!this.aim || this.going?.done || flat(by.position, this.aim) < 0.3)) || (d < 2 && this.tries > 0 && g.world.sees(a.set(by.position.x, by.position.y + 1.3, by.position.z), b.set(who.position.x, who.position.y + 1.3, who.position.z))))) { by.stop(); by.leads = who; /* over the rubbish between them, if he gets no closer */ who.led = by; this.stage = 'lifts'; this.t = 0; this.mark.copy(who.position); this.stuck = this.tries = 0; if (/^(surrender_kneel|kneel|prone|sit|crouch|cower|lie|surrender)/.test(who.busy)) who.stop(); return; }
+      if (this.aim === undefined && level && d < 3.2) { this.aim = this.past(); if (this.aim) { this.t = 0; by.leads = who; this.going = by.goTo(this.aim, { near: 0.2 }); } }
+      if (!this.going || (this.going.done && this.t > 1)) { this.t = 0; this.aim ??= undefined; by.leads = who; this.going = by.goTo(who, { near: 0.8, run: d > 7 }); }
       // He does not get here: comes in from where the way out leads, as soon as nobody sees him there.
       if ((this.stuck += dt) > 3) { this.stuck = 0; this.tries = this.mark.distanceTo(by.position) < 0.7 ? this.tries + 1 : 0; this.mark.copy(by.position); }
       if (((this.tries > 1 && !this.seen(by.position)) || this.all > 50) && g.time - this.asked > 1) { this.asked = g.time; const q = this.goal(), way = [q, ...g.world.path(q, who.position)].reverse(), there = flat(way[0], who.position) < 1.3 /* a way that ends behind the next wall is none */, at = !there ? null : way.find((x) => flat(x, who.position) > 1.5 && !this.seen(x)) ?? (this.all > 50 ? way.find((x) => flat(x, who.position) > 0.7) : null); if (at) { this.place(by, at); this.going = null; this.tries = 0; this.all = 0; } } return;

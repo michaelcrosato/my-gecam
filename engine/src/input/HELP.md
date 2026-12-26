@@ -1,6 +1,6 @@
 # g.input - controls
 
-`controls: 'walk' | 'shooter' | 'drive' | 'fly' | 'camera'` in game(), or two of them (below), gives finished controls for pad, keyboard + mouse and touch, with
+`controls: 'walk' | 'shooter' | 'drive' | 'fly' | 'camera'` in game(), or two of them (below), or `'none'` for a scene that is only watched (`help game`), gives finished controls for pad, keyboard + mouse and touch, with
 the buttons players of that genre expect, rebinding, and prompts that follow the device in use. The engine reads **everything in the table that is not
 in bold**: moving, using, guns, driving, flying, the camera's zoom and night shot. What is **bold** is yours to read.
 

@@ -75,9 +75,9 @@ function pointer(length: number, wide: number, tail: number, tip = 0.35): Buffer
   const g = new BufferGeometry(); g.setAttribute('position', new Float32BufferAttribute(v, 3)); g.setAttribute('normal', new Float32BufferAttribute(v.map((_, i) => (i % 3 === 2 ? 1 : 0)), 3)); g.setAttribute('uv', new Float32BufferAttribute(new Array((v.length / 3) * 2).fill(0.5), 2)); return g;
 }
 
-/** Needle of the radio compass: an arrow one can tell from its tail across a cabin. */
-function arrow(r: number): BufferGeometry {
-  const h = 0.0007, w = r * 0.055, v = [[-w, -r * 0.74], [w, -r * 0.74], [w, r * 0.42], [-w, -r * 0.74], [w, r * 0.42], [-w, r * 0.42], [-r * 0.21, r * 0.38], [r * 0.21, r * 0.38], [0, r * 0.86], [-r * 0.13, -r * 0.8], [r * 0.13, -r * 0.8], [0, -r * 0.5]].flatMap(([x, y]) => [x, y, h]);
+/** Needle of the radio compass: a broad head on a short thin tail, for on a phone the whole dial is a fingernail wide and one still has to see which end points. */
+export function arrow(r: number): BufferGeometry {
+  const h = 0.0007, w = r * 0.05, v = [[-w, -r * 0.56], [w, -r * 0.56], [w, r * 0.3], [-w, -r * 0.56], [w, r * 0.3], [-w, r * 0.3], [-r * 0.3, r * 0.24], [r * 0.3, r * 0.24], [0, r * 0.9]].flatMap(([x, y]) => [x, y, h]);
   const g = new BufferGeometry(); g.setAttribute('position', new Float32BufferAttribute(v, 3)); g.setAttribute('normal', new Float32BufferAttribute(v.map((_, i) => (i % 3 === 2 ? 1 : 0)), 3)); g.setAttribute('uv', new Float32BufferAttribute(new Array((v.length / 3) * 2).fill(0.5), 2)); return g;
 }
 /** Figures on small drums behind a window, for those who do not read hands. */
@@ -146,17 +146,18 @@ export class Panel {
     const discMat = this.face;
     for (const [id, x, y, size] of spec.slots) {
       const r = size / 2, deep = -0.007, small = size < 0.07, uv = sheet.add(FACES[id](spec)), rim = Math.min(r * 0.125, 0.0058);
-      if (id !== 'horizon') kit.disc('face', [x, y, deep], r * 0.97, 40, uv); this.hollow.push([x, y, r]);
+      // What moves is a thing of its own, and far from the middle of a large country the card rounds the places of two things a millimetre apart: under a compass card there is no face it could sink into, only a rim, and nothing that moves has anything else closer than 1.5 mm.
+      const turns = id === 'heading' || id === 'beacon'; if (turns) kit.ring('face', [x, y, deep], [[r * 0.9, 0], [r * 0.97, 0]], 48, uv); else if (id !== 'horizon') kit.disc('face', [x, y, deep], r * 0.97, 40, uv); this.hollow.push([x, y, r]);
       // Case, bezel with its bright worn edge, four screws, pane.
       kit.ring('bezel', [x, y, 0], [[r * 0.965, deep], [r * 0.965, 0.0035], [r, 0.0062], [r + rim * 0.56, 0.0055], [r + rim * 0.96, 0.002], [r + rim, -0.001]], 40, undefined, true);
       kit.ring('metal', [x, y, 0], [[r * 0.985, 0.0052], [r * 1.0, 0.0068], [r * 1.02, 0.0062]], 40, undefined, true);
       if (!small) for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) kit.disc('dark', [x + a * r * 0.93, y + b * r * 0.93, 0.0015], 0.0034, 10);
       kit.disc('glass', [x, y, 0.0045], r * 0.98, 28, undefined, 0.0016);
       const pin = (key: string, geo: BufferGeometry, map: (v: number) => number, speed: number, damp = 0.75, tremble = 0.4, z = 0.0016, mat: Material = this.white, dx = 0, dy = 0) => { const m = new Mesh(geo, mat); m.position.set(x + dx, y + dy, deep + z); m.userData.solid = false; this.object.add(m); this.hands.set(key, new Hand(m, map, speed, damp, tremble)); return m; };
-      const hub = (dx = 0, dy = 0, h = 0.0036, rr = 0.052) => kit.disc('dark', [x + dx, y + dy, deep + h], Math.max(0.0028, size * rr), 14);
+      const hub = (dx = 0, dy = 0, h = 0.0042, rr = 0.052) => kit.disc('dark', [x + dx, y + dy, deep + h], Math.max(0.0028, size * rr), 14);
       const long = r * 0.84, wide = size * 0.07, unit = (r * 0.97) / 102; // one unit of the drawn face
       if (id === 'speed') { pin(id, pointer(long, wide, r * 0.22), (v) => fast.at(v * f), 9, 0.7, 0.5); hub(); const a = fast.at(spec.marks.approach * f) * RAD, w = size * 0.026, p = (q: number, s: number): [number, number, number] => [x + Math.sin(a) * q + Math.cos(a) * s, y + Math.cos(a) * q - Math.sin(a) * s, 0.0078]; if (spec.marks.approach > 0) kit.poly('white', [p(r * 0.86, -w), p(r * 0.86, w), p(r + rim, w), p(r + rim, -w)]); }
-      else if (id === 'altitude') { pin(id, pointer(r * 0.86, wide * 0.85, r * 0.2), (v) => (v / 1000) * 360, 9, 0.75, 0.35, 0.003); hub(0, 0, 0.0046); this.counter = new Counter(unit * 89, unit * 31); this.counter.mesh.position.set(x, y + unit * 28, deep + 0.0012); this.object.add(this.counter.mesh); }
+      else if (id === 'altitude') { pin(id, pointer(r * 0.86, wide * 0.85, r * 0.2), (v) => (v / 1000) * 360, 9, 0.75, 0.35, 0.0044); hub(0, 0, 0.007); this.counter = new Counter(unit * 89, unit * 31); this.counter.mesh.position.set(x, y + unit * 28, deep + 0.0024); this.object.add(this.counter.mesh); }
       else if (id === 'fuel') { pin(id, pointer(long, wide, r * 0.2), (v) => -118 + 236 * clamp(v, -0.03, 1.03), 2.2, 0.35, 0.6); hub(); this.low = new MeshStandardMaterial({ color: '#3a0a06', roughness: 0.3, emissive: '#ff2010', emissiveIntensity: 0 }); kit.disc('low', [x, y - unit * 36, deep + 0.0014], unit * 9, 14); }
       else if (id === 'climb') { pin(id, pointer(long, wide, r * 0.2), (v) => -90 + 172 * clamp((v * 196.85) / (spec.turbine ? 6000 : 2000), -1, 1) , 5, 0.9, 0.35); hub(); }
       else if (id === 'rpm' || id === 'rpm2') { pin(id, pointer(long, wide, r * 0.2), (v) => (spec.turbine ? -140 + 280 * clamp(v / 110, 0, 1) : -135 + 270 * clamp(v / 3500, 0, 1)), 14, 0.6, 0.8); hub(); }
@@ -167,15 +168,15 @@ export class Panel {
       } else if (id === 'heading' || id === 'beacon') {
         const card = new Object3D(), k2 = new Kit(); k2.disc('face', [0, 0, 0], r * 0.9, 48, sheet.add(rose));
         const m = k2.build({ face: discMat }).children[0]; card.add(m); card.position.set(x, y, deep + 0.0012); this.object.add(card);
-        this.cards.push(card); kit.poly('white', [[x, y + r * 0.72, deep + 0.0034], [x + r * 0.11, y + r * 0.97, deep + 0.0034], [x - r * 0.11, y + r * 0.97, deep + 0.0034]]); // the card is read under this mark
+        this.cards.push(card); kit.poly('white', [[x, y + r * 0.72, deep + 0.0056], [x + r * 0.11, y + r * 0.97, deep + 0.0056], [x - r * 0.11, y + r * 0.97, deep + 0.0056]]); // the card is read under this mark
         if (id === 'heading') kit.plane('orange', x, y, deep + 0.0036, r, PLANE_FROM_ABOVE);
-        else { pin(id, arrow(r), (v) => v, 3, 0.8, 0.3, 0.003, orange); hub(0, 0, 0.0042); const k3 = new Kit(); k3.poly('face', [[-r * 0.3, -r * 0.15, 0], [r * 0.3, -r * 0.15, 0], [r * 0.3, r * 0.15, 0], [-r * 0.3, r * 0.15, 0]], ((u) => [[u[0], u[3]], [u[2], u[3]], [u[2], u[1]], [u[0], u[1]]] as [number, number][])(sheet.add((c) => { c.fillStyle = '#c81e14'; c.fillRect(-102, -102, 204, 204); c.scale(1, 2); word(c, 'OFF', 0, 3, 88); }))); this.flag = k3.build({ face: discMat }).children[0] as Mesh; this.flag.position.set(x, y - r * 0.34, deep + 0.0036); this.flag.visible = false; this.object.add(this.flag); }
+        else { pin(id, arrow(r), (v) => v, 3, 0.8, 0.3, 0.003, orange); hub(0, 0, 0.006); const k3 = new Kit(); k3.poly('face', [[-r * 0.3, -r * 0.15, 0], [r * 0.3, -r * 0.15, 0], [r * 0.3, r * 0.15, 0], [-r * 0.3, r * 0.15, 0]], ((u) => [[u[0], u[3]], [u[2], u[3]], [u[2], u[1]], [u[0], u[1]]] as [number, number][])(sheet.add((c) => { c.fillStyle = '#c81e14'; c.fillRect(-102, -102, 204, 204); c.scale(1, 2); word(c, 'OFF', 0, 3, 88); }))); this.flag = k3.build({ face: discMat }).children[0] as Mesh; this.flag.position.set(x, y - r * 0.34, deep + 0.0056); this.flag.visible = false; this.object.add(this.flag); }
       } else if (id === 'horizon') {
         // The front of the ball lies just behind the little aeroplane.
         const ball = new Object3D(), g = new SphereGeometry(r * 1.15, 40, 30), m = new Mesh(g, new MeshStandardMaterial({ map: horizonMap(), roughness: 0.7 })); (this.horizonMat = m.material as MeshStandardMaterial); m.userData.solid = false; ball.add(m); ball.position.set(x, y, deep + 0.0005 - r * 1.15); m.rotation.order = 'XYZ'; this.object.add(ball); this.discs.horizon = ball;
         kit.ring('face', [x, y, deep + 0.0012], [[r * 0.8, 0], [r * 0.985, 0.001]], 48, uv); kit.plane('orange', x, y, deep + 0.0042, r, WINGS);
-      } else if (id === 'clock') { pin('hour', pointer(r * 0.5, wide * 1.5, r * 0.12), (v) => (v / 43200) * 360, 20, 1, 0); pin('minute', pointer(r * 0.8, wide * 1.1, r * 0.16), (v) => (v / 3600) * 360, 20, 1, 0, 0.0024); pin('second', pointer(r * 0.84, wide * 0.5, r * 0.25), (v) => (Math.floor(v * 5) / 300) * 360, 60, 0.8, 0, 0.0032, orange); hub(0, 0, 0.0044); }
-      else { const [lo, hi, a, b] = SMALL[id]!; pin(id, pointer(r * 0.8, size * 0.07, r * 0.2), (v) => a + (b - a) * clamp((v - lo) / (hi - lo), -0.04, 1.04), id.startsWith('fuel') ? 2.2 : 3, id.startsWith('fuel') ? 0.35 : 0.8, 0.6); hub(0, 0, 0.0034, 0.075); }
+      } else if (id === 'clock') { pin('hour', pointer(r * 0.5, wide * 1.5, r * 0.12), (v) => (v / 43200) * 360, 20, 1, 0); pin('minute', pointer(r * 0.8, wide * 1.1, r * 0.16), (v) => (v / 3600) * 360, 20, 1, 0, 0.0034); pin('second', pointer(r * 0.84, wide * 0.5, r * 0.25), (v) => (Math.floor(v * 5) / 300) * 360, 60, 0.8, 0, 0.0054, orange); hub(0, 0, 0.0078); }
+      else { const [lo, hi, a, b] = SMALL[id]!; pin(id, pointer(r * 0.8, size * 0.07, r * 0.2), (v) => a + (b - a) * clamp((v - lo) / (hi - lo), -0.04, 1.04), id.startsWith('fuel') ? 2.2 : 3, id.startsWith('fuel') ? 0.35 : 0.8, 0.6); hub(0, 0, 0.0042, 0.075); }
     }
     const map = sheet.texture(); this.face.map = map; this.face.emissiveMap = map; this.face.emissive.set(glow); this.face.emissiveIntensity = 0; this.white.emissive.set(glow); this.white.emissiveIntensity = 0;
     this.orange = orange; orange.emissive.set('#ff6a20'); orange.emissiveIntensity = 0;

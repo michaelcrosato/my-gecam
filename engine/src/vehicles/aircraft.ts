@@ -4,7 +4,7 @@ import type { Controls, Done, Driver, Facing, Game, Hit, Person, Place, Route, S
 import { Assets } from '../core/assets.ts';
 import { Bot } from '../core/autopilot.ts';
 import { choose, fail, options } from '../core/errors.ts';
-import { diceFor, follows, type Shape, SHAPES } from '../core/link.ts';
+import { diceFor, follows, type Shape, SHAPES, within } from '../core/link.ts';
 import type { Random } from '../core/random.ts';
 import { driverOf, handsOf, lensesOf, looksOf, nearestEye } from '../core/seats.ts';
 import type { Lamp } from '../light/lamps.ts';
@@ -31,15 +31,17 @@ const RAD = Math.PI / 180, clamp = (x: number, a: number, b: number) => (x < a ?
 Bot.pilot = autoland; Bot.flyer = autofly;
 Assets.loader('aircraft', async (item, get) => {
   if (!item.files.model) return { item, scene: null };
-  const scene = await glb(await get('model')); if (item.data?.gear) splitGear(scene, item.data.gear);
+  const scene = await glb(await get('model'), undefined, item.id); if (item.data?.gear) splitGear(scene, item.data.gear);
   return { item, scene };
 });
 
 /** What a game may say when it adds one. */
-export interface AircraftOptions { /** A place, or a strip: ready to take off there. */ at: Place | Route | { readonly route: Route }; /** On a strip: from which end. 'start' = the way one lands there, 'end' = from the far end back, or about which way, in degrees. Default: the better way out. */ from?: From; facing?: Facing; color?: string; plate?: string; tune?: { [part: string]: number | undefined }; driver?: Driver | null; speed?: number; parked?: boolean; dirt?: number; assist?: 'gentle' | 'expert'; /** With 'gentle': let go of the stick, the wings come level. */ levels?: boolean; units?: Units; /** Who sits in it: a person of the library, or `{ id, name, voice }` (what captions call him, and how he speaks), or nobody. */ pilot?: string | false | { id?: string; name?: string; voice?: string }; load?: number; fuel?: number; gear?: 'wheels' | 'skis'; dials?: number; thirst?: number; icing?: number; /** What stands on the card taped to the panel, first its heading: `['MAIL RUN', 'Loon Lake 240']`. Default: the strips of the country, with the course from one to the next. */ note?: readonly string[] }
+export interface AircraftOptions { /** A place, or a strip: ready to take off there. */ at: Place | Route | { readonly route: Route }; /** On a strip: from which end. 'start' = the way one lands there, 'end' = from the far end back, or about which way, in degrees. Default: the better way out. */ from?: From; facing?: Facing; color?: string; plate?: string; tune?: { [part: string]: number | undefined }; driver?: Driver | null; speed?: number; parked?: boolean; dirt?: number; assist?: 'gentle' | 'expert'; /** With 'gentle': let go of the stick, the wings come level. */ levels?: boolean; /** With 'gentle': false leaves the way down to a strip to whoever flies; only the last metres are softened. */ lands?: boolean; units?: Units; /** Who sits in it: a person of the library, or `{ id, name, voice }` (what captions call him, and how he speaks), or nobody. */ pilot?: string | false | { id?: string; name?: string; voice?: string }; load?: number; fuel?: number; gear?: 'wheels' | 'skis'; dials?: number; thirst?: number; icing?: number; /** What stands on the card taped to the panel, first its heading: `['MAIL RUN', 'Loon Lake 240']`. Default: the strips of the country, with the course from one to the next. */ note?: readonly string[] }
 /** The engines of an aircraft, as one: `plane.engine`. */
 export interface Engineroom { /** Runs, or is switched on and off. */ on: boolean; /** Loses power over some seconds and coughs until it stops; `power` is what is left. */ fail(o?: { seconds?: number; power?: number; which?: number }): void; /** As good as new, and running. */ fix(): void; /** Share of its power it can still give, and ice in the carburettor, 0..1. */ readonly health: number; readonly carbIce: number; readonly rpm: number }
 export interface Landing { /** Metres per second downwards at the first touch. Under 1 is smooth, over 2 costs a little, over 3.3 bends something. */ verticalSpeed: number; /** Metres beside the centre line of the nearest strip, right positive, and behind its start. Both 0 where no strip is known. */ centre: number; distance: number; /** Whether it was on that strip. */ onStrip: boolean; /** m/s over the ground. */ speed: number; /** Metres from touching down to standing still, once it stands. */ roll: number }
+/** All the ways in which one comes to its end, in the words of this engine. */
+const ENDS = /^(?:(?:the (?:left |right )?(?:propeller|nose|roof|belly|tail|fin|wing|rotor)|it) hit (?:the|a|an) [a-z]{2,16}|it (?:flew too fast and came apart|was pulled about until it came apart|tipped over|came down without wheels|came down too hard, \d{1,3} m\/s|broke|came apart))$/;
 type Flying = Aircraft;
 declare module '../contract.ts' {
   /** An aeroplane or helicopter: what `add` gives for their ids. For a game's own state: `import { game, type Aircraft } from 'gecam'`. */
@@ -162,7 +164,7 @@ export class Aircraft implements Vehicle {
     this.units = o.units ?? (jet || rotor || spec.engines.length > 1 ? 'knots' : where[1] < -50 ? 'mph' : where[1] > 60 ? 'kmh' : 'knots');
     const floor = (x: number, z: number, y: number) => below(g, x, y, z, this.self); this.flight = rotor ? (new HeliFlight(rotor, this.air, floor) as unknown as Flight) : new Flight(spec, this.air, floor, 1 + Math.floor(this.rng.next() * 900));
     this.flight.open = (x, y, z) => { const p = this.flight.position, d = way.set(x - p.x, y - p.y, z - p.z), l = d.length(); return l > 1 && !g.world.ray(p, d.divideScalar(l), l, { people: false, vehicles: false, ignore: this.self as unknown[] }); };
-    this.flight.woods = (x, z) => this.wood(x, z); this.flight.assist = o.assist ?? 'gentle'; if (o.levels) this.levels = true; if (o.fuel !== undefined) this.fuel = o.fuel; if (o.load !== undefined) this.load = o.load; if (o.gear) this.flight.shoes = o.gear; if (o.thirst !== undefined) this.thirst = o.thirst; if (o.icing !== undefined) this.icing = o.icing;
+    this.flight.woods = (x, z) => this.wood(x, z); this.flight.assist = o.assist ?? 'gentle'; if (o.levels) this.levels = true; if (o.lands === false) this.lands = false; if (o.fuel !== undefined) this.fuel = o.fuel; if (o.load !== undefined) this.load = o.load; if (o.gear) this.flight.shoes = o.gear; if (o.thirst !== undefined) this.thirst = o.thirst; if (o.icing !== undefined) this.icing = o.icing;
     const coat = LIVERY[id] ?? LIVERY.bush_plane, [base, accent, trim] = coat[Math.floor(this.rng.next() * coat.length)];
     this.craft = buildCraft(g, id, spec, { base, accent: o.color ?? accent, trim, mark: o.plate ?? registration(where, this.rng), units: this.units, dials: o.dials ?? 1.4, seed: 1 + Math.floor(this.rng.next() * 9999), wear: 0.55 + 0.45 * (o.dirt ?? this.rng.next()), card: cardOf(g, o.note), limit: `MAX. FREIGHT ${where[1] < -50 ? `${Math.round((spec.most * 2.2046) / 5) * 5} LB` : `${spec.most} KG`}` }, ((g as any).assets.get(id, 'aircraft', 'vehicles.add') as { scene: Group | null }).scene);
     if (o.gear === 'skis') skis(this.craft, spec);
@@ -240,6 +242,9 @@ export class Aircraft implements Vehicle {
   /** Let go of the stick, and the wings come level. Else, the default, small banks come back and a turn of more than 16 degrees goes on until somebody ends it. Only with 'gentle'. */
   get levels(): boolean { return !!this.flight.easy?.levels; }
   set levels(yes: boolean) { if (this.flight.easy) this.flight.easy.levels = !!yes; }
+  /** The throttle closed before a strip, it lands by itself: turns in, glides to the beginning, lets the flaps out. False: that is up to whoever flies, and only the last metres are softened. Only with 'gentle'. */
+  get lands(): boolean { return this.flight.easy?.lands ?? true; }
+  set lands(yes: boolean) { if (this.flight.easy) this.flight.easy.lands = !!yes; }
   /**
    * What the help of 'gentle' does right now. 'landing': the throttle is under two thirds, a strip lies ahead within 1.9 km, and it glides there by itself, with
    * flaps and wheels. 'slope': it turns away from a hillside it cannot climb over. Null: nothing, or somebody else flies.
@@ -366,6 +371,11 @@ export class Aircraft implements Vehicle {
   /** This copy flies it again. @internal */
   release(): void { this.told = null; }
   facts() { const f = this.flight, r = (x: number): number => Math.round(x * 100) / 100, d = this.lastLanding; return { wrecked: f.wrecked ? this.cause : null, damage: r(f.damage), fuel: r(this.fuel), ice: r(f.ice), landing: d && { ...d, verticalSpeed: r(d.verticalSpeed), centre: r(d.centre), distance: r(d.distance), speed: r(d.speed), roll: Math.round(d.roll) } }; }
+  /** What the page of whoever flies it says of that, as far as it can be so: how it came down in this engine's own words, or in none. @internal */
+  credible(k: any): ReturnType<Aircraft['facts']> {
+    const was = this.facts(), d = k?.landing, n = (key: string, most: number): number => within(d[key], -most, most, 0), why = k?.wrecked; return { damage: within(k?.damage, 0, 1, was.damage), fuel: within(k?.fuel, 0, 1, was.fuel), ice: within(k?.ice, 0, 1, was.ice), wrecked: typeof why !== 'string' ? null : ENDS.test(why) ? why : 'it came apart',
+      landing: d && typeof d === 'object' ? { verticalSpeed: n('verticalSpeed', 60), centre: n('centre', 9999), distance: n('distance', 99999), speed: n('speed', 999), roll: n('roll', 99999), onStrip: d.onStrip === true } : null };
+  }
   learn(k: ReturnType<Aircraft['facts']>): void { const f = this.flight; f.damage = k.damage; f.ice = k.ice; f.fuel = [k.fuel * this.tank, k.fuel * this.tank]; this.lastLanding = k.landing as Landing | null; if (k.wrecked && !f.wrecked) { f.wreck(k.wrecked); this.crashed = true; this.driving = null; } }
   /** What the rules say of one that somebody else flies: the help he gets, how fast fuel goes and ice comes, freight; that it was filled up, mended, or something in it broken. */
   terms(): (number | string | null)[] { return [this.assist, this.thirst, this.icing, this.load, this.filled, this.mended, this.broke]; }
@@ -656,7 +666,7 @@ function registration(where: [number, number], r: Random): string { const L = ()
 
 /** Builds an aircraft for g.vehicles.add. */
 export function makeAircraft(g: Game, id: string, o: AircraftOptions): Aircraft {
-  const strip = landable(o?.at), v = options('vehicles.add', (strip ? { ...o, at: [0, 0] } : o) as object, { at: 'point', from: 'any?', facing: ['number|point', 0], color: 'color?', plate: 'string?', tune: 'object?', driver: ['any', null], speed: ['number', 0], parked: ['boolean', false], dirt: 'number?', assist: ['gentle|expert', 'gentle'], levels: 'boolean?', units: 'mph|knots|kmh?', pilot: 'any?', load: 'number?', fuel: 'number?', gear: 'wheels|skis?', dials: 'positive?', thirst: 'number?', icing: 'number?', note: 'array?', extra: 'any?' }) as AircraftOptions;
+  const strip = landable(o?.at), v = options('vehicles.add', (strip ? { ...o, at: [0, 0] } : o) as object, { at: 'point', from: 'any?', facing: ['number|point', 0], color: 'color?', plate: 'string?', tune: 'object?', driver: ['any', null], speed: ['number', 0], parked: ['boolean', false], dirt: 'number?', assist: ['gentle|expert', 'gentle'], levels: 'boolean?', lands: 'boolean?', units: 'mph|knots|kmh?', pilot: 'any?', load: 'number?', fuel: 'number?', gear: 'wheels|skis?', dials: 'positive?', thirst: 'number?', icing: 'number?', note: 'array?', extra: 'any?' }) as AircraftOptions;
   if (strip) { v.at = strip; v.facing = o.facing; if (v.speed) fail('vehicles.add', `it is to start on a strip with ${v.speed} m/s`, 'leave `speed` out, or give a height: at: [x, 300, z], speed: 50.'); } else if (v.from !== undefined) fail('vehicles.add', '`from` says at which end of a strip it starts, but `at` is a place', "pass the strip itself: at: strip, from: 'end'.");
   if (!AIRFRAMES[id] && !ROTORCRAFT[id]) fail('vehicles.add', `"${id}" cannot fly`, `aircraft: ${[...Object.keys(AIRFRAMES), ...Object.keys(ROTORCRAFT)].join(', ')}.`);
   if (v.gear === 'skis' && (!AIRFRAMES[id] || AIRFRAMES[id].folds)) fail('vehicles.add', `the ${id.replace(/_/g, ' ')} takes no skis`, 'skis fit bush_plane, trainer and crop_duster.');

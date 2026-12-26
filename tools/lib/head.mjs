@@ -12,22 +12,22 @@ const SPLIT = /\s*[—–]\s*|\s+[·•|]\s+|\s*:\s+|\s+[-‒]\s+|\s+\/\s+/;
 
 /** Everything `packHtml` puts into the head. `by`: --model, --effort and --harness of the command line, which come before what the game says. */
 export function headOf(offer, by = {}) {
-  const o = { ...offer, ...Object.fromEntries(Object.entries(by).filter(([, v]) => v)) }, tag = (name, content) => (content === '' || content === null || content === undefined ? '' : `<meta name="${name}" content="${esc(content)}">\n`), odd = SPLIT.test(o.name) || SPLIT.test(o.tagline);
+  const o = { ...offer, ...Object.fromEntries(Object.entries(by).filter(([, v]) => v)) }, tag = (name, content) => (content === '' || content === null || content === undefined ? '' : `<meta name="${name}" content="${esc(content)}">\n`), odd = SPLIT.test(o.name) || SPLIT.test(o.tagline), rounds = o.ways.length > 0; // a scene that is only watched has none: no session client in it, and nobody to ask for one
   const tags = [
     tag('description', o.about), tag('theme-color', o.color), `<link rel="icon" href="data:image/png;base64,${emblem(o.style, o.color).toString('base64')}">\n`,
-    tag('hub:catalogue', 1), tag('hub:type', 'Game'), tag('hub:genre', o.genre), tag('hub:tags', o.tags.join(', ')), tag('hub:controls', o.controls), tag('hub:model', o.model), tag('hub:effort', o.effort), tag('hub:harness', o.harness), tag('hub:session', 1), tag('hub:source', o.source), tag('hub:series', o.series),
+    tag('hub:catalogue', 1), tag('hub:type', 'Game'), tag('hub:genre', o.genre), tag('hub:tags', o.tags.join(', ')), tag('hub:controls', o.controls), tag('hub:model', o.model), tag('hub:effort', o.effort), tag('hub:harness', o.harness), tag('hub:session', rounds ? 1 : 0), tag('hub:source', o.source), tag('hub:series', o.series),
     tag('hub:players', o.players), tag('hub:multiplayer', o.ways.join(', ')), tag('hub:webgpu', 'required'), tag('hub:play-start', 1), tag('hub:dualsense', o.extras.join(', ')), odd ? tag('hub:name', o.name) + (tag('hub:tagline', o.tagline) || '<meta name="hub:tagline" content="">\n') : '', // without a line of its own it says so, or 52in1 takes the second half of the name for one
     tag('hub:session-players', o.seats.join('-')), tag('hub:session-mode', o.main), tag('hub:session-goal', o.goal), tag('hub:session-howto', o.howto), tag('hub:session-minutes', o.minutes),
     ...o.challenges.map((c) => tag(`hub:${c.kind}`, c.kind === 'moment' ? `${c.id} ${c.verb} ${c.seconds} ${c.goal}` : `${c.id} ${c.verb} ${c.goal}`)), `${HEAD}\n`,
   ].join('');
   // A game that takes long to unpack would miss the hub's roll call, and whoever films it does not wait to be asked twice.
   const script = `<script>
-window.gcRound = AIHub.active ? AIHub.connect({ mode: ${json(o.modes)}, seats: ${json(o.seats)} }) : null;
+window.gcRound = ${rounds ? `AIHub.active ? AIHub.connect({ mode: ${json(o.modes)}, seats: ${json(o.seats)} }) : null` : 'null'};
 window.attract = { clips: ${json(o.clips)}, asked: [], play: (name) => new Promise((done, failed) => attract.asked.push({ name, done, failed })) };
 </script>
 `;
   return {
-    title: o.tagline ? `${o.name} — ${o.tagline}` : o.name, tags, script, client: fs.readFileSync(CLIENT, 'utf8'),
+    title: o.tagline ? `${o.name} — ${o.tagline}` : o.name, tags, script, client: rounds ? fs.readFileSync(CLIENT, 'utf8') : '',
     notice: `<!-- Made with gecam (${HOME}), Apache License 2.0. Its text and the notices of everything else in here are in this file as licences.txt: gcPack.text('licences.txt'). The game itself belongs to its author. -->\n`,
   };
 }

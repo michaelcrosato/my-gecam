@@ -49,7 +49,7 @@ export const wrap = (a: number) => ((((a + Math.PI) % (2 * Math.PI)) + 2 * Math.
 const groupOf = (t: Target): Group | null => (typeof (t as unknown as Group).fit === 'function' ? (t as unknown as Group) : null);
 export const placeOf = (t: Target, out: Vector3): Vector3 => ((t as Object3D).isObject3D ? (t as Object3D).getWorldPosition(out) : out.copy(t.position));
 
-/** Whether a lens at `from` sees a place: by what is drawn and stands still, and by cars and doors where they are now; or, on phones, by what is solid. Never by the last picture: rules rest on where a camera stands. */
+/** Whether a lens at `from` sees a place: by what is drawn and stands still, and by cars and doors where they are now. Never by the last picture or by how good the machine is: rules rest on where a camera stands. Stand-ins of tests know what is solid. */
 export const inView = (g: Game, from: Vector3, to: Vector3, short: number, ignore?: Target): boolean => { const own = ignore ? [ignore, (ignore as any).object ?? ignore, (ignore as any).riding] : undefined; return (g.engine.clear?.(from, to, short) ?? g.world.sees(from, to, own)) && !(g.world as any).passing?.(from, to, own); };
 
 /** The player carries it: hand, shoulder, chest or head. */
@@ -172,6 +172,10 @@ export class Mounted implements Holder {
   hit(s: number): void { this.motion.quaternion.multiply(q.setFromAxisAngle(UP, s * 0.02)); (this.motion as any).s?.forEach((x: Spring) => x.kick(s * 0.9)); }
 }
 
+/** Share of the picture that stays free over somebody's head. */
+const AIR = 0.09;
+/** The body of whoever is filmed, if it is somebody. */
+const bodyOf = (t: Target): Person | null => { const p = t as unknown as { joint?: unknown; person?: { joint?: unknown } | null }; return typeof p.joint === 'function' ? (t as Person) : typeof p.person?.joint === 'function' ? (p.person as unknown as Person) : null; };
 /** On a stand, in a corner, or anywhere fixed; follows with a heavy fluid head. */
 export class Stand implements Holder {
   readonly motion: BodyMotion;
@@ -185,8 +189,10 @@ export class Stand implements Holder {
   subject: Vector3 | null = null;
   face: Vector3 | null = null;
   private was: [number, number] | null = null;
-  constructor(at: Vector3, look: Target | Vector3, o: { human: boolean; sweep?: number; aim?: [number, number] }, seed: number) {
-    this.at = at; this.look = look; this.sweep = (o.sweep ?? 0) * RAD;
+  /** Half of what the lens takes in from top to bottom, one metre away: for whoever frames people by it. */
+  private readonly sees: (() => number) | null;
+  constructor(at: Vector3, look: Target | Vector3, o: { human: boolean; sweep?: number; aim?: [number, number]; sees?: () => number }, seed: number) {
+    this.at = at; this.look = look; this.sweep = (o.sweep ?? 0) * RAD; this.sees = o.sees ?? null;
     this.motion = new BodyMotion({ ...HOLDS.tripod, height: 0, ...(o.human ? (o.aim ? { aim: o.aim } : {}) : { aim: [2.4, 1] as [number, number], reframe: [0, 9] as [number, number], still: QUIET, walking: QUIET }) }, seed);
     this.c = { position: at, speed: 0, heading: 0, pitch: 0, crouch: 0, onGround: true, stress: 0 };
   }
@@ -199,7 +205,7 @@ export class Stand implements Holder {
   step(dt: number, eye: Eye): void {
     this.t += dt;
     if (this.notice && this.t > this.notice.until) this.notice = null; const look = this.notice && this.t > this.notice.from ? this.notice.what : this.look;
-    const p = look instanceof Vector3 ? v.copy(look) : placeOf(look, v).add(w.set(0, this.middle(look), 0)); (this.subject ??= new Vector3()).copy(p); this.face = typeof (look as Person).joint === 'function' ? (look as Person).joint('head').getWorldPosition(new Vector3()) : null;
+    const man = look instanceof Vector3 ? null : bodyOf(look), p = look instanceof Vector3 ? v.copy(look) : man && this.sees ? this.framed(man, v) : placeOf(look, v).add(w.set(0, this.middle(look), 0)); (this.subject ??= new Vector3()).copy(p); this.face = man?.joint('head').getWorldPosition(new Vector3()) ?? null;
     const h = headingTo(this.at, p), e = pitchTo(this.at, p), [w0, z0] = this.motion.spec.aim, lag = (2 * z0) / w0, k = 1 - Math.exp(-dt * 10);
     if (this.was) { let d = h - this.was[0]; d -= Math.round(d / (2 * Math.PI)) * 2 * Math.PI; const u = d / dt, up = (e - this.was[1]) / dt; if (Math.abs(u) > 7) this.rate = [0, 0]; else { this.rate[0] += (u - this.rate[0]) * k; this.rate[1] += (up - this.rate[1]) * k; } }
     this.was = [h, e];
@@ -209,6 +215,14 @@ export class Stand implements Holder {
     eye.position.copy(this.at).add(w.copy(this.motion.position).sub(this.at)); eye.quaternion.copy(this.motion.quaternion);
   }
   hit(s: number): void { this.motion.hit(s * 1.2); }
+  /**
+   * Where he points the lens to have somebody in the picture as one is used to seeing him: the top of the head keeps a little air above it, so close up it is the face, then head and shoulders,
+   * then down to the belt; and once there is room for all of him, he stands in the middle.
+   */
+  private framed(man: Person, out: Vector3): Vector3 {
+    const head = man.joint('head').getWorldPosition(w), top = head.y + 0.2, foot = man.position.y, high = 2 * this.sees!() * Math.hypot(head.x - this.at.x, head.y - this.at.y, head.z - this.at.z), near = Math.max(0, Math.min(1, 1.6 - high));
+    return out.set(man.position.x + (head.x - man.position.x) * near, Math.min(head.y + 0.08, Math.max(top - high * (0.5 - AIR), foot + (top - foot) * 0.55)), man.position.z + (head.z - man.position.z) * near);
+  }
   private tall = new WeakMap<object, number>();
   /** How far above its foot a thing has its middle; people are looked at in the chest, wherever that is now. */
   private middle(t: Target): number {
@@ -553,9 +567,11 @@ export class Trackside implements Holder {
   /** Where a crew could stand for one stretch: on the walkway behind the kerb, or further out and higher. */
   private places(d: number): Vector3[] {
     const { route, edge, g } = this, inside = route.at(d).curve > 0 ? 1 : -1, out: Vector3[] = [];
-    for (const side of [-inside, inside]) for (const off of [1.1, 7, 13, 22]) for (const up of off < 2 ? [1.5, 2.6] : [1.7, 4, 7, 11]) {
-      const p = route.at(d, side * (edge + off)).point.clone(), h = g.world.ground(p.x, p.z); p.y = Math.max(p.y, h.y) + up;
-      (p as any).worth = -up * 0.22 - off * 0.05 - (off < 2 ? 4 : 0) - (off > 2 && up < 3 && h.surface === 'asphalt' ? 5 : 0) + (side === -inside ? 0.6 : 0) + this.rng.next() * 1.4; out.push(p);
+    for (const side of [-inside, inside]) for (const off of [1.1, 7, 13, 22]) for (const on of off < 2 ? [0, 9, -9] : [0]) for (const up of off < 2 ? [1.5, 2.6] : [1.7, 4, 7, 11]) {
+      const q = route.at(route.closed ? d + on : Math.min(route.length, Math.max(0, d + on)), side * (edge + off)), p = q.point.clone(), h = g.world.ground(p.x, p.z); p.y = Math.max(p.y, h.y) + up;
+      // Right behind a lit sign, a post or a pillar beside the road he would film mostly that.
+      const a = q.heading * RAD, veiled = off < 2 && [-6, 6].some((k) => !inView(g, p, w.set(p.x + Math.sin(a) * k, p.y, p.z - Math.cos(a) * k), 0.2));
+      (p as any).worth = -up * 0.22 - off * 0.05 - (off < 2 ? 4 : 0) - (veiled ? 6 : 0) - (off > 2 && up < 3 && h.surface === 'asphalt' ? 5 : 0) + (side === -inside ? 0.6 : 0) + this.rng.next() * 1.4; out.push(p);
     }
     return out;
   }

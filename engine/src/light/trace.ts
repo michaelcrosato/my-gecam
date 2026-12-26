@@ -36,6 +36,7 @@ fn ${any ? 'traceAny' : 'traceClosest'}(ro: vec3f, rd: vec3f, tmin: f32, tmax: f
           var keep = ${any ? '(fl & TRI_NOSHADOW) == 0u' : 'true'};
           // Leaves and lace: each triangle lets through its share of rays, at random. Many rays make the right shade.
           if (keep && (fl & TRI_ALPHA) != 0u) { keep = (pcg((ti + inst * 7919u) ^ seed) >> 24u) < ((fl >> 16u) & 255u); }
+          ${any ? '// A ray that left somebody made of blobs looks twice at what is close: only what it meets from outside counts there, for it may have begun inside, and nothing that is shy.\n          if (t < shy) { keep = keep && det > 0.0 && (fl & TRI_SHY) == 0u; }' : ''}
           if (keep) { ${any ? 'return true;' : 'best = t; hTri = ti; hInst = inst; hUv = vec2f(u, v);'} }
         }
       }
@@ -54,7 +55,9 @@ struct Hit { t: f32, tri: u32, inst: u32, uv: vec2f }
 @group(0) @binding(0) var<storage, read> bvhNodes: array<vec4u>;
 @group(0) @binding(1) var<storage, read> bvhTris: array<vec4f>;
 @group(0) @binding(2) var<storage, read> bvhInst: array<vec4f>;
-const TRI_ALPHA = 0x80000000u; const TRI_NOSHADOW = 0x40000000u; const INST_STRIDE = 8u;
+const TRI_ALPHA = 0x80000000u; const TRI_NOSHADOW = 0x40000000u; const TRI_SHY = 0x20000000u; const INST_STRIDE = 8u;
+/// So far from its beginning a ray towards a light looks twice at what it meets, metres: leaveTo says so.
+var<private> shy: f32 = 0.0;
 fn rayInv(d: vec3f) -> vec3f { return 1.0 / select(d, select(vec3f(-1e-18), vec3f(1e-18), d >= vec3f(0.0)), abs(d) < vec3f(1e-18)); }
 fn toObjP(i: u32, p: vec3f) -> vec3f { let q = vec4f(p, 1.0); let k = i * INST_STRIDE; return vec3f(dot(bvhInst[k], q), dot(bvhInst[k + 1u], q), dot(bvhInst[k + 2u], q)); }
 fn toObjD(i: u32, d: vec3f) -> vec3f { let k = i * INST_STRIDE; return vec3f(dot(bvhInst[k].xyz, d), dot(bvhInst[k + 1u].xyz, d), dot(bvhInst[k + 2u].xyz, d)); }
@@ -77,10 +80,13 @@ fn matRow(inst: u32, slot: u32) -> u32 {
   if (slot < 2u) { return (bitcast<u32>(bvhInst[k + 3u].z) >> (slot * 16u)) & 0xffffu; }
   let w = bitcast<vec4u>(bvhInst[k + 7u]); return (w[(slot - 2u) >> 1u] >> ((slot & 1u) * 16u)) & 0xffffu;
 }
-/// Light of one window in a wall of them: a third are lit, few of them brightly, by tubes, bulbs and through blinds. "wall" tells one wall from the next.
-fn pane(uv: vec2f, wall: f32, glow: f32) -> vec3f {
-  let f = fract(uv); let r = pcg3(vec3u(bitcast<vec2u>(vec2i(floor(uv))), bitcast<u32>(i32(floor(wall))))); if ((r.x >> 24u) >= 84u || f.x < 0.15 || f.x > 0.85 || f.y < 0.25 || f.y > 0.85) { return vec3f(0.0); }
-  return select(select(vec3f(1.0, 0.95, 0.87), vec3f(0.84, 1.0, 0.95), (r.z & 255u) < 159u), vec3f(1.0, 0.72, 0.42), (r.z & 255u) < 69u) * glow * (0.9 + 16.0 * pow(f32(r.y >> 8u) * 5.96e-8, 2.4));
+/// Light of one window in a wall of them, t metres away: a third are lit in the evening, glow.y / glow.x of those now, few of them brightly, by tubes, bulbs and through blinds. "wall" tells one wall from the next.
+fn pane(uv: vec2f, wall: f32, glow: vec2f, t: f32) -> vec3f {
+  let k = exp2(floor(log2(max(t / 420.0, 1.0)))); let f = fract(uv); let r = pcg3(vec3u(bitcast<vec2u>(vec2i(floor(uv / k))), bitcast<u32>(i32(floor(wall))))); let share = 0.33 * glow.y / max(glow.x, 1e-6);
+  let level = pow(f32(r.y >> 8u) * 5.96e-8, 2.4);
+  if (k > 1.0) { return vec3f(0.95, 0.91, 0.78) * glow.x * share * 2.35 * mix(1.0, 3.4 * level, min(1.0, 2.0 / k)); } // from there on a pixel of a mirror has several windows in it: one of them alone, lit or not, would be a channel without a station
+  if (f32(r.x >> 8u) * 5.96e-8 >= share || f.x < 0.15 || f.x > 0.85 || f.y < 0.25 || f.y > 0.85) { return vec3f(0.0); }
+  return select(select(vec3f(1.0, 0.95, 0.87), vec3f(0.84, 1.0, 0.95), (r.z & 255u) < 159u), vec3f(1.0, 0.72, 0.42), (r.z & 255u) < 69u) * glow.x * (0.9 + 16.0 * level);
 }
 fn surfaceAt(h: Hit, ro: vec3f, rd: vec3f) -> Surface {
   var s: Surface; let a = h.tri * 6u; let w = 1.0 - h.uv.x - h.uv.y;
@@ -92,7 +98,7 @@ fn surfaceAt(h: Hit, ro: vec3f, rd: vec3f) -> Surface {
   let m = mats[s.mat]; s.albedo = m.color; s.rough = m.rough; s.metal = m.metal; s.emit = m.glow;
   if (m.layer >= 0) { let c = textureSampleLevel(hitTex, hitSamp, uv, m.layer, 0.0).rgb; s.albedo *= c * c; }
   if (m.glowLayer >= 0) { let c = textureSampleLevel(hitTex, hitSamp, uv, m.glowLayer, 0.0).rgb; s.emit *= c * c; }
-  if ((m.flags & M_PANES) != 0u) { s.emit = pane(uv, dot(ng, bvhTris[h.tri * 3u].xyz) * 2.0, m.glow.r); }
+  if ((m.flags & M_PANES) != 0u) { s.emit = pane(uv, dot(ng, bvhTris[h.tri * 3u].xyz) * 2.0, m.glow.rg, h.t); }
   let t = bitcast<u32>(bvhInst[h.inst * INST_STRIDE + 3u].w); if (t != 0u) { let c = unpack4x8unorm(t).rgb; s.albedo *= c * c; }
   return s;
 }
@@ -104,8 +110,9 @@ fn leave(s: Surface) -> vec3f {
 /// The same towards a lamp: thin things may be lit from behind, and skin softens its own shadow line.
 fn leaveTo(s: Surface, l: vec3f) -> vec3f {
   let f = mats[s.mat].flags; var q = s;
-  // Bumps of the plain body for rays must not throw spots on people made of blobs, and light past their shadow line starts outside it.
-  if ((f & M_FUZZY) != 0u) { if (dot(s.ng, l) < -0.3) { q.ng = -s.ng; } return leave(q) + l * 0.05; }
+  // The plain body that rays meet only comes near what one sees of people made of blobs, so a ray may begin inside a piece of it. Skin that faces the light is hardly ever covered: there that piece is an
+  // error, and left out for up to 12 cm. Skin the light passes along may well be, like a belly under folded arms: there it counts after 2 cm. What is met from outside always counts: a peak, a chin, an arm.
+  shy = 0.0; if ((f & M_FUZZY) != 0u) { shy = 0.02 + 0.1 * smoothstep(0.4, 0.9, dot(s.ng, l)); if (dot(s.ng, l) < -0.3) { q.ng = -s.ng; } return leave(q) - q.ng * 0.018; }
   if (dot(s.ng, l) < 0.0) { q.ng = -s.ng; }
   return leave(q) + select(vec3f(0.0), l * 0.02, (f & M_SKIN) != 0u);
 }

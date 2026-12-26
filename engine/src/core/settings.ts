@@ -32,12 +32,13 @@ const calm = (): Partial<Prefs> => { try { return globalThis.matchMedia?.('(pref
 
 export class Settings {
   readonly value: Prefs;
-  /** What a player starts with on this machine, and what "Back to normal" goes back to. */
-  readonly start: Readonly<Prefs> = { ...DEFAULTS, ...calm() };
+  /** What a player starts with on this machine and in this game, and what "Back to normal" goes back to. */
+  readonly start: Readonly<Prefs>;
   private kept: Kept;
   private told = new Set<(p: Prefs) => void>();
-  constructor(kept: Kept) {
-    this.kept = kept; const { v, value } = kept.read();
+  /** `own`: what the game itself begins with, such as no captions. What the player has chosen comes before it. */
+  constructor(kept: Kept, own: Partial<Prefs> = {}) {
+    this.kept = kept; this.start = { ...DEFAULTS, ...calm(), ...own }; const { v, value } = kept.read();
     if (value['subtitles'] === false) value['captions'] ??= 'off'; // so it was called at first, and it was a switch
     if (v < VERSION) for (const [k, was] of Object.entries(DEFAULTS)) if (value[k] === was) delete value[k]; // then everything was written down, also what nobody had ever touched
     this.value = fitting(value, this.start, RULES); if (v < VERSION) this.keep();
