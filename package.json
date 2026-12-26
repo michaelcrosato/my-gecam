@@ -18,7 +18,7 @@
     "test": "node tools/gecam.mjs test",
     "check": "tsc -p ."
   },
-  "license": "UNLICENSED",
+  "license": "MPL-2.0",
   "dependencies": {
     "esbuild": "^0.28.2",
     "three": "^0.188.0"

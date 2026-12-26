@@ -31,5 +31,8 @@ Agents who make games read [GUIDE.md](GUIDE.md), one page. How the engine is bui
 
 Games need a browser with WebGPU: Chrome on a computer with a graphics card, or on a recent phone.
 
-Library items keep their own licences (CC0, CC-BY, MIT, public domain; see `library/index/*.json`); every game's credits screen
-names those who must be named.
+## Licence
+
+The engine is under the [Mozilla Public License 2.0](LICENSE): use it for anything, sell what you make with it, and share your changes to the engine's own
+files. Your game stays yours, open or closed. Library items keep their own licences; every game's credits screen names those who must be named. What applies
+to which folder: [LICENSES.md](LICENSES.md).
