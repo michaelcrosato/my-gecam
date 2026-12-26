@@ -35,17 +35,21 @@ export function among(g: any, s: any): void {
 export function* upstairsItComes(g: any, s: any, door: any): any {
   const h = s.house.spots, stairs: [any, string, number][] = [[h.entry, 'creak_floor', 0.5], [h.hallway_corner, 'creak_floor', 0.6], [h.hallway, 'step_wood_hollow', 0.55], [h.hallway, 'step_wood_hollow', 0.55], [h.hallway, 'step_wood_hollow', 0.5], [h.landing_corner, 'step_wood_hollow', 0.5], [h.landing_corner, 'step_wood_hollow', 0.45]];
   yield 0.6; for (const [i, [p, id, t]] of stairs.entries()) { if (!door.isOpen) break; g.sound.play(id, { at: p, gain: 1.2 + i * 0.12 }); g.input.rumble({ strong: 0.2 + i * 0.06, weak: 0, seconds: 0.1 }); s.room.light(1 - i * 0.05, 0.3 + i * 0.08); yield t; }
-  if (!door.isOpen) { yield 0.35; for (let i = 0; i < 3; i++) { g.sound.play('knock_pound', { at: door.position, gain: 1.5 }); g.cam.shake(0.3); yield 0.3; } return; }
+  const pounds = function* (): any { yield 0.35; for (let i = 0; i < 3 && !door.isOpen; i++) { g.sound.play('knock_pound', { at: door.position, gain: 1.5 }); g.cam.shake(0.3); yield 0.3; if (!door.isOpen) s.held++; } };        // it has held when it is still shut after the blow
+  if (!door.isOpen) { yield* pounds(); return; }
   const it = (s.it = creature(g, [h.landing_corner.x, h.landing_corner.y, h.landing_corner.z], [door.position.x, door.position.z])); g.sound.play('creature_growl', { at: it, gain: 1.3 }); it.lookAt(g.player); it.goTo(door.position, { speed: 2.4, near: 0.5 }); yield 1;
-  if (!door.isOpen) { for (let i = 0; i < 3; i++) { g.sound.play('knock_pound', { at: door.position, gain: 1.5 }); g.cam.shake(0.3); yield 0.3; } return; }
+  if (!door.isOpen) { yield* pounds(); return; }
   s.late = true; g.sound.play('creature_scream', { at: it }); g.player.fear = 1; g.cam.glitch(1, 0.6); it.goTo(g.player, { speed: 4.5, near: 0.8 });
 }
 
-/** It has stood in the closet all the time. */
+/** It has stood in the closet all the time. The door swings open, it growls, and after three seconds it stoops, steps out and comes at a walk: whoever stands still or cannot make up his mind has it upon him.
+ * The lantern goes down when it moves, and the lamp fails when it is within reach: nobody is to see what its face is like. */
 export function* outOfTheCloset(g: any, s: any): any {
   const c = s.house.closets.find((q: any) => q.room === 'child'), it = (s.it = creature(g, [c.at.x, c.at.y, c.at.z], c.facing)); it.lookAt(g.player);
   yield 0.5; c.door.open(0.9); g.sound.play('door_open_creak', { at: c.at, gain: 1.5 })?.stop?.(1.4); g.player.fear = 1; yield 1.1; g.sound.play('creature_growl', { at: it, gain: 1.3 }); g.input.rumble({ strong: 0.8, weak: 0.5, seconds: 0.4 });
-  s.hunt = it.stalk(g.player, { patience: 0, rest: 0, speed: 3.1, near: 6, light: 1 }); s.hunt.on('caught', () => { s.over = true; }); s.hunt.charge();
+  yield 1.3; g.log('it steps out'); it.crouch = true; it.goTo(g.player, { speed: 1.9, near: 0.7 }); s.room.light(0.2, 0.7); let steps = 0;
+  yield () => { if ((steps += it.speed / 60) > 0.8) { steps = 0; g.sound.play('step_wood_hollow', { at: it, gain: 1.3 }); } if (flat(it.position, g.player.position) < 1.9 && !s.black) { s.room.light(0); s.black = g.time + 1.6; } return s.over || (flat(it.position, g.player.position) < 1.15 && Math.abs(it.position.y - g.player.position.y) < 1.2); };
+  if (!s.over) { g.log('it has him'); g.sound.play('creature_scream', { at: it }); g.cam.glitch(1, 0.5); s.over = true; }
 }
 /** Metres of the way that is left to walk from where he is, looked up four times a second. */
 export function left(g: any, s: any, to: THREE.Vector3): number { if (g.time >= (s.look ?? 0)) { s.look = g.time + 0.25; let d = 0, from = g.player.position as THREE.Vector3; for (const q of g.world.path(from, to) as THREE.Vector3[]) { d += from.distanceTo(q); from = q; } s.way = d + flat(from, to); s.whole ??= s.way; } return s.way; }

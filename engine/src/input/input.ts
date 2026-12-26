@@ -325,6 +325,8 @@ export class Input<A extends Record<string, ActionDefs>> {
     if (!(s.pressed || s.pressAge <= within)) return false;
     s.pressAge = Infinity; s.pressed = false; return true;
   }
+  /** @internal The game's button that went down just now, if one did: what comes up with it can go away with it. */
+  get latest(): string | null { let best: string | null = null, age = 0.3; for (const [id, a] of this.table) { if (a.type !== 'button' || !this.live(a)) continue; const s = this.state.get(id)!; if (s.down && s.downFor < age) { age = s.downFor; best = id; } } return best; }
   /**
    * How far L2 / R2 must travel for a button action, 0.05..0.95; null goes back to its definition. With a DualSense weapon
    * effect pass effect.breakPoint, so the shot falls exactly when the trigger gives way.
@@ -833,11 +835,13 @@ export class Input<A extends Record<string, ActionDefs>> {
     const codeOf = (e: KeyboardEvent): string => (/^[a-z]$/.test(e.code) ? `Key${e.code.toUpperCase()}` : e.code);
     const typing = (e: Event): boolean => { const t = e.target as HTMLElement | null; return !!t?.closest?.('input:not([type=range]):not([type=checkbox]), textarea, [contenteditable=true]'); };
     const bound = (c: string): boolean => [...this.table.values()].some((a) => this.live(a) && controlsOf(a).keys.includes(c));
+    // A key of the game stays with the game while a sheet or a menu is up as well. Tab always does: the browser takes it to go on to the next thing on the page, and in the frame of 52in1 the keyboard goes with it.
+    const ours = (c: string): boolean => c === 'Tab' || [...this.table.values()].some((a) => controlsOf(a).keys.includes(c));
     w.addEventListener('keydown', (ev) => {
       const e = ev as KeyboardEvent;
       if (typing(e)) return;
       if (/^(Meta|OS)|^F1[12]$/.test(e.code) || (e.ctrlKey && e.shiftKey && /^Key[IJC]$/.test(e.code))) return; // browser and DevTools keys
-      const code = codeOf(e); if (this.listening || bound(code)) e.preventDefault();
+      const code = codeOf(e); if (this.listening || ours(code)) e.preventDefault();
       if (e.repeat) return; if (code !== 'Escape') this.mouse?.key(); this.keyDown(code);
     }, { signal });
     w.addEventListener('keyup', (ev) => this.keyUp(codeOf(ev as KeyboardEvent)), { signal });

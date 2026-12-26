@@ -372,13 +372,13 @@ export class Hud {
       if (this.root.hidden) return; // the pause menu lies over it
       const x = input.vector('uiMove').x, now = Math.abs(x) > 0.5 ? Math.sign(x) : 0, flip = now === was ? 0 : now; was = now;
       if (input.pressed('uiStart')) this.onPause?.(input);
-      else if (input.pressed('uiBack')) o.away();
+      else if (input.pressed('uiBack') || (this.opener && input.consume(this.opener.id))) o.away(); // that press is used up: the game goes on in this very step, and would bring the sheet up again
       else if (input.pressed('uiPrev') || flip < 0) o.turn(-1);
-      else if (input.pressed('uiAccept') || input.pressed('uiNext') || (flip > 0 && this.leaf!.at < this.leaf!.of) || (this.usual && input.pressed('interact'))) o.turn(1);
+      else if (input.pressed('uiAccept') || input.pressed('uiNext') || (flip > 0 && this.leaf!.at < this.leaf!.of) || (this.usual && input.consume('interact'))) o.turn(1);
     });
-    this.dropOffers(); this.root.append(el); input.pushUi();
+    const by = input.latest; this.dropOffers(); this.root.append(el); input.pushUi();
     this.leaf = { el, at: 1, of: 1, end: () => { off.abort(); unhook(); this.useOnPaper(false); el.remove(); input.popUi(); this.dirty = true; } };
-    this.useOnPaper(true);
+    this.useOnPaper(true, by);
   }
   private leaf: { el: HTMLElement; at: number; of: number; end(): void } | null = null;
   /** Which sheet is up: the line over it says what a press does now. */
@@ -390,13 +390,19 @@ export class Hud {
   }
   /** Somebody speaks while a sheet is up: the line shrinks to the button alone and makes room for the words. */
   set brief(on: boolean) { this.stage.dataset['says'] = on ? 'yes' : 'no'; }
-  /** The game's "use" button picked the sheet up, so it works on it as well, though all other actions of the game rest. */
-  private useOnPaper(on: boolean): void {
+  /**
+   * The game's "use" button picked the sheet up, so it works on it as well, though all other actions of the game rest: but for the one that has brought this sheet up, Tab or the touchpad for a map.
+   * That one puts it away again.
+   */
+  private useOnPaper(on: boolean, by: string | null = null): void {
+    if (!on && this.opener) { this.input.need(this.opener.id, null, 'ui.note').modes = this.opener.modes; this.opener = null; }
+    if (on && by && by !== 'interact') { const a = this.input.need(by, null, 'ui.note'); this.opener = { id: a.id, modes: a.modes }; a.modes = ['ui']; }
     if (on === (this.usual !== null) || (on && !this.input.actionNames().includes('interact'))) return;
     const a = this.input.need(on ? 'interact' : this.usual!.id, null, 'ui.note');
     if (on) { this.usual = { id: a.id, modes: a.modes }; a.modes = ['ui']; } else { a.modes = this.usual!.modes; this.usual = null; }
   }
   private usual: { id: string; modes: string[] | null } | null = null;
+  private opener: { id: string; modes: string[] | null } | null = null;
   private dropOffers(): void { this.prompts.root.replaceChildren(); for (const p of [this.prompts, ...[...this.each.values()].map((e) => e.prompts)]) { if (p !== this.prompts) p.root.replaceChildren(); (p as any).shown.clear(); } this.offered.clear(); this.dirty = true; }
   answer(id: string | null): boolean { if (!this.open) return false; this.open.settle(id); return true; }
   get asking(): boolean { return this.open !== null || [...this.parts].some((p) => p.asking); }

@@ -461,6 +461,8 @@ export class Player implements PlayerPart {
   private carries(h: { own?: boolean; by?: PlayerPart | null } | null): boolean { return h?.own === true && (h.by ?? this) === this; }
   /** Heading of 'up' on the stick while somebody else films. */
   view = 0;
+  /** Where his buttons send him, in metres a second, before anything that stands in his way has changed that: an open door asks for it. */
+  readonly goes = { x: 0, z: 0 };
   private late = 0;
   private winded = false;
   /** Heading of what he has just used, until he walks on. */
@@ -530,7 +532,7 @@ export class Player implements PlayerPart {
     this.tired = this.g.cheat.endless ? 0 : clamp(this.tired + (wantsRun ? dt / this.o.stamina : -dt / (this.o.stamina * 0.7)), 0, 1.02);
     const top = this.crouching ? this.o.speed * 0.5 : wantsRun ? this.o.run * (1 - 0.35 * Math.max(0, this.tired - 0.6) / 0.4) : this.o.speed * (this.aiming ? 0.65 : 1) * (m.y < -0.2 ? 0.8 : 1) * (1 - 0.4 * Math.abs(this.leant));
     const slow = { mud: 0.75, snow: 0.8, sand: 0.85, water: 0.6 }[this.surface as string] ?? 1, h = this.heading * RAD, s = Math.sin(h), c = Math.cos(h);
-    let wx = (m.x * c + m.y * s) * top * slow, wz = (m.x * s - m.y * c) * top * slow; if (this.shares) [wx, wz] = (this.g as any).leash.hold(this, wx, wz); const grip = this.grounded ? (this.surface === 'ice' ? 1.2 : 11) : 1.2, k = 1 - Math.exp(-dt * grip);
+    let wx = (m.x * c + m.y * s) * top * slow, wz = (m.x * s - m.y * c) * top * slow; if (this.shares) [wx, wz] = (this.g as any).leash.hold(this, wx, wz); this.goes.x = wx; this.goes.z = wz; const grip = this.grounded ? (this.surface === 'ice' ? 1.2 : 11) : 1.2, k = 1 - Math.exp(-dt * grip);
     this.velocity.x += (wx - this.velocity.x) * k; this.velocity.z += (wz - this.velocity.z) * k;
     this.velocity.y -= 9.81 * dt;
     if (can && this.o.jump && have('jump') && this.grounded && !this.crouching) { i.quiet = !this.leaps; const hop = i.consume('jump', 0.12); i.quiet = false; if (hop) { this.velocity.y = 3.9; this.grounded = false; } }

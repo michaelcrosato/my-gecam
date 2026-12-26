@@ -18,7 +18,7 @@ g.ui.gauge('gap', () => metres, { range: [-180, 180] }); // a bar with two sides
 g.run(function* () {
   const pick = g.ui.ask('Open the door?', { open: 'Open it', leave: 'Leave' }, { seconds: 8 });
   yield pick;                                         // pick.value: 'open', 'leave', or null when the time ran out
-  yield g.ui.note('It sees the LAMP. Turn it off.', { title: 'Sam -', by: 'Nell' }); // found and read: paper in front of the lens; done when put away
+  yield g.ui.note('It sees the LAMP. Turn it off.', { title: 'Sam -', by: 'Nell' }); // found and read: paper in front of the lens; done when put away, also with the button that brought it up
 });
 ```
 
