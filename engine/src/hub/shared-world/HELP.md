@@ -21,8 +21,9 @@ export default game({ controls: 'walk', together: 'split-screen co-op 2-3', ... 
 ```
 - **In the state travel** numbers, words, lists, `Map`, `Set`, plain objects, places, players, people, cars, things and the meshes `build` has made. A class of your own, a function and a variable outside of it do
   not: gauges, drawings, `show` and `when` must not ask for them. Something that has no value yet is `null`.
-- **On the way** you may make people, cars, aircraft, races, models, lamps and things to use. A mesh of your own is only moved, turned, shown, hidden and given into a hand then: it has to be in the world or in the state. A call with a function or a mesh in it, such as a note with a
-  drawing, belongs into `show`: `if (s.reads === g.player.n && !shown) { shown = true; g.ui.note(text, { draw }); }`. Sequences run on one copy only: no `g.run`, no `g.after` in `show`.
+- **On the way** you may make people, cars, aircraft, races, models, lamps and things to use. A mesh of your own is only moved, turned, shown, hidden and given into a hand then: it has to be in the world or in the
+  state. A call with a function or a mesh in it, such as a note with a drawing, belongs into `show`: `if (s.reads === g.player.n && !shown) { shown = true; g.ui.note(text, { draw }); }`. Sequences run on one copy
+  only: no `g.run`, no `g.after` in `show`.
 - **Whoever leaves** is out, and `p.gone`: ask for `!p.out`, not for `g.players[0]`. Against each other the last one wins by himself. If the copy that runs the rules leaves, 52in1 ends the round.
 - **Nobody waits**: a sheet that one of them reads does not stop the world. What two have to do together needs a moment in which both are there, not the same tenth of a second: what one does the other sees a quarter of a
   second later.

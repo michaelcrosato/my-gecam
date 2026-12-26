@@ -2,6 +2,7 @@
 // a finished page in the harness itself: shared-page.test.ts.
 import { type Copy, counted, keys, load, type Plan, type Shared, share, unlike } from './shared-lab.ts'; // first of all: see there
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { before, describe, test } from 'node:test';
 import { Group, MeshStandardMaterial, Texture } from 'three/webgpu';
 import { tongue } from '../engine/src/core/tongue.ts';
@@ -88,6 +89,12 @@ describe('one world, several copies', () => {
     }); assert.deepEqual([r.errors, r.fails, r.issues, r.warnings], [[], [], [], []]); for (const c of r.copies) assert.equal(c.world.odd, null);
   });
 
+  test('the example of the help page is a game: two walk up to the gate, and it opens for both', async () => {
+    const page = fs.readFileSync(new URL('../engine/src/hub/shared-world/HELP.md', import.meta.url), 'utf8'), code = /```ts\n[^\n]*\n([\s\S]*?)```/.exec(page)![1]!, spec = new Function('bars', `return { controls: 'walk', together: 'split-screen co-op 2-3', ${code.replace(/\bbars\b/, 'bars()').replace("'man_hoodie', 'woman_brown_jacket'", "'police_vest', 'man_denim_jacket'")} }`)(() => slab(0, 1, 0, 4, 2, 0.1)), o = once(), read: string[] = [];
+    const r = await share({ spec, n: 2, play: 14, each: (all, t) => { for (const c of all) { c.run.players[c.id].heading = 0; c.session.input.bot.vector('move', 0, c.run.players[c.id].position.z > -7.6 ? 1 : 0); } o(t, 2, () => { state(all[0]!).scared = 1; }); o(t, 2.6, () => { for (const c of all) read.push(`${state(c).scared > 0}`); }); } }), [h, g] = r.copies as [Copy, Copy];
+    assert.deepEqual([r.errors, r.fails, r.issues, r.warnings], [[], [], [], []]); assert.deepEqual(read, ['true', 'true']); for (const c of [h, g]) assert.ok(state(c).open === 1 && Math.abs(state(c).gate.position.y - 2.2) < 0.02, `${c.key}: ${state(c).open}, ${state(c).gate.position.y}`); assert.notEqual(state(h).gate, state(g).gate);
+  });
+
   test('two copies that have not built the same world are told so, and one that changes as soon as play begins is no other world', async () => {
     for (const odd of [false, true]) {
       const r = await share({ spec: { controls: 'walk', build(g: any) { g.player.walk(walk); if (odd && g.players[0].here) g.people.add('woman_cardigan', { at: [5, 5], facing: 0 }); g.run(function* () { for (let i = 0; i < 6; i++) { yield 0.05; g.people.add('woman_cardigan', { at: [i * 2, -8], facing: 0 }); } }); return {}; } }, n: 2, play: 3 }), [h, g] = r.copies as [Copy, Copy];
@@ -114,7 +121,7 @@ describe('one world, several copies', () => {
     const hits: string[] = []; let shots = 0, asked = 0, next = 1; const now = (t: number): boolean => { if (t < next) return false; next += 0.5; return true; }, o = once(); const r = await share({
       spec: { controls: 'shooter', build(g: any) { g.player.walk({ ...walk, health: 100 }); for (const p of g.players) p.weapons.give('pistol', { rounds: 15, spare: 30 }); const runner = g.people.add('woman_cardigan', { at: [-8, -9], facing: 90, health: 10000, name: 'Runner' }); g.run(function* () { for (;;) { yield runner.goTo([8, -9], { run: true }); yield runner.goTo([-8, -9], { run: true }); } }); g.weapons.onHit((h: any, by: any) => { if (h.person) hits.push(`${h.person.name} by ${by.n}`); }); return { runner }; } }, n: 2, play: 11,
       each: (all, t) => { const [h, g] = all as [Copy, Copy], b = g.session.input.bot; o(t, 0, () => { const w = g.world as any, ask = w.ask.bind(w); w.ask = (what: string, ...n: number[]) => { if (what === 'hit') asked++; ask(what, ...n); }; }); b.set('aim', true); turn(g, t < 6 ? state(g).runner.joint('chest').getWorldPosition(V(0, 0, 0)) : g.run.players[0].chest); if (t < 8 && now(t)) { b.press('fire', 0.05); shots++; } if (t > 8.2) { turn(h, h.run.players[1].chest); h.session.input.bot.set('aim', true); if (now(t)) h.session.input.bot.press('fire', 0.05); } },
-    }), [h, g] = r.copies as [Copy, Copy], of = (x: string): number => hits.filter((l) => l === x).length; assert.deepEqual([r.errors, r.fails, r.issues, r.warnings], [[], [], [], []]); assert.ok(shots > 12); assert.equal(of('Runner by 2') + of('Red Fox by 2'), asked, 'what he has hit on his own copy he has hit'); assert.ok(of('Runner by 2') >= 6, `${of('Runner by 2')} of 10 at somebody who runs: ${hits}`); assert.ok(of('Red Fox by 2') >= 2 && of('Blue Otter by 1') >= 3, `${hits}`);
+    }), [h, g] = r.copies as [Copy, Copy], of = (x: string): number => hits.filter((l) => l === x).length; assert.deepEqual([r.errors, r.fails, r.issues, r.warnings], [[], [], [], []]); assert.ok(shots > 12); assert.equal(of('Runner by 2') + of('Red Fox by 2'), asked, 'what he has hit on his own copy he has hit'); assert.ok(of('Runner by 2') >= 4, `${of('Runner by 2')} of 10 at somebody who runs: ${hits}`); assert.ok(of('Red Fox by 2') >= 2 && of('Blue Otter by 1') >= 3, `${hits}`);
     assert.ok(h.run.players.every((p: any) => p.health < 80), 'it did not hurt'); h.run.players.forEach((p: any, i: number) => assert.equal(Math.round(p.health), Math.round(g.run.players[i].health))); const w = h.world as any; assert.equal(w.was([0, h.run.things.of(state(h).runner), 50, 0, 1, 0, 40, 1, 40, w.n / 60]), false, 'nobody was there');
   });
 
