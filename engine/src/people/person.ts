@@ -348,7 +348,7 @@ export class Person implements Contract {
     o.updateMatrixWorld(true);
     const at = (n: string): Matrix4 | null => { const e = o.getObjectByName(n); return e ? new Matrix4().copy(o.matrixWorld).invert().multiply(e.matrixWorld) : null; }, unit = (m: Matrix4 | null): Matrix4 | null => { if (!m) return null; const p = new Vector3().setFromMatrixPosition(m), r = new Matrix4().extractRotation(m); return r.setPosition(p.multiply(o.scale)); };
     let grip = unit(at('grip')); let size: Vector3 | undefined; if (!grip && kind === 'carry' && BOXY.test(o.name) && !this.body.held[hand === 'right' ? 'left' : 'right']) { const b = boxOf(o, hand); if (b) { ({ grip, size } = b); kind = 'box'; } } if (!grip && kind === 'carry') { grip = handle(o); if (!grip) kind = 'flat'; } // no grip of its own: hangs from the fingers by the middle of its top; flat things lie in the hand
-    this.body.hold(hand, { object: o, kind, hand, grip: grip ?? (foot ? new Matrix4().makeTranslation(foot) : new Matrix4()), grip2: unit(at('grip2')), size } satisfies Held);
+    this.body.hold(hand, { object: o, kind, hand, grip: grip ?? (foot ? new Matrix4().makeTranslation(foot) : new Matrix4()), grip2: unit(at('grip2')), size } satisfies Held); if (this.g.time < 0.2) { this.body.quick = 4; this.moved(); }
   }
   /**
    * Hands something over: what he holds, or `item`, which he takes from beside him. The other one stretches a hand as well, and has it from then on: `yield june.handTo(walt)`.

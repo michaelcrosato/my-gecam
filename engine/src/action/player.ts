@@ -275,7 +275,10 @@ export class Player implements PlayerPart {
     this.put(Array.isArray(at) && at.length === 2 ? footing(this.g, this.g.world as World, to, near) : to, facing); // [x, z] is the ground, not the roof of the car that is parked there
     this.warps.add([this.position.x, this.position.y, this.position.z, this.heading]);
   }
+  /** How often he has been put somewhere: what is worn on the body, a lens on the chest, goes along at once. @internal */
+  puts = 0;
   private put(at: Vector3 | [number, number, number], facing?: Facing): void {
+    this.puts++;
     if (Array.isArray(at)) this.position.set(...at); else this.position.copy(at);
     this.velocity.set(0, 0, 0);
     if (facing !== undefined) this.heading = this.g.world.heading(facing, this.position);

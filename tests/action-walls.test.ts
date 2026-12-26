@@ -55,3 +55,11 @@ test('whoever is put somewhere and turned round is seen turned round before the 
   const { g, run } = lab({ lens: 'chest', body: 'police_vest' }), p = g.player, off = (): number => Math.abs(((((180 - (p.person.object.rotation.y * 180) / Math.PI - p.heading) % 360) + 540) % 360) - 180), hand = (): THREE.Vector3 => p.person.joint('leftHand').getWorldPosition(new THREE.Vector3()).sub(p.position);
   for (const wait of [0, 1.5]) for (const heading of [180, 90, 245]) { if (wait) run(wait); p.warp([3, 2], heading); g.people.frame(1 / 60); assert.ok(off() < 0.1, `${off().toFixed(0)} degrees off after ${wait} s`); const h = hand(), right = h.x * Math.cos((heading * Math.PI) / 180) + h.z * Math.sin((heading * Math.PI) / 180); assert.ok(right < -0.05 && h.length() < 1.7, `his left hand is ${right.toFixed(2)} m to the right of him`); }
 });
+
+test('a run begins with gun and torch up and the lens before the chest, whichever way he has been turned, and so it is after he has been put somewhere else', () => {
+  const ahead = (g: any): number => { const chest = g.player.person.joint('chest').getWorldPosition(new THREE.Vector3()), h = (g.player.heading * Math.PI) / 180; return (g.cam.position.x - chest.x) * Math.sin(h) - (g.cam.position.z - chest.z) * Math.cos(h); }, high = (g: any, hand: string): number => g.player.person.joint(hand).getWorldPosition(new THREE.Vector3()).y - g.player.position.y;
+  for (const heading of [0, 147, 180, 270]) {
+    const { g, w, run } = lab({ lens: 'chest', body: 'police_vest', controls: 'shooter' }), p = g.player; g.player.torch.on = true; w.give('pistol'); p.warp([1, 1], heading); run(2 / 60); assert.ok(ahead(g) > 0.1, `turned to ${heading}: the lens is ${ahead(g).toFixed(2)} m before the chest`); for (const hand of ['leftHand', 'rightHand']) assert.ok(high(g, hand) > 0.95, `${hand} ${high(g, hand).toFixed(2)} m up at the start`);
+    run(1); p.warp([3, 2], heading + 170); run(2 / 60); assert.ok(ahead(g) > 0.1, `put somewhere else, looking the other way: ${ahead(g).toFixed(2)} m`);
+  }
+});
