@@ -562,7 +562,7 @@ export default game({
         g.run(function* () {
           const late = g.time + 4; yield () => !me.talking || g.time > late; if (!s.carry.has(who)) return; const stops = g.time + 0.5; yield () => me.speed < 0.4 || g.time > stops;
           const lens = g.cam.position.clone(); if (me.speed < 0.5) { me.face(lens); me.lookAt(lens); s.offers = { who: me, held: g.props.add(id, { at: [0, 0], solid: false }), from: g.time, until: g.time + 9 }; }
-          yield who === mate ? norm.say(NORM[id]!) : line(); if (s.offers?.who === me) s.offers.until = g.time + 0.4; if (!s.busy) me.lookAt(null);
+          if (who.gone) return; yield who === mate ? norm.say(NORM[id]!) : line(); if (s.offers?.who === me) s.offers.until = g.time + 0.4; if (!s.busy) me.lookAt(null);
           if (id === 'garden_gnome' && !mate) { yield 0.5; if (s.act === 2 && norm.position.distanceTo(dale.position) < 16) { norm.say(NORM[id]!); norm.follow(dale, { distance: 4.5 }); } }      // it is his, after all, and he keeps an eye on it
         });
       } });
@@ -913,8 +913,8 @@ export default game({
     const me = g.player, all = HIS.get(s) ?? new Map(), his = all.get(me.n) ?? {}; HIS.set(s, all); all.set(me.n, his); if (me.n === there(g)[0]!.n) poses(g, s);
 
     // ---- his own camera, up in a tree to catch Bigfoot, catches him: in the corner of every picture there is
-    if (g.play.where !== 'same-screen' || me.n === there(g)[0]!.n) {
-      his.inset ??= g.cam.inset({ corner: 'br', size: 0.4 }); if (s.tree && !his.inset.on) his.inset.wall([...s.tree.eye], [...s.tree.at]); his.inset.on = !!s.tree;
+    const one = g.play.where === 'same-screen'; if (!one || me.n === there(g)[0]!.n) {                       // on one screen it belongs to all of them
+      const screen = one ? all.get(0) ?? {} : his; if (one) all.set(0, screen); screen.inset ??= g.cam.inset({ corner: 'br', size: 0.4 }); if (s.tree && !screen.inset.on) screen.inset.wall([...s.tree.eye], [...s.tree.at]); screen.inset.on = !!s.tree;
     }
 
     // ---- live, he can only go sideways. Whoever sits at another device walks there
@@ -929,9 +929,10 @@ export default game({
   autopilot(g, s, pad) {
     if (s.asking && g.time > s.asking.at) { g.ui.answer(s.asking.ids[(g.args.end === 'hush' ? 1 : g.args.end === 'show' ? 0 : g.seed + s.shown) % s.asking.ids.length]!); s.asking = null; }
     if (s.busy || g.args.bot === 'idle') return;
-    if (s.live) return void (g.player.n > 1 || covers(g, s, pad, g.player.person!));       // Norm stands where he stands, and that is something as well
+    const second = g.player.n > 1 && there(g).length > 1;      // whoever is left does what the first one did
+    if (s.live) return void (second || covers(g, s, pad, g.player.person!));       // Norm stands where he stands, and that is something as well
     const p = g.player.position;
-    if (g.player.n > 1) { // Norm: stays with Dale, shows every other thing, carries what lies about, and shouts while Dale has a foot in his hand
+    if (second) { // Norm: stays with Dale, shows every other thing, carries what lies about, and shouts while Dale has a foot in his hand
       const dale = g.players[0]!, sign = s.signs.find((i) => !i.done && i.thing.position.distanceTo(p) < 2.6), item = s.act === 2 && !s.carry.has(g.player) ? s.items.find((i) => !i.used && i.thing.position.distanceTo(p) < 7 && i.thing.position.distanceTo(p) < i.thing.position.distanceTo(dale.position)) : null, hollow = s.carry.has(g.player) ? s.traps.find((t) => !t.id && t.point.distanceTo(p) < 7) : null;
       if (s.act === 1 && s.stamping.size && s.seen && g.time > s.decoyHot) return void pad.press('decoy');
       if (sign && s.act === 1 && s.shown % 2 === 1 && s.seen) { if (pad.walkTo(sign.thing, { near: 1.5 })) pad.press('interact'); return; } const to = item?.thing ?? hollow?.point; if (to) { if (pad.walkTo(to, { near: 1.5 })) pad.press('interact'); return; }
@@ -955,7 +956,7 @@ export default game({
       if (next && pad.walkTo(next.thing, { near: 1.4 }) && s.seen) pad.press('interact');
     } else if (s.act === 2) {
       const chat = ([['norm', s.norm], ['marge', s.marge], ['ellis', s.ellis]] as const).find(([id, who]) => !s.talked[id] && who.position.distanceTo(p) < 9);
-      if (chat && !g.challenge) return use(chat[1], 1.8);
+      if (chat && !g.challenge && g.player.n === 1) return use(chat[1], 1.8);
       if (s.target) use(s.target, 1.5, s.target.distanceTo(p) > 12);
     } else if (s.act === 3 && s.target) pad.walkTo(s.target, { near: s.finale ? 8 : 1.6, run: s.target.distanceTo(p) > 12 });
   },
