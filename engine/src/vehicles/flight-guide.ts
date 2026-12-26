@@ -94,7 +94,7 @@ export class Guide implements Guidance {
     // Far out it is no harm to come in level: the way down begins later.
     if (this.left > 130 * k && (this.hill > 0 || (this.left < 1000 * k ? down < 2.2 && !(out < 300 * k && this.above > 12) : this.above < 25 * k)) && path > -0.3) return 'low';
     // Coming down much steeper than the strip lies she ends short of it, as in the falling air before a shelf: that is said while there is height left to do something about it.
-    this.falls += (path - this.falls) * Math.min(1, dt / 1.5); if (this.left > 260 * k && this.left < 1000 * k && Math.min(path, this.falls) > down + 3.5 && n.cas < S.approach * 1.3) return 'low';
+    this.falls += (path - this.falls) * Math.min(1, dt / 1.5); if (this.left > 260 * k && this.left < 1000 * k && down < 8 && Math.min(path, this.falls) > down + 3.5 && n.cas < S.approach * 1.3) return 'low';
     return down > 9.5 && path < down ? 'high' : this.left < 1000 * k && n.cas > S.approach * 1.5 ? 'fast' : down > 6.2 && path < down - 1.5 ? 'high' : null;
   }
 }
