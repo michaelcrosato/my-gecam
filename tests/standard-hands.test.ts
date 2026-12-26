@@ -37,9 +37,9 @@ describe('with a controller', { timeout: 900000 }, () => {
     await h.key('KeyK'); await has('a key', 'W key', 'L stick'); assert.ok(Math.abs((await top()) - was) < 30, 'thrown back to the beginning'); await h.pad(12); await has('and the controller again', 'L stick', 'W key'); await S(h, "(u.input.set({ glyphs: 'xbox' }), 0)"); await has('the signs of an Xbox', 'B', 'circle'); await h.close();
   });
   test('pages stay open for whoever reads them or is busy elsewhere, and close when nobody has come back for long', async () => {
-    const h = await open(); await plug(h);
+    const h = await open(), heard = () => S(h, '[...u.input.listeners.values()].reduce((n, l) => n + l.size, 0) + u.input.uiSteps.size'); await plug(h); const were = await heard();
     for (const [id, sel] of [['how', '.how'], ['settings', '.p-picture']] as const) { await down(h, id); await h.pad(0); await h.see(sel); await quiet(h, 45); assert.equal(await pages(h), 1, `${id} has closed after 45 seconds`); await quiet(h, 1e4); assert.equal(await pages(h), 0, `${id} is open for ever`); await h.pad(12); }
-    await h.close();
+    await down(h, 'settings'); await h.pad(0); for (let i = 0; i < 7; i++) await h.pad(5); await h.pad(1); await h.beat(3); assert.equal(await pages(h), 0); assert.equal(await heard(), were, 'pages that are closed go on listening'); await h.close();
   });
   test('the question for a new button goes with its page: the next press means what it says on the screen', async () => {
     const h = await open(), asks = () => S(h, 'u.input.rebinding'), kept = () => S(h, "[u.input.controls('crouch', 'pad').join(), u.input.controls('interact', 'pad').join()]"), was = await kept(); await plug(h); await down(h, 'settings'); await h.pad(0); await turn(h, 'buttons'); await down(h, 'buttons'); await h.pad(0); await h.see('.controls'); await down(h, 'crouch'); await h.pad(0); await h.becomes(asks, true);
