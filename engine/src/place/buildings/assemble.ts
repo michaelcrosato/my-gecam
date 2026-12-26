@@ -1,8 +1,8 @@
 import { Box3, Group, Matrix4, Mesh, MeshBasicMaterial, type Object3D, Vector3 } from 'three/webgpu';
 import type { Built, Facing, Game, Place } from '../../contract.ts';
-import { atOnce } from '../../core/aside.ts';
 import type { Random } from '../../core/random.ts';
 import type { Lamp } from '../../light/lamps.ts';
+import { inPieces } from '../pieces.ts';
 import { Door, type DoorSpec, sfx, SIDE } from './doors.ts';
 import { Room, STATES, type State } from './furnish.ts';
 import { Look } from './look.ts';
@@ -88,10 +88,7 @@ export function usualLook(room: PlanRoom, state: State, r: Random, look: Look): 
 }
 
 let unseen: MeshBasicMaterial | null = null;
-let patient: Game | null = null;
-/** Whoever asks for a house by `make` can wait for it: the one that it builds may be made later, in slices. */
-export function inTime<T>(g: Game, make: () => T): T { patient = g; try { return make(); } finally { patient = null; } }
-export function construct(s: Spec): BuiltHouse { const e = patient?.engine; patient = null; return e?.later ? e.later(constructing(s)) : atOnce(constructing(s)); }
+export const construct = (s: Spec): BuiltHouse => inPieces(constructing(s));
 /** Sets up a house from its plan: walls, doors, lamps, furniture, everything that moves. It stops wherever something else may come in between. */
 function* constructing(s: Spec): Generator<unknown, BuiltHouse, void> {
   const { g, plan, rng } = s, look = new Look(g), root = new Group(), b = new Builder(), solids = new Solids(), night = g.sky.night, zones = new Map<string, Object3D>(), system = Buildings.get(g);

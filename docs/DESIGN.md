@@ -79,8 +79,8 @@ hear and answer. Who adds something that takes long should know:
 - What a part does once, before its first step, goes into `once()`, a generator: it is run in slices, at the turn it has in every other step, and where it yields a promise it waits for that.
 - What a big place still has to do once its maker has everything he gives back goes to `engine.afterwards`: it is done in slices where the game's `*build` stops at a `yield`, or as soon as
   anybody asks the world for something. Take what you need of `g.rng` before that: its numbers come in the order in which they are asked for.
-- A house has to be handed over at once and takes half a second. `engine.later` gives a stand-in for it, which is the house as soon as that is made: in slices, where the `*build` stops next, or on
-  the spot if somebody asks it anything before. So a game says `yield` right after `g.place.house(...)`, not three lines further down.
+- A house or a country has to be handed over at once and takes half a second. `inPieces` (`place/pieces.ts`, `engine.later`) gives a stand-in for it, which is the house as soon as that is
+  made: in slices, where the `*build` stops next, or on the spot if somebody asks it anything before. So a game says `yield` right after `g.place.house(...)`, not three lines further down.
 - A long search whose answer depends on nothing but its question asks `known(question, search)` (`core/known.ts`): the packer puts the answers of the first world into the file.
 - The packer also writes down what the first world needs of each thing, and when (`Assets.seen`): colour pictures go to the card while the world is still being built, trees of shapes that bodies
   meet are made while everything else is unpacked, and people whom the build does not ask for before its first `yield` may come later than that (`Session.gather`). If a game asks for somebody
