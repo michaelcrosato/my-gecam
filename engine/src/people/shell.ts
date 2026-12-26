@@ -24,8 +24,8 @@ export interface Shell {
   shape: Shape; ranges: [number, number][]; names: string[]; maps: Texture[]; orm: Texture[];
   /** Share of his surface that is bare, top, trousers and shoes. */
   share: number[];
-  /** Half widths of the trunk, to the side and to the front, at heights above the hips' joint: what his arms must keep off. */
-  trunk: { y: number; wide: number; deep: number }[];
+  /** What his arms must keep off: half widths of the trunk, to the side and to front or back, and its middle, at even heights from `low` to `high`, all with the arms held out. And how thick elbow and wrist are. */
+  trunk: { low: number; high: number; wide: number[]; deep: number[]; z: number[]; elbow: number; wrist: number };
 }
 
 /**
@@ -53,7 +53,8 @@ export function shell(c: Cloud, at: Float32Array): Shell {
     hits.sort((a, b) => b.t - a.t); let left = 1; for (const h of hits) { left *= 1 - h.o; if (left < 0.5) return h.t; } return NaN;
   };
   const list = tubes(joint), made = list.map((t) => tube(t, skin, joint)), body = made.filter((_, i) => list[i].name === 'body'), head = made.filter((_, i) => list[i].name === 'head'), parts = [joinShapes(body.map((m) => m.shape)).shape, joinShapes(head.map((m) => m.shape)).shape], { shape, ranges } = joinShapes(parts), { map, orm } = paint(blobs, list, made.map((m) => m.radius));
-  const share = [0, 0, 0, 0]; for (const q of blobs) share[q.code] += q.alpha / n; const hip = at[1], r = made[0].radius, T = list[0], trunk = Array.from({ length: T.rings }, (_, k) => { const s = T.sides, p = mix(T.at[0], T.at[1], k / (T.rings - 1)); return { y: p[1] - hip, wide: Math.max(r[k * s + (s >> 2)], r[k * s + ((3 * s) >> 2)]), deep: Math.max(r[k * s], r[k * s + (s >> 1)]) }; });
+  const share = [0, 0, 0, 0]; for (const q of blobs) share[q.code] += q.alpha / n; const r = made[0].radius, T = list[0], S = T.sides, rings = Array.from({ length: T.rings }, (_, k) => k), arm = list.findIndex((t) => t.joints[1] === J.leftUpperArm), thick = (x: number) => { const t = list[arm], k = Math.round(x * (t.rings - 1)); let m = 0; for (let i = 0; i < t.sides; i++) m += made[arm].radius[k * t.sides + i] / t.sides; return m; };
+  const trunk = { low: T.at[0][1], high: T.at[1][1], wide: rings.map((k) => Math.max(r[k * S + (S >> 2)], r[k * S + ((3 * S) >> 2)])), deep: rings.map((k) => (r[k * S] + r[k * S + (S >> 1)]) / 2), z: rings.map((k) => mix(T.at[0], T.at[1], k / (T.rings - 1))[2] + (r[k * S] - r[k * S + (S >> 1)]) / 2), elbow: thick(0.55), wrist: thick(0.93) };
   return { shape, ranges, names: ['body', 'head'], maps: [map, map], orm: [orm, orm], share, trunk };
 }
 

@@ -3,8 +3,10 @@ import type { Mood } from '../contract.ts';
 import type { Random } from '../core/random.ts';
 import { type Closed, FINGERS, type HandSkin, JOINTS as PHALANGES, THUMB } from '../vehicles/grip.ts';
 import type { Clip } from './clips.ts';
+import { elbowRoom } from './elbows.ts';
 import { Face } from './face.ts';
 import { Gait } from './gait.ts';
+import { grimace } from './grimace.ts';
 import { type Prototype, SOLID, standIn, TIPS } from './load.ts';
 import { TIP } from './blobs.ts';
 import { Blobs } from '../render/blobs.ts';
@@ -297,10 +299,12 @@ export class Body {
     if (this.limp) { this.limp(sk); this.write(); if (this.locks) this.swing(dt); return; }
     let t = dt; if (this.fresh) { this.fresh = false; t = 30; for (const f of this.feet) f.seen = false; }
     this.motion(sk);
+    if (this.blobs) this.blobs.mouth = grimace(sk, this.face.now);
     sk.solve();
     if (this.legYaw) this.twistLegs();
     this.stand(t);
     this.look(t);
+    if (this.proto.blobs) elbowRoom(sk, this.proto.blobs);
     this.hands(t);
     this.write(); if (this.locks) this.swing(dt);
   }
@@ -319,7 +323,7 @@ export class Body {
   /** Hands the pose to the graphics card for the next picture. */
   show(): void {
     for (const s of this.locks ? [this.skeleton, this.locks] : [this.skeleton]) { s.last.set(s.shown); s.shown.set(s.now); } this.shapes();
-    const b = this.blobs; if (!b) return; b.last.set(b.now); b.now.set(this.skeleton.now); const tip = this.locks ? TIPS : J.head; b.now.set((this.locks ?? this.skeleton).now.subarray(tip * 16, tip * 16 + 16), TIP * 16);
+    const b = this.blobs; if (!b) return; b.lids = Math.max(this.face.now.blinkLeft ?? 0, this.face.now.blinkRight ?? 0); b.last.set(b.now); b.now.set(this.skeleton.now); const tip = this.locks ? TIPS : J.head; b.now.set((this.locks ?? this.skeleton).now.subarray(tip * 16, tip * 16 + 16), TIP * 16);
   }
   /** The recorded motions, mixed, with this one's ways and mood. */
   private motion(sk: Skeleton80): void {

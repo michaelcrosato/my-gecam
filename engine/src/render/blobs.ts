@@ -48,7 +48,7 @@ export class Blobs extends Object3D {
   lids = 0;
   /** Seen from his own forehead he has no head. */
   headless = false;
-  /** How much of him is there: less than 1 while he takes over from somebody drawn more simply. */
+  /** On so many of his pixels he is there, 0..1: less than all while he takes over from somebody drawn more simply, who has the others (`grain` in people/look.ts). */
   share = 1;
   /** What each part (`PART`) is made of, as far as light is concerned: colour and roughness come from the blobs. The scene sync looks up their rows in the material table. */
   looks: readonly Material[];
@@ -58,8 +58,8 @@ export class Blobs extends Object3D {
   constructor(cloud: Cloud, looks: readonly Material[], now: Float32Array, last: Float32Array, points: Float32Array) { super(); this.cloud = cloud; this.looks = looks; this.now = now; this.last = last; this.points = points; this.name = 'blobs'; }
 }
 
-/** Pixels per metre at which a level gives way to the next: its blobs then lie about two pixels apart, less than any of these cameras can tell. */
-const LIMITS = [150, 75];
+/** Pixels per metre at which a level gives way to the next: a man 230 and 90 lines tall. The next one's blobs then lie less than two pixels apart, which none of these cameras can tell. */
+const LIMITS = [130, 50];
 /** Half the width of the change, in octaves of size. */
 const SOFT = 0.17;
 /** Which levels show somebody at so many pixels per metre, and how much of each. Near a limit both do, so that nobody sees one take over from the other. */
@@ -210,8 +210,9 @@ struct Out { @location(0) albedo: vec4f, @location(1) normal: vec4f, @location(2
 @fragment fn fs(@builtin(position) at: vec4f) -> Out {
   let p = vec2i(at.xy); let c = textureLoad(color, p, 0); if (c.w < 0.04) { discard; }
   // Thin edges and hair: as many pixels as they cover, evenly spread and others in every picture.
-  let grain = fract(52.9829189 * fract(dot(at.xy + who.grain * 5.588238, vec2f(0.06711056, 0.00583715)))); if ((c.w - 0.06) / (who.solid - 0.06) <= grain) { discard; }
-  let t = textureLoad(turn, p, 0).xyz / c.w; let m = textureLoad(moved, p, 0).xyz / c.w; let s = dot(t.xy, t.xy); let n = vec3f(2.0 * t.xy, 1.0 - s) / (1.0 + s); let w = normalize(n.x * who.x.xyz + n.y * who.y.xyz + n.z * who.w.xyz);
+  // What moves fast has no history to be softened by, and the open shutter smears its edges anyway: there a plain edge is better than dots.
+  let t = textureLoad(turn, p, 0).xyz / c.w; let m = textureLoad(moved, p, 0).xyz / c.w; let fast = smoothstep(1.0, 4.0, length(m.xy * who.size) * 0.5);
+  let grain = fract(52.9829189 * fract(dot(at.xy + who.grain * 5.588238, vec2f(0.06711056, 0.00583715)))); if ((c.w - 0.06) / (who.solid - 0.06) <= mix(grain, 0.55, fast) || grain >= who.x.w) { discard; } let s = dot(t.xy, t.xy); let n = vec3f(2.0 * t.xy, 1.0 - s) / (1.0 + s); let w = normalize(n.x * who.x.xyz + n.y * who.y.xyz + n.z * who.w.xyz);
   let e = w.xy / (abs(w.x) + abs(w.y) + abs(w.z)); let o = select(e, (1.0 - abs(e.yx)) * select(vec2f(-1.0), vec2f(1.0), e >= vec2f(0.0)), w.z < 0.0);
   let q = clamp(c.rgb / c.w, vec3f(0.0), vec3f(1.0)); let light = select(pow((q + 0.055) / 1.055, vec3f(2.4)), q / 12.92, q <= vec3f(0.04045)); // the target turns it back
   return Out(vec4f(light, t.z), vec4f(o * 0.5 + 0.5, 0.0, 1.0), ${glow}(0.0), m.xy, textureLoad(ids, p, 0).x, deep(who.z + m.z));
@@ -252,6 +253,8 @@ export class BlobLayer {
   readonly room: number;
   /** Pixels per metre count for less on weak machines. */
   readonly coarser: number;
+  /** For looking at one level by itself. */
+  only: number | null = null;
   /** Of the last picture: people, blobs looked at, turns taken. */
   readonly stats = { people: 0, blobs: 0, turns: 0 };
   private gpu: Gpu;
@@ -314,7 +317,7 @@ export class BlobLayer {
       seen.push({ b, rect: [x0, y0, x1, y1], near: Math.max(0.05, near), far, ppm: sy / Math.max(0.2, near + REACH), levels: [], turn: 0, base: 0 });
     }
     seen.sort((a, b) => a.near - b.near); if (seen.length > MOST) seen.length = MOST;
-    let k = this.coarser; for (let tries = 0; tries < 24; tries++, k *= 1.2) { let n = 0; for (const s of seen) { s.levels = levelsAt(s.ppm, k); for (const l of s.levels) n += s.b.cloud.n[l.level]; } if (n <= this.room) break; }
+    let k = this.coarser; for (let tries = 0; tries < 24; tries++, k *= 1.2) { let n = 0; for (const s of seen) { s.levels = this.only === null ? levelsAt(s.ppm, k) : [{ level: this.only, share: 1 }]; for (const l of s.levels) n += s.b.cloud.n[l.level]; } if (n <= this.room) break; }
     // Whoever stands in front has his turn first; those who hide nobody share one.
     seen.forEach((s, i) => { for (let j = 0; j < i; j++) { const o = seen[j]; if (s.rect[0] < o.rect[2] && s.rect[2] > o.rect[0] && s.rect[1] < o.rect[3] && s.rect[3] > o.rect[1]) s.turn = Math.max(s.turn, o.turn + 1); } });
     return seen;
@@ -340,12 +343,12 @@ export class BlobLayer {
         const o = item * 56, n = cloud.n[level], first = level ? cloud.n[0] + (level > 1 ? cloud.n[1] : 0) : 0;
         rowsOf(M.multiplyMatrices(view, b.matrixWorld).elements, items, o); rowsOf(M.multiplyMatrices(this.view, was ?? b.matrixWorld).elements, items, o + 12);
         for (let i = 0; i < 3; i++) { items[o + 24 + i] = cloud.box[i]; items[o + 28 + i] = cloud.box[i + 3] - cloud.box[i]; b.dye[i].toArray(items, o + 32 + i * 4); }
-        items[o + 27] = share * b.share; items[o + 31] = b.mouth; items[o + 44] = s.far; items[o + 45] = BUCKETS / Math.max(0.05, s.far - s.near); items[o + 46] = 0; items[o + 47] = b.lids;
+        items[o + 27] = share; items[o + 31] = b.mouth; items[o + 44] = s.far; items[o + 45] = BUCKETS / Math.max(0.05, s.far - s.near); items[o + 46] = 0; items[o + 47] = b.lids;
         for (let i = 0; i < 4; i++) itemsU[o + 48 + i] = (b.rows[i * 2] & 0xfff) | ((b.rows[i * 2 + 1] & 0xfff) << 16);
         itemsU[o + 52] = b.first; itemsU[o + 53] = cloud.joints * 3; itemsU[o + 54] = p; itemsU[o + 55] = ((b.userData.gid ?? b.id) & 0xfffff) | (b.headless ? 0x80000000 : 0);
         let l = work.get(cloud); if (!l) work.set(cloud, (l = [])); for (let i = 0; i < n; i += GROUP) l.push(first + i, item, slot + i, Math.min(GROUP, n - i)); slot += n; item++;
       }
-      const o = p * 64; who.set([W, H, c.near, c.far, ...s.rect, (s.near + s.far) / 2, 0, to.index % 64, 0.7, m[0], m[1], m[2], 0, m[4], m[5], m[6], 0, m[8], m[9], m[10], 0], o); whoU[o + 9] = s.base;
+      const o = p * 64; who.set([W, H, c.near, c.far, ...s.rect, (s.near + s.far) / 2, 0, to.index % 64, 0.7, m[0], m[1], m[2], b.share, m[4], m[5], m[6], 0, m[8], m[9], m[10], 0], o); whoU[o + 9] = s.base;
     });
     this.hold(slot, seen.length); const B = this.b, chunks: number[] = [], starts: [Cloud, number, number][] = []; for (const [cloud, l] of work) { starts.push([cloud, chunks.length / 4, l.length / 4]); for (const x of l) chunks.push(x); }
     this.see.set([sx, sy, jx, jy, this.scale[0], this.scale[1], W, H]); q.writeBuffer(B.see, 0, this.see); q.writeBuffer(B.items, 0, items, 0, item * 56); q.writeBuffer(B.chunks, 0, Uint32Array.from(chunks)); q.writeBuffer(B.bases, 0, bases, 0, seen.length * 4); q.writeBuffer(B.who, 0, who, 0, seen.length * 64);

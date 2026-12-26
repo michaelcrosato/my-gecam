@@ -40,7 +40,8 @@ export function eye(m: Maps, glint = 0): MeshStandardNodeMaterial {
 /** Strands on cards. The edge dissolves into noise that changes with every picture; the camera's own blur turns it into hair. */
 const tick = uniform(0);
 export const nextGrain = (n: number): void => { tick.value = n % 64; };
-const grain = fract(float(52.9829189).mul(fract(dot(screenCoordinate.xy.add(tick.mul(5.588238)), vec2(0.06711056, 0.00583715)))));
+/** Even noise over the picture, another one in every picture; the same that people made of blobs are dissolved with. */
+export const grain = fract(float(52.9829189).mul(fract(dot(screenCoordinate.xy.add(tick.mul(5.588238)), vec2(0.06711056, 0.00583715)))));
 export function hair(m: Maps): MeshStandardNodeMaterial {
   const x = new MeshStandardNodeMaterial({ map: m.color, roughness: 0.55, metalness: 0, side: 2 } as any), t = materialReference('map', 'texture') as any;
   x.colorNode = vec4(mix(vec3(dot(t.rgb, LUMA)), t.rgb, hairDye.a).mul(hairDye.rgb).mul(shade()), t.a);
