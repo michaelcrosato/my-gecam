@@ -2,7 +2,7 @@ import { game, THREE } from 'gecam';
 
 /** For tests/faces.test.ts, and for looking at: people before the lens whose faces the tape hides. --set as=soft,do=stand,night=yes,who=ranger */
 export default game({
-  title: 'FACES', camera: 'vhs', date: '1994-06-18 16:30', weather: 'clear', controls: 'walk', assets: ['man_checked_shirt', 'woman_pink_blazer', 'police_patrol', 'woman_long_hair', 'creature_tall'],
+  title: 'FACES', camera: 'vhs', date: '1994-06-18 16:30', weather: 'clear', controls: 'walk', assets: ['man_checked_shirt', 'woman_pink_blazer', 'police_patrol', 'woman_long_hair', 'creature_tall', 'ranger', 'woman_long_cardigan'],
   build(g) {
     const what = g.args.do ?? 'stand', grey = new THREE.MeshStandardMaterial({ color: '#7d7a70', roughness: 1 }), box = (w: number, h: number, d: number, at: [number, number, number]) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), grey); g.world.add(m, { at }); return m; };
     box(60, 0.4, 60, [0, -0.2, 0]); box(16, 5, 0.3, [0, 2.5, -8]); if (g.args.camera) g.cam.use(g.args.camera as any); if (g.args.night) { g.sky.time = '1994-06-18 23:30'; g.cam.lamp = true; } if (g.args.as) g.cam.faces = g.args.as as any;

@@ -7,7 +7,7 @@ import { elbowRoom } from './elbows.ts';
 import { Face } from './face.ts';
 import { Gait } from './gait.ts';
 import { grimace } from './grimace.ts';
-import { eyesOf, FACE, type Prototype, secret, SOLID, standIn, TIPS } from './load.ts';
+import { eyesOf, FACE, GARMENTS, type Prototype, secret, SOLID, standIn, TIPS } from './load.ts';
 import { ALL, LATE, TIP } from './blobs.ts';
 import { Blobs } from '../render/blobs.ts';
 import { blobLooks, dress, faceLook, forRays, PLAIN } from './look.ts';
@@ -212,8 +212,8 @@ export class Body {
       const b = (this.blobs = new Blobs(proto.blobs.cloud, blobLooks(true), new Float32Array(ALL * 16), new Float32Array(ALL * 16), this.sk.P)); b.dye = dye; b.userData.solid = false; size.add(b); if (proto.blobs.loose) this.locks = new Bones(this.bones, proto.inverses);
       const l = proto.lining!, m = new SkinnedMesh(l.geometry, l.material); m.name = 'lining'; m.bindMode = DetachedBindMode; m.bind(this.skeleton, id); m.boundingSphere = l.geometry.boundingSphere!; m.boundingBox = room; m.userData.rays = false; m.userData.solid = false; m.userData.dye = dye; size.add(m);
     }
-    // In mirrors and bounced light the clothes keep their dye as one average tint.
-    const rays = standIn(proto, clips), tint = proto.dye ? this.average(dye) : null, mats = rays.materials.map((m, i) => (rays.names[i] !== 'body' || !tint || dye === PLAIN ? m : forRays(m.map, { color: tint })));
+    // In mirrors and bounced light each garment has its dye as one tint; where they could not be told apart, all of them have the mean of it.
+    const rays = standIn(proto, clips), apart = rays.names.some((n) => GARMENTS.indexOf(n) > 0), mats = rays.materials.map((m, i) => { const k = GARMENTS.indexOf(rays.names[i]); return k < 0 || !proto.dye || dye === PLAIN || (apart && !k) ? m : forRays(m.map, { color: this.tint(dye, k) }); });
     // Its bones have no parents on purpose: the ray world joins small pieces to the parent, and then forearms would not bend.
     const solid = SOLID.map((j) => { const b = new Bone(); b.name = JOINTS[j]; b.matrixAutoUpdate = b.matrixWorldAutoUpdate = false; b.matrixWorld = this.bones[j].matrixWorld; return b; });
     const shadow = new SkinnedMesh(rays.geometry, mats as any); shadow.name = 'rays'; shadow.bindMode = DetachedBindMode; shadow.bind(new Skeleton(solid, rays.inverses), id); shadow.boundingSphere = rays.geometry.boundingSphere!; shadow.boundingBox = room; shadow.userData.solid = false; size.add(shadow);
@@ -227,9 +227,10 @@ export class Body {
   set masked(on: boolean) { if (on === this.hides) return; this.hides = on; this.head.hidden = on; if (this.blobs) this.blobs.looks = blobLooks(on); this.meshes.forEach((m, i) => { if (FACE.test(m.name)) m.material = faceLook(this.proto.parts[i].material, on); }); }
   private hides = true;
   private head!: { joint: Matrix4; eyes: Vector3; size: number; hidden: boolean };
-  private average(dye: readonly { x: number; y: number; z: number; w: number }[]): [number, number, number] {
+  /** What garment `only` (1 top, 2 trousers, 3 shoes) is multiplied with to have its dye; 0: all of them together. */
+  private tint(dye: readonly { x: number; y: number; z: number; w: number }[], only: number): [number, number, number] {
     const d = this.proto.dye!, out: [number, number, number] = [0, 0, 0]; let W = 0;
-    for (let k = 0; k < 3; k++) { const m = d.mean[k], s = d.share[k + 1]; if (!m || !s) continue; const l = 0.2126 * m[0] + 0.7152 * m[1] + 0.0722 * m[2], t = [dye[k].x, dye[k].y, dye[k].z]; for (let i = 0; i < 3; i++) out[i] += (s * (l + (m[i] - l) * dye[k].w) * t[i]) / Math.max(0.004, m[i]); W += s; }
+    for (let k = 0; k < 3; k++) { const m = d.mean[k], s = only ? +(only === k + 1) : d.share[k + 1]; if (!m || !s) continue; const l = 0.2126 * m[0] + 0.7152 * m[1] + 0.0722 * m[2], t = [dye[k].x, dye[k].y, dye[k].z]; for (let i = 0; i < 3; i++) out[i] += (s * (l + (m[i] - l) * dye[k].w) * t[i]) / Math.max(0.004, m[i]); W += s; }
     return W ? [clamp(out[0] / W, 0.05, 4), clamp(out[1] / W, 0.05, 4), clamp(out[2] / W, 0.05, 4)] : [1, 1, 1];
   }
 

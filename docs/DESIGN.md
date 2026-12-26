@@ -88,6 +88,11 @@ People are models, or they are made from photographs: then their library item ha
 meet them but a plain body made from the blobs themselves (`people/shell.ts`), which is also what a far crowd shows and what lines the gaps where cloth is pulled apart. What all views
 share lies on the card once (`BlobStore`, 2 MB for each id); every view sorts and blends its own people (`BlobLayer`), whatever its size.
 
+Nobody's face is shown unless he has `signed` (`camera/faces.ts`). That is what the footage of the time looks like, and the one thing no engine draws well is gone. The box lies where a studio had it: after the
+camera's electronics and before the tape, so its blocks are free of sensor noise and soft from the tape; on film before it is developed. The world says where a head is (`userData.head`, gathered by the
+scene sync), the card counts in the same picture how many of its pixels (`FLAG.face` in the ids) can be seen, and so nothing shows through a wall and no face is there for even one picture. Every recorder has its own box.
+Mirrors show the plain body, which has no face to speak of. Game rules never read any of it.
+
 The sky is physical (air, haze, ozone); its six colour numbers are fitted to a calculation over the whole spectrum, because the usual samples at
 three wavelengths make every dusk violet. Its clouds are a lit volume (`light/clouds.ts`); a closed deck takes its light from above, not from a low sun. They are marched twice: coarsely into the
 512 x 256 map that lights the world and shows in reflections, and per pixel at half size for what the lens sees directly, so they stay

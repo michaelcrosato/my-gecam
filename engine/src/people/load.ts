@@ -108,6 +108,15 @@ function loosen(s: Shape, rest: Float32Array): boolean {
   return true;
 }
 
+/** What the red of a body's roughness picture says, in thirds: skin and gear that keep their colour, top, trousers, shoes. */
+export const GARMENTS = ['body', 'top', 'trousers', 'shoes'];
+/** The garment of each of `n / 3` triangles from index `from` on; null where nobody can read pictures. */
+function worn(s: Shape, [from, n]: readonly [number, number], t: Texture | null): Uint8Array | null {
+  const i = t?.image as any; let d: ArrayLike<number> | null = i?.data ?? null, w: number = i?.width ?? 0, h: number = i?.height ?? 0; if (!w) return null;
+  if (!d && typeof OffscreenCanvas !== 'undefined') { const c = new OffscreenCanvas((w = 256), (h = 256)), x = c.getContext('2d', { willReadFrequently: true })!; x.imageSmoothingEnabled = false; x.drawImage(i, 0, 0, w, h); d = x.getImageData(0, 0, w, h).data; } if (!d) return null;
+  const at = (v: number, m: number) => Math.min(m - 1, Math.max(0, Math.floor(v * m))); return Uint8Array.from({ length: n / 3 }, (_, k) => { let u = 0, v = 0; for (let c = 0; c < 3; c++) { const q = s.I[from + k * 3 + c] * 2; u += s.U[q] / 3; v += s.U[q + 1] / 3; } return Math.round((d![(at(v, h) * w + at(u, w)) * 4] / 255) * 3); });
+}
+
 /** Poses the light body has to fit into: [clip for men, clip for women, seconds into it]. The first is the one it is cut in. */
 export const FITS: [string, string, number][] = [['m_idle_neutral_01', 'f_idle_neutral_01', 0], ['m_idle_look_around_01', 'f_idle_look_around_01', 2], ['m_idle_waiting_01', 'f_idle_waiting_01', 3], ['idle_arms_folded', 'idle_arms_folded', 0], ['idle_hands_in_pockets', 'idle_hands_in_pockets', 0], ['m_gestic_presentation_left_01', 'f_gestic_shrug_01', 1.5], ['m_wave_01', 'f_wave_01', 1.2], ['m_drink_drinking', 'm_drink_drinking', 1.5], ['m_sit_chair_idle_neutral_01', 'f_sit_chair_idle_neutral_01', 0], ['m_walk_neutral', 'f_walk_neutral', 0.1], ['m_walk_neutral', 'f_walk_neutral', 0.4], ['m_walk_neutral', 'f_walk_neutral', 0.75], ['m_run_neutral', 'f_run_neutral', 0.15], ['m_run_neutral', 'f_run_neutral', 0.45]];
 /** The bones of the light body, as many as light can tell apart. Everything else goes with the nearest of them. */
@@ -138,7 +147,10 @@ export function standIn(p: Prototype, clips: ReadonlyMap<string, Clip>): NonNull
   if (head >= 0) for (let t = ranges[head][0]; t < ranges[head][0] + ranges[head][1]; t += 3) if (lips(I[t]) + lips(I[t + 1]) + lips(I[t + 2]) > 1.1) I[t + 1] = I[t + 2] = I[t];
   names.forEach((name, k) => { if (name !== 'hair') for (let t = ranges[k][0]; t < ranges[k][0] + ranges[k][1]; t += 3) if (Math.max(stuck[I[t]], stuck[I[t + 1]], stuck[I[t + 2]]) > 0.01) I[t + 1] = I[t + 2] = I[t]; }); // fits nowhere: better a hole than a black patch
   const W = new Float32Array(n * 4), B = new Uint8Array(n * 4); for (let i = 0; i < n; i++) { B[i * 4] = main[i]; W[i * 4] = 1; } // one bone per point
-  return (p.rays = { geometry: geometryOf({ ...shape, I, J: B, W, P, N: s.N }, ranges), names, inverses, materials: names.map((n, i) => forRays(maps[i], { skin: n === 'head', cut: n === 'hair' ? 0.75 : undefined })) });
+  // Every garment is a piece of its own, so that a mirror shows trousers in the colour of the trousers.
+  const list = names.map((name, k) => ({ name, range: ranges[k], map: maps[k] })), b = names.indexOf('body'), kinds = b < 0 ? null : worn(shape, ranges[b], p.far.orm[b]);
+  if (kinds) { const [a, n] = ranges[b], was = I.slice(a, a + n), split: typeof list = []; let o = a; for (let c = 0; c < 4; c++) { const from = o; kinds.forEach((k, t) => { if (k === c) { I.set(was.subarray(t * 3, t * 3 + 3), o); o += 3; } }); if (o > from) split.push({ name: GARMENTS[c], range: [from, o - from], map: maps[b] }); } list.splice(b, 1, ...split); }
+  return (p.rays = { geometry: geometryOf({ ...shape, I, J: B, W, P, N: s.N }, list.map((l) => l.range)), names: list.map((l) => l.name), inverses, materials: list.map((l) => forRays(l.map, { skin: l.name === 'head', cut: l.name === 'hair' ? 0.75 : undefined })) });
 }
 /** Joint matrices times inverse binds, 16 numbers each. */
 export function matrices(sk: Skeleton80, inverse: Float32Array): Float32Array {

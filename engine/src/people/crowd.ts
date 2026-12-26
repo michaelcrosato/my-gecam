@@ -182,8 +182,8 @@ export class Crowd {
   }
   /** Recorders hide the faces of whoever is near enough for it, of the largest in any lens first. */
   private meet(): void {
-    const e = this.g.engine, list: { m: Member; tall: number }[] = [], lenses = [e.view, ...e.extra.filter((x) => x.on).map((x) => x.view)].map((v) => ({ c: v.camera.matrixWorld.elements, P: v.camera.projectionMatrix.elements, lines: v.shape.lines }));
-    if (e.faces !== 'shown') for (const m of this.members) { if (!secret(m.kind.proto)) continue; let tall = 0; for (const { c, P, lines } of lenses) { const x = m.x - c[12], y = m.y + 1.5 - c[13], z = m.z - c[14], d = -(c[8] * x + c[9] * y + c[10] * z); if (d > 0.1 && Math.abs(c[0] * x + c[1] * y + c[2] * z) * P[0] < d * 1.1 + 0.5) tall = Math.max(tall, (0.1 * lines * P[5]) / d); } if (tall > 7) list.push({ m, tall }); }
+    const e = this.g.engine; if (e.faces === 'shown') return; const list: { m: Member; tall: number }[] = [], lenses = [e.view, ...e.extra.filter((x) => x.on).map((x) => x.view)].map((v) => ({ c: v.camera.matrixWorld.elements, P: v.camera.projectionMatrix.elements, lines: v.shape.lines }));
+    for (const m of this.members) { if (!secret(m.kind.proto)) continue; let tall = 0; for (const { c, P, lines } of lenses) { const x = m.x - c[12], y = m.y + 1.5 - c[13], z = m.z - c[14], d = -(c[8] * x + c[9] * y + c[10] * z); if (d > 0.1 && Math.abs(c[0] * x + c[1] * y + c[2] * z) * P[0] < d * 1.1 + 0.5) tall = Math.max(tall, (0.1 * lines * P[5]) / d); } if (tall > 7) list.push({ m, tall }); }
     if (list.length > 16) { list.sort((a, b) => b.tall - a.tall); list.length = 16; } const now = new Set(list.map((l) => l.m)); for (const m of this.members) if (m.known) m.known.visible = now.has(m);
     for (const { m } of list) {
       if (!m.known) { m.known = new Object3D(); m.known.name = 'head'; m.known.userData = { solid: false, head: { joint: new Matrix4(), ...eyesOf(m.kind.proto), hidden: true } }; this.object.add(m.known); }

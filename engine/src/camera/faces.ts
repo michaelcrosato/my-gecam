@@ -29,7 +29,7 @@ export interface Head {
 const MOST = 16, EACH = 8;
 /** What is covered, measured from between the eyes, metres: its middle up and forward, and how far it reaches sideways, up and forward. Blocks take the whole head, for hair tells as much as a face; the soft oval of the networks left the hair sharp. */
 const COVER: Record<Exclude<Hides, 'shown'>, { up: number; ahead: number; reach: readonly [number, number, number] }> = {
-  blocks: { up: 0.004, ahead: -0.068, reach: [0.102, 0.138, 0.132] }, soft: { up: -0.02, ahead: -0.008, reach: [0.088, 0.112, 0.06] }, dot: { up: -0.02, ahead: -0.012, reach: [0.105, 0.125, 0.085] }, bar: { up: 0.002, ahead: -0.012, reach: [0.082, 0.03, 0.062] },
+  blocks: { up: 0.002, ahead: -0.064, reach: [0.106, 0.148, 0.142] }, soft: { up: -0.02, ahead: -0.008, reach: [0.088, 0.112, 0.06] }, dot: { up: -0.02, ahead: -0.012, reach: [0.105, 0.125, 0.085] }, bar: { up: 0.002, ahead: -0.012, reach: [0.082, 0.03, 0.062] },
 };
 /** From the hairline to the chin and from cheek to cheek, metres. */
 const FACE = 0.2, WIDE = 0.13;
@@ -83,17 +83,20 @@ ${LIST}
 @group(0) @binding(3) var<storage, read> mats: array<u32>;
 @group(0) @binding(4) var<uniform> U: LensU;
 @group(0) @binding(5) var picture: texture_2d<f32>;
-@compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) {
-  let w = F.list[id.x]; let code = u32(w.slot); let slot = code & 15u; var seen = 0;
+var<workgroup> seen: atomic<u32>;
+/** 24 x 24 places in each, nine for everybody in the group. */
+@compute @workgroup_size(64) fn main(@builtin(workgroup_id) id: vec3u, @builtin(local_invocation_index) l: u32) {
+  let w = F.list[id.x]; let code = u32(w.slot); let slot = code & 15u;
   if ((code & 16u) != 0u) {
     let det = w.m.x * w.m.w - w.m.y * w.m.z; let back = mat2x2f(w.m.w, -w.m.z, -w.m.y, w.m.x) * (1.0 / det); let size = vec2f(textureDimensions(picture)); let far = vec2f(textureDimensions(ids));
-    for (var y = 0; y < 24; y++) { for (var x = 0; x < 24; x++) {
-      let q = (vec2f(f32(x), f32(y)) + 0.5) / 12.0 - 1.0; if (dot(q, q) > 1.0) { continue; } let p = w.at + back * q; if (any(p < vec2f(0.0)) || any(p >= size)) { continue; }
+    for (var i = l; i < 576u; i += 64u) {
+      let q = (vec2f(f32(i % 24u), f32(i / 24u)) + 0.5) / 12.0 - 1.0; if (dot(q, q) > 1.0) { continue; } let p = w.at + back * q; if (any(p < vec2f(0.0)) || any(p >= size)) { continue; }
       let a = (p / size * 2.0 - 1.0) * vec2f(U.aspect, 1.0); let r2 = dot(a, a) / (U.aspect * U.aspect + 1.0); let d = a * (1.0 + U.k1 * r2 + U.k2 * r2 * r2) / vec2f(U.aspect, 1.0) / U.overscan * 0.5 + 0.5;
-      let row = textureLoad(ids, clamp(vec2i(d * far), vec2i(0), vec2i(far) - 1), 0).x >> 20u; if ((mats[row * ${ROW}u + 8u] & ${FLAG.face}u) != 0u) { seen++; }
-    } }
+      let row = textureLoad(ids, clamp(vec2i(d * far), vec2i(0), vec2i(far) - 1), 0).x >> 20u; if ((mats[row * ${ROW}u + 8u] & ${FLAG.face}u) != 0u) { atomicAdd(&seen, 1u); }
+    }
   }
-  let was = select(level[slot], 0.0, (code & 32u) != 0u); level[slot] = select(max(0.0, was - 0.25), select(min(1.0, was + 0.5), 1.0, (code & 32u) != 0u), seen > 3);
+  workgroupBarrier(); if (l != 0u) { return; }
+  let fresh = (code & 32u) != 0u; let was = select(level[slot], 0.0, fresh); level[slot] = select(max(0.0, was - 0.25), select(min(1.0, was + 0.5), 1.0, fresh), atomicLoad(&seen) > 3u);
 }`;
 
 /** For film, before it is developed: titles and grain come on top. */

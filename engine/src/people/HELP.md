@@ -5,7 +5,7 @@ const joe = g.people.add('ranger', { at: [4, -8], facing: 90 });      // ids: ./
 g.people.add('guard_old', { at: [0, -20], doing: 'guard', name: 'Walt', voice: 'old_man_slow', mood: 'tired' });
 ```
 Options: `at` (`[x, z]`: free ground, beside the car or table that stands there), `facing` (heading, place, or whom to), `name` (shown in captions), `mood`,
-`health` (100), `doing`, `voice` (fits the body by itself), `seed` (other clothes). The first of an id wears what `look` shows, every further one other colours. They breathe, blink, look at people and
+`health` (100), `doing`, `voice` (fits the body by itself), `seed` (other clothes), `signed` (true: the tape shows the face; by itself it hides everybody's, see `./gecam help cam`). The first of an id wears what `look` shows, every further one other colours. They breathe, blink, look at people and
 into the lens, step round each other and make room for you, and turn their heads to whoever speaks. Do nothing for that.
 
 **Who there is** (`_x` stands for `man_x` or `woman_x`). In uniform: police_patrol police_vest police_detective police_swat police_blue_shirt
