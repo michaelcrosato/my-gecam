@@ -35,12 +35,19 @@ export default game({
     gap: [200, 80, 400, 'Metres that win a duel', 10], shrink: [1.7, 0, 5, 'Metres less each second', 0.1], traffic: [1, 0, 2.5, 'Traffic', 0.1],
     nerve: [1, 0, 2.5, 'What a blow costs', 0.1], brave: [0.07, 0, 0.3, 'What a close pass gives', 0.01], lost: [15, 0, 60, 'Minutes for a lost duel', 5],
   },
+  // what helps the player, or does not: a page of the settings, kept between visits
+  choices: {
+    rivals: ['The rivals', { near: 'Wait for you', fair: 'Drive to win', hard: 'Show no mercy' }, 'fair', { live: true, hint: 'How close they stay, and how hard they drive.' }],
+    line: ['Line on the road', { off: 'Off', on: 'On' }, 'off', { live: true, hint: 'Shows the way past the others, and turns red where one should brake.' }],
+    gears: ['Gears', { auto: 'Automatic', hand: 'By hand' }, 'auto', { live: true, hint: 'By hand: the picture shows the gear, and it blinks when it is time for the next.' }],
+    hands: ['Steering help', { much: 'Much', some: 'Some', none: 'None' }, 'much', { live: true, hint: 'How much the car catches a slide by itself.' }],
+  },
   clips: {
     'flash your lights': { seconds: 15, from: { duel: 0 } },
     'the dentist, in the rain': { seconds: 14, from: { duel: 1 }, skip: 7 },
     'two lorries': { seconds: 11, challenge: 'lorries' },
     'the black gt': { seconds: 15, from: { duel: 2 }, skip: 8 },
-    'on the way home': { seconds: 13, from: { duel: 3 } },
+    'on the way home': { seconds: 12, from: { duel: 3 } },
   },
 
   *build(g) {
