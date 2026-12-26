@@ -45,8 +45,8 @@ focus and stamp; only a thin black line between.
 - In `build` and `update`, `g.cam` and `g.ui` speak to all: `g.cam.held('chest')`, `g.ui.goal('...')`, `g.cam.cut(...)`. `g.cam.inFrame(p)` is true if anybody has it in the picture.
 - `g.ui.gauge` and `g.ui.draw` are read once for each: `() => s.nerve[g.player.n - 1]`. A half is narrow: two or three readings, short words, `{ whole: true }` and `pic.width` for drawings.
 - There is no second picture in the corner (`g.cam.inset`). Mirrors, dashboard and hands are there for each.
-- **What it costs**: two halves take about half as much again of the graphics card as one picture and twice the processor's drawing; four about twice and four times. Where a card is too slow the halves
-  take turns, every other picture each. Keep traffic and crowds a third smaller than alone.
+- **What it costs** (RTX 4070 SUPER, 1600x900): two halves 10 to 14 ms of the graphics card where one picture takes 6 to 9, and up to twice the processor's drawing. Three and four take turns from the
+  start, every other picture each, and cost the card what one picture does; two begin to do so where it is too slow. Fewer cars and smaller crowds than alone help most. (`same-screen` costs nothing.)
 
 ## Trying it
 ```
