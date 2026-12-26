@@ -401,6 +401,20 @@ export class Escort implements Done {
   /** Where his eyes are on the back seat: cars look along -Z. */
   private side = 1;
   private seat(): [number, number, number] { const p = (this.o.into as any).data?.points ?? {}, e = p.eye_passenger ?? p.eye_driver ?? [0.36, 1.12, 0.15]; return [Math.abs(e[0]) * this.side * 0.9, e[1] - 0.02, e[2] + 0.68]; }
+  /** Where he goes to stand beside him, once he is near; null: any side will do. */
+  private aim: Vector3 | null | undefined = undefined;
+  /**
+   * The side of the prisoner on which he takes hold of him: near, free, and not between him and whoever plays, who stands there in most cases, for he has just put the cuffs on; the back of a
+   * partner a step before the lens is all one would see. Null: nobody who plays is near, or there is no such place, and any side will do.
+   */
+  private past(): Vector3 | null {
+    const { by, who } = this, W = this.g.world, p = who.position, near = playersOf(this.g).filter((q: any) => !q.vehicle && q.alive !== false && flat(q.position, p) < 2.6 && Math.abs(q.position.y - p.y) < 1.2) as any[]; if (!near.length) return null; let best: Vector3 | null = null, least = 1e9;
+    for (let i = 0; i < 8; i++) {
+      const w = i * 45 * RAD, q = new Vector3(p.x + Math.sin(w) * 0.8, p.y, p.z - Math.cos(w) * 0.8); if (Math.abs(W.ground(q.x, q.z, p.y + 0.5).y - p.y) > 0.25 || ![0.45, 1.1].every((h) => W.sees(a.set(p.x, p.y + h, p.z), b.set(q.x, q.y + h, q.z)))) continue;
+      let s = flat(q, by.position) * 0.35; for (const pl of near) { const d = flat(q, pl.position), h = (pl.heading ?? 0) * RAD, on = ((q.x - pl.position.x) * Math.sin(h) - (q.z - pl.position.z) * Math.cos(h)) / (d || 1); s += d < 0.7 ? 6 : on > 0.75 && d < 1.9 ? (1.9 - d) * 3 : 0; } if (s < least) { least = s; best = q; }
+    }
+    return best;
+  }
   /** When he last looked for a way out: a search that finds none is long, once a second is enough. */
   private asked = -9;
   /** Could anybody see one of them there, whatever window he has? */
@@ -410,8 +424,9 @@ export class Escort implements Done {
   step(dt: number): void {
     const { by, who, g } = this; if (!who.alive || !by.alive || who.wounded || by.wounded || by.cuffed) return this.stop(); if (this.after && !this.after.done) return; if (!this.begun) this.begin(); this.t += dt; this.all += dt; const d = flat(by.position, who.position), level = Math.abs(by.position.y - who.position.y) < 0.9; this.unseen = this.seen(who.position, by.position) ? 0 : this.unseen + dt;
     if (this.stage === 'comes') {
-      if (level && (d < 1 || (d < 2 && this.tries > 0 && g.world.sees(a.set(by.position.x, by.position.y + 1.3, by.position.z), b.set(who.position.x, who.position.y + 1.3, who.position.z))))) { by.stop(); by.leads = who; /* over the rubbish between them, if he gets no closer */ who.led = by; this.stage = 'lifts'; this.t = 0; this.mark.copy(who.position); this.stuck = this.tries = 0; if (/^(surrender_kneel|kneel|prone|sit|crouch|cower|lie|surrender)/.test(who.busy)) who.stop(); return; }
-      if (!this.going || (this.going.done && this.t > 1)) { this.t = 0; by.leads = who; this.going = by.goTo(who, { near: 0.8, run: d > 7 }); } 
+      if (level && ((d < 1 && (!this.aim || this.going?.done || flat(by.position, this.aim) < 0.3)) || (d < 2 && this.tries > 0 && g.world.sees(a.set(by.position.x, by.position.y + 1.3, by.position.z), b.set(who.position.x, who.position.y + 1.3, who.position.z))))) { by.stop(); by.leads = who; /* over the rubbish between them, if he gets no closer */ who.led = by; this.stage = 'lifts'; this.t = 0; this.mark.copy(who.position); this.stuck = this.tries = 0; if (/^(surrender_kneel|kneel|prone|sit|crouch|cower|lie|surrender)/.test(who.busy)) who.stop(); return; }
+      if (this.aim === undefined && level && d < 3.2) { this.aim = this.past(); if (this.aim) { this.t = 0; by.leads = who; this.going = by.goTo(this.aim, { near: 0.2 }); } }
+      if (!this.going || (this.going.done && this.t > 1)) { this.t = 0; this.aim ??= undefined; by.leads = who; this.going = by.goTo(who, { near: 0.8, run: d > 7 }); }
       // He does not get here: comes in from where the way out leads, as soon as nobody sees him there.
       if ((this.stuck += dt) > 3) { this.stuck = 0; this.tries = this.mark.distanceTo(by.position) < 0.7 ? this.tries + 1 : 0; this.mark.copy(by.position); }
       if (((this.tries > 1 && !this.seen(by.position)) || this.all > 50) && g.time - this.asked > 1) { this.asked = g.time; const q = this.goal(), way = [q, ...g.world.path(q, who.position)].reverse(), there = flat(way[0], who.position) < 1.3 /* a way that ends behind the next wall is none */, at = !there ? null : way.find((x) => flat(x, who.position) > 1.5 && !this.seen(x)) ?? (this.all > 50 ? way.find((x) => flat(x, who.position) > 0.7) : null); if (at) { this.place(by, at); this.going = null; this.tries = 0; this.all = 0; } } return;
