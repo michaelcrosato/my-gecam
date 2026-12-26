@@ -227,7 +227,11 @@ interface Top { root: number; tree: Tree; first: number; rec: Float32Array; of: 
 export class Sight {
   private tops: Top[]; private root: Object3D | null; private then = new Map<Object3D, { m: number[]; v: number; at: number; ok: boolean }>();
   constructor(tops: Top[], root: Object3D | null, before?: Sight) {
-    this.tops = [...(before?.tops ?? []), ...tops]; this.root = root; if (before) this.then = new Map(before.then);
+    const hangs = (o: Object3D | null): boolean => { for (; o; o = o.parent) if (o === root) return true; return false; }; this.root = root;
+    if (before) { // but what has been taken away since then is forgotten: a house with all its shapes
+      for (const [o, w] of before.then) if (hangs(o)) this.then.set(o, w); for (const t of before.tops) t.of = t.of.map((x) => (x?.o && !this.then.has(x.o) ? null : x));
+    }
+    this.tops = [...(before?.tops ?? []), ...tops].filter((t) => t.of.some((x) => x));
     for (const t of tops) for (const x of t.of) if (x?.o && !this.then.has(x.o)) this.then.set(x.o, { m: x.o.matrixWorld.elements.slice(), v: (x.o as InstancedMesh).instanceMatrix?.version ?? 0, at: -1, ok: true });
   }
   knows(o: Object3D): boolean { return this.then.has(o); }
