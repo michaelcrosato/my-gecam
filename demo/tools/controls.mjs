@@ -573,6 +573,18 @@ for (const lang of ['en-XA', 'zh-XC', 'ar-XB']) {
   ok(`${lang}: nothing went wrong`, !errors.length, errors)
   await browser.close()
 }
+
+// ---------------------------------------------------------------- where it can't run
+for (const [what, before, says] of [
+  ['no WebGPU', () => Object.defineProperty(Navigator.prototype, 'gpu', { get: () => undefined }), /doesn’t have it|secure pages/],
+  ['no graphics card', () => (GPU.prototype.requestAdapter = async () => null), /found no graphics card/],
+]) {
+  const { browser, S, errors } = await session({ width: 960, height: 540, before })
+  const r = await S(() => [document.querySelector('#msg').hidden, document.querySelector('#msg').textContent])
+  ok(`${what}: it says so in plain words`, !r[0] && /needs WebGPU/.test(r[1]) && says.test(r[1]), r)
+  ok(`${what}: nothing went wrong`, !errors.length, errors)
+  await browser.close()
+}
 clearTimeout(giveUp)
 console.log(bad ? `${bad} of ${good + bad} wrong` : `controls: all ${good} right`)
 process.exit(bad ? 1 : 0)

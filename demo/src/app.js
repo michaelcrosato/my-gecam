@@ -365,6 +365,8 @@ const bytes = (id) => {
   if (!navigator.gpu) return say(t('msg.webgpu'), t(window.isSecureContext ? 'msg.browser' : 'msg.secure'))
   try {
     await new Promise((r) => setTimeout(r, 30))
+    // some browsers have WebGPU and no card to run it on. Asked first, or three.js goes looking for WebGL and trips over that
+    if (!(await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' }))) throw new Error('no-webgpu')
     const data = {}
     for (const k in window.META) data[k] = { meta: window.META[k], bin: bytes('data-' + k) }
     words = bytes('data-voice')
@@ -378,8 +380,9 @@ const bytes = (id) => {
       },
     })
   } catch (e) {
+    if (e.message === 'no-webgpu') return say(t('msg.webgpu'), t('msg.card'))
     console.error(e)
-    return e.message === 'no-webgpu' ? say(t('msg.webgpu'), t('msg.card')) : say(t('msg.fail'), String(e.message || e))
+    return say(t('msg.fail'), String(e.message || e))
   }
   const dev = D.renderer.backend.device,
     a = dev.adapterInfo || {}
