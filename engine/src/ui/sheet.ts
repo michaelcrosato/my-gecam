@@ -100,7 +100,8 @@ export class Sheet {
   under(r: Rect): boolean {
     if (!this.steady.length) return false; // nothing, or scenery
     const { k, x: dx, y: dy } = this.lay, x0 = (r.x0 - dx) / k, x1 = (r.x1 - dx) / k, y0 = (r.y0 - dy) / k, y1 = (r.y1 - dy) / k, wide = this.cols * 2, high = this.rows * 2;
-    for (let y = Math.max(0, Math.ceil((y0 + 3) / CELL - 0.5)); y < high && (y + 0.5) * CELL < y1 - 3; y++) for (let x = Math.max(0, Math.ceil((x0 + 3) / CELL - 0.5)); x < wide && (x + 0.5) * CELL < x1 - 3; x++) if (this.stays[y * wide + x]) return true;
+    const from = (v: number): number => Math.max(0, Math.ceil((v + 3) / CELL - 0.5 - 1e-6)), short = (i: number, v: number): boolean => (i + 0.5) * CELL < v - 3 - 1e-6; // a tie counts the same wherever the drawing has been moved to
+    for (let y = from(y0); y < high && short(y, y1); y++) for (let x = from(x0); x < wide && short(x, x1); x++) if (this.stays[y * wide + x]) return true;
     return false;
   }
   /** The game has stopped drawing. */

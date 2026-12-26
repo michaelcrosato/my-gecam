@@ -4,6 +4,7 @@ import { glyph } from '../input/glyphs.ts';
 import { icon } from '../input/icons.ts';
 import { actionGlyphs, fitPicture, type Input, type Menu, createMenu, InputError, NAMED, Notices, Prompts, say, wayOf } from '../input/index.ts';
 import type { Touch } from '../input/touch.ts';
+import { scoresOf } from '../input/touch-layout.ts';
 import { sheetOfStyles } from './css.ts';
 import { shapeOf } from '../camera/frame.ts';
 import { Over } from './over.ts';
@@ -203,9 +204,9 @@ export class Hud {
   private measured(): Rect[] {
     const out: Rect[] = [], { on, box } = this, e = (this.edges = { left: 0, right: Infinity, above: Infinity }); this.ground = null;
     if (!box.w) return out;
-    if (this.scores) { // its size after assets/css/session.css of 52in1, .session-board
-      const w = this.stage.clientWidth || innerWidth, kx = on.W / box.w, ky = on.H / box.h, wide = Math.max(176, Math.min(288, 0.45 * w));
-      out.push({ what: 'scores', x0: (w - wide - box.x) * kx, y0: -box.y * ky, x1: (w - box.x) * kx, y1: (29 + 23.2 * this.scores - box.y) * ky });
+    if (this.scores) {
+      const w = this.stage.clientWidth || innerWidth, kx = on.W / box.w, ky = on.H / box.h, s = scoresOf(w, this.scores);
+      out.push({ what: 'scores', x0: (w - s.w - box.x) * kx, y0: -box.y * ky, x1: (w - box.x) * kx, y1: (s.h - box.y) * ky });
     }
     const first = out.length;
     if (this.open?.menu) for (const el of this.open.menu.el.querySelectorAll('h2, .menu-item')) { const q = this.rect(el, 'question'), had = out[first]; if (!had) out.push(q); else { had.x0 = Math.min(had.x0, q.x0); had.x1 = Math.max(had.x1, q.x1); had.y0 = Math.min(had.y0, q.y0); had.y1 = Math.max(had.y1, q.y1); } }

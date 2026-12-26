@@ -18,6 +18,7 @@ from the start (on foot), kilometres (driving, flying) or seconds held out (`sho
 
 **In a round** there is no title, no pause and no second run, and time does not wait. `g.round` is `{ mode, players, me, seconds, limit }`, otherwise null: `if (g.round) skipTheOpening();`. `players` have `name` and
 `color`: draw names as text. The top right corner of the window belongs to 52in1's scores: gauges, captions and `g.ui.room(...)` keep away by themselves, a drawing at fixed places has to do it.
+On a phone held upright everything written begins below the scores, your drawing too, and the pause button always stands at the left then.
 The same start for all comes from `g.rng` and `g.seed`; never from real time.
 
 **Challenges** are stretches of your game with a goal; 52in1 opens straight into them, so begin in the middle of things: no way there, no story, and what to do is plain within a second. Write them **below `build`**
