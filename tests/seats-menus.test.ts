@@ -54,6 +54,21 @@ describe('several players at one device', { timeout: 1200000 }, () => {
     const h = await open(); await plug(h, 0); await to(h, '2 to 4 players together, one screen'); await h.key('KeyW'); await press(h, 0, 0); await press(h, 0, 0); await h.until('play'); await h.eval(() => void dispatchEvent(new Event('blur'))); await h.until('pause'); assert.equal(await waits(h), ''); await h.key('Enter'); await h.until('play'); await h.beat(30); assert.equal(await h.phase(), 'play'); await h.close();
   });
 
+  test('what the game tells them stands in the picture: in each part with the buttons of whoever sits there, on one screen with the name of each', async () => {
+    /** Offers everybody something in every step, and tells each of them something. Then what is written where: whose name, which words, which buttons. */
+    const said = async (h: Hands) => {
+      await h.eval(() => { const g = (globalThis as any).__gecamSession.run, step = g.engine.step.bind(g.engine); g.engine.step = () => { for (const p of g.players) g.as(p, () => g.ui.offer('interact', p.n > 1 ? 'Open the tin' : 'Take the chair')); step(); }; for (const p of g.players) g.as(p, () => g.ui.tell(`Tip ${p.n}: {interact} works here`, { seconds: 60 })); });
+      const at = () => h.eval(() => { const g = (globalThis as any).__gecamSession.run, huds = [...new Set(g.seats.map((s: any) => s.g.ui.hud))] as any[]; return huds.map((hud) => ({ boxes: hud.told.taken.map((r: any) => r.what).sort(), lines: hud.lines.map((l: any) => { const input = l.who?.input ?? hud.input, laid = [...hud.told.cache].find(([k]: any) => k.includes(l.text))?.[1][0]; return [l.kind, l.who?.name ?? '', l.text, (laid?.rows ?? []).flatMap((r: any) => r.bits.filter((b: any) => b.plate).map((b: any) => b.bit.control)).join(), input.device]; }) })); });
+      await h.soon('nobody writes anything', async () => (await at()).every((x: any) => x.boxes.length > 1)); return at();
+    };
+    const split = await open(); await plug(split, 0); await to(split, '2 to 4 players together, split screen'); await split.key('KeyW'); await press(split, 0, 0); await press(split, 0, 0); await split.until('play');
+    assert.deepEqual(await said(split), [{ boxes: ['message', 'offer'], lines: [['offer', '', 'Take the chair', 'KeyE', 'kbm'], ['tip', '', 'Tip 1: {interact} works here', 'KeyE', 'kbm']] }, { boxes: ['message', 'offer'], lines: [['offer', '', 'Open the tin', 'square', 'pad'], ['tip', '', 'Tip 2: {interact} works here', 'square', 'pad']] }]);
+    // Under the pause menu nothing of it is left in any of the pictures.
+    await split.key('Escape'); await split.until('pause'); await split.beat(3); assert.deepEqual(await split.eval(() => (globalThis as any).__gecamSession.run.seats.map((s: any) => s.g.ui.hud.told.taken.length)), [0, 0]); await split.close();
+    const one = await open(); await plug(one, 0); await to(one, '2 to 4 players together, one screen'); await one.key('KeyW'); await press(one, 0, 0); await press(one, 0, 0); await one.until('play');
+    assert.deepEqual(await said(one), [{ boxes: ['message', 'offer', 'offer'], lines: [['offer', 'RED', 'Take the chair', 'KeyE', 'kbm'], ['offer', 'BLUE', 'Open the tin', 'square', 'pad'], ['tip', 'RED', 'Tip 1: {interact} works here', 'KeyE', 'kbm']] }], 'one tip after the other'); await one.close();
+  });
+
   test('the results name everybody, and another round has the same seats', async () => {
     const h = await open(); await plug(h, 0, 1); await to(h, '2 to 4 players against each other, one screen'); await press(h, 0, 0); await press(h, 1, 0); await press(h, 1, 0); await h.until('play'); await h.eval(() => { const g = (globalThis as any).__gecamSession.run; g.players[1].name = 'BLUE'; g.end({ winner: g.players[1], scores: [2, 5], lines: ['Two tins short'] }); }); await h.until('over');
     assert.deepEqual(await texts(h, '.results li'), ['Two tins short', 'BLUE 5', 'RED 2']); assert.deepEqual(await h.eval(() => [...document.querySelectorAll('.results .name')].map((e) => (e as HTMLElement).style.getPropertyValue('--who'))), ['#58b4ff', '#ff5a3c']); assert.equal(await h.eval(() => (globalThis as any).__gecamSession.checkpoint), null);
