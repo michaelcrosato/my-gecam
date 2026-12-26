@@ -305,6 +305,9 @@ export class Lighting {
     return this.layerView.v;
   }
 
+  /** Little work goes into each picture. */
+  get weak(): boolean { return this.q.giPasses < LIGHT_QUALITY.high.giPasses; }
+
   private setFrame(f: LightFrame, lamps: LampList, sky: Sky): void {
     const { fd, fu } = this, c = f.camera, e = c.matrixWorld.elements, tanY = Math.tan((c.fov * Math.PI) / 360), tanX = tanY * c.aspect;
     fd.copyWithin(16, 0, 16);

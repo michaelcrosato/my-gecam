@@ -14,6 +14,7 @@ import { palmOf } from '../engine/src/people/palm.ts';
 import { J, JOINTS, N, Skeleton80 } from '../engine/src/people/rig.ts';
 import { shell } from '../engine/src/people/shell.ts';
 import { levelsAt, PART, PULL, STEPS, WORDS } from '../engine/src/render/blobs.ts';
+import { calm } from '../tools/lib/blobs-calm.mjs';
 import { Stage } from '../tools/lib/stage.mjs';
 import { doll } from './helpers/doll.ts';
 import { bodies, clips, index, lab, load, slab, spot } from './people-lab.ts';
@@ -55,6 +56,11 @@ describe('files of people made of blobs', () => {
   test('the older kind is still read', async () => {
     const a = file.blobs, { blobs: b } = await readBlobFile(old(file), 'doll'); assert.equal(b.n, a.n); // in another order: each looks for its own
     for (let i = 0; i < a.n; i += 41) { let near = 0, d = 9; for (let j = 0; j < b.n; j++) { const e = Math.hypot(a.place[i * 3] - b.place[j * 3], a.place[i * 3 + 1] - b.place[j * 3 + 1], a.place[i * 3 + 2] - b.place[j * 3 + 2]); if (e < d) { d = e; near = j; } } assert.ok(d < 5e-5, `${d} m`); assert.deepEqual([...b.color.slice(near * 3, near * 3 + 3), b.joint[near * 4], b.part[near]], [...a.color.slice(i * 3, i * 3 + 3), a.joint[i * 4], a.part[i]]); const p = S(a.shape, i * 6), q = S(b.shape, near * 6); assert.ok(Math.hypot(...p.map((v, k) => v - q[k])) < Math.hypot(...p) * 0.01); }
+  });
+  test('blobs that look elsewhere than all around them are turned, and folds stay', () => {
+    const f = doll(base.rest, base.hip, { count: 30000 }).blobs, true_ = Int8Array.from(f.normal), off = (i: number) => Math.acos(Math.max(-1, Math.min(1, [0, 1, 2].reduce((s, k) => s + f.normal[i * 3 + k] * true_[i * 3 + k], 0) / 127 / 127))) * 57.3, odd: number[] = [];
+    for (let i = 7; i < f.n; i += 40) { const [x, y, z] = f.normal.subarray(i * 3, i * 3 + 3), l = Math.hypot(y, z, x + y) || 1; f.normal.set([-y, x, z].map((v) => Math.round((v / (Math.hypot(x, y, z) || l)) * 127)), i * 3); if (off(i) > 60) odd.push(i); }
+    const n = calm(f); assert.ok(odd.length > 200 && n >= odd.length * 0.9 && n < odd.length * 1.6, `${n} turned, ${odd.length} were wrong`); assert.ok(percent(odd.map(off), 0.95) < 12, `${percent(odd.map(off), 0.95)} degrees left`); const others = Array.from({ length: f.n }, (_, i) => i).filter((i) => i % 40 !== 7 && f.part[i] !== PART.shoes); assert.ok(percent(others.map(off), 0.98) < 12, `${percent(others.map(off), 0.98)} degrees off what was right`);
   });
   test('a broken file says what is wrong with it, whose it is, and what to do', async () => {
     const good = await writeBlobs(file, file.blobs), says = async (bytes: Uint8Array<ArrayBuffer>, re: RegExp) => assert.rejects(readBlobFile(bytes, 'joe'), (e: Error) => { assert.match(e.message, /blobs of "joe"/); assert.match(e.message, re); assert.match(e.message, /Fix: /); return true; }), head = (change: (h: any) => void) => old(file, change);

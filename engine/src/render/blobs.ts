@@ -254,15 +254,15 @@ export class BlobStore {
 }
 
 /** What a view hands over: its camera without the shift of a part of a pixel, that shift, and the textures of its G-buffer. */
-export interface Target { camera: PerspectiveCamera; jitter: readonly number[]; albedo: GPUTexture; normal: GPUTexture; glow: GPUTexture; velocity: GPUTexture; id: GPUTexture; depth: GPUTexture; index: number }
+export interface Target { camera: PerspectiveCamera; jitter: readonly number[]; albedo: GPUTexture; normal: GPUTexture; glow: GPUTexture; velocity: GPUTexture; id: GPUTexture; depth: GPUTexture; index: number; /** It is lit with little work. */ low: boolean }
 interface Seen { b: Blobs; rect: [number, number, number, number]; near: number; far: number; ppm: number; levels: { level: number; share: number }[]; turn: number; base: number }
 
 /** Draws the people made of blobs for one camera. */
 export class BlobLayer {
   /** Blobs that one picture may take, by its size; if there are more, everybody gets a coarser level. */
   room = 0;
-  /** On weak machines a level gives way to the next this much earlier. */
-  readonly coarser: number;
+  /** In a picture that is lit with little work a level gives way to the next this much earlier. */
+  coarser = 1;
   /** For looking at one level by itself. */
   only: number | null = null;
   /** Of the last picture: people, blobs looked at, turns taken. */
@@ -282,7 +282,7 @@ export class BlobLayer {
   /** Where everybody was in this camera's last picture, and how it saw. */
   private was = new WeakMap<Blobs, Matrix4>(); private view = new Matrix4(); private scale = [1, 1]; private fresh = true;
 
-  constructor(gpu: Gpu, low: boolean) { this.gpu = gpu; this.coarser = low ? 2 : 1; gpu.also(() => this.free()); }
+  constructor(gpu: Gpu) { this.gpu = gpu; gpu.own({ destroy: () => this.free() }); }
 
   /** After a cut nobody has come from anywhere. */
   cut(): void { this.fresh = true; }
@@ -335,9 +335,10 @@ export class BlobLayer {
 
   /** Draws everybody into the G-buffer. The solid world must be in it already. */
   draw(enc: GPUCommandEncoder, store: BlobStore, to: Target): void {
-    const { camera, jitter } = to, W = to.albedo.width, H = to.albedo.height, P = camera.projectionMatrix.elements, sx = (P[0] * W) / 2, sy = (P[5] * H) / 2, jx = W / 2 - jitter[0], jy = H / 2 - jitter[1], view = V.copy(camera.matrixWorldInverse), fresh = this.fresh;
-    // The picture may have got another shape since the last one.
-    if (W !== this.width || H !== this.height) { for (const k in this.t) this.t[k].destroy(); this.t = {}; this.width = W; this.height = H; this.room = Math.round(Math.min(240000, W * H * 0.55) * (this.coarser > 1 ? 0.6 : 1)); }
+    const { camera, jitter } = to, W = to.albedo.width, H = to.albedo.height, P = camera.projectionMatrix.elements, sx = (P[0] * W) / 2, sy = (P[5] * H) / 2, jx = W / 2 - jitter[0], jy = H / 2 - jitter[1], view = V.copy(camera.matrixWorldInverse);
+    // The picture may have got another shape since the last one, or less work: then nothing in it can be compared with where it was before.
+    this.coarser = to.low ? 2 : 1; this.room = Math.round(Math.min(240000, W * H * 0.55) * (to.low ? 0.6 : 1));
+    if (W !== this.width || H !== this.height) { for (const k in this.t) this.t[k].destroy(); this.t = {}; this.width = W; this.height = H; this.fresh = true; } const { fresh } = this;
     if (fresh) { this.view.copy(view); this.scale = [sx, sy]; this.fresh = false; }
     const seen = this.look(store.list, view, sx, sy, jx, jy); this.stats.people = seen.length; this.stats.blobs = this.stats.turns = 0;
     if (seen.length) this.paint(enc, store, to, seen, view, [sx, sy, jx, jy], fresh);

@@ -17,7 +17,8 @@ import { SeeThrough, smoky } from './see-through.ts';
 
 /** Pixels of the light passes for a 4:3 picture, and how much work goes into each. */
 export interface Lit { size: readonly [number, number]; quality: LightQuality }
-export interface World3 { scene: Scene; rays: RayWorld; lamps: LampList; sky: Sky; table: MaterialTable; air?: Air; wet?: number; heat?: number; seeThrough: readonly Mesh[]; blobs?: BlobStore; /** Everybody's heads, and how those are hidden that must not be shown. */ heads?: readonly Head[]; faces?: Hides }
+/** `blobs`: people made of them, if the world has any. `heads`: everybody's, and `faces` how those are hidden that must not be shown. */
+export interface World3 { scene: Scene; rays: RayWorld; lamps: LampList; sky: Sky; table: MaterialTable; air?: Air; wet?: number; heat?: number; seeThrough: readonly Mesh[]; blobs?: BlobStore; heads?: readonly Head[]; faces?: Hides }
 
 /** Everything one camera needs to see and record: its own G-buffer, light history, electronics and tape. */
 export class View {
@@ -58,7 +59,7 @@ export class View {
     this.best = { size: [width, height], quality }; this.least = least ?? this.best; quality = this.light((this.shape = shape), high); [width, height] = this.pixels; this.anew = gpu.renewable();
     this.renderer = renderer; this.gpu = gpu; this.model = model;
     this.gbuffer = new GBuffer(renderer, width, height);
-    this.people = new BlobLayer(gpu, quality.giPasses < LIGHT_QUALITY.high.giPasses);
+    this.people = new BlobLayer(gpu);
     this.lighting = new Lighting(gpu, width, height, quality);
     this.recorder = new Recorder(gpu, model, this.best.size, format); this.recorder.resize(shape, [width, height]);
     this.electronics = new Electronics(model);
@@ -126,7 +127,7 @@ export class View {
     this.gbuffer.render(world.scene, this.camera);
     const q = this.gpu.device.queue, tex = (t: any) => (this.renderer.backend as any).get(t).texture as GPUTexture, some = smoky(world.seeThrough);
     let enc = this.gpu.device.createCommandEncoder({ label: 'light' });
-    if (world.blobs) { const g = this.gbuffer; this.people.draw(enc, world.blobs, { camera: this.camera, jitter: this.lighting.jitter, albedo: tex(g.albedo), normal: tex(g.normal), glow: tex(g.emissive), velocity: tex(g.velocity), id: tex(g.id), depth: tex(g.depth), index: this.index }); }
+    if (world.blobs) { const g = this.gbuffer; this.people.draw(enc, world.blobs, { camera: this.camera, jitter: this.lighting.jitter, albedo: tex(g.albedo), normal: tex(g.normal), glow: tex(g.emissive), velocity: tex(g.velocity), id: tex(g.id), depth: tex(g.depth), index: this.index, low: this.lighting.weak }); }
     world.sky.record(enc);
     world.table.flush(enc);
     this.lighting.render(enc, { camera: this.camera, time, exposure: s.exposure, wet: world.wet, heat: world.heat }, this.gbuffer, tex, world.rays, world.lamps, world.sky, world.table);

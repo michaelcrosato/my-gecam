@@ -196,8 +196,6 @@ export class Gpu {
     return t;
   }
   private made: { destroy(): void }[] | null = null;
-  /** Whoever makes things only when they are needed says here how to give them back: with everything else that is being made right now. */
-  also(free: () => void): void { this.made?.push({ destroy: free }); }
   /** Runs `fn` and hands back what gives all textures and buffers made in it back to the card. */
   owned<T>(fn: () => T): { value: T; free: () => void } {
     const outer = this.made, mine: { destroy(): void }[] = (this.made = []);

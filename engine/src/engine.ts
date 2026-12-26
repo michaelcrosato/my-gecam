@@ -110,7 +110,7 @@ export class Engine {
     this.sync = new SceneSync(this.rays, this.table);
     this.lamps = new LampList(this.gpu);
     this.sky = new Sky(this.gpu);
-    const { software } = this.gpu, phone = /Android|Mobile/i.test(navigator.userAgent);
+    const software = /swiftshader|llvmpipe|basic render/i.test(`${(device as any).adapterInfo?.architecture} ${(device as any).adapterInfo?.description}`), phone = /Android|Mobile/i.test(navigator.userAgent);
     this.low = this.sky.small = software || phone || o.quality === 'low';
     const { aspect, open, high }: Window = o.window ?? { aspect: 4 / 3, open: false }, [w, h] = software ? [200, 136] : this.low ? SMALL.size : [800, 540];
     this.view = new View(renderer, this.gpu, o.model, w, h, LIGHT_QUALITY[this.low ? 'low' : 'high'], this.format, { shape: shapeOf(aspect), high, least: this.low ? undefined : SMALL }); this.view.recorder.open = open;
