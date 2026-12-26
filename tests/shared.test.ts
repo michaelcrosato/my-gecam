@@ -3,7 +3,7 @@
 import { type Copy, counted, keys, load, type Plan, type Shared, share, unlike } from './shared-lab.ts'; // first of all: see there
 import assert from 'node:assert/strict';
 import { before, describe, test } from 'node:test';
-import { MeshStandardMaterial, Texture } from 'three/webgpu';
+import { Group, MeshStandardMaterial, Texture } from 'three/webgpu';
 import { tongue } from '../engine/src/core/tongue.ts';
 import { Door } from '../engine/src/place/buildings/doors.ts';
 import './flight-lab.ts'; // somebody who draws dials
@@ -77,6 +77,15 @@ describe('one world, several copies', () => {
         o(t, 1.5, () => { assert.deepEqual(names(), each); for (const c of all) assert.ok(c.run.crews && c.run.players[c.id].filmed, 'the stick means what it looks like in the picture'); }); o(t, 3.5, () => assert.deepEqual(names(), ['Operator Ray', 'Operator Ray'])); o(t, 5, () => assert.deepEqual(names(), each));
       },
     }); assert.deepEqual([r.errors, r.fails, r.issues, r.warnings], [[], [], [], []]);
+  });
+
+  test('what is the game\'s own and stands in its state is known everywhere: something that comes into a hand later, a leaf that swings in its frame, and what one holds that is in no library', async () => {
+    const club = (): Group => { const g = new Group(); g.add(slab(0, 0.4, 0, 0.05, 0.8, 0.05)); return g; }, o = once(), r = await share({
+      spec: { controls: 'walk', build(g: any) { g.player.walk(walk); const ray = g.people.add('woman_cardigan', { at: [4, -6], facing: 180, name: 'Ray' }), frame = new Group(), leaf = slab(0.5, 1, 0, 1, 2, 0.05), s: any = { ray, clubs: new Map(g.players.map((p: any) => [p, club()])), gate: { leaf }, spare: [club()] }; frame.add(leaf); g.world.add(frame, { at: [9, 0, -9], solid: false });
+        g.run(function* () { yield 1; ray.hold(s.spare[0]); g.players[1].person.hold(s.clubs.get(g.players[1])); g.players[0].person.hold('cup', 'left'); yield 2; ray.hold(null); g.players[1].person.hold(null); }); return s; }, update(g: any, s: any) { s.gate.leaf.rotation.y = Math.min(1.2, g.time * 0.4); } }, n: 2, play: 6,
+      each: (all, t) => { const [h, g] = all as [Copy, Copy], A = state(h), B = state(g); o(t, 2.5, () => { assert.ok(B.ray.holding() === B.spare[0] && A.ray.holding() === A.spare[0], 'Ray holds nothing'); assert.ok(g.run.players[1].person.holding() === B.clubs.get(g.run.players[1]), 'he does not see it in his own hand'); assert.equal(g.run.players[0].person.holding('left')?.name, 'cup'); });
+        o(t, 5, () => { assert.ok(!B.ray.holding() && !g.run.players[1].person.holding()); assert.ok(Math.abs(B.gate.leaf.rotation.y - 1.2) < 0.02 && B.gate.leaf.parent.position.x === 9, `the gate stands at ${B.gate.leaf.rotation.y}`); }); },
+    }); assert.deepEqual([r.errors, r.fails, r.issues, r.warnings], [[], [], [], []]); for (const c of r.copies) assert.equal(c.world.odd, null);
   });
 
   test('two copies that have not built the same world are told so, and one that changes as soon as play begins is no other world', async () => {

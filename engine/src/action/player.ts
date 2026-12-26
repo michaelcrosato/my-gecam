@@ -3,7 +3,7 @@ import { Operator } from '../camera/holders.ts';
 import { type HoldId, HOLDS, LEAN } from '../camera/motion.ts';
 import type { Facing, Game, Hit, Person, Place, PlayerPart, Surface, Target, Vehicle } from '../contract.ts';
 import { fail, options } from '../core/errors.ts';
-import { goneFrom, type Link, numbered, type Shape, Tally, type Things } from '../core/link.ts';
+import { goneFrom, type Link, numbered, type Shape, SHAPES, Tally, type Things } from '../core/link.ts';
 import { driverOf, playersOf, type Seat } from '../core/seats.ts';
 import { burns } from './torch.ts';
 import { AimAssist, type AimTarget } from '../input/assists.ts';
@@ -337,7 +337,7 @@ export class Player implements PlayerPart {
    * What only he knows, said by his own copy many times a second: feet and speed, heading, pitch, how far he leans; grounded 1, low 2, aims 4, torch on 8; shots he has fired; how often he was put
    * somewhere. In a vehicle that is told by itself, and here is only where he looks.
    */
-  static readonly SHAPE: Shape = { pos: [0, 1, 2], vel: [3, 4, 5], angles: [6, 7], steps: [9, 10], area: 11 };
+  static readonly SHAPE: Shape = SHAPES.player;
   take(): number[] { const p = this.position, v = this.velocity; return [p.x, p.y, p.z, v.x, v.y, v.z, this.heading, this.pitch, this.leant, (this.grounded ? 1 : 0) | (this.crouching ? 2 : 0) | (this.aiming ? 4 : 0) | (this.torch.on ? 8 : 0), this.shots, this.warps.facts()[0]]; }
   give(n: readonly number[]): void {
     if (n[11] !== this.warps.facts()[0]) return; // said before he was put where he is now

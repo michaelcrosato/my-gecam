@@ -12,6 +12,8 @@ import type { Random } from './random.ts';
 export interface Link {
   /** Does this copy decide? */
   readonly decides: boolean;
+  /** `build` has come back with this: what the game keeps in it is there on every copy. */
+  built?(state: unknown): void;
   /** Somebody who plays here wants something of the world. `who`: his number; then numbers of things and plain numbers, for `run.grant` on the copy that decides. */
   ask(what: Wish, who: number, ...n: number[]): void;
   /** Does this copy move this vehicle? Left out: the one at which its driver sits, else the one that decides. */
@@ -46,6 +48,12 @@ export interface Shared {
 }
 /** What the numbers of `take` mean, by their place in the list: for whoever draws something between two messages. */
 export interface Shape { readonly pos: readonly number[]; readonly vel: readonly number[]; /** Degrees: the short way round. */ readonly angles: readonly number[]; /** Kinds, counters, switches. */ readonly steps: readonly number[]; /** Counts how often it was put somewhere else: nobody slides there. */ readonly area?: number }
+
+/** Of everything that moves by itself. They stand here, because whoever carries messages has to know them and must not bring cars into the page of a game that has none. What each number is says `take` itself. */
+export const SHAPES = {
+  player: { pos: [0, 1, 2], vel: [3, 4, 5], angles: [6, 7], steps: [9, 10], area: 11 }, person: { pos: [0, 1, 2], vel: [3, 4, 5], angles: [6, 7, 8], steps: [10] },
+  vehicle: { pos: [0, 1, 2], vel: [3, 4, 5], angles: [], steps: [17, 18], area: 19 }, plane: { pos: [0, 1, 2], vel: [3, 4, 5], angles: [], steps: [18], area: 19 }, door: { pos: [], vel: [], angles: [], steps: [] },
+} as const satisfies Record<string, Shape>;
 
 /** Is another copy the one that decides? Then people have no will here, cars no drivers and nobody comes to harm. */
 export const follows = (g: Game): boolean => (g as unknown as { follows?: boolean }).follows === true;

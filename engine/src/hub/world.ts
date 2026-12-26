@@ -1,12 +1,8 @@
 import type { Object3D } from 'three/webgpu';
-import { Player } from '../action/player.ts';
+import type { Player } from '../action/player.ts';
 import type { Game } from '../contract.ts';
 import type { GameRun } from '../core/game.ts';
-import { type Kind, type Link, PLACED, type Shape, type Wish } from '../core/link.ts';
-import { Person } from '../people/person.ts';
-import { Door } from '../place/buildings/doors.ts';
-import { Aircraft } from '../vehicles/aircraft.ts';
-import { Car } from '../vehicles/car.ts';
+import { type Kind, type Link, numbered, PLACED, type Shape, SHAPES, type Wish } from '../core/link.ts';
 import { type Found, tongue, wordy } from '../core/tongue.ts';
 import { Learn, Look, type Names, type Plain, type Words } from './mirror.ts';
 import type { Round } from './round.ts';
@@ -25,15 +21,15 @@ type Any = any;
 const shaped = (s: Shape, more: Partial<TrackShape> = {}): TrackShape => ({ pos: s.pos, vel: s.vel, angles: s.angles, steps: s.steps, area: s.area, rests: 0.12, ...more });
 /** How each kind of record is written, how it is shown between two of them, and which things it is about. */
 export const TOLD: Record<Exclude<RecordKind, 'player'>, { layout: Layout; shape: TrackShape; kind: Kind }> = {
-  person: { layout: LAYOUT.person, shape: shaped(Person.SHAPE), kind: 'person' },
-  vehicle: { layout: LAYOUT.car, shape: shaped(Car.SHAPE, { carry: () => true, lead: [6, 7, 8, 9], quats: [6] }), kind: 'vehicle' },
-  plane: { layout: LAYOUT.plane, shape: shaped(Aircraft.SHAPE, { carry: () => true, lead: [6, 7, 8, 9], quats: [6] }), kind: 'vehicle' },
-  door: { layout: LAYOUT.door, shape: shaped(Door.SHAPE), kind: 'door' },
+  person: { layout: LAYOUT.person, shape: shaped(SHAPES.person), kind: 'person' },
+  vehicle: { layout: LAYOUT.car, shape: shaped(SHAPES.vehicle, { carry: () => true, lead: [6, 7, 8, 9], quats: [6] }), kind: 'vehicle' },
+  plane: { layout: LAYOUT.plane, shape: shaped(SHAPES.plane, { carry: () => true, lead: [6, 7, 8, 9], quats: [6] }), kind: 'vehicle' },
+  door: { layout: LAYOUT.door, shape: shaped(SHAPES.door), kind: 'door' },
   thing: { layout: LAYOUT.thing, shape: shaped(PLACED, { quats: [3], snap: 2 }), kind: 'prop' },
   mesh: { layout: LAYOUT.thing, shape: shaped(PLACED, { quats: [3], snap: 2 }), kind: 'mesh' },
   lamp: { layout: LAYOUT.thing, shape: shaped(PLACED, { quats: [3], snap: 2 }), kind: 'lamp' },
 };
-const HIM = shaped(Player.SHAPE, { rests: undefined });
+const HIM = shaped(SHAPES.player, { rests: undefined });
 /** How far a player is told, on the way to the host and on from there: his own time, his own list, and the vehicle he moves. */
 export interface Shown { t: number; list: number[]; k: number; car: { n: number; kind: 'vehicle' | 'plane'; list: number[] } | null }
 export function shownOut(t: number, p: Player, k: number, car: { n: number; kind: 'vehicle' | 'plane'; list: readonly number[] } | null): string { const o = put(new Out().u(t, 24), LAYOUT.player, p.take()).u(k, 5).u(car ? 1 : 0, 1); if (car) put(o.u(car.n, 17).u(car.kind === 'plane' ? 1 : 0, 1), TOLD[car.kind].layout, car.list); return o.text; }
@@ -55,6 +51,9 @@ class Lines implements Words {
     if (line && tongue.original(line) === t) return [mood, line as unknown as Plain]; if (/\p{L}{2} +\p{L}{2}/u.test(t) && this.unlisted.size < 30) this.unlisted.add(t); return null;
   }
 }
+
+/** Is it part of somebody, or in his hand, or on a vehicle? Then it goes where he goes. */
+export const hung = (o: Object3D): boolean => { for (let p: Object3D | null = o.parent; p; p = p.parent) if (p.userData['person'] || p.userData['vehicle']) return true; return false; };
 
 /** Somebody who sits at another copy: when his word comes, and where it says he is. */
 export class Mover {
@@ -116,6 +115,18 @@ export abstract class World implements Link {
   abstract moves(vehicle: object): boolean;
   tells(_what: string, ..._args: unknown[]): void {}
 
+  /**
+   * What is the game's own and hangs nowhere yet, a wooden foot that somebody will have in his hand, or hangs in something else, the leaf of a gate, has a number as well when it stands in the state: the
+   * state is made in the same way on every copy. What belongs to the engine has one already, or somebody it belongs to.
+   */
+  built(state: unknown): void {
+    const { run } = this, t = run.things!, own = new Set<unknown>(this.telling.built), seen = new Set<unknown>(); let left = 3000;
+    const at = (x: Any, deep: number): void => {
+      if (!x || typeof x !== 'object' || deep > 4 || left-- < 0 || seen.has(x) || own.has(x) || x.isVector3) return; seen.add(x); if (x.isObject3D) { if (!hung(x) && !t.of(x)) numbered(run, 'mesh', x); return; } if (t.of(x)) return;
+      if (Array.isArray(x) || x instanceof Set) { for (const e of x) at(e, deep + 1); return; } if (x instanceof Map) { for (const [k, e] of x) { at(k, deep + 1); at(e, deep + 1); } return; } const p = Object.getPrototypeOf(x); if (p !== Object.prototype && p !== null) return;
+      for (const k of Object.keys(x)) { const d = Object.getOwnPropertyDescriptor(x, k)!; if (!d.get) at(d.value, deep + 1); }
+    }; at(state, 0);
+  }
   /** The world stands, and every copy has taken the first step in it: what is as it is now needs no word. */
   begin(run: GameRun, state: unknown): void {
     this.run = run; if (state && typeof state === 'object') this.state = state; for (const p of run.players) this.paths.set(p, `P${p.n}`);

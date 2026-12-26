@@ -8,7 +8,7 @@ import type { Person } from '../people/person.ts';
 import type { Car } from '../vehicles/car.ts';
 import { changes, type Plain } from './mirror.ts';
 import { head, In, Out, put } from './wire.ts';
-import { BATCH, DT, type Event, FLOW, kindOf, Mover, PACKET, SELDOM, shownIn, shownOut, STATE, TOLD, World } from './world.ts';
+import { BATCH, DT, type Event, FLOW, hung, kindOf, Mover, PACKET, SELDOM, shownIn, shownOut, STATE, TOLD, World } from './world.ts';
 
 type Any = any;
 type At = { readonly x: number; readonly y: number; readonly z: number };
@@ -56,7 +56,7 @@ export class Host extends World {
   private letters = FLOW; private at = 0;
 
   /** What had been built when play began: the others say what they have, and by the time that is here a car may have come or gone. */
-  private built: { sum: string; counts: Record<string, number> } = { sum: '', counts: {} };
+  private first: { sum: string; counts: Record<string, number> } = { sum: '', counts: {} };
 
   ask(): void { throw new Error('whoever decides asks nobody'); }
   /** A vehicle goes on being moved here until its driver has it: until the first word of him comes in which he does. */
@@ -64,7 +64,7 @@ export class Host extends World {
   private get there(): Guest[] { return this.guests.filter((g) => !g.p.gone); }
 
   protected start(): void {
-    const { run } = this, t = run.things!, all = run.players as readonly Player[]; this.built = { sum: t.sum(), counts: t.counts() }; this.events = []; this.guests = all.filter((p) => !p.here).map((p) => new Guest(p, this.round.players[p.n - 1]!.id)); for (const g of this.guests) { g.own = this.own(g); g.known.set(`P${g.p.n}`, this.plain(g.p.facts())); }
+    const { run } = this, t = run.things!, all = run.players as readonly Player[]; this.first = { sum: t.sum(), counts: t.counts() }; this.events = []; this.guests = all.filter((p) => !p.here).map((p) => new Guest(p, this.round.players[p.n - 1]!.id)); for (const g of this.guests) { g.own = this.own(g); g.known.set(`P${g.p.n}`, this.plain(g.p.facts())); }
     for (const [w, x] of this.all()) this.facts.set(w, this.plain(x.facts())); for (const p of all) { this.facts.set(`F${p.n}`, this.plain(p.fate())); this.facts.set(`P${p.n}`, this.plain(p.facts())); } for (const [n, l] of t.all<Any>('lamp')) this.lamps.set(n, [l.on, l.level, l.flicker]);
     for (const [n, u] of t.all<Any>('use')) if (u.when) this.offers.set(n, { u, open: 0, told: 0 }); this.mirrored = this.look.take(this.state); t.onMade = (kind, n, x, how) => this.made(kind, n, x, how as Any); t.onGone = (_kind, _n, x) => { const w = t.word(x)!; this.facts.delete(w); this.tells('gone', w); };
     this.remember(); run.engine.use('what the game has moved', { step: () => this.compare() }, 0.5); // right after the game's own code
@@ -113,8 +113,8 @@ export class Host extends World {
   private word(g: Guest, [what, ...a]: unknown[]): void {
     const { run } = this, { p } = g;
     if (what === 'facts') p.learn(this.whole(`P${p.n}`, a[0], g.known)); else if (what === 'car') { const c = g.car; if (c && run.things!.word(c) === a[0]) c.learn(this.whole(a[0] as string, a[1], g.known)); }
-    else if (what === 'sum' && a[0] !== this.built.sum) {
-      const { counts } = this.built, theirs = (a[1] && typeof a[1] === 'object' ? a[1] : {}) as Record<string, unknown>, other = Object.keys({ ...counts, ...theirs }).filter((k) => counts[k] !== theirs[k]).map((k) => `${Number(theirs[k] ?? 0)} of the kind "${k}" there, ${counts[k] ?? 0} here`);
+    else if (what === 'sum' && a[0] !== this.first.sum) {
+      const { counts } = this.first, theirs = (a[1] && typeof a[1] === 'object' ? a[1] : {}) as Record<string, unknown>, other = Object.keys({ ...counts, ...theirs }).filter((k) => counts[k] !== theirs[k]).map((k) => `${Number(theirs[k] ?? 0)} of the kind "${k}" there, ${counts[k] ?? 0} here`);
       this.odd = `${p.name} has built another world: ${other.join('; ') || 'as many things, and not the same ones'}`; run.log(this.odd); console.warn(`gecam, shared world: ${this.odd}`);
     }
   }
@@ -136,7 +136,7 @@ export class Host extends World {
 
   // ---- things without a will that the game moves by hand ---------------------------------------------------------
   /** Models of the library, meshes of the game's own, lamps that hang in the world. */
-  private *still(): Generator<[string, Object3D]> { const { run } = this, t = run.things!; for (const kind of ['prop', 'mesh', 'lamp'] as const) for (const [, o] of t.all<Object3D>(kind)) if (kind !== 'lamp' || o.parent === run.scene) yield [t.word(o)!, o]; }
+  private *still(): Generator<[string, Object3D]> { const { run } = this, t = run.things!; for (const kind of ['prop', 'mesh', 'lamp'] as const) for (const [, o] of t.all<Object3D>(kind)) if (kind === 'lamp' ? o.parent === run.scene : !hung(o)) yield [t.word(o)!, o]; }
   private static place(o: Object3D, into: number[] = []): number[] { const p = o.position, q = o.quaternion; into[0] = p.x; into[1] = p.y; into[2] = p.z; into[3] = q.x; into[4] = q.y; into[5] = q.z; into[6] = q.w; into[7] = o.visible && o.parent ? 1 : 0; return into; }
   private remember(): void { for (const [, o] of this.still()) this.stood.set(o, Host.place(o, this.stood.get(o))); }
   private compare(): void { const now: number[] = []; for (const [w, o] of this.still()) { const was = this.stood.get(o); Host.place(o, now); if (!was || now.some((x, i) => Math.abs(x - was[i]!) > 1e-4)) this.moving.add(w); } }
@@ -195,7 +195,7 @@ export class Host extends World {
     };
     const worn = new Set<unknown>(all.flatMap((p) => [p.person, p.double])), told = new Set<unknown>([...all.filter((p) => p.here).map((p) => p.vehicle), ...this.guests.filter((g) => g.car && !this.moves(g.car)).map((g) => g.car)]); // those are told with whoever drives them
     for (const [k, p] of t.all<Person>('person')) if (!worn.has(p)) add('person', k, () => p.take(), p.position); for (const [k, c] of t.all<Car>('vehicle')) if ((c as Any).take && !told.has(c)) add(kindOf(c), k, () => c.take(), c.position); for (const [k, d] of t.all<Any>('door')) add('door', k, () => d.take(), d.position);
-    for (const b of (run.world as Any).bodies.list as { object: Object3D }[]) { const w = t.word(b.object); if (w) this.moving.add(w); } for (const w of this.moving) { const x = t.by(w) as Object3D | null; if (x) add(w[0] === 'm' ? 'mesh' : w[0] === 'l' ? 'lamp' : 'thing', Number(w.slice(1)), () => Host.place(x), x.position); else this.moving.delete(w); }
+    for (const b of (run.world as Any).bodies.list as { object: Object3D }[]) { const w = t.word(b.object); if (w) this.moving.add(w); } for (const w of this.moving) { const x = t.by(w) as Object3D | null; if (x && !hung(x)) add(w[0] === 'm' ? 'mesh' : w[0] === 'l' ? 'lamp' : 'thing', Number(w.slice(1)), () => Host.place(x), x.position); else this.moving.delete(w); }
     const send = (): boolean => { const d = o.text; if (this.letters < d.length || !this.round.send(d, { reliable: false })) { this.stats.waits++; return false; } this.letters -= d.length; this.stats.packets++; this.stats.letters += d.length; this.stats.longest = Math.max(this.stats.longest, d.length); return true; };
     // One message as a rule, and a second one for what has found no room in it.
     let packed: Entry[] = [], more = 1; const done = (): void => { if (send()) for (const e of packed) { e.at = n; e.waits = 0; if (e.again) e.again--; } packed = []; }; list.sort((a, b) => b.weight - a.weight);

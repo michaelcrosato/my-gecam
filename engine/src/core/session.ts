@@ -157,7 +157,7 @@ export class Session {
     const g = this.run as any, game = this.run.forGame;
     void g.sky; // clock and weather always run
     g.shake = this.settings.value.shake;
-    this.state = this.guard('build', () => this.spec.build(game)); if (is) { g.ui.goal(is.goal); if (is.set) this.guard(`challenge "${id}": set`, () => is.set!(game, this.state)); }
+    this.state = this.guard('build', () => this.spec.build(game)); this.run.link?.built?.(this.state); if (is) { g.ui.goal(is.goal); if (is.set) this.guard(`challenge "${id}": set`, () => is.set!(game, this.state)); }
     this.seated(); this.spectators.clear(); this.run.onOut = (s) => this.watches(s); void g.cam; void g.ui; void g.sound; this.run.films();
     this.engine.use('game', { step: (dt) => this.update(dt) }, 0);
     this.bots = this.run.seats.map((s) => (s.where !== 'net' && (demo || s.auto) ? new Bot(s.g) : null)); this.begun = false;

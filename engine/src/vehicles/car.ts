@@ -1,7 +1,7 @@
 import { BoxGeometry, Matrix4, Object3D, Quaternion, Vector3 } from 'three/webgpu';
 import type { Controls, Driver, Facing, Game, Place, Surface, Vehicle } from '../contract.ts';
 import { choose, fail } from '../core/errors.ts';
-import { type Shape, Tally } from '../core/link.ts';
+import { type Shape, SHAPES, Tally } from '../core/link.ts';
 import type { Random } from '../core/random.ts';
 import type { World } from '../world/index.ts';
 import type { Plan } from './bump.ts';
@@ -204,7 +204,7 @@ export class Car implements Vehicle {
   loose(): void { if (!this.rail || this.given) return; this.rail = null; const p = this.position; this.place({ x: p.x, y: p.y, z: p.z } as Vector3, this.heading, this.speed); this.jumped = false; this.moved--; }
   // ---------------------------------------------------------------------------------- on another copy of the run (core/link.ts)
   /** Middle of its mass, speed, attitude, turning (rad/s); angle of the front wheels, throttle, brake, revs, gear; switches (see `take`); how often it was put somewhere. */
-  static readonly SHAPE: Shape = { pos: [0, 1, 2], vel: [3, 4, 5], angles: [], steps: [17, 18], area: 19 };
+  static readonly SHAPE: Shape = SHAPES.vehicle;
   private readonly said = [0, 0, 0, 1];
   take(): number[] {
     const b = this.body, c = this.controls, q = this.said, s = q[0]! * b.qx + q[1]! * b.qy + q[2]! * b.qz + q[3]! * b.qw < 0 ? -1 : 1, lights = this.lights, i = this.indicator; q[0] = b.qx * s; q[1] = b.qy * s; q[2] = b.qz * s; q[3] = b.qw * s; // never the other sign for the same attitude: one can count between two of them

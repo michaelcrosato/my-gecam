@@ -4,7 +4,7 @@ import type { Controls, Done, Driver, Facing, Game, Hit, Person, Place, Route, S
 import { Assets } from '../core/assets.ts';
 import { Bot } from '../core/autopilot.ts';
 import { choose, fail, options } from '../core/errors.ts';
-import { diceFor, follows, type Shape } from '../core/link.ts';
+import { diceFor, follows, type Shape, SHAPES } from '../core/link.ts';
 import type { Random } from '../core/random.ts';
 import { driverOf, handsOf, lensesOf, looksOf, nearestEye } from '../core/seats.ts';
 import type { Lamp } from '../light/lamps.ts';
@@ -348,7 +348,7 @@ export class Aircraft implements Vehicle {
    * The same numbers as a car says (Car.SHAPE), and in the places of wheel and gears what a pilot has in his hands: middle of its mass, speed, attitude, turning; pedals, throttle, brake, revs, stick; stick
    * to the side, flaps, wheels, engine, boost and lamps in one; how often it was put somewhere.
    */
-  static readonly SHAPE: Shape = { pos: [0, 1, 2], vel: [3, 4, 5], angles: [], steps: [18], area: 19 };
+  static readonly SHAPE: Shape = SHAPES.plane;
   /** How often the rules have put it somewhere. */
   moved = 0;
   private readonly said = new Quaternion(); private told: readonly number[] | null = null; private put = -1; private landed = false;
