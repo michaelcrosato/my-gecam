@@ -5,7 +5,11 @@ import { fork } from 'node:child_process'; import { fileURLToPath } from 'node:u
 
 /** Megabytes and seconds. A game takes some tenths of a second and a tenth of the memory, the worst source there is so far three seconds; on a machine with much to do everything takes longer. */
 const LIMIT = { memory: 700, time: 30 };
-let child = null, turn = Promise.resolve();
+/** A command asks once, at its beginning, and then runs for minutes: after so many seconds without a question the process goes, and with it the 90 MB it holds. */
+const REST = 2;
+let child = null, turn = Promise.resolve(), rest = null;
+/** Is one there right now? */
+export const waits = () => !!child?.connected;
 
 /**
  * Has one of the functions in reader-child.mjs answer: ask('words', [dir]), ask('speakers', [files, voices]). One question after the other, so that nobody else pays for a source that ends the
@@ -21,13 +25,13 @@ function reader(memory) {
 }
 
 function once(what, args, { memory, time }) {
-  const c = reader(memory), wait = (yes) => { for (const x of [c, c.channel]) x?.[yes ? 'ref' : 'unref'](); }; wait(true); // while somebody waits, this process stays; afterwards nobody has to end the other one
+  clearTimeout(rest); const c = reader(memory), wait = (yes) => { for (const x of [c, c.channel]) x?.[yes ? 'ref' : 'unref'](); }; wait(true); // while somebody waits, this process stays; afterwards nobody has to end the other one
   return new Promise((done, fail) => {
     const on = {
       message: (m) => (m.error === undefined ? end(done, m.answer) : end(fail, new Error(m.error))), error: (e) => dies(e.message),
       exit: (code, signal) => dies(code === 134 || signal === 'SIGABRT' ? `it needed more than ${memory} MB of memory` : `its process ended (${signal ?? code})`), // out of memory is an abort in Node
     };
-    const end = (f, x) => { clearTimeout(late); for (const k of Object.keys(on)) c.off(k, on[k]); wait(false); f(x); };
+    const end = (f, x) => { clearTimeout(late); for (const k of Object.keys(on)) c.off(k, on[k]); wait(false); if (child === c) { rest = setTimeout(() => { if (child === c) child = null; if (c.connected) c.disconnect(); }, REST * 1000); rest.unref(); } f(x); };
     const dies = (why) => { if (child === c) child = null; end(fail, new Error(why)); c.kill('SIGKILL'); };
     const late = setTimeout(() => dies(`it had not come to an end after ${time} seconds`), time * 1000);
     for (const k of Object.keys(on)) c.on(k, on[k]); try { c.send({ what, args }, (e) => { if (e) dies(e.message); }); } catch (e) { dies(e.message); }

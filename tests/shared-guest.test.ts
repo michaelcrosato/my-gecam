@@ -162,6 +162,13 @@ describe('what a guest does, has and sees', () => {
     } finally { (PARTS as any).sound = was; }
   });
 
+  test('whoever has his car put back on the road is put there once, by his own copy: the one that decides does not answer his keys as well', async () => {
+    const o = once(), leaps: string[] = [], was = new Map<string, any>(), r = await share({ n: 2, how: 'versus', play: 9, spec: { controls: ['drive', 'walk'], build(g: any) { const cars = g.players.map((_: any, i: number) => g.vehicles.add('sedan_us', { at: [i * 6, 0], facing: 0 })); g.players.forEach((p: any, i: number) => p.drive(cars[i])); return { cars }; } }, each: (all, t) => {
+      const b = all[1]!.session.input.bot; if (t > 1 && t < 5) b.set('throttle', 1); if (t > 2 && t < 2.6) b.set('steer', 0.4); o(t, 5.2, () => b.press('reset', 0.1)); o(t, 6.6, () => b.press('reset', 0.1)); o(t, 7.6, () => b.press('headlights', 0.8));
+      for (const c of all) { const p = state(c).cars[1].position, q = was.get(c.key); if (q && p.distanceTo(q) > 1.5) leaps.push(`${c.key} to ${p.x.toFixed(0)},${p.z.toFixed(0)}`); was.set(c.key, p.clone()); }
+    } }); sound(r); const at_ = (k: string): string[] => leaps.filter((l) => l.startsWith(k)).map((l) => l.slice(6)); assert.equal(at_('p1').length, 2, `${leaps}`); assert.deepEqual(at_('p0'), at_('p1')); const [h, g] = r.copies as [Copy, Copy]; assert.equal(h.run.journal.filter(([, w]: [number, string]) => /reset the car/.test(w)).length, 2); assert.equal(state(h).cars[1].lights, state(g).cars[1].lights); assert.notEqual(state(g).cars[1].lights, state(g).cars[0].lights);
+  });
+
   test('a picture that cannot be taken is not waited for: after three of them there would be none any more', async () => {
     const s: any = { drawing: 0, readings: { drawn() {} }, engine: { draw() { throw new Error('a dent that is none'); }, device: { queue: { onSubmittedWorkDone: async () => undefined } } } }, draw = (Session.prototype as any).draw; for (let i = 0; i < 5; i++) assert.throws(() => draw.call(s), /none/); assert.equal(s.drawing, 0);
     s.engine.draw = async () => undefined; draw.call(s); assert.equal(s.drawing, 1); await new Promise((r) => setTimeout(r, 5)); assert.equal(s.drawing, 0);

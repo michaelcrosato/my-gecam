@@ -127,7 +127,7 @@ export class RoundPlay implements Hooks {
 
   // ---- how it ends --------------------------------------------------------------------------------------------------
   over(): void {
-    this.ticks(); this.s.stop(); this.s.input.stopRumble(); this.s.input.stays = false; if (globalThis.document?.pointerLockElement) document.exitPointerLock();
+    this.ticks(); this.s.stop(); this.s.drop(); this.s.input.stopRumble(); this.s.input.stays = false; if (globalThis.document?.pointerLockElement) document.exitPointerLock();
     void Desk.current?.context.suspend().catch(() => undefined); // after this nothing here makes a sound
     this.s.screens?.done?.();
   }
@@ -161,8 +161,8 @@ export async function playRound(s: Session, client: HubClient, info: RoundInfo, 
   const id = info.mode === 'moments' ? info.moment ?? '' : null, is = id === null ? null : s.spec.challenges?.[id];
   if (id !== null && !is) throw new Error(`This game has no challenge called "${id}".`);
   s.dark = info.server === true; const p = (s.round = new RoundPlay(s, client, info)); if (p.world) takeSeats(s, info, p.world); s.scene = id === null ? null : { challenge: id }; s.tries = Math.max(0, (info.attempt ?? 1) - 1);
-  await s.begin(false, worldOf(s.spec.seed, is ?? null, id, info, (label) => client.rng(label)));
-  if (p.round.failed) return; // the graphics card is gone meanwhile
+  const gone = (): boolean => p.round.failed || p.round.phase === 'over'; // the graphics card, or the round: the others have not waited any longer
+  if (gone() || (await s.begin(false, worldOf(s.spec.seed, is ?? null, id, info, (label) => client.rng(label)))) === false || gone()) return;
   s.screens?.sign?.('STBY'); p.wait(); up(); s.loop();
   await s.engine.device.queue.onSubmittedWorkDone(); p.round.ready();
 }

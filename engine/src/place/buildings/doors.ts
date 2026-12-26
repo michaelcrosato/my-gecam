@@ -2,7 +2,7 @@ import { BoxGeometry, Group, Mesh, MeshBasicMaterial, Object3D, Vector3 } from '
 import type { Done, Game } from '../../contract.ts';
 import { fail } from '../../core/errors.ts';
 import { follows, numbered, type Shape, SHAPES, Tally } from '../../core/link.ts';
-import { playersOf, wearerOf } from '../../core/seats.ts';
+import { playersOf, presentOf, wearerOf } from '../../core/seats.ts';
 import type { Look } from './look.ts';
 import { Builder, type V3 } from './mesh.ts';
 import type { MeshStandardMaterial } from 'three/webgpu';
@@ -107,6 +107,8 @@ export class Door {
   private knob = new Object3D();
   private rattle = 0;
   private toHigh: boolean;
+  /** What it offers whoever stands before it. */
+  readonly uses: readonly { remove(): void }[];
 
   constructor(g: Game, o: { root: Object3D; at: V3; yaw: number; way: number; width: number; height: number; rooms: [string, string]; look: Look; spec: DoorSpec; across: V3; high: boolean }) {
     this.g = g; this.rooms = o.rooms; this.toHigh = o.high; this.width = o.width; this.rest = o.yaw; this.way = o.way;
@@ -132,10 +134,10 @@ export class Door {
     const at = this.position.clone().setY(this.position.y + 1), can = () => !this.moving; // shut doors are used at their middle: the knob of a wide one is out of sight for who stands close
     /** One that stands ajar is pushed open by walking on; whoever it opens towards has to pull. */
     const pull = (who: Body) => this.angle < 8 || (this.angle < 60 && this.towards(who.position));
-    g.player.usable(at, { weak: true, label: 'Open the door', use: (who: Body = g.player) => void this.open(this.towards(who.position) ? 0.6 : 1.1), reach: 1.9, when: (who: Body = g.player) => can() && pull(who) && !this.locked });
-    g.player.usable(this.knob, { weak: true, gaze: 0.9, label: 'Close the door', use: () => void this.close(), reach: 1.7, when: (who: Body = g.player) => can() && !pull(who) && !this.broken });
-    g.player.usable(at, { weak: true, label: 'Kick the door in', use: () => void this.kick(), reach: 1.8, when: () => can() && this.angle < 8 && this.locked && this.strength > 0 });
-    g.player.usable(at, { weak: true, label: 'Locked', use: () => this.try(), reach: 1.8, when: () => can() && this.angle < 8 && this.locked && this.strength <= 0 });
+    this.uses = [g.player.usable(at, { weak: true, label: 'Open the door', use: (who: Body = g.player) => void this.open(this.towards(who.position) ? 0.6 : 1.1), reach: 1.9, when: (who: Body = g.player) => can() && pull(who) && !this.locked }),
+      g.player.usable(this.knob, { weak: true, gaze: 0.9, label: 'Close the door', use: () => void this.close(), reach: 1.7, when: (who: Body = g.player) => can() && !pull(who) && !this.broken }),
+      g.player.usable(at, { weak: true, label: 'Kick the door in', use: () => void this.kick(), reach: 1.8, when: () => can() && this.angle < 8 && this.locked && this.strength > 0 }),
+      g.player.usable(at, { weak: true, label: 'Locked', use: () => this.try(), reach: 1.8, when: () => can() && this.angle < 8 && this.locked && this.strength <= 0 })];
   }
   /** The leaf on the plan when it stands open as wide as it goes: from its hinge to its edge. */
   get reach(): readonly [number, number, number, number] { const h = this.object.position, a = this.rest + this.way * this.max * RAD; return [h.x, h.z, h.x + Math.cos(a) * this.width, h.z - Math.sin(a) * this.width]; }
@@ -279,7 +281,7 @@ export class Door {
   /** Does it swing towards somebody standing there? One pulls it open with a quick step back. */
   towards(p: Vector3): boolean { const at = (k: number) => Math.hypot(this.sides[k].x - p.x, this.sides[k].z - p.z); return (at(1) < at(0)) === this.toHigh; }
   /** 0 free, 1 the leaf touches somebody who plays, 2 it would squeeze them. */
-  private blocked(next: number): 0 | 1 | 2 { let most: 0 | 1 | 2 = 0; for (const me of playersOf(this.g)) { const b = me.vehicle ? 0 : this.meets(me.position, next); if (b > most) most = b; } return most; }
+  private blocked(next: number): 0 | 1 | 2 { let most: 0 | 1 | 2 = 0; for (const me of presentOf(this.g)) { const b = me.vehicle ? 0 : this.meets(me.position, next); if (b > most) most = b; } return most; }
   private meets(me: Vector3, next: number): 0 | 1 | 2 {
     const sign = Math.sign(next - this.angle) * this.way, p = new Vector3().copy(me); if (!sign) return 0; // the last bit of the way, too small to count
     this.object.worldToLocal(p);

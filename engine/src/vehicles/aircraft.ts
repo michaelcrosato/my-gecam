@@ -31,7 +31,7 @@ const RAD = Math.PI / 180, clamp = (x: number, a: number, b: number) => (x < a ?
 Bot.pilot = autoland; Bot.flyer = autofly;
 Assets.loader('aircraft', async (item, get) => {
   if (!item.files.model) return { item, scene: null };
-  const scene = await glb(await get('model')); if (item.data?.gear) splitGear(scene, item.data.gear);
+  const scene = await glb(await get('model'), undefined, item.id); if (item.data?.gear) splitGear(scene, item.data.gear);
   return { item, scene };
 });
 

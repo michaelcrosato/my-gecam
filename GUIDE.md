@@ -10,16 +10,17 @@ holds the camera are simulated, so **you never add a "retro" effect**. You make 
 ## Start
 
 ```
+./setup                                   # once: packages, Chrome, and the speech model: without it lines are a murmur, and how long they take is guessed
 ./gecam new night-walk --like walk        # a complete small game to change: walk, shooter, drive, fly or camera
 ./gecam play games/night-walk             # the autopilot plays it: story of the run, nine pictures, errors, speed (--log: every event)
 ./gecam play games/night-walk --runs 8    # eight runs without pictures, in seconds: who wins, how long, and where those stand that do not end
 ./gecam keys games/night-walk "W 2, look 40, F, wait 1"   # play it yourself: real keys, a picture and what happened for every step; --on goes on from there, menus and results too: Enter, "click Restart"
-./gecam shot games/night-walk --at 3,20   # pictures at those seconds; --size 2100x900 or 390x844: in a wide window, on a phone. The picture fills every window
+./gecam shot games/night-walk --at 3,20   # pictures at those seconds; --size 2100x900 or 390x844: in a wide window, on a phone. The picture fills every window. --captions off: without the writing of what is said
 ./gecam film games/night-walk --from 5 --to 8   # a strip of frames: does it move right?
 ./gecam play games/night-walk --together 'split-screen co-op'   # two play, a bot for each, if the game names that way
-./gecam sound games/night-walk --from 5 --to 20   # what the microphone hears, in words: which lines can be understood
+./gecam sound games/night-walk --from 5 --to 20   # what the microphone hears, in words: which lines can be understood, and what was played and nobody hears
 ./gecam find old sofa, tent, radio        # search the library (without words: all its names); look <id> <id> ... shows pictures
-./gecam person "a stout trucker of 55 in a quilted waistcoat" --id trucker_joe   # somebody new, from photographs, if nobody of the library fits: ten minutes; person look <id>: him before the camera
+./gecam person "a stout man of 55, a trucker, in a quilted waistcoat" --id trucker_joe   # somebody new, if nobody of the library fits: eleven minutes, or longer. First ./gecam help person
 ./gecam look cabin --seed maple           # the plan of a house: rooms, doors, spots with coordinates, what comes with it; look games/<name>: all houses of your game
 ./gecam check games/night-walk            # types and common mistakes, in seconds
 ./gecam screens games/night-walk --lang en-XA   # title, pause, results with accents on every word a translator would get: a word without them is missing in the list
@@ -49,10 +50,10 @@ export default game({
   title: 'THE LAST REEL',
   subtitle: 'Found in a car, Garrett County',
   camera: 'hi8',                       // vhs hi8 betacam dashcam onboard cctv film16 film16color
-  // faces: 'soft',                    // the tape hides faces, as television did: 'blocks' by itself, 'soft' oval, 'dot', 'bar', 'shown'
+  // faces: 'shown',                   // the tape hides faces, as television did with people it had not asked: 'blocks' by itself, or 'soft' 'dot' 'bar'. A report shows them
   date: '1994-10-21 23:10',            // clock on the tape; decides sun, moon and season (where: [latitude, longitude] says for which place)
   weather: 'hazy',                     // clear hazy broken overcast rain storm snow fog
-  controls: 'walk',                    // walk shooter drive fly camera: finished controls for pad, keyboard + mouse and touch
+  controls: 'walk',                    // walk shooter drive fly camera: finished controls for pad, keyboard + mouse and touch. none: only watched
   help: ['Find the three reels.', 'It hears you run, and it sees your light.', 'When it comes: light out, step aside, keep low, wait.'],
   hub: { about: 'Three reels in a wood at night, and something that hears you.' },   // friends play it side by side on 52in1.com and see each other as ghosts: that is all it takes
   words: {                             // for whoever translates it one day: tone, who talks to whom, jokes explained; the game itself stays in English
@@ -166,7 +167,8 @@ Whoever films is a person: they come late, close in on who talks, swing over to 
    cameras cannot hold bright and dark at once: let lamps and windows burn out, let corners go black.
 2. **Put something close to the lens**: a door frame, a shoulder, a dashboard, branches.
 3. **Nothing new, clean, straight or empty.** Real rooms are full, real streets are dirty.
-4. **People pass for real, and they stay the hardest test.** The tape hides their faces, so stance, clothes, hands and voice say who they are. Keep them doing something, holding something, looking at something, talking to each other, partly out of frame.
+4. **People pass for real, and they stay the hardest test.** The tape hides the faces of those nobody has asked (police, a chase, found footage): stance, clothes, hands and voice say who they are. Show them where people
+   would have agreed: `faces: 'shown', captions: false` for a report or an interview, `signed: true` for the one who tells his story. Whoever `find` calls made from photographs holds up near. Keep them busy: holding, looking at, talking to, partly out of frame.
 5. **Less is more frightening, and more believable.** What is heard, or half seen, beats what is shown.
 
 ## Making it a game

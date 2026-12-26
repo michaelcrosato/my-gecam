@@ -13,7 +13,7 @@ from adults import Missing
 ROOT = Path(__file__).resolve().parents[2]
 HOME = Path(os.environ.get('GECAM_PERSON', ROOT / '.cache' / 'person'))
 STEPS = ('sides', 'corners', 'head', 'hand')  # the photographs, each made over what the ones before have shown
-COMMANDS = ('look', 'pack', 'blobs', 'help')
+COMMANDS = ('look', 'back', 'pack', 'blobs', 'help')
 WOMAN = r'\b(\w*woman|\w*women|lady|female|she|her|mother|mum|mom|grandmother|granny|grandma|wife|sister|daughter|waitress|nurse|secretary|housewife|widow|actress|nun|barmaid|stewardess|aunt|hostess|seamstress|maid|bride|landlady|cowgirl)\b'
 MAN = r'\b(man|men|(?!german|norman|roman|human)\w+[^ou]man|male|he|his|guy|father|dad|grandfather|grandpa|husband|brother|son|waiter|gentleman|fellow|uncle|priest|monk|bloke|chap|widower|landlord|cowboy|salesman)\b'
 # how people are built, thin to heavy, and what counts as the same
@@ -22,9 +22,15 @@ BUILT = ('slim', 'medium build', 'athletic', 'sturdy', 'stout')
 # what decides the outline: a body must bring it along, the image model only changes what lies on it
 OUTLINES = {'hood down': r'\b(parka|anorak|cagoule)\b|\bhood\b(?! up)|\b(hooded (\w+ )?(top|jacket|sweatshirt|coat)|hoodie)\b(?!.*\bhood up\b)', 'thick jacket': r'\b(down|ski|padded|puffer|quilted|winter|bomber|snow) (jacket|suit)\b|\banorak\b',
             'skirt': r'\b(skirt|dress|gown|kilt)\b', 'coat': r'\b(long (\w+ |\w+, ){0,4}coat|(heavy|wool|woollen|winter|fur|sheepskin) coat|overcoat|trench ?coat|raincoat|greatcoat|lab coat|white coat|robe|habit|cassock)\b', 'hood': r'\bhood up\b|\bhooded\b(?! (\w+ )?(top|jacket|sweatshirt|coat|parka|anorak)\b)', 'afro': r'\bafro\b',
-            'shorts': r'\b(shorts|swimming trunks)\b', 'apron': r'\bapron\b', 'helmet': r'\bhelmet\b|\bhard hat\b', 'cap': r'(?<!knitted )(?<!knit )(?<!woolly )(?<!woollen )(?<!wool )(?<!trapper )(?<!fur )(?<!bobble )(?<!no )\b(cap|hat|stetson|fedora)\b', 'fur hat': r'\b(trapper|fur) (hat|cap)\b|\bushanka\b|\bear ?flaps\b', 'beret': r'\b(beret|beanie|bandana|headscarf|(knit|knitted|wool|woolly|woollen|bobble) (cap|hat))\b', 'suit': r'\b(suit|blazer|jacket|sports coat|tuxedo)\b',
+            'shorts': r'\b(shorts|swimming trunks)\b', 'apron': r'\bapron\b', 'helmet': r'\bhelmet\b|\bhard hat\b', 'cap': r'(?<!knitted )(?<!knit )(?<!woolly )(?<!woollen )(?<!wool )(?<!trapper )(?<!fur )(?<!bobble )\b(cap|hat|stetson|fedora)\b', 'fur hat': r'\b(trapper|fur) (hat|cap)\b|\bushanka\b|\bear ?flaps\b', 'beret': r'\b(beret|beanie|bandana|headscarf|(knit|knitted|wool|woolly|woollen|bobble) (cap|hat))\b', 'suit': r'\b(suit|blazer|jacket|sports coat|tuxedo)\b',
             'vest': r'\b(vest|waistcoat|gilet)\b', 'overalls': r'\b(overalls|dungarees|boiler ?suit|coveralls|jumpsuit|work suit)\b', 'tie': r'\btie\b', 'boots': r'\b(high|rubber|snow|winter|riding|felt|lined) boots\b|\b(wellingtons|waders)\b', 'heels': r'\b(heels|stilettos)\b', 'sleeveless': r'\b(sleeveless|strap top|tank top|singlet)\b', 'short sleeves': r'\b(t-?shirt|short[- ]sleeved|polo)\b',
             'long hair': r'\blong[ \w-]*hair\b|\bcurls\b|\bpony ?tail\b|\b(large|big|wide|woollen|patterned) (\w+ ){0,3}headscarf\b|\bshawl\b', 'bald': r'\bbald(ing)?\b', 'beard': r'\b(beard|bearded)\b'}
+
+# Words before a thing that take it back: "no beard", "without his usual hat", "not in a suit", "no tie or hat"; and behind it: "hat in hand". Words that say it alone.
+NOT = r'\b(?:no|not|without|never|nor|neither|minus|(?:is|does|has|was)n.t)\b'
+TAKEN = re.compile(NOT + r'(?: (?:a|an|any|his|her|the|in|with|have|has|wear|wears|wearing|kind of|sort of|single|real))*(?: (?!(?:with|in|on|but|and|or|only|just|except|longer|more|less|too|very|so|a|an)\b)[\w-]+){0,2} ?$|' + NOT + r'[^,.;:]{1,60}\b(?:or|nor)(?: (?:a|an|any|his|her|the))?(?: [\w-]+)? ?$|\bwithout [\w-]+ and $')
+OFF = re.compile(r' (?:in (?:(?:his|her|one) )?hand|under (?:(?:his|her|one) )?arm|off|on his knees)\b')
+BARE = {r'\bbare ?-?headed\b|\bhatless\b': ('cap', 'helmet', 'beret', 'fur hat', 'hood'), r'\b(?:clean|smooth|freshly|well) ?-?shaven\b|\bbeardless\b': ('beard',)}
 
 
 # what a body brings along though the library does not say so, or though it is called something else there: a skirt is the lower half of a long coat
@@ -45,12 +51,21 @@ def library():
 
 
 def read(text):
-    """what a sentence says about somebody: sex, build, outline"""
+    """what a sentence says about somebody: sex, build, outline, and what is said not to be there"""
     t = adults.plain(text)
     w, m = re.search(WOMAN, t), re.search(MAN, t)
     sex = None if not w and not m else 'f' if w and (not m or w.start() < m.start()) else 'm'
     build = next((i for i in range(len(BUILDS) - 1, -1, -1) if re.search(BUILDS[i], t)), None)
-    return dict(sex=sex, build=build, outline={k for k, r in OUTLINES.items() if re.search(r, t)}, words=set(re.findall(r'[a-z]{4,}', t)))
+    here, gone, denied = set(), {k for r, those in BARE.items() if re.search(r, t) for k in those}, set()
+    for k, r in OUTLINES.items():
+        for m in re.finditer(r, t):
+            if TAKEN.search(t[:m.start()]) or (k in ('cap', 'helmet', 'beret', 'fur hat', 'tie') and OFF.match(t[m.end():])):
+                gone.add(k)
+                denied |= set(re.findall(r'[a-z]{3,}', m[0]))
+            else:
+                here.add(k)
+    gone |= {'hood'} if 'hood down' in gone else set()
+    return dict(sex=sex, build=build, outline=here, gone=gone - here, denied=denied, words=set(re.findall(r'[a-z]{4,}', t)) - denied)
 
 
 TRADES = set('police guard soldier fighter paramedic nurse doctor firefighter ranger farmer lumberjack worker mechanic cook pilot racing driver grandfather runner'.split())  # as the names of the library have them
@@ -68,18 +83,21 @@ def closest(text, age=None):
         cost += 1.6 * abs((1 if want['build'] is None else want['build']) - (1 if have['build'] is None else have['build']))
         has = have['outline'] | BRINGS.get(id, set())
         fits = want['outline'] | ({'skirt'} if 'coat' in want['outline'] else set())  # a skirt is the lower half of a robe
-        cost += sum(HEAVY.get(k, 1) for k in want['outline'] - has) + sum(0.6 * HEAVY.get(k, 1) for k in have['outline'] - fits)
+        cost += sum(HEAVY.get(k, 1) for k in want['outline'] - has) + sum(0.6 * HEAVY.get(k, 1) for k in have['outline'] - fits) + sum(2 * HEAVY.get(k, 1) for k in want['gone'] & has)
         cost -= 0.4 * len(want['words'] & have['words'])
         trades = TRADES & {*id.split('_'), *it.get('tags', [])} | {t for t in it.get('tags', []) if re.search(r'\w\w(er|or|ist|man|ess|ary|dent)$', t) and t not in ('woman', 'senior')}
         cost -= 8 * any(w.startswith(p) for p in trades for w in want['words'])  # "a policewoman": one of the police
         best.append((cost, id))
-    return [i for _, i in sorted(best)[:4]], want
+    best.sort()
+    if want['sex'] is None:  # the others are of the same sex as the first, then
+        best = [b for b in best if library()[b[1]]['data']['sex'] == library()[best[0][1]]['data']['sex']]
+    return [i for _, i in best[:4]], want
 
 
 # ---------------------------------------------------------------- name and entry
 
 SMALL = set('a an the in of with and or about around years year old aged age his her their who is on at to from wearing dressed very some ordinary'.split())
-STOP = set('about with from that this over under their there very made into person somebody shirt years year aged ordinary wearing dressed around'.split())
+STOP = set('about with without from that this over under their there very made into person somebody shirt years year aged ordinary wearing dressed around'.split())
 
 
 def called(what):
@@ -104,7 +122,7 @@ def introduced(what, sex, age, build):
 
 
 def tagged(what, sex, age, build):
-    words = dict.fromkeys(w for w in re.findall(r'[a-z]{4,}', adults.plain(what)) if w not in STOP and adults.spelt(w) is None)
+    words = dict.fromkeys(w for w in re.findall(r'[a-z]{4,}', adults.plain(what)) if w not in STOP and w not in read(what)['denied'] and adults.spelt(w) is None)
     more = [BUILT[build]] if build is not None and build != 1 else []
     return [*list(words)[:14], *(w for w in [*more, *(['old'] if age >= 55 else ['young'] if age <= 28 else []), 'woman' if sex == 'f' else 'man'] if w not in list(words)[:14])]
 
@@ -143,7 +161,7 @@ def plan(what, id=None, body=None, note='', again=None, home=None):
         base, who, dressed, auto, told = body or others[0], what, False, not id, age is not None
         age, sex, build, id = age if told else people[base]['data']['age'], want['sex'] or people[base]['data']['sex'], want['build'], id or called(what)
         about, tags = introduced(what, sex, age, build), tagged(what, sex, age, build)
-        said.append(f'"{what}": a {"woman" if sex == "f" else "man"} of {age}{"" if told else " (no age was said: that of the body)"}, starting from the body of {base} (others that would do: {", ".join(o for o in others if o != base)}; --body takes another one)')
+        said.append(f'"{what}": a {"woman" if sex == "f" else "man"} of {age}{"" if told else " (no age was said: that of the body)"}{"" if want["sex"] else " (neither man nor woman was said: the body decides)"}, starting from the body of {base} (others that would do: {", ".join(o for o in others if o != base)}; --body takes another one)')
     adults.body(base, people[base]['data'])
     # the name
     if not re.fullmatch(r'[a-z][a-z0-9_]{1,39}', id) or id in COMMANDS:

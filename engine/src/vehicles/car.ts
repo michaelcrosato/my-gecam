@@ -125,7 +125,7 @@ export class Car implements Vehicle {
   private rubbed = false;
 
   constructor(g: Game, id: string, data: VehicleData, spec: DriveSpec, o: { color: string; plate: string; rng: Random; kind?: string }) {
-    this.g = g; this.id = id; this.kind = o.kind ?? id; this.data = data; this.spec = spec; this.color = o.color; this.plate = o.plate; this.rng = o.rng;
+    this.g = g; this.id = id; this.kind = o.kind ?? id; this.data = data; this.spec = spec; this.color = o.color; this.plate = o.plate; this.rng = o.rng; this.object.userData.vehicle = true;
     this.body = new Chassis(spec, data); this.body.care = 0.8;
     const L = data.outline, high = Math.max(...L.top); this.balls = ballsOf(data, Math.max(0.16, Math.min(0.42, data.body.lo[1])));
     this.plan = { half: Math.max(...L.half.slice(2, 8)), from: L.from, to: L.to, high }; this.half = [Math.max(...L.half) + 0.05, high / 2, Math.max(-L.from, L.to) + 0.05];

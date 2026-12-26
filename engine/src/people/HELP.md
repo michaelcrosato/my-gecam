@@ -11,27 +11,27 @@ Options: `at` (`[x, z]`: free ground, beside the car or table that stands there)
 guard_old guard_woman guard_red_beret soldier_woodland soldier_desert soldier_cap_woodland soldier_olive fighter_afghan paramedic nurse doctor
 firefighter ranger. At work: farmer lumberjack worker_tool_belt worker_dungarees mechanic cook pilot_airline pilot_white_shirt racing_driver.
 Men: _black_suit _bald_tie _club_suit _waistcoat _white_shirt _checked_shirt _denim_cap _heavy_coat grandfather _blue_shirt _dark_tshirt
-_track_jacket _denim_jacket _down_jacket (winter, fur hat) _balding _hood_up _hoodie _beige_sweater _afro _red_top _grey_jacket _dark_shirt _diamond_sweater _sports_jacket
+_track_jacket _denim_jacket _down_jacket (winter, fur hat) _balding _hood_up _hoodie _beige_sweater _afro _red_top _grey_jacket _dark_shirt _diamond_sweater _sports_jacket _feed_cap (farmer, 62)
 runner teen_boy_striped. Women: _red_blazer _navy_suit _skirt_suit teen_girl_hoodie _pink_blouse _brown_jacket _long_hair _cardigan
 _leather_jacket _pink_blazer _long_cardigan _short_blond _blue_blouse _party_curls _party_blond _parka (winter) _wool_coat (winter, 70).
 Children: boy_blue_sweater girl_pink_top boy_orange_shirt girl_headscarf. Creatures: creature_tall creature_ape (no words; show little of them; the ape is nearly black: by night he needs a lamp near him or the moon behind him).
 
-**Somebody else**: `./gecam person "a woman of 60 in a raincoat, grey bob" --id aunt_may`, one sentence with age, build, hair and every garment. Ten minutes later she is in the library, made of photographs, and does all that is
-written here. The command ends with pictures of her before the camera: look at them. Adults only, invented ones; no badges or brands of real firms.
+**Somebody else**: `./gecam person "a woman of 60 in a raincoat, grey bob" --id aunt_may`, one sentence with age, build, hair and every garment. Eleven minutes later, or when it is her turn, she is in the library, made from
+photographs, and does all that is written here. What makes a good sentence, whose outline she gets, what to do about mistakes: `./gecam help person`. Adults only, invented ones; no badges or brands of real firms.
 
 **doing** (until told otherwise): stand wait guard patrol wander pace jog smoke drink phone write read film work fix search push direct_traffic
 sit sit_table sit_nervous crouch kneel lie sleep dance dance_wild cheer clap lean lean_rail arms_folded hands_in_pockets shiver cry stagger argue
 present surrender cower, and every name of `act` below (`doing: 'wave'`). For `sit` give the seat as `at`: `{ at: sofa.position, facing: 180, doing: 'sit' }`.
-`lean`: with back, shoulder or hips against the wall, car or counter within a step; wait, smoke, drink, phone and stand do so by themselves where one is right there.
+`lean`: with back, shoulder or hips against the wall, car or counter within a step; wait, smoke, drink, phone and stand do so by themselves where one is right there. It ends when that drives off or is gone.
 
 **Orders.** Everything returns something to wait for: `yield joe.goTo([3, -2])` in a `g.run(function* () {...})`. A new order replaces the old one.
 ```ts
 joe.goTo([3, -2]);  joe.goTo(car, { run: true, near: 2 });  joe.follow(g.player, { distance: 1.5 });  joe.flee(bear, { until: 30 });  joe.stop();
 joe.say('Did you hear that?');  joe.say('Get back!', { mood: 'angry', loud: true });  joe.say('Copy.', { radio: true });   // lips, hands, caption, voice; near others he waits for a pause (`over: true` does not)
-joe.lookAt(bear);  joe.lookAt([0, 1.4, -3]);  joe.lookAt(null);  joe.face(180);  joe.face(g.player);     // eyes first, then head, then shoulders
+joe.lookAt(bear);  joe.lookAt([0, 1.4, -3]);  joe.lookAt(null);  joe.face(180);  joe.face(g.player);     // eyes first, then head, then shoulders; to what is behind him he turns the short way, no further than he must
 joe.act('wave');  joe.act('dance', { seconds: 12 });  joe.act('smoke', { loop: true });  joe.crouch = true;   // squats, creeps when he walks
 joe.sit(sofa);  joe.act('sit');  joe.goTo([0, 0]);    // on that one, or on the nearest thing to sit on within two steps; gets up by itself for the next order. act('lean'): back or shoulder to a wall, hips to a car or counter; act('lean_rail'): facing a rail, counter or bonnet
-joe.hold('torch');  joe.hold('microphone', 'left');  joe.hold(null);  joe.drop();   // any model or mesh: without a `grip` it hangs by its handle or the middle of its top, flat things lie in the hand, a box or a loaf is carried in both arms; `ready = 1` holds it out
+joe.hold('torch');  joe.hold('microphone', 'left');  joe.hold(null);  joe.drop();   // any model or mesh: without a `grip` it hangs by its handle or the middle of its top, flat things lie in the hand, a box or a loaf is carried in both arms; `ready = 1` holds it out, joe.holding().add(mesh) puts something on it: its origin is in its middle, +Z is its front
 joe.pointAt(bear, { seconds: 2 });  joe.aimAt(target);  joe.ready = 1;  joe.gait('limp');   // gaits: cool stroll proud heavy old sad rushed drunk hurt limp zombie march tactical followed dark pockets phone carry
 joe.ride(car);  joe.ride(car, 'passenger');  joe.ride(boat, [0, 1.2, 0.4]);         // in a seat, hands on the wheel; point = where the eyes are; ride(null): gets out
 joe.hit(40, from, at);  joe.health = 0;  joe.remove();                              // reacts where hit; at 0 falls and lies as the ground lies
@@ -47,6 +47,15 @@ hands_in_front hands_behind hold_arm lean lean_rail smoke drink phone write read
 film work fix search pick_up use push knock listen_at_door try_door direct_traffic look_with_torch throw climb ladder reload stand_up get_up fall
 scared cry upset punch jab fight box threaten scratch signal shield; until the next order: sit sit_table sit_nervous crouch crouch_talk kneel lie
 prone (face down, arms out) surrender surrender_kneel cower. Waving and cheering go to whoever he looks at (`lookAt`), otherwise into the camera.
+
+**An interview**: `interview` holds the microphone out to him while he answers and takes it back for every line of hers; nobody wipes his nose while people talk with him.
+```ts
+const carol = g.people.add('woman_brown_jacket', { at: [-0.4, -4.9], facing: 20, name: 'Carol Dunn', voice: 'woman_reporter', holds: 'microphone', signed: true });   // camera: 'betacam', station: '6': the number is on its cube
+const gene = g.people.add('farmer', { at: [0, -6], facing: 200, name: 'Gene Tully', voice: 'man_southern', signed: true });  carol.interview(gene);                       // null: that was all
+g.cam.film(gene, { style: 'news', side: 'front' });          // past her shoulder, the microphone in the picture. Or a stand: g.cam.tripod([1, -2.5], gene); g.cam.zoom(3); each other shot in g.cam.cut(() => ...)
+g.run(function* () { yield carol.say('When did you first notice?'); g.ui.caption('Gene Tully', 'Sugar Run Road'); yield gene.say('Monday. I come out for the paper...');
+  carol.interview(null); carol.lookAt(g.cam); yield carol.say('Carol Dunn, Channel Six News.'); g.end(); });                  // into the lens. Nobody plays: controls: 'none', `./gecam help game`
+```
 
 **When it gets serious** one line is enough, too, and there is a page of its own: `./gecam help people/conflict` (fights, squads, the wounded, police work, something that hunts).
 ```ts

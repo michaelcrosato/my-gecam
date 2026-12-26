@@ -288,7 +288,7 @@ export class Ui implements UiPart {
     if (this.shout && (this.shout.t += dt) >= this.shout.length) { this.shout.done = true; this.shout = null; this.stale = true; }
     if (this.robot && (this.robot.left -= dt) <= 0) this.settle!(this.robot.pick);
     this.reader.step(dt); this.wake();
-    if (this.g.demo) return; const { hud } = this; hud.step(dt); hud.thumbs?.step(dt, this.g, this.foes); if (hud.homeless) { this.remark(`ui.goal, ui.tell: "${hud.homeless}" finds no place in a picture of this shape, not even in pieces. Say it in fewer words, or draw less of your own there`); hud.homeless = ''; }
+    if (this.g.demo) return; const { hud } = this; hud.step(dt); hud.thumbs?.step(dt, this.g, this.foes); if (hud.homeless) { this.remark(`ui.goal, ui.tell: "${hud.homeless.replace(/^(.{70}).+$/s, '$1...')}" finds no place in a picture of this shape, not even in pieces. Say it in fewer words, or draw less of your own there`); hud.homeless = ''; }
   }
   frame(dt = 1 / 60): void {
     if (shared(this.g)) (this.marks ??= new Marks(this.g, this.hud.root)).frame(dt);
