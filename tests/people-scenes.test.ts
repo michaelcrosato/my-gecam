@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { before, describe, test } from 'node:test';
 import * as THREE from 'three/webgpu';
+import { TV } from '../engine/src/camera/frame.ts';
 import type { Person } from '../engine/src/people/index.ts';
 import { Suspect } from '../engine/src/people/police.ts';
 import { search } from '../tools/lib/library.mjs';
@@ -11,7 +12,7 @@ import { lab as playing, load as arms } from './action-lab.ts';
 import { ACTS } from '../engine/src/people/acts.ts';
 import { furTexture } from '../engine/src/people/fur.ts';
 import { J } from '../engine/src/people/rig.ts';
-import { bodies, type Field, field, flat, index, lab, load, read, same, slab, spot, V } from './people-lab.ts';
+import { bodies, DT, type Field, field, flat, index, type Lab, lab, load, read, same, slab, spot, V } from './people-lab.ts';
 
 before(async () => { await load(); await arms(); });
 const turn = (a: number, b: number): number => Math.abs(((a - b + 540) % 360) - 180);
@@ -169,5 +170,41 @@ describe('looks', () => {
     assert.ok(n > 40000, 'strands'); assert.ok(sum / n < 0.03, `gives back ${((100 * sum) / n).toFixed(1)} percent of the light`); assert.ok(ape.height * index.creature_ape.data.scale > 2.05, 'as tall as the text says');
     let eyes = 9, low = 9, wide = 0; const e = ['leftEye', 'rightEye'].map((j) => new THREE.Vector3().setFromMatrixPosition(ape.inverses[J[j]].clone().invert())); for (let i = 0; i < at.length; i += 3) { for (const q of e) eyes = Math.min(eyes, Math.hypot(at[i] - q.x, at[i + 1] - q.y, at[i + 2] - q.z - 0.02)); low = Math.min(low, at[i + 1]); wide = Math.max(wide, Math.abs(at[i])); }
     assert.ok(eyes > 0.012, `fur ${(eyes * 1000).toFixed(0)} mm from an eye`); assert.ok(low < 0.12 && wide > 0.5, 'down to the feet and out to the wrists'); assert.ok(!bodies.get('man_denim_jacket')!.parts.some((p) => p.name === 'fur'));
+  });
+});
+
+describe('a crowd before the lens', () => {
+  /** A camera of 48 degrees at (x, z) that looks along `heading`, as the engine keeps it for each picture that is taken. */
+  const shooting = (x: number, z: number, heading: number, height = 540) => { const c = new THREE.PerspectiveCamera(37, 4 / 3, 0.05, 1000); c.position.set(x, 1.6, z); c.rotation.y = (-heading * Math.PI) / 180; c.updateProjectionMatrix(); c.updateMatrixWorld(true); return { camera: c, lighting: { height }, shape: TV }; };
+  const takes = (l: Lab, ...views: ReturnType<typeof shooting>[]) => { l.g.looks = views.map((view) => ({ cam: null, eye: view.camera, view })); l.g.player = null; return views; }, IDS = ['police_vest', 'woman_cardigan', 'woman_long_hair']; // all of them blobs
+  test('nobody in the picture turns from the plain body into blobs, or back, from one picture to the next, however close they stand and wherever it looks', () => {
+    for (const low of [false, true]) {
+      const l = lab(1), [v] = takes(l, shooting(0, 12, 0, low ? 324 : 540)), c = v!.camera, was = new Map<any, number>(); l.g.engine.low = low; l.people.crowd({ area: { from: [-10, -12], to: [10, 10] }, count: 90, doing: 'walk', ids: IDS }); const all = l.people.crowds[0]!.members; let changed = 0, most = 0, soft = 0;
+      for (let i = 0; i < 60 * 12; i++) {
+        c.position.set(0, 1.6, 12 - i / 60); c.rotation.y = Math.sin(i / 90) * 0.5; c.updateMatrixWorld(true); l.run(DT); l.people.frame(DT); soft = Math.max(soft, all.filter((m) => m.soft).length);
+        for (const m of all) { const q = V(m.x, 1, m.z).applyMatrix4(c.matrixWorldInverse), by = Math.abs(m.share - (was.get(m) ?? 0)); was.set(m, m.share); assert.equal(!!m.soft?.visible, m.share > 0); if (i && q.z < -0.3 && Math.abs(q.x) < -q.z * 0.4) { if (by) changed++; most = Math.max(most, by); } }
+      }
+      assert.ok(changed > 200, `only ${changed} changes`); assert.ok(most < 0.0501, `${low ? 'on a phone ' : ''}by ${most.toFixed(2)} in one picture`); assert.ok(soft <= (low ? 12 : 34), `${soft} made of blobs at once`);
+      c.position.set(0, 1.6, -30); c.rotation.y = Math.PI; c.updateMatrixWorld(true); l.people.frame(DT); assert.ok(all.every((m) => !(m.far < 0.3) || m.share === 1), 'after a cut whoever is near is made of blobs in the first picture'); // nobody has seen him before
+    }
+  });
+  test('several crowds share the places there are for people made of blobs with those who have a name: nobody is left to somebody who does not draw him', () => {
+    for (const others of [0, 8, 44]) {
+      const l = lab(3); takes(l, shooting(0, 13, 0)); for (let i = 0; i < others; i++) l.people.add(IDS[i % 3]!, { at: [(i % 22) * 0.8 - 8.4, 10 + Math.floor(i / 22)], facing: 180 }); for (let i = 0; i < 4; i++) l.people.crowd({ area: { from: [-7 + i * 3.5, -3], to: [-4 + i * 3.5, 8] }, count: 40, doing: 'stand', ids: IDS });
+      l.run(0.5); l.people.frame(DT); const soft = l.people.crowds.flatMap((c) => c.members).filter((m) => m.soft), near = l.people.crowds.flatMap((c) => c.members).filter((m) => m.far < 1).sort((a, b) => a.far - b.far); assert.ok(soft.length + others <= 64 && soft.length <= 24, `${soft.length} of the crowds and ${others} others`); assert.ok(l.people.all.every((p) => p.body.proto.blobs));
+      assert.ok(soft.length > (others > 40 ? 5 : 20), `only ${soft.length}`); assert.deepEqual(new Set(near.slice(0, soft.length)), new Set(soft), 'they are the nearest of all');
+    }
+  });
+  test('every lens names the faces that are turned to it: those who show it their backs, and those before the other lenses, take none away', () => {
+    const l = lab(2); l.g.engine.faces = 'blocks'; const views = takes(l, shooting(-7, 7, 45, 324), shooting(7, 7, -45, 324), shooting(7, -7, -135, 324), shooting(-7, -7, 135, 324)); l.people.crowd({ area: { from: [-7, -7], to: [7, 7] }, count: 60, doing: 'stand', ids: IDS }); const c = l.people.crowds[0]!; let shown = 0, bare = 0, backs = 0;
+    for (let t = 0; t < 8; t++) {
+      l.run(2); l.people.frame(DT); for (const m of c.members) for (const { camera: v, shape } of views) {
+        const h = (c as any).head(m) as THREE.Matrix4, e = m.kind.face.eyes.clone().applyMatrix4(h), q = e.clone().applyMatrix4(v.matrixWorldInverse), P = v.projectionMatrix.elements, tall = (0.1 * shape.lines * P[5]!) / -q.z, turned = V(0, 0, 1).transformDirection(h).dot(v.position.clone().sub(e).normalize()); if (q.z > -0.3 || Math.abs(q.x * P[0]!) > -q.z || Math.abs(q.y * P[5]!) > -q.z || tall < 10) continue;
+        if (turned > -0.36) { shown++; if (!m.known?.visible) bare++; } else if (turned < -0.6) backs++;
+      }
+    } assert.ok(shown > 300 && backs > 100, `${shown} faces, ${backs} backs`); assert.equal(bare, 0, `${bare} of ${shown} faces have been named to nobody`);
+  });
+  test('taken out of the world it rests, and put back it goes on', () => {
+    const l = lab(4), o = l.people.crowd({ area: { round: [0, 0], radius: 12 }, count: 30, doing: 'walk', ids: IDS }), all = l.people.crowds[0]!.members, places = () => all.map((m) => [m.x, m.z].join()).join(' '); takes(l, shooting(0, 12, 0)); l.run(3); l.people.frame(DT); const was = places(); l.g.world.remove(o); l.run(3); l.people.frame(DT); assert.equal(places(), was); l.g.scene.add(o); l.run(3); l.people.frame(DT); assert.notEqual(places(), was);
   });
 });

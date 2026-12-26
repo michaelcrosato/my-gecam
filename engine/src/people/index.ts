@@ -9,7 +9,7 @@ import type { Hittable, World } from '../world/index.ts';
 import { type GroundPoint, learnHanging } from './body.ts';
 import type { Clip } from './clips.ts';
 import { toward } from './checked.ts';
-import { Crowd } from './crowd.ts';
+import { Crowd, film } from './crowd.ts';
 import { footing } from './footing.ts';
 import { habit } from './habits.ts';
 import type { Lamp } from '../light/lamps.ts';
@@ -436,7 +436,7 @@ export class People implements PeoplePart, Hittable {
   }
   private heardOf = new Map<unknown, { stepIn: number; gun: { id: string; rounds: number } }>();
 
-  step(dt: number): void { eyesOf(this.g).forEach((e, i) => { ((this.lenses[i] ??= { position: new Vector3(), isLens: true } as any).position as Vector3).copy(e.position); }); const told = follows(this.g); if (!told) this.listenToPlayers(dt); this.watchLens(); if (!told) { for (const s of this.squads) s.step(dt); this.police.step(dt); } for (const p of [...this.all]) p.step(dt); if (!told) this.solid(dt); for (const c of this.crowds) c.step(dt, this.sight ? this : null); }
-  frame(dt: number): void { nextGrain(this.g.engine.view.index); for (const p of this.all) p.frame(dt); for (const c of this.crowds) c.frame(); }
+  step(dt: number): void { eyesOf(this.g).forEach((e, i) => { ((this.lenses[i] ??= { position: new Vector3(), isLens: true } as any).position as Vector3).copy(e.position); }); const told = follows(this.g); if (!told) this.listenToPlayers(dt); this.watchLens(); if (!told) { for (const s of this.squads) s.step(dt); this.police.step(dt); } for (const p of [...this.all]) p.step(dt); if (!told) this.solid(dt); for (const c of this.crowds) if (c.object.parent) c.step(dt, this.sight ? this : null); }
+  frame(dt: number): void { nextGrain(this.g.engine.view.index); for (const p of this.all) p.frame(dt); film(this.crowds.filter((c) => c.object.parent), dt, this.g.engine.low, this.all.filter((p) => p.body.proto.blobs && p.object.visible).length); }
   end(): void { for (const p of this.all) p.object.removeFromParent(); this.all.length = 0; this.crowds.length = 0; this.squads.length = 0; (this.g.world as World).hittables.delete(this); }
 }
