@@ -36,7 +36,9 @@ export default game({
       + 'Ruiz is his partner, a man: calm, short sentences, on familiar terms with him. Dwyer is an officer outside. The dispatcher, a woman, speaks in the clipped way of police radio. Everybody else is a suspect in the house; Denise, a woman of sixty, is the caller who hides there. What is shouted at them is what the police of the country really shouts. '
       + '"Rounds" are bullets, "in cuffs" is arrested. "Nobody will ever ask to see this tape" is praise: nothing went wrong. "The deck ran on for another forty minutes" is bleak: the recorder on his belt went on after he had been shot. Two can play: then they are Hardy and Keane, both men, and Ruiz is with them.',
     names: ['Hardy', 'Keane', 'Ruiz', 'Dwyer', 'Rose', 'Dale', 'Curtis', 'Danny', 'Tina', 'Leon', 'Vince', 'Eddie', 'Ray', 'Denise', 'Baltimore'],
-    notes: { Shout: 'a verb: he shouts an order at the people in the room', 'What is left': 'it shows which rooms have not been searched yet', landing: 'the space at the top of the stairs', You: 'the player himself, who speaks' },
+    notes: { Ahead: 'where a noise comes from, in front of what it is: "Ahead: A floorboard creaks."', 'Behind you': 'where a noise comes from', Upstairs: 'where a noise comes from', Downstairs: 'where a noise comes from', 'To the left': 'where a noise comes from', 'To the right': 'where a noise comes from',
+      Calm: 'the people inside keep calm: the easier game', 'As they come': 'the people inside are as they happen to be: the usual game', 'On edge': 'the people inside are nervous and dangerous: the harder game',
+      Shout: 'a verb: he shouts an order at the people in the room', 'What is left': 'it shows which rooms have not been searched yet', landing: 'the space at the top of the stairs', You: 'the player himself, who speaks' },
   },
   // how hard it is, and a help for whoever plays without sound
   choices: {
@@ -229,7 +231,7 @@ export default game({
       spot.door?.close(); p.position.copy(spot.at); p.face(spot.facing); p.crouch = spot.low;
       suspect(p, { complies: 0.9, courage: 0.1, holds: 'phone', hesitates: 1.4 });
       cast.find((c) => c.p === p)!.active = true; s.caller = 'done'; s.lastNews = g.time; s.nextNoise = g.time + 12; g.log('caller hides', spot.kind, spot.room);
-      const sob = g.sound.play('sob', { at: p, gain: 1.8 }), told = g.every(6, () => hear(g, 'Somebody is crying', p.position)); g.run(function* () { yield () => p.cuffed || !p.alive || p.answer === 'complies'; sob.stop(0.4); told.stop(); yield 1; if (p.alive) p.say('It was me. I\'m the one who called.', { mood: 'scared' }); });
+      const sob = g.sound.play('sob', { at: p, gain: 1.8 }), told = g.every(6, () => hear(g, 'sob', p.position)); g.run(function* () { yield () => p.cuffed || !p.alive || p.answer === 'complies'; sob.stop(0.4); told.stop(); yield 1; if (p.alive) p.say('It was me. I\'m the one who called.', { mood: 'scared' }); });
     };
 
     // ---- rules
@@ -292,7 +294,7 @@ export default game({
       g.sound.play('switch_light', { at: kitchen, gain: 1.5 }); for (const p of g.players) p.fear = 0.6; g.cam.glitch(0.35, 0.3);
       yield 1.6;
       const back = house.door('kitchen', 'outside'); back.locked = false; back.open(0.25);
-      g.sound.play('door_slam', { at: back.position }); g.sound.play('dishes', { at: kitchen }); hear(g, 'A door slams', back.position);
+      g.sound.play('door_slam', { at: back.position }); g.sound.play('dishes', { at: kitchen }); hear(g, 'door_slam', back.position);
       eddie.position.copy(kitchen); eddie.stop(); s.back = true; cast.find((c) => c.p === eddie)!.active = true;
       const mood = rng.fork('nerve'), against = [...g.players, ruiz];
       eddie.fight({ against, weapon: 'revolver', skill, courage: Math.min(1, mood.range(0.3, 0.6) * bold), hold: true });
@@ -326,7 +328,7 @@ export default game({
     });
     s.save = () => save('the stairs', 'stairs');
 
-    g.after(38, () => { if (!g.over) { const ring = g.sound.play('phone_ring_old', { at: dining, gain: 0.8 }); hear(g, 'A telephone rings', dining); g.after(11, () => ring.stop(0.1)); } });
+    g.after(38, () => { if (!g.over) { const ring = g.sound.play('phone_ring_old', { at: dining, gain: 0.8 }); hear(g, 'phone_ring_old', dining); g.after(11, () => ring.stop(0.1)); } });
     return s;
   },
 
@@ -376,7 +378,7 @@ export default game({
     if (s.stage !== 'street' && g.time > s.nextNoise) {
       const q = g.tune.quiet * (todo.length ? 1 : 0.4); s.nextNoise = g.time + g.rng.range(q * 0.73, q * 1.27);
       const hid = left.filter((c) => !c.found || near(c.p.position) > 5);
-      if (hid.length) { const w = g.rng.pick(hid), id = todo.length ? g.rng.pick(['creak_floor', 'creak_floor', 'bed_creak', 'impact_thud']) : g.rng.pick(['cough', 'creak_floor']); g.sound.play(id, { at: w.p, gain: todo.length ? 1.2 : 1.6 }); hear(g, { creak_floor: 'A floorboard creaks', bed_creak: 'A bed creaks', impact_thud: 'A thud', cough: 'Somebody coughs' }[id]!, w.p.position); }
+      if (hid.length) { const w = g.rng.pick(hid), id = todo.length ? g.rng.pick(['creak_floor', 'creak_floor', 'bed_creak', 'impact_thud']) : g.rng.pick(['cough', 'creak_floor']); g.sound.play(id, { at: w.p, gain: todo.length ? 1.2 : 1.6 }); hear(g, id as keyof typeof NOISES, w.p.position); }
     }
     if (!g.challenge || g.challenge === 'whole-house') {
       if (s.stage !== 'street' && s.stage !== 'leave' && !todo.length && left.length && g.time - s.lastNews > 14) { s.lastNews = g.time; g.ui.goal(s.denise.alive && left[0].p === s.denise ? 'The caller is hiding. Follow the crying.' : 'Somebody is still in here. Listen.'); }
@@ -601,10 +603,12 @@ function mess(g: Game): void {
 
 /** Lines in a chance order; none comes again before all the others have been said. */
 const deck = (r: { shuffle<T>(all: readonly T[]): T[] }, all: string[]): (() => string) => { let left: string[] = []; return () => { if (!left.length) left = r.shuffle([...all]); return left.pop()!; }; };
-/** What is to be heard, in writing, for whoever has asked for it: what it is, and from where as he stands. */
-function hear(g: Game, what: string, at: V3): void {
+/** The noises that tell where somebody is, by the sound that is played. */
+const NOISES = { creak_floor: 'A floorboard creaks.', bed_creak: 'A bed creaks.', impact_thud: 'Something falls over.', cough: 'Somebody coughs.', sob: 'Somebody is crying.', phone_ring_old: 'A telephone rings.', door_slam: 'A door slams.' } as const;
+/** What is to be heard, in writing, for whoever has asked for it: from where as he stands, and what it is. */
+function hear(g: Game, id: keyof typeof NOISES, at: V3): void {
   if (g.choices.noises !== 'on') return;
-  for (const p of g.players) { const up = at.y - p.position.y, turn = ((g.world.heading(at, p.position) - p.heading + 900) % 360) - 180; p.ui.subtitle(`[${what}, ${Math.abs(up) > 1.5 ? (up > 0 ? 'upstairs' : 'downstairs') : Math.abs(turn) < 45 ? 'ahead' : Math.abs(turn) > 135 ? 'behind you' : turn > 0 ? 'to the right' : 'to the left'}]`, { seconds: 3 }); }
+  for (const p of g.players) { const up = at.y - p.position.y, turn = ((g.world.heading(at, p.position) - p.heading + 900) % 360) - 180; p.ui.subtitle(NOISES[id], { who: up > 1.5 ? 'Upstairs' : up < -1.5 ? 'Downstairs' : Math.abs(turn) < 45 ? 'Ahead' : Math.abs(turn) > 135 ? 'Behind you' : turn > 0 ? 'To the right' : 'To the left', seconds: 3 }); }
 }
 
 /** A place in the house: its floors lie 0.62 and 3.54 metres up. */
