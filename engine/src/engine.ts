@@ -1,5 +1,6 @@
 import { type Mesh, type Object3D, Quaternion, Scene, Vector3, type WebGPURenderer } from 'three/webgpu';
 import type { CameraModel } from './camera/models.ts';
+import { breathe, dismiss, hire, inSlices } from './core/aside.ts';
 import { fail } from './core/errors.ts';
 import { Random } from './core/random.ts';
 import { Scripts } from './core/script.ts';
@@ -7,6 +8,7 @@ import { Gpu } from './gpu/gpu.ts';
 import type { Air } from './light/air.ts';
 import { CLEAR_AIR } from './light/air.ts';
 import { LampList } from './light/lamps.ts';
+import { settled } from './light/bvh/shapes.ts';
 import { LIGHT_QUALITY } from './light/lighting.ts';
 import { RayWorld } from './light/rays.ts';
 import { Sky } from './light/sky.ts';
@@ -15,8 +17,12 @@ import { MaterialTable } from './render/materials.ts';
 import { SceneSync } from './render/sync.ts';
 import { View } from './render/view.ts';
 
-/** A part of the engine or of a game. `step` runs 60 times per game second, `frame` once per picture, `end` when the run is over. */
+/**
+ * A part of the engine or of a game. `step` runs 60 times per game second, `frame` once per picture, `end` when the run is over. `once` is what is done once, before its
+ * first step and takes long: it stops at every `yield`, so that a world can be opened in slices. Whoever comes into a world that runs already does that in his first step.
+ */
 export interface System {
+  once?(): Generator<unknown, void, void>;
   step?(dt: number): void;
   frame?(dt: number): void;
   end?(): void;
@@ -127,12 +133,39 @@ export class Engine {
     return s as T;
   }
 
+  /** A world is being made: nobody looks at it before it stands. */
+  opening = false;
+  /** This comes into the world being made. The trees in which rays look for it are begun beside the page's thread. */
+  expect(o: Object3D): void { if (this.opening) this.sync.expect(o); }
+  /** For while a world is being made: what has to look at all of it, once its first step is done and before its first picture. */
+  soon(fn: () => void): void { this.late.push(fn); }
+  private late: (() => void)[] = [];
+  /**
+   * The first step of a world. It is like any other, but whatever is done once goes in slices, each at its turn, so that it finds the world as it always did. Meanwhile
+   * the shaders of what stands already are compiled. Cameras look for a place through the trees of rays: before theirs is the turn those have come.
+   */
+  async first(): Promise<void> {
+    await breathe(); this.expect(this.scene); await breathe(); this.compiling = this.compile(); this.compiling.catch(() => {}); // whoever waits for it hears of it
+    if (this.still) this.step(); else {
+      this.count();
+      for (const [name, s] of this.systems) { if (s.once) { await inSlices(s.once()); this.expect(this.scene); } if (name === 'cam') await settled(); s.step?.(Engine.dt); }
+      this.pictureDebt += this.view.model.rate / 60;
+    }
+    for (const f of this.late.splice(0)) f();
+  }
+  private compiling: Promise<void> | null = null;
+  /** Compiles what the first picture will show, through a lens a little wider than the camera's, and hands its shapes and pictures to the card. In slices, beside whatever else goes on. */
+  private async compile(): Promise<void> {
+    const v = this.view, c = v.camera, wide = (1.3 * Math.tan((v.model.lens.fov * Math.PI) / 360)) / v.electronics.zoom;
+    c.position.copy(this.eye.position); c.quaternion.copy(this.eye.quaternion); c.aspect = Math.max(4 / 3, this.canvas.width / this.canvas.height); c.fov = (Math.atan(wide * 0.75) * 360) / Math.PI; c.updateProjectionMatrix(); c.updateMatrixWorld(true);
+    this.scene.updateMatrixWorld(); this.sync.dress(this.scene); await v.gbuffer.compile(this.scene, c); await v.layer.compile(this.scene, c);
+  }
+  private count(): void { this.time += Engine.dt; this.tick++; this.scripts.step(Engine.dt); }
+
   /** One sixtieth of a second of game time. */
   step(): void {
     if (this.still) { this.pictureDebt += this.view.model.rate / 60; this.still(Engine.dt); return; }
-    this.time += Engine.dt;
-    this.tick++;
-    this.scripts.step(Engine.dt);
+    this.count();
     for (const s of this.systems.values()) s.step?.(Engine.dt);
     this.pictureDebt += this.view.model.rate / 60;
   }
@@ -141,10 +174,11 @@ export class Engine {
   get due(): boolean { return this.pictureDebt >= 1 - 1e-6; }
 
   /** Records one picture with the main camera (and any extra ones) and shows it. */
-  draw(): Promise<void> {
-    this.pictureDebt = Math.min(this.pictureDebt - 1, 1);
+  draw(): Promise<void> { this.frames(); return this.take(); }
+  /** What everybody does once per picture, before it is taken. */
+  private frames(): void { this.pictureDebt = Math.min(this.pictureDebt - 1, 1); for (const s of this.systems.values()) s.frame?.(1 / this.view.model.rate); }
+  private take(): Promise<void> {
     const dt = 1 / this.view.model.rate, waits: Promise<void>[] = [], r = this.renderer as any, rand = this.dice.next;
-    for (const s of this.systems.values()) s.frame?.(dt);
     this.scene.updateMatrixWorld();
     this.sync.update(this.scene);
     this.rays.commit();
@@ -190,21 +224,25 @@ export class Engine {
     return out;
   }
 
-  /** Builds every shader and pipeline before the first picture is shown. */
+  /**
+   * Takes the first pictures, once everything they need is there: the trees that the helpers were asked for, and the shaders. Many things get their looks only when a picture is
+   * taken (cars, people): those are compiled between that and the picture itself, for whatever is compiled on the spot makes the card wait.
+   */
   async warmUp(): Promise<void> {
-    await this.gpu.ready();
-    this.scene.updateMatrixWorld();
-    this.sync.update(this.scene);
-    await this.view.gbuffer.compile(this.scene, this.view.camera);
-    for (let i = 0; i < 3; i++) await this.draw();
+    this.expect(this.scene); await Promise.all([this.compiling, this.gpu.ready(), settled()]); this.compiling = null;
+    this.scene.updateMatrixWorld(); this.sync.update(this.scene);
+    this.frames(); this.expect(this.scene); await this.compile(); await settled(); await this.take();
+    for (let i = 0; i < 2; i++) await this.draw();
     await this.device.queue.onSubmittedWorkDone();
     // three.js remembers every drawn object, and with it its whole world. Library things stay loaded, so nothing tells it to forget them:
     // done here, once the new world has taken over the shaders both share.
     const drawn = (this.renderer as any)._objects?._renderObjects as Set<{ scene: Scene; dispose(): void }> | undefined;
     if (drawn && this.past.size) for (const o of [...drawn]) if (this.past.has(o.scene)) o.dispose();
     for (const r of ((this.renderer.info as any).resources ?? []) as Set<{ creator: unknown }>) r.creator = null; // who was drawing when a texture was made: a scene as well
-    this.past.clear();
+    this.past.clear(); this.opened();
   }
+  /** The world stands, or could not be made: nothing is hurried on any more. */
+  opened(): void { this.opening = false; dismiss(); this.compiling = null; }
   /** Worlds that are over, until the next one stands. */
   private past = new Set<Scene>();
 
@@ -213,7 +251,7 @@ export class Engine {
     for (const s of [...this.systems.values()].reverse()) s.end?.();
     this.systems.clear();
     this.scripts.clear();
-    this.scripts = new Scripts();
+    this.scripts = new Scripts(); this.late.length = 0;
     this.release(this.scene); this.table.forget(); this.past.add(this.scene);
     this.rays.dispose();
     this.scene = quiet(new Scene());
@@ -229,7 +267,7 @@ export class Engine {
     this.still = null;
     this.fade = 1;
     this.pictureDebt = 1;
-    this.view.cut();
+    this.view.cut(); this.opening = true; hire();
   }
 
   /** Frees what an old world holds on the graphics card. Library things are marked `userData.keep` and stay; anything else still used elsewhere is simply uploaded again. */

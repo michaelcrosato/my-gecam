@@ -1,7 +1,7 @@
 import { Box3, BufferGeometry, type InstancedMesh, type Material, Matrix4, type Mesh, type Object3D, Vector3 } from 'three/webgpu';
 import type { Collider, Facing, Game, Hit, Place, Surface, WorldPart } from '../contract.ts';
 import { fail, options } from '../core/errors.ts';
-import { type Bvh2, buildBvh2 } from '../light/bvh/build.ts';
+import { type Bvh2, trees } from '../light/bvh/core.ts';
 import { findPath, roomy } from './paths.ts';
 import { segmentTriangle, TriMesh } from './trimesh.ts';
 import type { Claimed } from './claims.ts';
@@ -37,7 +37,7 @@ export class World implements WorldPart {
     if (v.at) object.position.copy(this.point(v.at));
     if (v.facing !== undefined) object.rotation.y = (((object as any).isLamp ? 0 : 180) - this.heading(v.facing, object.position)) * (Math.PI / 180); // the +Z side is the front, as in glTF files; a lamp shines along -Z
     if (!object.parent) this.g.scene.add(object);
-    object.updateWorldMatrix(true, true);
+    object.updateWorldMatrix(true, true); this.g.engine?.expect?.(object);
     if (v.solid !== false) this.solidify(object, v.solid === 'box', v.surface, v.moves);
     return object;
   }
@@ -50,8 +50,8 @@ export class World implements WorldPart {
   readonly ends: { land: Object3D; left(x: number, z: number): number }[] = [];
 
   /** Makes something that is not a mesh solid, for example ground worked out by a function: it answers the same questions as a TriMesh, in world space. Taken away with remove(owner). */
-  heights(owner: Object3D, solid: { min: Vector3; max: Vector3; surface: Surface }): void {
-    this.solids.push({ object: owner, owner, mesh: solid as unknown as TriMesh, toWorld: new Matrix4(), toLocal: new Matrix4(), box: new Box3(solid.min.clone(), solid.max.clone()), get surface() { return solid.surface; }, moves: false } as Solid);
+  heights(owner: Object3D, solid: { readonly min: Vector3; readonly max: Vector3; readonly surface: Surface }): void {
+    const box = new Box3(); this.solids.push({ object: owner, owner, mesh: solid as unknown as TriMesh, toWorld: new Matrix4(), toLocal: new Matrix4(), get box() { return box.set(solid.min, solid.max); }, get surface() { return solid.surface; }, moves: false } as Solid);
     this.dirty = true; this.version++;
   }
 
@@ -71,7 +71,7 @@ export class World implements WorldPart {
         if (!m.isMesh || m.userData.solid === false || (m as any).isSkinnedMesh) return;
         const mat = Array.isArray(m.material) ? m.material[0] : m.material;
         if (mat.transparent && !mat.userData.glass) return;
-        const tm = TriMesh.of(m.geometry), im = m as InstancedMesh;
+        const tm = TriMesh.of(m.geometry), im = m as InstancedMesh; if (this.g.engine?.opening) tm.ask();
         if (im.isInstancedMesh) { const x = new Matrix4(); for (let i = 0; i < im.count; i++) { im.getMatrixAt(i, x); put(m, tm, x.premultiply(m.matrixWorld), mat); } } else put(m, tm, m.matrixWorld, mat);
       });
     }
@@ -102,7 +102,7 @@ export class World implements WorldPart {
       this.dirty = false;
       const box = new Float32Array(this.solids.length * 6);
       this.solids.forEach((x, i) => { box.set([x.box.min.x, x.box.min.y, x.box.min.z, x.box.max.x, x.box.max.y, x.box.max.z], i * 6); });
-      this.top = this.solids.length ? buildBvh2(box, this.solids.length, { maxLeaf: 2 }) : undefined;
+      this.top = this.solids.length ? trees.buildBvh2(box, this.solids.length, { maxLeaf: 2 }) : undefined;
     }
     return this.top;
   }

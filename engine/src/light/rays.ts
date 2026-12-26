@@ -1,15 +1,22 @@
-import type { Material } from 'three/webgpu';
+import type { BufferGeometry, Material } from 'three/webgpu';
 import { fail } from '../core/errors.ts';
 import type { Gpu } from '../gpu/gpu.ts';
-import type { RayTarget, RayTriangles } from '../render/sync.ts';
+import type { RayTarget } from '../render/sync.ts';
 import { blocks } from '../render/materials.ts';
-import { type Bvh2, buildBvh2, encodeBvh2 } from './bvh/build.ts';
-import { type BuiltMesh, buildMesh, TriFlag } from './bvh/pack.ts';
+import { type BuiltMesh, type Bvh2, type RayTriangles, trees, TriFlag } from './bvh/core.ts';
+import { takeRays } from './bvh/shapes.ts';
 import { STACK } from './trace.ts';
 
 const REC = 32; // floats per instance record
 const STILL = 12000, MOVING = 4000; // room in the two top trees
 const EMPTY = 0xffffffff;
+
+/** How each material of a shape stops traced light, for its triangles: TriFlag bits, and the share it stops. */
+export function flagsOf(materials: readonly Material[]): Uint32Array {
+  const flags = new Uint32Array(Math.max(1, materials.length));
+  materials.forEach((m, i) => { const lets = m.userData.surface?.lets ?? 0, cut = m.alphaTest > 0 || (m as any).alphaHash || lets > 0; flags[i] = ((cut ? TriFlag.Alpha : 0) | (blocks(m).startsWith('n') ? TriFlag.NoShadow : 0) | (Math.round((lets > 0 ? 1 - lets : m.userData.cover ?? 0.5) * 255) << 16)) >>> 0; });
+  return flags;
+}
 
 /**
  * Everything rays can hit. Meshes are built once; things that never move share one tree that is only rebuilt when the
@@ -50,6 +57,8 @@ export class RayWorld implements RayTarget {
   private recU = new Uint32Array(this.rec.buffer);
   private scratch: { still?: Bvh2; moving?: Bvh2 } = {};
   readonly stats = { still: 0, moving: 0, triangles: 0, ms: 0 };
+  private static count = 0;
+  private readonly number = ++RayWorld.count;
 
   constructor(gpu: Gpu) {
     this.gpu = gpu;
@@ -70,11 +79,9 @@ export class RayWorld implements RayTarget {
     return c;
   }
 
-  mesh(t: RayTriangles, materials: Material[]): number {
-    const flags = new Uint32Array(Math.max(1, materials.length));
-    materials.forEach((m, i) => { const lets = m.userData.surface?.lets ?? 0, cut = m.alphaTest > 0 || (m as any).alphaHash || lets > 0; flags[i] = ((cut ? TriFlag.Alpha : 0) | (blocks(m).startsWith('n') ? TriFlag.NoShadow : 0) | (Math.round((lets > 0 ? 1 - lets : m.userData.cover ?? 0.5) * 255) << 16)) >>> 0; });
-    return this.upload(buildMesh({ pos: t.pos, nrm: t.nrm, uv: t.uv, mat: t.slot, matFlags: flags }, 'bvh2'));
-  }
+  mesh(t: RayTriangles, materials: Material[]): number { return this.upload(trees.buildMesh(t, flagsOf(materials))); }
+  /** The same for a shape as three.js has it: its tree may be there already. */
+  shape(g: BufferGeometry, materials: Material[]): number { return this.upload(takeRays(g, flagsOf(materials), this.keeps)); }
 
   upload(b: BuiltMesh): number {
     if (!b.triCount) { this.meshes.push({ root: EMPTY, depth: 0, bounds: new Float32Array(6), uses: 0, idle: 0, room: null }); return this.meshes.length - 1; }
@@ -83,11 +90,14 @@ export class RayWorld implements RayTarget {
     this.nodes = this.grow(this.nodes, (at + n) * 64);
     this.tris = this.grow(this.tris, (first + b.triCount) * 48);
     this.attrs = this.grow(this.attrs, (first + b.triCount) * 24);
-    for (let i = 0; i < b.nodeCount; i++) { b.nodes[i * 16 + 12] = link(b.nodes[i * 16 + 12]); b.nodes[i * 16 + 13] = link(b.nodes[i * 16 + 13]); }
-    q.writeBuffer(this.nodes, at * 64, b.nodes as Uint32Array<ArrayBuffer>, 0, n * 16);
+    // The links count from the place of this tree. One of the library comes with those of the last world, and two materials of one kind may bring it twice: then the second gets nodes of its own.
+    const nodes = b.world === this.number ? b.nodes.slice() : b.nodes, down = (first - b.first) * 16, over = at - b.at, moved = (l: number) => (l >= 0x80000000 ? l + down : l + over) >>> 0;
+    for (let i = 0; i < b.nodeCount; i++) { nodes[i * 16 + 12] = moved(nodes[i * 16 + 12]); nodes[i * 16 + 13] = moved(nodes[i * 16 + 13]); }
+    if (nodes === b.nodes) { b.at = at; b.first = first; b.world = this.number; }
+    q.writeBuffer(this.nodes, at * 64, nodes as Uint32Array<ArrayBuffer>, 0, n * 16);
     q.writeBuffer(this.tris, first * 48, b.tris as Float32Array<ArrayBuffer>);
     q.writeBuffer(this.attrs, first * 24, b.attrs as Uint32Array<ArrayBuffer>);
-    const made = { root: link(b.root), depth: b.depth, bounds: b.bounds, uses: 0, idle: 0, room: hole ?? { at, nodes: n, first, tris: b.triCount }, ...(this.keeps ? { tree: { nodes: b.nodes, box: new Float32Array(b.nodes.buffer, b.nodes.byteOffset, b.nodes.length), at: at, tris: b.tris, bits: new Uint32Array(b.tris.buffer, b.tris.byteOffset, b.tris.length), first } } : {}) }, id = this.meshes.length; this.meshes.push(made);
+    const made = { root: link(b.root), depth: b.depth, bounds: b.bounds, uses: 0, idle: 0, room: hole ?? { at, nodes: n, first, tris: b.triCount }, ...(this.keeps ? { tree: { nodes, box: new Float32Array(nodes.buffer, nodes.byteOffset, nodes.length), at: at, tris: b.tris, bits: new Uint32Array(b.tris.buffer, b.tris.byteOffset, b.tris.length), first } } : {}) }, id = this.meshes.length; this.meshes.push(made);
     this.depth = Math.max(this.depth, b.depth);
     if (!hole) { this.nodeAt += n; this.triAt += b.triCount; }
     this.stats.triangles = this.triAt;
@@ -161,7 +171,7 @@ export class RayWorld implements RayTarget {
         box[k * 6 + r] = x - y; box[k * 6 + 3 + r] = x + y;
       }
     }
-    const b2 = (this.scratch[which] = buildBvh2(box, n, { reuse: this.scratch[which] })), e = encodeBvh2(b2, 1), nodes = e.nodes;
+    const b2 = (this.scratch[which] = trees.buildBvh2(box, n, { reuse: this.scratch[which] })), e = trees.encodeBvh2(b2, 1), nodes = e.nodes;
     const link = (l: number) => (l >= 0x80000000 ? l + recBase * 16 : l + nodeBase) >>> 0;
     for (let i = 0; i < e.nodeCount; i++) { nodes[i * 16 + 12] = link(nodes[i * 16 + 12]); nodes[i * 16 + 13] = link(nodes[i * 16 + 13]); }
     if (e.nodeCount) this.gpu.device.queue.writeBuffer(this.nodes, nodeBase * 64, nodes as Uint32Array<ArrayBuffer>, 0, e.nodeCount * 16);

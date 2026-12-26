@@ -1,7 +1,7 @@
 import { Bone, BoxGeometry, BufferAttribute, BufferGeometry, CylinderGeometry, Group, Matrix4, Mesh, MeshStandardMaterial, Quaternion, Skeleton, SkinnedMesh, Vector3 } from 'three/webgpu';
 import { Assets } from '../core/assets.ts';
 import { glb } from '../props/load.ts';
-import { triangles } from '../render/sync.ts';
+import { triangles } from '../light/bvh/shapes.ts';
 import { segmentTriangle, TriMesh } from '../world/trimesh.ts';
 
 /** One right arm as it is stored: fingers along -X, palm down, thumb towards +Z. The left one is its mirror image. */

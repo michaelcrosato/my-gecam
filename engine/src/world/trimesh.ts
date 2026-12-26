@@ -1,36 +1,45 @@
 import { type BufferGeometry, Matrix4, Vector3 } from 'three/webgpu';
-import { type Bvh2, buildBvh2, triangleBoxes } from '../light/bvh/build.ts';
-import { triangles } from '../render/sync.ts';
+import { type Body, trees } from '../light/bvh/core.ts';
+import { askBody, raw, takeBody } from '../light/bvh/shapes.ts';
 
 export interface RawHit { t: number; tri: number; nx: number; ny: number; nz: number }
 const cache = new WeakMap<BufferGeometry, { version: number; mesh: TriMesh }>();
 
-/** Triangles of one geometry with a search tree, in the geometry's own space. */
+/**
+ * Triangles of one geometry with a search tree, in the geometry's own space. How far it reaches is known at once; the triangles and the tree are made when something
+ * first comes near, or beside the page's thread if they were asked for in time: most of a world nobody touches in its first moments.
+ */
 export class TriMesh {
-  readonly pos: Float32Array;
-  readonly slot: Uint16Array;
-  readonly bvh: Bvh2;
   readonly min = new Vector3();
   readonly max = new Vector3();
   private stack = new Int32Array(128);
+  private shape: BufferGeometry | null = null;
+  private made: Body | null = null;
+  private words: Uint32Array | null = null;
 
   static of(g: BufferGeometry): TriMesh {
     const version = (g.attributes.position as any).version ?? 0;
     let c = cache.get(g);
-    if (!c || c.version !== version) { const t = triangles(g); cache.set(g, (c = { version, mesh: new TriMesh(t.pos, t.slot) })); }
+    if (!c || c.version !== version) cache.set(g, (c = { version, mesh: new TriMesh(g) }));
     return c.mesh;
   }
 
-  constructor(pos: Float32Array, slot: Uint16Array) {
-    this.pos = pos; this.slot = slot;
-    this.bvh = buildBvh2(triangleBoxes(pos), pos.length / 9, { maxLeaf: 4 });
-    const f = this.bvh.f32;
-    this.min.set(f[0], f[1], f[2]); this.max.set(f[4], f[5], f[6]);
+  constructor(shape: BufferGeometry);
+  constructor(pos: Float32Array, slot: Uint16Array);
+  constructor(what: BufferGeometry | Float32Array, slot?: Uint16Array) {
+    if (slot) this.made = trees.bodyOf(what as Float32Array, slot); else this.shape = what as BufferGeometry;
+    const b = this.made?.f32 ?? trees.reach(raw(this.shape!));
+    this.min.set(b[0], b[1], b[2]); this.max.set(b[4], b[5], b[6]);
   }
+  /** Something will come near it soon. */
+  ask(): void { if (this.shape) askBody(this.shape); }
+  private get body(): Body { if (!this.made) { this.made = takeBody(this.shape!); this.shape = null; } return this.made; }
+  get pos(): Float32Array { return this.body.pos; }
+  get slot(): Uint16Array { return this.body.slot; }
 
   /** Nearest hit along a ray closer than `max`; both sides count. */
   ray(ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, max: number, out: RawHit): boolean {
-    const { f32: f, u32: u, order } = this.bvh, P = this.pos, st = this.stack;
+    const { f32: f, order, pos: P } = this.body, u = (this.words ??= new Uint32Array(f.buffer, f.byteOffset, f.length)), st = this.stack;
     if (!P.length) return false;
     const ix = 1 / (dx || 1e-12), iy = 1 / (dy || 1e-12), iz = 1 / (dz || 1e-12);
     const enter = (n: number, best: number): number => {
@@ -77,8 +86,8 @@ export class TriMesh {
 
   /** Calls `fn` for every triangle whose box touches the given box. */
   touching(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, fn: (tri: number) => void): void {
-    const { f32: f, u32: u, order } = this.bvh, st = this.stack;
-    if (!this.pos.length) return;
+    const { f32: f, order, pos } = this.body, u = (this.words ??= new Uint32Array(f.buffer, f.byteOffset, f.length)), st = this.stack;
+    if (!pos.length) return;
     let sp = 0;
     st[sp++] = 0;
     while (sp) {

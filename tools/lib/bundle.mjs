@@ -10,12 +10,19 @@ const STUBS = {
   'webgl-fallback/utils/WebGLCapabilities.js': 'export default class WebGLCapabilities {}',
   './XRManager.js': 'export default class XRManager { constructor() { this.enabled = false; this.isPresenting = false; this.cameraAutoUpdate = true; } getEnvironmentBlendMode() {} addEventListener() {} dispose() {} renderLayers() {} setAnimationLoop() {} }',
 };
+/**
+ * three.js compiles in slices of 8 ms and waits for the next picture after each: right behind a running game, but a world is opened behind a screen that moves by itself, and there most of
+ * the time went into waiting. Longer slices, and only a breath between them. What is not found any more stops the build: then three.js has changed, and this has to be looked at again.
+ */
+const HASTE = [['const _compileYieldInterval = 8;', 'const _compileYieldInterval = 30;'], ["if ( typeof requestAnimationFrame === 'undefined' || ( typeof document !== 'undefined' && document.hidden === true ) ) {", 'if ( true ) {'],
+  ['await yieldToMain();', 'await new Promise( ( r ) => { const c = new MessageChannel(); c.port1.onmessage = () => r(); c.port2.postMessage( 0 ); } );']];
 const threeSmall = { name: 'three', setup(b) {
   b.onResolve({ filter: /^three(\/webgpu)?$/ }, () => ({ path: THREE + '/src/Three.WebGPU.js', sideEffects: false }));
   b.onResolve({ filter: /^three\/tsl$/ }, () => ({ path: THREE + '/src/Three.TSL.js', sideEffects: false }));
   b.onResolve({ filter: /^three\/(addons|examples\/jsm)\// }, (a) => ({ path: path.join(THREE, 'examples/jsm', a.path.replace(/^three\/(addons|examples\/jsm)\//, '')), sideEffects: false }));
   b.onResolve({ filter: /\.js$/ }, (a) => { for (const k in STUBS) if (a.path.endsWith(k) && a.importer.includes('/three/src/')) return { path: k, namespace: 'stub' }; });
   b.onLoad({ filter: /.*/, namespace: 'stub' }, (a) => ({ contents: STUBS[a.path] }));
+  b.onLoad({ filter: /three\/src\/renderers\/common\/Renderer\.js$/ }, async (a) => { let s = await fs.promises.readFile(a.path, 'utf8'); for (const [from, to] of HASTE) { if (!s.includes(from)) throw new Error(`three.js has changed: tools/lib/bundle.mjs looks in vain for "${from}"`); s = s.replace(from, to); } return { contents: s, loader: 'js' }; });
 } };
 /** Parts that others reach for by themselves, perhaps long after the test run: a man who draws a gun, a torch that is found, a storm. */
 const ALWAYS = ['fx', 'weapons', 'props', 'light'];

@@ -1,0 +1,81 @@
+/**
+ * Long work that must not hold the page up: done in slices, or by helpers beside the page's own thread.
+ *
+ * A kit is a function that uses nothing from outside and gives back functions. Its text is what the helpers are made of, so they come out of the page itself:
+ * also from a file on disk, and inside somebody else's frame. Where a browser or the page's owner allows no helpers the same work is done here, in slices.
+ */
+type Kit = Record<string, (...a: any[]) => any>;
+
+/** Lets the browser draw, hear and answer before the work goes on. */
+export const breathe: () => Promise<void> = (() => {
+  if (typeof document === 'undefined' || typeof MessageChannel === 'undefined') return () => new Promise<void>((r) => { setTimeout(r); }); // tests: an open channel would keep Node waiting
+  const c = new MessageChannel(), waiting: (() => void)[] = []; c.port1.onmessage = () => waiting.shift()?.(); // timers are made to wait 4 ms each, this is not
+  return () => new Promise<void>((r) => { waiting.push(r); c.port2.postMessage(0); });
+})();
+/** Milliseconds of work after which the page gets a breath: a bar that moves by itself does not mind, and nobody else has to wait long. */
+export const SLICE = 40;
+/** Runs what stops at every `yield`, and lets the page breathe where a slice is over. Gives back what it returns. */
+export async function inSlices<T>(work: Generator<unknown, T, void>): Promise<T> {
+  for (let since = performance.now(); ;) { const r = work.next(); if (r.done) return r.value; if (performance.now() - since > SLICE) { await breathe(); since = performance.now(); } }
+}
+/** The same at once, for whoever cannot wait. */
+export function atOnce<T>(work: Generator<unknown, T, void>): T { for (;;) { const r = work.next(); if (r.done) return r.value; } }
+
+/** What a job is made of, asked for once more if no helper can be found for it: arguments, and which of their buffers may be given away. */
+type Parts = () => readonly [args: unknown[], move?: Transferable[]];
+interface Job { n: number; kit: string; fn: string; parts: Parts; weight: number; done(v: any): void; failed(e: Error): void; helper: Helper | null }
+interface Helper { worker: Worker; load: number; here: boolean }
+/** Work that somebody else may be doing. Whoever does not want to wait for it any more calls it off. */
+export interface Asked<T> { readonly result: Promise<T>; cancel(): void }
+
+const kits = new Map<string, () => Kit>(), jobs = new Map<number, Job>(), own: Job[] = [];
+let helpers: Helper[] = [], refused = false, count = 0, busy = false, url = '';
+
+/** Names a kit. Do it where the module begins: the helpers get all of them when they are hired. */
+export function aside<K extends Kit>(name: string, make: () => K): <F extends keyof K & string>(fn: F, weight: number, parts: () => readonly [args: Parameters<K[F]>, move?: Transferable[]]) => Asked<ReturnType<K[F]>> {
+  kits.set(name, make);
+  return (fn, weight, parts) => {
+    let job!: Job; const result = new Promise<any>((done, failed) => { job = { n: ++count, kit: name, fn, parts: parts as Parts, weight, done, failed, helper: null }; }); result.catch(() => {}); // whoever asked hears of it; whoever has called it off need not
+    jobs.set(job.n, job); give(job);
+    return { result, cancel: () => { if (!jobs.delete(job.n)) return; free(job); const i = own.indexOf(job); if (i >= 0) own.splice(i, 1); job.failed(new Error('called off')); } };
+  };
+}
+function give(job: Job): void {
+  const h = helpers.length ? helpers.reduce((a, b) => (b.load < a.load ? b : a)) : null;
+  if (h) try { const [args, move] = job.parts(); h.worker.postMessage([job.n, job.kit, job.fn, args], move ?? []); job.helper = h; h.load += job.weight; return; } catch { /* something that cannot be sent: then here */ }
+  own.push(job); void self();
+}
+const free = (job: Job): void => { if (job.helper) job.helper.load -= job.weight; job.helper = null; };
+/** What nobody helps with. */
+async function self(): Promise<void> {
+  if (busy) return; busy = true; const made = new Map<string, Kit>();
+  try { for (let since = -Infinity; ;) { if (performance.now() - since > SLICE) { await breathe(); since = performance.now(); } const j = own.shift(); if (!j) return; jobs.delete(j.n); let k = made.get(j.kit); if (!k) made.set(j.kit, (k = kits.get(j.kit)!())); try { j.done(k[j.fn](...j.parts()[0])); } catch (e) { j.failed(e as Error); } } } finally { busy = false; }
+}
+/** This helper will never answer: its work goes to the others, or is done here. */
+function lose(h: Helper): void { if (!helpers.includes(h)) return; helpers = helpers.filter((x) => x !== h); h.worker.terminate(); if (!h.here && !helpers.length) refused = true; for (const j of jobs.values()) if (j.helper === h) { free(j); give(j); } }
+
+/** What a helper runs. It hands its results over instead of copying them. `__name` is there because some bundlers call it inside functions. */
+const source = (): string => `const __name=(f)=>f,kits={${[...kits].map(([n, make]) => `${n}:(${make})()`).join()}};postMessage(0);onmessage=({data:[n,kit,fn,args]})=>{let r;try{r=kits[kit][fn](...args)}catch(e){postMessage([n,null,String(e&&e.stack||e)]);return}
+const move=new Set();for(const v of [r,...Object.values(r||{})])if(ArrayBuffer.isView(v))move.add(v.buffer);postMessage([n,r],[...move])}`;
+
+/** Hires helpers, as many as this computer has room for. They come while the page goes on; what is asked for meanwhile waits for them. */
+export function hire(): void {
+  if (helpers.length || refused || typeof Worker === 'undefined' || typeof document === 'undefined') return;
+  const many = Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 4) - 2)), text = source();
+  const start = (): Worker => { // a page in a frame without an origin of its own may only read a script that stands in the address itself
+    try { return new Worker((url ||= URL.createObjectURL(new Blob([text], { type: 'text/javascript' })))); } catch { return new Worker(`data:text/javascript;charset=utf-8,${encodeURIComponent(text)}`); }
+  };
+  try {
+    for (let i = 0; i < many; i++) {
+      const h: Helper = { worker: start(), load: 0, here: false }; helpers.push(h);
+      h.worker.onmessage = ({ data }) => { h.here = true; if (!data) return; const j = jobs.get(data[0]); if (!j) return; jobs.delete(j.n); free(j); if (data[1] === null) j.failed(new Error(data[2])); else j.done(data[1]); };
+      h.worker.onerror = (e) => { e.preventDefault(); lose(h); };
+    }
+  } catch { refused = true; helpers = []; }
+  // Refused without a word: whoever has not said hello by now does not come any more. The page may have been busy all the while: one more breath, so that a word that lies here already is heard.
+  setTimeout(() => void breathe().then(breathe).then(() => { for (const h of [...helpers]) if (!h.here) lose(h); }), 5000);
+}
+/** Sends them home, with everything they still hold in their hands. */
+export function dismiss(): void { const all = helpers; helpers = []; for (const h of all) h.worker.terminate(); for (const j of jobs.values()) if (j.helper) { free(j); give(j); } }
+/** For tests and the curious. */
+export const crew = (): { helpers: number; here: number; refused: boolean; jobs: number } => ({ helpers: helpers.length, here: helpers.filter((h) => h.here).length, refused, jobs: jobs.size });

@@ -174,7 +174,7 @@ export class Sound implements SoundPart {
     this.beds = new Beds({ bed: (id, gain, fade) => this.bed(id, gain, fade), play: (id, o) => (this.need(id) ? this.play(id, o) : null), need: (id) => this.need(id), mic: this.ear }, this.rng.fork('beds'));
     const sky = g.sky as any; if (sky && !sky.onLightning) sky.onLightning = (d: number) => this.thunder(d);
     // As soon as the world is built, while the page still warms up: the first step must be heard.
-    void Promise.resolve().then(() => this.surfaces());
+    const look = (): void => this.surfaces(); if (g.engine?.opening) g.engine.soon(look); else void Promise.resolve().then(look);
     const loose = (g.world as any).bodies; if (loose && !loose.onKnock) loose.onKnock = (b: any, own: Surface, on: Surface, at: Vector3, speed: number) => this.knock(b, own, on, at, speed);
   }
 

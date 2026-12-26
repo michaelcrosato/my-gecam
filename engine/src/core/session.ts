@@ -89,7 +89,7 @@ export class Session {
     if (from === null) this.checkpoint = null;
     seed ??= this.nextSeed(demo, from);
     this.count++; this.building = true; this.bad = 0; if (!demo) this.flops = 0;
-    try { await this.build(demo, seed, from); } catch (e) { this.flops = 9; throw e; } finally { this.building = false; }
+    try { await this.build(demo, seed, from); } catch (e) { this.flops = 9; this.engine.opened(); throw e; } finally { this.building = false; }
     this.debt = 0; this.last = 0;
     this.screens?.show(this.phase, this);
   }
@@ -113,7 +113,7 @@ export class Session {
     this.bot = demo ? new Bot(g) : null; this.begun = false;
     if (g.cam.holder) { g.cam.holder.shake = this.settings.value.shake; g.cam.holder.step(1 / 60, this.engine.eye); } // the lens is where it belongs before anything looks for it
     this.input.update(0);
-    this.engine.step();
+    await this.engine.first();
     await this.engine.warmUp();
     this.phase = demo ? 'title' : 'play';
     if (!demo && this.screens && this.wantsClip) { this.wantsClip = false; void ClipSaver.create(this, (g.sound as any)?.output instanceof AudioNode ? (g.sound as any).output : null).then((c) => { this.clip = c; }); }
