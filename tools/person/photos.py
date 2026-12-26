@@ -178,8 +178,9 @@ def take(log=print):
                     return
                 except BlockingIOError:
                     _turn.close()
-            if not told:
-                told = log('  (waiting: somebody else is just being made on this machine)') or True
+            if not told:  # those in line, and the one who has the processor
+                n = len(ahead) + 1
+                told = log(f'  (waiting: {n} other{"s" if n > 1 else ""} before this one on the processor of this machine, each some minutes; it goes on by itself)') or True
             time.sleep(1)
     finally:
         mine.unlink(missing_ok=True)

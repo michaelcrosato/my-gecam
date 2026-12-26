@@ -71,7 +71,7 @@ sentences out in full**: lists and `say(left > 1 ? 'Two left.' : 'One left.')` w
 260 short lines are ready-made: `grep announcer_race library/voices/phrases.json`. Keep `games/<name>/voices` with the game.
 
 ## Checking without ears
-`./gecam sound games/x --from 5 --to 20` writes sound.wav and a picture, and tells what was heard, which lines can be understood, what drowns the others and what helps.
+`./gecam sound games/x --from 5 --to 20` writes sound.wav and a picture, and tells what was heard, which lines can be understood, what drowns the others and what helps; and what was played and nobody hears, how far away it is, what stands between, and which gain would do.
 
 Mistakes people make: no ambience at all; `gain: 5` to make something frightening (move it nearer instead: the gain control only clips); music from the first
 second to the last; a sound that matters while an engine roars; a loop that nobody ever stops.

@@ -22,11 +22,11 @@ import { murmur } from '../engine/src/sound/murmur.ts';
 import { createRecorderCore } from '../engine/src/sound/recorder-core.ts';
 import { createStudioCore, LAYOUT } from '../engine/src/sound/studio-core.ts';
 import { Surroundings, Ways } from '../engine/src/sound/surroundings.ts';
-import { studioSource } from '../engine/src/sound/tape.ts';
+import { NOTICED, studioSource } from '../engine/src/sound/tape.ts';
 import { World } from '../engine/src/world/index.ts';
 import { loadIndex, mayHappen } from '../tools/lib/library.mjs';
 import { speakers } from '../tools/lib/speakers.mjs';
-import { clean, wav, whisper } from '../tools/lib/voices.mjs';
+import { clean, unheard, wav, whisper } from '../tools/lib/voices.mjs';
 
 const SR = 48000, B = 128, { HEAD, ECHO, SOUND, ENGINE } = LAYOUT, V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z), dB = (x: number) => 20 * Math.log10(x + 1e-12);
 const near = (a: number, b: number, off: number, what = '') => assert.ok(Math.abs(a - b) <= off, `${what} ${a} should be ${b} +- ${off}`);
@@ -199,6 +199,16 @@ describe('g.sound', () => {
     s.listen(); run(2.2); const l = s.heard().heard.find((x) => x.speech)!; assert.ok(l.above >= 3, `${l.above} dB above the rest`); assert.ok(l.at < 0.15);
   });
   test('works without loudspeakers and keeps a tape for the tools', () => { const { s, run } = make(); assert.equal(s.output, null); s.listen(); s.play('hum', { at: [0, -2], loop: true }); s.speak('Testing.', { voice: 'woman' }); run(2); const h = s.heard(); near(h.pcm.length / 2 / h.rate, 2, 0.01); assert.ok(rms(h.pcm) > 300, 'something is on it'); assert.ok(h.heard.some((x) => x.what === 'hum') && h.heard.some((x) => x.speech)); });
+  test('what was played and nobody could hear is told all the same, with what kept it away and what would do', () => {
+    // A hum that was there before anybody listened; a bell across the field, one behind a wall, one that is hardly struck, one with a `far` that ends before the camera; and two that are heard.
+    const { g, s, run } = make(), wall = new THREE.Mesh(new THREE.BoxGeometry(30, 12, 2), new THREE.MeshStandardMaterial()), then = (o: any): void => { s.play('bell', o); run(1.8); }; wall.position.set(0, 6, -20); g.world.add(wall, { surface: 'concrete' }); s.play('hum', { at: [70, 0], loop: true }); run(1); s.listen();
+    then({ at: [90, 0], gain: 0.02 }); then({ at: [0, -24], gain: 0.03 }); then({ gain: 0.0002 }); then({ at: [40, 5], far: 30 }); then({ at: [3, 0] }); s.contact('step', 'wood', V(60, 0, 60), 0.3); then({ at: [0, 5] });
+    const t = s.heard(), m = t.missed; assert.deepEqual(t.heard.filter((h) => h.above > NOTICED).map((h) => h.what), ['bell', 'bell']); assert.deepEqual(m.map((x) => x.what), ['hum', 'bell', 'bell', 'bell', 'bell'], 'a step nobody asked for is no news');
+    const [hum, field, behind, soft, short] = m as [typeof m[0], typeof m[0], typeof m[0], typeof m[0], typeof m[0]]; near(hum.far, 70, 0.5); near(field.far, 90, 0.5); assert.ok(field.wall === 0 && behind.wall >= 5, `the wall takes ${behind.wall} dB`); assert.equal(soft.far, 0); assert.equal(short.limit, 30); for (const x of m) assert.ok(x.db < x.rest - 10, `${x.what} at ${x.at}: ${x.db} against ${x.rest}`);
+    assert.match(unheard(field), /^90 m away: \d+ dB at the microphone, and everything else makes \d+ \(nearer/); assert.match(unheard(behind), /^24 m away and behind something that takes \d+ dB of it: /); assert.match(unheard({ ...behind, far: 5, db: 20 }), /^behind something .*\(nearer, with an open way, or gain: [\d.]+\)$/); assert.match(unheard(soft), /^too soft: .*gain: [\d.]+\)$/); assert.match(unheard(short), /^40 m away, and with far: 30 it ends before that: 0 dB .*\(a larger far, or nearer\)$/);
+    // With the gain it names it is heard.
+    const gain = +/gain: ([\d.]+)/.exec(unheard(soft))![1]!, again = make(); again.run(1); again.s.listen(); again.s.play('bell', { gain }); again.run(1.5); const h = again.s.heard(); assert.deepEqual([h.heard.length, h.missed.length], [1, 0]); assert.ok(h.heard[0]!.above > -8, `${h.heard[0]!.above} dB`);
+  });
   test('narrators lie over the programme, the owner of the camera is close to it', () => {
     const { s, run } = make(), n = s.speak('For the people of the valley it was the beginning.', { voice: 'narrator' }); let top = 0; for (let i = 0; i < 40; i++) { run(1 / 60); top = Math.max(top, s.level2); } assert.ok(top < 20, `not in the scene: ${top}`); n.stop(); run(0.5);
     s.speak('Is this thing on?', { voice: 'man' }); top = 0; for (let i = 0; i < 60; i++) { run(1 / 60); top = Math.max(top, s.level2); } assert.ok(top > 62, `close to the lens: ${top}`);
@@ -305,7 +315,8 @@ describe('g.sound', () => {
     const { s } = make(), strict = new Proxy({}, { get: (_, k) => { if (typeof k === 'string') throw new Error(`there is no value called "${k}"`); return undefined; } }); // as `g.tune`, which every car leads to
     assert.deepEqual(s.wanted({ car: { g: { tune: strict } }, at: V(1, 2, 3) }).cast, {});
   });
-  test('lines can be named beforehand for the voice tool', () => { const { g, s, run } = make(); s.prepare('Trouble in turn one!', { voice: 'announcer_race', loud: true }); s.prepare('Pit this time.', { voice: 'man_gravel', radio: true }); run(0.5); assert.deepEqual(g.said, []); assert.deepEqual(s.wanted().lines.map((l) => [l.how, l.radio]), [['loud', 'booth'], ['calm', 'police']]); });
+  test('lines can be named beforehand for the voice tool', () => { const { g, s, run } = make(); s.prepare('Trouble in turn one!', { voice: 'announcer_race', loud: true }); s.prepare('Pit this time.', { voice: 'man_gravel', radio: true }); run(0.5); assert.deepEqual(g.said, []); assert.deepEqual(s.wanted().lines.map((l) => [l.how, l.radio]), [['loud', 'booth'], ['calm', 'police']]);
+    assert.equal(s.murmured.size, 0, 'named is not said'); s.speak('Pit this time.', { voice: 'man_gravel', radio: true }); s.speak('Pit this time.', { voice: 'man_gravel', radio: true }); assert.equal(s.murmured.size, 1, 'said without a recording, one line however often'); });
   test('steps are heard, far steps cost nothing', () => { const { s, run } = make(); s.contact('step', 'wood', V(0, 0, -2), 0.6); run(0.05); const close = s.level2; assert.ok(close > 35, `${close}`); run(2); s.contact('step', 'wood', V(0, 0, -300), 1); run(0.05); assert.ok(s.level2 < 20, `${s.level2}`); });
   test('engines are heard by rpm and load, and stop', () => { const { s, run } = make(), car = { position: V(0, 0.5, -10) }, m = s.engine('truck', car); m.rpm = 1500; m.load = 0.8; run(1); assert.ok(s.level2 > 60, `${s.level2}`); m.stop(); run(3); assert.ok(s.level2 < 40, `${s.level2}`); for (const k of Object.keys(ENGINE_NAMES)) assert.ok(ENGINES[ENGINE_NAMES[k]], k); });
   test('hands are heard: the words of a prompt say how', () => {
