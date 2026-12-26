@@ -6,7 +6,7 @@ import { guide } from './guide.ts';
 export const DUELS = [
   { name: 'MIDORI', what: '1988 FASTBACK - 330 PS', at: 300, weather: 'hazy', perKm: 5, power: 1.62, skill: 0.86, push: 40, rest: 4 },
   { name: 'THE DENTIST', what: '1985 SALOON - 390 PS', at: 5150, weather: 'rain', perKm: 5.5, power: 2.4, skill: 0.9, push: 45, rest: 6 },
-  { name: 'THE BLACK GT', what: '1990 TWIN TURBO - 480 PS', at: 13000, weather: 'broken', perKm: 6, power: 1.8, skill: 0.94, push: 45, rest: 4 },
+  { name: 'THE BLACK GT', what: '1990 TWIN TURBO - 480 PS', at: 13000, weather: 'hazy', perKm: 6, power: 1.8, skill: 0.94, push: 45, rest: 4 },
 ] as const;
 /** Minutes after midnight: when each of them begins for whoever has lost none, and when it is light. */
 const START = [43, 145, 263] as const, DAWN = 300;
@@ -109,7 +109,7 @@ export function* night(g: Game) {
   }, { every: 0.1, whole: true });
 
   // ---- voices over the radio
-  const ogawa = (text: string, loud = false) => { if (!g.demo) { s.spoke = g.time; g.sound.speak(text, { voice: 'man_japanese', radio: true, name: 'Ogawa', loud }); } };
+  const ogawa = (text: string, loud = false) => { if (!g.demo) { s.spoke = g.time; return g.sound.speak(text, { voice: 'man_japanese', radio: true, name: 'Ogawa', loud }); } };
   const midori = (text: string) => { if (!g.demo) { s.spoke = g.time; return g.sound.speak(text, { voice: 'woman_japanese', radio: true, name: 'Midori' }); } };
   const dentist = (text: string) => { if (!g.demo) { s.spoke = g.time; return g.sound.speak(text, { voice: 'man_british', radio: true, name: 'The Dentist' }); } };
   const black = (text: string) => { if (!g.demo) { s.spoke = g.time; return g.sound.speak(text, { voice: 'man_deep', radio: true, name: 'Black GT' }); } };
@@ -172,7 +172,7 @@ export function* night(g: Game) {
     ogawa('Patrol car ahead! Do not slow down now!', true);
     patrol.driver = g.vehicles.follow(route, { kmh: 225, skill: 0.93 });
     yield () => between(car, patrol) > 12;
-    patrol.siren = true; g.log('patrol car'); g.ui.banner('PATROL CAR', { color: 'red', seconds: 2 }); s.once('patrol', 'Stay above 100 km/h or he pulls you over.');
+    patrol.siren = true; g.log('patrol car'); g.ui.caption('PATROL CAR', 'STAY ABOVE 100 km/h', { style: 'race', seconds: 3 });      // not a banner: that would lie over the mirror, and he is in it
     yield () => between(car, patrol) > 40;
     patrol.driver = g.vehicles.chase(car, { distance: 18, help: 0.2, route });
     const until = g.time + 50;
@@ -188,10 +188,10 @@ export function* night(g: Game) {
   }
   function* stretch(n: number) {                            // something new every quarter of a minute
     const shots: Shot[] = n === 0 ? ['road', 'rival', 'wheel', 'road'] : n === 1 ? ['road', 'wheel', 'who', 'road'] : ['road', 'wheel', 'behind', 'road'];
-    yield 13; show(shots[0]!, 6); if (n === 1) s.once('aside', 'Flash {headlights} at slow cars: most of them move over');
+    yield 13; show(shots[0]!, 6); if (n === 1) s.once('aside', 'Slow car ahead? {headlights} asks it to move over.');
     yield 5; if (n === 2) go(() => dark(9));
     yield 4;
-    if (n === 0) { if (s.gap() < 0) ogawa('Stay behind her for a moment. There is no wind there.'); else ogawa('Good! You are in front. Now make it a big gap.'); }
+    if (n === 0) { yield () => s.gap() < -14 || s.gap() > 8; if (s.gap() < 0) ogawa('Stay behind her for a moment. There is no wind there.'); else ogawa('Good! You are in front. Now make it a big gap.'); }
     if (n === 1) go(() => twoLorries(2, true));
     if (n === 2) go(police);
     yield 12; show(shots[1]!, 5);
@@ -232,7 +232,7 @@ export function* night(g: Game) {
       });
       patrol.driver = null; patrol.siren = false; const p = away(3); patrol.place(p.at, p.facing, 0); patrol.parked = true;
       lorries.forEach((t, i) => { const q = spot(d.at + 9000 + i * 60, i % 3); t.place(q.at, q.facing, 22); });
-      g.sky.time = clock(s.clock); g.sky.change(d.weather, 0); g.cam.exposure = s.clock > 270 ? 0.5 : -0.3;      // against the morning sky the road would be black
+      g.sky.time = clock(s.clock); g.sky.change(d.weather, 0); g.sky.haze = 0; g.cam.exposure = s.clock > 270 ? 0.5 : -0.3;      // against the morning sky the road would be black
       g.cam.mount(car, 'driver');
     });
     s.flow = g.vehicles.traffic(route, { perKm: d.perKm * Math.max(0.05, g.tune.traffic! * Number(g.args.traffic ?? 1)), kmh: 88, clear: 450, overtake: 0.35, ids: ['sedan_jp', 'taxi_jp', 'truck_jp', 'compact_eu'] });
@@ -244,18 +244,18 @@ export function* night(g: Game) {
     s.phase = 'cut'; s.flow?.stop(); second.on = false; car.limit = 999; patrol.siren = false;
     const at = along({ position: road.spots.bridge }), by = (d: number, side: number, up: number) => { const p = route.at(at + d, side).point; return [p.x, p.y + up, p.z] as [number, number, number]; };
     const row = (from: number) => { for (const [c, lane, on] of [[car, 1, 0], [rivals[0]!, 0, -9], [rivals[1]!, 2, -16], [rivals[2]!, 1, 21]] as const) { const p = spot(at + from + on, lane); c.parked = false; c.lights = 'low'; c.place(p.at, p.facing, 60 / 3.6); c.driver = g.vehicles.follow(route, { kmh: 60, lane, overtake: false }); } };
-    g.cam.cut(() => { row(-140); g.sky.change('broken', 0); g.sky.time = clock(Math.max(s.clock + 6, 293)); g.cam.exposure = 0.2; g.cam.tripod(by(40, -6.3, 2.3), car); g.cam.zoom(7, { snap: true }); });
+    g.cam.cut(() => { row(-140); g.sky.change('broken', 0); g.sky.time = clock(Math.max(s.clock + 6, 293)); g.sky.haze = 0.0005; g.cam.exposure = 0.2; g.cam.tripod(by(40, -6.3, 2.3), car); g.cam.zoom(7, { snap: true }); });      // through a long lens the morning mist over the bay hides where the clouds end
     g.log('home'); g.sound.music('music_night_drive', { gain: 0.35 });
     yield 1.4; for (const c of rivals) c.indicator = 'both';      // thank you, in lamps
     const asked = midori('Same time next week?'); yield 2.8; if (asked) yield asked;
-    g.cam.cut(() => { row(-100); g.cam.tripod(by(-60, -6.3, 1.5), by(140, -1, 6)); g.cam.zoom(1.3, { snap: true }); });
+    g.cam.cut(() => { row(-100); g.sky.haze = 0.0002; g.cam.tripod(by(-60, -6.3, 1.5), by(140, -1, 6)); g.cam.zoom(1.3, { snap: true }); });
     yield 0.8; const told = dentist('I have a patient at nine.'); yield 2.2; if (told) yield told; for (const c of rivals) c.indicator = 'off';
     yield 0.4; ogawa('All three, on one tape. Go home, all of you.'); yield 5.4;
   }
 
   if (!home) setUp();                                       // at once: a round with others stands by with everything in its place
   g.run(function* () {
-    let again = s.lost > 0 && !!g.from, fresh = true, tries = 0;
+    let again = s.lost > 0 && !!g.from, fresh = true, tries = 0, before: ReturnType<typeof ogawa>;
     if (home) { for (;;) yield* bridge(); }                 // a scene of the title
     for (;;) {
       if (!fresh) setUp(); fresh = false;
@@ -263,25 +263,27 @@ export function* night(g: Game) {
       if (n > 0 && !g.demo) g.checkpoint(`duel ${n + 1}`, { duel: n, clock: s.clock, lost: s.lost });
       if (s.alone) { s.phase = 'duel'; s.began = g.time; const p = away(n); rival.driver = null; rival.place(p.at, p.facing, 0); rival.parked = true; g.sound.music('music_race_video', { gain: 0.3 }); return; }
       if (s.script) {
-        g.ui.caption(`DUEL ${n + 1}  ${d.name}`, d.what, { style: 'race', seconds: 3 });
+        // One thing after the other: who it is, what Ogawa says, what there is to do.
+        g.ui.caption(`DUEL ${n + 1}  ${d.name}`, d.what, { style: 'race', seconds: 2.2 });
         if (n === 0 && g.tries === 0 && g.input.device !== 'touch') s.once('keys', '{throttle} to go, {brake} to brake, {steer} to steer');
-        g.ui.goal('Close up behind the rival');
-        yield 2.4;
-        if (again) ogawa('Okay. One more time. Watch the lorries.');
-        else if (n === 0) ogawa('Camera is running. The white fastback ahead, that is Midori. Flash your lights.');
-        else if (n === 1) ogawa('Silver saloon ahead. He really is a dentist. The road is wet, be careful.');
-        else ogawa('That is him. The black one. Nobody has him on tape.');
+        yield 2.3;
+        if (again) before = ogawa('Okay. One more time. Watch the lorries.');
+        else if (n === 0) before = ogawa('Camera is running. The white fastback ahead, that is Midori. Flash your lights.');
+        else if (n === 1) before = ogawa('Silver saloon ahead. He really is a dentist. The road is wet, be careful.');
+        else before = ogawa('That is him. The black one. Nobody has him on tape.');
+        const said = before; g.run(function* () { if (said) yield said; if (s.phase === 'find' && s.duel === n) g.ui.goal('Close up behind the rival'); });
       }
 
       yield () => s.phase === 'duel';                       // rules() decides that: close enough, and flashed
+      before?.stop(); before = undefined;                   // nobody is told to do what he has done
       rival.lights = 'high'; rival.indicator = 'both'; g.after(1.6, () => { rival.indicator = 'off'; rival.lights = 'low'; });
-      if (s.script) { g.ui.caption('DUEL', `${d.name} ACCEPTS`, { style: 'race', seconds: 2.4 }); g.ui.goal('Get past and open the gap'); }
+      if (s.script) { g.ui.goal(null); g.ui.caption('DUEL', `${d.name} ACCEPTS`, { style: 'race', seconds: 2.4 }); g.after(again ? 2.6 : 6, () => { if (s.phase === 'duel') g.ui.goal('Get past and open the gap'); }); }
       g.sound.music('music_race_video', { gain: 0.3 });
       // Nobody drives flat out all the time: now they get away, now they let you come. Whoever has lost against her finds her a little kinder, and need not know.
       const kind = Math.min(2, tries), goes = (easy: boolean) => { const t = s.they; rival.driver = g.vehicles.follow(route, { kmh: easy ? 290 : 310, skill: d.skill + t.skill - 0.015 * kind - (easy ? 0.04 : 0), duel: car, ahead: easy ? d.rest + t.rest - 8 * kind : d.push * t.push * (1 - 0.3 * kind), help: 0 }); };
       if (s.lets !== null) goes(false);
       if (s.script) show(n === 2 ? 'rival' : 'who', 5);      // the Black GT is seen from behind only: nobody has him on tape
-      yield 2.6;
+      yield 2.5;
       if (!again && s.script) {
         if (n === 0) midori('You again? Fine. Try to keep up.');
         if (n === 1) dentist('Lovely evening for it. After me, then.');

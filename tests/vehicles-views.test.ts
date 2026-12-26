@@ -36,8 +36,9 @@ test('while they work the wipers are taken out of the body, with what belongs to
 test('dashboards are as dark as they were, and a game may want another inside', () => {
   // The skin of the plastic throws back about 4 % by itself; what lies under it is added to that.
   for (const id of CARS) { const q = index[id].data.inside as number[]; assert.ok(q?.length === 3 && q.every((x) => x > 0.001 && x < 0.12), `${id}: ${q}`); }
-  const car = add('coupe_jp'); assert.deepEqual(car.cabin, { color: '#171615', shine: 0 }); car.cabin = '#4a3626'; assert.deepEqual(car.cabin, { color: '#4a3626', shine: 0 }); car.cabin = { shine: 0.5 }; assert.equal(car.cabin.shine, 0.5); assert.deepEqual(add('gt_jp', { cabin: { color: '#5a2018', shine: 0.3 } }).cabin, { color: '#5a2018', shine: 0.3 });
-  assert.throws(() => add('coupe_jp', { cabin: 'leather' }), /cabin/); assert.throws(() => add('coupe_jp', { cabin: { shine: 4 } }), /shine/);
+  const car = add('coupe_jp'), mirror = 'flat'; assert.deepEqual(car.cabin, { color: '#171615', shine: 0, mirror }); car.cabin = '#4a3626'; assert.deepEqual(car.cabin, { color: '#4a3626', shine: 0, mirror }); car.cabin = { shine: 0.5 }; assert.equal(car.cabin.shine, 0.5); assert.deepEqual(add('gt_jp', { cabin: { color: '#5a2018', shine: 0.3 } }).cabin, { color: '#5a2018', shine: 0.3, mirror });
+  car.cabin = { mirror: 'wide' }; assert.deepEqual(car.cabin, { color: '#4a3626', shine: 0.5, mirror: 'wide' }); car.cabin = '#171615'; assert.equal(car.cabin.mirror, 'wide', 'another colour leaves the mirror as it is');
+  assert.throws(() => add('coupe_jp', { cabin: 'leather' }), /cabin/); assert.throws(() => add('coupe_jp', { cabin: { shine: 4 } }), /shine/); assert.throws(() => add('coupe_jp', { cabin: { mirror: 'round' as never } }), /mirror[^]*wide/);
 });
 
 test('sleeves: names the library knows, or a colour', () => {
