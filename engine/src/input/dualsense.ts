@@ -1,11 +1,13 @@
 // DualSense extras over WebHID. Nothing here runs until the game calls enable() from its settings screen.
 import { InputError } from './errors.ts';
+import { checkTrigger, type Extras, type Side } from './extras.ts';
 import {
   DUALSENSE_EDGE, HID_FILTERS, NOMINAL, SONY, TriggerEffect, applyCalibration, bluetoothPacket, clampLight, encodeOutput,
   parseCalibration, parseFirmware, parseReport, playerLights, transportOf, usbPacket,
 } from './dualsense-protocol.ts';
 import { BluetoothHaptics, DualSenseAudio } from './dualsense-audio.ts';
 import type { Waveform } from './dualsense-audio.ts';
+import { Gyro } from './gyro.ts';
 import type { Calibration, DualSenseReport, Output, Packet, Touch, Transport, TriggerBytes } from './dualsense-protocol.ts';
 
 /** The parts of WebHID this file uses; TypeScript has no types for it yet, and tests pass a fake. */
@@ -18,19 +20,19 @@ export interface HidDeviceLike extends EventTarget {
 export interface HidLike extends EventTarget {
   getDevices(): Promise<HidDeviceLike[]>; requestDevice(o: { filters: object[] }): Promise<HidDeviceLike[]>;
 }
-type Side = 'L2' | 'R2';
 const FIRMWARE_LIGHT_SHOW = 10_200_000; // sensor ticks (3.4 s) before Bluetooth lets go of the light bar, from SDL
 
-export class DualSense {
+export class DualSense implements Extras {
   /** WebHID exists: desktop Chrome on a secure page (https, localhost or file). Never on phones. */
-  readonly supported: boolean;
+  readonly supported: boolean; readonly asks = true;
   transport: Transport | null = null;
   edge = false;
   report: DualSenseReport | null = null;
   /** Why it is not working, in words for the settings screen. Empty when all is well. */
   problem = '';
-  /** Degrees per second: x tips up, y turns left, z rolls left. Drift is removed while the pad lies still. */
-  gyro: [number, number, number] = [0, 0, 0];
+  /** Degrees per second: x tips up, y turns left, z rolls left. Without the sensor's drift; 0 while it is only trembling (gyro.ts). */
+  get gyro(): readonly [number, number, number] { return this.hand.rate; }
+  private readonly hand = new Gyro();
   /** In g. Lying flat reads about [0, 1, 0]. */
   accel: [number, number, number] = [0, 0, 0];
   reports = 0;
@@ -54,9 +56,6 @@ export class DualSense {
   private sending = false;
   private lightsMine = false;
   private lastClock = -1;
-  private drift: [number, number, number] = [0, 0, 0];
-  private stillFor = 0;
-  private up: [number, number, number] = [0, 1, 0];
   private turn = { yaw: 0, pitch: 0 };
   private readonly onInput = (e: Event): void => this.input(e as Event & { reportId: number; data: DataView });
   private readonly onPlug = (e: Event): void => void this.plugged((e as Event & { device: HidDeviceLike }).device);
@@ -72,8 +71,9 @@ export class DualSense {
    */
   async enable(): Promise<boolean> {
     if (!this.hid) { this.problem = 'This browser has no controller extras. Use Chrome or Edge on a computer.'; this.onChange(); return false; }
+    if (this.dev) return true; const known = await this.known(); if (!known) return false;
     this.wanted = true; this.listen();
-    if (this.dev || (await this.openAny(await this.hid.getDevices()))) return true;
+    if (await this.openAny(known)) return true;
     let picked: HidDeviceLike[];
     try { picked = await this.hid.requestDevice({ filters: HID_FILTERS }); } catch (e) {
       this.wanted = false;
@@ -84,9 +84,13 @@ export class DualSense {
   }
   /** Switches the extras on again without asking, if the player allowed them on an earlier visit. Input does this by itself when the 'dualsense' setting is on. */
   async restore(): Promise<boolean> {
-    if (!this.hid) return false;
+    const known = this.hid ? await this.known() : null; if (!known) return false;
     this.wanted = true; this.listen();
-    return this.openAny(await this.hid.getDevices());
+    return this.openAny(known);
+  }
+  /** The controllers this page was given before; null, with the reason in `problem`, where it may have none: a page inside another site's. */
+  private async known(): Promise<readonly HidDeviceLike[] | null> {
+    try { return await this.hid!.getDevices(); } catch { this.problem = 'The page this game is in does not let it use the controller itself. Vibration works all the same.'; this.onChange(); return null; }
   }
   async disable(): Promise<void> {
     this.wanted = false;
@@ -101,7 +105,12 @@ export class DualSense {
   }
 
   /** Light bar colour, 0..1 each. */
-  light(r: number, g: number, b: number): void { this.set({ light: clampLight(r, g, b) }); }
+  light(r: number | null, g = 0, b = 0): void { this.own = r === null ? null : clampLight(r, g, b); this.shine(); }
+  glow(colour: readonly [number, number, number] | null): void { this.lamp = colour; this.shine(); }
+  private own: readonly [number, number, number] | null = null; private lamp: readonly [number, number, number] | null = null;
+  private shine(): void { const c = this.own ?? this.lamp, had = this.keep.light; if (c && !had?.every((v, i) => v === c[i])) this.set({ light: c }); }
+  /** Another run: nothing of the old one stays. */
+  fresh(): void { this.own = this.lamp = null; for (const side of ['L2', 'R2'] as const) if (this.keep[side === 'L2' ? 'left' : 'right']) this.trigger(side, TriggerEffect.off()); }
   /** The white lights: 1..4 like a PS5, 0 for off. */
   player(n: number): void { this.set({ players: playerLights(n) }); }
   micLight(mode: 'off' | 'on' | 'pulse'): void {
@@ -111,8 +120,7 @@ export class DualSense {
   }
   /** trigger('R2', TriggerEffect.weapon({ from: 2, to: 5, strength: 7 })). Safe to call every frame: repeats cost nothing. */
   trigger(side: Side, effect: TriggerBytes): void {
-    if (side !== 'L2' && side !== 'R2') throw new InputError(`trigger('${String(side)}') is not a trigger.`, `Use 'L2' or 'R2'.`);
-    if (!(effect instanceof Uint8Array) || effect.length !== 11) throw new InputError(`trigger('${side}', ...) got ${JSON.stringify(effect)} instead of an effect.`, `Build it with TriggerEffect, for example TriggerEffect.weapon({ from: 2, to: 5, strength: 7 }), or TriggerEffect.off().`);
+    checkTrigger(side, effect);
     const k = side === 'L2' ? 'left' : 'right';
     const old = this.keep[k];
     if (old && old.every((v, i) => v === effect[i])) return;
@@ -149,7 +157,7 @@ export class DualSense {
   get battery(): { level: number; state: string } | null { return this.report?.full?.battery ?? null; }
 
   /** Radians turned since the last call, integrated from every report (250 to 1000 a second), not sampled per frame. */
-  takeTurn(): { yaw: number; pitch: number } { const t = this.turn; this.turn = { yaw: 0, pitch: 0 }; return t; }
+  takeTurn(_dt = 0, wanted = true): { yaw: number; pitch: number } | null { const t = this.turn; this.turn = { yaw: 0, pitch: 0 }; return wanted && this.dev ? t : null; }
 
   /** Trigger effects outlive the page, so they must be released when it is hidden, closed or crashes into an error screen. */
   relax(): void {
@@ -200,7 +208,7 @@ export class DualSense {
   private lost(): void {
     this.dev?.removeEventListener('inputreport', this.onInput);
     this.dev = null; this.stream = null; this.transport = null; this.report = null; this.firmware = null; this.rumbling = null; this.sending = false; this.pending = {};
-    this.gyro = [0, 0, 0]; this.turn = { yaw: 0, pitch: 0 };
+    this.hand.forget(); this.turn = { yaw: 0, pitch: 0 };
     this.onChange();
   }
 
@@ -219,23 +227,9 @@ export class DualSense {
     if (!this.lightsMine && clock >= FIRMWARE_LIGHT_SHOW) { this.lightsMine = true; void this.claimLights(); }
   }
   private motion(gyro: readonly number[], accel: readonly number[], dt: number): void {
-    const g = applyCalibration(gyro, this.cal.gyro);
-    this.accel = applyCalibration(accel, this.cal.accel);
-    const size = Math.hypot(...this.accel);
-    const calm = [0, 1, 2].every((i) => Math.abs(g[i]! - this.drift[i]!) < 1.5) && Math.abs(size - 1) < 0.04;
-    this.stillFor = calm ? this.stillFor + dt : 0;
-    if (this.stillFor > 0.5) for (let i = 0; i < 3; i++) this.drift[i]! += (g[i]! - this.drift[i]!) * Math.min(1, dt * 2);
-    this.gyro = [g[0] - this.drift[0], g[1] - this.drift[1], g[2] - this.drift[2]];
-    if (size > 0.5 && size < 1.5) {
-      const k = Math.min(1, dt * 4);
-      for (let i = 0; i < 3; i++) this.up[i]! += (this.accel[i]! / size - this.up[i]!) * k;
-    }
-    // "Player space" (Jibb Smart): turning works the same however far the pad is tipped back on the player's lap.
-    const [gx, gy, gz] = this.gyro;
-    const world = gy * this.up[1] + gz * this.up[2];
-    const yaw = Math.sign(world) * Math.min(Math.abs(world) * 1.41, Math.hypot(gy, gz));
-    const rad = (dt * Math.PI) / 180;
-    this.turn.yaw += yaw * rad; this.turn.pitch += gx * rad;
+    // The bias of the calibration says how strong a turn reads, not where zero is: that the firmware has corrected already (so does Linux's hid-playstation).
+    const g = gyro.map((v, i) => v * this.cal.gyro[i]!.scale); this.accel = applyCalibration(accel, this.cal.accel);
+    const t = this.hand.step(g, this.accel, dt); this.turn.yaw += t.yaw; this.turn.pitch += t.pitch;
   }
 
   private async claimLights(): Promise<void> {

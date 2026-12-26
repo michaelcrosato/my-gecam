@@ -1,16 +1,17 @@
 import { letters, show, tongue, width } from '../core/tongue.ts';
 import { fit, type Ink, romText, romWide, type Size, W } from './lettering.ts';
-import { DECODER, spell } from './rom.ts';
+import { DECODER, DISPLAY, spell } from './rom.ts';
 import { STANDARD, type Space } from './space.ts';
 
 /** A caption decoder has 32 columns; captioners kept to about 30 so that nothing touched the edge of the tube. */
 export const COLUMNS = 30;
-const SIZE: Size = { rom: DECODER, dx: 1.04, dy: 2 }, PITCH = 30;
+/** The decoder's letters; and for whoever wants them a third larger the big ones that camcorders write with. Both have two lines to a dot. */
+const USUAL = { size: { rom: DECODER, dx: 1.04, dy: 2 } as Size, pitch: 30, columns: COLUMNS }, LARGE = { size: { rom: DISPLAY, dx: 1.89, dy: 2 } as Size, pitch: 40, columns: 22 };
 
 /** How speech is set: by a caption decoder in capitals and 30 columns, or printed into a film as subtitles. */
 export interface Setting { columns: number; spell(text: string): string; film?: boolean }
 /** Between which edges speech stands, and how many letters go into a row there. */
-export interface Spread { from: number; to: number; columns: number }
+export interface Spread { from: number; to: number; columns: number; /** A third larger than usual. */ large: boolean }
 export const DECODED: Setting = { columns: COLUMNS, spell: (t) => spell(DECODER, t) };
 /** Typeset like a title: upper and lower case, real quotation marks. */
 export const PRINTED: Setting = { columns: 42, film: true, spell: (t) => t.replace(/(^|[\s([])"/g, '$1\u201c').replace(/"/g, '\u201d').replace(/(^|[\s([\u201c])'/g, '$1\u2018').replace(/'/g, '\u2019').replace(/\.\.\./g, '\u2026').replace(/\s-\s/g, ' \u2013 ') };
@@ -68,6 +69,8 @@ export class Cues {
   constructor(set: Setting = DECODED) { this.set = set; }
   /** Shorter rows from now on, where thumbs hold the edges of the picture. What is up already stays as it is. */
   set columns(n: number) { if (n !== this.set.columns) this.set = { ...this.set, columns: n }; }
+  /** Larger letters from now on, or the usual ones: not every machine has the same. */
+  set large(on: boolean) { if (!this.set.film) this.set = { ...this.set, spell: on ? (t) => spell(LARGE.size.rom, t) : DECODED.spell }; }
 
   /** The picture has another shape, in the middle of a sentence perhaps. Rows that do not fit into it are broken anew, and what is left of the voice's time is shared out among them. */
   refold(columns: number): void {
@@ -111,41 +114,44 @@ export class Cues {
   }
 }
 
-/** How many columns a row takes. */
-const cells = (row: string): number => +(romWide(SIZE, row) / (SIZE.rom.w * SIZE.dx)).toFixed(4);
+/** How many columns a row takes in this size. */
+const cells = (row: string, size: Size): number => +(romWide(size, row) / (size.rom.w * size.dx)).toFixed(4);
 /** White capitals on black boxes. `bottom` is the line they stand on, `mid` their middle. */
-export function paintCues(c: Ink, rows: readonly string[], bottom: number, mid = W / 2): void {
-  const cell = SIZE.rom.w * SIZE.dx, top = Math.round((bottom - rows.length * PITCH) / 2) * 2, long = rows.map(cells), wide = Math.max(...long);
+export function paintCues(c: Ink, rows: readonly string[], bottom: number, mid = W / 2, large = false): void {
+  const { size, pitch } = large ? LARGE : USUAL, cell = size.rom.w * size.dx, top = Math.round((bottom - rows.length * pitch) / 2) * 2, long = rows.map((r) => cells(r, size)), wide = Math.max(...long);
   rows.forEach((r, i) => {
     // The decoder writes into columns: a shorter row starts on a whole cell.
-    const left = mid - (wide * cell) / 2 + Math.floor((wide - long[i]) / 2) * cell, y = top + i * PITCH;
-    c.fillStyle = '#030303'; c.fillRect(left - cell * 0.8, y, (long[i] + 1.6) * cell, PITCH);
-    romText(c, SIZE, r, left, y + 2, { edge: null, fill: '#ececec' });
+    const left = mid - (wide * cell) / 2 + Math.floor((wide - long[i]) / 2) * cell, y = top + i * pitch;
+    c.fillStyle = '#030303'; c.fillRect(left - cell * 0.8, y, (long[i] + 1.6) * cell, pitch);
+    romText(c, size, r, left, y + 2, { edge: null, fill: '#ececec' });
   });
 }
 /** How far the black boxes reach to either side. */
-export const cueReach = (rows: readonly string[], mid = W / 2): { from: number; to: number } => { const half = (Math.max(0, ...rows.map(cells)) / 2 + 0.8) * SIZE.rom.w * SIZE.dx; return { from: mid - half, to: mid + half }; };
-export const cueHeight = (rows: number): number => rows * PITCH;
-/** Fewest letters in a row beside something: below that no sentence can be read any more, and speech goes above what is in its way. */
-const FEWEST = 20;
+export const cueReach = (rows: readonly string[], mid = W / 2, large = false): { from: number; to: number } => { const { size } = large ? LARGE : USUAL, half = (Math.max(0, ...rows.map((r) => cells(r, size))) / 2 + 0.8) * size.rom.w * size.dx; return { from: mid - half, to: mid + half }; };
+export const cueHeight = (rows: number, large = false): number => rows * (large ? LARGE : USUAL).pitch;
+/** Fewest letters in a row beside something, usual and large ones: below that no sentence can be read any more, and speech goes above what is in its way. */
+const FEWEST = [20, 15] as const;
 /** The widest row there can be: speech always stands clear of what is anywhere below that, so that its lines do not jump with every sentence. Between `left` and `right`, the thumbs' controls on a narrow phone, it gets shorter; and so it does in an upright picture, which has no room for the rows of a television. */
-export function spreadOf(film: boolean, left = 0, right = Infinity, on: Space = STANDARD): Spread {
-  const cell = film ? 548 / PRINTED.columns : SIZE.rom.w * SIZE.dx, most = film ? PRINTED.columns : COLUMNS, edge = film ? 0 : 1.6, own = [on.left - 16, on.right + 16] as const;
-  let lo = Math.max(left, own[0]), hi = Math.min(right, own[1]); if (hi - lo < (FEWEST + edge) * cell) [lo, hi] = own;
-  const columns = Math.min(most, Math.floor((hi - lo) / cell - edge)), half = ((columns + edge) * cell) / 2, mid = Math.min(hi - half, Math.max(lo + half, on.W / 2)); return { from: mid - half, to: mid + half, columns }; // in the middle, or as near to it as the thumbs allow
+export function spreadOf(film: boolean, left = 0, right = Infinity, on: Space = STANDARD, large = false): Spread {
+  const { size, columns: decoded } = large ? LARGE : USUAL, most = film ? (large ? 32 : PRINTED.columns) : decoded, cell = film ? 548 / most : size.rom.w * size.dx, edge = film ? 0 : 1.6, own = [on.left - 16, on.right + 16] as const;
+  let lo = Math.max(left, own[0]), hi = Math.min(right, own[1]); if (hi - lo < (FEWEST[large ? 1 : 0] + edge) * cell) [lo, hi] = own;
+  const columns = Math.min(most, Math.floor((hi - lo) / cell - edge)), half = ((columns + edge) * cell) / 2, mid = Math.min(hi - half, Math.max(lo + half, on.W / 2)); return { from: mid - half, to: mid + half, columns, large }; // in the middle, or as near to it as the thumbs allow
 }
 
 /** Subtitles of a 16 mm print: small, slightly warm letters with a thin dark edge, no box. Two lines end at 455, or begin at 30 where the foot of the picture is an instrument panel. */
-const TYPE = 24, LEAD = 25;
+const TYPE = 24, LEAD = 25, THIRD = 4 / 3;
 export const PRINT = { top: 30, bottom: 455, high: 41 } as const;
-const measured = (c: Ink, row: string, wide: number): ReturnType<typeof fit> => fit(c, row, 'broadcast', TYPE, wide, { min: 20, track: 0.014, word: 0.08 });
+/** How much room two rows of it take. */
+export const printHeight = (large = false): number => Math.round(PRINT.high * (large ? THIRD : 1)) + 4;
+const measured = (c: Ink, row: string, wide: number, k: number): ReturnType<typeof fit> => fit(c, row, 'broadcast', TYPE * k, wide, { min: 20 * k, track: 0.014, word: 0.08 });
 /** `foot` is the line the last row stands on; with `top` they hang from the top of the picture instead, that much lower than usual. */
-export function paintSubtitles(c: Ink, rows: readonly string[], aside: readonly boolean[], foot: number, at: { from: number; to: number } = { from: 46, to: W - 46 }, top = false): void {
+export function paintSubtitles(c: Ink, rows: readonly string[], aside: readonly boolean[], foot: number, at: { from: number; to: number } = { from: 46, to: W - 46 }, top = false, large = false): void {
+  const k = large ? THIRD : 1;
   c.save(); c.textAlign = 'left'; c.textBaseline = 'alphabetic'; c.lineJoin = 'round';
   rows.forEach((r, i) => {
-    const f = measured(c, r, at.to - at.from), y = top ? PRINT.top + foot + 17 + i * LEAD : foot - (rows.length - 1 - i) * LEAD;
+    const f = measured(c, r, at.to - at.from, k), y = top ? PRINT.top + foot + (17 + i * LEAD) * k : foot - (rows.length - 1 - i) * LEAD * k;
     c.save(); c.translate((at.from + at.to) / 2 - f.width / 2, y); if (aside[i]) c.transform(1, 0, -0.21, 1, 0, 0); c.scale(f.squeeze, 1);
-    c.strokeStyle = 'rgba(16,11,7,.9)'; c.lineWidth = 3.4; c.strokeText(r, 0, 0); c.fillStyle = '#f4ecd8'; c.fillText(r, 0, 0);
+    c.strokeStyle = 'rgba(16,11,7,.9)'; c.lineWidth = 3.4 * k; c.strokeText(r, 0, 0); c.fillStyle = '#f4ecd8'; c.fillText(r, 0, 0);
     c.restore();
   });
   c.restore();

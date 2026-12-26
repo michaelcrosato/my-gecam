@@ -291,7 +291,7 @@ export class Cam extends Rig implements CamPart {
     this.follow(dt);
     if (this.focusOn !== null) e.manual.focus = typeof this.focusOn === 'number' ? this.focusOn : Math.max(0.3, placeOf(this.focusOn, new Vector3()).distanceTo(this.eye.position));
     for (const [l, up] of [[this.top, 0.09], [this.infra, 0.02]] as const) if (l?.on) { l.position.set(0, up, 0).applyQuaternion(this.eye.quaternion).add(this.eye.position); l.quaternion.copy(this.eye.quaternion); }
-    if (this.damageLeft > 0) { this.damageLeft -= dt; e.damage = this.damage; if (this.damageLeft <= 0) { this.damage = e.damage = 0; const n = this.next; this.next = null; if (n && this.g.time - n.at < n.seconds) this.glitch(n.s, n.at + n.seconds - this.g.time); } }
+    if (this.damageLeft > 0) { this.damageLeft -= dt; e.damage = this.damage * (this.g.engine.flashes < 1 ? 0.4 : 1); if (this.damageLeft <= 0) { this.damage = e.damage = 0; const n = this.next; this.next = null; if (n && this.g.time - n.at < n.seconds) this.glitch(n.s, n.at + n.seconds - this.g.time); } }
   }
 }
 void Object3D;
