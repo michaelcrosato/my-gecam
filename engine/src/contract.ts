@@ -300,7 +300,7 @@ export interface CamPart extends System {
   /** The same as `inFrame` in the picture as this player's window shows it, bent by the lens and all: for what is only there for the eye, a mark over a head or a name beside it. No rule may depend on it. */
   onScreen(p: Vector3, o?: { seen?: boolean }): { x: number; y: number; size: number } | null;
 }
-export type Inset = Pick<CamPart, 'mount' | 'tripod' | 'wall' | 'film' | 'attend' | 'trackside' | 'helicopter' | 'cut' | 'zoom'> & { on: boolean; readonly texture: GPUTexture };
+export type Inset = Pick<CamPart, 'mount' | 'tripod' | 'wall' | 'film' | 'attend' | 'trackside' | 'helicopter' | 'cut' | 'zoom'> & { on: boolean; /** Left is right, as in a mirror: for a camera that stands in for one. */ mirrored: boolean; readonly texture: GPUTexture };
 
 // ------------------------------------------------------------------------------------------------ the player
 export interface PlayerPart extends System {
@@ -467,7 +467,7 @@ export interface UiPart extends System {
    * or a balance) the bar has two sides: 0 is marked, each half has its own shade, a pointer shows the value. A third number marks another middle: [60, 90, 120], a temperature.
    * `flash: 3`: when the value jumps by 3 or more, "+8" stands beside it for two seconds, with the unit of the text (`() => '47%'` gives "+8%"); -3 where less is better.
    */
-  gauge(id: string, read: (() => string | number | null) | null, o?: { label?: string; bar?: boolean; range?: readonly [number, number] | readonly [number, number, number]; warn?: (v: number) => boolean; flash?: number }): void;
+  gauge(id: string, read: (() => string | number | null) | null, o?: { label?: string; bar?: boolean; range?: readonly [number, number] | readonly [number, number, number]; warn?: (v: number) => boolean; flash?: number; /** Where it stands if there is room: on the left as usual, or on the right, when a mirror or whatever counts is at the left. */ side?: 'left' | 'right' }): void;
   /** Choices in the world or on screen; every device can pick. Waits: `const pick = g.ui.ask(...); yield pick; pick.value`. */
   ask(question: string, options: Record<string, string>, o?: { seconds?: number }): Done & { readonly value: string | null };
   /**

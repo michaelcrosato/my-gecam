@@ -85,6 +85,8 @@ hear and answer. Who adds something that takes long should know:
 - Shaders are built before the first picture for all there is, seen or not, hidden people included (`Engine.warmUp`). Whatever comes into a world that runs already is met right after the next
   picture (`Engine.welcome`): behind the lens, in the next room or hidden, it is made ready beside the game, and nobody waits when it is seen. What is new and has to be seen at once is the one
   case left; whoever has a stand-in for it, as the simple model of a car, shows that until `engine.expect(object)` is done.
+  The stand-in itself has to be there: every kind of car in a world has its simple model from the start, and the full models of those a game has placed itself are made beside the first seconds. What is closer
+  than 120 m and has neither is built on the spot. Tools that step by hand wait for `engine.idle()` after a picture, or theirs would show what a player never sees.
 - Things may be handed over before their pictures are there (`Assets.owe`). A world can be built from them; whoever needs the pixels themselves asks `pictured(texture)`.
 - What a part does once, before its first step, goes into `once()`, a generator: it is run in slices, at the turn it has in every other step, and where it yields a promise it waits for that. Also in a
   game that opens with a letter and stands still from the beginning: the place stands behind the paper.

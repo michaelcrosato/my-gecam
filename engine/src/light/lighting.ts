@@ -132,7 +132,7 @@ fn blot(p: vec2f) -> f32 { let f = fract(p); let u = f * f * (3.0 - 2.0 * f); re
   let q = prevPixel(s.pos); var ratio = select(1.0, distance(s.pos, frame.ppos.xyz) / s.dist, q.z > 0.0);
   if (distance(q.xy - here - frame.jitter, -v) > 0.35) { let was = bitcast<f32>(textureLoad(pSurf, clamp(vec2i(floor(here - v)), vec2i(0), vec2i(frame.size) - 1), 0).x); ratio = select(1.0, was / s.dist, abs(was - s.dist) < 0.02 * s.dist + 0.08); }
   textureStore(oSurf, px, packSurface(s)); textureStore(oAlbedo, px, vec4f(sqrt(col), 1.0)); textureStore(oMotion, px, vec4f(-v, ratio, z));
-  textureStore(oEmit, px, vec4f(min(textureLoad(nGlow, px, 0).rgb / frame.white, vec3f(6e4)), 0.0));
+  textureStore(oEmit, px, vec4f(min(textureLoad(nGlow, px, 0).rgb / frame.white, vec3f(6e4)), select(0.0, 1.0, (mats[s.mat].flags & ${FLAG.keen}u) != 0u)));
 }`;
 
 export interface LightFrame {

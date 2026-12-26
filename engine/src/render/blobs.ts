@@ -112,7 +112,9 @@ fn dyed(c: vec3f, d: vec4f) -> vec3f { let l = pow(c, vec3f(2.2)); return pow(ma
   let toward = -dot(n, v) / length(v); if (toward < -0.3 && part != ${PART.hair}u) { return; }
   let l0 = unpack2x16float(b.w[2]); let l1 = unpack2x16float(b.w[3]); let l2 = unpack2x16float(b.w[4]); let c0 = vec3f(l0.x, l0.y, l1.y); let c1 = vec3f(0.0, l1.x, l2.x); let c2 = vec3f(0.0, 0.0, l2.y);
   let m0 = vec3f(dot(r0, c0), dot(r1, c0), dot(r2, c0)); let m1 = vec3f(dot(r0, c1), dot(r1, c1), dot(r2, c1)); let m2 = vec3f(dot(r0, c2), dot(r1, c2), dot(r2, c2));
-  let gx = vec3f(see.scale.x, 0.0, see.scale.x * v.x / z) / z; let gy = vec3f(0.0, -see.scale.y, -see.scale.y * v.y / z) / z;
+  // Beside the lens this straight-line perspective would blow a blob up until its faint edge lay over the whole picture, and left its mark on every face in it: outside the picture it stays as oblique as at the edge.
+  let edge = 0.65 * see.size / see.scale; let off = clamp(v.xy / z, -edge, edge);
+  let gx = vec3f(see.scale.x, 0.0, see.scale.x * off.x) / z; let gy = vec3f(0.0, -see.scale.y, -see.scale.y * off.y) / z;
   let u = vec3f(dot(m0, gx), dot(m1, gx), dot(m2, gx)); let w = vec3f(dot(m0, gy), dot(m1, gy), dot(m2, gy)); let d = -vec3f(m0.z, m1.z, m2.z);
   let A = dot(u, u) + 0.16; let B = dot(u, w); let C = dot(w, w) + 0.16; let det = A * C - B * B; // a little of the pixel's own size
   let place = see.mid + vec2f(see.scale.x * v.x, -see.scale.y * v.y) / z;

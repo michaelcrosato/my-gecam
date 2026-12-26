@@ -6,7 +6,7 @@ import { asBlobs } from '../../labs/blobs/make.ts';
 
 /** For tests/blobs.test.ts: a library man as a mesh or made of blobs, or a doll with long hair, before a grey wall. --set as=blobs,do=stand,time=17:20,torch=yes */
 export default game({
-  title: 'BLOBS', camera: 'betacam', date: '1994-06-18 12:30', weather: 'clear', controls: 'walk', assets: ['man_checked_shirt', 'man_denim_jacket', 'creature_tall'],
+  title: 'BLOBS', camera: 'betacam', date: '1994-06-18 12:30', weather: 'clear', controls: 'walk', assets: ['man_checked_shirt', 'man_denim_jacket', 'creature_tall', 'doctor', 'sedan_eu'],
   build(g) {
     const A = (g as any).assets, id = 'man_checked_shirt', as = g.args.as ?? 'blobs', mesh = A.get(id, 'person') as Prototype, item = A.source.items[id]; if (as === 'blobs' && !mesh.blobs && !A.has('soft')) { A.source.items.soft = { ...item, id: 'soft' }; A.ready.set('soft', softPerson(item, blobBody(asBlobs(mesh), 'soft'))); }
     for (const [n, o] of [['doll', { hair: true }], ['capped', { hair: true, cap: true }]] as const) if (as === n && !A.has(n)) { A.source.items[n] = { ...item, id: n }; A.ready.set(n, softPerson(item, blobBody(doll(mesh.rest, mesh.hip, o), n))); }
@@ -22,7 +22,9 @@ export default game({
     // Behind the lens at first: himself, one who is a model, and a thing of a kind that nothing else here is; a creature that nobody can see until it comes, and a pane of glass. Or a crowd, and a second picture of it.
     const late = what === 'late' ? [p, g.people.add('man_denim_jacket', { at: [1, 6] }), g.world.add(knot(), { at: [-1, 1, 6] }), g.people.add('creature_tall', { at: [2, -2.5], facing: 180 }), g.world.add(pane(), { at: [0, 1.4, 6] })] : []; if (what === 'late') { p.position.set(0, 0, 6); (late[3] as typeof p).object.visible = false; }
     if (what === 'crowd') { p.position.set(30, 0, 30); g.people.crowd({ area: { from: [-2.5, -4.5], to: [2.5, -1.5] }, count: 12, doing: 'stand', ids: [as === 'blobs' ? 'soft' : id] }); g.cam.inset({ size: 0.4 }).tripod([1.2, 1.5, 1.4], [0, 1, -3]); }
-    g.cam.tripod([0, 1.4, 1.6], [0, 1, -2]); return { p, late, kinds: { knot, pane } };
+    g.cam.tripod([0, 1.4, 1.6], [0, 1, -2]);
+    if (what === 'wheel') { const car = g.vehicles.add('sedan_eu', { at: [0, 8], facing: 180, parked: true }); g.people.add('doctor', { at: [3, 8] }).ride(car); g.cam.mount(car, 'face'); }      // the lens between his own arms
+    return { p, late, kinds: { knot, pane } };
   },
   autopilot() {},
 });

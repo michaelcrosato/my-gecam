@@ -130,6 +130,9 @@ describe('closed captions', () => {
     const c = new Cues(); c.add('One is talking here.', { who: 'A' }); c.add('Two is talking here.', { who: 'B' }); c.add('Three is as well.', { who: 'C' }); assert.equal(c.rows.length, 2); assert.equal(c.rows[1], 'THREE IS AS WELL.');
     const v = c.version; c.add('No, wait.', { who: 'C' }); assert.equal(c.rows[1], 'NO, WAIT.'); assert.ok(c.version > v); c.clear(); assert.equal(c.rows.length, 0);
   });
+  test('whoever is cut off is not written to the end, the others are', () => {
+    const c = new Cues(); c.add('One is talking here.', { who: 'A', seconds: 4 }); c.add('Two is as well.', { who: 'B', seconds: 4 }); c.cut('One is talking here.'); assert.deepEqual([...c.rows], ['TWO IS AS WELL.']); c.cut('Nobody said that.'); assert.equal(c.rows.length, 1);
+  });
 });
 
 describe('readings in the camera display', () => {

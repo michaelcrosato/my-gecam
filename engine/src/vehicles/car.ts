@@ -13,7 +13,9 @@ import type { Livery } from './livery.ts';
 import type { Wear } from './wear.ts';
 
 /** Black vinyl: 0.8 per cent under its skin, 3 to 4 with it. */
-const BLACK = { color: '#171615', shine: 0 } as const;
+const BLACK: Inside = { color: '#171615', shine: 0, mirror: 'flat' };
+/** Colour of dashboard, doors and seats, how much they shine, and the mirror in the middle: flat as it came, or a wide one clipped over it, in which the lanes beside show as well. */
+export interface Inside { readonly color: string; readonly shine: number; readonly mirror: 'flat' | 'wide' }
 const RAD = Math.PI / 180, RPM = 60 / (2 * Math.PI), clamp = (x: number, a: number, b: number) => (x < a ? a : x > b ? b : x), lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 /** The library entry's data: shape measured on the model, how it drives, how it is dressed. */
 export interface VehicleData extends ShapeSpec {
@@ -92,6 +94,8 @@ export class Car implements Vehicle {
   touched: Car | null = null;
   player = false;
   gone = false;
+  /** One of a stream of traffic, where cars come and go. @internal */
+  extra = false;
   /** Metres to the nearest camera, -1 for the player's car: who is drawn in full. @internal */
   away = 0;
   /** Engine off. Whoever takes the wheel starts it, unless the game stops it again after that: an engine that will not start. */
@@ -358,11 +362,12 @@ export class Car implements Vehicle {
   /** Drivers who race keep the revs up. 0..1 */
   pressed = 0;
   /** Dashboard, doors and seats: black vinyl unless the game wants another. */
-  inner: { readonly color: string; readonly shine: number } = BLACK;
-  get cabin(): { readonly color: string; readonly shine: number } { return this.inner; }
-  set cabin(o: string | { color?: string; shine?: number }) {
-    const v = typeof o === 'string' ? { color: o } : o, color = v?.color ?? this.inner.color, shine = v?.shine ?? this.inner.shine; if (!v || typeof v !== 'object' || !/^#[0-9a-f]{6}$/i.test(color)) fail('vehicle.cabin', `${JSON.stringify(o)} is not a colour`, "give one as '#171615', or { color: '#3a2f26', shine: 0.5 }."); if (!(shine >= 0 && shine <= 1)) fail('vehicle.cabin', `shine is ${shine}`, '0 is matt, 1 polished plastic.');
-    this.inner = { color, shine };
+  inner: Inside = BLACK;
+  get cabin(): Inside { return this.inner; }
+  set cabin(o: string | { color?: string; shine?: number; mirror?: 'flat' | 'wide' }) {
+    const v = typeof o === 'string' ? { color: o } : o, color = v?.color ?? this.inner.color, shine = v?.shine ?? this.inner.shine, mirror = v?.mirror ?? this.inner.mirror; if (!v || typeof v !== 'object' || !/^#[0-9a-f]{6}$/i.test(color)) fail('vehicle.cabin', `${JSON.stringify(o)} is not a colour`, "give one as '#171615', or { color: '#3a2f26', shine: 0.5 }."); if (!(shine >= 0 && shine <= 1)) fail('vehicle.cabin', `shine is ${shine}`, '0 is matt, 1 polished plastic.');
+    if (mirror !== 'flat' && mirror !== 'wide') choose('vehicle.cabin', 'mirror', mirror, { flat: 1, wide: 1 });
+    this.inner = { color, shine, mirror };
   }
   /** What its engine gives, 1 = as built, with gears to match: somebody who has to stay with another car may get a little more. @internal */
   stronger = 1;

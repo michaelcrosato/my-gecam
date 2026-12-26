@@ -567,9 +567,11 @@ export class Trackside implements Holder {
   /** Where a crew could stand for one stretch: on the walkway behind the kerb, or further out and higher. */
   private places(d: number): Vector3[] {
     const { route, edge, g } = this, inside = route.at(d).curve > 0 ? 1 : -1, out: Vector3[] = [];
-    for (const side of [-inside, inside]) for (const off of [1.1, 7, 13, 22]) for (const up of off < 2 ? [1.5, 2.6] : [1.7, 4, 7, 11]) {
-      const p = route.at(d, side * (edge + off)).point.clone(), h = g.world.ground(p.x, p.z); p.y = Math.max(p.y, h.y) + up;
-      (p as any).worth = -up * 0.22 - off * 0.05 - (off < 2 ? 4 : 0) - (off > 2 && up < 3 && h.surface === 'asphalt' ? 5 : 0) + (side === -inside ? 0.6 : 0) + this.rng.next() * 1.4; out.push(p);
+    for (const side of [-inside, inside]) for (const off of [1.1, 7, 13, 22]) for (const on of off < 2 ? [0, 9, -9] : [0]) for (const up of off < 2 ? [1.5, 2.6] : [1.7, 4, 7, 11]) {
+      const q = route.at(route.closed ? d + on : Math.min(route.length, Math.max(0, d + on)), side * (edge + off)), p = q.point.clone(), h = g.world.ground(p.x, p.z); p.y = Math.max(p.y, h.y) + up;
+      // Right behind a lit sign, a post or a pillar beside the road he would film mostly that.
+      const a = q.heading * RAD, veiled = off < 2 && [-6, 6].some((k) => !inView(g, p, w.set(p.x + Math.sin(a) * k, p.y, p.z - Math.cos(a) * k), 0.2));
+      (p as any).worth = -up * 0.22 - off * 0.05 - (off < 2 ? 4 : 0) - (veiled ? 6 : 0) - (off > 2 && up < 3 && h.surface === 'asphalt' ? 5 : 0) + (side === -inside ? 0.6 : 0) + this.rng.next() * 1.4; out.push(p);
     }
     return out;
   }

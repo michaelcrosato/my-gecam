@@ -220,6 +220,8 @@ describe('people made of blobs before the lens', { timeout: 900000 }, () => {
   test('the recorder finds the face in the ids, unless it may be shown', async () => {
     const faces = async () => { const { on, id, h } = await people(), rows: number[] = await js(() => { const e = (globalThis as any).gecam.session.engine; return Array.from({ length: 4096 }, (_, i) => i).filter((i) => e.table.ints[i * 16 + 8] & 64); }), set = new Set(rows), f = on.filter(([x, y]) => set.has(id.at(x, y)[0] >>> 20)); void h; return { f, on }; };
     await show({}); const { f, on } = await faces(), top = Math.min(...on.map((p) => p[1])), foot = Math.max(...on.map((p) => p[1])); assert.ok(f.length > on.length * 0.03, `${f.length} of ${on.length}`); assert.ok(f.every(([, y]) => y < top + (foot - top) * 0.25)); await js(() => { (globalThis as any).gecam.session.run.people.all[0].body.masked = false; }); await s.call('advance', 0.1, 0.1); assert.equal((await faces()).f.length, 0);
+    // Blobs of his own arms beside the lens, off the picture, once grew until their faint edges lay over all of him, and his face was a sleeve.
+    await show({ do: 'wheel' }); const w = await faces(); assert.ok(w.f.length > w.on.length * 0.2, `${w.f.length} of ${w.on.length} at the wheel, the lens between his arms`);
   });
   test('half as a plain body and half as blobs he is whole, in every picture that is taken of him', async () => {
     await show({ do: 'crowd' }, soft ? 0.3 : 0.7); const r: { what: string; all: number; gone: number; own: number }[] = await js(async () => {

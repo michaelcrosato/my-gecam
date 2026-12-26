@@ -1,5 +1,8 @@
 // The body under the camera: shakes like the people who filmed the tapes we measured, and not at all when the player says so.
-import { middleOf, Mounted } from '../engine/src/camera/holders.ts';
+import { middleOf, Mounted, Trackside } from '../engine/src/camera/holders.ts';
+import { Random } from '../engine/src/core/random.ts';
+import { arcs, RoadLine } from '../engine/src/place/roads/line.ts';
+import { World } from '../engine/src/world/index.ts';
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { BoxGeometry, Euler, Mesh, Object3D, Quaternion, Vector3 } from 'three/webgpu';
@@ -92,4 +95,14 @@ describe('whoever works the camera by hand', () => {
     const e = settle('betacam', () => 50, { wheel: true }).e; assert.ok(e.kelvin > 5000); settle('betacam', () => 50, { e, wheel: true, warm: true, seconds: 1.5 }); assert.ok(e.kelvin > 5000, 'not at once'); settle('betacam', () => 50, { e, wheel: true, warm: true, seconds: 2 }); assert.ok(e.kelvin < 3500, `${e.kelvin}`); settle('betacam', () => 50, { e, wheel: true, seconds: 3 }); assert.ok(e.kelvin > 5000);
     assert.ok(settle('betacam', () => 50, { warm: true }).e.kelvin > 5000, 'nobody there: it stays as it was set');
   });
+});
+
+test('nobody films from right behind a lit sign beside the road, if he can stand a few steps further on', () => {
+  const places = (sign: boolean): (Vector3 & { worth: number })[] => {
+    const g: any = { scene: new Object3D(), rng: new Random(1), log() {}, engine: {} }; g.world = new World(g); const box = (w: number, h: number, d: number, x: number, y: number, z: number) => { const m = new Mesh(new BoxGeometry(w, h, d)); m.position.set(x, y, z); g.world.add(m); }; box(80, 1, 800, 0, -0.5, 0);
+    const route = new RoadLine(arcs([[0, 300], [0, 0], [0, -300]], () => 200, false), { lanes: 3, laneWidth: 3.25 }), d = route.nearest(new Vector3(0, 0, 0)).distance, x = (3 * 3.25) / 2 + 1.1; if (sign) box(0.9, 3.4, 0.2, x, 1.7, -4);
+    return (new Trackside(g, route as any, () => new Object3D(), 170, new Random(3), () => {}) as any).places(d);
+  };
+  const free = places(false), veiled = places(true), hit = free.map((p, i) => ({ p, lost: p.worth - veiled[i]!.worth })).filter((q) => q.lost > 3); assert.equal(free.length, veiled.length); assert.ok(hit.length > 0, 'the place behind the sign is worth as much as before');
+  for (const { p } of hit) assert.ok(p.x > 5 && p.x < 7 && Math.abs(p.z + 4) < 7, `${p.toArray()} is not behind the sign`); assert.ok(free.filter((p, i) => p.x > 5 && p.x < 7 && free[i]!.worth - veiled[i]!.worth < 0.01).length > 1, 'and there are places beside it');
 });

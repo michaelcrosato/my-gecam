@@ -83,14 +83,27 @@ export interface SurfaceOptions {
   oil?: number;
 }
 
+/** Of all who have light at eight in the evening so many still have it, by the hour: a city goes to bed. */
+const AWAKE = [[0, 0.95], [1, 0.85], [2, 0.6], [3, 0.42], [4, 0.3], [5, 0.34], [6, 0.6], [7, 0.8], [18, 0.9], [20, 1], [24, 0.95]] as const;
+/** The same for a time as `g.sky.time` gives it. */
+export function awakeAt(time: string): number { const h = +time.slice(11, 13) + +time.slice(14, 16) / 60, i = AWAKE.findIndex(([at]) => at > h), [b, y] = AWAKE[i < 0 ? AWAKE.length - 1 : i]!, [a, x] = AWAKE[i < 0 ? AWAKE.length - 1 : i - 1]!; return b > a ? x + ((y - x) * (h - a)) / (b - a) : y; }
+
+/**
+ * Waves on the sea, layer upon layer: how long, m, which way they lie, how fast they go and how high they are. No two may lie along or across each other, and none may go into another a whole
+ * number of times: from a bridge one would see a tablecloth.
+ */
+export const WAVES = [[8.3, 0.35, 0.022, 1], [22.7, 1.42, -0.014, 1.2], [3.1, 2.6, 0.06, 0.5], [61, 3.9, 0.006, 1]] as const;
+
 /** Materials of roads. Made once and kept, so that every place after the first one builds without a hitch. */
 export class Look {
   private static all = new WeakMap<object, Look>();
-  static of(g: Game): Look { const a = (g as any).assets as Assets; let l = Look.all.get(a); if (!l) Look.all.set(a, (l = new Look(a))); l.dusk(g.sky.night); return l; }
+  static of(g: Game): Look { const a = (g as any).assets as Assets; let l = Look.all.get(a); if (!l) Look.all.set(a, (l = new Look(a))); l.dusk(g.sky.night, awakeAt(g.sky.time)); return l; }
   /** 1 after dark: windows, signs and shop fronts shine. */
   readonly night = uniform(1);
   readonly time = uniform(0);
-  dusk(night: boolean): void { this.night.value = night ? 1 : 0; this.settle(); }
+  /** How many windows of the city are still lit, of those that were in the evening. */
+  readonly awake = uniform(1);
+  dusk(night: boolean, awake: number): void { this.night.value = night ? 1 : 0; this.awake.value = awake; this.settle(); }
   private assets: Assets;
   private made = new Map<string, MeshStandardNodeMaterial>();
   private constructor(a: Assets) { this.assets = a; }
@@ -302,12 +315,12 @@ export class Look {
       const cells = uniformArray(f.fronts.map((q) => new Vector2(q.columns, q.floors))), nits = uniformArray(f.fronts.map((q) => q.nits)), cell = floor(uv()), seed = floor(ex.y.mul(255).add(0.5)), n = cells.element(int(kind)), t = uv().div(n), v = vec2(t.x, t.y.negate());
       const c = texture(f.c, v).depth(int(kind)).rgb, e = texture(f.e, v).depth(int(kind)).rgb, id = cell.x.add(200).add(cell.y.add(20).mul(431)).add(seed.mul(9973));
       // Offices empty floor by floor; flats one by one.
-      const floorOn = hash(cell.y.add(20).add(seed.mul(131))), whole = step(kind, 0.5).add(step(3.5, kind).mul(step(kind, 6.5))), share = ex.z.mul(mix(float(1), floorOn.mul(floorOn).mul(2.6), whole.mul(0.75)));
+      const floorOn = hash(cell.y.add(20).add(seed.mul(131))), whole = step(kind, 0.5).add(step(3.5, kind).mul(step(kind, 6.5))), share = ex.z.mul(mix(float(1), floorOn.mul(floorOn).mul(2.6), whole.mul(0.75))).mul(this.awake);
       const on = step(hash(id), share), level = pow(hash(id.add(31)), 2.4).mul(1.2).add(0.07), tube = hash(id.add(77)), warm = mix(mix(vec3(1, 0.95, 0.87), vec3(0.84, 1, 0.95), step(tube, 0.62)), vec3(1, 0.72, 0.42), step(tube, 0.27)); // blinds, tubes, bulbs
       const stain = texture(G, vec2(uv().x.div(3), uv().y.div(4))).g.mul(0.4).add(0.72);
       m.colorNode = c.mul(ex.w.mul(2.3)).mul(stain).mul(hash(seed.add(5)).mul(vec3(0.3, 0.26, 0.2)).add(vec3(0.72, 0.75, 0.8))); m.roughnessNode = float(0.78);
       m.emissiveNode = e.mul(warm).mul(on).mul(level).mul(nits.element(int(kind))).mul(this.night);
-      m.emissive.setRGB(1, 0.92, 0.78); m.emissiveIntensity = 3.5;
+      m.emissive.setRGB(1, 1, 0); m.emissiveIntensity = 3.5;           // for rays (`pane` in light/trace.ts): how bright, and what share is lit
       return m;
     });
   }
@@ -325,11 +338,12 @@ export class Look {
     });
   }
 
-  /** Water at night or by day: small waves over a dark body. */
+  /** Water at night or by day: small waves over a dark body, and wind lies on it in patches. */
   water(): MeshStandardNodeMaterial {
     return this.once('water', () => {
       const m = this.base([0.012, 0.018, 0.02], 0.12, 'water'), G = grime(), p = positionWorld.xz, t = this.time, far = clamp(distance(positionWorld, cameraPosition).div(500), 0, 1);
-      const w = (scale: number, vx: number, vz: number) => texture(G, p.div(scale).add(vec2(t.mul(vx), t.mul(vz)))).rg.sub(0.5), r = w(9, 0.021, 0.013).add(w(23, -0.011, 0.016).mul(1.2)).add(w(3.1, 0.05, -0.04).mul(0.5));
+      const w = (scale: number, turn: number, v: number) => { const c = Math.cos(turn) / scale, s = Math.sin(turn) / scale; return texture(G, vec2(p.x.mul(c).sub(p.y.mul(s)).add(t.mul(v)), p.x.mul(s).add(p.y.mul(c)).add(t.mul(v * 0.4)))).rg.sub(0.5); };
+      const wind = w(463, 0.7, 0).x.add(w(171, 2.2, 0).y.mul(0.8)).add(0.45), r = WAVES.map(([long, turn, v, high]) => w(long, turn, v).mul(high)).reduce((a, b) => a.add(b)).mul(clamp(wind, 0.12, 1.3).mul(1.5));
       m.colorNode = vec3(0.012, 0.018, 0.02); m.roughnessNode = mix(float(0.07), float(0.22), far);
       m.normalNode = normalize(cameraViewMatrix.mul(vec4(normalize(vec3(r.x.mul(0.11), 1, r.y.mul(0.11))), 0)).xyz);
       return m;
@@ -433,6 +447,7 @@ export class Look {
 
   /** What rays take for the glow of a material has to follow the time of day as well. */
   settle(): void {
+    const city = this.made.get('city'); if (city) city.emissive.g = this.awake.value;
     for (const m of this.made.values()) { const own = (m.userData.lit ??= m.emissiveIntensity); const want = this.night.value || m.userData.always ? own : 0; if (m.emissiveIntensity !== want) m.emissiveIntensity = want; }
   }
   /** For whoever forgot an asset in the index. */

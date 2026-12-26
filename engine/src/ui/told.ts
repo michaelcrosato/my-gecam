@@ -128,7 +128,7 @@ const HANDS: Record<'rom' | 'news' | 'race' | 'network' | 'film', Hand> = {
     print: { high: 29, font: FACE.race }, pitch: 40, tall: 36, gap: 10, most: 520, foot: true, pad: [32, 0, 26, 0], bar: '#f2c81e',
     wide: (c, t, line) => typed(c, RACE, t, line), key: (c, p, x, y) => paintPlate(c, p, x, y),
     write: (c, t, x, y, { line, title, ink }) => hard(c, RACE, t, line, x, y + 27, ink ?? (title ? '#f5d633' : '#f2f2ee'), 0),
-    ground: (c, _, rows, kind) => { for (const [i, r] of rows.entries()) { c.fillStyle = '#0b0b0e'; lean(c, r.x - 25, r.y, r.w + 44, 36); if (i === 0 && !brief(kind)) { c.fillStyle = '#f2c81e'; lean(c, r.x - 25, r.y, 14, 36); } } },
+    ground: (c, _, rows, kind) => { for (const [i, r] of rows.entries()) { c.fillStyle = '#0b0b0e'; lean(c, r.x - 25, r.y, r.w + 44, 36); if (i === 0 && !brief(kind)) { c.fillStyle = '#f2c81e'; if (tongue.dir === 'rtl') lean(c, r.x + r.w + 7, r.y, 12, 36); else lean(c, r.x - 25, r.y, 14, 36); } } }, // the stroke stands where one begins to read
   },
   // A sports network fills a box in its blue. A prompt has only the letters.
   network: {
