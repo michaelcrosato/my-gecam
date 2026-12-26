@@ -54,6 +54,7 @@ const edges = (png: Buffer): Record<string, number> => {
 };
 
 describe('in the browser', { timeout: 1500000 }, () => {
+  const tv: string[] = [];
   test('the picture reaches every edge and every corner, on tape and on film; 4:3 as it was does not', async () => {
     for (const [w, h] of WINDOWS) for (const camera of ['hi8', 'film16color']) {
       const s = await Stage.open(dir, { gpu, width: w, height: h, whole: true, args: { camera } });
@@ -62,6 +63,39 @@ describe('in the browser', { timeout: 1500000 }, () => {
     for (const camera of ['hi8', 'film16color']) { const s = await Stage.open(dir, { gpu, args: { camera } }); try { await s.call('begin', false, 1); await s.call('advance', 1.2, soft ? 0.2 : 1); const e = edges(await s.photo()); assert.ok(camera === 'hi8' ? e.left < 0.2 && e.right < 0.2 : e['upper left'] < 0.2, `the tools without --size show ${JSON.stringify(e)}`); } finally { await s.close(); } }
   });
 
+  const model = { ...MODELS.betacam, lens: { ...MODELS.betacam.lens, fov: 66, zoom: 1, barrel: 0.2, vignette: 0 } }; // bent like a security camera, on a tape that keeps fine things
+  test('onScreen says where something stands in the bent picture of any window, and inFrame where it would on a television', async () => {
+    for (const [w, h] of [[1600, 900], [390, 844], [960, 720]]) {
+      const s = await Stage.open(dir, { gpu, width: w, height: h, whole: true, args: { marks: 'yes' } });
+      try {
+        await s.call('begin', false, 1); await s.page.eval((m: any) => (globalThis as any).gecam.session.run.cam.use(m), model); await s.call('advance', 1.5, soft ? 0.3 : 1.2);
+        const { data, width: W, height: H } = decodePng(await s.photo(undefined, w, h)), n = data.length / (W * H), all = (await s.page.eval(() => { const { run, state } = (globalThis as any).gecam.session; return state.marks.map((m: any) => ({ is: run.cam.onScreen(m.position, { seen: false }), tv: run.cam.inFrame(m.position, { seen: false }) })); })) as { is: { x: number; y: number; size: number } | null; tv: object | null }[]; let seen = 0;
+        for (const { is } of all) {
+          if (!is || is.x < 0.05 || is.x > 0.95 || is.y < 0.05 || is.y > 0.95) continue; seen++; const r = is.size * H * 0.13, px = is.x * W, py = is.y * H; let sx = 0, sy = 0, k = 0;
+          for (let y = Math.max(0, Math.floor(py - r * 2.4)); y < Math.min(H, py + r * 2.4); y++) for (let x = Math.max(0, Math.floor(px - r * 2.4)); x < Math.min(W, px + r * 2.4); x++) { const o = (y * W + x) * n, l = data[o] * 0.3 + data[o + 1] * 0.59 + data[o + 2] * 0.11; if (l < 70) { sx += x + 0.5; sy += y + 0.5; k++; } }
+          assert.ok(k > r * r, `${w} x ${h}: no ball near ${px.toFixed(0)}, ${py.toFixed(0)}`); const off = Math.hypot(sx / k - px, sy / k - py) / H; assert.ok(off < 0.008, `${w} x ${h}: a ball stands at ${(sx / k).toFixed(1)}, ${(sy / k).toFixed(1)}, and onScreen says ${px.toFixed(1)}, ${py.toFixed(1)}`);
+        }
+        assert.ok(seen >= 2, `${w} x ${h}: only ${seen} balls are in the picture`); tv.push(JSON.stringify(all.map((x) => x.tv)));
+      } finally { await s.close(); }
+    }
+    assert.deepEqual([tv[1], tv[2]], [tv[0], tv[0]], 'inFrame has another answer in another window');
+  });
+  test('maySee takes in what any window shows, however bent, and says the same in all of them', async () => {
+    const said: string[] = [];
+    for (const [w, h] of [[2160, 900], [360, 840], [1600, 900], [960, 720]]) for (const bent of [true, false]) {
+      const s = await Stage.open(dir, { gpu, width: w, height: h, whole: true });
+      try {
+        await s.call('begin', false, 1); if (bent) await s.page.eval((m: any) => (globalThis as any).gecam.session.run.cam.use(m), model); await s.call('advance', 0.4, 0);
+        const { on, may, solid, behind } = (await s.page.eval(() => {
+          const { cam } = (globalThis as any).gecam.session.run, eye = cam.position, on: number[] = [], may: number[] = [], V = (x: number, y: number, z: number) => eye.clone().set(x, y, z).applyQuaternion(cam.quaternion).add(eye), free = { seen: false };
+          for (let y = -2.4; y <= 2.4; y += 0.04) for (let x = -2.4; x <= 2.4; x += 0.04) { const p = V(x * 9, y * 9, -9); on.push(cam.onScreen(p, free) ? 1 : 0); may.push(cam.maySee(p, free) ? 1 : 0); }
+          const low = V(0, -0.5 * 9, -9); return { on, may, solid: [cam.maySee(low, free), cam.maySee(low)], behind: cam.maySee(V(0, 0, 3), free) }; // `low` lies under the snow
+        })) as { on: number[]; may: number[]; solid: boolean[]; behind: boolean }, count = (l: number[]) => l.reduce((a, b) => a + b, 0);
+        assert.equal(on.filter((x, i) => x && !may[i]).length, 0, `${w} x ${h}: this window shows more than anybody may see`); assert.ok(count(on) > 200 && count(may) < may.length * 0.7, `${count(on)} and ${count(may)} of ${may.length}`); assert.deepEqual([solid, behind], [[true, false], false]); said.push(`${bent} ${may.join('')}`);
+      } finally { await s.close(); }
+    }
+    assert.equal(new Set(said).size, 2, 'maySee has another answer in another window');
+  });
   test('the same seed gives the same run in every window', async () => {
     const runs: { at: string; places: string; journal: string }[] = [];
     for (const [w, h] of [[960, 720], ...WINDOWS]) {

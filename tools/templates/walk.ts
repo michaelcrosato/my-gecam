@@ -4,6 +4,7 @@ export default game({
   title: 'THE LAST REEL',
   subtitle: 'Found in a car, Garrett County',
   camera: 'hi8',                       // vhs hi8 betacam dashcam onboard cctv film16 film16color
+  // faces: 'soft',                    // the tape hides faces, as television did: 'blocks' by itself, 'soft' oval, 'dot', 'bar', 'shown'
   date: '1994-10-21 23:10',            // clock on the tape; decides sun, moon and season (where: [latitude, longitude] says for which place)
   weather: 'hazy',                     // clear hazy broken overcast rain storm snow fog
   controls: 'walk',                    // walk shooter drive fly camera: finished controls for pad, keyboard + mouse and touch

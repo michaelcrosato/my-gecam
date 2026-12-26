@@ -207,8 +207,8 @@ describe('the dev mode', () => {
     for (const what of [() => { d.speed = 0.5; }, () => d.set('safe', true), () => d.set('endless', true), () => { d.autopilot = true; }, () => d.byHand()]) { d.speed = 1; d.set('safe', false); d.set('endless', false); d.autopilot = false; d.begin(run()); assert.equal(d.marked, false); what(); assert.equal(d.marked, true, String(what)); } void r;
   });
   test('rules: the engine is told through g.cheat; rounds and challenges are the same for everybody', () => {
-    const { d, r } = at(); assert.equal(r.cheat, false); d.set('safe', true); assert.equal(r.cheat, true); d.set('safe', false); d.set('endless', true); assert.equal(r.cheat, true); d.set('endless', false); assert.equal(r.cheat, false); d.turn('patience', 0.2);
-    for (const what of [{ round: {} }, { challenge: 'battery' }]) { const x = run(what); d.begin(x); d.built(); assert.deepEqual([x.tune.patience, d.changed, d.marked, x.cheat], [0.7, false, false, undefined]); }
+    const { d, r } = at(), is = (safe: boolean, endless: boolean) => assert.deepEqual(r.cheat, { safe, endless }); is(false, false); d.set('safe', true); is(true, false); d.set('safe', false); d.set('endless', true); is(false, true); d.set('endless', false); is(false, false); d.set('safe', true); d.speed = 2; d.turn('patience', 0.2);
+    for (const what of [{ round: {} }, { challenge: 'battery' }]) { const x = run(what); d.begin(x); d.built(); assert.deepEqual([x.tune.patience, d.changed, d.marked, d.speed, x.cheat], [0.7, false, false, 1, { safe: false, endless: false }]); }
   });
   test('what a tester hands over names everything he has moved, and the command line takes it', () => {
     const { d } = at(); d.turn('patience', 0.4); d.turn('.pace', 2.1); d.set('safe', true); d.speed = 0.5; assert.equal(d.words, 'patience 0.4 (0.7), walking pace 2.1 (1.75), nothing hurts, speed 50 %'); assert.equal(d.flags, 'patience=0.4,pace=2.1');
@@ -266,8 +266,9 @@ test('about: a slip says what to write; what nobody has said is unknown, and not
 
 test('a packed page says "added on import" once, readable, where the credits look for it: whoever publishes it puts time and cost there', async () => {
   // @ts-ignore plain modules of the command line
-  const { packHtml } = await import('../tools/lib/pack.mjs'), { HEAD } = await import('../tools/lib/identity.mjs'), html: string = packHtml({ title: 'T', main: 'void 0;', files: { 'made.json': '{}' }, head: HEAD });
-  assert.equal(html.match(/added on import/gi)!.length, 1); assert.match(html.slice(0, 1200), new RegExp(`<meta name="${USAGE}" content="added on import">`)); assert.match(html, /\bAIHubSettings\b/); assert.match(fs.readFileSync(path.join(import.meta.dirname, '../tools/lib/more.mjs'), 'utf8'), /packHtml\(\{[^}]*head: HEAD/);
+  const { packHtml } = await import('../tools/lib/pack.mjs'), { headOf } = await import('../tools/lib/head.mjs'), offer = { name: 'T', tagline: '', about: 'A tape', color: '#101418', style: 'tape', genre: 'Horror', tags: [], controls: 'Keyboard', players: '1', ways: [], extras: [], seats: [1, 1], modes: [], challenges: [], clips: [] };
+  const html: string = packHtml({ ...headOf(offer), main: 'void 0;', files: { 'made.json': '{}' } }), head = html.slice(0, html.indexOf('</head>'));
+  assert.equal(html.match(/added on import/gi)!.length, 1); assert.match(head, new RegExp(`<meta name="${USAGE}" content="added on import">`)); assert.match(head, /\bAIHubSettings\b/);
 });
 
 test('counting flashes: how many a second, how strong and how large they have to be', () => {

@@ -31,6 +31,9 @@ export function slopes(aspect: number, fov: number): Slopes {
   return aspect >= OLD ? { x: y * aspect, y } : { x: x * k, y: (x * k) / aspect };
 }
 
+/** Half of what may be in anybody's picture: as wide as a window of 2.4 to 1 shows it and as high as the longest phone held upright. What is outside of that nobody sees, whatever window he has. */
+export const widest = (fov: number): Slopes => ({ x: slopes(2.4, fov).x, y: slopes(9 / 21, fov).y });
+
 /** How much a lens bends a straight line at the corner of what it sees: `barrel` at its widest (`fov` in degrees), less when it is zoomed in to `now`, in radians. */
 export const bendOf = ({ barrel, fov }: { barrel: number; fov: number }, now: number): number => barrel * Math.min(1, Math.tan(now / 2) / Math.tan((fov * DEGREE) / 2));
 /** Where a bent picture shows what a straight one would show at `u`, `v`, both -1..1 from edge to edge: so many times as far from the middle. The recorder goes the other way (EXPOSE in shaders.ts). */

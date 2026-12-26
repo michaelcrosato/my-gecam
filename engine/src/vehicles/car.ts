@@ -1,6 +1,7 @@
 import { BoxGeometry, Matrix4, Object3D, Quaternion, Vector3 } from 'three/webgpu';
 import type { Controls, Driver, Facing, Game, Place, Surface, Vehicle } from '../contract.ts';
 import { choose, fail } from '../core/errors.ts';
+import { type Shape, Tally } from '../core/link.ts';
 import type { Random } from '../core/random.ts';
 import type { World } from '../world/index.ts';
 import type { Plan } from './bump.ts';
@@ -200,7 +201,35 @@ export class Car implements Vehicle {
     this.jumped = true; this.moved++;
   }
   /** Off its rail and onto its own tyres: it stands on the road as the road really lies there, or the springs would throw it. */
-  loose(): void { if (!this.rail) return; this.rail = null; const p = this.position; this.place({ x: p.x, y: p.y, z: p.z } as Vector3, this.heading, this.speed); this.jumped = false; this.moved--; }
+  loose(): void { if (!this.rail || this.given) return; this.rail = null; const p = this.position; this.place({ x: p.x, y: p.y, z: p.z } as Vector3, this.heading, this.speed); this.jumped = false; this.moved--; }
+  // ---------------------------------------------------------------------------------- on another copy of the run (core/link.ts)
+  /** Middle of its mass, speed, attitude, turning (rad/s); angle of the front wheels, throttle, brake, revs, gear; switches (see `take`); how often it was put somewhere. */
+  static readonly SHAPE: Shape = { pos: [0, 1, 2], vel: [3, 4, 5], angles: [], steps: [17, 18], area: 19 };
+  private readonly said = [0, 0, 0, 1];
+  take(): number[] {
+    const b = this.body, c = this.controls, q = this.said, s = q[0]! * b.qx + q[1]! * b.qy + q[2]! * b.qz + q[3]! * b.qw < 0 ? -1 : 1, lights = this.lights, i = this.indicator; q[0] = b.qx * s; q[1] = b.qy * s; q[2] = b.qz * s; q[3] = b.qw * s; // never the other sign for the same attitude: one can count between two of them
+    return [b.px, b.py, b.pz, b.vx, b.vy, b.vz, ...q, b.wx, b.wy, b.wz, this.wheel / RAD, this.foot, b.brake, b.rpm, b.gear, (c.handbrake ? 1 : 0) | (this.honk > 0 ? 2 : 0) | (lights === 'low' ? 4 : lights === 'high' ? 8 : 0) | (i === 'left' || i === 'both' ? 16 : 0) | (i === 'right' || i === 'both' ? 32 : 0) | (this.wail ? 64 : 0) | (this.beacon ? 128 : 0) | (this.flashing ? 256 : 0) | (this.reversing ? 512 : 0) | (this.cold ? 1024 : 0), this.moved];
+  }
+  /** Held where another copy says it is, and nothing here throws it off: no springs, no drivers, no blows. */
+  give(n: readonly number[], dt: number): void {
+    const b = this.body, f = n[18]!, l = Math.hypot(n[6]!, n[7]!, n[8]!, n[9]!) || 1; this.rail = GIVEN; b.asleep = 0; if (n[19] !== this.put) { this.put = n[19]!; this.jumped = true; this.moved++; }
+    b.px = n[0]!; b.py = n[1]!; b.pz = n[2]!; b.vx = n[3]!; b.vy = n[4]!; b.vz = n[5]!; b.qx = n[6]! / l; b.qy = n[7]! / l; b.qz = n[8]! / l; b.qw = n[9]! / l; b.wx = n[10]!; b.wy = n[11]!; b.wz = n[12]!; b.axes();
+    this.wheel = n[13]! * RAD; this.foot = b.pull = n[14]!; b.brake = n[15]!; b.engine = (n[16]! * Math.PI) / 30; b.gear = n[17]!; b.hand = f & 1; this.controls = { steer: 0, throttle: n[14]!, brake: n[15]!, handbrake: !!(f & 1) };
+    if (f & 2) this.honk = Math.max(this.honk, 0.1); else if (this.honk > 0) this.honk -= dt; this.lamps = f & 8 ? 'high' : f & 4 ? 'low' : 'off'; this.indicator = (f & 48) === 48 ? 'both' : f & 16 ? 'left' : f & 32 ? 'right' : 'off'; this.wail = !!(f & 64); this.beacon = !!(f & 128); this.flashing = !!(f & 256); this.reversing = !!(f & 512); this.cold = !!(f & 1024);
+    const v = b.speed, W = this.g.world as unknown as World, side = Math.abs(b.slip), near = this.away < 60; for (const w of b.wheels) { w.spin = v / w.radius; w.turn += w.spin * dt; w.steer = w.front && !this.spec.tracks ? this.wheel : 0; if (near) feel(W, b, w, dt, false); w.load = near && !w.hit ? 0 : w.f0; w.up = 0; w.vs = side; w.slide = Math.max(side / (2 + Math.abs(v) * 0.07), f & 1 && !w.front && Math.abs(v) > 2 ? 1.6 : 0); } // slides as it goes sideways, or with the handbrake on
+    this.pose();
+  }
+  get given(): boolean { return this.rail === GIVEN; }
+  /** This copy drives it again. @internal */
+  mine(): void { if (!this.given) return; this.rail = NOBODY; this.loose(); }
+  private put = -1;
+  private readonly blows = new Tally<Dent>();
+  facts() { return { dents: this.blows.facts(), broken: [...this.broken], glass: Math.round(this.glass * 100) / 100, damage: Math.round(this.damage * 100) / 100, wrecked: this.wrecked ? 1 : 0, flat: this.flat }; }
+  learn(f: ReturnType<Car['facts']>): void {
+    for (const d of this.blows.learn(f.dents)) { this.fresh.push(d); this.dents.push(d); if (this.dents.length > 24) this.dents.shift(); } for (const k of f.broken) this.broken.add(k); this.glass = f.glass; this.damage = f.damage; if (f.flat >= 0 && this.flat < 0) this.burst = true; this.flat = f.flat;
+    if (f.wrecked && !this.wrecked) { this.wrecked = true; this.driving = null; }
+  }
+
   /** True for one picture after it was put somewhere else: nothing smears across the frame. */
   jumped = true;
   /** How often it was put somewhere: traffic makes room there. @internal */
@@ -381,9 +410,9 @@ export class Car implements Vehicle {
 
   /** Bodywork meets something at `speed` m/s; the normal points towards this vehicle. */
   crash(speed: number, x: number, y: number, z: number, nx: number, ny: number, nz: number): void {
-    if (speed < 1.2) return;
+    if (speed < 1.2 || this.given) return;
     const b = this.body, inv = invert.compose(this.object.position, this.object.quaternion, one).invert(), p = at.set(x, y, z).applyMatrix4(inv), n = dir.set(nx, ny, nz).applyQuaternion(turn.copy(this.object.quaternion).invert());
-    const hurt = ((Math.max(0, speed - 2.2) / 19) ** 1.7) * (this.spec.mass > 3000 ? 0.4 : 1) * this.fragile; if (hurt > 0.002) { const dent: Dent = { x: p.x, y: p.y, z: p.z, nx: n.x, ny: n.y, nz: n.z, speed }; this.fresh.push(dent); this.dents.push(dent); if (this.dents.length > 24) this.dents.shift(); }
+    const hurt = ((Math.max(0, speed - 2.2) / 19) ** 1.7) * (this.spec.mass > 3000 ? 0.4 : 1) * (this.player && this.g.cheat.safe ? 0 : this.fragile); if (hurt > 0.002) { const dent: Dent = { x: p.x, y: p.y, z: p.z, nx: n.x, ny: n.y, nz: n.z, speed }; this.fresh.push(dent); this.dents.push(dent); this.blows.add(dent); if (this.dents.length > 24) this.dents.shift(); }
     this.damage = Math.min(1, this.damage + hurt);
     if (speed > 4.5) for (const k in this.data.points) if (/^(head|tail|brake|ind_|reverse|beacon)/.test(k)) { const q = this.data.points[k]; if (Math.hypot(q[0] - p.x, (q[1] - p.y) * 0.6, q[2] - p.z) < 0.35 + speed * 0.022) this.broken.add(k); }
     if (speed > 7) this.glass = Math.min(1, this.glass + (speed - 5) * 0.035);
@@ -393,4 +422,6 @@ export class Car implements Vehicle {
   /** 1 = as strong as the real thing; games may toughen a car. */
   fragile = 1;
 }
+/** A car that another copy of the run drives is on this hook; the other one is for the moment it comes off. */
+const GIVEN = { hold(): void {} }, NOBODY = { hold(): void {} };
 const NOSE = new Vector3(0, 0, -1), invert = new Matrix4(), one = new Vector3(1, 1, 1), at = new Vector3(), dir = new Vector3(), turn = new Quaternion();

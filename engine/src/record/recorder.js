@@ -150,7 +150,7 @@ export class Recorder {
     node.connect(this.tap); this.node = node; let expect = null, take = 0, n = 0, off = 0; const rate = ctx.sampleRate;
     const feed = (data, t) => { const d = new AudioData({ format: 'f32-planar', sampleRate: rate, numberOfFrames: data.length / 2, numberOfChannels: 2, timestamp: Math.round(t * 1e6), data }); this.audio.encode(d); d.close(); };
     this.tap.port.onmessage = ({ data: { at, b } }) => {
-      if (this.closed || this.failed) return;
+      if (this.ended || this.closed || this.failed) return; // a last piece may still be on its way when the encoder is gone
       const t = at / rate - this.#offset(); // on the clock of the pictures
       if (expect === null) expect = Math.min(t, this.first ?? t); // silence from the first picture on, if the sound begins later
       // The context was paused, or the page was asleep: fill with silence, so that sound and picture stay together.

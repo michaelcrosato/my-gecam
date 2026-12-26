@@ -1,6 +1,6 @@
 // One input layer for pad, keyboard and mouse, touch and bots. Games name actions; this file knows the devices.
 import { InputError, list, nearest, needNumber } from './errors.ts';
-import { MOUSE_BUTTON_NAMES, PAD_BUTTONS, PAD_EXTRA_BUTTONS, keyLabel } from './controls.ts';
+import { MOUSE_BUTTON_NAMES, PAD_BUTTONS, PAD_EXTRA_BUTTONS, PS, keyLabel } from './controls.ts';
 import type { PadVector } from './controls.ts';
 import { assertNoClash, compileActions, compileBindings, controlsOf, findClash, overlap, pressKind } from './actions.ts';
 import type { Action, ActionDef, ActionDefs, ActionType, AxisDef, ButtonDef, LookDef, PressKind, VectorDef } from './actions.ts';
@@ -26,13 +26,15 @@ export interface PadLike {
 export interface InputEnv {
   window: EventTarget | null; document: Document | null;
   /** The player's 52in1 settings; null on any other page. */
-  hub: HubSettings | null;
+  hub?: HubSettings | null;
   /** WebHID, for games that open the controller themselves (`ownPad`). By itself the browser's own, which nobody looks at before that. */
   hid: HidLike | undefined;
   getGamepads(): ArrayLike<PadLike | null> | null;
   storage: Pick<Storage, 'getItem' | 'setItem'> | null;
   vibrate(pattern: number[]): boolean;
   layoutMap(): Promise<ReadonlyMap<string, string>> | undefined;
+  /** Another page shows this one, as 52in1 does: some buttons of a controller are its own. */
+  within?: boolean;
   coarse: boolean;
 }
 export interface Settings {
@@ -73,10 +75,6 @@ export interface Events {
   /** The controller is gone, or the player is, while a menu or a question of the game is open: 'pause' rests there and cannot say it. */
   away: 'controller' | 'hidden' | 'back';
 }
-/** 52in1 keeps the PS button for itself. It counts for nothing here, not even as a sign of life. */
-const CREATE = 8, OPTIONS = 9, PS = 16;
-/** Seconds Create waits for Options, where both together belong to somebody else. */
-const CHORD = 0.25;
 export interface InputOptions<A> {
   actions: A;
   /** Mode at start, when actions use modes. */
@@ -89,6 +87,8 @@ export interface InputOptions<A> {
   /** The page opens a DualSense itself, over WebHID, once the player has switched that on and the browser has asked him. Not on 52in1, where the site holds the controller. */
   ownPad?: boolean;
   env?: Partial<InputEnv>;
+  /** What the prompts show before anything was touched. Without it a keyboard, or the glass of a phone. */
+  device?: DeviceKind;
 }
 
 /** Always there. Menus use the ui ones; a game may define its own "pause". */
@@ -120,6 +120,7 @@ interface State {
 const half = (): Half => ({ raw: false, for: 0, fired: false });
 const fresh = (): State => ({ pad: half(), keys: half(), virtual: false, down: false, pressed: false, released: false, value: 0, downFor: 0, toggled: false, pressAge: Infinity, axis: 0, digital: 0, x: 0, y: 0, yaw: 0, pitch: 0, ramp: 0 });
 const WHEEL_HOLD = 0.12; // one wheel notch acts like holding a key this long, so wheel and trigger zoom share one speed
+const PAIR = 0.1; // two buttons pressed together never go down at quite the same time
 const DEG = Math.PI / 180;
 /** Whoever stands still has stopped running, also where one press is enough to run. */
 const RUNS = new Set(['run', 'sprint']);
@@ -256,7 +257,7 @@ export class Input<A extends Record<string, ActionDefs>> {
     this.start = this.opts;
     this.kept = o.kept ?? (o.storageKey ? new Kept(this.env.storage, o.storageKey) : null);
     this.load();
-    this.tracker = new DeviceTracker(this.env.coarse ? 'touch' : 'kbm');
+    this.tracker = new DeviceTracker(o.device ?? (this.env.coarse ? 'touch' : 'kbm'));
     this.dualsense = this.env.hub ? new HubPad(this.env.hub) : o.ownPad && OWN_PAD ? OWN_PAD(this.env.hid) : new NoPad();
     this.bot = new VirtualSource(this, 'bot');
     this.touch = new VirtualSource(this, 'touch');
@@ -381,6 +382,8 @@ export class Input<A extends Record<string, ActionDefs>> {
     if (![...this.table.values()].some((a) => a.bind.mouse)) throw new InputError('captureMouse() was called, but no action uses mouse movement.', `Add { type: 'look', pad: 'rightStick', mouse: true }, or leave the call out: games without mouse look keep the cursor.`);
     this.mouse.attach(el); this.mouse.want(this.ui === 0);
   }
+  /** @internal Somebody else looks around with it from now on. */
+  freeMouse(): void { this.mouse?.detach(); }
   /** Show "click to look" while this is true. */
   get needsClick(): boolean { return this.device === 'kbm' && !!this.mouse?.attached && this.mouse.needsClick; }
   get mouseCaptured(): boolean { return !!this.mouse?.captured; }
@@ -722,23 +725,25 @@ export class Input<A extends Record<string, ActionDefs>> {
     if (!best && seen.size) { const i = [...seen][0]!; best = [...Array(list.length).keys()].map((n) => list[n]).find((p) => p?.index === i) ?? null; }
     this.padLike = best;
     if (best) this.activePad = best.index;
-    this.padButtons = best ? best.buttons.map((b) => b.value) : []; if (this.env.hub && best) this.chord(dt);
+    this.padButtons = best ? best.buttons.map((b) => b.value) : [];
     this.padAxes = best ? best.axes : [0, 0, 0, 0];
     if (this.unfocused()) { this.padButtons = []; this.padAxes = [0, 0, 0, 0]; }
+    if (this.env.within || this.env.hub) this.leaveToHub(dt);
     for (const s of this.swallowed) if (s.startsWith('pad:')) { const i = [...PAD_BUTTONS, ...PAD_EXTRA_BUTTONS].indexOf(s.slice(4) as never); if ((this.padButtons[i] ?? 0) <= 0.1) this.swallowed.delete(s); }
   }
   /**
-   * Create and Options held together open 52in1's bar, and mean nothing to a game then. So in a page of 52in1 Create waits a moment for Options before it does anything, unless it was let go
-   * sooner; and Options does nothing while Create is down.
+   * On 52in1 two things on a controller are the hub's: PS, and Create with Options, which open its bar when they are held for a second. So whichever of the two goes down first
+   * waits a tenth of a second for the other one, and both together mean nothing here. Whoever lets go of one of them sooner than that has pressed it all the same.
    */
-  private chord(dt: number): void {
-    const b = this.padButtons, create = (b[CREATE] ?? 0) > 0.3, options = (b[OPTIONS] ?? 0) > 0.3;
-    if (create) { this.waited += dt; this.both ||= options; if (this.both) b[CREATE] = b[OPTIONS] = 0; else if (this.waited < CHORD) b[CREATE] = 0; return; }
-    if (this.waited > 0 && this.waited < CHORD && !this.both) b[CREATE] = 1; // a short press counts once it is over
-    this.waited = 0; if (this.both) { if (options) b[OPTIONS] = 0; else this.both = false; }
+  private readonly pair = { for: [0, 0], both: false };
+  private leaveToHub(dt: number): void {
+    const b = this.padButtons, p = this.pair, create = 8, down = [0, 1].map((i) => (b[create + i] ?? 0) > 0.3); if (down[0] && down[1]) p.both = true;
+    [0, 1].forEach((i) => {
+      const was = p.for[i]!; p.for[i] = down[i] ? was + dt : 0; const tapped = !down[i] && was > 0 && was <= PAIR && !p.both;
+      if (b.length > create + i) b[create + i] = tapped ? 1 : p.both || p.for[i]! <= PAIR ? 0 : b[create + i]!;
+    });
+    if (!down[0] && !down[1]) p.both = false; if (b.length > PS) b[PS] = 0;
   }
-  private waited = 0;
-  private both = false;
   private meet(i: number, id: string): void { if (!this.known.has(i)) { this.known.set(i, id); this.emit('pad', { id, connected: true }); } }
   /** Device switching: a button press counts at once, a stick only when it is clearly pushed. Returns true if this pad was used. */
   private watch(i: number, now: readonly number[], axes: readonly number[], dt: number): boolean {
@@ -792,16 +797,18 @@ export class Input<A extends Record<string, ActionDefs>> {
     const w = this.env.window; const doc = this.env.document; const signal = this.off.signal;
     void this.env.layoutMap()?.then((m) => { this.layout = m; this.emit('bindings', null); }).catch(() => {});
     if (!w) return;
+    // Keys that nobody pressed on a keyboard may carry only their letter: 52in1's harness sends "w" for KeyW.
+    const codeOf = (e: KeyboardEvent): string => (/^[a-z]$/.test(e.code) ? `Key${e.code.toUpperCase()}` : e.code);
     const typing = (e: Event): boolean => { const t = e.target as HTMLElement | null; return !!t?.closest?.('input:not([type=range]):not([type=checkbox]), textarea, [contenteditable=true]'); };
     const bound = (c: string): boolean => [...this.table.values()].some((a) => this.live(a) && controlsOf(a).keys.includes(c));
     w.addEventListener('keydown', (ev) => {
       const e = ev as KeyboardEvent;
       if (typing(e)) return;
       if (/^(Meta|OS)|^F1[12]$/.test(e.code) || (e.ctrlKey && e.shiftKey && /^Key[IJC]$/.test(e.code))) return; // browser and DevTools keys
-      if (this.listening || bound(e.code)) e.preventDefault();
-      if (!e.repeat) this.keyDown(e.code);
+      const code = codeOf(e); if (this.listening || bound(code)) e.preventDefault();
+      if (!e.repeat) this.keyDown(code);
     }, { signal });
-    w.addEventListener('keyup', (ev) => this.keyUp((ev as KeyboardEvent).code), { signal });
+    w.addEventListener('keyup', (ev) => this.keyUp(codeOf(ev as KeyboardEvent)), { signal });
     const fromTouch = (e: MouseEvent & { sourceCapabilities?: { firesTouchEvents?: boolean } | null }): boolean => !!e.sourceCapabilities?.firesTouchEvents;
     w.addEventListener('mousedown', (ev) => {
       const e = ev as MouseEvent; const c = MOUSE_BUTTON_NAMES[e.button];
@@ -882,7 +889,7 @@ export function phonePattern(m: Mix): number[] {
   return [on, off, on, off, on, off, on];
 }
 
-function browserEnv(): InputEnv {
+export function browserEnv(): InputEnv {
   const g = globalThis as unknown as { window?: Window; document?: Document; navigator?: Navigator & { keyboard?: { getLayoutMap?(): Promise<ReadonlyMap<string, string>> } } };
   const nav = g.window ? g.navigator : undefined; // Node has a navigator too, but no pads
   let storage: Storage | null = null;
@@ -892,7 +899,7 @@ function browserEnv(): InputEnv {
     getGamepads: () => (nav?.getGamepads ? (nav.getGamepads() as unknown as ArrayLike<PadLike | null>) : []),
     vibrate: (p) => (nav?.userActivation?.hasBeenActive === false ? false : (nav?.vibrate?.(p) ?? false)), // Chrome logs an error before the first tap
     layoutMap: () => nav?.keyboard?.getLayoutMap?.(),
-    coarse: !!g.window?.matchMedia?.('(hover: none) and (pointer: coarse)').matches,
+    coarse: !!g.window?.matchMedia?.('(hover: none) and (pointer: coarse)').matches, within: !!g.window && g.window.parent !== g.window,
   };
 }
 

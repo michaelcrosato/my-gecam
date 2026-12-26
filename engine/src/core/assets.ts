@@ -25,6 +25,8 @@ export interface AssetSource {
   readonly left?: readonly string[];
   /** In a finished game: which one it is, and which build of it. */
   readonly made?: Made;
+  /** The scenes of its title, as the packer has tried them. */
+  readonly scenes?: readonly import('../hub/attract.ts').Take[];
 }
 /** What the packer writes into every file it makes (tools/lib/identity.mjs). `id` is the game's own name for as long as it lives, whatever its title says; `build` is a date, and the engine's commit. */
 export interface Made { readonly id: string; readonly build: string; readonly tool: string }

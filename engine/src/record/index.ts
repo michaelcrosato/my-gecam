@@ -30,13 +30,13 @@ export class ClipSaver {
       const [width, height] = clipSize(shape, small), o = small ? { width, height, fps: 30, bitrate: 5e6 } : { width, height, fps: 60, bitrate: 11e6 * Math.max(1, (width * height) / 691200) };
       if (!(await Recorder.codecs(o).catch(() => null))) return null;
       return Recorder.create({ ...o, device, audio: sound, keep: 60 }).catch(() => null);
-    }, { shape } = s.engine.view, r = await make(shape);
+    }, { shape } = s.engine, r = await make(shape);
     return r && new ClipSaver(r, shape, s.spec.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'clip', make);
   }
   /** Call after every picture. */
   frame(s: Session): void {
-    const { shape, recorder } = s.engine.view, k = shape.aspect / this.aspect; if (this.turning) return;
-    if (k > NEAR || k < 1 / NEAR) void this.turn(shape); else this.r.frame(recorder.picture, undefined, shape.aspect);
+    const { shape } = s.engine, k = shape.aspect / this.aspect; if (this.turning) return;
+    if (k > NEAR || k < 1 / NEAR) void this.turn(shape); else this.r.frame(s.engine.picture(), undefined, shape.aspect);
     if (this.old && this.r.seconds > WORTH) { this.old.close(); this.old = null; }
   }
   /** The window has another shape, and a video cannot change its own: another one begins, and the one of before can be saved until this is long enough. */

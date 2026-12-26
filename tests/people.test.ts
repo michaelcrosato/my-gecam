@@ -177,7 +177,7 @@ describe('squads', () => {
   });
   test('lose nobody: whoever is shut in or left behind is back in the line, unseen', () => {
     const l = field(5), men = l.men(4, (i) => (i === 3 ? [20, 2] : [-2 + i * 1.3, 3])); for (const [x, z, w, d] of [[20, 0, 4, 0.2], [20, 4, 4, 0.2], [18, 2, 0.2, 4], [22, 2, 0.2, 4]]) l.g.world.add(slab(x, 1.5, z, w, 3, d)); l.people.squad(men); l.me.way = [V(0, 0, -34)]; const was = V(0, 0, 0); let seen = false, jumps = 0; was.copy(men[3].position);
-    l.go(36, () => { if (men[3].position.distanceTo(was) > 1) { jumps++; if (l.g.cam.inFrame(V(was.x, 1.4, was.z), { seen: true }) || l.g.cam.inFrame(men[3].position.clone().setY(1.4), { seen: true })) seen = true; } was.copy(men[3].position); }); assert.equal(jumps, 1); assert.equal(seen, false); assert.ok(flat(men[3].position, l.me.position) < 9);
+    l.go(36, () => { if (men[3].position.distanceTo(was) > 1) { jumps++; if (l.g.cam.maySee(V(was.x, 1.4, was.z)) || l.g.cam.maySee(men[3].position.clone().setY(1.4))) seen = true; } was.copy(men[3].position); }); assert.equal(jumps, 1); assert.equal(seen, false); assert.ok(flat(men[3].position, l.me.position) < 9);
   });
   test('two of them fight each other, and the same seed gives the same fight', () => {
     const go = () => { const l = field(9), A = l.men(3), B = [0, 1, 2].map((i) => l.people.add('fighter_afghan', { at: [i * 2 - 2, -26], facing: 180, name: `b${i}` })); l.crates(14); const a = l.people.squad(A, { leader: null }), b = l.people.squad(B, { leader: null }); a.attack(b); b.hold(); l.go(40); return { text: state([...A, ...B]), both: [A, B].every((s) => l.shots.some((x) => s.includes(x.by))) }; }, x = go(); assert.ok(x.both, 'both sides fire'); assert.equal(go().text, x.text);

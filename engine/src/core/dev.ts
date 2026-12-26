@@ -1,6 +1,7 @@
 import type { GameSpec } from '../contract.ts';
 import { fail, nearest } from './errors.ts';
 import type { GameRun } from './game.ts';
+import { playersOf } from './seats.ts';
 import { isFields, type Kept } from './store.ts';
 
 /** A number that decides how a game feels, for whoever tries it out: what it is, the least and the most it may be, what it is called, and the step from one to the next. */
@@ -25,18 +26,18 @@ export function checkTune(tune: unknown): void {
 function stepOf(least: number, most: number): number { const r = (most - least) / 40, p = 10 ** Math.floor(Math.log10(r)); return +(([1, 2, 5, 10].find((k) => k * p >= r * 0.999) ?? 10) * p).toPrecision(3); }
 const neat = (v: number): number => +v.toPrecision(4);
 
-/** What the engine lets be tried out by itself, where the game uses it. `get`: null where it does not. */
+/** What the engine lets be tried out by itself, where the game uses it. `get`: null where it does not. Of several who play all get the same, and the first one says how it is. */
 interface Own { id: string; label: string; min: number; max: number; step: number; unit?: string; get(g: any): number | null; set(g: any, v: number): void }
-const part = (g: any, name: string): any => g.made?.get(name), walks = (g: any): any => { const p = part(g, 'player'); return p?.started ? p : null; };
+const part = (g: any, name: string): any => g.made?.get(name), all = (g: any, what: (p: any) => unknown): any[] => (playersOf(g) as readonly any[]).filter(what), feet = (g: any): any[] => all(g, (p) => p.started), lit = (g: any): any[] => all(g, (p) => p.torch?.drain > 0), driven = (g: any): any[] => all(g, (p) => typeof p.vehicle?.fragile === 'number');
 const OWN: readonly Own[] = [
-  { id: 'pace', label: 'Walking pace', min: 0.5, max: 4, step: 0.05, unit: 'm/s', get: (g) => walks(g)?.o.speed ?? null, set: (g, v) => { walks(g).o.speed = v; } },
-  { id: 'run', label: 'Running pace', min: 1, max: 10, step: 0.1, unit: 'm/s', get: (g) => walks(g)?.o.run ?? null, set: (g, v) => { walks(g).o.run = v; } },
-  { id: 'stamina', label: 'Seconds he can run', min: 2, max: 90, step: 1, unit: 's', get: (g) => walks(g)?.o.stamina ?? null, set: (g, v) => { walks(g).o.stamina = v; } },
-  { id: 'health', label: 'Health', min: 10, max: 500, step: 10, get: (g) => walks(g)?.o.health ?? null, set: (g, v) => { const p = walks(g); p.health = (p.health / p.o.health) * v; p.o.health = v; } },
-  { id: 'harm', label: 'What hits him hurts', min: 0, max: 4, step: 0.1, unit: 'x', get: (g) => walks(g)?.harm ?? null, set: (g, v) => { walks(g).harm = v; } },
-  { id: 'battery', label: 'Lamp battery lasts', min: 0.5, max: 60, step: 0.5, unit: 'min', get: (g) => { const t = part(g, 'player')?.torch; return t?.drain > 0 ? neat(1 / t.drain / 60) : null; }, set: (g, v) => { part(g, 'player').torch.drain = 1 / (v * 60); } },
+  { id: 'pace', label: 'Walking pace', min: 0.5, max: 4, step: 0.05, unit: 'm/s', get: (g) => feet(g)[0]?.o.speed ?? null, set: (g, v) => { for (const p of feet(g)) p.o.speed = v; } },
+  { id: 'run', label: 'Running pace', min: 1, max: 10, step: 0.1, unit: 'm/s', get: (g) => feet(g)[0]?.o.run ?? null, set: (g, v) => { for (const p of feet(g)) p.o.run = v; } },
+  { id: 'stamina', label: 'Seconds he can run', min: 2, max: 90, step: 1, unit: 's', get: (g) => feet(g)[0]?.o.stamina ?? null, set: (g, v) => { for (const p of feet(g)) p.o.stamina = v; } },
+  { id: 'health', label: 'Health', min: 10, max: 500, step: 10, get: (g) => feet(g)[0]?.o.health ?? null, set: (g, v) => { for (const p of feet(g)) { p.health = (p.health / p.o.health) * v; p.o.health = v; } } },
+  { id: 'harm', label: 'What hits him hurts', min: 0, max: 4, step: 0.1, unit: 'x', get: (g) => feet(g)[0]?.harm ?? null, set: (g, v) => { for (const p of feet(g)) p.harm = v; } },
+  { id: 'battery', label: 'Lamp battery lasts', min: 0.5, max: 60, step: 0.5, unit: 'min', get: (g) => { const p = lit(g)[0]; return p ? neat(1 / p.torch.drain / 60) : null; }, set: (g, v) => { for (const p of lit(g)) p.torch.drain = 1 / (v * 60); } },
   { id: 'moonlight', label: 'Moonlight', min: 0, max: 80, step: 1, get: (g) => { const s = part(g, 'sky'); return s?.night ? s.moonlight : null; }, set: (g, v) => { part(g, 'sky').moonlight = v; } },
-  { id: 'car', label: 'His car can take', min: 0.2, max: 10, step: 0.2, unit: 'x', get: (g) => { const v = part(g, 'player')?.vehicle; return typeof v?.fragile === 'number' ? neat(1 / v.fragile) : null; }, set: (g, v) => { part(g, 'player').vehicle.fragile = 1 / v; } },
+  { id: 'car', label: 'His car can take', min: 0.2, max: 10, step: 0.2, unit: 'x', get: (g) => { const p = driven(g)[0]; return p ? neat(1 / p.vehicle.fragile) : null; }, set: (g, v) => { for (const p of driven(g)) p.vehicle.fragile = 1 / v; } },
 ];
 
 /**
@@ -114,14 +115,11 @@ export class Dev {
   private keep(): void { this.kept.write({ values: this.values }); }
 
   set(rule: 'safe' | 'endless', on: boolean): void { this.rules[rule] = on; this.mark(); this.rule(); }
-  /**
-   * Tells the engine. `g.cheat` comes with branch `hub`, which built it for the scenes of the title, as one switch for both; there it is set in seven places. To make two of it, let it be this object there and ask
-   * for `g.cheat.safe` (player.hurt, car.crash, aircraft: cripple and hard landing, stalk) and `g.cheat.endless` (torch, breath, rounds).
-   */
-  private rule(): void { const r = this.run as unknown as { cheat?: boolean; demo: boolean } | null; if (r && !this.off) r.cheat = r.demo || this.rules.safe || this.rules.endless; }
-  get speed(): number { return this.pace; }
+  /** Tells the engine. In the scenes of the title both are on, whatever the tester has chosen; in rounds and challenges his choice counts for nothing. */
+  private rule(): void { const { run: r, rules, off } = this; if (r) r.cheat = { safe: r.demo || (!off && rules.safe), endless: r.demo || (!off && rules.endless) }; }
+  get speed(): number { return this.off ? 1 : this.pace; }
   set speed(v: number) { if (!(v >= 0 && v <= 4)) fail('dev', `the speed is ${v}`, 'give 0 (stands still) to 4.'); this.pace = v; this.mark(); }
-  get autopilot(): boolean { return this.pilot; }
+  get autopilot(): boolean { return this.pilot && !this.off; }
   set autopilot(on: boolean) { this.pilot = on; this.mark(); }
 
   /** Everything that is other than the game has it, in words: 'patience 0.4 (0.7), walking pace 2.1 (1.75)'. */

@@ -19,6 +19,7 @@ export interface Line {
   /** With {actions} in it; the plain words beside the button where the line has one of its own. */ text: string;
   /** The button a prompt is about: of this action, or this control. */ action?: string; button?: Control;
   /** For what has to be held: how much of the time is over, 0..1. */ held?: number | null;
+  /** Whom of several who share this screen it is for: it has his name, in his colour, and names the buttons in his hands. */ who?: { readonly name: string; readonly color: string; readonly input: Input<any> } | null;
 }
 /** Whoever writes the picture: with which pen, in whose letters, how large, and what it is a picture of. */
 export interface Writer {
@@ -33,7 +34,7 @@ const held = (l: Line): boolean => l.held !== null && l.held !== undefined;
 
 // ---- words and buttons --------------------------------------------------------------------------------------------------
 /** A word, or a button. What stands together without a space stays together. */
-type Bit = { word: string } | Control;
+type Bit = { word: string; /** Not the colour of the rest. */ ink?: string } | Control;
 interface Token { bits: Bit[]; /** There is no space before it, but a row may end there: Japanese, and words that are too long for one. */ tight?: boolean }
 const isWord = (b: Bit): b is { word: string } => 'word' in b;
 /** Arabic and Hebrew run from right to left; Latin words and names in between keep their own order. */
@@ -55,7 +56,7 @@ export function tokensOf(input: Input<any>, text: string): Token[] {
 /** The words of a line; before those of a prompt its button. */
 function wordsOf(input: Input<any>, l: Line): Token[] {
   if (!l.action && !l.button) return tokensOf(input, l.text);
-  const keys = l.button ? [l.button] : controlsFor(input, l.action!); return [...(held(l) ? words('Hold') : []), ...(keys.length ? [{ bits: keys }] : []), ...parts(l.text).flatMap(words)];
+  const keys = l.button ? [l.button] : controlsFor(input, l.action!); return [...(l.who ? [{ bits: [{ word: l.who.name, ink: l.who.color }] }] : []), ...(held(l) ? words('Hold') : []), ...(keys.length ? [{ bits: keys }] : []), ...parts(l.text).flatMap(words)];
 }
 
 // ---- the hands ----------------------------------------------------------------------------------------------------------
@@ -70,7 +71,7 @@ interface Hand {
   /** One size only: a character generator has no other. */ fixed?: boolean;
   /** Room round the text for what lies under it: left, top, right, bottom. `slim`: the same for a prompt, where that has nothing under it. */ pad: Pad; slim?: Pad;
   wide(c: Ink, word: string): number;
-  write(c: Ink, word: string, x: number, y: number, o: { kind: Line['kind']; title: boolean; fill: Paint }): void;
+  write(c: Ink, word: string, x: number, y: number, o: { kind: Line['kind']; title: boolean; fill: Paint; ink?: string }): void;
   key(c: Ink, p: Plate, x: number, y: number): void;
   /** Under the text: a rule, a slab, a box. `rows` are where each row begins and how wide it is. */
   ground?(c: Ink, box: Rect, rows: readonly { x: number; y: number; w: number }[], kind: Line['kind']): void;
@@ -96,34 +97,34 @@ const HANDS: Record<'rom' | 'news' | 'race' | 'network' | 'film', Hand> = {
   rom: {
     print: { high: 36, dot: { dx: SMALL.dx, dy: SMALL.dy }, font: 'monospace' }, pitch: 42, tall: 36, gap: CELL, most: 540, foot: false, fixed: true, pad: [0, 0, 0, 0], bar: '#efefef',
     wide: (_, t) => (strange(t) ? dotted(t, SMALL, 36, '').w : [...spell(DISPLAY, t)].length * CELL), key: (c, p, x, y) => paintPlate(c, p, x, y, { edge: 2, dots: true }),
-    write: (c, t, x, y, { title, fill }) => { const ink = title ? AMBER : fill; if (strange(t)) paintPlate(c, dotted(t, SMALL, 36, typeof ink === 'string' ? ink : '#efefef'), x, y, { edge: 2, dots: true }); else romText(c, SMALL, t, x, y, { fill: ink }); },
+    write: (c, t, x, y, { title, fill, ink: own }) => { const ink = own ?? (title ? AMBER : fill); if (strange(t)) paintPlate(c, dotted(t, SMALL, 36, typeof ink === 'string' ? ink : '#efefef'), x, y, { edge: 2, dots: true }); else romText(c, SMALL, t, x, y, { fill: ink }); },
   },
   // The lower third of a local station: white under a yellow heading, everything with a hard shadow, and the station's red rule.
   news: {
     print: { high: 32, font: FACE.broadcast, track: 0.02 }, pitch: 37, tall: 32, gap: 10, most: 500, foot: true, pad: [0, 0, 4, 14], slim: [0, 0, 4, 4], bar: '#ea2a50',
     wide: (c, t) => typed(c, t, 'broadcast', 30, 0.03), key: (c, p, x, y) => paintPlate(c, p, x, y, { shadow: 4 }),
-    write: (c, t, x, y, { title }) => hard(c, t, x, y + 26, 'broadcast', 30, 0.03, title ? '#ecc62c' : '#ededec', 4),
+    write: (c, t, x, y, { title, ink }) => hard(c, t, x, y + 26, 'broadcast', 30, 0.03, ink ?? (title ? '#ecc62c' : '#ededec'), 4),
     ground: (c, b) => { const y = b.y1 - 10, w = b.x1 - b.x0 - 3, g = c.createLinearGradient(0, y, 0, y + 7); g.addColorStop(0, '#ea2a50'); g.addColorStop(1, '#a30f34'); c.fillStyle = BLACK; c.fillRect(b.x0 + 3, y + 3, w, 7); c.fillStyle = g; c.fillRect(b.x0, y, w, 7); },
   },
   // A racing video: each row on a leaning slab of its own.
   race: {
     print: { high: 29, font: FACE.race }, pitch: 40, tall: 36, gap: 10, most: 520, foot: true, pad: [32, 0, 26, 0], bar: '#f2c81e',
     wide: (c, t) => typed(c, t, 'race', 25, 0.02), key: (c, p, x, y) => paintPlate(c, p, x, y),
-    write: (c, t, x, y, { title }) => hard(c, t, x, y + 27, 'race', 25, 0.02, title ? '#f5d633' : '#f2f2ee', 0),
+    write: (c, t, x, y, { title, ink }) => hard(c, t, x, y + 27, 'race', 25, 0.02, ink ?? (title ? '#f5d633' : '#f2f2ee'), 0),
     ground: (c, _, rows, kind) => { for (const [i, r] of rows.entries()) { c.fillStyle = '#0b0b0e'; lean(c, r.x - 25, r.y, r.w + 44, 36); if (i === 0 && !brief(kind)) { c.fillStyle = '#f2c81e'; lean(c, r.x - 25, r.y, 14, 36); } } },
   },
   // A sports network fills a box in its blue. A prompt has only the letters.
   network: {
     print: { high: 32, font: FACE.network, track: 0.02 }, pitch: 36, tall: 32, gap: 9, most: 480, foot: true, pad: [14, 11, 20, 18], slim: [0, 0, 4, 4], bar: '#f6d31f',
     wide: (c, t) => typed(c, t.toUpperCase(), 'network', 32, 0.02), key: (c, p, x, y) => paintPlate(c, p, x, y, { shadow: 3 }),
-    write: (c, t, x, y, { title, kind }) => hard(c, t.toUpperCase(), x, y + 26, 'network', 32, 0.02, title || kind === 'goal' ? '#f6d31f' : '#f1efe6', 3),
+    write: (c, t, x, y, { title, kind, ink }) => hard(c, t.toUpperCase(), x, y + 26, 'network', 32, 0.02, ink ?? (title || kind === 'goal' ? '#f6d31f' : '#f1efe6'), 3),
     ground: (c, b) => paintBox(c, b.x0, b.y0, b.x1 - b.x0 - 6, b.y1 - b.y0 - 7, null),
   },
   // A film has only the letters of its print: small, slightly warm, with a thin dark edge. What nobody in the picture says leans.
   film: {
     print: { high: 28, font: FACE.broadcast, track: 0.014 }, pitch: 32, tall: 28, gap: 8, most: 540, foot: true, centre: true, pad: [4, 0, 6, 2], bar: '#f4ecd8',
     wide: (c, t) => typed(c, t, 'broadcast', 26, 0.014), key: (c, p, x, y) => paintPlate(c, p, x, y, { edge: 1.6 }),
-    write: (c, t, x, y, { kind }) => { c.save(); c.translate(x, y + 22); if (!brief(kind)) c.transform(1, 0, -0.21, 1, 0, 0); set(c, t, 'broadcast', 26, 0.014); c.lineJoin = 'round'; c.strokeStyle = 'rgba(16,11,7,.9)'; c.lineWidth = 3.6; c.strokeText(t, 0, 0); c.fillStyle = '#f4ecd8'; c.fillText(t, 0, 0); c.restore(); },
+    write: (c, t, x, y, { kind, ink }) => { c.save(); c.translate(x, y + 22); if (!brief(kind)) c.transform(1, 0, -0.21, 1, 0, 0); set(c, t, 'broadcast', 26, 0.014); c.lineJoin = 'round'; c.strokeStyle = 'rgba(16,11,7,.9)'; c.lineWidth = 3.6; c.strokeText(t, 0, 0); c.fillStyle = ink ?? '#f4ecd8'; c.fillText(t, 0, 0); c.restore(); },
   },
 };
 /** Which hand writes for which look: a tape and a police recorder write with what is in the machine. */
@@ -200,8 +201,8 @@ export class Told {
   put(w: Writer, on: Space, room: Room, input: Input<any>, lines: readonly Line[], dry = false): number {
     const hand = HANDS[WHOSE[w.style]]; let lost = 0;
     const all = lines.map((l, i) => {
-      const k = hand.fixed ? 1 : (w.large ? LARGE : 1) * (letters(l.text) > MANY ? LONG : 1), key = [w.style, k, Math.round(on.W), l.kind, l.title, l.action, l.button?.control, held(l), l.text].join('|');
-      const name = `${l.kind}${lines.slice(0, i).filter((o) => o.kind === l.kind).length}`, had = this.at.get(name); return { l, k, key, name, shapes: this.shapes(w.c, on, hand, k, input, key, l), had: had?.key === key ? had : null };
+      const k = hand.fixed ? 1 : (w.large ? LARGE : 1) * (letters(l.text) > MANY ? LONG : 1), key = [w.style, k, Math.round(on.W), l.kind, l.who?.name, l.title, l.action, l.button?.control, held(l), l.text].join('|');
+      const name = `${l.kind}${lines.slice(0, i).filter((o) => o.kind === l.kind).length}`, had = this.at.get(name); return { l, k, key, name, shapes: this.shapes(w.c, on, hand, k, l.who?.input ?? input, key, l), had: had?.key === key ? had : null };
     });
     if (!dry) { this.taken.length = 0; this.lacks = false; if (lines.every((l) => brief(l.kind))) this.waited = 0; for (const n of this.at.keys()) if (!all.some((a) => a.name === n)) this.at.delete(n); }
     const box = ({ l, k }: { l: Line; k: number }, laid: Laid, x: number, y: number): Rect => ({ what: brief(l.kind) ? l.kind : 'message', x0: x, y0: y, x1: x + laid.w * k, y1: y + laid.h * k + (held(l) ? BAR : 0) });
@@ -244,7 +245,7 @@ export class Told {
   private paint({ c, fill }: Writer, hand: Hand, laid: Laid, l: Line): void {
     const pad = padOf(hand, l.kind), inner = laid.w - pad[0] - pad[2], from = (w: number): number => pad[0] + (hand.centre || brief(l.kind) ? (inner - w) / 2 : laid.back ? inner - w : 0);
     if (pad !== hand.slim) hand.ground?.(c, { x0: 0, y0: 0, x1: laid.w, y1: laid.h }, laid.rows.map((r) => ({ x: from(r.w), y: r.y, w: r.w })), l.kind);
-    for (const r of laid.rows) for (const { x, bit, plate: p } of r.bits) if (p) hand.key(c, p, from(r.w) + x, r.y + (hand.tall - p.h) / 2); else hand.write(c, (bit as { word: string }).word, from(r.w) + x, r.y, { kind: l.kind, title: r.title, fill });
+    for (const r of laid.rows) for (const { x, bit, plate: p } of r.bits) if (p) hand.key(c, p, from(r.w) + x, r.y + (hand.tall - p.h) / 2); else { const { word, ink } = bit as { word: string; ink?: string }; hand.write(c, word, from(r.w) + x, r.y, { kind: l.kind, title: r.title, fill, ink: ink ?? (r.title ? l.who?.color : undefined) }); }
     if (!held(l)) return;
     const y = laid.h + 3; c.fillStyle = '#050505'; c.fillRect(pad[0] - 2, y - 2, inner + 4, 9); c.fillStyle = '#5b5b58'; c.fillRect(pad[0], y, inner, 5); c.fillStyle = hand.bar; c.fillRect(pad[0], y, inner * Math.min(1, l.held!), 5);
   }

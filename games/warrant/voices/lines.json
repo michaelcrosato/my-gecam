@@ -1,5 +1,5 @@
 {
- "source": "610437834716",
+ "source": "8d54af407c05",
  "lines": [
   {
    "voice": "man_latino",
@@ -538,6 +538,24 @@
    "how": "calm",
    "text": "Copy, fourteen. House clear.",
    "radio": "police"
+  },
+  {
+   "voice": "man_southern",
+   "how": "loud",
+   "text": "Drop it!",
+   "together": true
+  },
+  {
+   "voice": "man_southern",
+   "how": "loud",
+   "text": "Police! Don't move!",
+   "together": true
+  },
+  {
+   "voice": "man_southern",
+   "how": "loud",
+   "text": "Clear!",
+   "together": true
   }
  ],
  "cast": {
@@ -601,6 +619,14 @@
   },
   "all": {
    "voice": "man_gravel",
+   "mood": "angry"
+  },
+  "Hardy": {
+   "voice": "man_gravel",
+   "mood": "angry"
+  },
+  "Keane": {
+   "voice": "man_southern",
    "mood": "angry"
   }
  }

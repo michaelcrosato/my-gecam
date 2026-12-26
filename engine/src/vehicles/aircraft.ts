@@ -5,6 +5,7 @@ import { Assets } from '../core/assets.ts';
 import { Bot } from '../core/autopilot.ts';
 import { choose, fail, options } from '../core/errors.ts';
 import type { Random } from '../core/random.ts';
+import { driverOf, handsOf, lensesOf, looksOf, nearestEye } from '../core/seats.ts';
 import type { Lamp } from '../light/lamps.ts';
 import type { Hittable, World } from '../world/index.ts';
 import { Air } from './flight-air.ts';
@@ -79,7 +80,7 @@ function airOf(g: Game): Air {
     }, ((g as any).spec?.seed ?? 1) * 13 + 5);
     // A place with clouds of its own says how deep one is in them: through g.clouds, or by how white it makes the air round the camera.
     let own = false; const at = new Vector3();
-    air.seen = (x, y, z) => { const c = (g as any).clouds; if (typeof c?.at === 'function') return c.at(at.set(x, y, z)) as number; own ||= g.engine.tick % 30 === 0 && !!g.scene.getObjectByName('clouds'); return own ? (at.set(x, y, z).distanceToSquared(g.engine.eye.position) < 1600 ? clamp((g.engine.air.density - 0.0012) / 0.045, 0, 1) ** 0.67 : 0) : null; };
+    air.seen = (x, y, z) => { const c = (g as any).clouds; if (typeof c?.at === 'function') return c.at(at.set(x, y, z)) as number; own ||= g.engine.tick % 30 === 0 && !!g.scene.getObjectByName('clouds'); return own ? (nearestEye(g, at.set(x, y, z)).far < 40 ? clamp((g.engine.air.density - 0.0012) / 0.045, 0, 1) ** 0.67 : 0) : null; };
     skies.set(g, (s = { air, tick: -1 }));
   }
   if (s.tick !== g.engine.tick) { s.tick = g.engine.tick; s.air.step(1 / 60); }
@@ -375,12 +376,12 @@ export class Aircraft implements Vehicle {
     s.roll = clamp(c.steer || 0, -1, 1); s.pitch = clamp(c.pitch || 0, -1, 1); s.yaw = clamp(c.rudder || 0, -1, 1); s.throttle = clamp(c.throttle || 0, 0, 1); s.brake = clamp(c.brake || 0, 0, 1); s.boost = !!c.boost;
     if (f.onGround && s.throttle < 0.1 && (this.guest || (!this.driving && !this.mine))) s.brake = 1; // nobody flies it, or somebody is on his way to the window: it stands on its brakes
     f.wetness = g.sky.wet; f.step(dt);
-    this.weather(dt); this.engineRoom(dt); this.bump(); for (const k of f.knocks) this.knock(k); this.settle(dt); this.cripple(dt); this.listen(); this.guide?.step(dt); this.pose(); this.host(); this.near = this.g.engine.eye.position.distanceToSquared(this.position) < 900; if (this.near) this.work(dt); this.crew(); this.hum(dt); this.shell.step(dt, this.speed, this.height);
+    this.weather(dt); this.engineRoom(dt); this.bump(); for (const k of f.knocks) this.knock(k); this.settle(dt); this.cripple(dt); this.listen(); this.guide?.step(dt); this.pose(); this.host(); this.near = nearestEye(this.g, this.position).far < 30; if (this.near) this.work(dt); this.crew(); this.hum(dt); this.shell.step(dt, this.speed, this.height);
   }
   /** Broken for good but not in pieces, or on its belly: two seconds after it has come to rest it counts as wrecked, or a run would never end. */
   private cripple(dt: number): void {
     const f = this.flight, n = f.now; if (f.wrecked) return; const lies = Math.abs(n.bank) > 50 || Math.abs(n.pitch) > 50, stuck = f.broken && (f.engines.every((e) => e.health < 0.05) || Math.min(...f.wings) < 0.6), belly = f.spec.folds && !this.rotary && f.surfaces.wheels < 0.4;
-    this.helpless = n.ground < 1.5 && n.height < 6 && (lies || stuck || belly) ? this.helpless + dt : 0; if (this.helpless > 2) { f.wreck(f.broken || (lies ? 'it tipped over' : 'it came down without wheels')); this.log(`wrecked: ${f.ruin}`); }
+    this.helpless = n.ground < 1.5 && n.height < 6 && (lies || stuck || belly) && !(this.mine && this.g.cheat.safe) ? this.helpless + dt : 0; if (this.helpless > 2) { f.wreck(f.broken || (lies ? 'it tipped over' : 'it came down without wheels')); this.log(`wrecked: ${f.ruin}`); }
   }
   private helpless = 0;
   /** What there is to warn of. */
@@ -390,7 +391,8 @@ export class Aircraft implements Vehicle {
     // Just off the ground everything ahead is higher than one is: no alarm as long as it climbs. Nor for banks that 'gentle' itself allows.
     this.alarm = !air ? null : this.stalling && n.height > 3 ? 'stall' : (eased ? f.easy.danger > 0.5 && (f.aloft > 8 || n.sink > 1) : n.sink > 4 && this.height / n.sink < 3.5 && n.cas > f.spec.speeds.approach * 1.35) ? 'ground' : n.cas > f.spec.never * 0.94 ? 'fast' : Math.abs(n.bank) > (jet ? 85 : this.rotary ? 49 : 60) ? 'steep' : null;
   }
-  private get mine(): boolean { return (this.g as any).made?.get?.('player')?.vehicle === this; }
+  /** One of those who play flies it himself. */
+  private get mine(): boolean { return !!driverOf(this.g, this); }
   /** Puts the visible aircraft where the flying one is. */
   private pose(): void { const f = this.flight; this.object.position.copy(f.position); this.object.quaternion.copy(f.quaternion); }
 
@@ -425,10 +427,10 @@ export class Aircraft implements Vehicle {
       const f = this.flight; if (!this.down) { this.down = { verticalSpeed: k.speed, centre: 0, distance: 0, onStrip: false, speed: f.now.ground, roll: 0 }; this.rolled.copy(at); let least = Infinity;
         for (const r of this.fields) { const p = stripOf(r), a = (at.x - p.ax) * p.dx + (at.z - p.az) * p.dz, b = -(at.x - p.ax) * p.dz + (at.z - p.az) * p.dx, far = Math.hypot(b, Math.max(0, -a, a - p.length)); if (!(far < least)) continue; least = far; const same = Math.cos((f.now.heading - p.heading / RAD) * RAD) > 0; this.down.centre = same ? b : -b; this.down.distance = same ? a : p.length - a; this.down.onStrip = Math.abs(b) < 25 && a > -5 && a < p.length + 5; }
         this.lastLanding = this.down; } else this.down.verticalSpeed = Math.max(this.down.verticalSpeed, k.speed);
-      if (k.speed > FIRM) f.damage = Math.min(1, f.damage + (Math.min(k.speed, TOUGH) - FIRM) * 0.04 + Math.max(0, k.speed - TOUGH) * 0.14); if (k.speed > TOUGH) { if (k.speed > TOUGH * 1.9) f.wreck(`it came down too hard, ${k.speed.toFixed(0)} m/s`); this.log(`hard landing, ${k.speed.toFixed(1)} m/s`); }
-      any.sound?.contact?.('hit', k.surface, at, 0.25 + s * 0.75); if (this.mine) g.input.rumble({ strong: 0.25 + s * 0.75, weak: 0.4, seconds: 0.12 + s * 0.2 });
+      const safe = this.mine && g.cheat.safe; if (k.speed > FIRM && !safe) f.damage = Math.min(1, f.damage + (Math.min(k.speed, TOUGH) - FIRM) * 0.04 + Math.max(0, k.speed - TOUGH) * 0.14); if (k.speed > TOUGH && !safe) { if (k.speed > TOUGH * 1.9) f.wreck(`it came down too hard, ${k.speed.toFixed(0)} m/s`); this.log(`hard landing, ${k.speed.toFixed(1)} m/s`); }
+      any.sound?.contact?.('hit', k.surface, at, 0.25 + s * 0.75); if (this.mine) handsOf(g, driverOf(g, this)).rumble({ strong: 0.25 + s * 0.75, weak: 0.4, seconds: 0.12 + s * 0.2 });
       if (DUSTY.has(k.surface)) any.fx?.burst?.('dust', at, { size: 0.8 + s * 2, surface: k.surface });
-    } else { any.sound?.contact?.(k.speed > 3 ? 'hit' : 'scrape', k.surface, at, Math.min(1, 0.3 + s)); any.fx?.burst?.(k.speed > 5 ? 'dust' : 'sparks', at, { size: 1 + s * 3, surface: k.surface }); if (this.mine) g.input.rumble({ strong: 1, weak: 1, seconds: 0.3 }); if (this.flight.wrecked && !this.crashed) { this.crashed = true; this.log(`wrecked, ${k.part.replace(/_/g, ' ')} first`); any.fx?.burst?.('smoke', at, { size: 4 }); } }
+    } else { any.sound?.contact?.(k.speed > 3 ? 'hit' : 'scrape', k.surface, at, Math.min(1, 0.3 + s)); any.fx?.burst?.(k.speed > 5 ? 'dust' : 'sparks', at, { size: 1 + s * 3, surface: k.surface }); if (this.mine) handsOf(g, driverOf(g, this)).rumble({ strong: 1, weak: 1, seconds: 0.3 }); if (this.flight.wrecked && !this.crashed) { this.crashed = true; this.log(`wrecked, ${k.part.replace(/_/g, ' ')} first`); any.fx?.burst?.('smoke', at, { size: 4 }); } }
     this.onKnock?.(k);
   }
   private crashed = false;
@@ -436,7 +438,7 @@ export class Aircraft implements Vehicle {
   private hum(dt: number): void {
     const f = this.flight, any = this.g as any; if (this.running && !this.voice) this.voice = any.sound?.engine?.(VOICE[this.id] ?? 'propeller', this) ?? null;
     if (this.voice) { this.voice.rpm = this.rotary ? (f as any).rotor * (f.spec as any).rotor.rpm : this.rpm; this.voice.load = this.rotary ? (f as any).power : clamp(f.sticks.throttle + f.engines[0].lit, 0, 2); }
-    if (this.mine) { const shake = f.now.buffet * 0.5 + (f.onGround ? Math.min(0.4, f.now.ground * 0.012) : clamp((f.now.cas / f.spec.never - 0.88) * 5, 0, 0.6) + (this.alarm === 'steep' ? 0.12 : this.alarm === 'ground' ? 0.25 : 0)); this.g.input.hum('aircraft', shake, Math.min(0.5, 0.05 + this.running_ * 0.08 + f.now.buffet * 0.4)); if (this.stalling !== this.blown) { this.blown = this.stalling; if (this.blown) this.warn = any.assets?.has?.('stall_horn') && any.sound?.play?.('stall_horn', { at: this, loop: true, gain: 0.6 }) || null; else { this.warn?.stop?.(0.05); this.warn = null; } } }
+    if (this.mine) { const shake = f.now.buffet * 0.5 + (f.onGround ? Math.min(0.4, f.now.ground * 0.012) : clamp((f.now.cas / f.spec.never - 0.88) * 5, 0, 0.6) + (this.alarm === 'steep' ? 0.12 : this.alarm === 'ground' ? 0.25 : 0)); handsOf(this.g, driverOf(this.g, this)).hum('aircraft', shake, Math.min(0.5, 0.05 + this.running_ * 0.08 + f.now.buffet * 0.4)); if (this.stalling !== this.blown) { this.blown = this.stalling; if (this.blown) this.warn = any.assets?.has?.('stall_horn') && any.sound?.play?.('stall_horn', { at: this, loop: true, gain: 0.6 }) || null; else { this.warn?.stop?.(0.05); this.warn = null; } } }
     void dt;
   }
   private get running_(): number { return this.flight.engines[0].rpm / this.flight.engines[0].spec.rpm; }
@@ -447,7 +449,7 @@ export class Aircraft implements Vehicle {
     if (this.gone) return; const f = this.flight, c = this.craft, s = f.surfaces, n = f.now, th = f.spec.throws, g = this.g, near = this.near;
     if (c.rotor) { const h = f as unknown as HeliFlight, R = h.spec.rotor.rpm * h.rotor, sh = g.engine.view.model.sensor.shutter; c.rotor.update(R, dt, sh); c.rotor.object.parent!.rotation.set(-Math.PI / 2 + h.surfaces.elevator * 0.12 - 0.05, 0, 0); c.rotor.object.rotation.y = -h.surfaces.aileron * 0.12; c.tailRotor?.update(R * 5.1, dt, sh); }
     // Under a low canopy there is no room beside the helmet: a lens that close is where his head would be.
-    if (c.low && this.pilot) { const on = (g.cam as any).holder?.on as Object3D | undefined; this.pilot.object.visible = !(on?.parent === this.object && on.position.distanceToSquared(spot.set(c.eye![0], c.eye![1], c.eye![2] + 0.05)) < 0.07); }
+    if (c.low && this.pilot) this.pilot.object.visible = !lensesOf(g).some((l: any) => { const on = l?.holder?.on as Object3D | undefined; return on?.parent === this.object && on.position.distanceToSquared(spot.set(c.eye![0], c.eye![1], c.eye![2] + 0.05)) < 0.07; });
     if (c.gear) for (const o of c.gear) o.visible = s.wheels > 0.4; if (c.lids) c.lids.visible = s.wheels <= 0.4; if (c.flames) c.flames.forEach((o, i) => { const l = f.engines[i].lit; o.visible = l > 0.03; (o.material as any).emissiveIntensity = 70000 * l * (0.8 + 0.3 * Math.sin(this.clock * 90 + i)); o.scale.z = 0.5 + l * (0.6 + 0.12 * Math.sin(this.clock * 61 + i * 2)); });
     const [ar, al] = c.parts.ailerons; if (ar) ar.rotation.x = -s.aileron * th.aileron * RAD * (s.aileron > 0 ? -1 : -0.8) * -1; if (al) al.rotation.x = s.aileron * th.aileron * RAD * (s.aileron > 0 ? 0.8 : 1);
     for (const o of c.parts.flaps) { o.rotation.x = s.flaps * 38 * RAD; } for (const o of c.parts.elevators) o.rotation.x = -(s.elevator > 0 ? th.up : th.down) * s.elevator * RAD; for (const o of c.parts.rudders) o.rotation.y = s.rudder * th.rudder * RAD;
@@ -496,13 +498,15 @@ export class Aircraft implements Vehicle {
     return { landing, nav, panel, windows };
   }
   private shine(): void {
-    const l = this.lights_, k = this.lights, near = this.g.engine.eye.position.distanceToSquared(this.position), dark = clamp(1 - this.g.engine.sky.keyLux[1] / 1500, 0, 1) * (this.g.sky.night || this.g.engine.sky.keyDir.y < 0.12 ? 1 : 0);
+    const l = this.lights_, k = this.lights, near = nearestEye(this.g, this.position).far ** 2, dark = clamp(1 - this.g.engine.sky.keyLux[1] / 1500, 0, 1) * (this.g.sky.night || this.g.engine.sky.keyDir.y < 0.12 ? 1 : 0);
     for (const x of l.landing) x.on = k === 'high'; for (const x of l.nav) x.on = k !== 'off' && near < 90000; this.glowing = k !== 'off' ? dark : 0; if (l.panel) { l.panel.on = this.glowing > 0.05 && near < 400; l.panel.level = this.glowing; } for (const w of l.windows) w.on = near < 100;
     const m = this.craft.mats as any; for (const [n, e] of [['navLeft', 2600], ['navRight', 2600], ['navTail', 2200]] as const) if (m[n]) m[n].emissiveIntensity = k !== 'off' ? e : 0;
   }
   /** On film nobody measures for you: the crew sets the iris for the view outside and lets the brightest of it burn. Video cameras decide themselves. Whoever films, a lamp under the roof and the paint of the dials follow the iris, so that pilot and dials keep their place in the picture from morning to night. */
   private iris(dt: number): void {
-    const v = this.g.engine.view as any, e = v.electronics, h = (this.g.cam as any).holder, inside = h?.on && INSIDE.has(h.on.name) && h.on.parent === this.object, film = !!v.model.film;
+    // Of several pictures the one that is taken in here: each player flies his own.
+    const all = looksOf(this.g), within = (l: (typeof all)[number]): boolean => { const on = (l.cam as any)?.holder?.on; return !!on && INSIDE.has(on.name) && on.parent === this.object; }, look = all.find(within) ?? all[0]; if (!look) return;
+    const v = look.view as any, e = v.electronics, h = (look.cam as any).holder, inside = within(look), film = !!v.model.film;
     if (this.metering && !(inside && film)) { this.metering = false; e.manual.exposure = undefined; }
     if (!inside) { this.lift = this.white = 0; if (this.crewLamp) this.crewLamp.on = false; return; }
     const m = v.recorder.meter as Float32Array | undefined, x = v.recorder.meterExposure as number; if (!m || !(x > 0)) return; let seen = x;
@@ -528,7 +532,7 @@ export class Aircraft implements Vehicle {
 /** Rain and ice on the panes. */
   private freeze(dt: number): void {
     const f = this.flight, sky = this.g.sky, a = f.sample, rain = (sky as any).snowing ? 0 : Math.max(sky.falling, a.celsius > 1 ? a.cloud * 0.45 : 0); this.drops += ((a.cloud > 0.02 || sky.falling > 0 ? rain : 0) - this.drops) * Math.min(1, dt * 0.8);
-    for (const p of this.craft.panes) p.update(this.glassIce, this.drops, f.now.tas, dt, this.g.engine.sky.keyDir); fitPass(this.g.engine.view); for (const x of this.g.engine.extra) fitPass(x.view);
+    for (const p of this.craft.panes) p.update(this.glassIce, this.drops, f.now.tas, dt, this.g.engine.sky.keyDir); fitPass(this.g.engine.view); for (const x of [...this.g.engine.panes ?? [], ...this.g.engine.extra]) fitPass(x.view);
   }
   /** Without clouds one can see, the air itself has to turn white inside them. */
   private fog(): void { const g = this.g, e = g.engine; if ((g as any).clouds || !this.near || g.scene.getObjectByName('clouds')) return; const k = this.flight.sample.cloud; if (k > 0.02) e.air.density = Math.max(e.air.density, 0.045 * k ** 1.5); }

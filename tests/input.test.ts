@@ -43,6 +43,19 @@ test('fixed-step code: consume gives each press once and can accept an early one
   keys.tap('Space'); frame(12); assert.equal(input.consume('jump', 0.1), false, 'too long ago');
 });
 
+test("Create with Options, and PS, are 52in1's: together they mean nothing, alone they mean what they always do", () => {
+  const actions = { pause: B('options', 'Esc'), map: B('create', 'M'), any: B(['ps', 'R3'], 'P') } as any, inside = rig({ actions, env: { within: true } }), outside = rig({ actions });
+  const hits = (r: typeof inside, n: number) => { const seen: string[] = []; for (let i = 0; i < n; i++) { r.frame(); for (const a of ['pause', 'map', 'any'] as const) if ((r.input as any).pressed(a)) seen.push(a); } return seen; };
+  for (const [first, second] of [['create', 'options'], ['options', 'create']] as const) {
+    inside.pad.press(first); assert.deepEqual(hits(inside, 4), []); inside.pad.press(second); assert.deepEqual(hits(inside, 70), [], 'held for a second that is the bar of the site');
+    inside.pad.release(first); assert.deepEqual(hits(inside, 20), [], 'and the one that is let go of last is no press either'); inside.pad.release(second); assert.deepEqual(hits(inside, 20), []);
+  }
+  inside.pad.press('create'); assert.deepEqual(hits(inside, 3), []); inside.pad.release('create'); assert.deepEqual(hits(inside, 3), ['map'], 'a short press counts when it ends');
+  inside.pad.press('options'); assert.deepEqual(hits(inside, 12), ['pause'], 'a longer one after a tenth of a second'); assert.equal((inside.input as any).held('pause'), true); inside.pad.release('options'); assert.deepEqual(hits(inside, 5), []); assert.equal((inside.input as any).held('pause'), false);
+  inside.pad.press('ps'); assert.deepEqual(hits(inside, 90), []); inside.pad.release('ps');
+  outside.pad.press('create'); assert.deepEqual(hits(outside, 1), ['map'], 'on a page of its own a game has all buttons at once'); outside.pad.release('create'); outside.frame();
+});
+
 test('trigger travel: value, press point with hysteresis', () => {
   const { input, pad, frame } = rig({ actions: { fire: B('R2', 'MouseLeft', { pressPoint: 0.5 }) } });
   pad.set('R2', 0.45); frame(); assert.equal(input.held('fire'), false); near(input.value('fire'), (0.45 - 0.04) / 0.92, 1e-9);

@@ -2,7 +2,7 @@ export { InputError } from './errors.ts';
 export { createInput, Input, VirtualSource, phonePattern } from './input.ts';
 export type { InputOptions, InputEnv, Settings, Events, PadLike } from './input.ts';
 export type { ActionDef, ActionDefs, ButtonDef, AxisDef, VectorDef, LookDef } from './actions.ts';
-export { PAD_BUTTONS, PAD_EXTRA_BUTTONS } from './controls.ts';
+export { PAD_BUTTONS, PAD_EXTRA_BUTTONS, PS } from './controls.ts';
 export { presets } from './presets.ts';
 export { actionsFor, actionsIn, CALLED, fittings, MODE, setIn, setsOf } from './sets.ts';
 export type { Mode } from './sets.ts';

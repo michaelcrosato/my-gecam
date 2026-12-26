@@ -1,10 +1,11 @@
 import { Vector3 } from 'three/webgpu';
 import type { Game, Playing, Stalk, Target } from '../contract.ts';
 import { choose, fail, options } from '../core/errors.ts';
+import { inNameOf } from '../core/seats.ts';
 import type { People } from './index.ts';
-import { chestOf, headOf } from './mind.ts';
+import { chestOf, headOf, standing } from './mind.ts';
 import type { Person } from './person.ts';
-import { flat, type Hide, Lurker, RAD, toward, wrap } from './lurk.ts';
+import { flat, type Hide, type Looker, Lurker, RAD, toward, wrap } from './lurk.ts';
 import { hangsTogether, houseOf, type Post, postsOf } from './prowl.ts';
 
 export interface StalkOptions {
@@ -54,11 +55,14 @@ export class Stalker extends Lurker implements Stalk {
   /** An approach has begun, and nobody has been told yet. Draws back from a long look. Sees his light. */
   private arrived = false; private slips = false; private glare = false;
   private den: Den | null = null; private barIn = 0; private room = -1; private outdoors = 0;
-  private readonly passes: Vector3[] = []; private breath: Playing | null = null; private readonly calls: [Event, () => void][] = [];
+  private readonly passes: Vector3[] = []; private breath: Playing | null = null; private readonly calls: [Event, (who: any) => void][] = [];
+  /** Everybody it is after, and when it thinks again about whom of them it wants. */
+  private readonly prey: readonly Target[]; private choose = 0;
 
-  constructor(p: Person, g: Game, people: People, who: Target, o: StalkOptions) {
-    super(p, g, people, who); const v = options('person.stalk', o as any, { patience: ['number', 0.5], nerve: ['freezes|flees|charges', 'freezes'], light: ['number', 2], enters: ['boolean', true], near: ['positive', 7], rest: ['number', 25], catches: ['positive', 1.2], speed: ['positive', 4.8] }), t = who as any;
-    if (!t || !(t.isObject3D || t.position)) fail('person.stalk', 'there is nobody to hunt', 'creature.stalk(g.player), or a person made before this call.'); if (t === p) fail('person.stalk', `${p.name} cannot hunt himself`, 'creature.stalk(g.player).');
+  constructor(p: Person, g: Game, people: People, whom: Target | readonly Target[], o: StalkOptions) {
+    const all = (Array.isArray(whom) ? whom : [whom]) as Target[], who = all[0]!; for (const t of all as any[]) if (!t || !(t.isObject3D || t.position)) fail('person.stalk', 'there is nobody to hunt', 'creature.stalk(g.player), creature.stalk(g.players), or a person made before this call.');
+    super(p, g, people, who); this.prey = all; const v = options('person.stalk', o as any, { patience: ['number', 0.5], nerve: ['freezes|flees|charges', 'freezes'], light: ['number', 2], enters: ['boolean', true], near: ['positive', 7], rest: ['number', 25], catches: ['positive', 1.2], speed: ['positive', 4.8] }), t = who as any;
+    if (t === p) fail('person.stalk', `${p.name} cannot hunt himself`, 'creature.stalk(g.player).');
     if (v.catches >= v.near) fail('person.stalk', `it charges from ${v.near} m but catches at ${v.catches} m`, 'leave room between them: near: 7, catches: 1.2.');
     this.o = { ...v, patience: Math.min(1, Math.max(0, v.patience)), light: Math.max(1, v.light), rest: Math.max(0, v.rest) }; this.senseIn = p.rng.range(0, 0.1);
     const A = (g as any).assets; for (const id of SOUNDS) if (A?.source.items[id] && (p.voice === 'none' || !/^creature/.test(id))) { A.used.add(id); if (!A.has(id)) void A.load(id).catch(() => undefined); }
@@ -68,7 +72,7 @@ export class Stalker extends Lurker implements Stalk {
 
   // ---------------------------------------------------------------------------------------------- for the game
   get distance(): number { return this.hidden ? Infinity : this.far; }
-  on(event: Event, fn: () => void): void { choose('stalk.on', 'event', event, { comes: 1, seen: 1, near: 1, hunt: 1, lost: 1, caught: 1 }); if (typeof fn !== 'function') fail('stalk.on', 'there is nothing to call', "hunt.on('caught', () => g.end({ won: false }))."); this.calls.push([event, fn]); }
+  on(event: Event, fn: (who: any) => void): void { choose('stalk.on', 'event', event, { comes: 1, seen: 1, near: 1, hunt: 1, lost: 1, caught: 1 }); if (typeof fn !== 'function') fail('stalk.on', 'there is nothing to call', "hunt.on('caught', () => g.end({ won: false }))."); this.calls.push([event, fn]); }
   charge(): void { this.still('charge'); this.done = false; if (this.hidden) { this.eager = true; this.left = 0; } else if (this.state !== 'hunts') this.attack(false); }
   leave(seconds?: number): void {
     this.still('leave'); if (seconds !== undefined && !(seconds >= 0)) fail('stalk.leave', `the time is ${seconds}`, 'give the seconds it stays away, or nothing for the usual ones.');
@@ -77,7 +81,7 @@ export class Stalker extends Lurker implements Stalk {
   /** It must still be about it. */
   private still(what: string): void { if (this.p.mind !== this) fail(`stalk.${what}`, `${this.p.name} is no longer hunting: something else was asked of it since, or it is dead`, 'creature.stalk(g.player) begins a new hunt.'); }
   /** Whether the hunt goes on as before: a game may send it off from within. */
-  private tell(event: Event): boolean { const was = this.state; for (const [e, fn] of [...this.calls]) if (e === event) fn(); return !this.done && this.state === was && this.p.mind === this; }
+  private tell(event: Event): boolean { const was = this.state, pl = this.player, who = pl ?? this.who; for (const [e, fn] of [...this.calls]) if (e === event) { if (pl) inNameOf(this.g, pl, () => fn(who)); else fn(who); } return !this.done && this.state === was && this.p.mind === this; }
 
   // ---------------------------------------------------------------------------------------------- as a mind
   end(): void { this.hidden = false; this.p.object.visible = true; this.state = 'away'; this.done = true; this.seen = false; this.den = null; this.breath?.stop(0.6); this.breath = null; }
@@ -89,8 +93,8 @@ export class Stalker extends Lurker implements Stalk {
   hurt(from: Vector3 | undefined): void { if (this.done || !this.p.alive) return; if (from) this.known.copy(from); if (this.o.nerve === 'flees' || this.p.health < 45) this.leave(this.o.rest * 1.6); else if (this.state !== 'hunts') this.attack(false); }
 
   step(dt: number): void {
-    this.clock += dt; const p = this.p; if (this.done || p.helpless || p.riding) return;
-    if ((this.who as any).alive === false) { if (this.state !== 'away') this.leave(0); this.left = 1; }
+    this.clock += dt; const p = this.p; if (this.done || p.helpless || p.riding) return; if (this.prey.length > 1) this.whom(dt);
+    if (this.prey.length > 1 ? !standing(this.who) : (this.who as any).alive === false) { if (this.state !== 'away') this.leave(0); this.left = 1; }
     this.sense(dt); this.looks(dt); if (this.done) return; if (!this.hidden) this.breathes(); this.searchOn();
     if (this.arrived) { this.arrived = false; if (!this.tell('comes')) return; }
     if (this.state === 'away') return this.away(dt); if (this.barred(dt)) return this.prowls(dt); if (this.state === 'hunts') return this.hunts(dt);
@@ -103,6 +107,16 @@ export class Stalker extends Lurker implements Stalk {
     // At first it keeps its distance, and stands beside a tree ahead of somebody who walks with a light: where that does not reach yet.
     if ((this.glimpse -= dt) < 0 && !this.job && this.early) { this.glimpse = p.rng.range(8, 16); if (this.unseen > 6 && this.dark < 1 && this.hush < 1) this.look(p.rng.range(25, 30), true, true, (h) => { if (!h || this.seen || !this.covered(h.at) || !this.covered(p.position)) return; this.appear(h); if (h.out) p.position.copy(h.out); this.left = p.rng.range(12, 18); }); }
     if (this.state === 'nears') this.nears(dt, d); else this.watches(dt, d);
+  }
+
+  /**
+   * Of several it wants the one who is nearest, and while it is away the one who has strayed furthest from the others or carries a light. It changes its mind only while nobody sees it
+   * and it is not at somebody's heels, unless he is out of the game.
+   */
+  private whom(dt: number): void {
+    const now = this.who, free = this.prey.filter(standing), gone = !free.includes(now); if (!free.length || (!gone && ((this.choose -= dt) > 0 || this.seen || (this.unseen < 1.5 && !this.hidden) || this.state === 'hunts'))) return; this.choose = 3;
+    const at = (t: any): Vector3 => t.position, worth = (t: any): number => (this.hidden ? Math.min(20, ...free.filter((q) => q !== t).map((q) => flat(at(q), at(t)))) + (t.torch?.on ? 5 : 0) : -flat(at(t), this.p.position)) + (t === now ? 3 : 0);
+    const to = free.reduce((x, y) => (worth(y) > worth(x) ? y : x)); if (to === now) return; this.who = to; this.trace = 0; this.at(this.known); this.dark = this.hush = 0; if (gone && this.state === 'hunts') this.search();
   }
 
   // ---------------------------------------------------------------------------------------------- senses
@@ -126,7 +140,7 @@ export class Stalker extends Lurker implements Stalk {
     for (const k of [0.9, -0.9]) if (W.sees(dir.set(b.x - ((x.z - b.z) / d) * k, b.y, b.z + ((x.x - b.x) / d) * k), x)) return true; return false;
   }
   /** While he is in a house one looks through its windows. */
-  protected override framed(q: Vector3, e: Vector3): boolean { const cam = this.g.cam as any; return this.room >= 0 && this.byPlayer && typeof cam?.inFrame === 'function' ? !!cam.inFrame(q, { seen: false }) && this.through(e, q) && !this.den?.posts.some((x) => x.kind === 'corner' && x.room >= 0 && flat(x.at, q) < 1.1) : super.framed(q, e); } // a window with drawn curtains is a post to pass by
+  protected override framed(q: Vector3, l: Looker, any = false): boolean { const cam = l.cam as any, ask = any ? 'maySee' : 'inFrame'; return this.room >= 0 && typeof cam?.[ask] === 'function' ? !!cam[ask](q, { seen: false }) && this.through(l.eye, q) && !this.den?.posts.some((x) => x.kind === 'corner' && x.room >= 0 && flat(x.at, q) < 1.1) : super.framed(q, l, any); } // a window with drawn curtains is a post to pass by
 
   // ---------------------------------------------------------------------------------------------- he is in a house
   /** Is he in a house, and no way leads to him? Asked once a second. */
@@ -193,12 +207,12 @@ export class Stalker extends Lurker implements Stalk {
   private appear(h: Hide): void { this.stand(h.at); this.place = h; this.show = Infinity; this.state = 'watches'; }
   /** From where it stands. */
   private begin(): void {
-    this.state = this.place ? 'watches' : 'nears'; this.left = this.place ? this.p.rng.range(2, 5) : 0; this.will = 20 + 80 * this.o.patience; this.closed = false; this.startled = false; this.gaze = 0; this.unseen = 9; this.trace = 0; this.at(this.known); this.angry = false; this.arrived = true; this.slips = false;
+    this.state = this.place ? 'watches' : 'nears'; this.left = this.place ? this.p.rng.range(2, 5) : 0; this.will = 20 + 80 * this.o.patience; this.closed = false; this.startled = false; this.gaze = 0; this.unseen = this.alone = 9; this.trace = 0; this.at(this.known); this.angry = false; this.arrived = true; this.slips = false;
     if (this.dark > 3 && this.hush > 3) { const r = this.p.rng, h = r.range(0, 6.28), d = r.range(2, 9) * Math.max(0.3, 1 - this.dark / 90); this.known.x += Math.sin(h) * d; this.known.z += Math.cos(h) * d; } // about there, somewhere in the dark
   }
   private away(dt: number): void {
     const p = this.p; if (!this.hidden) { // on its way out, and gone as soon as nobody sees it
-      const d = this.far; if (this.unseen > 0.4 && (d > 32 || (d > 9 && this.covered(p.position)))) this.vanish(); else if (!this.trip || this.trip.done) { this.trip = p.flee({ position: this.at(new Vector3()) }, { until: 55 }); p.mood = 'calm'; } return;
+      const d = this.far; if (this.alone > 0.4 && d > 9 && this.covered(p.position)) this.vanish(); else if (!this.trip || this.trip.done) { this.trip = p.flee({ position: this.at(new Vector3()) }, { until: 55 }); p.mood = 'calm'; } return;
     }
     if ((this.left -= dt * (this.dark > 10 || this.runs ? 2 : this.light() ? (1 + this.o.light) / 2 : 1)) > 0 || this.job) return;
     // He is in a house: it comes from outside, to a place round it that he does not see, and then in, if it can.
@@ -215,7 +229,7 @@ export class Stalker extends Lurker implements Stalk {
     this.state = 'nears'; this.place = null; this.trip = null; this.left = 2.5; this.pace = r.range(1.5, 2.5); this.show = Infinity; this.out = false; this.look(ring, false, bold, (h) => { this.place = (!h || h.far > ring + 5 ? this.open(ring) : null) ?? h; });
   }
   private nears(dt: number, d: number): void {
-    const p = this.p, v = (this.who as any).speed ?? 0, h = this.place; if (d > 45 && this.unseen > 1) { this.state = 'away'; this.left = 3; this.vanish(); return; } // left behind: comes from somewhere else
+    const p = this.p, v = (this.who as any).speed ?? 0, h = this.place; if (d > 45 && this.alone > 1 && this.covered(p.position)) { this.state = 'away'; this.left = 3; this.vanish(); return; } // left behind: comes from somewhere else
     if (!h) { this.turn(dt); if (!this.job && (this.left -= dt) <= 0) this.next(); return; }
     // Walks when he walks, and stops a little after him: one step too many. In the dark, or when that takes too long, it comes all the same.
     if (this.hush > 0.6 && this.hush < 5 + 4 * this.o.patience && this.dark < 6 && this.will > 0) { if (this.trip) { p.stop(); this.trip = null; } this.turn(dt); return; }
@@ -228,13 +242,15 @@ export class Stalker extends Lurker implements Stalk {
     if (h.out && this.show <= 0 && !this.out) { this.out = true; this.trip = p.goTo(h.out, { speed: 1.2, near: 0.1 }); } else if (this.out && this.show < -1.8) { this.out = false; this.show = p.rng.range(6, 14); this.trip = p.goTo(h.at, { speed: 1.6, near: 0.12 }); }
     if (!this.trip || this.trip.done) this.turn(dt);
   }
-  /** Looked at: it does not stir. Once he looks away it is no longer there. */
+  /** Looked at: it does not stir. Once he looks away, so far that nobody can see it, it is no longer there. */
   private stared(): void {
     const p = this.p, n = this.o.nerve; if (this.seen) {
       if (!this.startled) { this.startled = true; p.stop(); this.trip = null; p.lookAt(this.who); }
       if (n === 'flees') { if (this.gaze > 0.35) { this.sound('crawl_brush', 0.9)?.stop(2.5); this.leave(this.o.rest * 0.7); } } else if (this.gaze > (n === 'charges' ? 0.5 : (1.2 + 2.8 * this.o.patience) * (1 + Math.max(0, this.will) / (20 + 80 * this.o.patience)))) { if (n === 'charges' || this.will <= 0 || this.far < this.o.near) this.attack(true); else this.drawBack(); } return;
     }
-    if (this.unseen < 0.35 || this.job) return; this.slips = false; if (this.state === 'searches') { this.startled = false; return; }
+    if (this.unseen < 0.35 || this.job) return; if (this.state === 'searches') { this.slips = this.startled = false; return; }
+    // He looks past it, but a wide window still shows it: there it cannot be gone from one moment to the next, so it goes on foot.
+    if (this.alone < 0.35) { if (this.unseen > 2) { this.slips = true; this.drawBack(); } return; } this.slips = false;
     this.look(Math.max(this.o.near, this.far * p.rng.range(0.95, 1.3)), true, false, (h) => {
       if (this.seen) return; this.startled = false; const was = p.position.clone(); if (!h || !this.covered(h.at) || !this.covered(was)) return this.next();
       this.appear(h); this.left = p.rng.range(4, 9); if (p.rng.chance(0.6)) this.sound('crawl_brush', 0.7, was)?.stop(1.6);
@@ -261,7 +277,7 @@ export class Stalker extends Lurker implements Stalk {
     // He has put the light out and keeps still: it runs past where he was, a little to one side.
     const to = this.aim.position; if (this.trace < 0.4) { to.copy(k); this.miss = 0; } else if (!this.miss) { const d = flat(k, p.position) || 1, x = (k.x - p.position.x) / d, z = (k.z - p.position.z) / d; this.miss = this.past(x, z) * Math.min(3.4, 1.4 + d * 0.3); to.set(k.x + x * 3.5 - z * this.miss, k.y, k.z + z * 3.5 + x * this.miss); this.trip = null; }
     if (!this.trip || this.trip.done) this.trip = p.goTo(this.aim as unknown as Target, { speed: this.o.speed, near: 0.4 }); const me = this.at(b);
-    if (flat(me, p.position) < this.o.catches && Math.abs(me.y - p.position.y) < 1.6 && this.clock - this.warned >= 2 && this.trace < 0.6 && !(this.who as any).vehicle && W.sees(a.set(me.x, me.y + 1, me.z), c.set(p.position.x, p.position.y + 1, p.position.z))) { this.done = true; p.stop(); this.trip = null; this.breath?.stop(0.5); this.breath = null; this.tell('caught'); }
+    if (!this.g.cheat.safe && flat(me, p.position) < this.o.catches && Math.abs(me.y - p.position.y) < 1.6 && this.clock - this.warned >= 2 && this.trace < 0.6 && !(this.who as any).vehicle && W.sees(a.set(me.x, me.y + 1, me.z), c.set(p.position.x, p.position.y + 1, p.position.z))) { this.done = true; p.stop(); this.trip = null; this.breath?.stop(0.5); this.breath = null; this.tell('caught'); }
   }
   /** On which side it goes past the place where it knew him, coming along (x, z): whoever has crept aside by more than a step is passed on the other side, nine times out of ten. That is what makes hiding a skill and no lottery. */
   private past(x: number, z: number): 1 | -1 { const at = this.at(b), k = this.known, off = (at.z - k.z) * x - (at.x - k.x) * z, r = this.p.rng; return Math.abs(off) > 1.2 && r.chance(0.9) ? (off > 0 ? -1 : 1) : r.chance(0.5) ? 1 : -1; }

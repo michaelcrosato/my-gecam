@@ -2,6 +2,9 @@ import { type Object3D, Vector3 } from 'three/webgpu';
 import type { Area, Done, Facing, Game, Hit, Mood, PeoplePart, Person as Contract, Place, Target } from '../contract.ts';
 import type { Assets } from '../core/assets.ts';
 import { fail, options } from '../core/errors.ts';
+import { follows, goneFrom, numbered } from '../core/link.ts';
+import { eyesOf, lensesOf, ofPlayer, playersOf } from '../core/seats.ts';
+import type { Random } from '../core/random.ts';
 import type { Hittable, World } from '../world/index.ts';
 import { type GroundPoint, learnHanging } from './body.ts';
 import type { Clip } from './clips.ts';
@@ -22,7 +25,7 @@ registerLoaders();
 export { Person } from './person.ts';
 export { ACTS, GAITS } from './acts.ts';
 export { HABITS } from './habits.ts';
-const ear = new Vector3(), spot = new Vector3(), beam = new Vector3(), UP = new Vector3(0, 1, 0);
+const ear = new Vector3(), spot = new Vector3(), beam = new Vector3(), UP = new Vector3(0, 1, 0), NOBODY: readonly any[] = [];
 /** Lux that a lamp gives a place, roughly: all round, or nine times that inside its beam, which goes from `at` along `to`. */
 const shed = (l: Lamp, at: Vector3, to: Vector3 | null, p: Vector3): number => { const d2 = Math.max(0.2, at.distanceToSquared(p)), k = (l.lm * l.level) / (12.57 * d2); return !to ? k : (to.x * (p.x - at.x) + to.y * (p.y - at.y) + to.z * (p.z - at.z)) / Math.sqrt(d2) > Math.cos((l.angle * Math.PI) / 360) ? k * 9 : 0; };
 
@@ -50,11 +53,12 @@ declare module '../contract.ts' {
      * `g.cam.lamp`, at 60 m. A dark body it sees from 6 m, one that keeps still from 3 m, crouching as well from 2 m: whoever puts the light out, steps aside and keeps still is lost to it,
      * after 2 s in a charge, after 9 s before. Then it passes close by and gives up; but long darkness brings it back sooner and nearer. Every charge is announced, by a growl, a scream or a
      * snapping branch, 3 s before it can reach him where he stands, never less than 2 s. A house it enters by any door that is not locked; without a way in it prowls round it and shows itself at the windows. It makes its own sounds and raises `g.player.fear`. `g.people.noise(place, 0.4)` leads it astray once it has lost him. `peace()` ends it.
+     * With several players: `stalk(g.players)`. It goes for the nearest, and comes to whoever has strayed from the others; the look of any of them stops it.
      */
-    stalk(who: Target, o?: StalkOptions): Stalk;
+    stalk(who: Target | readonly Target[], o?: StalkOptions): Stalk;
     /**
      * Shows itself only now and then where the lens can find it (`g.cam.inFrame` with nothing in between), for creatures and people: half behind a tree in the picture, or beside the picture
-     * where he looks next. It stands there, looks into the lens, and is gone when somebody comes near, when the lens looks away, or after some seconds. It harms nobody and makes no
+     * where he looks next. It stands there, looks into the lens, and is gone when somebody comes near, when the lens looks away, or after some seconds, but never while anybody might see it (`g.cam.maySee`). It harms nobody and makes no
      * sound: give it one in 'seen' and 'gone'. Until it comes it is not there, wherever it was put. `peace()` ends it.
      */
     appear(o?: AppearOptions): Appear;
@@ -134,8 +138,8 @@ declare module '../contract.ts' {
     readonly distance: number;
     /** Can it be made out in the picture right now? */
     readonly seen: boolean;
-    /** 'comes': begins an approach, unseen, 14 to 30 m away. 'seen': comes into view. 'near': is as close as `near` for the first time in this approach. 'hunt': the warning before a charge. 'lost': does not know any more where he is. 'caught'. */
-    on(event: 'comes' | 'seen' | 'near' | 'hunt' | 'lost' | 'caught', fn: () => void): void;
+    /** 'comes': begins an approach, unseen, 14 to 30 m away. 'seen': comes into view. 'near': is as close as `near` for the first time in this approach. 'hunt': the warning before a charge. 'lost': does not know any more where he is. 'caught'. `who`: whom it is after; `g.player` is him meanwhile. */
+    on(event: 'comes' | 'seen' | 'near' | 'hunt' | 'lost' | 'caught', fn: (who: any) => void): void;
     /** Charges now, with the usual warning; from away it comes into being near by, unseen. While he is in a house it cannot get into it pounds at the door instead. */
     charge(): void;
     /** Goes away, for so many seconds or the usual `rest`; also after 'caught', when the game goes on. */
@@ -228,16 +232,20 @@ export class People implements PeoplePart, Hittable {
   private ready(where: string): void { if (this.clips.size) return; for (const p of PACKS) for (const c of this.assets.get<Clip[]>(p, 'motions', where)) this.clips.set(c.name, c); learnHanging(this.clip('m_idle_neutral_01', where)); }
   clip(name: string, where: string): Clip { const c = this.clips.get(name); if (!c) fail(where, `the movement "${name}" is missing`, 'the library is incomplete: run ./setup again.'); return c; }
 
-  add(id: string, o: { at: Place; facing?: Facing | Target; name?: string; voice?: string; mood?: Mood; doing?: string; health?: number; seed?: string }): Person {
-    const v = options('people.add', o, { at: 'point', facing: 'any?', name: 'string?', voice: 'string?', mood: ['calm|happy|angry|scared|sad|tired|hurt|drunk', 'calm'], doing: 'string?', health: ['positive', 100], seed: 'string?' }), proto = this.assets.get<Prototype>(id, 'person', 'people.add');
+  add(id: string, o: { at: Place; facing?: Facing | Target; name?: string; voice?: string; mood?: Mood; doing?: string; health?: number; seed?: string; signed?: boolean }): Person {
+    const v = options('people.add', o, { at: 'point', facing: 'any?', name: 'string?', voice: 'string?', mood: ['calm|happy|angry|scared|sad|tired|hurt|drunk', 'calm'], doing: 'string?', health: ['positive', 100], seed: 'string?', signed: ['boolean', false] }), proto = this.assets.get<Prototype>(id, 'person', 'people.add');
     this.ready('people.add');
     const n = this.seen.get(id) ?? 0; this.seen.set(id, n + 1); this.count++;
     const rng = this.g.rng.fork(v.seed ?? `person ${id} ${n}`), on = this.g.world.point(v.at), at = !Array.isArray(v.at) || v.at.length !== 2 || /^(sit|lie|sleep)/.test(v.doing ?? '') ? on : footing(this.g, this.g.world as World, on, (x, y, z) => this.all.some((q) => Math.hypot(q.position.x - x, q.position.z - z) < 0.7 && Math.abs(q.position.y - y) < 1)), p = new Person(this.g, this, proto, { at, heading: v.facing === undefined ? rng.range(0, 360) : toward(this.g, v.facing, at, 'people.add', v.name ?? id), name: v.name ?? (n ? `${id} ${n + 1}` : id), voice: v.voice, mood: v.mood, health: v.health, rng, original: n === 0 && v.seed === undefined });
-    p.introduced = v.name !== undefined;
-    this.g.scene.add(p.object); this.all.push(p); if (v.doing) p.habit = habit(v.doing, p, this.g);
+    p.introduced = v.name !== undefined; if (v.signed) p.signed = true;
+    this.g.scene.add(p.object); this.all.push(p); numbered(this.g, 'person', p); if (v.doing) p.habit = habit(v.doing, p, this.g);
     return p;
   }
-  forget(p: Person): void { const i = this.all.indexOf(p); if (i >= 0) this.all.splice(i, 1); }
+  /** Somebody of whom nobody here knows: he is in no list, meets nobody and is met by nobody. The other players of a ghost race (hub/ghosts.ts). */
+  apart(id: string, name: string, rng: Random): Person {
+    this.ready('hub.as'); const p = new Person(this.g, this, this.assets.get<Prototype>(id, 'person', 'hub.as'), { at: new Vector3(), heading: 0, name, voice: 'none', mood: 'calm', health: 100, rng, original: true }); this.g.scene.add(p.object); return p;
+  }
+  forget(p: Person): void { const i = this.all.indexOf(p); if (i >= 0) this.all.splice(i, 1); goneFrom(this.g, 'person', p); }
   /** Many background people for the price of one or two. `look`: what they all face, for those who watch or cheer. */
   crowd(o: { area: Area; count: number; ids?: readonly string[]; doing?: 'walk' | 'stand' | 'cheer' | 'sit'; look?: Place }): Object3D {
     const v = options('people.crowd', o as any, { area: 'object', count: 'integer', ids: 'array?', doing: ['walk|stand|cheer|sit', 'walk'], look: 'point?' }); if (v.count < 1 || v.count > 400) fail('people.crowd', `the count is ${v.count}`, 'use 1 to 400 people; put several crowds in different places instead of one huge one.');
@@ -249,13 +257,22 @@ export class People implements PeoplePart, Hittable {
   readonly crowds: Crowd[] = [];
   /** Civilians that are in the pack already, when a game does not say who is in the crowd. */
   private loaded(): string[] { const items = (this.assets.source as any).items, all = Object.keys(items).filter((id) => items[id].kind === 'person' && this.assets.has(id) && !items[id].data?.child && !/creature/.test(id)), plain = all.filter((id) => CIVIL.includes(id)); return (plain.length ? plain : all).slice(0, 12); }
+  /** Grown-ups who are here already, for a player who has to have a body and was given none: everyday people first. @internal */
+  ordinary(): string[] { const items = (this.assets.source as any).items, all = Object.keys(items).filter((id) => items[id].kind === 'person' && this.assets.has(id) && !items[id].data?.child && !/creature/.test(id)); return [...all.filter((id) => CIVIL.includes(id)), ...all.filter((id) => !CIVIL.includes(id))]; }
   nearest(to: Vector3, o: { within?: number; except?: readonly Contract[] } = {}): Person | null { let best: Person | null = null, d = o.within ?? Infinity; for (const p of this.all) { if (!p.alive || !p.object.visible || o.except?.includes(p)) continue; const e = Math.hypot(p.position.x - to.x, p.position.z - to.z); if (e < d && Math.abs(p.position.y - to.y) < 2.5) { d = e; best = p; } } return best; }
 
   // ---------------------------------------------------------------------------------------------- what people know of each other
-  /** The player on foot, if there is one. */
+  /** The player on foot, if there is one. Of several the one whose turn it is: who shouts, who has pressed. */
   get player(): { position: Vector3 } | null { const p = (this.g as any).made?.get('player'); return p && (p as any).mode !== 'none' ? p : null; }
-  /** The lens: people look into it. */
-  readonly camera: Target & { isLens: true } = { position: new Vector3(), isLens: true } as any;
+  /** Everybody who plays and is somewhere. */
+  get players(): readonly any[] { const all = playersOf(this.g) as readonly any[]; return all.length > 1 ? all.filter((p) => p.mode !== 'none') : all.length && all[0].mode !== 'none' ? all : NOBODY; }
+  /** The player nearest to a place, and how far away he is; null where there is none. */
+  nearestPlayer(p: { x: number; z: number }): { who: any; far: number } | null { let who: any = null, far = Infinity; for (const q of this.players) { const d = Math.hypot(q.position.x - p.x, q.position.z - p.z); if (d < far) { far = d; who = q; } } return who && { who, far }; }
+  /** The lenses: people look into them. There is one for each picture somebody looks at. */
+  private readonly lenses: (Target & { isLens: true })[] = [{ position: new Vector3(), isLens: true } as any];
+  get camera(): Target & { isLens: true } { return this.lenses[0]!; }
+  /** The one that is nearest to somebody. */
+  lensNear(p: Vector3): Target & { isLens: true } { let best = this.lenses[0]!; if (this.lenses.length > 1) for (const l of this.lenses) if (l.position.distanceToSquared(p) < best.position.distanceToSquared(p)) best = l; return best; }
   /** A push away from everybody who is too close, stronger ahead than behind. */
   keepOff(me: Person, wx: number, wz: number): [number, number] {
     let x = 0, z = 0; const v = Math.hypot(wx, wz), p = me.position, add = (qx: number, qz: number, qy: number, r: number) => {
@@ -263,7 +280,7 @@ export class People implements PeoplePart, Hittable {
       if (d < r) { const k = (r - d) * 3.2; x += (dx / (d || 1)) * k; z += (dz / (d || 1)) * k; }
       if (v > 0.3) { const ahead = -(dx * wx + dz * wz) / v / (d || 1); if (ahead > 0.35) { const side = dx * wz - dz * wx > 0 ? 1 : -1, k = (1.7 - d) * ahead * 0.75; x += (wz / v) * side * k; z += (-wx / v) * side * k; } } };
     for (const q of this.all) if (q !== me && q.alive && !q.driven && q.object.visible && q !== me.led && q !== me.leads) add(q.position.x, q.position.z, q.position.y, 0.55);
-    const pl = this.player; if (pl && !me.driven) add(pl.position.x, pl.position.z, pl.position.y, 0.65);
+    if (!me.driven) for (const pl of this.players) add(pl.position.x, pl.position.z, pl.position.y, 0.65);
     return [x, z];
   }
   /** The line from a cameraman's lens, or one on a tripod, to the face it films right now. Nobody stands about in it. Null while nobody films anybody. */
@@ -279,11 +296,12 @@ export class People implements PeoplePart, Hittable {
     const s = this.sight; if (!s || Math.abs(s.y - y - 1.3) > 0.9) return null; const dx = x - s.x, dz = z - s.z, on = dx * s.fx + dz * s.fz; return on < 0.3 || on > s.far - 0.6 || Math.abs(dz * s.fx - dx * s.fz) > wide ? null : { dx, dz, fx: s.fx, fz: s.fz };
   }
   /**
-   * Can the player get there on foot, as the doors stand now? A locked one is no obstacle if he can kick it in. Whoever runs from him goes nowhere else: a game would
+   * Can the player, or one of them, get there on foot, as the doors stand now? A locked one is no obstacle if he can kick it in. Whoever runs from him goes nowhere else: a game would
    * wait for ever for somebody who sits behind a door that nobody can open.
    */
-  follows(to: Vector3): boolean {
-    const me = this.player as any, W = this.g.world; if (!me?.position) return true; const doors = this.police.doors(); let from: Vector3 = me.position.clone();
+  follows(to: Vector3): boolean { const all = this.players; return !all.length || all.some((p) => this.gets(p.position, to)); }
+  private gets(me: Vector3, to: Vector3): boolean {
+    const W = this.g.world, doors = this.police.doors(); let from: Vector3 = me.clone();
     const there = (p: Vector3): boolean => { const d = Math.hypot(p.x - to.x, p.z - to.z); return Math.abs(p.y - to.y) < 1 && (d < 0.5 || (d < 1.7 && W.sees(ear.set(p.x, p.y + 1.2, p.z), spot.set(to.x, to.y + 0.7, to.z)))); }; // within reach of a hand
     for (let i = 0; i < 4; i++) {
       const way = W.path(from, to), end = way[way.length - 1], door = end && doors.find((d) => d.locked && Math.hypot(d.position.x - end.x, d.position.z - end.z) < 0.5 && Math.abs(d.position.y - end.y) < 1), near = (door ? way[way.length - 2] : end) ?? from; // it ends in the middle of the first locked door
@@ -322,7 +340,7 @@ export class People implements PeoplePart, Hittable {
     }
   }
   /** The player and the body he wears are one and the same. */
-  private same(a: unknown, b: unknown): boolean { if (a === b) return true; const pl = (this.g as any).made?.get('player'); return !!pl?.person && ((a === pl && b === pl.person) || (b === pl && a === pl.person)); }
+  private same(a: unknown, b: unknown): boolean { if (a === b) return true; for (const p of playersOf(this.g)) { const own = p.person ?? p.double; if (own && ((a === p && b === own) || (b === p && a === own))) return true; } return false; }
   /** Is this one out to get that one? `b` may be g.player or the body he wears. */
   hostile(a: Person, b: unknown): boolean { return a.mind instanceof Fighter && !a.mind.done && a.mind.foes.some((f) => this.same(f.who, b)); }
   /** On the same side: in one squad, or armed against the same enemy and not against each other. */
@@ -333,7 +351,7 @@ export class People implements PeoplePart, Hittable {
   /** Who stands where a shot came from, unless he is on the same side. */
   shooterAt(from: Vector3, me: Person): Target | null {
     let best: Target | null = null, d = 1.7; const look = (t: Target, p: Vector3) => { const c = (t as any).chest as Vector3 | undefined, e = c instanceof Vector3 ? c.distanceTo(from) : Math.hypot(p.x - from.x, p.y + 1.2 - from.y, p.z - from.z); if (e < d && !this.allied(me, t)) { d = e; best = t; } };
-    const pl = this.player; if (pl) look(pl, pl.position); for (const q of this.all) if (q !== me && q.alive && !q.driven && q.mind instanceof Fighter) look(q, q.position); return best;
+    for (const pl of this.players) look(pl, pl.position); for (const q of this.all) if (q !== me && q.alive && !q.driven && q.mind instanceof Fighter) look(q, q.position); return best;
   }
   /**
    * Somebody who must not be hit stands in the line of fire. With `beyond` they are careful: nobody within half a metre of where the round goes (elbows stick out), nor so many metres
@@ -345,7 +363,7 @@ export class People implements PeoplePart, Hittable {
       const h = from.y + dir.y * k - p.y; return h > -0.25 && h < tall + (beyond ? 0.25 : 0.05) && (k < far || !this.g.world.ray(from, dir, k, { people: false })); // behind the enemy only as far as the round flies
     };
     for (const q of this.all) if (q !== me && q.alive && !q.driven && !(standing(q) && foes.some((f) => f.who === q)) && (q.wounded ? near(q.position, Math.max(1, q.eye(ear).y - q.position.y + 0.2), 0.9) : /* whoever has just been hit is still falling */ near(q.position, beyond || !(q.crouching || /cower|crouch|kneel|lie/.test(q.busy)) ? 1.75 : 1.15))) return true;
-    const pl = this.player as any; return !!pl && !foes.some((f) => this.same(f.who, pl)) && near(pl.position, 1.75);
+    return this.players.some((pl) => !foes.some((f) => this.same(f.who, pl)) && near(pl.position, 1.75));
   }
   /** Bodies are solid: whoever is walked into makes room. Where he cannot, the player gets no further, but not for long: in a corner one of the two has to get by. */
   private solid(dt: number): void {
@@ -353,14 +371,17 @@ export class People implements PeoplePart, Hittable {
       const a = all[i].position, b = all[j].position, dx = b.x - a.x; if (dx > 0.4 || dx < -0.4) continue; const dz = b.z - a.z, d = Math.hypot(dx, dz); if (d >= 0.4 || d < 1e-4 || Math.abs(a.y - b.y) > 1.5 || !all[i].solid || !all[j].solid || all[i].squeezing || all[j].squeezing || all[i].leads === all[j] || all[j].leads === all[i]) continue;
       const k = (0.4 - d) / 2; all[i].shift(-dx / d, -dz / d, k); all[j].shift(dx / d, dz / d, k);
     }
-    const pl = this.player as any; if (!pl || pl.vehicle || pl.alive === false) return; const at = pl.position as Vector3;
+    const walk = this.players.filter((q) => !q.vehicle && q.alive !== false); if (!walk.length) return; let pl = walk[0], at = pl.position as Vector3;
     for (const p of this.all) {
+      if (walk.length > 1) { let near = Infinity; for (const q of walk) { const d = (q.position.x - p.position.x) ** 2 + (q.position.z - p.position.z) ** 2 + (Math.abs(q.position.y - p.position.y) > 1.5 ? 1e6 : 0); if (d < near) { near = d; pl = q; } } at = pl.position; } // of several the one who stands nearest to him
       if (!p.solid || Math.abs(p.position.y - at.y) > 1.5) continue; const dx = p.position.x - at.x, dz = p.position.z - at.z, d = Math.hypot(dx, dz), lack = 0.46 - d, vx = pl.velocity?.x ?? 0, vz = pl.velocity?.z ?? 0, v = Math.hypot(vx, vz);
       if (v > 0.4 && d < 0.95) p.aside(dx, dz, vx / v, vz / v, dt);
       if (lack <= 0 || d < 1e-4) { p.pressed = Math.max(0, p.pressed - dt); continue; }
       if (p.pressed > 1.2) { if ((p.pressed += dt) > 2.4) p.pressed = 0; continue; }
       const x = dx / d, z = dz / d, far = p.shift(x, z, lack); if (far >= lack - 0.01) continue; p.pressed += dt; if (this.g.world.sees(ear.set(at.x, at.y + 0.9, at.z), spot.set(at.x - x * (lack - far + 0.3), at.y + 0.9, at.z - z * (lack - far + 0.3)))) { at.x -= x * (lack - far); at.z -= z * (lack - far); }
     }
+    // Those who play never bar each other's way: they only drift apart when they stand in one another.
+    for (let i = 0; i < walk.length; i++) for (let j = i + 1; j < walk.length; j++) { const a = walk[i].position as Vector3, b = walk[j].position as Vector3, dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz); if (d >= 0.5 || Math.abs(a.y - b.y) > 1.2) continue; const x = d > 1e-3 ? dx / d : 1, z = d > 1e-3 ? dz / d : 0, k = Math.min(0.5 - d, 0.9 * dt) / 2; for (const [p, s] of [[a, -1], [b, 1]] as const) if (this.g.world.sees(ear.set(p.x, p.y + 0.9, p.z), spot.set(p.x + x * s * 0.35, p.y + 0.9, p.z + z * s * 0.35))) { p.x += x * s * k; p.z += z * s * k; } }
   }
   readonly squads: Team[] = [];
   readonly police: Police;
@@ -378,10 +399,10 @@ export class People implements PeoplePart, Hittable {
       if (!l.on || lux > 60) continue; spot.setFromMatrixPosition(l.matrixWorld); if (spot.distanceToSquared(p) > 2500) continue; l.updateWorldMatrix(true, false); spot.setFromMatrixPosition(l.matrixWorld);
       if (without && spot.distanceToSquared(without) < 2.5) continue; const e = l.matrixWorld.elements, k = shed(l, spot, l.kind === 'spot' || l.kind === 'headlamp' ? beam.set(-e[8], -e[9], -e[10]).normalize() : null, p); if (!walls || k < 0.2 || this.g.world.sees(ear.subVectors(p, spot).setLength(Math.min(0.35, spot.distanceTo(p) * 0.5)).add(spot), p)) lux += k;
     }
-    // The torch in the player's hand is turned only when a picture is taken: reckoned from where he stands and looks, or a run without pictures would take another course.
-    const me = this.player as any; if (this.torch.length && me?.torch?.on && lux <= 60) {
-      const h = (me.heading * Math.PI) / 180, t = ((me.pitch ?? 0) * Math.PI) / 180; beam.set(Math.sin(h) * Math.cos(t), Math.sin(t), -Math.cos(h) * Math.cos(t)); spot.copy(me.chest).addScaledVector(beam, 0.5);
-      if (!(without && spot.distanceToSquared(without) < 2.5)) for (const l of this.torch) lux += shed(l, spot, beam, p);
+    // The torch in a player's hand is turned only when a picture is taken: reckoned from where he stands and looks, or a run without pictures would take another course.
+    for (const { who, lamps } of this.torches) {
+      const me = who ?? (this.player as any); if (!me?.torch?.on || me.mode === 'none' || lux > 60) continue;
+      this.pointed(me); if (!(without && spot.distanceToSquared(without) < 2.5)) for (const l of lamps) lux += shed(l, spot, beam, p);
     }
     // Headlights are lamps only near the camera, and only while pictures are taken: the cars themselves know what they light.
     if (lux <= 60) lux += (this.g as any).made?.get('vehicles')?.lightAt?.(p, without) ?? 0;
@@ -389,30 +410,33 @@ export class People implements PeoplePart, Hittable {
   }
   /** Lux that the light he carries himself throws there: the torch, whose hot spot wanders about the middle of what he looks at, or the lamp on the camera. Here exactly and not roughly: it is what one finds things with. */
   carried(p: Vector3): number {
-    const me = this.player as any, top = (this.g.cam as any)?.top as Lamp | null | undefined, eye = this.g.engine.eye; let lux = 0; this.lamps();
+    let lux = 0; this.lamps();
     const cast = (l: Lamp, at: Vector3, wide: number): void => { const d2 = Math.max(0.2, at.distanceToSquared(p)), k = Math.cos((wide * Math.PI) / 360); if ((beam.x * (p.x - at.x) + beam.y * (p.y - at.y) + beam.z * (p.z - at.z)) / Math.sqrt(d2) > k) lux += (l.lm * l.level) / (6.283 * (1 - k) * d2); };
-    if (me?.torch?.on && this.torch.length) { const h = (me.heading * Math.PI) / 180, t = ((me.pitch ?? 0) * Math.PI) / 180; beam.set(Math.sin(h) * Math.cos(t), Math.sin(t), -Math.cos(h) * Math.cos(t)); spot.copy(me.chest).addScaledVector(beam, 0.5); for (const l of this.torch) cast(l, spot, Math.max(26, l.angle)); }
-    if (top?.on) { beam.set(0, 0, -1).applyQuaternion(eye.quaternion); cast(top, spot.copy(eye.position), top.angle); } return lux;
+    for (const { who, lamps } of this.torches) { const me = who ?? (this.player as any); if (!me?.torch?.on || me.mode === 'none') continue; this.pointed(me); for (const l of lamps) cast(l, spot, Math.max(26, l.angle)); }
+    const eyes = eyesOf(this.g); lensesOf(this.g).forEach((c, i) => { const top = (c as any)?.top as Lamp | null | undefined, eye = eyes[i]!; if (top?.on) { beam.set(0, 0, -1).applyQuaternion(eye.quaternion); cast(top, spot.copy(eye.position), top.angle); } }); return lux;
   }
+  /** Where the light of somebody's torch starts, and where to. */
+  private pointed(me: { heading: number; pitch?: number; chest: Vector3 }): void { const h = (me.heading * Math.PI) / 180, t = ((me.pitch ?? 0) * Math.PI) / 180; beam.set(Math.sin(h) * Math.cos(t), Math.sin(t), -Math.cos(h) * Math.cos(t)); spot.copy(me.chest).addScaledVector(beam, 0.5); }
   /**
    * All lamps there are, looked for twice a second of game time. Not those of the last picture: a run without pictures would take another course. Without the
    * light of a shot, which goes out picture by picture and is over before anybody has looked, and without the infrared of a camera, which nobody sees.
    */
   private bulbs: Lamp[] = []; private lookedAt = -9;
-  /** The lamps in the torch of the player. */
-  private torch: Lamp[] = [];
+  /** The lamps in the torches of those who play, each with whoever holds it (weapons.ts says so). */
+  private torches: { who: any; lamps: Lamp[] }[] = [];
   private lamps(): Lamp[] {
-    const t = this.g.time; if (t >= this.lookedAt && t - this.lookedAt < 0.5) return this.bulbs; this.lookedAt = t; const all: Lamp[] = (this.bulbs = []), own: Lamp[] = (this.torch = []), infra = (this.g.cam as any)?.infra;
-    const walk = (o: Object3D, to: Lamp[]): void => { if (!o.visible || o.userData.reckoned) return; if (o.name === 'torch light') to = own; const l = o as Lamp; if (l.isLamp && !l.brief && l !== infra) { o.updateWorldMatrix(true, false); to.push(l); } for (const c of o.children) walk(c, to); }; walk(this.g.scene, all); return all;
+    const t = this.g.time; if (t >= this.lookedAt && t - this.lookedAt < 0.5) return this.bulbs; this.lookedAt = t; const all: Lamp[] = (this.bulbs = []), torches = (this.torches = []) as People['torches'], infra = lensesOf(this.g).map((c) => (c as any)?.infra);
+    const walk = (o: Object3D, to: Lamp[]): void => { if (!o.visible || o.userData.reckoned) return; if (o.name === 'torch light') torches.push({ who: o.userData.who ?? null, lamps: (to = []) }); const l = o as Lamp; if (l.isLamp && !l.brief && !infra.includes(l)) { o.updateWorldMatrix(true, false); to.push(l); } for (const c of o.children) walk(c, to); }; walk(this.g.scene, all); return all;
   }
-  /** The player makes noise like everybody else: steps by speed, and shots. */
-  private listenToPlayer(dt: number): void {
-    const p = this.player as any; if (!p?.alive || !this.all.some((q) => q.mind)) return; const v = p.speed ?? 0; if (v > 0.6 && (this.stepIn -= dt) <= 0) { this.stepIn = 0.42; this.noise(p.position, p.crouching ? 0.03 : v > 3 ? 0.3 : 0.1, 'step', p); }
-    const w = (this.g as any).made?.get('weapons')?.current as { id: string; rounds: number } | null | undefined; if (w && this.gun.id === w.id && w.rounds < this.gun.rounds) { ear.copy(p.position).setY(p.position.y + 1.3); const at = ear.clone(), aim = p.person?.body?.aim as Vector3 | undefined; this.noise(at, 1, 'shot', p); if (aim) this.passing(at, ear.copy(aim).sub(at).normalize().clone(), p); } this.gun = w ? { id: w.id, rounds: w.rounds } : { id: '', rounds: 0 };
+  /** Whoever plays makes noise like everybody else: steps by speed, and shots. */
+  private listenToPlayers(dt: number): void { const all = this.players; if (all.length && this.all.some((q) => q.mind)) for (const p of all) this.listenTo(p, dt); }
+  private listenTo(p: any, dt: number): void {
+    if (!p.alive) return; let had = this.heardOf.get(p); if (!had) this.heardOf.set(p, (had = { stepIn: 0, gun: { id: '', rounds: 0 } })); const v = p.speed ?? 0; if (v > 0.6 && (had.stepIn -= dt) <= 0) { had.stepIn = 0.42; this.noise(p.position, p.crouching ? 0.03 : v > 3 ? 0.3 : 0.1, 'step', p); }
+    const w = ofPlayer(this.g, p, 'weapons')?.current as { id: string; rounds: number } | null | undefined; if (w && had.gun.id === w.id && w.rounds < had.gun.rounds) { ear.copy(p.position).setY(p.position.y + 1.3); const at = ear.clone(), aim = p.person?.body?.aim as Vector3 | undefined; this.noise(at, 1, 'shot', p); if (aim) this.passing(at, ear.copy(aim).sub(at).normalize().clone(), p); } had.gun = w ? { id: w.id, rounds: w.rounds } : { id: '', rounds: 0 };
   }
-  private stepIn = 0; private gun = { id: '', rounds: 0 };
+  private heardOf = new Map<unknown, { stepIn: number; gun: { id: string; rounds: number } }>();
 
-  step(dt: number): void { (this.camera.position as Vector3).copy(this.g.engine.eye.position); this.listenToPlayer(dt); this.watchLens(); for (const s of this.squads) s.step(dt); this.police.step(dt); for (const p of [...this.all]) p.step(dt); this.solid(dt); for (const c of this.crowds) c.step(dt, this.sight ? this : null); }
+  step(dt: number): void { eyesOf(this.g).forEach((e, i) => { ((this.lenses[i] ??= { position: new Vector3(), isLens: true } as any).position as Vector3).copy(e.position); }); const told = follows(this.g); if (!told) this.listenToPlayers(dt); this.watchLens(); if (!told) { for (const s of this.squads) s.step(dt); this.police.step(dt); } for (const p of [...this.all]) p.step(dt); if (!told) this.solid(dt); for (const c of this.crowds) c.step(dt, this.sight ? this : null); }
   frame(dt: number): void { nextGrain(this.g.engine.view.index); for (const p of this.all) p.frame(dt); for (const c of this.crowds) c.frame(); }
   end(): void { for (const p of this.all) p.object.removeFromParent(); this.all.length = 0; this.crowds.length = 0; this.squads.length = 0; (this.g.world as World).hittables.delete(this); }
 }

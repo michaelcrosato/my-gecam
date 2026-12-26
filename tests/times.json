@@ -1,6 +1,7 @@
 {
  "action-walls.test.ts": 4,
  "action.test.ts": 3,
+ "blobs.test.ts": 60,
  "browser.test.ts": 504,
  "buildings-ask.test.ts": 700,
  "buildings-doors.test.ts": 680,
@@ -16,6 +17,8 @@
  "flight-game.test.ts": 18,
  "flight.test.ts": 27,
  "hands.test.ts": 1,
+ "hub-page.test.ts": 150,
+ "hub.test.ts": 2,
  "input-dualsense-protocol.test.ts": 1,
  "input-dualsense.test.ts": 1,
  "input-pure.test.ts": 1,

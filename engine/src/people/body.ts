@@ -3,10 +3,14 @@ import type { Mood } from '../contract.ts';
 import type { Random } from '../core/random.ts';
 import { type Closed, FINGERS, type HandSkin, JOINTS as PHALANGES, THUMB } from '../vehicles/grip.ts';
 import type { Clip } from './clips.ts';
+import { elbowRoom } from './elbows.ts';
 import { Face } from './face.ts';
 import { Gait } from './gait.ts';
-import { type Prototype, SOLID, standIn, TIPS } from './load.ts';
-import { dress, forRays, PLAIN } from './look.ts';
+import { grimace } from './grimace.ts';
+import { eyesOf, FACE, GARMENTS, type Prototype, secret, SOLID, standIn, TIPS } from './load.ts';
+import { ALL, LATE, TIP } from './blobs.ts';
+import { Blobs } from '../render/blobs.ts';
+import { blobLooks, dress, faceLook, forRays, PLAIN } from './look.ts';
 import { palmOf } from './palm.ts';
 import { SMALL } from './small.ts';
 import { axisAngle, axisOf, BELOW, between, euler, J, JOINTS, N, PARENT, qmul, Skeleton80 } from './rig.ts';
@@ -35,7 +39,7 @@ export const ARMS = mask((n) => (/Shoulder|Arm|Hand|Thumb|Index|Middle|Ring|Litt
 export const HEAD = mask((n) => (/neck|head|jaw|Eye/.test(n) ? 1 : 0));
 export const WHOLE = mask(() => 1);
 
-export interface Layer { clip: Clip; t: number; w: number; to: number; fade: number; speed: number; loop: boolean; mask: Float32Array | null; /** Keeps the last pose when it is over. */ hold: boolean; done: boolean; from: number; until: number }
+export interface Layer { /** Counts the movements this body has begun. */ id: number; clip: Clip; t: number; w: number; to: number; fade: number; speed: number; loop: boolean; mask: Float32Array | null; /** Keeps the last pose when it is over. */ hold: boolean; done: boolean; from: number; until: number }
 /** Something in the hands, and how it is carried. */
 export interface Held { object: Object3D; kind: string; hand: 'left' | 'right'; grip: Matrix4; grip2: Matrix4 | null }
 export interface GroundPoint { y: number; nx: number; ny: number; nz: number }
@@ -101,6 +105,8 @@ export class Body {
   readonly face: Face;
   readonly gait: Gait;
   readonly meshes: SkinnedMesh[] = [];
+  /** What the lens sees of somebody made of blobs. */
+  readonly blobs: Blobs | null = null;
   readonly scale: [number, number, number];
   // ---- what the person wants
   /** Speed over the ground in the person's own space, m/s: forward and to the left. */
@@ -196,21 +202,35 @@ export class Body {
     this.root.name = proto.id;
     for (let i = 0; i < N; i++) { const b = new Bone(); b.name = JOINTS[i]; b.matrixAutoUpdate = b.matrixWorldAutoUpdate = false; if (PARENT[i] >= 0) this.bones[PARENT[i]].add(b); this.bones.push(b); }
     this.skeleton = new Bones(this.bones, proto.inverses);
-    const size = new Group(); size.scale.set(...this.scale); this.root.add(size);
+    const size = new Group(); size.scale.set(...this.scale); this.root.add(size); size.userData.head = this.head = { joint: this.bones[J.head].matrixWorld, ...eyesOf(proto), hidden: true };
     const dye = dress(proto.wear, proto.dye, r.fork('clothes'), original), id = new Matrix4();
     const room = new Box3(new Vector3(-0.3, 0, -0.22), new Vector3(0.3, proto.height, 0.24)); // for whoever asks how big a person is
     for (const p of proto.parts) {
       const m = new SkinnedMesh(p.geometry, p.material); m.name = p.name; m.bindMode = DetachedBindMode; m.bind(p.loose ? (this.locks ??= new Bones(this.bones, proto.inverses)) : this.skeleton, id); m.boundingSphere = p.geometry.boundingSphere!; m.boundingBox = room; m.userData.rays = false; m.userData.solid = false; m.userData.dye = dye; m.updateMorphTargets(); size.add(m); this.meshes.push(m);
     }
-    // In mirrors and bounced light the clothes keep their dye as one average tint.
-    const rays = standIn(proto, clips), tint = proto.dye ? this.average(dye) : null, mats = rays.materials.map((m, i) => (rays.names[i] !== 'body' || !tint || dye === PLAIN ? m : forRays(m.map, { color: tint })));
+    if (proto.blobs) {
+      const b = (this.blobs = new Blobs(proto.blobs.cloud, blobLooks(true), new Float32Array(ALL * 16), new Float32Array(ALL * 16), this.sk.P)); b.dye = dye; b.userData.solid = false; size.add(b); if (proto.blobs.loose) this.locks = new Bones(this.bones, proto.inverses);
+      const l = proto.lining!, m = new SkinnedMesh(l.geometry, l.material); m.name = 'lining'; m.bindMode = DetachedBindMode; m.bind(this.skeleton, id); m.boundingSphere = l.geometry.boundingSphere!; m.boundingBox = room; m.userData.rays = false; m.userData.solid = false; m.userData.dye = dye; size.add(m);
+    }
+    // In mirrors and bounced light each garment has its dye as one tint; where they could not be told apart, all of them have the mean of it.
+    const rays = standIn(proto, clips), apart = rays.names.some((n) => GARMENTS.indexOf(n) > 0), mats = rays.materials.map((m, i) => { const k = GARMENTS.indexOf(rays.names[i]); return k < 0 || !proto.dye || dye === PLAIN || (apart && !k) ? m : forRays(m.map, { color: this.tint(dye, k) }); });
     // Its bones have no parents on purpose: the ray world joins small pieces to the parent, and then forearms would not bend.
     const solid = SOLID.map((j) => { const b = new Bone(); b.name = JOINTS[j]; b.matrixAutoUpdate = b.matrixWorldAutoUpdate = false; b.matrixWorld = this.bones[j].matrixWorld; return b; });
     const shadow = new SkinnedMesh(rays.geometry, mats as any); shadow.name = 'rays'; shadow.bindMode = DetachedBindMode; shadow.bind(new Skeleton(solid, rays.inverses), id); shadow.boundingSphere = rays.geometry.boundingSphere!; shadow.boundingBox = room; shadow.userData.solid = false; size.add(shadow);
+    this.masked = secret(proto);
   }
-  private average(dye: readonly { x: number; y: number; z: number; w: number }[]): [number, number, number] {
+  /**
+   * Is this a face that television would hide? Then its head has rows of its own in the material table, with `FLAG.face`, and whoever hides faces (camera/faces.ts) finds every pixel of it
+   * in the G-buffer's ids. All are, until somebody says otherwise; only creatures and masks are not.
+   */
+  get masked(): boolean { return this.hides; }
+  set masked(on: boolean) { if (on === this.hides) return; this.hides = on; this.head.hidden = on; if (this.blobs) this.blobs.looks = blobLooks(on); this.meshes.forEach((m, i) => { if (FACE.test(m.name)) m.material = faceLook(this.proto.parts[i].material, on); }); }
+  private hides = true;
+  private head!: { joint: Matrix4; eyes: Vector3; size: number; hidden: boolean };
+  /** What garment `only` (1 top, 2 trousers, 3 shoes) is multiplied with to have its dye; 0: all of them together. */
+  private tint(dye: readonly { x: number; y: number; z: number; w: number }[], only: number): [number, number, number] {
     const d = this.proto.dye!, out: [number, number, number] = [0, 0, 0]; let W = 0;
-    for (let k = 0; k < 3; k++) { const m = d.mean[k], s = d.share[k + 1]; if (!m || !s) continue; const l = 0.2126 * m[0] + 0.7152 * m[1] + 0.0722 * m[2], t = [dye[k].x, dye[k].y, dye[k].z]; for (let i = 0; i < 3; i++) out[i] += (s * (l + (m[i] - l) * dye[k].w) * t[i]) / Math.max(0.004, m[i]); W += s; }
+    for (let k = 0; k < 3; k++) { const m = d.mean[k], s = only ? +(only === k + 1) : d.share[k + 1]; if (!m || !s) continue; const l = 0.2126 * m[0] + 0.7152 * m[1] + 0.0722 * m[2], t = [dye[k].x, dye[k].y, dye[k].z]; for (let i = 0; i < 3; i++) out[i] += (s * (l + (m[i] - l) * dye[k].w) * t[i]) / Math.max(0.004, m[i]); W += s; }
     return W ? [clamp(out[0] / W, 0.05, 4), clamp(out[1] / W, 0.05, 4), clamp(out[2] / W, 0.05, 4)] : [1, 1, 1];
   }
 
@@ -240,8 +260,9 @@ export class Body {
   }
 
   // ---------------------------------------------------------------------------------------------- layers
+  private begun = 0;
   play(list: 'base' | 'upper', clip: Clip, o: { fade?: number; loop?: boolean; speed?: number; from?: number; until?: number; mask?: Float32Array; weight?: number; hold?: boolean; keep?: boolean } = {}): Layer {
-    const l: Layer = { clip, t: o.from ?? 0, from: o.from ?? 0, until: o.until ?? clip.seconds, w: 0, to: o.weight ?? 1, fade: o.fade ?? 0.3, speed: o.speed ?? 1, loop: o.loop ?? clip.loop, mask: o.mask ?? (list === 'upper' ? UPPER : null), hold: !!o.hold, done: false }, all = list === 'base' ? this.base : this.uppers;
+    const l: Layer = { id: ++this.begun, clip, t: o.from ?? 0, from: o.from ?? 0, until: o.until ?? clip.seconds, w: 0, to: o.weight ?? 1, fade: o.fade ?? 0.3, speed: o.speed ?? 1, loop: o.loop ?? clip.loop, mask: o.mask ?? (list === 'upper' ? UPPER : null), hold: !!o.hold, done: false }, all = list === 'base' ? this.base : this.uppers;
     if (!o.keep) for (const x of all) { x.to = 0; x.fade = l.fade; }
     if (list === 'base' && !all.length) l.w = l.to;
     all.push(l);
@@ -290,10 +311,12 @@ export class Body {
     if (this.limp) { this.limp(sk); this.write(); if (this.locks) this.swing(dt); return; }
     let t = dt; if (this.fresh) { this.fresh = false; t = 30; for (const f of this.feet) f.seen = false; }
     this.motion(sk);
+    if (this.blobs) this.blobs.mouth = grimace(sk, this.face.now);
     sk.solve();
     if (this.legYaw) this.twistLegs();
     this.stand(t);
     this.look(t);
+    if (this.proto.blobs) elbowRoom(sk, this.proto.blobs);
     this.hands(t);
     this.write(); if (this.locks) this.swing(dt);
   }
@@ -309,8 +332,22 @@ export class Body {
     vC.crossVectors(vA, vD).normalize(); axisAngle(e4, vC.x, vC.y, vC.z, Math.min(angle_, most)); const [x, y, z, w] = e4, P = this.sk.P, hx = P[J.head * 3], hy = P[J.head * 3 + 1], hz = P[J.head * 3 + 2];
     for (let k = 0; k < 4; k++) { const o = J.head * 16 + k * 4, t = TIPS * 16 + k * 4, q = k === 3 ? 1 : 0, ux = now[o] - hx * q, uy = now[o + 1] - hy * q, uz = now[o + 2] - hz * q, cx = 2 * (y * uz - z * uy), cy = 2 * (z * ux - x * uz), cz = 2 * (x * uy - y * ux); now[t] = ux + w * cx + y * cz - z * cy + hx * q; now[t + 1] = uy + w * cy + z * cx - x * cz + hy * q; now[t + 2] = uz + w * cz + x * cy - y * cx + hz * q; now[t + 3] = q; }
   }
-  /** Hands the pose to the graphics card for the next picture. */
-  show(): void { for (const s of this.locks ? [this.skeleton, this.locks] : [this.skeleton]) { s.last.set(s.shown); s.shown.set(s.now); } this.shapes(); }
+  /** Hands the pose to the graphics card for the next picture, `dt` after the last one. */
+  show(dt = 1 / 60): void {
+    for (const s of this.locks ? [this.skeleton, this.locks] : [this.skeleton]) { s.last.set(s.shown); s.shown.set(s.now); } this.shapes();
+    const b = this.blobs; if (!b) return; b.lids = Math.max(this.face.now.blinkLeft ?? 0, this.face.now.blinkRight ?? 0); b.last.set(b.now); b.now.set(this.skeleton.now); const tip = this.locks ? TIPS : J.head; b.now.set((this.locks ?? this.skeleton).now.subarray(tip * 16, tip * 16 + 16), TIP * 16); this.trail(b.now, dt);
+  }
+  /**
+   * Where the joints that cloth hangs on were a tenth of a second ago, as seen from where he stands now: a coat comes after a turn and after a stride, but does not stay behind because
+   * somebody walks on evenly. After a cut there is no before.
+   */
+  private readonly past: { age: number; turn: Quaternion; at: Vector3; m: Float32Array }[] = [];
+  private trail(now: Float32Array, dt: number): void {
+    const P = this.past, r = this.root; for (const p of P) p.age += dt; if (P.length && P[0].at.distanceTo(vA.setFromMatrixPosition(r.matrixWorld)) > 1.5) P.length = 0;
+    const e: (typeof P)[0] = P.length > 1 && P[P.length - 2].age > 0.11 ? P.pop()! : { age: 0, turn: new Quaternion(), at: new Vector3(), m: new Float32Array(LATE.length * 16) }; e.age = 0; e.turn.setFromRotationMatrix(r.matrixWorld); e.at.setFromMatrixPosition(r.matrixWorld); LATE.forEach((j, i) => e.m.set(now.subarray(j * 16, j * 16 + 16), i * 16)); P.unshift(e);
+    let k = 0; while (k < P.length - 1 && P[k + 1].age <= 0.1) k++; const a = P[k], c = P[Math.min(k + 1, P.length - 1)], u = c.age > a.age ? clamp((0.1 - a.age) / (c.age - a.age), 0, 1) : 0, back = Q1.copy(e.turn).invert();
+    for (const [p, w] of [[a, 1 - u], [c, u]] as const) { M1.makeRotationFromQuaternion(Q2.copy(back).multiply(p.turn)); for (let i = 0; i < LATE.length; i++) { const o = (TIP + 1 + i) * 16; M2.fromArray(p.m, i * 16).premultiply(M1); for (let n = 0; n < 16; n++) now[o + n] = (p === a ? 0 : now[o + n]) + M2.elements[n] * w; if (a === c) for (let n = 0; n < 16; n++) now[o + n] = M2.elements[n]; } if (a === c) break; }
+  }
   /** The recorded motions, mixed, with this one's ways and mood. */
   private motion(sk: Skeleton80): void {
     const q = sk.q; q.fill(0); sk.hips.fill(0); sk.t.fill(0);
@@ -619,7 +656,7 @@ const SWING = ['leftUpperArm', 'rightUpperArm', 'leftLowerArm', 'rightLowerArm']
 /** Trunk forward, head forward, shoulders up, in radians: how a mood stands. */
 const MOOD_POSE: Record<Mood, [number, number, number]> = { calm: [0, 0, 0], happy: [-0.03, -0.04, 0], angry: [0.06, 0.03, 0.02], scared: [0.07, 0.02, 0.09], sad: [0.09, 0.2, -0.02], tired: [0.12, 0.13, -0.04], hurt: [0.22, 0.12, 0.05], drunk: [0.05, 0.06, -0.02] };
 const vA = new Vector3(), vB = new Vector3(), vC = new Vector3(), vD = new Vector3();
-const e4 = new Float64Array(4), g4 = new Float64Array(4), h4 = new Float64Array(4), v3 = new Float64Array(3), M1 = new Matrix4(), M2 = new Matrix4(), M3 = new Matrix4(), M4 = new Matrix4(), M5 = new Matrix4(), M6 = new Matrix4(), Q1 = new Quaternion(), vx = new Vector3(), vy = new Vector3(), vz = new Vector3(), v3b = new Vector3();
+const e4 = new Float64Array(4), g4 = new Float64Array(4), h4 = new Float64Array(4), v3 = new Float64Array(3), M1 = new Matrix4(), M2 = new Matrix4(), M3 = new Matrix4(), M4 = new Matrix4(), M5 = new Matrix4(), M6 = new Matrix4(), Q1 = new Quaternion(), Q2 = new Quaternion(), vx = new Vector3(), vy = new Vector3(), vz = new Vector3(), v3b = new Vector3();
 const sockets = new Map<string, Matrix4>();
 const socketOf = (kind: string, side: 'left' | 'right'): Matrix4 => { const k = kind + side; let m = sockets.get(k); if (!m) sockets.set(k, (m = socket(kind, side))); return m; };
 /** The supporting hand lies under the fore-end, palm up, fingers across. */

@@ -81,6 +81,17 @@ export default game({
     'In line with the strip, hold {throttle-} and let it sink. She settles by herself if you let her.',
     'To leave: full {throttle+}, then pull {stick.back}. Cloud means ice. Watch the fuel. Land gently.',
   ],
+  // with friends on 52in1, and on its title screen
+  hub: {
+    about: 'Fly the last mail over the mountains of Alaska in an old bush plane: four strips, one afternoon, less light and more weather on every leg, and a film crew behind your shoulder.',
+    tags: ['story', 'exploration'], color: '#6f8f9f', goal: 'Bring the mail to all four strips, and land gently', covers: ['on the way to the lake', 'over the pass'],
+  },
+  clips: {
+    'on the way to the lake': { seconds: 18, skip: 3 },
+    'the gravel bar': { seconds: 18, from: { leg: 1, fuel: 0.3, score: 180, hard: 0.8, late: false }, skip: 6 },
+    'over the pass': { seconds: 20, from: { leg: 2, fuel: 0.3, score: 350, hard: 0.8, late: false }, skip: 15 },
+    'snow at kestrel': { seconds: 20, from: { leg: 3, fuel: 0.3, score: 500, hard: 0.8, late: false }, skip: 15 },
+  },
   actions: {
     heat: { type: 'button', pad: 'left', keys: 'H', label: 'Carb heat' },
     skip: { type: 'button', pad: 'cross', keys: 'Enter', label: 'Next scene' },
@@ -120,7 +131,7 @@ export default game({
     const s = {
       land, plane, stops, leg, scene: false, choice: null as string | null, late: saved?.late ?? false,
       score: saved?.score ?? 0, hard: saved?.hard ?? 0, calls: 0, still: 0, astray: 0, off: 0, said: null as string | null, told: {} as Record<string, number>, shout: 0, landing: null as unknown,
-      air: 0, dead: false, lastIce: 0, lastTouch: 0, bad: 0, fuelSaid: false, frame: 0,
+      air: 0, dead: false, lastIce: 0, lastTouch: 0, bad: 0, fuelSaid: false, frame: 0, far0: -1, far: 1,
     };
 
     // Whose voice these are, for the packer: it cannot tell from the table.
@@ -264,6 +275,8 @@ export default game({
   update(g, all, dt) {
     const { s, stop, lose } = all, p = s.plane, strip = s.stops[s.leg], way = p.approach;
     if (s.dead) return;
+    // beside others: the bags so far, and how much of the way to the next strip is behind him. The end counts on the same scale
+    if (s.far0 !== s.leg) { s.far0 = s.leg; s.far = p.position.distanceTo(strip.position); } g.standing(Math.round(s.score + 150 * Math.max(0, 1 - p.position.distanceTo(strip.position) / Math.max(1, s.far))), 'points');
     if (p.wrecked) { g.cam.shake(1.5); return lose('THEY FOUND THE CAMERA', `${p.cause![0].toUpperCase()}${p.cause!.slice(1)}.`, 1.6); }
     if (s.scene) { p.controls.throttle = 0; return; }
     if (!p.onGround) s.air += dt;
