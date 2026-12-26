@@ -93,6 +93,7 @@ export class World implements WorldPart {
   }
 
   remove(object: Object3D): void {
+    if (!object?.isObject3D) fail('world.remove', object ? 'that is no object of three.js' : 'there is nothing to take away', 'people, cars, aircraft and things that props.add gave go by themselves: joe.remove(). A mesh goes with g.world.remove(mesh).');
     const under = (x: Object3D | null): boolean => { for (; x; x = x.parent) if (x === object) return true; return false; };
     this.solids = this.solids.filter((x) => !under(x.owner) && !under(x.object));
     this.moving = this.moving.filter((x) => !under(x.owner) && !under(x.object));
