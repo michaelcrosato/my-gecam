@@ -8,7 +8,7 @@ import type { Person } from '../people/person.ts';
 import type { Car } from '../vehicles/car.ts';
 import { changes, parts, type Plain } from './mirror.ts';
 import { head, In, Out, put } from './wire.ts';
-import { BATCH, DT, type Event, FLOW, hung, kindOf, Mover, PACKET, SELDOM, type Shown, shownIn, shownOut, STATE, TOLD, World } from './world.ts';
+import { BATCH, DT, type Event, FLOW, hung, kindOf, Mover, PACKET, SELDOM, type Shown, shownIn, shownOut, STATE, STICK, TOLD, World } from './world.ts';
 
 type Any = any;
 type At = { readonly x: number; readonly y: number; readonly z: number };
@@ -111,8 +111,8 @@ export class Host extends World {
   }
   /** Thirty times a second: what he presses, where he is. */
   private pose(g: Guest, d: string, now: number, sent: number): void {
-    const r = new In(d), k = g.presses.names.length, count = Array.from({ length: k }, () => r.u(4)), held = Array.from({ length: k }, () => r.u(1) === 1); r.raw(0); const s = shownIn(r), clock = Math.max(now, this.round.now), was = g.shots; s.t = Math.min(s.t, Math.floor(clock * 60)); if (r.broken || !r.done || !g.heard(s, now, sent, clock)) return;
-    g.presses.learn(count, held); if (g.shots > was) this.run.as(g.p, () => (this.run.weapons as Any).spent(g.shots - was)); g.said = { ...s, car: s.car && s.k === g.k && g.his && this.run.things!.of(g.car!) === s.car.n && kindOf(g.car!) === s.car.kind ? s.car : null }; // of cars he speaks only for his own
+    const r = new In(d), k = g.presses.names.length, count = Array.from({ length: k }, () => r.u(4)), held = Array.from({ length: k }, () => r.u(1) === 1), sticks = Array.from({ length: g.presses.wide }, () => r.s(STICK[0], STICK[1])); r.raw(0); const s = shownIn(r), clock = Math.max(now, this.round.now), was = g.shots; s.t = Math.min(s.t, Math.floor(clock * 60)); if (r.broken || !r.done || !g.heard(s, now, sent, clock)) return;
+    g.presses.learn(count, held); g.presses.lean(sticks); if (g.shots > was) this.run.as(g.p, () => (this.run.weapons as Any).spent(g.shots - was)); g.said = { ...s, car: s.car && s.k === g.k && g.his && this.run.things!.of(g.car!) === s.car.n && kindOf(g.car!) === s.car.kind ? s.car : null }; // of cars he speaks only for his own
   }
   /**
    * What he says of himself, of his car, and of the world he has built. His page may be anybody's: of all it says only numbers within their bounds are taken in, and names of what he was given or what his car

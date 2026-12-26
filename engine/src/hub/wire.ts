@@ -79,7 +79,7 @@ const FAR: Field = ['s', 0.001, 26], HIGH: Field = ['s', 0.001, 24];
  */
 export const LAYOUT = {
   /** Player.take: place, speed, heading, pitch, lean; what he does; shots; how often he was put somewhere. */
-  player: [FAR, HIGH, FAR, ['s', 0.02, 11], ['s', 0.05, 11], ['s', 0.02, 11], ['a', 12], ['s', 0.25, 10], ['s', 1 / 15, 5], ['u', 1, 6], ['c', 6], ['c', 6]],
+  player: [FAR, HIGH, FAR, ['s', 0.02, 11], ['s', 0.05, 11], ['s', 0.02, 11], ['a', 12], ['s', 0.25, 10], ['s', 1 / 15, 5], ['u', 1, 6], ['c', 6], ['c', 6], ['u', 0.05, 7]],
   /** Person.take: place, speed, heading; where he looks, as heading and pitch; how ready his hands are; what he does. */
   person: [['s', 0.004, 24], ['s', 0.004, 22], ['s', 0.004, 24], ['s', 0.03, 10], ['s', 0.06, 9], ['s', 0.03, 10], ['a', 10], ['a', 9], ['s', 1.5, 8], ['u', 1 / 15, 4], ['u', 1, 6]],
   /** Car.take: place, speed, attitude, turning; angle of the front wheels, throttle, brake, revs, gear; switches; how often it was put somewhere. */

@@ -1,5 +1,6 @@
 import { Object3D, Vector3 } from 'three/webgpu';
 import { Operator } from '../camera/holders.ts';
+import type { Cam } from '../camera/index.ts';
 import { type HoldId, HOLDS, LEAN } from '../camera/motion.ts';
 import type { Facing, Game, Hit, Person, Place, PlayerPart, Surface, Target, Vehicle } from '../contract.ts';
 import { fail, options } from '../core/errors.ts';
@@ -348,13 +349,14 @@ export class Player implements PlayerPart {
   private get link(): Link | null { return (this.g as any).link ?? null; }
   /**
    * What only he knows, said by his own copy many times a second: feet and speed, heading, pitch, how far he leans; grounded 1, low 2, aims 4, torch on 8; shots he has fired; how often he was put
-   * somewhere. In a vehicle that is told by itself, and here is only where he looks.
+   * somewhere; where the zoom of his camera stands, in doublings from half the machine's own. In a vehicle that is told by itself, and here is only where he looks.
    */
   static readonly SHAPE: Shape = SHAPES.player;
-  take(): number[] { const p = this.position, v = this.velocity; return [p.x, p.y, p.z, v.x, v.y, v.z, this.heading, this.pitch, this.leant, (this.grounded ? 1 : 0) | (this.crouching ? 2 : 0) | (this.aiming ? 4 : 0) | (this.torch.on ? 8 : 0), this.shots, this.warps.facts()[0]]; }
+  take(): number[] { const p = this.position, v = this.velocity; return [p.x, p.y, p.z, v.x, v.y, v.z, this.heading, this.pitch, this.leant, (this.grounded ? 1 : 0) | (this.crouching ? 2 : 0) | (this.aiming ? 4 : 0) | (this.torch.on ? 8 : 0), this.shots, this.warps.facts()[0], Math.max(0, Math.log2((this.g.cam as unknown as Cam).zoomed * 2))]; }
   give(n: readonly number[]): void {
     if (n[11] !== this.warps.facts()[0]) return; // said before he was put where he is now
     const f = n[9]!; if (!this.vehicle) { this.position.set(n[0]!, n[1]!, n[2]!); this.velocity.set(n[3]!, n[4]!, n[5]!); this.heading = n[6]!; } this.pitch = n[7]!; this.leant = n[8]!; this.grounded = !!(f & 1); this.crouching = !!(f & 2); this.aiming = !!(f & 4); this.torch.on = !!(f & 8); this.due += Math.max(0, Math.min(6, n[10]! - this.shots)); this.shots = n[10]!;
+    if (n[12] !== undefined) (this.g.cam as unknown as Cam).stands(2 ** n[12] / 2); // what is in his picture is a matter of the rules, and only he turns that ring
   }
   /** Shots he has fired since the run began, counted by his hands; and those of a far one that have not been seen here yet. @internal */
   shots = 0; due = 0;
