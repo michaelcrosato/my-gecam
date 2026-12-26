@@ -9,7 +9,7 @@ import type { Past, Phase, Screens, Session } from '../core/session.ts';
 import type { Way } from '../core/together.ts';
 import { languageName, show, tongue, width } from '../core/tongue.ts';
 import { actionGlyphs, actionsIn, CALLED, controlsMenu, createMenu, fitPicture, fittings, glyph, type Input, keepAwake, type Menu, type MenuItem, type MenuOptions, MODE, type Mode, presets, PS, setsOf, watched } from '../input/index.ts';
-import { art, tally, type Card, ENDING, escape, plain } from './art.ts';
+import { art, tally, type Card, endingOf, escape, plain } from './art.ts';
 import { icon } from '../input/icons.ts';
 import { type Ended, Reel, takesOf } from '../hub/attract.ts';
 import type { Scene } from '../core/session.ts';
@@ -423,8 +423,8 @@ export class GameScreens implements Screens {
     m.el.prepend(div('deck', `${romSVG(`${show('engine', 'PAUSE')} ❚`, { edge: '#000' })}${this.couch.word() || (why ? `<p class="why">${own(why)}</p>` : '')}${this.hud.aim ? `<p>${spoken(this.input, show('goal', this.hud.aim))}</p>` : ''}`));
   }
   private results(r: Results): void {
-    const names = ENDING[this.look.style], counted = r.score !== undefined, { round } = this.s, others = round && round.part.players.length > 1 ? [show('engine', 'Waiting for the others')] : [];
-    this.screen = tongue.guide(div(`screen results ${r.won ? 'won' : 'lost'}`, art(this.look.style, { ...this.card(r.title?.trim() ? show('end_title', r.title.trim()) : show('engine', names[r.won ? 0 : 1]), '', [...(r.lines ?? []).map(String).filter((l) => l.trim()).slice(0, (counted ? 3 : 4) - others.length).map((l) => show('end_line', l)), ...others]), players: r.players, won: r.won, score: counted ? { ...tally(r.score!, round ? null : this.s.best), ...(this.s.dev.marked ? { fresh: false } : {}) } : undefined })));
+    const counted = r.score !== undefined, { round } = this.s, others = round && round.part.players.length > 1 ? [show('engine', 'Waiting for the others')] : [];
+    this.screen = tongue.guide(div(`screen results ${r.won ? 'won' : 'lost'}`, art(this.look.style, { ...this.card(r.title?.trim() ? show('end_title', r.title.trim()) : show('engine', endingOf(this.look.style, r)), '', [...(r.lines ?? []).map(String).filter((l) => l.trim()).slice(0, (counted ? 3 : 4) - others.length).map((l) => show('end_line', l)), ...others]), players: r.players, won: r.won, timed: r.timed, score: counted ? { ...tally(r.score!, round ? null : this.s.best), ...(this.s.dev.marked ? { fresh: false } : {}) } : undefined })));
     const foot = div('foot'); this.screen.append(foot); this.layer.append(this.screen);
     if (round) { this.finish(this.screen); return; } // what comes next is the hub's
     const title = (): void => void this.go(true); this.open({ className: 'end-menu', root: foot, flick: this.screen, deaf: DEAF, onStart: () => {}, onBack: () => { title(); return false; }, items: [...(r.won ? [] : this.checkpoint(false)), { id: 'again', label: !r.won && this.further ? 'From the start' : watched(this.s.spec.controls) ? 'Watch again' : 'Again', onSelect: () => void this.go(false) }, ...this.saves(), { id: 'title', label: 'Title', onSelect: title }] });

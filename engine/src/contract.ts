@@ -506,6 +506,8 @@ export interface Results {
   won: boolean; title?: string; lines?: string[]; score?: number;
   /** Of several players, best first: for the results screen. */
   readonly players?: readonly Placed[];
+  /** The time of a challenge was up in which one gets as far as one can (`most`): short of its target nobody has lost anything. @internal */
+  timed?: boolean;
 }
 /** How one of several has done. */
 export interface Placed { readonly n: number; readonly name: string; readonly color: string; readonly won: boolean; readonly score: number | null; readonly out: boolean }

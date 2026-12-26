@@ -36,7 +36,7 @@ challenges: {
 },
 ```
 - `kind`: a **moment** lasts `seconds` 3 to 15; a game has five of them or none, and three are played in a row. **short** up to 150 s, **medium** 300, **long** 600: one is enough.
-- Three sorts of goal: reach `target` (over as soon as `watch` gives it), `lasts: true` (hold out; seconds are counted), `most: true` (as much as possible; `target` is what a good first try makes).
+- Three sorts of goal: reach `target` (over as soon as `watch` gives it), `lasts: true` (hold out; seconds are counted), `most: true` (as much as possible; `target` is what a good first try makes, and when the time is up without it the page says so and calls nobody a loser).
 - `goal` also stands on the screen, from the countdown on; in a moment nothing else does, whatever the game itself passes to `g.ui.goal`. How it is done, which keys, belongs into one `g.ui.tell` in `set`: it follows as soon as the clock runs. `watch` starts at 0 and says how far he has got also when he fails. `args` and `from` give `build` what `g.args` and `g.from` are, to begin further in. `g.challenge` is its name, or null.
 - If the game ends itself meanwhile, by `g.end` from wherever, that is the end of the challenge too, and its `won` decides.
 - `verb` is one of 52in1's thirty: aim balance block build catch climb collect defeat defend destroy dodge drift escape find fly hide hit jump land park race reach score shoot sneak solve steer stop survive throw.
