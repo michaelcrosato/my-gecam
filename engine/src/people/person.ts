@@ -160,9 +160,11 @@ export class Person implements Contract {
   joint(name: string): Object3D {
     const short: Record<string, string> = { chest: 'upperChest', pelvis: 'hips', leftElbow: 'leftLowerArm', rightElbow: 'rightLowerArm', leftKnee: 'leftLowerLeg', rightKnee: 'rightLowerLeg', eyes: 'head' };
     const n = short[name] ?? name; choose('person.joint', 'joint', n, J, `Also: ${Object.keys(short).join(', ')}.`);
-    if (!this.body.exact && !this.limp) { this.body.exact = true; this.exactly(0); } // until now nobody needed the joints: they are where the last picture was
+    this.pin();
     return this.body.anchor(J[n]);
   }
+  /** From now on he is posed in every step, beginning with this one. In a large cast only pictures do that until somebody needs his joints, and till then they are where the last picture was. */
+  private pin(): void { if (this.body.exact || this.limp) return; this.body.exact = true; this.exactly(0); }
   /** The eyes, in the world. */
   eye(out = new Vector3()): Vector3 { this.at(J.head, out); out.y += 0.09; return out; }
   /** Where a joint is, for the rules of the game. */
@@ -457,7 +459,7 @@ export class Person implements Contract {
     this.health = 0; this.fell = [push.x, push.y, push.z]; if (this.line) { this.body.face.hush(); (this.g.ui as any).subtitle?.(''); } this.letGo();
     this.mind?.end(); this.habit?.end(); this.habit = null; this.body.dead = true; this.body.aim = null; this.body.gaze = null; this.body.wheel = null; this.drop('right'); this.drop('left');
     if (this.seat) { this.body.lean = [0.24, 0, this.rng.chance(0.5) ? 0.2 : -0.2]; this.body.play('base', this.people.clip(this.body.proto.sex === 'f' ? 'f_sit_chair_idle_neutral_01' : 'm_sit_chair_idle_neutral_01', 'person'), { fade: 0.5, speed: 0.001 }); this.g.log(`${this.name} is down`); return; } // slumps in the seat and rides on
-    this.limp = new Limp(this.body, this.g.world as World, this.velocity.clone(), push, at); this.fellAt.copy(this.position); this.velocity.set(0, 0, 0); this.g.log(`${this.name} is down`);
+    this.pin(); this.limp = new Limp(this.body, this.g.world as World, this.velocity.clone(), push, at); this.fellAt.copy(this.position); this.velocity.set(0, 0, 0); this.g.log(`${this.name} is down`);
   }
   /** Nothing he was told to do will come to an end by itself any more, for the dead and those who are gone take no steps: whoever waits for it goes on now. */
   private letGo(): void {
@@ -675,8 +677,8 @@ export class Person implements Contract {
    * before that of the vehicles, the car still stands where it was: 40 cm further back at 90 km/h.
    */
   along(dt: number): void { if (this.gone || this.limp || !this.seat) return; this.sitIn(); this.exactly(dt); }
-  /** Poses the body in this very step if anything in the game depends on where its joints are. */
-  private exactly(dt: number): void { if (this.driven || this.mind || this.people.few) this.body.exact = true; if (!this.body.exact && !this.limp) return; this.steering?.(dt); this.object.updateMatrixWorld(false); this.body.pose(dt); this.posed = this.g.engine.tick; }
+  /** Poses the body in this very step if anything in the game depends on where its joints are: of whoever lies there wounded shots and helpers ask, and how he writhes only a pose knows. */
+  private exactly(dt: number): void { if (this.driven || this.mind || this.hurting || this.people.few) this.body.exact = true; if (!this.body.exact && !this.limp) return; this.steering?.(dt); this.object.updateMatrixWorld(false); this.body.pose(dt); this.posed = this.g.engine.tick; }
   private posed = -1;
   /** Works out the picture. */
   frame(dt: number): void { if (this.gone || this.frozen > 2) return; if (this.limp?.done) this.frozen++; if (this.posed !== this.g.engine.tick) { this.steering?.(dt); this.object.updateMatrixWorld(false); this.body.pose(dt); } this.body.show(dt); }

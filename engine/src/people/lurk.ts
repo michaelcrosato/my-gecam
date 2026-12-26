@@ -42,6 +42,8 @@ export abstract class Lurker {
   protected get byPlayer(): boolean { return !!this.player; }
   /** Everybody who might see it: all lenses there are, if it is there for a player, else only the one it is there for. */
   protected get lookers(): readonly Looker[] { return this.byPlayer ? this.everyLens : [{ eye: headOf(this.who, new Vector3()), cam: null, who: null }]; }
+  /** All before whom it may not come out of nothing, be gone, or stand somewhere else: those, and the lenses of all who play. While it hunts an actor somebody films the two of them. */
+  private get witnesses(): readonly Looker[] { const mind = this.lookers, all = this.everyLens; return mind === all ? all : [...mind, ...all]; }
   /** The lenses of all who play. */
   protected get everyLens(): readonly Looker[] {
     const cams = lensesOf(this.g); if (this.seers?.cams !== cams) { const eyes = eyesOf(this.g), all = playersOf(this.g); this.seers = { cams, list: cams.map((cam, i) => ({ eye: eyes[i]!.position, cam, get who() { return cams.length > 1 ? all[i] : null; } })) }; } return this.seers.list;
@@ -62,14 +64,14 @@ export abstract class Lurker {
     for (let i = 0; i < 5; i++) { const h = this.g.world.ray(from, dir, all - gone - 0.05, { people: false }); if (!h) return true; if (h.surface !== 'glass') return false; gone += h.distance + 0.03; from.addScaledVector(dir, h.distance + 0.03); if (gone > all - 0.06) return true; } return false;
   }
   /** Too dark to be seen there: his own light, good for 18 m on tape, does not reach it, no other lamp shines on it, no night vision. */
-  protected gloom(q: Vector3, d: number, l: Looker): boolean { return this.g.sky.night && !(d < 18 && (l.who ? burns(l.who.torch, l.cam) : this.light())) && !(d < 14 && l.cam?.nightShot) && this.people.lightAt(q, l.cam ? l.eye : this.g.engine.eye.position) < 0.7; }
+  protected gloom(q: Vector3, d: number, l: Looker): boolean { const by = l.who ?? (l.cam ? playersOf(this.g)[0] : null); return this.g.sky.night && !(d < 18 && (by ? burns(by.torch, l.cam) : this.light())) && !(d < 14 && l.cam?.nightShot) && this.people.lightAt(q, l.cam ? l.eye : this.g.engine.eye.position) < 0.7; }
   /** Until the sun stands twelve degrees below the horizon a body is an outline against the sky at least, lamp or no lamp: too dark to be told, but not to come out of nothing. */
   private get dusk(): boolean { return (this.g.sky.sun?.altitude ?? -90) > -12; }
   protected looks(dt: number): void {
     if ((this.lookIn -= dt) <= 0) {
       this.lookIn = 0.06; const was = this.seen; this.seen = this.watched = false; if (!this.hidden) {
         this.p.at(J.head, b); this.p.at(J.chest, c);
-        for (const l of this.lookers) { const lit = !this.gloom(c, l.eye.distanceTo(c), l); if (lit && (this.framed(b, l) || this.framed(c, l))) { this.seen = this.watched = true; break; } this.watched ||= (lit || this.dusk) && (this.framed(b, l, true) || this.framed(c, l, true)); }
+        const dim = (l: Looker) => this.gloom(c, l.eye.distanceTo(c), l); this.seen = this.lookers.some((l) => !dim(l) && (this.framed(b, l) || this.framed(c, l))); this.watched = this.seen || this.witnesses.some((l) => (this.dusk || !dim(l)) && (this.framed(b, l, true) || this.framed(c, l, true)));
       }
       if (this.seen && !was && this.unseen > 1.5) this.sighted();
     }
@@ -78,7 +80,7 @@ export abstract class Lurker {
     this.alone = this.watched ? 0 : this.alone + dt;
   }
   /** Would nobody see a body that stood there: out of everybody's picture whatever window he has, behind something all over, or in the dark? */
-  protected covered(q: Vector3): boolean { return this.lookers.every((l) => this.hides(q, l)); }
+  protected covered(q: Vector3): boolean { return this.witnesses.every((l) => this.hides(q, l)); }
   private hides(q: Vector3, l: Looker): boolean {
     const e = l.eye, d = flat(q, e); if (d < 3) return false; if (d > 6 && this.gloom(b.set(q.x, q.y + 1, q.z), d - 7, l) && !this.dusk) return true; const x = -(q.z - e.z) / d, z = (q.x - e.x) / d;
     for (const y of [0.4, 1.1, 1.9]) for (const k of [-0.36, 0, 0.36]) if (this.framed(b.set(q.x + x * k, q.y + y, q.z + z * k), l, true)) return false; return true;

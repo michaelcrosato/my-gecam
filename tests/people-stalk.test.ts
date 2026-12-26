@@ -81,6 +81,14 @@ describe('something hunts', () => {
       assert.ok(off > 1.8 && off < 4, `it goes after ${off.toFixed(1)} s`); assert.ok(went > 3, `${went.toFixed(1)} m on foot`); assert.ok((hunt as any).will > 20, 'and it costs him no patience');
     }
   });
+  test('it hunts somebody the player films: before his lens it does not come out of nothing either, nor is it gone or somewhere else in the next picture', () => {
+    let shown = 0; for (const night of [false, true]) for (let seed = 1; seed <= 5; seed++) {
+      const l = wood(seed, { trunks: 90 }), g = l.g, me = l.me, r = g.rng.fork('scene') as Random; g.sky.night = night; g.sky.glow = night ? 0.2 : 0; me.torch.on = false; me.position.set(0, 0, 26); me.heading = 0; // by night with the light of a street lamp everywhere
+      const norm = l.people.add('man_denim_jacket', { at: [0, 0], name: 'Norm' }), it = l.people.add('creature_tall', { at: [0, -40] }), hunt = it.stalk(norm, { rest: 5, patience: 0.4 }); let over = false, next = 0, there = it.object.visible; hunt.on('caught', () => { over = true; }); const was = it.position.clone(), full = (q: THREE.Vector3) => [0.4, 1.1, 1.8].some((y) => g.cam.inFrame(V(q.x, q.y + y, q.z), { seen: true }));
+      l.go(60, () => { if (over) return; if ((next -= DT) < 0) { next = 12; norm.goTo([r.range(-12, 12), r.range(-14, 4)]); } const now = it.object.visible, at = it.position, say = `seed ${seed}${night ? ', by night' : ''}, ${flat(at, me.position).toFixed(0)} m before the lens, after ${g.time.toFixed(1)} s`; if (now && full(at)) shown += DT;
+        if (now !== there) assert.ok(!full(now ? at : was), `${now ? 'comes out of nothing' : 'is gone'} in the middle of the picture: ${say}`); else if (now) assert.ok(flat(at, was) < 0.5 || !(full(was) || full(at)), `is somewhere else in the next picture: ${say}`); there = now; was.copy(at); });
+    } assert.ok(shown > 20, `the lens has seen it for only ${shown.toFixed(0)} s`);
+  });
   test('says when it comes, once for each approach; a light left on shortens its patience as much as the game wants', () => {
     const first = (light: number, on = true) => { let sum = 0; for (let seed = 1; seed <= 6; seed++) { const l = wood(seed), { hunt } = hunter(l, { patience: 0.6, rest: 4, light }); l.me.torch.on = on; let came = 0, charged = 0; hunt.on('comes', () => { came ||= l.g.time; }); hunt.on('hunt', () => { charged ||= l.g.time; assert.ok(came, 'it has come before'); }); l.go(130, () => { if (charged) l.me.alive = false; }); sum += (charged || 130) - came; } return sum / 6; }, none = first(1), usual = first(2), dear = first(5);
     assert.ok(none > usual * 1.5 && usual > dear * 1.5, `charges ${none.toFixed(0)}, ${usual.toFixed(0)} and ${dear.toFixed(0)} s after it has come`); assert.ok(none > 55 && none < 95, `68 s of patience without a price: ${none.toFixed(0)}`);
