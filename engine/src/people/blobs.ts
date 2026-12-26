@@ -36,8 +36,10 @@ export function* bodyOf(f: BlobFile, id: string): Generator<undefined, BlobBody,
 
 /** Places of all joints with the arms held out. */
 function places(h: Pick<BlobInfo, 'rest' | 'hip'>): Float32Array { const at = new Float32Array(N * 3), r = h.rest; for (let i = 0; i < N; i++) for (let k = 0; k < 3; k++) at[i * 3 + k] = i ? at[PARENT[i] * 3 + k] + r[i * 3 + k] : r[k]; if (!r[0] && !r[1] && !r[2]) for (let i = 0; i < N; i++) at[i * 3 + 1] += h.hip; return at; }
-/** Is there hair a hand's width below the head's joint? */
-function hangs(b: BlobColumns, at: Float32Array): boolean { const low = at[J.head * 3 + 1] - 0.12; for (let i = 0; i < b.n; i++) if (b.part[i] === PART.hair && b.alpha[i] > 90 && b.place[i * 3 + 1] < low) return true; return false; }
+/** What lies under the chin is a collar or a shadow on the throat, whatever the file calls it: hair hangs beside the neck and behind it. */
+const throat = (b: BlobColumns, i: number, at: Float32Array): boolean => Math.abs(b.place[i * 3] - at[J.head * 3]) < 0.06 && b.place[i * 3 + 2] > at[J.head * 3 + 2] + 0.04;
+/** Is there hair a hand's width below the head's joint? A few stray blobs are none. */
+function hangs(b: BlobColumns, at: Float32Array): boolean { const low = at[J.head * 3 + 1] - 0.12; let n = 0; for (let i = 0; i < b.n; i++) if (b.part[i] === PART.hair && b.alpha[i] > 90 && b.place[i * 3 + 1] < low && !throat(b, i, at)) n++; return n > b.n / 500; }
 
 const TRUNK = new Set([J.chest, J.upperChest, J.leftShoulder, J.rightShoulder, J.leftUpperArm, J.rightUpperArm, J.leftLowerArm, J.rightLowerArm]), SHIN = new Set([J.leftLowerLeg, J.rightLowerLeg, J.leftFoot, J.rightFoot]), HEAD = new Set([J.head, ...BELOW[J.head]]);
 /** Which garment every blob of cloth belongs to: 1 the top, 2 the trousers. Chest and shins are plain; what lies between goes to whom its colour and its height speak for. */
@@ -70,7 +72,7 @@ function pack(b: BlobColumns, W: Uint32Array, box: number[], at: Float32Array, l
   for (let i = 0; i < b.n; i++) {
     const o = i * WORDS, p = b.part[i], code = p === PART.shoes ? 3 : p === PART.clothes ? worn[i] : 0; let head = p >= PART.face && p <= PART.lid ? 255 : 0; for (let k = 0; k < 4; k++) { js[k] = b.joint[i * 4 + k]; ws[k] = b.weight[i * 4 + k]; if (HEAD.has(js[k])) head += ws[k]; }
     // The lower part of long hair goes to the joint that swings.
-    if (loose && p === PART.hair) { const u = Math.min(1, Math.max(0, (top - 0.01 - b.place[i * 3 + 1]) / 0.2)), w = Math.round(255 * u * u * (3 - 2 * u)); if (w) { const k = ws.indexOf(Math.min(...ws)), rest = 255 - ws[k] || 1; let left = 255 - w; for (let c = 0; c < 4; c++) if (c !== k) { ws[c] = Math.min(left, Math.round((ws[c] / rest) * (255 - w))); left -= ws[c]; } js[k] = TIP; ws[k] = w + left; } }
+    if (loose && p === PART.hair && !throat(b, i, at)) { const u = Math.min(1, Math.max(0, (top - 0.01 - b.place[i * 3 + 1]) / 0.2)), w = Math.round(255 * u * u * (3 - 2 * u)); if (w) { const k = ws.indexOf(Math.min(...ws)), rest = 255 - ws[k] || 1; let left = 255 - w; for (let c = 0; c < 4; c++) if (c !== k) { ws[c] = Math.min(left, Math.round((ws[c] / rest) * (255 - w))); left -= ws[c]; } js[k] = TIP; ws[k] = w + left; } }
     // Loose cloth hangs on its two strongest joints as they are, and as they were.
     if (hangs[i] > 0.01) { let p1 = 0; for (let c = 1; c < 4; c++) if (ws[c] > ws[p1]) p1 = c; let p2 = p1 ? 0 : 1; for (let c = 0; c < 4; c++) if (c !== p1 && ws[c] > ws[p2]) p2 = c; const a = js[p1], c = js[p2], both = ws[p1] + ws[p2] || 1, w = Math.round((ws[p1] / both) * 255), la = lateOf.get(a), lc = lateOf.get(c), k = hangs[i]; js[0] = a; js[1] = c; js[2] = la ?? a; js[3] = lc ?? c; ws[2] = Math.round(w * k); ws[3] = Math.round((255 - w) * k); ws[0] = w - ws[2]; ws[1] = 255 - w - ws[3]; }
     // First comes the joint whose share of the skin changes here, with where it was if that counts; then the others.

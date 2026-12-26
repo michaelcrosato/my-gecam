@@ -131,6 +131,15 @@ class Rig {
     const v = new Vector3(p.x, p.y + 0.03, p.z).sub(this.eye.position).applyQuaternion(this.eye.quaternion.clone().invert()), far = -v.z; if (far < 0.4) return; // face and neck
     const { x: tx, y: ty } = this.middle; e.spot = { x: v.x / far / tx, y: -v.y / far / ty, w: 0.13 / far / tx, h: 0.19 / far / ty };
   }
+  /** Where a point is in a picture that takes in so much: 0..1 across and down. */
+  protected framed(p: Vector3, s: Slopes, bend: number, seen = true): { x: number; y: number; size: number } | null {
+    const q = p.clone().sub(this.eye.position).applyQuaternion(this.eye.quaternion.clone().invert());
+    if (q.z > -0.05) return null;
+    const u = q.x / -q.z / s.x, v = q.y / -q.z / s.y, k = straighten(u, v, s.x / s.y, bend), x = 0.5 + (u * k) / 2, y = 0.5 - (v * k) / 2;
+    if (x < 0 || x > 1 || y < 0 || y > 1) return null;
+    if (seen && !this.g.world.sees(this.eye.position, p)) return null;
+    return { x, y, size: k / (-q.z * s.y * 2) }; // share of the picture height that one metre fills there
+  }
   protected lens(dt: number): void {
     this.pull(dt); this.expose(); const e = this.view.electronics, k = Math.log(this.wanted / e.zoom), max = 0.9 * dt; // a servo zoom: about a second per doubling
     e.zoom *= Math.exp(Math.max(-max, Math.min(max, k * 6 * dt)));
@@ -141,6 +150,8 @@ class InsetRig extends Rig implements Inset {
   on = true;
   constructor(g: Game, view: View, eye: Eye) { super(g, view, eye); }
   get texture(): GPUTexture { return this.view.recorder.picture; }
+  /** Is anything of it to be seen? In every window it is 4:3, and a bent one takes in a little more. */
+  maySee(p: Vector3, o: { seen?: boolean } = {}): boolean { if (!this.on || !this.holder) return false; const a = (this.fov * Math.PI) / 180, t = Math.tan(a / 2) * (1 + 1.25 * bendOf(this.view.model.lens, a)); return this.framed(p, { x: t, y: t * 0.75 }, 0, o.seen) !== null; }
   run(dt: number): void { if (!this.on || !this.holder) return; this.holder.step(dt, this.eye); if (this.late) { this.late = false; this.over(); } this.lens(dt); }
 }
 
@@ -244,18 +255,10 @@ export class Cam extends Rig implements CamPart {
     const t = Math.tan((this.fov * Math.PI) / 360); return this.framed(p, { x: t, y: t * 0.75 }, 0, o.seen);
   }
   onScreen(p: Vector3, o: { seen?: boolean } = {}): { x: number; y: number; size: number } | null { return this.framed(p, this.sees, bendOf(this.view.model.lens, (this.fov * Math.PI) / 180), o.seen); }
-  /** Whoever comes, goes or is put somewhere else because nobody sees it asks here. One frame for all windows, as `inFrame` is, but the largest there is: or things would come out of nothing at the sides of a wide one. */
-  maySee(p: Vector3, o: { seen?: boolean } = {}): boolean { return this.framed(p, this.most, 0, o.seen) !== null; }
+  /** Whoever comes, goes or is put somewhere else because nobody sees it asks here. One frame for all windows, as `inFrame` is, but the largest there is: or things would come out of nothing at the sides of a wide one. The second picture in the corner counts as well. */
+  maySee(p: Vector3, o: { seen?: boolean } = {}): boolean { return this.framed(p, this.most, 0, o.seen) !== null || this.insets.some((i) => i.maySee(p, o)); }
   /** Half of that frame, one metre away; a bent picture takes in a little more than a straight one. */
   get most(): Slopes { const fov = (this.fov * Math.PI) / 180, { x, y } = widest(fov), k = 1 + 1.25 * bendOf(this.view.model.lens, fov); return { x: x * k, y: y * k }; }
-  private framed(p: Vector3, s: Slopes, bend: number, seen = true): { x: number; y: number; size: number } | null {
-    const q = p.clone().sub(this.eye.position).applyQuaternion(this.eye.quaternion.clone().invert());
-    if (q.z > -0.05) return null;
-    const u = q.x / -q.z / s.x, v = q.y / -q.z / s.y, k = straighten(u, v, s.x / s.y, bend), x = 0.5 + (u * k) / 2, y = 0.5 - (v * k) / 2;
-    if (x < 0 || x > 1 || y < 0 || y > 1) return null;
-    if (seen && !this.g.world.sees(this.eye.position, p)) return null;
-    return { x, y, size: k / (-q.z * s.y * 2) }; // share of the picture height that one metre fills there
-  }
 
   /** Whoever a game has asked about in the last seconds: where he was in the picture, and how much he moves in it. */
   private tracks = new Map<Target, { x: number; y: number; asked: number; moves: number }>();
@@ -282,7 +285,7 @@ export class Cam extends Rig implements CamPart {
   get focused(): number | Target | null { return this.focusOn; }
   step(dt: number): void {
     const e = this.view.electronics;
-    if (this.seats.length > 1 && (shared(this.g) ? playersOf(this.g).map((p) => p.input) : [this.g.input]).some((i) => i.actionNames().includes('camera') && i.pressed('camera'))) { this.seat = (this.seat + 1) % this.seats.length; this.cut(this.seats[this.seat]); }
+    if (this.seats.length > 1 && (shared(this.g) ? playersOf(this.g) : [turnOf(this.g)]).some((p) => { const i = p?.input ?? this.g.input; return !p?.out && i.actionNames().includes('camera') && i.pressed('camera'); })) { this.seat = (this.seat + 1) % this.seats.length; this.cut(this.seats[this.seat]); }
     if (!this.holder) this.held('hand');
     this.holder!.step(dt, this.eye); if (this.late) { this.late = false; this.over(); }
     if (this.lift) { const l = this.lift, k = Math.min(1, (l.t += dt) / 1.1), s = k * k * (3 - 2 * k); this.eye.position.lerpVectors(l.p, this.eye.position, s); this.eye.quaternion.copy(l.q.clone().slerp(this.eye.quaternion, s)); if (k >= 1) this.lift = null; }

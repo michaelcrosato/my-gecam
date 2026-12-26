@@ -61,7 +61,7 @@ export class Stalker extends Lurker implements Stalk {
   private readonly prey: readonly Target[]; private choose = 0;
 
   constructor(p: Person, g: Game, people: People, whom: Target | readonly Target[], o: StalkOptions) {
-    const all = (Array.isArray(whom) ? whom : [whom]) as Target[], who = all[0]!; for (const t of all as any[]) if (!t || !(t.isObject3D || t.position)) fail('person.stalk', 'there is nobody to hunt', 'creature.stalk(g.player), creature.stalk(g.players), or a person made before this call.');
+    const all = (Array.isArray(whom) ? whom : [whom]) as Target[], who = all[0]!; if (!all.length) fail('person.stalk', 'the list of those to hunt is empty', 'creature.stalk(g.players) once they are there, or creature.stalk([dale, norm]).'); for (const t of all as any[]) if (!t || !(t.isObject3D || t.position)) fail('person.stalk', 'there is nobody to hunt', 'creature.stalk(g.player), creature.stalk(g.players), or a person made before this call.');
     super(p, g, people, who); this.prey = all; const v = options('person.stalk', o as any, { patience: ['number', 0.5], nerve: ['freezes|flees|charges', 'freezes'], light: ['number', 2], enters: ['boolean', true], near: ['positive', 7], rest: ['number', 25], catches: ['positive', 1.2], speed: ['positive', 4.8] }), t = who as any;
     if (t === p) fail('person.stalk', `${p.name} cannot hunt himself`, 'creature.stalk(g.player).');
     if (v.catches >= v.near) fail('person.stalk', `it charges from ${v.near} m but catches at ${v.catches} m`, 'leave room between them: near: 7, catches: 1.2.');

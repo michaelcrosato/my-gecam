@@ -10,7 +10,7 @@ at his own device: `shared-world`, comes by itself (`./gecam help shared-world`;
 Racing each other online, each in a copy of his own, comes by itself (`./gecam help hub`): there `where` is `'ghost'`, `'parallel'` or `'moments'`, and `g.players` is one.
 
 A page on which everybody presses a button to take a seat (a controller each, one may take the keyboard), names and colours, "RED: the controller is gone", pause by anybody, results with everybody's
-name: all there. Do not build it.
+name: all there. Do not build it. (Most browsers show four controllers: with the keyboard, or both its sides, five or six can play at one device.)
 
 ## Rules for several
 `g.players` is everybody. Alone it is a list of one, so what goes through it holds for one as well.
@@ -32,6 +32,7 @@ autopilot(g, s, pad) {}   // for each as well: give them different things to do,
 - One of them by hand: `p.input` `p.cam` `p.ui` `p.weapons` `p.torch`, or `g.as(p, () => { ... })` for a whole piece of code. `p.name` and `p.color` are what the others see; `walk({ name: 'Keane' })` gives a name.
 - **The end** `g.end({ winner: p, scores: [2, 1] })` says "RED WINS"; `winner: []` is a draw; without `winner` the highest score wins. On one side `won` as ever. Everybody stands on the results.
 - Doors, traffic, arrests, blasts and people who look up know all of them. But only who is named is fought and hunted: `thug.fight({ against: [...g.players] })`, `hunter.stalk(g.players)`: it wants whoever strays from the others or carries a light.
+- **Out** `g.out(p)`: he watches the others, and `each` leaves him out. His car rolls to a stand; one with `boards()` is free for the next, who pulls him out of the seat, as he does with the dead. A `g.run` begun for him goes on: ask `g.player.out` before it touches `g.cam`.
 - Players can hurt each other. `g.weapons.onHit((hit, by) => { ... })` tells you: `hit.person` is the body, `p.person` of one of them, and `by` the player who has fired.
 - The usual mistakes: `distanceTo(g.player.position)` in `update`; `by === g.player` (write `g.players.includes(by)`); one counter for all; a goal that one alone can finish while the other is far away.
 

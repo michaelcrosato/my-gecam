@@ -30,7 +30,7 @@ export class Bench {
   low = false; weak = false; flashes = 1; lighten(low: boolean): void { this.low = low; } canvas = null; scene = new THREE.Scene(); rng = new Random(1); time = 0; tick = 0; scripts = new Scripts(); extra: unknown[] = []; lamps = { found: [] }; air = { density: 0, height: 100, base: 0 }; wet = 0; heat = 0; fade = 1; still: ((dt: number) => void) | null = null;
   sky = { keyLux: [9e4, 9e4, 9e4], keyDir: V(0.3, 0.8, 0.5), backdrop: null, flash: 0, drift: [0, 0] }; light = quiet(); due = false; device = { queue: { onSubmittedWorkDone: async () => {} } };
   eye = { position: V(0, 1.6, 0), quaternion: new THREE.Quaternion() };
-  view: any = glass();
+  view: any = glass(); faces = 'blocks';
   /** As the engine divides its screen; nothing is taken with these either. */
   panes: any[] = [{ view: this.view, eye: this.eye, at: [0, 0, 1, 1], peg: null }];
   divide = (n: number): any[] => (this.panes = Array.from({ length: n === 3 ? 4 : n }, (_, i) => (i ? { view: glass(), eye: { position: V(0, 1.6, 0), quaternion: new THREE.Quaternion() }, at: [0, 0, 1, 1], peg: null } : this.panes[0])));
