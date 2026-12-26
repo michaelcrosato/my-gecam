@@ -691,7 +691,7 @@ export interface HubSpec {
   /** What several play at one device (`together`) they also play online, in one world, each at his own. false: not this game; ['co-op']: only that. */
   online?: boolean | ('co-op' | 'versus' | 'other')[];
   /** Up to three pictures for the wall: seconds of the autopilot's run, or names of clips. By itself the title and the two best of many. */
-  covers?: (number | string)[];
+  covers?: (number | string | readonly [clip: string, second: number])[];
   /** Who wrote this build: the model by its maker's name for it ('Claude Opus 5.6'), its effort, the agent tool it ran in. Also `./gecam package --model ... --effort ... --harness ...`. */
   model?: string; effort?: string; harness?: string;
 }

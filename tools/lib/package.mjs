@@ -39,14 +39,14 @@ const TAKE = async ({ clip, at, seed }) => {
   }
   return out;
 };
-/** The three pictures of the wall: the title, and two moments of play. `covers`: what the author wants them of, seconds of the autopilot's run or names of clips; otherwise the best of a dozen. */
+/** The three pictures of the wall: the title, and two moments of play. `covers`: what the author wants them of, seconds of the autopilot's run, names of clips (the best of five moments), or a clip and the second in it; otherwise the best of a dozen. */
 export async function takeCovers(browser, file, { covers = [], seconds = null, clips = [] } = {}) {
   const page = await browser.newPage({ width: 960, height: 720, dpr: 2 }), better = (a, b) => b.score - a.score, broken = () => { if (page.errors.length) throw new Error(page.errors[0].text.split('\n').slice(0, 3).join('\n')); };
   try {
     await page.goto(file, { timeout: 240000 }); for (const t0 = Date.now(); (await page.eval(() => globalThis.__gecamSession?.phase)) !== 'title'; await wait(150)) { broken(); if (Date.now() - t0 > 240000) throw new Error('the title screen did not come within four minutes'); }
     await page.eval(WORTH); const titles = []; for (const ms of [3500, 2300, 2300]) { await wait(ms); titles.push({ score: await page.eval(() => gcWorth()), jpeg: await page.screenshot(undefined, { source: 'page', format: 'jpeg', quality: 90 }) }); } // its card is up for ten seconds, and the scene behind it goes on
     const all = [], ask = async (o) => { const p = await page.evalWith({ timeout: 600000 }, TAKE, o); broken(); return p; }, wanted = covers.slice(0, 3), times = wanted.filter((c) => typeof c === 'number').sort((a, b) => a - b), own = [];
-    for (const clip of wanted.filter((c) => typeof c === 'string')) { const long = clips.find((c) => c.name === clip)?.seconds ?? 10; own.push((await ask({ clip, at: [0.25, 0.4, 0.55, 0.7, 0.88].map((k) => k * long) })).sort(better)[0]); } if (times.length) own.push(...(await ask({ at: times, seed: 1 })));
+    for (const [clip, second] of wanted.filter((c) => typeof c !== 'number').map((c) => [c].flat())) { const long = clips.find((c) => c.name === clip)?.seconds ?? 10; own.push((await ask({ clip, at: second !== undefined ? [second] : [0.25, 0.4, 0.55, 0.7, 0.88].map((k) => k * long) })).sort(better)[0]); } if (times.length) own.push(...(await ask({ at: times, seed: 1 })));
     if (own.length < 2) { const end = Math.min(seconds ?? 120, 400); all.push(...(await ask({ at: [...Array(12)].map((_, i) => 4 + ((end - 8) * (i + 0.6)) / 12), seed: 1 }))); }
     const best = [...own], rest = all.sort(better); for (const far of [Math.max(15, (seconds ?? 60) / 4), 8, 0]) for (const p of rest) if (best.length < 2 && !best.includes(p) && best.every((q) => q.clip || Math.abs(q.at - p.at) >= far)) best.push(p); if (!own.length) best.sort((a, b) => a.at - b.at); // two moments that lie apart show more than two good ones side by side
     const three = own.length > 2 ? own.slice(0, 3) : null; return { title: three ? Buffer.from(three[0].jpeg, 'base64') : titles.sort(better)[0].jpeg, play: (three ? three.slice(1) : best.slice(0, 2)).map((p) => ({ jpeg: Buffer.from(p.jpeg, 'base64'), at: p.at, clip: p.clip })) };

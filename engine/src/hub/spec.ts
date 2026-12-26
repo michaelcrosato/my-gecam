@@ -42,7 +42,7 @@ function hub(h: HubSpec): void {
   if (v.series !== undefined && (v.source === undefined || v.series.toLowerCase() === v.source.toLowerCase())) fail('game hub', v.source === undefined ? 'series is given, but no source' : 'series says the same as source', 'source is the work the game is based on, series the row it belongs to when that has another name. An original game has neither.');
   if (v.effort !== undefined) choose('game hub', 'effort', v.effort, table(EFFORTS)); if (v.model !== undefined && /^[a-z0-9.]+(?:-[a-z0-9.]+)+$/.test(v.model)) fail('game hub', `model is "${v.model}", an id`, "write the name its maker gives it, with its version: 'Claude Opus 5.6'.");
   for (const h of Array.isArray(v.online) ? v.online : []) choose('game hub', 'online', String(h), table(['co-op', 'versus', 'other']));
-  for (const c of v.covers ?? []) if (!(typeof c === 'number' && c >= 0) && typeof c !== 'string') fail('game hub', `covers has ${JSON.stringify(c)}`, "give seconds of the autopilot's run or names of clips: covers: [12, 'the stairs'].");
+  for (const c of v.covers ?? []) if (!(typeof c === 'number' && c >= 0) && typeof c !== 'string' && !(Array.isArray(c) && typeof c[0] === 'string' && c[1] >= 0)) fail('game hub', `covers has ${JSON.stringify(c)}`, "give seconds of the autopilot's run, names of clips, or a clip and the second in it: covers: [12, 'the stairs', ['the door', 4.5]].");
 }
 function challenge(id: string, c: Challenge<any>): void {
   const at = `game challenge "${id}"`;
