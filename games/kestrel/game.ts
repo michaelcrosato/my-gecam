@@ -145,7 +145,6 @@ export default game({
   // with friends on 52in1, and on its title screen
   // No world for several (no `together`): it would have one sky, and here hour and weather jump at every stop, for each when he gets there. Everybody flies in a world of his own, against the others' ghosts.
   hub: {
-    // Online only `parallel` and `ghost`: there is one sky for all, and its clock and weather jump at every stop, so two pilots in one world would tear the afternoon out of each other's hands.
     about: 'Fly the last mail into the mountains of Alaska in an old bush plane: four strips in one afternoon, each with less light and more weather, and a film crew behind your shoulder.',
     tagline: 'Four strips, one afternoon, one letter', genre: 'Flight', tags: ['story', 'exploration'], color: '#6f8f9f', minutes: 10,
     goal: 'Be the first to bring all four bags to their strips', covers: ['the last letter', 'low over the river'],
@@ -183,6 +182,7 @@ export default game({
   // what players may choose, kept between visits; in rounds and challenges everybody has the usual
   choices: {
     landing: ['Landing', { helped: 'She settles herself', own: 'You set her down' }, 'helped', { live: true, hint: 'In line with a strip, with the power eased back, she comes down by herself. Or do all of it yourself.' }],
+    hands: ['When you let go', { turns: 'She keeps her turn', straight: 'She flies straight' }, 'turns', { live: true, hint: 'What she does when nobody touches the stick.' }],
     day: ['The weather', { kind: 'Kind', real: 'As it was', rough: 'Rough' }, 'real', { live: true, hint: 'How hard it blows and shakes, and how fast ice gathers.' }],
     tanks: ['The tanks', { full: 'Well filled', real: 'As they were', low: 'Nearly dry' }, 'real', { hint: 'How much gas she starts with.' }],
   },
@@ -205,7 +205,7 @@ export default game({
   *build(g) {
     g.sky.wind.heading = WIND;                                                    // before the strips are chosen: they are laid by the wind, and every run and every challenge is to have the same four
     const land = g.place.wilderness({
-      terrain: 'alaska_valley', spread: 1.3, lit: false,
+      terrain: 'alaska_valley', spread: 1.3, lit: false, seed: 1,                 // the same country in every run: so the page brings only what grows in it
       strips: [{ kind: 'airfield', name: 'Merrill Camp' }, { kind: 'lake_shore', name: 'Loon Lake' }, { kind: 'gravel_bar', name: 'Barrier Bar' }, { kind: 'ledge', name: 'Sourdough Ledge' }, { kind: 'snowfield', name: 'Kestrel' }],
     });
     yield;
@@ -263,7 +263,7 @@ export default game({
     const leave = (i: number) => plane.lineUp(stops[i - 1], { from: (g.args.from as 'start') ?? FROM[i] });
 
     /** What the air of this leg does, times what the player has chosen and what whoever tries the game out has set in dev mode. */
-    const feel = () => { const a = s.air0, k = g.tune, d = DAY[g.choices.day as 'real']; plane.lands = g.choices.landing !== 'own'; g.sky.wind.speed = a.wind * k.wind * d[0]; plane.air.roughness = a.rough * k.bumps * d[1]; plane.icing = a.icing * k.icing * d[2]; plane.load = a.load * k.mail; plane.thirst = k.thirst; };
+    const feel = () => { const a = s.air0, k = g.tune, d = DAY[g.choices.day as 'real']; plane.lands = g.choices.landing !== 'own'; plane.levels = g.choices.hands === 'straight'; g.sky.wind.speed = a.wind * k.wind * d[0]; plane.air.roughness = a.rough * k.bumps * d[1]; plane.icing = a.icing * k.icing * d[2]; plane.load = a.load * k.mail; plane.thirst = k.thirst; };
     /** Light, wind and weather of a leg, all at once: always inside a cut. */
     const day = (i: number) => {
       const L = LEGS[i], late = s.late && i >= 2;
@@ -521,7 +521,7 @@ export default game({
   challenges: {
     'dead-engine': {
       kind: 'moment', seconds: 15, verb: 'land', goal: 'The engine has quit. Glide her onto the beach strip', label: 'metres', target: 300, args: { leg: '0' },
-      set(g, { s, m }) { const p = s.plane; p.lands = false; g.sky.wind.speed = 1.5; m.way = g.rng.pick([-1, 1]); m.put(s.stops[0], -300, 45 * m.way, 44, 0, 39); p.engine.on = false; p.controls.throttle = 0; p.flaps = 1; g.cam.mount(p, [0, 2.35, 5.5], { look: [0, -12] }); g.ui.tell('{stick.left} {stick.right} over to the strip, then level', { seconds: 6 }); },
+      set(g, { s, m }) { const p = s.plane; p.lands = false; p.levels = true; g.sky.wind.speed = 1.5; m.way = g.rng.pick([-1, 1]); m.put(s.stops[0], -300, 45 * m.way, 44, 0, 39); p.engine.on = false; p.controls.throttle = 0; p.flaps = 1; g.cam.mount(p, [0, 2.35, 5.5], { look: [0, -12] }); g.ui.tell('{stick.left} {stick.right} over to the strip, then let go', { seconds: 6 }); },
       watch: (_g, { s, m }) => land(s, m, 0, 300),
       autopilot(_g, { s, m }, pad) { const at = m.by(s.stops[0]); work(pad, s.plane, ontoLine(s.plane, s.stops[0].route.at(0).heading, at.side), down(s.plane, at)); },
     },
