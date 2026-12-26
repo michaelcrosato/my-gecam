@@ -37,17 +37,17 @@ export const moments: All = {
 
   /** He is shy, and he is quick. */
   'step-aside': {
-    kind: 'moment', seconds: 12, verb: 'dodge', goal: 'He hides behind you. Step aside so that they see him', label: 'seconds of Bigfoot', target: 3, args: { scene: 'aside' },
+    kind: 'moment', seconds: 12, verb: 'dodge', goal: 'He hides behind you. Step aside so that they see him', label: 'seconds of Bigfoot', target: 5, args: { scene: 'aside' },
     set(g, s) {
-      const { foot } = s, z = -24.6; s.open([0, -15], 180, { clock: '14:20' }); s.steps = 0; g.cam.cut(() => g.cam.tripod([0, -11.7], [0, 1.3, -16])); foot.position.copy(g.world.point([0.9, z])); foot.object.visible = true; foot.face(g.cam.position.clone());
-      g.run(function* () { yield 0.3; yield s.dale.say('Not a thing. Go home, everybody. Drive safe.'); });
+      const { foot } = s, z = -24.6; s.open([0, -15], 180, { clock: '14:20' }); s.steps = 0; s.reach = 1.4; g.cam.cut(() => g.cam.tripod([0, -11.7], [0, 1.3, -16])); foot.position.copy(g.world.point([0.9, z])); foot.object.visible = true; foot.face(g.cam.position.clone());
+      g.run(function* () { yield 0.3; yield s.dale.say('Not a thing. Go home, everybody. Drive safe.'); g.ui.goal(null); });       // he needs the whole width
       let to: any = null; g.every(0.12, () => {                                  // he runs to where nobody can see him: behind whoever stands before the lens
-        const lens = g.cam.position, d = s.dale.position, k = (z - lens.z) / (d.z - lens.z), x = Math.max(-6.4, Math.min(6.4, lens.x + (d.x - lens.x) * k)), off = x - foot.position.x;
-        if (Math.abs(off) > 0.75 && (!to || Math.abs(to - x) > 0.6)) { to = x; foot.goTo([x, z], { speed: 3.1 }); } else if (Math.abs(off) < 0.3 && to !== null) { to = null; foot.stop(); foot.face(g.cam.position.clone()); }
+        const lens = g.cam.position, d = s.dale.position, k = (z - lens.z) / (d.z - lens.z), x = lens.x + (d.x - lens.x) * k, off = x - foot.position.x;
+        if (Math.abs(off) > 0.7 && (to === null || Math.abs(to - x) > 0.5)) { to = x; foot.goTo([x, z], { speed: 4.7 }); } else if (Math.abs(off) < 0.3 && to !== null) { to = null; foot.stop(); foot.face(g.cam.position.clone()); }
       });
     },
-    watch: (_g, s) => Math.min(3, s.footage),
-    autopilot(_g, s, pad) { const x = s.dale.position.x; s.way ??= -1; if (x * s.way > 2.2 && s.showing < 0.5) s.way = -s.way; pad.vector('move', s.way, 0); },
+    watch: (_g, s) => Math.min(5, s.footage),
+    autopilot(_g, s, pad) { const x = s.dale.position.x; s.way ??= -1; if (x * s.way > 1.3 && s.showing < 0.5) s.way = -s.way; pad.vector('move', s.way, 0); },
   },
 
   /** The crew films a woodpile, and his own camera films him. */
@@ -65,22 +65,23 @@ export const moments: All = {
   gary: {
     kind: 'moment', seconds: 15, verb: 'sneak', goal: 'Take the gnome. Stand still whenever Norm looks round', label: 'metres', target: 5, args: { scene: 'gary' },
     set(g, s) {
-      const { norm, dale } = s, stands: XZ = [2.5, -13], gary: XZ = [1.3, -13.5], from: XZ = [-4.7, -13.4];
-      s.foot.object.visible = false; s.open(from, 90, { clock: '15:20' }); s.act = 2; g.cam.cut(() => g.cam.tripod([-1.3, -20.6], [-1.1, 1.45, -13])); g.cam.exposure = 0.2;
+      const { norm, dale } = s, stands: XZ = [2.5, -13], gary: XZ = [1.3, -13.5], from: XZ = [-5.3, -13.4];
+      s.foot.object.visible = false; s.open(from, 90, { clock: '15:20' }); s.act = 2; g.cam.cut(() => g.cam.tripod([-1.3, -21.4], [-1.15, 1.5, -13])); g.cam.exposure = 0.2;
       norm.stop(); norm.position.copy(g.world.point(stands)); norm.heading = 90; norm.lookAt(null);
       for (let i = 0; i < 10; i++) g.props.add('garden_gnome', { at: [stands[0] + 1.3 + (i % 2) * 0.35, stands[1] - 1.6 + i * 0.36], facing: 270 });
       const thing = g.props.add('garden_gnome', { at: gary, facing: 270 }); s.start = dale.position.clone(); s.gary = thing;
-      g.player.usable(thing, { label: 'Take the gnome', reach: 1.6, when: () => !s.taken, use() { s.taken = true; g.world.remove(thing); dale.hold('garden_gnome'); dale.say('This is Gary. Gary is the bait.'); } });
+      g.player.usable(thing, { label: 'Take the gnome', reach: 1.25, when: () => !s.taken, use() { s.taken = true; g.world.remove(thing); dale.hold('garden_gnome'); dale.say('This is Gary. Gary is the bait.'); } });
       const COUNT = g.rng.shuffle([() => norm.say('One. Two. Three.'), () => norm.say('Four, five, six.'), () => norm.say('Seven. Eight.'), () => norm.say('Nine. Ten.')]);
       g.run(function* () {
         for (let i = 0; !s.taken && !s.nabbed; i++) {
-          yield COUNT[i % 4]!(); norm.face(dale); norm.lookAt(dale); yield 0.42; s.looks = g.time; yield g.rng.range(0.9, 1.5); s.looks = null; norm.lookAt(null); norm.face(90); yield 0.15;
+          const line = COUNT[i % 4]!(), until = g.time + g.rng.range(1.1, 2.4); yield () => line.done || g.time > until || s.startled;      // he does not always wait for the end of the row, and he hears whoever runs
+          norm.face(dale); norm.lookAt(dale); yield s.startled ? 0.2 : 0.42; s.startled = false; s.looks = g.time; yield g.rng.range(0.9, 1.4); s.looks = null; norm.lookAt(null); norm.face(90); yield 0.15;
         }
       });
-      g.every(1 / 30, () => { if (s.looks && g.time > s.looks + 0.12 && dale.speed > 0.45 && !s.taken && !s.nabbed) { s.nabbed = true; s.crow = false; g.player.frozen = true; g.input.rumble({ strong: 0.7, seconds: 0.25 }); norm.say("They're fourteen ninety-five."); } else { const crow = !!s.looks && !s.nabbed && dale.speed < 0.3; if (crow && !s.crow) dale.face(g.cam.position.clone()); s.crow = crow; } });
+      g.every(1 / 30, () => { if (dale.speed > 2.7 && !s.looks) s.startled = true; if (s.looks && g.time > s.looks + 0.12 && dale.speed > 0.45 && !s.taken && !s.nabbed) { s.nabbed = true; s.crow = false; g.player.frozen = true; g.input.rumble({ strong: 0.7, seconds: 0.25 }); norm.say("They're fourteen ninety-five."); } else { const crow = !!s.looks && !s.nabbed && dale.speed < 0.3; if (crow && !s.crow) dale.face(g.cam.position.clone()); s.crow = crow; } });
     },
     watch: (_g, s) => (s.taken ? 5 : { score: Math.max(0, Math.min(4.9, flat(s.start, s.dale.position))), lost: !!s.nabbed }),
-    autopilot(_g, s, pad) { if (s.looks || s.norm.heading < 78 || s.norm.heading > 102) return; if (pad.walkTo(s.gary, { near: 1.1 })) pad.press('interact'); },
+    autopilot(_g, s, pad) { if (s.looks || s.norm.heading < 78 || s.norm.heading > 102) return; if (pad.walkTo(s.gary, { near: 1 })) pad.press('interact'); },
   },
 
   /** The report is about Norm for once. */
@@ -103,7 +104,7 @@ export const moments: All = {
     set(g, s) {
       s.open([2, -66], 180); s.minutes = 19 * 60; g.sky.time = '18:50'; g.sky.moonlight = 24; g.sound.ambience('forest_night'); g.cam.lamp = true; const { lamp } = s.den(); s.act = 3; s.finale = true;
       g.cam.cut(() => s.goLive(lamp));
-      g.run(function* () { yield 0.9; g.run(() => s.potters(14)); });
+      g.run(function* () { yield 0.9; g.run(() => s.potters(14)); yield 3; g.ui.goal(null); });
       g.run(function* () { yield 0.5; yield s.dale.say("Good evening. There's nothing out here. Just trees."); yield g.sound.speak('Nothing at all?', { voice: 'woman_reporter', name: 'Debbie' }); yield s.dale.say('Not a thing. Go home, everybody. Drive safe.'); });
     },
     watch: (_g, s) => ({ score: 0, lost: s.out > 1.5 || s.tells }),
@@ -120,7 +121,7 @@ export const moments: All = {
       s.far = flat(dale.position, norm.position); s.alarm = { point: norm.position.clone() }; s.bucket = bucket; g.sound.play('impact_metal', { at: bucket, gain: 1.4 }); g.every(2.2, () => { if (!s.found) g.sound.play(g.rng.pick(['twig_snap', 'impact_metal']), { at: bucket, gain: 1.1 }); });
     },
     watch(g, s) {
-      const near = flat(s.dale.position, s.norm.position); if (near < 3.4 && !s.found) { s.found = true; s.busy = true; g.cam.film([s.dale, s.norm], { style: 'documentary' }); s.dale.aimAt(s.bucket); g.run(function* () { yield s.dale.say("Nobody move! It's him!", { loud: true }); s.norm.stop(); s.norm.face(s.dale); yield 0.5; yield s.norm.say("They're good apples, Dale."); }); } return s.found ? 24 : Math.max(0, Math.min(23, Math.floor(((s.far - near) / (s.far - 3.4)) * 24))); },
+      const near = flat(s.dale.position, s.norm.position); if (near < 3.4 && !s.found) { s.found = true; s.busy = true; g.cam.film([s.dale, s.norm], { style: 'documentary' }); s.dale.aimAt(s.bucket); s.lit(false); g.run(function* () { yield s.dale.say("Nobody move! It's him!", { loud: true }); s.norm.stop(); s.norm.face(s.dale); yield 0.5; yield s.norm.say("They're good apples, Dale."); }); } return s.found ? 24 : Math.max(0, Math.min(23, Math.floor(((s.far - near) / (s.far - 3.4)) * 24))); },
     autopilot(_g, s, pad) { pad.walkTo(s.alarm.point, { near: 2.6, run: true }); },
   },
 
