@@ -102,7 +102,7 @@ export class Suspect extends Watcher {
     super(p, g, people, []); this.x = { courage: clamp(x.courage, 0, 1), fakes: x.fakes, deaf: x.deaf, foreign: x.foreign, weapon: x.weapon ?? 'pistol', skill: x.skill, gun: x.fakes || x.holds === 'gun' || x.weapon !== undefined, complies: clamp(x.complies, 0, 1), hides: ((x.hides ?? []) as any[]).map((h) => (h?.at?.isVector3 ? h : { at: g.world.point(h) })), to: x.runsTo === undefined ? null : g.world.point(x.runsTo as Place) };
     people.police.fetch(); this.will = (1.9 - 1.75 * this.x.complies) * r.range(0.85, 1.15); this.slow = Math.max(0, x.hesitates ?? r.range(0.5, 1.3)); this.fuse = r.range(1.6, 3) + this.x.complies;
     if (x.holds === 'gun') this.takeGun(); else if (x.holds) { const small = x.holds === 'phone' ? SMALL.handset() : x.holds === 'remote' ? SMALL.remote() : null; if (small) { small.name = x.holds; small.userData.hold = 'torch'; } p.hold(small ?? x.holds); }
-    for (const [text, how] of [...Object.values(SAYS).flat()]) if (p.voice !== 'none') (g.sound as any).prepare?.(text, { voice: p.voice, ...how });
+    if (p.voice !== 'none') for (const [text, how] of [...Object.values(SAYS).flat(), ...(this.x.gun ? ARMED.map((t) => [t, angry] as const) : [])]) (g.sound as any).prepare?.(text, { voice: p.voice, ...how });
   }
   /** Has not noticed anything yet, and goes on with what he was doing. */
   get idle(): boolean { return this.stage === 'unaware'; }
@@ -260,6 +260,8 @@ export class Suspect extends Watcher {
 const p_armed = (p: Human): boolean => { const o = p.holding(); return !!o && /^(pistol|long)$/.test(String(o.userData.hold ?? '')); };
 type Line = readonly [text: string, how: { mood: 'scared' | 'angry'; loud?: boolean }];
 const scared = { mood: 'scared' } as const, loud = { mood: 'scared', loud: true } as const, angry = { mood: 'angry', loud: true } as const;
+/** What whoever has a gun may say besides, once it comes to a fight (mind.ts): recorded in his voice as well, whatever happens in the run the voice tool listens to. */
+export const ARMED: readonly string[] = ['Stay back!', 'Get out of here!', "Don't come any closer!", 'Drop it!', 'Okay! Okay!', "Don't shoot!", 'All right, I give up!', "I'm putting it down!"];
 /** What they say. All of it lies ready in the library, in their voices. */
 const SAYS = {
   pleads: [["Don't shoot, please!", scared], ["Please, don't!", scared]], yields: [['Okay, okay!', scared], ["Don't shoot, please!", scared], ['Okay! Okay!', loud], ["I didn't do anything!", scared]],
@@ -273,7 +275,7 @@ export class Police {
   private readonly calls: [string, (e: any) => void][] = [];
   /** People who act as police although they are not in a squad with the player. */
   private readonly force = new Set<Human>();
-  private readonly arrests: Arrest[] = []; private readonly escorts: Escort[] = []; private hooked = false; private ready = false;
+  private readonly arrests: Arrest[] = []; private readonly escorts: Escort[] = []; private hooked = false; /** Voices in which every order is ready to be shouted. */ private readonly voiced = new Set<string>();
   constructor(g: Game, people: People) { this.g = g; this.people = people; }
   private get player(): any { return this.people.player; }
 
@@ -307,7 +309,7 @@ export class Police {
     if (!by?.position) fail('people.order', 'there is nobody to say it', 'on foot the player does: g.player.walk(...); or name somebody: g.people.order(words, { by: partner }).');
     if (by.alive === false) return []; const self: Human | null = by.body ? by : (by.person ?? null); if (by.body && by !== pl?.person) this.joins(by);
     const only = v.to === undefined ? null : ((Array.isArray(v.to) ? v.to : [v.to]) as Human[]), head = headOf(by, new Vector3()), near = this.people.all.filter((q) => q !== self && q.alive && !q.driven && q.voice !== 'none' && (only ? only.includes(q) : !this.uniformed(q))), text = words ?? this.fitting(near, head, by.heading ?? 0), wants = (v.wants ?? meaning(text)) as Demand;
-    if (!this.ready && !words) { this.ready = true; for (const t of Object.values(SHOUTS)) g.sound.prepare?.(t, { voice: self?.voice ?? v.voice, mood: 'angry', loud: true }); }
+    if (!words) for (const voice of [self?.voice ?? v.voice, ...(playersOf(this.g) as readonly any[]).map((q) => q.person?.voice)]) if (voice && voice !== 'none' && !this.voiced.has(voice)) { this.voiced.add(voice); for (const t of Object.values(SHOUTS)) g.sound.prepare?.(t, { voice, mood: 'angry', loud: true }); } // each of several who play shouts with his own
     if (self) self.shout(text, { mood: 'angry', loud: true, over: true }); else { g.sound.speak(text, { voice: v.voice, mood: 'angry', loud: true, over: true, at: by }); tells(this.g, 'speak', text, { voice: v.voice, mood: 'angry', loud: true, over: true, at: by }); } const out: Human[] = [];
     for (const q of near) {
       if (this.force.has(q)) continue; const got = this.carries(head, by.position, q, v.reach), m = q.mind; if (!got) continue;

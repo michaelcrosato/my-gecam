@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { before, describe, test } from 'node:test';
 import * as THREE from 'three/webgpu';
 import type { Person } from '../engine/src/people/index.ts';
-import { meaning, type SuspectOptions } from '../engine/src/people/police.ts';
+import { ARMED, meaning, type SuspectOptions } from '../engine/src/people/police.ts';
+import { ownLines } from '../tools/lib/voices.mjs';
 import { matrices, skinned } from '../engine/src/people/load.ts';
 import { J } from '../engine/src/people/rig.ts';
 import { bodies, DT, field, type Field, flat, house, load, read, same, slab, spot, V } from './people-lab.ts';
@@ -114,6 +115,14 @@ describe('cuffs', () => {
     const l = beat(10), told: any[] = []; l.people.on('shot', (e) => told.push(e)); const fire = (p: Person) => { l.g.weapons.fire('pistol', V(p.position.x, 1.3, p.position.z + 3), V(0, 0, -1), l.me); }; const a = dale(l, { complies: 1, holds: 'remote' }, [0, -5]); l.go(0.2); fire(a); const b = dale(l, { complies: 1 }, [3, -5]); l.go(0.2); l.people.order('Hands up!'); l.go(3); fire(b); b.cuffed = true; fire(b); const c = l.people.add('man_denim_jacket', { at: [6, -5] }); c.fight({ against: l.me, weapon: 'pistol' }); l.go(0.2); fire(c);
     assert.deepEqual(told.map((e) => [e.armed, e.surrendered, e.cuffed, e.holding]), [[false, false, false, 'remote'], [false, true, false, null], [false, true, true, null], [true, false, false, 'pistol']]); assert.ok(told.every((e) => e.by === l.me && !e.killed));
   });
+});
+
+test('whatever chance may make them say is recorded in the voice of each: orders of everybody who plays, and what a man with a gun shouts in a fight', () => {
+  const l = beat(4), made: [string, string][] = []; l.g.sound.prepare = (text: string, o: any) => { made.push([o.voice, text]); }; const has = (voice: string, text: string) => made.some((x) => x[0] === voice && x[1] === text);
+  const one = l.people.add('man_denim_jacket', { at: [0, -5], name: 'Curtis', voice: 'man_southern' }), two = l.people.add('man_denim_jacket', { at: [2, -5], name: 'Dale', voice: 'man_young' }); one.suspect({ holds: 'gun', weapon: 'revolver' }); two.suspect({ holds: 'phone' });
+  const said = ownLines().filter((x: any) => x.who === 'fights').map((x: any) => x.text), police = ['Drop the gun!', "Police! Don't move!", 'Show me your hands!']; assert.deepEqual([...new Set(said)].filter((t: any) => !police.includes(t)).sort(), [...ARMED].sort(), 'the same lines as in mind.ts');
+  for (const t of ARMED) assert.ok(has('man_southern', t), t); assert.ok(!has('man_young', 'Stay back!'), 'who has no gun says nothing of the kind');
+  const seats = [{ ...l.me, person: { voice: 'man_gravel' } }, { ...l.me, person: { voice: 'woman' } }]; l.g.present = seats; l.people.order(); for (const voice of ['man_gravel', 'woman']) assert.ok(has(voice, 'Show me your hands!'), voice); const n = made.length; l.people.order(); assert.equal(made.length, n, 'once is enough');
 });
 
 describe('leading somebody out', () => {
