@@ -200,7 +200,7 @@ export class Session {
     this.engine.reset(seed);
     const model = typeof this.spec.camera === 'string' || !this.spec.camera ? MODELS[(this.spec.camera ?? 'vhs') as keyof typeof MODELS] : this.spec.camera;
     if (this.engine.view.model !== model) this.engine.view.setModel(model); this.engine.faces = this.spec.faces ?? 'blocks';
-    const table = demo && !this.asPlayer ? null : this.table; this.input.fresh(); for (const s of table?.seats ?? []) s.input.fresh();
+    const table = demo && !this.asPlayer ? null : this.table; this.input.fresh(); for (const { input } of table?.seats ?? []) { input.fresh(); if (input !== this.input) input.desert(); }
     this.result = null; this.after = 0; this.debt = 0; this.pausedBy = null;
     const { scene } = this, id = scene?.challenge, is = id === undefined ? null : this.spec.challenges?.[id] ?? fail('session', `there is no challenge "${id}"`, known(this.spec, id)); from = structuredClone(is?.from ?? scene?.from ?? from);
     this.run = new GameRun(this.spec, this.engine, this.input, this.assets, demo && !this.asPlayer, { ...this.args, ...scene?.args, ...is?.args }, from, demo, this.saved, seed, demo ? (this.asPlayer && typeof this.spec.seed !== 'number' ? Math.max(0, seed - 1) : 0) : this.tries, table);
@@ -223,7 +223,7 @@ export class Session {
     await this.engine.first(Assets.complete()); this.run.follow();
     this.run.unseen = true; await inSlices(this.skip(Math.round((scene?.skip ?? 0) * 60))); this.run.unseen = false;
     this.round?.cast(this.run);
-    await this.everybody(); await this.engine.warmUp((id) => void this.enter(id)); void this.enter(null); this.settings.doubt(false);
+    await this.everybody(); await this.engine.warmUp((id) => void this.enter(id)); this.engine.leave(); void this.enter(null); this.settings.doubt(false);
     this.phase = demo ? 'title' : 'play';
     if (!demo && this.screens && this.wantsClip && !this.round) { this.wantsClip = false; void ClipSaver.create(this, (g.sound as any)?.output instanceof AudioNode ? (g.sound as any).output : null).then((c) => { this.clip = c; }); }
   }

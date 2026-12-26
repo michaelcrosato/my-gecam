@@ -427,6 +427,8 @@ export class Input<A extends Record<string, ActionDefs>> {
   stopRumble(): void { this.mixer.clear(); }
   /** @internal A new run: nothing of the old one stays. */
   fresh(): void { this.bot.clear(); this.mixer.clear(); this.dualsense.fresh(); this.points.clear(); this.lookScale = 1; for (const s of this.state.values()) s.toggled = false; this.modeNow = this.modes()[0] ?? null; this.swallow(); }
+  /** @internal Whoever listened here belonged to a run that is over, and would keep it: for the inputs of several players, which go on from run to run. */
+  desert(): void { this.listeners.clear(); this.uiSteps.clear(); }
   /** @internal Raw pattern for the phone's motor, in milliseconds on, off, on. */
   buzz(pattern: number[]): void { if (this.device === 'touch' && this.opts.rumble > 0) this.env.vibrate(pattern); }
 
