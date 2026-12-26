@@ -98,9 +98,10 @@ describe('the screens around a game', { timeout: 1800000 }, () => {
   });
 
   test('a long title stays inside the frame of its card', async () => {
-    for (const [shape, style, camera] of [['tv', 'evidence', 'vhs'], ['old', 'evidence', 'vhs'], ['tv', 'tape', 'hi8'], ['tv', 'race', 'onboard'], ['tv', 'film', 'film16color'], ['tall', 'evidence', 'vhs']] as const) for (const title of ['OFFICER DOWN', 'EVERYBODY OUT ALIVE', 'CAREER OVER']) {
-      const h = await open(shape, { style, camera }); await h.click('[data-id=play]'); await h.until('play'); await h.eval((t: string) => (globalThis as any).__gecamSession.run.end({ won: false, title: t, lines: ['1 brought out, 4 still inside', 'The deck ran on for another forty minutes.'], score: 1200 }), title); await h.see('.results h1'); await h.beat(20);
-      const over = await h.eval(() => { const t = document.querySelector<HTMLElement>('.results h1')!; return Math.max(...[...t.querySelectorAll<HTMLElement>('.row')].map((r) => r.scrollWidth - r.clientWidth)); }); assert.ok(over <= 1, `${style} on ${shape}: "${title}" runs ${over} pixels into the frame`); await h.close();
+    for (const [shape, style, camera] of [['tv', 'evidence', 'vhs'], ['old', 'evidence', 'vhs'], ['tv', 'tape', 'hi8'], ['tv', 'race', 'onboard'], ['tv', 'film', 'film16color'], ['tall', 'evidence', 'vhs']] as const) {
+      const h = await open(shape, { style, camera }); await h.click('[data-id=play]'); await h.until('play'); await h.eval(() => (globalThis as any).__gecamSession.run.end({ won: false, title: 'DOWN', lines: ['1 brought out, 4 still inside'] })); await h.see('.results h1'); await h.beat(20);
+      for (const title of ['OFFICER DOWN', 'EVERYBODY OUT ALIVE', 'CAREER OVER', 'THE REVIEW BOARD WILL WATCH IT']) { const over = await h.eval((title: string) => { const s = (globalThis as any).__gecamSession.screens; document.querySelector('.results')!.remove(); s.results({ won: false, title, lines: ['1 brought out, 4 still inside', 'The deck ran on for another forty minutes.'], score: 1200 }); return Math.max(...[...document.querySelectorAll<HTMLElement>('.results h1 .row')].map((r) => r.scrollWidth - r.clientWidth)); }, title); assert.ok(over <= 1, `${style} on ${shape}: "${title}" runs ${over} pixels into the frame`); }
+      await h.close();
     }
   });
 
