@@ -264,7 +264,7 @@ export default game({
         const p = s.denise, away = (h: Nook) => Math.hypot(h.at.x - me.position.x, h.at.z - me.position.z) + Math.abs(h.at.y - me.position.y) * 2;
         const corner = (n: string): Nook => ({ kind: 'corner', room: n, at: house.spots[`${n}_corner`], facing: house.views[`${n}_corner`] ?? 0, low: true, door: null });
         const nooks: Nook[] = [...house.hides, ...house.closets.map((c): Nook => ({ kind: 'closet', room: c.room, at: c.at, facing: c.facing, low: false, door: c.door })), ...['kitchen', 'dining', 'living', 'bathroom', 'bedroom2'].map(corner)];
-        const far = nooks.filter((h) => away(h) > 5 && !g.cam.inFrame(h.at.clone().setY(h.at.y + 0.8), { seen: true })).sort((a, b) => away(b) - away(a));
+        const far = nooks.filter((h) => away(h) > 5 && !g.cam.maySee(h.at.clone().setY(h.at.y + 0.8))).sort((a, b) => away(b) - away(a));
         const spot = far[g.rng.int(0, Math.min(3, far.length - 1))];
         spot.door?.close(); p.position.copy(spot.at); p.face(spot.facing); p.crouch = spot.low;
         p.suspect({ complies: 0.9, courage: 0.1, holds: 'phone', hesitates: 1.4 });

@@ -347,7 +347,7 @@ function* afterNotebook(g: any, s: any): any {
   const ghost = g.people.add('creature_tall', { at: [-90, 90] }), show = ghost.appear({ from: 13, to: 20, seconds: 0.9, every: 10, times: 1 });
   show.on('seen', () => { g.log('glimpse'); g.cam.glitch(0.35, 0.5); g.player.fear = 0.8; });
   show.on('gone', () => { g.sound.play('crawl_brush', { at: ghost.position.clone() }); });
-  yield () => s.found > 1; show.leave(); ghost.remove();
+  yield () => s.found > 1; show.leave(); yield () => show.state === 'away'; ghost.remove();
 }
 
 function* afterRecorder(g: any, s: any): any {
@@ -387,7 +387,7 @@ function* window(g: any, s: any): any {
   const ghost = g.people.add('creature_tall', { at: [-90, 90] }), show = ghost.appear({ at: [s.house.spots.window5], seconds: 1.6, every: 1, times: 1 });
   show.on('seen', () => { g.log('in the window'); g.player.fear = 0.7; g.cam.glitch(0.25, 0.4); });
   show.on('gone', () => g.sound.play('creak_floor', { at: s.house.spots.child }));
-  yield () => s.found > 4 || s.house.roomAt(g.player.position); show.leave(); ghost.remove();
+  yield () => s.found > 4 || s.house.roomAt(g.player.position); show.leave(); yield () => show.state === 'away'; ghost.remove();
 }
 
 function* afterKeys(g: any, s: any): any {
