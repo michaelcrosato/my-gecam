@@ -284,7 +284,7 @@ export default game({
     g.ui.gauge('trust', () => s.act === 0 || short || s.trust > 0.97 ? null : s.trust, { label: 'TRUST', bar: true, warn: (v) => v < 0.25 });
     g.ui.draw((c, _, all) => {                                     // in the upper right corner, in a window of any shape
       const free = g.round && s.act ? g.ui.room(210, 118, 'tr') : null, edge = free ? free.x + 208 : all.right - 2, top = free ? free.y : all.top;      // with friends 52in1's scores may lie in that corner
-      if (s.act === 0) return; if (g.time < s.you + (s.mark ? 5 : 2.4) && !g.tries && !g.demo) { const age = g.time - s.you; if (age < 2.4 && (two || !mate)) ring(c, all, age, (two ? g.player.person! : s.dale).position, 1.86, 'YOU'); if (s.mark) ring(c, all, age - 0.5, s.mark.position, 0.5, 'GARY'); }
+      if (s.act === 0) return; if (g.time < s.you + (s.mark ? 9 : 2.4) && !g.demo) { const age = g.time - s.you; if (age < 2.4 && !g.tries && (two || !mate)) ring(c, all, age, (two ? g.player.person! : s.dale).position, 1.86, 'YOU'); if (s.mark) ring(c, all, age - (g.tries ? 0 : 0.5), s.mark.position, 0.5, 'GARY'); }      // who he is he knows the second time; where Gary stands he has to see each time, and no line may lie on him
       if (brief) { const left = Math.max(0, Math.ceil(brief - g.time)); write(c, `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`, edge, top + 34, { size: short ? 40 : 30, align: 'right', face: 'broadcast', color: left <= 5 ? '#ffd23a' : '#ffffff' }); }
       else write(c, g.clock(s.minutes), edge, top + 30, { size: 27, align: 'right', face: 'broadcast', color: s.minutes > 18 * 60 + 50 ? '#ffd23a' : '#ffffff' });
       if (!s.busy && !short && !s.live) {

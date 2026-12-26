@@ -99,7 +99,7 @@ export const moments: All = {
       s.far = flat(dale.position, norm.position); s.hamIndex = 0; told(g, 'They film Norm. Run into his picture and wave: {ham}', 6);
       g.run(function* () { yield 0.5; yield norm.say("I've seen strange things in this yard. Most of them were Dale."); yield 0.6; yield norm.say("Dale is my best customer. He's never bought anything."); });
     },
-    watch(g, s) { const near = flat(s.dale.position, s.norm.position); if (s.joked && s.sees.get(s.dale) && near < 3.2) return 16; return Math.max(0, Math.min(15, Math.floor(((s.far - near) / (s.far - 2)) * 15))); },
+    watch(g, s) { const near = flat(s.dale.position, s.norm.position); if (s.joked && s.sees.get(s.dale) && near < 4.4) return 16; return Math.max(0, Math.min(15, Math.floor(((s.far - near) / (s.far - 2)) * 15))); },
     autopilot(g, s, pad) { const n = s.norm.position, side = s.dale.position.x > n.x ? 1.5 : -1.5; if (pad.walkTo([n.x + side, n.z - 0.7], { near: 0.6, run: true }) && s.sees.get(s.dale)) pad.press('ham'); },
   },
 
@@ -112,7 +112,7 @@ export const moments: All = {
       g.run(function* () { yield 0.9; g.run(() => s.potters(14)); yield 3; g.ui.goal(null); });
       g.run(function* () { yield 0.5; yield s.dale.say("Good evening. There's nothing out here. Just trees."); yield g.sound.speak('Nothing at all?', { voice: 'woman_reporter', name: 'Debbie' }); yield s.dale.say('Not a thing. Go home, everybody. Drive safe.'); });
     },
-    watch: (_g, s) => ({ score: 0, lost: s.out > 2.4 || s.tells }),
+    watch: (_g, s) => ({ score: 0, lost: s.out > 3.2 || s.tells }),
     autopilot: (g, s, pad) => covers(g, s, pad, s.dale),
   },
 
