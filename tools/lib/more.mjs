@@ -186,6 +186,6 @@ async function test(c) {
   process.exitCode = await new Promise((r) => t.once('exit', (code) => r(code ?? 1))); free();
 }
 const wrap = (fn) => (c) => fn(c);
-const commands = { keys: wrap(async (c) => (await import('./keys.mjs')).keys(c)), new: wrap(make), look: wrap(look), screens: wrap(screens), voices: wrap(voices), sound: wrap(sound), build: wrap(build), test: wrap(test) };
+const commands = { keys: wrap(async (c) => (await import('./keys.mjs')).keys(c)), new: wrap(make), look: wrap(look), screens: wrap(screens), voices: wrap(voices), sound: wrap(sound), build: wrap(build), test: wrap(test), person: wrap(async (c) => (await import('./person.mjs')).person(c)) };
 export default commands; export { commands };
 export const { build: buildCommand } = commands;
