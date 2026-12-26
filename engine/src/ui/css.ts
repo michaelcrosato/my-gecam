@@ -113,6 +113,7 @@ const MENUS = `
 .keys.two{grid-template-columns:repeat(2,minmax(0,max-content));align-items:start;gap:.7em 2.3em}.keys.two section{display:grid;gap:.35em}.keys h3,.menu-group{margin:0;font-weight:400;font-size:.92em;color:var(--hot)}.menu-group{margin:.55em 0 .05em 1.45em}.menu-group:first-child{margin-top:0}.menu-group+.menu-item{scroll-margin-top:2.4em}
 .key{display:flex;align-items:center;gap:.7em}.key .g{display:flex;gap:.12em;flex:none}.key .glyph{height:1.85em}.key .touch-pic{width:1.85em;height:1.85em}
 .how{background:#060709d9}#stage[data-shape=wide] .how .body{max-width:min(calc(var(--pw) - var(--u)*18),calc(var(--u)*150))}
+@media (min-aspect-ratio:3/2){#stage[data-shape=wide] .how .body.beside:has(>.keys:not(.two)){display:grid;grid-template-columns:minmax(0,1fr) max-content;column-gap:calc(var(--u)*7);align-items:start;max-width:calc(var(--pw) - var(--u)*18)}#stage[data-shape=wide] .how .beside .keys:not(.two){grid-template-columns:repeat(2,minmax(0,max-content));gap:.2em 2em;margin-top:.1em}#stage[data-shape=wide] .how .beside .words p{font-size:1.03em;max-width:none}}
 /* What can be scrolled fades out at its foot: one sees that there is more. */
 .sheet .body.more{-webkit-mask-image:linear-gradient(#000 calc(100% - 3.2em),#0000);mask-image:linear-gradient(#000 calc(100% - 3.2em),#0000)}
 /* On a television everything one has to know stands on it at once. */

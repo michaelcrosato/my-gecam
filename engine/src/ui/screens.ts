@@ -354,9 +354,11 @@ export class GameScreens implements Screens {
   /** A page to read, closed by any of the usual buttons. `html` is asked again when he takes something else into his hands, or has changed its buttons or their pictures. */
   private sheet(name: string, html: () => string, cls: string): void {
     const m = this.open({ title: name, className: `sheet ${cls}`, items: [{ id: 'back', label: 'Back', onSelect: () => m.close() }] }), body = div('body', html());
-    const anew = (): void => { const { scrollTop } = body; body.innerHTML = html(); body.scrollTop = scrollTop; }, off = (['device', 'bindings', 'settings'] as const).map((e) => this.input.on(e, anew)); let rolled = false;
+    // Long words above and the keys out of sight below: where the window is wide the two stand side by side.
+    const fit = (): void => { const over = (): number => body.scrollHeight - body.clientHeight; body.classList.remove('beside'); const was = over(); if (was > 2) { body.classList.add('beside'); if (over() >= was) body.classList.remove('beside'); } };
+    const anew = (): void => { const { scrollTop } = body; body.innerHTML = html(); fit(); body.scrollTop = scrollTop; }, off = (['device', 'bindings', 'settings'] as const).map((e) => this.input.on(e, anew)); let rolled = false;
     body.dataset['noswipe'] = '';
-    m.el.querySelector('.menu-list')!.before(body);
+    m.el.querySelector('.menu-list')!.before(body); fit();
     // The stick, the arrows and the wheel turn the page; the menu itself has only one item.
     // Left alone, it rolls on by itself like the end of a film.
     let at = 0, rest = 0;
