@@ -163,6 +163,9 @@ export class Hud {
   edges = { left: 0, right: Infinity, above: Infinity };
   /** Where buttons pop up when there is something to do, whether one is up or not. Null where they do not lie on the picture. */
   get pop(): Rect | null { const { ground: g, on, box } = this, up = (this.raised * on.H) / box.h; return g && { ...g, y0: g.y0 - up, y1: g.y1 - up }; }
+  /** The same while a button is up there: what has to be pressed goes before readings and a banner. */
+  get prompt(): Rect | null { return this.popped ? this.pop : null; }
+  private popped = false;
   /** The same where only the thumbs count, and by how many pixels they stand higher: upright the lines above the thumbs belong to the date, and to what the game itself draws there. */
   private ground: Rect | null = null;
   private raised = 0;
@@ -173,10 +176,10 @@ export class Hud {
   }
   private rect(el: Element, what: string, soft = false): Rect { const r = el.getBoundingClientRect(), { box, on } = this, kx = on.W / box.w, ky = on.H / box.h, q: Rect = { what, x0: (r.left - box.x) * kx, y0: (r.top - box.y) * ky, x1: (r.right - box.x) * kx, y1: (r.bottom - box.y) * ky }; return soft ? { ...q, soft } : q; }
   private measured(): Rect[] {
-    const out: Rect[] = [], { on, box } = this, e = (this.edges = { left: 0, right: Infinity, above: Infinity }); this.ground = null;
+    const out: Rect[] = [], { on, box } = this, e = (this.edges = { left: 0, right: Infinity, above: Infinity }); this.ground = null; this.popped = false;
     if (!box.w) return out;
     if (this.open?.menu) for (const el of this.open.menu.el.querySelectorAll('h2, .menu-item')) { const q = this.rect(el, 'question'), had = out[0]; if (!had) out.push(q); else { had.x0 = Math.min(had.x0, q.x0); had.x1 = Math.max(had.x1, q.x1); had.y0 = Math.min(had.y0, q.y0); had.y1 = Math.max(had.y1, q.y1); } }
-    if (this.touch && this.input.device === 'touch' && !this.root.hidden) for (const el of this.touch.el.querySelectorAll<HTMLElement>('.touch-button, .touch-stick, .touch-run, .touch-offer, .rocker')) if (!el.hidden) out.push(this.rect(el, 'thumb', true));
+    if (this.touch && this.input.device === 'touch' && !this.root.hidden) for (const el of this.touch.el.querySelectorAll<HTMLElement>('.touch-button, .touch-stick, .touch-run, .touch-offer, .rocker')) if (!el.hidden) { out.push(this.rect(el, 'thumb', true)); this.popped ||= el.classList.contains('touch-offer'); }
     if (this.whole && this.touch && this.shape !== 'wide') {
       const { right, bottom } = this.touch.el.querySelector<HTMLElement>('.touch-offers')!.style, k = on.H / box.h, x1 = on.W - (parseFloat(right) || 0) * k, y1 = on.H - (parseFloat(bottom) || 0) * k; this.ground = { what: 'pop', x0: x1 - POP.w * k, x1, y0: y1 - POP.h * k, y1 };
       if (this.shape === 'landscape' && this.root.hidden) { const menu = this.stage.querySelector('.screen .foot .menu-list'); if (menu) e.right = Math.min(e.right, this.rect(menu, 'menu').x0 - AIR); } // under a title the buttons have that side: a second picture stands beside them

@@ -415,7 +415,7 @@ export class Ui implements UiPart {
       }
       if (!(held && (corner![0] === 't' || speaks))) { const r = at(corner!); paintStamp(c, spec.style, this.rows, corner!, r, fill); room.taken.push(r); }
     }
-    const { pop } = this.hud, feet = [...(!spec || corner![0] === 't' || held ? [] : [on.foot - this.rows.length * STAMP[spec.style].pitch]), ...(pop && !hard ? this.sheet.steady.filter((r) => r.y1 > on.at(330) && r.x1 > pop.x0 && r.x0 < pop.x1).map((r) => r.y0) : [])];
+    const { pop } = this.hud, feet = [...(!spec || corner![0] === 't' || held ? [] : [on.foot - this.rows.length * STAMP[spec.style].pitch]), ...(pop ? this.sheet.steady.filter((r) => r.y1 > on.at(330) && r.x1 > pop.x0 && r.x0 < pop.x1).map((r) => r.y0) : [])];
     this.feet = feet.length ? Math.min(...feet) : null;
     if (spec?.style === 'camcorder' && !held) { // the machine's own state, in the corner the date leaves free
       const { size, pitch } = STAMP.camcorder, time = counter(this.g.time), wide = time.length * size.rom.w * size.dx, high = pitch * 2, at = (r: boolean): Rect => ({ x0: r ? on.right - wide : on.left, x1: r ? on.right : on.left + wide, y0: head, y1: head + high });
@@ -452,6 +452,7 @@ export class Ui implements UiPart {
     if (speaks) { if (speech === null) lost += LOST.speech; else if (film) paintSubtitles(c, rows, this.cues.aside, cockpit ? speech - tall - PRINT.top : speech - 4, spread, cockpit); else paintCues(c, rows, speech, mid); }
 
     // ---- the top: laps, places, running order, readings, one under the other in two columns
+    const { prompt } = this.hud; if (hard && prompt) room.take('offer', prompt.x0, prompt.y0, prompt.x1, prompt.y1); // now that what gives way is written over, this button still is not
     const to = Math.min(on.right, edges.above), side = (right: boolean): { x0: number; x1: number } => (right ? { x0: to - 200, x1: to } : { x0: on.left, x1: on.left + 200 });
     if (board) {
       const left = Math.max(under.left, room.sink(side(false).x0, side(false).x1, 38, head, on.at(260), { hard }) ?? head), right = Math.max(under.right, room.sink(side(true).x0, side(true).x1, 38, head, on.at(260), { hard }) ?? head), wide = on.left + 290;
