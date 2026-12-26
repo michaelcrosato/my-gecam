@@ -91,7 +91,7 @@ export class Dev {
   /** `g.tune`: the numbers of `tune` as they are now. Wrong names are told; what is read only in `build` is known by that. */
   readonly tune: Readonly<Record<string, number>> = new Proxy({} as Record<string, number>, {
     get: (_, name) => {
-      const all = this.spec.tune ?? {}; if (typeof name === 'symbol' || (/^(toJSON|then|constructor)$/.test(name) && !Object.hasOwn(all, name))) return undefined; // what JavaScript asks of everything
+      const all = this.spec.tune ?? {}; if (typeof name === 'symbol' || (/^(toJSON|then|constructor|nodeType|position|is[A-Z]\w*)$/.test(name) && !Object.hasOwn(all, name))) return undefined; // what JavaScript asks of everything, and what three.js and our own tools ask of whatever a game keeps in its state
       if (!Object.hasOwn(all, name)) { const near = nearest(name, Object.keys(all), 2); fail('g.tune', `there is no value called "${name}"`, near.length ? `did you mean "${near.join('" or "')}"?` : `add it in game({ ... }): tune: { ${name}: [1, 0, 2, 'What it is'] }.`); }
       (this.building ? this.early : this.live).add(name); return (this.off ? undefined : this.values[name]) ?? all[name]![0];
     },
