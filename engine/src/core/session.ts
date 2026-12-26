@@ -4,19 +4,21 @@ import { Engine, type Window } from '../engine.ts';
 import { deafInput } from '../input/deaf.ts';
 import { createInput, type Input, NAMED, setsOf } from '../input/index.ts';
 import { Tally } from '../input/tally.ts';
-import type { AssetSource } from './assets.ts';
-import { Assets } from './assets.ts';
 import type { RoundPlay } from '../hub/play.ts';
 import { known } from '../hub/spec.ts';
 import { Trial } from '../hub/trial.ts';
 import { ClipSaver } from '../record/index.ts';
 import { Desk } from '../sound/desk.ts';
+import { hire, inSlices } from './aside.ts';
+import { Assets, type AssetSource, NEVER, STEP, StillComing } from './assets.ts';
 import { Bot } from './autopilot.ts';
 import { fail, GecamError } from './errors.ts';
+import { Choices } from './choices.ts';
 import { Dev } from './dev.ts';
 import { actionsOf, GameRun, type Table } from './game.ts';
 import { LastPlace } from './last-place.ts';
 import type { Link } from './link.ts';
+import type { Stage } from './loading.ts';
 import { Readings } from './readings.ts';
 import { hubSettings } from './hub-settings.ts';
 import { Saved } from './saved.ts';
@@ -29,7 +31,12 @@ import { tongue } from './tongue.ts';
 export type Phase = 'loading' | 'title' | 'play' | 'pause' | 'over';
 /** Screens around the game. The ui folder supplies the real ones; tools run without any. */
 export interface Screens {
-  show(phase: Phase, session: Session): void; frame(dt: number): void; loading(share: number): void; broken?(e: unknown): void;
+  show(phase: Phase, session: Session): void; frame(dt: number): void; broken?(e: unknown): void;
+  /**
+   * A start goes on. `share`, 0 to 1, says how far this stage is, and `of` how many things that are; null: nobody knows, and the screen goes by how long it took the last time.
+   * Whoever is about to hold the page up waits for the answer: then the words stand there, and the bar moves by itself.
+   */
+  loading(share: number | null, stage?: Stage, of?: number): void | Promise<void>;
   /** In a round of 52in1: a word of the deck on the picture, a menu that stops nothing, and the end of it all. */
   sign?(word: string | null): void; menu?(): void; done?(): void;
   /** Where the next demo of the title begins. */
@@ -49,6 +56,8 @@ export class Session {
   readonly store: Store;
   /** What somebody who tries the game out has changed about it, and what the machine makes of it. */
   readonly dev: Dev;
+  /** What the player has chosen about this game (core/choices.ts): the page "This game" of the settings. */
+  readonly choices: Choices;
   readonly readings = new Readings(this);
   /** Where the player may go on from an earlier visit. */
   readonly lastPlace: LastPlace;
@@ -71,6 +80,10 @@ export class Session {
   private long = 0;
   run!: GameRun;
   phase: Phase = 'loading';
+  /** Milliseconds that each stage of the last start took. The packer hands on what its test run took, so that the first bar a player sees knows how long it has to be. */
+  readonly took: Partial<Record<Stage, number>> = {};
+  private stage: { id: Stage; since: number } | null = null;
+  private enter(id: Stage | null): void | Promise<void> { const t = performance.now(); if (this.stage) this.took[this.stage.id] = Math.round(t - this.stage.since); this.stage = id && { id, since: t }; if (id) return this.screens?.loading(null, id); }
   /** Runs so far, demos included: each gets its own seed, so the title screen does not repeat itself. */
   count = 0;
   /** Runs of the player so far, and the seed of the last one: from a checkpoint the same world is built again. */
@@ -121,14 +134,17 @@ export class Session {
   static async open(spec: GameSpec<any>, source: AssetSource, canvas: HTMLCanvasElement, o: { quality?: 'high' | 'low'; window?: Window } = {}): Promise<Session> {
     const model = typeof spec.camera === 'string' || !spec.camera ? MODELS[(spec.camera ?? 'vhs') as keyof typeof MODELS] : spec.camera;
     const store = new Store(spec.title, source.made?.id, '__gecamTools' in globalThis ? memory() : undefined), settings = new Settings(store.part('prefs')), full = settings.value.detail === 'full'; settings.doubt(full); // until the first picture stands. In the tools every run starts with nothing kept, so that it can be repeated
+    // Things are unpacked while the graphics card is still being opened. If something goes wrong with them, `load` says so.
+    const assets = new Assets(source); Assets.hurry = true; hire(); void assets.loadAll(Session.wanted(spec, source).filter((id) => source.items[id]?.kind !== 'backdrop')).catch(() => {}); // panoramas go straight to the card
     const engine = await Engine.open({ canvas, model, seed: typeof spec.seed === 'number' ? spec.seed : 1, quality: o.quality ?? (full ? 'high' : undefined), window: o.window ?? settings.window(innerWidth, innerHeight) });
-    return new Session(spec, source, engine, store, settings);
+    if (Session.wanted(spec, source).some((id) => source.items[id]?.files.blobs)) engine.view.people.prepare(engine.view.gbuffer.formats); // people made of blobs have shaders of their own
+    return new Session(spec, source, engine, store, settings, assets);
   }
-  private constructor(spec: GameSpec<any>, source: AssetSource, engine: Engine, store: Store, settings: Settings) {
+  private constructor(spec: GameSpec<any>, source: AssetSource, engine: Engine, store: Store, settings: Settings, assets = new Assets(source)) {
     this.spec = spec; this.engine = engine;
-    this.assets = new Assets(source);
+    this.assets = assets;
     this.store = store; this.settings = settings; this.saved = new Saved(store.part('saved'));
-    this.lastPlace = new LastPlace(store.part('place')); this.dev = new Dev(spec, store.part('dev')); this.dev.onMark = () => { this.saved.locked = true; };
+    this.lastPlace = new LastPlace(store.part('place')); this.choices = new Choices(spec, store.part('choices')); this.dev = new Dev(spec, store.part('dev')); this.dev.onMark = () => { this.saved.locked = true; };
     settings.watch((p) => { Desk.turn(p); engine.flashes = p.flashes === 'soft' ? 0 : 1; this.light(); }); hubSettings()?.addEventListener('change', () => Desk.turn(settings.value)); // the page's own, once: runs come and go
     const known = actionsOf(spec), help = (name: string): boolean => { const [n, mode] = name.split('@'); return !!known[n] && (!mode || [known[n]].flat().some((d: { mode?: string | readonly string[] }) => [d.mode].flat().includes(mode))); }; for (const line of spec.help ?? []) for (const [, name] of String(line).matchAll(NAMED)) if (!help(name)) fail('game', `help says {${name}}, and there is no such action`, `write one of these in the braces: ${Object.keys(known).join(', ')}.`);
     this.input = createInput({ actions: known, controls: setsOf(spec.controls), kept: this.store.part('input'), ownPad: spec.ownPad }) as Input<any>;
@@ -149,10 +165,26 @@ export class Session {
   private rest(on: boolean): void { for (const i of this.resting) i.popUi(); this.resting = on ? this.others : NONE; for (const i of this.resting) i.pushUi(); }
   private resting: Input<any>[] = NONE;
 
-  async load(progress?: (share: number) => void): Promise<void> {
-    await this.assets.loadAll([...Object.keys(this.assets.source.items).filter((id) => (this.assets.source as any).preload?.includes(id) ?? true), ...(this.spec.assets ?? [])], progress);
+  /** What a game needs before its first world: all that lies in its file, or on the command line what the tools found, and what it lists itself. */
+  private static wanted(spec: GameSpec<any>, source: AssetSource): string[] { return [...Object.keys(source.items).filter((id) => (source as any).preload?.includes(id) ?? true), ...(spec.assets ?? []).filter((id) => !id.startsWith('place:') || id in source.items)]; } // a finished page has what a place needs, but no entry for the place itself
+  /** `progress`: how much of it is ready, 0 to 1, and of how many things. */
+  async load(progress?: (share: number, of: number) => void): Promise<void> {
+    const t = performance.now(); try { await this.assets.loadAll(Session.wanted(this.spec, this.assets.source), progress); } finally { Assets.hurry = this.assets.waiting; } await this.handOver(); this.took.things = Math.round(performance.now() - t);
   }
 
+  /**
+   * The colours the first world needs go to the card as soon as they are unpacked: light that bounces wants all of them for the very first picture, and over some hundred pictures the
+   * card's own process takes longer than the page. It can be busy with them while the world is being built. Normals and roughness go when something shows them.
+   */
+  private async handOver(): Promise<void> {
+    const r = this.engine.renderer as any, list = this.assets.firstColours().filter((t) => !this.given.has(t)), here = list.filter((t) => t.image); for (const t of list) this.given.add(t); for (const t of list) if (!t.image) void Assets.comes(t.source).then(() => r.initTexture(t), () => {}); // `complete` says what went wrong
+    await inSlices((function* () { for (const t of here) { r.initTexture(t); yield; } })());
+  }
+  /** All who are still on their way: a round of 52in1 may begin with somebody whom the title does not show. */
+  everybody(): Promise<void> { return this.gather(NEVER); }
+  private given = new WeakSet<object>();
+  /** Everybody is there whom the build asks for up to its next `yield`; and whom the first step asks for; and at last whoever comes later. */
+  private async gather(part: number): Promise<void> { const { assets } = this; assets.part = part; if (!assets.waiting) return; await assets.until(part); if (!assets.waiting) Assets.hurry = false; void this.handOver(); }
   /** The seed of the next run: the game's own number, or with 'each run' a new one for every try of the player (the first is always 1). */
   private nextSeed(demo: boolean, from: unknown): number { const own = this.spec.seed; const { scene } = this; if (scene?.seed !== undefined) return scene.seed; if (scene?.challenge) return this.spec.challenges?.[scene.challenge]?.seed ?? 1; if (demo) return (typeof own === 'number' ? own : 1) + this.count; if (from !== null) return this.lastSeed; return typeof own === 'number' ? own : this.fresh + 1; }
   /** Builds the world afresh. `demo` puts the autopilot in charge. */
@@ -161,12 +193,13 @@ export class Session {
     if (!this.round && !this.asPlayer && this.screens?.scene) this.scene = demo ? this.screens.scene() : null; // the title plays one scene after the other, a player the game itself; tools say what they want
     seed ??= this.nextSeed(demo, from);
     this.count++; this.building = true; this.bad = 0; if (!demo) this.flops = 0;
-    try { await this.build(demo, seed, from); } catch (e) { this.flops = 9; throw e; } finally { this.building = false; }
+    const { tries, fresh } = this, again = async (e: unknown): Promise<void> => { if (!(e instanceof StillComing)) throw e; await this.everybody(); this.tries = tries; this.fresh = fresh; await this.build(demo, seed!, from); };
+    try { await this.build(demo, seed, from).catch(again); } catch (e) { this.flops = 9; this.engine.opened(); throw e; } finally { this.building = false; }
     this.debt = 0; this.last = 0; this.rest(false);
     this.screens?.show(this.phase, this);
   }
   private async build(demo: boolean, seed: number, from: unknown): Promise<void> {
-    if (this.tooSlow) this.slow = true; this.light();
+    await this.enter('place'); if (this.tooSlow) this.slow = true; this.light();
     this.watched = 0;
     this.engine.reset(seed);
     const model = typeof this.spec.camera === 'string' || !this.spec.camera ? MODELS[(this.spec.camera ?? 'vhs') as keyof typeof MODELS] : this.spec.camera;
@@ -176,7 +209,7 @@ export class Session {
     const { scene } = this, id = scene?.challenge, is = id === undefined ? null : this.spec.challenges?.[id] ?? fail('session', `there is no challenge "${id}"`, known(this.spec, id)); from = structuredClone(is?.from ?? scene?.from ?? from);
     this.run = new GameRun(this.spec, this.engine, this.input, this.assets, demo && !this.asPlayer, { ...this.args, ...scene?.args, ...is?.args }, from, demo, this.saved, seed, demo ? (this.asPlayer && typeof this.spec.seed !== 'number' ? Math.max(0, seed - 1) : 0) : this.tries, table);
     this.run.round = this.round?.part ?? null; this.run.challenge = id ?? null; this.trial = is && new Trial(id!, is, this.round?.round.limit);
-    this.dev.begin(this.run); this.saved.locked = this.run.demo || this.dev.marked; this.best = this.highest; if (!demo) { this.tries++; if (from === null) this.fresh++; this.lastSeed = seed; }
+    this.choices.begin(this.run); this.dev.begin(this.run); this.saved.locked = this.run.demo || this.dev.marked; this.best = this.highest; if (!demo) { this.tries++; if (from === null) this.fresh++; this.lastSeed = seed; }
     this.run.onCheckpoint = (name, data) => {
       this.dev.places.delete(name); this.dev.places.set(name, structuredClone(data)); if (this.run.demo || this.run.play.how === 'versus') return;
       this.checkpoint = { name, data }; if (this.keeps && (this.run.from !== null || this.run.time > 3)) this.lastPlace.set(name, data, seed);
@@ -184,21 +217,23 @@ export class Session {
     const g = this.run as any;
     void g.sky; // clock and weather always run
     g.shake = this.settings.value.shake;
-    this.state = this.guard('build', () => this.spec.build(g)); this.dev.built(); if (is) { g.ui.goal(is.goal); if (is.set) this.guard(`challenge "${id}": set`, () => is.set!(g, this.state)); }
+    let part = (this.assets.part = 0); const made = this.guard('build', () => this.spec.build(g)); this.state = typeof made?.next === 'function' && typeof made[Symbol.iterator] === 'function' ? await this.engine.piecemeal(() => this.guard('build', () => made.next()), () => this.gather(++part)) : made; await this.gather(STEP); this.dev.built();
+    if (is) { g.ui.goal(is.goal); if (is.set) this.guard(`challenge "${id}": set`, () => is.set!(g, this.state)); }
     this.seated(); this.spectators.clear(); this.run.onOut = (s) => this.watches(s); void g.cam; void g.ui; void g.sound; this.run.films();
     this.engine.use('game', { step: (dt) => this.update(dt) }, 0); this.engine.use('tally', new Tally(this.run), 11);
     this.bots = []; this.byItself = demo; this.steer(); this.begun = false; this.engine.use('dev', this.dev, 12);
     for (const c of this.run.lenses as any[]) if (c.holder) { c.holder.shake = this.settings.value.shake; c.holder.step(1 / 60, c.eye); } // the lens is where it belongs before anything looks for it
     this.input.update(0); for (const i of this.others) i.update(0);
-    this.engine.step(); this.run.follow();
-    this.run.unseen = true; for (let n = Math.round((scene?.skip ?? 0) * 60); n > 0 && !this.run.over; n--) { for (const i of this.others) i.update(Engine.dt); this.input.update(Engine.dt); this.engine.step(); if (n % 120 === 0) await new Promise((r) => setTimeout(r)); }
-    this.run.unseen = false;
+    await this.engine.first(Assets.complete()); this.run.follow();
+    this.run.unseen = true; await inSlices(this.skip(Math.round((scene?.skip ?? 0) * 60))); this.run.unseen = false;
     this.round?.cast(this.run);
-    await this.engine.warmUp(); this.settings.doubt(false);
+    await this.everybody(); await this.engine.warmUp((id) => void this.enter(id)); void this.enter(null); this.settings.doubt(false);
     this.phase = demo ? 'title' : 'play';
     if (!demo && this.screens && this.wantsClip && !this.round) { this.wantsClip = false; void ClipSaver.create(this, (g.sound as any)?.output instanceof AudioNode ? (g.sound as any).output : null).then((c) => { this.clip = c; }); }
   }
 
+  /** Seconds of a scene that go by before anybody looks. */
+  private *skip(steps: number): Generator<unknown, void, void> { for (; steps > 0 && !this.run.over; steps--) { for (const i of this.others) i.update(Engine.dt); this.input.update(Engine.dt); this.engine.step(); yield; } }
   /** What happens in this run may count beyond it: that of somebody who plays alone, of the game as it is, and no round or challenge, in which everybody starts from the same place. */
   private get keeps(): boolean { const { run } = this; return !run.demo && !this.dev.marked && !run.round && !run.challenge && run.seats.length < 2; }
   /** The player goes on where he was on an earlier visit: what `begin` needs for that, or null. */
@@ -209,8 +244,8 @@ export class Session {
     this.bots = run.seats.map((s, i) => { const on = s.where !== 'net' && (all || s.auto), had = this.bots[i] ?? null; if (on === !!had) return had; s.input.bot.clear(); return on ? new Bot(s.g) : null; }); (run as { auto: boolean }).auto = all;
   }
   private byItself = false;
-  /** Best score: of whoever plays alone, and of those who play this way together. */
-  private get record(): string { const { play } = this.run; return play.how === null ? 'best score' : `best score ${play.where} ${play.how}`; }
+  /** Best score: of whoever plays alone, and of those who play this way together; and of the game as the player has chosen it, for an easier one is another game. */
+  private get record(): string { const { play } = this.run; return ['best score', ...(play.how === null ? [] : [play.where, play.how]), ...(this.choices.mark ? [this.choices.mark] : [])].join(' '); }
   /** After build() everybody has to be somewhere; and whoever has a screen of his own gets it before the first step. */
   private seated(): void {
     const { seats, apart } = this.run; if (seats.length < 2) return;
@@ -270,7 +305,7 @@ export class Session {
     this.engine.step(); if (this.trial && !this.trial.over && this.run.over) this.judge(this.trial); // a game ends itself in timers, sequences and events as well, not only in its update()
     this.round?.stepped(); if (this.run.time > 1 && !this.run.demo && !this.round) this.lastPlace.works();
     if (this.run.over && this.replays && this.phase !== 'over' && (this.after += Engine.dt) > 2.2) {
-      this.result = this.run.over; const score = this.result.score; if (!this.run.demo && score !== undefined && (this.best === null || score > this.best)) this.saved.set(this.record, score); if (this.keeps && this.result.won) this.lastPlace.forget();
+      this.result = this.run.over; const score = this.result.score; if (!this.run.demo && !this.round && score !== undefined && (this.best === null || score > this.best)) this.saved.set(this.record, score); if (this.keeps && this.result.won) this.lastPlace.forget();
       if (this.run.demo) { this.after = -1e9; if (!this.screens?.scene) void this.fadeTo(() => this.begin(true)); } else { this.phase = 'over'; this.rest(true); this.screens?.show('over', this); }
     }
   }
@@ -330,7 +365,7 @@ export class Session {
   /** A picture nobody has planned: the camera's own count of them goes on as if there had been none. */
   private spare(): void { const e = this.engine as unknown as { pictureDebt: number }, debt = e.pictureDebt; this.draw(); e.pictureDebt = debt; }
   /** Out of a pause: the game goes on by one picture, and stands still again. */
-  one(): void { let n = 0; do { for (const i of this.others) i.update(Engine.dt); this.input.update(Engine.dt); this.engine.step(); } while (!this.engine.due && ++n < 8); this.draw(); }
+  one(): void { let n = 0; do { for (const i of this.others) i.update(Engine.dt); this.input.update(Engine.dt); this.engine.step(); } while (!this.engine.due && ++n < 8); this.draw(); for (let i = 1; i < this.engine.turns; i++) this.spare(); } // three or four parts of a screen take turns
 
   /** The title screen doubles as a speed test: a machine that cannot keep up gets lighter light from the next run on. */
   private slow = false;

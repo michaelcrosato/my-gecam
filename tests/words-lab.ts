@@ -4,7 +4,7 @@ import { OWN } from '../engine/src/core/own-lines.ts';
 import { width } from '../engine/src/core/tongue.ts';
 
 /** Words that stay in every language: units, brands, what is printed on a cassette or a key, and what is said in Japanese everywhere. */
-export const STAYS = ['km', 'cm', 'mm', 'ft', 'mi', 'mph', 'kmh', 'kg', 'min', 'ps', 'am', 'pm', 'Hi8', 'P6', 'MP', 'SP', 'LP', 'VHS', 'gecam', 'three', 'js', 'PlayStation', 'Xbox', 'DualSense', 'Chrome', 'Esc', 'Options'];
+export const STAYS = ['km', 'cm', 'mm', 'ft', 'mi', 'mph', 'kmh', 'kg', 'min', 'ps', 'am', 'pm', 'Hi8', 'P6', 'MP', 'SP', 'LP', 'VHS', 'gecam', 'three', 'js', 'PlayStation', 'Xbox', 'DualSense', 'Chrome', 'Esc', 'Options', 'Shift'];
 /** The lines of all styles: a game has one, the test shows each. */
 export const allStyles = (list: { lines: Record<string, unknown>; notes: Record<string, string>; max: Record<string, number> }): string => { for (const [g, l] of Object.entries(OWN)) if (g.startsWith('style:')) for (const [id, text, note, room] of l) { list.lines[id] ??= text; list.notes[id] ??= note; if (room) list.max[id] ??= Math.max(room, width(typeof text === 'string' ? text : text.other ?? '') + 2); } return ''; };
 

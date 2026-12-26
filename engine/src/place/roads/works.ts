@@ -3,6 +3,7 @@ import { kelvin } from '../../camera/electronics.ts';
 import type { Game, Surface } from '../../contract.ts';
 import { eyesOf, sightsOf } from '../../core/seats.ts';
 import { Lamp } from '../../light/lamps.ts';
+import { atOnce } from '../../core/aside.ts';
 import { abide } from '../nature/presence.ts';
 import type { RoadLine } from './line.ts';
 import { Look } from './look.ts';
@@ -186,17 +187,18 @@ export class Works {
   }
 
   /** Turns everything collected into meshes, puts them into the world and starts looking after them. `line` gives lamps their order. */
-  finish(line: RoadLine | null): void {
+  finish(line: RoadLine | null): void { atOnce(this.finishing(line)); }
+  *finishing(line: RoadLine | null): Generator<unknown, void, void> {
     const g = this.g, { object, look } = this, used = new Set<Material>();
     for (const s of this.sections) {
-      this.triangles += s.finish();
+      yield; this.triangles += s.finish();
       // Drawn once wherever the camera looks, so that nothing has to be prepared while driving.
       s.group.traverse((o) => { if ((o as Mesh).isMesh) { used.add((o as Mesh).material as Material); o.frustumCulled = false; } });
       s.group.matrixAutoUpdate = false;
       object.add(s.group);
       this.harden(s);
     }
-    for (const p of this.patches) used.add(p.mesh.material as Material);
+    for (const p of this.patches) used.add(p.mesh.material as Material); yield;
     const far = this.glints.mesh(look);
     if (far) { object.add(far); used.add(far.material as Material); }
     const ring = new LampRing(object, this.lamps, !!line?.closed, this.lampCount, g.sky.night), rings = [ring];

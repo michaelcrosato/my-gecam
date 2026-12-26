@@ -49,7 +49,7 @@ export class RoundPlay implements Hooks {
   cast(g: GameRun): void { if (this.round.mode === 'ghost' && this.round.players.length > 1) this.ghosts = new Ghosts(g, this.round); }
   /** The world is built and waits for the start: a camcorder on standby, whose picture is live and in which nothing moves. */
   wait(): void { const e = this.s.engine; this.held = e.still; e.still = () => undefined; }
-  private go(): void { if (this.on) return; this.on = true; this.s.engine.still = this.held; this.s.screens?.sign?.(null); }
+  private go(): void { if (this.on) return; this.on = true; this.s.input.stays = true; this.s.engine.still = this.held; this.s.screens?.sign?.(null); }
 
   /** Steps that are due now: before the start as many as the camera needs to go on recording, then what the hub's clock says. */
   due(was: number, dt: number): number {
@@ -94,7 +94,7 @@ export class RoundPlay implements Hooks {
 
   // ---- how it ends --------------------------------------------------------------------------------------------------
   over(): void {
-    this.ticks(); this.s.stop(); this.s.input.stopRumble(); if (globalThis.document?.pointerLockElement) document.exitPointerLock();
+    this.ticks(); this.s.stop(); this.s.input.stopRumble(); this.s.input.stays = false; if (globalThis.document?.pointerLockElement) document.exitPointerLock();
     void Desk.current?.context.suspend().catch(() => undefined); // after this nothing here makes a sound
     this.s.screens?.done?.();
   }

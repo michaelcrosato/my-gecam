@@ -43,7 +43,7 @@ struct Mat { color: vec3f, rough: f32, glow: vec3f, metal: f32, flags: u32, laye
  * Nets and soft marks (`alphaHash`): three.js throws dice for every spot of the cloth, and the clumps of its noise show as dots on tape. The same share of
  * pixels, but spread evenly over the picture (interleaved gradient noise): too fine for the lens, so what remains is a veil.
  */
-function veil(m: any): void { m.alphaHash = false; m.alphaTest = m.alphaTest || 0.004; const p = screenCoordinate.xy; m.alphaTestNode = fract(float(52.9829189).mul(fract(p.x.mul(0.06711056).add(p.y.mul(0.00583715))))); m.needsUpdate = true; }
+export function spread(m: any): void { if (!m.alphaHash) return; m.alphaHash = false; m.alphaTest = m.alphaTest || 0.004; const p = screenCoordinate.xy; m.alphaTestNode = fract(float(52.9829189).mul(fract(p.x.mul(0.06711056).add(p.y.mul(0.00583715))))); m.needsUpdate = true; }
 
 export class MaterialTable {
   buffer: GPUBuffer;
@@ -94,7 +94,7 @@ export class MaterialTable {
     let r = this.rows.get(m);
     if (r && r.seen === this.tick) return r.id; // many meshes share it
     if (!r) {
-      if ((m as any).alphaHash) veil(m);
+      spread(m);
       const id = this.free.pop() ?? this.next++;
       if (id > 4095) fail('materials', 'more than 4095 materials are in use', 'share materials: make each once and reuse it for all meshes that look the same.');
       // The listener goes with the row: a material that is used again later gets a new row, and must not give this one back a second time.
