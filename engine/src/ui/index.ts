@@ -9,7 +9,7 @@ import type { Input } from '../input/input.ts';
 import { type BannerColor, bannerLength, bannerPhase, paintBanner, placeBanner, type Placed } from './banner.ts';
 import { type Board, type BoardLook, lookFor, paintBoard, readBoard, speedWide } from './board.ts';
 import { captionLength, captionPhase, type CaptionStyle, paintCaption, placeCaption, type Plate } from './captions.ts';
-import { cueHeight, cueReach, Cues, DECODED, paintCues, paintSubtitles, PRINT, PRINTED, printHeight, spokenOnly, type Spread, spreadOf } from './cues.ts';
+import { cueHeight, cueReach, Cues, DECODED, paintCues, paintSubtitles, PRINT, PRINTED, printHeight, printReach, spokenOnly, type Spread, spreadOf } from './cues.ts';
 import { badRange, GAUGE_PITCH, type GaugeSpec, Jumps, MOST, ofCamera, paintGauge, paintRaceGauge, RACE_PITCH, raceLabel, type Range, type Reading, reading } from './gauges.ts';
 import { Marks } from './marks.ts';
 import { mic } from './mic.ts';
@@ -119,6 +119,9 @@ export class Ui implements UiPart {
   private passed = 0;
   private t = 0;
   private robot: { left: number; pick: string } | null = null;
+  /** How far to the side a finger has drawn what is being said, in units of the picture. */
+  private pulled = 0;
+  private readonly grip = { push: (by: number): void => { this.pulled = by; this.stale = true; }, away: (): void => this.cues.clear() };
 
   constructor(g: Game) {
     this.g = g; this.view = g.engine.view; this.look = lookOf(g);
@@ -256,8 +259,10 @@ export class Ui implements UiPart {
     const said = spokenOnly(text);
     this.cues.columns = this.spread.columns; this.cues.large = this.spread.large; this.said = this.spread; if (said) this.cues.add(said, { ...v, unclear: this.unclear(v.who, person) });
   }
-  gauge(id: string, read: (() => string | number | null) | null, o: { label?: string; bar?: boolean; range?: Range; warn?: (v: number) => boolean; flash?: number } = {}): void {
-    const v = options('ui.gauge', o as object, { label: 'string?', bar: 'boolean?', range: 'array?', warn: 'function?', flash: 'number?' }) as { label?: string; bar?: boolean; range?: Range; warn?: (v: number) => boolean; flash?: number }, at = this.gauges.findIndex((x) => x.id === id);
+  /** A voice was cut off: what it had not said yet does not stay in the picture. */
+  unsaid(text: string): void { const said = spokenOnly(text); if (said) this.cues.cut(said); }
+  gauge(id: string, read: (() => string | number | null) | null, o: { label?: string; bar?: boolean; range?: Range; warn?: (v: number) => boolean; flash?: number; side?: 'left' | 'right' } = {}): void {
+    const v = options('ui.gauge', o as object, { label: 'string?', bar: 'boolean?', range: 'array?', warn: 'function?', flash: 'number?', side: 'left|right?' }) as { label?: string; bar?: boolean; range?: Range; warn?: (v: number) => boolean; flash?: number; side?: 'left' | 'right' }, at = this.gauges.findIndex((x) => x.id === id);
     if (v.range) { const bad = badRange(v.range); if (bad) fail('ui.gauge', `the range of "${id}": ${bad}`, "give what the two ends stand for: range: [-180, 180]; three numbers mark another middle: [60, 90, 120]."); if (v.bar === false) fail('ui.gauge', `"${id}" has a range and bar: false`, 'a range belongs to a bar: leave bar out.'); }
     this.stale = true;
     if (read === null) { if (at >= 0) this.gauges.splice(at, 1); return; }
@@ -441,7 +446,7 @@ export class Ui implements UiPart {
    */
   private paint(c: Ink, spec: import('../camera/index.ts').StampSpec | null, back: Back, under = { left: 0, right: 0 }): number {
     const { model } = this.g.engine.view, fill = this.white, room = (this.layout = new Room()), { on } = this, { W, H } = on, { bare } = this.hud;
-    this.feet = null; if (bare === 'all') return 0;
+    this.feet = null; this.hud.said = null; if (bare === 'all') return 0;
     if (this.sign && !bare) { // a title or the results lie over the picture: only the deck's own sign stays, so that nothing is written on top of anything
       const right = !this.hud.scores; if (model.tape) romText(c, STAMP.camcorder.size, deck(this.sign), right ? on.right : on.left, on.top, { fill, right });
       return 0;
@@ -506,7 +511,10 @@ export class Ui implements UiPart {
       if (title.at) { paintCaption(c, title.at, title.phase); room.take('name', title.at.x0, title.at.y0, title.at.x1, title.at.y1); if (title.sub && !title.at.sub) lost += LOST.line; } else lost += LOST.name;
     }
     if (!film) { speech = room.rise(box.x0, box.x1, tall, foot, on.at(84), { hard, air: AIR + 2 }) ?? room.rise(box.x0, box.x1, tall, foot, on.high + 24, { hard: true }) ?? room.rise(box.x0, box.x1, tall, foot, on.high + 24, { hard: true, but: 'thumb' }); if (speaks) { const at = cueReach(rows, mid, large), y0 = (speech ?? 0) - cueHeight(rows.length, large); if (speech !== null) { if (room.inWay({ x0: at.from, x1: at.to, y0, y1: speech }, 0, hard)) lost += LOST.over; room.take('speech', at.from, y0, at.to, speech); } } }
-    if (speaks) { if (speech === null) lost += LOST.speech; else if (film) paintSubtitles(c, rows, this.cues.aside, cockpit ? speech - tall - PRINT.top : speech - 4, spread, cockpit, large); else paintCues(c, rows, speech, mid, large); }
+    if (speaks) {
+      const { pulled } = this; if (speech === null) lost += LOST.speech; else if (film) paintSubtitles(c, rows, this.cues.aside, cockpit ? speech - tall - PRINT.top : speech - 4, { from: spread.from + pulled, to: spread.to + pulled }, cockpit, large); else paintCues(c, rows, speech, mid + pulled, large);
+      if (speech !== null && !held) { const { from, to } = film ? printReach(c, rows, spread, large) : cueReach(rows, mid, large), high = film ? (tall * rows.length) / 2 : cueHeight(rows.length, large), y0 = cockpit ? speech - tall : speech - high; this.hud.said = { at: { x0: from, x1: to, y0, y1: y0 + high }, ...this.grip }; } // where a finger takes hold of it
+    }
 
     // ---- the top: laps, places, running order, readings, one under the other in two columns
     const to = Math.min(on.right, edges.above), start = Math.max(on.left, edges.before), side = (right: boolean): { x0: number; x1: number } => (right ? { x0: to - 200, x1: to } : { x0: start, x1: start + 200 });
@@ -529,7 +537,7 @@ export class Ui implements UiPart {
       const place = (r: boolean): number | null => (net && r ? null : room.sink(r ? on.right - wide : on.left, r ? on.right : on.left + wide, high, head, on.at(330), { hard, air: 4 })), l: number | null = place(false), q: number | null = place(true); // all on one side, as long as there is room; for something small they rather step down than over
       const amid = l === null && q === null && edges.left > on.left ? room.sink(edges.left, edges.left + wide, high, head, on.at(330), { hard, air: 4 }) : null; // on a phone held sideways, where the thumbs have both sides
       if (l === null && q === null && amid === null) { lost += LOST.gauge; continue; }
-      const there: boolean = amid === null && ( (right ??= l === null || (q !== null && q < l - 50)) ? q !== null : l === null), y = (amid ?? (there ? q : l))!, at = amid !== null ? edges.left : there ? on.right - wide : on.left;
+      const there: boolean = amid === null && ( (right ??= l === null || (q !== null && (x.side === 'right' || q < l - 50))) ? q !== null : l === null), y = (amid ?? (there ? q : l))!, at = amid !== null ? edges.left : there ? on.right - wide : on.left;
       if (net) paintReading(c, c, x, x, at + 2, y, this.dark); else if (race) paintRaceGauge(c, c, x, x, there ? on.right : at, y, there, this.dark, column); else if (!(x.hot && this.dark)) paintGauge(c, x, x, there ? on.right : at, y, there, fill);
       room.take(net ? 'reading' : 'gauge', at, y, at + wide, y + high);
     }

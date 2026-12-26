@@ -48,7 +48,7 @@ export function pagesOf(r: Reach): Page[] {
   const plays = input.actionNames().some((n) => n !== 'pause'), controls = inputSettings(input, { ...(touch ? { assists: r.assists } : {}), flying: r.flying, holds: touch ? r.holds.filter((n) => input.touch.steady !== n) : r.holds }).filter((i) => plays || i.id === 'rumble' || i.id === 'glyphs');
   if (!touch && plays) controls.push({ id: 'buttons', label: 'Change buttons', onSelect: r.changeButtons });
   // The extras of a DualSense where one is in hand; or where the page itself would open it, for which it needs a click.
-  const ds = input.dualsense, extras: MenuItem[] = !touch && (ds.asks || ds.on || (input.device === 'pad' && input.pad?.brand === 'playstation')) ? dualSenseSettings(input) : [];
+  const ds = input.dualsense, extras: MenuItem[] = !touch && (ds.asks || ds.on || (input.device === 'pad' && input.pad?.brand === 'playstation')) ? dualSenseSettings(input, { triggers: [...(s.assets.source.made?.extras ?? []), ...input.extras, ...(s.run?.input?.extras ?? [])].includes('adaptive triggers') }) : []; // as the test run has found it, and as it has shown since
   ds.onChange = () => r.repaint(true);
 
   const back = (items: MenuItem[], names: readonly (keyof Prefs)[], own: readonly string[] = []): MenuItem[] => {

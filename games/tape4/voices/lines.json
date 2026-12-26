@@ -1,19 +1,6 @@
 {
- "source": "9c4144aaee4d",
+ "source": "f7cd1908cbc4",
  "lines": [
-  {
-   "voice": "woman",
-   "how": "air",
-   "text": "Their boots are still here, Sam.",
-   "together": true
-  },
-  {
-   "voice": "man",
-   "how": "air",
-   "text": "Nell, turn the light off.",
-   "radio": "phone",
-   "together": true
-  },
   {
    "voice": "man_young",
    "how": "air",
@@ -23,6 +10,12 @@
    "voice": "man_young",
    "how": "air",
    "text": "Their tents are empty."
+  },
+  {
+   "voice": "woman",
+   "how": "air",
+   "text": "Their boots are still here, Sam.",
+   "together": true
   },
   {
    "voice": "man_young",
@@ -37,7 +30,14 @@
   {
    "voice": "man",
    "how": "air",
-   "text": "It was right there. By the water.",
+   "text": "Nell, turn the light off.",
+   "radio": "phone",
+   "together": true
+  },
+  {
+   "voice": "man",
+   "how": "air",
+   "text": "Did you hear that?",
    "radio": "phone"
   },
   {
@@ -55,6 +55,22 @@
   {
    "voice": "man_young",
    "how": "air",
+   "text": "That's me."
+  },
+  {
+   "voice": "man_young",
+   "how": "calm",
+   "text": "Kim? Kim!",
+   "together": true
+  },
+  {
+   "voice": "man_young",
+   "how": "air",
+   "text": "There were five of them."
+  },
+  {
+   "voice": "man_young",
+   "how": "air",
    "text": "Don't look. Don't look. Just walk."
   },
   {
@@ -62,6 +78,12 @@
    "how": "calm",
    "text": "Sam? Sam, are you there?",
    "radio": "police"
+  },
+  {
+   "voice": "man",
+   "how": "air",
+   "text": "It was right there. By the water.",
+   "radio": "phone"
   },
   {
    "voice": "woman_young",
@@ -93,12 +115,6 @@
    "voice": "man_young",
    "how": "calm",
    "text": "Come on. Come on!"
-  },
-  {
-   "voice": "man",
-   "how": "air",
-   "text": "Did you hear that?",
-   "radio": "phone"
   }
  ],
  "cast": {

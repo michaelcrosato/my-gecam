@@ -2,7 +2,7 @@
 import { InputError, list, nearest, needNumber } from './errors.ts';
 import { MOUSE_BUTTON_NAMES, PAD_BUTTONS, PAD_EXTRA_BUTTONS, PS, keyLabel } from './controls.ts';
 import type { PadVector } from './controls.ts';
-import { assertNoClash, compileActions, compileBindings, controlsOf, findClash, overlap, pressKind } from './actions.ts';
+import { assertNoClash, compileActions, compileBindings, controlsOf, findClash, overlap, pressKind, takenAway } from './actions.ts';
 import type { Action, ActionDef, ActionDefs, ActionType, AxisDef, ButtonDef, LookDef, PressKind, VectorDef } from './actions.ts';
 import { DeviceTracker } from './tracker.ts';
 import type { DeviceKind } from './tracker.ts';
@@ -115,17 +115,23 @@ interface KeyState { down: boolean; presses: number; again: boolean; wheel: numb
 interface Half { raw: boolean; for: number; fired: boolean }
 interface State {
   pad: Half; keys: Half; virtual: boolean; down: boolean; pressed: boolean; released: boolean; value: number; downFor: number;
-  toggled: boolean; pressAge: number; axis: number; digital: number; x: number; y: number; yaw: number; pitch: number; ramp: number;
+  toggled: boolean; /** Seconds for which the press of a switch has lasted, -1 while its button is up; and whether it was on already when the press began. */ lasts: number; again: boolean; pressAge: number; axis: number; digital: number; x: number; y: number; yaw: number; pitch: number; ramp: number;
 }
 const half = (): Half => ({ raw: false, for: 0, fired: false });
 /** What a definition listens to, for telling two apart. */
 const wired = (d: ActionDef): string => JSON.stringify([(d as ButtonDef).pad, (d as ButtonDef).keys]);
-const fresh = (): State => ({ pad: half(), keys: half(), virtual: false, down: false, pressed: false, released: false, value: 0, downFor: 0, toggled: false, pressAge: Infinity, axis: 0, digital: 0, x: 0, y: 0, yaw: 0, pitch: 0, ramp: 0 });
+const fresh = (): State => ({ pad: half(), keys: half(), virtual: false, down: false, pressed: false, released: false, value: 0, downFor: 0, toggled: false, lasts: -1, again: false, pressAge: Infinity, axis: 0, digital: 0, x: 0, y: 0, yaw: 0, pitch: 0, ramp: 0 });
 const WHEEL_HOLD = 0.12; // one wheel notch acts like holding a key this long, so wheel and trigger zoom share one speed
 const PAIR = 0.1; // two buttons pressed together never go down at quite the same time
 const DEG = Math.PI / 180;
 /** Whoever stands still has stopped running, also where one press is enough to run. */
 const RUNS = new Set(['run', 'sprint']);
+/** Whoever runs gets up, and whoever goes down has stopped running: what is begun ends what one press had switched on before. */
+const ENDS: Readonly<Record<string, readonly string[]>> = { run: ['crouch', 'steady'], sprint: ['crouch', 'steady'], crouch: ['run', 'sprint'], steady: ['run', 'sprint'] };
+/** A press that lasts longer than so many seconds is no tap: what it has begun ends when the button is let go. */
+const TAP = 0.35;
+/** How one goes on with something for a while: as long as the button is down, with one press for on and one for off, or either, by how long the press lasts. */
+export type Way = 'hold' | 'press' | 'either';
 
 /** Feeds actions directly: the touch screen, a bot, a test script or a replay. */
 export class VirtualSource {
@@ -198,6 +204,10 @@ export class Input<A extends Record<string, ActionDefs>> {
   /** What the engine has read with `quiet` on. It listens for a jump in every game, needed or not: lists of buttons name that, but a phone shows no button for it unless the game asks as well. */
   readonly heard = new Set<string>();
   /** @internal */ quiet = false;
+  /** @internal What this game is known to read, from the test run it was packed after: its list of buttons is complete before the title has come to all of it. */
+  knows(ids: readonly string[]): void { for (const id of ids) { const a = this.table.get(id); if (a) { this.heard.add(a.name); this.overheard.add(id); } } }
+  /** @internal All that has been read so far, `throttle@plane` where a name is used in several modes; without the menus' own. */
+  get reads(): string[] { return [...new Set([...this.seen, ...this.overheard])].filter((id) => !/^(ui[A-Z]\w*|pause)$/.test(id)); }
   /** Both by definition: in a game with two sets of controls they tell what was read in which. */
   private readonly seen = new Set<string>();
   private readonly overheard = new Set<string>();
@@ -351,7 +361,7 @@ export class Input<A extends Record<string, ActionDefs>> {
     if (!all.includes(mode)) throw new InputError(`setMode('${mode}') is unknown.`, all.length ? `Use one of: ${list(all)}. Modes come from the actions' "mode" field.` : `No action has a mode. Add one, for example { type: 'button', pad: 'R2', mode: 'car' }.`);
     if (mode === this.modeNow) return;
     this.modeNow = mode; this.swallow(); this.touch?.hush(); this.mouseStick = { x: 0, y: 0 };
-    for (const a of this.table.values()) if (!this.within(a)) this.state.get(a.id)!.toggled = false; // whoever got in crouching does not get out crouching
+    for (const a of this.table.values()) if (!this.within(a)) Object.assign(this.state.get(a.id)!, { toggled: false, lasts: -1 }); // whoever got in crouching does not get out crouching
     this.emit('mode', mode);
   }
   set(change: Partial<Settings>): void {
@@ -368,8 +378,11 @@ export class Input<A extends Record<string, ActionDefs>> {
   }
   /** Are these as the game starts with them? */
   usual(names: readonly (keyof Settings)[], toggles: readonly string[] = []): boolean { return names.every((k) => this.opts[k] === this.start[k]) && toggles.every((n) => this.opts.toggles[n] === this.start.toggles[n]); }
-  /** One press for on and one for off, on the device in hand: the player's choice, or else as the action has it. */
-  toggles(name: ButtonName<A>): boolean { const a = this.need(name, ['button'], 'toggles'), { toggle } = a.def as ButtonDef; return this.opts.toggles[a.name] ?? (toggle === 'pad' ? this.device === 'pad' : !!toggle); }
+  /** Does one press switch it on, on the device in hand? The player's choice, or else as the action has it. */
+  toggles(name: ButtonName<A>): boolean { return this.wayOf(name) !== 'hold'; }
+  /** How it goes on and off on the device in hand; `usual`: without what the player has chosen. A controller's switch (`toggle: 'pad'`) is a button to hold as well, so that "hold" in a text is true on every device. */
+  wayOf(name: ButtonName<A>, usual = false): Way { return this.way(this.need(name, ['button'], 'wayOf'), usual ? this.start : this.opts); }
+  private way(a: Action, { toggles }: Settings = this.opts): Way { const { toggle } = a.def as ButtonDef, own = toggles[a.name]; return own !== undefined ? (own ? 'press' : 'hold') : toggle === 'pad' ? (this.device === 'pad' ? 'either' : 'hold') : toggle ? 'press' : 'hold'; }
   on<K extends keyof Events>(type: K, fn: (v: Events[K]) => void): () => void {
     if (!['device', 'pad', 'bindings', 'settings', 'takeover', 'mode', 'away'].includes(type)) throw new InputError(`input.on('${type}') is unknown.`, `Events are: device, pad, bindings, settings, takeover, mode, away.`);
     if (!this.listeners.has(type)) this.listeners.set(type, new Set());
@@ -414,6 +427,8 @@ export class Input<A extends Record<string, ActionDefs>> {
   actionNames(): string[] { return [...this.names].filter(([, ids]) => ids.some((i) => !this.table.get(i)!.modes?.includes('ui'))).map(([n]) => n); }
   /** Does this action mean anything in the present mode? */
   has(name: string): boolean { const a = this.pick(name, null); return !!a && !a.modes?.includes('ui') && this.within(a); }
+  /** Has the game taken this away from every device? Then no list of buttons names it, or the player could give it one. What the game itself has given a button since is there again. */
+  gone(name: string): boolean { return (this.names.get(name) ?? [name]).every((i) => [this.defaults.get(i), this.table.get(i)?.def].every((d) => !!d && takenAway(d))); }
   /** Every definition that counts in a mode, by id; with null those that count in all of them. For lists of buttons. */
   idsIn(mode: string | null): string[] { return [...this.table.values()].filter((a) => (mode === null ? !a.modes : a.modes?.includes(mode))).map((a) => a.id); }
   /** Names of the actions that were read while this mode was on; `heard`: with those the engine listens for by itself. */
@@ -428,7 +443,7 @@ export class Input<A extends Record<string, ActionDefs>> {
   hum(id: string, strong: number, weak: number): void { if (strong || weak) this.extras.add('haptics'); this.mixer.hum(id, strong, weak); }
   stopRumble(): void { this.mixer.clear(); }
   /** @internal A new run: nothing of the old one stays. */
-  fresh(): void { this.bot.clear(); this.mixer.clear(); this.dualsense.fresh(); this.points.clear(); this.lookScale = 1; for (const s of this.state.values()) s.toggled = false; this.modeNow = this.modes()[0] ?? null; this.swallow(); }
+  fresh(): void { this.bot.clear(); this.mixer.clear(); this.dualsense.fresh(); this.points.clear(); this.lookScale = 1; for (const s of this.state.values()) { s.toggled = false; s.lasts = -1; } this.modeNow = this.modes()[0] ?? null; this.swallow(); }
   /** @internal Whoever listened here belonged to a run that is over, and would keep it: for the inputs of several players, which go on from run to run. */
   desert(): void { this.listeners.clear(); this.uiSteps.clear(); }
   /** @internal Raw pattern for the phone's motor, in milliseconds on, off, on. */
@@ -543,7 +558,7 @@ export class Input<A extends Record<string, ActionDefs>> {
     const s = this.state.get(a.id)!;
     s.pressed = false; s.released = false; s.pressAge += dt; s.yaw = 0; s.pitch = 0;
     if (!this.live(a)) {
-      if (s.down) { s.down = false; s.released = true; }
+      if (s.down) { s.down = false; s.released = true; } if (s.lasts >= 0) letGo(s); // a menu came up while it was down
       Object.assign(s, { pad: half(), keys: half(), virtual: false, value: 0, downFor: 0, axis: 0, digital: 0, x: 0, y: 0, pressAge: Infinity });
       if (a.type === 'look' && this.pick(a.name, null) === a) { this.bot.takeLook(a.name); this.touch.takeLook(a.name); }
       return;
@@ -568,12 +583,15 @@ export class Input<A extends Record<string, ActionDefs>> {
     s.virtual = finger;
     s.value = Math.max(travel, key, virtual);
     const was = s.down;
-    if (this.opts.toggles[a.name] ?? (d.toggle === 'pad' ? this.device === 'pad' : d.toggle)) {
+    const way = this.way(a);
+    if (way !== 'hold') {
       // The autopilot, and a thumb that runs by pushing further, hold for as long as they mean it.
-      const held = bot >= point || (thumb >= point && this.touch.steady === a.name); if (press && !held) s.toggled = !s.toggled;
-      if (s.toggled && RUNS.has(a.name) && s.downFor > 0.2) { const m = this.names.has('move') ? this.state.get(this.pick('move', ['vector'])?.id ?? '') : undefined; if (m && Math.hypot(m.x, m.y) < 0.1) s.toggled = false; }
+      const held = bot >= point || (thumb >= point && this.touch.steady === a.name);
+      if (press && !held) { if (way === 'press') s.toggled = !s.toggled; else { s.again = s.toggled; s.toggled = true; s.lasts = 0; press = !s.again; } } else if (s.lasts >= 0) { if (down) s.lasts += dt; else letGo(s); }
+      if (s.toggled && RUNS.has(a.name) && s.downFor > 0.2 && s.lasts < 0) { const m = this.names.has('move') ? this.state.get(this.pick('move', ['vector'])?.id ?? '') : undefined; if (m && Math.hypot(m.x, m.y) < 0.1) s.toggled = false; }
       down = s.toggled || held; press = press && down;
-    } else s.toggled = false;
+    } else { s.toggled = false; s.lasts = -1; }
+    if (down && !was) for (const n of ENDS[a.name] ?? []) { const o = this.names.has(n) ? this.state.get(this.pick(n, ['button'])?.id ?? '') : undefined; if (o?.toggled && o.lasts < 0) o.toggled = false; } // what is held down goes on
     s.down = down; s.pressed = press; s.released = was && !down;
     s.downFor = down ? (press ? 0 : s.downFor + dt) : 0;
     if (press) s.pressAge = 0;
@@ -820,7 +838,7 @@ export class Input<A extends Record<string, ActionDefs>> {
       if (typing(e)) return;
       if (/^(Meta|OS)|^F1[12]$/.test(e.code) || (e.ctrlKey && e.shiftKey && /^Key[IJC]$/.test(e.code))) return; // browser and DevTools keys
       const code = codeOf(e); if (this.listening || bound(code)) e.preventDefault();
-      if (!e.repeat) this.keyDown(code);
+      if (e.repeat) return; if (code !== 'Escape') this.mouse?.key(); this.keyDown(code);
     }, { signal });
     w.addEventListener('keyup', (ev) => this.keyUp(codeOf(ev as KeyboardEvent)), { signal });
     const fromTouch = (e: MouseEvent & { sourceCapabilities?: { firesTouchEvents?: boolean } | null }): boolean => !!e.sourceCapabilities?.firesTouchEvents;
@@ -880,7 +898,7 @@ export class Input<A extends Record<string, ActionDefs>> {
     for (const [k, v] of of(value['settings'])) if (k !== 'toggles') one(() => { this.checkSetting(k, v); if (form >= VERSION || v !== DEFAULTS[k as keyof Settings]) this.opts = { ...this.opts, [k]: v }; });
       else for (const [n, on] of of(v)) if (typeof on === 'boolean') one(() => { this.need(n, ['button'], 'load'); this.opts = { ...this.opts, toggles: { ...this.opts.toggles, [n]: on } }; });
     const own = new Map<string, Action>();
-    for (const [n, b] of of(value['bindings'])) one(() => { const a = this.table.get(n); if (!a || !isFields(b)) return; const def = { ...a.def, pad: b['pad'] ?? undefined, keys: b['keys'] ?? undefined } as ActionDef; this.replace(n, { ...a, def, bind: compileBindings(a.name, def) }); own.set(n, a); });
+    for (const [n, b] of of(value['bindings'])) one(() => { const a = this.table.get(n); if (!a || takenAway(a.def) || !isFields(b)) return; const def = { ...a.def, pad: b['pad'] ?? undefined, keys: b['keys'] ?? undefined } as ActionDef; this.replace(n, { ...a, def, bind: compileBindings(a.name, def) }); own.set(n, a); });
     // This version may need a button that he has given to something else: only that one goes back to where the game has it, and whatever it meets there after it.
     for (let c; (c = findClash([...this.table.values()])); ) { const back = [c.a.id, c.b.id].filter((n) => own.has(n)); if (!back.length) break; for (const n of back) { this.replace(n, own.get(n)!); own.delete(n); } }
     if (form < VERSION) { if (this.opts.dualsense === false) this.opts = { ...this.opts, dualsense: null }; this.save(); } // every setting was written then, also those nobody had ever touched
@@ -895,6 +913,8 @@ export class Input<A extends Record<string, ActionDefs>> {
     else if (k === 'toggles') for (const n of Object.keys(v as object)) this.need(n, ['button'], 'set({ toggles })');
   }
 }
+/** The button of a switch comes up: it was only a tap, or it was held. */
+function letGo(s: State): void { if (s.again || s.lasts > TAP) s.toggled = false; s.lasts = -1; }
 const big = (a: number, b: number): number => (Math.abs(b) > Math.abs(a) ? b : a);
 
 /** Phones have one motor with one strength, so strength becomes the share of each 40 ms it runs. */

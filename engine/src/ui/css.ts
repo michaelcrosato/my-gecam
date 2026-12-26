@@ -27,7 +27,7 @@ const SERVICE = `
 #stage:is([data-shape=portrait],[data-shape=landscape]) .foot [data-id=on]{justify-self:stretch;text-align:center;line-height:1.15}#stage:is([data-shape=portrait],[data-shape=landscape]) .foot [data-id=on] .menu-label{flex:0 1 auto;min-width:0}
 .pause .deck p.why{color:var(--hot)}
 /* Written into the picture: on the page it is only there for those who have it read to them. */
-.over[data-inside] :is(.message,.offers,.look){opacity:0!important;pointer-events:none!important}.over[data-inside] .notice{pointer-events:none}
+.over[data-inside] :is(.message,.offers,.look){opacity:0!important;pointer-events:none!important}.over[data-inside] :is(.goal,.notice){pointer-events:none}
 /* The credits: twelve lines at a time, and they roll on by themselves. */
 .credits .body{max-height:15em}#stage[data-shape=portrait] .credits .body{max-height:none}
 #stage[data-shape=landscape] .free-camera button{right:50%;transform:translateX(50%)}
@@ -70,13 +70,13 @@ const HUD = `
 .message{position:absolute;left:7%;top:21%;width:43%;display:flex;flex-direction:column;align-items:flex-start;gap:calc(var(--u)*1.6)}
 :is(#stage,.pane)[data-side=right]>.over>.message,:is(#stage,.pane)[data-side=right]>.over>.message>.notices{align-items:flex-end}
 .goal{display:none;box-sizing:border-box;max-width:100%;background:#08090be6;border-left:calc(var(--u)*.9) solid var(--hot);padding:.42em .7em .4em .6em;font-size:max(calc(var(--u)*4.4),18px);line-height:1.2;text-wrap:balance;width:max-content}
-.goal.on{display:block;animation:gc-in .18s ease-out}.goal.off{display:block;opacity:0;transition:opacity .5s}
+.goal.on{display:block;animation:gc-in .18s ease-out;pointer-events:auto;touch-action:none;user-select:none;-webkit-user-select:none}.goal.off{display:block;opacity:0;transition:opacity .5s}
 @keyframes gc-in{from{opacity:0;transform:translateX(calc(var(--u)*-3))}}
 .message[data-tight]:not([data-tight='']) .goal,.message[data-tight=most] .notice:not(:last-child),.notices:empty{display:none}.message[data-tight=all]{visibility:hidden}
 .notices{position:static;width:100%;transform:none;gap:calc(var(--u)*1.2);font:400 max(calc(var(--u)*3.7),16px)/1.25 var(--sans)}
 .notice{border-radius:0;background:#08090be6;color:var(--ink);padding:.5em .7em;grid-template-columns:1fr;width:fit-content;max-width:100%;box-sizing:border-box;width:max-content}
 .notice b{color:var(--hot);font-weight:400;font-size:.86em}
-.notice .prompt{--glyph:1.6em;margin:-.3em .06em;vertical-align:middle}.notice-text:has(.prompt){line-height:1.72}
+.menu-hint .prompt{--glyph:1.7em;margin:-.35em .06em;vertical-align:middle}.notice .prompt{--glyph:1.6em;margin:-.3em .06em;vertical-align:middle}.notice-text:has(.prompt){line-height:1.72}
 .notice-close:empty{display:none}
 .touch-pic{display:inline-block;width:1.5em;height:1.5em;vertical-align:-.4em}.touch-pic svg{width:100%;height:100%}.touch-pic:has(.glyph){width:auto}.touch-pic .glyph{width:auto}
 .goal .prompt{--glyph:1.42em;margin:-.3em 0;vertical-align:-.35em}.goal:has(.prompt){line-height:1.55}
@@ -115,7 +115,9 @@ const MENUS = `
 .how{background:#060709d9}#stage[data-shape=wide] .how .body{max-width:min(calc(var(--pw) - var(--u)*18),calc(var(--u)*150))}.credits{background:#060709eb}
 .roll p{margin:0 0 .75em;max-width:30em;line-height:1.25}.roll small{display:block;font-size:.8em;color:var(--dim)}
 .pause{justify-content:flex-end}
-.pause .deck{position:absolute;left:calc(var(--zx) + var(--u)*8);top:calc(var(--py) + var(--u)*8);font-size:calc(var(--u)*8.4)}
+/* The head of it stands above the rows and never under them: they are as high as it leaves them room for. */
+.pause .deck{flex:none;margin:0 0 auto calc(var(--u)*-1);font-size:calc(var(--u)*8.4)}
+.pause .menu-list{flex:0 1 auto;min-height:0}.pause .menu-item{flex:0 1 max(1.9em,44px);min-height:1.32em}
 .pause .deck p{font-size:max(calc(var(--u)*3.9),16px);margin:1.1em 0 0;max-width:20em;line-height:1.25;color:var(--ink)}
 .pause .menu-hint{display:none}
 .over:has(>.ask) :is(.message,.offers){visibility:hidden}
@@ -288,12 +290,14 @@ const PHONE = `
 #stage[data-shape=portrait] .screens>.menu .menu-list{width:100%}
 #stage[data-shape=portrait] .screens>.menu .menu-help{margin-top:auto}
 #stage[data-shape=portrait] .screens>.menu.page{padding-top:10px}#stage[data-shape=portrait] .page h2{display:none}
+/* Upright one hand holds the phone: rows and tabs stand at the foot, the tabs always in the same place, right above the way back. */
+#stage[data-shape=portrait] .screens>.menu.page{justify-content:flex-end}#stage[data-shape=portrait] .page .menu-hint{order:1}#stage[data-shape=portrait] .page .menu-list{order:2}#stage[data-shape=portrait] .page .refused{order:3}#stage[data-shape=portrait] .page .tabs{order:4}#stage[data-shape=portrait] .screens>.menu.page .menu-help{order:5;margin-top:0}
 #stage[data-shape=portrait] .tabs{margin:0 -12px;flex-wrap:wrap}.touching .tabs button{flex:1 1 auto}
 #stage[data-shape=portrait] .p-game .menu-label{white-space:normal;line-height:1.15;padding:.35em 0}#stage:is([data-shape=portrait],[data-shape=landscape]) .p-game .menu-label i{display:block;margin:.15em 0 0}#stage[data-shape=portrait] .p-game .menu-value{flex:0 0 auto;max-width:54%;line-height:1.15;text-wrap:balance}
 #stage[data-shape=portrait] .kind-slider{flex-wrap:wrap;gap:0 1em;padding:9px 1em 13px}#stage[data-shape=portrait] .kind-slider .menu-track{order:3;width:100%;height:18px}#stage[data-shape=portrait] .kind-slider .menu-label{line-height:28px}
 #stage[data-shape=portrait] .words p{font-size:1.1em}#stage[data-shape=portrait] .keys{grid-template-columns:1fr;gap:10px;margin-top:16px}
-#stage[data-shape=portrait] .screens>.menu.pause{justify-content:center}#stage[data-shape=portrait] .pause .deck{position:fixed;left:calc(var(--u)*5);top:calc(var(--py) + var(--u)*5);max-width:62%;background:#08090be6;padding:calc(var(--u)*2.4) calc(var(--u)*3.4)}#stage[data-shape=portrait] .pause .deck p{margin:calc(var(--u)*2) 0 0;font-size:15px}
-#stage[data-shape=portrait] .pause .menu-item{min-height:58px;font-size:1.1em}
+#stage[data-shape=portrait] .screens>.menu.pause{justify-content:center}#stage[data-shape=portrait] .pause .deck{position:fixed;margin:0;left:calc(var(--u)*5);top:calc(var(--py) + var(--u)*5);max-width:62%;background:#08090be6;padding:calc(var(--u)*2.4) calc(var(--u)*3.4)}#stage[data-shape=portrait] .pause .deck p{margin:calc(var(--u)*2) 0 0;font-size:15px}
+#stage[data-shape=portrait] .pause .menu-item{flex-basis:58px;min-height:42px;font-size:1.1em}
 #stage[data-shape=portrait][data-deck=short] .page .menu-hint{display:none}
 #stage[data-shape=portrait] .over .menu.ask{position:fixed;inset:var(--deck) 0 0;padding:16px 22px 7vh;justify-content:center;background:linear-gradient(#25262b,#191a1e 22%,#141518);gap:16px}
 #stage[data-shape=portrait] .leaf p{left:22px;right:22px;top:calc(var(--py) + var(--ph) + 22px);transform:none;justify-content:center;min-height:62px;font-size:19px;background:#22252b;box-shadow:inset 0 0 0 1px #eceae32b}
@@ -316,10 +320,12 @@ const PHONE = `
 #stage[data-shape=landscape] .screens>.menu .menu-list{width:min(58vw,30em)}
 #stage[data-shape=landscape] .screens>.menu.sheet{background:#060709f0}
 #stage[data-shape=landscape] .page h2,#stage[data-shape=landscape] .page .menu-hint{display:none}
-#stage[data-shape=landscape] .pause .deck{left:max(calc(var(--px)*.35),env(safe-area-inset-left),20px);top:calc(var(--u)*5)}#stage[data-shape=landscape] .pause .deck p{margin-top:.5em}
-#stage[data-shape=landscape] .screens>.menu.pause .menu-list{width:min(44vw,20em);gap:6px}#stage[data-shape=landscape] .pause .menu-item{min-height:46px}
+#stage[data-shape=landscape] .pause .deck{margin-left:0}#stage[data-shape=landscape] .pause .deck p{margin-top:.5em;max-width:min(66vw,34em)}
+/* Held sideways seven rows are too many for one column: two beside each other, and the first one across both. */
+#stage[data-shape=landscape] .screens>.menu.pause{background:linear-gradient(90deg,#060709fa 0,#060709ec 62%,#06070900 94%)}
+#stage[data-shape=landscape] .screens>.menu.pause .menu-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:minmax(38px,50px);width:min(66vw,34em);gap:8px}#stage[data-shape=landscape] .pause .menu-item{min-height:0}#stage[data-shape=landscape] .pause .menu-item:first-child{grid-column:1/-1}#stage[data-shape=landscape] .pause .menu-label{white-space:normal;line-height:1.1}
 /* On a short deck a slider keeps to one line, or four of them would not fit. */
-#stage[data-shape=portrait][data-deck=short] .kind-slider{flex-wrap:nowrap;padding:0 1em}#stage[data-shape=portrait][data-deck=short] .kind-slider .menu-track{order:0;width:32vw;height:1em}
+#stage[data-shape=portrait][data-deck=short] .kind-slider{flex-wrap:nowrap;padding:0 1em}#stage[data-shape=portrait][data-deck=short] .kind-slider .menu-track{order:0;flex:0 1 32vw;width:auto;height:1em}
 /* Held sideways a phone has room for four rows, and most pages have more: two beside each other. */
 #stage[data-shape=landscape] .screens>.menu.page{background:#060709f2}#stage[data-shape=landscape] .screens>.menu.page .menu-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-content:start;width:100%}#stage[data-shape=landscape] .page .menu-label{white-space:normal;line-height:1.15}#stage[data-shape=landscape] .page .menu-track{width:min(8.26em,17vw)}
 `;
@@ -340,10 +346,10 @@ const WHOLE = `
 #stage[data-fill=whole][data-shape=portrait] .foot{top:auto;padding-bottom:max(7vh,calc(env(safe-area-inset-bottom) + 20px))}
 #stage[data-fill=whole][data-shape=portrait] .foot .menu-item:not(:first-child){background:#16181ce0}
 #stage[data-fill=whole][data-shape=portrait] .screens>.menu{top:0;padding:calc(env(safe-area-inset-top) + 20px) 22px max(22px,env(safe-area-inset-bottom));background:linear-gradient(#060709d9,#060709eb 30%)}
-/* Who sets the brightness has to see what it does: below the rows the footage is there. */
-#stage[data-fill=whole][data-shape=portrait] .screens>.menu.page{background:linear-gradient(#060709e6,#060709b8 24%,#0607094d 62%,#0607094d 84%,#060709a6)}#stage[data-fill=whole][data-shape=portrait] .page .menu-hint{color:var(--ink);text-shadow:0 0 .14em #000,0 .06em .3em #000,0 0 .9em #000c}
+/* Who sets the brightness has to see what it does: above the rows the footage is there. */
+#stage[data-fill=whole][data-shape=portrait] .screens>.menu.page{background:linear-gradient(0deg,#060709f2,#060709d9 22%,#060709b8 46%,#0607094d 76%,#0607094d)}#stage[data-fill=whole][data-shape=portrait] .page .menu-hint{color:var(--ink);text-shadow:0 0 .14em #000,0 .06em .3em #000,0 0 .9em #000c}
 #stage[data-fill=whole][data-shape=portrait] .screens>.menu.pause{justify-content:flex-end;padding-bottom:max(7vh,calc(env(safe-area-inset-bottom) + 20px));background:linear-gradient(#060709fa,#060709f0 19%,#06070959 36%,#06070959 42%,#060709e0 60%)}
-#stage[data-fill=whole][data-shape=portrait] .pause .deck{position:absolute;left:22px;right:22px;top:calc(env(safe-area-inset-top) + 20px);max-width:none;background:none;padding:0}#stage[data-fill=whole][data-shape=portrait] .pause .deck p{font-size:17px;margin-top:.8em}
+#stage[data-fill=whole][data-shape=portrait] .pause .deck{position:static;margin:0 0 auto;max-width:none;background:none;padding:0}#stage[data-fill=whole][data-shape=portrait] .pause .deck p{font-size:17px;margin-top:.8em}
 #stage[data-fill=whole][data-shape=portrait] .over .menu.ask{inset:0;justify-content:flex-end;padding:0 22px max(7vh,calc(env(safe-area-inset-bottom) + 20px));background:linear-gradient(0deg,#060709f2,#060709d9 38%,#06070900 72%)}
 #stage[data-fill=whole][data-shape=portrait] .leaf p{top:auto;bottom:max(5vh,calc(env(safe-area-inset-bottom) + 16px));background:#16181ce0}
 
@@ -387,7 +393,7 @@ const OTHERS = `
 #stage:not(.touching) .menu[dir=rtl]:not(.title-menu,.end-menu,.ask) :is(.menu-list){margin-left:0;margin-right:calc(var(--f)*-1.35)}#stage:not(.touching) .menu[dir=rtl]:not(.title-menu,.end-menu,.ask) .menu-item{padding:0 1.35em 0 .8em}
 .menu[dir=rtl] .menu-item.focus::before{left:auto;right:.52em;transform:translateY(-54%) scaleX(-1)}.menu[dir=rtl] .menu-group{margin:.55em 1.45em .05em 0}
 .menu[dir=rtl] .tabs{margin-left:0;margin-right:-.4em}
-.menu[dir=rtl] .deck{left:auto;right:calc(var(--zx) + var(--u)*8)}
+.menu[dir=rtl] .deck{margin-left:0;margin-right:calc(var(--u)*-1)}
 #stage[data-shape=wide] :is(.title-menu,.end-menu)[dir=rtl] .menu-list{margin:0 -.6em 0 0}
 #stage[data-shape=wide] .screen[dir=rtl] .odd{right:auto;left:calc(var(--zx) - var(--px) + var(--u)*8);text-align:left}
 #stage[data-shape=wide] .screen[dir=rtl] .art:not(.station,.network,.film){left:auto;right:calc(var(--zx) - var(--px))}

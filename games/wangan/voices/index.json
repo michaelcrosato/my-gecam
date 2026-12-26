@@ -5,7 +5,9 @@
   "hidden": true,
   "always": true,
   "files": {
+   "man_british.calm.1l2fve3iph": "man_british.calm.1l2fve3iph.opus",
    "man_british.calm.1usrqner8c": "man_british.calm.1usrqner8c.opus",
+   "man_british.calm.3i2nuxvlf": "man_british.calm.3i2nuxvlf.opus",
    "man_british.calm.f0900rr57": "man_british.calm.f0900rr57.opus",
    "man_british.calm.zls0i8vgo": "man_british.calm.zls0i8vgo.opus",
    "man_deep.calm.1mvdtxxjwj": "man_deep.calm.1mvdtxxjwj.opus",
@@ -13,23 +15,53 @@
    "man_deep.calm.shuqxtge7": "man_deep.calm.shuqxtge7.opus",
    "man_deep.calm.w4uia62uq": "man_deep.calm.w4uia62uq.opus",
    "man_japanese.calm.161h9slsi1": "man_japanese.calm.161h9slsi1.opus",
+   "man_japanese.calm.1acv2vixcu": "man_japanese.calm.1acv2vixcu.opus",
+   "man_japanese.calm.1bgkbeb88d": "man_japanese.calm.1bgkbeb88d.opus",
    "man_japanese.calm.1ccro3nke5": "man_japanese.calm.1ccro3nke5.opus",
    "man_japanese.calm.1ssl640xny": "man_japanese.calm.1ssl640xny.opus",
    "man_japanese.calm.1tvlxeldkp": "man_japanese.calm.1tvlxeldkp.opus",
+   "man_japanese.calm.7ix57bg75": "man_japanese.calm.7ix57bg75.opus",
    "man_japanese.calm.9qnj5ui5i": "man_japanese.calm.9qnj5ui5i.opus",
+   "man_japanese.calm.ew63u5r99": "man_japanese.calm.ew63u5r99.opus",
+   "man_japanese.calm.jkgz9zpyl": "man_japanese.calm.jkgz9zpyl.opus",
    "man_japanese.calm.kr2vzzyin": "man_japanese.calm.kr2vzzyin.opus",
    "man_japanese.calm.tn2y9050a": "man_japanese.calm.tn2y9050a.opus",
+   "man_japanese.loud.13uxyk4q8y": "man_japanese.loud.13uxyk4q8y.opus",
    "man_japanese.loud.1c4zfn1g5z": "man_japanese.loud.1c4zfn1g5z.opus",
+   "man_japanese.loud.1qujaa77p1": "man_japanese.loud.1qujaa77p1.opus",
+   "man_japanese.loud.1wxk47mc2q": "man_japanese.loud.1wxk47mc2q.opus",
+   "man_japanese.loud.4nn2jh0yl": "man_japanese.loud.4nn2jh0yl.opus",
+   "man_japanese.loud.6tllxq4xu": "man_japanese.loud.6tllxq4xu.opus",
+   "man_japanese.loud.n8jk38e38": "man_japanese.loud.n8jk38e38.opus",
    "man_japanese.loud.qrkyjdp1": "man_japanese.loud.qrkyjdp1.opus",
+   "man_japanese.loud.z2opipt9n": "man_japanese.loud.z2opipt9n.opus",
+   "woman_japanese.calm.1ssonoca3o": "woman_japanese.calm.1ssonoca3o.opus",
    "woman_japanese.calm.1y0f3d9nf7": "woman_japanese.calm.1y0f3d9nf7.opus",
-   "woman_japanese.calm.5alz0543v": "woman_japanese.calm.5alz0543v.opus"
+   "woman_japanese.calm.4l5hva9mi": "woman_japanese.calm.4l5hva9mi.opus",
+   "woman_japanese.calm.5alz0543v": "woman_japanese.calm.5alz0543v.opus",
+   "woman_japanese.calm.t1unx9mzn": "woman_japanese.calm.t1unx9mzn.opus",
+   "woman_japanese.calm.zvsh4pnxx": "woman_japanese.calm.zvsh4pnxx.opus"
   },
   "data": {
+   "man_british.calm.1l2fve3iph": {
+    "voice": "man_british",
+    "how": "calm",
+    "text": "I have a patient at nine.",
+    "seconds": 2.06,
+    "radio": "police"
+   },
    "man_british.calm.1usrqner8c": {
     "voice": "man_british",
     "how": "calm",
     "text": "My insurance does not cover this, you know.",
     "seconds": 2.9,
+    "radio": "police"
+   },
+   "man_british.calm.3i2nuxvlf": {
+    "voice": "man_british",
+    "how": "calm",
+    "text": "After you. I insist.",
+    "seconds": 2.13,
     "radio": "police"
    },
    "man_british.calm.f0900rr57": {
@@ -81,6 +113,20 @@
     "seconds": 2.69,
     "radio": "police"
    },
+   "man_japanese.calm.1acv2vixcu": {
+    "voice": "man_japanese",
+    "how": "calm",
+    "text": "Stay behind her for a moment. There is no wind there.",
+    "seconds": 3.3,
+    "radio": "police"
+   },
+   "man_japanese.calm.1bgkbeb88d": {
+    "voice": "man_japanese",
+    "how": "calm",
+    "text": "Look at that. He signals!",
+    "seconds": 2.13,
+    "radio": "police"
+   },
    "man_japanese.calm.1ccro3nke5": {
     "voice": "man_japanese",
     "how": "calm",
@@ -102,11 +148,32 @@
     "seconds": 5.18,
     "radio": "police"
    },
+   "man_japanese.calm.7ix57bg75": {
+    "voice": "man_japanese",
+    "how": "calm",
+    "text": "Careful! That camera is rented!",
+    "seconds": 2.32,
+    "radio": "police"
+   },
    "man_japanese.calm.9qnj5ui5i": {
     "voice": "man_japanese",
     "how": "calm",
     "text": "That is him. The black one. Nobody has him on tape.",
     "seconds": 3.58,
+    "radio": "police"
+   },
+   "man_japanese.calm.ew63u5r99": {
+    "voice": "man_japanese",
+    "how": "calm",
+    "text": "All three, on one tape. Go home, all of you.",
+    "seconds": 3.31,
+    "radio": "police"
+   },
+   "man_japanese.calm.jkgz9zpyl": {
+    "voice": "man_japanese",
+    "how": "calm",
+    "text": "Did you see that? Again, again!",
+    "seconds": 2.53,
     "radio": "police"
    },
    "man_japanese.calm.kr2vzzyin": {
@@ -123,11 +190,53 @@
     "seconds": 3.34,
     "radio": "police"
    },
+   "man_japanese.loud.13uxyk4q8y": {
+    "voice": "man_japanese",
+    "how": "loud",
+    "text": "Three lorries! All lanes! Brake, brake!",
+    "seconds": 2.87,
+    "radio": "police"
+   },
    "man_japanese.loud.1c4zfn1g5z": {
     "voice": "man_japanese",
     "how": "loud",
     "text": "Patrol car ahead! Do not slow down now!",
     "seconds": 2.84,
+    "radio": "police"
+   },
+   "man_japanese.loud.1qujaa77p1": {
+    "voice": "man_japanese",
+    "how": "loud",
+    "text": "In the mirror! Here she comes!",
+    "seconds": 1.96,
+    "radio": "police"
+   },
+   "man_japanese.loud.1wxk47mc2q": {
+    "voice": "man_japanese",
+    "how": "loud",
+    "text": "Two lorries, side by side! Keep left!",
+    "seconds": 3,
+    "radio": "police"
+   },
+   "man_japanese.loud.4nn2jh0yl": {
+    "voice": "man_japanese",
+    "how": "loud",
+    "text": "Two hundred and seventy! I have it on tape!",
+    "seconds": 2.8,
+    "radio": "police"
+   },
+   "man_japanese.loud.6tllxq4xu": {
+    "voice": "man_japanese",
+    "how": "loud",
+    "text": "In the mirror! Here he comes!",
+    "seconds": 2.41,
+    "radio": "police"
+   },
+   "man_japanese.loud.n8jk38e38": {
+    "voice": "man_japanese",
+    "how": "loud",
+    "text": "He has switched his lights off!",
+    "seconds": 1.96,
     "radio": "police"
    },
    "man_japanese.loud.qrkyjdp1": {
@@ -137,11 +246,32 @@
     "seconds": 2.32,
     "radio": "police"
    },
+   "man_japanese.loud.z2opipt9n": {
+    "voice": "man_japanese",
+    "how": "loud",
+    "text": "A little more! A little more!",
+    "seconds": 2.08,
+    "radio": "police"
+   },
+   "woman_japanese.calm.1ssonoca3o": {
+    "voice": "woman_japanese",
+    "how": "calm",
+    "text": "Same time next week?",
+    "seconds": 1.27,
+    "radio": "police"
+   },
    "woman_japanese.calm.1y0f3d9nf7": {
     "voice": "woman_japanese",
     "how": "calm",
     "text": "Okay, okay. That was good. Now find the others.",
     "seconds": 3.35,
+    "radio": "police"
+   },
+   "woman_japanese.calm.4l5hva9mi": {
+    "voice": "woman_japanese",
+    "how": "calm",
+    "text": "Hello again!",
+    "seconds": 0.87,
     "radio": "police"
    },
    "woman_japanese.calm.5alz0543v": {
@@ -150,9 +280,23 @@
     "text": "You again? Fine. Try to keep up.",
     "seconds": 2.58,
     "radio": "police"
+   },
+   "woman_japanese.calm.t1unx9mzn": {
+    "voice": "woman_japanese",
+    "how": "calm",
+    "text": "That lorry was close. Are you scared?",
+    "seconds": 2.57,
+    "radio": "police"
+   },
+   "woman_japanese.calm.zvsh4pnxx": {
+    "voice": "woman_japanese",
+    "how": "calm",
+    "text": "I can still see your lights, you know.",
+    "seconds": 2.1,
+    "radio": "police"
    }
   },
-  "bytes": 167987,
+  "bytes": 302740,
   "licence": "CC0-1.0",
   "author": "rendered for this game with designed voices",
   "source": "tools/lib/voices.mjs"

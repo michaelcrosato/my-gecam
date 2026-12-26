@@ -53,7 +53,7 @@ function cut(w: { t: string; gap: '' | ' ' }, columns: number): { t: string; gap
 /** Seconds a page has to stand to be read. */
 export const readingTime = (rows: readonly string[]): number => Math.max(SHORTEST, rows.join(' ').length / READING + 0.5);
 
-interface Cue { who: string | null; rows: string[][]; until: number[]; from: number; aside: boolean }
+interface Cue { who: string | null; /** What was said, as the game has it. */ of: string; rows: string[][]; until: number[]; from: number; aside: boolean }
 
 /** What the decoder shows at any moment. People may talk over each other; two rows are the limit. */
 export class Cues {
@@ -97,12 +97,14 @@ export class Cues {
     const said = show('say', text), name = named ? show('who', who!) : who; let shown = { rows, until };
     if (said !== text || name !== who) { const more = pages(named ? `${name}: ${said}` : said, this.set), all = until[until.length - 1] - this.t, long = more.map((r) => width(r.join(' '))), sum = long.reduce((a, b) => a + b, 0); let to = this.t; if (more.length) shown = { rows: more, until: long.map((n) => (to += (all * n) / sum)) }; }
     this.list = this.list.filter((c) => c.who !== who || who === null); // the same mouth: the new line replaces the old
-    this.list.push({ who, ...shown, from: this.t, aside: who === null });
+    this.list.push({ who, of: text, ...shown, from: this.t, aside: who === null });
     this.spoke = { who, at: until[until.length - 1] };
     this.show();
   }
   step(dt: number): void { this.t += dt; if (this.list.length) this.show(); }
   clear(): void { this.list = []; this.show(); }
+  /** Whoever was saying this has been cut off, and is not written to the end either. */
+  cut(text: string): void { const { length } = this.list; this.list = this.list.filter((c) => c.of !== text); if (this.list.length !== length) this.show(); }
 
   private show(): void {
     this.list = this.list.filter((c) => c.until[c.until.length - 1] > this.t);
@@ -144,6 +146,8 @@ export const PRINT = { top: 30, bottom: 455, high: 41 } as const;
 /** How much room two rows of it take. */
 export const printHeight = (large = false): number => Math.round(PRINT.high * (large ? THIRD : 1)) + 4;
 const measured = (c: Ink, row: string, wide: number, k: number): ReturnType<typeof fit> => fit(c, row, 'broadcast', TYPE * k, wide, { min: 20 * k, track: 0.014, word: 0.08 });
+/** From where to where these rows reach, set between two edges. */
+export function printReach(c: Ink, rows: readonly string[], at: { from: number; to: number }, large = false): { from: number; to: number } { c.save(); const half = Math.max(0, ...rows.map((r) => measured(c, r, at.to - at.from, large ? THIRD : 1).width)) / 2, mid = (at.from + at.to) / 2; c.restore(); return { from: mid - half, to: mid + half }; }
 /** `foot` is the line the last row stands on; with `top` they hang from the top of the picture instead, that much lower than usual. */
 export function paintSubtitles(c: Ink, rows: readonly string[], aside: readonly boolean[], foot: number, at: { from: number; to: number } = { from: 46, to: W - 46 }, top = false, large = false): void {
   const k = large ? THIRD : 1;

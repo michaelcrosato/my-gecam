@@ -153,6 +153,7 @@ describe('homes by the dozen', { timeout: 1200000 }, () => {
         const c = Object.values(h.rooms)[0] as any, at = c.at.clone(), before = g.world.path(at.clone().setX(at.x - 30), at).length; b.clear(); out.push({ k, here, gone: look(), shapes: shapes.length, told, kept, before, way: g.world.path(at.clone().setX(at.x - 30), at.clone().setX(at.x + 30)).length }); } return { none, out }; }, KINDS.map(([k, o]) => [k, k === 'house' ? { cars: 0 } : o]));
     for (const q of r.out) { assert.ok(q.here.all === 1 && q.here.uses > r.none.uses, `${q.k}: ${JSON.stringify(q.here)}`); assert.deepEqual(q.gone, r.none, q.k); assert.ok(q.shapes > 5 && q.told === q.shapes, `${q.k}: ${q.told} of ${q.shapes} shapes given back`); assert.equal(q.kept, 0, `${q.k}: shapes of the library stay`); }
     assert.ok(r.out.some((q: any) => q.here.sods > 0) && r.out.some((q: any) => q.here.dusk > 0));
+    if (process.env.GC_GPU === 'swiftshader') return; // the pictures that the rest needs are too much for the software renderer: it ends, and with it everything behind this test
     // Nor do they pile up in the page, 30 MB with every house: ten seconds later, when the next one has been drawn, they are forgotten. A wheel may remember what it stood on last.
     await on(() => { (globalThis as any).were = []; }); for (let i = 0; i < 5; i++) { await on((b, _g, i) => { (globalThis as any).were.push(new WeakRef(b.make('cabin', { seed: `gone ${i}` }).object)); }, i); await s.call('advance', 0.3, 0.3); } await s.call('advance', 11, 0.5); await on(() => { (globalThis as any).gecam.session.engine.sight = null; }); /* what cameras remember is for tests/rays.test.ts */ for (let i = 0; i < 3; i++) await s.page.send('HeapProfiler.collectGarbage');
     const held = await on(() => (globalThis as any).were.map((w: any) => !!w.deref())); assert.equal(held[4], true); assert.ok(held.filter((x: boolean) => x).length <= 2, `still in the page: ${held}`);
@@ -177,6 +178,15 @@ describe('homes by the dozen', { timeout: 1200000 }, () => {
   test('nobody is seen through a shut door, whatever kind it is', async () => {
     await run(3); const r = await on((b, _g, kinds) => { let doors = 0; const bad = kinds.flatMap(([k, o]: any) => { const h = b.make(k, { ...o, seed: 'doors' }); doors += h.doors.length; return b.leaks(h, 40, 12).map((q: string) => `${k} ${q}`); }); return { doors, bad }; }, KINDS);
     assert.ok(r.doors > 45, `${r.doors} doors`); assert.deepEqual(r.bad, []);
+  });
+  test('whoever looks steeply down, in a doorway too, is shown every room that is in the picture', async () => {
+    await run(4); const bad = await on((b, _g, list) => list.flatMap(([k, o]: any) => b.dark(b.make(k, o), 4).map((q: string) => `${k} "${o.seed}" ${q}`)), Array.from({ length: 3 }, (_, i) => [['rowhouse', { street: false, cars: 0, seed: `floor ${i}` }], ['house', { ...PLAIN, kind: 'colonial', seed: `floor ${i}` }]]).flat()); assert.deepEqual(bad, []);
+  });
+  test('no picture hangs twice in one room', async () => {
+    await run(4); const r = await on((b, _g, list) => list.map(([k, o]: any) => b.pictures(k, o)), Array.from({ length: 12 }, (_, i) => [i % 2 ? 'house' : 'rowhouse', { ...(i % 2 ? PLAIN : { street: false, cars: 0 }), clutter: 1, seed: `wall ${i}` }])); assert.ok(r.reduce((n: number, q: any) => n + q.all, 0) > 60, JSON.stringify(r.map((q: any) => q.all))); assert.deepEqual(r.flatMap((q: any) => q.twice), []);
+  });
+  test('on the stairs nobody looks out of the house between the storeys', async () => {
+    await run(4); const bad = await on((b, _g, list) => list.flatMap(([k, o]: any) => b.gaps(b.make(k, o)).map((q: string) => `${k} "${o.seed}": ${q}`)), Array.from({ length: 5 }, (_, i) => [['rowhouse', { street: false, cars: 0, state: 'squalid', seed: `flight ${i}` }], ['house', { ...PLAIN, kind: 'colonial', seed: `flight ${i}` }]]).flat()); assert.deepEqual(bad, []);
   });
   test('closets open, hold somebody, and a way leads there', async () => {
     await run(5); const r = await on((b, g) => { const h = b.make('rowhouse', { street: false, cars: 0, seed: 'closet' }), c = h.closets[0], from = h.rooms[c.room].at, end = () => { const w = g.world.path(from, c.at); return w[w.length - 1].distanceTo(c.at); }, out: any = { kinds: [...new Set(h.hides.map((q: any) => q.kind))], room: h.roomAt(c.at), listed: Object.keys(h.rooms).join(' ') }; b.shut(h); c.door.locked = true; out.locked = end(); c.door.locked = false; c.door.open(0.05); b.steps(12); out.open = end(); out.seen = g.world.sees(b.up(c.door.position.clone().lerp(c.at, -1.5), 1.6), b.up(c.at, 1.3)); out.front = Math.abs(((c.facing - g.world.heading(c.door.position, c.at) + 540) % 360) - 180); return out; });

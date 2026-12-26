@@ -3,9 +3,9 @@ import { fail } from '../core/errors.ts';
 import { type Kind, show, tongue } from '../core/tongue.ts';
 import { glyph } from '../input/glyphs.ts';
 import { icon } from '../input/icons.ts';
-import { actionGlyphs, fitPicture, type Input, type Menu, createMenu, InputError, NAMED, Notices, padStyle, Prompts, pressWord, say, wayOf } from '../input/index.ts';
+import { actionGlyphs, fitPicture, type Input, type Menu, createMenu, InputError, NAMED, Notices, padStyle, Prompts, pressWord, say, swipeAway, wayOf } from '../input/index.ts';
 import { escape } from '../input/prompts.ts';
-import type { Touch } from '../input/touch.ts';
+import type { Held, Touch } from '../input/touch.ts';
 import { scoresOf } from '../input/touch-layout.ts';
 import { sheetOfStyles } from './css.ts';
 import { shapeOf } from '../camera/frame.ts';
@@ -162,9 +162,10 @@ export class Hud {
     this.root = document.createElement('div'); this.root.className = 'over'; this.root.hidden = true;
     const column = document.createElement('div'), offers = document.createElement('div');
     column.className = 'message'; offers.className = 'offers'; this.offersEl = offers;
-    this.goalEl = document.createElement('div'); this.goalEl.className = 'goal'; tongue.guide(this.goalEl); this.pointer = tongue.guide(document.createElement('div')); this.pointer.className = 'look'; this.pointer.hidden = true; this.column = column;
+    this.goalEl = document.createElement('div'); this.goalEl.className = 'goal'; tongue.guide(this.goalEl); this.goalEl.dataset['ui'] = ''; this.pointer = tongue.guide(document.createElement('div')); this.pointer.className = 'look'; this.pointer.hidden = true; this.column = column;
     column.append(this.goalEl); this.root.append(column, offers, this.pointer); this.stage.append(this.root); this.over = new Over({ stage: this.stage, column, offers, pointer: this.pointer, fit: (width) => this.refit(width) });
     this.prompts = new Prompts(input, offers); this.notices = new Notices(input, column);
+    swipeAway(this.goalEl, { onDismiss: () => { this.goalLeft = -1; this.goalEl.className = 'goal'; this.dirty = true; } }); // like any other card; the pause menu goes on saying it
     const deaf = (['device', 'bindings', 'settings', 'mode'] as const).map((e) => input.on(e, () => this.reword())); this.gone.signal.addEventListener('abort', () => deaf.forEach((f) => f())); // an input outlives a part of the screen by many runs, and what it calls would keep that part's whole world
     const fresh = (): void => { const w = this.stage.clientWidth || innerWidth, h = this.stage.clientHeight || innerHeight; if (!this.touch) this.place(this.whole ? { x: 0, y: 0, w, h } : fitPicture(w, h), 'wide', this.whole); };
     addEventListener('resize', fresh, { signal: this.gone.signal }); fresh(); if (this.above) this.show(!this.above.root.hidden);
@@ -284,9 +285,18 @@ export class Hud {
   /** What to do next, in the game's own language: it is compared and timed by that, and shown in the player's. */
   goal(text: string | null): void {
     if (text === this.aim) return;
-    this.aims = text; this.goalLeft = text ? 5 + text.length * 0.06 : 0;
+    this.aims = text; this.goalLeft = text ? 5 + text.length * 0.06 : 0; this.known = false;
     this.goalEl.className = `goal${text ? ' on' : ''}`; if (text) this.word(this.goalEl, 'goal', text); this.dirty = true; this.came ||= !!text;
   }
+  /** What is being said, and where it stands in the picture: whoever writes that says so. */
+  said: { at: Rect; push(by: number): void; away(): void } | null = null;
+  /** What people say is written into the picture on a phone as well, and goes the way of the cards that lie on it: a finger that comes down there, or as near to it as fingers do, can throw it out. */
+  grab(x: number, y: number): Held | null {
+    const { said, box, on } = this; if (!said || this.inside) return null; const kx = box.w / on.W, ky = box.h / on.H, near = 12, { x0, x1, y0, y1 } = said.at;
+    return x < box.x + x0 * kx - near || x > box.x + x1 * kx + near || y < box.y + y0 * ky - near || y > box.y + y1 * ky + near ? null : { size: (x1 - x0) * kx, push: (by) => said.push(by / kx), away: () => said.away() };
+  }
+  /** Whoever plays has had the goal before his eyes for a while, as in a countdown: a tip that waits need not wait until he has read it. */
+  known = false;
   /** Takes away whatever messages are up. */
   hush(): void { for (const m of this.messages) m.close(); if (this.messages.length) this.dirty = true; this.messages = []; }
   /** `who`: whom of several who share this screen it is for. Then it has his name and his colour, and names the buttons he has in his hands. */
@@ -407,7 +417,7 @@ export class Hud {
         // what comes after it; alone it goes on waiting, for whatever fills the picture may be gone in a while.
         if ((this.lost += dt) > (this.cut > 1 ? 1 : PATIENCE + 1)) { this.lost = 0; if (this.cut < Math.min(PIECES, Math.floor(readIn(text) / MORSEL))) { this.piece = Math.floor((this.piece * (this.cut + 1)) / this.cut); this.cut++; this.seen = 0; this.dirty = true; } else { if (!this.given) this.homeless = text.trim(); this.given = true; if (waits) over(); else this.entire(); } }
       } else {
-        this.lost = 0; this.seen += dt; const read = readIn(text) / this.cut + (this.cut > 1 ? 0.5 : 0), left = goal ? this.goalLeft : m!.left;
+        this.lost = 0; this.seen += dt; const read = goal && this.known && this.cut < 2 ? 0.5 : readIn(text) / this.cut + (this.cut > 1 ? 0.5 : 0), left = goal ? this.goalLeft : m!.left;
         if (this.cut > 1) { if (this.seen > (waits ? read : Math.max(read, left / this.cut))) { this.seen = 0; this.dirty = true; if (++this.piece >= this.cut) over(); } }
         else if ((waits && this.seen > read) || (goal ? (this.goalLeft -= dt) : (m!.left -= dt)) <= 0) over();
       }
@@ -428,7 +438,7 @@ export class Hud {
   /** Between runs nothing of the old one may stay. */
   clear(): void {
     this.answer(null); this.read(null); this.notices.clear(); this.goal(null); this.texts = []; this.messages = []; this.clicks = false;
-    this.dropOffers(); this.each.clear(); this.told.move();
+    this.dropOffers(); this.each.clear(); this.told.move(); this.said = null;
     this.stage.style.setProperty('--held', '0');
   }
 

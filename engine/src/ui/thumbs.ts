@@ -1,5 +1,6 @@
 import type { Game, Genre, Person, Vehicle } from '../contract.ts';
 import { AimAssist, aimedAt, AutoFire, autoThrottle, createTouch, haptic, type Input, presets, type Touch, touchLayout, type TouchLayout } from '../input/index.ts';
+import { takenAway } from '../input/actions.ts';
 import { OFFER_HEIGHT, SIZES } from '../input/touch-layout.ts';
 import type { Hud } from './hud.ts';
 
@@ -25,8 +26,8 @@ const SPARE = new Set(['gadget', 'jump', 'grenade']);
  * or described anew and the free `gadget`, comes right after the genre's main two.
  */
 export function planTouch(genre: Genre, actions: Record<string, { type: string; pad?: unknown; keys?: unknown; mouse?: unknown }>, asked: ReadonlySet<string> | null, o: { throttleByItself?: boolean; shiftByHand?: boolean; own?: readonly string[] } = {}): TouchPlan {
-  const g = BY_GENRE[genre], base = presets[genre](), bare = (b: string): string => b.replace('*', ''), gone = (a: string): boolean => actions[a].pad === null && actions[a].keys === null && !actions[a].mouse;
-  const has = (a: string | undefined): a is string => !!a && a in actions && !gone(a), wanted = (a: string): boolean => has(a) && (asked ? asked.has(a) : !SPARE.has(a));
+  const g = BY_GENRE[genre], base = presets[genre](), bare = (b: string): string => b.replace('*', '');
+  const has = (a: string | undefined): a is string => !!a && a in actions && !takenAway(actions[a]), wanted = (a: string): boolean => has(a) && (asked ? asked.has(a) : !SPARE.has(a));
   const placed = [...g.buttons.slice(0, 2).map(bare), ...g.corner, g.run, 'interact', 'pause'], special = (a: string): boolean => !(a in base) || !!o.own?.includes(a) || (a === 'gadget' && !!asked);
   const own = [...new Set([...(o.own ?? []), ...Object.keys(actions)])].filter((a) => actions[a]?.type === 'button' && !placed.includes(a) && special(a) && wanted(a));
   const buttons = g.buttons.map((b) => ({ action: bare(b), ...(b.endsWith('*') ? { drag: true } : {}) })).filter((b) => wanted(b.action) && !own.includes(b.action));
@@ -58,7 +59,7 @@ export class Thumbs {
   constructor(input: Input<any>, hud: Hud, picture: HTMLElement, genre: Genre, plan: TouchPlan, aspect?: number, fullscreen?: () => boolean) {
     this.input = input; this.hud = hud; this.plan = plan; this.genre = genre; this.aspect = aspect;
     if (plan.rocker) this.rocker = this.makeRocker(plan.rocker);
-    this.touch = createTouch(input, { root: hud.stage, picture, stick: plan.stick, run: plan.run, look: plan.look, buttons: plan.buttons, corner: plan.corner, prompts: hud.prompts, aspect, fullscreen, scores: () => hud.scores, onLayout: (l) => this.arrange(l) });
+    this.touch = createTouch(input, { root: hud.stage, picture, stick: plan.stick, run: plan.run, look: plan.look, buttons: plan.buttons, corner: plan.corner, prompts: hud.prompts, aspect, fullscreen, scores: () => hud.scores, grab: (x, y) => hud.grab(x, y), onLayout: (l) => this.arrange(l) });
     if (this.rocker) this.touch.el.append(this.rocker);
     hud.touch = this.touch;
     this.touch.el.classList.add(genre);
@@ -118,7 +119,7 @@ export class Thumbs {
   private help(dt: number, g: Game, foes: (() => readonly Person[]) | null): void {
     const i = this.input, s = i.settings, made = (g as any).made as Map<string, any> | undefined, player = made?.get('player');
     if (i.device !== 'touch' || i.mode === 'ui') { if (this.helping) this.letGo(); return; }
-    this.helping = true;
+    this.helping = true; this.touch.el.classList.toggle('still', !!player?.frozen); // a scene is there to be looked at: what does nothing now is out of the way, pause and what can be used stay
     if (this.genre === 'drive' && s.touchAutoThrottle && !this.plan.buttons.some((b) => b.action === 'throttle')) {
       const car = player?.vehicle;
       i.touch.set('throttle', autoThrottle({ speed: car?.speed ?? 0, brake: i.value('brake'), handbrake: 'handbrake' in this.actions && i.held('handbrake') }));

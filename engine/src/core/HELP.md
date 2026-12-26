@@ -2,7 +2,7 @@
 
 **The file** `games/<name>/game.ts` exports `game({ title, camera, date, controls, build, update, autopilot })`. `controls: ['walk', 'drive']` if he also drives or flies (`help input`). More options: `subtitle`, `where: [61, -153]`
 (sun and seasons), `weather`, `help: [...]` (two or three lines), `style` (`'tape'` `'evidence'` `'race'` `'film'` `'station'` `'network'`: titles and captions),
-`station: '6'`, `captions: false` (what people say is not written into the picture, unless the player switches it on), `credits: [...]`, `seed: 'each run'` (every try is another run; without it all are the same), `assets: [...]` (library ids that are not written as plain strings), `actions: { whistle: { type: 'button', pad: 'down', keys: 'J', label: 'Whistle' } }`.
+`station: '6'`, `captions: false` (what people say is not written into the picture, unless the player switches it on), `credits: [...]`, `seed: 'each run'` (every try is another run; without it all are the same), `assets: [...]` (library ids that are not written as plain strings), `peopleDetail: 0.7` (130 kB less in the finished page for each person made of blobs; no tape camera shows it), `actions: { whistle: { type: 'button', pad: 'down', keys: 'J', label: 'Whistle' } }`.
 
 **A scene that is only watched**, an interview, a commercial: `controls: 'none'`. Nobody stands in it whom a car could run over, nothing lies on a phone's picture, there is no `autopilot` to write, 52in1 deals no rounds of it; pause,
 settings and "Watch again" are there as always. Say in `build` who films (`help cam`), tell it in one `g.run(function* () { ... })`, and end it with `g.end()` or `g.end({ title: 'POST AND ALL' })`.

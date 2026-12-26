@@ -47,6 +47,22 @@ describe('several players at one device', { timeout: 1200000 }, () => {
     }
   });
 
+  test("PS, and Create with Options, are 52in1's: they give nobody a place, neither here nor to whoever has lost his controller", async () => {
+    const h = await open('tv', { hub: '{}' }), hold = async (pad: number, ...buttons: number[]) => { for (const on of [1, 0]) for (const b of buttons) { await h.p.gamepad.set({ buttons: { [b]: on } }, pad); await h.beat(3); } }; await plug(h, 0, 1, 2); await to(h, '2 to 4 players together, one screen');
+    for (const buttons of [[16], [8, 9], [9, 8]]) { await hold(0, ...buttons); assert.equal((await rows(h))[0], '1REDPress a button', `button ${buttons} took a place`); }
+    await hold(0, 9); assert.equal((await rows(h))[0], '1REDController', 'alone Options is a button like any other'); await hold(1, 8); assert.equal((await rows(h))[1], '2BLUEController', 'and so is Create'); await hold(0, 8, 9); assert.match(await hint(h), /Start with 2/); assert.equal(await h.phase(), 'title', 'nor does the pair begin'); await hold(0, 9); await h.until('play');
+    await h.p.gamepad.disconnect(1); await h.until('pause'); for (const buttons of [[16], [8, 9]]) { await hold(2, ...buttons); assert.match(await waits(h), /^BLUE: the controller is gone/, `button ${buttons} took it`); }
+    await press(h, 2, 3); assert.equal(await waits(h), 'BLUE has a controller again.'); await press(h, 0, 0); await h.until('play'); assert.deepEqual(await stick(h, 2), [2]);
+    // Whoever they went on without comes in with the first button he presses.
+    await h.p.gamepad.disconnect(2); await h.until('pause'); await press(h, 0, 0); await h.until('play'); await plug(h, 3); await hold(3, 16); assert.deepEqual(await stick(h, 3), []); await hold(3, 9); assert.equal(await h.phase(), 'play'); assert.deepEqual(await stick(h, 3), [2]); await h.close();
+  });
+  test('the page for places says how to get back, with whatever is in hand; a mouse can click it, and takes no place by that', async () => {
+    const h = await open(), back = () => h.eval(() => { const b = document.querySelector('.join [data-do=back]'); return b && `${b.querySelector('svg')?.getAttribute('aria-label')}: ${b.textContent!.trim()}`; }), home = async () => { await h.see('.title-menu'); assert.deepEqual(await h.eval(() => [document.querySelectorAll('.join').length, (globalThis as any).__gecamSession.table]), [0, null]); };
+    await plug(h, 0); await to(h, '2 to 4 players together, split screen'); assert.equal(await back(), 'ESC key: Back'); await press(h, 0, 0); assert.equal(await back(), 'circle: Back'); await press(h, 0, 1); assert.equal((await rows(h))[0], '1REDPress a button'); await press(h, 0, 1); await home();
+    await to(h, '2 to 4 players together, split screen'); await press(h, 0, 0); const b = await h.see('.join [data-do=back] svg'); await h.p.click(b.x, b.y); await home(); // its picture is another one as soon as the mouse is used
+    await h.key('KeyK').then(() => h.until('play')); await h.toTitle(); await to(h, '2 to 4 players together, split screen'); await h.key('KeyW'); assert.equal(await back(), 'ESC key: Back'); await h.click('.join [data-do=back]'); await home(); await h.beat(12); assert.equal(await h.phase(), 'title', 'the click has started something'); await h.close();
+  });
+
   test('each plays with what he has pressed, and with nothing else', async () => {
     const h = await open(); await plug(h, 0, 1, 2); await to(h, '2 to 4 players together, one screen'); await press(h, 2, 0); await h.key('KeyA'); await h.key('ArrowLeft'); await press(h, 2, 0); await h.until('play');
     assert.deepEqual(await h.eval(() => (globalThis as any).__gecamSession.run.players.map((p: any) => [p.name, p.input.device])), [['RED', 'pad'], ['BLUE', 'kbm'], ['YELLOW', 'kbm']]);

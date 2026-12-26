@@ -52,11 +52,14 @@ export class MouseCapture {
     return true;
   }
   private vain = 0;
+  /** To a browser a key is as good as a click: whoever begins with W, as in a round of 52in1 that starts by itself, has the mouse from then on and is never asked to click. A page that refuses is asked three times. */
+  key(): void { if (this.needsClick && this.el && this.tapped < 3) { this.tapped++; void this.lock(); } }
+  private tapped = 0;
   take(): { dx: number; dy: number } { const m = { dx: this.dx, dy: this.dy }; this.dx = 0; this.dy = 0; return m; }
 
   private changed(): void {
     this.captured = this.holds; this.dx = 0; this.dy = 0;
-    if (this.captured) { this.vain = 0; if (!this.wanted) this.release(); return; } // it came too late
+    if (this.captured) { this.vain = this.tapped = 0; if (!this.wanted) this.release(); return; } // it came too late
     if (!this.wanted) return;
     // Gone although the game wants it. We gave it back ourselves for something that was open for a moment only: ask again. Else it was the
     // player's Esc, which Chrome may keep to itself; also when it came so soon that nobody has told us yet that we had the mouse.

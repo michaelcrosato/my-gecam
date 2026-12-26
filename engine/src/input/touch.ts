@@ -2,12 +2,15 @@
 import { show, tongue } from '../core/tongue.ts';
 import { InputError, list, nearest } from './errors.ts';
 import { icon } from './icons.ts';
+import { Throw } from './swipe.ts';
 import { SIZES, touchLayout } from './touch-layout.ts';
 import type { Insets, Spot, TouchLayout } from './touch-layout.ts';
 import type { Input } from './input.ts';
 import type { Prompts } from './prompts.ts';
 
 export interface TouchButton { action: string; /** Dragging the finger that holds this button also turns the view, so the player can fire and aim with one thumb. */ drag?: boolean; label?: string; icon?: string }
+/** Something written into the picture that a finger can throw out of it, as it does with a card that lies on it. */
+export interface Held { /** How wide it is on the screen, in pixels. */ size: number; /** It goes along with the finger, so many pixels to the right; 0: it is back in its place. */ push(by: number): void; away(): void }
 export interface TouchOptions {
   /** Covers the whole page; the touch controls are drawn in it. */
   root: HTMLElement;
@@ -32,9 +35,11 @@ export interface TouchOptions {
   fullscreen?: boolean | (() => boolean);
   /** How many players stand in 52in1's scores over the top right corner right now: the small buttons keep out of it. Asked whenever the controls are laid out. */
   scores?: () => number;
+  /** What stands in the picture under a finger that comes down beside the buttons. If the finger goes sideways it takes that along, and neither looks around nor walks. */
+  grab?(x: number, y: number): Held | null;
   onLayout?(l: TouchLayout): void;
 }
-interface Finger { role: 'stick' | 'look' | 'button'; x: number; y: number; x0: number; y0: number; t0: number; t: number; path: number; action?: string; drag?: boolean; el?: HTMLElement; held?: boolean }
+interface Finger { role: 'stick' | 'look' | 'button' | 'throw'; x: number; y: number; x0: number; y0: number; t0: number; t: number; path: number; action?: string; drag?: boolean; el?: HTMLElement; held?: boolean; /** What it came down on, until it is clear that it means the view. */ on?: Held; pull?: Throw }
 
 const TICK = { tick: [10], bump: [22], thud: [45], shot: [28], crash: [70, 40, 45], success: [12, 60, 24], error: [30, 40, 30, 40, 30] } as const;
 /** Short feedback from the phone's motor. Quiet when the player turned vibration off or uses another device. */
@@ -107,7 +112,7 @@ export class Touch {
   private check(): void {
     const o = this.o; const need = (n: string | undefined, types: ('button' | 'vector' | 'axis' | 'look')[], what: string): void => { if (n !== undefined) this.input.need(n, types, `touch ${what}`); };
     for (const k of ['root', 'picture'] as const) if (!(o?.[k] instanceof HTMLElement)) throw new InputError(`createTouch() has no ${k} element.`, `Pass { root: document.body, picture: renderer.domElement, ... }.`);
-    const known = ['root', 'picture', 'stick', 'run', 'look', 'buttons', 'corner', 'gestures', 'prompts', 'aspect', 'scores', 'fullscreen', 'onLayout'];
+    const known = ['root', 'picture', 'stick', 'run', 'look', 'buttons', 'corner', 'gestures', 'prompts', 'aspect', 'scores', 'fullscreen', 'grab', 'onLayout'];
     for (const k of Object.keys(o)) if (!known.includes(k)) throw new InputError(`createTouch() has no option "${k}".`, nearest(k, known) ? `Write "${nearest(k, known)}".` : `Options: ${list(known)}.`);
     const meta = document.querySelector<HTMLMetaElement>('meta[name=viewport]')?.content ?? '';
     if (!/width=device-width/.test(meta) || !/viewport-fit=cover/.test(meta)) throw new InputError(`The page's viewport tag is ${meta ? `"${meta}"` : 'missing'}, so phones shrink the page or leave bars beside the notch.`, `Put this in <head>: <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">.`);
@@ -146,20 +151,24 @@ export class Touch {
     if (e.pointerType === 'mouse' || this.input.mode === 'ui' || !this.el.classList.contains('on')) return;
     const target = e.target as Element; if (target.closest('[data-ui]')) return;
     const x = this.across(e), f: Finger = { role: 'look', x, y: e.clientY, x0: x, y0: e.clientY, t0: this.now, t: e.timeStamp, path: 0 };
-    const b = target.closest<HTMLElement>('[data-touch]'); const l = this.layout; const z = l.stickZone;
+    const b = target.closest<HTMLElement>('[data-touch]');
     if (b) {
       f.role = 'button'; f.action = b.dataset['touch']!; f.drag = 'drag' in b.dataset; f.el = b; b.classList.add('down');
       if (this.input.need(f.action, null, 'touch').type === 'button') this.input.touch.press(f.action); this.input.touch.set(f.action, 1); haptic(this.input, 'tick');
-    } else if (this.o.stick && x >= z.x && x <= z.x + z.w && e.clientY >= z.y && e.clientY <= z.y + z.h && ![...this.fingers.values()].some((q) => q.role === 'stick')) {
-      f.role = 'stick'; const r = l.stick.r; const s = this.room(); // the ring comes to the thumb, but stays on the screen
-      f.x0 = Math.max(s.left + r, x); f.y0 = Math.min(this.o.root.clientHeight - s.bottom - r, e.clientY); this.base.classList.add('down'); this.stick(f);
-    }
+    } else if (!(f.on = this.o.grab?.(e.clientX, e.clientY) ?? undefined)) this.begin(f);
     this.fingers.set(e.pointerId, f);
     try { this.o.root.setPointerCapture(e.pointerId); } catch { /* already lifted */ }
   }
+  /** On the bare glass a finger looks around, or walks if it came down where the stick belongs and no other one has that. */
+  private begin(f: Finger): void {
+    const { stickZone: z, stick: { r } } = this.layout; if (!this.o.stick || f.x0 < z.x || f.x0 > z.x + z.w || f.y0 < z.y || f.y0 > z.y + z.h || [...this.fingers.values()].some((q) => q.role === 'stick')) return;
+    f.role = 'stick'; const s = this.room(); // the ring comes to the thumb, but stays on the screen
+    f.x0 = Math.max(s.left + r, f.x0); f.y0 = Math.min(this.o.root.clientHeight - s.bottom - r, f.y0); this.base.classList.add('down'); this.stick(f);
+  }
   private move(e: PointerEvent): void {
     const f = this.fingers.get(e.pointerId); if (!f) return;
-    const x = this.across(e), way = this.mirrored ? -1 : 1, dx = x - f.x; const dy = e.clientY - f.y; f.x = x; f.y = e.clientY; f.path += Math.hypot(dx, dy);
+    const x = this.across(e), way = this.mirrored ? -1 : 1; if (f.on && this.drag(f, (x - f.x0) * way, e.clientY - f.y0, e.timeStamp)) return;
+    const dx = x - f.x; const dy = e.clientY - f.y; f.x = x; f.y = e.clientY; f.path += Math.hypot(dx, dy);
     if (f.role === 'stick') { this.stick(f); return; }
     if (this.o.look && (f.role === 'look' || f.drag)) {
       const ms = Math.max(1, e.timeStamp - f.t); const speed = Math.hypot(dx, dy) / ms; // quick flicks turn further, slow drags stay precise
@@ -168,11 +177,16 @@ export class Touch {
     }
     f.t = e.timeStamp;
   }
+  /** A finger on something that can be thrown out: is that what it is about? Up or down it means the view after all, or the stick, and what it has come so far counts. */
+  private drag(f: Finger, by: number, side: number, t: number): boolean {
+    if (!f.pull) { if (Math.abs(by) < 10 && Math.abs(side) < 12) return true; if (Math.abs(side) >= Math.abs(by)) { f.on = undefined; this.begin(f); return false; } f.role = 'throw'; f.pull = new Throw(); }
+    f.pull.to(by, t); f.on!.push(by); return true;
+  }
   private up(e: PointerEvent, cancelled: boolean): void {
     if ((typeof this.o.fullscreen === 'function' ? this.o.fullscreen() : this.o.fullscreen !== false) && e.pointerType === 'touch' && !cancelled && !document.fullscreenElement) void this.input.fullscreen(); // lifting a finger counts as a user action, touching does not
     // Android's back gesture starts where thumbs are. The first one opens the pause menu; a second one in a row leaves the game.
     if (!this.guarded && !cancelled && e.pointerType === 'touch') { this.guarded = true; history.pushState({ game: 'back guard' }, ''); }
-    const f = this.fingers.get(e.pointerId); if (!f) return; this.fingers.delete(e.pointerId); this.release(f);
+    const f = this.fingers.get(e.pointerId); if (!f) return; this.fingers.delete(e.pointerId); this.release(f); if (f.pull && !cancelled && f.pull.gone(f.on!.size, e.timeStamp)) f.on!.away();
     const g = this.o.gestures; if (cancelled || f.role !== 'look' || !g || f.held) return;
     const long = this.now - f.t0; const dx = (f.x - f.x0) * (this.mirrored ? -1 : 1); const dy = f.y - f.y0;
     if (f.path < 12 && long < 0.25) {
@@ -194,7 +208,7 @@ export class Touch {
   private release(f: Finger): void {
     if (f.role === 'button') { f.el!.classList.remove('down'); this.input.touch.set(f.action!, 0); }
     if (f.role === 'stick') { if (this.base.classList.contains('flat')) this.input.touch.set(this.o.stick!, 0); else this.input.touch.vector(this.o.stick!, 0, 0); if (this.o.run) this.input.touch.set(this.o.run, 0); this.base.classList.remove('down', 'run'); this.knob.style.transform = ''; if (this.layout) spot(this.base, this.layout.stick); }
-    if (f.held) this.input.touch.set(this.o.gestures!.hold!, 0);
+    if (f.held) this.input.touch.set(this.o.gestures!.hold!, 0); if (f.pull) f.on!.push(0);
   }
   private releaseAll(): void { for (const f of this.fingers.values()) this.release(f); this.fingers.clear(); }
   private step(dt: number): void {
@@ -210,8 +224,9 @@ const put = (el: HTMLElement, x: number, y: number, w: number, h: number): void 
 const spot = (el: HTMLElement, s: Spot): void => { put(el, s.x - s.r, s.y - s.r, s.r * 2, s.r * 2); el.style.setProperty('--r', `${s.r}px`); };
 export function createTouch(input: Input<any>, o: TouchOptions): Touch { return new Touch(input, o); }
 
-/** Keeps the screen on while playing, also after the player switched apps and came back. Returns the function that ends it. */
+/** Keeps the screen on while playing, also after the player switched apps and came back. Returns the function that ends it. In a frame of another site that has not been given the right to, nobody asks: Chrome would write a red line into the console, whoever catches the refusal. */
 export function keepAwake(): () => void {
+  const { featurePolicy: may } = document as Document & { featurePolicy?: { allowsFeature(name: string): boolean } }; if (may?.allowsFeature('screen-wake-lock') === false) return () => {};
   let lock: WakeLockSentinel | null = null; let wanted = true;
   const ask = async (): Promise<void> => { if (!wanted || document.visibilityState !== 'visible' || !navigator.wakeLock || (lock && !lock.released)) return; try { lock = await navigator.wakeLock.request('screen'); } catch { /* low battery: the system decides */ } };
   document.addEventListener('visibilitychange', ask); void ask();
@@ -226,6 +241,7 @@ export const TOUCH_CSS = `
 .touching{touch-action:none;overscroll-behavior:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;overflow:hidden}
 .touch{position:absolute;inset:0;z-index:10;visibility:hidden;color:#eceae3;font:600 10.5px/1 system-ui,sans-serif}
 .touch.on{visibility:visible}.touch.resting{opacity:.25}
+.touch.still :is(.touch-stick,.rocker,.touch-button:not(.small)){visibility:hidden}
 .touch.mirrored,.touch.mirrored :is(.touch-button,.touch-offer,.rocker){scale:-1 1}
 .touch-probe{position:absolute;visibility:hidden;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
 .touch-body{position:absolute;left:0;right:0;bottom:0}

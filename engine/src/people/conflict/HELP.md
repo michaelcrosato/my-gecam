@@ -54,7 +54,8 @@ hunt.on('comes', () => g.log('it is about'));  hunt.on('seen', () => g.log('seen
 ```
 It comes nearer from tree to tree and corner to corner, walks when you walk and stops a moment after you, stands half hidden where the light ends, does not stir while you look, and is gone when you look
 away. Looked at for too long it draws back, which costs it `patience`; once that is over, it charges: growl or scream first, 3 s before it can be there. It goes by steps (dry leaves: 39 m running, 15 m walking, 4 m crouching; grass
-half of that) and by your light (60 m); a dark body it sees from 6 m, one that keeps still and low from 2 m. **Light out, two to four metres to the side, crouch, wait** until it has gone past, on the other side: say so in the game.
+half of that) and by your light (60 m); a dark body it sees from 6 m, one that keeps still and low from 2 m. **Light out, two to four metres to the side, crouch, wait** until it has gone past, on the other side: say so in the game. One time in ten it finds him all
+the same; `misses: 1` makes that never, a rule he can rely on.
 A light has its price: while it sees one its patience (20 s at 0, a minute at 0.5) runs out twice as fast; `light: 5` makes that five times, 1 costs nothing. In a house it comes in by any door that is not
 locked (`enters: false`: never); with no way in it goes round it (`state` 'prowls'), looks in at the windows, tries the doors, goes away after a minute and comes back, and there it charges nobody.
 Long darkness brings it back sooner and nearer; a noise leads it astray once it has lost you (`g.people.noise(stone, 0.4)`). `nerve: 'flees'` fears the light, `'charges'` hates being looked at.

@@ -63,7 +63,8 @@ describe('whoever rides', () => {
   });
   test('holds them as he does, whoever rode before him in this page: a model, or somebody made of blobs', async () => {
     const last = (...ids: string[]): string => { known.clear(); let seen = ''; for (const id of ids) { const { g, people, go } = traffic(); floor(g); const bike = g.vehicles.add('motorcycle', { at: [0, 0], facing: 30 }) as Car, p = people.add(id, { at: [3, 0], seed: 'rider' } as any); p.ride(bike); p.joint('head'); go(1); seen = ['hips', 'leftHand', 'rightHand', 'rightIndexIntermediate'].map((j) => within(bike, p, j).toArray().map((v) => v.toFixed(4)).join()).join(' | '); } return seen; };
-    assert.ok(index.police_patrol.files.blobs && !index.man_denim_jacket.files.blobs); for (const [who, before] of [['man_denim_jacket', 'police_patrol'], ['police_patrol', 'man_denim_jacket'], ['police_vest', 'police_patrol']]) assert.equal(last(before, who), last(who), `${who} after ${before}`);
+    const plain = ['racing_driver', 'guard_old', 'man_afro', 'runner', 'teen_boy_striped'].find((id) => !index[id].files.blobs)!; if (!bodies.has(plain)) bodies.set(plain, await read(plain)); // more and more of them are made of blobs; the last one stays a model
+    assert.ok(index.police_patrol.files.blobs); for (const [who, before] of [[plain, 'police_patrol'], ['police_patrol', plain], ['police_vest', 'police_patrol']] as const) assert.equal(last(before, who), last(who), `${who} after ${before}`);
     // Two models with the same bones have not the same hands: one wears gloves, the next has thicker fingers.
     const models = ['man_denim_jacket', 'racing_driver', 'police_swat', 'man_hoodie', 'man_checked_shirt'].filter((id) => index[id] && !index[id].files.blobs).slice(0, 3); for (const id of models) if (!bodies.has(id)) bodies.set(id, await read(id)); for (const who of models) for (const before of models) if (who !== before) assert.equal(last(before, who), last(who), `${who} after ${before}`);
   });

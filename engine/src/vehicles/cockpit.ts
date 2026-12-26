@@ -41,7 +41,7 @@ export class Cockpit {
   private s: Shell; private needles = new Map<string, { arm: Object3D; g: Needle; x: number; v: number }>();
   private dial: MeshStandardMaterial | null = null; private hand: MeshStandardMaterial; private tell = new Map<string, MeshStandardMaterial>();
   private glow: Lamp | null = null; private arms: { arm: Arm; limb: Limb; from: Vector3; pole: Vector3 }[] = []; private time = 0; private night = '#ffffff';
-  private v: Vehicles; private glasses: { mesh: Mesh; at: Vector3; n: Vector3; to: Vector3; half: number }[] = [];
+  private v: Vehicles; private glasses: { mesh: Mesh; at: Vector3; n: Vector3; to: Vector3; half: number; /** The one in the middle. */ inner: boolean }[] = [];
   constructor(s: Shell, v: Vehicles) {
     this.v = v;
     this.s = s; const d = s.kit.data as VehicleData & { needles?: Record<string, Needle>; dials?: string }, style = d.dials ?? d.plate ?? 'eu', q = d.gauges; this.night = NIGHT[style] ?? NIGHT.jp; this.group.name = 'cockpit'; s.group.add(this.group);
@@ -55,7 +55,7 @@ export class Cockpit {
       const row = [['left', '#20ff50', -0.07], ['beam', '#2050ff', 0], ['right', '#20ff50', 0.07], ['brake', '#ff2010', 0.16], ['oil', '#ff2010', -0.16]] as const; for (const [k, col, x] of row) { const m = new MeshStandardMaterial({ color: new Color(col).multiplyScalar(0.03), roughness: 0.4, emissive: new Color(col), emissiveIntensity: 0 }), a = k === 'left' || k === 'right' ? arrow(k === 'right') : new PlaneGeometry(0.0075, 0.006), o = new Group(), e = new Mesh(a, m); e.position.set(x * q.w, q.h * 0.445, 0.002); o.add(e); put(quiet(o), q); this.tell.set(k, m); }
       this.glow = new Lamp({ kind: 'panel', lm: 0.42, size: [q.w * 0.8, q.h * 0.7], color: this.night }); this.glow.on = false; this.glow.userData.reckoned = true; const gl = new Group(); this.glow.rotation.y = Math.PI; this.glow.position.z = 0.012; gl.add(this.glow); put(gl, q);
     }
-    for (const k of ['mirror_in', 'mirror_l', 'mirror_r']) { const g0 = s.kit.model.parts.get(k); if (!g0) continue; const g = g0.clone(), n = new Vector3(), N = g.attributes.normal; for (let i = 0; i < N.count; i++) n.add(v1.fromBufferAttribute(N as BufferAttribute, i)); n.normalize(); g.computeBoundingBox(); const at = g.boundingBox!.getCenter(new Vector3()), side = Math.sign(at.x); g.translate(-at.x, -at.y, -at.z); g.scale(0.94, 0.94, 0.94); const m = new Mesh(g, s.kit.mirror); m.position.copy(at).addScaledVector(n, 0.008); this.group.add(quiet(m)); this.glasses.push({ mesh: m, at, n, half: g.boundingBox!.getSize(new Vector3()).length() / 2, to: k === 'mirror_in' ? new Vector3(0, at.y - 0.16, d.outline.to + 9) : new Vector3(side * (d.outline.half[4] + 2.4), 0.75, 15) }); }
+    for (const k of ['mirror_in', 'mirror_l', 'mirror_r']) { const g0 = s.kit.model.parts.get(k); if (!g0) continue; const g = g0.clone(), n = new Vector3(), N = g.attributes.normal; for (let i = 0; i < N.count; i++) n.add(v1.fromBufferAttribute(N as BufferAttribute, i)); n.normalize(); g.computeBoundingBox(); const at = g.boundingBox!.getCenter(new Vector3()), side = Math.sign(at.x); g.translate(-at.x, -at.y, -at.z); g.scale(0.94, 0.94, 0.94); const m = new Mesh(g, s.kit.mirror); m.position.copy(at).addScaledVector(n, 0.008); this.group.add(quiet(m)); this.glasses.push({ mesh: m, at, n, inner: k === 'mirror_in', half: g.boundingBox!.getSize(new Vector3()).length() / 2, to: k === 'mirror_in' ? new Vector3(0, at.y - 0.26, d.outline.to + 9) /* low enough for the lamps of somebody close behind */ : new Vector3(side * (d.outline.half[4] + 2.4), 0.75, 15) }); }
   }
   private model: ArmModel | null = null;
   /** The driver's arms, in the sleeves he wears in this car. */
@@ -65,6 +65,12 @@ export class Cockpit {
     if (s.seat) for (const a of this.arms) { P.copy(s.seat.position).applyQuaternion(c.object.quaternion).add(c.object.position); (a.arm.mesh.userData.eyes as Vector4).set(P.x, P.y, P.z, OWN_EYES); }
   }
   private wears: Car['sleeves'] = null;
+  /** Racers clip a wide mirror over the one that came with the car. It is bent: at its ends it looks out to the sides, and lanes that a flat one leaves out are in it. */
+  private bend(wide: boolean): void {
+    this.wide = wide; const m = this.glasses[0]; if (!m || !m.inner) return; const p = m.mesh.geometry.attributes.position as BufferAttribute, n = m.mesh.geometry.attributes.normal as BufferAttribute, across = v1.set(0, 1, 0).cross(m.n).normalize().clone();
+    for (let i = 0; i < n.count; i++) { const x = along.fromBufferAttribute(p, i).dot(across) / m.half; n.setXYZ(i, ...out.copy(m.n).addScaledVector(across, wide ? x * 0.1 : 0).normalize().toArray()); } n.needsUpdate = true;
+  }
+  private wide = false;
   /** Mirrors are set for whoever looks: from the camera's place they show the road behind, as they do for a driver. */
   private aim(c: Car): void {
     const me = this.v.driven.find((d) => d.car === c)?.who, eye = v1.copy(me?.cam?.position ?? this.v.g.engine.eye.position).sub(c.object.position).applyQuaternion(q2.copy(c.object.quaternion).invert()), inside = Math.abs(eye.x) < c.plan.half && eye.y > 0.4 && eye.y < c.plan.high && eye.z > c.plan.from && eye.z < c.plan.to; if (!inside) { const p = c.data.points.eye_driver; if (p) eye.set(p[0], p[1], p[2]); }
@@ -73,7 +79,7 @@ export class Cockpit {
   hide(): void { if (this.s.mirrors) this.s.mirrors.visible = true; if (this.glow) this.glow.on = false; this.group.visible = false; for (const t of this.tell.values()) t.emissiveIntensity = 0; }
 
   update(c: Car, dt: number, dark: boolean, inside: boolean): void {
-    this.group.visible = true; if (this.s.mirrors) this.s.mirrors.visible = false; this.aim(c); this.time += dt; const b = c.body, on = c.lights !== 'off', d = c.data as VehicleData, live = c.running; const night = on && live ? (dark ? 1 : 0.35) : 0;
+    this.group.visible = true; if (this.s.mirrors) this.s.mirrors.visible = false; if ((c.inner.mirror === 'wide') !== this.wide) this.bend(!this.wide); this.aim(c); this.time += dt; const b = c.body, on = c.lights !== 'off', d = c.data as VehicleData, live = c.running; const night = on && live ? (dark ? 1 : 0.35) : 0;
     if (this.dial) this.dial.emissiveIntensity = night * 2.6; this.hand.emissiveIntensity = night * 7; if (this.glow) this.glow.on = night > 0.5;
     const want: Record<string, number> = { speed: Math.abs(b.wheels[2].spin * b.wheels[2].radius) * 3.6, tach: c.rpm, fuel: live ? 0.62 : 0, temp: live ? 0.46 + c.damage * 0.5 : 0, oilp: live ? 0.55 + 0.25 * (c.rpm / d.drive.red) : 0, oilt: live ? 0.5 : 0 };
     for (const [k, n] of this.needles) { const g = n.g, v = k === 'speed' && g.unit === 'mph' ? want.speed / 1.609 : want[k] ?? 0, a = g.a0 + (g.a1 - g.a0) * clamp((v - g.v0) / (g.v1 - g.v0), -0.02, 1.04), stiff = k === 'tach' ? 260 : k === 'speed' ? 90 : 5, damp = 2 * Math.sqrt(stiff) * 0.72; for (let i = 0; i < 3; i++) { n.v += ((a - n.x) * stiff - n.v * damp) * (dt / 3); n.x += n.v * (dt / 3); } n.arm.rotation.z = n.x + (k === 'speed' ? 0.004 : 0.0025) * Math.sin(this.time * 61 + n.x * 9) * Math.min(1, c.kmh / 60); }

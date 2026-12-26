@@ -84,7 +84,8 @@ function hook(s: Session): void {
   /** Texts that were shown and stand in no line of the page: nobody could translate them. No results are shown here, so theirs are asked for. */
   const unlisted = () => { const o = s.run.over; if (o) { if (o.title) show('end_title', o.title); for (const l of o.lines ?? []) show('end_line', String(l)); for (const p of o.players ?? []) show('who', p.name); } return [...tongue.missing.values()]; };
   /** What the packer tells 52in1: which buttons the game reads, whether somebody else films the player, whether he drives, what it does with a DualSense. */
-  const about = () => { const i = s.input as any, p = (s.run as any).made?.get('player'); return { standing: s.run.stands, asked: [...i.asked, ...(p?.usables?.length ? ['interact'] : [])].filter((a: string) => !/^ui[A-Z]/.test(a)), filmed: !!p?.filmed, rides: !!p?.vehicle, goes: !!p && p.mode !== 'none', extras: [...(i.extras ?? [])] }; };
+  const films = (p: any): boolean => { const r = s.run as any, w = r.made?.get('weapons')?.current; return !!p && !p.vehicle && !(w && !/^torch/.test(w.id)) && !!r.cam.holder?.own && r.engine.view.model.id !== 'cctv'; };
+  const about = () => { const i = s.input as any, p = (s.run as any).made?.get('player'); return { standing: s.run.stands, asked: [...i.asked, ...(p?.usables?.length ? ['interact'] : [])].filter((a: string) => !/^ui[A-Z]/.test(a)), reads: s.input.reads, filmed: !!p?.filmed, rides: !!p?.vehicle, goes: !!p && p.mode !== 'none', extras: [...(i.extras ?? [])], ground: (s.run as any).world?.grounds?.() ?? null, driven: [...((s.run as any).made?.get('vehicles')?.all ?? [])].some((v: any) => !v.parked || v.driver || v.driving), films: films(p) }; };
   (globalThis as any).gecam = {
     session: s,
     // Several play: the autopilot for each of them, or for all but the first, who has the real keys.
@@ -112,7 +113,7 @@ function hook(s: Session): void {
         if (s.run.over) { if (tail === 0) break; left = Math.min(left, tail); tail = 0; } // a second of aftermath, then the run is done
         const was = s.run.time, began = performance.now(); s.step(); spent.step += (performance.now() - began - spent.step) * 0.02; const goes = s.run.time > was, seen = left <= view;
         if (goes) { left--; still = 0; if (left === view - 1 && all > view) for (const p of s.engine.panes) p.view.electronics.reset(); } else if (++still > (seen ? 45 : 10800)) break;
-        if (left < view && s.engine.due) { const at = performance.now(), drawn = s.engine.draw(); spent.draw += (performance.now() - at - spent.draw) * 0.05; await drawn; const e = s.engine as any, debt = e.pictureDebt; for (let k = 0; k < 8 && s.engine.settling; k++) await s.engine.draw(); e.pictureDebt = debt; } else if (s.engine.due) (s.engine as any).pictureDebt -= 1;
+        if (left < view && s.engine.due) { const at = performance.now(), drawn = s.engine.draw(); spent.draw += (performance.now() - at - spent.draw) * 0.05; await drawn; await s.engine.idle(); /* what has come while nobody looked is made for the card beside the game: whoever steps by hand has to give it the time */ const e = s.engine as any, debt = e.pictureDebt; for (let k = 0; k < 8 && s.engine.settling; k++) await s.engine.draw(); e.pictureDebt = debt; } else if (s.engine.due) (s.engine as any).pictureDebt -= 1;
         if (i % 240 === 0) await new Promise((r) => setTimeout(r));
       }
       return this.status();

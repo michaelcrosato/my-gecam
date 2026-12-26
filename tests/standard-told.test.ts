@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { describe, test } from 'node:test';
+import { tongue } from '../engine/src/core/tongue.ts';
 import { presets } from '../engine/src/input/presets.ts';
 import type { Rect } from '../engine/src/ui/room.ts';
 import type { Line, Writer } from '../engine/src/ui/told.ts';
@@ -71,6 +72,13 @@ describe('words and rows', () => {
   test('Arabic runs from right to left, with buttons and foreign names in their places', () => {
     for (const style of STYLES) { const [row] = rowsOf(style, { kind: 'tip', text: 'اضغط {interact}. ثم ابحث عن Big Foot هنا' }).slice(0, 1), whole = rowsOf(style, { kind: 'tip', text: 'اضغط {interact}. ثم ابحث عن Big Foot هنا' }).join(' '); assert.ok(row.trimEnd().endsWith('اضغط'), `${style}: the first word stands at the right: ${row}`); assert.match(whole, /\. \[E\]/, `${style}: the full stop comes after the button`); assert.match(whole, /Big Foot/, style); }
   });
+  test('the yellow stroke of a racing video stands where one begins to read: at the left, and at the right in Arabic', () => {
+    const was = tongue.dir, where = (dir: 'ltr' | 'rtl'): { stroke: number; ground: number } => {
+      const seen: Record<string, number> = {}, c = pen(); c.moveTo = (x: number) => { seen[c.fillStyle] ??= x; }; tongue.dir = dir;
+      new Told().put(writer('race', [], { c }), PICTURES['16:9'], new Room(), input, [{ kind: 'goal', text: 'Open the gap' }]); return { stroke: seen['#f2c81e']!, ground: seen['#0b0b0e']! };
+    };
+    try { const l = where('ltr'), r = where('rtl'); assert.ok(l.stroke > 0); assert.equal(l.stroke, l.ground, 'at the left end of the first row'); assert.ok(r.stroke > r.ground + 80, `in Arabic the row begins at ${r.ground} and the stroke stands at ${r.stroke}`); } finally { tongue.dir = was; }
+  });
   test('what is too long for what is free of a picture comes in pieces: cut where a clause ends if one is near, each a fair share, and no word of it lost or said twice', () => {
     const LONG: Line = { kind: 'tip', title: 'Between us', text: 'Keep the lamp low when it comes. Hold {crouch} until the steps are gone, then run for the fence with {run}, and do not look back at the trees, because it only follows those who look at it for longer than a breath or two.' }, words = (style: Style, piece?: [number, number]) => rowsOf(style, { ...LONG, title: undefined, piece } as Line).join(' ').split(/\s+/);
     for (const style of STYLES) for (const n of [2, 3, 4]) { const all = words(style), parts = Array.from({ length: n }, (_, i) => words(style, [i, n])); assert.deepEqual(parts.flat(), all, `${style} in ${n}`); for (const p of parts) assert.ok(p.length > all.length / n / 2 && p.length < (all.length / n) * 1.6, `${style} in ${n}: a piece of ${p.length} words of ${all.length}`); assert.match(parts[0].at(-1)!, /[.,]$/, `${style} in ${n}: ${parts[0].join(' ')}`); }
@@ -106,6 +114,10 @@ describe('in the picture', { timeout: 900000 }, () => {
     // A new goal goes first, and the tip it has pushed aside comes back.
     seen.length = 0; await S(h, "ui.tell('Slowly does it', { seconds: 6 })"); await watch(1); await S(h, "ui.goal('Run')"); await watch(6); assert.deepEqual(seen.map((s) => s[0]).slice(0, 3), ['Slowly does it', 'Run', 'Slowly does it']);
     await h.close();
+  });
+  test('who has had the goal before his eyes, as in the countdown of a round, gets the tip at once', async () => {
+    const h = await open(), LONG = 'The engine has quit. Glide her onto the beach strip', first = async (known: boolean): Promise<string> => { await S(h, `(hud.hush(), ui.goal(null), ui.goal('${LONG}'), hud.known = ${known}, ui.tell('Over to the strip', { seconds: 9 }))`); const { time } = await up(h); await h.ahead(time + 1); await written(h); return (await up(h)).lines[0]?.[1]; };
+    await start(h); assert.equal(await first(false), LONG, 'a new goal has its time'); assert.equal(await first(true), 'Over to the strip', 'he reads the goal a second time and waits for what to do'); await h.close();
   });
   test('a tip or a goal that finds no place as a whole is not waited for: it comes in pieces, all of it, and then the next has its turn', async () => {
     const h = await open('tv'); await S(h, "s.settings.set('picture', 'old')"); await start(h); await h.eval(() => { const g = globalThis as any, { told } = g.__gecamSession.run.ui.hud, paint = told.paint.bind(told); g.__read = []; told.paint = (w: any, hand: any, laid: any, l: any) => { const t = laid.rows.flatMap((r: any) => r.bits.map((b: any) => b.bit.word ?? `{${b.bit.label}}`)).join(' '); if (g.__read.at(-1) !== t) g.__read.push(t); return paint(w, hand, laid, l); }; });

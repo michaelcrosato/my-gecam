@@ -15,7 +15,7 @@ import { lab as playing, load as arms } from './action-lab.ts';
 import { ACTS } from '../engine/src/people/acts.ts';
 import { furTexture } from '../engine/src/people/fur.ts';
 import { J } from '../engine/src/people/rig.ts';
-import { bodies, DT, type Field, field, flat, index, type Lab, lab, load, read, same, slab, spot, V } from './people-lab.ts';
+import { bodies, DT, type Field, field, flat, index, type Lab, lab, load, mat, read, same, slab, spot, V } from './people-lab.ts';
 
 before(async () => { await load(); await arms(); });
 const turn = (a: number, b: number): number => Math.abs(((a - b + 540) % 360) - 180);
@@ -109,6 +109,28 @@ describe('a locked door', () => {
     const far = { at: V(0, 0, -13) }; for (const [strength, reached] of [[0, false], [2, true]] as const) { const { l } = room(3, strength); l.me.position.set(0, 0, -4); assert.equal(l.people.follows(far.at), reached, `strength ${strength}`); assert.ok(l.people.follows(V(1, 0, -6))); }
     let fled = 0; for (let seed = 1; seed <= 10; seed++) { const { l, inside } = room(seed, 0), p = l.people.add('man_denim_jacket', { at: [0.4, -8.2], facing: 180, name: 'Dale' }); p.suspect({ complies: 0, courage: 0.2, hides: [far, V(0.8, 0, -12)] }); l.me.position.set(-2, 0, -4); l.g.sky.night = false; l.go(0.4); l.people.order('Police! Hands up!'); l.go(14); l.people.order('Hands up!'); l.go(8); if (!inside(p.position)) fled++; assert.ok(p.mind instanceof Suspect); assert.ok(['complies', 'refuses', 'thinking', 'flees'].includes(p.answer), p.answer); }
     assert.equal(fled, 0, `${fled} of 10 ended behind it`);
+  });
+});
+
+describe('what is solid', () => {
+  test('lets whoever has got into it by half a step out again at once, the shortest way, and he goes where he was going', () => {
+    const round = (r: number) => (p: THREE.Vector3): boolean => Math.hypot(p.x, p.z) < r, things: [string, () => THREE.Mesh, (p: THREE.Vector3) => boolean][] = [['a trunk', () => new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.33, 9, 8, 1, true), mat), round(0.27)], ['a boulder', () => new THREE.Mesh(new THREE.IcosahedronGeometry(1.4, 1), mat), round(1.1)], ['a wall', () => slab(0, 1.4, 0, 7, 2.8, 0.3), (p) => Math.abs(p.z) < 0.15 && Math.abs(p.x) < 3.5]];
+    for (const [name, make, within] of things) for (const [x, z] of [[0, 0], [0.1, 0.08], [-0.12, -0.1]] as const) for (const flees of [false, true]) {
+      const l = lab(3), p = l.people.add('man_denim_jacket', { at: [9, 9] }); l.g.world.add(make()); p.position.set(x, 0, z);
+      const t = flees ? p.flee({ position: V(0.4, 0, -4) }, { until: 12 }) : p.goTo([5, 6]); let out = 0; l.run(9, () => { if (!out && !within(p.position)) out = l.g.time; }); const at = `${p.position.x.toFixed(2)}, ${p.position.z.toFixed(2)}`;
+      assert.ok(out > 0 && out < 1, `${name}, ${flees ? 'fleeing' : 'going'} from ${x}, ${z}: ${out ? `out after ${out.toFixed(1)} s` : `still in it, at ${at}`}`); if (!flees) assert.ok(t.done, `${name}: never got there, stands at ${at}`);
+    }
+  });
+  test('lets nobody in who turns at speed or cuts a corner: four people in dense woods', () => {
+    for (const seed of [5, 8, 11, 40]) { // each of them had somebody in a trunk, one for the last 24 of 40 seconds
+      const l = lab(seed), r = l.g.rng.fork('wood'), trunks: [number, number, number][] = []; for (let i = 0; i < 130; i++) { const R = r.range(0.14, 0.34), x = r.range(-14, 14), z = r.range(-14, 14); if (trunks.some((q) => Math.hypot(q[0] - x, q[1] - z) < q[2] + R + 0.9)) continue; trunks.push([x, z, R]); const m = new THREE.Mesh(new THREE.CylinderGeometry(R, R, 9, 10), mat); m.position.set(x, 4.5, z); l.g.world.add(m); }
+      const open = (): [number, number] => { for (;;) { const x = r.range(-13, 13), z = r.range(-13, 13); if (trunks.every((q) => Math.hypot(q[0] - x, q[1] - z) > q[2] + 0.5)) return [x, z]; } }, all = ['man_denim_jacket', 'woman_cardigan', 'police_vest', 'creature_tall'].map((id) => l.people.add(id, { at: open() })), next = all.map(() => 0); let within = 0, first = '';
+      l.run(40, () => all.forEach((p, i) => { if (l.g.time > next[i]!) { next[i] = l.g.time + r.range(0.6, 3); if (r.chance(0.3)) { const q = open(); p.flee({ position: V(q[0], 0, q[1]) }, { until: 18 }); } else p.goTo(open(), { run: r.chance(0.6) }); } if (trunks.some(([x, z, R]) => Math.hypot(p.position.x - x, p.position.z - z) < R * 0.9)) { within++; first ||= `${p.name} at ${l.g.time.toFixed(1)} s`; } }));
+      assert.equal(within, 0, `wood ${seed}: ${first}, ${(within / 60).toFixed(1)} s in all`);
+    }
+  });
+  test('is no room, though a room may be a box turned inside out: nobody is put through its wall because he finds no way', () => {
+    for (const size of [3, 6]) { const l = lab(2), room = new THREE.Mesh(new THREE.BoxGeometry(size, 3, size), new THREE.MeshStandardMaterial({ side: THREE.BackSide })); room.position.y = 1.5; l.g.world.add(room); const p = l.people.add('man_denim_jacket', { at: [size / 2 - 0.4, size / 2 - 0.4] }); p.goTo([12, 3]); l.run(12, () => assert.ok(Math.max(Math.abs(p.position.x), Math.abs(p.position.z)) < size / 2, `${size} m: he is outside at ${p.position.x.toFixed(1)}, ${p.position.z.toFixed(1)}`)); }
   });
 });
 

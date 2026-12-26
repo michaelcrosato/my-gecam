@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createInput } from '../engine/src/input/input.ts';
 import { presets } from '../engine/src/input/presets.ts';
+import { actionsFor } from '../engine/src/input/sets.ts';
 import { TriggerEffect } from '../engine/src/input/dualsense-protocol.ts';
 import { FakePad, playScript } from '../engine/src/input/fake.ts';
 import { MouseCapture } from '../engine/src/input/mouse.ts';
@@ -78,12 +79,27 @@ test('tap and hold share a pad button, while keys stay plain presses', () => {
 
 test('toggle on the pad, hold on the keyboard, and the player can change it', () => {
   const { input, pad, keys, frame } = rig({ actions: { crouch: B('circle', 'C', { toggle: 'pad' }) } });
-  pad.press('circle'); frame(); pad.release('circle'); frame(3); assert.equal(input.held('crouch'), true);
-  pad.press('circle'); frame(); assert.equal(input.held('crouch'), false); assert.equal(input.released('crouch'), true); pad.release('circle'); frame();
+  pad.press('circle'); frame(); assert.equal(input.pressed('crouch'), true); pad.release('circle'); frame(3); assert.equal(input.held('crouch'), true);
+  pad.press('circle'); frame(); assert.equal(input.pressed('crouch'), false, 'it was on already'); pad.release('circle'); frame(); assert.equal(input.held('crouch'), false); assert.equal(input.released('crouch'), true); frame();
   keys.down('C'); frame(2); assert.equal(input.held('crouch'), true); keys.up('C'); frame(); assert.equal(input.held('crouch'), false);
   input.set({ toggles: { crouch: true } });
   keys.tap('C'); frame(3); assert.equal(input.held('crouch'), true);
   input.touch.press('crouch'); frame(2); assert.equal(input.held('crouch'), false, 'a touch button switches it off again');
+});
+
+test('a controller: a tap switches, a press that lasts holds, so that a text may say "hold" on every device', () => {
+  const { input, pad, keys, frame } = rig({ actions: presets.walk() }), low = () => input.held('crouch'), runs = () => input.held('run'), press = (b: string, frames: number) => { pad.press(b as never); frame(frames); pad.release(b as never); frame(2); };
+  pad.press('circle'); frame(40); assert.equal(low(), true, 'as long as it is held'); pad.release('circle'); frame(2); assert.equal(low(), false, 'and no longer');
+  press('circle', 6); frame(90); assert.equal(low(), true, 'a tap switches it on'); press('circle', 6); assert.equal(low(), false, 'and one more off'); press('circle', 6); pad.press('circle'); frame(40); assert.equal(low(), true, 'who has tapped it and then holds it stays down'); pad.release('circle'); frame(2); assert.equal(low(), false, 'and gets up as he lets go');
+  // The same with the stick that is clicked: held it runs, let go it walks.
+  pad.stick('left', 0, 1); pad.press('L3'); frame(60); assert.equal(runs(), true); pad.release('L3'); frame(2); assert.equal(runs(), false); press('L3', 5); frame(60); assert.equal(runs(), true, 'one click is enough');
+  // Whoever goes down has stopped running, and whoever runs gets up; what is held down goes on.
+  press('circle', 5); assert.deepEqual([low(), runs()], [true, false]); press('L3', 5); assert.deepEqual([low(), runs()], [false, true], 'he crawls on while he thinks he runs'); pad.press('circle'); frame(30); press('L3', 5); assert.equal(low(), true, 'his thumb is on it'); pad.release('circle'); frame(2); assert.deepEqual([low(), runs()], [false, true]);
+  // A menu that opens while it is held: he lets go under it, and nothing goes on afterwards. What a tap has switched on does.
+  pad.stick('left', 0, 0); frame(3); pad.press('circle'); frame(30); input.pushUi(); frame(2); pad.release('circle'); frame(2); input.popUi(); frame(2); assert.equal(low(), false); press('circle', 5); input.pushUi(); frame(5); input.popUi(); frame(2); assert.equal(low(), true); press('circle', 5);
+  // On the keyboard it is held, as ever; whoever has asked for presses gets presses, however slow his hand is.
+  keys.down('C'); frame(40); assert.equal(low(), true); keys.up('C'); frame(2); assert.equal(low(), false); assert.deepEqual([input.wayOf('crouch'), input.toggles('crouch')], ['hold', false]); press('cross', 2); assert.deepEqual([input.device, input.wayOf('crouch'), input.toggles('crouch')], ['pad', 'either', true]);
+  input.set({ toggles: { crouch: true } }); assert.deepEqual([input.wayOf('crouch'), input.wayOf('crouch', true)], ['press', 'either']); press('circle', 60); assert.equal(low(), true); press('circle', 60); assert.equal(low(), false); input.set({ toggles: { crouch: false } }); press('circle', 5); assert.equal(low(), false); pad.press('circle'); frame(4); assert.equal(low(), true); pad.release('circle'); frame(2);
 });
 
 test('sticks: dead zone without a jump, full tilt before the rim, y is forward', () => {
@@ -256,6 +272,16 @@ test('stale or broken saved data never stops a game', () => {
   createInput({ actions: presets.shooter(), storageKey: 'x', env: { window: null, document: null, getGamepads: () => [], storage: { getItem: () => 'not json', setItem() { throw new Error('full'); } } } }).set({ invertY: true });
 });
 
+test('what a game has taken away stays away: no list names it, and a button somebody gave it on an earlier visit does not count', () => {
+  const away = (type: string, more: object = {}) => ({ type, pad: null, keys: null, label: 'Away', ...more }) as any, actions: any = { ...presets.walk(), nightShot: away('button'), zoom: away('axis'), jump: B(null, 'Space', { label: 'Jump' }), look: away('look', { mouse: true }) };
+  const { input, storage } = rig({ actions, storageKey: 'game' }) as any; assert.deepEqual(input.actionNames().filter((n: string) => input.gone(n)), ['zoom', 'nightShot'], 'a key alone is a way to jump, and so is the mouse to look'); assert.equal(input.gone('nobody'), false);
+  // As it was kept while the list still offered it.
+  storage.setItem('game', JSON.stringify({ v: 2, settings: {}, bindings: { nightShot: { pad: ['R3'], keys: null }, jump: { pad: ['L3'], keys: ['Space'] } } })); const again = rig({ actions: { ...actions, run: B(null, 'Shift') }, storageKey: 'game', env: { storage } }) as any;
+  assert.deepEqual(['nightShot', 'jump'].map((n) => again.input.controls(n, 'pad')), [[], ['L3']]); again.pad.press('R3'); again.frame(); assert.equal(again.input.pressed('nightShot'), false);
+  again.input.bind('zoom', { pad: { plus: 'R3' } }); assert.equal(again.input.gone('zoom'), false, 'what the game itself gives a button later is there');
+  const two = rig({ actions: actionsFor(['walk', 'fly'], { fire: away('button'), zoom: away('axis', { mode: 'foot' }) }) as any }).input; assert.deepEqual(['fire', 'zoom@foot', 'zoom@plane', 'zoom'].map((n) => two.gone(n)), [true, true, false, false], 'on foot and in the cockpit each for itself');
+});
+
 test('every preset compiles, works on both devices, and has a label for every action', () => {
   for (const [name, make] of Object.entries(presets)) {
     const actions = make() as Record<string, any>; const { input } = rig({ actions });
@@ -325,4 +351,13 @@ test('the mouse goes back when the game stops wanting it before the browser has 
   m.want(true); await picture(); doc.exitPointerLock(); await picture(); assert.deepEqual([m.captured, lost.length], [false, 1], 'Esc takes it away, and the game hears of it');
   m.want(false); m.want(true); await new Promise((r) => setTimeout(r)); doc.exitPointerLock(); await picture(); assert.ok(lost.length > 1, 'also when that was before anybody knew that it was there');
   m.want(false); m.want(true); await picture(); const n = lost.length; m.want(false); m.want(true); await picture(); await picture(); assert.deepEqual([m.captured, lost.length], [true, n], 'a question that is gone at once is no Esc: the mouse comes back by itself');
+});
+
+test('the first key does what a click does: in a round that begins by itself nobody is asked to click', async () => {
+  const page = (allowed: () => boolean) => {
+    const doc: any = new EventTarget(), asked = { times: 0 }, el: any = { requestPointerLock: async () => { asked.times++; if (!allowed()) throw new DOMException('no gesture yet', 'NotAllowedError'); doc.pointerLockElement = el; doc.dispatchEvent(new Event('pointerlockchange')); } }; doc.pointerLockElement = null; doc.exitPointerLock = () => { doc.pointerLockElement = null; doc.dispatchEvent(new Event('pointerlockchange')); };
+    const m = new MouseCapture(doc, new AbortController().signal, () => {}); m.attach(el); return { m, asked, wait: () => new Promise((r) => setTimeout(r)) };
+  };
+  let touched = false; const a = page(() => touched); a.m.want(true); await a.wait(); assert.equal(a.m.needsClick, true, 'nobody has touched anything yet'); touched = true; a.m.key(); await a.wait(); assert.deepEqual([a.m.captured, a.m.needsClick], [true, false]); const n = a.asked.times; a.m.key(); assert.equal(a.asked.times, n, 'who has the mouse does not ask for it');
+  const b = page(() => false); b.m.want(true); await b.wait(); for (let i = 0; i < 9; i++) { b.m.key(); await b.wait(); } assert.equal(b.asked.times, 4, 'a page that never hands it over is not asked at every key'); const c = page(() => true); c.m.key(); await c.wait(); assert.equal(c.asked.times, 0, 'in a menu keys are keys');
 });
