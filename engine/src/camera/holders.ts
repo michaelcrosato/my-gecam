@@ -274,8 +274,10 @@ export class Walker implements Holder {
 export class Errand {
   /** Where he shall stand, seen from the subject: a heading in radians; null when nobody asks for anything. */
   angle: number | null = null;
-  /** Radians by which the lens is ahead of his legs. */
+  /** Radians by which the lens is turned further than his hands have brought it. */
   pan = 0;
+  /** How far it looks past whom he films, and how firmly he holds it there: his hands are late, and as long as somebody asks him for something they may not be. */
+  private past = 0; private grip = 0;
   private by: unknown = null; private until = -1; private stuck = 0; private slow = true;
   /** `now`: where he stands, seen from the subject. A mouse says at once how far; a stick says it for as long as it is held, so with that nobody gets far ahead (`lead`). One of several at a time. */
   ask(turn: number, now: number, time: number, by: unknown = null, lead = 2.4): void {
@@ -289,7 +291,7 @@ export class Errand {
   step(dt: number, time: number, now: number, walks: boolean, ahead: number, points: number, room: number): void {
     if (this.angle !== null && time > this.until) this.drop(); let left = this.left(now);
     this.stuck = Math.abs(left) > 0.3 && !walks ? this.stuck + dt : 0; if (this.stuck > 0.6) { this.angle = now; left = this.stuck = 0; this.slow = true; } // nobody can stand there: this is as far as it goes
-    const want = this.angle === null ? 0 : wrap(ahead + Math.max(-room, Math.min(room, left)) - points); this.pan += (Math.max(-1, Math.min(1, want)) - this.pan) * (1 - Math.exp(-dt * (this.slow ? 1.5 : 30)));
+    this.past += (Math.max(-room, Math.min(room, left)) - this.past) * (1 - Math.exp(-dt * (this.slow ? 1.5 : 30))); this.grip += (Number(this.angle !== null) - this.grip) * (1 - Math.exp(-dt * (this.angle === null ? 4 : 30))); this.pan = this.grip * wrap(ahead + this.past - points);
   }
 }
 
@@ -380,7 +382,7 @@ export class Operator implements Holder {
 
   /** Somebody asked him to walk round. */
   private readonly sent = new Errand();
-  orbit(turn: number, _by?: unknown, lead?: number): void { this.sent.ask(turn, headingTo(this.seen, this.position), this.time, null, lead); this.scout = Math.min(this.scout, 0.12); }
+  orbit(turn: number, _by?: unknown, lead?: number): void { this.sent.ask(turn, headingTo(this.seen, this.position), this.time, null, lead); this.scout = Math.min(this.scout, 0.12); this.shot = 0; this.think = Math.max(this.think, 3); } // on a long lens a few steps would lose him, and whoever looks round wants to see something
   get due(): number | null { return this.sent.angle === null ? null : this.sent.angle + Math.PI; }
   private notice: { what: Target | Vector3; from: number; until: number; shot: 0 | 1 | 2; size?: number } | null = null;
   attend(what: Target | Vector3, o: Notice): void { const old = this.notice; if (old && old.what === what && old.until > this.time) { old.until = this.time + o.delay + o.seconds; old.shot = o.shot; return; } this.notice = { what, from: this.time + o.delay, until: this.time + o.delay + o.seconds, shot: o.shot }; this.look = 0; }

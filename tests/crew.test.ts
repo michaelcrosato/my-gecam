@@ -19,6 +19,9 @@ describe('whoever is filmed', () => {
     const p = await filmed({}), g = p.run; p.go(3); const from = looks(g); let lost = 0; for (let i = 0; i < 6; i++) { p.look(1, (-px / 6) * 0.0038); p.go(1 / 60); } const soon = Math.abs(wrap(looks(g) - from)); assert.ok(soon > 3.5, `after a tenth of a second ${soon.toFixed(1)} degrees`);
     p.go(late, () => { if (!seen(g)) lost++; }); assert.ok(Math.abs(wrap(looks(g) - from - asked)) < 9, `asked for ${asked}, it has turned by ${wrap(looks(g) - from).toFixed(0)}`); assert.equal(lost, 0, 'he is out of the picture on the way');
   });
+  test('stays in the picture on the way round, also when it begins with a close-up', async () => {
+    for (const px of [150, 600, -1000]) { const p = await filmed({}), g = p.run, h = g.cam.holder; p.go(2); p.go(1.5, () => { h.shot = 2; h.think = 9; }); assert.ok(g.engine.view.electronics.zoom > 2, 'no close-up'); let lost = 0; for (let i = 0; i < 24; i++) { p.look(1, (-px / 24) * 0.0038); p.go(1 / 60); } p.go(4, () => { if (!g.cam.inFrame(g.player.position.clone().setY(1.6), { seen: false })) lost++; }); assert.ok(lost < 20, `${px} pixels: out of the picture for ${(lost / 60).toFixed(1)} s`); }
+  });
   test('is filmed from the way round that was asked for, also when it is the longer one', async () => {
     const p = await filmed({}), g = p.run; p.go(3); let turned = 0, last = looks(g); for (let i = 0; i < 12; i++) { p.look(1, (-1000 / 12) * 0.0038); p.go(1 / 60, () => { turned += wrap(looks(g) - last); last = looks(g); }); } p.go(4, () => { turned += wrap(looks(g) - last); last = looks(g); }); assert.ok(turned > 110, `the picture has turned by ${turned.toFixed(0)}`);
   });
