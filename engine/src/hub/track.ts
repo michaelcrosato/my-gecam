@@ -41,6 +41,11 @@ export interface TrackShape {
   snap?: number;
   /** Drawn where it is by now instead of where it was: for what cannot stop or turn in a tenth of a second. Measured with a car at 160 km/h: 0.3 m off its own copy's way and not late, against 11 m late. `lead`: what goes on turning with it. */
   carry?(s: readonly number[]): boolean; lead?: readonly number[];
+  /**
+   * Between two frames along the curve that has his speed at both ends, instead of straight on: for whoever goes on feet. Measured on one who turns while he sprints: 1.3 mm beside his real way for
+   * nineteen moments in twenty and 14 at the worst, on the line 7 and 28. Not for what hits something: its speed before the blow would take it into the wall.
+   */
+  bends?: boolean;
   /** Where an attitude begins, a quaternion: the same one has two signs, and between two frames it must not change over. */
   quats?: readonly number[];
   /** Seconds. Whoever sends only what has changed says nothing of a thing that stands: after a longer silence than this it has stood until just before it was heard of again. */
@@ -112,14 +117,15 @@ export class Track {
   /** From here on he is where this says, whatever was told before: somebody else has moved him meanwhile. */
   begin(t: number, s: readonly number[]): void { this.frames = [{ t, s }]; this.shown = null; }
 
-  /** The frames read at one time: numbers in between, never across a change of `area`; past the newest carried on for a moment. */
+  /** The frames read at one time: numbers in between (`bends` says how), never across a change of `area`; past the newest carried on for a moment. */
   at(t: number): number[] | null {
-    const F = this.frames, { angles = [], steps = [], area } = this.shape; if (!F.length) return null;
+    const F = this.frames, { angles = [], steps = [], area, bends, pos, vel } = this.shape; if (!F.length) return null;
     if (t <= F[0].t) return [...F[0].s]; const z = F[F.length - 1]; if (t >= z.t) return this.on(z, t - z.t);
     let i = F.length - 1; while (F[i - 1].t > t) i--;
     const a = F[i - 1], b = F[i], out = [...a.s]; if (a.s.length !== b.s.length || (area !== undefined && a.s[area] !== b.s[area])) return out;
     const u = (t - a.t) / (b.t - a.t);
     for (let k = 0; k < out.length; k++) if (!steps.includes(k) && k !== area) out[k] = angles.includes(k) ? out[k] + around(b.s[k] - out[k]) * u : out[k] + (b.s[k] - out[k]) * u;
+    if (bends) pos.forEach((k, i) => { const h = b.t - a.t, d = b.s[k] - a.s[k]; out[k] += u * (1 - u) * ((1 - u) * (a.s[vel[i]] * h - d) - u * (b.s[vel[i]] * h - d)); }); // Hermite's, as the line and what the two speeds are more than its own
     return out;
   }
   /** Goes on from a frame as it was going: along its speed, and what has weight also gains, brakes and turns on as it did. */

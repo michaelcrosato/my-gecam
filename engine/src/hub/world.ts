@@ -21,7 +21,7 @@ type Any = any;
 const shaped = (s: Shape, more: Partial<TrackShape> = {}): TrackShape => ({ pos: s.pos, vel: s.vel, angles: s.angles, steps: s.steps, area: s.area, rests: 0.12, ...more });
 /** How each kind of record is written, how it is shown between two of them, and which things it is about. */
 export const TOLD: Record<Exclude<RecordKind, 'player'>, { layout: Layout; shape: TrackShape; kind: Kind }> = {
-  person: { layout: LAYOUT.person, shape: shaped(SHAPES.person), kind: 'person' },
+  person: { layout: LAYOUT.person, shape: shaped(SHAPES.person, { bends: true }), kind: 'person' },
   vehicle: { layout: LAYOUT.car, shape: shaped(SHAPES.vehicle, { carry: () => true, lead: [6, 7, 8, 9], quats: [6] }), kind: 'vehicle' },
   plane: { layout: LAYOUT.plane, shape: shaped(SHAPES.plane, { carry: () => true, lead: [6, 7, 8, 9], quats: [6] }), kind: 'vehicle' },
   door: { layout: LAYOUT.door, shape: shaped(SHAPES.door), kind: 'door' },
@@ -29,7 +29,7 @@ export const TOLD: Record<Exclude<RecordKind, 'player'>, { layout: Layout; shape
   mesh: { layout: LAYOUT.thing, shape: shaped(PLACED, { quats: [3], snap: 2 }), kind: 'mesh' },
   lamp: { layout: LAYOUT.thing, shape: shaped(PLACED, { quats: [3], snap: 2 }), kind: 'lamp' },
 };
-const HIM = shaped(SHAPES.player, { rests: undefined });
+const HIM = shaped(SHAPES.player, { rests: undefined, bends: true });
 /** How far a player is told, on the way to the host and on from there: his own time, his own list, and the vehicle he moves. */
 export interface Shown { t: number; list: number[]; k: number; car: { n: number; kind: 'vehicle' | 'plane'; list: number[] } | null }
 export function shownOut(t: number, p: Player, k: number, car: { n: number; kind: 'vehicle' | 'plane'; list: readonly number[] } | null): string { const o = put(new Out().u(t, 24), LAYOUT.player, p.take()).u(k, 5).u(car ? 1 : 0, 1); if (car) put(o.u(car.n, 17).u(car.kind === 'plane' ? 1 : 0, 1), TOLD[car.kind].layout, car.list); return o.text; }

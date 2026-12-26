@@ -257,7 +257,7 @@ message says of which step it speaks.
 - **What happens**, reliable, fifteen lists a second at most, each entry with its step: `facts()` that are no longer the same, things made and gone, shots with their chance, what the game has changed in the
   state `build` returned (`mirror.ts`), and everything it says to eyes and ears. For that its code gets a view of the run instead of the run (`telling.ts`): `g.sound.play`, `g.cam.cut`, `g.ui.tell` go
   through it and are told, and no author writes a line. Sentences go as lines of the list with what stands in their blanks.
-- **What a guest sees** is the world of a moment ago, as far back as nine messages in ten need plus 50 ms: people, doors and loose things lie between two records, and what happens waits until that moment has
+- **What a guest sees** is the world of a moment ago, as far back as nine messages in ten need plus 50 ms: people (on a curve that has their speed at both ends), doors and loose things lie between two records, and what happens waits until that moment has
   come. Vehicles are carried on to now. How late somebody's words set off and how long they were on the way are kept apart (`Delay` in `track.ts`): a page that has stood still for a second is not shown late
   for the next ten.
 - **Everybody moves himself**, on foot, at the wheel and at the stick, and says where he is and how often he has pressed what. What he wants of the world he asks for (`Wish`): this used, that hit, seen there
