@@ -47,7 +47,7 @@ export class Room {
     this.g = o.g; this.plan = o.plan; this.index = o.index; this.info = o.plan.rooms[o.index]; this.look = o.look; this.r = o.rng; this.b = o.b; this.solids = o.solids; this.zone = o.zone; this.zoneName = o.zoneName; this.state = o.state; this.night = o.night; this.windows = o.windows; this.lit = o.lit;
     this.clutter = o.clutter ?? STATES[o.state].clutter; this.age = STATES[o.state].age;
     const L = o.plan.levels[this.info.level]; this.y = L.y; this.height = o.height ?? L.height;
-    this.space = new Space(o.plan, o.index, o.rng.fork('floor')); this.t = new Things(o.b, o.look, o.rng.fork('things'), this.age);
+    this.space = new Space(o.plan, o.index, o.rng.fork('floor')); this.t = new Things(o.b, o.look, o.rng.fork('things'), this.age); this.t.poor = o.state === 'squalid' || o.state === 'abandoned';
   }
   has(id: string): boolean { return this.look.has(id); }
   pick(ids: readonly string[]): string | null { return this.look.pick(ids, this.r); }
@@ -185,7 +185,7 @@ export class Room {
     for (let i = 0; i < n; i++) {
       const kind = this.r.pick(kinds), w = kind === 'photos' ? this.r.range(0.16, 0.3) : kind === 'drawings' ? 0.22 : this.r.range(0.34, 0.72), h = kind === 'photos' ? w * 1.27 : kind === 'drawings' ? 0.29 : w * this.r.range(0.72, 0.8), y = this.r.range(1.48, 1.66) + (kind === 'drawings' ? -0.25 : 0), p = this.space.bare(w + 0.06, y - h / 2 - 0.05, y + h / 2 + 0.05, this.tall);
       if (!p) return;
-      const crooked = this.r.bell(0.01 + this.age * 0.02), j = kind === 'photos' ? this.r.int(7, 10) : kind === 'drawings' ? this.r.int(5, 7) : this.r.pick([0, 1, 2, 3, 4, 5, 6, 11]);
+      const crooked = this.r.bell(0.01 + this.age * 0.02) + (this.t.poor && this.t.r.chance(0.4) ? this.t.r.pick([-1, 1]) * this.t.r.range(0.06, 0.17) : 0), j = kind === 'photos' ? this.r.int(7, 10) : kind === 'drawings' ? this.r.int(5, 7) : this.r.pick([0, 1, 2, 3, 4, 5, 6, 11]);
       this.hang(p.edge, p.s, () => { this.b.with(spin(y, crooked), () => this.t.picture(kind === 'drawings' ? 'papers' : kind === 'covers' ? 'covers' : 'paintings', kind === 'covers' ? this.r.int(8, 15) : j, w, h, y, kind === 'drawings' || kind === 'covers' ? 'none' : this.r.pick(['wood', 'wood', 'gold', 'thin']))); });
     }
   }

@@ -17,6 +17,8 @@ export class Things {
   readonly look: Look;
   readonly r: Random;
   age: number;
+  /** Nobody puts anything back here: gaps on the shelves, books that fell over. */
+  poor = false;
   constructor(b: Builder, look: Look, r: Random, age: number) { this.b = b; this.look = look; this.r = r; this.age = age; }
 
   wood(w: Wood = 'walnut'): Mat { return this.look.has('plywood') ? this.look.tile('plywood', { tint: WOODS[w], rough: 0.42, age: 0.25 + this.age * 0.6 }) : this.look.paint(WOODS[w], { rough: 0.45, age: 0.3 }); }
@@ -80,10 +82,16 @@ export class Things {
   row(w: number, kind: 'books' | 'videos' | 'records' = 'books'): void {
     const b = this.b, dark = ['#5a2420', '#2c3a4c', '#3d4a30', '#6e5a36', '#3a2a22', '#7b6a4c', '#27313a', '#8a7f6a', '#6b2f3a', '#b9ab8a'];
     for (let x = -w / 2; x < w / 2 - 0.02; ) {
+      if (this.poor && this.r.chance(kind === 'records' ? 0.03 : 0.14)) {   // where nobody puts anything back: a gap, or a few of them dropped on their sides
+        const gap = Math.min(this.r.range(0.05, 0.27), w / 2 - x), n = gap > 0.215 && kind === 'books' ? this.r.int(1, 4) : 0;
+        for (let k = 0, y = 0; k < n; k++) { const t = this.r.range(0.016, 0.042); b.at(x + gap / 2, y, 0, this.r.bell(9), () => this.dye(this.r.pick(dark), (m) => b.block(m, 0, 0, 0, this.r.range(0.17, 0.21), t * 0.95, 0.14, 'xXYzZ'), true)); y += t; }
+        x += gap; continue;
+      }
       const t = kind === 'books' ? this.r.range(0.014, 0.042) : kind === 'videos' ? 0.026 : 0.006, h = kind === 'books' ? this.r.range(0.17, 0.25) : kind === 'videos' ? 0.19 : 0.31, d = kind === 'records' ? 0.3 : kind === 'videos' ? 0.105 : this.r.range(0.12, 0.17);
       if (kind === 'books' && this.r.chance(0.05)) { x += this.r.range(0.04, 0.12); continue; }
       const c = this.r.pick(dark), put = () => { this.dye(c, (m) => b.block(m, 0, 0, -0.01, t * 0.94, h, d, 'xXYZ'), true); if (kind !== 'records' && this.r.chance(0.7)) this.dye('#cdb98a', (m) => b.block(m, 0, h * this.r.range(0.55, 0.75), d / 2 - 0.0095, t * 0.6, h * 0.12, 0.001, 'Z')); };
-      if (kind === 'books' && this.r.chance(0.06)) b.with(tilt(x + t / 2, 0, 0, -0.22), put); else b.at(x + t / 2, 0, this.r.bell(0.004), 0, put);
+      if (this.poor && kind === 'books' && this.r.chance(0.14)) { const a = this.r.range(0.2, 0.62); b.with(tilt(x + t / 2, 0, 0, -a), put); x += h * Math.sin(a) * 0.9; }
+      else if (kind === 'books' && this.r.chance(0.06)) b.with(tilt(x + t / 2, 0, 0, -0.22), put); else b.at(x + t / 2, 0, this.r.bell(0.004), 0, put);
       x += t;
     }
   }
