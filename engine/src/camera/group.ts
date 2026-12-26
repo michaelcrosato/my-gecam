@@ -1,11 +1,11 @@
-import { Vector3 } from 'three/webgpu';
+import { Quaternion, Vector3 } from 'three/webgpu';
 import type { Game, Person, Target } from '../contract.ts';
 import type { Random } from '../core/random.ts';
 import type { Eye } from '../engine.ts';
-import { type FilmStyle, headingTo, type Holder, inView, type Notice, pitchTo, placeOf, ROUND, TRIES, wrap } from './holders.ts';
+import { Errand, type FilmStyle, headingTo, type Holder, inView, type Notice, pitchTo, placeOf, ROUND, TRIES, wrap } from './holders.ts';
 import { BodyMotion, type Carrier, HOLDS, type HoldId } from './motion.ts';
 
-const RAD = Math.PI / 180, v = new Vector3(), w = new Vector3();
+const RAD = Math.PI / 180, v = new Vector3(), w = new Vector3(), UP = new Vector3(0, 1, 0), q = new Quaternion();
 /** Where somebody is: who has just got into a car is in the car. */
 const spot = (t: Target, out: Vector3): Vector3 => placeOf((t as { vehicle?: Target | null }).vehicle ?? t, out);
 /** Of half the picture's width and height, how far out the outermost of a group may stand. */
@@ -49,7 +49,7 @@ export class Party implements Holder {
   /** Where he looks, a moment late; where they were; how they move as a whole, and since when. */
   private aim = new Vector3(); private last = new Vector3(); private going = new Vector3(); private onward = 0;
   /** From where he wants to see them: heading from their middle to him. */
-  private bearing = 0; private order: { angle: number; until: number; by: unknown } | null = null;
+  private bearing = 0; private readonly sent = new Errand();
   private notice: { what: Target | Vector3; from: number; until: number; shot: 0 | 1 | 2; /** Whether he has to turn away for it: found out when he gets to it. */ away: boolean | null } | null = null;
 
   constructor(g: Game, group: Group, style: FilmStyle, seed: number, rng: Random, onCut: () => void = () => {}) {
@@ -64,7 +64,8 @@ export class Party implements Holder {
   films(who: unknown, hold: HoldId): boolean { return who === this.group && this.s.hold === hold; }
   change(style: FilmStyle): void { if (JSON.stringify(style) === JSON.stringify(this.s)) return; this.s = style; this.goal = null; this.scout = 0; }
   /** One of them at a time may send him round. */
-  orbit(turn: number, by: unknown = null): void { const o = this.order; if (o && o.by !== by && this.time < o.until - 3) return; this.order = { angle: (o && this.time < o.until ? o.angle : this.bearing) + turn, until: this.time + 6, by }; this.scout = Math.min(this.scout, 0.12); }
+  orbit(turn: number, by: unknown = null, lead?: number): void { this.sent.ask(turn, headingTo(this.last, this.position), this.time, by, lead); this.scout = Math.min(this.scout, 0.12); }
+  get due(): number | null { return this.sent.angle === null ? null : this.sent.angle + Math.PI; }
   /** Something near by is taken into the picture for a while, beside the people. For something behind him, or far from them, he turns away from them. */
   attend(what: Target | Vector3, o: Notice): void { const old = this.notice; if (old && old.what === what && old.until > this.time) { old.until = this.time + o.delay + o.seconds; old.shot = o.shot; return; } this.notice = { what, from: this.time + o.delay, until: this.time + o.delay + o.seconds, shot: o.shot, away: null }; }
   private turned = false;
@@ -104,20 +105,20 @@ export class Party implements Holder {
     this.time += dt; const all = this.all(), mid = this.middle(all, new Vector3()); if (!this.started) this.begin(all, mid);
     const u = v.subVectors(mid, this.last).divideScalar(dt); this.last.copy(mid); if (u.lengthSq() < 400) this.going.lerp(u, 1 - Math.exp(-dt * 1.6)); const pace = Math.hypot(this.going.x, this.going.z);
     // His side: the one he is on, the one he was sent to, or behind them once they have walked on for a while.
-    if (this.order && this.time > this.order.until) this.order = null; this.onward = pace > 0.7 ? this.onward + dt : Math.max(0, this.onward - 2 * dt);
-    if (this.order) this.bearing = this.order.angle; else if (this.s.side !== 'any' ? this.onward > 1.2 : this.onward > 4) { const to = Math.atan2(this.going.x, -this.going.z) + (this.s.side === 'front' ? 0 : Math.PI), off = wrap(to - this.bearing), free = this.s.side === 'any' ? 1.2 : 0.55; if (Math.abs(off) > free) this.bearing += Math.sign(off) * Math.min(Math.abs(off) - free, dt * 0.45); }
+    this.onward = pace > 0.7 ? this.onward + dt : Math.max(0, this.onward - 2 * dt);
+    const stands = headingTo(mid, this.position); if (this.sent.angle !== null) this.bearing = stands + this.sent.left(stands, 1.2); else if (this.s.side !== 'any' ? this.onward > 1.2 : this.onward > 4) { const to = Math.atan2(this.going.x, -this.going.z) + (this.s.side === 'front' ? 0 : Math.PI), off = wrap(to - this.bearing), free = this.s.side === 'any' ? 1.2 : 0.55; if (Math.abs(off) > free) this.bearing += Math.sign(off) * Math.min(Math.abs(off) - free, dt * 0.45); }
 
     // Eyes: how many of them he sees now.
     const lens = new Vector3(this.position.x, this.position.y + 1.55, this.position.z), skip = this.group.skip, seen = all.filter((p) => this.g.world.sees(lens, w.set(p.x, p.y + 1.25, p.z), skip)).length; this.lost = seen ? 0 : this.lost + dt;
-    if ((this.scout -= dt) <= 0 || !this.goal) { this.scout = pace > 1 || seen < all.length ? 0.35 : 1; const to = this.place(all, mid, this.bearing); if (to && (!this.goal || to.distanceTo(this.goal) > 0.6 || seen < all.length)) this.goal = to; else this.goal ??= this.position.clone(); }
+    if ((this.scout -= dt) <= 0 || !this.goal) { this.scout = this.sent.angle !== null ? 0.2 : pace > 1 || seen < all.length ? 0.35 : 1; const to = this.place(all, mid, this.bearing); if (to && (!this.goal || to.distanceTo(this.goal) > 0.6 || seen < all.length)) this.goal = to; else this.goal ??= this.position.clone(); }
     const goal = this.goal, off = Math.hypot(goal.x - this.position.x, goal.z - this.position.z), here = Math.hypot(mid.x - this.position.x, mid.z - this.position.z), need = this.reach(all, mid, headingTo(mid, this.position)), close = all.some((p) => Math.hypot(p.x - this.position.x, p.z - this.position.z) < 2.5);
     // Legs: only when it is worth it, or he would never stand still.
-    const must = close || seen < all.length || pace > 0.8 || off > 2.2 || here < Math.min(FAR, need) * 0.86 || (!!this.order && off > 0.4), dir = new Vector3(); let want = 0;
+    const must = close || seen < all.length || pace > 0.8 || off > 2.2 || here < Math.min(FAR, need) * 0.86 || (this.sent.angle !== null && off > 0.4), dir = new Vector3(); let want = 0;
     if (must && off > 0.3) {
       if ((this.replan -= dt) <= 0) { this.replan = 0.5; this.route = this.g.world.sees(w.copy(this.position).setY(this.position.y + 0.6), v.copy(goal).setY(goal.y + 0.6)) ? [] : this.g.world.path(this.position, goal); }
       while (this.route.length && Math.hypot(this.route[0]!.x - this.position.x, this.route[0]!.z - this.position.z) < 0.45) this.route.shift();
       dir.subVectors(this.route[0] ?? goal, this.position).setY(0); if (close) { const p = all.reduce((a, b) => (Math.hypot(a.x - this.position.x, a.z - this.position.z) < Math.hypot(b.x - this.position.x, b.z - this.position.z) ? a : b)); dir.subVectors(this.position, p).setY(0); }
-      want = Math.min(this.s.top, Math.max(0.9, pace * 1.1 + (off - 0.4) * 1.1)); dir.normalize().multiplyScalar(want);
+      want = Math.min(this.s.top, Math.max(0.9, pace * 1.1 + (off - 0.4) * 1.1, this.sent.angle !== null ? Math.min(3.8, 1 + off * 1.8) : 0)); dir.normalize().multiplyScalar(want);
     }
     const gain = 1 - Math.exp(-dt * (want > Math.hypot(this.vel.x, this.vel.z) ? 3 : 5)); this.vel.x += (dir.x - this.vel.x) * gain; this.vel.z += (dir.z - this.vel.z) * gain; this.vel.y -= 9.81 * dt; this.g.world.walk(this.feet, dt);
     if (here > 40 || this.lost > this.s.wait) { this.started = false; this.lost = 0; this.onCut(); }
@@ -130,7 +131,9 @@ export class Party implements Holder {
     this.wantsZoom = Math.min(n ? this.s.shots[2] : this.s.shots[1], Math.max(WIDE, fit)); const h = h0 + (a0 + a1) / 2, e = (e0 + e1) / 2 + 0.03, reachTo = Math.max(2, here);
     this.aim.lerp(w.set(from.x + Math.sin(h) * Math.cos(e) * reachTo, from.y + Math.sin(e) * reachTo, from.z - Math.cos(h) * Math.cos(e) * reachTo), 1 - Math.exp(-dt / Math.max(0.05, this.s.late)));
     (this.subject ??= new Vector3()).copy(to ?? w.set(mid.x, mid.y + 1.2, mid.z)); const first = n ? null : this.group.members[0] as any, body = (first?.figure ?? first) as Person | undefined; this.face = typeof body?.joint === 'function' ? body.joint('head').getWorldPosition(new Vector3()) : null;
-    this.c.heading = headingTo(this.position, this.aim); this.c.pitch = pitchTo(from, this.aim); this.c.speed = Math.hypot(this.vel.x, this.vel.z); this.motion.step(dt, this.c); eye.position.copy(this.motion.position); eye.quaternion.copy(this.motion.quaternion);
+    this.c.heading = headingTo(this.position, this.aim); this.c.pitch = pitchTo(from, this.aim); this.c.speed = Math.hypot(this.vel.x, this.vel.z); this.motion.step(dt, this.c);
+    this.sent.step(dt, this.time, headingTo(mid, this.position), this.c.speed > 0.45, this.c.heading, this.motion.heading, n ? 0 : Math.max(0, 0.86 * Math.atan(this.half / Math.max(WIDE, this.g.engine.view.electronics.zoom)) - across)); // as far as the outermost of them stay in
+    eye.position.copy(this.motion.position); eye.quaternion.copy(this.motion.quaternion).premultiply(q.setFromAxisAngle(UP, -this.sent.pan));
   }
   /** He is there already: behind them when they come as one, else on the side from which they stand side by side. */
   private begin(all: readonly Vector3[], mid: Vector3): void {

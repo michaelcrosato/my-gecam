@@ -7,7 +7,7 @@ for (let k = 0; k < ids.length; k += 10) {
   const batch = ids.slice(k, k + 10);
   fs.writeFileSync(path.join(dir, 'game.ts'), `import { game, THREE } from 'gecam'; import { PARTS } from 'gecam/parts.ts'; import { People } from 'gecam/people/index.ts'; (PARTS as any).people = People;
 const IDS = ${JSON.stringify(batch).replace(/"/g, "'")};
-export default game({ title: 'THUMBS', camera: 'betacam', date: '1994-06-18 10:40', weather: 'overcast', controls: 'walk', build(g) {
+export default game({ title: 'THUMBS', camera: 'betacam', date: '1994-06-18 10:40', weather: 'overcast', faces: 'shown', controls: 'walk', build(g) {
   g.world.add(new THREE.Mesh(new THREE.PlaneGeometry(900, 200).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#8b897f', roughness: 0.95 })), { surface: 'concrete' });
   g.world.add(new THREE.Mesh(new THREE.BoxGeometry(900, 9, 0.3), new THREE.MeshStandardMaterial({ color: '#8f8b7d', roughness: 0.95 })), { at: [0, 4.5, -3.4] });
   const all = IDS.map((id, i) => { const p = g.people.add(id, { at: [i * 20, 0], facing: 160 }); p.lookAt([i * 20 - 0.6, 1.5, 6]); return p; }), size = IDS.map((id) => (g as any).assets.item(id).data.height as number);

@@ -6,6 +6,8 @@ import { createInput, type InputEnv } from '../engine/src/input/input.ts';
 import { controlsOf, compileActions } from '../engine/src/input/actions.ts';
 import { actionsFor } from '../engine/src/input/sets.ts';
 import { halfOf, inputFor, sharesKeys } from '../engine/src/input/share.ts';
+import { say } from '../engine/src/input/prompts.ts';
+import { tokensOf } from '../engine/src/ui/told.ts';
 import { MemoryStorage } from './helpers/input.ts';
 
 /** A page with controllers and a keyboard, and any number of players at it. */
@@ -32,6 +34,15 @@ describe('one keyboard for two', () => {
   test('WASD steers one car and the arrows the other', () => {
     const d = desk(), a = d.sit('drive', { kind: 'keys', part: 'left' }), b = d.sit('drive', { kind: 'keys', part: 'right' }); d.keys.down('W'); d.keys.down('Left'); d.frame(30); assert.ok(a.value('throttle') > 0.9 && b.value('throttle') === 0); assert.ok(b.value('steer') < -0.9 && a.value('steer') === 0);
     d.keys.down('ShiftRight'); d.frame(); assert.equal(b.held('handbrake'), true); assert.equal(a.held('handbrake'), false); d.keys.down('Space'); d.frame(); assert.equal(a.held('handbrake'), true);
+  });
+  test('what a game has taken from the keyboard is on neither half of it, and its key is free for something else', () => {
+    const own = { shout: { type: 'button', pad: 'R1', keys: 'R' }, joke: { type: 'button', pad: 'L1', keys: 'Q' }, jump: { type: 'button', pad: null, keys: null }, crouch: { type: 'button', pad: null, keys: null }, light: { type: 'button', pad: null, keys: null } } as any, all = actionsFor('walk', own), keys = (part: 'left' | 'right', n: string): string[] => compileActions(n, halfOf(all, part)[n]!).flatMap((a) => controlsOf(a).keys);
+    for (const part of ['left', 'right'] as const) for (const n of ['jump', 'crouch', 'light']) assert.deepEqual(keys(part, n), [], `${n} on the ${part}`); assert.deepEqual([keys('left', 'shout'), keys('left', 'joke'), keys('right', 'shout'), keys('right', 'joke'), keys('right', 'run'), keys('right', 'interact')], [['KeyR'], ['KeyQ'], ['Period'], ['Comma'], ['ShiftRight'], ['Enter']]);
+  });
+  test('what is said to both names the key of each, and one they share only once', () => {
+    const d = desk([new FakePad({ index: 0 }), new FakePad({ index: 1 })]), actions = { shout: { type: 'button', pad: 'R1', keys: 'R', label: 'Shout' } }, a = d.sit('walk', { kind: 'keys', part: 'left' }, { actions }), b = d.sit('walk', { kind: 'keys', part: 'right' }, { actions }), p = d.sit('walk', { kind: 'pad', pad: 0 }, { actions }), q = d.sit('walk', { kind: 'pad', pad: 1 }, { actions });
+    const said = (hands: any): string => tokensOf(hands, 'Behind you! Press {shout}.').map((t) => t.bits.map((b: any) => b.word ?? `[${b.control}]`).join('')).join(' '); assert.equal(said(a), 'Behind you! Press [KeyR].'); assert.equal(said([a, b]), 'Behind you! Press [KeyR]/[Comma].'); assert.equal(said([a, p]), 'Behind you! Press [KeyR]/[R1].'); assert.equal(said([p, q]), 'Behind you! Press [R1].');
+    assert.equal((say([a, b], 'Press {shout}').match(/<svg/g) ?? []).length, 2); assert.equal((say(a, 'Press {shout}').match(/<svg/g) ?? []).length, 1);
   });
   for (const controls of ['drive', 'walk', ['walk', 'drive']] as any[]) test(`no key is on both sides, and everything of ${controls} has one`, () => {
     const own = { shout: { type: 'button', pad: 'down', keys: 'H' }, aimHigh: { type: 'axis', pad: null, keys: { minus: 'J', plus: 'K' } } } as any, all = actionsFor(controls, own), keys = (part: 'left' | 'right'): [string, string[]][] => Object.entries(halfOf(all, part)).flatMap(([n, d]) => compileActions(n, d).map((a) => [a.id, controlsOf(a).keys] as [string, string[]]));
