@@ -173,6 +173,7 @@ distortion are as large in every window, and the light meter looks at the same 4
   elsewhere. The same seed gives the same run at every shape (`tests/window.test.ts`). `g.cam.onScreen` is for the eye alone.
 - **Nobody comes or goes in anybody's picture.** Creatures, traffic, comrades who fell behind, whoever is put somewhere else because nobody sees it asks `g.cam.maySee`: one frame for all, as
   wide as the widest window there is, 4 to 1, and as high as the longest phone. Asked with `inFrame` they would come out of nothing at the sides of every ordinary screen.
+  Ask for all of a body, its shoulders too, and for a second picture from where that camera stands (`witnesses` in `people/lurk.ts`, `onSecond` in `vehicles/crew.ts`): how far it is from the first one says nothing.
 - "4:3, as it was" in the settings brings back the old picture, the edges of its tape and the black around it; so do the tools without `--size`.
 
 ## Several players
