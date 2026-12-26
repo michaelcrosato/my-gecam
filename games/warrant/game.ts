@@ -27,6 +27,16 @@ export default game({
     'Not everybody in there is armed. Shoot somebody who is not, or who has given up, and your career is over.',
     'Two hits and you are down. Twelve rounds, no more. Your torch gives you away: {light}.',
   ],
+  // with friends on 52in1, and on its title screen
+  hub: {
+    about: 'A warrant for a row house in Baltimore, seen through the camera on your vest. Shout first, cuff whoever gives up, shoot only who shoots, and walk out with everybody alive.',
+    genre: 'Action', tags: ['crime', 'story', 'stealth'], color: '#9b3f2a', goal: 'Clear the house. Everybody out alive counts most', covers: ['through the door', 'up the stairs'],
+  },
+  clips: {
+    'through the door': { seconds: 18 },
+    'the kitchen': { seconds: 18, skip: 15 },
+    'up the stairs': { seconds: 20, from: { ground: 1, killed: 0, shots: 0, dale: true, time: 60 } },
+  },
 
   build(g) {
     const from = (g.from ?? (g.args.scene === 'from' ? { ground: 1, killed: 0, shots: 2, dale: true, time: 60 } : null)) as { ground: number; killed: number; shots: number; dale: boolean; time: number } | null, start = from ? 'stairs' : g.args.scene ?? '';   // on from the stairs, after a loss
@@ -279,6 +289,8 @@ export default game({
       s.stage = 'leave'; g.ui.goal('House clear. Walk out the front.'); g.log('ALL DONE');
       g.run(function* () { yield 0.8; yield me.person!.say('House is clear. Coming out.'); yield g.sound.speak('Copy, fourteen. House clear.', { voice: 'woman_dispatcher', radio: true }); });
     }
+    // how he stands beside others in the same house: on the scale of what counts at the end
+    g.standing(Math.max(0, (s.taken + cast.filter((c) => c.p.cuffed && !c.out && c.p.alive).length) * 1000 + s.rooms.filter((r) => r.done).length * 50 - s.shots * 60), 'points');
     if (s.stage === 'leave' && me.position.z > 7.2) {
       const t = Math.round(s.before + g.time), alive = cast.filter((c) => c.active).length + s.before0 - s.killed;
       g.end({ won: true, title: s.killed ? 'HOUSE CLEAR' : 'EVERYBODY OUT ALIVE', lines: [`${alive} brought out alive, ${s.killed} dead`, `${s.shots} shots fired, ${Math.floor(t / 60)} min ${t % 60} s`, s.killed ? 'The review board will watch this tape.' : 'Nobody will ever ask to see this tape.'], score: Math.max(0, alive * 1000 - s.shots * 60 - Math.max(0, t - 180) * 3 + (me.health > 99 ? 500 : 0)) });
