@@ -26,8 +26,9 @@ import { romSVG } from './rom.ts';
 import { servicePages } from './service.ts';
 import { Still } from './still.ts';
 import { lookOf } from './style.ts';
+import { readIn } from './told.ts';
 import { planTouch, Thumbs, type TouchPlan } from './thumbs.ts';
-import { Turns } from './turns.ts';
+import { PAGE, Turns } from './turns.ts';
 
 /** One of the game's sets of controls, and the mode it counts in; null where it is the only one. */
 interface ControlSet { genre: Genre; mode: Mode | null }
@@ -86,8 +87,8 @@ export class GameScreens implements Screens {
   /** The scenes of the title, and which of them is on: since when on the run's clock, and who wants to know how it ends (`window.attract.play`). */
   readonly reel: Reel;
   private clip: { from: number; over: number; done: ((e: Ended) => void) | null } | null = null;
-  /** A scene stands behind the card and has not been shown yet; the next one is being built; the text of a page still rolls. */
-  private fresh = true; private building = false; private rolls = false;
+  /** A scene stands behind the card and has not been shown yet; the next one is being built; the text of a page still rolls; and for how long the page that is open may stand untouched. */
+  private fresh = true; private building = false; private rolls = false; private stands = PAGE;
   /** Nothing over the picture but what the camera itself writes, or not even that: ?noui and ?noui=all, for whoever films the game. */
   private readonly bare = /[?&]noui(?:=(\w*))?/.exec(location.search)?.slice(0, 2).map((x) => x ?? '')[1] ?? null;
   private asleep: (() => void) | null = null;
@@ -96,7 +97,7 @@ export class GameScreens implements Screens {
 
   constructor(s: Session, stage: HTMLElement, canvas: HTMLCanvasElement) {
     this.s = s; this.stage = stage; this.canvas = canvas; const all = setsOf(s.spec.controls); this.bystander = watched(s.spec.controls) && !Object.keys(s.spec.actions ?? {}).length; this.sets = all.map((genre) => ({ genre, mode: all.length > 1 ? MODE[genre] : null }));
-    this.hands = separateHands(s); this.input = this.hands.real; this.couch = new Couch(s, this.input, () => this.hands.demo);
+    this.hands = separateHands(s); this.hands.robot.knows(s.assets.source.made?.reads ?? []); this.input = this.hands.real; this.couch = new Couch(s, this.input, () => this.hands.demo);
     this.look = lookOf({ spec: s.spec }); this.reel = new Reel(takesOf(s.spec, s.assets.source.scenes));
     this.hud = Hud.of(canvas, this.input); if (this.bare !== null) { this.hud.bare = this.bare === 'all' ? 'all' : 'most'; const css = document.createElement('style'); css.textContent = '#stage,#stage *{cursor:none!important}#stage>:not(canvas,.veil){display:none!important}'; document.head.append(css); }
     this.still = new Still(s.engine);
@@ -221,7 +222,7 @@ export class GameScreens implements Screens {
       this.watchPads();
       if (this.woken) { this.woken = false; this.main?.model.focus('play'); }
       this.takeTurns(dt);
-      if (this.input.unsupportedPad !== this.odd) this.dressTitle();
+      this.reach(); if (this.input.unsupportedPad !== this.odd) this.dressTitle();
     }
     if (this.phase === 'pause') { this.still.frame(dt); this.couch.seek(this.layer); }
     if (this.phase === 'over' && !this.s.round && this.input.idleSeconds > 120) void this.go(true); // nobody is there any more: play the title again. A paused run waits as long as it takes, and in a round he waits for the others
@@ -232,7 +233,11 @@ export class GameScreens implements Screens {
   private title(): void {
     this.turns = new Turns(this.bare === null ? undefined : 0); this.sign('PLAY ▶'); const name = show('title', this.s.spec.title);
     this.screen = tongue.guide(div('screen title', `${art(this.look.style, this.card(name, show('subtitle', this.s.spec.subtitle ?? ''), []))}<div class="attract${plain(this.look.style, name)}" style="--s:${Math.max(0.66, Math.min(1, 21 / width(name))).toFixed(2)}"><b>${escape(name)}</b><span class="press"></span></div>`));
-    const foot = div('foot'); foot.dataset['noswipe'] = ''; this.screen.append(foot); this.layer.append(this.screen);
+    const foot = div('foot'); foot.dataset['noswipe'] = ''; this.screen.append(foot); this.layer.append(this.screen); this.rows(foot); this.finish(this.screen);
+  }
+  /** The rows at the foot of the title. They hang on what is in the hands: nobody shares a piece of glass. */
+  private rows(foot: HTMLElement): void {
+    this.onGlass = this.input.device === 'touch';
     // For several at this device, one line for each way. How to play with others elsewhere is not our business: the page around the game starts that.
     const ways = this.couch.ways, tells = !this.bystander || !!this.s.spec.help?.length, first = ways.length ? 'way0' : tells ? 'how' : 'settings';
     this.main = this.open({ className: 'title-menu', root: foot, onBack: () => false, items: [
@@ -247,7 +252,13 @@ export class GameScreens implements Screens {
     // From the wide first rows "down" means the next one, and then the first of the small ones, whatever lies nearest.
     const model = this.main.model, move = model.move.bind(model), next: Record<string, string> = this.s.lastPlace.now ? { play: 'on', on: first } : { play: first };
     model.move = (dir, boxes) => { const to = dir === 'down' ? next[model.current.id] : undefined; if (to) model.focus(to); else move(dir, boxes); };
-    this.dressTitle(); this.finish(this.screen);
+    this.dressTitle();
+  }
+  private onGlass = false;
+  /** Somebody has put a controller beside his tablet, or a finger on his laptop: other rows, and the one he was on has the focus again. */
+  private reach(): void {
+    if (!this.main || this.stack.length > 1 || this.onGlass === (this.input.device === 'touch')) return; const { id } = this.main.model.current, foot = this.screen!.querySelector<HTMLElement>('.foot')!; this.main.close(); this.rows(foot);
+    if (this.main.model.items.some((i) => i.id === id)) this.main.model.focus(id); this.finish(this.screen!);
   }
   /** More ways than the title has room for have a page of their own. */
   private which(ways: readonly Way[]): void { const m = this.open({ title: 'Several players', className: 'page', items: [...ways.map((w, i) => ({ id: `way${i}`, label: wayWords(w, ways), onSelect: () => this.join(w) })), { id: 'back', label: 'Back', onSelect: () => m.close() }] }); }
@@ -270,8 +281,8 @@ export class GameScreens implements Screens {
   /** The card, a scene, the card, the next scene. */
   private takeTurns(dt: number): void {
     const { run } = this.s, c = this.clip, t = run.time; if (c && run.over && c.over < 0) c.over = t;
-    const how = !c ? null : t - c.from >= this.reel.now.seconds ? 'ended' : c.over >= 0 && t - c.over >= 2 ? 'over' : null, cue = this.turns.step(dt, { page: this.stack.length > 1, reading: this.rolls, ready: this.fresh && !run.over, building: this.building || this.s.phase !== 'title', ended: !!how }); this.rolls = false;
-    if (cue === 'card') { this.cut(how ?? 'ended'); this.turn(false); } else if (cue === 'clip') this.shows(null); else if (cue === 'build') void this.build(); else if (cue === 'close') for (const m of this.stack.slice(1).reverse()) m.close();
+    const how = !c ? null : t - c.from >= this.reel.now.seconds ? 'ended' : c.over >= 0 && t - c.over >= 2 ? 'over' : null, cue = this.turns.step(dt, { page: this.stack.length > 1 ? this.stands : 0, reading: this.rolls, ready: this.fresh && !run.over, building: this.building || this.s.phase !== 'title', ended: !!how }); this.rolls = false; this.stands = PAGE;
+    if (cue === 'card') { this.cut(how ?? 'ended'); this.turn(false); } else if (cue === 'clip') this.shows(null); else if (cue === 'build') void this.build(); else if (cue === 'close') { if (this.input.rebinding) { this.input.cancelRebind(); this.turns.wake(); } else for (const m of this.stack.slice(1).reverse()) m.close(); } // first the question for a new button is taken back, or the next press would be its answer
   }
   /** The card goes, and what stands behind it is a scene from now on. */
   private shows(done: ((e: Ended) => void) | null): void { this.fresh = false; this.held?.(); this.clip = { from: this.s.run.time, over: -1, done }; this.turn(false); }
@@ -303,50 +314,50 @@ export class GameScreens implements Screens {
     if (!now && this.look.style !== 'film') (this.s.run as any).cam?.glitch?.(0.75, 0.5);
   }
 
-  private how(): void {
+  private how(): void { this.sheet(this.bystander ? 'About' : 'How to play', () => this.helps(), 'how'); }
+  /** The game's own words, and every button it has, for what is in the hands now. */
+  private helps(): string {
     this.christen(); const spec = this.s.spec, touch = this.input.device === 'touch', two = this.sets.length > 1;
-    const lines = (spec.help ?? []).map((l) => `<p>${spoken(this.input, show('help', l))}</p>`).join(''); if (this.bystander) { this.sheet('About', `<div class="words">${lines}</div>`, 'how'); return; }
+    const lines = (spec.help ?? []).map((l) => `<p>${spoken(this.input, show('help', l))}</p>`).join(''); if (this.bystander) return `<div class="words">${lines}</div>`;
     const row = (g: string, t: string): string => `<div class="key"><span class="g">${g}</span><span>${t}</span></div>`;
     const label = (id: string): string => { const a = this.input.need(id, null, 'how to play'); return a.def.label ?? a.name; }, button = (id: string): string => escape(show('action', label(id)));
     const keysOf = (s: ControlSet, i = this.input): string => this.used(s).map((id) => ({ g: actionGlyphs(i, id), id })).filter((x) => x.g).slice(0, two ? 8 : 10).map((x) => row(x.g, button(x.id))).join('');
-    if (this.couch.on) { // everybody finds his own keys
-      this.sheet('How to play', `<div class="words">${lines}</div><div class="keys two">${this.s.run.seats.map((p) => this.sets.map((s) => `<section><h3 style="color:${p.color}">${escape(show('who', p.name))}${two ? `, ${english() ? CALLED[s.mode!].toLowerCase() : own(CALLED[s.mode!])}` : ''}</h3>${keysOf(s, p.input)}</section>`).join('')).join('')}</div>`, 'how'); return;
-    }
+    if (this.couch.on) return `<div class="words">${lines}</div><div class="keys two">${this.s.run.seats.map((p) => this.sets.map((s) => `<section><h3 style="color:${p.color}">${escape(show('who', p.name))}${two ? `, ${english() ? CALLED[s.mode!].toLowerCase() : own(CALLED[s.mode!])}` : ''}</h3>${keysOf(s, p.input)}</section>`).join('')).join('')}</div>`; // everybody finds his own keys
     const thumbsOf = (s: ControlSet): string => {
       const p = two ? this.plan(s, this.known(s), { throttleByItself: this.input.settings.touchAutoThrottle }) : this.thumbs?.plan, at = (a: string): string => (s.mode && this.input.idsIn(s.mode).includes(`${a}@${s.mode}`) ? `${a}@${s.mode}` : a);
       return (p?.stick ? row(glyph('drag'), own(english() ? `Left thumb: ${label(at(p.stick)).toLowerCase()}` : tongue.line('Left thumb: {what}', { what: label(at(p.stick)) }))) : '') + (p?.look ? row(glyph('drag'), own('Right thumb: look around')) : '') + (p?.run ? row(glyph('swipeUp'), own('Push further: run')) : '')
         + (p?.buttons ?? []).filter((b) => icon(b.action)).slice(0, 2).map((b) => row(`<span class="touch-pic">${icon(b.action)}</span>`, button(at(b.action)))).join('');
     }, listOf = touch ? thumbsOf : keysOf, swipes = touch ? row(glyph('swipeRight'), own('Swipe messages away')) : '';
-    this.sheet('How to play', `<div class="words">${lines}</div>${two ? `<div class="keys two">${this.sets.map((s) => `<section><h3>${own(CALLED[s.mode!])}</h3>${listOf(s)}</section>`).join('')}</div>${swipes}` : `<div class="keys">${listOf(this.sets[0])}${swipes}</div>`}`, 'how');
+    return `<div class="words">${lines}</div>${two ? `<div class="keys two">${this.sets.map((s) => `<section><h3>${own(CALLED[s.mode!])}</h3>${listOf(s)}</section>`).join('')}</div>${swipes}` : `<div class="keys">${listOf(this.sets[0])}${swipes}</div>`}`;
   }
   /** Every button of a set, as lists show them: what one has to know first comes first, getting out last. */
   private idsOf(s: ControlSet): string[] { const order = Object.keys(presets[s.genre]()), at = (id: string): number => { const n = order.indexOf(id.split('@')[0]); return n < 0 ? 99 : n; }, all = this.input.idsIn(s.mode).sort((a, b) => at(a) - at(b)), out = all.filter((id) => id.startsWith('interact') && s.mode !== 'foot'); return [...all.filter((id) => !out.includes(id)), ...out]; }
-  /** The buttons that do something in this game, for the list: what the demo has read, or the main ones of a set it has not come to yet. */
+  /** The buttons that do something in this game, for the list: what it was packed with the knowledge of or has read by now, and the main ones of a set in which nobody has moved yet. */
   private used(s: ControlSet): string[] {
-    const player = (this.s.run as any)?.made?.get?.('player'), use = s.mode && s.mode !== 'foot' ? player?.boarding?.size : player?.usables?.length;
-    if (!s.mode) return this.input.actionNames().filter((n) => n !== 'pause' && (this.hands.robot.asked.has(n) || this.hands.robot.heard.has(n) || (n === 'interact' && use)));
-    const known = this.known(s, true), new_ = !known.has(MAIN[s.genre][0]), none = fittings(this.craft) as Record<string, string | null>;
-    return [...this.idsOf(s), ...this.input.idsIn(null)].filter((id) => { const n = id.split('@')[0]; return n !== 'pause' && (n === 'interact' ? known.has(n) || use : new_ ? MAIN[s.genre].includes(n) && (s.genre !== 'fly' || none[n] !== null) : known.has(n)); });
+    const player = (this.s.run as any)?.made?.get?.('player'), use = s.mode && s.mode !== 'foot' ? player?.boarding?.size : player?.usables?.length, known = this.known(s, true), still = !known.has(MAIN[s.genre][0]), none = fittings(this.craft) as Record<string, string | null>;
+    return (s.mode ? [...this.idsOf(s), ...this.input.idsIn(null)] : this.input.actionNames()).filter((id) => { const n = id.split('@')[0]; return n !== 'pause' && (known.has(n) || (n === 'interact' ? !!use : still && MAIN[s.genre].includes(n) && (s.genre !== 'fly' || none[n] !== null))); });
   }
   /** The game's own lines, and who has made what is in the library: names and licences, which stay in the words they were given in. */
   private credits(): void {
     const names = (this.s.spec.credits ?? []).map((l) => `<p>${escape(show('credits', l))}</p>`).join(''), library = this.s.assets.credits().map((l) => { const m = /^(.*): (.*?)( \([^()]*\))?$/.exec(l); return m ? `<p><small>${escape(m[1])}</small>${escape(m[2])}<nobr>${escape(m[3] ?? '')}</nobr></p>` : `<p>${escape(l)}</p>`; }).join('');
     const about = aboutOf(this.s.spec.about, this.s.assets.source.made).map((t) => `<h3>${escape(show('dev', t.title))}</h3>${t.lines.map((l) => `<p>${l.label ? `<small>${escape(show('dev', l.label))}</small>` : ''}${escape(show('dev', l.text))}</p>`).join('')}`).join('');
-    this.sheet('Credits', `<div class="roll">${names}<div lang="en" dir="ltr">${library}</div>${about}<p>${escape(show('dev', 'Made with gecam (Apache 2.0) and three.js (MIT)'))}</p></div>`, 'credits');
+    this.sheet('Credits', () => `<div class="roll">${names}<div lang="en" dir="ltr">${library}</div>${about}<p>${escape(show('dev', 'Made with gecam (Apache 2.0) and three.js (MIT)'))}</p></div>`, 'credits');
   }
   /** The languages this page has, each called what it is called in itself. */
   private languages(): void { const m = this.open({ title: 'Language', className: 'page languages', items: [...tongue.languages.map((l) => ({ id: `lang-${l}`, label: languageName(l), onSelect: () => (l === tongue.lang ? m.close() : tongue.choose(l)) }))] }); if (tongue.languages.includes(tongue.lang)) m.model.focus(`lang-${tongue.lang}`); }
-  /** A page to read, closed by any of the usual buttons. */
-  private sheet(name: string, html: string, cls: string): void {
-    const m = this.open({ title: name, className: `sheet ${cls}`, items: [{ id: 'back', label: 'Back', onSelect: () => m.close() }] }), body = div('body', html);
+  /** A page to read, closed by any of the usual buttons. `html` is asked again when he takes something else into his hands, or has changed its buttons or their pictures. */
+  private sheet(name: string, html: () => string, cls: string): void {
+    const m = this.open({ title: name, className: `sheet ${cls}`, items: [{ id: 'back', label: 'Back', onSelect: () => m.close() }] }), body = div('body', html());
+    const anew = (): void => { const { scrollTop } = body; body.innerHTML = html(); body.scrollTop = scrollTop; }, off = (['device', 'bindings', 'settings'] as const).map((e) => this.input.on(e, anew)); let rolled = false;
     body.dataset['noswipe'] = '';
     m.el.querySelector('.menu-list')!.before(body);
     // The stick, the arrows and the wheel turn the page; the menu itself has only one item.
     // Left alone, it rolls on by itself like the end of a film.
     let at = 0, rest = 0;
     const roll = this.input.addUi((dt) => {
-      if (!m.isOpen) { roll(); return; }
-      const y = this.input.vector('uiMove').y; this.rolls = body.scrollTop + body.clientHeight < body.scrollHeight - 2; // nobody is sent away before its last line
+      if (!m.isOpen) { roll(); for (const f of off) f(); return; }
+      const y = this.input.vector('uiMove').y; this.rolls = body.scrollTop + body.clientHeight < body.scrollHeight - 2; rolled ||= this.rolls; // nobody is sent away before its last line
+      if (!rolled) this.stands = Math.max(PAGE, 2 * readIn(body.textContent!)); // twice as long as it takes to read
       if (Math.abs(at - body.scrollTop) > 2 || y) rest = 0; else rest += dt;
       at = Math.max(0, Math.min(body.scrollHeight - body.clientHeight, body.scrollTop + (at - Math.trunc(at)) + (y ? -y * 1.6 : rest > 2.5 ? 0.07 : 0) * dt * body.clientHeight)); body.scrollTop = at;
     });
@@ -355,7 +366,7 @@ export class GameScreens implements Screens {
   private settings(at = ''): void { // by itself the first page there is
     this.book('Settings', at, (menu) => {
       const flying = this.sets.some((x) => x.genre === 'fly') && this.craft?.assist;
-      return pagesOf({ session: this.s, input: this.input, assists: this.assists(), holds: this.holds, ...(flying ? { flying: flying === 'gentle' } : {}), fullscreen: (on) => void this.fullscreen(on), repaint: (anew) => (anew ? menu.anew() : menu.paint()), changeButtons: () => { this.christen(); const m = controlsMenu(this.input, { title: 'Buttons', root: this.layer, className: 'page', onSound: (w) => this.sound(w), groups: this.sets.length > 1 ? [...this.sets.map((s) => ({ title: CALLED[s.mode!], ids: this.idsOf(s) })), { title: 'Always', ids: this.input.idsIn(null) }].filter((g) => g.ids.length) : undefined }); this.keep(m); m.open(); } });
+      return pagesOf({ session: this.s, input: this.input, assists: this.assists(), holds: this.holds, ...(flying ? { flying: flying === 'gentle' } : {}), fullscreen: (on) => void this.fullscreen(on), repaint: (anew) => (anew ? menu.anew() : menu.paint()), changeButtons: () => { this.christen(); const m = controlsMenu(this.input, { title: 'Buttons', root: this.layer, className: 'page', onSound: (w) => this.sound(w), groups: this.sets.length > 1 ? [...this.sets.map((s) => ({ title: CALLED[s.mode!], ids: this.idsOf(s) })), { title: 'Always', ids: this.input.idsIn(null) }].filter((g) => g.ids.length) : undefined }); this.keep(m); const shut = m.close; m.close = () => { this.input.cancelRebind(); shut(); }; m.open(); } });
     });
   }
   /** What one does for a while in this game, crouching, aiming or running, and may hold a button for or press it once. */
@@ -376,7 +387,7 @@ export class GameScreens implements Screens {
     this.book('SERVICE', at, (menu) => servicePages({
       session: s, input: this.input, repaint: (anew) => (anew ? menu.anew() : menu.paint()), go: (from, seed, past) => void this.go(false, from, seed, past), resume: () => s.pause(false), on: () => { s.one(); this.still.start(); },
       scenes: this.reel.names, scene: (name) => void this.play(name).catch(() => undefined), fly: () => { s.dev.byHand(); s.pause(false); this.flight = new FreeCamera(s, this.input, this.stage, () => { this.flight = null; s.pause(true); this.service('view'); }); },
-      get bare() { return hud.bare !== null; }, set bare(on) { hud.bare = on ? 'most' : null; }, show: (title, text) => this.sheet(title, `<div class="words dev" lang="en" dir="ltr">${text.split('\n').map((l) => `<p>${escape(l)}</p>`).join('')}</div>`, 'how'),
+      get bare() { return hud.bare !== null; }, set bare(on) { hud.bare = on ? 'most' : null; }, show: (title, text) => this.sheet(title, () => `<div class="words dev" lang="en" dir="ltr">${text.split('\n').map((l) => `<p>${escape(l)}</p>`).join('')}</div>`, 'how'),
     }));
   }
   private flight: FreeCamera | null = null;
@@ -387,8 +398,8 @@ export class GameScreens implements Screens {
     menu = this.open({ title: name, className: `page p-${page.id}${name === 'SERVICE' ? ' service' : ''}`, kind: name === 'SERVICE' ? 'dev' : page.kind ?? 'engine', items: page.items }); if (name === 'SERVICE') menu.el.querySelector('h2')!.innerHTML = romSVG(`${show('dev', 'SERVICE')} ❚`, { edge: '#000' });
     const to = page.items.findIndex((i) => i.id === row && !i.disabled && !i.locked); if (to >= 0) { menu.model.index = to; menu.paint(); }
     if (this.s.store.refused && name === 'Settings') menu.el.querySelector('.menu-help')!.before(div('refused', own('This browser keeps nothing: settings last until you close the page.')));
-    const turner = (by: number, action: string): string => (this.input.device === 'touch' ? '' : `<button data-turn="${by}" tabindex="-1">${actionGlyphs(this.input, action)}</button>`);
-    const tabs = div('tabs', `${turner(-1, 'uiPrev')}${pages.map((p) => `<button data-page="${p.id}" tabindex="-1" class="${p === page ? 'on' : ''}">${own(p.name)}</button>`).join('')}${turner(1, 'uiNext')}`);
+    const sign = (by: number): string => actionGlyphs(this.input, by < 0 ? 'uiPrev' : 'uiNext'), turner = (by: number): string => (this.input.device === 'touch' ? '' : `<button data-turn="${by}" tabindex="-1">${sign(by)}</button>`);
+    const tabs = div('tabs', `${turner(-1)}${pages.map((p) => `<button data-page="${p.id}" tabindex="-1" class="${p === page ? 'on' : ''}">${own(p.name)}</button>`).join('')}${turner(1)}`);
     tabs.dataset['noswipe'] = '';
     menu.el.querySelector('h2')!.after(tabs);
     tabs.addEventListener('click', (e) => { const b = (e.target as Element).closest<HTMLElement>('button'); if (!b) return; if (b.dataset['page'] && b.dataset['page'] !== page.id) { this.sound('move'); open(b.dataset['page']); } else if (b.dataset['turn']) turn(+b.dataset['turn']); });
@@ -398,6 +409,7 @@ export class GameScreens implements Screens {
       if (this.input.pressed('uiNext')) turn(1); else if (this.input.pressed('uiPrev')) turn(-1);
     });
     const dress = this.input.on('device', () => { if (!menu.isOpen) { dress(); return; } if (this.stack.at(-1) === menu) open(page.id, menu.model.current.id); }); // another device has other settings
+    const repaint = (['settings', 'bindings'] as const).map((e) => this.input.on(e, () => { if (menu.isOpen) for (const b of tabs.querySelectorAll<HTMLElement>('[data-turn]')) b.innerHTML = sign(+b.dataset['turn']!); else for (const f of repaint) f(); })); // the pictures of the buttons can be chosen on one of these pages
   }
 
   private pause(): void {

@@ -18,14 +18,14 @@ async function make(c) {
  */
 async function survey(s, seconds) {
   await s.call('begin', true); let run, was, looks = 0, filmed = 0, rides = false, goes = false, films = false; do { was = run?.time ?? -1; run = await s.call('advance', 15, run ? 0 : 0.1); looks++; filmed += run.filmed; rides ||= run.rides; goes ||= run.goes; films ||= run.films; } while (!run.over && run.time < seconds && run.time > was);
-  const parts = new Set(run.parts), asked = new Set(run.asked), extras = new Set(run.extras), spec = await s.call('spec'); let last = run, ground = run.ground && new Set(run.ground), driven = run.driven; const visit = async (t) => { last = await s.call('advance', t, 0.1); driven ||= last.driven; films ||= last.films; ground = ground && last.ground && new Set([...ground, ...last.ground]); last.parts.forEach((p) => parts.add(p)); last.asked.forEach((a) => asked.add(a)); last.extras.forEach((e) => extras.add(e)); goes ||= last.goes; };
+  const parts = new Set(run.parts), asked = new Set(run.asked), reads = new Set(run.reads), extras = new Set(run.extras), spec = await s.call('spec'); let last = run, ground = run.ground && new Set(run.ground), driven = run.driven; const visit = async (t) => { last = await s.call('advance', t, 0.1); driven ||= last.driven; films ||= last.films; ground = ground && last.ground && new Set([...ground, ...last.ground]); last.parts.forEach((p) => parts.add(p)); last.asked.forEach((a) => asked.add(a)); last.reads.forEach((a) => reads.add(a)); last.extras.forEach((e) => extras.add(e)); goes ||= last.goes; };
   for (const { data } of new Map(run.points.map((p) => [p.name + JSON.stringify(p.data), p])).values()) { await s.call('resume', data, run.seed); await visit(2); }
   // With several there are more people and other prompts in the world: the first two minutes of each way to play together.
   for (const way of await s.call('ways')) { await s.call('sit', way); await s.call('begin', true); for (let t = -1; ; t = last.time) { await visit(15); if (last.over || last.time >= 120 || last.time <= t) break; } }
   await s.call('sit', null);
   for (const challenge of Object.keys(spec.challenges ?? {})) { await s.call('begin', true, null, false, { challenge }); await visit(5); }
   const { scenes, notes } = await tryScenes(s, spec, run.points); await visit(0.1);
-  return { run, parts, ground, driven, films, used: last.used, open: last.open, spec, scenes, notes, facts: { parts: [...parts], asked: [...asked], extras: [...extras], seconds: run.over ? run.time : null, outside: filmed / looks, rides, goes } };
+  return { run, parts, ground, driven, films, used: last.used, open: last.open, spec, scenes, notes, facts: { parts: [...parts], asked: [...asked], reads: [...reads], extras: [...extras], seconds: run.over ? run.time : null, outside: filmed / looks, rides, goes } };
 }
 /**
  * What a finished page begins with, the first scene of its title, in a browser of its own: what the page has to know before anything of the game runs, { title, took, style }, `first` what of each
@@ -56,7 +56,7 @@ async function buildGame(dir, { stage, seconds = 900, say = () => {}, who = {}, 
   for (const id of ids) { const it = items[id], needed = it.kind === 'person' && it.files.blobs ? { blobs: it.files.blobs } : it.files; index[id] = { ...it, files: needed, tags: undefined, about: undefined, ...(it.needs?.some((n) => idle.has(n)) ? { needs: it.needs.filter((n) => !idle.has(n)) } : {}), ...opened.first[id] }; for (const p of Object.values(needed)) if (!files['lib/' + p]) { const raw = fs.readFileSync(fileOf(p, dir)), b = /\.blobs$/.test(p) && spec.peopleDetail < 1 ? await thinned(raw, id, spec.peopleDetail) : raw; files['lib/' + p] = b; by[it.kind] = (by[it.kind] ?? 0) + b.length; } }
   files['library.json'] = JSON.stringify(index); files['left.json'] = JSON.stringify([...withNeeds(named, items)].filter((id) => !index[id])); // generators choose as they did here, though it is not in the file
   if (Object.keys(opened.known).length) files['known.json'] = JSON.stringify(opened.known);
-  files['licences.txt'] = licences(); files['scenes.json'] = JSON.stringify(scenes); files['made.json'] = JSON.stringify(own);
+  files['licences.txt'] = licences(); files['scenes.json'] = JSON.stringify(scenes); files['made.json'] = JSON.stringify({ ...own, reads: seen.facts.reads, extras: offer.extras });
   const { carried, hintOf, tagOf, wordsOf } = await import('./lines.mjs'), words = await wordsOf(dir), theirs = carried(old, words.block); if (theirs) say(`(${theirs.note})`); if (hintOf(words)) say(`(${hintOf(words)})`);
   const html = packHtml({ ...headOf(offer, who), name: opened.title, style: opened.style, took: opened.took, made: own, main: code, files, lines: tagOf(words.block) + (theirs?.tag ?? '') }); say(`${ids.length} library things: ${Object.entries(by).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${kb(v)}`).join(', ') || 'none'}; code ${kb(code.length)}`);
   const big = [...new Set(whole.filter((id) => new Set(kit(id)).size > 100).map((id) => `g.place.${of(id).slice(6)}`))];

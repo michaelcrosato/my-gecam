@@ -35,8 +35,11 @@ export interface AssetSource {
   /** The scenes of its title, as the packer has tried them. */
   readonly scenes?: readonly import('../hub/attract.ts').Take[];
 }
-/** What the packer writes into every file it makes (tools/lib/identity.mjs). `id` is the game's own name for as long as it lives, whatever its title says; `build` is a date, and the engine's commit. */
-export interface Made { readonly id: string; readonly build: string; readonly tool: string }
+/**
+ * What the packer writes into every file it makes (tools/lib/identity.mjs). `id` is the game's own name for as long as it lives, whatever its title says; `build` is a date, and the engine's
+ * commit; `reads` are the actions the game listens to and `extras` what it does with a DualSense, both as the test run found them.
+ */
+export interface Made { readonly id: string; readonly build: string; readonly tool: string; readonly reads?: readonly string[]; readonly extras?: readonly string[] }
 /** Turns an item's files into something ready to use. Registered by the part that owns the kind. */
 export type Loader = (item: LibraryItem, get: (file: string) => Promise<Uint8Array<ArrayBuffer>>) => Promise<unknown>;
 

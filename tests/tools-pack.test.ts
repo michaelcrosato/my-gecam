@@ -17,7 +17,7 @@ const ROOT = path.join(import.meta.dirname, '..'), game = (n: string) => path.re
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** Packs a game as `./gecam build` does, opens the file and plays these runs in it: [seed, where it goes on]. Says how each ended, which of the things are not inside, which kits are, and what its head has for translators. */
-async function packed(name: string, runs: [number, unknown][], things: string[] = []): Promise<{ runs: [number, string][]; missing: string[]; places: string[]; words: { lines: unknown[]; translated: boolean }; error?: string }> {
+async function packed(name: string, runs: [number, unknown][], things: string[] = []): Promise<{ runs: [number, string][]; missing: string[]; places: string[]; words: { lines: unknown[]; translated: boolean }; made: { reads: string[]; extras: string[] }; error?: string }> {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gecam-pack-')), file = path.join(dir, 'game.html');
   try {
     await promisify(execFile)('./gecam', ['build', game(name), '--out', file, ...(soft ? ['--soft'] : [])], { cwd: ROOT, maxBuffer: 1e7 });
@@ -28,7 +28,7 @@ async function packed(name: string, runs: [number, unknown][], things: string[] 
       const seen: any = await p.evalWith({ timeout: 600000 }, async (runs: [number, unknown][], things: string[]) => {
         const s = (globalThis as any).__gecamSession, out: any = { runs: [] }; s.stop(); s.replays = false; await new Promise((r) => setTimeout(r, 200));
         for (const [seed, from] of runs) { await s.begin(false, seed, from); for (let n = 1; !s.run.over && s.run.time < 9; n++) { s.step(); if (s.engine.due) s.engine.pictureDebt -= 1; if (n % 60 === 0) await new Promise((r) => setTimeout(r)); } out.runs.push([seed, s.run.over?.title ?? 'open']); }
-        out.missing = things.filter((id) => !s.assets.has(id)); out.places = Object.keys(s.assets.source.items).filter((id) => id.startsWith('place:')); return out;
+        out.missing = things.filter((id) => !s.assets.has(id)); out.places = Object.keys(s.assets.source.items).filter((id) => id.startsWith('place:')); out.made = s.assets.source.made; return out;
       }, runs, things);
       return { ...seen, words, error: p.errors[0]?.text };
     } finally { await b.close(); free(); }
@@ -39,6 +39,7 @@ describe('packed games', { timeout: 2400000 }, () => {
   test('hold what a player may meet though the autopilot did not: another house, a second part, rain, weapons', async () => {
     const seen = await packed('unseen', [...[1, 2, 3, 4, 5, 6].map((n): [number, null] => [n, null]), [1, { part: 2 }], [1, { part: 3 }]], ['explosion_close', 'rain_heavy', 'shot_pistol_light', 'step_tile', 'step_water', 'door_open_wood']); // the last two are "From The diner" and "From The cellar"
     assert.deepEqual(seen.runs, [...[1, 2, 3, 4, 5, 6].map((n) => [n, 'ALL SEEN']), [1, 'ALL SEEN'], [1, 'ALL SEEN']]); assert.deepEqual(seen.missing, []); assert.equal(seen.error, undefined);
+    for (const n of ['move', 'look']) assert.ok(seen.made.reads.includes(n), `the page does not know that the game reads ${n}: ${seen.made.reads}`); assert.ok(!seen.made.reads.some((n) => /^ui|^pause$/.test(n))); assert.ok(seen.made.extras.includes('light bar'));
     for (const line of ['ALL SEEN', 'The cellar', 'Resume']) assert.ok(seen.words.lines.includes(line), `"${line}" is not in the list for translators`); assert.equal(seen.words.translated, false, 'English is the only language until the owner says otherwise');
   });
   test('hold every kind of street the source names, with the code for its trees, though the autopilot came to one without', async () => {
