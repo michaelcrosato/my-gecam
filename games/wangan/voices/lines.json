@@ -1,6 +1,12 @@
 {
- "source": "971c867d7a84",
+ "source": "8d9ac47cae5c",
  "lines": [
+  {
+   "voice": "man_japanese",
+   "how": "loud",
+   "text": "Two lorries, side by side! Keep right!",
+   "radio": "police"
+  },
   {
    "voice": "man_japanese",
    "how": "calm",
@@ -16,7 +22,25 @@
   {
    "voice": "man_japanese",
    "how": "calm",
-   "text": "Good! You are in front. Now make it a big gap.",
+   "text": "Stay behind her for a moment. There is no wind there.",
+   "radio": "police"
+  },
+  {
+   "voice": "man_japanese",
+   "how": "loud",
+   "text": "Two hundred and seventy! I have it on tape!",
+   "radio": "police"
+  },
+  {
+   "voice": "woman_japanese",
+   "how": "calm",
+   "text": "I can still see your lights, you know.",
+   "radio": "police"
+  },
+  {
+   "voice": "man_japanese",
+   "how": "loud",
+   "text": "Two lorries, side by side! Keep left!",
    "radio": "police"
   },
   {
@@ -39,14 +63,20 @@
   },
   {
    "voice": "man_japanese",
-   "how": "loud",
-   "text": "Two lorries, side by side! Keep right!",
+   "how": "calm",
+   "text": "Look at that. He signals!",
    "radio": "police"
   },
   {
    "voice": "man_british",
    "how": "calm",
    "text": "My insurance does not cover this, you know.",
+   "radio": "police"
+  },
+  {
+   "voice": "man_japanese",
+   "how": "loud",
+   "text": "A little more! A little more!",
    "radio": "police"
   },
   {
@@ -70,13 +100,31 @@
   {
    "voice": "man_japanese",
    "how": "loud",
-   "text": "Patrol car ahead! Do not slow down now!",
+   "text": "He has switched his lights off!",
    "radio": "police"
   },
   {
    "voice": "man_deep",
    "how": "calm",
    "text": "Keep the tape.",
+   "radio": "police"
+  },
+  {
+   "voice": "woman_japanese",
+   "how": "calm",
+   "text": "Same time next week?",
+   "radio": "police"
+  },
+  {
+   "voice": "man_british",
+   "how": "calm",
+   "text": "I have a patient at nine.",
+   "radio": "police"
+  },
+  {
+   "voice": "man_japanese",
+   "how": "calm",
+   "text": "All three, on one tape. Go home, all of you.",
    "radio": "police"
   }
  ],
