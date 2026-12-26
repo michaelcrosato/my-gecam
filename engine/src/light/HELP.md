@@ -15,7 +15,7 @@ clean and at the right strength, for any hour and weather; sunbeams come through
 Library lamps (`./gecam find lamp`) bring their light with them and shine after dark: `g.props.add('floor_lamp_brass', { at, lit: true })`,
 then `lamp.userData.lamps[0].on = false`.
 
-`lamp.on`, `lamp.level` (0..1), `lamp.flicker` (0 steady .. 1 dying) can change every step. A lamp is a three.js object: parent it, move it.
+`lamp.on`, `lamp.level` (0..1), `lamp.flicker` (0 steady .. 1 dying) can change every step. Players who cannot bear flashes set them to soft: then every lamp takes half a second to follow, so tell nothing by blinking alone. A lamp is a three.js object: parent it, move it.
 `color: '#ff2010'` instead of kelvin for neon and signals. `bare: true` leaves out the visible bulb.
 
 | lumens | | kelvin | |

@@ -44,11 +44,12 @@ class Lines implements Words {
   private kept = new Map<string, Plain | null>();
   /** Sentences that are in no list, and so had to travel as they are. */
   readonly unlisted = new Set<string>();
-  of(text: string): Plain | null { let l = this.kept.get(text); if (l === undefined) { if (this.kept.size > 2000) this.kept.clear(); this.kept.set(text, (l = this.find(text))); } return l; }
+  /** `shown`: somebody reads it as it is, or hears it. In a state "trash can" may be the game's own name for something. */
+  of(text: string, shown = true): Plain | null { let l = this.kept.get(text); if (l === undefined) { if (this.kept.size > 2000) this.kept.clear(); this.kept.set(text, (l = this.find(text))); } if (!l && shown && this.unlisted.size < 30 && /\p{L}{2} +\p{L}{2}/u.test(text)) this.unlisted.add(text); return l; }
   get(l: unknown): string { const [mood, line] = Array.isArray(l) ? l : []; return line && typeof line === 'object' ? `${mood || ''}${tongue.original(line as Found)}` : ''; }
   private find(text: string): Plain | null {
     const mood = MOOD.exec(text)?.[0] ?? '', t = text.slice(mood.length); if (!wordy(t)) return null; const line = tongue.find('word', t);
-    if (line && tongue.original(line) === t) return [mood, line as unknown as Plain]; if (/\p{L}{2} +\p{L}{2}/u.test(t) && this.unlisted.size < 30) this.unlisted.add(t); return null;
+    return line && tongue.original(line) === t ? [mood, line as unknown as Plain] : null;
   }
 }
 
@@ -101,7 +102,7 @@ export abstract class World implements Link {
   private readonly paths = new WeakMap<object, string>(); private readonly back = new Map<string, object>();
 
   constructor(round: Round) {
-    const names: Names = { of: (o) => this.names.of(o) ?? this.partOf(o), get: this.names.get }, { lines } = this; this.round = round; this.look = new Look(names, undefined, (t) => (t.includes(' ') ? lines.of(t) : null)); this.speech = new Look(names, undefined, (t) => lines.of(t));
+    const names: Names = { of: (o) => this.names.of(o) ?? this.partOf(o), get: this.names.get }, { lines } = this; this.round = round; this.look = new Look(names, undefined, (t) => (t.includes(' ') ? lines.of(t, false) : null)); this.speech = new Look(names, undefined, (t) => lines.of(t));
     this.learn = new Learn(this.names, (l) => lines.get(l));
   }
   /** A lens, a door or the body of something that has a number: 'v3.driver', 'v3.' for the whole of it. */

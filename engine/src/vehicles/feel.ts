@@ -94,7 +94,7 @@ export class Feel {
     if (me.jolt > 0) { i.rumble({ strong: clamp(me.jolt * 0.8, 0, 1), weak: clamp(me.jolt * 0.5, 0, 1), seconds: 0.06 }); if (me.jolt > 0.25) cam.shake(me.jolt * 0.6); g.sound.contact?.('hit', b.wheels[0].surface, c.position, me.jolt * 0.5); me.jolt = 0; }
     const e = this.ears.get(c); if (e && e.shifts !== c.shifts) { e.shifts = c.shifts; if (!c.spec.auto) i.rumble({ strong: 0.18, weak: 0.3, seconds: 0.05 }); }
     if (c.knock.speed > 1) this.bump(c, c.knock.speed); if (c.knock.scrape > 2) i.rumble({ strong: 0.25, weak: 0.5, seconds: 0.05 });
-    const ds = i.dualsense; if (ds?.on) { // the brake pedal gets heavier and shudders when a wheel locks; the throttle goes light when they spin
+    const ds = i.dualsense; i.extras?.add('adaptive triggers'); if (ds?.on) { // the brake pedal gets heavier and shudders when a wheel locks; the throttle goes light when they spin
       const lock = b.brake > 0.3 && b.wheels.some((w) => w.load > 0 && w.sx < -0.2), spin = b.pull > 0.4 && b.wheels.some((w) => w.share > 0 && w.sx > 0.22), key = `${lock}|${spin}|${v > 3}`;
       if (key !== me.triggers) { me.triggers = key; ds.trigger('L2', lock ? TriggerEffect.vibration({ from: 2, strength: 5, hertz: 22 }) : TriggerEffect.feedback({ from: 2, strength: v > 3 ? 4 : 2 })); ds.trigger('R2', spin ? TriggerEffect.vibration({ from: 3, strength: 3, hertz: 30 }) : TriggerEffect.feedback({ from: 5, strength: 1 })); }
     }

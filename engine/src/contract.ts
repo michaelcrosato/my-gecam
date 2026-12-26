@@ -6,6 +6,8 @@ import type { MeshStandardMaterial, Object3D, Quaternion, Vector3 } from 'three/
 import type { CameraId, CameraModel } from './camera/models.ts';
 import type { HoldId } from './camera/motion.ts';
 import type { Shot } from './camera/shot.ts';
+import type { About } from './core/about.ts';
+import type { Tuned } from './core/dev.ts';
 import type { Random } from './core/random.ts';
 import type { Running, Sequence } from './core/script.ts';
 import type { Engine, System } from './engine.ts';
@@ -483,7 +485,7 @@ export interface UiPart extends System {
   targets(fn: (() => readonly Person[]) | null): void;
   /** Picks an option of the open question, as a player would. For autopilots. */
   answer(id: string): boolean;
-  /** Loudness of the player's voice, 0 to 1. Stays 0 unless the player turned the microphone on in the settings. */
+  /** Loudness of the player's voice, 0 to 1. Stays 0 unless he has allowed games the microphone in his 52in1 settings. */
   readonly voice: number;
 }
 
@@ -527,13 +529,18 @@ export interface Game {
   readonly rng: Random;
   /** True while the autopilot plays on the title screen (not in `play` and `shot`; `shot --title` shows that run). For a shorter way to something worth seeing. */
   readonly demo: boolean;
-  /** Nothing the engine decides hurts the player, and ammunition, battery and breath never run out: in the scenes of the title. What your game itself decides may ask for it: `if (caught && !g.cheat) g.end(...)`. */
-  readonly cheat: boolean;
+  /**
+   * `safe`: nothing the engine decides hurts the player. `endless`: ammunition, battery and breath never run out. Both in the scenes of the title, and either where whoever tries the game out has asked for it in
+   * the dev mode. What your game itself decides may ask: `if (caught && !g.cheat.safe) g.end(...)`.
+   */
+  readonly cheat: { readonly safe: boolean; readonly endless: boolean };
   /** True whenever the autopilot plays: title screen, `play`, tests. */
   readonly auto: boolean;
   /** Number of this run's chance, and how many runs this player has played before it since the game was opened (0 in the first). */
   readonly seed: number;
   readonly tries: number;
+  /** The numbers of `tune` in game({...}) as they are now, a tester may be moving them: read them where they are needed, do not copy them. */
+  readonly tune: Readonly<Record<string, number>>;
   /** Kept between visits: `g.saved.set('tapes', 3)`, `g.saved.get('tapes', 0)`. Plain values. Nothing is kept while the title screen plays; in the tools every run starts empty. The best `score` keeps itself. */
   readonly saved: { get<T>(name: string, otherwise: T): T; set(name: string, value: unknown): void; clear(): void };
   /** What the command line set: `./gecam shot games/x --at 3 --set scene=house` gives `g.args.scene === 'house'`. For starting in the middle while you build; empty in the finished game. */
@@ -764,6 +771,18 @@ export interface GameSpec<S> {
   credits?: string[];
   /** For whoever translates the game one day: what the texts alone do not say. The texts themselves are found by the tools. */
   words?: Words;
+  /**
+   * The four to eight numbers that decide how the game feels, for whoever tries it out: sliders in the dev mode of the pause menu, `--tune patience=0.4` on the command line. Read them as
+   * `g.tune.patience` where they are needed: value, least, most, what it is called (26 letters), and the step if it is not to be the usual one.
+   */
+  tune?: Readonly<Record<string, Tuned>>;
+  /**
+   * How it was made, for the credits: what it is based on, how it looks and sounds, who built it, and what he says about the engine and his task. What is left out is "unknown" there; day and
+   * technique the tool knows by itself, and time and cost are written in by whoever publishes it.
+   */
+  about?: About;
+  /** Only for a page of your own, never for 52in1: the page opens a DualSense itself, over WebHID, when the player switches its extras on and the browser asks him. */
+  ownPad?: boolean;
   /**
    * How else it is played than alone, in the words of 52in1: where, how, how many. 'shared-world co-op 1-2, split-screen co-op 2, same-screen versus 2-4'. The title offers what goes on one
    * device, 52in1 what goes online; racing each other online (`parallel`, `ghost`) comes by itself.

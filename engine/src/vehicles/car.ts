@@ -420,7 +420,7 @@ export class Car implements Vehicle {
   crash(speed: number, x: number, y: number, z: number, nx: number, ny: number, nz: number): void {
     if (speed < 1.2 || this.given) return;
     const b = this.body, inv = invert.compose(this.object.position, this.object.quaternion, one).invert(), p = at.set(x, y, z).applyMatrix4(inv), n = dir.set(nx, ny, nz).applyQuaternion(turn.copy(this.object.quaternion).invert());
-    const hurt = ((Math.max(0, speed - 2.2) / 19) ** 1.7) * (this.spec.mass > 3000 ? 0.4 : 1) * (this.player && this.g.cheat ? 0 : this.fragile); if (hurt > 0.002) { const dent: Dent = { x: p.x, y: p.y, z: p.z, nx: n.x, ny: n.y, nz: n.z, speed }; this.fresh.push(dent); this.dents.push(dent); this.blows.add(dent); if (this.dents.length > 24) this.dents.shift(); }
+    const hurt = ((Math.max(0, speed - 2.2) / 19) ** 1.7) * (this.spec.mass > 3000 ? 0.4 : 1) * (this.player && this.g.cheat.safe ? 0 : this.fragile); if (hurt > 0.002) { const dent: Dent = { x: p.x, y: p.y, z: p.z, nx: n.x, ny: n.y, nz: n.z, speed }; this.fresh.push(dent); this.dents.push(dent); this.blows.add(dent); if (this.dents.length > 24) this.dents.shift(); }
     this.damage = Math.min(1, this.damage + hurt);
     if (speed > 4.5) for (const k in this.data.points) if (/^(head|tail|brake|ind_|reverse|beacon)/.test(k)) { const q = this.data.points[k]; if (Math.hypot(q[0] - p.x, (q[1] - p.y) * 0.6, q[2] - p.z) < 0.35 + speed * 0.022) this.broken.add(k); }
     if (speed > 7) this.glass = Math.min(1, this.glass + (speed - 5) * 0.035);

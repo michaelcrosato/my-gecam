@@ -26,9 +26,9 @@ export interface Plan {
 }
 export interface Shared { copies: Copy[]; record: any; fails: string[]; issues: string[]; warnings: string[]; errors: string[]; checks: { name: string; pass: boolean; detail: string }[]; pictures: any[]; rates: number[]; weights: number[] }
 
-/** One round from hello to the end, as harness.html plays it. */
+/** One round from hello to the end, as harness.html plays it. It goes the same way every time; GC_SEED=1, 2, 3 ... in front of the command gives every round another network, to find what holds only by luck. */
 export async function share(o: Plan): Promise<Shared> {
-  const { n, hz = 60, seed = 7, play = 8 } = o, C = makeClock(), undo = useClock(C), rnd = rngOf(seed * 7919 + n * 31 + hz), smooth = createSmooth(), fails: string[] = [];
+  const { n, hz = 60, play = 8 } = o, seed = (o.seed ?? 7) + Number(process.env['GC_SEED'] ?? 0), C = makeClock(), undo = useClock(C), rnd = rngOf(seed * 7919 + n * 31 + hz), smooth = createSmooth(), fails: string[] = [];
   const net = createLocalNetwork({ latency: o.net?.latency ?? 150, jitter: o.net?.jitter ?? 50, loss: o.net?.loss ?? 0.05, upload: 375000, random: rngOf(seed + hz * 13 + n), clock: C, onDeliver: (from: string, to: string, ms: number) => smooth.delivered(from, to, ms) });
   const hub = net.endpoint('hub'), players = Array.from({ length: n }, (_, slot) => ({ key: `p${slot}`, slot, name: ['Red Fox', 'Blue Otter', 'Green Heron', 'Gold Lynx'][slot]! })); let status: any = null, record: any = null;
   const coord = createRound({ round: 1, players, hostKey: `p${o.host ?? 0}`, serverKey: o.server ? 'server' : null, seed, gate: true, clock: C, mode: 'shared-world', play: o.how ?? 'co-op', limitMs: 600000, deliver: (key: string, m: any) => hub.send(key, { k: 'h', r: 1, m }), onStatus: (s: any) => { status = s; }, onEnd: (r: any) => { record = r; } }); hub.onMessage((from: string, env: any) => { if (env.k === 'c' && env.r === 1) coord.receive(from, env.m); });
@@ -41,7 +41,7 @@ export async function share(o: Plan): Promise<Shared> {
     page.window = page; vm.createContext(page); CLIENT.runInContext(page); const client = (c.client = page.AIHub) as HubClient & { connect(o: object): Promise<RoundInfo | null>; drawnTo?(f: (id: unknown, x: number, y: number, z: number) => void): void }; client.drawnTo?.((who, x, y, z) => smooth.drawn(key, who, x, y, z));
     void client.connect({ mode: ['shared-world'], seats: [1, 4] }).then(async (info) => {
       if (!info) { fails.push(`${key}: no welcome`); return; } session.screens = { show() {}, frame() {}, loading() {}, sign() {}, done: () => { c.ends = 'done'; }, broken: (e: unknown) => { c.errors.push(String((e as Error)?.stack ?? e)); } } as any; (session as any).failed = (e: unknown) => { c.errors.push(String((e as Error)?.stack ?? e)); };
-      try { Paper.all = []; await playRound(session, client, info, () => undefined); c.papers = Paper.all; c.run = session.run; if (o.cost) { const step = session.step.bind(session); session.step = () => { C.freeze(o.cost!); step(); }; } c.world = session.round!.world as Copy['world']; } catch (e) { c.errors.push(String((e as Error).stack ?? e)); }
+      C.busy++; try { Paper.all = []; await playRound(session, client, info, () => undefined); c.papers = Paper.all; c.run = session.run; if (o.cost) { const step = session.step.bind(session); session.step = () => { C.freeze(o.cost!); step(); }; } c.world = session.round!.world as Copy['world']; } catch (e) { c.errors.push(String((e as Error).stack ?? e)); } finally { C.busy--; }
     });
   }
   let stalled = false; const at = (): number => copies.find((c) => c.alive && c.session.round?.on)?.session.round!.round.now ?? -1;

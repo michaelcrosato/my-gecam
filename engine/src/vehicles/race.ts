@@ -139,7 +139,8 @@ export class Race implements Done {
   facts(): unknown { const r = (x: number | null): number | null => (x === null ? null : Math.round(x * 1000) / 1000); return { state: this.state, flag: this.flag, starts: r(this.starts), first: r(this.first), cars: this.list.map((s) => [(this.v.g as any).things.of(s.car), s.lap, r(s.lapAt), r(s.finished), r(s.best), r(s.last), s.out, s.stops, s.pit]).sort((a, b) => (a[0] as number) - (b[0] as number)) }; }
   learn(f: any): void {
     if (f.state !== 'grid' && this.state === 'grid') this.off(); this.state = f.state; if (f.flag !== this.flag) this.lamp(f.flag === 'red' || f.flag === 'yellow' ? f.flag : 'green'); this.flag = f.flag; this.first = f.first; this.starts = f.starts;
-    for (const [n, lap, lapAt, finished, best, last, out, stops, pit] of f.cars) { const s = this.list.find((x) => (this.v.g as any).things.of(x.car) === n); if (!s) continue; if (lap !== s.lap || out !== s.out || finished !== s.finished) s.distance = Math.max(s.distance, this.laps ? lap * this.line.length : finished !== null ? this.length : 0); Object.assign(s, { lap, lapAt, finished, best, last, out, stops, pit }); }
+    for (const [n, lap, lapAt, finished, best, last, out, stops, pit] of f.cars) { const s = this.list.find((x) => (this.v.g as any).things.of(x.car) === n); if (!s) continue; if (finished !== null) s.distance = this.laps ? lap * this.line.length : this.length; else if (lap !== s.lap) s.distance = Math.max(s.distance, lap * this.line.length); Object.assign(s, { lap, lapAt, finished, best, last, out, stops, pit }); }
+    if (this.state !== 'grid') this.places();
   }
   /** The rules of it run elsewhere: here everybody is held until the lights go out, at the same moment as there, and places and gaps are reckoned from where the cars are seen. */
   told(): void {
