@@ -260,7 +260,7 @@ def discs(x, n, size, color, W, part, rough, alpha=0.95):
 def mouth(s, p, a, inside, flesh=460, teeth=80):
     """What one sees when it opens: a dark hole behind the lips and two pale rows in it. No photo looked in there, so the bending may have left it crooked: it is the
     mouth of the library's head as it was made, carried along with the lips."""
-    from blobs import MOUTH, ROUGH, SPEAKING, moved, scatter
+    from blobs import MOUTH, ROUGH, SKIN, SPEAKING, moved, scatter
     if inside.sum() < 20:
         return []
     J, I, X, third = s.body.J, s.place[s.I], s.first, np.full((1, 3), 1 / 3)
@@ -316,14 +316,16 @@ def mouth(s, p, a, inside, flesh=460, teeth=80):
     d, _ = cKDTree(s.X[(a.name == 'head') & (a.exposed > 0.1)]).query(x)
     W = on_surface(s, a, f, w)[0]
     size, ok = np.minimum(size, 0.6 * d), (d > 0.0025) & (x[:, 2] < skin(x) - 0.002) & behind(x, W)  # nothing may stick out through the skin
-    out = [discs(x[ok], n[ok], size[ok], color[ok], W[ok], MOUTH, ROUGH[MOUTH])]
+    # MOUTH shows only while the mouth is open. What lies deeper is always there: seen from half aside there is a slit between shut lips now and then, and it must not show the wall behind.
+    kind = np.where(skin(x) - x[:, 2] > 0.008, SKIN, MOUTH)
+    out = [discs(x[ok], n[ok], size[ok], color[ok], W[ok], kind[ok], ROUGH[MOUTH])]
     # and darkness behind it all, or one looks through at the back of the head from inside
     bone = np.eye(len(J))
     x = lip + step + np.stack(np.meshgrid(np.linspace(-0.022, 0.022, 10), np.linspace(-0.022, 0.012, 8), [-0.034]), -1).reshape(-1, 3)
     d, _ = cKDTree(s.X[(a.name == 'head') & (a.exposed > 0.1)]).query(x)
     W = np.repeat(0.5 * (bone[J['head']] + bone[J['jaw']])[None], len(x), 0).astype(np.float32)
     ok = (d > 0.006) & (x[:, 2] < skin(x) - 0.012) & behind(x, W)
-    out.append(discs(x[ok], np.repeat([[0, 0, 1.0]], ok.sum(), 0), 0.0042, np.repeat([[0.075, 0.03, 0.028]], ok.sum(), 0), W[ok], MOUTH, ROUGH[MOUTH]))
+    out.append(discs(x[ok], np.repeat([[0, 0, 1.0]], ok.sum(), 0), 0.0042, np.repeat([[0.075, 0.03, 0.028]], ok.sum(), 0), W[ok], SKIN, ROUGH[MOUTH]))
     # the teeth, spread evenly over what faces the lips; the library lets the lower ones hang half on the skull: here each row is one piece
     rng = np.random.default_rng(5)
     for row, W, up in ((hangs <= 0.1, bone[J['head']], lift), (hangs > 0.1, 0.25 * bone[J['head']] + 0.75 * bone[J['jaw']], 0)):
