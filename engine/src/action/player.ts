@@ -372,7 +372,7 @@ export class Player implements PlayerPart {
   leaves(): boolean { const b = this.vehicle && this.boarding.get(this.vehicle); if (!b || Math.abs((b.v as any).speed) > 2.5 || !this.alight(b)) return false; this.g.log(`used: ${b.out}`); return true; }
   /** One step of somebody who sits at another machine: his body goes where he has been said to be. */
   private shown(dt: number): void {
-    this.fear = Math.max(0, this.fear - dt * 0.045); if (this.torch.on || this.torch !== this.none) { this.hasTorch = true; void this.g.weapons; }
+    this.fear = Math.max(0, this.fear - dt * 0.045); if (this.torch.at === 'camera') this.shines(); else if (this.torch.on || this.torch !== this.none) { this.hasTorch = true; void this.g.weapons; }
     if (this.vehicle) { this.leant = 0; this.position.copy(this.vehicle.position); this.heading = this.vehicle.heading; if (this.person) this.person.object.visible = true; }
     else if (this.mode === 'walk') {
       const h = this.heading * RAD, s = Math.sin(h), c = Math.cos(h), side = this.leant * 0.2, me = this.figure as any, v = this.speed; if (me?.body?.lean) me.body.lean[1] = -0.5 * this.leant;
@@ -407,8 +407,9 @@ export class Player implements PlayerPart {
   private onCamera(): void {
     const t = this.torch, cam = this.g.cam as any, I = this.g.input as any;
     if (!this.frozen && this.alive && I.has('light') && I.consume('light', 0.15)) { if (t.on || t.battery > 0) t.on = !t.on; (this.g.fx as any).sound('torch_switch', cam.position, { gain: 0.5 }); }
-    if (cam.lamp !== t.on) cam.lamp = t.on; if (t.on) cam.lampObject.level = burns(Math.max(0.002, t.battery), this.g.time);
+    this.shines();
   }
+  private shines(): void { const t = this.torch, cam = this.g.cam as any; if (cam.lamp !== t.on) cam.lamp = t.on; if (t.on) cam.lampObject.level = burns(Math.max(0.002, t.battery), this.g.time); }
   /**
    * Somebody else films the player on foot: a cameraman, a tripod, a camera on the wall. Then the stick means what it looks like in the picture
    * (up is away from the lens), the body turns the way it walks, and looking about asks the cameraman to walk round. Whoever aims a weapon keeps the usual way, unless he shares the

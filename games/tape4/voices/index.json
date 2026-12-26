@@ -18,8 +18,11 @@
    "man_young.air.rn9sy9n5b": "man_young.air.rn9sy9n5b.opus",
    "man_young.air.th8rk25d2": "man_young.air.th8rk25d2.opus",
    "man_young.air.v7exs4li": "man_young.air.v7exs4li.opus",
+   "man_young.calm.1uyr4u1nmv": "man_young.calm.1uyr4u1nmv.opus",
    "man_young.calm.7xpjhpfjp": "man_young.calm.7xpjhpfjp.opus",
    "man_young.calm.qivy9sxyu": "man_young.calm.qivy9sxyu.opus",
+   "woman.air.1aefxzz8vb": "woman.air.1aefxzz8vb.opus",
+   "woman.calm.63utvd7hj": "woman.calm.63utvd7hj.opus",
    "woman_young.calm.1ags72gbg8": "woman_young.calm.1ags72gbg8.opus",
    "woman_young.calm.xvmfy23zy": "woman_young.calm.xvmfy23zy.opus"
   },
@@ -107,6 +110,12 @@
     "text": "Owen? Is that you?",
     "seconds": 1.65
    },
+   "man_young.calm.1uyr4u1nmv": {
+    "voice": "man_young",
+    "how": "calm",
+    "text": "Kim? Kim!",
+    "seconds": 1.43
+   },
    "man_young.calm.7xpjhpfjp": {
     "voice": "man_young",
     "how": "calm",
@@ -118,6 +127,18 @@
     "how": "calm",
     "text": "Come on. Come on!",
     "seconds": 1.64
+   },
+   "woman.air.1aefxzz8vb": {
+    "voice": "woman",
+    "how": "air",
+    "text": "Their boots are still here, Sam.",
+    "seconds": 2.14
+   },
+   "woman.calm.63utvd7hj": {
+    "voice": "woman",
+    "how": "calm",
+    "text": "Sam? Sam!",
+    "seconds": 1.54
    },
    "woman_young.calm.1ags72gbg8": {
     "voice": "woman_young",
@@ -134,7 +155,7 @@
     "radio": "police"
    }
   },
-  "bytes": 131023,
+  "bytes": 145681,
   "licence": "CC0-1.0",
   "author": "rendered for this game with designed voices",
   "source": "tools/lib/voices.mjs"
