@@ -48,6 +48,10 @@ describe('what a guest does, has and sees', () => {
     } }); sound(r); assert.equal(bodies[0], bodies[1], 'not the same bodies'); assert.match(bodies[0]!, /^true true \d+; true true \d+ of 2$/); const [h, g] = r.copies as [Copy, Copy]; assert.ok(hits[0]! > 3 && hits[1]! > 3 && hits[2]! > 9 && hits[3]! > hits[2]! * 0.6, `hits in the first life ${hits[0]} and ${hits[1]}, in the second ${hits[2]} and ${hits[3]}`);
     for (const c of [h, g]) { const p = c.run.players[c.id]; assert.ok(p.cam.position.distanceTo(p.person.position) < 2, `${c.key} looks from somewhere else`); }
   });
+  test('wounds heal by themselves wherever somebody sits, and every copy knows how he is', async () => {
+    const o = once(), rows: number[][] = [], r = await share({ n: 2, play: 15.5, spec: { controls: 'shooter', build(g: any) { g.player.walk(walk); g.run(function* () { yield 1; for (const p of g.players) p.hurt(60); yield 12.5; for (const p of g.players) p.hurt(50); }); return {}; } }, each: (all, t) => { for (const k of [3, 9, 13, 15]) o(t, k, () => rows.push(all.flatMap((c) => c.run.players.map((p: any) => Math.round(p.health))))); } });
+    sound(r); assert.deepEqual([rows[0], rows[2], rows[3]], [[40, 40, 40, 40], [100, 100, 100, 100], [50, 50, 50, 50]]); const [a, b, c, d] = rows[1]!; assert.ok(a === b && a! > 50 && a! < 90 && Math.abs(c! - a!) < 15 && c === d, `on the way: ${rows[1]}`);
+  });
   test('a car that is opened to players on the way, one that comes only then as well: whoever gets in at another copy finds his way out', async () => {
     for (const late of [false, true]) {
       const o = once(), offers: string[] = [], r = await share({ n: 2, play: 7.5, spec: { controls: ['shooter', 'drive'], build(g: any) { g.player.walk(walk); const s: any = { car: late ? null : g.vehicles.add('sedan_us', { at: [6, 2], facing: 0 }) }; g.run(function* () { yield 0.6; s.car ??= g.vehicles.add('sedan_us', { at: [6, 2], facing: 0 }); g.player.boards(s.car, { out: 'Leave it' }); }); return s; } }, each: (all, t) => {

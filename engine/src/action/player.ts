@@ -391,7 +391,7 @@ export class Player implements PlayerPart {
   leaves(): boolean { const b = this.vehicle && this.boarding.get(this.vehicle); if (!b || Math.abs((b.v as any).speed) > 2.5 || !this.alight(b)) return false; this.g.log(`used: ${b.out}`); return true; }
   /** One step of somebody who sits at another machine: his body goes where he has been said to be. */
   private shown(dt: number): void {
-    this.fear = Math.max(0, this.fear - dt * 0.045); if (this.torch.at === 'camera') this.shines(); else if (this.torch.on || this.torch !== this.none) { this.hasTorch = true; void this.g.weapons; }
+    this.mends(dt); this.fear = Math.max(0, this.fear - dt * 0.045); if (this.torch.at === 'camera') this.shines(); else if (this.torch.on || this.torch !== this.none) { this.hasTorch = true; void this.g.weapons; }
     if (this.vehicle) { this.leant = 0; this.position.copy(this.vehicle.position); this.heading = this.vehicle.heading; if (this.person) this.person.object.visible = true; }
     else if (this.mode === 'walk') {
       const h = this.heading * RAD, s = Math.sin(h), c = Math.cos(h), side = this.leant * 0.2, me = this.figure as any, v = this.speed; if (me?.body?.lean) me.body.lean[1] = -0.5 * this.leant;
@@ -401,11 +401,11 @@ export class Player implements PlayerPart {
     this.locate();
   }
 
+  /** Wounds that heal by themselves, wherever he sits: on the copy that decides, as everything about his health. The others are told. */
+  private mends(dt: number): void { this.since += dt; if (this.o.heals > 0 && !this.told && this.alive && this.since > this.o.heals && this.health < this.o.health) this.health = Math.min(this.o.health, this.health + (this.o.health / 5) * dt); }
   step(dt: number): void {
     if (this.far) { this.shown(dt); return; }
-    this.fear = Math.max(0, this.fear - dt * 0.045);
-    this.since += dt;
-    if (this.o.heals > 0 && this.alive && this.since > this.o.heals && this.health < this.o.health) this.health = Math.min(this.o.health, this.health + (this.o.health / 5) * dt);
+    this.fear = Math.max(0, this.fear - dt * 0.045); this.mends(dt);
     if (this.torch.at === 'camera') this.onCamera(); else if (this.torch.on || this.torch !== this.none) { this.hasTorch = true; void this.g.weapons; } // that part makes the lamp and puts it into the hand
     if (this.torch.on && this.torch.drain > 0 && !this.g.cheat.endless) { this.torch.battery = Math.max(0, this.torch.battery - this.torch.drain * dt); if (!this.torch.battery) this.torch.on = false; }
     if (this.mode === 'walk') this.onFoot(dt);
