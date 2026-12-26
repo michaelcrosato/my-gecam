@@ -4,10 +4,10 @@ export default game({
   title: 'THE LAST REEL',
   subtitle: 'Found in a car, Garrett County',
   camera: 'hi8',                       // vhs hi8 betacam dashcam onboard cctv film16 film16color
-  // faces: 'soft',                    // the tape hides faces, as television did: 'blocks' by itself, 'soft' oval, 'dot', 'bar', 'shown'
+  // faces: 'shown',                   // the tape hides faces, as television did with people it had not asked: 'blocks' by itself, or 'soft' 'dot' 'bar'. A report shows them
   date: '1994-10-21 23:10',            // clock on the tape; decides sun, moon and season (where: [latitude, longitude] says for which place)
   weather: 'hazy',                     // clear hazy broken overcast rain storm snow fog
-  controls: 'walk',                    // walk shooter drive fly camera: finished controls for pad, keyboard + mouse and touch
+  controls: 'walk',                    // walk shooter drive fly camera: finished controls for pad, keyboard + mouse and touch. none: only watched
   help: ['Find the three reels.', 'It hears you run, and it sees your light.', 'When it comes: light out, step aside, keep low, wait.'],
   hub: { about: 'Three reels in a wood at night, and something that hears you.' },   // friends play it side by side on 52in1.com and see each other as ghosts: that is all it takes
   words: {                             // for whoever translates it one day: tone, who talks to whom, jokes explained; the game itself stays in English
