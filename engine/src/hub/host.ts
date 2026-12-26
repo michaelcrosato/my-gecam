@@ -25,6 +25,9 @@ const LAST = /^(glitch|shake|hum|=.*|(gain|rate|rpm|load)#\d+)$/;
 /** What happens with words in it. */
 const SPOKEN = /^(say|speak|use)$/;
 
+/** A drawing among the options of a call, `{ draw(c) {} }`: it stays here. */
+const holdsCode = (x: unknown): boolean => !!x && typeof x === 'object' && Object.getPrototypeOf(x) === Object.prototype && Object.values(x).some((v) => typeof v === 'function');
+
 /** Somebody who plays at another copy, as the one that decides knows him. */
 class Guest extends Mover {
   readonly id: number; readonly presses: Presses;
@@ -76,7 +79,7 @@ export class Host extends World {
   }
   /** A call for eyes and ears. The same one for several players is told once, and of what a game says in every step only the last word before each batch. */
   private call(part: string, seats: number, call: string, a: unknown[]): void {
-    const args = a.map((x) => this.speech.take(x) ?? null), E = this.events, text = JSON.stringify(args); if (args.some((x) => (x as Any)?.$ === '?')) { this.run.notes.add(`g.${part}.${call.split('#')[0]}(...) on the way, with something in it that only this copy has, a function or a mesh: players elsewhere miss it. Do it in build().`); return; }
+    const args = a.map((x) => this.speech.take(x) ?? null), E = this.events, text = JSON.stringify(args); const odd = args.some((x) => (x as Any)?.$ === '?'); if (odd || a.some((x) => holdsCode(x))) this.lacks(`g.${part}.${call.split('#')[0]}(...) with something in it that only this copy has, a function or a mesh: players elsewhere miss it. Do it in show(), or in build().`); if (odd) return;
     for (let i = E.length - 1; i >= Math.max(0, E.length - 12); i--) {
       const [n, what, p, s, c, x] = E[i]!; if (what !== 'call' || p !== part || c !== call) continue; if (n === this.n && seats && s && !((s as number) & seats) && JSON.stringify(x) === text) { E[i]![3] = (s as number) | seats; return; }
       if (s === seats && LAST.test(call) && (call !== 'hum' || JSON.stringify((x as Plain[])[0]) === JSON.stringify(args[0]))) { E.splice(i, 1); break; }
@@ -87,7 +90,7 @@ export class Host extends World {
   private made(kind: Kind, n: number, x: Any, how: Any): void {
     const { run } = this, w = run.things!.word(x)!; // all its facts are told with the next ones
     if (kind === 'use') { if (x.when) this.offers.set(n, { u: x, open: 0, told: 0 }); this.tells('use', w, x.what, { label: x.label, reach: x.reach, hold: x.hold, weak: x.weak, gaze: x.gaze, seat: x.for?.n ?? 0, asks: !!x.when }); }
-    else if (kind === 'mesh') run.notes.add('a mesh of its own is added on the way: players elsewhere do not see it. Add it in build() and keep it hidden (visible = false) until its time has come.');
+    else if (kind === 'mesh') this.lacks('a mesh of its own is added on the way: players elsewhere do not see it. Add it in build() and keep it hidden (visible = false) until its time has come.');
     else if (kind === 'race') this.tells('race', w, how.where, how.o);
     else if (kind === 'lamp') { this.lamps.set(n, [x.on, x.level, x.flicker]); this.tells('lamp', w, how, x.parent === run.scene ? placeOf(x) : null); }
     else if (how) { // the lamps of a model come with it
@@ -167,7 +170,7 @@ export class Host extends World {
       o.open = open; o.told = told; this.events.push([this.n, 'open', `u${n}`, open, told]);
     }
   }
-  private mirror(): void { const now = this.look.take(this.state); if (now === undefined) return; const c = changes(this.mirrored, now); this.mirrored = now; if (c !== undefined) this.events.push([this.n, 'state', c as Plain]); if (!this.look.full) this.run.notes.add('its state holds more than 3000 objects: players elsewhere get only a part of it.'); }
+  private mirror(): void { const now = this.look.take(this.state); if (now === undefined) return; const c = changes(this.mirrored, now); this.mirrored = now; if (c !== undefined) this.events.push([this.n, 'state', c as Plain]); if (!this.look.full) this.lacks('its state holds more than 3000 objects: players elsewhere get only a part of it.'); }
   /** What is his to say, or what he alone has: where he looks, fear and breath, the lamp in his hand. The rules may change it all the same. */
   private own({ p }: Guest): Guest['own'] { const t = p.torch, rides = !!p.vehicle; return { fear: p.fear, tired: p.tired, stamina: p.stamina, on: t.on ? 1 : 0, battery: t.battery, drain: t.drain, at: t.at ?? null, pitch: rides ? 0 : p.pitch, heading: rides ? 0 : p.heading, carry: p.carry.join() }; }
   private order(g: Guest): void {
@@ -179,7 +182,7 @@ export class Host extends World {
   /** What has happened since the last time, in as few messages as it takes. What the hub does not take now waits. */
   private batch(n: number): void {
     const E = this.events; while (E.length) {
-      let k = 0, size = 2; while (k < E.length && k < 200) { const l = JSON.stringify(E[k]).length + 1; if (k && size + l > 7000) break; size += l; k++; } const list = E.slice(0, k); if (size > 16000) { E.splice(0, k); this.run.notes.add('something was too large to be told: more than 16 kB in one piece.'); continue; }
+      let k = 0, size = 2; while (k < E.length && k < 200) { const l = JSON.stringify(E[k]).length + 1; if (k && size + l > 7000) break; size += l; k++; } const list = E.slice(0, k); if (size > 16000) { E.splice(0, k); this.lacks('something was too large to be told: more than 16 kB in one piece.'); continue; }
       if (!this.round.send(list, { reliable: true })) return; E.splice(0, k); this.letters -= size; this.batched = n; this.stats.batches++; this.stats.events += k;
     }
   }

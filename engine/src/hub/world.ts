@@ -162,4 +162,7 @@ export abstract class World implements Link {
   /** What was heard from somebody else's page may be anything: a mistake in it is said once, and must not stop the world. */
   protected trust(fn: () => void): void { try { fn(); } catch (e) { const text = String((e as Error)?.message ?? e).split('\n')[0]!; if (!this.complaints.has(text) && this.complaints.size < 20) { this.complaints.add(text); console.warn(`gecam, shared world: ${text}`); } } }
   readonly complaints = new Set<string>();
+  /** What the others do not get, because of the way the game does it: for its author, in the report of `gecam play` and `gecam hub`. */
+  protected lacks(what: string): void { this.missed.add(what); this.run.notes.add(what); }
+  readonly missed = new Set<string>();
 }

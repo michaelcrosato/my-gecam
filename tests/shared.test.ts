@@ -95,6 +95,11 @@ describe('one world, several copies', () => {
     assert.deepEqual([r.errors, r.fails, r.issues, r.warnings], [[], [], [], []]); assert.deepEqual(read, ['true', 'true']); for (const c of [h, g]) assert.ok(state(c).open === 1 && Math.abs(state(c).gate.position.y - 2.2) < 0.02, `${c.key}: ${state(c).open}, ${state(c).gate.position.y}`); assert.notEqual(state(h).gate, state(g).gate);
   });
 
+  test('what players elsewhere cannot get is named for whoever makes the game: a mesh made on the way, a drawing in a call', async () => {
+    const r = await share({ spec: { controls: 'walk', build(g: any) { g.player.walk(walk); g.run(function* () { yield 1; g.world.add(slab(3, 1, 3, 1, 1, 1)); g.ui.note('The map', { draw: () => undefined }); g.ui.tell('Fine'); }); return {}; } }, n: 2, play: 3 }), [h, g] = r.copies as [Copy, Copy];
+    assert.deepEqual([r.errors, r.fails, r.issues], [[], [], []]); assert.equal(h.world.missed.size, 2); assert.match([...h.world.missed].join(), /mesh of its own.*g\.ui\.note/s); const { told } = g.papers.find((p) => p.n === 2)!; assert.ok(told.includes('note The map') && told.includes('tell Fine'), told.join());
+  });
+
   test('two copies that have not built the same world are told so, and one that changes as soon as play begins is no other world', async () => {
     for (const odd of [false, true]) {
       const r = await share({ spec: { controls: 'walk', build(g: any) { g.player.walk(walk); if (odd && g.players[0].here) g.people.add('woman_cardigan', { at: [5, 5], facing: 0 }); g.run(function* () { for (let i = 0; i < 6; i++) { yield 0.05; g.people.add('woman_cardigan', { at: [i * 2, -8], facing: 0 }); } }); return {}; } }, n: 2, play: 3 }), [h, g] = r.copies as [Copy, Copy];
