@@ -16,6 +16,7 @@ import { Body, clamp, ease, type Held, type Layer, UPPER } from './body.ts';
 import { Checked, degrees, guard, reserve, toward } from './checked.ts';
 import type { Clip } from './clips.ts';
 import { mouthOf } from './face.ts';
+import { Handover } from './handover.ts';
 import type { People } from './index.ts';
 import { Limp } from './limp.ts';
 import { Afraid, type FearOptions, Fighter, type FightOptions } from './mind.ts';
@@ -329,6 +330,20 @@ export class Person implements Contract {
     const at = (n: string): Matrix4 | null => { const e = o.getObjectByName(n); return e ? new Matrix4().copy(o.matrixWorld).invert().multiply(e.matrixWorld) : null; }, unit = (m: Matrix4 | null): Matrix4 | null => { if (!m) return null; const p = new Vector3().setFromMatrixPosition(m), r = new Matrix4().extractRotation(m); return r.setPosition(p.multiply(o.scale)); };
     let grip = unit(at('grip')); let size: Vector3 | undefined; if (!grip && kind === 'carry' && BOXY.test(o.name) && !this.body.held[hand === 'right' ? 'left' : 'right']) { const b = boxOf(o, hand); if (b) { ({ grip, size } = b); kind = 'box'; } } if (!grip && kind === 'carry') { grip = handle(o); if (!grip) kind = 'flat'; } // no grip of its own: hangs from the fingers by the middle of its top; flat things lie in the hand
     this.body.hold(hand, { object: o, kind, hand, grip: grip ?? new Matrix4(), grip2: unit(at('grip2')), size } satisfies Held);
+  }
+  /**
+   * Hands something over: what he holds, or `item`, which he takes from beside him. The other one stretches a hand as well, and has it from then on: `yield june.handTo(walt)`.
+   * Stand within a step of each other, or at the window of a car or an aircraft. Whoever sits at controls takes it with the hand that is nearer and lays it in his lap; there it is gone, and yours.
+   * Done when it has changed hands.
+   */
+  handTo(to: Contract, item?: string | Object3D): Done {
+    if (!(to instanceof Person) || to === this) fail('person.handTo', 'that is nobody to give something to', "pass another person: june.handTo(walt), or june.handTo(walt, 'bread').");
+    this.free('handTo'); to.free('handTo'); this.handing?.stop(); if (!this.able || !to.able) return FINISHED; return (this.handing = new Handover(this.g, this, to, item));
+  }
+  private handing: Handover | null = null;
+  /** A hand goes to a place, as far as the arm is long, with what it holds, and stays there until it is told null: to hold a lamp up, to touch a wall. */
+  reach(what: Target | Place | null, hand: 'right' | 'left' = 'right'): void {
+    choose('person.reach', 'hand', hand, { left: 1, right: 1 }); if (what === null || !this.able) { this.body.out[hand] = null; return; } this.free('reach'); this.body.out[hand] = this.spot(what, 'person.reach')().clone();
   }
   /** What is in a hand. */
   holding(hand: 'right' | 'left' = 'right'): Object3D | null { return this.body.held[hand]?.object ?? null; }
@@ -700,6 +715,7 @@ export class Person implements Contract {
     this.strides = this.speed > 0.5 ? this.strides + dt : 0; if (this.strides > 0.2) { if (this.line?.layer) this.line.layer.to = Math.min(this.line.layer.to, 0.5); const o = this.over; if (o && ACTS[o.name]?.stands) { this.body.fadeOut(o.layer, 0.5); o.end(); this.over = null; } }
     if (this.leans && ((this.leans.left -= dt) <= 0 || this.strides > 0.2 || this.trip || this.seat || this.minded || this.aiming || this.hurting || (this.deed && !ABOUT.test(this.deed.name)))) this.upright();
     if (this.reloadLeft > 0) { this.reloadLeft -= dt; this.body.reload = 1 - this.reloadLeft / this.reloadFor; if (this.reloadLeft <= 0) { this.body.reload = -1; this.reloading?.end(); this.reloading = null; } }
+    if (this.handing && !this.handing.step(dt)) this.handing = null;
     if (this.pointing) { const q = this.pointing; if (this.g.time >= q.until) { q.task.end(); this.pointing = null; this.body.point = null; } else { this.pointed.copy(q.at()); if (q.high) this.pointed.y += 1.2; this.body.point = this.pointed; } }
     for (const d of [this.deed, this.over]) {
       if (!d) continue;

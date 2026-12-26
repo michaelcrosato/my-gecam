@@ -32,6 +32,7 @@ joe.lookAt(bear);  joe.lookAt([0, 1.4, -3]);  joe.lookAt(null);  joe.face(180); 
 joe.act('wave');  joe.act('dance', { seconds: 12 });  joe.act('smoke', { loop: true });  joe.crouch = true;   // squats, creeps when he walks
 joe.sit(sofa);  joe.act('sit');  joe.goTo([0, 0]);    // on that one, or on the nearest thing to sit on within two steps; gets up by itself for the next order. act('lean'): back or shoulder to a wall, hips to a car or counter; act('lean_rail'): facing a rail, counter or bonnet
 joe.hold('torch');  joe.hold('microphone', 'left');  joe.hold(null);  joe.drop();   // any model or mesh: without a `grip` it hangs by its handle or the middle of its top, flat things lie in the hand, a box or a loaf is carried in both arms; `ready = 1` holds it out
+yield june.handTo(walt);  yield walt.handTo(ada, 'letter_envelope');  ada.reach([2.3, 1.3, 4], 'left');   // gives what she holds, or a thing he takes from beside him: both stretch a hand; also to `plane.pilot` at his window. reach: a hand holds the lamp up, there; null: down again
 joe.pointAt(bear, { seconds: 2 });  joe.aimAt(target);  joe.ready = 1;  joe.gait('limp');   // gaits: cool stroll proud heavy old sad rushed drunk hurt limp zombie march tactical followed dark pockets phone carry
 joe.ride(car);  joe.ride(car, 'passenger');  joe.ride(boat, [0, 1.2, 0.4]);         // in a seat, hands on the wheel; point = where the eyes are; ride(null): gets out
 joe.hit(40, from, at);  joe.health = 0;  joe.remove();                              // reacts where hit; at 0 falls and lies as the ground lies

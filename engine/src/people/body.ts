@@ -45,7 +45,7 @@ export interface Layer { /** Counts the movements this body has begun. */ id: nu
 /** A recording that was cut out of a longer one does not end as it began: for so many seconds its end goes over into its beginning. */
 const overlap = (l: Layer): number => (l.loop && l.clip.cut ? Math.min(0.8, (l.until - l.from) / 3) : 0);
 /** Something in the hands, and how it is carried. */
-export interface Held { object: Object3D; kind: string; hand: 'left' | 'right'; grip: Matrix4; grip2: Matrix4 | null; /** Of a box in both arms: how wide, high and deep it is. */ size?: Vector3 }
+export interface Held { object: Object3D; kind: string; hand: 'left' | 'right'; grip: Matrix4; grip2: Matrix4 | null; /** Of a box in both arms: how wide, high and deep it is. */ size?: Vector3; /** A box on the palm of one hand. */ palmed?: boolean }
 export interface GroundPoint { y: number; nx: number; ny: number; nz: number }
 
 /** How an item's own axes (+Z business end, +Y thumb side) lie in the hand, in the axes of the right hand's joint. */
@@ -154,6 +154,11 @@ export class Body {
   belt = 0; private beltW = 0;
   /** What the right hand holds on to: the arm of somebody who is led. */
   grab: Vector3 | null = null; private grabW = 0; private readonly grabbed = new Vector3();
+  /** Hands that go to a place in the world by themselves, over whatever else the arms do: to give something, to take it, to hold a lamp up. Null: back again. */
+  readonly out: { left: Vector3 | null; right: Vector3 | null } = { left: null, right: null };
+  private readonly outW = { left: 0, right: 0 }; private readonly outAt = { left: new Vector3(), right: new Vector3() };
+  /** How far such a hand is on its way, 0..1. */
+  reached(side: 'left' | 'right'): number { return this.out[side] ? this.outW[side] : 0; }
   /** The camera is strapped to this chest: things are held where it can see them, as people with such cameras learn to do. */
   filming: 'chest' | 'head' | null = null;
   /** 0 arms as they like, 1 folded, because a wall leaves no room for what they hold. */
@@ -522,6 +527,7 @@ export class Body {
     const rests = this.boundW > 0.01; if (rests) this.behind(smooth(this.boundW)); if (rests !== this.irons.length > 0 && (this.bound >= 1 || !rests)) this.shackle(rests);
     this.beltW += (this.belt - this.beltW) * ease(9, dt); if (this.beltW > 0.02 && !rests) this.hipward(smooth(this.beltW));
     this.grabW += ((this.grab ? 1 : 0) - this.grabW) * ease(6, dt); if (this.grab) this.grabbed.copy(this.grab); if (this.grabW > 0.02 && !rests) this.gripArm(smooth(this.grabW));
+    for (const s of SIDES) { const o = this.out[s]; if (o) { if (this.outW[s] < 0.03) this.outAt[s].copy(o); else this.outAt[s].lerp(o, ease(8, dt)); } this.outW[s] = clamp(this.outW[s] + (o ? dt : -dt) * 1.9, 0, 1); if (this.outW[s] > 0 && !rests) this.stretch(s, smooth(this.outW[s])); }
   }
   /** Which way a joint faces: front, left and up, in the body's space. */
   private readonly axes = { f: new Float64Array(3), l: new Float64Array(3), u: new Float64Array(3) };
@@ -545,6 +551,14 @@ export class Body {
   private gripArm(w: number): void {
     const P = this.sk.P, u = J.rightUpperArm * 3; local(this, this.grabbed, v3); const x = v3[0] - P[u], y = v3[1] - P[u + 1], z = v3[2] - P[u + 2], d = Math.hypot(x, y, z) || 1, k = Math.min(1, 0.6 / d); if (d > 0.95) return; // too far away to be held
     this.lay('right', P[u] + x * k, P[u + 1] + y * k, P[u + 2] + z * k, [x / d, y / d + 0.15, z / d], [-0.5, 0.75, -0.2], [-0.35, -0.5, -0.1], w); this.curl('right', 'gun', w);
+  }
+
+  /** A hand on its way to somewhere, as far as the arm is long. What hangs from it goes on hanging, so the fist is above and the fingers point down; what is flat lies in the palm, and an empty hand comes with the palm up. */
+  private stretch(side: 'left' | 'right', w: number): void {
+    const P = this.sk.P, a = J[side + 'UpperArm'], b = J[side + 'LowerArm'], j = J[side + 'Hand'], f = side === 'left' ? 1 : -1, gap = (m: number, n: number) => Math.hypot(P[m * 3] - P[n * 3], P[m * 3 + 1] - P[n * 3 + 1], P[m * 3 + 2] - P[n * 3 + 2]), h = this.held[side], hangs = !!h && !h.size && SOCKET_OF[h.kind] === 'hang'; local(this, this.outAt[side], v3);
+    let x = v3[0] - P[a * 3], y = v3[1] - P[a * 3 + 1], z = v3[2] - P[a * 3 + 2]; const flat = Math.hypot(x, z) || 1, dx = x / flat, dz = z / flat, dy = clamp(y / flat, -0.5, 0.5); if (hangs) y += 0.09; else { x -= dx * 0.085; y -= dy * 0.085; z -= dz * 0.085; } // the wrist stays a palm behind the place
+    const far = Math.hypot(x, y, z) || 1, k = Math.min(1, ((gap(a, b) + gap(b, j)) * 0.975) / far);
+    this.lay(side, P[a * 3] + x * k, P[a * 3 + 1] + y * k, P[a * 3 + 2] + z * k, hangs ? [dx * 0.3, -1, dz * 0.3] : [dx, h ? 0 : dy + 0.1, dz], hangs ? [dx, 0.25, dz] : h ? [0, -1, 0] : [dz * f * 0.35, -0.9, -dx * f * 0.35], [f * 0.3, -0.5, -0.12], w); this.curl(side, h ? (hangs ? 'hook' : SOCKET_OF[h.kind] ?? 'flat') : 'rest', w);
   }
 
   /** Carried things, aiming, a steering wheel, hands in the air. */
