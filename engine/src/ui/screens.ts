@@ -404,12 +404,12 @@ export class GameScreens implements Screens {
     menu.el.querySelector('h2')!.after(tabs);
     tabs.addEventListener('click', (e) => { const b = (e.target as Element).closest<HTMLElement>('button'); if (!b) return; if (b.dataset['page'] && b.dataset['page'] !== page.id) { this.sound('move'); open(b.dataset['page']); } else if (b.dataset['turn']) turn(+b.dataset['turn']); });
     const watch = this.input.addUi(() => {
-      if (!menu.isOpen) { watch(); return; }
+      if (!menu.isOpen) { watch(); dress(); for (const f of repaint) f(); return; }
       if (this.stack.at(-1) !== menu) return;
       if (this.input.pressed('uiNext')) turn(1); else if (this.input.pressed('uiPrev')) turn(-1);
     });
-    const dress = this.input.on('device', () => { if (!menu.isOpen) { dress(); return; } if (this.stack.at(-1) === menu) open(page.id, menu.model.current.id); }); // another device has other settings
-    const repaint = (['settings', 'bindings'] as const).map((e) => this.input.on(e, () => { if (menu.isOpen) for (const b of tabs.querySelectorAll<HTMLElement>('[data-turn]')) b.innerHTML = sign(+b.dataset['turn']!); else for (const f of repaint) f(); })); // the pictures of the buttons can be chosen on one of these pages
+    const dress = this.input.on('device', () => { if (menu.isOpen && this.stack.at(-1) === menu) open(page.id, menu.model.current.id); }); // another device has other settings
+    const repaint = (['settings', 'bindings'] as const).map((e) => this.input.on(e, () => { for (const b of tabs.querySelectorAll<HTMLElement>('[data-turn]')) b.innerHTML = sign(+b.dataset['turn']!); })); // the pictures of the buttons can be chosen on one of these pages
   }
 
   private pause(): void {

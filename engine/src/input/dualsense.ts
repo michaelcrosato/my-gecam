@@ -1,6 +1,6 @@
 // DualSense extras over WebHID. Nothing here runs until the game calls enable() from its settings screen.
 import { InputError } from './errors.ts';
-import { checkTrigger, type Extras, type Side } from './extras.ts';
+import { checkTrigger, type Extras, type Side, type Use } from './extras.ts';
 import {
   DUALSENSE_EDGE, HID_FILTERS, NOMINAL, SONY, TriggerEffect, applyCalibration, bluetoothPacket, clampLight, encodeOutput,
   parseCalibration, parseFirmware, parseReport, playerLights, transportOf, usbPacket,
@@ -24,7 +24,7 @@ const FIRMWARE_LIGHT_SHOW = 10_200_000; // sensor ticks (3.4 s) before Bluetooth
 
 export class DualSense implements Extras {
   /** WebHID exists: desktop Chrome on a secure page (https, localhost or file). Never on phones. */
-  readonly supported: boolean; readonly asks = true;
+  readonly supported: boolean; readonly asks = true; uses?: Set<Use>;
   transport: Transport | null = null;
   edge = false;
   report: DualSenseReport | null = null;
@@ -120,7 +120,7 @@ export class DualSense implements Extras {
   }
   /** trigger('R2', TriggerEffect.weapon({ from: 2, to: 5, strength: 7 })). Safe to call every frame: repeats cost nothing. */
   trigger(side: Side, effect: TriggerBytes): void {
-    checkTrigger(side, effect);
+    checkTrigger(side, effect, this.uses);
     const k = side === 'L2' ? 'left' : 'right';
     const old = this.keep[k];
     if (old && old.every((v, i) => v === effect[i])) return;

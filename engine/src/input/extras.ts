@@ -7,7 +7,11 @@ import { InputError } from './errors.ts';
 import { Gyro } from './gyro.ts';
 
 export type Side = 'L2' | 'R2';
+/** What a game does with a DualSense: 52in1 is told (`hub:dualsense`), and the settings name nothing else. */
+export type Use = 'light bar' | 'adaptive triggers' | 'haptics' | 'motion' | 'touchpad' | 'speaker' | 'microphone';
 export interface Extras {
+  /** That list, for what a game lets the controller do itself: written down whether somebody feels it or not. */
+  uses?: Set<Use>;
   /** A player may have them here, now or after he has allowed them in his 52in1 settings. */
   readonly supported: boolean;
   /** They work right now: everything else does nothing while this is false. */
@@ -40,22 +44,23 @@ export interface Extras {
   /** Everything set so far has been handed on. */
   idle(): Promise<void>;
 }
-/** The words a wrong call gets, the same whoever holds the controller. */
-export function checkTrigger(side: unknown, effect: unknown): void {
+/** The words a wrong call gets, the same whoever holds the controller. A right one puts the triggers among what the game uses, unless it only lets go of them. */
+export function checkTrigger(side: unknown, effect: unknown, uses?: Set<Use>): void {
   if (side !== 'L2' && side !== 'R2') throw new InputError(`trigger('${String(side)}') is not a trigger.`, `Use 'L2' or 'R2'.`);
   if (!(effect instanceof Uint8Array) || effect.length !== 11) throw new InputError(`trigger('${side}', ...) got ${JSON.stringify(effect)} instead of an effect.`, `Build it with TriggerEffect, for example TriggerEffect.weapon({ from: 2, to: 5, strength: 7 }), or TriggerEffect.off().`);
+  if ((effect as TriggerBytes).as) uses?.add('adaptive triggers');
 }
 
 /** Nobody holds one: wrong calls are still told, right ones do nothing. */
 export class NoPad implements Extras {
   readonly supported: boolean = false; readonly asks: boolean = false; readonly report: DualSenseReport | null = null; readonly touches: readonly Touch[] = [];
-  onChange: () => void = () => {};
+  onChange: () => void = () => {}; uses?: Set<Use>;
   get on(): boolean { return false; }
   get problem(): string { return 'Allow it on 52in1.com, in Settings.'; }
   async enable(): Promise<boolean> { return false; }
   async restore(): Promise<boolean> { return false; }
   async disable(): Promise<void> {}
-  trigger(side: Side, effect: TriggerBytes): void { checkTrigger(side, effect); }
+  trigger(side: Side, effect: TriggerBytes): void { checkTrigger(side, effect, this.uses); }
   light(r: number | null, g = 0, b = 0): void { if (r !== null) clampLight(r, g, b); }
   glow(_: readonly [number, number, number] | null): void {}
   player(n: number): void { playerLights(n); }

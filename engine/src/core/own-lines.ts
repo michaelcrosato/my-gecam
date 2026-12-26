@@ -85,7 +85,7 @@ export const OWN: Readonly<Record<string, readonly OwnLine[]>> = {
     ['engine.page.controls', 'Controls', 'Tab of the settings: buttons and sticks.', 13],
     ['engine.page.dualsense', 'DualSense', 'Tab of the settings: the name of the PlayStation 5 controller, which stays as it is.', 13],
     ['engine.set.shake', 'Camera shake', 'Setting, a slider in per cent.', 24],
-    ['engine.set.shake_hint', 'How much the hand or the car moves the picture.', 'Explains the setting "Camera shake".'],
+    ['engine.set.shake_hint', 'How much the picture sways and shakes.', 'Explains the setting "Camera shake": what the hand that films does, or the car or aircraft the camera is in.'],
     ['engine.set.flashes', 'Flashes', 'Setting: how hard bright flashes in the picture are.', 24],
     ['engine.set.flashes_full', 'Full', 'Value of the settings "Flashes" and "Detail".', 18],
     ['engine.set.flashes_soft', 'Soft', 'Value of the setting "Flashes".', 18],
@@ -160,7 +160,7 @@ export const OWN: Readonly<Record<string, readonly OwnLine[]>> = {
   dev: [
     ['dev.sign', 'DEV', 'In the corner of the picture while something about the game has been changed.', 6],
     ['dev.service', 'SERVICE', 'Heading of the dev mode, as on the hidden pages of a camcorder.', 14],
-    ...each('dev.tab.', 'Tab of the dev mode.', ['Tune', 'More', 'Rules', 'Time', 'Go to', 'View'], 8),
+    ...each('dev.tab.', 'Tab of the dev mode.', ['Tune', 'Rules', 'Time', 'Go to', 'View'], 8), ['dev.tab.more', 'Tune {number}', 'Tab of the dev mode: a second and a third page of what the tab "Tune" has.', 8],
     ...same('dev.tune.', 'Dev mode, below the sliders.', { usual: 'The game has {value}.', later: 'The game has {value}. Counts from the next try on.', note: 'next try', back: "Back to the game's values", copy: 'Copy the values', copy_hint: 'What you have changed, with build and seed, for whoever makes the game.', copied: 'Copied', values: 'The values' }),
     ...each('dev.knob.', 'Dev mode, a slider.', ['Walking pace', 'Running pace', 'Seconds he can run', 'Health', 'What hits him hurts', 'Lamp battery lasts', 'Moonlight', 'His car can take'], 26),
     ...same('dev.rules.', 'Dev mode, a switch, or what explains it.', { safe: 'Nothing hurts me', safe_hint: 'What the game itself decides still ends the run.', endless: 'Nothing runs out', endless_hint: 'Ammunition, battery and breath.' }),
@@ -195,8 +195,8 @@ export const OWN: Readonly<Record<string, readonly OwnLine[]>> = {
     ['engine.together.how_coop', 'Together', 'Below "2 players, split screen": how they play.', 24],
     ['engine.together.how_versus', 'Against each other', 'Below "2 players, split screen": how they play.', 24],
     ...same('engine.together.', 'Everybody chooses what he plays with by pressing a button on it.', {
-      free_side: 'Everybody presses a button on what he plays with: a controller, or a side of the keyboard.', free_other_side: 'Everybody presses a button on what he plays with: a controller, or the other side of the keyboard.',
-      free_keyboard: 'Everybody presses a button on what he plays with: a controller, or the keyboard.', free_pad: 'Everybody presses a button on what he plays with: a controller.',
+      free_side: 'Player {number}: press a button on a controller, or a key on one side of the keyboard.', free_other_side: 'Player {number}: press a button on a controller, or a key on the other side of the keyboard.',
+      free_keyboard: 'Player {number}: press a button on a controller, or any key.', free_pad: 'Player {number}: press a button on a controller.',
     }, 130),
     ['engine.together.press', 'Press a button', 'Beside the place of a player who is still missing.', 28],
     ...same('engine.together.', 'What a player has in his hands, beside his place.', { keyboard: 'Keyboard', keyboard_and_mouse: 'Keyboard and mouse', pad: 'Controller', pad_playstation: 'PlayStation controller', pad_xbox: 'Xbox controller' }, 28),
