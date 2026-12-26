@@ -41,7 +41,7 @@ class View:
 
     def __getstate__(self):
         """small enough for the disk; the rest is worked out again"""
-        d = {k: v for k, v in self.__dict__.items() if k not in ('on', 'cover', 'nrm', 'face', 'bary', 'depth', 'fade')}
+        d = {k: v for k, v in self.__dict__.items() if k not in ('on', 'cover', 'lost', 'nrm', 'face', 'bary', 'depth', 'fade')}
         for k, (kind, size) in self.KEEP.items():
             if d.get(k) is not None:
                 d[k] = np.round(d[k] * size).astype(kind) if size > 1 else d[k].astype(kind)

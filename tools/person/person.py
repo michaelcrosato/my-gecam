@@ -15,6 +15,7 @@ for k in ('OMP_NUM_THREADS', 'OPENBLAS_NUM_THREADS', 'MKL_NUM_THREADS', 'NUMBA_N
 import cv2
 import numpy as np
 from PIL import Image
+from scipy.sparse.csgraph import connected_components
 from scipy.spatial import cKDTree
 
 HERE = Path(__file__).resolve().parent
@@ -30,8 +31,8 @@ import photos
 import see
 from adults import Missing
 from body import Body, Camera, Surface, drawn, stand, unit
-from paint import begin, strange
-from shape import View, fit, hold, steady
+from paint import begin, light, strange, unveiled
+from shape import View, carry, cavity, fit, hold, steady
 
 
 def say(*a):
@@ -217,7 +218,7 @@ def soften(s, p, steps=1450, many=MANY):
         hit = v.face >= 0
         weight = np.zeros(v.face.shape, np.float32)
         weight[hit] = (W[tri[v.face[hit]]] * v.bary[hit]).sum(1)
-        targets.append(Target(v.c, v.on, weight, v.cover, own=None if v.only is None else torch.from_numpy(v.only[f].astype(np.float32))))
+        targets.append(Target(v.c, v.on, weight * (1 - v.lost), np.maximum(v.cover, v.lost), own=None if v.only is None else torch.from_numpy(v.only[f].astype(np.float32))))
     B.both[:] = torch.from_numpy(a.part[t[np.arange(len(t)), w.argmax(1)]] == HAIR)
     poses = in_motion(s, a, p, f, w)
     say(f'   {len(f)} blobs, {np.percentile(gap, 5) * 1000:.1f} to {np.percentile(gap, 95) * 1000:.1f} mm apart, against {len(targets)} photographs and {len(poses)} pictures in motion')
@@ -258,9 +259,25 @@ def mouth(s, p, a, inside, flesh=460, teeth=80):
     depth = cv2.medianBlur(cv2.medianBlur(np.where(np.isfinite(depth), depth, front.far).astype(np.float32), 5), 5)  # without the slit between the lips
     skin = lambda x: front.eye[2] - depth[tuple(np.clip(front(x)[:, k].astype(int), 0, m - 1) for k, m in ((1, front.h), (0, front.w)))]
     # how far the upper lip comes down when the mouth is open
-    upright = s.toT[J['head']] @ np.linalg.inv(s.body.moves(SPEAKING)[0][J['head']])
-    face = s.seen(front, moved(s, SPEAKING, a.W)[0] @ upright[:3, :3].T + upright[:3, 3])[0]
-    hole = ((face >= 0) & inside[face])[:, front.w // 2 - 32:front.w // 2 + 33]
+    wide = s.body.moves(SPEAKING)[0]
+    upright = s.toT[J['head']] @ np.linalg.inv(wide[J['head']])
+    open_ = moved(s, SPEAKING, a.W)[0] @ upright[:3, :3].T + upright[:3, 3]
+    face = s.seen(front, open_)[0]
+    lips_ = s.seen(front, open_, only=~inside)[2]
+    near = np.isfinite(lips_) & (lips_ < front.eye[2] - lip[2] - step[2] + 0.05)  # through the open mouth one sees the collar behind the head
+    lips_ = cv2.erode(np.where(near, lips_, 99).astype(np.float32), np.ones((9, 9), np.uint8))
+
+    def behind(x, W, slope=0.7):
+        """whether it lies behind the skin with the mouth open as well, and can be seen through it at all: the deeper, the farther aside. Whatever else lay there would shine through the skin"""
+        deep = lip[2] + step[2] - x[:, 2]
+        A, B = (np.einsum('nj,jab->nab', W, M[:, :3]) for M in (s.toT, wide))
+        x = np.einsum('nab,nb->na', np.linalg.inv(A[:, :, :3]), x - A[:, :, 3])
+        x = (np.einsum('nab,nb->na', B[:, :, :3], x) + B[:, :, 3]) @ upright[:3, :3].T + upright[:3, 3]
+        at = tuple(np.clip(front(x)[:, k].astype(int), 0, m - 1) for k, m in ((1, front.h), (0, front.w)))
+        return ((lips_[at] > 90) | (front.eye[2] - x[:, 2] > lips_[at] + 0.0015)) & (away[at] < 0.0012 + slope * np.maximum(deep - 0.004, 0))
+    hole = (face >= 0) & inside[face]
+    away = cv2.distanceTransform((~hole).astype(np.uint8), cv2.DIST_L2, 5) / 4000 if hole.any() else np.full(hole.shape, 9.0)  # metres from the open mouth
+    hole = hole[:, front.w // 2 - 32:front.w // 2 + 33]
     hole = hole[:, hole.any(0)]
     edge = front.eye[1] + (front.h / 2 - np.median(hole.argmax(0))) / 4000 if hole.shape[1] > 20 else None
     ids = np.nonzero(inside)[0]
@@ -282,14 +299,16 @@ def mouth(s, p, a, inside, flesh=460, teeth=80):
     color = lips * [0.55, 0.42, 0.42] * (1 - deep) + np.array([0.09, 0.035, 0.032]) * deep
     size = np.where(deep[:, 0] > 0.4, 0.65 * gap, np.minimum(0.6 * gap, 0.0024))
     d, _ = cKDTree(s.X[(a.name == 'head') & (a.exposed > 0.1)]).query(x)
-    size, ok = np.minimum(size, 0.6 * d), (d > 0.0025) & (x[:, 2] < skin(x) - 0.002)  # nothing may stick out through the skin
-    out = [discs(x[ok], n[ok], size[ok], color[ok], on_surface(s, a, f, w)[0][ok], MOUTH, ROUGH[MOUTH])]
+    W = on_surface(s, a, f, w)[0]
+    size, ok = np.minimum(size, 0.6 * d), (d > 0.0025) & (x[:, 2] < skin(x) - 0.002) & behind(x, W)  # nothing may stick out through the skin
+    out = [discs(x[ok], n[ok], size[ok], color[ok], W[ok], MOUTH, ROUGH[MOUTH])]
     # and darkness behind it all, or one looks through at the back of the head from inside
     bone = np.eye(len(J))
     x = lip + step + np.stack(np.meshgrid(np.linspace(-0.022, 0.022, 10), np.linspace(-0.022, 0.012, 8), [-0.034]), -1).reshape(-1, 3)
     d, _ = cKDTree(s.X[(a.name == 'head') & (a.exposed > 0.1)]).query(x)
-    x = x[(d > 0.006) & (x[:, 2] < skin(x) - 0.012)]
-    out.append(discs(x, np.repeat([[0, 0, 1.0]], len(x), 0), 0.0042, np.repeat([[0.075, 0.03, 0.028]], len(x), 0), np.repeat(0.5 * (bone[J['head']] + bone[J['jaw']])[None], len(x), 0).astype(np.float32), MOUTH, ROUGH[MOUTH]))
+    W = np.repeat(0.5 * (bone[J['head']] + bone[J['jaw']])[None], len(x), 0).astype(np.float32)
+    ok = (d > 0.006) & (x[:, 2] < skin(x) - 0.012) & behind(x, W)
+    out.append(discs(x[ok], np.repeat([[0, 0, 1.0]], ok.sum(), 0), 0.0042, np.repeat([[0.075, 0.03, 0.028]], ok.sum(), 0), W[ok], MOUTH, ROUGH[MOUTH]))
     # the teeth, spread evenly over what faces the lips; the library lets the lower ones hang half on the skull: here each row is one piece
     rng = np.random.default_rng(5)
     for row, W, up in ((hangs <= 0.1, bone[J['head']], lift), (hangs > 0.1, 0.25 * bone[J['head']] + 0.75 * bone[J['jaw']], 0)):
@@ -300,6 +319,9 @@ def mouth(s, p, a, inside, flesh=460, teeth=80):
         t = rng.choice(t, 4000, p=size / size.sum())
         w = rng.dirichlet(np.ones(3), 4000)
         q = (X[I[t]] * w[..., None]).sum(1)
+        high = [np.ptp(np.percentile(q[b, 1], (5, 95))) if b.sum() > 30 else 0 for b in (np.abs(q[:, 0] - lip[0] - m) < 0.0015 for m in np.linspace(-0.0075, 0.0075, 6))]
+        if min(high) < (0.002 if W[J['head']] == 1 else max(0.002, 0.55 * max(high))):  # a few single teeth would be fangs, above all below
+            continue
         pick, far = [int(q[:, 2].argmax())], np.full(len(q), 9.0)
         while len(pick) < teeth:  # always the place that is farthest from all chosen ones
             far = np.minimum(far, np.linalg.norm(q - q[pick[-1]], axis=1))
@@ -307,7 +329,9 @@ def mouth(s, p, a, inside, flesh=460, teeth=80):
         x = q[pick] + step + [0, up, 0.0005]
         x[:, 2] = np.minimum(x[:, 2], skin(x) - 0.003)  # whatever lips the photo gave him, they lie before the teeth
         back = np.clip((lip[2] + step[2] - x[:, 2] - 0.006) / 0.03, 0, 1)[:, None]
-        out.append(discs(x, unit(turned_to[t[pick]] + [0, 0, 0.5]), 0.62 * far.max() * 1.25, np.array([0.65, 0.58, 0.49]) * (1 - 0.7 * back), np.repeat(W[None], teeth, 0).astype(np.float32), MOUTH, ROUGH[MOUTH]))
+        size, W = 0.62 * far.max() * 1.25, np.repeat(W[None], teeth, 0).astype(np.float32)
+        ok = behind(x + [0, -0.6 * size if up is lift else 0, 0], W, 0)  # what the lip covers would only shine through it
+        out.append(discs(x[ok], unit(turned_to[t[pick]] + [0, 0, 0.5])[ok], size, (np.array([0.65, 0.58, 0.49]) * (1 - 0.7 * back))[ok], W[ok], MOUTH, ROUGH[MOUTH]))
     return out
 
 
@@ -351,7 +375,7 @@ def shaded(s, p, a, side, many):
     head = a.name == 'head'
     strip = np.nonzero((down[t].min(1) > 0.03) & head[t].all(1) & (np.abs(X[t[:, 0]] - eye).max(1) < 0.03))[0]
     away = np.linalg.norm((X - eye)[:, :2], axis=1)
-    beside = head & (down < 0.02) & (away > 0.013) & (away < 0.028) & (X[:, 1] < eye[1] + 0.003) & (a.exposed > 0.2)
+    beside = head & (down < 0.02) & (away > 0.013) & (away < 0.028) & (X[:, 1] < eye[1] + 0.003) & (np.abs(X[:, 2] - eye[2]) < 0.035) & (a.exposed > 0.2)
     if len(strip) < 8 or beside.sum() < 12:
         return []
     c = p.color[beside]
@@ -420,13 +444,59 @@ About ten minutes, four pictures of Codex. LOOK at what it names in the end: bod
 Everything lies in .cache/person/: work/<id> the photographs, out/<id> the finished file <id>.blobs, the same in full precision (full.npz), and the check pictures."""
 
 
+def faithful(s, p):
+    """An image model likes light skin, and it shifts a colour now and then. But a game that asks for the man in the dark red shirt wants dark red, and the library's people are
+    balanced for the light of the games. So what has strayed from the library in the large goes part of the way back: bare skin in its brightness, each garment in its colour.
+    ->  factors for the light of each place, n x 3, or None if the clothes are not the library's"""
+    from blobs import lab, skinlike
+    if not p.texture:
+        return None
+    J, t = s.body.J, s.place[s.I]
+    part, code, k = np.full(len(s.X), '', object), np.zeros(len(s.X)), np.ones((len(s.X), 3))
+    part[s.place] = np.array(s.names, object)[s.V['part']]
+    code[t] = np.round(s.texture(np.arange(len(t)), np.full((len(t), 3), 1 / 3), 'orm')[:, :1] * 3)  # so the library marks tops, trousers and shoes
+    new, old = light(unveiled(p.color)), light(p.lib)
+    near = (part == 'head') & (np.min([np.linalg.norm(s.X - s.joints[J[q]], axis=1) for q in ('nose', 'leftCheek', 'rightCheek', 'browMiddle')], 0) < 0.022) & (p.known > 0.5)
+    near &= skinlike(lab(p.color)) & skinlike(lab(p.lib))
+    if near.sum() > 60:  # no mask, no visor
+        bright = lambda c: np.median(np.log(c[near] @ [0.2126, 0.7152, 0.0722]))
+        far = bright(old) - bright(new)
+        if far < -0.15:  # never lighter than in the photograph: that would burn out in the sun
+            k[(part == 'head') | ((part == 'skin') & (code == 0))] = np.exp(max(0.65 * far, -0.5))
+    kit = (part == 'gear') & (code == 0)  # helmet, belt, bags
+    _, piece = connected_components(p.near, directed=False)
+    low = np.full(piece.max() + 1, 9.0)
+    np.minimum.at(low, piece, s.X[:, 1])
+    hat = (part == 'head') & (low[piece] > s.joints[J['browMiddle']][1] - 0.06)  # a cap is a piece of its own on the head
+    cloth = part == 'cloth'
+    lost, sure = np.nonzero(cloth & (code == 0))[0], np.nonzero(cloth & (code > 0))[0]
+    if len(lost) and len(sure):  # what lies beside marked cloth of the same colour is the same cloth; a tie is not
+        beside = sure[cKDTree(s.X[sure]).query(s.X[lost])[1]]
+        same = np.abs(p.lib[lost] - p.lib[beside]).max(1) < 0.15
+        code[lost[same]] = code[beside[same]]
+    plain = cloth & (code == 0) if not len(sure) else np.zeros(len(s.X), bool)  # some bodies have their clothes without any mark
+    for on in (kit, hat, plain, *(np.isin(part, ('cloth', 'gear', 'skin')) & (code == c) for c in (1, 2, 3))):
+        seen = on & (p.known > 0.5)
+        if seen.sum() > 300:
+            a, b = old[seen].mean(0), new[seen].mean(0)
+            f = np.clip(((a + 0.006) / (b + 0.006)) ** 0.7, 0.66, 1.3)
+            dim = (f * b @ [0.2126, 0.7152, 0.0722]) / (b @ [0.2126, 0.7152, 0.0722])
+            pale = lambda c: 1 - c.min(-1) / np.maximum(c.max(-1), 1e-3)
+            hue, some = np.where(on, np.clip(pale(new + 0.01) / max(pale(b + 0.01), 0.05), 0, 1), 0), on.astype(float)  # white stripes on a red jacket stay white
+            for _ in range(5):  # softly, or the cloth gets stains
+                hue, some = p.beside @ hue, p.beside @ some
+            k[on] = min(dim, 1) * (f / dim) ** (hue / np.maximum(some, 1e-6))[on][:, None]
+    say('   light times: ' + ', '.join(f'{n} {np.round(np.median(k[m], 0), 2)}' for n, m in (('face', part == 'head'), ('kit', kit), ('hat', hat), ('cloth', plain), ('top', code == 1), ('trousers', code == 2), ('shoes', code == 3)) if m.any() and (np.median(k[m], 0) != 1).any()))
+    return k
+
+
 def finish(id, s, p, extra):
     """from the painted body to the file and its check pictures"""
     out = HOME / 'out' / id
     out.mkdir(parents=True, exist_ok=True)
     t = time.time()
     say('5. blobs')
-    fine, a = soften(s, p)
+    fine, a = soften(s, p.unveil(faithful(s, p)))
     head = about(s, a, fine, extra)
     np.savez_compressed(out / 'full.npz', head=json.dumps(head), joint_moves=s.toT, **{k: (v.astype(np.float32) if v.dtype == np.float64 else v) for k, v in fine.items()})
     size = write(id)
@@ -445,6 +515,11 @@ def again_blobs(id):
     adults.body(s.body.id, s.body.data)
     if not hasattr(s, 'first'):
         s.first = Surface(s.body, stand()).X
+    inner = cavity(s, s.first)
+    if not hasattr(s, 'inner') or not np.array_equal(inner[0], s.inner[0]):  # what belongs to the inside of the mouth is found better now than when this one was painted
+        s.inner = inner
+        carry(s, s.first)
+        p.__setstate__({'s': s, 'views': p.views, 'texture': p.texture})
     finish(id, s, p, {'id': id})
 
 

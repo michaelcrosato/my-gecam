@@ -65,7 +65,6 @@ async function buildGame(dir, { stage, seconds = 900, say = () => {}, who = {}, 
 /** Who wrote this build: 52in1 names him with the game. */
 const author = (c) => Object.fromEntries(['model', 'effort', 'harness'].map((k) => [k, typeof c.flags[k] === 'string' ? c.flags[k] : '']));
 async function build(c) {
-  if (c.flags.out && fs.existsSync(c.flags.out) && fs.statSync(c.flags.out).isDirectory()) c.oops(`--out ${c.flags.out} is a folder`, `name the file: --out ${path.join(c.flags.out, 'game.html')}`);
   const dir = c.gameDir(), out = path.resolve(c.flags.out ?? path.join(dir, 'game.html')), { html } = await buildGame(dir, { stage: c.stage, seconds: c.num('seconds', 900), say: (t) => console.log(t), who: author(c), old: out });
   fs.writeFileSync(out, html); console.log(`${c.rel(out)}  ${kb(html.length)}`);
 }
@@ -122,7 +121,7 @@ async function testGame(c, dir) {
       }), wrong = demos.find((d) => d.error), scenes = demos.filter((d) => d.clip), picks = demos.filter((d) => d.choice);
       const unlisted = await p.eval(() => [...__gecamSession.tongue.missing.values()].map((m) => m.text)), { wrongWords } = await import('./lines.mjs'), left = await wrongWords(dir, words);
       if (!words.failed) check(!unlisted.length && !left.length, `its words are ready for translators: ${words.own} lines of its own, ${Object.keys(words.block.lines).length - words.own} of the engine; all that was shown in these runs is among them`, left.length ? `${c.rel(left[0].file)}:${left[0].line}: ${left[0].what}. ${left[0].fix}${left.length > 1 ? ` (${left.length - 1} more: ./gecam check ${c.rel(dir)})` : ''}` : `shown and in no line: ${unlisted.slice(0, 5).map((t) => JSON.stringify(t)).join(', ')}. Texts are found where they are written in the source: ./gecam play ${c.rel(dir)} says where these come from.`);
-      check(!wrong, `the finished file plays through: ${scenes.length} scene${scenes.length > 1 ? 's' : ''} of its title (${scenes.map((d) => d.clip).join(', ')})${picks.length ? `, ${picks.length} more answer${picks.length > 1 ? 's' : ''} a player can choose` : ''} and ${demos.length - scenes.length - picks.length} whole runs`, wrong ? `${wrong.clip ? `the scene "${wrong.clip}", where g.demo and g.cheat are true` : wrong.choice ? `a run with --choose ${wrong.choice}` : `a run with seed ${wrong.seed}`}, ${wrong.time.toFixed(0)} s after it began: ${wrong.error.split('\n').slice(0, 2).join(' ')}` : '');
+      check(!wrong, `the finished file plays through: ${scenes.length} scene${scenes.length > 1 ? 's' : ''} of its title (${scenes.map((d) => d.clip).join(', ')})${picks.length ? `, ${picks.length} more answer${picks.length > 1 ? 's' : ''} a player can choose` : ''} and ${demos.length - scenes.length - picks.length} whole runs`, wrong ? `${wrong.clip ? `the scene "${wrong.clip}", where g.demo, g.cheat.safe and g.cheat.endless are true` : wrong.choice ? `a run with --choose ${wrong.choice}` : `a run with seed ${wrong.seed}`}, ${wrong.time.toFixed(0)} s after it began: ${wrong.error.split('\n').slice(0, 2).join(' ')}` : '');
     }
     check(!p.errors.length, 'no errors', p.errors[0]?.text.split('\n').slice(0, 3).join(' '));
   } finally { await b.close(); free(); }

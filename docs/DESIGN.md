@@ -249,8 +249,9 @@ could never catch up with, and is not behind for ever. Every second step carries
 than 30 a second. They show him as a ghost, half exposed: somebody on foot a moment late, so that his steps are whole ones, a car or an aircraft carried on to where it is now, because at 60 metres
 a second a moment late is a car length and more. Ghosts take part in nothing: no rule, no ray, no shadow, no sound. What another page says is somebody else's word: it is read against what this
 page has, builds at most one new figure in two seconds, and is never an error. A page that nobody looks at goes on by the timer of a worker. One that was loaded again begins at a 0 of its own, so
-everybody is shown by his own clock (`round.ts`). `hub/` knows nothing of the network but the hub's own client (`tools/hub/session.js`, never edited), and is tested with the hub's own code on one
-virtual clock: with a stand-in for the game on a poor network (`tests/hub-lab.ts`), and with the engine's own session and whatever can go wrong (`tests/hub-real.ts`).
+everybody is shown by his own clock (`round.ts`), and has heard nothing of what was said once: every page asks the others what they look like when it begins. Whoever has to hold out in a challenge has to be there,
+which a slow machine is and a phone with something else in front is not (`RoundPlay.present`). `hub/` knows nothing of the network but the hub's own client (`tools/hub/session.js`, never edited), and is tested
+with the hub's own code on one virtual clock: with a stand-in for the game on a poor network (`tests/hub-lab.ts`), and with the engine's own session and whatever can go wrong (`tests/hub-real.ts`).
 
 **One world on several machines** (`hub/world.ts` for both sides, `host.ts` for the copy that decides, `guest.ts` for the others) stands on `core/link.ts`. Every copy builds the world and takes its first
 step; from then on one of them runs the rules, and the others hold still (`run.follow()`): no `update`, no sequence, no will, no harm. Step n is due at n / 60 s of the hub's clock everywhere, and every
