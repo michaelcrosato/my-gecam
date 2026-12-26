@@ -75,9 +75,9 @@ function pointer(length: number, wide: number, tail: number, tip = 0.35): Buffer
   const g = new BufferGeometry(); g.setAttribute('position', new Float32BufferAttribute(v, 3)); g.setAttribute('normal', new Float32BufferAttribute(v.map((_, i) => (i % 3 === 2 ? 1 : 0)), 3)); g.setAttribute('uv', new Float32BufferAttribute(new Array((v.length / 3) * 2).fill(0.5), 2)); return g;
 }
 
-/** Needle of the radio compass: an arrow one can tell from its tail across a cabin. */
+/** Needle of the radio compass: a broad head on a short thin tail, for on a phone the whole dial is a fingernail wide and one still has to see which end points. */
 function arrow(r: number): BufferGeometry {
-  const h = 0.0007, w = r * 0.055, v = [[-w, -r * 0.74], [w, -r * 0.74], [w, r * 0.42], [-w, -r * 0.74], [w, r * 0.42], [-w, r * 0.42], [-r * 0.21, r * 0.38], [r * 0.21, r * 0.38], [0, r * 0.86], [-r * 0.13, -r * 0.8], [r * 0.13, -r * 0.8], [0, -r * 0.5]].flatMap(([x, y]) => [x, y, h]);
+  const h = 0.0007, w = r * 0.05, v = [[-w, -r * 0.56], [w, -r * 0.56], [w, r * 0.3], [-w, -r * 0.56], [w, r * 0.3], [-w, r * 0.3], [-r * 0.3, r * 0.24], [r * 0.3, r * 0.24], [0, r * 0.9]].flatMap(([x, y]) => [x, y, h]);
   const g = new BufferGeometry(); g.setAttribute('position', new Float32BufferAttribute(v, 3)); g.setAttribute('normal', new Float32BufferAttribute(v.map((_, i) => (i % 3 === 2 ? 1 : 0)), 3)); g.setAttribute('uv', new Float32BufferAttribute(new Array((v.length / 3) * 2).fill(0.5), 2)); return g;
 }
 /** Figures on small drums behind a window, for those who do not read hands. */
