@@ -6,9 +6,17 @@ and the body or mount that shakes them all.
 
 ![Ten moments from five games: a stairway on a camcorder, a police raid, Tokyo at night, a cockpit in Alaska, a man who looks for Bigfoot](docs/img/five-games.jpg)
 
-These five games were made by fresh agents who had nothing but this engine and one page of guide. The same briefs, given to agents without it, cost two and
+These five games were begun by fresh agents who had nothing but this engine and one page of guide, and have grown with it since. The same briefs, given to agents without it, cost two and
 a half times as many new tokens, and the games were poorer ([how it was measured](bench/README.md)). To play them: `./gecam build games/tape4`, or `warrant`,
 `wangan`, `kestrel`, `big-feet`, and open the `game.html` it makes.
+
+People are made of tens of thousands of soft points, lit, shadowed and filmed like everything else. The photographs behind them came from an image
+generator: the library's cast of about seventy adults is invented, and one sentence with one command makes another. As on television, the tape hides
+their faces unless you say otherwise.
+
+What every game has without a line of its own: a title that plays itself, settings, a pause with sliders for whoever is still tuning, saves, clips, a
+controller held ten feet from a television, keyboard and mouse, and a phone held either way. With one line more, two to four play at one screen, and on
+[52in1.com](https://52in1.com) friends play side by side, against each other's ghosts, for a short challenge, or together in one world.
 
 Somebody who films, half a second late, and finds whoever is talking:
 
