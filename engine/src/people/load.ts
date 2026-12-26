@@ -132,6 +132,11 @@ export const FITS: [string, string, number][] = [['m_idle_neutral_01', 'f_idle_n
 /** The bones of the light body, as many as light can tell apart. Everything else goes with the nearest of them. */
 export const SOLID = ['hips', 'spine', 'chest', 'upperChest', 'head', 'leftUpperArm', 'leftLowerArm', 'leftHand', 'rightUpperArm', 'rightLowerArm', 'rightHand', 'leftUpperLeg', 'leftLowerLeg', 'leftFoot', 'rightUpperLeg', 'rightLowerLeg', 'rightFoot'].map((n) => J[n]);
 const PIECE = JOINTS.map((_, i) => { let j = i; while (!SOLID.includes(j)) j = PARENT[j]; return SOLID.indexOf(j); });
+/**
+ * Pieces of people made of blobs that stay as thick as one sees them, for it is their shadows on a face, a chest or a belly that one looks at: head with peak and chin, arms, and hands. Rays that begin at
+ * such people look twice at what is near (`shy` in light/trace.ts). Only what would stand out by more than `SPARE` somewhere, as a stiff upper arm does before the armpit, is drawn in by the rest, and shades nothing close by.
+ */
+const THICK = SOLID.map((j) => /^head$|Arm$/.test(JOINTS[j])), PALMS = SOLID.map((j) => /Hand$/.test(JOINTS[j])), SPARE = 0.012;
 /** How far a piece may be cut down before a limb would vanish: hands and faces little, coats more. */
 const DEEPEST = SOLID.map((j) => (/Hand/.test(JOINTS[j]) ? 0.008 : JOINTS[j] === 'head' ? 0.012 : /LowerArm|Foot/.test(JOINTS[j]) ? 0.022 : /UpperArm|LowerLeg/.test(JOINTS[j]) ? 0.03 : 0.045));
 
@@ -182,7 +187,7 @@ async function askStandIn(p: Prototype, clips: ReadonlyMap<string, Clip>): Promi
 export function standIn(p: Prototype, clips: ReadonlyMap<string, Clip>): NonNullable<Prototype['rays']> {
   if (p.rays) return p.rays;
   const { shape, ranges, names, maps } = p.far, n = shape.P.length / 3, ahead = fits.get(p), { poses, inverses } = ahead ?? posesOf(p, clips), { P, N, main, stuck } = ahead?.here ?? (ahead?.job.cancel(), fitted(shape, ...poses, PIECE)); fits.delete(p);
-  names.forEach((name, k) => { if (name === 'hair') return; for (const i of new Set(shape.I.subarray(ranges[k][0], ranges[k][0] + ranges[k][1]))) { const d = Math.min(DEEPEST[main[i]], stuck[i] + 0.003); stuck[i] -= d; for (let a = 0; a < 3; a++) P[i * 3 + a] -= N[i * 3 + a] * d; } });
+  const shy = p.blobs ? new Uint8Array(n) : null; names.forEach((name, k) => { if (name === 'hair') return; for (const i of new Set(shape.I.subarray(ranges[k][0], ranges[k][0] + ranges[k][1]))) { const j = main[i], thick = shy && THICK[j], d = shy && PALMS[j] ? 0 : Math.max(0, Math.min(DEEPEST[j], thick ? stuck[i] - SPARE : stuck[i] + 0.003)); if (thick && d) shy[i] = 1; stuck[i] -= thick ? d + SPARE : d; for (let a = 0; a < 3; a++) P[i * 3 + a] -= N[i * 3 + a] * d; } });
   // Light must get into an open mouth: the stand-in has no lips.
   const head = names.indexOf('head'), I = shape.I.slice(), lips = (i: number) => { let w = 0; for (let k = 0; k < 4; k++) if (/lip|tongue|MouthCorner/i.test(JOINTS[shape.J[i * 4 + k]])) w += shape.W[i * 4 + k]; return w; };
   if (head >= 0) for (let t = ranges[head][0]; t < ranges[head][0] + ranges[head][1]; t += 3) if (lips(I[t]) + lips(I[t + 1]) + lips(I[t + 2]) > 1.1) I[t + 1] = I[t + 2] = I[t];
@@ -191,7 +196,8 @@ export function standIn(p: Prototype, clips: ReadonlyMap<string, Clip>): NonNull
   // Every garment is a piece of its own, so that a mirror shows trousers in the colour of the trousers.
   const list = names.map((name, k) => ({ name, range: ranges[k], map: maps[k] })), b = names.indexOf('body'), kinds = b < 0 ? null : worn(shape, ranges[b], p.far.orm[b]);
   if (kinds) { const [a, n] = ranges[b], was = I.slice(a, a + n), split: typeof list = []; let o = a; for (let c = 0; c < 4; c++) { const from = o; kinds.forEach((k, t) => { if (k === c) { I.set(was.subarray(t * 3, t * 3 + 3), o); o += 3; } }); if (o > from) split.push({ name: GARMENTS[c], range: [from, o - from], map: maps[b] }); } list.splice(b, 1, ...split); }
-  return (p.rays = { geometry: geometryOf({ ...shape, I, J: B, W, P, N }, list.map((l) => l.range)), names: list.map((l) => l.name), inverses, materials: list.map((l) => forRays(l.map, { skin: l.name === 'head', cut: l.name === 'hair' ? 0.75 : undefined })) });
+  const geometry = geometryOf({ ...shape, I, J: B, W, P, N }, list.map((l) => l.range)); if (shy) geometry.userData.shy = shy;
+  return (p.rays = { geometry, names: list.map((l) => l.name), inverses, materials: list.map((l) => forRays(l.map, { skin: l.name === 'head', cut: l.name === 'hair' ? 0.75 : undefined })) });
 }
 /** Joint matrices times inverse binds, 16 numbers each. */
 export function matrices(sk: Skeleton80, inverse: Float32Array): Float32Array {

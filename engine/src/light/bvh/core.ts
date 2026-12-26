@@ -35,6 +35,8 @@ export interface RayTriangles {
   uv: Float32Array;
   /** Index into the mesh's own list of materials. */
   slot: Uint16Array;
+  /** 1 for triangles that get TriFlag.Shy, whatever they are made of. */
+  shy?: Uint8Array;
 }
 export interface BuiltMesh {
   /** Node links count from `at`, those to triangles from `first`: both 0 until a ray world has found it a place. `world`: which one that was, by its number. */
@@ -65,10 +67,10 @@ export interface Opaque {
 /** What bodies walk on and shots hit: triangles with their search tree, and nothing for the eye. */
 export interface Body { pos: Float32Array; slot: Uint16Array; f32: Float32Array; order: Uint32Array; nodeCount: number; depth: number }
 
-export const TriFlag = { Alpha: 0x80000000, NoShadow: 0x40000000 } as const;
+export const TriFlag = { Alpha: 0x80000000, NoShadow: 0x40000000, /** Throws no shadow on what is close to it if that is somebody made of blobs (`shy` in trace.ts): what of the plain body stands before the skin. */ Shy: 0x20000000 } as const;
 
 export function treeCore() {
-  const BINS = 16, SMALL = 6, ALPHA = 0x80000000, HOLLOW = 0x40000000;
+  const BINS = 16, SMALL = 6, ALPHA = 0x80000000, HOLLOW = 0x40000000, SHY = 0x20000000;
 
   /** Bounds of each triangle, 6 floats: min.xyz, max.xyz. `pos` holds 9 floats per triangle. */
   function triangleBoxes(pos: Float32Array, triCount = pos.length / 9): Float32Array {
@@ -423,14 +425,14 @@ export function treeCore() {
   }
 
   /** The buffers the graphics card traces: nodes, leaf-ordered triangles and shading attributes. `matFlags`, for each material: TriFlag bits, plus average opacity (0-255) in bits 16-23. */
-  function buildMesh({ pos, nrm, uv, slot: mat }: RayTriangles, matFlags: Uint32Array): BuiltMesh {
+  function buildMesh({ pos, nrm, uv, slot: mat, shy }: RayTriangles, matFlags: Uint32Array): BuiltMesh {
     const n = pos.length / 9, bvh = buildBvh2(triangleBoxes(pos, n), n), enc = encodeBvh2(bvh), { order } = enc;
     const tris = new Float32Array(n * 12), tu = new Uint32Array(tris.buffer), attrs = new Uint32Array(n * 6);
     const q10 = (x: number) => { const f = x - Math.floor(x); return Math.round((x !== 0 && f === 0 ? 1 : f) * 1023); };
     for (let i = 0; i < n; i++) {
       const t = order[i], p = t * 9, o = i * 12, a = i * 6, w = t * 6;
       for (let k = 0; k < 3; k++) { tris[o + k] = pos[p + k]; tris[o + 4 + k] = pos[p + 3 + k] - pos[p + k]; tris[o + 8 + k] = pos[p + 6 + k] - pos[p + k]; }
-      tu[o + 3] = matFlags[mat[t]] | mat[t];
+      tu[o + 3] = matFlags[mat[t]] | mat[t] | (shy?.[t] ? SHY : 0);
       if (matFlags[mat[t]] & ALPHA) {
         tu[o + 7] = q10(uv[w]) | (q10(uv[w + 1]) << 10) | (q10(uv[w + 2]) << 20); tu[o + 11] = q10(uv[w + 3]) | (q10(uv[w + 4]) << 10) | (q10(uv[w + 5]) << 20);
       }

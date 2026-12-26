@@ -149,7 +149,7 @@ export class Crowd {
     });
     // For shadows and mirrors a stiff figure per member is enough.
     const sk = new Skeleton80(k.proto.rest), t = k.table.tex.image.data as unknown as Float32Array, row = k.members[0].rest.base, M = new Float32Array(N * 16); for (let j = 0; j < N; j++) for (let a = 0; a < 3; a++) for (let b = 0; b < 4; b++) M[j * 16 + b * 4 + a] = t[(row * WIDE + MAIN_OF[j] * 3 + a) * 4 + b]; void sk;
-    const p = skinned(shape, M); for (let i = 0; i < p.P.length; i++) p.P[i] -= p.N[i] * 0.032; const im = new InstancedMesh(geometryOf({ ...shape, P: p.P, N: p.N }, ranges), names.map((n, i) => forRays(maps[i], { skin: n === 'head', cut: n === 'hair' ? 0.75 : undefined })) as any, k.members.length); im.userData.solid = false; im.frustumCulled = false; im.name = 'crowd rays'; im.instanceColor = new InstancedBufferAttribute(new Float32Array(k.members.length * 3).fill(1), 3); k.shadow = im; this.object.add(im);
+    const p = skinned(shape, M); for (let i = 0; i < p.P.length; i++) p.P[i] -= p.N[i] * 0.032; const im = new InstancedMesh(geometryOf({ ...shape, P: p.P, N: p.N }, ranges), names.map((n, i) => { const m = forRays(maps[i], { skin: n === 'head', cut: n === 'hair' ? 0.75 : undefined }); m.userData.shy = true; return m; }) as any, k.members.length); /* it stands still while he moves: nothing of it may shade him from close by */ im.userData.solid = false; im.frustumCulled = false; im.name = 'crowd rays'; im.instanceColor = new InstancedBufferAttribute(new Float32Array(k.members.length * 3).fill(1), 3); k.shadow = im; this.object.add(im);
   }
 
   /** A shot, a crash: everybody runs from it. */

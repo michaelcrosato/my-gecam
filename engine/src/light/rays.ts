@@ -14,7 +14,7 @@ const EMPTY = 0xffffffff;
 /** How each material of a shape stops traced light, for its triangles: TriFlag bits, and the share it stops. */
 export function flagsOf(materials: readonly Material[]): Uint32Array {
   const flags = new Uint32Array(Math.max(1, materials.length));
-  materials.forEach((m, i) => { const lets = m.userData.surface?.lets ?? 0, cut = m.alphaTest > 0 || (m as any).alphaHash || lets > 0; flags[i] = ((cut ? TriFlag.Alpha : 0) | (blocks(m).startsWith('n') ? TriFlag.NoShadow : 0) | (Math.round((lets > 0 ? 1 - lets : m.userData.cover ?? 0.5) * 255) << 16)) >>> 0; });
+  materials.forEach((m, i) => { const lets = m.userData.surface?.lets ?? 0, cut = m.alphaTest > 0 || (m as any).alphaHash || lets > 0; flags[i] = ((cut ? TriFlag.Alpha : 0) | (blocks(m).startsWith('n') ? TriFlag.NoShadow : 0) | (m.userData.shy ? TriFlag.Shy : 0) | (Math.round((lets > 0 ? 1 - lets : m.userData.cover ?? 0.5) * 255) << 16)) >>> 0; });
   return flags;
 }
 
