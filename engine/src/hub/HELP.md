@@ -10,7 +10,7 @@ export default game({
   challenges: { ... }, clips: { ... },                                                                    // below
 ```
 More of `hub`, each with a default from the game itself: `genre: 'Horror'`, `tags: ['story', 'exploration']`, `color: '#7a2f1a'` (its icon), `goal` (how to win, 60 letters) and `howto` (the controls, 80) for the
-card before a round, `controls` (160, for its page: 'WASD or left stick to move; H or D-pad down to shout'), `minutes`, `source: 'The Blair Witch Project'` if it is based on something, `as: 'ranger'` (whose body the others see, where the player has none), `ghost: false` (nobody sees anybody).
+card before a round, `controls` (160, for its page: 'WASD or left stick to move; H or D-pad down to shout'; which keys a second player at the same keyboard has for what you name comes by itself), `minutes`, `source: 'The Blair Witch Project'` if it is based on something, `as: 'ranger'` (whose body the others see, where the player has none), `ghost: false` (nobody sees anybody).
 
 **What counts** `g.standing(s.found * 100 + metres, 'points')`: how the player stands right now, higher is better, in every `update`. It is shown on 52in1's scoreboard and counts when time is called. At the end
 `g.end({ won, score })` ranks by `score`; a win without one ranks by its time, before everybody who has not won; a loss without one by the last standing. So use one scale for both. A game that says nothing gets metres

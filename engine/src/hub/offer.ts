@@ -2,7 +2,7 @@ import type { GameSpec } from '../contract.ts';
 import { isLocal, type Way, waysFor } from '../core/together.ts';
 import { type Action, compileActions } from '../input/actions.ts';
 import { actionsFor, MODE, setsOf, watched } from '../input/sets.ts';
-import { sharesKeys } from '../input/share.ts';
+import { halfOf, sharesKeys } from '../input/share.ts';
 import { styleFor } from '../ui/style.ts';
 import { KINDS, MOMENTS } from './spec.ts';
 
@@ -61,9 +61,17 @@ export function controlsOf(spec: Pick<GameSpec<any>, 'controls' | 'actions'>, as
 }
 
 /** With what the others play who sit at the same device: a controller each; the second one may take the arrows where two can share the keyboard (ui/join.ts lets them sit down). */
-function othersOf(spec: Pick<GameSpec<any>, 'controls'>, ways: readonly Way[]): string {
+function othersOf(spec: Pick<GameSpec<any>, 'controls' | 'actions'>, ways: readonly Way[], own: string): string {
   const here = ways.filter(isLocal), most = Math.max(0, ...here.map((w) => w.max)), keys = here.some((w) => sharesKeys(spec.controls, w.where === 'same-screen')); if (!most) return '';
-  return !keys ? `gamepad to play as player${most > 2 ? `s 2 to ${most}` : ' 2'}` : `arrows or gamepad to play as player 2${most > 2 ? `; gamepad to play as player${most > 3 ? `s 3 to ${most}` : ' 3'}` : ''}`;
+  const his = keys ? hisKeys(spec, own) : [], hand = his.length ? `arrows${his.slice(0, -1).map((k) => `, ${k}`).join('')} and ${his.at(-1)}, or gamepad,` : 'arrows or gamepad';
+  return !keys ? `gamepad to play as player${most > 2 ? `s 2 to ${most}` : ' 2'}` : `${hand} to play as player 2${most > 2 ? `; gamepad to play as player${most > 3 ? `s 3 to ${most}` : ' 3'}` : ''}`;
+}
+
+/** What the author names with a key of the first one's half of the keyboard matters: the second one has it on another, and nobody would guess which. "F or Square to flash your lights" is L for him. */
+function hisKeys(spec: Pick<GameSpec<any>, 'controls' | 'actions'>, own: string): string[] {
+  const said = new Set(own.split(';').flatMap((c) => c.split(/\bto\b/)[0]!.split(/\bor\b|,/)).map((k) => k.trim())), all = actionsFor(spec.controls, spec.actions), [mine, his] = [halfOf(all, 'left'), halfOf(all, 'right')];
+  const button = (half: typeof all, n: string): string => compileActions(n, half[n]!).flatMap((a) => a.bind.keyButtons).map(key).find(Boolean) ?? '';
+  return [...new Set(Object.keys(all).filter((n) => n !== 'pause' && said.has(button(mine, n))).map((n) => button(his, n)).filter(Boolean))].slice(0, 3);
 }
 
 /** As many controls of a list as fit into so many letters. */
@@ -86,13 +94,13 @@ export function offerOf(spec: GameSpec<any>, f: Facts = {}): Offer {
   const made: Offered[] = Object.entries(spec.challenges ?? {}).map(([id, c]) => ({ id, kind: c.kind, verb: c.verb, goal: c.goal, seconds: c.seconds ?? KINDS[c.kind] })), few = made.filter((c) => c.kind === 'moment').length, challenges = few < MOMENTS ? made.filter((c) => c.kind !== 'moment') : made, dealt = challenges.length > 0;
   if (few && few < MOMENTS) notes.push(`it has ${few} moment${few === 1 ? '' : 's'}, and 52in1 deals moments only from a game with at least ${MOMENTS}: until then ${few === 1 ? 'it is' : 'they are'} not offered. Write ${MOMENTS - few} more, or one of kind: 'short', which is a round by itself.`);
   // Several players in one world, or at one screen, are named by the author: `together` (docs: gecam help together). What each plays for himself comes by itself.
-  const named = waysFor(spec).filter((w) => w.how !== null), more = named.map((w) => `${w.key} ${w.min === w.max ? w.min : `${w.min}-${w.max}`}`), online = named.filter((w) => !isLocal(w)), others = othersOf(spec, named);
+  const named = waysFor(spec).filter((w) => w.how !== null), more = named.map((w) => `${w.key} ${w.min === w.max ? w.min : `${w.min}-${w.max}`}`), online = named.filter((w) => !isLocal(w)), own = (h?.controls ?? '').trim().replace(/[;.]$/, ''), others = othersOf(spec, named, own);
   const ways = seen ? [] : ['parallel 1-4', ...(ghost ? ['ghost 2-4'] : []), ...(dealt ? ['moments 1-4'] : []), ...more], modes = seen ? [] : ['parallel', ...(ghost ? ['ghost'] : []), ...(online.length ? ['shared-world'] : []), ...(dealt ? ['moments'] : [])], count = [...(ghost ? [4] : []), ...named.map((w) => w.max)];
   const about = h?.about.trim() ?? upTo(plain([spec.subtitle, ...help].filter(Boolean).map((t) => (/[.!?]$/.test(t!) ? t : `${t}.`)).join(' ')) || `A ${seen ? 'scene' : 'game in first person'} that looks like camera footage of the 1980s and 90s.`, 200);
   if (!h) notes.push(`it does not say what it is: add hub: { about: 'One or two sentences: what it is, and what one does in it.' } to game({ ... }). Until then its page says "${about}"`);
   const goal = h?.goal?.trim() ?? [...help, about].map((t) => short(t, 60)).find(Boolean) ?? GOAL[sets[0]!]!, tagline = h?.tagline?.trim() ?? (spec.subtitle ?? '').trim().replace(/\.$/, ''), asked = f.asked?.length ? f.asked : null; if (tagline.length > 60) notes.push(`its subtitle has ${tagline.length} letters and 52in1 takes 60: give a shorter one as hub: { tagline }.`);
   const outside = (f.outside ?? 0) > 0.5, view = seen || h?.tags?.some((t) => /^(first|third)-person$/.test(t)) ? [] : [outside ? 'third-person' : 'first-person'], rides = f.rides ?? sets.some((s) => s === 'drive' || s === 'fly');
-  const together = named.map((w) => w.how!).filter((w) => w !== 'other'), room = 160 - (others ? others.length + 2 : 0), own = (h?.controls ?? '').trim().replace(/[;.]$/, ''); if (own.length > room) notes.push(`hub.controls has ${own.length} letters, and beside "${others}" there is room for ${room}: what does not fit is left out, the last first.`);
+  const together = named.map((w) => w.how!).filter((w) => w !== 'other'), room = 160 - (others ? others.length + 2 : 0); if (own.length > room) notes.push(`hub.controls has ${own.length} letters, and beside "${others}" there is room for ${room}: what does not fit is left out, the last first.`);
   return {
     name: (h?.name ?? spec.title).trim(), tagline: tagline.length > 60 ? upTo(tagline, 60) : tagline, about, genre: h?.genre ?? GENRE[sets[0]!]!, style, color: h?.color ?? COLOR[style]!, source: h?.source?.trim() ?? '', series: h?.series?.trim() ?? '',
     tags: [...new Set(['3d', ...view, 'gamepad', 'touch', ...(rides ? ['vehicles'] : []), ...(ghost ? ['race'] : []), ...together, ...(h?.tags ?? [])])],
