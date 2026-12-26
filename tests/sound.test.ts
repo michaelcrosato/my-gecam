@@ -24,7 +24,7 @@ import { createStudioCore, LAYOUT } from '../engine/src/sound/studio-core.ts';
 import { Surroundings, Ways } from '../engine/src/sound/surroundings.ts';
 import { studioSource } from '../engine/src/sound/tape.ts';
 import { World } from '../engine/src/world/index.ts';
-import { loadIndex, mayHappen } from '../tools/lib/library.mjs';
+import { loadIndex, mayHappen, unmanned } from '../tools/lib/library.mjs';
 import { speakers } from '../tools/lib/speakers.mjs';
 import { clean, wav, whisper } from '../tools/lib/voices.mjs';
 
@@ -316,6 +316,11 @@ describe('g.sound', () => {
     for (const id of ['step_snow', 'step_mud', 'step_sand', 'step_gravel', 'step_gravel_run', 'step_leaves', 'step_forest', 'step_water', 'crawl_brush', 'twig_snap', 'shovel_dirt', 'splash']) assert.ok(all.has(id) && !house.has(id), id);
     for (const id of ['step_wood', 'step_wood_hollow', 'step_tile', 'step_concrete', 'step_concrete_run', 'step_carpet', 'step_glass', 'body_fall', 'impact_thud', 'glass_break']) assert.ok(house.has(id), id); // what lies about, breaks or falls is heard in every house
     const yard = carries(new Set(['grass'])); assert.ok(yard.has('step_grass') && yard.has('twig_snap') && yard.has('shovel_dirt') && !yard.has('step_snow') && !yard.has('splash'));
+  });
+  test('where every car only stands there nobody carries drivers, tyres and starters along', () => {
+    const items = loadIndex(), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gecam-parked-')), left = (source: string, ...more: string[]) => { fs.writeFileSync(path.join(dir, 'game.ts'), source); return unmanned(dir, items, ['sedan_us', 'police_us', ...more]) as Set<string>; }, stands = "g.vehicles.add('sedan_us', { at: [0, 0], parked: true }); /* nobody is the driver here */ ";
+    const out = left(stands, 'tire_skid'); for (const id of ['arms_suit', 'arms_police', 'driver_suit', 'driver_police', 'tire_squeal', 'car_start', 'car_crash']) assert.ok(out.has(id), id); for (const id of ['tire_skid', 'car_horn', 'siren_wail', 'glass_break', 'sedan_us']) assert.ok(!out.has(id), id);
+    for (const more of ['g.player.drive(car);', 'g.player.boards = [car];', "g.vehicles.add('sedan_us', { driver: 'traffic' });", 'car.parked = false;', "car.mount('dash');"]) assert.equal(left(stands + more).size, 0, more);
   });
   test('hands are heard: rummaging while the button is held, a drawer when it is used, nothing where the game plays its own', () => {
     const sound = (id: string, long: number) => ({ id, kind: 'sound', data: { spl: 60, pa: 0.1, takes: [[0, long], [0.1, long]] } });

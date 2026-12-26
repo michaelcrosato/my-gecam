@@ -1,6 +1,6 @@
 // The less frequent commands: new, look, build, test.
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { spawn } from 'node:child_process';
-import { bundle, entryOf } from './bundle.mjs'; import { fileOf, kitsFor, loadIndex, mayHappen, mentioned, ROOT, search, withNeeds } from './library.mjs'; import { headOf, licences, offerOf } from './head.mjs'; import { made } from './identity.mjs'; import { packHtml } from './pack.mjs'; import { tryChallenges, tryScenes } from './trials.mjs';
+import { bundle, entryOf } from './bundle.mjs'; import { fileOf, kitsFor, loadIndex, mayHappen, mentioned, ROOT, search, unmanned, withNeeds } from './library.mjs'; import { headOf, licences, offerOf } from './head.mjs'; import { made } from './identity.mjs'; import { packHtml } from './pack.mjs'; import { tryChallenges, tryScenes } from './trials.mjs';
 const kb = (n) => (n > 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.round(n / 1e3)} kB`);
 
 async function make(c) {
@@ -18,14 +18,14 @@ async function make(c) {
  */
 async function survey(s, seconds) {
   await s.call('begin', true); let run, was, looks = 0, filmed = 0, rides = false, goes = false; do { was = run?.time ?? -1; run = await s.call('advance', 15, run ? 0 : 0.1); looks++; filmed += run.filmed; rides ||= run.rides; goes ||= run.goes; } while (!run.over && run.time < seconds && run.time > was);
-  const parts = new Set(run.parts), asked = new Set(run.asked), extras = new Set(run.extras), spec = await s.call('spec'); let last = run, ground = run.ground && new Set(run.ground); const visit = async (t) => { last = await s.call('advance', t, 0.1); ground = ground && last.ground && new Set([...ground, ...last.ground]); last.parts.forEach((p) => parts.add(p)); last.asked.forEach((a) => asked.add(a)); last.extras.forEach((e) => extras.add(e)); goes ||= last.goes; };
+  const parts = new Set(run.parts), asked = new Set(run.asked), extras = new Set(run.extras), spec = await s.call('spec'); let last = run, ground = run.ground && new Set(run.ground), driven = run.driven; const visit = async (t) => { last = await s.call('advance', t, 0.1); driven ||= last.driven; ground = ground && last.ground && new Set([...ground, ...last.ground]); last.parts.forEach((p) => parts.add(p)); last.asked.forEach((a) => asked.add(a)); last.extras.forEach((e) => extras.add(e)); goes ||= last.goes; };
   for (const { data } of new Map(run.points.map((p) => [p.name + JSON.stringify(p.data), p])).values()) { await s.call('resume', data, run.seed); await visit(2); }
   // With several there are more people and other prompts in the world: the first two minutes of each way to play together.
   for (const way of await s.call('ways')) { await s.call('sit', way); await s.call('begin', true); for (let t = -1; ; t = last.time) { await visit(15); if (last.over || last.time >= 120 || last.time <= t) break; } }
   await s.call('sit', null);
   for (const challenge of Object.keys(spec.challenges ?? {})) { await s.call('begin', true, null, false, { challenge }); await visit(5); }
   const { scenes, notes } = await tryScenes(s, spec, run.points); await visit(0.1);
-  return { run, parts, ground, used: last.used, open: last.open, spec, scenes, notes, facts: { parts: [...parts], asked: [...asked], extras: [...extras], seconds: run.over ? run.time : null, outside: filmed / looks, rides, goes } };
+  return { run, parts, ground, driven, used: last.used, open: last.open, spec, scenes, notes, facts: { parts: [...parts], asked: [...asked], extras: [...extras], seconds: run.over ? run.time : null, outside: filmed / looks, rides, goes } };
 }
 /**
  * What a finished page begins with, the first scene of its title, in a browser of its own: what the page has to know before anything of the game runs, { title, took, style }, `first` what of each
@@ -48,11 +48,11 @@ async function buildGame(dir, { stage, seconds = 900, say = () => {}, who = {}, 
   const whole = [...new Set([...[...named].filter((id) => place(id) && items[id] && !parts.has(id)), ...built.flatMap((id) => [...kits.get(id)])])], fixed = built.filter((id) => !kits.get(id).size);
   // In a ghost race others walk about in this world, and one of them may have a body that nobody here has.
   const adult = (id) => items[id]?.kind === 'person' && !items[id].data?.child && !items[id].data?.fur && !/creature/.test(id), others = offer.modes.includes('ghost') && onFoot(spec) ? [...(spec.hub?.as ? [spec.hub.as] : [...seen.used, ...named].some(adult) ? [] : [LENDS]), FILMS] : []; if (spec.hub?.as && !adult(spec.hub.as)) throw new Error(`hub.as is "${spec.hub.as}", and that is no grown person of the library.\n  Fix: ./gecam find man --kind person`); if (others.length) parts.add('people');
-  const wanted = [...seen.used, ...others, ...[...named].filter((id) => !place(id) || items[id].always), ...whole, ...fixed.flatMap(kit).filter((id) => items[id].kind === 'sound'), ...mayHappen(dir, items, parts, fixed.length === built.length && !whole.length ? seen.ground : null)], ids = [...withNeeds(new Set(wanted), items)].filter((id) => !id.includes(':') || (!place(id) && items[id].kind !== 'kit') || id === 'place:trees');
+  const wanted = [...seen.used, ...others, ...[...named].filter((id) => !place(id) || items[id].always), ...whole, ...fixed.flatMap(kit).filter((id) => items[id].kind === 'sound'), ...mayHappen(dir, items, parts, fixed.length === built.length && !whole.length ? seen.ground : null)], idle = seen.driven ? new Set() : unmanned(dir, items, wanted), ids = [...withNeeds(new Set(wanted), items)].filter((id) => !idle.has(id)).filter((id) => !id.includes(':') || (!place(id) && items[id].kind !== 'kit') || id === 'place:trees');
   // A kit that has trees in it needs the code that plants them, even if the test run came by none.
   const { code } = await bundle(dir, { minify: true, only: new Set([...parts, ...whole, ...seen.used, ...ids.filter(place), ...ids.map((id) => 'kind:' + items[id].kind)]) }), files = {}, index = {}, by = {};
   // Whoever is made of blobs needs nothing of the model he was made from.
-  for (const id of ids) { const it = items[id], needed = it.kind === 'person' && it.files.blobs ? { blobs: it.files.blobs } : it.files; index[id] = { ...it, files: needed, tags: undefined, about: undefined, ...opened.first[id] }; for (const p of Object.values(needed)) if (!files['lib/' + p]) { const b = fs.readFileSync(fileOf(p, dir)); files['lib/' + p] = b; by[it.kind] = (by[it.kind] ?? 0) + b.length; } }
+  for (const id of ids) { const it = items[id], needed = it.kind === 'person' && it.files.blobs ? { blobs: it.files.blobs } : it.files; index[id] = { ...it, files: needed, tags: undefined, about: undefined, ...(it.needs?.some((n) => idle.has(n)) ? { needs: it.needs.filter((n) => !idle.has(n)) } : {}), ...opened.first[id] }; for (const p of Object.values(needed)) if (!files['lib/' + p]) { const b = fs.readFileSync(fileOf(p, dir)); files['lib/' + p] = b; by[it.kind] = (by[it.kind] ?? 0) + b.length; } }
   files['library.json'] = JSON.stringify(index); files['left.json'] = JSON.stringify([...withNeeds(named, items)].filter((id) => !index[id])); // generators choose as they did here, though it is not in the file
   if (Object.keys(opened.known).length) files['known.json'] = JSON.stringify(opened.known);
   files['licences.txt'] = licences(); files['scenes.json'] = JSON.stringify(scenes); files['made.json'] = JSON.stringify(own);

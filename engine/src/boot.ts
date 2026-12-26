@@ -83,7 +83,7 @@ function hook(s: Session): void {
   /** Texts that were shown and stand in no line of the page: nobody could translate them. No results are shown here, so theirs are asked for. */
   const unlisted = () => { const o = s.run.over; if (o) { if (o.title) show('end_title', o.title); for (const l of o.lines ?? []) show('end_line', String(l)); for (const p of o.players ?? []) show('who', p.name); } return [...tongue.missing.values()]; };
   /** What the packer tells 52in1: which buttons the game reads, whether somebody else films the player, whether he drives, what it does with a DualSense. */
-  const about = () => { const i = s.input as any, p = (s.run as any).made?.get('player'); return { standing: s.run.stands, asked: [...i.asked, ...(p?.usables?.length ? ['interact'] : [])].filter((a: string) => !/^ui[A-Z]/.test(a)), filmed: !!p?.filmed, rides: !!p?.vehicle, goes: !!p && p.mode !== 'none', extras: [...(i.extras ?? [])], ground: (s.run as any).world?.grounds?.() ?? null }; };
+  const about = () => { const i = s.input as any, p = (s.run as any).made?.get('player'); return { standing: s.run.stands, asked: [...i.asked, ...(p?.usables?.length ? ['interact'] : [])].filter((a: string) => !/^ui[A-Z]/.test(a)), filmed: !!p?.filmed, rides: !!p?.vehicle, goes: !!p && p.mode !== 'none', extras: [...(i.extras ?? [])], ground: (s.run as any).world?.grounds?.() ?? null, driven: [...((s.run as any).made?.get('vehicles')?.all ?? [])].some((v: any) => !v.parked || v.driver || v.driving) }; };
   (globalThis as any).gecam = {
     session: s,
     // Several play: the autopilot for each of them, or for all but the first, who has the real keys.
