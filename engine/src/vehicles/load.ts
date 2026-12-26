@@ -29,7 +29,7 @@ let done = false;
 export function registerVehicleLoader(): void {
   if (done) return; done = true;
   Assets.loader('crew', async (item, get): Promise<CrewModel | null> => {
-    if (typeof createImageBitmap === 'undefined') return null; const [scene, color] = await Promise.all([get('model').then(glb), get('color').then((b) => texture(b, item.files.color, { srgb: true }))]); const f = figureOf(scene); return f && { ...f, material: bodyMaterial(color, item.data?.cloth ?? 0) };
+    if (typeof createImageBitmap === 'undefined') return null; const [scene, color] = await Promise.all([get('model').then(glb), get('color').then((b) => texture(b, item.files.color, { srgb: true }))]); const f = figureOf(scene); if (!f) return null; const material = bodyMaterial(color, item.data?.cloth ?? 0); if (!item.data?.masked) material.userData.surface = { face: true }; return { ...f, material }; // all of him carries the mark: the box lies over his head anyway
   });
   // The sleeves of whoever drives are the same thing as the arms that carry weapons (action/hands.ts), but tests without a browser do without them.
   Assets.loader('sleeve', async (item, get) => { if (typeof createImageBitmap === 'undefined') return null; const a = await (Assets as any).loaders.get('arm')(item, get); a.material.userData.cloth = item.data?.cloth ?? 0; return a; });

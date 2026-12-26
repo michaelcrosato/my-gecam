@@ -4,7 +4,7 @@ The player sees only this recording. Exposure, focus, white balance, noise, smea
 imperfect, as they did. You decide which machine it is, who holds it and what it points at.
 
 **Machines** (`camera:` in game(), or `g.cam.use(id)` later): `vhs` soft shoulder camcorder, slow autofocus | `hi8` palm-size, sharper,
-grainy at night, has night shot | `betacam` TV crew: clean, rich colour, 14x zoom | `dashcam` fixed focus, blown highlights | `onboard` wide
+grainy at night, has night shot | `betacam` TV crew: clean, 14x zoom | `dashcam` fixed focus, blown highlights | `onboard` wide
 lipstick camera in a car | `cctv` worn security tape | `film16` black-and-white film, 24 pictures a second | `film16color` documentary film (film needs light: 60 lux, a room by day or strong lamps; tape sees at 10. 24 pictures a second also feel slower under the hands: `camera: { ...MODELS.film16color, rate: 60 }`, with MODELS from 'gecam', where quick hands count).
 
 **Faces are hidden**, as television did with people it had not asked: blocks follow every head by themselves, in insets and saved clips as well. `faces: 'soft'` in game() is the blurred oval of American networks
@@ -18,7 +18,7 @@ g.cam.mount(car, 'driver');              // vehicle mounts: 'driver' 'dash' 'roo
 g.cam.views(car, ['driver', 'bumper', () => g.cam.helicopter(car)]);  // what the camera button steps through while driving or flying; starts with the first
 g.cam.mount(boat, [0, 1.2, -2], { look: [15, -5], stiff: 0.8 });  // any object: point in its space, look = [right, up] degrees. It looks along -Z: people, props and most models have their front at +Z, so look: [180, 0]
 g.cam.film(g.player.person, { style: 'cops' });  // a cameraman follows: 'cops' 'news' 'home' 'documentary' 'sports' 'sneak'
-g.cam.film(dale, { style: 'news', side: 'front', distance: 3 });  // side: 'behind' 'front' 'any'. Called again for the same person the same man walks there; inside cut() he is there at once
+g.cam.film(dale, { style: 'news', side: 'front', distance: 3 });  // side: 'behind' 'front' 'any' (his choice: by day he likes the sun behind whom he films, and walks round when that one stops). Called again for the same person the same man walks there; inside cut() he is there at once
 g.cam.film([dale, norm], { style: 'documentary' });      // two who talk: both faces in one picture, from the side, neither hiding the other; farther apart he looks past the first at the second: [dale, bigfoot], "he is right behind you"
 g.cam.attend(gnome, { seconds: 3, shot: 'close' });     // "look at that!": whoever films turns to it, a moment late, and comes back; 'close' fills half the picture with it. He walks to where he sees it
 g.cam.tripod([4, -2], dale);             // stands there and follows the target (or looks at a place)

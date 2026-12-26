@@ -30,6 +30,11 @@ export const SCENES: Record<string, S> = {
     g.cam.tripod([0, 1.0, 5], [0, 0.4, 0]);
   },
   // A room lit by one library lamp with a shade, or by the bare bulb of the same strength in the same place.
+  /** A box and a ball on open ground, under a grey sky. */
+  foot(g, THREE) {
+    g.world.add(new THREE.Mesh(new THREE.PlaneGeometry(60, 60).rotateX(-Math.PI / 2), std(THREE, 0x8f8c86))); g.world.add(new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.7, 0.7), std(THREE, 0xb98d55)), { at: [-0.6, 0.35, 0] }); g.world.add(new THREE.Mesh(new THREE.SphereGeometry(0.24, 40, 24), std(THREE, 0xc8c4bc)), { at: [0.6, 0.24, 0.2] });
+    g.sky.time = '1991-06-21 13:05'; g.cam.tripod([0, 1.6, 3.6], [0, 0.2, 0]);
+  },
   field(g, THREE) {
     g.world.add(new THREE.Mesh(new THREE.PlaneGeometry(200, 200).rotateX(-Math.PI / 2), std(THREE, 0x506040)));
     for (const x of [-3, 0, 3]) g.world.add(new THREE.Mesh(new THREE.BoxGeometry(1, 2, 1), std(THREE, 0xa08060)), { at: [x, 1, -4] });

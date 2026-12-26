@@ -66,36 +66,54 @@ function field(rng: Random) {
   return (x: number, y: number) => n(x * 3, y * 3) * 0.5 + n(x * 9, y * 9) * 0.3 + n(x * 26, y * 26) * 0.2;
 }
 /**
- * Plaster with a hole torn into it: ragged edge with thickness, laths behind, studs and darkness behind those.
- * Fills the rectangle a0..b0, y0..y1 of a face completely.
+ * Plaster with a hole torn into it: paper hanging loose round a rim of bare plaster, then laths with the plaster that was pressed between them, studs and darkness
+ * behind. Fills the rectangle a0..b0, y0..y1 of a face completely. `onFloor` says whether the room has floor so far from the wall: crumbs lie there.
  */
-function tornPlaster(b: Builder, look: Look, m: Mat, axis: 'x' | 'z', plane: number, sign: number, a0: number, b0: number, y0: number, y1: number, rng: Random, shade: (s: number, y: number) => number, deep: number): void {
-  const f = field(rng), cx = (a0 + b0) / 2, cy = (y0 + y1) / 2, rx = (b0 - a0) / 2, ry = (y1 - y0) / 2, cell = 0.045, nx = Math.ceil((b0 - a0) / cell), ny = Math.ceil((y1 - y0) / cell), t = 1 / ((m.userData.metres as number) ?? 1), rim = look.paint('#b9b1a0', { rough: 0.95 }), flip = (axis === 'x') === (sign < 0);
-  /** Above 0 there is still plaster. Always plaster on the border of the patch. */
-  const g = (s: number, y: number) => { const dx = (s - cx) / rx, dy = (y - cy) / ry, d = Math.max(Math.abs(dx), Math.abs(dy)), r = Math.hypot(dx, dy); return d > 0.93 ? 1 : r - 0.98 + (f(s + 40, y + 9) - 0.5) * 1.15; };
-  const P = (s: number, y: number, depth = 0): V3 => (axis === 'x' ? [s, y, plane - depth * sign] : [plane - depth * sign, y, s]), N: V3 = axis === 'x' ? [0, 0, sign] : [sign, 0, 0], part = b.part(m);
-  const put = (poly: [number, number][]) => { const id = poly.map(([s, y]) => { const q = P(s, y); return b.vertex(part, ...q, ...N, (flip ? -s : s) * t, -y * t, shade(s, y)); }); for (let i = 1; i + 1 < id.length; i++) if (flip) part.idx.push(id[0], id[i + 1], id[i]); else part.idx.push(id[0], id[i], id[i + 1]); };
-  const S = (i: number) => a0 + ((b0 - a0) * i) / nx, Y = (j: number) => y0 + ((y1 - y0) * j) / ny, v: number[] = [];
-  for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) v.push(g(S(i), Y(j)));
-  for (let j = 0; j < ny; j++) {
-    let run = -1; // whole squares in a row become one strip
-    const flush = (i: number) => { if (run >= 0) { put([[S(run), Y(j)], [S(i), Y(j)], [S(i), Y(j + 1)], [S(run), Y(j + 1)]]); run = -1; } };
-    for (let i = 0; i < nx; i++) {
-      const c = [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]], w = c.map(([p, q]) => v[q * (nx + 1) + p]);
-      if (w.every((k) => k > 0)) { if (run < 0) run = i; continue; }
-      flush(i);
-      if (w.every((k) => k <= 0)) continue;
-      const poly: [number, number][] = [], cut: [number, number][] = [];
-      for (let k = 0; k < 4; k++) { const n = (k + 1) % 4, p: [number, number] = [S(c[k][0]), Y(c[k][1])], q: [number, number] = [S(c[n][0]), Y(c[n][1])]; if (w[k] > 0) poly.push(p); if (w[k] > 0 !== w[n] > 0) { const e = w[k] / (w[k] - w[n]), x: [number, number] = [p[0] + (q[0] - p[0]) * e, p[1] + (q[1] - p[1]) * e]; poly.push(x); cut.push(x); } }
-      put(poly);
-      if (cut.length === 2) { const [p, q] = cut, r = b.part(rim), one: V3[] = [P(...p), P(...q), P(q[0], q[1], 0.016), P(p[0], p[1], 0.016)], nn: V3 = axis === 'x' ? [q[1] - p[1], p[0] - q[0], 0] : [0, p[0] - q[0], q[1] - p[1]], id = one.map((o) => b.vertex(r, ...o, ...nn, 0, 0, 0.9)); r.idx.push(id[0], id[1], id[2], id[0], id[2], id[3], id[0], id[2], id[1], id[0], id[3], id[2]); }
+function tornPlaster(b: Builder, look: Look, m: Mat, axis: 'x' | 'z', plane: number, sign: number, a0: number, b0: number, y0: number, y1: number, rng: Random, shade: (s: number, y: number) => number, deep: number, floor: number, onFloor: (s: number, out: number) => boolean): void {
+  const f = field(rng), own = rng.fork('torn'), cx = (a0 + b0) / 2, cy = (y0 + y1) / 2, rx = (b0 - a0) / 2, ry = (y1 - y0) / 2, cell = 0.045, nx = Math.ceil((b0 - a0) / cell), ny = Math.ceil((y1 - y0) / cell), t = 1 / ((m.userData.metres as number) ?? 1), rim = look.paint('#b9b1a0', { rough: 0.95 }), flip = (axis === 'x') === (sign < 0), PAPER = 0.0022;
+  /** Above 0 there is still plaster. The hole keeps away from the border of the patch: none of its sides is cut straight. */
+  const g = (s: number, y: number) => { const dx = (s - cx) / rx, dy = (y - cy) / ry, d = Math.max(Math.abs(dx), Math.abs(dy)); return d > 0.93 ? 1 : Math.hypot(dx, dy) * 1.12 - 0.86 + (f(s + 40, y + 9) - 0.5) * 1.15 + 3.2 * Math.max(0, d - 0.74); };
+  /** Above 0 there is still paper on it, or paint. */
+  const h = (s: number, y: number, hole: number) => hole - 0.05 - 1.1 * Math.max(0, f(s * 0.7 + 11, y * 0.7 + 70) - 0.47);
+  const P = (s: number, y: number, depth = 0): V3 => (axis === 'x' ? [s, y, plane - depth * sign] : [plane - depth * sign, y, s]), N: V3 = axis === 'x' ? [0, 0, sign] : [sign, 0, 0];
+  const S = (i: number) => a0 + ((b0 - a0) * i) / nx, Y = (j: number) => y0 + ((y1 - y0) * j) / ny, hole: number[] = [], paper: number[] = [], edge: [[number, number], [number, number]][] = [];
+  for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) { const v = g(S(i), Y(j)); hole.push(v); paper.push(h(S(i), Y(j), v)); }
+  /** What is left of one layer, `depth` below the face of the wall; `need` leaves out what another layer covers; `ends` gets every piece of its torn edge. */
+  const layer = (m: Mat, v: readonly number[], depth: number, tone: (s: number, y: number) => number, need: ((k: number) => boolean) | null, ends: (p: [number, number], q: [number, number]) => void) => {
+    const part = b.part(m), put = (poly: [number, number][]) => { const id = poly.map(([s, y]) => { const q = P(s, y, depth); return b.vertex(part, ...q, ...N, (flip ? -s : s) * t, -y * t, tone(s, y)); }); for (let i = 1; i + 1 < id.length; i++) if (flip) part.idx.push(id[0], id[i + 1], id[i]); else part.idx.push(id[0], id[i], id[i + 1]); };
+    for (let j = 0; j < ny; j++) {
+      let run = -1; // whole squares in a row become one strip
+      const flush = (i: number) => { if (run >= 0) { put([[S(run), Y(j)], [S(i), Y(j)], [S(i), Y(j + 1)], [S(run), Y(j + 1)]]); run = -1; } };
+      for (let i = 0; i < nx; i++) {
+        const c = [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]], at = c.map(([p, q]) => q * (nx + 1) + p), w = at.map((k) => v[k]);
+        if (w.every((k) => k > 0) && (!need || at.some(need))) { if (run < 0) run = i; continue; }
+        flush(i);
+        if (w.every((k) => k > 0) || w.every((k) => k <= 0)) continue;
+        const poly: [number, number][] = [], cut: [number, number][] = [];
+        for (let k = 0; k < 4; k++) { const n = (k + 1) % 4, p: [number, number] = [S(c[k][0]), Y(c[k][1])], q: [number, number] = [S(c[n][0]), Y(c[n][1])]; if (w[k] > 0) poly.push(p); if (w[k] > 0 !== w[n] > 0) { const e = w[k] / (w[k] - w[n]), x: [number, number] = [p[0] + (q[0] - p[0]) * e, p[1] + (q[1] - p[1]) * e]; poly.push(x); cut.push(x); } }
+        put(poly); if (cut.length === 2) ends(cut[0], cut[1]);
+      }
+      flush(nx);
     }
-    flush(nx);
+  };
+  layer(m, paper, 0, shade, null, (p, q) => edge.push([p, q]));
+  layer(rim, hole, PAPER, (s, y) => (0.82 + 0.4 * f(s * 1.7 + 5, y * 1.7 + 30)) * Math.min(1, shade(s, y) + 0.12), (k) => paper[k] <= 0, (p, q) => { const r = b.part(rim), one: V3[] = [P(...p, PAPER), P(...q, PAPER), P(q[0], q[1], 0.017), P(p[0], p[1], 0.017)], nn: V3 = axis === 'x' ? [q[1] - p[1], p[0] - q[0], 0] : [0, p[0] - q[0], q[1] - p[1]], id = one.map((o, i) => b.vertex(r, ...o, ...nn, 0, 0, i < 2 ? 1 : 0.72)); r.idx.push(id[0], id[1], id[2], id[0], id[2], id[3], id[0], id[2], id[1], id[0], id[3], id[2]); });
+  // Paper that has come loose rolls away from the wall, its pale back outwards.
+  const back = look.paint('#c9bb98', { rough: 0.95 }), right = flip ? -1 : 1, field_ = (x: number, y: number) => h(x, y, g(x, y));
+  for (let k = 0, n = Math.min(edge.length, own.int(3, 7)); k < n; k++) {
+    const [p, q] = own.pick(edge), x = (p[0] + q[0]) / 2, y = (p[1] + q[1]) / 2, e = 0.03, u = field_(x + e, y) - field_(x - e, y), v = field_(x, y + e) - field_(x, y - e), l = Math.hypot(u, v) || 1, is = -u / l, iy = -v / l, hangs = iy < -0.3, wide = own.range(0.05, 0.16), long = own.range(0.05, 0.15) * (hangs ? 1.5 : 1), roll = own.range(0.9, 2.7) * (hangs ? 0.6 : 1), lean = own.range(-0.3, 0.3);
+    // `is, iy` leads into the hole; seen from the room `ts, ty` lies to the right of that: so the front of the paper looks at whoever stands there.
+    const ts = right * iy, ty = -right * is, at = (a: number, c: number): V3 => { const w = ((a - 0.5) * (1 - 0.35 * c) + lean * c) * wide, i = (Math.sin(roll * c) / roll) * long - 0.012, o = ((1 - Math.cos(roll * c)) / roll) * long; return P(x + ts * w + is * i, y + ty * w + iy * i - c * c * 0.02, -0.0015 - o); };
+    b.sheet(m, 3, 5, at, (a, c) => [(x + ts * (a - 0.5) * wide + is * long * c) * right * t, -(y + ty * (a - 0.5) * wide + iy * long * c) * t], () => shade(x, y)); b.sheet(back, 3, 5, (a, c) => at(1 - a, c), undefined, (_a, c) => 0.75 + 0.25 * c);
   }
-  // Laths, some broken off; studs; the dark back of the other side.
-  const wood = look.has('wood_paint_peeling') ? look.tile('floor_boards_old', { tint: '#b7a58c', age: 0.5 }) : look.paint('#6b5a46', { age: 0.5 }), dark = look.paint('#1c1712', { rough: 1 });
-  const slat = (s0: number, s1: number, yy: number, tilt: number) => { const h = 0.034, d = 0.018; const q = (s: number, y: number, o: number) => P(s, y + (s - s0) * tilt, o); b.quad(wood, flip ? [q(s1, yy, d), q(s0, yy, d), q(s0, yy + h, d), q(s1, yy + h, d)] : [q(s0, yy, d), q(s1, yy, d), q(s1, yy + h, d), q(s0, yy + h, d)], [[s0 / 2, yy], [s1 / 2, yy], [s1 / 2, yy + h], [s0 / 2, yy + h]].map(([u, w]) => [u, w * 0.5]) as any); b.quad(wood, flip ? [q(s1, yy + h, d), q(s0, yy + h, d), q(s0, yy + h, d + 0.008), q(s1, yy + h, d + 0.008)] : [q(s0, yy + h, d), q(s1, yy + h, d), q(s1, yy + h, d + 0.008), q(s0, yy + h, d + 0.008)], [[s0 / 2, 0], [s1 / 2, 0], [s1 / 2, 0.02], [s0 / 2, 0.02]]); };
+  // Laths, dusty from the plaster, some broken off; plaster that was pressed between them; studs; the dark back of the other side.
+  const wood = look.has('plywood') ? look.tile('plywood', { tint: '#f1e6d2', rough: 0.95, age: 0.7 }) : look.paint('#b5a58a', { rough: 0.95, age: 0.6 }), dark = look.paint('#2b231b', { rough: 1 });
+  const slat = (s0: number, s1: number, yy: number, tilt: number) => {
+    const d = 0.018 + own.range(-0.002, 0.004), y2 = yy + own.bell(0.0022), h = 0.034 + own.range(-0.004, 0.003), n = Math.max(1, Math.round((s1 - s0) / 0.32)), q = (s: number, y: number, o: number) => P(s, y + (s - s0) * tilt, o); let dust = own.range(0.8, 1.35);
+    for (let i = 0; i < n; i++) { const p = s0 + ((s1 - s0) * i) / n, r = s0 + ((s1 - s0) * (i + 1)) / n, next = own.range(0.8, 1.35), tone = flip ? [next, dust, dust, next] : [dust, next, next, dust], ends = flip ? [r, p, p, r] : [p, r, r, p]; dust = next; b.quad(wood, [q(ends[0], y2, d), q(ends[1], y2, d), q(ends[2], y2 + h, d), q(ends[3], y2 + h, d)], ends.map((e, k) => [e / 2, (y2 + (k > 1 ? h : 0)) * 0.5]) as [number, number][], tone); b.quad(rim, [q(ends[0], y2 + h, d), q(ends[1], y2 + h, d), q(ends[2], y2 + h, d + 0.008), q(ends[3], y2 + h, d + 0.008)], [[0, 0], [1, 0], [1, 1], [0, 1]], [0.8, 0.8, 0.5, 0.5]); }
+  };
   for (let y = y0 + 0.03; y < y1 - 0.05; y += 0.044) {
+    for (let s = a0; s < b0; ) { const l = own.range(0.03, 0.2), e = Math.min(b0, s + l); if (own.chance(0.6) && g((s + e) / 2, y + 0.04) < 0.2) { const w = own.range(0.006, 0.013), o = 0.021 + own.range(0, 0.004), A = P(s, y + 0.039 - w, o), B = P(e, y + 0.039 + w, o + 0.001); b.box(rim, A[0], A[1], A[2], B[0], B[1], B[2], axis === 'x' ? (sign > 0 ? 'ZY' : 'zY') : sign > 0 ? 'XY' : 'xY', undefined, own.range(0.55, 0.95)); } s = e; }
     const k = rng.next();
     if (k < 0.1) continue;
     b.tinted(0.75 + rng.next() * 0.4, () => { if (k < 0.24) { const c = a0 + (b0 - a0) * rng.range(0.25, 0.7); slat(a0, c, y, -rng.range(0, 0.05)); if (rng.chance(0.6)) slat(c + rng.range(0.05, 0.25), b0, y, 0); } else slat(a0, b0, y, rng.bell(0.002)); });
@@ -104,6 +122,11 @@ function tornPlaster(b: Builder, look: Look, m: Mat, axis: 'x' | 'z', plane: num
   // Closed all round: past the edge of the hole one would else look along inside the wall and out into the daylight.
   for (const [s0, h0, s1, h1] of [[a0 - 0.004, y0, a0, y1], [b0, y0, b0 + 0.004, y1], [a0, y0 - 0.004, b0, y0], [a0, y1, b0, y1 + 0.004]]) { const p = P(s0, h0, 0.006), q = P(s1, h1, deep - 0.012); b.box(dark, Math.min(p[0], q[0]), h0, Math.min(p[2], q[2]), Math.max(p[0], q[0]), h1, Math.max(p[2], q[2])); }
   { const q = (s: number, y: number) => P(s, y, deep - 0.012); b.quad(dark, flip ? [q(b0, y0), q(a0, y0), q(a0, y1), q(b0, y1)] : [q(a0, y0), q(b0, y0), q(b0, y1), q(a0, y1)], [[0, 0], [1, 0], [1, 1], [0, 1]]); }
+  // What has come down lies on the floor below: crumbs near the wall, a few further out, bits of lath.
+  for (let k = 0, n = Math.round((10 + 34 * rx * ry) * own.range(0.8, 1.3)); k < n; k++) {
+    const s = cx + own.bell(rx * 0.55), out = 0.03 + Math.abs(own.bell(0.16)) + (own.chance(0.12) ? own.range(0.1, 0.5) : 0); if (s < a0 - 0.3 || s > b0 + 0.3 || !onFloor(s, out)) continue;
+    const q = P(s, floor, -out), a = own.range(0.006, 0.02) * (own.chance(0.2) ? 2.6 : 1), stick = own.chance(0.07); b.at(q[0], floor, q[2], own.range(0, 360), () => (stick ? b.block(wood, 0, 0.001, 0, own.range(0.1, 0.35), 0.007, 0.03, 'xXYzZ', undefined, 0.9) : b.block(rim, 0, 0, 0, a * own.range(1, 1.8), a * own.range(0.35, 0.8), a, 'xXYzZ', undefined, own.range(0.75, 1.12))));
+  }
 }
 
 /** Walls, floors, ceilings, trims and stairs of every room, and the outside skin. */
@@ -138,7 +161,7 @@ export function buildShell(s: Shell): void {
         const W = rng.range(0.6, Math.min(2.2, (e - a) * 0.8)), H = rng.range(0.5, 1.7), p = rng.range(a + 0.02, e - W - 0.02), q = rng.chance(0.5) ? y0 + R.skirting : rng.range(y0 + R.skirting, Math.max(y0 + R.skirting + 0.01, y1 - H - 0.02)), box = { a: p, b: p + W, y0: q, y1: Math.min(y1 - 0.01, q + H) };
         if (![...holes, ...torn].some((h) => box.a < h.b + 0.12 && box.b > h.a - 0.12 && box.y0 < h.y1 + 0.12 && box.y1 > h.y0 - 0.12)) torn.push(box);
       }
-      for (const t of torn) tornPlaster(b, look, R.wall, w.axis, plane, sign, t.a, t.b, t.y0, t.y1, rng, shade, 2 * HALF - 0.004);
+      for (const t of torn) tornPlaster(b, look, R.wall, w.axis, plane, sign, t.a, t.b, t.y0, t.y1, rng, shade, 2 * HALF - 0.004, y0, (q, out) => { const o = plane + out * sign, x = w.axis === 'x' ? q : o, z = w.axis === 'x' ? o : q; return plan.at(w.level, x, z) === room && !plan.stairs.some((k) => k.level === w.level - 1 && x > k.rect[0] && x < k.rect[2] && z > k.rect[1] && z < k.rect[3]); });
       const cut = [...holes, ...torn], split = R.lower ? y0 + R.lower.height : y0;
       if (R.lower) for (const [p, q, r, t] of around(a, e, y0, split, cut)) wallPiece(b, R.lower.material, w.axis, plane, sign, p, r, q, t, shade);
       for (const [p, q, r, t] of around(a, e, split, y1, cut)) wallPiece(b, R.wall, w.axis, plane, sign, p, r, q, t, shade);
@@ -331,6 +354,12 @@ function stairs(s: Shell, st: Plan['stairs'][number]): void {
     b.quad(m, [p(0, e, c), p(len, e, c), p(len, e, d), p(0, e, d)], [[0, 0], [len, 0], [len, 0.03], [0, 0.03]]); b.quad(m, [p(0, e, d), p(len, e, d), p(len, e, c), p(0, e, c)], [[0, 0], [len, 0], [len, 0.03], [0, 0.03]]);
   };
   string(openLeft ? 0 : HALF, 1, openLeft); string(openRight ? wide : wide - HALF, -1, openRight);
+  // The paint has gone where feet go, and hands have gone along the walls: all of it by a chance of its own.
+  const stair = R.age > 0.25 && look.worn('stair'), hand = R.age > 0.35 && look.worn('hands'), own = rng.fork('worn'), four = (m: typeof stair & object, q: [V3, V3, V3, V3]) => b.quad(m.material, q, [[m.at[0], m.at[3]], [m.at[2], m.at[3]], [m.at[2], m.at[1]], [m.at[0], m.at[1]]]);
+  /** Four corners seen from where they are to be seen. */
+  const seen = (q: [V3, V3, V3, V3], n: V3): [V3, V3, V3, V3] => { const [a, c, , e] = q, u = c.map((v, i) => v - a[i]), w = e.map((v, i) => v - a[i]), f = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]]; return f[0] * n[0] + f[1] * n[1] + f[2] * n[2] > 0 ? q : [q[1], q[0], q[3], q[2]]; };
+  if (stair) b.tinted(1.35, () => { for (let i = 0; i < n - 1; i++) { const l = i * run, h = (i + 1) * rise + 0.0025, m = (c0 + c1) / 2 + own.bell(0.05), w = Math.min(0.36, (c1 - c0) * 0.42) * own.range(0.8, 1.15); four(stair, seen([P(l - 0.03, m - w, h), P(l - 0.03, m + w, h), P(l + run * 0.95, m + w, h), P(l + run * 0.95, m - w, h)], [0, 1, 0])); } });
+  if (hand) b.tinted(1.7 - R.age * 0.7, () => { for (const [c, out, open] of [[HALF + 0.004, 1, openLeft], [wide - HALF - 0.004, -1, openRight]] as const) if (!open) for (let l = 0.1; l < len - 0.5; l += 0.78) { if (own.chance(0.25)) continue; const e = P(0, 1, 0), o = P(0, 0, 0), y = own.range(0.86, 1), at = (d: number, up: number): V3 => P(l + d, c, (l + d) * slope + up); four(hand, seen([at(0, y), at(0.9, y), at(0.9, y + 0.34), at(0, y + 0.34)], [(e[0] - o[0]) * out, 0, (e[2] - o[2]) * out])); } });
   const rail = look.paint('#5a3a24', { rough: 0.35, age: 0.3 + R.age * 0.5 });
   const closeBelow = (c: number, flip: boolean) => { // panel under an open flight
     const m = R.lower?.material ?? R.wall, t = 1 / ((m.userData.metres as number) ?? 1), part = b.part(m), dir: V3 = alongZ ? [st.up === 'n' ? (flip ? 1 : -1) : flip ? -1 : 1, 0, 0] : [0, 0, st.up === 'e' ? (flip ? 1 : -1) : flip ? -1 : 1], pts: [number, number][] = [[0.3 / slope, 0], [len, 0], [len, H - 0.3]];

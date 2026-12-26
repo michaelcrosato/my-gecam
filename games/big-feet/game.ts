@@ -114,7 +114,7 @@ export default game({
     g.props.add('log_seat', { at: [0.8, -51.6], facing: 70 }); g.props.add('stone_cairn', { at: [-22.6, -42] }); g.props.add('chair_plastic', { at: [-10, -11.4], facing: 200 });
     const ground = new THREE.Shape(); const edge = (a: number) => 1 + 0.07 * Math.sin(a * 3 + 1) + 0.05 * Math.sin(a * 7);
     for (let i = 0; i <= 72; i++) { const a = (i / 72) * Math.PI * 2, x = Math.cos(a) * 17 * edge(a), y = 13.6 + Math.sin(a) * 8.6 * edge(a); if (i) ground.lineTo(x, y); else ground.moveTo(x, y); }
-    const gravel = (g.props.material('gravel_yard') as THREE.MeshStandardMaterial).clone(); gravel.color.set(0x74634e);
+    const gravel = (g.props.material('gravel_yard') as THREE.MeshStandardMaterial).clone(); gravel.color.setRGB(0.5, 0.44, 0.47);
     const yard = new THREE.ShapeGeometry(ground, 4); const uv = yard.attributes.uv!, metres = gravel.userData.metres ?? 2;
     for (let i = 0; i < uv.count; i++) uv.setXY(i, yard.attributes.position!.getX(i) / metres, yard.attributes.position!.getY(i) / metres);
     g.world.add(new THREE.Mesh(yard.rotateX(-Math.PI / 2), gravel), { at: [0, 0.03, 0], solid: false });
@@ -242,7 +242,7 @@ export default game({
     const mud = (at: XZ) => {
       const puddle = new THREE.Shape(); for (let i = 0; i <= 40; i++) { const a = (i / 40) * Math.PI * 2, k = 1.1 + 0.16 * Math.sin(a * 3 + at[0]) + 0.09 * Math.sin(a * 5); if (i) puddle.lineTo(Math.cos(a) * k, Math.sin(a) * k); else puddle.moveTo(k, 0); }
       const patch = new THREE.Mesh(new THREE.ShapeGeometry(puddle).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x1c1109, roughness: 0.95 }));
-      g.world.add(patch, { at: [at[0], woodsY(at) + 0.025, at[1]], solid: false });
+      g.world.add(patch, { at: [at[0], woodsY(at) + 0.025, at[1]], solid: false, surface: 'mud' });
       const it: Mud = { at, done: false, rest: 0, point: new THREE.Vector3(at[0], woodsY(at), at[1]) }; s.muds.push(it);
       g.player.usable(it.point, {
         label: 'Press the wooden foot', hold: PRESS, reach: 2.2, when: () => !it.done && s.act === 1 && g.time > it.rest && free(),

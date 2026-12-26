@@ -45,7 +45,7 @@ export function euler(out: Num, pitch: number, yaw: number, roll: number): void 
   const a = Math.sin(pitch / 2), b = Math.cos(pitch / 2), c = Math.sin(yaw / 2), d = Math.cos(yaw / 2), e = Math.sin(roll / 2), f = Math.cos(roll / 2);
   out[0] = a * d * f + b * c * e; out[1] = b * c * f - a * d * e; out[2] = b * d * e - a * c * f; out[3] = b * d * f + a * c * e;
 }
-const a4 = new Float64Array(4), b4 = new Float64Array(4), c4 = new Float64Array(4);
+const a4 = new Float64Array(4), b4 = new Float64Array(4), c4 = new Float64Array(4), d4 = new Float64Array(4);
 
 /** One body in a pose: local rotations in, every joint's place and direction out. */
 export class Skeleton80 {
@@ -78,6 +78,13 @@ export class Skeleton80 {
     qmul(b4, 0, a4, 0, this.Q, j * 4);
     this.setQ(j, b4);
     this.below(j);
+  }
+  /**
+   * The same for several joints that hang on each other, from the first outwards, each by a rotation of its own: `rs` holds one after the other. Everything below is
+   * worked out once instead of once for each of them, which is what a trunk costs with two arms and thirty finger bones on it.
+   */
+  chain(js: readonly number[], rs: Num, n = js.length): void {
+    d4[0] = d4[1] = d4[2] = 0; d4[3] = 1; for (let i = 0; i < n; i++) { qmul(d4, 0, rs, i * 4, d4, 0); qmul(b4, 0, d4, 0, this.Q, js[i] * 4); this.setQ(js[i], b4); } this.below(js[0]);
   }
   /** Sets a joint's rotation in the person's space (and its local one to match). */
   setQ(j: number, r: Num): void {
