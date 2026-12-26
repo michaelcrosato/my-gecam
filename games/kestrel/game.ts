@@ -25,6 +25,9 @@ const WALT = { voice: 'man_gravel' }, NORA = { voice: 'woman_warm', name: 'Nora'
 
 const RAD = Math.PI / 180;
 
+/** Where the wind blows to when the country is laid out, degrees: from it follow the four strips of this story. */
+const WIND = 20.0165;
+
 /** In the air the sound man takes Walt off the intercom: over full throttle nothing else is heard. */
 const headset = (p: Aircraft) => (p.engine.on && !p.onGround ? { radio: 'intercom' as const } : {});
 
@@ -131,14 +134,30 @@ export default game({
   ],
   // with friends on 52in1, and on its title screen
   hub: {
-    about: 'Fly the last mail over the mountains of Alaska in an old bush plane: four strips, one afternoon, less light and more weather on every leg, and a film crew behind your shoulder.',
-    tags: ['story', 'exploration'], color: '#6f8f9f', goal: 'Bring the mail to all four strips, and land gently', covers: ['on the way to the lake', 'over the pass'],
+    // Online only `parallel` and `ghost`: there is one sky for all, and its clock and weather jump at every stop, so two pilots in one world would tear the afternoon out of each other's hands.
+    about: 'Fly the last mail into the mountains of Alaska in an old bush plane: four strips in one afternoon, each with less light and more weather, and a film crew behind your shoulder.',
+    tagline: 'Four strips, one afternoon, one letter', genre: 'Flight', tags: ['story', 'exploration'], color: '#6f8f9f', minutes: 10,
+    goal: 'Be the first to bring all four bags to their strips', covers: ['the last letter', 'low over the river'],
   },
   clips: {
-    'on the way to the lake': { seconds: 18, skip: 3 },
-    'the gravel bar': { seconds: 18, from: { leg: 1, fuel: 0.3, score: 180, hard: 0.8, late: false }, skip: 6 },
-    'over the pass': { seconds: 20, from: { leg: 2, fuel: 0.3, score: 350, hard: 0.8, late: false }, skip: 15 },
-    'snow at kestrel': { seconds: 20, from: { leg: 3, fuel: 0.3, score: 500, hard: 0.8, late: false }, skip: 15 },
+    'over the lake': { seconds: 18, skip: 3 },
+    'low over the river': { seconds: 13, challenge: 'two-bends' },
+    'bread for ada': { seconds: 14, args: { leg: '0', stop: '1' }, skip: 2 },
+    'over the pass': { seconds: 18, from: { leg: 2, fuel: 0.3, score: 350, hard: 0.8, late: false }, skip: 15 },
+    'fires in the snow': { seconds: 14, challenge: 'crosswind' },
+    'the last letter': { seconds: 20, args: { leg: '3', stop: '1' }, skip: 2 },
+  },
+  // for whoever tries it out: these change how it plays
+  tune: {
+    gas: [1, 0.3, 2, 'Fuel at the start'],
+    thirst: [7, 0, 20, 'How fast it burns', 0.5],
+    wind: [1, 0, 3, 'Wind'],
+    bumps: [1, 0, 3, 'Bumps in the air'],
+    icing: [1, 0, 4, 'How fast ice gathers'],
+    choke: [32, 5, 90, 'Seconds to engine trouble', 1],
+    mail: [1, 0, 1.3, 'Weight of the mail'],
+    power: [1.3, 0.8, 2, 'Engine power', 0.05],
+    soft: [0.6, 0.2, 2.5, 'Soft landing below, m/s', 0.1],
   },
   actions: {
     heat: { type: 'button', pad: 'left', keys: 'H', label: 'Carb heat' },
@@ -158,6 +177,7 @@ export default game({
   },
 
   build(g) {
+    g.sky.wind.heading = WIND;                                                    // before the strips are chosen: they are laid by the wind, and every run and every challenge is to have the same four
     const land = g.place.wilderness({
       terrain: 'alaska_valley', spread: 1.3, lit: false,
       strips: [{ kind: 'airfield', name: 'Merrill Camp' }, { kind: 'lake_shore', name: 'Loon Lake' }, { kind: 'gravel_bar', name: 'Barrier Bar' }, { kind: 'ledge', name: 'Sourdough Ledge' }, { kind: 'snowfield', name: 'Kestrel' }],
@@ -168,7 +188,7 @@ export default game({
     const open: [number, number, number] = [first.x + from[0], from[1], first.z + from[2]]; g.log('ground under the start', Math.round(land.height(open[0], open[2])));
     const plane: Aircraft = g.vehicles.add('bush_plane', {
       ...(leg ? { at: stops[leg - 1] } : { at: open, facing: Number(g.args.face ?? 128), speed: 54 }),
-      pilot: { name: 'Walt', ...WALT }, units: 'mph', dirt: 0.6, dials: 1.5, load: 320, tune: { power: 1.3, drag: 0.82 }, thirst: 7, fuel: saved?.fuel ?? [0.36, 0.27, 0.2, 0.14][leg],
+      pilot: { name: 'Walt', ...WALT }, units: 'mph', dirt: 0.6, dials: 1.5, load: 320, tune: { power: g.tune.power, drag: 0.82 }, thirst: g.tune.thirst, fuel: Math.min(1, saved?.fuel ?? [0.36, 0.27, 0.2, 0.14][leg] * g.tune.gas),
       note: ['LAST RUN 10-14-88', 'Loon Lake', 'Barrier Bar', 'Sourdough', 'KESTREL'],
     });
     g.player.fly(plane); const eye = plane.mount('shoulder').position; eye.y += Number(g.args.up ?? 0.02); eye.x += Number(g.args.right ?? 0); g.cam.mount(plane, 'shoulder');
@@ -187,7 +207,7 @@ export default game({
     const s = {
       land, plane, stops, leg, scene: false, choice: null as string | null, late: saved?.late ?? false,
       score: saved?.score ?? 0, hard: saved?.hard ?? 0, calls: 0, still: 0, astray: 0, off: 0, said: null as string | null, told: {} as Record<string, number>, shout: 0, landing: null as unknown,
-      air: 0, dead: false, lastIce: 0, lastTouch: 0, bad: 0, fuelSaid: false, frame: 0, far0: -1, far: 1,
+      air: 0, dead: false, lastIce: 0, lastTouch: 0, bad: 0, fuelSaid: false, frame: 0, air0: { wind: 4, rough: 0.1, icing: 2, load: 320 },
     };
 
     /** What a challenge counts. Of the longer ones: from which leg to which, how far it is from where he begins to the first strip, all of it, and what lies behind him. */
@@ -210,13 +230,14 @@ export default game({
     /** On the last strip, ready to go, from the end that has room in front. */
     const leave = (i: number) => plane.lineUp(stops[i - 1], { from: (g.args.from as 'start') ?? FROM[i] });
 
+    /** What the air of this leg does, times what whoever tries the game out has set in dev mode. */
+    const feel = () => { const a = s.air0, k = g.tune; g.sky.wind.speed = a.wind * k.wind; plane.air.roughness = a.rough * k.bumps; plane.icing = a.icing * k.icing; plane.load = a.load * k.mail; plane.thirst = k.thirst; };
     /** Light, wind and weather of a leg, all at once: always inside a cut. */
     const day = (i: number) => {
       const L = LEGS[i], late = s.late && i >= 2;
       g.sky.time = (g.args.time as string) ?? (i === 3 && late ? '19:20' : i === 2 && late ? '17:55' : L.time);
       g.sky.change((g.args.weather as 'hazy') ?? L.weather, 0);
-      g.sky.wind.speed = L.wind + (late ? 2 : 0);
-      plane.air.roughness = L.rough + (late ? 0.1 : 0); plane.icing = L.icing; plane.load = L.load; g.cam.exposure = L.iris;
+      s.air0 = { wind: L.wind + (late ? 2 : 0), rough: L.rough + (late ? 0.1 : 0), icing: L.icing, load: L.load }; feel(); g.cam.exposure = L.iris;
       if (g.args.haze) g.sky.haze = Number(g.args.haze);
       g.sky.speed = i === 3 ? 4 : 1;
       const land = stops[i].route.at(0).heading; g.sky.wind.heading = (land + 205) % 360;         // mostly on the nose of whoever lands here
@@ -238,7 +259,7 @@ export default game({
         }
       });
       if (i === 1) g.run(function* () {                            // the engine chokes on its own ice
-        yield () => s.leg !== 1 || (airborne() && s.air > 32 && plane.height > 110 && plane.approach!.left > 1700);
+        yield () => s.leg !== 1 || (airborne() && s.air > g.tune.choke && plane.height > 110 && plane.approach!.left > 1700);
         if (s.leg !== 1 || s.dead) return;
         g.log('carburettor ices up');
         const thaw = plane.fail('carburettor', { seconds: 26 });
@@ -273,14 +294,14 @@ export default game({
     const route = (count: number, share = 0, up = 170, off = 0) => {
       const to = stops[s.leg].position, from = stops[s.leg - 1].position; m.first = s.leg; m.last = s.leg + count;
       if (share) { const x = from.x + (to.x - from.x) * share, z = from.z + (to.z - from.z) * share; plane.place([x, Math.max(land.height(x, z), Math.min(from.y, to.y)) + up, z], Math.atan2(to.x - from.x, from.z - to.z) / RAD + off, 52); plane.controls.throttle = 0.75; s.air = 30; }
-      m.start = plane.position.distanceTo(to); m.total = m.start; for (let i = m.first + 1; i < m.last; i++) m.total += apart(i);
+      m.start = plane.position.distanceTo(to); m.total = m.start; m.done = m.far = 0; for (let i = m.first + 1; i < m.last; i++) m.total += apart(i);
     };
     /** How much of it is behind him, 0..1. */
     const behind = () => { if (!s.scene) m.far = Math.max(m.far, m.done + Math.max(0, apart(s.leg) - plane.position.distanceTo(stops[s.leg].position))); return Math.max(m.far, m.done) / m.total; };
 
     /** The stop: a cut, somebody at the window, a few words, something changes hands, a cut, engine up. */
     const stop = (i: number) => {
-      s.scene = true;
+      s.scene = true; m.done += apart(i);
       return g.run(function* () {
         const f = FOLK[i], strip = stops[i], walt = plane.pilot as Person;
         yield 1.2;
@@ -358,7 +379,7 @@ export default game({
 
     const finish = (won: boolean, title = '', why = '') => {
       const minutes = Math.round(plane.fuel * 290 / plane.thirst * 0.85);
-      if (won) return g.end({ won, title: 'THE MAIL GOT THROUGH', score: Math.round(s.score + plane.fuel * 1500 + (1 - Math.min(1, plane.damage)) * 200), lines: ['All four bags delivered.', `Hardest landing: ${Math.round(s.hard * 197)} feet a minute`, minutes < 1 ? 'The tanks were dry.' : `Fuel left: ${minutes} minute${minutes === 1 ? '' : 's'}`] });
+      if (won) return g.end({ won, title: 'THE MAIL GOT THROUGH', score: g.round ? undefined : Math.round(s.score + plane.fuel * 1500 + (1 - Math.min(1, plane.damage)) * 200), lines: ['All four bags delivered.', `Hardest landing: ${Math.round(s.hard * 197)} feet a minute`, minutes < 1 ? 'The tanks were dry.' : `Fuel left: ${minutes} minute${minutes === 1 ? '' : 's'}`] });
       g.end({ won, title, lines: [why, `${s.leg} of 4 bags delivered`] });
     };
     const lose = (title: string, why: string, wait: number) => { if (s.dead) return; s.dead = true; g.ui.goal(''); g.ui.tell(''); g.log('lost', why); g.run(function* () { yield wait; s.frame = g.time; yield 1.1; finish(false, title, why); }); };
@@ -384,6 +405,7 @@ export default game({
     Object.assign(m, { put, by });
 
     if (leg > 0) loaf();
+    m.start = new THREE.Vector3(...open).distanceTo(stops[0].position); m.total = 0; stops.forEach((_, i) => { m.total += apart(i); if (i < leg) m.done += apart(i); }); // the whole route, for whoever looks at the others
     const moment = g.challenge && !LONGER.has(g.challenge); if (moment) { day(leg); plane.homing = stops[leg]; m.busy = true; s.air = 9; }
     else { g.cam.cut(() => { day(leg); if (leg) { plane.homing = stops[leg]; leave(leg); } }); flight(leg); if (!leg) plane.homing = stops[0]; }
     if (moment) { /* its own `set` does the rest */ }
@@ -396,7 +418,7 @@ export default game({
     });
     else { s.air = 0; goal(); hint(); }
     if (g.args.stop) { if (leg === 3) { stops[3].lit = true; g.sky.change('snow', 0); } plane.lineUp(stops[leg]); stop(leg); }                  // --set leg=1,stop=1: straight to the window at that strip
-    return { s, m, stop, onward, route, behind, lose };
+    return { s, m, stop, onward, route, behind, feel, lose };
   },
 
   update(g, all, dt) {
@@ -410,8 +432,8 @@ export default game({
       if (g.input.consume('heat') && p.carbHeat === 'auto' && p.faults.includes('carburettor')) { p.carbHeat = true; g.sound.play('switch_light'); g.log('heat on'); }
       return;
     }
-    // beside others: the bags so far, and how much of the way to the next strip is behind him. The end counts on the same scale
-    if (s.far0 !== s.leg) { s.far0 = s.leg; s.far = p.position.distanceTo(strip.position); } g.standing(Math.round(s.score + 150 * Math.max(0, 1 - p.position.distanceTo(strip.position) / Math.max(1, s.far))), 'points');
+    g.standing(Math.round(all.behind() * m.total / 100) / 10, 'kilometres');       // beside others: how much of the route is behind him. Who has brought all four bags ranks by his time
+    all.feel();
     if (p.wrecked) { g.cam.shake(1.5); return lose('THEY FOUND THE CAMERA', `${p.cause![0].toUpperCase()}${p.cause!.slice(1)}.`, 1.6); }
     if (s.scene) { p.controls.throttle = 0; return; }
     if (!p.onGround) s.air += dt;
@@ -424,7 +446,7 @@ export default game({
     }
     // Standing on the right strip
     s.still = p.onGround && p.speed < 3 && s.air > 5 && p.position.distanceTo(strip.position) < strip.length + 150 ? s.still + dt : 0;
-    if (s.still > 0.3) { const v = p.lastLanding?.verticalSpeed ?? 2; s.score += Math.round(Math.max(20, 200 - Math.max(0, v - 0.6) * 60)); s.still = 0; g.log('delivered', s.leg + 1, 'fuel', p.fuel.toFixed(3), 'ice', p.ice.toFixed(2)); return void (g.challenge ? all.onward(s.leg) : stop(s.leg)); }
+    if (s.still > 0.3) { const v = p.lastLanding?.verticalSpeed ?? 2; s.score += Math.round(Math.max(20, 200 - Math.max(0, v - g.tune.soft) * 60)); s.still = 0; g.log('delivered', s.leg + 1, 'fuel', p.fuel.toFixed(3), 'ice', p.ice.toFixed(2)); return void (g.challenge ? all.onward(s.leg) : stop(s.leg)); }
     s.astray = !s.still && p.onGround && p.speed < 1 && s.air > 5 ? s.astray + dt : 0;
     if (s.astray > 3 && p.fuel > 0) { s.astray = -9; g.log('down in the wrong place'); p.pilot.say('Nobody here. Let\'s get off again.', { ...headset(p), mood: 'tired' }); g.ui.tell('Not the strip. Full {throttle+}, then pull {stick.back}', { seconds: 6 }); }
     if (p.fuel <= 0 && p.onGround && p.speed < 1) return lose('OUT OF GAS', 'She came down in one piece, a long way from anybody.', 1.5);
