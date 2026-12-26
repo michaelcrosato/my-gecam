@@ -30,7 +30,7 @@ export default game({
   // with friends on 52in1, and on its title screen
   hub: {
     about: 'A warrant for a row house in Baltimore, seen through the camera on your vest. Shout first, cuff whoever gives up, shoot only who shoots, and walk out with everybody alive.',
-    genre: 'Action', tags: ['crime', 'story', 'stealth'], color: '#9b3f2a', goal: 'Clear the house. Everybody out alive counts most', covers: ['through the door', 'up the stairs'],
+    genre: 'Action', tags: ['crime', 'story', 'stealth'], color: '#9b3f2a', goal: 'Clear the house. Everybody out alive counts most', covers: ['through the door'],
   },
   clips: {
     'through the door': { seconds: 18 },

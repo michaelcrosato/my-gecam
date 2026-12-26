@@ -7,15 +7,15 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 /** 'LAST MAIL TO KESTREL' is Last-Mail-to-Kestrel: letters, digits and hyphens. The wall makes the game's address from it. */
 export const fileNameOf = (name) => name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/['’]/g, '').split(/[^A-Za-z0-9]+/).filter(Boolean).map((w, i) => (w === w.toUpperCase() && /[A-Z]{2}/.test(w) ? (i && /^(THE|A|AN|OF|TO|IN|ON|AT|AND|OR|FOR|BY)$/.test(w) ? w.toLowerCase() : w[0] + w.slice(1).toLowerCase()) : w)).join('-') || 'Game';
 
-/** In the page: how much a picture shows, by what the eye finds first: light and dark side by side, edges, and somebody in it. */
+/** In the page: how much a picture shows, by what the eye finds first: light and dark side by side, edges as sharp as they get (a smear has none), and somebody in it. */
 const WORTH = () => { globalThis.gcWorth = async (c) => {
   if (!c) { const W = 480, H = 360; c = new OffscreenCanvas(W, H); c.getContext('2d').putImageData(new ImageData(await __gecamSession.engine.photo(W, H), W, H), 0, 0); } // what is on the screen now
-  const W = 96, H = 72, small = new OffscreenCanvas(W, H), q = small.getContext('2d', { willReadFrequently: true }); q.imageSmoothingQuality = 'high'; q.drawImage(c, 0, 0, W, H);
+  const W = 240, H = 180, small = new OffscreenCanvas(W, H), q = small.getContext('2d', { willReadFrequently: true }); q.imageSmoothingQuality = 'high'; q.drawImage(c, 0, 0, W, H);
   const d = q.getImageData(0, 0, W, H).data, y = []; for (let i = 0; i < d.length; i += 4) y.push((d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11) / 255);
   const mean = y.reduce((a, b) => a + b) / y.length, sorted = [...y].sort((a, b) => a - b), spread = sorted[Math.floor(y.length * 0.95)] - sorted[Math.floor(y.length * 0.05)];
   let edges = 0; for (let j = 0; j < H - 1; j++) for (let i = 0; i < W - 1; i++) edges += Math.abs(y[j * W + i] - y[j * W + i + 1]) + Math.abs(y[j * W + i] - y[(j + 1) * W + i]); edges /= (W - 1) * (H - 1);
   const g = __gecamSession.run, seen = (g.made.get('people')?.all ?? []).filter((p) => p.alive && p.object.visible && p !== g.made.get('player')?.person).map((p) => g.cam.inFrame(p.eye(), { seen: true })).filter((p) => p && p.x > 0.08 && p.x < 0.92 && p.y > 0.05 && p.y < 0.8), near = Math.max(0, ...seen.map((p) => Math.min(1, p.size * 3)));
-  return Math.min(1, spread * 1.3) + Math.min(1, edges * 9) + near * 0.7 - (mean < 0.06 || mean > 0.85 ? 1 : 0);
+  return Math.min(1, spread * 1.3) + Math.min(1.4, edges * 16) + near * 0.7 - (mean < 0.06 || mean > 0.85 ? 1 : 0);
 }; };
 /** In the page: plays to these moments without pictures and takes one of each. `clip`: the scene to play, else the run of a player from its beginning. */
 const TAKE = async ({ clip, at, seed }) => {
