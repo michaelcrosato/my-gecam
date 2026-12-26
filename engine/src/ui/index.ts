@@ -406,6 +406,7 @@ export class Ui implements UiPart {
    */
   private paint(c: Ink, spec: import('../camera/index.ts').StampSpec | null, back: Back, under = { left: 0, right: 0 }): number {
     const model = this.g.engine.view.model, poor = model.tape ? Math.min(1, Math.max(0, (2.6 - model.tape.luma) / 0.75)) : 0, fill: Paint = poor > 0.05 ? { shimmer: poor } : WHITE, room = (this.layout = new Room()), { on } = this, { W, H } = on;
+    this.feet = null;
     if (this.sign) { // a title or the results lie over the picture: only the deck's own sign stays, so that nothing is written on top of anything
       if (model.tape) romText(c, STAMP.camcorder.size, this.sign, on.right, on.top, { fill, right: true });
       return 0;

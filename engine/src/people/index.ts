@@ -231,12 +231,12 @@ export class People implements PeoplePart, Hittable {
   private ready(where: string): void { if (this.clips.size) return; for (const p of PACKS) for (const c of this.assets.get<Clip[]>(p, 'motions', where)) this.clips.set(c.name, c); learnHanging(this.clip('m_idle_neutral_01', where)); }
   clip(name: string, where: string): Clip { const c = this.clips.get(name); if (!c) fail(where, `the movement "${name}" is missing`, 'the library is incomplete: run ./setup again.'); return c; }
 
-  add(id: string, o: { at: Place; facing?: Facing | Target; name?: string; voice?: string; mood?: Mood; doing?: string; health?: number; seed?: string }): Person {
-    const v = options('people.add', o, { at: 'point', facing: 'any?', name: 'string?', voice: 'string?', mood: ['calm|happy|angry|scared|sad|tired|hurt|drunk', 'calm'], doing: 'string?', health: ['positive', 100], seed: 'string?' }), proto = this.assets.get<Prototype>(id, 'person', 'people.add');
+  add(id: string, o: { at: Place; facing?: Facing | Target; name?: string; voice?: string; mood?: Mood; doing?: string; health?: number; seed?: string; signed?: boolean }): Person {
+    const v = options('people.add', o, { at: 'point', facing: 'any?', name: 'string?', voice: 'string?', mood: ['calm|happy|angry|scared|sad|tired|hurt|drunk', 'calm'], doing: 'string?', health: ['positive', 100], seed: 'string?', signed: ['boolean', false] }), proto = this.assets.get<Prototype>(id, 'person', 'people.add');
     this.ready('people.add');
     const n = this.seen.get(id) ?? 0; this.seen.set(id, n + 1); this.count++;
     const rng = this.g.rng.fork(v.seed ?? `person ${id} ${n}`), on = this.g.world.point(v.at), at = !Array.isArray(v.at) || v.at.length !== 2 || /^(sit|lie|sleep)/.test(v.doing ?? '') ? on : footing(this.g, this.g.world as World, on, (x, y, z) => this.all.some((q) => Math.hypot(q.position.x - x, q.position.z - z) < 0.7 && Math.abs(q.position.y - y) < 1)), p = new Person(this.g, this, proto, { at, heading: v.facing === undefined ? rng.range(0, 360) : toward(this.g, v.facing, at, 'people.add', v.name ?? id), name: v.name ?? (n ? `${id} ${n + 1}` : id), voice: v.voice, mood: v.mood, health: v.health, rng, original: n === 0 && v.seed === undefined });
-    p.introduced = v.name !== undefined;
+    p.introduced = v.name !== undefined; if (v.signed) p.signed = true;
     this.g.scene.add(p.object); this.all.push(p); numbered(this.g, 'person', p); if (v.doing) p.habit = habit(v.doing, p, this.g);
     return p;
   }

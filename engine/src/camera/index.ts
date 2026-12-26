@@ -7,6 +7,7 @@ import { LIGHT_QUALITY } from '../light/lighting.ts';
 import { Lamp } from '../light/lamps.ts';
 import { Blind } from '../render/blind.ts';
 import { View } from '../render/view.ts';
+import { HIDES, type Hides } from './faces.ts';
 import { Fingers } from './fingers.ts';
 import { bendOf, shareOf, type Slopes, slopes, straighten } from './frame.ts';
 import { Group, Party } from './group.ts';
@@ -201,6 +202,8 @@ export class Cam extends Rig implements CamPart {
     for (const x of list) if (typeof x === 'string') { if (!(on as any)?.controls) fail('cam.views', `"${x}" is a mount name, but this is not a vehicle`, "give points in the object's own space instead: [x, y, z]."); (on as Vehicle).mount(x); } // a misspelt one is found now, not when a player first presses the button
     this.seats = list.map((x) => (typeof x === 'function' ? x : () => this.mount(on, x))); this.seat = 0; this.cut(this.seats[0]);
   }
+  get faces(): Hides { return this.g.engine.faces; }
+  set faces(how: Hides) { choose('cam.faces', 'way to hide faces', how, HIDES); this.g.engine.faces = how; }
   get lamp(): boolean { return !!this.top?.on; }
   set lamp(on: boolean) {
     if (!this.top) { const [lm, angle, kelvin] = TOP_LAMP[this.view.model.id] ?? [300, 50, 3200]; this.top = new Lamp({ kind: 'spot', lm, angle, kelvin, soft: 0.85, radius: 0.025 }); this.g.scene.add(this.top); }

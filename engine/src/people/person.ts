@@ -18,7 +18,7 @@ import { mouthOf } from './face.ts';
 import type { People } from './index.ts';
 import { Limp } from './limp.ts';
 import { Afraid, type FearOptions, Fighter, type FightOptions } from './mind.ts';
-import type { Prototype } from './load.ts';
+import { type Prototype, secret } from './load.ts';
 import { palmOf } from './palm.ts';
 import { type Answer, type EscortOptions, Suspect, type SuspectOptions } from './police.ts';
 import { Stalker, type StalkOptions } from './stalk.ts';
@@ -52,6 +52,8 @@ export class Person implements Contract {
   mood: Mood;
   /** Where the eyes rest when nothing better is said: 0 aims at nobody .. 1 stares. */
   curious = 1;
+  get signed(): boolean { return !this.body.masked; }
+  set signed(yes: boolean) { this.body.masked = !yes && secret(this.body.proto); }
   /** What the game notes down about him. The engine never looks at it. */
   data: Record<string, any> = {};
   /** Somebody who fights or fears; set by `fight` and `fear`. This and the other names without a value here are guarded: see `reserve` below. */
@@ -602,7 +604,7 @@ export class Person implements Contract {
   private exactly(dt: number): void { if (this.driven || this.mind || this.people.few) this.body.exact = true; if (!this.body.exact && !this.limp) return; this.steering?.(dt); this.object.updateMatrixWorld(false); this.body.pose(dt); this.posed = this.g.engine.tick; }
   private posed = -1;
   /** Works out the picture. */
-  frame(dt: number): void { if (this.gone || this.frozen > 2) return; if (this.limp?.done) this.frozen++; if (this.posed !== this.g.engine.tick) { this.steering?.(dt); this.object.updateMatrixWorld(false); this.body.pose(dt); } this.body.show(); }
+  frame(dt: number): void { if (this.gone || this.frozen > 2) return; if (this.limp?.done) this.frozen++; if (this.posed !== this.g.engine.tick) { this.steering?.(dt); this.object.updateMatrixWorld(false); this.body.pose(dt); } this.body.show(dt); }
   /** Pictures since a dead body came to rest: after the third nothing changes any more. */
   private frozen = 0;
   /** Out of the seat and onto free ground beside it: the door side first, then the other side, then behind. */

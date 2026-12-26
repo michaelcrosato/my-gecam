@@ -1,5 +1,6 @@
 import { Matrix4, type Mesh, type Object3D, PerspectiveCamera, type Scene, type WebGPURenderer } from 'three/webgpu';
 import { Electronics } from '../camera/electronics.ts';
+import type { Head, Hides } from '../camera/faces.ts';
 import { bendOf, detailOf, marginOf, pixelsOf, type Shape, type Slopes, slopes, TV } from '../camera/frame.ts';
 import type { CameraModel } from '../camera/models.ts';
 import { Recorder, type Settings } from '../camera/recorder.ts';
@@ -9,13 +10,16 @@ import { type Air, AirVolume, CLEAR_AIR, GLASS } from '../light/air.ts';
 import { LIGHT_QUALITY, Lighting, type LightQuality } from '../light/lighting.ts';
 import type { RayWorld } from '../light/rays.ts';
 import type { Sky } from '../light/sky.ts';
+import { BlobLayer, BlobStore } from './blobs.ts';
 import { GBuffer, motion, recall, rememberPlaces } from './gbuffer.ts';
 import type { MaterialTable } from './materials.ts';
 import { SeeThrough, smoky } from './see-through.ts';
 
+
 /** Pixels of the light passes for a 4:3 picture, and how much work goes into each. */
 export interface Lit { size: readonly [number, number]; quality: LightQuality }
-export interface World3 { scene: Scene; rays: RayWorld; lamps: LampList; sky: Sky; table: MaterialTable; air?: Air; wet?: number; heat?: number; seeThrough: readonly Mesh[] }
+/** `heads`: everybody's, and `faces` how those are hidden that must not be shown. */
+export interface World3 { scene: Scene; rays: RayWorld; lamps: LampList; sky: Sky; table: MaterialTable; air?: Air; wet?: number; heat?: number; seeThrough: readonly Mesh[]; heads?: readonly Head[]; faces?: Hides }
 
 /** Everything one camera needs to see and record: its own G-buffer, light history, electronics and tape. */
 export class View {
@@ -26,6 +30,8 @@ export class View {
   readonly gbuffer: GBuffer;
   readonly air: AirVolume;
   readonly layer: SeeThrough;
+  /** Draws the people made of blobs. */
+  readonly people: BlobLayer;
   settings!: Settings;
   /** Pictures recorded so far. */
   index = 0;
@@ -54,6 +60,7 @@ export class View {
     this.best = { size: [width, height], quality }; this.least = least ?? this.best; quality = this.light((this.shape = shape), high); [width, height] = this.pixels; this.anew = gpu.renewable();
     this.renderer = renderer; this.gpu = gpu; this.model = model;
     this.gbuffer = new GBuffer(renderer, width, height);
+    this.people = new BlobLayer(gpu);
     this.lighting = new Lighting(gpu, width, height, quality);
     this.recorder = new Recorder(gpu, model, this.best.size, format); this.recorder.resize(shape, [width, height]);
     this.electronics = new Electronics(model);
@@ -88,7 +95,7 @@ export class View {
   /** The first pictures after a cut are for the light meter: a camera in a studio is ready before it goes on air. */
   get settling(): boolean { return !this.electronics.ready && this.index - this.cutAt < 9; }
   /** After a cut: no motion blur between shots, no light remembered from the other place. */
-  cut(): void { this.fresh = true; this.cutAt = this.index; this.lighting.reset(); this.air.restart(); this.electronics.reset(); this.recorder.cut(); }
+  cut(): void { this.fresh = true; this.cutAt = this.index; this.lighting.reset(); this.people.cut(); this.air.restart(); this.electronics.reset(); this.recorder.cut(); }
 
   /** Poses the camera; call after the electronics decided the field of view for this picture. */
   private aim(position: Object3D['position'], rotation: Object3D['quaternion'], fov: number): void {
@@ -121,6 +128,7 @@ export class View {
     this.gbuffer.render(world.scene, this.camera);
     const q = this.gpu.device.queue, tex = (t: any) => (this.renderer.backend as any).get(t).texture as GPUTexture, some = smoky(world.seeThrough);
     let enc = this.gpu.device.createCommandEncoder({ label: 'light' });
+    const g = this.gbuffer; this.people.draw(enc, BlobStore.of(this.gpu), { camera: this.camera, jitter: this.lighting.jitter, albedo: tex(g.albedo), normal: tex(g.normal), glow: tex(g.emissive), velocity: tex(g.velocity), id: tex(g.id), depth: tex(g.depth), index: this.index, low: this.lighting.weak });
     world.sky.record(enc);
     world.table.flush(enc);
     this.lighting.render(enc, { camera: this.camera, time, exposure: s.exposure, wet: world.wet, heat: world.heat }, this.gbuffer, tex, world.rays, world.lamps, world.sky, world.table);
@@ -135,7 +143,7 @@ export class View {
       lit = this.behind[0];
     }
     if (air.density > 0 || drew.haze) { this.air.apply(enc, shared, lit, this.lighting.motion, tex(this.layer.haze.texture), this.behind[1]); lit = this.behind[1]; }
-    this.recorder.record(enc, { color: lit, motion: this.lighting.motion, overscan: this.overscan, preExposure: s.exposure, heat: world.heat ?? 0, pitch: this.pitch }, s, this.index, time);
+    this.recorder.record(enc, { color: lit, motion: this.lighting.motion, overscan: this.overscan, preExposure: s.exposure, heat: world.heat ?? 0, pitch: this.pitch, faces: world.heads && { heads: world.heads, as: world.faces ?? 'blocks', camera: this.camera, ids: tex(this.gbuffer.id), mats: world.table.buffer } }, s, this.index, time);
     const back = this.recorder.readMeter(enc, this.index), stamps = this.gpu.resolveTimings(enc);
     q.submit([enc.finish()]);
     stamps?.();

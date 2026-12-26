@@ -71,6 +71,7 @@ then plays the packed file itself with the seeds of its title screen, so a missi
 ```
 input -> fixed steps (scripts, game.update, people, vehicles, bodies, camera holder) -> scene sync
  three.js     G-buffer: albedo+roughness, normal+metal, emission, motion, ids, depth       (engine/src/render)
+ our shaders  people made of soft blobs, sorted and blended into the same G-buffer          (engine/src/render/blobs.ts)
  our compute  direct light with traced shadows, bounced light, reflections, fog, denoise   (engine/src/light)
  three.js     glass, smoke, rain and other see-through things, lit from the same light     (engine/src/render)
  our compute  lens -> shutter -> sensor -> electronics -> tape or film -> playback         (engine/src/camera)
@@ -81,6 +82,16 @@ sound: sources -> distance, walls, room -> microphone -> gain control -> tape ->
 Everything that makes, blocks or bounces light is an ordinary three.js mesh in `g.scene`; the engine converts materials and
 builds the ray structures by itself. A game that adds its own mesh, with its own geometry, gets lit, shadowed, reflected,
 collided with and filmed like everything else.
+
+People are models, or they are made from photographs: then their library item has a file `blobs`, some 40,000 soft coloured spots (Gaussian splats) that bend with the same skeleton
+(`people/blobs-file.ts` is the format, `people/blobs.ts` what becomes of it at load). They are in the G-buffer before light begins, so nothing after it knows the difference. Rays never
+meet them but a plain body made from the blobs themselves (`people/shell.ts`), which is also what a far crowd shows and what lines the gaps where cloth is pulled apart. What all views
+share lies on the card once (`BlobStore`, 2 MB for each id); every view sorts and blends its own people (`BlobLayer`), whatever its size.
+
+Nobody's face is shown unless he has `signed` (`camera/faces.ts`). That is what the footage of the time looks like, and the one thing no engine draws well is gone. The box lies where a studio had it: after the
+camera's electronics and before the tape, so its blocks are free of sensor noise and soft from the tape; on film before it is developed. The world says where a head is (`userData.head`, gathered by the
+scene sync), the card counts in the same picture how many of its pixels (`FLAG.face` in the ids) can be seen, and so nothing shows through a wall and no face is there for even one picture. Every recorder has its own box.
+Mirrors show the plain body, which has no face to speak of. Game rules never read any of it.
 
 The sky is physical (air, haze, ozone); its six colour numbers are fitted to a calculation over the whole spectrum, because the usual samples at
 three wavelengths make every dusk violet. Its clouds are a lit volume (`light/clouds.ts`); a closed deck takes its light from above, not from a low sun. They are marched twice: coarsely into the

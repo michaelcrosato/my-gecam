@@ -109,7 +109,7 @@ const MENUS = `
 .leaf .prompt{margin:0}#stage[data-says=yes]:not([data-shape=portrait]) .leaf p{top:calc(var(--py) + var(--ph) - var(--u)*22.5);left:calc(var(--px)*2 + var(--pw) - var(--zx) - var(--u)*6);padding:.2em}#stage[data-says=yes]:not([data-shape=portrait]) .leaf :is(span:not(.prompt,.prompt *),i){display:none}
 .leaf i{font-style:normal;opacity:.62;margin-left:.35em}.leaf .glyph{height:1.7em}
 .ask-time{position:absolute;left:50%;bottom:4%;height:calc(var(--u)*.7);width:calc(var(--left,1)*36%);transform:translateX(-50%);background:var(--hot)}
-.foot{position:absolute;left:calc(var(--zx) - var(--px));right:0;bottom:0;padding:0 calc(var(--u)*9) calc(var(--u)*8)}
+.foot{position:absolute;left:calc(var(--zx) - var(--px));right:calc(var(--zx) - var(--px));bottom:0;padding:0 calc(var(--u)*9) calc(var(--u)*8)}
 .menu.title-menu,.menu.end-menu{position:static;padding:0;background:none;gap:0}
 .title-menu .menu-hint,.title-menu .menu-help,.end-menu .menu-hint,.end-menu .menu-help{display:none}
 .title-menu .menu-list,.end-menu .menu-list{display:grid;grid-template-columns:repeat(4,max-content);justify-content:start;width:auto;margin:0 0 0 -.6em;gap:0 .3em;overflow:visible}
