@@ -2,7 +2,8 @@
 // session without a browser; with real pictures and a real key in start.test.ts.
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { sessionOf, slab } from './seats-lab.ts'; // first of all, see there
+import { Bench, sessionOf, slab } from './seats-lab.ts'; // first of all, see there
+import { CardFull } from '../engine/src/core/report.ts';
 import { Engine } from '../engine/src/engine.ts';
 import { playRound } from '../engine/src/hub/play.ts';
 
@@ -13,8 +14,8 @@ describe('one world at a time', { timeout: 120000 }, () => {
   const parts = (spec: object = {}, flat = false) => {
     const log: string[] = [], shown: string[] = []; let runs = 0;
     const { s, bench } = sessionOf({ *build(g: any) { const n = ++runs; for (let i = 1; i <= 8; i++) { const b = slab(i - 4, 0.5, -6, 1, 1, 1); b.name = `run ${n}`; g.world.add(b); log.push(`${n}.${i}`); yield; } g.player.walk({ at: [0, 0] }); return {}; }, ...spec });
-    (s as any).wantsClip = false; if (!flat) Object.assign(bench, { left: [], stops: false, within: false, piecemeal: Engine.prototype.piecemeal }); s.screens = { show: (p: string) => { shown.push(p); }, frame() {}, loading() {} } as any;
-    return { s, log, shown, stands: () => { const all: Record<string, number> = {}; bench.scene.traverse((o) => { if (/^run/.test(o.name)) all[o.name] = (all[o.name] ?? 0) + 1; }); return all; }, until: async (what: string) => { while (!log.includes(what)) await wait(0); } };
+    (s as any).wantsClip = false; if (!flat) Object.assign(bench, { left: [], stops: false, within: false, fits() {}, piecemeal: Engine.prototype.piecemeal }); s.screens = { show: (p: string) => { shown.push(p); }, frame() {}, loading() {} } as any;
+    return { s, log, shown, stands: () => { const all: Record<string, number> = {}; bench.scene.traverse((o) => { if (/^run/.test(o.name)) all[o.name] = (all[o.name] ?? 0) + 1; }); return all; }, until: async (what: string) => { for (let k = 0; !log.includes(what); k++) { if (k > 5000) throw new Error(`${what} never came: ${log.join(' ')}`); await wait(0); } } };
   };
   test('whoever begins while another world is being made gets his own, and nothing of the other in it', async () => {
     const { s, log, shown, stands, until } = parts(), title = s.begin(true); await until('1.3'); const run = s.begin(false), [first, second] = await Promise.all([title, run]);
@@ -24,6 +25,14 @@ describe('one world at a time', { timeout: 120000 }, () => {
     const { s, log, stands, until } = parts({ seed: 'each run' }), all = [s.begin(false)]; await until('1.2'); all.push(s.begin(true), s.begin(false)); await Promise.all(all);
     assert.deepEqual(log.filter((l) => l.endsWith('.1')), ['1.1', '2.1']); assert.deepEqual(stands(), { 'run 2': 8 }); assert.deepEqual([s.phase, s.tries, s.run.seed], ['play', 1, 1], 'his first run is still the first world');
     await s.begin(false); assert.deepEqual([s.tries, s.run.seed], [2, 2]); const title = parts().s; for (const seed of [1, 2]) { assert.equal(await title.begin(true), true); assert.deepEqual([title.run.seed, title.tries], [seed, 0], 'the title goes from world to world as ever'); }
+  });
+  test('a card without room gets everything back, and the world is made once more on a lighter engine; if that has no room either it is said', async () => {
+    for (const helps of [true, false]) {
+      const { s, log, shown } = parts(), given: string[] = [], bench = (name: string, room: boolean): any => { const b: any = Object.assign(new Bench(), { left: [], stops: false, within: false, fits() {}, piecemeal: Engine.prototype.piecemeal }); b.device.destroy = () => given.push(name); if (!room) b.warmUp = async () => { throw new CardFull('no room'); }; return b; };
+      const first = bench('the first', false), light = bench('the lighter one', helps); s.engine = first; s.lighter = async () => { given.push('another'); return light; }; let took = 0; s.onEngine = () => { took++; };
+      if (helps) { assert.equal(await s.begin(false), true); assert.deepEqual([shown, s.tries, s.run.engine === light], [['play'], 1, true]); } else { await assert.rejects(s.begin(false), CardFull); assert.deepEqual(shown, []); }
+      assert.deepEqual([given, took, log.filter((l) => l.endsWith('.1')).length], [['the first', 'another'], 1, 2], 'once, and the card is empty before'); assert.equal(s.engine, light);
+    }
   });
   test('a build that waits for what never comes is told so; one that has a lot to do is not', async () => {
     const waits = parts({ *build(g: any) { const state = { ready: false }; g.after(1, () => { state.ready = true; }); for (let n = 0; !state.ready; n++) { if (n > 60000) throw new Error('nobody has said anything'); yield; } return state; } }, true); await assert.rejects(waits.s.begin(false), /^GecamError: build: it has said yield \d+ times in a row[\s\S]*Fix: nothing moves while the world is built.*g\.run/);
