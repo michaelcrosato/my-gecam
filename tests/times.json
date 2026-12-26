@@ -72,6 +72,7 @@
  "tools-keys.test.ts": 530,
  "tools-pack.test.ts": 1163,
  "tools-stuck.test.ts": 80,
+ "tools-told.test.ts": 90,
  "tools.test.ts": 8,
  "ui-patrol.test.ts": 166,
  "ui-room.test.ts": 434,

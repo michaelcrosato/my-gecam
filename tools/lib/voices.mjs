@@ -7,7 +7,7 @@
 // The voices belong to nobody: they were designed from descriptions (library/make/sounds). The model is Chatterbox Turbo by Resemble AI (MIT); what it says is heard and checked by
 // Whisper base.en of OpenAI (MIT).
 import { fork, spawnSync } from 'node:child_process'; import { createHash } from 'node:crypto'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { createRequire } from 'node:module'; import { brotliDecompressSync } from 'node:zlib'; import { fileURLToPath } from 'node:url';
-import { CAST, keyOf, OFF, plan, roomOf, secondsOf, throatOf } from '../../engine/src/sound/cast.ts'; import { loadIndex } from './library.mjs'; import { ask } from './reader.mjs';
+import { CAST, keyOf, OFF, plan, roomOf, secondsOf, throatOf } from '../../engine/src/sound/cast.ts'; import { loadIndex, shown } from './library.mjs'; import { ask } from './reader.mjs';
 const ROOT = path.resolve(import.meta.dirname, '../..'), HOME = path.join(ROOT, '.tools'), RATE = 24000;
 
 // ------------------------------------------------------------------------------------------------ the speech model
@@ -29,6 +29,8 @@ const PACKAGES = { 'onnxruntime-node': '1.31.1', '@huggingface/tokenizers': '0.2
 const place = (tools) => path.join(tools, 'voices'), have = (tools) => fs.existsSync(path.join(place(tools), 'ready.json')), lacks = (tools, list) => list.filter(([f, n]) => { try { return fs.statSync(path.join(place(tools), 'model', f)).size !== n; } catch { return true; } }), hears = (tools) => have(tools) && !lacks(tools, EAR).length;
 const mb = (n) => `${Math.round(n / 1e6)} MB`;
 
+/** Is the speech model on this machine? */
+export const speaks = (tools = HOME) => have(tools);
 /** Called by ./setup. Never stops it: without the model lines are captions with a murmur. Returns one line for the person at the screen. */
 export async function install(tools = HOME, say = () => {}) {
   const dir = place(tools);
@@ -244,7 +246,7 @@ export function review(lines) {
 
 /** Which voices have to say what: `heard` in a run of the autopilot, and whatever the source holds beyond that. `open`: lines whose speaker nobody can tell, each with those who might. */
 async function wanted(files, heard, cast, items) {
-  const want = new Map(), notes = [], open = [], low = (t) => plan(t, 'man').text.toLowerCase(), said = new Map(), alone = new Map(), named = new Set(), talk = new Map(), where = (l) => `${path.relative(process.cwd(), l.file)}:${l.line}`; let src = { people: [], lines: [] }, whole = true;
+  const want = new Map(), notes = [], open = [], low = (t) => plan(t, 'man').text.toLowerCase(), said = new Map(), alone = new Map(), named = new Set(), talk = new Map(), where = (l) => `${shown(l.file)}:${l.line}`; let src = { people: [], lines: [] }, whole = true;
   for (const l of heard) { want.set(keyOf(l), l); const t = l.text.toLowerCase(), k = said.get(t); if (k) k.push(l.voice); else said.set(t, [l.voice]); if (!l.together) alone.set(t, [...(alone.get(t) ?? []), l.voice]); if (l.named) named.add(t); if (!l.radio) talk.set(l.voice, (talk.get(l.voice) ?? 0) + 1); }
   try { src = await ask('speakers', [files, Object.keys(CAST)]); if (src.tired) { whole = false; notes.push('there are more ways through the source than anybody can follow, so a line may have no voice yet that the autopilot has not said.'); } } catch (e) { whole = false; notes.push(`the lines in the source could not be read, so only those have a voice that the autopilot said (${String(e?.message ?? e).split('\n')[0].slice(0, 160)}).`); }
   // The run knows people by their names and by their place in the state, the source by variable, field and name.
@@ -272,7 +274,7 @@ async function wanted(files, heard, cast, items) {
 }
 /** Lines without a speaker, told once: how many, which, and how to give them one. */
 function speechless(open, who, nobody, also) {
-  const n = new Set(open.map((o) => `${o.l.file}:${o.l.line} ${o.l.text}`)).size, more = open.reduce((a, o) => a + o.want.size, 0), row = ({ l, voices }) => `${path.relative(process.cwd(), l.file)}:${l.line}  ${JSON.stringify(l.text)}${voices.length ? `  ${voices.join(', ')}` : ''}`;
+  const n = new Set(open.map((o) => `${o.l.file}:${o.l.line} ${o.l.text}`)).size, more = open.reduce((a, o) => a + o.want.size, 0), row = ({ l, voices }) => `${shown(l.file)}:${l.line}  ${JSON.stringify(l.text)}${voices.length ? `  ${voices.join(', ')}` : ''}`;
   return `the source does not tell who says ${n > 1 ? `these ${n} lines` : 'this line'}; ${nobody ? 'nobody in this game has a voice, so they are a murmur' : also}:\n${list([...new Set(open.map(row))])}\n  Fix: say it on the person (dale.say('...')), put the speaker beside it in the table ({ who: 'dale', text: '...' }), ask for his name before (if (p.name === 'Dale') p.say('...')), or name it once when the game begins: g.sound.prepare(${JSON.stringify(open[0].l.text)}, { voice: '<whose it is>' }).${who.length ? `\n  Voices in this game: ${who.join(', ')}.` : ''}`.replace('{more}', String(more));
 }
 
@@ -362,7 +364,7 @@ export async function prepareVoices(gameDir, { stage, asked = null, say = consol
   else if (todo.length) {
     // A machine that was set up before there was an ear gets it now; without it a line is only measured.
     if (!hears(tools) && !lacks(tools, MODEL).length) try { const m = lacks(tools, EAR); say(`voices: fetching the ear that checks every line, ${mb(m.reduce((a, x) => a + x[1], 0))}, once`); for (const x of m) await fetchFile(path.join(place(tools), 'model', x[0]), x, 0); } catch { /* another time */ }
-    const t0 = Date.now(), packer = await coder(); try { await speakAll(todo, { tools, say, cache, async done(key, l, pcm, doubt, tries) { if (tries) twice++; const bytes = await packer.encode(pcm), secs = +(pcm.length / RATE).toFixed(2); if (cache) remember(cache, l, { file: bytes, seconds: secs, ...(doubt ? { doubt } : {}) }); take(key, l, bytes, secs, doubt); made++; spoken += secs; if (doubt) doubts.push(`${JSON.stringify(l.text)} (${l.voice}, ${l.how}) ${doubt}   ${path.relative(process.cwd(), file(key))}`); } }); } finally { write(); await packer.close(); }
+    const t0 = Date.now(), packer = await coder(); try { await speakAll(todo, { tools, say, cache, async done(key, l, pcm, doubt, tries) { if (tries) twice++; const bytes = await packer.encode(pcm), secs = +(pcm.length / RATE).toFixed(2); if (cache) remember(cache, l, { file: bytes, seconds: secs, ...(doubt ? { doubt } : {}) }); take(key, l, bytes, secs, doubt); made++; spoken += secs; if (doubt) doubts.push(`${JSON.stringify(l.text)} (${l.voice}, ${l.how}) ${doubt}   ${shown(file(key))}`); } }); } finally { write(); await packer.close(); }
     say(`voices: ${made} lines, ${spoken.toFixed(0)} s of speech in ${((Date.now() - t0) / 1000).toFixed(0)} s${twice ? `; ${twice} of them said more than once until they were clear` : ''}`);
     if (doubts.length) say(`voices: ${doubts.length > 1 ? `${doubts.length} lines` : 'one line'} came out unclear, however often and differently they were said:\n${list(doubts)}\n  Fix: say it in other words, then listen with ./gecam sound.`);
   }
@@ -400,14 +402,16 @@ export async function listen(stage, { from = 5, to = 20 } = {}) {
   // Feet tell of a step when a body is posed, which otherwise happens only for a picture. All times are the game's own: while somebody reads a note they stand still.
   const zero = await stage.page.eval(() => { const run = gecam.session.run, s = run.sound, folk = run.made?.get('people'), step = s.step.bind(s); if (typeof folk?.frame === 'function') s.step = (dt) => { folk.frame(dt); step(dt); }; s.listen(); return run.time; });
   if (!st?.over) st = await stage.call('advance', to - zero, 0);
-  const got = await stage.page.evalWith({ timeout: 120000 }, () => { const h = gecam.session.run.sound.heard(), u = new Uint8Array(h.pcm.buffer); let t = ''; for (let i = 0; i < u.length; i += 0x8000) t += String.fromCharCode(...u.subarray(i, i + 0x8000)); return { rate: h.rate, pcm: btoa(t), heard: h.heard, curve: h.curve, clipped: h.clipped, own: h.own }; });
+  const got = await stage.page.evalWith({ timeout: 120000 }, () => { const h = gecam.session.run.sound.heard(), u = new Uint8Array(h.pcm.buffer); let t = ''; for (let i = 0; i < u.length; i += 0x8000) t += String.fromCharCode(...u.subarray(i, i + 0x8000)); return { rate: h.rate, pcm: btoa(t), heard: h.heard, missed: h.missed, curve: h.curve, clipped: h.clipped, own: h.own }; });
   const raw = Buffer.from(got.pcm, 'base64'), all = new Int16Array(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length)), skip = Math.max(0, from - zero), pcm = all.subarray(Math.round(skip * got.rate) * 2), end = Math.min(to, zero + all.length / 2 / got.rate), at = `${end.toFixed(0)} s`;
   // An end is an end; a sheet of paper, a question or a menu is none: game time only waits there.
   const why = end > to - 0.5 ? '' : st.over ? `The game ended at ${at}${st.over.title ? ` ("${st.over.title}")` : ''}` : `Game time stood still at ${at}: a note, a question or a menu waits for an answer the autopilot does not give. The game is not over`;
   if (pcm.length < got.rate) throw new Error(`${why || `nothing was recorded after second ${from}`}; there is nothing to hear from second ${from} on.\n  Fix: ${st.over || !why ? 'listen earlier, for example --from 5 --to 20' : 'let the autopilot answer it (./gecam help input), or listen earlier'}`);
   const heard = got.heard.map((h) => ({ ...h, at: h.at + zero })).filter((h) => h.at + h.seconds > from), curve = got.curve.map(([t, l, g]) => [t + zero, l, g]).filter(([t]) => t >= from);
+  // What the engine plays by itself, a twig, a door far away, is no news when nobody hears it.
+  const missed = (got.missed ?? []).map((m) => ({ ...m, at: m.at + zero, line: m.from ? stage.place(m.from) : null })).filter((m) => m.at >= from && (m.line || !m.from));
   const a = analyse(pcm, got.rate), png = Buffer.from(await stage.page.evalWith({ timeout: 60000 }, paint, { from, to: end, curve, heard, spec: a.spec, bands: a.bands, tape: a.level }), 'base64');
-  return { wav: wav(pcm, got.rate), png, text: words(heard, curve, a, got.own) + (why ? `\n  ${why}; the recording stops there.` : ''), heard, curve, ...a };
+  return { wav: wav(pcm, got.rate), png, text: words(heard, curve, a, got.own, missed) + (why ? `\n  ${why}; the recording stops there.` : ''), heard, missed, curve, ...a };
 }
 /** Loudness of the recording ten times a second in dBFS, and its spectrum in 40 bands. */
 function analyse(pcm, rate) {
@@ -420,12 +424,17 @@ function analyse(pcm, rate) {
   }
   return { level, spec, bands: bands.map(Math.round), peak: +(20 * Math.log10(peak / 32768 + 1e-6)).toFixed(1), loud: +(10 * Math.log10(sum / Math.max(1, level.length * hop) + 1e-10)).toFixed(1) };
 }
+/** Why nobody hears it, and what would do: it is too far, something stands between, or it is simply soft. */
+export function unheard({ db, rest, far, wall, gain, limit }) {
+  const louder = gain * 10 ** ((rest - 3 - db) / 20), what = limit && far > limit ? [`${Math.round(far)} m away, and with far: ${limit} it ends before that`] : [...(far >= 12 || (far >= 4 && wall < 5) ? [`${Math.round(far)} m away`] : []), ...(wall >= 5 ? [`behind something that takes ${wall} dB of it`] : [])];
+  return `${what.join(' and ') || 'too soft'}: ${db} dB at the microphone, and everything else makes ${rest} (${limit && far > limit ? 'a larger far, or nearer' : louder > 30 ? 'nearer: no gain makes up for that' : `nearer${wall >= 5 ? ', with an open way,' : ''} or gain: ${+louder.toPrecision(2)}`})`;
+}
 function fft(re, im) { const n = re.length; for (let i = 1, j = 0; i < n; i++) { let b = n >> 1; for (; j & b; b >>= 1) j ^= b; j ^= b; if (i < j) { [re[i], re[j]] = [re[j], re[i]]; [im[i], im[j]] = [im[j], im[i]]; } } for (let l = 2; l <= n; l <<= 1) { const a = (-2 * Math.PI) / l, wr = Math.cos(a), wi = Math.sin(a); for (let i = 0; i < n; i += l) { let cr = 1, ci = 0; for (let k = 0; k < l / 2; k++) { const p = i + k, r = p + l / 2, tr = re[r] * cr - im[r] * ci, ti = re[r] * ci + im[r] * cr; re[r] = re[p] - tr; im[r] = im[p] - ti; re[p] += tr; im[p] += ti; const t = cr * wr - ci * wi; ci = cr * wi + ci * wr; cr = t; } } } }
 /** What an ear would tell: how loud, what stood out, which lines can be understood. */
 const MIC = { shirt: 'through a microphone under the shirt', hand: 'through the microphone in the hand' };
 /** The usual remedy for a line that cannot be understood, by what is louder. A radio in the ear, a narrator and commentators are laid over the recording, as a sound mixer does. */
 const cure = (n) => (/^"/.test(n) ? 'two people talk at once: leave out `over: true` and they take turns. Only a shout of the player breaks into what others say.' : /shot|burst|gun|explosion|artillery|grenade|impact/.test(n) ? 'nobody is understood while there is shooting: let him speak a second later, or say it again afterwards.' : /^engine/.test(n) ? 'let him speak when it idles or has passed, or `loud: true`; a radio in the ear or a commentator is laid over the recording: { over: true } without `at`.' : /^music/.test(n) ? 'turn the music down while they talk: g.sound.music(id, { gain: 0.4 }).' : /^ambience|rain|wind/.test(n) ? 'bring the speaker nearer to the camera, `loud: true`, or a quieter ambience: { gain: 0.5 }; a radio in the ear is laid over the recording: { over: true } without `at`.' : 'bring the speaker nearer to the camera, `loud: true`, or stop what is louder; a radio in the ear, a narrator or commentators: { over: true } without `at`.');
-function words(heard, curve, a, own) {
+function words(heard, curve, a, own, missed = []) {
   const lv = curve.map((c) => c[1]).sort((x, y) => x - y), mid = lv[lv.length >> 1] ?? 0, out = [], quiet = a.level.filter((x) => x < -50).length / Math.max(1, a.level.length);
   out.push(`At the microphone: ${Math.round(lv[Math.floor(lv.length * 0.1)] ?? 0)} to ${Math.round(lv.at(-1) ?? 0)} dB, mostly ${Math.round(mid)} (the camera itself, with wind and hand: ${own}). On tape: ${a.loud} dBFS on average, peak ${a.peak}${quiet > 0.5 ? '; more than half of it is nearly silent' : ''}.`);
   const lines = heard.filter((h) => h.speech), rest = heard.filter((h) => !h.speech && h.above > -16);
@@ -434,7 +443,12 @@ function words(heard, curve, a, own) {
   const cures = new Set(); for (const h of lines) if (h.above < 0) cures.add(cure(h.by?.[0]?.[0] ?? '')); for (const c of cures) out.push(`  Fix: ${c}`);
   const same = new Map(); for (const h of rest) { const k = same.get(h.what); if (k) { k.n++; k.db = Math.max(k.db, h.db); k.last = h.at; } else same.set(h.what, { ...h, n: 1, last: h.at }); }
   for (const h of [...same.values()].sort((x, y) => x.at - y.at).slice(0, 30)) out.push(`  ${h.at.toFixed(1).padStart(6)} s  ${h.what}${h.n > 1 ? ` x ${h.n} until ${h.last.toFixed(1)} s` : ''}  ${h.mic ? MIC[h.mic] : h.laid ? 'laid over the programme' : `${h.db} dB${h.above > 3 ? ', stands out' : ''}`}`);
-  if (!heard.length) out.push('  Nothing but the surroundings was heard.'); return out.join('\n');
+  if (!heard.length) out.push('  Nothing but the surroundings was heard.');
+  if (missed.length) {
+    const all = new Map(); for (const m of missed) { const k = `${m.what} ${m.line}`, had = all.get(k); if (!had) all.set(k, { ...m, n: 1, last: m.at }); else { had.n++; had.last = m.at; if (m.db - m.rest > had.db - had.rest) Object.assign(had, m, { at: had.at }); } }
+    out.push('Played and not heard:'); for (const m of [...all.values()].slice(0, 12)) out.push(`  ${m.at.toFixed(1).padStart(6)} s  ${m.what}${m.n > 1 ? ` x ${m.n} until ${m.last.toFixed(1)} s` : ''}  ${unheard(m)}${m.line ? `   ${m.line}` : ''}`); if (all.size > 12) out.push(`  ... and ${all.size - 12} more`);
+  }
+  return out.join('\n');
 }
 /** Runs in the page: loudness and spectrum over time, with names where things begin. */
 async function paint({ from, to, curve, heard, spec, bands, tape }) {

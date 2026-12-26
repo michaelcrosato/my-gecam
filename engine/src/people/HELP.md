@@ -16,8 +16,8 @@ runner teen_boy_striped. Women: _red_blazer _navy_suit _skirt_suit teen_girl_hoo
 _leather_jacket _pink_blazer _long_cardigan _short_blond _blue_blouse _party_curls _party_blond _parka (winter) _wool_coat (winter, 70).
 Children: boy_blue_sweater girl_pink_top boy_orange_shirt girl_headscarf. Creatures: creature_tall creature_ape (no words; show little of them; the ape is nearly black: by night he needs a lamp near him or the moon behind him).
 
-**Somebody else**: `./gecam person "a woman of 60 in a raincoat, grey bob" --id aunt_may`, one sentence with age, build, hair and every garment. Ten minutes later she is in the library, made of photographs, and does all that is
-written here. The command ends with pictures of her before the camera: look at them. Adults only, invented ones; no badges or brands of real firms.
+**Somebody else**: `./gecam person "a woman of 60 in a raincoat, grey bob" --id aunt_may`, one sentence with age, build, hair and every garment. Eleven minutes later, or when it is her turn, she is in the library, made from
+photographs, and does all that is written here. What makes a good sentence, whose outline she gets, what to do about mistakes: `./gecam help person`. Adults only, invented ones; no badges or brands of real firms.
 
 **doing** (until told otherwise): stand wait guard patrol wander pace jog smoke drink phone write read film work fix search push direct_traffic
 sit sit_table sit_nervous crouch kneel lie sleep dance dance_wild cheer clap lean lean_rail arms_folded hands_in_pockets shiver cry stagger argue
