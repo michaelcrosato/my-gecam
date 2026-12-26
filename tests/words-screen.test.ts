@@ -12,7 +12,7 @@ const NAMES = ['Colleen', 'Barrett', 'Moreau', 'Hayashi', 'Lindqvist', 'Enter', 
 const ID = 'game-' + 'translations';
 const marked = (lines: Record<string, any>): object => ({ by: 'nobody', lines: Object.fromEntries(Object.entries(lines).map(([id, l]) => [id, typeof l === 'string' ? `~${l}` : Object.fromEntries(Object.entries(l).map(([f, t]) => [f, `~${t}`]))])) });
 /** What goes wrong when somebody writes such a block: every {tag} with a mistake in it, and codes no browser knows. */
-const spoiled = (lines: Record<string, any>): object => ({ pt_BR: marked(lines), _comment: marked(lines), de: JSON.parse(JSON.stringify(marked(lines)).replace(/\{(key:)?(\w)/g, (_, k = '', c) => `{${k}nobody_${c}`)), 'my lang': marked(lines) });
+const spoiled = (lines: Record<string, any>): object => ({ pt_BR: marked(lines), _comment: marked(lines), de: JSON.parse(JSON.stringify(marked(lines)).replace(/\{(key:)?(\w)/g, (_, k = '', c) => `{${k}nobody_${c}`)), 'my lang': marked(lines), 'en-GB-u-nu-latn': marked(lines) });
 const open = pagesOf(path.join(import.meta.dirname, 'games/words'), {}, (list, query) => { allStyles(list); return query.has('more') ? tagOf(query.get('more') === 'wrong' ? spoiled(list.lines) : { de: marked(list.lines) }).replace('game-lines', ID) : ''; });
 type Hands = Awaited<ReturnType<typeof open>>;
 /** Cards slide off, lines fade in: until all of that is over. What breathes for ever is not waited for. */
@@ -20,6 +20,8 @@ const still = async (): Promise<void> => { await Promise.all(document.getAnimati
 const eye = (h: Hands, lang: string): Promise<string[]> => h.eval(wrongWords, { lang, stays: [...STAYS, ...NAMES] }), clean = async (h: Hands, lang: string, what: string): Promise<void> => { await h.beat(3); await h.eval(still); assert.deepEqual(await eye(h, lang), [], `${lang}, ${what}`); };
 /** Most of a second of play, or of reading, while the world stands still. */
 const steps = (h: Hands, n = 48): Promise<void> => h.eval((n: number) => { for (let i = 0; i < n; i++) (globalThis as any).__gecamSession.step(); }, n);
+/** What stands in the picture has been written anew. Rounds of input say nothing about that: on a card with much to do several go by before the next picture. */
+const painted = (h: Hands) => h.soon('what stands in the picture was not written anew', () => h.eval(() => !(globalThis as any).__gecamSession.run.ui.stale));
 const scene = async (h: Hands, name: string): Promise<void> => { await h.eval((n: string) => (globalThis as any).__scene(n), name); await steps(h); await h.beat(3); };
 
 describe('in the test languages', { timeout: 1500000 }, () => {
@@ -30,12 +32,12 @@ describe('in the test languages', { timeout: 1500000 }, () => {
       put('left:10px;top:10px', 'Left alone'); put('left:300px;top:10px;width:60px;background:#333;white-space:nowrap', '[Múçh tóó lóñg fór ít]'); put('right:-80px;top:60px;white-space:nowrap', '[Óvér thé édgé óf ít]'); put('left:10px;top:60px', '12 km/h, Hayashi');
       (globalThis as any).__gecamSession.tongue.show = (_: string, t: string) => t; (globalThis as any).__gecamSession.run.ui.stale = true; // as if a place had been forgotten
     });
-    await h.beat(3); const seen = (await eye(h, 'en-XA')).join('\n'); for (const want of [/still English on the page: Left alone/, /sticks out of its box \(DIV\): "\[Múçh/, /sticks out of the window: "\[Óvér/, /still English in the picture: PLAY/]) assert.match(seen, want); assert.doesNotMatch(seen, /Hayashi/);
+    await painted(h); const seen = (await eye(h, 'en-XA')).join('\n'); for (const want of [/still English on the page: Left alone/, /sticks out of its box \(DIV\): "\[Múçh/, /sticks out of the window: "\[Óvér/, /still English in the picture: PLAY/]) assert.match(seen, want); assert.doesNotMatch(seen, /Hayashi/);
     const ar = (await eye(h, 'ar-XB')).join('\n'); assert.match(ar, /still English on the page: Left alone/); await h.close();
   });
 
   for (const lang of LANGS) for (const shape of ['tv', 'tall', 'flat'] as const) test(`${lang}: every page of the menus, ${{ tv: 'on a television', tall: 'on a phone held upright', flat: 'on a phone held sideways' }[shape]}`, async () => {
-    const h = await open(shape, { lang }), press = (sel: string): Promise<void> => (shape === 'tv' ? h.click(sel) : h.tap(sel)); await h.eval(watchPen); await h.eval(() => { (globalThis as any).__gecamSession.run.ui.stale = true; }); await clean(h, lang, 'the title');
+    const h = await open(shape, { lang }), press = (sel: string): Promise<void> => (shape === 'tv' ? h.click(sel) : h.tap(sel)); await h.eval(watchPen); await h.eval(() => { (globalThis as any).__gecamSession.run.ui.stale = true; }); await painted(h); await clean(h, lang, 'the title');
     for (const [id, page] of [['how', '.how'], ['credits', '.credits']] as const) { await press(`[data-id=${id}]`); await h.see(page); await clean(h, lang, id); await press(`${page} [data-do=back]`); }
     await h.eval(() => { const c = (globalThis as any).__gecamSession.choices; c.set('water', 'high'); }); for (const page of ['game', 'picture', 'sound', 'controls']) { await h.eval((at: string) => { const s = (globalThis as any).__gecamSession.screens; while (s.stack.length > 1) s.stack.at(-1).close(); s.settings(at); }, page); await h.see(`.p-${page}`); await clean(h, lang, `settings, ${page}`); }
     if (shape === 'tv') { await h.click('[data-id=buttons]'); await h.see('.controls'); await clean(h, lang, 'the list of buttons'); }
@@ -83,8 +85,8 @@ describe('a title of one long word', { timeout: 600000 }, () => {
 });
 
 describe('translations with mistakes in them', { timeout: 600000 }, () => {
-  test('stop nothing: a tag nobody knows gives the original, and a code nobody knows takes no other language away', async () => {
-    const pick = await open('tv', { more: 'wrong' }); await pick.click('[data-id=language]'); await pick.see('.languages'); assert.deepEqual(await pick.eval(() => [...document.querySelectorAll('.languages .menu-item .menu-label')].map((e) => e.textContent)), ['English', 'Deutsch']); await pick.close();
+  test('stop nothing: a tag nobody knows gives the original, and a code nobody knows takes no other language away, nor does one that says more than its language', async () => {
+    const pick = await open('tv', { more: 'wrong' }); await pick.click('[data-id=language]'); await pick.see('.languages'); assert.deepEqual(await pick.eval(() => [...document.querySelectorAll('.languages .menu-item .menu-label')].map((e) => e.textContent)), ['English', 'Deutsch', 'British English']); await pick.close();
     const h = await open('tv', { more: 'wrong', lang: 'de' }), text = (sel: string): Promise<string> => h.eval((s: string) => [...document.querySelectorAll(s)].map((e) => e.textContent!.replace(/\s+/g, ' ').trim()).join(' | '), sel); assert.match(await text('.title-menu'), /~How to play/); await h.click('[data-id=how]'); await h.see('.how'); const how = await text('.how .words p'); assert.ok(how.length > 10, 'the page of help is there'); assert.doesNotMatch(how, /nobody_/); await h.click('.how [data-do=back]');
     await h.eval(() => void (globalThis as any).__gecamSession.screens.go(false)); await h.until('play'); let told = ''; for (const name of ['hints', 'speech', 'name', 'warning', 'readings', 'board', 'own', 'diary']) { await scene(h, name); told += ` ${await text('.goal, .notice, .caption')}`; assert.equal(await h.phase(), 'play', name); } await h.eval(() => (globalThis as any).__gecamSession.run.ui.reader.away()); await steps(h, 60);
     assert.doesNotMatch(told, /nobody_/); assert.match(told, /~/, 'whatever is right is shown'); await h.eval(() => (globalThis as any).__gecamSession.pause(true)); await h.until('pause'); await h.see('.pause'); assert.match(await text('.pause'), /~Resume/); await h.close(); // closing it fails if the page has reported any mistake

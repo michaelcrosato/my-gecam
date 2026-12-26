@@ -129,6 +129,11 @@ describe('a block that is missing or broken', () => {
     for (const k of odd) { const q = speaks(k, { more: J(more), saved: k }); assert.ok(['en', 'de', 'pt-BR'].includes(q.lang), `${k}: ${q.lang}`); assert.doesNotThrow(() => { q.show('goal', '3 left'); q.show('end_line', 'Top speed 12345 km/h'); q.show('goal', '4:35 PM'); q.month(3); languageName(k); }, k); }
     const own = speaks('de', { lines: J({ ...LINES, language: 'en_US' }) }); assert.equal(own.own, 'en'); assert.equal(own.show('use', 'Light'), 'de<Light>');
   });
+  test('a code may say more than the language: its figures, its calendar, a part of one\'s own; it is called what the language is called', () => {
+    const more = { 'ar-u-nu-latn': 'ar', 'en-US-u-nu-arab': 'en-US', 'de-x-du': 'de', 'th-TH-u-ca-buddhist-nu-thai': 'th-TH', 'zh-Hant-t-en': 'zh-Hant' }, codes = Object.keys(more), has = { more: J(Object.fromEntries(codes.map((k) => [k, marked('de')]))) }, t = speaks(null, has);
+    assert.deepEqual([...t.languages], ['en', ...codes]); assert.deepEqual(t.languages.map(languageName), ['English', ...Object.values(more).map(languageName)]); assert.equal(languageName('de-x-du'), 'Deutsch');
+    for (const k of codes) { const q = speaks(k, has); assert.equal(q.lang, k); assert.match(q.show('goal', '3 left'), /^de[.<]/, k); q.show('end_line', 'Top speed 12345 km/h'); q.show('goal', '4:35 PM'); q.month(3); q.weekday(1); } assert.match(speaks('ar-u-nu-latn', has).show('goal', '3 left'), /3/); assert.equal(speaks('ar', has).lang, 'ar-u-nu-latn', 'whoever wants Arabic has it');
+  });
   test('names that every object has are no lines', () => { const t = speaks('de', { more: '{"de":{"lines":{}},"__proto__":{"lines":{"use.light":"x"}}}' }); assert.equal(t.show('use', 'Light'), 'Light'); assert.equal(speaks('constructor').lang, 'en'); });
 });
 
