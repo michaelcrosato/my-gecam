@@ -29,11 +29,11 @@ export type MenuItem = ButtonItem | ToggleItem | SliderItem | ChoiceItem;
 export type Dir = 'up' | 'down' | 'left' | 'right';
 export interface Box { x: number; y: number; w: number; h: number }
 
-/** The item a player means by pressing a direction: mostly ahead, preferably in line. */
+/** The item a player means by pressing a direction: to the left and to the right one of the same row, if there is any, and otherwise whatever is mostly ahead, preferably in line. */
 export function neighbour(from: Box, others: readonly { id: string; box: Box }[], dir: Dir): string | null {
   const c = (b: Box): [number, number] => [b.x + b.w / 2, b.y + b.h / 2];
-  const [fx, fy] = c(from); let best: string | null = null; let score = Infinity;
-  for (const o of others) {
+  const [fx, fy] = c(from), row = dir === 'up' || dir === 'down' ? [] : others.filter(({ box: b }) => Math.min(from.y + from.h, b.y + b.h) - Math.max(from.y, b.y) > Math.min(from.h, b.h) / 2 && (c(b)[0] - fx) * (dir === 'left' ? -1 : 1) > 1e-3); let best: string | null = null; let score = Infinity;
+  for (const o of row.length ? row : others) {
     const [x, y] = c(o.box); const [ahead, side] = { up: [fy - y, x - fx], down: [y - fy, x - fx], left: [fx - x, y - fy], right: [x - fx, y - fy] }[dir] as [number, number];
     if (ahead <= 1e-3) continue;
     const half = dir === 'up' || dir === 'down' ? (from.w + o.box.w) / 2 : (from.h + o.box.h) / 2;
