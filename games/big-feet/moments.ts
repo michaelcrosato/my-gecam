@@ -148,7 +148,7 @@ export const moments: All = {
     watch: (_g, s) => (s.ring ? 4 : Math.min(3, s.checked)),
   },
   'the-report': {
-    kind: 'long', verb: 'score', goal: 'Get PROOF to 100 % before seven, and keep them watching', label: 'per cent of proof', target: 100, args: { act: '1' },
+    kind: 'long', verb: 'score', goal: 'Get PROOF to 100% before seven, and keep them watching', label: 'per cent of proof', target: 100, args: { act: '1' },
     watch: (_g, s) => Math.floor(s.proof),
   },
 };
