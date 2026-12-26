@@ -93,6 +93,8 @@ export function tell(r) {
 const LATE = /ready without a key press|the round starts when the card ends|starts once its cue is over|by the end of its grace|result adds up|was not measured|others see its player/, busy = () => os.loadavg()[0] > os.availableParallelism();
 /** Nothing but time was missing, and this machine had more to do than it can: such a round says nothing about the game. */
 const unfair = (r) => busy() && ((!r.pass && r.checks.filter((c) => !c.pass).every((c) => LATE.test(c.name))) || (r.players > 1 && r.fps.length > 0 && Math.min(...r.fps) < 20));
+/** Its memory gave out while other games were on the card as well: that says nothing about this one either. `others`: how many. */
+const crowded = (r, others) => others > 0 && r.checks.some((c) => !c.pass && /OUT_OF_DEVICE_MEMORY|OutOfMemoryError/.test(c.detail ?? ''));
 
 /** The command. */
 export async function hub(c) {
@@ -102,14 +104,19 @@ export async function hub(c) {
   const { modes } = parseMultiplayer(meta('hub:multiplayer') ?? ''), online = modes.filter((m) => ['parallel', 'ghost', 'moments', 'shared-world'].includes(m.where)), challenges = everyChallenge({ moments: all('hub:moment'), short: all('hub:short'), medium: all('hub:medium'), long: all('hub:long') }), runs = runsFor(online, challenges, { mode: flags.mode, players: flags.players, scenario: flags.scenario, kind: flags.kind, how: flags.how }), one = ['mode', 'players', 'scenario', 'kind'].some((k) => flags[k] !== undefined);
   console.log(`${c.rel(file)}${newer ? "   (older than the game's source: build it again to try what is in there now)" : ''}`); if (!runs.length) c.oops('no such round with this game', `it names ${online.map((m) => m.key).join(', ')}: ./gecam hub ${c.rel(dir)} --mode ghost --players 3`);
   let bad = 0; const read = await readCheck(html); if (read.length) { bad++; console.log(`FAIL  the page itself\n${read.map((x) => `      - ${x}`).join('\n')}`); } else console.log('ok    the page itself: the released client, and nothing in its code that 52in1 forbids');
-  const { launch } = await import('./chrome.mjs'), { serve } = await import('./serve.mjs'), { takeSlot } = await import('./queue.mjs'), free = await takeSlot(), server = await serve(HUB, { handler: (q, r, url) => { if (url.pathname !== '/GAME.html') return false; r.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }).end(html); return true; } }), out = path.resolve(String(flags.out ?? path.join(c.outDir(dir), 'hub'))), results = [];
+  const { launch } = await import('./chrome.mjs'), { serve } = await import('./serve.mjs'), { takeSlot, running } = await import('./queue.mjs'), free = await takeSlot(), server = await serve(HUB, { handler: (q, r, url) => { if (url.pathname !== '/GAME.html') return false; r.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }).end(html); return true; } }), out = path.resolve(String(flags.out ?? path.join(c.outDir(dir), 'hub'))), results = [];
   const cache = path.join(ROOT, '.cache/shaders'); fs.mkdirSync(cache, { recursive: true }); let browser;
   try {
     browser = await launch({ gpu: flags.soft ? 'swiftshader' : undefined, timeout: 240000, args: ['--autoplay-policy=no-user-gesture-required'], env: { __GL_SHADER_DISK_CACHE: '1', __GL_SHADER_DISK_CACHE_PATH: cache, __GL_SHADER_DISK_CACHE_SKIP_CLEANUP: '1' } });
     for (const run of runs) {
-      // Waits for a calmer minute and plays it again, twice at most; a game that is too slow by itself stays too slow.
+      // Waits for a calmer minute and plays it again, twice at most, and four times if the card was full; a game that is too slow by itself stays too slow.
       const name = `${run.mode}-${run.players}${run.kind ? `-${run.kind}` : ''}${run.scenario ? `-${run.scenario}` : ''}${run.how ? `-${run.how}` : ''}${run.host ? `-host${run.host}` : ''}`, once = () => playRound(browser, server.url, run, { blind: !!flags.blind, play: c.num('play', 8000), seed: flags.seed ? c.num('seed') : undefined, limit: flags.limit ? c.num('limit') : undefined, shot: flags.blind ? undefined : path.join(out, `${name}.png`) });
-      let r = await once(); for (let again = 0; again < 2 && unfair(r); again++) { console.log(`(${named(run)}: too slow just now. This machine has work for ${Math.round(os.loadavg()[0])} processors and has ${os.availableParallelism()}: played again when it is calmer)`); for (const t0 = Date.now(); busy() && Date.now() - t0 < 240000; ) await wait(5000); r = await once(); }
+      let r = await once();
+      for (let again = 0; ; again++) {
+        const others = running() - 1, full = crowded(r, others); if (again >= (full ? 4 : 2) || !(full || unfair(r))) break;
+        console.log(`(${named(run)}: ${full ? `the graphics card has no memory left, for ${others} other game${others > 1 ? 's run' : ' runs'} on this machine` : `too slow just now. This machine has work for ${Math.round(os.loadavg()[0])} processors and has ${os.availableParallelism()}`}: played again when it is calmer)`);
+        if (full) await wait(30000); for (const t0 = Date.now(); busy() && Date.now() - t0 < 240000; ) await wait(5000); r = await once();
+      }
       results.push(r); if (!r.pass) bad++; console.log(tell(r));
     }
     if (!one) { const own = await onItsOwn(browser, server.url, { blind: !!flags.blind }); if (own.length) { bad++; console.log(`FAIL  on its own, without 52in1\n${own.map((x) => `      - ${x}`).join('\n')}`); } else console.log('ok    on its own, without 52in1'); }
