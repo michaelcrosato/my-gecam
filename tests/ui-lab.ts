@@ -98,7 +98,9 @@ export function pagesOf(dir: string, first: Record<string, string> = {}) {
       /** Ends the run and plays its last two seconds on to the results, without pictures. */
       async end(o: object) { await p.eval(async (o: object) => { const s = (globalThis as any).__gecamSession; s.run.end(o); for (let n = 1; s.phase === 'play'; n++) { s.step(); if (n % 60 === 0) await new Promise((r) => setTimeout(r)); } }, o); await h.until('over'); },
       /** The title's card goes, or comes back, now instead of in some seconds. */
-      async turn(away: boolean) { await h.eval((away: boolean) => { const t = (globalThis as any).__gecamSession.screens.turns; if (t.away !== away) t.t = 1e3; }, away); await h.soon(`the card did not ${away ? 'go' : 'come back'}`, () => h.eval((away: boolean) => (globalThis as any).__gecamSession.screens.turns.away === away, away)); },
+      async turn(away: boolean) { await h.eval((away: boolean) => { const { turns, clip } = (globalThis as any).__gecamSession.screens; if (turns.away === away) return; if (away) turns.t = 1e3; else clip.from = -1e6; }, away); await h.soon(`the card did not ${away ? 'go' : 'come back'}`, () => h.eval((away: boolean) => (globalThis as any).__gecamSession.screens.turns.away === away, away)); },
+      /** The scene that is on now does not end. */
+      async stay() { await h.eval(() => { (globalThis as any).__gecamSession.screens.clip.from = 1e6; }); },
       async toTitle() { await h.eval(() => void (globalThis as any).__gecamSession.screens.go(true)); await h.until('title'); await h.see('[data-id=play]'); },
       async close() { assert.deepEqual(said(), []); await p.close(); },
     };

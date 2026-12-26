@@ -88,6 +88,10 @@ export class Hud {
   touch: Touch | null = null;
   /** Help for thumbs, run once per step while the player uses the glass. */
   thumbs: { step(dt: number, g: Game, foes: (() => readonly Person[]) | null): void } | null = null;
+  /** Somebody films: 'most' leaves only what the camera itself writes into the picture, 'all' not even that. */
+  get bare(): 'most' | 'all' | null { return this.above ? this.above.bare : this.stripped; }
+  set bare(how: 'most' | 'all' | null) { this.stripped = how; }
+  private stripped: 'most' | 'all' | null = null;
   /**
    * On a divided screen each part has one of these, with the measure of its own picture (render/panes.ts). What the menus say to the screen as a whole holds for all of them, and
    * is said to the one that lies over all of it.
@@ -178,6 +182,8 @@ export class Hud {
   private over: Over;
   /** What stands over the picture, or beside it, and cannot give way: an open question and the thumbs' controls. In units of the picture. */
   fixed: readonly Rect[] = [];
+  /** So many players stand in 52in1's scores, which lie over the top right corner of the window in a round and take the taps there. 0: there are none. */
+  scores = 0;
   /**
    * What the thumbs leave of the lower half of the picture, from left to right, and of its upper part on the right. All of it, except on phones held sideways: upright they hold all of
    * the foot, and that is no part of what is written on (Space.low).
@@ -197,7 +203,12 @@ export class Hud {
   private measured(): Rect[] {
     const out: Rect[] = [], { on, box } = this, e = (this.edges = { left: 0, right: Infinity, above: Infinity }); this.ground = null;
     if (!box.w) return out;
-    if (this.open?.menu) for (const el of this.open.menu.el.querySelectorAll('h2, .menu-item')) { const q = this.rect(el, 'question'), had = out[0]; if (!had) out.push(q); else { had.x0 = Math.min(had.x0, q.x0); had.x1 = Math.max(had.x1, q.x1); had.y0 = Math.min(had.y0, q.y0); had.y1 = Math.max(had.y1, q.y1); } }
+    if (this.scores) { // its size after assets/css/session.css of 52in1, .session-board
+      const w = this.stage.clientWidth || innerWidth, kx = on.W / box.w, ky = on.H / box.h, wide = Math.max(176, Math.min(288, 0.45 * w));
+      out.push({ what: 'scores', x0: (w - wide - box.x) * kx, y0: -box.y * ky, x1: (w - box.x) * kx, y1: (29 + 23.2 * this.scores - box.y) * ky });
+    }
+    const first = out.length;
+    if (this.open?.menu) for (const el of this.open.menu.el.querySelectorAll('h2, .menu-item')) { const q = this.rect(el, 'question'), had = out[first]; if (!had) out.push(q); else { had.x0 = Math.min(had.x0, q.x0); had.x1 = Math.max(had.x1, q.x1); had.y0 = Math.min(had.y0, q.y0); had.y1 = Math.max(had.y1, q.y1); } }
     if (this.touch && this.input.device === 'touch' && !this.root.hidden) for (const el of this.touch.el.querySelectorAll<HTMLElement>('.touch-button, .touch-stick, .touch-run, .touch-offer, .rocker')) if (!el.hidden) out.push(this.rect(el, 'thumb', true));
     if (this.whole && this.touch && this.shape !== 'wide') {
       const { right, bottom } = this.touch.el.querySelector<HTMLElement>('.touch-offers')!.style, k = on.H / box.h, x1 = on.W - (parseFloat(right) || 0) * k, y1 = on.H - (parseFloat(bottom) || 0) * k; this.ground = { what: 'pop', x0: x1 - POP.w * k, x1, y0: y1 - POP.h * k, y1 };

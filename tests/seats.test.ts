@@ -162,6 +162,12 @@ describe('two at the wheel', () => {
 });
 
 describe('`together`', () => {
+  test('in a round of 52in1 everybody is alone in his own copy, and the game can tell which kind of round it is', async () => {
+    const g: any = (await play({ controls: 'walk', build(g: any) { g.player.walk({ at: [0, 0], facing: 0 }); return {}; } })).run; g.round = { mode: 'ghost', players: [], me: 0, seconds: 0, limit: 300 }; assert.deepEqual(g.play, { where: 'ghost', how: null, online: true }); assert.equal(g.players.length, 1);
+    g.standing(12, 'metres'); assert.deepEqual(g.stands, { score: 12, label: 'metres' }); assert.throws(() => g.standing(NaN), /the score is NaN/);
+    // Of several it counts how the one stands who sits at this device, whatever the rules say for the others.
+    const run: any = (await two()).run; for (const p of run.players) run.as(p, () => run.standing(p.n * 10, 'points')); assert.deepEqual(run.stands, { score: 10, label: 'points' }); for (const p of run.players) p.g.standing(p.n * 20, 'points'); assert.deepEqual(run.stands, { score: 20, label: 'points' });
+  });
   test('is read with the words of the hub', () => {
     assert.deepEqual(waysOf(undefined), []); assert.deepEqual(waysOf('Shared-World co-op 1-2,  split-screen CO-OP 2 , same-screen versus 2 – 4').map((w) => [w.key, w.min, w.max]), [['shared-world co-op', 1, 2], ['split-screen co-op', 2, 2], ['same-screen versus', 2, 4]]); assert.deepEqual(waysOf('parallel 1-4, ghost 1-4').map((w) => [w.key, w.how]), [['parallel', null], ['ghost', null]]);
   });

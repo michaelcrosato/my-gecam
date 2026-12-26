@@ -12,6 +12,7 @@
    "man.calm.10dmh8eim0": "man.calm.10dmh8eim0.opus",
    "man.calm.11osqazl3r": "man.calm.11osqazl3r.opus",
    "man.calm.121rjoiwgq": "man.calm.121rjoiwgq.opus",
+   "man.calm.13cwxtqjh4": "man.calm.13cwxtqjh4.opus",
    "man.calm.16d1d1kcuu": "man.calm.16d1d1kcuu.opus",
    "man.calm.16hrngghng": "man.calm.16hrngghng.opus",
    "man.calm.170g0wjlxr": "man.calm.170g0wjlxr.opus",
@@ -19,6 +20,7 @@
    "man.calm.19byhzq83a": "man.calm.19byhzq83a.opus",
    "man.calm.1fm15tlpkl": "man.calm.1fm15tlpkl.opus",
    "man.calm.1jejpmlry5": "man.calm.1jejpmlry5.opus",
+   "man.calm.1jwesjsyoc": "man.calm.1jwesjsyoc.opus",
    "man.calm.1lbsh858sx": "man.calm.1lbsh858sx.opus",
    "man.calm.1oi89mc0ru": "man.calm.1oi89mc0ru.opus",
    "man.calm.1quf7a5fod": "man.calm.1quf7a5fod.opus",
@@ -58,6 +60,7 @@
    "man.calm.rw7gg4bg8": "man.calm.rw7gg4bg8.opus",
    "man.calm.tpnsfvved": "man.calm.tpnsfvved.opus",
    "man.calm.vvxkvrqy9": "man.calm.vvxkvrqy9.opus",
+   "man.calm.z7npsxnzb": "man.calm.z7npsxnzb.opus",
    "man.calm.zi89ygtki": "man.calm.zi89ygtki.opus",
    "man.calm.zxyv9wig2": "man.calm.zxyv9wig2.opus",
    "man.loud.1tj16jmgj4": "man.loud.1tj16jmgj4.opus",
@@ -67,9 +70,6 @@
    "man.loud.wp90uwlli": "man.loud.wp90uwlli.opus",
    "man.sad.1gczpl7rkn": "man.sad.1gczpl7rkn.opus",
    "man.scared.10sjtb8x3g": "man.scared.10sjtb8x3g.opus",
-   "man.scared.13cwxtqjh4": "man.scared.13cwxtqjh4.opus",
-   "man.scared.1jwesjsyoc": "man.scared.1jwesjsyoc.opus",
-   "man.scared.z7npsxnzb": "man.scared.z7npsxnzb.opus",
    "man_gravel.calm.17zmv9e218": "man_gravel.calm.17zmv9e218.opus",
    "man_gravel.calm.191h2jelt2": "man_gravel.calm.191h2jelt2.opus",
    "man_gravel.calm.1bbvhwdfur": "man_gravel.calm.1bbvhwdfur.opus",
@@ -184,6 +184,12 @@
     "text": "I'm not saying he's my friend. I'm saying he waves.",
     "seconds": 3.29
    },
+   "man.calm.13cwxtqjh4": {
+    "voice": "man",
+    "how": "calm",
+    "text": "He took Gary. He took Gary, and he left change.",
+    "seconds": 2.96
+   },
    "man.calm.16d1d1kcuu": {
     "voice": "man",
     "how": "calm",
@@ -225,6 +231,12 @@
     "how": "calm",
     "text": "That was probably a bear, Marge.",
     "seconds": 2.57
+   },
+   "man.calm.1jwesjsyoc": {
+    "voice": "man",
+    "how": "calm",
+    "text": "There he is. That's him. And that is Gary.",
+    "seconds": 2.95
    },
    "man.calm.1lbsh858sx": {
     "voice": "man",
@@ -460,6 +472,12 @@
     "text": "Yesterday she was facing the parking lot. Now she's facing the woods. Think about it.",
     "seconds": 4.98
    },
+   "man.calm.z7npsxnzb": {
+    "voice": "man",
+    "how": "calm",
+    "text": "If I don't come back, the truck needs a new battery.",
+    "seconds": 3.05
+   },
    "man.calm.zi89ygtki": {
     "voice": "man",
     "how": "calm",
@@ -513,24 +531,6 @@
     "how": "scared",
     "text": "There! Behind you! No, behind me!",
     "seconds": 2.92
-   },
-   "man.scared.13cwxtqjh4": {
-    "voice": "man",
-    "how": "scared",
-    "text": "He took Gary. He took Gary, and he left change.",
-    "seconds": 2.94
-   },
-   "man.scared.1jwesjsyoc": {
-    "voice": "man",
-    "how": "scared",
-    "text": "There he is. That's him. And that is Gary.",
-    "seconds": 3.24
-   },
-   "man.scared.z7npsxnzb": {
-    "voice": "man",
-    "how": "scared",
-    "text": "If I don't come back, the truck needs a new battery.",
-    "seconds": 2.86
    },
    "man_gravel.calm.17zmv9e218": {
     "voice": "man_gravel",
@@ -954,7 +954,7 @@
     "seconds": 1.82
    }
   },
-  "bytes": 1131566,
+  "bytes": 1131718,
   "licence": "CC0-1.0",
   "author": "rendered for this game with designed voices",
   "source": "tools/lib/voices.mjs"

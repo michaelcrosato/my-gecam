@@ -147,7 +147,8 @@ export class Ui implements UiPart {
   goal(text: string | null): void {
     if (text !== null && typeof text !== 'string') fail('ui.goal', `the goal is ${JSON.stringify(text)}`, "say what to do in a few words: g.ui.goal('Find the car'), or null to take it away.");
     if (!some(text)) text = null; else { checkActions(this.g.input, text, 'ui.goal'); if (text.length > 60) this.g.log(`ui.goal has ${text.length} letters; under 60 can be read while playing`); }
-    this.hud.goal(text);
+    const { challenge, spec } = this.g as unknown as { challenge: string | null; spec: GameSpec<unknown> }, is = challenge ? spec.challenges?.[challenge] : null;
+    this.hud.goal(text && is?.kind === 'moment' ? is.goal : text); // a few seconds have one goal: those of the way there would only mislead
   }
   tell(text: string, o: { seconds?: number; title?: string } = {}): void {
     if (typeof text !== 'string') fail('ui.tell', `the message is ${JSON.stringify(text)}`, "g.ui.tell('Press {interact} to climb').");
@@ -298,11 +299,11 @@ export class Ui implements UiPart {
     if (this.hud.sign !== this.sign || this.hud.captions !== this.spoken) { this.sign = this.hud.sign; this.spoken = this.hud.captions; this.stale = true; }
     if (this.reader.open && (this.sign || g.over)) this.reader.away();
     this.reader.frame();
-    const { reader } = this, paper = reader.up && !this.sign;
+    const { reader } = this, paper = reader.up && !this.sign && !this.hud.bare;
     if (paper !== this.held) { this.held = paper; this.stale = true; }
     if (this.inset()) this.stale = true;
     if (this.hud.changed()) { this.stale = true; this.comes ||= this.hud.came; this.hud.came = false; this.measure(); const { left, right } = this.hud.edges; this.spread = spreadOf(this.film, left, right, this.on); this.stand(); if (this.turned) { this.turned = false; this.said = this.spread; this.cues.refold(this.spread.columns); } }
-    const { sheet } = this, own = this.sign ? null : this.own; // a game's own writing steps back under a title as well
+    const { sheet } = this, own = this.sign || this.hud.bare ? null : this.own; // a game's own writing steps back under a title as well
     let drawn = false;
     if (own) {
       drawn = !this.every || this.comes || this.t + 1e-6 >= this.due; // something new comes: what the game draws beside it may be new as well
@@ -341,7 +342,7 @@ export class Ui implements UiPart {
     for (const r of taken) if ((r.what === 'stamp' || r.what === 'state') && !this.noted.has(r.what) && own.under(r)) { this.noted.add(r.what); (this.g as unknown as { notes?: Set<string> }).notes?.add(`ui.draw: your drawing lies on the ${r.what === 'stamp' ? 'date' : 'REC and counter'} of the camera (x ${Math.round(r.x0)} to ${Math.round(r.x1)}, y ${Math.round(r.y0)} to ${Math.round(r.y1)}); g.ui.room(width, height, 'bl') says where there is room`); }
   }
   /** What stands still, and has a better right to its place than a drawing. */
-  private static STILL = new Set(['stamp', 'state', 'second', 'gauge', 'reading', 'left', 'right', 'speed', 'bug', 'question', 'thumb']);
+  private static STILL = new Set(['stamp', 'state', 'second', 'gauge', 'reading', 'left', 'right', 'speed', 'bug', 'question', 'thumb', 'scores']);
   /** Places a game was told of, and which of them it has asked for in this drawing: those keep clear of each other. */
   private given = new Map<string, Rect>();
   private asked = new Set<string>();
@@ -405,10 +406,10 @@ export class Ui implements UiPart {
    * `back` says what steps back. Returns what is lost by that, and by what finds no place.
    */
   private paint(c: Ink, spec: import('../camera/index.ts').StampSpec | null, back: Back, under = { left: 0, right: 0 }): number {
-    const model = this.g.engine.view.model, poor = model.tape ? Math.min(1, Math.max(0, (2.6 - model.tape.luma) / 0.75)) : 0, fill: Paint = poor > 0.05 ? { shimmer: poor } : WHITE, room = (this.layout = new Room()), { on } = this, { W, H } = on;
-    this.feet = null;
-    if (this.sign) { // a title or the results lie over the picture: only the deck's own sign stays, so that nothing is written on top of anything
-      if (model.tape) romText(c, STAMP.camcorder.size, this.sign, on.right, on.top, { fill, right: true });
+    const model = this.g.engine.view.model, poor = model.tape ? Math.min(1, Math.max(0, (2.6 - model.tape.luma) / 0.75)) : 0, fill: Paint = poor > 0.05 ? { shimmer: poor } : WHITE, room = (this.layout = new Room()), { on } = this, { W, H } = on, { bare } = this.hud;
+    this.feet = null; if (bare === 'all') return 0;
+    if (this.sign && !bare) { // a title or the results lie over the picture: only the deck's own sign stays, so that nothing is written on top of anything
+      const right = !this.hud.scores; if (model.tape) romText(c, STAMP.camcorder.size, this.sign, right ? on.right : on.left, on.top, { fill, right });
       return 0;
     }
     const { film, net, held, second } = this, { rows } = this.cues, hard = !!back.own, board = back.board || held ? null : this.boardNow, title = back.name || held ? null : this.title, gauges = back.gauges || held ? [] : this.gauges.filter((x) => !x.mute); // while a sheet is read, only date and speech at its foot stay
@@ -424,7 +425,7 @@ export class Ui implements UiPart {
     if (spec) {
       const { size: { rom, dx }, pitch } = STAMP[spec.style], n = this.rows.length * pitch, wide = Math.max(0, ...this.rows.map((r) => r.length)) * rom.w * dx, at = (k: Corner): Rect => ({ what: 'stamp', x0: k[1] === 'r' ? on.right - wide : on.left, x1: k[1] === 'r' ? on.right : on.left + wide, y0: k[0] === 't' ? head : on.foot - n, y1: k[0] === 't' ? head + n : on.foot });
       // On a machine the date is moved with a button: it leaves its corner to a second picture and to what the game draws there, and comes back when that has been gone for a while, or it would hop about.
-      if (!spec.corner) {
+      if (!spec.corner || (this.hud.scores && corner === 'tr')) {
         const home = corner!, flat = this.hud.pop !== null && this.hud.shape === 'landscape', turn = (k: Corner, up: boolean, over: boolean): Corner => `${up ? (k[0] === 't' ? 'b' : 't') : k[0]}${over ? (k[1] === 'l' ? 'r' : 'l') : k[1]}` as Corner, clear = (k: Corner, all = !hard): boolean => !room.inWay(at(k), 2, true) && !(flat && k === 'br') && !(all && this.sheet.under(at(k))); // held sideways the thumb has that corner, and what pops up beside it
         if (this.dated.spec !== spec) this.dated = { spec, at: home, since: this.t }; const d = this.dated, back = clear(home); if (!back) d.since = this.t;
         const ways = [back && this.t - d.since > 4 ? home : d.at, home, turn(home, false, true), turn(home, true, false), turn(home, true, true)]; corner = d.at = ways.find((k) => clear(k)) ?? ways.find((k) => clear(k, false)) ?? (flat && home === 'br' ? 'bl' : home);
@@ -439,10 +440,11 @@ export class Ui implements UiPart {
       const x = right ? on.right : on.left, sink = (from: number): number | null => room.sink(at(right).x0, at(right).x1, high, from, on.at(300), { hard: true, air: 4 }), usual = sink(head) ?? head; let top: number | null = usual;
       while (!hard && top !== null && this.sheet.under({ ...at(right), y0: top - 5, y1: top + high })) top = sink(top + 5); top ??= usual; // below what the game draws there, or else where it always is
       const nowhere = on.W < 600 && !!room.inWay({ ...at(right), y0: top, y1: top + high }, 0, true); // an upright picture may be full: then the date alone tells the machine
-      if (nowhere) { /* nothing */ } else if (this.playback) romText(c, size, 'PLAY ▶', x, top, { fill, right });
+      if (nowhere) { /* nothing */ } else if (this.playback && !bare) romText(c, size, 'PLAY ▶', x, top, { fill, right });
       else { const w = romText(c, size, 'REC', right ? x : x + size.rom.w * size.dx * 1.55, top, { fill, right }), dot = size.rom.w * size.dx; romText(c, size, '●', right ? x - w - dot * 1.55 : x, top, { fill: '#f0241c' }); }
       if (!nowhere) { romText(c, size, time, x, top + pitch, { fill, right }); room.take('state', right ? x - wide : x, top, right ? x : x + wide, top + high); }
     }
+    if (bare) return 0; // whoever films the game wants what the camera writes and nothing else
 
     // ---- the foot: speed and sign, the name on them, speech on that
     const { edges } = this.hud, end = Math.min(on.right, edges.right), from = Math.max(on.left, edges.left), car = this.boardLook === 'race';

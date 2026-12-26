@@ -153,8 +153,9 @@ run without `together` is what it was, step for step.
 | `input/` | `g.input` | Actions over pad, keyboard + mouse and touch; prompts; DualSense extras; virtual pad for autopilots |
 | `ui/` | `g.ui` | On-screen display burned into the picture, subtitles, menus shared by all devices, the phone layout |
 | `sound/` | `g.sound` | Library sounds in space, engines, voices, room acoustics, microphone and tape |
+| `hub/` | `g.round`, `g.standing`, `g.challenge` | Rounds with others on 52in1.com: clock, ghosts, challenges, what counts; the scenes of the title; what the head of a finished page says of its game |
 
-`tools/` holds the command line (`gecam new|find|look|help|check|shot|film|play|keys|sound|screens|voices|build|test`), `library/` the assets with
+`tools/` holds the command line (`gecam new|find|look|help|check|shot|film|play|keys|sound|screens|voices|build|test|package|hub`), `library/` the assets with
 `index.json`, `games/` the games, `tests/` the engine's tests.
 
 ## Places side by side
@@ -174,16 +175,23 @@ In the tools the first error ends the run and names the line of the game, also f
 finished page it is reported once and must not take the menus along: the title goes on with the next demo, a player can pause and leave, and a run that
 cannot go on shows TAPE ERROR, from which any button starts afresh (`Session.failed`).
 
-## The same run twice, and online later
+## The same run twice, and together with others
 
 A run is a function of its seed and of the controls in each of its 60 steps a second: no wall clock, no `Math.random`, and pictures and sounds never feed
 back into it (`tests/templates.test.ts`: "goes the same way whether or not somebody films it"). That is what makes `--runs`, `keys --on`, checkpoints and
 replays possible. What only a picture needs (how a head turns, where a foot lands) may be worked out for pictures only, as long as no rule reads it.
 
-Playing online is not built; its rules will be given later. It has a place to go: another player is a `VirtualSource` (`input/input.ts`), as the autopilot
-and the touch screen are, that feeds actions into a second person or car, and the game itself need not know where they come from. What it will take: controls
-that travel as small numbers for each step, one side that decides, `Saved`-like snapshots of a run to correct the others, and no game rule that asks for
-"the player" where it means "a player".
+**Rounds on 52in1.com** (`hub/`, `./gecam help hub`) rest on it. Up to four pages, each at its own player's, build the same world from the hub's seed, and no game has to do
+anything for it. The head of the page asks for the round before anything is unpacked (`tools/lib/head.mjs`), or a big game would miss the roll call. The session builds one world,
+stands by like a camcorder until the hub's clock reaches 0, and from there that clock says which step is due (`RoundPlay.due`): a slow machine catches up, skips what it
+could never catch up with, and is not behind for ever. Every second step carries where the player is to the others, as a row of numbers with the world's own time in it (`ghosts.ts`), never more
+than 30 a second. They show him as a ghost, half exposed: somebody on foot a moment late, so that his steps are whole ones, a car or an aircraft carried on to where it is now, because at 60 metres
+a second a moment late is a car length and more. Ghosts take part in nothing: no rule, no ray, no shadow, no sound. `hub/` knows nothing of the network but the hub's own client (`tools/hub/session.js`,
+never edited), and is tested with the hub's own code on one virtual clock (`tests/hub-lab.ts`).
+
+One world for all of them is another matter. It has a place to go: another player is a `VirtualSource` (`input/input.ts`), as the autopilot and the touch screen are, that feeds actions into
+a second person or car, and the game itself need not know where they come from. What it takes: controls that travel as small numbers for each step, one side that decides, `Saved`-like snapshots
+of a run to correct the others, and no game rule that asks for "the player" where it means "a player".
 
 ## Opening it up
 

@@ -25,6 +25,18 @@ export default game({
     'Hitting traffic costs speed and nerve. Slipping past it closely gives nerve back. Without nerve your foot lifts.',
     'A big crash ends the night. So does the sun: every lost duel costs twenty minutes.',
   ],
+  // with friends on 52in1, and on its title screen
+  hub: {
+    about: 'One night on the bay expressway, filmed from beside your head. Flash your lights at three rivals, get past them and open the gap before the sun comes up.',
+    tags: ['arcade', 'story'], color: '#c22a24', goal: 'Beat three rivals before the sun comes up', covers: ['the dentist, in the rain', 'two lorries'],
+  },
+  clips: {
+    'flash your lights': { seconds: 15, from: { duel: 0, clock: 43, lost: 0 } },
+    'the dentist, in the rain': { seconds: 14, from: { duel: 1, clock: 145, lost: 0 }, skip: 7 },
+    'two lorries': { seconds: 9, challenge: 'lorries' },
+    'patrol car': { seconds: 13, challenge: 'patrol' },
+    'the black gt': { seconds: 15, from: { duel: 2, clock: 247, lost: 0 }, skip: 8 },
+  },
 
   build(g) {
     if (g.play.how === 'versus') return versus.build(g) as never;       // the other player is the rival
@@ -65,6 +77,19 @@ export default game({
       patrolGap: () => between(car, patrol),
       once(id: string, text: string) { if (!g.demo && !s.told.has(id)) { s.told.add(id); g.ui.tell(text, { seconds: 5 }); } },
       score: () => s.duel * 2000 + Math.round(s.top) * 5 + s.close * 40 - s.lost * 500,
+      /** A challenge puts everybody somewhere else as soon as the night has begun. `lets`: the rival takes it easy first. */
+      begins: null as null | (() => void), lets: false, hit: false, best: 0,
+      /** So far in front of the rival (below 0 behind), so fast both, `on` metres down the road; `duel`: it is on already. */
+      put(gap: number, kmh: number, his: number, duel: boolean, on = 900) {
+        const at = DUELS[s.duel]!.at + on, me = spot(at, 1), him = spot(at - gap, duel ? 0 : 1);
+        g.cam.cut(() => { car.place(me.at, me.facing, kmh / 3.6); s.rival.place(him.at, him.facing, his / 3.6); });
+        if (duel) { const d = DUELS[s.duel]!; s.phase = 'duel'; s.began = g.time - 5; s.rival.driver = g.vehicles.follow(route, { kmh: 310, skill: d.skill, duel: car, ahead: d.push, help: 0 }); }
+      },
+      /** Two lorries side by side in front of him, one lane left. */
+      wall(ahead: number) { const at = route.nearest(car.position).distance + ahead; for (const i of [0, 1]) { const p = spot(at + i * 4, i); lorries[i] ??= g.vehicles.add('truck_jp', { ...p, kmh: 80 }); lorries[i].place(p.at, p.facing, 22); lorries[i].driver ??= g.vehicles.follow(route, { kmh: 80, lane: i, overtake: false }); } },
+      past: () => (lorries[0] ? between(car, lorries[0]) : -999),
+      /** The patrol car right behind him, siren on. */
+      hunt(back: number) { const p = spot(route.nearest(car.position).distance - back, 1); patrol.parked = false; patrol.place(p.at, p.facing, 34); patrol.siren = true; patrol.driver = g.vehicles.chase(car, { distance: 18, help: 0.2, route }); },
     };
 
     g.player.drive(car);
@@ -185,7 +210,7 @@ export default game({
     g.run(function* () {
       let again = s.lost > 0 && !!g.from;
       for (;;) {
-        setUp();
+        setUp(); s.begins?.(); s.begins = null;
         const n = s.duel, d = DUELS[n], rival = s.rival;
         if (n > 0 && !g.demo) g.checkpoint(`duel ${n + 1}`, { duel: n, clock: s.clock, lost: s.lost });
         g.ui.caption(`DUEL ${n + 1}  ${d.name}`, d.what, { style: 'race', seconds: 5 });
@@ -211,7 +236,7 @@ export default game({
           if (n === 1) dentist('Lovely evening for it. After me, then.');
           if (n === 2) black('You flashed me. So drive.');
         }
-        const pace = g.run(function* () { for (;;) { rival.driver = push; yield g.rng.range(13, 19); rival.driver = rest; yield g.rng.range(9, 13); } });
+        const pace = g.run(function* () { for (;;) { if (!s.lets) { rival.driver = push; yield g.rng.range(13, 19); } s.lets = false; rival.driver = rest; yield g.rng.range(9, 13); } });
         const events = g.run(() => stretch(n));
         yield () => s.result !== null;
         events.stop(); pace.stop(); second.on = false; g.sound.music(null, { fade: 3 } as any);
@@ -247,11 +272,12 @@ export default game({
         if (g.input.consume('headlights')) { s.phase = 'duel';  s.began = g.time; g.log('duel', s.duel + 1); }
       } else if (d > 60) { s.once('slow', 'You are past. Slow down, let the rival close up.'); }
     }
+    if (s.phase !== 'over') g.standing(s.score(), 'points');
     if (s.phase === 'cut' || s.phase === 'over') return;
     s.top = Math.max(s.top, car.kmh);
 
     // nerve: hits take it, close passes give it
-    const hit = car.contact.speed;
+    const hit = car.contact.speed; if (hit > 1.5) s.hit = true;
     if (hit > 1.5 && g.time - s.lastHit > 0.6) {
       s.lastHit = g.time; s.nerve = Math.max(s.phase === 'find' ? 0.2 : 0, s.nerve - Math.min(0.5, 0.04 + hit * (car.contact.car ? 0.022 : 0.013))); g.cam.glitch(Math.min(1, hit / 14), 0.3); g.log('hit', car.contact.surface, car.contact.car?.id ?? '', hit.toFixed(1), 'm/s at', Math.round(car.kmh));
     }
@@ -301,5 +327,37 @@ export default game({
     const d = s.gap(), find = s.phase === 'find';
     pad.drive(s.road.route, find ? { kmh: d > -70 ? 112 : 190, skill: 0.9 } : { kmh: 300, skill: Number(g.args.skill ?? 0.92) });
     if (find && d > -58 && d < 30) pad.press('headlights');
+  },
+
+  // stretches of the night with a goal of their own
+  challenges: {
+    flash: {
+      kind: 'moment', seconds: 12, verb: 'catch', goal: 'Close up behind Midori and flash your lights at her', label: 'metres', target: 100, args: { duel: '0' },
+      set(_g, s) { s.begins = () => s.put(-150, 185, 110, false); }, watch: (_g, s) => (s.phase === 'duel' ? 100 : Math.max(0, Math.min(99, Math.round(150 + s.gap())))),
+    },
+    ahead: {
+      kind: 'moment', seconds: 15, verb: 'race', goal: 'Side by side into the bend. Be 15 metres ahead, and clean', label: 'metres', target: 15, args: { duel: '0' },
+      set(_g, s) { s.begins = () => s.put(0, 215, 215, true, 1990); }, watch: (_g, s) => ({ score: Math.max(0, Math.round(s.gap())), lost: s.hit || s.phase === 'over' }),
+    },
+    lorries: {
+      kind: 'moment', seconds: 10, verb: 'dodge', goal: 'Two lorries side by side. Take the free lane', label: 'metres', target: 260, args: { duel: '0' },
+      set(_g, s) { s.begins = () => { s.put(-90, 215, 215, true); s.wall(250); }; }, watch: (_g, s) => ({ score: Math.max(0, Math.round(250 + Math.max(-250, s.past()))), lost: s.hit || s.phase === 'over' }),
+    },
+    clean: {
+      kind: 'moment', seconds: 15, verb: 'reach', goal: 'Reach 240 km/h and touch nobody', label: 'km/h', target: 240, args: { duel: '0' },
+      set(_g, s) { s.begins = () => s.put(-60, 200, 230, true, 1980); }, watch: (_g, s) => ({ score: Math.round(s.car.kmh), lost: s.hit || s.phase === 'over' }),
+    },
+    patrol: {
+      kind: 'moment', seconds: 14, verb: 'escape', goal: 'Do not let the patrol car pull you over: stay above 100', lasts: true, args: { duel: '2' },
+      set(_g, s) { s.begins = () => { s.put(-60, 130, 200, true, 700); s.hunt(22); }; }, watch: (_g, s) => ({ score: 0, lost: s.hit || s.phase === 'over' || s.result !== null }),
+    },
+    midori: {
+      kind: 'short', verb: 'race', goal: 'Beat Midori: get past and open the gap until it decides', label: 'per cent of the gap', target: 100, args: { duel: '0' },
+      watch: (_g, s) => { if (s.phase === 'duel') s.best = Math.max(s.best, Math.min(99, Math.round((s.gap() / s.limit()) * 100))); return { score: s.result?.won ? 100 : Math.max(0, s.best), lost: s.result?.won === false || s.phase === 'over' }; },
+    },
+    'two-rivals': {
+      kind: 'medium', verb: 'race', goal: 'Beat Midori and the Dentist before the light comes', label: 'rivals', target: 2, args: { duel: '0' },
+      watch: (_g, s) => ({ score: s.duel + (s.result?.won ? 1 : 0), lost: s.phase === 'over' }),
+    },
   },
 });

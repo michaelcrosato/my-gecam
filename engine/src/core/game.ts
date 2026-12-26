@@ -1,9 +1,10 @@
 import { Leash } from '../action/leash.ts';
 import type { Player } from '../action/player.ts';
 import type { Cam } from '../camera/index.ts';
-import type { Ending, Game, GameSpec, PlacePart, Placed, Play, PlayerPart, Results } from '../contract.ts';
+import type { Ending, Game, GameSpec, PlacePart, Placed, Play, PlayerPart, Results, RoundPart } from '../contract.ts';
 import { MODELS } from '../camera/models.ts';
 import { type Engine, type Eye, engineWith } from '../engine.ts';
+import { checkHub } from '../hub/spec.ts';
 import type { Input } from '../input/input.ts';
 import { actionsFor, SETS_HELP, wrongSets } from '../input/sets.ts';
 import { PARTS, type PartName } from '../parts.ts';
@@ -25,12 +26,12 @@ import { plain, words } from './words.ts';
 export function game<S>(spec: GameSpec<S>): GameSpec<S> {
   const s = options('game', spec as any, {
     title: 'string', subtitle: 'string?', seed: ['number|each run', 1], camera: ['string|object', 'vhs'], faces: ['blocks|soft|dot|bar|shown', 'blocks'], date: ['string', '1994-06-18 16:20'], where: ['array', [39, -77]], weather: ['clear|hazy|broken|overcast|rain|storm|snow|fog', 'clear'],
-    controls: 'any?', actions: 'object?', assets: 'array?', style: 'tape|evidence|race|film|station|network?', station: 'string?', help: 'array?', credits: 'array?', together: 'string?', build: 'function', update: 'function?', each: 'function?', autopilot: 'function',
+    controls: 'any?', actions: 'object?', assets: 'array?', style: 'tape|evidence|race|film|station|network?', station: 'string?', help: 'array?', credits: 'array?', together: 'string?', build: 'function', update: 'function?', each: 'function?', autopilot: 'function', hub: 'object?', challenges: 'any?', clips: 'any?',
   }) as GameSpec<S>;
   const wrong = wrongSets(s.controls); if (wrong) fail('game', wrong, SETS_HELP); if (Array.isArray(s.controls) && s.controls.length === 1) s.controls = s.controls[0];
   if (typeof s.camera === 'string') choose('game', 'camera', s.camera, MODELS);
   if (!/^\d{4}-\d\d-\d\d \d\d:\d\d$/.test(s.date!)) fail('game', `date is "${s.date}"`, "write it as '1994-10-21 23:48' (local time).");
-  if (!s.title.trim()) fail('game', 'the title is empty', 'give the game a name.'); waysOf(s.together);
+  if (!s.title.trim()) fail('game', 'the title is empty', 'give the game a name.'); waysOf(s.together); checkHub(s);
   return s;
 }
 
@@ -63,7 +64,9 @@ export class GameRun implements Game {
   over: Results | null = null;
   /** The run itself, also for those who hold one player's view of it: whatever changes is written here. */
   readonly root: GameRun = this;
-  readonly play: Play;
+  /** The way in which several play this run, as the table says it; else alone, or in a round of 52in1 that needs no word of the author, each in his own copy. */
+  get play(): Play { const { round } = this; return this.played ?? (round ? { where: round.mode, how: null, online: true } : ALONE); }
+  private readonly played: Play | null;
   /** Who plays, by number. Alone it is one, and he has the run itself for his own. */
   readonly seats: readonly Seat[];
   /** For whom the game's own code runs at this moment; null while it runs for nobody in particular, and then `g.player` is the first. */
@@ -81,6 +84,15 @@ export class GameRun implements Game {
   readonly notes = new Set<string>();
   /** Lines from the middle of the journal there was no room for. */
   dropped = 0;
+  /** The round of 52in1 and the challenge this run belongs to; the session sets them before `build`. */
+  round: RoundPart | null = null;
+  challenge: string | null = null;
+  /** The engine lets nothing happen to the player and nothing run out: in the scenes of the title, where the autopilot plays and nobody wants to see it lose. */
+  cheat = false;
+  /** These steps go by faster than time, and nobody sees or hears them. */
+  unseen = false;
+  /** What the game said last about how the player stands. */
+  stands: { score: number; label: string } | null = null;
   /** The parts that belong to everybody; alone all of them. */
   private common = new Map<string, any>();
   private made: Map<string, any> | Shelf = this.common;
@@ -94,7 +106,7 @@ export class GameRun implements Game {
   constructor(spec: GameSpec<any>, engine: Engine, input: Input<any>, assets: Assets, demo: boolean, args: Record<string, string>, from: unknown, auto: boolean, saved: Saved, seed = 1, tries = 0, table: Table | null = null) {
     this.auto = auto; this.saved = saved; this.seed = seed; this.tries = tries;
     this.args = args; this.from = from; this.spec = spec; this.engine = engine; this.assets = assets; this.demo = demo;
-    const plans = table?.seats ?? [{ input }], several = plans.length > 1; this.play = table ? { where: table.way.where as Play['where'], how: table.way.how, online: !isLocal(table.way) } : ALONE; this.apart = several && this.play.where !== 'same-screen'; this.link = table?.link ?? null; this.things = this.link && new Things();
+    const plans = table?.seats ?? [{ input }], several = plans.length > 1; this.played = table && { where: table.way.where as Play['where'], how: table.way.how, online: !isLocal(table.way) }; this.apart = several && this.play.where !== 'same-screen'; this.link = table?.link ?? null; this.things = this.link && new Things();
     this.seats = plans.map((p, i) => new Seat(i + 1, p, !several)); if (several) this.made = new Shelf(() => this.now.own, this.common);
     // The pictures are for those who sit here. Whoever has none looks through a camera without one.
     const here = this.apart ? this.seats.filter((s) => s.where === 'here') : [], panes: readonly Glass[] = here.length ? engine.divide(here.length) : []; for (const s of this.seats) s.g = several ? this.view(s, panes[here.indexOf(s)] ?? null) : this; this.fourth = here.length === 3 ? panes[3] ?? null : null;
@@ -197,6 +209,11 @@ export class GameRun implements Game {
   every(seconds: number, fn: () => void): Running {
     if (!(seconds > 0)) fail('g.every', `the interval is ${seconds}`, 'use a number of seconds above 0.');
     return this.run(function* () { for (;;) { yield seconds; fn(); } });
+  }
+  standing(score: number, label = ''): void {
+    if (typeof score !== 'number' || !Number.isFinite(score)) fail('g.standing', `the score is ${String(score)}`, "give a number, higher is better: g.standing(s.found * 100, 'things').");
+    if (typeof label !== 'string' || label.length > 24) fail('g.standing', `the label is ${typeof label === 'string' ? `${label.length} letters long` : typeof label}`, "say in a word or two what is counted, at most 24 letters: g.standing(s.found, 'reels').");
+    const run = this.root, s = (this as unknown as { seat?: Seat }).seat ?? run.turn, mine = run.seats.find((x) => x.where === 'here') ?? run.seats[0]; if (!s || s === mine) run.stands = { score, label }; // of several only the one who sits at this device
   }
   out(who: PlayerPart, why = ''): void {
     const run = this.root, s = run.seatOf(who, 'g.out'); if (s.out !== null || run.over) return;

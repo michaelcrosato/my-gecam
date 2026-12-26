@@ -342,7 +342,7 @@ export class Weapons implements WeaponsPart {
   private pullTrigger(c: Carried, gun: Gun): void {
     const g = this.g, p = g.player as unknown as Player, r = this.rng, aim = ease(this.aiming), h = this.hands, l = this.line(), at = new Vector3(), out = new Vector3();
     if (this.act?.loose) { this.act = null; } p.shots++;
-    c.rounds--; this.wait = 60 / gun.rate; this.recoil = 0.075; if (gun.action === 'cylinder') this.turned += Math.PI / 3;
+    if (!g.cheat) c.rounds--; this.wait = 60 / gun.rate; this.recoil = 0.075; if (gun.action === 'cylinder') this.turned += Math.PI / 3;
     // Standing still and looking down the sights is worth ten times the shot from the hip on the run.
     const loose = 0.35 + (1 - aim) * 2.2 + p.speed * (0.35 + 0.25 * (1 - aim)) + this.heat * 1.5 + p.fear * 0.9 - (p.crouching ? 0.25 : 0);
     if (h?.root.visible) { h.place(); }

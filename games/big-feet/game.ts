@@ -65,6 +65,16 @@ export default game({
     '{ham} plays to the camera. Stand still until the crew has you.',
     '{decoy} makes them look away. Handy, if you want to help the evidence along. Do not wear it out: one day it is true.',
   ],
+  // with friends on 52in1, and on its title screen
+  hub: {
+    about: 'You run a garden centre and swear there is a Bigfoot behind it. A local news crew films everything you do: show them proof, or make some, and keep people watching until seven.',
+    genre: 'Adventure', tags: ['comedy', 'story', 'third-person'], color: '#2f66b0', goal: 'Get PROOF to 100 % before seven, and keep them watching', covers: ['dale explains', 'the evening'],
+  },
+  clips: {
+    'dale explains': { seconds: 18 },
+    'the traps': { seconds: 18, from: { act: 2, proof: 40, viewers: 330, trust: 0.9, strikes: 0 }, skip: 6 },
+    'the evening': { seconds: 18, from: { act: 3, proof: 72, viewers: 330, trust: 0.9, strikes: 0 }, skip: 8 },
+  },
   credits: ['Story, dialogue and direction: made for this programme', 'No gnomes were harmed'],
 
   build(g) {
@@ -135,7 +145,7 @@ export default game({
     g.ui.gauge('proof', () => s.act === 0 ? null : `${Math.round(s.proof)}%`, { label: 'PROOF', flash: 3 });
     g.ui.gauge('trust', () => s.act === 0 || s.trust > 0.97 ? null : s.trust, { label: 'TRUST', bar: true, warn: (v) => v < 0.25 });
     g.ui.draw((c, _, all) => {                                     // in the upper right corner, in a window of any shape
-      const edge = all.right - 2, top = all.top;
+      const free = g.round && s.act ? g.ui.room(210, 118, 'tr') : null, edge = free ? free.x + 208 : all.right - 2, top = free ? free.y : all.top;      // with friends 52in1's scores may lie in that corner
       if (s.act === 0) return;
       const h = Math.floor(s.minutes / 60), m = Math.floor(s.minutes % 60);
       write(c, `${h > 12 ? h - 12 : h}:${String(m).padStart(2, '0')} PM`, edge, top + 30, { size: 27, align: 'right', face: 'broadcast', color: s.minutes > 18 * 60 + 50 ? '#ffd23a' : '#ffffff' });
@@ -282,6 +292,7 @@ export default game({
       s.decoyHot = g.time + 3; s.hamHot = Math.max(s.hamHot, g.time + 2); const f = s.ape;
       if (f && !s.taped && (f.state === 'shows' || s.apeInShot > 0 || (f.state === 'goes' && s.real > g.time))) {
         g.log('real sighting called, trust', s.trust.toFixed(2)); by.pointAt(foot, { seconds: 3 }); if (by === dale) dale.say('There! Behind you! No, behind me!', { loud: true, mood: 'scared', must: true }); else norm.say('Behind you! Behind you, for crying out loud!', { loud: true, mood: 'scared', must: true });
+        g.after(5, () => { if (by.mood === 'scared') by.mood = 'calm'; });               // and on with his jokes, in the voice he always has for them
         g.cam.attend(foot, { seconds: 4, shot: 'close', delay: 0.1 + (1 - s.trust) * 2.2 }); s.sighted = g.time + 6; s.tapped = 0; g.input.rumble({ strong: 0.9, weak: 0.9, seconds: 0.4 });
         return;
       }
@@ -387,6 +398,7 @@ export default game({
       signs();
       s.board.visible = true; s.busy = true;
       cutTo(14 * 60 + 10, '14:10', [0, -15], 180, 0.17);
+      if (g.round) return void (yield* hunt());                                      // with friends nobody listens to an interview first
       foot.position.copy(g.world.point([-8.6, -29.5])); foot.heading = 90;
       yield 0.6; g.ui.caption('Dale Hutchins', 'Has seen Bigfoot'); g.sound.music('music_small_town');
       g.after(0.8, () => { foot.goTo([24, -35], { speed: 2 }); });
@@ -400,6 +412,10 @@ export default game({
       if (s.claim === 'ladder') { yield dale.say('He borrowed my ladder. And I want to be fair to him. He brought it back.'); s.viewers += 30; }
       else if (s.claim === 'eyes') { yield dale.say('Just his eyes. Kind eyes. Like a dog that has read a book.'); s.viewers += 20; s.proof += 2; }
       else { yield dale.say('Eight feet tall. Nine, if he stood up straight, which he doesn\'t.'); s.proof += 5; }
+      yield* hunt();
+    }
+    /** The crew is his, and the signs are out. */
+    function* hunt() {
       letOut(50); s.ape!.leave(45);
       s.act = 1; g.cam.film(dale, { style: 'documentary', distance: 3.6 }); freeze(false); s.busy = false;
       g.ui.goal('Find 3 signs of Bigfoot and show them to the camera');
@@ -511,6 +527,7 @@ export default game({
 
   update(g, s, dt) {
     if (g.over) return;
+    g.standing(Math.round(s.viewers + s.proof * 5 + (STRIKES - s.strikes) * 50), 'points');       // as they count at the end
     const shots = s.men.map((m) => { const q = g.cam.shot(m); s.sees.set(m, q.seen); return q; }), best = Math.max(...shots.map((q) => q.score));
     s.seen = shots.some((q) => q.seen); s.score += (best - s.score) * Math.min(1, dt * 4); s.lost = s.seen || s.busy ? 0 : s.lost + dt;
     s.minutes = Math.min(19 * 60, s.minutes + s.rate * dt); s.fresh = Math.min(1, s.fresh + dt / 26); s.trust = Math.min(1, s.trust + dt / 150);
