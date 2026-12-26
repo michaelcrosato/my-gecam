@@ -2,7 +2,9 @@
 import cv2
 import numpy as np
 import scipy.sparse as sp
+from scipy.sparse.csgraph import connected_components
 from scipy.sparse.linalg import cg
+from scipy.spatial import cKDTree
 from scipy.spatial.distance import cdist
 
 from body import drawn, sample, unit
@@ -24,13 +26,39 @@ def spread(value, sure, levels=8):
     return out
 
 
-def strange(c, other):
-    """how far two colours are apart, as the logarithm of a share"""
-    return np.abs(np.log((np.clip(c, 0, 1) + 0.06) / (np.clip(other, 0, 1) + 0.06))).max(1)
+VEIL = 0.02
+
+
+def light(c):
+    """from the numbers of a picture to the light they stand for"""
+    c = np.clip(c, 0, 1)
+    return np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
+
+
+def shown(x):
+    """and back"""
+    return np.where(x <= 0.0031308, x * 12.92, 1.055 * np.maximum(x, 1e-9) ** (1 / 2.4) - 0.055).astype(np.float32)
+
+
+def unveiled(c):
+    """A photograph lies under a thin veil of stray light: black comes out dark grey, deep red a little pink. Over the 23 people first made in clothes that the library has, too,
+    it was photo = 0.02 + 1.0 x library, in linear light. A game's camera puts a veil of its own over everything, so this one comes off: wanted are the colours of
+    things, not those of a picture of them."""
+    x = light(c)
+    return shown(x * x / (x + VEIL) * (1 + VEIL))  # darkness fades into black and does not break off
+
+
+def strange(c, other, face=False):
+    """how far two colours are apart, as the logarithm of a share. face: where the first is somebody's face. In the shadow of a brim it is up to three times as dark, and still that face"""
+    r = np.log((np.clip(c, 0, 1) + 0.06) / (np.clip(other, 0, 1) + 0.06))
+    m = r.mean(1)
+    return np.where(face, np.maximum(1.5 * np.abs(r - m[:, None]).max(1), np.maximum(m, -m - 0.9)), np.abs(r).max(1))
 
 
 class Paint:
     """The body in the colours of the photographs. `texture`: the library's pictures show the same clothes, so they can lend their pattern where no photo looked"""
+    clear = False  # the veil is still on them: so the image model gets to see its own photographs
+    dye = None  # what the light of each place is multiplied with then, for red, green and blue
 
     def __init__(self, s, views, texture=True):
         self.s, self.views, self.texture = s, list(views), texture
@@ -52,10 +80,21 @@ class Paint:
                 self.throat[s.inner[0]] = s.inner[1]
             self.hair = np.zeros(n, bool)
             self.hair[s.place[np.isin(s.V['part'], [k for k, q in enumerate(s.names) if q == 'hair'])]] = True
+            self.face = np.zeros(n, bool)
+            self.face[s.place[np.isin(s.V['part'], [k for k, q in enumerate(s.names) if q in ('head', 'eyes')])]] = True
+            # Wires, antennas, the ball of a microphone: no thicker than a photograph is out of place, so it shows what lies beside them. They keep the library's colours.
+            _, piece = connected_components(self.near, directed=False)
+            gear = np.unique(s.place[np.isin(s.V['part'], [k for k, q in enumerate(s.names) if q == 'gear'])])
+            self.tiny = np.zeros(n, bool)
+            for i, near in zip(gear, cKDTree(s.X[gear]).query_ball_point(s.X[gear], 0.02) if len(gear) else ()):
+                near = gear[near]
+                near = near[piece[near] == piece[i]]
+                _, across, along = np.sqrt(np.maximum(np.linalg.eigvalsh(np.cov(s.X[near].T)), 0)) if len(near) > 3 else (0, 0, 0)
+                self.tiny[i] = across < 0.0045 or along < 0.0078  # a wire, or a ball
         self.W = self.two = None
 
     def __getstate__(self):
-        return {k: v for k, v in self.__dict__.items() if k not in ('W', 'near', 'lib', 'tone', 'color', 'known', 'facing', 'risky', 'beside', 'pattern', 'two')}
+        return {k: v for k, v in self.__dict__.items() if k not in ('W', 'near', 'lib', 'tone', 'color', 'known', 'face', 'facing', 'risky', 'beside', 'pattern', 'tiny', 'two')}
 
     def __setstate__(self, d):
         views = d['views']
@@ -88,6 +127,7 @@ class Paint:
                 own[s.place[s.I[v.only]]] = True
                 seen &= own
             fine = 1 + (v.share - 1) * sample(v.fade[..., None], x, y)[:, 0]
+            seen = seen * (1 - sample(v.lost[..., None], x, y)[:, 0])
             W.append(np.clip((look - 0.12) / 0.88, 0, 1) * seen * np.where(v.share > 1, fine * sample(v.fade[..., None], x, y)[:, 0], 1))
         W = np.stack(W)
         A = self.beside = sp.diags(1 / (1 + np.asarray(self.near.sum(1)).ravel())) @ (self.near + sp.identity(len(s.X)))
@@ -100,6 +140,8 @@ class Paint:
         first = self.facing.max(0)
         rim = np.where(beside, 0, W).max(0) < 0.1  # nobody saw it but close to an outline, where hair lets the wall shine through
         self.W = np.where(best > 0.02, (self.facing / np.maximum(first, 1e-6)) ** sharp, 0) * np.where(rim, np.clip((best - 0.1) / 0.2, 0, 1), np.clip(best / 0.12, 0, 1))
+        if self.texture:
+            self.W[:, self.tiny] = 0
         return self
 
     def gather(self, what='on'):
@@ -123,14 +165,14 @@ class Paint:
         for i, v in enumerate(self.views):
             p = v.c(X)
             c = sample(v.on, p[:, 0] - 0.5, p[:, 1] - 0.5)
-            a, b = strange(c, other) * (self.W[i] > 0), (self.W[i] > 0).astype(float)
+            a, b = strange(c, other, self.face) * (self.W[i] > 0), (self.W[i] > 0).astype(float)
             for _ in range(3):
                 a, b = self.beside @ a, self.beside @ b
-            self.W[i] *= np.where(self.hair, self.hairy(c), self.belief(c, other, self.facing[i], self.pattern * ~self.risky[i], a / np.maximum(b, 1e-6)))
+            self.W[i] *= np.where(self.hair, self.hairy(c), self.belief(c, other, self.facing[i], self.pattern * ~self.risky[i], a / np.maximum(b, 1e-6), self.face))
 
-    def belief(self, c, other, facing, pattern, wide=0.0):
+    def belief(self, c, other, facing, pattern, wide=0.0, face=False):
         """0..1: how far a photo is believed that shows the colours c where `other` is expected"""
-        return 1 - np.clip((np.maximum(strange(c, other) - pattern, wide) - 0.4) / 0.25, 0, 1) * (1 - np.clip((facing - 0.5) / 0.25, 0, 1))
+        return 1 - np.clip((np.maximum(strange(c, other, face) - pattern, wide) - 0.4) / 0.25, 0, 1) * (1 - np.clip((facing - 0.5) / 0.25, 0, 1))
 
     def lent(self, col, known, tone):
         """What the photos make of the library's colours is best asked where they saw the same stuff: a white band goes on white under the arm, though all round it is blue"""
@@ -185,6 +227,9 @@ class Paint:
                 self.tone = np.clip(np.log((np.clip(a, 0, 1) + 0.03) / (np.clip(b, 0, 1) + 0.03)), -1.2, 1.2)
                 if not again:
                     self.tone = self.lent(col, known, self.tone)
+                sure = (known > 0.9) & ~self.face & ~self.hair
+                if self.tiny.any() and sure.sum() > 200:  # they have no neighbours to ask
+                    self.tone[self.tiny] = np.median(self.tone[sure], 0)
                 self.tone += np.log([0.5, 0.36, 0.36]) * (self.throat * (1 - k))[:, None]  # what lies behind the lips lies in the dark
                 other = np.exp(self.tone) * (self.lib + 0.03) - 0.03
             if again:
@@ -237,10 +282,28 @@ class Paint:
         person = spread(v.rgb.astype(np.float32), inner.astype(np.float32), 5)
         person = v.rgb * inner[..., None] + person * (1 - inner[..., None])
         v.on, v.cover = np.clip(move(person), 0, 1), np.clip(move(v.matte), 0, 1)
+        # Cloth as pale as the wall is taken for the wall now and then, above all the inside of an apron. Where the body is, and nobody within a finger's breadth, it was
+        # the network that was wrong: this photo knows nothing there.
+        gone = cv2.distanceTransform((v.cover < 0.5).astype(np.uint8), cv2.DIST_L2, 5) / per
+        v.lost = np.where(v.face >= 0, np.clip((gone - 0.8) / 0.6, 0, 1), 0).astype(np.float32)
         if v.gain is not None:
             v.on = np.clip(v.on * v.gain, 0, 1)
+        if self.clear:
+            v.on = unveiled(v.on)
+            if self.dye is not None:
+                hit, k = v.face >= 0, np.ones((*v.face.shape, 3), np.float32)
+                k[hit] = (self.dye[s.place[s.I[v.face[hit]]]] * v.bary[hit][..., None]).sum(1)
+                v.on = shown(light(v.on) * k)
         v.nrm = relief(s, v, v.face, v.bary, u)
         return v
+
+    def unveil(self, dye=None):
+        """From the colours of the photographs to those of the things in them; the last step before the blobs. dye: factors for the light of each place"""
+        if not self.clear:
+            self.clear, self.dye = True, dye
+            together(self.put, self.views)
+            self.finish()
+        return self
 
     def lay(self, times=2, only=None):
         """all photos onto the body, each over what the others say"""
@@ -305,7 +368,7 @@ class Paint:
                     low, hair = mean(self.facing[i])[m], self.hair[t[m, 0]]
                     q = np.nonzero((low < 0.75) & ~hair)[0]
                     j = np.nonzero(m)[0][q]
-                    k[q] *= self.belief(c[q], other[j], low[q], ((self.pattern * ~self.risky[i])[t[j]] * b[j]).sum(1))
+                    k[q] *= self.belief(c[q], other[j], low[q], ((self.pattern * ~self.risky[i])[t[j]] * b[j]).sum(1), face=self.face[t[j, 0]])
                     k[hair] *= self.hairy(c[hair])
                 out[m] += c * k[:, None]
                 total[m] += k

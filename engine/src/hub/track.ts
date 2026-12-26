@@ -68,18 +68,20 @@ const around = (d: number): number => ((((d + 180) % 360) + 360) % 360) - 180;
 /** How late what one sender says arrives, and how far behind the clock it is shown for that. In a shared world one for all that comes from him, so that everything in it is shown at one and the same moment. */
 export class Delay {
   private late: { at: number; way: number; own: number }[] = [];
-  /** Seconds after which what he says is here, as a rule: what nine messages in ten need for the way, over the last sixty, and what two in three of the last thirty were behind the clock when they set off. */
+  /** Seconds after which what he says is here, as a rule, and below 0 in a world that is so late that he is further on than it is: what nine messages in ten need for the way, over the last sixty, and what two in three of the last thirty were behind the clock when they set off. */
   lag = 0;
   private was: { now: number; back: number } | null = null;
+  private newest = -Infinity;
   /**
-   * Something of the time `t` has arrived at `at`; it left at `sent`. The two parts are kept apart because a machine that has stood still for a moment catches up, and as long as it does everything it says is
+   * Something of the time `t` is there at `at`; it left at `sent`. `at` is the time of the world that shows it, in the step that finds it first: one that is behind the clock itself has had that much longer to wait for
+   * it, and what is shown is late enough without counting that twice. What something newer has overtaken holds nobody up. The two parts are kept apart because a machine that has stood still for a moment catches up, and as long as it does everything it says is
    * late: that is no reason to show him later for seconds afterwards. One that is always late is known by two messages in three. Measured, a page that stands still for a second: 420 ms behind the network in
    * the six seconds after it with one rule for both, 100 with two.
    */
   heard(t: number, at: number, sent = t): void {
     // A page that has stood still for a while sends and takes what has piled up in one go. That counts once, as the newest of it: it says nothing about the way.
-    const L = this.late, z = L.at(-1), s = Math.max(t, Math.min(at, sent)), way = at - s, own = s - t; if (z && Math.abs(at - z.at) < ONCE) { z.way = Math.min(z.way, way); z.own = Math.min(z.own, own); } else L.push({ at, way, own }); if (L.length > 60) L.shift();
-    const share = (k: 'way' | 'own', last: number, part: number): number => { const q = L.slice(-last).map((x) => x[k]).sort((a, b) => a - b); return q[Math.max(0, Math.ceil(q.length * part) - 1)]!; }; this.lag = Math.max(0, share('way', 60, 0.9) + share('own', 30, 0.66));
+    if (t < this.newest) return; this.newest = t; const L = this.late, z = L.at(-1), s = Math.min(at, Math.max(t, sent)), way = at - s, own = s - t; if (z && Math.abs(at - z.at) < ONCE) { z.way = Math.min(z.way, way); z.own = Math.min(z.own, own); } else L.push({ at, way, own }); if (L.length > 60) L.shift();
+    const share = (k: 'way' | 'own', last: number, part: number): number => { const q = L.slice(-last).map((x) => x[k]).sort((a, b) => a - b); return q[Math.max(0, Math.ceil(q.length * part) - 1)]!; }; this.lag = share('way', 60, 0.9) + share('own', 30, 0.66);
   }
   /** It grows at a tenth of time's own pace, so nobody ever stands still for it or walks backwards, and shrinks at a quarter of it: nobody sees that somebody walks so much faster for a second. */
   back(now: number): number {

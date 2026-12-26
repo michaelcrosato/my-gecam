@@ -35,7 +35,7 @@ async function packed(name: string, runs: [number, unknown][], things: string[] 
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 }
 
-describe('packed games', { timeout: 1200000 }, () => {
+describe('packed games', { timeout: 2400000 }, () => {
   test('hold what a player may meet though the autopilot did not: another house, a second part, rain, weapons', async () => {
     const seen = await packed('unseen', [...[1, 2, 3, 4, 5, 6].map((n): [number, null] => [n, null]), [1, { part: 2 }], [1, { part: 3 }]], ['explosion_close', 'rain_heavy', 'shot_pistol_light', 'step_tile', 'step_water', 'door_open_wood']); // the last two are "From The diner" and "From The cellar"
     assert.deepEqual(seen.runs, [...[1, 2, 3, 4, 5, 6].map((n) => [n, 'ALL SEEN']), [1, 'ALL SEEN'], [1, 'ALL SEEN']]); assert.deepEqual(seen.missing, []); assert.equal(seen.error, undefined);

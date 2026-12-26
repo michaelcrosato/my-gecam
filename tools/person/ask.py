@@ -3,12 +3,12 @@ of which age. Needs nothing but Python."""
 
 ABOVE = 'from behind and above'
 SNAP = '''Amateur snapshot photos, 1991, disposable camera, muted colours, flat overcast daylight that comes from everywhere: no sun, no flash, no hard shadows, no bright and no dark side.'''
-END = '''Nothing may look rendered, smooth, painted, retouched, posed or like a game or an advertisement. No brand marks, no logos, no lettering that is not in the guide; the back pockets of jeans are plain, without a line stitched across them.'''
+END = '''Nothing may look rendered, smooth, painted, retouched, posed or like a game or an advertisement. No brand marks, no logos, no lettering that is not in the guide, no little tabs or labels sewn to pockets, seams or shoes; the back pockets of jeans are plain, without a line stitched across them.'''
 SAVE = '''Use your image generation tool once, {how}. Then save the resulting picture, unchanged and at its full original resolution, as photo.png in the current folder. Do nothing else; answer with its pixel size only.'''
 
 
 FOLDS = '''half a size too large, and they hang with weight. Broad soft folds, two to five centimetres wide and deep enough to be seen from ten metres away, run across the chest and the back, from the armpits down and across the belly; the sleeves are bunched at the elbows and above the wrists, the top sags over the belt, the trousers are pulled sideways at the hips and stacked above the shoes. Seams pucker, the collar does not lie flat, the hem is not straight. The outline of the clothes is uneven, nowhere smooth, tight or round like a balloon'''
-CLOTHES = {'suit': f'worn all day and sat in for hours, {FOLDS}.', 'uniform': f'worn through a long shift and washed many times, {FOLDS}.'}
+CLOTHES = {'suit': f'worn all day and sat in for hours, {FOLDS}.', 'uniform': f'worn through a long shift and washed many times, {FOLDS}. Badges, patches and shoulder marks are plain invented shapes: no flag, no badge of a real police, army, airline or company, no names; only words that stand in the guide stay.'}
 WORN = f'slept in, washed out, with faded and slightly stained places, {FOLDS}.'
 
 
