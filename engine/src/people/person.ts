@@ -747,8 +747,10 @@ export class Person implements Contract {
   /** Poses the body in this very step if anything in the game depends on where its joints are: of whoever lies there wounded shots and helpers ask, and how he writhes only a pose knows. */
   private exactly(dt: number): void { if (this.driven || this.mind || this.hurting || this.people.few) this.body.exact = true; if (!this.body.exact && !this.limp) return; this.steering?.(dt); this.object.updateMatrixWorld(false); this.body.pose(dt); this.posed = this.g.engine.tick; }
   private posed = -1;
-  /** Works out the picture. */
-  frame(dt: number): void { if (this.gone || this.frozen > 2) return; if (this.limp?.done) this.frozen++; if (this.posed !== this.g.engine.tick) { this.steering?.(dt); this.object.updateMatrixWorld(false); this.body.pose(dt); } this.body.show(dt); }
+  /** He has just been put somewhere else: the next picture shows him there, whatever this step has worked out already. */
+  moved(): void { this.posed = -1; }
+  /** Works out the picture. Whoever was turned round since the last step, or before the first one while a countdown runs, is seen turned round: a lens on his chest would look into him otherwise. */
+  frame(dt: number): void { if (this.gone || this.frozen > 2) return; if (this.limp?.done) this.frozen++; if (this.posed !== this.g.engine.tick) { if (this.alive && !this.seat && !this.limp) this.object.rotation.set(0, Math.PI - this.h * RAD, 0); this.steering?.(dt); this.object.updateMatrixWorld(false); this.body.pose(dt); } this.body.show(dt); }
   /** Pictures since a dead body came to rest: after the third nothing changes any more. */
   private frozen = 0;
   /** Out of the seat and onto free ground beside it: the door side first, then the other side, then behind. */

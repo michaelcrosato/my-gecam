@@ -279,7 +279,7 @@ export class Player implements PlayerPart {
     if (Array.isArray(at)) this.position.set(...at); else this.position.copy(at);
     this.velocity.set(0, 0, 0);
     if (facing !== undefined) this.heading = this.g.world.heading(facing, this.position);
-    const body = this.figure; if (body) { body.position.copy(this.position); body.heading = this.heading; } // whoever films him must find him there at once
+    const body = this.figure; if (body) { body.position.copy(this.position); body.heading = this.heading; (body as any).moved(); } // whoever films him must find him there at once, and turned: his own lens as well
     this.locate();
   }
 

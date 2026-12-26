@@ -50,3 +50,8 @@ describe('the own arms in the picture of a camera on the chest', () => {
     assert.deepEqual(bad, []);
   });
 });
+
+test('whoever is put somewhere and turned round is seen turned round before the next step: a lens on his chest does not look into him while a countdown runs', () => {
+  const { g, run } = lab({ lens: 'chest', body: 'police_vest' }), p = g.player, off = (): number => Math.abs(((((180 - (p.person.object.rotation.y * 180) / Math.PI - p.heading) % 360) + 540) % 360) - 180), hand = (): THREE.Vector3 => p.person.joint('leftHand').getWorldPosition(new THREE.Vector3()).sub(p.position);
+  for (const wait of [0, 1.5]) for (const heading of [180, 90, 245]) { if (wait) run(wait); p.warp([3, 2], heading); g.people.frame(1 / 60); assert.ok(off() < 0.1, `${off().toFixed(0)} degrees off after ${wait} s`); const h = hand(), right = h.x * Math.cos((heading * Math.PI) / 180) + h.z * Math.sin((heading * Math.PI) / 180); assert.ok(right < -0.05 && h.length() < 1.7, `his left hand is ${right.toFixed(2)} m to the right of him`); }
+});
