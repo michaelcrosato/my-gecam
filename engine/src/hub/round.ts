@@ -142,7 +142,7 @@ export class Round {
     // Whatever it says, it never comes out of here as an error: the hub's client would hand that on to the window, and while a page loads 52in1 takes it for a game that cannot run.
     if (!Array.isArray(d)) { if (d && typeof d === 'object') try { this.hooks.heard?.(d, from); } catch (e) { console.info(`A word of player ${from} makes no sense here.`, e); } return; }
     if (!this.shape || d.length !== this.size + 1 || !d.every((x) => finite(x) && Math.abs(x) < 1e6)) return;
-    const now = this.now; if (!finite(now)) return; const t = Math.min(now, this.here(from, Math.max(0, d[0]), sent)); // nobody is ahead of the clock
+    const now = this.now; if (!finite(now)) return; const t = Math.min(now, this.here(from, Math.max(0, d[0]), sent)); // before the count there is no time yet, and later nobody is ahead of it
     let k = this.tracks.get(from); if (!k) this.tracks.set(from, (k = new Track(this.shape))); k.push(t, d.slice(1), now); this.hooks.woken?.();
   }
   /**
