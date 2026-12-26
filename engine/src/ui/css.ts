@@ -353,7 +353,6 @@ const OTHERS = `
 .menu[dir=rtl] .tabs{margin-left:0;margin-right:-.4em}
 .menu[dir=rtl] .deck{left:auto;right:calc(var(--zx) + var(--u)*8)}
 #stage[data-shape=wide] :is(.title-menu,.end-menu)[dir=rtl] .menu-list{margin:0 -.6em 0 0}
-#stage[data-shape=wide] .screen[dir=rtl] .foot{left:0;right:calc(var(--zx) - var(--px))}
 #stage[data-shape=wide] .screen[dir=rtl] .odd{right:auto;left:calc(var(--zx) - var(--px) + var(--u)*8);text-align:left}
 #stage[data-shape=wide] .screen[dir=rtl] .art:not(.station,.network,.film){left:auto;right:calc(var(--zx) - var(--px))}
 #stage[data-shape=wide] .screen[dir=rtl] .paper{left:auto;right:7%}#stage[data-shape=wide] .results[dir=rtl] .paper{right:5%}
