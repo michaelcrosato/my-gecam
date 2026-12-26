@@ -18,6 +18,8 @@ const UP = new Vector3(0, 1, 0), DOWN = new Vector3(0, -1, 0);
 const raw = { t: 0, tri: 0, nx: 0, ny: 0, nz: 0 };
 const o = new Vector3(), d = new Vector3(), n = new Vector3(), a = new Vector3(), b = new Vector3(), s = new Vector3(), q = new Vector3(), tri = [new Vector3(), new Vector3(), new Vector3()];
 
+/** Is this one of those, or part of one of them? */
+const among = (x: Solid, list: readonly unknown[]): boolean => { if (list.includes(x.object) || list.includes(x.owner)) return true; const v = x.owner.userData.vehicle; return !!v && (list.includes(v) || list.includes(v.object)); };
 let met = false; const meets = (): void => { met = true; };
 /** Does the box of any of its triangles touch this one? */
 function touches(s: Solid, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): boolean {
@@ -144,7 +146,7 @@ export class World implements WorldPart {
   private solidRay(from: Vector3, dir: Vector3, max: number, ignore?: readonly unknown[], still = true): Hit | null {
     let best = max, found: Solid | null = null, mirrored = false;
     const normal = new Vector3(), test = (x: Solid) => {
-      if (ignore && (ignore.includes(x.object) || ignore.includes(x.owner) || (x.owner.userData.vehicle && (ignore.includes(x.owner.userData.vehicle) || ignore.includes(x.owner.userData.vehicle.object))))) return;
+      if (ignore && among(x, ignore)) return;
       o.copy(from).applyMatrix4(x.toLocal);
       d.copy(dir).transformDirection(x.toLocal);
       // Lengths differ when the object is scaled: measure along the local ray.
@@ -177,6 +179,24 @@ export class World implements WorldPart {
     return { point: new Vector3().copy(from).addScaledVector(dir, best), normal, distance: best, surface: hit.surface, object: hit.object, person: null, vehicle: null };
   }
 
+  /** Is there anything on this line at all? What `solidRay` would find there, without asking which of it is the nearest. */
+  private meets(from: Vector3, dir: Vector3, max: number, ignore?: readonly unknown[]): boolean {
+    const t = this.tree(), { x: dx, y: dy, z: dz } = dir, hit = (x: Solid): boolean => {
+      if (ignore && among(x, ignore)) return false; o.copy(from).applyMatrix4(x.toLocal); d.copy(dir).transformDirection(x.toLocal);
+      const e = x.toLocal.elements, k = Math.hypot(e[0] * dx + e[4] * dy + e[8] * dz, e[1] * dx + e[5] * dy + e[9] * dz, e[2] * dx + e[6] * dy + e[10] * dz); return x.mesh.ray(o.x, o.y, o.z, d.x, d.y, d.z, max * k, raw, true);
+    };
+    if (t) {
+      const f = t.f32, u = t.u32, st = this.stack, { x: px, y: py, z: pz } = from, ix = 1 / (dx || 1e-12), iy = 1 / (dy || 1e-12), iz = 1 / (dz || 1e-12); let sp = 0;
+      for (st[sp++] = 0; sp; ) {
+        const n = st[--sp], z = n * 8, x0 = (f[z] - px) * ix, x1 = (f[z + 4] - px) * ix, y0 = (f[z + 1] - py) * iy, y1 = (f[z + 5] - py) * iy, z0 = (f[z + 2] - pz) * iz, z1 = (f[z + 6] - pz) * iz;
+        if (!(Math.max(Math.min(x0, x1), Math.min(y0, y1), Math.min(z0, z1), 0) <= Math.min(Math.max(x0, x1), Math.max(y0, y1), Math.max(z0, z1), max) * 1.0000002)) continue;
+        const first = u[z + 3], count = u[z + 7]; if (!count) { st[sp++] = first; st[sp++] = first + 1; } else for (let i = 0; i < count; i++) if (hit(this.solids[t.order[first + i]])) return true;
+      }
+    }
+    for (const m of this.moving) if (hit(m)) return true;
+    return false;
+  }
+
   ray(from: Vector3, direction: Vector3, max = 1000, opts: { ignore?: readonly unknown[]; people?: boolean; vehicles?: boolean } = {}): Hit | null {
     const l = direction.length();
     if (!(l > 1e-9) || !Number.isFinite(l)) fail('world.ray', `the direction is ${direction.toArray().join(', ')}`, 'pass a direction, not a target: target.clone().sub(from).');
@@ -192,7 +212,7 @@ export class World implements WorldPart {
 
   sees(from: Vector3, to: Vector3, ignore?: readonly unknown[]): boolean {
     const dir = to.clone().sub(from), l = dir.length();
-    return l < 0.05 || !this.solidRay(from, dir.multiplyScalar(1 / l), l - 0.03, ignore);
+    return l < 0.05 || !this.meets(from, dir.multiplyScalar(1 / l), l - 0.03, ignore);
   }
 
   /**

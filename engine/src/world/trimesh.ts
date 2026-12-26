@@ -40,8 +40,8 @@ export class TriMesh {
   get pos(): Float32Array { return this.body.pos; }
   get slot(): Uint16Array { return this.body.slot; }
 
-  /** Nearest hit along a ray closer than `max`; both sides count. */
-  ray(ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, max: number, out: RawHit): boolean {
+  /** Nearest hit along a ray closer than `max`; both sides count. `any`: whichever comes first will do, and nobody wants to know which. */
+  ray(ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, max: number, out: RawHit, any = false): boolean {
     const { f32: f, order, pos: P } = this.body, u = (this.words ??= new Uint32Array(f.buffer, f.byteOffset, f.length)), st = this.stack;
     if (!P.length) return false;
     const ix = 1 / (dx || 1e-12), iy = 1 / (dy || 1e-12), iz = 1 / (dz || 1e-12);
@@ -72,7 +72,7 @@ export class TriMesh {
         const qx = ty * e1z - tz * e1y, qy = tz * e1x - tx * e1z, qz = tx * e1y - ty * e1x, w = (dx * qx + dy * qy + dz * qz) * inv;
         if (w < -1e-5 || v + w > 1.00001) continue;
         const d = (e2x * qx + e2y * qy + e2z * qz) * inv;
-        if (d > 1e-6 && d < best) { best = d; hit = t; }
+        if (d > 1e-6 && d < best) { if (any) return true; best = d; hit = t; }
       }
     }
     if (hit < 0) return false;
