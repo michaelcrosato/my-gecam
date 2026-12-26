@@ -619,8 +619,8 @@ export default game({
     const lit = (on: boolean) => { for (const p of g.players) p.torch.on = on; g.cam.lampObject.level = on ? LAMP : 0.35; g.cam.exposure = on ? 0 : -0.15; };
     /** Two people who have something to say to each other, in one picture: he stands where he sees both, and no trunk is before his lens. */
     const pair = (a: { position: THREE.Vector3 }, b: { position: THREE.Vector3 }, about: THREE.Vector3 | null = null) => {      // `about`: what it is about, which is to lie on his side
-      const m = a.position.clone().add(b.position).multiplyScalar(0.5), to = b.position.clone().sub(a.position).setY(0).normalize(), up = new THREE.Vector3(0, 1, 0), heads = [a, b].map((w) => w.position.clone().setY(w.position.y + 0.95));
-      const side = about && to.x * (about.z - a.position.z) - to.z * (about.x - a.position.x) > 0 ? -1 : 1; for (const away of [3.7, 4.4, 3.1]) for (const turn of [1.57, 1.1, 2, -1.57, -1.1, -2].map((x) => x * side)) {
+      const m = a.position.clone().add(b.position).multiplyScalar(0.5), to = b.position.clone().sub(a.position).setY(0).normalize(), up = new THREE.Vector3(0, 1, 0), heads = [a, b].map((w) => w.position.clone().setY(w.position.y + 0.95)), fit = (Math.hypot(a.position.x - b.position.x, a.position.z - b.position.z) / 2 + 0.42) / 0.326;      // both within the middle of the picture, which is all a phone held upright shows
+      const side = about && to.x * (about.z - a.position.z) - to.z * (about.x - a.position.x) > 0 ? -1 : 1; for (const away of [Math.max(3.5, fit), Math.max(4.2, fit * 1.18), Math.max(3.1, fit * 0.9)]) for (const turn of [1.57, 1.1, 2, -1.57, -1.1, -2].map((x) => x * side)) {
         const q = m.clone().addScaledVector(to.clone().applyAxisAngle(up, turn), away); q.y = g.world.ground(q.x, q.z).y + 1.5; if (woods.trees.some((w) => Math.hypot(w.position.x - q.x, w.position.z - q.z) < w.radius + 0.9) || !heads.every((h) => g.world.sees(q, h))) continue;
         g.cam.cut(() => { g.cam.tripod([q.x, q.y, q.z], [m.x, m.y + 1.05, m.z]); g.cam.zoom(1.15, { snap: true }); }); return true;
       }
@@ -820,10 +820,12 @@ export default game({
       for (const m of men) m.crouch = false; foot.crouch = false;
       const bonus = Math.round(s.viewers + s.proof * 5 + (STRIKES - s.strikes) * 50);
       const tail = [`${Math.round(s.viewers)} viewers, proof ${Math.round(s.proof)} %`, `Caught faking ${s.strikes} of ${STRIKES} times`];
-      let tells = pick.value !== 'hush';
+      let tells = pick.value !== 'hush'; const head = () => foot.joint('head').getWorldPosition(new THREE.Vector3());
+      /** Dale's torch shows him, from the side. The lamp on the camera would only light the mist before the lens. */
+      const beam = (up: number) => { const hand = played(dale); if (!hand) { g.cam.lampObject.level = 1; return; } hand.torch.on = true; dale.pointAt(null); dale.aimAt(head().add(new THREE.Vector3(0, up, 0))); g.cam.lampObject.level = 0.12; };
       if (!tells) {
         // He says that there is nothing, and has to see to it himself: whoever plays stands in front of what is not there.
-        g.cam.cut(() => goLive(lamp)); g.after(0.05, () => keep(true)); g.ui.caption('LIVE  Dale Hutchins', 'Has seen nothing', { seconds: 2.4 }); g.ui.goal('Stand in front of him until they are off the air'); s.busy = false; freeze(false);
+        g.cam.cut(() => goLive(lamp)); g.after(0.05, () => keep(true)); g.ui.caption('LIVE  Dale Hutchins', 'Has seen nothing', { seconds: 2.4 }); g.ui.goal('Stand in front of him'); s.busy = false; freeze(false);
         const he = g.run(() => potters(40)), says = g.run(function* () {
           yield 2.3; yield dale.say('Good evening. There\'s nothing out here. Just trees.'); g.ui.goal(null);
           yield debbie('Nothing at all?'); if (s.out > 1.1) { yield 0.3; yield debbie('Then what is that behind you?'); yield dale.say('That\'s a tree.'); }
@@ -833,16 +835,16 @@ export default game({
         const seen = s.out > 2.4; s.live = false; s.steps = null; s.busy = true; freeze(true); g.ui.goal(null);
         if (!tells) {                                                      // and the tape runs on
           g.ui.banner('OFF THE AIR', { color: 'white', seconds: 2 }); const side = dale.position.x > DEN[0] ? -1 : 1, l = g.cam.position; yield foot.goTo([DEN[0] + side * 2.4, DEN[1] - 2.2], { speed: 2 });
-          foot.face(l.clone()); foot.lookAt(l.clone()); g.cam.tripod([l.x, l.z], foot); g.cam.zoom(2.8); yield 0.8; g.cam.lampObject.level = 1.5; lamp.level = 3; foot.act('wave_long'); dale.lookAt(foot); yield 3.4;
+          foot.face(l.clone()); foot.lookAt(l.clone()); dale.face(foot); g.cam.tripod([l.x, l.z], foot); g.cam.zoom(2.8); yield 0.8; beam(-0.2); lamp.level = 1.4; foot.act('wave_long'); dale.lookAt(foot); yield 3.4;
           g.end(seen ? { won: true, title: 'LOCAL MAN SAYS IT WAS A TREE', lines: ['The tree waved.', ...tail], score: bonus + 50 } : { won: true, title: 'NOTHING OUT THERE', lines: ['Dale kept the secret. The camera got the wave.', ...tail], score: bonus + 100 });
         } else { const l = g.cam.position; g.cam.tripod([l.x, l.z], foot); }
       }
       if (tells) {
-        g.ui.caption('LIVE  Pine Hollow', 'Exclusive to Channel 6', { seconds: 3 }); dale.pointAt(foot, { seconds: 3 }); g.after(1.1, () => g.cam.zoom(4)); g.after(2, () => { g.cam.lampObject.level = 1; });
+        g.ui.caption('LIVE  Pine Hollow', 'Exclusive to Channel 6', { seconds: 3 }); dale.pointAt(foot, { seconds: 1.9 }); g.after(1.1, () => g.cam.zoom(4)); g.after(2, () => beam(-0.35));
         yield dale.say('There he is. That\'s him. And that is Gary.'); foot.lookAt(null); foot.act('wave_long'); like(200); prove(30);
         yield debbie('Oh my God. Gil, are you getting this?'); yield g.sound.speak('Battery is at two percent.', crew); foot.stop(); foot.lookAt(g.cam.position.clone());
-        const l = g.cam.position.clone(), look = dale.position.clone().sub(l).setY(0).normalize(); g.cam.tripod([l.x, l.z], foot.joint('head').getWorldPosition(new THREE.Vector3())); g.cam.zoom(10); yield dale.say('How come you can see his face?');
-        dale.pointAt(null); dale.face(l); dale.lookAt(l); yield debbie('He signed the form.'); foot.lookAt(null); foot.goTo([DEN[0] + 4, DEN[1] - 18]);
+        const l = g.cam.position.clone(), look = dale.position.clone().sub(l).setY(0).normalize(); g.cam.tripod([l.x, l.z], head()); g.cam.zoom(10); beam(0.42); yield dale.say('How come you can see his face?');
+        dale.pointAt(null); dale.lookAt(l); yield debbie('He signed the form.'); dale.aimAt(null); dale.face(l); foot.lookAt(null); foot.goTo([DEN[0] + 4, DEN[1] - 18]);
         g.cam.cut(() => { g.cam.tripod([l.x, l.z], [dale.position.x - look.z * 0.6, dale.position.y + 1.35, dale.position.z + look.x * 0.6]); g.cam.zoom(1.5, { snap: true }); g.cam.lampObject.level = 0.13; for (const p of g.players) p.torch.on = false; }); yield 0.9; yield dale.say('There\'s a form?'); yield 1.9;      // the man with the hidden face
         g.end({ won: true, title: 'TOP STORY AT SEVEN', lines: ['He waved. Then he went home.', ...tail], score: bonus });
       }
