@@ -215,7 +215,7 @@ export class Menu {
   }
   private slide(it: SliderItem, clientX: number): void {
     const t = this.rows.get(it.id)!.querySelector('.menu-track')!.getBoundingClientRect(); const f = Math.min(1, Math.max(0, (clientX - t.left) / t.width));
-    this.model.setValue(it.id, tidy(it.min + Math.round((f * (it.max - it.min)) / it.step) * it.step, it.step));
+    this.model.setValue(it.id, Math.min(it.max, Math.max(it.min, tidy(it.min + Math.round((f * (it.max - it.min)) / it.step) * it.step, it.step)))); // the last step may be a short one
   }
   /** Redraws values, focus and the help line. Runs by itself; call it after changing items from outside. Every word of a menu gets into the player's language here. */
   paint(): void {
@@ -260,6 +260,7 @@ function holdOrPress(input: Input<any>, names: readonly string[]): MenuItem[] {
  */
 export function inputSettings(input: Input<any>, o: { assists?: readonly Assist[]; flying?: boolean; holds?: readonly string[] } = {}): MenuItem[] {
   const s = input.settings, { device } = input; const set = (k: string) => (v: unknown): void => input.set({ [k]: v } as never);
+  const speed = (id: 'touchSensitivity' | 'mouseSensitivity' | 'padSensitivity' | 'deadZone', min: number, max: number) => ({ id, value: Math.min(max, Math.max(min, s[id])), min, max }); // what is kept may lie beyond the slider: a game or another version has set it
   const holds = holdOrPress(input, o.holds ?? []), invert: MenuItem = { kind: 'toggle', id: 'invertY', label: 'Invert up and down', value: s.invertY, onChange: set('invertY') };
   const flight: MenuItem[] = o.flying === undefined ? [] : [{ kind: 'toggle', id: 'flyingHelp', label: 'Flying help', value: s.flyingHelp === 'game' ? o.flying : s.flyingHelp === 'on', hint: 'On: let go, and it flies on, level and safe. Off: stick and rudder as in a real one, with stalls and spins.', onChange: (v) => set('flyingHelp')(v ? 'on' : 'off') }];
   if (device === 'touch') {
@@ -268,18 +269,18 @@ export function inputSettings(input: Input<any>, o: { assists?: readonly Assist[
       throttle: { kind: 'toggle', id: 'touchAutoThrottle', label: 'Accelerate by itself', value: s.touchAutoThrottle, onChange: set('touchAutoThrottle') }, gears: { kind: 'toggle', id: 'touchAutoGears', label: 'Change gears by itself', value: s.touchAutoGears, onChange: set('touchAutoGears') },
     }, help = (o.assists ?? []).map((a) => { if (!all[a]) throw new InputError(`No assist "${a}".`, "Use 'aim', 'fire', 'throttle' or 'gears'."); return all[a]; });
     return [
-      { kind: 'slider', id: 'touchSensitivity', label: 'Drag speed', value: s.touchSensitivity, min: 0.3, max: 3, step: 0.1, format: pct, onChange: set('touchSensitivity') }, ...help.filter((x) => x === all.aim), invert,
+      { kind: 'slider', ...speed('touchSensitivity', 0.3, 3), label: 'Drag speed', step: 0.1, format: pct, onChange: set('touchSensitivity') }, ...help.filter((x) => x === all.aim), invert,
       { kind: 'toggle', id: 'rumble', label: 'Vibration', value: s.rumble > 0, onChange: (v) => { input.set({ rumble: v ? 1 : 0 }); input.buzz([30]); } }, ...flight,
       { kind: 'choice', id: 'touchSide', label: 'Buttons', value: s.touchSide, options: [{ value: 'right', label: 'On the right' }, { value: 'left', label: 'On the left' }], onChange: set('touchSide') },
       { kind: 'choice', id: 'touchSize', label: 'Button size', value: s.touchSize, options: [{ value: 'small', label: 'Small' }, { value: 'normal', label: 'Normal' }, { value: 'large', label: 'Large' }], onChange: set('touchSize') }, ...holds, ...help.filter((x) => x !== all.aim),
     ];
   }
   const looks = input.actionNames().some((a) => input.typeOf(a) === 'look'), aims = ['aim', 'fire'].every((a) => input.actionNames().includes(a));
-  if (device === 'kbm') return [{ kind: 'slider', id: 'mouseSensitivity', label: 'Mouse speed', value: s.mouseSensitivity, min: 0.1, max: 5, step: 0.1, format: pct, onChange: set('mouseSensitivity') }, invert, ...flight, ...holds];
+  if (device === 'kbm') return [{ kind: 'slider', ...speed('mouseSensitivity', 0.1, 5), label: 'Mouse speed', step: 0.1, format: pct, onChange: set('mouseSensitivity') }, invert, ...flight, ...holds];
   return [
-    ...(looks ? [{ kind: 'slider', id: 'padSensitivity', label: 'Stick speed', value: s.padSensitivity, min: 0.2, max: 3, step: 0.1, format: pct, onChange: set('padSensitivity') } as MenuItem] : []), // it is how fast the view turns: nothing at the wheel
+    ...(looks ? [{ kind: 'slider', ...speed('padSensitivity', 0.2, 3), label: 'Stick speed', step: 0.1, format: pct, onChange: set('padSensitivity') } as MenuItem] : []), // it is how fast the view turns: nothing at the wheel
     ...(aims ? [{ kind: 'slider', id: 'padAim', label: 'Aim help', value: s.padAim, min: 0, max: 1, step: 0.1, format: pct, hint: 'For the stick of a controller. The mouse is never helped.', onChange: set('padAim') } as MenuItem] : []), invert,
-    { kind: 'slider', id: 'deadZone', label: 'Stick dead zone', value: s.deadZone, min: 0, max: 0.4, step: 0.02, format: pct, hint: 'Raise it if the view drifts on its own.', onChange: set('deadZone') },
+    { kind: 'slider', ...speed('deadZone', 0, 0.4), label: 'Stick dead zone', step: 0.02, format: pct, hint: 'Raise it if the view drifts on its own.', onChange: set('deadZone') },
     { kind: 'slider', id: 'rumble', label: 'Vibration', value: s.rumble, min: 0, max: 1, step: 0.1, format: pct, onChange: (v) => { input.set({ rumble: v }); input.rumble({ strong: 0.7, weak: 0.7, seconds: 0.15 }); } }, ...flight,
     { kind: 'choice', id: 'glyphs', label: 'Button pictures', value: s.glyphs, options: [{ value: 'playstation', label: 'PlayStation' }, { value: 'xbox', label: 'Xbox' }, { value: 'auto', label: 'As on my controller' }], onChange: set('glyphs') }, ...holds,
   ];

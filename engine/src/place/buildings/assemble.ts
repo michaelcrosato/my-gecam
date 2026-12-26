@@ -154,10 +154,10 @@ function* constructing(s: Spec): Generator<unknown, BuiltHouse, void> {
   const harden = () => { unseen ??= new MeshBasicMaterial(); for (const { surface, mesh } of solids.meshes(unseen)) { root.add(mesh); g.world.add(mesh, { solid: 'mesh', surface: surface as any }); } };
   for (const m of [...(b.meshes('terrain').get('terrain')?.children ?? [])]) { zone('terrain').add(m); g.world.add(m, { solid: 'mesh', surface: ((m as Mesh).material as any).userData.ground ?? 'grass' }); }
   yield; harden(); root.updateMatrixWorld(true); yield;
-  const building: Building = { root, mains, plan, doors, names: plan.rooms.map((r) => r.name), zones, zoneOf, outer: c.outer, tvs: rooms.flatMap((m) => m?.tvs ?? []), spaces: rooms.map((m) => m?.space ?? null), portals: plan.walls.flatMap((w: Wall) => w.openings.map((o) => ({ a: w.low, b: w.high, axis: w.axis, c: w.c, from: o.a, to: o.b, level: w.level, door: byOpening.get(o) ?? null, window: o.kind === 'window', veil: shell.windows.find((q) => q.o === o)?.veil ?? null }))) };
+  const building: Building = { root, mains, uses: [], plan, doors, names: plan.rooms.map((r) => r.name), zones, zoneOf, outer: c.outer, tvs: rooms.flatMap((m) => m?.tvs ?? []), spaces: rooms.map((m) => m?.space ?? null), portals: plan.walls.flatMap((w: Wall) => w.openings.map((o) => ({ a: w.low, b: w.high, axis: w.axis, c: w.c, from: o.a, to: o.b, level: w.level, door: byOpening.get(o) ?? null, window: o.kind === 'window', veil: shell.windows.find((q) => q.o === o)?.veil ?? null }))) };
   system.add(building);
   // In the evening the rooms somebody would be in are lit, in the morning they go dark.
-  if (s.lights === 'some') { const evening = rng.fork('evening'), used = plan.rooms.map((_, i) => evening.chance(order[i].k)); system.dusk.push((dark) => rooms.forEach((m, i) => { if (m && used[i] && !m.info.extra.working) for (const l of m.lamps) mains.set(l.lamp, dark && l.works); })); }
+  if (s.lights === 'some') { const evening = rng.fork('evening'), used = plan.rooms.map((_, i) => evening.chance(order[i].k)); system.dusk.push({ of: root, go: (dark) => rooms.forEach((m, i) => { if (m && used[i] && !m.info.extra.working) for (const l of m.lamps) mains.set(l.lamp, dark && l.works); }) }); }
   yield* system.learning(building);
   // Chairs reach further than the plan thinks: what still blocks a way is taken out again, small things first, and what stands on it goes along. Where that was a table a small one by the wall takes its place.
   for (const [i, m] of rooms.entries()) {
@@ -174,7 +174,7 @@ function* constructing(s: Spec): Generator<unknown, BuiltHouse, void> {
   yield; root.updateMatrixWorld(true);
   for (const z of zones.values()) z.traverse((o) => { if ((o as Mesh).isMesh && !isDoor(o)) o.matrixAutoUpdate = false; });
 
-  for (const { m, at } of switches) { const list = m.lamps.filter((l) => !l.own); if (at && list.some((l) => l.works)) { const p = root.localToWorld(new Vector3(...at)); g.player.usable(p, { weak: true, label: 'Light switch', reach: 1.1, when: () => mains.on, use: () => toggle(g, list, p, mains) }); } }
+  for (const { m, at } of switches) { const list = m.lamps.filter((l) => !l.own); if (at && list.some((l) => l.works)) { const p = root.localToWorld(new Vector3(...at)); building.uses.push(g.player.usable(p, { weak: true, label: 'Light switch', reach: 1.1, when: () => mains.on, use: () => toggle(g, list, p, mains) })); } }
 
   // What the game gets to work with.
   const shut = new Set(plan.rooms.filter((r) => r.extra.closet !== undefined).map((r) => r.name));

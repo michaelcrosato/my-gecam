@@ -75,8 +75,16 @@ hear and answer. Who adds something that takes long should know:
 - Whoever asks a helper says how long it takes and whose turn it is: 0 somebody waits for it, 1 it takes long and lets everything short pass, 2 nobody misses it yet, as pictures before the first
   one is taken. Work of the second kind takes a breath (`breathe`) between its parts.
 - Trees are asked for as soon as a shape comes into the world (`engine.expect`) and taken when somebody needs them; what has not come by then is made on the spot, so nothing ever fails for it.
+- A helper that never says hello, or says nothing more with work in hand, is sent home, and the others do what it had. Only the time counts in which the page is awake itself: phones stop it.
+- **One world at a time.** Whoever calls `Session.begin` while another world is being made, as the player does who presses Play while the title makes its next scene, stops that one where it next waits
+  for something. From then on it touches nothing and counts for nothing, and whoever had begun it hears `false`. So everything in a start that waits, waits with `orOff(promise, off)` or asks `off`
+  right behind (`core/aside.ts`): what comes after an `await` may stand in somebody else's world.
+- Shaders are built before the first picture for all there is, seen or not, hidden people included (`Engine.warmUp`). Whatever comes into a world that runs already is met right after the next
+  picture (`Engine.welcome`): behind the lens, in the next room or hidden, it is made ready beside the game, and nobody waits when it is seen. What is new and has to be seen at once is the one
+  case left; whoever has a stand-in for it, as the simple model of a car, shows that until `engine.expect(object)` is done.
 - Things may be handed over before their pictures are there (`Assets.owe`). A world can be built from them; whoever needs the pixels themselves asks `pictured(texture)`.
-- What a part does once, before its first step, goes into `once()`, a generator: it is run in slices, at the turn it has in every other step, and where it yields a promise it waits for that.
+- What a part does once, before its first step, goes into `once()`, a generator: it is run in slices, at the turn it has in every other step, and where it yields a promise it waits for that. Also in a
+  game that opens with a letter and stands still from the beginning: the place stands behind the paper.
 - What a big place still has to do once its maker has everything he gives back goes to `engine.afterwards`: it is done in slices where the game's `*build` stops at a `yield`, or as soon as
   anybody asks the world for something. Take what you need of `g.rng` before that: its numbers come in the order in which they are asked for.
 - A house or a country has to be handed over at once and takes half a second. `inPieces` (`place/pieces.ts`, `engine.later`) gives a stand-in for it, which is the house as soon as that is
@@ -165,6 +173,7 @@ distortion are as large in every window, and the light meter looks at the same 4
   elsewhere. The same seed gives the same run at every shape (`tests/window.test.ts`). `g.cam.onScreen` is for the eye alone.
 - **Nobody comes or goes in anybody's picture.** Creatures, traffic, comrades who fell behind, whoever is put somewhere else because nobody sees it asks `g.cam.maySee`: one frame for all, as
   wide as the widest window there is, 4 to 1, and as high as the longest phone. Asked with `inFrame` they would come out of nothing at the sides of every ordinary screen.
+  Ask for all of a body, its shoulders too, and for a second picture from where that camera stands (`witnesses` in `people/lurk.ts`, `onSecond` in `vehicles/crew.ts`): how far it is from the first one says nothing.
 - "4:3, as it was" in the settings brings back the old picture, the edges of its tape and the black around it; so do the tools without `--size`.
 
 ## Several players
@@ -228,7 +237,9 @@ On a divided screen every lens has a map of its own (`through`), and people and 
 ## Who is playing
 
 `g.demo` is true on the title screen only; `g.auto` whenever the autopilot has the controls, so also in `gecam play`, `shot`, `film` and in
-tests. Checkpoints (`g.checkpoint(name, data)`) live in the session; the run that starts from one finds the data in `g.from`.
+tests. Checkpoints (`g.checkpoint(name, data)`) live in the session; the run that starts from one finds the data in `g.from`. How the
+place was reached goes with it: a run from where somebody came with the help of dev mode keeps nothing either, and one from an easier
+game counts for that game's record.
 
 ## When a game fails
 
@@ -268,6 +279,13 @@ message says of which step it speaks.
   for the next ten.
 - **Everybody moves himself**, on foot, at the wheel and at the stick, and says where he is and how often he has pressed what. What he wants of the world he asks for (`Wish`): this used, that hit, seen there
   at that moment, and whoever decides looks where it was then. If the rules change something that is his to say, his place, his light, his fear, it is found after the step and sent to him as an order.
+- **What his hands begin**, a blow, a magazine, a throw, a switch (`DEEDS`), is a counted list among his facts, and every copy does it there itself (`Weapons.does`): his body moves, it makes its noise, and
+  nothing comes of it. What tyres and flanks of a car do and one cannot see from how it moves, they slip, spin, scrape, goes as switches in its record, and a new dent is heard and seen as the crash it was.
+  To find what is still missing let the host's player do a thing once and a guest once, and compare what all copies let see and hear (`shared-guest.test.ts`): that way about thirty gaps came up at once.
+- **What a guest says is a claim**, for his page may be anybody's. It is granted if it can be true (`grant` in `core/link.ts`, `Weapons.credible`, `meets`, `throws`): he lives, was given what he shoots with and has fired it,
+  is near enough, and a bullet gets there. What he says of himself and of his car is taken in as numbers within their bounds (`credible` of `Player`, `Car`, `Aircraft`), and goes on to the others as this copy's word.
+- **A copy that cannot keep up** lets steps go, who is told after a quarter of a second, who decides after one, and `Delay` follows: so nobody falls behind for good.
+- **The state of a guest** is made his own before the first word (`apart` in `mirror.ts`): no place that the engine keeps, no object under two names. A list says which of its rows have moved. It waits while the messages are full.
 - **A new part of the engine** is told by itself if it says what changes: with `take`/`give` what moves, with `facts`/`learn` what changes seldom, with `tells(g, ...)` what happens once. Better still it is
   worked out on every copy from what is there already, as a race does (`Race.told`). Where will, harm or chance are decided it asks `follows(g)` first.
 - Tests: `tests/shared-lab.ts` plays whole rounds with the hub's own code and network on one clock, two to four real sessions in Node; `./gecam hub` with the finished page. A copy that has built another world
@@ -282,7 +300,9 @@ measured, `show(kind, text)` finds the line again (`core/tongue.ts`), fills in n
 one, that is the English. How long a text stays, its voice, the journal and what a robot does come from the English one: a run is the same in every language. A line with a letter that a font of
 ours lacks is set in the device's own from end to end (`fontOf`), and the dot letters of cameras and decoders are made of it as well (`strange` in `ui/rom.ts`), accents out of their own capitals.
 What games draw themselves goes through `ui/pen.ts`. Words never stop anything: a line with a {tag} the original does not have, or under a code no browser knows, counts as missing, and a source that
-the reader cannot follow gives a hint and a page without the game's own lines. Nobody translates anything here; the three test languages of `--lang` are made of the same lines and show whether a game is ready.
+the reader cannot follow gives a hint and a page without the game's own lines. It works in a process of its own with a limit on memory and time (`tools/lib/reader.mjs`), because code that works on
+points can lead it in circles, and nothing catches memory that has run out; and every place that shows a text may cost it only so much, so that one it gives up on is named and takes nothing away
+from the others. Nobody translates anything here; the three test languages of `--lang` are made of the same lines and show whether a game is ready.
 
 ## Opening it up
 

@@ -57,8 +57,8 @@ let cutter: Intl.Segmenter | null = null;
 const BROAD = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\u3000-\u303f\uff00-\uffef]/u;
 /** How wide a line is, as `max` in the list counts it: whole letters, Chinese, Japanese and Korean ones twice, {tags} nothing. */
 export const width = (t: string): number => letters(t.replace(/\{[^{}]*\}/g, '')).reduce((n, g) => n + (BROAD.test(g) ? 2 : 1), 0);
-/** What a language is called in itself: Deutsch, 繁體中文. */
-export const languageName = (code: string): string => { if (!spoken(code)) return code; const n = new Intl.DisplayNames([code], { type: 'language' }).of(code) ?? code; return n.charAt(0).toLocaleUpperCase(code) + n.slice(1); };
+/** What a language is called in itself: Deutsch, 繁體中文. What only concerns its figures and the like, the end of `ar-u-nu-latn`, has no name, and asking for one throws. */
+export const languageName = (code: string): string => { if (!spoken(code)) return code; const n = new Intl.DisplayNames([code], { type: 'language' }).of(new Intl.Locale(code).baseName) ?? code; return n.charAt(0).toLocaleUpperCase(code) + n.slice(1); };
 
 export class Tongue {
   /** The language that is shown, and the one the game is written in. */
