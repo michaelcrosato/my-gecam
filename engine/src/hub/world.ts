@@ -97,25 +97,26 @@ export abstract class World implements Link {
   odd: string | null = null;
   readonly stats = { letters: 0, packets: 0, longest: 0, batches: 0, events: 0, waits: 0 };
   /** For its state, in which most words are names of its own for something, and for what it says, in which every word is one somebody reads. */
-  protected readonly look: Look; protected readonly speech: Look; protected readonly learn: Learn; readonly lines = new Lines();
+  protected readonly look: Look; protected readonly speech: Look; /** For what is heard or seen at a place. */ protected readonly placed: Look; protected readonly learn: Learn; readonly lines = new Lines();
   /** Everything with a number, players, places, and what a place has given the game: a road, a room. */
   readonly names: Names = {
     of: (o) => this.run.things!.word(o) ?? this.paths.get(o) ?? null,
-    get: (w) => { const c = w[0]; if (c === 'P') return this.run.players[Number(w.slice(1)) - 1]; if (c === 'b') return this.back.get(w); const [thing, part] = w.split('.'), it = this.run.things!.by(thing!) as Any; return it && part !== undefined ? (part ? it.mount(part) : it.object) : it; },
+    get: (w) => { const c = w[0]; if (c === 'P') return this.run.players[Number(w.slice(1)) - 1]; if (c === 'b') return this.back.get(w); if (w.includes('/')) { const [root, ...way] = w.split('/'); let o = this.run.things!.by(root!) as Any; for (const i of way) o = o?.children?.[Number(i)]; return o ?? undefined; } const [thing, part] = w.split('.'), it = this.run.things!.by(thing!) as Any; return it && part !== undefined ? (part ? it.mount(part) : it.object) : it; },
   };
   private readonly paths = new WeakMap<object, string>(); private readonly back = new Map<string, object>();
 
   constructor(round: Round) {
     const names: Names = { of: (o) => this.names.of(o) ?? this.partOf(o), get: this.names.get }, { lines } = this; this.round = round; this.look = new Look(names, undefined, (t) => (t.includes(' ') ? lines.of(t, false) : null)); this.speech = new Look(names, undefined, (t) => lines.of(t));
-    this.learn = new Learn(this.names, (l) => lines.get(l));
+    this.placed = new Look(names, undefined, (t) => lines.of(t), true); this.learn = new Learn(this.names, (l) => lines.get(l));
   }
-  /** A lens, a door or the body of something that has a number: 'v3.driver', 'v3.' for the whole of it. */
+  /** A lens, a door or the body of something that has a number: 'v3.driver', 'v3.' for the whole of it; the leaf of a gate, by the way to it from the gate: 'm7/0'. */
   protected partOf(o: object): string | null {
     if (!(o as Object3D).isObject3D) return null; const t = this.run.things!, { name, parent } = o as Object3D;
+    const way: number[] = []; for (let q = o as Object3D; q.parent && way.length < 12; ) { way.unshift(q.parent.children.indexOf(q)); q = q.parent; const w = t.word(q); if (w && /^[mol]/.test(w)) return `${w}/${way.join('/')}`; }
     for (const kind of ['person', 'vehicle'] as const) for (const [, x] of t.all<Any>(kind)) { if (x.object === o) return `${t.word(x)}.`; if (kind === 'vehicle' && parent === x.object && x.placed?.(name) === o) return `${t.word(x)}.${name}`; } return null;
   }
   /** What the game's own code gets. A world whose people had not all come in time is built a second time: then all that was known of the first is void. */
-  game(run: GameRun): Game { if (!this.telling || this.run !== run) { this.run = run; this.telling = new Telling(run, this.decides ? (...a) => this.tells('call', ...a) : null); } return this.telling.game; }
+  game(run: GameRun): Game { if (!this.telling || this.run !== run) { this.run = run; this.telling = new Telling(run, this.decides ? (...a) => this.tells('call', ...a) : null, (what) => this.lacks(what)); } return this.telling.game; }
   his(p: Player, part: 'cam' | 'ui' | 'input'): Any { return this.telling?.his(p, part) ?? (p as Any).g[part]; }
   abstract ask(what: Wish, who: number, ...n: number[]): void;
   abstract moves(vehicle: object): boolean;
@@ -136,7 +137,7 @@ export abstract class World implements Link {
   /** The world stands, and every copy has taken the first step in it: what is as it is now needs no word. */
   begin(run: GameRun, state: unknown): void {
     this.run = run; if (state && typeof state === 'object') this.state = state; for (const p of run.players) this.paths.set(p, `P${p.n}`);
-    this.telling.built.forEach((b, i) => this.index(b, `b${i}`, 0)); this.start();
+    this.telling.built.forEach((b, i) => this.index(b, `b${i}`, 0)); this.telling.plays = true; this.start();
     run.engine.use('where they are drawn', { frame: () => { for (const p of run.players as readonly Player[]) if (!p.gone) this.round.drawn(this.round.players[p.n - 1]!.id, p.position.x, p.position.y, p.position.z); } }, 12); // for the harness, in every picture
   }
   protected abstract start(): void;

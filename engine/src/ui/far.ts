@@ -14,8 +14,9 @@ export class Far {
   ask(...a: unknown[]): { readonly done: boolean; readonly value: string | null } { this.tell_('ask', a); this.open = { value: null, done: false, ids: a[1] && typeof a[1] === 'object' ? [...Object.keys(a[1]), ...(Array.isArray(a[1]) ? a[1] : [])] : null }; return this.open; }
   /** One of the choices, or '' when nobody will answer any more. */
   answer(id: string): boolean { const q = this.open; if (!q || (id && q.ids && !q.ids.includes(id))) return false; q.value = id; q.done = true; this.open = null; return true; }
-  /** The prompt of this moment comes and goes by itself on his side. */
-  offer(): void {}
+  /** The prompt of this moment, if the game itself has offered one; those for things to use come and go by themselves on his side. Whoever carries it to him forgets it before each step. */
+  prompt: readonly [action: string, label: string] | null = null;
+  offer(action: string, label: string): void { this.prompt = [action, label]; }
   readonly voice = 0;
   room(): null { return null; }
 }

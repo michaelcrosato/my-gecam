@@ -23,7 +23,7 @@ const AHEAD = 4;
 /** Calls of which only the last word counts, when a game says them in every step. */
 const LAST = /^(glitch|shake|hum|=.*|(gain|rate|rpm|load)#\d+)$/;
 /** What happens with words in it. */
-const SPOKEN = /^(say|speak|use)$/;
+const SPOKEN = /^(say|speak|use|offer)$/;
 
 /** A drawing among the options of a call, `{ draw(c) {} }`: it stays here. */
 const holdsCode = (x: unknown): boolean => !!x && typeof x === 'object' && Object.getPrototypeOf(x) === Object.prototype && Object.values(x).some((v) => typeof v === 'function');
@@ -37,8 +37,8 @@ class Guest extends Mover {
   car: Car | null = null; his = false; moved = 0;
   /** What is his to say, as he has said it: whatever is different after a step, the rules have changed. */
   own: { [k: string]: number | string | null } = {}; terms: (number | string | null)[] = [];
-  /** The step in which he was asked something last. */
-  asked = -1;
+  /** The step in which he was asked something last; and the prompt the game has offered him. */
+  asked = -1; prompt = '';
   constructor(p: Player, id: number) { super(p); this.id = id; this.presses = new Presses((p as Any).g.input); }
 }
 
@@ -71,7 +71,7 @@ export class Host extends World {
   protected start(): void {
     const { run } = this, t = run.things!, all = run.players as readonly Player[]; this.first = { sum: t.sum(), counts: t.counts() }; this.events = []; this.guests = all.filter((p) => !p.here).map((p) => new Guest(p, this.round.players[p.n - 1]!.id)); for (const g of this.guests) { g.own = this.own(g); g.known.set(`P${g.p.n}`, this.plain(g.p.facts())); }
     for (const [w, x] of this.all()) this.facts.set(w, this.plain(x.facts())); for (const p of all) { this.facts.set(`F${p.n}`, this.plain(p.fate())); this.facts.set(`P${p.n}`, this.plain(p.facts())); } for (const [n, l] of t.all<Any>('lamp')) this.lamps.set(n, [l.on, l.level, l.flicker]);
-    for (const [n, u] of t.all<Any>('use')) if (u.when) this.offers.set(n, { u, open: 0, told: 0 }); this.mirrored = this.look.take(this.state); t.onMade = (kind, n, x, how) => this.made(kind, n, x, how as Any); t.onGone = (_kind, _n, x) => { const w = t.word(x)!; this.facts.delete(w); this.tells('gone', w); };
+    for (const [n, u] of t.all<Any>('use')) if (u.when) this.offers.set(n, { u, open: 0, told: 0 }); this.mirrored = this.look.take(this.state); t.onMade = (kind, n, x, how) => this.made(kind, n, x, how as Any); t.onBack = (_kind, _n, x, how) => { const o = { ...(how as object) }; delete (o as Any).at; this.tells('back', t.word(x), o, placeOf(x)); }; t.onGone = (_kind, _n, x) => { const w = t.word(x)!; this.facts.delete(w); this.tells('gone', w); };
     this.remember(); run.engine.use('what the game has moved', { step: () => this.compare() }, 0.5); // right after the game's own code
   }
 
@@ -81,7 +81,7 @@ export class Host extends World {
   }
   /** A call for eyes and ears. The same one for several players is told once, and of what a game says in every step only the last word before each batch. */
   private call(part: string, seats: number, call: string, a: unknown[]): void {
-    const args = a.map((x) => this.speech.take(x) ?? null), E = this.events, text = JSON.stringify(args); const odd = args.some((x) => (x as Any)?.$ === '?'); if (odd || a.some((x) => holdsCode(x))) this.lacks(`g.${part}.${call.split('#')[0]}(...) with something in it that only this copy has, a function or a mesh: players elsewhere miss it. Do it in show(), or in build().`); if (odd) return;
+    const look = part === 'sound' || part === 'fx' ? this.placed : this.speech, args = a.map((x) => look.take(x) ?? null), E = this.events, text = JSON.stringify(args); const odd = args.some((x) => (x as Any)?.$ === '?'); if (text.includes('{"$":"?"}') || a.some((x) => holdsCode(x))) this.lacks(`g.${part}.${call.split('#')[0]}(...) with something in it that only this copy has, a function or a mesh: players elsewhere miss it. Do it in show(), or in build().`); if (odd) return;
     for (let i = E.length - 1; i >= Math.max(0, E.length - 12); i--) {
       const [n, what, p, s, c, x] = E[i]!; if (what !== 'call' || p !== part || c !== call) continue; if (n === this.n && seats && s && !((s as number) & seats) && JSON.stringify(x) === text) { E[i]![3] = (s as number) | seats; return; }
       if (s === seats && LAST.test(call) && (call !== 'hum' || JSON.stringify((x as Plain[])[0]) === JSON.stringify(args[0]))) { E.splice(i, 1); break; }
@@ -91,6 +91,7 @@ export class Host extends World {
   /** Something was made that the others do not have: from what, where it is, and its chance. */
   private made(kind: Kind, n: number, x: Any, how: Any): void {
     const { run } = this, w = run.things!.word(x)!; // all its facts are told with the next ones
+    if (kind === 'use' && x.what?.isObject3D && this.look.take(x.what) === undefined) this.lacks('something to use at a part of something that has no number: players elsewhere cannot use it. Give it a place, or put the part into the world with g.world.add in build().');
     if (kind === 'use') { if (x.when) this.offers.set(n, { u: x, open: 0, told: 0 }); this.tells('use', w, x.what, { label: x.label, reach: x.reach, hold: x.hold, weak: x.weak, gaze: x.gaze, seat: x.for?.n ?? 0, asks: !!x.when }); }
     else if (kind === 'mesh') this.lacks('a mesh of its own is added on the way: players elsewhere do not see it. Add it in build() and keep it hidden (visible = false) until its time has come.');
     else if (kind === 'race') this.tells('race', w, how.where, how.o);
@@ -104,7 +105,7 @@ export class Host extends World {
   // ---- before a step --------------------------------------------------------------------------------------------
   heard(d: unknown, from: number, sent: number): void { if (this.inbox.length < 600) this.inbox.push({ d, from, sent }); }
   before(n: number): void {
-    this.n = n; const now = n * DT, asked: [Guest, unknown[]][] = [];
+    this.n = n; const now = n * DT, asked: [Guest, unknown[]][] = []; for (const g of this.there) (g.p as Any).g.ui.prompt = null;
     for (const { d, from, sent } of this.inbox.splice(0)) { const g = this.there.find((x) => x.id === from); if (g) this.trust(() => { if (typeof d === 'string') this.pose(g, d, now, sent); else if (Array.isArray(d)) for (const e of d.slice(0, 120)) if (Array.isArray(e) && (e[0] === 'ask' || e[0] === 'answer')) asked.push([g, e]); else if (Array.isArray(e)) this.word(g, e); }); }
     for (const g of this.there) { g.give(now); const c = g.car, at = c && c === (g.p.vehicle as unknown) && g.his ? this.carried(c, g.road, now) : null; if (at) { c!.give(at, DT); g.moved = c!.moved; } g.own = this.own(g); g.terms = c?.terms() ?? []; }
     for (const [g, e] of asked) if (!g.p.gone) this.trust(() => this.wish(g, e)); // only now: whatever is different from here on is the rules' doing
@@ -169,6 +170,7 @@ export class Host extends World {
   /** What changes seldom: whoever begins something else, a door that is locked, a lamp that goes out, what the rules have made of a player. */
   private seldom(): void {
     const { run } = this, tell = (w: string, now: unknown): void => { const f = this.news(w, now, this.facts); if (f !== undefined) this.events.push([this.n, 'facts', w, f]); }; for (const [w, x] of this.all()) tell(w, x.facts()); for (const p of run.players as readonly Player[]) { tell(`F${p.n}`, p.fate()); tell(`P${p.n}`, p.facts()); }
+    for (const g of this.there) { const [action, label] = ((g.p as Any).g.ui.prompt ?? []) as string[], is = action ? `${action} ${label}` : ''; if (is !== g.prompt) { g.prompt = is; this.tells('offer', g.p.n, action ?? null, label ?? null); } }
     for (const [n, l] of run.things!.all<Any>('lamp')) { const was = this.lamps.get(n), level = l.dances ? 1 : l.level; if (was && was[0] === l.on && Math.abs(was[1] - level) < 0.02 && Math.abs(was[2] - l.flicker) < 0.02) continue; this.lamps.set(n, [l.on, level, l.flicker]); this.events.push([this.n, 'facts', `l${n}`, { '=': l.facts() }]); }
     const at = new Vector3(); for (const [n, o] of this.offers) {
       if (!run.things!.get('use', n)) { this.offers.delete(n); continue; } const w = o.u.what; if (w.isVector3) at.copy(w); else if (w.isObject3D) w.getWorldPosition(at); else at.copy(w.position); let { open, told } = o;

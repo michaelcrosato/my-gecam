@@ -34,12 +34,15 @@ export class Look {
   /** What the engine has returned to the game: places with all their rooms. They do not change, and the other copies have them. */
   private readonly skip: (o: object) => boolean;
   private way: object[] = [];
-  constructor(names: Names, skip: (o: object) => boolean = () => false, words: Words['of'] | null = null) { this.names = names; this.skip = skip; this.words = words; }
+  /** An object of the scene that has no name is told as the place where it is: for what is only heard or seen there. */
+  private readonly places: boolean;
+  constructor(names: Names, skip: (o: object) => boolean = () => false, words: Words['of'] | null = null, places = false) { this.names = names; this.skip = skip; this.words = words; this.places = places; }
   take(x: unknown): Plain | undefined { this.seen = 0; this.full = true; this.way.length = 0; return this.at(x, 0); }
   private at(x: unknown, deep: number): Plain | undefined {
     if (typeof x === 'number') return Number.isFinite(x) ? near(x) : { $: 'n', v: String(x) }; if (typeof x === 'string') { const l = this.words?.(x); return l ? { $: 'l', v: l } : x; } if (x === null || typeof x === 'boolean') return x;
     if (typeof x !== 'object' || ++this.seen > MOST) { if (typeof x === 'object') this.full = false; return undefined; }
     const v = x as any, word = this.names.of(v); if (word !== null) return { $: word }; if (v.isVector3) return { $: 'v', v: [near(v.x), near(v.y), near(v.z)] };
+    if (this.places && v.isObject3D) { const p = v.getWorldPosition(new Vector3()); return { $: 'v', v: [near(p.x), near(p.y), near(p.z)] }; }
     if (deep > DEEP || this.skip(v) || this.way.includes(v)) return undefined; this.way.push(v);
     try {
       const at = (e: unknown): Plain => { const p = this.at(e, deep + 1); return p === undefined ? { $: '?' } : p; }; if (Array.isArray(v)) { const l = v.map(at); this.from.set(l, v); return l; } // null is a value and travels

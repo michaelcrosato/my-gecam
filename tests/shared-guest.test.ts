@@ -3,6 +3,7 @@
 import { type Copy, load, type Shared, share, unlike } from './shared-lab.ts'; // first of all: see there
 import assert from 'node:assert/strict';
 import { before, describe, test } from 'node:test';
+import { Group } from 'three/webgpu';
 import { Session } from '../engine/src/core/session.ts';
 import { slab, V } from './seats-lab.ts';
 
@@ -48,6 +49,18 @@ describe('what a guest does, has and sees', () => {
       if ((t > 0.6 && t < 2.8) || t > 5) { for (const [c, q] of [[h, 1], [g, 0]] as const) { c.session.input.bot.set('aim', true); aim(c, c.run.players[q].chest); if (Math.floor(t * 3) !== Math.floor((t - 1 / 60) * 3)) c.session.input.bot.press('fire', 0.05); } } if (t > 5) for (const c of all) c.session.input.bot.vector('move', Math.sin(t * 1.5), 0);
     } }); sound(r); assert.equal(bodies[0], bodies[1], 'not the same bodies'); assert.match(bodies[0]!, /^true true \d+; true true \d+ of 2$/); const [h, g] = r.copies as [Copy, Copy]; assert.ok(hits[0]! > 3 && hits[1]! > 3 && hits[2]! > 9 && hits[3]! > hits[2]! * 0.6, `hits in the first life ${hits[0]} and ${hits[1]}, in the second ${hits[2]} and ${hits[3]}`);
     for (const c of [h, g]) { const p = c.run.players[c.id]; assert.ok(p.cam.position.distanceTo(p.person.position) < 2, `${c.key} looks from somewhere else`); }
+  });
+  test('what the rules do for somebody they do for whoever sits elsewhere, and what cannot be told its author hears of', async () => {
+    const o = once(), rows: unknown[][] = [], r = await share({ n: 2, play: 6, spec: { controls: ['shooter', 'drive'], build(g: any) {
+      g.player.walk({ ...walk, speed: 1.5, run: 1.5 }); const gate = new Group(); gate.add(slab(0, 1, 0, 1, 2, 0.05)); g.world.add(gate, { at: [0, 0, -1.6], solid: false }); const s: any = { boss: g.people.add('woman_cardigan', { at: [0, -20], facing: 0, health: 300 }), crate: g.world.add(slab(5, 0.5, -3, 1, 1, 1)), gate, cars: g.players.map((_: any, i: number) => g.vehicles.add('sedan_us', { at: [i * 8 - 30, 60], facing: 0 })) };
+      g.run(function* () { yield 0.5; s.boss.hit(150, V(0, 1, 0)); g.world.remove(s.crate); const pull = g.player.usable(gate.children[0], { label: 'Pull it', use() {}, reach: 3 }); for (const p of g.players) for (const id of ['pistol', 'rifle', 'shotgun', 'crowbar', 'bat', 'torch']) p.weapons.give(id); g.sound.play('knock_door', { at: gate.children[0] }); yield 0.5; g.world.add(s.crate, { at: [7, 0.5, -3] }); for (const p of g.players) g.as(p, () => p.walk({ at: p.position, speed: 3, run: 3 })); yield 1.7; pull.remove(); g.ui.gauge('time', () => 'x'); }); return s;
+    }, each(g: any) { if (g.time > 3 && g.time < 4.5) g.ui.offer('interact', 'Ring the bell'); } }, each: (all, t) => { const paper = (c: Copy): string => c.papers.find((p) => p.n === c.id + 1)?.offered ?? 'nothing'; o(t, 2.4, () => rows.push(all.map(paper))); o(t, 4.2, () => rows.push(all.map(paper))); o(t, 5.5, () => rows.push(all.map((c) => [paper(c), state(c).boss.health, state(c).crate.parent ? at(state(c).crate.position) : 'away', c.run.players[c.id].o.speed, c.run.players[c.id].weapons.bag.length].join(' ')))); } });
+    sound(r); assert.match(`${rows[0]![0]}`, /Pull it/); assert.match(`${rows[1]![0]}`, /Ring the bell/); assert.match(`${rows[2]![0]}`, / 150 7.0,0.5,-3.0 3 6$/); for (const [a, b] of rows) assert.equal(b, a); const [h, g] = r.copies as [Copy, Copy]; assert.deepEqual(unlike(h, g), []); assert.match([...h.world.missed].join(), /g\.ui\.gauge\(\) is begun during play/); assert.ok(g.lines.length === 0 && ![...h.world.missed].some((m) => /sound/.test(m)), [...h.world.missed].join());
+  });
+  test('a pit stop and a burst tyre reach the car of whoever drives it elsewhere, and the rules know how much petrol he has', async () => {
+    const o = once(), rows: string[][] = [], of = (c: Copy, i: number): string => { const x = state(c).cars[i]; return `${x.fuel.toFixed(1)} ${x.tyres.toFixed(1)} ${x.flat}`; };
+    const r = await share({ n: 2, play: 6, spec: { controls: 'drive', build(g: any) { g.world.add(slab(0, -0.5, 0, 200, 1, 900), { surface: 'asphalt' }); const cars = g.players.map((p: any, i: number) => { const c = g.vehicles.add('sedan_us', { at: [i * 6 - 3, 80], facing: 0, kmh: 40 }); p.drive(c); c.fuel = 0.3; c.tyres = 0.3; c.life.fuel = 60; return c; }); g.run(function* () { yield 2; for (const c of cars) { c.fuel = 1; c.tyres = 1; } yield 2; for (const c of cars) c.puncture('fl'); }); return { cars }; } }, each: (all, t) => { for (const c of all) c.session.input.bot.set('throttle', 0.4); for (const k of [1.9, 2.7, 5]) o(t, k, () => rows.push(all.flatMap((c) => [0, 1].map((i) => of(c, i))))); } });
+    sound(r); const [low, full, flat] = rows; for (const row of low!) assert.match(row, /^0\.[012] 0\.3 -1$/, `petrol goes, and all know it: ${low}`); for (const row of full!) assert.match(row, /^(1\.0|0\.[89]) 1\.0 -1$/, `${full}`); for (const row of flat!) assert.match(row, / 0$/, `${flat}`);
   });
   test('what a guest shoots or strikes besides people counts as well: a lock, small things that burst or fly, and on every copy the same are gone', async () => {
     const look = (c: Copy, p: any): void => { const me = c.run.players[c.id], e = me.cam.position; me.heading = (Math.atan2(p.x - e.x, -(p.z - e.z)) * 180) / Math.PI; me.pitch = (Math.atan2(p.y - e.y, Math.hypot(p.x - e.x, p.z - e.z)) * 180) / Math.PI; };

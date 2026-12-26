@@ -369,9 +369,10 @@ export class Player implements PlayerPart {
   }
   private heardOf: ReturnType<Player['facts']> | null = null;
   /** What the rules have made of him, said by the copy that decides: to all others, his own included. */
-  fate() { const s = this.who, t = this.things!; return { body: this.person ? t.of(this.person) : 0, double: this.double ? t.of(this.double) : 0, health: Math.round(this.health * 100) / 100, frozen: this.frozen ? 1 : 0, out: s?.out ?? null, rides: this.vehicle ? this.things!.of(this.vehicle) : 0, blows: this.blows.facts(), warps: this.warps.facts(), arms: this.arms.facts() }; }
+  fate() { const s = this.who, t = this.things!; return { body: this.person ? t.of(this.person) : 0, double: this.double ? t.of(this.double) : 0, pace: [this.o.speed, this.o.run, this.o.jump ? 1 : 0, this.o.stamina, this.o.health, this.o.mercy, this.o.heals, this.o.hits, this.leaps] as const, health: Math.round(this.health * 100) / 100, frozen: this.frozen ? 1 : 0, out: s?.out ?? null, rides: this.vehicle ? this.things!.of(this.vehicle) : 0, blows: this.blows.facts(), warps: this.warps.facts(), arms: this.arms.facts() }; }
   accept(f: ReturnType<Player['fate']>): void {
     const { person } = this, body = (n: number, was: Person | null): Person | null => (n ? this.things!.get<Person>('person', n) ?? was : null); this.person = body(f.body, person); this.double = body(f.double, this.double); if (this.person !== person && this.vehicle) this.sit(this.vehicle); // made there, and here as anybody else: now it is his
+    { const [speed, run, jump, stamina, health, mercy, heals, hits, leaps] = f.pace; Object.assign(this.o, { speed, run, jump: !!jump, stamina, health, mercy, heals, hits }); this.leaps = leaps; }
     this.frozen = !!f.frozen; const put = this.warps.learn(f.warps), car = f.rides ? this.things!.get<Vehicle>('vehicle', f.rides) : null;
     if (car && car !== this.vehicle) { const b = this.boarding.get(car); if (b) this.enter(b); else if ('flight' in car) this.fly(car); else this.drive(car); } else if (!car && this.vehicle) { const at = put.pop() ?? this.warps.facts()[1].at(-1) ?? [this.position.x, this.position.y, this.position.z, this.heading], b = this.boarding.get(this.vehicle); if (b) this.stepOut(b, new Vector3(at[0], at[1], at[2]), at[3]!); else this.walk({ at: [at[0]!, at[1]!, at[2]!], facing: at[3] }); this.warps.learn(f.warps); }
     else for (const [x, y, z, h] of put) this.put([x!, y!, z!], h);
@@ -385,7 +386,7 @@ export class Player implements PlayerPart {
   private readonly blows = new Tally<number[]>();
   private readonly warps = new Tally<number[]>();
   /** Guns and tools the game has handed out: `g.weapons.give` of his. @internal */
-  readonly arms = new Tally<[string | null, { rounds?: number; spare?: number }?]>();
+  readonly arms = new Tally<[string | null, { rounds?: number; spare?: number }?]>(24); // a whole kit in one moment
   /** Uses the thing with this number, for somebody on another copy, if he is near enough and it can be used. `late`: metres he may have walked on meanwhile. @internal */
   usesThing(n: number, late: number): boolean {
     const u = this.things?.get<Usable>('use', n), w = u?.what as any; if (!u || !this.alive || this.frozen || (u.for && u.for !== this) || (u.when && !u.when(this))) return false;

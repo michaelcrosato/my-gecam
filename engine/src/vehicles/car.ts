@@ -35,6 +35,7 @@ export interface VehicleData extends ShapeSpec {
   town?: { z: number; y: number; w: number; h: number; ink: string };
 }
 /** One dent: where, which way, how deep, all in the vehicle's own space. */
+const hundredths = (x: number): number => Math.round(x * 100) / 100;
 export interface Dent { x: number; y: number; z: number; nx: number; ny: number; nz: number; speed: number }
 export type Help = 'easy' | 'normal' | 'off';
 /** How much the car helps: steering that catches slides, feet that feel the grip, a calming hand on the turning. */
@@ -220,11 +221,12 @@ export class Car implements Vehicle {
     this.pose();
   }
   get given(): boolean { return this.rail === GIVEN; }
-  /** What the rules say of a car that somebody else drives: no faster than this, held, engine off, grip, how easily it breaks, how strong it is; its lamps and signals. */
-  terms(): (number | string | null)[] { const top = (x: number): number | null => (Number.isFinite(x) ? x : null); return [top(this.limit), this.stay ? 1 : 0, this.cold ? 1 : 0, this.slick, this.fragile, this.stronger, this.lamps, this.indicator, this.wail ? 1 : 0, this.beacon ? 1 : 0]; }
+  /** What the rules say of a car that somebody else drives: no faster than this, held, engine off, grip, how easily it breaks, how strong it is; its lamps and signals; petrol, tread, a burst tyre, and how far both last. */
+  terms(): (number | string | null)[] { const top = (x: number): number | null => (Number.isFinite(x) ? x : null); return [top(this.limit), this.stay ? 1 : 0, this.cold ? 1 : 0, this.slick, this.fragile, this.stronger, this.lamps, this.indicator, this.wail ? 1 : 0, this.beacon ? 1 : 0, hundredths(this.fuel), hundredths(this.tyres), this.flat, this.life.tyres, this.life.fuel]; }
   /** On the copy that drives it: only what is new, by its place in that list. */
   obey(t: Readonly<Record<string, any>>): void {
     if ('0' in t) this.limit = t[0] ?? Infinity; if ('1' in t) this.stay = !!t[1]; if ('2' in t) this.parked = !!t[2]; if ('3' in t) this.grip = t[3]; if ('4' in t) this.fragile = t[4]; if ('5' in t) this.stronger = t[5]; if ('6' in t) this.lamps = t[6]; if ('7' in t) this.indicator = t[7]; if ('8' in t) this.wail = !!t[8]; if ('9' in t) this.beacon = !!t[9];
+    if ('10' in t) this.fuel = t[10]; if ('11' in t) this.tyres = t[11]; if ('12' in t) { this.flat = t[12]; if (this.flat >= 0) this.burst = true; } if ('13' in t) this.life.tyres = t[13]; if ('14' in t) this.life.fuel = t[14];
   }
   /** Its driver sits at another copy, and there it has run into something: for the rules, which look at `contact`. It holds for one step. @internal */
   bumped(speed: number, surface: Surface, car: unknown): void { if (!this.given || speed < this.contact.speed) return; this.contact.speed = speed; this.contact.surface = surface; this.contact.car = car instanceof Car ? car : null; }
@@ -238,15 +240,15 @@ export class Car implements Vehicle {
   }
   private put = -1;
   private readonly blows = new Tally<Dent>();
-  facts() { return { dents: this.blows.facts(), broken: [...this.broken], glass: Math.round(this.glass * 100) / 100, damage: Math.round(this.damage * 100) / 100, wrecked: this.wrecked ? 1 : 0, flat: this.flat }; }
+  facts() { return { dents: this.blows.facts(), broken: [...this.broken], glass: hundredths(this.glass), damage: hundredths(this.damage), wrecked: this.wrecked ? 1 : 0, flat: this.flat, fuel: hundredths(this.fuel), tyres: hundredths(this.tyres) }; }
   /** What the page of whoever drives it says of that, as far as it can be so. @internal */
   credible(f: any): ReturnType<Car['facts']> {
     const was = this.facts(), blows = f?.dents, list = Array.isArray(blows) && Array.isArray(blows[1]) ? blows[1].slice(-4).filter((d: unknown) => !!d && typeof d === 'object') : null, x = (d: any, k: string, most: number): number => within(d[k], -most, most, 0);
     return { dents: list ? [whole(blows[0], 0, 1e6), list.map((d: any) => ({ x: x(d, 'x', 12), y: x(d, 'y', 6), z: x(d, 'z', 12), nx: x(d, 'nx', 1), ny: x(d, 'ny', 1), nz: x(d, 'nz', 1), speed: Math.abs(x(d, 'speed', 60)) }))] : was.dents, broken: Array.isArray(f?.broken) ? f.broken.filter((k: unknown) => typeof k === 'string' && Object.hasOwn(this.data.points, k)) : was.broken,
-      glass: within(f?.glass, 0, 1, was.glass), damage: within(f?.damage, 0, 1, was.damage), wrecked: f?.wrecked ? 1 : 0, flat: whole(f?.flat ?? -1, -1, 8) };
+      glass: within(f?.glass, 0, 1, was.glass), damage: within(f?.damage, 0, 1, was.damage), wrecked: f?.wrecked ? 1 : 0, flat: whole(f?.flat ?? -1, -1, 8), fuel: within(f?.fuel, 0, 1, was.fuel), tyres: within(f?.tyres, 0, 1, was.tyres) };
   }
   learn(f: ReturnType<Car['facts']>): void {
-    for (const d of this.blows.learn(f.dents)) { this.fresh.push(d); this.dents.push(d); if (this.dents.length > 24) this.dents.shift(); } for (const k of f.broken) this.broken.add(k); this.glass = f.glass; this.damage = f.damage; if (f.flat >= 0 && this.flat < 0) this.burst = true; this.flat = f.flat;
+    for (const d of this.blows.learn(f.dents)) { this.fresh.push(d); this.dents.push(d); if (this.dents.length > 24) this.dents.shift(); } for (const k of f.broken) this.broken.add(k); this.glass = f.glass; this.damage = f.damage; this.fuel = f.fuel; if (f.tyres !== hundredths(this.tyres)) this.tyres = f.tyres; if (f.flat >= 0 && this.flat < 0) this.burst = true; this.flat = f.flat;
     if (f.wrecked && !this.wrecked) { this.wrecked = true; this.driving = null; }
   }
 

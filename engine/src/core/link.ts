@@ -78,13 +78,18 @@ export class Things {
   /** Somebody who wants to hear of whatever is made from now on, and taken away. */
   onMade: ((kind: Kind, n: number, thing: any, how: unknown) => void) | null = null;
   onGone: ((kind: Kind, n: number, thing: any) => void) | null = null;
+  /** And of a mesh or a model that was taken out of the world and is put into it again, with its old number. */
+  onBack: ((kind: Kind, n: number, thing: any, how: unknown) => void) | null = null;
+  /** Those that are not in the world at the moment, by their word. */
+  readonly away = new Map<string, object>();
   private of_(kind: Kind) { let k = this.kinds.get(kind); if (!k) this.kinds.set(kind, (k = { all: new Map(), next: 1, own: -1, due: [] })); return k; }
   /** `how`: what it was made from, for whoever has to make it in turn. */
   add(kind: Kind, thing: object, how?: unknown): void {
-    if (this.silent || this.numbers.get(thing)?.kind === kind) return; const k = this.of_(kind), due = k.due.shift(), n = due ?? (this.told ? k.own-- : k.next++); if (due !== undefined) k.next = Math.max(k.next, n + 1);
+    const was = this.numbers.get(thing); if (this.silent || (was && this.kinds.get(was.kind)?.all.get(was.n) === thing)) return;
+    if (was && (was.kind === 'mesh' || was.kind === 'prop')) { this.of_(was.kind).all.set(was.n, thing); this.away.delete(LETTER[was.kind] + was.n); if (was.n > 0) this.onBack?.(was.kind, was.n, thing, how); return; } if (was?.kind === kind) return; const k = this.of_(kind), due = k.due.shift(), n = due ?? (this.told ? k.own-- : k.next++); if (due !== undefined) k.next = Math.max(k.next, n + 1);
     k.all.set(n, thing); this.numbers.set(thing, { kind, n }); if (n > 0) this.onMade?.(kind, n, thing, how);
   }
-  gone(thing: object): void { const x = this.numbers.get(thing), k = x && this.kinds.get(x.kind); if (!x || k?.all.get(x.n) !== thing) return; k.all.delete(x.n); if (x.n > 0) this.onGone?.(x.kind, x.n, thing); }
+  gone(thing: object): void { const x = this.numbers.get(thing), k = x && this.kinds.get(x.kind); if (!x || k?.all.get(x.n) !== thing) return; k.all.delete(x.n); if (x.kind === 'mesh' || x.kind === 'prop') this.away.set(LETTER[x.kind] + x.n, thing); if (x.n > 0) this.onGone?.(x.kind, x.n, thing); }
   /** The next things of this kind that are made have these numbers. */
   expect(kind: Kind, ...n: number[]): void { this.of_(kind).due = n; }
   /** Its number, 0 for what has none. */
@@ -123,7 +128,10 @@ export const whole = (x: unknown, low: number, high: number): number => Math.rou
 export class Tally<T> {
   private n = 0;
   private last: T[] = [];
-  add(x: T): void { this.n++; this.last.push(x); if (this.last.length > 4) this.last.shift(); }
+  /** So many are told at once. */
+  private readonly most: number;
+  constructor(most = 4) { this.most = most; }
+  add(x: T): void { this.n++; this.last.push(x); if (this.last.length > this.most) this.last.shift(); }
   facts(): [number, T[]] { return [this.n, [...this.last]]; }
   /** What is new in these facts. After that this tally says the same as the other one. */
   learn([n, last]: [number, T[]]): T[] { const fresh = Math.max(0, Math.min(last.length, n - this.n)); this.n = n; this.last = [...last]; return fresh ? last.slice(-fresh) : []; }
