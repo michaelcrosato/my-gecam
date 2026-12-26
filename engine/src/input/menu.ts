@@ -227,7 +227,7 @@ export class Menu {
       if (it.kind === 'choice') v!.textContent = words(it.options.find((o) => o.value === it.value)!.label);
       if (on && this.isOpen) r.scrollIntoView({ block: 'nearest' });
     }
-    this.el.querySelector('.menu-hint')!.textContent = show('engine', this.model.current.hint ?? '');
+    this.el.querySelector('.menu-hint')!.textContent = show(this.o.kind === 'choice' ? 'choice_hint' : 'engine', this.model.current.hint ?? '');
     const touch = this.input.device === 'touch';
     const g = (a: string): string => (touch ? '' : actionGlyphs(this.input, a));
     this.el.querySelector('.menu-help')!.innerHTML = `${touch ? '' : `<button data-do="select" tabindex="-1">${g('uiAccept')}<span>${own('Select')}</span></button>`}<button data-do="back" tabindex="-1">${g('uiBack') || '<span class="menu-arrow">‹</span>'}<span>${own('Back')}</span></button>`;
@@ -332,7 +332,7 @@ export const MENU_CSS = `
 .menu-item.focus{background:#f6f4ee;color:#131418}
 .menu-item.disabled{opacity:.4}.menu-item.locked{opacity:1;cursor:default;color:#8f8c84}.locked .menu-label small{display:block;font-size:.76em;line-height:1.25;color:#c9c6bd;white-space:normal}.locked :is(.menu-track,.menu-value){display:none}
 .kind-choice.focus .menu-value::before{content:"\u2039\u00a0"}.kind-choice.focus .menu-value::after{content:"\u00a0\u203a"}
-.menu-label i{font-style:normal;font-size:.72em;margin-inline-start:.9em;opacity:.72}.menu-item.changed:not(.focus) .menu-value{color:#ffb938}
+.menu-label i{display:inline-block;font-style:normal;font-size:.72em;margin-inline-start:.9em;opacity:.72}.menu-item.changed:not(.focus) .menu-value{color:#ffb938}
 .menu-group{margin:.6em 0 .1em;margin-inline-start:.75em;font-size:.86em;font-weight:600;color:#ffb938}.menu-group:first-child{margin-top:0}
 .menu-label{flex:1}
 .menu-value{min-width:3.2em;text-align:end;display:flex;justify-content:flex-end;gap:.15em}

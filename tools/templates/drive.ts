@@ -6,6 +6,7 @@ export default game({
   subtitle: 'Tokyo, 1993',
   camera: 'hi8', date: '1993-08-07 00:43', where: [35.6, 139.8], controls: 'drive',
   help: ['Flash your lights behind a rival to start a duel.', 'Get 200 metres ahead to win it.'],
+  hub: { about: 'Three rivals on the Tokyo expressway, one night, and a camera beside your head.' },
   words: {                                                 // for whoever translates it one day; the game itself stays in English
     brief: 'A Japanese street-racing video of 1993: few words, loud capitals. The player drives and never speaks. A duel is a race between two cars, decided by the gap between them. "GT JP" and the like are the names of the rivals\' cars.',
     names: ['Bayshore', 'Tokyo'], notes: { gap: 'metres between the two cars', SUNRISE: 'the night is over, and with it the game' },

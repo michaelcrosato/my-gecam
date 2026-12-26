@@ -58,7 +58,7 @@ describe('packed games', { timeout: 1200000 }, () => {
   test("a mistake in the game leaves the menus alive: the next demo comes, the player can start and pause, and what cannot go on says so", async () => {
     const s: any = await Stage.open(game('trouble'), { gpu, page: true, width: 640, height: 480 }), p = s.page;
     try {
-      const state = () => p.eval(() => { const x = (globalThis as any).__gecamSession; return { phase: x.phase, count: x.count, time: x.run.time, card: document.querySelector('.veil.on .tube p')?.textContent ?? '' }; });
+      const state = () => p.eval(() => { const x = (globalThis as any).__gecamSession; return { phase: x.phase, count: x.count, time: x.run.time, card: document.querySelector('#gc-load[role=alert] pre')?.textContent ?? '' }; });
       const until = async (what: string, ok: (x: any) => boolean, ms = 60000) => { for (const t = Date.now(); ; await wait(100)) { const x = await state().catch(() => null); if (x && ok(x)) return x; if (Date.now() - t > ms) assert.fail(`${what}: ${JSON.stringify(x)}`); } };
       await until('a second demo after the first one broke', (x) => x.count >= 2 && x.phase === 'title'); await until('three broken demos are enough', (x) => x.count === 3 && x.time > 1.4); await wait(2500); assert.equal((await state()).count, 3);
       await p.press('Enter', 80); await until('Enter starts a run', (x) => x.phase === 'play'); await until('the mistake a player meets', (x) => x.time > 1.4); await p.press('Escape', 80); await until('Esc pauses', (x) => x.phase === 'pause', 8000);
@@ -66,6 +66,9 @@ describe('packed games', { timeout: 1200000 }, () => {
       await wait(1000); await p.press('Space', 80); await until('any button begins afresh', (x) => x.phase === 'title' && x.count === 1);
       assert.ok(p.errors.length >= 2, 'both mistakes were reported'); assert.ok(p.errors.length < 12, `${p.errors.length} reports are too many`);
     } finally { await s.close(); }
+  });
+  test('start with a wood that has a word as its seed and no house in it, and with a place that is only named in `assets`', async () => { // the part for houses is left out, and nobody may ask for it
+    const seen = await packed('word-seed', [[1, null]]); assert.equal(seen.error, undefined); assert.deepEqual(seen.runs, [[1, 'THROUGH']]);
   });
   test('furnish a house with a seed exactly as it was furnished while the game was made', async () => {
     // Everything that stands in the rooms, by name and place: from the sources, where the whole library lies at hand, and from the finished file.

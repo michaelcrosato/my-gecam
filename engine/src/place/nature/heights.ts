@@ -1,4 +1,4 @@
-import { Box3, BufferAttribute, Matrix4, type Mesh, type Object3D, Vector3 } from 'three/webgpu';
+import { Box3, BufferAttribute, type BufferGeometry, Matrix4, type Mesh, type Object3D, Vector3 } from 'three/webgpu';
 import type { Game, Surface } from '../../contract.ts';
 import type { Claimed } from '../../world/claims.ts';
 import type { Ground } from './ground.ts';
@@ -23,18 +23,19 @@ const ROOM = 4096; // triangles kept at a time for whoever asks what the ground 
  */
 export class HeightSolid {
   readonly pos = new Float32Array(ROOM * 9);
-  readonly min = new Vector3();
-  readonly max = new Vector3();
+  private lo = new Vector3();
+  private hi = new Vector3();
   private s: HeightSource;
   private next = 0;
   private hx = 0;
   private hz = 0;
   constructor(s: HeightSource) {
     this.s = s;
-    this.min.set(s.x0, s.min, s.z0); this.max.set(s.x0 + (s.nx - 1) * s.cell, s.max, s.z0 + (s.nz - 1) * s.cell);
+    this.lo.set(s.x0, 0, s.z0); this.hi.set(s.x0 + (s.nx - 1) * s.cell, 0, s.z0 + (s.nz - 1) * s.cell);
   }
-  /** The heights have changed. */
-  refresh(): void { this.min.y = this.s.min; this.max.y = this.s.max; }
+  /** How far it reaches. Heights may have changed since somebody last asked. */
+  get min(): Vector3 { this.lo.y = this.s.min; return this.lo; }
+  get max(): Vector3 { this.hi.y = this.s.max; return this.hi; }
   /** What the ground is made of where it was last hit or touched. */
   get surface(): Surface { return this.s.surface(this.hx, this.hz); }
 
@@ -58,7 +59,7 @@ export class HeightSolid {
     }
     // Cut the ray to the grid's box, then walk block by block and only look into blocks it can touch.
     let t0 = 0, t1 = max;
-    for (const [o, d, lo, hi] of [[ox, dx, this.min.x, this.max.x], [oy, dy, s.min - 0.01, s.max + 0.01], [oz, dz, this.min.z, this.max.z]] as const) {
+    for (const [o, d, lo, hi] of [[ox, dx, this.lo.x, this.hi.x], [oy, dy, s.min - 0.01, s.max + 0.01], [oz, dz, this.lo.z, this.hi.z]] as const) {
       if (Math.abs(d) < 1e-12) { if (o < lo || o > hi) return false; continue; }
       const a = (lo - o) / d, b = (hi - o) / d;
       t0 = Math.max(t0, Math.min(a, b)); t1 = Math.min(t1, Math.max(a, b));
@@ -136,9 +137,30 @@ export function addHeights(g: Game, owner: Object3D, s: HeightSource): HeightSol
   const solid = new HeightSolid(s), w = g.world as any;
   if (w.heights) { w.heights(owner, solid); return solid; }
   // The world keeps a list of solids with a mesh each; a height function answers the same questions as a mesh.
-  w.solids.push({ object: owner, owner, mesh: solid, toWorld: new Matrix4(), toLocal: new Matrix4(), box: new Box3(solid.min.clone(), solid.max.clone()), get surface() { return solid.surface; }, moves: false });
+  const box = new Box3(); w.solids.push({ object: owner, owner, mesh: solid, toWorld: new Matrix4(), toLocal: new Matrix4(), get box() { return box.set(solid.min, solid.max); }, get surface() { return solid.surface; }, moves: false });
   w.dirty = true; w.version++;
   return solid;
+}
+
+const waiting = new WeakSet<BufferGeometry>();
+/**
+ * A shape that is worked out when somebody first looks at its corners: light, a camera, or whoever counts triangles. While a world is being built the land under it
+ * changes with every house and road, and only its last state is drawn. `make` fills the shape in; asked for again before that, it is still done once.
+ */
+export function shapeLater(g: BufferGeometry, make: () => void): void {
+  if (waiting.has(g)) return; waiting.add(g); const own = { attributes: g.attributes, index: g.index } as Record<string, unknown>;
+  const now = (): void => { waiting.delete(g); for (const k in own) Object.defineProperty(g, k, { value: own[k], writable: true, enumerable: true, configurable: true }); make(); };
+  for (const k in own) Object.defineProperty(g, k, { enumerable: true, configurable: true, get() { now(); return (g as any)[k]; }, set(v) { now(); (g as any)[k] = v; } });
+}
+/** Is it still to be worked out? */
+export const isLater = (g: BufferGeometry): boolean => waiting.has(g);
+/** Gives a floor the shape of its ground as it is when somebody looks. `also`: what is worked out together with it. */
+export function lay(floor: Mesh, ground: Ground, detail: [number, number], also: () => void = () => {}): void {
+  const q = floor.geometry, was = q.attributes.position as BufferAttribute | undefined;
+  shapeLater(q, () => {
+    also(); const m = ground.mesh(...detail), P = new BufferAttribute(m.position, 3); if (was) P.version = was.version + 1; // light looks at the number to see that the corners are others
+    q.setAttribute('position', P); q.setAttribute('normal', new BufferAttribute(m.normal, 3)); q.setAttribute('uv', new BufferAttribute(m.uv, 2)); q.setIndex(new BufferAttribute(m.index, 1)); q.boundingBox = q.boundingSphere = null;
+  });
 }
 
 /** Calls `then` whenever somebody builds from now on. Returns how to stop that. */
@@ -147,11 +169,9 @@ export function whenClaimed(g: Game, then: (c: Claimed) => void): () => void {
 }
 /** Whoever builds on or beside this land later is told apart: heights, picture and footing are made again round his yard. Returns how to stop that. */
 export function yields(g: Game, owner: Object3D, floor: Mesh, ground: Ground, solid: HeightSolid, detail: [number, number] = [0.03, 0.3]): () => void {
-  const w = g.world as unknown as { solids: { mesh: unknown; box: Box3 }[]; dirty: boolean; version: number }, size = (ground.nx - 1) * ground.cell;
+  const w = g.world as unknown as { dirty: boolean; version: number }, size = (ground.nx - 1) * ground.cell; void solid;
   return whenClaimed(g, (c) => {
     if (c.owner === owner || c.out(ground.x0 + size / 2, ground.z0 + size / 2) > size * 0.75 + 60) return;
-    ground.make(); const m = ground.mesh(...detail), q = floor.geometry;
-    q.setAttribute('position', new BufferAttribute(m.position, 3)); q.setAttribute('normal', new BufferAttribute(m.normal, 3)); q.setAttribute('uv', new BufferAttribute(m.uv, 2)); q.setIndex(new BufferAttribute(m.index, 1)); q.boundingBox = q.boundingSphere = null;
-    solid.refresh(); const s = w.solids.find((x) => x.mesh === solid); if (s) { s.box.min.y = solid.min.y; s.box.max.y = solid.max.y; } w.dirty = true; w.version++;
+    ground.spoil(); if (!isLater(floor.geometry)) lay(floor, ground, detail); w.dirty = true; w.version++;
   });
 }

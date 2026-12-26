@@ -1,6 +1,6 @@
 import type { Control } from '../input/prompts.ts';
 import { FACE, type Ink } from './lettering.ts';
-import { DISPLAY, dots, foreign, spell } from './rom.ts';
+import { DISPLAY, dots, spell } from './rom.ts';
 
 /**
  * Buttons as a character generator of the time would have drawn them: a light plate with a dark sign on it, no colours, so that worn tape leaves them readable from across the room. One drawing for all
@@ -17,10 +17,12 @@ type Way = 'up' | 'down' | 'left' | 'right';
 const WAYS: Record<Way, number> = { up: -Math.PI / 2, right: 0, down: Math.PI / 2, left: Math.PI }, ARROWS: Record<string, Way> = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' };
 const XBOX: Record<string, string> = { cross: 'A', circle: 'B', square: 'X', triangle: 'Y', L1: 'LB', R1: 'RB', L2: 'LT', R2: 'RT', L3: 'LS', R3: 'RS' };
 
+/** Capitals, as they are printed on keys: but nobody prints SS on the key for a sharp s. */
+const capitals = (t: string): string => { const up = t.toUpperCase(); return [...up].length === [...t].length ? up : t; };
 /** What stands on a button as letters; '' where it is a sign. */
 function letters({ control, style, label }: Control): string {
   if (control in ARROWS || /^(Mouse|Wheel)|^mouse movement/.test(control)) return '';
-  if (label !== undefined || /^(Key|Digit|Numpad|F\d)/.test(control)) return (label ?? control.replace(/^(Key|Digit)/, '')).toUpperCase();
+  if (label !== undefined || /^(Key|Digit|Numpad|F\d)/.test(control)) return capitals(label ?? control.replace(/^(Key|Digit)/, ''));
   if (style === 'xbox' && XBOX[control]) return XBOX[control];
   return /^[LR][123]$/.test(control) ? control : /^(left|right)Stick/.test(control) ? control[0].toUpperCase() : control === 'ps' ? 'PS' : /^fn/.test(control) ? 'FN' : /^paddle/.test(control) ? (control === 'paddleLeft' ? 'LP' : 'RP') : '';
 }
@@ -60,7 +62,7 @@ const made = new Map<string, Plate>();
 /** The picture of one control, drawn once. */
 export function plate(k: Control, print: Print): Plate {
   const key = JSON.stringify([k.control, k.style, k.label, print]), had = made.get(key); if (had) return had;
-  const { high: h, dot } = print, control = k.control === 'create' && k.style === 'xbox' ? 'view' : k.control, text = letters(k), type = text !== '' && (!dot || foreign(DISPLAY, text)), mark = text.length === 1 && !/[\p{L}\p{N}]/u.test(text), size = type ? h * (mark ? 1 : 0.68) : 0, stick = /^(?:left|right)Stick(?:\.(\w+))?$/.exec(control), way = (ARROWS[control] ?? (control in WAYS ? control : (stick?.[1] ?? '') in WAYS ? stick![1] : /^mouse movement\.(\w+)$/.exec(control)?.[1] ?? null)) as Way | null, measure = new OffscreenCanvas(4, 4).getContext('2d')!;
+  const { high: h, dot } = print, control = k.control === 'create' && k.style === 'xbox' ? 'view' : k.control, text = letters(k), type = text !== '' && (!dot || [...text].some((c) => c !== ' ' && !dots(DISPLAY, c))), mark = text.length === 1 && !/[\p{L}\p{N}]/u.test(text), size = type ? h * (mark ? 1 : 0.68) : 0, stick = /^(?:left|right)Stick(?:\.(\w+))?$/.exec(control), way = (ARROWS[control] ?? (control in WAYS ? control : (stick?.[1] ?? '') in WAYS ? stick![1] : /^mouse movement\.(\w+)$/.exec(control)?.[1] ?? null)) as Way | null, measure = new OffscreenCanvas(4, 4).getContext('2d')!;
   measure.font = dot ? `700 ${size}px ${FACE.gothic}` : `${size}px ${print.font}`; measure.letterSpacing = `${(print.track ?? 0) * size}px`;
   const wideText = type ? measure.measureText(text).width - (print.track ?? 0) * size : dot ? spell(DISPLAY, text).length * DISPLAY.w * dot.dx : 0, disced = /^[LR]3$|^fn|^ps$/.test(control) || stick !== null || (k.style === 'xbox' && /^(cross|circle|square|triangle)$/.test(control));
   const both = stick?.[1] === 'y', sides = stick?.[1] === 'x' ? 2 : both || ((stick || /^mouse movement\./.test(control)) && way) ? 1 : control === 'mouse movement' ? 2 : 0, side = sides * h * 0.36, body = text ? (disced ? Math.max(h, wideText + h * 0.3) : Math.max(h * 0.86, wideText + h * 0.36)) : /^(Mouse|mouse|Wheel)/.test(control) ? h * 0.72 + (/^Wheel/.test(control) ? h * 0.52 : 0) : SIGNS[control] ? h * SIGNS[control][0] : h, w = body + side;

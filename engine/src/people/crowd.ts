@@ -208,7 +208,7 @@ export class Crowd {
   private meet(): void {
     const e = this.g.engine; if (e.faces === 'shown') return; const list: { m: Member; tall: number }[] = [], lenses = sightsOf(this.g).map(({ view: v }) => ({ c: v.camera.matrixWorld.elements, P: v.camera.projectionMatrix.elements, lines: v.shape.lines }));
     for (const m of this.members) { if (!secret(m.kind.proto)) continue; let tall = 0; for (const { c, P, lines } of lenses) { const x = m.x - c[12], y = m.y + 1.5 - c[13], z = m.z - c[14], d = -(c[8] * x + c[9] * y + c[10] * z); if (d > 0.1 && Math.abs(c[0] * x + c[1] * y + c[2] * z) * P[0] < d * 1.1 + 0.5) tall = Math.max(tall, (0.1 * lines * P[5]) / d); } if (tall > 7) list.push({ m, tall }); }
-    if (list.length > 16) { list.sort((a, b) => b.tall - a.tall); list.length = 16; } const now = new Set(list.map((l) => l.m)); for (const m of this.members) if (m.known) m.known.visible = now.has(m);
+    if (list.length > 60) { list.sort((a, b) => b.tall - a.tall); list.length = 60; } const now = new Set(list.map((l) => l.m)); for (const m of this.members) if (m.known) m.known.visible = now.has(m);
     for (const { m } of list) {
       if (!m.known) { m.known = new Object3D(); m.known.name = 'head'; m.known.userData = { solid: false, head: { joint: new Matrix4(), ...eyesOf(m.kind.proto), hidden: true } }; this.object.add(m.known); }
       const M = this.poses(m, MAIN.indexOf(J.head)), J4 = m.known.userData.head.joint as Matrix4; X.compose(a.set(m.x, m.y, m.z), Q.setFromAxisAngle(UP, m.h), b.setScalar(m.size)); J4.set(M[0], M[1], M[2], M[3], M[4], M[5], M[6], M[7], M[8], M[9], M[10], M[11], 0, 0, 0, 1).premultiply(X).multiply(X.copy(m.kind.proto.inverses[J.head]).invert());

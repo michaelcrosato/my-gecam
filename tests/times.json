@@ -10,6 +10,7 @@
  "buildings-plan.test.ts": 85,
  "buildings.test.ts": 703,
  "camera.test.ts": 1,
+ "choices.test.ts": 12,
  "clock.test.ts": 1,
  "core.test.ts": 1,
  "filming.test.ts": 175,

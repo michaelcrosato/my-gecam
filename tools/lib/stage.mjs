@@ -1,5 +1,6 @@
 // Runs a game in headless Chrome straight from its sources, under the control of the command line.
 import fs from 'node:fs'; import path from 'node:path';
+import { loadingParts } from './loading.mjs';
 import { launch } from './chrome.mjs'; import { bundle } from './bundle.mjs';
 import { fileOf, LIBRARY, loadIndex, ROOT, mentioned, withNeeds } from './library.mjs'; import { serve } from './serve.mjs'; import { sourceMapper } from './sourcemap.mjs'; import { takeSlot } from './queue.mjs'; import { guard, inGB } from './guard.mjs'; import { meant } from './types.mjs';
 
@@ -19,25 +20,25 @@ function explain(e, dir, where) {
 }
 export class Stage {
   /** `lang`: one of the three test languages, as the address of a page names them. `whole`: the picture as a player's window of this size shows it. Without it the tape shows where its lines end, as in all pictures that were made before. */
-  static async open(dir, { gpu, width = 960, height = 720, whole = false, quality, seed = null, modest = false, page = false, mobile = false, args = {}, tune = {}, together = null, keys = false, lang = null } = {}) {
+  static async open(dir, { gpu, width = 960, height = 720, whole = false, quality, seed = null, modest = false, page = false, mobile = false, args = {}, tune = {}, choose = {}, together = null, keys = false, lang = null } = {}) {
     const s = new Stage(); s.dir = path.resolve(dir); s.size = [width, height]; s.free = await takeSlot();
     // A crowded graphics card is somebody else's doing and passes: wait for it instead of failing.
     for (let tries = 0; ; tries++) {
-      try { return await s.#open({ gpu, width, height, whole, quality, seed, modest, page, mobile, args, tune, together, keys, lang }); } catch (e) {
+      try { return await s.#open({ gpu, width, height, whole, quality, seed, modest, page, mobile, args, tune, choose, together, keys, lang }); } catch (e) {
         if (tries >= 20 || !/no memory left|vkCreateDevice|requestDevice/.test(String(e.message))) { s.free(); throw e; }
         if (!tries) console.log('(the graphics card is full: waiting for other programs to finish)');
         s.browser = s.server = s.page = undefined; await new Promise((r) => setTimeout(r, 15000));
       }
     }
   }
-  async #open({ gpu, width, height, whole, quality, seed, modest, page, mobile, args, tune, together, keys, lang }) {
+  async #open({ gpu, width, height, whole, quality, seed, modest, page, mobile, args, tune, choose, together, keys, lang }) {
     const s = this; let lines = ''; try { const { tagOf, wordsOf } = await import('./lines.mjs'); s.words = await wordsOf(s.dir); lines = tagOf(s.words.block); } catch (e) { console.log(`(the list of its words could not be made: ${String(e.message).split('\n')[0]})`); } // the same list as in the finished page
     const items = (s.items = loadIndex(s.dir)), { code } = await bundle(s.dir), preload = [...withNeeds(mentioned(s.dir, items), items)];
     s.where = sourceMapper(code, ROOT); s.packed = new Set(preload);
-    const html = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><style>html,body{margin:0;height:100%;background:#000;overflow:hidden}</style>${lines}<script>${page ? `globalThis.gcPack={names:[],bytes:async(n)=>{const r=await fetch(n==='library.json'?'/library/needed.json':'/library/'+n.slice(4));if(!r.ok)throw new Error(n+': '+r.status);return new Uint8Array(await r.arrayBuffer())}}` : `globalThis.__gecamTools=${JSON.stringify({ library: '/library/', preload, quality, modest, args, tune, together, keys, whole })}`}</script><script type="module" src="/game.js"></script>`;
+    const html = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><style>html,body{margin:0;height:100%;background:#000;overflow:hidden}</style>${lines}<script>${page ? `globalThis.gcPack={names:[],bytes:async(n)=>{const r=await fetch(n==='library.json'?'/library/needed.json':'/library/'+n.slice(4));if(!r.ok)throw new Error(n+': '+r.status);return new Uint8Array(await r.arrayBuffer())}}` : `globalThis.__gecamTools=${JSON.stringify({ library: '/library/', preload, quality, modest, args, tune, choose, together, keys, whole })}`}</script><script type="module" src="/game.js"></script>`;
     s.server = await serve(LIBRARY, { handler: async (q, r, url) => {
       const p = decodeURIComponent(url.pathname), send = (type, body) => { r.writeHead(200, { 'content-type': type, 'cache-control': 'no-store' }).end(body); return true; };
-      if (p === '/') return send('text/html; charset=utf-8', html);
+      if (p === '/') return send('text/html; charset=utf-8', page ? html.replace('<script type="module"', (m) => loadingParts(path.basename(s.dir)) + m) : html);
       if (p === '/game.js') return send('text/javascript; charset=utf-8', code);
       if (p === '/library/needed.json') return send('application/json', JSON.stringify(Object.fromEntries(preload.map((id) => [id, items[id]]))));
       if (p === '/library/index.json') return send('application/json', JSON.stringify(items));

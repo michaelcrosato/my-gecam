@@ -26,7 +26,7 @@ export interface Head {
 }
 
 /** How many at once, and how many numbers the card gets for each. */
-const MOST = 16, EACH = 8;
+const MOST = 64, EACH = 8;
 /** What is covered, measured from between the eyes, metres: its middle up and forward, and how far it reaches sideways, up and forward. Blocks take the whole head, for hair tells as much as a face; the soft oval of the networks left the hair sharp. */
 const COVER: Record<Exclude<Hides, 'shown'>, { up: number; ahead: number; reach: readonly [number, number, number] }> = {
   blocks: { up: 0.002, ahead: -0.064, reach: [0.1, 0.139, 0.134] }, soft: { up: -0.02, ahead: -0.008, reach: [0.088, 0.112, 0.06] }, dot: { up: -0.02, ahead: -0.012, reach: [0.105, 0.125, 0.085] }, bar: { up: 0.002, ahead: -0.012, reach: [0.082, 0.03, 0.062] },
@@ -55,7 +55,7 @@ fn under(p: vec2f) -> vec3f { return textureLoad(${src}, clamp(vec2i(p), vec2i(0
 fn hidden(p: vec2f, c: vec3f) -> vec3f {
   var o = c; let n = i32(F.n); let kind = i32(F.kind);
   for (var k = 0; k < n; k++) {
-    let w = F.list[k]; let much = level[u32(w.slot) & 15u]; if (much <= 0.0) { continue; }
+    let w = F.list[k]; let much = level[u32(w.slot) & 63u]; if (much <= 0.0) { continue; }
     let turn = mat2x2f(w.m.x, w.m.z, w.m.y, w.m.w); var s = vec3f(0.0); var m = 0.0;
     if (kind == 1) { // the blocks stand still while the head moves behind them; each is the mean of what lies under it
       let cell = vec2f(${NARROW}, 1.0) * w.size; let b = floor(p / cell); let q = abs(turn * ((b + 0.5) * cell - w.at)); if (dot(q * q, q) > 1.0) { continue; } // rounder than a box and fuller than an oval, whose crown would be a single block
@@ -86,8 +86,8 @@ ${LIST}
 var<workgroup> seen: atomic<u32>;
 /** 24 x 24 places in each, nine for everybody in the group. */
 @compute @workgroup_size(64) fn main(@builtin(workgroup_id) id: vec3u, @builtin(local_invocation_index) l: u32) {
-  let w = F.list[id.x]; let code = u32(w.slot); let slot = code & 15u;
-  if ((code & 16u) != 0u) {
+  let w = F.list[id.x]; let code = u32(w.slot); let slot = code & 63u;
+  if ((code & 64u) != 0u) {
     let det = w.m.x * w.m.w - w.m.y * w.m.z; let back = mat2x2f(w.m.w, -w.m.z, -w.m.y, w.m.x) * (1.0 / det); let size = vec2f(textureDimensions(picture)); let far = vec2f(textureDimensions(ids));
     for (var i = l; i < 576u; i += 64u) {
       let q = (vec2f(f32(i % 24u), f32(i / 24u)) + 0.5) / 12.0 - 1.0; if (dot(q, q) > 1.0) { continue; } let p = w.at + back * q; if (any(p < vec2f(0.0)) || any(p >= size)) { continue; }
@@ -96,7 +96,7 @@ var<workgroup> seen: atomic<u32>;
     }
   }
   workgroupBarrier(); if (l != 0u) { return; }
-  let fresh = (code & 32u) != 0u; let was = select(level[slot], 0.0, fresh); level[slot] = select(max(0.0, was - 0.25), select(min(1.0, was + 0.5), 1.0, fresh), atomicLoad(&seen) > 3u);
+  let was = select(level[slot], 0.0, (code & 128u) != 0u); level[slot] = select(max(0.0, was - 0.25), 1.0, atomicLoad(&seen) > 3u); // it is there at once, whatever has stood before the face, and goes gently
 }`;
 
 /** For film, before it is developed: titles and grain come on top. */
@@ -142,7 +142,7 @@ export class Faces {
     this.slots.forEach((s, i) => { if (s && s.seen !== index) this.slots[i] = null; });
     const was = this.n; this.n = Math.min(MOST, found.length); if (!this.n && !was) return 0;
     const d = this.data; d[0] = this.n; d[1] = HIDES[kind]; found.sort((a, b) => a.tall - b.tall).slice(-MOST).forEach((f, i) => {
-      const s = this.slots[f.slot]!, o = 4 + i * EACH; d[o] = f.x; d[o + 1] = f.y; d[o + 2] = f.size; d[o + 3] = f.slot + (s.on ? 16 : 0) + (s.fresh ? 32 : 0); d.set(f.m, o + 4); s.fresh = false;
+      const s = this.slots[f.slot]!, o = 4 + i * EACH; d[o] = f.x; d[o + 1] = f.y; d[o + 2] = f.size; d[o + 3] = f.slot + (s.on ? 64 : 0) + (s.fresh ? 128 : 0); d.set(f.m, o + 4); s.fresh = false;
     });
     this.gpu.device.queue.writeBuffer(this.box, 0, d); return this.n;
   }
@@ -168,7 +168,7 @@ export class Faces {
     }
     if (x + wide < 0 || x - wide > samples || y + high < 0 || y - high > lines) return null;
     const on = turned > TURNED[old?.on ? 1 : 0] && tall > SMALL[old?.on ? 1 : 0]; if (!on && !old?.left) return null;
-    let slot = at; if (slot < 0) { slot = this.slots.findIndex((s) => !s || s.seen !== index); if (slot < 0) return null; }
+    let slot = at; if (slot < 0) { slot = this.slots.indexOf(null); if (slot < 0) slot = this.slots.findIndex((s) => s!.seen !== index); if (slot < 0) return null; } // nobody's place is taken whose turn has only not come yet
     const s: Slot = old ?? (this.slots[slot] = { head: h, n: slot, x, y, slowX: x, slowY: y, block, on, fresh: true, left: 0, seen: index }); s.seen = index; s.on = on; s.left = on ? 5 : s.left - 1; s.x = x; s.y = y;
     s.block = block;
     s.slowX += (x - s.slowX) * 0.5; s.slowY += (y - s.slowY) * 0.5; const late = [s.slowX - x, s.slowY - y], l = Math.hypot(...late), most = Math.min(1, (tall * 0.05) / (l || 1));

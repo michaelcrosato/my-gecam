@@ -88,14 +88,16 @@ export default game({
     },
   },
 
-  build(g) {
+  *build(g) {
     const act0 = Number(g.args.act ?? g.from?.act ?? 0);
     g.place.gardenCentre({ at: [0, 0], facing: 180, seed: 'pine hollow', lawn: '#c08856', trees: 4 });
+    yield;
     const woods = g.place.forest({
       size: 90, at: [0, -56], kind: 'pine', density: 0.62, hills: 0.25, mist: 0.12, undergrowth: 0.75, seed: 'pine hollow',
       paths: [TRAIL, WEST, EAST],
       clearings: [{ at: [-20, -40], radius: 5 }, { at: [19, -47], radius: 5 }, { at: [-1, -50], radius: 5 }, { at: DEN, radius: 7 }, { at: [0, -14], radius: 11 }],
     });
+    yield;
 
     // ---- the yard behind the shop: things to stand in front of, things to vanish behind
     g.props.add('farm_shed', { at: [13, -15], facing: 0 });
