@@ -1,5 +1,7 @@
 import { type Material, Matrix4, Object3D, type PerspectiveCamera, Vector4 } from 'three/webgpu';
 import type { ComputePass, Gpu } from '../gpu/gpu.ts';
+import { type Cloud, PART, PULL, STEPS, WORDS } from './blob.ts';
+export { type Cloud, PART, PULL, STEPS, WORDS };
 
 /**
  * People made of soft blobs (Gaussian splats) on a skeleton, drawn into the G-buffer: light, shadows, fog, lens, focus and shutter treat them like
@@ -11,29 +13,10 @@ import type { ComputePass, Gpu } from '../gpu/gpu.ts';
  * People who hide each other take turns, nearest first, so that a pixel always belongs to one of them.
  */
 
-/** Numbers of four bytes for one blob, as the card reads it: see `Blob` in the shader. */
-export const WORDS = 10;
-/** The fastest that a joint's share of the skin can change, per metre, and the steps up to it in ten bits. */
-export const PULL = 128, STEPS = 511;
 /** Steps of depth in one person. */
 const BUCKETS = 4096;
 /** People at once in one picture, blobs that one workgroup looks after. */
 const MOST = 64, GROUP = 256;
-/** What a blob belongs to, as the files say it. */
-export const PART = { clothes: 0, face: 1, hair: 2, mouth: 3, lid: 4, hand: 5, skin: 6, shoes: 7 } as const;
-
-/** The blobs of one person of the library, for everybody who wears that body. Three levels, one after the other. */
-export interface Cloud {
-  readonly id: string;
-  /** Blobs in each level, finest first. */
-  readonly n: readonly number[];
-  /** Corners of the box that all places are counted in, metres. */
-  readonly box: readonly number[];
-  readonly words: Uint32Array<ArrayBuffer>;
-  /** Joints that move them: those of the skeleton, and one more for the tips of long hair. */
-  readonly joints: number;
-}
-
 /** Somebody made of blobs, as the scene holds him. three.js draws nothing here; every view does. */
 export class Blobs extends Object3D {
   readonly isBlobs = true;

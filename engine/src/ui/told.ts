@@ -88,11 +88,12 @@ const brief = (kind: Line['kind']): boolean => kind === 'offer' || kind === 'hin
 interface Type { face: Face; size: number; /** Room between two letters, in parts of their size. */ track: number; capitals?: boolean }
 const NEWS: Type = { face: 'broadcast', size: 30, track: 0.03 }, RACE: Type = { face: 'race', size: 25, track: 0.02 }, SPORTS: Type = { face: 'network', size: 32, track: 0.02, capitals: true }, FILM: Type = { face: 'broadcast', size: 26, track: 0.014 };
 const cased = (f: Type, t: string): string => (f.capitals ? tongue.upper(t) : t);
-function set(c: Ink, f: Type, line: string): void {
-  const all = cased(f, line); c.textAlign = 'left'; c.textBaseline = 'alphabetic'; c.font = fontOf(isJapanese(all) ? 'gothic' : f.face, f.size, all); c.letterSpacing = `${BUILT.test(all) ? 0 : f.track * f.size}px`; c.wordSpacing = '0px'; c.direction = flow(all);
+/** Makes the pen ready, and says how much air it puts behind each letter: asked for it, a browser may answer nothing at all where that is nought. */
+function set(c: Ink, f: Type, line: string): number {
+  const all = cased(f, line), air = BUILT.test(all) ? 0 : f.track * f.size; c.textAlign = 'left'; c.textBaseline = 'alphabetic'; c.font = fontOf(isJapanese(all) ? 'gothic' : f.face, f.size, all); c.letterSpacing = `${air}px`; c.wordSpacing = '0px'; c.direction = flow(all); return air;
 }
 /** How wide a word is, without the air behind its last letter. */
-function typed(c: Ink, f: Type, t: string, line: string): number { c.save(); set(c, f, line); const w = c.measureText(cased(f, t)).width - parseFloat(c.letterSpacing); c.restore(); return w; }
+function typed(c: Ink, f: Type, t: string, line: string): number { c.save(); const air = set(c, f, line), w = c.measureText(cased(f, t)).width - air; c.restore(); return w; }
 /** With a hard shadow pulled out to the lower right. */
 function hard(c: Ink, f: Type, t: string, line: string, x: number, y: number, fill: string, depth: number): void {
   const text = cased(f, t); c.save(); set(c, f, line); c.fillStyle = BLACK; for (let i = 1; i <= depth; i++) c.fillText(text, x + i, y + i); c.fillStyle = fill; c.fillText(text, x, y); c.restore();

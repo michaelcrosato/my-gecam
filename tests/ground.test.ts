@@ -15,7 +15,7 @@ const plate = (w: number, h: number, d: number, m = mat()) => new THREE.Mesh(new
 const KINDS: Surface[] = ['grass', 'gravel', 'mud', 'asphalt', 'concrete'];
 /** Lawn left of x = 0.06, gravel right of it; a street 13 cm lower behind z = 3; a room with a concrete floor and a roof; a patch of mud that is not solid; a table and a slope. */
 function yard(): { world: World; floor: Underfoot; at(x: number, z: number): [y: number, kind: string | null] } {
-  const g: any = { scene: new THREE.Scene(), engine: { tick: 0 } }, world = (g.world = new World(g)), put = (m: THREE.Mesh, at: [number, number, number], o: object) => world.add(m, { at, ...o } as never);
+  const g: any = { scene: new THREE.Scene(), engine: { tick: 0 }, time: 9 }, world = (g.world = new World(g)), put = (m: THREE.Mesh, at: [number, number, number], o: object) => world.add(m, { at, ...o } as never);
   put(plate(20, 1, 13), [-9.94, -0.5, -3.5], { surface: 'grass' }); put(plate(20, 1, 13), [10.06, -0.5, -3.5], { surface: 'gravel' }); put(plate(40, 1, 10), [0, -0.63, 8], { surface: 'asphalt' });
   put(plate(4, 0.1, 4), [-7, 0.05, -7], { surface: 'concrete' }); put(plate(4, 0.1, 4), [-7, 2.6, -7], { surface: 'wood' }); put(new THREE.Mesh(new THREE.CircleGeometry(1, 30).rotateX(-Math.PI / 2), mat()), [4, 0.03, -4], { solid: false, surface: 'mud' }); put(plate(1.2, 0.8, 1.2), [-4, 0.4, 0], { surface: 'wood' });
   const floor = new Underfoot(g, (s) => KINDS.includes(s), (s) => KINDS.indexOf(s) + 1), wrap = (i: number) => ((i % WIDE) + WIDE) % WIDE; return { world, floor, at: (x, z) => { const o = (wrap(Math.floor(z / FINE)) * WIDE + wrap(Math.floor(x / FINE))) * 4, k = floor.map[o + 1]; return [floor.map[o], k < 0 ? null : k ? KINDS[k - 1] : 'nothing']; } };

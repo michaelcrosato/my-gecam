@@ -13,6 +13,7 @@ import { Far } from '../ui/far.ts';
 import type { View } from '../render/view.ts';
 import type { Assets } from './assets.ts';
 import { checkAbout } from './about.ts';
+import { checkChoices } from './choices.ts';
 import { checkTune } from './dev.ts';
 import { choose, fail, options } from './errors.ts';
 import type { Random } from './random.ts';
@@ -29,12 +30,12 @@ import { plain, words } from './words.ts';
 export function game<S>(spec: GameSpec<S>): GameSpec<S> {
   const s = options('game', spec as any, {
     title: 'string', subtitle: 'string?', seed: ['number|each run', 1], camera: ['string|object', 'vhs'], faces: ['blocks|soft|dot|bar|shown', 'blocks'], date: ['string', '1994-06-18 16:20'], where: ['array', [39, -77]], weather: ['clear|hazy|broken|overcast|rain|storm|snow|fog', 'clear'],
-    controls: 'any?', actions: 'object?', assets: 'array?', style: 'tape|evidence|race|film|station|network?', station: 'string?', help: 'array?', credits: 'array?', words: 'object?', ownPad: 'boolean?', tune: 'any?', about: 'any?', together: 'string?', build: 'function', update: 'function?', each: 'function?', show: 'function?', autopilot: 'function', hub: 'object?', challenges: 'any?', clips: 'any?',
+    controls: 'any?', actions: 'object?', assets: 'array?', style: 'tape|evidence|race|film|station|network?', station: 'string?', help: 'array?', credits: 'array?', words: 'object?', ownPad: 'boolean?', tune: 'any?', choices: 'any?', about: 'any?', together: 'string?', build: 'function', update: 'function?', each: 'function?', show: 'function?', autopilot: 'function', hub: 'object?', challenges: 'any?', clips: 'any?',
   }) as GameSpec<S>;
   const wrong = wrongSets(s.controls); if (wrong) fail('game', wrong, SETS_HELP); if (Array.isArray(s.controls) && s.controls.length === 1) s.controls = s.controls[0];
   if (typeof s.camera === 'string') choose('game', 'camera', s.camera, MODELS);
   if (!/^\d{4}-\d\d-\d\d \d\d:\d\d$/.test(s.date!)) fail('game', `date is "${s.date}"`, "write it as '1994-10-21 23:48' (local time).");
-  if (!s.title.trim()) fail('game', 'the title is empty', 'give the game a name.'); waysOf(s.together); checkTune(s.tune); checkAbout(s.about);
+  if (!s.title.trim()) fail('game', 'the title is empty', 'give the game a name.'); waysOf(s.together); checkTune(s.tune); checkChoices(s.choices); checkAbout(s.about);
   if (s.words) { const w = options('game: words', s.words, { brief: 'string', names: 'array?', notes: 'object?', wordPlay: 'boolean?' }), odd = [...(w.names ?? []), ...Object.values(w.notes ?? {})].find((x) => typeof x !== 'string' || !x.trim()); if (odd !== undefined) fail('game: words', `there is ${JSON.stringify(odd)} among the names and notes`, "names are words, and so is a note: words: { brief: '...', names: ['Owen'], notes: { Strike: 'a button: he hits' } }."); }
   checkHub(s); return s;
 }
@@ -96,6 +97,8 @@ export class GameRun implements Game {
   follows = false;
   /** The numbers of `tune` in game({...}); the session puts them here before `build`. */
   tune: Readonly<Record<string, number>> = {};
+  /** What the player has chosen of `choices`; from the session as well. */
+  choices: Readonly<Record<string, string>> = {};
   /** Everything the test report wants to know: [seconds, words]. */
   readonly journal: [number, string][] = [];
   /** What whoever makes the game should know about what he draws, each once. It depends on the shape of the window, so it is no part of the run and stands in no journal. */

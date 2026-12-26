@@ -9,7 +9,7 @@ import { ends, type Left, misplaced, square, trace } from './edge.ts';
 import { type FenceKind, fenceMaterial } from './fences.ts';
 import { Flora } from './flora.ts';
 import { Ground, type GroundOptions, laneMap, type P2, wander } from './ground.ts';
-import { addHeights, whenClaimed, yields } from './heights.ts';
+import { addHeights, isLater, lay, whenClaimed, yields } from './heights.ts';
 import { barkMaterial, type FloorSheets, floorMaterial, leafMaterial, murkMaterial, stoneMaterial, seaMaterial, swell, waterMaterial, weather } from './materials.ts';
 import { clamp, coarse, fbm2, noise2, smooth } from './noise.ts';
 import { Palette } from './palette.ts';
@@ -22,6 +22,7 @@ import { rock } from './plants.ts';
 import { pictureMaterial } from './sow.ts';
 import { prop } from './things.ts';
 import { sheetsFor, WEARS } from './crowns.ts';
+import { shapesThere } from './looks.ts';
 import { SPECIES, type Species, YOUNG } from './trees.ts';
 
 /** Is there room for something that needs so many metres? */
@@ -55,29 +56,29 @@ export class Open extends Planter {
     this.sheets = Palette.of(g, o.leaf, where); this.barks = Palette.of(g, o.bark, where, o.barkSize ?? 512); this.floors = Palette.of(g, [...new Set([o.floor.litter, o.floor.bare, o.floor.green, o.floor.wet, o.stone ?? 'ground_cliff'])], where);
     weather.snow.value = (g as any).spec?.weather === 'snow' ? 1 : 0; weather.moss.value = o.moss ?? 0.2;
     const N = 1024, d = new Uint8Array(N * N * 4), G = this.ground;
-    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const v = o.wear(G.x0 + ((i + 0.5) / N) * total, G.z0 + ((j + 0.5) / N) * total, G), k = (j * N + i) * 4; for (let e = 0; e < 4; e++) d[k + e] = 255 * clamp(v[e]); }
     // The third value is what the grass round the camera grows by: none on somebody else's yard or road, whether it was there before or comes later.
-    const mown = (c: Claimed) => { if (c.owner !== this.root) for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const k = (j * N + i) * 4 + 2; if (d[k] && c.out(G.x0 + ((i + 0.5) / N) * total, G.z0 + ((j + 0.5) / N) * total) < 0) d[k] = 0; } }; G.o.beside!.claims().forEach(mown);
-    const wear = new DataTexture(d, N, N, RGBAFormat); wear.minFilter = wear.magFilter = LinearFilter; wear.needsUpdate = true; const late = whenClaimed(g, (c) => { mown(c); wear.needsUpdate = true; });
+    const mown = (c: Claimed) => { if (c.owner !== this.root) for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const k = (j * N + i) * 4 + 2; if (d[k] && c.out(G.x0 + ((i + 0.5) / N) * total, G.z0 + ((j + 0.5) / N) * total) < 0) d[k] = 0; } };
+    const paint = () => { for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const v = o.wear(G.x0 + ((i + 0.5) / N) * total, G.z0 + ((j + 0.5) / N) * total, G), k = (j * N + i) * 4; for (let e = 0; e < 4; e++) d[k + e] = 255 * clamp(v[e]); } G.o.beside!.claims().forEach(mown); wear.needsUpdate = true; };
+    const geo = new BufferGeometry(), wear = new DataTexture(d, N, N, RGBAFormat); wear.minFilter = wear.magFilter = LinearFilter; const late = whenClaimed(g, (c) => { if (!isLater(geo)) { mown(c); wear.needsUpdate = true; } });
     if (o.floor.track && o.paths?.length) { const bytes = laneMap(o.paths, G.x0, G.z0, total, N), map = new DataTexture(bytes, N, N, RGBAFormat); map.minFilter = map.magFilter = LinearFilter; map.needsUpdate = true; this.lanes = { map, bytes, track: o.floor.track }; }
-    const m = G.mesh(0.04, 0.5), geo = new BufferGeometry(); geo.setAttribute('position', new BufferAttribute(m.position, 3)); geo.setAttribute('normal', new BufferAttribute(m.normal, 3)); geo.setAttribute('uv', new BufferAttribute(m.uv, 2)); geo.setIndex(new BufferAttribute(m.index, 1));
     const floor = new Mesh(geo, floorMaterial(this.floors, wear, { x0: G.x0, z0: G.z0, size: total }, { ...o.floor, lanes: this.lanes?.map })); floor.name = name + ' ground'; floor.userData.wear = wear; floor.frustumCulled = false;
     (floor.material as any).color.setRGB(0.11 * this.bright, 0.1 * this.bright, 0.06 * this.bright);
-    this.root.add(floor); const deaf = yields(g, this.root, floor, G, addHeights(g, floor, G), [0.04, 0.5]);
+    this.root.add(floor); lay(floor, G, [0.04, 0.5], paint); const deaf = yields(g, this.root, floor, G, addHeights(g, floor, G), [0.04, 0.5]);
     this.dark = o.dark ?? 0.86; this.flora = new Flora(g, { leaf: (n) => leafMaterial(this.sheets, n, { relief: 1.2, rich: 1, thin: 0.6 }), bark: (n) => barkMaterial(this.barks, n, { dark: o.dark ?? 0.86 }), stone: (n) => stoneMaterial(this.floors, o.stone ?? 'ground_cliff', n), fence: (n) => fenceMaterial(n), picture: (n) => pictureMaterial(this.pictures!, n, 0.95) });
     this.wearMap = wear; this.left = o.end; this.toEnd = ends(g, this.root, o.end);
     this.flora.reach = 900; this.flora.home = this.root;
     abide(g, `${name} ${this.root.id}`, this.root, {
-      begin: () => {
-        this.planted = true; const taken = occupied(g, G), free: Free = (x, z, r) => !taken(x, z, r) && !G.covered(x, z, r) && !inAny(this.keep, x, z);
-        // The fence stands a hand behind the end; thicker things keep off it.
-        this.fence(o.fence, trace((x, z) => o.end(x, z) + 0.4, [0, 0]), (o.paths ?? []).map((p) => p.points), free, o.deepest); for (const f of this.later.splice(0)) f((x, z, r) => (r < 0.3 || Math.abs(o.end(x, z) + 0.4) > 0.3 + r * 0.6) && free(x, z, r));
-        this.cast(); this.plant(); misplaced(g, name, o.end);
-      },
+      begin: () => this.sowing(name, o),
       step: (dt) => { this.flora.step(dt); if (o.hold) for (const p of playersOf(g)) if (!p.vehicle) slow(g, o.hold(p.position.x, p.position.z), p); },
       frame: (dt) => { this.frame(dt); for (const f of this.eachPicture) f(this.g.engine.eye.position); }, through: (view, eye) => { this.through(view, eye); for (const f of this.eachPicture) f(eye); },
       end: () => { deaf(); late(); this.end(); this.carpets.forEach((c) => c.end()); geo.dispose(); wear.dispose(); this.lanes?.map.dispose(); G.fade(); },
     });
+  }
+  private *sowing(name: string, o: ConstructorParameters<typeof Open>[2]): Generator<unknown, void, void> {
+    const { g, ground: G } = this; this.planted = true; const taken = occupied(g, G), free: Free = (x, z, r) => !taken(x, z, r) && !G.covered(x, z, r) && !inAny(this.keep, x, z);
+    // The fence stands a hand behind the end; thicker things keep off it.
+    this.fence(o.fence, trace((x, z) => o.end(x, z) + 0.4, [0, 0]), (o.paths ?? []).map((p) => p.points), free, o.deepest); for (const f of this.later.splice(0)) { f((x, z, r) => (r < 0.3 || Math.abs(o.end(x, z) + 0.4) > 0.3 + r * 0.6) && free(x, z, r)); yield; }
+    this.cast(); yield shapesThere(); this.plant(); misplaced(g, name, o.end);
   }
   /** Metres to the right of the nearest lane's middle and outside its edge, at most 4. */
   lane(x: number, z: number): { side: number; edge: number } {

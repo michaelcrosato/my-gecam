@@ -1,6 +1,6 @@
 // Whole rounds in one shared world without a browser: the hub's own client, bridge and round (tools/hub/, unchanged), its poor network, and on every copy a real session of the engine: players, people, doors,
 // cars, guns, rules. All on one clock that nobody has to wait for. No picture is taken and no sound is made.
-import { type Bench, DT, load, open, Paper } from './seats-lab.ts'; // first of all: see there
+import { type Bench, DT, load, Paper, sessionOf } from './seats-lab.ts'; // first of all: see there
 import fs from 'node:fs';
 import vm from 'node:vm';
 import type { Session } from '../engine/src/core/session.ts';
@@ -13,7 +13,7 @@ export { DT, load };
 const tool = (f: string): URL => new URL(`../tools/hub/${f}`, import.meta.url);
 const { createBridge, createLocalNetwork } = await import(tool('bridge.js').href), { createRound } = await import(tool('round.js').href), { createSmooth, smoothChecks } = await import(tool('smooth.js').href);
 const CLIENT = new vm.Script(fs.readFileSync(tool('session.js'), 'utf8'), { filename: 'session.js' });
-(globalThis as any).requestAnimationFrame ??= () => 0; (globalThis as any).reportError ??= (e: unknown) => { throw e; };
+(globalThis as any).document ??= { hidden: false, pointerLockElement: null, exitPointerLock() {} }; (globalThis as any).requestAnimationFrame ??= () => 0; (globalThis as any).reportError ??= (e: unknown) => { throw e; };
 
 export interface Copy { key: string; id: number; session: Session; bench: Bench; run: any; world: World; papers: Paper[]; client: HubClient; bridge: any; alive: boolean; hidden: boolean; ends: string | null; posts: any[]; lines: string[]; errors: string[]; /** Letters it has sent to each of the others. */ letters: number; longest: number }
 export interface Plan {
@@ -34,7 +34,7 @@ export async function share(o: Plan): Promise<Shared> {
   const coord = createRound({ round: 1, players, hostKey: `p${o.host ?? 0}`, serverKey: o.server ? 'server' : null, seed, gate: true, clock: C, mode: 'shared-world', play: o.how ?? 'co-op', limitMs: 600000, deliver: (key: string, m: any) => hub.send(key, { k: 'h', r: 1, m }), onStatus: (s: any) => { status = s; }, onEnd: (r: any) => { record = r; } }); hub.onMessage((from: string, env: any) => { if (env.k === 'c' && env.r === 1) coord.receive(from, env.m); });
   const copies: Copy[] = [], seats = [...players.map((p) => ({ key: p.key, id: p.slot })), ...(o.server ? [{ key: 'server', id: n }] : [])];
   for (const { key, id } of seats) {
-    const end = net.endpoint(key), listeners: ((e: any) => void)[] = [], { session, bench } = open({ together: `shared-world ${o.how ?? 'co-op'} 1-4`, ...o.spec }), c = { key, id, session, bench, run: null, papers: [], alive: true, hidden: false, ends: null, posts: [], lines: [], errors: [], letters: 0, longest: 0 } as unknown as Copy; copies.push(c);
+    const end = net.endpoint(key), listeners: ((e: any) => void)[] = [], { s: session, bench } = sessionOf({ together: `shared-world ${o.how ?? 'co-op'} 1-4`, ...o.spec }), c = { key, id, session, bench, run: null, papers: [], alive: true, hidden: false, ends: null, posts: [], lines: [], errors: [], letters: 0, longest: 0 } as unknown as Copy; copies.push(c);
     c.bridge = createBridge({ key, round: 1, coordinator: 'hub', step: null, net: end, clock: C, post: (m: any) => { const q = JSON.parse(JSON.stringify(m)); C.setTimeout(() => { if (c.alive) for (const f of [...listeners]) f({ source: parent, data: q, origin: 'null' }); }, 0); }, onProgress() {} }); end.onMessage((from: string, env: any) => c.bridge.fromNet(from, env));
     const parent = { postMessage: (m: any) => { const q = JSON.parse(JSON.stringify(m)); if (q.type === 'send') { const l = JSON.stringify(q.data).length; c.letters += l; if (q.reliable === false) c.longest = Math.max(c.longest, l); } else c.posts.push({ at: C.T, ...q }); C.setTimeout(() => { if (c.alive) c.bridge.fromGame(q); }, 0); } }, say = (...a: unknown[]) => { c.lines.push(a.map(String).join(' ')); };
     const page: any = { console: { log: say, warn: say, error: say, info() {}, debug() {} }, parent, performance: C.performance, setTimeout: C.setTimeout, clearTimeout: C.clearTimeout, location: { search: '?aihub=1', pathname: '/game.html', hash: '' }, addEventListener: (t: string, f: (e: any) => void) => { if (t === 'message') listeners.push(f); }, removeEventListener() {} };

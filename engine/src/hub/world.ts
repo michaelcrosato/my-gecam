@@ -110,7 +110,8 @@ export abstract class World implements Link {
     if (!(o as Object3D).isObject3D) return null; const t = this.run.things!, { name, parent } = o as Object3D;
     for (const kind of ['person', 'vehicle'] as const) for (const [, x] of t.all<Any>(kind)) { if (x.object === o) return `${t.word(x)}.`; if (kind === 'vehicle' && parent === x.object && x.placed?.(name) === o) return `${t.word(x)}.${name}`; } return null;
   }
-  game(run: GameRun): Game { if (!this.telling) { this.run = run; this.telling = new Telling(run, this.decides ? (...a) => this.tells('call', ...a) : null); } return this.telling.game; }
+  /** What the game's own code gets. A world whose people had not all come in time is built a second time: then all that was known of the first is void. */
+  game(run: GameRun): Game { if (!this.telling || this.run !== run) { this.run = run; this.telling = new Telling(run, this.decides ? (...a) => this.tells('call', ...a) : null); } return this.telling.game; }
   his(p: Player, part: 'cam' | 'ui' | 'input'): Any { return this.telling?.his(p, part) ?? (p as Any).g[part]; }
   abstract ask(what: Wish, who: number, ...n: number[]): void;
   abstract moves(vehicle: object): boolean;

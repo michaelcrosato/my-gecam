@@ -38,5 +38,16 @@ export async function openRenderer(canvas: HTMLCanvasElement | OffscreenCanvas, 
   if (!(r.backend as any).isWebGPUBackend) throw new NoWebGpu('three.js did not start on WebGPU.');
   r.setPixelRatio(1);
   (r as any).frameAutoUpdate = false; // the engine decides when a new picture starts
+  inOneGo((r.backend as any).textureUtils._getPassUtils(), device);
   return r;
+}
+/**
+ * three.js sends the smaller copies of every single picture to the card by themselves. A world begins with hundreds of pictures, and there it was that much more work for the card's process
+ * than the pictures themselves: they go together, at the latest before anything else is sent.
+ */
+function inOneGo(passes: { generateMipmaps(t: GPUTexture, enc?: GPUCommandEncoder | null, layers?: Set<number> | null): void }, device: GPUDevice): void {
+  const { queue } = device, submit = queue.submit.bind(queue), make = passes.generateMipmaps.bind(passes); let enc: GPUCommandEncoder | null = null;
+  const send = (): void => { if (!enc) return; const all = enc; enc = null; submit([all.finish()]); };
+  queue.submit = (list) => { send(); submit(list); };
+  passes.generateMipmaps = (t, own = null, layers = null) => { if (own) return make(t, own, layers); if (!enc) { enc = device.createCommandEncoder({ label: 'mipmaps' }); queueMicrotask(send); } make(t, enc, layers); };
 }

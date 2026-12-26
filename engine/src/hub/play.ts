@@ -41,15 +41,15 @@ export class RoundPlay implements Hooks {
   private steps = 0;
   /** What stood still before we made the whole world stand: a sheet of paper that is up from the beginning. */
   private held: ((dt: number) => void) | null = null;
-  private timer: ReturnType<typeof setInterval>;
+  private ticks: () => void;
   private from: { x: number; y: number; z: number } | null = null;
   private far = 0;
 
   constructor(s: Session, client: HubClient, info: RoundInfo) {
     this.s = s; const r = (this.round = new Round(client, info, this)); this.world = r.mode !== 'shared-world' ? null : r.hosts ? new Host(r) : new Follower(r);
     this.part = { mode: r.mode, players: r.players, me: r.me, limit: r.limit, get seconds() { return r.now; } }; tongue.meet(r.players.map((p) => nameOf(p)));
-    // A page that nobody sees gets no refreshes, and timers there run once a second: the world goes on all the same, and what comes in from others wakes it as well.
-    this.timer = setInterval(() => { this.round.tick(); this.woken(); }, 200);
+    // A page that nobody sees gets no refreshes: the world begins and goes on all the same. What comes in from others wakes it as well.
+    this.ticks = ticking(() => { this.round.tick(); this.woken(); });
   }
   woken(): void { if (this.round.now >= 0 && performance.now() - this.s.turned > 150) this.s.turn(performance.now(), false); }
 
@@ -57,7 +57,7 @@ export class RoundPlay implements Hooks {
   cast(g: GameRun, state: unknown): void { this.world?.begin(g, state); if (this.round.mode === 'ghost' && this.round.players.length > 1) this.ghosts = new Ghosts(g, this.round); }
   /** The world is built and waits for the start: a camcorder on standby, whose picture is live and in which nothing moves. */
   wait(): void { const e = this.s.engine; this.held = e.still; e.still = () => undefined; }
-  private go(): void { if (this.on) return; this.on = true; this.s.engine.still = this.held; this.s.screens?.sign?.(null); }
+  private go(): void { if (this.on) return; this.on = true; this.s.input.stays = true; this.s.engine.still = this.held; this.s.screens?.sign?.(null); }
 
   /** Steps that are due now: before the start as many as the camera needs to go on recording, then what the hub's clock says. */
   due(was: number, dt: number): number {
@@ -88,6 +88,7 @@ export class RoundPlay implements Hooks {
   state(): number[] | null { return this.ghosts?.state() ?? null; }
   heard(d: unknown, from: number, sent: number): void { this.world?.heard(d, from, sent); this.ghosts?.heard(d, from); }
   left(who: { id: number }): void { this.world?.left(this.round.players.findIndex((p) => p.id === who.id) + 1); this.ghosts?.gone(who.id); }
+  back(): void { this.ghosts?.again(); }
 
   // ---- what it reports -----------------------------------------------------------------------------------------------
   private measure(): void {
@@ -102,24 +103,38 @@ export class RoundPlay implements Hooks {
   }
   private get time(): number { return Math.max(1, Math.round(this.round.now * 1000)); }
   private sum(r: Results): Record<string, unknown> {
-    const v = this.s.trial?.over; if (v) return this.told(v);
+    const { trial } = this.s; if (trial) return this.told(trial.over ?? trial.end(r.won));
     return r.score !== undefined ? { score: r.score } : r.won ? { time: this.time } : { score: this.standing().score };
   }
-  private told(v: Verdict): Record<string, unknown> { return { ...v, label: show('count', v.label), time: this.time }; }
+  private told(v: Verdict): Record<string, unknown> { return { ...v, label: [...show('count', v.label)].slice(0, 24).join(''), time: this.time }; }
   /** Time is up, and this player was still at it. */
   final(): Record<string, unknown> {
     const { trial, run } = this.s, { world } = this; if (world instanceof Host) { const r = this.last?.r ?? world.called(); if (!this.last) world.ends(r); return world.sum(r); }
-    return trial ? this.told(trial.late(this.round.now)) : run.over ? this.sum(run.over) : { score: this.standing().score };
+    return run.over ? this.sum(run.over) : trial ? this.told(trial.late(this.round.now, run.time)) : { score: this.standing().score };
   }
 
   // ---- how it ends --------------------------------------------------------------------------------------------------
   over(): void {
-    clearInterval(this.timer); this.s.stop(); this.s.input.stopRumble(); if (globalThis.document?.pointerLockElement) document.exitPointerLock();
+    this.ticks(); this.s.stop(); this.s.input.stopRumble(); this.s.input.stays = false; if (globalThis.document?.pointerLockElement) document.exitPointerLock();
     void Desk.current?.context.suspend().catch(() => undefined); // after this nothing here makes a sound
     this.s.screens?.done?.();
   }
-  /** The game has broken down, or the graphics card is gone. What the player had counts; before the start nobody waits for him. */
-  broke(e: unknown): void { if (this.round.outcome) return; if (this.round.playing && !this.world) this.round.result(this.final()); else this.round.fail(e); } // one world for several: without its host there is none, and whoever is only told has left it
+  /** The game has broken down, or the graphics card is gone. What the player had counts, but nobody has held out in a world that is no more; before the start nobody waits for him. */
+  broke(e: unknown): void {
+    if (this.round.outcome) return; if (!this.round.playing || this.world) { this.round.fail(e); return; } // one world for several: without its host there is none, and whoever is only told has left it
+    const { trial } = this.s; this.round.result(trial ? this.told(trial.over ?? trial.end(false)) : this.final());
+  }
+}
+
+/**
+ * Five times a second, for as long as the round lasts. A page that is hidden for more than five minutes gets its own timers once a minute only; those of a worker go on, and what they
+ * say comes in at once. Where none may be started, the page's own timer has to do.
+ */
+function ticking(fn: () => void): () => void {
+  try {
+    const url = URL.createObjectURL(new Blob(['setInterval(() => postMessage(0), 200)'], { type: 'text/javascript' })), w = new Worker(url); let stop = (): void => w.terminate(); w.onmessage = fn;
+    w.onerror = (e) => { e.preventDefault(); w.terminate(); const t = setInterval(fn, 200); stop = () => clearInterval(t); }; return () => { stop(); URL.revokeObjectURL(url); };
+  } catch { const t = setInterval(fn, 200); return () => clearInterval(t); }
 }
 
 const nameOf = (p: { name?: string }): string => String(p.name ?? '').slice(0, 24);
@@ -135,6 +150,7 @@ export async function playRound(s: Session, client: HubClient, info: RoundInfo, 
   if (id !== null && !is) throw new Error(`This game has no challenge called "${id}".`);
   const p = (s.round = new RoundPlay(s, client, info)); if (p.world) takeSeats(s, info, p.world); s.scene = id === null ? null : { challenge: id }; s.tries = Math.max(0, (info.attempt ?? 1) - 1);
   await s.begin(false, worldOf(s.spec.seed, is ?? null, id, info, (label) => client.rng(label)));
+  if (p.round.failed) return; // the graphics card is gone meanwhile
   s.screens?.sign?.('STBY'); p.wait(); up(); s.loop();
   await s.engine.device.queue.onSubmittedWorkDone(); p.round.ready();
 }

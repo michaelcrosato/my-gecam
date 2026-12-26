@@ -39,8 +39,10 @@ export class Bench {
   reset(seed: number): void { for (const s of [...this.systems.values()].reverse()) s.end?.(); this.systems.clear(); this.scripts = new Scripts(); this.scene = new THREE.Scene(); this.extra.length = 0; this.panes = this.panes.slice(0, 1); this.rng = new Random(seed); this.time = this.tick = 0; this.eye.position.set(0, 1.6, 0); this.eye.quaternion.identity(); this.still = null; }
   step(): void { if (this.still) return this.still(DT); this.time += DT; this.tick++; this.scripts.step(DT); for (const s of this.systems.values()) s.step?.(DT); this.scene.updateMatrixWorld(); }
   picture(): void { for (const s of this.systems.values()) s.frame?.(DT); this.scene.updateMatrixWorld(); if (this.panes.length > 1) for (const p of this.panes) for (const s of this.systems.values()) { s.through?.(p.view, p.eye, DT); void s.unseen?.(p.view); } this.view.index++; }
-  /** How often it was asked for a first picture. */ warmed = 0;
+  /** A world is opened in one go here: nobody watches. */
+  first = async (): Promise<void> => this.step(); opened(): void {} /** How often it was asked for a first picture. */ warmed = 0;
   warmUp = async (): Promise<void> => { this.warmed++; };
+  async piecemeal(next: () => IteratorResult<unknown, unknown>, between?: () => Promise<void>): Promise<unknown> { for (;;) { const r = next(); if (r.done) return r.value; await between?.(); } }
 }
 
 /** A screen that writes down what it is told. `offered` is the prompt of the last step. */
@@ -63,18 +65,20 @@ class Skies { frozen = false; night = false; wet = 0; falling = 0; snowing = fal
 Object.assign(PARTS, { ui: Paper, sky: Skies, sound: quiet() });
 
 export interface Play { session: Session; run: any; bench: Bench; papers: Paper[]; go(seconds: number, each?: (t: number) => void): void; press(n: number, action: string, seconds?: number): void; hold(n: number, action: string, v: number | boolean | readonly [number, number]): void; log(): string[] }
-/** A game that has been opened and not begun, on a floor of concrete, 200 m wide. */
-export function open(spec: any): { session: Session; bench: Bench } {
+/** The engine's own session for a game that stands on a floor of concrete, 200 m wide, with everything loaded that Node can read. Nothing is built yet. */
+export function sessionOf(spec: any): { s: Session; bench: Bench } {
   const { build, ...rest } = spec, cars = stage(1).assets as any, items = { ...cars.source.items, ...all, ...Object.fromEntries([...Object.entries(index), ...Object.entries(planes)].map(([id, it]) => [id, { id, ...it }])) }, bench = new Bench(), store = new Store('Lab', undefined, memory());
   const s = new (Session as any)(game({ title: 'Lab', controls: 'walk', autopilot() {}, build: (g: any) => { g.world.add(slab(0, -0.5, 0, 200, 1, 200), { surface: 'concrete' }); return build?.(g) ?? {}; }, ...rest }), { items, bytes: async () => new Uint8Array() }, bench, store, new Settings(store.part('prefs'))) as Session;
-  for (const list of [cars.ready as Map<string, unknown>, loaded, clips, bodies]) for (const [k, v] of list) (s.assets as any).ready.set(k, v); for (const [id, it] of Object.entries(planes)) (s.assets as any).ready.set(id, { item: { id, ...it }, scene: (it as any).files?.model ? new THREE.Group() : null }); return { session: s, bench };
+  for (const list of [cars.ready as Map<string, unknown>, loaded, clips, bodies]) for (const [k, v] of list) (s.assets as any).ready.set(k, v); for (const [id, it] of Object.entries(planes)) (s.assets as any).ready.set(id, { item: { id, ...it }, scene: (it as any).files?.model ? new THREE.Group() : null });
+  return { s, bench };
 }
 /**
- * A game in one of its ways to play together, or alone. It stands on a floor of concrete, 200 m wide. `auto`: the autopilot plays for everybody. Without it the
+ * A game in one of its ways to play together, or alone. `auto`: the autopilot plays for everybody. Without it the
  * players do what `press` and `hold` say, by number.
  */
 export async function play(spec: any, o: { way?: string; count?: number; seed?: number; plan?: Partial<SeatPlan>[]; auto?: boolean; link?: Link } = {}): Promise<Play> {
-  Paper.all = []; const { session: s, bench } = open(spec); s.replays = false; s.asPlayer = true; s.sit(o.way ?? null, { count: o.count, plan: o.plan, link: o.link }); await s.begin(!!o.auto, o.seed ?? 1); const run = s.run as any;
+  const { s, bench } = sessionOf(spec); Paper.all = [];
+  s.replays = false; s.asPlayer = true; s.sit(o.way ?? null, { count: o.count, plan: o.plan, link: o.link }); await s.begin(!!o.auto, o.seed ?? 1); const run = s.run as any;
   const input = (n: number): any => run.seats[n - 1].input;
   return {
     session: s, run, bench, papers: Paper.all, go(seconds, each) { for (let i = 0; i < Math.round(seconds * 60); i++) { each?.(i / 60); s.step(); if (i % 2) bench.picture(); } },
