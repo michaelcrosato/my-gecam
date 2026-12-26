@@ -35,6 +35,8 @@ const HIM = shaped(SHAPES.player, { rests: undefined, bends: true });
 export interface Shown { t: number; list: number[]; k: number; car: { n: number; kind: 'vehicle' | 'plane'; list: number[] } | null }
 export function shownOut(t: number, his: readonly number[], k: number, car: { n: number; kind: 'vehicle' | 'plane'; list: readonly number[] } | null): string { const o = put(new Out().u(t, 24), LAYOUT.player, his).u(k, 5).u(car ? 1 : 0, 1); if (car) put(o.u(car.n, 17).u(car.kind === 'plane' ? 1 : 0, 1), TOLD[car.kind].layout, car.list); return o.text; }
 export function shownIn(r: In): Shown { const t = r.u(24), list = get(r, LAYOUT.player), k = r.u(5); let car: Shown['car'] = null; if (r.u(1)) { const n = r.u(17), kind = r.u(1) ? 'plane' : 'vehicle'; car = { n, kind, list: get(r, TOLD[kind].layout) }; } r.raw(0); return { t, list, k, car }; }
+/** By which name the place of a thing is told and kept, from its word: 'v3' is 'vehicle3', or 'plane3'. */
+export const recordOf = (w: string, x: object): string => `${({ p: 'person', v: kindOf(x), d: 'door', o: 'thing', m: 'mesh', l: 'lamp' } as Record<string, string>)[w[0]!] ?? w[0]}${w.slice(1)}`;
 /** An axis or half of a stick on its way: the step, and bits. */
 export const STICK = [1 / 15, 5] as const;
 /** Cars and aircraft say the same numbers, aircraft faster ones. */

@@ -8,7 +8,7 @@ import type { Person } from '../people/person.ts';
 import type { Car } from '../vehicles/car.ts';
 import { changes, parts, type Plain } from './mirror.ts';
 import { head, In, Out, put } from './wire.ts';
-import { BATCH, DT, type Event, FLOW, hung, kindOf, Mover, PACKET, SELDOM, type Shown, shownIn, shownOut, STATE, STICK, TOLD, World } from './world.ts';
+import { BATCH, DT, type Event, FLOW, hung, kindOf, Mover, PACKET, recordOf, SELDOM, type Shown, shownIn, shownOut, STATE, STICK, TOLD, World } from './world.ts';
 
 type Any = any;
 type At = { readonly x: number; readonly y: number; readonly z: number };
@@ -71,7 +71,7 @@ export class Host extends World {
   protected start(): void {
     const { run } = this, t = run.things!, all = run.players as readonly Player[]; this.first = { sum: t.sum(), counts: t.counts() }; this.events = []; this.guests = all.filter((p) => !p.here).map((p) => new Guest(p, this.round.players[p.n - 1]!.id)); for (const g of this.guests) { g.own = this.own(g); g.known.set(`P${g.p.n}`, this.plain(g.p.facts())); }
     for (const [w, x] of this.all()) this.facts.set(w, this.plain(x.facts())); for (const p of all) { this.facts.set(`F${p.n}`, this.plain(p.fate())); this.facts.set(`P${p.n}`, this.plain(p.facts())); } for (const [n, l] of t.all<Any>('lamp')) this.lamps.set(n, [l.on, l.level, l.flicker]);
-    for (const [n, u] of t.all<Any>('use')) if (u.when) this.offers.set(n, { u, open: 0, told: 0 }); this.mirrored = this.look.take(this.state); t.onMade = (kind, n, x, how) => this.made(kind, n, x, how as Any); t.onBack = (_kind, _n, x, how) => { const o = { ...(how as object) }; delete (o as Any).at; this.tells('back', t.word(x), o, placeOf(x)); }; t.onGone = (_kind, _n, x) => { const w = t.word(x)!; this.facts.delete(w); this.tells('gone', w); };
+    for (const [n, u] of t.all<Any>('use')) if (u.when) this.offers.set(n, { u, open: 0, told: 0 }); this.mirrored = this.look.take(this.state); t.onMade = (kind, n, x, how) => this.made(kind, n, x, how as Any); t.onBack = (_kind, _n, x, how) => { const o = { ...(how as object) }; delete (o as Any).at; this.tells('back', t.word(x), o, placeOf(x)); }; t.onGone = (_kind, _n, x) => { const w = t.word(x)!; this.facts.delete(w); this.were.delete(x); this.stood.delete(x); this.entries.delete(recordOf(w, x)); this.tells('gone', w); };
     this.remember(); run.engine.use('what the game has moved', { step: () => this.compare() }, 0.5); // right after the game's own code
   }
 
@@ -86,7 +86,7 @@ export class Host extends World {
       const [n, what, p, s, c, x] = E[i]!; if (what !== 'call' || p !== part || c !== call) continue; if (n === this.n && seats && s && !((s as number) & seats) && JSON.stringify(x) === text) { E[i]![3] = (s as number) | seats; return; }
       if (s === seats && LAST.test(call) && (call !== 'hum' || JSON.stringify((x as Plain[])[0]) === JSON.stringify(args[0]))) { E.splice(i, 1); break; }
     }
-    if (call === 'ask') for (const g of this.guests) if (!seats || seats & (1 << (g.p.n - 1))) g.asked = this.n; E.push([this.n, 'call', part, seats, call, args]);
+    if (call === 'cut>') this.fates(); if (call === 'ask') for (const g of this.guests) if (!seats || seats & (1 << (g.p.n - 1))) g.asked = this.n; E.push([this.n, 'call', part, seats, call, args]);
   }
   /** Something was made that the others do not have: from what, where it is, and its chance. */
   private made(kind: Kind, n: number, x: Any, how: Any): void {
@@ -134,7 +134,7 @@ export class Host extends World {
     else { const said = this.learn.value(a[0]); if (typeof said === 'string' && a[1] === g.asked) run.as(p, () => (p as Any).g.ui.answer(said)); } // the question he means is still the one that is open
   }
   /** Whoever has been asked something and is gone will not answer: nobody waits for him. */
-  override left(n: number): void { const p = this.run?.players[n - 1]; if (p && !p.gone) (p as Any).g.ui.answer?.(''); super.left(n); }
+  override left(n: number): void { const p = this.run?.players[n - 1]; if (p && !p.gone) (p as Any).g.ui.answer?.(''); const was = p && !p.out; super.left(n); if (was && this.run.players.every((q) => q.out)) this.deserted = true; }
   /** Was he there when he was seen there? Whoever shoots at what is shown to him hits what was here a moment ago; and if this copy is slow, what it has not come to yet: then where he is now counts. */
   private was([kind, n, , , , , x, y, z, when]: number[]): boolean {
     const { run } = this, g = kind === 1 ? this.guests.find((q) => q.p.n === n) : undefined, it = kind === 1 ? run.players[n! - 1] : run.things!.get<Any>(kind === 2 ? 'vehicle' : 'person', n!); if (!it) return false; let at: readonly number[] | null = null;
@@ -159,8 +159,15 @@ export class Host extends World {
     for (const g of others) this.order(g); if (n % SELDOM === 0) { this.seldom(); this.telling.look(); } if (n % STATE === 0) this.mirror();
     this.letters = Math.min(FLOW, this.letters + ((n - this.at) / 60) * FLOW); this.at = n; if (n % 2 === 0) this.everything(n, others); if (n - this.batched >= BATCH && this.events.length) this.batch(n); this.remember();
   }
-  /** Against each other one alone has nobody left to beat: unless the rules say otherwise, he has won. */
-  private alone(): void { const { run } = this, left = run.seats.filter((s) => !s.gone); if (run.over || run.play.how !== 'versus' || left.length > 1 || run.seats.length < 2) { this.since = this.n; return; } if (this.n - this.since > 60) run.end({ winner: left.map((s) => run.players[s.n - 1]!) }); }
+  /**
+   * Nobody is left to go on with. Against each other whoever is alone has nobody left to beat: he has won. On one side it is over when the last one who was still in it has gone, for those who are out can do
+   * nothing any more. The rules may say something else first: a second, or five.
+   */
+  private alone(): void {
+    const { run } = this, { seats } = run, left = seats.filter((s) => !s.gone), versus = run.play.how === 'versus'; if (run.over || seats.length < 2 || (versus ? left.length > 1 : !this.deserted)) { this.since = this.n; return; }
+    if (this.n - this.since > (versus ? 60 : 300)) run.end(versus ? { winner: left.map((s) => run.players[s.n - 1]!) } : { won: false });
+  }
+  private deserted = false;
   private since = 0; private full = 0; private waited = 0;
   /** Who has the wheel of a vehicle in which somebody sits elsewhere: he himself, unless the rules have given it to a driver. And wherever they have put it, there he goes on. */
   private wheel(g: Guest): void {
@@ -169,7 +176,7 @@ export class Host extends World {
   }
   /** What changes seldom: whoever begins something else, a door that is locked, a lamp that goes out, what the rules have made of a player. */
   private seldom(): void {
-    const { run } = this, tell = (w: string, now: unknown): void => { const f = this.news(w, now, this.facts); if (f !== undefined) this.events.push([this.n, 'facts', w, f]); }; for (const [w, x] of this.all()) tell(w, x.facts()); for (const p of run.players as readonly Player[]) { tell(`F${p.n}`, p.fate()); tell(`P${p.n}`, p.facts()); }
+    const { run } = this, tell = (w: string, now: unknown): void => { const f = this.news(w, now, this.facts); if (f !== undefined) this.events.push([this.n, 'facts', w, f]); }; for (const [w, x] of this.all()) tell(w, x.facts()); this.fates(); for (const p of run.players as readonly Player[]) tell(`P${p.n}`, p.facts());
     for (const g of this.there) { const [action, label] = ((g.p as Any).g.ui.prompt ?? []) as string[], is = action ? `${action} ${label}` : ''; if (is !== g.prompt) { g.prompt = is; this.tells('offer', g.p.n, action ?? null, label ?? null); } }
     for (const [n, l] of run.things!.all<Any>('lamp')) { const was = this.lamps.get(n), level = l.dances ? 1 : l.level; if (was && was[0] === l.on && Math.abs(was[1] - level) < 0.02 && Math.abs(was[2] - l.flicker) < 0.02) continue; this.lamps.set(n, [l.on, level, l.flicker]); this.events.push([this.n, 'facts', `l${n}`, { '=': l.facts() }]); }
     const at = new Vector3(); for (const [n, o] of this.offers) {
@@ -182,6 +189,8 @@ export class Host extends World {
    * What has changed in the game's state since it was told last. It waits while there is hardly any room, for where everybody is must get through whatever a game keeps in there; nothing is lost by that, the
    * next word says all of it.
    */
+  /** What the rules have made of everybody who plays. Every few steps, and before the end of a cut: whoever is put somewhere else in it is there in the first picture after it. */
+  private fates(): void { for (const p of this.run.players as readonly Player[]) { const f = this.news(`F${p.n}`, p.fate(), this.facts); if (f !== undefined) this.events.push([this.n, 'facts', `F${p.n}`, f]); } }
   private mirror(): void {
     if (this.letters < FLOW * 0.4) { this.full ||= this.n; if (this.n - this.full === 30 && ++this.waited > 2) this.lacks('its state changes faster than it can be told: players elsewhere get it late. Keep in it what they need, and let show() work out what follows from that.'); return; } this.full = 0;
     const now = this.look.take(this.state); if (now === undefined) return; const c = changes(this.mirrored, now, this.look.from); this.mirrored = now; if (c !== undefined) for (const p of parts(c, 6000)) this.events.push([this.n, 'state', p as Plain]); if (!this.look.full) this.lacks('its state holds more than 3000 objects: players elsewhere get only a part of it.'); }
