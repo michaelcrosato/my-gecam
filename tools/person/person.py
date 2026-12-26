@@ -572,7 +572,8 @@ def look(id):
     level['weight'] = level['weight'] / 255
     for name, im in zip(('body', 'close', 'tape'), check(Someone(head, level, b['joints'], b['parent']))):
         save(HOME / 'out' / id / f'{name}.png', im)
-    say('Look at them, all three, at full size:\n  ' + '\n  '.join(str(HOME / 'out' / id / f'{n}.png') for n in ('body', 'close', 'tape')))
+    if 'GECAM_CALLED' not in os.environ:  # ./gecam person names them itself, with those of the engine's camera
+        say('Look at them, all three, at full size:\n  ' + '\n  '.join(str(HOME / 'out' / id / f'{n}.png') for n in ('body', 'close', 'tape')))
 
 
 def make(what, **flags):

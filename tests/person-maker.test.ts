@@ -10,6 +10,9 @@ import path from 'node:path';
 import { after, describe, test } from 'node:test';
 import { promisify } from 'node:util';
 
+// @ts-ignore a plain module of the command line
+import { back, keep, moments } from '../tools/lib/person.mjs';
+
 const ROOT = path.join(import.meta.dirname, '..'), OWN = path.join(ROOT, 'tools/person'), index: Record<string, any> = JSON.parse(fs.readFileSync(path.join(ROOT, 'library/index/people.json'), 'utf8'));
 const python = ['python3', 'python'].find((p) => spawnSync(p, ['-c', 'import sys; sys.exit(sys.version_info < (3, 9))']).status === 0), skip = python ? false : 'Python is missing';
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'gecam-person-')), env = { ...process.env, GECAM_PERSON: home, PYTHONDONTWRITEBYTECODE: '1', PYTHONIOENCODING: 'utf8' };
@@ -304,5 +307,44 @@ describe('the setup goes on where it stopped', { skip }, () => {
     const mixed = await fetched(body, sum, other.subarray(0, 120000), []); assert.ok(mixed.ok && mixed.file?.equals(body), mixed.said); assert.deepEqual(mixed.asked, ['bytes=120000-', 'whole']);
     const changed = await fetched(other, sum, null, []); assert.ok(!changed.ok && !changed.file); assert.match(changed.said, /is not the file it was/); assert.deepEqual(changed.asked, ['whole']);
     const dead = await fetched(body, sum, null, Array.from({ length: 9 }, () => ({ cut: 90000, whole: true }))); assert.ok(!dead.ok && dead.part); assert.match(dead.said, /could not be fetched[^]*goes on where it stopped/); assert.equal(dead.asked.length, 5, 'it gives up after a while');
+  });
+});
+
+describe('whoever is made anew does not cost the one who was there', () => {
+  /** A library and a workshop of their own, in which every file says whose it is. */
+  const world = (inWorkshop = true) => {
+    const dir = fs.mkdtempSync(path.join(home, 'before-')), at = { index: path.join(dir, 'people.json'), people: path.join(dir, 'people'), workshop: path.join(dir, 'shop'), films: path.join(dir, 'films') }, work = path.join(at.workshop, 'work/joe'), out = path.join(at.workshop, 'out/joe');
+    const put = (f: string, text: string): void => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, text); }, read = (f: string): string | null => { try { return fs.readFileSync(f, 'utf8'); } catch { return null; } };
+    /** What Python does: photographs of these steps, whatever else belongs to the painting, and the finished files. */
+    const paint = (who: string, steps: string[]): void => { for (const k of steps) put(path.join(work, k, 'photo.png'), `${k} of ${who}`); put(path.join(work, 'who.json'), `words of ${who}`); }, finish = (who: string): void => { put(path.join(work, 'painted.pkl'), `paint of ${who}`); for (const f of ['joe.blobs', 'full.npz', 'body.png', 'close.png', 'entry.json']) put(path.join(out, f), `${f} of ${who}`); };
+    const aside = (steps: string[]): void => { for (const k of steps) { let n = 1; while (fs.existsSync(path.join(work, `${k}-old${n}`))) n++; fs.renameSync(path.join(work, k), path.join(work, `${k}-old${n}`)); } }, library = (who: string): void => { put(path.join(at.people, 'joe.blobs'), `library ${who}`); put(at.index, JSON.stringify({ ann: { kind: 'person', about: 'somebody else' }, joe: { kind: 'person', about: `entry of ${who}` } })); put(path.join(at.films, 'person-joe.png'), `film of ${who}`); };
+    const is = () => ({ library: read(path.join(at.people, 'joe.blobs')), entry: JSON.parse(read(at.index)!).joe.about, words: read(path.join(work, 'who.json')), blobs: read(path.join(out, 'joe.blobs')), body: read(path.join(out, 'body.png')), film: read(path.join(at.films, 'person-joe.png')), paint: read(path.join(work, 'painted.pkl')), photos: STEPS.map((k) => read(path.join(work, k, 'photo.png'))) });
+    library('A'); if (inWorkshop) { paint('A', STEPS); finish('A'); } return { at, paint, finish, aside, library, is, before: path.join(out, 'before'), read };
+  }, STEPS = ['sides', 'corners', 'head', 'hand'], all = (who: string) => STEPS.map((k) => `${k} of ${who}`);
+  test('--again: he is kept with his words and photographs, comes back, and the new one after him', () => {
+    const w = world(), a = w.is(), moved = keep('joe', w.at); assert.deepEqual(w.is(), a, 'nothing has changed yet'); w.aside(['head']); w.paint('B', ['head']); w.finish('B'); moved(); w.library('B'); const b = w.is(); assert.deepEqual(b.photos, ['sides of A', 'corners of A', 'head of B', 'hand of A']);
+    assert.deepEqual(back('joe', w.at), { photos: true }); assert.deepEqual(w.is(), { ...a, paint: null }, 'his painting has to be made again from his photographs; it must never be the one of the other'); assert.equal(JSON.parse(w.read(w.at.index)!).ann.about, 'somebody else');
+    assert.deepEqual(back('joe', w.at), { photos: true }); assert.deepEqual(w.is(), b); assert.deepEqual(back('joe', w.at), { photos: true }); assert.deepEqual(w.is(), { ...a, paint: null }, 'as often as one likes');
+    // From him it goes on: made anew once more he is the one who is kept, and not the one he was exchanged with.
+    const again = keep('joe', w.at); w.aside(['hand']); w.paint('C', ['hand']); w.finish('C'); again(); w.library('C'); back('joe', w.at); assert.deepEqual(w.is(), { ...a, paint: null });
+  });
+  test('an attempt that breaks off half way takes nobody away, and the next one still knows whose photographs were his', () => {
+    const w = world(), a = w.is(), first = keep('joe', w.at); w.aside(STEPS); w.paint('B', ['sides', 'corners']); first(); assert.equal(w.is().library, 'library A');
+    const second = keep('joe', w.at); w.paint('B', ['head', 'hand']); w.finish('B'); second(); w.library('B'); assert.deepEqual(w.is().photos, all('B')); back('joe', w.at); assert.deepEqual(w.is(), { ...a, paint: null });
+    const third = world(), one = third.is(); let done = keep('joe', third.at); third.aside(STEPS); third.paint('B', ['sides']); done(); done = keep('joe', third.at); third.aside(['sides']); third.paint('C', STEPS); third.finish('C'); done(); third.library('C'); back('joe', third.at); assert.deepEqual(third.is(), { ...one, paint: null }, 'not those of the attempt between them');
+  });
+  test('somebody of the library who was never made on this machine comes back as well; whoever is new has nobody before him', () => {
+    const w = world(false), a = w.is(), moved = keep('joe', w.at); w.paint('B', STEPS); w.finish('B'); moved(); w.library('B'); const b = w.is(); assert.deepEqual(back('joe', w.at), { photos: false }); assert.deepEqual(w.is(), a, 'and nothing of the new one is taken for his'); back('joe', w.at); assert.deepEqual(w.is(), b);
+    assert.equal(back('ann', w.at), null); assert.equal(back('nobody', w.at), null); assert.equal(keep('nobody', w.at), null);
+  });
+  test('three moments of a sentence: lips together, half open, wide open, one after the other', () => {
+    assert.deepEqual(moments([[1, 2], [1.1, 9], [1.2, 4], [1.3, -4], [1.4, 2.6], [1.5, 0]]), [1.3, 1.4, 1.1], 'in this order, not in that of the clock'); assert.equal(new Set(moments([[1, 0], [2, 0]])).size, 1, 'whoever has no words');
+  });
+  test('the page about it names bodies that have what it says, and words that are not understood the wrong way round', { skip }, () => {
+    const page = fs.readFileSync(path.join(OWN, 'HELP.md'), 'utf8'), row = (what: string): string[] => [...new RegExp(`^\\| ${what} \\|(.*)\\|$`, 'm').exec(page)![1]!.matchAll(/`([^`]*)`/g)].flatMap((m) => m[1]!.split(' '));
+    const has: Record<string, string[]> = py("import choose\nprint(json.dumps({k: sorted(choose.read(v['about'].split('. ')[0])['outline'] | choose.BRINGS.get(k, set())) for k, v in choose.library().items()}))");
+    for (const [what, outline] of [['cap with a peak', 'cap'], ['knitted cap', 'beret'], ['fur hat with ear flaps', 'fur hat'], ['hood down on the back', 'hood down'], ['thick jacket', 'thick jacket'], ['long coat, robe', 'coat'], ['skirt, dress', 'skirt']] as const) { const l = row(what); assert.ok(l.length > 1, what); for (const id of l) assert.ok(has[id]?.includes(outline), `${id} for "${what}": ${has[id]}`); }
+    assert.deepEqual(row('hard hat, apron, shorts').map((id, i) => has[id]!.includes(['helmet', 'apron', 'shorts'][i]!)), [true, true, true]); for (const id of row('fair hair')) assert.match(index[id].about, /blond/i); assert.ok(!Object.keys(has).some((id) => /\b(?:brim|cowboy|stetson|fedora)/i.test(index[id].about)), 'somebody has a hat with a brim now: say so on the page');
+    const read = (t: string): string[] => py("import choose\nprint(json.dumps(sorted(choose.read(X)['outline'])))", t); for (const t of ['bareheaded', 'clean-shaven', 'open collar', 'no glasses']) { assert.ok(page.includes(`"${t}"`), t); assert.deepEqual(read(`a man of 50, ${t}`), [], t); } assert.deepEqual(read('a tall, lean farmer of 62 in a faded green cap with nothing written on it'), ['cap']);
   });
 });
