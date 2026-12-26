@@ -142,7 +142,8 @@ Two questions sound alike and have different answers. `g.world.sees(a, b)` asks 
 `g.engine.clear(a, b)` asks what is **drawn**, triangle by triangle; cameras that
 look for a place use it, because a noise barrier or a tower block beside a road need not be solid. What hangs before a
 window the house says itself (`Veil` in `place/buildings/shell.ts`). It knows what stood there when the
-world had been built, and leaves out what has moved or gone since: moving things are asked of `g.world`. So the answer never depends on whether a picture has
+world had been built and what has grown since, and leaves out what has moved or gone. People, crowds and vehicles are never in it, for pictures bring what rays see of them and take it away again: vehicles,
+whether they drive or stand, and doors are asked of `g.world.passing`. So the answer never depends on whether a picture has
 been drawn, and a run goes the same way unwatched, filmed at three moments or at thirty. Whatever a game's rules can read is worked out in the steps.
 
 Nor may it depend on the machine: two who play one round of 52in1 must play the same run, and one of them may be found too slow in the middle of it. So the trees that `clear` walks are not the

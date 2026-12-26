@@ -290,7 +290,7 @@ export class Engine {
     if (this.still) { this.pictureDebt += this.view.model.rate / 60; this.still(Engine.dt); return; }
     this.count();
     for (const s of this.systems.values()) s.step?.(Engine.dt);
-    if (this.settles && !--this.settles) this.survey();
+    if (this.settles) { this.settles = false; this.survey(); }
     this.pictureDebt += this.view.model.rate / 60;
   }
 
@@ -335,9 +335,9 @@ export class Engine {
     const l = a.distanceTo(b); return l <= short + 0.1 || this.sight!.clear(a, _to.copy(b).lerp(a, short / l), this.tick);
   }
   private sight: Sight | null = null;
-  private settles = 0;
-  /** A place has been built while the game runs: cameras that look for somewhere to stand shall know it. In a moment, when it has grown and nothing of it is hidden yet. */
-  grown(): void { if (this.tick > 1) this.settles = 2; }
+  private settles = false;
+  /** A place has grown while the game runs: cameras that look for somewhere to stand shall know it. From the end of this very step on, for the next picture may hide what is far away of it. */
+  grown(): void { if (this.tick > 1) this.settles = true; }
   /** Remembers everything that stands there now, on top of what it knows, and forgets what has been taken away. */
   private survey(fresh = false): void {
     const first = !this.rays.stats.still && !this.rays.stats.moving; this.scene.updateMatrixWorld(); this.sync.update(this.scene); this.rays.commit();
@@ -431,7 +431,7 @@ export class Engine {
     this.scripts.clear();
     this.scripts = new Scripts(); this.late.length = 0;
     this.release(this.scene); this.table.forget(); this.forget();
-    this.rays.dispose(); this.sight = null; this.settles = 0;
+    this.rays.dispose(); this.sight = null; this.settles = false;
     this.scene = quiet(new Scene());
     this.rays = new RayWorld(this.gpu); this.rays.keeps = !this.low;
     this.sync = new SceneSync(this.rays, this.table);

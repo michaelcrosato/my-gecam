@@ -109,6 +109,19 @@ describe('filming', { timeout: 1500000 }, () => {
     const strong = await play(), slowed = await play(true), first = s; let weak: any; s = await Stage.open(path.join(import.meta.dirname, 'games/meadow'), { gpu, width: 480, height: 360, mobile: true }); try { weak = await play(); assert.equal(await s.page.eval(() => (globalThis as any).gecam.session.engine.low), true, 'a phone gets the lighter light'); } finally { await s.close(); s = first; }
     assert.ok(strong.journal.length > 6, `only ${strong.journal.length} lines`); for (const [name, r] of [['found too slow after 12 s', slowed], ['a phone', weak]]) { assert.deepEqual(r.journal, strong.journal, `${name}: other things happen`); assert.deepEqual(r.way, strong.way, `${name}: he films from other places`); }
   });
+  test('what hides a place from a lens does not rest on the pictures that are taken, whoever moves about and whatever comes meanwhile', async () => {
+    const scene = (g: any, THREE: any) => {
+      const board = (x: number, z: number, facing: number) => g.world.add(new THREE.Mesh(new THREE.BoxGeometry(3, 2.6, 0.1), new THREE.MeshStandardMaterial({ color: '#b08d57' })), { at: [x, 1.3, z], facing, solid: false }), folk = ['man_checked_shirt', 'woman_cardigan'];
+      board(-6, -6, 30); g.vehicles.add('sedan_us', { at: [5, -7], facing: 40 }); g.people.crowd({ area: { from: [-12, -20], to: [12, -13] }, count: 10, doing: 'stand', ids: folk }); g.people.add(folk[0], { at: [-2, -3], facing: 200, holds: 'garden_gnome' });
+      g.run(function* () { yield 1; g.vehicles.add('sedan_us', { at: [-9, -10], facing: 120 }); g.people.crowd({ area: { from: [2, -4], to: [10, 2] }, count: 8, doing: 'stand', ids: folk }); g.people.add(folk[1], { at: [1, -9], holds: 'garden_gnome' }); board(2, -11, 80); board(8, -14, 10); g.engine.grown(); }); return {};
+    };
+    /** Every so many of the pictures that are due are taken, 0: none. Then a thousand looks across the meadow. */
+    const looks = async (every: number): Promise<string> => { await begin({ scene }); return s.page.evalWith({ timeout: 300000 }, async (every: number) => {
+      const x = (globalThis as any).gecam.session, e = x.engine; for (let i = 0, n = 0; i < 150; i++) { x.step(); if (!e.due) continue; if (every && n++ % every === 0) await e.draw(); else e.pictureDebt -= 1; }
+      const spot = (a: number, y: number) => e.eye.position.clone().set(Math.sin(a) * 15, y, -8 - Math.cos(a) * 15); let out = ''; for (let i = 0; i < 1000; i++) out += +e.clear(spot(i * 2.4, 0.4 + (i % 7) * 0.25), spot(i * 2.4 + 2.2 + (i % 11) * 0.17, 0.3 + (i % 5) * 0.35)); return out;
+    }, every); };
+    const none = await looks(0), hidden = none.split('0').length - 1; assert.ok(hidden > 60 && hidden < 700, `${hidden} of 1000 are hidden`); for (const every of soft ? [1] : [1, 3]) { const seen = await looks(every), other = [...seen].filter((c, i) => c !== none[i]).length; assert.equal(other, 0, `${other} of 1000 answers are others when ${every === 1 ? 'every' : 'only one in three'} picture is taken`); }
+  });
   test('slips are named on the spot', async () => {
     await begin({ scene: `(g) => { globalThis.joe = g.people.add('man_checked_shirt', { at: [2, -5], name: 'Joe' }); globalThis.car = g.vehicles.add('sedan_us', { at: [6, -14] }); return {}; }` });
     for (const [what, says] of [[`(g) => g.cam.mount(joe, [0, 1.7, 0.1])`, /Joe is a person[^]*joint\('head'\)/], [`(g) => g.cam.trackside({}, car)`, /no road/], [`(g) => g.cam.views(car, ['driver', 'hood'])`, /hood[^]*Fix/], [`(g) => g.cam.shake(1 / 0)`, /shake/], [`(g) => g.cam.film(null)`, /no body[^]*walk\(\{ as/], [`(g) => { g.cam.use('film16'); g.cam.inset(); }`, /film has no picture in picture/]] as const) await assert.rejects(() => run(what), says, what);

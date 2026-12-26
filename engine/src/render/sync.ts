@@ -88,8 +88,8 @@ export class SceneSync {
     for (const [o, e] of this.entries) if (e.seen !== this.tick) { e.ids.forEach((i) => this.rays.drop(i)); this.entries.delete(o); }
   }
 
-  /** Whose each of the ray world's things is. People are left out: their bodies are pieces that never stand still. */
-  owners(): Map<number, Object3D> { const of = new Map<number, Object3D>(); for (const [o, e] of this.entries) if (!e.bones) for (const i of e.ids) of.set(i, o); return of; }
+  /** Whose each of the ray world's things is, of all that stands there by itself: nothing of people, crowds and vehicles, nor of what they carry. */
+  owners(): Map<number, Object3D> { const of = new Map<number, Object3D>(); for (const [o, e] of this.entries) if (!e.bones && !roams(o)) for (const i of e.ids) of.set(i, o); return of; }
 
   private walk(o: Object3D): void {
     if (!o.visible) return; if (o.userData.head) this.heads.push(o.userData.head); if ((o as Blobs).isBlobs) this.cloud(o as Blobs);
@@ -148,6 +148,8 @@ export class SceneSync {
     return e;
   }
 }
+/** Does it belong to somebody who goes where he likes? Pictures bring what rays see of him, move it and take it away again, so nothing but light may rest on it. */
+const roams = (o: Object3D | null): boolean => { for (; o; o = o.parent) { const { person, vehicle, crowd } = o.userData; if (person || vehicle || crowd) return true; } return false; };
 const means = new WeakMap<BufferGeometry, number[] | null>();
 /** Average of the colours at the corners: rays need only the gist. */
 function meanColour(g: BufferGeometry): number[] | null {
