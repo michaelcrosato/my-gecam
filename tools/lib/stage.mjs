@@ -18,22 +18,23 @@ function explain(e, dir, where) {
   return [head, ...(own.length ? own : /Fix:/.test(head) ? [] : ours).slice(0, 5)].join('\n');
 }
 export class Stage {
-  static async open(dir, { gpu, width = 960, height = 720, quality, seed = null, modest = false, page = false, mobile = false, args = {}, tune = {} } = {}) {
-    const s = new Stage(); s.dir = path.resolve(dir); s.free = await takeSlot();
+  /** `whole`: the picture as a player's window of this size shows it. Without it the tape shows where its lines end, as in all pictures that were made before. */
+  static async open(dir, { gpu, width = 960, height = 720, whole = false, quality, seed = null, modest = false, page = false, mobile = false, args = {}, tune = {} } = {}) {
+    const s = new Stage(); s.dir = path.resolve(dir); s.size = [width, height]; s.free = await takeSlot();
     // A crowded graphics card is somebody else's doing and passes: wait for it instead of failing.
     for (let tries = 0; ; tries++) {
-      try { return await s.#open({ gpu, width, height, quality, seed, modest, page, mobile, args, tune }); } catch (e) {
+      try { return await s.#open({ gpu, width, height, whole, quality, seed, modest, page, mobile, args, tune }); } catch (e) {
         if (tries >= 20 || !/no memory left|vkCreateDevice|requestDevice/.test(String(e.message))) { s.free(); throw e; }
         if (!tries) console.log('(the graphics card is full: waiting for other programs to finish)');
         s.browser = s.server = s.page = undefined; await new Promise((r) => setTimeout(r, 15000));
       }
     }
   }
-  async #open({ gpu, width, height, quality, seed, modest, page, mobile, args, tune }) {
+  async #open({ gpu, width, height, whole, quality, seed, modest, page, mobile, args, tune }) {
     const s = this;
     const items = (s.items = loadIndex(s.dir)), { code } = await bundle(s.dir), preload = [...withNeeds(mentioned(s.dir, items), items)];
     s.where = sourceMapper(code, ROOT); s.packed = new Set(preload);
-    const html = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><style>html,body{margin:0;height:100%;background:#000;overflow:hidden}</style><script>${page ? `globalThis.gcPack={names:[],bytes:async(n)=>{const r=await fetch(n==='library.json'?'/library/needed.json':'/library/'+n.slice(4));if(!r.ok)throw new Error(n+': '+r.status);return new Uint8Array(await r.arrayBuffer())}}` : `globalThis.__gecamTools=${JSON.stringify({ library: '/library/', preload, quality, modest, args, tune })}`}</script><script type="module" src="/game.js"></script>`;
+    const html = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><style>html,body{margin:0;height:100%;background:#000;overflow:hidden}</style><script>${page ? `globalThis.gcPack={names:[],bytes:async(n)=>{const r=await fetch(n==='library.json'?'/library/needed.json':'/library/'+n.slice(4));if(!r.ok)throw new Error(n+': '+r.status);return new Uint8Array(await r.arrayBuffer())}}` : `globalThis.__gecamTools=${JSON.stringify({ library: '/library/', preload, quality, modest, args, tune, whole })}`}</script><script type="module" src="/game.js"></script>`;
     s.server = await serve(LIBRARY, { handler: async (q, r, url) => {
       const p = decodeURIComponent(url.pathname), send = (type, body) => { r.writeHead(200, { 'content-type': type, 'cache-control': 'no-store' }).end(body); return true; };
       if (p === '/') return send('text/html; charset=utf-8', html);
@@ -91,12 +92,12 @@ export class Stage {
    * What the player sees: the recording, and over it goal, tips, prompts and questions. The page itself is only photographed while something of that is up. Straight from Chrome
    * and not through page.screenshot(): that one waits for the canvas's next frame first, and here nothing draws by itself (it gave up after ten seconds, each time).
    */
-  async photo(file, w = 960, h = 720) {
+  async photo(file, w = this.size[0], h = this.size[1]) {
     const over = await this.page.eval(async () => {
       if (![...document.querySelectorAll('.over:not([hidden]) :is(.goal.on, .notice, .offer, .menu, .leaf)')].some((e) => e.getClientRects().length)) return false;
       for (const a of document.getAnimations()) try { a.finish(); } catch { /* endless ones */ }
       const c = document.querySelector('#picture'), i = new Image(), { left, top, width, height } = c.getBoundingClientRect(); // the canvas is empty between two pictures: the photo stands in for it
-      i.id = 'photo'; i.src = `data:image/png;base64,${await gecam.photo(960, 720)}`; Object.assign(i.style, { position: 'absolute', left: `${left}px`, top: `${top}px`, width: `${width}px`, height: `${height}px` }); await i.decode(); c.after(i); return true;
+      i.id = 'photo'; i.src = `data:image/png;base64,${await gecam.photo()}`; Object.assign(i.style, { position: 'absolute', left: `${left}px`, top: `${top}px`, width: `${width}px`, height: `${height}px` }); await i.decode(); c.after(i); return true;
     });
     let b; if (!over) b = Buffer.from(await this.call('photo', w, h), 'base64'); else try { b = Buffer.from((await this.page.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false, optimizeForSpeed: true })).data, 'base64'); } finally { await this.page.eval(() => document.querySelector('#photo')?.remove()); }
     if (file) { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, b); } return b;

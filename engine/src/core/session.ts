@@ -1,6 +1,6 @@
 import { MODELS } from '../camera/models.ts';
 import type { GameSpec, Results } from '../contract.ts';
-import { Engine } from '../engine.ts';
+import { Engine, type Window } from '../engine.ts';
 import { createInput, type Input, NAMED, setsOf } from '../input/index.ts';
 import { Tally } from '../input/tally.ts';
 import type { AssetSource } from './assets.ts';
@@ -81,18 +81,18 @@ export class Session {
   private flops = 0;
   private told = new Set<string>();
 
-  static async open(spec: GameSpec<any>, source: AssetSource, canvas: HTMLCanvasElement, o: { quality?: 'high' | 'low' } = {}): Promise<Session> {
+  static async open(spec: GameSpec<any>, source: AssetSource, canvas: HTMLCanvasElement, o: { quality?: 'high' | 'low'; window?: Window } = {}): Promise<Session> {
     const model = typeof spec.camera === 'string' || !spec.camera ? MODELS[(spec.camera ?? 'vhs') as keyof typeof MODELS] : spec.camera;
-    const engine = await Engine.open({ canvas, model, seed: typeof spec.seed === 'number' ? spec.seed : 1, quality: o.quality });
-    return new Session(spec, source, engine);
+    const store = new Store(spec.title, source.made?.id, '__gecamTools' in globalThis ? memory() : undefined), settings = new Settings(store.part('prefs')), full = settings.value.detail === 'full'; settings.doubt(full); // until the first picture stands. In the tools every run starts with nothing kept, so that it can be repeated
+    const engine = await Engine.open({ canvas, model, seed: typeof spec.seed === 'number' ? spec.seed : 1, quality: o.quality ?? (full ? 'high' : undefined), window: o.window ?? settings.window(innerWidth, innerHeight) });
+    return new Session(spec, source, engine, store, settings);
   }
-  private constructor(spec: GameSpec<any>, source: AssetSource, engine: Engine) {
+  private constructor(spec: GameSpec<any>, source: AssetSource, engine: Engine, store: Store, settings: Settings) {
     this.spec = spec; this.engine = engine;
     this.assets = new Assets(source);
-    this.store = new Store(spec.title, source.made?.id, '__gecamTools' in globalThis ? memory() : undefined); // in the tools every run starts with nothing kept, so that it can be repeated
-    this.settings = new Settings(this.store.part('prefs')); this.saved = new Saved(this.store.part('saved'));
-    this.lastPlace = new LastPlace(this.store.part('place')); this.dev = new Dev(spec, this.store.part('dev')); this.dev.onMark = () => { this.saved.locked = true; };
-    this.settings.watch((p) => { Desk.turn(p); engine.flashes = p.flashes === 'soft' ? 0 : 1; }); hubSettings()?.addEventListener('change', () => Desk.turn(this.settings.value)); // the page's own, once: runs come and go
+    this.store = store; this.settings = settings; this.saved = new Saved(store.part('saved'));
+    this.lastPlace = new LastPlace(store.part('place')); this.dev = new Dev(spec, store.part('dev')); this.dev.onMark = () => { this.saved.locked = true; };
+    settings.watch((p) => { Desk.turn(p); engine.flashes = p.flashes === 'soft' ? 0 : 1; this.light(); }); hubSettings()?.addEventListener('change', () => Desk.turn(settings.value)); // the page's own, once: runs come and go
     const known = actionsOf(spec), help = (name: string): boolean => { const [n, mode] = name.split('@'); return !!known[n] && (!mode || [known[n]].flat().some((d: { mode?: string | readonly string[] }) => [d.mode].flat().includes(mode))); }; for (const line of spec.help ?? []) for (const [, name] of String(line).matchAll(NAMED)) if (!help(name)) fail('game', `help says {${name}}, and there is no such action`, `write one of these in the braces: ${Object.keys(known).join(', ')}.`);
     this.input = createInput({ actions: known, controls: setsOf(spec.controls), kept: this.store.part('input'), ownPad: spec.ownPad }) as Input<any>;
     this.input.on('takeover', () => { if (this.phase === 'title') this.bot = null; }); this.input.on('away', () => this.pause(true));
@@ -114,7 +114,7 @@ export class Session {
     this.screens?.show(this.phase, this);
   }
   private async build(demo: boolean, seed: number, from: unknown): Promise<void> {
-    if (this.tooSlow) this.slow = true; const { detail } = this.settings.value, bold = detail === 'full' && this.engine.weak; this.engine.lighten(detail === 'light' || (detail === 'auto' && (this.slow || this.engine.weak))); if (bold) this.settings.doubt(true);
+    if (this.tooSlow) this.slow = true; this.light();
     this.watched = 0;
     this.engine.reset(seed);
     const model = typeof this.spec.camera === 'string' || !this.spec.camera ? MODELS[(this.spec.camera ?? 'vhs') as keyof typeof MODELS] : this.spec.camera;
@@ -240,6 +240,8 @@ export class Session {
 
   /** The title screen doubles as a speed test: a machine that cannot keep up gets lighter light from the next run on. */
   private slow = false;
+  /** As much light as the player wants, or as this machine keeps up with. */
+  private light(): void { const { detail } = this.settings.value; this.engine.lighten(detail === 'light' || (detail === 'auto' && (this.slow || this.engine.weak))); }
   private get tooSlow(): boolean { return this.watched > 4 && this.pace > 1 / 42 && this.cpuMs < 12; }
   private watch(dt: number): void {
     if (this.engine.low || this.settings.value.detail === 'full' || document.hidden || dt >= 0.1) return;

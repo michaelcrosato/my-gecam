@@ -14,3 +14,5 @@ __pycache__/
 # What ./gecam build and test make. The `id` of a game in games/ belongs to it and is kept; games of the tests need none.
 games/*/game.html
 tests/**/id
+node_modules
+PACKAGE/

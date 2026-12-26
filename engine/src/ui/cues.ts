@@ -1,5 +1,6 @@
 import { fit, type Ink, romText, type Size, W } from './lettering.ts';
 import { DECODER, DISPLAY, spell } from './rom.ts';
+import { STANDARD, type Space } from './space.ts';
 
 /** A caption decoder has 32 columns; captioners kept to about 30 so that nothing touched the edge of the tube. */
 export const COLUMNS = 30;
@@ -65,6 +66,17 @@ export class Cues {
   /** Larger letters from now on, or the usual ones: not every machine has the same. */
   set large(on: boolean) { if (!this.set.film) this.set = { ...this.set, spell: on ? (t) => spell(LARGE.size.rom, t) : DECODED.spell }; }
 
+  /** The picture has another shape, in the middle of a sentence perhaps. Rows that do not fit into it are broken anew, and what is left of the voice's time is shared out among them. */
+  refold(columns: number): void {
+    this.columns = columns; const { t } = this;
+    for (const c of this.list) {
+      if (c.rows.every((page) => page.every((r) => r.length <= columns))) continue;
+      const n = Math.max(0, c.until.findIndex((u) => u > t)), left = c.until[c.until.length - 1] - t, rows = pages(c.rows.slice(n).flat().join(' '), this.set), chars = rows.reduce((n, r) => n + r.join(' ').length, 0); let at = t;
+      c.rows = rows; c.until = rows.map((r) => (at += Math.max(readingTime(r) * 0.62, (left * r.join(' ').length) / chars)));
+    }
+    this.show();
+  }
+
   /** `seconds` is how long the voice speaks. `name` says who it is, for viewers who cannot tell. */
   add(text: string, o: { who?: string; seconds?: number; unclear?: boolean } = {}): void {
     const who = o.who ?? null, again = who !== null && this.spoke.who === who && this.t - this.spoke.at < 8;
@@ -106,13 +118,13 @@ export function paintCues(c: Ink, rows: readonly string[], bottom: number, mid =
 /** How far the black boxes reach to either side. */
 export const cueReach = (rows: readonly string[], mid = W / 2, large = false): { from: number; to: number } => { const { size } = large ? LARGE : USUAL, half = (Math.max(0, ...rows.map((r) => r.length)) / 2 + 0.8) * size.rom.w * size.dx; return { from: mid - half, to: mid + half }; };
 export const cueHeight = (rows: number, large = false): number => rows * (large ? LARGE : USUAL).pitch;
-/** Fewest letters in a row, as a share of the most: below that no sentence can be read any more, and speech goes above what is in its way. */
-const FEWEST = 2 / 3;
-/** The widest row there can be: speech always stands clear of what is anywhere below that, so that its lines do not jump with every sentence. Between `left` and `right`, the thumbs' controls on a narrow phone, it gets shorter. */
-export function spreadOf(film: boolean, left = 0, right = W, large = false): Spread {
-  const { size, columns: decoded } = large ? LARGE : USUAL, most = film ? (large ? 32 : PRINTED.columns) : decoded, cell = film ? 548 / most : size.rom.w * size.dx, least = Math.round((film && !large ? COLUMNS : most) * FEWEST), edge = film ? 0 : 1.6, full = (most + edge) * cell, lo = Math.max(left, 24), hi = Math.min(right, W - 24), room = hi - lo;
-  if (room < (least + edge) * cell) return { from: W / 2 - full / 2, to: W / 2 + full / 2, columns: most, large };
-  const columns = Math.min(most, Math.floor(room / cell - edge)), half = ((columns + edge) * cell) / 2, mid = Math.min(hi - half, Math.max(lo + half, W / 2)); return { from: mid - half, to: mid + half, columns, large }; // in the middle, or as near to it as the thumbs allow
+/** Fewest letters in a row beside something, usual and large ones: below that no sentence can be read any more, and speech goes above what is in its way. */
+const FEWEST = [20, 15] as const;
+/** The widest row there can be: speech always stands clear of what is anywhere below that, so that its lines do not jump with every sentence. Between `left` and `right`, the thumbs' controls on a narrow phone, it gets shorter; and so it does in an upright picture, which has no room for the rows of a television. */
+export function spreadOf(film: boolean, left = 0, right = Infinity, on: Space = STANDARD, large = false): Spread {
+  const { size, columns: decoded } = large ? LARGE : USUAL, most = film ? (large ? 32 : PRINTED.columns) : decoded, cell = film ? 548 / most : size.rom.w * size.dx, edge = film ? 0 : 1.6, own = [on.left - 16, on.right + 16] as const;
+  let lo = Math.max(left, own[0]), hi = Math.min(right, own[1]); if (hi - lo < (FEWEST[large ? 1 : 0] + edge) * cell) [lo, hi] = own;
+  const columns = Math.min(most, Math.floor((hi - lo) / cell - edge)), half = ((columns + edge) * cell) / 2, mid = Math.min(hi - half, Math.max(lo + half, on.W / 2)); return { from: mid - half, to: mid + half, columns, large }; // in the middle, or as near to it as the thumbs allow
 }
 
 /** Subtitles of a 16 mm print: small, slightly warm letters with a thin dark edge, no box. Two lines end at 455, or begin at 30 where the foot of the picture is an instrument panel. */

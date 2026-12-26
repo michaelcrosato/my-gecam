@@ -51,10 +51,17 @@ const SCREENS: [string, number, number, any][] = [
   ['tablet', 1180, 820, { top: 24, right: 0, bottom: 20, left: 0 }], ['tablet portrait', 820, 1180, { top: 24, right: 0, bottom: 20, left: 0 }], ['full HD touch', 1920, 1080, { top: 0, right: 0, bottom: 0, left: 0 }], ['foldable', 720, 748, { top: 0, right: 0, bottom: 0, left: 0 }],
 ];
 test('touch layouts: inside the safe area, nothing overlaps, big enough for a thumb, on every screen', () => {
-  for (const [name, w, h, safe] of SCREENS) for (const size of Object.values(SIZES)) for (let n = 1; n <= MAX_BUTTONS; n++) {
-    const l = touchLayout(w, h, safe, n, undefined, size); const at = `${name}, ${n} buttons, size ${size}`, usual = touchLayout(w, h, safe, n); if (size > 1) assert.ok(l.buttons[0]!.r >= usual.buttons[0]!.r, at); if (size > 1 && Math.min(w, h) > 800) assert.ok(l.buttons[0]!.r > usual.buttons[0]!.r * 1.2, `${at}: there is room for large ones here`); if (size < 1) assert.ok(l.buttons[0]!.r <= usual.buttons[0]!.r, at);
-    near(l.picture.w / l.picture.h, 4 / 3, 1e-6, at); assert.ok(l.picture.w <= w + 0.01 && l.picture.h <= h + 0.01, at);
-    if (l.kind === 'portrait') { assert.ok(l.picture.y >= safe.top); assert.ok(l.buttons.every((b) => b.y - b.r >= l.picture.y + l.picture.h - 1), `${at}: a button covers the picture`); }
+  for (const aspect of [undefined, 4 / 3]) for (const [name, w, h, safe] of SCREENS) for (const size of Object.values(SIZES)) for (let n = 1; n <= MAX_BUTTONS; n++) {
+    const l = touchLayout(w, h, safe, n, aspect, size); const at = `${name}, ${n} buttons${aspect ? ', 4:3' : ''}, size ${size}`, was = touchLayout(w, h, safe, n, aspect).buttons[0]!.r, now = l.buttons[0]!.r;
+    assert.ok(size > 1 ? now >= was : now <= was, at); if (size > 1 && Math.min(w, h) > 800) assert.ok(now > was * 1.2, `${at}: there is room for large ones here`);
+    if (!aspect) { // the picture is the whole screen, and says how far the controls reach into it: all buttons lie in what it gives away, or at the sides of a phone that lies
+      assert.deepEqual(l.picture, { x: 0, y: 0, w, h }, at); const thumbs = [l.stick, ...l.buttons], i = l.inset;
+      if (l.kind === 'portrait') { assert.ok(thumbs.every((s) => s.y - s.r >= h - i.bottom), `${at}: a control lies on what is written`); assert.ok(l.corner.every((s) => s.y + s.r <= i.top), at); assert.ok(h - i.bottom > h * 0.52, `${at}: only ${(1 - i.bottom / h).toFixed(2)} of the picture is free`); assert.ok(l.stick.y > h * 0.6 && l.buttons[0]!.y > h * 0.6, `${at}: the thumbs lie too high`); }
+      else { assert.ok(l.corner.every((s) => s.x + s.r <= i.left || s.x - s.r >= w - i.right), at); assert.ok(l.stick.y + l.stick.r < h * 0.7625, `${at}: the stick lies on the date`); }
+    } else {
+      near(l.picture.w / l.picture.h, 4 / 3, 1e-6, at); assert.ok(l.picture.w <= w + 0.01 && l.picture.h <= h + 0.01, at);
+      if (l.kind === 'portrait') { assert.ok(l.picture.y >= safe.top); assert.ok(l.buttons.every((b) => b.y - b.r >= l.picture.y + l.picture.h - 1), `${at}: a button covers the picture`); }
+    }
     const spots: [string, Spot][] = [...l.buttons.map((b, i) => [`button ${i}`, b] as [string, Spot]), ...l.corner.slice(0, 2).map((b, i) => [`corner ${i}`, b] as [string, Spot]), ['stick', l.stick]];
     for (const [k, s] of spots) {
       assert.ok(s.x - s.r >= safe.left && s.x + s.r <= w - safe.right && s.y - s.r >= safe.top && s.y + s.r <= h - safe.bottom, `${at}: ${k} leaves the safe area ${JSON.stringify(s)}`);

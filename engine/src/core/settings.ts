@@ -1,3 +1,4 @@
+import type { Window } from '../engine.ts';
 import { type Fits, fitting, type Kept, VERSION } from './store.ts';
 
 /** What a player may change about the picture and the sound. Kept between visits. */
@@ -9,7 +10,9 @@ export interface Prefs {
   brightness: number;
   /** Speech in writing; large is a third bigger. */
   captions: 'off' | 'on' | 'large';
-  /** What the light may cost: as much as this machine keeps up with, all of it, or as little as on a phone. Counts from the next run on. */
+  /** It fills the whole window, or is 4:3 with black around it, as it was. */
+  picture: 'whole' | 'old';
+  /** What the light may cost: as much as this machine keeps up with, all of it, or as little as on a phone. */
   detail: 'auto' | 'full' | 'light';
   /** null while the player has not said: then phones fill the screen with the first tap, and computers leave it as it is. */
   fullscreen: boolean | null;
@@ -19,9 +22,9 @@ export interface Prefs {
   /** The game may listen, where 52in1 lets games. */
   microphone: boolean;
 }
-const DEFAULTS: Prefs = { shake: 1, flashes: 'full', brightness: 1, captions: 'on', detail: 'auto', fullscreen: null, volume: 0.9, music: 1, effects: 1, voices: 1, microphone: true };
+const DEFAULTS: Prefs = { shake: 1, flashes: 'full', brightness: 1, captions: 'on', picture: 'whole', detail: 'auto', fullscreen: null, volume: 0.9, music: 1, effects: 1, voices: 1, microphone: true };
 const RULES: { [K in keyof Prefs]: Fits } = {
-  shake: [0, 1], flashes: ['full', 'soft'], brightness: [0.6, 1.6], captions: ['off', 'on', 'large'], detail: ['auto', 'full', 'light'], fullscreen: (v) => typeof v === 'boolean' || v === null,
+  shake: [0, 1], flashes: ['full', 'soft'], brightness: [0.6, 1.6], captions: ['off', 'on', 'large'], picture: ['whole', 'old'], detail: ['auto', 'full', 'light'], fullscreen: (v) => typeof v === 'boolean' || v === null,
   volume: [0, 1], music: [0, 1], effects: [0, 1], voices: [0, 1], microphone: 'boolean',
 };
 /** Whoever has told his computer or phone that he wants less motion starts with less of it here too. Also in a round of 52in1, which knows nothing of what was set in the game before. */
@@ -50,4 +53,6 @@ export class Settings {
   private tell(): void { for (const f of [...this.told]) f(this.value); }
   /** Only what differs from the start is kept: what nobody has ever touched may still change with the machine, or with a new version of the game. */
   private keep(): void { this.kept.write(Object.fromEntries(Object.entries(this.value).filter(([k, v]) => v !== this.start[k as keyof Prefs] && !(this.unsure && k === 'detail')))); }
+  /** The picture he wants in a window of this size. */
+  window(width: number, height: number): Window { const old = this.value.picture === 'old'; return { aspect: old ? 4 / 3 : width / height, open: !old, high: (old ? Math.min(height, width * 0.75) : height) * devicePixelRatio }; }
 }

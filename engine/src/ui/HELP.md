@@ -48,21 +48,24 @@ g.ui.caption('#43 Dale Rainey', 'Cedar Gap, Tennessee', { style: 'network' });  
 ```
 `look` `race` (laps done, km/h) or `network` (laps to go, mph; TIRES and FUEL as gauges); by itself it follows `style`.
 
-**Your own drawing**, before the tape, in 720 x 480 narrow samples: scale first, then work in 640 x 480 with round circles.
+**Your own drawing**, before the tape. Windows have every shape, so ask for all of the picture and stay inside its edges:
 ```ts
 import { write } from 'gecam';
-g.ui.draw((c, time) => { c.scale(1.125, 1); write(c, 'WIND 14', 42, 316, { color: '#f6d31f', face: 'network' }); }, { every: 0.1 });
+g.ui.draw((c, time, p) => { write(c, 'WIND 14', p.left, p.bottom - 90, { color: '#f6d31f', face: 'network' }); write(c, '5:10 PM', p.right, p.top + 30, { align: 'right' }); }, { whole: true, every: 0.1 });
 ```
+Units are square and one line high: `p.width` x `p.height` is 640 x 480 at 4:3, 853 x 480 at 16:9, 377 x 816 on a phone held upright. Between `p.left`, `p.right`, `p.top` and `p.bottom` (40, 600, 32,
+446 at 4:3) things are read well, clear of notch and thumbs. `c.fillRect(0, 0, p.width, p.height)` covers everything. Without `whole` you get 720 x 480 narrow samples: `c.scale(1.125, 1)`, then 640 x 480.
+They are the middle of a wide picture, and on an upright one all you draw is moved to the side it stands on as one piece.
 `every` (seconds) keeps the last drawing in between; without it every picture costs 1 to 2 ms. `write(c, text, x, y, o)` gives back the width it took: `x += write(...) + 8`. `size` 28,
 `face` broadcast network race gothic (Japanese) hand typewriter film, `color`, `align` left center right, `width` at most, `edge` shadow ring none. Also from 'gecam': `FACE` (font
 families), `fit`, `shadowText`, `ringText`, `thinText`, and `romText(c, { rom: DISPLAY, dx: 1.6, dy: 2 }, 'REC', x, y)` for camera lettering (DISPLAY, DECODER, MATRIX); all give back
 their width. Under size 22, or strokes under 3 units, nothing survives the tape.
 
 **Room.** Nothing written covers anything else: readings, boards, names, speech, banners, prompts and messages go round each other, round a second picture and round what you draw
-yourself (looked at four times a second; more than 40 % of the picture is taken for scenery); the camera's date moves to another corner for it, unless you gave it one with `corner`. The camcorder's date is 228 x 80, REC 145 x 80. Where there is room: `const at = g.ui.room(280, 90, 'bl')` while drawing, then draw from `at.x`, `at.y`. Leave the lower third to names and speech. Where not
+yourself (looked at four times a second; more than 40 % of the picture is taken for scenery); the camera's date moves to another corner for it, unless you gave it one with `corner`. The camcorder's date is 228 x 80, REC 145 x 80. Where there is room: `const at = g.ui.room(280, 90, 'bl')` while drawing, then draw from `at.x`, `at.y`; it can be null, on a phone also because your drawing is too wide for it. Leave the lower third to names and speech. Where not
 everything fits, the running order waits first, then a name's second line, readings, the name, the board; a message comes when there is a place for it.
 
-**Phones**: controls follow from `controls` and from what your game reads. Buttons you add or describe in `actions`, and `gadget`, come first; `pad: null, keys: null` takes an action
+**Phones**: the controls lie on the picture, upright in its lower third, held sideways at both sides, and everything written keeps clear of them. They follow from `controls` and from what your game reads. Buttons you add or describe in `actions`, and `gadget`, come first; `pad: null, keys: null` takes an action
 away everywhere. Jump shows only after `g.player.walk({ jump: true })`, Grenade only while he carries one. Things to use pop up next to the thumb, cars accelerate by themselves. For shooting, say who the enemies are, or thumbs have to pull the trigger: `g.ui.targets(() =>
 suspects.filter((p) => p.alive))`. Never put bystanders in that list.
 

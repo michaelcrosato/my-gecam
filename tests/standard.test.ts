@@ -247,10 +247,10 @@ describe('what a player may set', () => {
   test('large captions are a third larger, stay in the picture and break their lines anew', () => {
     const text = 'November, nineteen eighty-eight. The Postal Service is closing Route seventy-eight, and nobody in the valley has been asked about it.';
     for (const film of [false, true]) {
-      const usual = spreadOf(film), large = spreadOf(film, 0, 640, true); assert.deepEqual([usual.large, large.large], [false, true]); assert.equal(large.columns, film ? 32 : 22); assert.ok(large.from >= 24 && large.to <= 616, JSON.stringify(large)); assert.ok(film ? printHeight(true) > printHeight() * 1.25 : cueHeight(2, true) === cueHeight(2) * (4 / 3));
+      const usual = spreadOf(film), large = spreadOf(film, 0, 640, undefined, true); assert.deepEqual([usual.large, large.large], [false, true]); assert.equal(large.columns, film ? 32 : 22); assert.ok(large.from >= 24 && large.to <= 616, JSON.stringify(large)); assert.ok(film ? printHeight(true) > printHeight() * 1.25 : cueHeight(2, true) === cueHeight(2) * (4 / 3));
       const cues = new Cues(film ? PRINTED : DECODED); cues.columns = large.columns; cues.large = true; cues.add(text, { seconds: 12 }); const seen: string[] = []; for (let i = 0; i < 1200 && cues.rows.length; i++) { for (const r of cues.rows) { assert.ok(r.length <= large.columns, r); if (!film) { const { from, to } = cueReach([r], 320, true); assert.ok(from >= 20 && to <= 620, r); } if (seen.at(-1) !== r && seen.at(-2) !== r) seen.push(r); } cues.step(1 / 60); } assert.equal(seen.join(' ').toLowerCase().replace(/[^a-z]/g, ''), text.toLowerCase().replace(/[^a-z]/g, ''));
     }
-    for (const p of pages(text, { ...DECODED, columns: 22 })) assert.ok(p.length <= 2); assert.equal(spreadOf(false, 200, 440, true).columns, 22, 'where nothing is readable any more it goes above what is in its way');
+    for (const p of pages(text, { ...DECODED, columns: 22 })) assert.ok(p.length <= 2); assert.equal(spreadOf(false, 200, 440, undefined, true).columns, 22, 'where nothing is readable any more it goes above what is in its way');
   });
 });
 

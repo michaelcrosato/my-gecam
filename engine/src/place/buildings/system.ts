@@ -1,4 +1,5 @@
 import { type Object3D, Vector3 } from 'three/webgpu';
+import { slopes } from '../../camera/frame.ts';
 import type { Game } from '../../contract.ts';
 import type { Engine, System } from '../../engine.ts';
 import type { Lamp } from '../../light/lamps.ts';
@@ -137,7 +138,7 @@ export class Buildings implements System {
     let level = 0;
     plan.levels.forEach((l, i) => { if (y > l.y - 0.3) level = i; });
     const start = y < plan.levels[0].y - 1 ? -1 : plan.at(level, x, z);
-    const heading = Math.atan2(d.x, -d.z), flat = Math.hypot(d.x, d.z), view = (this.g as any).engine?.view, th = Math.tan(((view?.model?.lens?.fov ?? 60) * Math.PI) / 360) / Math.max(0.3, view?.electronics?.zoom ?? 1), rest = flat - th * 0.75 * Math.abs(d.y);
+    const heading = Math.atan2(d.x, -d.z), flat = Math.hypot(d.x, d.z), view = (this.g as any).engine?.view, { x: th, y: tv } = slopes(view?.shape?.aspect ?? 4 / 3, 2 * Math.atan(Math.tan(((view?.model?.lens?.fov ?? 60) * Math.PI) / 360) / Math.max(0.3, view?.electronics?.zoom ?? 1))), rest = flat - tv * Math.abs(d.y);
     // The corners of a tilted picture see far more to the sides than its middle; looking steeply up or down they see everything around.
     const half = flat < 0.75 || rest < 0.1 ? Math.PI : Math.max(0.95, Math.atan(th / rest) + 0.2);
     const wrap = (a: number) => { a = (a + Math.PI * 3) % (Math.PI * 2); return a < 0 ? a + Math.PI : a - Math.PI; };

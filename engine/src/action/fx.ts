@@ -346,12 +346,12 @@ export class Fx implements FxPart {
   frame(dt: number): void {
     for (const f of this.flashes) if (f.quick && f.parts.length) { if (f.filmed) { f.parts.shift(); f.filmed = f.parts.length > 0; } else f.filmed = true; }
     this.shine();
-    const e = this.g.engine, view = e.view, { position, quaternion } = this.g.cam, fovX = (this.g.cam.fov * Math.PI) / 180, fovY = 2 * Math.atan(Math.tan(fovX / 2) * 0.75), lines = view.lighting.height / view.overscan, shutter = view.model.sensor.shutter;
+    const e = this.g.engine, view = e.view, { position, quaternion, sees } = this.g.cam, fovY = 2 * Math.atan(sees.y), lines = view.lighting.height / view.overscan, shutter = view.model.sensor.shutter;
     this.sprites.mesh.visible = this.sprites.n > 0 || this.pictures < 6;
     const open = view.settings?.exposure ?? 1; this.open = Math.max(open, this.open * Math.exp(-dt / 8));
     this.sprites.daylight = Math.min(9, Math.max(1, 1 / (760 * open))); this.sprites.most = this.soft ? 0.7 * this.white : Infinity;
     if (this.sprites.mesh.visible) this.sprites.frame(position, quaternion, fovY, lines, shutter, dt);
-    this.glassy?.frame(view, position, quaternion, fovY);
+    this.glassy?.frame(view, position, quaternion, sees, Math.tan((this.g.cam.fov * Math.PI) / 360) * 0.75);
     this.bits.frame(); this.marks.frame(view.index);
     this.weather.frame(position, quaternion, fovY, lines, shutter, dt, this.g.time, this.sprites.flash, this.shelter());
     if (this.pictures < 6) { this.weather.drops.visible = this.weather.splashes.visible = true; } // so that the first shower does not stutter

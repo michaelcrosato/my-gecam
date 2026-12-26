@@ -13,7 +13,7 @@ export interface Reach {
   /** He flies an aircraft, and it helps him now. */ flying?: boolean;
   /** What he does for a while in this game, and may hold or press: crouching, aiming, running. */ holds: readonly string[];
   /** Another list, with every button. */ changeButtons(): void;
-  /** Full screen, or back out of it. */ whole(on: boolean): void;
+  /** Full screen, or back out of it. */ fullscreen(on: boolean): void;
   /** Something changed by itself: draw the page again, or, with `anew`, make it again. */ repaint(anew?: boolean): void;
 }
 
@@ -22,7 +22,7 @@ const share = (v: number): string => `${Math.round(v * 100)}%`;
 const MOST = 8;
 /** Which of the controls' rows go to a page of their own when all of them do not fit on one. */
 const BUTTONS = ['glyphs', 'crouch', 'steady', 'aim', 'run', 'sprint', 'touchSide', 'touchSize', 'touchAutoFire', 'touchAutoThrottle', 'touchAutoGears'];
-const SOUND = ['volume', 'music', 'effects', 'voices', 'microphone'] as const, PICTURE = ['shake', 'flashes', 'brightness', 'captions', 'detail'] as const;
+const SOUND = ['volume', 'music', 'effects', 'voices', 'microphone'] as const, PICTURE = ['shake', 'flashes', 'brightness', 'captions', 'picture', 'detail'] as const;
 
 /** Settings in short pages, for the device in hand. The last row of each puts everything on it back to normal. */
 export function pagesOf(r: Reach): Page[] {
@@ -33,8 +33,9 @@ export function pagesOf(r: Reach): Page[] {
     { kind: 'choice', id: 'flashes', label: 'Flashes', value: p.flashes, options: [word('full', 'Full'), word('soft', 'Soft')], hint: 'Soft: shots, lightning and beacons come and go gently, for eyes that cannot bear flashes.', onChange: put('flashes') },
     { kind: 'slider', id: 'brightness', label: 'Brightness', value: p.brightness, min: 0.6, max: 1.6, step: 0.1, format: share, hint: 'Raise it until you can just see into the dark corners.', onChange: put('brightness') },
     { kind: 'choice', id: 'captions', label: 'Captions', value: p.captions, options: [word('off', 'Off'), word('on', 'On'), word('large', 'Large')], hint: 'Speech in writing, as a television shows it.', onChange: put('captions') },
-    ...(s.engine.software ? [] : [{ kind: 'choice', id: 'detail', label: 'Detail', value: p.detail, options: [word('auto', 'Automatic'), word('full', 'Full'), word('light', 'Light')], hint: 'Light runs smoothly on weaker machines. Counts from the next run on.', onChange: put('detail') } as MenuItem]),
-    ...(document.fullscreenEnabled ? [{ kind: 'toggle', id: 'fullscreen', label: 'Full screen', value: !!document.fullscreenElement, onChange: r.whole } as MenuItem] : []),
+    { kind: 'choice', id: 'picture', label: 'Picture', value: p.picture, options: [word('whole', 'Whole screen'), word('old', '4:3, as it was')], onChange: put('picture') },
+    ...(s.engine.software ? [] : [{ kind: 'choice', id: 'detail', label: 'Detail', value: p.detail, options: [word('auto', 'Automatic'), word('full', 'Full'), word('light', 'Light')], hint: s.engine.weak ? 'Full is meant for computers. It counts from the next time you open the game.' : 'Light runs smoothly on weaker machines.', onChange: put('detail') } as MenuItem]),
+    ...(document.fullscreenEnabled ? [{ kind: 'toggle', id: 'fullscreen', label: 'Full screen', value: !!document.fullscreenElement, onChange: r.fullscreen } as MenuItem] : []),
   ];
   const sound: MenuItem[] = ([['volume', 'Volume'], ['music', 'Music'], ['effects', 'Effects'], ['voices', 'Voices']] as const).map(([id, label]) => ({ kind: 'slider', id, label, value: p[id], min: 0, max: 1, step: 0.1, format: share, onChange: put(id) }));
   if (mic.wanted) sound.push({ kind: 'toggle', id: 'microphone', label: 'Microphone', value: mic.chosen, hint: mic.muted ? 'Muted on the controller.' : 'The game hears how loud you are. Nothing is recorded or sent.', locked: mic.problem || undefined, onChange: (v) => { mic.chosen = v; s.settings.set('microphone', v); } });

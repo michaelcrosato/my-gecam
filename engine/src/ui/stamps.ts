@@ -1,5 +1,5 @@
 import type { StampSpec } from '../camera/index.ts';
-import { H, type Ink, type Paint, romText, type Size, W } from './lettering.ts';
+import { type Ink, type Paint, romText, type Size } from './lettering.ts';
 import { DISPLAY, MATRIX } from './rom.ts';
 
 export type StampStyle = StampSpec['style'];
@@ -20,6 +20,8 @@ export function stampRows(style: StampStyle, time: string, o: { lines?: readonly
     case 'bodycam': return [`${date} ${clock}`, ...own];
   }
 }
+/** The same in a picture that is only so many letters wide, an upright one: a longer row goes on in the next, broken where a word ends. */
+export const foldRows = (rows: readonly string[], letters: number): string[] => rows.flatMap((r) => { const out: string[] = []; while (r.length > letters) { const i = r.lastIndexOf(' ', letters); if (i < 1) break; out.push(r.slice(0, i)); r = r.slice(i + 1); } return [...out, r]; });
 /** Hours, minutes and seconds of tape gone by. */
 export const counter = (seconds: number): string => { const s = Math.max(0, Math.floor(seconds)); return `${Math.floor(s / 3600)}:${two(Math.floor(s / 60) % 60)}:${two(s % 60)}`; };
 
@@ -30,13 +32,9 @@ export const STAMP: Record<StampStyle, { size: Size; pitch: number; corner: Corn
   cctv: { size: { rom: MATRIX, dx: 3.35, dy: 4 }, pitch: 38, corner: 'bl' },
   bodycam: { size: { rom: DISPLAY, dx: 1.6, dy: 2 }, pitch: 38, corner: 'tr' },
 };
-/** Far enough in that an old television still shows it. */
-export const EDGE = { x: 40, top: 32, bottom: 34 };
-
-/** Draws the rows into their corner. Returns how many lines of the picture they take there. */
-export function paintStamp(c: Ink, style: StampStyle, rows: readonly string[], corner: Corner, fill: Paint): number {
-  const { size, pitch } = STAMP[style], right = corner[1] === 'r', high = rows.length * pitch, y0 = corner[0] === 't' ? EDGE.top : H - EDGE.bottom - high + (pitch - size.rom.h * size.dy);
+/** Draws the rows into their corner, `at` as large as they are. */
+export function paintStamp(c: Ink, style: StampStyle, rows: readonly string[], corner: Corner, at: { x0: number; x1: number; y0: number }, fill: Paint): void {
+  const { size, pitch } = STAMP[style], right = corner[1] === 'r', y0 = corner[0] === 't' ? at.y0 : at.y0 + (pitch - size.rom.h * size.dy);
   // Recorders put every line in a fixed column: right-hand stamps end together.
-  rows.forEach((r, i) => romText(c, size, r, right ? W - EDGE.x : EDGE.x, y0 + i * pitch, { fill, right }));
-  return high;
+  rows.forEach((r, i) => romText(c, size, r, right ? at.x1 : at.x0, y0 + i * pitch, { fill, right }));
 }
