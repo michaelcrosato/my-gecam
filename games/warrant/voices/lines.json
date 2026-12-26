@@ -1,5 +1,5 @@
 {
- "source": "28f0ef8b2e25",
+ "source": "baa4ade71f8d",
  "lines": [
   {
    "voice": "man_latino",
@@ -383,15 +383,15 @@
    "text": "Got you. Walk. Watch your step."
   },
   {
+   "voice": "man_gravel",
+   "how": "loud",
+   "text": "Stay right there. Don't turn around."
+  },
+  {
    "voice": "man_southern",
    "how": "calm",
    "text": "Clear!",
    "together": true
-  },
-  {
-   "voice": "man_gravel",
-   "how": "loud",
-   "text": "Stay right there. Don't turn around."
   },
   {
    "voice": "man_latino",
@@ -406,9 +406,21 @@
    "together": true
   },
   {
+   "voice": "man_southern",
+   "how": "loud",
+   "text": "Drop it!",
+   "together": true
+  },
+  {
+   "voice": "man_southern",
+   "how": "loud",
+   "text": "Don't move. Nice and slow.",
+   "together": true
+  },
+  {
    "voice": "man_gravel",
    "how": "loud",
-   "text": "Don't move. Nice and slow."
+   "text": "Clear!"
   },
   {
    "voice": "man_latino",
@@ -424,17 +436,6 @@
    "together": true
   },
   {
-   "voice": "man_southern",
-   "how": "loud",
-   "text": "Drop it!",
-   "together": true
-  },
-  {
-   "voice": "man_gravel",
-   "how": "loud",
-   "text": "Clear!"
-  },
-  {
    "voice": "man_gravel",
    "how": "loud",
    "text": "You're under arrest. Stay still."
@@ -442,13 +443,18 @@
   {
    "voice": "man_southern",
    "how": "loud",
-   "text": "Clear!",
+   "text": "Show me your hands!",
    "together": true
+  },
+  {
+   "voice": "man_gravel",
+   "how": "loud",
+   "text": "Other hand. Give me the other hand."
   },
   {
    "voice": "man_southern",
    "how": "loud",
-   "text": "Other hand. Give me the other hand.",
+   "text": "Clear!",
    "together": true
   },
   {
@@ -485,13 +491,7 @@
   {
    "voice": "man",
    "how": "loud",
-   "text": "Drop it!",
-   "together": true
-  },
-  {
-   "voice": "man",
-   "how": "loud",
-   "text": "Don't shoot!",
+   "text": "I'm putting it down!",
    "together": true
   },
   {
@@ -500,15 +500,88 @@
    "text": "Hands behind your back."
   },
   {
+   "voice": "man_russian",
+   "how": "loud",
+   "text": "Stay back!"
+  },
+  {
    "voice": "man_latino",
-   "how": "calm",
-   "text": "On your feet. Slowly."
+   "how": "sad",
+   "text": "On your feet. Slowly.",
+   "together": true
   },
   {
    "voice": "man_russian",
    "how": "loud",
-   "text": "Don't come any closer!",
-   "named": true
+   "text": "All right, I give up!",
+   "together": true
+  },
+  {
+   "voice": "man_southern",
+   "how": "loud",
+   "text": "Easy. It's over. Hands behind you.",
+   "together": true
+  },
+  {
+   "voice": "man_russian",
+   "how": "scared",
+   "text": "Don't shoot, please!",
+   "named": true,
+   "together": true
+  },
+  {
+   "voice": "man_russian",
+   "how": "scared",
+   "text": "Please, don't!",
+   "named": true,
+   "together": true
+  },
+  {
+   "voice": "man_russian",
+   "how": "scared",
+   "text": "Okay, okay!",
+   "named": true,
+   "together": true
+  },
+  {
+   "voice": "man_russian",
+   "how": "scared",
+   "text": "Okay! Okay!",
+   "named": true,
+   "together": true
+  },
+  {
+   "voice": "man_russian",
+   "how": "scared",
+   "text": "I didn't do anything!",
+   "named": true,
+   "together": true
+  },
+  {
+   "voice": "man_russian",
+   "how": "scared",
+   "text": "I'm putting it down!",
+   "named": true,
+   "together": true
+  },
+  {
+   "voice": "man_russian",
+   "how": "scared",
+   "text": "Don't shoot!",
+   "named": true,
+   "together": true
+  },
+  {
+   "voice": "man_russian",
+   "how": "loud",
+   "text": "Get out of here!",
+   "named": true,
+   "together": true
+  },
+  {
+   "voice": "man_russian",
+   "how": "loud",
+   "text": "Don't come any closer!"
   },
   {
    "voice": "woman_dispatcher",
@@ -583,6 +656,12 @@
    "together": true
   },
   {
+   "voice": "man_southern",
+   "how": "loud",
+   "text": "You're under arrest. Stay still.",
+   "together": true
+  },
+  {
    "voice": "woman_warm",
    "how": "scared",
    "text": "It was me. I'm the one who called."
@@ -605,9 +684,9 @@
    "radio": "police"
   },
   {
-   "voice": "man_gravel",
-   "how": "loud",
-   "text": "Other hand. Give me the other hand."
+   "voice": "man_latino",
+   "how": "calm",
+   "text": "On your feet. Slowly."
   },
   {
    "voice": "man_latino",
@@ -623,65 +702,12 @@
   {
    "voice": "man_southern",
    "how": "loud",
-   "text": "All right, I give up!"
-  },
-  {
-   "voice": "man_russian",
-   "how": "loud",
-   "text": "Stay back!"
-  },
-  {
-   "voice": "man_russian",
-   "how": "loud",
    "text": "Don't shoot!"
   },
   {
-   "voice": "man_russian",
-   "how": "scared",
-   "text": "Don't shoot, please!",
-   "named": true
-  },
-  {
-   "voice": "man_russian",
-   "how": "scared",
-   "text": "Please, don't!",
-   "named": true
-  },
-  {
-   "voice": "man_russian",
-   "how": "scared",
-   "text": "Okay, okay!",
-   "named": true
-  },
-  {
-   "voice": "man_russian",
-   "how": "scared",
-   "text": "Okay! Okay!",
-   "named": true
-  },
-  {
-   "voice": "man_russian",
-   "how": "scared",
-   "text": "I didn't do anything!",
-   "named": true
-  },
-  {
-   "voice": "man_russian",
-   "how": "scared",
-   "text": "I'm putting it down!",
-   "named": true
-  },
-  {
-   "voice": "man_russian",
-   "how": "scared",
-   "text": "Don't shoot!",
-   "named": true
-  },
-  {
-   "voice": "man_russian",
+   "voice": "man_gravel",
    "how": "loud",
-   "text": "Get out of here!",
-   "named": true
+   "text": "Don't move. Nice and slow."
   }
  ],
  "cast": {
@@ -725,9 +751,8 @@
   },
   "Eddie": {
    "voice": "man_russian",
-   "mood": "calm",
-   "fights": true,
-   "fears": true
+   "mood": "angry",
+   "fights": true
   },
   "Denise": {
    "voice": "woman_warm",

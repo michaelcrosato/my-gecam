@@ -68,13 +68,13 @@ export default game({
     'through the door': { seconds: 18, seed: 1 },
     'up the stairs': { seconds: 15, seed: 16, from: { at: 'stairs', gone: ['Rose', 'Dale'], killed: 0, shots: 0, time: 60 } },
     'lights out': { seconds: 15, seed: 2, from: { at: 'dark', gone: ['Rose', 'Dale', 'Curtis', 'Danny', 'Tina'], killed: 0, shots: 0, time: 90 } },
-    'the runner': { seconds: 11, seed: 1, challenge: 'runner' },
+    'the runner': { seconds: 11, seed: 1, challenge: 'alley' },
     'behind the closet door': { seconds: 12, seed: 1, challenge: 'hiding' },
   },
 
   *build(g) {
     const from = (g.from ?? null) as From | null, start: string = from?.at ?? g.args.scene ?? '';   // '' is the street; further in: 'stairs', 'dark', and 'room', an empty house for the challenges
-    const house = g.place.rowhouse({ seed: 'warrant', at: [0, 0], facing: 180, state: 'squalid', locked: !start, lights: 'off', cars: 2 });
+    const house = g.place.rowhouse({ seed: 'warrant', at: [0, 0], facing: 180, state: 'squalid', locked: !start, lights: 'off', cars: 0 });
     yield;
     const { door, living, dining, kitchen, stairs, landing } = house.spots, rng = g.rng;
     // what the player has chosen, and the sliders of Dev mode
@@ -103,6 +103,8 @@ export default game({
     // ---- the street
     const cruiser = g.vehicles.add('police_us', { at: [1.9, 11.4], facing: 90, parked: true });
     cruiser.lights = 'low'; cruiser.beacon = true;
+    // at the kerb what people drive here: two old saloons, and one that nobody has moved for years
+    g.vehicles.add('sedan_us', { at: [-9.5, 9.9], facing: 91, color: '#5b2a2a', dirt: 0.7, parked: true }); g.vehicles.add('sedan_us', { at: [7.5, 9.85], facing: 89, color: '#8b8168', dirt: 0.5, parked: true }); g.props.add('car_under_cover', { at: [3.4, 16.25], facing: 91 });
     g.sound.ambience('city_night');
     g.sky.glow = 0.1;
     // of the street lamps one still works; its light lies on the ceilings of the front rooms
@@ -546,10 +548,10 @@ export default game({
       }, watch: (g, s) => (s.lit ? 5 : { score: Math.min(4, Math.max(0, Math.round(s.goal - flat(g.player.position, s.mark!)))), lost: flat(s.eddie.position, g.player.position) < 0.62 }),
       autopilot(_g, s, pad) { if (pad.walkTo(s.mark!, { near: 0.45 }) && pad.lookAt(new THREE.Vector3(1.21, 4.74, 1.69))) pad.press('interact'); },
     },
-    runner: {
+    alley: {
       kind: 'moment', seconds: 12, verb: 'catch', goal: 'He runs for the alley. Catch him before he is out', label: 'metres gained', target: 4, args: { scene: 'room' },
       set(g, s) {
-        s.house.rooms.kitchen.light(true); g.player.warp(on(-0.7, 2.6), g.rng.pick([330, 0, 30])); const p = s.join(g.people.add('man_hoodie', { at: on(-1.4, -2.5), facing: 0, name: 'Dale', voice: 'man_young' }), 'kitchen'); p.mood = 'scared'; s.house.door('dining', 'kitchen').open(0.1);
+        s.house.rooms.kitchen.light(true); g.player.warp(on(-0.7, 2.6), g.rng.pick([330, 0, 30])); const p = g.people.add('man_hoodie', { at: on(-1.4, -2.5), facing: 0, name: 'Dale', voice: 'man_young' }); s.join(p, 'kitchen'); p.mood = 'scared'; s.house.door('dining', 'kitchen').open(0.1);
         s.goal = flat(p.position, g.player.position); s.tip('Hold {sprint} to run'); g.run(function* () {   // the back door sticks: a second in which one can still get hold of him
           yield 0.2; const back = s.house.door('kitchen', 'outside'); let run = p.goTo([1.45, -5.35], { run: true, near: 0.4 }); while (!run.done) { (p as any).hurry(2.7); yield 0.1; }
           g.sound.play('door_handle', { at: back.position }); yield 0.9; if (s.lit) return; back.locked = false; back.open(0.2); yield 0.25; run = p.goTo([1.3, -16], { run: true, near: 0.6 }); while (!run.done && !s.lit) { (p as any).hurry(2.6); yield 0.1; }
