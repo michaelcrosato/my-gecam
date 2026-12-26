@@ -53,7 +53,7 @@ describe('two players', () => {
   });
   test('each has his own prompt; whoever presses is the player meanwhile, and a second later as well', async () => {
     const seen: any[] = [], p = await two({ build(g: any) {
-      g.player.walk({ at: [0, 0], facing: 0, as: 'police_vest' }); const it = slab(2.2, 1, -1, 0.3, 0.3, 0.3); g.scene.add(it);
+      g.player.walk({ at: [0, 0], facing: 0, as: 'police_vest' }); const it = slab(1.5, 1, -1.2, 0.3, 0.3, 0.3); g.scene.add(it);
       g.player.usable(it, { label: 'Take the battery', use(who: any) { seen.push(who.name, g.player.name); g.player.torch.battery = 0.5; g.ui.tell('Fresh battery'); g.run(function* () { yield 1; g.ui.tell('It hums'); seen.push(g.player.name); }); } }); return {}; } });
     p.go(0.2); const [one, both] = [p.papers.find((x) => x.n === 1)!, p.papers.find((x) => x.n === 2)!]; assert.equal(one.offered, null, 'it lies before the second'); assert.equal(both.offered, 'Take the battery');
     p.press(2, 'interact', 0.5); p.go(2); assert.deepEqual(seen, ['BLUE', 'BLUE', 'BLUE']); assert.deepEqual(both.told, ['tell Fresh battery', 'tell It hums']); assert.deepEqual(one.told, []); assert.equal(p.run.players[0].torch.battery, 1); assert.equal(p.run.players[1].torch.battery, 0.5); assert.ok(p.log().some((l) => /used: Take the battery \(BLUE\)/.test(l)), p.log().join('\n'));

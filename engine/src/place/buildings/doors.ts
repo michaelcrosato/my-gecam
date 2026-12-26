@@ -149,7 +149,7 @@ export class Door {
     this.sides[0].copy(o.root.localToWorld(mid.clone().addScaledVector(n, -SIDE))); this.sides[1].copy(o.root.localToWorld(mid.clone().addScaledVector(n, SIDE)));
     const at = this.position.clone().setY(this.position.y + 1), can = () => !this.moving; // shut doors are used at their middle: the knob of a wide one is out of sight for who stands close
     /** One that stands ajar is opened, not shut, from either side: that is what somebody before it wants. Walking on pushes it open as well, where it does not open towards him. */
-    const ajar = () => this.angle < 60;
+    const ajar = () => this.angle < 45; // from there on one walks through
     this.uses = [g.player.usable(at, { weak: true, label: 'Open the door', use: (who: Body = g.player) => void this.open(this.towards(who.position) ? 0.6 : 1.1), reach: 1.9, when: () => can() && ajar() && !this.locked }),
       g.player.usable(this.knob, { weak: true, gaze: 0.9, label: 'Close the door', use: () => void this.close(), reach: 1.7, when: () => can() && !ajar() && !this.broken }),
       ...['Kick the door in', 'Kick it again'].map((label, again) => g.player.usable(at, { weak: true, label, use: () => void this.kick(), reach: 1.8, when: () => can() && this.angle < 8 && this.locked && this.strength > 0 && this.strength < this.full === !!again })),
@@ -179,7 +179,7 @@ export class Door {
     this.object.rotation.y = this.rest + this.way * (this.angle + this.sprung + bends) * RAD + Math.sin(this.rattle * 60) * this.rattle * 0.02;
   }
   private go(to: number, seconds: number): Done {
-    this.waits = 0; this.gives = false; this.back.clear(); this.sprung = 0; this.from = this.angle; this.to = to; this.seconds = Math.max(0.05, seconds); this.t = Math.abs(to - this.angle) < 0.5 ? 1 : 0;
+    this.waits = 0; this.gives = this.heedless = false; this.back.clear(); this.sprung = 0; this.from = this.angle; this.to = to; this.seconds = Math.max(0.05, seconds); this.t = Math.abs(to - this.angle) < 0.5 ? 1 : 0;
     const self = this;
     return { get done() { return self.t >= 1; } };
   }
@@ -229,13 +229,14 @@ export class Door {
     if (this.rattle > 0) { this.rattle = Math.max(0, this.rattle - dt * 1.6); this.pose(); }
     if (follows(this.g)) return; // it stands where it is said to stand
     if (this.t >= 1) { this.giveWay(dt); return; }
-    const opens = this.to > this.from && !this.burst, inWay = opens && this.retreat();
+    const opens = this.to > this.from && !this.burst, inWay = opens && !this.heedless && this.retreat();
     const t = Math.min(1, this.t + dt / this.seconds), e = this.burst ? t : t * t * (3 - 2 * t), next = this.from + (this.to - this.from) * e;
-    if (!this.burst) { // it pushes whoever stands there aside, slowly, and never pins anybody to the wall
+    if (!this.burst && !this.heedless) { // it pushes whoever stands there aside, slowly, and never pins anybody to the wall
       const touch = this.blocked(next);
       if (touch === 2 || (this.gives && inWay)) {
         if (!opens) return; // shutting: it waits until the doorway is free
         // Its edge may be what he cannot get past: it goes back a little and waits until he is out of its swing. Against somebody behind it, or with no room to step back to, it comes to rest.
+        if (inWay && this.waits > 1.4 && this.angle < 45) { this.heedless = true; this.gives = false; this.back.clear(); this.from = this.angle; this.t = 0; return; }
         this.gives = inWay && (this.waits += dt) < 1.5; if (inWay && touch) this.angle = Math.max(0, this.angle - 110 * dt);
         this.from = this.angle; this.t = this.gives ? 0 : 1; if (!this.gives) this.to = this.angle; this.pose(); return;
       }
@@ -285,6 +286,8 @@ export class Door {
   private readonly back = new Map<unknown, Vector3>();
   /** How long somebody has been in its way, and whether it is waiting for him to get out of it. */
   private waits = 0;
+  /** He was asked to step back and could not, for there is no room: now it opens all the same, past him. Before that a small bathroom could hold somebody for ever who stood behind its door. */
+  private heedless = false;
   private gives = false;
   /** Room for a body there, and nothing between. */
   private roomAt(p: Vector3, from: Vector3): boolean {
