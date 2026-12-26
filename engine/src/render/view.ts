@@ -144,7 +144,7 @@ export class View {
       lit = this.behind[0];
     }
     if (air.density > 0 || drew.haze) { this.air.apply(enc, shared, lit, this.lighting.motion, tex(this.layer.haze.texture), this.behind[1]); lit = this.behind[1]; }
-    this.recorder.record(enc, { color: lit, motion: this.lighting.motion, overscan: this.overscan, preExposure: s.exposure, heat: world.heat ?? 0, pitch: this.pitch, faces: world.heads && { heads: world.heads, as: world.faces ?? 'blocks', camera: this.camera, ids: tex(this.gbuffer.id), mats: world.table.buffer } }, s, this.index, time);
+    this.recorder.record(enc, { color: lit, motion: this.lighting.motion, overscan: this.overscan, preExposure: s.exposure, rate: 1 / dt, heat: world.heat ?? 0, pitch: this.pitch, faces: world.heads && { heads: world.heads, as: world.faces ?? 'blocks', camera: this.camera, ids: tex(this.gbuffer.id), mats: world.table.buffer } }, s, this.index, time);
     const back = this.recorder.readMeter(enc, this.index), stamps = this.gpu.resolveTimings(enc);
     q.submit([enc.finish()]);
     stamps?.();
