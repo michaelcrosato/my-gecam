@@ -3,7 +3,7 @@ import type { Driver, Facing, Game, Hit, Place, Route, Surface, Target, Vehicle,
 import type { Assets, LibraryItem } from '../core/assets.ts';
 import { fail, options } from '../core/errors.ts';
 import { diceFor, follows, goneFrom, type Link, numbered } from '../core/link.ts';
-import { driverOf, eyesOf, playersOf } from '../core/seats.ts';
+import { driverOf, eyesOf, playersOf, presentOf } from '../core/seats.ts';
 import type { Hittable, World } from '../world/index.ts';
 import { makeAircraft } from './aircraft.ts';
 import { bump, collide } from './bump.ts';
@@ -206,9 +206,9 @@ export class Vehicles implements VehiclesPart {
     this.feel.clash(a, b, bump.speed, bump.x, bump.y, bump.z);
   }
 
-  /** People in the way get hurt, by speed. */
+  /** People in the way get hurt, by speed; and whoever plays, once he has been put somewhere: until then nobody stands at [0, 0]. */
   private people(): void {
-    const parts = (this.g as any).made as Map<string, any> | undefined, crowd = parts?.get('people')?.all as any[] | undefined, all = playersOf(this.g) as readonly any[], walk = all.filter((p) => !p.vehicle && p.alive); if (!crowd?.length && !walk.length) return;
+    const parts = (this.g as any).made as Map<string, any> | undefined, crowd = parts?.get('people')?.all as any[] | undefined, all = presentOf(this.g) as readonly any[], walk = all.filter((p) => !p.vehicle && p.alive); if (!crowd?.length && !walk.length) return;
     for (const c of this.all) {
       const v = Math.hypot(c.velocity.x, c.velocity.z); if (v < 0.3 || (c.rail && !c.given)) continue;
       const near = (p: Vector3): boolean => { const dx = p.x - c.position.x, dz = p.z - c.position.z; if (dx * dx + dz * dz > 40 || Math.abs(p.y - c.position.y) > 1.6) return false; const b = c.body, x = dx * b.rx + dz * b.rz, z = dx * b.bx + dz * b.bz; return Math.abs(x) < c.plan.half + 0.22 && z > c.plan.from - 0.25 && z < c.plan.to + 0.25; };

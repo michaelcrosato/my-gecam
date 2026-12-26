@@ -142,7 +142,7 @@ export class Session {
 
   static async open(spec: GameSpec<any>, source: AssetSource, canvas: HTMLCanvasElement, o: { quality?: 'high' | 'low'; window?: Window } = {}): Promise<Session> {
     const model = typeof spec.camera === 'string' || !spec.camera ? MODELS[(spec.camera ?? 'vhs') as keyof typeof MODELS] : spec.camera;
-    const store = new Store(spec.title, source.made?.id, '__gecamTools' in globalThis ? memory() : undefined), settings = new Settings(store.part('prefs')), full = settings.value.detail === 'full'; settings.doubt(full); // until the first picture stands. In the tools every run starts with nothing kept, so that it can be repeated
+    const store = new Store(spec.title, source.made?.id, '__gecamTools' in globalThis ? memory() : undefined), settings = new Settings(store.part('prefs'), spec.captions === false ? { captions: 'off' } : {}), full = settings.value.detail === 'full'; settings.doubt(full); // until the first picture stands. In the tools every run starts with nothing kept, so that it can be repeated
     // Things are unpacked while the graphics card is still being opened. If something goes wrong with them, `load` says so.
     const assets = new Assets(source); Assets.hurry = true; hire(); void assets.loadAll(Session.wanted(spec, source).filter((id) => source.items[id]?.kind !== 'backdrop')).catch(() => {}); // panoramas go straight to the card
     const engine = await Engine.open({ canvas, model, seed: typeof spec.seed === 'number' ? spec.seed : 1, quality: o.quality ?? (full ? 'high' : undefined), window: o.window ?? settings.window(innerWidth, innerHeight) });
@@ -294,7 +294,7 @@ export class Session {
   private readonly spectators = new Map<Seat, { who: Player; what: unknown; by: unknown }>();
   private begun = false;
   private update(dt: number): void {
-    const run = this.run, g = run.forGame, plays = this.trial?.is.autopilot ?? this.spec.autopilot;
+    const run = this.run, g = run.forGame, plays = this.trial?.is.autopilot ?? this.spec.autopilot!;
     if (run.over) return; if (run.follows) { this.bots.forEach((bot, i) => { const s = run.seats[i]!; if (bot && s.out === null) { bot.fresh(); this.guard('autopilot', () => run.as(s, () => plays(g, this.state, bot))); } }); this.shows(dt); return; } // the rules run elsewhere
     // `update` has always run once before the autopilot asks for what it sets. Of several each plays with his own hands: `g.player` in the autopilot is the one it presses for.
     if (this.begun) this.bots.forEach((bot, i) => { if (!bot) return; const s = run.seats[i]!; bot.fresh(); if (s.out === null) this.guard('autopilot', () => run.as(s, () => plays(g, this.state, bot))); });

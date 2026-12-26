@@ -13,7 +13,7 @@ from adults import Missing
 ROOT = Path(__file__).resolve().parents[2]
 HOME = Path(os.environ.get('GECAM_PERSON', ROOT / '.cache' / 'person'))
 STEPS = ('sides', 'corners', 'head', 'hand')  # the photographs, each made over what the ones before have shown
-COMMANDS = ('look', 'pack', 'blobs', 'help')
+COMMANDS = ('look', 'back', 'pack', 'blobs', 'help')
 WOMAN = r'\b(\w*woman|\w*women|lady|female|she|her|mother|mum|mom|grandmother|granny|grandma|wife|sister|daughter|waitress|nurse|secretary|housewife|widow|actress|nun|barmaid|stewardess|aunt|hostess|seamstress|maid|bride|landlady|cowgirl)\b'
 MAN = r'\b(man|men|(?!german|norman|roman|human)\w+[^ou]man|male|he|his|guy|father|dad|grandfather|grandpa|husband|brother|son|waiter|gentleman|fellow|uncle|priest|monk|bloke|chap|widower|landlord|cowboy|salesman)\b'
 # how people are built, thin to heavy, and what counts as the same

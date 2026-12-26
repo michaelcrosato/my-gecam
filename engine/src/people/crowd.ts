@@ -1,7 +1,7 @@
 import { BufferAttribute, Color, DataTexture, FloatType, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, MeshStandardNodeMaterial, NearestFilter, Object3D, Quaternion, RGBAFormat, Sphere, Vector3, type Vector4 } from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import type { Area, Game } from '../contract.ts';
-import { playersOf, sightsOf } from '../core/seats.ts';
+import { presentOf, sightsOf } from '../core/seats.ts';
 import type { Random } from '../core/random.ts';
 import type { World } from '../world/index.ts';
 import { inArea } from '../props/index.ts';
@@ -89,7 +89,7 @@ export class Crowd {
   private kinds: Kind[] = [];
   private g: Game; private area: Area; private r: Random; private doing: CrowdDoing; private turn = 0; private panic = 0; private from = new Vector3();
   constructor(g: Game, protos: Prototype[], clips: ReadonlyMap<string, Clip>, o: { area: Area; count: number; doing: CrowdDoing; look?: Vector3 | null }, r: Random) {
-    this.g = g; this.area = o.area; this.r = r; this.doing = o.doing; this.object.name = 'crowd'; this.object.userData.solid = false;
+    this.g = g; this.area = o.area; this.r = r; this.doing = o.doing; this.object.name = 'crowd'; this.object.userData.crowd = true; this.object.userData.solid = false;
     const tables = new Map<string, Table>(), get = (n: string) => clips.get(n)!;
     const spots = this.spread(o.count, o.doing), per = protos.map(() => [] as number[]); spots.forEach((_, i) => per[i % protos.length].push(i));
     protos.forEach((proto, k) => {
@@ -149,7 +149,7 @@ export class Crowd {
     });
     // For shadows and mirrors a stiff figure per member is enough.
     const sk = new Skeleton80(k.proto.rest), t = k.table.tex.image.data as unknown as Float32Array, row = k.members[0].rest.base, M = new Float32Array(N * 16); for (let j = 0; j < N; j++) for (let a = 0; a < 3; a++) for (let b = 0; b < 4; b++) M[j * 16 + b * 4 + a] = t[(row * WIDE + MAIN_OF[j] * 3 + a) * 4 + b]; void sk;
-    const p = skinned(shape, M); for (let i = 0; i < p.P.length; i++) p.P[i] -= p.N[i] * 0.032; const im = new InstancedMesh(geometryOf({ ...shape, P: p.P, N: p.N }, ranges), names.map((n, i) => forRays(maps[i], { skin: n === 'head', cut: n === 'hair' ? 0.75 : undefined })) as any, k.members.length); im.userData.solid = false; im.frustumCulled = false; im.name = 'crowd rays'; im.instanceColor = new InstancedBufferAttribute(new Float32Array(k.members.length * 3).fill(1), 3); k.shadow = im; this.object.add(im);
+    const p = skinned(shape, M); for (let i = 0; i < p.P.length; i++) p.P[i] -= p.N[i] * 0.032; const im = new InstancedMesh(geometryOf({ ...shape, P: p.P, N: p.N }, ranges), names.map((n, i) => { const m = forRays(maps[i], { skin: n === 'head', cut: n === 'hair' ? 0.75 : undefined }); m.userData.shy = true; return m; }) as any, k.members.length); /* it stands still while he moves: nothing of it may shade him from close by */ im.userData.solid = false; im.frustumCulled = false; im.name = 'crowd rays'; im.instanceColor = new InstancedBufferAttribute(new Float32Array(k.members.length * 3).fill(1), 3); k.shadow = im; this.object.add(im);
   }
 
   /** A shot, a crash: everybody runs from it. */
@@ -159,7 +159,7 @@ export class Crowd {
   private change(m: Member, to: Motion, phase: number): void { if (m.motion === to) return; m.was = m.motion; m.wasPhase = m.phase; m.fade = 1; m.motion = to; m.phase = phase; }
   /** `film`: says who is between a lens and the face it films, or about to walk in there: they go round it, whoever stands there walks on a few steps. */
   step(dt: number, film: { before(x: number, y: number, z: number, wide: number): { dx: number; dz: number; fx: number; fz: number } | null } | null = null): void {
-    const r = this.r, w = this.g.world, M = this.members, players = playersOf(this.g); this.turn++;
+    const r = this.r, w = this.g.world, M = this.members, players = presentOf(this.g); this.turn++;
     if (this.panic > 0) this.panic -= dt;
     for (let i = 0; i < M.length; i++) {
       const m = M[i]; const s = film && m.flee <= 0 && this.doing !== 'sit' ? film.before(m.x, m.y, m.z, m.want === 0 ? 0.6 : 1.3) : null; if (s && m.want === 0) { const a = s.dz * s.fx - s.dx * s.fz, k = (a >= 0 ? 1 : -1) * 1.15 - a; m.goalX = m.x - s.fz * k; m.goalZ = m.z + s.fx * k; m.want = 0.9; this.change(m, m.walk, r.next()); }

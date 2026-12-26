@@ -3,7 +3,7 @@ import { fail } from '../core/errors.ts';
 import type { Gpu } from '../gpu/gpu.ts';
 import type { RayTarget } from '../render/sync.ts';
 import { blocks } from '../render/materials.ts';
-import { type BuiltMesh, type Bvh2, type RayTriangles, trees, TriFlag } from './bvh/core.ts';
+import { type BuiltMesh, type Bvh2, type Opaque, type RayTriangles, trees, TriFlag } from './bvh/core.ts';
 import { takeRays } from './bvh/shapes.ts';
 import { STACK } from './trace.ts';
 
@@ -14,7 +14,7 @@ const EMPTY = 0xffffffff;
 /** How each material of a shape stops traced light, for its triangles: TriFlag bits, and the share it stops. */
 export function flagsOf(materials: readonly Material[]): Uint32Array {
   const flags = new Uint32Array(Math.max(1, materials.length));
-  materials.forEach((m, i) => { const lets = m.userData.surface?.lets ?? 0, cut = m.alphaTest > 0 || (m as any).alphaHash || lets > 0; flags[i] = ((cut ? TriFlag.Alpha : 0) | (blocks(m).startsWith('n') ? TriFlag.NoShadow : 0) | (Math.round((lets > 0 ? 1 - lets : m.userData.cover ?? 0.5) * 255) << 16)) >>> 0; });
+  materials.forEach((m, i) => { const lets = m.userData.surface?.lets ?? 0, cut = m.alphaTest > 0 || (m as any).alphaHash || lets > 0; flags[i] = ((cut ? TriFlag.Alpha : 0) | (blocks(m).startsWith('n') ? TriFlag.NoShadow : 0) | (m.userData.shy ? TriFlag.Shy : 0) | (Math.round((lets > 0 ? 1 - lets : m.userData.cover ?? 0.5) * 255) << 16)) >>> 0; });
   return flags;
 }
 
@@ -28,12 +28,12 @@ export class RayWorld implements RayTarget {
   attrs: GPUBuffer;
   readonly inst: GPUBuffer;
   private gpu: Gpu;
-  private meshes: { root: number; depth: number; bounds: Float32Array; tree?: Tree; uses: number; idle: number; room: Room | null }[] = [];
+  private meshes: { root: number; depth: number; bounds: Float32Array; opaque: Opaque | null; uses: number; idle: number; room: Room | null }[] = [];
   private holes: Room[] = [];
   has(id: number): boolean { return !!this.meshes[id]?.room || this.meshes[id]?.root === EMPTY; }
   /** The top trees as the graphics card has them, for `clear`. */
   private tops: { root: number; tree: Tree }[] = [];
-  /** Keep a copy of every tree in main memory, so that `clear` can answer (80 bytes per triangle). */
+  /** Whether there is memory for what was made of the library's shapes, so that the next world finds it. No answer depends on it. */
   keeps = true;
   private nodeAt = 1 + STILL + MOVING;
   private triAt = 0;
@@ -84,7 +84,7 @@ export class RayWorld implements RayTarget {
   shape(g: BufferGeometry, materials: Material[]): number { return this.upload(takeRays(g, flagsOf(materials), this.keeps)); }
 
   upload(b: BuiltMesh): number {
-    if (!b.triCount) { this.meshes.push({ root: EMPTY, depth: 0, bounds: new Float32Array(6), uses: 0, idle: 0, room: null }); return this.meshes.length - 1; }
+    if (!b.triCount) { this.meshes.push({ root: EMPTY, depth: 0, bounds: new Float32Array(6), opaque: null, uses: 0, idle: 0, room: null }); return this.meshes.length - 1; }
     const fit = this.holes.findIndex((h) => h.nodes >= Math.max(1, b.nodeCount) && h.tris >= b.triCount), hole = fit < 0 ? null : this.holes.splice(fit, 1)[0], first = hole?.first ?? this.triAt;
     const n = Math.max(1, b.nodeCount), at = hole?.at ?? this.nodeAt, q = this.gpu.device.queue, link = (l: number) => (l >= 0x80000000 ? l + first * 16 : l + at) >>> 0;
     this.nodes = this.grow(this.nodes, (at + n) * 64);
@@ -97,7 +97,7 @@ export class RayWorld implements RayTarget {
     q.writeBuffer(this.nodes, at * 64, nodes as Uint32Array<ArrayBuffer>, 0, n * 16);
     q.writeBuffer(this.tris, first * 48, b.tris as Float32Array<ArrayBuffer>);
     q.writeBuffer(this.attrs, first * 24, b.attrs as Uint32Array<ArrayBuffer>);
-    const made = { root: link(b.root), depth: b.depth, bounds: b.bounds, uses: 0, idle: 0, room: hole ?? { at, nodes: n, first, tris: b.triCount }, ...(this.keeps ? { tree: { nodes, box: new Float32Array(nodes.buffer, nodes.byteOffset, nodes.length), at: at, tris: b.tris, bits: new Uint32Array(b.tris.buffer, b.tris.byteOffset, b.tris.length), first } } : {}) }, id = this.meshes.length; this.meshes.push(made);
+    const id = this.meshes.length; this.meshes.push({ root: link(b.root), depth: b.depth, bounds: b.bounds, opaque: b.opaque, uses: 0, idle: 0, room: hole ?? { at, nodes: n, first, tris: b.triCount } });
     this.depth = Math.max(this.depth, b.depth);
     if (!hole) { this.nodeAt += n; this.triAt += b.triCount; }
     this.stats.triangles = this.triAt;
@@ -136,7 +136,7 @@ export class RayWorld implements RayTarget {
   private commits = 0;
   private unused = new Set<number>();
   commit(): void {
-    this.commits++; this.now = null; for (const id of this.unused) { const m = this.meshes[id]; if (m.uses) this.unused.delete(id); else if (this.commits - m.idle > 30) { this.unused.delete(id); if (m.room) { this.holes.push(m.room); this.meshes[id] = { root: 0, depth: 0, bounds: m.bounds, uses: 0, idle: 0, room: null }; } } }
+    this.commits++; this.now = null; for (const id of this.unused) { const m = this.meshes[id]; if (m.uses) this.unused.delete(id); else if (this.commits - m.idle > 30) { this.unused.delete(id); if (m.room) { this.holes.push(m.room); this.meshes[id] = { root: 0, depth: 0, bounds: m.bounds, opaque: null, uses: 0, idle: 0, room: null }; } } }
     const t0 = performance.now(), still: number[] = [], moving: number[] = [];
     for (let i = 0; i < this.n; i++) if (this.live[i] && this.meshes[this.meshOf[i]].root !== EMPTY) (this.moves[i] ? moving : still).push(i);
     if (still.length > STILL || moving.length > MOVING) fail('world', `${still.length} still and ${moving.length} moving objects`, `keep below ${STILL} still and ${MOVING} moving ones: merge small static meshes, or set object.userData.rays = false on tiny things.`);
@@ -204,7 +204,7 @@ export class RayWorld implements RayTarget {
     const tops: Top[] = [], still = this.tops[0], moving = this.tops[1];
     for (const [t, from, n] of [[still, 0, this.stillCount], [moving, STILL, this.stats.moving]] as const) {
       if (!t) continue; const top: Top = { root: t.root, tree: t.tree, first: from, rec: this.rec.slice(from * REC, (from + n) * REC), of: [] };
-      for (let k = 0; k < n; k++) { const i = this.recU[(from + k) * REC + 13], m = this.meshes[this.meshOf[i]], o = owners?.get(i); top.of.push(m?.tree && (!owners || (o && !but?.knows(o))) ? { root: m.root, tree: m.tree, o: o ?? null } : null); } tops.push(top);
+      for (let k = 0; k < n; k++) { const i = this.recU[(from + k) * REC + 13], { opaque } = this.meshes[this.meshOf[i]], o = owners?.get(i); top.of.push(opaque && (!owners || (o && !but?.knows(o))) ? { opaque, o: o ?? null } : null); } tops.push(top);
     }
     return new Sight(tops, root ?? null, but);
   }
@@ -218,22 +218,26 @@ export class RayWorld implements RayTarget {
 
 type Point = { x: number; y: number; z: number };
 /** One top tree as it was: `rec` holds the ways into the space of each instance, `of` its shape and whose it is; null for what does not count. */
-interface Top { root: number; tree: Tree; first: number; rec: Float32Array; of: ({ root: number; tree: Tree; o: Object3D | null } | null)[] }
+interface Top { root: number; tree: Tree; first: number; rec: Float32Array; of: ({ opaque: Opaque; o: Object3D | null } | null)[] }
 /**
- * What stood still at one moment, for cameras that look for a place: exact down to the triangle, whatever is solid, a few microseconds. Leaves and lace hide as much as they cover,
- * glass hides nothing. It never asks the last picture: what is in somebody's way must not depend on whether the game is being filmed, or the run would take another course. So
- * whatever has moved since then, or has been taken away, is asked where it is now and does not count any more; what moves is the business of `g.world` (cars, doors) and `g.people`.
+ * What stood still at one moment, for cameras that look for a place: triangle by triangle, whatever is solid, a few microseconds. Leaves and lace hide as much as they cover,
+ * glass hides nothing. It never asks the last picture, and is the same on every machine: what is in somebody's way must not depend on whether the game is being filmed or how well it is lit, or the
+ * run would take another course. So whatever has moved since then, or has been taken away, is asked where it is now and does not count any more; what moves is the business of `g.world` (cars, doors)
+ * and `g.people`.
  */
 export class Sight {
   private tops: Top[]; private root: Object3D | null; private then = new Map<Object3D, { m: number[]; v: number; at: number; ok: boolean }>();
   constructor(tops: Top[], root: Object3D | null, before?: Sight) {
-    this.tops = [...(before?.tops ?? []), ...tops]; this.root = root; if (before) this.then = new Map(before.then);
+    this.root = root; for (const [o, w] of before?.then ?? []) if (this.hangs(o)) this.then.set(o, w);
+    // Whoever has been taken away is forgotten, and everything of his with him: a game that builds a new scene every minute would hold all of them otherwise.
+    const kept = (before?.tops ?? []).map((t) => ({ ...t, of: t.of.map((x) => (x && (!x.o || this.then.has(x.o)) ? x : null)) })); this.tops = [...kept, ...tops].filter((t) => t.of.some((x) => x));
     for (const t of tops) for (const x of t.of) if (x?.o && !this.then.has(x.o)) this.then.set(x.o, { m: x.o.matrixWorld.elements.slice(), v: (x.o as InstancedMesh).instanceMatrix?.version ?? 0, at: -1, ok: true });
   }
   knows(o: Object3D): boolean { return this.then.has(o); }
+  private hangs(o: Object3D): boolean { let p: Object3D | null = o; while (p && p !== this.root) p = p.parent; return p === this.root; }
   /** Does it still stand where it stood? Asked once per step of the game, and only of what is in somebody's way. */
   private stands(o: Object3D, tick: number): boolean {
-    const w = this.then.get(o)!; if (w.at === tick) return w.ok; w.at = tick; let p = o; while (p !== this.root) { if (!p.parent) return (w.ok = false); p = p.parent; }
+    const w = this.then.get(o)!; if (w.at === tick) return w.ok; w.at = tick; if (!this.hangs(o)) return (w.ok = false);
     o.updateWorldMatrix(true, false); const e = o.matrixWorld.elements; for (let i = 0; i < 16; i++) if (Math.abs(e[i] - w.m[i]) > 1e-3) return (w.ok = false);
     return (w.ok = ((o as InstancedMesh).instanceMatrix?.version ?? 0) === w.v);
   }
@@ -241,20 +245,11 @@ export class Sight {
     let left = 1; const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
     for (const top of this.tops) {
       const R = top.rec; if (walk(top.tree, top.root, a.x, a.y, a.z, dx, dy, dz, (inst) => {
-        const k0 = inst - top.first, x = top.of[k0]; if (!x) return false; const o = k0 * REC, t = x.tree, T = t.tris!, B = t.bits!; let asked = !x.o;
-        const ox = R[o] * a.x + R[o + 1] * a.y + R[o + 2] * a.z + R[o + 3], oy = R[o + 4] * a.x + R[o + 5] * a.y + R[o + 6] * a.z + R[o + 7], oz = R[o + 8] * a.x + R[o + 9] * a.y + R[o + 10] * a.z + R[o + 11];
-        const ex = R[o] * dx + R[o + 1] * dy + R[o + 2] * dz, ey = R[o + 4] * dx + R[o + 5] * dy + R[o + 6] * dz, ez = R[o + 8] * dx + R[o + 9] * dy + R[o + 10] * dz; let gone = false;
-        return walk(t, x.root, ox, oy, oz, ex, ey, ez, (first, count) => {
-          for (let i = first - t.first!, e = i + count; i < e && !gone; i++) {
-            const k = i * 12, fl = B[k + 3]; if (fl & TriFlag.NoShadow) continue;
-            const ax = T[k + 4], ay = T[k + 5], az = T[k + 6], bx = T[k + 8], by = T[k + 9], bz = T[k + 10], px = ey * bz - ez * by, py = ez * bx - ex * bz, pz = ex * by - ey * bx, det = ax * px + ay * py + az * pz; if (!det) continue;
-            const f = 1 / det, tx = ox - T[k], ty = oy - T[k + 1], tz = oz - T[k + 2], u = (tx * px + ty * py + tz * pz) * f; if (u < 0 || u > 1) continue;
-            const qx = ty * az - tz * ay, qy = tz * ax - tx * az, qz = tx * ay - ty * ax, v = (ex * qx + ey * qy + ez * qz) * f; if (v < 0 || u + v > 1) continue;
-            const h = (bx * qx + by * qy + bz * qz) * f; if (h <= 0 || h >= 1) continue; if (!asked) { asked = true; if (!this.stands(x.o!, tick)) { gone = true; continue; } }
-            left *= fl & TriFlag.Alpha ? 1 - ((fl >>> 16) & 255) / 255 : 0; if (left < 0.4) return true;
-          }
-          return gone;
-        }) && !gone;
+        const k = inst - top.first, x = top.of[k], o = k * REC; if (!x) return false; let asked = !x.o, gone = false;
+        return through(x.opaque, R[o] * a.x + R[o + 1] * a.y + R[o + 2] * a.z + R[o + 3], R[o + 4] * a.x + R[o + 5] * a.y + R[o + 6] * a.z + R[o + 7], R[o + 8] * a.x + R[o + 9] * a.y + R[o + 10] * a.z + R[o + 11],
+          R[o] * dx + R[o + 1] * dy + R[o + 2] * dz, R[o + 4] * dx + R[o + 5] * dy + R[o + 6] * dz, R[o + 8] * dx + R[o + 9] * dy + R[o + 10] * dz, (covers) => {
+            if (!asked) { asked = true; gone = !this.stands(x.o!, tick); } if (gone) return true; left *= 1 - covers / 255; return left < 0.4;
+          }) && !gone;
       })) return false;
     }
     return true;
@@ -263,9 +258,26 @@ export class Sight {
 
 /** Where the nodes and triangles of a shape lie. */
 interface Room { at: number; nodes: number; first: number; tris: number }
-/** One tree in main memory: nodes as the shader reads them, `at` = number of its first node, and for meshes the triangles from number `first` on. */
-interface Tree { nodes: Uint32Array; box: Float32Array; at: number; tris?: Float32Array; bits?: Uint32Array; first?: number }
-/** Follows the segment o..o+d through a tree until `leaf` says stop. Leaves of top trees give the object's number. */
+/** A top tree in main memory: nodes as the shader reads them, `at` = number of its first node. */
+interface Tree { nodes: Uint32Array; box: Float32Array; at: number }
+/** Follows the segment o..o+d, in the shape's own space, through everything of it that hides something, until `hit` says stop. It hears of each triangle how much it covers, 0-255. */
+function through({ at, step, nodes: N, leaves: D }: Opaque, ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, hit: (covers: number) => boolean): boolean {
+  ox = (ox - at[0]) / step[0]; oy = (oy - at[1]) / step[1]; oz = (oz - at[2]) / step[2]; dx /= step[0]; dy /= step[1]; dz /= step[2]; const ix = 1 / (dx || 1e-18), iy = 1 / (dy || 1e-18), iz = 1 / (dz || 1e-18);
+  for (let i = 0; i < N.length;) {
+    const X = N[i], Y = N[i + 1], Z = N[i + 2], l = N[i + 3], x0 = ((X & 65535) - ox) * ix, x1 = ((X >>> 16) - ox) * ix, y0 = ((Y & 65535) - oy) * iy, y1 = ((Y >>> 16) - oy) * iy, z0 = ((Z & 65535) - oz) * iz, z1 = ((Z >>> 16) - oz) * iz;
+    const past = Math.max(Math.min(x0, x1), Math.min(y0, y1), Math.min(z0, z1), 0) > Math.min(Math.max(x0, x1), Math.max(y0, y1), Math.max(z0, z1), 1) * 1.0000004, leaf = l >= 0x80000000; i = past && !leaf ? l * 4 : i + 4; if (past || !leaf) continue;
+    const q = l - 0x80000000, n = D[q] & 255, first = q + 1 + n;
+    for (let k = q + 1; k < first; k++) {
+      const w = D[k], a = first + (w & 31) * 3, b = first + ((w >> 5) & 31) * 3, c = first + ((w >> 10) & 31) * 3, vx = D[a], vy = D[a + 1], vz = D[a + 2], ax = D[b] - vx, ay = D[b + 1] - vy, az = D[b + 2] - vz, bx = D[c] - vx, by = D[c + 1] - vy, bz = D[c + 2] - vz;
+      const px = dy * bz - dz * by, py = dz * bx - dx * bz, pz = dx * by - dy * bx, det = ax * px + ay * py + az * pz; if (!det) continue;
+      const f = 1 / det, tx = ox - vx, ty = oy - vy, tz = oz - vz, u = (tx * px + ty * py + tz * pz) * f; if (u < 0 || u > 1) continue;
+      const qx = ty * az - tz * ay, qy = tz * ax - tx * az, qz = tx * ay - ty * ax, v = (dx * qx + dy * qy + dz * qz) * f; if (v < 0 || u + v > 1) continue;
+      const h = (bx * qx + by * qy + bz * qz) * f; if (h > 0 && h < 1 && hit(w & 0x8000 ? D[q] >> 8 : 255)) return true;
+    }
+  }
+  return false;
+}
+/** The same through a top tree. Its leaves give the numbers of things. */
 function walk(t: Tree, root: number, ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, leaf: (first: number, count: number) => boolean): boolean {
   if (root === EMPTY) return false; const N = t.nodes, F = t.box, ix = 1 / (dx || 1e-18), iy = 1 / (dy || 1e-18), iz = 1 / (dz || 1e-18), stack = [root];
   while (stack.length) {

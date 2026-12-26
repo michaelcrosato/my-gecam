@@ -2,6 +2,8 @@
 import fs from 'node:fs'; import path from 'node:path'; import { handled } from '../../engine/src/sound/handling.ts';
 export const ROOT = path.resolve(import.meta.dirname, '../..');
 export const LIBRARY = path.join(ROOT, 'library');
+/** A path as somebody reads it: short inside the folder he is in, and in full outside, for nobody can follow a row of ../../.. */
+export const shown = (p) => { const r = path.relative(process.cwd(), p); return !r ? '.' : r === '..' || r.startsWith(`..${path.sep}`) ? path.resolve(p) : r; };
 
 /** library/index/*.json put together (one file per part of the engine), plus the game's own assets/index.json and its rendered voices. File paths of the game's own things start with "@game/" and "@voices/". */
 export function loadIndex(gameDir) {

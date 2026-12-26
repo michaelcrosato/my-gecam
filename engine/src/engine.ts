@@ -309,7 +309,7 @@ export class Engine {
     if (this.still) { this.pictureDebt += this.view.model.rate / 60; this.still(Engine.dt); return; }
     this.count();
     for (const s of this.systems.values()) s.step?.(Engine.dt);
-    if (this.settles && !--this.settles && !this.low) this.survey();
+    if (this.settles) { this.settles = false; this.survey(); }
     this.pictureDebt += this.view.model.rate / 60;
   }
 
@@ -346,19 +346,18 @@ export class Engine {
 
   /**
    * Whether something at `b` can be seen from `a`: by what is drawn, not by what is solid (that is `g.world.sees`), and of that only by what stands still where it stood when the game
-   * began; what moves is no business of this. `short` metres before `b` do not count, so that a thing does not hide itself. The answer is the same whether or not pictures are taken,
-   * so rules may rest on it. Null on phones, which do not keep the trees for it.
+   * began; what moves is no business of this. `short` metres before `b` do not count, so that a thing does not hide itself. The answer is the same on every machine, and whether or not
+   * pictures are taken, so rules may rest on it.
    */
-  clear(a: Vector3, b: Vector3, short = 0.2): boolean | null {
-    if (this.low || !this.rays.keeps) return null;
+  clear(a: Vector3, b: Vector3, short = 0.2): boolean {
     if (!this.sight) this.survey();
     const l = a.distanceTo(b); return l <= short + 0.1 || this.sight!.clear(a, _to.copy(b).lerp(a, short / l), this.tick);
   }
   private sight: Sight | null = null;
-  private settles = 0;
-  /** A place has been built while the game runs: cameras that look for somewhere to stand shall know it. In a moment, when it has grown and nothing of it is hidden yet. */
-  grown(): void { if (this.tick > 1) this.settles = 2; }
-  /** Remembers everything that stands there now, on top of what it knows. */
+  private settles = false;
+  /** A place has grown while the game runs: cameras that look for somewhere to stand shall know it. From the end of this very step on, for the next picture may hide what is far away of it. */
+  grown(): void { if (this.tick > 1) this.settles = true; }
+  /** Remembers everything that stands there now, on top of what it knows, and forgets what has been taken away. */
   private survey(fresh = false): void {
     const first = !this.rays.stats.still && !this.rays.stats.moving; this.scene.updateMatrixWorld(); this.sync.update(this.scene); this.rays.commit();
     this.sight = this.rays.freeze(this.sync.owners(), this.scene, fresh ? undefined : this.sight ?? undefined); if (first || fresh) this.rays.unplace(); // the first picture may still put things in their place without their counting as moving
@@ -419,7 +418,7 @@ export class Engine {
   async warmUp(say: (stage: 'camera' | 'picture') => void = () => {}): Promise<void> {
     const { off } = this; say('camera');
     this.expect(this.scene); await orOff(Promise.all([this.compiling, this.gpu.ready(), settled()]), off); this.compiling = null;
-    if (this.low) { this.scene.updateMatrixWorld(); this.sync.update(this.scene); } else this.survey(true); // before the first picture, which hides what is far away
+    this.survey(true); // before the first picture, which hides what is far away
     const back = this.comes(); await this.compile(); back(); this.follow(); this.frames(); this.expect(this.scene); await this.compile(true); await orOff(settled(), off); say('picture'); await orOff(this.take(), off);
     for (let i = this.turns > 1 ? 5 : 2; i--;) await orOff(this.draw(), off);
     await orOff(this.device.queue.onSubmittedWorkDone(), off); this.opened();
@@ -462,7 +461,7 @@ export class Engine {
     this.scripts.clear();
     this.scripts = new Scripts(); this.late.length = 0;
     this.release(this.scene); this.table.forget(); this.forget();
-    this.rays.dispose(); this.sight = null; this.settles = 0;
+    this.rays.dispose(); this.sight = null; this.settles = false;
     this.scene = quiet(new Scene());
     this.rays = new RayWorld(this.gpu); this.rays.keeps = !this.low;
     this.sync = new SceneSync(this.rays, this.table);

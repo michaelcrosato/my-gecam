@@ -89,7 +89,7 @@ describe('work beside the page', { timeout: 120000 }, () => {
     const was = Helper.made; Helper.how = 'dying'; hire(); assert.ok(Helper.made > was); assert.deepEqual(await asked(), BEFORE); assert.equal(crew().helpers, 0); assert.ok(crew().refused, 'nobody ever said a word: not asked again'); hire(); assert.equal(crew().helpers, 0);
   });
   test('the kits use nothing from outside: their text alone gives the same trees', () => {
-    const core = new Function(`const __name = (f) => f; return (${treeCore})()`)() as ReturnType<typeof treeCore>, list = shapes(); for (const [n, g] of Object.entries(list)) { const a = core.rays(raw(g), flagsOf(mats)), b = takeRays(g, flagsOf(mats), false); assert.deepEqual(Buffer.compare(bytes(a.nodes), bytes(b.nodes)), 0, n); }
+    const core = new Function(`const __name = (f) => f; return (${treeCore})()`)() as ReturnType<typeof treeCore>, list = shapes(); for (const [n, g] of Object.entries(list)) { const a = core.rays(raw(g), flagsOf(mats)), b = takeRays(g, flagsOf(mats), false); assert.deepEqual(Buffer.compare(bytes(a.nodes), bytes(b.nodes)), 0, n); assert.deepEqual(a.opaque, b.opaque, `${n}, for cameras`); }
   });
   test('somebody made of blobs is the same, unpacked by a helper from what the packer has written down', async () => {
     const { textOf } = await import('../tools/lib/bundle.mjs'), { unpack } = await import('../engine/src/people/unpack.ts'), root = path.join(import.meta.dirname, '..'), file = () => new Uint8Array(fs.readFileSync(path.join(root, 'library/people/man_checked_shirt.blobs')));
@@ -213,7 +213,9 @@ describe('a page that starts', { timeout: 900000 }, () => {
   test('whoever presses Play while the title makes its next scene is in his own run at once, behind STBY and with nothing of that scene', async (t) => {
     const p = await open(file('parts.html', await pageOf('parts'))); await up(p);
     // At the third part, at the last one, and at its first picture; the press comes from inside the page, for it has to come at that very moment, and once from a real key. Any key starts the game.
-    for (const [i, when] of (['3 parts', 'key', '17 parts', 'picture'] as const).entries()) {
+    // Without a graphics card every picture takes a second or more: there one moment is enough, and the picture does not go dark first.
+    if (soft) await p.eval(() => { (globalThis as any).__gecamSession.fadeTo = (then: () => unknown) => then(); });
+    for (const [i, when] of (soft ? ['key'] : ['3 parts', 'key', '17 parts', 'picture']).entries()) {
       const made: any = p.evalWith({ timeout: 240000 }, async (when: string) => {
         const g = globalThis as any, s = g.__gecamSession, u = s.screens, shown: string[] = [], show = u.show, parts = (): Record<string, number> => { const all: Record<string, number> = {}; s.engine.scene.traverse((o: any) => { if (/^run/.test(o.name)) all[o.name] = (all[o.name] ?? 0) + 1; }); return all; }, next = () => new Promise((r) => requestAnimationFrame(r)), was = Object.keys(parts())[0]; let bare = 0, pictures = 0, goes = false;
         u.show = (p: string) => { shown.push(p); show.call(u, p); }; void u.build(); const at = (): boolean => { const [k, n] = Object.entries(parts())[0] ?? ['', 0]; return k !== was && (when === 'key' ? n >= 6 : when.endsWith('parts') ? n >= parseInt(when) : s.stage?.id === when); };
@@ -245,9 +247,11 @@ describe('a page that starts', { timeout: 900000 }, () => {
     for (const dir of ['rtl', 'ltr']) {
       const f = file(`${dir}.html`, `<!doctype html><meta charset="utf-8"><style>${show.css}</style><body>${show.html}<div dir="${dir}"><div class="wait"></div></div><script>globalThis.gc=(${screen})(${JSON.stringify({ ...show.config, text: TEXT, dir }).replace(/</g, '\\u003c')})</script>`), p = await b.newPage({ width: 800, height: 600, hook: false }); await p.goto(f);
       const r = await p.eval(async () => {
-        const gc = (globalThis as any).gc, side = (bar: Element) => { const o = bar.getBoundingClientRect(), i = bar.firstElementChild!.getBoundingClientRect(); return i.width < 20 || i.width > o.width - 20 ? `${i.width} of ${o.width}` : Math.abs(i.left - o.left) < 1 ? 'left' : Math.abs(i.right - o.right) < 1 ? 'right' : 'nowhere'; }, late = (ms: number) => new Promise((r) => setTimeout(r, ms));
+        const gc = (globalThis as any).gc, late = (ms: number) => new Promise((r) => setTimeout(r, ms)), side = async (bar: Element) => { // from which side it fills, as soon as there is something to see
+          for (let k = 0; ; k++) { const o = bar.getBoundingClientRect(), i = bar.firstElementChild!.getBoundingClientRect(); if (i.width < 20 && k < 200) { await late(50); continue; } return i.width < 20 || i.width > o.width - 20 ? `${i.width} of ${o.width}` : Math.abs(i.left - o.left) < 1 ? 'left' : Math.abs(i.right - o.right) < 1 ? 'right' : 'nowhere'; }
+        };
         const name = document.querySelector('.gc-name')!, text = document.createTreeWalker(name, NodeFilter.SHOW_TEXT).nextNode() as Text, x = (i: number) => { const q = document.createRange(); q.setStart(text, i); q.setEnd(text, i + 1); return q.getBoundingClientRect().left; }, order = x(0) < x(text.length - 2) && x(text.length - 2) < x(text.length - 1);
-        await late(100); gc.stage('tape', 1, 1, 'mb'); await gc.stage('place', 1, 2); await late(400); const first = side(document.querySelector('#gc-load .gc-bar')!); gc.done(); const over = gc.again(document.querySelector('.wait')); await gc.stage('place', 1, 2); await late(400); const again = side(document.querySelector('.wait .gc-bar')!); over(); return { order, first, again };
+        await late(100); gc.stage('tape', 1, 1, 'mb'); await gc.stage('place', 1, 2); const first = await side(document.querySelector('#gc-load .gc-bar')!); gc.done(); const over = gc.again(document.querySelector('.wait')); await gc.stage('place', 1, 2); const again = await side(document.querySelector('.wait .gc-bar')!); over(); return { order, first, again };
       }); assert.deepEqual(r, { order: true, first: dir === 'rtl' ? 'right' : 'left', again: dir === 'rtl' ? 'right' : 'left' }, dir); await p.close();
     }
   });

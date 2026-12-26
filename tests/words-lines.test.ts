@@ -11,6 +11,8 @@ import { presets } from '../engine/src/input/presets.ts';
 import { carried, doubtsOf, hintOf, idOf, KIND, linesBlock, tagOf, wordsOf, wrongWords } from '../tools/lib/lines.mjs';
 // @ts-ignore a plain module of the command line
 import { packHtml } from '../tools/lib/pack.mjs';
+// @ts-ignore a plain module of the command line
+import { waits } from '../tools/lib/reader.mjs';
 
 type Line = string | Record<string, string>;
 interface Block { version: number; language: string; lines: Record<string, Line>; notes: Record<string, string>; max: Record<string, number>; names: string[]; brief?: string; wordPlay?: boolean }
@@ -228,7 +230,8 @@ describe('ordinary code', () => {
     // Memory that runs out cannot be caught, and what has no end does not throw. So the reading is done in a process of its own, which may die: the next one who asks has a new one.
     const kestrel = path.join(root, 'games/kestrel'), many = { file: 'game.ts', text: `import { game } from 'gecam';\nconst L = [${Array.from({ length: 20000 }, (_, i) => `{ n: ${i}, t: 'Number ${i.toString(26).replace(/\d/g, (d) => 'qrstuvwxyz'[+d]!)}' }`).join()}];\nexport default game({ title: 'A TITLE', controls: 'walk', build(g) { g.ui.goal(g.rng.pick(L).t); } });` };
     const dies = async (limit: { memory: number; time: number }): Promise<Words> => (await wordsOf(many, limit)) as Words, lines = Object.keys(((await wordsOf(kestrel)) as Words).block.lines).length; for (const [limit, why] of [[{ memory: 20, time: 60 }, /needed more than 20 MB of memory/], [{ memory: 700, time: 0.002 }, /not come to an end after 0\.002 seconds/]] as const) { const q = await dies(limit); assert.match(q.failed!, why); assert.match(hintOf(q), /nothing to mend/); assert.ok(Object.values(q.block.lines).includes('Resume')); assert.equal(Object.keys(((await wordsOf(kestrel)) as Words).block.lines).length, lines, 'and is answered in full'); }
-    const three = await Promise.all([wordsOf(kestrel), dies({ memory: 20, time: 60 }), wordsOf(kestrel)]) as Words[]; assert.deepEqual(three.map((q) => !!q.failed), [false, true, false], 'whoever asks at the same time does not die with it'); assert.match(fs.readFileSync(path.join(root, 'tools/lib/voices.mjs'), 'utf8'), /ask\('speakers'/, 'who says what is read there, too');
+    const three = await Promise.all([wordsOf(kestrel), dies({ memory: 20, time: 60 }), wordsOf(kestrel)]) as Words[]; assert.deepEqual(three.map((q) => !!q.failed), [false, true, false], 'whoever asks at the same time does not die with it');
+    assert.equal(waits(), true); await new Promise((r) => setTimeout(r, 3000)); assert.equal(waits(), false, 'nobody asks: its memory is free again'); assert.equal(Object.keys(((await wordsOf(kestrel)) as Words).block.lines).length, lines, 'and whoever asks later is answered as well'); assert.match(fs.readFileSync(path.join(root, 'tools/lib/voices.mjs'), 'utf8'), /ask\('speakers'/, 'who says what is read there, too');
     // Everybody who asks for the list takes it from there: nobody catches an error of his own, and nobody stops for one.
     for (const f of ['tools/gecam.mjs', 'tools/lib/more.mjs', 'tools/lib/stage.mjs']) assert.match(fs.readFileSync(path.join(root, f), 'utf8'), /hintOf\(|tagOf\(\(s\.words = await wordsOf/, f);
   });

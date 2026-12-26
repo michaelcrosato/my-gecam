@@ -10,10 +10,10 @@ const LIMBS: Record<string, [r: number, part: number, color: V3, to: string]> = 
 
 /**
  * Somebody plain made of blobs, for tests without files: a capsule of flat blobs round every limb of a skeleton, a trunk `belly` metres thick to each side, and a round head. Red top,
- * blue trousers, brown shoes. `hair`: down to the shoulders. `smooth`: near a joint the skin follows both bones by turns, as real skin does. The same numbers every time.
+ * blue trousers, brown shoes. `hair`: down to the shoulders. `cap`: the peak of one, 4 mm thick, that reaches 7 cm out over his face. `smooth`: near a joint the skin follows both bones by turns, as real skin does. The same numbers every time.
  */
-export function doll(rest: ArrayLike<number>, hip: number, o: { count?: number; belly?: number; hair?: boolean; thinSays?: boolean; smooth?: boolean } = {}): BlobFile {
-  const { count = 9000, belly = 0.15, hair = false, thinSays = true, smooth = false } = o, at = JOINTS.map(() => [0, 0, 0] as V3); at[0] = [0, hip, 0]; for (let i = 1; i < JOINTS.length; i++) at[i] = [0, 1, 2].map((k) => at[PARENT[i]][k] + rest[i * 3 + k]) as V3;
+export function doll(rest: ArrayLike<number>, hip: number, o: { count?: number; belly?: number; hair?: boolean; cap?: boolean; thinSays?: boolean; smooth?: boolean } = {}): BlobFile {
+  const { count = 9000, belly = 0.15, hair = false, cap = false, thinSays = true, smooth = false } = o, at = JOINTS.map(() => [0, 0, 0] as V3); at[0] = [0, hip, 0]; for (let i = 1; i < JOINTS.length; i++) at[i] = [0, 1, 2].map((k) => at[PARENT[i]][k] + rest[i * 3 + k]) as V3;
   const pieces: { a: V3; b: V3; r: number; deep: number; part: number; color: V3; joints: number[]; next?: number }[] = []; for (const s of ['left', 'right']) for (const [n, [r, part, color, to]] of Object.entries(LIMBS)) pieces.push({ a: at[J[s + n]], b: at[J[s + to]], r, deep: r, part, color, joints: [J[s + n]], next: J[s + to] });
   pieces.push({ a: [0, hip - 0.06, 0], b: at[J.neck], r: belly, deep: belly * 0.7, part: PART.clothes, color: [170, 40, 40], joints: [J.hips, J.spine, J.chest, J.upperChest] }, { a: at[J.neck], b: at[J.head], r: 0.05, deep: 0.05, part: PART.skin, color: [200, 150, 130], joints: [J.neck] });
   const head: V3 = [at[J.head][0], at[J.head][1] + 0.09, at[J.head][2] + 0.01], area = pieces.map((p) => 2 * Math.PI * ((p.r + p.deep) / 2) * Math.hypot(...p.a.map((v, k) => v - p.b[k]))), ball = 4 * Math.PI * 0.1 ** 2, all = area.reduce((a, b) => a + b, 0) + ball, gap = Math.sqrt(all / count);
@@ -31,6 +31,7 @@ export function doll(rest: ArrayLike<number>, hip: number, o: { count?: number; 
   });
   for (let k = 0, n = Math.round((ball / all) * count); k < n; k++) { const y = 1 - (2 * (k + 0.5)) / n, r = Math.sqrt(1 - y * y), f = k * 2.399963, N: V3 = [r * Math.cos(f), y, r * Math.sin(f)]; put([head[0] + N[0] * 0.1, head[1] + N[1] * 0.1, head[2] + N[2] * 0.1], N, y > 0.3 || N[2] < 0 ? PART.hair : PART.face, y > 0.3 || N[2] < 0 ? [50, 35, 25] : [200, 150, 130], J.head, k); }
   if (hair) for (let k = 0; k < 600; k++) { const f = Math.PI + ((k * 0.61803) % 1) * Math.PI, y = head[1] - (k / 600) * 0.36, N: V3 = [Math.cos(f), 0, Math.sin(f)]; put([head[0] + N[0] * 0.105, y, head[2] + N[2] * 0.105], N, PART.hair, [50, 35, 25], J.head, k); }
+  if (cap) for (let k = 0; k < 900; k++) { const x = ((k * 0.7548776662) % 1) * 2 - 1, z = (k * 0.5698402910) % 1, up = k & 1, wide = 0.078 * Math.sqrt(1 - (z * 0.85) ** 2); put([head[0] + x * wide, head[1] + 0.062 - z * 0.012 + (up ? 0.002 : -0.002), head[2] + 0.075 + z * 0.095], [0, up ? 1 : -1, 0.12], PART.hair, [30, 30, 40], J.head, k); }
   const n = c.alpha.length, blobs: BlobColumns = { n, place: Float32Array.from(c.place), shape: Float32Array.from(c.shape), alpha: Uint8Array.from(c.alpha), color: Uint8Array.from(c.color), rough: Uint8Array.from(c.rough), normal: Int8Array.from(c.normal), joint: Uint8Array.from(c.joint), weight: Uint8Array.from(c.weight), part: Uint8Array.from(c.part) }, own = Array.from(rest); own[0] = 0; own[1] = hip; own[2] = 0;
   return { rest: own, hip, height: head[1] + 0.1, sex: 'm', skin: [0.78, 0.59, 0.51], blobs };
 }
