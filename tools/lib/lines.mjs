@@ -39,7 +39,7 @@ const numeric = (code, values) => (values.some((v) => v.n.t === 'str' || v.n.t =
 
 /** Every text of one bundled script: { texts: [{ kind, parts, blanks, at, call }], lost: [what could not be followed], spec: what game() says about itself }. */
 function read({ text: code, where }) {
-  const tree = parse(code), F = follow(tree, { loose: true }), { vals, prop, elems, contexts, situations, rounds, sounds, people, lookup, is, master, mate } = F, texts = [], lost = [], spec = { words: null, actions: [] };
+  const tree = parse(code), F = follow(tree, { loose: true }), { vals, prop, elems, nth, contexts, situations, unused, rounds, sounds, people, lookup, is, master, mate } = F, texts = [], lost = [], spec = { words: null, actions: [] };
   /** In a game of several files the second `write` is called write2 in the bundle. */
   const imported = new Map([...code.matchAll(/\bimport\s*\{([^}]*)\}\s*from\s*["']gecam["']/g)].flatMap((m) => [...m[1].matchAll(/([\w$]+)\s+as\s+([\w$]+)/g)].map((x) => [x[2], x[1]])));
   const ui = is('ui'), player = is('player'), cam = is('cam'), vehicles = is('vehicles'), places = is('place'), text = (v) => ['str', 'mix', 'sum'].includes(v.n.t);
@@ -99,23 +99,25 @@ function read({ text: code, where }) {
   /** What stands in the blanks of the templates that are handed over: rows of one table have to stay together. */
   const blanks = (n, d = 0) => (!n || d > 6 ? [] : n.t === 'mix' ? n.list.flatMap((e) => [e, ...blanks(e, d + 1)]) : n.t === 'sum' ? [n.a, n.b, ...blanks(n.a, d + 1), ...blanks(n.b, d + 1)] : [...(n.list ?? []), ...(n.props ?? []).map((q) => q.value), ...(n.t === 'call' ? n.args : [])].flatMap((e) => blanks(e, d + 1)));
   const envs = (c) => { const all = new Set(); for (const e of contexts(c.fn)) for (const q of situations(c, e, [...c.args, ...c.args.flatMap((x) => blanks(x))])) { all.add(q); if (all.size > 3000) return all; } return all.size ? all : new Set([null]); };
+  /** `const tell = g.ui.tell.bind(g.ui)`: whoever calls tell() means that one. */
+  const bound = (f) => { const l = f.t === 'id' ? lookup(f.name, f.scope) : null, b = l?.length === 1 && !l[0].path && l[0].init?.t === 'call' && l[0].init.f.p === 'bind' ? l[0].init.f.o : null; return b?.t === 'mem' ? b : f; };
   for (const c of tree.calls) {
-    if (c.f.t !== 'mem' && c.f.t !== 'id') continue; const mem = c.f.t === 'mem', p = mem ? c.f.p : imported.get(c.f.name) ?? c.f.name, o = c.f.o, a = c.args, arg = (i) => (e) => (a[i] ? vals(a[i], e) : []), opt = (i, k) => (e) => prop(arg(i)(e), k) ?? [];
+    if (c.f.t !== 'mem' && c.f.t !== 'id') continue; const to = bound(c.f), mem = to.t === 'mem', p = mem ? to.p : imported.get(to.name) ?? to.name, o = to.o, a = c.args, all = a.findIndex((x) => x.t === 'spread'), arg = (i) => (e) => (all >= 0 && i >= all ? nth(vals(a[all].a, e), i - all) : a[i] ? vals(a[i], e) : []), opt = (i, k) => (e) => prop(arg(i)(e), k) ?? [];
     let every = null; // the situations of this call, worked out once
     /** `must`: something is always shown here, so it is told if nobody can see what. */
-    const shows = (kind, get, must = false, more = undefined) => { every ??= [...envs(c)]; let l = every.flatMap((e) => get(e)).filter((v) => v.n.t !== 'undef'); if (!l.length && every[0] !== null) l = get(null).filter((v) => v.n.t !== 'undef'); const ok = keep(kind, c, l, more) || l.some((v) => ['num', 'arr', 'bag', 'fn'].includes(v.n.t)); if (!ok && must) lost.push({ kind, ...where(c.at), code: a.first?.replace(/\s+/g, ' ').slice(0, 80) ?? '' }); };
+    const shows = (kind, get, must = false, more = undefined) => { every ??= [...envs(c)]; let l = every.flatMap((e) => get(e)).filter((v) => v.n.t !== 'undef'); if (!l.length && every[0] !== null) l = get(null).filter((v) => v.n.t !== 'undef'); const ok = keep(kind, c, l, more) || l.some((v) => ['num', 'arr', 'bag', 'fn'].includes(v.n.t)); if (!ok && must && !unused(c.fn)) lost.push({ kind, ...where(c.at), code: a.first?.replace(/\s+/g, ' ').slice(0, 80) ?? '' }); };
     if (mem && ui(o)) {
       if (/^(?:goal|tell|banner|note)$/.test(p) && a[0]?.t !== 'none') shows(p, arg(0), true); if (p === 'subtitle') { shows('say', arg(0), true); shows('who', opt(1, 'who')); } if (p === 'tell') shows('tell_title', opt(1, 'title'));
       if (p === 'caption') { shows('caption', arg(0), true); if (a[1]) shows('caption_sub', arg(1), true); } if (p === 'note') { shows('note_title', opt(1, 'title')); shows('by', opt(1, 'by')); }
       if (p === 'ask') { shows('ask', arg(0), true); shows('answer', (e) => arg(1)(e).flatMap((v) => (v.n.t === 'obj' ? v.n.props.flatMap((q) => vals(q.value, v.env)) : [])), true); } if (p === 'offer') shows('use', arg(1), true);
       if (p === 'gauge' && a[1]?.t !== 'none') { const named = opt(2, 'label')(null).some((v) => v.n.t !== 'undef'); shows('gauge_label', named ? opt(2, 'label') : (e) => arg(0)(e).filter((v) => v.n.t === 'str' && !PICTURES.test(v.n.v))); shows('gauge', arg(1)); } // without a label its id is shown
-      if (p === 'race') { const board = (e) => arg(0)(e).flatMap((v) => (v.n.t === 'fn' ? v.n.returns.flatMap((r) => vals(r, v.env)) : [])); for (const k of ['lap', 'position', 'time']) shows('race', (e) => prop(board(e), k) ?? []); shows('car', (e) => elems(prop(board(e), 'rows') ?? []).flatMap((v) => prop([v], 'name') ?? [])); }
+      if (p === 'race') { const board = (e) => arg(0)(e).flatMap((v) => (v.n.t === 'fn' ? v.n.returns.flatMap((r) => vals(r, v.env)) : [])); for (const k of ['lap', 'position', 'time']) shows('race', (e) => prop(board(e), k) ?? []); const rows = (k) => (e) => elems(prop(board(e), 'rows') ?? []).flatMap((v) => prop([v], k) ?? []); shows('car', rows('name')); shows('race', rows('gap')); }
     } else if (mem && p === 'stamp' && cam(o)) shows('stamp', opt(1, 'lines'));
     // Only players have these three, and with several of them it may be any: g.players.forEach((p) => p.usable(...)).
     else if (mem && p === 'usable') shows('use', opt(1, 'label'), true); else if (mem && p === 'boards') { shows('use', opt(1, 'in')); shows('use', opt(1, 'out')); }
     else if (mem && p === 'walk') { shows('name', opt(0, 'name')); if (opt(0, 'as')(null).length && !opt(0, 'name')(null).length) spec.nameless = true; } else if (mem && p === 'checkpoint') shows('checkpoint', arg(0), true);
     else if (mem && p === 'standing' && a.length > 1) shows('count', arg(1)); else if (mem && p === 'end' && master(o)) { shows('end_title', opt(0, 'title')); shows('end_line', opt(0, 'lines')); }
-    else if (mem && (p === 'say' || ((p === 'speak' || p === 'prepare') && sounds(o)))) {
+    else if (mem && a.length && (p === 'say' || ((p === 'speak' || p === 'prepare') && sounds(o)))) {
       const own = p === 'say' && o.t === 'mem' && o.p === 'person' && player(o.o), by = new Map(); // whoever has no body is known by the name in the captions, sentence by sentence
       if (p !== 'say' && a[1]) for (const e of (every = [...envs(c)])) { const l = opt(1, 'name')(e).filter((v) => v.n.t === 'str'); if (l.length === 1) for (const v of leaves(arg(0)(e))) by.set(v.n, by.has(v.n) && by.get(v.n) !== l[0].n.v ? null : l[0].n.v); }
       shows('say', arg(0), true, own ? { by: 'the player' } : (n) => (by.get(n) ? { by: by.get(n) } : {})); if (p !== 'say') shows('who', opt(1, 'name'));
