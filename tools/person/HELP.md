@@ -8,8 +8,7 @@ about eleven minutes, and can do all that the others can. Only grown-ups, and on
 - face and hair: "a long weathered face, a thick grey moustache, short grey hair"
 - every garment from head to foot, with cloth, colour, wear, and how it is worn: "a tan canvas work coat with a brown corduroy collar, buttoned to the chest, over a red plaid flannel shirt,
   worn blue jeans, scuffed brown leather boots"
-- what is NOT there, or the picture adds it: "a faded green cap with nothing written on it", "bareheaded", "clean-shaven", "open collar", "no glasses". (Not "no beard" or "without a hat":
-  the word alone already asks for a body that has one.)
+- what is NOT there, or the picture adds it: "a faded green cap with nothing written on it", "bareheaded", "clean-shaven", "open collar", "no glasses"
 
 Old and worn is easier to believe than new. Uniforms get blank patches and a plain wreath on the cap, whatever you write: they must not be real ones. `--note "..."` adds something for the pictures
 alone, mostly where the body shows something else: `--note "The hat covers all of his hair: its ear flaps lie where the guide shows curls."`
