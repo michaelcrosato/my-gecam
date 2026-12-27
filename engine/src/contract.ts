@@ -824,7 +824,7 @@ export interface GameSpec<S> {
   tune?: Readonly<Record<string, Tuned>>;
   /**
    * What players may choose about this game, for a page of its own in Settings, "This game": how hard it is, what helps them. Its name (26 letters), the answers with what they are called (20),
-   * and the usual one; read it as `g.choices.suspects`. A run goes by what was chosen before it; a fourth entry `{ live: true }` lets a change count at once, `{ always: true }` counts in rounds and challenges too (only for what gives nobody an edge), `{ hint: '...' }` explains the row.
+   * and the usual one; read it as `g.choices.suspects`. A run goes by what was chosen before it; a fourth entry `{ live: true }` lets a change count at once, `{ always: true }` counts in rounds and challenges too, where a round shows it on that page and takes a change at once (only for what gives nobody an edge), `{ hint: '...' }` explains the row.
    */
   choices?: Readonly<Record<string, Choice>>;
   /**
