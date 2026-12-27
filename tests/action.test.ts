@@ -147,6 +147,8 @@ test('what is up on the stick stays up for as long as he pushes that way, howeve
   goes = 0; go(1); assert.ok(near(p.heading, at) < 4, `they cannot go on, and up is what it is from there: ${p.heading.toFixed(0)} for ${at}`);
   // By itself the crew has gone round him: a mouse that was only touched does not turn him, and whoever turns the picture has up away from the lens again.
   goes = null; most = 9; go(1, 70); const was = p.heading; push(-0.002, 1 / 60); goes = null; go(1); assert.ok(near(p.heading, was) < 1 && near(p.heading, looks) > 60, `touched: ${near(p.heading, was).toFixed(1)}`); push(-0.03, 1); go(0.4); assert.ok(near(p.heading, looks + 1.8 * DEG) < 4, `${p.heading.toFixed(0)} for ${(looks + 1.8 * DEG).toFixed(0)}`);
+  // A cut while the crew is still on its way: what he asked for was meant for the picture before.
+  const went = p.heading; looks += 150; go(1.5); assert.ok(near(p.heading, went) < 1, `after a cut he turns by ${near(p.heading, went).toFixed(0)}`);
   // What somebody else asks for is no business of his: he goes straight on.
   const on = p.heading; by = {}; goes = 2; go(1); assert.ok(near(p.heading, on) < 1, `another one turns the picture, and he turns by ${near(p.heading, on).toFixed(0)}`);
 });

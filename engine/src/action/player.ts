@@ -484,7 +484,8 @@ export class Player implements PlayerPart {
     // another way he has looked at the picture again; but for a moment after a cut he still thinks of the one before. Whoever turns the picture himself
     // steers with it: his way turns to where up will be when the crew stands where it has agreed to go, also when that is less than he has asked for: nobody walks as fast as a stick turns, and there
     // are walls. Twice what he has asked for is enough for that and for what they have walked round him before; and a mouse that was only touched changes nothing.
-    this.uncut = Math.abs(around(from - this.picture)) > 40 ? 0 : this.uncut + dt; this.picture = from; const up = around(from + (holder.due?.() ?? 0) / RAD); this.follows = holder.due?.(this) == null ? 0 : this.follows + (sends ? (2 * Math.abs(turn)) / RAD : 0);
+    // What he asked for before a cut belongs to the picture before it.
+    this.uncut = Math.abs(around(from - this.picture)) > 40 ? 0 : this.uncut + dt; this.picture = from; const up = around(from + (holder.due?.() ?? 0) / RAD); this.follows = this.uncut && holder.due?.(this) != null ? this.follows + (sends ? (2 * Math.abs(turn)) / RAD : 0) : 0;
     if (this.g.time - this.free > 0.3) this.pushed = null; this.free = this.g.time; // a scene in which he stood still has shown him where he is
     if (len <= 0.15 || this.pushed === null) { this.view = up; this.pushed = len <= 0.15 ? null : push; }
     else { const by = Math.max(-this.follows, Math.min(this.follows, around(up - this.view))); this.view = around(this.view + by); this.follows -= Math.abs(by); if (Math.abs(around(push - this.pushed)) > 35) { if (this.uncut > 1) this.view = up; this.pushed = push; } }
