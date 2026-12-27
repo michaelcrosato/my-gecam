@@ -114,7 +114,9 @@ describe('in the browser', { timeout: 1500000 }, () => {
     let s: any; before(async () => { s = await Stage.open(dir, { gpu, page: true, width: 1280, height: 720 }); }); after(async () => { await s?.close(); });
     const eval_ = (fn: any, ...a: any[]): Promise<any> => s.page.eval(fn, ...a);
     const now = () => eval_(() => { const x = (globalThis as any).__gecamSession, e = x.engine, r = e.view.recorder, c = document.querySelector('#picture')!.getBoundingClientRect(); return { phase: x.phase, time: x.run.time, count: x.count, found: [...x.state.found].join(), box: [c.x, c.y, c.width, c.height], canvas: [e.canvas.width, e.canvas.height], lines: [r.picture.width, r.picture.height], exposure: Math.log2(e.view.settings.exposure), waits: e.next !== null }; });
-    const errors = () => s.page.errors.map((e: any) => e.text), shown = (samples: number, lines: number) => until(async () => { const n = await now(); return !n.waits && n.lines[0] === samples && n.lines[1] === lines; });
+    const errors = () => s.page.errors.map((e: any) => e.text), fits = async (samples: number, lines: number): Promise<boolean> => { const n = await now(); return !n.waits && n.lines[0] === samples && n.lines[1] === lines; };
+    /** Twice in a row: where the new window has the shape of the old one, a slow page looks finished before it has noticed anything. */
+    const shown = (samples: number, lines: number) => until(async () => (await fits(samples, lines)) && (await wait(soft ? 1500 : 60), await fits(samples, lines)));
     /** Pulls the window to that size and waits until the picture has its shape. */
     const size = async (w: number, h: number) => { await s.page.setViewport({ width: w, height: h }); await until(() => eval_((w: number) => innerWidth === w, w)); await wait(200); const { samples, lines } = shapeOf(w / h); await shown(samples, lines); };
     test('goes on with the same run, fills the page at once, and keeps its exposure', async () => {
