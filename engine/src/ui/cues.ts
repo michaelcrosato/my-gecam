@@ -83,9 +83,12 @@ export class Cues {
     this.show();
   }
 
-  /** `text` and `who` in the language of the game: here they find their lines. `seconds` is how long the voice speaks. The name says who it is, for viewers who cannot tell. */
-  add(text: string, o: { who?: string; seconds?: number; unclear?: boolean } = {}): void {
-    const who = o.who ?? null, again = who !== null && this.spoke.who === who && this.t - this.spoke.at < 8, named = !!who && !!o.unclear && !again;
+  /**
+   * `text` and `who` in the language of the game: here they find their lines. `seconds` is how long the voice speaks. The name says who it is, for viewers who cannot tell. Of a `noise`, `who` is where it comes from, and
+   * that is written every time: whoever reads instead of hearing has nothing else to go by.
+   */
+  add(text: string, o: { who?: string; seconds?: number; unclear?: boolean; noise?: boolean } = {}): void {
+    const who = o.who ?? null, again = who !== null && this.spoke.who === who && this.t - this.spoke.at < 8, named = !!who && (!!o.noise || (!!o.unclear && !again));
     const rows = pages(named ? `${who}: ${text}` : text, this.set);
     if (!rows.length) return;
     // Pages share the voice's time by their length; nobody gets less than it takes to read.
@@ -98,7 +101,7 @@ export class Cues {
     if (said !== text || name !== who) { const more = pages(named ? `${name}: ${said}` : said, this.set), all = until[until.length - 1] - this.t, long = more.map((r) => width(r.join(' '))), sum = long.reduce((a, b) => a + b, 0); let to = this.t; if (more.length) shown = { rows: more, until: long.map((n) => (to += (all * n) / sum)) }; }
     this.list = this.list.filter((c) => c.who !== who || who === null); // the same mouth: the new line replaces the old
     this.list.push({ who, of: text, ...shown, from: this.t, aside: who === null });
-    this.spoke = { who, at: until[until.length - 1] };
+    if (!o.noise) this.spoke = { who, at: until[until.length - 1] };
     this.show();
   }
   step(dt: number): void { this.t += dt; if (this.list.length) this.show(); }
@@ -133,10 +136,14 @@ export const cueReach = (rows: readonly string[], mid = W / 2, large = false): {
 export const cueHeight = (rows: number, large = false): number => rows * (large ? LARGE : USUAL).pitch;
 /** Fewest letters in a row beside something, usual and large ones: below that no sentence can be read any more, and speech goes above what is in its way. */
 const FEWEST = [20, 15] as const;
+/** How many letters go into the widest row, how wide one is, and how much of one the black box has on both sides together. */
+const lettersOf = (film: boolean, large: boolean): { most: number; cell: number; edge: number } => { const { size, columns } = large ? LARGE : USUAL, most = film ? (large ? 32 : PRINTED.columns) : columns; return { most, cell: film ? 548 / most : size.rom.w * size.dx, edge: film ? 0 : 1.6 }; };
+/** Can a sentence be read in rows between these edges? */
+export const roomy = (film: boolean, from: number, to: number, large = false): boolean => { const { cell, edge } = lettersOf(film, large); return to - from >= (FEWEST[large ? 1 : 0] + edge) * cell; };
 /** The widest row there can be: speech always stands clear of what is anywhere below that, so that its lines do not jump with every sentence. Between `left` and `right`, the thumbs' controls on a narrow phone, it gets shorter; and so it does in an upright picture, which has no room for the rows of a television. */
 export function spreadOf(film: boolean, left = 0, right = Infinity, on: Space = STANDARD, large = false): Spread {
-  const { size, columns: decoded } = large ? LARGE : USUAL, most = film ? (large ? 32 : PRINTED.columns) : decoded, cell = film ? 548 / most : size.rom.w * size.dx, edge = film ? 0 : 1.6, own = [on.left - 16, on.right + 16] as const;
-  let lo = Math.max(left, own[0]), hi = Math.min(right, own[1]); if (hi - lo < (FEWEST[large ? 1 : 0] + edge) * cell) [lo, hi] = own;
+  const { most, cell, edge } = lettersOf(film, large), own = [on.left - 16, on.right + 16] as const;
+  let lo = Math.max(left, own[0]), hi = Math.min(right, own[1]); if (!roomy(film, lo, hi, large)) [lo, hi] = own;
   const columns = Math.min(most, Math.floor((hi - lo) / cell - edge)), half = ((columns + edge) * cell) / 2, mid = Math.min(hi - half, Math.max(lo + half, on.W / 2)); return { from: mid - half, to: mid + half, columns, large }; // in the middle, or as near to it as the thumbs allow
 }
 

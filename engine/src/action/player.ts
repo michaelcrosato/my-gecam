@@ -1,4 +1,4 @@
-import { Object3D, Vector3 } from 'three/webgpu';
+import { Box3, Object3D, Vector3 } from 'three/webgpu';
 import { type Holder, Operator } from '../camera/holders.ts';
 import type { Cam } from '../camera/index.ts';
 import { type HoldId, HOLDS, LEAN } from '../camera/motion.ts';
@@ -28,8 +28,8 @@ function placeOf(w: any, out: Vector3, scene: Object3D): Vector3 | null {
   if (w instanceof Vector3) return out.copy(w); if (w.gone) return null; let o = (w.isObject3D ? w : w.object ?? null) as Object3D | null;
   if (o) { while (o.parent) o = o.parent; if (o !== scene) return null; } return w.isObject3D ? w.getWorldPosition(out) : out.copy(w.position);
 }
-/** How long he has held the button there, whether a wall is between, and when that was looked up. */
-interface Grip { held: number; free?: boolean; asked?: number }
+/** How long he has held the button there, whether a wall is between, when that was looked up, and how far to either side of its middle it reaches. */
+interface Grip { held: number; free?: boolean; asked?: number; half?: number }
 /** A vehicle one may take: its door, and what the way out is called. */
 interface Boarding { v: Vehicle; door: { remove(): void }; out: string; views: readonly any[] | null; gears: 'automatic' | 'manual' }
 /** How he held the camera before he got into one, and the camera of whoever else filmed that. */
@@ -277,11 +277,14 @@ export class Player implements PlayerPart {
     this.put(Array.isArray(at) && at.length === 2 ? footing(this.g, this.g.world as World, to, near) : to, facing); // [x, z] is the ground, not the roof of the car that is parked there
     this.warps.add([this.position.x, this.position.y, this.position.z, this.heading]);
   }
+  /** How often he has been put somewhere: what is worn on the body, a lens on the chest, goes along at once. @internal */
+  puts = 0;
   private put(at: Vector3 | [number, number, number], facing?: Facing): void {
+    this.puts++;
     if (Array.isArray(at)) this.position.set(...at); else this.position.copy(at);
     this.velocity.set(0, 0, 0);
     if (facing !== undefined) this.heading = this.g.world.heading(facing, this.position);
-    const body = this.figure; if (body) { body.position.copy(this.position); body.heading = this.heading; } // whoever films him must find him there at once
+    const body = this.figure; if (body) { body.position.copy(this.position); body.heading = this.heading; (body as any).moved(); } // whoever films him must find him there at once, and turned: his own lens as well
     this.locate();
   }
 
@@ -463,6 +466,9 @@ export class Player implements PlayerPart {
   private carries(h: { own?: boolean; by?: PlayerPart | null } | null): boolean { return h?.own === true && (h.by ?? this) === this; }
   /** Heading of 'up' on the stick while somebody else films. */
   view = 0;
+  /** Where his buttons send him, in metres a second, before anything that stands in his way has changed that: an open door asks for it. */
+  readonly goes = { x: 0, z: 0 };
+  private late = 0;
   /** Which way the stick has been pushed since 'up' was last read from the picture; what is up in the picture now; seconds since the last cut; when he last could walk. */
   private pushed: number | null = null; private picture = 0; private uncut = 9; private free = -9;
   private winded = false;
@@ -537,7 +543,7 @@ export class Player implements PlayerPart {
     this.tired = this.g.cheat.endless ? 0 : clamp(this.tired + (wantsRun ? dt / this.o.stamina : -dt / (this.o.stamina * 0.7)), 0, 1.02);
     const top = this.crouching ? this.o.speed * 0.5 : wantsRun ? this.o.run * (1 - 0.35 * Math.max(0, this.tired - 0.6) / 0.4) : this.o.speed * (this.aiming ? 0.65 : 1) * (m.y < -0.2 ? 0.8 : 1) * (1 - 0.4 * Math.abs(this.leant));
     const slow = { mud: 0.75, snow: 0.8, sand: 0.85, water: 0.6 }[this.surface as string] ?? 1, h = this.heading * RAD, s = Math.sin(h), c = Math.cos(h);
-    let wx = (m.x * c + m.y * s) * top * slow, wz = (m.x * s - m.y * c) * top * slow; if (this.shares) [wx, wz] = (this.g as any).leash.hold(this, wx, wz); const grip = this.grounded ? (this.surface === 'ice' ? 1.2 : 11) : 1.2, k = 1 - Math.exp(-dt * grip);
+    let wx = (m.x * c + m.y * s) * top * slow, wz = (m.x * s - m.y * c) * top * slow; if (this.shares) [wx, wz] = (this.g as any).leash.hold(this, wx, wz); this.goes.x = wx; this.goes.z = wz; const grip = this.grounded ? (this.surface === 'ice' ? 1.2 : 11) : 1.2, k = 1 - Math.exp(-dt * grip);
     this.velocity.x += (wx - this.velocity.x) * k; this.velocity.z += (wz - this.velocity.z) * k;
     this.velocity.y -= 9.81 * dt;
     if (can && this.o.jump && have('jump') && this.grounded && !this.crouching) { i.quiet = !this.leaps; const hop = i.consume('jump', 0.12); i.quiet = false; if (hop) { this.velocity.y = 3.9; this.grounded = false; } }
@@ -627,12 +633,12 @@ export class Player implements PlayerPart {
       if (!placeOf(w, p, this.g.scene)) { letGo(u); continue; } if (!(w instanceof Vector3) && !w.isObject3D) p.y += 1.2;
       const d = Math.hypot(p.x - eye.x, p.z - eye.z), high = Math.abs(p.y - eye.y);
       if (d > u.reach || high > 2.2 || (u.when && !u.when(this))) { letGo(u); continue; }
-      const facing = d < 0.5 || filmed ? 1 : ((p.x - eye.x) * dir.x + (p.z - eye.z) * dir.z) / d; // seen from outside nobody has to look at it first: he turns to it
-      if (facing < 0.55) { letGo(u); continue; }
+      const facing = d < (u.weak ? 0.15 : 0.5) || filmed ? 1 : ((p.x - eye.x) * dir.x + (p.z - eye.z) * dir.z) / d; // what lies at his feet he reaches anyhow, but a door at his back is no door before him; seen from outside nobody has to look at it first: he turns to it
+      if (facing < 0.55 || (facing < 0.82 && d * Math.sqrt(1 - facing * facing) > this.half(u))) { letGo(u); continue; } // 35 degrees, or a part of it is nearer to the middle: what is not in the picture is not at hand
       // What the eyes are on comes first; people before things; what a house brings along (doors, switches) gives way to everything else.
-      const tilt = this.pitch * RAD, to = p.clone().sub(eye).normalize(), on = to.x * dir.x * Math.cos(tilt) + to.y * Math.sin(tilt) + to.z * dir.z * Math.cos(tilt), q = d + (1 - on) * 2.2 - (w.joint ? 0.5 : 0) + (u.weak ? 0.7 : 0);
+      const tilt = this.pitch * RAD, to = p.clone().sub(eye).normalize(), on = to.x * dir.x * Math.cos(tilt) + to.y * Math.sin(tilt) + to.z * dir.z * Math.cos(tilt), q = d + (1 - on) * 2.2 - (w.joint ? 0.5 : 0) + (u.weak ? 0.7 + (1 - facing) * 6 : 0); // of two doors the one he stands before, not the nearer one beside it
       if (u.gaze && !filmed && (on < u.gaze || aims)) { letGo(u); continue; }
-      if (q < score && (u.weak || this.within(u, eye, p, d))) { score = q; best = u; }
+      if (q < score && this.within(u, eye, p, d)) { score = q; best = u; }
     }
     this.focus = best; for (const u of list) if (u !== best) letGo(u); // a hold begun at one thing is not finished at the next
     if (!best) { if (b) this.wayOut(b, key, dt); return; }
@@ -640,11 +646,22 @@ export class Player implements PlayerPart {
     if (!i.held(key)) this.spent = false; // one long press is one use
     if (best.hold > 0) { at.held = i.held(key) && !this.spent ? at.held + dt : 0; if (at.held >= best.hold) { at.held = 0; this.spent = true; this.fire(best); } } else if (i.consume(key)) this.fire(best);
   }
-  /** Can he put his hand on it, or is a wall between? What it lies in or on does not count, nor grass and stones in front of it: one free look at it or just above it is enough. */
+  /** Metres from the middle of something to its side: a car is in the picture while its middle is not. */
+  private half(u: Usable): number {
+    const own = this.grip(u), w = u.what as any; if (own.half !== undefined) return own.half; let o: Object3D | null = w instanceof Vector3 || w.joint ? null : w.isObject3D ? w : w.object ?? null; if (!o) return (own.half = 0.4);
+    const box = new Box3().setFromObject(o), size = new Vector3(); if (box.isEmpty()) { while (o.parent && o.parent !== this.g.scene) o = o.parent; box.setFromObject(o); } box.getSize(size); // a seat or a handle has no size of its own
+    return (own.half = clamp(Math.hypot(size.x, size.z) / 2, 0.4, 1.6));
+  }
+  /**
+   * Can he put his hand on it, or is a wall between? What it lies in or on does not count, nor grass and stones in front of it: one free look at it or just above it is enough. Somebody behind the corner is out of reach,
+   * and so are a switch behind a cupboard and a door behind another one; the leaf of the door itself is in nobody's way.
+   */
   private within(u: Usable, eye: Vector3, p: Vector3, far: number): boolean {
     const own = this.grip(u); if (far < 0.6) return true; if (own.free !== undefined && this.g.time - own.asked! < 0.2 && this.g.time >= own.asked!) return own.free;
-    const w = u.what as any, skip = [w, w.object, this.figure, this.figure?.object].filter(Boolean), to = new Vector3(), dir = new Vector3(); own.asked = this.g.time;
-    return (own.free = [0.05, 0.3, 0.7].some((up) => { to.copy(p); to.y += up; dir.subVectors(to, eye); const l = dir.length(); return !this.g.world.ray(eye, dir.multiplyScalar(1 / l), l - Math.min(0.45, l * 0.4), { people: false, vehicles: false, ignore: skip }); }));
+    const w = u.what as any, skip = [w, w.object, this.figure, this.figure?.object].filter(Boolean), to = new Vector3(), dir = new Vector3(), short = u.weak ? 0.12 : w.joint ? 0.22 : 0.45; own.asked = this.g.time;
+    return (own.free = (u.weak ? [0.05, 0.3] : [0.05, 0.3, 0.7]).some((up) => {
+      to.copy(p); to.y += up; dir.subVectors(to, eye); const l = dir.length(), hit = this.g.world.ray(eye, dir.multiplyScalar(1 / l), l - Math.min(short, l * 0.4), { people: false, vehicles: false, ignore: skip }), door = hit?.object?.userData.door as { position: Vector3 } | undefined;
+      return !hit || (!!door && Math.hypot(door.position.x - p.x, door.position.z - p.z) < 0.3); }));
   }
   private spent = false;
   /** He has hurt himself. */

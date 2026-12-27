@@ -10,7 +10,8 @@ plane.homing = stops[0];                                                        
 `bush_plane` 1950s high-wing single, big tyres, mail bags | `trainer` | `crop_duster` radial sprayer, one seat | `twin_prop` 19-seat commuter |
 `jet_fighter` 1980s, radar and head-up display | `helicopter`. Name the id as a plain string, so that it gets packed. Its type: `import { game, type Aircraft } from 'gecam'`.
 Options: `at` a place or a strip; on a strip `from: 'start'` (the way one lands there), `'end'` (from the far end back) or about which way in degrees, else the
-quicker way out (hills, slope, wind, where `homing` lies); `facing`, `speed`, `color`, `plate`, `parked: true` (engine off, empty; it starts for the player or a pilot
+quicker way out (hills, slope, wind, where `homing` lies); `facing`, `speed`, `base: '#cfae4a'` its ground colour (line and letters follow; a story has one and the same plane in it, without it the lot
+paints a new one every time), `color` of the line, `plate: 'N3192J'`, `parked: true` (engine off, empty; it starts for the player or a pilot
 who takes over), `pilot: { name: 'Walt', voice: 'man_gravel' }` (captions, `plane.pilot.say()`), `'woman_leather_jacket'`, both with `id`, or `false`, `dirt` 0..1 (paint and
 glass), `units: 'mph' | 'knots' | 'kmh'` on the dials, `fuel` 0..1, `load` in kg (up to bush_plane 420, trainer 300, crop_duster 1100, twin_prop 1500, jet_fighter 2600,
 helicopter 1300; more stays behind), `gear: 'skis'` (single-engined ones, for snow), `assist: 'expert'`, `levels: true` (let go, the wings come level),

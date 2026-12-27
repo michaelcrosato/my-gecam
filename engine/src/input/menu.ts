@@ -195,7 +195,7 @@ export class Menu {
     if (free) this.el.classList.add('free');
     this.el.innerHTML = `${this.o.title ? '<h2></h2>' : ''}<div class="menu-list" role="menu"></div><p class="menu-hint"></p><div class="menu-help"></div>`;
     if (this.o.title) this.el.querySelector('h2')!.textContent = show(this.o.kind === 'answer' ? 'ask' : 'engine', this.o.title);
-    const listEl = this.el.querySelector('.menu-list')!;
+    const listEl = this.el.querySelector('.menu-list')!; listEl.addEventListener('scroll', () => this.foot(), { passive: true }); if (typeof ResizeObserver === 'function') new ResizeObserver(() => this.foot()).observe(listEl);
     for (const it of this.model.items) {
       const r = document.createElement('div'); r.className = `menu-item kind-${it.kind ?? 'button'}`; r.setAttribute('role', it.kind === 'toggle' ? 'menuitemcheckbox' : 'menuitem'); r.dataset['id'] = it.id;
       r.innerHTML = `<span class="menu-label"></span>${it.kind === 'slider' ? '<span class="menu-track"><i></i></span>' : ''}${it.kind && it.kind !== 'button' ? '<span class="menu-value"></span>' : ''}`;
@@ -219,6 +219,8 @@ export class Menu {
     const t = this.rows.get(it.id)!.querySelector('.menu-track')!.getBoundingClientRect(); const f = Math.min(1, Math.max(0, (clientX - t.left) / t.width));
     this.model.setValue(it.id, Math.min(it.max, Math.max(it.min, tidy(it.min + Math.round((f * (it.max - it.min)) / it.step) * it.step, it.step)))); // the last step may be a short one
   }
+  /** A list that goes on below fades out at its foot, or a row cut in half looks like a mistake. A hair of a row out of sight is no more than that. */
+  private foot(): void { const l = this.el.querySelector<HTMLElement>('.menu-list')!, row = l.querySelector<HTMLElement>('.menu-item:last-child'); l.classList.toggle('more', !!row && l.scrollHeight - l.clientHeight - l.scrollTop > row.offsetHeight * 0.25); }
   /** Redraws values, focus and the help line. Runs by itself; call it after changing items from outside. Every word of a menu gets into the player's language here. */
   paint(): void {
     const words = (t: string): string => show(this.o.kind ?? 'engine', t), own = (t: string): string => escape(show('engine', t));
@@ -231,6 +233,7 @@ export class Menu {
       if (it.kind === 'choice') v!.textContent = words(it.options.find((o) => o.value === it.value)!.label);
       if (on && this.isOpen) r.scrollIntoView({ block: 'nearest' });
     }
+    this.foot();
     this.el.querySelector('.menu-hint')!.innerHTML = say(this.input, show(this.o.kind === 'choice' ? 'choice_hint' : 'engine', this.model.current.hint ?? ''));
     const touch = this.input.device === 'touch';
     const g = (a: string): string => (touch ? '' : actionGlyphs(this.input, a));
@@ -302,9 +305,9 @@ export function dualSenseSettings(input: Input<any>, { triggers = input.extras.h
   return [all, { kind: 'toggle', id: 'tilt', label: 'Tilt to aim', value: input.tilts, hint: 'Turn the controller a little to aim finely. The stick works as before.', onChange: (v) => input.set({ tilt: v }) },
     { kind: 'slider', id: 'gyroSensitivity', label: 'Tilt speed', value: Math.max(0.2, Math.min(3, input.settings.gyroSensitivity)), min: 0.2, max: 3, step: 0.1, format: pct, onChange: (v) => input.set({ gyroSensitivity: v }) }];
 }
-/** A screen that shows every action with its control and lets the player change it, but none that the game has taken away. `groups`: under headings, for games with several sets of buttons (ids from input.idsIn). */
-export function controlsMenu(input: Input<any>, { groups: all, ...o }: Omit<MenuOptions, 'items'> & { groups?: readonly { title: string; ids: readonly string[] }[] } = {}): Menu {
-  const there = (ids: readonly string[]): string[] => ids.filter((n) => !input.gone(n)), groups = all?.map((g) => ({ ...g, ids: there(g.ids) })).filter((g) => g.ids.length);
+/** A screen that shows every action with its control and lets the player change it, but none that the game has taken away. `groups`: under headings, for games with several sets of buttons (ids from input.idsIn). `only`: of all these the ones that do something. */
+export function controlsMenu(input: Input<any>, { groups: all, only, ...o }: Omit<MenuOptions, 'items'> & { groups?: readonly { title: string; ids: readonly string[] }[]; only?: ReadonlySet<string> | undefined } = {}): Menu {
+  const there = (ids: readonly string[]): string[] => ids.filter((n) => !input.gone(n) && (!only || only.has(n))), groups = all?.map((g) => ({ ...g, ids: there(g.ids) })).filter((g) => g.ids.length);
   const names = groups ? groups.flatMap((g) => g.ids) : there(input.actionNames()); let busy = false, clicked = -1e9;
   const items: MenuItem[] = names.map((n) => ({ id: n, label: input.need(n, null, 'controlsMenu').def.label ?? n, onSelect: () => void change(n) }));
   items.push(sure(input, 'reset-all', 'Reset all', () => input.resetBindings()));
@@ -337,6 +340,7 @@ export const MENU_CSS = `
 .menu.behind{visibility:hidden}
 .menu h2{margin:0;font-size:1.7em;font-weight:700}
 .menu-list{display:flex;flex-direction:column;gap:.12em;overflow-y:auto;width:min(100%,26em);scrollbar-width:none;touch-action:pan-y}
+.menu-list.more{-webkit-mask-image:linear-gradient(#000 calc(100% - 2.6em),#0000);mask-image:linear-gradient(#000 calc(100% - 2.6em),#0000)}.menu-list.more .menu-item{scroll-margin-bottom:2.7em}
 .menu-item{display:flex;align-items:center;gap:.8em;min-height:max(1.75em,44px);padding:.1em .7em;border-radius:.25em;cursor:pointer;flex:none}
 .menu-item.focus{background:#f6f4ee;color:#131418}
 .menu-item.disabled{opacity:.4}.menu-item.locked{opacity:1;cursor:default;color:#8f8c84}.locked .menu-label small{display:block;font-size:.76em;line-height:1.25;color:#c9c6bd;white-space:normal}.locked :is(.menu-track,.menu-value){display:none}

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { actionsOf } from '../engine/src/core/game.ts';
-import { art, ENDING, tally, twoRows } from '../engine/src/ui/art.ts';
+import { art, ENDING, endingOf, tally, twoRows } from '../engine/src/ui/art.ts';
 import { balanced, bannerLength, bannerPhase, placeBanner, settings } from '../engine/src/ui/banner.ts';
 import { chosen, lookFor, MOST_ROWS, readBoard } from '../engine/src/ui/board.ts';
 import { captionLength, captionPhase, placeCaption } from '../engine/src/ui/captions.ts';
@@ -12,6 +12,7 @@ import { Robot, separateHands } from '../engine/src/ui/hands.ts';
 import { write } from '../engine/src/ui/lettering.ts';
 import { cloth, lapLine, letters, ordinal } from '../engine/src/ui/network.ts';
 import { addressRows, breakRows, KINDS, onSheets, type PaperKind, sharedOut, sheetsOf, sheetTime, sketchRoom } from '../engine/src/ui/paper.ts';
+import { plate } from '../engine/src/ui/keys.ts';
 import { DECODER, DISPLAY, dots, foreign, MATRIX, romSVG, runs, spell } from '../engine/src/ui/rom.ts';
 import { AIR, area, BLOCK, boxesOf, clash, corner, type Rect, Room } from '../engine/src/ui/room.ts';
 import { counter, STAMP, stampRows } from '../engine/src/ui/stamps.ts';
@@ -23,6 +24,23 @@ const LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789:-./'";
 /** A pen that leaves no trace and takes every letter to be 0.55 of its size wide: enough to find places without a browser. */
 const pen = (): any => { const own: Record<string, unknown> = { font: '10px x', letterSpacing: '0px' }; return new Proxy(own, { get: (o, k: string) => (k in o ? o[k] : k === 'measureText' ? (t: string) => ({ width: [...t].length * (parseFloat(String(own['font'])) * 0.55 + parseFloat(String(own['letterSpacing']))) }) : k === 'getTransform' ? () => ({ a: 1.125, d: 1, e: 0, f: 0 }) : k === 'createLinearGradient' ? () => ({ addColorStop() {} }) : () => {}), set: (o, k: string, v) => { o[k] = v; return true; } }); };
 (globalThis as any).OffscreenCanvas ??= class { width = 720; height = 480; private c = pen(); getContext() { return this.c; } };
+
+describe('buttons on the tape', () => {
+  test('the square of a PlayStation controller has four full corners, and is as heavy on the right as on the left', () => {
+    /** A canvas that knows discs and boxes, which is all that this sign is made of. */
+    class Small { readonly data: Uint8ClampedArray; readonly width: number; readonly height: number; constructor(w: number, h: number) { this.width = w; this.height = h; this.data = new Uint8ClampedArray(w * h * 4); }
+      getContext() { const { width: W, height: H, data } = this; let sx = 1, sy = 1, disc = [0, 0, 0]; const put = (hex: string, inside: (x: number, y: number) => boolean): void => { for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (inside((x + 0.5) / sx, (y + 0.5) / sy)) data.set([1, 3, 5].map((k) => parseInt(hex.slice(k, k + 2), 16)).concat(255), (y * W + x) * 4); };
+        const c = { fillStyle: '#000000', scale(x: number, y: number) { sx = x; sy = y; }, beginPath() {}, arc(x: number, y: number, r: number) { disc = [x, y, r]; }, fill() { put(c.fillStyle, (x, y) => Math.hypot(x - disc[0]!, y - disc[1]!) <= disc[2]!); }, fillRect(x: number, y: number, w: number, h: number) { put(c.fillStyle, (u, v) => u >= x && u < x + w && v >= y && v < y + h); }, getImageData: () => ({ data }), putImageData() {}, measureText: () => ({ width: 0 }) }; return c; } }
+    const before = (globalThis as any).OffscreenCanvas; (globalThis as any).OffscreenCanvas = Small; try {
+      for (const [high, dx, dy] of [[36, 1.46, 2], [36, 2, 2], [36, 3, 2], [30, 2, 2], [24, 1, 2]] as const) {
+        const s = plate({ control: 'square', style: 'playstation' } as any, { high, dot: { dx, dy }, font: 'x' }).sheet as unknown as Small, dark = (x: number, y: number): boolean => { const i = (y * s.width + x) * 4; return s.data[i + 3]! > 0 && s.data[i]! < 100; }, all: [number, number][] = []; for (let y = 0; y < s.height; y++) for (let x = 0; x < s.width; x++) if (dark(x, y)) all.push([x, y]);
+        const [x0, x1] = [Math.min(...all.map((p) => p[0])), Math.max(...all.map((p) => p[0]))], [y0, y1] = [Math.min(...all.map((p) => p[1])), Math.max(...all.map((p) => p[1]))], mid = (y0 + y1) >> 1, centre = (x0 + x1) >> 1, name = `${high} high in dots of ${dx} by ${dy}`;
+        for (let x = x0; x <= x1; x++) assert.ok(dark(x, y0) && dark(x, y1), `${name}: a gap above or below`); for (let y = y0; y <= y1; y++) assert.ok(dark(x0, y) && dark(x1, y), `${name}: a corner is missing`); assert.ok(!dark(centre, mid), `${name}: it is filled`);
+        const run = (x: number, step: number): number => { let n = 0; while (dark(x, mid)) { n++; x += step; } return n; }, [left, right] = [run(x0, 1), run(x1, -1)]; let top = 0; while (dark(centre, y0 + top)) top++; assert.ok(Math.abs(left - right) <= 1 && right * dx >= top * dy * 0.9, `${name}: ${left} dots left, ${right} right, ${top} above`);
+      }
+    } finally { (globalThis as any).OffscreenCanvas = before; }
+  });
+});
 
 describe('character generators', () => {
   test('all three know every letter and figure a machine writes', () => { for (const rom of [DISPLAY, DECODER, MATRIX]) for (const c of LETTERS) assert.ok(dots(rom, c), `"${c}" is missing in the ${rom.w} x ${rom.h} generator`); });
@@ -129,6 +147,10 @@ describe('closed captions', () => {
   test('people who talk over each other still get two rows only; a new line replaces the same mouth', () => {
     const c = new Cues(); c.add('One is talking here.', { who: 'A' }); c.add('Two is talking here.', { who: 'B' }); c.add('Three is as well.', { who: 'C' }); assert.equal(c.rows.length, 2); assert.equal(c.rows[1], 'THREE IS AS WELL.');
     const v = c.version; c.add('No, wait.', { who: 'C' }); assert.equal(c.rows[1], 'NO, WAIT.'); assert.ok(c.version > v); c.clear(); assert.equal(c.rows.length, 0);
+  });
+  test('a noise in writing says where it comes from every time, and does not take the name away from whoever speaks after it', () => {
+    const c = new Cues(), noise = (text: string, who: string) => c.add(text, { who, noise: true, unclear: true, seconds: 2 }); noise('A board creaks.', 'Ahead'); assert.deepEqual(c.rows, ['AHEAD: A BOARD CREAKS.']); show(c, 1); noise('A telephone rings.', 'Ahead'); assert.deepEqual(c.rows, ['AHEAD: A TELEPHONE RINGS.'], 'the second within eight seconds');
+    show(c, 5); c.add('Who is there?', { who: 'Rose', unclear: true, seconds: 1 }); show(c, 2); noise('A door slams.', 'Upstairs'); assert.deepEqual(c.rows, ['UPSTAIRS: A DOOR SLAMS.']); show(c, 3); c.add('I heard that.', { who: 'Rose', unclear: true, seconds: 1 }); assert.deepEqual(c.rows, ['I HEARD THAT.'], 'she has just been named');
   });
   test('whoever is cut off is not written to the end, the others are', () => {
     const c = new Cues(); c.add('One is talking here.', { who: 'A', seconds: 4 }); c.add('Two is as well.', { who: 'B', seconds: 4 }); c.cut('One is talking here.'); assert.deepEqual([...c.rows], ['TWO IS AS WELL.']); c.cut('Nobody said that.'); assert.equal(c.rows.length, 1);
@@ -278,6 +300,10 @@ describe('styles', () => {
       const t = art(s, card); assert.ok(t.includes('&lt;FEET&gt;') && !t.includes('<FEET>'), s); assert.ok(t.includes('a &amp; b'), s);
       const over = art(s, { ...card, lines: ['4 of 5 found', 'Seen twice'], won: true }); assert.ok(over.includes('<li>4 of 5 found</li>') && !over.includes('a &amp; b'), s); assert.ok(ENDING[s][0] && ENDING[s][1]);
     }
+  });
+  test('whoever has only got as far as he could has not lost when the time is up: no page calls him retired, in no language', () => {
+    for (const s of Object.keys(STYLES) as (keyof typeof STYLES)[]) { assert.equal(endingOf(s, { won: true, timed: true }), ENDING[s][0]); assert.equal(endingOf(s, { won: false }), ENDING[s][1]); assert.equal(endingOf(s, { won: false, timed: true }), s === 'film' ? 'The End' : 'Time is up'); }
+    const page = (o: object): string => art('race', { ...card, won: false, ...o }); assert.ok(page({}).includes('敗北')); assert.ok(page({ timed: true }).includes('終了') && !page({ timed: true }).includes('敗北')); assert.ok(page({ won: true, timed: true }).includes('勝利'));
   });
   test('long titles take two rows where they read best', () => { assert.deepEqual(twoRows('BIG FEET, SMALL TOWN', 16), ['BIG FEET,', 'SMALL TOWN']); assert.deepEqual(twoRows('WARRANT', 16), ['WARRANT']); assert.deepEqual(twoRows('ABCDEFGHIJKLMNOPQRS', 16), ['ABCDEFGHIJKLMNOPQRS']); });
   test('a score stands with the best one before it, or says that this is a new one', () => {

@@ -18,7 +18,7 @@ g.ui.gauge('gap', () => metres, { range: [-180, 180] }); // a bar with two sides
 g.run(function* () {
   const pick = g.ui.ask('Open the door?', { open: 'Open it', leave: 'Leave' }, { seconds: 8 });
   yield pick;                                         // pick.value: 'open', 'leave', or null when the time ran out
-  yield g.ui.note('It sees the LAMP. Turn it off.', { title: 'Sam -', by: 'Nell' }); // found and read: paper in front of the lens; done when put away
+  yield g.ui.note('It sees the LAMP. Turn it off.', { title: 'Sam -', by: 'Nell' }); // found and read: paper in front of the lens; done when put away, also with the button that brought it up
   yield g.ui.listen(june.say('I was born in this house.'));                          // an opening in which he can only listen: Enter, Space, Cross or a tap ends the line
 });
 ```
@@ -28,7 +28,7 @@ g.run(function* () {
 | `goal(text)`, `tell(text, o)` | `seconds` (by length), `title`. In the picture in the letters of the machine: camcorder display, lower third, race graphics, film subtitle. **One at a time**: the goal, then the tips as they came; what is up makes room for the next once it can have been read (12 letters 1.5 s, 60 letters 4 s), so say what is urgent in few words. Never over somebody close to the camera if there is a place beside him. What is too long for the free part of the picture (in a player's 4:3 from about 140 letters on) comes in pieces. The same text again while it is up only keeps it longer |
 | `banner(text, o)` | `color` red, yellow, green, blue, white (yellow), `seconds` (about 3); `null` takes it away |
 | `caption(title, sub, o)` | `style` news, cops, documentary, race, home, network (follows the game's), `seconds` (about 4) |
-| `subtitle(text, o)` | `who` (named only when viewers cannot see who speaks), `seconds` = length of the voice. Directions like `[whisper]` are left out. Style `film` prints subtitles instead: without `who` it is a narrator, in italics |
+| `subtitle(text, o)` | `who` (named only when viewers cannot see who speaks), `seconds` = length of the voice. Directions like `[whisper]` are left out. A noise in writing: `noise: true`, and `who` is where it comes from ('Upstairs'), named every time. Style `film` prints subtitles instead: without `who` it is a narrator, in italics |
 | `gauge(id, read, o)` | three at most; `null` removes. While the reading is `''` or `null` it is gone, label and all. `battery`, `light`, `tape` have a picture. 0..1 with `bar: true` draws a bar, `range: [0, 200]` gives it other ends. With 0 between them, or a middle of your own (`[60, 90, 120]`), it has two sides and a pointer; `label`; `side: 'right'` where a mirror is at the left; `warn` blinks; `flash: 3`: when the value jumps by 3 or more, "+8%" stands beside it for two seconds (-3 where less is better) |
 | `ask(question, answers, o)` | 1 to 6 answers `{ id: 'text' }`; `seconds`. The player's own controls rest meanwhile. An autopilot gets the first answer unless it calls `g.ui.answer('leave')` |
 | `note(text, o)` | `kind` diary, letter, form (typed, `title` is its heading), postcard (`title` is the address, `' - '` a new row), label; `title`, `by` signs it, `hand: false` types it, `draw: (c, w, h) => {}` sketches below the text with the same pen, a map for example. A sheet holds about 270 letters, 180 with title and name; above a drawing 120, or 60 with title and name: with more the drawing gets a sheet of its own (366 x 330). Long titles take several rows. The world and `g.time` stand still unless `pause: false` (the reading still counts in `--at` of `shot`), but never in a round or a challenge of 52in1; the controls rest either way |
@@ -65,9 +65,12 @@ families), `fit`, `shadowText`, `ringText`, `thinText`, and `romText(c, { rom: D
 their width. Under size 22, or strokes under 3 units, nothing survives the tape. `write`, `fillText` and `measureText` take English words as well and draw and measure what the player reads:
 put the next word behind the width you get back, not where it ends in English.
 
-**Room.** Nothing written covers anything else: readings, boards, names, speech, banners, prompts and messages go round each other, round a second picture and round what you draw
-yourself (looked at four times a second; more than 40 % of the picture is taken for scenery); the camera's date moves to another corner for it, unless you gave it one with `corner`. The camcorder's date is 228 x 80, REC 145 x 80. Where there is room: `const at = g.ui.room(280, 90, 'bl')` while drawing, then draw from `at.x`, `at.y`; it can be null, on a phone also because your drawing is too wide for it. Leave the lower third to names and speech. Where not
-everything fits, the running order waits first, then a name's second line, readings, the name, the board; a message comes when there is a place for it.
+**Room.** Nothing written covers anything else: readings, boards, names, speech, banners, prompts and messages go round each other, round a second picture and round what you draw yourself (looked at four
+times a second; more than 40 % of the picture is taken for scenery); the camera's date moves to another corner for it, unless you gave it one with `corner`. The camcorder's date is 228 x 80, REC 145 x 80.
+Where there is room: `const at = g.ui.room(280, 90, 'bl')` while drawing, then draw from `at.x`, `at.y`; it can be null, on a phone also because your drawing is too wide for it. Leave the lower third to
+names and speech; on a phone held upright a driver has speech in the sky, above the horizon. Where not everything fits, the running order waits first, then a name's second line, readings,
+the name, the board; a message comes when there is a place for it, and stays there until it goes. Goal and tips told before a talk (`g.player.frozen`, somebody right in front of him) wait until he is free
+again; what you tell him in it is shown.
 
 **Phones**: the controls lie on the picture, upright in its lower third, held sideways at both sides, and everything written keeps clear of them. They follow from `controls` and from what your game reads. Buttons you add or describe in `actions`, and `gadget`, come first; `pad: null, keys: null` takes an action
 away everywhere, also from the lists of buttons. A flick sideways throws goal, tips and what is said out of the picture. Jump shows only after `g.player.walk({ jump: true })`, Grenade only while he carries one. Things to use pop up next to the thumb, cars accelerate by themselves. For shooting, say who the enemies are, or thumbs have to pull the trigger: `g.ui.targets(() =>

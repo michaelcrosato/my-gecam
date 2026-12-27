@@ -117,8 +117,25 @@ function towards(tone: Tone, mean: readonly number[] | null, r: Random): Vector4
   const want = Math.min(Math.max(l, from * 0.22), from * 3.2) * fade, g = want / l; // brightness the cloth can reach
   return new Vector4(...(c.map((v, i) => Math.min(6, (v * g) / Math.max(0.01, from + (mean[i] - from) * k))) as [number, number, number]), k);
 }
-/** Seeded clothes for one body. The first of a kind keeps the clothes it was photographed in. */
-export function dress(wear: string, info: { mean?: (number[] | null)[]; suit?: boolean } | null, r: Random, original: boolean): Dye {
+/** The mean colour of a cloth in a dye. */
+export const worn = (mean: readonly number[], d: Vector4): [number, number, number] => { const l = lum(mean); return [d.x * (l + (mean[0]! - l) * d.w), d.y * (l + (mean[1]! - l) * d.w), d.z * (l + (mean[2]! - l) * d.w)]; };
+/**
+ * Would this cloth pass for bare skin where a torch falls on it from close by? Its light is warm and burns out what it shows: salmon, tan and brown look like skin there, wine red turns into salmon, and white, grey,
+ * charcoal and even blue-grey turn into cream. What keeps its colour has about half as much red as green, or less; at the legs less red than green is enough. Linear, 0..1.
+ */
+export function likeSkin([r, g]: readonly number[], legs = false): boolean { return r! > g! * (legs ? 0.94 : 0.52); }
+/** What people wear instead. Tops: dark green, fir green, bottle green, petrol, teal, steel blue, navy, blue. Trousers: jeans, dark jeans, navy, midnight blue. */
+const NOT_SKIN: readonly Tone[][] = [[['#35503f', 0.1], ['#2f4a3a', 0.1], ['#264d3b', 0.1], ['#355553', 0.1], ['#3c5f5c', 0.1], ['#3b5a6b', 0.1], ['#1f3a5c', 0.1], ['#2b4a73', 0.1]], [['#55616f', 0.2], ['#3a4350', 0.2], ['#2b3444', 0.2], ['#1f2937', 0.2]]];
+/** Seeded clothes for one body. The first of a kind keeps the clothes it was photographed in. `notSkin`: no top and no trousers that a torch turns into bare skin, whatever was drawn or photographed; what is worn under or over them goes with the top (`inOnePiece`). */
+export function dress(wear: string, info: { mean?: (number[] | null)[]; suit?: boolean } | null, r: Random, original: boolean, notSkin = false): Dye {
+  const d = drawn(wear, info, r, original), mean = info?.mean ?? []; if (!notSkin || wear === 'uniform') return d;
+  const suit = d[0].equals(d[1]); for (const k of [0, 1]) { // the big man who always wears his one dark coat ('none') has it dyed in one piece: nearly black cloth shows little but the warm gleam of the lamp. Creatures wear nothing
+    const m = mean[k], bad = (): boolean => likeSkin(worn(m!, d[k]!), k === 1); if (!m || !bad()) continue;
+    for (const tone of r.shuffle([...NOT_SKIN[k]!])) { d[k] = towards(tone, m, r); if (!bad()) break; } if (suit) d[1 - k] = d[k]!.clone(); // light cloth does not get black
+  }
+  return d;
+}
+function drawn(wear: string, info: { mean?: (number[] | null)[]; suit?: boolean } | null, r: Random, original: boolean): Dye {
   const mean = info?.mean ?? [null, null, null], soft = (k: number) => { const f = r.range(1 - k, 1 + k * 0.6); return new Vector4(f * r.range(0.97, 1.03), f, f * r.range(0.96, 1.02), r.range(0.86, 1)); };
   if (wear === 'none') return [new Vector4(1, 1, 1, 1), new Vector4(1, 1, 1, 1), new Vector4(1, 1, 1, 1)];
   if (original || wear === 'uniform') { const a = soft(0.1); return [a, info?.suit ? a.clone() : soft(0.1), soft(0.12)]; }

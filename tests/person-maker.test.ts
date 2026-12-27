@@ -12,6 +12,7 @@ import { promisify } from 'node:util';
 
 // @ts-ignore a plain module of the command line
 import { back, keep, moments } from '../tools/lib/person.mjs';
+import { readBlobFile } from '../engine/src/people/blobs-file.ts';
 
 const ROOT = path.join(import.meta.dirname, '..'), OWN = path.join(ROOT, 'tools/person'), index: Record<string, any> = JSON.parse(fs.readFileSync(path.join(ROOT, 'library/index/people.json'), 'utf8'));
 const python = ['python3', 'python'].find((p) => spawnSync(p, ['-c', 'import sys; sys.exit(sys.version_info < (3, 9))']).status === 0), skip = python ? false : 'Python is missing';
@@ -310,6 +311,47 @@ for seed in range(1, 7):
     f, w, want = scatter(s, wish, 1500, seed=seed); x = (X[I[f]] * w[..., None]).sum(1); d = cKDTree(x); out.append([len(f), (d.query(asked)[0] / want.min()).max(), (d.query(x, k=2)[0][:, 1] / want).min()])
 print(json.dumps(out))`], { encoding: 'utf8', env: { ...env, GECAM_THREADS: '2', CUDA_VISIBLE_DEVICES: '' } });
     assert.equal(r.status, 0, r.stderr); for (const [n, gap, close] of JSON.parse(r.stdout) as [number, number, number][]) { assert.equal(n, 1500); assert.ok(gap < 1.2, `a bare place of ${gap.toFixed(2)} spacings (it was 1.4 to 2.3)`); assert.ok(close > 0.5, `two blobs only ${close.toFixed(2)} spacings apart`); }
+  });
+});
+
+describe('what a dye takes', () => {
+  const own = ['bin/python', 'Scripts/python.exe'].map((p) => path.join(process.env.GECAM_PERSON ?? path.join(ROOT, '.cache/person'), '.venv', p)).find((p) => fs.existsSync(p)), without = own ? false : 'the packages of the person maker are not there (tools/person/setup.py)';
+  const run = (code: string): any => { const r = spawnSync(own!, ['-c', `import json, sys; sys.path.insert(0, ${JSON.stringify(OWN)})\nimport numpy as np\n${code}`], { encoding: 'utf8', env: { ...env, CUDA_VISIBLE_DEVICES: '' } }); assert.equal(r.status, 0, r.stderr); return JSON.parse(r.stdout.trim().split('\n').at(-1)!); };
+  /** Somebody of pipes in a long pale shirt over trousers of the same cloth, on dark shoes. As in the library the marks change at the hip and not at the hem, a hand's breadth of the shirt is taken for skin, and the trouser legs end as shoes. */
+  const BODY = `
+def pipe(at, r, low, high, tone, n):
+    a, y = np.random.default_rng(n).random((2, n)); a = a * 2 * np.pi; N = np.stack([np.sin(a), 0 * a, np.cos(a)], 1); return np.c_[at[0] + r * N[:, 0], low + y * (high - low), at[1] + r * N[:, 2]], N, np.clip(np.array(tone) + np.random.default_rng(n + 1).normal(0, 0.012, (n, 3)), 0, 1)
+CREAM, DARK, SKIN = (0.78, 0.74, 0.64), (0.13, 0.1, 0.08), (0.72, 0.5, 0.4)
+parts = [pipe((0, 0), 0.19, 0.55, 1.5, CREAM, 11000), *[pipe((s * 0.1, 0), 0.082, 0.05, 0.62, CREAM, 3000) for s in (-1, 1)], *[pipe((s * 0.1, 0.05), 0.075, 0, 0.06, DARK, 900) for s in (-1, 1)], *[pipe((s * 0.62, 0), 0.045, 1.2, 1.3, SKIN, 500) for s in (-1, 1)]]
+x, N, c = (np.concatenate([p[k] for p in parts]) for k in range(3)); which = np.repeat(np.arange(len(parts)), [len(p[0]) for p in parts]); skin = which >= 5; taken = (which == 0) & (np.abs(x[:, 0]) < 0.07) & (x[:, 1] > 1.2) & (x[:, 1] < 1.4)
+part = np.where(skin | taken, 6, np.where(which >= 3, 7, 0)); code = np.where(skin | taken, 0, np.where(x[:, 1] < 0.09, 3, np.where(x[:, 1] < 0.9, 2, 1))); name = np.where(skin, 'skin', 'cloth').astype(object)
+J = dict(neck=(0, 1.55, 0), head=(0, 1.65, 0), **{s + n: (k * a, y, 0) for s, k in (('left', 1), ('right', -1)) for n, a, y in (('UpperLeg', 0.1, 0.9), ('LowerLeg', 0.1, 0.5), ('Foot', 0.1, 0.1), ('LowerArm', 0.6, 1.4), ('Hand', 0.64, 1.1))}); J = {k: np.array(v, float) for k, v in J.items()}
+from garments import garments, written
+share = lambda w, m, k: float((w[m] == k).mean())`;
+  test('a long shirt is of one piece down to its hem, trousers down to the shoe, and skin takes nothing', { skip: without }, () => {
+    const [shirt, patch, legs, rim, shoes, bare] = run(`${BODY}
+w = garments(x, N, c, part, code, name, J, True); leg = (which == 1) | (which == 2)
+print(json.dumps([share(w, which == 0, 1), share(w, taken, 1), share(w, leg & (x[:, 1] < 0.52), 2), share(w, leg & (x[:, 1] < 0.09), 2), share(w, (which == 3) | (which == 4), 3), share(w, skin, 0)]))`);
+    for (const [what, v] of Object.entries({ shirt, patch, legs, rim, shoes })) assert.ok(v > 0.93, `${what}: ${v}`); assert.equal(bare, 1);
+  });
+  test('whoever sees better writes it down, and what says nothing is refused', { skip: without }, () => {
+    const [band, below, said] = run(`${BODY}
+w = garments(x, N, c, part, code, name, J, True, rules=written('[["none", 0.94, 0.99, {"last": true}]]')); said = []
+for t in ('[["belt", 0.9, 1]]', '[["top", "low", 1]]', '[["top", 0.9, 1, {"dark": [0, 30]}]]', '["top", 0.9, 1]'):
+    try:
+        written(t); said.append('')
+    except ValueError as e:
+        said.append(str(e))
+at = lambda a, b: (which == 0) & (x[:, 1] > a) & (x[:, 1] < b)
+print(json.dumps([share(w, at(0.945, 0.985), 0), share(w, at(0.6, 0.93), 1), said]))`);
+    assert.equal(band, 1); assert.ok(below > 0.93, `${below}`); assert.match(said[0], /says nothing[\s\S]*top, trousers, shoes/); assert.match(said[1], /says nothing/); assert.match(said[2], /nobody knows "dark"/); assert.match(said[3], /says nothing/);
+  });
+  test('the engine reads it as the maker wrote it', { skip: without }, async () => {
+    const dir = fs.mkdtempSync(path.join(home, 'worn-')), to = path.join(dir, 'joe.blobs'), want = run(`from pack import pack, unpack
+n, r = 600, np.random.default_rng(3); l = dict(x=r.random((n, 3)), S=np.repeat(np.eye(3)[None] * 1e-5, n, 0), alpha=np.full(n, 0.9), color=r.random((n, 3)), normal=np.repeat([[0, 0, 1.0]], n, 0), rough=np.full(n, 0.5), joint=np.zeros((n, 4), np.uint8), weight=np.repeat([[255, 0, 0, 0]], n, 0).astype(np.uint8), part=np.arange(n) % 8, worn=np.arange(n) % 4)
+one = {k: v[:1] for k, v in l.items()}; pack(${JSON.stringify(to)}, dict(rest=[0.0] * 240, hip=0.9, height=1.8, sex='m', skin=[0.7, 0.5, 0.4], face=[0.7, 0.5, 0.4]), [l, one, one]); h, back = unpack(${JSON.stringify(to)})
+print(json.dumps([h['worn'], [int(((back[0]['part'] == p) & (back[0]['worn'] == w)).sum()) for p in range(8) for w in range(4)]]))`);
+    const { blobs: b } = await readBlobFile(new Uint8Array(fs.readFileSync(to)), 'joe'), got = Array(32).fill(0); for (let i = 0; i < b.n; i++) got[b.part[i]! * 4 + b.worn![i]!]++; assert.equal(want[0], true); assert.deepEqual(got, want[1]); assert.equal(got.reduce((a, v) => a + v, 0), 600);
   });
 });
 

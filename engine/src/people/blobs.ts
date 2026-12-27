@@ -42,7 +42,10 @@ const throat = (b: BlobColumns, i: number, at: Float32Array): boolean => Math.ab
 function hangs(b: BlobColumns, at: Float32Array): boolean { const low = at[J.head * 3 + 1] - 0.12; let n = 0; for (let i = 0; i < b.n; i++) if (b.part[i] === PART.hair && b.alpha[i] > 90 && b.place[i * 3 + 1] < low && !throat(b, i, at)) n++; return n > b.n / 500; }
 
 const TRUNK = new Set([J.chest, J.upperChest, J.leftShoulder, J.rightShoulder, J.leftUpperArm, J.rightUpperArm, J.leftLowerArm, J.rightLowerArm]), SHIN = new Set([J.leftLowerLeg, J.rightLowerLeg, J.leftFoot, J.rightFoot]), HEAD = new Set([J.head, ...BELOW[J.head]]);
-/** Which garment every blob of cloth belongs to: 1 the top, 2 the trousers. Chest and shins are plain; what lies between goes to whom its colour and its height speak for. */
+/**
+ * For files that do not say which garment a blob belongs to: 1 the top, 2 the trousers. Chest and shins are plain; what lies between goes to whom its colour and its height speak for. Long shirts and coats
+ * change in the middle that way, and hats and belts are dyed with the top.
+ */
 function garments(b: BlobColumns, at: Float32Array): Uint8Array {
   const out = new Uint8Array(b.n), cell = (i: number) => (b.color[i * 3] >> 5) * 64 + (b.color[i * 3 + 1] >> 5) * 8 + (b.color[i * 3 + 2] >> 5), top = new Float32Array(512).fill(1), leg = new Float32Array(512).fill(1), open: number[] = []; let nt = 512, nl = 512;
   for (let i = 0; i < b.n; i++) { if (b.part[i] !== PART.clothes) continue; let t = 0, l = 0; for (let k = 0; k < 4; k++) { const j = b.joint[i * 4 + k], w = b.weight[i * 4 + k]; if (TRUNK.has(j)) t += w; else if (SHIN.has(j)) l += w; } if (t > 150) { out[i] = 1; top[cell(i)] += 8; nt += 8; } else if (l > 150) { out[i] = 2; leg[cell(i)] += 8; nl += 8; } else open.push(i); }
@@ -68,9 +71,10 @@ const f32 = new Float32Array(1), u32 = new Uint32Array(f32.buffer);
 const toHalf = (v: number): number => { f32[0] = v; const x = u32[0], s = (x >>> 16) & 0x8000, e = ((x >>> 23) & 255) - 112, m = (x >>> 13) & 1023; return e <= 0 ? s | Math.round(Math.abs(v) * 2 ** 24) : e > 30 ? s | 0x7bff : s | (e << 10) | m; };
 /** Packs a level the way the card reads it. `sum` gathers the colours of the garments. */
 function pack(b: BlobColumns, W: Uint32Array, box: number[], at: Float32Array, loose: boolean, pulled: ReturnType<typeof stretch>, sum: number[][] | null): void {
-  const worn = garments(b, at), hangs = looseness(b, worn, at), top = at[J.head * 3 + 1], js = [0, 0, 0, 0], ws = [0, 0, 0, 0], p16 = (i: number, k: number) => Math.round(((b.place[i * 3 + k] - box[k]) / (box[k + 3] - box[k])) * 65535);
+  // How cloth swings goes by the guess for everybody: a long coat that swung down to its hem would swing through the legs.
+  const guess = garments(b, at), worn = b.worn ?? guess, hangs = looseness(b, guess, at), top = at[J.head * 3 + 1], js = [0, 0, 0, 0], ws = [0, 0, 0, 0], p16 = (i: number, k: number) => Math.round(((b.place[i * 3 + k] - box[k]) / (box[k + 3] - box[k])) * 65535);
   for (let i = 0; i < b.n; i++) {
-    const o = i * WORDS, p = b.part[i], code = p === PART.shoes ? 3 : p === PART.clothes ? worn[i] : 0; let head = p >= PART.face && p <= PART.lid ? 255 : 0; for (let k = 0; k < 4; k++) { js[k] = b.joint[i * 4 + k]; ws[k] = b.weight[i * 4 + k]; if (HEAD.has(js[k])) head += ws[k]; }
+    const o = i * WORDS, p = b.part[i], code = b.worn ? worn[i] : p === PART.shoes ? 3 : p === PART.clothes ? worn[i] : 0; let head = p >= PART.face && p <= PART.lid ? 255 : 0; for (let k = 0; k < 4; k++) { js[k] = b.joint[i * 4 + k]; ws[k] = b.weight[i * 4 + k]; if (HEAD.has(js[k])) head += ws[k]; }
     // The lower part of long hair goes to the joint that swings.
     if (loose && p === PART.hair && !throat(b, i, at)) { const u = Math.min(1, Math.max(0, (top - 0.01 - b.place[i * 3 + 1]) / 0.2)), w = Math.round(255 * u * u * (3 - 2 * u)); if (w) { const k = ws.indexOf(Math.min(...ws)), rest = 255 - ws[k] || 1; let left = 255 - w; for (let c = 0; c < 4; c++) if (c !== k) { ws[c] = Math.min(left, Math.round((ws[c] / rest) * (255 - w))); left -= ws[c]; } js[k] = TIP; ws[k] = w + left; } }
     // Loose cloth hangs on its two strongest joints as they are, and as they were.
@@ -84,6 +88,12 @@ function pack(b: BlobColumns, W: Uint32Array, box: number[], at: Float32Array, l
   }
 }
 
+const sewn = new WeakSet<Cloud>();
+/**
+ * From now on cloth that belongs to no garment takes the dye of the top: a blouse under a cardigan, a belt, a scarf. For games in which nobody may look undressed (`notSkin`): in the light of a torch a white
+ * blouse is a bare chest, and a belt a bare belly. Once for each body, before the card has it.
+ */
+export function inOnePiece(c: Cloud): void { if (sewn.has(c)) return; sewn.add(c); const w = c.words; for (let o = 1; o < w.length; o += WORDS) if (((w[o]! >>> 16) & 7) === PART.clothes && !((w[o]! >>> 19) & 3)) w[o]! |= 1 << 19; }
 /** One blob in plain numbers: for tests, for the body that rays meet, for whoever wants to know. */
 export function blobAt(c: Cloud, i: number): { place: number[]; shape: number[]; alpha: number; color: number[]; normal: number[]; rough: number; joints: number[]; weights: number[]; part: number; code: number } {
   const o = i * WORDS, w = c.words, b = (v: number, k: number) => (v >>> (8 * k)) & 255, s = (v: number) => (v > 127 ? v - 256 : v) / 127, four = [0, 1, 2, 3];

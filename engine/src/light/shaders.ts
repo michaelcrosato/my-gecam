@@ -631,7 +631,13 @@ const R = $KERNEL_R;
     }
     e = select(near, e / max(w, 1e-5), w > 1e-3);
     let env = envBrdf(f0Of(s), s.rough, max(dot(s.n, -d), 0.0)); let r = textureLoad(refl, px, 0);
-    c += diffuseOf(s) * (textureLoad(direct, px, 0).xyz + e) + textureLoad(spec, px, 0).xyz + env * mix(r.xyz, e, smoothstep(0.42, 0.6, s.rough));
+    var gloss = textureLoad(spec, px, 0).xyz;
+#if CALM
+    // One ray to the sun for each dot: on rough leather or paint some of them flash up for a picture, and at this size nothing evens that out. A highlight has others of its kind beside it.
+    var round = 0.0; for (var y = -1; y <= 1; y++) { for (var x = -1; x <= 1; x++) { if (x != 0 || y != 0) { round += min(8.0, luma(textureLoad(spec, clamp(px + vec2i(x, y), vec2i(0), vec2i(frame.size) - 1), 0).xyz)); } } }
+    gloss *= min(1.0, (round * 0.25 + 0.01) / max(luma(gloss), 1e-6));
+#endif
+    c += diffuseOf(s) * (textureLoad(direct, px, 0).xyz + e) + gloss + env * mix(r.xyz, e, smoothstep(0.42, 0.6, s.rough));
     let fur = mats[s.mat].sheen; if (fur > 0.0) { c += e * sqrt(s.albedo) * (fur * 0.36 * (0.03 + 0.63 * pow(1.0 - max(dot(s.n, -d), 0.0), 3.3))); }
   }
   textureStore(outC, px, vec4f(c, 1.0));

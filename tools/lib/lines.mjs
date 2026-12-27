@@ -23,6 +23,9 @@ const AS = { name: 'who', car: 'who', by: 'who' };
 const PICTURES = /^(?:battery|light|torch|lamp|tape)$/;
 /** What the engine hands to a game in words of its own, and the group of its lines they are in: `plane.cause`, `strip.hint`. */
 const LENT = { cause: 'crash', hint: 'strips' };
+/** What is measured in: how a game writes it behind a number, and what the notes call it. Nobody counts these, "1 km/h" and "2 km/h" need no forms. */
+const UNITS = { m: 'metres', km: 'kilometres', cm: 'centimetres', mm: 'millimetres', ft: 'feet', mi: 'miles', 'km/h': 'kilometres an hour', kmh: 'kilometres an hour', mph: 'miles an hour', 'm/s': 'metres a second', kt: 'knots', kg: 'kilograms', lb: 'pounds', g: 'grams', s: 'seconds', min: 'minutes', h: 'hours', ps: 'horsepower', hp: 'horsepower', hz: 'hertz', db: 'decibels', '%': 'per cent' };
+const unitOf = (t) => UNITS[/^\s?(km\/h|m\/s|\p{L}+|%)(?![\p{L}\p{N}])/iu.exec(t.replace(/^\s+of\s+[\d.,]+/i, ''))?.[1].toLowerCase()];
 const INDOORS = /\bplace\s*(?:\.\s*(?:house|rowhouse|cabin|rooms|shop|diner|office|warehouse|street|town|desertTown|gardenCentre)\b|\[)/;
 const plain = (t) => t.replace(/\{[^{}]*\}/g, ' '), json = JSON.stringify;
 
@@ -30,7 +33,7 @@ const plain = (t) => t.replace(/\{[^{}]*\}/g, ' '), json = JSON.stringify;
 /** `Math.round(s.top)` is called top, `todo.slice(0, 3).map(...)` todo, `g.clock(m)` clock. */
 function nameOf(code) {
   let c = code.replace(/\s+/g, ' ').trim(); const inner = (t) => { const m = /^(?:Math\.(?:round|floor|ceil|abs|max|min)|String|Number)\((.*)\)$/.exec(t); if (!m) return null; let d = 0; for (const x of m[1]) { if (x === '(') d++; else if (x === ')' && --d < 0) return null; } return m; };
-  for (let k = 0; k < 6; k++) { const m = inner(c) ?? /^(.*?)\.(?:toFixed|toUpperCase|toLowerCase|padStart|padEnd|toString|slice|trim|replace|join|map|filter)\(.*\)$/.exec(c.replace(/^((?:Math\.\w+|String|Number)\((?:[^()]|\([^()]*\))*\))/, (x) => x)) ?? /^-(.*)$/.exec(c) ?? /^(.*?)\s*[*/%]\s*[\d.]+$/.exec(c); if (!m) break; c = m[1].trim(); }
+  for (let k = 0; k < 6; k++) { const m = inner(c) ?? /^(.*?)\.(?:toFixed|toUpperCase|toLowerCase|padStart|padEnd|toString|slice|trim|replace|join|map|filter)\(.*\)$/.exec(c.replace(/^((?:Math\.\w+|String|Number)\((?:[^()]|\([^()]*\))*\))/, (x) => x)) ?? /^-(.*)$/.exec(c) ?? /^(.*?)\s*[*/%]\s*[\d.]+$/.exec(c) ?? /^[\d.]+\s*[-+*]\s*(.*)$/.exec(c); if (!m) break; c = m[1].trim().replace(/^-?[\d.]+\s*,\s*|\s*,\s*-?[\d.]+$/g, ''); } // Math.max(0, n) is n
   const n = /(\w+)\.length$/.exec(c)?.[1] ?? /([A-Za-z_]\w*)\s*$/.exec(c.replace(/\[[^\]]*\]$/, '').replace(/\([^()]*\)$/, ''))?.[1] ?? /([A-Za-z_]\w*)/.exec(c)?.[1] ?? 'n';
   return slug(n.replace(/\d+$/, '').replace(/([a-z])([A-Z])/g, '$1_$2')).replace(/^\d.*/, '') || 'n';
 }
@@ -160,14 +163,24 @@ function read({ text: code, where }) {
 const sum = (t) => { let h = 0x811c9dc5; for (const c of t) h = Math.imul(h ^ c.codePointAt(0), 16777619) >>> 0; return (h % 46656).toString(36).padStart(3, '0'); };
 /** The same words always give the same id, and nothing else in the list has a say in it: translations are filed under it. `use.take_the_recorder`; what the words alone do not give back gets a checksum. */
 export const idOf = (kind, text) => { const s = slug(text.replace(/\{key:[^}]*\}/g, ' ')), cut = s.length > 40 ? s.slice(0, 40).replace(/_[^_]*$/, '') : s; return `${kind}.${cut || 'line'}${cut !== s || !/^[A-Z][a-z0-9]*(?: [a-z0-9]+)*$/.test(text) ? `_${sum(text)}` : ''}`; };
+/** A word for what there can be several of. */
+const thing = (word) => wordy(word) && !UNITS[word.toLowerCase()];
 /** Which blank counts something: `{found} of 5 things`, and not `DUEL {n}`, `{gap} m`, `{a} of {b}`, `{a} OF 3`, `3:{seconds}`; of `{a} to {b} duels` it is the last. */
 const JOINS = /^\s+(?:and|or|to|by|than|against)\s/i;
-const counts = (parts, blanks) => blanks.map((b, i) => (b.count && !/\.join\(/.test(b.code) && !JOINS.test(parts[i + 1]) && wordy(/^\s+(?:more\s+|of\s+[\d.,]+\s*)?([\p{L}'\u2019]+)/iu.exec(parts[i + 1].replace(/^\s+of\s+[\d.,]+\s*(?:$|[^\p{L}\s].*)/isu, ''))?.[1] ?? '') && !/[:/.]$/.test(parts[i]) && !(i === 0 && /^\s*\p{Lu}[\p{L}]*\s$/u.test(parts[0])) && !/^\s+of\s*$/i.test(parts[i + 1]) ? i : -1)).filter((i) => i >= 0);
+const counts = (parts, blanks) => blanks.map((b, i) => (b.count && !/\.join\(/.test(b.code) && !JOINS.test(parts[i + 1]) && thing(/^\s+(?:more\s+|of\s+[\d.,]+\s*)?([\p{L}'\u2019]+)/iu.exec(parts[i + 1].replace(/^\s+of\s+[\d.,]+\s*(?:$|[^\p{L}\s].*)/isu, ''))?.[1] ?? '') && !/[:/.]$/.test(parts[i]) && !(i === 0 && /^\s*\p{Lu}[\p{L}]*\s$/u.test(parts[0])) && !/^\s+of\s*$/i.test(parts[i + 1]) ? i : -1)).filter((i) => i >= 0);
 /** A text that counts two things is two lines, if a comma stands between them: "5 brought out alive, 2 dead". The page puts them together again. */
 function apart(t) {
   if (counts(t.parts, t.blanks).length < 2) return [t]; const out = [{ ...t, parts: [''], blanks: [] }];
   t.parts.forEach((p, i) => { const [first, ...more] = p.split(', '); out.at(-1).parts[out.at(-1).parts.length - 1] += first; for (const m of more) out.push({ ...t, parts: [m], blanks: [] }); if (i < t.blanks.length) { out.at(-1).blanks.push(t.blanks[i]); out.at(-1).parts.push(''); } });
   return out.every((x) => counts(x.parts, x.blanks).length < 2 && (x.blanks.length || x.parts[0])) ? out : [t];
+}
+/** Words the engine hands to a game. */
+const lent = (code) => new RegExp(`\\.(?:${Object.keys(LENT).join('|')})\\b`).test(code);
+/** What goes into a blank, in words: whoever translates reads no code, and `Math.round(limit)` tells him nothing. What a number measures stands behind it in the line. `chooses`: the forms of the line go by it. */
+function goes(b, parts, i, blanks, chooses) {
+  if (chooses) return 'the number that chooses the form'; if (/\bclock\(/.test(b.code)) return 'the time of day';
+  if (b.count) { const unit = unitOf(/^\s+(?:and|or|to)\s+$/i.test(parts[i + 1]) ? parts[i + 2] : parts[i + 1]), clock = (/:$/.test(parts[i]) || /^:/.test(parts[i + 1])) && blanks.some((x) => /padStart\(2/.test(x.code)); return clock ? 'part of a time, as in 4:05' : `a number${unit ? `, in ${unit}` : ''}`; }
+  return /(?:^|[._])name$/i.test(b.code) ? 'a name' : /\.join\(/.test(b.code) ? 'one or more lines of this list, with commas between them' : b.told || lent(b.code) ? 'another line of this list, or a name' : 'words';
 }
 const PAIRS = [['', 's'], ['', 'es'], ['', 'S'], ['y', 'ies'], ['is', 'are'], ['was', 'were'], ['has', 'have']];
 /** "{count} minute" and "{count} minutes": the same but for an ending. */
@@ -245,8 +258,8 @@ export async function readWords(dir) {
   const speaker = (t, w) => { const named = (n) => [...called].find((c) => c.toLowerCase() === n.toLowerCase()) ?? [...called].find((c) => c.toLowerCase().startsWith(`${n.toLowerCase()} `)) ?? n.charAt(0).toUpperCase() + n.slice(1), l = [...(w?.by ?? [])]; return t.row ? [named(t.row)] : l.length && l.length < 3 ? l : t.by ? [t.by] : w?.voices.size === 1 ? [`a voice without a name (${[...w.voices][0]})`] : []; };
   const put = (q, text, counted) => {
     const id = idOf(q.kind, typeof text === 'string' ? text : text.other ?? Object.values(text)[0]), one = typeof text === 'string' ? text : text.other ?? Object.values(text)[0]; if (share(q.kind, one)) return; words.add(one);
-    const w = q.kind === 'say' ? who.get(q.text) : null, by = speaker(q.t, w), how = [...new Set([...(w?.how ?? []), ...(q.t.how ? [q.t.how] : [])])], stay = q.names.map((n, i) => [n === counted ? 'count' : n, q.blanks[i].code]); let note = q.kind === 'say' ? `Said${by.length ? ` by ${by.join(' or ')}` : ''}${how.length ? `, ${how.join(', ')}` : ''}.` : KIND[q.kind][0];
-    if (stay.length) note += ` ${stay.map(([n, c]) => `{${n}} is ${c.replace(/\s+/g, ' ').slice(0, 48)}`).join('; ')}.`; add(id, text, note, KIND[q.kind][1], q.t);
+    const w = q.kind === 'say' ? who.get(q.text) : null, by = speaker(q.t, w), how = [...new Set([...(w?.how ?? []), ...(q.t.how ? [q.t.how] : [])])], stay = q.names.map((n, i) => `{${n === counted ? 'count' : n}} is ${goes(q.blanks[i], q.t.parts, i, q.blanks, n === counted)}`), alone = q.blanks.length ? null : unitOf(q.text), just = alone && new RegExp(`^\\W*(?:${Object.keys(UNITS).map((u) => u.replace(/\W/g, '\\$&')).join('|')})\\W*$`, 'i').test(q.text); let note = q.kind === 'say' ? `Said${by.length ? ` by ${by.join(' or ')}` : ''}${how.length ? `, ${how.join(', ')}` : ''}.` : KIND[q.kind][0];
+    if (just) note += ` A unit: ${alone}.`; if (stay.length) note += ` ${stay.join('; ')}.`; add(id, text, note, KIND[q.kind][1], q.t);
   };
   for (const q of forms.values()) put(q, Object.fromEntries(Object.entries(q.forms)), 'count');
   for (const q of single) {
@@ -259,17 +272,17 @@ export async function readWords(dir) {
   const lands = /\bwilderness\b/.test(code) && !all.some((t) => t.kind === 'place') ? [...Object.entries(NAMES).filter(([k]) => { const l = /\bterrain:\s*["'`](\w+)["'`]/.exec(code)?.[1]; return !l || k === l; }).flatMap(([, v]) => Object.values(v).flat()), ...MADE] : [], guess = [...called].filter(proper), names = [...new Set([...(spec.words?.names ?? guess), ...lands])];
   /** Texts with a note of the author's own, and whether he has named some that nobody could find. Which of the places that this reader could not follow are settled by that, only he can tell. */
   const noted = new Set(), named = [];
-  for (const [key, note] of Object.entries(spec.words?.notes ?? {})) { const text = key.replace(NAMED, (tag, n, way = '') => (lines[key] ? tag : `{key:${n}${way}}`)), id = lines[key] !== undefined ? key : Object.keys(lines).find((i) => [lines[i]].flatMap((l) => (typeof l === 'string' ? [l] : Object.values(l))).includes(text)); if (id) { noted.add(text); notes[id] = `${note.replace(/([^.!?])$/, '$1.')} ${notes[id]}`; } else { named.push(text); add(idOf('word', text), text, note, null, spec.words.at); } } // a text nobody could find in the source gets into the list by its note
+  for (const [key, note] of Object.entries(spec.words?.notes ?? {})) { const at = (t) => Object.keys(lines).find((i) => [lines[i]].flatMap((l) => (typeof l === 'string' ? [l] : Object.values(l))).includes(t)), whole = lines[key] !== undefined || at(key), text = key.replace(NAMED, (tag, n, way = '') => (whole ? tag : `{key:${n}${way}}`)), id = lines[key] !== undefined ? key : at(text); if (id) { noted.add(text); notes[id] = `${note.replace(/([^.!?])$/, '$1.')} ${notes[id]}`; } else { named.push(text); add(idOf('word', text), text, note, null, spec.words.at); } } // a text nobody could find in the source gets into the list by its note
   const own = Object.keys(lines).length;
   for (const [id, l] of Object.entries(mine)) if (lines[id] === undefined) { lines[id] = l.text; notes[id] = l.note; if (l.room) max[id] = roomFor(l); }
   for (const [id, l] of Object.entries(lines)) if (typeof l === 'string' && names.includes(l)) notes[id] += ' A proper name.';
 
   // ---- what an author should look at
-  const lent = (c) => new RegExp(`\\.(?:${Object.keys(LENT).join('|')})\\b`).test(c) || (/\.name\b/.test(c) && /\bwilderness\b/.test(code));
+  const known = (c) => lent(c) || (/\.name\b/.test(c) && /\bwilderness\b/.test(code));
   // Has he named what comes out there? Then it is settled. `like`: what stands around the gaps; of a text that grows in a loop only its beginning is certain.
   const settled = (like, loop = false) => like.some((parts) => named.some((t) => (loop ? wordy(parts[0]) && t.startsWith(parts[0].trim()) : wordy(parts.join(' ')) && new RegExp(`^${parts.map((p) => p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('[^]+')}$`, 'i').test(t)))), to = named.length ? doubts : wrong;
-  for (const l of lost) if (l.like && settled(l.like, l.glue === 'a loop')) continue; else if (l.glue !== undefined) bad(l, `this text is put together from pieces ${l.glue === 'a loop' ? 'in a loop' : `with ${json(l.glue)} between them`}, and nobody could translate it: ${l.code}`, "write every sentence whole, or show a list with commas: `Still to do: ${rooms.join(', ')}`. If it has to be so, name what can come out of it in game(): words: { notes: { 'The whole sentence': 'where it stands' } }.", to); else if (!lent(l.code)) bad(l, `what ${{ use: 'this button', say: 'is said', write: 'is written', draw: 'is drawn' }[l.kind] ?? `the ${l.kind.replace('_', ' ')}`} ${/^(?:say|write|draw)$/.test(l.kind) ? 'here' : 'shows'} cannot be told from the source: ${l.code}`, "write the words where they are shown, or in a table that is read there. If that cannot be, name them in game(): words: { notes: { 'The words': 'where they stand' } }.", to);
-  for (const q of single) if (!noted.has(q.text) && !settled([q.t.parts])) q.blanks.forEach((b, i) => { if (!b.count && !b.told && !lent(b.code)) bad(q.t, `what goes into {${q.names[i]}} of ${json(q.text)} cannot be told from the source: ${b.code}`, "take it from a table in the source, or name its words in game(): words: { notes: { 'The words': 'what they are' } }.", to); });
+  for (const l of lost) if (l.like && settled(l.like, l.glue === 'a loop')) continue; else if (l.glue !== undefined) bad(l, `this text is put together from pieces ${l.glue === 'a loop' ? 'in a loop' : `with ${json(l.glue)} between them`}, and nobody could translate it: ${l.code}`, "write every sentence whole, or show a list with commas: `Still to do: ${rooms.join(', ')}`. If it has to be so, name what can come out of it in game(): words: { notes: { 'The whole sentence': 'where it stands' } }.", to); else if (!known(l.code)) bad(l, `what ${{ use: 'this button', say: 'is said', write: 'is written', draw: 'is drawn' }[l.kind] ?? `the ${l.kind.replace('_', ' ')}`} ${/^(?:say|write|draw)$/.test(l.kind) ? 'here' : 'shows'} cannot be told from the source: ${l.code}`, "write the words where they are shown, or in a table that is read there. If that cannot be, name them in game(): words: { notes: { 'The words': 'where they stand' } }.", to);
+  for (const q of single) if (!noted.has(q.text) && !settled([q.t.parts])) q.blanks.forEach((b, i) => { if (!b.count && !b.told && !known(b.code)) bad(q.t, `what goes into {${q.names[i]}} of ${json(q.text)} cannot be told from the source: ${b.code}`, "take it from a table in the source, or name its words in game(): words: { notes: { 'The words': 'what they are' } }.", to); });
   const block = { version: 1, language: 'en', lines, notes, max, names, ...(spec.words?.brief ? { brief: spec.words.brief } : {}), ...(spec.words?.wordPlay ? { wordPlay: true } : {}) };
   return { block, wrong, doubts, guess, own, groups, spec, texts: all.map(({ kind, parts, blanks, file, line, guess: g }) => ({ kind, parts, blanks, file, line, ...(g ? { guess: g } : {}) })), ...(tired.length ? { tired } : {}) };
 }

@@ -10,7 +10,7 @@ import { elbowRoom } from './elbows.ts';
 import { onThing, vehicleAt } from './footing.ts';
 import type { Prototype } from './load.ts';
 import { eyesOf, FACE, matrices, secret, skinned } from './load.ts';
-import { ALL, LATE, TIP } from './blobs.ts';
+import { ALL, inOnePiece, LATE, TIP } from './blobs.ts';
 import { Blobs } from '../render/blobs.ts';
 import { blobLooks, dress, type Dye, forRays, grain } from './look.ts';
 import { J, JOINTS, N, PARENT, Skeleton80 } from './rig.ts';
@@ -93,14 +93,14 @@ export class Crowd {
     const tables = new Map<string, Table>(), get = (n: string) => clips.get(n)!;
     const spots = this.spread(o.count, o.doing), per = protos.map(() => [] as number[]); spots.forEach((_, i) => per[i % protos.length].push(i));
     protos.forEach((proto, k) => {
-      const list = per[k]; if (!list.length) return; const f = proto.sex === 'f', names = CLIPS[o.doing][f ? 'f' : 'm'], gaits = f ? ['f_walk_neutral', 'f_run_neutral', 'f_walk_slow_01'] : ['m_walk_neutral', 'm_run_neutral', 'm_walk_stroll_01'], key = proto.blobs ? proto.id : proto.sex + proto.hip.toFixed(3);
+      const list = per[k]; if (!list.length) return; if (proto.blobs && (g as any).spec?.clothes === 'notSkin') inOnePiece(proto.blobs.cloud); const f = proto.sex === 'f', names = CLIPS[o.doing][f ? 'f' : 'm'], gaits = f ? ['f_walk_neutral', 'f_run_neutral', 'f_walk_slow_01'] : ['m_walk_neutral', 'm_run_neutral', 'm_walk_stroll_01'], key = proto.blobs ? proto.id : proto.sex + proto.hip.toFixed(3);
       let tb = tables.get(key); if (!tb) tables.set(key, (tb = table(proto, [...gaits, ...names].map(get))));
       const data = new Float32Array(list.length * PER * 4), kind: Kind = { proto, members: [], data, tex: floats(data, PER, list.length), table: tb, shadow: null as any, near: [], face: eyesOf(proto) };
       list.forEach((s, slot) => {
         const p = spots[s], calm = names.filter((n) => !/talk|listen/.test(n)), group = names.filter((n) => /talk/.test(n)), hears = names.filter((n) => /listen/.test(n)), rest = tb.motions.get(p.role === 'talk' && group.length ? r.pick(group) : p.role === 'hear' && hears.length ? r.pick(hears) : r.pick(calm))!;
         const m: Member = { x: p.x, y: p.y, z: p.z, h: p.h, size: r.range(0.94, 1.05), motion: rest, rest, walk: tb.motions.get(r.chance(0.7) ? gaits[0] : gaits[2])!, run: tb.motions.get(gaits[1])!, phase: r.next(), speed: 0, want: 0, was: rest, wasPhase: 0, fade: 0, goalX: p.x, goalZ: p.z, wait: o.doing === 'walk' ? r.range(0, 3) : 1e9, look: p.h, kind, slot, ground: p.y, flee: 0, pace: r.range(0.86, 1.14) * (r.chance(0.16) ? 1.28 : r.chance(0.24) || proto.age > 62 ? 0.76 : 1), lead: null, side: 0, beside: 1, stopped: false, hereX: NaN, hereZ: 0, soft: null, share: 0, far: 9, seen: false, known: null, dye: null as any };
         kind.members.push(m); this.members.push(m);
-        const d = (m.dye = dress(proto.wear, proto.dye, r, slot === 0)); d.forEach((v, i) => v.toArray(data, (slot * PER + 4 + i) * 4));
+        const d = (m.dye = dress(proto.wear, proto.dye, r, slot === 0, (g as any).spec?.clothes === 'notSkin')); d.forEach((v, i) => v.toArray(data, (slot * PER + 4 + i) * 4));
       });
       this.build(kind); this.kinds.push(kind);
       if (o.look) for (const m of kind.members) m.h = m.look = Math.atan2(o.look.x - m.x, o.look.z - m.z) + r.bell(0.12);

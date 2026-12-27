@@ -154,6 +154,21 @@ test('nobody takes a thing through a wall, but what lies on the ground behind a 
   g.player.usable([me.x, me.y + 1, me.z - 1.6], { label: 'keys', use: () => got.push('keys') }); assert.equal(use(), 'keys'); const wall = g.world.add(box(0, 1.3, -0.8, 3, 2.6, 0.12)); run(0.3); assert.equal(use(), '', 'a wall is between'); g.world.remove(wall); run(0.3); assert.equal(use(), 'keys');
   g.world.add(box(0, 0.2, -1, 1, 0.4, 0.3)); g.player.usable([me.x, me.y + 0.05, me.z - 1.5], { label: 'note', use: () => got.push('note') }); g.player.pitch = -40; run(0.3); g.player.pitch = -40; assert.equal(use(), 'note', 'behind a stone');
 });
+test('what is not in the picture is not at hand; of two doors it is the one he stands before; a car counts by its side', () => {
+  const { g, press, run } = lab(), got: string[] = [], me = g.player.position, use = () => { got.length = 0; press('interact'); run(0.3); return got.join(); }, add = (deg: number, far: number, label: string, o = {}) => g.player.usable([me.x + Math.sin((deg * Math.PI) / 180) * far, me.y + 1, me.z - Math.cos((deg * Math.PI) / 180) * far], { label, use: () => got.push(label), ...o }); g.player.heading = 0;
+  for (const weak of [false, true]) { const q = add(-55, 1.2, 'beside', { weak }); assert.equal(use(), '', `55 degrees to the left, ${weak ? 'a door' : 'a thing'}`); g.player.heading = -30; assert.equal(use(), 'beside'); g.player.heading = 0; q.remove(); }
+  const near = add(33, 1, 'the near one', { weak: true }), far = add(0, 1.7, 'the one ahead', { weak: true }); assert.equal(use(), 'the one ahead'); g.player.heading = 33; assert.equal(use(), 'the near one'); g.player.heading = 0; near.remove(); far.remove();
+  const back = add(170, 0.45, 'a door at his back', { weak: true }), feet = add(170, 0.45, 'what lies at his feet'); assert.equal(use(), 'what lies at his feet'); feet.remove(); assert.equal(use(), ''); back.remove();
+  const close = add(44, 0.55, 'half a step beside him'); assert.equal(use(), 'half a step beside him', 'a part of it is before him'); close.remove();
+  const car = new THREE.Mesh(new THREE.BoxGeometry(1.8, 1.4, 4.4)); car.position.set(me.x - 1.4, me.y + 0.7, me.z - 1.2); g.scene.add(car); g.player.usable(car, { label: 'Get in', reach: 2.8, use: () => got.push('Get in') }); assert.equal(use(), 'Get in', 'its middle is 49 degrees to the left, its door is before him'); g.player.heading = 90; assert.equal(use(), '');
+});
+test('switches and doors are not used through walls and cupboards, the leaf of a door is in nobody\'s way, and somebody behind the corner is out of reach', () => {
+  const { g, press, run } = lab(), got: string[] = [], me = g.player.position, use = () => { got.length = 0; press('interact'); run(0.3); return got.join(); }; g.player.heading = 0;
+  const switched = g.player.usable([me.x, me.y + 1.1, me.z - 1], { label: 'Light switch', weak: true, use: () => got.push('Light switch') }); assert.equal(use(), 'Light switch'); const shelf = g.world.add(box(0, 0.9, -0.83, 1.2, 1.8, 0.3)); run(0.3); assert.equal(use(), '', 'behind a shelf'); g.world.remove(shelf); switched.remove();
+  const leaf = box(0, 1, -1.2, 0.8, 2, 0.04); leaf.userData.door = { position: new THREE.Vector3(me.x, me.y, me.z - 1.2) }; g.world.add(leaf); const door = g.player.usable([me.x, me.y + 1, me.z - 1.2], { label: 'Open the door', weak: true, use: () => got.push('Open the door') }); run(0.3); assert.equal(use(), 'Open the door'); door.remove();
+  const behind = g.player.usable([me.x, me.y + 1, me.z - 1.7], { label: 'the next door', weak: true, use: () => got.push('the next door') }); run(0.3); assert.equal(use(), '', 'through a shut one'); behind.remove(); g.world.remove(leaf);
+  const man: any = { position: new THREE.Vector3(me.x + 0.45, me.y, me.z - 1.5), joint() {} }; g.player.usable(man, { label: 'Cuff', use: () => got.push('Cuff') }); run(0.3); assert.equal(use(), 'Cuff'); const corner = g.world.add(box(1.2, 1.3, -1.05, 2, 2.6, 0.12)); run(0.3); assert.equal(use(), '', 'round a corner'); g.world.remove(corner); run(0.3); assert.equal(use(), 'Cuff');
+});
 describe('leaning', () => {
   const tilt = (g: any) => (new THREE.Euler().setFromQuaternion(g.cam.quaternion, 'YXZ').z * 180) / Math.PI;
   test('moves the lens 35 cm to the side, tilts it 12 degrees, and comes back', () => {

@@ -93,6 +93,14 @@ export function engineOwn() {
   walk(path.join(ROOT, 'engine/src')); return ids;
 }
 const FEET = ['asphalt', 'carpet', 'concrete', 'concrete_run', 'forest', 'glass', 'grass', 'gravel', 'gravel_run', 'leaves', 'metal', 'mud', 'sand', 'snow', 'tile', 'water', 'wood', 'wood_hollow'].map((s) => 'step_' + s);
+/** What stands on the prompts of a game, if each of them is written out in its usable(); null if one is put together from pieces, which may stand anywhere in the source. */
+function prompts(text) {
+  const out = []; for (const m of text.matchAll(/\busable\s*\(/g)) {
+    const from = m.index + m[0].length; let i = from, deep = 1, quote = ''; for (; i < text.length && deep; i++) { const c = text[i]; if (quote) { if (c === '\\') i++; else if (c === quote) quote = ''; } else if (`'"\``.includes(c)) quote = c; else if ('([{'.includes(c)) deep++; else if (')]}'.includes(c)) deep--; }
+    const label = /\blabel\s*:\s*((['"`])(?:\\.|(?!\2)[^\\\n])*\2)(?=\s*[,}])/.exec(text.slice(from, i)); if (!label || label[1].includes('${')) return null; out.push(label[1]);
+  }
+  return out.join('\n');
+}
 /**
  * What the player may run into though the test run did not: ground nobody walked on, a fall, weather that turns. `parts`: the engine parts in use.
  * Everything else comes from the kits of places, vehicles and weapons.
@@ -103,7 +111,7 @@ export function mayHappen(gameDir, items, parts, ground = null) {
   if (onFoot) ids.push('breath_run', 'breath_panic', 'gasp', 'cough', 'crawl_brush', 'twig_snap', 'torch_switch');
   if (onFoot || parts.has('people') || parts.has('vehicles') || parts.has('weapons')) ids.push('impact_metal', 'impact_wood', 'impact_thud', 'glass_break', 'glass_bottle', 'splash', 'shovel_dirt', 'car_scrape', 'punch');
   if (parts.has('weapons')) ids.push('gun_handling', 'gun_dry');
-  if (/\busable\s*\(/.test(text)) ids.push(...handled(text)); // 'Search', 'Open the drawer': the sound part lets hands be heard
+  if (/\busable\s*\(/.test(text)) ids.push(...handled(prompts(text) ?? text)); // 'Search', 'Open the drawer': the sound part lets hands be heard
   if (/\b(rain|storm)\b/.test(text)) ids.push('rain_light', 'rain_heavy', 'rain_roof', 'rain_car', 'thunder_far', 'thunder_close', 'wind_howl');
   // Where the world is the same in every run, all there is to step on is known, and there is no snow in a house.
   const none = ground ? new Set([...Object.keys(STEP).filter((s) => !ground.has(s)).flatMap((s) => [...STEP[s][0], ...(RUN[s] ? [RUN[s]] : [])]), ...(['grass', 'leaves', 'dirt'].some((s) => ground.has(s)) ? [] : ['crawl_brush', 'twig_snap']), ...(['dirt', 'mud', 'sand', 'grass', 'snow'].some((s) => ground.has(s)) ? [] : ['shovel_dirt']), ...(ground.has('water') ? [] : ['splash'])]) : new Set(), here = ground ? new Set([...ground, 'wood', 'carpet', 'glass', 'concrete'].flatMap((s) => [...(STEP[s]?.[0] ?? []), ...(RUN[s] ? [RUN[s]] : [])])) : new Set();

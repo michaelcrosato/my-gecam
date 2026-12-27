@@ -50,6 +50,8 @@ function boxes(list: { at: [number, number, number]; size: [number, number, numb
   return new THREE.Mesh(all, material);
 }
 
+/** Where each word on the map stands, from its place. */
+const WORDS: [number, number, 'left' | 'right' | 'center'][] = [[17, 6, 'left'], [-17, -7, 'right'], [17, 6, 'left'], [17, 6, 'left'], [0, 27, 'center'], [10, 26, 'left']];
 /** Nell's map, with what has been found crossed out. */
 const map = (found: number) => (c: OffscreenCanvasRenderingContext2D, w: number, h: number) => {
   const kx = w / 215, ky = h / 222, at = (p: P2): P2 => [w * 0.54 + p[0] * kx, h * 0.5 + (p[1] + 14) * ky];   // drawn by hand: wider than it is
@@ -58,7 +60,7 @@ const map = (found: number) => (c: OffscreenCanvasRenderingContext2D, w: number,
   line(PATH, [6, 6]);
   c.lineWidth = 1.6; line([[-100, 40], [-60, 43], [-17, 31], [30, 44], [80, 34]]);
   c.lineWidth = 3; line([[-105, -115], [-60, -113], [-20, -113], [60, -115]]);
-  c.font = `${Math.max(21, Math.round(h * 0.075))}px ${c.font.replace(/^.*?px\s*/, '')}`;
+  const size = Math.max(21, Math.round(h * 0.075)), hand = c.font.replace(/^.*?px\s*/, '');
   const spots: [P2, string][] = [[CAMP, 'camp'], [FORD, 'creek'], [TWIGS, 'twigs'], [SHACK, 'shack'], [HOUSE, 'HOUSE'], [CAR, 'car']];
   spots.forEach(([p, name], i) => {
     const [x, y] = at(p), r = 6;
@@ -66,7 +68,9 @@ const map = (found: number) => (c: OffscreenCanvasRenderingContext2D, w: number,
     if (i < found) { c.moveTo(x - r, y - r); c.lineTo(x + r, y + r); c.moveTo(x + r, y - r); c.lineTo(x - r, y + r); } else c.rect(x - r / 2, y - r / 2, r, r);
     c.stroke();
     if (i === found) { c.beginPath(); c.arc(x, y, 14, 0.3, 6.9); c.stroke(); }
-    const left = i === 4 || i === 1; c.textAlign = left ? 'right' : 'left'; c.fillText(name, x + (left ? -17 : 17), y + 5, (left ? x : w - x) - 17);   // a longer word gets narrower before it leaves the sheet
+    // each word where no line runs through it: beside its place, above the creek, below the house and the road. A longer one is written smaller, so that all of it stands on the paper
+    const [dx, dy, side] = WORDS[i]!, X = x + dx, from = w * 0.01, to = w * 0.99, room = side === 'left' ? to - X : side === 'right' ? X - from : 2 * Math.min(X - from, to - X);
+    c.font = `${size}px ${hand}`; const wide = c.measureText(name).width; if (wide > room) c.font = `${Math.max(11, Math.floor((size * room) / wide))}px ${hand}`; c.textAlign = side; c.fillText(name, X, y + dy, room);
   });
 };
 
@@ -88,7 +92,7 @@ export default game({
   date: '1994-10-22 23:41',
   weather: 'hazy',
   controls: 'walk', together: 'split-screen co-op 2',       // a friend with a camcorder of her own: one tape each, five things between them
-  assets: ['man_hoodie', 'woman_brown_jacket'],             // whom one of them sees in the picture of the other
+  assets: ['man_hoodie', 'woman_brown_jacket', 'camcorder'],             // whom one of them sees in the picture of the other, and what each of them holds
   seed: 'each run',
   style: 'tape',
   help: [
@@ -101,7 +105,7 @@ export default game({
       + 'Nell and Owen are never met: Nell has left handwritten notes, in a hurry, and Owen has whispered advice onto a tape. "It" is a tall creature that has no name and is never explained; it hears running and comes to light. '
       + "Nell's sentence \"Sam, it's Nell. I'm upstairs. I have the car keys. Please hurry.\" is a recording that lures Sam: it comes over the radio and from a tape in exactly the same words, and he notices that it is the same. The messages to the player are plain orders.",
     names: ['Sam', 'Kim', 'Nell', 'Owen', 'Elk Hollow', 'Maryland'],
-    notes: { Tape: 'Not a person: the voice comes from a tape that plays by itself', Radio: 'Not a person: the voice comes from a radio that lies on the ground', 'Car radio': 'Not a person: the radio in the dashboard of the car starts by itself', twigs: 'on a map: a clearing full of figures made of twigs', shack: 'on a map: a hut of boards', 'pictures of it': 'under a score: how many pictures of the tape show the creature', metres: 'under a score: how far he has got', 'Kim? Kim!': 'Sam calls her name, afraid: it has caught her', 'Sam? Sam!': 'Kim calls his name, afraid: it has caught him' },
+    notes: { Tape: 'Not a person: the voice comes from a tape that plays by itself', Radio: 'Not a person: the voice comes from a radio that lies on the ground', 'Car radio': 'Not a person: the radio in the dashboard of the car starts by itself', twigs: 'on a map: a clearing full of figures made of twigs', shack: 'on a map: a hut of boards', 'pictures of it': 'under a score: how many pictures of the tape show the creature', metres: 'under a score: how far he has got', 'blows the door has held': 'under a score: how often it has pounded at the shut door and did not get in', 'Kim? Kim!': 'Sam calls her name, afraid: it has caught her', 'Sam? Sam!': 'Kim calls his name, afraid: it has caught him' },
   },
   actions: { nightShot: { type: 'button', pad: null, keys: null, label: 'Night shot' } },    // Hi8 had none before 1998
   choices: { it: ['What follows you', { shy: 'Shy', real: 'As it is', hungry: 'Hungry' }, 'real', { hint: 'How long it waits before it comes, and how fast it is then' }] },
@@ -127,7 +131,8 @@ export default game({
   hub: {
     about: "Your friends' tents are empty, and all you have is a camcorder with a lamp. Follow the orange reflectors through the wood, find five things, and do not look at what follows you.",
     tagline: 'A camcorder, a wood at night, and something that follows', source: 'The Blair Witch Project', series: 'Blair Witch', minutes: 8,
-    genre: 'Horror', tags: ['story', 'exploration', 'stealth'], color: '#8a5a2b', goal: 'Find the five things, then get to the road alive', howto: 'WASD or left stick to walk; F or Up for the lamp; hold C or Circle to keep low', covers: ['the figures in the clearing', 'on the road'],
+    genre: 'Horror', tags: ['story', 'exploration', 'stealth'], color: '#8a5a2b', goal: 'Find the five things, then get to the road alive', howto: 'WASD or left stick to walk; F or Up for the lamp; hold C or Circle to keep low',
+    controls: 'WASD or left stick to walk; C or Circle to keep low; F or D-pad up for the lamp; E or Square to use; Tab or touchpad for the map', covers: ['the figures in the clearing', 'on the road'],
   },
   clips: {
     'beside the fire': { seconds: 12, from: { found: 0, tape: TAPE, battery: 0.9 } },
@@ -139,7 +144,7 @@ export default game({
   },
 
   *build(g) {
-    Object.assign(own, { read: '', dark: [], step: [], lamp: [], closer: [], candles: 0, sky: 0, wide: 0 }); const from: { found: number; tape: number; battery: number } | null = g.from ? g.from : g.args.stage ? { found: +g.args.stage, tape: 400, battery: 0.8 } : (g.demo ? { found: 2, tape: 520, battery: 0.72 } : null);
+    Object.assign(own, { read: '', dark: [], step: [], lamp: [], closer: [], candles: 0, sky: 0, wide: 0, leds: [] }); const from: { found: number; tape: number; battery: number } | null = g.from ? g.from : g.args.stage ? { found: +g.args.stage, tape: 400, battery: 0.8 } : (g.demo ? { found: 2, tape: 520, battery: 0.72 } : null);
     const found = from?.found ?? 0, whole = g.tune.tape! * 60, apart = g.tune.posts!;
 
     // ---- the wood
@@ -151,7 +156,7 @@ export default game({
     yield;
     const road = g.place.countryRoad({ along: [[-150, -119], [-60, -114], [-20, -114], [60, -117], [150, -122]], land: false });
     yield;
-    g.sky.moonlight = 23;
+    g.sky.moonlight = 23; if (from) g.sky.time = hour(whole - from.tape);        // whoever goes on finds the clock where it was
     const house = g.place.cabin({ at: HOUSE, facing: 90, seed: 'corry', state: 'abandoned', lights: 'off' });
     yield;
 
@@ -198,31 +203,39 @@ export default game({
     g.world.add(boxes(posts, wood), { solid: false }); g.world.add(boxes(bands, tape), { solid: false });
 
     // ---- the player
-    const starts: [P2 | any, number][] = [[[15.3, 78.3], 180], [[15.6, 79], 330], [[-16.6, 32], 5], [[37, -5], 356], [[-3, -46], 280], [house.spots.child, house.views.child!]];
-    const way = house.door('landing', 'child').position, places: Record<string, [any, any]> = { twigs: [[33.2, 0.2], 50], photos: [[36.6, -2.6], 62], house: [[-41.5, -61.2], 251], door: [house.spots.child_corner, [way.x, way.z]], keys: [house.spots.child_corner, house.spots.child], car: [[-26, -107], 40], radio: [[-4.9, -47.6], 341] };
+    const room = upstairs(g, house), way = house.door('landing', 'child').position;        // it opens the door upstairs, and clears the way to it
+    const starts: [P2 | any, number | any][] = [[[15.3, 78.3], 180], [[15.6, 79], 330], [[-16.6, 32], 5], [[37, -5], 356], [[-3, -46], 280], [room.exit, [way.x, way.z]]];
+    const places: Record<string, [any, any]> = { twigs: [[33.2, 0.2], 50], photos: [[36.6, -2.6], 62], house: [[-41.5, -61.2], 251], door: [house.spots.child_corner, [way.x, way.z]], keys: [house.spots.child_corner, house.spots.child], car: [[-26, -107], 40], radio: [[-4.9, -47.6], 341] };
     const [at, facing] = places[g.args.at!] ?? starts[g.demo && !g.from && !g.args.stage ? 2 : Math.min(found, 5)]!;
     g.player.walk({ at, facing, stamina: 13, jump: false, ...(g.players.length > 1 ? { as: ['man_hoodie', 'woman_brown_jacket'] } : {}) });
     for (const p of g.players) p.torch = { on: true, battery: from ? Math.max(from.battery, 0.5) : 0.9, drain: 1 / (g.tune.lamp! * 60), at: 'camera' };
     g.cam.held('hand'); g.cam.stamp('camcorder');
+    if (g.players.length > 1) for (const { person } of g.players as any[]) { person.hold('camcorder'); person.act('film', { loop: true }); }        // each of them has one before the face, and that is where the light comes from
 
     // ---- the five things
-    const led = (parent: any, x: number, y: number, z: number) => { const m = new THREE.Mesh(new THREE.SphereGeometry(0.008, 8, 6), new THREE.MeshStandardMaterial({ emissive: 0xff1a08, emissiveIntensity: 900 })); m.position.set(x, y, z); parent.add(m); return m; };
+    /** The red light of a machine that runs: on top of it, where it is seen from every side, or at a height `y` of its own, and it blinks (`show`). With `glow` the leaves round it turn red as well, and one finds it from eight metres. */
+    const led = (parent: any, x: number, z: number, glow = false, y?: number) => {
+      const top = y ?? new THREE.Box3().setFromObject(parent).max.y - parent.getWorldPosition(new THREE.Vector3()).y, m = new THREE.Mesh(new THREE.SphereGeometry(glow ? 0.014 : 0.008, 10, 8), new THREE.MeshStandardMaterial({ color: 0x300000, emissive: 0xff0000, emissiveIntensity: glow ? LED : LED / 12 })); m.position.set(x, top / (parent.scale?.y || 1), z); parent.add(m);
+      const l = glow ? g.light.lamp({ kind: 'bulb', lm: 110, color: '#ff0600', radius: 0.014, at: [x, m.position.y + 0.09, z], bare: true }) : null; if (l) parent.add(l); own.leds.push({ m, l, full: m.material.emissiveIntensity });
+    };
+    // Owen's recorder lies on a log by the water: among the leaves nobody would see its light
+    const bank = pick2(g, [[-15.4, 28.6], [-17.4, 27.6], [-13.6, 26.6]]), bankTop = new THREE.Box3().setFromObject(g.props.add('log_seat', { at: bank, facing: 20 })).max.y;
     const things: any[] = [
       g.props.add('notebook_diary', { at: [14.3, 80.7], facing: 30 }),
-      g.props.add('cassette_recorder', { at: pick2(g, [[-15.4, 28.6], [-17.4, 27.6], [-13.6, 26.6]]), facing: 200 }),
+      g.props.add('cassette_recorder', { at: [bank[0], bankTop, bank[1]], facing: 200 }),
       g.props.add('polaroid_photo', { at: [42.7, -5.9], facing: 300 }),
       g.props.add('radio', { at: [-6.2, drumTop, -51.4], facing: 20 }),
       g.props.add('key_ring', { at: house.spots.child, facing: 20 }),
     ];
-    led(things[1], 0.05, 0.055, 0.09); led(things[3], 0, 0.2, 0.03);
+    led(things[1], 0.04, 0.05, true); led(things[3], 0, 0.03, false, 0.2); // on the radio's body: its antenna is the highest thing of it
     const extra = [[42.2, -5.6, 80], [43.1, -6.3, 200], [42.5, -6.4, 140]].map(([x, z, f]) => g.props.add('polaroid_photo', { at: [x!, z!], facing: f! }));
     const pack = g.props.add('backpack', { at: [-5, -50.6], facing: 200 });
     const kid = house.spots.child!, near = (x: number, z: number) => [kid.x + x, kid.y, kid.z + z] as [number, number, number];
-    const room = upstairs(g, house);
-    const player2 = g.props.add('cassette_recorder', { at: near(0.1, 0.55), facing: 80 }); led(player2, 0.05, 0.055, 0.09);
-    // a camera battery, on the ground beside the truck
-    const cell = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.09, 0.22), new THREE.MeshStandardMaterial({ color: 0x16171a, roughness: 0.5 }));
-    const label = new THREE.Mesh(new THREE.BoxGeometry(0.162, 0.05, 0.12), tape); cell.add(label);
+    const player2 = g.props.add('cassette_recorder', { at: near(0.1, 0.55), facing: 80 }); led(player2, 0.04, 0.05);
+    // a camera battery, on the ground beside the truck. It stands on its end, and its label throws the lamp back: also a lamp that is dying finds it among the leaves
+    const white = new THREE.MeshStandardMaterial({ color: 0xe6dfc4, roughness: 0.3 }); white.userData.surface = { retro: 0.35 };
+    const cell = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.24, 0.1), new THREE.MeshStandardMaterial({ color: 0x16171a, roughness: 0.5 }));
+    const label = new THREE.Mesh(new THREE.BoxGeometry(0.164, 0.13, 0.104), white), band = new THREE.Mesh(new THREE.BoxGeometry(0.166, 0.03, 0.106), tape); label.position.y = 0.03; band.position.y = -0.05; cell.add(label, band);
     g.world.add(cell, { at: pick2(g, [[25.6, -34], [24.9, -33.2], [26.4, -35]]), facing: 40, solid: false });
 
     // it is there from the beginning, and nobody sees it: what the card has to know of it is made with everything else, and nothing stutters when it steps out from behind a tree
@@ -238,8 +251,8 @@ export default game({
       about: { state: 'away', metres: 999 },
       /** Until then no lamp comes on; how dark it is for somebody's eyes when it begins, and what mist there is by the lamp; what anybody would stop for and look at; when it lost him, how near it has come since, and how long it stays away; the wood holds its breath; candles that are out. */
       black: 0, dark: 0, air: g.sky.haze, gaze: null as null | { x: number; y: number; z: number; until: number; zoom: boolean }, lost: 0, near: 99, visits: 0, twice: 0, rest: 20, hush: false, candles: found > 2 ? twigs.flames.length : 0,
-      /** Of the challenges: when it has heard him, pictures in a row that have it in them, and the most there were, that it is too late, that nothing is to be taken here, and when the door was shut. */
-      noticed: 0, frames: 0, best: 0, late: false, only: false, shut: 0,
+      /** Of the challenges: when it has heard him, pictures in a row that have it in them, and the most there were, that it is too late, that nothing is to be taken here, and how many blows the door has held. */
+      noticed: 0, frames: 0, best: 0, late: false, only: false, held: 0,
     };
     s.used = whole - s.tape;
     for (let i = 0; i < found; i++) g.world.remove(things[i]);
@@ -269,7 +282,8 @@ export default game({
       g.world.remove(cell); s.cell = null; g.player.torch.battery = Math.min(1, g.player.torch.battery + 0.55); g.sound.play('gun_handling', { gain: 0.5 }); g.sound.play('camcorder_beep');
       g.ui.tell('Fresh battery for the lamp'); g.input.rumble({ strong: 0.2, weak: 0.4, seconds: 0.1 }); g.log('battery');
     } });
-    g.player.usable(car.object, { label: 'Get in', reach: 2.8, when: () => s.found === 5 && !s.over, use(who) { if (up(g).some((p) => p.position.distanceTo(car.position) > 7)) who.ui.tell(who.n === 1 ? 'Not without Kim' : 'Not without Sam'); else g.run(drive(g, s)); } });
+    // at any of its doors: whoever comes running stands anywhere beside it, and has no time to look for the right spot
+    car.object.updateWorldMatrix(true, true); for (const x of [-0.9, 0.9]) for (const z of [-0.55, 0.6]) g.player.usable(car.object.localToWorld(new THREE.Vector3(x, 1, z)), { label: 'Get in', reach: 2.6, when: () => s.found === 5 && !s.over, use(who) { if (up(g).some((p) => p.position.distanceTo(car.position) > 7)) who.ui.tell(who.n === 1 ? 'Not without Kim' : 'Not without Sam'); else g.run(drive(g, s)); } });
 
     // ---- how it begins
     if (found === 0) g.run(wake(g, s)); else { calls(g, s); goal(g, GOALS[found]!); if (found >= 2 && !/twigs|photos/.test(g.args.at ?? '')) g.after(g.demo ? 5 : 14, () => { if (!s.hunt) hunts(g, s); }); if (found === 5) { if (g.args.at === 'door') { s.atHouse = true; room.light(1); g.run(afterKeys(g, s)); } else g.run(outside(g, s)); } if (g.args.at === 'car') s.free = true; }
@@ -279,7 +293,8 @@ export default game({
 
   /** What is before his own eyes, in his ears and in his own hands. Online this runs on everybody's own machine, and so do the dark and the mist: each has his own. */
   show(g, s, dt) {
-    const p = g.player, n = p.n, two = g.players.length > 1; night(g, s, dt); if (p.torch.on) shine(g, s, dt);
+    const p = g.player, n = p.n, two = g.players.length > 1, red = g.time % 1.2 < 0.7; night(g, s, dt); if (p.torch.on) shine(g, s, dt);
+    for (const { m, l, full } of own.leds) { m.material.emissiveIntensity = red ? full : 0; if (l) l.on = red; }
     for (const q of g.people.all as any) if (q.id === 'creature_tall') { dress(q); eyes(q, Math.min(...g.players.map((w) => w.cam.position.distanceTo(q.position)))); } while (own.candles < s.candles) s.twigs.out(own.candles++);
     if (p.out) return;
     if (g.input.consume('notes') && s.found > 0 && !s.scene) g.ui.note(`${NOTES[s.found]}`, { title: 'The map', draw: map(s.found) });
@@ -313,7 +328,7 @@ export default game({
     if (s.tape <= 0) { s.over = true; g.log('tape out'); g.run(tapeOut(g, s)); return; }
     for (const p of all) { const me = mine(g, s, p); if (p.torch.battery < 0.2 && !me.warned) { me.warned = true; p.ui.tell('The lamp is dying. {light} saves it'); } }
     // lost: the way is on the map
-    if (s.stuck > 80 + s.hinted * 60 && s.found > 0) { s.hinted++; g.ui.tell('Follow the orange reflectors. {notes} shows the map'); }
+    if (s.stuck > 80 + s.hinted * 60 && s.found > 0) { s.hinted++; if (s.found === 5 || indoors(g, s)) goal(g, GOALS[s.found]!); else g.ui.tell('Follow the orange reflectors. {notes} shows the map'); }        // there are none in the house, and with the keys he has to run
 
     // it does not follow to the house: it is there already
     if (s.found === 4 && !s.atHouse) { const left = near(s.room.window); if (left < 16 || (left < 27 && !/hunts|searches/.test(s.hunt?.state ?? ''))) { s.atHouse = true; s.hunt?.leave(600); g.run(window(g, s)); } }
@@ -405,17 +420,17 @@ export default game({
       autopilot(g, s, pad) { if (g.time > 0.8) pad.lookAt([s.it.position.x, s.it.position.y + 1.4, s.it.position.z]); },
     },
     'the-door': {
-      kind: 'moment', seconds: 9, verb: 'block', goal: 'It is on the stairs. Shut the door', label: 'metres', target: 3, args: { stage: '4' },
+      kind: 'moment', seconds: 9, verb: 'block', goal: 'It is on the stairs. Shut the door', label: 'blows the door has held', target: 3, args: { stage: '4' },
       set(g, s) {
         const d = s.house.door('landing', 'child'); s.only = s.atHouse = true; s.room.light(1); g.player.warp(s.house.spots.child, 75); d.open(0.1); g.after(0.3, () => g.run(upstairsItComes(g, s, d)));
         for (const what of [[d.position.x, d.position.y + 1.2, d.position.z] as [number, number, number], d.object]) g.player.usable(what, { label: 'Close the door', reach: 2.3, when: () => d.isOpen && !d.moving, use: () => void d.close() });       // whether he looks out of the door or at the back of its leaf: he means the door
       },
-      watch: (g, s) => { const d = s.house.door('landing', 'child'); if (d.isOpen || g.time < 0.5) s.shut = 0; else s.shut ||= g.time; return { score: nearer(g, s, d.position, s.shut > 0 && g.time - s.shut > 1.4, 3), lost: s.late }; },      // won when it has pounded at it, and it has held
+      watch: (_g, s) => ({ score: s.held, lost: s.late }),      // won when it has pounded at it three times, and it has held
       autopilot(g, s, pad) { const d = s.house.door('landing', 'child'), q = d.position; if (g.time > 0.6 && pad.walkTo([q.x, q.y, q.z], { near: 1.6 }) && pad.lookAt([q.x, q.y + 1.2, q.z]) && d.isOpen && !d.moving) pad.press('interact'); },
     },
     'get-out': {
       kind: 'moment', seconds: 12, verb: 'escape', goal: 'It is in the room with you. Get out of the house', label: 'metres', target: 14, args: { stage: '5' },
-      set(g, s) { s.free = true; s.atHouse = true; s.room.light(0.7, 0.3); g.player.warp(s.house.spots.child, 250); g.run(outOfTheCloset(g, s)); },
+      set(g, s) { const d = s.house.door('landing', 'child').position; s.free = true; s.atHouse = true; s.room.light(0.7, 0.3); g.player.warp(s.room.exit, [d.x, d.z]); g.run(outOfTheCloset(g, s)); },
       watch: (g, s) => { const out = s.house.spots.clearing, way = left(g, s, out); return { score: Math.max(0, Math.min(way < 3 ? 14 : 13, Math.floor(14 - way + 2))), lost: s.over }; },
       autopilot(_g, s, pad) { pad.walkTo(s.house.spots.clearing, { run: true, near: 1 }); },
     },
@@ -443,8 +458,10 @@ const NOTES = ['', 'Orange reflectors all the way.', 'It hears you run. It comes
 
 const notebook = (g: any) => g.ui.note("Owen hears it every night. He took his recorder down to the creek. I'm going after him.\nTrail is marked. Orange.", { title: 'Sam -', by: 'Nell', draw: map(1) });
 const photos = (g: any) => g.ui.note("It's in every picture I took. It only came closer when I looked.\nDON'T LOOK AT IT.", { by: 'Nell', draw: figure });
-/** What only this device knows: the sheet whoever sits here has read last, how far each picture has got used to the dark and what that has made of the sky, its steps, how much each lamp gives, whether he was told how to look closer, the candles that are out; and until when the autopilot has to go back to the whole picture. */
-const own = { read: '', dark: [] as number[], step: [] as number[], lamp: [] as number[], closer: [] as number[], candles: 0, sky: 0, wide: 0 };
+/** What only this device knows: the sheet whoever sits here has read last, how far each picture has got used to the dark and what that has made of the sky, its steps, how much each lamp gives, whether he was told how to look closer, the candles that are out; until when the autopilot has to go back to the whole picture; and the red lights that blink. */
+const own = { read: '', dark: [] as number[], step: [] as number[], lamp: [] as number[], closer: [] as number[], candles: 0, sky: 0, wide: 0, leds: [] as { m: any; l: any; full: number }[] };
+/** How bright the red light of Owen's recorder is, in candela a square metre. A tape makes a pale dot of a weaker one, and nobody would find it in the light of his own lamp. */
+const LED = 40000;
 /**
  * Without the lamp the picture comes up slowly, as far as the machine can: the mist between the trunks lights up under the moon, and what goes past stands black before it. Two at one device have one night,
  * half as dark for both when one lamp burns; whoever is out sees through the lens of the other one.
@@ -506,6 +523,7 @@ function* wake(g: any, s: any): any {
     g.sound.play('tape_handling'); g.cam.held('hand'); for (const p of g.players) p.frozen = false; s.scene = false;
   }
   if (g.challenge === 'at-the-fire') return;
+  if (g.challenge) yield 6;                   // first what this challenge is about, then what comes first
   goal(g, GOALS[0]!);
   yield sam(g, '[whisper] Nell? Owen, are you out there?');
   yield 1.2;
@@ -624,6 +642,16 @@ function* afterKeys(g: any, s: any): any {
   yield 0.8; g.run(outside(g, s));
 }
 
+/** So many metres from him, where nobody's lens finds it, outside of the house and with a way to him: behind his back if possible. */
+function unseen(g: any, s: any, metres: number): THREE.Vector3 {
+  const him = up(g)[0], p = him.position, on = (turn: number, far: number) => { const a = THREE.MathUtils.degToRad(him.heading + 180 + turn); return g.world.point([p.x + Math.sin(a) * far, p.z - Math.cos(a) * far]) as THREE.Vector3; };
+  for (const far of [metres, metres + 5, metres - 4]) for (const turn of [0, 25, -25, 50, -50, 75, -75, 100, -100]) {
+    const q = on(turn, far), high = q.clone().setY(q.y + 1.6), way = g.world.path(q, p) as THREE.Vector3[], end = way.at(-1);
+    if (end && Math.hypot(end.x - p.x, end.z - p.z) < 1.5 && !s.house.roomAt(q) && up(g).every((w) => !w.cam.maySee(high, { seen: true }))) return q;
+  }
+  return on(0, metres);
+}
+
 /** The last run: from the house to the road. */
 function* outside(g: any, s: any): any {
   s.free = true;
@@ -633,6 +661,9 @@ function* outside(g: any, s: any): any {
   g.sound.play('creature_scream', { at: s.house.spots.child, gain: 1.3 }); g.log('the last run');
   for (const p of up(g)) { p.cam.shake(0.6); p.fear = 1; p.input.rumble({ strong: 1, weak: 1, seconds: 0.7 }); p.ui.tell('Hold {run} and do not look back', { seconds: 4 }); }
   yield 1.5; if (s.over) return;
+  // whoever has gone on from the car keys has never been followed: it still stands where it was made, at the other end of the wood. Out of his sight it comes nearer, round the house
+  if (close(g, s.it.position) > 30) { const at = unseen(g, s, 17); s.it.position.set(at.x, at.y, at.z); }
+  s.it.object.visible = true; // and nobody but the first encounter has shown it yet
   s.hunt = s.it.stalk(g.players.length > 1 ? g.players : g.player, { patience: 0, rest: 6, speed: 3.3, light: 1, near: 6 });
   s.hunt.on('caught', () => taken(g, s));
   s.hunt.charge();
@@ -705,4 +736,6 @@ function* noises(g: any, s: any): any {
   }
 }
 
+/** What the clock of the camcorder says when so many seconds of tape are used: Sam woke at 23:41. */
+const hour = (used: number): string => { const m = 23 * 60 + 41 + Math.floor(used / 60), two = (n: number) => String(n).padStart(2, '0'); return m < 1440 ? `23:${two(m - 1380)}` : `1994-10-23 00:${two(m - 1440)}`; };
 const clock = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;

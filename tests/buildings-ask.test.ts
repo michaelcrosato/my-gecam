@@ -24,6 +24,16 @@ describe('what a building is asked', { timeout: LIMIT }, () => {
     });
     assert.ok(r.open > 70, `${r.open}`); assert.equal(r.at, true); assert.equal(r.moving, true); assert.equal(r.shut, 0); assert.equal(r.stays, 0); assert.deepEqual(r.kicks, [false, true]); assert.equal(r.burst, true); assert.deepEqual(r.mended, [false, true, 0, 2]);
   });
+  test('a door that holds the first kick shows it: a gap, torn wood at the lock, and the button says so; then it bursts, and a new lock makes it whole', async () => {
+    const r = await ask({ of: 'rowhouse' }, (b, g, steps) => {
+      const d = b.door('living', 'outside'), k = d.rooms[0] === 'outside' ? 0 : 1, out: any = {}, turn = () => Math.round(((d.object.rotation.y - d.rest) * d.way * 1800) / Math.PI) / 10, away = d.sides[k].clone().sub(d.position).setY(0).normalize();
+      d.strength = 2; d.locked = true; g.player.warp([d.position.x + away.x, d.sides[k].y, d.position.z + away.z], (Math.atan2(-away.x, away.z) * 180) / Math.PI); steps(8); out.before = [turn(), d.scars.visible, g.player.atHand];
+      out.first = d.kick(); let far = 0; for (let i = 0; i < 50; i++) { steps(1); far = Math.max(far, turn()); } out.jolt = far; out.after = [turn(), d.scars.visible, d.angle, d.locked]; steps(8); out.hand = g.player.atHand; out.second = d.kick(); steps(90); out.burst = [d.angle > 60, d.sprung, d.scars.visible]; d.locked = true; steps(60); out.mended = [turn(), d.scars.visible, g.player.atHand];
+      const n = b.door('kitchen', 'outside'); n.strength = 'never'; n.locked = true; n.kick(); steps(50); out.never = [n.sprung, n.scars?.visible ?? false]; return out;
+    });
+    assert.deepEqual(r.before, [0, false, 'Kick the door in']); assert.equal(r.first, false); assert.ok(r.jolt > 5, `the leaf gives by ${r.jolt} degrees`); assert.ok(r.after[0] > 2.5 && r.after[0] < 4, `it stands ${r.after[0]} degrees out of its frame`); assert.deepEqual(r.after.slice(1), [true, 0, true]);
+    assert.equal(r.hand, 'Kick it again'); assert.equal(r.second, true); assert.deepEqual(r.burst, [true, 0, true]); assert.deepEqual(r.mended, [0, false, 'Kick the door in']); assert.deepEqual(r.never, [0, false], 'one that nobody ever forces shows nothing');
+  });
   test("strength 'never': no kick opens it, it says that it is locked, and nonsense is refused", async () => {
     const r = await ask({ of: 'rowhouse' }, (b, g, steps) => {
       const d = b.door('kitchen', 'outside'), k = d.rooms[0] === 'outside' ? 1 : 0, out: any = {}; d.strength = 'never'; d.locked = true; out.reads = d.strength; out.kicks = Array.from({ length: 12 }, () => d.kick()).some(Boolean); g.player.warp(d.sides[k], g.world.heading(d.position, d.sides[k])); steps(20); out.angle = d.angle; out.hand = g.player.atHand;
@@ -72,17 +82,50 @@ describe('what a building is asked', { timeout: LIMIT }, () => {
     });
     assert.ok(r.moved < 0.12, `moved ${r.moved} m`); assert.ok(r.angle > 60, `${r.angle}`); assert.equal(r.seen, false); assert.ok(r.back > 0.15 && r.back < 0.9, `stepped back ${r.back} m`); assert.ok(r.wide > 85, `${r.wide}`);
   });
+  test('whoever walks at the back of an open leaf goes round its edge, and it does not fall shut before his nose; only who has no room there pushes it', async () => {
+    const walk = (b: any, g: any, steps: (n: number) => void, a: { box: boolean }) => {
+      const me = g.player, hand = (globalThis as any).gecam.session.input.bot, V = (x: number, y: number, z: number) => me.position.clone().set(x, y, z), out: any[] = [];
+      for (const [i, d] of b.doors.entries()) {
+        if (d.rooms.includes('outside')) continue; d.locked = false; d.open(0.05); hand.vector('move', 0, 0); me.warp(b.rooms.living.at); steps(12); const h = d.object.getWorldPosition(V(0, 0, 0)), e = d.object.localToWorld(V(1, 0, 0)).sub(h).setY(0).normalize(), w = d.width, y = d.position.y;
+        // behind it is where the doorway is not
+        const n = V(-e.z, 0, e.x), to = d.position.clone().sub(h).setY(0).normalize(); if (n.dot(to) > 0) n.negate(); const at = (far: number, off: number) => V(h.x + e.x * far + n.x * off, y, h.z + e.z * far + n.z * off), stays = (q: any) => { me.warp([q.x, q.y, q.z], 0); steps(6); return Math.hypot(me.position.x - q.x, me.position.z - q.z) < 0.05; };
+        if (d.angle < 60 || ![[w * 0.55, 0.8], [w * 0.55, 0.5], [w + 0.4, 0.5], [w + 0.4, 0.1], [w + 0.4, -0.35]].every(([far, off]) => stays(at(far!, off!)))) continue; // furniture
+        let box: any = null; if (a.box) { const s = d.solid; box = new s.constructor(new s.geometry.constructor(0.5, 2, 1.6), s.material); box.position.copy(at(w + 0.42, 0)).setY(y + 1); d.object.getWorldQuaternion(box.quaternion); g.world.add(box); }
+        const from = at(w * 0.55, 0.75); me.warp([from.x, from.y, from.z], (Math.atan2(-n.x, n.z) * 180) / Math.PI); steps(6); let least = d.angle; hand.vector('move', 0, 1); for (let k = 0; k < 36; k++) { steps(5); least = Math.min(least, d.angle); } hand.vector('move', 0, 0);
+        const p = me.position.clone().sub(h), far = p.x * e.x + p.z * e.z, off = p.x * n.x + p.z * n.z; out.push({ i, rooms: d.rooms.join('>'), least: Math.round(least), round: off < 0.1 || far > w + 0.2 }); if (box) g.world.remove(box);
+      }
+      return out;
+    };
+    let ways = 0; for (const [of, seed] of [['rowhouse', 'maple'], ['rowhouse', 'elm'], ['rowhouse', 'telly'], ['house', 'maple'], ['ranch', 'maple'], ['cabin', 'maple']]) for (const q of await ask({ of, seed, clutter: 0 }, walk, { box: false })) { const what = `${of} ${seed}, door ${q.i} ${q.rooms}`; ways++; assert.ok(q.least > 45, `${what}: it falls shut, ${q.least} degrees`); assert.ok(q.round, `${what}: he does not get round it`); } assert.ok(ways >= 5, `${ways} doors with room behind them`);
+    let shut = 0, all = 0; for (const q of await ask({ of: 'rowhouse', seed: 'maple', clutter: 0 }, walk, { box: true })) { all++; if (q.least < 40) shut++; } assert.ok(all > 0 && shut === all, `with no room beyond the edge ${shut} of ${all} let him out`);
+  });
   test('who gives up in a shut closet comes out by himself: his way leads to the place before it, and the door opens', async () => {
     const r = await ask({ of: 'rowhouse', seed: 'telly' }, (b, g, steps) => {
       g.player.warp(b.rooms.living.at); return b.closets.map((c: any) => { const p = g.people.add('man_checked_shirt', { at: c.at, facing: c.facing }); c.door.close(0.05); steps(20); const shut = c.door.angle, done = p.goTo(c.front); let n = 0; while (!done.done && n < 600) { steps(10); n += 10; } const out = { shut, seconds: n / 60, left: Math.hypot(p.position.x - c.front.x, p.position.z - c.front.z), room: b.roomAt(p.position) === c.room, open: c.door.angle, hide: b.hides.find((h: any) => h.door === c.door)?.front === c.front }; p.remove(); return out; });
     });
     assert.equal(r.length, 2); for (const q of r) { assert.equal(q.shut, 0); assert.ok(q.seconds < 6 && q.left < 0.45 && q.room && q.open > 40, JSON.stringify(q)); assert.equal(q.hide, true); }
   });
+  test('who is taller than a door comes through it as well', async () => {
+    const r = await ask({ of: 'rowhouse', seed: 'telly' }, (b, g, steps) => {
+      g.player.warp(b.rooms.living.at); return b.closets.map((c: any) => { const p = g.people.add('creature_tall', { at: c.at, facing: c.facing }); c.door.open(0.05); steps(20); const done = p.goTo(c.front); let n = 0; while (!done.done && n < 480) { steps(10); n += 10; } const out = { seconds: n / 60, left: Math.hypot(p.position.x - c.front.x, p.position.z - c.front.z), room: b.roomAt(p.position) === c.room }; p.remove(); return out; });
+    });
+    assert.equal(r.length, 2); for (const q of r) assert.ok(q.seconds < 6 && q.left < 0.45 && q.room, JSON.stringify(q));
+  });
   test('a light switch is offered with power, and not without', async () => {
     const r = await ask({ of: 'rowhouse', seed: 'telly' }, (b, g, steps) => {
       const at = () => g.player.atHand; for (const n of ['kitchen', 'living', 'dining', 'bedroom', 'child', 'landing']) for (const d of b.doors) for (const k of [0, 1]) if (d.rooms[k] === n) for (let a = 0; a < 360; a += 45) { g.player.warp(d.sides[k], a); steps(2); if (at() !== 'Light switch') continue; b.power = false; steps(8); const off = at(); b.power = true; steps(8); return { on: 'Light switch', off, again: at() }; } return null;
     });
     assert.ok(r, 'a switch within reach of some door'); assert.notEqual(r!.off, 'Light switch'); assert.equal(r!.again, 'Light switch');
+  });
+  test('the key opens the door one stands before, shut or ajar and from either side, and never the one beside it; wide open it is left alone', async () => {
+    const r = await ask({ of: 'rowhouse', seed: 'warrant' }, (b, g, steps) => {
+      const p = g.player, out: any[] = [], all = b.doors.filter((d: any) => !b.closets.some((c: any) => c.door === d)), set = (d: any, a: number) => { d.angle = d.from = d.to = a; d.t = 1; d.pose(); d.object.updateWorldMatrix(true, true); };
+      for (const d of all) for (const k of [0, 1]) for (const open of [0, 27.6, 92]) {
+        for (const q of all) { q.locked = false; set(q, 0); } set(d, open); const away = d.sides[k].clone().sub(d.position).setY(0).normalize(), at = d.position.clone().addScaledVector(away, 1); p.warp([at.x, d.sides[k].y + 0.05, at.z], g.world.heading(d.position, at)); p.pitch = 0; steps(4);
+        const u = p.focus, hand = p.atHand; if (u && /door/.test(hand)) u.use(p); steps(100); const moved = all.filter((q: any) => q !== d && q.angle > 1).map((q: any) => String(q.rooms)); if (moved.length || (open < 60 ? d.angle < 60 || hand !== 'Open the door' : hand === 'Open the door')) out.push([String(d.rooms), 'from', d.rooms[k], open, hand, Math.round(d.angle), moved]);
+      } return out;
+    });
+    assert.deepEqual(r, []);
   });
   test('in a doorway one is in the nearer room, on the threshold in the one inside', async () => {
     const r = await ask({ of: 'rowhouse' }, (b) => { const out: string[] = []; for (const d of b.doors) for (let k = 0; k <= 20; k++) { const p = d.sides[0].clone().lerp(d.sides[1], k / 20), half = k < 10 ? d.rooms[0] : d.rooms[1], at = b.roomAt(p), closet = b.closets.some((c: any) => c.door === d), away = p.distanceTo(d.position); if (closet) continue; if (at === null && away < 0.22) out.push(`${d.rooms} ${k}: nowhere`); else if (at !== null && half !== 'outside' && away > 0.08 && at !== half) out.push(`${d.rooms} ${k}: ${at}`); if (at !== null && !b.rooms[at].contains(p)) out.push(`${at} does not contain it`); } return out; });

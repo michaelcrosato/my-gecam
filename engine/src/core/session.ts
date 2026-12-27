@@ -203,7 +203,8 @@ export class Session {
   /** The card gets everything back, and the lighter engine begins anew: that takes a tenth less room. The things themselves are still here, and go to the card once more. */
   private async yields(): Promise<boolean> {
     const make = this.lighter; this.lighter = null; if (!make) return false; const { flashes } = this.engine; await this.engine.idle(); this.engine.device.destroy();
-    this.engine = await make(); this.engine.flashes = flashes; this.given = new WeakSet(); this.onEngine?.(); void this.handOver(); return true;
+    const next = await make().catch(() => null); if (!next) return false; // not even that: what the first one has said stands
+    this.engine = next; next.flashes = flashes; this.given = new WeakSet(); this.onEngine?.(); void this.handOver(); return true;
   }
   /** Everybody is there whom the build asks for up to its next `yield`; and whom the first step asks for; and at last whoever comes later. */
   private async gather(part: number): Promise<void> { const { assets } = this; assets.part = part; if (!assets.waiting) return; await assets.until(part); if (!assets.waiting) Assets.hurry = false; void this.handOver(); }
@@ -317,8 +318,8 @@ export class Session {
   private shows(dt: number): void { const { run } = this; if (this.spec.show) for (const s of run.seats) if (!s.gone && !run.over) this.guard('show', () => run.as(s, () => this.spec.show!(run.root, this.state, dt))); }
   /** After every step of a challenge: how far he has got, and whether it is over. If the game itself comes to an end, that is its end as well. */
   private judge(t: Trial): void {
-    const { run } = this, own = run.over, v = t.step(run.time - t.from, this.guard(`challenge "${t.id}": watch`, () => t.is.watch?.(run as any, this.state))) ?? (own && t.end(own.won)); if (!v || (run.demo && !own)) return; // a scene of the title shows how it is done, and goes on
-    run.over = null; run.end({ won: v.won ?? v.score >= v.target, title: own?.title, lines: [`${v.score} of ${v.target} ${v.label}`] });
+    const { run } = this, own = run.over, w = this.guard(`challenge "${t.id}": watch`, () => t.is.watch?.(run as any, this.state)), v = t.step(run.time - t.from, w) ?? (own && t.end(own.won)); if (!v || (run.demo && !own)) return; // a scene of the title shows how it is done, and goes on
+    run.over = null; run.end({ won: v.won ?? v.score >= v.target, title: own?.title, lines: [`${v.score} of ${v.target} ${v.label}`] }); if (t.is.most && !own && !(w && typeof w === 'object' && w.lost)) (run as { over: Results | null }).over!.timed = true;
   }
   /** Errors in a game's own code say which function they came from. */
   private guard<T>(where: string, fn: () => T): T {
@@ -395,6 +396,7 @@ export class Session {
     if (!this.looping) return;
     const dt = this.last ? Math.min(0.1, (now - this.last) / 1000) : Engine.dt, { round } = this;
     this.last = now; this.turned = performance.now();
+    if (this.building || (this.phase !== 'play' && this.phase !== 'over')) this.clip?.rest();
     const began = performance.now(), pace = this.phase === 'play' ? this.dev.speed : 1; if (seen) this.readings.look();
     this.debt = round ? round.due(this.debt, dt) : Math.min(this.debt + dt * 60 * pace, 4 * Math.max(1, pace));
     let stepped = false, full = false; const waiting = this.drawing;

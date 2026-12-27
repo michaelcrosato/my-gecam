@@ -17,7 +17,7 @@ const left = (s: Night, all: readonly { position: any }[]) => Math.min(0, ...all
 export const moments: Record<string, Challenge<any>> = {
   flash: {
     kind: 'moment', seconds: 10, verb: 'catch', goal: 'Close up behind Midori and flash your lights at her', label: 'metres', target: 100, args: { duel: '0' },
-    set: (_g, s: Night) => quiet(s, () => s.place({ gap: -190, kmh: 185, his: 138, on: 3140 }), gap(s)),
+    set: (g, s: Night) => quiet(s, () => { s.place({ gap: -190, kmh: 185, his: 138, on: 3140 }); g.ui.tell('At 90 metres flash your lights: {headlights}', { seconds: 10 }); }, gap(s)),      // who has never played must know with which button, and has ten seconds
     watch: (_g, s: Night) => (s.phase === 'duel' ? 100 : Math.max(0, Math.min(99, Math.round(190 + s.gap())))),
   },
   ahead: {
@@ -74,21 +74,22 @@ export const moments: Record<string, Challenge<any>> = {
     watch: (_g, s: Night) => duel(s),
   },
   'needle-work': {
-    kind: 'short', seconds: 75, verb: 'score', goal: 'No rival, much traffic: slip past as closely as you dare', label: 'close passes', target: 5, most: true, args: { duel: '0', traffic: '1.6', alone: 'yes' },
-    set: (_g, s: Night) => { s.shows = { what: 'passes', now: () => s.close, of: 5 }; },
+    kind: 'short', seconds: 75, verb: 'score', goal: 'No rival, much traffic: slip past as closely as you dare', label: 'close passes', target: 4, most: true, args: { duel: '0', traffic: '1.6', alone: 'yes' },
+    set: (_g, s: Night) => { s.shows = { what: 'passes', now: () => s.close, of: 4 }; },
     watch: (_g, s: Night) => ({ score: s.close, lost: s.phase === 'over' }),
     autopilot: (_g, s: Night, pad) => needle(s, pad),
   },
+  // In the three long ones a crash costs a quarter of an hour, as a lost duel does, and the same duel begins again.
   'two-rivals': {
-    kind: 'medium', verb: 'race', goal: 'Beat Midori and the Dentist before the light comes', label: 'rivals', target: 2, args: { duel: '0' },
+    kind: 'medium', verb: 'race', goal: 'Beat Midori and the Dentist before the light comes', label: 'rivals', target: 2, args: { duel: '0' }, set: (_g, s: Night) => { s.goesOn = true; },
     watch: (_g, s: Night) => ({ score: s.beaten, lost: s.phase === 'over' }),
   },
   'the-black-gt': {
-    kind: 'medium', verb: 'race', goal: 'Three tries at the Black GT before the sun comes up', label: 'rivals', target: 1, args: { duel: '2' },
+    kind: 'medium', verb: 'race', goal: 'Three tries at the Black GT before the sun comes up', label: 'rivals', target: 1, args: { duel: '2' }, set: (_g, s: Night) => { s.goesOn = true; },
     watch: (_g, s: Night) => ({ score: s.beaten - 2, lost: s.phase === 'over' && s.beaten < 3 }),
   },
   'the-whole-night': {
-    kind: 'long', verb: 'race', goal: 'Beat all three rivals before the sun comes up', label: 'rivals', target: 3, args: { duel: '0' },
+    kind: 'long', verb: 'race', goal: 'Beat all three rivals before the sun comes up', label: 'rivals', target: 3, args: { duel: '0' }, set: (_g, s: Night) => { s.goesOn = true; },
     watch: (_g, s: Night) => ({ score: s.beaten, lost: s.phase === 'over' && s.beaten < 3 }),
   },
 };

@@ -9,7 +9,7 @@ import { Gait } from './gait.ts';
 import { clearance, flatness, level, settle } from './lie.ts';
 import { grimace } from './grimace.ts';
 import { eyesOf, FACE, GARMENTS, type Prototype, secret, SOLID, standIn, TIPS } from './load.ts';
-import { ALL, LATE, TIP } from './blobs.ts';
+import { ALL, inOnePiece, LATE, TIP } from './blobs.ts';
 import { Blobs } from '../render/blobs.ts';
 import { blobLooks, dress, faceLook, forRays, PLAIN } from './look.ts';
 import { palmOf } from './palm.ts';
@@ -197,6 +197,8 @@ export class Body {
   private breathRate: number;
   private recoil = 0;
   private carryW = 0; private bothW = 0; private aimW = 0; private readyW = 0; private foldW = 0;
+  /** For so many poses what the hands hold is where it belongs at once, without the half second it takes to raise it: a run begins with the gun and the torch up. */
+  quick = 0;
   private flinch = [0, 0, 0, 0, 0, 0];
   private upW = 0;
   private skeleton: Bones;
@@ -210,7 +212,7 @@ export class Body {
   /** What makes this one move a little differently from everybody else. */
   readonly ways: { swing: number; stoop: number; sway: number; toes: number; chin: number; pace: number };
 
-  constructor(proto: Prototype, clips: ReadonlyMap<string, Clip>, r: Random, original: boolean) {
+  constructor(proto: Prototype, clips: ReadonlyMap<string, Clip>, r: Random, original: boolean, notSkin = false) {
     this.proto = proto;
     this.sk = new Skeleton80(proto.rest);
     this.face = new Face(r.fork('face'));
@@ -228,13 +230,13 @@ export class Body {
     for (let i = 0; i < N; i++) { const b = new Bone(); b.name = JOINTS[i]; b.matrixAutoUpdate = b.matrixWorldAutoUpdate = false; if (PARENT[i] >= 0) this.bones[PARENT[i]].add(b); this.bones.push(b); }
     this.skeleton = new Bones(this.bones, proto.inverses);
     const size = new Group(); size.scale.set(...this.scale); this.root.add(size); size.userData.head = this.head = { joint: this.bones[J.head].matrixWorld, ...eyesOf(proto), hidden: true };
-    const dye = dress(proto.wear, proto.dye, r.fork('clothes'), original), id = new Matrix4();
+    const dye = dress(proto.wear, proto.dye, r.fork('clothes'), original, notSkin), id = new Matrix4();
     const room = new Box3(new Vector3(-0.3, 0, -0.22), new Vector3(0.3, proto.height, 0.24)); // for whoever asks how big a person is
     for (const p of proto.parts) {
       const m = new SkinnedMesh(p.geometry, p.material); m.name = p.name; m.bindMode = DetachedBindMode; m.bind(p.loose ? (this.locks ??= new Bones(this.bones, proto.inverses)) : this.skeleton, id); m.boundingSphere = p.geometry.boundingSphere!; m.boundingBox = room; m.userData.rays = false; m.userData.solid = false; m.userData.dye = dye; m.updateMorphTargets(); size.add(m); this.meshes.push(m);
     }
     if (proto.blobs) {
-      const b = (this.blobs = new Blobs(proto.blobs.cloud, blobLooks(true), new Float32Array(ALL * 16), new Float32Array(ALL * 16), this.sk.P)); b.dye = dye; b.userData.solid = false; size.add(b); if (proto.blobs.loose) this.locks = new Bones(this.bones, proto.inverses);
+      if (notSkin) inOnePiece(proto.blobs.cloud); const b = (this.blobs = new Blobs(proto.blobs.cloud, blobLooks(true), new Float32Array(ALL * 16), new Float32Array(ALL * 16), this.sk.P)); b.dye = dye; b.userData.solid = false; size.add(b); if (proto.blobs.loose) this.locks = new Bones(this.bones, proto.inverses);
       const l = proto.lining!, m = new SkinnedMesh(l.geometry, l.material); m.name = 'lining'; m.bindMode = DetachedBindMode; m.bind(this.skeleton, id); m.boundingSphere = l.geometry.boundingSphere!; m.boundingBox = room; m.userData.rays = false; m.userData.solid = false; m.userData.dye = dye; size.add(m);
     }
     // In mirrors and bounced light each garment has its dye as one tint; where they could not be told apart, all of them have the mean of it.
@@ -597,12 +599,13 @@ export class Body {
     if (this.pointW > 0.02 && !(this.held.right && this.held.left)) this.pointAt(this.held.right ? 'left' : 'right');
     const main = this.held.right ?? this.held.left; if (!main) { this.carryW = this.aimW = this.bothW = 0; return; }
     const kind = main.kind in CARRY ? main.kind : 'carry', c = (this.filming && FILMED[this.filming][kind]) || CARRY[kind], calm = c.rest;
-    this.aimW += ((this.aim ? 1 : 0) - this.aimW) * ease(9, dt); this.readyW += (this.alert - this.readyW) * ease(7, dt); this.foldW += (this.fold - this.foldW) * ease(16, dt);
+    const quick = this.quick > 0, nears = (rate: number): number => (quick ? 1 : ease(rate, dt)); if (quick) this.quick--;
+    this.aimW += ((this.aim ? 1 : 0) - this.aimW) * nears(9); this.readyW += (this.alert - this.readyW) * nears(7); this.foldW += (this.fold - this.foldW) * nears(16);
     // Position and direction in the chest's space, mixed from the three ways of carrying.
     const rest = calm ?? c.ready, a = smooth(this.aimW), r = smooth(this.readyW) * (1 - a), n = 1 - a - r, on = main.kind === 'cup' ? 1 - this.played[main.hand] : calm || this.reload >= 0 ? 1 : Math.max(a, r + a), at = [0, 1, 2].map((i) => rest.at[i] * n + c.ready.at[i] * r + c.aim.at[i] * a), mirrored = main.hand === 'left' ? -1 : 1;
     const yaw = rest.yaw * n + c.ready.yaw * r, down = rest.down * n + c.ready.down * r + c.aim.down * a, both = (rest.both ? n : 0) + (c.ready.both ? r : 0) + (c.aim.both ? a : 0);
     if (main.size) { at[0] -= main.size.x / 2 / this.scale[0]; at[2] += main.size.z / 2 / this.scale[0]; }
-    this.carryW += (on - this.carryW) * ease(8, dt); this.bothW += (both - this.bothW) * ease(8, dt);
+    this.carryW += (on - this.carryW) * nears(8); this.bothW += (both - this.bothW) * nears(8);
     for (const s of SIDES) { const h = this.held[s]; if (h) this.curl(s, SOCKET_OF[h.kind] ?? 'flat', 1); }
     if (this.carryW < 0.01) { this.place(); return; }
     // The chest's frame, upright: guns do not roll with the ribs.

@@ -95,6 +95,7 @@ export interface InputOptions<A> {
 const BUILT_IN = {
   pause: { type: 'button', pad: 'options', keys: 'Escape', label: 'Pause' },
   uiMove: { type: 'vector', pad: ['dpad', 'leftStick'], keys: 'WASD+arrows' },
+  uiScroll: { type: 'vector', pad: 'rightStick', keys: null },
   uiAccept: { type: 'button', pad: 'cross', keys: ['Enter', 'Space'], label: 'Select' },
   uiBack: { type: 'button', pad: 'circle', keys: ['Escape', 'Backspace'], label: 'Back' },
   uiPrev: { type: 'button', pad: 'L1', keys: ['Q', 'PageUp'], label: 'Previous' },
@@ -105,7 +106,7 @@ type BuiltIn = typeof BUILT_IN;
 type NamesOf<A, T extends ActionType> = { [K in keyof A]: A[K] extends { type: T } | readonly { type: T }[] ? K : never }[keyof A] & string;
 export type ButtonName<A> = NamesOf<A, 'button'> | NamesOf<BuiltIn, 'button'>;
 export type AxisName<A> = NamesOf<A, 'axis'>;
-export type VectorName<A> = NamesOf<A, 'vector'> | 'uiMove';
+export type VectorName<A> = NamesOf<A, 'vector'> | NamesOf<BuiltIn, 'vector'>;
 export type LookName<A> = NamesOf<A, 'look'>;
 export type AnyName<A> = (keyof A & string) | keyof BuiltIn;
 
@@ -336,6 +337,8 @@ export class Input<A extends Record<string, ActionDefs>> {
     if (!(s.pressed || s.pressAge <= within)) return false;
     s.pressAge = Infinity; s.pressed = false; return true;
   }
+  /** @internal The game's button that went down just now, if one did: what comes up with it can go away with it. */
+  get latest(): string | null { let best: string | null = null, age = 0.3; for (const [id, a] of this.table) { if (a.type !== 'button' || !this.live(a)) continue; const s = this.state.get(id)!; if (s.down && s.downFor < age) { age = s.downFor; best = id; } } return best; }
   /**
    * How far L2 / R2 must travel for a button action, 0.05..0.95; null goes back to its definition. With a DualSense weapon
    * effect pass effect.breakPoint, so the shot falls exactly when the trigger gives way.
@@ -413,6 +416,8 @@ export class Input<A extends Record<string, ActionDefs>> {
   /** Show "click to look" while this is true. */
   get needsClick(): boolean { return this.device === 'kbm' && !!this.mouse?.attached && this.mouse.needsClick; }
   get mouseCaptured(): boolean { return !!this.mouse?.captured; }
+  /** What it moves at the moment is the stick of an aircraft, and not the view. */
+  get mouseFlies(): boolean { return [...this.table.values()].some((a) => a.bind.mouse === 'stick' && !!(a.def as VectorDef).pull && this.within(a)); }
   get mouseRaw(): boolean { return !!this.mouse?.raw; }
   /**
    * Fullscreen plus keyboard lock, from a click or button press. Only then are Ctrl+W and Esc safe game keys: Chrome
@@ -554,7 +559,7 @@ export class Input<A extends Record<string, ActionDefs>> {
   }
   private read(name: string, type: ActionType | readonly ActionType[], call: string): State {
     const a = this.need(name, (Array.isArray(type) ? type : [type]) as ActionType[], `input.${call}`);
-    if (a.bind.padButtons.includes('touchpad')) this.extras.add('touchpad'); (this.quiet ? this.heard : this.asked).add(a.name); if (this.within(a) || a.modes?.includes('ui')) (this.quiet ? this.overheard : this.seen).add(a.id);
+    (this.quiet ? this.heard : this.asked).add(a.name); if (this.within(a) || a.modes?.includes('ui')) (this.quiet ? this.overheard : this.seen).add(a.id);
     if (this.frame === 0) throw new InputError(`input.${call}('${name}') was read before the first input.update().`, `In build() nothing is pressed yet: read it in update(), or in a sequence of g.run().`);
     return this.state.get(a.id)!;
   }
@@ -648,8 +653,9 @@ export class Input<A extends Record<string, ActionDefs>> {
     const found: { x: number; y: number }[] = a.bind.padVectors.map((v) => { const t = curved(this.padStick(v), d.curve ?? 1); return { x: t.x, y: d.pull && v !== 'dpad' ? -t.y * (this.opts.invertY ? -1 : 1) || 0 : t.y }; });
     if (a.bind.keyQuad) found.push(this.quad(a.bind.keyQuad));
     if (a.bind.mouse === 'stick') {
-      const k = (0.0038 * this.opts.mouseSensitivity);
-      const leak = Math.exp(-dt / 0.3);
+      // The stick of an aircraft leans well over for a hand's breadth on the desk and sinks back in a second, or one would never get round a bend; a glance to the side springs back at once.
+      const k = (d.pull ? 0.0065 : 0.0038) * this.opts.mouseSensitivity;
+      const leak = Math.exp(-dt / (d.pull ? 1 : 0.3));
       let x = this.mouseStick.x * leak + m.dx * k; let y = this.mouseStick.y * leak + m.dy * k * (this.opts.invertY ? 1 : -1);
       const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; }
       this.mouseStick = { x, y }; found.push(this.mouseStick);
@@ -844,11 +850,13 @@ export class Input<A extends Record<string, ActionDefs>> {
     const codeOf = (e: KeyboardEvent): string => (/^[a-z]$/.test(e.code) ? `Key${e.code.toUpperCase()}` : e.code);
     const typing = (e: Event): boolean => { const t = e.target as HTMLElement | null; return !!t?.closest?.('input:not([type=range]):not([type=checkbox]), textarea, [contenteditable=true]'); };
     const bound = (c: string): boolean => [...this.table.values()].some((a) => this.live(a) && controlsOf(a).keys.includes(c));
+    // A key of the game stays with the game while a sheet or a menu is up as well. Tab always does: the browser takes it to go on to the next thing on the page, and in the frame of 52in1 the keyboard goes with it.
+    const ours = (c: string): boolean => c === 'Tab' || [...this.table.values()].some((a) => controlsOf(a).keys.includes(c));
     w.addEventListener('keydown', (ev) => {
       const e = ev as KeyboardEvent;
       if (typing(e)) return;
       if (/^(Meta|OS)|^F1[12]$/.test(e.code) || (e.ctrlKey && e.shiftKey && /^Key[IJC]$/.test(e.code))) return; // browser and DevTools keys
-      const code = codeOf(e); if (this.listening || bound(code)) e.preventDefault();
+      const code = codeOf(e); if (this.listening || ours(code)) e.preventDefault();
       if (e.repeat) return; if (code !== 'Escape') this.mouse?.key(); this.keyDown(code);
     }, { signal });
     w.addEventListener('keyup', (ev) => this.keyUp(codeOf(ev as KeyboardEvent)), { signal });

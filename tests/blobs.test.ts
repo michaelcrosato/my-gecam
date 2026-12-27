@@ -1,5 +1,6 @@
 // People made of blobs: their files, their levels, how they are bent and what is made from them. The second half films one in the browser, beside the mesh he comes from.
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import path from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { deflateRawSync, inflateRawSync } from 'node:zlib';
@@ -9,15 +10,16 @@ import { ALL, blobAt, blobBody, LATE, TIP } from '../engine/src/people/blobs.ts'
 import { elbowRoom } from '../engine/src/people/elbows.ts';
 import { grimace } from '../engine/src/people/grimace.ts';
 import { coarser, fewer } from '../engine/src/people/levels.ts';
-import { matrices, type Prototype, skinned, softPerson, SOLID, standIn } from '../engine/src/people/load.ts';
+import { FITS, matrices, type Prototype, skinned, softPerson, SOLID, standIn } from '../engine/src/people/load.ts';
 import { palmOf } from '../engine/src/people/palm.ts';
 import { J, JOINTS, N, Skeleton80 } from '../engine/src/people/rig.ts';
 import { shell } from '../engine/src/people/shell.ts';
 import { levelsAt, PART, PULL, STEPS, WORDS } from '../engine/src/render/blobs.ts';
 import { calm } from '../tools/lib/blobs-calm.mjs';
+import { onePiece } from '../tools/lib/blobs-worn.mjs';
 import { Stage } from '../tools/lib/stage.mjs';
 import { doll } from './helpers/doll.ts';
-import { bodies, clips, index, lab, load, read, slab, spot } from './people-lab.ts';
+import { bodies, clips, index, lab, LIB, load, read, slab, spot } from './people-lab.ts';
 
 const percent = (l: number[], p: number): number => [...l].sort((a, b) => a - b)[Math.min(l.length - 1, Math.floor(l.length * p))], S = (L: ArrayLike<number>, o: number): number[] => { const l = [[L[o], 0, 0], [L[o + 1], L[o + 2], 0], [L[o + 3], L[o + 4], L[o + 5]]]; return l.flatMap((r) => l.map((q) => r[0] * q[0] + r[1] * q[1] + r[2] * q[2])); };
 const strong = (b: Uint8Array) => deflateRawSync(b, { level: 9 }), item = (id: string): any => ({ id, ...index.man_denim_jacket });
@@ -41,6 +43,28 @@ function apart(a: BlobColumns, b: BlobColumns) {
   return { place, shape, turn, weight, color: Math.sqrt(color) };
 }
 
+describe('what the people of the library wear', () => {
+  const people = Object.keys(index).filter((id) => index[id].files.blobs), worn = new Map<string, BlobColumns>(); before(async () => { for (const id of people) worn.set(id, (await readBlobFile(new Uint8Array(fs.readFileSync(path.join(LIB, index[id].files.blobs))), id)).blobs); });
+  const OVER_HAIR = new Set(['man_down_jacket', 'woman_wool_coat']); // their collars lie where the bodies they were made over have hair
+  test('top, trousers and shoes are each of one piece, so that a dye takes the whole garment and nothing else', () => {
+    const wrong: string[] = []; for (const [id, b] of worn) {
+      if (!b.worn) { wrong.push(`${id} does not say which garment each blob belongs to`); continue; } const n = [0, 0, 0, 0]; let head = 0; for (let i = 0; i < b.n; i++) { n[b.worn[i]]++; if (b.worn[i] && b.part[i] >= PART.face && b.part[i] <= PART.lid && !(b.part[i] === PART.hair && OVER_HAIR.has(id))) head++; }
+      const { split, loose } = onePiece(b); if (split > 1000) wrong.push(`${id}: top and trousers part in the middle of one cloth, not at a hem (${split} pairs of neighbours)`); for (const k of [0, 1]) if (loose[k] > 0.03) wrong.push(`${id}: ${(loose[k] * 100).toFixed(1)} % of the ${['top', 'trousers'][k]} lies about in crumbs`);
+      if (head) wrong.push(`${id}: ${head} blobs of face or hair take a dye`); if (n[1] < 4000 || n[2] < 700 || n[3] < 500) wrong.push(`${id}: hardly anything is top (${n[1]}), trousers (${n[2]}) or shoes (${n[3]})`);
+    } assert.deepEqual(wrong, []);
+  });
+  test('coats, aprons and long shirts are of one garment down to the hem', () => {
+    for (const [id, hem] of Object.entries({ cook: 0.36, fighter_afghan: 0.6, man_heavy_coat: 0.68, woman_long_cardigan: 0.78, woman_wool_coat: 0.42 })) {
+      const b = worn.get(id)!, [front, back] = [1, -1].map((side) => { let top = 0, all = 0; for (let i = 0; i < b.n; i++) { const y = b.place[i * 3 + 1]!; if (b.part[i] === PART.clothes && y > hem && y < hem + 0.2 && Math.abs(b.place[i * 3]!) < 0.3 && b.normal[i * 3 + 2]! * side > 40) { all++; if (b.worn![i] === 1) top++; } } return top / all; });
+      assert.ok(Math.max(front!, back!) > 0.97, `${id}: of what hangs above the hem only ${Math.round(front! * 100)} % in front and ${Math.round(back! * 100)} % behind is top`); // an apron is open behind, a cardigan in front
+    }
+  });
+  test('the way it is measured finds a shirt that is dyed in rags', () => {
+    const b = worn.get('man_dark_tshirt')!, rags = Uint8Array.from(b.worn!, (w, i) => (w === 1 && b.place[i * 3 + 1] < 1.1 + 0.08 * Math.sin(b.place[i * 3] * 150) * Math.cos(b.place[i * 3 + 2] * 130) ? 2 : w)), specks = Uint8Array.from(b.worn!, (w, i) => (w === 1 && i % 9 === 0 ? 2 : w)), good = onePiece(b); assert.ok(good.split < 200);
+    assert.ok(onePiece(b, rags).split > 1000, `${onePiece(b, rags).split}`); assert.ok(onePiece(b, specks).split > 5000 && onePiece(b, specks).loose[1] > 0.1);
+  });
+});
+
 describe('files of people made of blobs', () => {
   test('a file is small, and what comes out of it is what went in, as far as anybody can see', async () => {
     for (const thinSays of [true, false]) {
@@ -52,6 +76,13 @@ describe('files of people made of blobs', () => {
   test('weights of three joints keep their shares', async () => {
     const f = doll(base.rest, base.hip, { count: 3000 }), b = f.blobs; for (let i = 0; i < b.n; i++) { const a = i % 200, c = (i * 7) % (255 - a), d = 255 - a - c; b.joint.set([J.spine, J.chest, J.hips, 0], i * 4); b.weight.set([a, c, d, 0], i * 4); }
     const e = apart(inOrder(b), (await readBlobFile(await writeBlobs(f, b), 'doll')).blobs); assert.ok(Math.max(...e.weight) < 0.05, `${Math.max(...e.weight)}`);
+  });
+  test('a file can say which garment each blob belongs to: then that counts and no guess, and nothing else about him changes', async () => {
+    const b = inOrder(file.blobs), worn = Uint8Array.from(b.part, (p, i) => (p === PART.clothes ? Math.floor(i / 40) % 3 : p === PART.shoes ? 3 : 0)), said = await readBlobFile(await writeBlobs(file, { ...b, worn }), 'doll'), plain = await readBlobFile(await writeBlobs(file, b), 'doll');
+    assert.equal(plain.blobs.worn, undefined); assert.deepEqual(said.blobs.worn, worn); assert.deepEqual(said.blobs.part, b.part); assert.deepEqual((await readBlobFile(old({ ...file, blobs: { ...b, part: b.part.map((p, i) => p | (worn[i]! << 3)) } }, (h) => (h.worn = true)), 'doll')).blobs.worn!.reduce((s, v) => s + v, 0), worn.reduce((s, v) => s + v, 0));
+    const p = blobBody(plain, 'doll').cloud, q = blobBody(said, 'doll').cloud, bits = 3 << 19; let other = 0; assert.deepEqual(p.n, q.n); p.words.forEach((v, i) => { if (v === q.words[i]) return; assert.ok(i % WORDS === 1 && (v & ~bits) === (q.words[i]! & ~bits), `number ${i % WORDS} of blob ${Math.floor(i / WORDS)} is another one`); other++; }); assert.ok(other > 1000, `${other}`);
+    for (let i = 0; i < q.n[0]!; i += 7) assert.equal(blobAt(q, i).code, worn[i]); const four = coarser({ ...b, worn }, 4); for (let i = 0; i < four.n; i += 3) assert.ok(worn.subarray(four.from[i], four.from[i + 1]).includes(four.worn![i]!));
+    const few = fewer({ ...b, worn }, Math.round(b.n * 0.75)), share = (w: Uint8Array, k: number) => w.reduce((s, v) => s + +(v === k), 0) / w.length; for (const k of [0, 1, 2, 3]) assert.ok(Math.abs(share(few.worn!, k) - share(worn, k)) < 0.03); await assert.rejects(writeBlobs(file, { ...b, worn: worn.map(() => 5) }).then((f) => readBlobFile(f, 'joe')), /joe[\s\S]*garment 5/);
   });
   test('the older kind is still read', async () => {
     const a = file.blobs, { blobs: b } = await readBlobFile(old(file), 'doll'); assert.equal(b.n, a.n); // in another order: each looks for its own
@@ -150,10 +181,12 @@ describe('what is made from the blobs', () => {
       const s = shade(p.far as any, face); assert.ok(face.length > 100 && s >= from && s <= to, `${id}: ${(s * 100).toFixed(0)} % of ${face.length} places between eyes and mouth lie in the shade`);
     }
   });
-  test('all of the body for rays shades what is close, but for what stands out somewhere: the ends of the upper arms before the armpit, a few fingers', async () => {
+  test('the body for rays is as thick as one sees it, trunk and legs too, but for what stands out somewhere', async () => {
     for (const id of ['pilot_white_shirt', 'man_heavy_coat', 'woman_long_hair']) {
-      const { geometry: g } = standIn(await read(id), all()), bone = g.attributes.skinIndex, shy = g.userData.shy as Uint8Array, loud = (re: RegExp): number => { let n = 0, l = 0; for (let v = 0; v < bone.count; v++) if (re.test(JOINTS[SOLID[bone.getX(v)]])) { n++; if (!shy[v]) l++; } return l / n; };
-      assert.ok(loud(/^head$/) > 0.7 && loud(/LowerArm/) > 0.8 && loud(/UpperArm/) > 0.4 && loud(/UpperArm/) < 0.95 && loud(/Hand/) > 0.6, `${id}: head ${loud(/^head$/)}, arms ${loud(/UpperArm/)} and ${loud(/LowerArm/)}, hands ${loud(/Hand/)}`); assert.equal(loud(/hips|spine|[cC]hest|Leg|Foot/), 1);
+      const p = await read(id), k = new Skeleton80(p.rest), f = FITS[0], c = all().get(p.sex === 'f' ? f[1] : f[0])!; k.q.fill(0); k.hips.fill(0); c.sample(f[2], 1, k.q); c.hips(f[2], 1, p.hip, k.hips); k.solve();
+      const seen = skinned(p.far.shape, matrices(k, p.inverse)).P, { geometry: g } = standIn(p, all()), P = g.attributes.position, bone = g.attributes.skinIndex; let n = 0, there = 0;
+      for (let v = 0; v < P.count; v++) if (/hips|spine|[cC]hest|Leg/.test(JOINTS[SOLID[bone.getX(v)]])) { n++; if (Math.hypot(P.getX(v) - seen[v * 3], P.getY(v) - seen[v * 3 + 1], P.getZ(v) - seen[v * 3 + 2]) < 0.001) there++; }
+      assert.ok(there > n * 0.6, `${id}: only ${there} of ${n} corners of trunk and legs are where one sees them`);
     }
   });
   test('the head of the plain body is closed, looks outwards, has nothing inside, lies on the blobs, and takes no more room than the ball did', async () => {
@@ -242,9 +275,16 @@ describe('people made of blobs before the lens', { timeout: 900000 }, () => {
     });
     assert.ok(r.n > 300 && r.away > r.n * 0.02, `${r.away} of ${r.n} blobs look away`); assert.equal(r.odd, 0, `${r.odd} of ${r.n} blobs lie farther out than the edge, up to ${r.most.toFixed(0)} times as far as one that is seen edge-on`);
   });
+  test('with his hands behind his back nobody has a dark patch on arm or chest, and folded arms still take light from what is under them', async () => {
+    const light = async (stance: string, bare: boolean) => { await show({ as: 'police_patrol', do: stance, near: 'yes', sky: 'overcast', ...(bare ? { bare: 'yes' } : {}) }, soft ? 0.7 : 1.4); return { ...(await people()), l: await read('light') }; };
+    /** Of what one sees of him, how much has less than a quarter of the light it would have without the body that rays meet, in patches (under chin and arms it is a third); and how much light that body takes on the average. */
+    const lost = async (stance: string) => { const a = await light(stance, false), b = await light(stance, true), on = new Set(b.on.map(([x, y]) => y * b.w + x)), left = new Map<number, number>(); for (const [x, y] of a.on) if (on.has(y * a.w + x)) left.set(y * a.w + x, a.l.at(x, y)[1] / Math.max(1e-4, b.l.at(x, y)[1])); let dark = 0, sum = 0; for (const [i, v] of left) { sum += v; if (v > 0.25) continue; let same = 0; for (const j of [i - 1, i + 1, i - a.w, i + a.w]) if ((left.get(j) ?? 1) < 0.35) same++; if (same > 2) dark++; } return { patches: (dark / left.size) * 100, left: sum / left.size }; };
+    const guard = await lost('guard'), folded = await lost('folded'); console.log(`      hands behind the back: ${guard.patches.toFixed(2)} % in dark patches, ${(guard.left * 100).toFixed(0)} % of the light left; folded arms: ${folded.patches.toFixed(2)} %, ${(folded.left * 100).toFixed(0)} %`);
+    for (const [n, l] of [['behind his back', guard], ['folded', folded]] as const) assert.ok(l.patches < 0.15, `arms ${n}: ${l.patches.toFixed(2)} % of him lie in dark patches`); assert.ok(folded.left < 0.97, 'light goes through his arms');
+  });
   test('the peak of a cap throws its shadow on the face below it, in the sun and under a lamp', async () => {
     const lit = async (as: string, time: string): Promise<number> => { await show({ as, time, ...(time === '23:30' ? { lamp: 'yes' } : {}) }); const { on } = await people(), a = await read('albedo'), l = await read('light'), top = Math.min(...on.map((p) => p[1])), foot = Math.max(...on.map((p) => p[1])), face = on.filter(([x, y]) => { const [r, g, b] = a.at(x, y); return r > 150 && g > 105 && g < 185 && b < 165 && y > top + (foot - top) * 0.05 && y < top + (foot - top) * 0.12; }); assert.ok(face.length > 20, `${face.length} pixels of the face`); return face.reduce((s, [x, y]) => s + l.at(x, y)[1], 0) / face.length; };
-    for (const [time, most] of [['13:00', 0.75], ['23:30', 0.5]] as const) { const bare = await lit('doll', time), cap = await lit('capped', time); console.log(`      ${time}: his face has ${bare.toFixed(3)} without a cap and ${cap.toFixed(3)} with one`); assert.ok(bare > 0.02 && cap < bare * most, `at ${time} his face has ${bare.toFixed(3)} without a cap and ${cap.toFixed(3)} with one`); } // by day the sky still lights it
+    for (const [time, most] of [['13:00', soft ? 0.92 : 0.75], ['23:30', soft ? 0.7 : 0.5]] as const) { const bare = await lit('doll', time), cap = await lit('capped', time); console.log(`      ${time}: his face has ${bare.toFixed(3)} without a cap and ${cap.toFixed(3)} with one`); assert.ok(bare > 0.02 && cap < bare * most, `at ${time} his face has ${bare.toFixed(3)} without a cap and ${cap.toFixed(3)} with one`); } // by day the sky still lights it; without a card his face is a few dozen pixels, and not all of them lie in the shade
   });
   test('the card bends blobs as the processor does', async () => {
     await show({ do: 'walk' }, 1); const off: { most: number; n: number } = await js(async () => {

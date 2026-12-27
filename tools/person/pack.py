@@ -32,7 +32,7 @@ def shares(W):
 
 
 def pack(path, about, levels):
-    """levels: dicts of x (T-pose), S (3x3), alpha, color, normal, rough, joint, weight, part.  ->  bytes written"""
+    """levels: dicts of x (T-pose), S (3x3), alpha, color, normal, rough, joint, weight, part, and worn: the garment, 0 to 3, if it is known.  ->  bytes written"""
     lo = np.min([l['x'].min(0) for l in levels], 0) - 0.002
     hi = np.max([l['x'].max(0) for l in levels], 0) + 0.002
     # nobody sees a tenth of a millimetre: the low bits of the finer axes stay empty, which packs better
@@ -53,7 +53,7 @@ def pack(path, about, levels):
         all_['normal'].append((np.round(l['normal'] * 127 / 4) * 4).clip(-127, 127).astype(np.int8).view(np.uint8))
         all_['rough'].append((np.round(l['rough'] * 255 / 8) * 8).clip(0, 255).astype(np.uint8)[:, None])
         all_['joint'].append(l['joint']), all_['weight'].append(l['weight'])
-        all_['part'].append(l['part'].astype(np.uint8)[:, None])
+        all_['part'].append((l['part'].astype(np.uint8) | (l['worn'].astype(np.uint8) << 3 if 'worn' in l else 0))[:, None])
     raw, sizes = b'', {}
     for name, n, b, delta in COLUMNS:
         a, piece = np.concatenate(all_[name]), b''
@@ -67,7 +67,7 @@ def pack(path, about, levels):
         raw += piece
     z = zlib.compressobj(9, zlib.DEFLATED, -15, 9)
     body = z.compress(raw) + z.flush()
-    head = json.dumps({'n': [len(l['x']) for l in levels], 'box': [round(float(v), 6) for v in [*lo, *hi]], **about, 'layout': [list(c) for c in COLUMNS]}, separators=(',', ':')).encode()
+    head = json.dumps({'n': [len(l['x']) for l in levels], 'box': [round(float(v), 6) for v in [*lo, *hi]], **about, **({'worn': True} if 'worn' in levels[0] else {}), 'layout': [list(c) for c in COLUMNS]}, separators=(',', ':')).encode()
     # the reader takes the box from the head as it stands: places were counted in the exact one, so the rounding must not matter
     data = b'GBL1' + struct.pack('<I', len(head)) + head + body
     Path(path).write_bytes(data)
@@ -101,5 +101,5 @@ def unpack(path):
         s = slice(i, i + m)
         i += m
         out.append(dict(x=lo + col['pos'][s] / 65535 * (hi - lo), S=L[s] @ L[s].transpose(0, 2, 1), alpha=col['alpha'][s, 0] / 255, color=col['color'][s] / 255, normal=col['normal'][s].view(np.int8) / 127,
-                        rough=col['rough'][s, 0] / 255, joint=col['joint'][s], weight=col['weight'][s] / 255, part=col['part'][s, 0]))
+                        rough=col['rough'][s, 0] / 255, joint=col['joint'][s], weight=col['weight'][s] / 255, part=col['part'][s, 0] & 7, **({'worn': col['part'][s, 0] >> 3} if h.get('worn') else {})))
     return h, out

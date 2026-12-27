@@ -56,7 +56,7 @@ export function build(g: Game): Night {
   };
   function* police() {                                      // hunts whoever is in front when he wakes up
     const p = spot(empty(along(first().car) + 900), 0); patrol.parked = false; patrol.place(p.at, p.facing, 25); patrol.driver = g.vehicles.follow(route, { kmh: 85, lane: 0, overtake: false }); ogawa('Patrol car ahead! Do not slow down now!', true);
-    yield () => s.phase !== 'duel' || Math.abs(along(patrol) - along(first().car)) < 25; if (s.phase !== 'duel') return; const prey = first(); patrol.siren = true; g.log('patrol car hunts', prey.p.name); g.as(prey.p, () => g.ui.caption('PATROL CAR', 'STAY ABOVE 100 km/h', { style: 'race', seconds: 3 }));      // on his tape only, and beside the mirror: that is where he is
+    yield () => s.phase !== 'duel' || Math.abs(along(patrol) - along(first().car)) < 25; if (s.phase !== 'duel') return; const prey = first(); patrol.siren = true; g.log('patrol car hunts', prey.p.name); g.as(prey.p, () => { g.ui.tell(''); g.ui.caption('PATROL CAR', 'STAY ABOVE 100 km/h', { style: 'race', seconds: 3 }); });      // on his tape only, and beside the mirror: that is where he is
     patrol.driver = g.vehicles.chase(prey.car, { distance: 18, help: 0.2, route }); const until = g.time + 45; yield () => s.phase !== 'duel' || along(prey.car) - along(patrol) > 260 || g.time > until;
     if (s.phase === 'duel') { patrol.siren = false; patrol.driver = g.vehicles.follow(route, { kmh: 80, lane: 0, overtake: false }); g.log('patrol car gave up'); ogawa('The patrol car gave up. Go, go!'); }
   }
@@ -70,9 +70,10 @@ export function build(g: Game): Night {
         o.car.driver = g.vehicles.follow(route, { kmh: 118, lane, overtake: false });   // a rolling start: until both are ready the cars keep beside each other by themselves
         Object.assign(o, { ready: false, nerve: 1, slow: 0 }); o.passed.clear();
       }));
-      { const p = away(); patrol.driver = null; patrol.siren = false; patrol.place(p.at, p.facing, 0); patrol.parked = true; } lorries.forEach((t, i) => { const q = spot(d.at + 9000, i); t.place(q.at, q.facing, 22); });
+      { const p = away(); patrol.driver = null; patrol.siren = false; patrol.place(p.at, p.facing, 0); patrol.parked = true; } for (let k = lorries.length; k-- > 0;) if (lorries[k]!.wrecked) lorries.splice(k, 1)[0]!.remove(); /* whoever drove into one has wrecked it as well: it would stand in the way in the next duel */ lorries.forEach((t, i) => { const q = spot(d.at + 9000, i); t.place(q.at, q.facing, 22); });
       g.sky.time = d.clock; g.sky.change(d.weather, 0); s.flow = g.vehicles.traffic(route, { perKm: d.perKm, kmh: 88, clear: 450, overtake: 0.35, ids: ['sedan_jp', 'taxi_jp', 'truck_jp', 'compact_eu'] }) as unknown as Night['flow'];
-      g.log('stretch', s.stretch + 1, d.clock); { const [a, b] = s.one as [One, One]; g.ui.caption(`DUEL ${s.stretch + 1}`, s.stretch ? `${a.p.name} ${a.won} - ${b.won} ${b.p.name}` : `${a.p.name} AGAINST ${b.p.name}`, { style: 'race', seconds: 4 }); } g.ui.goal('Flash your lights to start: {headlights}'); for (const o of s.one) s.once(o, 'keys', '{throttle} to go, {brake} to brake, {steer} to steer');
+      g.log('stretch', s.stretch + 1, d.clock); { const [a, b] = s.one as [One, One]; g.ui.caption(`DUEL ${s.stretch + 1}`, s.stretch ? `${a.p.name} ${a.won} - ${b.won} ${b.p.name}` : `${a.p.name} AGAINST ${b.p.name}`, { style: 'race', seconds: 2.4 }); } const n = s.stretch; g.after(2.6, () => { if (s.phase === 'ready' && s.stretch === n) g.ui.goal('Flash your lights to start: {headlights}'); });      // when the caption has gone: beside it there is no room but for one word under the other
+      for (const o of s.one) s.once(o, 'keys', '{throttle} to go, {brake} to brake, {steer} to steer');
 
       const late = g.time + 14; yield () => s.one.every((o) => o.ready) || g.time > late;
       for (const o of s.one) o.car.driver = null; s.phase = 'duel'; s.began = g.time; g.log('duel', s.stretch + 1); g.ui.goal('Open the gap'); g.ui.banner('DUEL', { color: 'yellow', seconds: 1.6 }); g.sound.music('music_race_video', { gain: 0.3 });

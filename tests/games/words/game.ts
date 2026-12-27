@@ -13,14 +13,14 @@ export const SCENES: Record<string, (g: Game) => void> = {
   readings(g) { g.ui.gauge('battery', () => 0.6); g.ui.gauge('reels', () => 3, { label: 'REELS' }); g.ui.gauge('stream', () => 'rising', { label: 'STREAM' }); },
   camera(g) { g.cam.stamp('cctv'); },
   bay(g) { g.cam.stamp('cctv', { lines: () => ['LOADING BAY'] }); },
-  board(g) { g.ui.race(() => ({ lap: [3, 12], position: [2, 24], time: '1:42.7', flag: 'yellow', rows: [{ place: 1, name: 'Moreau', gap: 'LAP 3' }, { place: 2, name: 'Hayashi', gap: '+4.1', you: true }, { place: 3, name: 'Lindqvist', gap: 'PIT' }] })); },
-  sunday(g) { g.ui.race(() => ({ lap: [171, 200], position: [2, 22], time: '1:42.7', rows: [{ place: 1, name: 'Moreau', gap: '+2 LAPS' }, { place: 2, name: 'Hayashi', gap: 'OUT', you: true }] }), NETWORK); },
+  board(g) { g.ui.race(() => ({ lap: [3, 12], position: [2, 24], time: '1:42.7', speed: 188, flag: 'yellow', rows: [{ place: 1, name: 'Moreau', gap: 'LAP 3' }, { place: 2, name: 'Hayashi', gap: '+4.1', you: true }, { place: 3, name: 'Lindqvist', gap: 'PIT' }] })); },
+  sunday(g) { g.ui.race(() => ({ lap: [171, 200], position: [2, 22], time: '1:42.7', speed: 300, rows: [{ place: 1, name: 'Moreau', gap: '+2 LAPS' }, { place: 2, name: 'Hayashi', gap: 'OUT', you: true }] }), NETWORK); },
   diary(g) { g.ui.note(LETTER, { title: 'Behind the mill', by: 'The Miller' }); },
   form(g) { g.ui.note('Wheel stands still since spring.\nNobody has been inside.', { kind: 'form', by: 'Colleen Barrett' }); },
   label(g) { g.ui.note('Reel one\nReel two', { kind: 'label' }); },
   postcard(g) { g.ui.note('The mill is lovely. We stay another week.', { kind: 'postcard', title: 'Colleen Barrett - The old mill' }); },
   question(g) { g.ui.ask('Open the door of the mill?', { yes: 'Open it', no: 'Walk away' }); },
-  own(g) { g.ui.draw((c) => { c.scale(1.125, 1); write(c, 'WIND FROM THE EAST', 60, 200); romText(c, { rom: DISPLAY, dx: 1.6, dy: 2 }, 'LOW WATER', 60, 290); c.fillStyle = '#fff'; c.font = '24px sans-serif'; c.fillText('old mill', 60, 260); c.textAlign = 'right'; c.fillText('footbridge', 580, 260); }); },
+  own(g) { g.ui.gauge('speed', () => 88, { label: 'KM/H' }); g.ui.draw((c) => { c.scale(1.125, 1); write(c, 'WIND FROM THE EAST', 60, 200); write(c, `${40 + Math.round(g.time)} m`, 60, 232); romText(c, { rom: DISPLAY, dx: 1.6, dy: 2 }, 'LOW WATER', 60, 290); c.fillStyle = '#fff'; c.font = '24px sans-serif'; c.fillText('old mill', 60, 260); c.textAlign = 'right'; c.fillText('footbridge', 580, 260); }); },
   end(g) { g.end({ won: true, title: 'ALL REELS FOUND', lines: ['3 of 3 reels', `${Math.round(g.time)} seconds on tape`, 'Nobody has asked about the miller.'], score: 120 }); },
 };
 
@@ -34,7 +34,7 @@ export default game({
   words: { brief: 'A test: every kind of text a game can show.', names: ['Colleen', 'Barrett', 'Moreau', 'Hayashi', 'Lindqvist'] },
   build(g) {
     g.world.add(new THREE.Mesh(new THREE.PlaneGeometry(80, 80).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x4a4a44 })), { surface: 'grass' }); g.player.walk({ at: [0, 0] }); g.cam.held('hand'); g.cam.stamp('camcorder');
-    (globalThis as unknown as { __scene: (name: string) => void }).__scene = (name) => { for (const id of ['battery', 'reels', 'stream']) g.ui.gauge(id, null); g.ui.race(null); g.ui.draw(null); g.ui.banner(null); g.ui.goal(null); g.ui.tell(''); SCENES[name]!(g); };
+    (globalThis as unknown as { __scene: (name: string) => void }).__scene = (name) => { for (const id of ['battery', 'reels', 'stream', 'speed']) g.ui.gauge(id, null); g.ui.race(null); g.ui.draw(null); g.ui.banner(null); g.ui.goal(null); g.ui.tell(''); SCENES[name]!(g); };
     void g.tune.dark; return {};
   },
   autopilot() {},

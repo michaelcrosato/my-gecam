@@ -1,4 +1,4 @@
-import { keyOf, type Rect, type Room } from './room.ts';
+import { faceOf, keyOf, meets, type Rect, type Room } from './room.ts';
 import type { Space } from './space.ts';
 
 /** Lines of a picture 480 high: prompts stand on this one or higher, messages hang from this one or lower, and so does the hint for the mouse. */
@@ -7,18 +7,18 @@ const OFFERS = 288, MESSAGES = 100, HINT = 116;
 const WAYS = [{}, { but: 'place' }, { hard: true }] as const;
 /** Seconds a message waits for a place that is really free. */
 const PATIENCE = 3;
-/** So much of somebody, from the top of his head, is what one looks at. */
-const FACE = 0.34;
 
 /** Which of goal and messages are shown: all, all but the goal, only the newest message, or none until there is a place. */
 type Shown = '' | 'goal' | 'most' | 'all';
+/** What it costs that something waits. */
+const WAITING: Record<Shown, number> = { '': 0, goal: 1, most: 2, all: 5 };
 /** Where messages may stand: from which edge, how wide, between which lines. All in units of the picture, also beside and below it. */
 interface Lane { x: number; right?: boolean; wide: number; head: number; floor: number }
 interface Size { w: number; h: number }
 /** The screen as it is: the picture on it and its measure, how it is held, whether the picture fills it, and what the thumbs take of it. */
 export interface Screen { on: Space; whole: boolean; box: { x: number; y: number; w: number; h: number }; shape: 'wide' | 'portrait' | 'landscape'; w: number; h: number; /** Width of a notch on the side of the stick: the left one, or in the mirror the right one. */ notch: number; /** The buttons are under the left thumb and the stick is on the right. */ mirrored?: boolean; thumbs: readonly Rect[]; edges: { left: number; right: number } }
 /** Places for everything, and what is lost by it in the coin of the tape: a prompt without a place is dear, a message can wait for one. */
-interface Found { lost: number; at: Rect[]; offer: { x: number; y: number; w: number } | null; column: { lane: Lane; y: number } | null; shown: Shown; hint: { x: number; y: number } | null }
+interface Found { lost: number; at: Rect[]; offer: { x: number; y: number; w: number } | null; column: { lane: Lane; x: number; y: number; s: Size } | null; shown: Shown; hint: { x: number; y: number } | null }
 
 /**
  * Where things stand over the picture: the prompt, goal and messages in one column, the hint for the mouse. They go round what is written
@@ -43,11 +43,13 @@ export class Over {
   /** Where people were filmed when what is up now came: it goes round them then, and stays where it is when they walk on, until the next cut. Nobody reads what hops about. */
   private him: readonly Rect[] | null = null;
   private take = 0;
-  private look(him: readonly Rect[], take: number): void { if (take !== this.take) { this.take = take; this.him = null; this.key = ''; } this.him ??= [...him]; }
+  /** Where the column stands. It stays there while nothing comes in its way, also when what had pushed it aside is gone, until its words are others or a cut shows another place. */
+  private stands: { lane: Lane; x: number; y: number; s: Size; shown: Shown } | null = null;
+  private look(him: readonly Rect[], take: number): void { if (take !== this.take) { this.take = take; this.him = this.stands = null; this.key = ''; } this.him ??= [...him]; }
   constructor(o: { stage: HTMLElement; column: HTMLElement; offers: HTMLElement; pointer: HTMLElement; fit(width: number): void }) { this.stage = o.stage; this.column = o.column; this.offers = o.offers; this.pointer = o.pointer; this.fit = o.fit; }
 
   /** Something has come, gone or changed its words: everything is measured anew. */
-  fresh(screen: Screen, messages: number): void { this.screen = screen; this.messages = messages; this.sizes.clear(); this.key = ''; this.now = null; this.him = null; }
+  fresh(screen: Screen, messages: number): void { this.screen = screen; this.messages = messages; this.sizes.clear(); this.key = ''; this.now = this.him = this.stands = null; }
   /** Has the column grown since it got its place? A font that comes late does that. */
   get grown(): boolean { return this.tall > 0 && this.column.offsetHeight !== this.tall; }
   /** What waits for a place does not grow old meanwhile: whether goal, or all messages but the newest, stand still. */
@@ -65,7 +67,7 @@ export class Over {
   put(room: Room, him: readonly Rect[] = [], take = 0): number {
     if (!this.screen) return 0; this.look(him, take);
     const key = keyOf(room.taken) || 'nothing';
-    if (key !== this.key || !this.found) { this.key = key; this.apply((this.found = this.find(room))); }
+    if (key !== this.key || !this.found) { this.key = key; this.apply((this.found = this.find(room))); this.stands = this.found.column && { ...this.found.column, shown: this.found.shown }; }
     room.taken.push(...this.found.at); return this.found.lost;
   }
 
@@ -83,6 +85,7 @@ export class Over {
       const at = (f.offer ??= { x: W / 2 - w / 2, y: prompts, w }); f.lost += far === Infinity ? 40 : room.inWay({ x0: at.x, x1: at.x + w, y0: at.y - h, y1: at.y }, 0, false, 'place') ? 45 : 0; // no place at all, or only on what the game has drawn
       take('offer', at.x, at.y - h, s);
     }
+    const view = room.taken.find((r) => r.what === 'view'); if (view && room.taken.some((r) => r.what === 'speech')) room.taken.push({ ...view, soft: false }); // what finds no place beside the words of whoever speaks waits until they are said: it does not come down on what one is driving towards
     this.lay(room, f, take);
     if (!this.pointer.hidden) {
       const s = this.size('hint', () => ({ w: this.pointer.offsetWidth * unit.x, h: this.pointer.offsetHeight * unit.y }));
@@ -93,7 +96,8 @@ export class Over {
   }
   /** Goal and messages. Where they do not fit all together the goal waits, then all but the newest message; and where even that has no place it comes as soon as there is one. They go round whoever is filmed; where he fills the picture they lie low across him, as a caption does on television, and on his face only when there is no other way. */
   private lay(room: Room, f: Found, take: (what: string, x: number, y: number, s: Size) => void): void {
-    const lanes = this.lanes(), him = this.him ?? [], faces = him.map((r) => ({ ...r, y1: r.y0 + (r.y1 - r.y0) * FACE })), n = room.taken.length, usual: readonly { but?: string; hard?: boolean; round?: readonly Rect[]; low?: boolean }[] = this.waited > PATIENCE ? WAYS : WAYS.slice(0, 2);
+    const { stands: b } = this, at = b && { x0: b.x, y0: b.y, x1: b.x + b.s.w, y1: b.y + b.s.h }; if (b && !room.taken.some((r) => !/^(?:place|view)$/.test(r.what!) && meets(r, at!))) { const { shown, ...column } = b; f.shown = shown; f.column = column; f.lost += WAITING[shown]; take('message', b.x, b.y, b.s); return; }
+    const lanes = this.lanes(), him = this.him ?? [], faces = him.map(faceOf), n = room.taken.length, usual: readonly { but?: string; hard?: boolean; round?: readonly Rect[]; low?: boolean }[] = this.waited > PATIENCE ? WAYS : WAYS.slice(0, 2);
     const clear = him.length ? [{ round: him }, { round: him, but: 'place' as const }, { round: faces, low: true }, { round: faces, low: true, but: 'place' as const }] : [], early = clear.length && !this.messages && this.waited <= PATIENCE; // a goal by itself can wait a little rather than lie on a face
     for (const { round, low, ...way } of [...clear, ...(early ? [] : usual)] as typeof usual) for (const shown of ['', 'goal', 'most'] as const) {
       if (shown && this.messages < (shown === 'goal' ? 1 : 2)) continue;
@@ -105,7 +109,7 @@ export class Over {
         if (y !== null && (!had || (!low && lane.head === had.lane.head && lane.wide === had.lane.wide && had.y > lane.head + 105 && y < had.y - 20))) had = { lane, x, y, s };
       }
       room.taken.length = n; if (silent) return;
-      if (had) { f.shown = shown; f.column = had; f.lost += shown === 'goal' ? 1 : shown === 'most' ? 2 : 0; take('message', had.x, had.y, had.s); return; }
+      if (had) { f.shown = shown; f.column = had; f.lost += WAITING[shown]; take('message', had.x, had.y, had.s); return; }
     }
     f.shown = 'all'; f.lost += this.messages ? 5 : 2;
   }

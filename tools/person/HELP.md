@@ -45,13 +45,24 @@ while he speaks. In `body.png` a skirt or a long coat tears between the legs in 
 | fingers | `--again hand` |
 | the outline: brim, hem, hair | another `--body` |
 | a garment | say it in the sentence, with the same `--id` |
+| `garments.png`: a belt is green with the shirt, a coat blue from the hip down | `garments.json`, below |
 
 Neither of them costs you the one you had: he stays beside the new one. `./gecam person back trucker_joe` brings him back, photographs and sentence too; once more, and the new one is there again.
+
+**What a dye takes.** Games give people other clothes by dyeing them: the top, trousers or skirt, shoes. The maker finds out by itself which is which, and in `garments.png` you see it: green, blue, red,
+and everything else in its own colour. Whoever comes out in rags is never dyed (`wear: "none"` in his entry), and it says so. If you see better, write it down in `.cache/person/work/trucker_joe/garments.json`
+and call `./gecam person dyes trucker_joe` (10 seconds, nothing else about him changes). Each line: what it is, from which height to which, in metres above the ground.
+```
+[["top", 0.62, 1.55],                                          a long coat, down to its hem
+ ["trousers", 0.1, 0.62],
+ ["none", 0.94, 0.99, {"light": [0, 30], "last": true}]]       a belt: only what is dark (0 black, 100 white) in this strip
+```
+More words for the braces, such as `tilt` for a belt or `turn` for what is only in front, stand at the top of `tools/person/garments.py`, with the people of the library as examples.
 
 **Where he is**
 ```
 library/people/trucker_joe.blobs         he himself, 0.45 MB, with his entry in library/index/people.json: both belong into the repository
 .cache/person/work/trucker_joe/sides     the photographs: photo.png, guide.png (what it was made over), ask.txt (what was asked); also corners, head, hand. Something odd? Look here first
-.cache/person/out/trucker_joe/           body.png and close.png, him in flat light; before/ is the one before him
+.cache/person/out/trucker_joe/           body.png and close.png, him in flat light; garments.png, what a dye takes; before/ is the one before him
 ```
 In a game: `g.people.add('trucker_joe', { at: [0, -3] })`. The tape hides his face until you say `signed: true`, or `faces: 'shown'` in game() for everybody: `./gecam help camera`.

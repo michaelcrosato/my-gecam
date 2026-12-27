@@ -7,11 +7,14 @@ import { ACTS, GAITS } from '../engine/src/people/acts.ts';
 import { mouthOf } from '../engine/src/people/face.ts';
 import { HABITS } from '../engine/src/people/habits.ts';
 import type { Person } from '../engine/src/people/index.ts';
+import { blobAt } from '../engine/src/people/blobs.ts';
 import { FITS } from '../engine/src/people/load.ts';
+import { dress, type Dye, likeSkin, worn } from '../engine/src/people/look.ts';
 import { J, N, PARENT, Skeleton80 } from '../engine/src/people/rig.ts';
 import { rounded, type Shape } from '../engine/src/people/shape.ts';
+import { PART } from '../engine/src/render/blob.ts';
 import { skinPieces } from '../engine/src/render/sync.ts';
-import { bodies, clips, DT, field, flat, held, house, index, lab, load, out, same, skinOf, slab, spot, state, V } from './people-lab.ts';
+import { bodies, clips, DT, field, flat, held, house, index, lab, load, out, read, same, skinOf, slab, spot, state, V } from './people-lab.ts';
 import { slower } from './helpers/speed.ts';
 import { type Bar, Hands } from '../engine/src/vehicles/flight-hands.ts';
 import { ring, rod, type Thing } from '../engine/src/vehicles/grip.ts';
@@ -51,6 +54,26 @@ describe('people', () => {
       const l = lab(5, true), p = l.people.add(id, { at: [0, 0] }); if (act === 'walk') p.goTo([0, -20]); else p.act(act, { seconds: 60 }); l.run(3); p.joint('head'); const drawn = skinOf(p, 2), solid = (p.body.root.getObjectsByProperty('isSkinnedMesh', true) as THREE.SkinnedMesh[]).find((q) => q.name === 'rays')!;
       const parts = skinPieces(solid); let n = 0, off = 0; for (const q of parts) { m.multiplyMatrices(solid.skeleton.bones[q.bone].matrixWorld, solid.skeleton.boneInverses[q.bone]); for (let i = 0; i < q.triangles.pos.length; i += 9) { let near = 1; for (let c = 0; c < 9 && near > 0.05 ** 2; c += 3) { v.fromArray(q.triangles.pos, i + c).applyMatrix4(m); for (let k = 0; k < drawn.length; k += 3) near = Math.min(near, (drawn[k] - v.x) ** 2 + (drawn[k + 1] - v.y) ** 2 + (drawn[k + 2] - v.z) ** 2); } n++; if (near > 0.05 ** 2) off++; } } // all three corners: the lids that close a piece meet in the middle of the body
       assert.ok(parts.length >= 16, `${id}: ${parts.length} pieces`); assert.ok(off / n < 0.015, `${id}, ${act}: ${((100 * off) / n).toFixed(1)}% of the light body is somewhere else`);
+    }
+  });
+  test('a game with torches can forbid clothes that look like bare skin in their light, whatever chance draws and whatever somebody was photographed in', () => {
+    const skin = ['#d8957d', '#c98a72', '#a9705a', '#c8a27c', '#8b6244', '#7d4741', '#5a2632', '#e6dcc4', '#ffffff', '#85857f', '#3b3b3d', '#46586a'], kept = ['#35503f', '#355553', '#3b5a6b', '#1f3a5c', '#2b4a73', '#264d3b'], lin = (hex: string) => { const c = new THREE.Color(hex); return [c.r, c.g, c.b]; }; // salmon, tan, brown, wine red, cream, white, grey, charcoal, blue-grey: seen in the torch of WARRANT
+    for (const c of skin) assert.ok(likeSkin(lin(c)), c); for (const c of kept) assert.ok(!likeSkin(lin(c)), c); assert.ok(!likeSkin(lin('#3a4350'), true), 'dark jeans are trousers'); assert.ok(likeSkin(lin('#857a68'), true), 'beige ones could be bare legs');
+    let before = 0, n = 0; for (const id of ['man_denim_jacket', 'woman_cardigan', 'woman_long_hair']) for (let seed = 1; seed <= 60; seed++) {
+      const proto = bodies.get(id)!, { mean } = proto.dye!, first = seed % 5 === 0, [free, safe] = [false, true].map((no) => dress(proto.wear, proto.dye, new Random(seed), first, no)) as [Dye, Dye]; n++; if (likeSkin(worn(mean![0]!, free[0]))) before++; else if (!likeSkin(worn(mean![1]!, free[1]), true)) assert.deepEqual(safe, free, 'what is no skin stays as it was drawn');
+      assert.ok(!likeSkin(worn(mean![0]!, safe[0])) && !likeSkin(worn(mean![1]!, safe[1]), true), `${id} ${seed}: ${worn(mean![0]!, safe[0])}`); }
+    assert.ok(before > n * 0.6, `${before} of ${n} would have been taken for bare skin`); const police = bodies.get('police_vest')!; assert.deepEqual(dress(police.wear, police.dye, new Random(3), false, true), dress(police.wear, police.dye, new Random(3), false), 'a uniform stays a uniform');
+    // the big man in his one dark coat: warm and nearly black, in the torch a broad tan back; and somebody without clothes
+    const coat = { mean: [lin('#2b2825'), lin('#2a2725'), null] }, bright = (c: readonly number[]) => 0.2126 * c[0]! + 0.7152 * c[1]! + 0.0722 * c[2]!; assert.ok(likeSkin(coat.mean[0]!)); for (let seed = 1; seed <= 20; seed++) { const d = dress('none', coat, new Random(seed), true, true), c = worn(coat.mean[0]!, d[0]); assert.ok(!likeSkin(c), `coat ${seed}: ${c}`); assert.deepEqual(d[1], d[0], 'in one piece'); assert.ok(bright(c) > 1.5 * bright(coat.mean[0]!), 'so nearly black it would show nothing but the warm gleam of the lamp'); }
+    assert.deepEqual(dress('none', null, new Random(2), true, true), dress('none', null, new Random(2), true)); assert.deepEqual(dress('none', coat, new Random(2), true), dress('none', null, new Random(2), true), 'without that wish it keeps its colour');
+    const l = lab(3, true), top = (o: THREE.Object3D): THREE.Vector4 => { let d: any = null; o.traverse((x: any) => { d ??= x.userData.dye?.[0] ?? null; }); return d; }, mean = bodies.get('woman_cardigan')!.dye!.mean![0]!; l.g.spec = { clothes: 'notSkin' }; for (let i = 0; i < 12; i++) assert.ok(!likeSkin(worn(mean, top(l.people.add('woman_cardigan', { at: [i, 0] }).object))), `person ${i}`);
+  });
+  test('and that goes for every bit of cloth on the trunk, down to the blouse under the cardigan and the belt', async () => {
+    const lin = (v: number) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4); for (const id of ['woman_long_cardigan', 'woman_cardigan', 'woman_long_hair', 'man_hoodie', 'man_track_jacket', 'man_denim_cap', 'man_heavy_coat']) { // all whom one meets in WARRANT
+      const proto = bodies.get(id) ?? (await read(id)), { cloud } = proto.blobs!; bodies.set(id, proto); const l = lab(6, true); l.g.spec = { clothes: 'notSkin' }; for (let i = 0; i < 4; i++) {
+        let dye: Dye | null = null; l.people.add(id, { at: [i, 0] }).object.traverse((o: any) => { dye ??= o.userData.dye ?? null; }); const bare: string[] = []; let n = 0;
+        for (let k = 0; k < cloud.n[0]!; k += 2) { const b = blobAt(cloud, k); if (b.part !== PART.clothes || b.alpha < 0.3) continue; n++; const c = b.code ? worn(b.color.map(lin), dye![b.code - 1]!) : b.color.map(lin); if (b.code < 2 && c[1]! > 0.012 /* what is black shows nothing */ && likeSkin(c)) bare.push(`${b.color.map((v) => Math.round(v * 255))} at ${b.place.map((v) => v.toFixed(2))}, garment ${b.code}`); }
+        assert.ok(n > 3000 && bare.length < n * 0.02, `${id} ${i}: ${bare.length} of ${n} bits of cloth would look like skin, such as ${bare.slice(0, 3).join(' | ')}`); }
     }
   });
   test('whoever takes the place of somebody wears his clothes; every further one of a kind has others', () => {
@@ -260,6 +283,10 @@ describe('bodies', () => {
   });
   test('get down from where no way starts, and do not climb the furniture when pushed', () => {
     const l = lab(44); l.g.world.add(slab(0, 0.35, 0, 0.7, 0.7, 0.7)); const p = l.people.add('man_denim_jacket', { at: [0, 0.7, 0] }), t = p.goTo([4, 4]); l.run(9); assert.ok(t.done && p.position.distanceTo(V(4, 0, 4)) < 0.6, `at ${p.position.toArray()}`); l.g.world.add(slab(4, 0.3, 5, 2, 0.6, 1)); for (let i = 0; i < 8; i++) { p.nudge(0, 1.8, 0.5); l.run(0.5); } assert.ok(p.position.y < 0.22, `${p.position.y.toFixed(2)} m up`);
+  });
+  test('a long coat holds the knees of whoever falls in it together, or its hem would be torn between them', async () => {
+    if (!bodies.has('man_heavy_coat')) bodies.set('man_heavy_coat', await read('man_heavy_coat')); const apart = (id: string): number[] => Array.from({ length: 14 }, (_, seed) => { const l = lab(seed + 1, true), r = new Random(seed + 90), p = l.people.add(id, { at: [0, 0], facing: r.range(0, 360) }); l.run(0.4); if (seed % 3 === 0) { p.goTo([0, -6], { run: true }); l.run(0.8); } const at = p.position; p.hit(1e6, V(at.x + r.range(-3, 3), 1.5, at.z + r.range(-3, 3)), V(at.x + r.range(-0.15, 0.15), r.range(0.4, 1.6), at.z)); l.run(5); const a = spot(p, 'leftLowerLeg'), b = spot(p, 'rightLowerLeg'); assert.ok(!p.alive && p.position.y < 0.3); return a.distanceTo(b); });
+    const coat = apart('man_heavy_coat'), jacket = apart('man_denim_jacket'); assert.ok(Math.max(...coat) < 0.42, `in the coat ${coat.map((d) => d.toFixed(2))}`); assert.ok(Math.max(...jacket) > 0.5, `in trousers ${jacket.map((d) => d.toFixed(2))}`);
   });
   test('without strength fall and lie still, also inside a crate, and are never thrown', () => {
     for (let seed = 1; seed <= 24; seed++) { const l = lab(seed), r = l.g.rng.fork('b') as Random; for (let i = 0; i < 3; i++) l.g.world.add(slab(r.range(-1.6, 1.6), 0.5, r.range(-1.6, 1.6), r.range(0.4, 1), r.range(0.3, 1.2), r.range(0.4, 1))); const p = l.people.add('police_vest', { at: [0, 0] }), floor = p.position.y; let top = 0; if (seed % 3) p.wound({ bleeds: 1 + (seed % 4) }); else p.hit(200, V(3, 1.4, 1)); l.run(8, () => { if (!p.alive) top = Math.max(top, p.position.y - floor); }); assert.ok(!p.alive && top < 1.3, `seed ${seed}: ${top.toFixed(2)} m up`); const was = p.position.clone(); l.run(1); assert.ok(was.distanceTo(p.position) < 0.002, `seed ${seed}: still moves`); }

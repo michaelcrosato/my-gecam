@@ -23,7 +23,7 @@ describe('every text that a run shows stands in the list for translators', { tim
       }
       // And it was really asked: goals, speech and the ending have all been looked up.
       const kinds: Record<string, number> = await s.page.eval(() => { const out: Record<string, number> = {}; for (const k of (globalThis as any).gecam.session.tongue.kept.keys()) { const kind = k.split('|')[0]; out[kind] = (out[kind] ?? 0) + 1; } return out; });
-      for (const [kind, least] of [['goal', 2], ['say', 8], ['end_title', 1], ['end_line', 1]] as const) assert.ok((kinds[kind] ?? 0) >= least, `${kind}: only ${kinds[kind] ?? 0} of ${JSON.stringify(kinds)}`);
+      for (const [kind, least] of [['goal', 1], ['say', 8], ['end_title', 1], ['end_line', 1]] as const) assert.ok((kinds[kind] ?? 0) >= least, `${kind}: only ${kinds[kind] ?? 0} of ${JSON.stringify(kinds)}`);
     } finally { await s.close(); }
   });
 

@@ -4,6 +4,7 @@ export class Recorder {
   static codecs(o: { width: number; height: number; fps: number; bitrate: number; sampleRate?: number }): Promise<{ video: unknown; audio: unknown } | null>;
   static download(clip: SavedClip): void;
   frame(picture: GPUTexture | GPUCanvasContext, time?: number, shape?: number): boolean;
+  rest(): void;
   readonly seconds: number;
   readonly stats: { frames: number; encoded: number; droppedBusy: number; droppedQueue: number; bytes: number; soundGaps: number };
   readonly width: number;

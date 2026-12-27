@@ -18,7 +18,7 @@ export default game({ title: 'UNIT 12', camera: 'hi8', date: '1993-11-12 23:20',
 **Player**
 ```ts
 g.player.walk({ at: [0, 4], facing: 0 });   // more: as (then also name, voice), health 100, speed 1.75, run 4.6 (m/s), jump (true: a phone gets a button for it too; false: he cannot), stamina 14 (seconds of running), hits, mercy, heals, sleeves, gloves
-g.player.drive(car);  g.player.drive(car, { gears: 'manual' });  g.player.fly(plane);
+g.player.drive(car);  g.player.drive(car, { gears: 'manual' });  g.player.fly(plane);   // gears by the player's choice: choices: { gears: ['Gears', { auto: 'Automatic', hand: 'By hand' }, 'auto'] }; then How to play has the keys
 g.player.boards(car);   // he gets in and out himself, at the door, with interact: needs controls: ['shooter', 'drive'], all about it in `help input`
 g.cam.cut(() => { g.player.walk({ at: [2, 0] }); g.cam.held('hand'); });   // your scene puts him out. What a later walk() does not name stays: wounds, pace, clothes
 const open = g.player.usable(door, { label: 'Open', use: () => swing(), hold: 0, reach: 2.1, when: () => !locked });  open.remove();
@@ -27,7 +27,7 @@ g.player.torch = { on: true, battery: 1, drain: 1 / 480, at: 'camera' };   // or
 g.player.hurt(30, from);  g.player.warp([2, -8], 90);  g.player.frozen = true;  g.player.fear = 0.8;  g.player.lean = 1;   // frozen: a scene is on, and on a phone the controls step aside; fear: trembling, fades
 g.player.position  .heading  .pitch  .speed  .health  .alive  .crouching  .lean  .head  .chest  .looking(3)?.object  .person  .vehicle  .carry   // carry: your own list of strings
 ```
-**usable** takes an object, a person or a place, and is gone with it. The prompt shows within `reach` metres, less than 57 degrees off the way the player faces, up to 2.2 m higher or lower,
+**usable** takes an object, a person or a place, and is gone with it. The prompt shows within `reach` metres, less than 35 degrees off the way the player faces (more where a part of it is nearer: a car beside one), with no wall between, up to 2.2 m higher or lower,
 while `when` says so; the best placed one wins. `hold: 2`: the button must be held for 2 s, and the prompt says so. Works from a car too. Doors of generated houses bring their own.
 **What one sees.** Without `as`: two forearms and what they hold; no legs, shadow or reflection, and nothing at all with empty hands. With `as` (any person): own arms and gun from
 'chest' and 'head' (there along the sights), own shadow and reflection, and others can film you. `sleeves` for the two forearms: shirt (default) bare jacket desert woodland olive black
