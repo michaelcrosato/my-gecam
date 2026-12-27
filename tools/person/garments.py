@@ -12,24 +12,26 @@ from scipy.spatial import cKDTree
 CLOTHES, SKIN, HAND, SHOES = 0, 6, 5, 7  # parts, as in blobs.py
 KEEPS, TOP, LEGS, FEET = range(4)
 
-# What only eyes can tell, person by person: all cloth between two heights (metres, soles at 0) is this garment. wide: only so far from the middle. light, red, warm: only what has this
+# What only eyes can tell, person by person: all cloth between two heights (metres, soles at 0) is this garment. wide: only so far from the middle (0.33 if
+# not said, so that sleeves and cuffs are left alone). skin: what counts as skin as well. light, red, warm: only what has this
 # lightness (L), this much red against green (a), this much yellow against blue (b). front: not on the back. piece: whole pieces that have their middle there.
 KNOWN = {
     'cook': [(TOP, 0.3, 1.0, dict(light=(55, 101))), (LEGS, 0.1, 0.98, dict(light=(0, 38))), (FEET, 0, 0.1, {})],
     'doctor': [(LEGS, 0.11, 0.6, {}), (FEET, 0, 0.1, {})],
     'farmer': [(TOP, 0.92, 1.2, {}), (LEGS, 0.33, 0.905, {}), (FEET, 0, 0.36, dict(warm=(20, 99))), (FEET, 0, 0.3, {})],
-    'fighter_afghan': [(TOP, 0.565, 1.55, {})],
+    'fighter_afghan': [(TOP, 0.565, 1.55, {}), (FEET, 0, 0.1, dict(light=(0, 33), skin=True))],
     'firefighter': [(FEET, 0, 0.1, {})],
     'grandfather': [(FEET, 0, 0.1, {})],
     'guard_red_beret': [(LEGS, 0.2, 0.8, {}), (FEET, 0, 0.165, {})],
     'lumberjack': [(LEGS, 0.1, 0.92, {})],
     'man_bald_tie': [(KEEPS, 1.0, 1.56, dict(wide=0.07, light=(0, 64))), (KEEPS, 0.94, 0.99, dict(light=(0, 20))), (FEET, 0, 0.085, {})],
     'man_balding': [(KEEPS, 0.94, 1.0, dict(light=(0, 30)))],
-    'man_black_suit': [(TOP, 0.8, 1.2, {}), (LEGS, 0.1, 0.77, {})],
+    'man_black_suit': [(TOP, 0.8, 1.2, dict(light=(0, 45))), (LEGS, 0.1, 0.77, {})],
     'man_blue_shirt': [(FEET, 0, 0.1, {})],
     'man_diamond_sweater': [(TOP, 0.93, 1.5, {})],
     'man_down_jacket': [(FEET, 0, 0.095, {})],
-    'man_heavy_coat': [(TOP, 0.635, 1.62, {}), (LEGS, 0.1, 0.635, {}), (FEET, 0, 0.1, {})],
+    'man_grey_jacket': [(TOP, 0.85, 1.0, dict(light=(0, 40), warm=(-4, 4)))],
+    'man_heavy_coat': [(TOP, 0.635, 1.62, dict(wide=9)), (LEGS, 0.1, 0.635, {}), (FEET, 0, 0.1, {})],
     'man_miner': [(FEET, 0, 0.42, {})],
     'man_waistcoat': [(TOP, 0.945, 1.55, {}), (LEGS, 0.1, 0.905, {})],
     'mechanic': [(TOP, 0.905, 1.2, {}), (LEGS, 0.12, 0.89, {})],
@@ -40,22 +42,22 @@ KNOWN = {
     'police_swat': [(FEET, 0, 0.23, {})],
     'police_vest': [(KEEPS, 0.955, 0.985, dict(light=(0, 24)))],
     'racing_driver': [(LEGS, 0.12, 0.895, {})],
-    'runner': [(FEET, 0, 0.17, {})],
+    'runner': [(FEET, 0, 0.19, {})],
     'soldier_cap_woodland': [(FEET, 0, 0.195, {})],
     'soldier_desert': [(FEET, 0, 0.21, {})],
     'soldier_olive': [(FEET, 0, 0.115, {})],
-    'soldier_woodland': [(TOP, 0.85, 1.6, {}), (FEET, 0, 0.16, {})],
-    'woman_blue_blouse': [(TOP, 0.915, 1.45, {}), (LEGS, 0.41, 0.895, {}), (FEET, 0, 0.385, {})],
+    'soldier_woodland': [(TOP, 0.85, 1.6, dict(wide=0.42)), (FEET, 0, 0.16, {})],
+    'woman_blue_blouse': [(TOP, 0.915, 1.45, {}), (LEGS, 0.41, 0.895, dict(light=(0, 30), skin=True)), (FEET, 0, 0.385, {})],
     'woman_cardigan': [(FEET, 0, 0.26, dict(warm=(1.5, 99))), (FEET, 0, 0.1, {})],
     'woman_leather_jacket': [(KEEPS, 0.9, 1.06, dict(light=(0, 12))), (FEET, 0, 0.35, {})],
     'woman_long_cardigan': [(TOP, 0.73, 1.02, {}), (LEGS, 0.1, 0.98, dict(light=(0, 20), wide=0.055, front=True)), (KEEPS, 0.85, 1.52, dict(light=(60, 101), wide=0.12, front=True))],
-    'woman_navy_suit': [(TOP, 0.86, 1.1, {}), (LEGS, 0.1, 0.83, {})],
+    'woman_navy_suit': [(TOP, 0.86, 1.1, dict(light=(0, 45))), (LEGS, 0.1, 0.83, {})],
     'woman_parka': [(FEET, 0, 0.3, dict(warm=(1.5, 99))), (FEET, 0, 0.18, {})],
     'woman_party_blond': [(FEET, 0, 0.45, {})],
-    'woman_party_curls': [(LEGS, 0.5, 0.86, dict(piece=True))],
+    'woman_party_curls': [(LEGS, 0.5, 0.86, dict(piece=True)), (FEET, 0, 0.12, dict(light=(0, 30), skin=True))],
     'woman_red_blazer': [(TOP, 0.875, 1.3, {}), (LEGS, 0.1, 0.86, {}), (FEET, 0, 0.09, {})],
     'woman_short_blond': [(TOP, 0.925, 1.1, {})],
-    'woman_skirt_suit': [(TOP, 0.93, 1.5, {}), (LEGS, 0.405, 0.9, {})],
+    'woman_skirt_suit': [(TOP, 0.93, 1.5, {}), (LEGS, 0.39, 0.9, dict(light=(0, 45), skin=True))],
     'woman_wool_coat': [(TOP, 0.383, 1.3, {}), (KEEPS, 1.15, 1.6, dict(red=(3, 99))), (LEGS, 0.27, 0.383, {}), (FEET, 0, 0.27, {})],
     'worker_dungarees': [(LEGS, 1.0, 1.55, dict(warm=(-99, -7)))],
 }
@@ -225,9 +227,10 @@ def garments(x, normal, color, part, code, name, joints, own, id='', told=None):
         worn[go] = best[go]
     if own:
         alone(worn, i, j, x)
-    cloth = ~never & (beyond < 0.05)
+    worn[np.isin(part, (SKIN, HAND)) & (worn == FEET)] = KEEPS
+    cloth = (~never | (worn > 0)) & (beyond < 0.05)
     for label, low, high, how in KNOWN.get(id, ()):
-        m = cloth & (y > low) & (y < high) & (np.abs(x[:, 0]) < how.get('wide', 9))
+        m = ((name != 'gear') if how.get('skin') else cloth) & (y > low) & (y < high) & (np.abs(x[:, 0]) < how.get('wide', 0.33))
         for k, times, key in ((0, 2.2, 'light'), (1, 1, 'red'), (2, 1, 'warm')):
             if key in how:
                 m &= (L[:, k] * times > how[key][0]) & (L[:, k] * times < how[key][1])
@@ -245,7 +248,8 @@ def garments(x, normal, color, part, code, name, joints, own, id='', told=None):
         best = votes.argmax(1)
         go = (votes[np.arange(len(at)), best] > 0.6 * votes.sum(1)) & (votes.sum(1) > 4) & cloth & (best != worn)
         worn[go] = best[go]
-    worn[(name == 'gear') | (beyond > GLOVES.get(id, 0.05)) | np.isin(part, (SKIN, HAND)) & (worn == FEET)] = KEEPS
+    islands(worn, i, j)
+    worn[(name == 'gear') | (beyond > GLOVES.get(id, 0.05))] = KEEPS
     out[at] = worn
     if told is not None:
         told.update(piece=piece, at=at)
@@ -311,3 +315,21 @@ def alone(worn, i, j, x, small=450):
         near = np.full(len(many), 9.0)
         np.minimum.at(near, group[few], cKDTree(x[main]).query(x[few])[0])
         worn[few[near[group[few]] > 0.02]] = KEEPS
+
+
+def islands(worn, i, j, small=90):
+    """a few blobs of one garment in the middle of another belong to that one"""
+    for _ in range(3):
+        same = (worn[i] == worn[j]) & (worn[i] > 0)
+        _, group = connected_components(coo_matrix((np.ones(same.sum()), (i[same], j[same])), (len(worn),) * 2), directed=False)
+        many = np.bincount(group)
+        a, b = np.r_[i, j], np.r_[j, i]
+        out = (worn[a] > 0) & (many[group[a]] < small) & (group[a] != group[b])
+        votes = np.zeros((len(many), 4))
+        np.add.at(votes, (group[a[out]], worn[b[out]]), 1)
+        best = votes[:, 1:].argmax(1) + 1
+        go = votes[np.arange(len(many)), best] > 0.7 * np.maximum(votes.sum(1), 1)
+        m = go[group] & (worn > 0) & (many[group] < small) & (best[group] != worn)
+        if not m.any():
+            return
+        worn[m] = best[group][m]
