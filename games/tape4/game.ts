@@ -213,9 +213,9 @@ export default game({
     if (g.players.length > 1) for (const { person } of g.players as any[]) { person.hold('camcorder'); person.act('film', { loop: true }); }        // each of them has one before the face, and that is where the light comes from
 
     // ---- the five things
-    /** The red light of a machine that runs: on top of it, where it is seen from every side, and it blinks (`show`). With `glow` the leaves round it turn red as well, and one finds it from eight metres. */
-    const led = (parent: any, x: number, z: number, glow = false) => {
-      const top = new THREE.Box3().setFromObject(parent).max.y - parent.getWorldPosition(new THREE.Vector3()).y, m = new THREE.Mesh(new THREE.SphereGeometry(glow ? 0.014 : 0.008, 10, 8), new THREE.MeshStandardMaterial({ color: 0x300000, emissive: 0xff0000, emissiveIntensity: glow ? LED : LED / 12 })); m.position.set(x, top / (parent.scale?.y || 1), z); parent.add(m);
+    /** The red light of a machine that runs: on top of it, where it is seen from every side, or at a height `y` of its own, and it blinks (`show`). With `glow` the leaves round it turn red as well, and one finds it from eight metres. */
+    const led = (parent: any, x: number, z: number, glow = false, y?: number) => {
+      const top = y ?? new THREE.Box3().setFromObject(parent).max.y - parent.getWorldPosition(new THREE.Vector3()).y, m = new THREE.Mesh(new THREE.SphereGeometry(glow ? 0.014 : 0.008, 10, 8), new THREE.MeshStandardMaterial({ color: 0x300000, emissive: 0xff0000, emissiveIntensity: glow ? LED : LED / 12 })); m.position.set(x, top / (parent.scale?.y || 1), z); parent.add(m);
       const l = glow ? g.light.lamp({ kind: 'bulb', lm: 110, color: '#ff0600', radius: 0.014, at: [x, m.position.y + 0.09, z], bare: true }) : null; if (l) parent.add(l); own.leds.push({ m, l, full: m.material.emissiveIntensity });
     };
     // Owen's recorder lies on a log by the water: among the leaves nobody would see its light
@@ -227,7 +227,7 @@ export default game({
       g.props.add('radio', { at: [-6.2, drumTop, -51.4], facing: 20 }),
       g.props.add('key_ring', { at: house.spots.child, facing: 20 }),
     ];
-    led(things[1], 0.04, 0.05, true); led(things[3], 0, 0.03);
+    led(things[1], 0.04, 0.05, true); led(things[3], 0, 0.03, false, 0.2); // on the radio's body: its antenna is the highest thing of it
     const extra = [[42.2, -5.6, 80], [43.1, -6.3, 200], [42.5, -6.4, 140]].map(([x, z, f]) => g.props.add('polaroid_photo', { at: [x!, z!], facing: f! }));
     const pack = g.props.add('backpack', { at: [-5, -50.6], facing: 200 });
     const kid = house.spots.child!, near = (x: number, z: number) => [kid.x + x, kid.y, kid.z + z] as [number, number, number];
@@ -663,6 +663,7 @@ function* outside(g: any, s: any): any {
   yield 1.5; if (s.over) return;
   // whoever has gone on from the car keys has never been followed: it still stands where it was made, at the other end of the wood. Out of his sight it comes nearer, round the house
   if (close(g, s.it.position) > 30) { const at = unseen(g, s, 17); s.it.position.set(at.x, at.y, at.z); }
+  s.it.object.visible = true; // and nobody but the first encounter has shown it yet
   s.hunt = s.it.stalk(g.players.length > 1 ? g.players : g.player, { patience: 0, rest: 6, speed: 3.3, light: 1, near: 6 });
   s.hunt.on('caught', () => taken(g, s));
   s.hunt.charge();

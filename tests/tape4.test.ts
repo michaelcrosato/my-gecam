@@ -19,7 +19,7 @@ describe('TAPE 4 with the car keys', { timeout: gpu ? 2400000 : 600000 }, () => 
     }
   });
   test('it comes from there on as well: whoever stands still outside is caught within 20 seconds', async () => {
-    await s.call('begin', false, 1, false, KEYS); await s.call('advance', 0.5, 0); await is((g) => void g.player.warp([-53.5, -67.5], 60)); const from = 0.5, st = await s.call('advance', 22, 0);
+    await s.call('begin', false, 1, false, KEYS); await s.call('advance', 0.5, 0); await is((g) => void g.player.warp([-53.5, -67.5], 60)); await s.call('advance', 5, 0); assert.equal(await is((_g, s) => !!s.hunt && s.it.object.visible), true, 'what hunts him cannot be seen'); const from = 0.5, st = await s.call('advance', 17, 0);
     assert.equal(st.over?.won, false, `after ${st.time.toFixed(1)} s it is ${await is((_g, s) => Math.round(s.hunt?.distance ?? -1))} m away`); const at = st.journal.find((q: any) => /^caught/.test(q[1]))?.[0]; assert.ok(at - from < 20, `caught after ${at} s`);
   });
   test('in get-out it leaves the closet: whoever stands still has it upon him before the time is up', async () => {
