@@ -182,7 +182,7 @@ async function screens(c) {
     try {
       await wait(3000); await snap();
       if (phone) { await p.touch([{ x: width / 2, y: height / 2, id: 1 }]); await p.touch([]); await wait(400); }
-      await p.eval(() => { const x = __gecamSession; if (x.phase === 'title') return x.begin(false); }); await wait(3500); await snap();
+      await p.eval(async () => { const x = __gecamSession; while (x.screens?.busy) await new Promise((r) => setTimeout(r, 50)); if (x.phase === 'title') return x.begin(false); }); await wait(3500); await snap(); // the tap has started it, perhaps slowly: twice at once would leave it standing still
       await p.eval(() => __gecamSession.pause(true)); await wait(900); await snap();
       if (end === undefined && (end = await toTheEnd(p, 120))) await wait(1800); else await p.eval(async (r) => { const s = __gecamSession; s.stop(); await new Promise((r) => setTimeout(r, 100)); await s.begin(false); s.loop(); s.run.end(r); }, end ? { won: end.won, title: end.title, lines: end.lines, score: end.score } : { won: true, title: 'TEST ENDING', lines: ['What a results screen says', 'Second line'], score: 1234 }).then(() => wait(4500));
       await snap(); const { sheet } = await import('./sheet.mjs'), way = !phone ? '' : height > width ? '-upright' : '-flat', out = c.flags.out ? path.resolve(c.flags.out) : path.join(c.outDir(dir), 'screens.png'), f = c.flags.out && sizes.length === 1 ? out : out.replace(/(\.png)?$/, `${way}.png`); // each window its own file: they are looked at one by one

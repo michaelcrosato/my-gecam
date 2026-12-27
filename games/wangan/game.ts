@@ -22,7 +22,10 @@ export default game({
       + 'Ogawa makes the video and talks over the radio from the car behind: excited, practical, in simple sentences. Midori is a young woman, quick and cheeky. The Dentist really is a dentist: exquisitely polite, he jokes about his insurance and his bedtime. The driver of the Black GT says almost nothing. The rivals know each other and respect a good driver. '
       + 'A "duel" is a race between two cars, decided by the gap between them. "Nerve" is the courage of the driver, shown in per cent. "On tape" means that somebody has at last been filmed. PS is horsepower and stays. Two can play against each other: they are called RED and BLUE, and Ogawa talks to both.',
     names: ['Wangan', 'Midori', 'Ogawa', 'Tokyo'],
-    notes: { NERVE: 'how much courage the driver has left, in per cent', WIN: 'a duel was won', LOST: 'a duel was lost', 'TO THE RIVAL': 'below a distance: so far to the rival', YOU: "the player's car", SUNRISE: 'the night is over, and with it the game', SLIPSTREAM: 'he drives in the calm air behind another car' },
+    notes: { NERVE: 'how much courage the driver has left, in per cent', WIN: 'a duel was won', LOST: 'a duel was lost', 'TO THE RIVAL': 'below a distance: so far to the rival', YOU: "the player's car", SUNRISE: 'the night is over, and with it the game', SLIPSTREAM: 'he drives in the calm air behind another car',
+      'GOAL {limit} m': 'So far ahead of the rival one has to get to win the duel', '+{gap} m': 'Large, over a bar: so far ahead the player is', '{gap} m': 'Large: so far behind the player is, as in -56 m, or before a duel so far to the rival', '{n} m': 'Large: metres still to go, or to the rival', '{n} s': 'Large: so long he has held out already',
+      'OF {of} SECONDS': 'Below a time: so long he has to hold out', 'OF {of} CLOSE PASSES': 'Below a number: so many cars he has to pass closely', '{gap} m AHEAD': 'Below WIN: the gap that has won the duel', '{gap} m BEHIND': 'Below LOST: the gap that has lost it', 'duel {n}': 'The first, second or third duel of the night', '{won} to {count} duels': 'Two players: so many duels each has won, the winner first', '{top} and {top_2} km/h at the most': 'The highest speed of two players, the winner first',
+    },
   },
   // how it was made, for the credits
   about: {

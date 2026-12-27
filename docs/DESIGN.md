@@ -187,6 +187,9 @@ distortion are as large in every window, and the light meter looks at the same 4
   other place; words that are up keep their line until others come, and new ones are written above a hint at the foot. What a player had been told before a talk (the game holds him still,
   before somebody) waits until that is over (`Hud.talk`). What people say stays in the recording even on a phone, and still goes with a flick as those cards do: a finger that comes down on it
   takes hold of it (`Hud.grab`), unless it goes up or down, for then it means the view or the stick.
+- **Speech stands at the foot** (`Ui.berth`), where a caption decoder has always written, with two exceptions. What the thumbs leave of an upright picture ends in the middle of the view, where road
+  and sky meet and everybody is whom one has to see: there it stands in the sky, clear of the horizon and of every head, and the cards keep off the horizon as well. And a second picture at the
+  foot does not drive it up into the view: it stands beside that, in shorter rows if it has to.
 - **Rules never ask the window.** `g.cam.inFrame` and `g.cam.shot` always mean a 4:3 picture, or whoever has a wider screen would find people sooner, and no run could be played again
   elsewhere. The same seed gives the same run at every shape (`tests/window.test.ts`). `g.cam.onScreen` is for the eye alone.
 - **Nobody comes or goes in anybody's picture.** Creatures, traffic, comrades who fell behind, whoever is put somewhere else because nobody sees it asks `g.cam.maySee`: one frame for all, as

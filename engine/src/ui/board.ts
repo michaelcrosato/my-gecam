@@ -61,7 +61,7 @@ export function paintBoard(c: Ink, b: Board, look: BoardLook, room: Room): Place
   return done;
 }
 /** The speed as it is shown, in figures and unit. */
-export const speedOf = (b: Board, look: BoardLook): [string, string] => { const mph = (b.unit ?? (look === 'network' ? 'mph' : 'km/h')) === 'mph', n = String(Math.round(Math.abs(b.speed ?? 0) / (mph ? 1.609344 : 1))); return [n, look === 'network' ? (mph ? 'MPH' : 'KM/H') : mph ? 'mph' : 'km/h']; };
+export const speedOf = (b: Board, look: BoardLook): [string, string] => { const mph = (b.unit ?? (look === 'network' ? 'mph' : 'km/h')) === 'mph', n = String(Math.round(Math.abs(b.speed ?? 0) / (mph ? 1.609344 : 1))); const unit = show('race', mph ? 'mph' : 'km/h'); return [n, look === 'network' ? tongue.upper(unit) : unit]; };
 /** How wide that is, with three figures: a speed that passes a hundred moves nothing. */
 export function speedWide(c: Ink, b: Board, look: BoardLook): number {
   const [n, u] = speedOf(b, look), three = n.padStart(3, '8').replace(/\d/g, '8'); c.save();

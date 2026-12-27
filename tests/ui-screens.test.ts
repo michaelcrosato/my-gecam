@@ -138,7 +138,9 @@ describe('the screens around a game', { timeout: 1800000 }, () => {
     await h.click('[data-id=title]'); await h.until('title');
     // Nobody there any more: after two minutes the title plays again, and is started once only.
     await h.key('Enter'); await h.until('play'); await h.eval(() => (globalThis as any).__gecamSession.run.end({ won: true })); await h.until('over'); const n = await count();
-    await h.eval(() => { (globalThis as any).__gecamSession.screens.input.idleSeconds = 119.5; }); await h.until('title'); await h.beat(12); assert.equal(await count(), n + 1); await h.close();
+    await h.eval(() => { (globalThis as any).__gecamSession.screens.input.idleSeconds = 119.5; }); await h.until('title'); await h.beat(12); assert.equal(await count(), n + 1);
+    // Whoever has not touched anything for three minutes, because he glided without an engine or watched the end, sees how it went.
+    await h.key('Enter'); await h.until('play'); await h.eval(() => { const s = (globalThis as any).__gecamSession; s.screens.input.idleSeconds = 180; s.run.end({ won: false, title: 'Out of gas' }); }); await h.until('over'); await h.beat(30); assert.equal(await h.phase(), 'over', 'the result was gone before anybody could read it'); await h.see('.results.lost'); await h.close();
   });
 
   test('in a frame of another site, with the rights 52in1 gives its frames, a game plays without one red line in the console', async () => {
@@ -252,11 +254,18 @@ describe('the screens around a game', { timeout: 1800000 }, () => {
     const s = await h.see('.touch-stick'); await h.p.touch([{ id: 1, x: s.x, y: s.y }]); for (let i = 1; i < 6; i++) await h.p.touch([{ id: 1, x: s.x, y: s.y - i * 10 }]); await h.soon('the stick does not walk', async () => (await forward()) > 0.5);
     await reads('melee'); await h.beat(12); assert.ok((await forward()) > 0.5, 'the player stands still although the thumb is still on the stick'); await h.p.touch([]); await h.soon('the new button does not come', () => has('melee')); await h.becomes(forward, 0); await h.close();
   });
+  test('the mouse is said to do what it does: it looks around on foot and in a car, and flies an aircraft', async () => {
+    for (const [controls, prompt] of [['walk', 'Click to look around'], ['drive', 'Click to look around'], ['fly', 'Click to fly with the mouse']] as const) {
+      const h = await open('tv', { controls }); await h.key('Enter'); await h.until('play'); await h.beat(6);
+      assert.equal(await h.eval(() => { const u = (globalThis as any).__gecamSession.screens.hud; u.clicks = false; u.clicks = true; const t = document.querySelector('.look .prompt-text')!.textContent; u.clicks = false; return t; }), prompt, controls); await h.close();
+    }
+  });
   test('while a scene is on and nobody can move, a phone shows pause and what can be used, and nothing else', async () => {
-    const h = await open('tall'), seen = () => h.eval(() => [...document.querySelectorAll<HTMLElement>('.touch-stick, .touch-button, .touch-offer, .rocker')].filter((e) => !e.hidden && e.getClientRects().length && getComputedStyle(e).visibility === 'visible').map((e) => e.dataset['touch'] ?? e.classList[0]).sort().join()), still = (on: boolean) => h.eval((on: boolean) => { const r = (globalThis as any).__gecamSession.run; r.player.frozen = on; }, on);
+    const h = await open('tall'), seen = () => h.eval(() => [...document.querySelectorAll<HTMLElement>('.touch-stick, .touch-button, .touch-offer, .rocker')].filter((e) => !e.hidden && e.getClientRects().length && getComputedStyle(e).visibility === 'visible').map((e) => e.dataset['touch'] ?? e.classList[0]).sort().join()), still = (on: boolean, cut = false) => h.eval((on: boolean, cut: boolean) => { const s = (globalThis as any).__gecamSession; Object.defineProperty(s.engine, 'settling', { get: () => cut, configurable: true }); s.run.player.frozen = on; }, on, cut);
     await h.tap('[data-id=play]'); await h.until('play'); await h.beat(12); const before = await seen(); assert.match(before, /touch-stick/);
-    await still(true); await h.soon('the controls lie over the scene', async () => !(await seen()).includes('touch-stick'), seen); assert.match(await seen(), /pause/); assert.ok((await seen()).split(',').length <= 2, await seen());
-    await still(false); await h.soon('they do not come back', async () => (await seen()).includes('touch-stick'), seen); await h.close();
+    await still(true); await h.soon('the controls lie over the scene', async () => !(await seen()).includes('touch-stick'), seen); assert.equal(await seen(), 'pause'); await h.eval(() => { const u = (globalThis as any).__gecamSession.run.ui; (globalThis as any).__offer = setInterval(() => u.offer('interact', 'Next scene'), 10); }); await h.soon('what can be used is not offered', async () => (await seen()).includes('interact'), seen); await h.eval(() => clearInterval((globalThis as any).__offer));
+    assert.equal(await h.eval(() => { const c = (globalThis as any).__gecamSession.screens; c.controls(c.known()); return getComputedStyle(document.querySelector('.touch-stick')!).visibility; }), 'hidden', 'laid anew in the middle of a scene, because something new is asked for, the controls flash up over it');
+    await still(false, true); await h.beat(12); assert.ok(!(await seen()).includes('touch-stick'), 'the scene is over, but its picture still stands: the controls lie over it'); await still(false); await h.soon('they do not come back', async () => (await seen()).includes('touch-stick'), seen); await h.close();
   });
   test('thumbs get help with driving, a keyboard does not', async () => {
     const h = await open('flat', { controls: 'drive', camera: 'onboard' }), gas = () => h.eval(() => (globalThis as any).__gecamSession.input.value('throttle')); await h.tap('[data-id=play]'); await h.until('play'); await h.becomes(gas, 1);

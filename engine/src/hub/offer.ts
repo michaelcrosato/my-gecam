@@ -66,23 +66,26 @@ export function controlsOf(spec: Played, asked: readonly string[] | null, most: 
 
 /** Keys that only the second half of a keyboard uses. 52in1 has no keycaps for them: between others they stand as words. */
 const RIGHT: Record<string, string> = { ShiftRight: 'R Shift', Period: 'period', Comma: 'comma', Slash: 'slash' };
-/**
- * On foot the second one at a keyboard needs more than the arrows: the keys for whatever the card names, in its order. At the wheel the arrows drive, and he needs those for what the author himself
- * names (`line`) with a key of the first one's half: "F or Square to flash your lights" is L for him, and nobody would guess that.
- */
-function secondKeys(spec: Played, asked: readonly string[] | null, line: string): string[] {
-  const all = actionsFor(spec.controls, spec.actions), half = halfOf(all, 'right');
-  if (!setsOf(spec.controls).includes('walk')) {
-    const said = new Set(line.split(';').flatMap((c) => c.split(/\bto\b/)[0]!.split(/\bor\b|,/)).map((k) => k.trim())), first = halfOf(all, 'left'), button = (of: typeof all, n: string): string | undefined => compileActions(n, of[n]!).flatMap((a) => a.bind.keyButtons)[0];
-    return [...new Set(Object.keys(all).filter((n) => { const c = button(first, n); return n !== 'pause' && !!c && said.has(key(c)); }).map((n) => { const c = button(half, n); return c ? RIGHT[c] ?? key(c) : ''; }).filter(Boolean))].slice(0, 3);
-  }
+/** On foot the second one at a keyboard needs more than the arrows: the keys for whatever the card names, in its order. */
+function secondKeys(spec: Played, asked: readonly string[] | null): string[] {
+  if (!setsOf(spec.controls).includes('walk')) return []; const half = halfOf(actionsFor(spec.controls, spec.actions), 'right');
   return [...new Set(told(spec, asked).filter(({ a, rank }) => rank < 2 && a.type === 'button').map(({ a }) => { const c = compileActions(a.name, half[a.name]!)[0]!.bind.keyButtons[0]; return c ? RIGHT[c] ?? key(c) : ''; }).filter(Boolean))];
 }
-/** With what the others play who sit at the same device: a controller each; the second one may take the arrows and more where two can share the keyboard (ui/join.ts lets them sit down). The fullest way to say it first. */
-function othersOf(spec: Played, asked: readonly string[] | null, ways: readonly Way[], line: string): string[] {
+/** What the author names with a key of the first one's half of the keyboard matters: the second one has it on another, and nobody would guess which. "F or Square to flash your lights" is L for him. */
+function hisKeys(spec: Played, own: string): string[] {
+  const said = new Set(own.split(';').flatMap((c) => c.split(/\bto\b/)[0]!.split(/\bor\b|,/)).map((k) => k.trim())), all = actionsFor(spec.controls, spec.actions), [mine, his] = [halfOf(all, 'left'), halfOf(all, 'right')];
+  const button = (half: typeof all, n: string): string => compileActions(n, half[n]!).flatMap((a) => a.bind.keyButtons).map(key).find(Boolean) ?? '';
+  return [...new Set(Object.keys(all).filter((n) => n !== 'pause' && said.has(button(mine, n))).map((n) => button(his, n)).filter(Boolean))].slice(0, 3);
+}
+/**
+ * With what the others play who sit at the same device: a controller each; the second one may take the arrows and more where two can share the keyboard (ui/join.ts lets them sit down).
+ * The fullest way to say it first: on foot he needs all his keys, behind a wheel those that `own`, what the author says, names for the first one.
+ */
+function othersOf(spec: Played, asked: readonly string[] | null, ways: readonly Way[], own: string): string[] {
   const here = ways.filter(isLocal), most = Math.max(0, ...here.map((w) => w.max)), keys = here.some((w) => sharesKeys(spec.controls, w.where === 'same-screen')); if (!most) return [''];
-  if (!keys) return [`gamepad to play as player${most > 2 ? `s 2 to ${most}` : ' 2'}`]; const rest = most > 2 ? `; gamepad to play as player${most > 3 ? `s 3 to ${most}` : ' 3'}` : '', more = secondKeys(spec, asked, line), his = ['arrows', ...more].join(', ');
-  return [...(more.length ? [`${his} or gamepad for player 2${rest}`] : []), `arrows or gamepad to play as player 2${rest}`]; // the keys first, or 52in1 draws none of them
+  if (!keys) return [`gamepad to play as player${most > 2 ? `s 2 to ${most}` : ' 2'}`]; const rest = most > 2 ? `; gamepad to play as player${most > 3 ? `s 3 to ${most}` : ' 3'}` : '', bare = `arrows or gamepad to play as player 2${rest}`;
+  const more = secondKeys(spec, asked); if (more.length) return [`${['arrows', ...more].join(', ')} or gamepad for player 2${rest}`, bare]; // the keys first, or 52in1 draws none of them
+  const his = setsOf(spec.controls).includes('walk') ? [] : hisKeys(spec, own); return his.length ? [`arrows${his.slice(0, -1).map((k) => `, ${k}`).join('')} and ${his.at(-1)}, or gamepad, to play as player 2${rest}`, bare] : [bare];
 }
 
 /** As many controls of a list as fit into so many letters. */
