@@ -471,6 +471,8 @@ export class Player implements PlayerPart {
   private late = 0;
   /** Which way the stick has been pushed since 'up' was last read from the picture; what is up in the picture now; seconds since the last cut; when he last could walk. */
   private pushed: number | null = null; private picture = 0; private uncut = 9; private free = -9;
+  /** By how many degrees his way may still turn with the picture, because he has turned it himself. */
+  private follows = 0;
   private winded = false;
   /** Heading of what he has just used, until he walks on. */
   private turnTo: number | null = null;
@@ -479,10 +481,14 @@ export class Player implements PlayerPart {
     // A mouse that turns a head by so much sends a crew round by three times that: nobody aims with it, and half a turn has to fit on a desk. How long the lens is does not count either. An autopilot has nothing in its hands, on whatever machine it plays.
     const { auto } = this.g, turn = auto ? look.yaw : (look.yaw * (i.device === 'kbm' ? SWING : 1)) / (i.lookScale || 1); if (sends) holder.orbit!(-turn, this, !auto && i.device === 'pad' ? 0.5 : undefined);
     // Up is what it is in the picture when he begins to push, and stays that for as long as he pushes the same way: whoever films may walk round him, and he goes straight on. When he pushes
-    // another way he has looked at the picture again; but for a moment after a cut he still thinks of the one before. Whoever turns the camera himself steers with it.
-    this.uncut = Math.abs(around(from - this.picture)) > 40 ? 0 : this.uncut + dt; this.picture = from; const up = holder.due == null ? from : holder.due / RAD;
+    // another way he has looked at the picture again; but for a moment after a cut he still thinks of the one before. Whoever turns the picture himself
+    // steers with it: his way turns to where up will be when the crew stands where it has agreed to go, also when that is less than he has asked for: nobody walks as fast as a stick turns, and there
+    // are walls. Twice what he has asked for is enough for that and for what they have walked round him before; and a mouse that was only touched changes nothing.
+    // What he asked for before a cut belongs to the picture before it.
+    this.uncut = Math.abs(around(from - this.picture)) > 40 ? 0 : this.uncut + dt; this.picture = from; const up = around(from + (holder.due?.() ?? 0) / RAD); this.follows = this.uncut && holder.due?.(this) != null ? this.follows + (sends ? (2 * Math.abs(turn)) / RAD : 0) : 0;
     if (this.g.time - this.free > 0.3) this.pushed = null; this.free = this.g.time; // a scene in which he stood still has shown him where he is
-    if (len <= 0.15 || this.pushed === null) { this.view = up; this.pushed = len <= 0.15 ? null : push; } else { if (sends) this.view = around(this.view - turn / RAD); if (Math.abs(around(push - this.pushed)) > 35) { if (this.uncut > 1) this.view = up; this.pushed = push; } }
+    if (len <= 0.15 || this.pushed === null) { this.view = up; this.pushed = len <= 0.15 ? null : push; }
+    else { const by = Math.max(-this.follows, Math.min(this.follows, around(up - this.view))); this.view = around(this.view + by); this.follows -= Math.abs(by); if (Math.abs(around(push - this.pushed)) > 35) { if (this.uncut > 1) this.view = up; this.pushed = push; } }
     if (this.outside) { // he pushes a stick to see which one he is, or sets off again after a while
       if ((look.yaw || look.pitch) && !(this.g.input as any).has('fire')) this.sought = this.g.time; this.rested = len > 0.15 ? 0 : this.rested + dt; if (len > 0.15 && this.idle > 5) this.sought = this.g.time; this.idle = this.rested;
       if ((this.g.input as any).has('fire')) return this.aimed(m, look, len, dt);

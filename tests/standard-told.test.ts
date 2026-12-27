@@ -220,6 +220,16 @@ describe('in the picture', { timeout: 900000 }, () => {
       } } return out;
     }); assert.deepEqual(bad, []); await h.close();
   });
+  test('a comma and a period stand low on their keys and an apostrophe does not, in the letters of every machine', async () => {
+    const h = await open(); const at = await h.eval(async () => {
+      const plate = (globalThis as any).__plate, prints = { tape: { high: 36, dot: { dx: 1.46, dy: 2 }, font: 'monospace' }, station: { high: 32, font: '"gc-broadcast", Arial', track: 0.02 }, race: { high: 29, font: '"gc-race", "Arial Black", Arial' }, network: { high: 32, font: '"gc-network", Arial', track: 0.02 }, film: { high: 28, font: '"gc-broadcast", Arial', track: 0.014 } }, out: [string, string, number, number][] = [];
+      await Promise.all(['broadcast', 'race', 'network'].map((n) => document.fonts.load(`32px "gc-${n}"`))); for (const [name, print] of Object.entries(prints)) for (const label of [',', '.', "'"]) {
+        const { sheet } = plate({ control: 'Comma', style: 'playstation', label }, print), { width, height } = sheet, d = sheet.getContext('2d').getImageData(0, 0, width, height).data, rows: number[] = []; for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) { const i = (y * width + x) * 4; if (d[i + 3] > 128 && d[i] < 90) { rows.push(y); break; } }
+        out.push([name, label, rows[0]! / height, (rows.at(-1)! + 1) / height]);
+      } return out;
+    });
+    assert.equal(at.length, 15); for (const [name, label, top, foot] of at) { const middle = (top + foot) / 2, says = `${name} ${label} from ${top.toFixed(2)} to ${foot.toFixed(2)} of its key`; if (label === "'") assert.ok(middle < 0.55, says); else assert.ok(middle > 0.62 && foot < 0.93, says); } await h.close();
+  });
   test('phones keep it on the glass, sharp and under the thumb', async () => {
     for (const shape of ['tall', 'flat'] as const) { const h = await open(shape, { camera: 'hi8' }); await h.tap('[data-id=play]'); await h.until('play'); await h.ahead(2.4); await h.beat(4); const u = await up(h); assert.deepEqual(u.boxes, [], shape); assert.ok(!(await h.eval(() => document.querySelector('.over')!.hasAttribute('data-inside')))); const r = await h.see('.goal.on, .notice'); assert.ok(r.l > -1); assert.equal(await h.eval(() => getComputedStyle(document.querySelector('.message')!).opacity), '1'); await h.close(); }
   });

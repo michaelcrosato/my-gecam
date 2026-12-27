@@ -36,6 +36,13 @@ describe('the crew', () => {
     const p = await many(2), g = p.run, view = (): number => { const f = V(0, 0, -1).applyQuaternion(g.cam.quaternion); return (Math.atan2(f.x, -f.z) * 180) / Math.PI; }; p.go(2); const from = view(); for (let i = 0; i < 6; i++) { p.look(1, (-0.2 / 3) * g.input.lookScale); p.go(1 / 60); } const soon = wrap(view() - from); assert.ok(soon > 0.8, `at once: ${soon.toFixed(1)}`);
     const share = watch(p, 4); assert.ok(share > 0.97, `${(share * 100).toFixed(1)} %`); assert.ok(Math.abs(wrap(view() - from) - 68.8) < 25, `sent round by 69 degrees, now ${wrap(view() - from).toFixed(0)}`);
   });
+  test('whoever turns the picture on his way walks away from the lens again soon after, and the other one goes straight on', async () => {
+    for (const [device, seconds, turn] of [['pad', 1, (t: number) => (t > 0.4 ? 255 : 170) / 60], ['kbm', 0.4, () => (500 / 24) * 0.04]] as const) for (const side of [1, -1]) {
+      const p = await many(2), g = p.run, [a, b] = g.players, i = (a as any).input ?? g.input; Object.defineProperty(i, 'device', { value: device }); p.go(1); for (const n of [1, 2]) p.hold(n, 'move', [0, 1]); p.go(3); const h = a.heading, way = b.heading; let most = 0; const straight = (): void => { most = Math.max(most, Math.abs(wrap(b.heading - way))); };
+      for (let k = 0; k < seconds * 60; k++) { p.look(1, ((-side * turn(k / 60) * Math.PI) / 180) * i.lookScale); p.go(1 / 60, straight); } p.go(2, straight); const eye = g.cam.position, off = wrap(a.heading - (Math.atan2(a.position.x - eye.x, eye.z - a.position.z) * 180) / Math.PI);
+      assert.ok(Math.abs(off) < 10, `${device} ${side}: he turned by ${wrap(a.heading - h).toFixed(0)} and walks ${off.toFixed(0)} off`); assert.ok(Math.abs(wrap(a.heading - h)) > 20, `${device} ${side}: he turned by ${wrap(a.heading - h).toFixed(0)}`); p.go(3, straight); assert.ok(most < 3, `${device} ${side}: the other one turns by ${most.toFixed(0)}`);
+    }
+  });
   test('looks past walls and finds a place from which it sees both', async () => {
     const p = await many(2, { build(g: any) { g.world.add(slab(-2.5, 1.5, 0, 0.3, 3, 9), { surface: 'concrete' }); g.world.add(slab(3.5, 1.5, 0, 0.3, 3, 9), { surface: 'concrete' }); g.player.walk({ at: [0, 0], facing: 0, as: BODIES }); return {}; } }), g = p.run; p.go(3); for (const q of g.players) assert.ok(g.cam.inFrame(q.position.clone().setY(1.5), { seen: false }) && g.world.sees(g.cam.position, q.position.clone().setY(1.35), [q, q.person, q.person.object]), `${q.name} is hidden`);
   });
