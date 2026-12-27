@@ -42,9 +42,9 @@ interface Shown { id: number; style: CaptionStyle; title: string; sub: string; l
 interface Shout { id: number; text: string; color: BannerColor; length: number; t: number; phase: number; done: boolean; at: Placed | null }
 
 /** What it costs to leave something out, or to write over something: speech is worth most, a running order least. */
-const LOST = { speech: 60, over: 50, own: 35, banner: 30, board: 14, name: 12, across: 4, gauge: 3, line: 3, rows: 2 };
-/** What steps back where there is not enough room for everything: the running order, a name's second line, the whole name, readings, the board. With `own` a game's own drawing is written over, with `across` a walker's horizon. */
-interface Back { rows?: boolean; line?: boolean; name?: boolean; gauges?: boolean; board?: boolean; own?: boolean; across?: boolean }
+const LOST = { speech: 60, over: 50, own: 35, banner: 30, board: 14, name: 12, gauge: 3, line: 3, rows: 2 };
+/** What steps back where there is not enough room for everything: the running order, a name's second line, the whole name, readings, the board. With `own` a game's own drawing is written over. */
+interface Back { rows?: boolean; line?: boolean; name?: boolean; gauges?: boolean; board?: boolean; own?: boolean }
 const ALL: Back = {};
 /** An empty text means nothing, wherever a text can be given. */
 const some = (t: string | null | undefined): t is string => !!t?.trim();
@@ -54,8 +54,8 @@ const deck = (t: string): string => t.replace(/[A-Z]{2,}/, (w) => show('engine',
 const READ = 1;
 /** So near one stands to somebody one talks with, in metres. */
 const TALK = 3.6;
-/** So many lines above the horizon speech stands in the sky: clear of the roof of a car right in front, or on foot of the head of somebody a step and a half away; and so far the horizon may sink before that follows it. */
-const CLEAR = 20, HEADS = 75, LAG = 40;
+/** So many lines above the horizon speech stands in the sky, clear of the roof of a car right in front; and so far the horizon may sink before that follows it. */
+const CLEAR = 20, LAG = 40;
 /** A place for speech: from where to where, and the line it stands on. */
 interface Berth { spread: Spread; line: number | null }
 /** Seconds between two looks at what a game draws itself. */
@@ -381,7 +381,6 @@ export class Ui implements UiPart {
   private tight = 0;
   /** Does the picture fill a phone that is held upright, with nothing to read lying over it? */
   private get upright(): boolean { return this.hud.shape === 'portrait' && this.hud.whole && !this.held && !this.cockpit; }
-  private get drives(): boolean { return /^(?:drive|fly)$/.test(this.set); }
   /** The horizon of such a picture, as speech and cards go by it: with every bump of the road it is another one, and they would wander about. */
   private level = Infinity;
   /** The line on which the land ends in this picture, at its highest, for a camera is seldom held level: above the picture where it looks down on the ground, below it where it sees nothing but sky. */
@@ -392,19 +391,18 @@ export class Ui implements UiPart {
   }
   /**
    * The place for speech. That is the foot of the picture, where a caption decoder has always written, or its top over an instrument panel; with two exceptions. What the thumbs leave of an upright picture ends in
-   * the middle of the view, where road and sky meet: whoever drives has it in the sky, clear of that line and of every head, and so has whoever walks where it would lie across it, or on a face. And a second picture
-   * at the foot does not drive it up into the view: it stands beside that, as low as it can, in shorter rows if it has to. `spread`: how wide it would like to be.
+   * the middle of the view, where road and sky meet: whoever drives has it in the sky, clear of that line and of every head. And a second picture at the foot does not drive it up into the view: it stands beside that,
+   * as low as it can, in shorter rows if it has to. `spread`: how wide it would like to be.
    */
-  private berth(room: Room, { own: hard = false, across = false }: Back, spread: Spread): Berth {
+  private berth(room: Room, hard: boolean, spread: Spread): Berth {
     const { on, film, second, hud: { edges } } = this, { from: x0, to: x1, large } = spread, tall = film ? printHeight(large) : cueHeight(2, large), air = film ? AIR : AIR + 2, foot = film ? on.low - (480 - PRINT.bottom) + 4 : on.low - 40;
     if (this.cockpit && !this.held) { const first = on.high + PRINT.top; return { spread, line: (room.sink(x0, x1, tall, first, on.at(220), { hard }) ?? first) + tall }; }
     const line = film ? room.rise(x0, x1, tall, foot, on.at(150), { hard }) : room.rise(x0, x1, tall, foot, on.at(84), { hard, air }) ?? room.rise(x0, x1, tall, foot, on.high + 24, { hard: true }) ?? room.rise(x0, x1, tall, foot, on.high + 24, { hard: true, but: 'thumb' });
     if (this.upright) {
-      const now = this.horizon(), him = this.bodies(), { drives: road, hud: { cards } } = this; if (now < this.level - AIR || now > this.level + LAG) this.level = now;
-      // Whoever drives looks at the road below that line. On foot the usual place is as good, as long as it lies neither across it nor on a face; and what he is reading there may stay.
-      const box = { x0, x1, y0: (line ?? foot) - tall, y1: line ?? foot }; if (road || line === null || (!across && (meets(box, { x0: 0, x1: on.W, y0: now, y1: now }, AIR) || him.some((p) => meets(faceOf(p), box))))) {
-        const n = room.taken.length; room.taken.push(...him.map((r) => ({ ...r, soft: true })), ...(cards && !road ? [cards] : []));
-        const sky = (above: number): number | null => room.rise(x0, x1, tall, Math.min(foot, this.level - above), on.high + 24, { hard, air }), up = (road ? null : sky(HEADS)) ?? sky(CLEAR); room.taken.length = n; if (up !== null) return { spread, line: up };
+      const now = this.horizon(); if (now < this.level - AIR || now > this.level + LAG) this.level = now;
+      // Whoever drives looks at the road below that line. A walker looks up and down, and heads near him reach far into the sky: measured in three games, words there lay on faces more often than at the usual place.
+      if (/^(?:drive|fly)$/.test(this.set)) {
+        const n = room.taken.length; room.taken.push(...this.bodies().map((r) => ({ ...r, soft: true }))); const up = room.rise(x0, x1, tall, Math.min(foot, this.level - CLEAR), on.high + 24, { hard, air }); room.taken.length = n; if (up !== null) return { spread, line: up };
       }
     }
     if (second && line !== null && line < foot) {
@@ -480,7 +478,7 @@ export class Ui implements UiPart {
     if (least) {
       const ways: { back: Back; price: number }[] = [], dry = (this.dry ??= dryPen(c)), tried = { ...pen, c: dry };
       for (const [board, a] of [[{}, 0], ...(b?.rows?.length ? [[{ rows: true }, LOST.rows]] : []), ...(b ? [[{ board: true }, LOST.board]] : [])] as [Back, number][]) for (const [name, n] of [[{}, 0], ...(title?.sub ? [[{ line: true }, LOST.line]] : []), ...(title ? [[{ name: true }, LOST.name]] : [])] as [Back, number][])
-        for (const gauges of up.length ? [false, true] : [false]) for (const own of this.drawnAt ? [false, true] : [false]) for (const across of this.upright && !this.drives ? [false, true] : [false]) ways.push({ back: { ...board, ...name, gauges, own, across }, price: a + n + (gauges ? LOST.gauge * up.length : 0) + (own ? LOST.own : 0) + (across ? LOST.across : 0) });
+        for (const gauges of up.length ? [false, true] : [false]) for (const own of this.drawnAt ? [false, true] : [false]) ways.push({ back: { ...board, ...name, gauges, own }, price: a + n + (gauges ? LOST.gauge * up.length : 0) + (own ? LOST.own : 0) });
       for (const { back, price } of ways.sort((x, y) => x.price - y.price).slice(1)) { // the cheapest first, until even the next one's own price is too high; what lies over the picture has its say as well
         if (price >= least) break; again(); let lost = this.paint(dry, spec, back); if (lost < least) lost += this.hud.try(this.layout, tried); if (lost < least) { least = lost; this.back = back; }
       }
@@ -525,7 +523,7 @@ export class Ui implements UiPart {
     }
     const { film, net, held, second } = this, { rows } = this.cues, hard = !!back.own, board = back.board || held ? null : this.boardNow, title = back.name || held ? null : this.title, gauges = back.gauges || held ? [] : this.gauges.filter((x) => !x.mute); // while a sheet is read, only date and speech at its foot stay
     /** What this costs: everything that has to be left out has its price. */
-    let lost = held ? 0 : (this.boardNow && !board ? LOST.board : 0) + (this.title && !title ? LOST.name : 0) + (gauges.length ? 0 : LOST.gauge * this.gauges.filter((x) => !x.mute).length) + (hard && this.sheet.steady.length ? LOST.own : 0) + (back.across ? LOST.across : 0);
+    let lost = held ? 0 : (this.boardNow && !board ? LOST.board : 0) + (this.title && !title ? LOST.name : 0) + (gauges.length ? 0 : LOST.gauge * this.gauges.filter((x) => !x.mute).length) + (hard && this.sheet.steady.length ? LOST.own : 0);
     const { upright } = this, cockpit = this.cockpit && !held, first = on.high + PRINT.top, head = cockpit ? first + printHeight(this.spread.large) + 5 : on.top, foot = on.low - 40, says = this.hud.captions !== 'off' && !!this.cues.version, speaks = says && rows.length > 0;
     if (this.sheet.steady.length) room.taken.push(...this.sheet.steady);
     if (second) room.taken.push(second);
@@ -580,9 +578,9 @@ export class Ui implements UiPart {
      * to somebody's face: then the hint has to go.
      */
     const spoken = (): Berth => {
-      const next = this.berth(room, back, this.widest()); this.spread = next.spread; if (!speaks || cockpit) return next; const { reading: hint } = this.hud, { stood } = this, air = film ? AIR : AIR + 2, read = hint && { ...hint, x0: hint.x0 + 3, x1: hint.x1 - 3, y0: hint.y0 + 3, y1: hint.y1 - 3 }, under = (b: Berth, y: number): boolean => !!read && meets(reach(b, y), read, air); // 3 smaller, for a hint may stand nearer to them than they come to anything
+      const next = this.berth(room, hard, this.widest()); this.spread = next.spread; if (!speaks || cockpit) return next; const { reading: hint } = this.hud, { stood } = this, air = film ? AIR : AIR + 2, read = hint && { ...hint, x0: hint.x0 + 3, x1: hint.x1 - 3, y0: hint.y0 + 3, y1: hint.y1 - 3 }, under = (b: Berth, y: number): boolean => !!read && meets(reach(b, y), read, air); // 3 smaller, for a hint may stand nearer to them than they come to anything
       if (stood.version === this.cues.version && room.stays(reach(stood, stood.line), air, this.t - stood.since > READ ? Infinity : undefined) && !under(stood, stood.line)) return stood;
-      const free = this.berth(room, back, this.said), { line } = free; if (rows.some((r) => width(r) > free.spread.columns)) this.tight = free.spread.columns; if (line === null || !read || !under(free, line)) return free;
+      const free = this.berth(room, hard, this.said), { line } = free; if (rows.some((r) => width(r) > free.spread.columns)) this.tight = free.spread.columns; if (line === null || !read || !under(free, line)) return free;
       room.taken.push(read); const up = room.rise(free.spread.from, free.spread.to, tall, line, on.at(240), { hard, air }); room.taken.pop(); return up === null || this.bodies().some((p) => meets(faceOf(p), reach(free, up))) ? free : { ...free, line: up };
     };
     let at: Berth = film ? spoken() : { spread: this.spread, line: null }; const box = (y: number): [number, number, number, number] => [at.spread.from, y - tall, at.spread.to, y];
