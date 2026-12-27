@@ -71,7 +71,7 @@ section p{max-width:36em;text-wrap:pretty;margin-bottom:calc(var(--u)*2.4)}
 #do a{display:flex;align-items:center;gap:.6em;min-height:1.7em;font-size:1.12em;text-decoration:none;cursor:pointer;pointer-events:auto}#do a svg{height:1.7em;width:auto;flex:none}
 #more{width:auto;padding:.3em;margin-right:-.3em;cursor:pointer;pointer-events:auto}#more svg{display:block;height:calc(var(--u)*2.6);width:auto;transform:rotate(90deg)}
 #do .off{visibility:hidden}[data-by=touch] #more{display:none}
-[data-by=touch] #do{padding-top:calc(var(--u)*1.6)}[data-by=touch] #do a{flex:1;justify-content:center;white-space:nowrap;min-height:54px;background:var(--ink);color:#0b0f3c}
+[data-by=touch] #do{padding-top:calc(var(--u)*1.6)}[data-by=touch] #do:has(a.off){background:none}[data-by=touch] #do a{flex:1;justify-content:center;white-space:nowrap;min-height:54px;background:var(--ink);color:#0b0f3c}
 
 /* Held upright: the picture above, the menu below it. */
 @media (max-aspect-ratio:1/1){
