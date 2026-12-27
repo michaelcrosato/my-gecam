@@ -364,7 +364,7 @@ export class GameScreens implements Screens {
     let at = 0, rest = 0;
     const roll = this.input.addUi((dt) => {
       if (!m.isOpen) { roll(); for (const f of off) f(); return; }
-      const y = this.input.vector('uiMove').y; this.rolls = body.scrollTop + body.clientHeight < body.scrollHeight - 2; rolled ||= this.rolls; body.classList.toggle('more', this.rolls); // nobody is sent away before its last line, and one sees that there is more
+      const y = this.input.vector('uiMove').y; this.rolls = body.scrollHeight - body.clientHeight - body.scrollTop > parseFloat(getComputedStyle(body).fontSize) / 4; rolled ||= this.rolls; body.classList.toggle('more', this.rolls); // nobody is sent away before its last line, and one sees that there is more
       if (!rolled) this.stands = Math.max(PAGE, 2 * readIn(body.textContent!)); // twice as long as it takes to read
       if (Math.abs(at - body.scrollTop) > 2 || y) rest = 0; else rest += dt;
       at = Math.max(0, Math.min(body.scrollHeight - body.clientHeight, body.scrollTop + (at - Math.trunc(at)) + (y ? -y * 1.6 : rest > 2.5 ? 0.07 : 0) * dt * body.clientHeight)); body.scrollTop = at;
