@@ -142,8 +142,9 @@ collided with and filmed like everything else.
 People are models, or they are made from photographs: then their library item has a file `blobs`, some 40,000 soft coloured spots (Gaussian splats) that bend with the same skeleton
 (`people/blobs-file.ts` is the format, `people/blobs.ts` what becomes of it at load). They are in the G-buffer before light begins, so nothing after it knows the difference. Rays never
 meet them but a plain body made from the blobs themselves (`people/shell.ts`), which is also what a far crowd shows and what lines the gaps where cloth is pulled apart. Its head is the
-outline of the blobs with peak, rim and chin (`people/husk.ts`), so a cap shades the face under it. The plain body lies only nearly where one sees the blobs: a ray towards a light that leaves
-such a person may begin inside a piece of it, and looks twice at what it meets close by (`shy` in `light/trace.ts`).
+outline of the blobs with peak, rim and chin (`people/husk.ts`), so a cap shades the face under it. The plain body lies only nearly where one sees the blobs, and its
+pieces are stiff: a ray that leaves such a person may begin inside one of them. So it looks twice at what it meets close by (`leave` in `light/trace.ts`): what ends with a face that looks the way
+the skin does is his own sleeve and not there, an arm over his belly is.
 What all views share lies on the card once (`BlobStore`, 2 MB for each id); every view sorts and blends its own people (`BlobLayer`), whatever its size.
 
 Nobody's face is shown unless he has `signed` (`camera/faces.ts`). That is what the footage of the time looks like, and the one thing no engine draws well is gone. The box lies where a studio had it: after the
@@ -187,6 +188,9 @@ distortion are as large in every window, and the light meter looks at the same 4
   other place; words that are up keep their line until others come, and new ones are written above a hint at the foot. What a player had been told before a talk (the game holds him still,
   before somebody) waits until that is over (`Hud.talk`). What people say stays in the recording even on a phone, and still goes with a flick as those cards do: a finger that comes down on it
   takes hold of it (`Hud.grab`), unless it goes up or down, for then it means the view or the stick.
+- **Speech stands at the foot** (`Ui.berth`), where a caption decoder has always written, with two exceptions. What the thumbs leave of an upright picture ends in the middle of the view, where road
+  and sky meet: whoever drives has it in the sky, clear of the horizon and of every head, and so has whoever walks where it would lie across the horizon or on a face. The cards keep off the horizon
+  as well. And a second picture at the foot does not drive it up into the view: it stands beside that, in shorter rows if it has to.
 - **Rules never ask the window.** `g.cam.inFrame` and `g.cam.shot` always mean a 4:3 picture, or whoever has a wider screen would find people sooner, and no run could be played again
   elsewhere. The same seed gives the same run at every shape (`tests/window.test.ts`). `g.cam.onScreen` is for the eye alone.
 - **Nobody comes or goes in anybody's picture.** Creatures, traffic, comrades who fell behind, whoever is put somewhere else because nobody sees it asks `g.cam.maySee`: one frame for all, as

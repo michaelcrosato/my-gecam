@@ -28,8 +28,6 @@ const ONLY: { readonly [form: string]: number } = { zero: 0, one: 1, two: 2 };
 /** The test languages, made from the game's own lines when the address asks for one: accents and brackets, Chinese characters without spaces, Arabic letters from right to left. */
 export const FAKES: readonly string[] = ['en-XA', 'zh-XC', 'ar-XB'];
 const RTL = /^(ar|fa|ur|he|ps|sd|ug|yi|ckb|dv)\b/i, NUMBER = /^[+-]?\d+(?:\.\d+)?$/, /** Written by a game with toLocaleString(): 12,345. */ GROUPED = /^[+-]?\d{1,3}(?:,\d{3})+(?:\.\d+)?$/, CLOCK = /^(\d{1,2}):(\d\d) ?([AP]M)$/, BLANK = /\{(\w+)\}/g;
-/** Units, times and money stay as they are written, in every language. */
-const UNITS = new Set(['m', 'km', 'cm', 'mm', 'ft', 'mi', 'mph', 'kmh', 'kg', 'lb', 'g', 's', 'min', 'h', 'ps', 'hp', 'am', 'pm', 'x', 'hz', 'db']);
 const own = (o: unknown, k: string): any => (o && typeof o === 'object' && Object.hasOwn(o, k) ? (o as any)[k] : undefined);
 const escaped = (t: string): string => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /** The engine writes {interact} where the list writes {key:interact}. */
@@ -49,8 +47,11 @@ const fits = (theirs: unknown, line: unknown): theirs is Forms => {
 };
 /** Capitals everywhere but in the names of buttons. */
 const raised = (t: string, up: (p: string) => string = (p) => p.toUpperCase()): string => t.split(/(\{[^{}]*\})/).map((p, i) => (i % 2 ? p : up(p))).join('');
-/** Is there a word in it that somebody reads? Not in numbers, clocks, units and the names of buttons. */
-export const wordy = (t: string): boolean => (tags(t).match(/\p{L}{2,}/gu) ?? []).some((w) => !UNITS.has(w.toLowerCase()));
+/**
+ * Is there a word in it that somebody reads? What is measured in is one, KM/H as well as the m of 58 m: in other languages they write it otherwise. Not in numbers, clocks and the names of buttons, nor is a
+ * letter by itself, an N between the gears.
+ */
+export const wordy = (t: string): boolean => (tags(t).match(/\p{L}{2,}/gu) ?? []).some((w) => !/^[ap]m$/i.test(w)) || /[\d}]\s?[mgsh](?![\p{L}\p{N}])/iu.test(t);
 /** Whole letters, however many parts they are built of. */
 export const letters = (t: string): string[] => [...(cutter ??= new Intl.Segmenter('en', { granularity: 'grapheme' })).segment(t)].map((s) => s.segment);
 let cutter: Intl.Segmenter | null = null;
@@ -112,8 +113,8 @@ export class Tongue {
       const text = ours(t), names = [...t.matchAll(BLANK)].map((m) => m[1]!), told = this.forms.has(t); if (!told) this.forms.set(t, id);
       if (!names.length) { const l = plain.get(text), one: One = { id, values: form in ONLY ? { count: ONLY[form]! } : {} }; if (l) l.push(one); else plain.set(text, [one]); continue; } // "One reel left" has no number in it and still counts
       if (told) continue;
-      const parts = t.split(/\{\w+\}/).map(ours), fixed = tags(parts.join(' ')).replace(/\P{L}/gu, '').length;
-      if (fixed > 1) open.push({ id, names, fixed, re: new RegExp(`^${parts.map((p, i) => escaped(p) + (i < names.length ? (names[i] === 'count' ? '([+-]?\\d[\\d.,]*)' : '(.+?)') : '')).join('')}$`, 's') });
+      const parts = t.split(/\{\w+\}/).map(ours), fixed = tags(parts.join(' ')).replace(/\P{L}/gu, '').length, few = fixed < 2; // "{gap} m": before so little only a number can stand, or everything would be such a line
+      if (!few || wordy(t)) open.push({ id, names, fixed, re: new RegExp(`^${parts.map((p, i) => escaped(p) + (i < names.length ? (few || names[i] === 'count' ? '([+-]?\\d[\\d.,]*)' : '(.+?)') : '')).join('')}$`, 's') });
     }
     open.sort((a, b) => b.fixed - a.fixed);
   }
@@ -208,7 +209,7 @@ export class Tongue {
     return null;
   }
   /**
-   * What may stand in a blank: a number, a clock, a unit; words that are a line of their own, or several of them; a name. Anything else means that the sentence was not made
+   * What may stand in a blank: a number, a clock; words that are a line of their own, or several of them; a name. Anything else means that the sentence was not made
    * from this line, or that a word is missing in the list: null, and it stays whole, in English, instead of coming out half and scrambled.
    */
   private piece(v: string, blank = ''): Piece | null {

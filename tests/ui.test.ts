@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { actionsOf } from '../engine/src/core/game.ts';
-import { art, ENDING, tally, twoRows } from '../engine/src/ui/art.ts';
+import { art, ENDING, endingOf, tally, twoRows } from '../engine/src/ui/art.ts';
 import { balanced, bannerLength, bannerPhase, placeBanner, settings } from '../engine/src/ui/banner.ts';
 import { chosen, lookFor, MOST_ROWS, readBoard } from '../engine/src/ui/board.ts';
 import { captionLength, captionPhase, placeCaption } from '../engine/src/ui/captions.ts';
@@ -282,6 +282,10 @@ describe('styles', () => {
       const t = art(s, card); assert.ok(t.includes('&lt;FEET&gt;') && !t.includes('<FEET>'), s); assert.ok(t.includes('a &amp; b'), s);
       const over = art(s, { ...card, lines: ['4 of 5 found', 'Seen twice'], won: true }); assert.ok(over.includes('<li>4 of 5 found</li>') && !over.includes('a &amp; b'), s); assert.ok(ENDING[s][0] && ENDING[s][1]);
     }
+  });
+  test('whoever has only got as far as he could has not lost when the time is up: no page calls him retired, in no language', () => {
+    for (const s of Object.keys(STYLES) as (keyof typeof STYLES)[]) { assert.equal(endingOf(s, { won: true, timed: true }), ENDING[s][0]); assert.equal(endingOf(s, { won: false }), ENDING[s][1]); assert.equal(endingOf(s, { won: false, timed: true }), s === 'film' ? 'The End' : 'Time is up'); }
+    const page = (o: object): string => art('race', { ...card, won: false, ...o }); assert.ok(page({}).includes('敗北')); assert.ok(page({ timed: true }).includes('終了') && !page({ timed: true }).includes('敗北')); assert.ok(page({ won: true, timed: true }).includes('勝利'));
   });
   test('long titles take two rows where they read best', () => { assert.deepEqual(twoRows('BIG FEET, SMALL TOWN', 16), ['BIG FEET,', 'SMALL TOWN']); assert.deepEqual(twoRows('WARRANT', 16), ['WARRANT']); assert.deepEqual(twoRows('ABCDEFGHIJKLMNOPQRS', 16), ['ABCDEFGHIJKLMNOPQRS']); });
   test('a score stands with the best one before it, or says that this is a new one', () => {

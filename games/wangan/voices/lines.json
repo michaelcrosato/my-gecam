@@ -1,5 +1,5 @@
 {
- "source": "50807f31442c",
+ "source": "0d7d7dc962ea",
  "lines": [
   {
    "voice": "man_japanese",
@@ -11,8 +11,7 @@
    "voice": "man_japanese",
    "how": "loud",
    "text": "Two lorries, side by side! Keep left!",
-   "radio": "police",
-   "together": true
+   "radio": "police"
   },
   {
    "voice": "man_japanese",
@@ -35,7 +34,7 @@
   {
    "voice": "man_japanese",
    "how": "loud",
-   "text": "A little more! A little more!",
+   "text": "Two hundred and seventy! I have it on tape!",
    "radio": "police"
   },
   {
@@ -47,7 +46,7 @@
   {
    "voice": "man_japanese",
    "how": "loud",
-   "text": "Two hundred and seventy! I have it on tape!",
+   "text": "A little more! A little more!",
    "radio": "police"
   },
   {
@@ -69,27 +68,15 @@
    "radio": "police"
   },
   {
-   "voice": "man_japanese",
-   "how": "calm",
-   "text": "Did you see that? Again, again!",
-   "radio": "police"
-  },
-  {
-   "voice": "man_british",
-   "how": "calm",
-   "text": "My insurance does not cover this, you know.",
-   "radio": "police"
-  },
-  {
    "voice": "man_british",
    "how": "calm",
    "text": "After you. I insist.",
    "radio": "police"
   },
   {
-   "voice": "man_japanese",
-   "how": "loud",
-   "text": "Three lorries! All lanes! Brake, brake!",
+   "voice": "man_british",
+   "how": "calm",
+   "text": "My insurance does not cover this, you know.",
    "radio": "police"
   },
   {
@@ -129,15 +116,27 @@
    "radio": "police"
   },
   {
-   "voice": "man_japanese",
-   "how": "loud",
-   "text": "In the mirror! Here he comes!",
+   "voice": "man_deep",
+   "how": "calm",
+   "text": "Keep the tape.",
+   "radio": "police"
+  },
+  {
+   "voice": "woman_japanese",
+   "how": "calm",
+   "text": "Same time next week?",
+   "radio": "police"
+  },
+  {
+   "voice": "man_british",
+   "how": "calm",
+   "text": "I have a patient at nine.",
    "radio": "police"
   },
   {
    "voice": "man_japanese",
    "how": "calm",
-   "text": "The patrol car gave up. Go, go!",
+   "text": "All three, on one tape. Go home, all of you.",
    "radio": "police"
   }
  ],

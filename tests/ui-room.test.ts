@@ -127,3 +127,51 @@ describe('one layout for everything that is written', { timeout: 1500000 }, () =
     await h.close();
   });
 });
+
+describe('where speech stands', { timeout: 900000 }, () => {
+  /** In the page, with what a test needs there: `box` is where something stands, `horizon` the line where road and sky meet, worked out from the camera alone. */
+  const S = (h: Hands, code: string): Promise<any> => h.eval(new Function(`const s = globalThis.__gecamSession, g = s.run, { ui, cam } = g, { hud, on } = ui, box = (what) => { const r = ui.taken.find((r) => r.what === what); return r ? [r.x0, r.y0, r.x1, r.y1].map(Math.round) : null; };
+    const horizon = () => { const far = cam.position.clone().set(0, 0, -1).applyQuaternion(cam.quaternion).setY(0).normalize().multiplyScalar(1e3).add(cam.position); return Math.round((cam.onScreen(far, { seen: false })?.y ?? -1) * on.H); }; ${code}`) as () => unknown);
+  /** Everything has its place: written here and now, for rounds of the game say nothing about pictures where those take their time. */
+  const placed = (h: Hands): Promise<void> => S(h, 'for (let i = 0; i < 3; i++) ui.frame();');
+  /** Past everything the lab says by itself, with nothing up. */
+  const ready = async (shape: keyof typeof SHAPES, style: string): Promise<Hands> => { const h = await open(shape, { ...CAMERAS[style], style }); await start(h, shape); await h.ahead(8); await S(h, 'hud.hush(); ui.goal(null); ui.cues.clear();'); await placed(h); return h; };
+  const say = async (h: Hands, text: string, who: string): Promise<number[]> => { await S(h, `ui.cues.clear(); ui.subtitle(${JSON.stringify(text)}, { who: '${who}', seconds: 1e3 });`); await placed(h); return S(h, "return box('speech');"); };
+
+  test('on a phone held upright a driver has it in the sky, below the readings; nobody has it across the line where road and sky meet, or on a face. The cards keep off that line too', async () => {
+    for (const [shape, style] of [['tall', 'race'], ['tall', 'tape'], ['tall', 'station'], ['tall', 'film'], ['mini', 'race']] as const) {
+      const h = await ready(shape, style), what = `${shape}, ${style}`, drives = style === 'race', line = await S(h, 'return horizon();'), off = (w: number[], a: number, b: number): boolean => w[3]! <= a || (!drives && w[1]! >= b); assert.ok(line > 200, `${what}: this shows nothing, the horizon is on line ${line}`);
+      const w = await say(h, 'That is Midori. Flash your lights.', 'Ogawa'), over = Math.max(0, ...(await S(h, "return ui.taken.filter((r) => /^(gauge|state)$/.test(r.what)).map((r) => r.y1);")) as number[]); assert.ok(off(w, line - 10, line + 4), `${what}: it stands on lines ${w[1]} to ${w[3]}, and the horizon on ${line}`); assert.ok(w[1]! >= over, `${what}: it begins on line ${w[1]}, and the readings end on ${over}`);
+      // Looking up a little brings that line down to where speech usually stands.
+      if (!drives) { await S(h, `cam.tripod([0.3, 1.6, 3.2], [0.3, 1.6 + (9.2 * ${(w[1]! + w[3]!) / 2 - line} * cam.sees.y) / (on.H / 2), -6]);`); await h.beat(4); const at = await S(h, 'return horizon();'), up = await say(h, 'Look at that light up there.', 'Ogawa'); assert.ok(at > w[1]! && at < w[3]!, `${what}: this shows nothing: ${at}, ${w}`); assert.ok(off(up, at - 10, at + 4), `${what}: it stands on lines ${up[1]} to ${up[3]}, and the horizon on ${at}`); await S(h, 'cam.tripod([0.3, 1.6, 3.2], [0.3, 1.6, -6]);'); await h.beat(4); }
+      // Somebody stands there whose head is higher than that line.
+      await S(h, `ui.bodies = () => [{ what: 'filmed', x0: on.W * 0.3, x1: on.W * 0.7, y0: ${line - 50}, y1: ${line + 260} }];`); const her = await say(h, 'There she is, right in front of you.', 'Ogawa'); assert.ok(off(her, line - 50, line + 55), `${what}: it lies on his face, on lines ${line - 50} to ${line + 55}: ${her}`); await S(h, 'delete ui.bodies;');
+      // Somebody at a wheel, close up: his head is much lower than that of a man who stands there, and all the sky is free over it.
+      await S(h, "cam.tripod([0.3, 1.2, 3.2], [0.3, 1.2, -6]); const at = (y, z) => cam.position.clone().set(0.3, y, z), him = { position: at(0, 2.2), eye: () => at(1.2, 2.5), alive: true }; ui.peek = function (name) { return name === 'people' ? { all: [him] } : Object.getPrototypeOf(ui).peek.call(ui, name); };"); await h.beat(4);
+      const [, up, , down] = await say(h, 'Okay, okay. That was good.', 'Midori'), [brow, chin] = (await S(h, 'const p = cam.onScreen(cam.position.clone().set(0.3, 1.2, 2.5), { seen: false }); return [p.y * on.H - 0.18 * p.size * on.H, p.y * on.H + 0.14 * p.size * on.H];')) as number[]; if (brow! - over > 80) assert.ok(down! <= brow! || up! >= chin!, `${what}: it lies on the face of somebody who sits there, on lines ${brow!.toFixed()} to ${chin!.toFixed()}: ${up} to ${down}`); else assert.equal(shape, 'mini', `${what}: no room over him`); await S(h, 'delete ui.peek; cam.tripod([0.3, 1.6, 3.2], [0.2, 1.5, -6]);'); await h.beat(4); await placed(h);
+      // A second picture takes the sky at one side, somebody speaks, and the player is told two things: some of it waits.
+      if (style !== 'film') await S(h, "globalThis.second = cam.inset({ corner: 'br' }); second.tripod([0, 2, 4], [0, 1, -6]); second.on = true;"); await say(h, 'That is Midori. Flash your lights.', 'Ogawa'); await S(h, "ui.goal('Close up behind the rival'); ui.tell('Flash your lights at her', { seconds: 1e3 });");
+      for (const t of [0.5, 2, 5]) {
+        await h.ahead((await S(h, 'return g.time;')) + t); await placed(h); const cards = (await S(h, "const k = on.H / hud.box.h; return [...document.querySelectorAll('.goal.on, .notice')].filter((e) => e.getClientRects().length && getComputedStyle(e.parentElement).visibility !== 'hidden').map((e) => { const r = e.getBoundingClientRect(); return [(r.top - hud.box.y) * k, (r.bottom - hud.box.y) * k].map(Math.round); });")) as number[][];
+        for (const [a, b] of cards) assert.ok(b! <= line || a! >= line, `${what}, after ${t} s: a card stands on lines ${a} to ${b}, across the horizon on ${line}`);
+      }
+      // Whoever looks at the ground has no sky: then it stands at the foot, as ever.
+      await S(h, "ui.cues.clear(); hud.hush(); ui.goal(null); if (globalThis.second) second.on = false; cam.tripod([0.3, 1.6, 3.2], [0.2, 0, 1.9]);"); await h.beat(4); await placed(h); assert.ok((await S(h, 'return horizon();')) < 0, `${what}: the horizon is still in the picture`); const [, , , foot] = await say(h, 'Look at the tracks.', 'Ogawa'); assert.ok(foot! > (await S(h, 'return on.at(330);')), `${what}: ${foot}`); await h.close();
+    }
+  });
+
+  test('a second picture at the foot does not drive it up into the view: it stands beside that, in shorter rows if there is no room for the usual ones, and stays there when that goes', async () => {
+    const SAID = 'Lovely evening for it. After me, then. Do try to keep up with me.'; let shorter = 0;
+    for (const [shape, style] of [['tv', 'race'], ['tv', 'station'], ['old', 'race'], ['wide', 'tape'], ['flat', 'race']] as const) {
+      const h = await ready(shape, style), what = `${shape}, ${style}`; await S(h, "cam.stamp('camcorder'); globalThis.second = cam.inset({ corner: 'br', size: 0.3 }); second.tripod([0, 2, 4], [0, 1, -6]); second.on = false;"); // as large as in WANGAN
+      for (const before of [true, false]) { // whether he speaks already when it opens
+        await S(h, 'second.on = false; ui.cues.clear();'); await placed(h); if (before) await say(h, SAID, 'The Dentist'); await S(h, 'second.on = true;'); await placed(h); if (!before) await say(h, SAID, 'The Dentist');
+        const [now, two, rows, columns] = await S(h, "return [box('speech'), box('second'), ui.cues.rows, ui.spread.columns];"), when = `${what}, ${before ? 'said before it opened' : 'said while it was up'}`; assert.ok(two && now, when);
+        assert.ok(now[2] <= two[0] || now[0] >= two[2], `${when}: not beside it: ${now}, ${two}`); assert.ok(now[3] > two[1] + 20, `${when}: it has gone up into the view: it stands on line ${now[3]}, and that begins on ${two[1]}`); assert.ok(rows.length <= 2 && rows.every((r: string) => r.length <= columns), `${when}: ${rows}`); assert.match(rows.join(' '), /^(?:THE DENTIST: )?LOVELY EVENING/, when); if (columns < 30) shorter++;
+        await S(h, 'second.on = false;'); await placed(h); assert.deepEqual(await S(h, "return box('speech');"), now, `${when}: it hops when that goes`); await say(h, 'After me, then.', 'The Dentist'); assert.equal(await S(h, 'return ui.spread.columns;'), shape === 'flat' ? await S(h, 'return ui.widest().columns;') : 30, `${when}: the next words have all the room again`);
+      }
+      await h.close();
+    }
+    assert.ok(shorter > 1, 'nowhere was there too little room: this shows nothing');
+  });
+});

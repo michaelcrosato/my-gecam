@@ -154,6 +154,7 @@ export const OWN: Readonly<Record<string, readonly OwnLine[]>> = {
     ['engine.hud.hold', 'Hold', 'In front of the picture of a button that has to be held down: "Hold [E] Cuff"; and a value of the settings for crouching, aiming and running.', 10],
     ['engine.hud.hold_touch', 'Hold: {what}', 'On a button of a phone that has to be held down.', 34],
     ['engine.hud.click', 'Click to look around', 'Beside the picture of a mouse: the mouse looks around only after a click.', 34],
+    ['engine.hud.click_fly', 'Click to fly with the mouse', 'The same in an aircraft: there the mouse is the stick, but only after a click.', 34],
     ['action.pause', 'Pause', 'Name of a button in the list of controls.', 14],
     ['dev.made_with', 'Made with gecam (Apache 2.0) and three.js (MIT)', 'Last line of the credits. gecam and three.js are names, Apache 2.0 and MIT the licences they are under.'],
   ],
@@ -215,6 +216,7 @@ export const OWN: Readonly<Record<string, readonly OwnLine[]>> = {
   ],
   challenge: [
     ['engine.round.result', '{score} of {target} {label}', 'Result of a short challenge: so many of so many, and what is counted, "3 of 5 cars".', 28],
+    ['engine.end.timed', 'Time is up', 'Title of the results of a challenge in which one gets as far as one can until the time is over: nobody has lost.', 24],
   ],
   'style:tape': [
     ['engine.tape.grade', 'High grade', 'Printed on the label of a video cassette: its quality.', 16],
@@ -304,6 +306,7 @@ export const OWN: Readonly<Record<string, readonly OwnLine[]>> = {
   drive: [
     ['engine.set.throttle', 'Accelerate by itself', 'Setting on a phone: the car accelerates without a button.', 26],
     ['engine.set.gears', 'Change gears by itself', 'Setting on a phone.', 26],
+    ['engine.use.reset', 'Back on the road', 'What a button does while the player holds it down: his car is put back on the road, where it last stood well.', 34],
   ],
   fly: [
     ['engine.set.flying', 'Flying help', 'Setting, on or off.', 24],
@@ -365,6 +368,7 @@ export const OWN: Readonly<Record<string, readonly OwnLine[]>> = {
     ['engine.race.lap', 'LAP', 'Label on the race board, in front of "3/12".', 6],
     ['engine.race.position', 'POS', 'Label on the race board: the place in the race, in front of "3/24".', 6],
     ['engine.race.time', 'TIME', 'Label on the race board.', 6],
+    ['engine.race.kmh', 'km/h', 'Behind the speed on the race board. A unit: kilometres an hour. American boards write it in capitals.', 6], ['engine.race.mph', 'mph', 'Behind the speed on the race board. A unit: miles an hour. American boards write it in capitals.', 6],
     ['engine.race.replay', 'REPLAY', 'Large over a repeat in slow motion.', 14],
     ['engine.race.lap_of', 'LAP {lap}', 'The lap that is driven right now.', 12],
     ['engine.race.to_go', { one: '{count} TO GO', other: '{count} TO GO' }, 'So many laps are left to drive.', 14],

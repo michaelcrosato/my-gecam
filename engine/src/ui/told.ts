@@ -251,10 +251,10 @@ export class Told {
     }
     return lost;
   }
-  /** The same words in rows of different length, the longest first: beside somebody there is only room for short ones. */
+  /** The same words in rows of different length, the longest first: beside somebody there is only room for short ones. But a column with hardly more than a word to each row is not read any more: rather above or below, or a moment later. */
   private shapes(c: Ink, on: Space, hand: Hand, k: number, input: Hands, key: string, l: Line): Laid[] {
     let had = this.cache.get(key); if (had) return had; const most = Math.min(hand.most / Math.min(1, k), (on.right - on.left) / k), title = l.title ? tokensOf(input, show('tell_title', l.title)) : [], whole = wordsOf(input, l), text = l.piece ? pieceOf(whole, ...l.piece) : whole; had = [];
-    for (const share of brief(l.kind) ? [1, 0.45] : [1, 0.68, 0.5, 0.4]) { const laid = lay(c, hand, padOf(hand, l.kind), title, text, most * share); if (!had.length || laid.w < had.at(-1)!.w - 20) had.push(laid); } this.cache.set(key, had); return had;
+    for (const share of brief(l.kind) ? [1, 0.45] : [1, 0.68, 0.5, 0.4]) { const laid = lay(c, hand, padOf(hand, l.kind), title, text, most * share), words = title.length + text.length; if (had.length && !brief(l.kind) && words > 3 && laid.rows.length * 1.5 > words) break; if (!had.length || laid.w < had.at(-1)!.w - 20) had.push(laid); } this.cache.set(key, had); return had;
   }
   /** The free place nearest to where such a line belongs; over somebody only when there is none beside him. Where it is crowded less air will do. */
   private find(w: Writer, on: Space, room: Room, hand: Hand, kind: Line['kind'], shapes: readonly Rect[], again = false): Found | null {

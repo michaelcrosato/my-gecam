@@ -136,10 +136,14 @@ export const cueReach = (rows: readonly string[], mid = W / 2, large = false): {
 export const cueHeight = (rows: number, large = false): number => rows * (large ? LARGE : USUAL).pitch;
 /** Fewest letters in a row beside something, usual and large ones: below that no sentence can be read any more, and speech goes above what is in its way. */
 const FEWEST = [20, 15] as const;
+/** How many letters go into the widest row, how wide one is, and how much of one the black box has on both sides together. */
+const lettersOf = (film: boolean, large: boolean): { most: number; cell: number; edge: number } => { const { size, columns } = large ? LARGE : USUAL, most = film ? (large ? 32 : PRINTED.columns) : columns; return { most, cell: film ? 548 / most : size.rom.w * size.dx, edge: film ? 0 : 1.6 }; };
+/** Can a sentence be read in rows between these edges? */
+export const roomy = (film: boolean, from: number, to: number, large = false): boolean => { const { cell, edge } = lettersOf(film, large); return to - from >= (FEWEST[large ? 1 : 0] + edge) * cell; };
 /** The widest row there can be: speech always stands clear of what is anywhere below that, so that its lines do not jump with every sentence. Between `left` and `right`, the thumbs' controls on a narrow phone, it gets shorter; and so it does in an upright picture, which has no room for the rows of a television. */
 export function spreadOf(film: boolean, left = 0, right = Infinity, on: Space = STANDARD, large = false): Spread {
-  const { size, columns: decoded } = large ? LARGE : USUAL, most = film ? (large ? 32 : PRINTED.columns) : decoded, cell = film ? 548 / most : size.rom.w * size.dx, edge = film ? 0 : 1.6, own = [on.left - 16, on.right + 16] as const;
-  let lo = Math.max(left, own[0]), hi = Math.min(right, own[1]); if (hi - lo < (FEWEST[large ? 1 : 0] + edge) * cell) [lo, hi] = own;
+  const { most, cell, edge } = lettersOf(film, large), own = [on.left - 16, on.right + 16] as const;
+  let lo = Math.max(left, own[0]), hi = Math.min(right, own[1]); if (!roomy(film, lo, hi, large)) [lo, hi] = own;
   const columns = Math.min(most, Math.floor((hi - lo) / cell - edge)), half = ((columns + edge) * cell) / 2, mid = Math.min(hi - half, Math.max(lo + half, on.W / 2)); return { from: mid - half, to: mid + half, columns, large }; // in the middle, or as near to it as the thumbs allow
 }
 

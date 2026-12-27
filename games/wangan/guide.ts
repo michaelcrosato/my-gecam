@@ -8,7 +8,7 @@ const smooth = (x: number) => { const t = Math.max(0, Math.min(1, x)); return t 
  * Help for whoever wants it: marks on the road along the way somebody takes who has driven here for years, past the others and through the gaps, and red where he would brake.
  * They lie on the road and do not run ahead of the car. That somebody sits beside the player and never touches a thing: his hands are put back where they were.
  */
-export function guide(g: Game, route: any, car: Car) {
+export function guide(g: Game, route: any, his: () => Car) {
   const plate = (color: number) => { const m = new THREE.MeshStandardMaterial({ color: 0x000000, emissive: color, roughness: 1 }); m.userData.surface = { lamp: true, noShadow: true }; const o = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.42, 5).rotateX(-Math.PI / 2), m, MARKS); o.frustumCulled = false; o.userData.rays = o.userData.solid = false; o.visible = false; g.scene.add(o); return o; };
   let calm: ReturnType<typeof plate> | null = null, stop: ReturnType<typeof plate> | null = null;
   const somebody = g.vehicles.follow(route, { kmh: 320, skill: 0.93 }) as { step(c: unknown, dt: number): void; goal?: number | null };
@@ -16,7 +16,7 @@ export function guide(g: Game, route: any, car: Car) {
   return {
     on: false,
     step(dt: number, busy: boolean): void {
-      const shown = this.on && busy && car.speed > 6 && !car.upsideDown && !g.demo; if (calm) calm.visible = stop!.visible = shown; if (!shown) return;
+      const car = his(), shown = this.on && busy && car.speed > 6 && !car.upsideDown && !g.demo; if (calm) calm.visible = stop!.visible = shown; if (!shown) return;
       calm ??= plate(0xffd21c); stop ??= plate(0xff2a12);
       const mine = { ...car.controls }, revs = (car as any).pressed; somebody.step(car, dt); brakes += ((car.controls.brake > 0.12 ? 1 : 0) - brakes) * Math.min(1, dt * 12); car.controls = mine; (car as any).pressed = revs;
       if ((due -= dt) > 0) return; due = 0.05;

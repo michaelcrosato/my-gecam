@@ -9,7 +9,7 @@ import type { Past, Phase, Screens, Session } from '../core/session.ts';
 import type { Way } from '../core/together.ts';
 import { languageName, show, tongue, width } from '../core/tongue.ts';
 import { type ActionDef, actionGlyphs, actionsIn, CALLED, controlsMenu, createMenu, fitPicture, fittings, glyph, type Input, keepAwake, type Menu, type MenuItem, type MenuOptions, MODE, type Mode, presets, PS, setsOf, watched } from '../input/index.ts';
-import { art, tally, type Card, ENDING, escape, plain } from './art.ts';
+import { art, tally, type Card, endingOf, escape, plain } from './art.ts';
 import { icon } from '../input/icons.ts';
 import { type Ended, Reel, takesOf } from '../hub/attract.ts';
 import type { Scene } from '../core/session.ts';
@@ -162,7 +162,7 @@ export class GameScreens implements Screens {
     this.rest(true); this.hud.show(false);
     if (phase === 'title') { this.asleep?.(); this.asleep = null; this.lift(); this.title(); }
     else if (phase === 'pause') { if (this.hud.writes) this.s.engine.retake(4 * this.s.engine.turns); this.still.start(); this.pause(); } // the page says the goal itself: the still picture is taken without it, and tape needs a few pictures to forget what was written
-    else if (phase === 'over') { this.sign('STOP ■'); this.results(this.s.result!); }
+    else if (phase === 'over') { this.input.idleSeconds = 0; this.sign('STOP ■'); this.results(this.s.result!); } // the two minutes until the title comes back begin here: who only watched the end sees how it went
   }
   /** In a round of 52in1 the world goes on behind this menu, and nothing in it ends or begins anything: that is the hub's. */
   menu(): void {
@@ -339,7 +339,7 @@ export class GameScreens implements Screens {
   /** The buttons that do something in this game, for the lists: what it was packed with the knowledge of or has read by now, and the main ones of a set in which nobody has moved yet. */
   private used(s: ControlSet): string[] {
     const player = (this.s.run as any)?.made?.get?.('player'), use = s.mode && s.mode !== 'foot' ? player?.boarding?.size : player?.usables?.length, known = this.known(s, true), still = !known.has(MAIN[s.genre][0]), none = fittings(this.craft) as Record<string, string | null>;
-    return (s.mode ? [...this.idsOf(s), ...this.input.idsIn(null)] : this.input.actionNames()).filter((id) => { const n = id.split('@')[0]; return n !== 'pause' && (known.has(n) || (n === 'interact' ? !!use : still && MAIN[s.genre].includes(n) && (s.genre !== 'fly' || none[n] !== null))); });
+    return (s.mode ? [...this.idsOf(s), ...this.input.idsIn(null)] : this.input.actionNames()).filter((id) => { const n = id.split('@')[0]; return n !== 'pause' && (known.has(n) || (/^shift(Up|Down)$/.test(n) && player?.manual) || (n === 'interact' ? !!use : still && MAIN[s.genre].includes(n) && (s.genre !== 'fly' || none[n] !== null))); });
   }
   /** What one can give another button: in a finished game, whose test run has listened to the end, what it reads, its own actions and the pause. While it is being made everything: it may still come to more. */
   private changeable(): Set<string> | undefined { const reads = this.s.assets.source.made?.reads; if (!reads?.length) return undefined; const all = this.sets.length > 1 ? [...this.sets.flatMap((s) => this.idsOf(s)), ...this.input.idsIn(null)] : this.input.actionNames(); return new Set(all.filter((id) => { const n = id.split('@')[0]!; return n === 'pause' || reads.includes(n) || this.sets.some((s) => this.ownAction(s, id) || this.used(s).includes(id)); })); }
@@ -354,17 +354,15 @@ export class GameScreens implements Screens {
   /** A page to read, closed by any of the usual buttons. `html` is asked again when he takes something else into his hands, or has changed its buttons or their pictures. */
   private sheet(name: string, html: () => string, cls: string): void {
     const m = this.open({ title: name, className: `sheet ${cls}`, items: [{ id: 'back', label: 'Back', onSelect: () => m.close() }] }), body = div('body', html());
-    // Long words above and the keys out of sight below: where the window is wide the two stand side by side.
-    const fit = (): void => { const over = (): number => body.scrollHeight - body.clientHeight; body.classList.remove('beside'); const was = over(); if (was > 2) { body.classList.add('beside'); if (over() >= was) body.classList.remove('beside'); } };
-    const anew = (): void => { const { scrollTop } = body; body.innerHTML = html(); fit(); body.scrollTop = scrollTop; }, off = (['device', 'bindings', 'settings'] as const).map((e) => this.input.on(e, anew)); let rolled = false;
+    const anew = (): void => { const { scrollTop } = body; body.innerHTML = html(); body.scrollTop = scrollTop; }, off = (['device', 'bindings', 'settings'] as const).map((e) => this.input.on(e, anew)); let rolled = false;
     body.dataset['noswipe'] = '';
-    m.el.querySelector('.menu-list')!.before(body); fit();
-    // The stick, the arrows and the wheel turn the page; the menu itself has only one item.
+    m.el.querySelector('.menu-list')!.before(body);
+    // Either stick, the arrows and the wheel turn the page; the menu itself has only one item. While there is more below the edge, the page says so.
     // Left alone, it rolls on by itself like the end of a film.
     let at = 0, rest = 0;
     const roll = this.input.addUi((dt) => {
       if (!m.isOpen) { roll(); for (const f of off) f(); return; }
-      const y = this.input.vector('uiMove').y; this.rolls = body.scrollHeight - body.clientHeight - body.scrollTop > parseFloat(getComputedStyle(body).fontSize) / 4; rolled ||= this.rolls; body.classList.toggle('more', this.rolls); // nobody is sent away before its last line, and one sees that there is more
+      const y = this.input.vector('uiMove').y || this.input.vector('uiScroll').y; this.rolls = body.scrollTop + body.clientHeight < body.scrollHeight - 2; rolled ||= this.rolls; m.el.classList.toggle('more', this.rolls); // nobody is sent away before its last line
       if (!rolled) this.stands = Math.max(PAGE, 2 * readIn(body.textContent!)); // twice as long as it takes to read
       if (Math.abs(at - body.scrollTop) > 2 || y) rest = 0; else rest += dt;
       at = Math.max(0, Math.min(body.scrollHeight - body.clientHeight, body.scrollTop + (at - Math.trunc(at)) + (y ? -y * 1.6 : rest > 2.5 ? 0.07 : 0) * dt * body.clientHeight)); body.scrollTop = at;
@@ -429,8 +427,8 @@ export class GameScreens implements Screens {
     m.el.prepend(div('deck', `${romSVG(`${show('engine', 'PAUSE')} ❚`, { edge: '#000' })}${this.couch.word() || (why ? `<p class="why">${own(why)}</p>` : '')}${this.hud.aim ? `<p>${spoken(this.input, show('goal', this.hud.aim))}</p>` : ''}`));
   }
   private results(r: Results): void {
-    const names = ENDING[this.look.style], counted = r.score !== undefined, { round } = this.s, others = round && round.part.players.length > 1 ? [show('engine', 'Waiting for the others')] : [];
-    this.screen = tongue.guide(div(`screen results ${r.won ? 'won' : 'lost'}`, art(this.look.style, { ...this.card(r.title?.trim() ? show('end_title', r.title.trim()) : show('engine', names[r.won ? 0 : 1]), '', [...(r.lines ?? []).map(String).filter((l) => l.trim()).slice(0, (counted ? 3 : 4) - others.length).map((l) => show('end_line', l)), ...others]), players: r.players, won: r.won, score: counted ? { ...tally(r.score!, round ? null : this.s.best), ...(this.s.dev.marked ? { fresh: false } : {}) } : undefined })));
+    const counted = r.score !== undefined, { round } = this.s, others = round && round.part.players.length > 1 ? [show('engine', 'Waiting for the others')] : [];
+    this.screen = tongue.guide(div(`screen results ${r.won ? 'won' : 'lost'}`, art(this.look.style, { ...this.card(r.title?.trim() ? show('end_title', r.title.trim()) : show('engine', endingOf(this.look.style, r)), '', [...(r.lines ?? []).map(String).filter((l) => l.trim()).slice(0, (counted ? 3 : 4) - others.length).map((l) => show('end_line', l)), ...others]), players: r.players, won: r.won, timed: r.timed, score: counted ? { ...tally(r.score!, round ? null : this.s.best), ...(this.s.dev.marked ? { fresh: false } : {}) } : undefined })));
     const foot = div('foot'); this.screen.append(foot); this.layer.append(this.screen);
     if (round) { this.finish(this.screen); return; } // what comes next is the hub's
     const title = (): void => void this.go(true); this.open({ className: 'end-menu', root: foot, flick: this.screen, deaf: DEAF, onStart: () => {}, onBack: () => { title(); return false; }, items: [...(r.won ? [] : this.checkpoint(false)), { id: 'again', label: !r.won && this.further ? 'From the start' : watched(this.s.spec.controls) ? 'Watch again' : 'Again', onSelect: () => void this.go(false) }, ...this.saves(), { id: 'title', label: 'Title', onSelect: title }] });
@@ -573,10 +571,10 @@ export class GameScreens implements Screens {
   }
   /** The touch controls for this game. Once the demo has shown which actions the game reads, the others go. */
   private controls(asked: ReadonlySet<string> | null): void {
-    const { settings } = this.input, { set } = this;
+    const { settings } = this.input, { set } = this, still = !!this.thumbs?.still || !!(this.s.run as any)?.made?.get?.('player')?.frozen;
     this.thumbs?.dispose(); this.planned = [...(asked ?? [])].join(); this.laid = this.seat; this.christen();
     this.thumbs = new Thumbs(this.input, this.hud, this.canvas, set.genre, this.plan(set, asked, { throttleByItself: settings.touchAutoThrottle, shiftByHand: !settings.touchAutoGears && !!(this.s.run as any)?.made?.get?.('player')?.manual }), this.whole ? undefined : 4 / 3, () => this.s.settings.value.fullscreen !== false);
-    this.hud.thumbs = this.thumbs;
+    this.thumbs.still = still; this.hud.thumbs = this.thumbs; // laid anew in the middle of a scene, because something is offered there, they do not flash up for a picture
     this.fit();
   }
 

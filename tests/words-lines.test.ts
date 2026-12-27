@@ -30,6 +30,9 @@ const of = async (build: string, rest = '', above = ''): Promise<Words & { texts
   return { ...r, texts: (kind = '') => Object.entries(r.block.lines).slice(0, r.own).filter(([id]) => id.startsWith(kind && `${kind}.`) && !id.startsWith('title.')).flatMap(([, l]) => all(l)) };
 };
 
+/** What a note says of a blank. */
+const BLANKS = /^(?:a number(?:, in [a-z ]+)?|the number that chooses the form|part of a time, as in 4:05|the time of day|a name|another line of this list, or a name|one or more lines of this list, with commas between them|words)$/;
+
 describe('the lists of all games and starters', () => {
   test('are what a translator needs: ids, notes, room, plural forms, names, a brief', async () => {
     for (const [name, dir] of dirs()) {
@@ -40,6 +43,8 @@ describe('the lists of all games and starters', () => {
         for (const [, tag] of all(l).join(' ').matchAll(/\{([^{}]*)\}/g)) assert.match(tag!, /^(?:[a-z][a-z0-9_]*|key:\w+(?:@\w+)?(?:[+-]|\.\w+)?)$/, at);
       }
       for (const k of ['notes', 'max'] as const) for (const id of Object.keys(b[k])) assert.ok(id in b.lines, `${name}: ${k} of ${id}, which is no line`);
+      // A translator reads no code: what goes into a blank is said in words.
+      for (const id of Object.keys(b.lines).slice(0, own)) for (const [, what] of b.notes[id]!.matchAll(/\{\w+\} is ([^;]*?)(?:;|\.(?:\s|$))/g)) assert.match(what!, BLANKS, `${name}, ${id}: ${b.notes[id]}`);
     }
   });
   test('leave nothing for the check to complain about', async () => { for (const [name, dir] of dirs()) assert.deepEqual((await wrongWords(dir)).map((w: { line: number; what: string }) => `${w.line}: ${w.what}`), [], name); });
@@ -94,6 +99,12 @@ describe('what the collector follows', () => {
   test('g.line and g.clock: the author\'s own forms, blanks that stay blanks, their words beside them', async () => {
     const r = await of(`const n = 2; g.ui.goal(g.line({ zero: 'No reels left', one: '{count} reel left', other: '{count} reels left' }, { count: n })); g.ui.tell(g.line('Hold {interact} to lift {what}', { what: g.rng.pick(['the lid', 'the stone']) })); g.ui.tell(\`Back at \${g.clock(n)}\`);`);
     assert.deepEqual(r.block.lines[idOf('goal', '{count} reels left')], { zero: 'No reels left', one: '{count} reel left', other: '{count} reels left' }); assert.deepEqual(r.texts('tell'), ['Hold {key:interact} to lift {what}', 'Back at {clock}']); assert.deepEqual(r.texts('word'), ['the lid', 'the stone']); assert.deepEqual(r.wrong, []);
+  });
+  test('units are lines and are counted by nobody; a note says in words what goes into a blank, and what the author has to say of it comes first', async () => {
+    const r = await of("const s = { gap: 0, top: 0, low: 0, t: 0, proof: 0, found: 0 }; for (const k of Object.keys(s)) s[k]++; g.ui.gauge('speed', () => 1, { label: 'KM/H' });\ng.ui.draw((c) => { write(c, `${s.gap >= 0 ? '+' : ''}${Math.round(s.gap)} m`, 0, 0); write(c, `${Math.max(0, Math.round(s.low))} s`, 0, 0); write(c, `GOAL ${Math.round(s.top)} m`, 0, 0); });\ng.ui.tell(`Back at ${g.clock(s.t)}`); g.end({ won: true, lines: [`Top speed ${Math.round(s.top)} km/h`, `${Math.round(s.top)} and ${Math.round(s.low)} km/h`, `${Math.floor(s.t / 60)}:${String(Math.floor(s.t % 60)).padStart(2, '0')} of tape used`, `Proof ${Math.round(s.proof)} of 100%`, `${s.found} of 5 things found`] });", "words: { notes: { 'GOAL {top} m': 'So far ahead one has to get' } },");
+    assert.deepEqual(r.wrong, []); const note = (t: string): string => { const id = Object.keys(r.block.lines).find((i) => all(r.block.lines[i]!).includes(t)); assert.ok(id, `${t} is no line: ${r.texts().join(' | ')}`); assert.equal(typeof r.block.lines[id!], /count/.test(t) ? 'object' : 'string', `${t} is counted`); return r.block.notes[id!]!; };
+    assert.match(note('KM/H'), / A unit: kilometres an hour\.$/); for (const [t, says] of [['+{gap} m', '{gap} is a number, in metres.'], ['{gap} m', '{gap} is a number, in metres.'], ['{low} s', '{low} is a number, in seconds.'], ['Back at {clock}', '{clock} is the time of day.'], ['Top speed {top} km/h', '{top} is a number, in kilometres an hour.'], ['{top} and {low} km/h', '{top} is a number, in kilometres an hour; {low} is a number, in kilometres an hour.'], ['{t}:{t_2} of tape used', '{t} is part of a time, as in 4:05; {t_2} is part of a time, as in 4:05.'], ['Proof {proof} of 100%', '{proof} is a number, in per cent.'], ['{count} of 5 things found', '{count} is the number that chooses the form.']]) assert.ok(note(t!).endsWith(` ${says}`), `${t}: ${note(t!)}`);
+    assert.equal(note('GOAL {top} m'), 'So far ahead one has to get. Written into the picture by the game. {top} is a number, in metres.');
   });
   test('numbers that count have plural forms, others do not, and two that count are two lines', async () => {
     const r = await of(`const s = { a: 0, b: 0 }; s.a++; s.b++; for (const t of [\`\${s.a} left\`, \`\${s.a} of 5 things\`, \`DUEL \${s.a}\`, \`\${s.a} m ahead\`, \`\${s.a} OF \${s.b}\`, \`\${s.a}:\${s.b} on the clock\`, \`\${s.a} minute\${s.a === 1 ? '' : 's'} to go\`, \`\${s.a} safe, \${s.b} lost\`]) g.ui.goal(t);`), forms = Object.values(r.block.lines).slice(0, r.own).filter((l) => typeof l !== 'string') as Record<string, string>[];

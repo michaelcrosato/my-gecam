@@ -1,4 +1,4 @@
-import { faceOf, keyOf, type Rect, type Room } from './room.ts';
+import { faceOf, keyOf, meets, type Rect, type Room } from './room.ts';
 import type { Space } from './space.ts';
 
 /** Lines of a picture 480 high: prompts stand on this one or higher, messages hang from this one or lower, and so does the hint for the mouse. */
@@ -45,6 +45,8 @@ export class Over {
   private take = 0;
   /** Where the column stands. It stays there while nothing comes in its way, also when what had pushed it aside is gone, until its words are others or a cut shows another place. */
   private stands: { lane: Lane; x: number; y: number; s: Size; shown: Shown } | null = null;
+  /** Goal and messages as they stand there; null while there are none, or none has a place. */
+  get standing(): Rect | null { const { stands: b } = this; return b && { what: 'message', x0: b.x, y0: b.y, x1: b.x + b.s.w, y1: b.y + b.s.h }; }
   private look(him: readonly Rect[], take: number): void { if (take !== this.take) { this.take = take; this.him = this.stands = null; this.key = ''; } this.him ??= [...him]; }
   constructor(o: { stage: HTMLElement; column: HTMLElement; offers: HTMLElement; pointer: HTMLElement; fit(width: number): void }) { this.stage = o.stage; this.column = o.column; this.offers = o.offers; this.pointer = o.pointer; this.fit = o.fit; }
 
@@ -85,6 +87,7 @@ export class Over {
       const at = (f.offer ??= { x: W / 2 - w / 2, y: prompts, w }); f.lost += far === Infinity ? 40 : room.inWay({ x0: at.x, x1: at.x + w, y0: at.y - h, y1: at.y }, 0, false, 'place') ? 45 : 0; // no place at all, or only on what the game has drawn
       take('offer', at.x, at.y - h, s);
     }
+    const view = room.taken.find((r) => r.what === 'view'); if (view && room.taken.some((r) => r.what === 'speech')) room.taken.push({ ...view, soft: false }); // what finds no place beside the words of whoever speaks waits until they are said: it does not come down on what one is driving towards
     this.lay(room, f, take);
     if (!this.pointer.hidden) {
       const s = this.size('hint', () => ({ w: this.pointer.offsetWidth * unit.x, h: this.pointer.offsetHeight * unit.y }));
@@ -95,7 +98,7 @@ export class Over {
   }
   /** Goal and messages. Where they do not fit all together the goal waits, then all but the newest message; and where even that has no place it comes as soon as there is one. They go round whoever is filmed; where he fills the picture they lie low across him, as a caption does on television, and on his face only when there is no other way. */
   private lay(room: Room, f: Found, take: (what: string, x: number, y: number, s: Size) => void): void {
-    const { stands: b } = this; if (b && !room.inWay({ x0: b.x, y0: b.y, x1: b.x + b.s.w, y1: b.y + b.s.h }, 0, false, 'place')) { const { shown, ...column } = b; f.shown = shown; f.column = column; f.lost += WAITING[shown]; take('message', b.x, b.y, b.s); return; }
+    const { stands: b } = this, at = b && { x0: b.x, y0: b.y, x1: b.x + b.s.w, y1: b.y + b.s.h }; if (b && !room.taken.some((r) => !/^(?:place|view)$/.test(r.what!) && meets(r, at!))) { const { shown, ...column } = b; f.shown = shown; f.column = column; f.lost += WAITING[shown]; take('message', b.x, b.y, b.s); return; }
     const lanes = this.lanes(), him = this.him ?? [], faces = him.map(faceOf), n = room.taken.length, usual: readonly { but?: string; hard?: boolean; round?: readonly Rect[]; low?: boolean }[] = this.waited > PATIENCE ? WAYS : WAYS.slice(0, 2);
     const clear = him.length ? [{ round: him }, { round: him, but: 'place' as const }, { round: faces, low: true }, { round: faces, low: true, but: 'place' as const }] : [], early = clear.length && !this.messages && this.waited <= PATIENCE; // a goal by itself can wait a little rather than lie on a face
     for (const { round, low, ...way } of [...clear, ...(early ? [] : usual)] as typeof usual) for (const shown of ['', 'goal', 'most'] as const) {
