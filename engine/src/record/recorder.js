@@ -60,8 +60,8 @@ class Disk {
 const COLOR = { primaries: 'bt709', transfer: 'bt709', matrix: 'bt709', fullRange: false };
 const emptySound = () => ({ data: [], sizes: [], times: [], lag: [] });
 const BLOCK = 1920; // sound comes in 40 ms pieces
-/** Seconds without a picture after which the recording stands still. The slowest machines take half a second for one. */
-const STANDS = 0.75;
+/** Whoever pauses says so with rest(). Seconds without a picture after which the recording stands still all the same: nobody looks at the page any more. A machine without a graphics card takes one or two for a picture. */
+const STANDS = 5;
 const TAPS = new WeakMap(); // by context: the worklet is on its way, or there
 
 export class Recorder {
@@ -154,7 +154,7 @@ export class Recorder {
     const feed = (data, t) => { const d = new AudioData({ format: 'f32-planar', sampleRate: rate, numberOfFrames: data.length / 2, numberOfChannels: 2, timestamp: Math.round(t * 1e6), data }); this.audio.encode(d); d.close(); };
     this.tap.port.onmessage = ({ data: { at, b } }) => {
       if (this.ended || this.closed || this.failed) return; // a last piece may still be on its way when the encoder is gone
-      const when = at / rate - this.#offset(); if (when < this.seen + STANDS) this.heard.push({ when, b }); this.#listen(); // later ones are heard while it stands still
+      const when = at / rate - this.#offset(); if (when < this.seen + (this.rests ? 0 : STANDS)) this.heard.push({ when, b }); this.#listen(); // later ones are heard while it stands still
     };
     this.hear = (b, t) => {
       if (cuts !== this.cuts) { cuts = this.cuts; take++; n = 0; } // it has stood still: how far the clocks are apart is measured anew
@@ -178,6 +178,8 @@ export class Recorder {
     if (!this.skewN || Math.abs(now - this.skew) > 0.15) { this.skew = now; this.skewN = 1; } else { this.skewN = Math.min(this.skewN + 1, 60); this.skew += (now - this.skew) / this.skewN; }
     return this.skew;
   }
+  /** The game stands still, in a pause or while the next run is built: what goes by until the next picture does not count. */
+  rest() { this.rests = true; }
   /**
    * picture: a GPUTexture (rgba8 or bgra8) or a GPUCanvasContext that was drawn in this task. time: seconds, for stepped clocks.
    * shape: width by height of what it shows, if that is not the video's: then what is too much is cut off, and nothing is squeezed.
@@ -187,8 +189,8 @@ export class Recorder {
     const own = this.width / this.height, k = Math.abs(shape / own - 1) < 0.004 ? 1 : own / shape, x = Math.min(1, k), y = Math.min(1, 1 / k); if (x !== this.part[0] || y !== this.part[1]) this.#part(x, y);
     this.#offset(); this.stats.frames++;
     // From here on `time` is that of the recording. After a standstill this picture follows the one before it at once, and what was heard in between is left out.
-    if (this.seen === undefined) this.since = time; else if (time - this.seen > STANDS) { this.away += time - this.seen - 1 / this.fps; this.since = time; this.cuts++; }
-    this.seen = time; this.#listen(); time -= this.away;
+    if (this.seen === undefined) this.since = time; else if (this.rests || time - this.seen > STANDS) { this.away += time - this.seen - 1 / this.fps; this.since = time; this.cuts++; }
+    this.rests = false; this.seen = time; this.#listen(); time -= this.away;
     if (time - this.last < 0.75 / this.fps) return false; // a faster screen than the video
     if (this.video.encodeQueueSize > 8) { this.stats.droppedQueue++; return false; }
     const buffer = this.#buffer(); if (!buffer) { this.stats.droppedBusy++; return false; }

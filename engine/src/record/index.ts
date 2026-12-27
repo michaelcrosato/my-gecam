@@ -37,9 +37,11 @@ export class ClipSaver {
     }, { shape } = s.engine, r = await make(shape);
     return r && new ClipSaver(r, shape, s.spec.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'clip', make);
   }
+  /** Call while no picture comes because the game stands still. */
+  rest(): void { this.r.rest(); }
   /** Call after every picture. */
   frame(s: Session): void {
-    const now = performance.now() / 1000; if (s.phase !== 'over') this.played = now; else if (now - this.played > AFTER) return; // whoever looks at the results wants to keep what was before them
+    const now = performance.now() / 1000; if (s.phase !== 'over') this.played = now; else if (now - this.played > AFTER) return this.rest(); // whoever looks at the results wants to keep what was before them
     const { shape } = s.engine, k = shape.aspect / this.aspect; if (this.turning) return;
     if (k > NEAR || k < 1 / NEAR) void this.turn(shape); else this.r.frame(s.engine.picture(), undefined, shape.aspect);
     if (this.old && this.r.seconds > WORTH) { this.old.close(); this.old = null; }

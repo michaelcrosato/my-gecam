@@ -395,6 +395,7 @@ export class Session {
     if (!this.looping) return;
     const dt = this.last ? Math.min(0.1, (now - this.last) / 1000) : Engine.dt, { round } = this;
     this.last = now; this.turned = performance.now();
+    if (this.building || (this.phase !== 'play' && this.phase !== 'over')) this.clip?.rest();
     const began = performance.now(), pace = this.phase === 'play' ? this.dev.speed : 1; if (seen) this.readings.look();
     this.debt = round ? round.due(this.debt, dt) : Math.min(this.debt + dt * 60 * pace, 4 * Math.max(1, pace));
     let stepped = false, full = false; const waiting = this.drawing;
