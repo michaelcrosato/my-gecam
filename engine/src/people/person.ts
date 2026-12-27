@@ -800,11 +800,12 @@ export class Person implements Contract {
 
   /**
    * Is there furniture or a wall where the recorded way of somebody on the floor leads? Then he gets up, or lies down, on the spot: rolling over he would come out a metre further on, in the middle of the
-   * sofa. Whoever is in something already may leave it.
+   * sofa or under the table. Whoever is in something already, or under it, may leave it.
    */
   private stops(x: number, z: number): boolean {
     const l = Math.hypot(x, z), p = this.position, w = this.g.world as World; if (l < 1e-5) return false; const dx = x / l, dz = z / l;
-    return [[0.3, 0], [0.3, 0.18], [0.3, -0.18], [0.75, 0]].some(([up, side]) => !!w.front(tmp.set(p.x - dz * side!, p.y + up!, p.z + dx * side!), tmp2.set(dx, 0, dz), 0.3));
+    const open = (far: number): boolean => w.sees(tmp.set(p.x + dx * far, p.y + 0.12, p.z + dz * far), tmp2.set(p.x + dx * far, p.y + 1.5, p.z + dz * far)); // nothing above that place: a table is a thin top, and rays go by under it and over it
+    return [[0.3, 0], [0.3, 0.18], [0.3, -0.18], [0.75, 0]].some(([up, side]) => !!w.front(tmp.set(p.x - dz * side!, p.y + up!, p.z + dx * side!), tmp2.set(dx, 0, dz), 0.3)) || (!open(0.26) && open(0));
   }
   /** Follows a way round obstacles, keeps off other people, slows down before the goal. */
   private travel(dt: number): void {
