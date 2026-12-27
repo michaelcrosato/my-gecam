@@ -459,6 +459,8 @@ export class Hud {
   homeless = '';
   /** Where in the picture the goal or tip stands that is being read right now. */
   get reading(): Rect | null { return this.inside ? this.told.reads(this.lines) : null; }
+  /** The cards that lie on the picture of a phone. */
+  get cards(): Rect | null { return this.inside ? null : this.over.standing; }
   /** Is anything of this written into the picture, here or in one of the parts of a divided screen? */
   get writes(): boolean { return (this.inside && this.told.taken.length > 0) || [...this.parts].some((p) => p.writes); }
   /** Between runs nothing of the old one may stay. */
