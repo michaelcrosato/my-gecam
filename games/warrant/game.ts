@@ -139,7 +139,7 @@ export default game({
         for (const q of g.people.all) {
           const ours = q === ruiz || q === dwyer || g.players.some((o) => o.person === q); if (!q.alive || (q.armed && !ours) || q === p.person || Math.abs(q.position.y - p.position.y) > 1) continue;
           const x = q.position.x - p.position.x, z = q.position.z - p.position.z, d = Math.hypot(x, z), far = q.cuffed || q.answer === 'complies' || ours ? 2.9 : 2.1, ahead = (x * Math.sin(h) - z * Math.cos(h)) / (d || 1), k = Math.max(0, Math.min(1, (far - d) / 0.9));
-          if (ahead > 0.6) near = Math.max(near, k); fills = Math.max(fills, k * Math.max(0, Math.min(1, (ahead - 0.7) / 0.14)) * (1.5 + 1.5 * Math.max(0, 1.5 - Math.max(0.6, d))));
+          if (ahead > 0.6) near = Math.max(near, k); fills = Math.max(fills, k * Math.max(0, Math.min(1, (ahead - 0.7) / 0.14)) * (1.5 + 1.5 * Math.max(0, 1.5 - Math.max(1.15, d)))); // nearer than that the gun and its torch are lowered, and no more light arrives
         }
         low[i]! += (near - low[i]!) * Math.min(1, dt * 7); stop[i]! += (fills - stop[i]!) * Math.min(1, dt * 5); p.cam.exposure = -stop[i]!;
         const b = (p.weapons as any).beam as Record<'centre' | 'ring' | 'spill', { level: number }> | undefined; if (b && p.torch.on) { b.centre.level *= 1 - 0.997 * low[i]!; b.ring.level *= 1 - 0.95 * low[i]!; b.spill.level *= 1 - 0.6 * low[i]!; }
