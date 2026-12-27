@@ -1,11 +1,11 @@
 import { letters, show, tongue, unspaced, width } from '../core/tongue.ts';
 import type { Input } from '../input/index.ts';
-import { type Control, controlsFor, NAMED } from '../input/prompts.ts';
+import { type Control, controlsFor, controlsForAll, NAMED } from '../input/prompts.ts';
 import { PRINT, printHeight } from './cues.ts';
 import { paintPlate, type Plate, plate, type Print } from './keys.ts';
 import { BUILT, FACE, type Face, fontOf, type Ink, isJapanese, type Paint, romText, romWide, type Size } from './lettering.ts';
 import { paintBox } from './network.ts';
-import { AIR, meets, type Rect, type Room } from './room.ts';
+import { AIR, faceOf, meets, type Rect, type Room } from './room.ts';
 import { DISPLAY, flow } from './rom.ts';
 import type { Space } from './space.ts';
 import type { Style } from './style.ts';
@@ -43,21 +43,24 @@ const isWord = (b: Bit): b is { word: string; ink?: string } => 'word' in b;
 /** What the player reads of a line, in his language. */
 const KIND = { goal: 'goal', tip: 'tell', offer: 'use', hint: 'engine' } as const, said = (l: Line): string => show(KIND[l.kind], l.text);
 const words = (text: string): Token[] => tongue.words(text).map(({ t }, i, all) => ({ bits: [{ word: t }], tight: i > 0 && !all[i - 1].gap }));
-/** Splits a text where a row may end, and puts the buttons of the device in hand where it names actions. */
-export function tokensOf(input: Input<any>, text: string): Token[] {
+/** Those who are told: one, or all who share this screen. */
+export type Hands = Input<any> | readonly Input<any>[];
+/** Splits a text where a row may end, and puts the buttons of the device in hand where it names actions; for several those of each, with a stroke between them. */
+export function tokensOf(input: Hands, text: string): Token[] {
+  const all = [input].flat() as Input<any>[];
   return text.trim().split(/\s+/).filter(Boolean).flatMap((part): Token[] => {
     if (!part.includes('{')) return words(part); const out: Token[] = [], loose = unspaced(part); let at = 0;
     // What touches a button stays with it. Writing without spaces touches everywhere: there only a full stop stays, and a bracket that opens before it.
     const add = (bits: readonly Bit[]): void => { const last = out.at(-1), end = last?.bits.at(-1), [b] = bits; if (last && (!loose || (isWord(b) && !/[\p{L}\p{N}]/u.test(b.word)) || (isWord(end!) && /[(\[「『【《（“‘]$/.test(end.word)))) last.bits.push(...bits); else out.push({ bits: [...bits], tight: !!last }); };
     const plain = (t: string): void => { if (loose) for (const w of words(t)) add(w.bits); else if (t) add([{ word: t }]); };
-    for (const m of part.matchAll(NAMED)) { plain(part.slice(at, m.index)); const keys = controlsFor(input, m[1], m[2] ?? ''); if (keys.length) add(keys); at = m.index + m[0].length; }
+    for (const m of part.matchAll(NAMED)) { plain(part.slice(at, m.index)); controlsForAll(all, m[1], m[2] ?? '').forEach((keys, i) => { if (i) out.at(-1)!.bits.push({ word: '/' }, ...keys); else add(keys); }); at = m.index + m[0].length; }
     plain(part.slice(at)); return out;
   });
 }
 /** The words of a line; before those of a prompt its button. */
-function wordsOf(input: Input<any>, l: Line): Token[] {
+function wordsOf(input: Hands, l: Line): Token[] {
   if (!l.action && !l.button) return tokensOf(input, said(l));
-  const keys = l.button ? [l.button] : controlsFor(input, l.action!); return [...(l.who ? [{ bits: [{ word: show('who', l.who.name), ink: l.who.color }] }] : []), ...(held(l) ? words(show('engine', 'Hold')) : []), ...(keys.length ? [{ bits: keys }] : []), ...words(said(l))];
+  const keys = l.button ? [l.button] : controlsFor(([input].flat() as Input<any>[])[0]!, l.action!); return [...(l.who ? [{ bits: [{ word: show('who', l.who.name), ink: l.who.color }] }] : []), ...(held(l) ? words(show('engine', 'Hold')) : []), ...(keys.length ? [{ bits: keys }] : []), ...words(said(l))];
 }
 /** One piece of a text: all about equally long, and cut where a sentence ends, or a clause, if that is anywhere near. A button stays with the words round it. */
 function pieceOf(whole: Token[], n: number, pieces: number): Token[] {
@@ -188,8 +191,8 @@ function lay(c: Ink, hand: Hand, pad: Pad, title: Token[], text: Token[], most: 
 // ---- places -------------------------------------------------------------------------------------------------------------
 /** Lines of a picture 480 high: messages hang from the first one, where a machine writes at the top; prompts hang from the second, below what is said where there is a date; in a cockpit from the third, above the panel. */
 const HEAD = 104, PROMPT = 366, PANEL = 226;
-/** What it costs to lie where somebody may speak later, on something the game has drawn itself, on somebody who is filmed. The way to another place never costs that much. */
-const PLACE = 24, OWN = 700, HIM = 1500;
+/** What it costs to lie where somebody may speak later, on something the game has drawn itself, on somebody who is filmed, and once more on his face. The way to another place never costs that much, and what has had to give way once goes where nobody will speak; so does what comes while somebody does. */
+const PLACE = 24, CLEAR = 300, OWN = 700, HIM = 1500;
 /** And what each narrower shape costs: short rows are for places beside somebody, not for a few lines less to go. */
 const NARROW = 45;
 /** Seconds goal and tips wait for a place that is really free; then one on the game's own drawing will do. A prompt cannot wait, but something else may step back for it: that is what it says it has lost. */
@@ -197,7 +200,7 @@ export const PATIENCE = 3;
 const LOST = { offer: 40, hint: 1, tip: 5, goal: 2 }, ON_OWN = 45;
 /** What a held button needs under its line. Air above and below a message, or it would read as one more of the camera's own readings; air beside a prompt, or it would read as one row with the date. */
 const BAR = 11, APART = 15, SIDE = 16;
-interface Stands { key: string; x: number; y: number; /** Which of its shapes it has. */ n: number }
+interface Stands { key: string; x: number; y: number; /** Which of its shapes it has. */ n: number; /** It has given way once already: more than that nobody who reads can be asked for. */ moved: boolean; /** The take it got its place in. */ take: number }
 interface Found { x: number; y: number; n: number; /** It lies on what the game has drawn. */ own: boolean; cost: number }
 
 /** Writes what there is to say. One for each picture; it remembers where its lines stand, so that they do not wander. */
@@ -206,6 +209,10 @@ export class Told {
   private cache = new Map<string, Laid[]>();
   /** Everything it wrote last. */
   readonly taken: Rect[] = [];
+  /** The goal or tip among it. */
+  private read: { l: Line; r: Rect } | null = null;
+  /** Where the goal or tip stands that is being read, if it is still one of these. */
+  reads(lines: readonly Line[]): Rect | null { const { read } = this, same = (l: Line): boolean => l.kind === read!.l.kind && l.text === read!.l.text && l.title === read!.l.title && l.piece?.join() === read!.l.piece?.join(); return read && lines.some(same) ? read.r : null; }
   /** Goal or tip had no place: it waits, and does not grow old meanwhile. */
   lacks = false;
   private waited = 0;
@@ -214,43 +221,48 @@ export class Told {
 
   /** Other words, another device, another shape: measured anew. */
   fresh(): void { this.cache.clear(); }
-  /** Is one of its lines written over somebody? */
-  covers(him: readonly Rect[]): boolean { return this.taken.some((t) => him.some((r) => meets(r, t))); }
   /** Its lines look for places anew. */
-  move(): void { this.at.clear(); }
+  move(): void { this.at.clear(); this.read = null; }
 
-  /** Finds places for these lines round everything in the room, and writes them. `dry`: only what that would cost. What stands already stays where it is as long as it can, and what comes goes round that too. */
-  put(w: Writer, on: Space, room: Room, input: Input<any>, lines: readonly Line[], dry = false): number {
+  /**
+   * Finds places for these lines round everything in the room, and writes them. `dry`: only what that would cost. What stands already stays where it is as long as it can, and what comes goes round that too.
+   * A goal or a tip is being read: it keeps its place and its rows whoever walks behind it. Where something lies on it that has no other place, or a cut has put a face under it, it goes elsewhere, once; after
+   * that it waits until its place is free again, or for as long as it waits for any other.
+   */
+  put(w: Writer, on: Space, room: Room, input: Hands, lines: readonly Line[], dry = false): number {
     const hand = HANDS[WHOSE[w.style]]; let lost = 0;
     const all = lines.map((l, i) => {
-      const k = hand.fixed ? 1 : (w.large ? LARGE : 1) * (width(said(l)) > MANY ? LONG : 1), key = [w.style, k, Math.round(on.W), l.kind, l.who?.name, l.title, l.action, l.button?.control, held(l), l.piece?.join('/'), l.text].join('|');
+      const k = hand.fixed ? 1 : (w.large ? LARGE : 1) * (width(said(l)) > MANY ? LONG : 1), key = [w.style, k, Math.round(on.W), l.kind, l.who?.name, l.title, l.action, l.button?.control, held(l), l.piece?.join('/'), l.text, l.who ? '' : [input].flat().length].join('|');
       const name = `${l.kind}${lines.slice(0, i).filter((o) => o.kind === l.kind).length}`, had = this.at.get(name); return { l, k, key, name, shapes: this.shapes(w.c, on, hand, k, l.who?.input ?? input, key, l), had: had?.key === key ? had : null };
     });
-    if (!dry) { this.taken.length = 0; this.lacks = false; if (lines.every((l) => brief(l.kind))) this.waited = 0; for (const n of this.at.keys()) if (!all.some((a) => a.name === n)) this.at.delete(n); }
+    const faces = w.him.map(faceOf), take = w.take ?? 0;
+    if (!dry) { this.taken.length = 0; this.lacks = false; this.read = null; if (lines.every((l) => brief(l.kind))) this.waited = 0; for (const n of this.at.keys()) if (!all.some((a) => a.name === n)) this.at.delete(n); }
     const box = ({ l, k }: { l: Line; k: number }, laid: Laid, x: number, y: number): Rect => ({ what: brief(l.kind) ? l.kind : 'message', x0: x, y0: y, x1: x + laid.w * k, y1: y + laid.h * k + (held(l) ? BAR : 0) });
     const shape = (a: (typeof all)[number], at: Stands): Laid => a.shapes[Math.min(at.n, a.shapes.length - 1)]; // with other buttons, for another device in the hand, it may have become shorter
-    const stands = (a: (typeof all)[number]): boolean => { if (!a.had) return false; const b = box(a, shape(a, a.had), a.had.x, a.had.y); if (b.x1 > on.right + 1) return false; return !room.taken.some((r) => !(r.soft && r.what === 'place') && meets(b, r)); };
+    const stands = (a: (typeof all)[number]): boolean => { if (!a.had) return false; const b = box(a, shape(a, a.had), a.had.x, a.had.y); if (b.x1 > on.right + 1) return false; return brief(a.l.kind) ? !room.taken.some((r) => !(r.soft && r.what === 'place') && meets(b, r)) : room.stays(b, 0, a.had.moved ? Infinity : undefined); }; // over a drawing it is read all the same, and it has given way once
     for (const a of [...all].sort((p, q) => +stands(q) - +stands(p))) {
-      const { l, k } = a, message = !brief(l.kind), found = stands(a) ? null : this.find(w, on, room, hand, l.kind, a.shapes.map((laid) => box(a, laid, 0, 0))), to: Stands | null = found ? { key: a.key, x: found.x, y: found.y, n: found.n } : stands(a) ? a.had : null;
+      const { l, k, had } = a, message = !brief(l.kind), seen = !message || !had || had.moved || had.take === take || !faces.some((r) => meets(r, box(a, shape(a, had), had.x, had.y))), free = stands(a) && seen, waits = !free && message && had?.moved && this.waited <= PATIENCE;
+      const again = message && had ? Math.min(had.n, a.shapes.length - 1) : -1, boxes = a.shapes.map((laid) => box(a, laid, 0, 0)), same = free || waits || again < 0 ? null : this.find(w, on, room, hand, l.kind, [boxes[again]!], true); // in the same rows, if they have a place anywhere
+      const found = free || waits ? null : same && same.cost < CLEAR ? { ...same, n: again } : this.find(w, on, room, hand, l.kind, boxes, again >= 0), to: Stands | null = found ? { key: a.key, x: found.x, y: found.y, n: found.n, moved: !!had && this.waited <= PATIENCE, take } : free ? had : null;
       if (!to) { lost += LOST[l.kind]; if (!dry && message) this.lacks = true; continue; } // it comes as soon as there is a place
       if (found?.own) { if (!message) lost += ON_OWN; } else if (!dry && message) this.waited = 0;
       const laid = shape(a, to), r = box(a, laid, to.x, to.y); room.taken.push(r); if (dry) continue;
-      this.at.set(a.name, to); this.taken.push(r); w.c.save(); w.c.translate(to.x, to.y); w.c.scale(k, k); this.paint(w, hand, laid, l); w.c.restore();
+      to.take = take; this.at.set(a.name, to); this.taken.push(r); if (message) this.read = { l, r }; w.c.save(); w.c.translate(to.x, to.y); w.c.scale(k, k); this.paint(w, hand, laid, l); w.c.restore();
     }
     return lost;
   }
   /** The same words in rows of different length, the longest first: beside somebody there is only room for short ones. But a column with hardly more than a word to each row is not read any more: rather above or below, or a moment later. */
-  private shapes(c: Ink, on: Space, hand: Hand, k: number, input: Input<any>, key: string, l: Line): Laid[] {
+  private shapes(c: Ink, on: Space, hand: Hand, k: number, input: Hands, key: string, l: Line): Laid[] {
     let had = this.cache.get(key); if (had) return had; const most = Math.min(hand.most / Math.min(1, k), (on.right - on.left) / k), title = l.title ? tokensOf(input, show('tell_title', l.title)) : [], whole = wordsOf(input, l), text = l.piece ? pieceOf(whole, ...l.piece) : whole; had = [];
     for (const share of brief(l.kind) ? [1, 0.45] : [1, 0.68, 0.5, 0.4]) { const laid = lay(c, hand, padOf(hand, l.kind), title, text, most * share), words = title.length + text.length; if (had.length && !brief(l.kind) && words > 3 && laid.rows.length * 1.5 > words) break; if (!had.length || laid.w < had.at(-1)!.w - 20) had.push(laid); } this.cache.set(key, had); return had;
   }
   /** The free place nearest to where such a line belongs; over somebody only when there is none beside him. Where it is crowded less air will do. */
-  private find(w: Writer, on: Space, room: Room, hand: Hand, kind: Line['kind'], shapes: readonly Rect[]): Found | null {
-    const best = this.search(w, on, room, hand, kind, shapes, brief(kind) ? AIR + 2 : APART, brief(kind) ? SIDE : AIR); if (best && best.cost < OWN) return best;
-    const close = this.search(w, on, room, hand, kind, shapes, AIR, AIR); return close && (!best || close.cost < best.cost) ? close : best;
+  private find(w: Writer, on: Space, room: Room, hand: Hand, kind: Line['kind'], shapes: readonly Rect[], again = false): Found | null {
+    const best = this.search(w, on, room, hand, kind, shapes, brief(kind) ? AIR + 2 : APART, brief(kind) ? SIDE : AIR, again); if (best && best.cost < (brief(kind) ? OWN : CLEAR)) return best;
+    const close = this.search(w, on, room, hand, kind, shapes, AIR, AIR, again); return close && (!best || close.cost < best.cost) ? close : best;
   }
-  private search({ him, cockpit, large }: Writer, on: Space, room: Room, hand: Hand, kind: Line['kind'], shapes: readonly Rect[], air: number, side: number): Found | null {
-    const prompt = brief(kind), centre = prompt || hand.centre || cockpit, top = on.high + 24, floor = on.low - 26, all = [...room.taken, ...him], onOwn = kind === 'offer' || (!prompt && this.waited > PATIENCE) ? OWN : Infinity; let best: Found | null = null, least = Infinity;
+  private search({ him, cockpit, large }: Writer, on: Space, room: Room, hand: Hand, kind: Line['kind'], shapes: readonly Rect[], air: number, side: number, again: boolean): Found | null {
+    const prompt = brief(kind), centre = prompt || hand.centre || cockpit, top = on.high + 24, floor = on.low - 26, all = [...room.taken, ...him], faces = him.map(faceOf), onPlace = !prompt && (again || room.taken.some((r) => r.what === 'speech')) ? CLEAR : PLACE, onOwn = kind === 'offer' || (!prompt && this.waited > PATIENCE) ? OWN : Infinity; let best: Found | null = null, least = Infinity;
     for (const [n, { x1: w, y1: h }] of shapes.entries()) {
       const mid = (on.W - w) / 2, home = prompt ? on.at(cockpit ? PANEL : PROMPT) : cockpit ? on.high + PRINT.top + printHeight(large) + 10 : hand.foot ? on.low - 40 - h : on.high + HEAD;
       // Wherever there is a free place, there is one that touches something: a margin, or one of the things and people that are there already. Messages keep to the margins, as machines do; a prompt belongs to the moment and stands as near to the middle as it can.
@@ -258,7 +270,7 @@ export class Told {
       const ys = [home, top, floor - h, ...all.flatMap((r) => [r.y1 + air, r.y0 - air - h])].filter((y) => y >= top && y + h <= floor);
       for (const [x, off] of xs) for (const y of ys) {
         const far = n * NARROW + off + Math.abs(y - home); if (far >= least) continue; const q: Rect = { x0: x - side + 1, y0: y - air + 1, x1: x + w + side - 1, y1: y + h + air - 1 };
-        const on = !room.inWay(q, 0) ? 0 : !room.inWay(q, 0, false, 'place') ? PLACE : !room.inWay(q, 0, true) ? onOwn : Infinity, cost = far + on + (him.some((r) => meets(r, q)) ? HIM : 0);
+        const on = !room.inWay(q, 0) ? 0 : !room.inWay(q, 0, false, 'place') ? onPlace : !room.inWay(q, 0, true) ? onOwn : Infinity, cost = far + on + (him.some((r) => meets(r, q)) ? HIM : 0) + (faces.some((r) => meets(r, q)) ? HIM : 0);
         if (cost < least) { least = cost; best = { x, y: 2 * Math.round(y / 2), n, own: on === OWN, cost }; }
       }
     }

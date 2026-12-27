@@ -74,6 +74,9 @@
    "man.loud.wp90uwlli": "man.loud.wp90uwlli.opus",
    "man.sad.1gczpl7rkn": "man.sad.1gczpl7rkn.opus",
    "man.scared.10sjtb8x3g": "man.scared.10sjtb8x3g.opus",
+   "man.scared.1bb7uhsni4": "man.scared.1bb7uhsni4.opus",
+   "man.scared.j6chjf11v": "man.scared.j6chjf11v.opus",
+   "man.scared.o5638076": "man.scared.o5638076.opus",
    "man_gravel.calm.13zeumtcsj": "man_gravel.calm.13zeumtcsj.opus",
    "man_gravel.calm.17zmv9e218": "man_gravel.calm.17zmv9e218.opus",
    "man_gravel.calm.191h2jelt2": "man_gravel.calm.191h2jelt2.opus",
@@ -117,12 +120,15 @@
    "man_young.calm.19atgx0b3k": "man_young.calm.19atgx0b3k.opus",
    "man_young.calm.1e96xjkfy6": "man_young.calm.1e96xjkfy6.opus",
    "man_young.calm.1tqw18qgi2": "man_young.calm.1tqw18qgi2.opus",
+   "man_young.calm.1x6xdfzx9j": "man_young.calm.1x6xdfzx9j.opus",
    "man_young.calm.7y1j2n4xp": "man_young.calm.7y1j2n4xp.opus",
    "man_young.calm.85ih3sp9k": "man_young.calm.85ih3sp9k.opus",
    "man_young.calm.aoplzxjav": "man_young.calm.aoplzxjav.opus",
+   "man_young.calm.imvx0sxk8": "man_young.calm.imvx0sxk8.opus",
    "man_young.calm.iwwmvtdh3": "man_young.calm.iwwmvtdh3.opus",
    "man_young.calm.mc05cw71m": "man_young.calm.mc05cw71m.opus",
    "man_young.calm.mkrxsfwqd": "man_young.calm.mkrxsfwqd.opus",
+   "man_young.calm.rgaiuet5u": "man_young.calm.rgaiuet5u.opus",
    "man_young.calm.rjdh1iph8": "man_young.calm.rjdh1iph8.opus",
    "man_young.calm.stjgs7ohb": "man_young.calm.stjgs7ohb.opus",
    "man_young.calm.we09tt00t": "man_young.calm.we09tt00t.opus",
@@ -570,6 +576,24 @@
     "text": "There! Behind you! No, behind me!",
     "seconds": 2.92
    },
+   "man.scared.1bb7uhsni4": {
+    "voice": "man",
+    "how": "scared",
+    "text": "Over there! And this time I mean it!",
+    "seconds": 3.08
+   },
+   "man.scared.j6chjf11v": {
+    "voice": "man",
+    "how": "scared",
+    "text": "It's him! I swear on my truck!",
+    "seconds": 2.42
+   },
+   "man.scared.o5638076": {
+    "voice": "man",
+    "how": "scared",
+    "text": "There! That's the guy! That's the guy!",
+    "seconds": 3.2
+   },
    "man_gravel.calm.13zeumtcsj": {
     "voice": "man_gravel",
     "how": "calm",
@@ -829,6 +853,12 @@
     "text": "Battery is at two percent.",
     "seconds": 1.83
    },
+   "man_young.calm.1x6xdfzx9j": {
+    "voice": "man_young",
+    "how": "calm",
+    "text": "He looked at me. Dale, he looked at me.",
+    "seconds": 2.99
+   },
    "man_young.calm.7y1j2n4xp": {
     "voice": "man_young",
     "how": "calm",
@@ -847,6 +877,12 @@
     "text": "I don't see anything.",
     "seconds": 1.49
    },
+   "man_young.calm.imvx0sxk8": {
+    "voice": "man_young",
+    "how": "calm",
+    "text": "I was filming my shoes. No. No, I got him.",
+    "seconds": 3.17
+   },
    "man_young.calm.iwwmvtdh3": {
     "voice": "man_young",
     "how": "calm",
@@ -864,6 +900,12 @@
     "how": "calm",
     "text": "Sorry. I thought it was another tree.",
     "seconds": 2.49
+   },
+   "man_young.calm.rgaiuet5u": {
+    "voice": "man_young",
+    "how": "calm",
+    "text": "That's not a tree, Dale.",
+    "seconds": 1.83
    },
    "man_young.calm.rjdh1iph8": {
     "voice": "man_young",
@@ -1052,7 +1094,7 @@
     "seconds": 1.82
    }
   },
-  "bytes": 1217338,
+  "bytes": 1267092,
   "licence": "CC0-1.0",
   "author": "rendered for this game with designed voices",
   "source": "tools/lib/voices.mjs"

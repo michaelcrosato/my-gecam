@@ -54,6 +54,10 @@ export function controlsFor(input: Input<any>, action: string, way = ''): Contro
   }
   return s ? [...s.minus.slice(0, 1), ...s.plus.slice(0, 1)].map(key) : [key(all[0]!)];
 }
+/** For several who share a screen and are told at once: what it lies on for each of them, the first one first. What is the same for two stands there once. */
+export function controlsForAll(inputs: readonly Input<any>[], action: string, way = ''): Control[][] {
+  const had = new Set<string>(); return inputs.map((i) => controlsFor(i, action, way)).filter((c) => { const k = c.map((x) => `${x.control} ${x.style}`).join(); return c.length > 0 && !had.has(k) && !!had.add(k); });
+}
 /** The same as pictures. */
 export const actionGlyphs = (input: Input<any>, action: string, way = ''): string => controlsFor(input, action, way).map((c) => glyph(c.control, c.style, c.label)).join('');
 /** 'Hold' when the action needs a long press on the device in use, so two actions on one button can be told apart. */
@@ -70,9 +74,9 @@ export function promptHTML(input: Input<any>, action: string, text?: string, lon
   const hold = long ? 'Hold' : pressWord(input, action);
   return `<span class="prompt">${hold ? `<span class="prompt-text before">${escape(show('engine', hold))}</span>` : ''}${actionGlyphs(input, action)}<span class="prompt-text">${escape(text === undefined ? show('action', a.def.label ?? '') : show('use', text))}</span></span>`;
 }
-/** Text with glyphs inside: say(input, 'Hold {aim} and press {fire}'). A name that has another button in another mode may say which is meant: {fire@plane}. One way only: {throttle+}, {stick.back}. */
-export function say(input: Input<any>, text: string): string {
-  return escape(text).replace(NAMED, (_, name: string, way = '') => `<span class="prompt">${actionGlyphs(input, name, way)}</span>`);
+/** Text with glyphs inside: say(input, 'Hold {aim} and press {fire}'). A name that has another button in another mode may say which is meant: {fire@plane}. One way only: {throttle+}, {stick.back}. For several inputs the button of each, with a stroke between them. */
+export function say(input: Input<any> | readonly Input<any>[], text: string): string {
+  const all = [input].flat() as Input<any>[]; return escape(text).replace(NAMED, (_, name: string, way = '') => `<span class="prompt">${controlsForAll(all, name, way).map((c) => c.map((x) => glyph(x.control, x.style, x.label)).join('')).join('<span class="prompt-text">/</span>')}</span>`);
 }
 
 /**

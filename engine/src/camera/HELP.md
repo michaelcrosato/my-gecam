@@ -30,7 +30,7 @@ g.cam.helicopter(car, { height: 90, distance: 140 });      // goes where it can 
 g.cam.cut(() => g.cam.tripod([9, 3], dale));        // hard cut: always wrap a change of place or holder in this
 ```
 The player can only be filmed with a body: `g.player.walk({ as: 'man_checked_shirt' })`, then `g.player.person`. On foot (controls 'walk') the stick or WASD then steers as seen in the picture,
-up is away from the lens, he turns to what he uses by himself, and the right stick or mouse sends the cameraman round. All of it is there: do not steer by hand.
+up is away from the lens and stays that way of the world for as long as he pushes there, however the crew walks round him; he turns to what he uses by himself, and the right stick or mouse sends the cameraman round: the lens turns at once, his legs follow. All of it is there: do not steer by hand.
 
 **Lens and extras**
 ```ts

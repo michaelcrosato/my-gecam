@@ -297,12 +297,23 @@ export class Input<A extends Record<string, ActionDefs>> {
     const p = this.state.get('pause')!;
     if (this.pausePulse && this.ui === 0) { p.pressed = true; p.pressAge = 0; } else if (p.pressed) this.pauseReason = 'button';
     this.pausePulse = false;
+    const on = this.table.get('uiAccept')!.bind, down = on.padButtons.some((c) => this.padValue(c) > 0.5) || on.keyButtons.some((c) => this.keyValue(c) > 0);
+    this.went = this.ui === 0 && (this.tapped || (down && (!this.onDown || on.keyButtons.some((c) => this.keysDown.get(c)?.again)))); this.onDown = down; this.tapped = false;
     for (const k of this.keysDown.values()) { k.presses = Math.max(0, k.wheel > 0 ? k.presses - 1 : 0); k.again = k.presses > 0; k.wheel = Math.max(0, k.wheel - dt); }
     this.bot.step(dt); this.touch.step(dt);
     this.rumbleStep(dt);
     for (const f of [...this.uiSteps]) f(dt);
     this.cursor.moved = false;
   }
+
+  /**
+   * Whoever can only watch or listen wants to go on: what chooses in a menu, Enter or Space and Cross, or a tap on the bare glass. True once per press, and never while a menu is open: for the
+   * engine's own waiting (`g.ui.listen`), for games have actions.
+   */
+  goesOn(): boolean { const w = this.went; this.went = false; return w; }
+  private went = false; private onDown = false; private tapped = false;
+  /** @internal A finger has touched the bare glass for a moment. */
+  tap(): void { this.tapped = true; }
 
   // ---- reading ------------------------------------------------------------------------------------------------
   /** True on the frame the button goes down. */
@@ -325,6 +336,8 @@ export class Input<A extends Record<string, ActionDefs>> {
     if (!(s.pressed || s.pressAge <= within)) return false;
     s.pressAge = Infinity; s.pressed = false; return true;
   }
+  /** @internal The game's button that went down just now, if one did: what comes up with it can go away with it. */
+  get latest(): string | null { let best: string | null = null, age = 0.3; for (const [id, a] of this.table) { if (a.type !== 'button' || !this.live(a)) continue; const s = this.state.get(id)!; if (s.down && s.downFor < age) { age = s.downFor; best = id; } } return best; }
   /**
    * How far L2 / R2 must travel for a button action, 0.05..0.95; null goes back to its definition. With a DualSense weapon
    * effect pass effect.breakPoint, so the shot falls exactly when the trigger gives way.
@@ -833,11 +846,13 @@ export class Input<A extends Record<string, ActionDefs>> {
     const codeOf = (e: KeyboardEvent): string => (/^[a-z]$/.test(e.code) ? `Key${e.code.toUpperCase()}` : e.code);
     const typing = (e: Event): boolean => { const t = e.target as HTMLElement | null; return !!t?.closest?.('input:not([type=range]):not([type=checkbox]), textarea, [contenteditable=true]'); };
     const bound = (c: string): boolean => [...this.table.values()].some((a) => this.live(a) && controlsOf(a).keys.includes(c));
+    // A key of the game stays with the game while a sheet or a menu is up as well. Tab always does: the browser takes it to go on to the next thing on the page, and in the frame of 52in1 the keyboard goes with it.
+    const ours = (c: string): boolean => c === 'Tab' || [...this.table.values()].some((a) => controlsOf(a).keys.includes(c));
     w.addEventListener('keydown', (ev) => {
       const e = ev as KeyboardEvent;
       if (typing(e)) return;
       if (/^(Meta|OS)|^F1[12]$/.test(e.code) || (e.ctrlKey && e.shiftKey && /^Key[IJC]$/.test(e.code))) return; // browser and DevTools keys
-      const code = codeOf(e); if (this.listening || bound(code)) e.preventDefault();
+      const code = codeOf(e); if (this.listening || ours(code)) e.preventDefault();
       if (e.repeat) return; if (code !== 'Escape') this.mouse?.key(); this.keyDown(code);
     }, { signal });
     w.addEventListener('keyup', (ev) => this.keyUp(codeOf(ev as KeyboardEvent)), { signal });
