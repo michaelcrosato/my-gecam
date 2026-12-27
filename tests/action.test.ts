@@ -130,7 +130,7 @@ test('filmed by somebody else, the stick steers as seen in the picture', () => {
 });
 test('what is up on the stick stays up for as long as he pushes that way, however often the crew walks round him', () => {
   const { g, pad, run } = lab(), p = g.player, names = pad.actionNames(), near = (a: number, b: number) => Math.abs((((((a - b) % 360) + 540) % 360)) - 180); pad.actionNames = () => names.filter((n) => n !== 'fire'); let asked = 0;
-  p.person = { drive() {}, body: {}, position: p.position, object: new THREE.Object3D(), alive: true, joint: () => new THREE.Object3D() }; p.position.set(0, 0, 0); p.heading = 0; const holder: any = { orbit: (t: number) => { asked += t; }, attend() {} }; g.cam.holder = holder;
+  p.person = { drive() {}, body: {}, position: p.position, object: new THREE.Object3D(), alive: true, joint: () => new THREE.Object3D() }; p.position.set(0, 0, 0); p.heading = 0; let goes: number | null = null, most = 9, by: unknown = null; const holder: any = { orbit(t: number, who: unknown) { asked += t; goes = Math.max(-most, Math.min(most, (goes ?? 0) + t)); by = who; }, due: (who?: unknown) => (who !== undefined && who !== by ? null : goes), attend() {} }; g.cam.holder = holder;
   /** The lens stands five metres from him, and looks that way. */
   let looks = 0; const lens = (): void => { const a = (looks * Math.PI) / 180; g.cam.position = V(p.position.x - Math.sin(a) * 5, 1.6, p.position.z + Math.cos(a) * 5); }, go = (seconds: number, turn = 0): void => { for (let i = 0; i < seconds * 60; i++) { looks += turn / 60; lens(); run(1 / 60); } };
   lens(); run(0.1); pad.y = 1; go(1); assert.ok(near(p.heading, 0) < 3); go(6, 60); assert.ok(near(p.heading, 0) < 3, `the crew has gone once round him, and he walks ${p.heading.toFixed(0)}`);
@@ -140,9 +140,15 @@ test('what is up on the stick stays up for as long as he pushes that way, howeve
   pad.x = pad.y = 0; go(0.2); pad.y = 1; go(1); assert.ok(near(p.heading, looks) < 4);
   // A scene in which he stands still shows him where he is, also with the stick held.
   p.frozen = true; looks += 100; go(1); p.frozen = false; go(1); assert.ok(near(p.heading, looks) < 4, `after a scene: ${p.heading.toFixed(0)} for ${looks}`);
-  // Whoever turns the camera himself steers with it, before it is there.
-  const at = looks; pad.look = () => ({ yaw: -0.01, pitch: 0 }); go(1); pad.look = () => ({ yaw: 0, pitch: 0 }); go(0.4); assert.ok(Math.abs(asked - 0.6) < 0.02 && near(p.heading, at + 34.4) < 4, `${p.heading.toFixed(0)} for ${(at + 34.4).toFixed(0)}`);
-  holder.due = ((at + 90) * Math.PI) / 180; pad.y = 0; go(0.2); pad.y = 1; go(1); assert.ok(near(p.heading, at + 90) < 4, 'up is where he has sent the lens, not where it still is');
+  // Whoever turns the picture himself steers with it, before it has turned; but only by as much as the crew agrees to.
+  const at = looks, push = (yaw: number, seconds: number): void => { pad.look = () => ({ yaw, pitch: 0 }); go(seconds); pad.look = () => ({ yaw: 0, pitch: 0 }); }, DEG = 180 / Math.PI; push(-0.01, 1); go(0.4); assert.ok(Math.abs(asked - 0.6) < 0.02 && near(p.heading, at + 34.4) < 4, `${p.heading.toFixed(0)} for ${(at + 34.4).toFixed(0)}`);
+  most = 0.3; push(-0.07, 1); go(0.4); assert.ok(asked > 4.7 && near(p.heading, at + 0.3 * DEG) < 4, `asked for ${(asked * DEG).toFixed(0)} degrees, they come as far as 17, and he turns by ${near(p.heading, at).toFixed(0)}`);
+  pad.y = 0; go(0.2); pad.y = 1; go(1); assert.ok(near(p.heading, at + 0.3 * DEG) < 4, 'up is where he has sent the lens, not where it still is');
+  goes = 0; go(1); assert.ok(near(p.heading, at) < 4, `they cannot go on, and up is what it is from there: ${p.heading.toFixed(0)} for ${at}`);
+  // By itself the crew has gone round him: a mouse that was only touched does not turn him, and whoever turns the picture has up away from the lens again.
+  goes = null; most = 9; go(1, 70); const was = p.heading; push(-0.002, 1 / 60); goes = null; go(1); assert.ok(near(p.heading, was) < 1 && near(p.heading, looks) > 60, `touched: ${near(p.heading, was).toFixed(1)}`); push(-0.03, 1); go(0.4); assert.ok(near(p.heading, looks + 1.8 * DEG) < 4, `${p.heading.toFixed(0)} for ${(looks + 1.8 * DEG).toFixed(0)}`);
+  // What somebody else asks for is no business of his: he goes straight on.
+  const on = p.heading; by = {}; goes = 2; go(1); assert.ok(near(p.heading, on) < 1, `another one turns the picture, and he turns by ${near(p.heading, on).toFixed(0)}`);
 });
 test('the button acts on what one looks at; a house\'s doors and switches give way', () => {
   const { g, press, run } = lab(), got: string[] = [], add = (at: number[], label: string, o = {}) => g.player.usable(at, { label, use: () => got.push(label), ...o }), use = () => { got.length = 0; press('interact'); run(0.05); return got.join(); }, me = g.player.position, at = (x: number, y: number, z: number) => [me.x + x, me.y + y, me.z + z];

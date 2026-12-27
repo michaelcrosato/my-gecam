@@ -65,7 +65,7 @@ export class Party implements Holder {
   change(style: FilmStyle): void { if (JSON.stringify(style) === JSON.stringify(this.s)) return; this.s = style; this.goal = null; this.scout = 0; }
   /** One of them at a time may send him round. */
   orbit(turn: number, by: unknown = null, lead?: number): void { this.sent.ask(turn, headingTo(this.last, this.position), this.time, by, lead); this.scout = Math.min(this.scout, 0.12); }
-  get due(): number | null { return this.sent.angle === null ? null : this.sent.angle + Math.PI; }
+  due(by?: unknown): number | null { return this.sent.due(headingTo(this.last, this.position), by); }
   /** Something near by is taken into the picture for a while, beside the people. For something behind him, or far from them, he turns away from them. */
   attend(what: Target | Vector3, o: Notice): void { const old = this.notice; if (old && old.what === what && old.until > this.time) { old.until = this.time + o.delay + o.seconds; old.shot = o.shot; return; } this.notice = { what, from: this.time + o.delay, until: this.time + o.delay + o.seconds, shot: o.shot, away: null }; }
   private turned = false;
