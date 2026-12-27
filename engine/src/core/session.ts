@@ -317,8 +317,8 @@ export class Session {
   private shows(dt: number): void { const { run } = this; if (this.spec.show) for (const s of run.seats) if (!s.gone && !run.over) this.guard('show', () => run.as(s, () => this.spec.show!(run.root, this.state, dt))); }
   /** After every step of a challenge: how far he has got, and whether it is over. If the game itself comes to an end, that is its end as well. */
   private judge(t: Trial): void {
-    const { run } = this, own = run.over, v = t.step(run.time - t.from, this.guard(`challenge "${t.id}": watch`, () => t.is.watch?.(run as any, this.state))) ?? (own && t.end(own.won)); if (!v || (run.demo && !own)) return; // a scene of the title shows how it is done, and goes on
-    run.over = null; run.end({ won: v.won ?? v.score >= v.target, title: own?.title, lines: [`${v.score} of ${v.target} ${v.label}`] });
+    const { run } = this, own = run.over, w = this.guard(`challenge "${t.id}": watch`, () => t.is.watch?.(run as any, this.state)), v = t.step(run.time - t.from, w) ?? (own && t.end(own.won)); if (!v || (run.demo && !own)) return; // a scene of the title shows how it is done, and goes on
+    run.over = null; run.end({ won: v.won ?? v.score >= v.target, title: own?.title, lines: [`${v.score} of ${v.target} ${v.label}`] }); if (t.is.most && !own && !(w && typeof w === 'object' && w.lost)) (run as { over: Results | null }).over!.timed = true;
   }
   /** Errors in a game's own code say which function they came from. */
   private guard<T>(where: string, fn: () => T): T {

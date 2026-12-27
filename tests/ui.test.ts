@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { actionsOf } from '../engine/src/core/game.ts';
-import { art, ENDING, tally, twoRows } from '../engine/src/ui/art.ts';
+import { art, ENDING, endingOf, tally, twoRows } from '../engine/src/ui/art.ts';
 import { balanced, bannerLength, bannerPhase, placeBanner, settings } from '../engine/src/ui/banner.ts';
 import { chosen, lookFor, MOST_ROWS, readBoard } from '../engine/src/ui/board.ts';
 import { captionLength, captionPhase, placeCaption } from '../engine/src/ui/captions.ts';
@@ -129,6 +129,10 @@ describe('closed captions', () => {
   test('people who talk over each other still get two rows only; a new line replaces the same mouth', () => {
     const c = new Cues(); c.add('One is talking here.', { who: 'A' }); c.add('Two is talking here.', { who: 'B' }); c.add('Three is as well.', { who: 'C' }); assert.equal(c.rows.length, 2); assert.equal(c.rows[1], 'THREE IS AS WELL.');
     const v = c.version; c.add('No, wait.', { who: 'C' }); assert.equal(c.rows[1], 'NO, WAIT.'); assert.ok(c.version > v); c.clear(); assert.equal(c.rows.length, 0);
+  });
+  test('a noise in writing says where it comes from every time, and does not take the name away from whoever speaks after it', () => {
+    const c = new Cues(), noise = (text: string, who: string) => c.add(text, { who, noise: true, unclear: true, seconds: 2 }); noise('A board creaks.', 'Ahead'); assert.deepEqual(c.rows, ['AHEAD: A BOARD CREAKS.']); show(c, 1); noise('A telephone rings.', 'Ahead'); assert.deepEqual(c.rows, ['AHEAD: A TELEPHONE RINGS.'], 'the second within eight seconds');
+    show(c, 5); c.add('Who is there?', { who: 'Rose', unclear: true, seconds: 1 }); show(c, 2); noise('A door slams.', 'Upstairs'); assert.deepEqual(c.rows, ['UPSTAIRS: A DOOR SLAMS.']); show(c, 3); c.add('I heard that.', { who: 'Rose', unclear: true, seconds: 1 }); assert.deepEqual(c.rows, ['I HEARD THAT.'], 'she has just been named');
   });
   test('whoever is cut off is not written to the end, the others are', () => {
     const c = new Cues(); c.add('One is talking here.', { who: 'A', seconds: 4 }); c.add('Two is as well.', { who: 'B', seconds: 4 }); c.cut('One is talking here.'); assert.deepEqual([...c.rows], ['TWO IS AS WELL.']); c.cut('Nobody said that.'); assert.equal(c.rows.length, 1);
@@ -278,6 +282,10 @@ describe('styles', () => {
       const t = art(s, card); assert.ok(t.includes('&lt;FEET&gt;') && !t.includes('<FEET>'), s); assert.ok(t.includes('a &amp; b'), s);
       const over = art(s, { ...card, lines: ['4 of 5 found', 'Seen twice'], won: true }); assert.ok(over.includes('<li>4 of 5 found</li>') && !over.includes('a &amp; b'), s); assert.ok(ENDING[s][0] && ENDING[s][1]);
     }
+  });
+  test('whoever has only got as far as he could has not lost when the time is up: no page calls him retired, in no language', () => {
+    for (const s of Object.keys(STYLES) as (keyof typeof STYLES)[]) { assert.equal(endingOf(s, { won: true, timed: true }), ENDING[s][0]); assert.equal(endingOf(s, { won: false }), ENDING[s][1]); assert.equal(endingOf(s, { won: false, timed: true }), s === 'film' ? 'The End' : 'Time is up'); }
+    const page = (o: object): string => art('race', { ...card, won: false, ...o }); assert.ok(page({}).includes('敗北')); assert.ok(page({ timed: true }).includes('終了') && !page({ timed: true }).includes('敗北')); assert.ok(page({ won: true, timed: true }).includes('勝利'));
   });
   test('long titles take two rows where they read best', () => { assert.deepEqual(twoRows('BIG FEET, SMALL TOWN', 16), ['BIG FEET,', 'SMALL TOWN']); assert.deepEqual(twoRows('WARRANT', 16), ['WARRANT']); assert.deepEqual(twoRows('ABCDEFGHIJKLMNOPQRS', 16), ['ABCDEFGHIJKLMNOPQRS']); });
   test('a score stands with the best one before it, or says that this is a new one', () => {

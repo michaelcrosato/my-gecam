@@ -8,8 +8,8 @@ import { CardGone, crowded, report } from '../core/report.ts';
 import type { Past, Phase, Screens, Session } from '../core/session.ts';
 import type { Way } from '../core/together.ts';
 import { languageName, show, tongue, width } from '../core/tongue.ts';
-import { actionGlyphs, actionsIn, CALLED, controlsMenu, createMenu, fitPicture, fittings, glyph, type Input, keepAwake, type Menu, type MenuItem, type MenuOptions, MODE, type Mode, presets, PS, setsOf, watched } from '../input/index.ts';
-import { art, tally, type Card, ENDING, escape, plain } from './art.ts';
+import { type ActionDef, actionGlyphs, actionsIn, CALLED, controlsMenu, createMenu, fitPicture, fittings, glyph, type Input, keepAwake, type Menu, type MenuItem, type MenuOptions, MODE, type Mode, presets, PS, setsOf, watched } from '../input/index.ts';
+import { art, tally, type Card, endingOf, escape, plain } from './art.ts';
 import { icon } from '../input/icons.ts';
 import { type Ended, Reel, takesOf } from '../hub/attract.ts';
 import type { Scene } from '../core/session.ts';
@@ -317,13 +317,13 @@ export class GameScreens implements Screens {
   }
 
   private how(): void { this.sheet(this.bystander ? 'About' : 'How to play', () => this.helps(), 'how'); }
-  /** The game's own words, and every button it has, for what is in the hands now. */
+  /** The game's own words, and every button it has, for what is in the hands now: first those no other game has, for nobody can guess them. */
   private helps(): string {
     this.christen(); const spec = this.s.spec, touch = this.input.device === 'touch', two = this.sets.length > 1;
     const lines = (spec.help ?? []).map((l) => `<p>${spoken(this.couch.on ? this.s.run.seats.map((p) => p.input as Input<any>) : this.input, show('help', l))}</p>`).join(''); if (this.bystander) return `<div class="words">${lines}</div>`;
     const row = (g: string, t: string): string => `<div class="key"><span class="g">${g}</span><span>${t}</span></div>`;
     const label = (id: string): string => { const a = this.input.need(id, null, 'how to play'); return a.def.label ?? a.name; }, button = (id: string): string => escape(show('action', label(id)));
-    const keysOf = (s: ControlSet, i = this.input): string => this.used(s).map((id) => ({ g: actionGlyphs(i, id), id })).filter((x) => x.g).slice(0, two ? 8 : 10).map((x) => row(x.g, button(x.id))).join('');
+    const keysOf = (s: ControlSet, i = this.input): string => { const all = this.used(s), own = Object.keys(spec.actions ?? {}).flatMap((n) => all.filter((id) => id.split('@')[0] === n && this.ownAction(s, id))); return [...own, ...all.filter((id) => !own.includes(id))].map((id) => ({ g: actionGlyphs(i, id), id })).filter((x) => x.g).slice(0, two ? 8 : 12).map((x) => row(x.g, button(x.id))).join(''); };
     if (this.couch.on) return `<div class="words">${lines}</div><div class="keys two">${this.s.run.seats.map((p) => this.sets.map((s) => `<section><h3 style="color:${p.color}">${escape(show('who', p.name))}${two ? `, ${english() ? CALLED[s.mode!].toLowerCase() : own(CALLED[s.mode!])}` : ''}</h3>${keysOf(s, p.input)}</section>`).join('')).join('')}</div>`; // everybody finds his own keys
     const thumbsOf = (s: ControlSet): string => {
       const p = two ? this.plan(s, this.known(s), { throttleByItself: this.input.settings.touchAutoThrottle }) : this.thumbs?.plan, at = (a: string): string => (s.mode && this.input.idsIn(s.mode).includes(`${a}@${s.mode}`) ? `${a}@${s.mode}` : a);
@@ -334,11 +334,15 @@ export class GameScreens implements Screens {
   }
   /** Every button of a set, as lists show them: what one has to know first comes first, getting out last. */
   private idsOf(s: ControlSet): string[] { const order = Object.keys(presets[s.genre]()), at = (id: string): number => { const n = order.indexOf(id.split('@')[0]); return n < 0 ? 99 : n; }, all = this.input.idsIn(s.mode).sort((a, b) => at(a) - at(b)), out = all.filter((id) => id.startsWith('interact') && s.mode !== 'foot'); return [...all.filter((id) => !out.includes(id)), ...out]; }
-  /** The buttons that do something in this game, for the list: what it was packed with the knowledge of or has read by now, and the main ones of a set in which nobody has moved yet. */
+  /** Has the game made this button itself, or given one that comes with its kind of controls a meaning of its own? */
+  private ownAction(s: ControlSet, id: string): boolean { const n = id.split('@')[0]!, own = (this.s.spec.actions as Record<string, ActionDef> | undefined)?.[n]; return !!own && own.label !== (presets[s.genre]() as Record<string, ActionDef>)[n]?.label; }
+  /** The buttons that do something in this game, for the lists: what it was packed with the knowledge of or has read by now, and the main ones of a set in which nobody has moved yet. */
   private used(s: ControlSet): string[] {
     const player = (this.s.run as any)?.made?.get?.('player'), use = s.mode && s.mode !== 'foot' ? player?.boarding?.size : player?.usables?.length, known = this.known(s, true), still = !known.has(MAIN[s.genre][0]), none = fittings(this.craft) as Record<string, string | null>;
-    return (s.mode ? [...this.idsOf(s), ...this.input.idsIn(null)] : this.input.actionNames()).filter((id) => { const n = id.split('@')[0]; return n !== 'pause' && (known.has(n) || (n === 'interact' ? !!use : still && MAIN[s.genre].includes(n) && (s.genre !== 'fly' || none[n] !== null))); });
+    return (s.mode ? [...this.idsOf(s), ...this.input.idsIn(null)] : this.input.actionNames()).filter((id) => { const n = id.split('@')[0]; return n !== 'pause' && (known.has(n) || (/^shift(Up|Down)$/.test(n) && player?.manual) || (n === 'interact' ? !!use : still && MAIN[s.genre].includes(n) && (s.genre !== 'fly' || none[n] !== null))); });
   }
+  /** What one can give another button: in a finished game, whose test run has listened to the end, what it reads, its own actions and the pause. While it is being made everything: it may still come to more. */
+  private changeable(): Set<string> | undefined { const reads = this.s.assets.source.made?.reads; if (!reads?.length) return undefined; const all = this.sets.length > 1 ? [...this.sets.flatMap((s) => this.idsOf(s)), ...this.input.idsIn(null)] : this.input.actionNames(); return new Set(all.filter((id) => { const n = id.split('@')[0]!; return n === 'pause' || reads.includes(n) || this.sets.some((s) => this.ownAction(s, id) || this.used(s).includes(id)); })); }
   /** The game's own lines, and who has made what is in the library: names and licences, which stay in the words they were given in. */
   private credits(): void {
     const names = (this.s.spec.credits ?? []).map((l) => `<p>${escape(show('credits', l))}</p>`).join(''), library = this.s.assets.credits().map((l) => { const m = /^(.*): (.*?)( \([^()]*\))?$/.exec(l); return m ? `<p><small>${escape(m[1])}</small>${escape(m[2])}<nobr>${escape(m[3] ?? '')}</nobr></p>` : `<p>${escape(l)}</p>`; }).join('');
@@ -368,7 +372,7 @@ export class GameScreens implements Screens {
   private settings(at = ''): void { // by itself the first page there is
     this.book('Settings', at, (menu) => {
       const flying = this.sets.some((x) => x.genre === 'fly') && this.craft?.assist;
-      return pagesOf({ session: this.s, input: this.input, assists: this.assists(), holds: this.holds, ...(flying ? { flying: flying === 'gentle' } : {}), fullscreen: (on) => void this.fullscreen(on), repaint: (anew) => (anew ? menu.anew() : menu.paint()), changeButtons: () => { this.christen(); const m = controlsMenu(this.input, { title: 'Buttons', root: this.layer, className: 'page', onSound: (w) => this.sound(w), groups: this.sets.length > 1 ? [...this.sets.map((s) => ({ title: CALLED[s.mode!], ids: this.idsOf(s) })), { title: 'Always', ids: this.input.idsIn(null) }].filter((g) => g.ids.length) : undefined }); this.keep(m); const shut = m.close; m.close = () => { this.input.cancelRebind(); shut(); }; m.open(); } });
+      return pagesOf({ session: this.s, input: this.input, assists: this.assists(), holds: this.holds, ...(flying ? { flying: flying === 'gentle' } : {}), fullscreen: (on) => void this.fullscreen(on), repaint: (anew) => (anew ? menu.anew() : menu.paint()), changeButtons: () => { this.christen(); const m = controlsMenu(this.input, { title: 'Buttons', root: this.layer, className: 'page', onSound: (w) => this.sound(w), only: this.changeable(), groups: this.sets.length > 1 ? [...this.sets.map((s) => ({ title: CALLED[s.mode!], ids: this.idsOf(s) })), { title: 'Always', ids: this.input.idsIn(null) }].filter((g) => g.ids.length) : undefined }); this.keep(m); const shut = m.close; m.close = () => { this.input.cancelRebind(); shut(); }; m.open(); } });
     });
   }
   /** What one does for a while in this game, crouching, aiming or running, and may hold a button for or press it once. */
@@ -423,8 +427,8 @@ export class GameScreens implements Screens {
     m.el.prepend(div('deck', `${romSVG(`${show('engine', 'PAUSE')} ❚`, { edge: '#000' })}${this.couch.word() || (why ? `<p class="why">${own(why)}</p>` : '')}${this.hud.aim ? `<p>${spoken(this.input, show('goal', this.hud.aim))}</p>` : ''}`));
   }
   private results(r: Results): void {
-    const names = ENDING[this.look.style], counted = r.score !== undefined, { round } = this.s, others = round && round.part.players.length > 1 ? [show('engine', 'Waiting for the others')] : [];
-    this.screen = tongue.guide(div(`screen results ${r.won ? 'won' : 'lost'}`, art(this.look.style, { ...this.card(r.title?.trim() ? show('end_title', r.title.trim()) : show('engine', names[r.won ? 0 : 1]), '', [...(r.lines ?? []).map(String).filter((l) => l.trim()).slice(0, (counted ? 3 : 4) - others.length).map((l) => show('end_line', l)), ...others]), players: r.players, won: r.won, score: counted ? { ...tally(r.score!, round ? null : this.s.best), ...(this.s.dev.marked ? { fresh: false } : {}) } : undefined })));
+    const counted = r.score !== undefined, { round } = this.s, others = round && round.part.players.length > 1 ? [show('engine', 'Waiting for the others')] : [];
+    this.screen = tongue.guide(div(`screen results ${r.won ? 'won' : 'lost'}`, art(this.look.style, { ...this.card(r.title?.trim() ? show('end_title', r.title.trim()) : show('engine', endingOf(this.look.style, r)), '', [...(r.lines ?? []).map(String).filter((l) => l.trim()).slice(0, (counted ? 3 : 4) - others.length).map((l) => show('end_line', l)), ...others]), players: r.players, won: r.won, timed: r.timed, score: counted ? { ...tally(r.score!, round ? null : this.s.best), ...(this.s.dev.marked ? { fresh: false } : {}) } : undefined })));
     const foot = div('foot'); this.screen.append(foot); this.layer.append(this.screen);
     if (round) { this.finish(this.screen); return; } // what comes next is the hub's
     const title = (): void => void this.go(true); this.open({ className: 'end-menu', root: foot, flick: this.screen, deaf: DEAF, onStart: () => {}, onBack: () => { title(); return false; }, items: [...(r.won ? [] : this.checkpoint(false)), { id: 'again', label: !r.won && this.further ? 'From the start' : watched(this.s.spec.controls) ? 'Watch again' : 'Again', onSelect: () => void this.go(false) }, ...this.saves(), { id: 'title', label: 'Title', onSelect: title }] });
@@ -443,12 +447,13 @@ export class GameScreens implements Screens {
   /** Lettering that has to be measured or painted: long titles and long endings shrink until they fit, the station gets its sign. */
   private finish(el: HTMLElement): void {
     const all = el.querySelector<HTMLElement>('.art')!, foot = el.querySelector('.foot'), wide = this.hud.shape === 'wide'; all.style.removeProperty('--u');
+    const fits = (h: HTMLElement): boolean => [h, ...h.querySelectorAll<HTMLElement>('.row')].every((e) => e.scrollWidth <= e.clientWidth + 1); // each row by itself: the box with its padding does not notice a line that runs through the padding into the frame
     const card = all.getBoundingClientRect(), u = card.height / 100, body = all.querySelector('.paper, .group') ?? all.lastElementChild ?? all, end = wide && foot ? foot.getBoundingClientRect().top + parseFloat(getComputedStyle(foot).paddingTop) - u : card.bottom - u;
     for (let size = 1; size > 0.5; size -= 0.04) {
       if (size < 1) all.style.setProperty('--u', `${(u * size).toFixed(2)}px`);
       for (const h of all.querySelectorAll<HTMLElement>('h1')) {
-        h.classList.remove('broken'); for (let k = 1; k > 0.4; k -= 0.04) { h.style.setProperty('--k', k.toFixed(2)); if (h.scrollWidth <= h.clientWidth + 1) break; }
-        if (h.scrollWidth > h.clientWidth + 1) { h.classList.add('broken'); h.style.setProperty('--k', '0.7'); } // one word that is longer than its label
+        h.classList.remove('broken'); for (let k = 1; k > 0.4; k -= 0.04) { h.style.setProperty('--k', k.toFixed(2)); if (fits(h)) break; }
+        if (!fits(h)) { h.classList.add('broken'); h.style.setProperty('--k', '0.7'); } // one word that is longer than its label
       }
       const r = body.getBoundingClientRect(); if (r.bottom <= end && r.top >= card.top + u * 2) break; // some stand on the menu and grow upwards
     }

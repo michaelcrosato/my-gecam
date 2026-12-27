@@ -115,3 +115,17 @@ test('a road that is hidden rests, one that is taken out of the world is gone: n
   const a = at(1000), b = at(3000); assert.ok(!a.equals(b), 'lamps follow the camera'); road.object.visible = false; assert.ok(at(1000).equals(b), 'hidden, it rests'); road.object.visible = true; assert.ok(at(1000).equals(a), 'and goes on where the camera is');
   const p = road.route.at(300).point; assert.ok(!g.world.ground(p.x, p.z).none); g.world.remove(road.object); assert.ok(at(3000).equals(a), 'its lamps stay where they were'); assert.equal(g.world.solids.length, 0); assert.ok(g.world.ground(p.x, p.z).none);
 });
+
+test('no post stands in front of its own sign: the plates hang before it, from edge to edge', () => {
+  for (const [name, o] of [['expressway', { km: 20, seed: 4, bends: 'sweeping', tunnels: 3 }], ['countryRoad', { km: 5, seed: 2 }]] as const) {
+    const { road } = build(name, o as Any, false), see = visible(road.object), hidden: string[] = [], a = new Vector3(), n = new Vector3(), u = new Vector3(), v = new Vector3(); let plates = 0;
+    road.object.traverse((m: Any) => { // a sign is a face of four corners with a picture from the atlas of signs
+      if (!m.isMesh || !m.visible || !/signs/.test(m.material?.name ?? '')) return; const P = m.geometry.attributes.position, I = m.geometry.index, at = (k: number): Vector3 => new Vector3().fromBufferAttribute(P, I.getX(k)).applyMatrix4(m.matrixWorld);
+      for (let i = 0; i + 5 < I.count; i += 6) {
+        const c = [...new Set([0, 1, 2, 3, 4, 5].map((k) => I.getX(i + k)))]; if (c.length !== 4) continue; const [p, q, r] = [at(i), at(i + 1), at(i + 2)]; if (Math.min(p.distanceTo(q), q.distanceTo(r)) < 0.35) continue; /* the small plates with kilometres are fixed to the parapet, and now and then a lamp stands before one */ n.copy(u.subVectors(q, p)).cross(v.subVectors(r, p)).normalize(); if (n.lengthSq() < 0.5) continue; plates++; const all = c.map((k) => new Vector3().fromBufferAttribute(P, k).applyMatrix4(m.matrixWorld)), mid = all.reduce((x, y) => x.add(y), new Vector3()).divideScalar(4);
+        for (const k of [0, 0.45, 0.9]) for (const e of k ? all : [mid]) { a.copy(mid).lerp(e, k).addScaledVector(n, 0.07); const hit = see.ray(a, n.clone().negate(), 0.2) as Any; if (hit && hit.distance < 0.06) { hidden.push(`${m.material.name} at ${mid.toArray().map((x) => x.toFixed(0))}: something ${((0.07 - hit.distance) * 100).toFixed(0)} cm in front of it`); break; } }
+      }
+    });
+    assert.ok(plates > 3, `${name}: ${plates} plates`); assert.deepEqual(hidden, [], `${name}: ${hidden.length} of ${plates}`);
+  }
+});

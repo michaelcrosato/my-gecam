@@ -137,7 +137,7 @@ export class Bot implements Pad {
     this.v.set(this.runName(), !!o.run && Math.abs(off) < 40);
     // Doors in the way are opened, locked ones kicked in, as the prompt offers it.
     const hand = (p as any).atHand as string | null;
-    if (hand && /door/i.test(hand) && !/^close/i.test(hand) && this.g.time - this.knocked > 0.9) { this.knocked = this.g.time; this.v.press('interact'); }
+    if (hand && /door|^kick it/i.test(hand) && !/^close/i.test(hand) && this.g.time - this.knocked > 0.9) { this.knocked = this.g.time; this.v.press('interact'); }
     // Caught on something: sidestep, and look for another way.
     this.stuck = p.position.distanceTo(this.was) < 0.004 ? this.stuck + 1 / 60 : 0;
     this.was.copy(p.position);

@@ -174,10 +174,9 @@ function moved(o: Object3D, e: Entry): boolean {
 /**
  * Splits a skinned mesh into rigid pieces, one per bone that carries enough of it. Rays then need only one matrix per
  * bone, no skinning. Triangles across a joint go to both bones, so no light leaks through a bent elbow.
- * `userData.shy` of the shape, one number per corner: triangles with such a corner get TriFlag.Shy.
  */
 export function skinPieces(s: SkinnedMesh): { bone: number; triangles: RayTriangles }[] {
-  const g = s.geometry, J = g.attributes.skinIndex, W = g.attributes.skinWeight, shy = g.userData.shy as Uint8Array | undefined, count = new Map<number, number>();
+  const g = s.geometry, J = g.attributes.skinIndex, W = g.attributes.skinWeight, count = new Map<number, number>();
   const weight = (v: number, bone: number) => { let w = 0; for (let k = 0; k < 4; k++) if (J.getComponent(v, k) === bone) w += W.getComponent(v, k); return w; };
   for (let v = 0; v < J.count; v++) for (let k = 0; k < 4; k++) if (W.getComponent(v, k) > 0.3) { const b = J.getComponent(v, k); count.set(b, (count.get(b) ?? 0) + 1); }
   // Fingers, toes and face bones move with their parent as far as light can tell.
@@ -186,7 +185,7 @@ export function skinPieces(s: SkinnedMesh): { bone: number; triangles: RayTriang
   for (const b of count.keys()) { const h = home(b); group.set(h, [...(group.get(h) ?? []), b]); }
   const out: { bone: number; triangles: RayTriangles }[] = [];
   for (const [bone, members] of group) {
-    const quiet: number[] = [], t = triangles(g, (a, b, c) => { let w = 0; for (const m of members) w += weight(a, m) + weight(b, m) + weight(c, m); if (w > 1.0 && shy) quiet.push(shy[a] | shy[b] | shy[c]); return w > 1.0; }); if (shy) t.shy = Uint8Array.from(quiet);
+    const t = triangles(g, (a, b, c) => { let w = 0; for (const m of members) w += weight(a, m) + weight(b, m) + weight(c, m); return w > 1.0; });
     if (t.slot.length) out.push({ bone, triangles: t });
   }
   return out;

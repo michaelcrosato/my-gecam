@@ -10,7 +10,7 @@ export default game({
   challenges: { ... }, clips: { ... },                                                                    // below
 ```
 More of `hub`, each with a default from the game itself: `genre: 'Horror'`, `tags: ['story', 'exploration']`, `color: '#7a2f1a'` (its icon), `goal` (how to win, 60 letters) and `howto` (the controls, 80) for the
-card before a round, `controls` (160, for its page: 'WASD or left stick to move; H or D-pad down to shout'), `minutes`, `source: 'The Blair Witch Project'` if it is based on something, `as: 'ranger'` (whose body the others see, where the player has none), `ghost: false` (nobody sees anybody).
+card before a round, `controls` (160, for its page: 'WASD or left stick to move; H or D-pad down to shout'; which keys a second player at the same keyboard has for what you name comes by itself), `minutes`, `source: 'The Blair Witch Project'` if it is based on something, `as: 'ranger'` (whose body the others see, where the player has none), `ghost: false` (nobody sees anybody).
 
 **What counts** `g.standing(s.found * 100 + metres, 'points')`: how the player stands right now, higher is better, in every `update`. It is shown on 52in1's scoreboard and counts when time is called. At the end
 `g.end({ won, score })` ranks by `score`; a win without one ranks by its time, before everybody who has not won; a loss without one by the last standing. So use one scale for both. A game that says nothing gets metres
@@ -36,7 +36,7 @@ challenges: {
 },
 ```
 - `kind`: a **moment** lasts `seconds` 3 to 15; a game has five of them or none, and three are played in a row. **short** up to 150 s, **medium** 300, **long** 600: one is enough.
-- Three sorts of goal: reach `target` (over as soon as `watch` gives it), `lasts: true` (hold out; seconds are counted), `most: true` (as much as possible; `target` is what a good first try makes).
+- Three sorts of goal: reach `target` (over as soon as `watch` gives it), `lasts: true` (hold out; seconds are counted), `most: true` (as much as possible; `target` is what a good first try makes, and when the time is up without it the page says so and calls nobody a loser).
 - `goal` also stands on the screen, from the countdown on; in a moment nothing else does, whatever the game itself passes to `g.ui.goal`. How it is done, which keys, belongs into one `g.ui.tell` in `set`: it follows as soon as the clock runs. `watch` starts at 0 and says how far he has got also when he fails. `args` and `from` give `build` what `g.args` and `g.from` are, to begin further in. `g.challenge` is its name, or null.
 - Where it begins with a cut or a move, `skip: 0.5` lets half a second go by unseen first: friends look at that picture during the countdown, and people need a moment to stand still.
 - If the game ends itself meanwhile, by `g.end` from wherever, that is the end of the challenge too, and its `won` decides.

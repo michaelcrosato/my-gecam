@@ -7,7 +7,7 @@ import { InputError } from './errors.ts';
 import { Gyro } from './gyro.ts';
 
 export type Side = 'L2' | 'R2';
-/** What a game does with a DualSense: 52in1 is told (`hub:dualsense`), and the settings name nothing else. */
+/** What a game does with a DualSense: 52in1 is told (`hub:dualsense`), and the settings name nothing else. 'touchpad' is for the fingers on it: a press of it is one more button. */
 export type Use = 'light bar' | 'adaptive triggers' | 'haptics' | 'motion' | 'touchpad' | 'speaker' | 'microphone';
 export interface Extras {
   /** That list, for what a game lets the controller do itself: written down whether somebody feels it or not. */

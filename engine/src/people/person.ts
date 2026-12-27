@@ -128,7 +128,7 @@ export class Person implements Contract {
   constructor(g: Game, people: People, proto: Prototype, o: { at: Vector3; heading: number; name: string; voice?: string; mood: Mood; health: number; rng: Random; original: boolean }) {
     this.g = g; this.born = g.time; this.people = people; this.id = proto.id; this.name = o.name; this.rng = o.rng; this.whims = o.rng.fork('whims'); this.mood = o.mood; this.health = o.health; this.child = proto.child;
     this.voice = o.voice ?? voiceFor(proto);
-    this.body = new Body(proto, people.clips, o.rng.fork('body'), o.original);
+    this.body = new Body(proto, people.clips, o.rng.fork('body'), o.original, (g as any).spec?.clothes === 'notSkin');
     this.object = this.body.root; this.object.name = o.name; this.position = guard(this.object, this); this.position.copy(o.at);
     this.object.userData.person = this;
     this.body_ = { position: this.position, velocity: this.velocity, radius: this.child ? 0.18 : 0.24, height: Math.min(LINTEL, proto.height * this.body.scale[1]) };
@@ -348,7 +348,7 @@ export class Person implements Contract {
     o.updateMatrixWorld(true);
     const at = (n: string): Matrix4 | null => { const e = o.getObjectByName(n); return e ? new Matrix4().copy(o.matrixWorld).invert().multiply(e.matrixWorld) : null; }, unit = (m: Matrix4 | null): Matrix4 | null => { if (!m) return null; const p = new Vector3().setFromMatrixPosition(m), r = new Matrix4().extractRotation(m); return r.setPosition(p.multiply(o.scale)); };
     let grip = unit(at('grip')); let size: Vector3 | undefined; if (!grip && kind === 'carry' && BOXY.test(o.name) && !this.body.held[hand === 'right' ? 'left' : 'right']) { const b = boxOf(o, hand); if (b) { ({ grip, size } = b); kind = 'box'; } } if (!grip && kind === 'carry') { grip = handle(o); if (!grip) kind = 'flat'; } // no grip of its own: hangs from the fingers by the middle of its top; flat things lie in the hand
-    this.body.hold(hand, { object: o, kind, hand, grip: grip ?? (foot ? new Matrix4().makeTranslation(foot) : new Matrix4()), grip2: unit(at('grip2')), size } satisfies Held);
+    this.body.hold(hand, { object: o, kind, hand, grip: grip ?? (foot ? new Matrix4().makeTranslation(foot) : new Matrix4()), grip2: unit(at('grip2')), size } satisfies Held); if (this.g.time < 0.2) { this.body.quick = 4; this.moved(); }
   }
   /**
    * Hands something over: what he holds, or `item`, which he takes from beside him. The other one stretches a hand as well, and has it from then on: `yield june.handTo(walt)`.
@@ -577,6 +577,11 @@ export class Person implements Contract {
   get solid(): boolean { return this.alive && this.object.visible && !this.driven && !this.seat && !this.seated && !this.hurting && !(this.deed && /^(lie|sleep|prone|fall|get_up|stumble|knocked)/.test(this.deed.name)); }
   /** Seconds for which the player has pushed him where there is no room to give way. */
   pressed = 0;
+  /** Of two who go through a house together, one led by the other: seconds for which a player who stands in their way no longer stops them. */
+  passes = 0;
+  private heldUp = 0; private heldAt = [0, 0];
+  /** Seconds he has been within 20 cm of the same place although he wants to go on. */
+  getsOn(held: boolean, dt: number): number { const { x, z } = this.position; if (!held || Math.hypot(x - this.heldAt[0]!, z - this.heldAt[1]!) > 0.2) { this.heldAt = [x, z]; this.heldUp = 0; } return (this.heldUp += dt); }
   /** What he is doing keeps him where he is: he sits, leans, repairs. Whoever only stands there, hands up or not, can be moved. */
   private get rooted(): boolean { return !!this.deed && !this.trip && !/^(surrender|cower|hands|wait|guard|stand|idle|watch|talk|wave|point|shout|cheer|clap|laugh|look|smoke|phone|search|nod|shrug)/.test(this.deed.name); }
   /** Which way he can go down on his belly here: as he faces if there is room for him, else the nearest way that has it, or the one with most of it. */
@@ -747,8 +752,10 @@ export class Person implements Contract {
   /** Poses the body in this very step if anything in the game depends on where its joints are: of whoever lies there wounded shots and helpers ask, and how he writhes only a pose knows. */
   private exactly(dt: number): void { if (this.driven || this.mind || this.hurting || this.people.few) this.body.exact = true; if (!this.body.exact && !this.limp) return; this.steering?.(dt); this.object.updateMatrixWorld(false); this.body.pose(dt); this.posed = this.g.engine.tick; }
   private posed = -1;
-  /** Works out the picture. */
-  frame(dt: number): void { if (this.gone || this.frozen > 2) return; if (this.limp?.done) this.frozen++; if (this.posed !== this.g.engine.tick) { this.steering?.(dt); this.object.updateMatrixWorld(false); this.body.pose(dt); } this.body.show(dt); }
+  /** He has just been put somewhere else: the next picture shows him there, whatever this step has worked out already. */
+  moved(): void { this.posed = -1; }
+  /** Works out the picture. Whoever was turned round since the last step, or before the first one while a countdown runs, is seen turned round: a lens on his chest would look into him otherwise. */
+  frame(dt: number): void { if (this.gone || this.frozen > 2) return; if (this.limp?.done) this.frozen++; if (this.posed !== this.g.engine.tick) { if (this.alive && !this.seat && !this.limp) this.object.rotation.set(0, Math.PI - this.h * RAD, 0); this.steering?.(dt); this.object.updateMatrixWorld(false); this.body.pose(dt); } this.body.show(dt); }
   /** Pictures since a dead body came to rest: after the third nothing changes any more. */
   private frozen = 0;
   /** Out of the seat and onto free ground beside it: the door side first, then the other side, then behind. */

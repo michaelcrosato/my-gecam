@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { before, describe, test } from 'node:test';
 import * as THREE from 'three/webgpu';
 import type { Person } from '../engine/src/people/index.ts';
-import { meaning, type SuspectOptions } from '../engine/src/people/police.ts';
+import { ARMED, meaning, type SuspectOptions } from '../engine/src/people/police.ts';
+import { ownLines } from '../tools/lib/voices.mjs';
 import { matrices, skinned } from '../engine/src/people/load.ts';
 import { J } from '../engine/src/people/rig.ts';
 import { bodies, DT, field, type Field, flat, house, load, read, same, slab, spot, V } from './people-lab.ts';
@@ -116,6 +117,14 @@ describe('cuffs', () => {
   });
 });
 
+test('whatever chance may make them say is recorded in the voice of each: orders of everybody who plays, and what a man with a gun shouts in a fight', () => {
+  const l = beat(4), made: [string, string][] = []; l.g.sound.prepare = (text: string, o: any) => { made.push([o.voice, text]); }; const has = (voice: string, text: string) => made.some((x) => x[0] === voice && x[1] === text);
+  const one = l.people.add('man_denim_jacket', { at: [0, -5], name: 'Curtis', voice: 'man_southern' }), two = l.people.add('man_denim_jacket', { at: [2, -5], name: 'Dale', voice: 'man_young' }); one.suspect({ holds: 'gun', weapon: 'revolver' }); two.suspect({ holds: 'phone' });
+  const said = ownLines().filter((x: any) => x.who === 'fights').map((x: any) => x.text), police = ['Drop the gun!', "Police! Don't move!", 'Show me your hands!']; assert.deepEqual([...new Set(said)].filter((t: any) => !police.includes(t)).sort(), [...ARMED].sort(), 'the same lines as in mind.ts');
+  for (const t of ARMED) assert.ok(has('man_southern', t), t); assert.ok(!has('man_young', 'Stay back!'), 'who has no gun says nothing of the kind');
+  const seats = [{ ...l.me, person: { voice: 'man_gravel' } }, { ...l.me, person: { voice: 'woman' } }]; l.g.present = seats; l.people.order(); for (const voice of ['man_gravel', 'woman']) assert.ok(has(voice, 'Show me your hands!'), voice); const n = made.length; l.people.order(); assert.equal(made.length, n, 'once is enough');
+});
+
 describe('leading somebody out', () => {
   test('whom a shot has brought down is led nowhere, and that is no error: who that is only the run knows', () => {
     const l = beat(8), p = l.people.add('man_denim_jacket', { at: [0, 0, -3], name: 'Dale' }), mate = l.people.add('police_vest', { at: [1, 0, -1], name: 'Ruiz' }); l.go(0.2); p.act('surrender'); l.go(1); assert.equal(p.answer, 'complies'); p.hit(40, V(0, 1.4, 0), V(0, 1.2, -3)); l.go(2); assert.ok(p.alive && p.wounded, 'nobody goes on standing there with his hands up after a shot'); assert.equal(mate.escort(p, [2, 6]).done, true);
@@ -124,6 +133,20 @@ describe('leading somebody out', () => {
     const l = beat(11), W = l.g.world, wall = (a: number, b: number, c: number, d: number, y = 0) => W.add(slab((a + c) / 2, y + 1.3, (b + d) / 2, Math.abs(c - a) + 0.15, 2.6, Math.abs(d - b) + 0.15)); W.add(slab(0, 0.51, -12, 4, 1.02, 6)); for (let i = 0; i < 6; i++) W.add(slab(0, 0.085 * (i + 1), -7.35 - i * 0.3, 0.98, 0.17 * (i + 1), 0.3)); wall(-0.6, -9, -0.6, -7, 0.4); wall(0.6, -9, 0.6, -7, 0.4); wall(-2, -9, -0.5, -9, 1.02); wall(0.5, -9, 2, -9, 1.02);
     const p = l.people.add('man_denim_jacket', { at: [0, 1.02, -13], name: 'Dale' }), mate = l.people.add('police_vest', { at: [0, 0, 1], name: 'Ruiz' }), S = l.people.squad([mate], { leader: l.me }); p.cuffed = true; l.me.position.set(0.3, 0, -5.4); l.go(1); let there: unknown = null, apart = 0, led = 0; const t = mate.escort(p, [2, 6], { then: (who) => { there = who; } }); l.go(45, () => { if (p.led && !t.done && p.speed > 0.5) { led += DT; apart = Math.max(apart, flat(p.position, mate.position)); } });
     assert.ok(t.done && flat(p.position, V(2, 0, 6)) < 1.2, `Dale is at ${p.position.toArray().map((x) => x.toFixed(1))}`); same(there, p, 'told who it was'); assert.ok(led > 5 && apart < 1.6, `led for ${led.toFixed(1)} s, up to ${apart.toFixed(1)} m apart`); assert.ok(S.has(mate) && p.led === null && p.answer === 'complies'); l.go(8); assert.ok(flat(mate.position, l.me.position) < 7, `back with the others: ${mate.busy} at ${mate.position.toArray().map((x) => x.toFixed(1))}`);
+  });
+  test('a player who stands in the doorway holds up nobody who leads somebody out, and has their backs before his lens for no more than a moment', () => {
+    const told: string[] = []; for (const [seed, man, mate, looks] of [[1, [0.5, -7.2], [0.4, -1.5], 0], [2, [-0.9, -6.6], [-1, -7.4], 180], [3, [0.2, -6.8], [0, -2], 300]] as const) {
+      const l = beat(seed), W = l.g.world, wall = (a: number, b: number, c: number, d: number) => W.add(slab((a + c) / 2, 1.3, (b + d) / 2, Math.abs(c - a) + 0.12, 2.6, Math.abs(d - b) + 0.12)); wall(-4, -5, -0.45, -5); wall(0.45, -5, 4, -5); wall(-4, -5, -4, -9); wall(4, -5, 4, -9); wall(-4, -9, 4, -9); // a room, and its only door: there he stands
+      const p = l.people.add('man_denim_jacket', { at: [...man], name: 'Dale' }), r = l.people.add('police_vest', { at: [...mate], name: 'Ruiz' }); p.cuffed = true; p.act('kneel'); l.me.position.set(0, 0, -5); l.me.heading = looks; l.go(0.5);
+      let full = 0, most = 0; const near = (q: Person): boolean => { const x = q.position.x - l.me.position.x, z = q.position.z - l.me.position.z, d = Math.hypot(x, z), h = (looks * Math.PI) / 180; return d < 1.1 && (x * Math.sin(h) - z * Math.cos(h)) / (d || 1) > 0.87; }, t = r.escort(p, [0.5, 4], { speed: 1.5 });
+      l.go(40, () => { if (t.done) return; if ([r, p].some(near)) most = Math.max(most, (full += DT)); else full = 0; }); told.push(`${seed}: ${t.done ? 'out' : `${p.name} at ${p.position.x.toFixed(1)}, ${p.position.z.toFixed(1)}`}, ${most.toFixed(1)} s`); assert.ok(t.done && p.position.z > 3 && most < 1.9, told.join(' | ')); assert.ok(flat(l.me.position, V(0, 0, -5)) < 0.6, 'he was not pushed away either');
+    }
+  });
+  test('whoever gets no nearer than an arm\'s length, for a tub or a table stands between, reaches over at once instead of standing about', () => {
+    const l = beat(4), W = l.g.world; for (const [x, z, w, d] of [[0, -5.15, 1.9, 0.2], [0, -6.85, 1.9, 0.2], [-0.85, -6, 0.2, 1.5], [0.85, -6, 0.2, 1.5]] as const) W.add(slab(x, 0.3, z, w, 0.6, d)); // nobody gets in there
+    const p = l.people.add('man_denim_jacket', { at: [0, -6], name: 'Dale' }), r = l.people.add('police_vest', { at: [0.4, -1], name: 'Ruiz' }); p.cuffed = true; p.act('kneel'); l.me.position.set(6, 0, 4); l.go(0.5); r.escort(p, [0.5, 4]);
+    let stands = 0, x = 0, z = 0; l.go(15, () => { if (p.led) return; stands = flat(r.position, p.position) < 1.35 && Math.hypot(r.position.x - x, r.position.z - z) < 0.004 ? stands + DT : 0; x = r.position.x; z = r.position.z; });
+    assert.ok(p.led === r, `he never took him: ${flat(r.position, p.position).toFixed(2)} m away`); assert.ok(stands < 0.9, `stood before him for ${stands.toFixed(1)} s`);
   });
   test('into the back of a car, up from the ground first, children by the hand', () => {
     const l = beat(12), car: any = { object: new THREE.Object3D(), data: { points: { eye_driver: [0.38, 1.12, 0.1], eye_passenger: [-0.38, 1.12, 0.1] }, outline: { half: [0.8, 0.88, 0.86] } }, mount() { return this.object; }, position: V(5, 0, 5) }; car.object.position.set(5, 0, 5); l.g.scene.add(car.object); l.g.world.add(slab(5, 0.8, 5, 1.7, 1.4, 4.6)); const p = dale(l, {}), mate = l.people.add('police_vest', { at: [2, 0] }), boy = l.people.add('boy_blue_sweater', { at: [-3, -5] }); p.cuffed = true; p.act('prone'); l.go(4); const t = mate.escort(p, car); l.go(30); assert.ok(t.done, `${p.busy} at ${p.position.toArray().map((x) => x.toFixed(1))}`); same(p.riding, car.object, 'sits in the car'); l.go(1); assert.ok(p.cuffed && Math.abs(p.position.z - 5.7) < 0.6, `on the back seat: ${p.position.toArray().map((x) => x.toFixed(2))}`);
