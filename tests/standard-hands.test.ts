@@ -52,6 +52,11 @@ describe('with a controller', { timeout: 900000 }, () => {
     const k = await open('tv', { controls: 'fly' }); await k.key('ArrowDown'); await S(k, `(s.spec.help = ${JSON.stringify(RULES.map((l) => l.replace(/\{\w+\}/g, '{throttle+}')))}, u.hands.robot.knows(['stick', 'throttle', 'rudder', 'glance', 'zoom', 'brakes', 'boost', 'flaps', 'camera', 'gear']), 0)`); await k.eval(() => (globalThis as any).__gecamSession.screens.how()); await k.see('.how'); await k.beat(3);
     const { keys, ...seen } = await page(k); assert.ok(keys > 7, `${keys} buttons`); assert.deepEqual(seen, { hidden: [], fades: false, arrow: false, on: false, wide: false }, 'in an aircraft'); await k.close();
   });
+  test('whoever shifts by hand finds the keys for it there', async () => {
+    const h = await open('tv', { controls: 'drive' }), rows = () => h.eval(() => [...document.querySelectorAll('.how .key')].map((e) => e.lastElementChild!.textContent));
+    for (const manual of [false, true]) { await h.eval((on: boolean) => { const s = (globalThis as any).__gecamSession; s.run.player.manual = on; s.screens.how(); }, manual); await h.see('.how'); await h.beat(3); const all = await rows(); assert.equal(all.includes('Gear up') && all.includes('Gear down'), manual, all.join(', ')); await h.key('Escape'); await h.beat(3); }
+    await h.close();
+  });
   test('where it does not fit the lower edge fades and an arrow says so, until the right stick has brought the end', async () => {
     const h = await open('small', { controls: 'shooter' }); await plug(h); await rules(h); const first = await page(h); assert.ok(first.keys === 11 && first.hidden.length, 'all of it fits, and nothing is tested'); assert.deepEqual([first.fades, first.arrow], [true, true], 'nothing says that the page goes on');
     // On a phone and on a tablet no word runs out of the page, and where all of it fits nothing says that there is more.
