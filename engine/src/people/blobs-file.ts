@@ -22,6 +22,8 @@ export interface BlobColumns {
   joint: Uint8Array; weight: Uint8Array;
   /** PART in render/blobs.ts. */
   part: Uint8Array;
+  /** Which garment each belongs to, and so whose dye it takes: 0 none, 1 the top, 2 trousers or skirt, 3 shoes. Older files do not say it: blobs.ts guesses it then. */
+  worn?: Uint8Array;
   /** Neighbours lie one after the other: `inOrder` has been here. */
   sorted?: boolean;
 }
@@ -65,7 +67,7 @@ export function inOrder(b: BlobColumns): BlobColumns {
   const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; for (let i = 0; i < b.n * 3; i++) { const k = i % 3; lo[k] = Math.min(lo[k], b.place[i]); hi[k] = Math.max(hi[k], b.place[i]); } const wide = Math.max(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) || 1, at = (i: number, k: number) => Math.min(1023, Math.floor(((b.place[i * 3 + k] - lo[k]) / wide) * 1024));
   const key = Float64Array.from({ length: b.n }, (_, i) => (b.part[i] * 8 + side(b.normal, i)) * 2 ** 30 + along(at(i, 0), at(i, 1), at(i, 2))), order = Uint32Array.from({ length: b.n }, (_, i) => i).sort((p, q) => key[p] - key[q] || p - q);
   const take = <T extends Float32Array | Uint8Array | Int8Array>(a: T, k: number): T => { const r = new (a.constructor as any)(b.n * k) as T; for (let i = 0; i < b.n; i++) for (let j = 0; j < k; j++) r[i * k + j] = a[order[i] * k + j]; return r; };
-  return { n: b.n, place: take(b.place, 3), shape: take(b.shape, 6), alpha: take(b.alpha, 1), color: take(b.color, 3), rough: take(b.rough, 1), normal: take(b.normal, 3), joint: take(b.joint, 4), weight: take(b.weight, 4), part: take(b.part, 1), sorted: true };
+  return { n: b.n, place: take(b.place, 3), shape: take(b.shape, 6), alpha: take(b.alpha, 1), color: take(b.color, 3), rough: take(b.rough, 1), normal: take(b.normal, 3), joint: take(b.joint, 4), weight: take(b.weight, 4), part: take(b.part, 1), ...(b.worn && { worn: take(b.worn, 1) }), sorted: true };
 }
 
 /** Sizes and directions of the three axes of a shape, longest first (Jacobi's method). */
@@ -108,12 +110,12 @@ export async function writeBlobs(info: BlobInfo, blobs: BlobColumns, pack: (b: U
   const turns = all.map(({ q: [x, y, z, w], lies }) => [[x, y, z, w], [y, -x, w, -z], [w, z, -y, -x], [-z, w, x, -y]].slice(...(flat ? (lies >= 0 ? [0, 2] : [2, 4]) : [0, 4])).map((q) => small(q, flat)).reduce((a, c) => (c.big > a.big ? c : a)));
   for (let k = 0; k < 3; k++) one(since((i) => Math.max(-TURN, Math.min(TURN, Math.round(turns[i].rest[k] * Math.SQRT2 * TURN))))); if (flat) one((i) => turns[i].back);
   const Y = (i: number) => Math.round((b.color[i * 3] + 2 * b.color[i * 3 + 1] + b.color[i * 3 + 2]) / 8), O = (i: number) => Math.round((b.color[i * 3] - b.color[i * 3 + 2]) / 4), G = (i: number) => Math.round((b.color[i * 3 + 1] - (b.color[i * 3] + b.color[i * 3 + 2]) / 2) / 4); for (const f of [Y, O, G]) one(since(f));
-  one((i) => Math.round((b.alpha[i] / 255) * 63)); one((i) => Math.round((b.rough[i] / 255) * 15)); one((i) => b.part[i]);
+  one((i) => Math.round((b.alpha[i] / 255) * 63)); one((i) => Math.round((b.rough[i] / 255) * 15)); one((i) => b.part[i] | ((b.worn?.[i] ?? 0) << 3));
   if (!flat) for (const k of [0, 1]) one(since((i) => { const [x, y, z] = [0, 1, 2].map((a) => b.normal[i * 3 + a]), s = Math.abs(x) + Math.abs(y) + Math.abs(z) || 1; let u = x / s, v = y / s; if (z < 0) [u, v] = [(1 - Math.abs(v)) * (u >= 0 ? 1 : -1), (1 - Math.abs(u)) * (v >= 0 ? 1 : -1)]; return Math.round((k ? v : u) * 31); }));
   const strong = Array.from({ length: n }, (_, i) => [0, 1, 2, 3].sort((p, q) => b.weight[i * 4 + q] - b.weight[i * 4 + p] || p - q)), sum = (i: number) => strong[i].slice(0, 3).reduce((s, k) => s + b.weight[i * 4 + k], 0) || 1, share = (i: number, k: number) => Math.round((b.weight[i * 4 + strong[i][k]] / sum(i)) * 30); // the second and third have half at most
   for (let k = 0; k < 3; k++) one((i) => (k && !share(i, k) ? 0 : b.joint[i * 4 + strong[i][k]])); for (let k = 1; k < 3; k++) one((i) => share(i, k));
   const raw = new Uint8Array(columns.reduce((s, c) => s + c.length, 0)); let o = 0; for (const c of columns) { raw.set(c, o); o += c.length; }
-  const round = (v: number) => +v.toFixed(5), head = new TextEncoder().encode(JSON.stringify({ n, lo: lo.map((v) => +v.toFixed(6)), step: +step.toPrecision(9), flat, rest: info.rest.map(round), hip: round(info.hip), height: round(info.height), sex: info.sex, skin: info.skin.map((v) => +v.toFixed(3)) })), body = await pack(raw), out = new Uint8Array(8 + head.length + body.length);
+  const round = (v: number) => +v.toFixed(5), head = new TextEncoder().encode(JSON.stringify({ n, lo: lo.map((v) => +v.toFixed(6)), step: +step.toPrecision(9), flat, rest: info.rest.map(round), hip: round(info.hip), height: round(info.height), sex: info.sex, skin: info.skin.map((v) => +v.toFixed(3)), worn: b.worn && true })), body = await pack(raw), out = new Uint8Array(8 + head.length + body.length);
   out.set([71, 66, 76, 50]); new DataView(out.buffer).setUint32(4, head.length, true); out.set(head, 8); out.set(body, 8 + head.length); return out;
 }
 
@@ -131,10 +133,12 @@ export async function readBlobFile(bytes: Uint8Array<ArrayBuffer>, id: string): 
     let raw!: Uint8Array; try { raw = await inflate(bytes.slice(8 + long), size); } catch { bad('what follows its head cannot be unpacked', 'the file is damaged or cut off: copy it again.'); }
     if (raw.length !== size) bad(raw.length > size ? `it unpacks to more than the ${size} bytes that ${what} take` : `it unpacks to ${raw.length} bytes, and ${what} take ${size}`); return raw;
   };
-  const blobs = await (kind === 'GBL2' ? tight : loose)(h, unpack, bad, numbers), none = blobs.part.findIndex((p) => p >= PARTS), odd = blobs.joint.findIndex((j, i) => j >= JOINTS && blobs.weight[i] > 0); if (odd >= 0) bad(`blob ${odd >> 2} hangs on joint ${blobs.joint[odd]}, and there are ${JOINTS}`); if (none >= 0) bad(`blob ${none} belongs to part ${blobs.part[none]}, and there are ${PARTS}`);
+  const blobs = await (kind === 'GBL2' ? tight : loose)(h, unpack, bad, numbers), none = blobs.part.findIndex((p) => p >= PARTS), what = blobs.worn?.findIndex((w) => w > 3) ?? -1, odd = blobs.joint.findIndex((j, i) => j >= JOINTS && blobs.weight[i] > 0); if (odd >= 0) bad(`blob ${odd >> 2} hangs on joint ${blobs.joint[odd]}, and there are ${JOINTS}`); if (none >= 0) bad(`blob ${none} belongs to part ${blobs.part[none]}, and there are ${PARTS}`); if (what >= 0) bad(`blob ${what} belongs to garment ${blobs.worn![what]}, and there are 0 to 3`);
   return { rest: h.rest, hip: h.hip, height: h.height, sex: h.sex, skin: numbers(h.skin, 3) ? h.skin : [0.7, 0.53, 0.45], blobs };
 }
 type Bad = (what: string, fix?: string) => never; type Numbers = (v: unknown, n: number) => boolean; type Unpack = (size: number, what: string) => Promise<Uint8Array>;
+/** The byte that names the part has room for the garment above it. */
+const split = (b: BlobColumns): BlobColumns => { b.worn = b.part.map((v) => v >> 3); b.part = b.part.map((v) => v & 7); return b; };
 const empty = (n: number): BlobColumns => ({ n, place: new Float32Array(n * 3), shape: new Float32Array(n * 6), alpha: new Uint8Array(n), color: new Uint8Array(n * 3), rough: new Uint8Array(n), normal: new Int8Array(n * 3), joint: new Uint8Array(n * 4), weight: new Uint8Array(n * 4), part: new Uint8Array(n) });
 
 async function tight(h: any, unpack: Unpack, bad: Bad, numbers: Numbers): Promise<BlobColumns> {
@@ -153,7 +157,7 @@ async function tight(h: any, unpack: Unpack, bad: Bad, numbers: Numbers): Promis
     let x = 2 * (q[0] * q[2] + q[1] * q[3]), e = 2 * (q[1] * q[2] - q[0] * q[3]), z = 1 - 2 * (q[0] * q[0] + q[1] * q[1]); if (!h.flat) { x = next(9, at(18) + i, -128) / 31; e = next(10, at(19) + i, -128) / 31; z = 1 - Math.abs(x) - Math.abs(e); if (z < 0) { const a = x; x = (1 - Math.abs(e)) * (a >= 0 ? 1 : -1); e = (1 - Math.abs(a)) * (e >= 0 ? 1 : -1); } } const l = Math.hypot(x, e, z) || 1; b.normal[i * 3] = Math.round((x / l) * 127); b.normal[i * 3 + 1] = Math.round((e / l) * 127); b.normal[i * 3 + 2] = Math.round((z / l) * 127);
     const w1 = Math.round(raw[last + 3 * n + i] * 8.5), w2 = Math.min(255 - w1, Math.round(raw[last + 4 * n + i] * 8.5)); for (let k = 0; k < 3; k++) b.joint[i * 4 + k] = raw[last + k * n + i]; b.weight[i * 4] = 255 - w1 - w2; b.weight[i * 4 + 1] = w1; b.weight[i * 4 + 2] = w2;
   }
-  b.sorted = true; return b;
+  b.sorted = true; return h.worn ? split(b) : b;
 }
 
 const f32 = new Float32Array(1), u32 = new Uint32Array(f32.buffer);
@@ -168,5 +172,6 @@ async function loose(h: any, unpack: Unpack, bad: Bad, numbers: Numbers): Promis
   for (const c of layout) size += all * c[1] * c[2]; const raw = await unpack(size, `${all} blobs with these columns`);
   const col: Record<string, Uint16Array | Uint8Array> = {}; let o = 0;
   for (const [name, each, b, delta] of layout) { const a = (col[name] = b === 2 ? new Uint16Array(n * each) : new Uint8Array(n * each)); for (let k = 0; k < each; k++) if (b === 2) { for (let i = 0, was = 0; i < n; i++) { let v = raw[o + i] | (raw[o + all + i] << 8); if (delta) was = v = (was + v) & 0xffff; a[i * each + k] = v; } o += all * 2; } else { for (let i = 0; i < n; i++) a[i * each + k] = raw[o + i]; o += all; } }
-  return inOrder({ n, place: Float32Array.from(col.pos, (v, i) => h.box[i % 3] + (v / 65535) * (h.box[(i % 3) + 3] - h.box[i % 3])), shape: Float32Array.from(col.chol, half), alpha: col.alpha as Uint8Array, color: col.color as Uint8Array, rough: col.rough as Uint8Array, normal: Int8Array.from(col.normal), joint: col.joint as Uint8Array, weight: col.weight as Uint8Array, part: col.part as Uint8Array });
+  const b: BlobColumns = { n, place: Float32Array.from(col.pos, (v, i) => h.box[i % 3] + (v / 65535) * (h.box[(i % 3) + 3] - h.box[i % 3])), shape: Float32Array.from(col.chol, half), alpha: col.alpha as Uint8Array, color: col.color as Uint8Array, rough: col.rough as Uint8Array, normal: Int8Array.from(col.normal), joint: col.joint as Uint8Array, weight: col.weight as Uint8Array, part: col.part as Uint8Array };
+  return inOrder(h.worn ? split(b) : b);
 }
