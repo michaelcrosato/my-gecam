@@ -10,7 +10,7 @@ import { elbowRoom } from './elbows.ts';
 import { onThing, vehicleAt } from './footing.ts';
 import type { Prototype } from './load.ts';
 import { eyesOf, FACE, matrices, secret, skinned } from './load.ts';
-import { ALL, LATE, TIP } from './blobs.ts';
+import { ALL, inOnePiece, LATE, TIP } from './blobs.ts';
 import { Blobs } from '../render/blobs.ts';
 import { blobLooks, dress, type Dye, forRays, grain } from './look.ts';
 import { J, JOINTS, N, PARENT, Skeleton80 } from './rig.ts';
@@ -93,7 +93,7 @@ export class Crowd {
     const tables = new Map<string, Table>(), get = (n: string) => clips.get(n)!;
     const spots = this.spread(o.count, o.doing), per = protos.map(() => [] as number[]); spots.forEach((_, i) => per[i % protos.length].push(i));
     protos.forEach((proto, k) => {
-      const list = per[k]; if (!list.length) return; const f = proto.sex === 'f', names = CLIPS[o.doing][f ? 'f' : 'm'], gaits = f ? ['f_walk_neutral', 'f_run_neutral', 'f_walk_slow_01'] : ['m_walk_neutral', 'm_run_neutral', 'm_walk_stroll_01'], key = proto.blobs ? proto.id : proto.sex + proto.hip.toFixed(3);
+      const list = per[k]; if (!list.length) return; if (proto.blobs && (g as any).spec?.clothes === 'notSkin') inOnePiece(proto.blobs.cloud); const f = proto.sex === 'f', names = CLIPS[o.doing][f ? 'f' : 'm'], gaits = f ? ['f_walk_neutral', 'f_run_neutral', 'f_walk_slow_01'] : ['m_walk_neutral', 'm_run_neutral', 'm_walk_stroll_01'], key = proto.blobs ? proto.id : proto.sex + proto.hip.toFixed(3);
       let tb = tables.get(key); if (!tb) tables.set(key, (tb = table(proto, [...gaits, ...names].map(get))));
       const data = new Float32Array(list.length * PER * 4), kind: Kind = { proto, members: [], data, tex: floats(data, PER, list.length), table: tb, shadow: null as any, near: [], face: eyesOf(proto) };
       list.forEach((s, slot) => {

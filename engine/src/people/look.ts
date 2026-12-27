@@ -126,7 +126,7 @@ export const worn = (mean: readonly number[], d: Vector4): [number, number, numb
 export function likeSkin([r, g]: readonly number[], legs = false): boolean { return r! > g! * (legs ? 0.94 : 0.52); }
 /** What people wear instead. Tops: dark green, fir green, bottle green, petrol, teal, steel blue, navy, blue. Trousers: jeans, dark jeans, navy, midnight blue. */
 const NOT_SKIN: readonly Tone[][] = [[['#35503f', 0.1], ['#2f4a3a', 0.1], ['#264d3b', 0.1], ['#355553', 0.1], ['#3c5f5c', 0.1], ['#3b5a6b', 0.1], ['#1f3a5c', 0.1], ['#2b4a73', 0.1]], [['#55616f', 0.2], ['#3a4350', 0.2], ['#2b3444', 0.2], ['#1f2937', 0.2]]];
-/** Seeded clothes for one body. The first of a kind keeps the clothes it was photographed in. `notSkin`: no top and no trousers that a torch turns into bare skin, whatever was drawn or photographed. */
+/** Seeded clothes for one body. The first of a kind keeps the clothes it was photographed in. `notSkin`: no top and no trousers that a torch turns into bare skin, whatever was drawn or photographed; what is worn under or over them goes with the top (`inOnePiece`). */
 export function dress(wear: string, info: { mean?: (number[] | null)[]; suit?: boolean } | null, r: Random, original: boolean, notSkin = false): Dye {
   const d = drawn(wear, info, r, original), mean = info?.mean ?? []; if (!notSkin || wear === 'uniform') return d;
   const suit = d[0].equals(d[1]); for (const k of [0, 1]) { // the big man who always wears his one dark coat ('none') has it dyed in one piece: nearly black cloth shows little but the warm gleam of the lamp. Creatures wear nothing
