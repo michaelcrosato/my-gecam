@@ -68,7 +68,7 @@ put the next word behind the width you get back, not where it ends in English.
 **Room.** Nothing written covers anything else: readings, boards, names, speech, banners, prompts and messages go round each other, round a second picture and round what you draw yourself (looked at four
 times a second; more than 40 % of the picture is taken for scenery); the camera's date moves to another corner for it, unless you gave it one with `corner`. The camcorder's date is 228 x 80, REC 145 x 80.
 Where there is room: `const at = g.ui.room(280, 90, 'bl')` while drawing, then draw from `at.x`, `at.y`; it can be null, on a phone also because your drawing is too wide for it. Leave the lower third to
-names and speech; on a phone held upright speech stands in the sky, above the horizon and over people's heads. Where not everything fits, the running order waits first, then a name's second line, readings,
+names and speech; on a phone held upright a driver has speech in the sky, above the horizon. Where not everything fits, the running order waits first, then a name's second line, readings,
 the name, the board; a message comes when there is a place for it, and stays there until it goes. Goal and tips told before a talk (`g.player.frozen`, somebody right in front of him) wait until he is free
 again; what you tell him in it is shown.
 

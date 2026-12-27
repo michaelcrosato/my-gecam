@@ -54,8 +54,8 @@ const deck = (t: string): string => t.replace(/[A-Z]{2,}/, (w) => show('engine',
 const READ = 1;
 /** So near one stands to somebody one talks with, in metres. */
 const TALK = 3.6;
-/** So many lines above the horizon speech stands in the sky, clear of the roof of a car right in front; and so far the horizon may sink before that follows it. */
-const CLEAR = 20, LAG = 40;
+/** So many lines above the horizon speech stands in the sky: clear of the roof of a car right in front, or on foot of the head of somebody a step and a half away; and so far the horizon may sink before that follows it. */
+const CLEAR = 20, HEADS = 75, LAG = 40;
 /** A place for speech: from where to where, and the line it stands on. */
 interface Berth { spread: Spread; line: number | null }
 /** Seconds between two looks at what a game draws itself. */
@@ -391,18 +391,21 @@ export class Ui implements UiPart {
   }
   /**
    * The place for speech. That is the foot of the picture, where a caption decoder has always written, or its top over an instrument panel; with two exceptions. What the thumbs leave of an upright picture ends in
-   * the middle of the view, where road and sky meet and everybody is whom one has to see: there it stands in the sky, clear of that line and of every head. And a second picture at the foot does not drive it up into the
-   * view: it stands beside that, as low as it can, in shorter rows if it has to. `spread`: how wide it would like to be.
+   * the middle of the view, where road and sky meet: whoever drives has it in the sky, clear of that line and of every head, and so has whoever walks where it would lie across it, or on a face. And a second picture
+   * at the foot does not drive it up into the view: it stands beside that, as low as it can, in shorter rows if it has to. `spread`: how wide it would like to be.
    */
   private berth(room: Room, hard: boolean, spread: Spread): Berth {
     const { on, film, second, hud: { edges } } = this, { from: x0, to: x1, large } = spread, tall = film ? printHeight(large) : cueHeight(2, large), air = film ? AIR : AIR + 2, foot = film ? on.low - (480 - PRINT.bottom) + 4 : on.low - 40;
     if (this.cockpit && !this.held) { const first = on.high + PRINT.top; return { spread, line: (room.sink(x0, x1, tall, first, on.at(220), { hard }) ?? first) + tall }; }
-    if (this.upright) {
-      const now = this.horizon(); if (now < this.level - AIR || now > this.level + LAG) this.level = now;
-      const n = room.taken.length; room.taken.push(...this.bodies().map((r) => ({ ...r, soft: true })));
-      const line = room.rise(x0, x1, tall, Math.min(foot, this.level - CLEAR), on.high + 24, { hard, air }); room.taken.length = n; if (line !== null) return { spread, line };
-    }
     const line = film ? room.rise(x0, x1, tall, foot, on.at(150), { hard }) : room.rise(x0, x1, tall, foot, on.at(84), { hard, air }) ?? room.rise(x0, x1, tall, foot, on.high + 24, { hard: true }) ?? room.rise(x0, x1, tall, foot, on.high + 24, { hard: true, but: 'thumb' });
+    if (this.upright) {
+      const now = this.horizon(), him = this.bodies(), road = /^(?:drive|fly)$/.test(this.set), { cards } = this.hud; if (now < this.level - AIR || now > this.level + LAG) this.level = now;
+      // Whoever drives looks at the road below that line. On foot the usual place is as good, as long as it lies neither across it nor on a face; and what he is reading there may stay.
+      const box = { x0, x1, y0: (line ?? foot) - tall, y1: line ?? foot }; if (road || line === null || meets(box, { x0: 0, x1: on.W, y0: now, y1: now }, AIR) || him.some((p) => meets(faceOf(p), box))) {
+        const n = room.taken.length; room.taken.push(...him.map((r) => ({ ...r, soft: true })), ...(cards && !road ? [cards] : []));
+        const sky = (above: number): number | null => room.rise(x0, x1, tall, Math.min(foot, this.level - above), on.high + 24, { hard, air }), up = (road ? null : sky(HEADS)) ?? sky(CLEAR); room.taken.length = n; if (up !== null) return { spread, line: up };
+      }
+    }
     if (second && line !== null && line < foot) {
       const lo = Math.max(edges.left, on.left - 16), hi = Math.min(edges.right, on.right + 16), far = (g: { from: number; to: number }): number => { const s = spreadOf(film, g.from, g.to, on, large); return Math.abs(s.from + s.to - on.W) / 2 - s.columns * 20; }; // the longest rows first, then those nearest to the middle
       for (let y = foot; y > line; ) {
