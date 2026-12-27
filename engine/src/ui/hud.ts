@@ -190,7 +190,7 @@ export class Hud {
   }
   private readonly gone = new AbortController();
   /** Its part of the screen is no more. */
-  drop(): void { this.clear(); if (!this.above) return; this.above.parts.delete(this); this.gone.abort(); this.root.remove(); }
+  drop(): void { this.clear(); this.mates = () => []; if (!this.above) return; this.above.parts.delete(this); this.gone.abort(); this.root.remove(); }
 
   /** Puts everything on the picture's place. `reach`: what notch and controls take from its edges, in pixels. */
   place(b: Box, shape: Shape, whole: boolean, reach: Insets = CLEAR): void {
