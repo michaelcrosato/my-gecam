@@ -65,6 +65,9 @@ export class Thumbs {
     this.touch.el.classList.add(genre);
     if (this.touch.layout) this.arrange(this.touch.layout);
   }
+  /** A scene is on, or its last picture still stands: only pause and what is offered lie on the glass. */
+  get still(): boolean { return this.touch.el.classList.contains('still'); }
+  set still(on: boolean) { this.touch.el.classList.toggle('still', on); }
   dispose(): void { this.off.abort(); this.letGo(); if (this.plan.rocker) this.input.touch.set(this.plan.rocker, 0); this.touch.dispose(); this.hud.touch = null; }
 
   /** The rocker takes the main button's place and the others fan out round it. */
@@ -119,7 +122,8 @@ export class Thumbs {
   private help(dt: number, g: Game, foes: (() => readonly Person[]) | null): void {
     const i = this.input, s = i.settings, made = (g as any).made as Map<string, any> | undefined, player = made?.get('player');
     if (i.device !== 'touch' || i.mode === 'ui') { if (this.helping) this.letGo(); return; }
-    this.helping = true; this.touch.el.classList.toggle('still', !!player?.frozen); // a scene is there to be looked at: what does nothing now is out of the way, pause and what can be used stay
+    // A scene is there to be looked at: what does nothing now is out of the way, only pause and what is offered stay. It ends with a cut, and until that shows the new place the old picture stands: the controls wait for it.
+    this.still = !!player?.frozen || (this.still && g.engine.settling); this.helping = true;
     if (this.genre === 'drive' && s.touchAutoThrottle && !this.plan.buttons.some((b) => b.action === 'throttle')) {
       const car = player?.vehicle;
       i.touch.set('throttle', autoThrottle({ speed: car?.speed ?? 0, brake: i.value('brake'), handbrake: 'handbrake' in this.actions && i.held('handbrake') }));

@@ -95,6 +95,7 @@ export interface InputOptions<A> {
 const BUILT_IN = {
   pause: { type: 'button', pad: 'options', keys: 'Escape', label: 'Pause' },
   uiMove: { type: 'vector', pad: ['dpad', 'leftStick'], keys: 'WASD+arrows' },
+  uiScroll: { type: 'vector', pad: 'rightStick', keys: null },
   uiAccept: { type: 'button', pad: 'cross', keys: ['Enter', 'Space'], label: 'Select' },
   uiBack: { type: 'button', pad: 'circle', keys: ['Escape', 'Backspace'], label: 'Back' },
   uiPrev: { type: 'button', pad: 'L1', keys: ['Q', 'PageUp'], label: 'Previous' },
@@ -105,7 +106,7 @@ type BuiltIn = typeof BUILT_IN;
 type NamesOf<A, T extends ActionType> = { [K in keyof A]: A[K] extends { type: T } | readonly { type: T }[] ? K : never }[keyof A] & string;
 export type ButtonName<A> = NamesOf<A, 'button'> | NamesOf<BuiltIn, 'button'>;
 export type AxisName<A> = NamesOf<A, 'axis'>;
-export type VectorName<A> = NamesOf<A, 'vector'> | 'uiMove';
+export type VectorName<A> = NamesOf<A, 'vector'> | NamesOf<BuiltIn, 'vector'>;
 export type LookName<A> = NamesOf<A, 'look'>;
 export type AnyName<A> = (keyof A & string) | keyof BuiltIn;
 
@@ -415,6 +416,8 @@ export class Input<A extends Record<string, ActionDefs>> {
   /** Show "click to look" while this is true. */
   get needsClick(): boolean { return this.device === 'kbm' && !!this.mouse?.attached && this.mouse.needsClick; }
   get mouseCaptured(): boolean { return !!this.mouse?.captured; }
+  /** What it moves at the moment is the stick of an aircraft, and not the view. */
+  get mouseFlies(): boolean { return [...this.table.values()].some((a) => a.bind.mouse === 'stick' && !!(a.def as VectorDef).pull && this.within(a)); }
   get mouseRaw(): boolean { return !!this.mouse?.raw; }
   /**
    * Fullscreen plus keyboard lock, from a click or button press. Only then are Ctrl+W and Esc safe game keys: Chrome
@@ -650,8 +653,9 @@ export class Input<A extends Record<string, ActionDefs>> {
     const found: { x: number; y: number }[] = a.bind.padVectors.map((v) => { const t = curved(this.padStick(v), d.curve ?? 1); return { x: t.x, y: d.pull && v !== 'dpad' ? -t.y * (this.opts.invertY ? -1 : 1) || 0 : t.y }; });
     if (a.bind.keyQuad) found.push(this.quad(a.bind.keyQuad));
     if (a.bind.mouse === 'stick') {
-      const k = (0.0038 * this.opts.mouseSensitivity);
-      const leak = Math.exp(-dt / 0.3);
+      // The stick of an aircraft leans well over for a hand's breadth on the desk and sinks back in a second, or one would never get round a bend; a glance to the side springs back at once.
+      const k = (d.pull ? 0.0065 : 0.0038) * this.opts.mouseSensitivity;
+      const leak = Math.exp(-dt / (d.pull ? 1 : 0.3));
       let x = this.mouseStick.x * leak + m.dx * k; let y = this.mouseStick.y * leak + m.dy * k * (this.opts.invertY ? 1 : -1);
       const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; }
       this.mouseStick = { x, y }; found.push(this.mouseStick);

@@ -12,8 +12,10 @@ export function clipSize({ aspect, lines }: Shape, small = false): [width: numbe
 const NEAR = 1.12;
 /** Seconds a clip in a new shape needs before it is worth more than the one of before. */
 const WORTH = 12;
+/** Seconds of play that are kept, and of the results behind them: enough to see how it ended. */
+const KEEP = 60, AFTER = 3;
 
-/** Always holds the last minute of play and saves it as an MP4, with sound. Pictures come straight from the tape, without prompts or menus. */
+/** Always holds the last minute of play and saves it as an MP4, with sound. Pictures come straight from the tape, without prompts or menus. Time in the pause, on the title and on the results does not count. */
 export class ClipSaver {
   private r: Recorder;
   private name: string;
@@ -22,6 +24,8 @@ export class ClipSaver {
   /** The minute before the window was turned, as long as there is not enough of the new one. */
   private old: Recorder | null = null;
   private turning = false;
+  /** When the last picture of play was taken, by the page's clock. */
+  private played = 0;
   private constructor(r: Recorder, shape: Shape, name: string, make: ClipSaver['make']) { this.r = r; this.aspect = shape.aspect; this.name = name; this.make = make; }
 
   /** Null where the browser cannot encode video: the menus then leave "Save clip" out. */
@@ -29,12 +33,13 @@ export class ClipSaver {
     const small = !!s.engine.low, { device } = s.engine, make = async (shape: Shape): Promise<Recorder | null> => {
       const [width, height] = clipSize(shape, small), o = small ? { width, height, fps: 30, bitrate: 5e6 } : { width, height, fps: 60, bitrate: 11e6 * Math.max(1, (width * height) / 691200) };
       if (!(await Recorder.codecs(o).catch(() => null))) return null;
-      return Recorder.create({ ...o, device, audio: sound, keep: 60 }).catch(() => null);
+      return Recorder.create({ ...o, device, audio: sound, keep: KEEP + AFTER }).catch(() => null);
     }, { shape } = s.engine, r = await make(shape);
     return r && new ClipSaver(r, shape, s.spec.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'clip', make);
   }
   /** Call after every picture. */
   frame(s: Session): void {
+    const now = performance.now() / 1000; if (s.phase !== 'over') this.played = now; else if (now - this.played > AFTER) return; // whoever looks at the results wants to keep what was before them
     const { shape } = s.engine, k = shape.aspect / this.aspect; if (this.turning) return;
     if (k > NEAR || k < 1 / NEAR) void this.turn(shape); else this.r.frame(s.engine.picture(), undefined, shape.aspect);
     if (this.old && this.r.seconds > WORTH) { this.old.close(); this.old = null; }
@@ -47,6 +52,6 @@ export class ClipSaver {
   private get best(): Recorder { return this.old && this.old.seconds > this.r.seconds ? this.old : this.r; }
   get seconds(): number { return this.best.seconds; }
   /** The clip itself, for tests and games that want to do something else with it. */
-  async take(seconds = 60): Promise<SavedClip> { const { best } = this; if (best === this.r) await best.flush(); return best.clip(seconds, this.name); }
-  async save(seconds = 60): Promise<void> { Recorder.download(await this.take(seconds)); }
+  async take(seconds = KEEP + AFTER): Promise<SavedClip> { const { best } = this; if (best === this.r) await best.flush(); return best.clip(seconds, this.name); }
+  async save(seconds = KEEP + AFTER): Promise<void> { Recorder.download(await this.take(seconds)); }
 }

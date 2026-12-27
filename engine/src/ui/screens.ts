@@ -162,7 +162,7 @@ export class GameScreens implements Screens {
     this.rest(true); this.hud.show(false);
     if (phase === 'title') { this.asleep?.(); this.asleep = null; this.lift(); this.title(); }
     else if (phase === 'pause') { if (this.hud.writes) this.s.engine.retake(4 * this.s.engine.turns); this.still.start(); this.pause(); } // the page says the goal itself: the still picture is taken without it, and tape needs a few pictures to forget what was written
-    else if (phase === 'over') { this.sign('STOP ■'); this.results(this.s.result!); }
+    else if (phase === 'over') { this.input.idleSeconds = 0; this.sign('STOP ■'); this.results(this.s.result!); } // the two minutes until the title comes back begin here: who only watched the end sees how it went
   }
   /** In a round of 52in1 the world goes on behind this menu, and nothing in it ends or begins anything: that is the hub's. */
   menu(): void {
@@ -353,12 +353,12 @@ export class GameScreens implements Screens {
     const anew = (): void => { const { scrollTop } = body; body.innerHTML = html(); body.scrollTop = scrollTop; }, off = (['device', 'bindings', 'settings'] as const).map((e) => this.input.on(e, anew)); let rolled = false;
     body.dataset['noswipe'] = '';
     m.el.querySelector('.menu-list')!.before(body);
-    // The stick, the arrows and the wheel turn the page; the menu itself has only one item.
+    // Either stick, the arrows and the wheel turn the page; the menu itself has only one item. While there is more below the edge, the page says so.
     // Left alone, it rolls on by itself like the end of a film.
     let at = 0, rest = 0;
     const roll = this.input.addUi((dt) => {
       if (!m.isOpen) { roll(); for (const f of off) f(); return; }
-      const y = this.input.vector('uiMove').y; this.rolls = body.scrollTop + body.clientHeight < body.scrollHeight - 2; rolled ||= this.rolls; // nobody is sent away before its last line
+      const y = this.input.vector('uiMove').y || this.input.vector('uiScroll').y; this.rolls = body.scrollTop + body.clientHeight < body.scrollHeight - 2; rolled ||= this.rolls; m.el.classList.toggle('more', this.rolls); // nobody is sent away before its last line
       if (!rolled) this.stands = Math.max(PAGE, 2 * readIn(body.textContent!)); // twice as long as it takes to read
       if (Math.abs(at - body.scrollTop) > 2 || y) rest = 0; else rest += dt;
       at = Math.max(0, Math.min(body.scrollHeight - body.clientHeight, body.scrollTop + (at - Math.trunc(at)) + (y ? -y * 1.6 : rest > 2.5 ? 0.07 : 0) * dt * body.clientHeight)); body.scrollTop = at;
@@ -566,10 +566,10 @@ export class GameScreens implements Screens {
   }
   /** The touch controls for this game. Once the demo has shown which actions the game reads, the others go. */
   private controls(asked: ReadonlySet<string> | null): void {
-    const { settings } = this.input, { set } = this;
+    const { settings } = this.input, { set } = this, still = !!this.thumbs?.still || !!(this.s.run as any)?.made?.get?.('player')?.frozen;
     this.thumbs?.dispose(); this.planned = [...(asked ?? [])].join(); this.laid = this.seat; this.christen();
     this.thumbs = new Thumbs(this.input, this.hud, this.canvas, set.genre, this.plan(set, asked, { throttleByItself: settings.touchAutoThrottle, shiftByHand: !settings.touchAutoGears && !!(this.s.run as any)?.made?.get?.('player')?.manual }), this.whole ? undefined : 4 / 3, () => this.s.settings.value.fullscreen !== false);
-    this.hud.thumbs = this.thumbs;
+    this.thumbs.still = still; this.hud.thumbs = this.thumbs; // laid anew in the middle of a scene, because something is offered there, they do not flash up for a picture
     this.fit();
   }
 

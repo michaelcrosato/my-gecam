@@ -154,6 +154,7 @@ export const OWN: Readonly<Record<string, readonly OwnLine[]>> = {
     ['engine.hud.hold', 'Hold', 'In front of the picture of a button that has to be held down: "Hold [E] Cuff"; and a value of the settings for crouching, aiming and running.', 10],
     ['engine.hud.hold_touch', 'Hold: {what}', 'On a button of a phone that has to be held down.', 34],
     ['engine.hud.click', 'Click to look around', 'Beside the picture of a mouse: the mouse looks around only after a click.', 34],
+    ['engine.hud.click_fly', 'Click to fly with the mouse', 'The same in an aircraft: there the mouse is the stick, but only after a click.', 34],
     ['action.pause', 'Pause', 'Name of a button in the list of controls.', 14],
     ['dev.made_with', 'Made with gecam (Apache 2.0) and three.js (MIT)', 'Last line of the credits. gecam and three.js are names, Apache 2.0 and MIT the licences they are under.'],
   ],
