@@ -872,7 +872,7 @@ export class Person implements Contract {
     v.y = this.grounded && !moving ? -1 : v.y - 9.81 * dt; const x0 = p.x, y0 = p.y, z0 = p.z, r = this.g.world.walk(this.body_, dt);
     // Between the swing of a door and a wall there may be less room than he needs: whatever pushes him, he stays on this side of the wall.
     const gx = p.x - x0, gz = p.z - z0, far = Math.hypot(gx, gz); if (far > 1e-4) { const h = this.g.world.ray(tmp.set(x0, y0 + 0.9, z0), tmp2.set(gx / far, 0, gz / far), far, { people: false, vehicles: false }); if (h && !(this.g.world as unknown as { back: boolean }).back /* into it: whoever has cut the corner of one may leave it */ && !(h.object as { userData?: { door?: unknown } } | null)?.userData?.door) { p.x = x0; p.z = z0; v.x = v.z = 0; } }
-    if (p.y < y0 - 1e-4) { const f = this.g.world.ground(p.x, p.z, y0 + 0.3); if (!f.none && f.y > p.y && f.y < y0 + 0.05) { p.y = f.y; if (!r.grounded) { r.grounded = true; v.y = 0; } } } // wedged between two walls, or in a sofa, nobody sinks into the floor or falls through it
+    if (r.grounded && p.y < y0 - 1e-4) { const f = this.g.world.ground(p.x, p.z, y0 + 0.3); if (!f.none && f.y > p.y && f.y < y0 + 0.05) p.y = f.y; } // wedged between two walls nobody sinks into the floor
     const L = this.level, rise = p.y - L.y, gone = Math.hypot(p.x - L.x, p.z - L.z);
     if ((this.trip && !this.nudged) || rise < 0.6 * gone + 0.02 || rise > 1 || gone > 1) L.copy(p); else if (rise > 0.2 + 0.6 * gone) { p.set(x0, y0, z0); v.x = v.z = 0; } // steps aside, up a kerb or a slope too, but not up on the furniture
     this.grounded = r.grounded; this.surface = r.surface;

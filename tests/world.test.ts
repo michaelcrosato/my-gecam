@@ -15,7 +15,7 @@ test('ground finds the floor under a roof, not the roof', () => {
   const w = make(); floor(w); w.add(box(5, 3, 5, 4, 0.2, 4), { surface: 'metal' });
   assert.ok(Math.abs(w.ground(5, 5).y) < 1e-4); assert.equal(w.ground(5, 5).surface, 'concrete');
   assert.ok(Math.abs(w.ground(5, 5, 10).y - 3.1) < 1e-4);
-  for (const gap of [0, 0.004, 0.015]) { const v = make(), things = [box(0, 0.5, 0, 6, 0.2, 6), box(0, 0.6 + gap + 0.23, 0, 2, 0.46, 1)]; for (const m of gap ? things : things.reverse()) v.add(m); for (let x = -0.9; x < 1; x += 0.17) for (let z = -0.45; z < 0.5; z += 0.11) assert.ok(Math.abs(v.ground(x, z, 0.9).y - 0.6) < 1e-3, `from inside a sofa that stands ${gap * 1000} mm above it, at ${x.toFixed(2)}, ${z.toFixed(2)}, the floor it stands on is at ${v.ground(x, z, 0.9).y.toFixed(2)}`); }
+  for (const gap of [0, 0.004, 0.015]) { const v = make(), things = [box(0, 0.5, 0, 6, 0.2, 6), box(0, 0.6 + gap + 0.23, 0, 2, 0.46, 1), box(0, 0.6 + gap + 0.45, 0.4, 2, 0.9, 0.2)]; for (const m of gap ? things : things.reverse()) v.add(m); for (let x = -0.9; x < 1; x += 0.17) for (let z = -0.45; z < 0.5; z += 0.11) assert.ok(Math.abs(v.ground(x, z, 0.9).y - 0.6) < 1e-3, `from inside a sofa that stands ${gap * 1000} mm above it, at ${x.toFixed(2)}, ${z.toFixed(2)}, the floor it stands on is at ${v.ground(x, z, 0.9).y.toFixed(2)}`); }
 });
 test('rays hit scaled and turned objects at the true distance', () => {
   const w = make(), m = box(0, 1, -5, 1, 1, 1); m.scale.set(2, 2, 2); m.rotation.y = Math.PI / 4; w.add(m);
