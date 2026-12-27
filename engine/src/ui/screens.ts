@@ -353,12 +353,12 @@ export class GameScreens implements Screens {
     const anew = (): void => { const { scrollTop } = body; body.innerHTML = html(); body.scrollTop = scrollTop; }, off = (['device', 'bindings', 'settings'] as const).map((e) => this.input.on(e, anew)); let rolled = false;
     body.dataset['noswipe'] = '';
     m.el.querySelector('.menu-list')!.before(body);
-    // The stick, the arrows and the wheel turn the page; the menu itself has only one item.
+    // Either stick, the arrows and the wheel turn the page; the menu itself has only one item. While there is more below the edge, the page says so.
     // Left alone, it rolls on by itself like the end of a film.
     let at = 0, rest = 0;
     const roll = this.input.addUi((dt) => {
       if (!m.isOpen) { roll(); for (const f of off) f(); return; }
-      const y = this.input.vector('uiMove').y; this.rolls = body.scrollTop + body.clientHeight < body.scrollHeight - 2; rolled ||= this.rolls; // nobody is sent away before its last line
+      const y = this.input.vector('uiMove').y || this.input.vector('uiScroll').y; this.rolls = body.scrollTop + body.clientHeight < body.scrollHeight - 2; rolled ||= this.rolls; m.el.classList.toggle('more', this.rolls); // nobody is sent away before its last line
       if (!rolled) this.stands = Math.max(PAGE, 2 * readIn(body.textContent!)); // twice as long as it takes to read
       if (Math.abs(at - body.scrollTop) > 2 || y) rest = 0; else rest += dt;
       at = Math.max(0, Math.min(body.scrollHeight - body.clientHeight, body.scrollTop + (at - Math.trunc(at)) + (y ? -y * 1.6 : rest > 2.5 ? 0.07 : 0) * dt * body.clientHeight)); body.scrollTop = at;

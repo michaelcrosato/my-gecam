@@ -95,6 +95,7 @@ export interface InputOptions<A> {
 const BUILT_IN = {
   pause: { type: 'button', pad: 'options', keys: 'Escape', label: 'Pause' },
   uiMove: { type: 'vector', pad: ['dpad', 'leftStick'], keys: 'WASD+arrows' },
+  uiScroll: { type: 'vector', pad: 'rightStick', keys: null },
   uiAccept: { type: 'button', pad: 'cross', keys: ['Enter', 'Space'], label: 'Select' },
   uiBack: { type: 'button', pad: 'circle', keys: ['Escape', 'Backspace'], label: 'Back' },
   uiPrev: { type: 'button', pad: 'L1', keys: ['Q', 'PageUp'], label: 'Previous' },
@@ -105,7 +106,7 @@ type BuiltIn = typeof BUILT_IN;
 type NamesOf<A, T extends ActionType> = { [K in keyof A]: A[K] extends { type: T } | readonly { type: T }[] ? K : never }[keyof A] & string;
 export type ButtonName<A> = NamesOf<A, 'button'> | NamesOf<BuiltIn, 'button'>;
 export type AxisName<A> = NamesOf<A, 'axis'>;
-export type VectorName<A> = NamesOf<A, 'vector'> | 'uiMove';
+export type VectorName<A> = NamesOf<A, 'vector'> | NamesOf<BuiltIn, 'vector'>;
 export type LookName<A> = NamesOf<A, 'look'>;
 export type AnyName<A> = (keyof A & string) | keyof BuiltIn;
 
