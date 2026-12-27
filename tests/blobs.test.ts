@@ -9,7 +9,7 @@ import { ALL, blobAt, blobBody, LATE, TIP } from '../engine/src/people/blobs.ts'
 import { elbowRoom } from '../engine/src/people/elbows.ts';
 import { grimace } from '../engine/src/people/grimace.ts';
 import { coarser, fewer } from '../engine/src/people/levels.ts';
-import { matrices, type Prototype, skinned, softPerson, SOLID, standIn } from '../engine/src/people/load.ts';
+import { FITS, matrices, type Prototype, skinned, softPerson, SOLID, standIn } from '../engine/src/people/load.ts';
 import { palmOf } from '../engine/src/people/palm.ts';
 import { J, JOINTS, N, Skeleton80 } from '../engine/src/people/rig.ts';
 import { shell } from '../engine/src/people/shell.ts';
@@ -150,10 +150,12 @@ describe('what is made from the blobs', () => {
       const s = shade(p.far as any, face); assert.ok(face.length > 100 && s >= from && s <= to, `${id}: ${(s * 100).toFixed(0)} % of ${face.length} places between eyes and mouth lie in the shade`);
     }
   });
-  test('all of the body for rays shades what is close, but for what stands out somewhere: the ends of the upper arms before the armpit, a few fingers', async () => {
+  test('the body for rays is as thick as one sees it, trunk and legs too, but for what stands out somewhere', async () => {
     for (const id of ['pilot_white_shirt', 'man_heavy_coat', 'woman_long_hair']) {
-      const { geometry: g } = standIn(await read(id), all()), bone = g.attributes.skinIndex, shy = g.userData.shy as Uint8Array, loud = (re: RegExp): number => { let n = 0, l = 0; for (let v = 0; v < bone.count; v++) if (re.test(JOINTS[SOLID[bone.getX(v)]])) { n++; if (!shy[v]) l++; } return l / n; };
-      assert.ok(loud(/^head$/) > 0.7 && loud(/LowerArm/) > 0.8 && loud(/UpperArm/) > 0.4 && loud(/UpperArm/) < 0.95 && loud(/Hand/) > 0.6, `${id}: head ${loud(/^head$/)}, arms ${loud(/UpperArm/)} and ${loud(/LowerArm/)}, hands ${loud(/Hand/)}`); assert.equal(loud(/hips|spine|[cC]hest|Leg|Foot/), 1);
+      const p = await read(id), k = new Skeleton80(p.rest), f = FITS[0], c = all().get(p.sex === 'f' ? f[1] : f[0])!; k.q.fill(0); k.hips.fill(0); c.sample(f[2], 1, k.q); c.hips(f[2], 1, p.hip, k.hips); k.solve();
+      const seen = skinned(p.far.shape, matrices(k, p.inverse)).P, { geometry: g } = standIn(p, all()), P = g.attributes.position, bone = g.attributes.skinIndex; let n = 0, there = 0;
+      for (let v = 0; v < P.count; v++) if (/hips|spine|[cC]hest|Leg/.test(JOINTS[SOLID[bone.getX(v)]])) { n++; if (Math.hypot(P.getX(v) - seen[v * 3], P.getY(v) - seen[v * 3 + 1], P.getZ(v) - seen[v * 3 + 2]) < 0.001) there++; }
+      assert.ok(there > n * 0.6, `${id}: only ${there} of ${n} corners of trunk and legs are where one sees them`);
     }
   });
   test('the head of the plain body is closed, looks outwards, has nothing inside, lies on the blobs, and takes no more room than the ball did', async () => {
@@ -242,9 +244,16 @@ describe('people made of blobs before the lens', { timeout: 900000 }, () => {
     });
     assert.ok(r.n > 300 && r.away > r.n * 0.02, `${r.away} of ${r.n} blobs look away`); assert.equal(r.odd, 0, `${r.odd} of ${r.n} blobs lie farther out than the edge, up to ${r.most.toFixed(0)} times as far as one that is seen edge-on`);
   });
+  test('with his hands behind his back nobody has a dark patch on arm or chest, and folded arms still take light from what is under them', async () => {
+    const light = async (stance: string, bare: boolean) => { await show({ as: 'police_patrol', do: stance, near: 'yes', sky: 'overcast', ...(bare ? { bare: 'yes' } : {}) }, soft ? 0.7 : 1.4); return { ...(await people()), l: await read('light') }; };
+    /** Of what one sees of him, how much has less than a quarter of the light it would have without the body that rays meet, in patches (under chin and arms it is a third); and how much light that body takes on the average. */
+    const lost = async (stance: string) => { const a = await light(stance, false), b = await light(stance, true), on = new Set(b.on.map(([x, y]) => y * b.w + x)), left = new Map<number, number>(); for (const [x, y] of a.on) if (on.has(y * a.w + x)) left.set(y * a.w + x, a.l.at(x, y)[1] / Math.max(1e-4, b.l.at(x, y)[1])); let dark = 0, sum = 0; for (const [i, v] of left) { sum += v; if (v > 0.25) continue; let same = 0; for (const j of [i - 1, i + 1, i - a.w, i + a.w]) if ((left.get(j) ?? 1) < 0.35) same++; if (same > 2) dark++; } return { patches: (dark / left.size) * 100, left: sum / left.size }; };
+    const guard = await lost('guard'), folded = await lost('folded'); console.log(`      hands behind the back: ${guard.patches.toFixed(2)} % in dark patches, ${(guard.left * 100).toFixed(0)} % of the light left; folded arms: ${folded.patches.toFixed(2)} %, ${(folded.left * 100).toFixed(0)} %`);
+    for (const [n, l] of [['behind his back', guard], ['folded', folded]] as const) assert.ok(l.patches < 0.15, `arms ${n}: ${l.patches.toFixed(2)} % of him lie in dark patches`); assert.ok(folded.left < 0.97, 'light goes through his arms');
+  });
   test('the peak of a cap throws its shadow on the face below it, in the sun and under a lamp', async () => {
     const lit = async (as: string, time: string): Promise<number> => { await show({ as, time, ...(time === '23:30' ? { lamp: 'yes' } : {}) }); const { on } = await people(), a = await read('albedo'), l = await read('light'), top = Math.min(...on.map((p) => p[1])), foot = Math.max(...on.map((p) => p[1])), face = on.filter(([x, y]) => { const [r, g, b] = a.at(x, y); return r > 150 && g > 105 && g < 185 && b < 165 && y > top + (foot - top) * 0.05 && y < top + (foot - top) * 0.12; }); assert.ok(face.length > 20, `${face.length} pixels of the face`); return face.reduce((s, [x, y]) => s + l.at(x, y)[1], 0) / face.length; };
-    for (const [time, most] of [['13:00', 0.75], ['23:30', 0.5]] as const) { const bare = await lit('doll', time), cap = await lit('capped', time); console.log(`      ${time}: his face has ${bare.toFixed(3)} without a cap and ${cap.toFixed(3)} with one`); assert.ok(bare > 0.02 && cap < bare * most, `at ${time} his face has ${bare.toFixed(3)} without a cap and ${cap.toFixed(3)} with one`); } // by day the sky still lights it
+    for (const [time, most] of [['13:00', soft ? 0.92 : 0.75], ['23:30', soft ? 0.7 : 0.5]] as const) { const bare = await lit('doll', time), cap = await lit('capped', time); console.log(`      ${time}: his face has ${bare.toFixed(3)} without a cap and ${cap.toFixed(3)} with one`); assert.ok(bare > 0.02 && cap < bare * most, `at ${time} his face has ${bare.toFixed(3)} without a cap and ${cap.toFixed(3)} with one`); } // by day the sky still lights it; without a card his face is a few dozen pixels, and not all of them lie in the shade
   });
   test('the card bends blobs as the processor does', async () => {
     await show({ do: 'walk' }, 1); const off: { most: number; n: number } = await js(async () => {
