@@ -152,4 +152,5 @@ addEventListener('pageshow', (e) => { if (e.persisted) { hand(); stays(); } });
 document.addEventListener('visibilitychange', () => { if (document.hidden) shown.pause(); else if (!calm && !leaving) void shown.play().catch(() => {}); });
 /** A browser that has only just been started says no at first. */
 const card = async () => { for (let i = 0; navigator.gpu && i < 12; i++) { const a = await navigator.gpu.requestAdapter().catch(() => null); if (a) return a; await new Promise((r) => setTimeout(r, 150)); } return null; };
-void card().then((a) => { root.classList.toggle('nogpu', !a); dress(); });
+void card().then((a) => { root.classList.toggle('nogpu', !a); dress(); if (a) return; const u = navigator.userAgent; // tried on Linux with an NVIDIA card: neither of the two is enough alone
+  document.querySelector('.need').append(/iPhone|iPad/.test(u) ? ' An iPhone or iPad has it from version 26 on.' : /Linux/.test(u) && !/Android/.test(u) ? ' On Linux, Chrome has it when it is started like this: google-chrome --enable-features=Vulkan --use-angle=vulkan' : ''); });
