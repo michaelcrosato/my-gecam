@@ -135,7 +135,7 @@ export class Hud {
     if (this.alone || this.bare) return []; const out: Line[] = [...this.offered.values()].map((o) => ({ kind: 'offer', text: o.words, action: o.action, held: o.share, who: o.who })), [tip] = this.ready;
     const piece = this.cut > 1 ? { piece: [this.piece, this.cut] as const } : {};
     if (this.goalLeft > 0 && this.aims && !this.deferred(this.aimed)) out.push({ kind: 'goal', text: this.aims, ...piece }); else if (tip) out.push({ kind: 'tip', title: tip.title, text: tip.text, who: tip.who, ...piece });
-    if (!this.pointer.hidden && !this.offered.size) out.push({ kind: 'hint', text: 'Click to look around', button: { control: 'MouseLeft', style: padStyle(this.input) } });
+    if (!this.pointer.hidden && !this.offered.size) out.push({ kind: 'hint', text: this.says, button: { control: 'MouseLeft', style: padStyle(this.input) } });
     return out;
   }
   /** The measure of what is written on the picture: whoever writes sets it. */
@@ -279,8 +279,9 @@ export class Hud {
   private get alone(): boolean { return !!this.root.hidden || !!this.leaf || !!this.open; }
   /** In a narrow column a key and its words may part rather than stick out of their box. */
   private refit(width: number): void { for (const t of this.texts) if (t.el.isConnected && this.column.contains(t.el)) { for (const k of t.el.querySelectorAll<HTMLElement>('.kept')) { k.style.whiteSpace = ''; if (k.offsetWidth > width * 0.56) k.style.whiteSpace = 'normal'; } this.fit(t.el); } }
-  /** The mouse looks around only after a click: says so, where nobody speaks. */
-  set clicks(on: boolean) { if (this.pointer.hidden !== on) return; this.pointer.hidden = !on; if (on) this.pointer.innerHTML = `<span class="prompt">${glyph('MouseLeft')}<span class="prompt-text">${escape(show('engine', 'Click to look around'))}</span></span>`; this.dirty = true; }
+  /** The mouse looks around, or flies the aircraft one sits in, only after a click: says so, where nobody speaks. */
+  set clicks(on: boolean) { const say = !on ? '' : this.input.mouseFlies ? 'Click to fly with the mouse' : 'Click to look around'; if (say === this.says) return; this.says = say; this.pointer.hidden = !on; if (on) this.pointer.innerHTML = `<span class="prompt">${glyph('MouseLeft')}<span class="prompt-text">${escape(show('engine', say))}</span></span>`; this.dirty = true; }
+  private says = '';
 
   /** The title screen's small line while it stands on the running demo; null under the card and while playing. */
   get small(): HTMLElement | null { return this.line; }

@@ -162,7 +162,7 @@ export class GameScreens implements Screens {
     this.rest(true); this.hud.show(false);
     if (phase === 'title') { this.asleep?.(); this.asleep = null; this.lift(); this.title(); }
     else if (phase === 'pause') { if (this.hud.writes) this.s.engine.retake(4 * this.s.engine.turns); this.still.start(); this.pause(); } // the page says the goal itself: the still picture is taken without it, and tape needs a few pictures to forget what was written
-    else if (phase === 'over') { this.sign('STOP ■'); this.results(this.s.result!); }
+    else if (phase === 'over') { this.input.idleSeconds = 0; this.sign('STOP ■'); this.results(this.s.result!); } // the two minutes until the title comes back begin here: who only watched the end sees how it went
   }
   /** In a round of 52in1 the world goes on behind this menu, and nothing in it ends or begins anything: that is the hub's. */
   menu(): void {
@@ -566,10 +566,10 @@ export class GameScreens implements Screens {
   }
   /** The touch controls for this game. Once the demo has shown which actions the game reads, the others go. */
   private controls(asked: ReadonlySet<string> | null): void {
-    const { settings } = this.input, { set } = this;
+    const { settings } = this.input, { set } = this, still = !!this.thumbs?.still || !!(this.s.run as any)?.made?.get?.('player')?.frozen;
     this.thumbs?.dispose(); this.planned = [...(asked ?? [])].join(); this.laid = this.seat; this.christen();
     this.thumbs = new Thumbs(this.input, this.hud, this.canvas, set.genre, this.plan(set, asked, { throttleByItself: settings.touchAutoThrottle, shiftByHand: !settings.touchAutoGears && !!(this.s.run as any)?.made?.get?.('player')?.manual }), this.whole ? undefined : 4 / 3, () => this.s.settings.value.fullscreen !== false);
-    this.hud.thumbs = this.thumbs;
+    this.thumbs.still = still; this.hud.thumbs = this.thumbs; // laid anew in the middle of a scene, because something is offered there, they do not flash up for a picture
     this.fit();
   }
 

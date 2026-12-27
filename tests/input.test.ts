@@ -158,6 +158,14 @@ test('look: same sign on every device, radians per frame, independent of frame r
   r.input.lookScale = 0.25; const slow = Math.abs((r.frame(), r.input.look('look').pitch)); r.input.lookScale = 1; r.frame(); near(slow * 4, Math.abs(r.input.look('look').pitch), 1e-6);
 });
 
+test('the mouse flies: a short move leans on the stick, which sinks back in a second; a glance springs back at once', () => {
+  const push = (actions: any, name: string, fps: number, x: number, y: number) => { const { input } = rig({ actions }) as any, at: Record<string, { x: number; y: number }> = {}; let i = 1; input.mouse = { captured: true, take: () => (i <= fps / 5 ? { dx: (x * 5) / fps, dy: (y * 5) / fps } : { dx: 0, dy: 0 }) }; for (; i <= fps * 4; i++) { input.update(1 / fps); at[(i / fps).toFixed(2)] = { ...input.vector(name) }; } return (t: number) => at[t.toFixed(2)]; };
+  for (const fps of [60, 25]) { // 200 pixels in a fifth of a second
+    const right = push(presets.fly(), 'stick', fps, 200, 0), up = push(presets.fly(), 'stick', fps, 0, -200); assert.ok(right(0.2).x > 0.9, `leans over by ${right(0.2).x.toFixed(2)}`); assert.ok(right(1).x > 0.35 && right(1).x < 0.6, `${right(1).x.toFixed(2)} of it after a second`); assert.ok(right(4).x < 0.05, 'and is upright in the end'); assert.ok(up(0.2).y > 0.9, 'pushed away the nose goes up, as with the arrow');
+    const glance = push(presets.drive(), 'glance', fps, 200, 0); assert.ok(glance(0.2).x > 0.5 && glance(1).x < 0.1, 'the eyes come back to the road');
+  }
+});
+
 test('device switching: presses at once, bumps never, clear movement after a moment', () => {
   const { input, pad, keys, frame, seconds } = rig({ actions: presets.shooter() });
   const log: string[] = []; input.on('device', (d) => log.push(d));

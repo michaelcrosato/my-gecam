@@ -204,11 +204,24 @@ test('a wished snowfield is only called one where there is ice', () => {
 });
 test('no marker is solid: a wheel that rolls onto a burning drum tips the plane over', () => {
   const root = new THREE.Group(), strip = { at: (d: number, side: number) => ({ point: new THREE.Vector3(side, 0, -d), heading: 0 }), length: 430, width: 26, snow: false }, lamps: unknown[] = [];
-  const g: any = { time: 0, rng: { fork: () => ({ range: (a: number) => a, bell: () => 0 }) }, sky: { wind: { heading: 90, speed: 5 }, night: true }, cam: { position: new THREE.Vector3() }, light: { lamp: () => { const l = { position: new THREE.Vector3(), lm: 0 }; lamps.push(l); return l; } }, world: { ground: () => ({ y: 0 }), add: () => assert.fail('a marker was made solid') }, engine: { sky: { map: { width: 4, height: 4, depthOrArrayLayers: 1, format: 'rgba16float' }, keyLux: [1, 1, 1] }, view: { model: {} } } };
+  const g = bare(lamps, { fork: () => ({ range: (a: number) => a, bell: () => 0 }) });
   const m = new Markers(g, [strip, { ...strip, snow: true }], root, true, (p) => p.x); m.frame(); m.end();
   assert.ok(root.children.length >= 7, `${root.children.length} kinds of things`); for (const o of root.children) assert.equal(o.userData.solid, false, `${o.name} lets wheels and wings through`);
   assert.ok(lamps.length > 0 && lamps.length <= 16, `${lamps.length} lamps for all fires together`);
 });
+test('what somebody has stuck into the snow by hand stands neither in step nor upright, and no two are alike', () => {
+  const along = (e: number) => marks(430, 26, { snow: true }).filter((m) => m.kind === 'bough' && Math.sign(m.side) === e).map((m) => m.along);
+  for (const e of [-1, 1]) { const at = along(e), gaps = at.slice(1).map((a, i) => a - at[i]!); assert.ok(Math.max(...gaps) > Math.min(...gaps) * 1.6, `every ${gaps.map((x) => x.toFixed(0)).join(', ')} m`); } assert.ok(along(-1).filter((a, i) => Math.abs(a - along(1)[i]!) > 4).length > 3, 'one side is the mirror image of the other');
+  const root = new THREE.Group(), strip = { at: (d: number, side: number) => ({ point: new THREE.Vector3(side, 0, -d), heading: 0 }), length: 430, width: 26, snow: true }; new Markers(bare([], new Random(7)), [strip], root, false, (p) => p.x);
+  const each = (name: string) => { const im = root.children.find((o) => o.name === name) as THREE.InstancedMesh, m = new THREE.Matrix4(), p = new THREE.Vector3(), q = new THREE.Quaternion(), s = new THREE.Vector3(); return Array.from({ length: im.count }, (_, i) => { im.getMatrixAt(i, m); m.decompose(p, q, s); return { tall: s.y, deep: -p.y, lean: (new THREE.Vector3(0, 1, 0).applyQuaternion(q).angleTo(new THREE.Vector3(0, 1, 0)) * 180) / Math.PI }; }); };
+  const firs = each('boughs'), boards = each('flags'), most = (l: number[]) => Math.max(...l), least = (l: number[]) => Math.min(...l);
+  assert.ok(most(firs.map((f) => f.tall)) > least(firs.map((f) => f.tall)) * 1.8, 'all firs are of one height'); assert.ok(firs.filter((f) => f.lean > 2).length > firs.length / 3, 'they all stand upright'); assert.ok(most(firs.map((f) => f.lean)) < 25, 'one has fallen over'); assert.ok(boards.some((b) => b.lean > 2) && most(boards.map((b) => b.deep)) > 0.1, 'the boards stand as if set by a machine');
+  // A board is of wood: it has a thickness, more than one shade of orange, and what has fallen lies on its upper edge.
+  const w = (root.children.find((o) => o.name === 'flags') as THREE.InstancedMesh).geometry, at = w.getAttribute('position'), c = w.getAttribute('color'), orange = new Set<string>(); let top = 0; for (let i = 0; i < at.count; i++) if (at.getY(i) > at.getY(top)) top = i; for (let i = 0; i < at.count; i++) if (c.getX(i) > c.getZ(i) * 10) orange.add(c.getX(i).toFixed(2));
+  w.computeBoundingBox(); assert.ok(c.getZ(top) > 0.7, 'no snow on it'); assert.ok(orange.size >= 3, `${orange.size} shades`); assert.ok(w.boundingBox!.max.z - w.boundingBox!.min.z > 0.1, 'as thin as paper');
+});
+/** A game that has just what markers ask for. */
+function bare(lamps: unknown[], rng: unknown): any { return { time: 0, rng, sky: { wind: { heading: 90, speed: 5 }, night: true }, cam: { position: new THREE.Vector3() }, light: { lamp: () => { const l = { position: new THREE.Vector3(), lm: 0 }; lamps.push(l); return l; } }, world: { ground: () => ({ y: 0 }), add: () => assert.fail('a marker was made solid') }, engine: { sky: { map: { width: 4, height: 4, depthOrArrayLayers: 1, format: 'rgba16float' }, keyLux: [1, 1, 1] }, view: { model: {} } } }; }
 
 /** A game in which one can walk, without any picture: what undergrowth needs of it. */
 function walkable(plants: { kind: number; x: number; y?: number; z: number; size: number }[], soft: Soft[]) {
