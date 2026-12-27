@@ -116,7 +116,7 @@ addEventListener('keydown', (e) => {
 // A finger or a wheel moves the menu, and what passes the middle of it is on: at the top the first line, at the end the last one.
 let pushed = -1e4;
 addEventListener('wheel', () => { pushed = performance.now(); }, { passive: true });
-addEventListener('touchmove', (e) => { const t = e.touches[0]; if (from && t && Math.abs(t.clientX - from.x) > Math.abs(t.clientY - from.y)) return; pushed = performance.now(); }, { passive: true }); // drawn across the picture it winds the tape, and moves no menu
+addEventListener('touchmove', (e) => { const t = e.touches?.[0]; if (from && t && Math.abs(t.clientX - from.x) > Math.abs(t.clientY - from.y)) return; pushed = performance.now(); }, { passive: true }); // drawn across the picture it winds the tape, and moves no menu
 const passes = () => {
   if (performance.now() - pushed > 1600) return; pushed = performance.now();
   const from = tall.matches ? tv.getBoundingClientRect().bottom : 0, most = root.scrollHeight - innerHeight, k = Math.max(0, Math.min(1, scrollY / most)), mid = (r) => { const b = r.getBoundingClientRect(); return (b.top + b.bottom) / 2; };
@@ -147,7 +147,7 @@ requestAnimationFrame(look);
 // ---- the beginning
 hand();
 const back = rows.find((r) => r.id && `#/${r.id}` === location.hash); // from a game back to where it was chosen
-if (back) select(back, 'keys'); else void run(film('report'), 0, turn); under();
+if (back) { select(back, 'keys'); void document.fonts.ready.then(() => { if (on === back && pushed < 0) select(back, 'keys'); }); } /* the letters move it a little when they come */ else void run(film('report'), 0, turn); under();
 addEventListener('pageshow', (e) => { if (e.persisted) { hand(); stays(); } });
 document.addEventListener('visibilitychange', () => { if (document.hidden) shown.pause(); else if (!calm && !leaving) void shown.play().catch(() => {}); });
 /** A browser that has only just been started says no at first. */
