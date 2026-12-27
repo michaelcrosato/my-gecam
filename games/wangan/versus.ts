@@ -56,7 +56,7 @@ export function build(g: Game): Night {
   };
   function* police() {                                      // hunts whoever is in front when he wakes up
     const p = spot(empty(along(first().car) + 900), 0); patrol.parked = false; patrol.place(p.at, p.facing, 25); patrol.driver = g.vehicles.follow(route, { kmh: 85, lane: 0, overtake: false }); ogawa('Patrol car ahead! Do not slow down now!', true);
-    yield () => s.phase !== 'duel' || Math.abs(along(patrol) - along(first().car)) < 25; if (s.phase !== 'duel') return; const prey = first(); patrol.siren = true; g.log('patrol car hunts', prey.p.name); g.as(prey.p, () => g.ui.caption('PATROL CAR', 'STAY ABOVE 100 km/h', { style: 'race', seconds: 3 }));      // on his tape only, and beside the mirror: that is where he is
+    yield () => s.phase !== 'duel' || Math.abs(along(patrol) - along(first().car)) < 25; if (s.phase !== 'duel') return; const prey = first(); patrol.siren = true; g.log('patrol car hunts', prey.p.name); g.as(prey.p, () => { g.ui.tell(''); g.ui.caption('PATROL CAR', 'STAY ABOVE 100 km/h', { style: 'race', seconds: 3 }); });      // on his tape only, and beside the mirror: that is where he is
     patrol.driver = g.vehicles.chase(prey.car, { distance: 18, help: 0.2, route }); const until = g.time + 45; yield () => s.phase !== 'duel' || along(prey.car) - along(patrol) > 260 || g.time > until;
     if (s.phase === 'duel') { patrol.siren = false; patrol.driver = g.vehicles.follow(route, { kmh: 80, lane: 0, overtake: false }); g.log('patrol car gave up'); ogawa('The patrol car gave up. Go, go!'); }
   }

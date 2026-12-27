@@ -181,7 +181,7 @@ export function* night(g: Game) {
     ogawa('Patrol car ahead! Do not slow down now!', true);
     patrol.driver = g.vehicles.follow(route, { kmh: 225, skill: 0.93 });
     yield () => between(car, patrol) > 12;
-    patrol.siren = true; g.log('patrol car'); g.ui.caption('PATROL CAR', 'STAY ABOVE 100 km/h', { style: 'race', seconds: 3 });      // not a banner: that would lie over the mirror, and he is in it
+    patrol.siren = true; g.log('patrol car'); g.ui.tell(''); g.ui.caption('PATROL CAR', 'STAY ABOVE 100 km/h', { style: 'race', seconds: 3 });      // not a banner: that would lie over the mirror, and he is in it. And whatever else is being said makes room for it, or it would have to go up onto the road
     yield () => between(car, patrol) > 40;
     patrol.driver = g.vehicles.chase(car, { distance: 18, help: 0.2, route });
     const until = g.time + 50;
