@@ -203,7 +203,8 @@ export class Session {
   /** The card gets everything back, and the lighter engine begins anew: that takes a tenth less room. The things themselves are still here, and go to the card once more. */
   private async yields(): Promise<boolean> {
     const make = this.lighter; this.lighter = null; if (!make) return false; const { flashes } = this.engine; await this.engine.idle(); this.engine.device.destroy();
-    this.engine = await make(); this.engine.flashes = flashes; this.given = new WeakSet(); this.onEngine?.(); void this.handOver(); return true;
+    const next = await make().catch(() => null); if (!next) return false; // not even that: what the first one has said stands
+    this.engine = next; next.flashes = flashes; this.given = new WeakSet(); this.onEngine?.(); void this.handOver(); return true;
   }
   /** Everybody is there whom the build asks for up to its next `yield`; and whom the first step asks for; and at last whoever comes later. */
   private async gather(part: number): Promise<void> { const { assets } = this; assets.part = part; if (!assets.waiting) return; await assets.until(part); if (!assets.waiting) Assets.hurry = false; void this.handOver(); }
