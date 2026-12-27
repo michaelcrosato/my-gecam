@@ -36,7 +36,12 @@ fn ${any ? 'traceAny' : 'traceClosest'}(ro: vec3f, rd: vec3f, tmin: f32, tmax: f
           var keep = ${any ? '(fl & TRI_NOSHADOW) == 0u' : 'true'};
           // Leaves and lace: each triangle lets through its share of rays, at random. Many rays make the right shade.
           if (keep && (fl & TRI_ALPHA) != 0u) { keep = (pcg((ti + inst * 7919u) ^ seed) >> 24u) < ((fl >> 16u) & 255u); }
-          ${any ? '// A ray that left somebody made of blobs looks twice at what is close: only what it meets from outside counts there, for it may have begun inside, and nothing that is shy.\n          if (t < shy) { keep = keep && det > 0.0 && (fl & TRI_SHY) == 0u; }' : ''}
+          // A ray that has just left somebody made of blobs may be inside a piece of his plain body. If it comes out through a face that looks the way his skin does, that is his own and only stands out a
+          // little: it is not there. Another limb ends with a face that looks elsewhere, and covers him.${any ? ' From a light that his skin looks straight into nothing covers him that he is inside of, nor what is less than 5 cm before him.' : ''}
+          if (t < skin.w) {
+            keep = keep && (fl & TRI_SHY) == 0u${any ? ' && t >= 0.05 * facing' : ''};
+            if (keep && det < 0.0) { let g = cross(r1.xyz, r2.xyz); let n = toObjD(inst, skin.xyz); keep = t > 0.02 && dot(g, n) < ${any ? '(0.5 - 1.6 * facing)' : '0.5'} * sqrt(dot(g, g) * dot(n, n)); }
+          }
           if (keep) { ${any ? 'return true;' : 'best = t; hTri = ti; hInst = inst; hUv = vec2f(u, v);'} }
         }
       }
@@ -56,8 +61,10 @@ struct Hit { t: f32, tri: u32, inst: u32, uv: vec2f }
 @group(0) @binding(1) var<storage, read> bvhTris: array<vec4f>;
 @group(0) @binding(2) var<storage, read> bvhInst: array<vec4f>;
 const TRI_ALPHA = 0x80000000u; const TRI_NOSHADOW = 0x40000000u; const TRI_SHY = 0x20000000u; const INST_STRIDE = 8u;
-/// So far from its beginning a ray towards a light looks twice at what it meets, metres: leaveTo says so.
-var<private> shy: f32 = 0.0;
+/// Which way the skin looks that a ray has left, if that is somebody made of blobs, and how far from there it looks twice at what it meets, metres. Set by leave and leaveTo.
+var<private> skin: vec4f = vec4f(0.0);
+/// How straight it looks into the light that a ray goes to, 0..1. Set by leaveTo.
+var<private> facing: f32 = 0.0;
 fn rayInv(d: vec3f) -> vec3f { return 1.0 / select(d, select(vec3f(-1e-18), vec3f(1e-18), d >= vec3f(0.0)), abs(d) < vec3f(1e-18)); }
 fn toObjP(i: u32, p: vec3f) -> vec3f { let q = vec4f(p, 1.0); let k = i * INST_STRIDE; return vec3f(dot(bvhInst[k], q), dot(bvhInst[k + 1u], q), dot(bvhInst[k + 2u], q)); }
 fn toObjD(i: u32, d: vec3f) -> vec3f { let k = i * INST_STRIDE; return vec3f(dot(bvhInst[k].xyz, d), dot(bvhInst[k + 1u].xyz, d), dot(bvhInst[k + 2u].xyz, d)); }
@@ -104,17 +111,13 @@ fn surfaceAt(h: Hit, ro: vec3f, rd: vec3f) -> Surface {
 }
 /// Start point for a ray leaving a surface. Animated skin starts further out, because rays see it as rigid pieces; people made of blobs further still, for those pieces only come near what one sees of them.
 fn leave(s: Surface) -> vec3f {
-  let f = mats[s.mat].flags; let soft = select(select(0.0, 0.012, (f & M_SOFT) != 0u), 0.03, (f & M_FUZZY) != 0u);
-  return s.pos + s.ng * (4e-4 + soft + frame.cache.z * (s.dist + max(abs(s.pos.x), max(abs(s.pos.y), abs(s.pos.z))) * 0.05));
+  let f = mats[s.mat].flags; let fuzzy = (f & M_FUZZY) != 0u; skin = vec4f(s.ng, select(0.0, 0.15, fuzzy));
+  return s.pos + s.ng * (4e-4 + select(select(0.0, 0.012, (f & M_SOFT) != 0u), 0.03, fuzzy) + frame.cache.z * (s.dist + max(abs(s.pos.x), max(abs(s.pos.y), abs(s.pos.z))) * 0.05));
 }
-/// The same towards a lamp: thin things may be lit from behind, and skin softens its own shadow line.
+/// The same towards a light, or wherever light may come from: thin things may be lit from behind, and skin softens its own shadow line. A chin or a sleeve shades what is close to it, so people made of blobs start at 1.2 cm here.
 fn leaveTo(s: Surface, l: vec3f) -> vec3f {
-  let f = mats[s.mat].flags; var q = s;
-  // The plain body that rays meet only comes near what one sees of people made of blobs, so a ray may begin inside a piece of it. Skin that faces the light is hardly ever covered: there that piece is an
-  // error, and left out for up to 12 cm. Skin the light passes along may well be, like a belly under folded arms: there it counts after 2 cm. What is met from outside always counts: a peak, a chin, an arm.
-  shy = 0.0; if ((f & M_FUZZY) != 0u) { shy = 0.02 + 0.1 * smoothstep(0.4, 0.9, dot(s.ng, l)); if (dot(s.ng, l) < -0.3) { q.ng = -s.ng; } return leave(q) - q.ng * 0.018; }
-  if (dot(s.ng, l) < 0.0) { q.ng = -s.ng; }
-  return leave(q) + select(vec3f(0.0), l * 0.02, (f & M_SKIN) != 0u);
+  let f = mats[s.mat].flags; let fuzzy = (f & M_FUZZY) != 0u; var q = s; if (dot(s.ng, l) < select(0.0, -0.3, fuzzy)) { q.ng = -s.ng; }
+  facing = smoothstep(0.7, 0.95, dot(q.ng, l)); return leave(q) + select(select(vec3f(0.0), l * 0.02, (f & M_SKIN) != 0u), q.ng * -0.018, fuzzy);
 }
 /// Light from one lamp sample without its shadow; diff leaves out the albedo. Both are divided by white.
 struct Shaded { diff: vec3f, spec: vec3f }

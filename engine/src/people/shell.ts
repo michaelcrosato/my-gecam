@@ -8,7 +8,7 @@ import { joinShapes, type Shape } from './shape.ts';
 
 /** Edge of the cells in which blobs are looked for, metres. */
 const CELL = 0.05;
-/** How far below their skin the plain body ends up. A little is enough: rays towards a light look twice at what of it is close to where they begin (`shy` in light/trace.ts). Hands are thin, and shoes stay on the ground. */
+/** How far below their skin the plain body ends up. A little is enough: rays that leave him look twice at what of it is close to where they begin (`leave` in light/trace.ts). Hands are thin, and shoes stay on the ground. */
 const UNDER = 0.004, HAND = 0.002, SOLE = 0.003;
 /** Edge of the picture that is painted for it. Rays see no more of any picture, and crowds are far away. */
 const PAGE = 128;
