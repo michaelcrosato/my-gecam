@@ -10,7 +10,7 @@ export const SCENES: Record<string, (g: Game) => void> = {
   speech(g) { g.ui.subtitle('Did you hear that? It came from behind the water mill, and it did not sound like the wheel.', { who: 'The Miller', seconds: 60 }); },
   name(g) { g.ui.caption('Colleen Barrett', 'Leads the search party', { seconds: 60 }); },
   warning(g) { g.ui.banner('BRIDGE IS OUT - TURN BACK', { seconds: 60 }); },
-  readings(g) { g.ui.gauge('battery', () => 0.6); g.ui.gauge('reels', () => 3, { label: 'REELS' }); g.ui.gauge('stream', () => 'rising', { label: 'STREAM' }); g.ui.gauge('speed', () => 88, { label: 'KM/H' }); },
+  readings(g) { g.ui.gauge('battery', () => 0.6); g.ui.gauge('reels', () => 3, { label: 'REELS' }); g.ui.gauge('stream', () => 'rising', { label: 'STREAM' }); },
   camera(g) { g.cam.stamp('cctv'); },
   bay(g) { g.cam.stamp('cctv', { lines: () => ['LOADING BAY'] }); },
   board(g) { g.ui.race(() => ({ lap: [3, 12], position: [2, 24], time: '1:42.7', speed: 188, flag: 'yellow', rows: [{ place: 1, name: 'Moreau', gap: 'LAP 3' }, { place: 2, name: 'Hayashi', gap: '+4.1', you: true }, { place: 3, name: 'Lindqvist', gap: 'PIT' }] })); },
@@ -20,7 +20,7 @@ export const SCENES: Record<string, (g: Game) => void> = {
   label(g) { g.ui.note('Reel one\nReel two', { kind: 'label' }); },
   postcard(g) { g.ui.note('The mill is lovely. We stay another week.', { kind: 'postcard', title: 'Colleen Barrett - The old mill' }); },
   question(g) { g.ui.ask('Open the door of the mill?', { yes: 'Open it', no: 'Walk away' }); },
-  own(g) { g.ui.draw((c) => { c.scale(1.125, 1); write(c, 'WIND FROM THE EAST', 60, 200); write(c, `${40 + Math.round(g.time)} m`, 60, 232); romText(c, { rom: DISPLAY, dx: 1.6, dy: 2 }, 'LOW WATER', 60, 290); c.fillStyle = '#fff'; c.font = '24px sans-serif'; c.fillText('old mill', 60, 260); c.textAlign = 'right'; c.fillText('footbridge', 580, 260); }); },
+  own(g) { g.ui.gauge('speed', () => 88, { label: 'KM/H' }); g.ui.draw((c) => { c.scale(1.125, 1); write(c, 'WIND FROM THE EAST', 60, 200); write(c, `${40 + Math.round(g.time)} m`, 60, 232); romText(c, { rom: DISPLAY, dx: 1.6, dy: 2 }, 'LOW WATER', 60, 290); c.fillStyle = '#fff'; c.font = '24px sans-serif'; c.fillText('old mill', 60, 260); c.textAlign = 'right'; c.fillText('footbridge', 580, 260); }); },
   end(g) { g.end({ won: true, title: 'ALL REELS FOUND', lines: ['3 of 3 reels', `${Math.round(g.time)} seconds on tape`, 'Nobody has asked about the miller.'], score: 120 }); },
 };
 
