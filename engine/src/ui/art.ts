@@ -10,7 +10,7 @@ const HANDS: Record<Style, readonly Face[]> = { tape: ['hand'], evidence: ['type
 export const plain = (style: Style, text: string): string => (HANDS[style].some((f) => lacks(f, text)) ? ' plain' : '');
 
 /** What stands on a title or on the results: title, second line and lines already in the player's language. */
-export interface Card { title: string; sub: string; lines: readonly string[]; /** Only on results. */ won?: boolean; date: string; machine: string; station: string; /** The network's, if the game named one. */ letters: string; /** Only on results of a game that counts. */ score?: Tally; /** Only on results: everybody who has played, best first. */ players?: readonly Placed[] }
+export interface Card { title: string; sub: string; lines: readonly string[]; /** Only on results. */ won?: boolean; /** Nobody has lost: the time was up. */ timed?: boolean; date: string; machine: string; station: string; /** The network's, if the game named one. */ letters: string; /** Only on results of a game that counts. */ score?: Tally; /** Only on results: everybody who has played, best first. */ players?: readonly Placed[] }
 /** The score of a run, and the best one before it, as they are written. `fresh`: that one is beaten now. */
 export interface Tally { now: string; best: string | null; fresh: boolean }
 /** A first score has nothing to be compared with, so it is no record yet. */
@@ -40,11 +40,12 @@ export function art(style: Style, c: Card): string {
   switch (style) {
     case 'tape': return `<div class="art tape${look}"><div class="paper"><header><b>${small ? 'Hi8' : 'T-120'}</b><span>${small ? 'P6-120 MP' : own('High grade')}</span></header><small>${own('Title')}</small><h1>${rows(13)}</h1>${over ? list : sub}<footer><span>${own('Date')}</span><i>${d.short}</i><span>${own('Speed')}</span><u></u><b>SP</b><u></u><b>LP</b></footer></div></div>`;
     case 'evidence': return `<div class="art evidence${look}"><div class="paper"><header>${own('Evidence')}</header><dl><div><dt>${own('Case no.')}</dt><dd>${d.year.slice(2)}-${String(hash(c.date) % 90000 + 10000)}</dd></div><div><dt>${own('Date')}</dt><dd>${d.short}</dd></div><div><dt>${own('Time')}</dt><dd>${d.clock}</dd></div></dl><h1>${rows(16)}</h1>${over ? list : sub}<footer><span>${own('Item')}</span><i>${own(CASSETTE[c.machine] ?? 'Video cassette')}</i></footer>${over ? `<em class="${c.won ? 'won' : 'lost'}">${own(c.won ? 'Closed' : 'Unsolved')}</em>` : ''}</div></div>`;
-    case 'race': return `<div class="art race${look}"><div class="group"><div class="tag"><b lang="ja">${over ? (c.won ? '勝利' : '敗北') : '実録'}</b><span lang="ja">${over ? '結果発表' : '車載カメラ'}</span></div><h1>${rows(12)}</h1>${over ? list : sub}</div></div>`;
+    case 'race': return `<div class="art race${look}"><div class="group"><div class="tag"><b lang="ja">${over ? (c.won ? '勝利' : c.timed ? '終了' : '敗北') : '実録'}</b><span lang="ja">${over ? '結果発表' : '車載カメラ'}</span></div><h1>${rows(12)}</h1>${over ? list : sub}</div></div>`;
     case 'film': return `<div class="art film${look}"><h1>${rows(18)}</h1>${over ? list : sub}</div>`;
     case 'station': return `<div class="art station${look}"><div class="group"><div class="band"><h1>${rows(16)}</h1><canvas class="sign" width="360" height="360" data-channel="${escape(c.station)}"></canvas></div>${over ? list : sub}</div></div>`;
     case 'network': { const [net, more] = c.letters ? letters(c.letters) : over ? [own('SPORTS'), ''] : [own('LIVE'), own('SPORTS')]; return `<div class="art network${look}"><div class="group"><div class="net"><b>${c.letters ? escape(net) : net}</b><i>${over ? own('Final') : more === 'SPORTS' ? own(more) : c.letters ? escape(more) : more}</i></div><div class="band"><h1>${rows(14)}</h1></div>${over ? list : sub}</div></div>`; }
   }
 }
-/** What an ending is called when the game gives it no name. */
+/** What an ending is called when the game gives it no name. Where one only gets as far as one can, nobody has lost when the time is up. */
+export const endingOf = (style: Style, r: { won: boolean; timed?: boolean }): string => (r.timed && !r.won && style !== 'film' ? 'Time is up' : ENDING[style][r.won ? 0 : 1]);
 export const ENDING: Record<Style, [won: string, lost: string]> = { tape: ['Made it', 'The tape ends here'], evidence: ['Case closed', 'End of recording'], race: ['Winner', 'Retired'], film: ['The End', 'The End'], station: ['That was the news', 'We lost the picture'], network: ['Winner', 'Out of the race'] };

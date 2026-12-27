@@ -216,6 +216,7 @@ export const OWN: Readonly<Record<string, readonly OwnLine[]>> = {
   ],
   challenge: [
     ['engine.round.result', '{score} of {target} {label}', 'Result of a short challenge: so many of so many, and what is counted, "3 of 5 cars".', 28],
+    ['engine.end.timed', 'Time is up', 'Title of the results of a challenge in which one gets as far as one can until the time is over: nobody has lost.', 24],
   ],
   'style:tape': [
     ['engine.tape.grade', 'High grade', 'Printed on the label of a video cassette: its quality.', 16],
@@ -305,6 +306,7 @@ export const OWN: Readonly<Record<string, readonly OwnLine[]>> = {
   drive: [
     ['engine.set.throttle', 'Accelerate by itself', 'Setting on a phone: the car accelerates without a button.', 26],
     ['engine.set.gears', 'Change gears by itself', 'Setting on a phone.', 26],
+    ['engine.use.reset', 'Back on the road', 'What a button does while the player holds it down: his car is put back on the road, where it last stood well.', 34],
   ],
   fly: [
     ['engine.set.flying', 'Flying help', 'Setting, on or off.', 24],
