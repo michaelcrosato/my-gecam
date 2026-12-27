@@ -75,3 +75,9 @@ But every text has to be ready for the day it happens, by the rules of https://5
 
 Say what works, what it costs, what you looked at and what still gives it away, plainly. If something failed or is untested, say so.
 List changes you need in other parts as exact requests: file, what, why.
+
+## The page in the Lab of 52in1
+
+`lab/` is gecam's own page at [52in1.com/lab](https://52in1.com/lab#/play/gecam): a menu beside footage of the games, and the finished games behind it. A new build of it: `./gecam package` for each of the five games,
+`./gecam build games/interview`, `node lab/film.mjs <name>` for footage that has changed (without names: all of it, a quarter of an hour), `node lab/make.mjs`. What stands in `lab/PACKAGE/` afterwards takes the place of
+`games/gecam/` over there, whole. Films are fetched and handed to the page as blobs, because that server sends no parts of a file and Safari plays nothing without them.

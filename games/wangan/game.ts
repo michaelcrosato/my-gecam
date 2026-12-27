@@ -29,7 +29,8 @@ export default game({
   },
   // how it was made, for the credits
   about: {
-    source: 'An original story. It looks like the street-racing videos that were sold in Japanese car shops around 1993', genre: 'Racing', perspective: 'From beside the head of the driver, by a camera as large as a lipstick',
+    source: 'An original story. It looks like the street-racing videos that were sold in Japanese car shops around 1993',
+    plan: 'One page: three duels before dawn on the bay expressway, each against a faster car. Flash your lights, get past, and the gap decides (bench/briefs/3-street-race.md)', genre: 'Racing', perspective: 'From beside the head of the driver, by a camera as large as a lipstick',
     art: 'Hi8 tape: lamps that burn out white and drag streaks, a dashboard that is nearly black, red capitals over it', animation: 'Cars stand on four springs and tyres that slip; everybody else on the road drives by himself',
     audio: 'Engines computed cylinder by cylinder; four voices on the radio, made on the computer it was built on', online: 'Rounds, ghosts and challenges with friends on 52in1.com',
     testing: 'An autopilot that plays whole nights, every challenge in four worlds by it and by people who only hold one button, and by hand with real keys', research: 'Stills of night drives on tape, looked at and not copied',

@@ -7,8 +7,8 @@ and the body or mount that shakes them all.
 ![Ten moments from five games: a wood on a camcorder, a police raid, Tokyo at night, the last mail in Alaska, a man who looks for Bigfoot](docs/img/five-games.jpg)
 
 These five games were begun by fresh agents who had nothing but this engine and one page of guide, and have grown with it since. The same briefs, given to agents without it, cost two and
-a half times as many new tokens, and the games were poorer ([how it was measured](bench/README.md)). To play them: `./gecam build games/tape4`, or `warrant`,
-`wangan`, `kestrel`, `big-feet`, and open the `game.html` it makes.
+a half times as many new tokens, and the games were poorer ([how it was measured](bench/README.md)). They can be played in the browser, on a computer or a phone, in
+[the Lab of 52in1](https://52in1.com/lab#/play/gecam), or made here: `./gecam build games/tape4`, or `warrant`, `wangan`, `kestrel`, `big-feet`, and open the `game.html` it makes.
 
 People are made of tens of thousands of soft points, lit, shadowed and filmed like everything else. The photographs behind them came from an image
 generator: the library's cast of about seventy adults is invented, and one sentence with one command makes another. As on television, the tape hides

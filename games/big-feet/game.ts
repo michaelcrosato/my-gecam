@@ -156,7 +156,8 @@ export default game({
     visits: [1, 0.25, 3, 'How seldom Bigfoot comes'], stays: [8, 3, 16, 'Seconds Bigfoot stays'],
   },
   about: {
-    source: 'An original story. It looks like local television news and like films that pretend to be documentaries', genre: 'Comedy adventure', perspective: 'Through the lens of a television crew that films the player',
+    source: 'An original story. It looks like local television news and like films that pretend to be documentaries',
+    plan: 'One page: Dale wants to prove that Bigfoot lives behind the garden center, and is only ever seen through the camera of the crew that runs after him (bench/briefs/5-mockumentary.md)', genre: 'Comedy adventure', perspective: 'Through the lens of a television crew that films the player',
     art: 'A Betacam on the shoulder of a cameraman, Pacific Northwest, October 1991; faces hidden as television did with people it had not asked', animation: 'Recorded movement; the wooden foot, the scarecrow and whatever is held up are moved by the game',
     audio: 'One tune, the sounds of the place as the camera hears them, and seven voices made on the computer it was built on', online: 'Rounds, ghosts and challenges with friends on 52in1.com',
     testing: 'An autopilot that plays it to the end, every challenge in four worlds by it and by people who do nothing or hold one button, and by hand with real keys', research: 'Stills of local news from the early 1990s, looked at and not copied',

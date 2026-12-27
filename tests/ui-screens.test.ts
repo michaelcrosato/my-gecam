@@ -54,6 +54,10 @@ describe('the screens around a game', { timeout: 1800000 }, () => {
     await h.key('Enter'); await h.see('.p-picture'); await h.key('Escape'); await h.becomes(h.focus, 'settings'); await leaves(h, 'the row', () => h.click('.title-menu [data-id=home]'));
     const keys = await open('tv', { home: 'yes' }); await keys.key('Enter'); await keys.until('play'); await keys.key('Escape'); await keys.until('pause'); await keys.key('Escape'); await keys.until('play'); await keys.toTitle(); await leaves(keys, 'Escape', () => keys.key('Escape'));
     const pad = await open('tv', { home: 'yes' }); await pad.plug(); await leaves(pad, 'circle', () => pad.pad(1));
+    // Where he came from there it is the browser's own Back, or its next one would lead into this game again; and what he holds goes along, there and back.
+    const way = await open('tv', { came: 'first' }); await way.eval(() => { sessionStorage.setItem('gecam:hand', 'pad'); location.href = '?home=yes&reel=no'; }); await way.soon('the game is not there', async () => (await way.eval(() => location.search).catch(() => '')).startsWith('?home')); await way.until('title'); await way.see('.title .press'); await way.beat(3);
+    assert.equal(await way.eval(() => document.querySelector('.title-menu .press svg')?.getAttribute('aria-label')), 'cross', 'the prompts begin with the keyboard for somebody with a controller'); await way.key('KeyK').catch(() => {}); await way.until('play'); await way.toTitle(); await way.key('Escape').catch(() => {});
+    await way.soon('Escape does not lead back', async () => /came=first/.test(await way.eval(() => location.search).catch(() => ''))); assert.deepEqual(await way.eval(() => [(globalThis as any).navigation.currentEntry.index, sessionStorage.getItem('gecam:hand')]), [0, 'kbm']); await way.close();
     for (const shape of ['tall', 'mini', 'flat', 'se'] as const) { const t = await open(shape, { home: 'yes' }); await leaves(t, `a finger on ${shape}`, () => t.tap('.title-menu [data-id=home]')); }
   });
   test('the demo goes on while somebody reads the menu', async () => {

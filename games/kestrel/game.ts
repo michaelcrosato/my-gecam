@@ -164,7 +164,8 @@ export default game({
   },
   // how it was made, for the credits
   about: {
-    source: 'None: an original story', genre: 'Flight with a story', perspective: 'First person, from a film camera behind the pilot',
+    source: 'None: an original story',
+    plan: 'One page: the last mail to four rough strips in one afternoon, and a film crew behind the pilot who has nothing to go by but the panel in the picture (bench/briefs/4-flying.md)', genre: 'Flight with a story', perspective: 'First person, from a film camera behind the pilot',
     art: 'A documentary of 1988 on 16 mm colour film: grain, a soft lens, an iris that comes late',
     animation: 'Air, engine, ice and wheels are calculated. People move from recordings of movement and reach for what they are given',
     audio: 'Engine, wind and rain are made while you fly. Sounds and music from the free library of the engine, voices by a speech model from descriptions, none of a real person',

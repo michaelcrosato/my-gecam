@@ -56,6 +56,9 @@ const WHY: Partial<Record<Input<any>['pauseReason'], string>> = { controller: 'T
 /** Seconds the results answer nothing: whoever was still mashing a button when it ended has not chosen anything. */
 const DEAF = 0.4;
 
+/** Between pages that stand beside each other: what was in the hands on the last one, for the first prompts of the next. */
+const HAND = 'gecam:hand';
+
 /** Loading, title, how to play, settings, credits, pause and results: the deck the tape is played on. */
 export class GameScreens implements Screens {
   private s: Session;
@@ -99,7 +102,7 @@ export class GameScreens implements Screens {
 
   constructor(s: Session, stage: HTMLElement, canvas: HTMLCanvasElement) {
     this.s = s; this.stage = stage; this.canvas = canvas; const all = setsOf(s.spec.controls); this.bystander = watched(s.spec.controls) && !Object.keys(s.spec.actions ?? {}).length; this.sets = all.map((genre) => ({ genre, mode: all.length > 1 ? MODE[genre] : null }));
-    this.hands = separateHands(s); this.hands.robot.knows(s.assets.source.made?.reads ?? []); this.input = this.hands.real; this.couch = new Couch(s, this.input, () => this.hands.demo);
+    this.hands = separateHands(s); this.hands.robot.knows(s.assets.source.made?.reads ?? []); this.input = this.hands.real; if (this.home) try { const was = sessionStorage.getItem(HAND); if (was === 'pad' || was === 'kbm' || was === 'touch') this.input.signal(was, 1, true); } catch { /* a page that may keep nothing */ } this.couch = new Couch(s, this.input, () => this.hands.demo);
     this.look = lookOf({ spec: s.spec }); this.reel = new Reel(takesOf(s.spec, s.assets.source.scenes));
     this.hud = Hud.of(canvas, this.input); if (this.bare !== null) { this.hud.bare = this.bare === 'all' ? 'all' : 'most'; const css = document.createElement('style'); css.textContent = '#stage,#stage *{cursor:none!important}#stage>:not(canvas,.veil){display:none!important}'; document.head.append(css); }
     this.takes();
@@ -244,7 +247,11 @@ export class GameScreens implements Screens {
     this.onGlass = this.input.device === 'touch';
     // For several at this device, one line for each way. How to play with others elsewhere is not our business: the page around the game starts that.
     const ways = this.couch.ways, tells = !this.bystander || !!this.s.spec.help?.length, first = ways.length ? 'way0' : tells ? 'how' : 'settings';
-    const leave = (): false => { location.href = this.home; return false; };
+    // By the browser's own Back where he came from there: else its next Back would lead into this game again.
+    const leave = (): false => {
+      const bare = (a: string): string => a.split(/[?#]/)[0]!, to = new URL(this.home, location.href).href; try { sessionStorage.setItem(HAND, this.input.device); } catch { /* then its prompts begin as they always do */ }
+      if (document.referrer && bare(document.referrer) === bare(to) && history.length > 1) history.back(); else location.href = to; return false;
+    };
     this.main = this.open({ className: 'title-menu', root: foot, onBack: this.home ? leave : () => false, items: [
       { id: 'play', label: 'Play', onSelect: () => this.alone() },
       ...(this.s.lastPlace.now ? [{ id: 'on', label: english() ? `Go on from ${amid(this.s.lastPlace.now.name)}` : tongue.line('Go on from {place}', { place: this.s.lastPlace.now.name }), onSelect: () => { const p = this.s.goesOn(); if (p) { this.couch.leave(); void this.go(false, p.from, p.seed, p.past); } } }] : []),

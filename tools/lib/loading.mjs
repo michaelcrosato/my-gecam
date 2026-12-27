@@ -97,6 +97,11 @@ export function screen({ stages, id, build, title, drawn: [loading, error, error
   };
 
   let start = track(box, known(kept), !!kept), again = null, times = null, dead = false;
+  // While a page loads, Escape is the browser's own Stop, and this screen would stand for ever. Beside other games it leads back to them (`gecam:home`, engine/src/ui/screens.ts).
+  addEventListener('keydown', (e) => {
+    if (!start || dead || e.code !== 'Escape') return; e.preventDefault(); const home = document.querySelector('meta[name="gecam:home"]')?.content, bare = (a) => a.split(/[?#]/)[0]; if (!home) return;
+    if (bare(document.referrer) === bare(new URL(home, location.href).href) && history.length > 1) history.back(); else location.href = home;
+  }, true);
   /** Everything about this machine that says something about a failure, and nothing about its owner. */
   const facts = () => { const u = navigator.userAgent, b = navigator.userAgentData?.brands?.find((x) => !/not.a.brand|chromium/i.test(x.brand)) ?? null, browser = b ? `${b.brand} ${b.version}` : /(Firefox|Edg|OPR|Chrome|Version)\/(\d+)/.exec(u)?.slice(1, 3).join(' ').replace('Version', 'Safari') ?? 'unknown browser', os = navigator.userAgentData?.platform || /Android|iPhone|iPad|Windows|Mac OS X|CrOS|Linux/.exec(u)?.[0] || 'unknown system'; return [...(build ? [`build ${build}`] : []), `${browser}, ${os}, ${innerWidth} x ${innerHeight} at ${devicePixelRatio}, touch ${navigator.maxTouchPoints ? 'yes' : 'no'}${isSecureContext ? '' : ', not secure'}`]; };
   /** The end of it: plain words, a report for whoever can help, and two buttons, or without `anew` one. For keys, controller, mouse and finger. */
