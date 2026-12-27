@@ -58,6 +58,13 @@ describe('the screens around a game', { timeout: 1800000 }, () => {
     const way = await open('tv', { came: 'first' }); await way.eval(() => { sessionStorage.setItem('gecam:hand', 'pad'); location.href = '?home=yes&reel=no'; }); await way.soon('the game is not there', async () => (await way.eval(() => location.search).catch(() => '')).startsWith('?home')); await way.until('title'); await way.see('.title .press'); await way.beat(3);
     assert.equal(await way.eval(() => document.querySelector('.title-menu .press svg')?.getAttribute('aria-label')), 'cross', 'the prompts begin with the keyboard for somebody with a controller'); await way.key('KeyK').catch(() => {}); await way.until('play'); await way.toTitle(); await way.key('Escape').catch(() => {});
     await way.soon('Escape does not lead back', async () => /came=first/.test(await way.eval(() => location.search).catch(() => ''))); assert.deepEqual(await way.eval(() => [(globalThis as any).navigation.currentEntry.index, sessionStorage.getItem('gecam:hand')]), [0, 'kbm']); await way.close();
+    // A phone, whose own Back is caught by a step of our own: its button leads past that one, and its Back closes the page that is open and then leads there too.
+    for (const how of ['the row', 'Back'] as const) {
+      const t = await open('tall', { came: 'first' }); await t.eval(() => { location.href = '?home=yes&reel=no'; }); await t.soon('the game is not there', async () => (await t.eval(() => location.search).catch(() => '')).startsWith('?home')); await t.until('title'); await t.tap('[data-id=settings]'); await t.see('.p-picture'); await t.eval(() => history.back());
+      await t.soon('Back does not close the page', () => t.eval(() => !document.querySelector('.p-picture'))); assert.match(await t.eval(() => location.search), /^\?home/); await t.tap('[data-id=settings]'); await t.see('.p-picture'); await t.tap('.page [data-do=back]'); await t.soon('the page stays', () => t.eval(() => !document.querySelector('.p-picture')));
+      if (how === 'the row') await t.tap('.title-menu [data-id=home]').catch(() => {}); else await t.eval(() => history.back()).catch(() => {});
+      await t.soon(`${how} does not lead back`, async () => /came=first/.test(await t.eval(() => location.search).catch(() => ''))); assert.equal(await t.eval(() => (globalThis as any).navigation.currentEntry.index), 0, how); await t.close();
+    }
     for (const shape of ['tall', 'mini', 'flat', 'se'] as const) { const t = await open(shape, { home: 'yes' }); await leaves(t, `a finger on ${shape}`, () => t.tap('.title-menu [data-id=home]')); }
   });
   test('the demo goes on while somebody reads the menu', async () => {

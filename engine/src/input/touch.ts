@@ -185,7 +185,7 @@ export class Touch {
   private up(e: PointerEvent, cancelled: boolean): void {
     if ((typeof this.o.fullscreen === 'function' ? this.o.fullscreen() : this.o.fullscreen !== false) && e.pointerType === 'touch' && !cancelled && !document.fullscreenElement) void this.input.fullscreen(); // lifting a finger counts as a user action, touching does not
     // Android's back gesture starts where thumbs are. The first one opens the pause menu; a second one in a row leaves the game.
-    if (!this.guarded && !cancelled && e.pointerType === 'touch') { this.guarded = true; history.pushState({ game: 'back guard' }, ''); }
+    if (!this.guarded && !cancelled && e.pointerType === 'touch') { this.guarded = true; history.pushState({ game: 'back guard', deep: (history.state?.deep ?? 0) + 1 }, ''); }
     const f = this.fingers.get(e.pointerId); if (!f) return; this.fingers.delete(e.pointerId); this.release(f); if (!cancelled && f.role !== 'button' && !f.pull && f.path < 12 && this.now - f.t0 < 0.3) this.input.tap(); if (f.pull && !cancelled && f.pull.gone(f.on!.size, e.timeStamp)) f.on!.away();
     const g = this.o.gestures; if (cancelled || f.role !== 'look' || !g || f.held) return;
     const long = this.now - f.t0; const dx = (f.x - f.x0) * (this.mirrored ? -1 : 1); const dy = f.y - f.y0;

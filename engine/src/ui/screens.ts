@@ -112,6 +112,8 @@ export class GameScreens implements Screens {
     this.sign('PLAY ▶'); this.hud.onPause = (by) => this.couch.stop(by); this.hud.onSound = (w) => this.sound(w);
     this.controls(null);
     mic.chosen = s.settings.value.microphone;
+    // A phone's own Back on the title: closes the page that is open, or leads where Escape does.
+    if (this.home) this.input.on('away', (why) => { if (why === 'back' && this.phase === 'title') this.stack.at(-1)?.back(); });
     // The touch layer arranges itself on the same events: measure after it.
     const later = (): void => { requestAnimationFrame(() => this.fit()); };
     addEventListener('resize', later); let filled = s.settings.value.picture;
@@ -250,7 +252,7 @@ export class GameScreens implements Screens {
     // By the browser's own Back where he came from there: else its next Back would lead into this game again.
     const leave = (): false => {
       const bare = (a: string): string => a.split(/[?#]/)[0]!, to = new URL(this.home, location.href).href; try { sessionStorage.setItem(HAND, this.input.device); } catch { /* then its prompts begin as they always do */ }
-      if (document.referrer && bare(document.referrer) === bare(to) && history.length > 1) history.back(); else location.href = to; return false;
+      if (document.referrer && bare(document.referrer) === bare(to) && history.length > 1) history.go(-1 - (history.state?.deep ?? 0)); else location.href = to; return false; // past the steps a phone's Back is caught with (input/touch.ts)
     };
     this.main = this.open({ className: 'title-menu', root: foot, onBack: this.home ? leave : () => false, items: [
       { id: 'play', label: 'Play', onSelect: () => this.alone() },
