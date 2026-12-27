@@ -1,5 +1,5 @@
 {
- "source": "f7cd1908cbc4",
+ "source": "197004b6f192",
  "lines": [
   {
    "voice": "man_young",
@@ -59,12 +59,6 @@
   },
   {
    "voice": "man_young",
-   "how": "calm",
-   "text": "Kim? Kim!",
-   "together": true
-  },
-  {
-   "voice": "man_young",
    "how": "air",
    "text": "There were five of them."
   },
@@ -78,12 +72,6 @@
    "how": "calm",
    "text": "Sam? Sam, are you there?",
    "radio": "police"
-  },
-  {
-   "voice": "man",
-   "how": "air",
-   "text": "It was right there. By the water.",
-   "radio": "phone"
   },
   {
    "voice": "woman_young",
@@ -115,6 +103,12 @@
    "voice": "man_young",
    "how": "calm",
    "text": "Come on. Come on!"
+  },
+  {
+   "voice": "man",
+   "how": "air",
+   "text": "It was right there. By the water.",
+   "radio": "phone"
   }
  ],
  "cast": {
