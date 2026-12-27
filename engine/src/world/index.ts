@@ -274,7 +274,10 @@ export class World implements WorldPart {
       p.y = y;
       const h = this.solidRay(p, DOWN, 12000);
       if (!h) break;
-      if (this.back) { if (h.normal.y > 0.45) under ??= h; } else if (h.normal.y > 0.45 && (from !== undefined || ceiling - h.point.y > 1.5)) { best = h; if (from !== undefined) break; } else if (h.normal.y > 0.02 && h.normal.y <= 0.45) steep ??= h;
+      if (this.back) { if (h.normal.y > 0.45) under ??= h;
+        // What stands on a floor ends where the floor begins: from inside a sofa its underside hides the floor, and the next step down would be below that. A sofa is a seat and a back, and one may be in both.
+        if (from !== undefined && h.object) { const out: unknown[] = [h.object], low = new Vector3(x, h.point.y + 0.02, z); while (out.length < 6) { const f = this.solidRay(low, DOWN, 0.05, out); if (f && !this.back && f.normal.y > 0.45) best = f; if (best || !f?.object || !this.back) break; out.push(f.object); } if (best) break; }
+      } else if (h.normal.y > 0.45 && (from !== undefined || ceiling - h.point.y > 1.5)) { best = h; if (from !== undefined) break; } else if (h.normal.y > 0.02 && h.normal.y <= 0.45) steep ??= h;
       ceiling = h.point.y;
       y = h.point.y - 0.02;
     }

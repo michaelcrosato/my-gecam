@@ -27,8 +27,8 @@ export interface Holder {
   readonly by?: PlayerPart | null;
   /** Asks whoever films to walk round the subject, clockwise from above, in radians. `by`: which of several asks; `lead`: how far ahead of his legs one may ask. */
   orbit?(turn: number, by?: unknown, lead?: number): void;
-  /** The heading, in radians, in which the lens will look when he has got to where he was asked to go; null when nobody has asked. */
-  readonly due?: number | null;
+  /** How far, in radians clockwise, the picture has still to turn until he stands where he has agreed to go; null when nobody has asked him for anything, and with `by` also when it was somebody else. */
+  due?(by?: unknown): number | null;
   /** Those whom he keeps in the picture together, where several share it: they must not run out of it. */
   readonly keeps?: Group | null;
   /** Asks him to look at something for a while. */
@@ -289,6 +289,7 @@ export class Errand {
   drop(): void { this.angle = null; this.slow = true; }
   /** How far he still has to go; `most` at once, for the way leads round whom he films and not through him. */
   left(now: number, most = Math.PI): number { return this.angle === null ? 0 : Math.max(-most, Math.min(most, wrap(this.angle - now))); }
+  due(now: number, by?: unknown): number | null { return this.angle === null || (by !== undefined && by !== this.by) ? null : this.left(now); }
   /** `ahead`: the heading of whom he films, seen from him; `points`: where his lens points, a moment late. `room`: how far it may turn away from whom he films. */
   step(dt: number, time: number, now: number, walks: boolean, ahead: number, points: number, room: number): void {
     if (this.angle !== null && time > this.until) this.drop(); let left = this.left(now);
@@ -385,7 +386,7 @@ export class Operator implements Holder {
   /** Somebody asked him to walk round. */
   private readonly sent = new Errand();
   orbit(turn: number, _by?: unknown, lead?: number): void { this.sent.ask(turn, headingTo(this.seen, this.position), this.time, null, lead); this.scout = Math.min(this.scout, 0.12); this.shot = 0; this.think = Math.max(this.think, 3); } // on a long lens a few steps would lose him, and whoever looks round wants to see something
-  get due(): number | null { return this.sent.angle === null ? null : this.sent.angle + Math.PI; }
+  due(): number | null { return this.sent.due(headingTo(placeOf(this.who, v), this.position)); }
   private notice: { what: Target | Vector3; from: number; until: number; shot: 0 | 1 | 2; size?: number } | null = null;
   attend(what: Target | Vector3, o: Notice): void { const old = this.notice; if (old && old.what === what && old.until > this.time) { old.until = this.time + o.delay + o.seconds; old.shot = o.shot; return; } this.notice = { what, from: this.time + o.delay, until: this.time + o.delay + o.seconds, shot: o.shot }; this.look = 0; }
   /** Does he film this one already? Then another way of filming needs no other cameraman: he walks there. */

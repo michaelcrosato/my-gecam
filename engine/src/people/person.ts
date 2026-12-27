@@ -42,6 +42,8 @@ const isPlace = (x: any): x is Place => Array.isArray(x) || x instanceof Vector3
 const LIES = /^(lie|sleep|prone|fall|wounded)$/;
 /** On the way up from a seat or from the ground: then he stands. */
 const RISES = /^(stand_up|get_up)/;
+/** Movements on the floor, down and up again: their recorded way ends where furniture or a wall begins. */
+const LOW = /^(lie|sleep|prone|fall|wounded|get_up|get_up_front)$/;
 /** Whoever does this stands about all the same. */
 const ABOUT = /^(look_around|scratch_head|wait|cough)$/;
 /** Where one stands to lean on something, which way one looks there, and what it is. */
@@ -125,10 +127,10 @@ export class Person implements Contract {
   /** When he came into the game, on its clock. */
   readonly born: number;
 
-  constructor(g: Game, people: People, proto: Prototype, o: { at: Vector3; heading: number; name: string; voice?: string; mood: Mood; health: number; rng: Random; original: boolean }) {
+  constructor(g: Game, people: People, proto: Prototype, o: { at: Vector3; heading: number; name: string; voice?: string; mood: Mood; health: number; rng: Random; original: boolean; like?: Person }) {
     this.g = g; this.born = g.time; this.people = people; this.id = proto.id; this.name = o.name; this.rng = o.rng; this.whims = o.rng.fork('whims'); this.mood = o.mood; this.health = o.health; this.child = proto.child;
     this.voice = o.voice ?? voiceFor(proto);
-    this.body = new Body(proto, people.clips, o.rng.fork('body'), o.original, (g as any).spec?.clothes === 'notSkin');
+    this.body = new Body(proto, people.clips, o.rng.fork('body'), o.original, (g as any).spec?.clothes === 'notSkin', people.all.flatMap((q) => (q.body.tone < 0 ? [] : [{ tone: q.body.tone, far: q.position.distanceTo(o.at) }])), o.like?.body.dye ?? null);
     this.object = this.body.root; this.object.name = o.name; this.position = guard(this.object, this); this.position.copy(o.at);
     this.object.userData.person = this;
     this.body_ = { position: this.position, velocity: this.velocity, radius: this.child ? 0.18 : 0.24, height: Math.min(LINTEL, proto.height * this.body.scale[1]) };
@@ -786,7 +788,7 @@ export class Person implements Contract {
     if (this.pointing) { const q = this.pointing; if (this.g.time >= q.until) { q.task.end(); this.pointing = null; this.body.point = null; } else { this.pointed.copy(q.at()); if (q.high) this.pointed.y += 1.2; this.body.point = this.pointed; } }
     for (const d of [this.deed, this.over]) {
       if (!d) continue;
-      if (d.travels) { d.layer.clip.root(d.layer.t, this.body.proto.hip, rt); const y = this.object.rotation.y, x = (rt[0] - d.root[0]) * this.body.scale[0], z = (rt[1] - d.root[1]) * this.body.scale[0]; this.position.x += x * Math.cos(y) + z * Math.sin(y); this.position.z += -x * Math.sin(y) + z * Math.cos(y); this.h -= ((rt[2] - d.root[2]) * 180) / Math.PI; d.root = [rt[0], rt[1], rt[2]]; }
+      if (d.travels) { d.layer.clip.root(d.layer.t, this.body.proto.hip, rt); const y = this.object.rotation.y, x = (rt[0] - d.root[0]) * this.body.scale[0], z = (rt[1] - d.root[1]) * this.body.scale[0], mx = x * Math.cos(y) + z * Math.sin(y), mz = -x * Math.sin(y) + z * Math.cos(y); if (!LOW.test(d.name) || !this.stops(mx, mz)) { this.position.x += mx; this.position.z += mz; } this.h -= ((rt[2] - d.root[2]) * 180) / Math.PI; d.root = [rt[0], rt[1], rt[2]]; }
       if (d.left === Infinity) continue;
       d.left -= dt; if (d.left > 0) continue;
       if (d.then) { const n = this.body.play('base', d.then, { fade: 0.35, loop: true }); d.layer = n; d.then = null; d.left = Infinity; d.travels = false; d.end(); continue; }
@@ -796,6 +798,15 @@ export class Person implements Contract {
     }
   }
 
+  /**
+   * Is there furniture or a wall where the recorded way of somebody on the floor leads? Then he gets up, or lies down, on the spot: rolling over he would come out a metre further on, in the middle of the
+   * sofa or under the table. Whoever is in something already, or under it, may leave it.
+   */
+  private stops(x: number, z: number): boolean {
+    const l = Math.hypot(x, z), p = this.position, w = this.g.world as World; if (l < 1e-5) return false; const dx = x / l, dz = z / l;
+    const open = (far: number): boolean => w.sees(tmp.set(p.x + dx * far, p.y + 0.12, p.z + dz * far), tmp2.set(p.x + dx * far, p.y + 1.5, p.z + dz * far)); // nothing above that place: a table is a thin top, and rays go by under it and over it
+    return [[0.3, 0], [0.3, 0.18], [0.3, -0.18], [0.75, 0]].some(([up, side]) => !!w.front(tmp.set(p.x - dz * side!, p.y + up!, p.z + dx * side!), tmp2.set(dx, 0, dz), 0.3)) || (!open(0.26) && open(0));
+  }
   /** Follows a way round obstacles, keeps off other people, slows down before the goal. */
   private travel(dt: number): void {
     if (this.slide && !(this.leans && this.deed)) { const s = this.slide, k = Math.min(1, dt / Math.max(dt, s.left)); this.position.lerp(s.to, k); if ((s.left -= dt) <= 0) this.slide = null; this.velocity.set(0, 0, 0); }
@@ -854,7 +865,7 @@ export class Person implements Contract {
     const v = this.velocity, p = this.position, moving = Math.abs(v.x) + Math.abs(v.z) > 0.01;
     // Whoever stands or sits still is left alone by walls and furniture; only a floor that goes away is noticed.
     if (this.slide || this.seated) return;
-    this.edge(dt);
+    this.above(dt); this.edge(dt);
     if (!moving && this.grounded) { if ((this.groundCheck -= dt) > 0) return; this.groundCheck = 0.8; const f = this.g.world.ground(p.x, p.z, p.y + 0.4); this.surface = f.surface; if (f.y > p.y - 0.25) return; }
     if (this.trip && !(this.trip.back > 0) && !this.nudged && this.grounded && this.onWay(dt)) { this.level.copy(p); return; }
     if (this.g.time - this.wayAt < dt * 1.5) { this.getOut(); if (this.slide) return; } // on his way nothing stops him, off it everything does: whoever leaves it in the middle of something would be shut in there
@@ -867,6 +878,14 @@ export class Person implements Contract {
     this.grounded = r.grounded; this.surface = r.surface;
     if (r.grounded) { this.firm.copy(p); this.stood = true; } else if (this.stood && p.y < this.firm.y - 3 && !this.g.world.ray(p, DOWN, 400, { people: false })) { p.copy(this.firm); v.set(0, 0, 0); this.grounded = true; return; }
     if (p.y < -200) fail('people', `${this.name} fell out of the world`, 'there is no ground there: add some with g.place or g.world.add before g.people.add, or choose another place.');
+  }
+  /** Where he last stood upright with nothing above his feet, and when he looks again. */
+  private sure = new Vector3(0, -1e9, 0); private sureIn = 0;
+  /** The last net: nobody stays below the floor he stood on. Whoever has got under it, by whatever way, and is still under it, stands on it again a moment later. */
+  private above(dt: number): void {
+    if ((this.sureIn -= dt) > 0) return; this.sureIn = 0.4; const p = this.position, s = this.sure, w = this.g.world, deep = s.y - p.y;
+    if (deep > 0.3 && deep < 1.5 && Math.hypot(p.x - s.x, p.z - s.z) < 2) { const f = w.ground(p.x, p.z, s.y + 0.3); if (!f.none && Math.abs(f.y - s.y) < 0.1) { p.y = f.y; this.velocity.y = 0; this.grounded = true; this.level.copy(p); this.g.log(`${this.name} was under the floor and stands on it again`); } }
+    if (this.grounded && w.sees(tmp.set(p.x, p.y + 0.1, p.z), tmp2.set(p.x, p.y + 1.6, p.z))) s.copy(p);
   }
   /** The last place on the floor he stood on, which chairs and tables are not. */
   private level = new Vector3();

@@ -59,7 +59,7 @@ export function pagesOf(r: Reach): Page[] {
   }, ids = (items: readonly MenuItem[]): string[] => items.filter((i) => i.kind).map((i) => i.id);
   const page = (id: string, name: string, items: MenuItem[]): Page => ({ id, name, items: back(items, [], ids(items)) }), first = controls.filter((i) => !BUTTONS.includes(i.id) && i.id !== 'buttons'), rest = controls.filter((i) => !first.includes(i));
   return [
-    ...(s.choices.rows.length && !s.round ? [ownPage(r)] : []), // in a round everybody plays the usual game, and nothing on that page would count
+    ...(s.choices.shown.length ? [ownPage(r)] : []), // in a round everybody plays the usual game: that page shows only what helps somebody to follow
     { id: 'picture', name: 'Picture', items: back(picture, PICTURE) }, { id: 'sound', name: 'Sound', items: back(sound, mic.wanted ? SOUND : SOUND.slice(0, 4)) },
     ...(!controls.length ? [] : controls.length < MOST ? [page('controls', 'Controls', controls)] : [page('controls', 'Controls', first), page('buttons', 'Buttons', rest)]), ...(extras.length ? [page('extras', 'DualSense', extras)] : []),
   ];
@@ -68,8 +68,8 @@ export function pagesOf(r: Reach): Page[] {
 /** "This game": what the game itself lets a player choose. A run that is on goes by what was chosen before it, and a row that differs says so. */
 function ownPage(r: Reach): Page {
   const { choices } = r.session, normal = sure(r.input, NORMAL, 'Back to normal', () => { choices.back(); r.repaint(true); });
-  const items = choices.rows.map((c): ChoiceItem => {
-    const item: ChoiceItem = { kind: 'choice', id: c.id, label: c.label, value: c.value, options: c.options, ...(c.hint ? { hint: c.hint } : {}) }, tell = (): void => { const now = choices.rows; item.note = now.find((x) => x.id === c.id)!.later ? 'from the next run' : undefined; normal.disabled = now.every((x) => x.value === x.usual); };
+  const items = choices.shown.map((c): ChoiceItem => {
+    const item: ChoiceItem = { kind: 'choice', id: c.id, label: c.label, value: c.value, options: c.options, ...(c.hint ? { hint: c.hint } : {}) }, tell = (): void => { const now = choices.shown; item.note = now.find((x) => x.id === c.id)!.later ? 'from the next run' : undefined; normal.disabled = now.every((x) => x.value === x.usual); };
     item.onChange = (v) => { choices.set(c.id, v); tell(); }; tell(); return item;
   });
   return { id: 'game', name: 'This game', kind: 'choice', items: [...items, normal] };

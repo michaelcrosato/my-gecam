@@ -780,7 +780,7 @@ export interface GameSpec<S> {
   faces?: 'blocks' | 'soft' | 'dot' | 'bar' | 'shown';
   /**
    * What the people of the library wear. By itself anything those years had. 'notSkin': nobody in salmon, tan, wine red, beige, cream, white or grey, which a torch from close by turns into bare skin, whatever chance draws
-   * and whatever somebody was photographed in; they wear dark greens and blues then. For games in which one meets people by the light of a torch. Uniforms stay.
+   * and whatever somebody was photographed in; they wear dark greens and blues then, down to the blouse under the cardigan, and nobody the colour of somebody near him as long as there are others. For games in which one meets people by the light of a torch. Uniforms stay.
    */
   clothes?: 'any' | 'notSkin';
   /** Clock on the tape: '1994-10-21 23:48'. Also decides sun, moon and stars. */
@@ -824,7 +824,7 @@ export interface GameSpec<S> {
   tune?: Readonly<Record<string, Tuned>>;
   /**
    * What players may choose about this game, for a page of its own in Settings, "This game": how hard it is, what helps them. Its name (26 letters), the answers with what they are called (20),
-   * and the usual one; read it as `g.choices.suspects`. A run goes by what was chosen before it; a fourth entry `{ live: true }` lets a change count at once, `{ always: true }` counts in rounds and challenges too (only for what gives nobody an edge), `{ hint: '...' }` explains the row.
+   * and the usual one; read it as `g.choices.suspects`. A run goes by what was chosen before it; a fourth entry `{ live: true }` lets a change count at once, `{ always: true }` counts in rounds and challenges too, where a round shows it on that page and takes a change at once (only for what gives nobody an edge), `{ hint: '...' }` explains the row.
    */
   choices?: Readonly<Record<string, Choice>>;
   /**

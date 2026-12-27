@@ -36,7 +36,8 @@ describe('library', () => {
 });
 
 test('the credits name what somebody has made in words a player can read, not in the names of files, and a finished game knows them too', () => {
-  const items = loadIndex() as Record<string, any>, all = Object.entries(items).filter(([, i]) => i.licence && named(i)); assert.ok(all.length > 400); for (const [id, i] of all) { const c = calledOf({ ...i, id }); assert.ok(/^[A-Z0-9]/.test(c) && !/[_;:,(]/.test(c) && c.length > 3 && c.length < 90, `${id}: ${c}`); }
+  const items = loadIndex() as Record<string, any>, all = Object.entries(items).filter(([, i]) => i.licence && named(i)); assert.ok(all.length > 400); for (const [id, i] of all) { const c = calledOf({ ...i, id }); assert.ok(/^[A-Z0-9]/.test(c) && !/[_;:(]/.test(c) && c.length > 3 && c.length < 90, `${id}: ${c}`); assert.ok(c === 'People' || / /.test(c) || /^\S+ \(/.test(i.about), `${id} is called "${c}", a scrap of "${i.about}"`); }
+  assert.equal(calledOf({ ...items['breath_panic'], id: 'breath_panic' }), 'Fast, scared breathing'); assert.equal(calledOf({ ...items['revolver'], id: 'revolver' }), 'Six-shot .357 revolver with wooden grip');
   const some = ['breath_run', 'twig_snap', 'font_film', 'font_broadcast', 'police_vest', 'man_hoodie'], packed = Object.fromEntries(some.map((id) => [id, { ...items[id], id, about: undefined, called: calledOf({ ...items[id], id }) }])), lines = new Assets({ items: packed as any, bytes: async () => new Uint8Array() }).credits();
   assert.ok(lines.includes('Panting after a run: ceberation (CC-BY-3.0)'), lines.join('\n')); assert.ok(lines.some((l) => /^People: /.test(l)) && lines.some((l) => /^Bookish serif of documentary film titles, Bold sans/.test(l))); assert.doesNotMatch(lines.join('\n'), /breath run|font film|man hoodie/);
 });
