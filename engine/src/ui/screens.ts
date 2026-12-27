@@ -91,6 +91,8 @@ export class GameScreens implements Screens {
   private fresh = true; private building = false; private rolls = false; private stands = PAGE;
   /** Nothing over the picture but what the camera itself writes, or not even that: ?noui and ?noui=all, for whoever films the game. */
   private readonly bare = /[?&]noui(?:=(\w*))?/.exec(location.search)?.slice(0, 2).map((x) => x ?? '')[1] ?? null;
+  /** Where this game stands beside others: `<meta name="gecam:home" content="../">` in its page. The title then has the way back to them. */
+  private readonly home = document.querySelector<HTMLMetaElement>('meta[name="gecam:home"]')?.content ?? '';
   private asleep: (() => void) | null = null;
   private clicks = new Clicks();
   private odd: string | null = null;
@@ -242,7 +244,8 @@ export class GameScreens implements Screens {
     this.onGlass = this.input.device === 'touch';
     // For several at this device, one line for each way. How to play with others elsewhere is not our business: the page around the game starts that.
     const ways = this.couch.ways, tells = !this.bystander || !!this.s.spec.help?.length, first = ways.length ? 'way0' : tells ? 'how' : 'settings';
-    this.main = this.open({ className: 'title-menu', root: foot, onBack: () => false, items: [
+    const leave = (): false => { location.href = this.home; return false; };
+    this.main = this.open({ className: 'title-menu', root: foot, onBack: this.home ? leave : () => false, items: [
       { id: 'play', label: 'Play', onSelect: () => this.alone() },
       ...(this.s.lastPlace.now ? [{ id: 'on', label: english() ? `Go on from ${amid(this.s.lastPlace.now.name)}` : tongue.line('Go on from {place}', { place: this.s.lastPlace.now.name }), onSelect: () => { const p = this.s.goesOn(); if (p) { this.couch.leave(); void this.go(false, p.from, p.seed, p.past); } } }] : []),
       ...(ways.length > 2 ? [{ id: 'way0', label: `2 to ${Math.max(...ways.map((w) => w.max))} players`, onSelect: () => this.which(ways) }] : ways.map((w, i) => ({ id: `way${i}`, label: wayWords(w, ways), onSelect: () => this.join(w) }))),
@@ -250,6 +253,7 @@ export class GameScreens implements Screens {
       { id: 'settings', label: 'Settings', onSelect: () => this.settings() },
       { id: 'credits', label: 'Credits', onSelect: () => this.credits() },
       ...(tongue.languages.length > 1 && !tongue.asked ? [{ id: 'language', label: 'Language', onSelect: () => this.languages() }] : []), // named in the address, it is the page around the game that has the menu for it
+      ...(this.home ? [{ id: 'home', label: 'Other games', onSelect: leave }] : []),
     ] });
     // From the wide first rows "down" means the next one, and then the first of the small ones, whatever lies nearest.
     const model = this.main.model, move = model.move.bind(model), next: Record<string, string> = this.s.lastPlace.now ? { play: 'on', on: first } : { play: first };

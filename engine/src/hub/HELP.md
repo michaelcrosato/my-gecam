@@ -54,6 +54,8 @@ Without them it plays the beginning and what comes after each `g.checkpoint(...)
 code decides may ask: `if (caught && !g.cheat.safe) g.end(...)`. In the page `window.attract.clips` lists them and `await window.attract.play('the stairs')` shows one; `?noui` in the address leaves nothing over the picture but what the
 camera itself writes, `?noui=all` not even that.
 
+**One of several.** Where finished games stand side by side on a site of yours, put `<meta name="gecam:home" content="../index.html">` into the head of each page: its title then ends with *Other games*, and Back leads there too.
+
 **Trying it**
 ```
 ./gecam play games/x --challenge battery       the autopilot plays it (also: shot, film, keys); --clip "the stairs" shows a scene

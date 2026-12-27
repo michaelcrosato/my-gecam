@@ -5,7 +5,8 @@ import path from 'node:path';
 import { describe, test } from 'node:test';
 import { pagesOf, SHAPES } from './ui-lab.ts';
 
-const open = pagesOf(path.join(import.meta.dirname, 'labs/ui'), { reel: 'no' });
+/** `?home=...`: a game that stands beside others. */
+const open = pagesOf(path.join(import.meta.dirname, 'labs/ui'), { reel: 'no' }, (_, q) => (q.has('home') ? '<meta name="gecam:home" content="?back=yes">' : ''));
 
 describe('the screens around a game', { timeout: 1800000 }, () => {
   test('any button of any device starts the game', async () => {
@@ -43,6 +44,17 @@ describe('the screens around a game', { timeout: 1800000 }, () => {
     const h = await open(); await h.turn(true); await h.key('Enter'); await h.until('play'); await h.toTitle(); await h.plug(); await h.turn(true); await h.pad(0); await h.until('play'); await h.close();
     const t = await open('tall'); await t.turn(true); await t.see('.title .foot [data-id=play]'); await t.tapAt(190, 120); await t.beat(6); assert.equal(await t.phase(), 'title'); assert.equal(await t.eval(() => (globalThis as any).__gecamSession.screens.turns.away), false);
     await t.turn(true); await t.tap('[data-id=play]'); await t.until('play'); await t.close(); // the big button is there all the time and means what it says
+  });
+  test('a game that stands beside others leads back to them, from its title and from nowhere else', async () => {
+    const rows = (h: any): Promise<(string | null)[]> => h.eval(() => [...document.querySelectorAll('.title-menu .menu-item')].map((e) => e.getAttribute('data-id')));
+    /** The press takes this page away, and with it whoever waits for its game to notice. */
+    const leaves = async (h: any, what: string, press: () => Promise<unknown>): Promise<void> => { await press().catch(() => {}); await h.soon(`${what} does not lead back`, async () => (await h.eval(() => location.search).catch(() => '')) === '?back=yes'); await h.close(); };
+    const alone = await open(); assert.ok(!(await rows(alone)).includes('home')); await alone.close();
+    const h = await open('tv', { home: 'yes' }); assert.equal((await rows(h)).at(-1), 'home'); await h.click('[data-id=settings]'); await h.see('.p-picture'); await h.key('Escape'); await h.becomes(h.focus, 'settings'); await h.beat(6); assert.equal(await h.phase(), 'title', 'back from the settings is back to the title');
+    await h.key('Enter'); await h.see('.p-picture'); await h.key('Escape'); await h.becomes(h.focus, 'settings'); await leaves(h, 'the row', () => h.click('.title-menu [data-id=home]'));
+    const keys = await open('tv', { home: 'yes' }); await keys.key('Enter'); await keys.until('play'); await keys.key('Escape'); await keys.until('pause'); await keys.key('Escape'); await keys.until('play'); await keys.toTitle(); await leaves(keys, 'Escape', () => keys.key('Escape'));
+    const pad = await open('tv', { home: 'yes' }); await pad.plug(); await leaves(pad, 'circle', () => pad.pad(1));
+    for (const shape of ['tall', 'mini', 'flat', 'se'] as const) { const t = await open(shape, { home: 'yes' }); await leaves(t, `a finger on ${shape}`, () => t.tap('.title-menu [data-id=home]')); }
   });
   test('the demo goes on while somebody reads the menu', async () => {
     const h = await open(), time = () => h.eval(() => (globalThis as any).__gecamSession.engine.time); await h.key('ArrowDown'); await h.key('Enter'); await h.see('.sheet .words');
