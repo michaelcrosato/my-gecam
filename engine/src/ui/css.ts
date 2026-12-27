@@ -111,7 +111,7 @@ const MENUS = `
 /* Where a page goes on below its edge it fades out there, and an arrow under the middle of it says so. */
 .sheet.more .body{-webkit-mask-image:linear-gradient(#000 calc(100% - 2.7em),#0000 calc(100% - .3em));mask-image:linear-gradient(#000 calc(100% - 2.7em),#0000 calc(100% - .3em))}
 .sheet .menu-help{position:relative}.sheet.more .menu-help::before{content:"";position:absolute;bottom:calc(100% + .3em);inset-inline-start:calc(min(100%,var(--wide))/2);margin-inline-start:-.7em;border:.7em solid #0000;border-top:.8em solid var(--ink);border-bottom:0}
-.words p{margin:0 0 .5em;font-size:1.12em;line-height:1.25;max-width:26em;text-wrap:pretty}
+.words p{margin:0 0 .5em;font-size:1.12em;line-height:1.25;max-width:26em;text-wrap:pretty}.words p:last-child{margin-bottom:0}
 .keys{display:grid;grid-template-columns:repeat(2,minmax(0,max-content));gap:.35em 2.2em;margin-top:.7em}
 .keys.two{grid-template-columns:repeat(2,minmax(0,max-content));align-items:start;gap:.7em 2.3em}.keys.two section{display:grid;gap:.35em}.keys h3,.menu-group{margin:0;font-weight:400;font-size:.92em;color:var(--hot)}.menu-group{margin:.55em 0 .05em 1.45em}.menu-group:first-child{margin-top:0}.menu-group+.menu-item{scroll-margin-top:2.4em}
 .key{display:flex;align-items:center;gap:.7em}.key .g{display:flex;gap:.12em;flex:none}.key .glyph{height:1.85em}.key .touch-pic{width:1.85em;height:1.85em}

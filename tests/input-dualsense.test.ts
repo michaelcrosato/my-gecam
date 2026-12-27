@@ -87,6 +87,9 @@ test('while WebHID is on, Input reads the pad from it and ignores the frozen Gam
   input.rumble({ strong: 1, seconds: 0.2 }); frame(); await input.dualsense.idle(); assert.equal(frozen.rumbles.length, 0); assert.ok(pad.sent.some((p) => body(p)[3]! > 0));
   for (let i = 0; i < 25; i++) pad.emit({ clock: 1e6 + i * 12000, gyro: [2, 1440, 1] }); frame(); assert.ok(input.look('look').yaw > 0.05, 'tilting left turns left');
 });
+test('what a game does with a DualSense is told by what it reads: tilting counts, a press of the touchpad is one more button', () => {
+  const { input, frame } = rig({ actions: presets.shooter() }); assert.ok(input.controls('map', 'pad').length); frame(); input.pressed('map'); assert.deepEqual([...input.extras], []); input.look('look'); assert.deepEqual([...input.extras], ['motion']);
+});
 test('voice coils over Bluetooth: 3 kHz packets at the right pace, silent tail, not while rumbling', async () => {
   const hid = new FakeHid(); const pad = new FakeDualSense('bluetooth'); hid.allowed = [pad]; const ds = new DualSense(hid); assert.equal(ds.wave(() => [1, 1], 0.1), false, 'nothing connected'); await ds.restore(); await ds.idle(); pad.sent.length = 0;
   assert.equal(ds.wave((t) => [Math.sin(t * 2 * Math.PI * 150), 0], 0.2), true); const t0 = performance.now(), sent = () => pad.sent.filter((x) => x.id === 0x32); await settle(400); for (let i = 0; i < 60 && sent().length < 19; i++) await settle(50); await settle(60); const p = sent(); // a busy machine sends late, never less

@@ -1,12 +1,24 @@
 {
- "source": "430ae1acaebb",
+ "source": "bab6a8072f6c",
  "lines": [
   {
+   "voice": "man_gravel",
+   "how": "loud",
+   "text": "Hands behind your back.",
+   "named": true
+  },
+  {
    "voice": "man_southern",
    "how": "loud",
    "text": "Hands behind your back.",
    "named": true,
    "together": true
+  },
+  {
+   "voice": "man_gravel",
+   "how": "loud",
+   "text": "Don't move. Nice and slow.",
+   "named": true
   },
   {
    "voice": "man_southern",
@@ -16,11 +28,23 @@
    "together": true
   },
   {
+   "voice": "man_gravel",
+   "how": "loud",
+   "text": "Other hand. Give me the other hand.",
+   "named": true
+  },
+  {
    "voice": "man_southern",
    "how": "loud",
    "text": "Other hand. Give me the other hand.",
    "named": true,
    "together": true
+  },
+  {
+   "voice": "man_gravel",
+   "how": "loud",
+   "text": "You're under arrest. Stay still.",
+   "named": true
   },
   {
    "voice": "man_southern",
@@ -30,11 +54,23 @@
    "together": true
   },
   {
+   "voice": "man_gravel",
+   "how": "loud",
+   "text": "Easy. It's over. Hands behind you.",
+   "named": true
+  },
+  {
    "voice": "man_southern",
    "how": "loud",
    "text": "Easy. It's over. Hands behind you.",
    "named": true,
    "together": true
+  },
+  {
+   "voice": "man_gravel",
+   "how": "loud",
+   "text": "Stay right there. Don't turn around.",
+   "named": true
   },
   {
    "voice": "man_southern",
@@ -44,11 +80,23 @@
    "together": true
   },
   {
+   "voice": "man_gravel",
+   "how": "loud",
+   "text": "Police! Search warrant!",
+   "named": true
+  },
+  {
    "voice": "man_southern",
    "how": "loud",
    "text": "Police! Search warrant!",
    "named": true,
    "together": true
+  },
+  {
+   "voice": "man_gravel",
+   "how": "loud",
+   "text": "House is clear. Coming out.",
+   "named": true
   },
   {
    "voice": "man_southern",
@@ -58,11 +106,23 @@
    "together": true
   },
   {
+   "voice": "man_gravel",
+   "how": "loud",
+   "text": "One down. We're still searching the house.",
+   "named": true
+  },
+  {
    "voice": "man_southern",
    "how": "loud",
    "text": "One down. We're still searching the house.",
    "named": true,
    "together": true
+  },
+  {
+   "voice": "man_gravel",
+   "how": "loud",
+   "text": "Two down. We're still searching the house.",
+   "named": true
   },
   {
    "voice": "man_southern",
@@ -72,156 +132,17 @@
    "together": true
   },
   {
+   "voice": "man_gravel",
+   "how": "loud",
+   "text": "We're all right. Still searching the house.",
+   "named": true
+  },
+  {
    "voice": "man_southern",
    "how": "loud",
    "text": "We're all right. Still searching the house.",
    "named": true,
    "together": true
-  },
-  {
-   "voice": "woman_dispatcher",
-   "how": "calm",
-   "text": "Fourteen, female caller says seven or eight people inside. More than one gun.",
-   "radio": "police",
-   "together": true
-  },
-  {
-   "voice": "man_southern",
-   "how": "loud",
-   "text": "Show me your hands!",
-   "named": true,
-   "together": true
-  },
-  {
-   "voice": "man_southern",
-   "how": "loud",
-   "text": "Stop right there!",
-   "named": true,
-   "together": true
-  },
-  {
-   "voice": "man_southern",
-   "how": "loud",
-   "text": "Get on the ground!",
-   "named": true,
-   "together": true
-  },
-  {
-   "voice": "man_southern",
-   "how": "loud",
-   "text": "Police! Don't move!",
-   "named": true,
-   "together": true
-  },
-  {
-   "voice": "man_southern",
-   "how": "loud",
-   "text": "Clear!",
-   "together": true
-  },
-  {
-   "voice": "man",
-   "how": "loud",
-   "text": "Don't shoot!",
-   "together": true
-  },
-  {
-   "voice": "man_russian",
-   "how": "loud",
-   "text": "Drop it!",
-   "together": true
-  },
-  {
-   "voice": "man_russian",
-   "how": "loud",
-   "text": "Don't shoot!",
-   "together": true
-  },
-  {
-   "voice": "man_latino",
-   "how": "sad",
-   "text": "One more on the curb. Coming back in.",
-   "radio": "police",
-   "together": true
-  },
-  {
-   "voice": "man_latino",
-   "how": "scared",
-   "text": "Officer down! Officer down!",
-   "together": true
-  },
-  {
-   "voice": "woman_dispatcher",
-   "how": "calm",
-   "text": "Fourteen, what's your status? Fourteen?",
-   "radio": "police",
-   "together": true
-  },
-  {
-   "voice": "man_gravel",
-   "how": "loud",
-   "text": "Hands behind your back.",
-   "named": true
-  },
-  {
-   "voice": "man_gravel",
-   "how": "loud",
-   "text": "Don't move. Nice and slow.",
-   "named": true
-  },
-  {
-   "voice": "man_gravel",
-   "how": "loud",
-   "text": "Other hand. Give me the other hand.",
-   "named": true
-  },
-  {
-   "voice": "man_gravel",
-   "how": "loud",
-   "text": "You're under arrest. Stay still.",
-   "named": true
-  },
-  {
-   "voice": "man_gravel",
-   "how": "loud",
-   "text": "Easy. It's over. Hands behind you.",
-   "named": true
-  },
-  {
-   "voice": "man_gravel",
-   "how": "loud",
-   "text": "Stay right there. Don't turn around.",
-   "named": true
-  },
-  {
-   "voice": "man_gravel",
-   "how": "loud",
-   "text": "Police! Search warrant!",
-   "named": true
-  },
-  {
-   "voice": "man_gravel",
-   "how": "loud",
-   "text": "House is clear. Coming out.",
-   "named": true
-  },
-  {
-   "voice": "man_gravel",
-   "how": "loud",
-   "text": "One down. We're still searching the house.",
-   "named": true
-  },
-  {
-   "voice": "man_gravel",
-   "how": "loud",
-   "text": "Two down. We're still searching the house.",
-   "named": true
-  },
-  {
-   "voice": "man_gravel",
-   "how": "loud",
-   "text": "We're all right. Still searching the house.",
-   "named": true
   },
   {
    "voice": "man_latino",
@@ -626,6 +547,13 @@
    "named": true
   },
   {
+   "voice": "woman_dispatcher",
+   "how": "calm",
+   "text": "Fourteen, female caller says seven or eight people inside. More than one gun.",
+   "radio": "police",
+   "together": true
+  },
+  {
    "voice": "man_latino",
    "how": "calm",
    "text": "You're first. I'm right behind you."
@@ -661,6 +589,34 @@
    "named": true
   },
   {
+   "voice": "man_southern",
+   "how": "loud",
+   "text": "Show me your hands!",
+   "named": true,
+   "together": true
+  },
+  {
+   "voice": "man_southern",
+   "how": "loud",
+   "text": "Stop right there!",
+   "named": true,
+   "together": true
+  },
+  {
+   "voice": "man_southern",
+   "how": "loud",
+   "text": "Get on the ground!",
+   "named": true,
+   "together": true
+  },
+  {
+   "voice": "man_southern",
+   "how": "loud",
+   "text": "Police! Don't move!",
+   "named": true,
+   "together": true
+  },
+  {
    "voice": "man_latino",
    "how": "calm",
    "text": "Got you. Walk. Watch your step."
@@ -693,9 +649,15 @@
    "text": "Let's go. Mind the step."
   },
   {
+   "voice": "man_southern",
+   "how": "loud",
+   "text": "Clear!",
+   "together": true
+  },
+  {
    "voice": "man_latino",
    "how": "calm",
-   "text": "Did you kill the lights?",
+   "text": "Did you kill the lights? I'm still outside.",
    "radio": "police"
   },
   {
@@ -708,6 +670,34 @@
    "voice": "man_latino",
    "how": "calm",
    "text": "Come on. Outside. You wait for me, partner."
+  },
+  {
+   "voice": "man",
+   "how": "loud",
+   "text": "Stay back!",
+   "together": true
+  },
+  {
+   "voice": "man",
+   "how": "loud",
+   "text": "Don't shoot!",
+   "together": true
+  },
+  {
+   "voice": "man_latino",
+   "how": "calm",
+   "text": "On your feet. Slowly."
+  },
+  {
+   "voice": "man_russian",
+   "how": "loud",
+   "text": "Stay back!",
+   "together": true
+  },
+  {
+   "voice": "man_russian",
+   "how": "loud",
+   "text": "I'm putting it down!"
   },
   {
    "voice": "man_russian",
@@ -762,11 +752,6 @@
    "how": "loud",
    "text": "Don't come any closer!",
    "named": true
-  },
-  {
-   "voice": "man_latino",
-   "how": "calm",
-   "text": "On your feet. Slowly."
   },
   {
    "voice": "woman_dispatcher",
@@ -851,15 +836,36 @@
    "radio": "police"
   },
   {
+   "voice": "man_latino",
+   "how": "calm",
+   "text": "Did you kill the lights?",
+   "together": true
+  },
+  {
+   "voice": "man_latino",
+   "how": "sad",
+   "text": "One more on the curb. Coming back in.",
+   "radio": "police",
+   "together": true
+  },
+  {
+   "voice": "man_latino",
+   "how": "scared",
+   "text": "Officer down! Officer down!",
+   "together": true
+  },
+  {
+   "voice": "woman_dispatcher",
+   "how": "calm",
+   "text": "Fourteen, what's your status? Fourteen?",
+   "radio": "police",
+   "together": true
+  },
+  {
    "voice": "woman_dispatcher",
    "how": "calm",
    "text": "Fourteen, female caller says four or five people inside. At least one gun.",
    "radio": "police"
-  },
-  {
-   "voice": "man_russian",
-   "how": "loud",
-   "text": "I'm putting it down!"
   }
  ],
  "cast": {
