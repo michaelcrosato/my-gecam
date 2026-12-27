@@ -45,8 +45,6 @@ export class Over {
   private take = 0;
   /** Where the column stands. It stays there while nothing comes in its way, also when what had pushed it aside is gone, until its words are others or a cut shows another place. */
   private stands: { lane: Lane; x: number; y: number; s: Size; shown: Shown } | null = null;
-  /** Goal and messages as they stand there; null while there are none, or none has a place. */
-  get standing(): Rect | null { const { stands: b } = this; return b && { what: 'message', x0: b.x, y0: b.y, x1: b.x + b.s.w, y1: b.y + b.s.h }; }
   private look(him: readonly Rect[], take: number): void { if (take !== this.take) { this.take = take; this.him = this.stands = null; this.key = ''; } this.him ??= [...him]; }
   constructor(o: { stage: HTMLElement; column: HTMLElement; offers: HTMLElement; pointer: HTMLElement; fit(width: number): void }) { this.stage = o.stage; this.column = o.column; this.offers = o.offers; this.pointer = o.pointer; this.fit = o.fit; }
 
