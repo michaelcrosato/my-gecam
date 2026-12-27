@@ -559,7 +559,7 @@ export class Input<A extends Record<string, ActionDefs>> {
   }
   private read(name: string, type: ActionType | readonly ActionType[], call: string): State {
     const a = this.need(name, (Array.isArray(type) ? type : [type]) as ActionType[], `input.${call}`);
-    if (a.bind.padButtons.includes('touchpad')) this.extras.add('touchpad'); (this.quiet ? this.heard : this.asked).add(a.name); if (this.within(a) || a.modes?.includes('ui')) (this.quiet ? this.overheard : this.seen).add(a.id);
+    (this.quiet ? this.heard : this.asked).add(a.name); if (this.within(a) || a.modes?.includes('ui')) (this.quiet ? this.overheard : this.seen).add(a.id);
     if (this.frame === 0) throw new InputError(`input.${call}('${name}') was read before the first input.update().`, `In build() nothing is pressed yet: read it in update(), or in a sequence of g.run().`);
     return this.state.get(a.id)!;
   }

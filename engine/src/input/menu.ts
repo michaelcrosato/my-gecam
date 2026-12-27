@@ -302,9 +302,9 @@ export function dualSenseSettings(input: Input<any>, { triggers = input.extras.h
   return [all, { kind: 'toggle', id: 'tilt', label: 'Tilt to aim', value: input.tilts, hint: 'Turn the controller a little to aim finely. The stick works as before.', onChange: (v) => input.set({ tilt: v }) },
     { kind: 'slider', id: 'gyroSensitivity', label: 'Tilt speed', value: Math.max(0.2, Math.min(3, input.settings.gyroSensitivity)), min: 0.2, max: 3, step: 0.1, format: pct, onChange: (v) => input.set({ gyroSensitivity: v }) }];
 }
-/** A screen that shows every action with its control and lets the player change it, but none that the game has taken away. `groups`: under headings, for games with several sets of buttons (ids from input.idsIn). */
-export function controlsMenu(input: Input<any>, { groups: all, ...o }: Omit<MenuOptions, 'items'> & { groups?: readonly { title: string; ids: readonly string[] }[] } = {}): Menu {
-  const there = (ids: readonly string[]): string[] => ids.filter((n) => !input.gone(n)), groups = all?.map((g) => ({ ...g, ids: there(g.ids) })).filter((g) => g.ids.length);
+/** A screen that shows every action with its control and lets the player change it, but none that the game has taken away. `groups`: under headings, for games with several sets of buttons (ids from input.idsIn). `only`: of all these the ones that do something. */
+export function controlsMenu(input: Input<any>, { groups: all, only, ...o }: Omit<MenuOptions, 'items'> & { groups?: readonly { title: string; ids: readonly string[] }[]; only?: ReadonlySet<string> | undefined } = {}): Menu {
+  const there = (ids: readonly string[]): string[] => ids.filter((n) => !input.gone(n) && (!only || only.has(n))), groups = all?.map((g) => ({ ...g, ids: there(g.ids) })).filter((g) => g.ids.length);
   const names = groups ? groups.flatMap((g) => g.ids) : there(input.actionNames()); let busy = false, clicked = -1e9;
   const items: MenuItem[] = names.map((n) => ({ id: n, label: input.need(n, null, 'controlsMenu').def.label ?? n, onSelect: () => void change(n) }));
   items.push(sure(input, 'reset-all', 'Reset all', () => input.resetBindings()));

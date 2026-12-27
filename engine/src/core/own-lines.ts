@@ -325,6 +325,7 @@ export const OWN: Readonly<Record<string, readonly OwnLine[]>> = {
     ['engine.use.door_open', 'Open the door', 'What a button does right now.', 34],
     ['engine.use.door_close', 'Close the door', 'What a button does right now.', 34],
     ['engine.use.door_kick', 'Kick the door in', 'What a button does right now: break the door open.', 34],
+    ['engine.use.door_kick_again', 'Kick it again', 'What a button does right now: the door has held the first kick.', 34],
     ['engine.use.door_locked', 'Locked', 'In place of what a button does: this door cannot be opened.', 34],
     ['engine.use.switch', 'Light switch', 'What a button does right now: switch the lamp on or off.', 34],
   ],

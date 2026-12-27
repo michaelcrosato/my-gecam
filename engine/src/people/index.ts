@@ -286,7 +286,7 @@ export class People implements PeoplePart, Hittable {
       if (d < r) { const k = (r - d) * 3.2; x += (dx / (d || 1)) * k; z += (dz / (d || 1)) * k; }
       if (v > 0.3) { const ahead = -(dx * wx + dz * wz) / v / (d || 1); if (ahead > 0.35) { const side = dx * wz - dz * wx > 0 ? 1 : -1, k = (1.7 - d) * ahead * 0.75; x += (wz / v) * side * k; z += (-wx / v) * side * k; } } };
     for (const q of this.all) if (q !== me && q.alive && !q.driven && q.object.visible && q !== me.led && q !== me.leads) add(q.position.x, q.position.z, q.position.y, 0.55);
-    if (!me.driven) for (const pl of this.players) add(pl.position.x, pl.position.z, pl.position.y, 0.65);
+    if (!me.driven && !(me.passes > 0)) for (const pl of this.players) add(pl.position.x, pl.position.z, pl.position.y, 0.65);
     return [x, z];
   }
   /** The line from a cameraman's lens, or one on a tripod, to the face it films right now. Nobody stands about in it. Null while nobody films anybody. */
@@ -371,7 +371,10 @@ export class People implements PeoplePart, Hittable {
     for (const q of this.all) if (q !== me && q.alive && !q.driven && !(standing(q) && foes.some((f) => f.who === q)) && (q.wounded ? near(q.position, Math.max(1, q.eye(ear).y - q.position.y + 0.2), 0.9) : /* whoever has just been hit is still falling */ near(q.position, beyond || !(q.crouching || /cower|crouch|kneel|lie/.test(q.busy)) ? 1.75 : 1.15))) return true;
     return this.players.some((pl) => !foes.some((f) => this.same(f.who, pl)) && near(pl.position, 1.75));
   }
-  /** Bodies are solid: whoever is walked into makes room. Where he cannot, the player gets no further, but not for long: in a corner one of the two has to get by. */
+  /**
+   * Bodies are solid: whoever is walked into makes room. Where he cannot, the player gets no further, but not for long: in a corner one of the two has to get by. And a player who stands in a doorway or at the foot of the
+   * stairs holds up nobody who leads somebody out, or he would have their backs before his lens for as long as he looks round: after half a second the two are past him.
+   */
   private solid(dt: number): void {
     const all = this.all; for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) {
       const a = all[i].position, b = all[j].position, dx = b.x - a.x; if (dx > 0.4 || dx < -0.4) continue; const dz = b.z - a.z, d = Math.hypot(dx, dz); if (d >= 0.4 || d < 1e-4 || Math.abs(a.y - b.y) > 1.5 || !all[i].solid || !all[j].solid || all[i].squeezing || all[j].squeezing || all[i].leads === all[j] || all[j].leads === all[i]) continue;
@@ -381,6 +384,7 @@ export class People implements PeoplePart, Hittable {
     for (const p of this.all) {
       if (walk.length > 1) { let near = Infinity; for (const q of walk) { const d = (q.position.x - p.position.x) ** 2 + (q.position.z - p.position.z) ** 2 + (Math.abs(q.position.y - p.position.y) > 1.5 ? 1e6 : 0); if (d < near) { near = d; pl = q; } } at = pl.position; } // of several the one who stands nearest to him
       if (!p.solid || Math.abs(p.position.y - at.y) > 1.5) continue; const dx = p.position.x - at.x, dz = p.position.z - at.z, d = Math.hypot(dx, dz), lack = 0.46 - d, vx = pl.velocity?.x ?? 0, vz = pl.velocity?.z ?? 0, v = Math.hypot(vx, vz);
+      if (p.leads || p.led) { if (p.passes > 0) { p.passes -= dt; continue; } if (p.getsOn(d < 1.05 && (p.busy === 'walk' || !!p.leads), dt) > 0.5) p.passes = 1.6; } else p.passes = 0;
       if (v > 0.4 && d < 0.95) p.aside(dx, dz, vx / v, vz / v, dt);
       if (lack <= 0 || d < 1e-4) { p.pressed = Math.max(0, p.pressed - dt); continue; }
       if (p.pressed > 1.2) { if ((p.pressed += dt) > 2.4) p.pressed = 0; continue; }

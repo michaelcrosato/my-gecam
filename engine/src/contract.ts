@@ -376,7 +376,7 @@ export interface PlayerPart extends System {
   stamina: number;
   /** The light the player has: a torch in the free hand, or, with `at: 'camera'`, the small lamp on the camcorder. `battery` 0..1, `drain` per second; the light button switches it. */
   torch: { on: boolean; battery: number; drain: number; at?: 'hand' | 'camera' };
-  /** Something the player can use when near and looking at it; shows the prompt, calls `use`. Of several in reach, what he looks at comes first, people before things; `weak` ones (a house's doors and switches) give way to all others; with `gaze: 0.9` it is only offered to who looks straight at it (cosine; 0.9 = 25 degrees) and has no gun raised: for what one hardly ever wants. `hold`: seconds the button has to be held; the prompt then says "Hold" and fills up. With several players it is there for all of them: `use(who)` and `when(who)` are told whose hand it is, and `g.player` is his meanwhile; `for` keeps it for one. */
+  /** Something the player can use when near and looking at it; shows the prompt, calls `use`. Only what lies in the picture is offered, up to 35 degrees from its middle, and nothing behind a wall. Of several in reach, what he looks at comes first, people before things; `weak` ones (a house's doors and switches) give way to all others; with `gaze: 0.9` it is only offered to who looks straight at it (cosine; 0.9 = 25 degrees) and has no gun raised: for what one hardly ever wants. `hold`: seconds the button has to be held; the prompt then says "Hold" and fills up. With several players it is there for all of them: `use(who)` and `when(who)` are told whose hand it is, and `g.player` is his meanwhile; `for` keeps it for one. */
   usable(what: Object3D | Person | Place, o: { label: string; use: (who: PlayerPart) => void; reach?: number; hold?: number; when?: (who: PlayerPart) => boolean; weak?: boolean; gaze?: number; for?: PlayerPart }): { remove(): void };
   /** What the player is looking at, within reach. */
   looking(max?: number): Hit | null;
@@ -461,8 +461,8 @@ export interface UiPart extends System {
   caption(title: string, sub?: string, o?: { style?: 'news' | 'cops' | 'documentary' | 'race' | 'home' | 'network'; seconds?: number }): Done;
   /** A big short message for a few seconds, at the top of the picture or right below what stands there: 'WRECK AHEAD - GO LOW'. ' - ' starts a new row. A new one replaces the old; null takes it away. */
   banner(text: string | null, o?: { color?: 'red' | 'yellow' | 'green' | 'blue' | 'white'; seconds?: number }): Done;
-  /** Closed captions. Person.say does this by itself. */
-  subtitle(text: string, o?: { who?: string; seconds?: number }): void;
+  /** Closed captions. Person.say does this by itself. `noise: true`: what is heard is no speech, and `who` is where it comes from, 'Upstairs', 'Behind you': written before it every time. */
+  subtitle(text: string, o?: { who?: string; seconds?: number; noise?: boolean }): void;
   /**
    * At most three small readings in the camera's own display, in race styles in the hand of the race graphics: battery, tape left, rounds. A function is asked every picture; while it
    * returns '' or null the gauge is gone, label and all. `bar: true` draws 0..1 as a bar. `range` says what its two ends stand for: [0, 200]. With 0 between them ([-180, 180], a gap
@@ -562,7 +562,7 @@ export interface Game {
   readonly tries: number;
   /** The numbers of `tune` in game({...}) as they are now, a tester may be moving them: read them where they are needed, do not copy them. */
   readonly tune: Readonly<Record<string, number>>;
-  /** What the player has chosen of `choices` in game({...}): `if (g.choices.suspects === 'hard')`. From `build` on; the same for the whole run, unless the choice is `live`. In rounds of 52in1, challenges and scenes of the title always the usual. */
+  /** What the player has chosen of `choices` in game({...}): `if (g.choices.suspects === 'hard')`. From `build` on; the same for the whole run, unless the choice is `live`. In rounds of 52in1, challenges and scenes of the title always the usual; what is marked `always` only in the title. */
   readonly choices: Readonly<Record<string, string>>;
   /** Kept between visits: `g.saved.set('tapes', 3)`, `g.saved.get('tapes', 0)`. Plain values. Nothing is kept while the title screen plays; in the tools every run starts empty. The best `score` keeps itself. */
   readonly saved: { get<T>(name: string, otherwise: T): T; set(name: string, value: unknown): void; clear(): void };
@@ -778,6 +778,11 @@ export interface GameSpec<S> {
    * police programmes), 'dot', 'bar' over the eyes, or 'shown'. It follows every head by itself, also in insets and saved clips. Change it later with `g.cam.faces`.
    */
   faces?: 'blocks' | 'soft' | 'dot' | 'bar' | 'shown';
+  /**
+   * What the people of the library wear. By itself anything those years had. 'notSkin': nobody in salmon, tan, wine red, beige, cream, white or grey, which a torch from close by turns into bare skin, whatever chance draws
+   * and whatever somebody was photographed in; they wear dark greens and blues then. For games in which one meets people by the light of a torch. Uniforms, and who keeps his own clothes ('none' in the library), stay.
+   */
+  clothes?: 'any' | 'notSkin';
   /** Clock on the tape: '1994-10-21 23:48'. Also decides sun, moon and stars. */
   date?: string;
   /** Latitude and longitude, for the sun. Default Maryland. */
@@ -819,7 +824,7 @@ export interface GameSpec<S> {
   tune?: Readonly<Record<string, Tuned>>;
   /**
    * What players may choose about this game, for a page of its own in Settings, "This game": how hard it is, what helps them. Its name (26 letters), the answers with what they are called (20),
-   * and the usual one; read it as `g.choices.suspects`. A run goes by what was chosen before it; a fourth entry `{ live: true }` lets a change count at once, `{ hint: '...' }` explains the row.
+   * and the usual one; read it as `g.choices.suspects`. A run goes by what was chosen before it; a fourth entry `{ live: true }` lets a change count at once, `{ always: true }` counts in rounds and challenges too (only for what gives nobody an edge), `{ hint: '...' }` explains the row.
    */
   choices?: Readonly<Record<string, Choice>>;
   /**

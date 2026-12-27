@@ -100,7 +100,7 @@ export class Crowd {
         const p = spots[s], calm = names.filter((n) => !/talk|listen/.test(n)), group = names.filter((n) => /talk/.test(n)), hears = names.filter((n) => /listen/.test(n)), rest = tb.motions.get(p.role === 'talk' && group.length ? r.pick(group) : p.role === 'hear' && hears.length ? r.pick(hears) : r.pick(calm))!;
         const m: Member = { x: p.x, y: p.y, z: p.z, h: p.h, size: r.range(0.94, 1.05), motion: rest, rest, walk: tb.motions.get(r.chance(0.7) ? gaits[0] : gaits[2])!, run: tb.motions.get(gaits[1])!, phase: r.next(), speed: 0, want: 0, was: rest, wasPhase: 0, fade: 0, goalX: p.x, goalZ: p.z, wait: o.doing === 'walk' ? r.range(0, 3) : 1e9, look: p.h, kind, slot, ground: p.y, flee: 0, pace: r.range(0.86, 1.14) * (r.chance(0.16) ? 1.28 : r.chance(0.24) || proto.age > 62 ? 0.76 : 1), lead: null, side: 0, beside: 1, stopped: false, hereX: NaN, hereZ: 0, soft: null, share: 0, far: 9, seen: false, known: null, dye: null as any };
         kind.members.push(m); this.members.push(m);
-        const d = (m.dye = dress(proto.wear, proto.dye, r, slot === 0)); d.forEach((v, i) => v.toArray(data, (slot * PER + 4 + i) * 4));
+        const d = (m.dye = dress(proto.wear, proto.dye, r, slot === 0, (g as any).spec?.clothes === 'notSkin')); d.forEach((v, i) => v.toArray(data, (slot * PER + 4 + i) * 4));
       });
       this.build(kind); this.kinds.push(kind);
       if (o.look) for (const m of kind.members) m.h = m.look = Math.atan2(o.look.x - m.x, o.look.z - m.z) + r.bell(0.12);

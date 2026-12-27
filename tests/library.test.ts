@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, test } from 'node:test';
+import { Assets } from '../engine/src/core/assets.ts';
+import { calledOf, named } from '../engine/src/core/licences.ts';
 import { LIBRARY, loadIndex, search, withNeeds } from '../tools/lib/library.mjs';
 
 const items: Record<string, any> = loadIndex(), all = Object.values(items);
@@ -31,4 +33,10 @@ describe('library', () => {
   test('needs never run in circles forever', () => { for (const it of all) assert.ok(withNeeds(new Set([it.id]), items).size > 0); });
   test('search finds things by plain words', () => { for (const [words, id] of [['neon sign', 'sign_neon_jp'], ['motel', 'facade_motel'], ['drinks machine', 'flat_vending']]) assert.ok(search(items, words, {}).slice(0, 5).some((h: any) => h.id === id), `"${words}" should find ${id}`); });
   test('the whole library stays below 140 MB', () => { let n = 0; for (const it of all) for (const p of Object.values<string>(it.files)) n += fs.statSync(path.join(LIBRARY, p)).size; assert.ok(n < 140e6, `${(n / 1e6).toFixed(0)} MB`); });
+});
+
+test('the credits name what somebody has made in words a player can read, not in the names of files, and a finished game knows them too', () => {
+  const items = loadIndex() as Record<string, any>, all = Object.entries(items).filter(([, i]) => i.licence && named(i)); assert.ok(all.length > 400); for (const [id, i] of all) { const c = calledOf({ ...i, id }); assert.ok(/^[A-Z0-9]/.test(c) && !/[_;:,(]/.test(c) && c.length > 3 && c.length < 90, `${id}: ${c}`); }
+  const some = ['breath_run', 'twig_snap', 'font_film', 'font_broadcast', 'police_vest', 'man_hoodie'], packed = Object.fromEntries(some.map((id) => [id, { ...items[id], id, about: undefined, called: calledOf({ ...items[id], id }) }])), lines = new Assets({ items: packed as any, bytes: async () => new Uint8Array() }).credits();
+  assert.ok(lines.includes('Panting after a run: ceberation (CC-BY-3.0)'), lines.join('\n')); assert.ok(lines.some((l) => /^People: /.test(l)) && lines.some((l) => /^Bookish serif of documentary film titles, Bold sans/.test(l))); assert.doesNotMatch(lines.join('\n'), /breath run|font film|man hoodie/);
 });

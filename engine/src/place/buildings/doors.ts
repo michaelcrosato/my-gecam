@@ -68,6 +68,19 @@ export function leaf(b: Builder, look: Look, style: DoorStyle, w: number, h: num
   const grip = age > 0.2 && look.worn('handle'), foot = age > 0.35 && style !== 'screen' && look.worn('kicks'); if (grip) b.tinted(1.9 - age, () => { for (const s of [1, -1]) b.with(new Object3D().matrix.clone().makeRotationY(s > 0 ? 0 : Math.PI), () => { b.card(grip.material, s * (w - 0.115), 0.98 - 0.2, t + 0.0035, 0.23, 0.4, grip.at); if (foot) b.card(foot.material, (s * w) / 2, 0.012, t + 0.0035, w * 0.86, 0.3, foot.at); }); });
 }
 
+/** What a kick leaves at the lock of a door that has held: along its edge the leaf is torn open to the pale wood, and slivers stand out of it. The same on both faces. */
+const TORN: readonly [y: number, wide: number][] = [[0.66, 0], [0.75, 0.011], [0.81, 0.007], [0.88, 0.021], [0.95, 0.014], [1.03, 0.027], [1.1, 0.012], [1.18, 0.017], [1.31, 0]];
+const SLIVERS: readonly [y: number, long: number, out: number][] = [[0.77, 0.12, 0.012], [0.84, 0.08, 0.024], [0.885, 0.13, 0.01], [0.94, 0.07, 0.03], [0.985, 0.12, 0.016], [1.05, -0.09, 0.022], [1.09, 0.1, 0.012], [1.14, -0.07, 0.026], [1.19, 0.09, 0.014]];
+function split(b: Builder, look: Look, w: number, t: number): void {
+  const raw = look.paint('#b57f45', { rough: 0.95 }), gap = look.paint('#17120d', { rough: 1 }), uv = [[0, 0], [0.02, 0], [0.02, 0.1], [0, 0.1]] as [number, number][];
+  for (const s of [1, -1]) {
+    const z = (t + 0.0016) * s; TORN.slice(1).forEach(([y, wide], i) => { const [y0, w0] = TORN[i]!, q: V3[] = [[w - w0, y0, z], [w + 0.001, y0, z], [w + 0.001, y, z], [w - wide, y, z]]; b.quad(raw, s > 0 ? q : [q[1]!, q[0]!, q[3]!, q[2]!], uv); });
+    b.bar(gap, TORN.map(([y, wide]) => [w - wide - 0.003, y, z] as V3), 0.003, 4);
+    for (const [y, long, out] of SLIVERS) b.bar(raw, [[w - 0.016, y, t * s], [w - 0.004 + out * 0.4, y + long, (t + out) * s]], 0.0042, 3);
+  }
+  b.quad(raw, [[w + 0.0015, 0.74, t], [w + 0.0015, 0.74, -t], [w + 0.0015, 1.22, -t], [w + 0.0015, 1.22, t]], uv);
+}
+
 interface Body { readonly position: Vector3 }
 type Noise = 'open' | 'creak' | 'close' | 'slam' | 'try' | 'knock' | 'kick' | 'burst' | 'slam in';
 const NOISES = { open: 'door_open_wood', creak: 'door_open_creak', close: 'door_close_wood', slam: 'door_slam' } as const;
@@ -104,6 +117,8 @@ export class Door {
   private t = 1;
   private seconds = 1;
   private burst = 0;
+  /** Degrees by which kicks have already pushed the leaf out of its frame, seconds since the last one, and what they have left at the lock. */
+  private sprung = 0; private struck = -1; private scars: Object3D | null = null; private readonly scar: () => Object3D;
   private knob = new Object3D();
   private rattle = 0;
   private toHigh: boolean;
@@ -114,6 +129,7 @@ export class Door {
     this.g = g; this.rooms = o.rooms; this.toHigh = o.high; this.width = o.width; this.rest = o.yaw; this.way = o.way;
     const s = o.spec, w = o.width - 0.006, h = o.height - 0.012, b = new Builder();
     this.bolt = !!s.locked; this.strength = s.strength ?? 1;
+    this.scar = () => { const c = new Builder(), all = new Group(); split(c, o.look, w, s.style === 'front' || s.style === 'metal' ? 0.022 : 0.018); for (const [, group] of c.meshes()) for (const m of [...group.children]) { m.userData.solid = false; all.add(m); } all.visible = false; this.object.add(all); return all; };
     leaf(b, o.look, s.style ?? 'panel', w, h, s.color ?? '#d6cfbf', s.age ?? 0.3);
     for (const [, group] of b.meshes()) for (const m of [...group.children]) this.object.add(m);
     hidden ??= new MeshBasicMaterial();
@@ -124,7 +140,7 @@ export class Door {
     this.object.position.set(o.at[0], o.at[1] + 0.008, o.at[2]);
     this.object.name = 'door';
     o.root.add(this.object);
-    this.angle = this.from = this.to = s.locked ? 0 : (s.open ?? 0) * 92;
+    this.angle = this.from = this.to = s.locked ? 0 : (s.open ?? 0) * 92; if (s.locked) this.scars = this.scar(); // made with the house, and not in the moment of the kick
     this.pose();
     this.object.updateWorldMatrix(true, true);
     g.world.add(solid, { solid: 'mesh', moves: true, surface: s.style === 'metal' ? 'metal' : 'wood' }); numbered(g, 'door', this);
@@ -132,11 +148,11 @@ export class Door {
     this.position.copy(o.root.localToWorld(mid.clone()));
     this.sides[0].copy(o.root.localToWorld(mid.clone().addScaledVector(n, -SIDE))); this.sides[1].copy(o.root.localToWorld(mid.clone().addScaledVector(n, SIDE)));
     const at = this.position.clone().setY(this.position.y + 1), can = () => !this.moving; // shut doors are used at their middle: the knob of a wide one is out of sight for who stands close
-    /** One that stands ajar is pushed open by walking on; whoever it opens towards has to pull. */
-    const pull = (who: Body) => this.angle < 8 || (this.angle < 60 && this.towards(who.position));
-    this.uses = [g.player.usable(at, { weak: true, label: 'Open the door', use: (who: Body = g.player) => void this.open(this.towards(who.position) ? 0.6 : 1.1), reach: 1.9, when: (who: Body = g.player) => can() && pull(who) && !this.locked }),
-      g.player.usable(this.knob, { weak: true, gaze: 0.9, label: 'Close the door', use: () => void this.close(), reach: 1.7, when: (who: Body = g.player) => can() && !pull(who) && !this.broken }),
-      g.player.usable(at, { weak: true, label: 'Kick the door in', use: () => void this.kick(), reach: 1.8, when: () => can() && this.angle < 8 && this.locked && this.strength > 0 }),
+    /** One that stands ajar is opened, not shut, from either side: that is what somebody before it wants. Walking on pushes it open as well, where it does not open towards him. */
+    const ajar = () => this.angle < 45; // from there on one walks through
+    this.uses = [g.player.usable(at, { weak: true, label: 'Open the door', use: (who: Body = g.player) => void this.open(this.towards(who.position) ? 0.6 : 1.1), reach: 1.9, when: () => can() && ajar() && !this.locked }),
+      g.player.usable(this.knob, { weak: true, gaze: 0.9, label: 'Close the door', use: () => void this.close(), reach: 1.7, when: () => can() && !ajar() && !this.broken }),
+      ...['Kick the door in', 'Kick it again'].map((label, again) => g.player.usable(at, { weak: true, label, use: () => void this.kick(), reach: 1.8, when: () => can() && this.angle < 8 && this.locked && this.strength > 0 && this.strength < this.full === !!again })),
       g.player.usable(at, { weak: true, label: 'Locked', use: () => this.try(), reach: 1.8, when: () => can() && this.angle < 8 && this.locked && this.strength <= 0 })];
   }
   /** The leaf on the plan when it stands open as wide as it goes: from its hinge to its edge. */
@@ -147,7 +163,7 @@ export class Door {
   /** Locking a door that stands open shuts it first: at once while the place is being built, later as by a hand. One that was kicked in is mended then. */
   get locked(): boolean { return this.bolt; }
   set locked(on: boolean) {
-    this.bolt = !!on; if (!on) return;
+    this.bolt = !!on; if (!on) return; this.sprung = 0; if (this.scars) this.scars.visible = false; else if (this.g.time === 0) this.scars = this.scar();
     if (this.broken) { this.broken = false; this.hold = this.full; } this.burst = 0;
     if (this.g.time === 0) { this.angle = this.from = this.to = 0; this.t = 1; this.pose(); this.object.updateWorldMatrix(true, true); } else if (this.angle > 0.5 ? this.to > 0 || this.t >= 1 : this.t < 1 && this.to > 0) this.close(0.6);
   }
@@ -158,9 +174,12 @@ export class Door {
     this.hold = this.full = n === 'never' ? 0 : n;
   }
   get isOpen(): boolean { return this.angle > 50; }
-  private pose(): void { this.object.rotation.y = this.rest + this.way * this.angle * RAD + Math.sin(this.rattle * 60) * this.rattle * 0.02; }
+  private pose(): void {
+    const t = this.struck, bends = t < 0 ? 0 : Math.max(-0.6, Math.exp(-t * 8) * Math.sin(t * 34) * 6.5); // the leaf gives under the boot and springs back against its frame
+    this.object.rotation.y = this.rest + this.way * (this.angle + this.sprung + bends) * RAD + Math.sin(this.rattle * 60) * this.rattle * 0.02;
+  }
   private go(to: number, seconds: number): Done {
-    this.waits = 0; this.gives = false; this.back.clear(); this.from = this.angle; this.to = to; this.seconds = Math.max(0.05, seconds); this.t = Math.abs(to - this.angle) < 0.5 ? 1 : 0;
+    this.waits = 0; this.gives = this.heedless = false; this.back.clear(); this.sprung = 0; this.from = this.angle; this.to = to; this.seconds = Math.max(0.05, seconds); this.t = Math.abs(to - this.angle) < 0.5 ? 1 : 0;
     const self = this;
     return { get done() { return self.t >= 1; } };
   }
@@ -188,7 +207,7 @@ export class Door {
   /** Degrees it stands open. */
   static readonly SHAPE: Shape = SHAPES.door;
   take(): number[] { return [this.angle]; }
-  give(n: readonly number[]): void { this.angle = this.from = this.to = Math.max(0, n[0]!); this.t = 1; this.burst = 0; this.pose(); }
+  give(n: readonly number[]): void { if (n[0]! > 1) this.sprung = 0; this.angle = this.from = this.to = Math.max(0, n[0]!); this.t = 1; this.burst = 0; this.pose(); }
   /** What was heard of it, in this order. */
   private readonly did = new Tally<Noise>();
   facts() { return { did: this.did.facts(), locked: this.bolt ? 1 : 0, broken: this.broken ? 1 : 0, holds: this.hold }; }
@@ -196,21 +215,28 @@ export class Door {
   private noise(x: Noise): void { this.did.add(x); this.heard(x); }
   private heard(x: Noise): void {
     const p = this.position; if (x === 'try') { this.rattle = 0.5; sfx(this.g, 'door_handle', p); return; } if (x === 'knock') { sfx(this.g, 'knock_door', p); maybe(() => this.g.sound.contact('hit', 'wood', p, 0.5)); return; }
-    if (x === 'kick' || x === 'burst') { this.g.cam.shake(1.1); sfx(this.g, 'knock_pound', p, 1.4); maybe(() => this.g.sound.contact('hit', 'wood', p, 1)); if (x === 'kick') { this.rattle = 0.5; return; } const at = this.object.localToWorld(new Vector3(this.width - 0.03, 1, 0)); maybe(() => { this.g.fx.burst('splinters', at, { size: 0.5 }); this.g.fx.burst('dust', at, { size: 0.6 }); }); return; }
+    if (x === 'kick' || x === 'burst') { this.g.cam.shake(x === 'kick' && this.full ? 1.8 : 1.1); sfx(this.g, 'knock_pound', p, 1.4); maybe(() => this.g.sound.contact('hit', 'wood', p, 1)); if (x === 'kick') { this.rattle = 0.5; if (this.full) this.scarred(); return; } const at = this.object.localToWorld(new Vector3(this.width - 0.03, 1, 0)); maybe(() => { this.g.fx.burst('splinters', at, { size: 0.5 }); this.g.fx.burst('dust', at, { size: 0.6 }); }); return; }
     if (x === 'slam in') { sfx(this.g, 'door_slam', p, 1.5); return; } sfx(this.g, NOISES[x], p);
   }
 
+  /** It has held, but not without a trace: it stands two fingers wide out of its frame, the wood at the lock is torn, and chips of it lie on the ground. */
+  private scarred(): void {
+    this.sprung = Math.min(5.4, this.sprung + 3.2); this.struck = 0; (this.scars ??= this.scar()).visible = true; this.pose(); this.object.updateWorldMatrix(true, true);
+    const at = this.object.localToWorld(new Vector3(this.width - 0.02, 0.97, 0)); maybe(() => { this.g.fx.burst('splinters', at, { size: 0.4 }); this.g.fx.burst('dust', at, { size: 0.45 }); });
+  }
   step(dt: number): void {
+    if (this.struck >= 0) { this.struck += dt; if (this.struck > 0.7) this.struck = -1; this.pose(); }
     if (this.rattle > 0) { this.rattle = Math.max(0, this.rattle - dt * 1.6); this.pose(); }
     if (follows(this.g)) { for (const me of playersOf(this.g) as readonly any[]) this.leads(me, dt); return; } // it stands where it is said to stand
     if (this.t >= 1) { this.giveWay(dt); return; }
-    const opens = this.to > this.from && !this.burst, inWay = opens && this.retreat();
+    const opens = this.to > this.from && !this.burst, inWay = opens && !this.heedless && this.retreat();
     const t = Math.min(1, this.t + dt / this.seconds), e = this.burst ? t : t * t * (3 - 2 * t), next = this.from + (this.to - this.from) * e;
-    if (!this.burst) { // it pushes whoever stands there aside, slowly, and never pins anybody to the wall
+    if (!this.burst && !this.heedless) { // it pushes whoever stands there aside, slowly, and never pins anybody to the wall
       const touch = this.blocked(next);
       if (touch === 2 || (this.gives && inWay)) {
         if (!opens) return; // shutting: it waits until the doorway is free
         // Its edge may be what he cannot get past: it goes back a little and waits until he is out of its swing. Against somebody behind it, or with no room to step back to, it comes to rest.
+        if (inWay && this.waits > 1.4 && this.angle < 45) { this.heedless = true; this.gives = false; this.back.clear(); this.from = this.angle; this.t = 0; return; }
         this.gives = inWay && (this.waits += dt) < 1.5; if (inWay && touch) this.angle = Math.max(0, this.angle - 110 * dt);
         this.from = this.angle; this.t = this.gives ? 0 : 1; if (!this.gives) this.to = this.angle; this.pose(); return;
       }
@@ -275,6 +301,8 @@ export class Door {
   private readonly back = new Map<unknown, Vector3>();
   /** How long somebody has been in its way, and whether it is waiting for him to get out of it. */
   private waits = 0;
+  /** He was asked to step back and could not, for there is no room: now it opens all the same, past him. Before that a small bathroom could hold somebody for ever who stood behind its door. */
+  private heedless = false;
   private gives = false;
   /** Room for a body there, and nothing between. */
   private roomAt(p: Vector3, from: Vector3): boolean {
