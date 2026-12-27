@@ -69,6 +69,11 @@ export function pagesOf(dir: string, first: Record<string, string> = {}, words?:
       while (i.frame < from + n && !s.screens.busy) { if (performance.now() - t > ms) throw new Error(`the game stands still: ${i.frame - from} of ${n} rounds in ${ms / 1000} s`); await new Promise((r) => setTimeout(r, 4)); }
     }, n, patience);
     const said = (): string[] => p.errors.map((e: any) => e.text.split('\n')[0]);
+    /** Without a graphics card a page can be so far behind that the press that starts the game is lost. A player presses once more. */
+    const begins = async (sel: string, press: (x: number, y: number) => Promise<unknown>): Promise<void> => {
+      if (!soft || sel !== '[data-id=play]') return; const begun = (): Promise<boolean> => p.eval(() => { const s = (globalThis as any).__gecamSession; return s.phase !== 'title' || s.screens.busy || s.building || !document.querySelector('[data-id=play]'); });
+      for (let i = 0; i < 3; i++) { for (let k = 0; k < 40; k++) { if (await begun()) return; await wait(150); } const c = await h.see(sel); await press(c.x, c.y); }
+    };
     const h = {
       beat, phase,
       p, eval: p.eval.bind(p) as (fn: any, ...a: any[]) => Promise<any>,
@@ -92,14 +97,9 @@ export function pagesOf(dir: string, first: Record<string, string> = {}, words?:
       async plug() { await p.gamepad.connect(); await beat(3); },
       /** As long as people hold a key, for what depends on that. */
       async hold(code: string) { await p.keyDown(code); await beat(3); await p.keyUp(code); await beat(); },
-      async click(sel: string) { const b = await h.see(sel); await p.click(b.x, b.y); await beat(); },
+      async click(sel: string) { const b = await h.see(sel); await p.click(b.x, b.y); await beat(); await begins(sel, (x, y) => p.click(x, y)); },
       /** A finger, down and up again at once: on a slow phone that is over before the game's next round, and has to count all the same. */
-      async tap(sel: string) {
-        const b = await h.see(sel); await h.tapAt(b.x, b.y); if (!soft || sel !== '[data-id=play]') return;
-        // Without a graphics card a page can be so far behind that the touch that starts the game is lost. A player touches once more.
-        const begun = (): Promise<boolean> => p.eval(() => { const s = (globalThis as any).__gecamSession; return s.phase !== 'title' || s.screens.busy || s.building || !document.querySelector('[data-id=play]'); });
-        for (let i = 0; i < 3; i++) { for (let k = 0; k < 40; k++) { if (await begun()) return; await wait(150); } const c = await h.see(sel); await h.tapAt(c.x, c.y); }
-      },
+      async tap(sel: string) { const b = await h.see(sel); await h.tapAt(b.x, b.y); await begins(sel, h.tapAt); },
       async tapAt(x: number, y: number) { await Promise.all([p.touch([{ id: 1, x, y }]), p.touch([])]); await beat(); },
       /** A finger that draws across the glass. */
       async swipe(x: number, y: number, by: number, steps = 8) { await p.touch([{ id: 2, x, y }]); for (let i = 1; i <= steps; i++) await p.touch([{ id: 2, x: x + (by * i) / steps, y }]); await p.touch([]); await beat(); },
