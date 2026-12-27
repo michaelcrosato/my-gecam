@@ -9,7 +9,7 @@ import { Gait } from './gait.ts';
 import { clearance, flatness, level, settle } from './lie.ts';
 import { grimace } from './grimace.ts';
 import { eyesOf, FACE, GARMENTS, type Prototype, secret, SOLID, standIn, TIPS } from './load.ts';
-import { ALL, LATE, TIP } from './blobs.ts';
+import { ALL, inOnePiece, LATE, TIP } from './blobs.ts';
 import { Blobs } from '../render/blobs.ts';
 import { blobLooks, dress, faceLook, forRays, PLAIN } from './look.ts';
 import { palmOf } from './palm.ts';
@@ -236,7 +236,7 @@ export class Body {
       const m = new SkinnedMesh(p.geometry, p.material); m.name = p.name; m.bindMode = DetachedBindMode; m.bind(p.loose ? (this.locks ??= new Bones(this.bones, proto.inverses)) : this.skeleton, id); m.boundingSphere = p.geometry.boundingSphere!; m.boundingBox = room; m.userData.rays = false; m.userData.solid = false; m.userData.dye = dye; m.updateMorphTargets(); size.add(m); this.meshes.push(m);
     }
     if (proto.blobs) {
-      const b = (this.blobs = new Blobs(proto.blobs.cloud, blobLooks(true), new Float32Array(ALL * 16), new Float32Array(ALL * 16), this.sk.P)); b.dye = dye; b.userData.solid = false; size.add(b); if (proto.blobs.loose) this.locks = new Bones(this.bones, proto.inverses);
+      if (notSkin) inOnePiece(proto.blobs.cloud); const b = (this.blobs = new Blobs(proto.blobs.cloud, blobLooks(true), new Float32Array(ALL * 16), new Float32Array(ALL * 16), this.sk.P)); b.dye = dye; b.userData.solid = false; size.add(b); if (proto.blobs.loose) this.locks = new Bones(this.bones, proto.inverses);
       const l = proto.lining!, m = new SkinnedMesh(l.geometry, l.material); m.name = 'lining'; m.bindMode = DetachedBindMode; m.bind(this.skeleton, id); m.boundingSphere = l.geometry.boundingSphere!; m.boundingBox = room; m.userData.rays = false; m.userData.solid = false; m.userData.dye = dye; size.add(m);
     }
     // In mirrors and bounced light each garment has its dye as one tint; where they could not be told apart, all of them have the mean of it.
