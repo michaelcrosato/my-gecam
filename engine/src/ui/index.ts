@@ -492,12 +492,16 @@ export class Ui implements UiPart {
   private writer(c: Ink): Writer { return { c, fill: this.white, style: this.look.style, large: this.hud.captions === 'large', cockpit: this.cockpit, him: [...this.bodies(), ...(this.marks?.taken(this.on) ?? [])], take: this.g.engine.view.cutAt }; }
   /** White as this machine's tape shows it: a poor one gives it a shimmer. */
   private get white(): Paint { const { tape } = this.g.engine.view.model, poor = tape ? Math.min(1, Math.max(0, (2.6 - tape.luma) / 0.75)) : 0; return poor > 0.05 ? { shimmer: poor } : WHITE; }
-  /** Where people are in the picture whom it shows large enough to be what it is about. The one who carries the camera is too near to be one of them, and nobody behind a wall is. */
+  /**
+   * Where people are in the picture whom it shows large enough to be what it is about, from the top of the head down to the ground: at a wheel, or on his knees, that begins much lower than where he stands. The one who
+   * carries the camera is too near to be one of them, and nobody behind a wall is.
+   */
   private bodies(): Rect[] {
     const { cam } = this.g, { W, H } = this.on, out: Rect[] = [];
-    for (const p of (this.peek('people')?.all ?? []) as readonly { position: Vector3 }[]) {
-      const far = p.position.distanceToSquared(cam.position); if (far > 260 || far < 0.8) continue; const at = cam.onScreen(p.position.clone().setY(p.position.y + 1.1)); if (!at) continue;
-      const m = at.size * H; if (m * 1.8 > H * 0.2) out.push({ what: 'filmed', x0: at.x * W - m * 0.36, x1: at.x * W + m * 0.36, y0: at.y * H - m * 0.78, y1: at.y * H + m * 1.05 });
+    for (const p of (this.peek('people')?.all ?? []) as readonly { position: Vector3; eye?(): Vector3 }[]) {
+      const far = p.position.distanceToSquared(cam.position); if (far > 260 || far < 0.8) continue;
+      const { y } = p.position, eye = p.eye?.(), head = eye && cam.onScreen(eye), at = head ?? cam.onScreen(p.position.clone().setY(y + 1.1)); if (!at) continue;
+      const m = at.size * H, [up, down] = head ? [0.2, Math.max(0.5, eye!.y - y + 0.05)] : [0.78, 1.05]; if (m * 1.8 > H * 0.2) out.push({ what: 'filmed', x0: at.x * W - m * 0.36, x1: at.x * W + m * 0.36, y0: at.y * H - m * up, y1: at.y * H + m * down });
     }
     return out;
   }
