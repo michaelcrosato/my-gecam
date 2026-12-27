@@ -499,7 +499,7 @@ const indoors = (g: any, s: any): boolean => up(g).some((p) => s.house.roomAt(p.
 /** Alone Sam speaks close to his own microphone; of two each speaks from where he stands, and only as long as he is there. For that he holds his breath: panting he would drown himself out. */
 const says = (g: any, n: number, text: string) => {
   const two = g.players.length > 1, who = g.players[n]; if (two && !up(g).includes(who)) return { done: true }; who.fear = Math.min(who.fear, 0.25);
-  return g.sound.speak(text, { voice: n ? 'woman' : 'man_young', name: n ? 'Kim' : 'Sam', must: true, ...(two ? { at: who } : {}) });
+  return g.sound.speak(text, { voice: n ? 'woman' : 'man_young', name: n ? 'Kim' : 'Sam', must: true, ...(two ? { at: who } : {}), ...(text.startsWith('[whisper]') ? { gain: 2 } : {}) }); // whispered right beside the microphone: over leaves and steps one has to understand it
 };
 const sam = (g: any, text: string) => says(g, 0, text), kim = (g: any, text: string) => (g.players.length > 1 ? says(g, 1, text) : { done: true });
 const behind = (g: any, metres: number, spread = 70, who = g.player): P2 => {

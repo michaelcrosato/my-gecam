@@ -66,7 +66,8 @@ g.sound.music('music_nature_film', { over: true }); yield g.sound.speak('At nigh
 Voices are rendered on this machine from your source: `./gecam build` and `test` do it by themselves, `./gecam voices games/x` at once. It finds out who speaks, through
 variables, small helpers, tables (`{ who: 'dale', text: '...' }`) and conditions (`if (p.name === 'Dale')`). What it cannot tell, and sentences nobody would say like that, it lists
 before it renders anything, once: change them, or give the command again and it goes on. Name a line without a speaker once: `g.sound.prepare(text, { voice })`. Every line is
-listened to and said again in other ways until it is understood. **Write
+listened to and said again in other ways until it is understood. A `[whisper]` of whoever holds the camera is soft
+beside his own steps: give it `gain: 2`, and look with `./gecam sound` how far it stands above the rest. **Write
 sentences out in full**: lists and `say(left > 1 ? 'Two left.' : 'One left.')` work, `say(`${left} left`)` only as far as the autopilot said it; the rest is a murmur.
 260 short lines are ready-made: `grep announcer_race library/voices/phrases.json`. Keep `games/<name>/voices` with the game.
 

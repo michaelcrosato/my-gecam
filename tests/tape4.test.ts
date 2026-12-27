@@ -3,8 +3,18 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { Stage } from '../tools/lib/stage.mjs';
+import { listen } from '../tools/lib/voices.mjs';
 
 const gpu = process.env.GC_GPU === 'swiftshader' ? 'swiftshader' : undefined, KEYS = { from: { found: 5, tape: 200, battery: 0.6 } };
+
+describe('TAPE 4 by ear', { timeout: gpu ? 2400000 : 600000 }, () => {
+  test('what Sam whispers right beside his own microphone stands above leaves and steps', async () => {
+    const s = await Stage.open(path.join(import.meta.dirname, '../games/tape4'), { gpu, width: 320, height: 240 }); try {
+      await s.call('begin', true, 1); const { heard } = await listen(s, { from: 1, to: 20 }), his = heard.filter((h: any) => h.speech && /^"(Nell\?|Their|Orange)/.test(h.what)), say = heard.filter((h: any) => h.speech).map((h: any) => `${h.what} ${h.db} dB, ${h.above} above the rest`).join('; ');
+      assert.ok(his.length >= 2, say); for (const h of his) assert.ok(h.above >= 6, `a whisper that drowns: ${say}`);
+    } finally { await s.close(); }
+  });
+});
 
 describe('TAPE 4 with the car keys', { timeout: gpu ? 2400000 : 600000 }, () => {
   let s: any; before(async () => { s = await Stage.open(path.join(import.meta.dirname, '../games/tape4'), { gpu, width: 320, height: 240 }); }); after(async () => { await s?.close(); });
