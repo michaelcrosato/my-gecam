@@ -32,7 +32,7 @@ export default game({
   peopleDetail: 0.67,   // nine of them in one page, and this lens shows no more
   actions: { shout: { type: 'button', pad: 'down', keys: 'H', label: 'Shout' }, map: { type: 'button', pad: ['touchpad', 'create'], keys: ['Tab', 'M'], label: 'What is left' }, melee: { type: 'button', pad: null, keys: null, label: 'Strike' } },
   help: [
-    'Shout first: {shout}. Some give up when told, some only with a gun on them: hold {aim}. Then hold {interact} beside them to cuff.',
+    'Shout first: {shout}. Some give up when told, some only with a gun on them: hold {aim}. Then hold {interact} to cuff them.',
     'Not all of them are armed. Shoot one who is not, or who has given up, and your career is over.',
     'Two hits and you are down. Twelve rounds, no more. Your torch gives you away: {light}.',
     'Rooms not cleared yet: {map}.',
