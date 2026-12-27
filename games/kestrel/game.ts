@@ -549,7 +549,7 @@ export default game({
     if (s.round) return;
     // How high she would be over the beginning of the strip if she went on like this. Whoever would reach it is not too low, however low it looks.
     const edge = way ? way.above + (p.verticalSpeed * way.left) / Math.max(20, p.speed) : 0, called = way?.say === 'low' && way.left < 700 && edge > 3 && p.controls.throttle > 0.25 ? null : way?.say;
-    const word = called ?? (way?.final && Math.abs(way.turn) < 15 && way.above > way.left * 0.055 && g.time > Math.max(s.near, (s.told.low ?? -99) + 12) && p.controls.throttle > 0.6 && !p.onGround && p.verticalSpeed < 1.5 && way.left > 150 ? 'down' : null);
+    const word = called ?? (way?.final && Math.abs(way.turn) < 15 && way.above > way.left * 0.055 && g.time > Math.max(s.near, (s.told.low ?? -99) + 12) && p.controls.throttle > 0.6 && p.ice <= 0.35 && !p.onGround && p.verticalSpeed < 1.5 && way.left > 150 ? 'down' : null); // with ice on her wings she sinks by herself: then the word is to keep some power
     if (word !== s.said && !p.onGround && g.time > 16 && !(word === 'climb' && (s.air < 20 || p.verticalSpeed > 1.5))) {
       s.said = word; const call = word && CALLS[word];
       if (call && g.time > (s.told[word] ?? -99) + 9) { s.told[word] = g.time; if (!g.auto) g.ui.tell(hands(word, p, way!.left), { seconds: 5 }); if (!p.pilot.talking && g.time > s.story) p.pilot.say(call.say[s.calls++ % call.say.length], { ...headset(p), mood: 'calm' }); }
@@ -580,7 +580,7 @@ export default game({
   challenges: {
     'dead-engine': {
       kind: 'moment', seconds: 15, verb: 'land', goal: 'The engine has quit. Glide her onto the beach strip', label: 'metres', target: 300, args: { leg: '0' },
-      set(g, { s, m }) { const p = s.plane; p.lands = false; p.levels = true; g.sky.wind.speed = 1.5; m.way = g.rng.pick([-1, 1]); m.put(s.stops[0], -290, 45 * m.way, 42, 0, 39); p.engine.on = false; p.controls.throttle = 0; p.flaps = 1; g.cam.mount(p, [0, 2.35, 5.5], { look: [0, -12] }); g.ui.tell('{stick.left} {stick.right} over to the strip, then let go', { seconds: 6 }); },
+      set(g, { s, m }) { const p = s.plane; p.lands = false; p.levels = true; g.sky.wind.speed = 1.5; m.way = g.rng.pick([-1, 1]); m.put(s.stops[0], -290, 45 * m.way, 42, 0, 39); p.engine.on = false; p.controls.throttle = 0; p.flaps = 1; g.cam.mount(p, [0, 2.35, 5.5], { look: [0, -12] }); g.ui.tell('A short {stick.left} or {stick.right} towards the strip, then let go', { seconds: 6 }); },
       // Once she is turned towards the strip, whoever lets go is brought into line with it
       watch: (_g, { s, m }) => { const strip = s.stops[0]; if (wrap(s.plane.heading - strip.route.at(0).heading) * -Math.sign(m.by(strip).side) > 6.5) s.plane.lands = true; return land(s, m, 0, 300); },
       autopilot(_g, { s, m }, pad) { const at = m.by(s.stops[0]); work(pad, s.plane, ontoLine(s.plane, s.stops[0].route.at(0).heading, at.side), down(s.plane, at)); },
