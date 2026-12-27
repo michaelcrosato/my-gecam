@@ -88,6 +88,12 @@ function pack(b: BlobColumns, W: Uint32Array, box: number[], at: Float32Array, l
   }
 }
 
+const sewn = new WeakSet<Cloud>();
+/**
+ * From now on cloth that belongs to no garment takes the dye of the top: a blouse under a cardigan, a belt, a scarf. For games in which nobody may look undressed (`notSkin`): in the light of a torch a white
+ * blouse is a bare chest, and a belt a bare belly. Once for each body, before the card has it.
+ */
+export function inOnePiece(c: Cloud): void { if (sewn.has(c)) return; sewn.add(c); const w = c.words; for (let o = 1; o < w.length; o += WORDS) if (((w[o]! >>> 16) & 7) === PART.clothes && !((w[o]! >>> 19) & 3)) w[o]! |= 1 << 19; }
 /** One blob in plain numbers: for tests, for the body that rays meet, for whoever wants to know. */
 export function blobAt(c: Cloud, i: number): { place: number[]; shape: number[]; alpha: number; color: number[]; normal: number[]; rough: number; joints: number[]; weights: number[]; part: number; code: number } {
   const o = i * WORDS, w = c.words, b = (v: number, k: number) => (v >>> (8 * k)) & 255, s = (v: number) => (v > 127 ? v - 256 : v) / 127, four = [0, 1, 2, 3];

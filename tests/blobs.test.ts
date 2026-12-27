@@ -1,5 +1,6 @@
 // People made of blobs: their files, their levels, how they are bent and what is made from them. The second half films one in the browser, beside the mesh he comes from.
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import path from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { deflateRawSync, inflateRawSync } from 'node:zlib';
@@ -15,9 +16,10 @@ import { J, JOINTS, N, Skeleton80 } from '../engine/src/people/rig.ts';
 import { shell } from '../engine/src/people/shell.ts';
 import { levelsAt, PART, PULL, STEPS, WORDS } from '../engine/src/render/blobs.ts';
 import { calm } from '../tools/lib/blobs-calm.mjs';
+import { onePiece } from '../tools/lib/blobs-worn.mjs';
 import { Stage } from '../tools/lib/stage.mjs';
 import { doll } from './helpers/doll.ts';
-import { bodies, clips, index, lab, load, read, slab, spot } from './people-lab.ts';
+import { bodies, clips, index, lab, LIB, load, read, slab, spot } from './people-lab.ts';
 
 const percent = (l: number[], p: number): number => [...l].sort((a, b) => a - b)[Math.min(l.length - 1, Math.floor(l.length * p))], S = (L: ArrayLike<number>, o: number): number[] => { const l = [[L[o], 0, 0], [L[o + 1], L[o + 2], 0], [L[o + 3], L[o + 4], L[o + 5]]]; return l.flatMap((r) => l.map((q) => r[0] * q[0] + r[1] * q[1] + r[2] * q[2])); };
 const strong = (b: Uint8Array) => deflateRawSync(b, { level: 9 }), item = (id: string): any => ({ id, ...index.man_denim_jacket });
@@ -40,6 +42,24 @@ function apart(a: BlobColumns, b: BlobColumns) {
   }
   return { place, shape, turn, weight, color: Math.sqrt(color) };
 }
+
+describe('what the people of the library wear', () => {
+  const people = Object.keys(index).filter((id) => index[id].files.blobs), worn = new Map<string, BlobColumns>(); before(async () => { for (const id of people) worn.set(id, (await readBlobFile(new Uint8Array(fs.readFileSync(path.join(LIB, index[id].files.blobs))), id)).blobs); });
+  test('top, trousers and shoes are each of one piece, so that a dye takes the whole garment and nothing else', () => {
+    const wrong: string[] = []; for (const [id, b] of worn) {
+      if (!b.worn) { wrong.push(`${id} does not say which garment each blob belongs to`); continue; } const n = [0, 0, 0, 0]; let head = 0; for (let i = 0; i < b.n; i++) { n[b.worn[i]]++; if (b.worn[i] && b.part[i] >= PART.face && b.part[i] <= PART.lid) head++; }
+      const { split, loose } = onePiece(b); if (split > 1000) wrong.push(`${id}: top and trousers part in the middle of one cloth, not at a hem (${split} pairs of neighbours)`); for (const k of [0, 1]) if (loose[k] > 0.03) wrong.push(`${id}: ${(loose[k] * 100).toFixed(1)} % of the ${['top', 'trousers'][k]} lies about in crumbs`);
+      if (head) wrong.push(`${id}: ${head} blobs of face or hair take a dye`); if (n[1] < 4000 || n[2] < 700 || n[3] < 500) wrong.push(`${id}: hardly anything is top (${n[1]}), trousers (${n[2]}) or shoes (${n[3]})`);
+    } assert.deepEqual(wrong, []);
+  });
+  test('coats, aprons and long shirts are of one garment down to the hem', () => {
+    for (const [id, hem] of Object.entries({ cook: 0.36, fighter_afghan: 0.6, man_heavy_coat: 0.68, woman_long_cardigan: 0.78, woman_wool_coat: 0.42 })) { const b = worn.get(id)!; let top = 0, all = 0; for (let i = 0; i < b.n; i++) { const y = b.place[i * 3 + 1]; if (b.part[i] === PART.clothes && y > hem && y < hem + 0.2 && Math.abs(b.place[i * 3]) < 0.3) { all++; if (b.worn![i] === 1) top++; } } assert.ok(top / all > 0.85, `${id}: only ${Math.round((top / all) * 100)} % of what hangs above the hem is top`); }
+  });
+  test('the way it is measured finds a shirt that is dyed in rags', () => {
+    const b = worn.get('man_dark_tshirt')!, rags = Uint8Array.from(b.worn!, (w, i) => (w === 1 && b.place[i * 3 + 1] < 1.1 + 0.08 * Math.sin(b.place[i * 3] * 150) * Math.cos(b.place[i * 3 + 2] * 130) ? 2 : w)), specks = Uint8Array.from(b.worn!, (w, i) => (w === 1 && i % 9 === 0 ? 2 : w)), good = onePiece(b); assert.ok(good.split < 200);
+    assert.ok(onePiece(b, rags).split > 1000, `${onePiece(b, rags).split}`); assert.ok(onePiece(b, specks).split > 5000 && onePiece(b, specks).loose[1] > 0.1);
+  });
+});
 
 describe('files of people made of blobs', () => {
   test('a file is small, and what comes out of it is what went in, as far as anybody can see', async () => {

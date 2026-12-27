@@ -7,10 +7,12 @@ import { ACTS, GAITS } from '../engine/src/people/acts.ts';
 import { mouthOf } from '../engine/src/people/face.ts';
 import { HABITS } from '../engine/src/people/habits.ts';
 import type { Person } from '../engine/src/people/index.ts';
+import { blobAt } from '../engine/src/people/blobs.ts';
 import { FITS } from '../engine/src/people/load.ts';
 import { dress, type Dye, likeSkin, worn } from '../engine/src/people/look.ts';
 import { J, N, PARENT, Skeleton80 } from '../engine/src/people/rig.ts';
 import { rounded, type Shape } from '../engine/src/people/shape.ts';
+import { PART } from '../engine/src/render/blob.ts';
 import { skinPieces } from '../engine/src/render/sync.ts';
 import { bodies, clips, DT, field, flat, held, house, index, lab, load, out, read, same, skinOf, slab, spot, state, V } from './people-lab.ts';
 import { slower } from './helpers/speed.ts';
@@ -65,6 +67,14 @@ describe('people', () => {
     const coat = { mean: [lin('#2b2825'), lin('#2a2725'), null] }, bright = (c: readonly number[]) => 0.2126 * c[0]! + 0.7152 * c[1]! + 0.0722 * c[2]!; assert.ok(likeSkin(coat.mean[0]!)); for (let seed = 1; seed <= 20; seed++) { const d = dress('none', coat, new Random(seed), true, true), c = worn(coat.mean[0]!, d[0]); assert.ok(!likeSkin(c), `coat ${seed}: ${c}`); assert.deepEqual(d[1], d[0], 'in one piece'); assert.ok(bright(c) > 1.5 * bright(coat.mean[0]!), 'so nearly black it would show nothing but the warm gleam of the lamp'); }
     assert.deepEqual(dress('none', null, new Random(2), true, true), dress('none', null, new Random(2), true)); assert.deepEqual(dress('none', coat, new Random(2), true), dress('none', null, new Random(2), true), 'without that wish it keeps its colour');
     const l = lab(3, true), top = (o: THREE.Object3D): THREE.Vector4 => { let d: any = null; o.traverse((x: any) => { d ??= x.userData.dye?.[0] ?? null; }); return d; }, mean = bodies.get('woman_cardigan')!.dye!.mean![0]!; l.g.spec = { clothes: 'notSkin' }; for (let i = 0; i < 12; i++) assert.ok(!likeSkin(worn(mean, top(l.people.add('woman_cardigan', { at: [i, 0] }).object))), `person ${i}`);
+  });
+  test('and that goes for every bit of cloth on the trunk, down to the blouse under the cardigan and the belt', async () => {
+    const lin = (v: number) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4); for (const id of ['woman_long_cardigan', 'woman_cardigan', 'woman_long_hair', 'man_hoodie', 'man_track_jacket', 'man_denim_cap', 'man_heavy_coat']) { // all whom one meets in WARRANT
+      const proto = bodies.get(id) ?? (await read(id)), { cloud } = proto.blobs!; bodies.set(id, proto); const l = lab(6, true); l.g.spec = { clothes: 'notSkin' }; for (let i = 0; i < 4; i++) {
+        let dye: Dye | null = null; l.people.add(id, { at: [i, 0] }).object.traverse((o: any) => { dye ??= o.userData.dye ?? null; }); const bare: string[] = []; let n = 0;
+        for (let k = 0; k < cloud.n[0]!; k += 2) { const b = blobAt(cloud, k); if (b.part !== PART.clothes || b.alpha < 0.3) continue; n++; const c = b.code ? worn(b.color.map(lin), dye![b.code - 1]!) : b.color.map(lin); if (b.code < 2 && c[1]! > 0.012 /* what is black shows nothing */ && likeSkin(c)) bare.push(`${b.color.map((v) => Math.round(v * 255))} at ${b.place.map((v) => v.toFixed(2))}, garment ${b.code}`); }
+        assert.ok(n > 3000 && bare.length < n * 0.02, `${id} ${i}: ${bare.length} of ${n} bits of cloth would look like skin, such as ${bare.slice(0, 3).join(' | ')}`); }
+    }
   });
   test('whoever takes the place of somebody wears his clothes; every further one of a kind has others', () => {
     const l = lab(7, true), dye = (p: Person): string => { let d = ''; p.object.traverse((o: any) => { if (!d && o.userData.dye) d = JSON.stringify(o.userData.dye); }); return d; }, add = (o = {}) => l.people.add('man_denim_jacket', { at: [0, 0], ...o });
