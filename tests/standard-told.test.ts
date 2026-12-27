@@ -53,6 +53,15 @@ describe('places', () => {
   test('where nothing is in the way each line has the place of its machine: under the counter, in the lower third, over the panel of a cockpit', () => {
     for (const style of STYLES) for (const cockpit of [false, true]) { const on = PICTURES['16:9'], told = new Told(); told.put(writer(style, [], { cockpit }), on, new Room(), input, [OFFER, GOAL]); const [offer, goal] = ['offer', 'message'].map((w) => told.taken.find((r) => r.what === w)!), top = goal.y0 < 160, where = `${style}${cockpit ? ' in a cockpit' : ''}: ${JSON.stringify(told.taken)}`; assert.equal(top, cockpit || style === 'tape' || style === 'evidence', where); assert.ok(Math.abs(offer.x0 + offer.x1 - on.W) < 4, where); assert.ok(cockpit ? offer.y1 < 290 : offer.y0 > 300, where); if (style !== 'film' && !cockpit) assert.equal(goal.x0, on.left, where); }
   });
+  test('beside a caption there is no column of single words: it goes above it, or waits', () => {
+    const says: Line[] = [{ kind: 'goal', text: 'Flash your lights to start: {interact}' }, { kind: 'tip', text: 'The gap that decides is getting smaller.' }, GOAL, TIP]; let above = 0;
+    for (const style of STYLES) for (const l of says) for (const on of [PICTURES['4:3'], new Space({ aspect: 8 / 9, samples: 480, lines: 480 })]) {
+      const told = new Told(), room = new Room(), caption = on.left + (on.right - on.left) * 0.6; room.take('caption', on.left, on.foot - 170, caption, on.foot - 70); room.take('stamp', on.left, on.foot - 60, on.left + 200, on.foot); told.put(writer(style, [], { large: true }), on, room, input, [l]);
+      for (const laid of [...(told as any).cache.values()][0].slice(1)) { const words = laid.rows.reduce((n: number, r: any) => n + r.bits.length, 0); assert.ok(laid.rows.length * 1.5 <= words, `${style}: ${words} words in ${laid.rows.length} rows`); }
+      const at = told.taken[0]; if (at && at.y1 <= on.foot - 170) above++;
+    }
+    assert.ok(above > 20, `${above} above the caption`);
+  });
   test('without any place it waits, says so, and comes as soon as there is one', () => {
     const on = PICTURES['4:3'], told = new Told(), full = new Room(); full.take('board', 0, 0, on.W, on.H); const lost = told.put(writer('tape'), on, full, input, [OFFER, GOAL]); assert.deepEqual([lost, told.taken.length, told.lacks], [42, 0, true]);
     assert.equal(told.put(writer('tape'), on, new Room(), input, [OFFER, GOAL], true), 0, 'only tried'); assert.equal(told.taken.length, 0); told.put(writer('tape'), on, new Room(), input, [OFFER, GOAL]); assert.deepEqual([told.taken.length, told.lacks], [2, false]);
