@@ -91,7 +91,9 @@ export function screen({ stages, id, build, title, drawn: [loading, error, error
       }
       if (n === undefined) return frames();
       if (n < whole && t - last < 60) return; last = t; // things come by the dozen
-      if (unit) count.textContent = fill(text[unit], { n: Math.floor(n), all: Math.round(whole) }); move([[part(p, Math.min(1, n / whole)), 1]], unit === 'mb' ? 350 : 160);
+      // On a slow line the reading takes most of the time: it gets the share of the bar that it turns out to need.
+      if (k === 'tape' && n > 0.2 && t - since > p.ms * 2) { const ms = ((t - since) * whole) / n, sum = all - p.ms + ms; let from = 0; for (const [id, own] of list) { plan[id].from = from / sum; from += id === k ? ms : own; plan[id].to = from / sum; } }
+      if (unit) count.textContent = fill(text[unit], { n: unit === 'mb' && n < 9.95 ? n.toFixed(1) : Math.floor(n), all: Math.round(whole) }); move([[part(p, Math.min(1, n / whole)), 1]], unit === 'mb' ? 350 : 160);
     };
     return { stage, end: () => { if (now) took[now] = Math.round(performance.now() - since); now = null; move([[1, 1]], 200); return took; } }; // full at last, while the screen goes
   };
