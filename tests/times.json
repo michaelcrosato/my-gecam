@@ -32,6 +32,7 @@
  "input-pure.test.ts": 1,
  "input.test.ts": 1,
  "join.test.ts": 1,
+ "kestrel": 30,
  "library.test.ts": 1,
  "light.test.ts": 1,
  "nature-ends.test.ts": 5,

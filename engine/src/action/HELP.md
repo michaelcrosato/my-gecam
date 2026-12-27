@@ -18,7 +18,7 @@ export default game({ title: 'UNIT 12', camera: 'hi8', date: '1993-11-12 23:20',
 **Player**
 ```ts
 g.player.walk({ at: [0, 4], facing: 0 });   // more: as (then also name, voice), health 100, speed 1.75, run 4.6 (m/s), jump (true: a phone gets a button for it too; false: he cannot), stamina 14 (seconds of running), hits, mercy, heals, sleeves, gloves
-g.player.drive(car);  g.player.drive(car, { gears: 'manual' });  g.player.fly(plane);
+g.player.drive(car);  g.player.drive(car, { gears: 'manual' });  g.player.fly(plane);   // gears by the player's choice: choices: { gears: ['Gears', { auto: 'Automatic', hand: 'By hand' }, 'auto'] }; then How to play has the keys
 g.player.boards(car);   // he gets in and out himself, at the door, with interact: needs controls: ['shooter', 'drive'], all about it in `help input`
 g.cam.cut(() => { g.player.walk({ at: [2, 0] }); g.cam.held('hand'); });   // your scene puts him out. What a later walk() does not name stays: wounds, pace, clothes
 const open = g.player.usable(door, { label: 'Open', use: () => swing(), hold: 0, reach: 2.1, when: () => !locked });  open.remove();

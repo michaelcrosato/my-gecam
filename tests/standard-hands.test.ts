@@ -54,7 +54,8 @@ describe('with a controller', { timeout: 900000 }, () => {
   });
   test('whoever shifts by hand finds the keys for it there', async () => {
     const h = await open('tv', { controls: 'drive' }), rows = () => h.eval(() => [...document.querySelectorAll('.how .key')].map((e) => e.lastElementChild!.textContent));
-    for (const manual of [false, true]) { await h.eval((on: boolean) => { const s = (globalThis as any).__gecamSession; s.run.player.manual = on; s.screens.how(); }, manual); await h.see('.how'); await h.beat(3); const all = await rows(); assert.equal(all.includes('Gear up') && all.includes('Gear down'), manual, all.join(', ')); await h.key('Escape'); await h.beat(3); }
+    // The third: on the title, where the demo drives automatic, and he has chosen it for himself.
+    for (const [manual, chosen] of [[false, false], [true, false], [false, true]] as const) { await h.eval((on: boolean, chosen: boolean) => { const s = (globalThis as any).__gecamSession; s.run.player.manual = on; Object.defineProperty(s.choices, 'rows', { get: () => [{ id: 'gears', value: chosen ? 'hand' : 'auto' }], configurable: true }); s.screens.how(); }, manual, chosen); await h.see('.how'); await h.beat(3); const all = await rows(); assert.equal(all.includes('Gear up') && all.includes('Gear down'), manual || chosen, all.join(', ')); await h.key('Escape'); await h.beat(3); }
     await h.close();
   });
   test('where it does not fit the lower edge fades and an arrow says so, until the right stick has brought the end', async () => {
