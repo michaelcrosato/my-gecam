@@ -1,0 +1,99 @@
+/* A video recorder's menu beside the picture it changes. The blue is the one a deck shows when there is no tape in it, as in gecam's own loading screen. */
+@font-face{font-family:Broadcast;src:url(fonts/broadcast.woff2) format("woff2");font-display:swap}
+@font-face{font-family:Hand;src:url(fonts/hand.woff2) format("woff2");font-display:swap}
+@font-face{font-family:Typewriter;src:url(fonts/typewriter.woff2) format("woff2");font-display:swap}
+@font-face{font-family:Race;src:url(fonts/race.woff2) format("woff2");font-display:swap}
+@font-face{font-family:Gothic;src:url(fonts/gothic-jp.woff2) format("woff2");font-display:swap}
+@font-face{font-family:Film;src:url(fonts/film.woff2) format("woff2");font-display:swap}
+:root{--blue:#1a27a6;--ink:#f1eee4;--deep:#111a78;color-scheme:dark;
+ /* The picture is 4:3 and as high as the window; what is left beside it is the menu. --u: a hundredth of the window's height, less in a narrow column. */
+ --pw:min(133.34dvh,100vw - max(300px,25vw));--cw:calc(100vw - var(--pw));--u:max(6.6px,min(1dvh,var(--cw)/45));--pad:calc(var(--u)*4)}
+*{box-sizing:border-box;margin:0;padding:0}
+html{background:var(--blue);-webkit-text-size-adjust:100%;scrollbar-width:none;overscroll-behavior:none}
+html::-webkit-scrollbar{display:none}
+body{overflow-x:clip;font:400 max(calc(var(--u)*2.15),15.5px)/1.34 Broadcast,"Helvetica Neue",Arial,sans-serif;color:var(--ink);background:var(--blue);-webkit-tap-highlight-color:transparent}
+ul{list-style:none}button{font:inherit;color:inherit;background:none;border:0;text-align:start;width:100%}i{font-style:normal}a{color:inherit}
+
+#tv{position:fixed;inset:0 0 0 auto;width:var(--pw);overflow:hidden;background:var(--blue);touch-action:pan-y}
+#tv video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;visibility:hidden}
+#tv video.up{visibility:visible}#tv.blue video{visibility:hidden}
+#tv.plays{cursor:pointer}
+.sign{position:absolute;right:6%;top:7%;height:7.4%;visibility:hidden}.sign svg{height:100%;width:auto;display:block}
+#tv.blue .sign{visibility:visible}
+
+#menu{position:relative;width:var(--cw);min-height:100dvh;padding:max(calc(var(--u)*5),48px) 0 0} /* 52in1's own bar is 43 high */
+section{padding:0 var(--pad) 0 max(var(--pad),env(safe-area-inset-left));max-width:calc(var(--u)*58);margin:0 0 calc(var(--u)*11) auto}
+h1 svg,h2 svg{display:block;width:auto}h1 svg{height:calc(var(--u)*5.6)}h2 svg{height:calc(var(--u)*4.3)}
+h1,h2{margin:0 0 calc(var(--u)*2) -.1em;line-height:0;display:grid;gap:calc(var(--u)*.5)}
+section p{max-width:36em;text-wrap:pretty;margin-bottom:calc(var(--u)*2.4)}
+.need{display:none;padding:.7em .9em;background:var(--deep)}.nogpu .need{display:block}
+.small{opacity:.78;margin-top:calc(var(--u)*3)}
+
+/* One line of the menu. The one that is on is a plate, as in every menu of a gecam game. */
+.row{display:block;position:relative;z-index:0;margin:0 -1.1em;padding:0 1.1em;text-decoration:none;cursor:pointer;outline:0;scroll-margin:calc(var(--u)*8) 0 calc(var(--u)*10)}
+.line{display:flex;width:calc(100% + 2.2em);align-items:center;min-height:max(calc(var(--u)*4.7),46px);font-size:1.12em}
+.line.on{background:var(--ink);color:#0b0f3c}.row.on{outline:3px solid transparent;outline-offset:-3px} /* seen where a contrast theme takes the colours away */
+.row:active{transform:translateY(1px)}
+
+/* The tapes. Off: a title in its own lettering. On: the label, card or caption it has in its game. */
+.tape{height:calc(var(--u)*11.4);padding-top:calc(var(--u)*1);margin-bottom:calc(var(--u)*.7)}
+.tape::before{content:"";position:absolute;z-index:-1;inset:0;visibility:hidden}.tape.on::before,.tape.on::after{visibility:visible}
+.name{display:flex;align-items:center;height:calc(var(--u)*6.4);white-space:nowrap}
+.about{display:block;white-space:nowrap;opacity:.8;font-size:calc(var(--u)*2.28)}.on .about{opacity:1}
+.tag{position:absolute;visibility:hidden}.on .tag{visibility:visible}
+
+.station .name{font-size:calc(var(--u)*3.2);line-height:1.06;letter-spacing:.01em}.station .one{font-size:calc(var(--u)*3.45)}
+.station::before{bottom:calc(var(--u)*3.5);top:0;background:linear-gradient(#2f57d6,#0f1c66);border-bottom:calc(var(--u)*.45) solid #cf2237}
+.station.on .name{text-shadow:.06em .07em 0 #050a2c}.station.on .about{color:#ffd84a;text-shadow:.07em .08em 0 #050a2c;transform:translateY(calc(var(--u)*.35))}
+.six{position:absolute;right:1em;top:calc(var(--u)*.6);width:calc(var(--u)*6.3);height:calc(var(--u)*6.3);border-radius:50%;display:grid;place-items:center;font:italic 400 calc(var(--u)*4.4)/1 Broadcast;color:var(--blue);background:var(--ink);padding-right:.12em}
+.station.on .six{color:#fff;background:linear-gradient(#3a62d8,#101f70);box-shadow:inset 0 0 0 calc(var(--u)*.5) #fff,0 calc(var(--u)*.3) 0 #050a2c}
+
+.race .name{font:400 calc(var(--u)*4.05)/1 Race;letter-spacing:-.01em;position:relative}
+.race::before{background:#0a0a0c}.race .tag{left:1.1em;top:calc(var(--u)*-.8);z-index:1;display:flex;font:400 calc(var(--u)*1.75)/1.4 Gothic;transform:skewX(-12deg)}
+.tag b{font-weight:400;padding:0 .5em}.tag b:first-child{background:#f2c81e;color:#0a0a0c}.tag b+b{background:#c4152c}
+.race.on .name{padding-top:calc(var(--u)*1);-webkit-text-stroke:calc(var(--u)*.55) #c4152c;paint-order:stroke fill}.race.on .about{color:#f5d633;transform:skewX(-10deg)}
+
+.film .name{font:400 calc(var(--u)*3.3)/1.08 Film;letter-spacing:.05em}.film .about{font-family:Film;line-height:1.22}
+.film::before{background:#17120d}.film.on{color:#f3ecdb}.film.on .about{border-top:max(1px,calc(var(--u)*.14)) solid #f3ecdb80;padding-top:calc(var(--u)*.25);margin-top:calc(var(--u)*-.25)}
+
+.evidence .name{font:400 calc(var(--u)*6)/1 Typewriter;letter-spacing:-.04em}.evidence .about{font-family:Typewriter;letter-spacing:-.045em}
+.evidence::before{background:#e6ddc9;box-shadow:inset 0 0 0 calc(var(--u)*.5) #e6ddc9,inset 0 0 0 calc(var(--u)*.75) #b3202a;transform:rotate(.7deg);inset:calc(var(--u)*-.6) 0 calc(var(--u)*-.2)}
+.evidence::after{content:"EVIDENCE";position:absolute;visibility:hidden;left:calc(var(--u)*.7);right:calc(var(--u)*.7);top:calc(var(--u)*.05);background:#b3202a;color:#f3eee0;font-size:calc(var(--u)*1.5);line-height:1.35;letter-spacing:.3em;text-align:center;text-indent:.3em;transform:rotate(.7deg)}
+.evidence.on{color:#1d1e22}.evidence.on .name{padding-top:calc(var(--u)*1.5)}
+
+.hi8 .name{font:400 calc(var(--u)*8.2)/1 Hand;letter-spacing:.02em}.hi8 .about{font:400 calc(var(--u)*3)/1 Hand;letter-spacing:.02em}
+.hi8::before{background:linear-gradient(#20356d calc(var(--u)*1.5),#d8472c 0 calc(var(--u)*1.85),#e9a23a 0 calc(var(--u)*2.2),#ebe5d5 0);border-radius:calc(var(--u)*.8);transform:rotate(-.8deg);inset:calc(var(--u)*-1.1) 0 calc(var(--u)*-.2)}
+.hi8::after{content:"Hi8";position:absolute;visibility:hidden;left:1.2em;top:calc(var(--u)*-.95);font-size:calc(var(--u)*1.35);line-height:1.2;color:#ebe5d5;transform:rotate(-.8deg)}
+.hi8.on{color:#1b2550}.hi8.on .name{padding-top:calc(var(--u)*.9)}
+
+/* What the button does, for whatever is in the hands, and that there is more below. It keeps its place when it says nothing: a page that changed its height would choose another line. */
+#do{position:sticky;bottom:0;display:flex;align-items:center;justify-content:space-between;gap:1em;padding:calc(var(--u)*4.2) var(--pad) max(calc(var(--u)*1.6),env(safe-area-inset-bottom)) max(var(--pad),env(safe-area-inset-left));max-width:calc(var(--u)*58);margin:0 0 0 auto;background:linear-gradient(#1a27a600,var(--blue) 42%);pointer-events:none}
+#do a{display:flex;align-items:center;gap:.6em;min-height:1.7em;font-size:1.12em;text-decoration:none;cursor:pointer;pointer-events:auto}#do a svg{height:1.7em;width:auto;flex:none}
+#more{width:auto;padding:.3em;margin-right:-.3em;cursor:pointer;pointer-events:auto}#more svg{display:block;height:calc(var(--u)*2.6);width:auto;transform:rotate(90deg)}
+#do .off{visibility:hidden}[data-by=touch] #more{display:none}
+[data-by=touch] #do{padding-top:calc(var(--u)*1.6)}[data-by=touch] #do a{flex:1;justify-content:center;white-space:nowrap;min-height:54px;background:var(--ink);color:#0b0f3c}
+
+/* Held upright: the picture above, the menu below it. */
+@media (max-aspect-ratio:1/1){
+ :root{--u:min(100vw/44,12px);--ph:min(75vw,46dvh);--pad:calc(var(--u)*2.6)}
+ #tv{inset:0 0 auto;width:100%;height:var(--ph);z-index:2}
+ #menu{width:100%;padding-top:calc(var(--ph) + var(--u)*3)}
+ section,#do{max-width:calc(var(--u)*44);margin-left:auto;margin-right:auto}section{margin-bottom:calc(var(--u)*8)}
+ .row{scroll-margin-top:calc(var(--ph) + var(--u)*3)}
+ #do{z-index:1}
+}
+/* A phone between the bars of its browser: everything above the first tape a little lower, so that the button at the foot does not lie on it. */
+@media (max-aspect-ratio:1/1) and (max-height:745px){
+ :root{--ph:min(75vw,39dvh)}#menu{padding-top:calc(var(--ph) + var(--u)*1.8)}h1 svg{height:calc(var(--u)*4.5)}h1{margin-bottom:calc(var(--u)*1.2)}section p{font-size:15px;line-height:1.3;margin-bottom:calc(var(--u)*1.2)}
+ [data-by=touch] #do{padding-top:var(--u);padding-bottom:max(var(--u),env(safe-area-inset-bottom))}[data-by=touch] #do a{min-height:50px}
+}
+/* An old, squarish screen: the whole picture, with the blue above and below it. */
+@media (min-aspect-ratio:1/1) and (max-aspect-ratio:3/2),(min-aspect-ratio:1/1) and (max-width:760px){#tv video{object-fit:contain}}
+/* A laptop's window under its browser's bars: the five tapes and the prompt still fit. */
+@media (min-aspect-ratio:1/1) and (min-height:501px) and (max-height:720px){:root{--u:max(6px,min(.92dvh,var(--cw)/45))}#menu{padding-top:max(calc(var(--u)*3.5),44px)}}
+/* A phone lying down: no room for more than the menu. */
+@media (max-height:500px) and (min-aspect-ratio:1/1){:root{--pad:16px}#menu{padding-top:16px}[data-by=touch] #do a{min-height:46px}}
+
+/* On the way into a game its own first screen stands here already (tools/lib/loading.mjs). */
+.gone #tv,.gone #menu{visibility:hidden}
+{{loading-css}}

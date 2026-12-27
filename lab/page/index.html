@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>gecam — Games that look like somebody filmed them</title>
+<meta name="description" content="A game engine for AI agents that simulates the camera: the lens, the tape, the hand that shakes. Play five games made with it, and see one TV report through eight cameras of the 1980s and 90s.">
+<meta name="theme-color" content="#1a27a6">
+<link rel="icon" href="pics/icon.png">
+<meta name="hub:catalogue" content="1">
+<meta name="hub:type" content="Tool">
+<meta name="hub:genre" content="Tech Demo">
+<meta name="hub:tags" content="3d, first-person, gamepad, touch, educational">
+<meta name="hub:controls" content="Up/Down or mouse to choose a tape; Enter or Cross to play it; L1/R1 to change the chapter; Tap to play a tape on a phone">
+<meta name="hub:model" content="{{model}}">
+<meta name="hub:effort" content="{{effort}}">
+<meta name="hub:harness" content="{{harness}}">
+<meta name="hub:dualsense" content="light bar, haptics, adaptive triggers, motion, microphone">
+<meta name="hub:session" content="0">
+<style>{{css}}</style>
+</head>
+<body>
+<div id="tv" aria-hidden="true"><video class="up" data-of="report" muted playsinline poster="pics/report.webp"></video><span class="sign">{{rom:PLAY ▶}}</span></div>
+
+<main id="menu">
+  <section>
+    <h1>{{rom:NOBODY}}{{rom:FILMED THIS}}</h1>
+    <p>gecam is a game engine for AI agents. It simulates the camera: the lens, the tape, the hand that shakes. Five games are made with it.</p>
+    <p class="need" tabindex="-1">This browser has no WebGPU. The footage plays here; for the games, open this page in a current Chrome on a computer with a graphics card, or on a recent phone.</p>
+    <ul>
+      <li><a class="row tape station" id="big-feet" data-film="big-feet" href="play/big-feet.html"><span class="name">BIG FEET,<br>SMALL TOWN</span><i class="six" aria-hidden="true">6</i><span class="about">A TV crew, and something behind it</span></a></li>
+      <li><a class="row tape race" id="wangan" data-film="wangan" href="play/wangan.html"><i class="tag" lang="ja"><b>実録</b><b>車載カメラ</b></i><span class="name" data-t="WANGAN 0:43">WANGAN 0:43</span><span class="about">Three street duels before dawn</span></a></li>
+      <li><a class="row tape film" id="kestrel" data-film="kestrel" href="play/kestrel.html"><span class="name">LAST MAIL<br>TO KESTREL</span><span class="about">Four landings in an old bush plane</span></a></li>
+      <li><a class="row tape evidence" id="warrant" data-film="warrant" href="play/warrant.html"><span class="name">WARRANT</span><span class="about">A raid from a vest camera</span></a></li>
+      <li><a class="row tape hi8" id="tape4" data-film="tape4" href="play/tape4.html"><span class="name">TAPE 4</span><span class="about">Something follows your light</span></a></li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>{{rom:ONE REPORT,}}{{rom:EIGHT CAMERAS}}</h2>
+    <p>The same six seconds through every camera in the engine. Each has its own lens, its own sensor, its own tape or film. None of it is a filter.</p>
+    <ul>
+      <li><button class="row line" data-film="cam-betacam" data-same="cam">TV crew's Betacam</button></li>
+      <li><button class="row line" data-film="cam-hi8" data-same="cam">Hi8 camcorder</button></li>
+      <li><button class="row line" data-film="cam-vhs" data-same="cam">VHS camcorder</button></li>
+      <li><button class="row line" data-film="cam-dashcam" data-same="cam">Police car camera</button></li>
+      <li><button class="row line" data-film="cam-onboard" data-same="cam">Race car camera</button></li>
+      <li><button class="row line" data-film="cam-cctv" data-same="cam">Security camera</button></li>
+      <li><button class="row line" data-film="cam-film16color" data-same="cam">16 mm film, colour</button></li>
+      <li><button class="row line" data-film="cam-film16" data-same="cam">16 mm film, black and white</button></li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>{{rom:SEVENTY PEOPLE}}{{rom:WHO DON'T EXIST}}</h2>
+    <p>The whole cast is invented. One sentence, an image generator and eleven minutes, and somebody new walks, talks and holds a microphone. As on television, the tape hides faces unless you say otherwise.</p>
+    <ul>
+      <li><button class="row line" data-film="cast" data-same="cast">Faces shown</button></li>
+      <li><button class="row line" data-film="hidden" data-same="cast">Faces hidden</button></li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>{{rom:ASK YOUR AGENT}}{{rom:FOR A TAPE}}</h2>
+    <p>Give it the repository and say what you want to see. An agent that had never used gecam made this report from the guide alone.</p>
+    <ul>
+      <li><a class="row tape station" id="post-and-all" data-film="report" data-verb="Watch" href="play/post-and-all.html"><span class="name one">POST AND ALL</span><i class="six" aria-hidden="true">6</i><span class="about">Fifty seconds of television, 1991</span></a></li>
+      <li><a class="row line" data-film="report" href="https://github.com/michaelcrosato/my-gecam" target="_blank" rel="noopener">gecam on GitHub</a></li>
+    </ul>
+    <p class="small">Free under the Apache License 2.0: use it for anything, change it, sell what you make with it. <a href="licences.txt" target="_blank" rel="noopener">All licences</a></p>
+  </section>
+
+  <div id="do"><a class="off"></a><button id="more" tabindex="-1" aria-label="More below">{{rom:▶}}</button></div>
+</main>
+{{loading}}
+<script>{{js}}</script>
+</body>
+</html>
