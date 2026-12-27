@@ -4,6 +4,7 @@
 //   GC_GPU=swiftshader   without a graphics card
 //   GC_PICTURES=yes      every test with real pictures
 //   GC_SLOW=500          holds every round up by half a second: a machine that is far too slow, to find out on a fast one what still hangs on speed.
+//   GC_THROTTLE=20       a processor twenty times slower in everything the page does: to find out what hangs on the order in which things are told.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -16,9 +17,9 @@ import { tagOf, wordsOf } from '../tools/lib/lines.mjs';
 import { takeSlot } from '../tools/lib/queue.mjs';
 import { serve } from '../tools/lib/serve.mjs';
 
-const soft = process.env.GC_GPU === 'swiftshader', lag = +(process.env.GC_SLOW ?? 0), blind = !process.env.GC_PICTURES;
+const soft = process.env.GC_GPU === 'swiftshader', lag = +(process.env.GC_SLOW ?? 0), throttle = +(process.env.GC_THROTTLE ?? 0), blind = !process.env.GC_PICTURES;
 /** Milliseconds after which something is taken to be broken. Only a failing test ever waits that long. */
-const PATIENCE = lag ? 240000 : soft ? 90000 : 40000;
+const PATIENCE = lag || throttle ? 240000 : soft ? 90000 : 40000;
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** Every page begins as on a first visit, whatever a failed test has left behind; loading it again is the second visit. */
 const CLEAN = `if(!sessionStorage.visited){sessionStorage.visited='yes';localStorage.clear()}`;
@@ -59,7 +60,7 @@ export function pagesOf(dir: string, first: Record<string, string> = {}, words?:
     for (let tries = 0; ; tries++) try { return await openNow(shape, query); } catch (e: any) { if (tries >= 12 || !/OUT_OF_DEVICE_MEMORY|OutOfMemory|vkCreateDevice|requestDevice/.test(String(e.message))) throw e; await wait(15000); }
   };
   async function openNow(shape: keyof typeof SHAPES, query: Record<string, string>) {
-    const p = await browser.newPage(SHAPES[shape]); await p.goto(`${server.url}?${new URLSearchParams({ ...first, ...query })}`, { timeout: 120000 });
+    const p = await browser.newPage(SHAPES[shape]); if (throttle) await p.send('Emulation.setCPUThrottlingRate', { rate: throttle }); await p.goto(`${server.url}?${new URLSearchParams({ ...first, ...query })}`, { timeout: 120000 });
     const patience = query.pictures ? 3 * PATIENCE : PATIENCE; // real pictures take their time without a card
     /** While a new run is built the session still says what it was before. */
     const phase = () => p.eval(() => { const s = (globalThis as any).__gecamSession; return !s ? 'nothing yet' : s.screens?.busy ? 'building' : s.phase; });
@@ -69,9 +70,9 @@ export function pagesOf(dir: string, first: Record<string, string> = {}, words?:
       while (i.frame < from + n && !s.screens.busy) { if (performance.now() - t > ms) throw new Error(`the game stands still: ${i.frame - from} of ${n} rounds in ${ms / 1000} s`); await new Promise((r) => setTimeout(r, 4)); }
     }, n, patience);
     const said = (): string[] => p.errors.map((e: any) => e.text.split('\n')[0]);
-    /** Without a graphics card a page can be so far behind that the press that starts the game is lost. A player presses once more. */
+    /** On a slow machine a page can be so far behind that the press that starts the game is lost. A player presses once more. */
     const begins = async (sel: string, press: (x: number, y: number) => Promise<unknown>): Promise<void> => {
-      if (!soft || sel !== '[data-id=play]') return; const begun = (): Promise<boolean> => p.eval(() => { const s = (globalThis as any).__gecamSession; return s.phase !== 'title' || s.screens.busy || s.building || !document.querySelector('[data-id=play]'); });
+      if (!(soft || lag || throttle) || sel !== '[data-id=play]') return; const begun = (): Promise<boolean> => p.eval(() => { const s = (globalThis as any).__gecamSession; return s.phase !== 'title' || s.screens.busy || s.building || !document.querySelector('[data-id=play]'); });
       for (let i = 0; i < 3; i++) { for (let k = 0; k < 40; k++) { if (await begun()) return; await wait(150); } const c = await h.see(sel); await press(c.x, c.y); }
     };
     const h = {
@@ -82,6 +83,8 @@ export function pagesOf(dir: string, first: Record<string, string> = {}, words?:
       /** Waits until this is what it should be, or says what it is instead. */
       async becomes(fn: () => Promise<unknown>, want: unknown, what?: string) { let now: unknown; for (const t = Date.now(); Date.now() - t < patience && !p.errors.length; await wait(20)) if (isDeepStrictEqual((now = await fn()), want)) return; assert.deepEqual(said(), []); assert.deepEqual(now, want, what); },
       async until(want: string) { await h.soon(`the game never got to "${want}"`, async () => (await phase()) === want, async () => `it is at "${await phase()}"`); if (want === 'over') await h.soon('the results never listen', () => p.eval(() => !((globalThis as any).__gecamSession.screens.stack.at(-1)?.deaf > 0))); }, // they answer nothing in the first moment
+      /** A fault the test itself has provoked: waits until the page has reported it, which a slow one does late, and takes it off the list. Any other fault stays one. */
+      async fault(what: RegExp) { for (const t = Date.now(); Date.now() - t < patience && !p.errors.length; await wait(20)); assert.ok(p.errors.length, `the page has not reported ${what}`); assert.deepEqual(said().filter((e) => !what.test(e)), []); p.errors.length = 0; },
       /** Where it is as soon as it stands still: what has just come up is laid out in the next round only, and a finger would come down beside it. */
       async see(sel: string) {
         const at = (): Promise<{ x: number; y: number; l: number; w: number } | null> => p.eval((s: string) => { const e = [...document.querySelectorAll(s)].filter((x) => x.getClientRects().length && getComputedStyle(x).visibility !== 'hidden').at(-1); if (!e) return null; const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, l: r.x, w: r.width }; }, sel);
