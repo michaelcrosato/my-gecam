@@ -61,7 +61,7 @@ export function pagesOf(dir: string, first: Record<string, string> = {}, words?:
   };
   async function openNow(shape: keyof typeof SHAPES, query: Record<string, string>) {
     const p = await browser.newPage(SHAPES[shape]); if (throttle) await p.send('Emulation.setCPUThrottlingRate', { rate: throttle }); await p.goto(`${server.url}?${new URLSearchParams({ ...first, ...query })}`, { timeout: 120000 });
-    const patience = query.pictures ? 3 * PATIENCE : PATIENCE; // real pictures take their time without a card
+    const patience = !blind || query.pictures || first.pictures ? 3 * PATIENCE : PATIENCE; // real pictures take their time without a card
     /** While a new run is built the session still says what it was before. */
     const phase = () => p.eval(() => { const s = (globalThis as any).__gecamSession; return !s ? 'nothing yet' : s.screens?.busy ? 'building' : s.phase; });
     /** The game has taken notice: `n` rounds of its input have gone by, however long they take on this machine. */

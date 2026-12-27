@@ -515,11 +515,12 @@ describe('the screens around a game', { timeout: 1800000 }, () => {
     for (const [shape, device] of [['tv', 'keyboard'], ['tv', 'pad'], ['tall', 'touch']] as const) {
       const h = await open(shape); if (device === 'pad') { await h.plug(); await h.pad(0); } else if (device === 'touch') await h.tap('[data-id=play]'); else await h.key('Enter'); await h.until('play');
       for (const how of ['tell', 'goal']) for (const tip of tips) {
-        const got = await h.eval(([how, tip]: string[]) => {
-          const ui = (globalThis as any).__gecamSession.run.ui; ui.hud.notices.clear(); ui.hud.goal(null); ui[how](tip); const el = document.querySelector<HTMLElement>(how === 'goal' ? '.goal' : '.notice-text')!, box = el.closest<HTMLElement>('.notice') ?? el, line = parseFloat(getComputedStyle(el).lineHeight), pad = how === 'goal' ? parseFloat(getComputedStyle(el).paddingTop) * 2 : 0, lines = Math.round((el.clientHeight - pad) / line);
+        await h.eval(([how, tip]: string[]) => { const { ui } = (globalThis as any).__gecamSession.run; ui.hud.notices.clear(); ui.hud.goal(null); ui[how!](tip); }, [how, tip]); await h.beat(); // until it is laid out: before that it still has the width of the words before it
+        const got = await h.eval((how: string) => {
+          const el = document.querySelector<HTMLElement>(how === 'goal' ? '.goal' : '.notice-text')!, box = el.closest<HTMLElement>('.notice') ?? el, line = parseFloat(getComputedStyle(el).lineHeight), pad = how === 'goal' ? parseFloat(getComputedStyle(el).paddingTop) * 2 : 0, lines = Math.round((el.clientHeight - pad) / line);
           const one = el.cloneNode(true) as HTMLElement; one.style.cssText = 'position:absolute;white-space:nowrap;width:max-content;visibility:hidden'; el.parentElement!.append(one); const fits = one.offsetWidth + box.offsetWidth - el.clientWidth <= document.querySelector('.message')!.clientWidth; one.remove();
-          return { broken: fits && lines > 1, alone: [...el.querySelectorAll<HTMLElement>('.prompt, .touch-pic')].filter((e) => { const k = e.closest('.kept') as HTMLElement | null; return !k || k.offsetHeight > line * 2.6; }).length };
-        }, [how, tip]); assert.deepEqual(got, { broken: false, alone: 0 }, `${how} "${tip}" with ${device}`);
+          return { broken: fits && lines > 1, alone: [...el.querySelectorAll<HTMLElement>('.prompt, .touch-pic')].filter((e) => { const k = e.closest('.kept') as HTMLElement | null; return !k || k.offsetHeight > line * 2.6; }).length, seen: lines > 0 };
+        }, how); assert.deepEqual(got, { broken: false, alone: 0, seen: true }, `${how} "${tip}" with ${device}`);
       }
       await h.close();
     }

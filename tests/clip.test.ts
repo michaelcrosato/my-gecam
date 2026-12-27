@@ -10,6 +10,8 @@ const open = pagesOf(path.join(import.meta.dirname, 'labs/ui'), { reel: 'no', pi
 type Page = Awaited<ReturnType<typeof open>>;
 /** So long a picture may stand in it, in seconds: without a graphics card one takes a second or two. */
 const STANDING = process.env.GC_GPU === 'swiftshader' ? 6 : 1.5;
+/** So long after a picture the recorder takes it that the game stood still: as in record/recorder.js. */
+const STANDS = 5;
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms)), later = (h: Page, s: number) => h.eval((s: number) => (globalThis as any).__later(s), s);
 
 /** What the button would save now: seconds, the longest time one picture stands, and how long there is sound. */
@@ -38,27 +40,40 @@ describe('a saved clip', () => {
   test('holds the end of the run while the results are up, a few seconds of them and no more, and goes on with the next try', async () => {
     const h = await played(4), before = await seconds(h); await h.eval(() => (globalThis as any).__gecamSession.run.end({ won: false, title: 'CRASHED' })); await h.until('over'); await later(h, 2.9); await wait(600); const first = await saved(h);
     await later(h, 66); await wait(1500); const late = await saved(h), say = JSON.stringify({ before, first, late }); assert.ok(late.seconds > before + 1.5, `the end of the run is gone: ${say}`); assert.equal(late.pictures, first.pictures, `the results go on filling it: ${say}`); assert.ok(late.longest < STANDING, say);
-    await h.eval(() => void (globalThis as any).__gecamSession.screens.go(false)); await h.until('play'); await more(h, 2); const next = await saved(h); assert.ok(next.seconds > late.seconds + 1.5 && next.longest < STANDING, `${say}, then ${JSON.stringify(next)}`); await h.close();
+    await h.eval(() => void (globalThis as any).__gecamSession.screens.go(false)); await h.until('play');
+    // A slow machine has filled the minute by now. Then a clip gets no longer: what counts is that pictures come in.
+    const full = late.seconds > 60, taken = (): Promise<number> => h.eval(() => (globalThis as any).__gecamSession.clip.r.stats.encoded); if (full) { const n = await taken(); await h.soon('the next try is not filmed', async () => (await taken()) > n + 2); } else await more(h, 2);
+    const next = await saved(h); assert.ok((full || next.seconds > late.seconds + 1.5) && next.longest < STANDING, `${say}, then ${JSON.stringify(next)}`); await h.close();
   });
   test('has its sound with the picture again after a standstill, and nothing of what was heard meanwhile', async () => {
-    const h = await played(1), r = await h.p.evalWith({ timeout: 240000 }, async () => {
+    const EVERY = 0.7, ON = 0.12, h = await played(1), r = await h.p.evalWith({ timeout: 240000 }, async (EVERY: number, ON: number) => {
       // A light and a tone come on together every 0.7 s. Between 3.2 and 5.9 s no pictures are taken; the tone goes on.
-      const s = (globalThis as any).__gecamSession, { device } = s.engine, Recorder = s.clip.r.constructor; s.stop(); const nap = (ms: number) => new Promise((r) => setTimeout(r, ms)), W = 320, H = 240, EVERY = 0.7, ON = 0.12, GAP = [3.2, 5.9] as const, END = 9;
+      const s = (globalThis as any).__gecamSession, { device } = s.engine, Recorder = s.clip.r.constructor; s.stop(); const nap = (ms: number) => new Promise((r) => setTimeout(r, ms)), W = 320, H = 240, GAP = [3.2, 5.9] as const, END = 9;
       const ctx = new AudioContext({ sampleRate: 48000 }); await ctx.resume(); const tone = ctx.createOscillator(), gate = ctx.createGain(); tone.frequency.value = 900; gate.gain.value = 0; tone.connect(gate); tone.start();
       const rec = await Recorder.create({ device, audio: gate, width: W, height: H, fps: 60, bitrate: 2e6 }), picture = device.createTexture({ size: [W, H], format: 'rgba8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST }), white = new Uint8Array(W * H * 4).fill(255), black = new Uint8Array(W * H * 4); await nap(400);
       const t0 = performance.now() / 1000 + 0.2, at = () => performance.now() / 1000 - t0; for (let k = 1; k * EVERY < END; k++) { const t = ctx.currentTime + k * EVERY - at(); gate.gain.setValueAtTime(0.8, t); gate.gain.setValueAtTime(0, t + ON); }
-      while (at() < 0) await nap(4); for (let t = at(); t < END; t = at()) { if (t < GAP[0] || t > GAP[1]) { device.queue.writeTexture({ texture: picture }, t >= EVERY && t % EVERY < ON ? white : black, { bytesPerRow: W * 4 }, [W, H]); rec.frame(picture); } else rec.rest(); await nap(6); }
+      // Each picture says what time it shows: without a graphics card a page can hang for seconds between looking at the clock and handing it over.
+      const shown: { t: number; lit: boolean; taken: boolean; stood: boolean }[] = []; let past = false; while (at() < 0) await nap(4);
+      for (let t = at(); t < END; await nap(6), t = at()) {
+        let stood = false; if (t > GAP[0] && !past) { rec.rest(); if (t < GAP[1]) continue; past = stood = true; }
+        const lit = t >= EVERY && t % EVERY < ON; device.queue.writeTexture({ texture: picture }, lit ? white : black, { bytesPerRow: W * 4 }, [W, H]); shown.push({ t, lit, stood, taken: rec.frame(picture, t0 + t) });
+      }
       await rec.flush(); const clip = rec.clip(); rec.close();
       const { length, sampleRate, ...sound } = await (async () => { const b = await ctx.decodeAudioData(await clip.blob.arrayBuffer()); return { length: b.length, sampleRate: b.sampleRate, data: b.getChannelData(0) }; })(); await ctx.close();
       const tones: number[] = []; for (let i = 0, quiet = 1e9; i < length; i++) if (Math.abs(sound.data[i]!) > 0.15) { if (quiet > sampleRate * 0.2) tones.push(i / sampleRate); quiet = 0; } else quiet++;
       const v = document.createElement('video'), c = new OffscreenCanvas(8, 8).getContext('2d', { willReadFrequently: true })!, lights: number[] = []; v.muted = true; v.src = URL.createObjectURL(clip.blob); await new Promise((r, no) => { v.onloadeddata = r; v.onerror = () => no(new Error(String(v.error?.message))); });
       for (let t = 0, dark = true; t < clip.seconds; t += 1 / 60) { v.currentTime = t; await new Promise((r) => (v.onseeked = r)); c.drawImage(v, 0, 0, 8, 8); const lit = c.getImageData(4, 4, 1, 1).data[0]! > 128; if (lit && dark) lights.push(t); dark = !lit; }
-      return { seconds: clip.seconds, tones, lights };
-    });
-    const round = (a: number[]) => a.map((x) => +x.toFixed(2)), say = `lights at ${round(r.lights)}, tones at ${round(r.tones)}, ${r.seconds.toFixed(2)} s`;
-    // Without a graphics card one picture can take so long that the standstill begins late, and the encoder leaves out some, above all the first.
-    if (STANDING > 2) { assert.ok(Math.abs(r.seconds - 6.3) < 1.3, `6.3 s of pictures: ${say}`); assert.ok(Math.abs(r.tones.length - 8) < 3, say); assert.ok(r.lights.length > 3 && r.lights.at(-1)! > 4, say); }
-    else { assert.ok(Math.abs(r.seconds - 6.3) < 0.4, `6.3 s of pictures: ${say}`); assert.equal(r.tones.length, 8, say); assert.equal(r.lights.length, 8, say); }
-    for (const [i, t] of r.lights.entries()) assert.ok(Math.min(...r.tones.map((x: number) => Math.abs(t - x))) < 0.12, `light ${i + 1} and its tone are apart: ${say}`);
+      return { seconds: clip.seconds, tones, lights, shown };
+    }, EVERY, ON);
+    // What has to be in it follows from the pictures that were taken: a time between two of them counts, unless the game stood still.
+    const spans: { from: number; to: number; at: number }[] = [], first = r.shown.find((p: { taken: boolean }) => p.taken).t; let last = first, gone = 0;
+    for (const { t, stood } of r.shown) { if (t < first) continue; if (stood || t - last > STANDS || !spans.length) { gone += spans.length ? t - last - 1 / 60 : 0; spans.push({ from: t, to: t, at: t - first - gone }); } last = spans.at(-1)!.to = t; }
+    const place = (t: number): number | null => { const s = spans.find((s) => t >= s.from && t <= s.to); return s ? s.at + t - s.from : null; }, near = (a: number[], x: number): boolean => a.some((y) => Math.abs(x - y) < 0.12);
+    const taken = r.shown.filter((p: { taken: boolean }) => p.taken) as { t: number; lit: boolean }[], length = place(taken.at(-1)!.t)!, lights = taken.filter((p, i) => p.lit && !taken[i - 1]?.lit).map((p) => place(p.t)!), tones = Array.from({ length: 12 }, (_, k) => (k + 1) * EVERY);
+    const round = (a: number[]) => a.map((x) => +x.toFixed(2)), say = `${r.seconds.toFixed(2)} s of ${length.toFixed(2)}; lights at ${round(r.lights)}, wanted at ${round(lights)}; tones at ${round(r.tones)}, wanted at ${round(tones.map(place).filter((x) => x !== null))}; ${taken.length} pictures in ${JSON.stringify(spans.map((s) => round([s.from, s.to])))}`;
+    if (STANDING < 2) { assert.ok(Math.abs(r.seconds - 6.3) < 0.4, say); assert.equal(r.tones.length, 8, say); assert.equal(r.lights.length, 8, say); for (const x of r.lights) assert.ok(near(r.tones, x), `a light and its tone are apart: ${say}`); }
+    assert.ok(Math.abs(r.seconds - length) < 0.25, `it is as long as the pictures: ${say}`); assert.equal(r.lights.length, lights.length, `every light: ${say}`); for (const x of lights) assert.ok(near(r.lights, x), `a light is not where it was: ${say}`);
+    for (const t of tones) { const x = place(t + ON / 2); if (x !== null && place(t - 0.1) !== null) assert.ok(near(r.tones, x - ON / 2), `the tone of ${t.toFixed(1)} s is not where it was: ${say}`); }
+    for (const x of r.tones) assert.ok(tones.some((t) => { const p = place(t) ?? place(t + ON); return p !== null && Math.abs(p - x) < 0.24; }), `a tone from the standstill: ${say}`); await h.close();
   });
 });
