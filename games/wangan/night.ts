@@ -197,7 +197,9 @@ export function* night(g: Game) {
   }
   function* stretch(n: number) {                            // something new every quarter of a minute
     const shots: Shot[] = n === 0 ? ['road', 'rival', 'wheel', 'road'] : n === 1 ? ['road', 'wheel', 'who', 'road'] : ['road', 'wheel', 'behind', 'road'];
-    yield 13; show(shots[0]!, 6); if (n === 1) s.once('aside', 'Slow car ahead? {headlights} asks it to move over.');
+    yield 13; show(shots[0]!, 6);
+    // While somebody speaks, his words stand below the windscreen, and the tip would lie on the road: it waits for him, but not for ever
+    if (n === 1) go(function* () { const until = g.time + 8; yield () => g.time - s.spoke > 5 || g.time > until || s.phase !== 'duel'; if (s.phase === 'duel') s.once('aside', 'Slow car ahead? {headlights} asks it to move over.'); });
     yield 5; if (n === 2) go(() => dark(9));
     yield 4;
     if (n === 0) { yield () => s.gap() < -14 || s.gap() > 8; if (s.gap() < 0) ogawa('Stay behind her for a moment. There is no wind there.'); else ogawa('Good! You are in front. Now make it a big gap.'); }
