@@ -394,6 +394,8 @@ export class Escort implements Done {
   private after: Escort | null; private begun = false;
   private stage: 'comes' | 'lifts' | 'leads' | 'seats' = 'comes'; private t = 0; private all = 0; private limit = 60; private going: { done: boolean } | null = null; private walk: { done: boolean } | null = null; private readonly arm = new Vector3();
   private readonly mark = new Vector3(); private stuck = 0; private tries = 0; private unseen = 0;
+  /** Where whoever comes for him was last seen to get on, and how long he has stood there since. */
+  private readonly here = new Vector3(); private idle = 0;
   constructor(g: Game, people: People, by: Human, who: Human, to: Place | Target, o: EscortOptions, after: Escort | null) {
     this.after = after; const v = options('person.escort', o as any, { into: 'object?', speed: ['positive', 1.3], then: 'function?', stays: ['boolean', false] }), t = to as any, car = (v.into ?? (t?.mount && t?.object ? t : null)) as Vehicle | null; this.g = g; this.people = people; this.by = by; this.who = who; this.o = { ...v, into: car ?? undefined };
     if (!car && (t === undefined || t === null)) fail('person.escort', 'the place is missing', 'partner.escort(prisoner, [3, 9]), or a car: he sits on its back seat then.');
@@ -430,7 +432,9 @@ export class Escort implements Done {
   step(dt: number): void {
     const { by, who, g } = this; if (!who.alive || !by.alive || who.wounded || by.wounded || by.cuffed) return this.stop(); if (this.after && !this.after.done) return; if (!this.begun) this.begin(); this.t += dt; this.all += dt; const d = flat(by.position, who.position), level = Math.abs(by.position.y - who.position.y) < 0.9; this.unseen = this.seen(who.position, by.position) ? 0 : this.unseen + dt;
     if (this.stage === 'comes') {
-      if (level && ((d < 1 && (!this.aim || this.going?.done || flat(by.position, this.aim) < 0.3)) || (d < 2 && this.tries > 0 && g.world.sees(a.set(by.position.x, by.position.y + 1.3, by.position.z), b.set(who.position.x, who.position.y + 1.3, who.position.z))))) { by.stop(); by.leads = who; /* over the rubbish between them, if he gets no closer */ who.led = by; this.stage = 'lifts'; this.t = 0; this.mark.copy(who.position); this.stuck = this.tries = 0; if (/^(surrender_kneel|kneel|prone|sit|crouch|cower|lie|surrender)/.test(who.busy)) who.stop(); return; }
+      // Behind a tub or a table he gets no nearer by waiting: from an arm's length away he reaches over. He may stand right before a lens.
+      if (flat(by.position, this.here) > 0.08) { this.here.copy(by.position); this.idle = 0; } else this.idle += dt; const reaches = this.idle > 0.5 && this.all > 1 && d < 1.3 && g.world.sees(a.set(by.position.x, by.position.y + 1.3, by.position.z), b.set(who.position.x, who.position.y + 1.3, who.position.z));
+      if (level && (reaches || (d < 1 && (!this.aim || this.going?.done || flat(by.position, this.aim) < 0.3)) || (d < 2 && this.tries > 0 && g.world.sees(a.set(by.position.x, by.position.y + 1.3, by.position.z), b.set(who.position.x, who.position.y + 1.3, who.position.z))))) { by.stop(); by.leads = who; /* over the rubbish between them, if he gets no closer */ who.led = by; this.stage = 'lifts'; this.t = 0; this.mark.copy(who.position); this.stuck = this.tries = 0; if (/^(surrender_kneel|kneel|prone|sit|crouch|cower|lie|surrender)/.test(who.busy)) who.stop(); return; }
       if (this.aim === undefined && level && d < 3.2) { this.aim = this.past(); if (this.aim) { this.t = 0; by.leads = who; this.going = by.goTo(this.aim, { near: 0.2 }); } }
       if (!this.going || (this.going.done && this.t > 1)) { this.t = 0; this.aim ??= undefined; by.leads = who; this.going = by.goTo(who, { near: 0.8, run: d > 7 }); }
       // He does not get here: comes in from where the way out leads, as soon as nobody sees him there.
