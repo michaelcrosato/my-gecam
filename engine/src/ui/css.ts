@@ -72,7 +72,7 @@ const HUD = `
 .goal{display:none;box-sizing:border-box;max-width:100%;background:#08090be6;border-left:calc(var(--u)*.9) solid var(--hot);padding:.42em .7em .4em .6em;font-size:max(calc(var(--u)*4.4),18px);line-height:1.2;text-wrap:balance;width:max-content}
 .goal.on{display:block;animation:gc-in .18s ease-out;pointer-events:auto;touch-action:none;user-select:none;-webkit-user-select:none}.goal.off{display:block;opacity:0;transition:opacity .5s}.goal.waits,.notice.waits{display:none}
 @keyframes gc-in{from{opacity:0;transform:translateX(calc(var(--u)*-3))}}
-.message[data-tight]:not([data-tight='']) .goal,.message[data-tight=most] .notice:not(:last-child),.notices:empty{display:none}.message[data-tight=all]{visibility:hidden}
+.message[data-tight]:not([data-tight='']) .goal,.message[data-tight=most] .notice:not(:last-child),.notices:empty{display:none}.message[data-tight=all]{visibility:hidden}.message[data-turned=yes]{flex-direction:column-reverse}
 .notices{position:static;width:100%;transform:none;gap:calc(var(--u)*1.2);font:400 max(calc(var(--u)*3.7),16px)/1.25 var(--sans)}
 .notice{border-radius:0;background:#08090be6;color:var(--ink);padding:.5em .7em;grid-template-columns:1fr;width:fit-content;max-width:100%;box-sizing:border-box;width:max-content}
 .notice b{color:var(--hot);font-weight:400;font-size:.86em}

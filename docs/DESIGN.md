@@ -186,7 +186,9 @@ distortion are as large in every window, and the light meter looks at the same 4
 - **What is written** asks the picture for its measure, a `Space` (`ui/space.ts`): square units, one line high. There is no width or height to import, because two pictures can be up at once.
   Goal, tips and prompts are written by the machine that records, in its own letters (`ui/told.ts`): a crisp box over a worn tape gave every picture away. Only on phones they lie on the page, within reach of
   the thumbs (`ui/over.ts`). Both ask the same `Room` for a place, and go round whoever is filmed. Then they stay there: nobody reads what hops about. A hint gives way once, to what has no
-  other place; words that are up keep their line until others come, and new ones are written above a hint at the foot. What a player had been told before a talk (the game holds him still,
+  other place. On a phone it goes to the nearest free one then, and it is put from the start where it can stay: clear of what comes up a moment later (`Ui.ahead`, `Thumbs.later`: the next
+  reading, speech at its usual line, a button that pops up or that the game has announced, the faces of whoever is near), and rather a second or two later than onto a face. Which cards are up
+  changes nothing for the others. Words that are up keep their line until others come, and new ones are written above a hint at the foot. What a player had been told before a talk (the game holds him still,
   before somebody) waits until that is over (`Hud.talk`). What people say stays in the recording even on a phone, and still goes with a flick as those cards do: a finger that comes down on it
   takes hold of it (`Hud.grab`), unless it goes up or down, for then it means the view or the stick.
 - **Speech stands at the foot** (`Ui.berth`), where a caption decoder has always written, with two exceptions. What the thumbs leave of an upright picture ends in the middle of the view, where road

@@ -1,15 +1,19 @@
 import { STANDARD, type Space } from './space.ts';
 
 /** Something that is up, in units of the picture (space.ts). Beside and below a 4:3 picture on a phone the same units simply go on. */
-export interface Rect { x0: number; y0: number; x1: number; y1: number; /** For messages, tests and the curious. */ what?: string; /** Is only gone round while there is another way: what a game draws itself, a place that is kept free. */ soft?: boolean }
+export interface Rect { x0: number; y0: number; x1: number; y1: number; /** For messages, tests and the curious. */ what?: string; /** Is only gone round while there is another way: what a game draws itself, a place that is kept free. */ soft?: boolean; /** Of somebody who is filmed: where his head is, or null where that is out of the picture. */ head?: Rect | null }
 /** Air between two things that are written. */
 export const AIR = 6;
 export const meets = (a: Rect, b: Rect, air = 0): boolean => a.x0 < b.x1 + air && a.x1 > b.x0 - air && a.y0 < b.y1 + air && a.y1 > b.y0 - air;
 /** So much of somebody, from the top of his head, is what one looks at. */
 const FACE = 0.34;
 export const faceOf = (r: Rect): Rect => ({ ...r, y1: r.y0 + (r.y1 - r.y0) * FACE });
+/** The heads of these people, as exactly as they are known. They have a name: whatever has none is never in the way (`but`). */
+export const headsOf = (him: readonly Rect[]): Rect[] => him.flatMap((r) => (r.head === null ? [] : [{ ...(r.head ?? faceOf(r)), what: 'head' }]));
 /** The same boxes give the same words. */
 export const keyOf = (all: readonly Rect[]): string => all.map((r) => `${Math.round(r.x0)},${Math.round(r.y0)},${Math.round(r.x1)},${Math.round(r.y1)}`).join(' ');
+/** Is only kept free: for speech, for the line where road and sky meet, for a button that may pop up, for the next reading, for the faces of whoever is near. */
+const KEPT = /^(?:place|view|pop|next|eyes)$/;
 /** Two things that lie on each other, if there are any. A `place` that is only kept free does not count. */
 export function clash(all: readonly Rect[]): [Rect, Rect] | null {
   for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) if (all[i].what !== 'place' && all[j].what !== 'place' && meets(all[i], all[j])) return [all[i], all[j]];
@@ -23,12 +27,14 @@ export function clash(all: readonly Rect[]): [Rect, Rect] | null {
  */
 export class Room {
   readonly taken: Rect[] = [];
+  /** What comes a moment later. Only the cards of a phone keep out of it: they stay where they are put. */
+  readonly later: Rect[] = [];
   take(what: string, x0: number, y0: number, x1: number, y1: number, soft = false): void { if (x1 > x0 && y1 > y0) this.taken.push(soft ? { what, x0, y0, x1, y1, soft } : { what, x0, y0, x1, y1 }); }
-  /** What stands in the way of this box; with `hard` only what must not be written over, and never what is called `but`. */
-  inWay(box: Rect, air = AIR, hard = false, but?: string): Rect | null { for (const r of this.taken) if (!(hard && r.soft) && r.what !== but && meets(box, r, air)) return r; return null; }
+  /** What stands in the way of this box; with `hard` only what must not be written over, and never what is called `but`; 'kept' is all that is only kept free. */
+  inWay(box: Rect, air = AIR, hard = false, but?: string): Rect | null { for (const r of this.taken) if (!(hard && r.soft) && r.what !== but && !(but === 'kept' && KEPT.test(r.what!)) && meets(box, r, air)) return r; return null; }
   free(box: Rect, air = AIR): boolean { return !this.inWay(box, air); }
-  /** May what stands here and is being read stay? What a game draws itself is known by blocks only (`BLOCK`): grazing one of those is no reason to go. `graze`: so far such a drawing may reach into it. */
-  stays(box: Rect, air = 0, graze = BLOCK / 2): boolean { const inner = { x0: box.x0 + graze, x1: box.x1 - graze, y0: box.y0 + graze, y1: box.y1 - graze }; return !this.taken.some((r) => !(r.soft && r.what === 'place') && (r.what === 'own' ? meets(inner, r) : meets(box, r, air))); }
+  /** May what stands here and is being read stay? A place that is only kept free moves nothing. What a game draws itself is known by blocks only (`BLOCK`): grazing one of those is no reason to go. `graze`: so far such a drawing may reach into it. */
+  stays(box: Rect, air = 0, graze = BLOCK / 2): boolean { const inner = { x0: box.x0 + graze, x1: box.x1 - graze, y0: box.y0 + graze, y1: box.y1 - graze }; return !this.taken.some((r) => !KEPT.test(r.what ?? '') && (r.what === 'own' ? meets(inner, r) : meets(box, r, air))); }
 
   /** A box `h` high that would like to stand on the line `foot`: it rises until nothing is in its way. Returns the line it stands on, or null if it would pass `top`. `but` names what it may be written over. */
   rise(x0: number, x1: number, h: number, foot: number, top: number, o: { air?: number; hard?: boolean; but?: string } = {}): number | null {

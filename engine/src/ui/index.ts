@@ -18,7 +18,7 @@ import { dryPen, type Ink, type Paint, romText, romWide, WHITE } from './letteri
 import { paintBug, paintReading, READING_PITCH } from './network.ts';
 import { KINDS, type PaperKind, sharedOut, sheetsOf } from './paper.ts';
 import { Reader, readingTime } from './reader.ts';
-import { AIR, faceOf, keyOf, meets, type Rect, Room } from './room.ts';
+import { AIR, faceOf, headsOf, keyOf, meets, type Rect, Room } from './room.ts';
 import { Sheet, type Whole } from './sheet.ts';
 import { type Insets, Space } from './space.ts';
 import { setIn } from '../input/sets.ts';
@@ -58,8 +58,8 @@ const TALK = 3.6;
 const CLEAR = 20, LAG = 40;
 /** A place for speech: from where to where, and the line it stands on. */
 interface Berth { spread: Spread; line: number | null }
-/** Seconds between two looks at what a game draws itself. */
-const LOOK = 0.25;
+/** Seconds between two looks at what a game draws itself. And so long what it had drawn keeps its place while it draws nothing: scenes seldom last longer, and after them it is there again. */
+const LOOK = 0.25, SCENE = 30;
 /** Units a board takes with its longest rows on the left and the clock on the right. */
 const BOARD = 480;
 
@@ -503,7 +503,7 @@ export class Ui implements UiPart {
     for (const p of (this.peek('people')?.all ?? []) as readonly { position: Vector3; eye?(): Vector3 }[]) {
       const far = p.position.distanceToSquared(cam.position); if (far > 260 || far < 0.8) continue;
       const { y } = p.position, eye = p.eye?.(), head = eye && cam.onScreen(eye), at = head ?? cam.onScreen(p.position.clone().setY(y + 1.1)); if (!at) continue;
-      const m = at.size * H, [up, down] = head ? [0.2, Math.max(0.5, eye!.y - y + 0.05)] : [0.78, 1.05]; if (m * 1.8 > H * 0.2) out.push({ what: 'filmed', x0: at.x * W - m * 0.36, x1: at.x * W + m * 0.36, y0: at.y * H - m * up, y1: at.y * H + m * down });
+      const m = at.size * H, [up, down] = head ? [0.2, Math.max(0.5, eye!.y - y + 0.05)] : [0.78, 1.05]; if (m * 1.8 > H * 0.2) out.push({ what: 'filmed', x0: at.x * W - m * 0.36, x1: at.x * W + m * 0.36, y0: at.y * H - m * up, y1: at.y * H + m * down, head: head && { x0: at.x * W - m * 0.17, x1: at.x * W + m * 0.17, y0: at.y * H - m * 0.2, y1: at.y * H + m * 0.18 } });
     }
     return out;
   }
@@ -581,7 +581,7 @@ export class Ui implements UiPart {
       const next = this.berth(room, hard, this.widest()); this.spread = next.spread; if (!speaks || cockpit) return next; const { reading: hint } = this.hud, { stood } = this, air = film ? AIR : AIR + 2, read = hint && { ...hint, x0: hint.x0 + 3, x1: hint.x1 - 3, y0: hint.y0 + 3, y1: hint.y1 - 3 }, under = (b: Berth, y: number): boolean => !!read && meets(reach(b, y), read, air); // 3 smaller, for a hint may stand nearer to them than they come to anything
       if (stood.version === this.cues.version && room.stays(reach(stood, stood.line), air, this.t - stood.since > READ ? Infinity : undefined) && !under(stood, stood.line)) return stood;
       const free = this.berth(room, hard, this.said), { line } = free; if (rows.some((r) => width(r) > free.spread.columns)) this.tight = free.spread.columns; if (line === null || !read || !under(free, line)) return free;
-      room.taken.push(read); const up = room.rise(free.spread.from, free.spread.to, tall, line, on.at(240), { hard, air }); room.taken.pop(); return up === null || this.bodies().some((p) => meets(faceOf(p), reach(free, up))) ? free : { ...free, line: up };
+      room.taken.push(read); const up = room.rise(free.spread.from, free.spread.to, tall, line, on.at(240), { hard, air }); room.taken.pop(); return up === null || (this.hud.inside ? this.bodies().map(faceOf) : headsOf(this.bodies())).some((p) => meets(p, reach(free, up))) ? free : { ...free, line: up };
     };
     let at: Berth = film ? spoken() : { spread: this.spread, line: null }; const box = (y: number): [number, number, number, number] => [at.spread.from, y - tall, at.spread.to, y];
     if (film && at.line !== null) room.take(speaks ? 'speech' : 'place', ...box(at.line), !speaks);
@@ -616,12 +616,14 @@ export class Ui implements UiPart {
       for (const r of [a, b]) if (r.y1 > r.y0 && r.x1 > r.x0) { if (room.inWay(r, 0, hard, 'thumb')) lost += LOST.over; room.taken.push(r); }
     }
     let right: boolean | null = net ? false : null; const raced = !net && this.look.style === 'race', column = raced ? Math.max(0, ...gauges.filter((x) => !ofCamera(x)).map((x) => raceLabel(c, x))) : 0;
+    // On a phone the cards lie on all this: one that is being read is not pushed about by a reading that comes or steps down. That goes round it, and the banner too, if there is another place for them.
+    const card = this.hud.inside ? null : this.hud.reading, round = <T>(find: () => T | null): T | null => { if (!card) return find(); room.taken.push(card); const at = find(); room.taken.splice(room.taken.indexOf(card), 1); return at ?? find(); };
     if (!(net && board?.replay)) for (const x of gauges) {
       const race = raced && !ofCamera(x), wide = net ? paintReading(c, null, x, x, 0, 0, false) : race ? paintRaceGauge(c, null, x, x, 0, 0, false, false, column) : paintGauge(null, x, x, 0, 0, false, fill), high = net ? READING_PITCH - 3 : race ? RACE_PITCH - 4 : GAUGE_PITCH - 6;
       const place = (r: boolean): number | null => (net && r ? null : room.sink(r ? on.right - wide : on.left, r ? on.right : on.left + wide, high, head, on.at(330), { hard, air: 4 })), l: number | null = place(false), q: number | null = place(true); // all on one side, as long as there is room; for something small they rather step down than over
-      const amid = l === null && q === null && edges.left > on.left ? room.sink(edges.left, edges.left + wide, high, head, on.at(330), { hard, air: 4 }) : null; // on a phone held sideways, where the thumbs have both sides
+      const amid = l === null && q === null && edges.left > on.left ? round(() => room.sink(edges.left, edges.left + wide, high, head, on.at(330), { hard, air: 4 })) : null; // on a phone held sideways, where the thumbs have both sides
       if (l === null && q === null && amid === null) { lost += LOST.gauge; continue; }
-      const there: boolean = amid === null && ( (right ??= l === null || (q !== null && (x.side === 'right' || q < l - 50))) ? q !== null : l === null), y = (amid ?? (there ? q : l))!, at = amid !== null ? edges.left : there ? on.right - wide : on.left;
+      const there: boolean = amid === null && ( (right ??= l === null || (q !== null && (x.side === 'right' || q < l - 50))) ? q !== null : l === null), y = (amid ?? round(() => place(there)))!, at = amid !== null ? edges.left : there ? on.right - wide : on.left;
       if (net) paintReading(c, c, x, x, at + 2, y, this.dark); else if (race) paintRaceGauge(c, c, x, x, there ? on.right : at, y, there, this.dark, column); else if (!(x.hot && this.dark)) paintGauge(c, x, x, there ? on.right : at, y, there, fill);
       room.take(net ? 'reading' : 'gauge', at, y, at + wide, y + high);
     }
@@ -631,16 +633,32 @@ export class Ui implements UiPart {
     if (shout && !held) {
       const look = net ? 'network' : this.look.style;
       if (!shout.at || !room.free(shout.at, 0)) { // one that only comes goes round everything the game draws at this moment
-        const more = this.sheet.now.filter((r) => !this.sheet.steady.includes(r)), n = room.taken.length; room.taken.push(...more); shout.at = placeBanner(c, look, shout.text, room, head, hard, on) ?? null; room.taken.length = n;
+        const more = this.sheet.now.filter((r) => !this.sheet.steady.includes(r)), n = room.taken.length; room.taken.push(...more); shout.at = round(() => placeBanner(c, look, shout.text, room, head, hard, on)); room.taken.length = n;
       }
       if (shout.at) { if (room.inWay(shout.at, 0, hard)) lost += LOST.over; paintBanner(c, look, shout.color, shout.phase, shout.at); room.take('banner', shout.at.x0, shout.at.y0, shout.at.x1, shout.at.y1); } else lost += LOST.banner;
     }
     if (!film && says && speech !== null) room.take('place', ...box(speech), true); // for all that comes over the picture
     if (upright && this.level < H && this.level > 0) room.take('view', 0, this.level - CLEAR + AIR, W, this.level + LAG, true); // road and sky meet there: the cards keep out of it as well
+    if (!this.hud.inside && this.hud.whole) this.ahead(room, film || !says ? null : [at.spread.from, foot - tall, at.spread.to, foot]);
     const sheet = this.reader.area(on); if (sheet) room.take('paper', sheet.x0, sheet.y0, sheet.x1, sheet.y1, true);
     this.hud.brief = held && speaks;
     return lost;
   }
+  /**
+   * On a phone a card stays where it is put. So it keeps out of what others need a moment later, as if they were there already: what stood at the edges before somebody read a sheet, and what the game had drawn before
+   * a scene; the next reading; the usual line of speech; and the height at which faces are as soon as the camera looks at whoever is near, held upright all across the picture and sideways in its middle.
+   */
+  private ahead(room: Room, usual: [number, number, number, number] | null): void {
+    const { on: { W, H }, g: { cam }, held, t } = this, named = (what: RegExp): Rect[] => room.taken.filter((r) => what.test(r.what ?? '')), own = named(/^own$/), keep = (what: string, x0: number, y0: number, x1: number, y1: number): void => { room.later.push({ what, x0, y0, x1, y1, soft: true }); };
+    if (!held) this.edge = named(/^(?:state|gauge|reading|left|right|speed|bug)$/); if (own.length) this.drew = { own, t };
+    for (const r of [...(held ? this.edge : []), ...(own.length || t - this.drew.t > SCENE ? [] : this.drew.own)]) keep('next', r.x0, r.y0, r.x1, r.y1);
+    const rows = this.edge.filter((r) => /^(?:gauge|reading)$/.test(r.what!) && r.x0 < W / 2), last = rows.at(-1); if (last) keep('next', last.x0, last.y1 + 4, last.x0 + Math.max(...rows.map((r) => r.x1 - r.x0)), 2 * last.y1 + 4 - last.y0);
+    if (usual) keep('place', ...usual);
+    if (((this.peek('people')?.all ?? []) as readonly { position: Vector3 }[]).some((p) => p.position.distanceToSquared(cam.position) < 260)) { if (this.hud.shape === 'portrait') keep('eyes', 0, H / 2 - 110, W, H / 2); else keep('eyes', W * 0.36, 0, W * 0.64, H / 2 + 32); }
+  }
+  /** What stands at the edges of the picture while nobody reads a sheet; and what the game itself had drawn last, and when. */
+  private edge: readonly Rect[] = [];
+  private drew: { own: readonly Rect[]; t: number } = { own: [], t: -Infinity };
   /** Blue lights on the player's car, for the police recorder's L. */
   private get siren(): boolean | undefined { return this.peek('player')?.vehicle?.siren; }
   /** A part of the engine only if the game uses it already. */
