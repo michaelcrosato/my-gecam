@@ -107,7 +107,7 @@ const MENUS = `
 .refused{flex:none;font-size:max(.74em,14px);line-height:1.3;color:var(--hot);max-width:36em}
 .sheet .menu-list,.sheet .menu-hint,.sheet [data-do=select]{display:none}
 .covered .art,.covered .foot{visibility:hidden!important}.covered::before{display:none}
-.sheet{--wide:calc(var(--u)*100)}.sheet .body{max-width:var(--wide);padding-bottom:.25em;overflow-y:auto;scrollbar-width:none;flex:0 1 auto;min-height:0}
+.sheet{--wide:calc(var(--u)*100)}.sheet .body{box-sizing:border-box;max-width:var(--wide);padding-bottom:.25em;overflow-y:auto;scrollbar-width:none;flex:0 1 auto;min-height:0}
 /* Where a page goes on below its edge it fades out there, and an arrow under the middle of it says so. */
 .sheet.more .body{-webkit-mask-image:linear-gradient(#000 calc(100% - 2.7em),#0000 calc(100% - .3em));mask-image:linear-gradient(#000 calc(100% - 2.7em),#0000 calc(100% - .3em))}
 .sheet .menu-help{position:relative}.sheet.more .menu-help::before{content:"";position:absolute;bottom:calc(100% + .3em);inset-inline-start:calc(min(100%,var(--wide))/2);margin-inline-start:-.7em;border:.7em solid #0000;border-top:.8em solid var(--ink);border-bottom:0}
