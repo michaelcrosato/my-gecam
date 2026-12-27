@@ -527,7 +527,8 @@ export default game({
       if (g.time > s.lastTouch + 4) { s.lastTouch = g.time; p.pilot.say(g.rng.pick(v < 1.1 ? TOUCH.soft : v < 2.1 ? TOUCH.fair : v < 3.4 ? TOUCH.hard : TOUCH.bent), { ...headset(p), mood: 'tired' }); }
     }
     // Standing on the right strip
-    s.still = p.onGround && p.speed < 3 && s.air > 5 && p.position.distanceTo(strip.position) < strip.length + 150 ? s.still + dt : 0;
+    // The film forgives a landing that ends a good way behind the strip; where it is counted, only the strip and what lies next to it will do.
+    s.still = p.onGround && p.speed < 3 && s.air > 5 && m.by(strip).away < (g.challenge ? 120 : 300) ? s.still + dt : 0;
     if (s.still > 0.3) { const v = p.lastLanding?.verticalSpeed ?? 2; s.score += Math.round(Math.max(20, 200 - Math.max(0, v - g.tune.soft) * 60)); s.still = 0; g.log('delivered', s.leg + 1, 'fuel', p.fuel.toFixed(3), 'ice', p.ice.toFixed(2)); return void (g.challenge ? all.onward(s.leg) : stop(s.leg)); }
     s.astray = !s.still && p.onGround && p.speed < 1 && s.air > 5 ? s.astray + dt : 0;
     if (s.astray > 3 && p.fuel > 0) { s.astray = -9; g.log('down in the wrong place'); p.pilot.say('Nobody here. Let\'s get off again.', { ...headset(p), mood: 'tired' }); g.ui.tell('Not the strip. Full {throttle+}, then pull {stick.back}', { seconds: 6 }); }
