@@ -125,6 +125,18 @@ test('whatever chance may make them say is recorded in the voice of each: orders
   const seats = [{ ...l.me, person: { voice: 'man_gravel' } }, { ...l.me, person: { voice: 'woman' } }]; l.g.present = seats; l.people.order(); for (const voice of ['man_gravel', 'woman']) assert.ok(has(voice, 'Show me your hands!'), voice); const n = made.length; l.people.order(); assert.equal(made.length, n, 'once is enough');
 });
 
+describe('whoever is in cuffs or has given up', () => {
+  test('is nobody\'s enemy any more, wounded or patched up: no partner calls at him, aims at him or shoots', () => {
+    for (const [seed, how] of [[1, 'wounded, cuffed, patched up'], [2, 'wounded, patched up, cuffed'], [3, 'gives up, is hit, is patched up'], [4, 'gives up, is cuffed, is hit, is patched up']] as const) {
+      const l = beat(seed), mate = l.people.add('police_vest', { at: [1.4, -1], name: 'Ruiz' }), p = l.people.add('man_denim_jacket', { at: [0, -7], facing: 180, name: 'Eddie' }), S = l.people.squad([mate], { leader: l.me, weapon: 'pistol', skill: 0.3 }), said: string[] = [], shots: number[] = []; S.on('contact', (who: any) => said.push(`${l.g.time.toFixed(1)} contact with ${who.name}`)); const say = mate.say.bind(mate); mate.say = (text: string, o: any) => { said.push(`${l.g.time.toFixed(1)} "${text}"`); return say(text, o); };
+      l.me.position.set(-0.6, 0, -4.6); l.me.heading = 0; p.fight({ against: [l.me, mate], weapon: 'revolver', courage: 0.4 }); const fire = l.g.weapons.fire; l.g.weapons.fire = (id: string, from: any, dir: any, by: any) => { shots.push(l.g.time); return by === mate || by === p ? null : fire(id, from, dir, by); }; // whatever they fire before counts nothing, and hits nobody
+      l.go(3); const wound = () => { p.hit(20, V(0, 1.4, 0), V(0, 1.1, -7)); if (!p.wounded) p.wound({ where: 'belly' }); l.go(4); assert.ok(p.wounded && p.alive, how); };
+      for (const what of how.split(', ')) if (/wounded|hit/.test(what)) wound(); else if (/cuffed/.test(what)) { p.cuffed = true; l.go(1.5); } else if (/gives up/.test(what)) { (p.mind as any).giveUp(); l.go(2); assert.equal(p.answer, 'complies'); } else { void p.help(); l.go(3); assert.ok(p.healthy, how); }
+      mate.position.set(p.position.x + 1.3, 0, p.position.z + 0.9); shots.length = 0; said.length = 0; l.go(30); assert.ok(p.healthy, `${how}: ${p.alive ? 'wounded again' : 'dead'}`); assert.deepEqual([shots.length, said], [0, []], how); assert.equal(S.contact, null, how);
+    }
+  });
+});
+
 describe('leading somebody out', () => {
   test('whom a shot has brought down is led nowhere, and that is no error: who that is only the run knows', () => {
     const l = beat(8), p = l.people.add('man_denim_jacket', { at: [0, 0, -3], name: 'Dale' }), mate = l.people.add('police_vest', { at: [1, 0, -1], name: 'Ruiz' }); l.go(0.2); p.act('surrender'); l.go(1); assert.equal(p.answer, 'complies'); p.hit(40, V(0, 1.4, 0), V(0, 1.2, -3)); l.go(2); assert.ok(p.alive && p.wounded, 'nobody goes on standing there with his hands up after a shot'); assert.equal(mate.escort(p, [2, 6]).done, true);

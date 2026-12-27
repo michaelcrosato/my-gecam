@@ -48,8 +48,8 @@ const wrap = (a: number) => ((((a + 180) % 360) + 360) % 360) - 180;
 /** How a living target looks to others: where chest and head are, whether it stands, whether it is still a danger. */
 export function chestOf(t: Target, out: Vector3): Vector3 { const p = t as any; if (p.chest?.isVector3) return out.copy(p.chest); if (p.body?.jointAt) return p.at(J.upperChest, out); if (p.isObject3D) return p.getWorldPosition(out); out.copy(p.position); out.y += p.crouching ? 0.75 : p.controls ? 0.9 : 1.25; return out; }
 export function headOf(t: Target, out: Vector3): Vector3 { const p = t as any; if (p.head?.isVector3) return out.copy(p.head); if (p.body?.jointAt) { p.at(J.head, out); out.y += 0.08; return out; } if (p.isObject3D) return p.getWorldPosition(out); out.copy(p.position); out.y += p.crouching ? 1.05 : p.controls ? 1.1 : 1.62; return out; }
-/** Still a danger or a target: alive, on his feet, and has not given up. */
-export const standing = (t: Target): boolean => (t as any).alive !== false && !(t as any).wounded && (t as any).mind?.state !== 'gave up' && (t as any).out !== true; // whoever is out only watches
+/** Still a danger or a target: alive, on his feet, not in cuffs, and has not given up; a wound that somebody has patched up changes nothing about that. */
+export const standing = (t: Target): boolean => { const p = t as any; return p.alive !== false && !p.wounded && !p.cuffed && p.mind?.state !== 'gave up' && p.answer !== 'complies' && p.out !== true; }; // whoever is out only watches
 const armed = (t: Target): boolean => { const p = t as any; if (p.mind instanceof Fighter) return p.mind.state !== 'gave up'; return !!(p.carry || p.torch) || !p.body; };
 
 /** Senses shared by everybody who watches out for somebody. */
