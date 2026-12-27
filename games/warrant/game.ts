@@ -215,7 +215,7 @@ export default game({
       checkpoint: !!start, stuck: 0, before: from?.time ?? 0, before0: start === 'room' ? 0 : gone.size, nextNoise: 30,
       /** In a challenge: what the buttons are, and whether anybody was hit. */
       tip: (text: string, seconds = 5) => g.ui.tell(text, { seconds }), hurt: false, goal: 0, mark: null as V3 | null, lit: false, walk: { at: -9, left: 0 },
-      save: () => {}, hides: () => {}, said: -9, noises: [] as Noise[], heard: 0, over: false, talks: false, mapped: false, orders: deck(rng.fork('cuffs'), [...ORDERS]),
+      save: () => {}, hides: () => {}, said: -9, called: -9, noises: [] as Noise[], heard: 0, over: false, talks: false, mapped: false, orders: deck(rng.fork('cuffs'), [...ORDERS]),
       /** The officers who can still do something: of two, those on their feet. */
       up: () => (two ? g.players.filter((p) => p.alive && !p.out) : g.players),
     };
@@ -301,14 +301,15 @@ export default game({
       const talk = rng.fork('Ruiz'), takes = deck(talk, ['Got you. Walk. Watch your step.', 'I\'ll walk this one out. Stay sharp.', 'Come on. Outside. You wait for me, partner.', 'On your feet. Slowly.', 'This one\'s mine. Don\'t go up without me.', 'Let\'s go. Mind the step.']);
       const back = deck(talk, ['One more on the curb. Coming back in.', 'Dwyer has that one. I\'m on my way back.', 'One more outside. Two minutes. Don\'t start without me.', 'That one\'s talking already. I\'m coming in.']);
       for (let n = 0; ; ) {
-        yield () => s.queue.length > 0 && ruiz.healthy;
-        const one = s.queue.shift()!, p = one.p;
+        const next = () => s.queue.findIndex((c) => !c.p.wounded);   // whoever is wounded waits where he lies, and nobody says a word about him, until somebody has patched him up
+        yield () => ruiz.healthy && next() >= 0;
+        const one = s.queue.splice(next(), 1)[0]!, p = one.p;
         yield 0.6;
-        if (!p.alive || !ruiz.healthy) continue;
+        if (!p.alive) continue; if (!ruiz.healthy || p.wounded) { s.queue.unshift(one); continue; }
         s.busy = true; ruiz.say(one.safe ? 'It\'s over, ma\'am. I\'ll walk you out.' : takes(), { mood: 'calm' });
         const place: [number, number] = [0.2 + (n % 6) * 1.2 + (n > 5 ? 0.6 : 0), n > 5 ? 7.3 : n % 2 ? 8.2 : 8.1]; n++;   // on the curb, side by side, a second row behind them
         yield ruiz.escort(p, place, { speed: T.ruiz }); s.busy = false;
-        if (!ruiz.healthy || !p.alive) { if (p.alive) s.queue.unshift(one); n--; continue; }   // hit on the way: the man waits where he is, until somebody has helped Ruiz up
+        if (!ruiz.healthy || !p.alive || p.wounded) { if (p.alive) s.queue.unshift(one); n--; continue; }   // one of them was hit on the way: the man waits where he is, until somebody has helped him or Ruiz up
         one.out = true; p.act(one.safe ? 'stand' : 'kneel'); g.log('out', p.name);
         if (s.stage !== 'leave' && talk.chance(0.7)) ruiz.say(back(), { radio: true });
       }
@@ -397,7 +398,7 @@ export default game({
       if (!r.looked && there.length && !inside.some((x) => x.room === room && x.c.found)) { r.t += 1 / 60; let round = !!shut || r.key === 'landing'; if (!round) for (const p of there) round = s.looks(r, p) || round; r.looked = round && r.t > (shut ? 0.5 : 1.1); }
       if (!r.looked || inside.some((x) => x.room === room)) continue;
       r.done = true; s.lastNews = g.time; g.log('clear', r.label); const by = there[0]; if (!by) continue;
-      by.input.rumble({ weak: 0.25, seconds: 0.08 }); if (r.key !== 'landing' && !g.challenge) by.person?.say('Clear!', { loud: false });
+      by.input.rumble({ weak: 0.25, seconds: 0.08 }); if (r.key !== 'landing' && !g.challenge && g.time - s.called > 1) { s.called = g.time; by.person?.say('Clear!', { loud: false }); }   // one call for all that is clear by now: a bedroom and its closet become so together
     }
 
     // the ground floor is done: go on from the stairs after a loss

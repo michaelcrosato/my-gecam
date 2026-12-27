@@ -11,7 +11,7 @@ import { grimace } from './grimace.ts';
 import { eyesOf, FACE, GARMENTS, type Prototype, secret, SOLID, standIn, TIPS } from './load.ts';
 import { ALL, inOnePiece, LATE, TIP } from './blobs.ts';
 import { Blobs } from '../render/blobs.ts';
-import { blobLooks, dress, faceLook, forRays, PLAIN } from './look.ts';
+import { blobLooks, dress, type Dye, faceLook, forRays, type Near, PLAIN, toneOf, worn } from './look.ts';
 import { palmOf } from './palm.ts';
 import { addMirrored, Stance } from './stance.ts';
 import { SMALL } from './small.ts';
@@ -212,7 +212,10 @@ export class Body {
   /** What makes this one move a little differently from everybody else. */
   readonly ways: { swing: number; stoop: number; sway: number; toes: number; chin: number; pace: number };
 
-  constructor(proto: Prototype, clips: ReadonlyMap<string, Clip>, r: Random, original: boolean, notSkin = false) {
+  /** What he wears, and for a game without anything like skin which of its tops that is; -1: a uniform, or nobody asks. */
+  readonly dye: Dye; readonly tone: number;
+  /** `near`: who is there already, so that he looks like none of them. `like`: he takes somebody's place, in his clothes. */
+  constructor(proto: Prototype, clips: ReadonlyMap<string, Clip>, r: Random, original: boolean, notSkin = false, near: readonly Near[] = [], like: Dye | null = null) {
     this.proto = proto;
     this.sk = new Skeleton80(proto.rest);
     this.face = new Face(r.fork('face'));
@@ -230,7 +233,7 @@ export class Body {
     for (let i = 0; i < N; i++) { const b = new Bone(); b.name = JOINTS[i]; b.matrixAutoUpdate = b.matrixWorldAutoUpdate = false; if (PARENT[i] >= 0) this.bones[PARENT[i]].add(b); this.bones.push(b); }
     this.skeleton = new Bones(this.bones, proto.inverses);
     const size = new Group(); size.scale.set(...this.scale); this.root.add(size); size.userData.head = this.head = { joint: this.bones[J.head].matrixWorld, ...eyesOf(proto), hidden: true };
-    const dye = dress(proto.wear, proto.dye, r.fork('clothes'), original, notSkin), id = new Matrix4();
+    const dye = (this.dye = like ? (like.map((v) => v.clone()) as unknown as Dye) : dress(proto.wear, proto.dye, r.fork('clothes'), original, notSkin, near)), id = new Matrix4(), top = proto.dye?.mean?.[0]; this.tone = notSkin && proto.wear !== 'uniform' && top ? toneOf(worn(top, dye[0])) : -1;
     const room = new Box3(new Vector3(-0.3, 0, -0.22), new Vector3(0.3, proto.height, 0.24)); // for whoever asks how big a person is
     for (const p of proto.parts) {
       const m = new SkinnedMesh(p.geometry, p.material); m.name = p.name; m.bindMode = DetachedBindMode; m.bind(p.loose ? (this.locks ??= new Bones(this.bones, proto.inverses)) : this.skeleton, id); m.boundingSphere = p.geometry.boundingSphere!; m.boundingBox = room; m.userData.rays = false; m.userData.solid = false; m.userData.dye = dye; m.updateMorphTargets(); size.add(m); this.meshes.push(m);

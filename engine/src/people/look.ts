@@ -111,9 +111,9 @@ const TEAMS: Tone[] = [['#96322f', 0.2], ['#30477a', 0.2], ['#b5a248', 0.2], ['#
 const linear = (hex: string): [number, number, number] => [1, 3, 5].map((i) => { const c = parseInt(hex.slice(i, i + 2), 16) / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }) as [number, number, number];
 const lum = (c: readonly number[]) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
 /** The tint that brings a cloth of a mean colour to a tone, keeping its pattern. Dark cloth cannot become white, nor white black. */
-function towards(tone: Tone, mean: readonly number[] | null, r: Random): Vector4 {
+function towards(tone: Tone, mean: readonly number[] | null, r: Random | null): Vector4 { // without chance: as it comes out on the whole
   if (!mean) return new Vector4(1, 1, 1, 1);
-  const c = linear(tone[0]), from = Math.max(0.012, lum(mean)), fade = r.range(0.85, 1.15), k = tone[1], l = lum(c);
+  const c = linear(tone[0]), from = Math.max(0.012, lum(mean)), fade = r ? r.range(0.85, 1.15) : 1, k = tone[1], l = lum(c);
   const want = Math.min(Math.max(l, from * 0.22), from * 3.2) * fade, g = want / l; // brightness the cloth can reach
   return new Vector4(...(c.map((v, i) => Math.min(6, (v * g) / Math.max(0.01, from + (mean[i] - from) * k))) as [number, number, number]), k);
 }
@@ -125,13 +125,24 @@ export const worn = (mean: readonly number[], d: Vector4): [number, number, numb
  */
 export function likeSkin([r, g]: readonly number[], legs = false): boolean { return r! > g! * (legs ? 0.94 : 0.52); }
 /** What people wear instead. Tops: dark green, fir green, bottle green, petrol, teal, steel blue, navy, blue. Trousers: jeans, dark jeans, navy, midnight blue. */
-const NOT_SKIN: readonly Tone[][] = [[['#35503f', 0.1], ['#2f4a3a', 0.1], ['#264d3b', 0.1], ['#355553', 0.1], ['#3c5f5c', 0.1], ['#3b5a6b', 0.1], ['#1f3a5c', 0.1], ['#2b4a73', 0.1]], [['#55616f', 0.2], ['#3a4350', 0.2], ['#2b3444', 0.2], ['#1f2937', 0.2]]];
-/** Seeded clothes for one body. The first of a kind keeps the clothes it was photographed in. `notSkin`: no top and no trousers that a torch turns into bare skin, whatever was drawn or photographed; what is worn under or over them goes with the top (`inOnePiece`). */
-export function dress(wear: string, info: { mean?: (number[] | null)[]; suit?: boolean } | null, r: Random, original: boolean, notSkin = false): Dye {
+const NOT_SKIN: readonly Tone[][] = [[['#35503f', 0.1], ['#2f4a3a', 0.1], ['#264d3b', 0.1], ['#355553', 0.1], ['#3c5f5c', 0.1], ['#3b5a6b', 0.1], ['#1f3a5c', 0.1], ['#2f5c94', 0.1]], [['#55616f', 0.2], ['#3a4350', 0.2], ['#2b3444', 0.2], ['#1f2937', 0.2]]];
+/** Those tops in families, by which one tells people apart: in the light of a torch two dark greens are one colour. */
+export const KIN: readonly number[] = [0, 0, 0, 1, 1, 2, 3, 4];
+/** Somebody who is there already: which of those tops his own comes nearest to, and how many metres off he is. */
+export interface Near { readonly tone: number; readonly far: number }
+/** Which of those tops a colour comes nearest to: by its hue, and among the blue ones by how bright it is. Linear, 0..1. */
+export function toneOf(c: readonly number[]): number {
+  let best = 0, least = Infinity; NOT_SKIN[0]!.forEach(([hex], i) => { const t = linear(hex), d = 2 * Math.abs(Math.log((Math.max(1e-3, c[2]!) * t[1]) / (Math.max(1e-3, c[1]!) * t[2]))) + 0.5 * Math.abs(Math.log(Math.max(1e-3, lum(c)) / lum(t))); if (d < least) { least = d; best = i; } }); return best;
+}
+/** Seeded clothes for one body. The first of a kind keeps the clothes it was photographed in. `notSkin`: no top and no trousers that a torch turns into bare skin, whatever was drawn or photographed; what is worn under or over them goes with the top (`inOnePiece`). There are
+ * few such colours, so nobody takes one that somebody `near` him wears as long as there are others, or five strangers look like one club. */
+export function dress(wear: string, info: { mean?: (number[] | null)[]; suit?: boolean } | null, r: Random, original: boolean, notSkin = false, near: readonly Near[] = []): Dye {
   const d = drawn(wear, info, r, original), mean = info?.mean ?? []; if (!notSkin || wear === 'uniform') return d;
+  // How much of a colour there is about him: everybody who wears it or nearly it counts, and the more the nearer he stands. A colour is what comes out on this cloth: on a dark one a clear blue is no more than steel blue.
+  const about = (t: number): number => near.reduce((sum, q) => sum + (KIN[q.tone] === KIN[t] ? Math.exp(-q.far / 6) * (q.tone === t ? 1.1 : 1) : 0), 0), comes = (i: number): number => toneOf(worn(mean[0]!, towards(NOT_SKIN[0]![i]!, mean[0]!, null)));
   const suit = d[0].equals(d[1]); for (const k of [0, 1]) { // the big man who always wears his one dark coat ('none') has it dyed in one piece: nearly black cloth shows little but the warm gleam of the lamp. Creatures wear nothing
-    const m = mean[k], bad = (): boolean => likeSkin(worn(m!, d[k]!), k === 1); if (!m || !bad()) continue;
-    for (const tone of r.shuffle([...NOT_SKIN[k]!])) { d[k] = towards(tone, m, r); if (!bad()) break; } if (suit) d[1 - k] = d[k]!.clone(); // light cloth does not get black
+    const m = mean[k], bad = (): boolean => likeSkin(worn(m!, d[k]!), k === 1); if (!m || !(bad() || (!k && about(toneOf(worn(m, d[0]))) > 0.13 /* twelve metres off */))) continue;
+    const order = r.shuffle([...NOT_SKIN[k]!.keys()]); if (!k) { const much = order.map((_, i) => about(comes(i))); order.sort((a, b) => much[a]! - much[b]!); } for (const i of order) { d[k] = towards(NOT_SKIN[k]![i]!, m, r); if (!bad()) break; } if (suit) d[1 - k] = d[k]!.clone(); // light cloth does not get black
   }
   return d;
 }

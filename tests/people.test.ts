@@ -9,7 +9,7 @@ import { HABITS } from '../engine/src/people/habits.ts';
 import type { Person } from '../engine/src/people/index.ts';
 import { blobAt } from '../engine/src/people/blobs.ts';
 import { FITS } from '../engine/src/people/load.ts';
-import { dress, type Dye, likeSkin, worn } from '../engine/src/people/look.ts';
+import { dress, type Dye, KIN, likeSkin, worn } from '../engine/src/people/look.ts';
 import { J, N, PARENT, Skeleton80 } from '../engine/src/people/rig.ts';
 import { rounded, type Shape } from '../engine/src/people/shape.ts';
 import { PART } from '../engine/src/render/blob.ts';
@@ -57,7 +57,7 @@ describe('people', () => {
     }
   });
   test('a game with torches can forbid clothes that look like bare skin in their light, whatever chance draws and whatever somebody was photographed in', () => {
-    const skin = ['#d8957d', '#c98a72', '#a9705a', '#c8a27c', '#8b6244', '#7d4741', '#5a2632', '#e6dcc4', '#ffffff', '#85857f', '#3b3b3d', '#46586a'], kept = ['#35503f', '#355553', '#3b5a6b', '#1f3a5c', '#2b4a73', '#264d3b'], lin = (hex: string) => { const c = new THREE.Color(hex); return [c.r, c.g, c.b]; }; // salmon, tan, brown, wine red, cream, white, grey, charcoal, blue-grey: seen in the torch of WARRANT
+    const skin = ['#d8957d', '#c98a72', '#a9705a', '#c8a27c', '#8b6244', '#7d4741', '#5a2632', '#e6dcc4', '#ffffff', '#85857f', '#3b3b3d', '#46586a'], kept = ['#35503f', '#355553', '#3b5a6b', '#1f3a5c', '#2f5c94', '#264d3b'], lin = (hex: string) => { const c = new THREE.Color(hex); return [c.r, c.g, c.b]; }; // salmon, tan, brown, wine red, cream, white, grey, charcoal, blue-grey: seen in the torch of WARRANT
     for (const c of skin) assert.ok(likeSkin(lin(c)), c); for (const c of kept) assert.ok(!likeSkin(lin(c)), c); assert.ok(!likeSkin(lin('#3a4350'), true), 'dark jeans are trousers'); assert.ok(likeSkin(lin('#857a68'), true), 'beige ones could be bare legs');
     let before = 0, n = 0; for (const id of ['man_denim_jacket', 'woman_cardigan', 'woman_long_hair']) for (let seed = 1; seed <= 60; seed++) {
       const proto = bodies.get(id)!, { mean } = proto.dye!, first = seed % 5 === 0, [free, safe] = [false, true].map((no) => dress(proto.wear, proto.dye, new Random(seed), first, no)) as [Dye, Dye]; n++; if (likeSkin(worn(mean![0]!, free[0]))) before++; else if (!likeSkin(worn(mean![1]!, free[1]), true)) assert.deepEqual(safe, free, 'what is no skin stays as it was drawn');
@@ -75,6 +75,13 @@ describe('people', () => {
         for (let k = 0; k < cloud.n[0]!; k += 2) { const b = blobAt(cloud, k); if (b.part !== PART.clothes || b.alpha < 0.3) continue; n++; const c = b.code ? worn(b.color.map(lin), dye![b.code - 1]!) : b.color.map(lin); if (b.code < 2 && c[1]! > 0.012 /* what is black shows nothing */ && likeSkin(c)) bare.push(`${b.color.map((v) => Math.round(v * 255))} at ${b.place.map((v) => v.toFixed(2))}, garment ${b.code}`); }
         assert.ok(n > 3000 && bare.length < n * 0.02, `${id} ${i}: ${bare.length} of ${n} bits of cloth would look like skin, such as ${bare.slice(0, 3).join(' | ')}`); }
     }
+  });
+  test('and five strangers do not look like one club: nobody wears what somebody near him wears as long as there are other colours', () => {
+    const ids = ['woman_cardigan', 'man_denim_jacket', 'woman_long_hair', 'man_denim_jacket', 'woman_cardigan', 'woman_long_hair', 'man_denim_jacket', 'woman_cardigan']; for (let seed = 1; seed <= 40; seed++) {
+      const l = lab(seed, true); l.g.spec = { clothes: 'notSkin' }; for (const x of [40, 42, 44]) l.people.add('man_denim_jacket', { at: [x, 0] }); // out in the street: they hardly count
+      const p = ids.map((id, i) => l.people.add(id, { at: [(i % 3) * 2, Math.floor(i / 3) * 3] })), tones = p.map((q) => (q as any).body.tone as number); assert.equal(new Set(tones.slice(0, 5).map((t) => KIN[t])).size, 5, `run ${seed}: ${tones.slice(0, 5)}`); for (const k of new Set(KIN)) assert.ok(tones.filter((t) => KIN[t] === k).length <= 3, `run ${seed}: ${tones}`);
+      const cop = l.people.add('police_vest', { at: [1, 1] }), twin = l.people.add('woman_cardigan', { at: [1, 2], like: p[0]! }), wears = (q: Person) => (q as any).body.dye as Dye; assert.equal((cop as any).body.tone, -1, 'a uniform is a uniform'); assert.deepEqual(wears(twin), wears(p[0]!), 'whoever takes her place wears her clothes');
+      const free = lab(seed, true), q = free.people.add('woman_cardigan', { at: [0, 0] }); assert.equal((q as any).body.tone, -1); assert.deepEqual(wears(q), wears(free.people.add('woman_cardigan', { at: [1, 0], like: q }))); }
   });
   test('whoever takes the place of somebody wears his clothes; every further one of a kind has others', () => {
     const l = lab(7, true), dye = (p: Person): string => { let d = ''; p.object.traverse((o: any) => { if (!d && o.userData.dye) d = JSON.stringify(o.userData.dye); }); return d; }, add = (o = {}) => l.people.add('man_denim_jacket', { at: [0, 0], ...o });
@@ -287,6 +294,18 @@ describe('bodies', () => {
   test('a long coat holds the knees of whoever falls in it together, or its hem would be torn between them', async () => {
     if (!bodies.has('man_heavy_coat')) bodies.set('man_heavy_coat', await read('man_heavy_coat')); const apart = (id: string): number[] => Array.from({ length: 14 }, (_, seed) => { const l = lab(seed + 1, true), r = new Random(seed + 90), p = l.people.add(id, { at: [0, 0], facing: r.range(0, 360) }); l.run(0.4); if (seed % 3 === 0) { p.goTo([0, -6], { run: true }); l.run(0.8); } const at = p.position; p.hit(1e6, V(at.x + r.range(-3, 3), 1.5, at.z + r.range(-3, 3)), V(at.x + r.range(-0.15, 0.15), r.range(0.4, 1.6), at.z)); l.run(5); const a = spot(p, 'leftLowerLeg'), b = spot(p, 'rightLowerLeg'); assert.ok(!p.alive && p.position.y < 0.3); return a.distanceTo(b); });
     const coat = apart('man_heavy_coat'), jacket = apart('man_denim_jacket'); assert.ok(Math.max(...coat) < 0.42, `in the coat ${coat.map((d) => d.toFixed(2))}`); assert.ok(Math.max(...jacket) > 0.5, `in trousers ${jacket.map((d) => d.toFixed(2))}`);
+  });
+  /** A room 1.06 m above the ground, as in a house over a crawl space: its floor, a sofa and a table that stand on it. */
+  const furnished = (seed: number) => { const l = lab(seed), W = l.g.world, floor = 1.06; W.add(slab(0, floor - 0.1, 0, 8, 0.2, 8), { surface: 'wood' }); W.add(slab(1.75, floor + 0.23, 0, 0.9, 0.46, 2.1)); W.add(slab(2.1, floor + 0.45, 0, 0.2, 0.9, 2.1)); W.add(slab(-0.75, floor + 0.43, 0, 0.6, 0.04, 1.2)); /* the top of a low table */ return { l, W, floor }; };
+  test('getting up, and lying down, end where furniture begins: nobody comes up inside the sofa, and nobody sinks through the floor', () => {
+    const told: string[] = []; for (const how of ['prone', 'lie'] as const) for (let turn = 0; turn < 360; turn += 30) for (const x of [0.35, 0.85]) { let within = 0;
+      const { l, W, floor } = furnished(turn + 1), p = l.people.add('man_denim_jacket', { at: [x, floor, 0.1], facing: turn }); p.act(how); l.run(3); p.position.set(x, floor, 0.1); p.heading = turn; p.cuffed = how === 'prone'; l.run(0.2); p.stop(); let low = 0; const q = p.position; l.run(3.2, () => { low = Math.min(low, q.y - floor); if (!W.sees(V(q.x, floor + 0.12, q.z), V(q.x, floor + 1.5, q.z))) within += DT; });
+      if (low < -0.05 || within) told.push(`${how} at ${x}, ${turn} degrees: ${low.toFixed(2)} m, ${within.toFixed(1)} s inside of something or under it, stands at ${q.x.toFixed(2)}, ${q.z.toFixed(2)}`); void p.goTo([-3, 3]); l.run(6, () => { low = Math.min(low, p.position.y - floor); }); if (low < -0.05 || flat(q, V(-3, 0, 3)) > 1) told.push(`${how} at ${x}, ${turn} degrees, on his way: ${low.toFixed(2)} m, at ${q.x.toFixed(2)}, ${q.z.toFixed(2)}`);
+    } assert.deepEqual(told, []);
+  });
+  test('whoever has got under the floor all the same stands on it again a moment later; whoever goes down the stairs is left alone', () => {
+    const { l, floor } = furnished(5), p = l.people.add('man_denim_jacket', { at: [-2, floor, 2] }); l.run(1.5); p.position.y = 0; l.run(0.9); assert.ok(Math.abs(p.position.y - floor) < 0.02, `${p.position.y.toFixed(2)} m, and the floor is at ${floor}`); void p.goTo([-3, -3]); l.run(5); assert.ok(flat(p.position, V(-3, 0, -3)) < 0.8 && Math.abs(p.position.y - floor) < 0.02);
+    const m = lab(6), W = m.g.world, top = 1.6; W.add(slab(0, top - 0.1, 5, 6, 0.2, 6)); for (let i = 0; i < 8; i++) W.add(slab(0, (top * (8 - i)) / 9 / 2, 1.85 - i * 0.3, 1.2, (top * (8 - i)) / 9, 0.3)); const q = m.people.add('woman_cardigan', { at: [0, top, 4], facing: 0 }), to = q.goTo([0.4, -4]); let up = 0, was = top; m.run(14, () => { up = Math.max(up, q.position.y - was); was = q.position.y; }); assert.ok(to.done && q.position.y < 0.05 && up < 0.25 /* a step, as ever */, `${q.position.y.toFixed(2)} m, once ${up.toFixed(2)} m up at a time`);
   });
   test('without strength fall and lie still, also inside a crate, and are never thrown', () => {
     for (let seed = 1; seed <= 24; seed++) { const l = lab(seed), r = l.g.rng.fork('b') as Random; for (let i = 0; i < 3; i++) l.g.world.add(slab(r.range(-1.6, 1.6), 0.5, r.range(-1.6, 1.6), r.range(0.4, 1), r.range(0.3, 1.2), r.range(0.4, 1))); const p = l.people.add('police_vest', { at: [0, 0] }), floor = p.position.y; let top = 0; if (seed % 3) p.wound({ bleeds: 1 + (seed % 4) }); else p.hit(200, V(3, 1.4, 1)); l.run(8, () => { if (!p.alive) top = Math.max(top, p.position.y - floor); }); assert.ok(!p.alive && top < 1.3, `seed ${seed}: ${top.toFixed(2)} m up`); const was = p.position.clone(); l.run(1); assert.ok(was.distanceTo(p.position) < 0.002, `seed ${seed}: still moves`); }
