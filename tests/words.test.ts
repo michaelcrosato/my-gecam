@@ -72,7 +72,7 @@ describe('a text finds its line', () => {
   });
   test('the tools hear in English of what stands in no line, once each, and nothing else changes', () => {
     const t = speaks(null); t.watch = true; for (const x of ['3 left', '3 left', 'Light', '12:45', '330 PS', '4:35 PM', 'KM/H', 'Not in there', 'Not in there', '{interact}', 'N']) assert.equal(t.show('goal', x), x);
-    assert.deepEqual([...t.missing.keys()], ['goal|Not in there']); assert.match(t.missing.get('goal|Not in there')!.stack, /words\.test\.ts/);
+    assert.deepEqual([...t.missing.keys()], ['goal|330 PS', 'goal|KM/H', 'goal|Not in there']); assert.match(t.missing.get('goal|Not in there')!.stack, /words\.test\.ts/);
   });
 });
 
@@ -168,7 +168,11 @@ describe('names players have given themselves', () => {
 
 describe('letters and words', () => {
   test('width counts whole letters, broad ones twice, tags nothing', () => { assert.equal(width('你好 {key:x}ab'), 7); assert.equal(width('é'.normalize('NFD')), 1); assert.equal(width('नमस्ते'), letters('नमस्ते').length); });
-  test('what somebody reads, and what is only a figure, a unit or a button', () => { for (const t of ['No', '5 left', 'GOAL 30 m', 'не', '你好']) assert.equal(wordy(t), true, t); for (const t of ['12:45', '4:35 PM', '+30 m', '330 PS', '47%', '{interact}', 'N', '°', 'KM/H', '']) assert.equal(wordy(t), false, t); });
+  test('what somebody reads, units as well, and what is only a figure or a button', () => { for (const t of ['No', '5 left', 'GOAL 30 m', 'не', '你好', 'KM/H', '330 PS', '+30 m', '12.5 s', '3h', '{gap} m', '58 M']) assert.equal(wordy(t), true, t); for (const t of ['12:45', '4:35 PM', '47%', '{interact}', 'N', '°', '', 'R80 B100', 'P 4', '3x', '- 7 -']) assert.equal(wordy(t), false, t); });
+  test('a unit has a line like any word, beside a number and alone', () => {
+    const lines = { 'gauge_label.kmh': 'KM/H', 'write.gap': '{gap} m', 'write.lead': '+{gap} m', 'end_line.top': 'Top speed {top} km/h' }, t = speaks('de', { lines: J({ ...LINES, lines }), more: J({ de: { by: 'nobody', lines: Object.fromEntries(Object.entries(lines).slice(0, 3).map(([id, l]) => [id, `de<${l}>`])) } }) });
+    assert.deepEqual([t.show('gauge_label', 'KM/H'), t.show('write', '58 m'), t.show('write', '-7 m'), t.show('write', '+12000 m'), t.show('end_line', 'Top speed 204 km/h')], ['de<KM/H>', 'de<58 m>', 'de<-7 m>', 'de<+12.000 m>', 'Top speed 204 km/h']); assert.equal(t.missing.size, 0);
+  });
   test('text is broken where words end, also where nobody writes spaces; signs stay with the word before', () => {
     const t = speaks('zh-Hans'), back = (x: string): string => t.words(x).map((w, i, l) => w.t + (i < l.length - 1 ? w.gap : '')).join(''); assert.deepEqual(new Tongue().words('Take the  notebook.'), [{ t: 'Take', gap: ' ' }, { t: 'the', gap: ' ' }, { t: 'notebook.', gap: ' ' }]);
     const w = t.words('找到那三卷胶片，别看它。Hi8 tape').map((x) => x.t); assert.ok(w.length > 5); assert.ok(w.every((x) => !/^[，。]/.test(x)), w.join('|')); assert.equal(back('找到那三卷胶片，别看它。Hi8 tape'), '找到那三卷胶片，别看它。Hi8 tape'); assert.ok(t.words('他说「不要看」。').every((x) => !/「$/.test(x.t)));

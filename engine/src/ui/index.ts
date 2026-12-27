@@ -4,12 +4,12 @@ import { Assets } from '../core/assets.ts';
 import { fail, options } from '../core/errors.ts';
 import { inNameOf, playersOf, shared } from '../core/seats.ts';
 import type { Session } from '../core/session.ts';
-import { letters, show } from '../core/tongue.ts';
+import { letters, show, width } from '../core/tongue.ts';
 import type { Input } from '../input/input.ts';
 import { type BannerColor, bannerLength, bannerPhase, paintBanner, placeBanner, type Placed } from './banner.ts';
 import { type Board, type BoardLook, lookFor, paintBoard, readBoard, speedWide } from './board.ts';
 import { captionLength, captionPhase, type CaptionStyle, paintCaption, placeCaption, type Plate } from './captions.ts';
-import { cueHeight, cueReach, Cues, DECODED, paintCues, paintSubtitles, PRINT, PRINTED, printHeight, printReach, spokenOnly, type Spread, spreadOf } from './cues.ts';
+import { cueHeight, cueReach, Cues, DECODED, paintCues, paintSubtitles, PRINT, PRINTED, printHeight, printReach, roomy, spokenOnly, type Spread, spreadOf } from './cues.ts';
 import { badRange, GAUGE_PITCH, type GaugeSpec, Jumps, MOST, ofCamera, paintGauge, paintRaceGauge, RACE_PITCH, raceLabel, type Range, type Reading, reading } from './gauges.ts';
 import { Marks } from './marks.ts';
 import { mic } from './mic.ts';
@@ -54,6 +54,10 @@ const deck = (t: string): string => t.replace(/[A-Z]{2,}/, (w) => show('engine',
 const READ = 1;
 /** So near one stands to somebody one talks with, in metres. */
 const TALK = 3.6;
+/** So many lines above the horizon speech stands in the sky, clear of the roof of a car right in front; and so far the horizon may sink before that follows it. */
+const CLEAR = 20, LAG = 40;
+/** A place for speech: from where to where, and the line it stands on. */
+interface Berth { spread: Spread; line: number | null }
 /** Seconds between two looks at what a game draws itself. */
 const LOOK = 0.25;
 /** Units a board takes with its longest rows on the left and the clock on the right. */
@@ -142,7 +146,7 @@ export class Ui implements UiPart {
     if (this.sheet?.target === titles && this.off && (['top', 'right', 'bottom', 'left'] as const).every((k) => Math.abs(this.off![k] - off[k]) < 1)) return false;
     const on = (this.on = hud.on = new Space(view.shape, off)); this.off = off; this.sheet = new Sheet(this.g.engine.device, titles, on);
     this.stand();
-    if (this.title) this.title.at = null; if (this.shout) this.shout.at = null; this.given.clear(); this.crowd = ''; this.looked = -1; this.due = this.t; this.second = null; this.spread = this.said = this.widest(); this.stood.version = -1; this.turned = this.stale = this.comes = true; return true;
+    if (this.title) this.title.at = null; if (this.shout) this.shout.at = null; this.given.clear(); this.crowd = ''; this.looked = -1; this.due = this.t; this.second = null; this.spread = this.said = this.widest(); this.stood.version = -1; this.level = Infinity; this.turned = this.stale = this.comes = true; return true;
   }
   /** A second picture stands where the machine's own writing does, a little nearer to the corner; at the foot between the thumbs, or above the buttons that pop up over them. */
   private stand(): void {
@@ -353,7 +357,10 @@ export class Ui implements UiPart {
       if (drawn) { if (this.t + 1e-6 >= this.due) this.due = Math.max(this.t, this.due) + this.every; this.asked.clear(); sheet.own(own, g.time, this.whole); }
       if (this.comes || this.t - this.looked > LOOK) { this.looked = this.t; sheet.look(this.asked.size > 0); const key = keyOf(sheet.steady); if (key !== this.drawnAt) { this.drawnAt = key; this.stale = true; this.stand(); } }
     } else if (this.looked >= 0) { this.looked = -1; this.drawnAt = ''; sheet.blank(); this.stale = true; }
-    if (this.stale) { sheet.draw((c) => this.write(c, spec)); const { spoke: y, cues: { version } } = this; if (y === null) this.stood.version = -1; else if (version !== this.stood.version || y !== this.stood.y) this.stood = { version, y, since: this.t }; this.overlaps(); }
+    if (this.stale) {
+      sheet.draw((c) => this.write(c, spec)); if (this.tight) { this.cues.refold(this.tight); this.seenCues = this.cues.version; this.crowd = ''; sheet.draw((c) => this.write(c, spec)); } // broken for a wider place than there is now
+      const { spoke, stood, cues: { version } } = this; if (!spoke) stood.version = -1; else if (version !== stood.version || spoke.line !== stood.line || spoke.spread.from !== stood.spread.from) this.stood = { ...spoke, version, since: this.t }; this.overlaps();
+    }
     if (this.stale || drawn || paper) sheet.send(!!own, paper ? (c) => reader.paint(c, this.on) : null);
     this.stale = this.comes = false;
   }
@@ -363,14 +370,48 @@ export class Ui implements UiPart {
     if (key !== this.rowKey) { this.rows = rows; this.rowKey = key; this.stale = true; }
   }
   private drawnAt = '';
-  /** Where speech stands from left to right: the whole width, or on a narrow phone what the thumbs leave of it. */
+  /** Where new words stand from left to right: the whole width, or what thumbs or a second picture leave of it. And the same for those that are up: their rows were broken for that. */
   private spread!: Spread;
-  private widest(): Spread { const { left, right } = this.hud.edges; return spreadOf(this.film, left, right, this.on, this.hud.captions === 'large'); }
-  /** Where the words that are up now have begun. They stay there, whatever comes up beside them. */
   private said!: Spread;
-  /** The line on which speech was put just now; and the one on which the words of this version stand in the picture. */
-  private spoke: number | null = null;
-  private stood = { version: -1, y: 0, since: 0 };
+  private widest(): Spread { const { left, right } = this.hud.edges; return spreadOf(this.film, left, right, this.on, this.hud.captions === 'large'); }
+  /** Where speech was put just now; and where the words of this version stand in the picture. They stay there, whatever comes up beside them. */
+  private spoke: { spread: Spread; line: number } | null = null;
+  private stood: { spread: Spread; line: number; version: number; since: number } = { spread: null!, line: 0, version: -1, since: 0 };
+  /** The words that are up do not fit where there is room for them now: so many letters go into a row there. */
+  private tight = 0;
+  /** Does the picture fill a phone that is held upright, with nothing to read lying over it? */
+  private get upright(): boolean { return this.hud.shape === 'portrait' && this.hud.whole && !this.held && !this.cockpit; }
+  /** The horizon of such a picture, as speech and cards go by it: with every bump of the road it is another one, and they would wander about. */
+  private level = Infinity;
+  /** The line on which the land ends in this picture, at its highest, for a camera is seldom held level: above the picture where it looks down on the ground, below it where it sees nothing but sky. */
+  private horizon(): number {
+    const { cam } = this.g, ahead = cam.position.clone().set(0, 0, -1).applyQuaternion(cam.quaternion), way = Math.atan2(ahead.x, -ahead.z), side = Math.atan(cam.sees.x) * 0.8;
+    const all = [-side, 0, side].map((turn) => cam.onScreen(cam.position.clone().set(Math.sin(way + turn), 0, -Math.cos(way + turn)).multiplyScalar(1e3).add(cam.position), { seen: false })).filter((p) => p !== null);
+    return all.length ? Math.min(...all.map((p) => p.y)) * this.on.H : ahead.y < 0 ? -Infinity : Infinity;
+  }
+  /**
+   * The place for speech. That is the foot of the picture, where a caption decoder has always written, or its top over an instrument panel; with two exceptions. What the thumbs leave of an upright picture ends in
+   * the middle of the view, where road and sky meet and everybody is whom one has to see: there it stands in the sky, clear of that line and of every head. And a second picture at the foot does not drive it up into the
+   * view: it stands beside that, as low as it can, in shorter rows if it has to. `spread`: how wide it would like to be.
+   */
+  private berth(room: Room, hard: boolean, spread: Spread): Berth {
+    const { on, film, second, hud: { edges } } = this, { from: x0, to: x1, large } = spread, tall = film ? printHeight(large) : cueHeight(2, large), air = film ? AIR : AIR + 2, foot = film ? on.low - (480 - PRINT.bottom) + 4 : on.low - 40;
+    if (this.cockpit && !this.held) { const first = on.high + PRINT.top; return { spread, line: (room.sink(x0, x1, tall, first, on.at(220), { hard }) ?? first) + tall }; }
+    if (this.upright) {
+      const now = this.horizon(); if (now < this.level - AIR || now > this.level + LAG) this.level = now;
+      const n = room.taken.length; room.taken.push(...this.bodies().map((r) => ({ ...r, soft: true })));
+      const line = room.rise(x0, x1, tall, Math.min(foot, this.level - CLEAR), on.high + 24, { hard, air }); room.taken.length = n; if (line !== null) return { spread, line };
+    }
+    const line = film ? room.rise(x0, x1, tall, foot, on.at(150), { hard }) : room.rise(x0, x1, tall, foot, on.at(84), { hard, air }) ?? room.rise(x0, x1, tall, foot, on.high + 24, { hard: true }) ?? room.rise(x0, x1, tall, foot, on.high + 24, { hard: true, but: 'thumb' });
+    if (second && line !== null && line < foot) {
+      const lo = Math.max(edges.left, on.left - 16), hi = Math.min(edges.right, on.right + 16), far = (g: { from: number; to: number }): number => { const s = spreadOf(film, g.from, g.to, on, large); return Math.abs(s.from + s.to - on.W) / 2 - s.columns * 20; }; // the longest rows first, then those nearest to the middle
+      for (let y = foot; y > line; ) {
+        const [best] = room.gaps(y - tall, y, lo, hi, { air, hard }).filter((g) => roomy(film, g.from, g.to, large)).sort((a, b) => far(a) - far(b)); if (best) return { spread: spreadOf(film, best.from, best.to, on, large), line: y };
+        y = Math.max(line, ...room.taken.filter((r) => !(hard && r.soft) && meets(r, { x0: lo, x1: hi, y0: y - tall, y1: y }, air)).map((r) => r.y0 - air).filter((t) => t < y)); // the next line higher up on which something is out of the way
+      }
+    }
+    return { spread, line };
+  }
   end(): void { this.wake(true); this.marks?.clear(); this.reader.drop(); this.sheet.draw(() => undefined); this.sheet.blank(); if (this.sheet.target === this.view.recorder.titles) this.sheet.send(false); this.hud.drop(); }
   /** Looks whether a second picture is up and where. True when that has changed. */
   private inset(): boolean {
@@ -451,12 +492,16 @@ export class Ui implements UiPart {
   private writer(c: Ink): Writer { return { c, fill: this.white, style: this.look.style, large: this.hud.captions === 'large', cockpit: this.cockpit, him: [...this.bodies(), ...(this.marks?.taken(this.on) ?? [])], take: this.g.engine.view.cutAt }; }
   /** White as this machine's tape shows it: a poor one gives it a shimmer. */
   private get white(): Paint { const { tape } = this.g.engine.view.model, poor = tape ? Math.min(1, Math.max(0, (2.6 - tape.luma) / 0.75)) : 0; return poor > 0.05 ? { shimmer: poor } : WHITE; }
-  /** Where people are in the picture whom it shows large enough to be what it is about. The one who carries the camera is too near to be one of them, and nobody behind a wall is. */
+  /**
+   * Where people are in the picture whom it shows large enough to be what it is about, from the top of the head down to the ground: at a wheel, or on his knees, that begins much lower than where he stands. The one who
+   * carries the camera is too near to be one of them, and nobody behind a wall is.
+   */
   private bodies(): Rect[] {
     const { cam } = this.g, { W, H } = this.on, out: Rect[] = [];
-    for (const p of (this.peek('people')?.all ?? []) as readonly { position: Vector3 }[]) {
-      const far = p.position.distanceToSquared(cam.position); if (far > 260 || far < 0.8) continue; const at = cam.onScreen(p.position.clone().setY(p.position.y + 1.1)); if (!at) continue;
-      const m = at.size * H; if (m * 1.8 > H * 0.2) out.push({ what: 'filmed', x0: at.x * W - m * 0.36, x1: at.x * W + m * 0.36, y0: at.y * H - m * 0.78, y1: at.y * H + m * 1.05 });
+    for (const p of (this.peek('people')?.all ?? []) as readonly { position: Vector3; eye?(): Vector3 }[]) {
+      const far = p.position.distanceToSquared(cam.position); if (far > 260 || far < 0.8) continue;
+      const { y } = p.position, eye = p.eye?.(), head = eye && cam.onScreen(eye), at = head ?? cam.onScreen(p.position.clone().setY(y + 1.1)); if (!at) continue;
+      const m = at.size * H, [up, down] = head ? [0.2, Math.max(0.5, eye!.y - y + 0.05)] : [0.78, 1.05]; if (m * 1.8 > H * 0.2) out.push({ what: 'filmed', x0: at.x * W - m * 0.36, x1: at.x * W + m * 0.36, y0: at.y * H - m * up, y1: at.y * H + m * down });
     }
     return out;
   }
@@ -469,7 +514,7 @@ export class Ui implements UiPart {
    */
   private paint(c: Ink, spec: import('../camera/index.ts').StampSpec | null, back: Back, under = { left: 0, right: 0 }): number {
     const { model } = this.g.engine.view, fill = this.white, room = (this.layout = new Room()), { on } = this, { W, H } = on, { bare } = this.hud;
-    this.feet = this.spoke = null; this.hud.said = null; if (bare === 'all') return 0;
+    this.feet = this.spoke = null; this.tight = 0; this.hud.said = null; if (bare === 'all') return 0;
     if (this.sign && !bare) { // a title or the results lie over the picture: only the deck's own sign stays, so that nothing is written on top of anything
       const right = !this.hud.scores; if (model.tape) romText(c, STAMP.camcorder.size, deck(this.sign), right ? on.right : on.left, on.top, { fill, right });
       return 0;
@@ -477,7 +522,7 @@ export class Ui implements UiPart {
     const { film, net, held, second } = this, { rows } = this.cues, hard = !!back.own, board = back.board || held ? null : this.boardNow, title = back.name || held ? null : this.title, gauges = back.gauges || held ? [] : this.gauges.filter((x) => !x.mute); // while a sheet is read, only date and speech at its foot stay
     /** What this costs: everything that has to be left out has its price. */
     let lost = held ? 0 : (this.boardNow && !board ? LOST.board : 0) + (this.title && !title ? LOST.name : 0) + (gauges.length ? 0 : LOST.gauge * this.gauges.filter((x) => !x.mute).length) + (hard && this.sheet.steady.length ? LOST.own : 0);
-    const cockpit = this.cockpit && !held, first = on.high + PRINT.top, head = cockpit ? first + printHeight(this.spread.large) + 5 : on.top, foot = on.low - 40, says = this.hud.captions !== 'off' && !!this.cues.version, speaks = says && rows.length > 0;
+    const { upright } = this, cockpit = this.cockpit && !held, first = on.high + PRINT.top, head = cockpit ? first + printHeight(this.spread.large) + 5 : on.top, foot = on.low - 40, says = this.hud.captions !== 'off' && !!this.cues.version, speaks = says && rows.length > 0;
     if (this.sheet.steady.length) room.taken.push(...this.sheet.steady);
     if (second) room.taken.push(second);
     room.taken.push(...this.hud.fixed);
@@ -525,28 +570,32 @@ export class Ui implements UiPart {
       if (line === null) lost += 1; else { room.take('speed', stop - wide, line - high, stop, line); line -= car ? 8 : 4; }
     }
     // Where people speak at all, their place is kept free, or everything else would hop about between two sentences. In a film it is below the names, whether anybody speaks or not.
-    const spread = speaks ? this.said : this.spread, box = { x0: spread.from, x1: spread.to }, mid = (box.x0 + box.x1) / 2, { large } = spread, tall = film ? printHeight(large) : cueHeight(2, large);
+    const { large } = speaks ? this.said : this.spread, tall = film ? printHeight(large) : cueHeight(2, large), reach = ({ spread: s }: Berth, y: number): Rect => { const { from, to } = film ? printReach(c, rows, s, large) : cueReach(rows, (s.from + s.to) / 2, large); return { x0: from, x1: to, y0: y - (film ? (tall * rows.length) / 2 : cueHeight(rows.length, large)), y1: y }; };
     /**
-     * Words that are up stay on their line until others come, whatever goes meanwhile. New ones are written above the hint that is being read at the foot, unless that takes them up to the middle of the picture or
+     * Words that are up stay where they are until others come, whatever goes meanwhile. New ones are written above the hint that is being read at the foot, unless that takes them up to the middle of the picture or
      * to somebody's face: then the hint has to go.
      */
-    const spoken = (usual: number | null, air: number): number | null => {
-      if (!speaks || cockpit || usual === null) return usual; const { from, to } = film ? printReach(c, rows, spread, large) : cueReach(rows, mid, large), high = film ? (tall * rows.length) / 2 : cueHeight(rows.length, large), at = (y: number): Rect => ({ x0: from, x1: to, y0: y - high, y1: y });
-      const { reading: hint } = this.hud, { version, y, since } = this.stood, read = hint && { ...hint, x0: hint.x0 + 3, x1: hint.x1 - 3, y0: hint.y0 + 3, y1: hint.y1 - 3 }, under = (y: number): boolean => !!read && meets(at(y), read, air); // 3 smaller, for a hint may stand nearer to them than they come to anything
-      if (version === this.cues.version && room.stays(at(y), air, this.t - since > READ ? Infinity : undefined) && !under(y)) return y; if (!read || !under(usual)) return usual;
-      room.taken.push(read); const up = room.rise(box.x0, box.x1, tall, usual, on.at(240), { hard, air }); room.taken.pop(); return up === null || this.bodies().some((p) => meets(faceOf(p), at(up))) ? usual : up;
+    const spoken = (): Berth => {
+      const next = this.berth(room, hard, this.widest()); this.spread = next.spread; if (!speaks || cockpit) return next; const { reading: hint } = this.hud, { stood } = this, air = film ? AIR : AIR + 2, read = hint && { ...hint, x0: hint.x0 + 3, x1: hint.x1 - 3, y0: hint.y0 + 3, y1: hint.y1 - 3 }, under = (b: Berth, y: number): boolean => !!read && meets(reach(b, y), read, air); // 3 smaller, for a hint may stand nearer to them than they come to anything
+      if (stood.version === this.cues.version && room.stays(reach(stood, stood.line), air, this.t - stood.since > READ ? Infinity : undefined) && !under(stood, stood.line)) return stood;
+      const free = this.berth(room, hard, this.said), { line } = free; if (rows.some((r) => width(r) > free.spread.columns)) this.tight = free.spread.columns; if (line === null || !read || !under(free, line)) return free;
+      room.taken.push(read); const up = room.rise(free.spread.from, free.spread.to, tall, line, on.at(240), { hard, air }); room.taken.pop(); return up === null || this.bodies().some((p) => meets(faceOf(p), reach(free, up))) ? free : { ...free, line: up };
     };
-    let speech = cockpit ? (room.sink(box.x0, box.x1, tall, first, on.at(220), { hard }) ?? first) + tall : film ? spoken(room.rise(box.x0, box.x1, tall, on.low - (480 - PRINT.bottom) + 4, on.at(150), { hard }), AIR) : null;
-    if (film && speech !== null) room.take(speaks ? 'speech' : 'place', box.x0, speech - tall, box.x1, speech, !speaks);
+    let at: Berth = film ? spoken() : { spread: this.spread, line: null }; const box = (y: number): [number, number, number, number] => [at.spread.from, y - tall, at.spread.to, y];
+    if (film && at.line !== null) room.take(speaks ? 'speech' : 'place', ...box(at.line), !speaks);
     if (title) {
       const text = { title: title.title, sub: back.line ? '' : title.sub, station: title.style === 'network' ? this.look.letters : this.look.station };
       if (!title.at || !room.free(title.at, 0) || title.at.sub !== !!text.sub) title.at = placeCaption(title.style, text, room, foot, on.at(130), hard, this.hud.edges, on);
       if (title.at) { paintCaption(c, title.at, title.phase); room.take('name', title.at.x0, title.at.y0, title.at.x1, title.at.y1); if (title.sub && !title.at.sub) lost += LOST.line; } else lost += LOST.name;
     }
-    if (!film) { speech = spoken(room.rise(box.x0, box.x1, tall, foot, on.at(84), { hard, air: AIR + 2 }) ?? room.rise(box.x0, box.x1, tall, foot, on.high + 24, { hard: true }) ?? room.rise(box.x0, box.x1, tall, foot, on.high + 24, { hard: true, but: 'thumb' }), AIR + 2); if (speaks) { const at = cueReach(rows, mid, large), y0 = (speech ?? 0) - cueHeight(rows.length, large); if (speech !== null) { if (room.inWay({ x0: at.from, x1: at.to, y0, y1: speech }, 0, hard)) lost += LOST.over; room.take('speech', at.from, y0, at.to, speech); } } }
+    if (!film) at = spoken(); const { spread, line: speech } = at;
     if (speaks) {
-      this.spoke = speech; const { pulled } = this; if (speech === null) lost += LOST.speech; else if (film) paintSubtitles(c, rows, this.cues.aside, cockpit ? speech - tall - PRINT.top : speech - 4, { from: spread.from + pulled, to: spread.to + pulled }, cockpit, large); else paintCues(c, rows, speech, mid + pulled, large);
-      if (speech !== null && !held) { const { from, to } = film ? printReach(c, rows, spread, large) : cueReach(rows, mid, large), high = film ? (tall * rows.length) / 2 : cueHeight(rows.length, large), y0 = cockpit ? speech - tall : speech - high; this.hud.said = { at: { x0: from, x1: to, y0, y1: y0 + high }, ...this.grip }; } // where a finger takes hold of it
+      if (speech === null) lost += LOST.speech;
+      else {
+        const { pulled } = this, r: Rect = this.tight ? { x0: spread.from, x1: spread.to, y0: speech - tall, y1: speech } : reach(at, speech), y0 = cockpit ? speech - tall : r.y0; this.spoke = { spread, line: speech }; if (!film) { if (room.inWay(r, 0, hard)) lost += LOST.over; room.take('speech', r.x0, r.y0, r.x1, r.y1); }
+        if (film) paintSubtitles(c, rows, this.cues.aside, cockpit ? speech - tall - PRINT.top : speech - 4, { from: spread.from + pulled, to: spread.to + pulled }, cockpit, large); else paintCues(c, rows, speech, (spread.from + spread.to) / 2 + pulled, large);
+        if (!held) this.hud.said = { at: { ...r, y0, y1: y0 + r.y1 - r.y0 }, ...this.grip }; // where a finger takes hold of it
+      }
     }
 
     // ---- the top: laps, places, running order, readings, one under the other in two columns
@@ -584,7 +633,8 @@ export class Ui implements UiPart {
       }
       if (shout.at) { if (room.inWay(shout.at, 0, hard)) lost += LOST.over; paintBanner(c, look, shout.color, shout.phase, shout.at); room.take('banner', shout.at.x0, shout.at.y0, shout.at.x1, shout.at.y1); } else lost += LOST.banner;
     }
-    if (!film && says && speech !== null) room.take('place', box.x0, speech - tall, box.x1, speech, true); // for all that comes over the picture
+    if (!film && says && speech !== null) room.take('place', ...box(speech), true); // for all that comes over the picture
+    if (upright && this.level < H && this.level > 0) room.take('view', 0, this.level - CLEAR + AIR, W, this.level + LAG, true); // road and sky meet there: the cards keep out of it as well
     const sheet = this.reader.area(on); if (sheet) room.take('paper', sheet.x0, sheet.y0, sheet.x1, sheet.y1, true);
     this.hud.brief = held && speaks;
     return lost;
