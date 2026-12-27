@@ -82,6 +82,7 @@
    "man_latino.loud.dnme1o3t2": "man_latino.loud.dnme1o3t2.opus",
    "man_latino.loud.ga5faxmof": "man_latino.loud.ga5faxmof.opus",
    "man_latino.loud.gkl5spqf9": "man_latino.loud.gkl5spqf9.opus",
+   "man_latino.sad.1ung1kxsud": "man_latino.sad.1ung1kxsud.opus",
    "man_latino.scared.1hle3tl09": "man_latino.scared.1hle3tl09.opus",
    "man_latino.scared.hr94s3po3": "man_latino.scared.hr94s3po3.opus",
    "man_latino.scared.ns918rgnp": "man_latino.scared.ns918rgnp.opus",
@@ -658,6 +659,13 @@
     "how": "loud",
     "text": "Suspect down!",
     "seconds": 1.51
+   },
+   "man_latino.sad.1ung1kxsud": {
+    "voice": "man_latino",
+    "how": "sad",
+    "text": "One more on the curb. Coming back in.",
+    "seconds": 2.57,
+    "radio": "police"
    },
    "man_latino.scared.1hle3tl09": {
     "voice": "man_latino",
@@ -1291,7 +1299,7 @@
     "seconds": 0.55
    }
   },
-  "bytes": 889881,
+  "bytes": 898157,
   "licence": "CC0-1.0",
   "author": "rendered for this game with designed voices",
   "source": "tools/lib/voices.mjs"
