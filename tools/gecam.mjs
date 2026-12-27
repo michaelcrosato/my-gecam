@@ -67,6 +67,7 @@ const usage = () => `gecam - make games that look like real 1980s and 90s footag
        [--body ranger] [--note "jacket open"] [--again head]   whose build to start from, what else to ask of the pictures, which of them to take anew
   person look <id> [<id> ...]                         somebody of the library before the camera: near, talking, walking, by lamp, from behind, sitting, and close as he speaks
   person back <id>                                    who he was before he was made anew, with --again or another sentence; the same again: the new one
+  person dyes <id>                                    which of his clothes a game's dyes take, worked out again after you have corrected it: help person
   look <place> [--seed maple] [--set state=squalid]   the plan of a house, shop or street, as text and picture: rooms, doors, spots, closets, what comes with it
        [--at -12,-60 --facing 20]                     with the coordinates of your game; look <game>: the plans of all its houses
   help <topic> [<topic> ...] [--types]                exact calls of the parts: game together buildings nature roads people vehicles flight action camera light sound ui input world hub

@@ -435,7 +435,7 @@ def t_pose(moves, l):
     A = np.einsum('nk,nkab->nab', weight / 255, moves[joint][:, :, :3])
     back = np.linalg.inv(A[:, :, :3])
     return dict(x=np.einsum('nab,nb->na', back, l['x'] - A[:, :, 3]), S=back @ l['S'] @ back.transpose(0, 2, 1), alpha=l['alpha'], color=l['color'], normal=unit(np.einsum('nab,nb->na', back, l['normal'])),
-                rough=l['rough'], joint=joint, weight=weight, part=l['part'].astype(np.uint8))
+                rough=l['rough'], joint=joint, weight=weight, part=l['part'].astype(np.uint8), worn=l['worn'])
 
 
 def about(s, a, fine, extra=None):
@@ -459,7 +459,7 @@ HELP = """One person of the library, or one sentence -> somebody who looks like 
   python tools/person/setup.py                                       once: networks and packages (2.5 GB, no account, no graphics card)
   python tools/person/person.py man_checked_shirt                    somebody of the library, as photographs of a real person in those clothes
   python tools/person/person.py "a stout man of 55, a trucker, quilted waistcoat, cap" --id trucker_joe      somebody new
-  python tools/person/person.py look trucker_joe                     the check pictures again          (pack: the file; blobs: the blobs, from the photographs that are there)
+  python tools/person/person.py look trucker_joe                     the check pictures again          (pack: the file; blobs: the blobs, from the photographs that are there; dyes: which garment each belongs to)
 
   --id name      what the new person is called          --body id      which body of the library to start from (else the closest in sex, age, build and outline)
   --note "..."   something more to ask of the photographs, for example "his jacket is open"
@@ -537,11 +537,52 @@ def finish(id, s, p, extra):
     say('5. blobs')
     fine, a = soften(s, p.unveil(faithful(s, p)))
     head = about(s, a, fine, extra)
+    fine['worn'] = dressed(id, s, p, fine)
     np.savez_compressed(out / 'full.npz', head=json.dumps(head), joint_moves=s.toT, **{k: (v.astype(np.float32) if v.dtype == np.float64 else v) for k, v in fine.items()})
-    size = write(id)
+    size, whole = write(id)
     say(f'   {len(fine["x"])} blobs [{time.time() - t:.0f} s]')
     look(id)
-    return size, len(fine['x'])
+    return size, whole
+
+
+def dressed(id, s, p, b):
+    """which garment each blob belongs to, for games dye them. What the eye knows better stands in work/<id>/garments.json"""
+    from garments import of, written
+    f = HOME / 'work' / id / 'garments.json'
+    try:
+        rules = written(f.read_text()) if f.exists() else None
+    except ValueError as e:
+        raise Missing(f'{f}: {e}\n  Fix: ./gecam help person, "What a dye takes"')
+    return of(id, s, p.texture, b, rules)
+
+
+def dyes(id):
+    """The garments of somebody who is finished, worked out again: 20 seconds, no photograph, nothing else about him changes"""
+    import paint
+    f, g = HOME / 'work' / id / 'painted.pkl', HOME / 'out' / id / 'full.npz'
+    if not f.exists() or not g.exists():
+        raise Missing(f'"{id}" has not been made on this machine: what he wears is in his file for good.\n  Fix: ./gecam find --kind person')
+    whole, paint.Paint.__setstate__ = paint.Paint.__setstate__, lambda self, d: self.__dict__.update(d)  # the body is wanted, not the painting
+    try:
+        s, p = pickle.loads(f.read_bytes())
+    finally:
+        paint.Paint.__setstate__ = whole
+    adults.body(s.body.id, s.body.data)
+    with np.load(g) as z:
+        b = {k: z[k] for k in z.files}
+    np.savez_compressed(g, **{**b, 'worn': dressed(id, s, p, b)})
+
+
+def dyes_again(id):
+    dyes(id)
+    size, whole = write(id)
+    f = HOME / 'out' / id / 'entry.json'
+    e = json.loads(f.read_text())
+    e[id]['bytes'] = size
+    if e[id]['data'].get('wear') in ('civil', 'none'):
+        e[id]['data']['wear'] = 'civil' if whole else 'none'
+    f.write_text(json.dumps(e, indent=1))
+    look(id, all_=False)
 
 
 def again_blobs(id):
@@ -567,12 +608,14 @@ def finished(id):
     f = HOME / 'out' / id / 'full.npz'
     if not f.exists():
         raise Missing(f'nobody called "{id}" has been made. There are: {", ".join(sorted(q.parent.name for q in (HOME / "out").glob("*/full.npz"))) or "none yet"}')
+    if 'worn' not in np.load(f).files:  # made before the maker knew of garments
+        dyes(id)
     z = np.load(f)
-    return json.loads(str(z['head'])), t_pose(z['joint_moves'], {k: z[k] for k in ('x', 'S', 'alpha', 'color', 'normal', 'rough', 'W', 'part')})
+    return json.loads(str(z['head'])), t_pose(z['joint_moves'], {k: z[k] for k in ('x', 'S', 'alpha', 'color', 'normal', 'rough', 'W', 'part', 'worn')})
 
 
 def write(id):
-    """The file for the engine. Its own packer makes it small; until it is there the plain kind is written, which the engine reads as well."""
+    """The file for the engine. Its own packer makes it small; until it is there the plain kind is written, which the engine reads as well.  ->  bytes, whether each garment is of one piece"""
     from pack import pack
     head, level = finished(id)
     out, plain = HOME / 'out' / id / f'{id}.blobs', HOME / 'out' / id / 'plain.blobs'
@@ -583,22 +626,28 @@ def write(id):
         r = subprocess.run(['node', '--no-warnings', str(packer), str(plain), str(out)], capture_output=True, text=True)
         if r.returncode:
             raise SystemExit(f'the packer refused {plain}:\n{r.stderr or r.stdout}')
-        say('   ' + r.stdout.strip())
+        say('   ' + r.stdout.strip().replace('\n', '\n   '))
+        whole = 'NOT OF ONE PIECE' not in r.stdout
     else:
+        whole = True
         out.write_bytes(plain.read_bytes())
         say(f'   {out}: {out.stat().st_size / 1e6:.2f} MB')
-    return out.stat().st_size
+    return out.stat().st_size, whole
 
 
-def look(id):
-    from look import Someone, check
+def look(id, all_=True):
+    from look import Someone, check, garments
     head, level = finished(id)
     b = json.loads((HOME / 'work' / id / 'body' / 'body.json').read_text())
     level['weight'] = level['weight'] / 255
-    for name, im in zip(('body', 'close', 'tape'), check(Someone(head, level, b['joints'], b['parent']))):
+    who = Someone(head, level, b['joints'], b['parent'])
+    save(HOME / 'out' / id / 'garments.png', garments(who))
+    if not all_:
+        return
+    for name, im in zip(('body', 'close', 'tape'), check(who)):
         save(HOME / 'out' / id / f'{name}.png', im)
     if 'GECAM_CALLED' not in os.environ:  # ./gecam person names them itself, with those of the engine's camera
-        say('Look at them, all three, at full size:\n  ' + '\n  '.join(str(HOME / 'out' / id / f'{n}.png') for n in ('body', 'close', 'tape')))
+        say('Look at them, all four, at full size:\n  ' + '\n  '.join(str(HOME / 'out' / id / f'{n}.png') for n in ('body', 'close', 'tape', 'garments')))
 
 
 def make(what, **flags):
@@ -611,17 +660,17 @@ def make(what, **flags):
     import blobs, look, pack  # now, so that nobody can change them half way
     for line in w['said']:
         say(line)
-    id, who, dressed = w['id'], w['who'], w['dressed']
+    id, who, own = w['id'], w['who'], w['dressed']
     work = HOME / 'work' / id
     work.mkdir(parents=True, exist_ok=True)
     put_aside(work, w['aside'] + ['body'] * w['other_body'])
     (work / 'who.json').write_text(json.dumps({'what': w['what'], 'body': w['base'], 'note': w['note']}))
     s = Surface(unpack(w['base'], work), stand())
-    p = paint_all(s, work, adults.said(who, w['age'], w['note']), dressed)
+    p = paint_all(s, work, adults.said(who, w['age'], w['note']), own)
     (work / 'painted.pkl').write_bytes(pickle.dumps((s, p), protocol=5))
     s, p = pickle.loads((work / 'painted.pkl').read_bytes())  # on from what was kept, so that `blobs` later on starts from the very same
-    d = {**s.body.data, 'age': w['age'], **({} if dressed else {'wear': 'civil'})}
-    size, n = finish(id, s, p, {'id': id})
+    size, whole = finish(id, s, p, {'id': id})
+    d = {**s.body.data, 'age': w['age'], **({} if own else {'wear': 'civil' if whole else 'none'})}  # none: no game ever dyes him
     (HOME / 'out' / id / 'entry.json').write_text(json.dumps({id: {'kind': 'person', 'about': w['about'], 'tags': w['tags'], 'files': {'blobs': f'people/{id}.blobs'}, 'bytes': size, 'data': d, 'licence': 'MIT', 'author': 'gecam; body: Microsoft Rocketbox',
                                                               'source': 'tools/person; body: https://github.com/microsoft/Microsoft-Rocketbox'}}, indent=1))
     return id
@@ -640,11 +689,11 @@ def main(argv):
             rest.append(a)
     if not rest or rest[0] in ('help', '-h'):
         return print(HELP)
-    if rest[0] in ('look', 'pack', 'blobs'):
+    if rest[0] in ('look', 'pack', 'blobs', 'dyes'):
         if not rest[1:]:
             raise Missing(f'{rest[0]} whom?\n  Fix: python tools/person/person.py {rest[0]} trucker_joe')
         for id in rest[1:]:
-            {'look': look, 'pack': write, 'blobs': again_blobs}[rest[0]](id)
+            {'look': look, 'pack': write, 'blobs': again_blobs, 'dyes': dyes_again}[rest[0]](id)
         return
     make(' '.join(rest), **flags)
 

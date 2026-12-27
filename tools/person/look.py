@@ -1,4 +1,5 @@
 """Pictures of a finished person, so that whoever made it can judge it: from all sides, in movements of the engine, head and hands close up."""
+import copy
 import json
 import subprocess
 import tempfile
@@ -96,6 +97,16 @@ def relaxed(arm=76):
 OPEN = dict(turns={'jaw': (0.16, 0, 0)}, slide={'leftLidTop': (0, -0.011, 0), 'rightLidTop': (0, -0.011, 0)})
 MOMENTS = {'m': ('m_gestic_talk_neutral_01@2.4', 'm_gestic_talk_excited_01@5.0', 'm_walk_neutral@0.3', 'm_run_neutral@0.2', 'idle_arms_folded@0.5', 'm_sit_chair_idle_neutral_01@1', 'm_wave_01@1.2', 'm_crouch_idle@1'),
            'f': ('f_gestic_talk_neutral_01@2.4', 'f_gestic_talk_angry_01@5.0', 'f_walk_neutral@0.3', 'f_run_neutral@0.2', 'idle_arms_folded@0.5', 'f_sit_chair_idle_neutral_01@1', 'f_wave_01@1.2', 'f_crouch_idle@1')}
+
+
+def garments(someone, h=900):
+    """what a game's dyes take, for games give people other clothes: the top in green, trousers or skirt in blue, shoes in red. All else keeps its colour"""
+    s = copy.copy(someone)
+    c, worn = s.l['color'], s.l['worn']
+    dye = np.array([(0, 0, 0), (0.16, 0.92, 0.24), (0.2, 0.36, 1), (1, 0.18, 0.18)])[worn] * (0.35 + 0.9 * (c @ [0.3, 0.59, 0.11])[:, None])
+    s.l = {**s.l, 'color': np.where(worn[:, None] > 0, np.clip(dye, 0, 1), c)}
+    tall, w, pose = s.h['height'], int(h * 0.56), s.bend(turns=relaxed())
+    return np.hstack([title(s.picture(Camera(t, w, h, h / (tall * 1.1), middle=(0, tall * 0.51, 0)), pose), n) for t, n in ((0, 'green: top, blue: trousers or skirt, red: shoes'), (90, 'left'), (180, 'back'), (270, 'right'))])
 
 
 def title(im, text):

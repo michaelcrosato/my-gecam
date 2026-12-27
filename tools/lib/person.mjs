@@ -36,11 +36,16 @@ export function settle(ids) {
   }
   listed(ids); write(INDEX, all);
 }
+/** Only what a dye takes of somebody has changed: his file, its size and, for somebody new, whether he is dyed at all. What is said about him stays. */
+export function dyed(id, at = HERE) {
+  const all = JSON.parse(fs.readFileSync(at.index, 'utf8')), it = all[id], from = path.join(at.workshop, 'out', id), made = JSON.parse(fs.readFileSync(path.join(from, 'entry.json'), 'utf8'))[id], to = path.join(at.people, `${id}.blobs`);
+  fs.copyFileSync(path.join(from, `${id}.blobs`), to); it.bytes = fs.statSync(to).size; if (!it.files.model && /^(civil|none)$/.test(it.data.wear)) it.data.wear = made.data.wear; write(at.index, all); return it.data.wear !== 'none';
+}
 const write = (index, all) => fs.writeFileSync(index, `{\n${Object.entries(all).map(([id, it]) => `${JSON.stringify(id)}: ${JSON.stringify(it)}`).join(',\n')}\n}\n`);
 
 // ---- the one before
 /** What there is of somebody in the workshop: what is finished, and the folders with his photographs, which Python puts aside as `sides-old1` before it takes new ones. */
-const FINISHED = (id) => [`${id}.blobs`, 'plain.blobs', 'full.npz', 'entry.json', 'body.png', 'close.png', 'tape.png'], PHOTOS = ['body', 'sides', 'corners', 'head', 'hand'];
+const FINISHED = (id) => [`${id}.blobs`, 'plain.blobs', 'full.npz', 'entry.json', 'body.png', 'close.png', 'tape.png', 'garments.png'], PHOTOS = ['body', 'sides', 'corners', 'head', 'hand'];
 const there = (f) => fs.existsSync(f), copy = (from, to) => { if (there(from)) fs.copyFileSync(from, to); };
 /** The workshop may lie on another disk than the library. */
 const move = (from, to) => { if (!there(from)) return; try { fs.renameSync(from, to); } catch (e) { if (e.code !== 'EXDEV') throw e; fs.cpSync(from, to, { recursive: true }); fs.rmSync(from, { recursive: true }); } };
@@ -99,8 +104,9 @@ export async function person(c) {
   const show = async (id) => c.rel(await casting(id, c.flags.out ? path.resolve(c.flags.out) : path.join(ROOT, `.cache/person-${id}.png`)));
   if (!first || first === 'help') c.oops('gecam person needs somebody', './gecam person "a stout man of 55, a trucker, in a quilted waistcoat" --id trucker_joe   or, to see somebody of the library filmed: ./gecam person look ranger. What makes a good sentence: ./gecam help person');
   for (const k of ['id', 'body', 'note', 'again', 'out']) if (c.flags[k] === true || c.flags[k] === '') c.oops(`--${k} says nothing`, { id: '--id trucker_joe', body: '--body man_denim_jacket (whose build he gets: ./gecam find --kind person)', note: '--note "the cap is green"', again: '--again sides   (or corners, head, hand)', out: '--out joe.png' }[k]);
+  if (first === 'dyes' && !more.length) c.oops('gecam person dyes needs somebody', './gecam person dyes trucker_joe   (which of his clothes a dye takes, after you have written it into garments.json: ./gecam help person)');
   if ((first === 'look' || first === 'back') && !more.length) c.oops(`gecam person ${first} needs somebody`, first === 'look' ? './gecam person look ranger   (who is there: ./gecam find --kind person)' : './gecam person back trucker_joe   (brings back who he was before he was made anew)');
-  if (first === 'look' || first === 'back') for (const id of more) if (loadIndex()[id]?.kind !== 'person') c.oops(`there is nobody called "${id}"`, './gecam find --kind person');
+  if (first === 'look' || first === 'back' || first === 'dyes') for (const id of more) if (loadIndex()[id]?.kind !== 'person') c.oops(`there is nobody called "${id}"`, './gecam find --kind person');
   if (first === 'look') { for (const id of more) console.log(`${await show(id)}   ${FILMED}`); return; }
   if (first === 'back') {
     for (const id of more) { const was = back(id); if (!was) c.oops(`nobody came before "${id}"`, `he was made once only on this machine. Made anew he is kept: ./gecam person ${id} --again head   (or sides, corners, hand)`);
@@ -108,6 +114,10 @@ export async function person(c) {
     return;
   }
   const run = (bin, args, env = {}) => { const r = spawnSync(bin, args, { stdio: 'inherit', env: { ...process.env, ...env } }); if (r.error) c.oops(`${bin} could not be started (${r.error.code})`, bin === 'python3' ? 'install Python 3.10 to 3.13, or uv: https://docs.astral.sh/uv/' : 'python3 tools/person/setup.py'); return r.status; };
+  if (first === 'dyes') {
+    for (const id of more) if (![['out', 'full.npz'], ['work', 'painted.pkl']].every(([d, f]) => there(path.join(WORKSHOP, d, id, f)))) c.oops(`"${id}" was not made on this machine`, 'what a dye takes of him is in his file for good; somebody of your own: ./gecam help person');
+    for (const id of more) { const bad = run(python, [path.join(own, 'person.py'), 'dyes', id], { GECAM_CALLED: 'gecam' }); if (bad) process.exit(bad); console.log(`${dyed(id) ? '' : `No game dyes ${id}.\n`}LOOK: ${c.rel(path.join(WORKSHOP, 'out', id, 'garments.png'))}   green: top, blue: trousers or skirt, red: shoes; all else keeps its colour`); } return;
+  }
   // Whether it can be done at all is known before anything is fetched or made, and needs nothing but Python.
   const asked = Object.fromEntries(['id', 'body', 'note', 'again'].filter((k) => c.flags[k] !== undefined).map((k) => [k, String(c.flags[k])])), py = [python, 'python3', 'python'].find((p) => (p === python ? fs.existsSync(p) : !spawnSync(p, ['--version']).error));
   const r = py && spawnSync(py, [path.join(own, 'choose.py'), '--json'], { input: JSON.stringify([[c.rest.join(' '), asked]]), encoding: 'utf8', env: { ...process.env, GECAM_PERSON: WORKSHOP } }), plan = r?.status === 0 ? JSON.parse(r.stdout) : null;
@@ -118,6 +128,6 @@ export async function person(c) {
   console.log(`About ${Math.round(6 + shots * 1.3)} minutes on a quiet machine: ${shots ? `${shots > 1 ? `${shots} photographs` : 'one photograph'} by Codex, and six of them for the processor` : 'the photographs are there already'}. If others are being made here, yours waits for its turn.${moved ? ` ${plan.id} as he is now stays beside the new one.` : ''}`);
   const bad = run(python, [path.join(own, 'person.py'), c.rest.join(' '), ...flags], { GECAM_CALLED: 'gecam' }); moved?.(); if (bad) process.exit(bad);
   const id = plan?.id ?? c.flags.id ?? fs.readdirSync(made).filter((d) => fs.existsSync(path.join(made, d, 'entry.json'))).find((d) => fs.statSync(path.join(made, d, 'entry.json')).mtimeMs > before); settle([id]);
-  const film = await show(id), of = (f) => c.rel(path.join(made, id, f)); console.log(`\nIn the library: g.people.add('${id}', { at: [0, -3] })\nLOOK at all of these, at full size:\n  ${film}   ${FILMED}\n  ${of('body.png')}   all round, in flat light\n  ${of('close.png')}   head and hands, in flat light\nWhat to do about a mistake, a pocket too many, another face from the side, a hat with the wrong brim: ./gecam help person${moved ? `\nWas the last one better? ./gecam person back ${id}   (he is kept: ${of('before')})` : ''}`);
+  const film = await show(id), of = (f) => c.rel(path.join(made, id, f)); console.log(`\nIn the library: g.people.add('${id}', { at: [0, -3] })\nLOOK at all of these, at full size:\n  ${film}   ${FILMED}\n  ${of('body.png')}   all round, in flat light\n  ${of('close.png')}   head and hands, in flat light\n  ${of('garments.png')}   what a dye takes when a game gives him other clothes: green the top, blue trousers or skirt, red the shoes\nWhat to do about a mistake, a pocket too many, another face from the side, a hat with the wrong brim: ./gecam help person${moved ? `\nWas the last one better? ./gecam person back ${id}   (he is kept: ${of('before')})` : ''}`);
 }
 if (process.argv[1] && path.resolve(process.argv[1]) === import.meta.filename) { const ids = process.argv.slice(2); settle(ids); console.log(`In the library now: ${ids.join(', ')}`); }

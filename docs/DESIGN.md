@@ -140,8 +140,9 @@ builds the ray structures by itself. A game that adds its own mesh, with its own
 collided with and filmed like everything else.
 
 People are models, or they are made from photographs: then their library item has a file `blobs`, some 40,000 soft coloured spots (Gaussian splats) that bend with the same skeleton
-(`people/blobs-file.ts` is the format, `people/blobs.ts` what becomes of it at load). They are in the G-buffer before light begins, so nothing after it knows the difference. Rays never
-meet them but a plain body made from the blobs themselves (`people/shell.ts`), which is also what a far crowd shows and what lines the gaps where cloth is pulled apart. Its head is the
+(`people/blobs-file.ts` is the format, `people/blobs.ts` what becomes of it at load). Each spot says which garment it belongs to: none, top, trousers or skirt, shoes. So a dye takes a
+coat down to its hem and leaves the belt alone; `tools/person/garments.py` finds it out, and files that do not say it are guessed at load. They are in the G-buffer
+before light begins, so nothing after it knows the difference. Rays never meet them but a plain body made from the blobs themselves (`people/shell.ts`), which is also what a far crowd shows and what lines the gaps where cloth is pulled apart. Its head is the
 outline of the blobs with peak, rim and chin (`people/husk.ts`), so a cap shades the face under it. The plain body lies only nearly where one sees the blobs, and its
 pieces are stiff: a ray that leaves such a person may begin inside one of them. So it looks twice at what it meets close by (`leave` in `light/trace.ts`): what ends with a face that looks the way
 the skin does is his own sleeve and not there, an arm over his belly is.
