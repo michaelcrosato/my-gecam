@@ -45,15 +45,19 @@ function apart(a: BlobColumns, b: BlobColumns) {
 
 describe('what the people of the library wear', () => {
   const people = Object.keys(index).filter((id) => index[id].files.blobs), worn = new Map<string, BlobColumns>(); before(async () => { for (const id of people) worn.set(id, (await readBlobFile(new Uint8Array(fs.readFileSync(path.join(LIB, index[id].files.blobs))), id)).blobs); });
+  const OVER_HAIR = new Set(['man_down_jacket', 'woman_wool_coat']); // their collars lie where the bodies they were made over have hair
   test('top, trousers and shoes are each of one piece, so that a dye takes the whole garment and nothing else', () => {
     const wrong: string[] = []; for (const [id, b] of worn) {
-      if (!b.worn) { wrong.push(`${id} does not say which garment each blob belongs to`); continue; } const n = [0, 0, 0, 0]; let head = 0; for (let i = 0; i < b.n; i++) { n[b.worn[i]]++; if (b.worn[i] && b.part[i] >= PART.face && b.part[i] <= PART.lid) head++; }
+      if (!b.worn) { wrong.push(`${id} does not say which garment each blob belongs to`); continue; } const n = [0, 0, 0, 0]; let head = 0; for (let i = 0; i < b.n; i++) { n[b.worn[i]]++; if (b.worn[i] && b.part[i] >= PART.face && b.part[i] <= PART.lid && !(b.part[i] === PART.hair && OVER_HAIR.has(id))) head++; }
       const { split, loose } = onePiece(b); if (split > 1000) wrong.push(`${id}: top and trousers part in the middle of one cloth, not at a hem (${split} pairs of neighbours)`); for (const k of [0, 1]) if (loose[k] > 0.03) wrong.push(`${id}: ${(loose[k] * 100).toFixed(1)} % of the ${['top', 'trousers'][k]} lies about in crumbs`);
       if (head) wrong.push(`${id}: ${head} blobs of face or hair take a dye`); if (n[1] < 4000 || n[2] < 700 || n[3] < 500) wrong.push(`${id}: hardly anything is top (${n[1]}), trousers (${n[2]}) or shoes (${n[3]})`);
     } assert.deepEqual(wrong, []);
   });
   test('coats, aprons and long shirts are of one garment down to the hem', () => {
-    for (const [id, hem] of Object.entries({ cook: 0.36, fighter_afghan: 0.6, man_heavy_coat: 0.68, woman_long_cardigan: 0.78, woman_wool_coat: 0.42 })) { const b = worn.get(id)!; let top = 0, all = 0; for (let i = 0; i < b.n; i++) { const y = b.place[i * 3 + 1]; if (b.part[i] === PART.clothes && y > hem && y < hem + 0.2 && Math.abs(b.place[i * 3]) < 0.3) { all++; if (b.worn![i] === 1) top++; } } assert.ok(top / all > 0.85, `${id}: only ${Math.round((top / all) * 100)} % of what hangs above the hem is top`); }
+    for (const [id, hem] of Object.entries({ cook: 0.36, fighter_afghan: 0.6, man_heavy_coat: 0.68, woman_long_cardigan: 0.78, woman_wool_coat: 0.42 })) {
+      const b = worn.get(id)!, [front, back] = [1, -1].map((side) => { let top = 0, all = 0; for (let i = 0; i < b.n; i++) { const y = b.place[i * 3 + 1]!; if (b.part[i] === PART.clothes && y > hem && y < hem + 0.2 && Math.abs(b.place[i * 3]!) < 0.3 && b.normal[i * 3 + 2]! * side > 40) { all++; if (b.worn![i] === 1) top++; } } return top / all; });
+      assert.ok(Math.max(front!, back!) > 0.97, `${id}: of what hangs above the hem only ${Math.round(front! * 100)} % in front and ${Math.round(back! * 100)} % behind is top`); // an apron is open behind, a cardigan in front
+    }
   });
   test('the way it is measured finds a shirt that is dyed in rags', () => {
     const b = worn.get('man_dark_tshirt')!, rags = Uint8Array.from(b.worn!, (w, i) => (w === 1 && b.place[i * 3 + 1] < 1.1 + 0.08 * Math.sin(b.place[i * 3] * 150) * Math.cos(b.place[i * 3 + 2] * 130) ? 2 : w)), specks = Uint8Array.from(b.worn!, (w, i) => (w === 1 && i % 9 === 0 ? 2 : w)), good = onePiece(b); assert.ok(good.split < 200);
