@@ -57,6 +57,6 @@ describe('a saved clip', () => {
     });
     const round = (a: number[]) => a.map((x) => +x.toFixed(2)), say = `lights at ${round(r.lights)}, tones at ${round(r.tones)}, ${r.seconds.toFixed(2)} s`;
     assert.ok(Math.abs(r.seconds - 6.3) < 0.4, `6.3 s of pictures: ${say}`); assert.equal(r.tones.length, 8, say); assert.ok(STANDING > 2 ? r.lights.length > 3 && r.lights.at(-1)! > 4 : r.lights.length === 8, say); // without a graphics card the encoder leaves out pictures, above all the first
-    for (const [i, t] of r.lights.entries()) assert.ok(Math.min(...r.tones.map((x) => Math.abs(t - x))) < 0.12, `light ${i + 1} and its tone are apart: ${say}`);
+    for (const [i, t] of r.lights.entries()) assert.ok(Math.min(...r.tones.map((x: number) => Math.abs(t - x))) < 0.12, `light ${i + 1} and its tone are apart: ${say}`);
   });
 });
