@@ -1,7 +1,7 @@
 import type { Game, Genre, Person, Vehicle } from '../contract.ts';
 import { AimAssist, aimedAt, AutoFire, autoThrottle, createTouch, haptic, type Input, presets, type Touch, touchLayout, type TouchLayout } from '../input/index.ts';
 import { takenAway } from '../input/actions.ts';
-import { OFFER_HEIGHT, SIZES } from '../input/touch-layout.ts';
+import { OFFER_HEIGHT, SIZES, type Spot } from '../input/touch-layout.ts';
 import type { Hud } from './hud.ts';
 
 /** What a phone shows for a game: the left thumb's stick, buttons for the right one, small ones in the corner, a rocker. */
@@ -55,9 +55,12 @@ export class Thumbs {
   private genre: Genre;
   /** The picture keeps this shape and the controls lie beside it; left out, they lie on one that fills the screen. */
   private aspect: number | undefined;
+  /** So many buttons it will have once the game has asked for everything it has announced; and where those will be that are not there yet. */
+  private coming: number;
+  later: readonly Spot[] = [];
 
-  constructor(input: Input<any>, hud: Hud, picture: HTMLElement, genre: Genre, plan: TouchPlan, aspect?: number, fullscreen?: () => boolean) {
-    this.input = input; this.hud = hud; this.plan = plan; this.genre = genre; this.aspect = aspect;
+  constructor(input: Input<any>, hud: Hud, picture: HTMLElement, genre: Genre, plan: TouchPlan, aspect?: number, fullscreen?: () => boolean, coming = 0) {
+    this.input = input; this.hud = hud; this.plan = plan; this.genre = genre; this.aspect = aspect; this.coming = coming;
     if (plan.rocker) this.rocker = this.makeRocker(plan.rocker);
     this.touch = createTouch(input, { root: hud.stage, picture, stick: plan.stick, run: plan.run, look: plan.look, buttons: plan.buttons, corner: plan.corner, prompts: hud.prompts, aspect, fullscreen, scores: () => hud.scores, grab: (x, y) => hud.grab(x, y), onLayout: (l) => this.arrange(l) });
     if (this.rocker) this.touch.el.append(this.rocker);
@@ -72,10 +75,10 @@ export class Thumbs {
 
   /** The rocker takes the main button's place and the others fan out round it. */
   private arrange(l: TouchLayout): void {
-    const whole = !this.aspect, { clientHeight: h = innerHeight, clientWidth: w = innerWidth } = this.hud.stage, inset = this.input.settings.touchSide === 'left' ? { ...l.inset, left: l.inset.right, right: l.inset.left } : l.inset; this.hud.place(l.picture, l.kind, whole, inset);
+    const { plan } = this, whole = !this.aspect, { clientHeight: h = innerHeight, clientWidth: w = innerWidth } = this.hud.stage, inset = this.input.settings.touchSide === 'left' ? { ...l.inset, left: l.inset.right, right: l.inset.left } : l.inset; this.hud.place(l.picture, l.kind, whole, inset);
     // Below this line a phone held upright has its menus: under the picture, or under the title card where the picture is everywhere.
     this.hud.stage.style.setProperty('--deck', `${l.kind !== 'portrait' ? 0 : whole ? l.inset.top + 12 + w * 0.75 : l.picture.y + l.picture.h}px`);
-    if (!this.touch) return;
+    if (!this.touch) return; const n = plan.buttons.length; this.later = this.coming > n && !this.rocker ? touchLayout(w, h, this.touch.room(), this.coming, this.aspect, SIZES[this.input.settings.touchSize], this.hud.scores, this.touch.mirrored).buttons.slice(n) : [];
     if (whole) this.touch.el.querySelectorAll<HTMLElement>('.touch-button.small').forEach((el) => { el.style.zIndex = '1'; }); else
     // Beside a wide picture bar the small buttons lie in a row, out of the way of the thumb's fan.
     if (l.kind === 'landscape' && l.picture.x >= 60 + 50 * this.plan.corner.length) ['pause', ...this.plan.corner].forEach((a, i) => { const el = this.touch.el.querySelector<HTMLElement>(`.touch-button.small[data-touch="${a}"]`), p = l.corner[0]; if (el) { el.style.left = `${p.x - p.r + (p.x < w / 2 ? i : -i) * 50}px`; el.style.top = `${p.y - p.r}px`; } });

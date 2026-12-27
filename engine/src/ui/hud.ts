@@ -93,7 +93,7 @@ export class Hud {
   readonly notices: Notices;
   touch: Touch | null = null;
   /** Help for thumbs, run once per step while the player uses the glass. */
-  thumbs: { step(dt: number, g: Game, foes: (() => readonly Person[]) | null): void } | null = null;
+  thumbs: { step(dt: number, g: Game, foes: (() => readonly Person[]) | null): void; readonly later: readonly { x: number; y: number; r: number }[] } | null = null;
   /** Somebody films: 'most' leaves only what the camera itself writes into the picture, 'all' not even that. */
   get bare(): 'most' | 'all' | null { return this.above ? this.above.bare : this.stripped; }
   set bare(how: 'most' | 'all' | null) { this.stripped = how; }
@@ -213,7 +213,7 @@ export class Hud {
   changed(): boolean {
     const was = (this.dirty ||= !this.inside && !this.alone && this.over.grown); if (!was) return false;
     this.dirty = false; this.turn++; this.fixed = this.measured(); const { box, shape, edges, stage, on, whole } = this;
-    this.told.fresh(); if (box.w && !this.inside) this.over.fresh({ on, whole, box, shape, w: stage.clientWidth || innerWidth, h: stage.clientHeight || innerHeight, notch: this.touch?.room().left ?? 0, mirrored: this.mirrored, thumbs: this.fixed.filter((r) => r.what === 'thumb'), edges }, this.ready.length);
+    this.told.fresh(); if (box.w && !this.inside) this.over.fresh({ on, whole, box, shape, w: stage.clientWidth || innerWidth, h: stage.clientHeight || innerHeight, notch: this.touch?.room().left ?? 0, mirrored: this.mirrored, thumbs: this.fixed.filter((r) => r.what === 'thumb'), pops: [this.pop, this.ground, ...this.later].filter((r) => r !== null), edges }, this.ready.length);
     return true;
   }
   /** A held button fills up: nothing moves, but the picture has to be written once more. */
@@ -237,6 +237,8 @@ export class Hud {
   get mirrored(): boolean { return !!this.touch?.mirrored; }
   /** Where buttons pop up when there is something to do, whether one is up or not. Null where they do not lie on the picture. */
   get pop(): Rect | null { const { ground: g, on, box } = this, up = (this.raised * on.H) / box.h; return g && { ...g, y0: g.y0 - up, y1: g.y1 - up }; }
+  /** Where the thumbs get more buttons before long. */
+  private get later(): Rect[] { const { box, on, mirrored } = this, w = this.stage.clientWidth || innerWidth, kx = on.W / box.w, ky = on.H / box.h; return (this.touch && this.thumbs?.later || []).map(({ x, y, r }) => { const at = mirrored ? w - x : x; return { x0: (at - r - box.x) * kx, y0: (y - r - box.y) * ky, x1: (at + r - box.x) * kx, y1: (y + r - box.y) * ky }; }); }
   /** The same where only the thumbs count, and by how many pixels they stand higher: upright the lines above the thumbs belong to the date, and to what the game itself draws there. */
   private ground: Rect | null = null;
   private raised = 0;
@@ -272,7 +274,7 @@ export class Hud {
   }
   /** What would be lost if the tape were written like this. */
   try(room: Room, w: Writer): number {
-    if (!this.box.w || this.line) return 0; if (!this.inside) return this.alone ? 0 : this.over.try(room, w.him, w.take);
+    if (!this.box.w || this.line) return 0; if (!this.inside) return this.alone ? 0 : this.over.try(room, w.him);
     const n = room.taken.length, lost = this.told.put(w, this.on, room, this.hands, this.lines, true); room.taken.length = n; return lost;
   }
   /** A title, paper or a question is up: nothing else is. */
@@ -458,7 +460,7 @@ export class Hud {
   /** What finds no place in this picture, not even in pieces: whoever steps this one notes it down for the maker of the game, and takes it away. */
   homeless = '';
   /** Where in the picture the goal or tip stands that is being read right now. */
-  get reading(): Rect | null { return this.inside ? this.told.reads(this.lines) : null; }
+  get reading(): Rect | null { return this.inside ? this.told.reads(this.lines) : this.over.standing; }
   /** Is anything of this written into the picture, here or in one of the parts of a divided screen? */
   get writes(): boolean { return (this.inside && this.told.taken.length > 0) || [...this.parts].some((p) => p.writes); }
   /** Between runs nothing of the old one may stay. */
