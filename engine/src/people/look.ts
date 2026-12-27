@@ -125,13 +125,23 @@ export const worn = (mean: readonly number[], d: Vector4): [number, number, numb
  */
 export function likeSkin([r, g]: readonly number[], legs = false): boolean { return r! > g! * (legs ? 0.94 : 0.52); }
 /** What people wear instead. Tops: dark green, fir green, bottle green, petrol, teal, steel blue, navy, blue. Trousers: jeans, dark jeans, navy, midnight blue. */
-const NOT_SKIN: readonly Tone[][] = [[['#35503f', 0.1], ['#2f4a3a', 0.1], ['#264d3b', 0.1], ['#355553', 0.1], ['#3c5f5c', 0.1], ['#3b5a6b', 0.1], ['#1f3a5c', 0.1], ['#2b4a73', 0.1]], [['#55616f', 0.2], ['#3a4350', 0.2], ['#2b3444', 0.2], ['#1f2937', 0.2]]];
-/** Seeded clothes for one body. The first of a kind keeps the clothes it was photographed in. `notSkin`: no top and no trousers that a torch turns into bare skin, whatever was drawn or photographed; what is worn under or over them goes with the top (`inOnePiece`). */
-export function dress(wear: string, info: { mean?: (number[] | null)[]; suit?: boolean } | null, r: Random, original: boolean, notSkin = false): Dye {
+const NOT_SKIN: readonly Tone[][] = [[['#35503f', 0.1], ['#2f4a3a', 0.1], ['#264d3b', 0.1], ['#355553', 0.1], ['#3c5f5c', 0.1], ['#3b5a6b', 0.1], ['#1f3a5c', 0.1], ['#2f5c94', 0.1]], [['#55616f', 0.2], ['#3a4350', 0.2], ['#2b3444', 0.2], ['#1f2937', 0.2]]];
+/** Those tops in families, by which one tells people apart: in the light of a torch two dark greens are one colour. */
+export const KIN: readonly number[] = [0, 0, 0, 1, 1, 2, 3, 4];
+/** Somebody who is there already: which of those tops his own comes nearest to, and how many metres off he is. */
+export interface Near { readonly tone: number; readonly far: number }
+/** Which of those tops a colour comes nearest to: by its hue, and among the blue ones by how bright it is. Linear, 0..1. */
+export function toneOf(c: readonly number[]): number {
+  let best = 0, least = Infinity; NOT_SKIN[0]!.forEach(([hex], i) => { const t = linear(hex), d = 2 * Math.abs(Math.log((Math.max(1e-3, c[2]!) * t[1]) / (Math.max(1e-3, c[1]!) * t[2]))) + 0.5 * Math.abs(Math.log(Math.max(1e-3, lum(c)) / lum(t))); if (d < least) { least = d; best = i; } }); return best;
+}
+/** Seeded clothes for one body. The first of a kind keeps the clothes it was photographed in. `notSkin`: no top and no trousers that a torch turns into bare skin, whatever was drawn or photographed; what is worn under or over them goes with the top (`inOnePiece`). There are
+ * few such colours, so nobody takes one that somebody `near` him wears as long as there are others, or five strangers look like one club. */
+export function dress(wear: string, info: { mean?: (number[] | null)[]; suit?: boolean } | null, r: Random, original: boolean, notSkin = false, near: readonly Near[] = []): Dye {
   const d = drawn(wear, info, r, original), mean = info?.mean ?? []; if (!notSkin || wear === 'uniform') return d;
+  const apart = (i: number): number => near.reduce((far, q) => Math.min(far, q.tone === i ? q.far : KIN[q.tone] === KIN[i] ? 12 + q.far * 2.5 : 1e6), 1e6); // how far off the next one is who wears that; one who wears nearly that counts as further off
   const suit = d[0].equals(d[1]); for (const k of [0, 1]) { // the big man who always wears his one dark coat ('none') has it dyed in one piece: nearly black cloth shows little but the warm gleam of the lamp. Creatures wear nothing
-    const m = mean[k], bad = (): boolean => likeSkin(worn(m!, d[k]!), k === 1); if (!m || !bad()) continue;
-    for (const tone of r.shuffle([...NOT_SKIN[k]!])) { d[k] = towards(tone, m, r); if (!bad()) break; } if (suit) d[1 - k] = d[k]!.clone(); // light cloth does not get black
+    const m = mean[k], bad = (): boolean => likeSkin(worn(m!, d[k]!), k === 1); if (!m || !(bad() || (!k && apart(toneOf(worn(m, d[0]))) < 12))) continue;
+    const order = r.shuffle([...NOT_SKIN[k]!.keys()]); if (!k) order.sort((a, b) => apart(b) - apart(a)); for (const i of order) { d[k] = towards(NOT_SKIN[k]![i]!, m, r); if (!bad()) break; } if (suit) d[1 - k] = d[k]!.clone(); // light cloth does not get black
   }
   return d;
 }
