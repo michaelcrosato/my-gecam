@@ -602,8 +602,8 @@ export default game({
       autopilot(_g, { s }, pad) { const p = s.plane, r = along(p.position.x, p.position.z), to = pointOf(r.along + 110); work(pad, p, turnTo(p, Math.atan2(to[0] - p.position.x, p.position.z - to[1]) / RAD), (350 - p.position.y) * 0.3); },
     },
     'off-the-ledge': {
-      kind: 'moment', seconds: 15, verb: 'climb', goal: 'The ledge is short. Get her off it and over the trees', label: 'metres', target: 44, args: { leg: '3' },
-      set(g, { s, m }) { const p = s.plane, strip = s.stops[2]; g.sky.time = '18:05'; g.sky.change('broken', 0); g.cam.exposure = 0; p.load = 200; m.put(strip, 110, 0, 0, 0, 20); p.controls.throttle = 0; g.sky.wind.speed = 1.5; m.stand(strip, 440, -10, 2.2, 45); g.ui.tell('Full {throttle+}, then pull {stick.back}', { seconds: 6 }); },
+      kind: 'moment', seconds: 15, verb: 'climb', goal: 'The ledge is short. Get her off it and over the trees', label: 'metres', target: 50, args: { leg: '3' },
+      set(g, { s, m }) { const p = s.plane, strip = s.stops[2]; g.sky.time = '18:05'; g.sky.change('broken', 0); g.cam.exposure = 0; p.load = 80; m.put(strip, 110, 0, 0, 0, 22); p.controls.throttle = 0; g.sky.wind.speed = 1.5; m.stand(strip, 440, -10, 2.2, 45); g.ui.tell('Full {throttle+}, then pull {stick.back}', { seconds: 6 }); },
       watch: (_g, { s, m }) => { const at = m.by(s.stops[2]); m.far = Math.max(m.far, at.along > s.stops[2].length + 40 ? at.up : 0); return { score: Math.max(0, Math.round(m.far)), lost: s.plane.wrecked }; },
       autopilot(_g, { s }, pad) { const p = s.plane; pad.set('throttle', 1); pad.vector('stick', 0, p.speed > 27 ? 0.8 : 0); },
     },
