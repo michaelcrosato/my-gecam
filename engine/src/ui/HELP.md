@@ -18,7 +18,8 @@ g.ui.gauge('gap', () => metres, { range: [-180, 180] }); // a bar with two sides
 g.run(function* () {
   const pick = g.ui.ask('Open the door?', { open: 'Open it', leave: 'Leave' }, { seconds: 8 });
   yield pick;                                         // pick.value: 'open', 'leave', or null when the time ran out
-  yield g.ui.note('It sees the LAMP. Turn it off.', { title: 'Sam -', by: 'Nell' }); // found and read: paper in front of the lens; done when put away
+  yield g.ui.note('It sees the LAMP. Turn it off.', { title: 'Sam -', by: 'Nell' }); // found and read: paper in front of the lens; done when put away, also with the button that brought it up
+  yield g.ui.listen(june.say('I was born in this house.'));                          // an opening in which he can only listen: Enter, Space, Cross or a tap ends the line
 });
 ```
 
@@ -66,7 +67,8 @@ put the next word behind the width you get back, not where it ends in English.
 
 **Room.** Nothing written covers anything else: readings, boards, names, speech, banners, prompts and messages go round each other, round a second picture and round what you draw
 yourself (looked at four times a second; more than 40 % of the picture is taken for scenery); the camera's date moves to another corner for it, unless you gave it one with `corner`. The camcorder's date is 228 x 80, REC 145 x 80. Where there is room: `const at = g.ui.room(280, 90, 'bl')` while drawing, then draw from `at.x`, `at.y`; it can be null, on a phone also because your drawing is too wide for it. Leave the lower third to names and speech. Where not
-everything fits, the running order waits first, then a name's second line, readings, the name, the board; a message comes when there is a place for it.
+everything fits, the running order waits first, then a name's second line, readings, the name, the board; a message comes when there is a place for it, and stays there until it goes. Goal and tips told before a talk
+(`g.player.frozen`, somebody right in front of him) wait until he is free again; what you tell him in it is shown.
 
 **Phones**: the controls lie on the picture, upright in its lower third, held sideways at both sides, and everything written keeps clear of them. They follow from `controls` and from what your game reads. Buttons you add or describe in `actions`, and `gadget`, come first; `pad: null, keys: null` takes an action
 away everywhere, also from the lists of buttons. A flick sideways throws goal, tips and what is said out of the picture. Jump shows only after `g.player.walk({ jump: true })`, Grenade only while he carries one. Things to use pop up next to the thumb, cars accelerate by themselves. For shooting, say who the enemies are, or thumbs have to pull the trigger: `g.ui.targets(() =>

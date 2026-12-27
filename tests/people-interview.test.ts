@@ -26,6 +26,13 @@ describe('an interview', () => {
     // A report that begins in the middle of it: the game holds it out itself, and her first word takes it back.
     carol.interview(gene); carol.aimAt(gene); p.go(1); near('him', 'the game has held it out'); carol.say('And you saw it move?'); p.go(0.6); near('her', 'at her first word');
   });
+  test('close to him her elbow bends, and the microphone stops before his chin, wherever she stands', async () => {
+    for (const d of [0.6, 0.75, 1.16]) {
+      const p = await two({}, (_g, a, b) => { a.position.set(-0.36 * d, 0, 0.93 * d); a.interview(b); b.say('Monday. I come out for the paper, and it is across the road, standing on its head.'); }), { carol, his } = of(p); p.go(1.6);
+      const [u, l, h] = ['rightUpperArm', 'rightLowerArm', 'rightHand'].map((n) => at(carol.joint(n))) as [THREE.Vector3, THREE.Vector3, THREE.Vector3], bend = (u.clone().sub(l).angleTo(h.clone().sub(l)) * 180) / Math.PI, cm = his() * 100;
+      assert.ok(d > 1 ? bend > 140 : bend < 150 - (0.75 - d) * 100, `${d} m apart her elbow is at ${bend.toFixed(0)} degrees`); assert.ok(cm > 9 && cm < (d > 1 ? 64 : 34), `${d} m apart it is ${cm.toFixed(0)} cm from his mouth`);
+    }
+  });
   test('they look at each other, unless the game has given one of them something else to look at', async () => {
     const p = await two(), { carol, gene } = of(p); p.go(1.5); const to = (a: any, b: any) => Math.abs(wrap(nose(a) - p.run.world.heading(b.position, a.position))); assert.ok(to(gene, carol) < 25 && to(carol, gene) < 25, `${to(gene, carol)} ${to(carol, gene)}`);
     const q = await two({}, (g, a, b) => { b.lookAt([9, 1.2, 3]); a.interview(b); }), s = of(q); q.go(1.5); assert.ok(Math.abs(wrap(nose(s.gene) - q.run.world.heading([9, 3], s.gene.position))) < 35, 'he looks where he was told to');
