@@ -106,8 +106,8 @@ export function pagesOf(dir: string, first: Record<string, string> = {}, words?:
       async tapAt(x: number, y: number) { await Promise.all([p.touch([{ id: 1, x, y }]), p.touch([])]); await beat(); },
       /** A finger that draws across the glass. */
       async swipe(x: number, y: number, by: number, steps = 8) { await p.touch([{ id: 2, x, y }]); for (let i = 1; i <= steps; i++) await p.touch([{ id: 2, x: x + (by * i) / steps, y }]); await p.touch([]); await beat(); },
-      /** Plays on to this second of the run without taking pictures. */
-      ahead: (to: number) => p.eval(async (to: number) => { const s = (globalThis as any).__gecamSession; for (let n = 1; s.engine.time < to; n++) { s.step(); if (n % 60 === 0) await new Promise((r) => setTimeout(r)); } }, to),
+      /** Plays on to this second of the run without taking pictures; and then until the page has taken one, for what is written there is laid out for a picture. */
+      ahead: (to: number) => p.eval(async (to: number, ms: number) => { const s = (globalThis as any).__gecamSession; for (let n = 1; s.engine.time < to; n++) { s.step(); if (n % 60 === 0) await new Promise((r) => setTimeout(r)); } const { view } = s.engine, at = view.index, t = performance.now(); while (view.index === at && s.phase === 'play' && performance.now() - t < ms) await new Promise((r) => setTimeout(r, 4)); }, to, patience),
       /** Ends the run and plays its last two seconds on to the results, without pictures. */
       async end(o: object) { await p.eval(async (o: object) => { const s = (globalThis as any).__gecamSession; s.run.end(o); for (let n = 1; s.phase === 'play'; n++) { s.step(); if (n % 60 === 0) await new Promise((r) => setTimeout(r)); } }, o); await h.until('over'); },
       /** The title's card goes, or comes back, now instead of in some seconds. */
