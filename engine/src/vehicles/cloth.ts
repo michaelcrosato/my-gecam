@@ -2,6 +2,7 @@ import { Color, type Material, type MeshStandardMaterial, MeshStandardNodeMateri
 import * as TSL from 'three/tsl';
 import { choose, fail } from '../core/errors.ts';
 import { hexOf } from './colors.ts';
+import { ofThing } from '../render/still-draws.ts';
 
 const { cameraPosition, clamp, dot, mix, modelWorldMatrix, positionGeometry, texture, uniform, vec3, vec4 } = TSL as any;
 /** What is worn at the wheel, by name: sleeves and the body they belong to. The library names them the same way (data.sleeves). */
@@ -12,9 +13,9 @@ export function sleevesOf(x: unknown, where: string): Sleeves { if (typeof x !==
 
 const NONE = new Vector4(), FREE = new Vector4(0, 0, 0, 1e9), c0 = new Color();
 /** Another colour for the cloth of one arm or body, in userData.dye of the mesh: factors for its brightness, and 1 when there is one. */
-const dyeOf = uniform(NONE.clone()).onObjectUpdate(({ object }: any) => object.userData.dye ?? NONE);
+const dyeOf = ofThing(uniform(NONE.clone()).onObjectUpdate(({ object }: any) => object.userData.dye ?? NONE), 'dye');
 /** Where the eyes of the body are that these arms belong to, and how near a camera has to be to see them. */
-const eyesOf = uniform(FREE.clone()).onObjectUpdate(({ object }: any) => object.userData.eyes ?? FREE);
+const eyesOf = ofThing(uniform(FREE.clone()).onObjectUpdate(({ object }: any) => object.userData.eyes ?? FREE), 'eyes');
 /** Turns cloth of that brightness (data.cloth of the library) into that colour; folds and seams stay. */
 export function dyeFor(want: Sleeves | null, cloth: number): Vector4 | undefined { if (want?.[0] !== '#' || !(cloth > 0)) return undefined; c0.set(want); return new Vector4(c0.r / cloth, c0.g / cloth, c0.b / cloth, 1); }
 /** A picture whose cloth can be dyed; `where` says what of it is cloth. */

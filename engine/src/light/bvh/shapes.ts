@@ -23,7 +23,8 @@ function parcel(g: BufferGeometry, body: boolean): { shape: Raw; move: Transfera
   const q = raw(g), copies = new Map<unknown, ArrayLike<number>>(), copy = <T extends ArrayLike<number> | null>(a: T): T => { if (!a) return a; let c = copies.get(a); if (!c) copies.set(a, (c = (a as unknown as Float32Array).slice())); return c as T; }, own = (c: Corners | null) => c && { ...c, array: copy(c.array) };
   const shape: Raw = { ...q, position: own(q.position)!, normal: body ? null : own(q.normal), uv: body ? null : own(q.uv), index: copy(q.index) }; return { shape, move: [...copies.values()].map((a) => (a as Float32Array).buffer as ArrayBuffer) };
 }
-const many = (g: BufferGeometry): number => (g.index ?? g.attributes.position).count / 3;
+/** Triangles in it. */
+export const many = (g: BufferGeometry): number => (g.index ?? g.attributes.position).count / 3;
 /** Changes when corners, order or the drawn part do. Interleaved corners carry their version one level down. */
 export function stateOf(g: BufferGeometry): number { const r = g.drawRange, p = g.attributes.position as any; return (((p.version ?? p.data?.version ?? 0) * 31 + ((g.index as any)?.version ?? 0)) * 31 + r.start) * 31 + (Number.isFinite(r.count) ? r.count : 0); }
 
@@ -44,6 +45,8 @@ class Shelf<T> {
   ask(g: BufferGeometry, key: string, start: () => Asked<T>): void {
     if (this.find(g, key)) return; const e = this.put(g, key, start(), null), p: Promise<unknown> = e.asked!.result.then((r) => { if (e.asked) e.here = r; }, () => {}).then(() => { e.asked = null; this.open.delete(p); }); this.open.add(p);
   }
+  /** Has it come? */
+  here(g: BufferGeometry, key: string): boolean { return !!this.find(g, key)?.here; }
   /** What has come or lies here from another world; else it is made on the spot. `keep`: for the next one who asks. */
   take(g: BufferGeometry, key: string, make: () => T, keep: boolean): T {
     const e = this.find(g, key); if (e?.asked) { const { asked } = e; e.asked = null; asked.cancel(); } const r = e?.here ?? make();
@@ -54,6 +57,8 @@ const rays = new Shelf<BuiltMesh>(), bodies = new Shelf<Body>();
 
 /** Rays need this shape soon. `flags`: how each of its materials stops light. */
 export function askRays(g: BufferGeometry, flags: Uint32Array): void { rays.ask(g, flags.join(), () => far('rays', many(g), () => { const { shape, move } = parcel(g, false); return [[shape, flags], move]; })); }
+/** Is what rays need of it here already? */
+export const raysHere = (g: BufferGeometry, flags: Uint32Array): boolean => rays.here(g, flags.join());
 /** What rays need of a shape, now. Those of the library are kept for the next world, if there is memory for it. */
 export const takeRays = (g: BufferGeometry, flags: Uint32Array, keeps: boolean): BuiltMesh => rays.take(g, flags.join(), () => trees.rays(raw(g), flags), keeps && !!g.userData.keep);
 /** Bodies may want to stand on this shape soon. */

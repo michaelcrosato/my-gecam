@@ -6,8 +6,9 @@ import { type Country, type Grade, type Land, LAND_WGSL, SHADE, shaded, shades }
 import { weather } from './materials.ts';
 import type { Palette } from './palette.ts';
 import { raysOnly } from './planting.ts';
+import { forAll } from '../../render/still-draws.ts';
 
-const { Fn, abs, attribute, clamp, dot, exp, exp2, float, floor, fract, int, log2, max, min, mix, normalize, positionGeometry, positionPrevious, positionWorld, select, sin, smoothstep, step, texture, transformNormalToView, uniform, varying, vec2, vec3, vec4, wgsl, wgslFn, cameraPosition, sqrt, asin, atan, length } = TSL as any;
+const { Fn, abs, attribute, clamp, dot, exp, exp2, float, floor, fract, int, log2, max, min, mix, normalize, positionGeometry, positionPrevious, positionWorld, select, sin, smoothstep, step, texture, transformNormalToView, varying, vec2, vec3, vec4, wgsl, wgslFn, cameraPosition, sqrt, asin, atan, length } = TSL as any;
 
 const CELLS = 32, REACH = 3.2, FINEST = 32; // cells along a patch; how many of its own sizes away a patch may be; metres of the smallest
 /** The far side of the air: what light is lost and what is added on the way, for things kilometres away. */
@@ -33,17 +34,18 @@ export class Terrain {
   readonly lib: any;
   /** height, roughness, shore, strip at a point: landAt(p, foot) */
   readonly at: (p: any, foot: any) => any;
-  readonly air = { loss: uniform(new Vector3()) };
+  readonly air = { loss: forAll(new Vector3()) };
   /** Snow lies above this height; how sharp the line is. */
-  readonly snowline = uniform(1e5);
-  readonly clock = uniform(0);
+  readonly snowline = forAll(1e5);
+  readonly clock = forAll(0);
   /** What the season does to the colour of woods seen from above. */
-  readonly leaves = uniform(new Vector3(1, 1, 1));
+  readonly leaves = forAll(new Vector3(1, 1, 1));
   private g: Game;
   private list = new Float32Array(1500 * 4);
   private nodes: InstancedBufferAttribute;
   private geo: InstancedBufferGeometry;
-  private bounds = new Map<string, [number, number]>();
+  /** Between which heights a patch lies, by its size and then by its place. */
+  private bounds: Map<number, [number, number]>[] = [];
   private root0: number;
   readonly shadows: Mesh[] = [];
   private white = false;
@@ -158,26 +160,26 @@ export class Terrain {
     const m = camera.projectionMatrix.clone().multiply(camera.matrixWorldInverse).elements;
     for (const [a, s] of [[0, 1], [0, -1], [1, 1], [1, -1]] as const) { const p = [m[3] + s * m[a], m[7] + s * m[4 + a], m[11] + s * m[8 + a], m[15] + s * m[12 + a]], l = Math.hypot(p[0], p[1], p[2]); planes.push(p.map((v) => v / l)); }
     let n = 0;
-    const visit = (a: number, b: number, s: number): void => {
-      const [lo, hi] = this.span(a, b, s);
+    const visit = (a: number, b: number, s: number, deep: number): void => {
+      const [lo, hi] = this.span(a, b, s, deep);
       for (const p of planes) if (p[0] * (p[0] > 0 ? a + s : a) + p[1] * (p[1] > 0 ? hi : lo) + p[2] * (p[2] > 0 ? b + s : b) + p[3] < 0) return;
       const dx = Math.max(a - x, 0, x - a - s), dy = Math.max(lo - y, 0, y - hi), dz = Math.max(b - z, 0, z - b - s);
-      if (s > FINEST && Math.hypot(dx, dy, dz) < REACH * s) { const h = s / 2; visit(a, b, h); visit(a + h, b, h); visit(a, b + h, h); visit(a + h, b + h, h); return; }
+      if (s > FINEST && Math.hypot(dx, dy, dz) < REACH * s) { const h = s / 2, d = deep + 1; visit(a, b, h, d); visit(a + h, b, h, d); visit(a, b + h, h, d); visit(a + h, b + h, h, d); return; }
       if (n < 1500) { list[n * 4] = a; list[n * 4 + 1] = b; list[n * 4 + 2] = s; list[n * 4 + 3] = 0; n++; }
     };
-    for (const a of [-R, 0]) for (const b of [-R, 0]) visit(a, b, R);
+    for (const a of [-R, 0]) for (const b of [-R, 0]) visit(a, b, R, 0);
     this.geo.instanceCount = n;
     this.nodes.clearUpdateRanges(); this.nodes.addUpdateRange(0, n * 4); this.nodes.needsUpdate = true;
   }
-  private span(a: number, b: number, s: number): [number, number] {
-    const key = `${a},${b},${s}`, had = this.bounds.get(key);
+  private span(a: number, b: number, s: number, deep: number): [number, number] {
+    const all = (this.bounds[deep] ??= new Map<number, [number, number]>()), R = this.root0, key = Math.round((a + R) / s) * (4 << deep) + Math.round((b + R) / s), had = all.get(key);
     if (had) return had;
     const c = this.land.c, q = 6;
     let lo = Infinity, hi = -Infinity;
     for (let j = 0; j <= q; j++) for (let i = 0; i <= q; i++) { const px = a + (s * i) / q, pz = b + (s * j) / q, far = Math.max(Math.abs(px), Math.abs(pz)) > c.size / 2 - 300, S = far ? c.size * c.ring : c.size, N = far ? c.farN : c.n, D = far ? c.far : c.h, u = Math.max(0, Math.min(N - 1, Math.floor((px / S + 0.5) * N))), v = Math.max(0, Math.min(N - 1, Math.floor((pz / S + 0.5) * N))), h = D[v * N + u]; if (h < lo) lo = h; if (h > hi) hi = h; }
     const room = Math.min(900, 30 + s * 0.35), out: [number, number] = [lo - room, hi + room];
-    if (this.bounds.size > 30000) this.bounds.clear();
-    this.bounds.set(key, out);
+    if (all.size > 12000) all.clear();
+    all.set(key, out);
     return out;
   }
 

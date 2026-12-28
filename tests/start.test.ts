@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import * as THREE from 'three/webgpu';
-import { aside, atOnce, breathe, crew, dismiss, hire, inSlices, orOff } from '../engine/src/core/aside.ts';
+import { aside, atOnce, breathe, crew, dismiss, hire, inSlices, orOff, rest } from '../engine/src/core/aside.ts';
 import { treeCore } from '../engine/src/light/bvh/core.ts';
 import { askBody, askRays, raw, settled, takeBody, takeRays } from '../engine/src/light/bvh/shapes.ts';
 import { flagsOf, RayWorld } from '../engine/src/light/rays.ts';
@@ -25,8 +25,8 @@ function shapes(): Record<string, THREE.BufferGeometry> {
   return { box: new THREE.BoxGeometry(1, 2, 3), knot, soup, woven, one: new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]), 3)) };
 }
 const mats = [new THREE.MeshStandardMaterial(), new THREE.MeshStandardMaterial({ alphaTest: 0.5 })]; mats[1].userData.cover = 0.3;
-/** What went to the card for each of them, and what bodies stood on, before any of this was done by helpers: taken from the engine as it was then. */
-const BEFORE: Record<string, [string, string]> = { box: ['787d2d6f2296', '1cfe5609fe71'], knot: ['2e0a6f0fb1c0', '0696c52c6c51'], soup: ['2603c02b3241', '677c0d4aeecd'], woven: ['6afe4a42357e', '965819b7e219'], one: ['bb3a9fc06968', '3db09c00a790'] };
+/** What goes to the card for each of them, and what bodies stand on. The second is what it was before any of this was done by helpers; the first since the ray world was made anew, which `rays-card.test.ts` holds against the triangles themselves. */
+const BEFORE: Record<string, [string, string]> = { box: ['ab2fe515bc1b', '1cfe5609fe71'], knot: ['c66eb1c350eb', '0696c52c6c51'], soup: ['fe564440ba90', '677c0d4aeecd'], woven: ['7f5e7fee78b2', '965819b7e219'], one: ['1f3952a35677', '3db09c00a790'] };
 function digests(list: Record<string, THREE.BufferGeometry>): Record<string, [string, string]> {
   return Object.fromEntries(Object.entries(list).map(([n, g]) => {
     const h = createHash('md5'), card: any = { buffer: (label: string, size: number) => ({ label, size, destroy() {} }), device: { limits: { maxStorageBufferBindingSize: 1 << 30 }, createCommandEncoder: () => ({ copyBufferToBuffer() {}, finish() {} }), queue: { submit() {}, writeBuffer(b: any, at: number, data: any, from = 0, n?: number) { const v = ArrayBuffer.isView(data) ? bytes(data).subarray(from * (data as any).BYTES_PER_ELEMENT, (from + (n ?? (data as any).length - from)) * (data as any).BYTES_PER_ELEMENT) : new Uint8Array(data, from, n); h.update(`${b.label} ${at} ${v.length} `).update(v); } } } };
@@ -84,6 +84,14 @@ describe('work beside the page', { timeout: 120000 }, () => {
   test('a helper that falls silent with work in hand is not waited for without end', async (t) => {
     const { pass } = clock(t), far = aside('plus', () => ({ add: (a: number, b: number) => a + b })), got: number[] = []; Helper.dumb = 3; hire(); const many = crew().helpers; await pass(20);
     try { for (let i = 0; i < 40; i++) void far('add', 1, () => [[i, 1]]).result.then((v) => got.push(v)); await pass(500); assert.ok(got.length > 0 && got.length < 40, `${got.length} of 40 are done`); await pass(30000, 50); assert.deepEqual(got.sort((a, b) => a - b), Array.from({ length: 40 }, (_, i) => i + 1)); assert.deepEqual(crew(), { helpers: many - 1, here: many - 1, refused: false, jobs: 0 }); } finally { dismiss(); await pass(200); }
+  });
+  test('when the world stands as many helpers stay as the machine has room for, whoever goes leaves his work to them, and the next world finds them there', async () => {
+    const nav = globalThis.navigator as any, had = Object.getOwnPropertyDescriptor(nav, 'deviceMemory'), memory = (gb: number | undefined): void => { Object.defineProperty(nav, 'deviceMemory', { value: gb, configurable: true }); }; Helper.how = 'well'; const far = aside('plus', () => ({ add: (a: number, b: number) => a + b }));
+    try {
+      memory(8); hire(); const many = crew().helpers, made = Helper.made; assert.ok(many > 2, `${many}`); rest(6); assert.equal(crew().helpers, many, 'plenty of memory: all stay'); hire(); assert.equal(Helper.made, made, 'nobody is hired twice');
+      memory(undefined); const sums = Array.from({ length: 40 }, (_, i) => far('add', 1, () => [[i, 1]]).result); rest(6); assert.equal(crew().helpers, 2, 'nobody knows how much there is'); assert.deepEqual(await Promise.all(sums), Array.from({ length: 40 }, (_, i) => i + 1)); hire(); assert.equal(crew().helpers, many); assert.equal(Helper.made, made + many - 2, 'only those who are missing');
+      rest(1); assert.equal(crew().helpers, 1, 'a phone'); (globalThis as any).parent = { length: 2, 0: { gcPack: {} }, 1: { gcPack: {} } }; rest(6); assert.equal(crew().helpers, 0, 'several games in one page');
+    } finally { delete (globalThis as any).parent; if (had) Object.defineProperty(nav, 'deviceMemory', had); else delete nav.deviceMemory; dismiss(); }
   });
   test('a helper that dies leaves its work to others, and a page without any does it itself', async () => {
     const was = Helper.made; Helper.how = 'dying'; hire(); assert.ok(Helper.made > was); assert.deepEqual(await asked(), BEFORE); assert.equal(crew().helpers, 0); assert.ok(crew().refused, 'nobody ever said a word: not asked again'); hire(); assert.equal(crew().helpers, 0);

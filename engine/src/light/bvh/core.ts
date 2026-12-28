@@ -17,10 +17,18 @@ export interface Bvh2 {
 export interface BuildOptions {
   /** Leaves never hold more than this. */
   maxLeaf?: number;
+  /** So few are not divided any more, whatever that costs: somebody else goes on with them. */
+  stop?: number;
   /** Reuse the arrays of an earlier result (must be large enough). */
   reuse?: Bvh2;
 }
 export interface GpuBvh2 { nodes: Uint32Array; nodeCount: number; order: Uint32Array; root: number; depth: number }
+/**
+ * The upper nodes of a shape's tree in the order in which one opens them, the largest first: whoever builds a tree over many things looks into the large ones as far as that is worth it
+ * (light/rays.ts). For each opened node half its surface, never more than that of the one before it, and for each of its two sides the link, the box, how many levels lie below, and as which of
+ * these nodes it is opened itself, or -1.
+ */
+export interface Top { count: number; area: Float32Array; link: Uint32Array; next: Int32Array; /** min.xyz, max.xyz */ box: Float32Array; below: Uint8Array }
 
 /** One list of corners as it lies in memory: whole numbers may stand for -1..1. */
 export interface Corners { array: ArrayLike<number>; stride: number; at: number; /** What to divide by, 0 for numbers that are what they are. */ scale: number }
@@ -37,9 +45,9 @@ export interface RayTriangles {
   slot: Uint16Array;
 }
 export interface BuiltMesh {
-  /** Node links count from `at`, those to triangles from `first`: both 0 until a ray world has found it a place. `world`: which one that was, by its number. */
-  nodes: Uint32Array; nodeCount: number; at: number; first: number; world?: number;
-  /** 12 words per triangle: v0 + flags, e1 + uv bits, e2 + uv bits. Leaf order. */
+  /** Links count from the first node and the first triangle of this shape. */
+  nodes: Uint32Array; nodeCount: number;
+  /** 12 words per triangle: v0 + flags, e1 + whose it is, if it lies in the world as it is (light/rays.ts), e2. Leaf order. */
   tris: Float32Array;
   /** 6 words per triangle: for each corner an octahedral normal (2 x snorm16) and uv (2 x float16). Leaf order. */
   attrs: Uint32Array;
@@ -47,6 +55,8 @@ export interface BuiltMesh {
   /** min.xyz, max.xyz */
   bounds: Float32Array;
   opaque: Opaque | null;
+  /** Null for so few triangles that there is nothing to open. */
+  top: Top | null;
 }
 /**
  * What of a shape can be in a camera's way, for the processor to look through: small enough for every phone, because every machine has to give the same answer. About 16 bytes per triangle, where the
@@ -88,7 +98,7 @@ export function treeCore() {
   const bin = new Float64Array(3 * BINS * 8), area = new Float64Array(BINS), stack = new Int32Array(256), cent = new Float64Array(256 * 6), tmp = new Int32Array(SMALL), right = new Float64Array(SMALL + 1);
 
   function buildBvh2(box: Float32Array, n: number, opts: BuildOptions = {}): Bvh2 {
-    const maxLeaf = opts.maxLeaf ?? 1;
+    const maxLeaf = opts.maxLeaf ?? 1, stop = opts.stop ?? 1;
     const cap = Math.max(1, 2 * n);
     let f: Float32Array, u: Uint32Array, order: Uint32Array;
     if (opts.reuse && opts.reuse.f32.length >= cap * 8) {
@@ -125,7 +135,7 @@ export function treeCore() {
       const node = stack[sp * 2], d = stack[sp * 2 + 1], o = node * 8;
       const first = u[o + 3], count = u[o + 7];
       if (d > depth) depth = d;
-      if (count <= 1) continue;
+      if (count <= stop) continue;
       const ex = f[o + 4] - f[o], ey = f[o + 5] - f[o + 1], ez = f[o + 6] - f[o + 2];
       const nodeArea = ex * ey + ey * ez + ez * ex;
 
@@ -353,6 +363,48 @@ export function treeCore() {
     return { nodes: out.subarray(0, Math.max(1, nodes) * 16), nodeCount: nodes, order, root, depth };
   }
 
+  /**
+   * The same for a tree over things that are links already, one to a leaf: written into `out` from node `at` on, which the card counts as node `at` + `base`. `leaf` gives the link for what stands at a place
+   * of the order; it hears how deep that hangs, and where the link is written: node * 2 + side, counted as in `out`, or -1 for the root. Allocates next to nothing, for one of these is built for every picture.
+   */
+  const open = new Int32Array(3 * 256);
+  function plant({ f32: f, u32: u }: Bvh2, out: Uint32Array, of: Float32Array, at: number, base: number, leaf: (first: number, count: number, depth: number, slot: number) => number): { root: number; nodes: number; depth: number } {
+    if (u[7]) return { root: leaf(u[3], u[7], 1, -1), nodes: 0, depth: 1 };
+    let nodes = 1, depth = 1, sp = 3; open[0] = 0; open[1] = at; open[2] = 1;
+    while (sp) {
+      sp -= 3; const l = u[open[sp] * 8 + 3], g = open[sp + 1], d = open[sp + 2]; if (d > depth) depth = d;
+      for (let s = 0; s < 2; s++) {
+        const c = l + s, o = c * 8, q = g * 16 + s * 4, z = g * 16 + 8 + s * 2;
+        of[q] = f[o]; of[q + 1] = f[o + 4]; of[q + 2] = f[o + 1]; of[q + 3] = f[o + 5]; of[z] = f[o + 2]; of[z + 1] = f[o + 6];
+        if (u[o + 7]) out[g * 16 + 12 + s] = leaf(u[o + 3], u[o + 7], d + 1, g * 2 + s);
+        else { open[sp] = c; open[sp + 1] = at + nodes; open[sp + 2] = d + 1; sp += 3; out[g * 16 + 12 + s] = at + nodes++ + base; }
+      }
+    }
+    return { root: at + base, nodes, depth };
+  }
+
+  /** See `Top`. `most`: so many nodes are opened at most. */
+  function topOf(nodes: Uint32Array, count: number, root: number, most: number): Top | null {
+    if (root >= ALPHA || !count) return null;
+    const f = new Float32Array(nodes.buffer, nodes.byteOffset, nodes.length), n = Math.min(count, most), levels = new Uint8Array(count), area = new Float32Array(n), link = new Uint32Array(n * 2), next = new Int32Array(n * 2).fill(-1), box = new Float32Array(n * 12), below = new Uint8Array(n * 2);
+    for (let i = count - 1; i >= 0; i--) { const a = nodes[i * 16 + 12], b = nodes[i * 16 + 13]; levels[i] = 1 + Math.max(a < ALPHA ? levels[a] : 0, b < ALPHA ? levels[b] : 0); } // children come after their parent
+    // A heap of what may be opened next: how large it is, which node, and on which side of which opened one it hangs.
+    const size = new Float32Array(n + 2), node = new Int32Array(n + 2), side = new Int32Array(n + 2); let held = 0;
+    const push = (a: number, k: number, s: number): void => { let i = held++; while (i) { const p = (i - 1) >> 1; if (size[p] >= a) break; size[i] = size[p]; node[i] = node[p]; side[i] = side[p]; i = p; } size[i] = a; node[i] = k; side[i] = s; };
+    const pop = (): void => { const a = size[--held], k = node[held], s = side[held]; let i = 0; for (;;) { let j = 2 * i + 1; if (j >= held) break; if (j + 1 < held && size[j + 1] > size[j]) j++; if (size[j] <= a) break; size[i] = size[j]; node[i] = node[j]; side[i] = side[j]; i = j; } size[i] = a; node[i] = k; side[i] = s; };
+    const half = (x: number, y: number, z: number): number => x * y + y * z + z * x;
+    const r = root * 16; push(half(Math.max(f[r + 1], f[r + 5]) - Math.min(f[r], f[r + 4]), Math.max(f[r + 3], f[r + 7]) - Math.min(f[r + 2], f[r + 6]), Math.max(f[r + 9], f[r + 11]) - Math.min(f[r + 8], f[r + 10])), root, -1);
+    let k = 0, last = Infinity;
+    for (; k < n && held; k++) {
+      const me = node[0], from = side[0]; area[k] = last = Math.min(last, size[0]); if (from >= 0) next[from] = k; pop();
+      for (let s = 0; s < 2; s++) {
+        const o = me * 16, q = o + s * 4, z = o + 8 + s * 2, b = k * 12 + s * 6, l = nodes[o + 12 + s]; link[k * 2 + s] = l; box[b] = f[q]; box[b + 1] = f[q + 2]; box[b + 2] = f[z]; box[b + 3] = f[q + 1]; box[b + 4] = f[q + 3]; box[b + 5] = f[z + 1];
+        if (l < ALPHA) { below[k * 2 + s] = levels[l]; push(half(f[q + 1] - f[q], f[q + 3] - f[q + 2], f[z + 1] - f[z]), l, k * 2 + s); }
+      }
+    }
+    return { count: k, area, link, next, box, below };
+  }
+
   /** Corner i of a list, number k of it. */
   const read = (c: Corners, i: number, k: number): number => { const v = c.array[i * c.stride + c.at + k]; return c.scale ? Math.max(v / c.scale, -1) : v; };
   /** Which corners make up the triangles of a shape, and the slot of each: what is drawn, without those that have no area by their numbers. */
@@ -426,18 +478,14 @@ export function treeCore() {
   function buildMesh({ pos, nrm, uv, slot: mat }: RayTriangles, matFlags: Uint32Array): BuiltMesh {
     const n = pos.length / 9, bvh = buildBvh2(triangleBoxes(pos, n), n), enc = encodeBvh2(bvh), { order } = enc;
     const tris = new Float32Array(n * 12), tu = new Uint32Array(tris.buffer), attrs = new Uint32Array(n * 6);
-    const q10 = (x: number) => { const f = x - Math.floor(x); return Math.round((x !== 0 && f === 0 ? 1 : f) * 1023); };
     for (let i = 0; i < n; i++) {
       const t = order[i], p = t * 9, o = i * 12, a = i * 6, w = t * 6;
       for (let k = 0; k < 3; k++) { tris[o + k] = pos[p + k]; tris[o + 4 + k] = pos[p + 3 + k] - pos[p + k]; tris[o + 8 + k] = pos[p + 6 + k] - pos[p + k]; }
       tu[o + 3] = matFlags[mat[t]] | mat[t];
-      if (matFlags[mat[t]] & ALPHA) {
-        tu[o + 7] = q10(uv[w]) | (q10(uv[w + 1]) << 10) | (q10(uv[w + 2]) << 20); tu[o + 11] = q10(uv[w + 3]) | (q10(uv[w + 4]) << 10) | (q10(uv[w + 5]) << 20);
-      }
       for (let k = 0; k < 3; k++) { attrs[a + k * 2] = octNormal(nrm[p + k * 3], nrm[p + k * 3 + 1], nrm[p + k * 3 + 2]); attrs[a + k * 2 + 1] = toHalf(uv[w + k * 2]) | (toHalf(uv[w + k * 2 + 1]) << 16); }
     }
     const f = bvh.f32, covers = (t: number): number => { const fl = matFlags[mat[t]]; return fl & HOLLOW ? 0 : fl & ALPHA ? (fl >>> 16) & 255 : 255; };
-    return { opaque: opaqueOf(pos, bvh, covers), nodes: enc.nodes.slice(), nodeCount: enc.nodeCount, at: 0, first: 0, tris, attrs, triCount: n, root: enc.root, depth: enc.depth, bounds: new Float32Array([f[0], f[1], f[2], f[4], f[5], f[6]]) };
+    return { opaque: opaqueOf(pos, bvh, covers), top: topOf(enc.nodes, enc.nodeCount, enc.root, Math.min(4096, Math.ceil(n / 12))), nodes: enc.nodes.slice(), nodeCount: enc.nodeCount, tris, attrs, triCount: n, root: enc.root, depth: enc.depth, bounds: new Float32Array([f[0], f[1], f[2], f[4], f[5], f[6]]) };
   }
 
   /** How far the triangles of a shape reach, as the first node of their tree has it. */
@@ -454,7 +502,7 @@ export function treeCore() {
   function bodyOf(pos: Float32Array, slot: Uint16Array): Body { const b = buildBvh2(triangleBoxes(pos), pos.length / 9, { maxLeaf: 4 }); return { pos, slot, f32: b.f32.slice(0, b.nodeCount * 8), order: b.order, nodeCount: b.nodeCount, depth: b.depth }; }
 
   return {
-    triangleBoxes, buildBvh2, encodeBvh2, flatten, buildMesh, bodyOf, reach,
+    triangleBoxes, buildBvh2, encodeBvh2, plant, flatten, buildMesh, bodyOf, reach,
     /** A shape straight to what rays need, and to what bodies need. */
     rays: (g: Raw, matFlags: Uint32Array): BuiltMesh => buildMesh(flatten(g), matFlags),
     body: (g: Raw): Body => { const { list, slot } = listed(g); return bodyOf(places(g, list), slot); },

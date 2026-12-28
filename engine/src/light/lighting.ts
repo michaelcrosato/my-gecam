@@ -21,6 +21,7 @@ export interface LightQuality {
   /** Bounced light at 1/giDiv resolution with giSpp paths each. */
   giDiv: 1 | 2;
   giSpp: number;
+  /** Cells of the light memory, 52 bytes each. A wood, a city at speed or a valley seen from the air fills hundreds of thousands: where they do not fit, light that has bounced twice is missing, and everything has to be worked out afresh. */
   cacheCells: number;
   cacheKeep: number;
   cacheAlpha: number;
@@ -36,8 +37,8 @@ export interface LightQuality {
   cloudSteps: number;
 }
 export const LIGHT_QUALITY = {
-  high: { candidates: 8, visInitial: true, neighbours: 4, radius: 18, mcap: 16, giDiv: 2, giSpp: 1, cacheCells: 1 << 17, cacheKeep: 512, cacheAlpha: 0.06, reflections: true, directFrames: 6, giFrames: 24, reflFrames: 12, directPasses: 3, giPasses: 4, reflPasses: 3, taaAlpha: 0.12, cloudSteps: 72 },
-  low: { candidates: 4, visInitial: false, neighbours: 2, radius: 14, mcap: 12, giDiv: 2, giSpp: 1, cacheCells: 1 << 16, cacheKeep: 256, cacheAlpha: 0.08, reflections: true, directFrames: 8, giFrames: 24, reflFrames: 12, directPasses: 2, giPasses: 3, reflPasses: 2, taaAlpha: 0.14, cloudSteps: 24 },
+  high: { candidates: 8, visInitial: true, neighbours: 4, radius: 18, mcap: 16, giDiv: 2, giSpp: 1, cacheCells: 1 << 19, cacheKeep: 512, cacheAlpha: 0.06, reflections: true, directFrames: 6, giFrames: 24, reflFrames: 12, directPasses: 3, giPasses: 4, reflPasses: 3, taaAlpha: 0.12, cloudSteps: 72 },
+  low: { candidates: 4, visInitial: false, neighbours: 2, radius: 14, mcap: 12, giDiv: 2, giSpp: 1, cacheCells: 1 << 18, cacheKeep: 256, cacheAlpha: 0.08, reflections: true, directFrames: 8, giFrames: 24, reflFrames: 12, directPasses: 2, giPasses: 3, reflPasses: 2, taaAlpha: 0.14, cloudSteps: 24 },
 } satisfies Record<string, LightQuality>;
 
 const CLOUD_BINDINGS = /* wgsl */ `
@@ -225,7 +226,7 @@ export class Lighting {
   build!: (source: string, defs?: Defs) => string;
 
   private files: Record<string, string> = {};
-  private defs(q: LightQuality): Defs { return { CANDIDATES: q.candidates, VIS_INITIAL: q.visInitial, NEIGHBOURS: q.neighbours, RADIUS: q.radius.toFixed(1), MCAP: q.mcap.toFixed(1), GI_DIV: q.giDiv, GI_SPP: q.giSpp, CACHE_N: q.cacheCells, CACHE_KEEP: q.cacheKeep, CACHE_ALPHA: q.cacheAlpha, TAA_ALPHA: q.taaAlpha, MAX_LIGHTS: MAX_LAMPS, VIS_AT: q.cacheCells * 9, GRID_LEARN: false, CALM: q.giPasses < LIGHT_QUALITY.high.giPasses, DIV: 1, SPP: 1, BOUNCES: 7 }; }
+  private defs(q: LightQuality): Defs { return { CANDIDATES: q.candidates, VIS_INITIAL: q.visInitial, NEIGHBOURS: q.neighbours, RADIUS: q.radius.toFixed(1), MCAP: q.mcap.toFixed(1), GI_DIV: q.giDiv, GI_SPP: q.giSpp, CACHE_N: q.cacheCells, CACHE_KEEP: q.cacheKeep, CACHE_ALPHA: q.cacheAlpha, TAA_ALPHA: q.taaAlpha, MAX_LIGHTS: MAX_LAMPS, VIS_AT: q.cacheCells * 9, GRID_LEARN: false, TEACH: 3, CALM: q.giPasses < LIGHT_QUALITY.high.giPasses, DIV: 1, SPP: 1, BOUNCES: 7 }; }
   private library(): void {
     const files: Record<string, string> = (this.files = { ...LIGHT_SHADERS, surface: SURFACE_WGSL(MATERIAL_WGSL), tracer: `#include "common"\n${TRACE_WGSL}`, prepare: PREPARE, clouds: CLOUD_VIEW });
     files.frame = SKY_MAP + files.frame;

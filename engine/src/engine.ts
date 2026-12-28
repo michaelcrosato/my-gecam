@@ -3,12 +3,12 @@ import { type BufferGeometry, Frustum, Group, type InstancedMesh, Matrix4, type 
 import type { Hides } from './camera/faces.ts';
 import { type Shape, shapeOf } from './camera/frame.ts';
 import type { CameraModel } from './camera/models.ts';
-import { atOnce, breathe, dismiss, hire, inSlices, type Off, orOff, SLICE } from './core/aside.ts';
+import { atOnce, breathe, hire, inSlices, type Off, orOff, rest, SLICE } from './core/aside.ts';
 import { fail } from './core/errors.ts';
 import { CardFull } from './core/report.ts';
 import { Random } from './core/random.ts';
 import { Scripts } from './core/script.ts';
-import { Gpu } from './gpu/gpu.ts';
+import { Gpu, Kept } from './gpu/gpu.ts';
 import type { Air } from './light/air.ts';
 import { CLEAR_AIR } from './light/air.ts';
 import { LampList } from './light/lamps.ts';
@@ -139,12 +139,13 @@ export class Engine {
   private format: GPUTextureFormat;
 
   static async open(o: EngineOptions): Promise<Engine> {
-    const device = await openDevice();
+    const device = await openDevice(), kept = new Kept(device);
     // three.js gets its own small canvas: it only ever draws into textures. The visible canvas belongs to the recorder.
     const spare = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(4, 4) : document.createElement('canvas');
-    return new Engine(o, device, await openRenderer(spare, device));
+    const e = new Engine(o, device, await openRenderer(spare, device)); e.kept = kept; return e;
   }
 
+  private kept: Kept | null = null;
   private constructor(o: EngineOptions, device: GPUDevice, renderer: WebGPURenderer) {
     this.canvas = o.canvas; this.device = device; this.renderer = renderer;
     this.gpu = new Gpu(device); device.addEventListener?.('uncapturederror', (e) => this.hears(e.error));
@@ -241,9 +242,11 @@ export class Engine {
    * card needs of it is made beside the game, hidden or not: done when it may be shown without anybody having to wait for it.
    */
   expect(o: Object3D): Promise<void> { if (this.opening) this.sync.expect(o); return this.opening || !this.tick || this.still ? Promise.resolve() : new Promise((done) => this.coming.push({ o, done })); }
+  /** Rays will look for this before long, though it is not in the world yet: helpers make its tree beside the game. */
+  foresee(o: Object3D): void { this.sync.expect(o); }
   private coming: { o: Object3D; done: () => void }[] = [];
   /**
-   * Makes whoever has come into a running world ready for the card, right after a picture: what was in that one has been built on the spot, there was no time. The others have some, behind the lens, in the
+   * Makes whoever has come into a running world ready for the card, a little with each of the next pictures: what was in that one has been built on the spot, there was no time. The others have some, behind the lens, in the
    * next room or hidden, and must not make the game stand still when they are seen. They count as there while three.js gathers what to compile, which it does before it waits for the first time.
    */
   private welcome(): void {
@@ -251,7 +254,7 @@ export class Engine {
     for (const o of this.sync.fresh.splice(0)) if (!(o as Mesh).isMesh || (o.frustumCulled && !_seen.intersectsObject(o))) all.add(o); const list = [...all].filter((o) => o.parent), back: Object3D[] = [], bag = new Group(), r = this.renderer as any;
     if (!list.length) { for (const x of asked) x.done(); return; } for (const o of list) for (let p: Object3D | null = o; p; p = p.parent) if (!p.visible) { p.visible = true; back.push(p); }
     for (const o of list) { o.updateWorldMatrix(true, true); this.sync.dress(o); this.sync.prepare(o); } bag.children = list; bag.matrixWorldAutoUpdate = false; r.calm = r.unmoved = true; // they stay where they are: the bag only holds them out
-    const work = [view.gbuffer.compile(this.scene, camera, bag), view.layer.compile(this.scene, camera, bag)]; r.calm = false; for (const p of back) p.visible = false;
+    const quiet = (p: Promise<unknown>): Promise<void> => p.then(() => {}, () => {}); r.gate = quiet(Promise.resolve(this.compiling)); const solid = view.gbuffer.compile(this.scene, camera, bag); r.gate = quiet(solid); const work = [solid, view.layer.compile(this.scene, camera, bag)]; r.calm = false; r.gate = null; for (const p of back) p.visible = false;
     this.compiling = Promise.all([this.compiling, ...work]).then(() => {}, () => {}); void this.compiling.then(() => { for (const x of asked) x.done(); }); // `idle` waits for it as well
   }
   /** Work that stops where it likes, as a game's `*build` does at every `yield`: there the page breathes, and the bodies that helpers have in hand come in, for what follows may stand on them. `between`: what else has to come before it goes on. */
@@ -342,7 +345,7 @@ export class Engine {
   private shoot(): Promise<void> {
     const dt = this.since || 1 / this.view.model.rate, waits: Promise<void>[] = [], r = this.renderer as any, rand = this.dice.next, { panes } = this, many = panes.length > 1;
     this.scene.updateMatrixWorld();
-    this.sync.update(this.scene);
+    this.sync.update(this.scene, !this.opening);
     this.blobs.update(this.sync.blobs);
     this.rays.commit();
     this.lamps.update(this.scene, this.time, many ? panes.map((p) => p.eye.position) : this.eye.position, this.flashes < 1);
@@ -378,8 +381,7 @@ export class Engine {
   grown(): void { if (this.tick > 1) this.settles = true; }
   /** Remembers everything that stands there now, on top of what it knows, and forgets what has been taken away. */
   private survey(fresh = false): void {
-    const first = !this.rays.stats.still && !this.rays.stats.moving; this.scene.updateMatrixWorld(); this.sync.update(this.scene); this.rays.commit();
-    this.sight = this.rays.freeze(this.sync.owners(), this.scene, fresh ? undefined : this.sight ?? undefined); if (first || fresh) this.rays.unplace(); // the first picture may still put things in their place without their counting as moving
+    this.scene.updateMatrixWorld(); this.sync.update(this.scene); this.sight = this.rays.freeze(this.sync.owners(), this.scene, fresh ? undefined : this.sight ?? undefined); // no tree for rays yet: until the first picture things may still be put in their place without their counting as moving
   }
 
   /** The shape of all that is seen: of the one picture, or of the screen that is divided. */
@@ -468,7 +470,7 @@ export class Engine {
     if (all.length) { this.scene.updateMatrixWorld(); this.sync.update(this.scene); } return () => { for (const o of all) o.visible = false; };
   }
   /** The world stands, or could not be made: nothing is hurried on any more. */
-  opened(): void { this.opening = false; dismiss(); this.sync.fresh.length = 0; for (const x of this.coming.splice(0)) x.done(); }
+  opened(): void { this.opening = false; rest(this.grows ? 6 : 1); this.sync.fresh.length = 0; for (const x of this.coming.splice(0)) x.done(); }
   /** When nothing works on the last world any more: its shaders are compiled beside everything else, and may still be when it has failed or is not wanted. */
   async idle(): Promise<void> { await this.compiling?.catch(() => {}); this.compiling = null; }
 
@@ -479,7 +481,7 @@ export class Engine {
     this.systems.clear();
     this.scripts.clear();
     this.scripts = new Scripts(); this.late.length = 0;
-    this.release(this.scene); this.table.forget(); this.forget();
+    this.kept?.next(); this.release(this.scene); this.table.forget(); this.forget();
     this.rays.dispose(); this.sight = null; this.settles = false;
     this.scene = quiet(new Scene());
     this.rays = new RayWorld(this.gpu); this.rays.keeps = !this.low;

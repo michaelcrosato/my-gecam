@@ -6,6 +6,11 @@ import { flow, foreign, type Rom, runs, spell, strange, wideOf } from './rom.ts'
 export const W = 640;
 export const H = 480;
 export type Ink = OffscreenCanvasRenderingContext2D;
+/**
+ * A canvas for writing, and its pen. It stays in the computer's own memory: all writing ends up in one sheet that is read out again for every change, and what the graphics card had painted would have to be fetched back from
+ * there, while the page stands and waits until the card has got round to it.
+ */
+export const penOn = (w: number, h: number): Ink => new OffscreenCanvas(w, h).getContext('2d', { willReadFrequently: true })!;
 
 /** Families of the library's own fonts, each with something every computer has behind it. */
 export const FACE = {
@@ -56,8 +61,7 @@ function lineOf(s: Size, text: string, paint: Paint, edge: string | null, dense:
   let made = kept.get(key);
   if (made) { kept.delete(key); kept.set(key, made); return made; }
   const odd = away ? strange(s.rom, text, s.dx, s.dy, dense) : null, kx = odd ? 1 : dense * s.dx, dy = odd ? 1 : s.dy, e = odd ? 2 : 1, list = odd?.list ?? runs(s.rom, text), wide = Math.ceil(odd?.wide ?? [...text].length * s.rom.w * kx) + 6; // `e`: how far the black edge goes round it, in dots
-  made = new OffscreenCanvas(wide, (s.rom.h + 2) * s.dy);
-  const c = made.getContext('2d')!;
+  const c = penOn(wide, (s.rom.h + 2) * s.dy); made = c.canvas;
   c.translate(3, s.dy);
   if (edge) { c.fillStyle = edge; for (const r of list) c.fillRect((r.x - e) * kx, (r.y - e) * dy, (r.n + 2 * e) * kx, (1 + 2 * e) * dy); }
   if (typeof paint === 'string') c.fillStyle = paint;
@@ -140,7 +144,7 @@ export function write(c: Ink, text: string | number, x: number, y: number, o: Wr
 let scratch: OffscreenCanvas | null = null;
 /** The bold sans with a little taken off all round: the medium weight programmes used for names. `thin` is in units. Returns the width. */
 export function thinText(c: Ink, text: string, x: number, y: number, fill: string, thin: number, shadow: number, squeeze = 1, left = false): number {
-  scratch ??= new OffscreenCanvas(SHEET, 120);
+  scratch ??= penOn(SHEET, 120).canvas;
   const s = scratch.getContext('2d')!, k = SHEET / W;
   s.reset(); s.setTransform(k * squeeze, 0, 0, 1, left ? 20 : 360, 80);
   s.font = c.font; s.direction = c.direction; s.letterSpacing = c.letterSpacing; s.wordSpacing = c.wordSpacing; s.textAlign = left ? 'left' : 'center'; s.lineJoin = 'round';

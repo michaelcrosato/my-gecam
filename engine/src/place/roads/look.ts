@@ -6,8 +6,9 @@ import { Assets, type LibraryItem } from '../../core/assets.ts';
 import { fail } from '../../core/errors.ts';
 import { Random } from '../../core/random.ts';
 import { type Flat, pixels, texture as load } from '../../props/load.ts';
+import { forAll } from '../../render/still-draws.ts';
 
-const { abs, attribute, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, clamp, distance, dot, exp, float, floor, Fn, fract, fwidth, hash, int, length, max, min, mix, normalize, normalMap, normalWorldGeometry, positionGeometry, positionPrevious, positionWorld, pow, screenCoordinate, sin, smoothstep, sqrt, step, texture, uniform, uniformArray, uv, vec2, vec3, vec4 } = TSL as any;
+const { abs, attribute, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, clamp, distance, dot, exp, float, floor, Fn, fract, fwidth, hash, int, length, max, min, mix, normalize, normalMap, normalWorldGeometry, positionGeometry, positionPrevious, positionWorld, pow, screenCoordinate, sin, smoothstep, sqrt, step, texture, uniformArray, uv, vec2, vec3, vec4 } = TSL as any;
 
 /** A tiling surface: colour, and one picture with normal x, y and roughness. `mean` is its average colour, linear. */
 export interface Skin { c: Texture; n: Texture; metres: number; mean: [number, number, number] }
@@ -99,10 +100,10 @@ export class Look {
   private static all = new WeakMap<object, Look>();
   static of(g: Game): Look { const a = (g as any).assets as Assets; let l = Look.all.get(a); if (!l) Look.all.set(a, (l = new Look(a))); l.dusk(g.sky.night, awakeAt(g.sky.time)); return l; }
   /** 1 after dark: windows, signs and shop fronts shine. */
-  readonly night = uniform(1);
-  readonly time = uniform(0);
+  readonly night = forAll(1);
+  readonly time = forAll(0);
   /** How many windows of the city are still lit, of those that were in the evening. */
-  readonly awake = uniform(1);
+  readonly awake = forAll(1);
   dusk(night: boolean, awake: number): void { this.night.value = night ? 1 : 0; this.awake.value = awake; this.settle(); }
   private assets: Assets;
   private made = new Map<string, MeshStandardNodeMaterial>();

@@ -26,6 +26,16 @@ const EXACT = 201, HALF = 1256;
 export class Underfoot {
   /** Height, kind (1.. as `kind` says, 0 none, -1 not known yet) and slope of every quarter, by its place in the world modulo WIDE. */
   readonly map = new Float32Array(WIDE * WIDE * 4);
+  /** Of each row of it the part that is other than what was sent last. */
+  private lo = new Int16Array(WIDE); private hi = new Int16Array(WIDE).fill(WIDE - 1);
+  private touch(i: number): void { const y = Math.floor(i / WIDE), x = i - y * WIDE; if (x < this.lo[y]) this.lo[y] = x; if (x > this.hi[y]) this.hi[y] = x; }
+  /** Hands out what of the map has changed since the last time, from which number on and how many of them: walking along that is a few rows out of 160, and all of it 400 kB. */
+  send(write: (from: number, count: number) => void): void {
+    const { lo, hi } = this; for (let y = 0; y < WIDE; y++) {
+      if (hi[y] < lo[y]) continue; let end = y, many = 0; while (end < WIDE && hi[end] >= lo[end]) { many += hi[end] - lo[end] + 1; end++; }
+      if (many * 2 > (end - y) * WIDE) write(y * WIDE * 4, (end - y) * WIDE * 4); else for (let r = y; r < end; r++) write((r * WIDE + lo[r]) * 4, (hi[r] - lo[r] + 1) * 4); lo.fill(WIDE, y, end); hi.fill(-1, y, end); y = end;
+    }
+  }
   /** The square under the lens. */
   at: [number, number] = [1 << 29, 1 << 29];
   private g: Game; private kind: (surface: Surface, object: Object3D | null, x: number, y: number, z: number) => number; private known: (s: Surface) => boolean;
@@ -83,7 +93,7 @@ export class Underfoot {
   /** What has been taken away, or moves from now on, takes along what lies on it: at once and without a ray. */
   private forget(): boolean {
     const w = this.g.world as World, known = new Map<Object3D, boolean>(), W = this.whose; let any = false, was: Object3D | null = null, gone = false; this.flats = this.flats.filter((f) => presence(f.object) !== 'gone');
-    for (let i = 0; i < W.length; i++) { const o = W[i]; if (!o) continue; if (o !== was) { was = o; if (known.has(o)) gone = known.get(o)!; else known.set(o, (gone = presence(o) === 'gone' || w.moves(o))); } if (gone) { W[i] = null; this.map[i * 4 + 1] = -1; this.how[(Math.floor(i / WIDE) >> 1) * SIDE + ((i % WIDE) >> 1)] = 0; any = true; } }
+    for (let i = 0; i < W.length; i++) { const o = W[i]; if (!o) continue; if (o !== was) { was = o; if (known.has(o)) gone = known.get(o)!; else known.set(o, (gone = presence(o) === 'gone' || w.moves(o))); } if (gone) { W[i] = null; this.map[i * 4 + 1] = -1; this.touch(i); this.how[(Math.floor(i / WIDE) >> 1) * SIDE + ((i % WIDE) >> 1)] = 0; any = true; } }
     if (any) this.next = this.then = 0; return any;
   }
   /** Asks once more. If something else is there by now, everything round it that was taken from it is open again. */
@@ -91,11 +101,11 @@ export class Underfoot {
     const s = this.look((ix + 0.5) * CELL, (iz + 0.5) * CELL, this.start(ix, iz)); if (s[1] === this.own[k * 4 + 1] && (!s[1] || Math.abs(s[0] - this.own[k * 4]) < 0.003)) return false; this.set(ix, iz, k, s, 1);
     for (let z = -4; z <= 4; z++) for (let x = -4; x <= 4; x++) { const j = key(ix + x, iz + z); if (this.how[j] > 1) this.how[j] = 0; this.edge[j] = 0; } return true;
   }
-  private quarter(ix: number, iz: number, a: number, b: number): void { const s = this.look((ix * 2 + a + 0.5) * FINE, (iz * 2 + b + 0.5) * FINE, this.start(ix, iz)), i = this.part(ix, iz, a, b); this.map.set(s, i * 4); this.whose[i] = this.found; }
+  private quarter(ix: number, iz: number, a: number, b: number): void { const s = this.look((ix * 2 + a + 0.5) * FINE, (iz * 2 + b + 0.5) * FINE, this.start(ix, iz)), i = this.part(ix, iz, a, b); this.map.set(s, i * 4); this.touch(i); this.whose[i] = this.found; }
   /** The place of a quarter in the map. */
   private part(ix: number, iz: number, a: number, b: number): number { return wrap(iz * 2 + b, WIDE) * WIDE + wrap(ix * 2 + a, WIDE); }
   private write(ix: number, iz: number, s: readonly number[] | null, whose: Object3D | null = null): void {
-    for (let b = 0; b < 2; b++) for (let a = 0; a < 2; a++) { const i = this.part(ix, iz, a, b), o = i * 4, M = this.map; this.whose[i] = whose; if (!s) { M[o + 1] = -1; continue; } M[o] = s[0] - ((s[2] * (a - 0.5) + s[3] * (b - 0.5)) * FINE) / steep(s[2], s[3]); M[o + 1] = s[1]; M[o + 2] = s[2]; M[o + 3] = s[3]; }
+    for (let b = 0; b < 2; b++) for (let a = 0; a < 2; a++) { const i = this.part(ix, iz, a, b), o = i * 4, M = this.map; this.touch(i); this.whose[i] = whose; if (!s) { M[o + 1] = -1; continue; } M[o] = s[0] - ((s[2] * (a - 0.5) + s[3] * (b - 0.5)) * FINE) / steep(s[2], s[3]); M[o + 1] = s[1]; M[o + 2] = s[2]; M[o + 3] = s[3]; }
   }
   /** Does another ground begin here, or a step? */
   private border(ix: number, iz: number): boolean { const k = key(ix, iz); for (const [x, z] of ROUND) { const j = key(ix + x, iz + z); if (this.here(ix + x, iz + z, j) && this.how[j] && !this.same(k, this.own, j * 4, x, z)) return true; } return false; }
@@ -111,7 +121,7 @@ export class Underfoot {
   /** Looks through the sheets that lie about, at most once a second. True when there are others than before. */
   private sheets(): boolean {
     const list = (this.g.world as any).flats as { object: Object3D; surface?: Surface }[]; if ((this.flatsFor === list.length && this.flatsLast === list.at(-1)) || Math.abs(this.g.time - this.flatsAt) < 1) return false; this.flatsFor = list.length; this.flatsLast = list.at(-1); this.flatsAt = this.g.time; const out: Sheet[] = [], was = this.flats;
-    for (const { object, surface } of list) object.traverse((c) => { const m = c as Mesh, mat = first(m); if (!m.isMesh || (m as any).isInstancedMesh || mat?.transparent) return; const s = surface ?? (mat?.userData.ground as Surface | undefined); if (!s || !this.known(s)) return; m.updateWorldMatrix(true, false); const mesh = TriMesh.of(m.geometry), b = m.geometry.boundingBox ?? (m.geometry.computeBoundingBox(), m.geometry.boundingBox!), t = b.clone().applyMatrix4(m.matrixWorld); if (t.max.y - t.min.y > 1.5) return; out.push({ object: m, surface: s, mesh, inv: new Matrix4().copy(m.matrixWorld).invert(), x0: t.min.x, x1: t.max.x, z0: t.min.z, z1: t.max.z }); });
+    for (const { object, surface } of list) object.traverse((c) => { const m = c as Mesh, mat = first(m); if (!m.isMesh || (m as any).isInstancedMesh || mat?.transparent) return; const s = surface ?? (mat?.userData.ground as Surface | undefined); if (!s || !this.known(s)) return; m.updateWorldMatrix(true, false); const mesh = TriMesh.of(m.geometry); mesh.ask(); const b = m.geometry.boundingBox ?? (m.geometry.computeBoundingBox(), m.geometry.boundingBox!), t = b.clone().applyMatrix4(m.matrixWorld); if (t.max.y - t.min.y > 1.5) return; out.push({ object: m, surface: s, mesh, inv: new Matrix4().copy(m.matrixWorld).invert(), x0: t.min.x, x1: t.max.x, z0: t.min.z, z1: t.max.z }); });
     this.flats = out; return out.length !== was.length || out.some((f, k) => f.object !== was[k]!.object);
   }
 }

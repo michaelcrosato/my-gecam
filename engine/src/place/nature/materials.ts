@@ -5,6 +5,7 @@ import { type PlantNodes, wind } from './flora.ts';
 import { wrapTexture } from '../../render/interop.ts';
 import { noise2, NOISE_WGSL, smooth } from './noise.ts';
 import type { Palette } from './palette.ts';
+import { forAll } from '../../render/still-draws.ts';
 
 const { step, length, atan, varying, fract, attribute, cos, exp, floor, log, positionGeometry, positionPrevious, sin, transformNormalToView, screenCoordinate, cross, inverseSqrt, normalize, normalViewGeometry, Fn, If, Loop, abs, clamp, dFdx, dFdy, dot, float, log2, max, min, mix, normalMap, normalWorldGeometry, positionViewDirection, positionView, positionWorld, select, smoothstep, texture, TBNViewMatrix, uniform, uv, vec2, vec3, vec4, wgsl, wgslFn, int } = TSL as any;
 const NOISE = wgsl(NOISE_WGSL);
@@ -13,7 +14,7 @@ export const noise = wgslFn('fn plantNoise(p: vec2f) -> f32 { return noise2(p); 
 export const fbm = wgslFn('fn plantFbm(p: vec2f, octaves: i32) -> f32 { return fbm2(p, octaves, 0.5); }', [NOISE]);
 
 /** The weather as the plants and the ground feel it. */
-export const weather = { snow: uniform(0), moss: uniform(0.5) };
+export const weather = { snow: forAll(0), moss: forAll(0.5) };
 const SNOW = vec3(0.80, 0.83, 0.88);
 
 const at = (t: Texture, p: any, layer: any) => texture(t, p).depth(int(layer.add(0.5)));

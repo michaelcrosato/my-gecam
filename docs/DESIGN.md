@@ -173,6 +173,45 @@ a grid of 16 bits, eight triangles to a leaf that share them. What `engine.low` 
 A `View` owns everything one camera needs (G-buffer, light history, recorder), so inset pictures, monitors in a control room and
 a second cameraman are just more views.
 
+## What a picture costs, and what keeps it cheap
+
+Measured on an RTX 4070 SUPER at 1920x1080 (`./gecam speed`): the card needs 4 to 8 ms for a picture, the page 5 to 7. Both have rules that are easily broken without anybody noticing.
+
+**On the card nearly everything is rays.** A pass that traces does 230 to 600 million rays a second whatever one does to the walk: wider nodes, sorted rays and rewritten loops gave a few per cent, or less than nothing. So the
+way to be fast is to send fewer, and there is a catch: *a dot that leaves its ray out saves nothing as long as others in its group of 8 x 8 send theirs.* The group takes as long as its slowest dot. Whoever saves rays by
+chance decides for whole groups (`teaches` in `light/shaders.ts`), or for all rays of one kind.
+
+- Shadow rays go to lamps by how much of their light would arrive (`worth`): one that adds 0.2 per cent to a dot is asked now and then, and counts for as many times more.
+- The light memory is a hash grid of 524,288 places. When it was smaller it was full in four of five games: rays found nothing there and went on bouncing, the picture lost up to 3 per cent of its light and flickered.
+- Air behind a wall is lit one time in four, and clear air half as often as fog.
+
+**The ray world is made of two trees** (`light/rays.ts`). The *lasting tree* knows what stands still, and looks into large things: a house, a road and a wood's floor lie across each other, and a ray that entered each by itself
+would do most of its work twice. It is built beside the game, a millisecond in each picture. The *quick tree* knows what moves and what has just come; as long as
+that are the same things it keeps its branches and only measures its boxes again (`measured`), and it is built anew when these have grown into each other. What stands there once and is not turned
+lies on the card where it is in the world, so rays go right on into it; everything else costs as much as five nodes more. A shape that nothing has any more stays until its room is wanted: stretches of road come and go.
+A large shape that comes while the game runs is drawn at once and gets its tree from a helper; it throws its shadow some pictures later (`SceneSync.later`). `tests/rays-card.test.ts` walks the card's own buffers against brute force.
+
+**Things that have not changed are drawn again without a question** (`render/still-draws.ts`). three.js asks some twenty values of everything it draws, and most of a world stands still. For that to work a shader has to say what it
+asks: a number that is the same for all things (time, wind, the lens) is made with `forAll` and sent once; what it asks of a thing's `userData` is named with `ofThing`; what never changes is `fixed`. A plain `uniform()` in a
+material still works, but whoever wears that material is worked out anew in every picture. three.js keeps one of each drawn thing for all cameras, so it is told each time whose picture this is, and what counts as moving is asked
+of each camera by itself: a second one takes fewer pictures. `tests/still-draws.test.ts` plays the same run in two pages, one of them all three.js, and compares every camera's G-buffer to the last bit. All cameras of a page share their shaders (`Common` in `render/gbuffer.ts`): with outputs of its own a second camera would build every
+shader of the place once more, in its first picture.
+
+**A picture that comes late is seen, a mean is not.** Nothing may take long in one picture of a running game:
+
+- What a kind of thing needs once is worked out ahead, a part in each picture (`Fleet.may` for a car's signs, wheel and lever), or by a helper (`engine.foresee`, `TriMesh.ask`), or while the world is made. New shaders are built
+  one after the other, two milliseconds at a time (`gate` in `tools/lib/bundle.mjs`), and what they are for shows when they are there (`engine.expect`).
+- Writing is painted by the processor (`penOn` in `ui/lettering.ts`) and goes to the card only when it is another one (`ui/witness.ts`). No `filter` on a canvas: it takes the whole sheet for every stroke, 2 ms each time.
+- The search for ways remembers what it has found out about the floor. A door that moves makes it forget only the floor round that door. Whoever has time to think asks through `Patience` (`world/paths.ts`), a few squares in each
+  step: a suspect who looks for a way out took 47 ms for it, and now one or two at a time. It counts squares and not milliseconds, or the same run would go otherwise on another machine.
+- What there is none of is not drawn: shells, splinters and marks are out of sight until the first one falls, but not in the first pictures, in which their shaders are built. Of a large table only the rows that have changed go to the
+  card (`Underfoot.send`: 8 kB instead of 400).
+- Helpers stay when a world stands (`rest` in `core/aside.ts`): whoever comes into a running game gets his ray trees from them, and the next world is made in two thirds of the time, because a new helper has to learn all of its work
+  first. Each holds some 25 MB, so a phone keeps one.
+- What the card has built for a world stays for the next one (`Kept` in `gpu/gpu.ts`). A browser knows a pipeline again only as long as somebody still has it: when the page had cleared up in between, the same forty shaders were
+  translated anew. And it goes by their text: values that all things share stand in the same order in every world (`ORDER` in `tools/lib/bundle.mjs`), or the land was built twice, a third of a second after the click on Play.
+- Lists, closures and small objects made for each thing in each picture add up to 50 MB a second, and the page stops to clear them up. A number kept outside of a function is an object as well: keep such in a `Float64Array`.
+
 ## Every window
 
 The machines of the time recorded 4:3, and everything about them was measured there: at 4:3 the picture is 720 samples by 480 lines and must stay what it is, bit by bit. In a window of

@@ -1,4 +1,6 @@
 import { BufferAttribute, BufferGeometry, Color, type Material, Matrix4, Mesh, MeshStandardMaterial, type Texture } from 'three/webgpu';
+import { askRays, raysHere } from '../light/bvh/shapes.ts';
+import { flagsOf } from '../light/rays.ts';
 import type { Car, Dent, VehicleData } from './car.ts';
 import { paintOf } from './colors.ts';
 import type { VehicleModel } from './load.ts';
@@ -61,7 +63,7 @@ export class RayKit {
     if (this.rider && cut !== 'open') list.push({ g: this.rider, slot: 3, tuck: true });
     return list;
   }
-  shape(cut: Cut): BufferGeometry { let g = this.shapes.get(cut); if (!g) this.shapes.set(cut, (g = melt(this.parts(cut), (this.data.body.lo[1] + this.data.body.hi[1]) / 2))); return g; }
+  shape(cut: Cut): BufferGeometry { let g = this.shapes.get(cut); if (!g) this.shapes.set(cut, (g = melt(this.parts(cut), (this.data.body.lo[1] + this.data.body.hi[1]) / 2))); g.userData.keep = true; /* the next car of this kind finds its tree */ return g; }
   /** A dented one of its own. The dents go deeper than the ones that are drawn, for the same reason as `tuck`. */
   bent(dents: readonly Dent[]): BufferGeometry { const g = melt(this.parts('open'), (this.data.body.lo[1] + this.data.body.hi[1]) / 2); press(g.attributes.position.array as Float32Array, dents, this.data.outline.to - this.data.outline.from, 1.12); return g; }
   /** `skin`: the small picture of a livery. */
@@ -76,12 +78,14 @@ const GLASS = new MeshStandardMaterial({ color: 0x07090a, roughness: 0.06, side:
 /** The one mesh of one car that rays see. Nothing of it is drawn. */
 export class RayBody {
   private kit: RayKit; private mats: Material[]; private mesh: Mesh | null = null; private rolled = true;
+  private known = new WeakSet<BufferGeometry>(); private held = 0;
   private bent: BufferGeometry | null = null; private dents = 0; private wait = 0; private times = 0;
   constructor(kit: RayKit, c: Car, skin: Texture | null) { this.kit = kit; this.mats = kit.materials(c, skin); }
   /** `glow` answers how bright a lamp is, in nits. */
   update(c: Car, cut: Cut, dt: number, glow: (lamp: string) => number): void {
     if (c.dents.length !== this.dents) { this.wait += dt; if (this.wait > 0.18 && this.times < 14) { this.wait = -1; this.times++; this.dents = c.dents.length; this.bent = c.dents.length ? this.kit.bent(c.dents) : null; } } else if (this.wait < 0) this.wait = Math.min(0, this.wait + dt);
-    const g = this.bent ?? this.kit.shape(cut), rest = c.body.asleep > 0;
+    let g = this.bent ?? this.kit.shape(cut); const rest = c.body.asleep > 0, old = this.mesh?.geometry;
+    if (old && old !== g && !this.known.has(g)) { const flags = flagsOf(this.mats); if (raysHere(g, flags) || ++this.held > 12) { this.known.add(g); this.held = 0; } else { askRays(g, flags); g = old; } } // until its tree has been made beside the game rays go on seeing the last one
     // A car that has come to rest starts again as a thing that never moved: those cost nothing per picture.
     if (!this.mesh || this.mesh.geometry !== g || (rest && this.rolled)) { this.mesh?.removeFromParent(); const m = (this.mesh = new Mesh(g, this.mats)); m.name = 'rays'; m.userData.rays = 'only'; m.userData.solid = false; m.frustumCulled = false; c.object.add(m); }
     this.rolled = !rest;

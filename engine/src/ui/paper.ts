@@ -1,7 +1,7 @@
 import { Random } from '../core/random.ts';
 import { letters, show, tongue, width } from '../core/tongue.ts';
 import { balanced, wordsOf } from './banner.ts';
-import { fit, fontOf, type Ink } from './lettering.ts';
+import { fit, fontOf, type Ink, penOn } from './lettering.ts';
 import { handed } from './pen.ts';
 import { flow } from './rom.ts';
 
@@ -98,7 +98,7 @@ let speck: OffscreenCanvas | null = null;
 /** Grey specks of all sizes, for the fibres of paper and the noise of a sensor. Always the same ones. */
 export function specks(): OffscreenCanvas {
   if (speck) return speck;
-  const n = 256, r = new Random(4711), c = (speck = new OffscreenCanvas(n, n)).getContext('2d')!, d = c.createImageData(n, n);
+  const n = 256, r = new Random(4711), c = penOn(n, n), d = c.createImageData(n, n); speck = c.canvas;
   for (let i = 0; i < n * n; i++) { const v = r.next() + r.next() - 1, k = i * 4; d.data[k] = d.data[k + 1] = d.data[k + 2] = v > 0 ? 255 : 0; d.data[k + 3] = Math.abs(v) * 255; }
   c.putImageData(d, 0, 0);
   return speck;
@@ -137,39 +137,43 @@ function outline(kind: PaperKind, w: number, h: number, r: Random): Path2D {
   p.closePath(); return p;
 }
 const SCALE = 1.6;
-export interface Leaf { canvas: OffscreenCanvas; w: number; h: number; /** Where its top left corner is held in the picture, and its slope in radians. */ x: number; y: number; tilt: number }
+export interface Leaf { canvas: OffscreenCanvas; w: number; h: number; /** Where its top left corner is held in the picture, and its slope in radians. */ x: number; y: number; tilt: number; /** What still has to be painted on it; null when it is done. */ rest: Generator<void, void, void> | null }
 
-/** Paints one sheet once, light and all; from then on it is only moved about. */
+/** One sheet, painted once, light and all; from then on it is only moved about. It takes as long as a whole picture, so it goes in parts (`rest`): Reader.on does one with each picture, while the sheet is still below the edge. */
 export function paintPaper(p: Page, lit: Lit): Leaf {
   const k = KINDS[p.kind], r = new Random(hash(`${p.kind}${p.rows.join('|')}${p.title}${p.index}`)), { kind } = p;
   const h = kind === 'label' ? k.first + (p.rows.length - 1) * k.pitch + (p.by ? 58 : 30) : k.h, { w } = k;
-  const canvas = new OffscreenCanvas(Math.ceil(w * SCALE), Math.ceil(h * SCALE)), c = canvas.getContext('2d')!, shape = outline(kind, w, h, r);
-  c.scale(SCALE, SCALE); c.textBaseline = 'alphabetic'; c.lineJoin = 'round';
-  c.save(); c.fillStyle = k.base; c.fillRect(0, 0, w, h);
-  // Fibres, clouds in the pulp, and what years and hands have left on it.
-  const grain = c.createPattern(specks(), 'repeat')!;
-  for (const [size, a] of [[0.55, 0.075], [2.3, 0.05], [17, 0.055]] as const) { grain.setTransform(new DOMMatrix().rotate(r.range(0, 90)).scale(size)); c.globalAlpha = a; c.fillStyle = grain; c.fillRect(0, 0, w, h); }
-  c.globalAlpha = 1; c.globalCompositeOperation = 'multiply';
-  for (let i = 0; i < 3; i++) { const x = r.range(0, w), y = r.range(0, Math.min(h, 470)), q = r.range(30, 130), g = c.createRadialGradient(x, y, q * 0.2, x, y, q); g.addColorStop(0, 'rgba(176,148,96,.13)'); g.addColorStop(0.86, 'rgba(176,148,96,.10)'); g.addColorStop(1, 'rgba(176,148,96,0)'); c.fillStyle = g; c.fillRect(0, 0, w, h); }
-  for (const [x0, y0, x1, y1] of [[0, 0, 26, 0], [w, 0, w - 26, 0], [0, 0, 0, 22]]) { const g = c.createLinearGradient(x0, y0, x1, y1); g.addColorStop(0, 'rgba(150,120,70,.24)'); g.addColorStop(1, 'rgba(150,120,70,0)'); c.fillStyle = g; c.fillRect(0, 0, w, h); }
-  c.globalCompositeOperation = 'source-over';
-  form(c, p, w, h, r);
-  if (kind === 'letter') for (const y of [172, 344]) { // a fold: one side catches the light, the other does not
-    const g = c.createLinearGradient(0, y - 9, 0, y + 9); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(0.46, 'rgba(60,50,30,.17)'); g.addColorStop(0.5, 'rgba(40,30,20,.3)'); g.addColorStop(0.54, 'rgba(255,255,250,.55)'); g.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = g; c.fillRect(0, y - 9, w, 18);
+  const c = penOn(Math.ceil(w * SCALE), Math.ceil(h * SCALE)), { canvas } = c, shape = outline(kind, w, h, r);
+  function* painting(): Generator<void, void, void> {
+    c.scale(SCALE, SCALE); c.textBaseline = 'alphabetic'; c.lineJoin = 'round';
+    c.save(); c.fillStyle = k.base; c.fillRect(0, 0, w, h);
+    // Fibres, clouds in the pulp, and what years and hands have left on it. The fibres lie straight, a speck to a dot; and the clouds are so soft that a sheet of a tenth of the size holds them. Turned and stretched over all of
+    // it, as a pattern can be, each layer would take longer than a whole picture.
+    const dust = specks(), n = dust.width, from = -Math.floor((r.range(0, 90) / 90) * n); c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 0.06; for (let y = from; y < canvas.height; y += n) for (let x = from; x < canvas.width; x += n) c.drawImage(dust, x, y); c.restore();
+    const soft = penOn(Math.ceil(w / 2), Math.ceil(h / 2)), pulp = soft.createPattern(dust, 'repeat')!; soft.scale(0.5, 0.5); for (const [size, a] of [[2.3, 0.05], [17, 0.055]] as const) { pulp.setTransform(new DOMMatrix().rotate(r.range(0, 90)).scale(size)); soft.globalAlpha = a; soft.fillStyle = pulp; soft.fillRect(0, 0, w + 2, h + 2); }
+    c.drawImage(soft.canvas, 0, 0, soft.canvas.width * 2, soft.canvas.height * 2); yield;
+    c.globalAlpha = 1; c.globalCompositeOperation = 'multiply';
+    for (let i = 0; i < 3; i++) { const x = r.range(0, w), y = r.range(0, Math.min(h, 470)), q = r.range(30, 130), g = c.createRadialGradient(x, y, q * 0.2, x, y, q); g.addColorStop(0, 'rgba(176,148,96,.13)'); g.addColorStop(0.86, 'rgba(176,148,96,.10)'); g.addColorStop(1, 'rgba(176,148,96,0)'); c.fillStyle = g; c.fillRect(0, 0, w, h); }
+    for (const [x0, y0, x1, y1] of [[0, 0, 26, 0], [w, 0, w - 26, 0], [0, 0, 0, 22]]) { const g = c.createLinearGradient(x0, y0, x1, y1); g.addColorStop(0, 'rgba(150,120,70,.24)'); g.addColorStop(1, 'rgba(150,120,70,0)'); c.fillStyle = g; c.fillRect(0, 0, w, h); }
+    yield; c.globalCompositeOperation = 'source-over';
+    form(c, p, w, h, r);
+    if (kind === 'letter') for (const y of [172, 344]) { // a fold: one side catches the light, the other does not
+      const g = c.createLinearGradient(0, y - 9, 0, y + 9); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(0.46, 'rgba(60,50,30,.17)'); g.addColorStop(0.5, 'rgba(40,30,20,.3)'); g.addColorStop(0.54, 'rgba(255,255,250,.55)'); g.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = g; c.fillRect(0, y - 9, w, 18);
+    }
+    yield; words(c, p, h, r); yield;
+    // The light it is held in. Towards the hand that holds it the sheet bends away, which leaves the foot of the picture calm for date and speech.
+    c.globalCompositeOperation = 'multiply';
+    const [tr, tg, tb] = lit.tint, shade = (v: number): string => `rgb(${[tr, tg, tb].map((q) => Math.round(255 * Math.min(1, Math.max(0, v * q)))).join(',')})`;
+    const g = lit.lamp ? c.createRadialGradient(w * 0.5, Math.min(h, 400) * 0.46, 40, w * 0.5, Math.min(h, 400) * 0.46, 400) : c.createLinearGradient(0, 0, w * 0.9, 470);
+    if (lit.lamp) { g.addColorStop(0, shade(1)); g.addColorStop(0.45, shade(0.88)); g.addColorStop(1, shade(0.42)); } else { g.addColorStop(0, shade(lit.bright)); g.addColorStop(1, shade(lit.bright * 0.84)); }
+    c.fillStyle = g; c.fillRect(0, 0, w, h);
+    if (h > 480) { const f = c.createLinearGradient(0, k.foot + 6, 0, 470); f.addColorStop(0, '#fff'); f.addColorStop(0.45, '#8f8b84'); f.addColorStop(1, '#4b4742'); c.fillStyle = f; c.fillRect(0, k.foot + 6, w, h); }
+    c.restore();
+    // Cut out last: under a clip with curves Chrome's canvas leaves out whatever multiplies.
+    c.globalCompositeOperation = 'destination-in'; c.fillStyle = '#000'; c.fill(shape);
+    if (kind === 'diary') { c.globalCompositeOperation = 'destination-out'; for (const y of [70, 236, 402]) { c.beginPath(); c.arc(30, y, 8, 0, 7); c.fill(); } }
   }
-  words(c, p, h, r);
-  // The light it is held in. Towards the hand that holds it the sheet bends away, which leaves the foot of the picture calm for date and speech.
-  c.globalCompositeOperation = 'multiply';
-  const [tr, tg, tb] = lit.tint, shade = (v: number): string => `rgb(${[tr, tg, tb].map((q) => Math.round(255 * Math.min(1, Math.max(0, v * q)))).join(',')})`;
-  const g = lit.lamp ? c.createRadialGradient(w * 0.5, Math.min(h, 400) * 0.46, 40, w * 0.5, Math.min(h, 400) * 0.46, 400) : c.createLinearGradient(0, 0, w * 0.9, 470);
-  if (lit.lamp) { g.addColorStop(0, shade(1)); g.addColorStop(0.45, shade(0.88)); g.addColorStop(1, shade(0.42)); } else { g.addColorStop(0, shade(lit.bright)); g.addColorStop(1, shade(lit.bright * 0.84)); }
-  c.fillStyle = g; c.fillRect(0, 0, w, h);
-  if (h > 480) { const f = c.createLinearGradient(0, k.foot + 6, 0, 470); f.addColorStop(0, '#fff'); f.addColorStop(0.45, '#8f8b84'); f.addColorStop(1, '#4b4742'); c.fillStyle = f; c.fillRect(0, k.foot + 6, w, h); }
-  c.restore();
-  // Cut out last: under a clip with curves Chrome's canvas leaves out whatever multiplies.
-  c.globalCompositeOperation = 'destination-in'; c.fillStyle = '#000'; c.fill(shape);
-  if (kind === 'diary') { c.globalCompositeOperation = 'destination-out'; for (const y of [70, 236, 402]) { c.beginPath(); c.arc(30, y, 8, 0, 7); c.fill(); } }
-  return { canvas, w, h, x: k.x, y: kind === 'label' ? Math.max(24, 200 - h / 2) : k.y, tilt: ((k.tilt + r.range(-0.4, 0.4) + (p.index % 2 ? 1.1 : 0)) * Math.PI) / 180 };
+  return { canvas, w, h, x: k.x, y: kind === 'label' ? Math.max(24, 200 - h / 2) : k.y, tilt: ((k.tilt + new Random(p.rows.length * 31 + p.index).range(-0.4, 0.4) + (p.index % 2 ? 1.1 : 0)) * Math.PI) / 180, rest: painting() };
 }
 /** What was printed on the sheet before anybody wrote on it. */
 function form(c: Ink, p: Page, w: number, h: number, r: Random): void {

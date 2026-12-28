@@ -1,12 +1,14 @@
 /** Shared shader code for anything that shoots rays. Bindings live in group 0; a pass puts its own resources in group 1. */
 export const STACK = 60;
+/** Room on the card (light/rays.ts): things at most, those of them that may be in the quick tree at once, pieces of things in the lasting one; and vec4s in the record of a thing. */
+export const THINGS = 16000, MOVING = 4000, PIECES = 16384, REC = 5;
 
 const walk = (any: boolean) => /* wgsl */ `
 fn ${any ? 'traceAny' : 'traceClosest'}(ro: vec3f, rd: vec3f, tmin: f32, tmax: f32, seed: u32) -> ${any ? 'bool' : 'Hit'} {
   ${any ? '' : 'var hTri = NO_HIT; var hInst = NO_HIT; var hUv = vec2f(0.0);'}
   var stack: array<u32, ${STACK}>;
   var sp = 0u; var blasSp = NO_HIT; var inst = 0u;
-  var o = ro; var d = rd; var inv = rayInv(rd); var best = tmax; var link = 0u;
+  let iw = rayInv(rd); var o = ro; var d = rd; var inv = iw; var best = tmax; var link = 0u;
   loop {
     if (link < 0x80000000u) {
       let q = link * 4u; let a = bitcast<vec4f>(bvhNodes[q]); let b = bitcast<vec4f>(bvhNodes[q + 1u]); let c = bitcast<vec4f>(bvhNodes[q + 2u]); let l = bvhNodes[q + 3u].xy;
@@ -18,17 +20,18 @@ fn ${any ? 'traceAny' : 'traceClosest'}(ro: vec3f, rd: vec3f, tmin: f32, tmax: f
       if (ha && hb) { let sw = bn < an; link = select(l.x, l.y, sw); stack[sp] = select(l.y, l.x, sw); sp++; continue; }
       if (ha) { link = l.x; continue; }
       if (hb) { link = l.y; continue; }
-    } else if (blasSp == NO_HIT) {
+    } else if ((link & 15u) == 15u) {
       if (link != EMPTY) {
-        inst = (link & 0x7fffffffu) >> 4u; blasSp = sp;
-        o = toObjP(inst, ro); d = toObjD(inst, rd); inv = rayInv(d);
-        link = bitcast<u32>(bvhInst[inst * INST_STRIDE + 3u].x);
+        let e = bitcast<vec4u>(bvhInst[ENTRIES + ((link & 0x7fffffffu) >> 5u)]); let to = select(e.xy, e.zw, (link & 16u) != 0u);
+        inst = to.x; blasSp = sp; o = toObjP(inst, ro); d = toObjD(inst, rd); inv = rayInv(d);
+        link = to.y;
         continue;
       }
     } else {
+      let own = blasSp == NO_HIT; // it lies in the world as it is, and nobody had to enter it
       let e = ((link & 0x7fffffffu) >> 4u) + (link & 15u);
       for (var ti = (link & 0x7fffffffu) >> 4u; ti < e; ti++) {
-        let r0 = bvhTris[ti * 3u]; let r1 = bvhTris[ti * 3u + 1u]; let r2 = bvhTris[ti * 3u + 2u];
+        let r0 = bvhTris[ti * 3u]; let r1 = bvhTris[ti * 3u + 1u]; let r2 = bvhTris[ti * 3u + 2u]; if (own) { inst = bitcast<u32>(r1.w); }
         let pv = cross(d, r2.xyz); let det = dot(r1.xyz, pv); let idet = 1.0 / det;
         let tv = o - r0.xyz; let u = dot(tv, pv) * idet; let qv = cross(tv, r1.xyz); let v = dot(d, qv) * idet; let t = dot(r2.xyz, qv) * idet;
         if (det != 0.0 && u >= 0.0 && v >= 0.0 && u + v <= 1.0 && t > tmin && t < best) {
@@ -46,7 +49,7 @@ fn ${any ? 'traceAny' : 'traceClosest'}(ro: vec3f, rd: vec3f, tmin: f32, tmax: f
         }
       }
     }
-    if (sp == blasSp) { blasSp = NO_HIT; o = ro; d = rd; inv = rayInv(rd); }
+    if (sp == blasSp) { blasSp = NO_HIT; o = ro; d = rd; inv = iw; }
     if (sp == 0u) { break; }
     sp--; link = stack[sp];
   }
@@ -56,11 +59,12 @@ fn ${any ? 'traceAny' : 'traceClosest'}(ro: vec3f, rd: vec3f, tmin: f32, tmax: f
 export const TRACE_WGSL = /* wgsl */ `
 const EMPTY = 0xffffffffu;
 struct Hit { t: f32, tri: u32, inst: u32, uv: vec2f }
-/// Rows 0-2 world to object; 3: root node, id, material rows 0-1, tint; 4-6 last picture's object to world; 7: material rows 2-9.
+/// Of each thing rows 0-2 world to object; 3: material rows 0-1, tint; 4: material rows 2-9. Behind them, two to a vec4: which thing to enter, and with which node of its tree to begin. A link that ends with
+/// 15 is the number of one of those, with 1 to 4 a leaf of so many triangles.
 @group(0) @binding(0) var<storage, read> bvhNodes: array<vec4u>;
 @group(0) @binding(1) var<storage, read> bvhTris: array<vec4f>;
 @group(0) @binding(2) var<storage, read> bvhInst: array<vec4f>;
-const TRI_ALPHA = 0x80000000u; const TRI_NOSHADOW = 0x40000000u; const TRI_SHY = 0x20000000u; const INST_STRIDE = 8u;
+const TRI_ALPHA = 0x80000000u; const TRI_NOSHADOW = 0x40000000u; const TRI_SHY = 0x20000000u; const INST_STRIDE = ${REC}u; const ENTRIES = ${(THINGS + MOVING) * REC}u;
 /// Which way the skin looks that a ray has left, if that is somebody made of blobs, and how far from there it looks twice at what it meets, metres. Set by leave and leaveTo.
 var<private> skin: vec4f = vec4f(0.0);
 /// How straight it looks into the light that a ray goes to, 0..1. Set by leaveTo.
@@ -84,8 +88,8 @@ const M_SKIN = 2u; const M_LAMP = 8u; const M_SOFT = 32u; const M_FUZZY = 128u; 
 fn isLamp(s: Surface) -> bool { return (mats[s.mat].flags & M_LAMP) != 0u; }
 fn matRow(inst: u32, slot: u32) -> u32 {
   let k = inst * INST_STRIDE;
-  if (slot < 2u) { return (bitcast<u32>(bvhInst[k + 3u].z) >> (slot * 16u)) & 0xffffu; }
-  let w = bitcast<vec4u>(bvhInst[k + 7u]); return (w[(slot - 2u) >> 1u] >> ((slot & 1u) * 16u)) & 0xffffu;
+  if (slot < 2u) { return (bitcast<u32>(bvhInst[k + 3u].x) >> (slot * 16u)) & 0xffffu; }
+  let w = bitcast<vec4u>(bvhInst[k + 4u]); return (w[(slot - 2u) >> 1u] >> ((slot & 1u) * 16u)) & 0xffffu;
 }
 /// Light of one window in a wall of them, t metres away: a third are lit in the evening, glow.y / glow.x of those now, few of them brightly, by tubes, bulbs and through blinds. "wall" tells one wall from the next.
 fn pane(uv: vec2f, wall: f32, glow: vec2f, t: f32) -> vec3f {
@@ -106,7 +110,7 @@ fn surfaceAt(h: Hit, ro: vec3f, rd: vec3f) -> Surface {
   if (m.layer >= 0) { let c = textureSampleLevel(hitTex, hitSamp, uv, m.layer, 0.0).rgb; s.albedo *= c * c; }
   if (m.glowLayer >= 0) { let c = textureSampleLevel(hitTex, hitSamp, uv, m.glowLayer, 0.0).rgb; s.emit *= c * c; }
   if ((m.flags & M_PANES) != 0u) { s.emit = pane(uv, dot(ng, bvhTris[h.tri * 3u].xyz) * 2.0, m.glow.rg, h.t); }
-  let t = bitcast<u32>(bvhInst[h.inst * INST_STRIDE + 3u].w); if (t != 0u) { let c = unpack4x8unorm(t).rgb; s.albedo *= c * c; }
+  let t = bitcast<u32>(bvhInst[h.inst * INST_STRIDE + 3u].y); if (t != 0u) { let c = unpack4x8unorm(t).rgb; s.albedo *= c * c; }
   return s;
 }
 /// Start point for a ray leaving a surface. Animated skin starts further out, because rays see it as rigid pieces; people made of blobs further still, for those pieces only come near what one sees of them.

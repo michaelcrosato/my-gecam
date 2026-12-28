@@ -303,9 +303,11 @@ export class People implements PeoplePart, Hittable {
   }
   /**
    * Can the player, or one of them, get there on foot, as the doors stand now? A locked one is no obstacle if he can kick it in. Whoever runs from him goes nowhere else: a game would
-   * wait for ever for somebody who sits behind a door that nobody can open.
+   * wait for ever for somebody who sits behind a door that nobody can open. `at`: where they stand, for whoever takes several steps to find out.
    */
-  follows(to: Vector3): boolean { const all = this.players; return !all.length || all.some((p) => this.gets(p.position, to)); }
+  follows(to: Vector3, at: readonly Vector3[] = this.stand()): boolean { return !at.length || at.some((p) => this.gets(p, to)); }
+  /** Where the player stands, or all of them. */
+  stand(): Vector3[] { return this.players.map((p) => p.position.clone()); }
   private gets(me: Vector3, to: Vector3): boolean {
     const W = this.g.world, doors = this.police.doors(); let from: Vector3 = me.clone();
     const there = (p: Vector3): boolean => { const d = Math.hypot(p.x - to.x, p.z - to.z); return Math.abs(p.y - to.y) < 1 && (d < 0.5 || (d < 1.7 && W.sees(ear.set(p.x, p.y + 1.2, p.z), spot.set(to.x, to.y + 0.7, to.z)))); }; // within reach of a hand

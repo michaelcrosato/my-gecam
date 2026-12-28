@@ -4,8 +4,9 @@ import {
 } from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import type { Formats } from './blobs.ts';
+import { StillDraws } from './still-draws.ts';
 
-const { mrt, vec4, vec3, float, uniform, diffuseColor, roughness, metalness, emissive, normalWorld, positionLocal, positionPrevious, modelWorldMatrix, packNormalToOctahedral, instanceIndex, Fn } = TSL as any;
+const { mrt, vec4, vec3, float, uniform, diffuseColor, roughness, metalness, emissive, normalWorld, positionLocal, positionPrevious, modelWorldMatrix, packNormalToOctahedral, instanceIndex, renderGroup, Fn } = TSL as any;
 
 /** Row of the material table (1..4095), set by the scene sync; and an id per object so history never leaks between things. */
 const materialId = uniform(0, 'uint').onObjectUpdate(({ material }: any) => material.userData.gid ?? 1);
@@ -21,7 +22,7 @@ const packedId = Fn((builder: any) => {
  * comes back into view would streak across the picture; here every object's last matrix is stored every step.
  * `current` and `previous` are the view's projection x view matrices without sub-pixel shift.
  */
-export const motion = { current: uniform(new Matrix4()), previous: uniform(new Matrix4()) };
+export const motion = { current: uniform(new Matrix4()).setGroup(renderGroup), previous: uniform(new Matrix4()).setGroup(renderGroup) }; // the same for everything in a picture: sent once
 /** Where everything was in the last picture of the camera that is drawing: each remembers it for itself, for an extra one takes a picture only now and then. */
 let lastWorld = new WeakMap<Object3D, Matrix4>(); const kept = new WeakMap<object, WeakMap<Object3D, Matrix4>>();
 /** Before a camera draws. `fresh`: its last picture does not count, after a cut. */
@@ -45,6 +46,27 @@ export function everywhere<T>(scene: Object3D, gather: () => T): T {
 }
 
 /**
+ * What all cameras of a renderer have in common: what is written down for each dot, and what has been drawn before. three.js knows a shader again by these very objects. So a second camera finds all of them there with its first
+ * picture, and a window of another size as well; if each had its own, all of a place would be built once more in that picture, a tenth of a second long.
+ */
+interface Common { outputs: any; noLights: any; still: StillDraws }
+const commons = new WeakMap<object, Common>();
+function commonOf(renderer: WebGPURenderer): Common {
+  const had = commons.get(renderer); if (had) return had;
+  // Lambert, Phong, toon and basic materials have no roughness of their own: matt, as the ray table takes them.
+  // (three.js builds its own node material behind a plain one; here it is still the plain one, and both kinds count.)
+  const own = (n: any, other: number) => Fn(({ material }: any) => (material.isMeshStandardMaterial || material.isMeshStandardNodeMaterial ? n : float(other)))();
+  const outputs = mrt({
+    albedo: vec4(diffuseColor.rgb, own(roughness, 0.9)),
+    normal: vec4(packNormalToOctahedral(normalWorld).mul(0.5).add(0.5), own(metalness, 0), 0),
+    emissive: vec3(emissive),
+    velocity: movement,
+    id: packedId(),
+  }), noLights = new Lighting() as any; noLights.enabled = false; // no light loops in the shaders and no shadow maps: our own passes do the light
+  const c = { outputs, noLights, still: new StillDraws(renderer, [materialId, objectId, previousWorld], (o) => lastWorld.get(o)) }; commons.set(renderer, c); return c;
+}
+
+/**
  * Everything the light needs to know about each pixel, drawn once by three.js:
  *   albedo   rgba8unorm-srgb  base colour, roughness
  *   normal   rgb10a2unorm     world normal (octahedral), metalness, 1 for people made of blobs: no flat normal can be had from their depth
@@ -62,11 +84,12 @@ export class GBuffer {
   readonly id: Texture;
   readonly depth: DepthTexture;
   private renderer: WebGPURenderer;
-  private outputs: any;
-  private noLights: any;
+  private common: Common;
+  /** What has not changed since the last picture is drawn by it. */
+  get still(): StillDraws { return this.common.still; }
 
   constructor(renderer: WebGPURenderer, width: number, height: number) {
-    this.renderer = renderer;
+    this.renderer = renderer; this.common = commonOf(renderer);
     const rt = (this.target = new RenderTarget(width, height, { count: 5, depthBuffer: true, minFilter: NearestFilter, magFilter: NearestFilter, format: RGBAFormat, type: UnsignedByteType }));
     this.depth = rt.depthTexture = new DepthTexture(width, height, FloatType);
     const [a, n, e, v, i] = rt.textures as any[];
@@ -77,27 +100,17 @@ export class GBuffer {
     v.name = 'velocity'; v.format = RGFormat; v.type = HalfFloatType; // three finds the motion output by this name
     i.name = 'id'; i.format = RedIntegerFormat; i.type = UnsignedIntType;
     [this.albedo, this.normal, this.emissive, this.velocity, this.id] = [a, n, e, v, i];
-    // Lambert, Phong, toon and basic materials have no roughness of their own: matt, as the ray table takes them.
-    // (three.js builds its own node material behind a plain one; here it is still the plain one, and both kinds count.)
-    const own = (n: any, other: number) => Fn(({ material }: any) => (material.isMeshStandardMaterial || material.isMeshStandardNodeMaterial ? n : float(other)))();
-    this.outputs = mrt({
-      albedo: vec4(diffuseColor.rgb, own(roughness, 0.9)),
-      normal: vec4(packNormalToOctahedral(normalWorld).mul(0.5).add(0.5), own(metalness, 0), 0),
-      emissive: vec3(emissive),
-      velocity: movement,
-      id: packedId(),
-    });
-    this.noLights = new Lighting(); // no light loops in the shaders and no shadow maps: our own passes do the light
-    this.noLights.enabled = false;
   }
 
   private within<T>(fn: () => T): T {
     const r = this.renderer as any, old = [r.getRenderTarget(), r.getMRT(), r.lighting, r.transparent];
-    r.setRenderTarget(this.target); r.setMRT(this.outputs); r.lighting = this.noLights; r.transparent = false;
+    r.setRenderTarget(this.target); r.setMRT(this.common.outputs); r.lighting = this.common.noLights; r.transparent = false;
     try { return fn(); } finally { r.setRenderTarget(old[0]); r.setMRT(old[1]); r.lighting = old[2]; r.transparent = old[3]; }
   }
 
-  render(scene: Scene, camera: Camera): void { this.within(() => this.renderer.render(scene, camera)); }
+  render(scene: Scene, camera: Camera): void {
+    const r = this.renderer, { still } = this; still.stats.again = still.stats.moved = still.stats.whole = 0; r.setRenderObjectFunction(still.draw as any); try { this.within(() => r.render(scene, camera)); } finally { r.setRenderObjectFunction(null as any); }
+  }
   /** Builds every pipeline up front, so nothing stutters when it first appears: of all there is, or only `of` this. */
   compile(scene: Scene, camera: Camera, of: Object3D = scene): Promise<unknown> { return everywhere(of, () => this.within(() => (this.renderer as any).compileAsync(of, camera, scene))); }
   /** What the card calls the textures above: for passes that draw into them and are prepared before there is a picture. */

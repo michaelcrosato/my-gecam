@@ -22,5 +22,5 @@ export function handed<T>(c: Ink, draw: () => T): T {
     const { direction, textAlign } = c; c.textAlign = textAlign === 'start' ? 'left' : textAlign === 'end' ? 'right' : textAlign; c.direction = 'rtl'; f.call(c, text, ...at); c.direction = direction; c.textAlign = textAlign;
   };
   c.fillText = put(fillText); c.strokeText = put(strokeText); c.measureText = (t) => measureText.call(c, said(t));
-  try { return draw(); } finally { for (const k of ['fillText', 'strokeText', 'measureText'] as const) delete (c as Partial<Ink>)[k]; }
+  try { return draw(); } finally { Object.assign(c, { fillText, strokeText, measureText }); }
 }

@@ -184,7 +184,12 @@ export class Recorder {
   /** By how many halvings the pixels are finer than a television's, as the scatter of the lens is set for now. */
   private finer = 0;
 
-  /** Records one picture. `index` counts pictures; `time` is in seconds. */
+  /** Looks over the picture before it is taken, and before the air in it is lit: how fast things move in each tile of 20 pixels and around it, and how near and how far they are. */
+  scout(enc: GPUCommandEncoder, motion: GPUTexture): GPUTexture {
+    const { p, t } = this, size = [t.tilesA.width, t.tilesA.height]; p.tiles.run(enc, { motion, dst: t.tilesA }, size); p.tilesNear.run(enc, { tiles: t.tilesA, dst: t.tilesB }, size); return t.tilesB;
+  }
+
+  /** Records one picture; `scout` has looked it over. `index` counts pictures; `time` is in seconds. */
   record(enc: GPUCommandEncoder, shot: Take, set: Settings, index: number, time: number): void {
     const { u, p, t, model } = this, { lens, sensor, electronics: el } = model;
     this.lastExposure = set.exposure; const open = Math.min(1, set.shutter * shot.rate); // for this share of the time since its last picture light came in: what moves is smeared over as much of its way
@@ -195,8 +200,6 @@ export class Recorder {
     // Circle of confusion radius in rendered pixels: A*f*(1/focus - 1/z), A = f/N.
     const focalM = set.focal / 1000, k = ((focalM / set.aperture) * focalM * 0.5) / (lens.sensor / 1000) * ((this.tv[0] * finer) / shot.overscan);
     let img = shot.color;
-    p.tiles.run(enc, { motion: shot.motion, dst: t.tilesA }, [t.tilesA.width, t.tilesA.height]);
-    p.tilesNear.run(enc, { tiles: t.tilesA, dst: t.tilesB }, [t.tilesA.width, t.tilesA.height]);
     const worst = k * Math.max(1 / set.focus, Math.abs(1 / set.focus - 1 / 0.6));
     if (worst > 0.7) {
       u.dof.set({ size: [rw, rh], count: fine ? 240 : 90, focus: set.focus, k, frame: index, maxR: 24, aspect: (rw / rh) / aspect }).upload();
@@ -253,7 +256,7 @@ export class Recorder {
       lagY: Math.round(late), lagC: Math.max(0, Math.round(2 / onePole(tp.chroma * 1.9) - 2 + Math.round(late) - late - tp.chromaDelay)),
     }).upload();
     const now = this.flip ? t.play0 : t.play1, before = this.flip ? t.play1 : t.play0;
-    p.tape.run(enc, { U: u.tape.buffer, field: t.field, dst: now }, [lines / 2], [1]);
+    p.tape.run(enc, { U: u.tape.buffer, field: t.field, dst: now }, [lines / 2], [64]);
     u.play.set({ parity, comb2: fresh ? 0 : 0.045, weave: fresh ? 0 : 1, lines: tp.lines, bright: tp.lift, contrast: 1 - tp.lift * 0.9 }).upload();
     p.play.run(enc, { U: u.play.buffer, now, before, dst: t.master }, S1);
     this.copy(enc, shot, index);

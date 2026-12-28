@@ -38,7 +38,7 @@ export class Bits {
     };
     make('chunk', lump(), std({ color: 0xffffff, roughness: 0.95 }), true);
     const pane = std({ color: 0xc9dcd6, roughness: 0.2, transparent: true, opacity: 0.3 }); pane.userData.glass = true; // real glass: tints, mirrors, and shows its dust against a lamp
-    make('shard', plate(), pane, false); this.pools.shard.mesh.visible = false;
+    make('shard', plate(), pane, false);
     make('splinter', new BoxGeometry(1, 1, 1).applyMatrix4(new Matrix4().makeShear(0, 0.25, 0, 0, 0, 0)), std({ color: 0xffffff, roughness: 0.85 }), true);
     make('leaf', bent(), std({ color: 0xffffff, roughness: 0.8, side: 2 }), true);
     make('case', new CylinderGeometry(0.5, 0.5, 1, 9), std({ color: 0xc79a45, roughness: 0.28, metalness: 1 }), false);
@@ -47,7 +47,7 @@ export class Bits {
 
   /** Throws one piece. `scale` in metres: thickness and length as the kind has them (cases: diameter, length, diameter). */
   add(k: BitKind, p: Vector3, vel: Vector3, scale: Vector3, rnd: () => number, o: { color?: Color; bounce?: number; spin?: number; floor?: number; surface?: Surface; facing?: Quaternion; drag?: number } = {}): void {
-    const pool = this.pools[k]; pool.mesh.visible = true; const i = pool.next++ % ROOM[k], b = this.bits[k][i], s = o.spin ?? 25;
+    const pool = this.pools[k], i = pool.next++ % ROOM[k], b = this.bits[k][i], s = o.spin ?? 25;
     b.p.copy(p); b.v.copy(vel); b.s.copy(scale); b.w.set((rnd() - 0.5) * s, (rnd() - 0.5) * s, (rnd() - 0.5) * s);
     if (o.facing) b.q.copy(o.facing); else b.q.set(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).normalize();
     b.bounce = o.bounce ?? 0.35; b.drag = o.drag ?? 0.1; b.moving = true; b.landed = 0; b.settle = -1; b.age = 0; b.floor = o.floor ?? -1e4; b.surface = o.surface ?? 'concrete';
@@ -96,7 +96,8 @@ export class Bits {
       }
     }
   }
-  frame(): void { for (const k in this.pools) { const p = this.pools[k as BitKind]; if (p.moving) p.mesh.instanceMatrix.needsUpdate = true; } }
+  /** Before each picture. A kind of which there is nothing yet is not drawn; in the first pictures (`early`) it is all the same, so that its shader is there when something flies. */
+  frame(early: boolean): void { for (const k in this.pools) { const p = this.pools[k as BitKind]; p.mesh.visible = p.next > 0 || (early && k !== 'shard'); if (p.moving) p.mesh.instanceMatrix.needsUpdate = true; } }
 }
 
 /** A broken lump: a ball with its corners pushed about. */

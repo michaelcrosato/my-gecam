@@ -351,9 +351,8 @@ export class Ui implements UiPart {
     if (this.inset() || this.hud.filled()) this.stale = true;
     if (this.hud.changed()) { this.stale = true; this.comes ||= this.hud.came; this.hud.came = false; this.measure(); this.spread = this.widest(); this.stand(); if (this.turned) { this.turned = false; this.said = this.spread; this.cues.large = this.spread.large; this.cues.refold(this.spread.columns); } }
     const { sheet } = this, own = this.sign || this.hud.bare ? null : this.own; // a game's own writing steps back under a title as well
-    let drawn = false;
     if (own) {
-      drawn = !this.every || this.comes || this.t + 1e-6 >= this.due; // something new comes: what the game draws beside it may be new as well
+      const drawn = !this.every || this.comes || this.t + 1e-6 >= this.due; // something new comes: what the game draws beside it may be new as well
       if (drawn) { if (this.t + 1e-6 >= this.due) this.due = Math.max(this.t, this.due) + this.every; this.asked.clear(); sheet.own(own, g.time, this.whole); }
       if (this.comes || this.t - this.looked > LOOK) { this.looked = this.t; sheet.look(this.asked.size > 0); const key = keyOf(sheet.steady); if (key !== this.drawnAt) { this.drawnAt = key; this.stale = true; this.stand(); } }
     } else if (this.looked >= 0) { this.looked = -1; this.drawnAt = ''; sheet.blank(); this.stale = true; }
@@ -361,7 +360,7 @@ export class Ui implements UiPart {
       sheet.draw((c) => this.write(c, spec)); if (this.tight) { this.cues.refold(this.tight); this.seenCues = this.cues.version; this.crowd = ''; sheet.draw((c) => this.write(c, spec)); } // broken for a wider place than there is now
       const { spoke, stood, cues: { version } } = this; if (!spoke) stood.version = -1; else if (version !== stood.version || spoke.line !== stood.line || spoke.spread.from !== stood.spread.from) this.stood = { ...spoke, version, since: this.t }; this.overlaps();
     }
-    if (this.stale || drawn || paper) sheet.send(!!own, paper ? (c) => reader.paint(c, this.on) : null);
+    if (this.stale || sheet.news || paper) sheet.send(!!own, paper ? (c) => reader.paint(c, this.on) : null);
     this.stale = this.comes = false;
   }
   /** What the camera writes: date and time, and how much tape has gone by. */

@@ -13,6 +13,7 @@ export class TriMesh {
   readonly min = new Vector3();
   readonly max = new Vector3();
   private stack = new Int32Array(128);
+  private enters = new Float64Array(128);
   private shape: BufferGeometry | null = null;
   private made: Body | null = null;
   private words: Uint32Array | null = null;
@@ -40,26 +41,28 @@ export class TriMesh {
   get pos(): Float32Array { return this.body.pos; }
   get slot(): Uint16Array { return this.body.slot; }
 
-  /** Nearest hit along a ray closer than `max`; both sides count. `any`: whichever comes first will do, and nobody wants to know which. */
+  /**
+   * Nearest hit along a ray closer than `max`; both sides count. `any`: whichever comes first will do, and nobody wants to know which. Everybody's feet, eyes and shots come through here, some thousand times for one search for
+   * a way: so all of it is written out, and where a ray enters a box is reckoned once and remembered until its turn comes.
+   */
   ray(ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, max: number, out: RawHit, any = false): boolean {
-    const { f32: f, order, pos: P } = this.body, u = (this.words ??= new Uint32Array(f.buffer, f.byteOffset, f.length)), st = this.stack;
+    const { f32: f, order, pos: P } = this.body, u = (this.words ??= new Uint32Array(f.buffer, f.byteOffset, f.length)), st = this.stack, near = this.enters;
     if (!P.length) return false;
-    const ix = 1 / (dx || 1e-12), iy = 1 / (dy || 1e-12), iz = 1 / (dz || 1e-12);
-    const enter = (n: number, best: number): number => {
-      const o = n * 8, a = (f[o] - ox) * ix, b = (f[o + 4] - ox) * ix, c = (f[o + 1] - oy) * iy, d = (f[o + 5] - oy) * iy, e = (f[o + 2] - oz) * iz, g = (f[o + 6] - oz) * iz;
-      const lo = Math.max(Math.min(a, b), Math.min(c, d), Math.min(e, g), 0), hi = Math.min(Math.max(a, b), Math.max(c, d), Math.max(e, g), best);
-      return lo <= hi * 1.0000002 ? lo : Infinity;
-    };
-    let best = max, hit = -1, sp = 0;
-    if (enter(0, best) === Infinity) return false;
-    st[sp++] = 0;
+    const ix = 1 / (dx || 1e-12), iy = 1 / (dy || 1e-12), iz = 1 / (dz || 1e-12); let best = max, hit = -1, sp = 0;
+    {
+      const x0 = (f[0] - ox) * ix, x1 = (f[4] - ox) * ix, y0 = (f[1] - oy) * iy, y1 = (f[5] - oy) * iy, z0 = (f[2] - oz) * iz, z1 = (f[6] - oz) * iz, lo = Math.max(Math.min(x0, x1), Math.min(y0, y1), Math.min(z0, z1), 0);
+      if (!(lo <= Math.min(Math.max(x0, x1), Math.max(y0, y1), Math.max(z0, z1), best) * 1.0000002)) return false; st[0] = 0; near[0] = lo; sp = 1;
+    }
     while (sp) {
-      const n = st[--sp];
-      if (enter(n, best) === Infinity) continue;
-      const first = u[n * 8 + 3], count = u[n * 8 + 7];
+      sp--; if (near[sp] > best * 1.0000002) continue; // something nearer has been found since
+      const n = st[sp] * 8, first = u[n + 3], count = u[n + 7];
       if (!count) {
-        const a = enter(first, best), b = enter(first + 1, best);
-        if (a <= b) { if (b < Infinity) st[sp++] = first + 1; if (a < Infinity) st[sp++] = first; } else { if (a < Infinity) st[sp++] = first; st[sp++] = first + 1; }
+        const p = first * 8, q = p + 8;
+        const ax0 = (f[p] - ox) * ix, ax1 = (f[p + 4] - ox) * ix, ay0 = (f[p + 1] - oy) * iy, ay1 = (f[p + 5] - oy) * iy, az0 = (f[p + 2] - oz) * iz, az1 = (f[p + 6] - oz) * iz;
+        const bx0 = (f[q] - ox) * ix, bx1 = (f[q + 4] - ox) * ix, by0 = (f[q + 1] - oy) * iy, by1 = (f[q + 5] - oy) * iy, bz0 = (f[q + 2] - oz) * iz, bz1 = (f[q + 6] - oz) * iz;
+        const a = Math.max(Math.min(ax0, ax1), Math.min(ay0, ay1), Math.min(az0, az1), 0), b = Math.max(Math.min(bx0, bx1), Math.min(by0, by1), Math.min(bz0, bz1), 0);
+        const inA = a <= Math.min(Math.max(ax0, ax1), Math.max(ay0, ay1), Math.max(az0, az1), best) * 1.0000002, inB = b <= Math.min(Math.max(bx0, bx1), Math.max(by0, by1), Math.max(bz0, bz1), best) * 1.0000002;
+        if (inA && inB) { if (a <= b) { st[sp] = first + 1; near[sp++] = b; st[sp] = first; near[sp++] = a; } else { st[sp] = first; near[sp++] = a; st[sp] = first + 1; near[sp++] = b; } } else if (inA) { st[sp] = first; near[sp++] = a; } else if (inB) { st[sp] = first + 1; near[sp++] = b; }
         continue;
       }
       for (let k = 0; k < count; k++) {
@@ -87,6 +90,11 @@ export class TriMesh {
     out.nx = x / l; out.ny = y / l; out.nz = z / l;
   }
 
+  /** Would `touching` find anything there? */
+  touches(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): boolean {
+    const { f32: f, pos } = this.body, u = (this.words ??= new Uint32Array(f.buffer, f.byteOffset, f.length)), st = this.stack; if (!pos.length) return false; let sp = 1; st[0] = 0;
+    while (sp) { const o = st[--sp] * 8; if (f[o] > x1 || f[o + 4] < x0 || f[o + 1] > y1 || f[o + 5] < y0 || f[o + 2] > z1 || f[o + 6] < z0) continue; if (u[o + 7]) return true; st[sp++] = u[o + 3]; st[sp++] = u[o + 3] + 1; } return false;
+  }
   /** Calls `fn` for every triangle whose box touches the given box. */
   touching(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, fn: (tri: number) => void): void {
     const { f32: f, order, pos } = this.body, u = (this.words ??= new Uint32Array(f.buffer, f.byteOffset, f.length)), st = this.stack;
@@ -107,7 +115,7 @@ export class TriMesh {
 export function segmentTriangle(a: Vector3, b: Vector3, t: readonly Vector3[], onSeg: Vector3, onTri: Vector3): number {
   let best = Infinity;
   // Segment ends against the face.
-  for (const p of [a, b]) { closestOnTriangle(p, t[0], t[1], t[2], c1); const d = c1.distanceToSquared(p); if (d < best) { best = d; onSeg.copy(p); onTri.copy(c1); } }
+  for (let k = 0; k < 2; k++) { const p = k ? b : a; closestOnTriangle(p, t[0], t[1], t[2], c1); const d = c1.distanceToSquared(p); if (d < best) { best = d; onSeg.copy(p); onTri.copy(c1); } }
   // Segment against the three edges.
   for (let i = 0; i < 3; i++) { const d = segmentSegment(a, b, t[i], t[(i + 1) % 3], c1, c2); if (d < best) { best = d; onSeg.copy(c1); onTri.copy(c2); } }
   // Segment passing through the face.

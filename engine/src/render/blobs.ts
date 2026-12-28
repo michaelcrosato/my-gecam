@@ -349,11 +349,12 @@ export class BlobLayer {
     this.view.copy(view); this.scale = [sx, sy]; for (const b of store.list) { let m = this.was.get(b); if (!m) this.was.set(b, (m = new Matrix4())); m.copy(b.matrixWorld); }
   }
 
+  private work = new Map<Cloud, number[]>(); private chunks = new Uint32Array(0);
   private paint(enc: GPUCommandEncoder, store: BlobStore, to: Target, seen: Seen[], view: Matrix4, [sx, sy, jx, jy]: number[], fresh: boolean): void {
     this.prepare({ albedo: to.albedo.format, normal: to.normal.format, glow: to.glow.format, velocity: to.velocity.format, id: to.id.format, depth: to.depth.format });
     const { gpu, items, itemsU, who, whoU, bases } = this, q = gpu.device.queue, W = this.width, H = this.height, c = to.camera, m = c.matrixWorld.elements; let slot = 0, item = 0;
-    /** Pieces of 256 blobs, those of one body together. */
-    const work = new Map<Cloud, number[]>();
+    // Pieces of 256 blobs, those of one body together.
+    const { work } = this; for (const l of work.values()) l.length = 0;
     seen.forEach((s, p) => {
       const { b } = s, { cloud } = b, was = fresh ? undefined : this.was.get(b); s.base = slot; bases[p * 4] = slot;
       for (const { level, share } of s.levels) {
@@ -365,15 +366,17 @@ export class BlobLayer {
         itemsU[o + 52] = b.first; itemsU[o + 53] = cloud.joints * 3; itemsU[o + 54] = p; itemsU[o + 55] = ((b.userData.gid ?? b.id) & 0xfffff) | (b.headless ? 0x80000000 : 0);
         let l = work.get(cloud); if (!l) work.set(cloud, (l = [])); for (let i = 0; i < n; i += GROUP) l.push(first + i, item, slot + i, Math.min(GROUP, n - i)); slot += n; item++;
       }
-      const o = p * 64, ghost = hauntOf(b), byte = (v: number): number => Math.round(Math.min(1, Math.max(0, v)) * 255); who.set([W, H, c.near, c.far, ...s.rect, (s.near + s.far) / 2, 0, to.index % 64, 0.7, m[0], m[1], m[2], partOf(b, s.near), m[4], m[5], m[6], ghost ? Math.max(1e-6, ghost.breath ?? 0) : 0, m[8], m[9], m[10], 0], o);
+      const o = p * 64, ghost = hauntOf(b), byte = (v: number): number => Math.round(Math.min(1, Math.max(0, v)) * 255); who[o] = W; who[o + 1] = H; who[o + 2] = c.near; who[o + 3] = c.far; for (let i = 0; i < 4; i++) who[o + 4 + i] = s.rect[i]; who[o + 8] = (s.near + s.far) / 2; who[o + 10] = to.index % 64; who[o + 11] = 0.7;
+      for (let i = 0; i < 3; i++) { who[o + 12 + i] = m[i]; who[o + 16 + i] = m[4 + i]; who[o + 20 + i] = m[8 + i]; } who[o + 15] = partOf(b, s.near); who[o + 19] = ghost ? Math.max(1e-6, ghost.breath ?? 0) : 0; who[o + 23] = 0;
       whoU[o + 9] = s.base; if (ghost) whoU[o + 23] = byte(ghost.tint.r) | (byte(ghost.tint.g) << 8) | (byte(ghost.tint.b) << 16);
     });
-    this.hold(slot, seen.length); const B = this.b, chunks: number[] = [], starts: [Cloud, number, number][] = []; for (const [cloud, l] of work) { starts.push([cloud, chunks.length / 4, l.length / 4]); for (const x of l) chunks.push(x); }
-    this.see.set([sx, sy, jx, jy, this.scale[0], this.scale[1], W, H]); q.writeBuffer(B.see, 0, this.see); q.writeBuffer(B.items, 0, items, 0, item * 56); q.writeBuffer(B.chunks, 0, Uint32Array.from(chunks)); q.writeBuffer(B.bases, 0, bases, 0, seen.length * 4); q.writeBuffer(B.who, 0, who, 0, seen.length * 64);
+    this.hold(slot, seen.length); let pieces = 0; for (const [cloud, l] of work) if (l.length) pieces += l.length / 4; else work.delete(cloud); if (this.chunks.length < pieces * 4) this.chunks = new Uint32Array(pieces * 8);
+    const B = this.b, { chunks } = this, starts: [Cloud, number, number][] = []; { let at = 0; for (const [cloud, l] of work) { starts.push([cloud, at / 4, l.length / 4]); for (let i = 0; i < l.length; i++) chunks[at++] = l[i]; } }
+    this.see.set([sx, sy, jx, jy, this.scale[0], this.scale[1], W, H]); q.writeBuffer(B.see, 0, this.see); q.writeBuffer(B.items, 0, items, 0, item * 56); q.writeBuffer(B.chunks, 0, chunks, 0, pieces * 4); q.writeBuffer(B.bases, 0, bases, 0, seen.length * 4); q.writeBuffer(B.who, 0, who, 0, seen.length * 64);
     enc.clearBuffer(B.hist, 0, seen.length * BUCKETS * 4);
     const p = this.kit!.passes, share = { see: B.see, joints: store.joints!, items: B.items, chunks: B.chunks, recs: B.recs, keys: B.keys, hist: B.hist, sums: B.sums, bases: B.bases, order: B.order, draws: B.draws };
     for (const [cloud, at, n] of starts) { let from = this.froms.get(cloud); if (!from) this.froms.set(cloud, (from = gpu.buffer('blobs from', 16, GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST))); q.writeBuffer(from, 0, new Uint32Array([at, 0, 0, 0])); p.skin.run(enc, { ...share, first: from, blobs: store.cloud(cloud) }, [n], [1]); }
-    p.count.run(enc, share, [seen.length * (BUCKETS / 256)], [1]); p.total.run(enc, share, [seen.length], [1]); p.place.run(enc, share, [chunks.length / 4], [1]); p.tidy.run(enc, share, [seen.length * (BUCKETS / 64)], [1]);
+    p.count.run(enc, share, [seen.length * (BUCKETS / 256)], [1]); p.total.run(enc, share, [seen.length], [1]); p.place.run(enc, share, [pieces], [1]); p.tidy.run(enc, share, [seen.length * (BUCKETS / 64)], [1]);
     const g = (this.groups ??= { blend: gpu.device.createBindGroup({ layout: this.kit!.layouts.blend, entries: [{ binding: 0, resource: { buffer: B.who, size: 96 } }, { binding: 1, resource: { buffer: B.recs } }, { binding: 2, resource: { buffer: B.order } }] }), resolve: gpu.device.createBindGroup({ layout: this.kit!.layouts.resolve, entries: [{ binding: 0, resource: { buffer: B.who, size: 96 } }, ...['color', 'turn', 'move', 'ids'].map((k, i) => ({ binding: i + 1, resource: this.t[k].createView() }))] }) });
     const turns = seen.reduce((a, s) => Math.max(a, s.turn), 0) + 1, clear = (k: string): GPURenderPassColorAttachment => ({ view: this.t[k].createView(), loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0, 0] }), keep = (t: GPUTexture): GPURenderPassColorAttachment => ({ view: t.createView(), loadOp: 'load', storeOp: 'store' });
     for (let turn = 0; turn < turns; turn++) {

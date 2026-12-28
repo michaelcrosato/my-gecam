@@ -37,6 +37,13 @@ interface Before { how: HoldId; film: object | null }
 /** What a library person offers when the player wears its body (see people/). */
 export interface Puppet { drive(o: { position: Vector3; heading: number; pitch: number; velocity: Vector3; crouch: number; grounded: boolean; aiming: boolean }, dt: number): void }
 
+/** Metres from corner to corner of something, seen from above; -1 for what has no shape at all. Stops looking as soon as it is `enough`: of a door handle the whole house was measured, which took longer than a picture. */
+function across(o: Object3D, enough: number): number {
+  const box = new Box3(), part = new Box3(), size = new Vector3(); let wide = -1; o.updateWorldMatrix(true, true);
+  const look = (x: any): void => { if (wide >= enough) return; if (x.geometry) { const of = x.boundingBox !== undefined ? x : x.geometry; if (!of.boundingBox) of.computeBoundingBox(); box.union(part.copy(of.boundingBox).applyMatrix4(x.matrixWorld)); if (!box.isEmpty()) { box.getSize(size); wide = Math.hypot(size.x, size.z); } } for (const c of x.children) look(c); };
+  look(o); return wide;
+}
+
 /** The body the player steers: on foot, at a wheel or at a stick. The camera is somebody else's business. */
 export class Player implements PlayerPart {
   frozen = false;
@@ -655,8 +662,8 @@ export class Player implements PlayerPart {
   /** Metres from the middle of something to its side: a car is in the picture while its middle is not. */
   private half(u: Usable): number {
     const own = this.grip(u), w = u.what as any; if (own.half !== undefined) return own.half; let o: Object3D | null = w instanceof Vector3 || w.joint ? null : w.isObject3D ? w : w.object ?? null; if (!o) return (own.half = 0.4);
-    const box = new Box3().setFromObject(o), size = new Vector3(); if (box.isEmpty()) { while (o.parent && o.parent !== this.g.scene) o = o.parent; box.setFromObject(o); } box.getSize(size); // a seat or a handle has no size of its own
-    return (own.half = clamp(Math.hypot(size.x, size.z) / 2, 0.4, 1.6));
+    let wide = across(o, 3.2); if (wide < 0) { while (o.parent && o.parent !== this.g.scene) o = o.parent; wide = across(o, 3.2); } // a seat or a handle has no size of its own
+    return (own.half = clamp(wide / 2, 0.4, 1.6));
   }
   /**
    * Can he put his hand on it, or is a wall between? What it lies in or on does not count, nor grass and stones in front of it: one free look at it or just above it is enough. Somebody behind the corner is out of reach,

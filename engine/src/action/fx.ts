@@ -371,9 +371,9 @@ export class Fx implements FxPart {
   frame(dt: number): void {
     for (const f of this.flashes) if (f.quick && f.parts.length) { if (f.filmed) { f.parts.shift(); f.filmed = f.parts.length > 0; } else f.filmed = true; }
     this.shine();
-    const { view } = this.g.engine; this.sprites.mesh.visible = this.sprites.n > 0 || this.pictures < 6; this.bits.frame(); this.marks.frame(view.index);
+    const { view } = this.g.engine, early = this.pictures < 6; this.sprites.mesh.visible = this.sprites.n > 0 || early; this.bits.frame(early); this.marks.frame(view.index, early);
     if (!(this.g.engine.panes?.length > 1)) this.lay(view, this.g.cam as unknown as Cam, dt, this.weather, this.glassy, undefined); else for (const w of [this.weather, ...[...this.others.values()].map((o) => o.weather)]) { w.drops.visible = w.amount > 0; w.splashes.visible = w.amount > 0; }
-    if (this.pictures < 6) { this.weather.drops.visible = this.weather.splashes.visible = true; } // so that the first shower does not stutter
+    if (early) { this.weather.drops.visible = this.weather.splashes.visible = true; } // so that the first shower does not stutter
     for (const f of this.flashes) if (f.age > 0) f.filmed = true;
     this.pictures++;
   }

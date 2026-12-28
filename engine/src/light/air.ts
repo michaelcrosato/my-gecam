@@ -16,7 +16,7 @@ export const CLEAR_AIR: Air = { density: 0, height: 0, base: 0, tint: [1, 1, 1],
 
 const NEAR = 0.4, FAR = 160;
 const HEAD = (nx: number, ny: number, nz: number) => /* wgsl */ `
-struct AirU { tint: vec4f, density: f32, height: f32, base: f32, forward: f32 }
+struct AirU { tint: vec4f, density: f32, height: f32, base: f32, forward: f32, pace: vec4f }
 const N = vec3f(${nx}.0, ${ny}.0, ${nz}.0);
 fn sliceZ(k: f32) -> f32 { return ${NEAR} * pow(${(FAR / NEAR).toFixed(1)}, k / N.z) - ${NEAR}; }
 fn sliceOf(z: f32) -> f32 { return N.z * log((max(z, 0.0) + ${NEAR}) / ${NEAR}) / ${Math.log(FAR / NEAR).toFixed(5)}; }
@@ -35,6 +35,7 @@ ${HEAD(nx, ny, nz)}
 @group(2) @binding(3) var airOld: texture_3d<f32>;
 @group(2) @binding(4) var airSamp: sampler;
 @group(2) @binding(5) var airOut: texture_storage_3d<rgba16float, write>;
+@group(2) @binding(6) var tiles: texture_2d<f32>; // w: the farthest thing in and around each tile of 20 pixels (camera/shaders.ts)
 fn phase(c: f32) -> f32 { let g = air.forward; return 0.0795775 * (1.0 - g * g) / pow(max(1.0 + g * g - 2.0 * g * c, 1e-3), 1.5); }
 fn before(id: vec3u) -> vec4f {
   let c = rayDir((vec2f(id.xy) + 0.5) / N.xy * vec2f(frame.size)); let pp = prevPixel(frame.pos.xyz + c * (sliceZ(f32(id.z) + 0.5) / -dot(c, frame.z.xyz))); let uvw = vec3f(pp.xy / vec2f(frame.size), sliceOf(pp.z) / N.z);
@@ -43,10 +44,16 @@ fn before(id: vec3u) -> vec4f {
   if (distance(frame.pos.xyz, frame.ppos.xyz) > 0.4) { return textureSampleLevel(airOld, airSamp, (vec3f(id) + 0.5) / N, 0.0); } return vec4f(0.0);
 }
 /// One invocation looks after two neighbours: one gets new light, the other only moves its old light along. They take turns.
-@compute @workgroup_size(4, 4, 4) fn main(@builtin(global_invocation_id) gid: vec3u) {
+@compute @workgroup_size(4, 4, 4) fn main(@builtin(global_invocation_id) gid: vec3u, @builtin(workgroup_id) group: vec3u) {
   let turn = (gid.y + gid.z + frame.frame) & 1u; let id = vec3u(gid.x * 2u + turn, gid.yz); let rest = vec3u(gid.x * 2u + 1u - turn, gid.yz);
   if (any(vec3f(gid) >= vec3f(N.x * 0.5, N.yz))) { return; }
   let o = before(id); let keep = before(rest);
+  // Between a third and three quarters of the air lies behind walls, where nobody sees it. It is still lit, for somebody may come round the corner, but only one time in four. Whole groups take turns: a card waits
+  // for the slowest of a group.
+  let middle = vec2f(f32(gid.x) * 2.0 + 1.0, f32(gid.y) + 0.5) / N.xy * vec2f(frame.size); let pace = select(u32(air.pace.x), 4u, sliceZ(f32(gid.z) - 1.0) > textureLoad(tiles, vec2u(middle) / 20u, 0).w);
+  if (air.tint.w < 0.2 && (group.x + group.y * 3u + group.z * 5u + (frame.frame >> 1u)) % pace != 0u) {
+    textureStore(airOut, id, vec4f(o.rgb * frame.rescale, o.w)); textureStore(airOut, rest, vec4f(keep.rgb * frame.rescale, keep.w)); return;
+  }
   var s = pcg3(vec3u(id.xy, id.z * 4096u + frame.frame)).x; let j = vec3f(rnd(&s), rnd(&s), rnd(&s));
   let d = rayDir((vec2f(id.xy) + j.xy) / N.xy * vec2f(frame.size)); let ca = -dot(d, frame.z.xyz); let p = frame.pos.xyz + d * (sliceZ(f32(id.z) + j.z) / ca);
   var L = vec3f(0.0);
@@ -126,7 +133,7 @@ export const GLASS = /* wgsl */ `
 /// Light on both faces of a pane without dice: every lamp the light grid knows here, the three brightest with a shadow ray each. One random lamp per
 /// pixel is right for walls, whose light is smoothed afterwards; on glass nothing is, and dirty panes would crawl like a dead television channel.
 struct Faces { far: vec3f, near: vec3f }
-fn paneLight(p: vec3f, n: vec3f, seed: u32) -> Faces {
+fn paneLight(p: vec3f, n: vec3f, dirt: f32, seed: u32) -> Faces {
   var out = Faces(vec3f(0.0), vec3f(0.0)); var li: array<vec4f, 3>; var to: array<vec4f, 3>; let cell = gridCell(p, vec3f(0.0));
   if (cell.level >= 0 && frame.lightCount > 0u) {
     var at = cell.index * GRID_S; let end = at + GRID_S;
@@ -135,7 +142,8 @@ fn paneLight(p: vec3f, n: vec3f, seed: u32) -> Faces {
       let ls = sampleLight(e.x, vec2f(0.5), p); let x = ls.li * (abs(dot(n, ls.dir)) * min(1.0, bitcast<f32>(e.y) * f32(m) / f32(GRID_S))); let v = luma(x); if (!(v > li[2].w)) { continue; }
       var i = 2; while (i > 0 && v > li[i - 1].w) { li[i] = li[i - 1]; to[i] = to[i - 1]; i--; } li[i] = vec4f(x, v); to[i] = vec4f(ls.dir, ls.dist);
     }
-    for (var i = 0; i < 3; i++) { if (li[i].w <= 0.0) { break; } let side = select(-1.0, 1.0, dot(n, to[i].xyz) > 0.0); if (traceAny(p + n * (side * 0.004), to[i].xyz, 0.0, to[i].w * 0.999 - 6e-3, seed)) { continue; } if (side > 0.0) { out.near += li[i].xyz; } else { out.far += li[i].xyz; } }
+    for (var i = 0; i < 3; i++) { if (li[i].w * dirt < 3e-4 * PI * frame.white) { break; } // too faint to show on so much dirt: by day that is every lamp
+      let side = select(-1.0, 1.0, dot(n, to[i].xyz) > 0.0); if (traceAny(p + n * (side * 0.004), to[i].xyz, 0.0, to[i].w * 0.999 - 6e-3, seed)) { continue; } if (side > 0.0) { out.near += li[i].xyz; } else { out.far += li[i].xyz; } }
   }
   if (frame.sunE.w > 0.0) { let nl = dot(n, frame.sunDir.xyz); let side = select(-1.0, 1.0, nl > 0.0); if (!traceAny(p + n * (side * 0.004), frame.sunDir.xyz, 0.0, 1e9, seed)) { if (side > 0.0) { out.near += frame.sunE.xyz * nl; } else { out.far -= frame.sunE.xyz * nl; } } }
   out.near /= PI * frame.white; out.far /= PI * frame.white; return out;
@@ -167,7 +175,7 @@ fn paneFlat(px: vec2i, z: f32, d: vec3f) -> vec3f {
     }
     let F = min(1.0, (0.04 + 0.96 * pow(1.0 - max(dot(n, -d), 0.0), 5.0)) * 1.9); let r = reflect(d, n); let h = traceClosest(p + n * 0.003, r, 0.0, 1e9, s); var L = sky(r) / frame.white;
     if (h.tri != NO_HIT) { let u = surfaceAt(h, p, r); let m = cacheSoft(u.pos, u.n, vec2f(0.25)); L = u.emit / frame.white + u.albedo * (m.direct + m.indirect); /* the remembered light only: one fresh sample per pixel would sparkle */ }
-    let dirt = t.a; var on = Faces(vec3f(0.0), vec3f(0.0)); if (dirt > 0.002) { on = paneLight(p, n, s); }
+    let dirt = t.a; var on = Faces(vec3f(0.0), vec3f(0.0)); if (dirt > 0.002) { on = paneLight(p, n, dirt, s); }
     c = c * t.rgb * (1.0 - F) * (1.0 - dirt * 0.5) + min(L, vec3f(200.0)) * F + (on.far * 0.5 + on.near * 0.35) * dirt;
   }
   textureStore(outC, px, vec4f(c, 1.0));
@@ -189,20 +197,21 @@ export class AirVolume {
   constructor(gpu: Gpu, size: [number, number, number], build: (src: string) => string) {
     this.gpu = gpu; this.size = size;
     this.vol = [0, 1].map((i) => gpu.own(gpu.device.createTexture({ label: 'air ' + i, size, dimension: '3d', format: 'rgba16float', usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING })));
-    this.u = gpu.buffer('air', 32, GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST);
+    this.u = gpu.buffer('air', 48, GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST);
     this.samp = gpu.device.createSampler({ magFilter: 'linear', minFilter: 'linear' });
     this.light = gpu.pass('air light', build(AIR_LIGHT(...size)));
     this.applyPass = gpu.pass('air', build(AIR_APPLY(...size)));
   }
   /** The light changed at once (a cut, a shot, an explosion): forget the air as it was. */
   restart(): void { this.fresh = 0; }
-  /** Lights the air. Skipped in clear air with nothing floating in it. */
-  shine(enc: GPUCommandEncoder, shared: Record<string, Bindable>, air: Air, needed: boolean): void {
-    this.gpu.device.queue.writeBuffer(this.u, 0, new Float32Array([...air.tint, Math.max(0.12, 1 / ++this.fresh), air.density, air.height, air.base, air.forward]));
+  /** Lights the air. Skipped in clear air with nothing floating in it. `tiles`: how far one sees, `Recorder.scout`. `weak`: little work goes into each picture. */
+  shine(enc: GPUCommandEncoder, shared: Record<string, Bindable>, air: Air, needed: boolean, tiles: GPUTexture, weak = false): void {
+    // Every cell gets new light in every second picture; where there is no fog, but only a puff of smoke here and there, and on slow machines, in every fourth, and then it counts for more.
+    const calm = weak || air.density <= 0; this.gpu.device.queue.writeBuffer(this.u, 0, new Float32Array([...air.tint, Math.max(calm ? 0.18 : 0.12, 1 / ++this.fresh), air.density, air.height, air.base, air.forward, calm ? 2 : 1, 0, 0, 0]));
     if (!needed && air.density <= 0) return;
     const old = this.vol[this.flip];
     this.flip ^= 1;
-    this.light.run(enc, { ...shared, air: this.u, airOld: old, airSamp: this.samp, airOut: this.vol[this.flip] }, [this.size[0] / 2, this.size[1], this.size[2]], [4, 4, 4]);
+    this.light.run(enc, { ...shared, air: this.u, airOld: old, airSamp: this.samp, airOut: this.vol[this.flip], tiles }, [this.size[0] / 2, this.size[1], this.size[2]], [4, 4, 4]);
   }
   /** Puts air and the see-through layer between the lens and the world. `lit` is only read; the result goes to `out`. */
   apply(enc: GPUCommandEncoder, shared: Record<string, Bindable>, lit: GPUTexture, dist: GPUTexture, layer: GPUTexture, out: GPUTexture): void {

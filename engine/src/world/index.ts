@@ -3,7 +3,8 @@ import type { Collider, Facing, Game, Hit, Place, Surface, WorldPart } from '../
 import { fail, options } from '../core/errors.ts';
 import { goneFrom } from '../core/link.ts';
 import { type Bvh2, trees } from '../light/bvh/core.ts';
-import { findPath, roomy } from './paths.ts';
+import { findPath, type Patience, roomy } from './paths.ts';
+import { many } from '../light/bvh/shapes.ts';
 import { segmentTriangle, TriMesh } from './trimesh.ts';
 import type { System } from '../engine.ts';
 import type { Claimed } from './claims.ts';
@@ -25,11 +26,26 @@ const among = (x: Solid, list: readonly unknown[]): boolean => { if (list.includ
 /** Can a line reach this box, by the box round the line? `half`: from its middle to its end. */
 const inReach = (b: Box3, mid: Vector3, half: Vector3): boolean => Math.abs(b.min.x + b.max.x - 2 * mid.x) <= b.max.x - b.min.x + 2 * Math.abs(half.x) && Math.abs(b.min.y + b.max.y - 2 * mid.y) <= b.max.y - b.min.y + 2 * Math.abs(half.y) && Math.abs(b.min.z + b.max.z - 2 * mid.z) <= b.max.z - b.min.z + 2 * Math.abs(half.z);
 let met = false; const meets = (): void => { met = true; };
-/** Does the box of any of its triangles touch this one? */
+/** Does the box of any of its triangles touch this one? Turned into its space the box is a little too wide, never too narrow. */
 function touches(s: Solid, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): boolean {
-  const b = within.set(o.set(x0, y0, z0), d.set(x1, y1, z1)).applyMatrix4(s.toLocal); met = false; s.mesh.touching(b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z, meets); return met;
+  const e = s.toLocal.elements, a = (x0 + x1) / 2, b = (y0 + y1) / 2, c = (z0 + z1) / 2, p = x1 - a, q = y1 - b, r = z1 - c;
+  const x = e[0] * a + e[4] * b + e[8] * c + e[12], y = e[1] * a + e[5] * b + e[9] * c + e[13], z = e[2] * a + e[6] * b + e[10] * c + e[14], i = Math.abs(e[0]) * p + Math.abs(e[4]) * q + Math.abs(e[8]) * r, j = Math.abs(e[1]) * p + Math.abs(e[5]) * q + Math.abs(e[9]) * r, k = Math.abs(e[2]) * p + Math.abs(e[6]) * q + Math.abs(e[10]) * r;
+  const m = s.mesh; if (m.touches) return m.touches(x - i, y - j, z - k, x + i, y + j, z + k); met = false; m.touching(x - i, y - j, z - k, x + i, y + j, z + k, meets); return met; // land that is worked out where somebody asks for it answers only the second
 }
-const within = new Box3();
+
+/** Does a line meet this one before `max`? `raw` tells where, in its own space; there lengths differ when it is scaled, and `long` says by how much. `any`: nobody wants to know where. */
+function strikes(x: Solid, px: number, py: number, pz: number, dx: number, dy: number, dz: number, max: number, ignore: readonly unknown[] | undefined, any = false): boolean {
+  if (ignore && among(x, ignore)) return false;
+  { // Past its box, a hair wider than it is: then nothing of it can be met, and it is not worth turning the line into its space.
+    const { min: l, max: h } = x.box, ix = 1 / (dx || 1e-12), iy = 1 / (dy || 1e-12), iz = 1 / (dz || 1e-12), x0 = (l.x - 1e-3 - px) * ix, x1 = (h.x + 1e-3 - px) * ix, y0 = (l.y - 1e-3 - py) * iy, y1 = (h.y + 1e-3 - py) * iy, z0 = (l.z - 1e-3 - pz) * iz, z1 = (h.z + 1e-3 - pz) * iz;
+    if (Math.max(Math.min(x0, x1), Math.min(y0, y1), Math.min(z0, z1), 0) > Math.min(Math.max(x0, x1), Math.max(y0, y1), Math.max(z0, z1), max) * 1.000001 + 1e-3) return false;
+  }
+  const e = x.toLocal.elements, w = 1 / (e[3] * px + e[7] * py + e[11] * pz + e[15]), ax = e[0] * dx + e[4] * dy + e[8] * dz, ay = e[1] * dx + e[5] * dy + e[9] * dz, az = e[2] * dx + e[6] * dy + e[10] * dz, l = 1 / (Math.sqrt(ax * ax + ay * ay + az * az) || 1); long = Math.hypot(ax, ay, az);
+  return x.mesh.ray((e[0] * px + e[4] * py + e[8] * pz + e[12]) * w, (e[1] * px + e[5] * py + e[9] * pz + e[13]) * w, (e[2] * px + e[6] * py + e[10] * pz + e[14]) * w, ax * l, ay * l, az * l, max * long, raw, any);
+}
+let long = 1;
+/** For whoever walks. How deep he is in something and how high its edge lies, how high the highest kerb is and how deep he is in that; the rest are places and directions. Kept, for every body asks for them at each of its steps. */
+const DEEP = new Float64Array(4), pushTo = new Vector3(), overIt = new Vector3(), pushed = new Vector3(), kerbed = new Vector3(), onHim = new Vector3(), onIt = new Vector3(), lo = new Vector3(), hi = new Vector3(), bounds = new Box3();
 
 /** Ground, walls, rays, walking and falling. Everything added here is lit and filmed, and solid unless told otherwise. */
 export class World implements WorldPart {
@@ -42,9 +58,16 @@ export class World implements WorldPart {
   private top?: Bvh2;
   private dirty = true;
   private stack = new Int32Array(128);
+  private enters = new Float64Array(128);
   private bodies: Tumbling;
   /** Counts changes, so remembered paths know when they are out of date. */
   version = 0;
+  /** Those of them that were only something moving that may: a door, a raft. */
+  private stirred = 0;
+  /** Counts changes of what stands still. */
+  get fixed(): number { return this.version - this.stirred; }
+  /** The boxes of everything that may move, where it is now. */
+  *stirs(): Generator<Box3> { for (const m of this.moving) yield m.box; }
   /** Counts what has been taken away or let go. */
   lost = 0;
 
@@ -92,7 +115,7 @@ export class World implements WorldPart {
         if (!m.isMesh || m.userData.solid === false || (m as any).isSkinnedMesh) return;
         const mat = Array.isArray(m.material) ? m.material[0] : m.material;
         if (mat.transparent && !mat.userData.glass) return;
-        const tm = TriMesh.of(m.geometry), im = m as InstancedMesh; if (this.g.engine?.opening) tm.ask();
+        const tm = TriMesh.of(m.geometry), im = m as InstancedMesh; if (this.g.engine?.opening || many(m.geometry) > 400) tm.ask();
         if (im.isInstancedMesh) { const x = new Matrix4(); for (let i = 0; i < im.count; i++) { im.getMatrixAt(i, x); put(m, tm, x.premultiply(m.matrixWorld), mat); } } else put(m, tm, m.matrixWorld, mat);
       });
     }
@@ -114,7 +137,7 @@ export class World implements WorldPart {
   step(dt: number): void {
     for (const m of this.moving) {
       m.object.updateWorldMatrix(true, false);
-      if (!m.toWorld.equals(m.object.matrixWorld)) { m.toWorld.copy(m.object.matrixWorld); m.toLocal.copy(m.toWorld).invert(); m.box.set(m.mesh.min, m.mesh.max).applyMatrix4(m.toWorld); this.version++; }
+      if (!m.toWorld.equals(m.object.matrixWorld)) { m.toWorld.copy(m.object.matrixWorld); m.toLocal.copy(m.toWorld).invert(); m.box.set(m.mesh.min, m.mesh.max).applyMatrix4(m.toWorld); this.version++; this.stirred++; }
     }
     this.bodies.step(dt); if (!this.laid.length) return; const some = this.laid.some((s) => strewable(s.surface)); this.laid = [];
     if (some && typeof GPUBufferUsage !== 'undefined' && this.g.engine.device) { this.strewn = true; this.g.engine.use('strewn', this.strews(), 6); }
@@ -160,37 +183,26 @@ export class World implements WorldPart {
   back = false;
   /** `goes`: only what can go away, vehicles and whatever moves. */
   private solidRay(from: Vector3, dir: Vector3, max: number, ignore?: readonly unknown[], goes = false): Hit | null {
-    let best = max, found: Solid | null = null, mirrored = false;
-    const normal = new Vector3(), test = (x: Solid) => {
-      if (ignore && among(x, ignore)) return;
-      o.copy(from).applyMatrix4(x.toLocal);
-      d.copy(dir).transformDirection(x.toLocal);
-      // Lengths differ when the object is scaled: measure along the local ray.
-      const e = x.toLocal.elements, k = Math.hypot(e[0] * dir.x + e[4] * dir.y + e[8] * dir.z, e[1] * dir.x + e[5] * dir.y + e[9] * dir.z, e[2] * dir.x + e[6] * dir.y + e[10] * dir.z);
-      if (x.mesh.ray(o.x, o.y, o.z, d.x, d.y, d.z, best * k, raw)) { best = raw.t / k; found = x; normal.set(raw.nx * e[0] + raw.ny * e[1] + raw.nz * e[2], raw.nx * e[4] + raw.ny * e[5] + raw.nz * e[6], raw.nx * e[8] + raw.ny * e[9] + raw.nz * e[10]).normalize(); mirrored = x.toWorld.determinant() < 0; }
-    };
-    const t = this.tree(); if (goes) { const near = s.copy(dir).multiplyScalar(max / 2), mid = n.copy(from).add(near); for (const x of this.parked) if (inReach(x.box, mid, near)) test(x); } else if (t) {
-      const f = t.f32, st = this.stack, ix = 1 / (dir.x || 1e-12), iy = 1 / (dir.y || 1e-12), iz = 1 / (dir.z || 1e-12);
-      const enter = (k: number): number => {
-        const z = k * 8, x0 = (f[z] - from.x) * ix, x1 = (f[z + 4] - from.x) * ix, y0 = (f[z + 1] - from.y) * iy, y1 = (f[z + 5] - from.y) * iy, z0 = (f[z + 2] - from.z) * iz, z1 = (f[z + 6] - from.z) * iz;
-        const lo = Math.max(Math.min(x0, x1), Math.min(y0, y1), Math.min(z0, z1), 0), hi = Math.min(Math.max(x0, x1), Math.max(y0, y1), Math.max(z0, z1), best);
-        return lo <= hi * 1.0000002 ? lo : Infinity;
-      };
-      let sp = 0;
-      st[sp++] = 0;
+    const { x: px, y: py, z: pz } = from, { x: dx, y: dy, z: dz } = dir; let best = max, found: Solid | null = null, rx = 0, ry = 0, rz = 0;
+    const t = this.tree(), { solids, moving } = this; if (goes) { const near = s.copy(dir).multiplyScalar(max / 2), mid = n.copy(from).add(near); for (const x of this.parked) if (inReach(x.box, mid, near) && strikes(x, px, py, pz, dx, dy, dz, best, ignore)) { best = raw.t / long; found = x; rx = raw.nx; ry = raw.ny; rz = raw.nz; } } else if (t) {
+      // As in TriMesh.ray: where the line enters a box is reckoned once, and remembered until its turn comes.
+      const f = t.f32, u = t.u32, st = this.stack, near = this.enters, ix = 1 / (dx || 1e-12), iy = 1 / (dy || 1e-12), iz = 1 / (dz || 1e-12); let sp = 1; st[0] = 0;
+      { const x0 = (f[0] - px) * ix, x1 = (f[4] - px) * ix, y0 = (f[1] - py) * iy, y1 = (f[5] - py) * iy, z0 = (f[2] - pz) * iz, z1 = (f[6] - pz) * iz, lo = (near[0] = Math.max(Math.min(x0, x1), Math.min(y0, y1), Math.min(z0, z1), 0)); if (!(lo <= Math.min(Math.max(x0, x1), Math.max(y0, y1), Math.max(z0, z1), best) * 1.0000002)) sp = 0; }
       while (sp) {
-        const k = st[--sp];
-        if (enter(k) === Infinity) continue;
-        const first = t.u32[k * 8 + 3], count = t.u32[k * 8 + 7];
-        if (count) for (let i = 0; i < count; i++) test(this.solids[t.order[first + i]]);
-        else { const l = enter(first), r = enter(first + 1); if (l <= r) { if (r < Infinity) st[sp++] = first + 1; if (l < Infinity) st[sp++] = first; } else { if (l < Infinity) st[sp++] = first; st[sp++] = first + 1; } }
+        sp--; if (near[sp] > best * 1.0000002) continue; const k = st[sp] * 8, first = u[k + 3], count = u[k + 7];
+        if (count) { for (let i = 0; i < count; i++) { const x = solids[t.order[first + i]]; if (strikes(x, px, py, pz, dx, dy, dz, best, ignore)) { best = raw.t / long; found = x; rx = raw.nx; ry = raw.ny; rz = raw.nz; } } continue; }
+        const p = first * 8, q = p + 8;
+        const ax0 = (f[p] - px) * ix, ax1 = (f[p + 4] - px) * ix, ay0 = (f[p + 1] - py) * iy, ay1 = (f[p + 5] - py) * iy, az0 = (f[p + 2] - pz) * iz, az1 = (f[p + 6] - pz) * iz;
+        const bx0 = (f[q] - px) * ix, bx1 = (f[q + 4] - px) * ix, by0 = (f[q + 1] - py) * iy, by1 = (f[q + 5] - py) * iy, bz0 = (f[q + 2] - pz) * iz, bz1 = (f[q + 6] - pz) * iz;
+        const l = Math.max(Math.min(ax0, ax1), Math.min(ay0, ay1), Math.min(az0, az1), 0), r = Math.max(Math.min(bx0, bx1), Math.min(by0, by1), Math.min(bz0, bz1), 0);
+        const inL = l <= Math.min(Math.max(ax0, ax1), Math.max(ay0, ay1), Math.max(az0, az1), best) * 1.0000002, inR = r <= Math.min(Math.max(bx0, bx1), Math.max(by0, by1), Math.max(bz0, bz1), best) * 1.0000002;
+        if (inL && inR) { if (l <= r) { st[sp] = first + 1; near[sp++] = r; st[sp] = first; near[sp++] = l; } else { st[sp] = first; near[sp++] = l; st[sp] = first + 1; near[sp++] = r; } } else if (inL) { st[sp] = first; near[sp++] = l; } else if (inR) { st[sp] = first + 1; near[sp++] = r; }
       }
     }
-    for (const m of this.moving) test(m);
+    for (const x of moving) if (strikes(x, px, py, pz, dx, dy, dz, best, ignore)) { best = raw.t / long; found = x; rx = raw.nx; ry = raw.ny; rz = raw.nz; }
     if (!found) return null;
-    const behind = normal.dot(dir) > 0; if (behind) normal.negate();
-    this.back = behind !== mirrored;
-    const hit = (this.last = found as Solid);
+    const hit = (this.last = found as Solid), e = hit.toLocal.elements, normal = new Vector3(rx * e[0] + ry * e[1] + rz * e[2], rx * e[4] + ry * e[5] + rz * e[6], rx * e[8] + ry * e[9] + rz * e[10]).normalize(), behind = normal.dot(dir) > 0; if (behind) normal.negate();
+    this.back = behind !== hit.toWorld.determinant() < 0;
     return { point: new Vector3().copy(from).addScaledVector(dir, best), normal, distance: best, surface: hit.surface, object: hit.object, person: null, vehicle: null };
   }
 
@@ -199,20 +211,17 @@ export class World implements WorldPart {
   below(from: Vector3, max: number): (Hit & { moves: boolean; named: boolean }) | null { const h = this.solidRay(from, DOWN, max); return h && Object.assign(h, { moves: this.last!.moves, named: this.last!.named }); }
 
   /** Is there anything on this line at all? What `solidRay` would find there, without asking which of it is the nearest. */
-  private meets(from: Vector3, dir: Vector3, max: number, ignore?: readonly unknown[]): boolean {
-    const t = this.tree(), { x: dx, y: dy, z: dz } = dir, hit = (x: Solid): boolean => {
-      if (ignore && among(x, ignore)) return false; o.copy(from).applyMatrix4(x.toLocal); d.copy(dir).transformDirection(x.toLocal);
-      const e = x.toLocal.elements, k = Math.hypot(e[0] * dx + e[4] * dy + e[8] * dz, e[1] * dx + e[5] * dy + e[9] * dz, e[2] * dx + e[6] * dy + e[10] * dz); return x.mesh.ray(o.x, o.y, o.z, d.x, d.y, d.z, max * k, raw, true);
-    };
+  private meets(px: number, py: number, pz: number, dx: number, dy: number, dz: number, max: number, ignore?: readonly unknown[]): boolean {
+    const t = this.tree();
     if (t) {
-      const f = t.f32, u = t.u32, st = this.stack, { x: px, y: py, z: pz } = from, ix = 1 / (dx || 1e-12), iy = 1 / (dy || 1e-12), iz = 1 / (dz || 1e-12); let sp = 0;
+      const f = t.f32, u = t.u32, st = this.stack, ix = 1 / (dx || 1e-12), iy = 1 / (dy || 1e-12), iz = 1 / (dz || 1e-12); let sp = 0;
       for (st[sp++] = 0; sp; ) {
         const n = st[--sp], z = n * 8, x0 = (f[z] - px) * ix, x1 = (f[z + 4] - px) * ix, y0 = (f[z + 1] - py) * iy, y1 = (f[z + 5] - py) * iy, z0 = (f[z + 2] - pz) * iz, z1 = (f[z + 6] - pz) * iz;
         if (!(Math.max(Math.min(x0, x1), Math.min(y0, y1), Math.min(z0, z1), 0) <= Math.min(Math.max(x0, x1), Math.max(y0, y1), Math.max(z0, z1), max) * 1.0000002)) continue;
-        const first = u[z + 3], count = u[z + 7]; if (!count) { st[sp++] = first; st[sp++] = first + 1; } else for (let i = 0; i < count; i++) if (hit(this.solids[t.order[first + i]])) return true;
+        const first = u[z + 3], count = u[z + 7]; if (!count) { st[sp++] = first; st[sp++] = first + 1; } else for (let i = 0; i < count; i++) if (strikes(this.solids[t.order[first + i]], px, py, pz, dx, dy, dz, max, ignore, true)) return true;
       }
     }
-    for (const m of this.moving) if (hit(m)) return true;
+    for (const m of this.moving) if (strikes(m, px, py, pz, dx, dy, dz, max, ignore, true)) return true;
     return false;
   }
 
@@ -230,8 +239,8 @@ export class World implements WorldPart {
   }
 
   sees(from: Vector3, to: Vector3, ignore?: readonly unknown[]): boolean {
-    const dir = to.clone().sub(from), l = dir.length();
-    return l < 0.05 || !this.meets(from, dir.multiplyScalar(1 / l), l - 0.03, ignore);
+    const x = to.x - from.x, y = to.y - from.y, z = to.z - from.z, l = Math.sqrt(x * x + y * y + z * z), k = 1 / l;
+    return l < 0.05 || !this.meets(from.x, from.y, from.z, x * k, y * k, z * k, l - 0.03, ignore);
   }
 
   /**
@@ -344,25 +353,26 @@ export class World implements WorldPart {
       // Having come down over an edge it may still touch that edge: once more, so that it rolls off instead of falling and rising in turns.
       if (i < steps) p.addScaledVector(v, h); else if (!settle()) break;
       for (let k = 0; k < 4; k++) {
-        let deepest = 0, edge = 0, kerb = 0, side = 0, stone: Surface = 'dirt';
-        const push = new Vector3(), over = new Vector3(), pushAt = new Vector3(), kerbAt = new Vector3(), foot = p.y + R, head = p.y + Math.max(R + 0.01, H - R);
-        a.set(p.x, foot, p.z); b.set(p.x, head, p.z);
+        let stone: Surface = 'dirt'; const push = pushTo.set(0, 0, 0), over = overIt.set(0, 0, 0), pushAt = pushed.set(0, 0, 0), kerbAt = kerbed.set(0, 0, 0), foot = p.y + R, head = p.y + Math.max(R + 0.01, H - R);
+        a.set(p.x, foot, p.z); b.set(p.x, head, p.z); DEEP[0] = DEEP[1] = DEEP[2] = DEEP[3] = 0; const x0 = p.x - R - 1e-6, x1 = p.x + R + 1e-6, low0 = foot - R - 1e-6, y1 = head + R + 1e-6, z0 = p.z - R - 1e-6, z1 = p.z + R + 1e-6;
         this.around(s.set(p.x - R, p.y, p.z - R), q.set(p.x + R, p.y + H, p.z + R), (x) => {
-          const inv = x.toLocal, box = new Box3().set(new Vector3(p.x - R, p.y - 0.02, p.z - R), new Vector3(p.x + R, p.y + H, p.z + R)).applyMatrix4(inv), P = x.mesh.pos;
+          const box = bounds.set(lo.set(p.x - R, p.y - 0.02, p.z - R), hi.set(p.x + R, p.y + H, p.z + R)).applyMatrix4(x.toLocal), P = x.mesh.pos;
           x.mesh.touching(box.min.x, box.min.y, box.min.z, box.max.x, box.max.y, box.max.z, (t) => {
-            for (let c = 0; c < 3; c++) tri[c].set(P[t * 9 + c * 3], P[t * 9 + c * 3 + 1], P[t * 9 + c * 3 + 2]).applyMatrix4(x.toWorld);
-            const on = new Vector3(), at = new Vector3(), d2 = segmentTriangle(a, b, tri, on, at);
+            const [A, B, C] = tri; A.set(P[t * 9], P[t * 9 + 1], P[t * 9 + 2]).applyMatrix4(x.toWorld); B.set(P[t * 9 + 3], P[t * 9 + 4], P[t * 9 + 5]).applyMatrix4(x.toWorld); C.set(P[t * 9 + 6], P[t * 9 + 7], P[t * 9 + 8]).applyMatrix4(x.toWorld);
+            if ((A.x > x1 && B.x > x1 && C.x > x1) || (A.x < x0 && B.x < x0 && C.x < x0) || (A.y > y1 && B.y > y1 && C.y > y1) || (A.y < low0 && B.y < low0 && C.y < low0) || (A.z > z1 && B.z > z1 && C.z > z1) || (A.z < z0 && B.z < z0 && C.z < z0)) return; // most of them: further away than he is wide
+            const on = onHim, at = onIt, d2 = segmentTriangle(a, b, tri, on, at);
             if (d2 >= R * R) return;
             const dist = Math.sqrt(d2);
-            n.subVectors(tri[1], tri[0]).cross(new Vector3().subVectors(tri[2], tri[0])).normalize();
-            const away = dist > 1e-5 ? on.sub(at).multiplyScalar(1 / dist) : n.clone().multiplyScalar(n.dot(new Vector3().subVectors(a, tri[0])) < 0 ? -1 : 1);
+            n.subVectors(B, A).cross(lo.subVectors(C, A)).normalize();
+            const away = dist > 1e-5 ? on.sub(at).multiplyScalar(1 / dist) : on.copy(n).multiplyScalar(n.dot(lo.subVectors(a, A)) < 0 ? -1 : 1);
             const low = at.y - p.y;
-            if (Math.abs(n.y) < 0.25 && low > 0 && low < 0.38 && away.y > 0.05) { if (low > kerb) { kerb = low; side = R - dist; over.copy(away); kerbAt.copy(at); stone = x.surface; } return; }
-            if (away.y > 0.62 || (Math.abs(n.y) > 0.62 && low < R)) { grounded = true; surface = x.surface; } else if (Math.abs(away.y) < 0.5) hitWall = away.clone();
+            if (Math.abs(n.y) < 0.25 && low > 0 && low < 0.38 && away.y > 0.05) { if (low > DEEP[2]) { DEEP[2] = low; DEEP[3] = R - dist; over.copy(away); kerbAt.copy(at); stone = x.surface; } return; }
+            if (away.y > 0.62 || (Math.abs(n.y) > 0.62 && low < R)) { grounded = true; surface = x.surface; } else if (Math.abs(away.y) < 0.5) hitWall = (hitWall ?? new Vector3()).copy(away);
             const depth = R - dist;
-            if (depth > deepest) { deepest = depth; push.copy(away); pushAt.copy(at); edge = low; }
+            if (depth > DEEP[0]) { DEEP[0] = depth; push.copy(away); pushAt.copy(at); DEEP[1] = low; }
           });
         });
+        let deepest = DEEP[0], edge = DEEP[1]; const kerb = DEEP[2], side = DEEP[3];
         // Kerbs, stairs, logs, sticks: what is low lifts the foot instead of stopping it, if one walks towards it and it is a step or a hurdle. Skirting boards, the foot of a rock, the rail of a table are neither.
         const onto = (away: Vector3, at: Vector3, low: number): boolean => {
           const l = Math.hypot(away.x, away.z); if (l < 0.05) return true; if (!lifts || away.x * gx + away.z * gz > -0.1 * l) return false;
@@ -402,6 +412,8 @@ export class World implements WorldPart {
   }
 
   path(from: Vector3, to: Vector3): Vector3[] { return findPath(this, from, to); }
+  /** Who is asking for ways just now, if he can wait for the answer. */
+  patience: Patience | null = null;
   /** Can somebody walk away from here, or does he stand in a pocket between furniture? */
   roomy(at: Vector3): boolean { return roomy(this, at); }
 

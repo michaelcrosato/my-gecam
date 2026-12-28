@@ -1,15 +1,16 @@
 import { type Material, MeshStandardMaterial, MeshStandardNodeMaterial, type Texture, Vector4 } from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import type { Random } from '../core/random.ts';
+import { forAll, ofThing } from '../render/still-draws.ts';
 
 const { abs, attribute, cameraPosition, cross, dFdx, dFdy, dot, float, fract, length, materialReference, min, mix, modelWorldMatrixInverse, normalize, normalLocal, normalView, normalViewGeometry, positionLocal, positionView, screenCoordinate, sign, smoothstep, step: edge, uniform, vec2, vec3, vec4 } = TSL as any;
 
 /** What a person wears today: tint (rgb) and how much of the cloth's own colour stays (a), for top, trousers and shoes. */
 export type Dye = [Vector4, Vector4, Vector4];
 export const PLAIN: Dye = [new Vector4(1, 1, 1, 1), new Vector4(1, 1, 1, 1), new Vector4(1, 1, 1, 1)];
-const dyeOf = [0, 1, 2].map((k) => uniform(new Vector4(1, 1, 1, 1)).onObjectUpdate(({ object }: any, self: any) => { self.value.copy((object.userData.dye ?? PLAIN)[k]); }));
+const dyeOf = [0, 1, 2].map((k) => ofThing(uniform(new Vector4(1, 1, 1, 1)).onObjectUpdate(({ object }: any, self: any) => { self.value.copy((object.userData.dye ?? PLAIN)[k]); }), 'dye'));
 /** Hair colour: tint and how much of the original stays. */
-const hairDye = uniform(new Vector4(1, 1, 1, 1)).onObjectUpdate(({ object }: any, self: any) => { self.value.copy(object.userData.hair ?? PLAIN[0]); });
+const hairDye = ofThing(uniform(new Vector4(1, 1, 1, 1)).onObjectUpdate(({ object }: any, self: any) => { self.value.copy(object.userData.hair ?? PLAIN[0]); }), 'hair');
 const LUMA = vec3(0.2126, 0.7152, 0.0722), shade = () => attribute('color', 'vec4').rgb;
 /**
  * three.js tells shaders apart by the nodes they are made of. So everybody wears the same nodes, put together once: what differs, pictures and dyes, is asked of the material and of the
@@ -44,7 +45,7 @@ export function eye(m: Maps, glint = 0): MeshStandardNodeMaterial {
   return x;
 }
 /** Strands on cards. The edge dissolves into noise that changes with every picture; the camera's own blur turns it into hair. */
-const tick = uniform(0);
+const tick = forAll(0);
 export const nextGrain = (n: number): void => { tick.value = n % 64; };
 /** Even noise over the picture, another one in every picture; the same that people made of blobs are dissolved with. */
 export const grain = fract(float(52.9829189).mul(fract(dot(screenCoordinate.xy.add(tick.mul(5.588238)), vec2(0.06711056, 0.00583715)))));
