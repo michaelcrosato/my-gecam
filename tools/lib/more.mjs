@@ -1,6 +1,6 @@
 // The less frequent commands: new, look, build, test.
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { spawn } from 'node:child_process';
-import { calledOf, named as credited } from '../../engine/src/core/licences.ts'; import { bundle, entryOf } from './bundle.mjs'; import { fileOf, kitsFor, loadIndex, mayHappen, mentioned, ROOT, search, unmanned, withNeeds } from './library.mjs'; import { headOf, licences, offerOf } from './head.mjs'; import { identityOf, made } from './identity.mjs'; import { packHtml } from './pack.mjs'; import { thinned } from './blobs-thin.mjs'; import { tryChallenges, tryScenes } from './trials.mjs';
+import { calledOf, named as credited } from '../../engine/src/core/licences.ts'; import { bundle, entryOf } from './bundle.mjs'; import { fileOf, kitsFor, loadIndex, mayHappen, mentioned, ROOT, search, unmanned, withNeeds } from './library.mjs'; import { headOf, licences, offerOf } from './head.mjs'; import { identityOf, made } from './identity.mjs'; import { packHtml } from './pack.mjs'; import { thinned } from './blobs-thin.mjs'; import { tryChallenges } from './trials.mjs'; import { survey } from './survey.mjs';
 const kb = (n) => (n > 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.round(n / 1e3)} kB`);
 
 async function make(c) {
@@ -12,35 +12,15 @@ async function make(c) {
   console.log(`${c.rel(dir)}/game.ts\nNext: edit it, then  ./gecam play ${c.rel(dir)}`);
 }
 
-/**
- * Plays the game once from beginning to end, and a moment from each of its checkpoints, challenges and scenes, to learn which library things and engine parts it uses.
- * `run` is how that ended: { over, time, where }; `facts` what the run says about the game to 52in1 (engine/src/hub/offer.ts).
- */
-async function survey(s, seconds) {
-  await s.call('begin', true); let run, was, looks = 0, filmed = 0, rides = false, goes = false, films = false; do { was = run?.time ?? -1; run = await s.call('advance', 15, run ? 0 : 0.1); looks++; filmed += run.filmed; rides ||= run.rides; goes ||= run.goes; films ||= run.films; } while (!run.over && run.time < seconds && run.time > was);
-  const parts = new Set(run.parts), asked = new Set(run.asked), reads = new Set(run.reads), extras = new Set(run.extras), spec = await s.call('spec'); let last = run, ground = run.ground && new Set(run.ground), driven = run.driven; const visit = async (t) => { last = await s.call('advance', t, 0.1); driven ||= last.driven; films ||= last.films; ground = ground && last.ground && new Set([...ground, ...last.ground]); last.parts.forEach((p) => parts.add(p)); last.asked.forEach((a) => asked.add(a)); last.reads.forEach((a) => reads.add(a)); last.extras.forEach((e) => extras.add(e)); goes ||= last.goes; };
-  for (const { data } of new Map(run.points.map((p) => [p.name + JSON.stringify(p.data), p])).values()) { await s.call('resume', data, run.seed); await visit(2); }
-  // With several there are more people and other prompts in the world: the first two minutes of each way to play together.
-  for (const way of await s.call('ways')) { await s.call('sit', way); await s.call('begin', true); for (let t = -1; ; t = last.time) { await visit(15); if (last.over || last.time >= 120 || last.time <= t) break; } }
-  await s.call('sit', null);
-  for (const challenge of Object.keys(spec.challenges ?? {})) { await s.call('begin', true, null, false, { challenge }); await visit(5); }
-  const { scenes, notes } = await tryScenes(s, spec, run.points); await visit(0.1);
-  return { run, parts, ground, driven, films, used: last.used, open: last.open, spec, scenes, notes, facts: { parts: [...parts], asked: [...asked], reads: [...reads], extras: [...extras], seconds: run.over ? run.time : null, outside: filmed / looks, rides, goes } };
-}
-/**
- * What a finished page begins with, the first scene of its title, in a browser of its own: what the page has to know before anything of the game runs, { title, took, style }, `first` what of each
- * thing that world needs at once and when (`Assets.seen`), and `known` what long searches found for it.
- */
-async function opening(dir, stage, { seed, ...scene }) { const s = await stage(dir); try { await s.call('begin', true, seed, true, { ...scene, seed }); return { ...(await s.call('start')), first: await s.call('first'), known: await s.call('known') }; } finally { await s.close(); } }
 /** Whose body the others wear in a ghost race where the player has none, and what they hold in front of their faces: everybody films, unless the player is filmed by others himself. */
 const LENDS = 'man_grey_jacket', FILMS = 'camcorder', onFoot = (spec) => [spec.controls].flat().some((g) => ['walk', 'shooter', 'camera'].includes(g));
 /** Packs what the game uses and what it may still need: whole kits for places that differ from run to run, the noises of ground nobody walked on. `who`: --model, --effort, --harness. `old`: the page this one replaces, or several in which somebody may have put something. */
 async function buildGame(dir, { stage, seconds = 900, say = () => {}, who = {}, old = path.join(dir, 'game.html') }) {
   identityOf(dir); // a folder that was copied for a new game: told before the long part, not after it
-  const { prepareVoices } = await import('./voices.mjs'); await prepareVoices(dir, { stage, say });
-  const items = loadIndex(dir), s = await stage(dir); let seen;
-  try { seen = await survey(s, seconds); } finally { await s.close(); }
-  const { parts, run, spec, scenes } = seen, { args, from, seed, skip, challenge } = scenes[0], opened = await opening(dir, stage, { args, from, seed, skip, challenge }), offer = { ...offerOf(spec, seen.facts), clips: scenes.map((t) => t.name) }, own = made(dir), named = mentioned(dir, items), place = (id) => id.startsWith('place:'), kit = (id) => [...withNeeds(new Set([id]), items)];
+  // Who says what is heard in the same run that shows what the game needs. Only when somebody gets a voice after that it is played once more: a line lasts as long as its recording, and all that follows comes then.
+  const { hasHeard, prepareVoices } = await import('./voices.mjs'), heard = hasHeard(dir); if (heard) await prepareVoices(dir, { stage, say });
+  let seen = await survey(dir, { stage, seconds, listen: !heard }); if (!heard) { const v = await prepareVoices(dir, { asked: seen.asked, say }); if (v.made || v.ready || v.again) seen = await survey(dir, { stage, seconds }); }
+  const items = loadIndex(dir), { parts, run, spec, scenes, opened } = seen, offer = { ...offerOf(spec, seen.facts), clips: scenes.map((t) => t.name) }, own = made(dir), named = mentioned(dir, items), place = (id) => id.startsWith('place:'), kit = (id) => [...withNeeds(new Set([id]), items)];
   /** 'place:street:suburb' is a kit of g.place.street. */
   const of = (id) => id.split(':').slice(0, 2).join(':'), open = seen.open.filter((id) => items[of(id)]);
   // A place with a seed of its own is the same for ever: what the run used is what it needs, and the noises its doors may still make.
@@ -221,6 +201,6 @@ async function test(c) {
 }
 const wrap = (fn) => (c) => fn(c);
 export { author, buildGame, kb };
-const commands = { package: wrap(async (c) => (await import('./package.mjs')).pack(c)), keys: wrap(async (c) => (await import('./keys.mjs')).keys(c)), hub: wrap(async (c) => (await import('./rounds.mjs')).hub(c)), new: wrap(make), look: wrap(look), screens: wrap(screens), voices: wrap(voices), sound: wrap(sound), build: wrap(build), test: wrap(test), person: wrap(async (c) => (await import('./person.mjs')).person(c)) };
+const commands = { package: wrap(async (c) => (await import('./package.mjs')).pack(c)), speed: wrap(async (c) => (await import('./speed.mjs')).speed(c)), keys: wrap(async (c) => (await import('./keys.mjs')).keys(c)), hub: wrap(async (c) => (await import('./rounds.mjs')).hub(c)), new: wrap(make), look: wrap(look), screens: wrap(screens), voices: wrap(voices), sound: wrap(sound), build: wrap(build), test: wrap(test), person: wrap(async (c) => (await import('./person.mjs')).person(c)) };
 export default commands; export { commands };
 export const { build: buildCommand } = commands;

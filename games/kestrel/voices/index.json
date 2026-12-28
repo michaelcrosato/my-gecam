@@ -113,31 +113,36 @@
     "voice": "man_gravel",
     "how": "calm",
     "text": "I got a bag for her.",
-    "seconds": 1.27
+    "seconds": 1.27,
+    "radio": "intercom"
    },
    "man_gravel.calm.14uucac4w0": {
     "voice": "man_gravel",
     "how": "calm",
     "text": "Okay. Power off, nice and slow.",
-    "seconds": 2.82
+    "seconds": 2.82,
+    "radio": "intercom"
    },
    "man_gravel.calm.155mx84mec": {
     "voice": "man_gravel",
     "how": "calm",
     "text": "Come right. Follow the needle.",
-    "seconds": 1.82
+    "seconds": 1.82,
+    "radio": "intercom"
    },
    "man_gravel.calm.17j8xndvg1": {
     "voice": "man_gravel",
     "how": "calm",
     "text": "Come left. Follow the needle.",
-    "seconds": 2.05
+    "seconds": 2.05,
+    "radio": "intercom"
    },
    "man_gravel.calm.18kv9glbev": {
     "voice": "man_gravel",
     "how": "calm",
     "text": "Whoa. Slow down, girl.",
-    "seconds": 2.36
+    "seconds": 2.36,
+    "radio": "intercom"
    },
    "man_gravel.calm.1er0afl9a9": {
     "voice": "man_gravel",
@@ -149,43 +154,50 @@
     "voice": "man_gravel",
     "how": "calm",
     "text": "Hear that? She's choking. Carburettor's icing up.",
-    "seconds": 3.48
+    "seconds": 3.48,
+    "radio": "intercom"
    },
    "man_gravel.calm.1lh9249coj": {
     "voice": "man_gravel",
     "how": "calm",
     "text": "Too fast.",
-    "seconds": 0.94
+    "seconds": 0.94,
+    "radio": "intercom"
    },
    "man_gravel.calm.1mxmtxew7o": {
     "voice": "man_gravel",
     "how": "calm",
     "text": "That's ice on the wing. Get us out of this cloud.",
-    "seconds": 4.04
+    "seconds": 4.04,
+    "radio": "intercom"
    },
    "man_gravel.calm.1ss80lsua0": {
     "voice": "man_gravel",
     "how": "calm",
     "text": "Just open it.",
-    "seconds": 1.01
+    "seconds": 1.01,
+    "radio": "intercom"
    },
    "man_gravel.calm.1vecjne8g0": {
     "voice": "man_gravel",
     "how": "calm",
     "text": "She's getting heavy. Get below it.",
-    "seconds": 2.57
+    "seconds": 2.57,
+    "radio": "intercom"
    },
    "man_gravel.calm.1w77xd2qlo": {
     "voice": "man_gravel",
     "how": "calm",
     "text": "Too high. Let her sink.",
-    "seconds": 1.93
+    "seconds": 1.93,
+    "radio": "intercom"
    },
    "man_gravel.calm.1y0n0t9bun": {
     "voice": "man_gravel",
     "how": "calm",
     "text": "That's the strip. Let her come down.",
-    "seconds": 2.59
+    "seconds": 2.59,
+    "radio": "intercom"
    },
    "man_gravel.calm.3fwajhtct": {
     "voice": "man_gravel",
@@ -197,97 +209,113 @@
     "voice": "man_gravel",
     "how": "calm",
     "text": "Missed it. Round again.",
-    "seconds": 1.95
+    "seconds": 1.95,
+    "radio": "intercom"
    },
    "man_gravel.calm.6bvrtbhll": {
     "voice": "man_gravel",
     "how": "calm",
     "text": "Ada.",
-    "seconds": 0.54
+    "seconds": 0.54,
+    "radio": "intercom"
    },
    "man_gravel.calm.8y60d2h3m": {
     "voice": "man_gravel",
     "how": "calm",
     "text": "Bit high.",
-    "seconds": 0.79
+    "seconds": 0.79,
+    "radio": "intercom"
    },
    "man_gravel.calm.9qyyjsh1g": {
     "voice": "man_gravel",
     "how": "calm",
     "text": "We're gonna need more height than that.",
-    "seconds": 1.91
+    "seconds": 1.91,
+    "radio": "intercom"
    },
    "man_gravel.calm.gjp0l003k": {
     "voice": "man_gravel",
     "how": "calm",
     "text": "That's the pass, up ahead. Stay out of the white stuff.",
-    "seconds": 3.37
+    "seconds": 3.37,
+    "radio": "intercom"
    },
    "man_gravel.calm.hiyv1zobj": {
     "voice": "man_gravel",
     "how": "calm",
     "text": "Low. We're low.",
-    "seconds": 2.33
+    "seconds": 2.33,
+    "radio": "intercom"
    },
    "man_gravel.calm.hkaw1m0oc": {
     "voice": "man_gravel",
     "how": "calm",
     "text": "No. No good. We go round.",
-    "seconds": 2.48
+    "seconds": 2.48,
+    "radio": "intercom"
    },
    "man_gravel.calm.iojp52ne8": {
     "voice": "man_gravel",
     "how": "calm",
     "text": "Feel that? Wind's coming round.",
-    "seconds": 2.52
+    "seconds": 2.52,
+    "radio": "intercom"
    },
    "man_gravel.calm.lu0npazd": {
     "voice": "man_gravel",
     "how": "calm",
     "text": "From me.",
-    "seconds": 0.75
+    "seconds": 0.75,
+    "radio": "intercom"
    },
    "man_gravel.calm.mpxj07vi9": {
     "voice": "man_gravel",
     "how": "calm",
     "text": "Little more power.",
-    "seconds": 1.07
+    "seconds": 1.07,
+    "radio": "intercom"
    },
    "man_gravel.calm.nsfge8cny": {
     "voice": "man_gravel",
     "how": "calm",
     "text": "There she goes. Good girl.",
-    "seconds": 1.86
+    "seconds": 1.86,
+    "radio": "intercom"
    },
    "man_gravel.calm.trozdo314": {
     "voice": "man_gravel",
     "how": "calm",
     "text": "Up. Come on, up a bit.",
-    "seconds": 2.43
+    "seconds": 2.43,
+    "radio": "intercom"
    },
    "man_gravel.calm.wlqasxj4x": {
     "voice": "man_gravel",
     "how": "calm",
     "text": "There she is. Ease it back.",
-    "seconds": 2.27
+    "seconds": 2.27,
+    "radio": "intercom"
    },
    "man_gravel.sad.117jdz2pwq": {
     "voice": "man_gravel",
     "how": "sad",
     "text": "Nobody here. Let's get off again.",
-    "seconds": 2.37
+    "seconds": 2.37,
+    "radio": "intercom"
    },
    "man_gravel.sad.125pl9zpwn": {
     "voice": "man_gravel",
     "how": "sad",
     "text": "Didn't even wake the mail.",
-    "seconds": 1.76
+    "seconds": 1.76,
+    "radio": "intercom"
    },
    "man_gravel.sad.1b9rzqkmek": {
     "voice": "man_gravel",
     "how": "sad",
     "text": "Copy that. Put the coffee on.",
-    "seconds": 2.44
+    "seconds": 2.44,
+    "radio": "intercom"
    },
    "man_gravel.sad.1hmralsbo6": {
     "voice": "man_gravel",
@@ -299,7 +327,8 @@
     "voice": "man_gravel",
     "how": "sad",
     "text": "That bent something.",
-    "seconds": 1.41
+    "seconds": 1.41,
+    "radio": "intercom"
    },
    "man_gravel.sad.1lsot6haup": {
     "voice": "man_gravel",
@@ -311,7 +340,8 @@
     "voice": "man_gravel",
     "how": "sad",
     "text": "There. Like a feather.",
-    "seconds": 1.72
+    "seconds": 1.72,
+    "radio": "intercom"
    },
    "man_gravel.sad.1n6pi7v14p": {
     "voice": "man_gravel",
@@ -323,7 +353,8 @@
     "voice": "man_gravel",
     "how": "sad",
     "text": "Says there's room at my place. [sigh] That's about all it says.",
-    "seconds": 4.48
+    "seconds": 4.48,
+    "radio": "intercom"
    },
    "man_gravel.sad.1r3q9ldadh": {
     "voice": "man_gravel",
@@ -335,43 +366,50 @@
     "voice": "man_gravel",
     "how": "sad",
     "text": "Okay. Pump it.",
-    "seconds": 1.84
+    "seconds": 1.84,
+    "radio": "intercom"
    },
    "man_gravel.sad.1rrbd1308b": {
     "voice": "man_gravel",
     "how": "sad",
     "text": "Loon Lake's dead ahead. June'll have coffee on.",
-    "seconds": 2.99
+    "seconds": 2.99,
+    "radio": "intercom"
    },
    "man_gravel.sad.1ww6ree4k0": {
     "voice": "man_gravel",
     "how": "sad",
     "text": "Nothing happens to it. That's the trouble.",
-    "seconds": 2.73
+    "seconds": 2.73,
+    "radio": "intercom"
    },
    "man_gravel.sad.1y713nl04h": {
     "voice": "man_gravel",
     "how": "sad",
     "text": "Then it isn't heavy.",
-    "seconds": 1.05
+    "seconds": 1.05,
+    "radio": "intercom"
    },
    "man_gravel.sad.3d6a2p41h": {
     "voice": "man_gravel",
     "how": "sad",
     "text": "Some. [sigh] Not so you'd notice.",
-    "seconds": 2.72
+    "seconds": 2.72,
+    "radio": "intercom"
    },
    "man_gravel.sad.4b92mb66x": {
     "voice": "man_gravel",
     "how": "sad",
     "text": "Damn it. She won't take another like that.",
-    "seconds": 2.83
+    "seconds": 2.83,
+    "radio": "intercom"
    },
    "man_gravel.sad.dvve13xpz": {
     "voice": "man_gravel",
     "how": "sad",
     "text": "Don't look at that one. It always says empty.",
-    "seconds": 3.01
+    "seconds": 3.01,
+    "radio": "intercom"
    },
    "man_gravel.sad.hdlqssc6y": {
     "voice": "man_gravel",
@@ -383,55 +421,64 @@
     "voice": "man_gravel",
     "how": "sad",
     "text": "Twenty-six years, Ada. First time.",
-    "seconds": 2.95
+    "seconds": 2.95,
+    "radio": "intercom"
    },
    "man_gravel.sad.t1t20d7bz": {
     "voice": "man_gravel",
     "how": "sad",
     "text": "Just Ada, now.",
-    "seconds": 1.73
+    "seconds": 1.73,
+    "radio": "intercom"
    },
    "man_gravel.sad.uft1w8l0g": {
     "voice": "man_gravel",
     "how": "sad",
     "text": "Ooh. Sorry, girl.",
-    "seconds": 1.99
+    "seconds": 1.99,
+    "radio": "intercom"
    },
    "man_gravel.sad.x9sugmey0": {
     "voice": "man_gravel",
     "how": "sad",
     "text": "Felt that one in my teeth.",
-    "seconds": 1.37
+    "seconds": 1.37,
+    "radio": "intercom"
    },
    "man_gravel.scared.12fe20gtam": {
     "voice": "man_gravel",
     "how": "scared",
     "text": "Nose down. Nose down!",
-    "seconds": 2.12
+    "seconds": 2.12,
+    "radio": "intercom"
    },
    "man_gravel.scared.1uwpleef4u": {
     "voice": "man_gravel",
     "how": "scared",
     "text": "Up! Come on, up!",
-    "seconds": 1.48
+    "seconds": 1.48,
+    "radio": "intercom"
    },
    "man_gravel.scared.2j3d5c19u": {
     "voice": "man_gravel",
     "how": "scared",
     "text": "Easy on her, easy!",
-    "seconds": 1.59
+    "seconds": 1.59,
+    "radio": "intercom"
    },
    "man_gravel.scared.eqmfxiit4": {
     "voice": "man_gravel",
     "how": "scared",
     "text": "Easy. Easy!",
-    "seconds": 1.53
+    "seconds": 1.53,
+    "radio": "intercom"
    },
    "man_gravel.scared.tejq033x5": {
     "voice": "man_gravel",
     "how": "scared",
     "text": "That's it. That's the gas gone.",
-    "seconds": 1.99
+    "seconds": 1.99,
+    "radio": "intercom"
    },
    "narrator.calm.191ezba6bg": {
     "voice": "narrator",

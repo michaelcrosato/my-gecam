@@ -19,9 +19,9 @@ function explain(e, dir, where) {
   return [head, ...(own.length ? own : /Fix:/.test(head) ? [] : ours).slice(0, 5)].join('\n');
 }
 export class Stage {
-  /** `lang`: one of the three test languages, as the address of a page names them. `whole`: the picture as a player's window of this size shows it. Without it the tape shows where its lines end, as in all pictures that were made before. */
-  static async open(dir, { gpu, width = 960, height = 720, whole = false, quality, seed = null, modest = false, page = false, mobile = false, args = {}, tune = {}, choose = {}, together = null, keys = false, lang = null, captions = null } = {}) {
-    const s = new Stage(); s.dir = path.resolve(dir); s.size = [width, height]; s.free = await takeSlot();
+  /** `wait: false`: gives null when this machine has no room for one more game right now. `lang`: one of the three test languages, as the address of a page names them. `whole`: the picture as a player's window of this size shows it. Without it the tape shows where its lines end, as in all pictures that were made before. */
+  static async open(dir, { gpu, width = 960, height = 720, whole = false, quality, seed = null, modest = false, page = false, mobile = false, args = {}, tune = {}, choose = {}, together = null, keys = false, lang = null, captions = null, wait = true } = {}) {
+    const s = new Stage(); s.dir = path.resolve(dir); s.size = [width, height]; s.free = await takeSlot(wait ? undefined : 0); if (!s.free) return null; // no room for one more just now
     // A crowded graphics card is somebody else's doing and passes: wait for it instead of failing.
     for (let tries = 0; ; tries++) {
       try { return await s.#open({ gpu, width, height, whole, quality, seed, modest, page, mobile, args, tune, choose, together, keys, lang, captions }); } catch (e) {

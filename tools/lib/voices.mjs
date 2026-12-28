@@ -330,10 +330,16 @@ async function speakHere([tools, threads]) {
  *   cache   where rendered lines are kept for all games; null = nowhere
  * Before anything is rendered it throws, once for the same source, when the text alone tells that something should be changed first: lines without a speaker, sentences written as nobody talks.
  */
+/** Does the list of lines beside the recordings belong to the game as it is now, or is there nothing to hear? Then nobody has to play it for that. */
+export function hasHeard(gameDir) {
+  const plain = plainOf(gameDir); if (!/\.\s*(say|speak)\s*\(/.test(plain) && !fs.existsSync(path.join(gameDir, 'voices/index.json'))) return true;
+  try { return JSON.parse(fs.readFileSync(path.join(gameDir, 'voices/lines.json'), 'utf8')).source === printOf(plain); } catch { return false; }
+}
+const plainOf = (gameDir) => sources(gameDir).map((f) => fs.readFileSync(f, 'utf8')).join('\n'), printOf = (plain) => createHash('sha1').update('3' + plain).digest('hex').slice(0, 12);
 export async function prepareVoices(gameDir, { stage, asked = null, say = console.log, seconds = 300, tools = HOME, fresh = false, cache = cacheDir() } = {}) {
   const dir = path.join(gameDir, 'voices'), files = sources(gameDir), index = path.join(dir, 'index.json'), memo = path.join(dir, 'lines.json'), read = (f, d) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return d; } };
-  const plain = files.map((f) => fs.readFileSync(f, 'utf8')).join('\n'); if (!/\.\s*(say|speak)\s*\(/.test(plain) && !fs.existsSync(index)) return { lines: 0, made: 0, ready: 0, missing: 0, notes: [] };
-  const print = createHash('sha1').update('3' + plain).digest('hex').slice(0, 12), old = read(memo, { source: '', lines: [], cast: {} }), item = read(index, {}).lines ?? null, known = fresh ? {} : { ...(item?.data ?? {}) };
+  const plain = plainOf(gameDir); if (!/\.\s*(say|speak)\s*\(/.test(plain) && !fs.existsSync(index)) return { lines: 0, made: 0, ready: 0, missing: 0, notes: [] };
+  const print = printOf(plain), old = read(memo, { source: '', lines: [], cast: {} }), item = read(index, {}).lines ?? null, known = fresh ? {} : { ...(item?.data ?? {}) };
   if (!asked && (old.source !== print || fresh) && stage) {
     const s = await stage(gameDir), hear = async () => { await s.call('begin', true); let st, t = 0; do { st = await s.call('advance', 15, 0); t += 15; } while (t < seconds && !st.over); return s.page.eval(() => gecam.session.run.sound.wanted?.(gecam.session.state) ?? null); };
     // Several who play together say things that nobody says alone, and there is somebody more to say them.
@@ -345,6 +351,7 @@ export async function prepareVoices(gameDir, { stage, asked = null, say = consol
   const there = (k) => known[k] && fs.existsSync(file(k)), can = have(tools), told = old.source === print && !!old.told, held = can && !told ? found.open.filter((o) => [...o.want].some(([k, l]) => !there(k) && !readyMade(l) && !(cache && cached(cache, l)))) : [];
   for (const o of found.open) if (!held.includes(o)) for (const [k, l] of o.want) if (!want.has(k)) want.set(k, l); if (!can && found.open.length) notes.push(speechless(found.open, who, nobody, 'each is made for those who might, up to three'));
   const open = [...want].filter(([k]) => !there(k)), todo = [], gone = whole ? Object.keys(known).filter((k) => !want.has(k)) : []; let made = 0, ready = 0, again = 0, spoken = 0;
+  for (const [k, l] of want) if (known[k] && l.radio && known[k].radio !== l.radio) { const { doubt, radio: _, ...rest } = known[k]; known[k] = { ...rest, radio: l.radio, ...(doubt ? { doubt } : {}) }; } // recorded before anybody knew that it goes over a radio: with that note helpers send it through one while the game loads, and nobody waits for it later
   const take = (key, l, bytes, secs, doubt) => { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(file(key), bytes); known[key] = { voice: l.voice, how: l.how, text: l.text, seconds: secs, ...(l.radio ? { radio: l.radio } : {}), ...(doubt ? { doubt } : {}) }; };
   for (const [key, l] of open) { const r = readyMade(l), c = r || !cache ? null : cached(cache, l); if (r) { take(key, l, r.file, r.seconds); ready++; } else if (c) { take(key, l, c.file, c.seconds, c.doubt); again++; } else todo.push([key, l]); }
   if (ready) say(`voices: ${ready} short line${ready > 1 ? 's' : ''} taken from the library`); if (again) say(`voices: ${again} line${again > 1 ? 's' : ''} rendered before on this machine`);
