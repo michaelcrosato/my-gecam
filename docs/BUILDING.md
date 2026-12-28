@@ -49,7 +49,8 @@ Do this until you run out of things a stranger would notice, not until it works.
 - **One line is enough.** The shortest call gives the good version. Agents pay for every line they write and every line they read.
 - **Same seed, same result.** Use `g.rng` or a fork of it. Never `Math.random`, `Date` or `performance.now` in game logic.
 - **Fast.** The whole frame has 16.6 ms on an RTX 4070 and phones exist. Say what your part costs, in ms on the processor and on the card.
-  Allocate nothing per step in code that runs every step.
+  Allocate nothing per step in code that runs every step. What makes a picture dear or late, and what was found not to help: "What a picture costs" in `DESIGN.md`. Measure before and after: `./gecam speed games/<name>` writes
+  `out/speed.json`, and `--than` compares with it. The lows count more than the mean.
 - **Small.** Everything a game uses is packed into one HTML file. Reuse library assets, share textures, instance repeated things.
 - **Playable.** This is a game engine: things must respond at once, be fair, and never trap the player.
 
