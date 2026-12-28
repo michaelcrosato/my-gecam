@@ -12,7 +12,10 @@ export function rimOf(g: BufferGeometry): Rim {
   let r0 = 9, r1 = 0, z0 = 9, z1 = -9; for (let i = 0; i < n; i++) { const a = Math.atan2(P.getY(i), P.getX(i)) / RAD, q = r(i); if (Math.abs(a - 90) > 12 || q < R - 0.05) continue; r0 = Math.min(r0, q); r1 = Math.max(r1, q); z0 = Math.min(z0, P.getZ(i)); z1 = Math.max(z1, P.getZ(i)); }
   if (r1 <= r0) { r0 = R - 0.026; r1 = R; z0 = -0.013; z1 = 0.013; }
   const mid = (r0 + r1) / 2, a = (r1 - r0) / 2, spokes: boolean[] = Array(180).fill(false);
-  for (let t = 0; t < I.count; t += 3) for (let i = 0; i <= 6; i++) for (let j = 0; j <= 6 - i; j++) { const u = i / 6, v = j / 6, w = 1 - u - v, [p, q, s] = [I.getX(t), I.getX(t + 1), I.getX(t + 2)], x = P.getX(p) * w + P.getX(q) * u + P.getX(s) * v, y = P.getY(p) * w + P.getY(q) * u + P.getY(s) * v, d = Math.hypot(x, y); if (d > mid - a - 0.024 && d < mid - a - 0.004) spokes[Math.floor(((Math.atan2(y, x) / RAD + 360) % 360) / 2)] = true; }
+  const lo = mid - a - 0.024, hi = mid - a - 0.004; for (let t = 0; t < I.count; t += 3) {
+    const [p, q, s] = [I.getX(t), I.getX(t + 1), I.getX(t + 2)], side = (i: number, j: number) => Math.hypot(P.getX(i) - P.getX(j), P.getY(i) - P.getY(j)); if (Math.max(r(p), r(q), r(s)) <= lo || Math.min(r(p), r(q), r(s)) - Math.max(side(p, q), side(q, s), side(s, p)) >= hi) continue; // nothing of it is where spokes meet the rim
+    for (let i = 0; i <= 6; i++) for (let j = 0; j <= 6 - i; j++) { const u = i / 6, v = j / 6, w = 1 - u - v, x = P.getX(p) * w + P.getX(q) * u + P.getX(s) * v, y = P.getY(p) * w + P.getY(q) * u + P.getY(s) * v, d = Math.hypot(x, y); if (d > lo && d < hi) spokes[Math.floor(((Math.atan2(y, x) / RAD + 360) % 360) / 2)] = true; }
+  }
   return { ring: mid, a: a + 0.0004, b: (z1 - z0) / 2 + 0.0004, z: (z0 + z1) / 2, spokes };
 }
 /** A round rim over the few corners the model has: this is what the hands touch and what fills the picture in front of the driver. */

@@ -97,21 +97,29 @@ onmessage=({data})=>{if(data.length>1)lists[data[4]].push(data);else for(const t
 
 /** Copies of this page beside it in one page, as 52in1 shows them when several play: they share this very thread. */
 function copies(): number { let n = 0; if (typeof parent !== 'undefined') for (let i = 0; i < parent.length; i++) try { if ((parent[i] as unknown as { gcPack?: unknown }).gcPack) n++; } catch { /* somebody else's page */ } return n; }
-/** Hires helpers, as many as this computer has room for. They come while the page goes on; what is asked for meanwhile waits for them. */
+/** Hires helpers, as many as this computer has room for; those who have stayed are among them. They come while the page goes on; what is asked for meanwhile waits for them. */
 export function hire(): void {
-  if (helpers.length || refused || typeof Worker === 'undefined' || typeof document === 'undefined') return;
-  const many = Math.max(1, Math.min(copies() > 1 ? 3 : 6, (navigator.hardwareConcurrency || 4) >> 1)), text = source(); // four copies with three each are ready a tenth sooner than with six
+  if (refused || typeof Worker === 'undefined' || typeof document === 'undefined') return;
+  const many = Math.max(1, Math.min(copies() > 1 ? 3 : 6, (navigator.hardwareConcurrency || 4) >> 1)), had = helpers.length; if (had >= many) return; const text = source(); // four copies with three each are ready a tenth sooner than with six
   const start = (): Worker => { // a page in a frame without an origin of its own may only read a script that stands in the address itself
     try { return new Worker((url ||= URL.createObjectURL(new Blob([text], { type: 'text/javascript' })))); } catch { return new Worker(`data:text/javascript;charset=utf-8,${encodeURIComponent(text)}`); }
   };
   try {
-    for (let i = 0; i < many; i++) {
+    for (let i = had; i < many; i++) {
       const h: Helper = { worker: start(), load: [0, 0, 0], here: false, quiet: 0 }; helpers.push(h);
       h.worker.onmessage = ({ data }) => { h.here = true; h.quiet = 0; if (!data) return; const j = jobs.get(data[0]); if (!j) return; jobs.delete(j.n); free(j); if (data[1] === null) j.failed(new Error(data[2])); else j.done(data[1]); };
       h.worker.onerror = (e) => { e.preventDefault(); lose(h); };
     }
-  } catch { refused = true; helpers = []; }
-  void look([...helpers]);
+  } catch { if (!helpers.some((h) => h.here)) { refused = true; helpers = []; } }
+  void look(helpers.slice(had));
+}
+/**
+ * The world stands. Whoever stays has learned the work: the next world is made in two thirds of the time, and what comes into a running game finds somebody who has time for it. But each of them holds some 25 MB. So all of them stay
+ * where there is plenty (`most`: what the engine thinks of this machine), two where nobody knows, and none where several games share a page.
+ */
+export function rest(most: number): void {
+  const plenty = ((navigator as { deviceMemory?: number }).deviceMemory ?? 0) >= 8, stay = copies() > 1 ? 0 : Math.min(most, plenty ? 6 : 2), go = helpers.slice(stay); if (!go.length) return; helpers = helpers.slice(0, stay);
+  for (const h of go) h.worker.terminate(); for (const j of jobs.values()) if (j.helper && go.includes(j.helper)) { free(j); give(j); }
 }
 /** Sends them home, with everything they still hold in their hands. */
 export function dismiss(): void { const all = helpers; helpers = []; for (const h of all) h.worker.terminate(); for (const j of jobs.values()) if (j.helper) { free(j); give(j); } }

@@ -80,8 +80,8 @@ test('what comes in and moves in the very next step counts as moving at once', (
   const { scene, draw, box, boxes } = stage(); scene.add(box()); draw(); draw();
   const knife = box(); scene.add(knife); assert.deepEqual(draw(), [2, 0], 'just put there'); knife.position.y += 0.02; assert.deepEqual(draw(), [1, 1], 'thrown');
   const car = new THREE.Group(); car.position.set(12, 0, 3); car.add(box(), boxes(4)); scene.add(car); assert.deepEqual(draw(), [6, 1], 'set down'); car.position.x += 0.01; assert.deepEqual(draw(), [1, 6], 'driving off, with all that hangs on it');
-  const birds = boxes(9); scene.add(birds); assert.deepEqual(draw(), [10, 6]); birds.setMatrixAt(4, new THREE.Matrix4().makeTranslation(0, 3, 0)); birds.instanceMatrix.needsUpdate = true; assert.deepEqual(draw(), [1, 15], 'one of a flock has flown up');
-  const later = box(); scene.add(later); for (let i = 0; i < 5; i++) draw(); later.rotation.y = 0.001; assert.deepEqual(draw(), [1, 16], 'a door that stood still for a while');
+  const birds = boxes(9); scene.add(birds); assert.deepEqual(draw(), [10, 6]); birds.setMatrixAt(4, new THREE.Matrix4().makeTranslation(0, 3, 0)); birds.instanceMatrix.needsUpdate = true; assert.deepEqual(draw(), [9, 7], 'one of a flock has flown up, the others sit');
+  const later = box(); scene.add(later); for (let i = 0; i < 5; i++) draw(); later.rotation.y = 0.001; assert.deepEqual(draw(), [9, 8], 'a door that stood still for a while');
 });
 test('a still thing is entered once, also when its corners lie interleaved as in most library models', () => {
   const plain = new THREE.BoxGeometry(1, 1, 1), P = plain.attributes.position, packed = new Float32Array(P.count * 4); for (let i = 0; i < P.count; i++) packed.set([P.getX(i), P.getY(i), P.getZ(i), 0], i * 4);

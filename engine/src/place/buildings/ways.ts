@@ -259,7 +259,7 @@ function leafIn(l: Link): number { const p = l.points, d = l.door!.position; let
 function careful(w: World): World {
   const last = new Vector3(), end = new Vector3(), a = new Vector3(), b = new Vector3();
   return {
-    get version() { return w.version; },
+    get version() { return w.version; }, get fixed() { return w.fixed; }, get patience() { return w.patience; }, stirs: () => w.stirs(),
     ground: (x: number, z: number, y?: number) => w.ground(x, z, y),
     beyond: (x: number, y: number, z: number) => w.beyond(x, y, z),
     free: (...box: Parameters<World['free']>) => w.free(...box),
@@ -270,7 +270,7 @@ function careful(w: World): World {
       if (!w.sees(p, q) || (pair && !w.sees(a, b))) return false;
       return !pair || w.sees(a.setY(a.y - 0.1), b.setY(b.y - 0.1));
     },
-  } satisfies Pick<World, 'version' | 'ground' | 'beyond' | 'free' | 'sees'> as unknown as World;
+  } satisfies Pick<World, 'version' | 'fixed' | 'patience' | 'stirs' | 'ground' | 'beyond' | 'free' | 'sees'> as unknown as World;
 }
 /** What a door costs, in metres one would rather walk. */
 function price(d: Door | null): number { return !d || d.angle > 60 ? 0 : !d.locked ? 0.6 : d.strength > 0 ? 5 + d.strength * 2.5 : 250; }

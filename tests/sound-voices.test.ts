@@ -104,6 +104,12 @@ test('ready lines need no model, and whoever fights or fears gets his cries', as
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
+test('a build that has heard nothing new changes nothing in the repository, whoever was heard first', () => game("g.sound.speak('Copy that.', { voice: 'woman_dispatcher', radio: true }); for (const t of table) g.sound.speak(t, { voice: 'man', over: true });", async (dir, run) => {
+  const say = (text: string, more: object = {}) => ({ voice: 'man', how: 'calm', text, ...more }), all = [say('One is here.'), say('Two are here.', { together: true }), say('Three are here.'), say('Four are here.', { together: true })], memo = () => fs.readFileSync(path.join(dir, 'voices/lines.json'), 'utf8'), heard = (l: object[]) => run({ asked: { lines: l, cast: {} } });
+  await heard(all); const first = memo(); for (const order of [[3, 2, 1, 0], [1, 3, 0, 2]]) { await heard(order.map((i) => all[i]!)); assert.equal(memo(), first, `heard in the order ${order}`); }
+  await heard([say('Five are here.'), ...all]); assert.deepEqual(JSON.parse(memo()).lines.map((l: { text: string }) => l.text), [...JSON.parse(first).lines.map((l: { text: string }) => l.text), 'Five are here.'], 'what is new comes at the end');
+}));
+
 test('what somebody says beside others is recorded as well, and takes nothing away from whoever plays alone', async () => {
   const made = async (together: boolean) => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gecam-voices-'));

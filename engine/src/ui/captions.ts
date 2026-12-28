@@ -1,5 +1,5 @@
 import { tongue, width } from '../core/tongue.ts';
-import { fit, H, type Ink, isJapanese, presence, ringText, romText, romWide, shadowText, thinText, W } from './lettering.ts';
+import { fit, H, type Ink, isJapanese, penOn, presence, ringText, romText, romWide, shadowText, thinText, W } from './lettering.ts';
 import { paintLowerThird } from './network.ts';
 import { DISPLAY } from './rom.ts';
 import { AIR, type Rect, type Room } from './room.ts';
@@ -110,7 +110,7 @@ const written: { key: string; sheet: OffscreenCanvas; at: Extent }[] = [];
 function setting(style: CaptionStyle, text: CaptionText, from: number, to: number, on: Space): { sheet: OffscreenCanvas; at: Extent } {
   const key = JSON.stringify([style, text, from, to, on.samples, on.W]), had = written.find((w) => w.key === key);
   if (had) return had;
-  const sheet = new OffscreenCanvas(on.samples, H), p = sheet.getContext('2d')!; if (written.length > 3) written.shift(); // never written over: a plate may still hold it
+  const p = penOn(on.samples, H), sheet = p.canvas; if (written.length > 3) written.shift(); // never written over: a plate may still hold it
   p.save(); p.setTransform(on.dense, 0, 0, 1, 0, 0); p.textBaseline = 'alphabetic'; p.textAlign = 'left';
   const made = { key, sheet, at: styles[style].paint(p, text, from, to) }; p.restore(); written.push(made);
   return made;

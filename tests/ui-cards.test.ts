@@ -57,8 +57,9 @@ describe('a card on a phone', { timeout: 900000 }, () => {
     for (const shape of ['se', 'flat', 'tall'] as const) {
       const h = await start(shape, { ...CAMERAS.tape!, controls: 'shooter', own: 'yes' }), look = (): Promise<{ later: number[][]; there: number[][]; pops: number }> => h.eval(() => { const { hud } = (globalThis as any).__gecamSession.run.ui, r = (q: any): number[] => [q.x0, q.y0, q.x1, q.y1].map(Math.round); return { later: hud.later.map(r), there: hud.fixed.filter((q: any) => q.what === 'thumb').map(r), pops: hud.over.screen.pops.length }; });
       const before = await look(); assert.ok(before.later.length > 0 && before.pops >= 2 + before.later.length, `${shape}: nothing is known of them: ${JSON.stringify(before)}`);
-      const spells = (await h.eval(watch, [[0, "ui.tell('Orange cones mark the signs. Wait for the others.', { seconds: 9 });"], [2, "return () => { g.input.pressed('shout'); g.input.pressed('map'); };"]], 5)) as Spell[], after = await look();
-      assert.equal(after.later.length, 0, JSON.stringify(after)); for (const r of before.later) assert.ok(after.there.some((q) => q.every((v, i) => Math.abs(v - r[i]!) <= 2)), `${shape}: none came up at ${r}, but at ${JSON.stringify(after.there)}`); assert.equal(spells.length, 1); assert.equal(spells[0]!.places.length, 1, `${shape}: ${told(spells)}`); await h.close();
+      const spells = (await h.eval(watch, [[0, "ui.tell('Orange cones mark the signs. Wait for the others.', { seconds: 9 });"], [2, "return () => { g.input.pressed('shout'); g.input.pressed('map'); };"]], 5)) as Spell[]; let after = await look(); const up = (r: number[]): boolean => after.there.some((q) => q.every((v, i) => Math.abs(v - r[i]!) <= 2));
+      await h.soon(`${shape}: they do not all come up where they were announced, ${JSON.stringify(before.later)}`, async () => { after = await look(); return !after.later.length && before.later.every(up); }, async () => JSON.stringify(after)); // the page lays them out and measures them in rounds of its own, on a slow machine long after that
+      assert.equal(spells.length, 1); assert.equal(spells[0]!.places.length, 1, `${shape}: ${told(spells)}`); await h.close();
     }
   });
 

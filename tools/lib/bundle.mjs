@@ -12,19 +12,26 @@ const STUBS = {
 };
 /**
  * three.js compiles in slices of 8 ms and waits for the next picture after each: right behind a running game, but a world is opened behind a screen that moves by itself, and there most of
- * the time went into waiting. Longer slices, and only a breath between them; `calm` keeps to short ones and to three.js' own wait, for whatever is compiled behind a running game. Whoever compiles a second time, for what has come since, only tells what is ready where it stands now, and with `unmoved` not even that; and a world that nobody wants any more (`off`) is not compiled to its end. What is not found any more stops the build: then three.js has changed, and this has to be looked at again.
+ * the time went into waiting. Longer slices, and only a breath between them; `calm` keeps to short ones and to three.js' own wait, for whatever is compiled behind a running game; and `gate` is what it waits for before it begins, so that two never work in the same picture. Whoever compiles a second time, for what has come since, only tells what is ready where it stands now, and with `unmoved` not even that; and a world that nobody wants any more (`off`) is not compiled to its end. What is not found any more stops the build: then three.js has changed, and this has to be looked at again.
  */
-const HASTE = [['>= _compileYieldInterval;', '>= ( this.calm ? 4 : 30 );'], ["if ( typeof requestAnimationFrame === 'undefined' || (", "if ( ! this.calm || typeof requestAnimationFrame === 'undefined' || ("], ['const scheduler = new CompileScheduler();', 'const scheduler = new CompileScheduler(); scheduler.calm = this.calm;'],
-  ['if ( targetScene === null ) targetScene = scene;', 'if ( targetScene === null ) targetScene = scene; const { off } = this;'], ['for ( const item of compilationPromises ) {', 'for ( const item of compilationPromises ) { if ( off?.aborted ) break;'],
+const HASTE = [['>= _compileYieldInterval;', '>= ( this.calm ? 2 : 30 );'], ["if ( typeof requestAnimationFrame === 'undefined' || (", "if ( ! this.calm || typeof requestAnimationFrame === 'undefined' || ("], ['const scheduler = new CompileScheduler();', 'const scheduler = new CompileScheduler(); scheduler.calm = this.calm; const { gate } = this;'],
+  ['if ( targetScene === null ) targetScene = scene;', 'if ( targetScene === null ) targetScene = scene; const { off } = this;'], ['for ( const item of compilationPromises ) {', 'if ( gate ) { await gate; await scheduler.yield(); } for ( const item of compilationPromises ) { if ( off?.aborted ) break;'],
   ['await yieldToMain();', 'await new Promise( ( r ) => { const c = new MessageChannel(); c.port1.onmessage = () => r(); c.port2.postMessage( 0 ); } );'],
   ['renderObject.group = item.group;', 'renderObject.group = item.group; if ( this._pipelines.isReady( renderObject ) ) { if ( ! this.unmoved ) for ( const f of [ "updateBefore", "updateForRender", "updateAfter" ] ) this._nodes[ f ]( renderObject ); onLoaded(); continue; }']];
+/**
+ * Values that all things share lie in one block of the shader, in the order in which they were made (`forAll` in render/still-draws.ts). Those of the camera are made once, and those of a world with each world: they would stand before
+ * the camera's in the first and behind them in the second. Then the text is another one, and the graphics card builds every shader of the land once more when a player presses Play: a third of a second.
+ */
+const ORDER = ['binding.uniforms.sort( ( a, b ) => a.nodeUniform.node.id - b.nodeUniform.node.id );', 'binding.uniforms.sort( ( a, b ) => ( a.nodeUniform.node.ours ?? 0 ) - ( b.nodeUniform.node.ours ?? 0 ) || a.nodeUniform.node.id - b.nodeUniform.node.id );'];
+/** Puts other lines into a file of three.js, or says that it has changed. */
+const patched = async (file, pairs) => { let s = await fs.promises.readFile(file, 'utf8'); for (const [from, to] of pairs) { if (!s.includes(from)) throw new Error(`three.js has changed: tools/lib/bundle.mjs looks in vain for "${from}"`); s = s.replace(from, to); } return { contents: s, loader: 'js' }; };
 const threeSmall = { name: 'three', setup(b) {
   b.onResolve({ filter: /^three(\/webgpu)?$/ }, () => ({ path: THREE + '/src/Three.WebGPU.js', sideEffects: false }));
   b.onResolve({ filter: /^three\/tsl$/ }, () => ({ path: THREE + '/src/Three.TSL.js', sideEffects: false }));
   b.onResolve({ filter: /^three\/(addons|examples\/jsm)\// }, (a) => ({ path: path.join(THREE, 'examples/jsm', a.path.replace(/^three\/(addons|examples\/jsm)\//, '')), sideEffects: false }));
   b.onResolve({ filter: /\.js$/ }, (a) => { for (const k in STUBS) if (a.path.endsWith(k) && a.importer.includes('/three/src/')) return { path: k, namespace: 'stub' }; });
   b.onLoad({ filter: /.*/, namespace: 'stub' }, (a) => ({ contents: STUBS[a.path] }));
-  b.onLoad({ filter: /three\/src\/renderers\/common\/Renderer\.js$/ }, async (a) => { let s = await fs.promises.readFile(a.path, 'utf8'); for (const [from, to] of HASTE) { if (!s.includes(from)) throw new Error(`three.js has changed: tools/lib/bundle.mjs looks in vain for "${from}"`); s = s.replace(from, to); } return { contents: s, loader: 'js' }; });
+  b.onLoad({ filter: /three\/src\/renderers\/common\/Renderer\.js$/ }, (a) => patched(a.path, HASTE)); b.onLoad({ filter: /three\/src\/renderers\/common\/Bindings\.js$/ }, (a) => patched(a.path, [ORDER]));
 } };
 /** Parts that others reach for by themselves, perhaps long after the test run: a man who draws a gun, a torch that is found, a storm. */
 const ALWAYS = ['fx', 'weapons', 'props', 'light'];

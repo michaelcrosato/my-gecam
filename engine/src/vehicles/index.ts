@@ -154,7 +154,7 @@ export class Vehicles implements VehiclesPart {
   get driven(): { car: Car; who: any }[] { const all: { car: Car; who: any }[] = []; for (const who of playersOf(this.g)) { const car = who.vehicle as unknown; if (car instanceof Car && !car.gone) all.push({ car, who }); } return all; }
 
   step(dt: number): void {
-    const t0 = performance.now(), g = this.g, wet = g.sky.wet, driven = this.driven, F = this.focus; this.time += dt; this.tick++;
+    const t0 = performance.now(), g = this.g, wet = g.sky.wet, driven = this.driven, F = this.focus; this.time += dt; this.tick++; for (const l of this.roads) if (!l.ready()) break; // before somebody asks for it in the middle of a drive
     let n = 0; const eyes = eyesOf(g), at = (p: Vector3): void => { (F[n++] ??= new Vector3()).copy(p); }; if (eyes.length > 1) for (const p of playersOf(g)) at(driven.find((d) => d.who === p)?.car.position ?? eyes[p.n - 1]!.position); else for (const d of driven) at(d.car.position); if (!n) at(eyes[0]!.position); F.length = n;
     for (const c of this.all) {
       const p = driven.some((d) => d.car === c); if (p === c.player) continue; c.player = p; if (p) { c.help = this.help; c.start(); continue; }

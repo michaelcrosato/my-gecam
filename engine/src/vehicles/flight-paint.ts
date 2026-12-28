@@ -1,8 +1,9 @@
 import { type MeshStandardMaterial, MeshStandardNodeMaterial, Vector3 } from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import type { P3 } from './flight-kit.ts';
+import { fixed } from '../render/still-draws.ts';
 
-const { clamp, exp, float, length, materialColor, materialRoughness, max, min, mix, mx_noise_float, normalGeometry, positionGeometry, smoothstep, uniform, vec3, vec4 } = TSL as any;
+const { clamp, exp, float, length, materialColor, materialRoughness, max, min, mix, mx_noise_float, normalGeometry, positionGeometry, smoothstep, vec3, vec4 } = TSL as any;
 const COPIED = ['name', 'color', 'map', 'bumpMap', 'bumpScale', 'normalMap', 'normalScale', 'roughness', 'roughnessMap', 'metalness', 'metalnessMap', 'emissive', 'emissiveMap', 'emissiveIntensity', 'side', 'userData'] as const;
 
 export interface Weathering {
@@ -23,7 +24,7 @@ export interface Weathering {
 export function weathered(m: MeshStandardMaterial, o: Weathering): MeshStandardMaterial {
   const w = new MeshStandardNodeMaterial() as any; for (const k of COPIED) if ((m as any)[k] !== undefined) w[k] = (m as any)[k];
   // What differs from one aircraft to the next is a uniform, so that all of a kind share one shader.
-  const at = (q: readonly number[]) => uniform(new Vector3(q[0], q[1], q[2])), p = positionGeometry.sub(at(o.at ?? [0, 0, 0])), n = normalGeometry, how = uniform(o.dirt), s = uniform((o.seed % 97) * 1.7), wide = mx_noise_float(p.mul(vec3(1.9, 1.9, 0.8)).add(s)), mid = mx_noise_float(p.mul(5.5).add(s));
+  const at = (q: readonly number[]) => fixed(new Vector3(q[0], q[1], q[2])), p = positionGeometry.sub(at(o.at ?? [0, 0, 0])), n = normalGeometry, how = fixed(o.dirt), s = fixed((o.seed % 97) * 1.7), wide = mx_noise_float(p.mul(vec3(1.9, 1.9, 0.8)).add(s)), mid = mx_noise_float(p.mul(5.5).add(s));
   // Fine lines run with the air, front to back, and begin at seams and rivets.
   const line = mx_noise_float(vec3(p.x.mul(34), p.y.mul(34), p.z.mul(1.1)).add(s)), runs = smoothstep(0.12, 0.62, line).mul(smoothstep(-0.35, 0.45, wide)), under = smoothstep(-0.85, 0.05, n.y).oneMinus(), belly = under.mul(mid.mul(0.35).add(0.5));
   let soot: any = float(0);

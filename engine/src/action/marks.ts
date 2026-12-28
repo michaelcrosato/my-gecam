@@ -1,8 +1,9 @@
 import { InstancedBufferAttribute, InstancedMesh, Matrix4, MeshStandardNodeMaterial, type Object3D, PlaneGeometry, Quaternion, type Texture, Vector3 } from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import type { Surface } from '../contract.ts';
+import { forAll } from '../render/still-draws.ts';
 
-const { attribute, normalMap, texture, uv, varying, vec2, vec3, float, screenCoordinate, uniform, fract, dot } = TSL as any;
+const { attribute, normalMap, texture, uv, varying, vec2, vec3, float, screenCoordinate, fract, dot } = TSL as any;
 export type MarkKind = 'bullet' | 'crack' | 'scorch' | 'blood' | 'footprint' | 'skid' | 'oil';
 
 /** What a game asks for, and the steps of people and players: these have places of their own, or a minute of walking about would wipe out the tracks that a game has laid. */
@@ -27,7 +28,8 @@ export class Marks {
   private held: { on: Object3D; base: Matrix4; local: Matrix4; seen: Matrix4 }[] = [];
   private total = 0;
   private dirty = 2;
-  private tick = uniform(0);
+  private any = false;
+  private tick = forAll(0);
 
   constructor(sheet: Texture, relief: Texture) {
     for (const k in KINDS) { this.first[k as Kind] = this.total; this.count[k as Kind] = 0; this.total += KINDS[k as Kind].room; }
@@ -68,12 +70,13 @@ export class Marks {
     this.data.setXYZW(slot, cell % 4, Math.floor(cell / 4), k.rough, o.tone ?? 1);
     const on = o.on ?? null;
     if (on) { on.updateWorldMatrix(true, false); this.held[slot] = { on, base: m.clone(), local: new Matrix4().copy(on.matrixWorld).invert().multiply(m), seen: on.matrixWorld.clone() }; } else delete this.held[slot];
-    this.dirty = 2;
+    this.dirty = 2; this.any = true;
     return true;
   }
 
-  frame(index: number): void {
-    this.tick.value = index % 64;
+  /** Before each picture. As long as there is none they are not drawn, but in the first pictures (`early`) all the same, so that their shader is there. */
+  frame(index: number, early: boolean): void {
+    this.mesh.visible = early || this.any; this.tick.value = index % 64;
     // Doors, cars and people carry their holes with them; what is gone takes them along.
     for (let i = 0; i < this.total; i++) {
       const h = this.held[i];

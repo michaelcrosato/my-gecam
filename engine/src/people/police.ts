@@ -3,6 +3,8 @@ import type { Done, Game, Person, Place, Target, Vehicle } from '../contract.ts'
 import { choose, fail, options } from '../core/errors.ts';
 import { heardBy, tells } from '../core/link.ts';
 import { inNameOf, mayBeSeen, playersOf } from '../core/seats.ts';
+import type { World } from '../world/index.ts';
+import { Patience } from '../world/paths.ts';
 import type { People } from './index.ts';
 import { type Enemy, Fighter, headOf, Watcher } from './mind.ts';
 import type { Person as Human } from './person.ts';
@@ -162,7 +164,7 @@ export class Suspect extends Watcher {
     if (this.way && !this.turned && this.will > 0.3) { this.turned = true; p.glanceAt(v.copy(this.way.at).setY(this.way.at.y + 1.4).clone(), 0.7); } if (this.t < this.slow) return;
     if (this.x.to && !this.bolts) { this.bolts = 1; this.way = { at: this.x.to, low: false }; return this.run(); }
     if (this.yields || (p.child && this.clock >= this.wakes)) return this.comply(); if (this.will <= 0) return; if (!f && this.clock - this.heardAt > 2.5) { this.to('waits'); this.sayIn = p.rng.range(0.8, 2.5); return; }
-    if ((this.fuse -= dt) > 0) return; const c = this.x.courage; if (this.x.gun && c >= 0.4) this.reach(); else if (c < 0.6 && this.way && this.ran < 2) this.run(); else if (this.x.gun) this.reach(); else { this.to('refuses'); this.set('refuses'); this.sayIn = 0; this.fuse = p.rng.range(9, 15); p.body.handsUp = 0; }
+    if ((this.fuse -= dt) > 0) return; const c = this.x.courage; if (this.x.gun && c >= 0.4) this.reach(); else if (c < 0.6 && this.exits && this.t < this.slow + 2) return; /* he is still looking for a way out */ else if (c < 0.6 && this.way && this.ran < 2) this.run(); else if (this.x.gun) this.reach(); else { this.to('refuses'); this.set('refuses'); this.sayIn = 0; this.fuse = p.rng.range(9, 15); p.body.handsUp = 0; }
   }
   /** Knows that they are in the house, but nobody is here yet. */
   private waits(f: Enemy | null): void {
@@ -243,7 +245,7 @@ export class Suspect extends Watcher {
   private hidden(f: Enemy | null): void { if (!f || this.t < 0.6) return; this.will *= 0.55; this.fuse = 2.2; this.think(this.p.rng.range(0.25, 0.5)); }
   /** Pulls a door shut behind him. */
   private shuts(): void { const p = this.p; for (const d of this.people.police.doors()) if (!d.moving && d.angle > 8 && !d.broken && Math.abs(d.position.y - p.position.y) < 1) { const x = d.position.x - p.position.x, z = d.position.z - p.position.z, l = Math.hypot(x, z); if (l > 0.75 && l < 1.5 && x * p.velocity.x + z * p.velocity.z < 0) { void d.close(); this.behindMe = d; } } }
-  /** A place they do not see and a way there that does not lead past them. One place in every step. */
+  /** A place they do not see and a way there that does not lead past them. One place in every step, and a long way takes several: he is thinking, and nobody has to wait for that. */
   private *search(): Generator<undefined, Hideout | null> {
     const p = this.p, W = this.g.world, r = p.rng, from = p.position.clone(), turn = r.range(0, 360), list: { h: Hideout; s: number; found?: true }[] = [], inside = (q: Vector3): boolean => (W as unknown as { inside(p: Vector3): boolean }).inside(v.set(q.x, q.y + 1.1, q.z)), they = () => this.foes.filter((f) => (f.who as any).alive !== false && (f.who as any).position).map((f) => (f.who as any).position as Vector3), of = they().length ? they() : [this.at.clone()];
     for (const h of this.x.hides) if (flat(h.at, from) < 22 && !this.people.police.taken.has(h) && !of.some((o) => flat(o, h.at) < 3 || W.sees(b.set(o.x, o.y + 1.6, o.z), a.copy(h.at).setY(h.at.y + (h.low ? 0.6 : 1.2))))) list.push({ h, s: 30 - flat(h.at, from) * 0.5 + r.range(0, 6) });
@@ -253,7 +255,7 @@ export class Suspect extends Watcher {
       list.push({ found: true, h: { at: q }, s: Math.min(...of.map((o) => flat(o, q))) - l * 0.35 + r.range(0, 3) - (open ? 14 : 0) }); // out of sight, or far away if there is nothing to hide behind
     }
     // He may have thought of a place in the neighbours' house, and that is one closed block: a search for the way from there would go through all of it, tens of thousands of rays, before it finds none.
-    const here = inside(from); list.sort((m, n) => n.s - m.s); for (const { h, found } of list.slice(0, 7)) { yield; const q = h.at; if (found && !here && inside(q)) continue; const w = W.path(q, from), end = w[w.length - 1]; if (!end || flat(end, from) > 0.4 || Math.abs(end.y - from.y) > 1) continue; let s = q, free = true, long = 0; for (const e of w) { long += s.distanceTo(e); for (const o of they()) { const dx = e.x - s.x, dz = e.z - s.z, k = clamp(((o.x - s.x) * dx + (o.z - s.z) * dz) / (dx * dx + dz * dz || 1), 0, 1); if (Math.hypot(s.x + dx * k - o.x, s.z + dz * k - o.z) < 1.8 && Math.abs(o.y - s.y) < 1.5) free = false; } s = e; } if (!free || long > 32) continue; yield; if (this.people.follows(q)) return h; }
+    const here = inside(from), time = new Patience(W as unknown as World); list.sort((m, n) => n.s - m.s); for (const { h, found } of list.slice(0, 7)) { yield; const q = h.at; if (found && !here && inside(q)) continue; let w: Vector3[] | undefined; while (!(w = time.try(() => W.path(q, from)))) yield; const end = w[w.length - 1]; if (!end || flat(end, from) > 0.4 || Math.abs(end.y - from.y) > 1) continue; let s = q, free = true, long = 0; for (const e of w) { long += s.distanceTo(e); for (const o of they()) { const dx = e.x - s.x, dz = e.z - s.z, k = clamp(((o.x - s.x) * dx + (o.z - s.z) * dz) / (dx * dx + dz * dz || 1), 0, 1); if (Math.hypot(s.x + dx * k - o.x, s.z + dz * k - o.z) < 1.8 && Math.abs(o.y - s.y) < 1.5) free = false; } s = e; } if (!free || long > 32) continue; yield; const at = this.people.stand(); let can: boolean | undefined; while ((can = time.try(() => this.people.follows(q, at))) === undefined) yield; if (can) return h; }
     return null;
   }
 }

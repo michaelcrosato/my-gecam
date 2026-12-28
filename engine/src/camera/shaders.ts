@@ -355,7 +355,7 @@ fn pick(at: f32, l: i32) -> vec3f {
   let x = clamp(at, 0.0, w - 1.0); let i = floor(x); let a = i32(i);
   return mix(textureLoad(field, vec2i(a, l), 0).xyz, textureLoad(field, vec2i(min(a + 1, i32(w) - 1), l), 0).xyz, x - i) * e;
 }
-@compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) {
+@compute @workgroup_size(64) fn main(@builtin(global_invocation_id) id: vec3u) {
   let size = vec2i(textureDimensions(field)); let l = i32(id.x);
   if (l >= size.y) { return; }
   let f = i32(U.frame); let L = f32(f % 100000) * U.perField + f32(l);

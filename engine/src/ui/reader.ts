@@ -1,6 +1,6 @@
 import type { Done, Game } from '../contract.ts';
 import type { Hud } from './hud.ts';
-import type { Ink } from './lettering.ts';
+import { type Ink, penOn } from './lettering.ts';
 import { type Leaf, type Lit, type Page, paintPaper, sheetTime, specks } from './paper.ts';
 import type { Space } from './space.ts';
 
@@ -93,41 +93,50 @@ export class Reader {
   area(on: Space): { x0: number; y0: number; x1: number; y1: number } | null { const n = this.now; if (!n || n.away >= 0) return null; const l = this.leaf(n, n.at), { k, x, y } = this.held(n, on); return { x0: x + l.x * k, y0: y + l.y * k, x1: x + (l.x + l.w) * k, y1: Math.min(on.H, y + (l.y + l.h) * k) }; }
 
   private leaf(n: Reading, i: number): Leaf { return (n.leaves[i] ??= paintPaper(n.pages[i], n.lit)); }
+  /** Paints on: one part of it, or all that is left. */
+  private on(l: Leaf, all: boolean): boolean { while (l.rest) { if (l.rest.next().done) l.rest = null; l.canvas.getContext('2d')!.getImageData(0, 0, 1, 1); /* a canvas only takes notes until somebody looks at it */ if (!all) break; } return !l.rest; }
   /** Under everything the machine writes: this is in front of the lens, not on the tape. */
   paint(c: Ink, on: Space): void {
     const n = this.now;
     if (!n) return;
     const out = n.away >= 0 ? ease(n.away / DOWN) : 0, into = 1 - ease(n.t / UP), here = (1 - out) * (1 - into * 0.6);
     c.fillStyle = `rgba(3,4,7,${0.36 * here})`; c.fillRect(0, 0, on.W, on.H); // bright paper makes the iris close: the world behind it gets darker
+    // Coming up it is below the edge for its first pictures: time to paint this sheet and the one behind it. Those after them are painted while he reads.
+    const seen = into < 0.93, ready = this.on(this.leaf(n, n.at), seen), more = n.pages.length - n.at; if (more > 1) this.on(this.leaf(n, n.at + 1), seen); if (more > 2 && ready && n.turned > TURN) this.on(this.leaf(n, n.at + 2), false); if (!seen) return;
     const hand = this.held(n, on); c.translate(hand.x, hand.y); c.scale(hand.k, hand.k);
     const k = ease(n.turned / TURN), sway = { x: 2.1 * Math.sin(n.t * 0.93) + 0.9 * Math.sin(n.t * 2.31 + 1), y: 1.7 * Math.sin(n.t * 1.13 + 2) + 0.7 * Math.sin(n.t * 2.7), r: 0.0042 * Math.sin(n.t * 0.71 + 0.5) + 0.0018 * Math.sin(n.t * 1.9) };
     // The next sheet peeps out from under this one.
-    const lay = (i: number, x: number, y: number, r: number): void => { if (i >= 0 && i < n.pages.length) this.lay(c, n, i, sway.x + x, sway.y + y + into * 480 + (n.way ? 0 : out * 500), sway.r + r + into * 0.09 + out * 0.05); };
+    const lay = (i: number, x: number, y: number, r: number): void => { if (i >= 0 && i < n.pages.length) this.lay(c, on, n, i, sway.x + x, sway.y + y + into * 480 + (n.way ? 0 : out * 500), sway.r + r + into * 0.09 + out * 0.05); };
     const gone = n.way * out * 660 + n.push, fly = (q: number): [number, number, number] => [n.way * q * q * 660, 46 * q, n.way * 0.2 * q], settle = n.turned < TURN && !n.back ? 1 - k : 0;
     if (n.at + 1 < n.pages.length && n.away < 0) lay(n.at + 1, 6, 7, 0.022);
     if (n.turned < TURN && n.back) { const [x, y, r] = fly(1 - k); lay(n.at, x, y, r); }
     else { lay(n.at, gone + 6 * settle, 7 * settle, 0.022 * settle + (gone / 660) * 0.16); if (n.turned < TURN) { const [x, y, r] = fly(k); lay(n.at - 1, x, y, r); } }
   }
-  private lay(c: Ink, n: Reading, i: number, x: number, y: number, turn: number): void {
+  private lay(c: Ink, on: Space, n: Reading, i: number, x: number, y: number, turn: number): void {
     const l = this.leaf(n, i), mid = Math.min(l.h, 400) / 2, soft = i === n.at ? 1 - ease((n.t - 0.34) / 0.4) : 0;
     c.save(); c.translate(l.x + l.w / 2 + x, l.y + mid + y); c.rotate(l.tilt + turn); c.translate(-l.w / 2, -mid);
     if (n.pages.length > 1 && i < n.pages.length - 1) { c.fillStyle = 'rgba(16,11,6,.12)'; for (const q of [2, 4.5, 7.5]) c.fillRect(q * 0.7, q, l.w, l.h); } // its shadow on the sheet below
     if (soft < 1) { c.globalAlpha = 1; c.drawImage(l.canvas, 0, 0, l.w, l.h); }
     if (soft > 0) { c.globalAlpha = soft; c.drawImage(blurred(l), 0, 0, l.w, l.h); } // not yet in focus
     if (n.noise > 0.05) { // the sensor's noise in poor light, new in every picture
-      const q = specks(), at = Math.floor(n.t * 60);
-      c.globalAlpha = 0.16 * n.noise; c.beginPath(); c.rect(2, 2, l.w - 4, l.h - 4); c.clip();
-      for (let v = -((at * 97) % 300); v < l.h; v += 300) for (let u = -((at * 61) % 340); u < l.w; u += 340) c.drawImage(q, u, v, 340, 300);
+      const at = Math.floor(n.t * 60), m = c.getTransform(), q = grainOf(on.dense), { width: a, height: b } = q; c.globalAlpha = 0.16 * n.noise; c.beginPath(); c.rect(2, 2, l.w - 4, l.h - 4); c.clip();
+      // It belongs to the sensor and not to the paper: it lies straight, dot on dot, which is ten times as quick to paint as turned and stretched.
+      const xs = [0, l.w].flatMap((x) => [m.e + x * m.a, m.e + x * m.a + l.h * m.c]), ys = [0, l.w].flatMap((x) => [m.f + x * m.b, m.f + x * m.b + l.h * m.d]), x1 = Math.min(on.samples, Math.max(...xs)), y1 = Math.min(on.H, Math.max(...ys)); c.setTransform(1, 0, 0, 1, 0, 0);
+      const from = (lo: number, step: number, size: number): number => Math.max(0, lo) - (((Math.max(0, lo) - at * step) % size) + size) % size;
+      for (let v = from(Math.floor(Math.min(...ys)), 97, b); v < y1; v += b) for (let u = from(Math.floor(Math.min(...xs)), 91, a); u < x1; u += a) c.drawImage(q, u, v);
     }
     c.restore();
   }
 }
 
+let grain: OffscreenCanvas | null = null;
+/** The specks as large as a sensor's noise is in the sheet. */
+function grainOf(dense: number): OffscreenCanvas { const w = Math.round(340 * dense), h = 300; if (grain?.width !== w) { const c = penOn(w, h); c.drawImage(specks(), 0, 0, w, h); grain = c.canvas; } return grain; }
 const softs = new WeakMap<Leaf, OffscreenCanvas>();
 /** The sheet as a lens sees it that still looks into the distance: shrunk, and drawn large again. */
 function blurred(l: Leaf): OffscreenCanvas {
   let b = softs.get(l);
-  if (!b) { b = new OffscreenCanvas(Math.ceil(l.w / 9), Math.ceil(l.h / 9)); const c = b.getContext('2d')!; c.imageSmoothingQuality = 'high'; c.drawImage(l.canvas, 0, 0, b.width, b.height); softs.set(l, b); }
+  if (!b) { const c = penOn(Math.ceil(l.w / 9), Math.ceil(l.h / 9)); b = c.canvas; c.imageSmoothingQuality = 'high'; c.drawImage(l.canvas, 0, 0, b.width, b.height); softs.set(l, b); }
   return b;
 }
 

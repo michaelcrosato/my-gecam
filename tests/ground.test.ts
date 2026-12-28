@@ -32,6 +32,11 @@ describe('the ground round the lens', () => {
     for (let i = 0; i < 600; i++) { eye.x -= 1.5 / 60; n = 0; floor.follow(eye, false); if (i > 200) most = Math.max(most, n); } assert.ok(most <= 90, `${most} rays in one picture`); assert.equal(at(eye.x - 1, 0.6)[1], 'grass'); for (let i = 0; i < 200; i++) floor.follow(eye, false); n = 0; assert.ok(!floor.follow(eye, false) && n === 0, 'asks again although nothing has changed');
     world.add(plate(3, 0.02, 3), { at: [eye.x, 0.01, 0], surface: 'gravel' }); for (let i = 0; i < 300; i++) floor.follow(eye, false); assert.equal(at(eye.x, 0.4)[1], 'gravel');
   });
+  test('goes to the card as it is, though only what has changed is sent: walking along, after a cut, and when something is taken away', () => {
+    const { world, floor } = yard(), eye = V(0, 1.6, 0), card = new Float32Array(floor.map.length).fill(NaN), sent: number[] = [], picture = (cut = false): void => { let n = 0; if (floor.follow(eye, cut)) floor.send((from, count) => { card.set(floor.map.subarray(from, from + count), from); n += count; }); sent.push(n); let odd = 0; for (let i = 0; i < card.length; i++) if (!Object.is(card[i], floor.map[i])) odd++; assert.equal(odd, 0, `picture ${sent.length}: ${odd} numbers are not what they should be`); };
+    picture(true); assert.equal(sent[0], floor.map.length, 'at first all of it'); for (let i = 0; i < 400; i++) { eye.x -= 0.03; eye.z += i % 90 < 45 ? 0.02 : -0.03; picture(); } const mean = sent.slice(1).reduce((a, b) => a + b, 0) / 400; assert.ok(mean < floor.map.length * 0.06, `${((100 * mean) / floor.map.length).toFixed(1)} % of it in every picture`);
+    const slab = plate(3, 0.02, 3); world.add(slab, { at: [eye.x, 0.01, eye.z], surface: 'gravel' }); for (let i = 0; i < 200; i++) picture(); world.remove(slab); for (let i = 0; i < 60; i++) picture(); eye.set(5, 1.6, -3); picture(true); for (let i = 0; i < 30; i++) picture();
+  });
 });
 
 /** A world of a game's own with a map of the ground round a lens; `kinds` are the grounds that things lie on, and `lies` says how many square metres that is. */

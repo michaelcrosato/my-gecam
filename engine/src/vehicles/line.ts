@@ -70,18 +70,22 @@ export class Line {
   }
 
   /** The fast way round: pulls a string through the bends, staying `margin` metres off the edges. */
-  private pull(): Float32Array {
-    if (this.racing) return this.racing;
+  private pull(): Float32Array { while (!this.racing) this.ready(); return this.racing; }
+  private pulling: Generator<undefined, void, void> | null = null;
+  /** Works a little on what drivers will ask for: a tenth of a millisecond or two. True when all of it is there. Whoever cannot wait gets the rest at once. */
+  ready(): boolean { if (!this.racing) { this.pulling ??= this.string(); if (this.pulling.next().done) this.pulling = null; } return !!this.racing; }
+  /** Bend and banking at each sample. */
+  private bends = new Float64Array(0); private leans = new Float64Array(0);
+  private *string(): Generator<undefined, void, void> {
     const n = this.n, w = Math.max(0, this.half - 1.35), e = new Float32Array(n), X = new Float64Array(n), Z = new Float64Array(n), nx = new Float32Array(n), nz = new Float32Array(n);
-    for (let i = 0; i < n; i++) { this.at(i * this.ds); X[i] = this.x; Z[i] = this.z; nx[i] = -this.hz; nz[i] = this.hx; }
+    const bends = new Float64Array(n), leans = new Float64Array(n); for (let i = 0; i < n; i++) { this.at(i * this.ds); X[i] = this.x; Z[i] = this.z; nx[i] = -this.hz; nz[i] = this.hx; bends[i] = this.k; leans[i] = this.lean; if (i % CHUNK === CHUNK - 1) yield; } this.bends = bends; this.leans = leans;
     const at = (i: number): number => (this.closed ? ((i % n) + n) % n : i < 0 ? 0 : i >= n ? n - 1 : i);
-    for (const s of [32, 16, 8, 4, 2, 1]) for (let round = 0; round < (s > 4 ? 24 : 40); round++) for (let i = 0; i < n; i++) {
+    for (const s of [32, 16, 8, 4, 2, 1]) for (let round = 0; round < (s > 4 ? 24 : 40); round++) { yield; for (let i = 0; i < n; i++) {
       const a = at(i - s), b = at(i + s); if (a === i || b === i) continue; const mx = (X[a] + nx[a] * e[a] + X[b] + nx[b] * e[b]) / 2, mz = (Z[a] + nz[a] * e[a] + Z[b] + nz[b] * e[b]) / 2, want = (mx - X[i]) * nx[i] + (mz - Z[i]) * nz[i], v = e[i] + (want - e[i]) * 0.6; e[i] = v > w ? w : v < -w ? -w : v;
-    }
+    } }
     const K = new Float32Array(n), px = (i: number) => X[i] + nx[i] * e[i], pz = (i: number) => Z[i] + nz[i] * e[i];
     for (let i = 0; i < n; i++) { const a = at(i - 3), b = at(i + 3), ax = px(i) - px(a), az = pz(i) - pz(a), bx = px(b) - px(i), bz = pz(b) - pz(i), la = Math.hypot(ax, az), lb = Math.hypot(bx, bz); K[i] = la && lb ? (ax * bz - az * bx) / (la * lb) / ((la + lb) / 2) : 0; }
     this.racingK = K; this.racing = e;
-    return e;
   }
   /** Side of the racing line at a distance. */
   fast(d: number): number { const e = this.pull(), q = this.wrap(d) / this.ds, i = Math.floor(q) % this.n, j = this.closed ? (i + 1) % this.n : Math.min(this.n - 1, i + 1), t = q - Math.floor(q); return e[i] * (1 - t) + e[j] * t; }
@@ -95,17 +99,17 @@ export class Line {
   speeds(grip: number, down: number, brake: number, race: boolean, wet = 0, most = 99): Float32Array {
     const key = `${grip.toFixed(2)}|${down.toFixed(6)}|${brake.toFixed(2)}|${race}|${wet.toFixed(2)}|${most.toFixed(2)}`; let v = this.limits.get(key);
     if (v) return v;
-    const n = this.n, K = race ? (this.pull(), this.racingK!) : null; v = new Float32Array(n);
+    this.pull(); const n = this.n, K = race ? this.racingK! : null, { bends: B, leans } = this; v = new Float32Array(n);
     const bends = new Float32Array(n), tilt = new Float32Array(n), trust = new Float32Array(n); // a car never finds all of its grip, least of all in a hairpin, where it is still turning in
     // Grip at a point and speed, with what the banking gives or takes: a banked bend carries part of the car and presses on the tyres, which then hold a little less for their load.
     const holds = (i: number, u: number): number => { const t = tilt[i], g = grip * trust[i] * damp(wet, u), hold = (x: number) => (x + t) / Math.max(0.45, 1 - x * t), N = Math.max(0, (1 + hold(g) * t) / Math.sqrt(1 + t * t) - 1); return hold(g * (1 - (0.15 * N) / (1 + 0.35 * N))); };
     for (let i = 0; i < n; i++) {
-      let k = K ? K[i] : 0; if (!K) for (let j = -1; j <= 1; j++) k += this.at((i + j) * this.ds).k / 3; this.at(i * this.ds); tilt[i] = Math.max(-0.2, Math.min(0.62, -this.lean * Math.sign(k))); const q = (bends[i] = Math.abs(k)); trust[i] = 0.97 - 0.07 * Math.max(0, Math.min(1, (q - 0.006) / 0.034));
+      let k = K ? K[i] : 0; if (!K) for (let j = -1; j <= 1; j++) k += (i + j < 0 || i + j >= n ? this.at((i + j) * this.ds).k : B[i + j]) / 3; tilt[i] = Math.max(-0.2, Math.min(0.62, -leans[i] * Math.sign(k))); const q = (bends[i] = Math.abs(k)); trust[i] = 0.97 - 0.07 * Math.max(0, Math.min(1, (q - 0.006) / 0.034));
       const most = (u: number): number => { const a = q - down * damp(wet, u) * G; return a <= 1e-5 ? 140 : Math.min(140, Math.sqrt((holds(i, u) * G) / a)); };
       let top = most(0); if (wet > 0.6 && top > 28) { let lo = 28, hi = top; for (let r = 0; r < 12; r++) { const u = (lo + hi) / 2; if (most(u) >= u) lo = u; else hi = u; } top = lo; } v[i] = top;
     }
     // Brake early enough: from each point back along the road, with what grip the bend leaves over.
-    for (let round = 0; round < (this.closed ? 2 : 1); round++) for (let i = n - 1; i >= 0; i--) { const j = i + 1 < n ? i + 1 : this.closed ? 0 : i, w = v[j], f = damp(wet, w), k = K ? bends[i] : Math.abs(this.at(i * this.ds).k), side = Math.min(1, (w * w * k) / (holds(i, w) * G + down * f * G * w * w)), a = Math.min(most, brake * f) * G * Math.sqrt(Math.max(0.12, 1 - side * side)); v[i] = Math.min(v[i], Math.sqrt(w * w + 2 * a * this.ds)); }
+    for (let round = 0; round < (this.closed ? 2 : 1); round++) for (let i = n - 1; i >= 0; i--) { const j = i + 1 < n ? i + 1 : this.closed ? 0 : i, w = v[j], f = damp(wet, w), k = K ? bends[i] : Math.abs(B[i]), side = Math.min(1, (w * w * k) / (holds(i, w) * G + down * f * G * w * w)), a = Math.min(most, brake * f) * G * Math.sqrt(Math.max(0.12, 1 - side * side)); v[i] = Math.min(v[i], Math.sqrt(w * w + 2 * a * this.ds)); }
     this.limits.set(key, v);
     return v;
   }

@@ -135,7 +135,7 @@ export class View {
     world.table.flush(enc);
     this.lighting.render(enc, { camera: this.camera, time, exposure: s.exposure, wet: world.wet, heat: world.heat }, this.gbuffer, tex, world.rays, world.lamps, world.sky, world.table);
     const air = world.air ?? CLEAR_AIR, shared = this.lighting.shared, size = [this.lighting.width, this.lighting.height];
-    this.air.shine(enc, shared, air, some);
+    this.air.shine(enc, shared, air, some, this.recorder.scout(enc, this.lighting.motion), this.lighting.weak);
     q.submit([enc.finish()]);
     const drew = this.layer.render(world.scene, this.camera, world.seeThrough, s.exposure, this.air.texture);
     enc = this.gpu.device.createCommandEncoder({ label: 'camera' });

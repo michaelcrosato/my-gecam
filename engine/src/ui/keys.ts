@@ -1,12 +1,12 @@
 import type { Control } from '../input/prompts.ts';
-import { FACE, type Ink } from './lettering.ts';
+import { FACE, type Ink, penOn } from './lettering.ts';
 import { DISPLAY, dots, spell } from './rom.ts';
 
 /**
  * Buttons as a character generator of the time would have drawn them: a light plate with a dark sign on it, no colours, so that worn tape leaves them readable from across the room. One drawing for all
  * machines; those that write in dots get it in dots.
  */
-export interface Plate { sheet: OffscreenCanvas; /** Units wide and high. */ w: number; h: number }
+export interface Plate { sheet: OffscreenCanvas; /** Units wide and high. */ w: number; h: number; /** The same in black. */ dark?: OffscreenCanvas }
 /** How it is drawn: in dots of this size, or smoothly; with which letters. */
 export interface Print { high: number; dot?: { dx: number; dy: number }; font: string; /** Room between two letters, in parts of their size. */ track?: number }
 
@@ -68,7 +68,7 @@ export function plate(k: Control, print: Print): Plate {
   const wideText = type ? measure.measureText(text).width - (print.track ?? 0) * size : dot ? spell(DISPLAY, text).length * DISPLAY.w * dot.dx : 0, disced = /^[LR]3$|^fn|^ps$/.test(control) || stick !== null || (k.style === 'xbox' && /^(cross|circle|square|triangle)$/.test(control));
   const both = stick?.[1] === 'y', sides = stick?.[1] === 'x' ? 2 : both || ((stick || /^mouse movement\./.test(control)) && way) ? 1 : control === 'mouse movement' ? 2 : 0, side = sides * h * 0.36, body = text ? (disced ? Math.max(h, wideText + h * 0.3) : Math.max(h * 0.86, wideText + h * 0.36)) : /^(Mouse|mouse|Wheel)/.test(control) ? h * 0.72 + (/^Wheel/.test(control) ? h * 0.52 : 0) : SIGNS[control] ? h * SIGNS[control][0] : h, w = body + side;
   // In dots: one pixel each. Smooth: three to a unit, and the sheet makes less of them.
-  const sx = dot ? 1 / dot.dx : FINE, sy = dot ? 1 / dot.dy : FINE, W = Math.max(1, Math.round(w * sx)), H = Math.max(1, Math.round(h * sy)), sheet = new OffscreenCanvas(W, H), c = sheet.getContext('2d', { willReadFrequently: !!dot })!, p: Pen = { c, h };
+  const sx = dot ? 1 / dot.dx : FINE, sy = dot ? 1 / dot.dy : FINE, W = Math.max(1, Math.round(w * sx)), H = Math.max(1, Math.round(h * sy)), c = penOn(W, H), sheet = c.canvas, p: Pen = { c, h };
   c.scale(sx, sy); const x0 = sides === 2 || (sides === 1 && way === 'left') ? h * 0.36 : 0;
   if (way && !stick && control in ARROWS) { round(p, 0, 0, w, h, h * 0.16); arrow(p, w / 2, h / 2, h * 0.27, way); }
   else if (way && control in WAYS) dpad(p, w, way); else if (control === 'dpad') dpad(p, w, null);
@@ -86,9 +86,13 @@ export function plate(k: Control, print: Print): Plate {
   }
   const out = { sheet, w, h }; if (made.size > 200) made.clear(); made.set(key, out); return out;
 }
+/** The same all in black, for its rim. Kept: a filter would do it too, but it takes the whole sheet for each stroke, two thousandths of a second every time. */
+function darkOf(p: Plate): OffscreenCanvas {
+  if (!p.dark) { const { width, height } = p.sheet, c = penOn(width, height); p.dark = c.canvas; c.drawImage(p.sheet, 0, 0); c.globalCompositeOperation = 'source-in'; c.fillStyle = '#000'; c.fillRect(0, 0, width, height); } return p.dark;
+}
 /** Lays it down, its upper left corner at `x`, `y`, on whole samples and even lines like everything a machine writes. `edge`: a dark rim of so many units, or a hard shadow to the lower right. */
 export function paintPlate(c: Ink, p: Plate, x: number, y: number, { edge = 0, shadow = 0, dots: on = false }: { edge?: number; shadow?: number; dots?: boolean } = {}): void {
   c.save(); const m = c.getTransform(), left = (Math.round(x * m.a + m.e) - m.e) / m.a, top = on ? 2 * Math.round((y + m.f) / 2) - m.f : y; c.imageSmoothingEnabled = !on; c.imageSmoothingQuality = 'high';
-  if (edge || shadow) { c.filter = 'brightness(0)'; for (const [dx, dy] of edge ? [[-edge, 0], [edge, 0], [0, -edge], [0, edge]] : Array.from({ length: shadow }, (_, i) => [i + 1, i + 1])) c.drawImage(p.sheet, left + dx, top + dy, p.w, p.h); c.filter = 'none'; }
+  if (edge || shadow) { const dark = darkOf(p); for (const [dx, dy] of edge ? [[-edge, 0], [edge, 0], [0, -edge], [0, edge]] : Array.from({ length: shadow }, (_, i) => [i + 1, i + 1])) c.drawImage(dark, left + dx, top + dy, p.w, p.h); }
   c.drawImage(p.sheet, left, top, p.w, p.h); c.restore();
 }

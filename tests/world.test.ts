@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import * as THREE from 'three/webgpu';
 import { Props } from '../engine/src/props/index.ts';
 import { World } from '../engine/src/world/index.ts';
+import { Patience } from '../engine/src/world/paths.ts';
 import { slower } from './helpers/speed.ts';
 
 const make = () => { const scene = new THREE.Scene(), g: any = { scene }, w = new World(g); g.world = w; return w; };
@@ -87,6 +88,38 @@ test('a room that can only be entered from corner to corner is no closed room', 
   const w = make(), wall = (x: number, z: number, wide: number, deep: number, turn = 0) => { const m = box(x, 1.3, z, wide, 2.6, deep); m.rotation.y = turn; w.add(m); }, e = 0.46 / Math.SQRT2; w.add(box(0, -0.5, 0, 80, 1, 80));
   for (const s of [1, -1]) wall(-1.47 + s * e, -1.47 - s * e, 0.2, 5, Math.PI / 4); wall(2.225, -0.1, 3.15, 0.2); wall(-0.1, 2.225, 0.2, 3.15); wall(3.8, 1.85, 0.2, 4.1); wall(1.85, 3.8, 4.1, 0.2); // four walls, and from one of their corners two more with 72 cm between them
   for (const [from, to, what] of [[V(6, 0, 11), V(1.8, 0, 1.8), 'the room'], [V(6, 0, 11), V(-2.25, 0, -2.25), 'the passage'], [V(-6, 0, -6), V(1.8, 0, 1.8), 'straight through']] as const) { const way = w.path(from, to), end = way[way.length - 1]; assert.ok(end && end.distanceTo(to) < 0.05, `${what}: ${end ? `the way ends ${end.distanceTo(to).toFixed(2)} m from it` : 'no way'}`); }
+});
+test('what is remembered of the ground makes ways quicker and never other than they are, while doors swing, rafts drift and walls are built', () => {
+  const w = make(), door = box(20, 1.1, 0, 1.5, 2.2, 0.12), wall = box(0, 1.2, 0, 1.5, 2.4, 0.2), far = (): boolean => { let at = V(1.5, 0, 3), long = 0; for (const p of w.path(at, V(1.5, 0, -3))) { long += p.distanceTo(at); at = p; } return long > 11; }; floor(w); w.add(door, { moves: true }); for (const x of [-3.7, 3.7]) w.add(box(x, 1.2, 0, 6, 2.4, 0.2)); // a gap in the middle
+  const put = (x: number): void => { door.position.x = x; w.step(1 / 60); }; assert.deepEqual([far(), (put(0), far()), (put(20), far()), (w.add(wall), far()), (put(21), far()), (w.remove(wall), far()), (put(0), far())], [false, true, false, true, true, false, true], 'shut by the door, open, shut by a wall, that still being there, gone, and shut once more');
+  let k = 11, whole = 0, dreams = 0; const rnd = () => (k = (Math.imul(k, 1103515245) + 12345) & 0x7fffffff) / 0x80000000, R = (a: number, b: number) => a + (b - a) * rnd(), pair = <T extends object>(f: () => T): [T, T] => { const was = k, a = f(); k = was; return [a, f()]; };
+  for (let round = 0; round < 6; round++) {
+    let dreamer: { time: Patience; from: THREE.Vector3; to: THREE.Vector3 } | null = null; const knows = make(), forgets = make(), both = [knows, forgets], put = (f: () => THREE.Object3D, moves = false) => { const two = pair(f); two.forEach((o, i) => both[i]!.add(o, { moves })); return two; }, wall = () => (rnd() < 0.5 ? box(R(-5, 5), 1.2, R(-5, 5), R(1.5, 4), 2.4, 0.2) : box(R(-5, 5), 1.2, R(-5, 5), 0.2, 2.4, R(1.5, 4)));
+    put(() => box(0, -0.5, 0, 14, 1, 14)); for (let i = 0; i < 4; i++) put(wall); for (let i = 0; i < 5; i++) put(() => box(R(-5, 5), R(0, 0.35), R(-5, 5), R(1, 3), R(0.1, 0.4), R(1, 3)));
+    const loose = Array.from({ length: 8 }, (_, i) => put(() => (i < 6 ? box(R(-5, 5), 1.1, R(-5, 5), 1.6, 2.2, 0.12) : box(R(-5, 5), R(-0.1, 0.4), R(-5, 5), 2, 0.3, 2)), true));
+    for (let turn = 0; turn < 20; turn++) {
+      for (const two of loose) if (rnd() < 0.6) { const [x, z, a] = [R(-1.5, 1.5), R(-1.5, 1.5), R(-1, 1)]; for (const o of two) { o.position.x += x; o.position.z += z; o.rotation.y += a; } } if (turn % 5 === 4) put(wall); both.forEach((w) => w.step(1 / 60));
+      dreamer ??= { time: new Patience(knows, 1), from: V(R(-6, 6), 0, R(-6, 6)), to: V(R(-6, 6), 0, R(-6, 6)) }; const { time, from: a0, to: b0 } = dreamer; if (time.try(() => knows.path(a0, b0))) { dreamer = null; dreams++; } // somebody takes his time over a way while all that goes on
+      forgets.version++; knows.version++; (knows as any).stirred++; // the one takes everything to be new each time and has nothing to go by, the other only what may move
+      for (let i = 0; i < 9; i++) { const [from, to] = [V(R(-6, 6), 0, R(-6, 6)), V(R(-6, 6), 0, R(-6, 6))], [a, b] = both.map((w) => w.path(from, to).map((q) => q.toArray())); assert.deepEqual(a, b, `round ${round}, turn ${turn}, way ${i}`); if (a!.length && Math.hypot(a!.at(-1)![0] - to.x, a!.at(-1)![2] - to.z) < 1) whole++; }
+    }
+  }
+  assert.ok(whole > 500, `only ${whole} of 1080 ways lead there`); assert.ok(dreams > 5, `${dreams}`);
+});
+test('whoever can wait finds the same way, a little of it in every step, whatever he asks besides', () => {
+  const w = make(); w.add(box(0, -0.5, 0, 40, 1, 40)); for (let i = 0; i < 7; i++) w.add(box(i % 2 ? -3 : 3, 1.2, 12 - i * 4, 34, 2.4, 0.2)); w.add(box(14, 1.2, -16, 3, 2.4, 0.2)); // from one end of each wall to the other
+  const [from, to] = [V(0, 0, 14), V(0, 0, -14.5)], count = (fn: () => unknown): number => { let n = 0; const free = w.free.bind(w); w.free = (...a) => { n++; return free(...a); }; try { fn(); } finally { delete (w as any).free; } return n; };
+  const fresh = (): void => { w.version++; }, at = (l: THREE.Vector3[]) => l.map((q) => q.toArray()); fresh(); let quick: THREE.Vector3[] = []; const all = count(() => { quick = w.path(from, to); }); assert.ok(quick.length > 6 && quick.at(-1)!.distanceTo(to) < 0.1, `${quick.length} corners`);
+  fresh(); const time = new Patience(w, 16); let steps = 0, most = 0, way: [THREE.Vector3[], THREE.Vector3[]] | undefined; while (!way) { assert.ok(++steps < 500); const n = count(() => { way = time.try(() => [w.path(from, to), w.path(to, from)]); }); most = Math.max(most, n); assert.ok(w.patience === null, 'and nobody else has to wait'); }
+  assert.deepEqual(at(way[0]), at(quick)); assert.deepEqual(at(way[1]), at(w.path(to, from))); assert.ok(steps > 8 && steps < 90, `${steps} steps`); assert.ok(most < all / 4, `${most} questions in one step, and ${all} in all`);
+  assert.throws(() => time.try(() => fail_()), /something else/, 'what goes wrong is told'); assert.ok(w.patience === null); /* not `equal`: that would write down the whole world to show the difference, 29 GB */ function fail_(): never { throw new Error('something else'); }
+});
+test('a door that swings while somebody thinks about a way is not taken for a wall by anybody afterwards', () => {
+  for (let before = 0; before < 14; before++) {
+    const w = make(), door = box(20, 1.1, 0, 1.5, 2.2, 0.12), [from, to] = [V(1.5, 0, 14), V(1.5, 0, -7)], put = (x: number): void => { door.position.x = x; w.step(1 / 60); }; floor(w); w.add(door, { moves: true }); for (const x of [-6.7, 6.7]) w.add(box(x, 1.2, 0, 12, 2.4, 0.2)); // a gap in the middle of 25 m
+    const time = new Patience(w, 1); let way: THREE.Vector3[] | undefined; for (let i = 0; i < before && !way; i++) way = time.try(() => w.path(from, to)); put(0); for (let i = 0; i < 3000 && !way; i++) way = time.try(() => w.path(from, to)); assert.ok(way, 'never comes to an end'); put(20);
+    let at = from, long = 0; for (const p of w.path(from, to)) { long += p.distanceTo(at); at = p; } assert.ok(at.distanceTo(to) < 0.1 && long < 23, `shut after ${before} steps: the way through the open door is ${long.toFixed(1)} m long`);
+  }
 });
 test('a goal nobody can reach is given up quickly', () => {
   const w = make(); floor(w); for (const [x, z, a, d] of [[10, 8.5, 3.2, 0.2], [10, 11.5, 3.2, 0.2], [8.5, 10, 0.2, 3.2], [11.5, 10, 0.2, 3.2]]) w.add(box(x, 1.25, z, a, 2.5, d)); w.add(box(-12, 0.5, -12, 3, 1, 3));

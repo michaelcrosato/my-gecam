@@ -26,9 +26,10 @@ const CLEAN = `if(!sessionStorage.visited){sessionStorage.visited='yes';localSto
 const BRAKE = `{const hold=()=>{const t=performance.now();while(performance.now()-t<${lag});requestAnimationFrame(hold)};requestAnimationFrame(hold)}`;
 /**
  * Without pictures: the camera decides on lens and light and counts as always, but nothing is drawn, no shader is compiled (that alone keeps a machine
- * without a card busy for half a minute for every page) and no clip is encoded. `?pictures=yes` brings all of it back.
+ * without a card busy for half a minute for every page), no clip is encoded, and what is written stays off the card: nobody waits for it here, and a test
+ * that lays out hundreds of screens in one go would pile up gigabytes. `?pictures=yes` brings all of it back.
  */
-const BLIND = `if(!/pictures=yes/.test(location.search)){let s;GPUDevice.prototype.createComputePipelineAsync=()=>new Promise(()=>{});Object.defineProperty(globalThis,'__gecamSession',{configurable:true,get:()=>s,set(v){s=v;v.wantsClip=false;const e=v.engine,w=e.view;w.record=(_,at,turn,dt,t,rand)=>{w.settings=w.electronics.update(dt,undefined,0,rand);w.aim(at,turn,w.settings.fov);w.index++;return{settled:Promise.resolve()}};e.show=()=>{};e.warmUp=async()=>{for(let i=0;i<3;i++)await e.draw()}}})}`;
+const BLIND = `if(!/pictures=yes/.test(location.search)){let s;GPUDevice.prototype.createComputePipelineAsync=()=>new Promise(()=>{});GPUQueue.prototype.copyExternalImageToTexture=()=>{};Object.defineProperty(globalThis,'__gecamSession',{configurable:true,get:()=>s,set(v){s=v;v.wantsClip=false;const e=v.engine,w=e.view;w.record=(_,at,turn,dt,t,rand)=>{w.settings=w.electronics.update(dt,undefined,0,rand);w.aim(at,turn,w.settings.fov);w.index++;return{settled:Promise.resolve()}};e.show=()=>{};e.warmUp=async()=>{for(let i=0;i<3;i++)await e.draw()}}})}`;
 
 export const SHAPES = { tv: { width: 1280, height: 720 }, flat: { width: 844, height: 390, mobile: true, touch: true }, tall: { width: 390, height: 844, mobile: true, touch: true }, old: { width: 1024, height: 768 }, small: { width: 800, height: 600 }, wide: { width: 2560, height: 1080 }, half: { width: 800, height: 900 }, strip: { width: 1024, height: 384 }, se: { width: 667, height: 375, mobile: true, touch: true }, mini: { width: 360, height: 640, mobile: true, touch: true }, tablet: { width: 1024, height: 768, mobile: true, touch: true }, /** A laptop whose screen can be touched: begin with a key, or it takes itself for a phone. */ laptop: { width: 1280, height: 720, touch: true } };
 type Lines = { lines: Record<string, any>; notes: Record<string, string>; max: Record<string, number>; names: string[] };
@@ -106,8 +107,8 @@ export function pagesOf(dir: string, first: Record<string, string> = {}, words?:
       async tapAt(x: number, y: number) { await Promise.all([p.touch([{ id: 1, x, y }]), p.touch([])]); await beat(); },
       /** A finger that draws across the glass. */
       async swipe(x: number, y: number, by: number, steps = 8) { await p.touch([{ id: 2, x, y }]); for (let i = 1; i <= steps; i++) await p.touch([{ id: 2, x: x + (by * i) / steps, y }]); await p.touch([]); await beat(); },
-      /** Plays on to this second of the run without taking pictures. */
-      ahead: (to: number) => p.eval(async (to: number) => { const s = (globalThis as any).__gecamSession; for (let n = 1; s.engine.time < to; n++) { s.step(); if (n % 60 === 0) await new Promise((r) => setTimeout(r)); } }, to),
+      /** Plays on to this second of the run without taking pictures; and then until the page has taken one, for what is written there is laid out for a picture. */
+      ahead: (to: number) => p.eval(async (to: number, ms: number) => { const s = (globalThis as any).__gecamSession; for (let n = 1; s.engine.time < to; n++) { s.step(); if (n % 60 === 0) await new Promise((r) => setTimeout(r)); } const { view } = s.engine, at = view.index, t = performance.now(); while (view.index === at && s.phase === 'play' && performance.now() - t < ms) await new Promise((r) => setTimeout(r, 4)); }, to, patience),
       /** Ends the run and plays its last two seconds on to the results, without pictures. */
       async end(o: object) { await p.eval(async (o: object) => { const s = (globalThis as any).__gecamSession; s.run.end(o); for (let n = 1; s.phase === 'play'; n++) { s.step(); if (n % 60 === 0) await new Promise((r) => setTimeout(r)); } }, o); await h.until('over'); },
       /** The title's card goes, or comes back, now instead of in some seconds. */

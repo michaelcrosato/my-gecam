@@ -7,8 +7,9 @@ import type { ComputePass } from '../../gpu/gpu.ts';
 import { Brush, type Soft, SPRINGS } from './brush.ts';
 import type { Mold } from './mold.ts';
 import { drawn } from './presence.ts';
+import { forAll } from '../../render/still-draws.ts';
 
-const { Fn, attribute, storage, instanceIndex, positionGeometry, normalGeometry, normalLocal, positionPrevious, uniform, vec2, vec3, float, uint, sin, cos, varying, screenCoordinate, fract, dot, select, cross, normalize, bitcast, min, smoothstep } = TSL as any;
+const { Fn, attribute, storage, instanceIndex, positionGeometry, normalGeometry, normalLocal, positionPrevious, vec2, vec3, float, uint, sin, cos, varying, screenCoordinate, fract, dot, select, cross, normalize, bitcast, min, smoothstep } = TSL as any;
 
 /** One shape at one level of detail: parts by material name. */
 export type Look = Record<string, Mold>;
@@ -28,7 +29,7 @@ export interface Stand { kind: number; x: number; y: number; z: number; turn: nu
 
 const WORDS = 8;
 /** wind.xy = push in metres per (m/s) of the top; t = clock now and one picture ago. */
-export const wind = { push: uniform(new Vector4(0, 0, 0, 0)), now: uniform(0), before: uniform(0), frame: uniform(0), stamp: -1, gust: 0 };
+export const wind = { push: forAll(new Vector4(0, 0, 0, 0)), now: forAll(0), before: forAll(0), frame: forAll(0), stamp: -1, gust: 0 };
 
 /**
  * Everything that grows, drawn by the thousand. The graphics card decides for each camera which plants it can see and how finely
@@ -198,9 +199,9 @@ const lenses = new WeakMap<object, Vector3>();
 /** Does one of those who play carry this lens about on foot? */
 export const carried = (g: Game, eye: Vector3): boolean => presentOf(g).some((p) => !p.vehicle && p.head.distanceTo(eye) < 0.8);
 /** The lens of a player on foot, now and one picture ago: no leaf comes closer to it than half a metre. Far below when there is none. */
-const lens = { now: uniform(new Vector3(0, -1e6, 0)), before: uniform(new Vector3(0, -1e6, 0)), stamp: -1 };
+const lens = { now: forAll(new Vector3(0, -1e6, 0)), before: forAll(new Vector3(0, -1e6, 0)), stamp: -1 };
 /** Feet of the player and of whoever else is nearest: dense grass, which has no springs, parts round them. */
-const feet = [0, 1].map(() => ({ now: uniform(new Vector3(0, -1e6, 0)), before: uniform(new Vector3(0, -1e6, 0)) }));
+const feet = [0, 1].map(() => ({ now: forAll(new Vector3(0, -1e6, 0)), before: forAll(new Vector3(0, -1e6, 0)) }));
 /** Which pixels show a plant that is coming (1..63) or going (64..127). Both use one pattern, so every pixel shows exactly one of the two. */
 export const blendMask = (fade: any): any => Fn(() => {
   const px = screenCoordinate.xy.add(wind.frame.mul(5.588238)), n = fract(fract(dot(px, vec2(0.06711056, 0.00583715))).mul(52.9829189)), k = fade.add(0.5).floor();

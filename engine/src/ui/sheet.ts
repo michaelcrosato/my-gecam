@@ -1,7 +1,8 @@
-import { H, type Ink, SHEET, W } from './lettering.ts';
+import { H, type Ink, penOn, SHEET, W } from './lettering.ts';
 import { handed } from './pen.ts';
 import { BLOCK, boxesOf, type Rect } from './room.ts';
 import type { Space } from './space.ts';
+import { Witness } from './witness.ts';
 
 /** A game's drawing is looked at in cells of half a block. */
 const CELL = BLOCK / 2, NOTHING: readonly Rect[] = [];
@@ -17,6 +18,9 @@ export class Sheet {
   /** What stands still between changes, a game's own drawing, and both together with what lies under them. */
   private still: OffscreenCanvas;
   private kept: OffscreenCanvas | null = null;
+  private witness: Witness | null = null;
+  /** A game has drawn something else than last time, or it lies somewhere else: it has to be sent. */
+  news = false;
   private moving: OffscreenCanvas | null = null;
   private ink: Ink;
   /** Its pen, to measure with. */
@@ -40,6 +44,8 @@ export class Sheet {
   private seen = new Uint8Array(0);
   private stays = new Uint8Array(0);
   private first = false;
+  /** So many times it has been looked at since anything in it was other than before. */
+  private calm = 0;
   /** Another drawing begins. */
   anew(): void { this.first = true; }
   /** Where a game's own drawing covers the picture: all of it as it was looked at last, and what had stood there the time before as well. What only passes by, like an arrow over a car, is in the first list alone. */
@@ -48,7 +54,7 @@ export class Sheet {
   /** Pictures for which something was sent to the graphics card. */
   sent = 0;
   constructor(device: GPUDevice, target: GPUTexture, on: Space) { this.device = device; this.target = target; this.on = on; this.apart = on.W < W - 0.5; this.still = this.canvas(); this.ink = this.still.getContext('2d')!; }
-  private canvas(): OffscreenCanvas { return new OffscreenCanvas(this.on.samples, this.on.H); }
+  private canvas(): OffscreenCanvas { return penOn(this.on.samples, this.on.H).canvas; }
   /** Sets a pen to the units of the picture. */
   private units(c: Ink): void { c.setTransform(this.on.dense, 0, 0, 1, 0, 0); }
 
@@ -65,16 +71,16 @@ export class Sheet {
    */
   own(fn: (c: Ink, time: number, picture: Whole) => void, time: number, whole: boolean): void {
     const { on } = this, apart = this.apart && !whole, [w, h] = [apart ? SHEET : on.samples, on.H]; this.first ||= !this.kept || this.whole !== whole; this.whole = whole;
-    if (this.kept?.width !== w || this.kept.height !== h) this.kept = new OffscreenCanvas(w, h);
-    const c = wipe(this.kept); c.save(); if (whole) this.units(c); else if (!apart) c.translate(Math.round((on.samples - SHEET) / 2), 0);
-    handed(c, () => fn(c, time, { width: on.W, height: on.H, left: on.left, right: on.right, top: on.top, bottom: on.foot })); c.restore();
+    if (this.kept?.width !== w || this.kept.height !== h) { const c = penOn(w, h); this.kept = c.canvas; this.witness = new Witness(c); this.news = true; }
+    this.witness!.begin(); const c = wipe(this.kept); c.save(); if (whole) this.units(c); else if (!apart) c.translate(Math.round((on.samples - SHEET) / 2), 0);
+    handed(c, () => fn(c, time, { width: on.W, height: on.H, left: on.left, right: on.right, top: on.top, bottom: on.foot })); c.restore(); if (this.witness!.end()) { this.news = true; this.calm = 0; }
   }
   /**
    * Looks where that drawing is, on a shrunken copy. Costs about as much as the drawing itself: now and then, not every picture. `placed`: the game has asked where there is room and
    * drawn there, so on an upright picture its numbers are already those of the picture.
    */
   look(placed = false): void {
-    if (!this.kept) return;
+    if (!this.kept || (this.calm > 1 && !this.first)) return; this.calm++; // looked at twice as it is: nothing in it is only passing by
     const apart = this.apart && !this.whole, wide = (apart ? W : this.on.W) / CELL, high = this.on.H / CELL, cols = Math.ceil(wide / 2 - 0.01), rows = Math.ceil(high / 2 - 0.01), W2 = cols * 2, H2 = rows * 2;
     if (!this.grid || cols !== this.cols || rows !== this.rows) { this.cols = cols; this.rows = rows; this.grid = new OffscreenCanvas(W2, H2).getContext('2d', { willReadFrequently: true })!; this.last = new Uint8Array(cols * rows); this.both = new Uint8Array(cols * rows); this.seen = new Uint8Array(W2 * H2); this.stays = new Uint8Array(W2 * H2); this.first = true; }
     const c = this.grid, { last, both, seen, stays } = this;
@@ -83,7 +89,7 @@ export class Sheet {
     for (let i = 0; i < seen.length; i++) { const on = d[i * 4 + 3] > 14 ? 1 : 0; stays[i] = on & (this.first ? 1 : seen[i]); seen[i] = on; }
     for (let i = 0; i < last.length; i++) { const x = (i % cols) * 2, y = Math.floor(i / cols) * 2, on = a(x, y) + a(x + 1, y) + a(x, y + 1) + a(x + 1, y + 1) > 40 ? 1 : 0; both[i] = on & (this.first ? 1 : last[i]); last[i] = on; } // of a drawing that has just begun nobody knows yet what stays: all of it counts
     this.first = false;
-    const now = boxesOf(last, cols), steady = boxesOf(both, cols); this.lay = apart ? (placed ? FLAT : this.laid(seen, W2)) : FLAT;
+    const now = boxesOf(last, cols), steady = boxesOf(both, cols), { k, x, y } = this.lay; this.lay = apart ? (placed ? FLAT : this.laid(seen, W2)) : FLAT; if (k !== this.lay.k || x !== this.lay.x || y !== this.lay.y) this.news = true;
     this.now = now.map((r) => this.moved(r)); this.steady = steady.map((r) => this.moved(r));
   }
   /** The third of the picture that piece belongs to, 0 left, 0.5 middle, 1 right, and whether to its foot. A text that gets longer does not make it change sides. */
@@ -106,7 +112,7 @@ export class Sheet {
     return false;
   }
   /** The game has stopped drawing. */
-  blank(): void { if (this.now === NOTHING && !this.kept) return; this.kept = null; this.last.fill(0); this.seen.fill(0); this.now = this.steady = NOTHING; this.lay = FLAT; this.side = 0.5; this.low = false; }
+  blank(): void { if (this.now === NOTHING && !this.kept) return; this.kept = this.witness = null; this.last.fill(0); this.seen.fill(0); this.now = this.steady = NOTHING; this.lay = FLAT; this.side = 0.5; this.low = false; }
   /** Sends the sheet to the recorder, with a game's own drawing on top if it has one. `under` goes below everything, in our own units: paper in front of the lens. */
   send(own: boolean, under: ((c: Ink) => void) | null = null): void {
     let source = this.still; const { on, kept, lay } = this;
@@ -117,7 +123,7 @@ export class Sheet {
       if (own && kept) { if (kept.width === on.samples) c.drawImage(kept, 0, 0); else { c.save(); this.units(c); c.drawImage(kept, lay.x, 2 * Math.round(lay.y / 2), W * lay.k, on.H * lay.k); c.restore(); } } // on even lines, or the two fields would differ
     }
     this.device.queue.copyExternalImageToTexture({ source }, { texture: this.target, premultipliedAlpha: true }, [on.samples, on.H]);
-    this.sent++;
+    this.sent++; this.news = false;
   }
 }
 const wipe = (s: OffscreenCanvas): Ink => { const c = s.getContext('2d')!; c.clearRect(0, 0, s.width, s.height); return c; };

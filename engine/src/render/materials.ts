@@ -106,7 +106,7 @@ export class MaterialTable {
       m.addEventListener('dispose', gone);
     }
     r.seen = this.tick;
-    for (const t of [(m as any).map, (m as any).emissiveMap]) if (t) { const l = this.layerOf.get(t); if (l !== undefined && this.painted.get(t) !== t.version) { this.painted.set(t, t.version); this.pending.push({ texture: t, layer: l }); } }
+    if ((m as any).map) this.repaint((m as any).map); if ((m as any).emissiveMap) this.repaint((m as any).emissiveMap);
     // Compared number by number: building a text for every material of a house costs a third of a millisecond.
     const a = m as any, c = a.color ?? NONE, e = a.emissive ?? NONE, k = r.key;
     if (k[0] !== m.version || k[1] !== c.r || k[2] !== c.g || k[3] !== c.b || k[4] !== e.r || k[5] !== e.g || k[6] !== e.b || k[7] !== (a.emissiveIntensity ?? 1) || k[8] !== (a.roughness ?? -1) || k[9] !== (a.metalness ?? -1) || k[10] !== (a.map?.id ?? -1) || k[11] !== (a.emissiveMap?.id ?? -1) || k[12] !== m.opacity) {
@@ -116,6 +116,8 @@ export class MaterialTable {
     return r.id;
   }
 
+  /** A picture that has been painted over goes to the card once more. */
+  private repaint(t: Texture): void { const l = this.layerOf.get(t); if (l !== undefined && this.painted.get(t) !== t.version) { this.painted.set(t, t.version); this.pending.push({ texture: t, layer: l }); } }
   private write(id: number, m: any): void {
     if ((id + 1) * ROW > this.data.length) {
       const bigger = new Float32Array(this.data.length * 2); bigger.set(this.data);

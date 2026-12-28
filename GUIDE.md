@@ -25,6 +25,7 @@ holds the camera are simulated, so **you never add a "retro" effect**. You make 
 ./gecam check games/night-walk            # types and common mistakes, in seconds
 ./gecam screens games/night-walk --lang en-XA   # title, pause, results with accents on every word a translator would get: a word without them is missing in the list
 ./gecam test games/night-walk             # packs game.html and tries it like a player, with every device
+./gecam speed games/night-walk            # how fast that file is: seconds to load, pictures a second and how low they fall (five minutes)
 ./gecam package games/night-walk          # for 52in1.com: its folder with page and three pictures; ./gecam hub games/night-walk plays that page as friends do there, in every kind of round
 ```
 

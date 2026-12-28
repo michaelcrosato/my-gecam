@@ -36,10 +36,26 @@ function bindingsOf(code: string): Map<string, { group: number; binding: number 
   return out;
 }
 
+/**
+ * Holds on to what the card has built for this world and the one before. A browser knows a pipeline again only as long as somebody still has it; once the page has cleared up, the same forty shaders are translated anew, half a second
+ * of processor time, just when the helpers need it to make the next world. When a page clears up nobody knows: so it must not hang on that.
+ */
+export class Kept {
+  private worlds: Set<unknown>[] = [new Set()];
+  constructor(device: GPUDevice) {
+    const d = device as unknown as Record<string, (of: unknown) => unknown>, keep = (made: unknown): void => { this.worlds[0]!.add(made); };
+    for (const name of ['createRenderPipeline', 'createRenderPipelineAsync', 'createComputePipeline', 'createComputePipelineAsync']) { const make = d[name]!; d[name] = (of) => { const made = make.call(device, of) as Promise<unknown>; if (typeof made?.then === 'function') made.then(keep, () => {}); else keep(made); return made; }; }
+  }
+  /** Another world begins. */
+  next(): void { this.worlds.unshift(new Set()); this.worlds.length = 2; }
+}
+
 export class ComputePass {
   private cache = new Map<string, GPUBindGroup[]>();
   private names: Map<string, { group: number; binding: number }>;
-  private used: Set<string>;
+  private used: string[];
+  /** What it was given the last few times, one thing for each name in `used`: most passes get the same in every picture, or take turns between two. */
+  private recent: { given: Bindable[]; groups: GPUBindGroup[] }[] = [];
   private gpu: Gpu;
   readonly label: string;
   /** Compiled in the background; used before it is ready, it is compiled again on the spot. */
@@ -51,7 +67,7 @@ export class ComputePass {
     this.make = () => gpu.device.createComputePipeline(desc);
     gpu.compiling.push(gpu.device.createComputePipelineAsync(desc).then((p) => void (this.made ??= p), () => undefined));
     this.names = bindingsOf(code);
-    this.used = usedBindings(code, entry, [...this.names.keys()]);
+    this.used = [...usedBindings(code, entry, [...this.names.keys()])];
   }
 
   private get pipeline(): GPUComputePipeline { return (this.made ??= this.make()); }
@@ -63,7 +79,7 @@ export class ComputePass {
     const groups = this.bind(res);
     const pass = enc.beginComputePass({ label: this.label, timestampWrites: this.gpu.stamp(this.label) });
     pass.setPipeline(this.pipeline);
-    groups.forEach((g, i) => pass.setBindGroup(i, g));
+    for (let i = 0; i < groups.length; i++) if (groups[i]) pass.setBindGroup(i, groups[i]); // a shader may leave one out
     if (Array.isArray(size)) {
       pass.dispatchWorkgroups(Math.ceil(size[0] / wg[0]), Math.ceil((size[1] ?? 1) / (wg[1] ?? 1)), Math.ceil((size[2] ?? 1) / (wg[2] ?? 1)));
     } else pass.dispatchWorkgroupsIndirect(size.indirect, size.offset ?? 0);
@@ -71,6 +87,10 @@ export class ComputePass {
   }
 
   private bind(res: Record<string, Bindable>): GPUBindGroup[] {
+    const { used, recent } = this; for (let k = 0; k < recent.length; k++) { const { given, groups } = recent[k]; let i = 0; while (i < used.length && given[i] === res[used[i]]) i++; if (i === used.length) return groups; }
+    const groups = this.found(res); recent.unshift({ given: used.map((n) => res[n]), groups }); if (recent.length > 4) recent.pop(); return groups;
+  }
+  private found(res: Record<string, Bindable>): GPUBindGroup[] {
     let key = '';
     for (const n of this.used) {
       const r = res[n];

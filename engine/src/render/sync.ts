@@ -1,7 +1,7 @@
 import { type BufferGeometry, type InstancedMesh, type Material, Matrix4, type Mesh, type Object3D, type SkinnedMesh } from 'three/webgpu';
 import type { Head } from '../camera/faces.ts';
 import type { RayTriangles } from '../light/bvh/core.ts';
-import { askRays, stateOf as stateOfShape, triangles } from '../light/bvh/shapes.ts';
+import { askRays, many, raysHere, stateOf as stateOfShape, triangles } from '../light/bvh/shapes.ts';
 import { flagsOf } from '../light/rays.ts';
 import type { MaterialTable } from './materials.ts';
 import { blocks, spread } from './materials.ts';
@@ -33,6 +33,8 @@ interface Entry {
   bones?: { bone: Object3D; toBone: Matrix4 }[];
 }
 
+/** A shape of so many triangles takes the better part of a millisecond to be made ready for rays; and for so many pictures at most one waits for a helper to do it. */
+const LARGE = 400, PATIENCE = 12;
 const m4 = new Matrix4(), row = new Float32Array(12);
 const toRow = (e: ArrayLike<number>, out: Float32Array | Float64Array, at = 0): void => {
   out[at] = e[0]; out[at + 1] = e[4]; out[at + 2] = e[8]; out[at + 3] = e[12];
@@ -73,22 +75,25 @@ export class SceneSync {
   /** Tells every thing which pass draws it, so that its shaders can be compiled before anything else is known about it. `update` finds that done. */
   dress(o: Object3D): void {
     if (!o.visible) return; const mat = (o as Mesh).material as Material | Material[] | undefined;
-    if (mat) { const mats = Array.isArray(mat) ? mat : [mat]; for (const m of mats) spread(m); this.pass(o, mats); }
+    if (mat) { const mats = Array.isArray(mat) ? mat : [mat]; for (const m of mats) spread(m); this.pass(o, mat); }
     for (const c of o.children) this.dress(c);
   }
-  private pass(o: Object3D, mats: Material[]): number {
-    const layer = layerOf(mats[0]); if (!(o as Mesh).isMesh) { o.layers.set(layer); return layer; }
-    if (o.userData.layer !== layer) { o.userData.layer = layer; o.layers.set(o.userData.rays === 'only' ? LAYER.rays : layer); mats.forEach(tidyBlending); }
+  private pass(o: Object3D, mat: Material | Material[]): number {
+    const layer = layerOf(Array.isArray(mat) ? mat[0] : mat); if (!(o as Mesh).isMesh) { o.layers.set(layer); return layer; }
+    if (o.userData.layer !== layer) { o.userData.layer = layer; o.layers.set(o.userData.rays === 'only' ? LAYER.rays : layer); if (Array.isArray(mat)) mat.forEach(tidyBlending); else tidyBlending(mat); }
     return layer;
   }
 
-  update(scene: Object3D): void {
-    this.tick++;
+  /** `patient`: the world runs, and nobody shall wait for a large thing that has just come. A helper makes what rays need of it; it is drawn at once, and throws its shadow some pictures later. */
+  update(scene: Object3D, patient = false): void {
+    this.tick++; this.patient = patient;
     this.table.begin();
     this.seeThrough.length = this.blobs.length = this.heads.length = 0;
     this.walk(scene);
-    for (const [o, e] of this.entries) if (e.seen !== this.tick) { e.ids.forEach((i) => this.rays.drop(i)); this.entries.delete(o); }
+    this.entries.forEach(this.swept);
   }
+
+  private swept = (e: Entry, o: Object3D): void => { if (e.seen !== this.tick) { for (const i of e.ids) this.rays.drop(i); this.entries.delete(o); } };
 
   /** Whose each of the ray world's things is, of all that stands there by itself: nothing of people, crowds and vehicles, nor of what they carry. */
   owners(): Map<number, Object3D> { const of = new Map<number, Object3D>(); for (const [o, e] of this.entries) if (!e.bones && !roams(o)) for (const i of e.ids) of.set(i, o); return of; }
@@ -96,7 +101,7 @@ export class SceneSync {
   private walk(o: Object3D): void {
     if (!o.visible) { if (o.userData.person && !o.userData.met) { o.userData.met = true; this.fresh.push(o); } return; } if (o.userData.head) this.heads.push(o.userData.head); if ((o as Blobs).isBlobs) this.cloud(o as Blobs);
     if ((o as Mesh).isMesh) this.mesh(o as Mesh);
-    else if ((o as any).isSprite || (o as any).isPoints || (o as any).isLine) { if (this.pass(o, [(o as any).material]) !== LAYER.solid) this.seeThrough.push(o as Mesh); }
+    else if ((o as any).isSprite || (o as any).isPoints || (o as any).isLine) { if (this.pass(o, (o as any).material) !== LAYER.solid) this.seeThrough.push(o as Mesh); }
     for (const c of o.children) this.walk(c);
   }
 
@@ -105,20 +110,26 @@ export class SceneSync {
     o.looks.forEach((m, i) => { o.rows[i] = this.table.row(m); }); this.blobs.push(o);
   }
 
+  private patient = false;
+  private waiting = new WeakMap<Object3D, number>();
+  private later(o: Mesh, mats: Material[]): boolean {
+    const g = o.geometry; if ((o as SkinnedMesh).isSkinnedMesh || many(g) < LARGE) return false; const id = this.meshes.get(g)?.get(keyOf(o, mats)); if (id !== undefined && this.rays.has(id)) return false;
+    const flags = flagsOf(mats), since = this.waiting.get(o); if (raysHere(g, flags)) return false; if (since !== undefined) return this.tick - since < PATIENCE; askRays(g, flags); this.waiting.set(o, this.tick); return true;
+  }
+
   private mesh(o: Mesh): void {
-    const mats = Array.isArray(o.material) ? o.material : [o.material];
-    const n = (o as InstancedMesh).isInstancedMesh ? (o as InstancedMesh).count : 1;
+    // Once for each mesh in each picture: no lists are made here, or the page would have to stop and clear up after itself.
+    const mat = o.material, several = Array.isArray(mat), skinned = (o as SkinnedMesh).isSkinnedMesh, n = (o as InstancedMesh).isInstancedMesh ? (o as InstancedMesh).count : 1;
     if (o.userData.gid === undefined) { o.userData.gid = this.nextId; this.nextId = (this.nextId + Math.max(1, n)) % 0xf0000 || 1; this.fresh.push(o); }
-    if ((o as SkinnedMesh).isSkinnedMesh) for (const m of mats) m.userData.soft = true;
-    const rows = mats.map((m) => this.table.row(m));
-    if (this.pass(o, mats) !== LAYER.solid) { this.seeThrough.push(o); return; }
+    if (several) for (const m of mat) { if (skinned) m.userData.soft = true; this.table.row(m); } else { if (skinned) mat.userData.soft = true; this.table.row(mat); }
+    if (this.pass(o, mat) !== LAYER.solid) { this.seeThrough.push(o); return; }
     if (o.userData.rays === false) return;
-    let e = this.entries.get(o);
-    const st = stateOf(o); if (e && (e.geometry !== o.geometry || e.material !== o.material || e.count !== n || e.state !== st)) { if ((o as any).isInstancedMesh) (o as any).boundingSphere = null; e.ids.forEach((i) => this.rays.drop(i)); this.entries.delete(o); e = undefined; }
-    if (!e) this.entries.set(o, (e = this.enter(o, mats, rows, n)));
+    let e = this.entries.get(o); if (!e && this.patient && this.later(o, several ? mat : [mat])) return;
+    const st = stateOf(o); if (e && (e.geometry !== o.geometry || e.material !== o.material || e.count !== n || e.state !== st)) { if ((o as any).isInstancedMesh) (o as any).boundingSphere = null; for (const i of e.ids) this.rays.drop(i); this.entries.delete(o); e = undefined; }
+    if (!e) { const mats = several ? mat : [mat]; this.entries.set(o, (e = this.enter(o, mats, mats.map((m) => this.table.row(m)), n))); }
     e.seen = this.tick;
     if (e.bones) {
-      e.bones.forEach((b, i) => { toRow(m4.multiplyMatrices(b.bone.matrixWorld, b.toBone).elements, row); this.rays.move(e.ids[i], row, 0); });
+      for (let i = 0; i < e.bones.length; i++) { const b = e.bones[i]; toRow(m4.multiplyMatrices(b.bone.matrixWorld, b.toBone).elements, row); this.rays.move(e.ids[i], row, 0); }
     } else if (n > 1 || (o as InstancedMesh).isInstancedMesh) {
       const im = o as InstancedMesh;
       if (im.instanceMatrix.version !== e.instanceVersion || moved(o, e)) { e.instanceVersion = im.instanceMatrix.version; for (let i = 0; i < n; i++) { im.getMatrixAt(i, m4); toRow(m4.premultiply(o.matrixWorld).elements, row); this.rays.move(e.ids[i], row, 0); } }
@@ -132,7 +143,7 @@ export class SceneSync {
 
   private enter(o: Mesh, mats: Material[], rows: number[], n: number): Entry {
     // It is where it is now: compared with nothing, whatever comes in during a game would count as moved in its second picture, and as moving from then on.
-    const e: Entry = { seen: this.tick, ids: [], geometry: o.geometry, material: o.material, last: new Float32Array(o.matrixWorld.elements), instanceVersion: -1, count: n, state: stateOf(o) };
+    const e: Entry = { seen: this.tick, ids: [], geometry: o.geometry, material: o.material, last: new Float32Array(o.matrixWorld.elements), instanceVersion: (o as InstancedMesh).instanceMatrix?.version ?? 0, count: n, state: stateOf(o) };
     toRow(o.matrixWorld.elements, row);
     if ((o as SkinnedMesh).isSkinnedMesh) {
       const s = o as SkinnedMesh;
@@ -141,13 +152,13 @@ export class SceneSync {
       e.ids = parts.map((p) => this.rays.add(p.id, rows, row, 0));
       return e;
     }
-    const g = o.geometry, key = `${stateOf(o, false)}|${mats.map((m) => blocks(m)).join()}`; let all = this.meshes.get(g); if (!all) this.meshes.set(g, (all = new Map()));
+    const g = o.geometry, key = keyOf(o, mats); let all = this.meshes.get(g); if (!all) this.meshes.set(g, (all = new Map()));
     for (const [k, id] of all) if (!this.rays.has(id) || !k.startsWith(`${stateOf(o, false)}|`)) all.delete(k);
     let id = all.get(key); if (id === undefined) all.set(key, (id = this.rays.shape(g, mats))); const known = { id };
     const im = o as InstancedMesh;
     const own = mats.some((m) => (m as any).vertexColors) ? meanColour(g) : null, c = im.isInstancedMesh ? im.instanceColor : null, b = (k: number) => Math.round(Math.sqrt(Math.min(1, Math.max(0, k))) * 255);
     for (let i = 0; i < n; i++) {
-      let tint: number | undefined;
+      let tint: number | undefined; if (im.isInstancedMesh) { im.getMatrixAt(i, m4); toRow(m4.premultiply(o.matrixWorld).elements, row); }
       if (c || own) { const [x, y, z] = own ?? [1, 1, 1]; tint = (b(x * (c?.getX(i) ?? 1)) | (b(y * (c?.getY(i) ?? 1)) << 8) | (b(z * (c?.getZ(i) ?? 1)) << 16) | 0xff000000) >>> 0; }
       e.ids.push(this.rays.add(known.id, rows, row, 0, tint));
     }
@@ -163,6 +174,8 @@ function meanColour(g: BufferGeometry): number[] | null {
   const c = g.attributes.color; if (!c) { means.set(g, null); return null; }
   m = [0, 0, 0]; for (let i = 0; i < c.count; i++) { m[0] += c.getX(i) / c.count; m[1] += c.getY(i) / c.count; m[2] += c.getZ(i) / c.count; } means.set(g, m); return m;
 }
+/** By what a shape is known again: its corners, and how its materials stop light. */
+const keyOf = (o: Mesh, mats: readonly Material[]): string => `${stateOf(o, false)}|${mats.map((m) => blocks(m)).join()}`;
 /** Changes when corners, order, drawn part or instance colours do. */
 function stateOf(o: Mesh, colours = true): number { const c = (o as InstancedMesh).instanceColor; return stateOfShape(o.geometry) + (colours && c ? c.version * 0.0001 : 0); }
 function moved(o: Object3D, e: Entry): boolean {

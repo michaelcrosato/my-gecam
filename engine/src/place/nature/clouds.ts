@@ -58,7 +58,18 @@ export class Clouds {
     const g = this.g, want = SKY[g.sky.weather] ?? SKY.clear, now = this.now, e = g.engine, c = e.eye.position, w = g.sky.wind, ang = (w.heading * Math.PI) / 180;
     for (const k of ['many', 'base', 'big', 'dark', 'fall'] as const) now[k] += (want[k] - now[k]) * Math.min(1, dt / 25);
     this.drift.x += Math.sin(ang) * w.speed * dt * 0.8; this.drift.z -= Math.cos(ang) * w.speed * dt * 0.8;
-    this.heaps.length = 0;
+    // They are kilometres away and drift by a hand's width between two pictures: where they stand, and which of them is behind which, is worked out for every fourth one, or as soon as the camera is somewhere else.
+    if (this.turn++ % 4 === 0 || Math.hypot(c.x - this.from.x, c.y - this.from.y, c.z - this.from.z) > 40) { this.from.copy(c); this.lay(c); }
+    this.sun.value.copy(e.sky.keyDir); this.lux.value.fromArray(e.sky.keyLux); this.dark.value = now.dark; this.time.value = g.time;
+    // Inside a cloud the air itself turns white.
+    const air = e.air; if (air.density !== this.had.set) this.had.base = air.density;
+    // The sky's own mist is meant for streets; over 30 km of country it would hide everything. Showers and cloud do the hiding here.
+    air.density = this.had.set = this.had.base * 0.13 + this.at(c) ** 1.5 * 0.045 + this.shower(c) * 0.0022;
+  }
+  private turn = 0; private from = new Vector3();
+  /** All of them round the camera, the furthest first. */
+  private lay(c: Vector3): void {
+    const e = this.g.engine, now = this.now; this.heaps.length = 0;
     const ci = Math.floor((c.x - this.drift.x) / CELL), cj = Math.floor((c.z - this.drift.z) / CELL);
     for (let j = cj - SPAN; j <= cj + SPAN; j++) for (let i = ci - SPAN; i <= ci + SPAN; i++) for (let s = 0; s < 2; s++) {
       const a = hash2(i * 13 + s, j * 17 + 5), k = smooth(0, 0.22, now.many * 0.62 - a);
@@ -80,11 +91,6 @@ export class Clouds {
     for (let i = 0; i < n; i++) { const v = list[i + skip].v; this.a.set([v[0], v[1], v[2], v[3]], i * 4); this.b.set([v[4], v[5], v[6], v[7]], i * 4); }
     this.geo.instanceCount = n; this.A.needsUpdate = true; this.B.needsUpdate = true;
     this.mesh.visible = n > 0;
-    this.sun.value.copy(sun); this.lux.value.fromArray(e.sky.keyLux); this.dark.value = now.dark; this.time.value = g.time;
-    // Inside a cloud the air itself turns white.
-    const air = e.air; if (air.density !== this.had.set) this.had.base = air.density;
-    // The sky's own mist is meant for streets; over 30 km of country it would hide everything. Showers and cloud do the hiding here.
-    air.density = this.had.set = this.had.base * 0.13 + this.at(c) ** 1.5 * 0.045 + this.shower(c) * 0.0022;
   }
   dispose(): void { this.geo.dispose(); const air = this.g.engine.air; if (air.density === this.had.set) air.density = this.had.base; }
 }

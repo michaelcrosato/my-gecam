@@ -1,6 +1,6 @@
 import { BufferAttribute, BufferGeometry, CanvasTexture, Color, DynamicDrawUsage, InstancedBufferAttribute, type Material, MeshStandardNodeMaterial, SRGBColorSpace } from 'three/webgpu';
 import * as TSL from 'three/tsl';
-import type { TriMesh } from '../world/trimesh.ts';
+import { TriMesh } from '../world/trimesh.ts';
 
 const { texture, uv, attribute, positionLocal, vec3, mix } = TSL as any;
 /** Where a racing car wears its number, in its own space: middle along the car, height of the middle, height of the figures; on the roof only the first and last. */
@@ -38,8 +38,15 @@ export class Signs {
 }
 
 type Lay = { from: (u: number, v: number) => [number, number, number]; to: [number, number, number] };
+/** Only the metal that lies under or over one of the fields: a hundredth of a car, and a tree over it is made in no time. */
+function under(g: BufferGeometry, list: readonly Lay[]): BufferGeometry {
+  const P = g.attributes.position.array, I = g.index!.array, keep: number[] = [], fields = list.map(({ from, to }) => { const a = from(-0.5, -0.5), b = from(0.5, 0.5); return [0, 1, 2].map((k) => (to[k] ? [-Infinity, Infinity] : [Math.min(a[k], b[k]) - 1e-3, Math.max(a[k], b[k]) + 1e-3])); });
+  for (let t = 0; t < I.length; t += 3) { const a = I[t] * 3, b = I[t + 1] * 3, c = I[t + 2] * 3; if (fields.some((f) => f.every(([lo, hi], k) => Math.min(P[a + k], P[b + k], P[c + k]) <= hi && Math.max(P[a + k], P[b + k], P[c + k]) >= lo))) keep.push(I[t], I[t + 1], I[t + 2]); }
+  const o = new BufferGeometry(); o.setAttribute('position', g.attributes.position); o.setIndex(keep); return o;
+}
 /** Thin skins on the bodywork, found by feeling for the metal. */
-function skins(body: TriMesh, list: readonly Lay[], tu: number, tv: number): BufferGeometry {
+function skins(metal: BufferGeometry, list: readonly Lay[], tu: number, tv: number): BufferGeometry {
+  const body = TriMesh.of(under(metal, list));
   const P: number[] = [], T: number[] = [], I: number[] = [], hit = { t: 0, tri: 0, nx: 0, ny: 0, nz: 0 }, nu = 12, nv = 8;
   for (const { from, to: d } of list) {
     const at = P.length / 3; for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) { const u = i / nu, v = j / nv, o = from(u - 0.5, v - 0.5), t = body.ray(o[0], o[1], o[2], d[0], d[1], d[2], 2.5, hit) ? hit.t - 0.005 : NaN; P.push(o[0] + d[0] * t, o[1] + d[1] * t, o[2] + d[2] * t); T.push(u * tu, (1 - v) * tv); }
@@ -51,7 +58,7 @@ function skins(body: TriMesh, list: readonly Lay[], tu: number, tv: number): Buf
 /** Both flanks: a field `wide` by `high` round a point at `z` along the car and `y` up. */
 const flanks = (z: number, y: number, wide: number, high: number): Lay[] => [{ from: (u, v) => [2, y + v * high, z - u * wide], to: [-1, 0, 0] }, { from: (u, v) => [-2, y + v * high, z + u * wide], to: [1, 0, 0] }];
 /** The figures on doors and roof. Texture corners are those of number 0. */
-export function numberSkin(body: TriMesh, s: NumberSpec): BufferGeometry {
+export function numberSkin(body: BufferGeometry, s: NumberSpec): BufferGeometry {
   const list: Lay[] = s.door ? flanks(s.door[0], s.door[1], s.door[2] * WIDE, s.door[2]) : []; if (s.roof) { const [z, h] = s.roof; list.push({ from: (u, v) => [-v * h, 2.6, z - u * h * WIDE], to: [0, -1, 0] }); } return skins(body, list, 1 / N, 1 / N);
 }
-export const signSkin = (body: TriMesh, s: { z: number; y: number; w: number; h: number }): BufferGeometry => skins(body, flanks(s.z, s.y, s.w, s.h), 1, 1);
+export const signSkin = (body: BufferGeometry, s: { z: number; y: number; w: number; h: number }): BufferGeometry => skins(body, flanks(s.z, s.y, s.w, s.h), 1, 1);
