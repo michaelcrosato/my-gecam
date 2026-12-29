@@ -216,10 +216,10 @@ export class GameScreens implements Screens {
   /** Whoever has chosen in the settings how much an aircraft helps gets that in every one he takes, and so does everybody who plays at this device; until then it is as the game has made it. */
   private help(): void {
     const { flyingHelp } = this.input.settings; if (!this.s.run) return;
-    for (const p of playersOf(this.s.run)) { const v = p.vehicle as any; if (!p.here || !v?.flight) continue; const to = flyingHelp === 'game' ? this.helped.get(v) ?? v.assist : flyingHelp === 'on' ? 'gentle' : 'expert'; if (flyingHelp === 'game') this.helped.delete(v); else if (v.assist !== to) this.helped.set(v, v.assist); if (v.assist !== to) v.assist = to; }
+    for (const p of playersOf(this.s.run)) { const v = p.vehicle as any; if (!p.here || !v?.flight) continue; const h = this.helped.get(v), own = h && v.assist === h.to ? h.own : v.assist, to = flyingHelp === 'game' ? own : flyingHelp === 'on' ? 'gentle' : 'expert'; if (flyingHelp === 'game') this.helped.delete(v); else if (!h || h.to !== to || h.own !== own) this.helped.set(v, { own, to }); if (v.assist !== to) v.assist = to; }
   }
-  /** As the game had them before the player chose otherwise: "Back to normal" goes back to that. */
-  private readonly helped = new WeakMap<object, unknown>();
+  /** As the game wants them, and what the player has chosen in its place: "Back to normal" goes back to `own`, however often he has changed his mind, and a game that has set it anew meanwhile has its last word. */
+  private readonly helped = new WeakMap<object, { own: unknown; to: string }>();
   frame(dt: number): void {
     this.hud.dev = this.phase === 'play' && this.s.dev.marked; this.tell(dt); this.couch.watch();
     if (this.phase === 'play' && !this.hands.demo) { this.help(); void this.further; if (!this.told && !this.s.round && !this.s.scene && !this.s.dev.marked && this.s.run.time > 0.1 && !(this.s.run as any).made?.get('player')?.frozen) { this.told = true; dispatchEvent(new Event('52in1:playing')); } } // hub:play-start in the head: from here on somebody plays
