@@ -67,7 +67,7 @@ fn before(id: vec3u) -> vec4f {
   if (h.tri == NO_HIT) { if (!throughWindow(p, w)) { L += sky(w); } } else { let q = surfaceAt(h, p, w); let c = cacheLookup(q.pos, q.n); L += bounceEmission(q) * frame.white + q.albedo * (c.direct + c.indirect) * frame.white; }
   L = min(L / frame.white, vec3f(200.0));
   // One lucky ray next to a lamp must not leave a bright dot in the smoke: a new sample may outshine the old light only so far.
-  if (o.w > 0.5) { L *= min(1.0, (5.0 * luma(o.rgb * frame.rescale) + 0.3) / max(luma(L), 1e-4)); }
+  if (o.w > 0.5 && air.tint.w < 1.0) { L *= min(1.0, (5.0 * luma(o.rgb * frame.rescale) + 0.3) / max(luma(L), 1e-4)); }
   if (o.w > 0.5) { L = mix(o.rgb * frame.rescale, L, air.tint.w); }
   textureStore(airOut, id, vec4f(L, 1.0));
   textureStore(airOut, rest, vec4f(select(L, keep.rgb * frame.rescale, keep.w > 0.5 && air.tint.w < 0.2), 1.0));
@@ -96,10 +96,10 @@ ${HEAD(nx, ny, nz)}
       var den = air.density; if (air.height > 0.0) { den *= exp(-max(y - air.base, 0.0) / air.height); }
       let t = exp(-den * (z1 - z0) / ca); last = textureSampleLevel(airVol, airSamp, vec3f(uv, (sliceOf(z)) / N.z), 0.0).rgb; S += T * (1.0 - t) * last * air.tint.rgb; T *= t;
     }
-    if (zS > ${FAR}.0) {
-      // Beyond the volume the air is lit by the open sun and the whole sky: smooth, where a single far cell would leave blotches.
-      var den = air.density; if (air.height > 0.0) { den *= exp(-max(frame.pos.y + d.y * ${FAR}.0 / ca - air.base, 0.0) / air.height); }
-      let way = min(min(zS, 3000.0), ${FAR}.0 + 500.0 / max(d.y, 0.02)); let t = exp(-den * (way - ${FAR}.0)); var far = vec3f(0.0);
+    let end = sliceZ(N.z); if (zS > end) {
+      // Beyond the volume the air is lit by the open sun and the whole sky: smooth, where a single far cell would leave blotches. Depth is measured straight ahead, but the light comes aslant: at the sides its way is longer.
+      var den = air.density; if (air.height > 0.0) { den *= exp(-max(frame.pos.y + d.y * end / ca - air.base, 0.0) / air.height); }
+      let way = min((min(zS, 3000.0) - end) / ca, 500.0 / max(d.y, 0.02)); let t = exp(-den * way); var far = vec3f(0.0);
       far += sky(vec3f(0.0, 1.0, 0.0)) + sky(vec3f(0.94, 0.34, 0.0)) + sky(vec3f(-0.94, 0.34, 0.0)) + sky(vec3f(0.0, 0.34, 0.94)) + sky(vec3f(0.0, 0.34, -0.94)); far *= 0.13 + 0.03; // the last bit: skylight thrown back up by the ground
       let g = air.forward; if (frame.sunE.w > 0.0) { far += frame.sunE.xyz * 0.0795775 * (1.0 - g * g) / pow(max(1.0 + g * g - 2.0 * g * dot(frame.sunDir.xyz, d), 1e-3), 1.5) + frame.sunE.xyz * vec3f(1.05, 1.0, 0.92) * 0.045 * max(frame.sunDir.y, 0.0); }
       // Light that bounced from droplet to droplet has lost its blue: haze is milky.
@@ -207,7 +207,9 @@ export class AirVolume {
   /** Lights the air. Skipped in clear air with nothing floating in it. `tiles`: how far one sees, `Recorder.scout`. `weak`: little work goes into each picture. */
   shine(enc: GPUCommandEncoder, shared: Record<string, Bindable>, air: Air, needed: boolean, tiles: GPUTexture, weak = false): void {
     // Every cell gets new light in every second picture; where there is no fog, but only a puff of smoke here and there, and on slow machines, in every fourth, and then it counts for more.
-    const calm = weak || air.density <= 0; this.gpu.device.queue.writeBuffer(this.u, 0, new Float32Array([...air.tint, Math.max(calm ? 0.18 : 0.12, 1 / ++this.fresh), air.density, air.height, air.base, air.forward, calm ? 2 : 1, 0, 0, 0]));
+    // After a while without any it begins anew: what is in the cells is the light of another time and place.
+    const calm = weak || air.density <= 0; if (!needed && air.density <= 0) this.fresh = 0; else this.fresh++;
+    this.gpu.device.queue.writeBuffer(this.u, 0, new Float32Array([...air.tint, Math.max(calm ? 0.18 : 0.12, 1 / Math.max(1, this.fresh)), air.density, air.height, air.base, air.forward, calm ? 2 : 1, 0, 0, 0]));
     if (!needed && air.density <= 0) return;
     const old = this.vol[this.flip];
     this.flip ^= 1;

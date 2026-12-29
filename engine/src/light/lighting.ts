@@ -100,7 +100,7 @@ fn blot(p: vec2f) -> f32 { let f = fract(p); let u = f * f * (3.0 - 2.0 * f); re
   let px = vec2i(id.xy); let size = vec2f(frame.size); let d = pixelRay(px); let here = vec2f(px) + 0.5;
   let z = along(px); let m = textureLoad(nId, px, 0).x;
   if (m == 0u || z > 1e8) {
-    let q = prevPixel(frame.pos.xyz + d * 1e5); let mv = q.xy - here - frame.jitter; let half = vec2f(textureDimensions(veil)); let v = textureSampleLevel(veil, smp, (vec2f(px) * 0.5 + 0.25) / half, 0.0); var L = seen(d, v);
+    let q = prevPixel(frame.pos.xyz + d * 1e5); let mv = clamp(q.xy - here - frame.jitter, -2.0 * size, 2.0 * size); let half = vec2f(textureDimensions(veil)); let v = textureSampleLevel(veil, smp, (vec2f(px) * 0.5 + 0.25) / half, 0.0); var L = seen(d, v);
     if (cu.disc.x > 0.0 && dot(d, cu.key.xyz) > cu.disc.w) { L += cu.disc.rgb * select(v.w * v.w * v.w, 1.0, frame.skyZ.x > 0.0); }
     if (frame.skyH.x > 0.0 && dot(d, cu.key.xyz) > 0.93) { let h = frame.skyH; let r = acos(min(dot(d, cu.key.xyz), 1.0)); L += frame.sunE.xyz * (h.x / 6.2832 * ((1.0 - h.z) / (h.y * h.y) * exp(-r / h.y) + h.z / (h.w * h.w) * exp(-r / h.w) * smoothstep(0.93, 0.95, cos(r))) * v.w * v.w * v.w); }
     textureStore(oSurf, px, vec4u(0u)); textureStore(oAlbedo, px, vec4f(0.0)); textureStore(oMotion, px, vec4f(mv, 1.0, 1e6)); textureStore(oEmit, px, vec4f(min(L / frame.white, vec3f(6e4)), 0.0)); return;
@@ -127,7 +127,7 @@ fn blot(p: vec2f) -> f32 { let f = fract(p); let u = f * f * (3.0 - 2.0 * f); re
     let k = 1.0 - smoothstep(edge * 0.6, edge, slope);
     if (k > 0.0 && slope > 0.0) { col = mix(col, vec3f(0.94), k); s.rough = mix(s.rough, 0.03, k); s.metal = mix(s.metal, 1.0, k); s.n = normalize(mix(s.n, vec3f(0.0, 1.0, 0.0), k)); s.ng = s.n; }
   }
-  let v = textureLoad(nVel, px, 0).xy * vec2f(0.5, -0.5) * size; // motion in pixels, sub-pixel shift not included
+  let v = clamp(sane3(vec3f(textureLoad(nVel, px, 0).xy, 0.0)).xy * vec2f(0.5, -0.5) * size, -2.0 * size, 2.0 * size); // motion in pixels, sub-pixel shift not included. What was behind the lens a picture ago comes from nowhere: such a number would fill a whole tile of the shutter
   // How far away this was in the last picture, as a share of now. Where the world stands still the camera's own way tells. What moves by itself, a cockpit that travels along,
   // a car, somebody who runs, is as far away as the last picture says if that is the same thing, else as far as now: without this everything in a moving car forgot its light in every picture, and crawled.
   let q = prevPixel(s.pos); var ratio = select(1.0, distance(s.pos, frame.ppos.xyz) / s.dist, q.z > 0.0);
@@ -180,6 +180,8 @@ export class Lighting {
   private val: GPUBuffer;
   private samp: GPUSampler;
   private wrap: GPUSampler;
+  /** For pictures of the whole sky: round it goes on, but above the zenith is not the ground. */
+  private round: GPUSampler;
   private frame = 0;
   private cut = true;
   private lastExposure = 0;
@@ -196,7 +198,7 @@ export class Lighting {
     this.acc = gpu.buffer('light atomics', (q.cacheCells * 9 + 8192 * (MAX_LAMPS + 1)) * 4);
     this.val = gpu.buffer('cache', q.cacheCells * 16);
     this.samp = d.createSampler({ magFilter: 'linear', minFilter: 'linear' });
-    this.wrap = d.createSampler({ magFilter: 'linear', minFilter: 'linear', addressModeU: 'repeat', addressModeV: 'repeat' });
+    this.wrap = d.createSampler({ magFilter: 'linear', minFilter: 'linear', addressModeU: 'repeat', addressModeV: 'repeat' }); this.round = d.createSampler({ magFilter: 'linear', minFilter: 'linear', addressModeU: 'repeat' });
     this.resize(width, height); this.blank = false;
     this.library(); this.use(quality);
   }
@@ -263,7 +265,7 @@ export class Lighting {
     const e = this.gpu.device.createCommandEncoder();
     for (const b of [...this.res, this.acc, this.val]) e.clearBuffer(b);
     this.gpu.device.queue.submit([e.finish()]);
-    this.cut = true;
+    this.cut = this.blank = true;
   }
 
   /** Call before drawing the G-buffer: moves on to the next sub-pixel position. */
@@ -276,7 +278,7 @@ export class Lighting {
     this.setFrame(f, lamps, sky); if (this.want !== this.q) { const set = this.sets.get(this.want)!; if (Object.values(set).every((x) => x.ready)) { this.q = this.want; this.p = set; } }
     const { t, p, q, res } = this, i = this.frame & 1, j = 1 - i, W = [this.width, this.height], H = [t.gi.width, t.gi.height], S = t['surf' + i], P = t['surf' + j];
     const shared: Record<string, Bindable> = {
-      ...rays.resources, mats: table.buffer, hitTex: this.layers(table), hitSamp: this.wrap, frame: this.fb, lights: lamps.buffer, lightGrid: this.grid, skyMap: sky.map, skySamp: this.wrap,
+      ...rays.resources, mats: table.buffer, hitTex: this.layers(table), hitSamp: this.wrap, frame: this.fb, lights: lamps.buffer, lightGrid: this.grid, skyMap: sky.map, skySamp: this.round,
       atoms: this.acc, cacheVal: this.val, gSurf: S, pSurf: P, gAlbedo: t.albedo, gMotion: t.motion, gEmit: t.emit, smp: this.samp,
     };
     this.shared = shared;
@@ -323,7 +325,7 @@ export class Lighting {
     fd.set([e[12], e[13], e[14], 0, e[0] * tanX, e[1] * tanX, e[2] * tanX, 1 / (tanX * tanX), e[4] * tanY, e[5] * tanY, e[6] * tanY, 1 / (tanY * tanY), e[8], e[9], e[10], 0], 0);
     fd[36] = this.jitter[0];
     fd[37] = this.jitter[1];
-    if (this.cut) { fd.copyWithin(16, 0, 16); fd.copyWithin(38, 36, 38); this.cut = false; this.lastExposure = f.exposure; }
+    fd[79] = this.cut ? 1 : 0; if (this.cut) { fd.copyWithin(16, 0, 16); fd.copyWithin(38, 36, 38); this.cut = false; this.lastExposure = f.exposure; }
     fu[32] = this.width; fu[33] = this.height; fu[34] = this.frame; fu[35] = lamps.count;
     fd[40] = 1 / f.exposure; fd[41] = f.time; fd[42] = f.wet ?? 0; fd[43] = f.exposure / (this.lastExposure || f.exposure);
     this.lastExposure = f.exposure;

@@ -309,7 +309,7 @@ export function dualSenseSettings(input: Input<any>, { triggers = input.extras.h
 export function controlsMenu(input: Input<any>, { groups: all, only, ...o }: Omit<MenuOptions, 'items'> & { groups?: readonly { title: string; ids: readonly string[] }[]; only?: ReadonlySet<string> | undefined } = {}): Menu {
   const there = (ids: readonly string[]): string[] => ids.filter((n) => !input.gone(n) && (!only || only.has(n))), groups = all?.map((g) => ({ ...g, ids: there(g.ids) })).filter((g) => g.ids.length);
   const names = groups ? groups.flatMap((g) => g.ids) : there(input.actionNames()); let busy = false, clicked = -1e9;
-  const items: MenuItem[] = names.map((n) => ({ id: n, label: input.need(n, null, 'controlsMenu').def.label ?? n, onSelect: () => void change(n) }));
+  const called = (n: string): string => { const a = input.need(n, null, 'controlsMenu'); return a.def.label ?? a.name; }, items: MenuItem[] = names.map((n) => ({ id: n, label: called(n), onSelect: () => void change(n) }));
   items.push(sure(input, 'reset-all', 'Reset all', () => input.resetBindings()));
   const menu = new Menu(input, { title: 'Controls', kind: 'action', ...o, items, className: `controls ${o.className ?? ''}` });
   for (const g of groups ?? []) { const h = document.createElement('h3'); h.className = 'menu-group'; h.textContent = show('engine', g.title); menu.el.querySelector(`[data-id="${g.ids[0]}"]`)!.before(h); }
@@ -321,9 +321,9 @@ export function controlsMenu(input: Input<any>, { groups: all, only, ...o }: Omi
     const device = input.device === 'pad' ? 'pad' : 'keys'; it.hint = device === 'pad' ? 'Press the new button. {uiStart} cancels.' : 'Press the new key or mouse button. Esc cancels.'; menu.paint();
     let r: Awaited<ReturnType<typeof input.rebind>>; try { r = await input.rebind(n as never, device); } finally { busy = false; }
     clicked = r.control === 'MouseLeft' ? performance.now() : -1e9;
-    it.hint = { bound: '', swapped: `Swapped with ${input.need(r.with ?? n, null, '').def.label}.`, refused: r.with ? `That one belongs to ${input.need(r.with, null, '').def.label}.` : 'This key does not work in a browser window. Take another one.', cancelled: '' }[r.status]; menu.paint(); keys();
+    it.hint = { bound: '', swapped: `Swapped with ${called(r.with ?? n)}.`, refused: r.with ? `That one belongs to ${called(r.with)}.` : 'This key does not work in a browser window. Take another one.', cancelled: '' }[r.status]; menu.paint(); keys();
   };
-  const paint = menu.paint.bind(menu); menu.paint = () => { paint(); keys(); };
+  const paint = menu.paint.bind(menu), close = menu.close.bind(menu); menu.paint = () => { paint(); keys(); }; menu.close = () => { if (busy) input.cancelRebind(); close(); }; // whoever leaves has given it up: nothing else hears a button while one is waited for
   return menu;
 }
 /** Small picture of a control for custom screens, in the player's style. */

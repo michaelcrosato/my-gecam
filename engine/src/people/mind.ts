@@ -1,5 +1,6 @@
 import { Vector3 } from 'three/webgpu';
 import type { Game, Place, Squad, Target } from '../contract.ts';
+import { gunNamed, gunOf } from '../action/guns.ts';
 import { fail, options } from '../core/errors.ts';
 import { J } from './rig.ts';
 import type { People } from './index.ts';
@@ -49,7 +50,7 @@ const wrap = (a: number) => ((((a + 180) % 360) + 360) % 360) - 180;
 export function chestOf(t: Target, out: Vector3): Vector3 { const p = t as any; if (p.chest?.isVector3) return out.copy(p.chest); if (p.body?.jointAt) return p.at(J.upperChest, out); if (p.isObject3D) return p.getWorldPosition(out); out.copy(p.position); out.y += p.crouching ? 0.75 : p.controls ? 0.9 : 1.25; return out; }
 export function headOf(t: Target, out: Vector3): Vector3 { const p = t as any; if (p.head?.isVector3) return out.copy(p.head); if (p.body?.jointAt) { p.at(J.head, out); out.y += 0.08; return out; } if (p.isObject3D) return p.getWorldPosition(out); out.copy(p.position); out.y += p.crouching ? 1.05 : p.controls ? 1.1 : 1.62; return out; }
 /** Still a danger or a target: alive, on his feet, not in cuffs, and has not given up; a wound that somebody has patched up changes nothing about that. */
-export const standing = (t: Target): boolean => { const p = t as any; return p.alive !== false && !p.wounded && !p.cuffed && p.mind?.state !== 'gave up' && p.answer !== 'complies' && p.out !== true; }; // whoever is out only watches
+export const standing = (t: Target): boolean => { const p = t as any; return p.alive !== false && p.mode !== 'none' /* a player whom the game has put nowhere yet */ && !p.wounded && !p.cuffed && p.mind?.state !== 'gave up' && p.answer !== 'complies' && p.out !== true; }; // whoever is out only watches
 const armed = (t: Target): boolean => { const p = t as any; if (p.mind instanceof Fighter) return p.mind.state !== 'gave up'; return !!(p.carry || p.torch) || !p.body; };
 
 /** Senses shared by everybody who watches out for somebody. */
@@ -59,6 +60,8 @@ export abstract class Watcher {
   constructor(p: Person, g: Game, people: People, foes: readonly Target[]) { this.p = p; this.g = g; this.people = people; this.foes = []; for (const who of foes) this.know(who); this.tick = p.rng.range(0, 0.15); }
   /** Has somebody on the list from now on. */
   know(who: Target): Enemy { let e = this.foes.find((f) => f.who === who); if (!e) this.foes.push((e = { who, notice: 0, seen: false, at: new Vector3(1e9, 0, 0), last: -1e9, first: -1 })); return e; }
+  /** He is no enemy any more, or gone for good. */
+  forget(who: Target): void { const i = this.foes.findIndex((f) => f.who === who); if (i >= 0) this.foes.splice(i, 1); }
   /** Looks for enemies: view cone, distance, light, and nothing solid in between. */
   protected look(dt: number): void {
     this.clock += dt; if ((this.tick -= dt) > 0) return; const span = 0.12; this.tick = span;
@@ -86,6 +89,8 @@ export abstract class Watcher {
   end(): void {}
 }
 
+/** Ways to hold what is surely no gun. A thing of the game's own may be one, and is if it has a muzzle; nothing of the library or of ours is that no gun has the name of, a bag or a suitcase. */
+const NO_GUN = /^(cup|flat|torch|mic|radio|camera|club|ball|box)$/;
 /** An armed mind: watches, warns, takes cover, fires in bursts, reloads, retreats, gives up. Never sees or shoots through walls. */
 export class Fighter extends Watcher {
   state: 'calm' | 'alert' | 'warn' | 'fight' | 'gave up' | 'flees' = 'calm';
@@ -98,11 +103,14 @@ export class Fighter extends Watcher {
   constructor(p: Person, g: Game, people: People, o: FightOptions) {
     const x = options('person.fight', o as any, { against: ['any', undefined], weapon: ['string', 'pistol'], skill: ['number', 0.5], courage: ['number', 0.6], warns: 'boolean?', hold: ['boolean', false], from: 'point?' }), list = (x.against === undefined ? [...(g.players ?? [g.player])] : Array.isArray(x.against) ? x.against : [x.against]).flatMap((t: any) => (Array.isArray(t?.members) ? [...t.members, ...(t.members.includes(t.leader) || !t.leader ? [] : [t.leader])] : [t]));
     for (const t of list) if (!t || !(t.isObject3D || t.position)) fail('person.fight', 'an enemy in `against` is missing', 'against: [g.player], or people made before this call.');
+    const kid = list.find((t: any) => t.child); if (kid) fail('person.fight', `${kid.name} is a child`, 'children are never attacked in this engine: name an adult.'); gunNamed(x.weapon, 'person.fight');
     const others = list.filter((t: unknown) => t !== p); if (list.length && !others.length) fail('person.fight', `${p.name} cannot fight himself`, 'against: g.player, other people, or a squad.');
     super(p, g, people, others); this.skill = Math.min(1, Math.max(0, x.skill)); this.courage = Math.min(1, Math.max(0, x.courage)); this.arm = armOf(x.weapon); this.rounds = this.arm.rounds; this.warns = x.warns ?? this.courage < 0.85; this.holds = x.hold;
     if (x.from) { const to = p.position.clone(); p.position.copy(g.world.point(x.from)); p.heading = g.world.heading(to, p.position); this.coming = { to, since: 0 }; }
     p.unsteady = 0.05 - 0.036 * this.skill;
-    if (!p.holding()) { if ((g as any).assets?.source?.items?.[x.weapon]) p.hold(x.weapon); else { const t = SMALL.gun(); t.name = x.weapon; t.userData.hold = this.arm.long ? 'long' : 'pistol'; p.hold(t); } }
+    const had = p.body.held.right, items = (g as any).assets?.source?.items, of = had?.object.name ?? ''; if (had && p.gun !== had.object && (NO_GUN.test(had.kind) || (!gunOf(of) && (of in SMALL || items?.[of])))) { if (had.kind === 'torch' && !this.arm.long && !p.holding('left')) { p.hold(null); p.hold(had.object, 'left'); } else p.drop(); } // nobody shoots with a cup
+    const { left } = p.body.held; if (!p.holding() && left && p.gun === left.object) { p.hold(null, 'left'); p.hold(left.object); } // he shoots with his right hand
+    if (!p.holding()) { if (items?.[x.weapon]) p.hold(x.weapon); else { const t = SMALL.gun(); t.name = x.weapon; t.userData.hold = this.arm.long ? 'long' : 'pistol'; p.hold(t); } }
   }
   protected override get wary(): boolean { return this.state !== 'calm'; }
   get done(): boolean { return this.state === 'gave up' || !this.p.alive; }
@@ -240,7 +248,7 @@ export class Fighter extends Watcher {
   /** Metres behind the enemy in which nobody uninvolved may stand either. */
   protected care = 0;
   protected muzzle(out: Vector3): Vector3 { const o = this.p.holding(), m = o?.getObjectByName('muzzle'); if (m) return m.getWorldPosition(out); this.p.at(J.rightHand, out); return out; }
-  protected clearShot(f: Enemy): boolean { chestOf(f.who, aim); if (!(f.who as any).body) aim.y -= 0.12; this.muzzle(from); const p = this.p; if (!this.g.world.sees(from, aim)) return false; v.subVectors(aim, from); const d = v.length(), h = this.g.world.ray(from, v, d, { ignore: [p, p.object, f.who, (f.who as any).person] }); return (!h?.person || this.foes.some((x) => x.who === h.person)) && !this.people.inLine(p, from, v.divideScalar(d), d, this.foes); }
+  protected clearShot(f: Enemy): boolean { chestOf(f.who, aim); if (!(f.who as any).body) aim.y -= 0.12; this.muzzle(from); const p = this.p; if (!this.g.world.sees(from, aim)) return false; v.subVectors(aim, from); const d = v.length(), h = this.g.world.ray(from, v, d, { ignore: [p, p.object, f.who, (f.who as any).figure ?? (f.who as any).person] }); return (!h?.person || this.people.hostile(p, h.person)) && !this.people.inLine(p, from, v.divideScalar(d), d, this.foes); }
   private shoot(f: Enemy): void {
     const p = this.p; if (!this.clearShot(f)) { this.burst = 0; this.wait = 0.3; return; }
     this.rounds--; this.shots++; const t = f.who as any, fresh = Math.exp(-this.settled / (1.4 - 0.7 * this.skill)), d = from.distanceTo(aim), s = this.arm.spread + (0.052 - 0.043 * this.skill) * (1 + 1.6 * fresh) * (1 + Math.min(1, (t.speed ?? 0) / 4)) * (p.speed > 0.5 ? 1.5 : 1) * (p.mood === 'hurt' ? 1.5 : 1);

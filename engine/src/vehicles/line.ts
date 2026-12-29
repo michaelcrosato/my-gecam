@@ -98,8 +98,8 @@ export class Line {
    */
   speeds(grip: number, down: number, brake: number, race: boolean, wet = 0, most = 99): Float32Array {
     const key = `${grip.toFixed(2)}|${down.toFixed(6)}|${brake.toFixed(2)}|${race}|${wet.toFixed(2)}|${most.toFixed(2)}`; let v = this.limits.get(key);
-    if (v) return v;
-    this.pull(); const n = this.n, K = race ? this.racingK! : null, { bends: B, leans } = this; v = new Float32Array(n);
+    if (v) return v; if (this.limits.size > 240) this.limits.delete(this.limits.keys().next().value!); // hours of changing weather: whoever still drives by the oldest has it in his own hands
+    if (race) this.pull(); else while (!this.bends.length) this.ready(); /* the racing line takes long, and in a lane nobody needs it */ const n = this.n, K = race ? this.racingK! : null, { bends: B, leans } = this; v = new Float32Array(n);
     const bends = new Float32Array(n), tilt = new Float32Array(n), trust = new Float32Array(n); // a car never finds all of its grip, least of all in a hairpin, where it is still turning in
     // Grip at a point and speed, with what the banking gives or takes: a banked bend carries part of the car and presses on the tyres, which then hold a little less for their load.
     const holds = (i: number, u: number): number => { const t = tilt[i], g = grip * trust[i] * damp(wet, u), hold = (x: number) => (x + t) / Math.max(0.45, 1 - x * t), N = Math.max(0, (1 + hold(g) * t) / Math.sqrt(1 + t * t) - 1); return hold(g * (1 - (0.15 * N) / (1 + 0.35 * N))); };

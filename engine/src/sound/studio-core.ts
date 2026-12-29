@@ -25,7 +25,7 @@ export interface StartMail {
 export interface EngineMail { id: number; key: string; spec: EngineSpec; seed: number; far: boolean; tyre: boolean }
 export type StudioMail =
   | { buf: number; x: Int16Array; rate: number } | { start: StartMail } | { stop: number; fade: number }
-  | { engine: EngineMail } | { machine: string; spec: RecorderSpec } | { bump: number } | { cut: true } | { clear: true } | { step: Float32Array };
+  | { engine: EngineMail } | { machine: string; spec: RecorderSpec } | { bump: number } | { cut: true } | { clear: true } | { /** Recordings nobody will ask for again. */ forget: number[] } | { step: Float32Array };
 
 /**
  * Where the numbers of one step stand. HEAD numbers, then echoes, sounds and engines, each with a fixed length. The last two of the head say how much of the world's sounds and of its
@@ -56,11 +56,11 @@ export function createStudioCore(sr: number, makeRecorder: typeof createRecorder
   interface Head { p: number; q: number; mix: number; left: number }
   /** One path from a sound to the microphone: two gains, treble lost in walls and air, treble lost behind the camera. */
   interface Path { gl: number; gr: number; room: number; k: number; hi: number; tl: number; tr: number; troom: number; tk: number; thi: number; a: number; b: number; c: number; w: number; e: number }
-  interface Voice extends Path { id: number; x: Int16Array; ratio: number; p: number; end: number; lo: number; span: number; inc: number; tinc: number; wait: number; env: number; slope: number; fresh: boolean; over: boolean; small: boolean; s1: number; s2: number; ear: number; mic: number; say: boolean; heads: Head[] | null; wander: [number, number]; dead: boolean }
+  interface Voice extends Path { id: number; x: Int16Array; ratio: number; p: number; from: number; /** Samples of its recording it has gone since it began at `from`, loops and all. */ went: number; end: number; lo: number; span: number; inc: number; tinc: number; wait: number; env: number; slope: number; fresh: boolean; over: boolean; small: boolean; s1: number; s2: number; ear: number; mic: number; say: boolean; heads: Head[] | null; wander: [number, number]; dead: boolean }
   interface Port extends Path { ring: Float32Array; d: number; v: number; td: number }
-  interface Motor { id: number; core: EngineCore | null; ports: Port[]; turns: Turns | null; tyre: Turns | null; pos: number[]; ctl: { speed: number; load: number; air: number }; want: [number, number, number]; env: number; slope: number; fresh: boolean; dead: boolean; t: number }
+  interface Motor { id: number; core: EngineCore | null; /** It knows how loud it is, and can be heard. */ ready: boolean; ports: Port[]; turns: Turns | null; tyre: Turns | null; pos: number[]; ctl: { speed: number; load: number; air: number }; want: [number, number, number]; env: number; slope: number; fresh: boolean; dead: boolean; t: number }
   /** Short loops of an engine at a few speeds, made once for every engine too far away to be worth computing. */
-  interface Turns { spec: EngineSpec; loops: { x: Float32Array; at: number }[]; todo: { at: number; load: number; n: number }[]; core: EngineCore | null; raw: Float32Array; done: number }
+  interface Turns { spec: EngineSpec; loops: { x: Float32Array; at: number }[]; todo: { at: number; load: number; n: number }[]; core: EngineCore | null; calib: number; raw: Float32Array; done: number }
   const bufs = new Map<number, Buf>(), voices: Voice[] = [], motors: Motor[] = [], turns = new Map<string, Turns>();
   const path = (): Path => ({ gl: 0, gr: 0, room: 0, k: 1, hi: 1, tl: 0, tr: 0, troom: 0, tk: 1, thi: 1, a: 0, b: 0, c: 0, w: 0, e: 0 });
 
@@ -69,6 +69,8 @@ export function createStudioCore(sr: number, makeRecorder: typeof createRecorder
   // ---- what the player has turned down: factors for voices (sa) and for everything else (fx). While both are the same the recorder does it alone; else voices have busses of their own
   const sayL = new Float32Array(B), sayR = new Float32Array(B), keepL = new Float32Array(B), keepR = new Float32Array(B), turned: Turned = { from: 1, to: 1, l: null, r: null };
   let fx = 1, sa = 1, tfx = 1, tsa = 1, apart = false;
+  /** Samples played since the last step; and what ended since somebody last asked for `shares`, if anybody does. */
+  let played = 0, asked = false; const ended = new Map<number, number>();
   let hasOver = false, now = 0, silent = 1 << 30, live = 0, duck = 1, tduck = 1, under = 1, tunder = 1, jump = false, outE = 0, micE = 0, micW = 0, mixW = 0, heard = 0;
   const state: RecorderState = { wind: 0, handling: 0, motor: 1, zoom: 0, wear: 0 }, want: RecorderState = { ...state };
   let machine: RecorderCore | null = null; const machines = new Map<string, RecorderCore>();
@@ -89,7 +91,7 @@ export function createStudioCore(sr: number, makeRecorder: typeof createRecorder
   }
 
   function play(v: Voice): void {
-    if (v.fresh) return;
+    if (v.fresh) return; if (v.dead) { v.went += B * v.inc * v.ratio; return; }
     let from = 0;
     if (v.wait > 0) { if (v.wait >= B) { v.wait -= B; return; } from = v.wait | 0; v.wait = 0; }
     if (jump) v.inc = v.tinc; v.inc += (v.tinc - v.inc) * 0.25;
@@ -101,13 +103,26 @@ export function createStudioCore(sr: number, makeRecorder: typeof createRecorder
       one[i] = (a + 0.5 * f * (b - m + f * (2 * m - 5 * a + 4 * b - c + f * (3 * (a - b) + c - m)))) * UNIT;
       p += inc; if (v.span > 0 && p >= v.end) p -= v.span;
     }
-    v.p = p; v.env = g1; if (v.small) { let a = v.s1, b = v.s2; for (let i = from; i < to; i++) { a += (one[i] - a) * kSmall; const y = one[i] - a; b += (y - b) * kSmall; one[i] = (y - b) * 1.2; } v.s1 = a; v.s2 = b; }
+    v.p = p; v.went += (to - from) * inc; v.env = g1; if (v.small) { let a = v.s1, b = v.s2; for (let i = from; i < to; i++) { a += (one[i] - a) * kSmall; const y = one[i] - a; b += (y - b) * kSmall; one[i] = (y - b) * 1.2; } v.s1 = a; v.s2 = b; }
     if (v.over) { hasOver = true; const bus = v.mic === 1 ? shirt : v.mic === 2 ? hand : over; if (v.mic === 1) worn = true; else if (v.mic === 2) inHand = true; const d = (g1 - g0) / B, s = 0.03, t = v.gl + (v.tl - v.gl) * s, dg = (t - v.gl) / B; let g = g0, q = v.gl, e = 0, w = v.w; for (let i = from; i < to; i++) { const y = one[i] * g * q; bus[i] += y; w += (y - w) * kDeep; e += (y - w) * (y - w); g += d; q += dg; } v.gl = t; v.w = w; v.e += e; }
     else if (v.ear) {
       ear = Math.max(ear, v.ear); if (!v.s1) { v.s1 = 1; begins = true; } const gl1 = v.gl + (v.tl - v.gl) * 0.22, gr1 = v.gr + (v.tr - v.gr) * 0.22, dl = (gl1 * g1 - v.gl * g0) / B, dr = (gr1 * g1 - v.gr * g0) / B; let gl = v.gl * g0, gr = v.gr * g0, w = v.w, e = 0;
       for (let i = from; i < to; i++) { const l = one[i] * gl, r = one[i] * gr, m = (l + r) * 0.5; earL[i] += l; earR[i] += r; w += (m - w) * kDeep; e += (m - w) * (m - w); gl += dl; gr += dr; } v.gl = gl1; v.gr = gr1; v.w = w; v.e += e * earGain * earGain;
     } else send(v, g0, g1, from, to, v.say);
     if ((v.slope < 0 && g1 <= 0) || (to < B && v.span <= 0)) v.dead = true;
+  }
+
+  /** What it has played while the game stood still is played again: lips, captions and the end of a line go by the clock of the game. */
+  function back(v: Voice, samples: number): void {
+    const inc = v.inc * v.ratio, d = samples * inc; if (v.fresh || v.heads || !(inc > 0)) return; if (v.went < d) { v.wait += (d - v.went) / inc; v.went = 0; } else v.went -= d;
+    const u = v.from + v.went; v.p = v.span > 0 && u >= v.end ? v.end - v.span + ((u - v.end) % v.span) : u;
+  }
+  /** Anything in it that is no number? */
+  const sick = (p: Path): boolean => !Number.isFinite(p.a + p.b + p.c + p.w + p.gl + p.gr + p.room + p.k + p.hi + p.e);
+  /** One number that is none, from wherever, would go round in hall and recorder for as long as the page lives. Whoever has brought one is taken out, and this block is silent. */
+  function clean(): void {
+    let sum = 0; for (let i = 0; i < B; i++) sum += micL[i] + micR[i] + room[i] + over[i] + shirt[i] + hand[i] + earL[i] + earR[i]; if (apart) for (let i = 0; i < B; i++) sum += sayL[i] + sayR[i] + theirs!.room[i];
+    if (Number.isFinite(sum)) return; for (const x of [micL, micR, room, over, shirt, hand, earL, earR, sayL, sayR, ...(theirs ? [theirs.room] : [])]) x.fill(0); for (const v of voices) if (sick(v) || !Number.isFinite(v.p + v.inc)) { v.dead = true; v.slope = -1; v.e = 0; } for (const m of motors) if (m.ports.some(sick)) { m.dead = true; for (const p of m.ports) p.e = 0; }
   }
 
   /** A bed: one reading head for each capsule, each now and then slipping to another place in the recording. */
@@ -149,7 +164,7 @@ export function createStudioCore(sr: number, makeRecorder: typeof createRecorder
   // ---- engines
   const RING = 1 << 16, WRAP = RING - 1;
   function drive(m: Motor): void {
-    if (m.fresh) return;
+    if (m.fresh) return; if (!m.ready) { if (!m.core!.ready(960)) return; m.ready = true; m.ctl.speed = m.want[0]; m.ctl.load = m.want[1]; m.ctl.air = m.want[2]; m.core!.jump(m.ctl); } // a fifteenth of a second until it is measured, or it would hold up everything else
     const s = jump ? 1 : 0.35, c = m.ctl; c.speed += (m.want[0] - c.speed) * s; c.load += (m.want[1] - c.load) * s; c.air += (m.want[2] - c.air) * s;
     const g0 = m.env, g1 = Math.max(0, Math.min(1, m.env + m.slope * B)); m.env = g1; if (m.slope < 0 && g1 <= 0) { m.dead = true; return; }
     if (m.core) {
@@ -187,12 +202,12 @@ export function createStudioCore(sr: number, makeRecorder: typeof createRecorder
     else if (spec.kind === 'jet') for (const a of [0.25, 0.5, 0.8, 1.02]) todo.push({ at: a, load: a > 0.6 ? 1 : a, n: sr >> 1 });
     else if (spec.kind === 'heli') { const turn = (60 / spec.rpm) * sr; todo.push({ at: 1, load: 0.6, n: Math.round(Math.round(sr / turn) * turn) }); }
     else todo.push({ at: 28, load: 0.25, n: sr });
-    t = { spec, loops: [], todo, core: null, raw: new Float32Array(0), done: 0 }; turns.set(key, t); return t;
+    t = { spec, loops: [], todo, core: null, calib: 0, raw: new Float32Array(0), done: 0 }; turns.set(key, t); return t;
   }
   /** Makes the loops a little at a time, so that the audio thread never stumbles. */
   function make(t: Turns): void {
     const j = t.todo[0], lead = Math.round(sr * 0.12), over = Math.round(sr * 0.03);
-    if (!t.core) { t.core = makeEngine(sr, t.spec, 7); t.core.jump({ speed: j.at, load: j.load }); t.raw = new Float32Array(lead + j.n + over + B); t.done = 0; }
+    if (!t.core) t.core = makeEngine(sr, t.spec, 7, t.calib); if (!t.raw.length) { if (!t.core.ready(960)) return; t.calib = t.core.calib; t.core.jump({ speed: j.at, load: j.load }); t.raw = new Float32Array(lead + j.n + over + B); t.done = 0; }
     for (let k = 0; k < 2 && t.done < lead + j.n + over; k++) { t.core.process(one, two, { speed: j.at, load: j.load, air: t.spec.kind === 'road' ? 0 : 30 }); for (let i = 0; i < B; i++) t.raw[t.done + i] = one[i] + two[i] * 0.7; t.done += B; }
     if (t.done < lead + j.n + over) return;
     const x = new Float32Array(j.n + 1); for (let i = 0; i < j.n; i++) x[i] = t.raw[lead + i]; for (let i = 0; i < over; i++) { const f = i / over; x[i] = x[i] * Math.sin(f * 1.5708) + t.raw[lead + j.n + i] * Math.cos(f * 1.5708); } x[j.n] = x[0];
@@ -224,12 +239,13 @@ export function createStudioCore(sr: number, makeRecorder: typeof createRecorder
     h.size = metres; for (let i = 0; i < 8; i++) { h.len[i] = Math.max(40, Math.min(HL - B - 2, Math.round(((metres * RATIO[i]) / 343) * sr))) | 1; h.line[i].fill(0); h.low[i] = h.high[i] = 0; }
     [0.23, 0.41, 0.13].forEach((r, i) => { h.ap[i].n = Math.max(7, Math.min(2000, Math.round(((metres * r) / 343) * sr))); h.ap[i].x.fill(0); });
   }
+  const s = new Float64Array(8);
   function ring(h: ReturnType<typeof newHall>, input: boolean, room: Float32Array, hallL: Float32Array, hallR: Float32Array): void {
     if (!input && (h.rest -= B) <= 0) return;
     if (input) h.rest = Math.max(T60[0], T60[1]) * 1.2 * sr;
     // Loss per round trip from the reverberation times; loudness from what is left in the lines (energy 1/8 per pass and ear).
     let g2 = 0; for (let i = 0; i < 8; i++) { const e = (-6.908 * h.len[i]) / sr; h.gLow[i] = Math.exp(e / T60[0]); h.gMid[i] = Math.exp(e / T60[1]); h.gHigh[i] = Math.exp(e / T60[2]); g2 += h.gMid[i] ** 2 / 8; }
-    h.tout = level * Math.sqrt((8 * (1 - g2)) / Math.max(1e-4, g2)); if (jump) h.out = h.tout; const dOut = (h.tout - h.out) * 0.1 / B, s = new Float64Array(8);
+    h.tout = level * Math.sqrt((8 * (1 - g2)) / Math.max(1e-4, g2)); if (jump) h.out = h.tout; const dOut = (h.tout - h.out) * 0.1 / B;
     let g = h.out;
     for (let i = 0; i < B; i++) {
       let x = input ? room[i] * 0.35355 : 0; const t = h.t;
@@ -242,12 +258,14 @@ export function createStudioCore(sr: number, makeRecorder: typeof createRecorder
     }
     h.out = g;
   }
-  // a car's body hums at a few low notes
-  const body = [[62, 6, 1.1], [118, 7, 0.8], [171, 8, 0.55]].map(([f, q, g]) => { const w = (TAU * f) / sr, al = Math.sin(w) / (2 * q); return { b: (al / (1 + al)) * g, c: (-2 * Math.cos(w)) / (1 + al), d: (1 - al) / (1 + al), x1: 0, x2: 0, y1: 0, y2: 0 }; }); let cabin = 0, tcabin = 0;
+  // a car's body hums at a few low notes; once more for what the player has left of voices and the rest, or a voice that is turned off would go on humming in it
+  const metal = () => [[62, 6, 1.1], [118, 7, 0.8], [171, 8, 0.55]].map(([f, q, g]) => { const w = (TAU * f) / sr, al = Math.sin(w) / (2 * q); return { b: (al / (1 + al)) * g, c: (-2 * Math.cos(w)) / (1 + al), d: (1 - al) / (1 + al), x1: 0, x2: 0, y1: 0, y2: 0 }; }), body = metal(), left = metal(); let cabin = 0, tcabin = 0;
+  const hum = (all: typeof body, x: number): number => { let y = 0; for (const o of all) { const z = o.b * (x - o.x2) - o.c * o.y1 - o.d * o.y2; o.x2 = o.x1; o.x1 = x; o.y2 = o.y1; o.y1 = z; y += z; } return y * cabin; };
 
   // ---- one message per step
   function step(f: Float32Array): void {
-    silent = 0; const nE = f[0], nS = f[1], nM = f[2]; if (f[3] > 0) jump = true;
+    if (!live && played > sr * 0.25) for (const v of voices) { if (v.slope >= 0) v.dead = false; back(v, played - sr / 60); } // it stood still, and the tape ran on for half a second before it did: also to the end of what was being said
+    silent = played = 0; const nE = f[0], nS = f[1], nM = f[2]; if (f[3] > 0) jump = true;
     want.wind = f[4]; want.handling = f[5]; want.motor = f[6]; want.zoom = f[7]; want.wear = f[8]; tT60[0] = f[9]; tT60[1] = f[10]; tT60[2] = f[11]; size = f[12]; level = f[13]; tcabin = f[14]; tduck = f[15]; tunder = f[16]; trouble = f[17]; tfx = 1 - f[18]; tsa = 1 - f[19];
     let o = HEAD; nTaps = nE;
     for (let i = 0; i < nE; i++, o += ECHO) { const t = taps[i]; t.td = f[o] * sr; t.tl = f[o + 1]; t.tr = f[o + 2]; t.tk = pole(f[o + 3]); }
@@ -268,29 +286,31 @@ export function createStudioCore(sr: number, makeRecorder: typeof createRecorder
     if (m.step) step(m.step);
     else if (m.start) {
       const s = m.start as StartMail, b = bufs.get(s.buf); if (!b) return;
-      const lo = s.loop ? s.loop[0] : 0, hi = s.loop ? s.loop[1] : s.to, v: Voice = { ...path(), id: s.id, x: b.x, ratio: b.rate / sr, p: s.from + 4, end: hi + 4, lo: lo + 4, span: s.loop ? hi - lo : 0, inc: 1, tinc: 1, wait: Math.round((s.wait ?? 0) * sr), env: s.fade ? 0 : 1, slope: s.fade ? 1 / (s.fade * sr) : 0, fresh: true, over: !!s.over, small: !!s.small, s1: 0, s2: 0, ear: s.ear ?? 0, mic: s.mic ?? 0, say: !!s.say, heads: null, wander: s.wander ?? [0, 0], dead: false };
+      const lo = s.loop ? s.loop[0] : 0, hi = s.loop ? s.loop[1] : s.to, v: Voice = { ...path(), id: s.id, x: b.x, ratio: b.rate / sr, p: s.from + 4, from: s.from + 4, went: 0, end: hi + 4, lo: lo + 4, span: s.loop ? hi - lo : 0, inc: 1, tinc: 1, wait: Math.round((s.wait ?? 0) * sr), env: s.fade ? 0 : 1, slope: s.fade ? 1 / (s.fade * sr) : 0, fresh: true, over: !!s.over, small: !!s.small, s1: 0, s2: 0, ear: s.ear ?? 0, mic: s.mic ?? 0, say: !!s.say, heads: null, wander: s.wander ?? [0, 0], dead: false };
       if (s.wander) v.heads = [0, 1].map((h) => ({ p: v.lo + ((rnd() + h * 0.41) % 1) * v.span, q: 0, mix: 1, left: (s.wander![0] + rnd() * s.wander![1]) * sr * 0.6 }));
       voices.push(v);
-    } else if (m.stop !== undefined) { const v = voices.find((q) => q.id === m.stop) ?? motors.find((q) => q.id === m.stop); if (v) { v.slope = -1 / (Math.max(0.004, m.fade) * sr); if (v.fresh) v.dead = true; } }
+    } else if (m.stop !== undefined) { const v = voices.find((q) => q.id === m.stop) ?? motors.find((q) => q.id === m.stop); if (v) { v.slope = -1 / (Math.max(0.004, m.fade) * sr); if (v.fresh || ((v as Voice).wait > 0 && m.fade <= 0.05)) v.dead = true; } }
+    else if (m.forget) for (const n of m.forget) bufs.delete(n);
     else if (m.buf !== undefined) bufs.set(m.buf, { x: m.x, rate: m.rate });
     else if (m.engine) {
       const e = m.engine as EngineMail, port = (n: number): Port => ({ ...path(), ring: new Float32Array(n), d: 0, v: 0, td: 0 });
-      motors.push({ id: e.id, core: e.far ? null : makeEngine(sr, e.spec, e.seed), ports: e.far ? [port(0)] : [port(RING), port(RING)], turns: e.far ? table(e.key, e.spec) : null, tyre: e.far && e.tyre ? table('tyres', { kind: 'road', tyre: 78, wind: 60, inside: false, base: 2.6, joint: 0 }) : null, pos: [rnd() * 3000, rnd() * 3000, rnd() * 30000], ctl: { speed: 0, load: 0, air: 0 }, want: [0, 0, 0], env: 0, slope: 1 / (0.08 * sr), fresh: true, dead: false, t: 0 });
+      motors.push({ id: e.id, core: e.far ? null : makeEngine(sr, e.spec, e.seed, 0), ready: e.far, ports: e.far ? [port(0)] : [port(RING), port(RING)], turns: e.far ? table(e.key, e.spec) : null, tyre: e.far && e.tyre ? table('tyres', { kind: 'road', tyre: 78, wind: 60, inside: false, base: 2.6, joint: 0 }) : null, pos: [rnd() * 3000, rnd() * 3000, rnd() * 30000], ctl: { speed: 0, load: 0, air: 0 }, want: [0, 0, 0], env: 0, slope: 1 / (0.08 * sr), fresh: true, dead: false, t: 0 });
     } else if (m.machine) { let r = machines.get(m.machine); if (!r) machines.set(m.machine, (r = makeRecorder(sr, m.spec))); machine = r; loudest = Math.min(m.spec.agc.hi + 10, m.spec.mic.clip - 6); hiss = m.spec.medium.hiss; }
     else if (m.bump) machine?.bump(m.bump);
     else if (m.cut) { machine?.cut(); jump = true; }
-    else if (m.clear) { for (const v of voices) v.slope = -1 / (0.05 * sr); for (const q of motors) q.slope = -1 / (0.05 * sr); first = true; }
+    else if (m.clear) { for (const v of voices) { v.slope = -1 / (0.05 * sr); if (v.fresh || v.wait > 0 || !live) v.dead = true; } /* what is still on its way does not arrive in the next world, nor what had fallen silent in a pause */ for (const q of motors) { q.slope = -1 / (0.05 * sr); if (q.fresh || !live) q.dead = true; } first = true; }
   }
 
   function process(outL: Float32Array, outR: Float32Array): boolean {
     // No step for a quarter of a second: the game is paused or hidden, and the tape stops with it.
-    silent += B; const to = silent < sr * 0.25 ? 1 : 0; if (!to && live < 1e-3) { live = 0; outL.fill(0); outR.fill(0); return false; }
+    silent += B; const to = silent < sr * 0.25 ? 1 : 0; if (!to && live < 1e-3) { live = 0; outL.fill(0); outR.fill(0); return false; } played += B;
     micL.fill(0); micR.fill(0); room.fill(0); over.fill(0); shirt.fill(0); hand.fill(0); hallL.fill(0); hallR.fill(0); earL.fill(0); earR.fill(0); ear = 0; begins = false; hasOver = worn = inHand = false; duck += (tduck - duck) * 0.02;
     const fx0 = fx, sa0 = sa; if (first) { fx = tfx; sa = tsa; } else { fx += (tfx - fx) * 0.06; sa += (tsa - sa) * 0.06; if (Math.abs(tfx - fx) < 1e-4) fx = tfx; if (Math.abs(tsa - sa) < 1e-4) sa = tsa; }
     apart = Math.abs(fx - sa) > 1e-4 || tfx !== tsa; if (apart) { sayL.fill(0); sayR.fill(0); if (!theirs) { theirs = { room: new Float32Array(B), echo: new Float32Array(LONG), taps: newTaps(), halls: [newHall(), newHall()] }; for (const h of theirs.halls) shape(h, halls[hall].size || size); } theirs.room.fill(0); }
     for (const v of voices) if (v.heads) bed(v); else play(v);
     for (const m of motors) drive(m);
-    for (let i = voices.length - 1; i >= 0; i--) if (voices[i].dead) voices.splice(i, 1);
+    clean();
+    for (let i = voices.length - 1; i >= 0; i--) if (voices[i].dead && (voices[i].slope < 0 || played < sr / 30)) { /* whatever ends while no step comes is kept until one does */ if (asked && voices[i].e) ended.set(voices[i].id, voices[i].e); voices.splice(i, 1); }
     for (let i = motors.length - 1; i >= 0; i--) if (motors[i].dead) motors.splice(i, 1);
     for (const t of turns.values()) if (t.todo.length) { make(t); break; }
     echoes(room, echo, taps, micL, micR); if (apart) echoes(theirs!.room, theirs!.echo, theirs!.taps, sayL, sayR);
@@ -300,7 +320,7 @@ export function createStudioCore(sr: number, makeRecorder: typeof createRecorder
     if (apart) for (let i = 0; i < B; i++) { const f = i / B, a = fx0 + (fx - fx0) * f, b = sa0 + (sa - sa0) * f; keepL[i] = (micL[i] + hallL[i]) * a + sayL[i] * b; keepR[i] = (micR[i] + hallR[i]) * a + sayR[i] * b; micL[i] += sayL[i]; micR[i] += sayR[i]; }
     let rest = 0; for (let i = 0; i < B; i++) {
       micL[i] += hallL[i]; micR[i] += hallR[i];
-      if (cabin > 0.01) { const x = (micL[i] + micR[i]) * 0.5; let y = 0; for (const o of body) { const z = o.b * (x - o.x2) - o.c * o.y1 - o.d * o.y2; o.x2 = o.x1; o.x1 = x; o.y2 = o.y1; o.y1 = z; y += z; } y *= cabin; micL[i] += y; micR[i] += y; if (apart) { keepL[i] += y * fx; keepR[i] += y * fx; } }
+      if (cabin > 0.01) { const y = hum(body, (micL[i] + micR[i]) * 0.5); micL[i] += y; micR[i] += y; if (apart) { const z = hum(left, (keepL[i] + keepR[i]) * 0.5); keepL[i] += z; keepR[i] += z; } }
       const m = (micL[i] + micR[i]) * 0.5; micW += (m - micW) * kDeep; rest += (m - micW) * (m - micW);
     }
     // Whoever has a radio at his ear turns it up until he understands it: over the engine, the rain, the wind on the microphone, and over the hiss of the tape while
@@ -324,6 +344,6 @@ export function createStudioCore(sr: number, makeRecorder: typeof createRecorder
   return {
     mail, process,
     meter() { const m = machine?.meter(); return { level: m?.level ?? 0, own: m?.own ?? 0, beneath: m?.beneath ?? 0, gain: m?.gainDb ?? 0, clipped: m?.clipped ?? 0 }; },
-    shares() { const n = Math.max(1, heard), sounds = new Map<number, number>(); for (const v of voices) { sounds.set(v.id, v.e / n); v.e = 0; } for (const m of motors) { let e = 0; for (const p of m.ports) { e += p.e; p.e = 0; } sounds.set(m.id, e / n); } const r = { sounds, total: micE / n, out: outE / n }; micE = outE = heard = 0; return r; },
+    shares() { const n = Math.max(1, heard), sounds = new Map<number, number>(); asked = true; for (const [id, e] of ended) sounds.set(id, e / n); ended.clear(); for (const v of voices) { sounds.set(v.id, v.e / n); v.e = 0; } for (const m of motors) { let e = 0; for (const p of m.ports) { e += p.e; p.e = 0; } sounds.set(m.id, e / n); } const r = { sounds, total: micE / n, out: outE / n }; micE = outE = heard = 0; return r; },
   };
 }

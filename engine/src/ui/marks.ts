@@ -20,11 +20,11 @@ export class Marks {
   /** Where they are, in units of this picture: whoever writes something goes round them. */
   taken({ W, H }: Space): Rect[] { return this.up.map(({ x, y, side, long }) => { const w = long * 10.5 + (side ? 14 : 0), x0 = x * W - (side === 'left' ? 0 : side ? w : w / 2), y1 = y * H + (side ? 13 : 0); return { what: 'name', x0, x1: x0 + w, y0: y1 - 26, y1 }; }); }
   frame(dt: number): void {
-    this.up.length = 0; const off = { left: 0, right: 0 }, { g } = this, cam = g.cam, t = Math.tan((cam.fov * Math.PI) / 360), back = turn.copy(cam.quaternion).invert();
+    this.up.length = 0; const off = { left: 0, right: 0 }, { g } = this, cam = g.cam, t = cam.sees.x, back = turn.copy(cam.quaternion).invert();
     for (const p of playersOf(g)) {
       let m = this.all.get(p); if (!m) { const el = document.createElement('div'); el.className = 'mark'; el.style.setProperty('--who', p.color); el.innerHTML = '<b></b><i></i>'; tongue.guide(el.firstElementChild as HTMLElement).textContent = show('who', p.name); this.root.append(el); this.all.set(p, (m = { el, shown: 0 })); }
       const v = p.vehicle as { half?: readonly number[]; position: Vector3 } | null; if (v) at.copy(v.position).setY(v.position.y + (v.half?.[1] ?? 0.8) * 2 + 0.5); else at.copy(p.head).setY(p.head.y + 0.32);
-      const seen = cam.inFrame(at, { seen: false }), want = !p.out && p.alive && (g.time < FIRST || g.time - p.sought < AGAIN || !seen); m.shown = Math.min(1, Math.max(0, m.shown + (want ? dt / 0.12 : -dt / 0.35))); m.el.style.opacity = m.shown.toFixed(2); m.el.hidden = !m.shown; if (!m.shown) continue;
+      const seen = cam.onScreen(at, { seen: false }), want = !p.out && p.alive && (g.time < FIRST || g.time - p.sought < AGAIN || !seen); m.shown = Math.min(1, Math.max(0, m.shown + (want ? dt / 0.12 : -dt / 0.35))); m.el.style.opacity = m.shown.toFixed(2); m.el.hidden = !m.shown; if (!m.shown) continue;
       // Out of the picture: on the side to which he has gone.
       let x = seen?.x ?? 0.5, y = seen?.y ?? 0.5, side = ''; if (!seen) { at.sub(cam.position).applyQuaternion(back); const k = at.x / Math.max(0.05, Math.abs(at.z)) / t; side = k < 0 ? 'left' : 'right'; x = 0.5 + Math.min(1, Math.max(-1, at.z > 0 ? Math.sign(at.x || 1) : k)) / 2; }
       if (side) y += 0.075 * off[side as 'left']++; // one under the other

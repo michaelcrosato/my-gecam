@@ -83,8 +83,8 @@ export function raceTrack(g: Game, opts: TrackOptions = {}): RaceTrack {
 
   // Racing line: the way through with the gentlest bends that the width allows.
   const M = Math.round(L / 4), off = new Float64Array(M), lx = new Float64Array(M), lz = new Float64Array(M), room = half - 1.25;
-  for (let i = 0; i < M; i++) { const p = route.pose((i / M) * L, P); lx[i] = p.x; lz[i] = p.z; }
-  for (let pass = 0; pass < 700; pass++) { const w = pass < 350 ? 5 : pass < 600 ? 3 : 1; for (let i = 0; i < M; i++) { const a = (i - w + M) % M, b = (i + w) % M, p = route.pose((i / M) * L, P), mx = (lx[a] + lx[b]) / 2, mz = (lz[a] + lz[b]) / 2, t = Math.max(-room, Math.min(room, off[i] + 0.55 * ((mx - lx[i]) * p.rx + (mz - lz[i]) * p.rz))); off[i] = t; lx[i] = p.x + p.rx * t; lz[i] = p.z + p.rz * t; } }
+  const px = new Float64Array(M), pz = new Float64Array(M), rx = new Float64Array(M), rz = new Float64Array(M); for (let i = 0; i < M; i++) { const p = route.pose((i / M) * L, P); lx[i] = px[i] = p.x; lz[i] = pz[i] = p.z; rx[i] = p.rx; rz[i] = p.rz; }
+  for (let pass = 0; pass < 700; pass++) { const w = pass < 350 ? 5 : pass < 600 ? 3 : 1; for (let i = 0; i < M; i++) { const a = (i - w + M) % M, b = (i + w) % M, mx = (lx[a] + lx[b]) / 2, mz = (lz[a] + lz[b]) / 2, t = Math.max(-room, Math.min(room, off[i] + 0.55 * ((mx - lx[i]) * rx[i] + (mz - lz[i]) * rz[i]))); off[i] = t; lx[i] = px[i] + rx[i] * t; lz[i] = pz[i] + rz[i] * t; } }
   smooth(off, 3, true, 2);
   const lineAt = (d: number) => { const f = ((((d % L) + L) % L) / L) * M, i = Math.floor(f) % M; return off[i] + (off[(i + 1) % M] - off[i]) * (f - Math.floor(f)); };
   const ideal = (() => { const x: number[] = [], z: number[] = [], y: number[] = [], n = Math.round(L / 2); for (let i = 0; i < n; i++) { const q = route.at((i / n) * L, lineAt((i / n) * L)).point; x.push(q.x); z.push(q.z); y.push(q.y); } const l = new RoadLine({ x, z, closed: true }, { lanes: 1, laneWidth: 3, y }); for (let i = 0; i < l.rows; i++) l.lean[i] = route.pose(route.nearest({ x: l.px[i], z: l.pz[i] }).distance, P).lean; return l; })();
@@ -129,11 +129,11 @@ export function raceTrack(g: Game, opts: TrackOptions = {}): RaceTrack {
     // Kerbs: on the inside of every bend, and where it lets the cars out.
     for (const c of corners) for (const [a, b, f] of [[c.from + 4, c.to - 4, c.right ? 1 : -1], [c.to - 14, c.to + 30, c.right ? -1 : 1], [c.from - 24, c.from + 4, c.right ? -1 : 1]] as const) every(Math.max(a, s.from), Math.min(b, s.to), 1.5, (d, k) => { const red = k % 2 === 0, x0 = half - 0.02, ribs = mirror([[x0, 0.006], [x0 + 0.55, 0.05], [x0 + 1.05, 0.055], [x0 + 1.12, -0.02]], f); sweep(kit, route, [d, d + 1.5], ribs, { e: red ? hue(0xb01a14, 0.62) : hue(0xe2e0d6, 0.62), u0 }); });
 
-    // Steel barriers, tyres where cars hit them, fences where people stand.
+    // Steel barriers, tyres where cars hit them, fences where people stand. A piece belongs to the section it begins in, all of it: cut off at the end of that it left a gap up to the next one. The last one takes along what is left of the lap, if that is less than a metre.
     for (const f of [-1, 1] as const) every(s.from, s.to, 12, (d) => {
-      const b = Math.min(s.to, d + 12), g0 = guard(d, f), g1 = guard(b, f), bend = route.pose((d + b) / 2, P).curve; if (bend * f > 1 / (g0 + 3)) return; // no room for a rail inside so tight a bend
+      const b = L - d < 13 ? L : d + 12, g0 = guard(d, f), g1 = guard(b, f), bend = route.pose((d + b) / 2, P).curve; if (bend * f > 1 / (g0 + 3)) return; // no room for a rail inside so tight a bend
       const pit = f > 0 && onStraight(d + 6), way = f > 0 ? Math.max(inPit(d), inPit(b)) : -1; if (b - d < 1 || pit || (way > 0 && way > Math.min(g0, g1) - 7 && Math.min(inPit(d), inPit(b)) < Math.max(g0, g1) + 7)) return;
-      const X = (t: number) => (g0 + ((g1 - g0) * (t - d)) / 12) * f, st = [d, (d + b) / 2, b], Y = new Map(st.map((t) => [t, drop(t, X(t))])), on = (ribs: XY[]) => (t: number) => mirror(ribs, f).map(([x, yy]) => [X(t) + x, yy + Y.get(t)!] as const);
+      const X = (t: number) => (g0 + ((g1 - g0) * (t - d)) / (b - d)) * f, st = [d, (d + b) / 2, b], Y = new Map(st.map((t) => [t, drop(t, X(t))])), on = (ribs: XY[]) => (t: number) => mirror(ribs, f).map(([x, yy]) => [X(t) + x, yy + Y.get(t)!] as const);
       for (let k = 0; k < 3; k++) { const y = 0.98 - k * 0.34; sweep(kit, route, st, on([[0, y - 0.3], [-0.07, y - 0.24], [-0.07, y - 0.19], [0, y - 0.15], [-0.07, y - 0.11], [-0.07, y - 0.06], [0, y]]), { e: hue(0x9c9f9b, 0.52), u0 }); }
       sweep(kit, route, st, on([[0.02, 0.98], [0.02, 0]]), { e: GREY, u0 });
       for (let e = d; e < b - 0.5; e += 4) fine.box(spot(route, e, X(e) + 0.12 * f, drop(e, X(e))), -0.06, -0.5, -0.06, 0.06, 0.98, 0.06, GREY, 'D');
@@ -141,7 +141,7 @@ export function raceTrack(g: Game, opts: TrackOptions = {}): RaceTrack {
       if (fence) { sweep(s.soup(look.fence(), false), route, st, on([[0.2, 0.9], [0.2, 3.9]]), { u0 }); for (let e = d; e < b - 0.5; e += 4) kit.pole(spot(route, e, X(e) + 0.24 * f, drop(e, X(e))), [0, -0.3, 0], [0, 4, 0], 0.04, 0.04, 5, STEEL); }
       // Advertising on the barrier.
       const busy = fence || hard.some((c) => (c.right ? f < 0 : f > 0) && inside(d, c.from - 40, c.to + 90));
-      if (busy && q.chance(0.72)) { const p = spot(route, d + 6, X(d + 6) + 0.32 * f, drop(d + 6, X(d + 6)), f * 90); poster(s.soup(boards), shift(p, 0, fence ? 0.05 : 0.02, 0.62), 5.6, 1.05, sponsor(q.int(0, 7)), fine); }
+      if (busy && s.to - d >= 1 && q.chance(0.72)) { const p = spot(route, d + 6, X(d + 6) + 0.32 * f, drop(d + 6, X(d + 6)), f * 90); poster(s.soup(boards), shift(p, 0, fence ? 0.05 : 0.02, 0.62), 5.6, 1.05, sponsor(q.int(0, 7)), fine); }
     });
     for (const c of hard) { const f = c.right ? -1 : 1, a = Math.max(s.from, c.at - 12.4), b = Math.min(s.to, c.to + 34.4), depth = 1.46; if (b - a > 1) sweep(s.solid('wood'), route, route.stations(a, b, { half: half + 40, most: 6 }), (d) => { const y = drop(d, guard(d, f) * f); return mirror([[-depth, -0.2], [-depth, 1.12], [0, 1.12], [0, -0.2]], f).map(([x, yy]) => [guard(d, f) * f + x, yy + y] as const); }, { caps: true });
       every(Math.max(s.from, c.at - 12), Math.min(s.to, c.to + 34), 0.68, (d, k) => { for (const row of [0.5, 1.12]) { const p = spot(route, d + (row > 1 ? 0.3 : 0), (guard(d, f) - row) * f, drop(d, (guard(d, f) - row) * f)), col = row > 1 ? (k % 9 < 1 ? hue(0xd8d4c8, 0.8) : k % 9 === 4 ? hue(0xa82018, 0.8) : BLACK) : BLACK; kit.drum(p, [0, -0.1, 0], [0, 1.12, 0], 0.32, 9, col, BLACK); } }); }

@@ -3,12 +3,13 @@ import * as TSL from 'three/tsl';
 import type { FlashLight } from './sprites.ts';
 
 const { Fn, attribute, cameraPosition, cameraWorldMatrix, cross, float, floor, fract, If, instanceIndex, max, mix, mod, normalize, sin, smoothstep, texture, uniform, uv, varying, vec2, vec3, vec4 } = TSL as any;
-const N = 40, CELL = 0.6, SPAN = N * CELL; // open-sky map: 40 x 40 columns of 60 cm round the camera
+const N = 68, CELL = 0.6, SPAN = N * CELL; // open-sky map: 68 x 68 columns of 60 cm round the camera, as far as its farthest drop: 19 m ahead. A smaller one repeats, and lets it rain under a roof out there
+const NEAR = 20, MOST = 1200; // so many columns each way are asked for at once when it begins or the camera is somewhere else; the others follow, no more than so many in a step
 const DROPS = 4000, SPLASHES = 520, FAR = 1e4;
 const wrap = (i: number) => ((i % N) + N) % N;
 
 /** What the weather needs to know of the world. */
-export interface Outside { top(x: number, z: number): number }
+export interface Outside { top(x: number, z: number): number; /** Another number whenever something solid has been built or taken away. */ built?(): number }
 
 /**
  * Falling rain and snow round the camera, with splashes where it lands. Every drop is worked out on the graphics card from its
@@ -27,6 +28,10 @@ export class Falling {
   private map = new DataTexture(this.top, N, N, RedFormat, FloatType);
   private owner = new Int32Array(N * N * 2).fill(2 ** 30);
   private cursor = 0;
+  /** What `built` said last, how many columns are still to be asked again since, and which was the last: it goes round and round, or where somebody builds and builds the same ones would never have their turn. */
+  private known = 0; private stale = 0; private again = 0;
+  /** The column the camera stands in, and whether all round it are known: then there is nothing to look for until it stands in another one. */
+  private readonly mid = new Vector2(1e9, 0); private whole = false;
   private started = false;
   private centre = new Vector2(1e9, 0);
   private u = { off: uniform(new Vector3()), vel: uniform(new Vector3()), cam: uniform(new Vector3()), move: uniform(new Vector3()), ahead: uniform(new Vector3()), amount: uniform(0), snow: uniform(0), pixel: uniform(0.002), shutter: uniform(1 / 60), time: uniform(0), flash: uniform(new Vector3()), candela: uniform(new Vector3()), box: uniform(new Vector3()), axis: uniform(new Vector3(1, 0, 0)), shelter: uniform(0) };
@@ -104,15 +109,18 @@ export class Falling {
 
   private look(i: number): void { const o = this.owner; this.top[i] = this.world.top((o[i * 2] + 0.5) * CELL, (o[i * 2 + 1] + 0.5) * CELL); }
   /** Keeps the map of roofs round the camera: only columns that come into reach are asked for, some per step. */
-  private survey(cam: Vector3, budget: number): void {
+  private survey(cam: Vector3, budget: number, anew: boolean): void {
     const cx = Math.floor(cam.x / CELL), cz = Math.floor(cam.z / CELL), h = N >> 1, o = this.owner;
-    let left = budget, changed = false;
-    for (let k = 0; k < N * N && left > 0; k++) {
+    const built = this.world.built?.() ?? 0; if (built !== this.known) { this.known = built; if (this.started) this.stale = N * N; }
+    let left = anew ? 0 : budget, changed = anew; if (anew) { this.stale = 0; this.top.fill(FAR); o.fill(2 ** 30); for (let x = cx - NEAR; x < cx + NEAR; x++) for (let z = cz - NEAR; z < cz + NEAR; z++) { const i = wrap(x) + N * wrap(z); o[i * 2] = x; o[i * 2 + 1] = z; this.look(i); } }
+    if (anew || cx !== this.mid.x || cz !== this.mid.y) { this.whole = false; this.mid.set(cx, cz); }
+    if (!this.whole) { let k = 0; for (; k < N * N && left > 0; k++) {
       const i = this.cursor; this.cursor = (this.cursor + 1) % (N * N);
       const gx = i % N, gz = (i - gx) / N, wx = cx + (wrap(gx - cx + h) - h), wz = cz + (wrap(gz - cz + h) - h);
       if (o[i * 2] === wx && o[i * 2 + 1] === wz) continue;
       o[i * 2] = wx; o[i * 2 + 1] = wz; this.look(i); left--; changed = true;
-    }
+    } this.whole = k === N * N; }
+    for (let n = Math.min(this.stale, 120, left); n > 0; n--) { this.stale--; this.again = (this.again + 1) % (N * N); this.look(this.again); changed = true; } // a roof has come or gone: whoever stands still is told as well, a few columns in each step
     if (changed) this.map.needsUpdate = true;
   }
   /** Is this point under the open sky? */
@@ -134,7 +142,7 @@ export class Falling {
     if (this.amount < 0.004 && falling === 0) this.amount = 0;
     if (!this.amount) return;
     const far = Math.hypot(cam.x - this.centre.x, cam.z - this.centre.y);
-    this.survey(cam, !this.started || far > SPAN / 2 ? N * N : 40 + Math.min(80, far * 60));
+    this.survey(cam, MOST, !this.started || far > NEAR * CELL);
     this.started = true; this.centre.set(cam.x, cam.z);
     if ((this.eaveTimer -= dt) <= 0) { this.eaveTimer = 1; if (!snow) this.findEaves(cam); }
     const u = this.u, v = u.vel.value as Vector3;

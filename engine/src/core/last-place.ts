@@ -14,7 +14,8 @@ export class LastPlace {
     this.kept = kept; const { value: v } = kept.read();
     if (typeof v['name'] === 'string' && v['name'] && v['name'].length <= 28 && Number.isFinite(v['seed']) && v['data'] !== undefined && v['data'] !== null && v['tried'] !== true) this.now = { name: v['name'], data: v['data'], seed: v['seed'] as number, choices: typeof v['choices'] === 'string' ? v['choices'] : '' };
   }
-  set(name: string, data: unknown, seed: number, choices = ''): void { this.now = { name, data: data ?? {}, seed, choices }; this.trying = false; this.kept.write(this.now); }
+  /** `goes`: false in a world that is still being made. One that names the place it goes on from, or the next, has not shown yet that anybody can play there. */
+  set(name: string, data: unknown, seed: number, choices = '', goes = true): void { this.now = { name, data: data ?? {}, seed, choices }; this.trying ||= !goes; if (this.trying) this.away(false); else this.kept.write(this.now); }
   forget(): void { if (this.now) this.kept.write({}); this.now = null; this.trying = false; }
   /** Somebody goes on from here. */
   try(): Place | null { const p = this.now; if (!p) return null; this.trying = true; this.away(false); return structuredClone(p); }

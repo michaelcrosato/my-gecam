@@ -14,14 +14,16 @@ export const BLIND = `{let s;const G=globalThis.GPUDevice;if(G){G.prototype.crea
 
 /** Every round 52in1 plays with a page like this one, or the ones that were asked for. */
 export function runsFor(modes, challenges, ask = {}) {
-  const out = [], add = (mode, players, more = {}) => out.push({ mode: mode.where, how: mode.play, players, ...more }), kinds = [...new Set(challenges.map((c) => c.kind))];
+  const all = new Map(), add = (mode, players, more = {}) => { const r = { mode: mode.where, how: mode.play, players, ...more }; all.set(JSON.stringify(r), r); }, kinds = [...new Set(challenges.map((c) => c.kind))];
   for (const m of modes) {
-    const [, most] = m.seats, at = (n) => Math.min(n, most);
-    if (m.where === 'parallel') { add(m, 1); add(m, 2); add(m, 2, { scenario: 'host-leave' }); }
-    else if (m.where === 'ghost') { for (let n = 1; n <= most; n++) add(m, n); add(m, at(3), { scenario: 'host-leave' }); }
-    else if (m.where === 'moments') { add(m, 1); add(m, 2); add(m, 2, { scenario: 'host-leave' }); for (const kind of kinds) add(m, 1, { kind }); add(m, 1, { scenario: 'every', ids: challenges.map((c) => c.id) }); }
-    else { for (let n = m.seats[0]; n <= most; n++) add(m, n); add(m, at(3), { scenario: 'host-leave' }); add(m, 2, { scenario: 'server' }); add(m, at(3), { host: 1 }); }
+    // With as many as the game takes: a round for four has none in which three play, and where one plays alone there is nobody else to host.
+    const [least, most] = m.seats, at = (n) => Math.max(least, Math.min(n, most)), several = most > 1;
+    if (m.where === 'parallel') { add(m, at(1)); add(m, at(2)); add(m, at(2), { scenario: 'host-leave' }); }
+    else if (m.where === 'ghost') { for (let n = least; n <= most; n++) add(m, n); add(m, at(3), { scenario: 'host-leave' }); }
+    else if (m.where === 'moments') { add(m, at(1)); add(m, at(2)); add(m, at(2), { scenario: 'host-leave' }); for (const kind of kinds) add(m, at(1), { kind }); add(m, at(1), { scenario: 'every', ids: challenges.map((c) => c.id) }); }
+    else { for (let n = least; n <= most; n++) add(m, n); if (several) add(m, at(3), { scenario: 'host-leave' }); add(m, at(2), { scenario: 'server' }); if (several) add(m, at(3), { host: 1 }); }
   }
+  const out = [...all.values()];
   return out.filter((r) => (!ask.mode || r.mode === ask.mode) && (!ask.players || r.players === +ask.players) && (!ask.scenario || (r.scenario ?? 'standard') === ask.scenario) && (!ask.kind || r.kind === ask.kind) && (!ask.how || r.how === ask.how));
 }
 const named = (r) => `${r.mode}${r.how ? ` ${r.how}` : ''}, ${r.players} player${r.players > 1 ? 's' : ''}${r.kind ? `, a ${r.kind}` : ''}${r.scenario === 'host-leave' ? ', the host leaves' : r.scenario === 'every' ? `, all ${r.ids.length} challenges one by one` : r.scenario === 'server' ? ', a server hosts' : ''}${r.host ? `, seat ${r.host} hosts` : ''}`;
@@ -55,7 +57,7 @@ function worlds(inside) {
 /** One round in the harness, to its end. */
 export async function playRound(browser, url, run, o = {}) {
   const page = await browser.newPage(o.size ?? { width: 1280, height: 860 }), t0 = performance.now(); if (o.blind) await page.send('Page.addScriptToEvaluateOnNewDocument', { source: BLIND });
-  const q = new URLSearchParams({ game: 'GAME.html', players: run.players, ...NET, auto: 1, scenario: run.scenario ?? 'standard', play: o.play ?? 8000, strict: 1, sendMinimum: 30, momentMinimum: 5, mode: run.mode, ...(run.how ? { how: run.how } : {}), ...(run.host ? { host: run.host } : {}), ...(run.kind ? { kind: run.kind } : {}), ...(o.seed ? { seed: o.seed } : {}), ...(o.limit ? { limit: o.limit } : {}) });
+  const q = new URLSearchParams({ game: 'GAME.html', players: run.players, ...NET, auto: 1, scenario: run.scenario ?? 'standard', play: o.play ?? 8000, strict: 1, sendMinimum: 30, momentMinimum: 5, mode: run.mode, ...(run.how ? { how: run.how } : {}), ...(run.host ? { host: run.host } : {}), ...(run.kind ? { kind: run.kind } : {}), ...(o.seed !== undefined ? { seed: o.seed } : {}), ...(o.limit ? { limit: o.limit } : {}) });
   try {
     await page.goto(`${url}harness.html?${q}`, { timeout: 60000 }); const last = t0 + 300000 + (run.ids?.length ?? 0) * 60000; let inside = null, begun = null, shot = null, ready = null; const drew = new Map(); // of every page there was: among challenges each one is a page of its own
     while (performance.now() < last && !(await page.eval(() => document.body?.dataset.complete === 'true'))) {
@@ -102,7 +104,7 @@ const crowded = (r, others) => others > 0 && r.checks.some((c) => !c.pass && /OU
 export async function hub(c) {
   const dir = c.gameDir(), file = finishedPage(dir), { flags } = c, { width, height } = c.size(), size = width && { width, height }; if (!file) c.oops(`${c.rel(dir)} has no finished page yet`, `./gecam package ${c.rel(dir)}, then this again`);
   for (const [k, all] of [['mode', ['parallel', 'ghost', 'moments', 'shared-world']], ['scenario', ['standard', 'host-leave', 'every', 'server']], ['kind', ['moment', 'short', 'medium', 'long']]]) if (flags[k] !== undefined && !all.includes(flags[k])) c.oops(`--${k} is "${flags[k]}"`, `one of: ${all.join(', ')}`);
-  const newer = Math.max(...sources(dir).map((f) => fs.statSync(f).mtimeMs)) > fs.statSync(file).mtimeMs, html = fs.readFileSync(file, 'utf8'), { readPage } = await import('../hub/catalogue-check.mjs'), { parseMultiplayer, everyChallenge } = await import('../hub/round.js'), page = readPage(html), meta = (n) => page.metas?.find?.((m) => m.name === n)?.content ?? new RegExp(`<meta name="${n}" content="([^"]*)"`).exec(html)?.[1], all = (n) => [...html.slice(0, html.indexOf('</head>')).matchAll(new RegExp(`<meta name="${n}" content="([^"]*)"`, 'g'))].map((m) => m[1]);
+  const newer = Math.max(...sources(dir).map((f) => fs.statSync(f).mtimeMs)) > fs.statSync(file).mtimeMs, html = fs.readFileSync(file, 'utf8'), { readPage } = await import('../hub/catalogue-check.mjs'), { parseMultiplayer, everyChallenge } = await import('../hub/round.js'), page = readPage(html.slice(0, html.indexOf('</head>') + 7)) /* the head says it all, and what comes after it is millions of letters */, meta = (n) => page.metas?.find?.((m) => m.name === n)?.content ?? new RegExp(`<meta name="${n}" content="([^"]*)"`).exec(html)?.[1], all = (n) => [...html.slice(0, html.indexOf('</head>')).matchAll(new RegExp(`<meta name="${n}" content="([^"]*)"`, 'g'))].map((m) => m[1]);
   const { modes } = parseMultiplayer(meta('hub:multiplayer') ?? ''), online = modes.filter((m) => ['parallel', 'ghost', 'moments', 'shared-world'].includes(m.where)), challenges = everyChallenge({ moments: all('hub:moment'), short: all('hub:short'), medium: all('hub:medium'), long: all('hub:long') }), runs = runsFor(online, challenges, { mode: flags.mode, players: flags.players, scenario: flags.scenario, kind: flags.kind, how: flags.how }), one = ['mode', 'players', 'scenario', 'kind'].some((k) => flags[k] !== undefined);
   console.log(`${c.rel(file)}${newer ? "   (older than the game's source: build it again to try what is in there now)" : ''}`); 
   if (onlyWatched(html)) { const wrong = await readCheck(html); console.log(wrong.length ? `FAIL  the page itself\n${wrong.map((x) => `      - ${x}`).join('\n')}` : "It is only watched (controls: 'none'): 52in1 has it on its wall, and there is no round to play. Nothing in its code that 52in1 forbids."); if (wrong.length) process.exitCode = 1; return; }
@@ -114,7 +116,7 @@ export async function hub(c) {
     browser = await launch({ gpu: flags.soft ? 'swiftshader' : undefined, timeout: 240000, args: ['--autoplay-policy=no-user-gesture-required'], env: { __GL_SHADER_DISK_CACHE: '1', __GL_SHADER_DISK_CACHE_PATH: cache, __GL_SHADER_DISK_CACHE_SKIP_CLEANUP: '1' } });
     for (const run of runs) {
       // Waits for a calmer minute and plays it again, twice at most, and four times if the card was full; a game that is too slow by itself stays too slow.
-      const name = `${run.mode}-${run.players}${run.kind ? `-${run.kind}` : ''}${run.scenario ? `-${run.scenario}` : ''}${run.how ? `-${run.how}` : ''}${run.host ? `-host${run.host}` : ''}`, once = () => playRound(browser, server.url, run, { blind: !!flags.blind, size, play: c.num('play', 8000), seed: flags.seed ? c.num('seed') : undefined, limit: flags.limit ? c.num('limit') : undefined, shot: flags.blind ? undefined : path.join(out, `${name}.png`) });
+      const name = `${run.mode}-${run.players}${run.kind ? `-${run.kind}` : ''}${run.scenario ? `-${run.scenario}` : ''}${run.how ? `-${run.how}` : ''}${run.host ? `-host${run.host}` : ''}`, once = () => playRound(browser, server.url, run, { blind: !!flags.blind, size, play: c.num('play', 8000), seed: flags.seed === undefined ? undefined : c.num('seed'), limit: flags.limit ? c.num('limit') : undefined, shot: flags.blind ? undefined : path.join(out, `${name}.png`) });
       let r = await once();
       for (let again = 0; ; again++) {
         const others = running() - 1, full = crowded(r, others); if (again >= (full ? 4 : 2) || !(full || unfair(r))) break;

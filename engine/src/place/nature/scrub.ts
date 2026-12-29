@@ -14,14 +14,14 @@ export interface Cover { grass: string; bush: string; tufts: number; bushes: num
 /** Grass, stones, low bushes and driftwood round the camera, wherever it is on the land. Sown anew for every picture, always the same. */
 export class Scrub {
   readonly flora: Flora;
-  private pass: ComputePass;
+  private pass: ComputePass; private readonly u: GPUBuffer;
   constructor(g: Game, terrain: Terrain, sheets: Palette, bark: Palette, stone: Palette, stoneSheet: string, c: Cover) {
     const f = (this.flora = new Flora(g, { leaf: (n) => leafMaterial(sheets, n, { sky: g.engine.sky.map }), stone: (n) => stoneMaterial(stone, stoneSheet, n, 1.05), bark: (n) => barkMaterial(bark, n) }));
     for (let i = 0; i < 3; i++) f.kind({ name: 'grass', looks: [{ parts: tuft(c.grass, 40 + i, sheets.layer, { size: c.tall, count: 4, spread: 0.75, planes: 2 }), far: 14 }, { parts: tuft(c.grass, 40 + i, sheets.layer, { size: c.tall * 1.2, count: 3, spread: 0.7, planes: 1 }), far: 46 }], radius: 1.3, middle: 0.2 });
     for (let i = 0; i < 2; i++) f.kind({ name: 'bush', looks: [{ parts: tuft(c.bush, 60 + i, sheets.layer, { size: 0.95, count: 4, spread: 0.6, planes: 2, sway: 0.5 }), far: 20 }, { parts: tuft(c.bush, 60 + i, sheets.layer, { size: 1.15, count: 2, spread: 0.4, planes: 2 }), far: 52 }], radius: 1.6, middle: 0.4 });
     for (let i = 0; i < 3; i++) f.kind({ name: 'stone', looks: [{ parts: { stone: rock(80 + i, 0, 2) }, far: 14 }, { parts: { stone: rock(80 + i, 0, 1) }, far: 52 }], radius: 1.3, middle: 0.3 });
     f.kind({ name: 'drift', looks: [{ parts: sticks(5, bark.layer, 7, 'bark_dark', 2.6), far: 40 }], radius: 2.6, middle: 0.1 });
-    const d = g.engine.device, r = g.engine.renderer as any, raw = (t: any): GPUTexture => { r.initTexture(t); return r.backend.get(t).texture; }, u = d.createBuffer({ size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    const d = g.engine.device, r = g.engine.renderer as any, raw = (t: any): GPUTexture => { r.initTexture(t); return r.backend.get(t).texture; }, u = (this.u = d.createBuffer({ size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }));
     this.pass = g.engine.gpu.pass('ground cover', /* wgsl */ `${terrain.code}
 struct Plant { at: vec3f, turn: f32, size: f32, up: u32, kind: u32, tint: f32 }
 @group(0) @binding(0) var<uniform> u: array<vec4f, 2>;
@@ -50,4 +50,5 @@ struct Plant { at: vec3f, turn: f32, size: f32, up: u32, kind: u32, tint: f32 }
     f.feed = { count: SIDE * SIDE, fill: (enc: GPUCommandEncoder, cam: PerspectiveCamera, plants: GPUBuffer) => { const e = cam.matrixWorld.elements; data.set([e[12], e[13], e[14], terrain.snowline.value, c.tufts, c.bushes, c.stones, c.tint ?? 1]); d.queue.writeBuffer(u, 0, data); this.pass.run(enc, { ...res, plants }, [SIDE, SIDE], [8, 8]); } };
     f.home = terrain.root; f.commit();
   }
+  end(): void { this.flora.end(); this.u.destroy(); }
 }

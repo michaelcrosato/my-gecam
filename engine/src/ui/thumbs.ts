@@ -38,7 +38,7 @@ export function planTouch(genre: Genre, actions: Record<string, { type: string; 
   const more = [...new Set([...(o.own ?? []), ...Object.keys(actions)])].filter((a) => actions[a] && actions[a].type !== 'button' && ![g.stick, g.look, g.rocker, 'throttle', 'brake'].includes(a) && special(a) && has(a) && !!asked?.has(a));
   const ready = g.rocker && actions[g.rocker]?.type === 'axis' && (genre === 'walk' ? asked?.has(g.rocker) && has(g.rocker) : has(g.rocker)) ? g.rocker : undefined, mine = ready ? undefined : more.find((a) => actions[a].type === 'axis');
   const rocker = ready ?? mine, lost = more.filter((a) => a !== mine), room = MOST - (rocker ? 1 : 0), corner = g.corner.filter(wanted);
-  for (const b of buttons.splice(room)) if (corner.length < 2 && actions[b.action].type === 'button') corner.push(b.action);
+  for (const b of buttons.splice(room)) if (corner.length < 2 && actions[b.action].type === 'button') corner.push(b.action); else if (own.includes(b.action)) lost.push(b.action); // the genre's own lesser ones nobody misses
   return { stick: has(g.stick) ? g.stick : undefined, run: has(g.run) && has(g.stick) ? g.run : undefined, look: has(g.look) ? g.look : undefined, buttons, corner: corner.slice(0, 2), rocker, lost };
 }
 
@@ -127,7 +127,7 @@ export class Thumbs {
     if (i.device !== 'touch' || i.mode === 'ui') { if (this.helping) this.letGo(); return; }
     // A scene is there to be looked at: what does nothing now is out of the way, only pause and what is offered stay. It ends with a cut, and until that shows the new place the old picture stands: the controls wait for it.
     this.still = !!player?.frozen || (this.still && g.engine.settling); this.helping = true;
-    if (this.genre === 'drive' && s.touchAutoThrottle && !this.plan.buttons.some((b) => b.action === 'throttle')) {
+    if (this.genre === 'drive' && s.touchAutoThrottle && !i.gone(i.need('throttle', null, 'touch').id) && !this.plan.buttons.some((b) => b.action === 'throttle')) {
       const car = player?.vehicle;
       i.touch.set('throttle', autoThrottle({ speed: car?.speed ?? 0, brake: i.value('brake'), handbrake: 'handbrake' in this.actions && i.held('handbrake') }));
     }
@@ -146,7 +146,7 @@ export class Thumbs {
   private helping = false;
   /** Another device took over: what was held for the thumbs is let go, so that pad and keyboard play the game as it is. */
   private letGo(): void {
-    this.helping = this.pulled = false; this.pull = 0; for (const a of ['throttle', 'rudder', 'fire']) if (a in this.actions) this.input.touch.set(a, 0);
+    this.helping = this.pulled = false; this.pull = 0; this.trigger = new AutoFire(); for (const a of ['throttle', 'rudder', 'fire']) if (a in this.actions) this.input.touch.set(a, 0);
     if (this.lever) { this.lever.controls.gear ??= this.lever.gear; this.lever = null; }
   }
   /** Seconds into the present pull of the trigger, and whether it is back right now. */
@@ -171,6 +171,6 @@ export class Thumbs {
       this.pull = on ? (this.pull + dt) % 0.42 : 0;
       const fire = on && this.pull < 0.3;
       if (fire !== this.pulled && !this.touch.el.querySelector('[data-touch="fire"].down')) { this.pulled = fire; i.touch.set('fire', fire); }
-    }
+    } else if (this.pull) { this.pulled = false; this.pull = 0; this.trigger = new AutoFire(); if (!this.touch.el.querySelector('[data-touch="fire"].down')) i.touch.set('fire', 0); } // nobody is an enemy any more
   }
 }

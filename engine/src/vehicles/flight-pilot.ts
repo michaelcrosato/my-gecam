@@ -542,6 +542,7 @@ export class RotorPilot {
     if (off) { const vf = clamp((dx * Math.sin(h) - dz * Math.cos(h)) * 0.4, -3, 3), vs = clamp((dx * Math.cos(h) + dz * Math.sin(h)) * 0.4, -3, 3); o.pitch = clamp((fwd - vf) * 0.11, -0.5, 0.5); o.roll = clamp((vs - across) * 0.11, -0.5, 0.5); } else { o.pitch = clamp((fwd - want * Math.max(0.15, Math.cos(turn))) * 0.05 - 0.0035 * fwd, -0.85, 0.75); o.roll = quick ? clamp(turn * 1.5, -0.8, 0.8) : clamp(-across * 0.07, -0.5, 0.5); o.yaw = quick ? 0 : clamp(turn * 1.2, -0.8, 0.8); }
     if (Math.abs(o.pitch) < 0.06 && Math.abs(o.pitch) > 0.02) o.pitch = 0.065 * Math.sign(o.pitch);
     const cruise = Math.max(this.hill + 42, d < 350 ? y + clamp(d * 0.16, lands ? 7 : 0, 60) : y), down = lands && d < 5 && n.ground < 2.2; if (down) this.phase = 'flare'; else this.phase = n.height < 12 && d > 60 ? 'climbing' : 'cruising';
-    this.lever(down ? (n.height > 12 ? -0.62 : -0.5) : (cruise - p.y) * 0.055 - (Math.abs(n.sink) > 1 ? -n.sink * 0.03 : 0)); if (down && n.height < 2.2) this.phase = 'stopping'; void this.side; return g.do === 'to' && d < near;
+    this.lever(down ? (n.height > 12 ? -0.62 : -0.5) : (cruise - p.y) * 0.055 - (Math.abs(n.sink) > 1 ? -n.sink * 0.03 : 0)); if (down && n.height < 2.2) this.phase = 'stopping'; void this.side;
+    return (g.do === 'to' && d < near) || (g.do === 'follow' && d < 25 && Math.abs(cruise - p.y) < 25) || (g.do === 'route' && !g.route.closed && d < 40 && g.route.nearest(p).distance > g.route.length - 40); // at the end of a road, or in its place beside the other; it flies on after that as well
   }
 }

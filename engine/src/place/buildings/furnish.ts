@@ -38,12 +38,14 @@ export class Room {
   readonly mains: Mains;
   /** Does the light burn at night? */
   readonly lit: boolean;
+  /** `lights: 'off'`: not by day either. */
+  readonly unlit: boolean;
   private zoneName: string;
   /** Lets the same helpers place things in the open air, `drop` metres below this floor. */
   outdoors(zone: Object3D, name: string, drop: number, fn: () => void): void { const old = [this.zone, this.zoneName, this.y] as const, me = this as any; me.zone = zone; me.zoneName = name; me.y = this.y - drop; try { fn(); } finally { [me.zone, me.zoneName, me.y] = old; } }
 
-  constructor(o: { g: Game; plan: Plan; index: number; look: Look; rng: Random; b: Builder; solids: Solids; zone: Object3D; zoneName: string; state: State; clutter?: number; night: boolean; windows: WindowPlace[]; lit: boolean; height?: number; mains: Mains }) {
-    this.mains = o.mains;
+  constructor(o: { g: Game; plan: Plan; index: number; look: Look; rng: Random; b: Builder; solids: Solids; zone: Object3D; zoneName: string; state: State; clutter?: number; night: boolean; windows: WindowPlace[]; lit: boolean; unlit: boolean; height?: number; mains: Mains }) {
+    this.mains = o.mains; this.unlit = o.unlit;
     this.g = o.g; this.plan = o.plan; this.index = o.index; this.info = o.plan.rooms[o.index]; this.look = o.look; this.r = o.rng; this.b = o.b; this.solids = o.solids; this.zone = o.zone; this.zoneName = o.zoneName; this.state = o.state; this.night = o.night; this.windows = o.windows; this.lit = o.lit;
     this.clutter = o.clutter ?? STATES[o.state].clutter; this.age = STATES[o.state].age;
     const L = o.plan.levels[this.info.level]; this.y = L.y; this.height = o.height ?? L.height;

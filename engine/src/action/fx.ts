@@ -3,6 +3,7 @@ import type { Cam } from '../camera/index.ts';
 import type { Effect, FxPart, Game, Hit, Place, Surface } from '../contract.ts';
 import { Assets } from '../core/assets.ts';
 import { choose, fail, options } from '../core/errors.ts';
+import { follows } from '../core/link.ts';
 import type { Random } from '../core/random.ts';
 import { eyesOf, handsOf, lensesOf, looksOf, nearestEye, playersOf } from '../core/seats.ts';
 import { Lamp } from '../light/lamps.ts';
@@ -33,7 +34,7 @@ const UP = new Vector3(0, 1, 0), DOWN = new Vector3(0, -1, 0), v = new Vector3()
 /** Of streams only: these live through a whole step while the ones above are used and used again. */
 const move = new Vector3(), vel = new Vector3(), heading = new Vector3(), spot = new Vector3(), base = new Vector3(), over = new Vector3(), toss = new Vector3();
 
-interface Stream { kind: Effect; on: Object3D | Vector3; size: number; rate: number; per: number; debt: number; last: Vector3; at: Vector3; lamp: Lamp | null; sound: any; heat: number; time: number; floor: number; floorAt: Vector3; stopped: boolean; /** Under a cloud of powder, 0..1: its light no longer gets far. */ choked: number }
+interface Stream { kind: Effect; on: Object3D | Vector3; size: number; rate: number; per: number; debt: number; last: Vector3; at: Vector3; lamp: Lamp | null; sound: any; heat: number; time: number; floor: number; floorAt: Vector3; stopped: boolean; /** What the game has got for it: whoever ends it otherwise ends it through this, for that is told to the other copies. */ handle: { stop(fade?: number): void } | null; /** What it hangs on has been in the world. */ there: boolean; /** Under a cloud of powder, 0..1: its light no longer gets far. */ choked: number }
 
 /** Smoke, fire, sparks, dust, glass, blood, water, weather, and the marks they leave. All of it is lit by the lamps of the scene. */
 export class Fx implements FxPart {
@@ -46,8 +47,9 @@ export class Fx implements FxPart {
   private glassy: LensDrops | null = null;
   /** On a divided screen the lenses after the first: rain that falls round them, drops that run down them. */
   private readonly others = new Map<View, { weather: Falling; glassy: LensDrops | null; puffs: Passing }>();
-  private other(view: View) { let o = this.others.get(view); if (!o) { const weather = new Falling({ top: this.roofs }); this.hold.add(weather.drops, weather.splashes); this.others.set(view, (o = { weather, glassy: null, puffs: { last: new Vector3(), seen: false } })); } return o; }
-  private readonly roofs = (x: number, z: number): number => { const h = this.g.world.ray(v.set(x, 300, z), DOWN, 700, { people: false, vehicles: false }); return h ? h.point.y : -1e4; };
+  private other(view: View) { let o = this.others.get(view); if (!o) { const weather = new Falling({ top: this.roofs, built: this.built }); this.hold.add(weather.drops, weather.splashes); this.others.set(view, (o = { weather, glassy: null, puffs: { last: new Vector3(), seen: false } })); } return o; }
+  private readonly roofs = (x: number, z: number): number => { const h = this.g.world.ray(v.set(x, 300, z), DOWN, 700, { people: false, vehicles: 'block' }); return h ? h.point.y : -1e4; };
+  private readonly built = (): number => (this.g.world as World).fixed;
   private g: Game;
   private rng: Random;
   private rnd: () => number;
@@ -71,9 +73,9 @@ export class Fx implements FxPart {
     const a = (g as any).assets.get('fx_sprites', 'fx', 'fx') as Sheets;
     this.sprites = new Sprites(a.sprites, a.strips, a.size);
     this.marks = new Marks(a.marks, a.normal);
-    this.bits = new Bits((p) => { const h = g.world.ray(v.set(p.x, p.y + 0.06, p.z), DOWN, 40, { people: false, vehicles: false }); return h ? { y: h.point.y, surface: h.surface } : { y: -1e4, surface: 'dirt' }; });
+    this.bits = new Bits((p) => { const h = g.world.ray(v.set(p.x, p.y + 0.06, p.z), DOWN, 40, { people: false, vehicles: 'block' }); return h ? { y: h.point.y, surface: h.surface } : { y: -1e4, surface: 'dirt' }; });
     this.bits.onLand = (k, at, surface, speed) => this.landed(k, at, surface, speed);
-    this.weather = new Falling({ top: this.roofs });
+    this.weather = new Falling({ top: this.roofs, built: this.built });
     this.hold.name = 'fx';
     this.hold.add(this.sprites.mesh, this.marks.mesh, this.bits.object, this.weather.drops, this.weather.splashes, this.distant.mesh);
     // Lamps that are always in the list, almost off: the light keeps recognising all the others when one of these flashes.
@@ -86,9 +88,9 @@ export class Fx implements FxPart {
     choose('fx.burst', 'effect', kind, EFFECTS);
     const x = options('fx.burst', o, { size: ['positive', 1], direction: 'any?', count: 'positive?', surface: 'string?' }), p = this.point(at, 'fx.burst');
     if (x.surface && !(x.surface in DUST)) choose('fx.burst', 'surface', x.surface, DUST);
-    if (x.direction && !(x.direction.x + x.direction.y + x.direction.z < Infinity)) fail('fx.burst', 'the direction is broken', 'pass a Vector3 with numbers in it, for example hit.normal.');
+    if (x.direction && !Number.isFinite(x.direction.x + x.direction.y + x.direction.z)) fail('fx.burst', 'the direction is broken', 'pass a Vector3 with numbers in it, for example hit.normal.');
     const dir = x.direction ? u.copy(x.direction).normalize() : u.set(0, 1, 0);
-    this.make(kind, p.clone(), dir.clone(), x.size, x.count, x.surface);
+    this.make(kind, p.clone(), dir.clone(), x.size, x.count && Math.min(x.count, 4096), x.surface); // there is room for no more
   }
 
   stream(kind: Effect, on: Object3D | Place, o: { size?: number; rate?: number } = {}): { rate: number; stop(): void } {
@@ -96,10 +98,10 @@ export class Fx implements FxPart {
     const x = options('fx.stream', o, { size: ['positive', 1], rate: ['number', 1] });
     if (!on) fail('fx.stream', 'there is nothing to stream from', 'pass an object (car.mount("exhaust"), a mesh) or a place such as [2, 0, -4].');
     const thing = (on as Object3D).isObject3D ? (on as Object3D) : this.point(on as Place, 'fx.stream').clone(), at = this.where(thing, new Vector3());
-    const st: Stream = { kind, on: thing, size: x.size, rate: x.rate, per: RATE[kind], debt: 1, last: at.clone(), at, lamp: null, sound: null, heat: 0, time: (kind === 'fire' ? this.g.rng.fork(`fire ${this.fires++}`).next() : this.rnd()) * 50, floor: -1e4, floorAt: new Vector3(1e9, 0, 0), stopped: false, choked: 0 };
+    const st: Stream = { kind, on: thing, size: x.size, rate: Math.max(0, x.rate), per: RATE[kind], debt: 1, last: at.clone(), at, lamp: null, sound: null, heat: 0, time: (kind === 'fire' ? this.g.rng.fork(`fire ${this.fires++}`).next() : this.rnd()) * 50, floor: -1e4, floorAt: new Vector3(1e9, 0, 0), stopped: false, handle: null, there: (thing as Object3D).isObject3D && this.within(thing as Object3D), choked: 0 };
     if (kind === 'fire') { st.lamp = new Lamp({ kind: 'bulb', lm: 2600 * x.size ** 2, kelvin: 1950, radius: 0.13 * x.size }); st.lamp.level = 1e-7; this.hold.add(st.lamp); st.sound = this.sound(x.size > 1.7 ? 'fire_big' : 'fire_camp', thing, { loop: true, gain: Math.min(2, 0.4 + x.size * 0.5) }); }
-    this.streams.push(st);
-    return { get rate() { return st.rate; }, set rate(r: number) { st.rate = Math.max(0, r); }, stop: () => { st.stopped = true; st.sound?.stop?.(1.5); } };
+    const back = { get rate() { return st.rate; }, set rate(r: number) { if (typeof r !== 'number' || Number.isNaN(r)) fail('fx.stream', `the rate would become ${String(r)}`, 'give a number: 1 is the usual, 0 none.'); st.rate = Math.max(0, r); }, stop: (fade?: unknown): void => { if (st.stopped) return; st.stopped = true; st.sound?.stop?.(typeof fade === 'number' ? fade : 1.5); } }; // a game may hand `s.stop` to whatever calls it back
+    st.handle = back; this.streams.push(st); return back;
   }
 
   mark(kind: MarkKind, at: Vector3, normal: Vector3, o: { size?: number; turn?: number } = {}): void {
@@ -113,7 +115,7 @@ export class Fx implements FxPart {
   /** A foot has come down at a point, `heading` in degrees: people and players call this at every step. Snow, sand and mud keep the print. */
   tread(surface: Surface, at: { x: number; y: number; z: number }, heading: number, size = 0.3): void {
     const tone = TREAD[surface]; if (tone === undefined || nearestEye(this.g, at).far > 40) return;
-    const W = this.g.world as World, h = W.ray(v.set(at.x, at.y + 0.4, at.z), DOWN, 1.4, { people: false, vehicles: false }); if (h) this.marks.add('step', h.point, h.normal, this.rnd, { turn: heading, size, tone, cell: 11, on: h.object && W.moves(h.object) ? h.object : null });
+    const W = this.g.world as World, h = W.ray(v.set(at.x, at.y + 0.4, at.z), DOWN, 1.4, { people: false, vehicles: 'block' }); if (h) this.marks.add('step', h.point, h.normal, this.rnd, { turn: heading, size, tone, cell: 11, on: h.object && W.moves(h.object) ? h.object : null });
   }
 
   /** What a bullet does where it hits: hole, dust, chips, sparks, splinters, glass, by surface. `energy` 1 = pistol, 3 = rifle. */
@@ -201,8 +203,8 @@ export class Fx implements FxPart {
     for (let i = 0; i < o.n && !this.sprites.full; i++) { const d = this.cone(dir, o.spread, u), k = o.speed[0] + (o.speed[1] - o.speed[0]) * rnd() ** 1.6; this.sprites.add(r, p.x + (rnd() - 0.5) * 2 * j, p.y + (rnd() - 0.5) * 2 * j, p.z + (rnd() - 0.5) * 2 * j, d.x * k + (b?.x ?? 0), d.y * k + (b?.y ?? 0), d.z * k + (b?.z ?? 0), o.scale, rnd, floor, o.dim ?? 1, o.color, calm, o.long); }
   }
   /** Wind reaches a place only if nothing stands in front of it or right behind it: smoke must not drift through walls. */
-  private windy(p: Vector3): number { if (this.indoors) return 0.12; const l = this.wind.length(); if (l < 0.05) return 1; const d = v.copy(this.wind).multiplyScalar(1 / l), o = { people: false, vehicles: false }; return this.g.world.ray(p, d, 3.5, o) || this.g.world.ray(p, d.negate(), 2.5, o) ? 0.12 : 1; }
-  private floorUnder(p: Vector3): number { const h = this.g.world.ray(v.set(p.x, p.y + 0.08, p.z), DOWN, 30, { people: false, vehicles: false }); return h ? h.point.y : -1e4; }
+  private windy(p: Vector3): number { if (this.indoors) return 0.12; const l = this.wind.length(); if (l < 0.05) return 1; const d = v.copy(this.wind).multiplyScalar(1 / l), o = { people: false, vehicles: 'block' } as const; return this.g.world.ray(p, d, 3.5, o) || this.g.world.ray(p, d.negate(), 2.5, o) ? 0.12 : 1; }
+  private floorUnder(p: Vector3): number { const h = this.g.world.ray(v.set(p.x, p.y + 0.08, p.z), DOWN, 30, { people: false, vehicles: 'block' }); return h ? h.point.y : -1e4; }
   private chips(k: BitKind, p: Vector3, dir: Vector3, n: number, speed: number, color: [number, number, number] | null, size = 1): void {
     const r = this.rnd, c = new Color();
     for (let i = 0; i < n; i++) {
@@ -233,7 +235,7 @@ export class Fx implements FxPart {
   private glass(p: Vector3, dir: Vector3, size: number, count?: number): void {
     const r = this.rnd, n = Math.round(count ?? 70 * size), area = 0.36 * size, floor = this.floorUnder(w.copy(p).addScaledVector(dir, 0.15));
     const across = new Vector3().crossVectors(UP, dir).normalize(); if (across.lengthSq() < 0.1) across.set(1, 0, 0); const tall = new Vector3().crossVectors(dir, across);
-    for (let i = 0; i < n; i++) { const a = r() * 6.283, d = Math.sqrt(r()) * area, big = r() ** 3, k = (0.009 + 0.095 * big * Math.min(1.4, size + 0.3)), at = new Vector3().copy(p).addScaledVector(across, Math.cos(a) * d).addScaledVector(tall, Math.sin(a) * d), out = Math.max(0, 1 - d / area); this.bits.add('shard', at, this.cone(dir, 0.6, new Vector3()).multiplyScalar(0.25 + out * 3.6 * r()).addScaledVector(across, Math.cos(a) * 0.5), new Vector3(k, k * (0.6 + 0.8 * r()), 0.0045), r, { bounce: 0.24, spin: 14, floor: Math.abs(dir.y) < 0.5 ? undefined : floor, surface: 'concrete' }); }
+    for (let i = 0; i < n; i++) { const a = r() * 6.283, d = Math.sqrt(r()) * area, big = r() ** 3, k = (0.009 + 0.095 * big * Math.min(1.4, size + 0.3)), at = new Vector3().copy(p).addScaledVector(across, Math.cos(a) * d).addScaledVector(tall, Math.sin(a) * d), out = Math.max(0, 1 - d / area); this.bits.add('shard', at, this.cone(dir, 0.6, new Vector3()).multiplyScalar(0.25 + out * 3.6 * r()).addScaledVector(across, Math.cos(a) * 0.5), new Vector3(k, k * (0.6 + 0.8 * r()), 0.0045), r, { bounce: 0.24, spin: 14, floor: floor, guess: Math.abs(dir.y) < 0.5, surface: 'concrete' }); }
     this.puffs(R.glint, p, dir, { n: Math.round(n * 0.7), speed: [0.4, 5], spread: 0.8, scale: 1, jitter: area * 0.6, floor: true });
     this.puffs(R.dustSlow, p, dir, { n: 2, speed: [0.2, 0.8], spread: 0.6, scale: 0.7 * size + 0.2, color: DUST.glass, dim: 0.6 });
   }
@@ -243,7 +245,7 @@ export class Fx implements FxPart {
     for (let i = 0; i < 2; i++) { const d = i ? this.cone(DOWN, 0.25, new Vector3()) : this.cone(w.copy(dir).negate().clone(), 0.2, new Vector3()), h = this.g.world.ray(p, d, i ? 2.4 : 1.6, { people: false }); if (h && r() < (i ? 0.8 : 0.65)) this.marks.add('blood', h.point, h.normal, r, { size: (i ? 0.2 : 0.3) * (0.6 + 0.6 * r()) * Math.min(1.4, size), surface: h.surface, on: h.vehicle?.object ?? null }); }
   }
   private explosion(p: Vector3, size: number, surface?: Surface): void {
-    const g = this.g, r = this.rnd, ground = g.world.ray(v.set(p.x, p.y + 0.3, p.z), DOWN, 2.5 * size + 0.5, { people: false, vehicles: false }), f = surface ?? ground?.surface ?? 'concrete', dust = DUST[f], y = ground ? Math.max(p.y, ground.point.y + 0.35 * size) : p.y, c = new Vector3(p.x, y, p.z), away = nearestEye(g, c).far, low = ground ? ground.point.y : -1e4;
+    const g = this.g, r = this.rnd, ground = g.world.ray(v.set(p.x, p.y + 0.3, p.z), DOWN, 2.5 * size + 0.5, { people: false, vehicles: 'block' }), f = surface ?? ground?.surface ?? 'concrete', dust = DUST[f], y = ground ? Math.max(p.y, ground.point.y + 0.35 * size) : p.y, c = new Vector3(p.x, y, p.z), away = nearestEye(g, c).far, low = ground ? ground.point.y : -1e4;
     this.flash(c, 5e6 * size ** 2, 0.05, 0.25 * size); this.flash(w.copy(c).addScaledVector(UP, 0.4 * size).clone(), 9e5 * size ** 2, 0.42 + 0.12 * size, 0.55 * size);
     this.puffs(R.flash, c, UP, { n: 3, speed: [0, 1], spread: 1, scale: 11 * size, jitter: 0.2 * size });
     for (let i = 0; i < 3; i++) this.puffs(R.blast, w.set(c.x + (r() - 0.5) * 0.7 * size, c.y + 0.25 * size, c.z + (r() - 0.5) * 0.7 * size).clone(), UP, { n: 1, speed: [0.4, 1.4], spread: 0.6, scale: size * (0.62 + 0.3 * r()) });
@@ -270,8 +272,18 @@ export class Fx implements FxPart {
   wisp(p: Vector3, dim: number): void { this.puffs(R.gunSmoke, p, UP, { n: 1, speed: [0.1, 0.35], spread: 0.3, scale: 0.62, dim }); }
   /** One breath of a fire extinguisher. */
   powder(p: Vector3, dir: Vector3): void { this.puffs(R.powder, p, dir, { n: 1, speed: [6.5, 10], spread: 0.035, scale: 1 }); }
-  /** Puts out burning streams along a line. */
-  douse(p: Vector3, dir: Vector3, dt: number): void { for (const st of this.streams) { if (st.kind !== 'fire' || st.stopped) continue; const d = v.copy(st.at).sub(p), t = d.dot(dir); if (t < 0 || t > 5 || d.addScaledVector(dir, -t).length() > 0.8 + st.size * 0.5) continue; st.rate -= dt * 0.55 / Math.max(0.6, st.size); st.choked = Math.min(1, st.choked + dt * 2.4); if (this.rnd() < dt * 9) this.puffs(R.steam, st.at, UP, { n: 1, speed: [0.8, 2], spread: 0.4, scale: 1 + st.size }); if (st.rate <= 0) { st.rate = 0; st.stopped = true; st.sound?.stop?.(0.6); this.g.log('a fire is out'); } } }
+  /** Puts out burning streams along a line, as far as no wall is between. On a copy that is told what happens a fire only gets small: when it is out is decided elsewhere. */
+  douse(p: Vector3, dir: Vector3, dt: number): void {
+    const told = follows(this.g); for (const st of this.streams) {
+      if (st.kind !== 'fire' || st.stopped) continue; const d = v.copy(st.at).sub(p), far = d.length(), t = d.dot(dir), short = 0.6 + 0.4 * st.size; if (t < 0 || t > 5 || d.addScaledVector(dir, -t).length() > 0.8 + st.size * 0.5) continue;
+      if (far > short && this.g.world.ray(p, v.copy(st.at).sub(p), far - short, { people: false, vehicles: 'block' })) continue; if (this.walled(st, p, short)) continue;
+      st.rate = Math.max(told ? 0.02 : 0, st.rate - (dt * 0.55) / Math.max(0.6, st.size)); st.choked = Math.min(1, st.choked + dt * 2.4); if (this.rnd() < dt * 9) this.puffs(R.steam, st.at, UP, { n: 1, speed: [0.8, 2], spread: 0.4, scale: 1 + st.size }); if (st.rate <= 0) { st.handle!.stop(0.6); this.g.log('a fire is out'); }
+    }
+  }
+  /** Is a wall right before that fire, on the side of whoever sprays from `p`? Powder gets into a barrel over its rim, and what the fire itself is in or on is no wall: seen from the fire that is met from within. */
+  private walled(st: Stream, p: Vector3, reach: number): boolean {
+    const W = this.g.world as World; for (const up of [0.05, 0.5 + 0.4 * st.size]) { w.copy(st.at).y += up; const h = W.ray(w, v.copy(p).sub(w), Math.min(reach, v.length()), { people: false, vehicles: 'block' }); if (!h || W.back) return false; } return true;
+  }
   /** Throws an empty cartridge out of a gun. */
   casing(p: Vector3, vel: Vector3, o: { diameter: number; length: number; shell?: boolean; along?: Vector3 }): void { const f = o.along ? q.setFromUnitVectors(UP, v.copy(o.along).normalize()).clone() : undefined; this.bits.add(o.shell ? 'shell' : 'case', p, vel, new Vector3(o.diameter, o.length, o.diameter), this.rnd, { bounce: o.shell ? 0.32 : 0.46, spin: 34, facing: f }); }
   private landed(k: BitKind, at: Vector3, surface: Surface, speed: number): void {
@@ -291,11 +303,11 @@ export class Fx implements FxPart {
 
   // ------------------------------------------------------------------------------------------------ time
   step(dt: number): void {
-    const g = this.g, sky = g.sky, a = (sky.wind.heading * Math.PI) / 180, eye = g.cam.position, eyes = eyesOf(g);
+    const g = this.g, sky = g.sky, a = (sky.wind.heading * Math.PI) / 180, eye = this.mine.position, eyes = eyesOf(g);
     this.gust += dt; const blow = sky.wind.speed * (0.8 + 0.35 * Math.sin(this.gust * 0.7) + 0.2 * Math.sin(this.gust * 1.9 + 1));
     this.wind.set(Math.sin(a) * blow, 0, -Math.cos(a) * blow);
     // Under a roof the air stands still.
-    if (this.ticks++ % 20 === 0) this.indoors = eyes.some((e) => g.world.ray(e.position, UP, 30, { people: false, vehicles: false }));
+    if (this.ticks++ % 20 === 0) this.indoors = eyes.some((e) => g.world.ray(e.position, UP, 30, { people: false, vehicles: 'block' }));
     const wx = this.wind.x, wz = this.wind.z;
     for (const f of this.flashes) f.age += dt; this.hung -= dt;
     this.shine();
@@ -314,6 +326,8 @@ export class Fx implements FxPart {
     }
   }
   private indoors = false;
+  /** The camera of the first picture that is taken here. In a round with others that need not be the first player's. */
+  private get mine(): Cam { const { view } = this.g.engine; for (const l of looksOf(this.g)) if (l.view === view) return l.cam; return this.g.cam as unknown as Cam; }
 
   private wet(dt: number, snow: boolean, eye: Vector3, weather: Falling, first = true): void {
     const r = this.rnd, eaves = weather.eaves;
@@ -326,8 +340,8 @@ export class Fx implements FxPart {
 
   private distant = new FarFires();
   private flow(st: Stream, dt: number, eyes: readonly { position: Vector3 }[]): void {
-    const r = this.rnd, p = this.where(st.on, st.at), size = st.size; let d2 = Infinity; for (const e of eyes) d2 = Math.min(d2, p.distanceToSquared(e.position));
-    if (!st.stopped && (st.on as Object3D).isObject3D && !(st.on as Object3D).parent) st.stopped = true;
+    const r = this.rnd, p = this.where(st.on, st.at), size = st.size; let d2 = Infinity, out = 0; for (const e of eyes) { const q = p.distanceToSquared(e.position); d2 = Math.min(d2, q); out = Math.max(out, q); }
+    if (!st.stopped && (st.on as Object3D).isObject3D) { const here = this.within(st.on as Object3D); if (st.there ? !here : !(st.on as Object3D).parent) st.handle!.stop(); st.there ||= here; } // gone with what it hung on
     st.time += dt; st.heat += ((st.stopped ? 0 : Math.min(1.5, st.rate)) - st.heat) * Math.min(1, dt * (st.stopped ? 2.4 : 1.8));
     move.subVectors(p, st.last); vel.copy(move).divideScalar(dt);
     const far = d2 > 150 * 150; if (vel.lengthSq() > 40000) { vel.set(0, 0, 0); st.last.copy(p); move.set(0, 0, 0); }
@@ -335,16 +349,17 @@ export class Fx implements FxPart {
       // Fire is never still: the light breathes slowly, flutters quickly, and wanders.
       const t = st.time, k = 0.74 + 0.16 * Math.sin(t * 9.1) * Math.sin(t * 3.7 + 1) + 0.12 * Math.sin(t * 23.7 + Math.sin(t * 5)) * Math.sin(t * 7.3) + 0.1 * Math.sin(t * 1.9);
       st.choked = Math.max(0, st.choked - dt * 0.4);
-      st.lamp.level = Math.max(1e-7, st.heat * k * (1 - 0.93 * st.choked)); st.lamp.position.set(p.x + size * 0.07 * Math.sin(t * 7.7), p.y + size * (0.42 + 0.06 * Math.sin(t * 11)), p.z + size * 0.07 * Math.sin(t * 8.9 + 2)); if (d2 > 90 * 90) this.distant.add(p, size, st.lamp.level);
+      st.lamp.level = Math.max(1e-7, st.heat * k * (1 - 0.93 * st.choked)); st.lamp.position.set(p.x + size * 0.07 * Math.sin(t * 7.7), p.y + size * (0.42 + 0.06 * Math.sin(t * 11)), p.z + size * 0.07 * Math.sin(t * 8.9 + 2)); if (out > 90 * 90) this.distant.add(p, size, st.lamp.level);
     }
     if (!st.stopped && !far && st.rate > 0) {
       st.debt += dt * st.per * st.rate * (d2 > 3600 ? 0.5 : 1);
-      const n = Math.min(24, Math.floor(st.debt)); st.debt -= n;
+      const n = Math.min(24, Math.floor(st.debt)); st.debt = Math.min(24, st.debt - n); // what there was no time for is not made up for ever after
       if ((st.on as Object3D).isObject3D && st.kind !== 'fire' && st.kind !== 'smoke' && st.kind !== 'embers' && st.kind !== 'tyre') heading.set(0, 0, 1).transformDirection((st.on as Object3D).matrixWorld); else heading.copy(UP);
       for (let i = 0; i < n; i++) this.drip(st, spot.copy(st.last).addScaledVector(move, (i + r()) / n), heading, vel);
     }
     st.last.copy(p);
   }
+  private within(o: Object3D): boolean { let x = o; while (x.parent) x = x.parent; return x === this.g.scene; }
   /** One portion of a stream. */
   private drip(st: Stream, p: Vector3, dir: Vector3, vel: Vector3): void {
     const r = this.rnd, z = st.size; base.copy(vel).multiplyScalar(0.55);
@@ -364,7 +379,7 @@ export class Fx implements FxPart {
     }
   }
   private kinds = new WeakMap<Stream, Surface>();
-  private floorOf(st: Stream, p: Vector3): number { if (Math.hypot(p.x - st.floorAt.x, p.z - st.floorAt.z) > 0.8 || Math.abs(p.y - st.floorAt.y) > 0.8) { const h = this.g.world.ray(v.set(p.x, p.y + 0.08, p.z), DOWN, 30, { people: false, vehicles: false }); st.floor = h ? h.point.y : -1e4; this.kinds.set(st, h?.surface ?? 'dirt'); st.floorAt.copy(p); } return st.floor; }
+  private floorOf(st: Stream, p: Vector3): number { if (Math.hypot(p.x - st.floorAt.x, p.z - st.floorAt.z) > 0.8 || Math.abs(p.y - st.floorAt.y) > 0.8) { const h = this.g.world.ray(v.set(p.x, p.y + 0.08, p.z), DOWN, 30, { people: false, vehicles: 'block' }); st.floor = h ? h.point.y : -1e4; this.kinds.set(st, h?.surface ?? 'dirt'); st.floorAt.copy(p); } return st.floor; }
   private floorKind(st: Stream, p: Vector3): Surface { this.floorOf(st, p); return this.kinds.get(st) ?? 'dirt'; }
 
   /** Once per picture, after the camera has moved: hands everything to the card. */
@@ -372,7 +387,7 @@ export class Fx implements FxPart {
     for (const f of this.flashes) if (f.quick && f.parts.length) { if (f.filmed) { f.parts.shift(); f.filmed = f.parts.length > 0; } else f.filmed = true; }
     this.shine();
     const { view } = this.g.engine, early = this.pictures < 6; this.sprites.mesh.visible = this.sprites.n > 0 || early; this.bits.frame(early); this.marks.frame(view.index, early);
-    if (!(this.g.engine.panes?.length > 1)) this.lay(view, this.g.cam as unknown as Cam, dt, this.weather, this.glassy, undefined); else for (const w of [this.weather, ...[...this.others.values()].map((o) => o.weather)]) { w.drops.visible = w.amount > 0; w.splashes.visible = w.amount > 0; }
+    if (!(this.g.engine.panes?.length > 1)) this.lay(view, this.mine, dt, this.weather, this.glassy, undefined); else for (const w of [this.weather, ...[...this.others.values()].map((o) => o.weather)]) { w.drops.visible = w.amount > 0; w.splashes.visible = w.amount > 0; }
     if (early) { this.weather.drops.visible = this.weather.splashes.visible = true; } // so that the first shower does not stutter
     for (const f of this.flashes) if (f.age > 0) f.filmed = true;
     this.pictures++;
@@ -388,7 +403,8 @@ export class Fx implements FxPart {
   }
   /** Before each camera of a divided screen draws. What it does not see hangs before the lenses of the others. */
   through(view: View, _eye: unknown, dt: number): void { const l = looksOf(this.g).find((x) => x.view === view), o = view === this.g.engine.view ? null : this.other(view); if (!l) return; this.lay(view, l.cam, dt, o?.weather ?? this.weather, o ? o.glassy : this.glassy, o?.puffs); for (const m of [o?.glassy ?? this.glassy]) m?.mesh.updateMatrixWorld(true); }
-  unseen(view: View): Object3D[] { const own = view === this.g.engine.view, all: (Object3D | undefined)[] = own ? [] : [this.weather.drops, this.weather.splashes, this.glassy?.mesh]; for (const [v2, o] of this.others) if (v2 !== view) all.push(o.weather.drops, o.weather.splashes, o.glassy?.mesh); return all.filter((x): x is Object3D => !!x); }
+  /** The drops on the glass of other lenses, and the rain that falls round them. A second picture in the corner has none of its own: it sees that of the main camera. */
+  unseen(view: View): Object3D[] { const all: (Object3D | undefined)[] = view === this.g.engine.view ? [] : [this.glassy?.mesh]; if (this.others.has(view)) all.push(this.weather.drops, this.weather.splashes); for (const [v2, o] of this.others) if (v2 !== view) all.push(o.weather.drops, o.weather.splashes, o.glassy?.mesh); return all.filter((x): x is Object3D => !!x); }
   /** The car around a camera that rides in one: no rain falls in there. */
   private shelter(eye: Vector3, weather: Falling): { axis: Vector3; half: Vector3 } | null {
     if (weather.amount <= 0) return null; const car = playersOf(this.g).map((p) => p.vehicle).find((c) => c && c.position.distanceToSquared(eye) <= 9); if (!car) return null;

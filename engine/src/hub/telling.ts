@@ -73,9 +73,9 @@ export class Telling {
   readonly live = new Map<number, { what: string; it: Any; gain?: unknown; rate?: unknown }>();
   /** On a copy that is told the game's own code has done its part once the world stands: from then on the numbers come from the other one. */
   counts = true;
-  /** `it` is what the game has got for it: it may stop it, or make it louder. */
-  private lasting(what: string, it: Any, call: string, args: unknown[], seats = 0): unknown {
-    if (!this.counts) return it; const tell: Tell = (...a) => this.tell?.(...a); if (!it || typeof it !== 'object') { tell(what, seats, call, args); return it; } const n = this.next++, stop = it.stop?.bind(it); tell(what, seats, `${call}#${n}`, args); this.live.set(n, { what, it, gain: it.gain, rate: it.rate });
+  /** `it` is what the game has got for it: it may stop it, or make it louder. `others`: these seats are told it with something else. */
+  private lasting(what: string, it: Any, call: string, args: unknown[], seats = 0, others: readonly [seats: number, args: unknown[]] | null = null): unknown {
+    if (!this.counts) return it; const tell: Tell = (...a) => this.tell?.(...a), n = it && typeof it === 'object' ? this.next++ : 0, named = n ? `${call}#${n}` : call; tell(what, seats, named, args); if (others) tell(what, others[0], named, others[1]); if (!n) return it; const stop = it.stop?.bind(it); this.live.set(n, { what, it, gain: it.gain, rate: it.rate });
     if (stop) it.stop = (fade?: number) => { if (this.live.delete(n)) tell(what, 0, `stop#${n}`, fade === undefined ? [] : [fade]); stop(fade); }; return it;
   }
   /** What a game has turned up or down since the last time, a few times a second. */
@@ -91,7 +91,7 @@ export class Telling {
     const { run } = this; return this.part(run.sound as object, (raw, k) => ((SAID.sound as ReadonlySet<string>).has(k) ? (...a: Any[]) => {
       const s = run.turn, o = (k === 'play' || k === 'speak') && s && a[1]?.at === undefined ? a[1] ?? {} : null; if (!o) return this.lasting('sound', raw[k](...a), k, a);
       const who = s!.g.player as unknown as Player, there = { ...o, at: who.figure?.object ?? who }, his = 1 << (s!.n - 1), all = run.seats.reduce((m, x) => m | (1 << (x.n - 1)), 0), back = raw[k](a[0], who.here ? o : there);
-      this.lasting('sound', back, k, [a[0], o], his); if (all !== his) this.tell?.('sound', all & ~his, k, [a[0], there]); return back;
+      return this.lasting('sound', back, k, [a[0], o], his, all === his ? null : [all & ~his, [a[0], there]]);
     } : null), (k, v) => { if (k === 'wears') this.tell?.('sound', 0, '=wears', [v]); }) as Game['sound'];
   }
   /** Something the game hangs into the scene itself: a lamp of its own, a mesh without a body. */
@@ -119,6 +119,6 @@ export class Telling {
   /** What the game says while it is nobody's turn goes to every camera and every screen, as `everyone` does it for the run itself. */
   private theirs(part: 'cam' | 'ui'): Any {
     const { run } = this; if (!run.apart) return run[part]; if (run.turn) return this.his(run.turn.g.player as unknown as Player, part);
-    return (this.all[part] ??= everyone<Any>({ seats: () => run.seats.filter((s) => !s.gone), part: (s) => this.his(s.g.player as unknown as Player, part), as: (s, fn) => (run as Any).for(s, fn), until: (fn) => void run.engine.scripts.run(function* () { yield fn; }, 'a question to everybody'), crews: run.crews }));
+    return (this.all[part] ??= everyone<Any>({ seats: () => run.there, part: (s) => this.his(s.g.player as unknown as Player, part), as: (s, fn) => (run as Any).for(s, fn), until: (fn) => void run.engine.scripts.run(function* () { yield fn; }, 'a question to everybody'), crews: run.crews }));
   }
 }

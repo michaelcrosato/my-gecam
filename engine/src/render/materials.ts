@@ -15,8 +15,6 @@ export interface Surface {
   skin?: boolean;
   /** Cloth: bright soft rim instead of a highlight. 0..1 */
   sheen?: number;
-  /** Clear lacquer over the colour, as on cars. 0..1 */
-  lacquer?: number;
   /** Does not block traced light (lamp glass, dust cards). */
   noShadow?: boolean;
   /** Its glow is already in the scene as a lamp, so bounce light must not count it twice. */
@@ -37,7 +35,7 @@ export const FLAG = { alpha: 1, skin: 2, noShadow: 4, lamp: 8, twoSided: 16, sof
 export const ROW = 16; // floats per material
 const LAYER = 128; // hit textures are tiny: a bounce ray only needs the gist
 export const MATERIAL_WGSL = /* wgsl */ `
-struct Mat { color: vec3f, rough: f32, glow: vec3f, metal: f32, flags: u32, layer: i32, glowLayer: i32, retro: f32, thin: f32, sheen: f32, lacquer: f32, opacity: f32 }
+struct Mat { color: vec3f, rough: f32, glow: vec3f, metal: f32, flags: u32, layer: i32, glowLayer: i32, retro: f32, thin: f32, sheen: f32, free: f32, opacity: f32 }
 `;
 
 /** Every material in use, as one row each on the graphics card, plus a small texture per material for what rays see. */
@@ -62,13 +60,16 @@ export class MaterialTable {
   private pending: { texture: Texture; layer: number }[] = [];
   private painted = new WeakMap<Texture, number>();
   private blit: ComputePass;
+  /** Which of the 256 is written, once for each; and all of them as the shader takes them. */
+  private numbers: GPUBuffer[] = [];
+  private all: GPUTextureView;
   private samp: GPUSampler;
 
   constructor(gpu: Gpu, renderer: WebGPURenderer) {
     this.gpu = gpu;
     this.renderer = renderer;
     this.buffer = gpu.buffer('materials', this.data.byteLength);
-    this.layers = gpu.texture('hit textures', LAYER, LAYER, 'rgba8unorm', { depth: 256 });
+    this.layers = gpu.texture('hit textures', LAYER, LAYER, 'rgba8unorm', { depth: 256 }); this.all = this.layers.createView({ dimension: '2d-array' });
     this.samp = gpu.device.createSampler({ magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear', addressModeU: 'repeat', addressModeV: 'repeat' });
     this.blit = gpu.pass('hit texture', /* wgsl */ `
 @group(0) @binding(0) var src: texture_2d<f32>;
@@ -91,12 +92,15 @@ export class MaterialTable {
   /** A new picture begins: every material is looked at once more. */
   begin(): void { this.tick++; }
   private tick = 0;
+  /** From so many rows on, those of materials that nobody has shown for ten seconds are given to others. One that comes back gets another row. */
+  private many = 1024;
+  private tidy(rest: number): void { for (const r of [...this.rows.values()]) if (this.tick - r.seen > rest) r.gone(); this.many = Math.max(1024, this.next - this.free.length + 256); }
   /** Row number for a material; registers or refreshes it. */
   row(m: Material): number {
     let r = this.rows.get(m);
     if (r && r.seen === this.tick) return r.id; // many meshes share it
     if (!r) {
-      spread(m);
+      spread(m); if (!this.free.length && this.next >= this.many) this.tidy(600); if (!this.free.length && this.next > 4095) this.tidy(1);
       const id = this.free.pop() ?? this.next++;
       if (id > 4095) fail('materials', 'more than 4095 materials are in use', 'share materials: make each once and reuse it for all meshes that look the same.');
       // The listener goes with the row: a material that is used again later gets a new row, and must not give this one back a second time.
@@ -130,7 +134,7 @@ export class MaterialTable {
     this.ints[o + 8] = (cut ? FLAG.alpha : 0) | (s.skin ? FLAG.skin : 0) | (s.noShadow ? FLAG.noShadow : 0) | (s.lamp ? FLAG.lamp : 0) | (m.side === 2 ? FLAG.twoSided : 0) | (m.userData.soft ? FLAG.soft : 0) | (s.face ? FLAG.face : 0) | (m.userData.fuzzy ? FLAG.fuzzy : 0) | (s.panes ? FLAG.panes : 0) | (s.dry ? FLAG.dry : 0) | (s.keen ? FLAG.keen : 0);
     this.ints[o + 9] = basic ? -1 : this.layer(m.map);
     this.ints[o + 10] = this.layer(basic ? m.map : m.emissiveMap);
-    this.data.set([s.retro ?? 0, s.thin ?? 0, s.sheen ?? 0, s.lacquer ?? m.clearcoat ?? 0, cut ? m.userData.cover ?? 0.5 : 1], o + 11);
+    this.data.set([s.retro ?? 0, s.thin ?? 0, s.sheen ?? 0, 0, cut ? m.userData.cover ?? 0.5 : 1], o + 11);
     this.dirty = true;
   }
 
@@ -139,7 +143,7 @@ export class MaterialTable {
     let l = this.layerOf.get(t);
     if (l === undefined) {
       if (this.layerOf.size >= 256) return -1; // the row's flat colour still stands in
-      this.layerOf.set(t, (l = this.layerOf.size));
+      this.layerOf.set(t, (l = this.layerOf.size)); this.painted.set(t, t.version);
       this.pending.push({ texture: t, layer: l });
     }
     return l;
@@ -153,9 +157,8 @@ export class MaterialTable {
       (this.renderer as any).initTexture(texture);
       const src: GPUTexture | undefined = (this.renderer.backend as any).get(texture).texture;
       if (!src) return true;
-      const u = this.gpu.buffer('layer', 16, GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST);
-      this.gpu.device.queue.writeBuffer(u, 0, new Uint32Array([layer, 0, 0, 0]));
-      this.blit.run(enc, { src, samp: this.samp, dst: this.layers.createView({ dimension: '2d-array' }), layer: u }, [LAYER, LAYER]);
+      let u = this.numbers[layer]; if (!u) { u = this.numbers[layer] = this.gpu.buffer('layer', 16, GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST); this.gpu.device.queue.writeBuffer(u, 0, new Uint32Array([layer, 0, 0, 0])); }
+      this.blit.run(enc, { src, samp: this.samp, dst: this.all, layer: u }, [LAYER, LAYER]);
       return false;
     });
   }

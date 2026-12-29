@@ -20,6 +20,7 @@ export interface HidDeviceLike extends EventTarget {
 export interface HidLike extends EventTarget {
   getDevices(): Promise<HidDeviceLike[]>; requestDevice(o: { filters: object[] }): Promise<HidDeviceLike[]>;
 }
+const DARK = [0, 0, 0] as const;
 const FIRMWARE_LIGHT_SHOW = 10_200_000; // sensor ticks (3.4 s) before Bluetooth lets go of the light bar, from SDL
 
 export class DualSense implements Extras {
@@ -71,9 +72,9 @@ export class DualSense implements Extras {
    */
   async enable(): Promise<boolean> {
     if (!this.hid) { this.problem = 'This browser has no controller extras. Use Chrome or Edge on a computer.'; this.onChange(); return false; }
-    if (this.dev) return true; const known = await this.known(); if (!known) return false;
-    this.wanted = true; this.listen();
-    if (await this.openAny(known)) return true;
+    if (this.dev) return true; this.wanted = true; const known = await this.known(); if (!known) this.wanted = false; if (!known || !this.wanted) return false; // he may have switched it off again while the browser was looking
+    this.listen();
+    if (await this.openAny(known)) return true; if (!this.wanted) return false;
     let picked: HidDeviceLike[];
     try { picked = await this.hid.requestDevice({ filters: HID_FILTERS }); } catch (e) {
       this.wanted = false;
@@ -84,8 +85,8 @@ export class DualSense implements Extras {
   }
   /** Switches the extras on again without asking, if the player allowed them on an earlier visit. Input does this by itself when the 'dualsense' setting is on. */
   async restore(): Promise<boolean> {
-    const known = this.hid ? await this.known() : null; if (!known) return false;
-    this.wanted = true; this.listen();
+    if (!this.hid) return false; this.wanted = true; const known = await this.known(); if (!known) this.wanted = false; if (!known || !this.wanted) return false;
+    this.listen();
     return this.openAny(known);
   }
   /** The controllers this page was given before; null, with the reason in `problem`, where it may have none: a page inside another site's. */
@@ -108,9 +109,10 @@ export class DualSense implements Extras {
   light(r: number | null, g = 0, b = 0): void { this.own = r === null ? null : clampLight(r, g, b); this.shine(); }
   glow(colour: readonly [number, number, number] | null): void { this.lamp = colour; this.shine(); }
   private own: readonly [number, number, number] | null = null; private lamp: readonly [number, number, number] | null = null;
-  private shine(): void { const c = this.own ?? this.lamp, had = this.keep.light; if (c && !had?.every((v, i) => v === c[i])) this.set({ light: c }); }
+  /** Dark once it has shown something and nobody wants anything of it. */
+  private shine(): void { const had = this.keep.light, c = this.own ?? this.lamp ?? (had ? DARK : null); if (c && !had?.every((v, i) => v === c[i])) this.set({ light: c }); }
   /** Another run: nothing of the old one stays. */
-  fresh(): void { this.own = this.lamp = null; for (const side of ['L2', 'R2'] as const) if (this.keep[side === 'L2' ? 'left' : 'right']) this.trigger(side, TriggerEffect.off()); }
+  fresh(): void { this.own = this.lamp = null; this.shine(); for (const side of ['L2', 'R2'] as const) if (this.keep[side === 'L2' ? 'left' : 'right']) this.trigger(side, TriggerEffect.off()); }
   /** The white lights: 1..4 like a PS5, 0 for off. */
   player(n: number): void { this.set({ players: playerLights(n) }); }
   micLight(mode: 'off' | 'on' | 'pulse'): void {
@@ -159,19 +161,21 @@ export class DualSense implements Extras {
   /** Radians turned since the last call, integrated from every report (250 to 1000 a second), not sampled per frame. */
   takeTurn(_dt = 0, wanted = true): { yaw: number; pitch: number } | null { const t = this.turn; this.turn = { yaw: 0, pitch: 0 }; return wanted && this.dev ? t : null; }
 
-  /** Trigger effects outlive the page, so they must be released when it is hidden, closed or crashes into an error screen. */
+  /** Trigger effects outlive the page, so they must be released when it is hidden, closed or crashes into an error screen; and the light with them. Until `resume` whatever is wished for is only kept, also for a controller that comes back meanwhile. */
   relax(): void {
-    this.rumbling = null;
-    this.pending = { ...this.pending, rumble: 'audio', left: TriggerEffect.off(), right: TriggerEffect.off() };
+    this.rumbling = null; this.resting = true;
+    this.pending = { ...this.pending, rumble: 'audio', ...this.free() };
     void this.flush();
   }
-  /** After relax(), put the game's trigger effects back. */
-  resume(): void { this.pending = { ...this.pending, left: this.keep.left ?? TriggerEffect.off(), right: this.keep.right ?? TriggerEffect.off() }; void this.flush(); }
+  /** After relax(), put the game's trigger effects and its light back. */
+  resume(): void { this.resting = false; const { left = TriggerEffect.off(), right = TriggerEffect.off(), light } = this.keep; this.pending = { ...this.pending, left, right, ...(light ? { light } : {}) }; void this.flush(); }
+  private resting = false;
+  private free(): Output { return { left: TriggerEffect.off(), right: TriggerEffect.off(), ...(this.keep.light ? { light: DARK } : {}) }; }
   /** Resolves when everything set so far has left the browser. */
   async idle(): Promise<void> { for (let i = 0; i < 200 && (this.sending || Object.keys(this.pending).length > 0) && this.dev; i++) await new Promise((r) => setTimeout(r, 5)); }
 
   // -------------------------------------------------------------------------------------------------------------
-  private set(o: Output): void { Object.assign(this.keep, o); Object.assign(this.pending, o); void this.flush(); }
+  private set(o: Output): void { Object.assign(this.keep, o); if (this.resting) { const { left: _l, right: _r, light: _c, ...more } = o; o = more; } Object.assign(this.pending, o); void this.flush(); }
 
   private listen(): void {
     this.hid!.addEventListener('connect', this.onPlug); // same function, so repeated calls do not stack
@@ -193,14 +197,15 @@ export class DualSense implements Extras {
         : 'Chrome may not open the controller. Close other controller tools (Steam Input, DS4Windows) and plug it in again.';
       this.onChange(); return false;
     }
+    if (!this.wanted) { try { await d.close(); } catch { /* already gone */ } return false; }
     this.dev = d; this.transport = transportOf(d.collections); this.edge = d.productId === DUALSENSE_EDGE; this.problem = '';
     this.lightsMine = this.transport === 'usb'; this.lastClock = -1; this.cal = NOMINAL; this.seq = 0; this.sending = false;
     d.addEventListener('inputreport', this.onInput);
     // Reading the calibration also switches a Bluetooth pad from the short report 0x01 to the full 0x31.
     try { this.cal = parseCalibration(await d.receiveFeatureReport(0x05)); } catch { /* stays nominal */ }
     try { const fw = parseFirmware(await d.receiveFeatureReport(0x20)); this.firmware = fw && `${fw.updateVersion >> 8}.${(fw.updateVersion & 255).toString(16).padStart(2, '0')}`; this.improvedRumble = this.edge || !fw || fw.updateVersion >= 0x0224; } catch { /* assume current firmware */ }
-    if (this.dev !== d) return false; // unplugged meanwhile
-    this.pending = { rumble: 'audio', ...this.keep };
+    if (this.dev !== d || !this.wanted) return false; // unplugged meanwhile, or switched off again: `disable` closes it
+    this.pending = { rumble: 'audio', ...this.keep, ...(this.resting ? this.free() : {}) };
     void this.flush();
     this.onChange();
     return true;
@@ -234,7 +239,7 @@ export class DualSense implements Extras {
 
   private async claimLights(): Promise<void> {
     await this.write({ claimLights: true });
-    this.pending = { light: this.keep.light, players: this.keep.players, micLight: this.keep.micLight, ...this.pending };
+    this.pending = { light: this.resting ? this.free().light : this.keep.light, players: this.keep.players, micLight: this.keep.micLight, ...this.pending };
     void this.flush();
   }
   /** One packet at a time, newest values win, so a slow Bluetooth link never builds a queue. */

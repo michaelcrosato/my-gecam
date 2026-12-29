@@ -16,7 +16,8 @@ Library lamps (`./gecam find lamp`) bring their light with them and shine after 
 then `lamp.userData.lamps[0].on = false`.
 
 `lamp.on`, `lamp.level` (0..1), `lamp.flicker` (0 steady .. 1 dying) can change every step. Players who cannot bear flashes set them to soft: then every lamp takes half a second to follow, so tell nothing by blinking alone. A lamp is a three.js object: parent it, move it.
-`color: '#ff2010'` instead of kelvin for neon and signals. `bare: true` leaves out the visible bulb.
+`color: '#ff2010'` instead of kelvin for neon and signals. `bare: true` leaves out the visible bulb. `lm` of a `spot` is the light inside its beam. A faint ring spills beside it and comes on top:
+a quarter as much at 40 degrees, twice as much at 15.
 
 | lumens | | kelvin | |
 |---|---|---|---|
@@ -30,7 +31,7 @@ then `lamp.userData.lamps[0].on = false`.
 
 Glowing things of your own: `new THREE.MeshStandardMaterial({ emissive: 0xffffff, emissiveIntensity: 300 })`; intensity is cd/m2 (window at
 night 100, neon 1000, bulb 50000). Glow is seen, but lights next to nothing: put a `panel` or `bulb` lamp in it, lm = 3 x cd/m2 x its square metres.
-Aim a spot with `look:` or `lamp.lookAt(place)`; `lamp.clone()` is another lamp like it.
+Aim a spot with `look: [x, z]` or `lamp.lookAt(g.world.point([x, z]))`; `lamp.clone()` is another lamp like it.
 
 **Sky and weather**: `date`, `where` and `weather` in game() set the start.
 ```ts
@@ -45,4 +46,4 @@ g.sky.moonlight = 20;                                   // nights are lifted (9)
 if (g.sky.night) ...    g.sky.wind.speed    g.sky.wet    g.sky.falling
 ```
 Materials can answer light in special ways: `material.userData.surface = { retro: 1 }` road signs and number plates (they burn out white in a lamp; a marker that must keep its colour: `retro: 0.09`, roughness 0.15 and a dark colour), `{ thin: 0.6 }` leaves lit from behind,
-`{ thin: 0.5, lets: 0.4 }` lampshades and net curtains (lets = share of light that passes), `{ skin: true }`, `{ sheen: 0.5 }` cloth, `{ keen: true }` a lamp so small or far away that it covers less than a dot and has to be seen all the same (tail lamps have it); `material.userData.glass = true` a window pane (roughness = dirt).
+`{ thin: 0.5, lets: 0.4 }` lampshades and net curtains (lets = share of light that passes), `{ skin: true }`, `{ sheen: 0.5 }` cloth, `{ keen: true }` a lamp so small or far away that it covers less than a dot and has to be seen all the same (tail lamps have it); `material.userData.glass = true` a window pane (roughness = dirt). Changed later, `surface` counts once you say `material.needsUpdate = true`. What one sees through (glass, smoke) and what is solid cannot share one mesh.

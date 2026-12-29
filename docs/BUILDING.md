@@ -19,6 +19,7 @@ You own the folders named in your task and nothing else. Other people are editin
    `options()` / `choose()` and explains mistakes. No dead options, no stubs, no "TODO".
 2. **`engine/src/<part>/HELP.md`**, printed by `gecam help <part>`: at most 70 lines, for an agent who will never read your
    source. Exact calls with real arguments, the ids or kinds it accepts, defaults, one short complete example, the mistakes people make.
+   TypeScript reads every example and every call named in the text (`tests/tools.test.ts`): `dale`, `car`, `place`, `home`, `lamp`, `race` are there what they seem to be, other unknown names are anything.
 3. **A lab scene** `tests/labs/<part>/game.ts` that shows the part at its best and its hardest. It is how you look at your work.
 4. **Tests** `tests/<part>.test.ts` (Node's own test runner, no browser unless truly needed): behaviour, limits, error messages.
 
@@ -76,6 +77,11 @@ But every text has to be ready for the day it happens, by the rules of https://5
 
 Say what works, what it costs, what you looked at and what still gives it away, plainly. If something failed or is untested, say so.
 List changes you need in other parts as exact requests: file, what, why.
+
+## Wanted later
+
+- **Guns and blasts damage cars.** Today they leave their marks on a car and take nothing from `car.damage`; only crashes do. Wanted by the owner, as a feature of its own, because it changes how games play. What is there to build on: `damage`, `broken`, `wrecked` and what they
+  do to engine, lamps and glass (`vehicles/`), the hit that `weapons.onHit` reports with its `vehicle`, and `weapons.blast`. To decide: how much each gun does, whether tyres can be shot out, and whether games that exist keep cars that hold. Then the sentence on `blast` in `contract.ts` goes.
 
 ## The page in the Lab of 52in1
 

@@ -8,7 +8,7 @@ import { CardGone, crowded, report } from '../core/report.ts';
 import type { Past, Phase, Screens, Session } from '../core/session.ts';
 import type { Way } from '../core/together.ts';
 import { languageName, show, tongue, width } from '../core/tongue.ts';
-import { type ActionDef, actionGlyphs, actionsIn, CALLED, controlsMenu, createMenu, fitPicture, fittings, glyph, type Input, keepAwake, type Menu, type MenuItem, type MenuOptions, MODE, type Mode, presets, PS, setsOf, watched } from '../input/index.ts';
+import { type ActionDef, actionGlyphs, actionsIn, CALLED, controlsMenu, createMenu, fitPicture, fittings, gamepads, glyph, type Input, keepAwake, type Menu, type MenuItem, type MenuOptions, MODE, type Mode, presets, PS, setsOf, watched } from '../input/index.ts';
 import { art, tally, type Card, endingOf, escape, plain } from './art.ts';
 import { icon } from '../input/icons.ts';
 import { type Ended, Reel, takesOf } from '../hub/attract.ts';
@@ -145,7 +145,7 @@ export class GameScreens implements Screens {
   }
 
   /** What is made for one engine: another one has taken over, or this is the first. */
-  takes(): void { this.still = new Still(this.s.engine); }
+  takes(): void { this.still = new Still(this.s.engine); if (this.fitted) { this.fitted = ''; this.fit(true); } }
   /** Comes to a run that somebody plays already. */
   joins(): void { this.hands.demo = false; this.show('play'); }
 
@@ -163,10 +163,10 @@ export class GameScreens implements Screens {
       // Several play with inputs of their own; this one works the menus.
       this.sign(null); this.still.stop(); this.rest(this.couch.on && !this.couch.shares); this.hud.show(true); this.lift(true); // also for whoever starts a run on the session itself, as the command line does
       if (was !== 'pause') { if (was !== 'loading') (this.s.run as any).cam?.glitch?.(0.8, 0.45); this.controls(this.known()); }
-      this.mouse(); this.asleep ??= keepAwake();
+      this.mouse(); this.asleep ??= keepAwake(); mic.rest(false);
       return;
     }
-    this.rest(true); this.hud.show(false);
+    this.rest(true); this.hud.show(false); mic.rest();
     if (phase === 'title') { this.asleep?.(); this.asleep = null; this.lift(); this.title(); }
     else if (phase === 'pause') { if (this.hud.writes) this.s.engine.retake(4 * this.s.engine.turns); this.still.start(); this.pause(); } // the page says the goal itself: the still picture is taken without it, and tape needs a few pictures to forget what was written
     else if (phase === 'over') { this.input.idleSeconds = 0; this.sign('STOP ■'); this.results(this.s.result!); } // the two minutes until the title comes back begin here: who only watched the end sees how it went
@@ -178,7 +178,7 @@ export class GameScreens implements Screens {
     m.close = () => { close(); if (this.phase === 'play') { this.hud.show(true); this.rest(false); } };
   }
   /** The round is over: the hub shows how it went, and here nothing moves any more. */
-  done(): void { if (this.phase === 'play') { this.closeAll(); this.rest(true); this.hud.show(false); } this.asleep?.(); this.asleep = null; }
+  done(): void { if (this.phase === 'play') { this.closeAll(); this.rest(true); this.hud.show(false); } this.asleep?.(); this.asleep = null; mic.rest(); }
   /** Nobody plays, and there is nothing to press but what opens the menus: a scene that is only watched. */
   private readonly bystander: boolean;
   /** Seconds in which no hand has touched it: then a phone's pause button and the pointer of a mouse leave the picture alone, and the first touch brings them back. */
@@ -187,8 +187,8 @@ export class GameScreens implements Screens {
   private readonly sets: readonly ControlSet[];
   /** The one in the player's hands. */
   private get set(): ControlSet { const now = this.input.playMode, { sets } = this; return sets.find((x) => x.mode === now) ?? sets[0]; }
-  /** Actions the game reads that no control on a phone reaches: `gecam test` asks. */
-  get lostOnPhones(): string[] { return [...new Set(this.sets.flatMap((s) => this.plan(s, this.known(s)).lost))]; }
+  /** Actions the game reads that no control on a phone reaches: `gecam test` asks. Also those of its own that it has read only later on, in the test run it was packed after. */
+  get lostOnPhones(): string[] { const own = Object.keys(this.s.spec.actions ?? {}); return [...new Set(this.sets.flatMap((s) => { const heard = this.known(s, true); return this.plan(s, new Set([...this.known(s), ...own.filter((a) => heard.has(a))])).lost; }))]; }
   /** What a phone shows for a set. Of one the game has not come to yet nothing is known, so it gets the genre's usual buttons. */
   private plan(s: ControlSet, asked: ReadonlySet<string> | null, o: { throttleByItself?: boolean; shiftByHand?: boolean } = {}): TouchPlan {
     const { spec } = this.s, all = actionsOf(spec), actions = s.mode ? actionsIn(all, s.mode) : all;
@@ -215,9 +215,12 @@ export class GameScreens implements Screens {
   }
   /** Whoever has chosen in the settings how much an aircraft helps gets that in every one he takes, and so does everybody who plays at this device; until then it is as the game has made it. */
   private help(): void {
-    const { flyingHelp } = this.input.settings, to = flyingHelp === 'on' ? 'gentle' : 'expert'; if (flyingHelp === 'game' || !this.s.run) return;
-    for (const p of playersOf(this.s.run)) { const v = p.vehicle as any; if (p.here && v?.flight && v.assist !== to) v.assist = to; }
+    const { flyingHelp } = this.input.settings; if (!this.s.run) return;
+    for (const p of playersOf(this.s.run) as readonly any[]) { if (!p.here) continue; if (p.vehicle?.flight) this.helpIn(p.vehicle, flyingHelp); if (flyingHelp === 'game' && p.boarding) for (const v of p.boarding.keys()) if (this.helped.has(v)) this.helpIn(v, flyingHelp); } // also in one he has got out of: the switch shows how that one is
   }
+  private helpIn(v: any, how: 'game' | 'on' | 'off'): void { const h = this.helped.get(v), own = h && v.assist === h.to ? h.own : v.assist, to = how === 'game' ? own : how === 'on' ? 'gentle' : 'expert'; if (how === 'game') this.helped.delete(v); else if (!h || h.to !== to || h.own !== own) this.helped.set(v, { own, to }); if (v.assist !== to) v.assist = to; }
+  /** As the game wants them, and what the player has chosen in its place: "Back to normal" goes back to `own`, however often he has changed his mind, and a game that has set it anew meanwhile has its last word. */
+  private readonly helped = new WeakMap<object, { own: unknown; to: string }>();
   frame(dt: number): void {
     this.hud.dev = this.phase === 'play' && this.s.dev.marked; this.tell(dt); this.couch.watch();
     if (this.phase === 'play' && !this.hands.demo) { this.help(); void this.further; if (!this.told && !this.s.round && !this.s.scene && !this.s.dev.marked && this.s.run.time > 0.1 && !(this.s.run as any).made?.get('player')?.frozen) { this.told = true; dispatchEvent(new Event('52in1:playing')); } } // hub:play-start in the head: from here on somebody plays
@@ -338,9 +341,10 @@ export class GameScreens implements Screens {
     const label = (id: string): string => { const a = this.input.need(id, null, 'how to play'); return a.def.label ?? a.name; }, button = (id: string): string => escape(show('action', label(id)));
     const keysOf = (s: ControlSet, i = this.input): string => { const all = this.used(s), own = Object.keys(spec.actions ?? {}).flatMap((n) => all.filter((id) => id.split('@')[0] === n && this.ownAction(s, id))); return [...own, ...all.filter((id) => !own.includes(id))].map((id) => ({ g: actionGlyphs(i, id), id })).filter((x) => x.g).slice(0, two ? 8 : 12).map((x) => row(x.g, button(x.id))).join(''); };
     if (this.couch.on) return `<div class="words">${lines}</div><div class="keys two">${this.s.run.seats.map((p) => this.sets.map((s) => `<section><h3 style="color:${p.color}">${escape(show('who', p.name))}${two ? `, ${english() ? CALLED[s.mode!].toLowerCase() : own(CALLED[s.mode!])}` : ''}</h3>${keysOf(s, p.input)}</section>`).join('')).join('')}</div>`; // everybody finds his own keys
+    const left = this.input.settings.touchSide === 'left', moves = (what: string): string => (!english() ? tongue.line(left ? 'Right thumb: {what}' : 'Left thumb: {what}', { what }) : left ? `Right thumb: ${what.toLowerCase()}` : `Left thumb: ${what.toLowerCase()}`);
     const thumbsOf = (s: ControlSet): string => {
       const p = two ? this.plan(s, this.known(s), { throttleByItself: this.input.settings.touchAutoThrottle }) : this.thumbs?.plan, at = (a: string): string => (s.mode && this.input.idsIn(s.mode).includes(`${a}@${s.mode}`) ? `${a}@${s.mode}` : a);
-      return (p?.stick ? row(glyph('drag'), own(english() ? `Left thumb: ${label(at(p.stick)).toLowerCase()}` : tongue.line('Left thumb: {what}', { what: label(at(p.stick)) }))) : '') + (p?.look ? row(glyph('drag'), own('Right thumb: look around')) : '') + (p?.run ? row(glyph('swipeUp'), own('Push further: run')) : '')
+      return (p?.stick ? row(glyph('drag'), own(moves(label(at(p.stick))))) : '') + (p?.look ? row(glyph('drag'), own(left ? 'Left thumb: look around' : 'Right thumb: look around')) : '') + (p?.run ? row(glyph('swipeUp'), own('Push further: run')) : '')
         + (p?.buttons ?? []).filter((b) => icon(b.action)).slice(0, 2).map((b) => row(`<span class="touch-pic">${icon(b.action)}</span>`, button(at(b.action)))).join('');
     }, listOf = touch ? thumbsOf : keysOf, swipes = touch ? row(glyph('swipeRight'), own('Swipe messages away')) : '';
     return `<div class="words">${lines}</div>${two ? `<div class="keys two">${this.sets.map((s) => `<section><h3>${own(CALLED[s.mode!])}</h3>${listOf(s)}</section>`).join('')}</div>${swipes}` : `<div class="keys">${listOf(this.sets[0])}${swipes}</div>`}`;
@@ -383,7 +387,7 @@ export class GameScreens implements Screens {
   }
 
   private settings(at = ''): void { // by itself the first page there is
-    this.book('Settings', at, (menu) => {
+    this.book('Settings', at, (menu) => { if (this.phase === 'pause') this.help(); // what he has just put back counts here as well, not only when he flies on
       const flying = this.sets.some((x) => x.genre === 'fly') && this.craft?.assist;
       return pagesOf({ session: this.s, input: this.input, assists: this.assists(), holds: this.holds, ...(flying ? { flying: flying === 'gentle' } : {}), fullscreen: (on) => void this.fullscreen(on), repaint: (anew) => (anew ? menu.anew() : menu.paint()), changeButtons: () => { this.christen(); const m = controlsMenu(this.input, { title: 'Buttons', root: this.layer, className: 'page', onSound: (w) => this.sound(w), only: this.changeable(), groups: this.sets.length > 1 ? [...this.sets.map((s) => ({ title: CALLED[s.mode!], ids: this.idsOf(s) })), { title: 'Always', ids: this.input.idsIn(null) }].filter((g) => g.ids.length) : undefined }); this.keep(m); const shut = m.close; m.close = () => { this.input.cancelRebind(); shut(); }; m.open(); } });
     });
@@ -519,7 +523,7 @@ export class GameScreens implements Screens {
   private any(): void { if (this.phase === 'title' && this.main && this.stack.length === 1 && !this.turns.away && !this.turns.waking) { this.sound('select'); this.alone(); } }
   private alone(): void { this.couch.leave(); void this.go(false); }
   private watchPads(): void {
-    const list = navigator.getGamepads?.() ?? [];
+    const list = gamepads();
     let start = false, touched = false;
     for (let i = 0; i < list.length; i++) {
       const p = list[i], before = this.pads[i], down = p ? p.buttons.map((b) => b.value > 0.5) : [], either = !!down[CREATE] || !!down[OPTIONS];
@@ -546,7 +550,7 @@ export class GameScreens implements Screens {
   private told = false;
   /** The game cannot go on. The page's own screen says so in plain words, with a report to copy; trying again loads the page afresh, but not in a round, which would not let it in any more. */
   broken(e: unknown): void {
-    this.closeAll(); this.still.stop(); this.hud.show(false); this.sign(null); this.veil.innerHTML = ''; this.veil.classList.add('on'); if (document.pointerLockElement) document.exitPointerLock();
+    this.closeAll(); this.still.stop(); this.hud.show(false); this.sign(null); this.asleep?.(); this.asleep = null; mic.rest(); this.veil.innerHTML = ''; this.veil.classList.add('on'); if (document.pointerLockElement) document.exitPointerLock();
     this.s.halt(); this.s.lastPlace.fails(); this.rest(true); this.input.stopRumble(); // behind this page nothing runs on, and lamp, triggers and motors are given back
     const page = pageScreen(); page?.fail(e instanceof CardGone ? page.text['lost']! : `${page.text['broke']}${crowded(e) ? ` ${page.text['full']}` : ''}`, report(this.s, e), !this.s.round && !(globalThis as { AIHub?: { active: boolean } }).AIHub?.active);
   }
@@ -608,7 +612,7 @@ export class GameScreens implements Screens {
     if (this.screen) this.finish(this.screen); // the phone was turned, the window pulled
     const aspect = b.w / b.h, { lines } = shapeOf(aspect), on = b.h * (globalThis.devicePixelRatio || 1), high = Math.round(Math.min(lines * 2.25, Math.max(lines, on)) / 4) * 4, wide = Math.round(high * aspect), key = [wide, high, aspect, whole, on].join();
     if (key === this.fitted) return; this.fitted = key; clearTimeout(this.pulls);
-    const follow = (): void => { this.s.engine.fit(wide, high, { aspect, open: whole, high: on }); if (this.phase === 'pause') this.retake(); }; if (now) follow(); else this.pulls = setTimeout(follow, 150);
+    const follow = (): void => { this.s.engine.fit(wide, high, { aspect, open: whole, high: on }); if (this.phase === 'pause' && !this.busy) this.retake(); }; /* not while Restart is making another world: there is nothing to take a picture of */ if (now) follow(); else this.pulls = setTimeout(follow, 150);
   }
   /** While the game rests nobody takes pictures: one is taken of the world as it stands, and the tape rests on that. */
   private retake(): void { this.s.engine.retake(); this.still.start(); }

@@ -11,15 +11,15 @@ plane.homing = stops[0];                                                        
 `jet_fighter` 1980s, radar and head-up display | `helicopter`. Name the id as a plain string, so that it gets packed. Its type: `import { game, type Aircraft } from 'gecam'`.
 Options: `at` a place or a strip; on a strip `from: 'start'` (the way one lands there), `'end'` (from the far end back) or about which way in degrees, else the
 quicker way out (hills, slope, wind, where `homing` lies); `facing`, `speed`, `base: '#cfae4a'` its ground colour (line and letters follow; a story has one and the same plane in it, without it the lot
-paints a new one every time), `color` of the line, `plate: 'N3192J'`, `parked: true` (engine off, empty; it starts for the player or a pilot
+paints a new one every time), `color` of the line, `plate: 'N3192J'` (jet and helicopter come ready painted), `parked: true` (engine off, empty; it starts for the player or a pilot
 who takes over), `pilot: { name: 'Walt', voice: 'man_gravel' }` (captions, `plane.pilot.say()`), `'woman_leather_jacket'`, both with `id`, or `false`, `dirt` 0..1 (paint and
 glass), `units: 'mph' | 'knots' | 'kmh'` on the dials, `fuel` 0..1, `load` in kg (up to bush_plane 420, trainer 300, crop_duster 1100, twin_prop 1500, jet_fighter 2600,
 helicopter 1300; more stays behind), `gear: 'skis'` (single-engined ones, for snow), `assist: 'expert'`, `levels: true` (let go, the wings come level),
 `tune: { power: 1.2, drag: 0.9, weight: 1.1 }`, `dials: 1.4`, `thirst: 8`, `icing: 3` (both below), `note: ['MAIL RUN', 'Loon Lake 240']` on the card taped to the
-panel (else the strips of the country, with the course from one to the next). Aircraft take no `driver`: see pilots. On the ground they are solid.
+panel, but in jet and duster (else the strips of the country, with the course from one to the next). Aircraft take no `driver`: see pilots. On the ground they are solid.
 **Mounts** for `g.cam.mount(plane, name)`: `shoulder` behind the pilot: horizon, nose and dials | `driver` his own eyes, most of the view | `passenger` (these three
 with a wide lens of 56 degrees, as crews use in a cockpit; `{ fov: 46 }` takes another) | `cabin` `rear` | `dash` ahead without the panel | `face` looks at the pilot |
-`window` him and whoever stands at his window | outside `strut` `wing_l` `wing_r` `nose` `tail` `roof` `belly` `gear`. From the ground: `g.cam.tripod([30, 2, 0], plane)`.
+`window` him and whoever stands at his window | outside `strut` (not helicopter, not jet) `wing_l` `wing_r` `nose` `tail` `roof` `belly` `gear`. From the ground: `g.cam.tripod([30, 2, 0], plane)`.
 `plane.mount('shoulder').position.x += 0.05` moves one (metres; right, up, back; the roof is 20 cm above it). On film the crew sets the iris for the view outside; video
 cameras set their own. `plane.fill` (1.6) is the lamp that lights pilot and dials to match, by day and by night, 0 none; `g.cam.exposure` makes the whole picture lighter or darker.
 The view outside is what a flying game is looked at for: a low sun from the side and broken clouds. Into the sun through a dirty windscreen one sees little.

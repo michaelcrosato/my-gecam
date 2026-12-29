@@ -160,7 +160,7 @@ Decide first **who is filming and why**. It is what makes the game look like foo
 Whoever films is a person: they come late, close in on who talks, swing over to who answers, lose people and find them again.
 `g.cam.attend(thing)` points something out to them, `film([dale, norm])` keeps two in one picture, another `side` sends them round. Filmed from outside, the player steers as seen in the picture
 (up is away from the lens), and `g.cam.shot(person).score` tells how good the picture is.
-`g.cam.cut(() => ...)` is a hard cut: use it between scenes and cameras. `g.cam.inset()` is a second camera in the corner.
+`g.cam.cut(() => ...)` is a hard cut: use it between scenes and cameras. `g.cam.inset({ corner: 'bl' })` is a second camera in the corner.
 
 ## Making it look real
 
@@ -181,7 +181,7 @@ Whoever films is a person: they come late, close in on who talks, swing over to 
 - Two at one screen make many games better: `together: 'split-screen co-op 2'` in game(), then ask `g.players` where you asked `g.player`. Friends online get it too: what `update` does to eyes and ears then belongs into `show`, and what all must know into the state (`./gecam help shared-world`).
 - A first run of 5 to 10 minutes. `play` shows the length for somebody who knows the way: a new player takes two to three times that.
 - Players see through old footage: anything that matters needs light on it, sound from it, or movement.
-- Put somebody somewhere else, or take a thing away, only where nobody can see it: `yield () => !g.cam.maySee(place)`. Wide windows show more to the sides than the pictures of `shot` do.
+- Put somebody somewhere else, or take a thing away, only where nobody can see it: `yield () => !g.cam.maySee(dale.position)`, or `g.world.point([x, z])` for a place. Wide windows show more to the sides than the pictures of `shot` do.
 - Give every action an answer within a tenth of a second: sound, `g.input.rumble`, movement.
 - Write people's lines like people talk: short, unfinished, about something else than the plot.
 - `seed: 'each run'` in game() makes every try another run: another house, other people behind the doors. The first is always the same; `play --runs 8` plays the first eight.
@@ -195,8 +195,8 @@ Whoever films is a person: they come late, close in on who talks, swing over to 
 - **Autopilot stuck**: `play` says where the player stands, what the autopilot is at and what bars its way.
 - **Slow**: `play` prints milliseconds per picture. Hundreds of the same thing belong in `g.props.scatter`, many people in a crowd.
 - **Anything can be opened up**: `g.engine` has the renderer, the GPU device, the ray world and every system;
-  `g.engine.use('name', { step(dt) {} }, 3.5)` adds a system of your own or replaces one; the number is its place in the order: your
-  `update` 0, sky 1, player 2, people 3, vehicles 4, camera 8, sound 9, screen 10.
+  `g.engine.use('name', { step(dt) {} }, 3.5)` adds a system of your own or replaces one; the number is its place in the order:
+  `game` (your `update`) 0, `sky` 1, `player` 2, `people` 3, `vehicles` 4, `world` 5, `weapons` 6, `fx` 7, `cam` 8, `sound` 9, `ui` 10.
 
 ## Done
 

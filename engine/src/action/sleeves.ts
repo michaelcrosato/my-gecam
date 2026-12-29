@@ -63,12 +63,16 @@ export function paint(px: Uint8ClampedArray, w: number, h: number, cloth: Cloth 
   }
 }
 
+/** The last few arms that have been painted. It takes up to an eighth of a second, and whoever begins again wears what he wore: so they stay, on the card as well, like the library's own. */
+const painted = new Map<string, MeshStandardMaterial>();
 /** The same arm in other cloth. Where pictures cannot be drawn (tests), the arm stays as it is. */
 export function dressed(material: MeshStandardMaterial, cloth: Cloth | null, gloves: boolean, cuff = 0): MeshStandardMaterial {
   const map = material.map, im = map?.image as ImageBitmap | undefined;
   if ((!cloth && !gloves) || !map || !im || typeof OffscreenCanvas === 'undefined') return material;
+  const key = JSON.stringify([material.uuid, cloth, gloves, cuff]), had = painted.get(key); if (had) { painted.delete(key); painted.set(key, had); return had; }
   const c = new OffscreenCanvas(im.width, im.height), g = c.getContext('2d', { willReadFrequently: true })!;
   g.drawImage(im, 0, 0); const d = g.getImageData(0, 0, im.width, im.height); paint(d.data, im.width, im.height, cloth, gloves, cuff); g.putImageData(d, 0, 0);
-  const t = new Texture(c.transferToImageBitmap()); t.flipY = map.flipY; t.colorSpace = map.colorSpace; t.wrapS = map.wrapS; t.wrapT = map.wrapT; t.anisotropy = map.anisotropy; t.channel = map.channel; t.needsUpdate = true;
-  const m = material.clone(); m.map = t; m.userData = { ...material.userData, keep: undefined }; return m;
+  const t = new Texture(c.transferToImageBitmap()); t.flipY = map.flipY; t.colorSpace = map.colorSpace; t.wrapS = map.wrapS; t.wrapT = map.wrapT; t.anisotropy = map.anisotropy; t.channel = map.channel; t.needsUpdate = true; t.userData.keep = true;
+  const m = material.clone(); m.map = t; m.userData = { ...material.userData, keep: true }; painted.set(key, m);
+  if (painted.size > 8) { const [oldest, x] = painted.entries().next().value!; painted.delete(oldest); x.map!.dispose(); x.dispose(); } return m;
 }

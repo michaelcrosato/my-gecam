@@ -179,17 +179,21 @@ export class Door {
     this.object.rotation.y = this.rest + this.way * (this.angle + this.sprung + bends) * RAD + Math.sin(this.rattle * 60) * this.rattle * 0.02;
   }
   private go(to: number, seconds: number): Done {
-    this.waits = 0; this.gives = this.heedless = false; this.back.clear(); this.sprung = 0; this.from = this.angle; this.to = to; this.seconds = Math.max(0.05, seconds); this.t = Math.abs(to - this.angle) < 0.5 ? 1 : 0;
+    this.waits = 0; this.gives = this.heedless = false; this.back.clear(); this.sprung = 0; this.from = this.angle; this.to = to; this.seconds = Math.max(0.05, seconds); this.t = this.gone || Math.abs(to - this.angle) < 0.5 ? 1 : 0;
     const self = this;
     return { get done() { return self.t >= 1; } };
   }
+  /** Its house has been taken away: nobody waits for it any longer. */
+  end(): void { this.gone = true; this.t = 1; }
+  private gone = false;
   /** Opens it over some seconds; `share` 1 is wide open. A locked door only rattles. */
   open(seconds = 1.1, share = 1): Done {
+    timed('open', seconds); if (!Number.isFinite(share)) fail('door.open', `the share is ${share}`, 'give 0 for shut to 1 for wide open: door.open(1.2, 0.5).');
     if (this.locked) { this.try(); this.g.log(`door.open(): it is locked and stays shut (set door.locked = false first, or kick() it)`); return { done: true }; }
     this.noise(seconds > 1.6 ? 'creak' : 'open');
     return this.go(this.max * share, seconds);
   }
-  close(seconds = 0.9): Done { this.noise(seconds < 0.35 ? 'slam' : 'close'); return this.go(0, seconds); }
+  close(seconds = 0.9): Done { timed('close', seconds); this.noise(seconds < 0.35 ? 'slam' : 'close'); return this.go(0, seconds); }
   toggle(): Done { return this.angle > 8 ? this.close() : this.open(); }
   /** Rattles the handle of a locked door. */
   try(): void { this.noise('try'); }
@@ -336,4 +340,6 @@ export class Door {
     return 1;
   }
 }
+/** Else its leaf would be nowhere, and whoever waits for it would wait for ever. */
+function timed(what: string, seconds: number): void { if (!Number.isFinite(seconds)) fail(`door.${what}`, `it is to take ${seconds} seconds`, `give a number of seconds: door.${what}(1.2).`); }
 export type { MeshStandardMaterial };

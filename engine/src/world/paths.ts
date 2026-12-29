@@ -21,7 +21,7 @@ function grid(w: World) {
   let mem = remembered.get(w); const { fixed } = w;
   if (!mem || mem.version !== w.version) {
     const stirred = new Set<number>(), old = mem?.fixed === fixed ? mem : null; let everywhere = false; // squares in reach of a door or a raft
-    for (const { min, max } of w.stirs()) { const x0 = Math.floor((min.x - NEAR) / CELL), x1 = Math.ceil((max.x + NEAR) / CELL), z0 = Math.floor((min.z - NEAR) / CELL), z1 = Math.ceil((max.z + NEAR) / CELL); if (!((x1 - x0) * (z1 - z0) < 2e4)) { everywhere = true; continue; } for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) stirred.add(square(x, z)); }
+    for (const { min, max } of w.stirs()) { const x0 = Math.floor((min.x - NEAR) / CELL), x1 = Math.ceil((max.x + NEAR) / CELL), z0 = Math.floor((min.z - NEAR) / CELL), z1 = Math.ceil((max.z + NEAR) / CELL); if (!((x1 - x0) * (z1 - z0) < 2e4 && Math.abs(x0) < 1e6 && Math.abs(z0) < 1e6)) { everywhere = true; continue; } for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) stirred.add(square(x, z)); }
     remembered.set(w, (mem = { version: w.version, floors: new Map(), links: new Map(), fixed, lastingFloors: old?.lastingFloors ?? new Map(), lastingLinks: old?.lastingLinks ?? new Map(), stirred, everywhere }));
   }
   const { floors, links, lastingFloors, lastingLinks, stirred, everywhere } = mem, p = new Vector3(), q = new Vector3(), side = new Vector3();
@@ -109,13 +109,15 @@ function* search(w: World, from: Vector3, to: Vector3, limit: number): Generator
   const sx = Math.round(from.x / CELL), sz = Math.round(from.z / CELL), start: Node = { x: sx, z: sz, y: from.y, cost: 0, guess: guess(sx, sz, from.y), from: null, open: true };
   nodes.set(key(sx, sz, from.y), start);
   push(start);
+  // Right behind a thin wall, or a fence too high to step over, the goal is near, and yet nobody is there: one has to go round. Of a goal in the middle of something, a crate, a bench, a post, near is all there is; of one in something hollow, a bin, a bath, a boat, that nobody gets into (`shut`), as soon as one sees in from above.
+  const inside = !w.free(to.x - 0.05, to.y + 0.3, to.z - 0.05, to.x + 0.05, to.y + HIGH, to.z + 0.05) || w.inside(new Vector3(to.x, to.y + 0.4, to.z)), there = (n: Node): boolean => inside || (shut ? [1] : [1, 0.4]).every((h) => w.sees(new Vector3(n.x * CELL, n.y + h, n.z * CELL), new Vector3(to.x, to.y + h, to.z)));
   let best = start, count = 0;
   while (heap.length && count++ < limit) {
     if (count % SPELL === 0) { yield; ({ floor, clear, linked, reach, ledge } = grid(w)); } const c = pop();
     if (!c.open) continue;
     c.open = false;
     if (c.guess < best.guess) best = c;
-    if (c.guess < CELL * 1.5 * eager) { best = c; break; }
+    if (c.guess < CELL * 1.5 * eager && there(c)) { best = c; break; }
     for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
       if (!dx && !dz) continue;
       const x = c.x + dx, z = c.z + dz, y = floor(x, z, c.y);
@@ -132,7 +134,7 @@ function* search(w: World, from: Vector3, to: Vector3, limit: number): Generator
   const way: Vector3[] = [];
   for (let n: Node | null = best; n && n !== start; n = n.from) way.push(new Vector3(n.x * CELL, n.y, n.z * CELL));
   way.reverse();
-  if (best.guess < CELL * 1.6 * eager) way.push(to.clone());
+  if (best.guess < CELL * 1.6 * eager && there(best)) way.push(to.clone());
   // Pull the string tight: skip corners nobody needs to take.
   const out: Vector3[] = [];
   let at = from, i = 0, looks = 0;

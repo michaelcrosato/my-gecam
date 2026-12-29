@@ -198,7 +198,7 @@ export class Panel {
     const wash = r.pitch * 0.002 + (r.gee - 1) * 0.05; show('fuelLeft', r.fuel[0] + r.ball * 0.4 + wash); show('fuelRight', r.fuel[1] - r.ball * 0.4 + wash); show('fuel', (r.fuel[0] + r.fuel[1]) / 2 + wash * 0.6); show('flaps', r.flaps); if (this.low) this.low.emissiveIntensity = r.lowFuel ? 400 + this.lift * 6 : 0;
     show('hour', r.clock); show('minute', r.clock); show('second', r.clock);
     s.ball += (r.ball - s.ball) * k(0.12); if (this.discs.ball) { const [x, y, R] = this.discs.ball.userData.home, u = clamp(-s.ball * 3.4, -1, 1) * -1; this.discs.ball.position.x = x + u * R * 0.42; this.discs.ball.position.y = y + u * u * R * 0.07; }
-    const turn = ((r.heading - s.heading + 540) % 360) - 180; s.heading += turn * k(0.08); for (const c of this.cards) c.rotation.z = s.heading * RAD;
+    let turn = r.heading - s.heading; turn -= 360 * Math.round(turn / 360); s.heading += turn * k(0.08); /* after two rounds to the right it is still a small step */ for (const c of this.cards) c.rotation.z = s.heading * RAD;
     if (this.flag) this.flag.visible = r.beacon === null; show('beacon', r.beacon === null ? 90 : ((((r.beacon - r.heading) % 360) + 360) % 360), true);
     // The gyro leans a degree or two after long turns and comes back.
     this.drift.p += (clamp(-Math.abs(r.turn) * 0.12, -1.6, 0) - this.drift.p) * k(14); this.drift.b += (clamp(r.turn * 0.14, -1.8, 1.8) - this.drift.b) * k(16);

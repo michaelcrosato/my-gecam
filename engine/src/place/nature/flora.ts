@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, IndirectStorageBufferAttribute, type Material, Matrix4, Mesh, Object3D, PerspectiveCamera, StorageBufferAttribute, Vector3, Vector4 } from 'three/webgpu';
+import { BufferAttribute, BufferGeometry, Group, IndirectStorageBufferAttribute, type Material, Matrix4, Mesh, Object3D, PerspectiveCamera, StorageBufferAttribute, Vector3, Vector4 } from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import type { Game } from '../../contract.ts';
 import { presentOf } from '../../core/seats.ts';
@@ -6,7 +6,7 @@ import type { System } from '../../engine.ts';
 import type { ComputePass } from '../../gpu/gpu.ts';
 import { Brush, type Soft, SPRINGS } from './brush.ts';
 import type { Mold } from './mold.ts';
-import { drawn } from './presence.ts';
+import { drawn, drops, presence } from './presence.ts';
 import { forAll } from '../../render/still-draws.ts';
 
 const { Fn, attribute, storage, instanceIndex, positionGeometry, normalGeometry, normalLocal, positionPrevious, vec2, vec3, float, uint, sin, cos, varying, screenCoordinate, fract, dot, select, cross, normalize, bitcast, min, smoothstep } = TSL as any;
@@ -190,7 +190,7 @@ export class Flora implements System {
     this.bent[0] = Math.min(dt, 1 / 24); this.bent[2] = b.count; this.bent.set(b.bodies, 4);
     const d = this.g.engine.device, enc = d.createCommandEncoder({ label: 'plants: springs' }); d.queue.writeBuffer(this.res.bodies, 0, this.bent); this.springs.run(enc, this.res, [this.bent[1]], [64]); d.queue.submit([enc.finish()]);
   }
-  end(): void { this.brush?.end(); this.brush = null; for (const b of Object.values(this.res)) b.destroy(); for (const m of this.meshes) m.geometry.dispose(); this.meshes.length = 0; this.root.clear(); this.root.removeFromParent(); this.off(); this.owned.clear(); this.res = {}; this.pass = this.springs = null; }
+  end(): void { this.brush?.end(); this.brush = null; for (const b of Object.values(this.res)) b.destroy(); for (const m of this.meshes) m.geometry.dispose(); if (this.meshes.length && presence(this.home ?? this.g.scene) === 'gone') drops(this.g, new Group().add(...this.meshes)); /* three.js has to forget them as well, 7 to 25 MB, and it is told when they hang nowhere any more */ this.meshes.length = 0; this.root.clear(); this.root.removeFromParent(); this.off(); this.owned.clear(); this.res = {}; this.pass = this.springs = null; }
 }
 const PV = new Matrix4();
 /** On a divided screen, before each camera draws: from this one leaves keep clear, as long as it is carried by somebody on foot (`carried`). Where it was a picture ago each camera remembers. */

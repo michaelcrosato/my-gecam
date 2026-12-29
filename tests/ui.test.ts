@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { actionsOf } from '../engine/src/core/game.ts';
 import { art, ENDING, endingOf, tally, twoRows } from '../engine/src/ui/art.ts';
+import { Clicks } from '../engine/src/ui/clicks.ts';
 import { balanced, bannerLength, bannerPhase, placeBanner, settings } from '../engine/src/ui/banner.ts';
 import { chosen, lookFor, MOST_ROWS, readBoard } from '../engine/src/ui/board.ts';
 import { captionLength, captionPhase, placeCaption } from '../engine/src/ui/captions.ts';
@@ -19,6 +20,17 @@ import { counter, STAMP, stampRows } from '../engine/src/ui/stamps.ts';
 import { lookOf, STYLES, styleFor } from '../engine/src/ui/style.ts';
 import { planTouch } from '../engine/src/ui/thumbs.ts';
 import { CARD, PAGE, type Title, Turns } from '../engine/src/ui/turns.ts';
+import { Quaternion, Vector3 } from 'three/webgpu';
+import { Cam } from '../engine/src/camera/index.ts';
+import { tongue, width } from '../engine/src/core/tongue.ts';
+import { actionsFor } from '../engine/src/input/sets.ts';
+import { Hud } from '../engine/src/ui/hud.ts';
+import { Ui } from '../engine/src/ui/index.ts';
+import { Marks } from '../engine/src/ui/marks.ts';
+import { Reader } from '../engine/src/ui/reader.ts';
+import { Space } from '../engine/src/ui/space.ts';
+import { titleRows } from '../engine/src/ui/paper.ts';
+import { rig } from './helpers/input.ts';
 
 const LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789:-./'";
 /** A pen that leaves no trace and takes every letter to be 0.55 of its size wide: enough to find places without a browser. */
@@ -34,7 +46,7 @@ describe('buttons on the tape', () => {
     const before = (globalThis as any).OffscreenCanvas; (globalThis as any).OffscreenCanvas = Small; try {
       for (const [high, dx, dy] of [[36, 1.46, 2], [36, 2, 2], [36, 3, 2], [30, 2, 2], [24, 1, 2]] as const) {
         const s = plate({ control: 'square', style: 'playstation' } as any, { high, dot: { dx, dy }, font: 'x' }).sheet as unknown as Small, dark = (x: number, y: number): boolean => { const i = (y * s.width + x) * 4; return s.data[i + 3]! > 0 && s.data[i]! < 100; }, all: [number, number][] = []; for (let y = 0; y < s.height; y++) for (let x = 0; x < s.width; x++) if (dark(x, y)) all.push([x, y]);
-        const [x0, x1] = [Math.min(...all.map((p) => p[0])), Math.max(...all.map((p) => p[0]))], [y0, y1] = [Math.min(...all.map((p) => p[1])), Math.max(...all.map((p) => p[1]))], mid = (y0 + y1) >> 1, centre = (x0 + x1) >> 1, name = `${high} high in dots of ${dx} by ${dy}`;
+        assert.ok(all.length > 20, `${high} high in dots of ${dx} by ${dy}: there is no sign`); const [x0, x1] = [Math.min(...all.map((p) => p[0])), Math.max(...all.map((p) => p[0]))], [y0, y1] = [Math.min(...all.map((p) => p[1])), Math.max(...all.map((p) => p[1]))], mid = (y0 + y1) >> 1, centre = (x0 + x1) >> 1, name = `${high} high in dots of ${dx} by ${dy}`;
         for (let x = x0; x <= x1; x++) assert.ok(dark(x, y0) && dark(x, y1), `${name}: a gap above or below`); for (let y = y0; y <= y1; y++) assert.ok(dark(x0, y) && dark(x1, y), `${name}: a corner is missing`); assert.ok(!dark(centre, mid), `${name}: it is filled`);
         const run = (x: number, step: number): number => { let n = 0; while (dark(x, mid)) { n++; x += step; } return n; }, [left, right] = [run(x0, 1), run(x1, -1)]; let top = 0; while (dark(centre, y0 + top)) top++; assert.ok(Math.abs(left - right) <= 1 && right * dx >= top * dy * 0.9, `${name}: ${left} dots left, ${right} right, ${top} above`);
       }
@@ -60,6 +72,9 @@ describe('character generators', () => {
   test('a writing the generators do not have stays whole, for the device to draw', () => { for (const t of ['你好', 'Привет', 'مرحبا', 'नमस्ते', 'xin chào Ơ']) assert.ok(foreign(DISPLAY, t), t); for (const t of ['Plain 12:45', 'á☃b', '♪ la', '▶']) assert.ok(!foreign(DISPLAY, t), t); assert.equal(spell(DISPLAY, '你好, a'), '你好, A'); });
   test('a line of text becomes runs from left to right', () => {
     const r = runs(DISPLAY, '--'); assert.equal(r.length, 6); assert.ok(r.some((q) => q.x >= DISPLAY.w)); assert.equal(runs(DISPLAY, '   ').length, 0);
+  });
+  test('and it is as wide as what is really written: three dots for an ellipsis, two letters for an sz', () => {
+    for (const t of ['GRO\u00df\u2026', 'WAIT\u2026', 'PAUSE']) { const s = romSVG(t), [x0, , w] = /viewBox="([^"]+)"/.exec(s)![1]!.split(' ').map(Number) as [number, number, number], ends = [...s.matchAll(/M([\d.-]+) [\d.-]+h([\d.]+)/g)].map((m) => +m[1]! + +m[2]!); assert.ok(Math.max(...ends) <= x0 + w && Math.max(...ends) > (x0 + w) * 0.85, `${t}: ${Math.max(...ends)} of ${x0 + w}`); }
   });
   test('the same lettering for the page is one safe svg', () => { const s = romSVG('PAUSE ❚<b>'); assert.match(s, /^<svg class="rom"/); assert.match(s, /aria-label="PAUSE ❚b"/); assert.ok(!/NaN|undefined/.test(s)); });
 });
@@ -97,6 +112,14 @@ describe('paper to read', () => {
     const note = (text: string, o = {}) => sheetsOf(text, { kind: 'diary', hand: true, title: '', by: '', draw: null, ...o }, by(14)), full = Array.from({ length: 46 }, (_, i) => ['the', 'lamp', 'forest', 'is', 'never'][i % 5]).join(' ');
     assert.ok(breakRows(full, KINDS.diary.wide, by(14), 1.14).length > 9, 'too long for a sheet in the usual hand'); const p = note(full); assert.equal(p.length, 1); assert.ok(p[0].scale < 1 && p[0].scale >= 0.88); assert.equal(note('Turn it off.')[0].scale, 1);
     for (let words = 1; words < 160; words++) for (const name of ['', 'Ruth']) { const q = note(Array.from({ length: words }, (_, i) => ['the', 'lamp', 'forest', 'is', 'never'][i % 5]).join(' '), { by: name }), last = q[q.length - 1]; if (q.length > 1) assert.ok(last.rows.length >= 2, `${words} words, signed "${name}": ${last.rows.length} rows alone on sheet ${q.length}`); }
+  });
+  test('a sheet with nothing on it but a long title and a name; a title with a word that has to be cut; one as long as a letter, and the rows it is cut into are the best there are', () => {
+    for (let n = 1; n < 14; n++) for (const kind of ['diary', 'letter'] as const) for (const name of ['', 'Sam']) for (const draw of [null, (): void => {}]) { const p = sheetsOf('', { kind, hand: true, title: Array.from({ length: n }, (_, i) => `Row ${i}`).join('\n'), by: name, draw }, by(12)); assert.equal(p[0].head.length, n); assert.equal(p[p.length - 1].by, name); assert.ok(p.length <= 3); if (draw) assert.ok(sketchRoom(p[p.length - 1]).h > 80, `${kind}, ${n} rows: no room for the drawing`); }
+    for (const t of ['Confidential: TRACKER_00000000000000000000000001', 'TRACKER_00000000000000000000000001 is confidential']) assert.equal(titleRows(t, 366, by(14)).join('').replace(/ /g, ''), t.replace(/ /g, ''), 'not a letter is lost');
+    /** All ways to cut it tried, as it once was done. */ const tried = (w: string[], n: number): string[] => { if (n <= 1 || w.length <= 1) return [w.join(' ')]; let best: string[] = [], score = Infinity; for (let i = 1; i <= w.length - n + 1; i++) { const rows = [w.slice(0, i).join(' '), ...tried(w.slice(i), n - 1)], s = Math.max(...rows.map(width)); if (s < score) { score = s; best = rows; } } return best; };
+    const long = 'The report from the night shift at the northern station about the missing workers and the light they saw above the reservoir every night since the accident'.split(' '); for (let from = 0; from < 16; from++) for (let many = 2; many < 11; many++) for (let n = 1; n <= many; n++) assert.deepEqual(balanced(long.slice(from, from + many), n), tried(long.slice(from, from + many), n));
+    const { joined } = tongue; let rows = 0; (tongue as any).joined = (w: string[]) => { if (++rows > 5000) throw new Error('every way is tried, and that would take longer than anybody lives'); return joined.call(tongue, w); };
+    try { assert.equal(titleRows(long.join(' '), 366, by(14), 1.14).length, 7); rows = 0; assert.equal(balanced([...long, ...long], 14).length, 14); } finally { delete (tongue as any).joined; }
   });
   test('a long title goes on in the next row and takes its place from the text; no kind loses a word of it', () => {
     const t = 'Everything I know about the thing behind the mill', p = sheetsOf(letter, { kind: 'diary', hand: true, title: t, by: '', draw: null }, by(14)); assert.ok(p[0].head.length === 2 && p[0].head.every((r) => r.length * 14 * 1.04 * p[0].scale <= KINDS.diary.wide * 1.15)); assert.equal(p[0].head.join(' '), t); assert.ok(p.slice(1).every((s) => !s.head.length)); assert.ok(p[0].rows.length + p[0].head.length <= 9);
@@ -283,6 +306,20 @@ describe('the title takes turns with its scenes', () => {
   test('without a card one scene follows the other, for whoever films', () => { const t = new Turns(0); assert.equal(t.step(1 / 60, QUIET), 'clip'); assert.equal(t.step(1 / 60, { ...QUIET, ended: true }), 'card'); assert.equal(t.step(1 / 60, { ...QUIET, ready: false }), 'build'); assert.equal(t.step(1 / 60, QUIET), 'clip'); });
 });
 
+describe('the clicks of the menus', () => {
+  test('their sound rests as soon as nobody has clicked for ten seconds, and is there again for the next click', (t) => {
+    const g = globalThis as any, names = ['navigator', 'AudioContext', 'GainNode', 'AudioBufferSourceNode', 'BiquadFilterNode', 'OscillatorNode'], were = names.map((n) => Object.getOwnPropertyDescriptor(g, n)), log: string[] = [], put = (n: string, value: unknown): void => { Object.defineProperty(g, n, { value, configurable: true, writable: true }); };
+    const param = { setValueAtTime() {}, exponentialRampToValueAtTime() {} }; class Part { gain = param; frequency = param; connect(x: unknown): unknown { return x; } disconnect(): void {} start(): void {} stop(): void {} }
+    class Context { state = 'running'; currentTime = 0; sampleRate = 48000; destination = {}; constructor() { log.push('new'); } createBuffer(_: number, n: number): unknown { return { getChannelData: () => new Float32Array(n) }; } async resume(): Promise<void> { this.state = 'running'; log.push('awake'); } async suspend(): Promise<void> { this.state = 'suspended'; log.push('rests'); } }
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    try {
+      put('navigator', { userActivation: { hasBeenActive: true } }); put('AudioContext', Context); for (const n of names.slice(2)) put(n, Part);
+      const c = new Clicks(), after = (ms: number): string[] => { t.mock.timers.tick(ms); return log.splice(0); }; c.play('move'); assert.deepEqual(after(9000), ['new']); c.play('select'); assert.deepEqual(after(9999), [], 'counted from the last click'); assert.deepEqual(after(1), ['rests']); assert.deepEqual(after(60000), []);
+      c.play('back'); assert.deepEqual(after(10000), ['awake', 'rests'], 'the same one again, no second');
+    } finally { names.forEach((n, i) => { if (were[i]) Object.defineProperty(g, n, were[i]!); else delete g[n]; }); }
+  });
+});
+
 describe('styles', () => {
   test('each brief gets the title that suits it', () => {
     assert.equal(styleFor({ camera: 'hi8', controls: 'walk' }), 'tape'); assert.equal(styleFor({ camera: 'vhs', controls: 'shooter' }), 'evidence'); assert.equal(styleFor({ camera: 'onboard', controls: 'drive' }), 'race');
@@ -310,6 +347,7 @@ describe('styles', () => {
     assert.deepEqual(tally(1240, 1310), { now: '1240', best: '1310', fresh: false }); assert.deepEqual(tally(1311, 1310), { now: '1311', best: '1310', fresh: true }); assert.equal(tally(1310, 1310).fresh, false); assert.deepEqual(tally(7, null), { now: '7', best: null, fresh: false }, 'the first run breaks no record'); assert.equal(tally(12.3456, 0).now, '12.35');
     for (const s of Object.keys(STYLES) as (keyof typeof STYLES)[]) {
       const over = (now: number, best: number | null): string => art(s, { ...card, lines: ['a'], won: true, score: tally(now, best) }), text = (h: string): string => h.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ');
+      const team = (scores: (number | null)[]): string => text(art(s, { ...card, lines: [], won: true, score: tally(1400, 1310), players: scores.map((score, i) => ({ n: i + 1, name: ['RED', 'BLUE'][i]!, color: '#ff5a3c', won: true, score, out: false })) })); assert.match(team([null, null]), /RED BLUE Score 1400 (新記録 )?New best/, `${s}: what they have reached together`); assert.match(team([3, null]), /RED 3 BLUE Score 1400/, `${s}: only one of them has a score of his own`); assert.doesNotMatch(team([3, 4]), /1400/, s);
       assert.match(text(over(1240, 1310)), /Score 1240 Best 1310/, s); assert.match(text(over(1400, 1310)), /Score 1400 (新記録 )?New best/, s); assert.doesNotMatch(over(1400, 1310), /1310/, s); assert.doesNotMatch(text(over(5, null)), /Best|best/, s); assert.doesNotMatch(text(art(s, { ...card, won: true })), /Score/, s);
     }
   });
@@ -340,6 +378,9 @@ describe('thumb controls', () => {
   test('buttons nobody reads stay away', () => { const p = plan('shooter', ['fire', 'aim', 'move', 'look']); assert.deepEqual(p.buttons, [{ action: 'fire', drag: true }, { action: 'aim', drag: true }]); assert.deepEqual(p.corner, []); });
   test("a game's own action gets a button next to the main ones", () => { const p = plan('walk', ['light', 'crouch', 'jump', 'shout'], {}, { shout: { type: 'button', pad: 'down', keys: 'H', label: 'Shout' } }); assert.deepEqual(p.buttons.map((b) => b.action), ['light', 'crouch', 'shout', 'jump']); });
   test('driving: the foot is down by itself unless the player wants the pedal', () => { assert.ok(!plan('drive', null, { throttleByItself: true }).buttons.some((b) => b.action === 'throttle')); assert.equal(plan('drive', null).buttons[0].action, 'throttle'); assert.equal(plan('drive', null, { throttleByItself: true }).buttons[0].action, 'brake'); });
+  test("a game's own button for which there is no room is named, one of the genre's lesser ones is not", () => {
+    const own = Object.fromEntries(['L1', 'R1', 'R3', 'down', 'left', 'right'].map((pad, i) => [`task${i}`, { type: 'button', pad, keys: String(i), label: `Task ${i}` }])), p = plan('walk', ['zoom', 'light', 'crouch', 'notes', 'move', 'look', ...Object.keys(own)], {}, own); assert.deepEqual([p.buttons.map((b) => b.action), p.corner, p.lost], [['light', 'crouch', 'task0', 'task1', 'task2'], ['notes', 'task3'], ['task4', 'task5']]); assert.deepEqual(plan('shooter', gun.concat('nextWeapon', 'map')).lost, []);
+  });
   test('an action taken off pad and keys is gone from the glass too', () => {
     const p = plan('drive', ['steer', 'brake', 'handbrake', 'horn', 'headlights', 'reset', 'pit', 'camera', 'lookBack'], { throttleByItself: true, shiftByHand: true }, { pit: { type: 'button', pad: 'square', keys: 'P' }, camera: { type: 'button', pad: 'triangle', keys: 'C' }, lookBack: { type: 'button', pad: 'circle', keys: 'B' }, handbrake: off, horn: off, reset: off, headlights: off, shiftUp: off, shiftDown: off });
     assert.deepEqual(names(p), ['brake', 'pit', 'lookBack']); assert.deepEqual(p.corner, ['camera']); assert.equal(plan('walk', ['move', 'look'], {}, { move: { type: 'vector', pad: null, keys: null } }).stick, undefined);
@@ -361,4 +402,39 @@ test('the demo has hands of its own: they hear no device and remember what the g
   const r = new Robot({ actions: actionsOf({ controls: 'walk' } as never), env: { window: null, document: null, hid: undefined, getGamepads: () => [], storage: null, vibrate: () => false, layoutMap: () => undefined, coarse: false } });
   r.bot.vector('move', 0, 1); r.update(1 / 60);
   assert.deepEqual(r.vector('move' as never), { x: 0, y: 1 }); r.held('crouch' as never); assert.deepEqual([...r.asked], ['move', 'crouch']);
+});
+
+describe('what a player is told, without a page', () => {
+  /** A screen without a page: only what the calls below ask of it. */
+  const hudOf = (input: any): any => Object.assign(Object.create(Hud.prototype), { input, usual: null, opener: null, leaf: null, texts: [], parts: new Set(), dropOffers() {}, root: { append() {}, hidden: false }, open: null, onPause: null }), page = (): any => ({ dataset: {}, style: {}, firstElementChild: { dataset: {}, style: {} }, addEventListener() {}, remove() {} });
+  const withPage = (fn: () => void): void => { const g = globalThis as any, was = g.document; g.document = { createElement: page }; try { fn(); } finally { if (was) g.document = was; else delete g.document; } };
+  test('the button that brought up a sheet works on it, also after a pause, and is the game\'s own again behind it: in games with one set of controls and with two', () => withPage(() => {
+    for (const controls of [['walk'], ['walk', 'drive'], ['shooter', 'drive'], ['walk', 'fly']] as any[]) for (const [action, key] of [['interact', controls[0] === 'shooter' ? 'F' : 'E'], [controls[0] === 'shooter' ? 'map' : 'notes', 'Tab']] as const) for (const paused of [false, true]) {
+      const what = `${controls} ${action}${paused ? ', after a pause' : ''}`, { input, keys, frame } = rig({ controls, actions: actionsFor(controls) as any } as any) as any, h = hudOf(input), did: string[] = [], tap = (): void => { keys.down(key); frame(); keys.up(key); frame(30); };
+      keys.down(key); frame(); assert.equal(input.consume(action), true, what); h.read({ turn: () => did.push('turn'), away: () => did.push('away'), push() {} }); keys.up(key); frame(30); if (paused) { h.show(false); h.show(true); } tap(); assert.deepEqual(did, [action === 'interact' ? 'turn' : 'away'], what);
+      h.read(null); frame(2); for (const restart of [false, true]) { if (restart) { input.fresh(); frame(2); } keys.down(key); frame(); assert.equal(input.pressed(action), true, `${what}: dead${restart ? ' also in the next run' : ''}`); keys.up(key); frame(2); }
+    }
+  }));
+  test('the press that puts a sheet away is used up: what has brought it up does not bring it up again, by key and by controller, in every set of controls', () => withPage(() => {
+    for (const controls of [['walk'], ['camera'], ['shooter'], ['walk', 'drive'], ['camera', 'drive'], ['walk', 'fly']] as any[]) for (const by of ['key', 'pad']) for (const sheets of [1, 2]) {
+      const { input, keys, pad, frame } = rig({ controls, actions: actionsFor(controls) as any } as any) as any, h = hudOf(input), first = controls[0], lasts = by === 'pad' && first === 'shooter' ? 30 : 1, on = by === 'key' ? [keys, first === 'shooter' ? 'F' : 'E', 'down', 'up'] : [pad, first === 'camera' ? 'cross' : 'square', 'press', 'release']; let opened = 0;
+      const engine: any = { still: null, view: { recorder: {}, electronics: { manual: {}, gainDb: 0 }, model: { electronics: { afSeconds: 0 } } } }, reader: Reader = new Reader({ engine } as any, h, (dt) => reader.step(dt)); h.reads = () => {};
+      const step = (n: number): void => { for (let i = 0; i < n; i++) { frame(); if (engine.still) engine.still(1 / 60); else { reader.step(1 / 60); if (input.consume('interact')) { opened++; reader.show(Array(sheets).fill({}), true); } } } }, press = (): unknown => { on[0][on[2]](on[1]); step(lasts); on[0][on[3]](on[1]); step(30); return [opened, reader.open]; };
+      assert.deepEqual(Array.from({ length: 2 * (sheets + 1) }, press), [1, 2].flatMap((n) => [...Array(sheets).fill([n, true]), [n, false]]), `${controls}, ${by}, ${sheets} sheets`);
+    }
+  }));
+  test('a goal that is said anew every second leaves nothing behind', () => { const h = hudOf({ device: 'kbm' }), el: any = { isConnected: true, className: '' }; let wrote = 0; Object.assign(h, { goalEl: el, set() { wrote++; } }); for (let n = 0; n < 500; n++) h.goal(`Time left ${n}`); wrote = 0; h.reword(); assert.deepEqual([h.texts.length, wrote], [1, 1]); });
+  test('a second question is a mistake for the autopilot as it is for a player, and the first one still gets its answer', () => {
+    const u = Object.assign(Object.create(Ui.prototype), { hud: { asking: false }, g: { auto: true }, reader: { open: false } }), a = u.ask('One?', { y: 'Yes' }); assert.throws(() => u.ask('Two?', { n: 'No' }), /another question is still open[^]*Fix/); assert.equal(u.answer('y'), true); assert.equal(a.value, 'y'); const b = u.ask('Two?', { n: 'No' }); assert.equal(u.answer(''), true); assert.deepEqual([b.done, b.value], [true, null], 'taken away: no answer');
+  });
+  test('a drawing that grows and shrinks asks for room every time, and only the last places are remembered', () => {
+    const engine = { tick: 0 }, u = Object.assign(Object.create(Ui.prototype), { g: { engine }, on: new Space(), sheet: { origin: () => ({ x: 0, y: 0 }) }, asked: new Set(), given: new Map(), layout: { taken: [{ what: 'gauge', x0: 40, y0: 32, x1: 100, y1: 64 }] } }), first = u.room(90, 40, 'br'); for (; engine.tick < 5000; engine.tick++) { u.room(120 + Math.sin(engine.tick / 60), 40); assert.deepEqual(u.room(90, 40, 'br'), first); } assert.ok(u.given.size < 70, `${u.given.size}`);
+    engine.tick = 0; u.given.clear(); u.room(80, 40, 'br'); const stays = u.room(90, 40, 'br'); for (engine.tick = 1; engine.tick < 400; engine.tick++) { u.room(120 + engine.tick, 40); u.room(70, 40, 'tr'); assert.deepEqual(u.room(90, 40, 'br'), stays, `what is up all the time jumps after ${engine.tick} drawings`); }
+  });
+  test('names stand over the heads in a window of any shape', () => {
+    for (const aspect of [4 / 3, 16 / 9, 21 / 9, 0.6]) for (const x of [-6, 0, 5, 8]) {
+      const cam: any = Object.assign(Object.create(Cam.prototype), { eye: { position: new Vector3(), quaternion: new Quaternion() }, view: { model: { lens: { fov: 90, barrel: 0.05 } }, shape: { aspect }, electronics: { zoom: 1 } } }), p: any = { head: new Vector3(x, -0.32, -10), alive: true, name: 'RED' }, el: any = { style: {}, dataset: {} }, m: any = new Marks({ cam, present: [p], time: 1 } as any, null as any);
+      m.all.set(p, { el, shown: 0 }); m.frame(1 / 60); const at = cam.onScreen(new Vector3(x, 0, -10), { seen: false }), left = parseFloat(el.style.left) / 100; if (at && at.x > 0.05 && at.x < 0.95) assert.ok(Math.abs(left - at.x) < 1e-3 && el.dataset.side === '', `${x} m at ${aspect.toFixed(2)}: ${left} and not ${at.x}`); else assert.equal(el.dataset.side, x < 0 ? 'left' : 'right');
+    }
+  });
 });

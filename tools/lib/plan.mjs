@@ -15,7 +15,7 @@ export function lonely(name, o) {
   return `import { game } from 'gecam';
 export default game({ title: 'PLAN', controls: 'walk', date: '1994-06-18 10:40', build(g) {
   const trees: [number, number][] = [], place = g.place as any, plant = place.trees; place.trees = (q: any) => { for (const t of q.at) if (t.kind !== 'bush' && t.height >= 2.5) trees.push([q.within, t.at] as any); return plant.call(place, q); };
-  const p = g.place.${name}({ ${written(o)} } as any) as any; g.player.walk({ at: 'door' in p.spots ? p.spots.door : p.spots.middle }); return { p, trees };
+  const p = g.place.${name}({ ${written(o)} } as any) as any; g.player.walk({ at: 'door' in p.spots ? p.spots.door : p.spots.middle }); return { p, 'trees of the plan': trees };
 }, autopilot() {} });
 `;
 }
@@ -44,7 +44,7 @@ export function survey() {
   built.forEach((b) => { const own = b.rooms ? houses.findIndex((h) => h.name === (called.get(b) ?? b.object.name) && Math.hypot(h.at[0] - b.object.position.x, h.at[2] - b.object.position.z) < 0.02) : -1; for (const [k, p] of Object.entries(b.spots ?? {})) spots.push({ name: k, of: b.object.name, house: own, at: p.toArray().map(n2), room: roomOf(p), view: typeof b.views?.[k] === 'number' ? Math.round(b.views[k]) : null }); });
   // What comes with it: library things in the open air, vehicles, trees.
   const things = [], p = new V(); for (const b of built) b.object.traverse((o) => { if (!items[o.name] || items[o.name].kind !== 'model') return; for (let q = o.parent; q; q = q.parent) { if (items[q.name] || /^room /.test(q.name)) return; if (q === b.object) break; } o.getWorldPosition(p); if (!roomOf(p)) things.push({ id: o.name, at: [n2(p.x), n2(p.z)], size: items[o.name].data?.size ?? null }); });
-  const cars = [...(g.made?.get('vehicles')?.all ?? [])].filter((c) => c.position).map((c) => ({ id: c.id ?? c.name, at: [n2(c.position.x), n2(c.position.z)], heading: Math.round(c.heading ?? 0) })), trees = (gecam.session.state?.trees ?? []).filter((t) => Array.isArray(t) && t[0]?.isObject3D).map(([o, at]) => { o.updateWorldMatrix(true, false); o.localToWorld(p.set(...at)); return [n2(p.x), n2(p.z)]; });
+  const cars = [...(g.made?.get('vehicles')?.all ?? [])].filter((c) => c.position).map((c) => ({ id: c.id ?? c.name, at: [n2(c.position.x), n2(c.position.z)], heading: Math.round(c.heading ?? 0) })), trees = (gecam.session.state?.['trees of the plan'] ?? []).map(([o, at]) => { o.updateWorldMatrix(true, false); o.localToWorld(p.set(...at)); return [n2(p.x), n2(p.z)]; });
   // The ground round it, as seen from above: 25 cm a square.
   const X = [...spots.map((s) => s.at[0]), ...houses.flatMap((h) => h.levels[0].rooms.flatMap((r) => r.rects.flat().map((q) => q[0])))], Z = [...spots.map((s) => s.at[2]), ...houses.flatMap((h) => h.levels[0].rooms.flatMap((r) => r.rects.flat().map((q) => q[1])))];
   if (!X.length) return { houses, spots, things, cars, trees, ground: null };

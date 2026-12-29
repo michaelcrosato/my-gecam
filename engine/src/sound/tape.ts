@@ -20,6 +20,8 @@ export const NOTICED = -16;
 export interface Asked { most: number; far: number; wall: number; from?: string }
 /** Something the game has played and nobody could hear: `db` at its best, against `rest`, what everything else made meanwhile. `limit`: the `far` it was given. */
 export interface Missed { at: number; what: string; db: number; rest: number; far: number; wall: number; gain: number; limit?: number; from?: string }
+/** A sound that has its number in the studio, as the report names it. */
+interface Playing { id: number; clip: Clip; speech: boolean; name: string; place: string; mic?: number; lead?: unknown }
 /** A recording made without loudspeakers, exactly in step with the game: for tools and tests. */
 export class Tape {
   static readonly rate = 48000;
@@ -38,14 +40,23 @@ export class Tape {
   private laid = 0;
   /** dB SPL at the microphone and gain of the recorder, ten times a second. */
   private curve: [time: number, level: number, gain: number][] = [];
+  /** All that has played since the last reading, by number: a click is over before the next one comes. */
+  private since = new Map<number, Playing>();
+  /** From now on the studio keeps what ends between two readings. */
+  constructor() { this.core.shares(); }
   send(m: StudioMail): void { this.core.mail(m); }
-  step(numbers: Float32Array, n: number, level: number, sources: readonly { id: number; clip: Clip; speech: boolean; name: string; place: string; mic?: number; lead?: unknown; asked?: Asked | null; t?: number; gain?: number; far?: number }[], engines: readonly { id: number; kind: string; on: unknown }[] = [], inside: unknown = null, beds: readonly { id: number; clip: Clip }[] = []): void {
+  step(numbers: Float32Array, n: number, level: number, sources: readonly (Playing & { asked?: Asked | null; t?: number; gain?: number; far?: number })[], engines: readonly { id: number; kind: string; on: unknown }[] = [], inside: unknown = null, beds: readonly { id: number; clip: Clip }[] = []): void {
     this.core.mail({ step: numbers.subarray(0, n) }); this.debt += Tape.rate / 60; this.time += 1 / 60;
     while (this.debt >= 128) { this.debt -= 128; const l = new Float32Array(128), r = new Float32Array(128); this.core.process(l, r); this.parts.push([l, r]); }
     // Whatever the game has played is noted, for a sound that is too weak never gets a number.
     for (const x of sources) if (x.asked && x.t! >= 0) { let p = this.played.get(x.asked); if (!p) this.played.set(x.asked, (p = { at: this.time, last: 0, ids: new Set(), what: x.clip.id, gain: x.gain!, limit: x.far! })); p.last = this.time; if (x.id) p.ids.add(x.id); }
-    if (Math.round(this.time * 60) % 6) return;
-    const s = this.core.shares(), m = this.core.meter(), own = 4e-10 * 10 ** (m.own / 10); s.total += own; this.curve.push([this.time, 10 * Math.log10(Math.max(s.total, 1e-14) / 4e-10), m.gain]); this.own.push(m.own); void level;
+    for (const x of sources) if (x.id) this.since.set(x.id, { id: x.id, clip: x.clip, speech: x.speech, name: x.name, place: x.place, mic: x.mic, lead: x.lead });
+    void level; if (Math.round(this.time * 60) % 6 === 0) this.read(engines, inside, beds);
+  }
+  /** Ten times a second: how loud everything was since the last time, and who could be heard over it. */
+  private read(engines: readonly { id: number; kind: string; on: unknown }[] = [], inside: unknown = null, beds: readonly { id: number; clip: Clip }[] = []): void {
+    const sources = [...this.since.values()]; this.since.clear();
+    const s = this.core.shares(), m = this.core.meter(), own = 4e-10 * 10 ** (m.own / 10); s.total += own; this.curve.push([this.time, 10 * Math.log10(Math.max(s.total, 1e-14) / 4e-10), m.gain]); this.own.push(m.own);
     // What a sound is compared with: all the others and the camera's own noise, but not its own echo.
     this.sum = own; this.laid = Math.max(1e-10, m.beneath); for (const e of s.sounds.values()) this.sum += e; for (const x of sources) if (x.place === 'over' && x.id) { const e = s.sounds.get(x.id) ?? 0; this.sum -= e; this.laid += e; }
     // Everything that can be heard right now, by name: a line may have to say what was louder.
@@ -82,7 +93,7 @@ export class Tape {
   }
   /** 16-bit stereo, interleaved, with everything that was on it. */
   finish(): { rate: number; pcm: Int16Array<ArrayBuffer>; heard: Heard[]; missed: Missed[]; curve: [number, number, number][]; clipped: number; /** dB SPL of wind, hand, motor and hiss, on average. */ own: number } {
-    for (const [id, h] of this.live) this.close(id, h); this.live.clear(); const pcm = new Int16Array(this.parts.length * 256); let o = 0;
+    if (this.since.size) this.read(); for (const [id, h] of this.live) this.close(id, h); this.live.clear(); const pcm = new Int16Array(this.parts.length * 256); let o = 0;
     for (const [l, r] of this.parts) for (let i = 0; i < 128; i++) { pcm[o++] = Math.max(-1, Math.min(1, l[i])) * 32767; pcm[o++] = Math.max(-1, Math.min(1, r[i])) * 32767; }
     return { rate: Tape.rate, pcm, heard: this.list.sort((a, b) => a.at - b.at), missed: this.missed(), curve: this.curve, clipped: this.core.meter().clipped, own: Math.round(this.own.reduce((a, b) => a + b, 0) / Math.max(1, this.own.length)) };
   }

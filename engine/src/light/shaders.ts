@@ -52,7 +52,7 @@ struct Frame {
   skyZ: vec4f,
   skyH: vec4f,                                    // light of the sun from around its disc: share, how far it spreads (radians), and of that the share that spreads further, and how far
   grid: array<vec4f, 4>,                          // light grid levels: first cell (whole numbers), cell size
-  cache: vec4f,                                   // cell size, distance per level step, -, -
+  cache: vec4f,                                   // cell size, distance per level step, how far off a surface rays start, 1 in the first picture after a cut
   opt: vec4u,                                     // free switches for experiments
 }
 @group(1) @binding(0) var<uniform> frame: Frame;
@@ -106,7 +106,7 @@ fn sampleLight(i: u32, uv: vec2f, p: vec3f) -> LightSample {
   }
   if (kind == 2u) { // tube
     let ax = L.c.xyz; let len = length(ax); q += ax * (2.0 * uv.x - 1.0);
-    let v = q - p; let d2 = max(dot(v, v), r * r); let dist = sqrt(d2); let dir = v / dist; let s = sqrt(max(0.0, 1.0 - pow(dot(dir, ax / len), 2.0)));
+    let v = q - p; let d2 = max(dot(v, v), r * r); let dist = sqrt(d2); let dir = v / dist; let along = dot(dir, ax / len); let s = sqrt(max(0.0, 1.0 - along * along)); // no pow(): below zero it is no number on some cards
     return LightSample(dir, dist - r, L.b.xyz * (4.0 * len * r * s / d2));
   }
   // Sphere, spot and headlight: a disc of radius r turned towards the receiver.
@@ -349,7 +349,7 @@ fn turned(q: vec2i, s: Surface) -> f32 { if (any(q >= vec2i(frame.size))) { retu
     let chance = worth(ph * r.w); r.w = select(0.0, r.w / chance, rnd(&seed) < chance);
     if (r.w > 0.0) {
       let ls = sampleLight(r.light, unpack2x16unorm(r.uv), s.pos);
-      if (visible(s, ls, pcg(r.uv ^ (r.light * 2654435769u)))) { let c = shadeSample(wide, -d, ls); diff = c.diff * r.w; spec = c.spec * r.w; hitT = ls.dist; } else { r.w = 0.0; }
+      if (visible(s, ls, pcg(r.uv ^ (r.light * 2654435769u)))) { let c = shadeSample(wide, -d, ls); diff = c.diff * r.w; spec = c.spec * r.w; hitT = min(ls.dist, 65504.0); /* a window's light comes from the sky, and so far has no room in the picture: where that is no number, the light would be thrown away with it */ } else { r.w = 0.0; }
     }
   }
   r.w = sane(r.w); r.m = sane(r.m); outRes[i] = packRes(r);
@@ -530,7 +530,7 @@ const SPEC_MAX = 0.6;
     var c: CacheHit; if (s.rough < 0.2) { c = cacheSoft(q.pos, q.n, rnd2(&seed)); } else { c = cacheLookup(q.pos, q.n); } var direct = c.direct; if (s.rough < 0.06) { direct = directCalm(q, &seed); } else if (s.rough < 0.2 || c.n < 8u) { direct = directAt(q, &seed); }
     L = q.emit / frame.white * select(1.0, 1.0 - lampShare(s.rough), isLamp) + q.albedo * (direct + c.indirect);
   }
-  textureStore(outSpec, px, sane4(vec4f(L * min(1.0, 400.0 / max(luma(L), 1e-6)), t)));
+  textureStore(outSpec, px, sane4(vec4f(L * min(1.0, 400.0 / max(luma(L), 1e-6)), min(t, 65504.0))));
 }
 `,
   "temporal": /* wgsl */ `
@@ -581,14 +581,14 @@ const DIV = $DIV;
     let u = select(1.0 - f.x, f.x, o.x == 1) * select(1.0 - f.y, f.y, o.y == 1) + 1e-4; h += sane3(textureLoad(hist, t, 0).xyz) * u; hm += m * u; hw += u;
   }
   let l = luma(c.xyz); var out = c.xyz; var n = 1.0; var mm = vec2f(l, l * l); var ht = c.w;
-  if (hw > 0.01) {
+  if (hw > 0.01 && frame.cache.w == 0.0) { // after a cut nothing of the last shot counts
     h *= frame.rescale / hw; hm /= hw; hm.x *= frame.rescale; hm.y *= frame.rescale * frame.rescale; n = min(hm.z, most) + 1.0;
     // History that no longer fits what is seen now is pulled in and forgotten faster (moving lamps, moving shadows).
     let hc = clamp(h, m1 - sd * $CLAMP_K - 1e-4, m1 + sd * $CLAMP_K + 1e-4); let off = luma(abs(hc - h)) / (luma(max(h, hc)) + 1e-3); n = max(1.0, mix(n, min(n, 3.0), clamp(off * 2.0, 0.0, 1.0)));
     let a = 1.0 / n; out = mix(hc, c.xyz, a); mm = mix(hm.xy, mm, max(a, 0.1)); ht = mix(hm.w, c.w, max(a, 0.2));
   }
   var v = max(0.0, mm.y - mm.x * mm.x); let vs = luma(sd * sd); v = mix(max(v, vs), v, clamp((n - 2.0) / 4.0, 0.0, 1.0));
-  textureStore(outC, px, vec4f(out, v)); textureStore(outM, px, vec4f(mm, n, ht));
+  textureStore(outC, px, vec4f(out, min(v, 65504.0))); textureStore(outM, px, vec4f(min(mm, vec2f(65504.0)), n, ht)); // the square of a bright reflection has no room
 }
 `,
   "atrous": /* wgsl */ `

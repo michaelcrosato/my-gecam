@@ -17,8 +17,8 @@ export function layerOf(m: Material): number {
 const exposure = uniform(1), slices = uniform(48), softness = uniform(0.25).onObjectUpdate(({ material }: any) => (material.depthWrite ? 0.002 : 0.25));
 
 /** Glass (nearest pane) and haze (smoke, rain, sparks), drawn by three.js after the solid world is lit. */
-/** Is there smoke, rain or anything else that the air's light must reach? Window panes do not count. */
-export const smoky = (list: readonly Mesh[]): boolean => list.some((o) => o.visible && layerOf(Array.isArray(o.material) ? o.material[0] : o.material) === LAYER.haze && ((o as any).count ?? 1) > 0 && ((o.geometry as any).instanceCount ?? 1) > 0);
+/** Is there smoke, rain or anything else that the air's light must reach? Window panes do not count. Which pass draws a thing has been decided already (render/sync.ts `pass`). */
+export const smoky = (list: readonly Mesh[]): boolean => list.some((o) => o.visible && o.layers.mask === 1 << LAYER.haze && ((o as any).count ?? 1) > 0 && ((o.geometry as any).instanceCount ?? 1) > 0);
 
 /** What all cameras of a renderer have in common here (see gbuffer.ts). What lies behind the panes and how the air is lit is each camera's own: these two are set before it draws. */
 interface Common { glassOut: any; hazeOut: any; noLights: any; scene: any; air: any }
@@ -39,7 +39,7 @@ export class SeeThrough {
   private renderer: WebGPURenderer;
   private common: Common;
   constructor(renderer: WebGPURenderer, w: number, h: number, motion: GPUTexture, air: GPUTexture) {
-    this.renderer = renderer; this.common = commonOf(renderer, this.wrapped(motion), this.wrapped(air)); this.motion = motion;
+    this.renderer = renderer; this.common = commonOf(renderer, this.wrapped(motion), this.wrapped(air)); this.motion = motion; this.air = air;
     this.glass = new RenderTarget(w, h, { count: 2, depthBuffer: true, minFilter: NearestFilter, magFilter: NearestFilter, format: RGBAFormat, type: UnsignedByteType });
     this.glass.depthTexture = new DepthTexture(w, h, FloatType);
     (this.glass.textures[0] as any).name = 'normal'; (this.glass.textures[0] as any).internalFormat = 'rgb10a2unorm'; this.glass.textures[1].name = 'tint';
@@ -48,7 +48,7 @@ export class SeeThrough {
   }
 
   private within<T>(scene: Scene, camera: Camera, layer: number, fn: (r: any) => T): T {
-    const r = this.renderer as any, old = [r.getRenderTarget(), r.getMRT(), r.lighting, scene.background, camera.layers.mask, r.getClearAlpha(), r.depth], { common } = this, [target, out] = layer === LAYER.glass ? [this.glass, common.glassOut] : [this.haze, common.hazeOut]; common.scene.value = this.wrapped(this.motion);
+    const r = this.renderer as any, old = [r.getRenderTarget(), r.getMRT(), r.lighting, scene.background, camera.layers.mask, r.getClearAlpha(), r.depth], { common } = this, [target, out] = layer === LAYER.glass ? [this.glass, common.glassOut] : [this.haze, common.hazeOut]; common.scene.value = this.wrapped(this.motion); common.air.value = this.wrapped(this.air); // the last camera may be gone, and its textures with it
     r.setRenderTarget(target); r.setMRT(out); r.lighting = common.noLights; scene.background = null; camera.layers.set(layer); r.setClearAlpha(0); r.depth = target.depthBuffer; // compiling goes by the last, drawing by the target
     try { return fn(r); } finally { r.setRenderTarget(old[0]); r.setMRT(old[1]); r.lighting = old[2]; scene.background = old[3]; camera.layers.mask = old[4]; r.setClearAlpha(old[5]); r.depth = old[6]; }
   }
@@ -56,16 +56,17 @@ export class SeeThrough {
   /** Compiles what will be drawn here, so that the first picture need not wait for it: of all there is, or only `of` this. Both are gathered at once: what is shown for that may be hidden again right after the call. */
   async compile(scene: Scene, camera: Camera, of: Object3D = scene): Promise<void> { await Promise.all([LAYER.glass, LAYER.haze].map((layer) => everywhere(of, () => this.within(scene, camera, layer, (r) => r.compileAsync(of, camera, scene))))); }
   /** The same panes for a picture of another size; what lies behind them is told by another texture then. */
-  resize(w: number, h: number, motion: GPUTexture): void { this.glass.setSize(w, h); this.haze.setSize(w, h); this.wraps.clear(); this.motion = motion; this.dirty = true; }
-  dispose(): void { this.glass.dispose(); this.haze.dispose(); }
+  resize(w: number, h: number, motion: GPUTexture): void { this.glass.setSize(w, h); this.haze.setSize(w, h); this.wraps.get(this.motion)?.dispose(); this.wraps.delete(this.motion); this.motion = motion; this.dirty = true; }
+  dispose(): void { this.glass.dispose(); this.haze.dispose(); for (const w of this.wraps.values()) w.dispose(); this.wraps.clear(); }
   private motion: GPUTexture;
+  private air: GPUTexture;
   private wraps = new Map<GPUTexture, any>();
   private wrapped(t: GPUTexture): any { let w = this.wraps.get(t); if (!w) this.wraps.set(t, (w = wrapTexture(t))); return w; }
   render(scene: Scene, camera: Camera, list: readonly Mesh[], exposed: number, air: GPUTexture): { glass: boolean; haze: boolean } {
     exposure.value = exposed;
-    this.common.air.value = this.wrapped(air);
+    this.air = air;
     let glass = false, haze = false;
-    for (const o of list) { const l = layerOf(Array.isArray(o.material) ? o.material[0] : o.material); if (l === LAYER.glass) glass = true; }
+    for (const o of list) if (o.layers.mask === 1 << LAYER.glass) glass = true;
     haze = smoky(list);
     if (glass) this.draw(scene, camera, LAYER.glass);
     if (haze || this.dirty) this.draw(scene, camera, LAYER.haze);

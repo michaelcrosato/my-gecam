@@ -77,7 +77,7 @@ export function expressway(g: Game, opts: ExpresswayOptions = {}): Expressway {
 
   // Tunnels: the first one early, the others spread over the city.
   const wet = (d: number) => { const i = Math.round((d / L) * (bare.rows - 1)); return inBay(bay, Math.atan2(bare.pz[i], bare.px[i])); }, q = r.fork('tunnels');
-  for (let i = 0; i < within('place.expressway', 'tunnels', o.tunnels, 0, 9); i++) { const land = o.style === 'mixed' ? L * 0.68 : L, from = 900 + (land - 2200) * ((i + (i ? q.range(0.1, 0.5) : 0.12)) / Math.max(1, o.tunnels)), to = from + q.range(420, 980); if (!wet(from) && !wet(to) && to < land - 300) tunnels.push({ from, to }); }
+  for (let i = 0; i < within('place.expressway', 'tunnels', o.tunnels, 0, 9); i++) { const land = o.style === 'mixed' ? L * 0.68 : L, from = 900 + (land - 2200) * ((i + (i ? q.range(0.1, 0.5) : 0.12)) / Math.max(1, o.tunnels)), to = from + q.range(420, 980); if (!wet(from) && !wet(to) && to < land - 300) { const last = tunnels.at(-1); if (last && from < last.to) last.to = Math.max(last.to, to); else tunnels.push({ from, to }); } } // on a short road two may run into each other: then they are one
   const tunnelAt = (d: number, more = 0) => tunnels.find((t) => d > t.from - more && d < t.to + more);
   const fastAt = (d: number) => stretches.some((s) => s.fast && d >= s.from && d < s.to);
   for (let d = 0; d < L; d += 10) { const kind = tunnelAt(d) ? 'tunnel' : wet(d) ? 'bay' : 'city', fast = fastAt(d), z = zones[zones.length - 1]; if (z?.kind === kind && z.fast === fast) z.to = Math.min(L, d + 10); else zones.push({ from: d, to: Math.min(L, d + 10), kind, fast }); }
@@ -294,6 +294,9 @@ export function expressway(g: Game, opts: ExpresswayOptions = {}): Expressway {
   /** How much of its height a house may have here: none at the foot of the tower, little in front of it. */
   const room = (x: number, z: number) => { if (!tower) return 1; const u = (x - tower.sx) * tower.fx + (z - tower.sz) * tower.fz, v = Math.abs((x - tower.sx) * -tower.fz + (z - tower.sz) * tower.fx); return Math.hypot(x - tower.x, z - tower.z) < 74 ? 0 : u > 20 && u < tower.far && v < 46 ? 0.45 : 1; };
   const cityDice = r.fork('city'), avenueDice = r.fork('avenues');
+  // A city lights its own sky; the moonlight that makes other nights playable would only turn it grey. Before anything that waits: what the game says about it after this call counts.
+  if (!g.sky.glow) g.sky.glow = 0.03;
+  if (g.sky.moonlight === 9) g.sky.moonlight = 1;
   // Who asked for the road can drive on it; the rest of the town goes up after that (Engine.afterwards).
   afterwards(g, (function* () {
     yield* city(w, axis, cityDice, { street: 0, half: W, build: (x, z, wide) => (dry(x, z) && merges.every((m) => m.ramp.away(x, z, 80) > Math.max(17, wide + 4) && m.street.away(x, z, 80) > wide + 7.5) && crossings.every((c) => { const u = (x - c.x) * c.fx + (z - c.z) * c.fz, v = (x - c.x) * -c.fz + (z - c.z) * c.fx; return Math.abs(u) > CROSS / 2 + 25 || Math.abs(v) > Math.max(22, wide + 11); }) ? room(x, z) : 0), skip: (d, gap) => gap < 20 && !!tunnelAt(d, 12) });
@@ -301,9 +304,6 @@ export function expressway(g: Game, opts: ExpresswayOptions = {}): Expressway {
     yield; avenues(w, axis, avenueDice, dry);
     yield; if (bridge > 0) pylons(w, axis, bridge, W);
     yield* w.finishing(axis);
-    // A city lights its own sky; the moonlight that makes other nights playable would only turn it grey.
-    if (!g.sky.glow) g.sky.glow = 0.03;
-    if (g.sky.moonlight === 9) g.sky.moonlight = 1;
   })());
 
   const lane = (k: number) => (Math.max(0, Math.min(lanes - 1, k)) - (lanes - 1) / 2) * LANE, spots: Record<string, Vector3> = { start: route.at(0).point };

@@ -239,11 +239,15 @@ export class BlobStore {
   constructor(gpu: Gpu) { this.gpu = gpu; }
   /** Bytes on the card for the people seen so far. */
   get bytes(): number { let n = this.rows.byteLength; for (const b of this.clouds.values()) n += b.size; return n; }
-  /** Once per picture, before any camera draws. */
-  update(list: readonly Blobs[]): void {
-    this.list = list; if (!list.length) return; let n = 0; for (const b of list) { b.first = n / 4; n += b.cloud.joints * 24; }
+  /** Pictures so far; and whether each body also has the pose of the picture before the last with it, for cameras that take only every other one. */
+  pictures = 0; deep = false;
+  private before = new WeakMap<Blobs, Float32Array>();
+  /** Once per picture, before any camera draws. `deep`: one of them takes only every other picture. */
+  update(list: readonly Blobs[], deep = false): void {
+    this.pictures++; this.deep = deep; this.list = list; if (!list.length) return; const each = deep ? 36 : 24; let n = 0; for (const b of list) { b.first = n / 4; n += b.cloud.joints * each; }
     if (n > this.rows.length) { this.rows = new Float32Array(Math.max(n, this.rows.length * 2, 24 * 81 * 4)); this.joints?.destroy(); this.joints = this.gpu.buffer('joints', this.rows.byteLength); }
     for (const b of list) for (let j = 0, k = b.cloud.joints, at = b.first * 4; j < k; j++) { rowsOf(b.now, this.rows, at + j * 12, j * 16); rowsOf(b.last, this.rows, at + (k + j) * 12, j * 16); }
+    if (deep) for (const b of list) { let o = this.before.get(b); if (!o) this.before.set(b, (o = b.last.slice())); for (let j = 0, k = b.cloud.joints, at = b.first * 4 + k * 24; j < k; j++) rowsOf(o, this.rows, at + j * 12, j * 16); o.set(b.last); }
     this.gpu.device.queue.writeBuffer(this.joints!, 0, this.rows, 0, n);
   }
   /** Goes to the card when he is first seen, and stays. */
@@ -344,11 +348,14 @@ export class BlobLayer {
     this.coarser = to.low ? 2 : 1; this.room = Math.round(Math.min(240000, W * H * 0.55) * (to.low ? 0.6 : 1));
     if (W !== this.width || H !== this.height) { for (const k in this.t) this.t[k].destroy(); this.t = {}; this.width = W; this.height = H; this.fresh = true; } const { fresh } = this;
     if (fresh) { this.view.copy(view); this.scale = [sx, sy]; this.fresh = false; }
+    this.back = store.deep && store.pictures - this.drawn > 1 ? 2 : 1; this.drawn = store.pictures;
     const seen = this.look(store.list, view, sx, sy, jx, jy); this.stats.people = seen.length; this.stats.blobs = this.stats.turns = 0;
     if (seen.length) this.paint(enc, store, to, seen, view, [sx, sy, jx, jy], fresh);
     this.view.copy(view); this.scale = [sx, sy]; for (const b of store.list) { let m = this.was.get(b); if (!m) this.was.set(b, (m = new Matrix4())); m.copy(b.matrixWorld); }
   }
 
+  /** In which picture it drew last, and so how many pictures ago everybody's last pose is for it: 1 or 2. */
+  private drawn = -1; private back = 1;
   private work = new Map<Cloud, number[]>(); private chunks = new Uint32Array(0);
   private paint(enc: GPUCommandEncoder, store: BlobStore, to: Target, seen: Seen[], view: Matrix4, [sx, sy, jx, jy]: number[], fresh: boolean): void {
     this.prepare({ albedo: to.albedo.format, normal: to.normal.format, glow: to.glow.format, velocity: to.velocity.format, id: to.id.format, depth: to.depth.format });
@@ -363,7 +370,7 @@ export class BlobLayer {
         for (let i = 0; i < 3; i++) { items[o + 24 + i] = cloud.box[i]; items[o + 28 + i] = cloud.box[i + 3] - cloud.box[i]; b.dye[i].toArray(items, o + 32 + i * 4); }
         items[o + 27] = share; items[o + 31] = b.mouth; items[o + 44] = s.far; items[o + 45] = BUCKETS / Math.max(0.05, s.far - s.near); items[o + 46] = 0; items[o + 47] = b.lids;
         for (let i = 0; i < 4; i++) itemsU[o + 48 + i] = (b.rows[i * 2] & 0xfff) | ((b.rows[i * 2 + 1] & 0xfff) << 16);
-        itemsU[o + 52] = b.first; itemsU[o + 53] = cloud.joints * 3; itemsU[o + 54] = p; itemsU[o + 55] = ((b.userData.gid ?? b.id) & 0xfffff) | (b.headless ? 0x80000000 : 0);
+        itemsU[o + 52] = b.first; itemsU[o + 53] = cloud.joints * 3 * this.back; itemsU[o + 54] = p; itemsU[o + 55] = ((b.userData.gid ?? b.id) & 0xfffff) | (b.headless ? 0x80000000 : 0);
         let l = work.get(cloud); if (!l) work.set(cloud, (l = [])); for (let i = 0; i < n; i += GROUP) l.push(first + i, item, slot + i, Math.min(GROUP, n - i)); slot += n; item++;
       }
       const o = p * 64, ghost = hauntOf(b), byte = (v: number): number => Math.round(Math.min(1, Math.max(0, v)) * 255); who[o] = W; who[o + 1] = H; who[o + 2] = c.near; who[o + 3] = c.far; for (let i = 0; i < 4; i++) who[o + 4 + i] = s.rect[i]; who[o + 8] = (s.near + s.far) / 2; who[o + 10] = to.index % 64; who[o + 11] = 0.7;

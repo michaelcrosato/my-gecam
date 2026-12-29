@@ -1,15 +1,15 @@
 import { type Object3D, Quaternion, Vector3 } from 'three/webgpu';
 import type { Driver, Facing, Game, Hit, Place, Route, Surface, Target, Vehicle, VehiclesPart } from '../contract.ts';
 import type { Assets, LibraryItem } from '../core/assets.ts';
-import { fail, options } from '../core/errors.ts';
+import { choose, fail, options } from '../core/errors.ts';
 import { diceFor, follows, goneFrom, type Link, numbered } from '../core/link.ts';
 import { driverOf, eyesOf, playersOf, presentOf } from '../core/seats.ts';
 import type { Hittable, World } from '../world/index.ts';
 import { makeAircraft } from './aircraft.ts';
 import { bump, collide } from './bump.ts';
-import { Car, type Help, type Inside, type VehicleData } from './car.ts';
+import { Car, HELP, type Help, type Inside, type VehicleData } from './car.ts';
 import { colorFor, hexOf } from './colors.ts';
-import { Chase, type ChaseOptions, Follow, type FollowOptions, where } from './drivers.ts';
+import { Chase, type ChaseOptions, Follow, type FollowOptions, forget, where } from './drivers.ts';
 import { Feel } from './feel.ts';
 import { Line } from './line.ts';
 import { Fleet } from './look.ts';
@@ -65,8 +65,10 @@ export class Vehicles implements VehiclesPart {
   readonly flying: (Vehicle & { readonly given: boolean; release(): void; step?(dt: number): void; frame?(dt: number): void })[] = [];
   readonly fleet: Fleet;
   readonly feel: Feel;
-  private blocks: Blocks;
-  help: Help = 'normal';
+  /** @internal */ readonly blocks: Blocks;
+  get help(): Help { return this.aid; }
+  set help(h: Help) { choose('vehicles.help', 'driving help', h, HELP); this.aid = h; }
+  private aid: Help = 'normal';
   time = 0;
   tick = 0;
   /** Picture in which somebody last worked out the speeds for a wetter or drier road. @internal */
@@ -97,7 +99,7 @@ export class Vehicles implements VehiclesPart {
       if (o.kmh !== undefined) { const { kmh, ...rest } = o; if (typeof kmh !== 'number' || !Number.isFinite(kmh)) fail('vehicles.add', `kmh is ${kmh}`, 'give a number: kmh: 170.'); if (o.speed !== undefined) fail('vehicles.add', 'both speed and kmh are given', 'leave one out: speed is in metres per second, kmh in kilometres per hour.'); if (Math.abs(kmh) > most * 3.6) fail('vehicles.add', `it would start at ${Math.round(kmh)} km/h`, `the most is ${most * 3.6} km/h here.`); o = { ...rest, speed: kmh / 3.6 }; }
       else if (typeof o.speed === 'number' && Math.abs(o.speed) > most) fail('vehicles.add', `it would start at ${Math.round(o.speed * 3.6)} km/h`, `speed is in metres per second: ${Math.round(o.speed)} km/h is speed: ${Math.round(o.speed / 3.6)}, or write kmh: ${Math.round(o.speed)}.`);
     }
-    if (it.kind === 'aircraft') { this.assets.get(id, 'aircraft', 'vehicles.add'); const a = makeAircraft(this.g, id, o as any), { at, facing, speed, driver, from, ...rest } = o as any; this.flying.push(a); numbered(this.g, 'vehicle', a, { id, dice: a.dice, o: rest }); return a; }
+    if (it.kind === 'aircraft') { this.assets.get(id, 'aircraft', 'vehicles.add'); const a = makeAircraft(this.g, id, o as any), { at, facing, speed, driver, from, ...rest } = o as any; this.flying.push(a); numbered(this.g, 'vehicle', a, { id, dice: a.dice, o: a.pilot ? { ...rest, pilot: a.pilot } : rest }); return a; }
     return this.make(id, options('vehicles.add', o, { at: 'point', facing: ['number|point', 0], color: 'color?', plate: 'string?', tune: 'object?', driver: ['any', null], dirt: 'number?', speed: ['number', 0], parked: 'boolean?', wear: 'string?', name: 'string?', number: 'integer?', livery: 'object?', extra: 'boolean?', cabin: 'any?', sleeves: 'any?' }));
   }
   private item(id: string, place: string): LibraryItem { const it = this.assets.item(id, undefined, place); if (it.kind !== 'vehicle' && it.kind !== 'aircraft') this.assets.item(id, 'vehicle', place); return it; }
@@ -106,8 +108,8 @@ export class Vehicles implements VehiclesPart {
   make(id: string, o: AddOptions): Car {
     const it = this.item(id, 'vehicles.add'), rng = diceFor(this.g, `${id}|${this.made++}`), dice = rng.dice, wear = wearOf(o.wear ?? it.data?.wear, 'vehicles.add'), kind = (it.data?.like as string | undefined) ?? id; this.assets.get(kind, 'vehicle', 'vehicles.add');
     let data = (kind === id ? it.data : { ...this.item(kind, 'vehicles.add').data, ...it.data }) as VehicleData; if (wear) data = agedData(wear, data);
-    let spec: DriveSpec = data.drive; if (o.tune) { for (const k in o.tune) if (o.tune[k] === undefined) continue; else if (!(k in TUNES)) options('vehicles.add tune', o.tune, Object.fromEntries(Object.keys(TUNES).map((t) => [t, 'number?']))); else if (!(o.tune[k]! >= 0) || !Number.isFinite(o.tune[k])) fail('vehicles.add', `tune.${k} is ${o.tune[k]}`, `${k}: ${TUNES[k]}. Give a factor such as 1.4.`); const W = data.wheels as Record<string, number[]>; spec = tuned(spec, Object.fromEntries(Object.entries(o.tune).filter(([, x]) => x !== undefined)) as Record<string, number>, (spec.layout === 'fwd' ? W.fl ?? W.f : W.rl ?? W.r)?.[3]); }
-    const car = new Car(this.g, id, data, spec, { kind, color: String(o.color ?? data.paint ?? '#888888'), plate: '', rng });
+    let spec: DriveSpec = data.drive; if (o.tune) { for (const k in o.tune) if (o.tune[k] === undefined) continue; else if (!(k in TUNES)) options('vehicles.add tune', o.tune, Object.fromEntries(Object.keys(TUNES).map((t) => [t, 'number?']))); else if (!(o.tune[k]! >= 0) || !Number.isFinite(o.tune[k]) || (o.tune[k] === 0 && (k === 'mass' || k === 'gearing'))) fail('vehicles.add', `tune.${k} is ${o.tune[k]}`, `${k}: ${TUNES[k]}. Give a factor such as 1.4.`); const W = data.wheels as Record<string, number[]>; spec = tuned(spec, Object.fromEntries(Object.entries(o.tune).filter(([, x]) => x !== undefined)) as Record<string, number>, (spec.layout === 'fwd' ? W.fl ?? W.f : W.rl ?? W.r)?.[3]); }
+    const car = new Car(this.g, id, data, spec, { kind, color: String(o.color ?? data.paint ?? '#888888'), plate: '', rng }); car.nth = this.made;
     if (!o.color && data.colors) car.color = colorFor(data.colors, rng); car.plate = o.plate ?? plateFor(data.plate ?? null, rng, id); car.dirt = o.dirt ?? Math.min(1, Math.max(0.04, 0.3 + rng.bell(0.2)));
     if (o.livery?.number !== undefined && o.number === undefined) o = { ...o, number: o.livery.number };
     if (o.number !== undefined && !(o.number >= 0 && o.number <= 99)) fail('vehicles.add', `the number is ${o.number}`, 'race numbers go from 0 to 99.'); if (o.number !== undefined && !data.numbers) fail('vehicles.add', `"${id}" has no place for a race number`, 'only racing cars wear one: stock_car, touring_car.');
@@ -137,9 +139,14 @@ export class Vehicles implements VehiclesPart {
     const route = v.route === undefined ? undefined : roadOf(v.route as Route); if (route !== undefined && typeof route?.at !== 'function') fail('vehicles.chase', 'route is not a route', 'pass the one a place gives you: route: road.route.'); if (v.help !== undefined && !(v.help >= 0 && v.help <= 2)) fail('vehicles.chase', `help is ${v.help}`, 'it is a share of its power: 0 none, 0.25 a quarter, 1 twice as strong. Without it he is as strong as the one he hunts.');
     return new Chase(this, target, { ...v, route });
   }
-  traffic(route: Route, o: TrafficOptions): Flow { const t = new Traffic(this, route, o, this.flows.length); this.know(route); this.flows.push(t); return t; }
-  race(where: Route | Track, o: RaceOptions): Race { const r = new Race(this, where, o); this.know(roadOf(where)); for (const x of this.races) if (x.done) x.clear(); this.races = this.races.filter((x) => !x.done); this.races.push(r); numbered(this.g, 'race', r, { where, o }); return r; }
+  traffic(route: Route, o: TrafficOptions): Flow { const t = new Traffic(this, route, o, this.streams++); this.know(route); this.flows = this.flows.filter((f) => !f.stopped); this.flows.push(t); return t; }
+  /** Flows so far: each has a chance of its own. */ private streams = 0;
+  race(where: Route | Track, o: RaceOptions): Race { const r = new Race(this, where, o); this.know(roadOf(where)); for (const x of this.races) if (x.done) { x.clear(); this.past.push(x); } while (this.past.length > 4) this.shelve(this.past.shift()!); this.races = this.races.filter((x) => !x.done); this.races.push(r); numbered(this.g, 'race', r, { where, o }); return r; }
 
+  /** The last races that are over. In a shared world they keep their number for a while: how they ended is still on its way when the next one begins, and a game may go on showing it. */
+  private readonly past: Race[] = [];
+  /** Then a race loses its number: every copy lets go of it by itself when another one begins, and nobody has to be told. */
+  private shelve(r: Race): void { const t = (this.g as any).things; if (!t) return; const told = t.onGone; t.onGone = null; t.gone(r); t.onGone = told; }
   /** Kinds for ordinary traffic: the ones named, or whatever everyday vehicles the game has loaded. */
   trafficIds(ids?: readonly string[]): readonly string[] {
     if (ids) { if (!ids.length) fail('vehicles.traffic', 'the list of ids is empty', "name some: ids: ['sedan_us', 'pickup_us', 'van_us']."); for (const id of ids) { const it = this.item(id, 'vehicles.traffic'); if (it.kind !== 'vehicle') fail('vehicles.traffic', `"${id}" is not a road vehicle`, 'leave it out.'); this.assets.get(id, 'vehicle', 'vehicles.traffic'); } return ids; }
@@ -182,7 +189,7 @@ export class Vehicles implements VehiclesPart {
   through(_view: unknown, eye: { position: Vector3 }): void { for (const { car } of this.driven) this.fleet.shellOf(car)?.through(eye.position); }
   /** Instruments and gear lever of a car are for whoever drives it: from another car nobody sees them, and each has twenty pieces. */
   unseen(): readonly (Object3D | null | undefined)[] { return this.driven.map(({ car }) => { const s = this.fleet.shellOf(car); return s && s.away > 7 ? s.cockpit?.group : null; }); }
-  end(): void { this.fleet.end(); }
+  end(): void { this.fleet.end(); forget(); }
 
   private findPairs(dt: number): void {
     const a = this.all, out = this.pairs; out.length = 0;
@@ -229,7 +236,7 @@ export class Vehicles implements VehiclesPart {
   private ray(from: Vector3, dir: Vector3, max: number, ignore: readonly unknown[] | undefined): Hit | null {
     let best = max, hit: Hit | null = null;
     for (const c of this.all) {
-      if (ignore && (ignore.includes(c) || ignore.includes(c.object))) continue;
+      if (c.gone || (ignore && (ignore.includes(c) || ignore.includes(c.object)))) continue;
       const r = c.half[2] + 0.6, ox = c.position.x - from.x, oy = c.position.y + 0.8 - from.y, oz = c.position.z - from.z, along = ox * dir.x + oy * dir.y + oz * dir.z; if (along < -r || along > best + r || ox * ox + oy * oy + oz * oz - along * along > r * r) continue;
       const mesh = this.fleet.shape(c.look); q.copy(c.object.quaternion).invert(); o.copy(from).sub(c.position).applyQuaternion(q); d.copy(dir).applyQuaternion(q);
       if (mesh ? !mesh.ray(o.x, o.y, o.z, d.x, d.y, d.z, best, raw) : !slab(o, d, c, best)) continue;
@@ -242,7 +249,7 @@ export class Vehicles implements VehiclesPart {
   /** Anyone within reach, nearest first. */
   /** Light that cars throw on a point, lux: the same with pictures and without. @internal */
   lightAt(p: Vector3, without?: Vector3): number { return shine(this.all, p, without); }
-  near(at: Target, within: number): Car[] { const p = where(at, new Vector3()); return this.all.filter((c) => c.position.distanceTo(p) < within).sort((a, b) => a.position.distanceToSquared(p) - b.position.distanceToSquared(p)); }
+  near(at: Target, within: number): Car[] { const p = where(at, new Vector3()); return this.all.filter((c) => !c.gone && c.position.distanceTo(p) < within).sort((a, b) => a.position.distanceToSquared(p) - b.position.distanceToSquared(p)); }
 }
 const q = new Quaternion(), o = new Vector3(), d = new Vector3(), raw = { t: 0, tri: 0, nx: 0, ny: 0, nz: 0 }, NOTHING: Vehicle['controls'] = { steer: 0, throttle: 0, brake: 0 };
 function slab(o: Vector3, d: Vector3, c: Car, max: number): boolean {

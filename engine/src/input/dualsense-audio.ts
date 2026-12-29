@@ -28,6 +28,7 @@ export class DualSenseAudio {
       found = await this.find('audiooutput');
     }
     if (!found) return this.fail('No controller speaker found. It only exists over a USB cable.');
+    await this.disable(); // asked for again: only one of them at a time
     const ctx = new AudioContext({ sinkId: found.deviceId, latencyHint: 'interactive', sampleRate: 48000 } as AudioContextOptions);
     const out = ctx.destination;
     const channels = out.maxChannelCount >= 4 ? 4 : 2;

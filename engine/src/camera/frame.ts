@@ -33,8 +33,8 @@ export function slopes(aspect: number, fov: number): Slopes {
   return aspect >= OLD ? { x: y * aspect, y } : { x: x * k, y: (x * k) / aspect };
 }
 
-/** Half of what may be in anybody's picture: as wide as the widest window shows it, two monitors side by side, and as high as the longest phone held upright. What is outside of that nobody sees, whatever window he has. */
-export const widest = (fov: number): Slopes => ({ x: slopes(WIDE, fov).x, y: slopes(9 / 21, fov).y });
+/** Half of what may be in anybody's picture: as wide as the widest window shows it, two monitors side by side, and as high as the narrowest. What is outside of that nobody sees, whatever window he has. */
+export const widest = (fov: number): Slopes => ({ x: slopes(WIDE, fov).x, y: slopes(NARROW, fov).y });
 
 /** How much a lens bends a straight line at the corner of what it sees: `barrel` at its widest (`fov` in degrees), less when it is zoomed in to `now`, in radians. */
 export const bendOf = ({ barrel, fov }: { barrel: number; fov: number }, now: number): number => barrel * Math.min(1, Math.tan(now / 2) / Math.tan((fov * DEGREE) / 2));

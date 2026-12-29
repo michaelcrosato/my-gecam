@@ -1,5 +1,6 @@
 import { BufferAttribute, BufferGeometry, CanvasTexture, Color, CylinderGeometry, Group, Matrix4, Mesh, MeshStandardMaterial, type Object3D, PlaneGeometry, Quaternion, SRGBColorSpace, Vector3, Vector4 } from 'three/webgpu';
 import { Arm, type ArmModel } from '../action/hands.ts';
+import { camOf, looksOf } from '../core/seats.ts';
 import { Lamp } from '../light/lamps.ts';
 import type { Car, VehicleData } from './car.ts';
 import { armMaterial, dyeFor, OWN_EYES } from './cloth.ts';
@@ -73,7 +74,7 @@ export class Cockpit {
   private wide = false;
   /** Mirrors are set for whoever looks: from the camera's place they show the road behind, as they do for a driver. */
   private aim(c: Car): void {
-    const me = this.v.driven.find((d) => d.car === c)?.who, eye = v1.copy(me?.cam?.position ?? this.v.g.engine.eye.position).sub(c.object.position).applyQuaternion(q2.copy(c.object.quaternion).invert()), inside = Math.abs(eye.x) < c.plan.half && eye.y > 0.4 && eye.y < c.plan.high && eye.z > c.plan.from && eye.z < c.plan.to; if (!inside) { const p = c.data.points.eye_driver; if (p) eye.set(p[0], p[1], p[2]); }
+    const g = this.v.g, looks = looksOf(g), me = looks.length > 1 ? camOf(g, this.v.driven.find((d) => d.car === c)?.who) : null, eye = v1.copy((me && looks.find((l) => l.cam === (me as unknown))?.eye.position) ?? g.engine.eye.position).sub(c.object.position).applyQuaternion(q2.copy(c.object.quaternion).invert()), inside = Math.abs(eye.x) < c.plan.half && eye.y > 0.4 && eye.y < c.plan.high && eye.z > c.plan.from && eye.z < c.plan.to; if (!inside) { const p = c.data.points.eye_driver; if (p) eye.set(p[0], p[1], p[2]); }
     for (const m of this.glasses) { along.subVectors(eye, m.at).normalize(); out.subVectors(m.to, m.at).normalize(); along.add(out).normalize(); m.mesh.quaternion.setFromUnitVectors(m.n, along); m.mesh.position.copy(m.at).addScaledVector(m.n, 0.004 + m.half * Math.sqrt(Math.max(0, 1 - Math.min(1, m.n.dot(along)) ** 2))); }
   }
   hide(): void { if (this.s.mirrors) this.s.mirrors.visible = true; if (this.glow) this.glow.on = false; this.group.visible = false; for (const t of this.tell.values()) t.emissiveIntensity = 0; }
@@ -81,7 +82,7 @@ export class Cockpit {
   update(c: Car, dt: number, dark: boolean, inside: boolean): void {
     this.group.visible = true; if (this.s.mirrors) this.s.mirrors.visible = false; if ((c.inner.mirror === 'wide') !== this.wide) this.bend(!this.wide); this.aim(c); this.time += dt; const b = c.body, on = c.lights !== 'off', d = c.data as VehicleData, live = c.running; const night = on && live ? (dark ? 1 : 0.35) : 0;
     if (this.dial) this.dial.emissiveIntensity = night * 2.6; this.hand.emissiveIntensity = night * 7; if (this.glow) this.glow.on = night > 0.5;
-    const want: Record<string, number> = { speed: Math.abs(b.wheels[2].spin * b.wheels[2].radius) * 3.6, tach: c.rpm, fuel: live ? 0.62 : 0, temp: live ? 0.46 + c.damage * 0.5 : 0, oilp: live ? 0.55 + 0.25 * (c.rpm / d.drive.red) : 0, oilt: live ? 0.5 : 0 };
+    const want: Record<string, number> = { speed: Math.abs(b.wheels[2].spin * b.wheels[2].radius) * 3.6, tach: c.rpm, fuel: live ? (c.thirsty ? c.fuel : 0.62) : 0 /* where petrol is no matter it is somewhere above the middle */, temp: live ? 0.46 + c.damage * 0.5 : 0, oilp: live ? 0.55 + 0.25 * (c.rpm / d.drive.red) : 0, oilt: live ? 0.5 : 0 };
     for (const [k, n] of this.needles) { const g = n.g, v = k === 'speed' && g.unit === 'mph' ? want.speed / 1.609 : want[k] ?? 0, a = g.a0 + (g.a1 - g.a0) * clamp((v - g.v0) / (g.v1 - g.v0), -0.02, 1.04), stiff = k === 'tach' ? 260 : k === 'speed' ? 90 : 5, damp = 2 * Math.sqrt(stiff) * 0.72; for (let i = 0; i < 3; i++) { n.v += ((a - n.x) * stiff - n.v * damp) * (dt / 3); n.x += n.v * (dt / 3); } n.arm.rotation.z = n.x + (k === 'speed' ? 0.004 : 0.0025) * Math.sin(this.time * 61 + n.x * 9) * Math.min(1, c.kmh / 60); }
     const blink = (this.time * 1.42) % 1 < 0.52, t = (k: string, x: boolean) => { const m = this.tell.get(k); if (m) m.emissiveIntensity = x ? (dark ? 60 : 900) : 0; }; t('left', live && blink && (c.indicator === 'left' || c.indicator === 'both')); t('right', live && blink && (c.indicator === 'right' || c.indicator === 'both')); t('beam', live && (c.lights === 'high' || c.flashing)); t('brake', live && (!!c.controls.handbrake || c.damage > 0.7)); t('oil', !live || c.rpm < 400);
     // ---- hands: on the rim, turning with it, one of them at the lever when the gear changes

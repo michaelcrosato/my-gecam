@@ -74,7 +74,7 @@ export class Mover {
   readonly known = new Map<string, Plain>();
   constructor(p: Player) { this.p = p; }
   /** His vehicle is another one, or somewhere else: its way begins anew. */
-  parks(): void { this.road = new Track(TOLD.vehicle.shape, this.delay); }
+  parks(kind: 'vehicle' | 'plane'): void { this.road = new Track(TOLD[kind].shape, this.delay); }
   /** True if it is news. `clock`: nobody is ahead of the hub's, but he may well be ahead of a world that is behind it. */
   heard(s: Shown, now: number, sent: number, clock: number): boolean {
     const t = Math.min(s.t / 60, clock); if (t <= this.track.last) return false; this.delay.heard(t, now, sent); s.list[10] = this.shots = since(this.shots, s.list[10]!, 6); s.list[11] = since(this.p.fate().warps[0], s.list[11]!, 6);
@@ -140,6 +140,7 @@ export abstract class World implements Link {
   begin(run: GameRun, state: unknown): void {
     this.run = run; if (state && typeof state === 'object') this.state = state; for (const p of run.players) this.paths.set(p, `P${p.n}`);
     this.telling.built.forEach((b, i) => this.index(b, `b${i}`, 0)); this.telling.plays = true; this.start();
+    this.round.players.forEach((p, i) => { if (p.left) this.left(i + 1); }); // while the world was being made there was nobody to take out of it
     run.engine.use('where they are drawn', { frame: () => { for (const p of run.players as readonly Player[]) if (!p.gone) this.round.drawn(this.round.players[p.n - 1]!.id, p.position.x, p.position.y, p.position.z); } }, 12); // for the harness, in every picture
   }
   protected abstract start(): void;
@@ -164,8 +165,9 @@ export abstract class World implements Link {
   /** After every second one. */
   abstract tell(n: number): void;
   abstract heard(d: unknown, from: number, sent: number): void;
-  /** Somebody's copy is gone. */
-  left(n: number): void { const p = this.run?.players[n - 1]; if (p) this.run.leave(p); }
+  /** Somebody's copy is gone. While the world is still being made nobody is taken out of it, or the rest of the build would put him back, or miss him: `begin` does it then. */
+  left(n: number): void { const p = this.stands ? this.run.players[n - 1] : null; if (p) this.run.leave(p); }
+  protected get stands(): boolean { return !!this.telling?.plays; }
 
   /** Everything there is whose facts are told when they change, by a word. */
   protected *all(): Generator<[string, Any]> { const t = this.run.things!; for (const kind of ['person', 'vehicle', 'door', 'house', 'race'] as const) for (const [, x] of t.all<Any>(kind)) if (x.facts) yield [t.word(x)!, x]; }
@@ -173,7 +175,7 @@ export abstract class World implements Link {
   protected plain(x: unknown): Plain { return JSON.parse(JSON.stringify(x)); }
   /** Which of these facts are no longer the same: those alone, or all of them where they are no object. */
   protected news(key: string, now: unknown, was: Map<string, Plain>): Plain | undefined {
-    const f = this.plain(now), old = was.get(key), a = old as Any, b = f as Any; if (old !== undefined && JSON.stringify(old) === JSON.stringify(f)) return undefined; was.set(key, f); if (!b || typeof b !== 'object' || Array.isArray(b) || !a || typeof a !== 'object') return { '=': f };
+    const text = JSON.stringify(now), old = was.get(key); if (old !== undefined && JSON.stringify(old) === text) return undefined; const f = JSON.parse(text) as Plain, a = old as Any, b = f as Any; was.set(key, f); if (!b || typeof b !== 'object' || Array.isArray(b) || !a || typeof a !== 'object') return { '=': f };
     return Object.fromEntries(Object.keys(b).filter((k) => JSON.stringify(a[k]) !== JSON.stringify(b[k])).map((k) => [k, b[k]]));
   }
   /** And back: all of them, with the new ones in it. */

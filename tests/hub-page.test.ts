@@ -83,9 +83,11 @@ describe('what a page tells 52in1 of its game', () => {
 });
 
 describe('a finished page', { timeout: 900000 }, () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gecam-hub-')), file = path.join(dir, 'game.html'); let free: () => void, browser: any, server: any;
+  const dir = path.join(os.tmpdir(), `gecam-hub-${process.pid}`), file = path.join(dir, 'game.html'); let free: () => void, browser: any, server: any;
+  const box = path.join(dir, 'box.html');
   before(async () => {
-    await promisify(execFile)('./gecam', ['build', GAME, '--out', file, ...(gpu ? ['--soft'] : [])], { cwd: ROOT, maxBuffer: 1e7 }); const html = fs.readFileSync(file);
+    fs.mkdirSync(dir, { recursive: true }); // Both before it takes a place of its own: a build waits for one as well.
+    for (const [game, out] of [[GAME, file], [path.join(import.meta.dirname, 'games/box'), box]] as const) await promisify(execFile)('./gecam', ['build', game, '--out', out, ...(gpu ? ['--soft'] : [])], { cwd: ROOT, maxBuffer: 1e7 }); const html = fs.readFileSync(file);
     free = await takeSlot(); server = await serve(path.join(ROOT, 'tools/hub'), { handler: (_q: any, r: any, url: URL) => { if (url.pathname !== '/GAME.html') return false; r.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); r.end(html); return true; } });
     browser = await launch({ gpu, timeout: 240000, args: ['--autoplay-policy=no-user-gesture-required'] });
   });
@@ -131,7 +133,7 @@ describe('a finished page', { timeout: 900000 }, () => {
     } finally { await page.close(); }
   });
   test('a game in which nobody goes about offers no race against ghosts', async () => {
-    const box = path.join(dir, 'box.html'); await promisify(execFile)('./gecam', ['build', path.join(import.meta.dirname, 'games/box'), '--out', box, ...(gpu ? ['--soft'] : [])], { cwd: ROOT, maxBuffer: 1e7 }); const head = fs.readFileSync(box, 'utf8').slice(0, 20000), of = (n: string): string | undefined => new RegExp(`<meta name="hub:${n}" content="([^"]*)"`).exec(head)?.[1]; assert.deepEqual([of('multiplayer'), of('session-mode')], ['parallel 1-4', 'parallel']);
+    const head = fs.readFileSync(box, 'utf8').split("</head>")[0]!, of = (n: string): string | undefined => new RegExp(`<meta name="hub:${n}" content="([^"]*)"`).exec(head)?.[1]; assert.deepEqual([of('multiplayer'), of('session-mode')], ['parallel 1-4', 'parallel']);
   });
   test('shows its scenes to whoever asks for them, the same every time, with nothing written over the picture', async () => {
     const p = await browser.newPage({ width: 640, height: 480 });

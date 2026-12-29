@@ -16,9 +16,9 @@ say('packages', 'three.js, esbuild, TypeScript');
 
 // ---- Chrome
 const { findChrome } = await import('./lib/find-chrome.mjs');
-let chrome = findChrome();
+const key = { 'linux-x64': 'linux64', 'darwin-arm64': 'mac-arm64', 'darwin-x64': 'mac-x64', 'win32-x64': 'win64' }[`${process.platform}-${process.arch}`];
+let chrome = findChrome({ chromium: !key }); // where Google publishes one it is better than the Chromium of a distribution, which may be locked up in a sandbox of its own
 if (!chrome) {
-  const key = { 'linux-x64': 'linux64', 'darwin-arm64': 'mac-arm64', 'darwin-x64': 'mac-x64', 'win32-x64': 'win64' }[`${process.platform}-${process.arch}`];
   if (!key) stop(`Google publishes no Chrome for ${process.platform} on ${process.arch}.`, 'install Chromium yourself and set CHROME_PATH to its executable.');
   const list = await (await fetch('https://googlechromelabs.github.io/chrome-for-testing/last-known-good-versions-with-downloads.json')).json(), { version, downloads } = list.channels.Stable, url = downloads.chrome.find((d) => d.platform === key).url;
   say('chrome', `downloading Chrome for Testing ${version}`);

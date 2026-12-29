@@ -1,6 +1,6 @@
 import { type BufferGeometry, Matrix4, Vector3 } from 'three/webgpu';
 import { type Body, trees } from '../light/bvh/core.ts';
-import { askBody, raw, takeBody } from '../light/bvh/shapes.ts';
+import { askBody, raw, stateOf, takeBody } from '../light/bvh/shapes.ts';
 
 export interface RawHit { t: number; tri: number; nx: number; ny: number; nz: number }
 const cache = new WeakMap<BufferGeometry, { version: number; mesh: TriMesh }>();
@@ -19,7 +19,7 @@ export class TriMesh {
   private words: Uint32Array | null = null;
 
   static of(g: BufferGeometry): TriMesh {
-    const version = (g.attributes.position as any).version ?? 0;
+    const version = stateOf(g);
     let c = cache.get(g);
     if (!c || c.version !== version) cache.set(g, (c = { version, mesh: new TriMesh(g) }));
     return c.mesh;
@@ -43,14 +43,16 @@ export class TriMesh {
 
   /**
    * Nearest hit along a ray closer than `max`; both sides count. `any`: whichever comes first will do, and nobody wants to know which. Everybody's feet, eyes and shots come through here, some thousand times for one search for
-   * a way: so all of it is written out, and where a ray enters a box is reckoned once and remembered until its turn comes.
+   * a way: so all of it is written out, and where a ray enters a box is reckoned once and remembered until its turn comes. `down`: in the world it goes straight up or down; here that may be any direction, for a floor is often
+   * a sheet that was made upright and laid down.
    */
-  ray(ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, max: number, out: RawHit, any = false): boolean {
+  ray(ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, max: number, out: RawHit, any = false, down = !dx && !dz): boolean {
     const { f32: f, order, pos: P } = this.body, u = (this.words ??= new Uint32Array(f.buffer, f.byteOffset, f.length)), st = this.stack, near = this.enters;
     if (!P.length) return false;
-    const ix = 1 / (dx || 1e-12), iy = 1 / (dy || 1e-12), iz = 1 / (dz || 1e-12); let best = max, hit = -1, sp = 0;
+    // For a ray straight up or down every box is a hair wider than it is: on the seam of two floors it lies on the very edge of both, and missed them.
+    const ix = 1 / (dx || 1e-12), iy = 1 / (dy || 1e-12), iz = 1 / (dz || 1e-12), e = down ? 1e-6 + (Math.abs(ox) + Math.abs(oy) + Math.abs(oz)) * 1.2e-7 : 0, ex = Math.abs(dx) < 1e-9 ? e : 0, ey = Math.abs(dy) < 1e-9 ? e : 0, ez = Math.abs(dz) < 1e-9 ? e : 0, lx = ox + ex, hx = ox - ex, ly = oy + ey, hy = oy - ey, lz = oz + ez, hz = oz - ez; let best = max, hit = -1, sp = 0;
     {
-      const x0 = (f[0] - ox) * ix, x1 = (f[4] - ox) * ix, y0 = (f[1] - oy) * iy, y1 = (f[5] - oy) * iy, z0 = (f[2] - oz) * iz, z1 = (f[6] - oz) * iz, lo = Math.max(Math.min(x0, x1), Math.min(y0, y1), Math.min(z0, z1), 0);
+      const x0 = (f[0] - lx) * ix, x1 = (f[4] - hx) * ix, y0 = (f[1] - ly) * iy, y1 = (f[5] - hy) * iy, z0 = (f[2] - lz) * iz, z1 = (f[6] - hz) * iz, lo = Math.max(Math.min(x0, x1), Math.min(y0, y1), Math.min(z0, z1), 0);
       if (!(lo <= Math.min(Math.max(x0, x1), Math.max(y0, y1), Math.max(z0, z1), best) * 1.0000002)) return false; st[0] = 0; near[0] = lo; sp = 1;
     }
     while (sp) {
@@ -58,8 +60,8 @@ export class TriMesh {
       const n = st[sp] * 8, first = u[n + 3], count = u[n + 7];
       if (!count) {
         const p = first * 8, q = p + 8;
-        const ax0 = (f[p] - ox) * ix, ax1 = (f[p + 4] - ox) * ix, ay0 = (f[p + 1] - oy) * iy, ay1 = (f[p + 5] - oy) * iy, az0 = (f[p + 2] - oz) * iz, az1 = (f[p + 6] - oz) * iz;
-        const bx0 = (f[q] - ox) * ix, bx1 = (f[q + 4] - ox) * ix, by0 = (f[q + 1] - oy) * iy, by1 = (f[q + 5] - oy) * iy, bz0 = (f[q + 2] - oz) * iz, bz1 = (f[q + 6] - oz) * iz;
+        const ax0 = (f[p] - lx) * ix, ax1 = (f[p + 4] - hx) * ix, ay0 = (f[p + 1] - ly) * iy, ay1 = (f[p + 5] - hy) * iy, az0 = (f[p + 2] - lz) * iz, az1 = (f[p + 6] - hz) * iz;
+        const bx0 = (f[q] - lx) * ix, bx1 = (f[q + 4] - hx) * ix, by0 = (f[q + 1] - ly) * iy, by1 = (f[q + 5] - hy) * iy, bz0 = (f[q + 2] - lz) * iz, bz1 = (f[q + 6] - hz) * iz;
         const a = Math.max(Math.min(ax0, ax1), Math.min(ay0, ay1), Math.min(az0, az1), 0), b = Math.max(Math.min(bx0, bx1), Math.min(by0, by1), Math.min(bz0, bz1), 0);
         const inA = a <= Math.min(Math.max(ax0, ax1), Math.max(ay0, ay1), Math.max(az0, az1), best) * 1.0000002, inB = b <= Math.min(Math.max(bx0, bx1), Math.max(by0, by1), Math.max(bz0, bz1), best) * 1.0000002;
         if (inA && inB) { if (a <= b) { st[sp] = first + 1; near[sp++] = b; st[sp] = first; near[sp++] = a; } else { st[sp] = first; near[sp++] = a; st[sp] = first + 1; near[sp++] = b; } } else if (inA) { st[sp] = first; near[sp++] = a; } else if (inB) { st[sp] = first + 1; near[sp++] = b; }

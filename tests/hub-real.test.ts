@@ -25,6 +25,7 @@ describe('rounds in which something goes wrong', { timeout: 600000 }, () => {
         ['lost in update()', at((g, s) => { s.each = () => { if (g.time > 2) g.end({ won: false }); }; }), lost, 2], ['won in update()', at((g, s) => { s.each = () => { if (g.time > 2) g.end({ won: true }); }; }), won, 2],
         ['lost by g.after', at((g) => { g.after(2, () => g.end({ won: false })); }), lost, 2], ['won by g.after', at((g) => { g.after(2, () => g.end({ won: true })); }), won, 2], ['lost in a sequence, with points of its own', at((g) => { g.run(function* () { yield 2; g.end({ won: false, score: 1234 }); }); }), lost, 2],
         ['won by the button for "use"', at(door), won, 1], ['caught', at(caught, { update: (g: any) => g.standing(120, 'metres') }), lost, 3], ['lost in build()', at((g) => g.end({ won: false })), lost, 0],
+        ['lost inside watch(), with all five', at(() => {}, { challenges: { x: { ...find, watch: (g: any) => { if (g.time > 2) g.end({ won: false }); return g.time > 2 ? 5 : 2; } } } }), { ...lost, score: 4 }, 2],
       ] as [string, any, any, number][]) {
         const r = await ride({ mode: 'moments', spec, challenges: ['x'] }), { time, ...said } = brief(r.results[0]) ?? {}; assert.deepEqual([r.problems, r.issues, r.pages[0]!.errors, r.pages[0]!.error], [[], [], [], null], what); assert.deepEqual(said, want, what); assert.ok(Math.abs(time - by) < 1.5, `${what}: after ${time} s`);
         assert.equal(r.record.moments[0].results[0].won, want.won, `${what}: and so the hub keeps it`);
@@ -83,6 +84,15 @@ describe('rounds in which something goes wrong', { timeout: 600000 }, () => {
       let back = false; const r = await ride({ mode: 'ghost', n: 2, spec, limit: 22000, most: 80, loads, during: (_pages, now, again) => { if (!back && now > at) { back = true; again(1); } } }); assert.deepEqual([r.issues, r.pages.map((p) => p.error), r.pages.flatMap((p) => [...p.thrown, ...p.errors])], [[], [null, null], []], what);
       for (const [p, q] of [[r.pages[0]!, r.pages[1]!], [r.pages[1]!, r.pages[0]!]] as const) { const o = ghosts(p).all.get(q.id), own = ghosts(q).look(); assert.deepEqual([o.guess, o.look.ride, o.look.ride ? null : o.look.as], [false, own.ride, own.ride ? null : own.as], `${what}: what ${p.id} knows of ${q.id}`); assert.ok(o.figure?.object.visible, `${what}: ${p.id} sees nobody`); }
       const said = r.pages[0]!.posts.filter((m) => m.type === 'send' && m.data?.k === 'look').length; assert.ok(said <= 4, `${what}: said ${said} times`);
+    }
+  });
+
+  test('metres count from the first step to the last, whatever the screen shows of it; and a page that was loaded again and does not play yet when time is called says nothing', async () => {
+    const walker = { build(g: any) { g.player.walk({ at: [0, 60], facing: 0, speed: 4 }); g.after(2, () => g.end({ won: false })); return {}; }, update: onward }, short = await ride({ mode: 'parallel', spec: walker, limit: 4000 }), way = 60 - short.pages[0]!.s.run.player.position.z; assert.ok(way > 7 && Math.abs(short.results[0].score - way) <= 0.6, `${short.results[0].score} of ${way.toFixed(1)} m`);
+    const hop = { build(g: any) { g.player.walk({ at: [0, 0] }); return {}; }, update(g: any) { if (g.engine.tick === 62) g.player.warp([12, 0]); if (g.engine.tick === 63) g.player.warp([0, 0]); if (g.time > 1.5) g.end({ won: false }); } }; for (const hz of [30, 60]) assert.equal((await ride({ mode: 'parallel', hz, spec: hop, limit: 2500 })).results[0].score, 12, `${hz} pictures a second`);
+    const late = await ride({ mode: 'parallel', limit: 3000, spec: { build(g: any) { void g.player; g.cam.wall([80, 2, 0], [0, 0, 0]); g.after(0.05, () => g.player.walk({ at: [0, 0], speed: 6 })); g.after(2, () => g.end({ won: false })); return {}; }, update: onward } }), gone = -late.pages[0]!.s.run.player.position.z; assert.ok(gone > 8 && Math.abs(late.results[0].score - gone) <= 1, `put on his feet a moment later: ${late.results[0].score} of ${gone.toFixed(1)} m`);
+    for (const at of [7, 5]) { // still being made, or counting down
+      let back = false; const r = await ride({ mode: 'ghost', n: 2, spec: { build: (g: any) => walks(g), update: onward }, limit: 9000, loads: at === 7 ? 3 : 2, during: (_p, now, again) => { if (!back && now > at) { back = true; again(1); } } }); assert.deepEqual([r.issues, r.pages.flatMap((p) => [...p.thrown, ...p.errors])], [[], []]); assert.equal(r.results[1], null, 'a run of no metres in place of the one he had'); assert.ok(r.record.scores[1] > 5, JSON.stringify(r.record.scores));
     }
   });
 

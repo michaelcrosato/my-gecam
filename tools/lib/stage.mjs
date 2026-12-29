@@ -2,7 +2,7 @@
 import fs from 'node:fs'; import path from 'node:path';
 import { loadingParts } from './loading.mjs';
 import { launch } from './chrome.mjs'; import { bundle } from './bundle.mjs';
-import { fileOf, LIBRARY, loadIndex, ROOT, mentioned, shown, withNeeds } from './library.mjs'; import { serve } from './serve.mjs'; import { sourceMapper } from './sourcemap.mjs'; import { takeSlot } from './queue.mjs'; import { guard, inGB } from './guard.mjs'; import { meant } from './types.mjs';
+import { fileOf, LIBRARY, loadIndex, ROOT, mentioned, shown, withNeeds } from './library.mjs'; import { asked, inside, serve } from './serve.mjs'; import { sourceMapper } from './sourcemap.mjs'; import { takeSlot } from './queue.mjs'; import { guard, inGB } from './guard.mjs'; import { meant } from './types.mjs';
 
 /** Our own frames say nothing to the person who wrote the game: keep the message, and point at the game's own lines. */
 function explain(e, dir, where) {
@@ -35,14 +35,16 @@ export class Stage {
     const s = this; const { tagOf, wordsOf } = await import('./lines.mjs'), lines = tagOf((s.words = await wordsOf(s.dir)).block); // the same list as in the finished page
     const items = (s.items = loadIndex(s.dir)), { code } = await bundle(s.dir), preload = [...withNeeds(mentioned(s.dir, items), items)];
     s.where = sourceMapper(code, ROOT); s.packed = new Set(preload);
-    const html = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><style>html,body{margin:0;height:100%;background:#000;overflow:hidden}</style>${lines}<script>${page ? `globalThis.gcPack={names:[],bytes:async(n)=>{const r=await fetch(n==='library.json'?'/library/needed.json':'/library/'+n.slice(4));if(!r.ok)throw new Error(n+': '+r.status);return new Uint8Array(await r.arrayBuffer())}}` : `globalThis.__gecamTools=${JSON.stringify({ library: '/library/', preload, quality, modest, args, tune, choose, together, keys, whole, captions })}`}</script><script type="module" src="/game.js"></script>`;
+    // A page as players get it knows of no --set: its session hears of it as soon as there is one, before its first world.
+    const told = page && Object.keys(args).length ? `{let s;Object.defineProperty(globalThis,'__gecamSession',{configurable:true,get:()=>s,set(x){(s=x).args=${JSON.stringify(args)}}})}` : '';
+    const html = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><style>html,body{margin:0;height:100%;background:#000;overflow:hidden}</style>${lines}<script>${page ? `${told}globalThis.gcPack={names:[],bytes:async(n)=>{const r=await fetch(n==='library.json'?'/library/needed.json':'/library/'+n.slice(4));if(!r.ok)throw new Error(n+': '+r.status);return new Uint8Array(await r.arrayBuffer())}}` : `globalThis.__gecamTools=${JSON.stringify({ library: '/library/', preload, quality, modest, args, tune, choose, together, keys, whole, captions })}`}</script><script type="module" src="/game.js"></script>`;
     s.server = await serve(LIBRARY, { handler: async (q, r, url) => {
-      const p = decodeURIComponent(url.pathname), send = (type, body) => { r.writeHead(200, { 'content-type': type, 'cache-control': 'no-store' }).end(body); return true; };
+      const p = asked(url), send = (type, body) => { r.writeHead(200, { 'content-type': type, 'cache-control': 'no-store' }).end(body); return true; };
       if (p === '/') return send('text/html; charset=utf-8', page ? html.replace('<script type="module"', (m) => loadingParts(path.basename(s.dir)) + m) : html);
       if (p === '/game.js') return send('text/javascript; charset=utf-8', code);
       if (p === '/library/needed.json') return send('application/json', JSON.stringify(Object.fromEntries(preload.map((id) => [id, items[id]]))));
       if (p === '/library/index.json') return send('application/json', JSON.stringify(items));
-      if (p.startsWith('/library/')) { const f = fileOf(p.slice(9), s.dir); if (!fs.existsSync(f)) { r.writeHead(404).end(); return true; } return send('application/octet-stream', fs.readFileSync(f)); }
+      if (p.startsWith('/library/')) { const f = fileOf(p.slice(9), s.dir); if (![LIBRARY, path.join(s.dir, 'assets'), path.join(s.dir, 'voices')].some((d) => inside(f, d)) || !fs.statSync(f, { throwIfNoEntry: false })?.isFile()) { r.writeHead(404).end(); return true; } return send('application/octet-stream', fs.readFileSync(f)); }
       return false;
     } });
     try {
@@ -59,7 +61,7 @@ export class Stage {
       }
       for (const t0 = Date.now(); !(await s.page.eval(() => !!globalThis.gecam)); await new Promise((r) => setTimeout(r, 100))) { const bad = s.problem(); if (bad) throw bad; if (Date.now() - t0 > 60000) throw new Error('the game did not start within a minute'); }
       await s.call('load');
-    } catch (e) { const p = s.problem() ?? new Error(explain(e, s.dir, s.where)); await s.browser?.close(); await s.server?.close(); throw p; }
+    } catch (e) { const p = s.problem() ?? new Error(explain(e, s.dir, s.where)); s.unguard?.(); s.unguard = undefined; await s.browser?.close(); await s.server?.close(); throw p; }
     return s;
   }
   /** The first line of the game itself on a stack of the page, as "games/x/game.ts:120"; null when it is all engine. */
@@ -96,6 +98,9 @@ export class Stage {
    * and not through page.screenshot(): that one waits for the canvas's next frame first, and here nothing draws by itself (it gave up after ten seconds, each time).
    */
   async photo(file, w = this.size[0], h = this.size[1]) {
+    // A run may have ended, or gone on, while nobody looked. Then the last picture there is shows another moment: new ones are taken of what stands there now, as many as the camera needs to get used to the light.
+    // An end counts from the first picture it has missed: its last moment may be another place.
+    await this.page.evalWith({ timeout: 240000 }, async (n) => { const { engine: e, run } = gecam.session; if (!(e.time - e.shotAt > (run.over ? 1.5 / e.rate : 0.1))) return; const debt = e.pictureDebt; for (const p of e.panes) p.view.electronics.reset(); for (; n--; ) { await e.draw(); await e.idle(); } e.pictureDebt = debt; }, this.browser.gpu.hardware ? 40 : 8);
     const over = await this.page.eval(async () => {
       if (![...document.querySelectorAll('.over:not([hidden]) :is(.menu, .leaf, .mark:not([hidden])), .over:not([hidden], [data-inside]) :is(.goal.on, .notice, .offer)')].some((e) => e.getClientRects().length)) return false;
       for (const a of document.getAnimations()) try { a.finish(); } catch { /* endless ones */ }
@@ -105,5 +110,6 @@ export class Stage {
     let b; if (!over) b = Buffer.from(await this.call('photo', w, h), 'base64'); else try { b = Buffer.from((await this.page.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false, optimizeForSpeed: true })).data, 'base64'); } finally { await this.page.eval(() => document.querySelector('#photo')?.remove()); }
     if (file) { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, b); } return b;
   }
-  async close() { this.unguard?.(); await this.browser?.close(); await this.server?.close(); this.free?.(); }
+  /** Once, however often it is called: by then the place may be somebody else's. */
+  close() { return (this.closing ??= (async () => { this.unguard?.(); await this.browser?.close(); await this.server?.close(); this.free?.(); })()); }
 }

@@ -165,6 +165,11 @@ describe('records and places', () => {
     for (const data of [['a', 2], 2, 'the yard', { n: 1 }]) { const a = area(), store = new Store('T', 'g1', a); new LastPlace(store.part('place')).set('Lap 2', data, 7); assert.deepEqual(new LastPlace(new Store('T', 'g1', a).part('place')).now?.data, data, JSON.stringify(data)); }
     for (const v of [{ name: 'x', seed: 1 }, { name: 'x', seed: 'one', data: {} }, { name: '', seed: 1, data: {} }, { seed: 1, data: {} }]) assert.equal(new LastPlace(new Store('T', 'g1', area({ 'gecam:g1:place': { v: 2, ...v } })).part('place')).now, null);
   });
+  test('a build that names the place it goes on from, and then breaks, is not offered again; one that goes is', async () => {
+    const at = (s: any): string | undefined => new LastPlace(s.store.part('place')).now?.name, s = stairs({ build(w: any) { if (w.from) { w.checkpoint('the stairs', w.from); if (w.from.n === 4) throw new Error('broken'); } w.player.walk({ at: [0, 0] }); return { score: 0 }; }, update() {} });
+    for (const n of [4, 5]) { s.lastPlace.set('the stairs', { n }, 1); const p = s.goesOn(); try { await s.begin(false, p.seed, p.from, p.past); } catch { s.lastPlace.fails(); } if (n === 4) assert.equal(at(s), undefined, 'it breaks at every visit'); else { steps(s, 1.2); assert.equal(at(s), 'the stairs'); } }
+    for (const n of [4, 5]) { const past = { name: 'the stairs', data: { n }, marked: false, choices: '' }; try { await s.begin(false, 1, { n }, past); assert.equal(at(s), undefined, 'not before it goes'); steps(s, 1.2); } catch { s.lastPlace.fails(); } assert.equal(at(s), n === 4 ? undefined : 'the stairs', 'the same from the pause menu'); }
+  });
   test('whoever closes the page while his place is being built has not lost it; one that could not be built, or took the page along, is not offered again', () => {
     const a = area(), at = () => new LastPlace(new Store('T', 'g1', a).part('place')); at().set('the stairs', { n: 1 }, 7); const down = at(); down.try(); assert.equal(at().now, null, 'the page has gone down');
     at().set('the stairs', { n: 1 }, 7); const p = at(); p.try(); p.away(true); assert.equal(at().now?.name, 'the stairs', 'closed'); p.away(false); assert.equal(at().now, null, 'only put away: still trying'); p.works(); assert.equal(at().now?.name, 'the stairs', 'it goes');
@@ -214,6 +219,19 @@ describe('small windows, bumps and microphones', () => {
   });
 });
 
+test('the microphone: never behind the title, shut at once when nobody plays, and let go when nothing can listen', async () => {
+  await onHub({ mic: true }, async (hub) => {
+    const was = [performance.now, g.AudioContext]; let t = 2000, stopped = 0, opened = 0, room = true; performance.now = () => t; const settle = () => new Promise((r) => setImmediate(r)); (hub as any).openMicrophone = async () => { opened++; return { getTracks: () => [{ stop() { stopped++; } }] }; };
+    g.AudioContext = class { state = 'running'; constructor() { if (!room) throw new Error('no more of them'); } createAnalyser() { return { getFloatTimeDomainData() {} }; } createMediaStreamSource() { return { connect() {} }; } async close() {} };
+    try {
+      const mic = new Mic(); mic.chosen = true; mic.wanted = true; hub.turn({ mic: true }); await settle(); assert.equal(opened, 0, 'the demo has asked for it, two seconds after the page was opened');
+      void mic.level; await settle(); assert.deepEqual([opened, mic.on], [1, true]); mic.rest(); assert.deepEqual([stopped, mic.on], [1, false], 'a pause'); for (let i = 0; i < 3; i++) { t += 100; assert.equal(mic.level, 0); await settle(); } assert.deepEqual([opened, mic.on], [1, false], 'a gauge has asked for it in the picture behind the menu');
+      mic.rest(false); await settle(); assert.equal(opened, 1, 'nobody has asked yet'); void mic.level; mic.rest(); await settle(); assert.deepEqual([opened, stopped, mic.on], [2, 2, false], 'a pause while it was being opened'); mic.rest(false);
+      room = false; void mic.level; await settle(); assert.deepEqual([opened, stopped, mic.on], [3, 3, false], 'nothing here can listen'); for (let i = 0; i < 60; i++) { t += 16; void mic.level; await settle(); } assert.equal(opened, 3, 'nor is it asked for again at once');
+      room = true; t += 40000; const { GameScreens } = await import('../engine/src/ui/screens.ts'), { mic: his } = await import('../engine/src/ui/mic.ts'); void his.level; await settle(); assert.ok(his.on); (GameScreens.prototype as any).done.call({ phase: 'over' }); assert.ok(!his.on, 'the round is over'); his.chosen = false;
+    } finally { performance.now = was[0]; g.AudioContext = was[1]; }
+  });
+});
 test('a folder that was copied for a new game has the id of the old one with it: building says so, for either of them', async () => {
   const { identityOf } = await import('../tools/lib/identity.mjs' as string), all = fs.mkdtempSync(path.join(os.tmpdir(), 'gecam-ids-')), dir = (n: string, id?: string): string => { const d = path.join(all, n); fs.mkdirSync(d); if (id !== undefined) fs.writeFileSync(path.join(d, 'id'), id); return d; };
   const a = dir('warrant', 'mzk8huia82\n'), other = dir('kestrel', '6z6th5v7mh\n'); fs.writeFileSync(path.join(all, 'README.md'), ''); dir('none'); assert.equal(identityOf(a), 'mzk8huia82'); const b = dir('raid', 'mzk8huia82');

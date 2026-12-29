@@ -31,13 +31,18 @@ export interface EngineControls {
   /** air speed in m/s, for propeller and rotor */ air?: number;
 }
 export interface EngineCore {
+  /** Works on measuring how loud it is, so many samples at a time; true when that is done. Before that there is nothing to hear from it, and it has to be told its speed again (`jump`). */
+  ready(samples: number): boolean;
+  /** The factor that came out of it: another one of the same kind and seed can be given it. */
+  readonly calib: number;
   process(out0: Float32Array, out1: Float32Array | null, c: EngineControls): void;
   /** Already running at this speed: nothing spools up. */
   jump(c: EngineControls): void;
   state(): { rpm: number; boost: number };
 }
 
-export function createEngineCore(sr: number, spec: EngineSpec, seedIn = 1): EngineCore {
+/** `known`: its factor, if somebody has measured it before; 0: nobody has, and `ready` does it bit by bit. Without it it is done at once, which takes as long as several blocks of sound may. */
+export function createEngineCore(sr: number, spec: EngineSpec, seedIn = 1, known?: number): EngineCore {
   const TAU = Math.PI * 2, PA = 2e-5, dB = (d: number) => Math.pow(10, d / 20), cl = (x: number, a: number, b: number) => x < a ? a : x > b ? b : x;
   let seed = (seedIn * 2654435761) | 0 || 1; const rnd = () => { seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5; return (seed >>> 0) / 2147483648 - 1; };
   // resonator or band filter with changeable frequency (state variable form)
@@ -108,9 +113,15 @@ export function createEngineCore(sr: number, spec: EngineSpec, seedIn = 1): Engi
         }
       }
     }
-    // calibrate: run full load at redline once and scale to the level in the spec
-    let calib = 1, calibP = 1; { const a = new Float32Array(sr >> 1), hold = s.prop; rpm = s.redline * 0.985; load = 1; const p2 = s.prop; (s as { prop?: unknown }).prop = undefined; process(a, null, { speed: s.redline * 0.985, load: 1 }); (s as { prop?: unknown }).prop = p2; let e = 0; for (let i = a.length >> 1; i < a.length; i++) e += a[i] * a[i]; calib = PA * dB(s.spl) / Math.sqrt(e / (a.length >> 1)); calibP = 0.55 * calib * (hold ? 1 : 1); rpm = s.idle; load = 0; }
-    return { process, jump(c) { rpm = Math.min(Math.max(60, c.speed), s.redline); load = prevLoad = cl(c.load, 0, 1); if (s.turbo) boost = cl((rpm / s.redline - 0.22) * 1.9, 0, 1) * load; }, state: () => ({ rpm, boost }) };
+    // calibrate: run full load at redline once, for half a second without the propeller, and scale to the level in the spec
+    let calib = known || 1, calibP = 0.55 * calib, at = known ? Infinity : 0, sum = 0; const slice = new Float32Array(sr / 100), half = sr >> 2, full = { speed: s.redline * 0.985, load: 1 };
+    function ready(samples: number): boolean {
+      if (at >= 2 * half) return true; if (!at) { rpm = full.speed; load = 1; } const { prop } = s; s.prop = undefined;
+      for (let n = 0; n < samples && at < 2 * half; n += slice.length) { process(slice, null, full); if (at >= half) for (let i = 0; i < slice.length; i++) sum += slice[i] * slice[i]; at += slice.length; } s.prop = prop;
+      if (at < 2 * half) return false; calib = PA * dB(s.spl) / Math.sqrt(sum / half); calibP = 0.55 * calib; rpm = s.idle; load = 0; return true;
+    }
+    if (known === undefined) ready(sr);
+    return { ready, get calib() { return calib; }, process, jump(c) { rpm = Math.min(Math.max(60, c.speed), s.redline); load = prevLoad = cl(c.load, 0, 1); if (s.turbo) boost = cl((rpm / s.redline - 0.22) * 1.9, 0, 1) * load; }, state: () => ({ rpm, boost }) };
   }
 
   if (spec.kind === 'jet') {
@@ -128,15 +139,15 @@ export function createEngineCore(sr: number, spec: EngineSpec, seedIn = 1): Engi
         }
       }
     }
-    return { process, jump(c) { n1 = cl(c.speed, 0.05, 1.05); thr = cl(c.load, 0, 1); ab = cl(c.load - 1, 0, 1); }, state: () => ({ rpm: n1, boost: ab }) };
+    return { ready: () => true, calib: 1, process, jump(c) { n1 = cl(c.speed, 0.05, 1.05); thr = cl(c.load, 0, 1); ab = cl(c.load - 1, 0, 1); }, state: () => ({ rpm: n1, boost: ab }) };
   }
 
   if (spec.kind === 'road') {
     const s = spec, t1 = svf(), t2 = svf(), t3 = svf(), w1 = svf(), w2 = svf(), b1 = svf(), b2 = svf(), b3 = svf(), st = svf(); const ins = s.inside; t1.set(ins ? 62 : 190, 0.7); t2.set(ins ? 165 : 820, 0.8); t3.set(ins ? 620 : 2100, 0.6); w1.set(ins ? 240 : 420, 0.5); w2.set(ins ? 1100 : 2400, 0.5); b1.set(38, 3); b2.set(92, 4); b3.set(ins ? 235 : 310, 7); st.set(2300, 1.1);
     let v = 0, ro = 0.2, g1 = 0, g2 = 0, d = 0, hitF = 0, stone = 0, q1 = 0; const pend: number[] = []; let tt = 0;
-    return { jump(c) { v = Math.max(0, c.speed); ro = cl(c.load, 0, 1); }, state: () => ({ rpm: v, boost: 0 }), process(o0, o1, c) {
+    return { ready: () => true, calib: 1, jump(c) { v = Math.max(0, c.speed); ro = cl(c.load, 0, 1); }, state: () => ({ rpm: v, boost: 0 }), process(o0, o1, c) {
       const N = o0.length; for (let i0 = 0; i0 < N; i0 += K) {
-        const end = Math.min(N, i0 + K); v += (Math.max(0, c.speed) - v) * smooth(0.1, K); ro += (cl(c.load, 0, 1) - ro) * smooth(0.2, K); g1 += (rnd() - g1) * 0.004; g2 += (rnd() - g2) * 0.02; q1 += (rnd() - q1) * 0.0012; const x = v / 28, u = (v + (c.air ?? 0)) / 28;
+        const end = Math.min(N, i0 + K); v += (Math.max(0, c.speed) - v) * smooth(0.1, K); ro += (cl(c.load, 0, 1) - ro) * smooth(0.2, K); g1 += (rnd() - g1) * 0.004; g2 += (rnd() - g2) * 0.02; q1 += (rnd() - q1) * 0.0012; const x = v / 28, u = Math.max(0, v + (c.air ?? 0)) / 28; // the slipstream takes away at once what its own speed only gathers: never below nothing
         const lt = PA * dB(s.tyre) * Math.pow(x, 1.7) * (0.6 + 1.5 * ro) * (1 + 9 * q1), lw = PA * dB(s.wind) * Math.pow(u, 2.9) * Math.max(0.3, 1 + 5 * g1 + 2.0 * g2), pSt = ro > 0.55 ? (ro - 0.5) * v * 1.6 / sr * K : 0, lj = PA * dB(s.tyre + 13) * Math.min(2.2, 0.35 + x);
         if (s.joint > 0) { d += v * K / sr; if (d >= s.joint) { d -= s.joint; const a = 0.7 + 0.3 * Math.abs(rnd()); pend.push(tt, a, tt + s.base / Math.max(1, v), a * 0.85); } } tt += K / sr; for (let k = 0; k < pend.length; k += 2) if (pend[k] <= tt) { hitF += pend[k + 1]; pend.splice(k, 2); k -= 2; } if (pSt > 0 && (rnd() + 1) / 2 < pSt) stone = 0.3 + Math.abs(rnd());
         for (let i = i0; i < end; i++) {
@@ -160,5 +171,5 @@ export function createEngineCore(sr: number, spec: EngineSpec, seedIn = 1): Engi
       }
     }
   }
-  return { process, jump(c) { r = cl(c.speed, 0, 1.08); ld = cl(c.load, 0, 1); }, state: () => ({ rpm: r * s.rpm, boost: 0 }) };
+  return { ready: () => true, calib: 1, process, jump(c) { r = cl(c.speed, 0, 1.08); ld = cl(c.load, 0, 1); }, state: () => ({ rpm: r * s.rpm, boost: 0 }) };
 }

@@ -8,6 +8,7 @@ export function xzh(q: Place): number[] { if (Array.isArray(q)) return q.length 
 export function course(part: string, name: string, list: readonly Place[], least: 2 | 3): number[][] {
   const out = list.map(xzh);
   if (out.length < least || !out.every((q) => (q.length === 2 || q.length === 3) && q.every(Number.isFinite))) fail(part, `${name} must be a list of at least ${least === 2 ? 'two' : 'three'} places`, `write ${name}: ${least === 2 ? '[[0, 0], [120, -60], [180, -200]]' : '[[-300, 0], [300, 0], [380, 250], [-200, 300]]'}, each [x, z] or [x, height, z] in metres.`);
+  let long = 0; for (let i = 1; i < out.length; i++) long += Math.hypot(out[i][0] - out[i - 1][0], out[i][1] - out[i - 1][1]); if (long < 1) fail(part, `all places of ${name} are the same one`, 'a road needs a length: give places some metres apart, seen from above.'); // it would be smoothed for ever
   return out;
 }
 /** Says so when a number is outside of what a place can be built with. */
@@ -84,6 +85,7 @@ export class RoadLine implements Route {
     this.closed = plan.closed; this.lanes = o.lanes; this.laneWidth = o.laneWidth; this.crown = o.crown ?? 0; this.joints = o.joints ?? [];
     const X = plan.x.map(even), Z = plan.z.map(even), n0 = X.length, seg = plan.closed ? n0 : n0 - 1, run = new Float64Array(seg + 1);
     for (let i = 0; i < seg; i++) { const j = (i + 1) % n0; run[i + 1] = run[i] + unit(Math.hypot(X[j] - X[i], Z[j] - Z[i])); }
+    if (!(run[seg] > 0.1)) fail('route', 'nothing is left of this road once its bends are softened', 'give places farther apart, in metres, and do not lead it straight back the way it came.'); // it would be smoothed for ever
     const L = (this.length = run[seg]), n = Math.max(2, Math.round(L)), m = n + 1, step = (this.step = L / n), Y = o.y;
     this.rows = m;
     const x = (this.px = new Float64Array(m)), y = (this.py = new Float64Array(m)), z = (this.pz = new Float64Array(m)), th = (this.th = new Float64Array(m)), k = (this.k = new Float64Array(m)), lean = (this.lean = new Float64Array(m));
@@ -165,9 +167,9 @@ export class RoadLine implements Route {
     return out.map((q) => ({ from: Math.round(q.from), to: Math.round(q.to) })).sort((a, b) => a.from - b.from);
   }
 
-  /** Where along the road a place is, and how many metres to the right of its middle. With a height it tells two levels of a road apart. */
-  nearest(place: Place | { x: number; y?: number; z: number }): { distance: number; side: number } {
-    const p = Array.isArray(place) ? { x: place[0], y: place.length === 3 ? place[1] : undefined, z: place[place.length - 1] } : place, X = p?.x, Z = p?.z, Y = p?.y; if (!Number.isFinite(X + Z + (Y ?? 0))) fail('route.nearest', `${told(place)} is no place`, 'give it a position, [x, z] or [x, height, z]: route.nearest(car.position).distance is how far along the road the car is.');
+  /** Where along the road a place is, and how many metres to the right of its middle. With a height it tells two levels of a road apart. `rough`: a hundred metres off and more any stretch about as near will do; land is laid by that, and has to stay as it is. */
+  nearest(place: Place | { x: number; y?: number; z: number }, rough = false): { distance: number; side: number } {
+    const p = Array.isArray(place) ? { x: place[0], y: place.length === 3 ? place[1] : undefined, z: place.length === 2 || place.length === 3 ? place[place.length - 1] : NaN } : place, X = p?.x, Z = p?.z, Y = p?.y; if (!Number.isFinite(X + Z + (Y ?? 0))) fail('route.nearest', `${told(place)} is no place`, 'give it a position, [x, z] or [x, height, z]: route.nearest(car.position).distance is how far along the road the car is.');
     const cx = Math.floor(X / CELL), cz = Math.floor(Z / CELL), { px, py, pz } = this;
     let best = -1, d2 = Infinity;
     // Where a road crosses itself on another level, height decides.
@@ -176,7 +178,8 @@ export class RoadLine implements Route {
       for (let a = -r; a <= r; a++) for (let b = -r; b <= r; b++) { if (Math.max(Math.abs(a), Math.abs(b)) !== r) continue; const l = this.grid.get(key(cx + a, cz + b)); if (l) for (const i of l) look(i); }
       if (best >= 0 && d2 < (r * CELL) ** 2) break;
     }
-    if (best < 0) {
+    if (best < 0 || (!rough && d2 > (2 * CELL) ** 2)) { // so far off that another stretch may be nearer, beyond the squares that were looked at
+      if (!rough && !this.closed) look(this.rows - 1); // the very end is none of the places every 12 m, and beyond it nothing is nearer
       const away = this.rounds.map((c) => Math.max(0, Math.hypot(X - c.x, Z - c.z) - c.r)); let first = 0; away.forEach((d, i) => { if (d < away[first]) first = i; });
       for (let k = -1; k < away.length; k++) { const c = this.rounds[k < 0 ? first : k]; if (k !== first && away[k < 0 ? first : k] ** 2 < d2) for (let i = c.from; i < c.to; i += this.coarse) look(i); }
     }

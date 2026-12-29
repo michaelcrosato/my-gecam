@@ -72,7 +72,7 @@ names and speech; on a phone held upright a driver has speech in the sky, above 
 the name, the board; a message comes when there is a place for it (on a phone it waits up to two seconds, and a goal three, rather than lie on a face), and stays there until it goes. Goal and tips told before a talk (`g.player.frozen`, somebody right in front of him) wait until he is free
 again; what you tell him in it is shown.
 
-**Phones**: the controls lie on the picture, upright in its lower third, held sideways at both sides, and everything written keeps clear of them. They follow from `controls` and from what your game reads. Buttons you add or describe in `actions`, and `gadget`, come first; `pad: null, keys: null` takes an action
+**Phones**: the controls lie on the picture, upright in its lower third, held sideways at both sides, and everything written keeps clear of them. They follow from `controls` and from what your game reads. Buttons you add or describe in `actions`, and `gadget`, come first, and `./gecam test` names those for which six places were not enough; `pad: null, keys: null` takes an action
 away everywhere, also from the lists of buttons. A flick sideways throws goal, tips and what is said out of the picture. Jump shows only after `g.player.walk({ jump: true })`, Grenade only while he carries one. Things to use pop up next to the thumb, cars accelerate by themselves. For shooting, say who the enemies are, or thumbs have to pull the trigger: `g.ui.targets(() =>
 suspects.filter((p) => p.alive))`. Never put bystanders in that list.
 

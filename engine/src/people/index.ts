@@ -3,7 +3,7 @@ import type { Area, Done, Facing, Game, Hit, Mood, PeoplePart, Person as Contrac
 import type { Assets } from '../core/assets.ts';
 import { fail, options } from '../core/errors.ts';
 import { diceFor, follows, goneFrom, numbered } from '../core/link.ts';
-import { eyesOf, lensesOf, ofPlayer, playersOf } from '../core/seats.ts';
+import { eyesOf, lensesOf, playersOf } from '../core/seats.ts';
 import type { Random } from '../core/random.ts';
 import type { Hittable, World } from '../world/index.ts';
 import { type GroundPoint, learnHanging } from './body.ts';
@@ -87,7 +87,7 @@ declare module '../contract.ts' {
     readonly healthy: boolean;
     /** Down but alive. Nobody aims at them any more; goTo, act and other orders do nothing (and are done at once) until somebody helps. */
     readonly wounded: boolean;
-    /** Set it to 90 and a shot that would have killed them leaves them wounded for 90 s; without help they die then, hit again they die at once. 0 (the usual): dead at once. In a squad it is 90. */
+    /** Set it to 90 and a shot that would have killed them leaves them wounded for 90 s, unless it does more than 90 to the head, or 150 and more anywhere; without help they die then, and before that of 15 more. 0 (the usual): dead at once. In a squad it is 90. */
     holdsOut: number;
     /** Goes down now: lies or huddles, presses the hands on the wound, calls for help, drops what he holds. The player gets a prompt to patch him up (hold `interact` 2 s), unless they are enemies. `bleeds`: dies after so many seconds, else never. Done when helped or dead. */
     wound(o?: { bleeds?: number; where?: 'belly' | 'leg' | 'arm' }): Done;
@@ -163,7 +163,7 @@ declare module '../contract.ts' {
     /** 'answer': somebody has decided ({ who, answer }). 'cuffed': { who, by, armed: he still had a gun in his belt }. */
     on(event: 'answer', fn: (e: { who: Person; answer: Answer }) => void): void;
     on(event: 'cuffed', fn: (e: { who: Person; by: Person | PlayerPart; armed: boolean }) => void): void;
-    /** A bullet has hit somebody. `armed`, `surrendered`, `cuffed` and `holding` ('remote', the id of the gun, or null) say how it was in the moment before: the rules of engagement are yours. */
+    /** A bullet, a blow or a blast has hit somebody who was alive. `armed`, `surrendered`, `cuffed` and `holding` ('remote', the id of the gun, or null) say how it was in the moment before: the rules of engagement are yours. */
     on(event: 'shot', fn: (e: { who: Person; by: unknown; armed: boolean; surrendered: boolean; cuffed: boolean; holding: string | null; killed: boolean }) => void): void;
     /** A sound people notice: 1 is a shot (60 m), 0.3 running feet, 0.1 a walk. */
     noise(at: Vector3, loud: number, what?: string, by?: unknown): void;
@@ -257,10 +257,15 @@ export class People implements PeoplePart, Hittable {
     const v = options('people.crowd', o as any, { area: 'object', count: 'integer', ids: 'array?', doing: ['walk|stand|cheer|sit', 'walk'], look: 'point?' }); if (v.count < 1 || v.count > 400) fail('people.crowd', `the count is ${v.count}`, 'use 1 to 400 people; put several crowds in different places instead of one huge one.');
     const A = v.area as any; if (!(A.round && A.radius > 0) && !(Array.isArray(A.from) && Array.isArray(A.to)) && !(Array.isArray(A.along) && A.along.length > 1 && A.width > 0)) fail('people.crowd', `the area is ${JSON.stringify(v.area)?.slice(0, 80)}`, 'use { round: place, radius: 12 }, { from: [x1, z1], to: [x2, z2] } or { along: [place, place], width: 4 }.');
     this.ready('people.crowd'); const ids: string[] = v.ids ?? this.loaded(); if (!ids.length) fail('people.crowd', 'nobody is loaded to make a crowd of', `name some: ids: ['${CIVIL.slice(0, 8).join("', '")}'].`);
-    const c = new Crowd(this.g, ids.map((id) => this.assets.get<Prototype>(id, 'person', 'people.crowd')), this.clips, { area: v.area, count: v.count, doing: v.doing, look: v.look ? this.g.world.point(v.look) : null }, this.g.rng.fork(`crowd ${this.crowds.length}`));
-    this.crowds.push(c); this.g.scene.add(c.object); return c.object;
+    const c = new Crowd(this.g, ids.map((id) => this.assets.get<Prototype>(id, 'person', 'people.crowd')), this.clips, { area: v.area, count: v.count, doing: v.doing, look: v.look ? this.g.world.point(v.look) : null }, this.g.rng.fork(`crowd ${this.crowded++}`));
+    c.object.addEventListener('added', () => { if (!this.crowds.includes(c)) this.crowds.push(c); }); c.object.addEventListener('removed', () => { const i = this.crowds.indexOf(c); if (i >= 0) this.crowds.splice(i, 1); }); this.g.scene.add(c.object); return c.object;
   }
-  readonly crowds: Crowd[] = [];
+  /** Those that are in the world. One that is taken out of it rests, and nobody here keeps it: put back it goes on. */
+  readonly crowds: Crowd[] = []; private crowded = 0;
+  /** Is it there, or has what the game had put it into been taken away with it? */
+  private there(c: Crowd): boolean { let o: Object3D = c.object; while (o.parent) o = o.parent; return o === this.g.scene; }
+  /** A shot has fallen there: every crowd runs from it, on each copy of the run by itself. @internal */
+  scatter(at: Vector3): void { for (const c of this.crowds) if (this.there(c)) c.scare(at); }
   /** Civilians that are in the pack already, when a game does not say who is in the crowd. */
   private loaded(): string[] { const items = (this.assets.source as any).items, all = Object.keys(items).filter((id) => items[id].kind === 'person' && this.assets.has(id) && !items[id].data?.child && !/creature/.test(id)), plain = all.filter((id) => CIVIL.includes(id)); return (plain.length ? plain : all).slice(0, 12); }
   /** Grown-ups who are here already, for a player who has to have a body and was given none: everyday people first. @internal */
@@ -336,7 +341,7 @@ export class People implements PeoplePart, Hittable {
   /** A sound that people notice: 1 is a shot (heard at 60 m), 0.3 running feet, 0.1 a walk. Walls halve the way it carries. */
   noise(at: Vector3, loud: number, what = 'noise', by: unknown = null): void {
     for (const p of this.all) { if (p === by || !p.alive || !p.mind?.heard) continue; const d = p.position.distanceTo(at), far = loud * 60; if (d > far || (d > far * 0.5 && !this.carries(p.position, at, d))) continue; p.mind.heard(at, loud, what, by); }
-    if (what === 'shot') for (const c of this.crowds) c.scare(at);
+    if (what === 'shot') this.scatter(at);
   }
   /** Is there nothing in between that dampens a sound? A trunk or a post does not. */
   private carries(to: Vector3, at: Vector3, d: number): boolean { const x = ((to.z - at.z) / d) * 1.2, z = ((at.x - to.x) / d) * 1.2; for (const k of [0, 1, -1]) if (this.g.world.sees(ear.set(to.x, to.y + 1.6, to.z), spot.set(at.x + x * k, at.y + 0.5, at.z + z * k))) return true; return false; }
@@ -407,8 +412,8 @@ export class People implements PeoplePart, Hittable {
   lightAt(p: Vector3, without?: Vector3, walls = false): number {
     let lux = 0;
     if (!this.g.sky.night) lux = this.g.world.ray(p, UP, 30, { people: false }) ? 40 : 2000; else lux = 0.25 + this.g.sky.glow * 12;
-    for (const l of this.lamps()) {
-      if (!l.on || lux > 60) continue; spot.setFromMatrixPosition(l.matrixWorld); if (spot.distanceToSquared(p) > 2500) continue; l.updateWorldMatrix(true, false); spot.setFromMatrixPosition(l.matrixWorld);
+    const all = this.lamps(), at = this.spots; for (let i = 0; i < all.length; i++) {
+      const l = all[i]!; if (!l.on || lux > 60 || (at[i * 3]! - p.x) ** 2 + (at[i * 3 + 1]! - p.y) ** 2 + (at[i * 3 + 2]! - p.z) ** 2 > 2500) continue; l.updateWorldMatrix(true, false); spot.setFromMatrixPosition(l.matrixWorld);
       if (without && spot.distanceToSquared(without) < 2.5) continue; const e = l.matrixWorld.elements, k = shed(l, spot, l.kind === 'spot' || l.kind === 'headlamp' ? beam.set(-e[8], -e[9], -e[10]).normalize() : null, p); if (!walls || k < 0.2 || this.g.world.sees(ear.subVectors(p, spot).setLength(Math.min(0.35, spot.distanceTo(p) * 0.5)).add(spot), p)) lux += k;
     }
     // The torch in a player's hand is turned only when a picture is taken: reckoned from where he stands and looks, or a run without pictures would take another course.
@@ -434,21 +439,25 @@ export class People implements PeoplePart, Hittable {
    * light of a shot, which goes out picture by picture and is over before anybody has looked, and without the infrared of a camera, which nobody sees.
    */
   private bulbs: Lamp[] = []; private lookedAt = -9;
+  /** Where each of them was then. What its matrix says may be as new as the last picture, and whether there was one is no business of a mind. */
+  private spots = new Float64Array(96);
   /** The lamps in the torches of those who play, each with whoever holds it (weapons.ts says so). */
   private torches: { who: any; lamps: Lamp[] }[] = [];
   private lamps(): Lamp[] {
     const t = this.g.time; if (t >= this.lookedAt && t - this.lookedAt < 0.5) return this.bulbs; this.lookedAt = t; const all: Lamp[] = (this.bulbs = []), torches = (this.torches = []) as People['torches'], infra = lensesOf(this.g).map((c) => (c as any)?.infra);
-    const walk = (o: Object3D, to: Lamp[]): void => { if (!o.visible || o.userData.reckoned) return; if (o.name === 'torch light') torches.push({ who: o.userData.who ?? null, lamps: (to = []) }); const l = o as Lamp; if (l.isLamp && !l.brief && !infra.includes(l)) { o.updateWorldMatrix(true, false); to.push(l); } for (const c of o.children) walk(c, to); }; walk(this.g.scene, all); return all;
+    const walk = (o: Object3D, to: Lamp[]): void => { if (!o.visible || o.userData.reckoned) return; if (o.name === 'torch light') torches.push({ who: o.userData.who ?? null, lamps: (to = []) }); const l = o as Lamp; if (l.isLamp && !l.brief && !infra.includes(l)) { o.updateWorldMatrix(true, false); to.push(l); } for (const c of o.children) walk(c, to); }; walk(this.g.scene, all);
+    if (this.spots.length < all.length * 3) this.spots = new Float64Array(all.length * 6); all.forEach((l, i) => { const e = l.matrixWorld.elements; this.spots[i * 3] = e[12]; this.spots[i * 3 + 1] = e[13]; this.spots[i * 3 + 2] = e[14]; }); return all;
   }
-  /** Whoever plays makes noise like everybody else: steps by speed, and shots. */
-  private listenToPlayers(dt: number): void { const all = this.players; if (all.length && this.all.some((q) => q.mind)) for (const p of all) this.listenTo(p, dt); }
-  private listenTo(p: any, dt: number): void {
-    if (!p.alive) return; let had = this.heardOf.get(p); if (!had) this.heardOf.set(p, (had = { stepIn: 0, gun: { id: '', rounds: 0 } })); const v = p.speed ?? 0; if (v > 0.6 && (had.stepIn -= dt) <= 0) { had.stepIn = 0.42; this.noise(p.position, p.crouching ? 0.03 : v > 3 ? 0.3 : 0.1, 'step', p); }
-    const w = ofPlayer(this.g, p, 'weapons')?.current as { id: string; rounds: number } | null | undefined; if (w && had.gun.id === w.id && w.rounds < had.gun.rounds) { ear.copy(p.position).setY(p.position.y + 1.3); const at = ear.clone(), aim = p.person?.body?.aim as Vector3 | undefined; this.noise(at, 1, 'shot', p); if (aim) this.passing(at, ear.copy(aim).sub(at).normalize().clone(), p); } had.gun = w ? { id: w.id, rounds: w.rounds } : { id: '', rounds: 0 };
+  /** Whoever plays makes noise like everybody else: steps by speed, and shots. On a copy that is told what happens nobody has a mind, and only crowds hear him. */
+  private listenToPlayers(dt: number, told: boolean): void { const heard = this.crowds.length > 0 || (!told && this.all.some((q) => q.mind)); for (const p of this.players) this.listenTo(p, dt, heard, told); }
+  private listenTo(p: any, dt: number, heard: boolean, told: boolean): void {
+    const shots = (p.shots ?? 0) as number; let had = this.heardOf.get(p); if (!had) this.heardOf.set(p, (had = { stepIn: 0, shots })); /* counted by his hands: what is in the magazine says nothing about it. And also while nobody listens: whoever comes later has not heard what fell before */ const fired = shots > had.shots; had.shots = shots;
+    if (!heard || !p.alive) return; if (told) { if (fired) this.scatter(p.position); return; } const v = p.speed ?? 0; if (v > 0.6 && (had.stepIn -= dt) <= 0) { had.stepIn = 0.42; this.noise(p.position, p.crouching ? 0.03 : v > 3 ? 0.3 : 0.1, 'step', p); }
+    if (fired) { ear.copy(p.position).setY(p.position.y + 1.3); const at = ear.clone(), aim = p.person?.body?.aim as Vector3 | undefined; this.noise(at, 1, 'shot', p); if (aim) this.passing(at, ear.copy(aim).sub(at).normalize().clone(), p); }
   }
-  private heardOf = new Map<unknown, { stepIn: number; gun: { id: string; rounds: number } }>();
+  private heardOf = new Map<unknown, { stepIn: number; shots: number }>();
 
-  step(dt: number): void { eyesOf(this.g).forEach((e, i) => { ((this.lenses[i] ??= { position: new Vector3(), isLens: true } as any).position as Vector3).copy(e.position); }); const told = follows(this.g); if (!told) this.listenToPlayers(dt); this.watchLens(); if (!told) { for (const s of this.squads) s.step(dt); this.police.step(dt); } for (const p of [...this.all]) p.step(dt); if (!told) this.solid(dt); for (const c of this.crowds) if (c.object.parent) c.step(dt, this.sight ? this : null); }
-  frame(dt: number): void { nextGrain(this.g.engine.view.index); for (const p of this.all) p.frame(dt); film(this.crowds.filter((c) => c.object.parent), dt, this.g.engine.low, this.all.filter((p) => p.body.proto.blobs && p.object.visible).length); }
+  step(dt: number): void { eyesOf(this.g).forEach((e, i) => { ((this.lenses[i] ??= { position: new Vector3(), isLens: true } as any).position as Vector3).copy(e.position); }); const told = follows(this.g); this.listenToPlayers(dt, told); this.watchLens(); if (!told) { for (const s of this.squads) s.step(dt); this.police.step(dt); } for (const p of [...this.all]) p.step(dt); if (!told) this.solid(dt); for (const c of this.crowds) if (this.there(c)) c.step(dt, this.sight ? this : null); }
+  frame(dt: number): void { nextGrain(this.g.engine.view.index); for (const p of this.all) p.frame(dt); film(this.crowds.filter((c) => this.there(c)), dt, this.g.engine.low, this.all.filter((p) => p.body.proto.blobs && p.object.visible).length); }
   end(): void { for (const p of this.all) p.object.removeFromParent(); this.all.length = 0; this.crowds.length = 0; this.squads.length = 0; (this.g.world as World).hittables.delete(this); }
 }

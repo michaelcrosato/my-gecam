@@ -1,9 +1,10 @@
-import { BufferAttribute, BufferGeometry, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, MeshStandardNodeMaterial, type Object3D, Quaternion, Vector3 } from 'three/webgpu';
+import { BufferAttribute, BufferGeometry, Color, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, MeshStandardNodeMaterial, type Object3D, Quaternion, Vector3 } from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import type { Game } from '../../contract.ts';
 import { camOf, mayBeSeen, nearestEye, playersOf } from '../../core/seats.ts';
 import type { Palette } from './palette.ts';
 import { LEAVES } from './plants.ts';
+import { drops, presence } from './presence.ts';
 
 const { attribute, positionGeometry, positionLocal, texture, uniform, uv, vec3, vec4, sin, int, abs } = TSL as any;
 const m4 = new Matrix4(), q = new Quaternion(), s = new Vector3(), p = new Vector3(), axis = new Vector3(), UP = new Vector3(0, 1, 0), WIDE = 9, HIGH = 6;
@@ -47,7 +48,8 @@ export class Life {
     wing.setAttribute('position', new BufferAttribute(Float32Array.from(P), 3)); wing.setAttribute('normal', new BufferAttribute(Float32Array.from(N), 3)); wing.setAttribute('tone', new BufferAttribute(Float32Array.from(T), 1)); wing.setAttribute('uv', new BufferAttribute(new Float32Array((P.length / 3) * 2), 2)); wing.setIndex(I);
     wing.setAttribute('phase', new InstancedBufferAttribute(Float32Array.from({ length: 24 }, () => r.range(0, 6.28)), 1));
     const beat = (t: any) => vec3(0, sin(t.mul(46).add(ph).sub(abs(positionGeometry.x).mul(3.5))).add(0.15).mul(abs(positionGeometry.x).sub(0.06).max(0)).mul(1.15), 0); // added to where the instance has put it
-    b.positionNode = positionLocal.add(beat(this.flap)); // where it was a picture ago comes from the instances; reading it here would give the bare shape b.colorNode = vec4(vec3(0.95, 1, 1.06).mul(attribute('tone', 'float')), 1); b.color = new Color(0.17, 0.18, 0.19);
+    b.positionNode = positionLocal.add(beat(this.flap)); // where it was a picture ago comes from the instances; reading it here would give the bare shape
+    b.colorNode = vec4(vec3(0.95, 1, 1.06).mul(attribute('tone', 'float')), 1); b.color = new Color(0.17, 0.18, 0.19);
     this.flock = this.mesh(new InstancedMesh(wing, b, 24));
     for (let i = 0; i < 24; i++) this.flock.setMatrixAt(i, m4.makeScale(0, 0, 0)); // always drawn, so its shader is ready when they fly
   }
@@ -102,5 +104,5 @@ export class Life {
       this.flock.instanceMatrix.needsUpdate = true;
     }
   }
-  end(): void { this.drift?.geometry.dispose(); this.flock?.geometry.dispose(); this.drift = this.flock = null; this.object.clear(); this.object.removeFromParent(); }
+  end(): void { this.drift?.geometry.dispose(); this.flock?.geometry.dispose(); this.drift = this.flock = null; if (presence(this.o.home) === 'gone') drops(this.g, new Group().add(...this.object.children)); /* as with plants (Flora.end) */ this.object.clear(); this.object.removeFromParent(); }
 }

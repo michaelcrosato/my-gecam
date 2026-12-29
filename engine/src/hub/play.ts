@@ -64,7 +64,7 @@ export class RoundPlay implements Hooks {
   /** The world stands and no picture was taken yet: the others come into it. */
   cast(g: GameRun, state: unknown): void { this.world?.begin(g, state); if (this.round.mode === 'ghost' && this.round.players.length > 1) this.ghosts = new Ghosts(g, this.round); }
   /** The world is built and waits for the start: a camcorder on standby, whose picture is live and in which nothing moves. */
-  wait(): void { const e = this.s.engine; this.held = e.still; e.still = () => undefined; }
+  wait(): void { const e = this.s.engine; this.held = e.still; e.still = () => undefined; this.measure(); }
   private go(): void { if (this.on) return; this.on = true; this.s.input.stays = true; this.s.engine.still = this.held; this.s.screens?.sign?.(null); const hud = (this.s.run as any).made?.get('ui')?.hud; if (hud) hud.known = true; } // the goal has been in the picture since the countdown: how to do it comes at once
 
   /** Steps that are due now: before the start as many as the camera needs to go on recording, then what the hub's clock says. */
@@ -86,7 +86,7 @@ export class RoundPlay implements Hooks {
   /** A step is done, or would have been: whoever has finished stands where he ended and goes on being told about, as long as the others play. */
   stepped(): void {
     if (!this.on) return; this.steps++; const { run } = this.s;
-    if (this.steps % 30 === 0) this.measure();
+    this.measure();
     if (run.over && !this.round.outcome) this.ended(run.over);
     this.round.step(this.steps);
   }
@@ -103,8 +103,9 @@ export class RoundPlay implements Hooks {
   left(who: { id: number }): void { this.world?.left(this.round.players.findIndex((p) => p.id === who.id) + 1); this.ghosts?.gone(who.id); }
 
   // ---- what it reports -----------------------------------------------------------------------------------------------
+  /** Once when the world stands and then after every step, never because somebody asks: how far he has got is the same for the same run, whatever the screen shows of it. */
   private measure(): void {
-    const g = this.s.run as any, p = (g.made?.get('player')?.position ?? g.cam?.position) as { x: number; y: number; z: number } | undefined; if (!p) return;
+    const g = this.s.run as any, him = g.made?.get('player'), p = (him?.position ?? g.cam?.position) as { x: number; y: number; z: number } | undefined; if (!p || him?.mode === 'none') return; // he has not been put anywhere yet
     if (!this.from) this.from = { x: p.x, y: p.y, z: p.z }; this.far = Math.max(this.far, Math.hypot(p.x - this.from.x, p.y - this.from.y, p.z - this.from.z));
   }
   /** As the game says it, or else how far he has got from where he began, or how long he has held out, whichever fits the game. */

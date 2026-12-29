@@ -59,11 +59,13 @@ export class Turns {
     for (const o of this.list) {
       if (o === e) { before = false; continue; } const same = !!t.run && t.run === o.t.run;
       if (!same && ((t.mine && t.loud) || !this.hears(t, o.t))) continue;
-      if (o.waits) { if (same ? !before : o.close === e.close ? !before : e.close) continue; } else if (o.t.done && now - (o.ended < 0 ? now : o.ended) >= t.breath) continue;
+      if (o.waits) { if ((same ? !before : o.close === e.close ? !before : e.close) || (!same && this.behind(o))) continue; } else if (o.t.done && now - (o.ended < 0 ? now : o.ended) >= t.breath) continue;
       if (same) own = true; else if (!o.waits && o.began <= e.came) first = true; else others = true;
     }
     return own ? 'own' : first ? 'first' : others ? 'others' : null;
   }
+  /** Is a line of its own sequence before it that has not begun either? What cannot begin yet keeps nobody waiting: or his far line waits for our near one, ours for hers, and hers for his next, for ever. */
+  private behind(e: Entry): boolean { if (e.t.run) for (const o of this.list) { if (o === e) return false; if (o.waits && o.t.run === e.t.run) return true; } return false; }
   /** Would a and b be heard together, by a or by the camera? */
   private hears(a: Turn, b: Turn): boolean { const p = a.at(), q = p && b.at(); if (!p || !q) return false; return p.distanceTo(q) < (b.loud ? SHOUT : NEAR) || (a.far() < EARSHOT * (a.loud ? 2 : 1) && b.far() < EARSHOT * (b.loud ? 2 : 1)); }
 }

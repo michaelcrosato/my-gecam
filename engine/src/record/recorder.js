@@ -46,7 +46,7 @@ const TAP = `registerProcessor('gc-tap', class extends AudioWorkletProcessor {
 class Disk {
   static async open() {
     const name = `gc-run-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`, d = new Disk(); d.name = name; d.n = 0;
-    try { const held = new Set((await navigator.locks.query()).held.map((l) => l.name)); for (const x of await indexedDB.databases()) if (x.name.startsWith('gc-run-') && !held.has(x.name)) indexedDB.deleteDatabase(x.name); } catch {}
+    try { const held = new Set((await navigator.locks.query()).held.map((l) => l.name)); for (const x of await indexedDB.databases()) if (/^gc-run-[a-z0-9]+-[a-z0-9]{1,5}$/.test(x.name) && !held.has(x.name)) indexedDB.deleteDatabase(x.name); } catch {}
     try { navigator.locks.request(name, () => new Promise((r) => { d.release = r; })); } catch {}
     d.db = await new Promise((ok, no) => { const r = indexedDB.open(name); r.onupgradeneeded = () => r.result.createObjectStore('s'); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
     return d;
@@ -138,7 +138,7 @@ export class Recorder {
     for (const k in audio) audio[k] = from[k].splice(cut);
     this.early = null;
     if (s) { s.blob = new Blob([...s.video.data, ...s.audio.data]); s.video.data = s.audio.data = null; this.segments.push(s);
-      this.disk?.move(s.blob).then((b) => { s.blob = b; }, (e) => { this.disk = null; this.onError(new Error(`the disk is full or blocked, the run is kept in memory: ${e?.message}`)); }); }
+      if (!this.full) this.disk?.move(s.blob).then((b) => { s.blob = b; }, (e) => { this.full = true; /* what is there already stays until close(): it is part of the run */ this.onError(new Error(`the disk is full or blocked, the run is kept in memory: ${e?.message}`)); }); }
     this.open = { t, video: { data: [], sizes: [], times: [], keys: [] }, audio };
     if (!this.whole) while (this.segments.length > 1 && this.segments[1].t <= t - this.keep) this.segments.shift();
   }
@@ -202,14 +202,19 @@ export class Recorder {
     if (this.bound !== texture) { this.bound = texture; this.group = device.createBindGroup({ layout: this.pipeline.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: this.uniform } }, { binding: 1, resource: texture.createView({ format: texture.format }) }, { binding: 2, resource: this.sampler }, { binding: 3, resource: { buffer: this.planes } }] }); }
     const pass = enc.beginComputePass(); pass.setPipeline(this.pipeline); pass.setBindGroup(0, this.group); pass.dispatchWorkgroups(Math.ceil(this.stride / 64), Math.ceil(this.height / 16)); pass.end();
     enc.copyBufferToBuffer(this.planes, 0, buffer, 0, this.size); device.queue.submit([enc.finish()]);
-    const key = time - (this.lastKey ?? -9) >= 2; if (key) this.lastKey = time;
     const asked = performance.now();
-    buffer.mapAsync(GPUMapMode.READ).then(() => {
-      if (this.given || this.failed) return;
-      this.stats.readMs = Math.max(this.stats.readMs ?? 0, performance.now() - asked);
-      const f = new VideoFrame(buffer.getMappedRange(), { format: 'I420', codedWidth: this.width, codedHeight: this.height, timestamp: Math.round(time * 1e6), duration: Math.round(1e6 / this.fps), layout: this.layout, colorSpace: COLOR });
-      this.video.encode(f, { keyFrame: key }); f.close(); buffer.unmap(); this.free.push(buffer);
-    }, (e) => { if (!this.given) this.onError(e); });
+    const read = buffer.mapAsync(GPUMapMode.READ).then(() => null, (e) => e), { before } = this;
+    // Nobody promises that they come back in the order in which they were taken, and in a file each lasts until the next one: whoever is there early waits for the one before.
+    this.before = (async () => {
+      const bad = await read; await before; if (this.given) return;
+      if (bad) { this.all.splice(this.all.indexOf(buffer), 1); buffer.destroy(); this.onError(bad); return; }
+      try {
+        if (this.failed) return; this.stats.readMs = Math.max(this.stats.readMs ?? 0, performance.now() - asked);
+        const f = new VideoFrame(buffer.getMappedRange(), { format: 'I420', codedWidth: this.width, codedHeight: this.height, timestamp: Math.round(time * 1e6), duration: Math.round(1e6 / this.fps), layout: this.layout, colorSpace: COLOR });
+        const key = time - (this.lastKey ?? -9) >= 2; if (key) this.lastKey = time; // of those that could be read: a piece of the film begins with one
+        try { this.video.encode(f, { keyFrame: key }); } finally { f.close(); }
+      } catch (e) { this.failed ??= e; this.onError(e); } finally { buffer.unmap(); this.free.push(buffer); }
+    })();
     return true;
   }
   /** Seconds that can be saved now. */
@@ -226,7 +231,7 @@ export class Recorder {
   }
   static download({ blob, name }) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }
   /** Waits until everything handed over so far is encoded. For tests and before saving at the very end of a run. */
-  async flush() { await this.device.queue.onSubmittedWorkDone(); await new Promise((r) => setTimeout(r)); await this.video.flush(); await this.audio?.flush(); }
+  async flush() { await this.device.queue.onSubmittedWorkDone(); await new Promise((r) => setTimeout(r)); await this.before; await this.video.flush(); await this.audio?.flush(); }
   /** No more pictures come. The encoders and everything on the card are given back once the last one is in; what is kept can still be saved, until close(). */
   async end() { if (this.ended || this.closed) return; this.ended = true; try { await this.flush(); } catch { /* it had failed already */ } this.#give(); }
   #give() { if (this.given) return; this.given = true; try { this.node?.disconnect(this.tap); } catch {} this.tap?.port.postMessage(0); for (const e of [this.video, this.audio]) if (e && e.state !== 'closed') e.close(); for (const b of this.all) b.destroy(); this.planes.destroy(); this.uniform.destroy(); this.copy?.destroy(); }

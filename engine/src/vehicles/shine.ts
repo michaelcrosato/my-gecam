@@ -13,7 +13,7 @@ const shed = (lm: number, from: Vector3, to: Vector3 | null, angle: number, p: V
 export function shine(cars: readonly Car[], p: Vector3, without?: Vector3): number {
   let lux = 0;
   for (const c of cars) {
-    const o = c.object, d = c.data; if (c.gone || !c.running || o.position.distanceToSquared(p) > 3000) continue; const on = c.lights !== 'off', front = on || c.flashing, brake = c.braking; if (!front && !brake && !c.beacon) continue;
+    const o = c.object, d = c.data; if (c.gone || c.wrecked || o.position.distanceToSquared(p) > 3000) continue; const live = c.powered, on = live && c.lights !== 'off', front = on || (live && c.flashing), brake = c.braking; if (!front && !brake && !c.beacon) continue;
     const add = (x: number, y: number, z: number, lm: number, angle: number, dir: number): void => { at.set(x, y, z).applyQuaternion(o.quaternion).add(o.position); if (without && at.distanceToSquared(without) < 2.5) return; lux += shed(lm, at, dir ? way.set(0, 0, dir).applyQuaternion(o.quaternion) : null, angle, p); };
     const head = d.lamps?.head ?? []; let good = 0; if (front) for (const [i, s] of [[0, -1], [1, 1]] as const) { if (c.broken.has(i ? 'head_r' : 'head_l')) continue; good++; const h = head[i] ?? head[0]; if (h) add(head.length > 1 ? h[0] : (s * h[3]) / 2.4, h[1], h[2] - h[5] / 2, 620, 40, -1); else add(s * 0.55, 0.65, d.outline.from, 620, 40, -1); }
     if (good && (c.lights === 'high' || c.flashing)) add(0, head[0]?.[1] ?? 0.65, head[0]?.[2] ?? d.outline.from, 900, 17, -1);

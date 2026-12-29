@@ -36,6 +36,12 @@ export class SkyPart implements Contract {
   private t = 1;
   private length = 1;
   private kind: Weather;
+  /** What falls, or fell last, is snow. */
+  private flakes: boolean;
+  /** Seconds since anything fell: the last of it is in the air for two more (action/weather.ts). */
+  private dry = 9;
+  /** What whoever waits for the weather to have changed looks at: another one for the next change. */
+  private turn = { done: false };
   private stale = 0;
   private drawn = '';
   /** Every game has clouds of its own. */
@@ -52,9 +58,10 @@ export class SkyPart implements Contract {
   constructor(g: Game) {
     this.g = g;
     const spec = (g as any).spec;
-    this.shape = spec.seed && spec.seed !== 1 ? spec.seed : [...String(spec.title ?? '')].reduce((a: number, c: string) => (a * 31 + c.charCodeAt(0)) % 9973, 7);
+    const own = spec.seed === 'each run' ? g.seed : spec.seed === 1 ? 0 : spec.seed; // small enough for the shaders, which reckon in 32 bits
+    this.shape = own ? own % 9973 : [...String(spec.title ?? '')].reduce((a: number, c: string) => (a * 31 + c.charCodeAt(0)) % 9973, 7);
     this.start = parse(spec.date);
-    this.kind = spec.weather;
+    this.kind = spec.weather; this.flakes = this.kind === 'snow';
     this.now = { ...WEATHER[this.kind] }; this.from = { ...this.now }; this.to = this.now;
     this.wind.speed = this.now.wind;
     this.wind.heading = g.rng.fork('wind').range(0, 360);
@@ -67,7 +74,8 @@ export class SkyPart implements Contract {
   set weather(w: Weather) { this.change(w, 0); }
   get falling(): number { return this.now.falling; }
   get wet(): number { return this.now.wet; }
-  get snowing(): boolean { return this.kind === 'snow'; }
+  /** While it clears up the last of it is snow still, and no rain. */
+  get snowing(): boolean { return this.flakes && (this.kind === 'snow' || this.now.falling > 0 || this.dry < 2.5); }
   get sun(): { azimuth: number; altitude: number } { return sunAt(this.time.slice(0, 16), ...((this.g as any).spec.where as [number, number])); }
   get night(): boolean { return this.sun.altitude < -4; }
 
@@ -82,16 +90,17 @@ export class SkyPart implements Contract {
 
   change(to: Weather, seconds: number): Done {
     choose('sky.change', 'weather', to, WEATHER);
-    if (!(seconds >= 0)) fail('sky.change', `the time is ${seconds}`, 'give the seconds it should take, 0 for at once.');
-    this.kind = to; this.from = { ...this.now }; this.to = WEATHER[to]; this.length = Math.max(1e-3, seconds); this.t = seconds ? 0 : 1;
+    if (!(seconds >= 0 && seconds < Infinity)) fail('sky.change', `the time is ${seconds}`, 'give the seconds it should take, 0 for at once.');
+    this.kind = to; if (WEATHER[to].falling > 0) this.flakes = to === 'snow'; this.from = { ...this.now }; this.to = WEATHER[to]; this.length = Math.max(1e-3, seconds); this.t = seconds ? 0 : 1;
     if (!seconds) { this.now = { ...this.to }; this.wind.speed = this.now.wind; this.stale = 0; this.apply(); }
-    const self = this;
-    return { get done() { return self.t >= 1; } };
+    const { turn } = this; this.arrive(); return turn;
   }
+  /** The weather stands still again: whoever has waited for that goes on, and does not wait once more when it turns later. */
+  private arrive(): void { if (this.t >= 1) { this.turn.done = true; this.turn = { done: false }; } }
 
   /** A photographed panorama behind everything, from the library. */
-  backdrop(id: string | null, o: { heading?: number; radius?: number } = {}): void {
-    const v = options('sky.backdrop', o, { heading: ['number', 0], radius: 'number?' });
+  backdrop(id: string | null, o: { heading?: number } = {}): void {
+    const v = options('sky.backdrop', o, { heading: ['number', 0], radius: 'number?' }); // `radius` has never done anything: games that give one go on as they were
     if (id !== null) { const all = Object.values((this.g as any).assets.source.items).filter((x: any) => x.kind === 'backdrop').map((x: any) => x.id), near = nearest(id, all); if (!all.includes(id)) fail('sky.backdrop', `there is no backdrop called "${id}"`, near.length ? `did you mean "${near[0]}"?` : 'list them with: ./gecam find --kind backdrop'); }
     this.g.engine.sky.backdrop = id === null ? null : { ...(this.g as any).assets.get(id, 'backdrop'), heading: v.heading };
     this.drawn = '';
@@ -99,14 +108,14 @@ export class SkyPart implements Contract {
   }
 
   step(dt: number): void {
-    if (this.now.falling > 0) void this.g.fx; // it draws the rain and the snow
+    if (this.now.falling > 0) { this.dry = 0; void this.g.fx; } else this.dry += dt; // it draws the rain and the snow
     if (!this.frozen) this.passed += dt * this.speed;
     // Clouds go with the wind, which blows twice as hard up there. A clock that runs fast makes them race.
     if (!this.frozen && this.now.cover > 0) { const k = (this.wind.speed * 2 * dt * Math.min(60, Math.max(1, this.speed))) / 1000, h = (this.wind.heading * Math.PI) / 180, d = this.g.engine.sky.drift; d[0] -= Math.sin(h) * k; d[1] += Math.cos(h) * k; }
     if (this.t < 1) {
       this.t = Math.min(1, this.t + dt / this.length);
       for (const k of KEYS) this.now[k] = this.from[k] + (this.to[k] - this.from[k]) * this.t;
-      this.wind.speed = this.now.wind;
+      this.wind.speed = this.now.wind; this.arrive();
       this.stale = Math.min(this.stale, 0.1);
     }
     if (this.kind === 'storm' && this.now.dense > 0.7) {

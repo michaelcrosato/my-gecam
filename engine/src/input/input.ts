@@ -1,6 +1,6 @@
 // One input layer for pad, keyboard and mouse, touch and bots. Games name actions; this file knows the devices.
 import { InputError, list, nearest, needNumber } from './errors.ts';
-import { MOUSE_BUTTON_NAMES, PAD_BUTTONS, PAD_EXTRA_BUTTONS, PS, keyLabel } from './controls.ts';
+import { ALL_PAD_BUTTONS, gamepads, MOUSE_BUTTON_NAMES, PS, keyLabel } from './controls.ts';
 import type { PadVector } from './controls.ts';
 import { assertNoClash, compileActions, compileBindings, controlsOf, findClash, overlap, pressKind, takenAway } from './actions.ts';
 import type { Action, ActionDef, ActionDefs, ActionType, AxisDef, ButtonDef, LookDef, PressKind, VectorDef } from './actions.ts';
@@ -153,7 +153,7 @@ export class VirtualSource {
     if (v === 0) { this.values.delete(action); this.quiet.delete(action); } else this.values.set(action, v);
   }
   /** Presses a button for one frame, or for some seconds. */
-  press(action: string, seconds = 0): void { this.input.need(action, ['button'], `${this.name}.press`); if (this.name !== 'bot' || !this.rest.has(action)) this.pulses.set(action, seconds); }
+  press(action: string, seconds = 0): void { this.input.need(action, ['button'], `${this.name}.press`); if (Number.isNaN(seconds)) needNumber(`${this.name}.press('${action}', seconds)`, seconds, 0, 1e6); if (this.name !== 'bot' || !this.rest.has(action)) this.pulses.set(action, seconds); }
   private rest = new Map<string, number>();
   /** Held since before the mode changed: means nothing until it is let go, or the finger that got in would get out again. */
   private quiet = new Set<string>();
@@ -167,10 +167,12 @@ export class VirtualSource {
   /** Turns the view by this many radians, once. */
   look(action: string, yaw: number, pitch: number): void {
     this.input.need(action, ['look'], `${this.name}.look`);
-    const l = this.looks.get(action) ?? { yaw: 0, pitch: 0 };
+    needNumber(`${this.name}.look yaw`, yaw, -1e6, 1e6); needNumber(`${this.name}.look pitch`, pitch, -1e6, 1e6); const l = this.looks.get(action) ?? { yaw: 0, pitch: 0 };
     this.looks.set(action, { yaw: l.yaw + yaw, pitch: l.pitch + pitch });
   }
   clear(): void { this.values.clear(); this.vectors.clear(); this.pulses.clear(); this.looks.clear(); this.quiet.clear(); }
+  /** @internal Another run: nothing was pressed just now, either. Not so after `clear`, or an autopilot that clears and presses in every turn would hold the button down. */
+  fresh(): void { this.clear(); this.rest.clear(); }
   /** Lets go of everything that was set, but finishes what was pressed for some time. */
   release(): void { this.values.clear(); this.vectors.clear(); this.quiet.clear(); }
   /** @internal */ readValue(n: string): number { return this.quiet.has(n) ? 0 : Math.max(this.values.get(n) ?? 0, this.pulses.has(n) ? 1 : 0) || (this.values.get(n) ?? 0); }
@@ -459,20 +461,21 @@ export class Input<A extends Record<string, ActionDefs>> {
   hum(id: string, strong: number, weak: number): void { if (strong || weak) this.extras.add('haptics'); this.mixer.hum(id, strong, weak); }
   stopRumble(): void { this.mixer.clear(); }
   /** @internal A new run: nothing of the old one stays. */
-  fresh(): void { this.bot.clear(); this.mixer.clear(); this.dualsense.fresh(); this.points.clear(); this.lookScale = 1; for (const s of this.state.values()) { s.toggled = false; s.lasts = -1; } this.modeNow = this.modes()[0] ?? null; this.swallow(); }
+  fresh(): void { this.bot.fresh(); this.mixer.clear(); this.dualsense.fresh(); this.points.clear(); this.lookScale = 1; this.mouseStick = { x: 0, y: 0 }; this.wheelRest = 0; for (const s of this.state.values()) { s.toggled = false; s.lasts = -1; } this.modeNow = this.modes()[0] ?? null; this.swallow(); }
   /** @internal Whoever listened here belonged to a run that is over, and would keep it: for the inputs of several players, which go on from run to run. */
   desert(): void { this.listeners.clear(); this.uiSteps.clear(); }
   /** @internal Raw pattern for the phone's motor, in milliseconds on, off, on. */
   buzz(pattern: number[]): void { if (this.device === 'touch' && this.opts.rumble > 0) this.env.vibrate(pattern); }
 
   // ---- bindings -----------------------------------------------------------------------------------------------
-  /** The controls of an action on a device, ready for a glyph. */
+  /** The controls of an action on a device, ready for a glyph. Of several buttons only those that the controller in hand has: the touchpad is missing on most, and in Chrome on Linux on all of them. */
   controls(name: AnyName<A>, device: 'pad' | 'keys' = this.device === 'pad' ? 'pad' : 'keys'): string[] {
     const a = this.need(name, null, 'controls'); const b = a.bind;
-    if (device === 'pad') return b.padVectors.length ? [...b.padVectors] : b.padAxis ? [b.padAxis] : b.padSide ? [...b.padSide.minus, ...b.padSide.plus] : [...b.padButtons];
+    if (device === 'pad') return b.padVectors.length ? [...b.padVectors] : b.padAxis ? [b.padAxis] : b.padSide ? [...b.padSide.minus, ...b.padSide.plus] : this.found(b.padButtons);
     const c = controlsOf(a).keys.filter((k) => this.ctrlSafe(k));
     return b.mouse === 'look' ? ['mouse movement'] : c;
   }
+  private found(all: readonly string[]): string[] { const n = this.padLike?.buttons.length ?? Infinity, here = all.filter((c) => ALL_PAD_BUTTONS.indexOf(c) < n); return [...(here.length ? here : all)]; }
   label(code: string): string { return keyLabel(code, this.layout); }
   /** Replaces what an action listens to, for example bind('fire', { pad: 'R1' }). Throws if another action already uses it. */
   bind(name: AnyName<A>, change: { pad?: unknown; keys?: unknown }): void {
@@ -500,8 +503,8 @@ export class Input<A extends Record<string, ActionDefs>> {
     let known = true; try { compileBindings(name, { ...a.def, [device]: control } as ActionDef); } catch { known = false; }
     if (!known) return { status: 'refused', control };
     if (device === 'keys' && !this.ctrlSafe(control)) return { status: 'refused', control };
-    const old = of(a)[0];
-    const next = this.with(a, device, [control, ...of(a).slice(1).filter((c) => c !== control)]);
+    const old = (device === 'pad' ? this.found(of(a)) : of(a))[0]; // the one that is shown: the other action would get a button that this controller does not have
+    const next = this.with(a, device, [control, ...of(a).filter((c) => c !== control && c !== old)]);
     const rest = [...this.table.values()].filter((x) => x !== a);
     const clash = findClash([next, ...rest], next);
     if (!clash) { this.replace(a.id, next); this.save(); this.emit('bindings', a.id); return { status: 'bound', control }; }
@@ -575,7 +578,7 @@ export class Input<A extends Record<string, ActionDefs>> {
     s.pressed = false; s.released = false; s.pressAge += dt; s.yaw = 0; s.pitch = 0;
     if (!this.live(a)) {
       if (s.down) { s.down = false; s.released = true; } if (s.lasts >= 0) letGo(s); // a menu came up while it was down
-      Object.assign(s, { pad: half(), keys: half(), virtual: false, value: 0, downFor: 0, axis: 0, digital: 0, x: 0, y: 0, pressAge: Infinity });
+      s.pad.raw = s.pad.fired = s.keys.raw = s.keys.fired = s.virtual = false; s.pad.for = s.keys.for = s.value = s.downFor = s.axis = s.digital = s.x = s.y = 0; s.pressAge = Infinity; // twenty of them rest in every step
       if (a.type === 'look' && this.pick(a.name, null) === a) { this.bot.takeLook(a.name); this.touch.takeLook(a.name); }
       return;
     }
@@ -591,8 +594,8 @@ export class Input<A extends Record<string, ActionDefs>> {
     const bot = this.bot.readValue(a.name), thumb = this.touch.readValue(a.name), virtual = Math.max(bot, thumb);
     const point = this.points.get(a.name) ?? d.pressPoint ?? 0.3;
     // Hysteresis on the trigger's travel, so a trembling finger does not chatter.
-    const p = this.half(s.pad, travel >= (s.pad.raw ? point * 0.65 : point), false, pressKind(d, 'pad'), a, dt);
-    const k = this.half(s.keys, key > 0, a.bind.keyButtons.some((c) => this.keysDown.get(c)?.again), pressKind(d, 'keys'), a, dt);
+    const p = this.half(s.pad, travel >= (s.pad.raw ? point * 0.65 : point), false, pressKind(d, 'pad'), a, dt, 'pad');
+    const k = this.half(s.keys, key > 0, a.bind.keyButtons.some((c) => this.keysDown.get(c)?.again), pressKind(d, 'keys'), a, dt, 'keys');
     const finger = virtual >= point;
     let down = p.down || k.down || finger;
     let press = p.press || k.press || (finger && !s.virtual);
@@ -612,31 +615,29 @@ export class Input<A extends Record<string, ActionDefs>> {
     s.downFor = down ? (press ? 0 : s.downFor + dt) : 0;
     if (press) s.pressAge = 0;
   }
-  private half(h: Half, raw: boolean, again: boolean | undefined, kind: PressKind, a: Action, dt: number): { down: boolean; press: boolean } {
+  private half(h: Half, raw: boolean, again: boolean | undefined, kind: PressKind, a: Action, dt: number, on: 'pad' | 'keys'): { down: boolean; press: boolean } {
     const edge = raw && (!h.raw || !!again);
     const ended = !raw && h.raw;
     const lasted = h.for;
     h.for = raw ? (edge ? 0 : h.for + dt) : 0; h.raw = raw;
     if (kind === 'press') return { down: raw, press: edge };
-    if (kind === 'tap') { const t = ended && lasted <= this.tapLimit(a); return { down: t, press: t }; }
+    if (kind === 'tap') { const t = ended && lasted < this.tapLimit(a, on); return { down: t, press: t }; }
     const first = raw && !h.fired && h.for >= ((a.def as ButtonDef).holdSeconds ?? 0.4);
     h.fired = raw && (h.fired || first);
     return { down: h.fired, press: first };
   }
-  /** A tap may last as long as the hold it shares its control with. */
-  private tapLimit(a: Action): number {
-    for (const b of this.table.values()) {
-      if (b === a || b.type !== 'button' || !overlap(a, b) || ![pressKind(b.def as ButtonDef, 'pad'), pressKind(b.def as ButtonDef, 'keys')].includes('hold')) continue;
-      if (b.bind.padButtons.some((c) => a.bind.padButtons.includes(c)) || b.bind.keyButtons.some((c) => a.bind.keyButtons.includes(c))) return (b.def as ButtonDef).holdSeconds ?? 0.4;
-    }
-    return (a.def as ButtonDef).holdSeconds ?? 0.3;
+  /** A tap is shorter than the hold it shares its control with on this device: at that moment the hold has come. */
+  private tapLimit(a: Action, on: 'pad' | 'keys'): number {
+    const of = (x: Action): readonly string[] => (on === 'pad' ? x.bind.padButtons : x.bind.keyButtons), mine = of(a);
+    for (const b of this.table.values()) if (b !== a && b.type === 'button' && overlap(a, b) && pressKind(b.def as ButtonDef, on) === 'hold' && of(b).some((c) => mine.includes(c))) return (b.def as ButtonDef).holdSeconds ?? 0.4;
+    return ((a.def as ButtonDef).holdSeconds ?? 0.3) + 1e-6;
   }
 
   private axis(a: Action, d: AxisDef, s: State, dt: number): void {
     let pad = 0;
     const b = a.bind;
     if (b.padAxis) pad = this.padAxisValue(b.padAxis, d.curve ?? 1);
-    if (b.padSide) pad = big(pad, Math.max(0, ...b.padSide.plus.map((c) => this.padValue(c))) - Math.max(0, ...b.padSide.minus.map((c) => this.padValue(c))));
+    if (b.padSide) { const v = Math.max(0, ...b.padSide.plus.map((c) => this.padValue(c))) - Math.max(0, ...b.padSide.minus.map((c) => this.padValue(c))); pad = big(pad, Math.sign(v) * Math.abs(v) ** (d.curve ?? 1)); }
     let key = 0;
     if (b.keySide) {
       const side = (cs: string[]): number => Math.max(0, ...cs.map((c) => this.keyValue(c, true)));
@@ -684,8 +685,7 @@ export class Input<A extends Record<string, ActionDefs>> {
   // ---- raw controls ---------------------------------------------------------------------------------------------
   private padValue(c: string): number {
     if (this.swallowed.has(`pad:${c}`)) return 0;
-    const i = (PAD_BUTTONS as readonly string[]).indexOf(c);
-    const v = this.padButtons[i >= 0 ? i : PAD_BUTTONS.length + (PAD_EXTRA_BUTTONS as readonly string[]).indexOf(c)] ?? 0;
+    const v = this.padButtons[ALL_PAD_BUTTONS.indexOf(c)] ?? 0;
     return c === 'L2' || c === 'R2' ? axial(v, 0.04, 0.96) : v;
   }
   private padStick(v: PadVector): { x: number; y: number; tilt: number } {
@@ -718,7 +718,7 @@ export class Input<A extends Record<string, ActionDefs>> {
   private ctrlSafe(c: string): boolean { return !(c === 'ControlLeft' || c === 'ControlRight') || !this.env.document || (this.keyboardLocked && !!this.env.document.fullscreenElement); }
   /** Controls that are down now must be let go before they mean anything in the new mode. */
   private swallow(): void {
-    [...PAD_BUTTONS, ...PAD_EXTRA_BUTTONS].forEach((c, i) => { if ((this.padButtons[i] ?? 0) > 0.1) this.swallowed.add(`pad:${c}`); });
+    ALL_PAD_BUTTONS.forEach((c, i) => { if ((this.padButtons[i] ?? 0) > 0.1) this.swallowed.add(`pad:${c}`); });
     for (const [c, k] of this.keysDown) { if (k.down) this.swallowed.add(`key:${c}`); k.presses = 0; k.wheel = 0; }
   }
   private key(c: string): KeyState { let k = this.keysDown.get(c); if (!k) { k = { down: false, presses: 0, again: false, wheel: 0 }; this.keysDown.set(c, k); } return k; }
@@ -757,9 +757,9 @@ export class Input<A extends Record<string, ActionDefs>> {
       if (p.mapping !== 'standard') { this.unsupportedPad = p.id; continue; }
       // While WebHID is on, the same DualSense is read from its own reports: in Bluetooth's full mode the Gamepad API can freeze.
       if (hid && /054c.*(0ce6|0df2)|dualsense/i.test(p.id)) continue;
-      seen.add(p.index); this.meet(p.index, p.id);
+      seen.add(p.index); this.meet(p.index, p.id); this.padLike ??= p;
       const now = p.buttons.map((b) => b.value);
-      if (this.watch(p.index, now, p.axes, dt)) { best = p; used = true; } else if (!used && this.activePad === p.index) best = p;
+      if (this.watch(p.index, now, p.axes, dt, p)) { best = p; used = true; } else if (!used && this.activePad === p.index) best = p;
     }
     if (hid) {
       seen.add(99); this.meet(99, 'DualSense (054c 0ce6, WebHID)');
@@ -778,7 +778,7 @@ export class Input<A extends Record<string, ActionDefs>> {
     this.padAxes = best ? best.axes : [0, 0, 0, 0];
     if (this.unfocused()) { this.padButtons = []; this.padAxes = [0, 0, 0, 0]; }
     if (this.env.within || this.env.hub) this.leaveToHub(dt);
-    for (const s of this.swallowed) if (s.startsWith('pad:')) { const i = [...PAD_BUTTONS, ...PAD_EXTRA_BUTTONS].indexOf(s.slice(4) as never); if ((this.padButtons[i] ?? 0) <= 0.1) this.swallowed.delete(s); }
+    for (const s of this.swallowed) if (s.startsWith('pad:')) { const i = ALL_PAD_BUTTONS.indexOf(s.slice(4)); if ((this.padButtons[i] ?? 0) <= 0.1) this.swallowed.delete(s); }
   }
   /**
    * On 52in1 two things on a controller are the hub's: PS, and Create with Options, which open its bar when they are held for a second. So whichever of the two goes down first
@@ -794,12 +794,12 @@ export class Input<A extends Record<string, ActionDefs>> {
     if (!down[0] && !down[1]) p.both = false; if (b.length > PS) b[PS] = 0;
   }
   private meet(i: number, id: string): void { if (!this.known.has(i)) { this.known.set(i, id); this.emit('pad', { id, connected: true }); } }
-  /** Device switching: a button press counts at once, a stick only when it is clearly pushed. Returns true if this pad was used. */
-  private watch(i: number, now: readonly number[], axes: readonly number[], dt: number): boolean {
+  /** Device switching: a button press counts at once, a stick only when it is clearly pushed. Returns true if this pad was used. `p`: that one is in the hand then, and whoever writes a prompt because of the press has to know which buttons it has. */
+  private watch(i: number, now: readonly number[], axes: readonly number[], dt: number, p: PadLike | null = null): boolean {
     const before = this.pads.get(i) ?? []; this.pads.set(i, [...now]); // Chrome reveals a pad by its first press, so that press counts
     if (this.unfocused()) return false;
     const used = now.some((v, b) => b !== PS && v >= 0.3 && (before[b] ?? 0) < 0.3);
-    if (used) this.signal('pad', 1, true);
+    if (used) { if (p) this.padLike = p; this.signal('pad', 1, true); }
     const tilt = Math.max(Math.hypot(axes[0] ?? 0, axes[1] ?? 0), Math.hypot(axes[2] ?? 0, axes[3] ?? 0));
     if (tilt > 0.35) { this.tracker.busy('pad'); this.idleSeconds = 0; this.signal('pad', (tilt - 0.3) * dt * 12, false); }
     return used;
@@ -817,8 +817,7 @@ export class Input<A extends Record<string, ActionDefs>> {
 
   private listenStep(): void {
     const l = this.listening!;
-    const names = [...PAD_BUTTONS, ...PAD_EXTRA_BUTTONS];
-    const down = names.filter((c, i) => (this.padButtons[i] ?? 0) > 0.6 && !this.swallowed.has(`pad:${c}`));
+    const down = ALL_PAD_BUTTONS.filter((c, i) => (this.padButtons[i] ?? 0) > 0.6 && !this.swallowed.has(`pad:${c}`));
     if (down.includes('options') || (this.keysDown.get('Escape')?.presses ?? 0) > 0) { l.done(null); return; }
     if (l.device === 'pad') { const c = down.find((x) => x !== 'ps'); if (c) l.done(c); return; }
     for (const [c, k] of this.keysDown) if (k.presses > 0 && !this.swallowed.has(`key:${c}`)) { l.done(c); return; }
@@ -866,6 +865,7 @@ export class Input<A extends Record<string, ActionDefs>> {
       if (!c || fromTouch(e)) return;
       if (e.button !== 0 && bound(c)) e.preventDefault(); // no middle-click scrolling, no history back
       if (this.mouse?.press(e.target)) { this.signal('kbm', 1, true); return; }
+      if ((e.target as Element | null)?.closest?.('[data-do=back]')) this.cancelRebind(); // the way out of the page is no new button for anything
       if (!this.listening && (e.target as Element | null)?.closest?.('button, a, input, select, [data-ui]')) { this.signal('kbm', 1, true); return; }
       this.keyDown(c);
     }, { signal });
@@ -951,7 +951,7 @@ export function browserEnv(): InputEnv {
   try { storage = g.window?.localStorage ?? null; } catch { /* blocked by the player's privacy settings */ }
   return {
     window: g.window ?? null, document: g.document ?? null, hub: g.window ? hubSettings() : null, hid: undefined, storage,
-    getGamepads: () => (nav?.getGamepads ? (nav.getGamepads() as unknown as ArrayLike<PadLike | null>) : []),
+    getGamepads: () => (g.window ? (gamepads() as unknown as ArrayLike<PadLike | null>) : []),
     vibrate: (p) => (nav?.userActivation?.hasBeenActive === false ? false : (nav?.vibrate?.(p) ?? false)), // Chrome logs an error before the first tap
     layoutMap: () => nav?.keyboard?.getLayoutMap?.(),
     coarse: !!g.window?.matchMedia?.('(hover: none) and (pointer: coarse)').matches, within: !!g.window && g.window.parent !== g.window,

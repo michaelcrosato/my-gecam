@@ -81,9 +81,8 @@ export class Marks {
     for (let i = 0; i < this.total; i++) {
       const h = this.held[i];
       if (!h) continue;
-      const a = h.on.matrixWorld.elements, b = h.seen.elements;
       if (!attached(h.on)) { m.makeScale(0, 0, 0).setPosition(0, -1e4, 0); this.mesh.setMatrixAt(i, m); delete this.held[i]; this.dirty = 2; continue; }
-      if (a[12] === b[12] && a[13] === b[13] && a[14] === b[14] && a[0] === b[0] && a[2] === b[2] && a[4] === b[4]) continue;
+      if (h.on.matrixWorld.equals(h.seen)) continue;
       h.seen.copy(h.on.matrixWorld); this.mesh.setMatrixAt(i, m.multiplyMatrices(h.on.matrixWorld, h.local)); this.dirty = 2;
     }
     if (this.dirty) { this.dirty--; this.mesh.instanceMatrix.needsUpdate = true; this.data.needsUpdate = true; }

@@ -81,7 +81,7 @@ function hook(s: Session): void {
   s.engine.gpu.profile = true;
   const { args = {}, tune = {}, choose = {}, together = null, keys = false, captions = null } = (globalThis as any).__gecamTools ?? {}; if (captions) s.settings.set('captions', captions);
   s.replays = false; s.asPlayer = true; s.args = args; s.dev.from(tune); s.choices.from(choose);
-  let tail = 60; const spent = { step: 0, draw: 0 };
+  let tail = 60; const spent = { step: 0, draw: 0 }, empty = (): void => { s.saved.locked = false; s.saved.clear(); }; // every run of the tools starts with nothing kept, whatever the one before was
   /** Texts that were shown and stand in no line of the page: nobody could translate them. No results are shown here, so theirs are asked for. */
   const unlisted = () => { const o = s.run.over; if (o) { if (o.title) show('end_title', o.title); for (const l of o.lines ?? []) show('end_line', String(l)); for (const p of o.players ?? []) show('who', p.name); } return [...tongue.missing.values()]; };
   /** What the packer tells 52in1: which buttons the game reads, whether somebody else films the player, whether he drives, what it does with a DualSense. */
@@ -101,7 +101,7 @@ function hook(s: Session): void {
     /** For the loading screen of the finished page: the game's name, how long each stage of the last start took, and the style that dresses it. */
     start: () => ({ title: s.spec.title, took: s.took, style: s.spec.style ?? styleFor(s.spec) }),
     // No seed arrives as null from outside: it must mean the same run in every tool.
-    begin: (demo: boolean, seed?: number | null, title = false, scene: Scene | null = null) => { tail = 60; s.asPlayer = !title; s.saved.clear(); s.scene = scene; return s.begin(demo, seed ?? undefined); },
+    begin: (demo: boolean, seed?: number | null, title = false, scene: Scene | null = null) => { tail = 60; s.asPlayer = !title; empty(); s.scene = scene; return s.begin(demo, seed ?? undefined); },
     /** From one of the checkpoints a run came by, as `status` named them with that run's seed. The run that starts there has a list of its own. */
     resume: (data: unknown, seed: number) => { tail = 60; s.scene = null; return s.begin(true, seed, data); },
     /**
@@ -119,12 +119,12 @@ function hook(s: Session): void {
       }
       return this.status();
     },
-    status: () => ({ where: s.run.over ? [] : s.report(), seed: s.run.seed, time: +s.run.time.toFixed(2), over: s.run.over, phase: s.phase, journal: s.run.journal, notes: [...s.run.notes], used: [...s.assets.used], open: [...s.assets.open], points: s.run.points, /** Seconds since the autopilot's man last got a metre further. */ stands: s.stands, moon: (s.run as any).sky?.moonlight, dropped: s.run.dropped, parts: s.run.parts, timings: s.engine.gpu.timings, /** Milliseconds of processor for each sixtieth of a second: the step, and its share of a picture. */ cpu: spent.step + (spent.draw * s.engine.view.model.rate) / 60, rays: s.engine.rays.stats, ...about(), trial: s.trial && { id: s.trial.id, score: s.trial.score, target: s.trial.target, label: s.trial.label, over: s.trial.over }, unlisted: unlisted(), /** Lines that were said and have no recording. */ mute: (s.run as any).sound?.murmured?.size ?? 0 }),
+    status: () => ({ where: s.run.over ? [] : s.report(), seed: s.run.seed, time: +s.run.time.toFixed(2), over: s.run.over, phase: s.phase, journal: s.run.journal, notes: [...s.run.notes], used: [...s.assets.used], open: [...s.assets.open], seeded: [...s.assets.seeded], points: s.run.points, /** Seconds since the autopilot's man last got a metre further. */ stands: s.stands, moon: (s.run as any).sky?.moonlight, dropped: s.run.dropped, parts: s.run.parts, timings: s.engine.gpu.timings, /** Milliseconds of processor for each sixtieth of a second: the step, and its share of a picture. */ cpu: spent.step + (spent.draw * s.engine.view.model.rate) / 60, rays: s.engine.rays.stats, ...about(), trial: s.trial && { id: s.trial.id, score: s.trial.score, target: s.trial.target, label: s.trial.label, over: s.trial.over }, unlisted: unlisted(), /** Lines that were said and have no recording. */ mute: (s.run as any).sound?.murmured?.size ?? 0 }),
     /** The game's own description, as far as it is words and numbers: for the head of its page. */
     spec: () => JSON.parse(JSON.stringify(s.spec)),
     /** A challenge from its beginning to its end, without pictures: by the autopilot, or by somebody who does nothing (null) or holds one thing down all the time, [action, how far]. */
     trial: async (id: string, seed: number, lazy?: [string, number | [number, number]] | null) => {
-      tail = 60; s.asPlayer = true; s.saved.clear(); s.scene = { challenge: id }; await s.begin(lazy === undefined, seed); const bot = s.input.bot, t = s.trial!;
+      tail = 60; s.asPlayer = true; empty(); s.scene = { challenge: id }; await s.begin(lazy === undefined, seed); const bot = s.input.bot, t = s.trial!;
       for (let n = 1; !t.over && !s.run.over && n < 60 * 700; n++) { if (lazy) { const [a, v] = lazy; if (Array.isArray(v)) bot.vector(a, v[0], v[1]); else bot.set(a, v); } s.step(); if (s.engine.due) (s.engine as any).pictureDebt -= 1; if (n % 600 === 0) await new Promise((r) => setTimeout(r)); }
       return { ...(t.over ?? t.end(!!s.run.over?.won)), seconds: s.run.time - t.from, of: t.seconds };
     },

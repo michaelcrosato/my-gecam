@@ -10,8 +10,10 @@ let px = 0, py = 0, pz = 0, best = 0;
 const below = (s: any): void => {
   if (s.object.userData.vehicle) return;
   const e = s.toLocal.elements;
-  if (!s.mesh.ray(e[0] * px + e[4] * py + e[8] * pz + e[12], e[1] * px + e[5] * py + e[9] * pz + e[13], e[2] * px + e[6] * py + e[10] * pz + e[14], -e[4], -e[5], -e[6], best, raw)) return;
-  const m = s.toWorld.elements; let nx = m[0] * raw.nx + m[4] * raw.ny + m[8] * raw.nz, ny = m[1] * raw.nx + m[5] * raw.ny + m[9] * raw.nz, nz = m[2] * raw.nx + m[6] * raw.ny + m[10] * raw.nz; const l = (ny < 0 ? -1 : 1) / (Math.hypot(nx, ny, nz) || 1);
+  if (!s.mesh.ray(e[0] * px + e[4] * py + e[8] * pz + e[12], e[1] * px + e[5] * py + e[9] * pz + e[13], e[2] * px + e[6] * py + e[10] * pz + e[14], -e[4], -e[5], -e[6], best, raw, false, true)) return; // straight down, however the floor itself is turned: its seams are a hair wider then
+  const m = s.toWorld.elements; let nx = m[0] * raw.nx + m[4] * raw.ny + m[8] * raw.nz, ny = m[1] * raw.nx + m[5] * raw.ny + m[9] * raw.nz, nz = m[2] * raw.nx + m[6] * raw.ny + m[10] * raw.nz;
+  const sx = m[0] * m[0] + m[1] * m[1] + m[2] * m[2], sy = m[4] * m[4] + m[5] * m[5] + m[6] * m[6], sz = m[8] * m[8] + m[9] * m[9] + m[10] * m[10]; if (Math.abs(sx - sy) + Math.abs(sx - sz) > 1e-6 * sx) { nx = e[0] * raw.nx + e[1] * raw.ny + e[2] * raw.nz; ny = e[4] * raw.nx + e[5] * raw.ny + e[6] * raw.nz; nz = e[8] * raw.nx + e[9] * raw.ny + e[10] * raw.nz; } // stretched more one way than the other: a slope leans otherwise than its picture
+  const l = (ny < 0 ? -1 : 1) / (Math.hypot(nx, ny, nz) || 1);
   nx *= l; ny *= l; nz *= l;
   if (ny < 0.3) return;
   best = raw.t; spot.hit = true; spot.y = py - raw.t; spot.nx = nx; spot.ny = ny; spot.nz = nz; spot.surface = s.surface;
@@ -41,14 +43,15 @@ export interface Ball { x: number; y: number; z: number; r: number }
 /** What the bodywork ran into during a step, worst first. */
 export interface Knock { speed: number; x: number; y: number; z: number; nx: number; ny: number; nz: number; surface: Surface; scrape: number }
 
-const MAX = 160;
+/** Room for this many triangles at first; a finely divided wall makes it grow. The last number is a wall in pieces of a centimetre. */
+const MAX = 160, MOST = 40960;
 /** Triangles near one vehicle: three corners and the side it came from. Every vehicle keeps its own. */
-export class Walls { n = 0; readonly t = new Float64Array(MAX * 12); readonly kinds: Surface[] = []; }
+export class Walls { n = 0; t = new Float64Array(MAX * 12); readonly kinds: Surface[] = []; }
 let into: Walls, car: Chassis, roomy = false;
 const c0 = new Vector3(), e0 = new Vector3();
 let sol: any = null;
 const take = (t: number): void => {
-  if (into.n >= MAX) return;
+  if (into.n * 12 >= into.t.length) { if (into.n >= MOST) return; const t = new Float64Array(into.t.length * 2); t.set(into.t); into.t = t; }
   const T = into.t, P = sol.mesh.pos, i = t * 9, m = sol.toWorld.elements, o = into.n * 12;
   for (let k = 0; k < 3; k++) { const x = P[i + k * 3], y = P[i + k * 3 + 1], z = P[i + k * 3 + 2]; T[o + k * 3] = m[0] * x + m[4] * y + m[8] * z + m[12]; T[o + k * 3 + 1] = m[1] * x + m[5] * y + m[9] * z + m[13]; T[o + k * 3 + 2] = m[2] * x + m[6] * y + m[10] * z + m[14]; }
   const ux = T[o + 3] - T[o], uy = T[o + 4] - T[o + 1], uz = T[o + 5] - T[o + 2], vx = T[o + 6] - T[o], vy = T[o + 7] - T[o + 1], vz = T[o + 8] - T[o + 2]; let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; const l = Math.hypot(nx, ny, nz); if (l < 1e-9) return;
@@ -69,7 +72,7 @@ export function gather(w: World, c: Chassis, half: [number, number, number], dt:
   roomy = c.uy < 0.86 || c.grounded < 2; for (const q of c.wheels) if (q.up > c.d.travel) roomy = true;
   const up = half[1] - c.cg; // middle of the body above the centre of mass
   c0.set(c.px + c.ux * up + mx, c.py + c.uy * up + my, c.pz + c.uz * up + mz); e0.set(ex + Math.abs(mx) + 0.05, ey + Math.abs(my) - (roomy ? 0 : 0.12), ez + Math.abs(mz) + 0.05);
-  lo.copy(c0).sub(e0); hi.copy(c0).add(e0); w.around(lo, hi, near);
+  lo.copy(c0).sub(e0); hi.copy(c0).add(e0); w.around(lo, hi, near); sol = into = car = null as any; // or the last wall would hold its world when that is over
 }
 
 const q = { x: 0, y: 0, z: 0 };

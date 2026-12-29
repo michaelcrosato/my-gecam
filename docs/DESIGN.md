@@ -44,7 +44,9 @@ export default game({
 
 - library ids that stand as plain strings in the source, with what they need themselves;
 - what a whole run of the autopilot used, and a moment from each checkpoint it came by;
-- the kit of every place that has no `seed` of its own (it is another place in another run); a place with a seed gives only what it used.
+- the kit of every place that has no `seed` of its own (it is another place in another run); a place with a seed gives only what it used, and one
+  that no test run came by its kit, as far as the engine says which it has made (`seeded` in the survey). The engine says only name and seed: when the source
+  has one seed with different options, it counts as not seen.
   Streets have a kit for every kind (`place:street:suburb`) and a smaller one without houses to enter (`place:street:suburb:fronts`); homes have one for abandoned
   ones and one without garden or street (`engine/src/place/buildings/kits.ts`). The test run notes which it was, and `kitsFor` adds what the other calls in the source
   name, because a player goes where the autopilot did not. If a call works its kind out, every kind counts that stands in the source as a word; what cannot be told

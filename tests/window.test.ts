@@ -120,9 +120,11 @@ describe('in the browser', { timeout: 1500000 }, () => {
     /** Pulls the window to that size and waits until the picture has its shape. */
     const size = async (w: number, h: number) => { await s.page.setViewport({ width: w, height: h }); await until(() => eval_((w: number) => innerWidth === w, w)); await wait(200); const { samples, lines } = shapeOf(w / h); await shown(samples, lines); };
     test('goes on with the same run, fills the page at once, and keeps its exposure', async () => {
-      await eval_(() => (globalThis as any).__gecamSession.begin(false, 1)); await wait(soft ? 8000 : 2500); const was = await now(); assert.equal(was.phase, 'play');
+      await eval_(() => (globalThis as any).__gecamSession.begin(false, 1)); await until(async () => (await now()).time > 2.5); const was = await now(); assert.equal(was.phase, 'play');
+      // Where the picture lies two rounds of the page after the window has changed: long before the new one can be there.
+      await eval_(() => addEventListener('resize', () => requestAnimationFrame(() => requestAnimationFrame(() => { const c = document.querySelector('#picture')!.getBoundingClientRect(); (globalThis as any).atOnce = [c.x, c.y, c.width, c.height]; }))));
       for (const [w, h] of [...WINDOWS, [1280, 720]]) {
-        await s.page.setViewport({ width: w, height: h }); await until(async () => (await now()).box[2] === w, soft ? 90000 : 140); const early = await now(); assert.deepEqual(early.box, [0, 0, w, h], 'until the new picture is there the old one is stretched'); // which takes at least 150 ms
+        await eval_(() => { (globalThis as any).atOnce = null; }); await s.page.setViewport({ width: w, height: h }); await until(async () => !!(await eval_(() => (globalThis as any).atOnce))); const early = await now(); assert.deepEqual(await eval_(() => (globalThis as any).atOnce), [0, 0, w, h], 'until the new picture is there the old one is stretched');
         await size(w, h); const then = await now(), { samples, lines } = shapeOf(w / h); assert.deepEqual([then.lines, then.count, then.phase, then.waits], [[samples, lines], was.count, 'play', false], `${w} x ${h}`); assert.ok(then.time > early.time, 'the run stands still'); near(then.exposure, was.exposure, 0.6, `stops at ${w} x ${h}`);
         const e = edges(await s.page.screenshot(undefined, { source: 'page' })); for (const k of ['left', 'right', 'top', 'foot']) assert.ok(e[k] > 0.3, `${w} x ${h}: ${k} ${e[k].toFixed(2)}`);
       }
@@ -150,10 +152,10 @@ describe('in the browser', { timeout: 1500000 }, () => {
     });
     test('a clip has the shape of the window it was made in, and turning a phone does not lose the last minute', async () => {
       const clip = (seconds: number) => s.page.evalWith({ timeout: 120000 }, async (n: number) => { const c = (globalThis as any).__gecamSession.clip; if (!c) return null; const k = await c.take(n), v = document.createElement('video'); v.muted = true; v.src = URL.createObjectURL(k.blob); await new Promise((r, no) => { v.onloadedmetadata = r; v.onerror = () => no(new Error(`the clip cannot be played: ${v.error?.message}`)); }); return { size: [v.videoWidth, v.videoHeight], seconds: k.seconds }; }, seconds);
-      const low = await eval_(() => (globalThis as any).__gecamSession.engine.low), of = (w: number, h: number) => clipSize(shapeOf(w / h), low); // a weak machine saves a smaller one
+      if ((await now()).phase !== 'play') await eval_(() => (globalThis as any).__gecamSession.begin(false, 1)); const low = await eval_(() => (globalThis as any).__gecamSession.engine.low), of = (w: number, h: number) => clipSize(shapeOf(w / h), low); // a weak machine saves a smaller one
       // The longer one of two is handed out, so the one that runs now has to be longer than what the tests before have left.
       const counts = (seconds: number) => until(() => eval_((s: number) => { const c = (globalThis as any).__gecamSession.clip; return !c || c.r.seconds > Math.max(s, c.old?.seconds ?? 0); }, seconds), soft ? 180000 : 25000);
-      await size(1280, 720); await counts(4); const wide = await clip(60); if (!wide) return; assert.deepEqual(wide.size, of(1280, 720));
+      await size(1280, 720); await counts(4); const wide = await clip(60); if (!wide) return assert.equal(await eval_(() => typeof VideoEncoder), 'undefined', 'there is no clip, though this browser could make one'); assert.deepEqual(wide.size, of(1280, 720));
       await size(390, 844); await wait(1200); const just = await clip(60); assert.deepEqual(just!.size, of(1280, 720), 'just after the turn the minute before is worth more'); assert.ok(just!.seconds >= wide.seconds - 1.1, `${just!.seconds} s of ${wide.seconds}`); // a clip begins with a whole picture, and there is one every second
       await counts(8); const tall = await clip(60); assert.deepEqual(tall!.size, of(390, 844)); if (!low) assert.deepEqual(tall!.size, [568, 1224]); assert.ok(tall!.seconds > 8, `${tall!.seconds} s`); assert.deepEqual(errors(), []);
     });

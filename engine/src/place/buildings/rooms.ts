@@ -91,8 +91,8 @@ export function openUp(plan: Plan, rng: Random, o: { doors?: RoomsOptions['doors
     }
   });
 }
-/** Every room gets its own name: bedroom, bedroom2, ... */
-export function nameRooms(rooms: PlanRoom[]): void { const seen = new Map<string, number>(); for (const r of rooms) { const n = (seen.get(r.name) ?? 0) + 1; seen.set(r.name, n); if (n > 1) r.name += n; } }
+/** Every room gets its own name: bedroom, bedroom2, ... and none that another one has already. */
+export function nameRooms(rooms: PlanRoom[]): void { const seen = new Map<string, number>(), all = new Set(rooms.map((r) => r.name)); for (const r of rooms) { const { name } = r; let n = (seen.get(name) ?? 0) + 1; if (n > 1) { while (all.has(name + n)) n++; all.add((r.name += n)); } seen.set(name, n); } }
 
 /** Rooms from a drawn plan or a list, with walls, doors, windows, stairs, light and furniture. */
 export function rooms(g: Game, opts: RoomsOptions = {}): BuiltHouse {
@@ -114,7 +114,7 @@ export function rooms(g: Game, opts: RoomsOptions = {}): BuiltHouse {
     void w;
     // Storeys share one origin, so they must be drawn to the same width: pad them.
     const lines = texts.map((t) => { const l = t.replace(/\t/g, ' ').split('\n').filter((q) => q.trim()), cut = Math.min(...l.map((q) => q.length - q.trimStart().length)); return l.map((q) => q.slice(cut).trimEnd()); }), cols = Math.max(...lines.flatMap((l) => l.map((q) => q.length))), rows = Math.max(...lines.map((l) => l.length));
-    lines.forEach((l, level) => { const st: { rect: [number, number, number, number]; up: Stairs['up'] }[] = [], start = list.length; readText([...l.map((q) => q.padEnd(cols, '.')), ...Array.from({ length: rows - l.length }, () => '.'.repeat(cols))].join('\n').replace(/ /g, '.'), level, v.cell, names, list, st); for (const q of st) { const cx = (q.rect[0] + q.rect[2]) / 2, cz = (q.rect[1] + q.rect[3]) / 2, room = list.findIndex((r, i) => i >= start && r.rects.some((k) => cx > k[0] && cx < k[2] && cz > k[1] && cz < k[3])); if (level + 1 < storeys) flights.push({ level, rect: q.rect, up: q.up, room }); } });
+    lines.forEach((l, level) => { const st: { rect: [number, number, number, number]; up: Stairs['up'] }[] = [], start = list.length; readText([...l.map((q) => q.padEnd(cols, '.')), ...Array.from({ length: rows - l.length }, () => '.'.repeat(cols))].join('\n').replace(/ /g, '.'), level, v.cell, names, list, st); for (const q of st) { const cx = (q.rect[0] + q.rect[2]) / 2, cz = (q.rect[1] + q.rect[3]) / 2, room = list.findIndex((r, i) => i >= start && r.rects.some((k) => cx > k[0] - 1e-6 && cx < k[2] + 1e-6 && cz > k[1] - 1e-6 && cz < k[3] + 1e-6)); /* the middle of an even number of letters lies on the line between two */ if (level + 1 < storeys) flights.push({ level, rect: q.rect, up: q.up, room }); } });
   }
   if (!list.length) fail(W, 'there are no rooms', "draw a plan: plan: 'LLLKK\\nLLLKK\\nHHHHH'.");
   nameRooms(list);

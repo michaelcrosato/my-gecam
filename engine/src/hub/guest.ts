@@ -63,10 +63,12 @@ export class Follower extends World {
     for (const p of run.players as readonly Any[]) { at(p, 1); at(p.g.engine.eye, 1); } return out;
   }
   protected start(): void {
-    apart(this.state, { of: (o) => this.names.of(o) ?? this.partOf(o) }, this.kept());
+    const kept = this.kept(); if (kept.has(this.state)) this.state = (this.state as Vector3).clone(); // where somebody is, and nothing else: he is moved as all others are, and never by a word about the state
+    apart(this.state, { of: (o) => this.names.of(o) ?? this.partOf(o) }, kept);
     const { run } = this, all = run.players as readonly Player[]; this.telling.counts = false; for (const p of all) if (p.here) this.me = p; else this.others.set(p.n, new Mover(p)); this.presses = new Presses((this.me as Any).g.input);
     for (const [w, x] of this.all()) this.facts.set(w, this.plain(x.facts())); for (const p of all) { this.facts.set(`F${p.n}`, this.plain(p.fate())); this.facts.set(`P${p.n}`, this.plain(p.facts())); }
     for (const [n, u] of run.things!.all<Any>('use')) u.when = this.offered(n, u.when); this.said.set('me', this.plain(this.me.facts())); this.wishes.push(['sum', run.things!.sum(), run.things!.counts()]);
+    const { lastAsked: it } = (this.me as Any).g.ui; if (it) this.question = { it, n: -1 }; // asked by the first step, which every copy has taken for itself, and maybe over by now: Guest.asked
   }
 
   /** Is a thing there for him? Its own condition may ask for what only the other copy knows, so that one's word comes first, once it has given it. */
@@ -89,7 +91,7 @@ export class Follower extends World {
 
   // ---- before a step --------------------------------------------------------------------------------------------
   before(n: number): void {
-    this.n = n; for (const { d, sent } of this.inbox.splice(0)) this.trust(() => this.moved(d, sent)); const now = n * DT, { run, events } = this, t = (this.shown = Math.max(this.shown, now - this.delay.back(now))); while (events.length && events[0]![0] * DT <= t) { const e = events.shift()!; this.trust(() => this.happens(e)); }
+    this.n = n; this.counted = this.presses.count(); /* before the step: what his own torch or his hands have taken up is used up behind it, and the rules want to know of it as well */ for (const { d, sent } of this.inbox.splice(0)) this.trust(() => this.moved(d, sent)); const now = n * DT, { run, events } = this, t = (this.shown = Math.max(this.shown, now - this.delay.back(now))); while (events.length && events[0]![0] * DT <= t) { const e = events.shift()!; this.trust(() => this.happens(e)); }
     for (const m of this.others.values()) if (!m.p.gone) m.give(now); if (this.prompt) (this.me as Any).g.ui.offer(...this.prompt);
     for (const x of this.tracks.values()) {
       const thing = x.rests ? null : run.things!.get<Any>(TOLD[x.kind].kind, x.n); if (!thing || (TOLD[x.kind].kind === 'vehicle' && this.moves(thing))) continue; const at = TOLD[x.kind].kind === 'vehicle' ? this.carried(thing, x.track, now) : x.track.view(now); if (!at) continue;
@@ -159,7 +161,7 @@ export class Follower extends World {
 
   // ---- after a step ---------------------------------------------------------------------------------------------
   tell(n: number): void {
-    this.n = n; const { me, wheel, wishes } = this, things = this.run.things!, to = this.round.host, c = me.vehicle as Car | null, mine = c && wheel.mine && (c as Any).take ? c : null; this.counted = this.presses.count();
+    this.n = n; const { me, wheel, wishes } = this, things = this.run.things!, to = this.round.host, c = me.vehicle as Car | null, mine = c && wheel.mine && (c as Any).take ? c : null;
     if (mine?.contact && mine.contact.speed > 0.6 && (n - this.bumped > 6 || mine.contact.speed > 4)) { this.bumped = n; this.ask('bump', me.n, mine.contact.speed, SURFACES.indexOf(mine.contact.surface), things.of(mine.contact.car)); }
     if (n % SELDOM === 0) { const f = this.news('me', me.facts(), this.said); if (f !== undefined) wishes.push(['facts', f]); if (mine) { const w = things.word(mine)!, q = this.news(w, mine.facts(), this.said); if (q !== undefined) wishes.push(['car', w, q]); } }
     if (this.question?.it.done) { wishes.push(['answer', this.speech.take(this.question.it.value ?? ''), this.question.n]); this.question = null; } if (wishes.length && this.round.send(wishes, { reliable: true, to })) this.wishes = [];

@@ -85,12 +85,26 @@ test('light matches an exact calculation, bounces included', { timeout: 600000 }
   } finally { await s.close(); }
 });
 
+test('daylight comes through a window on whatever draws', { timeout: 600000 }, async () => {
+  const s = await Stage.open(dir('box'), { gpu });
+  try {
+    // Its light comes from as far as the sky, and not every card has room for that number in a picture: where it became no number at all, half of the light was thrown away with it.
+    await s.page.eval(() => { (globalThis as any).gecam.session.args = { day: 'lamp' }; }); await s.call('begin', false, 1); await s.call('advance', soft ? 3 : 5, soft ? 3 : 8);
+    // The lit picture before the camera touches it, in cd/m2: floor, far wall and side wall, each a mean of 9 x 9 pixels.
+    const seen: number[] = await s.page.evalWith({ timeout: 300000 }, async () => {
+      const e = (globalThis as any).gecam.session.engine, v = e.view, t = v.lighting.color, d = e.gpu.device, W = t.width, H = t.height, row = Math.ceil((W * 8) / 256) * 256, b = d.createBuffer({ size: row * H, usage: 9 }), enc = d.createCommandEncoder(); enc.copyTextureToBuffer({ texture: t }, { buffer: b, bytesPerRow: row }, [W, H]); d.queue.submit([enc.finish()]); await b.mapAsync(1);
+      const u = new Uint16Array(b.getMappedRange()), half = (h: number) => { const x = (h >> 10) & 31, m = h & 1023; return x ? 2 ** (x - 15) * (1 + m / 1024) : 2 ** -14 * (m / 1024); }, V = v.camera.position.constructor;
+      return [[0.4, 0, -0.6], [0.4, 1.2, -2.5], [2.5, 1.2, -1.6]].map((p) => { const q = new V(...p).project(v.camera), x = Math.round((q.x * 0.5 + 0.5) * W), y = Math.round((0.5 - q.y * 0.5) * H); let sum = 0; for (let j = -4; j <= 4; j++) for (let i = -4; i <= 4; i++) sum += half(u[((y + j) * row) / 2 + (x + i) * 4 + 1]); return (sum / 81) * v.lighting.fd[40]; });
+    }), right = [123, 122, 115]; // measured on a graphics card
+    seen.forEach((x, i) => assert.ok(Math.abs(x / right[i]! - 1) < 0.2, `${seen.map((x) => x.toFixed(1)).join(', ')} cd/m2 instead of ${right.join(', ')}`));
+  } finally { await s.close(); }
+});
 test('a player starts, plays, pauses and saves a video clip', { timeout: 600000 }, async () => {
   const s = await Stage.open(dir('smoke'), { gpu, page: true, width: 1280, height: 720 });
   try {
     const p = s.page, phase = () => p.eval(() => (globalThis as any).__gecamSession.phase), until = async (want: string, ms: number) => { for (let t = 0; t < ms; t += 100) { if ((await phase()) === want) return; await new Promise((r) => setTimeout(r, 100)); } assert.fail(`still in "${await phase()}", expected "${want}"`); };
     await p.press('Enter', 80); await until('play', 60000);
-    await new Promise((r) => setTimeout(r, soft ? 12000 : 4000));
+    await p.waitFor(() => { const c = (globalThis as any).__gecamSession.clip; return !!c && c.r.seconds > 1.5; }, { timeout: 120000 });
     const clip = await p.evalWith({ timeout: 120000 }, async () => { const c = (globalThis as any).__gecamSession.clip; if (!c) return null; const k = await c.take(3), b = new Uint8Array(await k.blob.arrayBuffer()); return { seconds: k.seconds, bytes: b.length, head: String.fromCharCode(...b.subarray(4, 8)), name: k.name }; });
     assert.ok(clip, 'the browser could not encode video'); assert.equal(clip.head, 'ftyp'); assert.ok(clip.seconds > 1 && clip.bytes > 20000, JSON.stringify(clip)); assert.equal(clip.name, 'smoke-test.mp4');
     await p.press('Escape', 80); await until('pause', 20000); await p.press('Enter', 80); await until('play', 20000);

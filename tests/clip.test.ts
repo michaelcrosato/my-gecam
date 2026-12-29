@@ -28,6 +28,8 @@ const saved = (h: Page): Promise<{ seconds: number; pictures: number; longest: n
 const seconds = (h: Page): Promise<number> => h.eval(() => (globalThis as any).__gecamSession.clip?.r.seconds ?? -1);
 /** A run that is on, with so many seconds of it on the clip. */
 async function played(s: number): Promise<Page> { const h = await open('tv'); await h.key('Enter'); await h.until('play'); await more(h, s); return h; }
+/** Until no more pictures come in: a slow machine still has some on the way when the filming is over. */
+const quiet = async (h: Page): Promise<void> => { const n = (): Promise<number> => h.eval(() => (globalThis as any).__gecamSession.clip.r.stats.encoded); let was = -1, now = await n(); for (let i = 0; now !== was; now = await n()) { assert.ok(i++ < 40, `pictures go on coming in: ${now}`); was = now; await wait(STANDING * 400); } };
 const more = async (h: Page, s: number): Promise<void> => { const from = Math.max(0, await seconds(h)); await h.soon(`no ${s} s of clip`, async () => (await seconds(h)) > from + s, async () => `it holds ${await seconds(h)} s`); };
 
 describe('a saved clip', () => {
@@ -38,8 +40,8 @@ describe('a saved clip', () => {
     assert.ok(after.seconds > before.seconds + 1.9, `what was played before the pause is gone: ${say}`); assert.ok(after.longest < STANDING, `a picture stands: ${say}`); assert.ok(after.seconds < before.seconds + 20, say); assert.ok(Math.abs(after.sound - after.seconds) < (STANDING > 2 ? STANDING : 0.4), `the sound is of another length: ${say}`); await h.close();
   });
   test('holds the end of the run while the results are up, a few seconds of them and no more, and goes on with the next try', async () => {
-    const h = await played(4), before = await seconds(h); await h.eval(() => (globalThis as any).__gecamSession.run.end({ won: false, title: 'CRASHED' })); await h.until('over'); await later(h, 2.9); await wait(600); const first = await saved(h);
-    await later(h, 66); await wait(1500); const late = await saved(h), say = JSON.stringify({ before, first, late }); assert.ok(late.seconds > before + 1.5, `the end of the run is gone: ${say}`); assert.equal(late.pictures, first.pictures, `the results go on filling it: ${say}`); assert.ok(late.longest < STANDING, say);
+    const h = await played(4), before = await seconds(h); await h.eval(() => (globalThis as any).__gecamSession.run.end({ won: false, title: 'CRASHED' })); await h.until('over'); await later(h, 2.9); await quiet(h); const first = await saved(h);
+    await later(h, 66); await wait(1500); await quiet(h); const late = await saved(h), say = JSON.stringify({ before, first, late }); assert.ok(late.seconds > before + 1.5, `the end of the run is gone: ${say}`); assert.equal(late.pictures, first.pictures, `the results go on filling it: ${say}`); assert.ok(late.longest < STANDING, say);
     await h.eval(() => void (globalThis as any).__gecamSession.screens.go(false)); await h.until('play');
     // A slow machine has filled the minute by now. Then a clip gets no longer: what counts is that pictures come in.
     const full = late.seconds > 60, taken = (): Promise<number> => h.eval(() => (globalThis as any).__gecamSession.clip.r.stats.encoded); if (full) { const n = await taken(); await h.soon('the next try is not filmed', async () => (await taken()) > n + 2); } else await more(h, 2);

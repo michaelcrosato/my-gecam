@@ -7,7 +7,7 @@ import type { World } from '../world/index.ts';
 import type { Plan } from './bump.ts';
 import { type Sleeves, sleevesOf } from './cloth.ts';
 import { type Ball, ballsOf, feel, floorBelow, gather, type Knock, resolve, spot, Walls } from './ground.ts';
-import { Chassis } from './physics.ts';
+import { Chassis, type Wheel } from './physics.ts';
 import { type DriveSpec, G, type ShapeSpec } from './spec.ts';
 import type { Livery } from './livery.ts';
 import type { Wear } from './wear.ts';
@@ -41,7 +41,7 @@ const hundredths = (x: number): number => Math.round(x * 100) / 100;
 export interface Dent { x: number; y: number; z: number; nx: number; ny: number; nz: number; speed: number }
 export type Help = 'easy' | 'normal' | 'off';
 /** How much the car helps: steering that catches slides, feet that feel the grip, a calming hand on the turning. */
-const HELP: Record<Help, { hands: number; care: number; calm: number }> = { easy: { hands: 0.85, care: 0.97, calm: 0.75 }, normal: { hands: 0.62, care: 0.8, calm: 0.25 }, off: { hands: 0, care: 0, calm: 0 } };
+export const HELP: Record<Help, { hands: number; care: number; calm: number }> = { easy: { hands: 0.85, care: 0.97, calm: 0.75 }, normal: { hands: 0.62, care: 0.8, calm: 0.25 }, off: { hands: 0, care: 0, calm: 0 } };
 
 export class Car implements Vehicle {
   readonly id: string;
@@ -202,7 +202,7 @@ export class Car implements Vehicle {
     // Stand on whatever is under the four corners.
     const sn = Math.sin(h * RAD), cs = Math.cos(h * RAD), b = this.body, y = (x: number, z: number) => (floorBelow(W, p.x + x * cs - z * sn, p.y + 1.2, p.z + x * sn + z * cs, 4) ? spot.y : p.y), [fl, fr, rl, rr] = b.wheels, a0 = y(fl.x, fl.z), a1 = y(fr.x, fr.z), a2 = y(rl.x, rl.z), a3 = y(rr.x, rr.z);
     const long = (a2 + a3 - a0 - a1) / 2 / (rl.z - fl.z), across = (a1 + a3 - a0 - a2) / 2 / (fr.x - fl.x), nx = -(across * cs - long * sn), nz = -(across * sn + long * cs), l = 1 / Math.hypot(nx, 1, nz), mid = (a0 + a1 + a2 + a3) / 4 - ((fl.z + rl.z) / 2) * long;
-    b.put(p.x, mid, p.z, nx * l, l, nz * l, h * RAD, speed); this.wheel = 0; this.reversing = false; this.idle = 0; this.pose();
+    b.put(p.x, mid, p.z, nx * l, l, nz * l, h * RAD, speed); this.wheel = 0; this.reversing = false; this.idle = 0; this.pose(); if (this.asked !== undefined && this.controls.gear === this.asked) this.controls.gear = this.asked = b.gear; // the gear he had asked for is another one now: the next lever counts from this
     this.jumped = true; this.moved++;
   }
   /** Off its rail and onto its own tyres: it stands on the road as the road really lies there, or the springs would throw it. */
@@ -278,7 +278,7 @@ export class Car implements Vehicle {
   jumped = true;
   /** How often it was put somewhere: traffic makes room there. @internal */
   moved = 0;
-  remove(): void { this.gone = true; this.object.removeFromParent(); }
+  remove(): void { this.gone = true; this.object.removeFromParent(); (this.g.vehicles as any)?.blocks?.drop(this); }
 
   // ---------------------------------------------------------------------------------- hands and feet
   /** Steering input that gives this angle of the front wheels (rad): the way back through the shaping below, for drivers. */
@@ -306,7 +306,7 @@ export class Car implements Vehicle {
     let gas = clamp(+c.throttle || 0, 0, 1), stop = clamp(+c.brake || 0, 0, 1); const steer = clamp(+c.steer || 0, -1, 1), manual = c.gear !== undefined;
     // Without a clutch pedal the brake also asks for reverse once the car stands.
     if (!manual) {
-      if (this.reversing) { if (gas > 0.1 && v > -0.6) this.reversing = false; else { const g0 = gas; gas = stop * 0.75; stop = g0; } } else if (stop > 0.15 && gas < 0.05 && Math.abs(v) < 0.5 && !this.driving) { if ((this.back += dt) > 0.28) this.reversing = true; } else this.back = 0;
+      if (this.reversing) { if (gas > 0.1 && v > -0.6) this.reversing = false; else { const g0 = gas; gas = stop * 0.75; stop = g0; } } else if (stop > 0.15 && gas < 0.05 && Math.abs(v) < 0.5 && !this.driving && !this.waiting) { if ((this.back += dt) > 0.28) this.reversing = true; } else this.back = 0; if (this.waiting) this.reversing = false; // on the grid the brake holds him, and asks for nothing
       if (this.reversing && stop < 0.05 && gas < 0.02 && Math.abs(v) < 0.2) stop = 0.3;
     } else this.reversing = b.gear < 0;
     if (!this.running) { gas = 0; stop = this.parked ? 1 : 0.25; }
@@ -332,10 +332,12 @@ export class Car implements Vehicle {
     // ---- sleep: a car that nobody drives and nothing pushes costs nothing
     const calm = this.held ? 0.25 : 0.06, still = gas < 0.01 && Math.abs(v) < calm && Math.abs(b.slip) < calm && Math.abs(b.yaw) < calm * 0.4 && b.grounded > 2 && (stop > 0.05 || b.hand > 0); if (still && this.held) { const k = Math.exp(-dt * 9); b.vx *= k; b.vz *= k; b.wy *= k; }
     this.idle = still ? this.idle + dt : 0; if (this.idle > 0.4) { b.asleep = 1; b.vx = b.vy = b.vz = b.wx = b.wy = b.wz = 0; } else b.asleep = 0;
-    this.contact.speed = 0; this.contact.car = null; if (b.asleep) return;
+    this.contact.speed = 0; this.contact.car = null; if (b.asleep) { const k = Math.round(this.idle * 60); if (k % 15 || !this.hollow(W, b.wheels[(k / 15) % 4]!)) return; this.idle = 0; b.asleep = 0; }
     for (const q of b.wheels) feel(W, b, q, dt, near);
     gather(W, b, this.half, dt, this.walls); this.knock.speed = 0; this.knock.scrape = 0;
   }
+  /** Is what a wheel of a sleeping car stood on no longer there? One of them is asked four times a second. */
+  private hollow(w: World, q: Wheel): boolean { return q.hit && !(floorBelow(w, q.gx, q.gy + 0.4, q.gz, 0.8) && Math.abs(spot.y - q.gy) < 0.05); }
   /** High beam flashed by the player. */
   flashing = false;
   /** Toe knocked out by a crash, rad. */
@@ -347,7 +349,7 @@ export class Car implements Vehicle {
     const rpmIn = (g: number) => (Math.abs(b.speed) / R) * d.gears[g - 1] * d.final * b.tall * RPM, shift = (g: number, t = d.auto ? 0.1 : d.shift) => { if (g === b.gear) return; b.gear = g; b.shifting = t; b.locked = false; this.wait = 0.45; this.shifts++; };
     if (manual) {
       const want = clamp(Math.round(this.controls.gear!), -1, n);
-      if (want !== this.asked) { this.asked = want; if (want < 0 && b.speed > 1.5) this.controls.gear = b.gear; else if (want > 0 && want < b.gear && rpmIn(want) > d.red * 1.05) this.controls.gear = b.gear; else shift(want, d.shift * 0.75); }
+      if (want !== this.asked) { this.asked = want; if ((want < 0 && b.speed > 1.5) || (want > 0 && want < b.gear && rpmIn(want) > d.red * 1.05)) this.controls.gear = this.asked = b.gear; else shift(want, d.shift * 0.75); }
       return;
     }
     this.asked = undefined;
@@ -402,7 +404,10 @@ export class Car implements Vehicle {
   set tyres(x: number) { this.worn.fill(clamp(1 - x, 0, 1)); if (x > 0.5) this.flat = -1; this.rubbed = true; }
   /** Petrol left: 1 full .. 0 empty. */
   get fuel(): number { return this.tank; }
-  set fuel(x: number) { this.tank = clamp(x, 0, 1); }
+  set fuel(x: number) { this.sipped ||= this.tank < 1; this.tank = clamp(x, 0, 1); }
+  private sipped = false;
+  /** Has petrol ever mattered in it? Then the gauge shows what there is, also when it is full again. @internal */
+  get thirsty(): boolean { return this.sipped || this.tank < 1 || this.life.fuel > 0; }
   /** Tyre grip while it drives, as a factor: 1 as built, 0.5 on oil, 0.2 on ice. */
   get grip(): number { return this.slick; }
   set grip(x: number) { if (!(x >= 0) || !Number.isFinite(x)) fail('vehicle.grip', `the grip is ${x}`, 'give a factor: 1 as built, 0.5 on oil.'); this.slick = x; this.rubbed = true; }
@@ -460,6 +465,8 @@ export class Car implements Vehicle {
   }
   /** When two vehicles last met here and this was one of them. @internal */
   clashed = -9;
+  /** Which of this run's cars it is: what differs from one to the next goes by this, not by numbers that count on over all the runs of a page. @internal */
+  nth = 0;
   /** Bodywork meets something at `speed` m/s; the normal points towards this vehicle. */
   crash(speed: number, x: number, y: number, z: number, nx: number, ny: number, nz: number): void {
     if (speed < 1.2 || this.given) return;

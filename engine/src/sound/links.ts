@@ -19,6 +19,8 @@ export interface Link {
 }
 /** Sets that somebody has at his ear, on his chest or on the dashboard: he turns them up until he understands. A television, a megaphone and a station out of reach are only heard. */
 export const AT_EAR = /^(?:police|aircraft|army|phone|intercom)$/;
+/** What somebody holds away from his ear, for everybody around: it is heard from where he stands. */
+export const OUT_LOUD = /^(?:megaphone|tv)$/;
 export const LINKS = {
   police: { about: 'police two-way radio', lo: 330, hi: 2900, drive: 16, clip: 0.75, noise: -46, fm: true, tail: 0.13, click: true, peak: [1700, 1.2, 5], spl: 68 },
   aircraft: { about: 'aircraft and tower, always hissing', lo: 340, hi: 2500, drive: 18, clip: 0.9, noise: -27, fm: false, tail: 0, click: true, peak: [1500, 1, 5], spl: 74 },

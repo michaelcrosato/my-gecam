@@ -30,11 +30,12 @@ show(g, s, dt) {},        // the same for what only eyes, ears and hands get and
 autopilot(g, s, pad) {}   // for each as well: give them different things to do, by g.player.n
 ```
 - One of them by hand: `p.input` `p.cam` `p.ui` `p.weapons` `p.torch`, or `g.as(p, () => { ... })` for a whole piece of code. `p.name` and `p.color` are what the others see; `walk({ name: 'Keane' })` gives a name.
-- **The end** `g.end({ winner: p, scores: [2, 1] })` says "RED WINS"; `winner: []` is a draw; without `winner` the highest score wins. On one side `won` as ever. Everybody stands on the results.
+- **The end** `g.end({ winner: p, scores: [2, 1] })` says "RED WINS"; `winner: []` is a draw; without `winner` the highest score wins. On one side they win or lose together, `won` as ever, whatever each has scored; `score: 1200` is what they have reached together. Everybody stands on the results. `g.standing(...)` counts for the
+  player in whose name it is said (`each`, `g.as`), and in `update`, in nobody's name, for all of them.
 - Doors, traffic, arrests, blasts and people who look up know all of them. But only who is named is fought and hunted: `thug.fight({ against: [...g.players] })`, `hunter.stalk(g.players)`: it wants whoever strays from the others or carries a light.
 - **Out** `g.out(p)`: he watches the others, and `each` leaves him out. His car rolls to a stand; one with `boards()` is free for the next, who pulls him out of the seat, as he does with the dead. A `g.run` begun for him goes on: ask `g.player.out` before it touches `g.cam`.
 - Players can hurt each other. `g.weapons.onHit((hit, by) => { ... })` tells you: `hit.person` is the body, `p.person` of one of them, and `by` the player who has fired.
-- The usual mistakes: `distanceTo(g.player.position)` in `update`; `by === g.player` (write `g.players.includes(by)`); one counter for all; a goal that one alone can finish while the other is far away.
+- The usual mistakes: `distanceTo(g.player.position)` in `update`; `by === g.player` (write `g.players.some((p) => p === by)`); one counter for all; a goal that one alone can finish while the other is far away.
 
 ## `same-screen`
 `g.cam.film(g.players)` (comes by itself), `trackside(route, g.players)`, `helicopter(g.players)`: filming one of them films them all. The crew steps back when they spread and swings round when

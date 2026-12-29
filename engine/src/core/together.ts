@@ -48,15 +48,15 @@ export function waysOf(text: unknown): readonly Way[] {
  */
 export function waysFor(spec: { together?: unknown; hub?: { online?: boolean | readonly string[] } }): readonly Way[] {
   const named = waysOf(spec.together), online = spec.hub?.online ?? true, goes = (w: { how: string | null }): boolean => (Array.isArray(online) ? online.includes(w.how!) : online !== false), out = named.filter((w) => w.where !== 'shared-world' || goes(w));
-  for (const how of HOWS as readonly How[]) { const here = named.filter((w) => isLocal(w) && w.how === how); if (here.length && goes({ how }) && !named.some((w) => w.key === `shared-world ${how}`)) out.push({ where: 'shared-world', how, min: how === 'co-op' ? 1 : Math.min(...here.map((w) => w.min)), max: Math.min(MOST.online, Math.max(...here.map((w) => w.max))), key: `shared-world ${how}`, ...(here.every((w) => w.where === 'same-screen') ? { crews: true } : {}) }); }
+  for (const how of HOWS as readonly How[]) { const here = named.filter((w) => isLocal(w) && w.how === how); if (!here.length || !goes({ how }) || named.some((w) => w.key === `shared-world ${how}`)) continue; const min = how === 'co-op' ? 1 : Math.min(...here.map((w) => w.min)), max = Math.min(MOST.online, Math.max(...here.map((w) => w.max))); if (min <= max) out.push({ where: 'shared-world', how, min, max, key: `shared-world ${how}`, ...(here.every((w) => w.where === 'same-screen') ? { crews: true } : {}) }); }
   return out;
 }
 
-/** One of a game's ways by its name, 'split-screen versus' or only 'split-screen' if that is clear, and how many play: the least it takes, but never one alone. */
+/** One of a game's ways by its name, 'split-screen versus' or only 'split-screen' if that is clear, and how many play: the least it takes, but never one alone, unless it has room for no more. */
 export function wayBy(ways: readonly Way[], text: string, count?: number): { way: Way; count: number } {
   const [, name = '', number] = /^\s*(.*?)(?:\s+(\d+))?\s*$/.exec(text.toLowerCase()) ?? [], hits = ways.filter((w) => w.key === name || w.where === name || w.how === name), here = ways.map((w) => `'${w.key}'`).join(', ');
   if (!ways.length) fail('together', `"${text}" was asked for, and this game is for one player`, `name the ways it can be played in game({ ... }): ${EXAMPLE}.`);
   if (hits.length !== 1) { const n = nearest(name, ways.map((w) => w.key), 1)[0]; fail('together', hits.length ? `"${text}" may be ${hits.map((w) => `"${w.key}"`).join(' or ')}` : `this game has no "${text}"`, `${!hits.length && n ? `did you mean '${n}'? ` : ''}It names: ${here}.`); }
-  const way = hits[0]!, n = count ?? (number ? +number : Math.max(2, way.min)); if (!Number.isInteger(n) || n < way.min || n > way.max) fail('together', `${way.key} with ${n} players`, `it takes ${way.min === way.max ? way.min : `${way.min} to ${way.max}`}.`);
+  const way = hits[0]!, n = count ?? (number ? +number : Math.min(way.max, Math.max(2, way.min))); if (!Number.isInteger(n) || n < way.min || n > way.max) fail('together', `${way.key} with ${n} players`, `it takes ${way.min === way.max ? way.min : `${way.min} to ${way.max}`}.`);
   return { way, count: n };
 }

@@ -320,6 +320,7 @@ export function treeCore() {
    *   3: link0 link1 - -       link: inner node index, or 0x80000000 | first << 4 | count
    */
   function encodeBvh2(b: Bvh2, maxLeaf = 4, primCost = 1, nodeCost = 1.2): GpuBvh2 {
+    if (!b.order.length) return { nodes: new Uint32Array(16), nodeCount: 0, order: new Uint32Array(0), root: 0xffffffff, depth: 0 }; // nothing in it: its root would be taken for a node whose first side is itself, for ever
     const { f32: f, u32: u, nodeCount: n } = b;
     const cost = new Float32Array(n), cnt = new Uint32Array(n), leaf = new Uint8Array(n);
     for (let i = n - 1; i >= 0; i--) {
@@ -447,15 +448,16 @@ export function treeCore() {
 
   /** `covers`: how much of what is behind it a triangle hides, 0-255. Null if nothing hides anything. */
   function opaqueOf(pos: Float32Array, { f32: f, u32: u, nodeCount: n, order }: Bvh2, covers: (t: number) => number): Opaque | null {
-    const MOST = 8, has = new Uint32Array(n); // triangles that hide something, below each node
-    for (let i = n - 1; i >= 0; i--) { const first = u[i * 8 + 3], count = u[i * 8 + 7]; if (!count) has[i] = has[first] + has[first + 1]; else for (let k = 0; k < count; k++) if (covers(order[first + k])) has[i]++; }
+    const MOST = 8, MIXED = 256, has = new Uint32Array(n), net = new Uint16Array(n); // triangles that hide something, below each node, and how much the nets among them hide: a leaf has room for one number, so different nets need leaves of their own
+    const both = (a: number, b: number): number => (!a || a === b ? b : !b ? a : MIXED), splits = (i: number): boolean => has[i] > MOST || (net[i] === MIXED && !u[i * 8 + 7]);
+    for (let i = n - 1; i >= 0; i--) { const first = u[i * 8 + 3], count = u[i * 8 + 7]; if (!count) { has[i] = has[first] + has[first + 1]; net[i] = both(net[first], net[first + 1]); } else for (let k = 0; k < count; k++) { const c = covers(order[first + k]); if (c) has[i]++; if (c && c < 255) net[i] = both(net[i], c); } }
     const all = has[0]; if (!all) return null;
     const at = [f[0], f[1], f[2]], step = at.map((a, k) => Math.max(f[4 + k] - a, 1e-6) / 65535), [ax, ay, az] = at, [sx, sy, sz] = step.map((s) => 1 / s);
     const nodes = new Uint32Array(all * 8), leaves = new Uint16Array(all * 11), known = new Float64Array(MOST * 3 + 1); let N = 0, L = 0;
     const grow = (i: number): number => {
-      while (has[i] > MOST) { const l = u[i * 8 + 3]; if (has[l] && has[l + 1]) break; i = has[l] ? l : l + 1; } // a side that hides nothing is left out
+      while (splits(i)) { const l = u[i * 8 + 3]; if (has[l] && has[l + 1]) break; i = has[l] ? l : l + 1; } // a side that hides nothing is left out
       const me = 4 * N++;
-      if (has[i] > MOST) {
+      if (splits(i)) {
         const a = grow(u[i * 8 + 3]), b = grow(u[i * 8 + 3] + 1); for (let k = 0; k < 3; k++) { const p = nodes[a + k], q = nodes[b + k]; nodes[me + k] = Math.min(p & 65535, q & 65535) | (Math.max(p >>> 16, q >>> 16) << 16); }
         nodes[me + 3] = N; return me;
       }
@@ -477,14 +479,14 @@ export function treeCore() {
   /** The buffers the graphics card traces: nodes, leaf-ordered triangles and shading attributes. `matFlags`, for each material: TriFlag bits, plus average opacity (0-255) in bits 16-23. */
   function buildMesh({ pos, nrm, uv, slot: mat }: RayTriangles, matFlags: Uint32Array): BuiltMesh {
     const n = pos.length / 9, bvh = buildBvh2(triangleBoxes(pos, n), n), enc = encodeBvh2(bvh), { order } = enc;
-    const tris = new Float32Array(n * 12), tu = new Uint32Array(tris.buffer), attrs = new Uint32Array(n * 6);
+    const tris = new Float32Array(n * 12), tu = new Uint32Array(tris.buffer), attrs = new Uint32Array(n * 6), of = (t: number): number => (mat[t] < matFlags.length ? mat[t] : 0); // one material for a shape with several parts is the material of all of them
     for (let i = 0; i < n; i++) {
       const t = order[i], p = t * 9, o = i * 12, a = i * 6, w = t * 6;
       for (let k = 0; k < 3; k++) { tris[o + k] = pos[p + k]; tris[o + 4 + k] = pos[p + 3 + k] - pos[p + k]; tris[o + 8 + k] = pos[p + 6 + k] - pos[p + k]; }
-      tu[o + 3] = matFlags[mat[t]] | mat[t];
+      tu[o + 3] = matFlags[of(t)] | Math.min(of(t), 9); // a thing has room for ten rows of the material table: whatever comes after them looks like the tenth
       for (let k = 0; k < 3; k++) { attrs[a + k * 2] = octNormal(nrm[p + k * 3], nrm[p + k * 3 + 1], nrm[p + k * 3 + 2]); attrs[a + k * 2 + 1] = toHalf(uv[w + k * 2]) | (toHalf(uv[w + k * 2 + 1]) << 16); }
     }
-    const f = bvh.f32, covers = (t: number): number => { const fl = matFlags[mat[t]]; return fl & HOLLOW ? 0 : fl & ALPHA ? (fl >>> 16) & 255 : 255; };
+    const f = bvh.f32, covers = (t: number): number => { const fl = matFlags[of(t)]; return fl & HOLLOW ? 0 : fl & ALPHA ? (fl >>> 16) & 255 : 255; };
     return { opaque: opaqueOf(pos, bvh, covers), top: topOf(enc.nodes, enc.nodeCount, enc.root, Math.min(4096, Math.ceil(n / 12))), nodes: enc.nodes.slice(), nodeCount: enc.nodeCount, tris, attrs, triCount: n, root: enc.root, depth: enc.depth, bounds: new Float32Array([f[0], f[1], f[2], f[4], f[5], f[6]]) };
   }
 

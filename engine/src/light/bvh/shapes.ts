@@ -13,20 +13,26 @@ function corners(a: BufferAttribute | InterleavedBufferAttribute | undefined): C
   if (!a) return null; const woven = a as InterleavedBufferAttribute, plain = a as BufferAttribute, array = (woven.isInterleavedBufferAttribute ? woven.data.array : plain.array) as ArrayLike<number>;
   return { array, stride: woven.isInterleavedBufferAttribute ? woven.data.stride : plain.itemSize, at: woven.isInterleavedBufferAttribute ? woven.offset : 0, scale: a.normalized ? SCALE.get(array.constructor) ?? 0 : 0 };
 }
-/** A shape without three.js: what is drawn of it, and which material each part has. */
-export function raw(g: BufferGeometry): Raw {
+/** A shape without three.js: what is drawn of it, and which material each part has. `whole`: it has only one, then three.js draws all of it, whatever its parts say. */
+export function raw(g: BufferGeometry, whole = false): Raw {
   const P = g.attributes.position, I = g.index, r = g.drawRange, total = I ? I.count : P.count, from = Math.min(r.start, total), to = Math.min(total, r.start + r.count);
-  return { position: corners(P as BufferAttribute)!, normal: corners(g.attributes.normal as BufferAttribute), uv: corners(g.attributes.uv as BufferAttribute), index: I ? I.array : null, from, to, groups: g.groups.length ? g.groups.map((q) => [q.start, q.count, q.materialIndex ?? 0] as const) : [[from, to - from, 0]] };
+  return { position: corners(P as BufferAttribute)!, normal: corners(g.attributes.normal as BufferAttribute), uv: corners(g.attributes.uv as BufferAttribute), index: I ? I.array : null, from, to, groups: g.groups.length && !whole ? g.groups.map((q) => [q.start, q.count, q.materialIndex ?? 0] as const) : [[from, to - from, 0]] };
 }
 /** The same as something one can send: with lists of its own, which are given away. The three.js shape keeps its own. */
-function parcel(g: BufferGeometry, body: boolean): { shape: Raw; move: Transferable[] } {
-  const q = raw(g), copies = new Map<unknown, ArrayLike<number>>(), copy = <T extends ArrayLike<number> | null>(a: T): T => { if (!a) return a; let c = copies.get(a); if (!c) copies.set(a, (c = (a as unknown as Float32Array).slice())); return c as T; }, own = (c: Corners | null) => c && { ...c, array: copy(c.array) };
+function parcel(g: BufferGeometry, body: boolean, whole = false): { shape: Raw; move: Transferable[] } {
+  const q = raw(g, whole), copies = new Map<unknown, ArrayLike<number>>(), copy = <T extends ArrayLike<number> | null>(a: T): T => { if (!a) return a; let c = copies.get(a); if (!c) copies.set(a, (c = (a as unknown as Float32Array).slice())); return c as T; }, own = (c: Corners | null) => c && { ...c, array: copy(c.array) };
   const shape: Raw = { ...q, position: own(q.position)!, normal: body ? null : own(q.normal), uv: body ? null : own(q.uv), index: copy(q.index) }; return { shape, move: [...copies.values()].map((a) => (a as Float32Array).buffer as ArrayBuffer) };
 }
 /** Triangles in it. */
 export const many = (g: BufferGeometry): number => (g.index ?? g.attributes.position).count / 3;
-/** Changes when corners, order or the drawn part do. Interleaved corners carry their version one level down. */
-export function stateOf(g: BufferGeometry): number { const r = g.drawRange, p = g.attributes.position as any; return (((p.version ?? p.data?.version ?? 0) * 31 + ((g.index as any)?.version ?? 0)) * 31 + r.start) * 31 + (Number.isFinite(r.count) ? r.count : 0); }
+/** Another number as soon as corners, order, the drawn part or the parts of a shape are others, or the very lists they stand in. Interleaved corners carry their version one level down. Asked for everything in every picture: no lists are made here. `several`: whoever wears it has a list of materials, and then it matters which part has which. */
+export function stateOf(g: BufferGeometry, several = false): number {
+  const { start, count } = g.drawRange, P = g.attributes.position as any, I = g.index as any, p = P.version ?? P.data?.version ?? 0, i = I?.version ?? 0, parts = g.groups.length; let s = states.get(g);
+  if (!s) states.set(g, (s = { P, I, p, i, start, count, parts, n: ++news })); else if (s.P !== P || s.I !== I || s.p !== p || s.i !== i || s.start !== start || s.count !== count || s.parts !== parts) { s.P = P; s.I = I; s.p = p; s.i = i; s.start = start; s.count = count; s.parts = parts; s.n = ++news; }
+  if (several) { const all = g.groups; let sum = 0; for (let k = 0; k < all.length; k++) { const q = all[k]!; sum = (sum * 31 + q.start * 7 + q.count + (q.materialIndex ?? 0) * 13) | 0; } if (s.sum !== sum) { if (s.sum !== undefined) s.n = ++news; s.sum = sum; } }
+  return s.n;
+}
+const states = new WeakMap<BufferGeometry, { P: unknown; I: unknown; p: number; i: number; start: number; count: number; parts: number; sum?: number; n: number }>(); let news = 0;
 
 /** Flattens any BufferGeometry, indexed or not, with or without normals and uv. */
 export const triangles = (g: BufferGeometry, keep?: (a: number, b: number, c: number) => boolean): RayTriangles => trees.flatten(raw(g), keep);
@@ -56,11 +62,11 @@ class Shelf<T> {
 const rays = new Shelf<BuiltMesh>(), bodies = new Shelf<Body>();
 
 /** Rays need this shape soon. `flags`: how each of its materials stops light. */
-export function askRays(g: BufferGeometry, flags: Uint32Array): void { rays.ask(g, flags.join(), () => far('rays', many(g), () => { const { shape, move } = parcel(g, false); return [[shape, flags], move]; })); }
+export function askRays(g: BufferGeometry, flags: Uint32Array): void { rays.ask(g, flags.join(), () => far('rays', many(g), () => { const { shape, move } = parcel(g, false, flags.length === 1); return [[shape, flags], move]; })); }
 /** Is what rays need of it here already? */
 export const raysHere = (g: BufferGeometry, flags: Uint32Array): boolean => rays.here(g, flags.join());
 /** What rays need of a shape, now. Those of the library are kept for the next world, if there is memory for it. */
-export const takeRays = (g: BufferGeometry, flags: Uint32Array, keeps: boolean): BuiltMesh => rays.take(g, flags.join(), () => trees.rays(raw(g), flags), keeps && !!g.userData.keep);
+export const takeRays = (g: BufferGeometry, flags: Uint32Array, keeps: boolean): BuiltMesh => rays.take(g, flags.join(), () => trees.rays(raw(g, flags.length === 1), flags), keeps && !!g.userData.keep);
 /** Bodies may want to stand on this shape soon. */
 export function askBody(g: BufferGeometry): void { bodies.ask(g, '', () => far('body', many(g), () => { const { shape, move } = parcel(g, true); return [[shape], move]; })); }
 export const takeBody = (g: BufferGeometry): Body => bodies.take(g, '', () => trees.body(raw(g)), false);

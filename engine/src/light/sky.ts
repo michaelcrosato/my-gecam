@@ -126,7 +126,7 @@ struct B { nits: f32, turn: f32, p0: f32, p1: f32 }
   let d = skyDir((vec2f(id.xy) + 0.5) / s); let uv = vec2f(fract(atan2(d.x, -d.z) / 6.2831853 + 0.5 - U.turn), acos(clamp(d.y, -1.0, 1.0)) / 3.14159265);
   let lod = log2(f32(textureDimensions(photo).x) / s.x); let c = textureSampleLevel(photo, samp, uv, lod).rgb;
   // Whites that the photograph clipped were brighter than white.
-  textureStore(dst, id.xy, vec4f(c * (1.0 + 2.5 * smoothstep(0.85, 1.0, max(c.r, max(c.g, c.b)))) * U.nits, 1.0));
+  textureStore(dst, id.xy, vec4f(min(c * (1.0 + 2.5 * smoothstep(0.85, 1.0, max(c.r, max(c.g, c.b)))) * U.nits, vec3f(65504.0)), 1.0)); // more has no room in the picture: some cards write the most there is, others something that is no number
 }`;
 
 export interface SkyState {
@@ -224,6 +224,7 @@ export class Sky {
     // Sun or moon above the air, the clouds' own place in the world, and the disc as it looks through a gap.
     const c = this.cloud, lux = byDay ? E : [0.92, 0.97, 1].map((x) => (x * moonLux) / dim), base = 1.35 - 0.4 * s.dense, rare = (s.seed * 0.618) % 1, open = this.photo ? this.keyRadius : 0.00465, disc = 1 / (Math.PI * Math.tan(open) ** 2);
     c.set([d.x, d.y, d.z, 0, lux[0], lux[1], lux[2], 0, s.cover, s.dense, s.seed % 211, s.haze, this.drift[0], this.drift[1], base, base + 0.5 + 0.7 * s.cover + 2.4 * s.dense, ...s.glowTint, s.glow, this.flash * 1800, (1 - s.cover) * (0.2 + 0.8 * rare), byDay ? veil : 0, 0]);
+    if (this.photo?.sun) { c[0] = this.keyDir.x; c[1] = this.keyDir.y; c[2] = this.keyDir.z; } // the disc stands where the photograph has its sun, not where the calendar would
     for (let i = 0; i < 3; i++) c[24 + i] = this.photo ? this.keyLux[i] * disc : d.y > 0 ? E[i] * T[i] * disc : 0; c[27] = Math.cos(open);
     this.dirty = true;
   }

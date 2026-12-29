@@ -38,7 +38,7 @@ export interface Standing {
 interface Runner extends Standing { from: number; at: number; lapAt: number; trail: number[]; still: number; call: boolean; stall: { d: number; side: number }; /** Number of its box. */ box: number; work: number; took: number; had: number; burn: number; tank: number; luck: number; push: number; /** Taken into another race: its place here stands as it was. */ left: boolean; cool: boolean }
 
 const PIT = 80 / 3.6, clamp = (x: number, a: number, b: number) => (x < a ? a : x > b ? b : x);
-const clock = (t: number): string => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`;
+const clock = (t: number): string => { const n = Math.round(t * 10); return `${Math.floor(n / 600)}:${((n % 600) / 10).toFixed(1).padStart(4, '0')}`; }; // rounded once: never 0:60.0
 
 /** A race: grid, lights, laps, places, gaps, pit stops, cautions, finish. */
 export class Race implements Done {
@@ -46,27 +46,32 @@ export class Race implements Done {
   state: 'grid' | 'racing' | 'over' = 'grid';
   flag: 'red' | 'green' | 'yellow' | 'white' | 'chequered' = 'red';
   readonly laps: number;
-  readonly length: number;
+  /** Metres. On a road that ends it may get shorter once, when it turns green. */
+  length: number;
   time = 0;
   /** Seconds to the start; counts down. */
   countdown: number;
   /** Called with 'lights', 'go', 'lap', 'yellow', 'green', 'white', 'pit', 'served', 'finish', 'out'. */
   onEvent: ((what: string, s?: Standing) => void) | null = null;
   private v: Vehicles; private line: Line; private track: Track; private list: Runner[];
-  private lane: Line | null = null; private enter = 0; private zone: [number, number] = [0, 0];
+  private lane: Line | null = null; private enter = 0; private zone: [number, number] = [0, 0]; /** They start from wherever they are when it turns green. */ private anywhere = false;
+  /** Drivers it has given to whoever had none: they go with it, or the next race would be driven along the old road. */
+  private lent = new WeakMap<Car, unknown>();
   private rules: { tyres: boolean; fuel: boolean; cautions: boolean }; private slow = 0; private first: number | null = null;
   constructor(v: Vehicles, where: Route | Track, opts: RaceOptions) {
     const o = options('vehicles.race', opts, { cars: 'array', laps: 'positive?', km: 'positive?', countdown: ['number', 4], grid: 'any?', skill: ['number', 0.85], tyres: 'any?', fuel: 'any?', cautions: ['boolean', false], crew: 'any?' }), route = roadOf(where);
     if (typeof route?.at !== 'function') fail('vehicles.race', 'the first argument is neither a track nor a route', "pass the track: const track = g.place.raceTrack({ layout: 'oval' }); g.vehicles.race(track, { cars, laps: 20 }).");
     if (o.cars.length < 1 || o.cars.some((c: any) => !c?.controls)) fail('vehicles.race', 'cars must be vehicles', "pass what g.vehicles.add() returned: g.vehicles.race(track, { cars: [mine, ...others], laps: 3 }).");
+    if (o.cars.some((c: any) => 'flight' in c)) fail('vehicles.race', 'an aircraft is among the cars', 'only what drives on roads can race on one.'); if (new Set(o.cars).size < o.cars.length) fail('vehicles.race', 'a car is named twice', 'name each one once: cars: [mine, ...others].');
+    if (o.laps && o.km) fail('vehicles.race', `both laps: ${o.laps} and km: ${o.km} are given`, 'leave one of them out.'); if (o.laps && !Number.isInteger(o.laps)) fail('vehicles.race', `laps is ${o.laps}`, `a race goes over whole laps; for a part of one give its length: km: ${((o.laps * route.length) / 1000).toFixed(2)}.`);
     if (!route.closed && o.laps) fail('vehicles.race', 'laps need a closed track', 'this road does not end where it begins; use km: 5 instead of laps.');
-    for (const k of ['tyres', 'fuel'] as const) if (o[k] !== undefined && typeof o[k] !== 'boolean' && !((o[k] as number) > 0)) fail('vehicles.race', `${k} is ${o[k]}`, `write ${k}: true, or how many laps they last: ${k}: 20.`);
+    for (const k of ['tyres', 'fuel'] as const) if (o[k] !== undefined && typeof o[k] !== 'boolean' && !(typeof o[k] === 'number' && o[k] > 0)) fail('vehicles.race', `${k} is ${JSON.stringify(o[k])}`, `write ${k}: true, or how many laps they last: ${k}: 20.`);
     const l = (this.line = Line.of(route)), RAD = Math.PI / 180, T = (this.track = typeof (where as Route).at === 'function' ? { route } : (where as Track)), grid = o.grid as number | false | undefined; this.v = v;
     // A road with two ends has nothing behind its beginning: the line lies far enough down it for everybody to stand in front, and the finish leaves room to stop.
     const cars = o.cars as Car[], n = cars.length, open = !route.closed, cols = l.half > 3.4 ? 2 : 1, row = cols === 2 ? 8 : 11, base = typeof grid === 'number' ? grid : open ? 14 + n * row : 0, behind = 12 + (n - 1) * row;
     if (grid !== undefined && grid !== false && !Number.isFinite(grid)) fail('vehicles.race', `grid is ${grid}`, 'give metres along the route, or false to leave the cars where they are.');
     if (open && grid !== false && base < behind) fail('vehicles.race', `the grid is at ${base} m, and ${n} cars need ${behind} m of road behind it`, `leave grid out, or write grid: ${behind} or more.`);
-    const room = open ? route.length - (grid === false ? Math.max(...cars.map((c) => l.find(c.position, null).d)) : base) : 1e9, stop = clamp(route.length * 0.1, 40, 250);
+    const room = open ? route.length - (grid === false ? Math.max(...cars.map((c) => l.find(c.position, null).d)) : base) : 1e9, stop = Math.min(clamp(route.length * 0.1, 40, 250), Math.max(0, room - 100)); this.anywhere = grid === false; // at least 100 m are raced
     if (room < 150) fail('vehicles.race', `only ${Math.max(0, room).toFixed(0)} m of this road are left to race on`, 'use a longer road or fewer cars.');
     if (o.km && o.km * 1000 > room - 20) fail('vehicles.race', `km is ${o.km}, but from the start line this road goes on for ${(room / 1000).toFixed(2)} km`, `write km: ${Math.max(0.1, Math.floor((room - stop) / 100) / 10)} or less, or leave km out to race to its end.`);
     this.laps = o.laps ?? (o.km ? 0 : route.closed ? 3 : 0); this.length = o.km ? o.km * 1000 : this.laps ? this.laps * route.length : room - stop; this.countdown = o.countdown; this.starts = v.time + Math.max(0, o.countdown); this.rules = { tyres: !!o.tyres, fuel: !!o.fuel, cautions: o.cautions };
@@ -77,7 +82,7 @@ export class Race implements Done {
     else if (grid !== false) cars.forEach((c, i) => { const side = cols === 2 ? (i % 2 ? 1 : -1) * Math.min(2.2, l.half * 0.45) : 0, d = l.wrap(base - 6 - i * row), v0 = rolling(d, side); l.at(d, side); c.place([l.x, l.y + 0.05, l.z], Math.atan2(l.hx, -l.hz) / RAD, v0); });
     const every = T.stallCount ? Math.max(1, Math.floor(T.stallCount / o.cars.length)) : 1, rng = v.g.rng.fork('race'), life = (x: unknown): number => (typeof x === 'number' ? x * route.length : x ? this.length * 0.72 : 0);
     this.list = cars.map((car, i) => {
-      const q = onLine(car, l, -1 - i); if (!car.driver && !car.player && !driverOf(v.g, car)) car.driver = new Follow(v, route, { skill: o.skill }); car.race = this; car.life = { tyres: life(o.tyres), fuel: life(o.fuel) }; if (o.tyres || again[i]) car.tyres = 1; if (o.fuel || again[i]) car.fuel = 1; const at = { d: 0, side: 0 };
+      const q = onLine(car, l, -1 - i); if (!car.driver && !car.player && !driverOf(v.g, car)) { car.driver = new Follow(v, route, { skill: o.skill }); this.lent.set(car, car.driver); } car.race = this; car.life = { tyres: life(o.tyres), fuel: life(o.fuel) }; if (o.tyres || again[i]) car.tyres = 1; if (o.fuel || again[i]) car.fuel = 1; const at = { d: 0, side: 0 };
       if (this.lane) { const p = T.stalls!(i * every).point, w = this.lane.find(p, null); at.d = w.d; at.side = w.side; }
       return { car, name: car.name, place: i + 1, lap: 0, distance: 0, gap: 0, down: 0, finished: null, best: null, last: null, out: false, stops: 0, pit: null, wait: 0, from: q.d, at: q.d, lapAt: 0, trail: [], still: 0, call: false, stall: at, box: i * every, work: 0, took: 0, had: 0, burn: 0, tank: 1, luck: rng.next(), push: 0, left: false, cool: false } as Runner;
     });
@@ -87,7 +92,7 @@ export class Race implements Done {
   }
   get done(): boolean { return this.state === 'over'; }
   /** Another race begins with this car: its place here stands as it is, and nobody here tells it what to do any more. @internal */
-  release(c: Car): void { const s = this.list?.find((x) => x.car === (c as unknown)); if (c.race === this) c.race = null; if (!s || s.left) return; s.left = true; this.leave(s, c); c.waiting = false; if (this.list.every(home)) this.state = 'over'; }
+  release(c: Car): void { const s = this.list?.find((x) => x.car === (c as unknown)); if (c.race === this) c.race = null; if (!s || s.left) return; s.left = true; this.leave(s, c); c.waiting = false; if (c.driver && this.lent.get(c) === c.driver) c.driver = null; if (this.list.every(home)) this.state = 'over'; }
   /** Sends the crew home. @internal */
   clear(): void { this.crew?.remove(); this.crew = null; }
   /** Leader first. */
@@ -102,7 +107,7 @@ export class Race implements Done {
   board(car?: Vehicle): { lap?: [number, number]; position?: [number, number]; time: string; speed?: number; flag?: 'green' | 'yellow' | 'white' | 'red' | 'checkered'; rows: { place: number; name: string; number?: number; gap: string; you: boolean }[] } {
     const me = car ? this.entry(car, 'race.board') : null, lead = this.list[0];
     return { ...(this.laps ? { lap: [Math.min(this.laps, (me ?? lead).lap + 1), this.laps] as [number, number] } : {}), ...(me ? { position: [me.place, this.list.length] as [number, number], speed: me.car.kmh } : {}), time: clock(me ? (me.finished ?? this.time) - (me.finished !== null ? 0 : me.lapAt) : this.time),
-      ...(this.state !== 'grid' ? { flag: this.flag as 'green' } : {}),
+      ...(this.state !== 'grid' ? { flag: this.flag === 'chequered' ? 'checkered' as const : this.flag } : {}),
       rows: this.list.map((s, i) => ({ place: s.place, name: s.name.toUpperCase(), ...(typeof (s.car as any).number === 'number' ? { number: (s.car as any).number } : {}), gap: s.out ? 'OUT' : s.pit === 'lane' || s.pit === 'served' ? 'PIT' : i === 0 ? (this.laps ? `LAP ${Math.min(this.laps, s.lap + 1)}` : '') : s.down > 0 ? `+${s.down} LAP${s.down > 1 ? 'S' : ''}` : `+${s.gap.toFixed(1)}`, you: s === me })) };
   }
 
@@ -148,7 +153,7 @@ export class Race implements Done {
     for (const s of this.list) { const c = s.car as unknown as Car; if (home(s) || c.gone) continue; const q = onLine(c, l, now), step = l.ahead(s.at, q.d); if (Math.abs(step) < 60) s.distance += step; s.at = q.d; while (s.trail.length * 25 <= s.distance) s.trail.push(this.time); } this.places();
   }
   private held(): void { for (const s of this.list) { if (s.left) continue; const c = s.car as unknown as Car; c.waiting = true; c.controls.brake = 1; c.controls.handbrake = true; } }
-  private off(): void { for (const s of this.list ?? []) { if (s.left) continue; const c = s.car as unknown as Car; c.waiting = false; c.controls.handbrake = false; c.controls.brake = 0; } }
+  private off(): void { for (const s of this.list ?? []) { if (s.left) continue; const c = s.car as unknown as Car; c.waiting = false; c.controls.handbrake = false; c.controls.brake = 0; if (!this.anywhere) continue; s.at = onLine(c, this.line, this.v.time).d; if (!this.line.closed) this.length = Math.min(this.length, this.line.length - 20 - s.at); } } // whoever has rolled on has less road before him, and nobody can race beyond its end
   private places(): void {
     const l = this.line; this.list.sort((a, b) => +a.out - +b.out || (a.finished !== null && b.finished !== null && Math.abs(a.distance - b.distance) < 1 ? a.finished - b.finished : b.distance - a.distance)); const first = this.list[0];
     this.list.forEach((s, i) => { s.place = i + 1; const k = Math.max(0, Math.floor(s.distance / 25)); s.down = this.laps && !s.out ? Math.max(0, Math.floor((first.distance - s.distance) / l.length)) : 0; s.gap = i && first.trail[k] !== undefined ? Math.max(0, this.time - first.trail[k]) : 0; if (s.finished !== null && first.finished !== null) s.gap = Math.max(0, s.finished - first.finished); });

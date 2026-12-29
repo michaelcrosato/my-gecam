@@ -58,21 +58,22 @@ export class ComputePass {
   private recent: { given: Bindable[]; groups: GPUBindGroup[] }[] = [];
   private gpu: Gpu;
   readonly label: string;
-  /** Compiled in the background; used before it is ready, it is compiled again on the spot. */
+  /** Compiled in the background; used before it is ready, it is compiled again on the spot. If that failed, the first use tries once more: it counts as ready, or whoever waits for it would wait for ever. */
   private made: GPUComputePipeline | null = null;
+  private failed = false;
   private make: () => GPUComputePipeline;
   constructor(gpu: Gpu, label: string, desc: GPUComputePipelineDescriptor, code: string, entry: string) {
     this.gpu = gpu;
     this.label = label;
     this.make = () => gpu.device.createComputePipeline(desc);
-    gpu.compiling.push(gpu.device.createComputePipelineAsync(desc).then((p) => void (this.made ??= p), () => undefined));
+    gpu.compiling.push(gpu.device.createComputePipelineAsync(desc).then((p) => void (this.made ??= p), () => { this.failed = true; }));
     this.names = bindingsOf(code);
     this.used = [...usedBindings(code, entry, [...this.names.keys()])];
   }
 
   private get pipeline(): GPUComputePipeline { return (this.made ??= this.make()); }
   /** Compiled: using it now holds nobody up. */
-  get ready(): boolean { return this.made !== null; }
+  get ready(): boolean { return this.made !== null || this.failed; }
 
   /** Records one dispatch. `size` is in pixels/items and is divided by the shader's workgroup size `wg`. */
   run(enc: GPUCommandEncoder, res: Record<string, Bindable>, size: number[] | { indirect: GPUBuffer; offset?: number }, wg: number[] = [8, 8, 1]): void {
@@ -151,7 +152,7 @@ export class Gpu {
   /** The processor draws, no card: slow, and its corners sit on a coarser grid. */
   readonly software: boolean;
   constructor(device: GPUDevice) {
-    this.device = device; const a = (device as any).adapterInfo; this.software = /swiftshader|llvmpipe|basic render/i.test(`${a?.architecture} ${a?.description}`);
+    this.device = device; const a = (device as any).adapterInfo; this.software = !!a?.isFallbackAdapter || /swiftshader|llvmpipe|basic render/i.test(`${a?.architecture} ${a?.description}`);
     if (device.features.has('timestamp-query')) {
       const n = 256; // two for each pass that is timed
       this.q = {
@@ -192,7 +193,7 @@ export class Gpu {
         for (const l in this.timings) if (!(l in sum) && (this.timings[l] *= 0.9) < 0.002) delete this.timings[l];
         buf.unmap();
         q.free.push(buf);
-      });
+      }, () => { this.profile = false; }); // the card is gone, or full: nobody measures any more
   }
 
   pass(label: string, code: string, entry = 'main', constants?: Record<string, number>): ComputePass {

@@ -1,8 +1,10 @@
 // Where lands end, what grows round what stands there, and what goes when a place goes. No browser needed.
+import { add, airfield } from './flight-lab.ts'; // first of all: it reads the cars before the engine learns to decode sounds
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three/webgpu';
 import { Random } from '../engine/src/core/random.ts';
+import { Clouds } from '../engine/src/place/nature/clouds.ts';
 import { Cover, occupied } from '../engine/src/place/nature/cover.ts';
 import { barrier, ends, type Left, misplaced, pieces, square, trace } from '../engine/src/place/nature/edge.ts';
 import { FENCE, type FenceKind, gate, panel } from '../engine/src/place/nature/fences.ts';
@@ -138,6 +140,9 @@ test('the land goes down under a yard, so that a street in it that lies lower th
   const shop = new THREE.Group(), g = new Ground({ size: 160, seed: 5, cells: 512, inner: 60, shape: (x, z) => 1.5 + noise2(x / 23, z / 23), beside: { claims: () => [new Claim(shop, [-30, -20, 30, 25], 0, null)], owner: new THREE.Group(), half: 60 } });
   for (let x = -28.8; x < 29; x += 2.1) for (let z = -18.8; z < 24; z += 1.7) assert.ok(g.y(x, z) < -0.4 && g.y(x, z) > -0.5, `${g.y(x, z).toFixed(2)} m at ${x}, ${z}`); for (const [x, z] of [[-30.2, 0], [30.2, 9], [4, 25.2]]) assert.ok(g.y(x, z) > -0.12 && g.y(x, z) < 0, 'no ledge at the fence');
 });
+test('nobody can say beforehand what one will walk on where land is worked out as one goes', () => {
+  const { w, place } = land(); w.add(box(4, 0.2, 4, 30, 3, 0), { surface: 'wood' }); w.ground(0, 0); assert.equal(w.grounds(), null); w.remove(place); assert.deepEqual(w.grounds(), ['wood']);
+});
 test('whoever is gone claims no land any more', () => {
   const { g, w } = land(), house = new THREE.Group(), other = new THREE.Group(); g.scene.add(house, other); for (const o of [house, other]) w.claim(new Claim(o, [-5, -5, 5, 5], 0, null)); w.remove(house); assert.deepEqual(w.claims.map((c) => c.owner), [other]);
 });
@@ -197,4 +202,13 @@ test('leaves heap up against one side of a trunk: highest at the bark, none insi
     for (let i = 0; i < m.position.length; i += 18) { const c = [0, 1, 2].map((k) => (m.position[i + k] + m.position[i + 15 + k]) / 2), d = Math.hypot(c[0], c[2]) - r; assert.ok(d > 0 && d < 0.75 && c[1] >= 0 && c[1] < 0.24, `a leaf ${d.toFixed(2)} m from the bark, ${c[1].toFixed(2)} m up`); (d < 0.12 + 0.28 * r ? near : d > 0.3 + 0.28 * r ? far : []).push(c[1]); side += c[0] > 0 ? 1 : -1; }
     const mean = (a: number[]) => a.reduce((x, y) => x + y) / a.length; assert.ok(near.length > 5 && far.length > 5 && mean(near) > 0.06 && mean(far) < 0.05, `${mean(near)} m at the bark, ${mean(far)} m away from it`); assert.ok(side > 40);
   }
+});
+test('an aircraft meets the same clouds, ices up and flies the same way however many pictures are taken, and wherever the camera is', () => {
+  const fly = (every: number, away = 0) => {
+    const g: any = airfield(), out: number[][] = []; g.sky.weather = 'snow'; g.engine.sky.map = { width: 4, height: 4, depthOrArrayLayers: 1, format: 'rgba16float' }; const c = (g.clouds = new Clouds(g, g.scene, 0, () => 0)), p = add(g, 'trainer', { at: [0, 500, 0], speed: 52, pilot: false });
+    for (let i = 1; i <= 900; i++) { if (i === 500) g.sky.wind.speed += 6; c.step(1 / 60); g.tick(); g.engine.eye.position.copy(p.position).x += away; if (every && i % every === 0) c.frame(); if (i % 100 === 0) out.push([...p.position.toArray(), p.ice, p.inCloud, c.shower(p.position)]); }
+    return out;
+  };
+  const none = fly(0); assert.ok(none.some((q) => q[4]! > 0.5) && none.at(-1)![3]! > 0.01, `it has to meet a cloud and ice up: ${JSON.stringify(none.at(-1))}`);
+  for (const [every, away] of [[3, 0], [1, 0], [2, 20000]] as const) assert.deepEqual(fly(every, away), none, `${60 / every} pictures a second, the camera ${away} m away`);
 });

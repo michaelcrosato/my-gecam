@@ -47,7 +47,7 @@ export function halfOf(all: Record<string, ActionDefs>, part: 'left' | 'right'):
   for (const e of defs) {
     const d = e.def; if (e.out) { if ('mouse' in d) e.out = { ...e.out, mouse: undefined } as ActionDef; continue; }
     if (d.type === 'button' && d.keys) e.out = { ...d, keys: take(d, spare(d)) };
-    else if (d.type === 'axis' && d.keys && !names(d.keys).some((k) => k.startsWith('Wheel'))) { const s = typeof d.keys === 'string' ? { plus: d.keys } : d.keys, minus = s.minus ? take(d, spare(d)) : null, plus = take(d, spare(d)); e.out = { ...d, keys: { ...(minus ? { minus } : {}), ...(plus ? { plus } : {}) } }; }
+    else if (d.type === 'axis' && d.keys && !names(d.keys).some((k) => k.startsWith('Wheel'))) { const s = typeof d.keys === 'string' ? { plus: d.keys } : d.keys, minus = s.minus ? take(d, spare(d)) : null, plus = s.plus ? take(d, spare(d)) : null; e.out = { ...d, keys: { ...(minus ? { minus } : {}), ...(plus ? { plus } : {}) } }; }
     else e.out = { ...d, keys: null, ...('mouse' in d ? { mouse: undefined } : {}) } as VectorDef;
   }
   const out: Record<string, ActionDefs> = {}; for (const [name, d] of Object.entries(all)) { const mine = defs.filter((e) => e.name === name).map((e) => e.out!); out[name] = Array.isArray(d) ? mine : mine[0]!; } return out;

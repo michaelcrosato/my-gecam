@@ -5,6 +5,7 @@ import { Vector3 } from 'three/webgpu';
 import { apart, changes, Learn, Look, type Names, parts } from '../engine/src/hub/mirror.ts';
 import { Delay, Track, type TrackShape } from '../engine/src/hub/track.ts';
 import { get, head, headed, In, KINDS, LAYOUT, type Layout, lettersOf, Out, put, since } from '../engine/src/hub/wire.ts';
+import { Mover } from '../engine/src/hub/world.ts';
 import { rngOf } from './hub-lab.ts';
 
 const over = <T>(x: T): T => JSON.parse(JSON.stringify(x));
@@ -62,10 +63,17 @@ describe("a game's state on the other copies", () => {
   test('a place that the engine keeps, or one under two names, is not written to; what the game alone holds is', () => {
     const live = new Vector3(1, 0, 1), own = new Vector3(2, 0, 2), deep: any = { a: { at: live } }; deep.a.self = deep.a; const s: any = { target: live, at: own, again: own, deep, list: [live, own], far: new Map([['x', live]]), get twice() { return 2; } }; apart(s, { of: () => null }, new Set([live]));
     assert.ok(s.at === own && s.target !== live && s.again !== own && s.deep.a.at !== live && s.list[0] !== live && s.list[1] !== own && s.far.get('x') !== live && s.deep === deep && s.deep.a.self === s.deep.a); assert.deepEqual(s.target.toArray(), [1, 0, 1]); new Learn({ of: () => null, get: () => null }).into(s, { '~': { target: { '=': { $: 'v', v: [9, 9, 9] } }, at: { '=': { $: 'v', v: [8, 8, 8] } } } }); assert.deepEqual([live.x, own.x, s.target.x], [1, 8, 9]);
+    const item = { hp: 10 }, t: any = { bag: new Set([item]), now: item, spots: new Set([live]) }; apart(t, { of: () => null }, new Set([live])); const [held] = t.bag as Set<any>, [spot] = t.spots as Set<any>; assert.ok(held !== t.now && spot !== live && spot.x === 1, 'what stands in a set as well'); const top = new Set<object>([live]); apart(top, { of: () => null }, new Set([live])); assert.ok(!top.has(live) && top.size === 1);
   });
   test('maps and sets, also by things; what cannot travel stays what it is there', () => {
     const p = pair((t) => (t('P2'), { carry: new Map<any, any>([[t('P1'), 'gnome']]), told: new Set(['keys']), odd: new Map([[Symbol('x'), 1]]), steps: [() => 1, { go: () => 2, n: 0 }], loop: null as any })), { carry, steps } = p.b, [first] = steps; p.a.carry.delete(p.A.thing('P1')); p.a.carry.set(p.A.thing('P2'), 'apples'); p.a.told.add('light'); p.a.steps[1].n = 4; p.a.loop = p.a; p.tell();
     assert.ok(p.b.carry === carry && carry.get(p.B.thing('P2')) === 'apples' && carry.size === 1); assert.deepEqual([...p.b.told], ['keys', 'light']); assert.ok(p.b.steps[0] === first && p.b.steps[1].go() === 2 && p.b.steps[1].n === 4); assert.equal(p.b.loop, null); assert.equal(p.b.odd.size, 1);
+    const q = pair(() => ({ gates: new Map([['yard', { locked: true, n: 1, go: () => 3, at: { x: 1, y: 2 } }]]) }) as any), gate = q.b.gates.get('yard'); q.a.gates.set('yard', { n: 2, at: { x: 5 } }); q.tell(); assert.ok(q.b.gates.get('yard') === gate && gate.go() === 3); assert.deepEqual([gate.n, 'locked' in gate, gate.at], [2, false, { x: 5 }], 'another one with fewer fields');
+  });
+  test('a state that is itself a map, a set or a place; something plain where somebody of the engine stood; one set under two names', () => {
+    const names: Names = { of: () => null, get: () => undefined }, look = new Look(names), learn = new Learn(names); for (const [was, now, is] of [[new Map(), new Map([['gate', true]]), (m: any) => m.get('gate')], [new Set(), new Set(['key']), (m: any) => m.has('key')], [new Vector3(), new Vector3(1, 2, 3), (m: any) => m.z === 3]] as [any, any, (m: any) => unknown][]) { learn.into(was, JSON.parse(JSON.stringify(changes(look.take(was), look.take(now)!)))); assert.ok(is(was) === true && !('$' in was)); }
+    const p = pair((t) => ({ target: t('p1') as any, done: null as any, more: null as any })), him: any = p.B.thing('p1'); him.name = 'Ray'; p.a.target = { name: 'exit', health: 0 }; p.tell(); assert.ok(p.b.target !== him && him.name === 'Ray' && him.health === undefined, 'written onto the man himself'); assert.deepEqual(p.b.target, { name: 'exit', health: 0 });
+    const both = new Set<string>(), q: any = { a: both, b: both }; apart(q, names, new Set()); learn.into(q, { '~': { a: { '=': { $: 's', v: ['found'] } } } }); assert.deepEqual([[...q.a], [...q.b]], [['found'], []]);
   });
   test('a state that holds half a world is looked through only so far, and says so; what the engine has made is left out', () => {
     const big = { rooms: Array.from({ length: 5000 }, (_, i) => ({ i })) }, names: Names = { of: () => null, get: () => undefined }, look = new Look(names, (o) => o === big); look.take({ big, n: 1 }); assert.ok(look.full && look.seen < 5); const all = new Look(names); all.take({ big }); assert.equal(all.full, false);
@@ -73,6 +81,12 @@ describe("a game's state on the other copies", () => {
   test("a message is somebody else's: it reaches no function and nothing but the state", () => {
     const p = pair(() => ({ go: () => 1, get fixed() { return 1; }, list: [1], n: 1 })), learn = new Learn(p.B.names), before = Object.prototype as any; for (const bad of [null, 5, 'x', [], { '~': { go: 5, fixed: 9, __proto__: { x: 1 }, constructor: 1 } }, over(JSON.parse('{"~":{"__proto__":{"~":{"polluted":1}}}}')), { '~': { list: { '#': 1e9, '~': { length: 1e9, 99999999: 1 } } } }, { '=': { $: 'v', v: 'x' } }, { '~': { n: { '=': { $: 'nobody' } } } }]) learn.into(p.b, bad);
     assert.equal(p.b.go(), 1); assert.equal(p.b.fixed, 1); assert.deepEqual(p.b.list, [1]); assert.equal(before.polluted, undefined); assert.equal(p.b.n, null);
+  });
+});
+
+describe('what somebody else moves', () => {
+  test('the elevator of his aircraft moves on the copy that decides as it does on the others, and the gear of his car is one or the other', () => {
+    for (const kind of ['vehicle', 'plane'] as const) { const m = new Mover({} as any), at = (v: number): number[] => Array.from({ length: 20 }, (_, i) => (i === 17 ? v : i === 9 ? 1 : 0)); m.parks(kind); m.road.push(1, at(0)); m.road.push(1.1, at(1)); const mid = m.road.at(1.05)![17]!; assert.ok(kind === 'plane' ? Math.abs(mid - 0.5) < 1e-6 : mid === 0 || mid === 1, `${kind}: ${mid}`); }
   });
 });
 

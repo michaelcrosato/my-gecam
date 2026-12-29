@@ -1,5 +1,6 @@
 import { isBranch } from './branches.ts';
 import { Color, type Material, MeshStandardNodeMaterial, type Texture } from 'three/webgpu';
+import type { Game } from '../../contract.ts';
 import * as TSL from 'three/tsl';
 import { type PlantNodes, wind } from './flora.ts';
 import { wrapTexture } from '../../render/interop.ts';
@@ -15,6 +16,12 @@ export const fbm = wgslFn('fn plantFbm(p: vec2f, octaves: i32) -> f32 { return f
 
 /** The weather as the plants and the ground feel it. */
 export const weather = { snow: forAll(0), moss: forAll(0.5) };
+/** The lands that stand in each world. */
+const lands = new WeakMap<Game, number>();
+/** How much of both there is in this world. A land says it, for whatever grows beside it as well; single trees (`alone`) only where there is no land. Else they would wear what fell in the world before. */
+export function snowed(g: Game, snow: number, moss: number, alone = false): void { const n = lands.get(g) ?? 0; if (alone && n) return; if (!alone) lands.set(g, n + 1); weather.snow.value = snow; weather.moss.value = moss; }
+/** A land has gone: what grows from now on goes by the weather again. */
+export function unsaid(g: Game): void { lands.set(g, (lands.get(g) ?? 1) - 1); }
 const SNOW = vec3(0.80, 0.83, 0.88);
 
 const at = (t: Texture, p: any, layer: any) => texture(t, p).depth(int(layer.add(0.5)));

@@ -17,13 +17,18 @@ export class Plates {
   private c: OffscreenCanvasRenderingContext2D | null = null;
   private cells: (string | null)[] = Array(COLS * ROWS).fill(null);
   private next = 0;
+  /** The plates that hang on a car one can read them on: their places are not given to others. */
+  worn: () => Iterable<readonly [string, string | null]> = () => [];
   constructor() {
     if (typeof OffscreenCanvas === 'undefined') return; const cv = new OffscreenCanvas(W, H); this.c = cv.getContext('2d')!; this.c.fillStyle = '#c8c8c0'; this.c.fillRect(0, 0, W, H);
     const t = new CanvasTexture(cv as any); t.colorSpace = SRGBColorSpace; t.flipY = false; t.anisotropy = 8; this.texture = t;
   }
   /** Corner of a cell in the picture (u0, v0, u1, v1) for this text, drawn on first use. */
   cell(text: string, country: string | null): [number, number, number, number] {
-    let i = this.cells.indexOf(text); if (i < 0) { i = this.next; this.next = (this.next + 1) % this.cells.length; this.cells[i] = text; this.draw(i, text, country); }
+    const N = this.cells.length, key = `${country}|${text}`; let i = this.cells.indexOf(key); if (i < 0) {
+      const held = this.cells.includes(null) ? null : new Set([...this.worn()].map(([t, c]) => `${c}|${t}`)); for (let k = 0; k < N && held?.has(this.cells[this.next]!); k++) this.next = (this.next + 1) % N;
+      i = this.next; this.next = (this.next + 1) % N; this.cells[i] = key; this.draw(i, text, country);
+    }
     const x = (i % COLS) / COLS, y = Math.floor(i / COLS) / ROWS, e = 1.5 / W; return [x + e, y + e, x + 1 / COLS - e, y + 1 / ROWS - e];
   }
   private draw(i: number, text: string, country: string | null): void {

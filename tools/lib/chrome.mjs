@@ -16,9 +16,9 @@
 import { spawn, execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, isAbsolute, join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { encodePng } from './png.mjs';
+import { findChrome as whichChrome } from './find-chrome.mjs'; import { encodePng } from './png.mjs';
 
 const HOOK = readFileSync(new URL('./page-hook.js', import.meta.url), 'utf8');
 const PREFIX = 'gc-chrome-';
@@ -32,16 +32,8 @@ export class DriverError extends Error {
 export function findChrome() {
   const env = process.env.CHROME_PATH;
   if (env) { if (existsSync(env)) return env; throw new DriverError(`CHROME_PATH points to ${env}, which does not exist`); }
-  const byPlatform = {
-    linux: ['google-chrome', 'google-chrome-stable', 'google-chrome-beta', 'chromium', 'chromium-browser'],
-    darwin: ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/Applications/Chromium.app/Contents/MacOS/Chromium'],
-    win32: ['ProgramFiles', 'ProgramFiles(x86)', 'LocalAppData'].map((v) => process.env[v] && join(process.env[v], 'Google/Chrome/Application/chrome.exe')).filter(Boolean),
-  }[process.platform] ?? [];
-  for (const c of byPlatform) {
-    if (isAbsolute(c)) { if (existsSync(c)) return c; continue; }
-    for (const dir of (process.env.PATH ?? '').split(':')) if (dir && existsSync(join(dir, c))) return join(dir, c);
-  }
-  throw new DriverError('Chrome was not found. Set CHROME_PATH to its executable.');
+  const found = whichChrome(); if (found) return found;
+  throw new DriverError('Chrome was not found.\n  Fix: ./setup fetches one, or set CHROME_PATH to its executable.');
 }
 
 const COMMON = [
@@ -70,18 +62,18 @@ const SOFTWARE = /swiftshader|llvmpipe|lavapipe|softpipe|basic render/i;
 const live = new Set(); // browsers of this process that are still running
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
 
-// Every process whose command line names this profile directory. The name is random, so nothing else can match.
+// Every process of a Chrome that has this profile directory: each of them says so. Whoever only has it, or what lies in or beside it, among his arguments is somebody else.
 function processesOf(dir) {
-  const found = [];
+  const found = [], says = `--user-data-dir=${dir}`, its = (line) => { const at = line.indexOf(says); return at >= 0 && /^(?:[\0\s]|$)/.test(line.slice(at + says.length)); };
   if (process.platform === 'linux') {
     for (const p of readdirSync('/proc')) {
       if (!/^\d+$/.test(p) || +p === process.pid) continue;
-      try { if (readFileSync(`/proc/${p}/cmdline`, 'latin1').includes(dir)) found.push(+p); } catch {}
+      try { if (its(readFileSync(`/proc/${p}/cmdline`, 'latin1'))) found.push(+p); } catch {}
     }
   } else if (!isWin) {
     try {
       for (const l of execFileSync('ps', ['-axo', 'pid=,args='], { encoding: 'utf8', timeout: 3000 }).split('\n'))
-        if (l.includes(dir)) { const pid = parseInt(l, 10); if (pid && pid !== process.pid) found.push(pid); }
+        if (its(l)) { const pid = parseInt(l, 10); if (pid && pid !== process.pid) found.push(pid); }
     } catch {}
   }
   return found;
@@ -94,7 +86,7 @@ function killTree(browser, signal) {
 }
 function killNow(browser) {
   killTree(browser, 'SIGKILL');
-  for (const p of processesOf(browser.profile)) try { process.kill(p, 'SIGKILL'); } catch {}
+  if (browser.child?.pid) for (const p of processesOf(browser.profile)) try { process.kill(p, 'SIGKILL'); } catch {} // one that never started has left nobody behind
   try { rmSync(browser.root, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); } catch {}
   live.delete(browser);
 }
@@ -187,6 +179,7 @@ class Cdp {
  * @param {object} [o.env]        more environment variables for Chrome
  * @param {string} [o.chrome]     path of the executable
  * @param {string} [o.tmp]        where the throw-away profile goes
+ * @param {string} [o.profile]    instead of that a profile of one's own, for whoever comes back to what a page has kept there; it stays when Chrome is closed
  * @param {(line:string)=>void} [o.log]
  */
 export async function launch(o = {}) {
@@ -234,10 +227,10 @@ async function start(mode, o) {
 }
 async function startOnce(mode, o) {
   guardExit();
-  const base = resolve(o.tmp ?? tmpdir());
+  const chrome = o.chrome ?? findChrome(), base = resolve(o.tmp ?? tmpdir()); // before there is a folder that somebody would have to clear away
   mkdirSync(base, { recursive: true });
   sweepStale(base);
-  const root = mkdtempSync(join(base, `${PREFIX}${process.pid}-`)), profile = join(root, 'profile');
+  const root = mkdtempSync(join(base, `${PREFIX}${process.pid}-`)), profile = o.profile ? resolve(o.profile) : join(root, 'profile');
   const spec = MODES[mode][process.platform] ?? MODES[mode].linux;
   const enable = [...spec.enable], disable = ['Translate', 'MediaRouter', 'OptimizationHints', 'LocalNetworkAccessChecks'], extra = [];
   for (const a of [...(o.args ?? [])]) {
@@ -252,7 +245,6 @@ async function startOnce(mode, o) {
     ...(enable.length ? [`--enable-features=${enable.join(',')}`] : []), `--disable-features=${disable.join(',')}`,
     ...(sandbox ? [] : ['--no-sandbox']), ...extra, 'about:blank',
   ];
-  const chrome = o.chrome ?? findChrome();
   const child = spawn(chrome, args, {
     stdio: ['ignore', 'pipe', 'pipe', 'pipe', 'pipe'], detached: !isWin,
     // Chrome keeps some files outside its profile; pointing HOME-like paths at the throw-away folder keeps the user's own clean.
@@ -333,7 +325,7 @@ export class Browser {
   async #close(grace) {
     clearTimeout(this.#life);
     const t0 = performance.now(), gone = () => this.exited !== null;
-    const within = (ms) => Promise.race([this.exit, sleep(ms)]);
+    const within = (ms) => { let t; return Promise.race([this.exit, new Promise((r) => { t = setTimeout(r, ms); })]).finally(() => clearTimeout(t)); }; // a clock that nobody stops would keep every command two and a half seconds longer
     let how = 'quit';
     if (!gone()) { this.cdp?.send('Browser.close', {}, undefined, grace).catch(() => {}); await within(grace); }
     if (!gone()) { how = 'SIGTERM'; killTree(this, 'SIGTERM'); await within(1000); }

@@ -20,7 +20,7 @@ export default game({
       const [h, name] = rooms[k], r = homes[h].rooms[name], c = r.min.clone().add(r.max).multiplyScalar(0.5);
       eye.copy(homes[h].spots[`${name}_corner`]).setY(r.min.y + 1.55); to.set(c.x * 1.6 - eye.x * 0.6, r.min.y + 0.75, c.z * 1.6 - eye.z * 0.6);
       g.cam.cut(() => g.cam.tripod(eye.clone(), to.clone()));
-      torch.position.copy(eye).add(new THREE.Vector3(0.1, -0.12, 0)); torch.lookAt(eye.clone().multiplyScalar(2).sub(to));
+      torch.position.copy(eye).add(new THREE.Vector3(0.1, -0.12, 0)); torch.lookAt(to);
     };
     show(0);
     g.run(function* () {

@@ -4,7 +4,7 @@ import type { Game, Surface } from '../../contract.ts';
 import { eyesOf, sightsOf } from '../../core/seats.ts';
 import { Lamp } from '../../light/lamps.ts';
 import { atOnce } from '../../core/aside.ts';
-import { abide } from '../nature/presence.ts';
+import { abide, drops, settle } from '../nature/presence.ts';
 import type { RoadLine } from './line.ts';
 import { awakeAt, Look } from './look.ts';
 import { hue, Soup, type Spot } from './mesh.ts';
@@ -175,7 +175,7 @@ export class Works {
   /** One more piece after everything else is finished, such as scaffolds for cameras that had to see the rest first. */
   late(fill: (s: Section) => void): void { const s = new Section(0, 0, 0, this.look); fill(s); s.far = true; this.harden(s); this.triangles += s.finish(); s.group.traverse((o) => { o.matrixAutoUpdate = false; o.frustumCulled = false; }); this.sections.push(s); this.object.add(s.group); }
   /** Puts what is solid about a piece into the world. */
-  private harden(s: Section): void { for (const [surface, soup] of s.hull) if (soup.used) { const h = new Mesh(soup.geometry(), new Hull()); h.visible = false; h.name = 'solid'; this.object.add(h); this.g.world.add(h, { solid: 'mesh', surface }); } }
+  private harden(s: Section): void { for (const [surface, soup] of s.hull) if (soup.used) { const h = new Mesh(soup.geometry(), new Hull()); h.visible = false; h.name = 'solid'; this.object.add(h); this.g.world.add(h, { solid: 'mesh', surface }); } s.hull.clear(); }
   /** The piece of road at a distance along the line. */
   pieceAt(d: number): Section { return this.sections.find((s) => s.number > 0 && s.to > s.from && d >= s.from && d <= s.to) ?? this.sections[0]; }
   private pieces = 0;
@@ -206,11 +206,11 @@ export class Works {
     const specks = new Group();
     for (const m of used) if (m.name !== 'glints') { const s = new Soup(); s.tri(s.vert(0, -900, 0, 0, 1, 0, 0, 0, 0), s.vert(0.01, -900, 0, 0, 1, 0, 1, 0, 0), s.vert(0, -900, 0.01, 0, 1, 0, 0, 1, 0)); const x = new Mesh(s.geometry(), m); x.frustumCulled = false; x.userData.rays = false; x.userData.solid = false; specks.add(x); }
     object.add(specks);
-    g.scene.add(object); ring.follow(0);
+    settle(g, object); ring.follow(0);
     let night = g.sky.night, shown = night, awake = look.awake.value, clock = '', check = 0;
     // It works as long as the place can be seen, and stops for good when somebody takes it out of the world.
     abide(g, `${object.name} ${++Works.count}`, object, {
-      end() { object.traverse((o) => { (o as Mesh).geometry?.dispose(); }); },
+      end() { object.traverse((o) => { const { geometry } = o as Mesh; if (geometry && !geometry.userData.shared) geometry.dispose(); }); drops(g, object); }, // the trees of another road are of the same shapes
       step: (dt: number) => {
         const eyes = eyesOf(g); while (rings.length < eyes.length) rings.push(new LampRing(object, this.lamps, !!line?.closed, eyes.length > 2 ? Math.round(this.lampCount * 0.6) : this.lampCount, night));
         const time = g.sky.time, at = time.slice(0, 16); if (at !== clock || (check -= dt) <= 0) { clock = at; check = 1; night = g.sky.night; awake = awakeAt(time); for (const r of rings) r.shining = night; }

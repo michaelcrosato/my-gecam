@@ -18,14 +18,14 @@ test('the guide shows the walk starter, word for word', () => assert.equal(guide
 describe('starter games', { timeout: 3600000 }, () => {
   for (const name of Object.keys(games)) {
     test(`${name}: compiles`, async () => { const { code } = await bundle(path.join(home, name)); assert.ok(code.length > 1000); });
-    // On the processor one run is enough to see that nothing breaks; the card plays each to its end.
+    // Each to its end. Where the processor has to draw, the pictures of the first twenty seconds are enough to see that nothing breaks, and the rest goes by without any.
     test(`${name}: plays to an end by itself`, async () => {
       const s = await Stage.open(path.join(home, name), { gpu });
       try {
         await s.call('begin', true, 1); let st: any, at = 0;
-        const max = soft ? 20 : 900;
-        while (at < max) { st = await s.call('advance', soft ? 10 : 20, soft ? 0.05 : 0.2); at += soft ? 10 : 20; if (st.over) break; }
-        if (!soft) assert.ok(st.over, `still going after ${max} s:\n${st.journal.slice(-8).map((j: any) => j.join('  ')).join('\n')}`);
+        const max = 900;
+        while (at < max) { st = await s.call('advance', soft ? 10 : 20, !soft ? 0.2 : at < 20 ? 0.05 : 0); at += soft ? 10 : 20; if (st.over) break; }
+        assert.ok(st.over, `still going after ${max} s:\n${st.journal.slice(-8).map((j: any) => j.join('  ')).join('\n')}`);
       } finally { await s.close(); }
     });
     // An agent balances its game on runs without pictures and then looks at one of them: it must be the same run.

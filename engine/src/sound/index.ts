@@ -3,7 +3,7 @@ import type { Done, Game, Mood, Person, Place, Playing, SoundPart, Surface, Targ
 import type { Assets, LibraryItem } from '../core/assets.ts';
 import { choose, fail, options } from '../core/errors.ts';
 import type { Random } from '../core/random.ts';
-import { looksOf, playersOf, wearerOf } from '../core/seats.ts';
+import { eyesOf, looksOf, playersOf, wearerOf } from '../core/seats.ts';
 import { type Bed, Beds, type Recipe } from './beds.ts';
 import { type Asked, CAST, keyOf, OFF, plan, roomOf, secondsOf, throatOf, type VoiceId } from './cast.ts';
 import { Clip, STEPS } from './clip.ts';
@@ -12,8 +12,8 @@ import { Desk } from './desk.ts';
 import type { EngineSpec } from './engine-core.ts';
 import { ENGINES } from './engines.ts';
 import { Hands } from './handling.ts';
-import { AT_EAR, type LinkId, LINKS } from './links.ts';
-import { Lines, through } from './lines.ts';
+import { AT_EAR, type LinkId, LINKS, OUT_LOUD } from './links.ts';
+import { kept, Lines, through } from './lines.ts';
 import { machineOf } from './machines.ts';
 import { ENGINE_NAMES, Motor } from './motors.ts';
 import { murmur, MURMUR_RATE } from './murmur.ts';
@@ -35,7 +35,12 @@ interface Out { send(m: StudioMail, move?: Transferable[]): void; readonly holds
 /** From where is heard: a microphone, which way it looks, and the car it rides in. */
 interface Ear { at: Vector3; front: Vector3; right: Vector3; inside: Vehicle | null; cabin: number }
 class Source implements Playing {
-  gain: number; rate: number;
+  private loud = 1; private pace_ = 1;
+  /** A game may change both at any time. A number that would break the recording and all other sounds with it is named here; one that is none is silence, as it always was. */
+  get gain(): number { return this.loud; }
+  set gain(x: number) { if (x === Infinity) fail('sound', 'the gain is set to Infinity', 'a calculation before this line gave a broken number; 1 is as loud as the real thing.'); this.loud = x > 0 ? x : 0; }
+  get rate(): number { return this.pace_; }
+  set rate(x: number) { if (!(x >= 0) || x === Infinity) fail('sound', `the rate is set to ${x}`, 'give a number above 0: 1 as it was recorded, 0.5 half as fast and an octave lower.'); this.pace_ = x; }
   /** Which of several microphones hears it. */
   by = 0;
   /** Number in the studio; 0 while nobody could hear it. */
@@ -83,7 +88,9 @@ class Source implements Playing {
   private fades = false;
   /** play(...).stop(0.7) in one breath: it is heard, and fades out from the start. Without a number it is silent at once. */
   get kept(): boolean { return this.fades && !this.begun; }
-  stop(fade?: number): void { if (this.over || this.ending >= 0) return; this.fades = !!fade; this.ending = Math.max(0.004, fade ?? 0.05); }
+  stop(fade?: number): void { if (this.over || this.ending >= 0) return; this.fades = !!fade; this.ending = Math.max(0.004, Number.isFinite(fade) ? fade! : 0.05); }
+  /** Where in the recording it is after `t` seconds of it. A loop goes round between its two marks; one that has none, through the whole file. */
+  spot(t: number): number { if (!this.loop) return this.from + t; const l = this.clip.info.loop, a = l ? l[0] : 0; return a + (t % ((l ? l[1] : this.clip.seconds) - a)); }
 }
 /** A layer of the surroundings. */
 class Layer implements Bed { gain: number; muffled = 0; id = 0; fade: number; ending = -1; readonly clip: Clip; constructor(clip: Clip, gain: number, fade: number) { this.clip = clip; this.gain = gain; this.fade = fade; } stop(fade: number): void { this.ending = fade; } }
@@ -144,7 +151,11 @@ export class Sound implements SoundPart {
   private front = new Vector3(0, 0, -1);
   private right = new Vector3(1, 0, 0);
   private holder: unknown = null;
+  /** What its rays pass over: whatever carries it, the car or aircraft that belongs to or that it sits in, for what people on foot bump into is no wall to whoever is inside, and the bodies of those who play. */
   private carrier: unknown[] = [];
+  /** Each microphone here with what carries it and what it sits in, one after the other; true when that has changed. */
+  private readonly aboard: unknown[] = [];
+  private boards(): boolean { const all = looksOf(this.g), l = this.aboard; let other = l.length !== 2 * all.length; l.length = 2 * all.length; for (let i = 0; i < all.length; i++) { const on = (all[i]!.cam as any)?.holder?.on, c = this.ears.length ? this.ears[i]?.inside : this.inside; if (l[2 * i] !== on || l[2 * i + 1] !== c) { l[2 * i] = on; l[2 * i + 1] = c; other = true; } } return other; }
   private inside: Vehicle | null = null;
   private cabin = 0;
   /**
@@ -154,24 +165,30 @@ export class Sound implements SoundPart {
   private readonly ears: Ear[] = [];
   private from = 0;
   private hearers(): void {
-    const all = looksOf(this.g).slice(0, playersOf(this.g).length), { ears } = this; if (all.length < 2) { ears.length = 0; return; } ears.length = Math.min(ears.length, all.length);
-    all.forEach(({ cam }, i) => {
-      const e = (ears[i] ??= { at: new Vector3(), front: new Vector3(), right: new Vector3(), inside: null, cabin: 0 }); if (!i) { e.at.copy(this.ear); e.front.copy(this.front); e.right.copy(this.right); e.inside = this.inside; e.cabin = this.cabin; return; }
-      this.ear.copy(cam.position); this.front.set(0, 0, -1).applyQuaternion(cam.quaternion); this.right.set(1, 0, 0).applyQuaternion(cam.quaternion); this.cabin = e.cabin; this.cabinOf(); e.at.copy(this.ear); e.front.copy(this.front); e.right.copy(this.right); e.inside = this.inside; e.cabin = this.cabin;
-    }); this.from = -1; this.goTo(0);
+    const all = looksOf(this.g), n = Math.min(all.length, playersOf(this.g).length), { ears } = this; if (n < 2) { ears.length = 0; return; } ears.length = Math.min(ears.length, n);
+    for (let i = 0; i < n; i++) {
+      const { cam } = all[i]!, e = (ears[i] ??= { at: new Vector3(), front: new Vector3(), right: new Vector3(), inside: null, cabin: 0 }); if (!i) { e.at.copy(this.ear); e.front.copy(this.front); e.right.copy(this.right); e.inside = this.inside; e.cabin = this.cabin; continue; }
+      this.ear.copy(cam.position); this.front.set(0, 0, -1).applyQuaternion(cam.quaternion); this.right.set(1, 0, 0).applyQuaternion(cam.quaternion); if (this.ear.distanceToSquared(e.at) > 64) for (const s of this.sources) if (s.by === i) { s.away = -1; s.look = 0; s.checked = false; } /* a cut */ this.cabin = e.cabin; this.cabinOf(cam); e.at.copy(this.ear); e.front.copy(this.front); e.right.copy(this.right); e.inside = this.inside; e.cabin = this.cabin;
+    } this.from = -1; this.goTo(0);
   }
+  /** The camera whose microphone this is: the first of those whose picture is taken on this page. Where several play at machines of their own `g.cam` means the first of them, who may sit elsewhere. */
+  private get lens(): any { return (this.g as any).looks?.[0]?.cam ?? this.g.cam; }
+  /** And who looks through it. */
+  private get me(): any { const g = this.g as any, i = g.looks?.length ? g.lenses?.indexOf(this.lens) ?? -1 : -1; return (i > 0 && g.players?.[i]) || g.player; }
   private goTo(i: number): void { const e = this.ears[i]; if (!e || i === this.from) return; this.from = i; this.ear.copy(e.at); this.front.copy(e.front); this.right.copy(e.right); this.inside = e.inside; this.cabin = e.cabin; }
   /** How far a place is from whoever hears best what happens there. */
-  private off(at: Vector3): number { return this.ears.length ? this.ears[this.nearest(at, null)]!.at.distanceTo(at) : at.distanceTo(this.ear); }
+  private off(at: Vector3): number { if (!this.set) this.ear.copy(eyesOf(this.g)[0]?.position ?? this.ear); return this.ears.length ? this.ears[this.nearest(at, null)]!.at.distanceTo(at) : at.distanceTo(this.ear); }
   /** The microphone that is nearest to a place, or that rides in the car a sound belongs to. */
   private nearest(at: Vector3, on: unknown): number { let k = 0, d = Infinity; this.ears.forEach((e, i) => { const q = on && on === e.inside ? -1 : e.at.distanceToSquared(at); if (q < d) { d = q; k = i; } }); return k; }
-  private road: { id: number; spec: EngineSpec; kind: string } | null = null;
+  private road: { id: number; spec: EngineSpec; kind: string } | null = null; /** Of several cabins the one that was heard last. */ private rode: Vehicle | null = null;
   private loudness = 0;
   private floor = 14;
   /** Loudness of everything steady, dB SPL: what people speak up against. */
   private calm = 34;
   /** Until the first step is over. The opening line of a game must not wait for estimates to settle. */
   private fresh = true;
+  /** The microphone has been put where it belongs. While the world is made it stands nowhere, and distances are taken from the camera. */
+  private set = false;
   private talk = 0;
   private zoomWas = 1;
   private knocked = 0;
@@ -257,13 +274,13 @@ export class Sound implements SoundPart {
    * meanwhile. The booth speaks one line after the other; `interrupt` breaks into what is being said and drops what was waiting.
    */
   speak(text: string, o: Speech): Spoken {
-    const { u, booth, link, room, who, target, rate, p, hit } = this.script('sound.speak', text, o); let clip = hit ?? this.stand(p); if (room) clip = through(clip, room);
+    const { u, booth, link, room, who, own: his, target, rate, p, hit } = this.script('sound.speak', text, o), speaker = his ?? (link && link !== 'megaphone' ? null : who); /* another voice than his out of the set he has on him: somebody else, wherever that is */ let clip = hit ?? this.stand(p); if (room) clip = through(clip, room);
     // The voice is as loud as somebody of that mood speaks, and louder where it is noisy, as people do without thinking.
-    const mine = !!link && AT_EAR.test(link), spl = (): number => (link ? LINKS[link].spl : p.spl + clamp((this.level2 - 62) * 0.4, 0, 12)), near = !!link && !booth && (!u.at || !!who || (mine && this.atHand(target, u.at))), unit = (): number => (amp(spl()) * P0 * (near ? 0.55 : 1)) / (clip.info.pa * speechLevel(clip));
-    let one = unit(); const s = new Source(clip, { gain: u.gain * one, rate, loop: false, target }), seconds = clip.seconds / rate, norm = 1 / Math.max(1e-5, clip.top * 0.8); s.speech = true; s.hushed = p.how === 'air'; s.person = who; s.name = p.text; s.beam = link ? 5 : 6; s.size = 0.25;
+    const mine = !!link && AT_EAR.test(link), spl = (): number => (link ? LINKS[link].spl : p.spl + clamp((this.level2 - 62) * 0.4, 0, 12)), near = !!link && !booth && (!u.at || (!!who && !OUT_LOUD.test(link)) || (mine && this.atHand(target, u.at))), unit = (): number => (amp(spl()) * P0 * (near ? 0.55 : 1)) / (clip.info.pa * speechLevel(clip));
+    let one = unit(); const s = new Source(clip, { gain: u.gain * one, rate, loop: false, target }), seconds = clip.seconds / rate, norm = 1 / Math.max(1e-5, clip.top * 0.8); s.speech = true; s.hushed = p.how === 'air'; s.person = speaker; s.name = p.text; s.beam = link ? 5 : 6; s.size = 0.25;
     s.turn = () => {
       s.turn = null; if (!booth) { const g = s.gain / one; one = unit(); s.gain = g * one; } else s.mix = (p.how === 'loud' ? 0.2 : 0.17) / one / clip.info.pa / speechLevel(clip);
-      if (u.begins) u.begins(seconds); else if (!who) (this.g.ui as any).subtitle?.(text, { ...(u.name ? { who: u.name } : {}), seconds: seconds + 0.6 }); this.begin(s); this.g.log(`says ${who?.name ?? u.name ?? u.voice}: ${p.text}`);
+      if (u.begins) u.begins(seconds); else (this.g.ui as any).subtitle?.(text, { ...(u.name ?? speaker ? { who: u.name ?? (speaker as any).called ?? speaker!.name } : {}), seconds: seconds + 0.6 }); this.begin(s); this.g.log(`says ${speaker?.name ?? u.name ?? u.voice}: ${p.text}`);
     };
     if (booth) { s.place = 'over'; if (u.interrupt) { this.hushBooth(); this.speaking?.stop(0.12); this.speaking = null; this.rest = 0; } this.waiting.push(s); }
     else {
@@ -276,12 +293,12 @@ export class Sound implements SoundPart {
       if (near) { s.place = 'camera'; if (mine) s.ear = LINKS[link!].spl + 0.8 + Math.max(0, dB(u.gain)); } else if (u.at === undefined) { s.place = 'camera'; s.behind = true; } else if (!target) s.at.copy(this.g.world.point(u.at as Place));
       // Somebody whose lips and hands cannot wait (no `begins`) starts at once; the others still wait for him.
       if (u.over || (who && !u.begins)) s.turn();
-      if (!u.over) this.turns.add({ at: () => (link === 'tv' ? null : s.place === 'camera' ? this.ear : target ? this.where(target, new Vector3()) : s.at), run: this.sequence(), loud: u.loud || link === 'megaphone', far: () => (own || s.place === 'camera' ? 0 : this.off(target ? this.where(target, new Vector3()) : s.at)), mine: s.behind || (!!who && (!!wearerOf(this.g, who) || who === (this.g.player.person as unknown))), must: u.must, breath: breathOf(text), get done() { return s.done; }, lost: () => !!who && ((who as any).alive === false || !!(who as any).gone), begin: () => s.turn?.(), cut: () => s.stop(0.08), drop: (why) => { s.over = true; s.turn = null; if (why === 'late') this.g.log(`not said, the others kept talking: ${p.text}`); } }, this.g.time);
+      if (!u.over) this.turns.add({ at: () => (link === 'tv' ? null : s.place === 'camera' ? this.ear : target ? this.where(target, new Vector3()) : s.at), run: this.sequence(), loud: u.loud || link === 'megaphone', far: () => (own || s.place === 'camera' ? 0 : this.off(target ? this.where(target, new Vector3()) : s.at)), mine: s.behind || (!!who && (!!wearerOf(this.g, who) || who === (this.g.player.person as unknown))), must: u.must, breath: breathOf(text), get done() { return s.done; }, lost: () => !!speaker && ((speaker as any).alive === false || !!(speaker as any).gone), begin: () => s.turn?.(), cut: () => s.stop(0.08), drop: (why) => { s.over = true; s.turn = null; if (why === 'late') this.g.log(`not said, the others kept talking: ${p.text}`); } }, this.g.time);
     }
-    return { seconds, get done() { return s.done; }, get gain() { return s.gain / one; }, set gain(x: number) { s.gain = x * one; }, get rate() { return s.rate; }, set rate(x: number) { s.rate = x; }, get level() { return s.done || s.t < 0 || s.turn ? 0 : Math.min(1, clip.at(s.t) * norm); }, stop: (fade?: number) => { if (!s.turn) { if (!s.done && !u.begins && !who) (this.g.ui as any).unsaid?.(text); s.stop(fade ?? (s.begun ? 0.08 : undefined)); return; } s.over = true; const i = this.waiting.indexOf(s); if (i >= 0) this.waiting.splice(i, 1); } };
+    return { seconds, get done() { return s.done; }, get gain() { return s.gain / one; }, set gain(x: number) { s.gain = x * one; }, get rate() { return s.rate; }, set rate(x: number) { s.rate = x; }, get level() { return s.done || s.t < 0 || s.turn ? 0 : Math.min(1, clip.at(s.t) * norm); }, stop: (fade?: number) => { if (!s.turn) { if (!s.done && !u.begins) (this.g.ui as any).unsaid?.(text); s.stop(fade ?? (s.begun ? 0.08 : undefined)); return; } s.over = true; const i = this.waiting.indexOf(s); if (i >= 0) this.waiting.splice(i, 1); } };
   }
   /** Is this set in the car the camera sits in, or within reach of whoever films? Then it is his. */
-  private atHand(target: Target | null, at: unknown): boolean { return !!target && (target === (this.inside as unknown) || target === (this.g.cam as any).holder?.on) || (target ? this.where(target, v) : v.copy(this.g.world.point(at as Place))).distanceTo(this.ear) < 1.6; }
+  private atHand(target: Target | null, at: unknown): boolean { return !!target && (target === (this.inside as unknown) || target === this.lens.holder?.on) || (target ? this.where(target, v) : v.copy(this.g.world.point(at as Place))).distanceTo(this.ear) < 1.6; }
   /**
    * Whom the sound man has given a wireless microphone: the person a television or film crew follows. g.cam.film() sets it; it counts until another camera takes
    * over. His voice, his breath and the cloth on his chest then come from there, mixed with what the camera's own microphone hears. Null: only that one.
@@ -297,7 +314,7 @@ export class Sound implements SoundPart {
   }
   /** What else a microphone under a shirt hears: his breath, and cloth that rubs on it when he moves. */
   private chest(dt: number): void {
-    const c = this.wired, cam = this.g.cam as any; if (c.who && !c.by) c.by = cam.holder; else if (c.who && c.by !== cam.holder) c.who = null; const p = c.who as any;
+    const c = this.wired, cam = this.lens; if (c.who && !c.by) c.by = cam.holder; else if (c.who && c.by !== cam.holder) c.who = null; const p = c.who as any;
     if (!p || p.alive === false || p.gone) { c.loop?.stop(0.3); c.loop = null; c.id = ''; c.trouble = 0; return; }
     const him = (wearerOf(this.g, p) ?? this.g.player) as any, mine = p === (him.person as unknown), v = p.speed ?? 0; c.effort = clamp(c.effort + dt * (v > 2.4 ? 1 / 8 : v > 1.7 ? 1 / 45 : -1 / 13), 0, 1);
     const tired = Math.max(c.effort, mine ? him.tired ?? 0 : 0), fear = Math.max(mine ? him.fear ?? 0 : 0, p.mood === 'scared' ? 0.35 : 0), easy = (k: string): number => (c.id === k ? 0.18 : 0.32), id = fear > easy('breath_panic') && fear >= tired - 0.1 ? 'breath_panic' : tired > easy('breath_run') ? 'breath_run' : 'breath_calm', busy = this.sources.some((s) => s.mic && s.speech && s.person === p && s.t >= 0);
@@ -323,10 +340,10 @@ export class Sound implements SoundPart {
     choose(where, 'voice', u.voice as string, CAST as Record<string, unknown>); const named = u.voice as VoiceId, target = isTarget(u.at) ? (u.at as Target) : null, who = target && typeof (target as any).say === 'function' ? (target as Person) : null;
     const link: LinkId | null = u.radio === true ? 'police' : u.radio ? (choose(where, 'radio', u.radio as string, LINKS) && (u.radio as LinkId)) : null, booth = u.at === undefined && (u.over ?? (!link && OFF.test(named)));
     if (u.interrupt && !booth) fail(where, '`interrupt` is for the commentary booth', 'in the world write over: true to talk over the others; for a commentator add over: true and leave out `at`.');
-    const throat = this.throat(named, who), p = plan(text, throat.voice, u.mood, u.loud); if (!p.text) fail(where, `"${text}" holds only a stage direction`, 'add the words that are spoken.');
+    const own = who && (who as any).voice === named ? who : null, throat = this.throat(named, own), p = plan(text, throat.voice, u.mood, u.loud); /* at somebody's place another voice may speak than his */ if (!p.text) fail(where, `"${text}" holds only a stage direction`, 'add the words that are spoken.');
     const key = keyOf(p), hit = this.lines.find(p, key), room = link ?? (booth ? roomOf(p.voice) : null);
-    if (!this.asked.has(key)) this.asked.set(key, { voice: p.voice, how: p.how, text: p.text, ...(room ? { radio: room } : {}), ...(who ? { who: who.name } : {}), ...(where === 'sound.prepare' ? { named: true } : {}), found: !!hit }); else if (where === 'sound.prepare') this.asked.get(key)!.named = true; if (!hit && where !== 'sound.prepare') this.murmured.add(key);
-    return { u, booth, link, room, who, target, rate: throat.rate * (u.mood === 'drunk' ? 0.93 : 1), p, hit };
+    if (!this.asked.has(key)) this.asked.set(key, { voice: p.voice, how: p.how, text: p.text, ...(room ? { radio: room } : {}), ...(own ? { who: own.name } : {}), ...(where === 'sound.prepare' ? { named: true } : {}), found: !!hit }); else if (where === 'sound.prepare') this.asked.get(key)!.named = true; if (!hit && where !== 'sound.prepare') this.murmured.add(key);
+    return { u, booth, link, room, who, own, target, rate: throat.rate * (u.mood === 'drunk' ? 0.93 : 1), p, hit };
   }
   /** One at a time speaks in the booth; the next one waits until he has finished, and takes a breath. */
   private commentary(dt: number): void {
@@ -364,30 +381,31 @@ export class Sound implements SoundPart {
   // ------------------------------------------------------------------------------------------------ one step
   step(dt: number): void {
     this.speakers(); this.commentary(dt); this.turns.step(this.g.time, dt);
-    const g = this.g, cam = g.cam as any, f = this.numbers;
+    const g = this.g, cam = this.lens;
     // The microphone sits on the camera.
     this.ear.copy(cam.position); this.front.set(0, 0, -1).applyQuaternion(cam.quaternion); this.right.set(1, 0, 0).applyQuaternion(cam.quaternion);
-    const moved = this.ear.distanceTo(this.earWas), cut = moved > 8 || cam.holder !== this.holder, speed = cut ? 0 : moved / dt; this.going += (Math.min(9, speed) - this.going) * 0.05; this.earWas.copy(this.ear); this.holder = cam.holder;
-    if (cut) { this.room.reset(); this.carrier = [cam.holder?.on, ...[g.player, ...playersOf(g)].flatMap((p: any) => [p.person ?? p.double, (p.person ?? p.double)?.object])].filter(Boolean); for (const s of this.sources) { s.away = -1; s.look = 0; s.checked = false; } }
-    this.cabinOf(); this.hearers(); this.room.step(g.world, this.ear, this.carrier); this.ways.step(dt);
+    const moved = this.ear.distanceTo(this.earWas), cut = moved > 8 || cam.holder !== this.holder, speed = cut ? 0 : moved / dt; this.going += (Math.min(9, speed) - this.going) * 0.05; this.earWas.copy(this.ear); this.holder = cam.holder; this.set = true;
+    if (cut) { this.room.reset(); for (const s of this.sources) { s.away = -1; s.look = 0; s.checked = false; } }
+    this.cabinOf(cam); this.hearers(); if (this.boards() || cut) this.carrier = [...this.aboard.flatMap((x: any) => [x, x?.parent]), ...[g.player, ...playersOf(g)].flatMap((p: any) => [p.person ?? p.double, (p.person ?? p.double)?.object])].filter(Boolean); if (this.fresh) for (const s of this.sources) if (s.place === 'world') this.sets(s); /* while the world was made nobody knew yet from where it would be heard */ this.room.step(g.world, this.ear, this.carrier); this.ways.step(dt);
     this.weather(dt); this.body(dt); this.chest(dt); this.handle();
     if ((this.felt -= dt) <= 0) { this.felt = 8; this.surfaces(); this.census(); }
 
     // --- every sound: where it is, what is in the way, how it reaches the two capsules
     if (this.fresh) { let e = 1e-8; for (const l of this.layers) e += (l.gain * l.clip.info.pa * l.clip.mean) ** 2; this.calm = Math.max(34, dB(Math.sqrt(e) / P0)); this.loudness = e; this.floor = clamp(this.level2 - 26, 8, 60); }
+    const most = HEAD + 7 * ECHO + (this.sources.length + this.layers.length) * SOUND + 61 * ENGINE; if (most > this.numbers.length) this.numbers = new Float32Array(2 * most); const f = this.numbers;
     this.budget = 2; let n = HEAD + this.echoes(HEAD) * ECHO, sum = 0, talk = 0, count = 0, told = false, calm = 1e-8; const start = n;
     const live = this.sources, press = live.length > MOST ? 8 : 0, floor = this.floor + press; let k = 0;
     for (let i = 0; i < live.length; i++) {
-      const s = live[i]; s.t += dt * s.rate;
+      const s = live[i], first = !s.begun || s.t < 0; s.t += dt * s.rate;
       if (s.loop && s.t > 1e5) s.t -= 1e5;
       if (s.lead && s.ending < 0 && s.lead.ending >= 0) s.ending = s.lead.ending;
       if (s.speech && s.ending < 0 && (s.person as any)?.alive === false) s.ending = 0.12; // the dead do not finish their sentences
       if (s.ending >= 0 && !s.kept) { if (s.id) this.out?.send({ stop: s.id, fade: s.ending }); s.over = true; }
-      if (s.over || s.done) { s.over = true; continue; }
+      if (s.over || (s.done && !first)) { s.over = true; continue; } // the shortest click is over within the step in which it arrives: it is started all the same, and told of
       live[k++] = s; s.begun = true; if (this.ears.length) { const i = s.place === 'world' ? this.nearest(s.target ? this.where(s.target, w) : s.at, s.target) : 0; if (i !== s.by) { s.by = i; s.away = -1; s.look = 0; } this.goTo(i); }
       const e = this.hear(s, dt, f, n), mine = this.share(s); if (mine !== 1) { f[n + 1] *= mine; f[n + 2] *= mine; f[n + 6] *= mine; } sum += e; if (s.loop) calm += e; if (s.speech && s.t >= 0) { talk = Math.max(talk, e); if (s.place === 'over') { told = true; if (s.mic) this.wired.said = 0.7; } }
       const top = s.place === 'over' ? 99 : dB((this.reach * s.clip.top) / P0), a = s.asked; if (a && s.t >= 0 && (top > a.most || a.most === -99)) { a.most = Math.max(-98, top); a.far = s.place === 'world' ? s.away : 0; a.wall = s.place === 'world' ? s.way.db : 0; }
-      if (!s.id && this.out && (top > floor + 2 || s.speech)) this.wake(s); else if (s.id && s.loop && top < floor - 4) { this.out?.send({ stop: s.id, fade: 0.3 }); s.id = 0; }
+      if (!s.id && this.out && (top > floor + 2 || s.speech)) this.wake(s, s.t - dt * s.rate); else if (s.id && s.loop && top < floor - 4) { this.out?.send({ stop: s.id, fade: 0.3 }); s.id = 0; }
       if (s.id) { f[n] = s.id; n += SOUND; count++; }
     }
     live.length = k; this.goTo(0); this.hush = told ? 0.7 : this.hush - dt; this.dip += ((this.hush > 0 ? 0.32 : 1) - this.dip) * (this.hush > 0 ? 0.07 : 0.025);
@@ -417,7 +435,10 @@ export class Sound implements SoundPart {
     if (cut && this.g.time > 0.5) this.out.send({ cut: true });
     if (this.tape) this.tape.step(f, n, this.level2, this.sources, this.motors, this.inside, this.layers); else { const m = f.slice(0, n); this.out.send({ step: m }, [m.buffer]); }
   }
-  end(): void { this.hushBooth(); this.turns.clear(); this.speaking = null; this.out?.send({ clear: true }); this.sources.length = 0; this.layers.length = 0; this.motors.length = 0; }
+  end(): void {
+    this.hushBooth(); this.turns.clear(); this.speaking = null; this.out?.send({ clear: true }); this.sources.length = 0; this.layers.length = 0; this.motors.length = 0;
+    const own = [...this.made.values()].flatMap(kept).filter((n) => this.out?.holds.delete(n)); if (own.length) this.out!.send({ forget: own }); this.made.clear(); // the next run makes murmurs of its own
+  }
 
   // ------------------------------------------------------------------------------------------------ inside
   /** Finds the loudspeakers as soon as the browser allows them, and keeps them awake while the game runs. */
@@ -443,7 +464,7 @@ export class Sound implements SoundPart {
   }
   /** Steps on everything around must be there before somebody walks on it: on what things are made of, and on the ground itself, which changes from place to place. */
   private surfaces(): void {
-    const world = this.g.world as any, p = this.g.player as any, seen = new Set<Surface>(); if (!p.person && !p.speed && p.mode !== 'walk' && !(this.g as any).made?.get('people')) return;
+    const world = this.g.world as any, p = this.me, seen = new Set<Surface>(); if (!p.person && !p.speed && p.mode !== 'walk' && !(this.g as any).made?.get('people')) return;
     for (const list of [world.solids, world.moving]) if (Array.isArray(list)) for (const x of list) seen.add(x.surface);
     const at: Vector3 = p.position ?? this.ear, n = this.scouted ? 2 : 7, wide = this.scouted ? 12 : 9; this.scouted = true; for (let i = -n; i <= n; i++) for (let k = -n; k <= n; k++) seen.add(world.ground(at.x + i * wide, at.z + k * wide, at.y + 1.5).surface);
     for (const x of seen) if (STEP[x]) { for (const id of STEP[x][0]) this.need(id); if (RUN[x]) this.need(RUN[x]!); }
@@ -457,9 +478,11 @@ export class Sound implements SoundPart {
   }
   private begin(s: Source): Source {
     const i = s.clip.info; if (i.size) s.size = i.size; if (i.beam !== undefined) s.beam = i.beam;
-    if (s.place === 'world') { const o = (s.target as any)?.object ?? s.target; if (o) s.spare.push(o); const d = this.off(s.target ? this.where(s.target, w) : w.copy(s.at)); s.t = -(d / AIR) * s.rate; if (i.spl + dB(s.gain) >= 100) this.note(s.clip.id, `sound ${s.clip.id}, ${Math.round(d)} m away`); }
+    if (s.place === 'world') { const o = (s.target as any)?.object ?? s.target; if (o) s.spare.push(o); const d = this.sets(s); if (!s.target) s.at.y += s.up; if (i.spl + dB(s.gain) >= 100) this.note(s.clip.id, `sound ${s.clip.id}, ${Math.round(d)} m away`); }
     this.sources.push(s); return s;
   }
+  /** It sets out through the air, and is there as late as it is far away. Returns how far. */
+  private sets(s: Source): number { const d = this.off(s.target ? this.where(s.target, w) : w.copy(s.at)); s.t = -(d / AIR) * s.rate; return d; }
   private note(id: string, words: string): void { const t = this.told.get(id); if (t !== undefined && this.g.time - t < 15) return; this.told.set(id, this.g.time); this.g.log(words); }
   private glance = 0;
   private pair(): Hands<Vector3> { const h: Hands<Vector3> = new Hands<Vector3>({ need: (id) => void this.need(id), play: (id, at) => { if (!this.need(id)) return null; const was = h.asked, s = this.play(id, { at }); h.asked = was; return s; } }); return h; }
@@ -478,10 +501,10 @@ export class Sound implements SoundPart {
       });
     });
   }
-  /** Starts it in the studio, or takes it up again where it would be by now. */
-  private wake(s: Source): void {
+  /** Starts it in the studio, or takes it up again where it was `t0` seconds into the recording when this step began. */
+  private wake(s: Source, t0: number): void {
     const c = s.clip, r = c.rate, [a, b] = c.info.loop ?? [0, c.seconds]; this.hand(c); s.id = this.number();
-    const looped = s.loop, span = b - a, t = Math.max(0, s.t), from = looped ? a + (t % span) : s.from + t, late = s.t < 0 ? -s.t / s.rate : 0;
+    const looped = s.loop, t = Math.max(0, t0), from = s.spot(t), late = t0 < 0 ? -t0 / s.rate : 0;
     this.out!.send({ start: { id: s.id, buf: c.num, from: from * r, to: looped ? b * r : (s.from + s.long) * r, ...(looped ? { loop: [a * r, b * r] as [number, number] } : {}), wait: late, fade: t > 0.02 ? 0.03 : s.place === 'over' && s.loop ? 0.3 : 0, over: s.place === 'over', small: s.small, ...(s.speech || s.lead?.speech ? { say: true } : {}), ...(s.ear ? { ear: s.ear } : {}), ...(s.mic ? { mic: s.mic } : {}) } });
   }
 
@@ -491,15 +514,15 @@ export class Sound implements SoundPart {
   private reach = 0;
   /** Writes one sound's numbers at `n`; returns its energy at the microphone right now. */
   private hear(s: Source, dt: number, f: Float32Array, n: number): number {
-    const c = s.clip, pa = c.info.pa * s.gain, now = s.t < 0 ? 0 : c.at(s.from + (s.loop && c.info.loop ? c.info.loop[0] + (s.t % (c.info.loop[1] - c.info.loop[0])) : s.t));
+    const c = s.clip, pa = c.info.pa * s.gain, now = s.t < 0 ? 0 : c.at(s.spot(s.done ? Math.max(0, s.t - dt * s.rate) : s.t)); // one that is over within this step was as loud as it began
     if (s.place !== 'world') {
       if (s.behind) { const g = pa / 0.32; this.reach = g; v.copy(this.front).negate(); this.capsules(f, n, g); f[n + 3] = 15000; f[n + 5] = s.rate; f[n + 6] = pa; f[n + 7] = 0; return (g * now) ** 2; }
       const over = s.place === 'over', a = over ? pa * s.mix * (s.speech ? 1 : this.dip) : pa / 0.5; this.reach = a; f[n + 1] = f[n + 2] = a; f[n + 3] = s.small ? 6500 : 20000; f[n + 4] = 1; f[n + 5] = s.rate; f[n + 6] = over ? 0 : pa; f[n + 7] = 0; return over ? 0 : (a * now) ** 2;
     }
-    if (s.target) { const p = s.person as any; if (p) { this.where(p, s.at); s.at.y += p.crouching ? 1.1 : 1.55; if (s.look <= 0 && typeof p.joint === 'function') { const h = p.joint('head'); if (h) { this.where(h, w); s.up = w.y - s.at.y; } } s.at.y += s.up; } else { this.where(s.target, s.at); s.at.y += s.up; } } else if (!s.checked) s.at.y += s.up;
+    if (s.target) { const p = s.person as any; if (p) { this.where(p, s.at); s.at.y += p.crouching ? 1.1 : 1.55; if (s.look <= 0 && typeof p.joint === 'function') { const h = p.joint('head'); if (h) { this.where(h, w); s.up = w.y - s.at.y; } } s.at.y += s.up; } else { this.where(s.target, s.at); s.at.y += s.up; } }
     const straight = s.at.distanceTo(this.ear);
     // What is in the way: looked at when it starts, then a few times a second, nearest first.
-    if ((s.look -= dt) <= 0 && (this.budget > 0 || !s.checked)) { this.budget--; s.look = s.loop || s.long > 1 ? 0.16 + Math.min(0.5, straight * 0.01) : 9; if (s.checked || straight > 1.6) this.ways.find(s.way, s.at, this.ear, s.spare.length ? s.spare.concat(this.carrier) : this.carrier, s.speech || s.person !== null || straight < 14); }
+    if ((s.look -= dt) <= 0 && (this.budget > 0 || !s.checked)) { this.budget--; s.look = s.loop || s.long > 1 ? 0.16 + Math.min(0.5, straight * 0.01) : 9; if (s.checked || straight > 1.6) this.ways.find(s.way, s.at, this.ear, s.spare.length ? s.spare.concat(this.carrier) : this.carrier, s.speech || s.person !== null || straight < 14); else { s.way.db = 0; s.way.hz = 20000; s.way.via = null; } } // so close there is nothing in between, whatever there was before a cut
     s.checked = true;
     const to = s.way.via ?? s.at, r = s.way.via ? Math.max(s.way.length, straight) : straight, d = Math.max(s.size, r); v.subVectors(to, this.ear); const l = v.length() || 1; v.multiplyScalar(1 / l);
     if (s.away >= 0) { const vr = clamp((r - s.away) / dt, -330, 330); s.pace += ((Math.abs(vr) > 300 ? 0 : vr) - s.pace) * 0.4; } else s.pace = 0; s.away = r;
@@ -507,7 +530,7 @@ export class Sound implements SoundPart {
     if (s.beam && s.target) { const h = (s.target as any).heading as number | undefined; if (h !== undefined) { const a = 0.5 + 0.5 * (Math.sin(h * RAD) * v.x - Math.cos(h * RAD) * v.z); loss += s.beam * a; hz *= 1 - 0.45 * a; } }
     // Behind the glass of a car: everything outside comes through the body, also our own tyres, horn and siren; the indicator, the radio and passengers do not.
     if (this.inside) {
-      const own = s.target === (this.inside as unknown) || (s.person as any)?.seat?.object === this.inside.object, outside = own ? !s.speech && c.info.spl > 84 : l > 1.7;
+      const own = s.target === (this.inside as unknown) || (s.person as any)?.seat?.object === this.inside.object, outside = own ? !s.speech && c.info.spl > 84 && !flies(this.inside) /* the stall horn is in there with him */ : l > 1.7;
       if (outside) { loss += (own ? 17 : 11) * this.cabin; hz = Math.min(hz, (own ? 1500 : 700) + 19000 * (1 - this.cabin)); }
     }
     // What somebody says is meant to be heard: he raises his voice to whoever is far away, in another room or behind the camera's back, until it stands out of the surroundings and of the camera's
@@ -537,8 +560,9 @@ export class Sound implements SoundPart {
   }
 
   /** Are we inside a vehicle, behind glass? */
-  private cabinOf(): void {
-    const list = (this.g as any).made?.get('vehicles')?.all as readonly Vehicle[] | undefined; let best: Vehicle | null = null;
+  private cabinOf(cam: any): void {
+    const part = (this.g as any).made?.get('vehicles'), list = part?.all as readonly Vehicle[] | undefined, on = cam.holder?.on; let best: Vehicle | null = null;
+    for (const a of (part?.flying ?? []) as readonly (Vehicle & { shelters(on: unknown, ear: Vector3): boolean })[]) if (a.shelters(on, this.ear)) best = a; // an aircraft knows its cabin, which has nothing to do with how long and wide it is
     if (list) for (const c of list) {
       const p = c.position; if (Math.abs(p.x - this.ear.x) > 8 || Math.abs(p.z - this.ear.z) > 8 || Math.abs(p.y - this.ear.y) > 5) continue;
       const h = (c as any).half as number[] | undefined, data = (c as any).data; if (data?.drive?.bike || data?.open) continue;
@@ -575,15 +599,17 @@ export class Sound implements SoundPart {
       }
       m.pace += (pace - m.pace) * 0.3; f[o + 16] = m.pace / AIR; count++;
     }
-    if (this.ears.length) this.goTo(Math.max(0, this.ears.findIndex((e) => e.inside)));
-    // Tyres and wind around whoever sits inside.
-    const c = this.inside, plane = c && /aircraft/.test((this.assets.source.items[c.id] as LibraryItem | undefined)?.kind ?? ''), want = c ? (plane ? 'cabinAir' : 'roadInside') : '';
+    // Tyres and wind around whoever sits inside. Of several who do, around the fastest: all of them have the same loudspeakers.
+    if (this.ears.length) { let k = 0, most = -1; for (let i = 0; i < this.ears.length; i++) { const e = this.ears[i]!.inside, v = e ? paceOf(e) + (e === this.rode ? 3 : 0) : -1; /* two of the same speed do not take turns */ if (v > most) { most = v; k = i; } } this.goTo(k); this.rode = this.inside; }
+    const c = this.inside, plane = c && flies(c), want = c ? (plane ? 'cabinAir' : 'roadInside') : '';
     if (this.road && this.road.kind !== want) { this.out?.send({ stop: this.road.id, fade: 0.3 }); this.road = null; }
-    if (want && this.out) {
-      if (!this.road) { const spec = ENGINES[want as 'cabinAir']; this.road = { id: this.number(), spec, kind: want }; this.out.send({ engine: { id: this.road.id, key: want, spec, seed: 9, far: false, tyre: false } }); }
-      const o = n + count * ENGINE, sp = Math.max(Math.abs(c!.speed), (c as any).airspeed ?? 0), ground = this.g.world.ground(c!.position.x, c!.position.z, c!.position.y + 0.5).surface; f[o] = this.road.id; f[o + 1] = sp; f[o + 2] = ROUGH[ground] ?? 0.25; f[o + 3] = plane ? 0 : -0.3 * sp * ((c as any).draft ?? 0) /* right behind somebody the air stands still, and one hears that */; f[o + 16] = 0;
-      if (plane) this.near.fill(0); else this.thrown(c!, dt); const [l, r] = this.near.map((x) => 0.8 * this.cabin * (1 + 1.2 * x)) as [number, number];
-      for (const a of [o + 4, o + 10]) { f[a] = l; f[a + 1] = r; f[a + 2] = 20000; f[a + 3] = 1; f[a + 4] = 0; f[a + 5] = 0.002; } this.engineE += (P0 * amp(70) * (sp / 28) ** 1.8 * (1 + 0.6 * (this.near[0]! + this.near[1]!))) ** 2; count++;
+    if (c) {
+      const sp = paceOf(c); if (plane) this.near.fill(0); else this.thrown(c, dt); this.engineE += (P0 * amp(70) * (sp / 28) ** 1.8 * (1 + 0.6 * (this.near[0]! + this.near[1]!))) ** 2;
+      if (this.out) {
+        if (!this.road) { const spec = ENGINES[want as 'cabinAir']; this.road = { id: this.number(), spec, kind: want }; this.out.send({ engine: { id: this.road.id, key: want, spec, seed: 9, far: false, tyre: false } }); }
+        const o = n + count * ENGINE; f[o] = this.road.id; f[o + 1] = sp; f[o + 2] = plane ? 0 : ROUGH[this.g.world.ground(c.position.x, c.position.z, c.position.y + 0.5).surface] ?? 0.25; f[o + 3] = plane ? 0 : -0.3 * sp * ((c as any).draft ?? 0) /* right behind somebody the air stands still, and one hears that */; f[o + 16] = 0;
+        for (let a = o + 4; a <= o + 10; a += 6) { f[a] = 0.8 * this.cabin * (1 + 1.2 * this.near[0]!); f[a + 1] = 0.8 * this.cabin * (1 + 1.2 * this.near[1]!); f[a + 2] = 20000; f[a + 3] = 1; f[a + 4] = 0; f[a + 5] = 0.002; } count++;
+      }
     }
     this.goTo(0); return count;
   }
@@ -592,7 +618,7 @@ export class Sound implements SoundPart {
   /** A car throws its noise about itself, and whatever is close throws it back: a wall, the roof of a tunnel, a lorry one goes past. That is the breath one hears when passing, and half of what speed sounds like. */
   private thrown(c: Vehicle, dt: number): void {
     const h = c.heading * RAD, fx = Math.sin(h), fz = -Math.cos(h), i = (this.turn = 1 - this.turn), k = i ? 1 : -1, all = ((this.g as any).made?.get('vehicles')?.all ?? []) as readonly (Vehicle & { half?: number[] })[], own = (c as any).half as number[] | undefined;
-    const wall = this.g.world.ray(this.ear, v.set(-fz * k, 0, fx * k), 7, { ignore: this.carrier, people: false, vehicles: false }); this.walls[i] = wall ? wall.distance : 9;
+    const wall = this.g.world.ray(this.ear, v.set(-fz * k, 0, fx * k), 7, { ignore: this.carrier, people: false, vehicles: 'block' }); this.walls[i] = wall ? wall.distance : 9;
     for (const s of [0, 1] as const) {
       let want = 0.4 * clamp((6 - this.walls[s]!) / 5, 0, 1);
       for (const o of all) {
@@ -612,8 +638,8 @@ export class Sound implements SoundPart {
 
   /** Whoever carries the camera: his steps when he is not the player, his breath, his heart. */
   private body(dt: number): void {
-    const h = (this.g.cam as any).holder; if (!h?.body) { this.pant(''); return; }
-    const other = !h.own, p = (h.by ?? this.g.player) as any;
+    const h = this.lens.holder; if (!h?.body) { this.pant(''); return; }
+    const other = !h.own, p = (h.by ?? this.me) as any;
     if (other && h.body.stepped) { const b = h.body.position as Vector3; this.contact('step', this.g.world.ground(b.x, b.z, b.y + 0.6).surface, w.copy(b), 0.3 + 0.1 * h.body.speed); }
     // Another cameraman gets out of breath after some seconds of running and needs longer to calm down; he is used to it and breathes away from the microphone.
     this.puffed = other ? clamp(this.puffed + dt * (h.body.speed > 2.4 ? 1 / 9 : h.body.speed > 1.7 ? 1 / 50 : -1 / 12), 0, 1) : 0; const fear = other ? 0 : p.fear, tired = other ? this.puffed : p.tired ?? 0, was = this.breath.id === 'breath_run' ? 0.18 : 0.32;
@@ -633,11 +659,11 @@ export class Sound implements SoundPart {
   // ---- voices
   private throat(voice: VoiceId, who: Person | null): { voice: VoiceId; rate: number } {
     if (!who) return { voice, rate: 1 };
-    this.census(); let t = this.people.get(who); if (!t) this.people.set(who, (t = { ...throatOf(voice, 0), asked: voice })); return t;
+    this.census(true); let t = this.people.get(who); if (!t) this.people.set(who, (t = { ...throatOf(voice, 0), asked: voice })); return t;
   }
   /** Several people may share a plain voice such as 'man': in the order in which they came into the world each gets another throat. */
-  private census(): void {
-    for (const [p, t] of this.people) { const m = (p as any).mind; if (m) { if (m.arm) t.fights = true; else t.fears = true; } }
+  private census(asked = false): void {
+    for (const [p, t] of this.people) { const m = (p as any).mind; if (m) { if (m.arm) t.fights = true; else t.fears = true; } if (!asked && (p as any).gone === true && !('__gecamTools' in globalThis)) this.people.delete(p); } // whoever was taken out of the world is forgotten here, too; only the tool that gives out voices wants to know of everybody
     const all = (this.g as any).made?.get('people')?.all as readonly Person[] | undefined; if (!all || all.length === this.counted) return; this.counted = all.length;
     for (const p of all) { const asked = (p as any).voice as VoiceId; if (this.people.has(p) || !(asked in CAST)) continue; const nth = this.nth.get(asked) ?? 0; this.nth.set(asked, nth + 1); this.people.set(p, { ...throatOf(asked, nth), asked }); }
   }
@@ -652,6 +678,8 @@ export class Sound implements SoundPart {
   /** A line nobody has rendered: a murmur of the right length. */
   private stand(p: Asked): Clip { const key = keyOf(p); let c = this.made.get(key); if (!c) this.made.set(key, (c = new Clip('murmur', { spl: 60, pa: 0.1 }, murmur(p.text, p.voice, p.how, secondsOf(p.text)), MURMUR_RATE, true))); return c; }
 }
+/** How fast the air goes by. */
+const paceOf = (c: Vehicle): number => Math.max(Math.abs(c.speed), (c as { airspeed?: number }).airspeed ?? 0), flies = (c: Vehicle): boolean => 'airspeed' in c;
 /** Music that is none. */
 const NOTHING: Playing = { done: true, gain: 0, rate: 1, stop() {} };
 const numbers = { last: 0 }, way: Way = { db: 0, hz: 20000, via: null, length: 0 }, small = /Android|Mobile/i.test((globalThis as any).navigator?.userAgent ?? '');

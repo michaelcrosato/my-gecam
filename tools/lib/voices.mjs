@@ -7,7 +7,7 @@
 // The voices belong to nobody: they were designed from descriptions (library/make/sounds). The model is Chatterbox Turbo by Resemble AI (MIT); what it says is heard and checked by
 // Whisper base.en of OpenAI (MIT).
 import { fork, spawnSync } from 'node:child_process'; import { createHash } from 'node:crypto'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { createRequire } from 'node:module'; import { brotliDecompressSync } from 'node:zlib'; import { fileURLToPath } from 'node:url';
-import { CAST, keyOf, OFF, plan, roomOf, secondsOf, throatOf } from '../../engine/src/sound/cast.ts'; import { loadIndex, shown } from './library.mjs'; import { ask } from './reader.mjs';
+import { CAST, keyOf, OFF, plan, roomOf, secondsOf, throatOf } from '../../engine/src/sound/cast.ts'; import { loadIndex, shown } from './library.mjs'; import { ask } from './reader.mjs'; import { whoSays } from './survey.mjs';
 const ROOT = path.resolve(import.meta.dirname, '../..'), HOME = path.join(ROOT, '.tools'), RATE = 24000;
 
 // ------------------------------------------------------------------------------------------------ the speech model
@@ -26,7 +26,9 @@ export const EAR = [
   ['ear/encoder.onnx', 23201320, '6e8001198c490bbae018c0044f630c2915efb826bad957006ce36152d0ab2a10', EARS + 'onnx/encoder_model_quantized.onnx'], ['ear/decoder.onnx', 53309666, '88f4ffae377556e6326125226c0797f6d08d6075b4cb9891df709404d33ca067', EARS + 'onnx/decoder_model_quantized.onnx'],
 ];
 const PACKAGES = { 'onnxruntime-node': '1.31.1', '@huggingface/tokenizers': '0.2.0' };
-const place = (tools) => path.join(tools, 'voices'), have = (tools) => fs.existsSync(path.join(place(tools), 'ready.json')), lacks = (tools, list) => list.filter(([f, n]) => { try { return fs.statSync(path.join(place(tools), 'model', f)).size !== n; } catch { return true; } }), hears = (tools) => have(tools) && !lacks(tools, EAR).length;
+const place = (tools) => path.join(tools, 'voices'), lacks = (tools, list) => list.filter(([f, n]) => { try { return fs.statSync(path.join(place(tools), 'model', f)).size !== n; } catch { return true; } }), hears = (tools) => have(tools) && !lacks(tools, EAR).length;
+/** The note that it has spoken once, and nothing that ./setup had put there has gone since: a model of which half is missing would end every build that has a new line. */
+const have = (tools) => { const at = (f) => fs.existsSync(path.join(place(tools), f)); return at('ready.json') && (!at('package.json') || Object.keys(PACKAGES).every((p) => at(`node_modules/${p}`))) && (!at('model') || !lacks(tools, MODEL).length); };
 const mb = (n) => `${Math.round(n / 1e6)} MB`;
 
 /** Is the speech model on this machine? */
@@ -35,10 +37,12 @@ export const speaks = (tools = HOME) => have(tools);
 export async function install(tools = HOME, say = () => {}) {
   const dir = place(tools);
   if (process.env.GECAM_VOICES === 'no') return 'left out (GECAM_VOICES=no): lines appear as captions with a murmur';
-  if (hears(tools)) return 'speech model ready';
+  // The note that all is well says for which model and which packages that was. Whether they are still there, only a look can tell.
+  const all = JSON.stringify({ packages: PACKAGES, model: REPO }), note = path.join(dir, 'ready.json'), read = (f) => { try { return fs.readFileSync(f, 'utf8'); } catch { return ''; } }, noted = read(note) === all, packed = Object.entries(PACKAGES).every(([p, v]) => read(path.join(dir, 'node_modules', p, 'package.json')).includes(`"version": "${v}"`));
+  if (noted && packed && !lacks(tools, [...MODEL, ...EAR]).length) return 'speech model ready';
   try {
     fs.mkdirSync(path.join(dir, 'model/onnx'), { recursive: true });
-    if (!fs.existsSync(path.join(dir, 'node_modules/onnxruntime-node/dist'))) {
+    if (!packed) {
       fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ private: true, dependencies: PACKAGES }));
       const r = spawnSync('npm', ['install', '--ignore-scripts', '--no-audit', '--no-fund', '--loglevel=error'], { cwd: dir, encoding: 'utf8', shell: process.platform === 'win32' }); if (r.status !== 0) throw new Error(`npm: ${String(r.stderr || r.error).trim().split('\n').pop()}`);
       // The package brings the runtime for every system; keep ours.
@@ -47,9 +51,9 @@ export async function install(tools = HOME, say = () => {}) {
     const missing = lacks(tools, [...MODEL, ...EAR]);
     if (missing.length) say(`downloading the speech model, ${mb(missing.reduce((a, m) => a + m[1], 0))}`);
     for (const m of missing) await fetchFile(path.join(dir, 'model', m[0]), m);
-    if (have(tools)) return 'speech model ready';
+    if (noted) return 'speech model ready';
     const s = await Speaker.open(tools); if (fs.existsSync(path.join(ROOT, 'library/voices/man.bin'))) { const x = await s.say('Testing.', 'man', 'calm', 1); if (!(x.length > RATE * 0.2)) throw new Error('the model loads but does not speak'); }
-    fs.writeFileSync(path.join(dir, 'ready.json'), JSON.stringify({ packages: PACKAGES, model: REPO })); return 'speech model ready: lines in games get voices';
+    fs.writeFileSync(note, all); return 'speech model ready: lines in games get voices';
   } catch (e) { return `not installed (${String(e?.message ?? e).split('\n')[0].slice(0, 160)}). Games still build and play, with captions and a murmur. Try again with ./setup`; }
 }
 async function fetchFile(to, [file, size, sum, from = REPO + file], patience = 3) {
@@ -245,16 +249,19 @@ export function review(lines) {
 }
 
 /** Which voices have to say what: `heard` in a run of the autopilot, and whatever the source holds beyond that. `open`: lines whose speaker nobody can tell, each with those who might. */
-async function wanted(files, heard, cast, items) {
+async function wanted(files, heard, cast, items, past = new Set()) {
   const want = new Map(), notes = [], open = [], low = (t) => plan(t, 'man').text.toLowerCase(), said = new Map(), alone = new Map(), named = new Set(), talk = new Map(), where = (l) => `${shown(l.file)}:${l.line}`; let src = { people: [], lines: [] }, whole = true;
   for (const l of heard) { want.set(keyOf(l), l); const t = l.text.toLowerCase(), k = said.get(t); if (k) k.push(l.voice); else said.set(t, [l.voice]); if (!l.together) alone.set(t, [...(alone.get(t) ?? []), l.voice]); if (l.named) named.add(t); if (!l.radio) talk.set(l.voice, (talk.get(l.voice) ?? 0) + 1); }
   try { src = await ask('speakers', [files, Object.keys(CAST)]); if (src.tired) { whole = false; notes.push('there are more ways through the source than anybody can follow, so a line may have no voice yet that the autopilot has not said.'); } } catch (e) { whole = false; notes.push(`the lines in the source could not be read, so only those have a voice that the autopilot said (${String(e?.message ?? e).split('\n')[0].slice(0, 160)}).`); }
   // The run knows people by their names and by their place in the state, the source by variable, field and name.
   const met = new Map(Object.entries(cast).map(([k, c]) => [k.toLowerCase(), c])), look = (id) => { const it = items[id], d = it?.data; return it?.kind !== 'person' || !d ? null : d.voice ?? (d.child ? (d.sex === 'f' ? 'girl' : 'boy') : d.age < 19 ? (d.sex === 'f' ? 'girl_teen' : 'boy_teen') : d.age > 58 ? (d.sex === 'f' ? 'old_woman' : 'old_man_slow') : d.sex === 'f' ? 'woman' : d.age > 42 ? 'man_gravel' : 'man'); };
   const own = (p) => (p.voices.length ? p.voices : [...new Set(p.ids.map(look))]).filter((v) => CAST[v]), many = new Map(); for (const p of src.people) for (const v of own(p)) many.set(v, (many.get(v) ?? 0) + 1);
+  /** Does the source leave him that voice? One it names; or, where it names none that could be read, any of the same kind as his figure's own: no man's for a woman, no grown-up's for a child. */
+  const kind = (v) => `${CAST[v]?.[0]} ${CAST[v]?.[1] < 13}`, fits = (p, v) => { const o = own(p); return !o.length || o.some((x) => (p.voices.length ? [0, 1, 2].some((n) => throatOf(x, n).voice === v) : kind(x) === kind(v))); };
   /** Voices this person may have. People who share a plain voice get different throats, and who comes first shows only in a run. */
-  const voicesOf = (p) => { const of = (l) => [...new Set((l ?? []).map((n) => met.get(n.toLowerCase())?.voice).filter(Boolean))], his = of(p.called), run = his.length ? his : of(p.names), o = own(p); return run.length && o.length < 2 ? run : [...new Set([...run, ...o.flatMap((v) => (many.get(v) > 1 ? [0, 1, 2].map((n) => throatOf(v, n).voice) : [v]))])]; };
-  const everyone = [...new Set([...Object.values(cast).map((c) => c.voice), ...src.people.flatMap(voicesOf)])].filter((v) => CAST[v]).sort((a, b) => (talk.get(b) ?? 0) - (talk.get(a) ?? 0));
+  const voicesOf = (p) => { const of = (l) => [...new Set((l ?? []).map((n) => { const v = met.get(n.toLowerCase())?.voice; return v && past.has(n.toLowerCase()) && !fits(p, v) ? null : v; }).filter(Boolean))], his = of(p.called), run = his.length ? his : of(p.names), o = own(p); return run.length && o.length < 2 ? run : [...new Set([...run, ...o.flatMap((v) => (many.get(v) > 1 ? [0, 1, 2].map((n) => throatOf(v, n).voice) : [v]))])]; };
+  const those = [...met].filter(([k, c]) => { const his = past.has(k) ? src.people.filter((p) => [...(p.called ?? []), ...p.names].some((n) => n.toLowerCase() === k)) : []; return !his.length || his.some((p) => fits(p, c.voice)); }).map(([, c]) => c); // without the voices that nobody has any more
+  const everyone = [...new Set([...those.map((c) => c.voice), ...src.people.flatMap(voicesOf)])].filter((v) => CAST[v]).sort((a, b) => (talk.get(b) ?? 0) - (talk.get(a) ?? 0));
   // Lines that were said or prepared but are not written out in the source: then the ones put together in the code are probably among them.
   const spelt = new Set([...src.lines.filter((l) => l.text), ...ownLines()].map((l) => low(l.text))), tables = heard.some((h) => !spelt.has(h.text.toLowerCase()));
   for (const l of src.lines) {
@@ -267,7 +274,7 @@ async function wanted(files, heard, cast, items) {
     for (const v of voices) if (l.firm && l.moods.length + +l.loud[0] || !alone.get(t)?.includes(v)) for (const mood of moods) for (const loud of l.loud) { const p = plan(l.text, v, mood, loud), want_ = unsure?.want ?? want, room = l.radio ?? (l.call === 'speak' && !l.placed && (l.over || OFF.test(v)) ? roomOf(v) : null), k = keyOf(p); if (!want.has(k)) want_.set(k, { voice: p.voice, how: p.how, text: p.text, ...(room ? { radio: room } : {}) }); }
   }
   // Who fights or is afraid also says things nobody wrote, and the autopilot hears only some of them.
-  for (const c of Object.values(cast)) if (CAST[c.voice]) for (const l of ownLines()) if (c[l.who]) { const p = plan(l.text, c.voice, l.mood, l.loud); want.set(keyOf(p), { voice: p.voice, how: p.how, text: p.text }); }
+  for (const c of those) if (CAST[c.voice]) for (const l of ownLines()) if (c[l.who]) { const p = plan(l.text, c.voice, l.mood, l.loud); want.set(keyOf(p), { voice: p.voice, how: p.how, text: p.text }); }
   // Everybody who has a voice here, for whoever has to put a name to a line.
   const cast_ = new Map(); for (const p of src.people) for (const v of voicesOf(p)) cast_.set(`${p.called?.[0] ?? p.names[0] ?? '?'} ${v}`, 1); for (const l of src.lines) if (l.sure && !l.people.length) for (const v of l.voices) if (![...cast_.keys()].some((k) => k.endsWith(' ' + v))) cast_.set(v, 1);
   return { want, notes, whole, open, who: [...cast_.keys()].slice(0, 14), nobody: !everyone.length };
@@ -330,29 +337,30 @@ async function speakHere([tools, threads]) {
  *   cache   where rendered lines are kept for all games; null = nowhere
  * Before anything is rendered it throws, once for the same source, when the text alone tells that something should be changed first: lines without a speaker, sentences written as nobody talks.
  */
-/** Does the list of lines beside the recordings belong to the game as it is now, or is there nothing to hear? Then nobody has to play it for that. */
-export function hasHeard(gameDir) {
-  const plain = plainOf(gameDir); if (!/\.\s*(say|speak)\s*\(/.test(plain) && !fs.existsSync(path.join(gameDir, 'voices/index.json'))) return true;
-  try { return JSON.parse(fs.readFileSync(path.join(gameDir, 'voices/lines.json'), 'utf8')).source === printOf(plain); } catch { return false; }
-}
+/** Does the list of lines beside the recordings belong to the game as it is now? Then nobody has to play it for that. A game in which nobody speaks has none, and is listened to with every build: it is played for that anyway. */
+export function hasHeard(gameDir) { try { return JSON.parse(fs.readFileSync(path.join(gameDir, 'voices/lines.json'), 'utf8')).source === printOf(plainOf(gameDir)); } catch { return false; } }
+/** Does its source hold lines, or are there recordings of some? Without either somebody may speak all the same: whoever gives an order, fights, flees or is arrested. That only a run shows. */
+export const hasLines = (gameDir) => /\.\s*(say|speak)\s*\(/.test(plainOf(gameDir)) || fs.existsSync(path.join(gameDir, 'voices/index.json'));
 const plainOf = (gameDir) => sources(gameDir).map((f) => fs.readFileSync(f, 'utf8')).join('\n'), printOf = (plain) => createHash('sha1').update('3' + plain).digest('hex').slice(0, 12);
 export async function prepareVoices(gameDir, { stage, asked = null, say = console.log, seconds = 300, tools = HOME, fresh = false, cache = cacheDir() } = {}) {
   const dir = path.join(gameDir, 'voices'), files = sources(gameDir), index = path.join(dir, 'index.json'), memo = path.join(dir, 'lines.json'), read = (f, d) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return d; } };
-  const plain = plainOf(gameDir); if (!/\.\s*(say|speak)\s*\(/.test(plain) && !fs.existsSync(index)) return { lines: 0, made: 0, ready: 0, missing: 0, notes: [] };
-  const print = printOf(plain), old = read(memo, { source: '', lines: [], cast: {} }), item = read(index, {}).lines ?? null, known = fresh ? {} : { ...(item?.data ?? {}) };
+  const plain = plainOf(gameDir), mute = () => !hasLines(gameDir) && !asked?.lines.length && !Object.values(asked?.cast ?? {}).some((c) => c.fights || c.fears), NOTHING = { lines: 0, made: 0, ready: 0, missing: 0, notes: [] }; if (mute() && !(stage && !asked)) return NOTHING;
+  const print = printOf(plain), old = read(memo, { source: '', lines: [], cast: {} }), item = read(index, {}).lines ?? null, known = { ...(item?.data ?? {}) }, renewed = new Set();
   if (!asked && (old.source !== print || fresh) && stage) {
-    const s = await stage(gameDir), hear = async () => { await s.call('begin', true); let st, t = 0; do { st = await s.call('advance', 15, 0); t += 15; } while (t < seconds && !st.over); return s.page.eval(() => gecam.session.run.sound.wanted?.(gecam.session.state) ?? null); };
+    const s = await stage(gameDir), hear = async (seed) => { await s.call('begin', true, typeof seed === 'number' ? seed : 1); let st, t = 0; do { st = await s.call('advance', 15, 0); t += 15; } while (t < seconds && !st.over); return whoSays(s); };
     // Several who play together say things that nobody says alone, and there is somebody more to say them.
-    try { asked = await hear(); for (const way of (await s.call('ways')) ?? []) { await s.call('sit', way); const more = await hear(); if (more) asked = { lines: [...(asked?.lines ?? []), ...more.lines.map((l) => ({ ...l, together: true }))], cast: { ...more.cast, ...asked?.cast } }; } } finally { await s.close(); }
+    try { const { seed } = await s.call('spec'); asked = await hear(seed); for (const way of (await s.call('ways')) ?? []) { await s.call('sit', way); const more = await hear(seed); if (more) asked = { lines: [...(asked?.lines ?? []), ...more.lines.map((l) => ({ ...l, together: true }))], cast: { ...more.cast, ...asked?.cast } }; } } finally { await s.close(); }
+    if (mute()) return NOTHING;
   }
-  // Lines heard in earlier runs of the same source stay wanted: another run may take another turn.
-  const heard = [...(asked?.lines ?? []), ...(old.source === print ? old.lines : [])], cast = { ...old.cast, ...(asked?.cast ?? {}) }, found = await wanted(files, heard, cast, loadIndex(gameDir)), { want, notes, whole, who, nobody } = found, file = (k) => path.join(dir, k + '.opus');
+  // Lines heard in earlier runs of the same source stay wanted: another run may take another turn. Whom this run did not meet keeps the voice he had, unless the source gives him another one by now (`past`: whoever has not been met since; the list remembers that, or the next build would believe the old voice again).
+  const heard = [...(asked?.lines ?? []), ...(old.source === print ? old.lines : [])], cast = { ...old.cast, ...(asked?.cast ?? {}) }, met = new Set(Object.keys(asked?.cast ?? {}).map((k) => k.toLowerCase())), past = new Set((old.source === print ? old.past ?? [] : Object.keys(old.cast).map((k) => k.toLowerCase())).filter((k) => !met.has(k))), found = await wanted(files, heard, cast, loadIndex(gameDir), past), { want, notes, whole, who, nobody } = found, file = (k) => path.join(dir, k + '.opus');
   // A line whose speaker nobody can tell would be made for up to three. That is said before, once: when the same source comes again it is made.
-  const there = (k) => known[k] && fs.existsSync(file(k)), can = have(tools), told = old.source === print && !!old.told, held = can && !told ? found.open.filter((o) => [...o.want].some(([k, l]) => !there(k) && !readyMade(l) && !(cache && cached(cache, l)))) : [];
+  // With --fresh each is taken anew, and what there was stays until then.
+  const has = (k) => !!known[k] && fs.existsSync(file(k)), there = (k) => (!fresh || renewed.has(k)) && has(k), can = have(tools), told = old.source === print && !!old.told, held = can && !told ? found.open.filter((o) => [...o.want].some(([k, l]) => !there(k) && !readyMade(l) && !(cache && cached(cache, l)))) : [];
   for (const o of found.open) if (!held.includes(o)) for (const [k, l] of o.want) if (!want.has(k)) want.set(k, l); if (!can && found.open.length) notes.push(speechless(found.open, who, nobody, 'each is made for those who might, up to three'));
   const open = [...want].filter(([k]) => !there(k)), todo = [], gone = whole ? Object.keys(known).filter((k) => !want.has(k)) : []; let made = 0, ready = 0, again = 0, spoken = 0;
   for (const [k, l] of want) if (known[k] && l.radio && known[k].radio !== l.radio) { const { doubt, radio: _, ...rest } = known[k]; known[k] = { ...rest, radio: l.radio, ...(doubt ? { doubt } : {}) }; } // recorded before anybody knew that it goes over a radio: with that note helpers send it through one while the game loads, and nobody waits for it later
-  const take = (key, l, bytes, secs, doubt) => { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(file(key), bytes); known[key] = { voice: l.voice, how: l.how, text: l.text, seconds: secs, ...(l.radio ? { radio: l.radio } : {}), ...(doubt ? { doubt } : {}) }; };
+  const take = (key, l, bytes, secs, doubt) => { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(file(key), bytes); renewed.add(key); known[key] = { voice: l.voice, how: l.how, text: l.text, seconds: secs, ...(l.radio ? { radio: l.radio } : {}), ...(doubt ? { doubt } : {}) }; };
   for (const [key, l] of open) { const r = readyMade(l), c = r || !cache ? null : cached(cache, l); if (r) { take(key, l, r.file, r.seconds); ready++; } else if (c) { take(key, l, c.file, c.seconds, c.doubt); again++; } else todo.push([key, l]); }
   if (ready) say(`voices: ${ready} short line${ready > 1 ? 's' : ''} taken from the library`); if (again) say(`voices: ${again} line${again > 1 ? 's' : ''} rendered before on this machine`);
   const write = (stop = false) => {
@@ -361,7 +369,7 @@ export async function prepareVoices(gameDir, { stage, asked = null, say = consol
     const put = (f, v) => { const t = JSON.stringify(v, null, 1) + '\n'; if (!fs.existsSync(f) || fs.readFileSync(f, 'utf8') !== t) fs.writeFileSync(f, t); }; if (keys.length || fs.existsSync(index)) put(index, { lines: entry });
     // Whoever has a place in the list keeps it, whatever was heard first this time: a build that has learned nothing new changes nothing.
     const place = new Map(old.lines.map((l, i) => [keyOf(l), i])), at = ([k]) => place.get(k) ?? Infinity, inOrder = (all) => all.map((x, i) => [x, i]).sort(([x, i], [y, j]) => (at(x) === at(y) ? i - j : at(x) - at(y))).map(([[, l]]) => l);
-    if (asked || old.source === print || stop) put(memo, { source: print, ...(stop || told ? { told: true } : {}), lines: inOrder([...new Map([...heard].sort((a, b) => +!!b.together - +!!a.together).map((l) => [keyOf(l), { voice: l.voice, how: l.how, text: l.text, ...(l.radio ? { radio: l.radio } : {}), ...(l.named ? { named: true } : {}), ...(l.together ? { together: true } : {}) }])).entries()]), cast });
+    if (asked || old.source === print || stop) put(memo, { source: print, ...(stop || told ? { told: true } : {}), lines: inOrder([...new Map([...heard].sort((a, b) => +!!b.together - +!!a.together).map((l) => [keyOf(l), { voice: l.voice, how: l.how, text: l.text, ...(l.radio ? { radio: l.radio } : {}), ...(l.named ? { named: true } : {}), ...(l.together ? { together: true } : {}) }])).entries()]), cast, ...(past.size ? { past: [...past].sort() } : {}) });
   };
   // What the text alone can tell comes before the first recording, all of it at once.
   const all = [...todo, ...new Map(held.flatMap((o) => [...o.want]))], ask = can && !told && all.length ? [...(held.length ? [speechless(held, who, nobody, 'each would be made for those who might, {more} recordings')] : []), ...review(all.map(([, l]) => l))] : [];
@@ -369,16 +377,16 @@ export async function prepareVoices(gameDir, { stage, asked = null, say = consol
     write(true); throw new Error(`voices: nothing is rendered yet, for this can be told beforehand:\n${[...ask, ...new Set(notes)].slice(0, 12).join('\n')}\nOr give the same command again: then it goes on as it is, ${all.length} line${all.length > 1 ? 's' : ''}, about ${about(lasts(all, cache))}.`);
   }
   for (const n of [...new Set(notes)].slice(0, 12)) say(n); const doubts = []; let twice = 0;
-  if (todo.length && !can) say(`voices: ${todo.length} of ${want.size} lines have no voice yet and will be a murmur.\n  Fix: ./setup installs the speech model (570 MB), then run this again.`);
+  if (todo.length && !can) { const none = todo.filter(([k]) => !has(k)).length; say(`voices: ${none ? `${none} of ${want.size} lines have no voice yet and will be a murmur` : 'without the speech model nothing can be recorded anew, so all stays as it is'}.\n  Fix: ./setup installs the speech model (570 MB), then run this again.`); }
   else if (todo.length) {
     // A machine that was set up before there was an ear gets it now; without it a line is only measured.
     if (!hears(tools) && !lacks(tools, MODEL).length) try { const m = lacks(tools, EAR); say(`voices: fetching the ear that checks every line, ${mb(m.reduce((a, x) => a + x[1], 0))}, once`); for (const x of m) await fetchFile(path.join(place(tools), 'model', x[0]), x, 0); } catch { /* another time */ }
-    const t0 = Date.now(), packer = await coder(); try { await speakAll(todo, { tools, say, cache, async done(key, l, pcm, doubt, tries) { if (tries) twice++; const bytes = await packer.encode(pcm), secs = +(pcm.length / RATE).toFixed(2); if (cache) remember(cache, l, { file: bytes, seconds: secs, ...(doubt ? { doubt } : {}) }); take(key, l, bytes, secs, doubt); made++; spoken += secs; if (doubt) doubts.push(`${JSON.stringify(l.text)} (${l.voice}, ${l.how}) ${doubt}   ${shown(file(key))}`); } }); } finally { write(); await packer.close(); }
+    const t0 = Date.now(), packer = await coder(); try { await speakAll(todo, { tools, say, cache, async done(key, l, pcm, doubt, tries) { if (tries) twice++; const bytes = await packer.encode(pcm), secs = +(pcm.length / RATE).toFixed(2); if (cache) remember(cache, l, { file: bytes, seconds: secs, ...(doubt ? { doubt } : {}) }); take(key, l, bytes, secs, doubt); made++; spoken += secs; if (doubt) doubts.push(`${JSON.stringify(l.text)} (${l.voice}, ${l.how}) ${doubt}   ${shown(file(key))}`); } }); } finally { try { write(); } finally { await packer.close(); } }
     say(`voices: ${made} lines, ${spoken.toFixed(0)} s of speech in ${((Date.now() - t0) / 1000).toFixed(0)} s${twice ? `; ${twice} of them said more than once until they were clear` : ''}`);
     if (doubts.length) say(`voices: ${doubts.length > 1 ? `${doubts.length} lines` : 'one line'} came out unclear, however often and differently they were said:\n${list(doubts)}\n  Fix: say it in other words, then listen with ./gecam sound.`);
   }
   for (const k of gone) { delete known[k]; fs.rmSync(file(k), { force: true }); } write();
-  return { lines: want.size, made, ready, again, missing: [...want.keys()].filter((k) => !known[k]).length, notes: [...new Set(notes), ...doubts] };
+  return { lines: want.size, made, ready, again, missing: [...want.keys()].filter((k) => !has(k)).length, notes: [...new Set(notes), ...doubts] };
 }
 /** How a line is said, one after the other until it is understood: [text, manner, temperature]. */
 function ways(l, ear) {

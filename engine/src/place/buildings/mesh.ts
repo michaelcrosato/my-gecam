@@ -146,18 +146,18 @@ export class Builder {
     if (g.index) for (let i = 0; i < g.index.count; i++) p.idx.push(base + g.index.getX(i)); else for (let i = 0; i < P.count; i++) p.idx.push(base + i);
   }
 
-  /** One mesh per material and zone, grouped by zone: of everything that has been drawn, or of one zone, which is done then. */
+  /** One mesh per material and zone, grouped by zone: of everything that has been drawn, or of one zone. That is done then, and its lists go: 100 MB for a shop, whose rooms remember who has drawn them. */
   meshes(zone?: string): Map<string, Group> {
     const out = new Map<string, Group>();
     for (const [key, p] of this.parts) {
-      if (zone !== undefined && p.zone !== zone) continue; if (zone !== undefined) this.parts.delete(key);
+      if (zone !== undefined && p.zone !== zone) continue; this.parts.delete(key);
       if (p.gaps) { const all = p.idx, left: number[] = (p.idx = []); for (let i = 0; i < all.length; i += 3) if (all[i] !== all[i + 1]) left.push(all[i], all[i + 1], all[i + 2]); p.gaps = false; } if (!p.idx.length) continue;
       const g = new BufferGeometry(), count = p.pos.length / 3;
       g.setAttribute('position', new BufferAttribute(new Float32Array(p.pos), 3));
       g.setAttribute('normal', new BufferAttribute(new Float32Array(p.nrm), 3));
       g.setAttribute('uv', new BufferAttribute(new Float32Array(p.uv), 2));
       if ((p.material as MeshStandardMaterial).vertexColors) g.setAttribute('color', new BufferAttribute(new Float32Array(p.col), 3));
-      g.setIndex(new BufferAttribute(count > 65535 ? new Uint32Array(p.idx) : new Uint16Array(p.idx), 1));
+      g.setIndex(new BufferAttribute(count > 65535 ? new Uint32Array(p.idx) : new Uint16Array(p.idx), 1)); p.pos = p.nrm = p.uv = p.col = p.idx = [];
       const mesh = new Mesh(g, p.material);
       mesh.name = p.material.name || 'built';
       if (p.material.userData.decal) mesh.userData.rays = false;

@@ -7,6 +7,7 @@ import { clamp, FbmNear, mix, noise2, NoiseNear, smooth } from './noise.ts';
 export type P2 = readonly [number, number];
 /** A line on the ground, sampled every half metre. */
 export interface Trail { points: P2[]; width: number }
+const NONE: readonly number[] = [];
 
 /** Smooth, slightly wandering line through given points: nobody walks dead straight. */
 export function wander(through: readonly P2[], seed: number, amount = 0.7, step = 0.5): P2[] {
@@ -81,6 +82,10 @@ export class Ground implements HeightSource {
   fade(): void { this.fresh(); this.toP = this.toS = this.op = this.wa = new Float32Array(this.nx + 2); this.settle(); }
   /** Somebody has built here: whoever asks next finds the land laid out anew round him. */
   spoil(): void { this.stale = true; this.lines = null; this.about.clear(); }
+  /** Whoever has built here by the time everything is planted stays in the land when he goes: trees stand on his banks. Of whoever comes later nothing is left. */
+  planted(): void { for (const c of this.o.beside?.claims() ?? []) this.grown.add(c); }
+  holds(c: Claimed): boolean { return this.grown.has(c); }
+  private readonly grown = new WeakSet<Claimed>();
   /** Nobody builds here any more, for now: what was kept for that goes. */
   settle(): void { this.wild = null; this.about.clear(); }
 
@@ -174,7 +179,15 @@ export class Ground implements HeightSource {
   }
   /** Distance to a line for every cell near it, and which part of the line is nearest: the first of those that are equally near. */
   private near(pts: readonly P2[], reach: number, fn: (k: number, d: number, i: number) => void): void {
-    if (this.some) { for (const k of this.some) { const x = this.x0 + (k % this.nx) * this.cell, z = this.z0 + Math.floor(k / this.nx) * this.cell; let best = Infinity, which = 0; pts.forEach((p, q) => { const d = Math.hypot(x - p[0], z - p[1]); if (d < best) { best = d; which = q; } }); if (best <= reach) fn(k, best, which); } return; }
+    if (this.some) { // in squares a little wider than it reaches: whoever is near enough to a corner is in one of the nine round it
+      const bins = new Map<number, number[]>(), wide = reach * 1.001, bin = (x: number, z: number) => Math.floor(x / wide) * 65536 + Math.floor(z / wide); pts.forEach((p, q) => { const b = bin(p[0], p[1]), l = bins.get(b); if (l) l.push(q); else bins.set(b, [q]); });
+      for (const k of this.some) {
+        const x = this.x0 + (k % this.nx) * this.cell, z = this.z0 + Math.floor(k / this.nx) * this.cell, b = bin(x, z); let best = Infinity, which = 0;
+        for (let a = -1; a <= 1; a++) for (let e = -1; e <= 1; e++) for (const q of bins.get(b + a * 65536 + e) ?? NONE) { const d = Math.hypot(x - pts[q][0], z - pts[q][1]); if (d < best || (d === best && q < which)) { best = d; which = q; } }
+        if (best <= reach) fn(k, best, which);
+      }
+      return;
+    }
     const n = this.nx, c = this.cell, X = this.x0, Z = this.z0, west = (p: P2) => Math.max(0, Math.ceil((p[0] - reach - X) / c)), east = (p: P2) => Math.min(n - 1, Math.floor((p[0] + reach - X) / c)), north = (p: P2) => Math.max(0, Math.ceil((p[1] - reach - Z) / c)), south = (p: P2) => Math.min(n - 1, Math.floor((p[1] + reach - Z) / c));
     let i0 = n, i1 = -1, j0 = n, j1 = -1; for (const p of pts) { i0 = Math.min(i0, west(p)); i1 = Math.max(i1, east(p)); j0 = Math.min(j0, north(p)); j1 = Math.max(j1, south(p)); } if (i1 < i0 || j1 < j0) return;
     const w = i1 - i0 + 1, all = w * (j1 - j0 + 1), best = new Float64Array(all).fill(Infinity), which = new Int32Array(all), most = new Float64Array(all).fill(reach * reach * (1 + 1e-12));

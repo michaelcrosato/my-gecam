@@ -81,6 +81,10 @@ describe('challenges', () => {
     assert.deepEqual(await of(reach, (t) => ({ score: t, lost: t > 3 })), { won: false, score: 3, target: 10, label: 'metres', time: 3 }); assert.deepEqual(await of(lasts, () => 0), { won: true, score: 6, target: 6, label: 'seconds', time: 6 });
     assert.deepEqual(await of(lasts, (t) => ({ score: 0, lost: t > 4 })), { won: false, score: 4, target: 6, label: 'seconds', time: 4 }); assert.deepEqual(await of(most, (t) => t * 3), { won: undefined, score: 18, target: 10, label: 'metres', time: 6 });
   });
+  test('if the game ends itself, it says how it went: also in the step in which the goal is reached, or is lost', () => {
+    const of = (is: Challenge<any>, w: any, own: boolean): unknown[] => { const v = new Trial('x', is).step(6, w, own)!; return [v.won, v.score, resultProblems({ ...v, time: 6000 })]; };
+    assert.deepEqual([of(reach, 10, false), of(reach, { score: 4, lost: true }, true), of(lasts, undefined, false)], [[false, 9, []], [true, 10, []], [false, 5.9, []]]);
+  });
   test('time is called early, as the harness does: the numbers agree', async () => { for (const is of [reach, lasts, most]) clean(await play(is, (t) => t, 2, 3), is.goal); });
   test('2 players, and the host leaves', async () => { clean(await ride({ mode: 'moments', n: 2, hostLeaves: true, play: 9, challenge: { id: 'x', is: reach, watch: (_c, t) => t } }), 'host leaves'); });
   test('whole things are counted in whole numbers: a near miss is one less', () => { const t = new Trial('x', { ...reach, target: 3 }); t.step(1, 2); assert.equal(t.late(6).score, 2); const u = new Trial('x', { ...reach, target: 1 }); assert.deepEqual([u.late(6).score, u.over!.won], [0, false]); });

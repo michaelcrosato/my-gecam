@@ -2,9 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createInput } from '../engine/src/input/input.ts';
 import { presets } from '../engine/src/input/presets.ts';
-import { actionsFor } from '../engine/src/input/sets.ts';
+import { gamepads } from '../engine/src/input/controls.ts';
+import { controlsFor } from '../engine/src/input/prompts.ts';
+import { actionsFor, wrongSets } from '../engine/src/input/sets.ts';
 import { TriggerEffect } from '../engine/src/input/dualsense-protocol.ts';
-import { FakePad, playScript } from '../engine/src/input/fake.ts';
+import { FakeKeys, FakePad, playScript } from '../engine/src/input/fake.ts';
 import { MouseCapture } from '../engine/src/input/mouse.ts';
 import { explains, near, rig } from './helpers/input.ts';
 import { slower } from './helpers/speed.ts';
@@ -84,6 +86,15 @@ test('tap and hold share a pad button, while keys stay plain presses', () => {
   keys.down('F'); frame(); assert.equal(input.pressed('use'), true, 'on the keyboard F works at once');
 });
 
+test('a press as long as the hold is the hold and nothing else, on either side of the last moment', () => {
+  for (const held of [8, 9, 10, 24]) { const { input, pad, keys, frame } = rig({ actions: { tap: B('square', 'E', { on: 'tap', holdSeconds: 0.15 }), hold: B('square', 'E', { on: 'hold', holdSeconds: 0.15 }) } }), did: string[] = [], step = (n: number): void => { for (let i = 0; i < n; i++) { frame(); for (const a of ['tap', 'hold'] as const) if (input.pressed(a)) did.push(a); } };
+    pad.press('square'); step(held); pad.release('square'); step(3); keys.down('E'); step(held); keys.up('E'); step(3); assert.equal(did.length, 2, `${held} steps: ${did}`); assert.equal(did[0], did[1]); if (held === 24) assert.equal(did[0], 'hold'); }
+});
+test('each device has its own tap and hold: how long the one lasts on the pad says nothing about the key, in whatever order they are written', () => {
+  const tap = B('square', 'E', { on: 'tap' }), short = B('square', null, { on: 'hold', holdSeconds: 0.15 }), long = B(null, 'E', { on: 'hold', holdSeconds: 0.4 });
+  for (const actions of [{ tap, short, long }, { tap, long, short }]) { const { input, pad, keys, frame } = rig({ actions } as any) as any, of = (down: () => void, up: () => void): string[] => { const did: string[] = []; down(); for (let i = 0; i <= 10; i++) { if (i === 10) up(); frame(); for (const a of ['tap', 'short', 'long']) if (input.pressed(a)) did.push(a); } return did; };
+    assert.deepEqual(of(() => keys.down('E'), () => keys.up('E')), ['tap']); assert.deepEqual(of(() => pad.press('square'), () => pad.release('square')), ['short']); }
+});
 test('toggle on the pad, hold on the keyboard, and the player can change it', () => {
   const { input, pad, keys, frame } = rig({ actions: { crouch: B('circle', 'C', { toggle: 'pad' }) } });
   pad.press('circle'); frame(); assert.equal(input.pressed('crouch'), true); pad.release('circle'); frame(3); assert.equal(input.held('crouch'), true);
@@ -166,6 +177,14 @@ test('the mouse flies: a short move leans on the stick, which sinks back in a se
   }
 });
 
+test('a new run begins with everything in the middle: not with the stick of the last flight, nor with a bot that has just pressed', () => {
+  const i = createInput({ actions: presets.fly(), env: { window: null, document: null, getGamepads: () => [], storage: null } }) as any; let dx = 200; i.mouse = { take: () => ({ dx, dy: 0 }), want() {} }; i.update(1 / 60); dx = 0; assert.ok(i.vector('stick').x > 0.9); i.pushUi(); for (let n = 0; n < 120; n++) i.update(1 / 60); i.fresh(); i.update(0); i.popUi(); i.update(1 / 60); assert.equal(i.vector('stick').x, 0);
+  for (let run = 0; run < 2; run++) { i.fresh(); i.update(0); i.bot.press('gear'); i.update(1 / 60); assert.equal(i.pressed('gear'), true, `run ${run}`); }
+});
+test('two triggers that make one axis answer along its curve as one of them does', () => {
+  const { input, pad, frame } = rig({ actions: { zoom: { type: 'axis', pad: { minus: 'L2', plus: 'R2' }, keys: null, curve: 2 }, gas: { type: 'axis', pad: 'R2', keys: null, curve: 2, shared: true } } as any }), at = (l: number, r: number): number => { pad.set('L2', l); pad.set('R2', r); frame(); return input.value('zoom' as never); };
+  assert.equal(at(0, 1), 1); assert.equal(at(1, 0), -1); assert.equal(at(1, 1), 0); assert.ok(Math.abs(at(0, 0.5) - input.value('gas' as never)) < 1e-9 && at(0, 0.5) < 0.3); assert.ok(at(0.5, 0) > -0.3);
+});
 test('device switching: presses at once, bumps never, clear movement after a moment', () => {
   const { input, pad, keys, frame, seconds } = rig({ actions: presets.shooter() });
   const log: string[] = []; input.on('device', (d) => log.push(d));
@@ -235,6 +254,20 @@ test('rumble: bumps ride on the hum, commands stay few, and the motors stop', as
   input.hum('engine', 0, 0); frame(2); assert.equal(pad.rumbles.at(-1)!.type, 'reset');
   input.set({ rumble: 0 }); pad.rumbles.length = 0; input.rumble({ strong: 1 }); seconds(0.3); assert.equal(pad.rumbles.length, 0);
 });
+test('a prompt names a button that the controller has: no touchpad where there is none, from its first press on', () => {
+  for (const [buttons, shows] of [[17, 'create'], [18, 'touchpad']] as const) { const pad = new FakePad({ id: buttons < 18 ? 'Xbox 360 Controller' : 'DualSense' }); pad.buttons.length = buttons; const { input, frame } = rig({ actions: presets.walk() as any, pads: [pad], settings: { glyphs: 'auto' } }), said: string[] = []; input.on('device', () => said.push(controlsFor(input, 'notes')[0]!.control));
+    pad.press('create'); frame(); assert.deepEqual([said, controlsFor(input, 'notes')[0]!.control, input.pressed('notes' as never)], [[shows], shows, true]); }
+  for (const first of [17, 18]) { const pads = [first, 35 - first].map((n, index) => { const p = new FakePad({ index }); p.buttons.length = n; return p; }), { input, frame } = rig({ actions: presets.walk() as any, pads }), now = (): string => controlsFor(input, 'notes')[0]!.control, said: string[] = [], shows = first === 17 ? 'touchpad' : 'create'; input.on('device', () => said.push(now())); pads[1]!.press('create'); frame(); assert.deepEqual([said, now()], [[shows], shows], 'the one that is pressed, not the one that lies beside it'); }
+});
+test('two buttons change places as they are shown: nobody gets one that this controller does not have', async () => {
+  const pad = new FakePad({ id: 'Xbox 360 Controller' }); pad.buttons.length = 17; const { input, frame, storage } = rig({ actions: presets.walk() as any, pads: [pad], device: 'pad', storageKey: 'game' }), p = input.rebind('notes' as never, 'pad'); pad.press('cross'); frame(); assert.equal((await p).status, 'swapped'); pad.release('cross'); frame(2);
+  const again = createInput({ actions: presets.walk(), storageKey: 'game', env: { window: null, document: null, getGamepads: () => [], storage } }); for (const i of [input, again]) assert.deepEqual([i.controls('jump' as never, 'pad'), i.controls('notes' as never, 'pad')[0]], [['create'], 'cross']); assert.deepEqual(again.controls('notes' as never, 'pad'), ['cross', 'touchpad'], 'and where there is a touchpad it goes on opening them');
+  pad.press('create'); frame(); assert.deepEqual([input.pressed('jump' as never), input.pressed('notes' as never)], [true, false]);
+});
+test('a page that may not look at controllers is played with keys, and can still say what went wrong', () => {
+  const g = globalThis as any, was = Object.getOwnPropertyDescriptor(navigator, 'getGamepads'), window = new EventTarget(); g.window = window; Object.defineProperty(navigator, 'getGamepads', { configurable: true, value() { throw new DOMException('gamepad', 'SecurityError'); } });
+  try { const i = createInput({ actions: presets.walk() }); new FakeKeys(window).down('W'); i.update(1 / 60); assert.equal(i.vector('move').y, 1); assert.equal(gamepads().length, 0); } finally { delete g.window; if (was) Object.defineProperty(navigator, 'getGamepads', was); else delete (navigator as any).getGamepads; }
+});
 test('Xbox trigger motors are used when the pad has them', () => {
   const p = new FakePad({ triggerRumble: true }); const { input, frame } = rig({ actions: presets.shooter(), pads: [p] });
   p.press('cross'); frame(); input.rumble({ rightTrigger: 1, seconds: 0.1 }); frame(); assert.equal(p.rumbles.at(-1)!.type, 'trigger-rumble'); assert.equal(p.rumbles.at(-1)!.rightTrigger, 1);
@@ -284,6 +317,7 @@ test('stale or broken saved data never stops a game', () => {
   const i = createInput({ actions: presets.shooter(), storageKey: 'x', env: { window: null, document: null, getGamepads: () => [], storage } });
   assert.deepEqual(i.controls('fire', 'pad'), ['R2']); assert.equal(i.settings.rumble, 1); assert.deepEqual(i.settings.toggles, {});
   assert.equal(i.settings.glyphs, 'playstation');
+  for (const up of ['[]', 'null']) { const half = createInput({ actions: presets.walk(), storageKey: 'x', env: { window: null, document: null, getGamepads: () => [], storage: { getItem: () => `{"v":2,"bindings":{"move":{"pad":"leftStick","keys":{"up":${up},"down":"S","left":"A","right":"D"}}}}`, setItem() {} } } }); assert.equal(controlsFor(half, 'move').length, 4, 'four ways or none of it'); }
   createInput({ actions: presets.shooter(), storageKey: 'x', env: { window: null, document: null, getGamepads: () => [], storage: { getItem: () => 'not json', setItem() { throw new Error('full'); } } } }).set({ invertY: true });
 });
 
@@ -308,6 +342,9 @@ test('every preset compiles, works on both devices, and has a label for every ac
   }
 });
 
+test('a time or an angle that is no number is told at once, and does not hold the button for ever', () => {
+  const { input } = rig({ actions: presets.walk() as any }); explains(() => input.bot.press('jump', NaN), /press\('jump', seconds\) is NaN/, /number/); explains(() => input.bot.look('look', NaN, 0), /look yaw is NaN/, /number/); input.bot.press('jump', 0); assert.equal(wrongSets('constructor') !== null && wrongSets(['walk', 'toString']) !== null && wrongSets('walk') === null, true);
+});
 test('mistakes explain themselves', () => {
   const make = (actions: any, more: object = {}) => () => createInput({ actions, env: { window: null, document: null, getGamepads: () => [], storage: null }, ...more } as any);
   explains(make({ fire: B('A', 'F') }), /'A' is an Xbox name/, /'cross'/);

@@ -46,7 +46,8 @@ export class Bot implements Pad {
     }
     for (const [what, t] of this.tasks) {
       let more = '';
-      if (what.startsWith('walkTo') && t.goal && p) { const way = g.world.path(p.position, t.goal), end = way[way.length - 1] ?? p.position, short = Math.hypot(end.x - t.goal.x, end.z - t.goal.z); more = way.length && short < 1 ? `, ${f(p.position.distanceTo(t.goal))} m to go${now - this.rest.since > 2 ? this.blocked(p.position, way, t.goal) : ''}` : `, but there is no way there on foot: the path ends ${f(short)} m short at [${f(end.x)}, ${f(end.z)}]${this.barred(end)}`; }
+      const way = t.goal && this.route && this.route.to.distanceTo(t.goal) <= 1 ? this.route.way : null; // the one he goes: to look for another would change what is found after that, and whoever is watched would go another way than whoever is not
+      if (what.startsWith('walkTo') && t.goal && p && way) { const end = way[way.length - 1] ?? p.position, short = Math.hypot(end.x - t.goal.x, end.z - t.goal.z); more = way.length && short < 1 ? `, ${f(p.position.distanceTo(t.goal))} m to go${now - this.rest.since > 2 ? this.blocked(p.position, way, t.goal) : ''}` : `, but there is no way there on foot: the path ends ${f(short)} m short at [${f(end.x)}, ${f(end.z)}]${this.barred(end)}`; }
       out.push(`autopilot: ${what} for ${long(t.since)}${more}`);
     }
     if (!this.tasks.size && !watched((this.g as any).spec?.controls)) out.push('autopilot: it does nothing by itself now, no walkTo, lookAt, shoot, drive or flyTo (right while it hides or a scene plays)');
@@ -190,14 +191,14 @@ export class Bot implements Pad {
     this.task('drive');
     const keep = { ...car.controls };
     if (this.line !== route || this.pace !== o.kmh) { this.driver = this.g.vehicles.follow(route, { kmh: o.kmh, skill: o.skill ?? 0.8 }); this.line = route; this.pace = o.kmh; }
-    this.driver!.step(car, 1 / 60);
+    this.driver!.able?.(o.skill ?? 0.8); this.driver!.step(car, 1 / 60);
     const c = car.controls;
     this.v.set('steer', Math.max(-1, Math.min(1, c.steer)));
     this.v.set('throttle', Math.max(0, Math.min(1, c.throttle)));
     this.v.set('brake', Math.max(0, Math.min(1, c.brake)));
     car.controls = keep;
   }
-  private driver: { step(car: any, dt: number): void } | null = null;
+  private driver: { step(car: any, dt: number): void; able?(skill: number): void } | null = null;
   private line: Route | null = null;
   private pace: number | undefined;
 

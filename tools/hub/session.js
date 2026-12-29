@@ -1,9 +1,9 @@
-/*! aihub-session 1.5.0 — AI Hub Session Protocol v1 client. Paste it into your game unmodified. */
+/*! aihub-session 1.6.0 — AI Hub Session Protocol v1 client. Paste it into your game unmodified. */
 (function (root) {
   'use strict';
   if (root.AIHub) return;
 
-  var VERSION = '1.5.0';
+  var VERSION = '1.6.0';
   var HELLO_EVERY_MS = 500;
   /** Unanswered hellos before the game plays alone: ten seconds of them. */
   var HELLO_TRIES = 20;
@@ -127,34 +127,59 @@
   // hub says when its page goes in and out, so the game's own toggle and its
   // fullscreenchange listeners work as they always did.
   var fullscreenOn = false;
+  /** What the hub's fullscreen stands in for: { on, key, was, is }, `was` undefined where the page had none of its own. */
+  var replaced = [];
+  function replace(on, key, is) {
+    var was = Object.getOwnPropertyDescriptor(on, key);
+    try {
+      Object.defineProperty(on, key, is);
+      replaced.push({ on: on, key: key, was: was, is: is });
+    } catch (e) {}
+  }
   if (hub.active && root.Element && root.document) {
     var asks = function (on) {
-      return function () {
-        post('fullscreen', { on: on });
-        return Promise.resolve();
+      return {
+        configurable: true,
+        writable: true,
+        value: function () {
+          post('fullscreen', { on: on });
+          return Promise.resolve();
+        },
       };
     };
-    var proto = root.Element.prototype;
-    proto.requestFullscreen = proto.webkitRequestFullscreen = asks(true);
-    root.document.exitFullscreen = root.document.webkitExitFullscreen = asks(false);
-    var shown = function () {
-      return fullscreenOn ? root.document.documentElement || null : null;
+    var shown = {
+      configurable: true,
+      get: function () {
+        return fullscreenOn ? root.document.documentElement || null : null;
+      },
     };
-    try {
-      Object.defineProperty(root.document, 'fullscreenElement', { configurable: true, get: shown });
-      Object.defineProperty(root.document, 'webkitFullscreenElement', { configurable: true, get: shown });
-    } catch (e) {}
+    var goIn = asks(true);
+    var goOut = asks(false);
+    replace(root.Element.prototype, 'requestFullscreen', goIn);
+    replace(root.Element.prototype, 'webkitRequestFullscreen', goIn);
+    replace(root.document, 'exitFullscreen', goOut);
+    replace(root.document, 'webkitExitFullscreen', goOut);
+    replace(root.document, 'fullscreenElement', shown);
+    replace(root.document, 'webkitFullscreenElement', shown);
   }
 
   /**
-   * No hub after all: play on, with Math.random the page's own again. The
-   * empty storage stays: the game has read it already, and what it writes
-   * must never land on the player's real saves.
+   * No hub after all: play on, with Math.random and fullscreen the page's own
+   * again, but for what the game has set itself since. The empty storage
+   * stays: the game has read it already, and what it writes must never land
+   * on the player's real saves.
    */
   function standAlone() {
     hub.active = false;
     if (seededRandom && Math.random === seededRandom) Math.random = realRandom;
     hub.seeded = false;
+    for (var i = 0; i < replaced.length; i++) {
+      var r = replaced[i];
+      var there = Object.getOwnPropertyDescriptor(r.on, r.key);
+      if (!there || there.value !== r.is.value || there.get !== r.is.get) continue;
+      if (r.was) Object.defineProperty(r.on, r.key, r.was);
+      else delete r.on[r.key];
+    }
   }
 
   var origin = '*';
@@ -164,6 +189,8 @@
   var goAt = null;
   var sentReady = false;
   var reported = false;
+  var twice = false;
+  var failed = false;
   var handlers = {};
   var pending = {};
   var tokens = limits.burst;
@@ -227,7 +254,8 @@
   }
 
   function onMessage(event) {
-    if (event.source !== root.parent) return;
+    // Once the game plays alone, a hub that answers late is not heard any more.
+    if (!hub.active || event.source !== root.parent) return;
     var m = event.data;
     if (!m || m.aihub !== 1 || typeof m.type !== 'string') return;
     if (m.type === 'welcome') {
@@ -427,9 +455,16 @@
     return copy;
   }
 
+  /** A round takes one report from a game. A later one changes nothing, which is worth a word: once, as some games report on every frame. */
+  function again() {
+    if (!twice) warn('only the first result() or finish() counts');
+    twice = true;
+  }
+
   /** Race and side by side: report your own outcome once, {time: ms} (lower wins) or {score: n} (higher wins), with optional stats and awards. */
   hub.result = function (outcome) {
-    if (!welcomed || ended || reported) return;
+    if (!welcomed || ended) return;
+    if (reported) return again();
     var fields = outcomeOf(outcome);
     if (!fields) return;
     var given = outcome || {};
@@ -445,8 +480,11 @@
 
   /** Versus and co-op: the host reports the standings once, best first, ties grouped: [[2], [0, 3], [1]]. */
   hub.finish = function (outcome) {
-    if (!welcomed || ended || reported) return;
+    if (!welcomed || ended) return;
     if (!hub.isHost) return warn('finish is for the host only');
+    if (reported) return again();
+    // The hub takes no finish before the world has begun: sent now, it would be the only one, and the round would come to nothing.
+    if (!(hub.time() >= 0)) return warn('finish before the start of play is ignored');
     var fields = outcomeOf(outcome);
     if (!fields) return;
     if (!Array.isArray(fields.standings)) return warn('finish needs standings');
@@ -496,9 +534,10 @@
     }
   };
 
-  /** The game cannot run here (no WebGL, failed load): the hub skips it. */
+  /** The game cannot run here (no WebGL, failed load): the hub skips it. Said once: a game that fails on every frame has failed. */
   hub.fail = function (message) {
-    if (!hub.active) return;
+    if (!hub.active || failed) return;
+    failed = true;
     post('error', { message: String(message || 'error').slice(0, 500), fatal: true });
   };
 

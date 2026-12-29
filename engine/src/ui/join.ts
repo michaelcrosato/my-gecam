@@ -2,7 +2,7 @@ import { COLORS, type Seat } from '../core/seats.ts';
 import type { Session } from '../core/session.ts';
 import { isLocal, type Way, waysOf } from '../core/together.ts';
 import { show, tongue } from '../core/tongue.ts';
-import { PS } from '../input/controls.ts';
+import { gamepads, PS } from '../input/controls.ts';
 import { glyph, type PadStyle } from '../input/glyphs.ts';
 import type { Input } from '../input/input.ts';
 import { padStyle } from '../input/prompts.ts';
@@ -24,7 +24,7 @@ const FREE = {
   whole: ['Player {number}: press a button on a controller, or any key.', 'Player {number}: press a button on a controller.'],
 };
 const own = (text: string): string => escape(show('engine', text));
-const pads = (): Gamepad[] => Array.from(navigator.getGamepads?.() ?? []).filter((p): p is Gamepad => !!p?.connected && p.mapping === 'standard');
+const pads = (): Gamepad[] => Array.from(gamepads()).filter((p): p is Gamepad => !!p?.connected && p.mapping === 'standard');
 /**
  * What has just been pressed on a controller, for whoever listens to all of them. The browser may show one only with its first press, so that one counts. PS is 52in1's, and so are Create and
  * Options together, which open its bar: PS never counts, and either of these two counts when it comes up again, if it was down alone.

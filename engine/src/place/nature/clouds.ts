@@ -1,9 +1,10 @@
-import { BufferAttribute, DynamicDrawUsage, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, MeshStandardNodeMaterial, type Object3D, Vector3 } from 'three/webgpu';
+import { BufferAttribute, DynamicDrawUsage, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, MeshStandardNodeMaterial, type Object3D, type PerspectiveCamera, Vector3 } from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import type { Game } from '../../contract.ts';
 import { wrapTexture } from '../../render/interop.ts';
 import { clamp, hash2, smooth } from './noise.ts';
 import { fbm } from './materials.ts';
+import { presence } from './presence.ts';
 
 const { attribute, cameraPosition, clamp: clampN, cross, dot, float, length, mix, normalize, positionGeometry, smoothstep, texture, uniform, varying, vec2, vec3, vec4, int, exp } = TSL as any;
 
@@ -14,13 +15,17 @@ const SKY: Record<string, { many: number; base: number; big: number; dark: numbe
   rain: { many: 1.5, base: 560, big: 1.2, dark: 0.7, fall: 0.8 }, storm: { many: 1.8, base: 620, big: 1.5, dark: 0.95, fall: 1 }, snow: { many: 1.35, base: 470, big: 1.1, dark: 0.35, fall: 0.8 }, fog: { many: 0.6, base: 250, big: 1, dark: 0.3, fall: 0 },
 };
 interface Heap { x: number; y: number; z: number; r: number; h: number; k: number; seed: number; fall: number }
+const none = (): Heap => ({ x: 0, y: 0, z: 0, r: 0, h: 0, k: 0, seed: 0, fall: 0 }), TURNS = ['many', 'base', 'big', 'dark', 'fall'] as const;
 
-/** Cloud between the mountains that one can fly round and into, and curtains of rain or snow under it. */
+/**
+ * Cloud between the mountains that one can fly round and into, and curtains of rain or snow under it. The wind and the weather move it step by step, and what is asked of it (`at`, `shower`) is asked of
+ * the heaps round that place: aircraft ice up in it, so it must be the same however many pictures are taken, and from where. What is drawn are the heaps round the camera.
+ */
 export class Clouds {
   readonly mesh: Mesh;
   private g: Game; private ground: (x: number, z: number) => number; private floor: number;
   private a = new Float32Array(MOST * 4); private b = new Float32Array(MOST * 4); private A: InstancedBufferAttribute; private B: InstancedBufferAttribute; private geo = new InstancedBufferGeometry();
-  private now = { ...SKY.clear }; private drift = new Vector3(); private heaps: Heap[] = [];
+  private now = { ...SKY.clear }; private drift = new Vector3(); private readonly heaps: Heap[] = []; private readonly one = none();
   private sun = uniform(new Vector3(0, 1, 0)); private lux = uniform(new Vector3()); private dark = uniform(0); private time = uniform(0);
   private had = { set: -1, base: 0 };
 
@@ -50,36 +55,63 @@ export class Clouds {
   }
 
   /** How deep a point is inside a cloud, 0..1: for icing, bumps and blind flying. */
-  at(p: { x: number; y: number; z: number }): number { let k = 0; for (const h of this.heaps) { const d = Math.hypot((p.x - h.x) / h.r, (p.y - h.y) / h.h, (p.z - h.z) / h.r); k = Math.max(k, smooth(1.05, 0.6, d) * h.k); } return k; }
+  at(p: { x: number; y: number; z: number }): number {
+    let k = 0; const h = this.one, ci = this.cell(p.x - this.drift.x), cj = this.cell(p.z - this.drift.z);
+    if (this.away) return 0; for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) for (let s = 0; s < 2; s++) if (this.heap(ci + i, cj + j, s, h, p)) k = Math.max(k, smooth(1.05, 0.6, Math.hypot((p.x - h.x) / h.r, (p.y - h.y) / h.h, (p.z - h.z) / h.r)) * h.k);
+    return k;
+  }
   /** Rain or snow falling at a point out of a cloud above it, 0..1. */
-  shower(p: { x: number; y: number; z: number }): number { let k = 0; for (const h of this.heaps) if (h.fall > 0 && p.y < h.y) k = Math.max(k, smooth(1, 0.5, Math.hypot(p.x - h.x, p.z - h.z) / h.r) * h.fall); return k; }
+  shower(p: { x: number; y: number; z: number }): number {
+    let k = 0; const h = this.one, ci = this.cell(p.x - this.drift.x), cj = this.cell(p.z - this.drift.z);
+    if (this.away) return 0; for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) for (let s = 0; s < 2; s++) if (this.heap(ci + i, cj + j, s, h, p) && h.fall > 0 && p.y < h.y) k = Math.max(k, smooth(1, 0.5, Math.hypot(p.x - h.x, p.z - h.z) / h.r) * h.fall);
+    return k;
+  }
+  /** The land they belong to is hidden, or gone: nobody ices up in what is not there. */
+  private get away(): boolean { return presence(this.mesh.parent) !== 'seen'; }
+  /** Whoever goes round it counts steps, not cells: far enough out one more changes nothing, and he would go on for ever. */
+  private cell(x: number): number { return Math.floor(x / CELL); }
+  /** Heap `s` of a cell as it is now, into `h`. False where none has grown, or none that reaches as far as `by`: a heap is never wider than a cell. */
+  private heap(i: number, j: number, s: number, h: Heap, by?: { x: number; z: number }): boolean {
+    const { now, drift } = this, a = hash2(i * 13 + s, j * 17 + 5), k = smooth(0, 0.22, now.many * 0.62 - a); if (k <= 0.01) return false;
+    h.x = (i + hash2(i + 7, j * 3 + s)) * CELL + drift.x; h.z = (j + hash2(i * 5 + s, j + 11)) * CELL + drift.z; h.r = (330 + 620 * hash2(i * 3 + s, j * 7)) * now.big; if (by && !(Math.hypot(by.x - h.x, by.z - h.z) <= h.r * 1.05)) return false;
+    h.h = h.r * (0.34 + 0.2 * hash2(i + s, j * 19)); h.y = Math.max(this.floor + now.base + 420 * (hash2(i * 29, j + s) - 0.35), this.ground(h.x, h.z) + h.h * 0.55);
+    h.k = k; h.seed = a * 97 + s * 13; h.fall = hash2(i * 41, j * 43 + s) < now.fall * 0.7 ? now.fall * k : 0; return true;
+  }
 
-  frame(dt: number): void {
-    const g = this.g, want = SKY[g.sky.weather] ?? SKY.clear, now = this.now, e = g.engine, c = e.eye.position, w = g.sky.wind, ang = (w.heading * Math.PI) / 180;
-    for (const k of ['many', 'base', 'big', 'dark', 'fall'] as const) now[k] += (want[k] - now[k]) * Math.min(1, dt / 25);
+  step(dt: number): void {
+    const { g, now } = this, want = SKY[g.sky.weather] ?? SKY.clear, w = g.sky.wind, ang = (w.heading * Math.PI) / 180;
+    for (const k of TURNS) now[k] += (want[k] - now[k]) * Math.min(1, dt / 25);
     this.drift.x += Math.sin(ang) * w.speed * dt * 0.8; this.drift.z -= Math.cos(ang) * w.speed * dt * 0.8;
-    // They are kilometres away and drift by a hand's width between two pictures: where they stand, and which of them is behind which, is worked out for every fourth one, or as soon as the camera is somewhere else.
-    if (this.turn++ % 4 === 0 || Math.hypot(c.x - this.from.x, c.y - this.from.y, c.z - this.from.z) > 40) { this.from.copy(c); this.lay(c); }
-    this.sun.value.copy(e.sky.keyDir); this.lux.value.fromArray(e.sky.keyLux); this.dark.value = now.dark; this.time.value = g.time;
-    // Inside a cloud the air itself turns white.
-    const air = e.air; if (air.density !== this.had.set) this.had.base = air.density;
+  }
+  frame(): void {
+    const e = this.g.engine; this.turn++; this.mesh.visible = true; // or whoever draws see-through things would not know of them when only another lens has some before it
+    this.sun.value.copy(e.sky.keyDir); this.lux.value.fromArray(e.sky.keyLux); this.dark.value = this.now.dark; this.time.value = this.g.time; this.whiten(e.eye.position);
+  }
+  /**
+   * Before each camera draws, that of a small picture as well: each has the clouds round itself, the furthest first, and the air it is in. They are kilometres away and drift by a hand's width between two
+   * pictures: where they stand, and which of them is behind which, is worked out for every fourth one, or as soon as that camera is somewhere else.
+   */
+  look(camera: PerspectiveCamera): void {
+    const c = this.eye.setFromMatrixPosition(camera.matrixWorld); this.whiten(c); let l = this.given.get(camera); if (!l) this.given.set(camera, (l = { from: new Vector3(), turn: -9, a: new Float32Array(MOST * 4), b: new Float32Array(MOST * 4), n: 0 }));
+    const anew = this.turn - l.turn > 3 || c.distanceTo(l.from) > 40; if (anew) { l.turn = this.turn; l.n = this.lay(l.from.copy(c), l.a, l.b); }
+    if (anew || this.shown !== l) { this.shown = l; this.a.set(l.a); this.b.set(l.b); this.geo.instanceCount = l.n; this.A.needsUpdate = true; this.B.needsUpdate = true; } this.mesh.visible = l.n > 0;
+  }
+  /** What each camera was given last, and which of that lies ready to be drawn. */
+  private readonly given = new WeakMap<object, { from: Vector3; turn: number; a: Float32Array; b: Float32Array; n: number }>(); private shown: object | null = null; private readonly eye = new Vector3();
+  /** Inside a cloud the air itself turns white. */
+  private whiten(c: Vector3): void {
+    const { air } = this.g.engine; if (air.density !== this.had.set) this.had.base = air.density;
     // The sky's own mist is meant for streets; over 30 km of country it would hide everything. Showers and cloud do the hiding here.
     air.density = this.had.set = this.had.base * 0.13 + this.at(c) ** 1.5 * 0.045 + this.shower(c) * 0.0022;
   }
-  private turn = 0; private from = new Vector3();
-  /** All of them round the camera, the furthest first. */
-  private lay(c: Vector3): void {
-    const e = this.g.engine, now = this.now; this.heaps.length = 0;
-    const ci = Math.floor((c.x - this.drift.x) / CELL), cj = Math.floor((c.z - this.drift.z) / CELL);
-    for (let j = cj - SPAN; j <= cj + SPAN; j++) for (let i = ci - SPAN; i <= ci + SPAN; i++) for (let s = 0; s < 2; s++) {
-      const a = hash2(i * 13 + s, j * 17 + 5), k = smooth(0, 0.22, now.many * 0.62 - a);
-      if (k <= 0.01) continue;
-      const x = (i + hash2(i + 7, j * 3 + s)) * CELL + this.drift.x, z = (j + hash2(i * 5 + s, j + 11)) * CELL + this.drift.z, r = (330 + 620 * hash2(i * 3 + s, j * 7)) * now.big, h = r * (0.34 + 0.2 * hash2(i + s, j * 19)), y = Math.max(this.floor + now.base + 420 * (hash2(i * 29, j + s) - 0.35), this.ground(x, z) + h * 0.55);
-      this.heaps.push({ x, y, z, r, h, k, seed: a * 97 + s * 13, fall: hash2(i * 41, j * 43 + s) < now.fall * 0.7 ? now.fall * k : 0 });
-    }
-    const list: { d: number; v: number[] }[] = [], sun = e.sky.keyDir;
-    for (const h of this.heaps) {
-      if (Math.hypot(h.x - c.x, h.y - c.y, h.z - c.z) > 6200 + h.r) continue;
+  private turn = 0;
+  /** All of them round a camera, the furthest first. Says how many. */
+  private lay(c: Vector3, a: Float32Array, b: Float32Array): number {
+    let grown = 0; const { heaps } = this, ci = this.cell(c.x - this.drift.x), cj = this.cell(c.z - this.drift.z);
+    for (let j = -SPAN; j <= SPAN; j++) for (let i = -SPAN; i <= SPAN; i++) for (let s = 0; s < 2; s++) if (this.heap(ci + i, cj + j, s, (heaps[grown] ??= none()))) grown++;
+    const list: { d: number; v: number[] }[] = [], sun = this.g.engine.sky.keyDir;
+    for (let n = 0; n < grown; n++) {
+      const h = heaps[n]!; if (Math.hypot(h.x - c.x, h.y - c.y, h.z - c.z) > 6200 + h.r) continue;
       for (let i = 0; i < PUFFS; i++) {
         const u = hash2(i * 7 + 1, Math.floor(h.seed * 100)), v = hash2(i * 11 + 3, Math.floor(h.seed * 100) + 1), t = hash2(i * 5 + 2, Math.floor(h.seed * 100) + 2), a = u * 6.283, q = Math.sqrt(v) * 0.72, ox = Math.cos(a) * q, oz = Math.sin(a) * q, oy = (t - 0.35) * (1.1 - q), pr = h.r * (0.62 - 0.26 * q) * (0.8 + 0.4 * t), x = h.x + ox * h.r, y = h.y + oy * h.h, z = h.z + oz * h.r;
         list.push({ d: (x - c.x) ** 2 + (y - c.y) ** 2 + (z - c.z) ** 2, v: [x, y, z, pr, h.k, (h.seed + i * 0.37) % 7, clamp(0.5 + 0.55 * (ox * sun.x + oy * 1.3 * sun.y + oz * sun.z) + 0.25 * oy), 0] });
@@ -88,9 +120,7 @@ export class Clouds {
     }
     list.sort((p, q) => q.d - p.d);
     const n = Math.min(MOST, list.length), skip = list.length - n;
-    for (let i = 0; i < n; i++) { const v = list[i + skip].v; this.a.set([v[0], v[1], v[2], v[3]], i * 4); this.b.set([v[4], v[5], v[6], v[7]], i * 4); }
-    this.geo.instanceCount = n; this.A.needsUpdate = true; this.B.needsUpdate = true;
-    this.mesh.visible = n > 0;
+    for (let i = 0; i < n; i++) { const v = list[i + skip].v; for (let k = 0; k < 4; k++) { a[i * 4 + k] = v[k]!; b[i * 4 + k] = v[k + 4]!; } } return n;
   }
   dispose(): void { this.geo.dispose(); const air = this.g.engine.air; if (air.density === this.had.set) air.density = this.had.base; }
 }

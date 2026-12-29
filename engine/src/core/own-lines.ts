@@ -80,6 +80,8 @@ export const OWN: Readonly<Record<string, readonly OwnLine[]>> = {
     ['engine.end.new_best', 'New best', 'On the results screen: this score is higher than any before.', 18],
     ['engine.how.stick', 'Left thumb: {what}', 'How to play on a phone; {what} is what the thumb does: "move", "steer".', 34],
     ['engine.how.look', 'Right thumb: look around', 'How to play on a phone.', 34],
+    ['engine.how.stick.right', 'Right thumb: {what}', 'The same where the player has the buttons on the left.', 34],
+    ['engine.how.look.left', 'Left thumb: look around', 'The same where the player has the buttons on the left.', 34],
     ['engine.how.run', 'Push further: run', 'How to play on a phone: the thumb pushes the stick past its edge.', 34],
     ['engine.how.swipe', 'Swipe messages away', 'How to play on a phone.', 34],
     ['engine.page.picture', 'Picture', 'Tab of the settings: what is seen.', 11],
