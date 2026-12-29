@@ -2,14 +2,15 @@ import { Matrix4, type Object3D, Quaternion, Vector3 } from 'three/webgpu';
 import type { Body, Surface } from '../contract.ts';
 import { boxOf, type World } from './index.ts';
 
-const STRAIGHT = new Matrix4(), back = new Matrix4(), place = new Matrix4(), spare = new Vector3();
+const STRAIGHT = new Matrix4(), back = new Matrix4(), spare = new Vector3(), frame = new Quaternion(), by = new Quaternion(), stood = new Vector3(), faced = new Quaternion();
+const under = (o: Object3D | null, what: Object3D): boolean => { for (; o; o = o.parent) if (o === what) return true; return false; };
 class Loose implements Body {
   readonly object: Object3D;
   /** What its rays leave out: itself. */
   readonly own: readonly Object3D[];
   /** Where it is in the world, how it is turned and how large. It may hang under something that stands anywhere, a table or a house, and stays there. */
   readonly at = new Vector3();
-  readonly turn = new Quaternion();
+  readonly turn = new Quaternion(); private readonly had = new Quaternion();
   readonly size = new Vector3();
   private hangs = false;
   readonly v = new Vector3();
@@ -27,9 +28,12 @@ class Loose implements Body {
   loose = 1;
   done = false;
   gone = false;
-  constructor(object: Object3D, o: { mass: number; bounce: number; surface: Surface }) {
-    this.object = object; this.own = [object]; this.mass = o.mass; this.bounce = o.bounce; this.surface = o.surface; object.matrixAutoUpdate = true; // the things of a house stand still for ever, unless somebody knocks them over
-    object.updateWorldMatrix(true, true); const box = boxOf(object); this.find();
+  /** What has fallen off it, or is falling, and still hangs under it: when it falls itself it does not take that along. */
+  readonly off: Loose[] = [];
+  /** `all`: the thing and its parts, without what has fallen off it. */
+  constructor(object: Object3D, o: { mass: number; bounce: number; surface: Surface }, all: ReadonlySet<Object3D>) {
+    this.object = object; this.own = [object]; this.mass = o.mass; this.bounce = o.bounce; this.surface = o.surface; if (!object.matrixAutoUpdate) { object.matrix.decompose(object.position, object.quaternion, object.scale); object.matrixAutoUpdate = true; } // the things of a house stand still for ever, unless somebody knocks them over; and some games write nothing but the matrix
+    object.updateWorldMatrix(true, true); const box = boxOf(object, all); this.find();
     if (box.isEmpty()) box.set(new Vector3(-0.1, -0.1, -0.1), new Vector3(0.1, 0.1, 0.1));
     box.getCenter(this.centre);
     for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) for (const z of [box.min.z, box.max.z]) this.corners.push(new Vector3(x, y, z).sub(this.centre).multiply(this.size));
@@ -41,13 +45,17 @@ class Loose implements Body {
   /** Takes its place from the object, which somebody may have moved. */
   find(): void {
     const { object: o, at, turn, size } = this, p = o.parent; this.hangs = false; if (p && !(p as { isScene?: boolean }).isScene) { p.updateWorldMatrix(true, false); this.hangs = !p.matrixWorld.equals(STRAIGHT); }
-    if (this.hangs) { o.updateWorldMatrix(false, false); o.matrixWorld.decompose(at, turn, size); } else { at.copy(o.position); turn.copy(o.quaternion); size.copy(o.scale); }
+    if (this.hangs) { o.updateWorldMatrix(false, false); o.matrixWorld.decompose(at, turn, size); this.had.copy(turn.normalize()); } else { at.copy(o.position); turn.copy(o.quaternion); size.copy(o.scale); }
   }
   /** Gives it back. */
   put(): void {
-    const { object: o, at, turn, size } = this; if (!this.hangs) { o.position.copy(at); o.quaternion.copy(turn); return; }
-    place.compose(at, turn, size).premultiply(back.copy(o.parent!.matrixWorld).invert()).decompose(o.position, o.quaternion, spare);
+    const { object: o, at, turn, had } = this; if (!this.hangs) { o.position.copy(at); o.quaternion.copy(turn); return; }
+    const p = o.parent!.matrixWorld; o.position.copy(at).applyMatrix4(back.copy(p).invert()); if (turn.equals(had)) return;
+    // Only by how much it has turned, in the directions of what it hangs under: all of it, taken out of something that is wider than high, would come back a little different each time, and it would spin.
+    p.decompose(spare, frame, spare); by.copy(frame).invert().multiply(turn).multiply(had.invert()).multiply(frame); if (p.determinant() < 0) by.set(by.x, -by.y, -by.z, by.w); o.quaternion.premultiply(by).normalize();
   }
+  /** What it hangs under has moved, and it has not. */
+  stay(): void { stood.copy(this.at); faced.copy(this.turn); this.find(); this.at.copy(stood); this.turn.copy(faced); this.put(); }
   push(impulse: Vector3, at?: Vector3): void {
     if (this.gone) return; this.find();
     this.v.addScaledVector(impulse, 1 / this.mass);
@@ -66,17 +74,19 @@ export class Tumbling {
   /** Told about every knock, for the sound. */
   onKnock: ((b: Body, surface: Surface, on: Surface, at: Vector3, speed: number) => void) | null = null;
   constructor(world: World) { this.world = world; }
-  add(object: Object3D, o: any): Body {
-    this.forget(object); // what is thrown once more does not go on falling from the last time as well
-    const b = new Loose(object, o), { list } = this;
+  add(object: Object3D, o: any, all: ReadonlySet<Object3D>): Body {
+    for (const b of this.list) if (b.object === object) b.remove(); // what is thrown once more does not go on falling from the last time as well; what falls off it does
+    const b = new Loose(object, o, all), { list } = this; for (const c of list) if (!c.gone) { if (under(c.object, object)) b.off.push(c); else if (under(object, c.object)) c.off.push(b); }
     if (o.velocity) b.v.copy(o.velocity);
     if (o.spin) b.w.copy(o.spin);
     list.push(b);
     if (list.length > 160) list.splice(Math.max(0, list.findIndex((x) => x.done)), 1)[0].remove(); // one that has come to rest, or else the oldest, simply stays where it is, and nobody waits for it any more
     return b;
   }
+  /** Has this fallen, or does it fall just now? */
+  has(object: Object3D): boolean { return this.list.some((b) => b.object === object && !b.gone); }
   /** It has been taken away, or what it hangs under: no more falling, no more knocks. */
-  forget(object: Object3D): void { for (const b of this.list) for (let o: Object3D | null = b.object; o; o = o.parent) if (o === object) b.remove(); this.list = this.list.filter((b) => !b.gone); }
+  forget(object: Object3D): void { for (const b of this.list) if (under(b.object, object)) b.remove(); this.list = this.list.filter((b) => !b.gone); }
   /** Has anything moved? */
   step(dt: number): boolean {
     const n = 2, h = dt / n; let any = false, gone = false;
@@ -84,7 +94,7 @@ export class Tumbling {
     if (gone) this.list = this.list.filter((b) => !b.gone); return any;
   }
   private one(b: Loose, h: number): void {
-    b.find(); b.v.y -= 9.81 * h;
+    for (const c of b.off) if (!c.gone) c.find(); b.find(); b.v.y -= 9.81 * h;
     b.v.multiplyScalar(1 - 0.05 * h);
     b.w.multiplyScalar(1 - 0.4 * h);
     b.middle(m); was.copy(m);
@@ -118,7 +128,7 @@ export class Tumbling {
     }
     // Thrown off a wall into the floor before it, or pushed out of the one into the other: its middle never gets through anything.
     const went = dir.subVectors(m, was).length(); if (went > 1e-5 && this.bounces(b, was, dir.multiplyScalar(1 / went), went)) m.copy(was);
-    b.at.copy(m).sub(t.copy(b.centre).multiply(b.size).applyQuaternion(b.turn)); b.put();
+    b.at.copy(m).sub(t.copy(b.centre).multiply(b.size).applyQuaternion(b.turn)); b.put(); for (const c of b.off) if (!c.gone) c.stay();
     b.loose = touching ? 0 : b.loose + h;
     // Slow rocking dies in the contact itself, and at once in what lies flat: its corners would push it in turns, and it would tremble and creep over the floor for ever. It may go on turning like a top.
     if (touching && b.v.lengthSq() < 0.12) { if (touching > 2) b.w.copy(up.normalize().multiplyScalar(b.w.dot(up))); b.w.multiplyScalar(1 - 9 * h); b.v.multiplyScalar(1 - 3 * h); }

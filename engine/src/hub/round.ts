@@ -180,7 +180,7 @@ export class Round {
     this.begun(); if (this.outcome || this.phase === 'card' || this.phase === 'countdown' || this.phase === 'over' || (this.mode === 'shared-world' && !this.hosts)) return false;
     this.outcome = o; if (this.hosts) this.client.finish(o); else this.client.result(o); return true;
   }
-  /** Answered here and now, in the hub's own message: a machine that is still busy with a picture would miss the grace. A page that was loaded again and has no world yet says nothing: what it had reported before counts. */
-  private timeUp(): void { this.begun(); this.phase = 'grace'; if (this.readied && !this.outcome && (this.mode !== 'shared-world' || this.hosts)) this.result(this.hooks.final()); }
+  /** Answered here and now, in the hub's own message: a machine that is still busy with a picture would miss the grace. A page that was loaded again and in which play has not begun yet says nothing: what it had reported before counts. */
+  private timeUp(): void { this.begun(); const plays = this.phase === 'play'; this.phase = 'grace'; if (plays && !this.outcome && (this.mode !== 'shared-world' || this.hosts)) this.result(this.hooks.final()); }
   private end(why: string): void { this.phase = 'over'; this.words.length = 0; for (const f of this.off) f(); this.off.length = 0; this.hooks.over?.(why); }
 }

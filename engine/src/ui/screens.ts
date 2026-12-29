@@ -163,7 +163,7 @@ export class GameScreens implements Screens {
       // Several play with inputs of their own; this one works the menus.
       this.sign(null); this.still.stop(); this.rest(this.couch.on && !this.couch.shares); this.hud.show(true); this.lift(true); // also for whoever starts a run on the session itself, as the command line does
       if (was !== 'pause') { if (was !== 'loading') (this.s.run as any).cam?.glitch?.(0.8, 0.45); this.controls(this.known()); }
-      this.mouse(); this.asleep ??= keepAwake();
+      this.mouse(); this.asleep ??= keepAwake(); mic.rest(false);
       return;
     }
     this.rest(true); this.hud.show(false); mic.rest();
@@ -178,7 +178,7 @@ export class GameScreens implements Screens {
     m.close = () => { close(); if (this.phase === 'play') { this.hud.show(true); this.rest(false); } };
   }
   /** The round is over: the hub shows how it went, and here nothing moves any more. */
-  done(): void { if (this.phase === 'play') { this.closeAll(); this.rest(true); this.hud.show(false); } this.asleep?.(); this.asleep = null; }
+  done(): void { if (this.phase === 'play') { this.closeAll(); this.rest(true); this.hud.show(false); } this.asleep?.(); this.asleep = null; mic.rest(); }
   /** Nobody plays, and there is nothing to press but what opens the menus: a scene that is only watched. */
   private readonly bystander: boolean;
   /** Seconds in which no hand has touched it: then a phone's pause button and the pointer of a mouse leave the picture alone, and the first touch brings them back. */
@@ -187,8 +187,8 @@ export class GameScreens implements Screens {
   private readonly sets: readonly ControlSet[];
   /** The one in the player's hands. */
   private get set(): ControlSet { const now = this.input.playMode, { sets } = this; return sets.find((x) => x.mode === now) ?? sets[0]; }
-  /** Actions the game reads that no control on a phone reaches: `gecam test` asks. */
-  get lostOnPhones(): string[] { return [...new Set(this.sets.flatMap((s) => this.plan(s, this.known(s)).lost))]; }
+  /** Actions the game reads that no control on a phone reaches: `gecam test` asks. Also those of its own that it has read only later on, in the test run it was packed after. */
+  get lostOnPhones(): string[] { const own = Object.keys(this.s.spec.actions ?? {}); return [...new Set(this.sets.flatMap((s) => { const heard = this.known(s, true); return this.plan(s, new Set([...this.known(s), ...own.filter((a) => heard.has(a))])).lost; }))]; }
   /** What a phone shows for a set. Of one the game has not come to yet nothing is known, so it gets the genre's usual buttons. */
   private plan(s: ControlSet, asked: ReadonlySet<string> | null, o: { throttleByItself?: boolean; shiftByHand?: boolean } = {}): TouchPlan {
     const { spec } = this.s, all = actionsOf(spec), actions = s.mode ? actionsIn(all, s.mode) : all;
@@ -216,8 +216,9 @@ export class GameScreens implements Screens {
   /** Whoever has chosen in the settings how much an aircraft helps gets that in every one he takes, and so does everybody who plays at this device; until then it is as the game has made it. */
   private help(): void {
     const { flyingHelp } = this.input.settings; if (!this.s.run) return;
-    for (const p of playersOf(this.s.run)) { const v = p.vehicle as any; if (!p.here || !v?.flight) continue; const h = this.helped.get(v), own = h && v.assist === h.to ? h.own : v.assist, to = flyingHelp === 'game' ? own : flyingHelp === 'on' ? 'gentle' : 'expert'; if (flyingHelp === 'game') this.helped.delete(v); else if (!h || h.to !== to || h.own !== own) this.helped.set(v, { own, to }); if (v.assist !== to) v.assist = to; }
+    for (const p of playersOf(this.s.run) as readonly any[]) { if (!p.here) continue; if (p.vehicle?.flight) this.helpIn(p.vehicle, flyingHelp); if (flyingHelp === 'game' && p.boarding) for (const v of p.boarding.keys()) if (this.helped.has(v)) this.helpIn(v, flyingHelp); } // also in one he has got out of: the switch shows how that one is
   }
+  private helpIn(v: any, how: 'game' | 'on' | 'off'): void { const h = this.helped.get(v), own = h && v.assist === h.to ? h.own : v.assist, to = how === 'game' ? own : how === 'on' ? 'gentle' : 'expert'; if (how === 'game') this.helped.delete(v); else if (!h || h.to !== to || h.own !== own) this.helped.set(v, { own, to }); if (v.assist !== to) v.assist = to; }
   /** As the game wants them, and what the player has chosen in its place: "Back to normal" goes back to `own`, however often he has changed his mind, and a game that has set it anew meanwhile has its last word. */
   private readonly helped = new WeakMap<object, { own: unknown; to: string }>();
   frame(dt: number): void {

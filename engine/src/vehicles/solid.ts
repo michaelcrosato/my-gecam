@@ -16,6 +16,8 @@ export class Blocks {
   private g: Game; private still = new Map<Car, Object3D>(); private pool: { o: Object3D; car: Car | null }[] = []; private n = 0;
   constructor(g: Game) { this.g = g; }
   private build(c: Car, moves: boolean): Object3D { const o = new Object3D(); o.name = 'vehicle block'; o.userData.vehicle = c; for (const b of boxesOf(c)) { const m = new Mesh(b, nothing); m.visible = false; m.userData.vehicle = c; m.userData.rays = false; o.add(m); } o.position.copy(c.object.position); o.quaternion.copy(c.object.quaternion); this.g.world.add(o, { solid: 'mesh', surface: 'metal', moves }); return o; }
+  /** It is taken away: whoever looks, shoots or puts something down in the same step finds nothing of it in the way. */
+  drop(c: Car): void { const o = this.still.get(c), k = this.pool.findIndex((p) => p.car === c); if (o) { this.g.world.remove(o); this.still.delete(c); } if (k >= 0) { this.g.world.remove(this.pool[k]!.o); this.pool.splice(k, 1); } }
   step(cars: readonly Car[]): void {
     const people = (this.g as any).made?.get('people')?.all as { position: Vector3 }[] | undefined, walk = presentOf(this.g).filter((p) => !p.vehicle);
     for (const [c, o] of this.still) if (c.gone || !c.body.asleep) { this.g.world.remove(o); this.still.delete(c); }

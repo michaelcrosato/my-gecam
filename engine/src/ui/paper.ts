@@ -84,7 +84,7 @@ export function sheetsOf(text: string, o: { kind: PaperKind; hand: boolean; titl
   const set = (scale: number): Page[] => {
     const all = Math.floor((k.foot - k.first) / pitchOf(k, o.kind, scale) + 1.02), rows = breakRows(text, k.wide, (t) => wide(t) * scale, o.hand ? SQUEEZE : 1), head = over && o.title ? titleRows(o.title, k.wide, (t) => wide(t) * scale * 1.04, o.hand ? SQUEEZE : 1) : [], first = Math.max(1, all - head.length);
     let pages = onSheets(rows, first, all, sign);
-    if (o.draw && rows.length && (pages.length > 1 ? all : first) - pages[pages.length - 1].length - sign < SKETCH) pages = [...pages, []];
+    if (o.draw && rows.length + head.length && (pages.length > 1 ? all : first) - pages[pages.length - 1].length - sign < SKETCH) pages = [...pages, []];
     return pages.map((r, i) => ({ rows: r, head: i ? [] : head, scale, index: i, of: pages.length, title: o.title, by: i === pages.length - 1 ? o.by : '', hand: o.hand, kind: o.kind, draw: i === pages.length - 1 ? o.draw : null, all: full }));
   };
   const usual = set(1);

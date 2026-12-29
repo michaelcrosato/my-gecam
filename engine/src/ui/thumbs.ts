@@ -127,7 +127,7 @@ export class Thumbs {
     if (i.device !== 'touch' || i.mode === 'ui') { if (this.helping) this.letGo(); return; }
     // A scene is there to be looked at: what does nothing now is out of the way, only pause and what is offered stay. It ends with a cut, and until that shows the new place the old picture stands: the controls wait for it.
     this.still = !!player?.frozen || (this.still && g.engine.settling); this.helping = true;
-    if (this.genre === 'drive' && s.touchAutoThrottle && !i.gone('throttle') && !this.plan.buttons.some((b) => b.action === 'throttle')) {
+    if (this.genre === 'drive' && s.touchAutoThrottle && !i.gone(i.need('throttle', null, 'touch').id) && !this.plan.buttons.some((b) => b.action === 'throttle')) {
       const car = player?.vehicle;
       i.touch.set('throttle', autoThrottle({ speed: car?.speed ?? 0, brake: i.value('brake'), handbrake: 'handbrake' in this.actions && i.held('handbrake') }));
     }
@@ -146,7 +146,7 @@ export class Thumbs {
   private helping = false;
   /** Another device took over: what was held for the thumbs is let go, so that pad and keyboard play the game as it is. */
   private letGo(): void {
-    this.helping = this.pulled = false; this.pull = 0; for (const a of ['throttle', 'rudder', 'fire']) if (a in this.actions) this.input.touch.set(a, 0);
+    this.helping = this.pulled = false; this.pull = 0; this.trigger = new AutoFire(); for (const a of ['throttle', 'rudder', 'fire']) if (a in this.actions) this.input.touch.set(a, 0);
     if (this.lever) { this.lever.controls.gear ??= this.lever.gear; this.lever = null; }
   }
   /** Seconds into the present pull of the trigger, and whether it is back right now. */
@@ -171,6 +171,6 @@ export class Thumbs {
       this.pull = on ? (this.pull + dt) % 0.42 : 0;
       const fire = on && this.pull < 0.3;
       if (fire !== this.pulled && !this.touch.el.querySelector('[data-touch="fire"].down')) { this.pulled = fire; i.touch.set('fire', fire); }
-    } else if (this.pulled) { this.pulled = false; this.pull = 0; this.trigger = new AutoFire(); if (!this.touch.el.querySelector('[data-touch="fire"].down')) i.touch.set('fire', 0); } // nobody is an enemy any more
+    } else if (this.pull) { this.pulled = false; this.pull = 0; this.trigger = new AutoFire(); if (!this.touch.el.querySelector('[data-touch="fire"].down')) i.touch.set('fire', 0); } // nobody is an enemy any more
   }
 }

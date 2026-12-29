@@ -208,6 +208,8 @@ fn at(q: vec2f) -> vec2f { return q / vec2f(U.aspect, 1.0) / U.overscan * 0.5 + 
   textureStore(dst, id.xy, vec4f(max(c * U.exposure * U.filterTint, vec3f(0.0)), 1.0));
 }`;
 
+/** By how much a lens stretches the way from the middle to a place of its picture, `q` from -0.5 to 0.5: as `d` in EXPOSE. */
+const BENT = /* wgsl */ `fn bent(q: vec2f, aspect: f32, bend: f32) -> f32 { let r = vec2f(q.x * aspect, q.y) * 2.0; let r2 = dot(r, r) / (aspect * aspect + 1.0); return 1.0 + bend * r2 * (1.0 + 0.25 * r2); }`;
 /** Mean light in every sensor column (CCD smear), and the light meter. */
 export const COLUMNS = /* wgsl */ `
 @group(0) @binding(0) var photo: texture_2d<f32>;
@@ -226,6 +228,7 @@ export const COLUMNS = /* wgsl */ `
  */
 export const METER = (u: string) => /* wgsl */ `
 ${u}
+${BENT}
 @group(0) @binding(0) var<uniform> U: MeterU;
 @group(0) @binding(1) var photo: texture_2d<f32>;
 @group(0) @binding(2) var<storage, read_write> cells: array<vec4f>;
@@ -233,12 +236,12 @@ ${u}
 @compute @workgroup_size(8, 8) fn main(@builtin(global_invocation_id) id: vec3u) {
   if (id.x >= 32u || id.y >= 24u) { return; }
   let cell = vec2u(U.cell); let first = vec2u(U.at) + id.xy * cell;
-  let size = vec2f(textureDimensions(photo)); let seen = vec2f(textureDimensions(motion)); // more is drawn than the lens shows: the photo is the middle of it
+  let size = vec2f(textureDimensions(photo)); let seen = vec2f(textureDimensions(motion)); // more is drawn than the lens shows, and it bends what it shows: see at() in EXPOSE
   var s = vec3f(0.0); var e = 0.0; var n = 0.0; var iz = 0.0; var near = 0.0; var hot = 0.0; var black = 0.0;
   for (var y = 1u; y < cell.y; y += 3u) { for (var x = 1u; x < cell.x; x += 2u) {
     let p = first + vec2u(x, y);
     let c = min(textureLoad(photo, p, 0).rgb, vec3f(6.0)); let d = min(textureLoad(photo, vec2u(p.x - 1u, p.y), 0).rgb, vec3f(6.0));
-    let i = 1.0 / max(textureLoad(motion, vec2u((((vec2f(p) + 0.5) / size - 0.5) / U.overscan + 0.5) * seen), 0).w, 0.05);
+    let q = (vec2f(p) + 0.5) / size - 0.5; let i = 1.0 / max(textureLoad(motion, vec2u(clamp(q * bent(q, U.aspect, U.bend) / U.overscan + 0.5, vec2f(0.0), vec2f(0.999)) * seen), 0).w, 0.05);
     let l = dot(c, vec3f(0.3, 0.59, 0.11));
     s += c; e += abs(sqrt(dot(c, vec3f(0.33))) - sqrt(dot(d, vec3f(0.33)))); n += 1.0;
     iz += i; near = max(near, i); hot += step(1.0, l); black += step(l, 0.004);
@@ -509,6 +512,7 @@ fn curve(e: vec3f) -> vec3f { // S-shaped film-to-screen response in log exposur
  */
 export const COPY = (u: string) => /* wgsl */ `
 ${u}
+${BENT}
 @group(0) @binding(0) var<uniform> U: CopyU;
 @group(0) @binding(1) var src: texture_2d<f32>;
 @group(0) @binding(2) var before: texture_2d<f32>;
@@ -523,7 +527,7 @@ fn C(k: u32, n: u32) -> f32 { return select(0.5, 0.35355339, k == 0u) * cos((2.0
   let size = vec2f(textureDimensions(dst)); let i = q.y * 8u + q.x;
   let mid = (vec2f(w.xy) * 8.0 + 4.0) / size;
   let vs = vec2f(textureDimensions(motion));
-  let mv = round(-textureLoad(motion, vec2u(clamp((mid - 0.5) / U.overscan + 0.5, vec2f(0.0), vec2f(0.999)) * vs), 0).xy / vs * size * U.overscan * 4.0) * 0.25;
+  let k = bent(mid - 0.5, U.aspect, U.bend) / U.overscan; let mv = round(-textureLoad(motion, vec2u(clamp((mid - 0.5) * k + 0.5, vec2f(0.0), vec2f(0.999)) * vs), 0).xy / vs * size / k * 4.0) * 0.25;
   let uv = (vec2f(id.xy) + 0.5 - mv) / size;
   let pred = textureSampleLevel(before, samp, uv, 0.0).xyz;
   let cur = toYuv(textureLoad(src, min(id.xy, vec2u(size) - 1u), 0).rgb);

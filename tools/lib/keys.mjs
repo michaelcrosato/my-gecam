@@ -89,10 +89,9 @@ export async function keys(c) {
     const challenge = was?.challenge ?? c.flags.challenge; if (challenge && c.flags.choose !== undefined) c.oops('--choose does nothing in a challenge', 'there everybody has the usual game: leave --choose out, or play the game itself'); await s.call('begin', after > 0, seed, false, challenge ? { challenge: String(challenge) } : null); const rows = await table(s), world = await s.page.eval(() => gecam.session.run.seed); // without --seed the one a player gets first, or the challenge its own
     if (!text) { console.log(`Keys here: ${say(rows)}\nPlay: ./gecam keys ${c.rel(dir)} "W 2, look 40, F, click, wait 1"   (key or action and seconds; look: degrees right, then up). It prints what happened and shows a picture for each step. Menus work as for a player: Esc, Enter, arrows, "click Restart".\n--on goes on from where the last call stopped, --after 40 lets the autopilot play the first 40 seconds.`); return; }
     const old = was ? parse(was.steps, rows, c.oops) : [], now = parse(text, rows, c.oops), all = [...old, ...now], list = [], lines = []; if (all.length > 400) c.oops(`${all.length} steps are too many for one run`, 'begin again without --on, from later: --after <seconds>');
-    if (after) { await s.call('advance', after, now.length && !old.length ? Math.min(eye, 1.2) : 0); await s.page.eval(() => { const x = gecam.session; x.byItself = false; x.steer(); x.input.bot.clear(); }); } // from here on nobody else answers a question or turns a page
+    if (after) { await s.call('advance', after, now.length && !old.length ? Math.min(eye, 1.2) : 0); await s.page.eval(() => { const x = gecam.session; x.byItself = false; x.steer(); x.input.bot.clear(); for (const { g } of x.run.seats) { const sheet = g.ui.reader.now; if (sheet) sheet.left = Infinity; } }); } // from here on nobody else answers a question or turns a page, not of the sheet that is up either
     await s.page.eval(joined); const use = rows.find(([n]) => n === 'interact')?.[1][0], hand = use ? `${use}: ` : 'at hand: ';
-    /** How many lines there have been: of a long journal some are thrown away from the middle. */
-    const told = (x) => x.journal.length + x.dropped; let st = await s.call('now'), seen = told(st);
+    let st = await s.call('now'), seen = c.told(st);
     for (const [i, a] of all.entries()) {
       const fresh = i >= old.length, warm = fresh ? Math.min(a.seconds + 0.02, eye) : i === old.length - 1 ? Math.min(eye, 1.2) : 0, before = st, n = i - old.length + 1; if (!i) await grab(s);
       if (a.item) {
@@ -104,10 +103,10 @@ export async function keys(c) {
       const lets = !taps && keys.length + buttons.length > 0, rest = lets ? Math.max(1 / 60, a.seconds - 1 / 60) : a.seconds; st = await s.call('play', rest, warm, a.look ?? null);
       if (!taps) for (const k of keys) await s.page.keyUp(k); for (const b of buttons) await s.page.mouseUp(b); if (lets) st = await s.call('play', 1 / 60, warm ? 1 : 0, null); // the game notices that it was let go
       const bad = s.problem(); if (bad) throw bad; if (st.run !== before.run) seen = 0; if (!st.answers) await grab(s);
-      if (!fresh) { seen = told(st); continue; }
+      if (!fresh) { seen = c.told(st); continue; }
       const h = st.body, idle = keys.filter((k) => !(before.answers ?? []).includes(k) && !(st.answers && !before.answers) && !(before.answers ? false : k === 'Escape' || rows.some((r) => r[3].includes(k))));
       lines.push(`${String(n).padStart(3)}  ${a.step.padEnd(16)} ${st.time.toFixed(1).padStart(6)} s${h && st.phase === 'play' ? `  at [${h.at.join(', ')}]${Math.abs(h.up) > 0.3 ? ` ${Math.abs(h.up)} m ${h.up > 0 ? 'up' : 'down'}` : ''} facing ${h.h}${h.kmh !== null ? `, ${h.kmh} km/h` : ''}${h.health !== null ? `, health ${h.health}` : ''}${h.offer && !st.menu ? `  | ${hand}${h.offer}` : ''}` : ''}${st.menu ? `  | ${st.menu}` : ''}${idle.length ? `  (${idle.join(', ')} does nothing ${before.answers ? 'here' : 'in this game'})` : ''}`);
-      if (st.run !== before.run) lines.push('            a new run'); for (const [t, w] of told(st) > seen ? st.journal.slice(seen - told(st)) : []) lines.push(`       ${typeof t === 'number' ? `${t.toFixed(1).padStart(6)} s` : String(t).padStart(8)}  ${w}`); seen = told(st);
+      if (st.run !== before.run) lines.push('            a new run'); for (const [t, w] of c.since(st, seen)) lines.push(`       ${typeof t === 'number' ? `${t.toFixed(1).padStart(6)} s` : String(t).padStart(8)}  ${w}`); seen = c.told(st);
       list.push({ png: await picture(s), label: String(n) }); if (list.length > 24) list.shift(); // a sheet holds no more
     }
     fs.writeFileSync(file, JSON.stringify({ seed: world, after, set, tune: c.flags.tune, choose: c.flags.choose, challenge, together, steps: all.map((a) => a.step).join(', ') }));

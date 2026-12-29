@@ -7,6 +7,8 @@ import { setFlagsFromString } from 'node:v8';
 import { runInNewContext } from 'node:vm';
 import * as THREE from 'three/webgpu';
 import { Random } from '../engine/src/core/random.ts';
+import { Engine } from '../engine/src/engine.ts';
+import { Clouds } from '../engine/src/place/nature/clouds.ts';
 import { Flora } from '../engine/src/place/nature/flora.ts';
 import { Life } from '../engine/src/place/nature/life.ts';
 import { Markers } from '../engine/src/place/nature/markers.ts';
@@ -36,6 +38,11 @@ function country({ weather = 'clear', time = '1994-06-12 12:00', card = new Card
     async first() { for (const [, , s] of [...systems]) { if (s.once) for (const w = s.once(); ;) { const r = w.next(); if (r.done) break; if (r.value instanceof Promise) await r.value; } s.step?.(1 / 60); } }, end() { for (const [, , s] of [...systems].reverse()) s.end?.(); systems = []; } };
   g.world = new World(g); g.place = new Places(g); return g;
 }
+/** Lays a road from west to east through a land. */
+async function crossing(): Promise<(g: Any, z: number, y?: number) => Any> {
+  const { roads } = await import('../engine/src/place/roads/index.ts'), { stage } = await import('./roads-lab.ts'), look = stage().assets;
+  return (g, z, y = -3) => { const { get } = g.assets; g.assets.get = (id: string, kind: string) => (/^road/.test(kind) || kind === 'picture' ? look.get(id, kind) : get(id, kind)); try { return (roads as Any).countryRoad(g, { land: false, along: [[-50, y, z], [50, y, z]] }); } finally { g.assets.get = get; } };
+}
 const named = (o: THREE.Object3D, name: string): Any => o.getObjectByName(name), layers = (c: Card, label: string): number[] => [...c.live].filter((t) => t.label === label).map((t: Any) => t.depthOrArrayLayers);
 
 test('a lane may be as short as one likes and has its poles all the same', () => {
@@ -47,13 +54,22 @@ test('mistakes in lists of paths and in numbers are explained', () => {
   country().place.forest({ size: 20, paths: 0, clearings: 0 });
 });
 test('a road that is taken away leaves no trench in the wood, and the brook lies in its bed whoever was there first', async () => {
-  const { roads } = await import('../engine/src/place/roads/index.ts'), { stage } = await import('./roads-lab.ts'), look = stage().assets, road = (g: Any, z: number) => { const { get } = g.assets; g.assets.get = (id: string, kind: string) => (/^road/.test(kind) || kind === 'picture' ? look.get(id, kind) : get(id, kind)); try { return (roads as Any).countryRoad(g, { land: false, along: [[-50, -3, z], [50, -3, z]] }); } finally { g.assets.get = get; } };
+  const road = await crossing();
   const g = country(), p = g.place.forest({ size: 60, mist: 0, paths: 0, seed: 2 }), was = p.height(0, 0); await g.first(); const wear = named(p.object, 'forest floor').geometry; assert.ok(wear.attributes.position.count > 10); const a = road(g, 0); assert.ok(p.height(0, 0) < was - 2); g.world.remove(a.object); assert.equal(p.height(0, 0), was); assert.equal(g.world.ground(0, 0).y, was);
   const bed = async (first: boolean): Promise<number[]> => { const g = country(); if (first) road(g, -10); const p = g.place.forest({ size: 60, mist: 0, paths: 0, stream: [[-45, 0], [45, 0]], seed: 2 }); if (!first) road(g, -10); await g.first(); return [...named(p.object, 'brook').geometry.attributes.position.array]; }; assert.deepEqual(await bed(false), await bed(true));
+});
+test('trees and grass stand on the ground after a road beside them has gone, whether it was there before them or came later', async () => {
+  const road = await crossing(); for (const first of [true, false]) {
+    { const g = country(), f = g.place.forest({ size: 60, paths: 0, mist: 0, kind: 'summer', seed: 2 }); let r = first ? road(g, 0, 4) : null; await g.first(); if (!r) { g.step(2); r = road(g, 0, 4); g.step(2); } g.world.remove(r.object); g.step(3); const near = f.trees.filter((t: Any) => Math.abs(t.position.z) < 20 && Math.abs(t.position.x) < 30), off = Math.max(...near.map(({ position: p }: Any) => Math.abs(p.y - f.height(p.x, p.z)))); assert.ok(near.length > 20 && off < 0.2, `${near.length} trees, one is ${off.toFixed(2)} m off the ground, the road came ${first ? 'before' : 'after'} them`); }
+    const g = country(), { queue } = g.engine.device, write = queue.writeTexture; let grass = 99; queue.writeTexture = (to: Any, d: Any, l: Any, s: Any) => { if (to.texture.label === 'ground heights') grass = d[(256 * l.bytesPerRow) / 4 + 256]; return write(to, d, l, s); };
+    try { const p = g.place.park({ size: 40, pond: false, paths: [[[-60, 15], [60, 15]]] }), look = () => { void named(p.object, 'park ground').geometry.attributes; }; let r = first ? road(g, 0, 4) : null; await g.first(); look(); if (!r) { r = road(g, 0, 4); g.step(2); g.picture(); look(); } g.world.remove(r.object); g.step(2); g.picture(); look(); assert.ok(Math.abs(grass - p.height(0, 0)) < 0.1, `grass at ${grass}, ground at ${p.height(0, 0)}`); } finally { queue.writeTexture = write; }
+  }
 });
 test('where the game keeps a place free no tuft grows either', async () => {
   const was = Flora.prototype.add, grown = async (clear: boolean) => { const all: string[] = []; Flora.prototype.add = function (s: Any) { all.push(`${(this as Any).kinds[s.kind].name} ${s.x} ${s.z} ${s.size}`); was.call(this, s); }; try { const g = country(), w = g.place.forest({ size: 40, paths: 0, mist: 0, kind: 'summer', seed: 1 }); if (clear) w.clear({ round: [0, 0], radius: 10 }); await g.first(); } finally { Flora.prototype.add = was; } return all; };
   const inside = (l: string) => { const [, x, z] = l.split(' '); return Math.hypot(+x!, +z!) < 10; }, a = await grown(false), b = await grown(true), tufts = (l: string[]) => l.filter((q) => q.startsWith('tuft')); assert.ok(tufts(a).filter(inside).length > 10 && tufts(b).length > 200); assert.deepEqual(tufts(b).filter(inside), []);
+  // Nor beside a road, where they hide the seam, nor along a fallen trunk.
+  const road = await crossing(), spots = [[0, 7.5, 3], [-12, -8, 4], [9, 14, 5]] as const, near: string[] = []; let all = 0; Flora.prototype.add = function (s: Any) { all++; if (spots.some(([x, z, r]) => Math.hypot(s.x - x, s.z - z) < r)) near.push((this as Any).kinds[s.kind].name); was.call(this, s); }; try { const g = country(), w = g.place.forest({ size: 40, paths: 0, mist: 0, kind: 'summer', seed: 1 }); road(g, 0, 0); for (const [x, z, radius] of spots) w.clear({ round: [x, z], radius }); await g.first(); } finally { Flora.prototype.add = was; } assert.ok(all > 500); assert.deepEqual([...new Set(near)].sort(), ['litter', 'sticks'], 'only what lies about');
 });
 test('a bush that has been taken away or hidden holds nobody back, whether pictures are taken or not', async () => {
   const pace = async (how: string, film: boolean): Promise<number[]> => {
@@ -65,6 +81,12 @@ test('a bush that has been taken away or hidden holds nobody back, whether pictu
 test('single trees wear the snow of their own world, and none where the wood they stand beside has none', async () => {
   const at = async (weather: string, forest?: object) => { const g = country({ weather }); const p = forest && g.place.forest({ size: 20, paths: 0, mist: 0, ...forest }); g.place.trees({ kind: 'oak', at: [[1, 1]] }); await g.first(); const out = [fallen.snow.value, fallen.moss.value]; assert.equal(!!p && g.world.ground(5, 5).surface === 'snow', !!p && fallen.snow.value > 0.5); g.end(); return out; };
   assert.deepEqual(await at('clear'), [0, 0.5]); assert.equal((await at('snow', { snow: 0 }))[0], 0); assert.deepEqual(await at('snow'), [1, 0.5]); assert.deepEqual(await at('clear'), [0, 0.5], 'the next world');
+});
+test('single trees wear snow or none by the land that stands there now, not by one that has gone nor by trees that were there before', async () => {
+  const set = (g: Any, w: string) => { g.sky.weather = w; g.sky.snowing = w === 'snow'; }, firs = async (g: Any, x = 0) => { g.place.trees({ at: [[x, 0, 0]], kind: 'fir' }); await g.first(); return fallen.snow.value; }, wood = async (g: Any, snow: number) => { const f = g.place.forest({ size: 20, paths: 0, mist: 0, snow, seed: 1 }); await g.first(); return f; };
+  { const g = country(), f = await wood(g, 0); g.world.remove(f.object); g.step(2); set(g, 'snow'); assert.equal(await firs(g), 1, 'a bare wood has gone'); g.end(); }
+  { const g = country(); assert.equal(await firs(g), 0); set(g, 'snow'); assert.equal(await firs(g, 9), 1, 'firs in clear weather, more of them in snow'); g.end(); }
+  { const g = country({ weather: 'snow' }); await wood(g, 0); assert.equal(await firs(g), 0, 'beside a wood that is to have none'); assert.equal(await firs(g, 9), 0); g.end(); }
 });
 test('no more pictures of trees than a card takes: of those that stand somewhere, and a few at a time', async () => {
   const many = async (n: number, clear: (i: number) => number, kinds: string[]) => { const g = country(), make = g.card.device.createTexture; let most = 0; g.card.device.createTexture = (d: Any) => { const t = make(d); if (d.label === 'tree pictures') { assert.ok(d.size[2] <= 256, `${d.size[2]} layers`); most = Math.max(most, [...g.card.live].filter((x: Any) => x.label === d.label).reduce((s: number, x: Any) => s + x.bytes, 0)); } return t; }; g.place.trees({ at: Array.from({ length: n }, (_, i) => ({ at: [(i % 20) * 8, 0, Math.floor(i / 20) * 8], height: 12, kind: kinds[i % kinds.length], clear: clear(i) })) }); await g.first(); await new Promise((r) => setTimeout(r)); assert.deepEqual(g.card.errors, []); return { layers: layers(g.card, 'tree pictures'), most }; };
@@ -87,11 +109,28 @@ test('wood pigeons are grey, with a white bar on the wing', () => { const g = co
 test('each camera at the shore sees the sea from its own side, that of a small picture as well', async () => {
   const g = country(), p = g.place.shore({ size: 60 }), sea = named(p.object, 'sea'), murk = named(p.object, 'under water'), seen = (x: number, y: number, z: number) => { const c = new THREE.PerspectiveCamera(); c.position.set(x, y, z); c.updateMatrixWorld(true); g.scene.onBeforeRender(null, g.scene, c); return [sea.visible, murk.visible]; }; await g.first();
   assert.deepEqual([seen(0, 1.7, 5), seen(0, -0.6, 60), seen(0, 1.7, 5)], [[true, false], [false, true], [true, false]]); g.world.remove(p.object); g.step(); murk.visible = true; seen(0, 1.7, 5); assert.equal(murk.visible, true, 'and nobody looks after it once it is gone');
+  // Who draws see-through things and who gives the sea its look have to know before the first lens draws what any of them will see.
+  for (const [main, small] of [[1, -1], [-1, 1], [1, 1], [-1, -1]] as const) { const g = country(), p = g.place.shore({ size: 60 }), eye = (y: number) => ({ position: V(0, y, 60), quaternion: new THREE.Quaternion() }); await g.first(); g.engine.eye.position.set(0, main, 60); g.engine.extra.push({ on: true, every: 1, eye: eye(small), view: {} }); g.picture(); assert.deepEqual([named(p.object, 'sea').visible, named(p.object, 'under water').visible], [main > 0 || small > 0, main < 0 || small < 0], `${main}, ${small}`); }
+});
+test('every lens has the clouds in its own order and the air it is in, and where there are none nobody waits for an answer', () => {
+  const g: Any = { time: 0, sky: { weather: 'overcast', wind: { heading: 40, speed: 8 } }, engine: { panes: [1, 2], eye: { position: V(0, 1112, -175) }, sky: { keyDir: V(0, 1, 0), keyLux: [1, 1, 1], map: { width: 1, height: 1, depthOrArrayLayers: 1, format: 'rgba16float' } }, air: { density: 0 } } }, root = new THREE.Group(), c: Any = new Clouds(g, new THREE.Scene().add(root) && root, 0, () => 0);
+  const lens = (x: number, y: number, z: number) => { const q = new THREE.PerspectiveCamera(); q.position.set(x, y, z); q.updateMatrixWorld(true); return q; }, all = [lens(0, 1112, -175), lens(0, 1112, 175), lens(0, 20, 0)], air: number[] = []; let laid = 0; const { lay } = c; c.lay = (...a: Any[]) => { laid++; return lay.apply(c, a); };
+  const order = ({ position: p }: THREE.Object3D) => { const { array: A } = c.mesh.geometry.attributes.at, n = c.mesh.geometry.instanceCount; let last = Infinity; for (let i = 0; i < n; i++) { if (A[i * 4 + 3] < 0) continue; const d = Math.hypot(A[i * 4] - p.x, A[i * 4 + 1] - p.y, A[i * 4 + 2] - p.z); if (d > last + 1) return false; last = d; } return n > 100; };
+  for (let f = 0; f < 8; f++) { c.frame(); all.forEach((q, i) => { c.look(q); assert.ok(order(q), `picture ${f}, lens ${i}`); air[i] = g.engine.air.density; }); } assert.ok(laid <= 6, `${laid} times in 8 pictures`); assert.ok(air[0]! > 0.01 && air[1]! > 0.01 && air[2] === 0, `${air}`);
+  const wet = () => { let n = 0; for (let i = 0; i < 400; i++) if (c.at({ x: (i % 20) * 300, y: 1000, z: Math.floor(i / 20) * 300 }) > 0) n++; return n; }, shown = wet(); assert.ok(shown > 20); root.visible = false; assert.equal(wet(), 0, 'a land that is hidden has none'); root.visible = true; assert.equal(wet(), shown);
+  for (const far of [1e20, -1e20, Infinity, NaN]) for (const p of [{ x: far, y: 1000, z: 0 }, { x: 0, y: 1000, z: far }]) assert.ok([c.at(p), c.shower(p)].every((q) => q >= 0 && q < 9), `${far}: ${c.at(p)}, ${c.shower(p)}`);
 });
 test('what a land held on the card goes back when it is taken away, in snow as well', async () => {
   for (const [kind, o] of [['forest', { size: 30, stream: true, seed: 2 }], ['park', { size: 40 }], ['shore', { size: 60 }], ['wilderness', { seed: 3, strips: 1 }], ['trees', { at: [[2, 2], [9, 4]], kind: 'oak' }]] as const) {
     const g = country({ weather: 'snow' }), before = new Set(g.card.live); g.world.strewn = true; /* what lies on the ground is the world's */ const p = g.place[kind](o), maps: Any[] = []; let gone = 0; await g.first(); p.object.traverse((x: Any) => { if (x.name === 'mountains' || x.isMesh) for (const m of [x.material].flat()) for (const t of [m?.map]) if (t?.isDataTexture && !maps.includes(t)) { maps.push(t); t.addEventListener('dispose', () => { gone++; }); } });
     if (kind === 'wilderness') { assert.ok(maps.length > 4, `${maps.length} shadows`); g.picture(); } g.world.remove(p.object); g.step(2); await new Promise((r) => setTimeout(r)); const left = [...g.card.live].filter((t: Any) => !before.has(t) && !/^plants (colour|normal)$|^three$/.test(t.label)).map((t: Any) => t.label); assert.deepEqual(left, [], kind); assert.ok(g.dropped.includes(p.object), `${kind}: its shapes`); assert.equal(gone, maps.length, `${kind}: ${gone} of ${maps.length} pictures`); assert.deepEqual(g.card.errors, [], kind);
+  }
+});
+test('three.js forgets a place that has been taken away, one that was hidden before as well, and gives back its shapes', async () => {
+  const { default: Drawn } = (await import('../node_modules/three/src/renderers/common/RenderObjects.js' as string)) as Any, no = { delete() {}, deleteForRender() {}, deleteVertexState() {}, deleteNodeAttributes() {}, getCustomProgramCacheKey: () => 1, getCacheKey: () => 0 };
+  for (const [kind, o] of [['forest', { size: 30, seed: 2 }], ['park', { size: 40 }], ['trees', { kind: 'oak', at: [[0, 0, 0], [9, 0, 0]] }]] as const) for (const hide of [false, true]) {
+    const g = country(), e = g.engine, r = Object.assign(e.renderer, { contextNode: { id: 1, version: 0 }, _currentSourceMaterial: null }), list = (r._objects = new Drawn(r, no, no, no, no, {})), camera = new THREE.PerspectiveCamera(); e.drop = Engine.prototype.drop; const { object } = g.place[kind](o); await g.first(); g.picture(); g.scene.traverseVisible((m: Any) => { if (m.isMesh && m.layers.test(camera.layers)) list.get(m, m.material, g.scene, camera, g.scene, {}, null); });
+    const shapes = new Set<Any>(), back = new Set<Any>(); object.traverse(({ geometry: q }: Any) => { if (q && !q.userData.shared && !shapes.has(q)) { shapes.add(q); q.addEventListener('dispose', () => back.add(q)); } }); assert.ok(shapes.size > 1 && list._renderObjects.size > 1); if (hide) { object.visible = false; g.step(); g.picture(); } g.world.remove(object); g.step(2); assert.equal(back.size, shapes.size, `${kind}${hide ? ', hidden before' : ''}`); assert.deepEqual([...list._renderObjects].map((q: Any) => q.object.name), [], kind);
   }
 });
 test('a place that has been taken away is let go, all of it and at once', async () => {

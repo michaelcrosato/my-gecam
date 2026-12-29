@@ -27,7 +27,7 @@ const busy = (act: string, o: { item?: string; hand?: 'left' | 'right'; on?: [nu
 /** Stands where he is; with a wall right behind him or at his shoulder he may lean on it. */
 const stands: Make = (p) => { let asked = false; return { step() { if (!asked) { asked = true; p.lounge(0.6, 28, 0.55); } }, end() {} }; };
 /** Leans, and stands up now and then. */
-const leans: Make = (p) => { let left = 0; return { step(dt) { if (p.leaning || p.talking || p.speed > 0.1 || (left -= dt) > 0) return; left = p.act('lean', { seconds: p.rng.range(40, 150) }).done ? 1e9 : p.rng.range(3, 9); }, end() {} }; };
+const leans: Make = (p) => { let left = 0; return { step(dt) { if (p.leaning || p.talking || p.speed > 0.1 || asked(p, null) || (left -= dt) > 0) return; left = p.act('lean', { seconds: p.rng.range(40, 150) }).done ? 1e9 : p.rng.range(3, 9); }, end() {} }; };
 /** Goes to places near where he started, looks about, goes on. */
 const round = (radius: number, wait: [number, number], run = false): Make => (p, g) => {
   const home = p.position.clone(), first = p.heading, points: Vector3[] = []; let next = 0, left = p.rng.range(0.5, 3), trip: { done: boolean } | null = null, looks: { done: boolean } | null = null;

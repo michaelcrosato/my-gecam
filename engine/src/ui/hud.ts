@@ -373,11 +373,12 @@ export class Hud {
     el.addEventListener('pointerup', (e) => up(e, false), s); el.addEventListener('pointercancel', (e) => up(e, true), s); el.addEventListener('contextmenu', (e) => e.preventDefault(), s);
     const unhook = input.addUi(() => {
       if (this.root.hidden) return; // the pause menu lies over it
-      const x = input.vector('uiMove').x, now = Math.abs(x) > 0.5 ? Math.sign(x) : 0, flip = now === was ? 0 : now; was = now;
+      // First of all their press is used up, whatever else that key means on paper, as E does: the game goes on in this very step, and would bring the sheet up again.
+      const shut = !!this.opener && input.consume(this.opener.id), used = !!this.usual && input.consume(this.usual.id), x = input.vector('uiMove').x, now = Math.abs(x) > 0.5 ? Math.sign(x) : 0, flip = now === was ? 0 : now; was = now;
       if (input.pressed('uiStart')) this.onPause?.(input);
-      else if (input.pressed('uiBack') || (this.opener && input.consume(this.opener.id))) o.away(); // that press is used up: the game goes on in this very step, and would bring the sheet up again
+      else if (input.pressed('uiBack') || shut) o.away();
       else if (input.pressed('uiPrev') || flip < 0) o.turn(-1);
-      else if (input.pressed('uiAccept') || input.pressed('uiNext') || (flip > 0 && this.leaf!.at < this.leaf!.of) || (this.usual && input.consume('interact'))) o.turn(1);
+      else if (input.pressed('uiAccept') || input.pressed('uiNext') || (flip > 0 && this.leaf!.at < this.leaf!.of) || used) o.turn(1);
     });
     const by = input.latest; this.dropOffers(); this.root.append(el); input.pushUi();
     this.leaf = { el, at: 1, of: 1, by, end: () => { off.abort(); unhook(); this.useOnPaper(false); el.remove(); input.popUi(); this.dirty = true; } };

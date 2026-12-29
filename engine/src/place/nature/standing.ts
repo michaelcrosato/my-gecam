@@ -58,14 +58,14 @@ class Grove extends Planter {
   flora!: Flora; sheets!: Palette; barks!: Palette;
   readonly orders: Order[] = [];
   private level = 0;
-  private owners: { o: Object3D; seen: boolean }[] = [];
+  private owners: { o: Object3D; seen: boolean; gone: boolean }[] = [];
   constructor(g: Game) {
     super(g, new Random(1).fork('trees')); this.root.name = 'trees'; g.scene.add(this.root); groves.set(g, this);
     abide(g, `trees ${this.root.id}`, this.root, { begin: () => this.grow(), step: (dt) => { this.look(); if (this.root.parent) this.flora?.step(dt); }, frame: (dt) => { this.look(); this.frame(dt); }, through: (view, eye) => this.through(view, eye), end: () => { if (groves.get(g) === this) groves.delete(g); this.end(); } });
   }
   /** Whose object has been hidden, shown again or taken away meanwhile? Before every step as well, for a bush that is gone must hold nobody back, however many pictures are taken. */
   private look(): void {
-    let gone = 0; for (let i = 0; i < this.owners.length; i++) { const w = this.owners[i]!, p = presence(w.o), seen = p === 'seen'; if (p === 'gone') gone++; if (seen !== w.seen) { w.seen = seen; this.flora?.show(i, seen); if (p === 'gone' && !w.o.parent) drops(this.g, w.o); /* what stands in a house goes with that */ } }
+    let gone = 0; for (let i = 0; i < this.owners.length; i++) { const w = this.owners[i]!, p = presence(w.o), seen = p === 'seen'; if (p === 'gone') gone++; if (seen !== w.seen) { w.seen = seen; this.flora?.show(i, seen); } if (p === 'gone' && !w.gone) { w.gone = true; if (!w.o.parent) drops(this.g, w.o); /* what stands in a house goes with that */ } }
     if (this.owners.length && gone === this.owners.length) this.root.removeFromParent();
   }
   protected y(): number { return this.level; }
@@ -87,7 +87,7 @@ class Grove extends Planter {
     }
     const p = new Vector3(); let last: Object3D | null = null; yield;
     for (const o of left) {
-      if (o.own !== last) { if (last) this.cast(last, 40); last = o.own; this.owner = this.owners.push({ o: last, seen: true }) - 1; }
+      if (o.own !== last) { if (last) this.cast(last, 40); last = o.own; this.owner = this.owners.push({ o: last, seen: true, gone: false }) - 1; }
       const m = ids.get(sortOf(o))!, flat = Array.isArray(o.at) && o.at.length === 2;
       p.copy(g.world.point(o.at)); if (o.within) { if (Array.isArray(o.at)) p.set(o.at[0], flat ? 0 : (o.at as readonly number[])[1], o.at[flat ? 1 : 2] as number); o.within.updateWorldMatrix(true, false); p.applyMatrix4(o.within.matrixWorld); }
       this.level = flat ? g.world.ground(p.x, p.z).y : p.y; this.put(this.rng.pick(m.ids), p.x, p.z, o.height / m.tall);

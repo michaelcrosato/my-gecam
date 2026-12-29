@@ -29,7 +29,9 @@ test('every command tells about itself with --help, and about nothing else', asy
 });
 
 test('no part of the tests is empty: Node would take that for all of them', async () => {
-  const { spawnSync } = await import('node:child_process'); for (const part of ['999/999', '7/6', '0/6', 'half']) { const r = spawnSync('./gecam', ['test', '--part', part], { cwd: new URL('..', import.meta.url).pathname, encoding: 'utf8', timeout: 20000 }); assert.equal(r.status, 1, part); assert.match(r.stdout + r.stderr, /--part is "[^]*no part may be empty/); assert.doesNotMatch(r.stdout, /^Part /m); }
+  // Whoever would start them here is stopped at the first one.
+  const { spawnSync } = await import('node:child_process'), none = `data:text/javascript,${encodeURIComponent("import cp from 'node:child_process'; import { syncBuiltinESMExports } from 'node:module'; cp.spawn = () => { console.log('Part of the tests begins'); process.exit(0); }; syncBuiltinESMExports();")}`;
+  for (const part of ['999/999', '7/6', '0/6', 'half', '']) { const r = spawnSync(process.execPath, ['--no-warnings', '--import', none, 'tools/gecam.mjs', 'test', `--part=${part}`], { cwd: new URL('..', import.meta.url).pathname, encoding: 'utf8', timeout: 20000 }); assert.equal(r.status, 1, `--part=${part}: ${r.stdout}`); assert.match(r.stdout + r.stderr, /--part is "[^]*no part may be empty/); assert.doesNotMatch(r.stdout, /^Part /m); }
 });
 
 test('every call the help pages show can be asked for with all its options', async () => {
@@ -55,27 +57,27 @@ test('what help says of types is TypeScript, and what a call or a type of its ow
   for (const [part, name, all] of [['people', 'fight', ['against?', 'weapon?', 'courage?']], ['people', 'stalk', ['patience?', 'rest?']], ['core', 'end', ['won?', 'scores?', 'winner?']], ['world', 'ray', ['ignore?', 'surface', 'distance']]] as const) { const { text } = callOf(part, name); for (const w of all) assert.ok(text.includes(w), `${name} says nothing of ${w}:\n${text}`); }
   const root = new URL('..', import.meta.url).pathname, ask = (...t: string[]): string => execFileSync('./gecam', ['help', ...t], { cwd: root, encoding: 'utf8', maxBuffer: 1e8 }), said = ask('game', 'together', 'shared-world', 'hub', 'buildings', 'nature', 'roads', 'people', 'conflict', 'vehicles', 'flight', 'action', 'camera', 'light', 'sound', 'ui', 'input', 'world') + ask() + fs.readFileSync(`${root}/GUIDE.md`, 'utf8');
   const named = new Set([...said.matchAll(/\.\/gecam help ((?:[a-z][\w.-]*)(?: --types)?)/g)].map((m) => m[1]!)); assert.ok(named.size > 40, `only ${named.size}`); for (const types of [false, true]) ask(...[...named].filter((n) => / --types$/.test(n) === types).map((n) => n.replace(' --types', '')), ...(types ? ['--types'] : [])); // it stops with an error at the first one it does not know
-  assert.match(ask('voices', 'person', '--types'), /interface SoundPart[^]*interface PeoplePart/, 'parts and commands of one name');
+  assert.match(ask('voices', 'person', '--types'), /interface SoundPart[^]*interface PeoplePart/, 'parts and commands of one name'); for (const [one, more] of [[['voices'], ['sound', 'voices']], [['together', 'hub'], ['shared-world', 'game']]] as const) { const t = ask(...one, ...more, '--types'), heads = t.match(/^interface \w+/gm)!; assert.equal(new Set(heads).size, heads.length, 'what one page has said already the next leaves out'); assert.ok(t.length >= ask(...one, '--types').length); }
 });
 test('the project with its tests, games and starters is right for TypeScript, and so are the examples of the guide and the help pages and the calls their text names', async () => {
   const { spawnSync } = await import('node:child_process'), { transformSync } = await import('esbuild'), root = new URL('..', import.meta.url).pathname, cache = `${root}.cache`; fs.mkdirSync(cache, { recursive: true }); const dir = fs.mkdtempSync(`${cache}/types-`), from = new Map<string, (line: number) => string>();
-  const reads = (code: string): boolean => { try { transformSync(code, { loader: 'ts' }); return true; } catch { return false; } }, brief = (code: string): string => code.replace(/(?<=\S) {2,}\.[a-z].*$/gm, ';').replace(/\{\s*\.\.\.\s*\}/g, '{}').replace(/,?\s*\.\.\.\s*(?=[)\]}])/g, ''), 
+  const reads = (code: string): boolean => { try { transformSync(code, { loader: 'ts' }); return true; } catch { return false; } }, brief = (code: string): string => code.replace(/(?<=\S) {2,}\.[a-z].*$/gm, ';').replace(/\{\s*\.\.\.\s*\}/g, '{}').replace(/, \.\.\.(?= *(?:$|\/\/))/gm, ',').replace(/,?\s*\.\.\.\s*(?=[)\]}])/g, ''), 
     // What the pages talk about without saying again where it came from.
     known = { Person: 'dale joe girl thug', any: 'it stop', "ReturnType<Game['vehicles']['add']>": 'car', Place: 'place', unknown: 'by', "ReturnType<Game['light']['lamp']>": 'lamp', "ReturnType<Game['vehicles']['race']>": 'race', "ReturnType<Game['place']['house']>": 'home' }, named = `import type { Game, Pad, Person, Place } from 'gecam'; import { game, THREE } from 'gecam'; ${Object.entries(known).flatMap(([type, names]) => names.split(' ').map((n) => `declare const ${n}: ${type}; `)).join('')}`, within = `${named}export const example = async function* (g: Game, s: any, pad: Pad, dt: number, name: any) { `;
   try {
-    let blocks = 0, calls = 0;
+    let blocks = 0, calls = 0; const broken: string[] = [];
     for (const f of files('engine/src').filter((x) => x.endsWith('HELP.md')).concat('GUIDE.md')) {
       const text = fs.readFileSync(f, 'utf8'), line = (at: number): number => text.slice(0, at).split('\n').length, id = f.replace(/\W/g, '_');
       for (const m of text.matchAll(/^```(?:ts)?\n([\s\S]*?)^```/gm)) {
         // An example is a whole game, or lines of its functions, or fields of game(): whichever of them it can be read as. What is left out in it ("...") is left out here.
         const code = brief(m[1]!), at = line(m.index); if (!/\bg\.|\bgame\(|\bpad\./.test(code)) continue; const fields = `${named}export default game({ title: 'X', camera: 'vhs', date: '1994-05-20 14:05', ${/^\s*controls:/m.test(code) ? '' : "controls: 'walk', "}${/^\s*\*?build\s*\(/m.test(code) ? '' : 'build() { return {} as any; }, '}${code}\n});`;
-        const whole = (/^export default game\(/m.test(code) ? [`${code.includes('import { game') ? '' : "import { game } from 'gecam'; "}${code}`] : [`${within}${code}\n};`, fields]).find(reads); if (!whole) continue; blocks++; fs.writeFileSync(`${dir}/${id}_${at}.ts`, whole); from.set(`${id}_${at}.ts`, (n) => `${f}:${at + n}`);
+        const whole = (/^export default game\(/m.test(code) ? ['', '});'].map((end) => `${code.includes('import { game') ? '' : "import { game } from 'gecam'; "}${/\btitle:/.test(code) ? code : code.replace('game({', "game({ title: 'X', ")}${end}`) : [`${within}${code}\n};`, fields]).find(reads); if (!whole) { if (/^export default game\(/m.test(code)) broken.push(`${f}:${at}`); continue; } blocks++; fs.writeFileSync(`${dir}/${id}_${at}.ts`, whole); from.set(`${id}_${at}.ts`, (n) => `${f}:${at + n}`);
       }
       const rows: string[] = [], at: number[] = [], prose = text.replace(/^```[\s\S]*?^```/gm, (x) => x.replace(/[^\n]/g, ' '));
       for (const m of prose.matchAll(/`([^`\n]*\w\.\w+[^`\n]*)`/g)) { const code = m[1]!.replace(/;?\s*$/, ';'); if (/\.\.\.| \/ |'\s*[/|]\s*'/.test(code) || !reads(`async function* f() { ${code} }`)) continue; calls++; rows.push(`{ ${code} }`); at.push(line(m.index)); }
       if (rows.length) { fs.writeFileSync(`${dir}/${id}.ts`, `${within}\n${rows.join('\n')}\n};`); from.set(`${id}.ts`, (n) => `${f}:${at[n - 2]}`); }
     }
-    assert.ok(blocks > 40 && calls > 150, `only ${blocks} examples and ${calls} calls were read`);
+    assert.deepEqual(broken, [], 'a whole game that nobody can read'); assert.ok(blocks > 40 && calls > 150, `only ${blocks} examples and ${calls} calls were read`);
     fs.writeFileSync(`${dir}/tsconfig.json`, JSON.stringify({ extends: '../../tsconfig.json', include: ['*.ts', ...['engine/src', 'games', 'tests', 'tools/templates'].map((d) => `../../${d}`)] }));
     const r = spawnSync(process.execPath, [`${root}node_modules/typescript/bin/tsc`, '-p', dir, '--pretty', 'false'], { cwd: root, encoding: 'utf8', maxBuffer: 1e8 }), wrong: string[] = []; assert.ok(!r.error && r.status !== null, String(r.error));
     for (const l of r.stdout.split('\n')) {

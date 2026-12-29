@@ -35,7 +35,9 @@ export class Stage {
     const s = this; const { tagOf, wordsOf } = await import('./lines.mjs'), lines = tagOf((s.words = await wordsOf(s.dir)).block); // the same list as in the finished page
     const items = (s.items = loadIndex(s.dir)), { code } = await bundle(s.dir), preload = [...withNeeds(mentioned(s.dir, items), items)];
     s.where = sourceMapper(code, ROOT); s.packed = new Set(preload);
-    const html = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><style>html,body{margin:0;height:100%;background:#000;overflow:hidden}</style>${lines}<script>${page ? `globalThis.gcPack={names:[],bytes:async(n)=>{const r=await fetch(n==='library.json'?'/library/needed.json':'/library/'+n.slice(4));if(!r.ok)throw new Error(n+': '+r.status);return new Uint8Array(await r.arrayBuffer())}}` : `globalThis.__gecamTools=${JSON.stringify({ library: '/library/', preload, quality, modest, args, tune, choose, together, keys, whole, captions })}`}</script><script type="module" src="/game.js"></script>`;
+    // A page as players get it knows of no --set: its session hears of it as soon as there is one, before its first world.
+    const told = page && Object.keys(args).length ? `{let s;Object.defineProperty(globalThis,'__gecamSession',{configurable:true,get:()=>s,set(x){(s=x).args=${JSON.stringify(args)}}})}` : '';
+    const html = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><style>html,body{margin:0;height:100%;background:#000;overflow:hidden}</style>${lines}<script>${page ? `${told}globalThis.gcPack={names:[],bytes:async(n)=>{const r=await fetch(n==='library.json'?'/library/needed.json':'/library/'+n.slice(4));if(!r.ok)throw new Error(n+': '+r.status);return new Uint8Array(await r.arrayBuffer())}}` : `globalThis.__gecamTools=${JSON.stringify({ library: '/library/', preload, quality, modest, args, tune, choose, together, keys, whole, captions })}`}</script><script type="module" src="/game.js"></script>`;
     s.server = await serve(LIBRARY, { handler: async (q, r, url) => {
       const p = asked(url), send = (type, body) => { r.writeHead(200, { 'content-type': type, 'cache-control': 'no-store' }).end(body); return true; };
       if (p === '/') return send('text/html; charset=utf-8', page ? html.replace('<script type="module"', (m) => loadingParts(path.basename(s.dir)) + m) : html);
@@ -55,7 +57,7 @@ export class Stage {
       s.page.on('Debugger.paused', (e) => { const look = s.look; s.look = null; if (look) look(e.callFrames); else void s.page.send('Debugger.resume').catch(() => {}); }); await s.page.send('Debugger.enable'); await s.page.send('Debugger.setPauseOnExceptions', { state: 'none' });
       await s.page.goto(s.server.url + (lang ? `?lang=${lang}` : ''), { timeout: 60000 });
       if (page) { // the game itself may fail while it builds its world: say so at once instead of waiting for a title that never comes
-        for (const t0 = Date.now(); ; await new Promise((r) => setTimeout(r, 150))) { if (await s.page.eval(() => globalThis.__gecamSession?.phase === 'title')) { if (Object.keys(args).length) await s.page.eval(async (a) => { const x = __gecamSession; x.args = a; await x.begin(true); }, args); return s; } /* a page as players get it knows of no --set: it is told now, and its title begins once more */ const bad = s.problem(); if (bad) throw bad; if (Date.now() - t0 > 240000) throw new Error('the title screen did not come within four minutes'); }
+        for (const t0 = Date.now(); ; await new Promise((r) => setTimeout(r, 150))) { if (await s.page.eval(() => globalThis.__gecamSession?.phase === 'title')) return s; const bad = s.problem(); if (bad) throw bad; if (Date.now() - t0 > 240000) throw new Error('the title screen did not come within four minutes'); }
       }
       for (const t0 = Date.now(); !(await s.page.eval(() => !!globalThis.gecam)); await new Promise((r) => setTimeout(r, 100))) { const bad = s.problem(); if (bad) throw bad; if (Date.now() - t0 > 60000) throw new Error('the game did not start within a minute'); }
       await s.call('load');
@@ -97,7 +99,8 @@ export class Stage {
    */
   async photo(file, w = this.size[0], h = this.size[1]) {
     // A run may have ended, or gone on, while nobody looked. Then the last picture there is shows another moment: new ones are taken of what stands there now, as many as the camera needs to get used to the light.
-    await this.page.evalWith({ timeout: 240000 }, async (n) => { const e = gecam.session.engine; if (!(e.time - e.shotAt > 0.1)) return; const debt = e.pictureDebt; for (const p of e.panes) p.view.electronics.reset(); for (; n--; ) { await e.draw(); await e.idle(); } e.pictureDebt = debt; }, this.browser.gpu.hardware ? 40 : 8);
+    // An end counts from the first picture it has missed: its last moment may be another place.
+    await this.page.evalWith({ timeout: 240000 }, async (n) => { const { engine: e, run } = gecam.session; if (!(e.time - e.shotAt > (run.over ? 1.5 / e.rate : 0.1))) return; const debt = e.pictureDebt; for (const p of e.panes) p.view.electronics.reset(); for (; n--; ) { await e.draw(); await e.idle(); } e.pictureDebt = debt; }, this.browser.gpu.hardware ? 40 : 8);
     const over = await this.page.eval(async () => {
       if (![...document.querySelectorAll('.over:not([hidden]) :is(.menu, .leaf, .mark:not([hidden])), .over:not([hidden], [data-inside]) :is(.goal.on, .notice, .offer)')].some((e) => e.getClientRects().length)) return false;
       for (const a of document.getAnimations()) try { a.finish(); } catch { /* endless ones */ }

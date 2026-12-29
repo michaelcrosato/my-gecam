@@ -137,11 +137,17 @@ test('no post stands in front of its own sign: the plates hang before it, from e
   }
 });
 
+test('a road that is built again and again on one page wears no paint that has been given back, and the trees of other seeds go', () => {
+  const { assets } = stage(false), gone = new Set<Any>(), known = new Set<Any>(), shapes = new Set<Any>(); let left = 0; const run = (seed: number) => { const g = stage(false); g.assets = assets; const { object } = roads.countryRoad(g, { km: 0.3, seed }) as Any; object.traverse((x: Any) => { for (const m of [x.material].flat()) if (m?.isMaterial) { if (!known.has(m)) { known.add(m); m.addEventListener?.('dispose', () => gone.add(m)); } assert.ok(!gone.has(m), `${x.name} of seed ${seed}`); } if (x.isInstancedMesh && !shapes.has(x.geometry)) { shapes.add(x.geometry); x.geometry.addEventListener('dispose', () => left++); } }); };
+  for (let i = 0; i < 7; i++) run(1); const once = shapes.size; assert.ok(once > 3 && !left); for (let seed = 2; seed < 8; seed++) run(seed); assert.ok(left > once * 2, `${left} of ${shapes.size} shapes given back`);
+});
 test('a road of no length and a place that is none are refused with a word, not built or answered for ever', () => {
   const same = [[5, 5], [5, 5]], at = (name: Any, o: Any) => () => build(name, o); for (const go of [at('countryRoad', { along: same }), at('highway', { along: same }), at('mountainRoad', { along: [[0, 4, 0], [0, 9, 0]] }), at('raceTrack', { points: [...same, [5, 5]] })]) assert.throws(go, /the same one[\s\S]*metres apart/);
+  const back = [[0, 0], [2, 0], [0, 0]]; for (const go of [at('countryRoad', { along: back }), at('highway', { along: back }), at('mountainRoad', { along: back }), at('raceTrack', { points: back }), at('raceTrack', { points: [[0, 0], [3, 0], [1.5, 2.5]] })]) assert.throws(go, /nothing is left of this road/, 'there and straight back, or a circuit drawn in kilometres');
   const { route } = build('countryRoad', { along: [[0, 0], [0, -200]] }).road; for (const p of [[-30], [0, 'x', 'y', -40]] as Any[]) assert.throws(() => route.nearest(p), /is no place/); assert.ok(route.nearest([-30, -30]).side < -29);
 });
 test('nearest finds the nearest stretch also from a hundred metres and more beside a road that turns back', () => {
+  { const { route } = build('countryRoad', { along: [[148, 20], [350, 20], [350, 360], [47, 360], [47, 117]] }).road; assert.ok(route.nearest([47, 20]).distance > route.length - 1, 'the very end of a road, from beyond it'); }
   const { route } = build('countryRoad', { along: [[0, 0], [200, 0], [300, 200], [0, 220]] }).road as { route: RoadLine }; for (let x = -190; x < 460; x += 37) for (let z = -190; z < 460; z += 41) { const p = route.at(route.nearest([x, z]).distance).point; let least = Infinity; for (let i = 0; i < route.rows; i++) least = Math.min(least, Math.hypot(route.px[i]! - x, route.pz[i]! - z)); assert.ok(Math.hypot(p.x - x, p.z - z) < least + 0.6, `from ${x}, ${z}: ${Math.hypot(p.x - x, p.z - z).toFixed(1)} m instead of ${least.toFixed(1)}`); }
 });
 test('the shortest highway goes round as well, with traffic that comes the other way beside it', () => {
@@ -150,6 +156,12 @@ test('the shortest highway goes round as well, with traffic that comes the other
 });
 test('tunnels of a short expressway do not lie in one another', () => {
   for (const [km, seed] of [[4, 4], [5, 2], [6, 3]] as const) { const { road } = build('expressway', { km, seed }), T = road.tunnels; assert.ok(T.length); T.forEach((t: Any, i: number) => assert.ok(t.to > t.from + 300 && (!i || t.from > T[i - 1].to), JSON.stringify(T))); assert.equal(road.zones.filter((z: Any) => z.kind === 'tunnel').length, T.length); assert.equal(Object.keys(road.spots).filter((k) => /^tunnel/.test(k)).length, T.length); }
+});
+test('the last piece of a barrier reaches up to the finish, however little of the lap is left for it', () => {
+  // Circuits of the same shape, each a little longer than the last: some of the laps are up to a metre longer than so many times twelve metres.
+  let short = 0; for (let k = 0; k < 14 && short < 2; k++) { const q = 1 + k * 0.0012, { g, road } = build('raceTrack', { points: [[-300, 0, 0], [300, 0, 0], [420, 0, 260], [100, 0, 420], [-260, 0, 300]].map(([x, y, z]) => [x! * q, y, z! * q]), width: 10 }, false), l = road.route as RoadLine, left = l.length % 12; if (left < 0.1 || left > 0.95) continue; short++;
+    const out = new Vector3(), at = (d: number, f: number): number => { const p = l.at(d).point; out.copy(l.at(d, f * 20).point).sub(p).setY(0); p.y += 0.65; return g.world.ray(p, out, 60)?.distance ?? 99; }; for (const f of [-1, 1]) { const before = at(l.length - 2, f); if (before < 60) for (let d = l.length - 1.5; d < l.length; d += 0.1) assert.ok(at(d, f) < before + 3, `a gap ${(l.length - d).toFixed(1)} m before the finish, of a lap with ${left.toFixed(2)} m left`); } }
+  assert.ok(short, 'no lap of that length among them');
 });
 test('the barriers of a race track have no gaps where one of its pieces ends', () => {
   const { g, road } = build('raceTrack', { layout: 'airfield', crowd: 0 }), l = road.route as RoadLine, out = new Vector3(), at = (d: number, f: number): number => { const p = l.at(d).point; out.copy(l.at(d, f * 20).point).sub(p).setY(0); p.y += 0.65; const h = g.world.ray(p, out, 60); return h && /metal|wood/.test(h.surface) ? h.distance : 99; }; let there = 0;

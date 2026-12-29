@@ -77,7 +77,7 @@ describe('what a game keeps', () => {
   test('runs: a number or each run', () => {
     const spec = { title: 'T', controls: 'walk', build: () => ({}), autopilot() {} } as any; assert.equal(game(spec).seed, 1); assert.equal(game({ ...spec, seed: 'each run' }).seed, 'each run'); assert.throws(() => game({ ...spec, seed: 'each day' }), /seed/);
     game({ ...spec, camera: { ...MODELS.vhs, rate: 30 } }); for (const camera of [{ ...MODELS.vhs, tape: undefined }, { lens: MODELS.vhs.lens }, 'vsh']) assert.throws(() => game({ ...spec, camera }), /camera[^]*Fix: /, 'a camera of the game\'s own needs all of its parts');
-    for (const where of [[NaN, -77], [39], [39, '-77']]) assert.throws(() => game({ ...spec, where }), /where is[^]*Fix: /); game({ ...spec, where: [-90, 180] });
+    for (const where of [[NaN, -77], [39], [39, '-77'], [, -77], new Array(2)]) assert.throws(() => game({ ...spec, where }), /where is[^]*Fix: /); game({ ...spec, where: [-90, 180] });
   });
 });
 
@@ -85,15 +85,15 @@ describe('what goes out to whoever helps', () => {
   test('a report says what happened and where in the page, not where the page lies or who else has played', () => {
     const g = globalThis as any, was = g.document; g.document = { title: 'T', getElementById: () => null, querySelector: () => null };
     try {
-      const at = ['at update (file:///Users/alice/Downloads/game.html?token=xyz:1:48291)', 'step@https://inside.example/a/b.html#x:2:99', 'at async blob:https://inside.example/1234-5678:3:4', 'at w (data:text/javascript;charset=utf-8,const%20f=(alice)=%3E1;(f)(2):5:6)'], e = Object.assign(new Error('Failed to fetch https://inside.example/c.js?k=1'), { stack: `Error: x\n${at.map((l) => `    ${l}`).join('\n')}` });
-      assert.deepEqual(report(null, e).split('\n').slice(0, 5), ['T: Failed to fetch page', '  at update (page:1:48291)', '  step@page:2:99', '  at async page:3:4', '  at w (page:5:6)']);
-      const run = { journal: [[1, 'out (Betsy)'], [2, 'Betsy took the key']], seats: [{ name: 'Alice' }, { name: 'Betsy' }], round: { players: [{ name: 'Betsy' }] }, seed: 3, time: 2 }, session: any = { spec: { title: 'T' }, run, tries: 1, checkpoint: null, choices: { words: '' }, dev: { words: '' }, engine: { device: {}, gpu: { timings: {} } }, cpuMs: 0 };
+      const at = ['at update (file:///Users/alice/Downloads/game.html?token=xyz:1:48291)', 'step@https://inside.example/a/b.html#x:2:99', 'at async blob:https://inside.example/1234-5678:3:4', 'at w (data:text/javascript;charset=utf-8,const%20f=(alice)=%3E1;(f)(2):5:6)', 'at x (file:///D:/Work%20(2)/alice/game%20(1).html:7:8)'], e = Object.assign(new Error('Failed to fetch https://inside.example/c.js?k=1 (see file:///D:/Work%20(2)/alice/c.glb).'), { stack: `Error: x\n${at.map((l) => `    ${l}`).join('\n')}` });
+      assert.deepEqual(report(null, e).split('\n').slice(0, 6), ['T: Failed to fetch page (see page).', '  at update (page:1:48291)', '  step@page:2:99', '  at async page:3:4', '  at w (page:5:6)', '  at x (page:7:8)']);
+      const run = { journal: [[1, 'out (Betsy)'], [2, 'Betsy took the key']], seats: [{ name: 'Bets' }, { name: 'Betsy' }], round: { players: [{ name: 'Betsy' }] }, seed: 3, time: 2 }, session: any = { spec: { title: 'T' }, run, tries: 1, checkpoint: null, choices: { words: '' }, dev: { words: '' }, engine: { device: {}, gpu: { timings: {} } }, cpuMs: 0 };
       assert.match(report(session), /last: 1\.0 out \(somebody\) \| 2\.0 somebody took the key/); run.round = null as any; assert.match(report(session), /out \(Betsy\)/, 'at one screen they are RED and BLUE, or who they play');
     } finally { if (was) g.document = was; else delete g.document; }
   });
   test('how long a press takes: not that of a press in a menu, in which no picture is taken', async () => {
-    const g = globalThis as any, was = g.addEventListener, on: Record<string, (e: object) => void> = {}; g.addEventListener = (e: string, f: (e: object) => void) => { on[e] = f; }; const s: any = { cpuMs: 4, run: { seed: 1 }, engine: { gpu: { profile: false, timings: {} }, view: { model: { rate: 60 } } } }, r = new Readings(s);
-    try { r.on = true; on['keydown']!({ timeStamp: performance.now() - 5000 }); r.drawn(Promise.resolve()); await Promise.resolve(); assert.doesNotMatch(r.text, /KEY/); on['keydown']!({ timeStamp: performance.now() - 20 }); r.drawn(Promise.resolve()); await Promise.resolve(); assert.match(r.text, /KEY 2\d MS/); } finally { r.on = false; if (was) g.addEventListener = was; else delete g.addEventListener; }
+    const g = globalThis as any, was = g.addEventListener, clock = performance.now, on: Record<string, (e: object) => void> = {}; g.addEventListener = (e: string, f: (e: object) => void) => { on[e] = f; }; performance.now = () => 9000; const s: any = { cpuMs: 4, run: { seed: 1 }, engine: { gpu: { profile: false, timings: {} }, view: { model: { rate: 60 } } } }, r = new Readings(s);
+    try { r.on = true; on['keydown']!({ timeStamp: performance.now() - 5000 }); r.drawn(Promise.resolve()); await Promise.resolve(); assert.doesNotMatch(r.text, /KEY/); on['keydown']!({ timeStamp: performance.now() - 20 }); r.drawn(Promise.resolve()); await Promise.resolve(); assert.match(r.text, /KEY 20 MS/); } finally { r.on = false; performance.now = clock; if (was) g.addEventListener = was; else delete g.addEventListener; }
   });
   test('a helper that was hired before the next one was refused is sent home', () => {
     const g = globalThis as any, was = [g.document, g.Worker, Object.getOwnPropertyDescriptor(Object.getPrototypeOf(navigator), 'hardwareConcurrency')]; let live = 0; g.document = {}; Object.defineProperty(navigator, 'hardwareConcurrency', { value: 8, configurable: true }); g.Worker = class { constructor() { if (live) throw new Error('quota'); live++; } terminate() { live--; } };

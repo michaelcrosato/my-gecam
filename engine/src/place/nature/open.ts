@@ -3,14 +3,14 @@ import type { Area, Built, Game, Place, Surface } from '../../contract.ts';
 import type { Claimed } from '../../world/claims.ts';
 import { fail, options } from '../../core/errors.ts';
 import { Random } from '../../core/random.ts';
-import { presentOf } from '../../core/seats.ts';
+import { presentOf, sightsOf } from '../../core/seats.ts';
 import { slow, tame } from './brush.ts';
 import { ends, type Left, misplaced, square, trace } from './edge.ts';
 import { type FenceKind, fenceMaterial } from './fences.ts';
 import { Flora } from './flora.ts';
 import { Ground, type GroundOptions, laneMap, type P2, wander } from './ground.ts';
 import { addHeights, isLater, lay, whenClaimed, yields } from './heights.ts';
-import { barkMaterial, type FloorSheets, floorMaterial, leafMaterial, murkMaterial, stoneMaterial, seaMaterial, snowed, swell, waterMaterial, weather } from './materials.ts';
+import { barkMaterial, type FloorSheets, floorMaterial, leafMaterial, murkMaterial, stoneMaterial, seaMaterial, snowed, swell, unsaid, waterMaterial, weather } from './materials.ts';
 import { clamp, coarse, fbm2, noise2, smooth } from './noise.ts';
 import { Palette } from './palette.ts';
 import { Planter } from './planter.ts';
@@ -74,11 +74,11 @@ export class Open extends Planter {
       begin: () => this.sowing(name, o),
       step: (dt) => { this.flora.step(dt); if (o.hold) for (const p of presentOf(g)) if (!p.vehicle) slow(g, o.hold(p.position.x, p.position.z), p); },
       frame: (dt) => { this.frame(dt); for (const f of this.eachPicture) f(this.g.engine.eye.position); }, through: (view, eye) => { this.through(view, eye); for (const f of this.eachPicture) f(eye); },
-      end: () => { deaf(); late(); this.end(); this.carpets.forEach((c) => c.end()); geo.dispose(); wear.dispose(); this.lanes?.map.dispose(); G.fade(); for (const f of this.last) f(); drops(g, this.root); },
+      end: () => { unsaid(g); deaf(); late(); this.end(); this.carpets.forEach((c) => c.end()); geo.dispose(); wear.dispose(); this.lanes?.map.dispose(); G.fade(); for (const f of this.last) f(); drops(g, this.root); },
     });
   }
   private *sowing(name: string, o: ConstructorParameters<typeof Open>[2]): Generator<unknown, void, void> {
-    const { g, ground: G } = this; this.planted = true; const taken = occupied(g, G), free: Free = (x, z, r) => !taken(x, z, r) && !G.covered(x, z, r) && !inAny(this.keep, x, z);
+    const { g, ground: G } = this; this.planted = true; G.planted(); const taken = occupied(g, G), free: Free = (x, z, r) => !taken(x, z, r) && !G.covered(x, z, r) && !inAny(this.keep, x, z);
     // The fence stands a hand behind the end; thicker things keep off it.
     this.fence(o.fence, trace((x, z) => o.end(x, z) + 0.4, [0, 0]), (o.paths ?? []).map((p) => p.points), free, o.deepest); for (const f of this.later.splice(0)) { f((x, z, r) => (r < 0.3 || Math.abs(o.end(x, z) + 0.4) > 0.3 + r * 0.6) && free(x, z, r)); yield; }
     this.cast(); yield shapesThere(); this.plant(); misplaced(g, name, o.end);
@@ -189,8 +189,9 @@ export function shore(g: Game, opts: ShoreOptions = {}): Spread {
   const water = new Mesh(sea, seaMaterial()); water.name = 'sea'; water.frustumCulled = false; p.root.add(water);
   // Whoever ducks under a wave, or puts a camera below, sees murk: the surface has no underside.
   const murk = new Mesh(new SphereGeometry(1, 24, 16), murkMaterial(g.engine.sky.map)); murk.name = 'under water'; murk.scale.setScalar(0.3); murk.visible = false; murk.frustumCulled = false; murk.userData.rays = false; murk.userData.solid = false; p.root.add(murk);
-  const ducks = (e: Vector3): void => { const d = wade(e.x, e.z); murk.visible = d > 0.5 && e.y < 0.03 + swell(d, e.x, g.time); water.visible = !murk.visible; murk.position.copy(e); murk.updateMatrixWorld(); }, lens = new Vector3();
-  p.onFrame(ducks); p.last.push(drawn(g, p.root, (c) => ducks(lens.setFromMatrixPosition(c.matrixWorld)))); // each camera for itself, that of a small picture as well
+  const under = (e: Vector3): boolean => { const d = wade(e.x, e.z); return d > 0.5 && e.y < 0.03 + swell(d, e.x, g.time); }, ducks = (e: Vector3): void => { murk.visible = under(e); water.visible = !murk.visible; murk.position.copy(e); murk.updateMatrixWorld(); }, lens = new Vector3();
+  p.onFrame(() => { const all = sightsOf(g), wet = all.filter((s) => under(s.eye.position)).length; murk.visible = wet > 0; water.visible = wet < all.length; }); // what one of the lenses sees has to be known before the first one draws: or the small one, alone below, would see clear, and alone above a sea without a look
+  p.last.push(drawn(g, p.root, (c) => ducks(lens.setFromMatrixPosition(c.matrixWorld)))); // each camera for itself, that of a small picture as well
   p.onPlant((free) => { const G = p.ground, t = (x: number, z: number) => G.read(G.toPath, x, z), D = p.tufts('grass_dry', { size: 0.62, count: 5, spread: 0.6, far: 90, sway: 0.9 }), W = p.tufts('grass_green', { size: 0.55, count: 4, spread: 0.6, far: 90, sway: 0.9 }), B = p.tufts('branch_bush', { size: 0.9, count: 4, spread: 0.6, far: 160 }), T = p.stones(3, 0.5), K = p.driftwood();
     p.sow(1.05, half + 60, (x, z) => { const d = line(x) - z; return d < 30 ? 0 : smooth(30, 46, d) * clamp(0.45 + 0.8 * noise2(x / 8, z / 8)); }, (x, z) => { if (t(x, z) > 0.8 && free(x, z, 0.1)) p.put(p.rng.pick(p.rng.chance(0.7) ? D : W), x, z, p.rng.range(0.7, 1.35), { lean: true }); });
     p.sow(6, half + 100, (x, z) => (line(x) - z > 55 ? 0.35 : 0), (x, z) => { if (t(x, z) > 1.4 && free(x, z, 0.6)) p.put(p.rng.pick(B), x, z, p.rng.range(0.8, 1.6)); });

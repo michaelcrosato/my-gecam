@@ -2,6 +2,7 @@ import { type Object3D, Vector3 } from 'three/webgpu';
 import type { MeshStandardMaterial as Mat } from 'three/webgpu';
 import type { Built, Facing, Game, Place, Route } from '../../contract.ts';
 import { fail, options } from '../../core/errors.ts';
+import { follows } from '../../core/link.ts';
 import { atDusk } from './system.ts';
 import type { Random } from '../../core/random.ts';
 import type { World } from '../../world/index.ts';
@@ -154,7 +155,7 @@ export function street(g: Game, opts: StreetOptions = {}): Street {
   });
   // Houses with an inside stand in the gaps left for them.
   const place = (x: number, y: number, z: number) => s.root.localToWorld(new Vector3(x, y, z)), towards = (side: number) => along + 90 + (side < 0 ? 0 : 180), xyz = (p: Vector3) => [p.x, p.y, p.z] as [number, number, number];
-  for (const q of lots) { const o = { at: xyz(place(q.x + q.w / 2, 0, q.side * (11.6 / 2 + 0.16 + 3.1))), facing: towards(q.side), front: true, ...(typeof v.seed === 'string' || typeof v.seed === 'number' ? { seed: within('street', v.seed, q.name!) as string } : {}) }; let n = q.name!; for (let i = 2; n in houses; i++) n = q.name! + i; houses[n] = q.name === 'diner' ? diner(g, o) : q.name === 'office' ? office(g, o) : shop(g, o); }
+  for (const q of lots) { let n = q.name!; for (let i = 2; n in houses; i++) n = q.name! + i; const o = { at: xyz(place(q.x + q.w / 2, 0, q.side * (11.6 / 2 + 0.16 + 3.1))), facing: towards(q.side), front: true, ...(typeof v.seed === 'string' || typeof v.seed === 'number' || n !== q.name ? { seed: within('street', v.seed, n) as string } : {}) }; /* the second shop is not the first one once more */ houses[n] = q.name === 'diner' ? diner(g, o) : q.name === 'office' ? office(g, o) : shop(g, o); }
   real.forEach((q, i) => { const seed = within('street', v.seed, `house${i + 1}`) as string; houses[`house${i + 1}`] = row ? rowhouse(g, { at: xyz(place(q.x, 0, q.side * (8.6 / 2 + 0.16 + 2.6 + 6))), facing: towards(q.side), street: false, cars: 0, locked: false, seed, trees: none }) : house(g, { at: xyz(place(q.x, 0, q.side * (7.4 / 2 + 0.16 + 1.4 + 1.5 + 12.72))), facing: towards(q.side), street: false, cars: 1, seed, trees: none }); });
   dry.forEach((q, i) => { houses[`house${i + 1}`] = mudHouse(g, `place.desertTown house${i + 1}`, { at: place(q.x, 0.16, q.side * (FRONT + 0.26)), facing: towards(q.side), storeys: q.storeys, flip: i % 2 === 1, rng: rng.fork('mud' + i), lights: 'some' }); });
   const line = (x0: number, z0: number, x1: number, z1: number) => Array.from({ length: 9 }, (_, i) => { const p = place(x0 + ((x1 - x0) * i) / 8, 0.5, z0 + ((z1 - z0) * i) / 8); return p.setY(g.world.ground(p.x, p.z, p.y).y); }), path = Array.from({ length: 9 }, (_, i) => place(-L / 2 + (L * i) / 8, 0, 0));
@@ -188,7 +189,7 @@ const WALK: Partial<Record<StreetKind, readonly string[]>> = {
 function people(g: Game, street: Object3D, kind: StreetKind, life: number, L: number, line: (x0: number, z0: number, x1: number, z1: number) => Vector3[], r: Random): void {
   const have = (list: readonly string[] | undefined) => (list ?? []).filter((id) => (g as any).assets.has(id)), W = { main: 11.6, suburb: 7.4, rowhouses: 8.6, tokyo: 5 }[kind as 'main'] ?? 8, z = W / 2 + (kind === 'main' ? 1.7 : kind === 'tokyo' ? -0.9 : kind === 'suburb' ? 2.3 : 1.4), n = Math.round((life * L) / (kind === 'suburb' ? 26 : 9)), ids = have(WALK[kind]), rides = have(DRIVE[kind]);
   if (ids.length && n) maybe(() => { for (const s of [-1, 1]) { const all = g.people.crowd({ area: { along: [line(-L / 2 + 3, s * z, L / 2 - 3, s * z)[0], line(-L / 2 + 3, s * z, L / 2 - 3, s * z)[8]], width: kind === 'main' ? 2 : 1.2 }, count: Math.max(1, Math.round(n / 2)), ids, doing: 'walk' }); (g.world as World).tied(street, () => g.world.remove(all)); } });
-  if (rides.length && life > 0.15) maybe(() => { const flow = g.vehicles.traffic(lane(line(-L / 2 - 26, 0, L / 2 + 26, 0), W), { perKm: kind === 'main' ? 5 + life * 27 : 2 + life * 11, ids: rides, kmh: kind === 'main' ? 38 : 26 }); (g.world as World).tied(street, () => flow.stop()); });
+  if (rides.length && life > 0.15) maybe(() => { const flow = g.vehicles.traffic(lane(line(-L / 2 - 26, 0, L / 2 + 26, 0), W), { perKm: kind === 'main' ? 5 + life * 27 : 2 + life * 11, ids: rides, kmh: kind === 'main' ? 38 : 26 }); (g.world as World).tied(street, () => { if (!follows(g)) flow.stop(); }); }); // other copies are told which cars go: they do not know which are somebody's by now
   void r;
 }
 /** The straight middle of a road as something cars can follow. */

@@ -59,7 +59,7 @@ export class Lamp extends Object3D {
     this.lm = v.lm ?? { bulb: 800, panel: 2000, tube: 3000, spot: 120, headlamp: 700, window: 1 }[this.kind];
     this.radius = v.radius ?? { bulb: 0.03, panel: 0, tube: 0.016, spot: 0.02, headlamp: 0.06, window: 0 }[this.kind];
     this.size = Array.isArray(v.size) ? v.size : [v.size ?? (this.kind === 'tube' ? 1.2 : 1), 1];
-    if (this.size.slice(0, this.kind === 'tube' ? 1 : 2).some((x) => !(x > 0 && x < Infinity)) || (this.size.length < 2 && this.kind !== 'tube')) fail('lamp', `size is ${JSON.stringify(v.size)}`, this.kind === 'tube' ? 'give its length in metres: size: 1.2.' : 'give width and height in metres, both above 0: size: [0.6, 0.45].');
+    if ([0, 1].slice(0, this.kind === 'tube' ? 1 : 2).some((i) => !(this.size[i]! > 0 && this.size[i]! < Infinity))) fail('lamp', `size is ${JSON.stringify(v.size)}`, this.kind === 'tube' ? 'give its length in metres: size: 1.2.' : 'give width and height in metres, both above 0: size: [0.6, 0.45].');
     this.angle = v.angle ?? 40;
     this.soft = v.soft;
     if (this.angle >= 180) fail('lamp', `a beam ${this.angle} degrees wide`, "use kind: 'bulb' for light in all directions; a spot's angle is below 180.");
@@ -166,9 +166,9 @@ export class LampList {
     else if (l.kind === 'tube') { level = lm / (Math.PI * Math.PI * 2 * l.radius * l.size[0]); u.multiplyScalar(l.size[0] / 2); }
     else {
       u.set(0, 0, -1).applyQuaternion(q);
-      const outer = Math.cos((l.angle * Math.PI) / 360), inner = Math.max(outer + 1e-5, Math.cos((l.angle * (1 - 0.9 * Math.min(1, Math.max(0, l.soft))) * Math.PI) / 360)); // the shader needs some way between the two, however sharp the edge
+      const angle = Math.max(0.1, l.angle), outer = Math.cos((angle * Math.PI) / 360), inner = Math.max(outer + Math.min(1e-5, (1 - outer) / 2), Math.cos((angle * (1 - 0.9 * Math.min(1, Math.max(0, l.soft))) * Math.PI) / 360)); // the shader needs some way between the two, however sharp the edge and narrow the beam
       // Peak candela from lumens: beam solid angle for a spot, a measured low beam for a headlamp (about 28 cd per lumen). The lumens of a spot are those inside its beam; the ring that spills beside it (0.08 of the peak in the shader) comes on top.
-      level = l.kind === 'spot' ? lm / Math.max(1e-5, 2 * Math.PI * (1 - (0.6 * inner + 0.4 * outer))) : lm * 28;
+      level = l.kind === 'spot' ? lm / (2 * Math.PI * (1 - (0.6 * inner + 0.4 * outer))) : lm * 28;
       d[o + 11] = inner; d[o + 15] = outer;
     }
     d[o] = p.x; d[o + 1] = p.y; d[o + 2] = p.z; this.kinds[o + 3] = TYPE[l.kind];

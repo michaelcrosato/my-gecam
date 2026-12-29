@@ -107,7 +107,7 @@ export class Liveries {
   private readonly key = (l: Livery, d: VehicleData): string => JSON.stringify([l, d.outline.from, d.outline.to]);
   private clear(): void {
     const worn = new Set([...this.worn()].map(([l, d]) => this.key(l, d))), idle = [...this.made].filter(([k]) => !worn.has(k)).sort((a, b) => a[1].used - b[1].used);
-    for (const [k, m] of idle.slice(0, this.free.length ? Math.max(0, idle.length - 24) : Math.max(1, idle.length - 24))) { m.big?.dispose(); m.mini.dispose(); this.free.push(m.at); this.made.delete(k); }
+    for (const [k, m] of idle.slice(0, this.free.length ? Math.max(0, idle.length - 24) : Math.max(1, idle.length - 24))) { m.big?.dispose(); m.mini.dispose(); this.made.delete(k); if (![...this.made.values()].some((o) => o.at === m.at)) this.free.push(m.at); } /* with more than 64 at once two share a place */
   }
   /** The sheet exists as soon as somebody needs a material that reads it. */
   ready(): boolean { if (this.sheet) return true; if (typeof OffscreenCanvas === 'undefined') return false; const cv = new OffscreenCanvas(COLS * CW, ROWS * CH); this.pen = cv.getContext('2d')!; this.sheet = this.wrap(cv); return true; }

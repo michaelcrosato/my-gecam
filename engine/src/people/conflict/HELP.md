@@ -22,7 +22,7 @@ team.on('contact', (enemy, by) => {});    // also 'hit' 'down' 'up' 'clear' (who
 ```
 Under fire some run to the next cover while the others shoot; they call out what they see, never shoot through you, each other or bystanders, make way in
 corridors, catch up unseen, and help their wounded: `joe.wound({ where: 'leg', bleeds: 75 })` lies there and calls; `joe.help(doc)`, or you hold `interact` beside
-him. `joe.holdsOut = 90`: what would kill him wounds him, unless it goes through his head; the next bad hit is his last.
+him. `joe.holdsOut = 90`: what would kill him wounds him, unless it does more than 90 to his head or 150 anywhere; the next bad hit is his last.
 
 ## Police work
 ```ts
@@ -41,7 +41,7 @@ g.run(function* () { yield 2; g.people.order('Police! Search warrant!'); g.ui.go
 **Orders** `g.people.order(words)`: the player shouts them (caption and voice come by themselves; `by: partner` for somebody else). "Hands up", "on your knees", "on the ground", "turn around", "come out"
 are understood; without words it says what fits. Heard at 12 m, at 10 m round one corner or through one open doorway, at 4 m through a shut door, not through floors. Whoever hears it is startled for 0.3 s, turns with the hands half up, and decides after 0.5 to 1.3 s; a
 second order and a gun pointed at him count more, two different ones at once confuse. `person.answer`: 'none' 'thinking' 'complies' 'refuses' 'flees' 'fights'; `g.people.on('answer', ({ who, answer }) => {})`.
-`suspect` also takes `deaf`, `foreign`, `holds: 'gun'`, `skill`; without `hides` he runs out of sight, never to where you cannot follow as the doors stand (one you can kick in is fine); `runsTo: yard`: he runs there as soon as he notices you, whatever you shout. Whoever gives up behind a shut door opens it and comes out by himself. Nobody needs `suspect` to answer: others do it like frightened bystanders. A fight can be shouted down, too. Kneeling or lying they need longer to try anything.
+`suspect` also takes `deaf`, `foreign`, `holds: 'gun'` (or one by its name, 'shotgun'), `skill`; without `hides` he runs out of sight, never to where you cannot follow as the doors stand (one you can kick in is fine); `runsTo: yard`: he runs there as soon as he notices you, whatever you shout. Whoever gives up behind a shut door opens it and comes out by himself. Nobody needs `suspect` to answer: others do it like frightened bystanders. A fight can be shouted down, too. Kneeling or lying they need longer to try anything.
 **Cuffs** `g.people.arrest(person)`: hold `interact` for 2 s beside whoever has given up, and on for the next one beside you; `by: partner` does it instead. `person.cuffed` (also to set): hands behind the back in everything he does.
 **Out** `partner.escort(person, place)`: by the arm, through doors and down stairs; name a car as the place and he sits in the back. Done when they are there. Also for children and the unhurt.
 **Rules** are yours: `shot` says who was hit, by whom, and whether he was `armed`, had `surrendered`, was `cuffed`, what he was `holding`, and if it `killed` him.

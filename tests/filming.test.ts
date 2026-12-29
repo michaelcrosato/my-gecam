@@ -27,11 +27,11 @@ describe('filming', { timeout: 1500000 }, () => {
     const v = await steps(2, `(g) => inside(where(g, joint(g.player.person, 'chest'))) && g.cam.position.distanceTo(g.player.position) < 15`), first = v.indexOf(true); assert.ok(first >= 0 && first < 30, `in the picture after ${first < 0 ? 'more than 2' : (first / 60).toFixed(1)} s`);
   });
   test('the light meter knows how far away something is where the lens shows it, also at the edges', async () => {
-    for (const side of [-1, 1]) {
-      await begin({ scene: `(g, T) => { const flat = (c, w, h, x, z) => g.world.add(new T.Mesh(new T.BoxGeometry(w, h, 0.02), new T.MeshStandardMaterial({ color: '#000', emissive: c, emissiveIntensity: 900, roughness: 1 })), { at: [x, 1.5, z] }); flat('#fff', 1, 6, ${side * 0.95}, -1.2); flat('#080808', 60, 40, 0, -20); g.player.warp([0, 30]); g.cam.tripod([0, 1.5, 1.5], [0, 1.5, -10]); return {}; }` }); await s.call('advance', 1.5, 1.2);
+    for (const [side, camera] of [[-1, 'hi8'], [1, 'hi8'], [-1, 'onboard'], [1, 'onboard']] as const) { // the last one's lens bends
+      await begin({ camera, scene: `(g, T) => { const flat = (c, w, h, x, z) => g.world.add(new T.Mesh(new T.BoxGeometry(w, h, 0.02), new T.MeshStandardMaterial({ color: '#000', emissive: c, emissiveIntensity: 900, roughness: 1 })), { at: [x, 1.5, z] }); flat('#fff', 2, 6, ${side * (camera === 'onboard' ? 2.7 : 1.45)}, -1.2); flat('#080808', 60, 40, 0, -20); g.player.warp([0, 30]); g.cam.tripod([0, 1.5, 1.5], [0, 1.5, -10]); return {}; }` }); await s.call('advance', 1.5, 1.2);
       // A bright panel close by at the edge of the picture before a dark wall: so many cells wide by its light, and by its distance.
       const [light, near] = await s.page.eval((left: boolean) => { const m = (globalThis as any).gecam.session.engine.view.recorder.meter, width = (k: number): number => { let sum = 0; for (let y = 1; y < 11; y++) { /* above the ground */ const l = Array.from({ length: 32 }, (_, x) => m[(y * 32 + (left ? x : 31 - x)) * 8 + k]); let at = 1; for (let x = 1; x < 30; x++) if (l[x - 1] - l[x + 1] > l[at - 1] - l[at + 1]) at = x; sum += at + (l[at] - l[at + 1]) / (l[at - 1] - l[at + 1]); } return sum / 10; }; return [width(1), width(4)]; }, side < 0);
-      assert.ok(light > 8 && light < 12, `${light} cells of light`); assert.ok(Math.abs(light - near) < 0.25, `${side < 0 ? 'left' : 'right'}: ${light.toFixed(2)} cells wide by its light, ${near.toFixed(2)} by its distance`);
+      assert.ok(light > 1.5 && light < 13, `${light} cells of light`); assert.ok(Math.abs(light - near) < 0.25, `${camera}, ${side < 0 ? 'left' : 'right'}: ${light.toFixed(2)} cells wide by its light, ${near.toFixed(2)} by its distance`);
     }
   });
   test('a filmed player who dies stays in the picture', async () => {

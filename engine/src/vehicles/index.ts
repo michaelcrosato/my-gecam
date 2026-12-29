@@ -65,7 +65,7 @@ export class Vehicles implements VehiclesPart {
   readonly flying: (Vehicle & { readonly given: boolean; release(): void; step?(dt: number): void; frame?(dt: number): void })[] = [];
   readonly fleet: Fleet;
   readonly feel: Feel;
-  private blocks: Blocks;
+  /** @internal */ readonly blocks: Blocks;
   get help(): Help { return this.aid; }
   set help(h: Help) { choose('vehicles.help', 'driving help', h, HELP); this.aid = h; }
   private aid: Help = 'normal';
@@ -141,9 +141,11 @@ export class Vehicles implements VehiclesPart {
   }
   traffic(route: Route, o: TrafficOptions): Flow { const t = new Traffic(this, route, o, this.streams++); this.know(route); this.flows = this.flows.filter((f) => !f.stopped); this.flows.push(t); return t; }
   /** Flows so far: each has a chance of its own. */ private streams = 0;
-  race(where: Route | Track, o: RaceOptions): Race { const r = new Race(this, where, o); this.know(roadOf(where)); for (const x of this.races) if (x.done) { x.clear(); this.shelve(x); } this.races = this.races.filter((x) => !x.done); this.races.push(r); numbered(this.g, 'race', r, { where, o }); return r; }
+  race(where: Route | Track, o: RaceOptions): Race { const r = new Race(this, where, o); this.know(roadOf(where)); for (const x of this.races) if (x.done) { x.clear(); this.past.push(x); } while (this.past.length > 4) this.shelve(this.past.shift()!); this.races = this.races.filter((x) => !x.done); this.races.push(r); numbered(this.g, 'race', r, { where, o }); return r; }
 
-  /** A race that is over loses its number: every copy of a shared world lets go of it by itself when the next one begins, and nobody has to be told. */
+  /** The last races that are over. In a shared world they keep their number for a while: how they ended is still on its way when the next one begins, and a game may go on showing it. */
+  private readonly past: Race[] = [];
+  /** Then a race loses its number: every copy lets go of it by itself when another one begins, and nobody has to be told. */
   private shelve(r: Race): void { const t = (this.g as any).things; if (!t) return; const told = t.onGone; t.onGone = null; t.gone(r); t.onGone = told; }
   /** Kinds for ordinary traffic: the ones named, or whatever everyday vehicles the game has loaded. */
   trafficIds(ids?: readonly string[]): readonly string[] {

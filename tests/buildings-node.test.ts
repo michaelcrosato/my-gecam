@@ -8,6 +8,7 @@ import { BoxGeometry, Group, Mesh, MeshStandardMaterial, Object3D, Quaternion, S
 import { Random } from '../engine/src/core/random.ts';
 import { Light } from '../engine/src/light/index.ts';
 import { buildings } from '../engine/src/place/buildings/index.ts';
+import { Look } from '../engine/src/place/buildings/look.ts';
 import { Builder } from '../engine/src/place/buildings/mesh.ts';
 import { Buildings } from '../engine/src/place/buildings/system.ts';
 import { Props } from '../engine/src/props/index.ts';
@@ -51,8 +52,8 @@ test('a street that is taken away takes along its houses, the cars parked in it,
   for (const [kind, o] of [['street', { kind: 'main', open: ['shop', 'shop', 'diner'], life: 0.8, length: 80 }], ['street', { kind: 'suburb', enter: 1, life: 0.8, length: 80 }], ['street', { kind: 'rowhouses', enter: 1, life: 0.8, length: 80 }], ['town', { places: ['garden_centre'], trees: false, length: 60 }]] as const) {
     const g = yard(), solids = g.world.solids.length, h = make(g, 'shop', { at: [900, 0], front: true, seed: 'other' }), its = g.world.solids.length, t = make(g, kind, { ...o, seed: 'elm' }), names = Object.keys(t.houses); g.steps(2); const what = `${kind} ${JSON.stringify(o)}`;
     assert.ok(g.world.solids.length > its && its > solids && names.length >= 1, what); const kinds = [...g.put].map((x: Any) => x.kind); for (const k of ['car', 'crowd', 'traffic']) assert.ok(kinds.includes(k), `${what}: no ${k}`); if ('open' in o) assert.deepEqual(names, ['shop', 'shop2', 'diner'], 'two shops have two names');
-    const taken = [...g.put].find((x: Any) => x.kind === 'car') as Any; taken.parked = false; // somebody drives off in it
-    g.world.remove(t.object); g.steps(2); assert.equal(g.world.solids.length, its, `${what}: something solid is left`); assert.deepEqual([...g.put].filter((x: Any) => x.kind !== 'crowd'), [taken], what); assert.ok([...g.put].every((x: Any) => x.kind !== 'crowd' || !x.parent), `${what}: a crowd still walks there`);
+    const [taken, his] = [...g.put].filter((x: Any) => x.kind === 'car') as Any[]; taken.parked = false; if (his) g.player.vehicle = his; // somebody drives off in the one, the player has just got into the other
+    g.world.remove(t.object); g.steps(2); assert.equal(g.world.solids.length, its, `${what}: something solid is left`); assert.deepEqual([...g.put].filter((x: Any) => x.kind !== 'crowd'), his ? [taken, his] : [taken], what); assert.ok([...g.put].every((x: Any) => x.kind !== 'crowd' || !x.parent), `${what}: a crowd still walks there`);
     for (const n of names) assert.ok(t.houses[n].object.parent === null, `${what}: ${n} still stands`); assert.ok(h.object.parent === g.scene && Buildings.get(g).all.length === 1, `${what}: the neighbour`); assert.ok(g.dropped.includes(t.object), `${what}: the card keeps the street`);
   }
 });
@@ -95,15 +96,40 @@ test('ways know what has been put into a room between, taken out of it, or chang
   const g = yard(), h = make(g, 'rooms', { ...EMPTY, plan: Array(6).fill('EEEEEeeeeexxxxx').join('\n'), rooms: { x: 'empty' }, onlyDoors: true, doors: [['E', 'e', { arch: true }], ['e', 'x', { arch: true }]] }), y = h.rooms.empty.at.y, a = V(-6, y, 0), b = V(6, y, 0);
   const far = () => { const w = g.world.path(a, b); assert.ok(w.at(-1).distanceTo(b) < 0.3, 'it leads there'); return Math.max(...w.filter((p: Vector3) => Math.abs(p.x) < 1).map((p: Vector3) => Math.abs(p.z))); }, straight = far();
   const outside = g.world.add(block(1, 1, 1), { at: [40, 0, 40] }); assert.equal(far(), straight); const box = g.world.add(block(0.7, 2, 2.4), { at: [0, y, 0] }); g.time += 1; const round = far(); assert.ok(round > 1.3, `${round} m to the side`); g.world.remove(box); assert.equal(far(), straight);
-  g.world.remove(outside); g.world.add(block(0.7, 2, 2.4), { at: [0, y, 0] }); assert.equal(far(), round, 'as many things as before, and others');
+  g.world.remove(outside); const last = g.world.add(block(0.7, 2, 2.4), { at: [0, y, 0] }); assert.equal(far(), round, 'as many things as before, and others');
+  // Something that moves is in the way for as long as it is there, whatever else comes and goes meanwhile.
+  g.world.remove(last); const near = g.world.add(block(0.3, 2, 0.3), { at: [1.8, y, 2] }), gate = g.world.add(block(0.7, 2, 2.4), { at: [0, y, 0], moves: true }); assert.equal(far(), round, 'a cart'); g.world.remove(near); assert.equal(far(), round); gate.position.x = 30; g.steps(1); assert.equal(far(), straight, 'it has rolled away'); gate.position.x = 0; g.steps(1); assert.equal(far(), round); g.world.remove(gate); assert.equal(far(), straight, 'it is gone');
+  // What comes and goes elsewhere does not have the rooms looked at again.
+  const { ray } = g.world; let rays = 0; g.world.ray = (...q: Any[]) => { rays++; return ray.apply(g.world, q); }; for (let i = 0; i < 5; i++) { const car = g.world.add(block(2, 1, 4), { at: [60, 0, 40 + i] }); far(); g.world.remove(car); far(); } assert.equal(rays, 0, `${rays} rays`);
+});
+test('ways through a house go by its rooms, also when one passage less leads through it', () => {
+  const g = yard(), h = make(g, 'rooms', { ...EMPTY, plan: Array(6).fill('EEEEEeeeeexxxxxyyyyy').join('\n'), rooms: { x: 'empty', y: 'empty' }, onlyDoors: true, doors: [['E', 'e', { arch: true }], ['e', 'x', { arch: true }], ['x', 'y', { arch: true }]] }), y = h.rooms.empty.at.y, put = (x: number, z: number, d: number) => g.world.add(block(0.5, 2, d), { at: [x, y, z] });
+  put(-2.5, -2, 0.25); g.world.path(V(-7, y, 0), V(7, y, 0)); put(-5, 0, 2); put(2.5, 0, 2); for (let i = 0; i < 3; i++) { const w = g.world.path(V(-2, y, 0), V(7, y, 0)); assert.ok(w.at(-1).distanceTo(V(7, y, 0)) < 0.3 && !w.some((p: Vector3) => Math.abs(p.x - 2.5) < 0.25 && Math.abs(p.z) < 1), `${i * 7} s later: through what stands there`); g.time += 7; }
+});
+test('from door to door out of doors a way goes round what stands there now, and not round what stood there', () => {
+  const g = yard(); g.world.add(block(200, 0.5, 200), { at: [0, -0.5, 0] }); const h = make(g, 'rooms', { ...EMPTY, plan: Array(4).fill('EEEEWWWWeeee').join('\n'), rooms: { W: 'empty' }, onlyDoors: true, doors: [['E', 'outside', { arch: true, wall: 'south' }], ['e', 'outside', { arch: true, wall: 'south' }]] }), n = Object.keys(h.rooms), a = h.rooms[n[0]!].at, b = h.rooms[n.at(-1)!].at;
+  const long = (): number => { const w = g.world.path(a, b); let l = 0, at = a; for (const p of w) { l += at.distanceTo(p); at = p; } return at.distanceTo(b) < 0.3 ? l : Infinity; }, free = long(); assert.ok(free < 20);
+  const bar = g.world.add(block(0.6, 3, 12), { at: [0, 0, 6] }); assert.ok(long() > free + 5); g.world.remove(bar); assert.equal(long(), free); const wall = g.world.add(block(0.3, 4, 199), { at: [0, 0, 0] }); assert.equal(long(), Infinity); g.world.remove(wall); assert.equal(long(), free, 'at once, and not half a minute later');
+  g.world.add(block(4, 0.25, 9), { at: [0, 0, 5] }); g.world.add(block(2, 0.22, 9), { at: [0, 0.25, 5] }); assert.ok(long() < free + 2, 'over the steps'); g.world.add(block(0.3, 4, 199), { at: [0, 0, 0] }); assert.equal(long(), Infinity, 'not through the wall on them');
+});
+test('two shops of one street are two shops', () => {
+  for (const seed of ['elm', undefined]) { const t = make(yard(), 'street', { kind: 'main', open: ['shop', 'shop'], seed, life: 0, cars: 0, trees: false, length: 80 }), all = (o: Object3D) => { const l: string[] = []; o.traverse((x) => { if (items[x.name]?.kind === 'model') l.push(`${x.name} ${x.position.toArray().map((q) => q.toFixed(2))}`); }); return l.join(); }; assert.ok(all(t.houses.shop.object).length > 100); assert.notEqual(all(t.houses.shop.object), all(t.houses.shop2.object), `${seed}`); }
 });
 test('a small picture in the corner shows the rooms its own lens sees, however far the big one has zoomed in', () => {
   const g = yard(), h = make(g, 'shop', { front: true, seed: 'mart' }), d = h.door('shop', 'store_room'); d.locked = false; d.open(0.05); g.steps(30); const s = h.object.worldToLocal(d.position.clone()), from = h.object.localToWorld(V(s.x + 1.2, 1.6, s.z + 5.5)), at = Math.atan2(d.position.x - from.x, -(d.position.z - from.z)) + 1.1, eye = { position: from, quaternion: new Quaternion().setFromAxisAngle(V(0, 1, 0), -at) }, view = (fov: number, aspect: number, zoom: number) => ({ shape: { aspect }, model: { lens: { fov } }, electronics: { zoom } });
   g.engine.view = view(60, 4 / 3, 8); g.engine.extra.push({ on: true, eye, view: view(85, 16 / 9, 1) }); for (let i = 0; i < 12; i++) { g.steps(1); g.picture(); } const mesh: Any[] = []; h.object.children.find((z: Any) => z.name === 'room 1').traverse((o: Any) => { if (o.isMesh) mesh.push(o); }); assert.ok(mesh.length && mesh.every((o) => o.layers.mask !== 0)); g.engine.extra.length = 0; g.picture(); assert.ok(mesh.every((o) => o.layers.mask === 0), 'and nobody sees them now');
 });
 test('in a shared world a house that is taken away or hidden on the copy that decides is so on the others', async () => {
-  await load(); for (const how of ['remove', 'hide']) {
-    const r = await share({ n: 2, play: 2, net: { latency: 40, jitter: 0, loss: 0 }, spec: { build(g: Any) { g.engine.drop ??= () => {}; g.player.walk({ at: [0, 6], as: ['man_denim_jacket', 'woman_cardigan'] }); const h = g.place.rooms({ ...EMPTY, at: [0, -20] }); g.after(0.6, () => { if (how === 'remove') g.world.remove(h.object); else h.object.visible = false; }); return { h }; } } }); assert.deepEqual([r.errors, r.fails], [[], []]);
-    for (const c of r.copies) { const h = (c.session as Any).state.h, through = c.run.world.sees(...h.door().sides.map((p: Vector3) => p.clone().setY(p.y + 1))); assert.deepEqual([!!h.object.parent, h.object.visible, through], how === 'remove' ? [false, true, true] : [true, false, false], `${how}, ${c.key}`); }
+  await load(); for (const how of ['remove', 'hide', 'show']) {
+    const r = await share({ n: 2, play: 2, net: { latency: 40, jitter: 0, loss: 0 }, spec: { build(g: Any) { g.engine.drop ??= () => {}; g.player.walk({ at: [0, 6], as: ['man_denim_jacket', 'woman_cardigan'] }); const h = g.place.rooms({ ...EMPTY, at: [0, -20], facing: 23 }); g.after(0.4, () => { if (how === 'remove') g.world.remove(h.object); else h.object.visible = false; }); if (how === 'show') g.after(0.9, () => { h.object.visible = true; }); return { h }; } } }); assert.deepEqual([r.errors, r.fails], [[], []]);
+    for (const c of r.copies) { const h = (c.session as Any).state.h, through = c.run.world.sees(...h.door().sides.map((p: Vector3) => p.clone().setY(p.y + 1))); assert.deepEqual([!!h.object.parent, h.object.visible, through], how === 'remove' ? [false, true, true] : [true, how === 'show', false], `${how}, ${c.key}`); assert.equal((c.run as Any).things.away.size, 0, 'a place does not come back: nobody keeps it'); }
+    if (how === 'show') { const [p, q] = r.copies.map((c) => (c.session as Any).state.h.object.localToWorld(V(200, 0, 0))); assert.ok(p.distanceTo(q) < 1e-6, `${p.distanceTo(q)} m beside its walls`); }
   }
+});
+test('in a shared world a car that is somebody\'s stays on every copy when its street is taken away', async () => {
+  await load(); const { print } = Look.prototype as Any; (Look.prototype as Any).print = function (this: Any) { return this.paint('#fff'); };
+  try {
+    const r = await share({ n: 2, play: 2, net: { latency: 40, jitter: 0, loss: 0 }, spec: { controls: ['walk', 'drive'], build(g: Any) { g.engine.drop ??= () => {}; g.people.crowd = () => new Group(); g.player.walk({ at: [0, 6], as: ['man_denim_jacket', 'woman_cardigan'] }); const t = g.place.street({ kind: 'main', length: 100, cars: 2, life: 1, trees: false }); g.after(0.3, () => { const cars = g.vehicles.all as Any[]; g.players[1].drive(cars.find((c) => c.driver)); cars.find((c) => c.parked).driver = { step() {} }; }); g.after(0.9, () => g.world.remove(t.object)); return {}; } } }); assert.deepEqual([r.errors, r.fails], [[], []]);
+    const [a, b] = r.copies.map((c) => (c.run.vehicles.all as Any[]).map((v) => (c.run as Any).things.of(v))); assert.equal(a!.length, 2, `${a}`); assert.deepEqual(b, a); for (const c of r.copies) assert.ok(!(c.run.players[1] as Any).vehicle.gone, c.key);
+  } finally { (Look.prototype as Any).print = print; }
 });

@@ -47,15 +47,15 @@ export class Feel {
 
   step(dt: number): void {
     const v = this.v, g = v.g, fx = this.fx, driven = v.driven, mine = (c: Car): boolean => driven.some((d) => d.car === c), far = (c: Car): number => nearestEye(g, c.position).far;
-    for (const [c, e] of this.ears) if (c.gone || (!mine(c) && far(c) > 130)) { this.hush(e); this.ears.delete(c); }
+    for (const [c, e] of this.ears) if (c.gone || (!mine(c) && far(c) >= 130)) { this.hush(e); this.ears.delete(c); }
     // The nearest few are heard one by one; the rest is the murmur of the road. Those that another copy moves are as near as any.
     const close = v.all.filter((c) => mine(c) || ((!c.rail || c.given) && far(c) < (this.ears.has(c) ? 130 : 110))); /* whoever is heard already is looked after until he is dropped, or his horn would go on for ever */ if (close.length > 9) { close.sort((a, b) => +mine(b) - +mine(a) || far(a) - far(b)); close.length = 9; for (const [c, e] of this.ears) if (!close.includes(c)) { this.hush(e); this.ears.delete(c); } }
     for (const c of close) this.car(c, dt, fx); for (const c of v.all) if (c.given) c.knock.speed = 0; // heard and seen by now
-    const hands = driven.filter((d) => !d.who.out); /* whoever is out only watches */ for (const { car, who } of hands) this.player(car, who, dt); for (const [who, h] of this.hands) if (h.hum && !hands.some((d) => d.who === who)) { const i = handsOf(g, who) as any; i.hum('engine', 0, 0); i.hum('road', 0, 0); h.hum = false; this.lets(h, i, driven.some((d) => d.car === h.of)); }
+    const hands = driven.filter((d) => !d.who.out); /* whoever is out only watches */ for (const { car, who } of hands) this.player(car, who, dt); for (const [who, h] of this.hands) if (h.hum && !hands.some((d) => d.who === who)) { const i = handsOf(g, who) as any; i.hum('engine', 0, 0); i.hum('road', 0, 0); h.hum = false; this.lets(h, i, hands.some((d) => d.car === h.of)); }
   }
-  /** He has got out: a flash of his lamps ends with it, and the pedals under his fingers are plain triggers again. */
+  /** He has got out: a flash of his lamps ends with it, and the pedals under his fingers are plain triggers again. A controller that is off right now keeps what was wished for until it is back. */
   private lets(h: Hands, i: any, taken: boolean): void {
-    if (h.of && !taken && !h.of.given) h.of.flashing = false; h.held = h.flash = 0; if (h.triggers && i.dualsense?.on) { i.dualsense.trigger('L2', TriggerEffect.off()); i.dualsense.trigger('R2', TriggerEffect.off()); } h.triggers = '';
+    if (h.of && !taken && !h.of.given) h.of.flashing = false; h.held = h.flash = 0; if (h.triggers && i.dualsense) { i.dualsense.trigger('L2', TriggerEffect.off()); i.dualsense.trigger('R2', TriggerEffect.off()); } h.triggers = '';
   }
   private hush(e: Ears): void { e.engine?.stop?.(); for (const p of e.loops.values()) p.stop?.(0.2); e.steam?.stop(); }
 
@@ -96,7 +96,7 @@ export class Feel {
 
   /** Only for the car a player sits in: rumble, triggers, looking round, lights, getting back on the road. */
   private player(c: Car, who: any, dt: number): void {
-    const g = this.v.g, i = handsOf(g, who) as any, cam = camOf(g, who), me = this.at(who), b = c.body, names = i.actionNames() as string[], v = Math.abs(c.speed), have = (n: string) => names.includes(n); me.hum = true;
+    const g = this.v.g, i = handsOf(g, who) as any, cam = camOf(g, who), me = this.at(who), b = c.body, names = i.actionNames() as string[], v = Math.abs(c.speed), have = (n: string) => names.includes(n); me.hum = true; if (me.of && me.of !== c) this.lets(me, i, this.v.driven.some((d) => d.car === me.of && !d.who.out)); // from one car straight into another
     // ---- pad motors: engine in the light one, road and tyres in the heavy one
     const turn = c.running ? c.rpm / c.spec.red : 0, load = b.shifting > 0 ? 0 : b.pull; let rough = 0, slip = 0; for (const w of b.wheels) if (w.load > 0) { rough = Math.max(rough, w.foot.bump * 26 * clamp(v / 14, 0, 1)); slip = Math.max(slip, clamp((w.slide - 0.75) * 0.8, 0, 1) * clamp(w.vs / 3, 0, 1)); const k = Math.abs(w.knock); if (k > 0.012 && v > 4) me.jolt = Math.max(me.jolt, clamp(k * 7, 0.12, 1)); }
     i.hum('engine', b.cut ? 0.25 : 0, clamp(0.015 + 0.05 * load * turn + (b.cut ? 0.2 : 0), 0, 1)); i.hum('road', clamp(rough * 0.55 + slip * 0.14, 0, 1), clamp(rough * 0.4 + slip * 0.4, 0, 1));
@@ -132,7 +132,7 @@ export class Feel {
     const T = me.trail, w = me.went, p = c.position; let k = T.length - 1;
     if (this.v.time - w.t < 20 && w.at < T.length && apart(T[w.at], p) < 15) for (k = Math.max(0, w.at - 1); k > 0 && apart(T[k], T[w.at]) < 30; k--); // again, and still here: further back
     else for (let i = k; i >= 0; i--) if (!T[i].soft && apart(T[i], p) < 120) { k = i; break; }
-    const s = T[k]; T.length = k + 1; w.at = k; w.t = this.v.time; me.due = 1.2; cam.cut(() => c.place([s.x, s.y + 0.1, s.z], s.h, 0));
+    const s = T[k]; T.length = k + 1; w.at = k; w.t = this.v.time; me.due = 1.2; cam.cut(() => { c.place([s.x, s.y + 0.1, s.z], s.h, 0); if (c.controls.gear !== undefined) c.controls.gear = c.gear; /* a lever he had just moved is moved back as well */ });
   }
 }
 interface Spot { x: number; y: number; z: number; h: number; soft: boolean }

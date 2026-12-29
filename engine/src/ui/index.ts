@@ -439,7 +439,7 @@ export class Ui implements UiPart {
   /** What stands still, and has a better right to its place than a drawing. */
   private static STILL = new Set(['stamp', 'state', 'second', 'gauge', 'reading', 'left', 'right', 'speed', 'bug', 'question', 'thumb', 'scores']);
   /** Places a game was told of, and which of them it has asked for in this drawing: those keep clear of each other. */
-  private given = new Map<string, Rect>();
+  private given = new Map<string, Rect & { readonly tick: number }>();
   private asked = new Set<string>();
   private askedAt = -1;
   /** Where there is room for a drawing of this size. Asked again with the same numbers it is the same place, as long as that is free. */
@@ -459,8 +459,8 @@ export class Ui implements UiPart {
       }
     }
     if (!at) { this.given.delete(key); this.asked.delete(key); return null; }
-    if (this.given.size > 60) for (const k of this.given.keys()) if (!this.asked.has(k)) this.given.delete(k); // a drawing that grows and shrinks asks for another size each time
-    this.given.set(key, { what: 'given', x0: at.x, y0: at.y, x1: at.x + width, y1: at.y + height }); this.asked.add(key); const from = this.sheet.origin(this.whole); return { x: at.x - from.x, y: at.y - from.y };
+    if (this.given.size > 60) for (const [k, r] of this.given) if (r.tick < tick - 60) this.given.delete(k); // a drawing that grows and shrinks asks for another size each time: what nobody has asked for in the last second is forgotten
+    this.given.set(key, { what: 'given', x0: at.x, y0: at.y, x1: at.x + width, y1: at.y + height, tick }); this.asked.add(key); const from = this.sheet.origin(this.whole); return { x: at.x - from.x, y: at.y - from.y };
   }
 
   /** What steps back at the moment, and for which crowd: tried out only when something comes or goes. */

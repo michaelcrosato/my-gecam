@@ -189,7 +189,7 @@ class Shell {
   /** Rain on its glass: as much as falls, unless there is a roof above it; in a tunnel the air soon blows it dry. Whoever drives has the wipers on, and lets them come to rest when it is over. */
   private rain(c: Car, time: number): void {
     const o = this.glass; if (!o) return; const g = this.fleet.g, sky = g.sky as { falling: number; snowing?: boolean }, w = (o.userData.rain ??= new Vector4(0, 0, -1, -1)) as Vector4, away = time - w.z, dt = Math.max(0, Math.min(0.1, away)), fall = sky.snowing ? 0 : sky.falling;
-    if (fall <= 0 && w.x < 0.004 && w.w < 0) { w.set(0, 0, time, -1); return; } if (away > 1 || away < 0 || (this.looks = (this.looks + 1) % 15) === 1) this.roofed = !!g.world.ray(at3.copy(c.position).setY(c.position.y + 2.2), UP, 18, { people: false, vehicles: 'block' });
+    if (fall <= 0 && w.x < 0.004 && w.w < 0) { w.set(0, 0, time, -1); return; } if (away > 1 || away < 0 || (this.looks = (this.looks + 1) % 15) === 1) this.roofed = !!g.world.ray(at3.copy(c.position).setY(c.position.y + 2.2), UP, 18, { people: false, vehicles: 'block', ignore: [c] }); /* its own roof is none: a bus is higher than that */
     const to = this.roofed ? 0 : fall, every = 1.75 - 0.8 * Math.min(1, Math.max(fall, w.x)); w.y = Math.min(1, Math.abs(c.speed) / 50); w.z = time;
     if (away > 1 || away < 0) { w.x = to; w.w = c.powered && !c.parked && to > 0.03 ? (time / every) % 1000 : -1; } // nobody has looked at it for a while: it is as it would be by now
     else { w.x += (to - w.x) * (1 - Math.exp(-dt / (to > w.x ? 0.5 : 1.1))); const on = c.powered && !c.parked && w.x > 0.03; if (on || w.w >= 0) { const next = Math.max(0, w.w) + dt / every; w.w = !on && Math.floor(next) > Math.floor(w.w) ? -1 : next % 1000; } }

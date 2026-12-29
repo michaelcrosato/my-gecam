@@ -1,4 +1,4 @@
-import { Box3, Vector3 } from 'three/webgpu';
+import { Box3, type Object3D, Vector3 } from 'three/webgpu';
 import type { World } from '../../world/index.ts';
 import { findPath } from '../../world/paths.ts';
 import type { Door } from './doors.ts';
@@ -9,7 +9,7 @@ type Path = World['path'];
 /** A passage: doorway, front steps or flight of stairs. Walked along its points, never left on the way. Rooms are 0, 1, 2 ...; -1 is outdoors, -3 the roof. */
 interface Link { a: number; b: number; points: Vector3[]; door: Door | null; wide: number }
 /** A piece of the way inside one room or outdoors. `there` is false when it ends short of where it should lead. */
-interface Leg { way: Vector3[]; there: boolean; length: number; /** Outdoors: nothing stood on it when the world was last like this (World.fixed). */ free?: number }
+interface Leg { way: Vector3[]; there: boolean; length: number; /** Outdoors: World.fixed and World.thinned when it was last looked along, and what stood on it then. */ seen?: { fixed: number; thinned: number; stood: number } }
 const OUT = -1, NOWHERE = -2, ROOF = -3;
 /** Up to here a leaf is pushed or pulled out of the way; beyond, one walks round it. */
 const AJAR = 60;
@@ -25,10 +25,10 @@ export class Ways {
   private all: readonly Building[];
   private plain: Path;
   private time: () => number;
-  private links = new WeakMap<Building, { at: number; list: Link[] }>();
+  private links = new WeakMap<Building, { at: number; list: Link[]; ends: string }>();
   private legs = new WeakMap<Building, Map<string, Leg>>();
-  /** Searches outdoors that led nowhere, and when: they are the dear ones. */
-  private lost = new Map<string, number>();
+  /** Searches outdoors that led nowhere, when, and World.thinned then: they are the dear ones. */
+  private lost = new Map<string, { at: number; thinned: number }>();
   constructor(w: World, all: readonly Building[], time: () => number) { this.w = w; this.all = all; this.time = time; const eyes = careful(w); this.plain = (from, to) => findPath(eyes, from, to); }
 
   /** The way, with a point every 30 cm: whoever follows it aims half a metre ahead, and so keeps clear of corners. */
@@ -80,11 +80,15 @@ export class Ways {
 
   /** Looks at what is really solid in a room: once when it is built, and again when the game has put something into it or taken something away. Says how often that has changed. */
   learn(b: Building, room: number, anew = false): number {
-    const space = b.spaces?.[room]; if (!space) return 0; const { thinned } = this.w, solids = (this.w as any).solids as { box: { min: Vector3; max: Vector3 } }[], old = this.learned.get(space);
-    if (old && !anew && old.of === solids.length && old.thinned === thinned) return old.nth;
-    const y = b.plan.levels[b.plan.rooms[room].level].y, { min: lo, max: hi } = new Box3(new Vector3(space.x0, y, space.z0), new Vector3(space.x1, y + 2, space.z1)).applyMatrix4(b.root.matrixWorld);
-    if (old && !anew && old.thinned === thinned && !solids.slice(old.of).some(({ box: k }) => k.min.x < hi.x && k.max.x > lo.x && k.min.y < hi.y && k.max.y > lo.y + 0.3 && k.min.z < hi.z && k.max.z > lo.z)) { old.of = solids.length; return old.nth; }
-    const now = { of: solids.length, thinned, nth: old?.nth ?? 0 }; this.learned.set(space, now);
+    const space = b.spaces?.[room]; if (!space) return 0; const { solids, moving, thinned } = this.w as unknown as { solids: { box: Box3 }[]; moving: { box: Box3; owner: Object3D }[]; thinned: number }, old = this.learned.get(space), y = b.plan.levels[b.plan.rooms[room].level].y;
+    const box = old?.box ?? new Box3(new Vector3(space.x0, y, space.z0), new Vector3(space.x1, y + 2, space.z1)).applyMatrix4(b.root.matrixWorld), { min: lo, max: hi } = box, here = ({ min, max }: Box3): boolean => min.x < hi.x && max.x > lo.x && min.y < hi.y && max.y > lo.y + 0.3 && min.z < hi.z && max.z > lo.z;
+    // What may go again, a crate that has fallen over, a gate: once that is somewhere else, by 5 cm, the room is another one.
+    let stir = 0; for (const { box: k, owner } of moving) if (here(k) && !b.doors.some((d) => d.solid === owner)) for (const v of [k.min.x, k.min.y, k.min.z, k.max.x, k.max.y, k.max.z]) stir = (stir * 31 + Math.round(v * 20)) | 0;
+    if (old && !anew && old.stir === stir) { // has anything gone from here since, or come?
+      let same = !this.gone(old.thinned, here); for (let i = Math.max(0, old.of - thinned + old.thinned); same && i < solids.length; i++) same = !here(solids[i]!.box);
+      if (same) { old.of = solids.length; old.thinned = thinned; return old.nth; }
+    }
+    const now = { of: solids.length, thinned, stir, box, nth: old?.nth ?? 0 }; this.learned.set(space, now);
     const ignore = b.doors.map((d) => d.solid), from = new Vector3(), dir = new Vector3(), p = new Vector3();
     const other = space.learn((x0, z0, x1, z1, h) => {
       from.copy(b.root.localToWorld(p.set(x0, y + h, z0))); dir.copy(b.root.localToWorld(p.set(x1, y + h, z1))).sub(from);
@@ -95,8 +99,10 @@ export class Ways {
     });
     return other ? ++now.nth : now.nth;
   }
-  /** How many solid things there were when a room was looked at, World.thinned, and how often something in it had changed. */
-  private learned = new WeakMap<Space, { of: number; thinned: number; nth: number }>();
+  /** Has anything solid that stood still gone from there since World.thinned was this? */
+  private gone(since: number, here: (b: Box3) => boolean): boolean { const { thinned, went } = this.w, less = thinned - since; return less > went.length || went.slice(went.length - less).some(here); }
+  /** How many solid things there were when a room was looked at, World.thinned, where in it those were that move, the room itself, and how often something in it had changed. */
+  private learned = new WeakMap<Space, { of: number; thinned: number; stir: number; box: Box3; nth: number }>();
 
   /** The shortest way by rooms and passages. Distances are guessed first; the pieces of the best way are then tried one by one, and what fails is struck out. */
   private through(b: Building, from: Vector3, to: Vector3, depth = 0): Vector3[] {
@@ -172,21 +178,22 @@ export class Ways {
     let m = this.legs.get(b);
     if (!m) this.legs.set(b, (m = new Map()));
     const k = room >= 0 ? `${key} ${this.learn(b, room)}` + b.doors.map((d) => (d.rooms.includes(b.names[room]) ? (d.angle > AJAR ? 'o' : 's') : '')).join('') : key; // open doors stand in the way
-    let l = m.get(k); if (l?.free !== undefined && l.free !== this.w.fixed) { if (this.open(from, l.way)) l.free = this.w.fixed; else l = undefined; } // something new may stand on it
-    if (!l) { l = room >= 0 ? this.inside(b, room, from, to) : this.outdoors(from, to); if (m.size > 400) m.clear(); if (l.there || room >= 0) m.set(k, l); if (room < 0 && this.open(from, l.way)) l.free = this.w.fixed; }
+    const { fixed, thinned } = this.w; let l = m.get(k);
+    if (l?.seen && l.seen.fixed !== fixed) { if (this.stands(from, l.way) !== l.seen.stood || (l.length > from.distanceTo(to) * 1.1 + 0.5 && this.gone(l.seen.thinned, round([from, ...l.way], 1)))) l = undefined; else Object.assign(l.seen, { fixed, thinned }); } // something new may stand on it, or what it led round has gone
+    if (!l) { l = room >= 0 ? this.inside(b, room, from, to) : this.outdoors(from, to); if (m.size > 400) m.clear(); if (l.there || room >= 0) m.set(k, l); if (room < 0) l.seen = { fixed, thinned, stood: this.stands(from, l.way) }; }
     return l;
   }
-  /** Nothing that stands still is on that way. */
-  private open(from: Vector3, way: readonly Vector3[]): boolean {
-    const p = new Vector3(), d = new Vector3(); let at = from; for (const q of way) { d.subVectors(q, at); const l = d.length(); if (l > 0.01) { d.divideScalar(l); for (const h of [0.4, 1]) if (this.w.ray(p.copy(at).setY(at.y + h), d, l, { people: false, vehicles: 'block' })) return false; } at = q; } return true;
+  /** What is met on that way at the height of a knee and of a hip, as one number: the edge of a step belongs to it, and with a wall across it is another one. */
+  private stands(from: Vector3, way: readonly Vector3[]): number {
+    const p = new Vector3(), d = new Vector3(); let at = from, sum = 0; for (const q of way) { d.subVectors(q, at); const l = d.length(); if (l > 0.01) { d.divideScalar(l); for (const h of [0.4, 1]) sum = (sum * 31 + Math.round((this.w.ray(p.copy(at).setY(at.y + h), d, l, { people: false, vehicles: 'block' })?.distance ?? 0) * 100)) | 0; } at = q; } return sum;
   }
   private outdoors(from: Vector3, to: Vector3): Leg {
     const c = (p: Vector3) => `${Math.round(p.x / 1.5)},${Math.round(p.z / 1.5)},${Math.round(p.y)}`, key = c(from) + '>' + c(to), bad = this.lost.get(key), now = this.time();
-    if (bad !== undefined && now - bad < 25 && now >= bad) return FAILED;
+    if (bad && now - bad.at < 25 && now >= bad.at && !this.gone(bad.thinned, round([from, to], 10))) return FAILED;
     const way = this.set(from, to), end = way[way.length - 1];
     if (end && flat(end, to) < 0.35 && Math.abs(end.y - to.y) < 0.9) return { way, there: true, length: size(from, way) };
     if (this.lost.size > 300) this.lost.clear();
-    this.lost.set(key, now);
+    this.lost.set(key, { at: now, thinned: this.w.thinned });
     return { way, there: false, length: Infinity };
   }
   /** Round the furniture of one room. */
@@ -229,7 +236,8 @@ export class Ways {
       list.push({ a: s.room, b: up, points: [world(foot[0], y, foot[1]), world(head[0], t, head[1])], door: null, wide: Math.min(x1 - x0, z1 - z0) / 2 });
     }
     for (const q of b.outer ?? []) list.push({ a: OUT, b: ROOF, points: q.map(([x, y, z]) => world(x, y, z)), door: null, wide: 0.45 });
-    this.links.set(b, { at: now, list });
+    const ends = list.map((l) => `${l.a} ${l.b} ${l.points.map((p) => p.toArray())}`).join(); if (old && old.ends !== ends) this.legs.delete(b); // pieces of ways are kept by the numbers of their passages: with one fewer those would be other rooms
+    this.links.set(b, { at: now, list, ends });
     return list;
   }
   /** Foot of the steps that lead straight away from an outside door, or null on level ground. */
@@ -259,6 +267,8 @@ export class Ways {
   private gate(b: Building, from: Vector3, to: Vector3): Vector3 { let best = to, d = Infinity; for (const l of this.passages(b)) if (l.a === OUT || l.b === OUT) { const o = l.a === OUT ? l.points[0] : l.points[l.points.length - 1], k = o.distanceTo(from) + o.distanceTo(to) + price(l.door); if (k < d) { d = k; best = o; } } return best; }
   private crosses(b: Building, from: Vector3, to: Vector3): boolean { const a = b.root.worldToLocal(new Vector3().copy(from)), c = b.root.worldToLocal(new Vector3().copy(to)); for (let i = 1; i < 24; i++) if (b.plan.at(0, a.x + ((c.x - a.x) * i) / 24, a.z + ((c.z - a.z) * i) / 24) >= 0) return true; return false; }
 }
+/** Does a box reach into the one round these places, with so many metres to spare? */
+const round = (all: readonly Vector3[], room: number): ((b: Box3) => boolean) => { const mine = new Box3().setFromPoints(all as Vector3[]).expandByScalar(room); return (b) => b.intersectsBox(mine); };
 /** Which piece of a passage its door hangs in. */
 function leafIn(l: Link): number { const p = l.points, d = l.door!.position; let k = 0; for (let i = 1; i + 1 < p.length; i++) if (flat(p[i], d) + flat(p[i + 1], d) < flat(p[k], d) + flat(p[k + 1], d)) k = i; return k; }
 /**
@@ -271,7 +281,7 @@ function careful(w: World): World {
     get version() { return w.version; }, get fixed() { return w.fixed; }, get patience() { return w.patience; }, stirs: () => w.stirs(),
     ground: (x: number, z: number, y?: number) => w.ground(x, z, y),
     beyond: (x: number, y: number, z: number) => w.beyond(x, y, z),
-    free: (...box: Parameters<World['free']>) => w.free(...box),
+    free: (...box: Parameters<World['free']>) => w.free(...box), inside: (p: Vector3) => w.inside(p),
     sees: (p: Vector3, q: Vector3) => {
       const d = Math.hypot(p.x - last.x, p.z - last.z), pair = Math.abs(p.y - last.y) < 1e-6 && d > 0.5 && d < 0.62 && Math.abs(Math.hypot(q.x - end.x, q.z - end.z) - d) < 1e-3; // the other shoulder
       if (pair) { a.copy(p).add(last).multiplyScalar(0.5); b.copy(q).add(end).multiplyScalar(0.5); }
@@ -279,7 +289,7 @@ function careful(w: World): World {
       if (!w.sees(p, q) || (pair && !w.sees(a, b))) return false;
       return !pair || w.sees(a.setY(a.y - 0.1), b.setY(b.y - 0.1));
     },
-  } satisfies Pick<World, 'version' | 'fixed' | 'patience' | 'stirs' | 'ground' | 'beyond' | 'free' | 'sees'> as unknown as World;
+  } satisfies Pick<World, 'version' | 'fixed' | 'patience' | 'stirs' | 'ground' | 'beyond' | 'free' | 'inside' | 'sees'> as unknown as World;
 }
 /** What a door costs, in metres one would rather walk. */
 function price(d: Door | null): number { return !d || d.angle > 60 ? 0 : !d.locked ? 0.6 : d.strength > 0 ? 5 + d.strength * 2.5 : 250; }

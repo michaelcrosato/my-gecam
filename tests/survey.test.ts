@@ -1,8 +1,13 @@
 // While a page is built, up to four browsers look into the worlds of the game at once (tools/lib/survey.mjs). However many there are, and whoever is first: they come back with the same. With stages that play nothing.
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { describe, test } from 'node:test';
+import { keyOf } from '../engine/src/sound/cast.ts';
 import { roomFor } from '../tools/lib/queue.mjs';
-import { survey } from '../tools/lib/survey.mjs';
+import { survey, whoSays } from '../tools/lib/survey.mjs';
+import { hasLines, MODEL, prepareVoices, speaks } from '../tools/lib/voices.mjs';
 
 interface World { spec: object; ways?: number[]; points?: (string | { name: string; data: unknown })[]; seconds?: number }
 /** A house with room for so many browsers besides the first one. Each of them takes its own time for everything; `fails` says at what one of them breaks down. */
@@ -61,4 +66,33 @@ describe('what a build learns by playing', { timeout: 60000 }, () => {
     // The first clip is there, so the title is being opened; meanwhile the second one breaks.
     const h = house({ spec: { clips: { one: { seconds: 5, args: 1 }, two: { seconds: 5, args: 2 } } } }, 0, (n) => (n ? 60 : 1), 'advance clip 2'), t0 = performance.now(); await assert.rejects(survey('x', { stage: h.stage as any }), /it broke at/); assert.equal(h.made, 2, 'the title was being opened'); assert.equal(h.open.size, 0, 'it still runs'); assert.ok(performance.now() - t0 < 20000);
   });
+});
+
+describe('what a build keeps of the voices it has heard', () => {
+  /** A game in a folder of its own on a machine without the speech model: `told` is what a build says, `files` which recordings there are, voice by voice. */
+  const game = async (code: string, f: (g: { dir: string; write(code: string): void; run(o?: object): Promise<any>; files(): string[]; told: string[] }) => Promise<void>): Promise<void> => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gecam-heard-')), told: string[] = [], write = (t: string): void => fs.writeFileSync(path.join(dir, 'game.ts'), t); write(code);
+    try { await f({ dir, write, told, run: (o = {}) => prepareVoices(dir, { asked: { lines: [], cast: {} }, tools: path.join(dir, 'none'), cache: null, say: (t: string) => told.push(t), ...o } as any), files: () => Object.keys(JSON.parse(fs.readFileSync(path.join(dir, 'voices/index.json'), 'utf8')).lines.files).map((k) => k.split('.')[0]!).sort() }); } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  };
+  test('a state that cannot be looked through any more when the run is over costs nobody the build', async () => {
+    const left = [{ name: 'hall' }], state = { left, get next() { return left[0]!.name; } }; left.shift(); (globalThis as any).gecam = { session: { state, run: { sound: { wanted: (s?: object) => ({ lines: [], cast: Object.fromEntries(Object.entries(s ?? { Pat: 1 })) }) } } } };
+    try { assert.deepEqual(await whoSays({ page: { eval: async (f: () => unknown) => f() } }), { lines: [], cast: { Pat: 1 } }); } finally { delete (globalThis as any).gecam; }
+  });
+  test('whoever was given another voice in the source keeps that one in every build that follows, until he is met again', () => game("g.people.add('man_hoodie', { at: [1, 2], name: 'Pat', voice: 'man' }).say('Okay, okay!', { mood: 'scared' });", async ({ dir, write, run, files }) => {
+    const memo = (): any => JSON.parse(fs.readFileSync(path.join(dir, 'voices/lines.json'), 'utf8')); await run({ asked: { lines: [], cast: { Pat: { voice: 'man_young' } } } }); assert.deepEqual(files(), ['man_young']);
+    write("if (g.players.length === 3) g.people.add('woman_pink_blouse', { at: [1, 2], name: 'Pat', voice: 'woman_warm' }).say('Okay, okay!', { mood: 'scared' });"); for (const o of [{}, { asked: null }, {}, { asked: null }]) { await run(o); assert.deepEqual(files(), ['woman_warm']); assert.deepEqual(memo().past, ['pat']); }
+    await run({ asked: { lines: [], cast: { pat: { voice: 'woman_warm' } } } }); assert.deepEqual(files(), ['woman_warm']); assert.equal(memo().past, undefined, 'she has been met');
+    // Where the source names no voice, or none that anybody could read, the figure says whether the old one can still be his.
+    for (const [now, want] of [["'man_hoodie', { name: 'Pat', voice: VOICES[i] }", 'man_gravel'], ["'woman_pink_blouse', { name: 'Pat' }", 'woman']] as const) { fs.rmSync(path.join(dir, 'voices'), { recursive: true }); write("g.people.add('man_hoodie', { name: 'Pat', voice: pick(g) }).say('Okay, okay!', { mood: 'scared' });"); await run({ asked: { lines: [], cast: { Pat: { voice: 'man_gravel', fights: true } } } }); write(`if (late) g.people.add(${now}).say('Okay, okay!', { mood: 'scared' });`); for (const asked of [{ lines: [], cast: {} }, null]) { await run({ asked }); assert.deepEqual([...new Set(files())], [want], now); } }
+  }));
+  test('a recording that is listed and gone is none; whoever is afraid has lines before anybody has heard one; and recordings mean that there is something to hear', () => game("g.sound.speak('The bridge is out.', { voice: 'man_gravel' });", async ({ dir, write, run, files, told }) => {
+    const l = { voice: 'man_gravel', how: 'calm', text: 'The bridge is out.', seconds: 1 } as const, k = keyOf(l); fs.mkdirSync(path.join(dir, 'voices')); fs.writeFileSync(path.join(dir, 'voices/index.json'), JSON.stringify({ lines: { kind: 'lines', files: { [k]: `${k}.opus` }, data: { [k]: l } } }));
+    assert.equal((await run()).missing, 1); assert.match(told.join('\n'), /1 of 1 lines have no voice yet and will be a murmur/); write("g.people.order('Hands up!');"); assert.ok(hasLines(dir)); fs.rmSync(path.join(dir, 'voices'), { recursive: true }); assert.ok(!hasLines(dir));
+    assert.equal((await run()).lines, 0); const r = await run({ asked: { lines: [], cast: { Pat: { voice: 'man', mood: 'calm', fears: true } } } }); assert.ok(r.lines > 2 && r.ready === r.lines, `${r.ready} of ${r.lines}`); assert.deepEqual([...new Set(files())], ['man']);
+  }));
+  test('a browser is closed whatever goes wrong in it, and a speech model of which half is gone is none', () => game("g.sound.speak('Morning!');", async ({ dir, run }) => {
+    let closed = 0; await assert.rejects(run({ asked: null, stage: async () => ({ call: async () => { throw new Error('no description'); }, page: {}, close: async () => { closed++; } }) }), /no description/); assert.equal(closed, 1);
+    const at = (f: string): string => path.join(dir, 'tools/voices', f), put = (f: string, bytes = 1): void => { fs.mkdirSync(path.dirname(at(f)), { recursive: true }); fs.writeFileSync(at(f), ''); fs.truncateSync(at(f), bytes); }, model = MODEL as [string, number][]; put('ready.json'); put('package.json'); for (const p of ['onnxruntime-node', '@huggingface/tokenizers']) put(`node_modules/${p}/package.json`); for (const [f, bytes] of model) put(`model/${f}`, bytes);
+    assert.equal(speaks(path.join(dir, 'tools')), true); fs.rmSync(at(`model/${model[1]![0]}`)); assert.equal(speaks(path.join(dir, 'tools')), false); put(`model/${model[1]![0]}`, model[1]![1]); fs.rmSync(at('node_modules/onnxruntime-node'), { recursive: true }); assert.equal(speaks(path.join(dir, 'tools')), false, 'its lines are a murmur then, and no build ends for it');
+  }));
 });

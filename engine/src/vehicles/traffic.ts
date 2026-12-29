@@ -39,7 +39,7 @@ export class Traffic {
   /** The one of them nearest to a place on the road. */
   private by(d: number): number { let k = 0; for (let i = 1; i < this.where.length; i++) if (Math.abs(this.line.ahead(this.where[i]!, d)) < Math.abs(this.line.ahead(this.where[k]!, d))) k = i; return k; }
   get count(): number { return this.cars.length; }
-  stop(): void { this.stopped = true; for (const c of this.cars) c.remove(); this.cars.length = 0; }
+  stop(): void { this.stopped = true; for (const c of this.cars) if (!this.lost(c)) c.remove(); this.cars.length = 0; }
 
   private lanes(against: boolean): number[] { const n = this.route.lanes, all = Array.from({ length: n }, (_, i) => i); if (!this.oncoming || n < 2) return all; const half = n >> 1; return (this.oncoming === 'left') === against ? all.slice(0, half) : all.slice(half); }
   /** Puts a car on the road at a distance; false when somebody is already there. */
@@ -100,14 +100,15 @@ export class Traffic {
 
   /** `foci`: around whom the road is alive. */
   step(foci: readonly Vector3[]): void {
-    if (this.stopped) return; const l = this.line, r = this.rng, now = this.v.time, W = this.where; W.length = this.drift.length = foci.length;
+    if (this.stopped) return; for (let i = this.cars.length - 1; i >= 0; i--) if (this.lost(this.cars[i]!)) this.cars.splice(i, 1); // before anything can happen to it that would make it ours again: a wreck has no driver
+    const l = this.line, r = this.rng, now = this.v.time, W = this.where; W.length = this.drift.length = foci.length;
     if (!this.first) for (const c of this.v.all as Car[]) if (this.put.get(c) !== c.moved && !this.cars.includes(c)) { this.put.set(c, c.moved); let i = 0; for (let k = 1; k < foci.length; k++) if (foci[k]!.distanceToSquared(c.position) < foci[i]!.distanceToSquared(c.position)) i = k; l.find(foci[i]!, W[i] ?? null); const near = l.d; this.room(c, near, now); }
     if (!this.first && this.v.tick % 6) return;
     let k = 0, jump = 0; foci.forEach((p, i) => { const was = this.first ? null : W[i] ?? null; l.find(p, was); const x = was === null ? 0 : l.ahead(was, l.d); this.drift[i] ??= 0; if (was !== null && Math.abs(x) < 60) this.drift[i]! += (clamp(x / 0.1, -90, 90) - this.drift[i]!) * 0.1; W[i] = l.d; if (Math.abs(x) > Math.abs(jump)) { jump = x; k = i; } });
     // One of them is looked after in each round, the one who was moved first of all.
     if (W.length > 1 && Math.abs(jump) <= 400) k = Math.floor(this.v.tick / 6) % W.length; const near = W[k]!, others = W.filter((_, i) => i !== k), want = this.crowd(), [a, b] = this.stretch(near), open = !l.closed;
     // Where the road ends in front of the camera they stop; everywhere else they drive on, and are gone.
-    if (open) { l.at(l.length); const far = onPicture(this.v.g, AT.set(l.x, l.y, l.z), CLOSE); l.at(0); const here = onPicture(this.v.g, AT.set(l.x, l.y, l.z), CLOSE); for (const c of this.cars) if (c.driver instanceof Follow) c.driver.leads = !(c.driver.against ? here : far);
+    if (open) { l.at(l.length); const far = onPicture(this.v.g, AT.set(l.x, l.y, l.z), CLOSE); l.at(0); const here = onPicture(this.v.g, AT.set(l.x, l.y, l.z), CLOSE); for (const c of this.cars) if (c.driver instanceof Follow && !this.lost(c)) c.driver.leads = !(c.driver.against ? here : far);
       if (here || far) { if ((this.shown += 0.1) > 15 && this.shown < 15.15) this.v.g.log('traffic: this road ends in front of the camera, where no car may appear or vanish, so they stop there and hardly any new ones come. Film from further away, look the other way, or build a longer road.'); } else if (this.shown < 15) this.shown = 0; }
     // The player is somewhere else all of a sudden: a cut. Everybody stands around him anew, not in one crowd where the road comes into reach.
     const some = this.clear ? Math.round((want * (Math.max(0, near - a - this.clear) + Math.max(0, b - near - this.clear))) / Math.max(1, b - a)) : want; let left = some; // as many as belong on what is not kept empty

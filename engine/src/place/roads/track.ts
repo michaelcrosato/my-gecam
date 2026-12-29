@@ -129,9 +129,9 @@ export function raceTrack(g: Game, opts: TrackOptions = {}): RaceTrack {
     // Kerbs: on the inside of every bend, and where it lets the cars out.
     for (const c of corners) for (const [a, b, f] of [[c.from + 4, c.to - 4, c.right ? 1 : -1], [c.to - 14, c.to + 30, c.right ? -1 : 1], [c.from - 24, c.from + 4, c.right ? -1 : 1]] as const) every(Math.max(a, s.from), Math.min(b, s.to), 1.5, (d, k) => { const red = k % 2 === 0, x0 = half - 0.02, ribs = mirror([[x0, 0.006], [x0 + 0.55, 0.05], [x0 + 1.05, 0.055], [x0 + 1.12, -0.02]], f); sweep(kit, route, [d, d + 1.5], ribs, { e: red ? hue(0xb01a14, 0.62) : hue(0xe2e0d6, 0.62), u0 }); });
 
-    // Steel barriers, tyres where cars hit them, fences where people stand. A piece belongs to the section it begins in, all of it: cut off at the end of that it left a gap up to the next one.
+    // Steel barriers, tyres where cars hit them, fences where people stand. A piece belongs to the section it begins in, all of it: cut off at the end of that it left a gap up to the next one. The last one takes along what is left of the lap, if that is less than a metre.
     for (const f of [-1, 1] as const) every(s.from, s.to, 12, (d) => {
-      const b = Math.min(L, d + 12), g0 = guard(d, f), g1 = guard(b, f), bend = route.pose((d + b) / 2, P).curve; if (bend * f > 1 / (g0 + 3)) return; // no room for a rail inside so tight a bend
+      const b = L - d < 13 ? L : d + 12, g0 = guard(d, f), g1 = guard(b, f), bend = route.pose((d + b) / 2, P).curve; if (bend * f > 1 / (g0 + 3)) return; // no room for a rail inside so tight a bend
       const pit = f > 0 && onStraight(d + 6), way = f > 0 ? Math.max(inPit(d), inPit(b)) : -1; if (b - d < 1 || pit || (way > 0 && way > Math.min(g0, g1) - 7 && Math.min(inPit(d), inPit(b)) < Math.max(g0, g1) + 7)) return;
       const X = (t: number) => (g0 + ((g1 - g0) * (t - d)) / (b - d)) * f, st = [d, (d + b) / 2, b], Y = new Map(st.map((t) => [t, drop(t, X(t))])), on = (ribs: XY[]) => (t: number) => mirror(ribs, f).map(([x, yy]) => [X(t) + x, yy + Y.get(t)!] as const);
       for (let k = 0; k < 3; k++) { const y = 0.98 - k * 0.34; sweep(kit, route, st, on([[0, y - 0.3], [-0.07, y - 0.24], [-0.07, y - 0.19], [0, y - 0.15], [-0.07, y - 0.11], [-0.07, y - 0.06], [0, y]]), { e: hue(0x9c9f9b, 0.52), u0 }); }

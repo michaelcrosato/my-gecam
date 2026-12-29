@@ -5,8 +5,8 @@ import { extname, join, normalize, resolve, sep } from 'node:path';
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.wasm': 'application/wasm', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.avif': 'image/avif', '.svg': 'image/svg+xml', '.mp4': 'video/mp4', '.webm': 'video/webm', '.wav': 'audio/wav', '.glb': 'model/gltf-binary', '.ktx2': 'image/ktx2' };
 
-/** What a page has asked for, without its %20. A name with a % of its own, "100%.avif", is one as well. */
-export const asked = (url) => { try { return decodeURIComponent(url.pathname); } catch { return url.pathname; } };
+/** What a page has asked for, without its %20. A name with a % of its own, "100% sure.avif", is one as well. */
+export const asked = (url) => url.pathname.replace(/(?:%[\da-f]{2})+/gi, (x) => { try { return decodeURIComponent(x); } catch { return x; } });
 /** Does this path lie in that folder, whatever .. there are in it? */
 export const inside = (file, dir) => resolve(file).startsWith(resolve(dir) + sep);
 

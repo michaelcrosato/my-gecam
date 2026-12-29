@@ -59,7 +59,9 @@ const holds = new WeakMap<Engine, Map<object, (dt: number) => void>>();
 /** What a machine that cannot keep up works with, and what is enough for a picture that is small on the screen. That one may grow again, so it knows the world as well as a large one does. */
 const SMALL: Lit = { size: [480, 324], quality: { ...LIGHT_QUALITY.low, cacheCells: LIGHT_QUALITY.high.cacheCells } };
 /** The engine brings all matrices up to date once per picture; three.js would do it again before every pass. */
-const _to = new Vector3(), _seen = new Frustum(), _lens = new Matrix4();
+const _to = new Vector3(), _seen = new Frustum(), _lens = new Matrix4(), NOTHING: readonly Object3D[] = [];
+/** Is it one of these, or does it hang under one? */
+const within = (o: Object3D | null, all: readonly Object3D[]): boolean => { for (; o; o = o.parent) if (all.includes(o)) return true; return false; };
 const quiet = (s: Scene): Scene => { s.matrixWorldAutoUpdate = false; return s; };
 
 /**
@@ -166,7 +168,7 @@ export class Engine {
     this.software = software; this.weak = software || phone || o.quality === 'low'; this.grows = !software && (!this.weak || o.quality === 'high'); this.low = this.sky.small = !this.grows;
     const { aspect, open, high }: Window = (this.window = o.window ?? { aspect: 4 / 3, open: false }), [w, h] = software ? [200, 136] : this.low ? SMALL.size : [800, 540];
     this.best = [w, h]; this.view = this.look(o.model, shapeOf(aspect), high); this.view.recorder.open = open;
-    this.panes.push({ view: this.view, eye: this.eye, at: [0, 0, 1, 1], peg: null, owed: 0 });
+    this.panes.push({ view: this.view, eye: this.eye, at: [0, 0, 1, 1], peg: null, owed: 0, last: 0 });
   }
   /** For machines that cannot keep up, and for whoever wants it so: a smaller picture and fewer rays from now on, in the middle of a run as well; or all of it again, where the page was opened for that. */
   lighten(low = true): void { if (this.low === low || !this.grows) return; this.low = low; for (const { view } of [{ view: this.view }, ...this.spare]) view.lighten(low); }
@@ -182,14 +184,14 @@ export class Engine {
    * written over it. Called between two runs: making a camera takes a tenth of a second.
    */
   divide(n: number): readonly Pane[] {
-    const { panes, spare, canvas } = this, stage = canvas.parentElement; for (const p of panes) p.peg?.closest('.part')?.remove(); panes.length = 0; for (const b of this.before.values()) b.anew(() => undefined); this.before.clear(); this.turns = n > 2 || this.slow ? 2 : 1; this.taken = 0; this.apart = true;
+    const { panes, spare, canvas } = this, stage = canvas.parentElement; for (const p of panes) p.peg?.closest('.part')?.remove(); panes.length = 0; for (const b of this.before.values()) b.anew(() => undefined); this.before.clear(); this.turns = n > 2 || (n > 1 && this.slow) ? 2 : 1; this.taken = 0; this.apart = true;
     const parts = divided(n, this.window.aspect), { open, high, aspect } = this.window;
     parts.forEach((at, i) => {
       const want = partOf(at, parts.length, aspect, high); let peg: HTMLElement | null = null;
       if (stage && n > 1) { const part = document.createElement('div'), pane = document.createElement('div'); part.className = 'part'; pane.className = 'pane'; pane.append((peg = document.createElement('i'))); part.append(pane); stage.append(part); }
       if (i > spare.length) { const { value, free } = this.gpu.owned(() => this.look(this.view.model, want.shape, want.high)); spare.push({ view: value, free: () => { free(); value.gbuffer.dispose(); } }); }
       const view = i ? spare[i - 1]!.view : this.view; if (view.model !== this.view.model) view.setModel(this.view.model); view.recorder.open = open; view.resize(want.shape, want.high); if (i) view.cut();
-      panes.push({ view, eye: i ? { position: new Vector3(0, 1.6, 0), quaternion: new Quaternion() } : this.eye, at, peg, owed: 0 });
+      panes.push({ view, eye: i ? { position: new Vector3(0, 1.6, 0), quaternion: new Quaternion() } : this.eye, at, peg, owed: i / n, last: 0 }); // not all of them film in the same step
     });
     this.lay(); return panes;
   }
@@ -254,7 +256,7 @@ export class Engine {
   private welcome(): void {
     const asked = this.coming.splice(0), { view } = this.panes[0]!, { camera } = view, all = new Set(asked.map((x) => x.o)), fresh = this.sync.fresh.splice(0); let hidden = fresh.filter((o) => (o as Mesh).isMesh && o.frustumCulled);
     // On a divided screen not every pane takes a picture each time: only what one of those has just drawn is there already.
-    for (const { camera: c } of this.drew) { _seen.setFromProjectionMatrix(_lens.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse), c.coordinateSystem, (c as any).reversedDepth); hidden = hidden.filter((o) => !_seen.intersectsObject(o)); }
+    this.drew.forEach(({ camera: c }, i) => { const away = this.hid[i]!; _seen.setFromProjectionMatrix(_lens.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse), c.coordinateSystem, (c as any).reversedDepth); hidden = hidden.filter((o) => !_seen.intersectsObject(o) || (away.length > 0 && within(o, away))); });
     for (const o of fresh) if (!(o as Mesh).isMesh) all.add(o); for (const o of hidden) all.add(o); const list = [...all].filter((o) => o.parent), back: Object3D[] = [], bag = new Group(), r = this.renderer as any;
     if (!list.length) { for (const x of asked) x.done(); return; } for (const o of list) for (let p: Object3D | null = o; p; p = p.parent) if (!p.visible) { p.visible = true; back.push(p); }
     for (const o of list) { o.updateWorldMatrix(true, true); this.sync.dress(o); this.sync.prepare(o); } bag.children = list; bag.matrixWorldAutoUpdate = false; r.calm = r.unmoved = true; // they stay where they are: the bag only holds them out
@@ -341,7 +343,7 @@ export class Engine {
   /** Game seconds since the camera's last picture: what one lasts, and longer where a slow machine leaves some out. Blur, exposure, rain and snow go by it. */
   private since = 0; private shotAt = 0;
   /** Every camera looks where its eye looks now, before anybody asks what it sees: whose face will be in the picture has to be known by then, also after a quick turn. */
-  private turn(): void { for (const { view: { camera: c }, eye } of this.panes) { c.position.copy(eye.position); c.quaternion.copy(eye.quaternion); c.updateMatrixWorld(true); } for (const { view: { camera: c }, eye, on } of this.extra) if (on) { c.position.copy(eye.position); c.quaternion.copy(eye.quaternion); c.updateMatrixWorld(true); } }
+  private turn(): void { for (const { view, eye } of this.panes) view.face(eye.position, eye.quaternion); for (const { view, eye, on } of this.extra) if (on) view.face(eye.position, eye.quaternion); }
   /** What everybody does once per picture, before it is taken. */
   private frames(): void {
     const one = 1 / this.rate, gone = this.time - this.shotAt; this.shotAt = this.time; this.since = gone > one * 1.5 ? Math.min(gone, Math.max(0.1, one)) : one;
@@ -356,28 +358,29 @@ export class Engine {
     this.scene.updateMatrixWorld(); const from = many ? panes.map((p) => p.eye.position) : this.eye.position, lamps = (): void => this.lamps.update(this.scene, this.time, from, this.flashes < 1);
     lamps(); // before the table of materials is written: a bulb in the mirror goes out with the bulb
     this.sync.update(this.scene, !this.opening);
-    this.blobs.update(this.sync.blobs, this.turns > 1 || this.extra.some((x) => x.on));
+    this.blobs.update(this.sync.blobs, this.turns > 1 || this.extra.some((x) => x.on) || panes.some((p) => p.view.model.rate < rate));
     this.rays.commit();
     r.updateFrame?.(dt); while (this.spare.length > panes.length - 1) this.spare.pop()!.free(); // the last run had more players
     const world = { scene: this.scene, rays: this.rays, lamps: this.lamps, sky: this.sky, table: this.table, air: this.air, seeThrough: this.sync.seeThrough, heads: this.sync.heads, faces: this.faces, wet: this.wet, heat: this.heat, picture: this.view.index };
-    this.drew.length = 0; let dimmed = false;
+    this.drew.length = this.hid.length = 0; let dimmed = false;
     /** One of several cameras takes its picture. What this lens does not see is away for that long, whatever happens. */
     const shot = (view: View, eye: Eye, dt: number, arrange: boolean): void => {
       const hidden: Object3D[] = [];
       try {
         for (const s of this.systems.values()) { if (arrange) s.through?.(view, eye, dt); for (const o of s.unseen?.(view) ?? []) if (o?.visible) { o.visible = false; hidden.push(o); } }
         const dim = hidden.some((o) => (o as unknown as { isLamp?: boolean }).isLamp); if (dim || dimmed) lamps(); dimmed = dim; // light that only one of the cameras sees
-        waits.push(view.record(world, eye.position, eye.quaternion, dt, this.time, rand).settled); this.drew.push(view);
+        waits.push(view.record(world, eye.position, eye.quaternion, dt, this.time, rand).settled); this.drew.push(view); this.hid.push(hidden);
       } finally { for (const o of hidden) o.visible = true; }
     };
     if (!many && this.apart) shot(this.view, this.eye, dt, false);
-    else if (!many) { waits.push(this.view.record(world, this.eye.position, this.eye.quaternion, dt, this.time, rand).settled); this.drew.push(this.view); }
+    else if (!many) { waits.push(this.view.record(world, this.eye.position, this.eye.quaternion, dt, this.time, rand).settled); this.drew.push(this.view); this.hid.push(NOTHING); }
     else {
       this.keep(); const by = this.turns, n = this.taken++;
       panes.forEach((p, i) => {
         // A film camera beside a video camera takes fewer pictures: its turn comes when it is due.
-        const { view, eye } = p, k = view.model.rate / rate; if (k < 1) { p.owed = Math.min(p.owed + k, 2); if (p.owed < 1 - 1e-6 && !view.settling) return; p.owed = Math.max(0, p.owed - 1); } else if (!turnOf(i, n, by) && !view.settling) return;
-        shot(view, eye, k < 1 ? dt / k : dt * by, true);
+        const { view, eye } = p, own = view.model.rate, slow = own < rate, must = view.settling || view.recorder.blank;
+        if (slow) { p.owed = Math.min(p.owed + dt * own, 2); if (p.owed >= 1 - 1e-6) p.owed = Math.max(0, p.owed - 1); else if (!must) return; } else if (!turnOf(i, n, by) && !must) return;
+        const gone = this.time - p.last; p.last = this.time; shot(view, eye, slow ? Math.max(dt, Math.min(gone, Math.max(0.1, 1 / own))) : dt * by, true);
       });
     }
     for (const x of this.extra) if (x.on && this.view.index % x.every === 0) shot(x.view, x.eye, dt * x.every, false);
@@ -428,6 +431,8 @@ export class Engine {
   }
   /** Whose pictures were taken last. */
   private readonly drew: View[] = [];
+  /** And what had to be out of the way for each of them. */
+  private readonly hid: (readonly Object3D[])[] = [];
   private tableau: GPUTexture | null = null; private renewTableau: ((fn: () => void) => void) | null = null;
 
   /** Puts the latest picture on the canvas again, for example while paused. */
@@ -438,7 +443,7 @@ export class Engine {
   }
 
   /** The latest picture as it looks on screen, RGBA. By itself half as large again as it was recorded, 960 x 720 at 4:3. */
-  async photo(width = this.size[0], height = this.size[1]): Promise<Uint8ClampedArray<ArrayBuffer>> {
+  async photo(width: number = this.size[0], height: number = this.size[1]): Promise<Uint8ClampedArray<ArrayBuffer>> {
     const d = this.device, row = Math.ceil((width * 4) / 256) * 256;
     const t = d.createTexture({ size: [width, height], format: this.format, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC });
     const b = d.createBuffer({ size: row * height, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ }), e = d.createCommandEncoder();

@@ -62,18 +62,18 @@ const SOFTWARE = /swiftshader|llvmpipe|lavapipe|softpipe|basic render/i;
 const live = new Set(); // browsers of this process that are still running
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
 
-// Every process whose command line names this profile directory. The name is random, so nothing else can match.
+// Every process of a Chrome that has this profile directory: each of them says so. Whoever only has it, or what lies in or beside it, among his arguments is somebody else.
 function processesOf(dir) {
-  const found = [];
+  const found = [], says = `--user-data-dir=${dir}`, its = (line) => { const at = line.indexOf(says); return at >= 0 && /^(?:[\0\s]|$)/.test(line.slice(at + says.length)); };
   if (process.platform === 'linux') {
     for (const p of readdirSync('/proc')) {
       if (!/^\d+$/.test(p) || +p === process.pid) continue;
-      try { if (readFileSync(`/proc/${p}/cmdline`, 'latin1').includes(dir)) found.push(+p); } catch {}
+      try { if (its(readFileSync(`/proc/${p}/cmdline`, 'latin1'))) found.push(+p); } catch {}
     }
   } else if (!isWin) {
     try {
       for (const l of execFileSync('ps', ['-axo', 'pid=,args='], { encoding: 'utf8', timeout: 3000 }).split('\n'))
-        if (l.includes(dir)) { const pid = parseInt(l, 10); if (pid && pid !== process.pid) found.push(pid); }
+        if (its(l)) { const pid = parseInt(l, 10); if (pid && pid !== process.pid) found.push(pid); }
     } catch {}
   }
   return found;
@@ -86,7 +86,7 @@ function killTree(browser, signal) {
 }
 function killNow(browser) {
   killTree(browser, 'SIGKILL');
-  for (const p of processesOf(browser.profile)) try { process.kill(p, 'SIGKILL'); } catch {}
+  if (browser.child?.pid) for (const p of processesOf(browser.profile)) try { process.kill(p, 'SIGKILL'); } catch {} // one that never started has left nobody behind
   try { rmSync(browser.root, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); } catch {}
   live.delete(browser);
 }

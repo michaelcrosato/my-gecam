@@ -1,7 +1,7 @@
 // Turns a game folder into one JavaScript file: three.js without its WebGL parts, only the engine parts in use, small shaders.
 import fs from 'node:fs'; import path from 'node:path';
-import { build } from 'esbuild';
-import { bare, ROOT, shown, sources } from './library.mjs';
+import { build, transformSync } from 'esbuild';
+import { ROOT, shown, sources } from './library.mjs';
 const THREE = path.join(ROOT, 'node_modules/three'), SRC = path.join(ROOT, 'engine/src');
 
 const STUBS = {
@@ -51,7 +51,7 @@ function slim(gameDir, only) {
   };
 }
 /** Only a game that says `ownPad: true` opens a DualSense by itself, however it says it: `{ ...spec, ownPad }`. In a page whose game does not speak of it, or says false, there is no line of WebHID. */
-const opens = (gameDir) => sources(gameDir).some((f) => /\bownPad\b(?!\s*:\s*false\b)/.test(bare(fs.readFileSync(f, 'utf8'))));
+const opens = (gameDir) => sources(gameDir).some((f) => { try { return /\bownPad\b(?!\s*:\s*false\b)/.test(transformSync(fs.readFileSync(f, 'utf8'), { loader: 'ts', minifyWhitespace: true, legalComments: 'none' }).code); } catch { return false; } }); // read without its comments; what is wrong in it the bundler says
 const engine = (minify, thin, only, ownPad) => ({ name: 'gecam', setup(b) {
   if (!ownPad) b.onLoad({ filter: /engine\/src\/input\/own-pad\.ts$/ }, () => ({ loader: 'ts', contents: 'export const OWN_PAD = null;' }));
   b.onResolve({ filter: /^gecam$/ }, () => ({ path: path.join(SRC, 'index.ts') }));

@@ -204,7 +204,7 @@ export class DualSense implements Extras {
     // Reading the calibration also switches a Bluetooth pad from the short report 0x01 to the full 0x31.
     try { this.cal = parseCalibration(await d.receiveFeatureReport(0x05)); } catch { /* stays nominal */ }
     try { const fw = parseFirmware(await d.receiveFeatureReport(0x20)); this.firmware = fw && `${fw.updateVersion >> 8}.${(fw.updateVersion & 255).toString(16).padStart(2, '0')}`; this.improvedRumble = this.edge || !fw || fw.updateVersion >= 0x0224; } catch { /* assume current firmware */ }
-    if (this.dev !== d) return false; // unplugged meanwhile
+    if (this.dev !== d || !this.wanted) return false; // unplugged meanwhile, or switched off again: `disable` closes it
     this.pending = { rumble: 'audio', ...this.keep, ...(this.resting ? this.free() : {}) };
     void this.flush();
     this.onChange();

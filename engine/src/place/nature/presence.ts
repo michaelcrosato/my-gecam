@@ -11,7 +11,10 @@ export function presence(o: Object3D | null): 'seen' | 'hidden' | 'gone' {
 }
 
 /** Puts what a place hangs on into the scene. In a shared world it has a number: taken away or hidden on the copy that decides, it is so on all others. */
-export function settle(g: Game, root: Object3D, on: Object3D = g.scene): void { on.add(root); numbered(g, 'mesh', root); }
+export function settle(g: Game, root: Object3D, on: Object3D = g.scene): void {
+  on.add(root); numbered(g, 'mesh', root); const { link } = g as { link?: { decides: boolean } | null };
+  if (link && !link.decides) { root.updateMatrix(); root.matrixAutoUpdate = false; } // told that it is hidden or shown, a copy is told its place as well, in rounded numbers: turned by those a street would end a step beside its walls
+}
 
 /**
  * The work of a place: `begin` once on the first step of the game, in slices where it stops at a `yield`; `step` and `frame` while it can be seen, `end` when it is over; `through` before each camera
@@ -44,6 +47,7 @@ export function abide(g: Game, name: string, root: Object3D, work: Work, order =
  * it, and with that the page gets back the rest. Shapes that other places have as well (`userData.shared`) stay. At the end of a run this is nobody's business: then the engine clears everything.
  */
 export function drops(g: Game, root: Object3D): void {
+  const { things } = g as { things?: { away: Map<string, object>; word(o: object): string | null } | null }; things?.away.delete(things.word(root) ?? ''); // a shared run keeps what has been taken away in case it comes back: a place does not
   const e = g.engine as unknown as { drop?(root: Object3D, drawn?: boolean): void }; if (!e.drop || presence(root) !== 'gone') return; const shared = new Set<BufferGeometry>();
   root.traverse((o) => { const { geometry: q } = o as Mesh; if (q?.userData.shared && !q.userData.keep) shared.add(q); }); const go = (drawn: boolean): void => { for (const q of shared) q.userData.keep = true; e.drop!(root, drawn); for (const q of shared) q.userData.keep = false; };
   go(false); g.after?.(10, () => go(true));

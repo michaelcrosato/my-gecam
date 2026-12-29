@@ -51,7 +51,7 @@ export class Host extends World {
   private entries = new Map<string, Entry>();
   /** What was told that changes seldom, by thing; lamps apart, there are many of them; and the state of the game. */
   private facts = new Map<string, Plain>(); private lamps = new Map<number, readonly [on: boolean, level: number, flicker: number]>(); private mirrored: Plain | undefined;
-  /** Where things without a will stood before the game's own code ran, and those it has moved. */
+  /** Where things without a will stood after the last step, and those the game has moved. */
   private stood = new Map<Object3D, number[]>(); private moving = new Set<string>();
   /** Things to use with a condition: who may use them now, bit by bit. Only here is everything known that the condition may ask for; the others are told as soon as somebody comes near. */
   private offers = new Map<number, { u: Any; open: number; told: number }>();
@@ -72,7 +72,7 @@ export class Host extends World {
     const { run } = this, t = run.things!, all = run.players as readonly Player[]; this.first = { sum: t.sum(), counts: t.counts() }; this.events = []; this.guests = all.filter((p) => !p.here).map((p) => new Guest(p, this.round.players[p.n - 1]!.id)); for (const g of this.guests) { g.own = this.own(g); g.known.set(`P${g.p.n}`, this.plain(g.p.facts())); }
     for (const [w, x] of this.all()) this.facts.set(w, this.plain(x.facts())); for (const p of all) { this.facts.set(`F${p.n}`, this.plain(p.fate())); this.facts.set(`P${p.n}`, this.plain(p.facts())); } for (const [n, l] of t.all<Any>('lamp')) this.lamps.set(n, [l.on, l.level, l.flicker]);
     for (const [n, u] of t.all<Any>('use')) if (u.when) this.offers.set(n, { u, open: 0, told: 0 }); this.mirrored = this.look.take(this.state); t.onMade = (kind, n, x, how) => this.made(kind, n, x, how as Any); t.onBack = (_kind, _n, x, how) => { const o = { ...(how as object) }; delete (o as Any).at; this.tells('back', t.word(x), o, placeOf(x)); }; t.onGone = (_kind, _n, x) => { const w = t.word(x)!; this.facts.delete(w); this.were.delete(x); this.stood.delete(x); this.entries.delete(recordOf(w, x)); this.tells('gone', w); };
-    this.remember(); run.engine.use('what the game has moved', { step: () => this.compare() }, 0.5); // right after the game's own code
+    this.compare(false);
   }
 
   // ---- what happens ---------------------------------------------------------------------------------------------
@@ -135,7 +135,7 @@ export class Host extends World {
     else { const said = this.learn.value(a[0]); if (typeof said === 'string' && a[1] === g.asked) run.as(p, () => (p as Any).g.ui.answer(said)); } // the question he means is still the one that is open
   }
   /** Whoever has been asked something and is gone will not answer: nobody waits for him. */
-  override left(n: number): void { const p = this.run?.players[n - 1]; if (p && !p.gone) (p as Any).g.ui.answer?.(''); const was = p && !p.out; super.left(n); if (was && this.run.players.every((q) => q.out)) this.deserted = true; }
+  override left(n: number): void { const p = this.stands ? this.run.players[n - 1] : null; if (p && !p.gone) (p as Any).g.ui.answer?.(''); const was = p && !p.out; super.left(n); if (was && this.run.players.every((q) => q.out)) this.deserted = true; }
   /** Was he there when he was seen there? Whoever shoots at what is shown to him hits what was here a moment ago; and if this copy is slow, what it has not come to yet: then where he is now counts. */
   private was([kind, n, , , , , x, y, z, when]: number[]): boolean {
     const { run } = this, g = kind === 1 ? this.guests.find((q) => q.p.n === n) : undefined, it = kind === 1 ? run.players[n! - 1] : run.things!.get<Any>(kind === 2 ? 'vehicle' : 'person', n!); if (!it) return false; let at: readonly number[] | null = null;
@@ -148,17 +148,21 @@ export class Host extends World {
   }
 
   // ---- things without a will that the game moves by hand ---------------------------------------------------------
-  /** Models of the library, meshes of the game's own, lamps that hang in the world. All of them twice in every step, and a world may have a thousand: nothing is made for one that has not moved. */
+  /** Models of the library, meshes of the game's own, lamps that hang in the world. All of them in every step, and a world may have a thousand: nothing is made for one that has not moved. */
   private still(fn: (o: Object3D) => void): void { const { scene, things } = this.run; for (const kind of ['prop', 'mesh', 'lamp'] as const) things!.each<Object3D>(kind, (o) => { if (kind === 'lamp' ? o.parent === scene : !hung(o)) fn(o); }); }
   private static place(o: Object3D, into: number[] = []): number[] { const p = o.position, q = o.quaternion; into[0] = p.x; into[1] = p.y; into[2] = p.z; into[3] = q.x; into[4] = q.y; into[5] = q.z; into[6] = q.w; into[7] = o.visible && o.parent ? 1 : 0; return into; }
-  private remember(): void { this.still((o) => { const was = this.stood.get(o); if (was) Host.place(o, was); else this.stood.set(o, Host.place(o)); }); }
-  private compare(): void { const now: number[] = []; this.still((o) => { const was = this.stood.get(o); Host.place(o, now); if (was) { let i = 0; while (i < 8 && Math.abs(now[i]! - was[i]!) <= 1e-4) i++; if (i === 8) return; } this.moving.add(this.run.things!.word(o)!); }); }
+  /** Which of them stand no longer where they did. When a step is over, for the game has its say all through it: in its rules, and where somebody uses something, is hit or gets out. */
+  private compare(told = true): void {
+    const { stood, moving, run } = this, now: number[] = []; this.still((o) => {
+      const was = stood.get(o); Host.place(o, now); if (was) { let i = 0; while (i < 8 && Math.abs(now[i]! - was[i]!) <= 1e-4) i++; if (i === 8) return; for (i = 0; i < 8; i++) was[i] = now[i]!; } else stood.set(o, [...now]); if (told) moving.add(run.things!.word(o)!);
+    });
+  }
 
   // ---- after a step ---------------------------------------------------------------------------------------------
   tell(n: number): void {
     this.n = n; for (const g of this.there) this.wheel(g); this.log(n); this.alone(); const others = this.there; if (!others.length) { this.events.length = 0; return; }
     for (const g of others) this.order(g); if (n % SELDOM === 0) { this.seldom(); this.telling.look(); } if (n % STATE === 0) this.mirror();
-    this.letters = Math.min(FLOW, this.letters + ((n - this.at) / 60) * FLOW); this.at = n; if (n % 2 === 0) this.everything(n, others); if (n - this.batched >= BATCH && this.events.length) this.batch(n); this.remember();
+    this.letters = Math.min(FLOW, this.letters + ((n - this.at) / 60) * FLOW); this.at = n; this.compare(); if (n % 2 === 0) this.everything(n, others); if (n - this.batched >= BATCH && this.events.length) this.batch(n);
   }
   /**
    * Nobody is left to go on with. Against each other whoever is alone has nobody left to beat: he has won. On one side it is over when the last one who was still in it has gone, for those who are out can do

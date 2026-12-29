@@ -278,7 +278,7 @@ export class Car implements Vehicle {
   jumped = true;
   /** How often it was put somewhere: traffic makes room there. @internal */
   moved = 0;
-  remove(): void { this.gone = true; this.object.removeFromParent(); }
+  remove(): void { this.gone = true; this.object.removeFromParent(); (this.g.vehicles as any)?.blocks?.drop(this); }
 
   // ---------------------------------------------------------------------------------- hands and feet
   /** Steering input that gives this angle of the front wheels (rad): the way back through the shaping below, for drivers. */
@@ -349,7 +349,7 @@ export class Car implements Vehicle {
     const rpmIn = (g: number) => (Math.abs(b.speed) / R) * d.gears[g - 1] * d.final * b.tall * RPM, shift = (g: number, t = d.auto ? 0.1 : d.shift) => { if (g === b.gear) return; b.gear = g; b.shifting = t; b.locked = false; this.wait = 0.45; this.shifts++; };
     if (manual) {
       const want = clamp(Math.round(this.controls.gear!), -1, n);
-      if (want !== this.asked) { this.asked = want; if (want < 0 && b.speed > 1.5) this.controls.gear = b.gear; else if (want > 0 && want < b.gear && rpmIn(want) > d.red * 1.05) this.controls.gear = b.gear; else shift(want, d.shift * 0.75); }
+      if (want !== this.asked) { this.asked = want; if ((want < 0 && b.speed > 1.5) || (want > 0 && want < b.gear && rpmIn(want) > d.red * 1.05)) this.controls.gear = this.asked = b.gear; else shift(want, d.shift * 0.75); }
       return;
     }
     this.asked = undefined;
@@ -404,7 +404,10 @@ export class Car implements Vehicle {
   set tyres(x: number) { this.worn.fill(clamp(1 - x, 0, 1)); if (x > 0.5) this.flat = -1; this.rubbed = true; }
   /** Petrol left: 1 full .. 0 empty. */
   get fuel(): number { return this.tank; }
-  set fuel(x: number) { this.tank = clamp(x, 0, 1); }
+  set fuel(x: number) { this.sipped ||= this.tank < 1; this.tank = clamp(x, 0, 1); }
+  private sipped = false;
+  /** Has petrol ever mattered in it? Then the gauge shows what there is, also when it is full again. @internal */
+  get thirsty(): boolean { return this.sipped || this.tank < 1 || this.life.fuel > 0; }
   /** Tyre grip while it drives, as a factor: 1 as built, 0.5 on oil, 0.2 on ice. */
   get grip(): number { return this.slick; }
   set grip(x: number) { if (!(x >= 0) || !Number.isFinite(x)) fail('vehicle.grip', `the grip is ${x}`, 'give a factor: 1 as built, 0.5 on oil.'); this.slick = x; this.rubbed = true; }

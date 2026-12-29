@@ -10,6 +10,7 @@ import { Hands } from '../vehicles/flight-hands.ts';
 import { DriversHands, type Rim, wheelOf } from '../vehicles/hands.ts';
 import type { Grips } from '../vehicles/sitter.ts';
 import type { World } from '../world/index.ts';
+import { gunOf } from '../action/guns.ts';
 import { ACTS, GAITS } from './acts.ts';
 import { Appearance, type AppearOptions } from './appear.ts';
 import { Body, clamp, ease, type Held, type Layer, UPPER } from './body.ts';
@@ -169,7 +170,7 @@ export class Person implements Contract {
   /** The vehicle or thing the person sits in. */
   get riding(): Object3D | null { return this.seat?.object ?? null; }
   /** What the person is busy with: 'walk', the name of an act, 'talk', 'down', or 'stand'. */
-  get busy(): string { return !this.alive ? 'down' : this.told && !this.driven ? this.told.does ?? (this.speed > 0.2 ? 'walk' : 'stand') : this.trip ? 'walk' : this.deed ? this.deed.name : this.line ? 'talk' : this.leans ? 'lean' : 'stand'; }
+  get busy(): string { return !this.alive ? 'down' : this.told && !this.driven ? this.told.does ?? (this.speed > 0.2 ? 'walk' : 'stand') : (this.driven || !follows(this.g) ? this.trip : this.speed > 0.2) ? 'walk' : this.deed ? this.deed.name : this.line ? 'talk' : this.leans ? 'lean' : 'stand'; }
   joint(name: string): Object3D {
     const short: Record<string, string> = { chest: 'upperChest', pelvis: 'hips', leftElbow: 'leftLowerArm', rightElbow: 'rightLowerArm', leftKnee: 'leftLowerLeg', rightKnee: 'rightLowerLeg', eyes: 'head' };
     const n = short[name] ?? name; choose('person.joint', 'joint', n, J, `Also: ${Object.keys(short).join(', ')}.`);
@@ -359,8 +360,8 @@ export class Person implements Contract {
   }
   /** What lay or stood there is in his hand now: it falls no further, and nothing solid of it stays behind. */
   private takesUp(o: Object3D): void {
-    const w = this.g.world as World, t = this.things as Things | null; (w as unknown as { bodies: { forget(o: Object3D): void } }).bodies.forget(o); this.loose.delete(o);
-    if (o.parent && !t?.word(o) && w.near(o.getWorldPosition(tmp), 1).some((x) => x.object === o)) w.remove(o); // what other copies know by its number keeps it, and what it stood for
+    const w = this.g.world as World, t = this.things as Things | null, i = w.flats.findIndex((f) => f.object === o); (w as unknown as { bodies: { forget(o: Object3D): void } }).bodies.forget(o); this.loose.delete(o); if (i >= 0) w.flats.splice(i, 1); // or the world keeps it, and him with it
+    if (!o.parent || !w.near(o.getWorldPosition(tmp), 1).some((x) => x.object === o)) return; const run = this.g as unknown as { things: Things | null }; run.things = null; try { w.remove(o); } finally { run.things = t; } // out of the world with it; but the number by which the other copies know it stays, or their man would hold nothing
   }
   /**
    * Hands something over: what he holds, or `item`, which he takes from beside him. The other one stretches a hand as well, and has it from then on: `yield june.handTo(walt)`.
@@ -456,13 +457,16 @@ export class Person implements Contract {
     return this.bound || /^surrender/.test(this.deed?.name ?? '') ? 'complies' : 'none';
   }
   /** A gun in the hand, or on its way there. */
-  get armed(): boolean { return (this.mind instanceof Suspect && this.mind.draws) || !!this.gun; }
+  get armed(): boolean { return !!this.gun || (this.mind instanceof Suspect && this.mind.draws) || (this.mind instanceof Fighter && !this.mind.done && !!this.holding()); } // whoever fights has nothing in his hand that he does not shoot with, whatever the game has made it of
   /** The gun he has in a hand, whichever that is. @internal */
   get gun(): Object3D | null { const { right, left } = this.body.held; return shoots(right) ? right!.object : shoots(left) ? left!.object : null; }
   /** State before the last hit: a bullet asks who it was that it has met. */
   before = { armed: false, surrendered: false, cuffed: false, holding: null as string | null };
   /** @internal */
-  noted(): void { this.before = { armed: this.armed, surrendered: this.answer === 'complies', cuffed: this.bound, holding: (this.gun ?? this.holding() ?? this.holding('left'))?.name || null }; }
+  noted(): void {
+    const has = this.gun ?? this.holding() ?? this.holding('left'), me = has ? null : this.owner, his = me && (ofPlayer(this.g, me, 'weapons')?.current as { id: string } | null | undefined); // the figure that stands for a player has empty hands: only his own know what they hold
+    this.before = { armed: this.armed || !!gunOf(his?.id), surrendered: this.answer === 'complies', cuffed: this.bound, holding: (has?.name || his?.id) ?? null };
+  }
   private bound = false;
   get cuffed(): boolean { return this.bound; }
   set cuffed(on: boolean) {
@@ -491,8 +495,8 @@ export class Person implements Contract {
     g.run(function* () {
       if (off()) return; if (me.position.distanceTo(front) > 0.35) { const way = me.goTo(front, { near: 0.25 }); me.seating = t; yield way; if (off()) return; }
       // The last step goes past what is in the way, a table or its other chairs, but through no wall; and only if he has got there.
-      const p = me.position; if (Math.hypot(p.x - front.x, p.z - front.z) > 1.6 || Math.abs(p.y - front.y) > 0.8 || !g.world.sees(new Vector3(p.x, p.y + 1, p.z), new Vector3(front.x, p.y + 1, front.z))) { me.seating = null; t.end(); g.log(`${me.name} does not get to that seat: no way leads there`); return; }
-      yield me.face(h); if (off()) return; me.slide = { to: front, left: 0.35 }; yield 0.36; if (off()) return; me.chosen = true; const down = me.act(act); me.chosen = false; yield down; t.end();
+      const p = me.position, far = (): boolean => { if (Math.hypot(p.x - front.x, p.z - front.z) <= 1.6 && Math.abs(p.y - front.y) <= 0.8 && g.world.sees(new Vector3(p.x, p.y + 1, p.z), new Vector3(front.x, p.y + 1, front.z))) return false; me.seating = null; t.end(); g.log(`${me.name} does not get to that seat: no way leads there`); return true; };
+      if (far()) return; yield me.face(h); if (off() || far()) return; /* he may have been put somewhere else while he turned */ me.slide = { to: front, left: 0.35 }; yield 0.36; if (off()) return; me.chosen = true; const down = me.act(act); me.chosen = false; yield down; t.end();
     }); return t;
   }
   /** The seat he is on his way to, until something else is asked of him. */
@@ -568,9 +572,10 @@ export class Person implements Contract {
     const v = options('person.help', o, { seconds: ['positive', 3.5] }), t = new Task(), who = by as Person | null | undefined, me = this; if (!this.hurting) return FINISHED;
     if (!who) { this.recover(); return FINISHED; } if (!(who instanceof Person) || who === this) fail('person.help', 'that is nobody who could help', 'pass another person, deets.help(doc), or nothing to have it done at once.');
     who.tending = this; const h = this.hurting, over = () => !who.healthy || me.hurting !== h, beside = () => { const a = me.h * RAD, x = Math.cos(a) * 0.72, z = Math.sin(a) * 0.72, p = me.position, l = new Vector3(p.x - x, p.y, p.z - z), r = new Vector3(p.x + x, p.y, p.z + z), W = me.g.world, clear = (q: Vector3) => W.sees(tmp.set(p.x, p.y + 0.5, p.z), tmp2.set(q.x, p.y + 0.5, q.z)); return (clear(l) && l.distanceTo(who.position) < r.distanceTo(who.position)) || !clear(r) ? l : r; };
+    const at = (far: number): boolean => { const p = me.position, q = who.position; return q.distanceTo(p) < far && me.g.world.sees(tmp.set(q.x, q.y + 1.3, q.z), tmp2.set(p.x, q.y + 1.3, p.z), [me.riding]); }; // over a table and into the car he sits in, but through no wall and no shut door
     this.g.run(function* () {
       const go = who.goTo(beside(), { run: true, near: 0.3 }), since = me.g.time; yield () => go.done || over() || me.g.time - since > 25;
-      if (!over() && who.position.distanceTo(me.position) < 2) { const turned = who.face(me.position); yield () => turned.done || over(); if (!over()) { const work = who.act('fix', { seconds: v.seconds }), from = me.g.time; yield () => work.done || over(); if (!over() && me.g.time - from > v.seconds - 0.1 && !who.cuffed && who.position.distanceTo(me.position) < 2.4) me.recover(); } } // called away in the middle of it he has helped nobody
+      if (!over() && at(2)) { const turned = who.face(me.position); yield () => turned.done || over(); if (!over()) { const work = who.act('fix', { seconds: v.seconds }), from = me.g.time; yield () => work.done || over(); if (!over() && me.g.time - from > v.seconds - 0.1 && !who.cuffed && at(2.4)) me.recover(); } } // called away in the middle of it he has helped nobody
       if (who.tending === me) who.tending = null; t.end();
     });
     return t;
@@ -761,7 +766,7 @@ export class Person implements Contract {
     if (this.limp && this.fellAt.distanceToSquared(this.position) > 1e-4) { this.limp.shift(tmp.subVectors(this.position, this.fellAt)); this.fellAt.copy(this.position); this.frozen = 0; } // a game may move the dead as well
     if (this.limp) { if (!this.limp.done) { this.limp.step(dt); this.limp.middle(this.position); this.fellAt.copy(this.position); this.exactly(dt); } b.advance(dt); return; }
     const told = follows(g) && !this.driven, led = told || this.driven; // on a copy that is told what happens nobody has a will of his own
-    if (!led) { this.mind?.step(dt); if (!this.minded) this.habit?.step(dt); }
+    if (!led) { this.mind?.step(dt); if (!this.minded) this.habit?.step(dt); } else if (told && this.trip) { const w = this.trip; w.stuck = this.speed > 0.2 ? 0 : w.stuck + dt; if (w.stuck > 0.8) { w.end(); this.trip = null; } } // the way he set out on when the world was built: here others say where he is, and once he stands it is over
     if (!this.alive) { if (!b.dead) this.die(tmp.set(0, 0, 0), null); if (this.seat) { b.sitting = true; b.advance(dt); } return; }
     if (!told) this.suffer(dt); if (!this.alive) return; if (!this.driven) b.crouch += ((this.low || (b.duck > 0.5 && !!this.trip) ? 1 : 0) - b.crouch) * ease(9, dt);
     if (this.line && g.time >= this.line.until) { b.fadeOut(this.line.layer, 0.5); this.line.end(); this.line = null; }

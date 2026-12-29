@@ -19,11 +19,11 @@ const slow = setTimeout, home = fs.mkdtempSync(path.join(os.tmpdir(), 'gecam-pac
 before(() => { (globalThis as any).setTimeout = (f: () => void) => setImmediate(f); }); // eight seconds of title are nobody's here
 after(() => { globalThis.setTimeout = slow; fs.rmSync(home, { recursive: true, force: true }); });
 
-/** A browser with a game in it whose run is over after `lasts` seconds. Whoever plays the scene 'hunt' himself is dead after one: only the title has something that saves him. */
-function wall(lasts = 60): any {
+/** A browser with a game in it whose run is over after `lasts` seconds. Whoever plays the scene 'hunt' himself is dead after `dies`: only the title has something that saves him. */
+function wall(lasts = 60, dies = 1): any {
   const asked: any[] = [], takes = [{ name: 'the stairs', seconds: 10, seed: 5 }, { name: 'the door', seconds: 10, seed: 5 }, { name: 'hunt', seconds: 12, seed: 5 }], run: any = { time: 0, over: null }; let what = '', end = lasts, shots = 0;
   const reel: any = { takes, want: null, named: (n: string) => { const t = takes.find((x) => x.name === n); if (!t) throw new Error(`There is no clip called "${n}"`); return t; }, sceneOf: (t: any) => ({ of: t.name }) };
-  const s: any = { run, stop() {}, screens: { closeAll() {}, sign() {}, reel }, engine: { due: false, photo: async () => new Uint8ClampedArray(4) }, step() { run.time += 1 / 60; if (run.time >= end) run.over = {}; }, async begin(_: boolean, seed?: number) { const name = s.asPlayer ? s.scene?.of : reel.want?.name; what = `${name ?? `world ${seed}`}${s.asPlayer ? '' : ', as the title plays it'}`; end = name === 'hunt' && s.asPlayer ? 1 : name ? 99 : lasts; run.time = 0; run.over = null; } };
+  const s: any = { run, stop() {}, screens: { closeAll() {}, sign() {}, reel }, engine: { due: false, photo: async () => new Uint8ClampedArray(4) }, step() { run.time += 1 / 60; if (run.time >= end) run.over = {}; }, async begin(_: boolean, seed?: number) { const name = s.asPlayer ? s.scene?.of : reel.want?.name; what = `${name ?? `world ${seed}`}${s.asPlayer ? '' : ', as the title plays it'}`; end = name === 'hunt' && s.asPlayer ? dies : name ? 99 : lasts; run.time = 0; run.over = null; } };
   Object.assign(G, { __gecamSession: s, gcWorth: () => 1 + (run.time % 7) / 10, ImageData: class {}, OffscreenCanvas: class { getContext(): any { return { putImageData() {} }; } async convertToBlob(): Promise<Blob> { return new Blob([`${what} at ${run.time.toFixed(1)}`]); } } });
   const page = { errors: [], goto: async () => {}, close: async () => {}, eval: async (f: unknown) => (/gcWorth = /.test(String(f)) ? undefined : /gcWorth\(\)/.test(String(f)) ? shots : 'title'), screenshot: async () => Buffer.from(`title ${++shots}`), evalWith: async (_: object, f: (o: any) => unknown, o: any) => { asked.push(o); return f(o); } };
   return { asked, newPage: async () => page, close: async () => {} };
@@ -36,6 +36,7 @@ test('the pictures an author names come in his order, in the world his players g
   assert.deepEqual(await of([12, ['the stairs', 3], ['the door', 4.5]], { seed: 37 }), ['world 37 at 12.0', 'the stairs at 3.0', 'the door at 4.5']);
   assert.deepEqual((await of([['the door', 4.5], 30, 12])).slice(1), ['world 1 at 30.0', 'world 1 at 12.0'], 'they are taken in one run, and stand as he wrote them');
   assert.deepEqual((await of([['hunt', 8], ['the door', 2]])).slice(1), ['hunt, as the title plays it at 8.0', 'the door at 2.0']); assert.match((await of(['hunt', 'the door']))[1]!, /^hunt, as the title plays it at/);
+  for (const [dies, want] of [[7.98, 'hunt, as the title plays it at 8.0'], [7.75, 'hunt, as the title plays it at 8.0'], [8.1, 'hunt at 8.0']] as const) assert.equal(words(await takeCovers(wall(60, dies), 'x.html', { covers: [['hunt', 8], 12], clips: CLIPS, seconds: 60 }))[1], want, `dead after ${dies} s`);
   const two = await of([12, 12]); assert.equal(new Set(two).size, 3, `the same second twice is one picture: ${two}`); await assert.rejects(of(['the stare']), /There is no clip called "the stare"/);
 });
 test('however short a run is there are three different pictures, each later than the one before', async () => {

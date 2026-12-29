@@ -46,7 +46,8 @@ export class Race implements Done {
   state: 'grid' | 'racing' | 'over' = 'grid';
   flag: 'red' | 'green' | 'yellow' | 'white' | 'chequered' = 'red';
   readonly laps: number;
-  readonly length: number;
+  /** Metres. On a road that ends it may get shorter once, when it turns green. */
+  length: number;
   time = 0;
   /** Seconds to the start; counts down. */
   countdown: number;
@@ -152,7 +153,7 @@ export class Race implements Done {
     for (const s of this.list) { const c = s.car as unknown as Car; if (home(s) || c.gone) continue; const q = onLine(c, l, now), step = l.ahead(s.at, q.d); if (Math.abs(step) < 60) s.distance += step; s.at = q.d; while (s.trail.length * 25 <= s.distance) s.trail.push(this.time); } this.places();
   }
   private held(): void { for (const s of this.list) { if (s.left) continue; const c = s.car as unknown as Car; c.waiting = true; c.controls.brake = 1; c.controls.handbrake = true; } }
-  private off(): void { for (const s of this.list ?? []) { if (s.left) continue; const c = s.car as unknown as Car; c.waiting = false; c.controls.handbrake = false; c.controls.brake = 0; if (this.anywhere) s.at = onLine(c, this.line, this.v.time).d; } }
+  private off(): void { for (const s of this.list ?? []) { if (s.left) continue; const c = s.car as unknown as Car; c.waiting = false; c.controls.handbrake = false; c.controls.brake = 0; if (!this.anywhere) continue; s.at = onLine(c, this.line, this.v.time).d; if (!this.line.closed) this.length = Math.min(this.length, this.line.length - 20 - s.at); } } // whoever has rolled on has less road before him, and nobody can race beyond its end
   private places(): void {
     const l = this.line; this.list.sort((a, b) => +a.out - +b.out || (a.finished !== null && b.finished !== null && Math.abs(a.distance - b.distance) < 1 ? a.finished - b.finished : b.distance - a.distance)); const first = this.list[0];
     this.list.forEach((s, i) => { s.place = i + 1; const k = Math.max(0, Math.floor(s.distance / 25)); s.down = this.laps && !s.out ? Math.max(0, Math.floor((first.distance - s.distance) / l.length)) : 0; s.gap = i && first.trail[k] !== undefined ? Math.max(0, this.time - first.trail[k]) : 0; if (s.finished !== null && first.finished !== null) s.gap = Math.max(0, s.finished - first.finished); });

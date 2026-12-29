@@ -28,8 +28,10 @@ export class Falling {
   private map = new DataTexture(this.top, N, N, RedFormat, FloatType);
   private owner = new Int32Array(N * N * 2).fill(2 ** 30);
   private cursor = 0;
-  /** What `built` said last, and how many columns are still to be asked again since. */
-  private known = 0; private stale = 0;
+  /** What `built` said last, how many columns are still to be asked again since, and which was the last: it goes round and round, or where somebody builds and builds the same ones would never have their turn. */
+  private known = 0; private stale = 0; private again = 0;
+  /** The column the camera stands in, and whether all round it are known: then there is nothing to look for until it stands in another one. */
+  private readonly mid = new Vector2(1e9, 0); private whole = false;
   private started = false;
   private centre = new Vector2(1e9, 0);
   private u = { off: uniform(new Vector3()), vel: uniform(new Vector3()), cam: uniform(new Vector3()), move: uniform(new Vector3()), ahead: uniform(new Vector3()), amount: uniform(0), snow: uniform(0), pixel: uniform(0.002), shutter: uniform(1 / 60), time: uniform(0), flash: uniform(new Vector3()), candela: uniform(new Vector3()), box: uniform(new Vector3()), axis: uniform(new Vector3(1, 0, 0)), shelter: uniform(0) };
@@ -109,15 +111,16 @@ export class Falling {
   /** Keeps the map of roofs round the camera: only columns that come into reach are asked for, some per step. */
   private survey(cam: Vector3, budget: number, anew: boolean): void {
     const cx = Math.floor(cam.x / CELL), cz = Math.floor(cam.z / CELL), h = N >> 1, o = this.owner;
-    let left = budget, changed = anew; if (anew) { this.top.fill(FAR); o.fill(2 ** 30); for (let x = cx - NEAR; x < cx + NEAR; x++) for (let z = cz - NEAR; z < cz + NEAR; z++) { const i = wrap(x) + N * wrap(z); o[i * 2] = x; o[i * 2 + 1] = z; this.look(i); } }
     const built = this.world.built?.() ?? 0; if (built !== this.known) { this.known = built; if (this.started) this.stale = N * N; }
-    for (let k = 0; k < N * N && left > 0; k++) {
+    let left = anew ? 0 : budget, changed = anew; if (anew) { this.stale = 0; this.top.fill(FAR); o.fill(2 ** 30); for (let x = cx - NEAR; x < cx + NEAR; x++) for (let z = cz - NEAR; z < cz + NEAR; z++) { const i = wrap(x) + N * wrap(z); o[i * 2] = x; o[i * 2 + 1] = z; this.look(i); } }
+    if (anew || cx !== this.mid.x || cz !== this.mid.y) { this.whole = false; this.mid.set(cx, cz); }
+    if (!this.whole) { let k = 0; for (; k < N * N && left > 0; k++) {
       const i = this.cursor; this.cursor = (this.cursor + 1) % (N * N);
       const gx = i % N, gz = (i - gx) / N, wx = cx + (wrap(gx - cx + h) - h), wz = cz + (wrap(gz - cz + h) - h);
       if (o[i * 2] === wx && o[i * 2 + 1] === wz) continue;
       o[i * 2] = wx; o[i * 2 + 1] = wz; this.look(i); left--; changed = true;
-    }
-    if (left === budget) for (let n = Math.min(this.stale, 120); n > 0; n--) { this.look(--this.stale); changed = true; } // a roof has come or gone: whoever stands still is told as well, a few columns in each step
+    } this.whole = k === N * N; }
+    for (let n = Math.min(this.stale, 120, left); n > 0; n--) { this.stale--; this.again = (this.again + 1) % (N * N); this.look(this.again); changed = true; } // a roof has come or gone: whoever stands still is told as well, a few columns in each step
     if (changed) this.map.needsUpdate = true;
   }
   /** Is this point under the open sky? */

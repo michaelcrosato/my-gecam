@@ -61,10 +61,10 @@ class Rig {
     const v = options('cam.mount', o, { look: ['array', [0, 0]], fov: 'positive?', stiff: ['number', 0.6] }), car = (on as any)?.isObject3D || !(on as any)?.controls ? null : (on as Vehicle), man = !car && typeof (on as any)?.joint === 'function' ? (on as unknown as Person) : null;
     if (man) fail('cam.mount', `${man.name} is a person, not a vehicle`, `hang it on a joint, a person's front is +Z: g.cam.mount(${man.name.toLowerCase()}.joint('head'), [0, 0.12, 0.15], { look: [180, 0] }).`);
     if (!on || (!car && !(on as any).isObject3D)) fail('cam.mount', 'there is nothing to mount on', 'pass a vehicle from g.vehicles.add() or a three.js object first.');
-    if (v.look.length !== 2 || !v.look.every(Number.isFinite)) fail('cam.mount', `look is ${JSON.stringify(v.look)}`, 'give degrees to the right and up: { look: [180, 0] } looks back.'); if (v.fov >= 170) fail('cam.mount', `a lens that takes in ${v.fov} degrees`, 'below 170; 90 is very wide already.');
+    if (v.look.length !== 2 || ![...v.look].every(Number.isFinite)) fail('cam.mount', `look is ${JSON.stringify(v.look)}`, 'give degrees to the right and up: { look: [180, 0] } looks back.'); if (v.fov >= 170) fail('cam.mount', `a lens that takes in ${v.fov} degrees`, 'below 170; 90 is very wide already.');
     let base = car ? car.object : (on as Object3D), where = new Vector3();
     if (typeof at === 'string') { if (!car) fail('cam.mount', `"${at}" is a mount name, but this is not a vehicle`, 'give the point in the object\'s own space instead: [x, y, z].'); base = car.mount(at); }
-    else { const p = (at as unknown as Vector3)?.isVector3 ? (at as unknown as Vector3).toArray() : at; if (!Array.isArray(p) || p.length !== 3 || !p.every(Number.isFinite)) fail('cam.mount', `the place is ${JSON.stringify(p)}`, "give three numbers in the object's own space, metres to the right, up and back: [0, 1.2, -2]."); where.fromArray(p); }
+    else { const p = (at as unknown as Vector3)?.isVector3 ? (at as unknown as Vector3).toArray() : at; if (!Array.isArray(p) || p.length !== 3 || ![...p].every(Number.isFinite)) fail('cam.mount', `the place is ${JSON.stringify(p)}`, "give three numbers in the object's own space, metres to the right, up and back: [0, 1.2, -2]."); where.fromArray(p); }
     const h = new Mounted(base, where, v.look, Math.min(1, Math.max(0, v.stiff)), () => ({ rpm: car?.rpm ?? 0, load: car ? Math.abs(car.controls.throttle) : 0, rough: car ? Math.min(3, Math.abs(car.speed) / 45 + Math.max(0, Math.abs(car.speed) - 50) / 80) : 0 }), this.seed++);
     h.upright = car?.object ?? null; this.set(h); this.view.electronics.outlook = !!car;
     const fov = v.fov ?? (typeof at === 'string' ? (base.userData.fov as number | undefined) : undefined); // some mounts bring a lens of their own
@@ -150,6 +150,7 @@ class Rig {
   }
   /** Where a point is in a picture that takes in so much: 0..1 across and down. */
   protected framed(p: Vector3, s: Slopes, bend: number, seen = true): { x: number; y: number; size: number } | null {
+    if (typeof p?.x !== 'number') fail('cam', `${JSON.stringify(p)} is no point`, 'inFrame, maySee and onScreen want a Vector3: g.world.point([0, 1, 30]) makes one of a place.');
     const q = _at.copy(p).sub(this.eye.position).applyQuaternion(_back.copy(this.eye.quaternion).invert());
     if (q.z > -0.05) return null;
     const u = q.x / -q.z / s.x, v = q.y / -q.z / s.y, k = straighten(u, v, s.x / s.y, bend), x = 0.5 + (u * k) / 2, y = 0.5 - (v * k) / 2;
@@ -273,7 +274,7 @@ export class Cam extends Rig implements CamPart {
     if (e.panes?.length > 1 || (this.view as unknown as Blind).blind) { const rig = new InsetRig(this.g, new Blind(this.view.model) as unknown as View, { position: new Vector3(), quaternion: new Quaternion() }); this.insets.push(rig); return rig; }
     const eye = { position: new Vector3(), quaternion: new Quaternion() }, { value: view, free } = e.gpu.owned(() => new View(e.renderer, e.gpu, this.view.model, 288, 196, { ...LIGHT_QUALITY.low, cacheCells: 1 << 15 })), rig = new InsetRig(this.g, view, eye);
     const extra = { view, eye, every: 2, get on() { return rig.on && !!rig.holder; } }; e.extra.push(extra as any);
-    this.insets.push(rig); this.free = () => { const i = e.extra.indexOf(extra as any); if (i >= 0) e.extra.splice(i, 1); this.view.recorder.setInset(null); void e.device.queue.onSubmittedWorkDone().catch(() => {}).then(() => { free(); view.gbuffer.dispose(); }); };
+    this.insets.push(rig); this.free = () => { const i = e.extra.indexOf(extra as any); if (i >= 0) e.extra.splice(i, 1); this.view.recorder.dropInset(view.recorder.picture); void e.device.queue.onSubmittedWorkDone().catch(() => {}).then(() => { free(); view.gbuffer.dispose(); }); };
     this.view.recorder.setInset({ texture: view.recorder.picture, corner: () => {
       const c = v.corner ?? ((this.stampSpec?.corner ?? { camcorder: 'bl', cctv: 'bl', dashcam: 'br', bodycam: 'tr' }[this.stampSpec?.style ?? 'dashcam']) === 'bl' ? 'br' : 'bl');
       return this.g.demo && tongue.dir === 'rtl' ? (`${c[0]}${c[1] === 'l' ? 'r' : 'l'}` as typeof c) : c; // on the title the menu stands where lines begin: at the right in Arabic, and there it would lie on it
@@ -292,12 +293,14 @@ export class Cam extends Rig implements CamPart {
 
   /** Whoever a game has asked about in the last seconds: where he was in the picture, and how much he moves in it. */
   private tracks = new Map<Target, { x: number; y: number; asked: number; moves: number }>();
-  private headOf(t: Target): Vector3 { return typeof (t as Person).joint === 'function' ? (t as Person).joint('head').getWorldPosition(new Vector3()) : placeOf(t, new Vector3()).add(new Vector3(0, 0.6, 0)); }
+  /** Whose head and face it is about: his own, or those of the body a player wears or of the figure that stands for him. */
+  private bodyOf(t: Target): Person | null { const p = t as unknown as { joint?: unknown; figure?: Person | null }; return typeof p.joint === 'function' ? (t as Person) : typeof p.figure?.joint === 'function' ? p.figure : null; }
+  private headOf(t: Target): Vector3 { const own = (t as unknown as { head?: Vector3 }).head; return this.bodyOf(t)?.joint('head').getWorldPosition(new Vector3()) ?? (own?.isVector3 ? own.clone() : placeOf(t, new Vector3()).add(new Vector3(0, 0.6, 0))); }
   shot(who: Target): Shot {
     const t = isTarget(who) ? who : this.target(who, 'cam.shot'); /* one of several who share this picture is asked about as himself, though he is never filmed alone */ if (t instanceof Vector3) fail('cam.shot', 'that is a place', 'pass a person, a vehicle or an object; for a place use cam.inFrame(point).');
-    const man = typeof (t as Person).joint === 'function' ? (t as Person) : null, head = this.headOf(t), f = this.inFrame(head, { seen: false }), k = this.tracks.get(t) ?? { x: f?.x ?? 0.5, y: f?.y ?? 0.5, asked: 0, moves: 0.2 }; k.asked = this.g.time; this.tracks.set(t, k);
+    const man = this.bodyOf(t), human = !!man || !!(t as unknown as { head?: Vector3 }).head?.isVector3, head = this.headOf(t), f = this.inFrame(head, { seen: false }), k = this.tracks.get(t) ?? { x: f?.x ?? 0.5, y: f?.y ?? 0.5, asked: 0, moves: 0.2 }; k.asked = this.g.time; this.tracks.set(t, k);
     const h = ((man?.heading ?? 0) * Math.PI) / 180, to = this.eye.position.clone().sub(head).setY(0).normalize(), made = (this.g as any).made as Map<string, any> | undefined, me = this.g.player, all = playersOf(this.g);
-    return rate({ seen: !!f && this.g.world.sees(this.eye.position, head, [t, (t as Person).object, me, me.person, ...(all.length > 1 ? all.flatMap((p) => [p, p.person, p.double]) : [])].filter(Boolean)), x: f?.x ?? 0, y: f?.y ?? 0, size: (f?.size ?? 0) * (man ? 1.75 : 1), face: man ? Math.sin(h) * to.x - Math.cos(h) * to.z : 0.5, steady: 1 - Math.min(1, k.moves / 0.9), lux: (this.lamp || me.torch.on ? 4 : 0) + (made?.get('people')?.lightAt?.(head) ?? (this.g.sky.night ? 1 : 500)) });
+    return rate({ seen: !!f && this.g.world.sees(this.eye.position, head, [t, (t as Person).object, man, man?.object, me, me.person, ...(all.length > 1 ? all.flatMap((p) => [p, p.person, p.double]) : [])].filter(Boolean)), x: f?.x ?? 0, y: f?.y ?? 0, size: (f?.size ?? 0) * (human ? 1.75 : 1), face: man ? Math.sin(h) * to.x - Math.cos(h) * to.z : 0.5, steady: 1 - Math.min(1, k.moves / 0.9), lux: (this.lamp || me.torch.on ? 4 : 0) + (made?.get('people')?.lightAt?.(head) ?? (this.g.sky.night ? 1 : 500)) });
   }
   private follow(dt: number): void {
     for (const [t, k] of this.tracks) {
@@ -307,7 +310,7 @@ export class Cam extends Rig implements CamPart {
   }
 
   /** The run is over, or another camera system takes over: the second picture is not taken any more, and gives its memory on the graphics card back once nobody draws with it; its lamps go out. */
-  end(): void { const { free } = this; this.free = null; free?.(); this.infra.removeFromParent(); this.top?.removeFromParent(); }
+  end(): void { this.cuts(); const { free } = this; this.free = null; free?.(); this.infra.removeFromParent(); this.top?.removeFromParent(); }
   private free: (() => void) | null = null;
 
   private fingers = new Fingers(this.g, this);

@@ -55,6 +55,8 @@ export class Bits {
     if (o.color) { pool.mesh.setColorAt(i, o.color); pool.mesh.instanceColor!.needsUpdate = true; }
     this.put(pool, i, b);
   }
+  /** What lies below it; `from`: not from lower down than that, for it may be through it already. */
+  private asks(b: Bit, from = -Infinity): void { this.rays++; const g = this.ground(v.copy(b.p).setY(Math.max(b.p.y, from))); b.floor = g.y; b.surface = g.surface; b.checked.set(b.p.x, 0, b.p.z); }
   private put(pool: Pool, i: number, b: Bit): void { pool.mesh.setMatrixAt(i, m.compose(b.p, b.q, b.s)); pool.moving = 2; }
 
   step(dt: number, wx = 0, wz = 0): void {
@@ -77,12 +79,13 @@ export class Bits {
           this.put(pool, i, b);
           continue;
         }
-        if (Math.hypot(b.p.x - b.checked.x, b.p.z - b.checked.z) > 0.4 && this.rays < 10) { this.rays++; const g = this.ground(b.p); b.floor = g.y; b.surface = g.surface; b.checked.set(b.p.x, 0, b.p.z); }
+        if (Math.hypot(b.p.x - b.checked.x, b.p.z - b.checked.z) > 0.4 && this.rays < 10) this.asks(b);
         b.v.y -= 9.81 * dt;
         if (kind === 'leaf') { const f = Math.min(1, 3.2 * dt); b.v.x += (wx * 0.8 + Math.sin(b.age * 5 + i) * 0.7 - b.v.x) * f; b.v.z += (wz * 0.8 + Math.cos(b.age * 4.3 + i * 2) * 0.7 - b.v.z) * f; b.v.y -= b.v.y * Math.min(1, 7 * dt); } else if (b.drag) b.v.multiplyScalar(1 - Math.min(0.9, b.drag * dt));
         b.p.addScaledVector(b.v, dt);
         const a = b.w.length() * dt;
         if (a > 1e-5) b.q.premultiply(q.setFromAxisAngle(v.copy(b.w).normalize(), a)).normalize();
+        if (b.p.y < b.floor + half && b.v.y < 0 && b.checked.x > 1e8) this.asks(b, b.floor); // nobody comes down on a floor that was only guessed
         if (b.p.y < b.floor + half && b.v.y < 0) {
           const hard = -b.v.y;
           if (b.landed++ === 0) this.onLand?.(kind, b.p, b.surface, hard);

@@ -14,13 +14,13 @@ export const crowded = (e: unknown): boolean => e instanceof CardFull || /OutOfM
  * for testers. It names nobody and says nothing about where the page came from. `session` is null if things went wrong before there was one.
  */
 export function report(session: Session | null, error?: unknown): string {
-  /** Where the page lies stands in every line of a stack, and with a file on somebody's disk his name: the place in it is all that counts. A helper made of an address has its whole text in there. */
-  const nowhere = (t: string): string => t.trim().replace(/\bdata:\S*(?=:\d+:\d+\)?(?:\s|$))/g, 'page').replace(/(?:blob:)?\b[a-z][a-z-]+:\/\/[^\s)]*?(?=(?::\d+){1,2}(?:[\s)]|$)|[\s)]|$)/gi, 'page');
+  /** Where the page lies stands in every line of a stack, and with a file on somebody's disk his name: the place in it is all that counts. A folder may have a bracket in its name; a helper made of an address has its whole text in there. */
+  const nowhere = (t: string): string => t.trim().replace(/\bdata:\S*(?=:\d+:\d+\)?(?:\s|$))/g, 'page').replace(/(?:blob:)?\b[a-z][a-z-]+:\/\/(?:\S*?(?=(?::\d+){1,2}(?:[\s),]|$))|\S*[^\s),.;:])/gi, 'page');
   const lines: string[] = [], page = pageScreen(), title = session?.spec.title ?? document.title, run = session?.run as any;
   if (error !== undefined) { const e = error as { message?: string; stack?: string }, stack = String(e?.stack ?? '').split('\n').filter((l) => /^\s*at |@/.test(l)).slice(0, 5).map((l) => `  ${nowhere(l)}`); lines.push(`${title}: ${nowhere(String(e?.message ?? error))}`, ...stack); } else lines.push(title);
   if (page?.build) lines.push(`build ${page.build}`);
   if (session && run) {
-    const names: string[] = run.round ? [...run.seats, ...run.round.players].map((p: { name: string }) => p.name).filter(Boolean) : [], last = (run.journal as [number, string][]).slice(-3).map(([t, w]) => `${t.toFixed(1)} ${names.reduce((all, name) => all.split(name).join('somebody'), w)}`).join(' | '); // of those who play over the net, too
+    const names: string[] = run.round ? [...run.seats, ...run.round.players].map((p: { name: string }) => p.name).filter(Boolean).sort((a, b) => b.length - a.length) : [], last = (run.journal as [number, string][]).slice(-3).map(([t, w]) => `${t.toFixed(1)} ${names.reduce((all, name) => all.split(name).join('somebody'), w)}`).join(' | '); // of those who play over the net, too
     lines.push(`seed ${run.seed}, ${run.demo ? 'the title' : `try ${session.tries}`}${session.checkpoint ? `, from "${session.checkpoint.name}"` : ''}, ${run.time.toFixed(1)} s into the run`, ...(session.choices.words ? [`chosen: ${session.choices.words}`] : []), ...(session.dev.words ? [`changed by hand: ${session.dev.words}`] : []), ...(last ? [`last: ${last}`] : []));
   }
   const pads = Array.from(gamepads()).flatMap((p) => (p ? [p.id.replace(/\s*\(.*$/, '')] : []));

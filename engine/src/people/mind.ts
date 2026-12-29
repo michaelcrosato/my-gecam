@@ -1,6 +1,6 @@
 import { Vector3 } from 'three/webgpu';
 import type { Game, Place, Squad, Target } from '../contract.ts';
-import { gunNamed } from '../action/guns.ts';
+import { gunNamed, gunOf } from '../action/guns.ts';
 import { fail, options } from '../core/errors.ts';
 import { J } from './rig.ts';
 import type { People } from './index.ts';
@@ -89,7 +89,7 @@ export abstract class Watcher {
   end(): void {}
 }
 
-/** Ways to hold what is surely no gun. A thing of the game's own may be one. */
+/** Ways to hold what is surely no gun. A thing of the game's own may be one, and is if it has a muzzle; nothing of the library or of ours is that no gun has the name of, a bag or a suitcase. */
 const NO_GUN = /^(cup|flat|torch|mic|radio|camera|club|ball|box)$/;
 /** An armed mind: watches, warns, takes cover, fires in bursts, reloads, retreats, gives up. Never sees or shoots through walls. */
 export class Fighter extends Watcher {
@@ -108,8 +108,9 @@ export class Fighter extends Watcher {
     super(p, g, people, others); this.skill = Math.min(1, Math.max(0, x.skill)); this.courage = Math.min(1, Math.max(0, x.courage)); this.arm = armOf(x.weapon); this.rounds = this.arm.rounds; this.warns = x.warns ?? this.courage < 0.85; this.holds = x.hold;
     if (x.from) { const to = p.position.clone(); p.position.copy(g.world.point(x.from)); p.heading = g.world.heading(to, p.position); this.coming = { to, since: 0 }; }
     p.unsteady = 0.05 - 0.036 * this.skill;
-    const had = p.body.held.right; if (had && NO_GUN.test(had.kind)) { if (had.kind === 'torch' && !this.arm.long && !p.holding('left')) { p.hold(null); p.hold(had.object, 'left'); } else p.drop(); } // nobody shoots with a cup
-    if (!p.holding()) { if ((g as any).assets?.source?.items?.[x.weapon]) p.hold(x.weapon); else { const t = SMALL.gun(); t.name = x.weapon; t.userData.hold = this.arm.long ? 'long' : 'pistol'; p.hold(t); } }
+    const had = p.body.held.right, items = (g as any).assets?.source?.items, of = had?.object.name ?? ''; if (had && p.gun !== had.object && (NO_GUN.test(had.kind) || (!gunOf(of) && (of in SMALL || items?.[of])))) { if (had.kind === 'torch' && !this.arm.long && !p.holding('left')) { p.hold(null); p.hold(had.object, 'left'); } else p.drop(); } // nobody shoots with a cup
+    const { left } = p.body.held; if (!p.holding() && left && p.gun === left.object) { p.hold(null, 'left'); p.hold(left.object); } // he shoots with his right hand
+    if (!p.holding()) { if (items?.[x.weapon]) p.hold(x.weapon); else { const t = SMALL.gun(); t.name = x.weapon; t.userData.hold = this.arm.long ? 'long' : 'pistol'; p.hold(t); } }
   }
   protected override get wary(): boolean { return this.state !== 'calm'; }
   get done(): boolean { return this.state === 'gave up' || !this.p.alive; }

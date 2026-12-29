@@ -123,6 +123,10 @@ test('something that goes while the lasting tree is being built, and whose numbe
 test('a mesh that is a new shape in every picture may go on for as long as it likes', async () => {
   const { w, put, see } = await synced(), g = new THREE.PlaneGeometry(), o = new THREE.Mesh(g); for (let i = 1; i <= THINGS + 2000; i++) { g.attributes.position!.setZ(0, (i % 2) / 10); g.attributes.position!.needsUpdate = true; put(o); }
   assert.equal(w.stats.still, 1); assert.equal(see(0.1), false);
+  const many = await synced(), all = Array.from({ length: 600 }, () => new THREE.Mesh(new THREE.PlaneGeometry())), flock = new THREE.Group().add(...all); for (let i = 1; i <= 80; i++) { for (const m of all) { m.geometry.attributes.position!.setZ(0, (i % 2) / 10); m.geometry.attributes.position!.needsUpdate = true; } many.put(flock); } assert.equal(many.w.stats.still, 600, 'and six hundred of them');
+});
+test('light notices when a part of a shape gets another of its materials, though there are as many parts as before', async () => {
+  const { put, see } = await synced(), g = new THREE.PlaneGeometry(), m = [new THREE.MeshStandardMaterial(), new THREE.MeshStandardMaterial()], o = new THREE.Mesh(g, m); m[1]!.userData.surface = { noShadow: true }; for (const [slot, open] of [[0, false], [1, true], [0, false]] as const) { g.clearGroups(); g.addGroup(0, 6, slot); put(o); assert.equal(see(0.1), open, `${slot}`); }
 });
 test('light notices another list of corners, and when nothing or something else is drawn of a shape', async () => {
   const { put, see } = await synced(), g = new THREE.PlaneGeometry(), o = new THREE.Mesh(g), both = (): boolean[] => { put(o); return [see(0.1), see(4.1)]; };
@@ -136,5 +140,5 @@ test('nets hang once, each as dense as it is; and what is pressed flat is in nob
   const { w, put } = await synced(), shape = { pos: new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0, 2, 0, 0, 3, 0, 0, 2, 1, 0]), nrm: new Float32Array(18), uv: new Float32Array(12), slot: new Uint16Array([0, 1]) }, nets = [0.1, 0.9].map((lets) => { const m = new THREE.MeshStandardMaterial(); m.userData.surface = { lets }; return m; });
   const i = w.add(w.mesh(shape, nets), [1, 2], [1, 0, 0, 40, 0, 1, 0, 0, 0, 0, 1, 0], 0); w.commit(); assert.deepEqual([40.2, 42.2].map((x) => w.clear({ x, y: 0.2, z: 1 }, { x, y: 0.2, z: -1 })), [false, true]); w.drop(i);
   const curtain = new THREE.Mesh(new THREE.PlaneGeometry()); (curtain.material as THREE.Material).userData.surface = { lets: 0.55 }; put(curtain); assert.deepEqual([-0.001, 0, 0.001].map((x) => w.clear({ x, y: 0, z: 1 }, { x, y: 0, z: -1 })), [true, true, true], 'through the edge between its two triangles as well');
-  const flat = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 2)); flat.scale.set(1, 0, 1); put(flat); assert.equal(w.clear({ x: 0.1, y: -2, z: 0.1 }, { x: 0.1, y: 2, z: 0.1 }), true); assert.ok([...(w as any).rec.slice(0, 48)].every(Number.isFinite));
+  const flat = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 2)); flat.scale.set(1, 0, 1); put(flat); assert.equal(w.clear({ x: 0.1, y: -2, z: 0.1 }, { x: 0.1, y: 2, z: 0.1 }), true); const quick = (w as any).bench.rec.slice(0, (w as any).quick.length * REC * 4); assert.ok(quick.length > 0 && [...quick].every(Number.isFinite));
 });

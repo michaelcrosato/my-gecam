@@ -15,6 +15,9 @@ test('pictures stand in the file in the order in which they were taken, in whate
   const r = await recorder(), maps: (() => void)[] = []; P.mapAsync = () => new Promise<void>((ok) => { maps.push(ok); }); for (let i = 0; i < 4; i++) r.frame(picture, i / 60); for (const i of [0, 2, 1, 3]) { maps[i]!(); await turn(); }
   const b = Buffer.from(await r.clip().blob.arrayBuffer()), at = b.indexOf('stts'); assert.deepEqual(Array.from({ length: b.readUInt32BE(at + 8) }, (_, i) => [b.readUInt32BE(at + 12 + i * 8), b.readUInt32BE(at + 16 + i * 8)]), [[4, 1500]]);
 });
+test('when the first picture cannot be read while others are on their way already, the next one opens the film', async () => {
+  const r = await recorder(), maps: { ok(): void; no(e: Error): void }[] = []; P.mapAsync = () => new Promise<void>((ok, no) => { maps.push({ ok, no }); }); for (let i = 0; i < 4; i++) r.frame(picture, i / 60); maps[0]!.no(new Error('no room')); for (const m of maps.slice(1)) m.ok(); await r.flush(); assert.equal(r.stats.encoded, 3); assert.ok(r.clip().blob.size > 0); P.mapAsync = real;
+});
 test('pictures that cannot be read are left out, and it goes on; an encoder that is gone keeps no picture open', async () => {
   P.mapAsync = real; const said: string[] = [], r = await recorder(said), take = async (from: number, to: number): Promise<void> => { for (let i = from; i < to; i++) { r.frame(picture, i / 60); await turn(); } }; await take(0, 3); assert.equal(r.stats.encoded, 3);
   P.mapAsync = async () => { throw new Error('no room'); }; await take(3, 100); P.mapAsync = real; await take(100, 103); assert.equal(r.stats.encoded, 6); assert.equal(r.stats.droppedBusy, 0); assert.equal(said.length, 97); broken = true; await take(103, 104); broken = false; assert.equal(open, 0); assert.match(r.failed.message, /gone/); assert.equal(r.free.length, r.all.length);

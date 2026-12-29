@@ -51,7 +51,7 @@ export class StillDraws {
       }
     }
     r.renderObject(object, scene, camera, geometry, material, group, lights, clipping, pass); this.stats.whole++;
-    const mesh = object as Mesh; if (!mesh.isMesh || (mesh as any).isBatchedMesh || mesh.morphTargetInfluences?.length || object.onBeforeRender !== NOTHING || object.onAfterRender !== DONE) return;
+    const mesh = object as Mesh; if (!mesh.isMesh || (mesh as any).isBatchedMesh || mesh.morphTargetInfluences?.length || object.onBeforeRender !== NOTHING || object.onAfterRender !== DONE) { if (d) d.ro = null; return; } // what such a function has changed must not be kept for when it is gone
     // What that has left behind is used from the next picture on.
     const ro = r._objects.get(object, material, scene, camera, lights, context, clipping, pass), kind = this.kind(ro); if (kind.called || !r._pipelines.isReady(ro)) return;
     if (!d) { d = { group, context, at: new Float64Array(16), versions: [], shown: [], laid: [], told: [] } as unknown as Draw; if (list) list.push(d); else this.known.set(object, [d]); }

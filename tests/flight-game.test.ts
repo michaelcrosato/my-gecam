@@ -268,7 +268,10 @@ describe('between two flights', () => {
 describe('what was wrong with them once more', () => {
   const road = (z0: number, z1: number, wide = 20) => ({ length: Math.abs(z1 - z0), closed: false, lanes: 1, laneWidth: wide, at: (d: number, side = 0) => ({ point: new Vector3(side, 0, z0 + Math.sign(z1 - z0) * d), heading: z1 < z0 ? 0 : 180 }), nearest(q: Vector3) { const d = Math.max(0, Math.min(this.length, (q.z - z0) * Math.sign(z1 - z0))); return { ...this.at(d), distance: d }; } }) as any;
   test('a helicopter arrives: at the end of a route, and beside whom it joins', () => {
-    const g = airfield(); g.sky.wind.speed = 0; const h = add(g, 'helicopter', { at: [0, 100, 0], speed: 20 }), way = h.fly(road(0, -300), { height: 100 }); for (let i = 0; i < 2400 && !way.done; i++) g.tick(); assert.ok(way.done, 'it hovers at the end for ever'); const other = add(g, 'trainer', { at: [0, 300, 200], speed: 50, pilot: false }), beside = h.join(other); for (let i = 0; i < 3000 && !beside.done; i++) g.tick(); assert.ok(beside.done);
+    const g = airfield(); g.sky.wind.speed = 0; const h = add(g, 'helicopter', { at: [0, 100, 0], speed: 20 }), way = h.fly(road(0, -300), { height: 100 }); for (let i = 0; i < 2400 && !way.done; i++) g.tick(); assert.ok(way.done, 'it hovers at the end for ever'); const f = airfield(); floor(f); f.sky.wind.speed = 0; const other = add(f, 'trainer', { at: [0, -300], pilot: false }), k = add(f, 'helicopter', { at: [0, 0], pilot: false }), beside = k.join(other, { right: 30, up: 60 }); for (let i = 0; i < 4800 && !beside.done; i++) f.tick(); assert.ok(beside.done && Math.hypot(k.position.x - 30, k.position.z + 285) < 26 && Math.abs(k.position.y - 60) < 30, `${k.position.toArray().map((x) => x.toFixed(0))}`);
+  });
+  test('it has not arrived a kilometre beside the end of the road, nor a kilometre below the one it joins', () => {
+    const g = airfield(), h = add(g, 'helicopter', { at: [1000, 100, -295], speed: 20, pilot: false }), way = h.fly(road(0, -300), { height: 100 }); g.tick(); assert.equal(way.done, false); const w = add(g, 'trainer', { at: [h.position.x - 25, h.position.y + 1000, h.position.z - 15], speed: 20, pilot: false }), beside = h.join(w); g.tick(); assert.equal(beside.done, false);
   });
   test('whoever has arrived has arrived, also when he flies on; and nobody waits for one that is gone, or for a guest who is sent away', () => {
     const g = airfield(), a = add(g, 'trainer', { at: [0, 300, 0], speed: 50, pilot: false }), d = a.flyTo([0, -250]); g.tick(300); assert.ok(d.done); g.tick(300); assert.ok(d.done, 'and then no more'); assert.equal(a.wheels, true, 'wheels that do not fold are out');
@@ -292,6 +295,18 @@ describe('what was wrong with them once more', () => {
     const a = add(airfield(), 'bush_plane', { at: [0, 0, 0] }) as any, p = a.craft.panel; for (let i = 0; i < 2280; i++) { a.flight.now.heading = (350 + i / 6) % 360; a.read(1 / 60); if (i < 60) continue; const off = Math.abs(((((p.cards[0].rotation.z * 180) / Math.PI - a.flight.now.heading) % 360) + 540) % 360 - 180); assert.ok(off < 5, `${off} degrees at ${a.flight.now.heading}`); }
     const g = airfield(), jet = add(g, 'jet_fighter', { at: [0, 0, 0] }) as any; jet.fail('electrics'); g.engine.eye.position.copy(jet.position); for (let i = 0; i < 4; i++) { g.tick(); jet.frame(1 / 60); } assert.equal(jet.craft.headUp.mesh.visible, false);
   });
+  test('whoever has got out of a jet after a shot from his seat is there again, and stays when it is taken away', () => {
+    const g = airfield(), a = add(g, 'jet_fighter', { at: [0, 0], pilot: 'man' }), p = a.pilot as any; g.cam.holder = { on: a.mount('driver') }; g.tick(); a.frame(1 / 60); assert.equal(p.object.visible, false); p.ride(null); g.tick(); a.frame(1 / 60); assert.equal(p.object.visible, true);
+    const [out, sits] = [true, false].map((goes) => { const b = add(g, 'trainer', { at: [40, 0], pilot: 'man' }), q = b.pilot as any; g.tick(); if (goes) q.ride(null); b.remove(); return q.alive; }); assert.deepEqual([out, sits], [true, false]);
+  });
+  test('cloud round a small picture does not fog the large one, but whoever flies in it sees white', () => {
+    const g = airfield() as any; g.sky.weather = 'overcast'; const a = add(g, 'trainer', { at: [0, 1300, 0], speed: 55, pilot: false }) as any, air = () => { g.engine.air.density = 0; g.tick(); a.frame(1 / 60); assert.ok(a.flight.sample.cloud > 0.5); return g.engine.air.density; }; g.engine.extra = [{ on: true, eye: { position: a.position }, view: { model: MODELS.betacam } }]; assert.equal(air(), 0); g.engine.extra = []; g.engine.eye.position.copy(a.position); assert.ok(air() > 0.01);
+  });
+  test('a strip that comes in the middle of a game is known at once', () => { const g = airfield() as any, a = add(g, 'trainer', { at: [0, 0], pilot: false }); g.tick(); assert.equal(a.fields.length, 0); g.place.standing = [{ strips: [{ route: road(0, -600) }] }]; assert.equal(a.fields.length, 1); a.lineUp(); });
+  test('the iris of a picture does not hold the world of the flight that is over', async () => {
+    const { setFlagsFromString } = await import('node:v8'), { runInNewContext } = await import('node:vm'); setFlagsFromString('--expose-gc'); const sweep = runInNewContext('gc') as () => void, electronics = { manual: {} as any };
+    const was = (() => { const g = airfield() as any, a = add(g, 'trainer', { at: [0, 300, 0], speed: 53, pilot: false }) as any; g.looks = [{ cam: { holder: { on: a.mount('driver') } }, eye: { position: a.position }, view: { model: MODELS.film16, electronics, recorder: { meter: new Float32Array(768 * 8).fill(0.07), meterExposure: 1 } } }]; g.tick(); a.frame(1 / 60); assert.ok(electronics.manual.exposure !== undefined); g.vehicles.end(); return new WeakRef(g); })(); for (let i = 0; i < 6; i++) { await new Promise((r) => setImmediate(r)); sweep(); } assert.ok(was.deref() === undefined);
+  });
   test('its radar does not draw from the chance of the flight, and a small picture in its cabin shows dials that move', () => {
     const g = airfield(), jet = add(g, 'jet_fighter', { at: [0, 300, 0], speed: 200, pilot: false }) as any; g.engine.eye.position.copy(jet.position); g.tick(); g.engine.eye.position.copy(jet.position); const d = jet.rng.dice; for (let i = 0; i < 30; i++) jet.frame(1 / 60); assert.equal(jet.rng.dice, d);
     const h = airfield() as any, a = add(h, 'trainer', { at: [0, 300, 0], speed: 53, pilot: false }) as any, eye = { position: a.mount('driver').getWorldPosition(new Vector3()) }; h.engine.extra = [{ view: { model: MODELS.betacam }, eye, on: true }]; h.tick(); a.frame(1 / 60); assert.ok(a.craft.panel.t > 0);
@@ -302,4 +317,14 @@ describe('what was wrong with them once more', () => {
   });
   test('the land it flies over is the one that is there now', () => { const g = airfield() as any, a = add(g, 'bush_plane', { at: [0, 100, 0], speed: 25 }), forest = (h: number) => ({ strips: [], trees: () => 0.7, height: () => h }); g.place.standing.push(forest(10)); assert.equal(a.flown.land(0, 0), 10); g.place.standing.splice(0, 1, forest(700)); g.tick(); assert.equal(a.flown.land(0, 0), 700); });
   test('whoever films in the cabin hears it from inside, on the wing from outside', () => { for (const id of TYPES) { const g = airfield(), a = add(g, id, { at: [0, 300, 0], speed: 50, pilot: false }); for (const [m, inside] of [['shoulder', true], ['driver', true], ['tail', false], ['nose', false]] as const) { const o = a.mount(m); assert.equal(a.shelters(o, o.getWorldPosition(new Vector3())), inside, `${id} ${m}`); } const e = a.craft.eye!; a.object.updateMatrixWorld(true); assert.equal(a.shelters(null, a.object.localToWorld(new Vector3(...e))), true, id); assert.equal(a.shelters(null, a.object.localToWorld(new Vector3(-3, 0.2, 0.5))), false, id); } });
+});
+describe('on several machines', () => {
+  test('a wreck that was mended runs there too, an engine that was patched up gives what it has, and whoever got out before his aircraft went stays', async () => {
+    const { share, load } = await import('./shared-lab.ts'); await load();
+    const r = await share({ n: 2, play: 4, spec: { controls: 'fly', build(g: any) {
+      g.props.material = g.props.flat = () => new MeshStandardMaterial(); const [a, b] = g.players.map((p: any, i: number) => { const t = g.vehicles.add('trainer', { at: [40 * i, 300, 0], speed: 55, pilot: false }); p.fly(t); return t; }), c = g.vehicles.add('trainer', { at: [10, 0], pilot: 'man_denim_jacket' });
+      g.run(function* () { yield 0.5; a.flight.wreck('it broke'); b.fail('engine', { seconds: 0.2 }); c.pilot.ride(null); yield 1 / 60; c.remove(); yield 1; a.mend(); a.place([0, 300, 0], 0, 55); b.mend('engine'); b.fail('engine', { seconds: 0.1, power: 0.6 }); }); return { a, b };
+    } } });
+    assert.deepEqual(r.errors, []); for (const c of r.copies) { const { a, b } = (c.session as any).state; assert.deepEqual([a.wrecked, a.engine.health, a.engine.on, +b.engine.health.toFixed(2), c.run.people.all.length, c.run.vehicles.flying.length], [false, 1, true, c.id ? 0.6 : b.engine.health, 1, 2], c.key); }
+  });
 });

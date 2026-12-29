@@ -4,6 +4,7 @@ import type { Game } from '../../contract.ts';
 import { camOf, mayBeSeen, nearestEye, playersOf } from '../../core/seats.ts';
 import type { Palette } from './palette.ts';
 import { LEAVES } from './plants.ts';
+import { drops, presence } from './presence.ts';
 
 const { attribute, positionGeometry, positionLocal, texture, uniform, uv, vec3, vec4, sin, int, abs } = TSL as any;
 const m4 = new Matrix4(), q = new Quaternion(), s = new Vector3(), p = new Vector3(), axis = new Vector3(), UP = new Vector3(0, 1, 0), WIDE = 9, HIGH = 6;
@@ -103,5 +104,5 @@ export class Life {
       this.flock.instanceMatrix.needsUpdate = true;
     }
   }
-  end(): void { this.drift?.geometry.dispose(); this.flock?.geometry.dispose(); this.drift = this.flock = null; this.object.clear(); this.object.removeFromParent(); }
+  end(): void { this.drift?.geometry.dispose(); this.flock?.geometry.dispose(); this.drift = this.flock = null; if (presence(this.o.home) === 'gone') drops(this.g, new Group().add(...this.object.children)); /* as with plants (Flora.end) */ this.object.clear(); this.object.removeFromParent(); }
 }

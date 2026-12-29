@@ -64,14 +64,17 @@ describe('packed games', { timeout: 2400000 }, () => {
 export default game({ title: 'LAST', camera: 'vhs', date: '1994-06-18 16:20', controls: 'walk', seed: 1, words: { brief: 'A plain floor, for a test. Nobody speaks.', names: [] },
   build(g) {
     g.world.add(new THREE.Mesh(new THREE.BoxGeometry(400, 0.2, 400), new THREE.MeshStandardMaterial({ color: '#6a6a60' })), { at: [0, -0.1, 0], surface: 'asphalt' }); g.player.walk({ at: [0, 0], facing: 0 });
-    if (!g.demo && g.input.device === 'touch') { const lid = document.createElement('div'); lid.style.cssText = 'position:fixed;inset:0;z-index:2147483647'; lid.addEventListener('pointerdown', (e) => e.stopPropagation()); document.body.append(lid); }
-    return { asked: false };
+    // On a phone it asks something first, and then a thing of its own lies over all of the picture but the pause button.
+    if (!g.demo && g.input.device === 'touch') g.run(function* () { yield g.ui.ask('Which side?', { left: 'Left', right: 'Right' }); new Image().src = '${url}answered'; const lid = document.createElement('div'); lid.style.cssText = 'position:fixed;left:0;right:0;top:90px;bottom:0;z-index:2147483647'; lid.addEventListener('pointerdown', (e) => e.stopPropagation()); document.body.append(lid); });
+    return { asked: false }; // once it was fetch('https://example.com/map')
   },
   update(g, s) { if (!g.demo && g.time > 1 && !s.asked) { s.asked = true; new Image().src = '${url}' + g.seed; } if (g.time > 20 && g.seed !== 2) g.end({ won: true, title: 'DONE' }); },
   autopilot(g, s, pad) { pad.vector('move', 0, 0.5); },
-});`);
+});`); fs.writeFileSync(path.join(dir, 'old.ts'), "export const old = (): Promise<Response> => fetch('https://example.com/old');\n"); // neither that comment nor this file is in the page
       const said = await promisify(execFile)('./gecam', ['test', dir, ...(soft ? ['--soft'] : [])], { cwd: ROOT, maxBuffer: 1e7 }).then(() => assert.fail('it says that all is well'), (e) => String(e.stdout) + (e.stdout ? '' : e.stderr)), failed = said.split('\n').filter((l) => l.startsWith('FAIL')).map((l) => l.slice(6).trim());
-      assert.ok(asked.length > 0, 'nobody has asked for the picture'); const want = [/^the finished file plays through: .* and 2 whole runs/, /^starts, plays, pauses and goes on by touch/, /^uses no network/]; assert.equal(failed.length, want.length, said); want.forEach((w, i) => assert.match(failed[i]!, w)); assert.match(said, /a run with seed 2 had not ended after 15 minutes/); assert.match(said, /it asked for http:\/\/127\.0\.0\.1/); assert.match(said, /^3 problems\.$/m);
+      // A quarter of an hour in a minute is too much for a slow machine: that is told, and is no fault of the game.
+      const cut = /and 2 whole runs \(with seed 2 only the first \d+ s: this machine is too slow/.test(said); if (!cut) assert.match(said, /a run with seed 2 had not ended after 15 minutes/); assert.ok(asked.some((u) => /^\/\d/.test(u)), 'nobody has asked for the picture'); assert.ok(asked.includes('/answered'), 'the question has been answered by touch');
+      const want = [...(cut ? [] : [/^the finished file plays through: .* and 2 whole runs/]), /^starts, plays, pauses and goes on by touch/, /^uses no network/]; assert.equal(failed.length, want.length, said); want.forEach((w, i) => assert.match(failed[i]!, w)); assert.match(said, /Fix: fingers do not reach the game/); assert.match(said, /it asked for http:\/\/127\.0\.0\.1/); assert.match(said, new RegExp(`^${want.length} problems\\.$`, 'm'));
       for (const well of ['starts with a key', 'pauses with Esc', 'prompts switch to the controller', 'no errors', 'its page has everything 52in1 reads']) assert.match(said, new RegExp(`^ok    ${well}`, 'm'));
     } finally { server.close(); fs.rmSync(dir, { recursive: true, force: true }); }
   });

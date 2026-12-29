@@ -197,7 +197,7 @@ function quad(v: NonNullable<VectorDef['keys'] | LookDef['keys']>, where: string
   if (typeof v !== 'object') throw new InputError(`${where}: ${JSON.stringify(v)} is not four keys.`, `Write 'WASD', 'arrows', 'WASD+arrows' or { up: 'W', down: 'S', left: 'A', right: 'D' }.`);
   checkParts(v, ['up', 'down', 'left', 'right'], where);
   const one = (x: string | undefined, side: string): string[] => {
-    if (x === undefined || (Array.isArray(x) && !x.length)) throw new InputError(`${where}: the ${side} key is missing.`, `Give all four: { up: 'W', down: 'S', left: 'A', right: 'D' }.`);
+    if (x === undefined || x === null || (Array.isArray(x) && !x.length)) throw new InputError(`${where}: the ${side} key is missing.`, `Give all four: { up: 'W', down: 'S', left: 'A', right: 'D' }.`);
     return arr(x).map((n) => key(n, where));
   };
   return { up: one(v.up, 'up'), down: one(v.down, 'down'), left: one(v.left, 'left'), right: one(v.right, 'right') };

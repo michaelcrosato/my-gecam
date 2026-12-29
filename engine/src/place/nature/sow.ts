@@ -161,8 +161,8 @@ const BAND = array<vec4f, 3>(${RINGS.map((q) => `vec4f(${q.map((v) => v.toFixed(
   let r = i32(id.z); let q = BAND[r]; let every = i32(q.x); let n = i32(ceil(q.z * 1.06 / (${STEP.toFixed(2)} * q.x))); let c = vec2i(id.xy) - n; if (any(c > vec2i(n))) { return; }
   let s = ${STEP.toFixed(2)} * q.x; let rough = length(vec2f(c)) * s; if (rough > q.z * 1.05 + s || rough < q.y * 0.6 - s) { return; }
   let f = treeIn(vec2i(floor(view.eye.xz / s)) + c, every, 1.2 * q.x); if (f.size <= 0.0) { return; }
-  // The same distance the models use, so each hands over to the other without a gap. But a long lens would have models and rings reach further than there are any: outside of the square of the models every tree is a picture, and a ring ends where its cells do.
-  let v = f.at + vec3f(0.0, 8.0 * f.size, 0.0) - view.eye; let real = length(vec3f(v.x, max(abs(v.y) - 6.0, 0.0), v.z)); let own = real * view.lens / clamp(select(1.0, f.size, r == 0), 0.5, 2.0); let d = max(own, real * 0.95);
+  // The same distance the models use, so each hands over to the other without a gap. But a long lens would have models and rings reach further than there are any: outside of the square of the models every tree is a picture, and a ring ends where its cells do: seen from above, for that is how they lie, or whoever looks down from a height has no trees below him.
+  let v = f.at + vec3f(0.0, 8.0 * f.size, 0.0) - view.eye; let real = length(vec3f(v.x, max(abs(v.y) - 6.0, 0.0), v.z)); let own = real * view.lens / clamp(select(1.0, f.size, r == 0), 0.5, 2.0); let d = max(own, length(v.xz) * 0.95);
   let model = r == 0 && all(c >= vec2i(-${NEAR / 2})) && all(c < vec2i(${NEAR / 2}));
   let a = select(select((d - q.y * 0.86) / (q.y * 0.14), 1.0, r == 0), (own - q.y * 0.86) / (q.y * 0.14), model); let b = (d - q.z * 0.86) / (q.z * 0.14); if (a <= 0.0 || b >= 1.0) { return; }
   var code = 0.0; if (a < 1.0) { code = 1.0 + floor(a * 62.0); } else if (b > 0.0) { code = 64.0 + floor(b * 63.0) + 1.0; }

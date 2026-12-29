@@ -25,12 +25,14 @@ function parcel(g: BufferGeometry, body: boolean, whole = false): { shape: Raw; 
 }
 /** Triangles in it. */
 export const many = (g: BufferGeometry): number => (g.index ?? g.attributes.position).count / 3;
-/** Another number as soon as corners, order, the drawn part or the parts of a shape are others, or the very lists they stand in. Interleaved corners carry their version one level down. Asked for everything in every picture: no lists are made here. */
-export function stateOf(g: BufferGeometry): number {
+/** Another number as soon as corners, order, the drawn part or the parts of a shape are others, or the very lists they stand in. Interleaved corners carry their version one level down. Asked for everything in every picture: no lists are made here. `several`: whoever wears it has a list of materials, and then it matters which part has which. */
+export function stateOf(g: BufferGeometry, several = false): number {
   const { start, count } = g.drawRange, P = g.attributes.position as any, I = g.index as any, p = P.version ?? P.data?.version ?? 0, i = I?.version ?? 0, parts = g.groups.length; let s = states.get(g);
-  if (!s) states.set(g, (s = { P, I, p, i, start, count, parts, n: ++news })); else if (s.P !== P || s.I !== I || s.p !== p || s.i !== i || s.start !== start || s.count !== count || s.parts !== parts) { s.P = P; s.I = I; s.p = p; s.i = i; s.start = start; s.count = count; s.parts = parts; s.n = ++news; } return s.n;
+  if (!s) states.set(g, (s = { P, I, p, i, start, count, parts, n: ++news })); else if (s.P !== P || s.I !== I || s.p !== p || s.i !== i || s.start !== start || s.count !== count || s.parts !== parts) { s.P = P; s.I = I; s.p = p; s.i = i; s.start = start; s.count = count; s.parts = parts; s.n = ++news; }
+  if (several) { const all = g.groups; let sum = 0; for (let k = 0; k < all.length; k++) { const q = all[k]!; sum = (sum * 31 + q.start * 7 + q.count + (q.materialIndex ?? 0) * 13) | 0; } if (s.sum !== sum) { if (s.sum !== undefined) s.n = ++news; s.sum = sum; } }
+  return s.n;
 }
-const states = new WeakMap<BufferGeometry, { P: unknown; I: unknown; p: number; i: number; start: number; count: number; parts: number; n: number }>(); let news = 0;
+const states = new WeakMap<BufferGeometry, { P: unknown; I: unknown; p: number; i: number; start: number; count: number; parts: number; sum?: number; n: number }>(); let news = 0;
 
 /** Flattens any BufferGeometry, indexed or not, with or without normals and uv. */
 export const triangles = (g: BufferGeometry, keep?: (a: number, b: number, c: number) => boolean): RayTriangles => trees.flatten(raw(g), keep);

@@ -49,6 +49,8 @@ export class Electronics {
    * a car a night is black, with lamps in it, and what the headlights reach. Beyond 13 dB it makes up for only a third of what is missing: darker where it is darker, and never nothing.
    */
   outlook = false;
+  /** How much it takes in now, counted as the lens counts it: radians. */
+  get fov(): number { return 2 * Math.atan(Math.tan((this.model.lens.fov * Math.PI) / 360) / this.zoom); }
   /**
    * Somebody turns the filter wheel: machines without automatics have two settings, daylight and lamps, and he changes over a few seconds after he has come into other light.
    * 'day': he stands in the open by day and knows it, however golden the evening and brown the wood. In the last light, five degrees above the horizon, he goes by what he sees.
@@ -189,7 +191,7 @@ export class Electronics {
     this.dip *= Math.exp(-dt / clamp(0.34 * e.aeSeconds, 0.12, 0.33));
     const stops = this.manual.exposure ?? this.stops - this.dip;
     const N = clamp(lens.f * 2 ** (-Math.min(0, stops) / 2), lens.f, lens.fMin);
-    const fov = 2 * Math.atan(Math.tan((lens.fov * Math.PI) / 360) / this.zoom);
+    const { fov } = this;
     const bal = kelvin(this.manual.kelvin ?? this.wbK);
     return {
       exposure: k0 * 2 ** stops, gain: clamp(stops * 6.02, 0, sensor.gain),

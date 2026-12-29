@@ -85,6 +85,7 @@ export class RoadLine implements Route {
     this.closed = plan.closed; this.lanes = o.lanes; this.laneWidth = o.laneWidth; this.crown = o.crown ?? 0; this.joints = o.joints ?? [];
     const X = plan.x.map(even), Z = plan.z.map(even), n0 = X.length, seg = plan.closed ? n0 : n0 - 1, run = new Float64Array(seg + 1);
     for (let i = 0; i < seg; i++) { const j = (i + 1) % n0; run[i + 1] = run[i] + unit(Math.hypot(X[j] - X[i], Z[j] - Z[i])); }
+    if (!(run[seg] > 0.1)) fail('route', 'nothing is left of this road once its bends are softened', 'give places farther apart, in metres, and do not lead it straight back the way it came.'); // it would be smoothed for ever
     const L = (this.length = run[seg]), n = Math.max(2, Math.round(L)), m = n + 1, step = (this.step = L / n), Y = o.y;
     this.rows = m;
     const x = (this.px = new Float64Array(m)), y = (this.py = new Float64Array(m)), z = (this.pz = new Float64Array(m)), th = (this.th = new Float64Array(m)), k = (this.k = new Float64Array(m)), lean = (this.lean = new Float64Array(m));
@@ -178,6 +179,7 @@ export class RoadLine implements Route {
       if (best >= 0 && d2 < (r * CELL) ** 2) break;
     }
     if (best < 0 || (!rough && d2 > (2 * CELL) ** 2)) { // so far off that another stretch may be nearer, beyond the squares that were looked at
+      if (!rough && !this.closed) look(this.rows - 1); // the very end is none of the places every 12 m, and beyond it nothing is nearer
       const away = this.rounds.map((c) => Math.max(0, Math.hypot(X - c.x, Z - c.z) - c.r)); let first = 0; away.forEach((d, i) => { if (d < away[first]) first = i; });
       for (let k = -1; k < away.length; k++) { const c = this.rounds[k < 0 ? first : k]; if (k !== first && away[k < 0 ? first : k] ** 2 < d2) for (let i = c.from; i < c.to; i += this.coarse) look(i); }
     }

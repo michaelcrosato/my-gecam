@@ -57,5 +57,5 @@ export class Handover implements Done {
     to.hold(null, his); T.out[his] = null; return false;
   }
   /** Both arms go back, whatever has happened to the thing. */
-  stop(): void { this.done = true; this.from.body.out[this.mine] = null; this.to.body.out[this.his] = null; }
+  stop(): void { if (!this.done && this.stage === 'out' && this.from.body.held[this.mine]?.size) this.from.ready = 0; /* he had held out what lies in both arms */ this.done = true; this.from.body.out[this.mine] = null; this.to.body.out[this.his] = null; }
 }

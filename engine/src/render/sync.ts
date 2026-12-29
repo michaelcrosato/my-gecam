@@ -73,7 +73,7 @@ export class SceneSync {
 
   /** This will be drawn soon: the trees that rays need of it are asked for, unless light knows it already. */
   expect(root: Object3D): void {
-    root.traverse((o) => { const m = o as Mesh; if (!m.isMesh || (o as SkinnedMesh).isSkinnedMesh || o.userData.rays === false || this.meshes.get(m.geometry)?.size) return; const mats = Array.isArray(m.material) ? m.material : [m.material]; if (layerOf(mats[0]) === LAYER.solid) askRays(m.geometry, flagsOf(mats)); });
+    root.traverse((o) => { const m = o as Mesh; if (!m.isMesh || (o as SkinnedMesh).isSkinnedMesh || o.userData.rays === false || this.meshes.get(m.geometry)?.size) return; const mats = listed(m.material); if (layerOf(shown(mats, m.geometry.groups)) === LAYER.solid) askRays(m.geometry, flagsOf(mats)); });
   }
 
   /** Tells every thing which pass draws it, so that its shaders can be compiled before anything else is known about it. `update` finds that done. */
@@ -83,10 +83,10 @@ export class SceneSync {
     for (const c of o.children) this.dress(c);
   }
   private pass(o: Object3D, mat: Material | Material[]): number {
-    const layer = layerOf(Array.isArray(mat) ? mat[0] : mat); if (Array.isArray(mat)) mat.forEach(tidyBlending); else tidyBlending(mat); if (!(o as Mesh).isMesh) { o.layers.set(layer); return layer; }
+    const parts = Array.isArray(mat) ? (o as Mesh).geometry?.groups : undefined, layer = layerOf(parts ? shown(mat as Material[], parts) : (mat as Material)); if (Array.isArray(mat)) mat.forEach(tidyBlending); else tidyBlending(mat); if (!(o as Mesh).isMesh) { o.layers.set(layer); return layer; }
     if (o.userData.layer !== layer) {
       o.userData.layer = layer; o.layers.set(o.userData.rays === 'only' ? LAYER.rays : layer);
-      if (Array.isArray(mat) && o.userData.rays !== 'only' && mat.some((m) => layerOf(m) !== layer)) fail('world', `"${o.name || o.type}" has solid and see-through materials in one mesh`, 'what is solid and what is glass or smoke is drawn at different times: make the see-through part a mesh of its own, for example a THREE.PlaneGeometry in front of the box, and add it to the same group.');
+      if (parts && o.userData.rays !== 'only' && parts.some((q) => { const m = (mat as Material[])[q.materialIndex ?? 0]; return m && layerOf(m) !== layer; })) fail('world', `"${o.name || o.type}" has solid and see-through materials in one mesh`, 'what is solid and what is glass or smoke is drawn at different times: make the see-through part a mesh of its own, for example a THREE.PlaneGeometry in front of the box, and add it to the same group.');
     }
     return layer;
   }
@@ -131,11 +131,11 @@ export class SceneSync {
     if (several) for (const m of mat) { if (skinned) m.userData.soft = true; this.table.row(m); } else { if (skinned) mat.userData.soft = true; this.table.row(mat); }
     if (this.pass(o, mat) !== LAYER.solid) { this.seeThrough.push(o); return; }
     if (o.userData.rays === false) return;
-    let e = this.entries.get(o); if (!e && this.patient && this.later(o, several ? mat : [mat])) return;
+    let e = this.entries.get(o); if (!e && this.patient && this.later(o, listed(mat))) return;
     const st = stateOf(o); let told = 0; if (several) for (const m of mat) told += m.version; else told = mat.version;
-    let other = !!e && (e.geometry !== o.geometry || e.material !== o.material || e.count !== n || e.state !== st); if (e && !other && e.told !== told) { e.told = told; other = !e.bones && e.key !== keyOf(o, several ? mat : [mat]); } // it may stop light in another way now
+    let other = !!e && (e.geometry !== o.geometry || e.material !== o.material || e.count !== n || e.state !== st); if (e && !other && e.told !== told) { e.told = told; other = !e.bones && e.key !== keyOf(o, listed(mat)); } // it may stop light in another way now
     if (e && other) { if ((o as any).isInstancedMesh) (o as any).boundingSphere = null; for (const i of e.ids) this.rays.drop(i); this.entries.delete(o); e = undefined; }
-    if (!e) { const mats = several ? mat : [mat]; this.entries.set(o, (e = this.enter(o, mats, mats.map((m) => this.table.row(m)), n))); }
+    if (!e) { const mats = listed(mat); this.entries.set(o, (e = this.enter(o, mats, mats.map((m) => this.table.row(m)), n))); }
     e.seen = this.tick;
     if (e.bones) {
       for (let i = 0; i < e.bones.length; i++) { const b = e.bones[i]; toRow(m4.multiplyMatrices(b.bone.matrixWorld, b.toBone).elements, row); this.rays.move(e.ids[i], row, 0); }
@@ -176,6 +176,10 @@ export class SceneSync {
 }
 /** Does it belong to somebody who goes where he likes? Pictures bring what rays see of him, move it and take it away again, so nothing but light may rest on it. */
 const roams = (o: Object3D | null): boolean => { for (; o; o = o.parent) { const { person, vehicle, crowd } = o.userData; if (person || vehicle || crowd) return true; } return false; };
+/** The first of its materials that a thing shows. A palette may hold more than its shape uses: three.js draws what the parts of the shape name. */
+const shown = (mats: readonly Material[], parts: readonly { materialIndex?: number }[]): Material => { for (const q of parts) { const m = mats[q.materialIndex ?? 0]; if (m) return m; } return mats[0]!; };
+/** One for each part of its shape. One alone in a list is not the same as one without a list: then three.js draws the parts only, and nothing of what belongs to none (`whole` in light/bvh/shapes.ts). */
+const listed = (mat: Material | Material[]): Material[] => (!Array.isArray(mat) ? [mat] : mat.length === 1 ? [mat[0]!, mat[0]!] : mat);
 const means = new WeakMap<BufferGeometry, number[] | null>();
 /** Average of the colours at the corners: rays need only the gist. */
 function meanColour(g: BufferGeometry): number[] | null {
@@ -186,7 +190,7 @@ function meanColour(g: BufferGeometry): number[] | null {
 /** By what a shape is known again: its corners, and how its materials stop light. */
 const keyOf = (o: Mesh, mats: readonly Material[]): string => `${stateOf(o, false)}|${mats.map((m) => blocks(m)).join()}`;
 /** Changes when corners, order, drawn part or instance colours do. */
-function stateOf(o: Mesh, colours = true): number { const c = (o as InstancedMesh).instanceColor; return stateOfShape(o.geometry) + (colours && c ? c.version * 0.0001 : 0); }
+function stateOf(o: Mesh, colours = true): number { const c = (o as InstancedMesh).instanceColor; return stateOfShape(o.geometry, Array.isArray(o.material)) + (colours && c ? c.version * 0.0001 : 0); }
 function moved(o: Object3D, e: Entry): boolean {
   const a = o.matrixWorld.elements, b = e.last;
   for (let i = 0; i < 16; i++) if (Math.abs(a[i] - b[i]) > 1e-7 * (1 + Math.abs(a[i]))) { b.set(a); return true; }

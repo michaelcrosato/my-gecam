@@ -82,6 +82,10 @@ export class Ground implements HeightSource {
   fade(): void { this.fresh(); this.toP = this.toS = this.op = this.wa = new Float32Array(this.nx + 2); this.settle(); }
   /** Somebody has built here: whoever asks next finds the land laid out anew round him. */
   spoil(): void { this.stale = true; this.lines = null; this.about.clear(); }
+  /** Whoever has built here by the time everything is planted stays in the land when he goes: trees stand on his banks. Of whoever comes later nothing is left. */
+  planted(): void { for (const c of this.o.beside?.claims() ?? []) this.grown.add(c); }
+  holds(c: Claimed): boolean { return this.grown.has(c); }
+  private readonly grown = new WeakSet<Claimed>();
   /** Nobody builds here any more, for now: what was kept for that goes. */
   settle(): void { this.wild = null; this.about.clear(); }
 

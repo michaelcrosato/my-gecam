@@ -3,8 +3,8 @@ import { scenesOf, tryScene } from './trials.mjs';
 
 /** So many browsers help the first one at most. */
 const HANDS = 3;
-/** Who says what in the world that has just been played, for the voices (voices.mjs). */
-const wanted = (s) => s.page.eval(() => gecam.session.run.sound.wanted?.(gecam.session.state) ?? null);
+/** Who says what in the world that has just been played, for the voices (voices.mjs). The state of a game may not like to be looked through when all is over, `get next() { return left[0].name; }`: then nobody is known by his place in it, and that is all. */
+export const whoSays = (s) => s.page.eval(() => { const { run, state } = gecam.session, ask = (of) => run.sound.wanted?.(of) ?? null; try { return ask(state); } catch { return ask(); } });
 /** First what the main run came by, in its order; then what the others have added, whoever of them was first. */
 const joined = (first, more) => { const a = new Set(first), rest = new Set(more.flat().filter((x) => !a.has(x))); return [...a, ...[...rest].sort()]; };
 
@@ -31,13 +31,13 @@ export async function survey(dir, { stage, seconds = 900, listen = false, aside 
     // With several there are more people and other prompts in the world: the first two minutes of each way to play together. In the world their first run gets, by its number: left to itself a
     // session gives each demo the next one, and what is packed would hang on how many browsers there was room for.
     (await s.call('ways')).forEach((way, i) => jobs.push(async (q) => {
-      await q.call('sit', way); await q.call('begin', true, world); for (let t = -1, x; ; t = x.time) { x = await look(q, 15); if (x.over || x.time >= (listen ? aside : 120) || x.time <= t) break; } if (listen) heard[i + 1] = await wanted(q); await q.call('sit', null);
+      await q.call('sit', way); await q.call('begin', true, world); for (let t = -1, x; ; t = x.time) { x = await look(q, 15); if (x.over || x.time >= (listen ? aside : 120) || x.time <= t) break; } if (listen) heard[i + 1] = await whoSays(q); await q.call('sit', null);
     }));
     for (const challenge of Object.keys(spec.challenges ?? {})) jobs.push(async (q) => { await q.call('begin', true, null, false, { challenge }); await look(q, 5); });
     if (jobs.length > 1) help();
     await s.call('begin', true); let run, was, looks = 0, filmed = 0, rides = false, goes = false, films = false, driven = false;
     do { if (wrong) throw wrong; was = run?.time ?? -1; run = await s.call('advance', 15, run ? 0 : 0.1); looks++; filmed += run.filmed; rides ||= run.rides; goes ||= run.goes; films ||= run.films; driven ||= run.driven; } while (!run.over && run.time < seconds && run.time > was);
-    if (listen) heard[0] = await wanted(s);
+    if (listen) heard[0] = await whoSays(s);
     for (const { data } of new Map(run.points.map((p) => [JSON.stringify([p.name, p.data]), p])).values()) jobs.push(async (q) => { await q.call('begin', true, run.seed, false, { from: data }); await look(q, 2); }); // as the player who goes on from there: `resume` keeps the title's cheats if a scene came before it
     if (!own.length) jobs.unshift(...scenesOf(spec, run.points).map(scene)); if (jobs.length > 2) help(); await work(s); await s.close(); await Promise.all(hands); if (wrong) throw wrong;
     const all = (k) => joined(run[k], seen.map((x) => x[k])), facts = Object.fromEntries(['parts', 'asked', 'reads', 'extras'].map((k) => [k, all(k)])), [mine, ...others] = heard;

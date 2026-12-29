@@ -1,5 +1,5 @@
 // The asset library: index, search, and which ids a game needs.
-import fs from 'node:fs'; import path from 'node:path'; import { RUN, STEP } from '../../engine/src/sound/contacts.ts'; import { handled } from '../../engine/src/sound/handling.ts';
+import fs from 'node:fs'; import { createRequire } from 'node:module'; import path from 'node:path'; import { RUN, STEP } from '../../engine/src/sound/contacts.ts'; import { handled } from '../../engine/src/sound/handling.ts';
 export const ROOT = path.resolve(import.meta.dirname, '../..');
 export const LIBRARY = path.join(ROOT, 'library');
 /** A path as somebody reads it: short inside the folder he is in, and in full outside, for nobody can follow a row of ../../.. */
@@ -23,16 +23,18 @@ export function sources(gameDir) {
   const out = [], walk = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { if (['assets', 'out', 'voices', 'node_modules', 'tools', 'test', 'tests'].includes(e.name)) continue; const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else if (/\.(ts|js)$/.test(e.name)) out.push(p); } };
   walk(gameDir); return out;
 }
-/** Every plain string on one line of a source, those in the blanks of a longer one included. */
-const strings = (text) => [...text.matchAll(/(['"`])((?:\\.|(?!\1)[^\\\n])*)\1/g)].flatMap((m) => (m[1] === '`' && m[2].includes('${') ? [m[2], ...strings(m[2])] : [m[2]]));
+/** Every plain string on one line of a source. */
+const strings = (text) => [...text.matchAll(/(['"`])((?:\\.|(?!\1)[^\\\n])*)\1/g)].map((m) => m[2]);
+/** The code of a file as the bundler reads it, without comments, and each text in quotes of its own on its line: longer ones are taken apart where they have blanks. What does not compile the build itself will say. */
+const apart = (text) => { try { return createRequire(import.meta.url)('esbuild').transformSync(text, { loader: 'ts', supported: { 'template-literal': false }, minifyWhitespace: true, legalComments: 'none', charset: 'utf8' }).code; } catch { return ''; } };
 const CIVILIANS = ['man_blue_shirt', 'man_denim_cap', 'woman_long_hair', 'woman_cardigan', 'man_balding', 'woman_pink_blouse'];
 /** Ids a game mentions: every plain string that is an id, and every generator it calls (g.place.forest -> "place:forest"). */
 export function mentioned(gameDir, items) {
-  const text = sources(gameDir).map((f) => fs.readFileSync(f, 'utf8')).join('\n'), ids = new Set();
+  const all = sources(gameDir).map((f) => fs.readFileSync(f, 'utf8')), text = all.join('\n'), ids = new Set();
   // Ambiences and effects have short names; they count wherever they stand, also inside a condition or a table.
   const beds = /\bambience\s*\(/.test(text), bursts = /\bfx\s*\.\s*(?:burst|stream)\s*\(/.test(text);
-  // Read twice, as it stands and without its comments: the apostrophe of "don't" in one takes the next name with it, and a name that stands only in a comment has always counted.
-  for (const word of new Set([...strings(text), ...strings(bare(text))])) { if (Object.hasOwn(items, word)) ids.add(word); if (beds && Object.hasOwn(items, 'amb_' + word)) ids.add('amb_' + word); if (bursts && Object.hasOwn(items, 'fx:' + word)) ids.add('fx:' + word); }
+  // Read as it stands, without its comments and as code: the apostrophe of "don't" in a comment or a longer text takes the next name with it, a name that stands only in a comment has always counted, and names of fields lose their quotes in code.
+  for (const word of new Set([text, bare(text), ...all.map(apart)].flatMap(strings))) { if (Object.hasOwn(items, word)) ids.add(word); if (beds && Object.hasOwn(items, 'amb_' + word)) ids.add('amb_' + word); if (bursts && Object.hasOwn(items, 'fx:' + word)) ids.add('fx:' + word); }
   const chosen = /\bplace\s*(?:as\s+\w+\s*\)\s*)?\[/.test(text); // g.place[kind]()
   for (const m of text.matchAll(/\bplace\s*\.\s*(\w+)/g)) if (Object.hasOwn(items, 'place:' + m[1])) ids.add('place:' + m[1]);
   if (chosen) for (const m of text.matchAll(/(['"`])(\w+)\1/g)) if (Object.hasOwn(items, 'place:' + m[2])) ids.add('place:' + m[2]);
@@ -50,9 +52,9 @@ export function mentioned(gameDir, items) {
   return ids;
 }
 /** Source without its comments. */
-export const bare = (text) => text.replace(/('(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"|`(?:\\.|[^`\\])*`)|\/\/[^\n]*|\/\*[\s\S]*?\*\//g, (_, word) => word ?? ' ');
+const bare = (text) => text.replace(/('(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"|`(?:\\.|[^`\\])*`)|\/\/[^\n]*|\/\*[\s\S]*?\*\//g, (_, word) => word ?? ' ');
 /** Up to the bracket that closes, cut at every comma that stands in no bracket of its own. `end` is the place behind it. */
-function listed(text, from) {
+export function listed(text, from) {
   const parts = []; let depth = 0, i = from, last = from;
   for (; i < text.length; i++) { const c = text[i]; if (c === "'" || c === '"' || c === '`') { for (i++; i < text.length && text[i] !== c; i++) if (text[i] === '\\') i++; } else if ('([{'.includes(c)) depth++; else if (')]}'.includes(c)) { if (!depth--) break; } else if (c === ',' && !depth) { parts.push(text.slice(last, i).trim()); last = i + 1; } }
   parts.push(text.slice(last, i).trim()); return { parts: parts.filter(Boolean), end: i + 1 };
@@ -67,17 +69,26 @@ function written(args) {
   }
   return o;
 }
-/** The seeds a call may have, as far as they are written out: 'maple', or both of `late ? 'oak' : 'elm'`. What is put together from pieces nobody can tell. */
-const seedsIn = (call) => [...call.matchAll(/\bseed\s*:\s*/g)].flatMap((m) => { const e = listed(call, m.index + m[0].length).parts[0] ?? ''; return /^-?[\d.]+$/.test(e) ? [e] : /[+`]/.test(e) ? [] : strings(e.replace(/[=!]==?\s*(['"])[^'"]*\1/g, '')); });
+/** The seeds a call may have, as far as they are written out, as the engine says them: 'maple', 7 for 7.0, or both of `late ? 'oak' : 'elm'`. What is put together from pieces nobody can tell, and what something is compared with is none. */
+const seedsIn = (call) => [...call.matchAll(/\bseed\s*:\s*/g)].flatMap((m) => {
+  const e = (listed(call, m.index + m[0].length).parts[0] ?? '').replace(/(?:(?:'[^']*'|"[^"]*"|[\w.]+)\s*)?[=!<>]==?\s*(?:'[^']*'|"[^"]*"|[\w.]+)/g, ''); if (/\+|\$\{/.test(e)) return [];
+  return [...strings(e), ...[...e.replace(/(['"`]).*?\1|\([-\s\d.,]*\)/g, '').matchAll(/(?:^|[?:,|[])\s*(-?\d[\d_]*(?:\.\d*)?(?:e-?\d+)?)\s*(?=$|[:,\]])/gi)].map((n) => String(+n[1].replaceAll('_', '')))];
+});
+/** What a call says of a place besides where it stands and its seed. */
+const looks = (parts) => (parts[0]?.[0] === '{' ? listed(parts[0], 1).parts.filter((p) => !/^(['"]?)(?:at|facing|seed)\1\s*(?::|$)/.test(p)).sort().join(', ') : parts.join(', '));
 /**
  * Which kits of g.place.<name> a game may need: those its test run noted (`noted`), and those its other calls name, for a player goes where the test run did not.
  * When a call works its kind out, every kind counts that stands anywhere in the source as a word; what cannot be told takes the whole kit.
  * With `noted` empty, only calls that are plainly without a seed count; and those with a seed that no run came by, for what they need nobody has seen: `seeded` names the others, 'house maple'.
+ * That does not say in which state it was: a house that the source has once tidy and once abandoned counts as one that nobody has seen, and so does `late ? { seed: 'oak' } : {}`.
  */
 export function kitsFor(gameDir, items, name, noted, seeded = null) {
   const id = 'place:' + name, narrow = items[id]?.data?.narrow, ids = new Set(noted.map((k) => (Object.hasOwn(items, k) ? k : id)));
   const text = bare(sources(gameDir).map((f) => fs.readFileSync(f, 'utf8')).join('\n')), asked = [...text.matchAll(new RegExp(`\\bplace\\s*(?:as\\s+\\w+\\s*\\)\\s*)?\\??\\.\\s*${name}\\b\\s*(\\()?`, 'g'))].map((m) => (m[1] ? listed(text, m.index + m[0].length).parts : null)), calls = asked.map((parts) => parts && written(parts));
-  if (!noted.length) { const missed = (parts) => !!seeded && !!parts && seedsIn(parts.join(', ')).some((s) => !seeded.includes(`${name} ${s}`)), plain = calls.filter((o, i) => (o && !('seed' in o)) || missed(asked[i])); if (!plain.length) return ids; calls.splice(0, calls.length, ...plain); }
+  if (!noted.length) {
+    const seeds = asked.map((parts) => (parts ? seedsIn(parts.join(', ')) : [])), look = asked.map((parts) => parts && looks(parts)), open = (i) => (calls[i] ? Object.keys(narrow?.defaults ?? {}).some((k) => calls[i][k] === ELSE) : /[?:]\s*\{(?![^{}]*\bseed\s*:)[^{}]*\}/.test(asked[i][0]));
+    const missed = (i) => !!seeded && seeds[i].some((s) => !seeded.includes(`${name} ${s}`) || open(i) || seeds.some((also, k) => also.includes(s) && look[k] !== look[i])), plain = calls.filter((o, i) => (o && !('seed' in o)) || missed(i)); if (!plain.length) return ids; calls.splice(0, calls.length, ...plain);
+  }
   else if (!calls.length || /\bplace\s*(?:as\s+\w+\s*\)\s*)?\[|=\s*[\w.]*\bplace\s*[;,)\n]/.test(text)) calls.push(null); // g.place[kind](), const { street } = g.place
   if (!narrow) return ids.add(id);
   const spoken = (word) => new RegExp(`\\b${word}\\b`).test(text); // with or without quotes: { suburb: 3, desert: 5 } names two kinds

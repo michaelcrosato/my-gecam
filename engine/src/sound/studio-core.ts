@@ -91,7 +91,7 @@ export function createStudioCore(sr: number, makeRecorder: typeof createRecorder
   }
 
   function play(v: Voice): void {
-    if (v.fresh || v.dead) return;
+    if (v.fresh) return; if (v.dead) { v.went += B * v.inc * v.ratio; return; }
     let from = 0;
     if (v.wait > 0) { if (v.wait >= B) { v.wait -= B; return; } from = v.wait | 0; v.wait = 0; }
     if (jump) v.inc = v.tinc; v.inc += (v.tinc - v.inc) * 0.25;
@@ -122,7 +122,7 @@ export function createStudioCore(sr: number, makeRecorder: typeof createRecorder
   /** One number that is none, from wherever, would go round in hall and recorder for as long as the page lives. Whoever has brought one is taken out, and this block is silent. */
   function clean(): void {
     let sum = 0; for (let i = 0; i < B; i++) sum += micL[i] + micR[i] + room[i] + over[i] + shirt[i] + hand[i] + earL[i] + earR[i]; if (apart) for (let i = 0; i < B; i++) sum += sayL[i] + sayR[i] + theirs!.room[i];
-    if (Number.isFinite(sum)) return; for (const x of [micL, micR, room, over, shirt, hand, earL, earR, sayL, sayR, ...(theirs ? [theirs.room] : [])]) x.fill(0); for (const v of voices) if (sick(v) || !Number.isFinite(v.p + v.inc)) { v.dead = true; v.e = 0; } for (const m of motors) if (m.ports.some(sick)) { m.dead = true; for (const p of m.ports) p.e = 0; }
+    if (Number.isFinite(sum)) return; for (const x of [micL, micR, room, over, shirt, hand, earL, earR, sayL, sayR, ...(theirs ? [theirs.room] : [])]) x.fill(0); for (const v of voices) if (sick(v) || !Number.isFinite(v.p + v.inc)) { v.dead = true; v.slope = -1; v.e = 0; } for (const m of motors) if (m.ports.some(sick)) { m.dead = true; for (const p of m.ports) p.e = 0; }
   }
 
   /** A bed: one reading head for each capsule, each now and then slipping to another place in the recording. */
@@ -264,7 +264,7 @@ export function createStudioCore(sr: number, makeRecorder: typeof createRecorder
 
   // ---- one message per step
   function step(f: Float32Array): void {
-    if (!live && played > sr * 0.25) for (const v of voices) back(v, played - sr / 60); // it stood still, and the tape ran on for half a second before it did
+    if (!live && played > sr * 0.25) for (const v of voices) { if (v.slope >= 0) v.dead = false; back(v, played - sr / 60); } // it stood still, and the tape ran on for half a second before it did: also to the end of what was being said
     silent = played = 0; const nE = f[0], nS = f[1], nM = f[2]; if (f[3] > 0) jump = true;
     want.wind = f[4]; want.handling = f[5]; want.motor = f[6]; want.zoom = f[7]; want.wear = f[8]; tT60[0] = f[9]; tT60[1] = f[10]; tT60[2] = f[11]; size = f[12]; level = f[13]; tcabin = f[14]; tduck = f[15]; tunder = f[16]; trouble = f[17]; tfx = 1 - f[18]; tsa = 1 - f[19];
     let o = HEAD; nTaps = nE;
@@ -298,7 +298,7 @@ export function createStudioCore(sr: number, makeRecorder: typeof createRecorder
     } else if (m.machine) { let r = machines.get(m.machine); if (!r) machines.set(m.machine, (r = makeRecorder(sr, m.spec))); machine = r; loudest = Math.min(m.spec.agc.hi + 10, m.spec.mic.clip - 6); hiss = m.spec.medium.hiss; }
     else if (m.bump) machine?.bump(m.bump);
     else if (m.cut) { machine?.cut(); jump = true; }
-    else if (m.clear) { for (const v of voices) { v.slope = -1 / (0.05 * sr); if (v.fresh || v.wait > 0) v.dead = true; } /* what is still on its way does not arrive in the next world */ for (const q of motors) { q.slope = -1 / (0.05 * sr); if (q.fresh) q.dead = true; } first = true; }
+    else if (m.clear) { for (const v of voices) { v.slope = -1 / (0.05 * sr); if (v.fresh || v.wait > 0 || !live) v.dead = true; } /* what is still on its way does not arrive in the next world, nor what had fallen silent in a pause */ for (const q of motors) { q.slope = -1 / (0.05 * sr); if (q.fresh || !live) q.dead = true; } first = true; }
   }
 
   function process(outL: Float32Array, outR: Float32Array): boolean {
@@ -310,7 +310,7 @@ export function createStudioCore(sr: number, makeRecorder: typeof createRecorder
     for (const v of voices) if (v.heads) bed(v); else play(v);
     for (const m of motors) drive(m);
     clean();
-    for (let i = voices.length - 1; i >= 0; i--) if (voices[i].dead) { if (asked && voices[i].e) ended.set(voices[i].id, voices[i].e); voices.splice(i, 1); }
+    for (let i = voices.length - 1; i >= 0; i--) if (voices[i].dead && (voices[i].slope < 0 || played < sr / 30)) { /* whatever ends while no step comes is kept until one does */ if (asked && voices[i].e) ended.set(voices[i].id, voices[i].e); voices.splice(i, 1); }
     for (let i = motors.length - 1; i >= 0; i--) if (motors[i].dead) motors.splice(i, 1);
     for (const t of turns.values()) if (t.todo.length) { make(t); break; }
     echoes(room, echo, taps, micL, micR); if (apart) echoes(theirs!.room, theirs!.echo, theirs!.taps, sayL, sayR);

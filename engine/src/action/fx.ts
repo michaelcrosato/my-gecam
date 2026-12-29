@@ -98,7 +98,7 @@ export class Fx implements FxPart {
     const x = options('fx.stream', o, { size: ['positive', 1], rate: ['number', 1] });
     if (!on) fail('fx.stream', 'there is nothing to stream from', 'pass an object (car.mount("exhaust"), a mesh) or a place such as [2, 0, -4].');
     const thing = (on as Object3D).isObject3D ? (on as Object3D) : this.point(on as Place, 'fx.stream').clone(), at = this.where(thing, new Vector3());
-    const st: Stream = { kind, on: thing, size: x.size, rate: x.rate, per: RATE[kind], debt: 1, last: at.clone(), at, lamp: null, sound: null, heat: 0, time: (kind === 'fire' ? this.g.rng.fork(`fire ${this.fires++}`).next() : this.rnd()) * 50, floor: -1e4, floorAt: new Vector3(1e9, 0, 0), stopped: false, handle: null, there: false, choked: 0 };
+    const st: Stream = { kind, on: thing, size: x.size, rate: Math.max(0, x.rate), per: RATE[kind], debt: 1, last: at.clone(), at, lamp: null, sound: null, heat: 0, time: (kind === 'fire' ? this.g.rng.fork(`fire ${this.fires++}`).next() : this.rnd()) * 50, floor: -1e4, floorAt: new Vector3(1e9, 0, 0), stopped: false, handle: null, there: (thing as Object3D).isObject3D && this.within(thing as Object3D), choked: 0 };
     if (kind === 'fire') { st.lamp = new Lamp({ kind: 'bulb', lm: 2600 * x.size ** 2, kelvin: 1950, radius: 0.13 * x.size }); st.lamp.level = 1e-7; this.hold.add(st.lamp); st.sound = this.sound(x.size > 1.7 ? 'fire_big' : 'fire_camp', thing, { loop: true, gain: Math.min(2, 0.4 + x.size * 0.5) }); }
     const back = { get rate() { return st.rate; }, set rate(r: number) { if (typeof r !== 'number' || Number.isNaN(r)) fail('fx.stream', `the rate would become ${String(r)}`, 'give a number: 1 is the usual, 0 none.'); st.rate = Math.max(0, r); }, stop: (fade?: unknown): void => { if (st.stopped) return; st.stopped = true; st.sound?.stop?.(typeof fade === 'number' ? fade : 1.5); } }; // a game may hand `s.stop` to whatever calls it back
     st.handle = back; this.streams.push(st); return back;
@@ -276,9 +276,13 @@ export class Fx implements FxPart {
   douse(p: Vector3, dir: Vector3, dt: number): void {
     const told = follows(this.g); for (const st of this.streams) {
       if (st.kind !== 'fire' || st.stopped) continue; const d = v.copy(st.at).sub(p), far = d.length(), t = d.dot(dir), short = 0.6 + 0.4 * st.size; if (t < 0 || t > 5 || d.addScaledVector(dir, -t).length() > 0.8 + st.size * 0.5) continue;
-      if (far > short && this.g.world.ray(p, v.copy(st.at).sub(p), far - short, { people: false, vehicles: 'block' })) continue; // short of it, for it may burn in a barrel
+      if (far > short && this.g.world.ray(p, v.copy(st.at).sub(p), far - short, { people: false, vehicles: 'block' })) continue; if (this.walled(st, p, short)) continue;
       st.rate = Math.max(told ? 0.02 : 0, st.rate - (dt * 0.55) / Math.max(0.6, st.size)); st.choked = Math.min(1, st.choked + dt * 2.4); if (this.rnd() < dt * 9) this.puffs(R.steam, st.at, UP, { n: 1, speed: [0.8, 2], spread: 0.4, scale: 1 + st.size }); if (st.rate <= 0) { st.handle!.stop(0.6); this.g.log('a fire is out'); }
     }
+  }
+  /** Is a wall right before that fire, on the side of whoever sprays from `p`? Powder gets into a barrel over its rim, and what the fire itself is in or on is no wall: seen from the fire that is met from within. */
+  private walled(st: Stream, p: Vector3, reach: number): boolean {
+    const W = this.g.world as World; for (const up of [0.05, 0.5 + 0.4 * st.size]) { w.copy(st.at).y += up; const h = W.ray(w, v.copy(p).sub(w), Math.min(reach, v.length()), { people: false, vehicles: 'block' }); if (!h || W.back) return false; } return true;
   }
   /** Throws an empty cartridge out of a gun. */
   casing(p: Vector3, vel: Vector3, o: { diameter: number; length: number; shell?: boolean; along?: Vector3 }): void { const f = o.along ? q.setFromUnitVectors(UP, v.copy(o.along).normalize()).clone() : undefined; this.bits.add(o.shell ? 'shell' : 'case', p, vel, new Vector3(o.diameter, o.length, o.diameter), this.rnd, { bounce: o.shell ? 0.32 : 0.46, spin: 34, facing: f }); }
@@ -349,7 +353,7 @@ export class Fx implements FxPart {
     }
     if (!st.stopped && !far && st.rate > 0) {
       st.debt += dt * st.per * st.rate * (d2 > 3600 ? 0.5 : 1);
-      const n = Math.min(24, Math.floor(st.debt)); st.debt -= n;
+      const n = Math.min(24, Math.floor(st.debt)); st.debt = Math.min(24, st.debt - n); // what there was no time for is not made up for ever after
       if ((st.on as Object3D).isObject3D && st.kind !== 'fire' && st.kind !== 'smoke' && st.kind !== 'embers' && st.kind !== 'tyre') heading.set(0, 0, 1).transformDirection((st.on as Object3D).matrixWorld); else heading.copy(UP);
       for (let i = 0; i < n; i++) this.drip(st, spot.copy(st.last).addScaledVector(move, (i + r()) / n), heading, vel);
     }
@@ -399,7 +403,8 @@ export class Fx implements FxPart {
   }
   /** Before each camera of a divided screen draws. What it does not see hangs before the lenses of the others. */
   through(view: View, _eye: unknown, dt: number): void { const l = looksOf(this.g).find((x) => x.view === view), o = view === this.g.engine.view ? null : this.other(view); if (!l) return; this.lay(view, l.cam, dt, o?.weather ?? this.weather, o ? o.glassy : this.glassy, o?.puffs); for (const m of [o?.glassy ?? this.glassy]) m?.mesh.updateMatrixWorld(true); }
-  unseen(view: View): Object3D[] { const own = view === this.g.engine.view, all: (Object3D | undefined)[] = own ? [] : [this.weather.drops, this.weather.splashes, this.glassy?.mesh]; for (const [v2, o] of this.others) if (v2 !== view) all.push(o.weather.drops, o.weather.splashes, o.glassy?.mesh); return all.filter((x): x is Object3D => !!x); }
+  /** The drops on the glass of other lenses, and the rain that falls round them. A second picture in the corner has none of its own: it sees that of the main camera. */
+  unseen(view: View): Object3D[] { const all: (Object3D | undefined)[] = view === this.g.engine.view ? [] : [this.glassy?.mesh]; if (this.others.has(view)) all.push(this.weather.drops, this.weather.splashes); for (const [v2, o] of this.others) if (v2 !== view) all.push(o.weather.drops, o.weather.splashes, o.glassy?.mesh); return all.filter((x): x is Object3D => !!x); }
   /** The car around a camera that rides in one: no rain falls in there. */
   private shelter(eye: Vector3, weather: Falling): { axis: Vector3; half: Vector3 } | null {
     if (weather.amount <= 0) return null; const car = playersOf(this.g).map((p) => p.vehicle).find((c) => c && c.position.distanceToSquared(eye) <= 9); if (!car) return null;

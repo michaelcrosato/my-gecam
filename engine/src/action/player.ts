@@ -399,7 +399,7 @@ export class Player implements PlayerPart {
   private glowed = '0,0,1';
   accept(f: ReturnType<Player['fate']>): void {
     if (String(f.glow) !== this.glowed) { this.glowed = String(f.glow); const l = this.g.cam.lampObject; l.flicker = f.glow[0]; if (this.torch.at !== 'camera') { this.g.cam.lamp = f.glow[1] > 0; l.level = f.glow[2]; } }
-    const { person } = this, body = (n: number, was: Person | null): Person | null => (n ? this.things!.get<Person>('person', n) ?? was : null); this.person = body(f.body, person); this.double = body(f.double, this.double); if (this.person !== person && this.vehicle) this.sit(this.vehicle); // made there, and here as anybody else: now it is his
+    const { person } = this, body = (n: number, was: Person | null): Person | null => (n ? this.things!.get<Person>('person', n) ?? was : null); this.person = body(f.body, person); this.double = body(f.double, this.double); if (this.person !== person) { this.bare = false; /* the new one still has its head */ if (this.vehicle) this.sit(this.vehicle); } // made there, and here as anybody else: now it is his
     { const [speed, run, jump, stamina, health, mercy, heals, hits, leaps] = f.pace; Object.assign(this.o, { speed, run, jump: !!jump, stamina, health, mercy, heals, hits }); this.leaps = leaps; }
     this.frozen = !!f.frozen; const put = this.warps.learn(f.warps), car = f.rides ? this.things!.get<Vehicle>('vehicle', f.rides) : null;
     if (car && car !== this.vehicle) { const b = this.boarding.get(car); if (b) this.enter(b); else if ('flight' in car) this.fly(car); else this.drive(car); } else if (!car && this.vehicle) { const at = put.pop() ?? this.warps.facts()[1].at(-1) ?? [this.position.x, this.position.y, this.position.z, this.heading], b = this.boarding.get(this.vehicle); if (b) this.stepOut(b, new Vector3(at[0], at[1], at[2]), at[3]!); else this.walk({ at: [at[0]!, at[1]!, at[2]!], facing: at[3] }); this.warps.learn(f.warps); }
@@ -439,6 +439,7 @@ export class Player implements PlayerPart {
   private mends(dt: number): void { this.since += dt; if (this.o.heals > 0 && !this.told && this.alive && this.since > this.o.heals && this.health < this.o.health) this.health = Math.min(this.o.health, this.health + (this.o.health / 5) * dt); }
   step(dt: number): void {
     if (this.far) { this.shown(dt); return; }
+    if (this.spent) { const i = this.g.input as any; i.quiet = true; if (!i.has('interact') || !i.held('interact')) this.spent = false; i.quiet = false; } // one long press is one use, and he may let go of it anywhere, also in a scene that holds him still
     this.fear = Math.max(0, this.fear - dt * 0.045); this.mends(dt);
     if (this.torch.at === 'camera') this.onCamera(); else if (this.torch.on || this.torch !== this.none) { this.hasTorch = true; void this.g.weapons; } // that part makes the lamp and puts it into the hand
     if (this.torch.on && this.torch.drain > 0 && !this.g.cheat.endless) { this.torch.battery = Math.max(0, this.torch.battery - this.torch.drain * dt); if (!this.torch.battery) this.torch.on = false; }
@@ -640,7 +641,6 @@ export class Player implements PlayerPart {
   /** The nearest usable thing in front gets a prompt; pressing or holding the button uses it. */
   private using(dt: number): void {
     const i = this.g.input as any, key = i.has('interact') ? 'interact' : null, b = this.vehicle ? this.boarding.get(this.vehicle) : undefined; this.leaving = null;
-    if (key && this.spent) { i.quiet = true; if (!i.held(key)) this.spent = false; i.quiet = false; } // one long press is one use, and he may let go of it anywhere
     const { list } = this.uses; if (!key || (!list.length && !b)) { this.focus = null; return; }
     const eye = this.mode === 'walk' ? new Vector3(this.position.x, this.position.y + (this.crouching ? 0.9 : 1.5), this.position.z) : this.position.clone(), dir = new Vector3(Math.sin(this.heading * RAD), 0, -Math.cos(this.heading * RAD)), p = new Vector3();
     i.quiet = true; const filmed = this.filmed, aims = i.has('aim') && !!i.held('aim'); i.quiet = false; let best: Usable | null = null, score = Infinity;
@@ -688,13 +688,13 @@ export class Player implements PlayerPart {
     }
     return true;
   }
-  /** Does this line go into something and come out of it again, more than five centimetres of it, or through the leaf of another door? Whatever it ends in does not count: that is what the thing lies in; nor does the leaf of the door itself, from whichever side its handle is reached. */
+  /** Does this line go into something and come out of it again, more than five centimetres of it, or through the leaf of another door? Whatever it ends in does not count: that is what the thing lies in; nor does the leaf of the door itself, from whichever side its handle is reached. The frame of a cupboard reaches into the cupboard: who comes out of the one is still inside the other. */
   private barred(a: Vector3, b: Vector3, skip: readonly unknown[], u: Usable): boolean {
     const W = this.g.world as unknown as World, dir = new Vector3().subVectors(b, a), l = dir.length(), at = new Vector3(); if (l < 0.05) return false; dir.multiplyScalar(1 / l); let gone = 0, into = 0, deep = 0;
     for (let n = 0; n < 12; n++) {
-      const left = l - gone - 0.003, h = left > 0 ? W.solidRay(at.copy(a).addScaledVector(dir, gone), dir, left, skip) : null; if (!h) return false; gone += h.distance;
+      const left = l - gone + 0.01 /* what hangs flat on the other side of a wall is behind it */, h = left > 0 ? W.solidRay(at.copy(a).addScaledVector(dir, gone), dir, left, skip) : null; if (!h) return false; gone += h.distance;
       const door = h.object?.userData.door as { position: Vector3; knob?: unknown } | undefined;
-      if (door && (door.knob === u.what || Math.hypot(door.position.x - b.x, door.position.z - b.z) < 0.3)) { /* his own */ } else if (!W.back) { if (deep++ === 0) into = gone; } else if (deep > 0) { if (door || gone - into >= 0.05) return true; deep--; }
+      if (door && (door.knob === u.what || Math.hypot(door.position.x - b.x, door.position.z - b.z) < 0.3)) { /* his own */ } else if (!W.back) { if (deep++ === 0) into = gone; } else if (deep > 0) { if (door) return true; if (gone - into >= 0.05) { const on = W.solidRay(at.copy(a).addScaledVector(dir, gone + 0.002), dir, 4, skip); if (!on || !W.back || on.object !== h.object) return true; deep = Math.max(2, deep); /* one piece of a wall ends in the next: what counts is where the last of them does */ } deep--; }
       gone += 0.002;
     }
     return false;

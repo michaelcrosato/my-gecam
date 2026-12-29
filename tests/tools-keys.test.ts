@@ -57,6 +57,8 @@ test('the picture of a moment shows that moment, also when a run has ended while
     /** How much redder than blue the middle of the picture is. */
     const red = async (): Promise<number> => { const p = decodePng(await s.photo()), n = p.data.length / (p.width * p.height), i = ((p.height >> 1) * p.width + (p.width >> 1)) * n; return p.data[i]! - p.data[i + 2]!; };
     await s.call('begin', true, 1); await s.call('advance', 1, 0.2); assert.ok((await red()) < -60, 'blue at first'); const st: any = await s.call('advance', 8, 0); assert.equal(st.over?.title, 'TURNED'); const last = await red(); assert.ok(last > 60, `the end is red: ${last}`);
+    // Also when it ended right behind the last picture.
+    await s.call('begin', true, 1); await s.call('advance', 1.95, 0.2); assert.ok((await red()) < -60); const soon: any = await s.call('advance', 0.08, 0); assert.equal(soon.over?.title, 'TURNED'); const end = await red(); assert.ok(end > 60, `${end}`);
   } finally { await s.close(); }
 });
 
@@ -69,6 +71,9 @@ test('the autopilot can play the beginning; mistakes say what can be pressed', {
   const later = await run('keys', 'bell', '--after', '9', 'S 1'); assert.ok(!later.bad, later.out); const l = later.out.split('\n').find((x) => /^\s*1 {2}/.test(x))!; assert.match(l, / 10\.0 s/); assert.ok(+/, (-?[\d.]+)\]/.exec(l)![1] > -3.6, l); // it had walked up to the bell and rung it; now somebody steps back
   // Whoever has taken over is no autopilot any more: what the game asks waits for him.
   assert.match(l, /at \[/); const rung = await run('keys', 'bell', '--after', '5', '--seed', '5', 'E, wait 0.6'); assert.ok(!rung.bad, rung.out); assert.match(rung.out, /the bell rings 1\n/); assert.match(rung.out, /reads a sheet/); assert.equal(JSON.parse(fs.readFileSync(path.join(home, 'bell/out/keys.json'), 'utf8')).seed, 5);
+  // A letter that he had opened stays where it was, and waits as well.
+  fs.mkdirSync(path.join(home, 'letter')); fs.writeFileSync(path.join(home, 'letter/game.ts'), `import { game, THREE } from 'gecam';\nexport default game({ title: 'Letter', camera: 'vhs', controls: 'walk', build(g) { g.world.add(new THREE.Mesh(new THREE.BoxGeometry(40, 1, 40), new THREE.MeshStandardMaterial({ color: 0x777777 })), { at: [0, -0.5, 0] }); g.player.walk({ at: [0, 0] }); g.run(function* () { yield 0.5; yield g.ui.note('The key is under the mat, and the dog bites. '.repeat(30), { pause: false }); g.log('read to the end'); }); return {}; }, autopilot() {} });\n`);
+  const read = await run('keys', 'letter', '--after', '2', 'wait 14'); assert.ok(!read.bad, read.out); assert.match(read.out, /reads a sheet \(1 of [3-9]\)/, 'turned by nobody'); assert.doesNotMatch(read.out, /read to the end/);
   const wrong = await run('keys', 'bell', 'W 1, jupm'); assert.ok(wrong.bad); assert.match(wrong.out, /"jupm" in "jupm" is no key and no action[^]*interact/);
   const odd = await run('keys', 'bell', 'W for 2'); assert.ok(odd.bad); assert.match(odd.out, /one step is a key and seconds/);
   assert.match((await run('keys', 'bell')).out, /Keys here: .*interact/); const named = await run('keys', 'bell', 'ARROWDOWN 0.1, Num8 0.1, down 0.1'); assert.ok(!named.bad, named.out); // keys as the table prints them

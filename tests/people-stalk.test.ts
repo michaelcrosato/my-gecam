@@ -7,7 +7,7 @@ import { Lamp } from '../engine/src/light/lamps.ts';
 import type { StalkOptions } from '../engine/src/people/stalk.ts';
 import { Beam } from '../engine/src/action/torch.ts';
 import { toward } from '../engine/src/people/lurk.ts';
-import { DT, flat, type Lab, lab, load, mat, same, slab, V } from './people-lab.ts';
+import { DT, field, flat, type Lab, lab, load, mat, same, slab, V } from './people-lab.ts';
 
 before(load);
 
@@ -149,6 +149,8 @@ describe('something hunts', () => {
   });
   test('whoever is out only watches: it catches him no more, though he was the only one it was after', () => {
     const l = wood(4), { p, hunt, told } = hunter(l, { rest: 0 }); p.position.set(0, 0, -6); hunt.charge(); l.go(0.5); l.me.out = true; l.go(12); assert.ok(!told.includes('caught'), told.join()); assert.equal(hunt.done, false); l.me.out = false; l.go(2); hunt.charge(); l.go(40); assert.ok(told.includes('caught'), `back in it he is nobody's prey: ${told}`);
+    { const m = wood(4), body = m.people.add('police_vest', { at: [0, 0] }), q = m.people.add('creature_tall', { at: [0, -6] }), heard: string[] = []; m.me.person = body; const h = q.stalk(body, { rest: 0 }); for (const e of ['hunt', 'caught'] as const) h.on(e, () => heard.push(e)); h.charge(); m.go(0.3); m.me.out = true; m.go(8); assert.ok(heard.includes('hunt') && !heard.includes('caught'), `named by the body he wears: ${heard}`); }
+    { const m = field(), q = m.people.add('creature_tall', { at: [0, 40] }), heard: string[] = []; m.me.fear = 0; m.g.world.add(slab(0, 2, 12, 8, 4, 0.2)); m.go(0.1); const h = q.stalk(m.me); for (const e of ['hunt', 'comes', 'caught'] as const) h.on(e, () => heard.push(e)); h.charge(); m.go(DT); m.me.out = true; m.go(1); assert.deepEqual([heard, m.me.fear], [[], 0], 'it was still looking for a place to come out'); }
   });
   test('does what a game asks of it, and nothing after that', () => {
     const l = wood(5), { p, hunt, told } = hunter(l, { rest: 40 }); l.go(1); hunt.charge(); l.go(1.5); assert.equal(hunt.state, 'hunts'); assert.ok(p.object.visible && told.includes('hunt')); l.go(9); assert.ok(hunt.done, 'he stood there with his light on'); const at = p.position.clone(); l.go(3); assert.ok(flat(at, p.position) < 0.4, 'stands over him');

@@ -10,7 +10,7 @@ let px = 0, py = 0, pz = 0, best = 0;
 const below = (s: any): void => {
   if (s.object.userData.vehicle) return;
   const e = s.toLocal.elements;
-  if (!s.mesh.ray(e[0] * px + e[4] * py + e[8] * pz + e[12], e[1] * px + e[5] * py + e[9] * pz + e[13], e[2] * px + e[6] * py + e[10] * pz + e[14], -e[4], -e[5], -e[6], best, raw)) return;
+  if (!s.mesh.ray(e[0] * px + e[4] * py + e[8] * pz + e[12], e[1] * px + e[5] * py + e[9] * pz + e[13], e[2] * px + e[6] * py + e[10] * pz + e[14], -e[4], -e[5], -e[6], best, raw, false, true)) return; // straight down, however the floor itself is turned: its seams are a hair wider then
   const m = s.toWorld.elements; let nx = m[0] * raw.nx + m[4] * raw.ny + m[8] * raw.nz, ny = m[1] * raw.nx + m[5] * raw.ny + m[9] * raw.nz, nz = m[2] * raw.nx + m[6] * raw.ny + m[10] * raw.nz;
   const sx = m[0] * m[0] + m[1] * m[1] + m[2] * m[2], sy = m[4] * m[4] + m[5] * m[5] + m[6] * m[6], sz = m[8] * m[8] + m[9] * m[9] + m[10] * m[10]; if (Math.abs(sx - sy) + Math.abs(sx - sz) > 1e-6 * sx) { nx = e[0] * raw.nx + e[1] * raw.ny + e[2] * raw.nz; ny = e[4] * raw.nx + e[5] * raw.ny + e[6] * raw.nz; nz = e[8] * raw.nx + e[9] * raw.ny + e[10] * raw.nz; } // stretched more one way than the other: a slope leans otherwise than its picture
   const l = (ny < 0 ? -1 : 1) / (Math.hypot(nx, ny, nz) || 1);
@@ -72,7 +72,7 @@ export function gather(w: World, c: Chassis, half: [number, number, number], dt:
   roomy = c.uy < 0.86 || c.grounded < 2; for (const q of c.wheels) if (q.up > c.d.travel) roomy = true;
   const up = half[1] - c.cg; // middle of the body above the centre of mass
   c0.set(c.px + c.ux * up + mx, c.py + c.uy * up + my, c.pz + c.uz * up + mz); e0.set(ex + Math.abs(mx) + 0.05, ey + Math.abs(my) - (roomy ? 0 : 0.12), ez + Math.abs(mz) + 0.05);
-  lo.copy(c0).sub(e0); hi.copy(c0).add(e0); w.around(lo, hi, near);
+  lo.copy(c0).sub(e0); hi.copy(c0).add(e0); w.around(lo, hi, near); sol = into = car = null as any; // or the last wall would hold its world when that is over
 }
 
 const q = { x: 0, y: 0, z: 0 };

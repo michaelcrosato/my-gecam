@@ -2,7 +2,7 @@ import { Vector3 } from 'three/webgpu';
 import type { Game, Playing, Stalk, Target } from '../contract.ts';
 import { choose, fail, options } from '../core/errors.ts';
 import { heardBy } from '../core/link.ts';
-import { inNameOf } from '../core/seats.ts';
+import { inNameOf, wearerOf } from '../core/seats.ts';
 import type { People } from './index.ts';
 import { chestOf, headOf, standing } from './mind.ts';
 import type { Person } from './person.ts';
@@ -63,7 +63,7 @@ export class Stalker extends Lurker implements Stalk {
   private readonly prey: readonly Target[]; private choose = 0;
 
   constructor(p: Person, g: Game, people: People, whom: Target | readonly Target[], o: StalkOptions) {
-    const all = (Array.isArray(whom) ? whom : [whom]) as Target[], who = all[0]!; if (!all.length) fail('person.stalk', 'the list of those to hunt is empty', 'creature.stalk(g.players) once they are there, or creature.stalk([dale, norm]).'); for (const t of all as any[]) if (!t || !(t.isObject3D || t.position)) fail('person.stalk', 'there is nobody to hunt', 'creature.stalk(g.player), creature.stalk(g.players), or a person made before this call.');
+    const all = ((Array.isArray(whom) ? whom : [whom]) as Target[]).map((t) => (t && (wearerOf(g, t) as Target | null)) ?? t) /* the player and the body he wears are one and the same, and only he can be out */, who = all[0]!; if (!all.length) fail('person.stalk', 'the list of those to hunt is empty', 'creature.stalk(g.players) once they are there, or creature.stalk([dale, norm]).'); for (const t of all as any[]) if (!t || !(t.isObject3D || t.position)) fail('person.stalk', 'there is nobody to hunt', 'creature.stalk(g.player), creature.stalk(g.players), or a person made before this call.');
     super(p, g, people, who); this.prey = all; const v = options('person.stalk', o as any, { patience: ['number', 0.5], nerve: ['freezes|flees|charges', 'freezes'], light: ['number', 2], enters: ['boolean', true], near: ['positive', 7], rest: ['number', 25], catches: ['positive', 1.2], speed: ['positive', 4.8], misses: ['number', 0.9] }), t = who as any;
     if (t === p) fail('person.stalk', `${p.name} cannot hunt himself`, 'creature.stalk(g.player).');
     if (v.catches >= v.near) fail('person.stalk', `it charges from ${v.near} m but catches at ${v.catches} m`, 'leave room between them: near: 7, catches: 1.2.');
@@ -97,7 +97,7 @@ export class Stalker extends Lurker implements Stalk {
 
   step(dt: number): void {
     this.clock += dt; const p = this.p; if (this.done || p.helpless || p.riding) return; if (this.prey.length > 1) this.whom(dt);
-    if (this.prey.length > 1 ? !standing(this.who) : (this.who as any).alive === false || (this.who as any).out === true /* who is out only watches */) { if (this.state !== 'away') this.leave(0); this.left = 1; }
+    if (this.prey.length > 1 ? !standing(this.who) : (this.who as any).alive === false || (this.who as any).out === true /* who is out only watches */) { if (this.state !== 'away') this.leave(0); else { this.job = null; this.eager = false; } /* nor does it come after him any more */ this.left = 1; }
     this.sense(dt); this.looks(dt); if (this.done) return; if (!this.hidden) this.breathes(); this.searchOn();
     if (this.arrived) { this.arrived = false; if (!this.tell('comes')) return; }
     if (this.state === 'away') return this.away(dt); if (this.barred(dt)) return this.prowls(dt); if (this.state === 'hunts') return this.hunts(dt);

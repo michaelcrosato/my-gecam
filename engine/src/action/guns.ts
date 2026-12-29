@@ -64,5 +64,7 @@ export const TOOLS: Record<string, { use: 'light' | 'talk' | 'swing' | 'spray' |
 export const ALSO: Record<string, string> = { gun: 'pistol', handgun: 'pistol', beretta: 'pistol', magnum: 'revolver', shotgun_police: 'shotgun', shotgun_pump: 'shotgun_hunting', mp5: 'smg', uzi: 'smg', submachine_gun: 'smg', m16: 'rifle', rifle_m16: 'rifle', assault_rifle: 'rifle', ak: 'rifle_ak', ak47: 'rifle_ak', sniper: 'rifle_bolt', rifle_hunting: 'rifle_bolt', lmg: 'machine_gun', m60: 'machine_gun', flashlight: 'torch', walkie_talkie: 'radio', mic: 'microphone', camera: 'camcorder', baseball_bat: 'bat', fire_extinguisher: 'extinguisher' };
 /** The gun somebody is to shoot with, by its real name. A wrong one is told where it is written, not when the first shot falls. */
 export const gunNamed = (id: string, where: string): string => { const real = Object.hasOwn(GUNS, id) ? id : ALSO[id] ?? id; choose(where, 'gun', real, GUNS, Object.hasOwn(TOOLS, real) ? `Nobody shoots with a ${real}.` : ''); return real; };
+/** Which of them a thing is by its name, 'magnum' too; null for everything else. */
+export const gunOf = (name: string | null | undefined): string | null => (!name ? null : Object.hasOwn(GUNS, name) ? name : Object.hasOwn(ALSO, name) ? ALSO[name]! : null);
 /** What hands begin so that others see or hear it. A shot is counted by itself. */
 export const DEEDS = ['reload', 'thrust', 'swing', 'throw', 'click', 'switch', 'talk', 'film'] as const;

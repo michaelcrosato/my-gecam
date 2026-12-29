@@ -95,7 +95,7 @@ export class Props implements PropsPart {
 
   picture(id: string, o: { at: Place; facing: Facing; width?: number; lit?: boolean; lying?: boolean; part?: [number, number, number, number] }): Object3D {
     const v = options('props.picture', o, { at: 'point', facing: 'number|point', width: 'positive?', lit: 'boolean?', lying: ['boolean', false], part: ['array', [0, 0, 1, 1]] }), f = this.assets.get<Flat>(id, 'picture', 'props.picture');
-    const [x0, y0, x1, y1] = v.part as number[]; if (!(x1 > x0 && y1 > y0)) fail('props.picture', `part is [${v.part}]`, 'write part: [left, top, right, bottom] as shares of the picture, [0, 0, 0.5, 1] for its left half.');
+    const [x0, y0, x1, y1] = v.part as number[]; if (!(x1 > x0 && y1 > y0 && x1 - x0 + y1 - y0 < Infinity)) fail('props.picture', `part is [${v.part}]`, 'write part: [left, top, right, bottom] as shares of the picture, [0, 0, 0.5, 1] for its left half.');
     const w = v.width ?? f.size[0] * (x1 - x0), h = (w * f.size[1] * (y1 - y0)) / (f.size[0] * (x1 - x0)), geo = new PlaneGeometry(w, h), uv = geo.attributes.uv;
     for (let i = 0; i < uv.count; i++) uv.setXY(i, x0 + uv.getX(i) * (x1 - x0), y0 + (1 - uv.getY(i)) * (y1 - y0));
     if (v.lying) geo.rotateX(-Math.PI / 2);

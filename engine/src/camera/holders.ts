@@ -556,7 +556,7 @@ export class Operator implements Holder {
     (this.subject ??= new Vector3()).copy(aim); this.c.heading = headingTo(this.position, aim) + this.lead.step(across * 7 * RAD, dt);
     this.c.pitch = pitchTo(v.set(this.position.x, this.position.y + this.motion.spec.height, this.position.z), aim);
     this.c.speed = Math.hypot(this.vel.x, this.vel.z);
-    if (this.deep && !eyes) this.c.heading += wrap(headingTo(this.position, placeOf(this.mate!, w)) - headingTo(this.position, this.subject)) * 0.45; // the one on one side of the picture, the other on the other
+    if (this.deep && !eyes) { const most = 0.75 * Math.atan(this.half / Math.max(1, this.g.engine.view.electronics.zoom)); this.c.heading += Math.max(-most, Math.min(most, wrap(headingTo(this.position, placeOf(this.mate!, w)) - headingTo(this.position, this.subject)) * 0.45)); } // the one on one side of the picture, the other on the other; where both cannot be in it, the first stays
     if (this.lost > 1.5) this.c.heading += Math.sin(this.time * 1.7) * 0.35; // looks about
     this.motion.step(dt, this.c);
     this.sent.step(dt, this.time, headingTo(this.seen, this.position), this.c.speed > 0.45, this.c.heading, this.motion.heading, eyes ? 0 : 0.62 * Math.atan(this.half / Math.max(1, this.g.engine.view.electronics.zoom)));
@@ -687,7 +687,7 @@ export class Dropped implements Holder {
     if (!this.rest) {
       this.v.y -= 9.81 * dt; const far = this.v.length() * dt, W = this.g.world;
       const wall = Math.hypot(this.v.x, this.v.z) > 0.05 ? W.ray(this.at, w.copy(this.v).setY(0), far + 0.09, { people: false }) : null; if (wall) { const into = this.v.dot(wall.normal); if (into < 0) { this.v.addScaledVector(wall.normal, -1.35 * into); this.knock(-into); } }
-      const from = this.at.y; this.at.addScaledVector(this.v, dt); const floor = W.ground(this.at.x, this.at.z, Math.max(from, this.at.y) + 0.35); // from where it was: out of a helicopter it falls further in one step than a floor is thick
+      const from = this.at.y; this.at.addScaledVector(this.v, dt); const floor = W.ground(this.at.x, this.at.z, Math.max(from, this.at.y + 0.35)); // from where it was: out of a helicopter it falls further in one step than a floor is thick; and no higher, or a ceiling just above it would be a floor
       if (!floor.none && this.at.y < floor.y + 0.07) {
         const hit = -this.v.y; this.at.y = floor.y + 0.07; this.v.y = hit > 0.9 ? hit * 0.3 : 0; this.v.x *= 0.5; this.v.z *= 0.5; this.spin.multiplyScalar(0.45); if (hit > 0.5) { this.knock(hit); this.g.sound.contact('hit', floor.surface, this.at, Math.min(1, hit / 6)); } this.lies ??= this.outlook();
       }

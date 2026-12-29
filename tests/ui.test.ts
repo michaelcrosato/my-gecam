@@ -22,11 +22,12 @@ import { planTouch } from '../engine/src/ui/thumbs.ts';
 import { CARD, PAGE, type Title, Turns } from '../engine/src/ui/turns.ts';
 import { Quaternion, Vector3 } from 'three/webgpu';
 import { Cam } from '../engine/src/camera/index.ts';
-import { width } from '../engine/src/core/tongue.ts';
+import { tongue, width } from '../engine/src/core/tongue.ts';
 import { actionsFor } from '../engine/src/input/sets.ts';
 import { Hud } from '../engine/src/ui/hud.ts';
 import { Ui } from '../engine/src/ui/index.ts';
 import { Marks } from '../engine/src/ui/marks.ts';
+import { Reader } from '../engine/src/ui/reader.ts';
 import { Space } from '../engine/src/ui/space.ts';
 import { titleRows } from '../engine/src/ui/paper.ts';
 import { rig } from './helpers/input.ts';
@@ -113,11 +114,12 @@ describe('paper to read', () => {
     for (let words = 1; words < 160; words++) for (const name of ['', 'Ruth']) { const q = note(Array.from({ length: words }, (_, i) => ['the', 'lamp', 'forest', 'is', 'never'][i % 5]).join(' '), { by: name }), last = q[q.length - 1]; if (q.length > 1) assert.ok(last.rows.length >= 2, `${words} words, signed "${name}": ${last.rows.length} rows alone on sheet ${q.length}`); }
   });
   test('a sheet with nothing on it but a long title and a name; a title with a word that has to be cut; one as long as a letter, and the rows it is cut into are the best there are', () => {
-    for (let n = 1; n < 14; n++) for (const kind of ['diary', 'letter'] as const) for (const name of ['', 'Sam']) for (const draw of [null, (): void => {}]) { const p = sheetsOf('', { kind, hand: true, title: Array.from({ length: n }, (_, i) => `Row ${i}`).join('\n'), by: name, draw }, by(12)); assert.equal(p[0].head.length, n); assert.equal(p[p.length - 1].by, name); assert.ok(p.length <= 3); }
+    for (let n = 1; n < 14; n++) for (const kind of ['diary', 'letter'] as const) for (const name of ['', 'Sam']) for (const draw of [null, (): void => {}]) { const p = sheetsOf('', { kind, hand: true, title: Array.from({ length: n }, (_, i) => `Row ${i}`).join('\n'), by: name, draw }, by(12)); assert.equal(p[0].head.length, n); assert.equal(p[p.length - 1].by, name); assert.ok(p.length <= 3); if (draw) assert.ok(sketchRoom(p[p.length - 1]).h > 80, `${kind}, ${n} rows: no room for the drawing`); }
     for (const t of ['Confidential: TRACKER_00000000000000000000000001', 'TRACKER_00000000000000000000000001 is confidential']) assert.equal(titleRows(t, 366, by(14)).join('').replace(/ /g, ''), t.replace(/ /g, ''), 'not a letter is lost');
     /** All ways to cut it tried, as it once was done. */ const tried = (w: string[], n: number): string[] => { if (n <= 1 || w.length <= 1) return [w.join(' ')]; let best: string[] = [], score = Infinity; for (let i = 1; i <= w.length - n + 1; i++) { const rows = [w.slice(0, i).join(' '), ...tried(w.slice(i), n - 1)], s = Math.max(...rows.map(width)); if (s < score) { score = s; best = rows; } } return best; };
     const long = 'The report from the night shift at the northern station about the missing workers and the light they saw above the reservoir every night since the accident'.split(' '); for (let from = 0; from < 16; from++) for (let many = 2; many < 11; many++) for (let n = 1; n <= many; n++) assert.deepEqual(balanced(long.slice(from, from + many), n), tried(long.slice(from, from + many), n));
-    let asked = 0; assert.equal(titleRows(long.join(' '), 366, (t) => { asked++; return t.length * 14; }, 1.14).length, 7); assert.ok(asked < 1000); const began = performance.now(); for (let i = 0; i < 20; i++) balanced([...long, ...long], 14); assert.ok(performance.now() - began < 5000, 'every way tried would take longer than anybody lives');
+    const { joined } = tongue; let rows = 0; (tongue as any).joined = (w: string[]) => { if (++rows > 5000) throw new Error('every way is tried, and that would take longer than anybody lives'); return joined.call(tongue, w); };
+    try { assert.equal(titleRows(long.join(' '), 366, by(14), 1.14).length, 7); rows = 0; assert.equal(balanced([...long, ...long], 14).length, 14); } finally { delete (tongue as any).joined; }
   });
   test('a long title goes on in the next row and takes its place from the text; no kind loses a word of it', () => {
     const t = 'Everything I know about the thing behind the mill', p = sheetsOf(letter, { kind: 'diary', hand: true, title: t, by: '', draw: null }, by(14)); assert.ok(p[0].head.length === 2 && p[0].head.every((r) => r.length * 14 * 1.04 * p[0].scale <= KINDS.diary.wide * 1.15)); assert.equal(p[0].head.join(' '), t); assert.ok(p.slice(1).every((s) => !s.head.length)); assert.ok(p[0].rows.length + p[0].head.length <= 9);
@@ -345,7 +347,7 @@ describe('styles', () => {
     assert.deepEqual(tally(1240, 1310), { now: '1240', best: '1310', fresh: false }); assert.deepEqual(tally(1311, 1310), { now: '1311', best: '1310', fresh: true }); assert.equal(tally(1310, 1310).fresh, false); assert.deepEqual(tally(7, null), { now: '7', best: null, fresh: false }, 'the first run breaks no record'); assert.equal(tally(12.3456, 0).now, '12.35');
     for (const s of Object.keys(STYLES) as (keyof typeof STYLES)[]) {
       const over = (now: number, best: number | null): string => art(s, { ...card, lines: ['a'], won: true, score: tally(now, best) }), text = (h: string): string => h.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ');
-      const team = (scores: (number | null)[]): string => text(art(s, { ...card, lines: [], won: true, score: tally(1400, 1310), players: scores.map((score, i) => ({ n: i + 1, name: ['RED', 'BLUE'][i]!, color: '#ff5a3c', won: true, score, out: false })) })); assert.match(team([null, null]), /RED BLUE Score 1400 (新記録 )?New best/, `${s}: what they have reached together`); assert.doesNotMatch(team([3, 4]), /1400/, s);
+      const team = (scores: (number | null)[]): string => text(art(s, { ...card, lines: [], won: true, score: tally(1400, 1310), players: scores.map((score, i) => ({ n: i + 1, name: ['RED', 'BLUE'][i]!, color: '#ff5a3c', won: true, score, out: false })) })); assert.match(team([null, null]), /RED BLUE Score 1400 (新記録 )?New best/, `${s}: what they have reached together`); assert.match(team([3, null]), /RED 3 BLUE Score 1400/, `${s}: only one of them has a score of his own`); assert.doesNotMatch(team([3, 4]), /1400/, s);
       assert.match(text(over(1240, 1310)), /Score 1240 Best 1310/, s); assert.match(text(over(1400, 1310)), /Score 1400 (新記録 )?New best/, s); assert.doesNotMatch(over(1400, 1310), /1310/, s); assert.doesNotMatch(text(over(5, null)), /Best|best/, s); assert.doesNotMatch(text(art(s, { ...card, won: true })), /Score/, s);
     }
   });
@@ -413,12 +415,21 @@ describe('what a player is told, without a page', () => {
       h.read(null); frame(2); for (const restart of [false, true]) { if (restart) { input.fresh(); frame(2); } keys.down(key); frame(); assert.equal(input.pressed(action), true, `${what}: dead${restart ? ' also in the next run' : ''}`); keys.up(key); frame(2); }
     }
   }));
+  test('the press that puts a sheet away is used up: what has brought it up does not bring it up again, by key and by controller, in every set of controls', () => withPage(() => {
+    for (const controls of [['walk'], ['camera'], ['shooter'], ['walk', 'drive'], ['camera', 'drive'], ['walk', 'fly']] as any[]) for (const by of ['key', 'pad']) for (const sheets of [1, 2]) {
+      const { input, keys, pad, frame } = rig({ controls, actions: actionsFor(controls) as any } as any) as any, h = hudOf(input), first = controls[0], lasts = by === 'pad' && first === 'shooter' ? 30 : 1, on = by === 'key' ? [keys, first === 'shooter' ? 'F' : 'E', 'down', 'up'] : [pad, first === 'camera' ? 'cross' : 'square', 'press', 'release']; let opened = 0;
+      const engine: any = { still: null, view: { recorder: {}, electronics: { manual: {}, gainDb: 0 }, model: { electronics: { afSeconds: 0 } } } }, reader: Reader = new Reader({ engine } as any, h, (dt) => reader.step(dt)); h.reads = () => {};
+      const step = (n: number): void => { for (let i = 0; i < n; i++) { frame(); if (engine.still) engine.still(1 / 60); else { reader.step(1 / 60); if (input.consume('interact')) { opened++; reader.show(Array(sheets).fill({}), true); } } } }, press = (): unknown => { on[0][on[2]](on[1]); step(lasts); on[0][on[3]](on[1]); step(30); return [opened, reader.open]; };
+      assert.deepEqual(Array.from({ length: 2 * (sheets + 1) }, press), [1, 2].flatMap((n) => [...Array(sheets).fill([n, true]), [n, false]]), `${controls}, ${by}, ${sheets} sheets`);
+    }
+  }));
   test('a goal that is said anew every second leaves nothing behind', () => { const h = hudOf({ device: 'kbm' }), el: any = { isConnected: true, className: '' }; let wrote = 0; Object.assign(h, { goalEl: el, set() { wrote++; } }); for (let n = 0; n < 500; n++) h.goal(`Time left ${n}`); wrote = 0; h.reword(); assert.deepEqual([h.texts.length, wrote], [1, 1]); });
   test('a second question is a mistake for the autopilot as it is for a player, and the first one still gets its answer', () => {
     const u = Object.assign(Object.create(Ui.prototype), { hud: { asking: false }, g: { auto: true }, reader: { open: false } }), a = u.ask('One?', { y: 'Yes' }); assert.throws(() => u.ask('Two?', { n: 'No' }), /another question is still open[^]*Fix/); assert.equal(u.answer('y'), true); assert.equal(a.value, 'y'); const b = u.ask('Two?', { n: 'No' }); assert.equal(u.answer(''), true); assert.deepEqual([b.done, b.value], [true, null], 'taken away: no answer');
   });
   test('a drawing that grows and shrinks asks for room every time, and only the last places are remembered', () => {
     const engine = { tick: 0 }, u = Object.assign(Object.create(Ui.prototype), { g: { engine }, on: new Space(), sheet: { origin: () => ({ x: 0, y: 0 }) }, asked: new Set(), given: new Map(), layout: { taken: [{ what: 'gauge', x0: 40, y0: 32, x1: 100, y1: 64 }] } }), first = u.room(90, 40, 'br'); for (; engine.tick < 5000; engine.tick++) { u.room(120 + Math.sin(engine.tick / 60), 40); assert.deepEqual(u.room(90, 40, 'br'), first); } assert.ok(u.given.size < 70, `${u.given.size}`);
+    engine.tick = 0; u.given.clear(); u.room(80, 40, 'br'); const stays = u.room(90, 40, 'br'); for (engine.tick = 1; engine.tick < 400; engine.tick++) { u.room(120 + engine.tick, 40); u.room(70, 40, 'tr'); assert.deepEqual(u.room(90, 40, 'br'), stays, `what is up all the time jumps after ${engine.tick} drawings`); }
   });
   test('names stand over the heads in a window of any shape', () => {
     for (const aspect of [4 / 3, 16 / 9, 21 / 9, 0.6]) for (const x of [-6, 0, 5, 8]) {

@@ -154,10 +154,10 @@ export class Team implements Squad {
 
   constructor(g: Game, people: People, members: readonly Person[], o: SquadOptions) {
     const v = options('people.squad', o as any, { leader: ['any', undefined], formation: ['wedge|file|stack', 'wedge'], weapon: 'string?', skill: ['number', 0.6], courage: ['number', 0.9], warns: 'boolean?', against: ['any', undefined], holdsOut: ['number', 90], talks: ['boolean', true] });
-    if (v.weapon) gunNamed(v.weapon, 'people.squad'); this.g = g; this.people = people; this.chosen = undefined; if (v.leader !== undefined) this.leader = v.leader; this.form = v.formation; this.o = v as any;
+    if (v.weapon) gunNamed(v.weapon, 'people.squad'); this.g = g; this.people = people; this.chosen = undefined; if (v.leader !== undefined) this.leader = v.leader; this.form = v.formation; const { weapon, skill, courage, warns, holdsOut, talks } = v; this.o = { weapon, skill, courage, warns, holdsOut, talks }; // and no more: whom they were to fight first may be long gone
     if (!Array.isArray(members) || !members.length) fail('people.squad', 'there is nobody in it', 'pass the people first: g.people.squad([marlow, deets], { leader: g.player }).');
-    for (const p of members) this.add(p); for (const t of this.flatten(v.against, 'against')) this.known.add(t); if (this.leader) this.place(this.here);
-    const h = ((this.leader as any)?.heading ?? 0) * RAD; if (Math.cos(h) < 0.5) this.dir.set(Math.sin(h), 0, -Math.cos(h)); // before he has taken a step he goes where he looks, or they would line up behind his back
+    for (const p of members) this.add(p); this.fights(this.flatten(v.against, 'against')); if (this.leader) this.place(this.here);
+    const h = ((this.leader as any)?.heading ?? 0) * RAD; this.dir.set(Math.sin(h), 0, -Math.cos(h)); // before he has taken a step he goes where he looks, or they would line up behind his back
     if (this.o.talks) for (const p of new Map(this.members.map((m) => [m.voice, m])).values()) if (p.voice !== 'none') for (const [text, loud] of Object.values(this.words)) this.g.sound.prepare?.(text, { voice: p.voice, mood: loud ? 'angry' : 'calm', loud });
   }
   private get words(): Partial<Record<Call, [string, boolean, number]>> { const p = this.members[0]; if (!p) return {}; return WORDS[p.voice === 'soldier' || /^(soldier|fighter)/.test(p.id) ? 'army' : /^(police|guard)/.test(p.id) ? 'police' : 'gang']; }
@@ -193,7 +193,9 @@ export class Team implements Squad {
     this.soldiers.sort((x, y) => flat(x.p.position, at) - flat(y.p.position, at)).forEach((s, i) => { const place = this.beside(at, i, taken); taken.push(place); s.assign(place, { leash: 3.5, watch: WATCH[i % 8] + this.g.world.heading(at, s.p.position), delay: i * 0.55 }); }); this.call('yes'); return order;
   }
   hold(at?: Place): Done { const c0 = at === undefined ? (this.standing[0]?.position ?? this.here).clone() : this.g.world.point(at); if (at === undefined && this.leader && flat(c0, this.here) < 14) c0.copy(this.here); this.call('yes'); return this.give({ kind: 'hold', centre: c0, left: this.soldiers, taken: [] }); }
-  attack(foes?: Target | Squad | readonly (Target | Squad)[]): Done { const list = this.flatten(foes, 'attack'); for (const t of list) this.known.add(t); if (!list.length) this.notice(this.soldiers); /* whoever fights them already, seen a moment ago or not */ this.quiet = false; this.call('go'); return this.give({ kind: 'attack', foes: list.length ? list : [...this.known] }); }
+  /** All of them know it at once: whoever is asked about it in the same moment finds that these are out to get those. */
+  private fights(list: readonly Target[]): void { for (const t of list) { this.known.add(t); for (const s of this.soldiers) s.know(t); } }
+  attack(foes?: Target | Squad | readonly (Target | Squad)[]): Done { const list = this.flatten(foes, 'attack'); this.fights(list); if (!list.length) this.notice(this.soldiers); /* whoever fights them already, seen a moment ago or not */ this.quiet = false; this.call('go'); return this.give({ kind: 'attack', foes: list.length ? list : [...this.known] }); }
   enter(house: Built | { door: Place; rooms: readonly Place[] }, o: { first?: 'squad' | 'leader' } = {}): Done {
     const v = options('squad.enter', o, { first: ['squad|leader', 'squad'] }), h = house as any, W = this.g.world, entry = { waits: new Set(), again: 0, doors: null } as unknown as Entry; if (!h || !(h.doors || h.rooms)) fail('squad.enter', 'that is not a house they could go into', 'pass what g.place.house() returned, or { door: [x, z], rooms: [[x, z], ...] } for a house of your own.');
     if (h.doors) { // a house of the engine: the outside door nearest to them

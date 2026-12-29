@@ -165,8 +165,9 @@ export abstract class World implements Link {
   /** After every second one. */
   abstract tell(n: number): void;
   abstract heard(d: unknown, from: number, sent: number): void;
-  /** Somebody's copy is gone. */
-  left(n: number): void { const p = this.run?.players[n - 1]; if (p) this.run.leave(p); }
+  /** Somebody's copy is gone. While the world is still being made nobody is taken out of it, or the rest of the build would put him back, or miss him: `begin` does it then. */
+  left(n: number): void { const p = this.stands ? this.run.players[n - 1] : null; if (p) this.run.leave(p); }
+  protected get stands(): boolean { return !!this.telling?.plays; }
 
   /** Everything there is whose facts are told when they change, by a word. */
   protected *all(): Generator<[string, Any]> { const t = this.run.things!; for (const kind of ['person', 'vehicle', 'door', 'house', 'race'] as const) for (const [, x] of t.all<Any>(kind)) if (x.facts) yield [t.word(x)!, x]; }

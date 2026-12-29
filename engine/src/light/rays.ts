@@ -171,7 +171,7 @@ export class RayWorld implements RayTarget {
   }
   /** A number for a new thing. A shape that nothing has any more holds that of its thing, in case it comes back; whatever is a new shape in every picture, water or a flag, would use them all up within minutes. */
   private number(): number {
-    if (!this.free.length && this.n >= ENOUGH) for (const id of this.unused) { const m = this.meshes[id]; if (m.was < 0 || this.commits - m.idle <= 30) continue; this.forget(id); if (this.free.length >= 256) break; }
+    if (!this.free.length && this.n >= ENOUGH) { const rest = this.n < THINGS - 1000 ? 30 : 1; for (const id of this.unused) { const m = this.meshes[id]; if (this.commits - m.idle <= rest) break; /* they lie in the order in which they fell idle: all others are younger */ if (m.was < 0) continue; this.forget(id); if (this.free.length >= 256) break; } }
     return this.free.pop() ?? this.n++;
   }
   /** The thing by which alone a shape was there stands where it stood: then all is as it was. Else its number is free. */

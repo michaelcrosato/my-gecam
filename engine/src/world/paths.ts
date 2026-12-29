@@ -109,8 +109,8 @@ function* search(w: World, from: Vector3, to: Vector3, limit: number): Generator
   const sx = Math.round(from.x / CELL), sz = Math.round(from.z / CELL), start: Node = { x: sx, z: sz, y: from.y, cost: 0, guess: guess(sx, sz, from.y), from: null, open: true };
   nodes.set(key(sx, sz, from.y), start);
   push(start);
-  // Right behind a thin wall the goal is near, and yet nobody is there: one has to go round.
-  const there = (n: Node): boolean => w.sees(new Vector3(n.x * CELL, n.y + 1, n.z * CELL), new Vector3(to.x, to.y + 1, to.z));
+  // Right behind a thin wall, or a fence too high to step over, the goal is near, and yet nobody is there: one has to go round. Of a goal in the middle of something, a crate, a bench, a post, near is all there is; of one in something hollow, a bin, a bath, a boat, that nobody gets into (`shut`), as soon as one sees in from above.
+  const inside = !w.free(to.x - 0.05, to.y + 0.3, to.z - 0.05, to.x + 0.05, to.y + HIGH, to.z + 0.05) || w.inside(new Vector3(to.x, to.y + 0.4, to.z)), there = (n: Node): boolean => inside || (shut ? [1] : [1, 0.4]).every((h) => w.sees(new Vector3(n.x * CELL, n.y + h, n.z * CELL), new Vector3(to.x, to.y + h, to.z)));
   let best = start, count = 0;
   while (heap.length && count++ < limit) {
     if (count % SPELL === 0) { yield; ({ floor, clear, linked, reach, ledge } = grid(w)); } const c = pop();

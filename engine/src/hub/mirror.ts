@@ -89,6 +89,7 @@ export function apart(state: object, names: Pick<Names, 'of'>, kept: ReadonlySet
     if (!isObject(v) || way.includes(v) || way.length > DEEP + 1 || names.of(v) !== null || left-- < 0) return v; const twice = seen.has(v); seen.add(v); if (v['isVector3']) return twice || kept.has(v) ? v['clone']() : v;
     const list = Array.isArray(v), map = v instanceof Map, set = v instanceof Set; if (!list && !map && !set && !plain(v)) return v; const mine: any = !twice ? v : list ? [...(v as unknown as unknown[])] : map ? new Map(v as any) : set ? new Set(v as any) : Object.create(Object.getPrototypeOf(v), Object.getOwnPropertyDescriptors(v)); inside(mine, [...way, v]); return mine;
   }, inside = (o: any, way: readonly object[]): void => {
+    if (o instanceof Set) { const had = [...o], mine = had.map((v) => own(v, way)); if (mine.some((v, i) => v !== had[i])) { o.clear(); for (const v of mine) o.add(v); } return; }
     if (o instanceof Map) { for (const [k, v] of [...o]) { const w = own(v, way); if (w !== v) o.set(k, w); } return; }
     for (const k of Object.keys(o)) { const d = Object.getOwnPropertyDescriptor(o, k)!; if (d.get || !d.writable) continue; const w = own(d.value, way); if (w !== d.value) o[k] = w; }
   }; inside(state, [state]);
@@ -126,6 +127,7 @@ export class Learn {
   }
   private fill(o: any, x: Plain, deep: number): void {
     if (!isObject(x)) return; if (Array.isArray(x)) { o.length = x.length; x.forEach((e, i) => { o[i] = this.made(e, o[i], deep + 1); }); return; }
+    for (const k of Object.keys(o)) if (!Object.hasOwn(x, k) && this.may(o, k) && o[k] !== undefined) delete o[k]; // it is told as a whole: what is not in it is gone there
     for (const [k, e] of Object.entries(x)) if (this.may(o, k)) o[k] = this.made(e, o[k], deep + 1);
   }
 }

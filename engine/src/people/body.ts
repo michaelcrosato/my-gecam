@@ -347,7 +347,7 @@ export class Body {
   pose(dt: number): void {
     const { sk } = this; this.root.updateWorldMatrix(true, false);
     if (this.limp) { this.limp(sk); this.write(); if (this.locks) this.swing(dt); return; }
-    let t = dt; if (this.fresh) { this.fresh = false; t = 30; for (const f of this.feet) f.seen = false; }
+    let t = dt; if (this.fresh) { this.fresh = false; t = 30; this.boundW = this.bound; this.upW = this.handsUp; this.pressW = this.wound ? 1 : 0; /* the trunk asks for them before the arms get there */ for (const f of this.feet) f.seen = false; }
     this.motion(sk);
     if (this.blobs) this.blobs.mouth = grimace(sk, this.face.now);
     sk.solve();

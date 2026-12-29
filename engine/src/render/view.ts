@@ -99,17 +99,20 @@ export class View {
   /** After a cut: no motion blur between shots, no light remembered from the other place. */
   cut(): void { this.fresh = true; this.cutAt = this.index; this.lighting.reset(); this.people.cut(); this.air.restart(); this.electronics.reset(); this.recorder.cut(); }
 
-  /** Poses the camera; call after the electronics decided the field of view for this picture. */
-  private aim(position: Object3D['position'], rotation: Object3D['quaternion'], fov: number): void {
-    const c = this.camera;
-    c.position.copy(position); c.quaternion.copy(rotation);
-    this.pitch = Math.asin(Math.max(-1, Math.min(1, 2 * (rotation.w * rotation.x - rotation.y * rotation.z))));
-    const { aspect } = this.shape; this.sees = slopes(aspect, fov);
+  /** Looks there, and takes in as much as the zoom lets it now. Once before anybody asks who will be in the picture, and once when it is taken. */
+  face(position: Object3D['position'], rotation: Object3D['quaternion'], fov = this.electronics.fov): void {
+    const c = this.camera, { aspect } = this.shape; c.position.copy(position); c.quaternion.copy(rotation); this.sees = slopes(aspect, fov);
     this.overscan = marginOf(aspect, bendOf(this.model.lens, fov));
     c.aspect = aspect; c.userData.lines = this.shape.lines;
     c.fov = (2 * Math.atan(this.sees.y * this.overscan) * 180) / Math.PI;
     c.updateProjectionMatrix();
     c.updateMatrixWorld(true);
+  }
+  /** Poses the camera; call after the electronics decided the field of view for this picture. */
+  private aim(position: Object3D['position'], rotation: Object3D['quaternion'], fov: number): void {
+    const c = this.camera;
+    this.pitch = Math.asin(Math.max(-1, Math.min(1, 2 * (rotation.w * rotation.x - rotation.y * rotation.z))));
+    this.face(position, rotation, fov);
     recall(this, this.fresh);
     this.previous.copy(this.current);
     this.current.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse);

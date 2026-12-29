@@ -202,16 +202,16 @@ export class Recorder {
     if (this.bound !== texture) { this.bound = texture; this.group = device.createBindGroup({ layout: this.pipeline.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: this.uniform } }, { binding: 1, resource: texture.createView({ format: texture.format }) }, { binding: 2, resource: this.sampler }, { binding: 3, resource: { buffer: this.planes } }] }); }
     const pass = enc.beginComputePass(); pass.setPipeline(this.pipeline); pass.setBindGroup(0, this.group); pass.dispatchWorkgroups(Math.ceil(this.stride / 64), Math.ceil(this.height / 16)); pass.end();
     enc.copyBufferToBuffer(this.planes, 0, buffer, 0, this.size); device.queue.submit([enc.finish()]);
-    const key = time - (this.lastKey ?? -9) >= 2; if (key) this.lastKey = time;
     const asked = performance.now();
     const read = buffer.mapAsync(GPUMapMode.READ).then(() => null, (e) => e), { before } = this;
     // Nobody promises that they come back in the order in which they were taken, and in a file each lasts until the next one: whoever is there early waits for the one before.
     this.before = (async () => {
       const bad = await read; await before; if (this.given) return;
-      if (bad) { this.all.splice(this.all.indexOf(buffer), 1); buffer.destroy(); if (key) this.lastKey = undefined; this.onError(bad); return; }
+      if (bad) { this.all.splice(this.all.indexOf(buffer), 1); buffer.destroy(); this.onError(bad); return; }
       try {
         if (this.failed) return; this.stats.readMs = Math.max(this.stats.readMs ?? 0, performance.now() - asked);
         const f = new VideoFrame(buffer.getMappedRange(), { format: 'I420', codedWidth: this.width, codedHeight: this.height, timestamp: Math.round(time * 1e6), duration: Math.round(1e6 / this.fps), layout: this.layout, colorSpace: COLOR });
+        const key = time - (this.lastKey ?? -9) >= 2; if (key) this.lastKey = time; // of those that could be read: a piece of the film begins with one
         try { this.video.encode(f, { keyFrame: key }); } finally { f.close(); }
       } catch (e) { this.failed ??= e; this.onError(e); } finally { buffer.unmap(); this.free.push(buffer); }
     })();

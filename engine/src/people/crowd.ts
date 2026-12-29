@@ -28,8 +28,8 @@ const PER = 10;
  * people made of blobs (render/blobs.ts), and whoever finds none there is drawn by nobody: so people with a name come first, and a few places stay free for whoever is on his way out.
  */
 const NEAR = 24, LARGE = 42, PLACES = 52;
-/** So many heads are named to each lens; its recorder has a few places more, for people with a name (camera/faces.ts). And the cosine of the angle at which somebody looks past a lens so far that it has nothing to hide, a little beyond the recorder's own. */
-const HEADS = 120, TURNED = -0.55;
+/** So many heads are named to each lens. Its recorder has places for 128, the nearest (camera/faces.ts); some more are named, because a few of them are only just beside the picture. And the cosine of the angle at which somebody looks past a lens so far that it has nothing to hide, a little beyond the recorder's own. */
+const HEADS = 160, TURNED = -0.55;
 interface Motion { base: number; rows: number; seconds: number; length: number }
 export type CrowdDoing = 'walk' | 'stand' | 'cheer' | 'sit';
 interface Member { x: number; y: number; z: number; h: number; size: number; motion: Motion; phase: number; speed: number; want: number; /** Blobs that stand in for him right now, and whether they did in the last picture. */ soft: Blobs | null; share: number; /** How far he is from the nearest lens, as a part of the way at which he is too small to be made of blobs; 9 out of all pictures. And whether he was in one the last time. */ far: number; seen: boolean; /** Carries his head for recorders, while he is so near that his face could be told from others. */ known: Object3D | null; dye: Dye; was: Motion; wasPhase: number; fade: number; goalX: number; goalZ: number; wait: number; look: number; kind: Kind; slot: number; rest: Motion; walk: Motion; run: Motion; ground: number; flee: number; /** How fast he goes compared with others. */ pace: number; /** Whom he is out with, how far to that one's side he keeps, where he goes just now (1 there, 2 on the other side, 3 behind, 0: there is no way to any of them), and whether something stands before him. */ lead: Member | null; side: number; beside: number; stopped: boolean; /** Where he was when he was last looked after. */ hereX: number; hereZ: number }
@@ -152,8 +152,8 @@ export class Crowd {
     const p = skinned(shape, M); for (let i = 0; i < p.P.length; i++) p.P[i] -= p.N[i] * 0.032; const im = new InstancedMesh(geometryOf({ ...shape, P: p.P, N: p.N }, ranges), names.map((n, i) => { const m = forRays(maps[i], { skin: n === 'head', cut: n === 'hair' ? 0.75 : undefined }); m.userData.shy = true; return m; }) as any, k.members.length); /* it stands still while he moves: nothing of it may shade him from close by */ im.userData.solid = false; im.frustumCulled = false; im.name = 'crowd rays'; im.instanceColor = new InstancedBufferAttribute(new Float32Array(k.members.length * 3).fill(1), 3); k.shadow = im; this.object.add(im);
   }
 
-  /** A shot, a crash: everybody runs from it. */
-  scare(at: Vector3, seconds = 9): void { this.panic = seconds; this.from.copy(at); for (const m of this.members) { if (m.flee <= 0) m.want = 0; /* whoever was on his way somewhere stops, or he would go on towards it */ m.flee = seconds * this.r.range(0.7, 1.3); m.wait = this.r.range(0.1, 0.7); } }
+  /** A shot, a crash: everybody runs from it, a moment later. Whoever was on his way somewhere stops, or he would go on towards it; but only the first one makes him stop and think: under a gun that goes on firing nobody would ever set off. */
+  scare(at: Vector3, seconds = 9): void { this.panic = seconds; this.from.copy(at); for (const m of this.members) { const calm = m.flee <= 0; m.flee = seconds * this.r.range(0.7, 1.3); const wait = this.r.range(0.1, 0.7); if (calm) { m.want = 0; m.wait = wait; } } }
 
   /** Changes what somebody does over a third of a second. */
   private change(m: Member, to: Motion, phase: number): void { if (m.motion === to) return; m.was = m.motion; m.wasPhase = m.phase; m.fade = 1; m.motion = to; m.phase = phase; }
@@ -231,7 +231,7 @@ export class Crowd {
       for (const m of this.members) {
         if (!secret(m.kind.proto)) continue; let x = m.x - c[12], y = m.y + 1.5 - c[13], z = m.z - c[14]; const away = -(c[8] * x + c[9] * y + c[10] * z); if (away < -1 || away > tall / 7 + 1 || Math.abs(c[0] * x + c[1] * y + c[2] * z) > (Math.max(0, away) * 1.1) / P[0] + 1.4) continue; // roughly, without his pose
         let h = heads.get(m); if (!h) heads.set(m, (h = this.head(m))); const E = h.elements, { eyes, size } = m.kind.face; a.copy(eyes).applyMatrix4(h); x = a.x - c[12]; y = a.y - c[13]; z = a.z - c[14];
-        const deep = -(c[8] * x + c[9] * y + c[10] * z); if (deep < 0 || tall * size < 7 * deep || Math.abs(c[0] * x + c[1] * y + c[2] * z) > (deep * 1.1) / P[0] + 0.3) continue; if (-(E[8] * x + E[9] * y + E[10] * z) > TURNED * Math.hypot(x, y, z) * m.size) list.push({ m, deep });
+        const deep = -(c[8] * x + c[9] * y + c[10] * z); if (deep < 0 || tall * size < 7 * deep || Math.abs(c[0] * x + c[1] * y + c[2] * z) > (deep * 1.1) / P[0] + 0.3 || Math.abs(c[4] * x + c[5] * y + c[6] * z) > (deep * 1.1) / P[5] + 0.3) continue; /* nobody below the picture either: from a height the nearest are, and would take the places of those in it */ if (-(E[8] * x + E[9] * y + E[10] * z) > TURNED * Math.hypot(x, y, z) * m.size) list.push({ m, deep });
       }
       if (list.length > HEADS) { list.sort((a, b) => a.deep - b.deep); list.length = HEADS; } for (const { m } of list) now.add(m);
     }

@@ -104,7 +104,7 @@ test('a player starts, plays, pauses and saves a video clip', { timeout: 600000 
   try {
     const p = s.page, phase = () => p.eval(() => (globalThis as any).__gecamSession.phase), until = async (want: string, ms: number) => { for (let t = 0; t < ms; t += 100) { if ((await phase()) === want) return; await new Promise((r) => setTimeout(r, 100)); } assert.fail(`still in "${await phase()}", expected "${want}"`); };
     await p.press('Enter', 80); await until('play', 60000);
-    await p.waitFor(() => { const c = (globalThis as any).__gecamSession.clip; return !c || c.r.seconds > 1.5; }, { timeout: 120000 });
+    await p.waitFor(() => { const c = (globalThis as any).__gecamSession.clip; return !!c && c.r.seconds > 1.5; }, { timeout: 120000 });
     const clip = await p.evalWith({ timeout: 120000 }, async () => { const c = (globalThis as any).__gecamSession.clip; if (!c) return null; const k = await c.take(3), b = new Uint8Array(await k.blob.arrayBuffer()); return { seconds: k.seconds, bytes: b.length, head: String.fromCharCode(...b.subarray(4, 8)), name: k.name }; });
     assert.ok(clip, 'the browser could not encode video'); assert.equal(clip.head, 'ftyp'); assert.ok(clip.seconds > 1 && clip.bytes > 20000, JSON.stringify(clip)); assert.equal(clip.name, 'smoke-test.mp4');
     await p.press('Escape', 80); await until('pause', 20000); await p.press('Enter', 80); await until('play', 20000);

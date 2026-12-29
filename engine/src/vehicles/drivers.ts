@@ -51,7 +51,7 @@ const table = Array.from({ length: 33 }, (_, i) => { let s = 0; while (s < 1 && 
 const slipFor = (share: number): number => { const x = clamp(share, 0, 1) * 32, i = Math.min(31, Math.floor(x)); return table[i] + (table[i + 1] - table[i]) * (x - i); };
 
 export interface FollowOptions {
-  /** The speed it wants, 0..400; bends, traffic and its engine may allow less. */ kmh?: number; /** 0 learner .. 1 the best there is (0.75). */ skill?: number; /** Keeps to this lane, 0 is the leftmost. */ lane?: number; /** false: never passes anybody. */ overtake?: boolean;
+  /** The speed it wants, 0..400; bends, traffic and its engine may allow less. */ kmh?: number; /** 0 learner .. 1 the best there is (0.75). */ skill?: number; /** Keeps to this lane, 0 is the leftmost. */ lane?: number; /** false: never passes anybody who drives in front of him. In a lane of his own he does not leave it, and whoever is slower in another one stays behind. */ overtake?: boolean;
   /** The car it duels with: it stays about `ahead` metres in front of it (30; below 0: behind), comes back with all it has and lifts when it gets too far away. In the first seven seconds its engine is as strong as it must be to get away from him (not with help: 0). */ duel?: Vehicle; ahead?: number;
   /** How much more its engine and its `kmh` may give when it has fallen back: 0.1 = a tenth, 0 = nothing, and a faster car leaves it behind. Without it: an engine as strong as the other one's, and a tenth more. */ help?: number;
 }
@@ -160,9 +160,9 @@ export class Follow implements Driver {
       const d = l.closed ? r.d + 4 * sign : clamp(r.d + 4 * sign, 10, Math.max(10, l.length - 10)); l.at(d, clamp(r.side, -edge, edge)); const x = l.x, y = l.y + 0.05, z = l.z, to = Math.atan2(l.hx * sign, -l.hz * sign) / RAD;
       if (!this.company.all.some((o) => o !== car && !o.gone && Math.hypot(o.position.x - x, o.position.z - z) < car.half[2] + o.half[2] + 1 && Math.abs(o.position.y - y) < 3)) { this.lost = this.tries = this.astray = 0; car.place([x, y, z], to, 4); }
     }
-    // Feet take a moment as well.
-    const press = dt / 0.14; this.feet[0] += clamp(gas - this.feet[0], -press * 2, press); this.feet[1] += clamp(stop - this.feet[1], -press * 1.5, press); if (this.feet[1] > 0.04 && this.feet[1] >= stop) this.feet[0] = Math.min(this.feet[0], 0.2);
-    c.steer = car.steerFor(angle); c.throttle = this.feet[0]; c.brake = this.feet[1] < 0.02 ? 0 : this.feet[1];
+    // Feet take a moment as well. Without any brakes or grip (`tune`) there is nothing to reckon with, and no number that is none may stay in them.
+    if (!(gas >= 0)) gas = 0; if (!(stop >= 0)) stop = 0; const press = dt / 0.14; this.feet[0] += clamp(gas - this.feet[0], -press * 2, press); this.feet[1] += clamp(stop - this.feet[1], -press * 1.5, press); if (this.feet[1] > 0.04 && this.feet[1] >= stop) this.feet[0] = Math.min(this.feet[0], 0.2);
+    c.steer = car.steerFor(angle) || 0; c.throttle = this.feet[0]; c.brake = this.feet[1] < 0.02 ? 0 : this.feet[1];
     // ---- blinkers, out of habit
     if (!this.race) { const go = (this.goal ?? this.side) - this.side; if (Math.abs(go) > 0.6) this.blink = 1; if (this.blink > 0) { this.blink -= dt * 0.8; car.indicator = Math.abs(go) > 0.25 ? (go > 0 ? 'right' : 'left') : car.indicator; if (this.blink <= 0) car.indicator = 'off'; } }
   }
@@ -237,7 +237,7 @@ export class Follow implements Driver {
     for (const o of this.company.all) {
       if (o === car || o.gone) continue; const dx = o.position.x - car.position.x, dz = o.position.z - car.position.z; const far = Math.max(reach, o.body.speed * 10); if (dx * dx + dz * dz > far * far) continue;
       const q = onLine(o, l, now), g = l.ahead(r.d, q.d) * sign, size = (len + o.plan.to - o.plan.from) / 2; if (g < -size - Math.max(130, (q.v * sign - v) * 10) || g > reach || (g < -size - 25 && q.v * sign < v + 4) || Math.abs(q.side) > l.half + 3 || Math.abs(q.high) > 3) continue; if (race && g - size > 55 && g - size > (v - q.v * sign) * 5) continue; // no worry yet
-      const w = o.detour ?? o.driver, f = w instanceof Follow && w.line === l ? w : null, to = f && o.orders?.side != null ? o.orders.side : f && f.goal !== null ? f.goal : o.indicator === 'left' ? q.side - l.route.laneWidth : o.indicator === 'right' ? q.side + l.route.laneWidth : q.side; others.push({ gap: g < 0 ? Math.min(0, g + size) : Math.max(0, g - size), side: q.side, to, v: q.v * sign, half: this.mate?.hunts && o === (this.mate.who as unknown) ? 30 : o.plan.half, car: o, size, beside: Math.abs(g) < size + 1.2 });
+      const w = o.detour ?? o.driver, f = w instanceof Follow && w.line === l ? w : null, to = f && o.orders?.side != null ? o.orders.side : f && f.goal !== null ? f.goal : o.indicator === 'left' ? q.side - l.route.laneWidth : o.indicator === 'right' ? q.side + l.route.laneWidth : q.side; others.push({ gap: g < 0 ? Math.min(0, g + size) : Math.max(0, g - size), side: q.side, to, v: q.v * sign, half: (this.mate?.hunts && o === (this.mate.who as unknown)) || (race && !this.overtake && g > size + 1.2 && q.v * sign > 2) ? 30 : o.plan.half /* as wide as the road: there is no way past the one he hunts, nor past anybody for whoever must not overtake */, car: o, size, beside: Math.abs(g) < size + 1.2 });
     }
     const line = race ? clamp(l.fast(r.d + v * 0.9), -edge, edge) : l.lane(this.lane ?? l.laneOf(s0));
     this.crowd = 0; if (race) for (const o of others) if (o.beside) this.crowd = Math.max(this.crowd, 0.2); else if (o.gap > 0 && o.gap < 18 + Math.max(0, v - o.v) * 2.4) this.crowd = Math.max(this.crowd, clamp((v - o.v - 1) / 11, 0.12, 1)); if (race && !others.length) { this.goal = null; this.free = 90; return; }

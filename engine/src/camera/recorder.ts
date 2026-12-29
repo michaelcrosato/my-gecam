@@ -100,14 +100,16 @@ export class Recorder {
   meterIndex = -1;
   private lastExposure = 0;
   /** Readings take turns in these: whoever sees another list than last time knows that there is news. */
-  private sheets = [0, 1, 2].map(() => new Float32Array(32 * 24 * 8)); private sheet = 0;
+  private sheets = [0, 1, 2, 3].map(() => new Float32Array(32 * 24 * 8)); private sheet = 0; // one more than can be on their way: three that come at once must not end with the list he knows
   private gpu: Gpu;
   /** Makes what has the size of the light passes, and what has that of the tape. */
   private anew: (fn: () => void) => void;
   private tape: (fn: () => void) => void;
   /** What only some machines need: a tape its fields, an old tube what it still glows with. Next to nothing for the others. */
   private extras: (fn: () => void) => void;
-  private has = '';
+  private has = { samples: 0, lines: 0, tape: false, tube: false };
+  /** Its picture has just been made anew, and nothing has been recorded in it: it cannot be shown, whoever's turn it is. */
+  blank = true;
   private model: CameraModel;
   /** Pixels of the light passes, and how many a television would get: what is measured in pixels is measured there. */
   private size: readonly [number, number] = [0, 0];
@@ -120,14 +122,14 @@ export class Recorder {
     const u = (this.u = {
       dof: gpu.uniforms('dof', { size: [...tv], focus: 5, k: 0, maxR: 22, count: 240, frame: 0, aspect: 1 }),
       blur: gpu.uniforms('blur', { size: [...tv], shutter: 1, frame: 0, taps: 128, pad: 0 }),
-      meter: gpu.uniforms('meter window', { at: [0, 0], cell: [22, 20], overscan: 1 }),
+      meter: gpu.uniforms('meter window', { at: [0, 0], cell: [22, 20], overscan: 1, aspect: 4 / 3, bend: 0 }),
       lens: gpu.uniforms('lens', { aspect: 4 / 3, overscan: 1, k1: 0, k2: 0, keep: 0, fringe: 0, scatter: 0, ghost: 0, tan2: 0, vignette: 0, exposure: 1, heat: 0, filterTint: [1, 1, 1], cells: 10, tan: 1, pitch: 0, time: 0 }),
       elec: gpu.uniforms('elec', { balance: [1, 1, 1], frame: 0, chips: 1, shot: 0, read: 0, well: 3, pattern: 0, colorNoise: 1, smear: 0, dark: 0, lag: 0, comet: 0, knee: 0.8, kneeSlope: 0.2, whiteClip: 1.05, pedestal: 0, gamma: 0.45, toe: 4.5, toeEnd: 0.018, saturation: 1, night: 0 }),
       field: gpu.uniforms('field', { inset: [0, 0, 0, 0], shape: 1.3333, border: 1, flip: 0, parity: 0, detailH: 0, detailV: 0, detailClip: 0.12, coring: 0.012, detailWidth: 2, whiteClip: 1.06 }),
       tape: gpu.uniforms('tape', { lp: [0, 0], lpA: [0, 0], frame: 0, emph: 3, emphA: 0.056, playA: 0.7, peak: 0.5, noise: 0, darkClip: -0.6, brightClip: 1.9, streak: 0, chromaA: 0.2, chromaNoise: 0, chromaNoiseA: 0.06, phase: 0, jitter: 0, wobble: 0, wander: 0, bend: 0, switchLines: 0, switchShift: 0, dropouts: 0, dropLevel: 1, blankL: 0, blankR: 0, lagY: 0, lagC: 0, hiss: 0.75, perField: 262.5 }),
       play: gpu.uniforms('play', { parity: 0, comb: 0.5, comb2: 0.05, weave: 1, contrast: 1, bright: 0, color: 1, lines: 0.25 }),
       film: gpu.uniforms('film', { balance: [1, 1, 1], frame: 0, time: 0, contrast: 1, base: 0.05, white: 0.9, mono: 1, grain: 0.1, grainSize: 2, halation: 0, weave: 0, flicker: 0, dust: 0, scratch: 0, gate: 5, saturation: 1, area: 1 }),
-      copy: gpu.uniforms('copy', { quant: 0.03, slope: 0.15, dead: 0.17, panic: 0.03, keep: 1, overscan: 1 }),
+      copy: gpu.uniforms('copy', { quant: 0.03, slope: 0.15, dead: 0.17, panic: 0.03, keep: 1, overscan: 1, aspect: 4 / 3, bend: 0 }),
     });
     this.samp = d.createSampler({ magFilter: 'linear', minFilter: 'linear', addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge' });
     this.meterBuf = gpu.buffer('meter', 32 * 24 * 32);
@@ -160,13 +162,13 @@ export class Recorder {
     if (runs) return;
     this.tape(() => {
       for (const n of ['photo', 'video', 'master', 'coded', 'ref0', 'ref1']) T(n, samples, lines);
-      this.picture = T('picture', samples, lines);
+      this.picture = T('picture', samples, lines); this.blank = true;
       this.titles = gpu.texture('titles', samples, lines, 'rgba8unorm', { usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT });
     });
     this.equip(); this.fresh = true; // nothing has been recorded in this shape yet
   }
   private equip(): void {
-    const { samples, lines } = this.shape, { film, sensor } = this.model, tape = !film, tube = tape && sensor.lag > 0, has = `${samples} ${lines} ${tape} ${tube}`; if (has === this.has) return; this.has = has; this.fresh = true;
+    const { samples, lines } = this.shape, { film, sensor } = this.model, tape = !film, tube = tape && sensor.lag > 0, h = this.has; if (h.samples === samples && h.lines === lines && h.tape === tape && h.tube === tube) return; this.has = { samples, lines, tape, tube }; this.fresh = true;
     this.extras(() => {
       for (const n of ['field', 'play0', 'play1']) this.t[n] = this.gpu.texture(n, tape ? samples : 1, tape ? lines / 2 : 1, 'rgba16float'); for (const n of ['lag0', 'lag1']) this.t[n] = this.gpu.texture(n, tube ? samples : 1, tube ? lines : 1, 'rgba16float');
       this.columns = this.gpu.buffer('columns', (tape ? samples : 1) * 16);
@@ -181,6 +183,8 @@ export class Recorder {
   private inset: { texture: GPUTexture; rect: [number, number, number, number]; border: boolean; on: () => boolean; shown?: () => boolean; mirrored?: () => boolean } | null = null;
   /** In whose corners a second picture stands, in shares of width and height: between which edges at the top and at the foot, and between which lines. Whoever writes on the picture knows best what is free. */
   place: Place = EDGES;
+  /** The camera with this picture is gone; one that has taken its place meanwhile stays. */
+  dropInset(texture: GPUTexture): void { if (this.inset?.texture === texture) this.inset = null; }
   /** Another camera's picture in a corner, mixed in before the tape. `size` is its share of a television's width, and it is as large in every window; an upright one gives it two fifths of its width at most. */
   setInset(o: { texture: GPUTexture; corner: () => 'tl' | 'tr' | 'bl' | 'br'; size: number; border: boolean; on: () => boolean; shown?: () => boolean; mirrored?: () => boolean } | null): void {
     if (!o) { this.inset = null; return; }
@@ -202,6 +206,7 @@ export class Recorder {
 
   /** Records one picture; `scout` has looked it over. `index` counts pictures; `time` is in seconds. */
   record(enc: GPUCommandEncoder, shot: Take, set: Settings, index: number, time: number): void {
+    this.equip(); this.blank = false; // a game may turn the machine it uses into another one
     const { u, p, t, model } = this, { lens, sensor, electronics: el } = model;
     this.lastExposure = set.exposure; const open = Math.min(1, set.shutter * shot.rate); // for this share of the time since its last picture light came in: what moves is smeared over as much of its way
     const fresh = this.fresh; this.fresh = false; if (fresh) this.skip = true;
@@ -235,14 +240,14 @@ export class Recorder {
     const f = shot.faces, hides = f ? this.faces.plan(f.heads, f.as, f.camera, this.shape, set.fov, bend, open, index) : 0; if (f && hides) this.faces.count(enc, u.lens.buffer, f.ids, f.mats, t.photo);
     // The light meter looks at the middle, as much of it as a television would show: a wide window does not darken the picture because of the sky beside it.
     const mw = aspect > TV.aspect ? (samples * TV.aspect) / aspect : samples, mh = aspect > TV.aspect ? lines : (lines * aspect) / TV.aspect, cell = [Math.floor(mw / 32), Math.floor(mh / 24)];
-    u.meter.set({ at: [Math.floor((samples - mw) / 2), Math.floor((lines - mh) / 2)], cell, overscan: shot.overscan }).upload();
+    u.meter.set({ at: [Math.floor((samples - mw) / 2), Math.floor((lines - mh) / 2)], cell, overscan: shot.overscan, aspect, bend }).upload();
     p.meter.run(enc, { U: u.meter.buffer, photo: t.photo, cells: this.meterBuf, motion: shot.motion }, [32, 24]);
     if (model.film) {
       const f = model.film;
       u.film.set({ balance: set.balance, frame: index, time, contrast: f.contrast, base: f.base, white: f.white, mono: +f.mono, grain: f.grain, grainSize: f.grainSize, halation: f.halation, weave: f.weave, flicker: f.flicker, dust: f.dust, scratch: f.scratch, saturation: el.saturation, gate: this.open ? -20 : 5, area: (samples * lines) / (SAMPLES * LINES) }).upload();
       if (hides) this.faces.film(enc, t.photo, t.video);
       p.film.run(enc, { U: u.film.buffer, photo: hides ? t.video : t.photo, halo: this.glareUp[1], titles: this.titles, samp: this.samp, dst: t.master }, S1);
-      this.copy(enc, shot, index);
+      this.copy(enc, shot, index, set.fov);
       return;
     }
     p.columns.run(enc, { photo: t.photo, columns: this.columns }, [samples], [16]);
@@ -270,18 +275,18 @@ export class Recorder {
     p.tape.run(enc, { U: u.tape.buffer, field: t.field, dst: now }, [lines / 2], [64]);
     u.play.set({ parity, comb2: fresh ? 0 : 0.045, weave: fresh ? 0 : 1, lines: tp.lines, bright: tp.lift, contrast: 1 - tp.lift * 0.9 }).upload();
     p.play.run(enc, { U: u.play.buffer, now, before, dst: t.master }, S1);
-    this.copy(enc, shot, index);
+    this.copy(enc, shot, index, set.fov);
     this.flip ^= 1;
   }
 
   private copyFlip = 0;
   private skip = false;
-  private copy(enc: GPUCommandEncoder, shot: Take, index: number): void {
+  private copy(enc: GPUCommandEncoder, shot: Take, index: number, fov: number): void {
     const { u, p, t } = this, c = this.model.copy, S1: [number, number] = [this.shape.samples, this.shape.lines];
     if (!(c.quant > 0)) { enc.copyTextureToTexture({ texture: t.master }, { texture: this.picture }, S1); this.skip = true; return; } // nobody has copied it: this is the tape itself
     const before = this.copyFlip ? t.ref0 : t.ref1, after = this.copyFlip ? t.ref1 : t.ref0;
     this.copyFlip ^= 1;
-    u.copy.set({ quant: Math.max(0.002, c.quant), slope: c.slope, keep: index === 0 || this.skip ? 0 : c.keep, overscan: shot.overscan }).upload();
+    u.copy.set({ quant: Math.max(0.002, c.quant), slope: c.slope, keep: index === 0 || this.skip ? 0 : c.keep, overscan: shot.overscan, aspect: this.shape.aspect, bend: bendOf(this.model.lens, fov) }).upload();
     this.skip = false;
     p.copy.run(enc, { U: u.copy.buffer, src: t.master, before, motion: shot.motion, samp: this.samp, dst: t.coded }, S1);
     p.deblock.run(enc, { U: u.copy.buffer, src: t.coded, dst: after, picture: this.picture }, S1);

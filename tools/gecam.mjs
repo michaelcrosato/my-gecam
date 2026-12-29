@@ -5,7 +5,7 @@ import { ROOT, loadIndex, search, shown as rel } from './lib/library.mjs'; impor
 process.env.CHROME_PATH ??= findChrome() ?? '';
 if (!process.env.CHROME_PATH) delete process.env.CHROME_PATH;
 
-const argv = process.argv.slice(2), cmd = argv.shift() ?? 'help', flags = {}, rest = [];
+const argv = process.argv.slice(2), cmd = (argv.shift() ?? 'help').replace(/^(?:-h|--help)$/, 'help'), flags = {}, rest = [];
 for (let i = 0; i < argv.length; i++) { const m = /^--([\w-]+)(?:=(.*))?$/.exec(argv[i]); if (!m) { rest.push(argv[i]); continue; } const v = m[2] !== undefined ? m[2] : argv[i + 1] !== undefined && !argv[i + 1].startsWith('--') && !['soft', 'phone', 'fresh', 'types', 'log', 'title', 'on', 'blind', 'offline'].includes(m[1]) ? argv[++i] : true; flags[m[1]] = ['set', 'tune', 'choose'].includes(m[1]) && flags[m[1]] ? `${flags[m[1]]},${v}` : v; }
 class Oops extends Error {}
 const oops = (what, fix) => { throw new Oops(`${what}\n  Fix: ${fix}`); };
@@ -62,8 +62,8 @@ const notes = async (st) => {
   for (const n of st.notes ?? []) console.log(`Note: ${n}`); if (!st.mute) return; const { speaks } = await import('./lib/voices.mjs'), one = st.mute === 1;
   console.log(`(${one ? 'One line that is said here has' : `${st.mute} lines that are said here have`} no voice yet: a murmur stands in, and how long ${one ? 'it takes' : 'they take'} is guessed. ${speaks() ? '' : 'The speech model is missing on this machine: ./setup fetches it once, 570 MB. Then '}./gecam voices ${rest[0]} records ${one ? 'it' : 'them'}.)`);
 };
-/** How many lines a journal has had, those included that were thrown away from its middle, and which have come since it had so many. */
-const told = (st) => st.journal.length + (st.dropped ?? 0), since = (st, had) => (told(st) > had ? st.journal.slice(had - told(st)) : []);
+/** How many lines a journal has had, those included that were thrown away, and which have come since it had so many. A long one keeps its first thousand and its last: what went came from between them (`GameRun.log`). */
+const told = (st) => st.journal.length + (st.dropped ?? 0), since = (st, had) => st.journal.slice(had < 1000 ? had : Math.max(1000, had - (st.dropped ?? 0)));
 /** Seconds without a step and without news after which `play` gives a run up: distant noises are no news. */
 const IDLE = 120, stirs = (st, had) => since(st, had).some(([, w]) => !/^sound /.test(w));
 
@@ -126,7 +126,7 @@ const dirs = { challenge: 'hub', challenges: 'hub', clip: 'hub', clips: 'hub', g
       if (/^places?$/.test(topic)) { console.log('g.place has three help pages: ./gecam help buildings (houses, rooms, streets, shops), help nature (forest, wilderness, countryside, shore), help roads (expressway, track, mountain road, airfield).'); continue; }
       if (topic.includes('.')) { const { callOf } = await import('./lib/types.mjs'), [a, b] = topic.split('.'), t = callOf((/^people\/c/.test(dirs[a] ?? '') ? 'people' : dirs[a]) ?? dirs[a + 's'] ?? { game: 'core', g: 'core', pad: 'core', autopilot: 'core', rng: 'core', saved: 'core', engine: 'engine', person: 'people', crowd: 'people', hunt: 'people', vehicle: 'vehicles', car: 'vehicles', plane: 'vehicles/flight', route: 'place/roads', track: 'place/roads', camera: 'camera', weapon: 'action' }[a] ?? a, b); if (!t.text) oops(`there is no call "${b}" in ${a}`, t.near ? `did you mean ${t.near}? All of them: ./gecam help ${a}` : `see ./gecam help ${a}`); console.log(t.text + '\n'); continue; }
       const part = dirs[topic] ?? dirs[topic + 's'] ?? (/^(vehicle|sound|camera|light|building|road)$/.test(topic) ? dirs[topic + 's'] ?? { vehicle: 'vehicles' }[topic] : null) ?? { person: 'people', game: 'core', autopilot: 'core' }[topic] ?? topic, f = path.join(ROOT, 'engine/src', part, 'HELP.md');
-      if (flags.types) { const { typesOf, typeNamed } = await import('./lib/types.mjs'), t = unsaid(typesOf(part) || typeNamed(topic)); if (!t) oops(`there are no types for "${topic}"`, 'parts: game together buildings nature roads people vehicles flight action camera light sound ui input world hub'); console.log(t); continue; }
+      if (flags.types) { const { typesOf, typeNamed } = await import('./lib/types.mjs'), all = typesOf(part) || typeNamed(topic), t = unsaid(all); if (!all) oops(`there are no types for "${topic}"`, 'parts: game together buildings nature roads people vehicles flight action camera light sound ui input world hub'); if (t) console.log(t); continue; }
       if (!fs.existsSync(f)) { // no part, but perhaps something in one: `help torch`, `help g.end`
         const { mentions } = await import('./lib/types.mjs'), { calls, lines } = mentions(topic), pages = [...new Set([...calls.map((c) => c.page), ...lines.map((l) => l[0])])];
         if (pages.length) { console.log([...calls.slice(0, 3).map((c) => `(${c.page})\n${c.text}`), ...(lines.length ? [`In the help pages:\n${lines.slice(0, 10).map(([p, l]) => `${p}: ${l.length > 260 ? l.slice(0, 258) + '...' : l}`).join('\n')}${lines.length > 10 ? `\n(${lines.length - 10} more lines)` : ''}`] : []), `Whole pages: ${pages.map((p) => `./gecam help ${p}`).join(', ')}`].join('\n\n') + '\n'); continue; }
@@ -213,7 +213,7 @@ const dirs = { challenge: 'hub', challenges: 'hub', clip: 'hub', clips: 'hub', g
       try {
         const rows = [];
         for (let k = 0; k < runs; k++) {
-          const i = first + k; await s.call('begin', true, i, !!flags.clip, await scene(s)); let st, was = -1, seen = 0, news = 0; do { was = st?.time ?? -1; st = await s.call('advance', Math.min(15, max - (st?.time ?? 0)), 0); if (stirs(st, seen)) news = st.time; seen = told(st); } while (st.time < max - 0.01 && !st.over && st.time > was && !(st.time - news > IDLE && st.stands > IDLE));
+          const i = first + k; await s.call('begin', true, i, !!flags.clip, await scene(s)); let st = await s.call('status'), was, seen = 0, news = 0; do { was = st.time; st = await s.call('advance', Math.min(15, max - was), 0); if (stirs(st, seen)) news = st.time; seen = told(st); } while (st.time < max - 0.01 && !st.over && st.time > was && !(st.time - news > IDLE && st.stands > IDLE));
           rows.push({ over: st.over, time: st.time }); console.log(`seed ${String(i).padStart(3)}  ${st.over ? (st.over.won ? 'WON ' : 'LOST') : 'on  '}  ${st.time.toFixed(0).padStart(5)} s  ${st.over?.title ?? ''}${st.over?.score !== undefined ? `  score ${st.over.score}` : ''}  ${(st.over?.lines ?? []).join(' | ')}`); if (!st.over) console.log(st.where.map((l) => `          ${l}`).join('\n')); else if (!st.over.won && !flags.log) console.log(st.journal.filter(([t, w]) => typeof t === 'number' && !/^(sound|says|not said|END) /.test(w)).slice(-4).map(([t, w]) => `          ${t.toFixed(1)} s  ${w}`).join('\n')); if (flags.log) console.log(journal(st.journal));
         }
         const won = rows.filter((r) => r.over?.won), times = rows.filter((r) => r.over).map((r) => r.time).sort((a, b) => a - b);
@@ -246,7 +246,6 @@ const dirs = { challenge: 'hub', challenges: 'hub', clip: 'hub', clips: 'hub', g
     } finally { await s.close(); }
   },
 };
-commands['-h'] = commands['--help'] = commands.help;
 
 const run = commands[cmd] ?? (await import('./lib/more.mjs')).commands[cmd];
 try {
@@ -255,5 +254,5 @@ try {
   if (flags.help) { rest.splice(0, rest.length, cmd); flags.command = true; await commands.help(); process.exit(0); }
   // `hub` leaves many things in a folder, everybody else one file. Folders on the way there are made: a picture is not lost for want of one.
   if (flags.out !== undefined) { const many = cmd === 'hub', name = { build: 'game.html', speed: 'speed.json' }[cmd] ?? `${cmd}.png`, at = flags.out === true ? null : fs.statSync(flags.out, { throwIfNoEntry: false }); if (flags.out === true || (at && at.isDirectory() !== many)) oops(flags.out === true ? '--out does not say where' : `--out ${flags.out} is a ${many ? 'file' : 'folder'}`, many ? 'name a folder: --out rounds' : `name the file: --out ${path.join(flags.out === true ? 'pictures' : flags.out, name)}`); fs.mkdirSync(many ? path.resolve(flags.out) : path.dirname(path.resolve(flags.out)), { recursive: true }); }
-  oneGame(); await run({ rest, flags, num, gameDir, gameNamed, outDir, stage, size, oops, rel, journal });
+  oneGame(); await run({ rest, flags, num, gameDir, gameNamed, outDir, stage, size, oops, rel, told, since });
 } catch (e) { console.error(e instanceof Oops || !process.env.DEBUG ? e.message : e); process.exitCode = 1; }

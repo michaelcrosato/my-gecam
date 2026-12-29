@@ -170,7 +170,9 @@ export class VirtualSource {
     needNumber(`${this.name}.look yaw`, yaw, -1e6, 1e6); needNumber(`${this.name}.look pitch`, pitch, -1e6, 1e6); const l = this.looks.get(action) ?? { yaw: 0, pitch: 0 };
     this.looks.set(action, { yaw: l.yaw + yaw, pitch: l.pitch + pitch });
   }
-  clear(): void { this.values.clear(); this.vectors.clear(); this.pulses.clear(); this.looks.clear(); this.quiet.clear(); this.rest.clear(); }
+  clear(): void { this.values.clear(); this.vectors.clear(); this.pulses.clear(); this.looks.clear(); this.quiet.clear(); }
+  /** @internal Another run: nothing was pressed just now, either. Not so after `clear`, or an autopilot that clears and presses in every turn would hold the button down. */
+  fresh(): void { this.clear(); this.rest.clear(); }
   /** Lets go of everything that was set, but finishes what was pressed for some time. */
   release(): void { this.values.clear(); this.vectors.clear(); this.quiet.clear(); }
   /** @internal */ readValue(n: string): number { return this.quiet.has(n) ? 0 : Math.max(this.values.get(n) ?? 0, this.pulses.has(n) ? 1 : 0) || (this.values.get(n) ?? 0); }
@@ -459,7 +461,7 @@ export class Input<A extends Record<string, ActionDefs>> {
   hum(id: string, strong: number, weak: number): void { if (strong || weak) this.extras.add('haptics'); this.mixer.hum(id, strong, weak); }
   stopRumble(): void { this.mixer.clear(); }
   /** @internal A new run: nothing of the old one stays. */
-  fresh(): void { this.bot.clear(); this.mixer.clear(); this.dualsense.fresh(); this.points.clear(); this.lookScale = 1; this.mouseStick = { x: 0, y: 0 }; this.wheelRest = 0; for (const s of this.state.values()) { s.toggled = false; s.lasts = -1; } this.modeNow = this.modes()[0] ?? null; this.swallow(); }
+  fresh(): void { this.bot.fresh(); this.mixer.clear(); this.dualsense.fresh(); this.points.clear(); this.lookScale = 1; this.mouseStick = { x: 0, y: 0 }; this.wheelRest = 0; for (const s of this.state.values()) { s.toggled = false; s.lasts = -1; } this.modeNow = this.modes()[0] ?? null; this.swallow(); }
   /** @internal Whoever listened here belonged to a run that is over, and would keep it: for the inputs of several players, which go on from run to run. */
   desert(): void { this.listeners.clear(); this.uiSteps.clear(); }
   /** @internal Raw pattern for the phone's motor, in milliseconds on, off, on. */
@@ -501,8 +503,8 @@ export class Input<A extends Record<string, ActionDefs>> {
     let known = true; try { compileBindings(name, { ...a.def, [device]: control } as ActionDef); } catch { known = false; }
     if (!known) return { status: 'refused', control };
     if (device === 'keys' && !this.ctrlSafe(control)) return { status: 'refused', control };
-    const old = of(a)[0];
-    const next = this.with(a, device, [control, ...of(a).slice(1).filter((c) => c !== control)]);
+    const old = (device === 'pad' ? this.found(of(a)) : of(a))[0]; // the one that is shown: the other action would get a button that this controller does not have
+    const next = this.with(a, device, [control, ...of(a).filter((c) => c !== control && c !== old)]);
     const rest = [...this.table.values()].filter((x) => x !== a);
     const clash = findClash([next, ...rest], next);
     if (!clash) { this.replace(a.id, next); this.save(); this.emit('bindings', a.id); return { status: 'bound', control }; }
@@ -592,8 +594,8 @@ export class Input<A extends Record<string, ActionDefs>> {
     const bot = this.bot.readValue(a.name), thumb = this.touch.readValue(a.name), virtual = Math.max(bot, thumb);
     const point = this.points.get(a.name) ?? d.pressPoint ?? 0.3;
     // Hysteresis on the trigger's travel, so a trembling finger does not chatter.
-    const p = this.half(s.pad, travel >= (s.pad.raw ? point * 0.65 : point), false, pressKind(d, 'pad'), a, dt);
-    const k = this.half(s.keys, key > 0, a.bind.keyButtons.some((c) => this.keysDown.get(c)?.again), pressKind(d, 'keys'), a, dt);
+    const p = this.half(s.pad, travel >= (s.pad.raw ? point * 0.65 : point), false, pressKind(d, 'pad'), a, dt, 'pad');
+    const k = this.half(s.keys, key > 0, a.bind.keyButtons.some((c) => this.keysDown.get(c)?.again), pressKind(d, 'keys'), a, dt, 'keys');
     const finger = virtual >= point;
     let down = p.down || k.down || finger;
     let press = p.press || k.press || (finger && !s.virtual);
@@ -613,23 +615,21 @@ export class Input<A extends Record<string, ActionDefs>> {
     s.downFor = down ? (press ? 0 : s.downFor + dt) : 0;
     if (press) s.pressAge = 0;
   }
-  private half(h: Half, raw: boolean, again: boolean | undefined, kind: PressKind, a: Action, dt: number): { down: boolean; press: boolean } {
+  private half(h: Half, raw: boolean, again: boolean | undefined, kind: PressKind, a: Action, dt: number, on: 'pad' | 'keys'): { down: boolean; press: boolean } {
     const edge = raw && (!h.raw || !!again);
     const ended = !raw && h.raw;
     const lasted = h.for;
     h.for = raw ? (edge ? 0 : h.for + dt) : 0; h.raw = raw;
     if (kind === 'press') return { down: raw, press: edge };
-    if (kind === 'tap') { const t = ended && lasted < this.tapLimit(a); return { down: t, press: t }; }
+    if (kind === 'tap') { const t = ended && lasted < this.tapLimit(a, on); return { down: t, press: t }; }
     const first = raw && !h.fired && h.for >= ((a.def as ButtonDef).holdSeconds ?? 0.4);
     h.fired = raw && (h.fired || first);
     return { down: h.fired, press: first };
   }
-  /** A tap is shorter than the hold it shares its control with: at that moment the hold has come. */
-  private tapLimit(a: Action): number {
-    for (const b of this.table.values()) {
-      if (b === a || b.type !== 'button' || !overlap(a, b) || ![pressKind(b.def as ButtonDef, 'pad'), pressKind(b.def as ButtonDef, 'keys')].includes('hold')) continue;
-      if (b.bind.padButtons.some((c) => a.bind.padButtons.includes(c)) || b.bind.keyButtons.some((c) => a.bind.keyButtons.includes(c))) return (b.def as ButtonDef).holdSeconds ?? 0.4;
-    }
+  /** A tap is shorter than the hold it shares its control with on this device: at that moment the hold has come. */
+  private tapLimit(a: Action, on: 'pad' | 'keys'): number {
+    const of = (x: Action): readonly string[] => (on === 'pad' ? x.bind.padButtons : x.bind.keyButtons), mine = of(a);
+    for (const b of this.table.values()) if (b !== a && b.type === 'button' && overlap(a, b) && pressKind(b.def as ButtonDef, on) === 'hold' && of(b).some((c) => mine.includes(c))) return (b.def as ButtonDef).holdSeconds ?? 0.4;
     return ((a.def as ButtonDef).holdSeconds ?? 0.3) + 1e-6;
   }
 
@@ -757,9 +757,9 @@ export class Input<A extends Record<string, ActionDefs>> {
       if (p.mapping !== 'standard') { this.unsupportedPad = p.id; continue; }
       // While WebHID is on, the same DualSense is read from its own reports: in Bluetooth's full mode the Gamepad API can freeze.
       if (hid && /054c.*(0ce6|0df2)|dualsense/i.test(p.id)) continue;
-      seen.add(p.index); this.meet(p.index, p.id); this.padLike ??= p; // whoever writes a prompt because of its first press has to know which buttons it has
+      seen.add(p.index); this.meet(p.index, p.id); this.padLike ??= p;
       const now = p.buttons.map((b) => b.value);
-      if (this.watch(p.index, now, p.axes, dt)) { best = p; used = true; } else if (!used && this.activePad === p.index) best = p;
+      if (this.watch(p.index, now, p.axes, dt, p)) { best = p; used = true; } else if (!used && this.activePad === p.index) best = p;
     }
     if (hid) {
       seen.add(99); this.meet(99, 'DualSense (054c 0ce6, WebHID)');
@@ -794,12 +794,12 @@ export class Input<A extends Record<string, ActionDefs>> {
     if (!down[0] && !down[1]) p.both = false; if (b.length > PS) b[PS] = 0;
   }
   private meet(i: number, id: string): void { if (!this.known.has(i)) { this.known.set(i, id); this.emit('pad', { id, connected: true }); } }
-  /** Device switching: a button press counts at once, a stick only when it is clearly pushed. Returns true if this pad was used. */
-  private watch(i: number, now: readonly number[], axes: readonly number[], dt: number): boolean {
+  /** Device switching: a button press counts at once, a stick only when it is clearly pushed. Returns true if this pad was used. `p`: that one is in the hand then, and whoever writes a prompt because of the press has to know which buttons it has. */
+  private watch(i: number, now: readonly number[], axes: readonly number[], dt: number, p: PadLike | null = null): boolean {
     const before = this.pads.get(i) ?? []; this.pads.set(i, [...now]); // Chrome reveals a pad by its first press, so that press counts
     if (this.unfocused()) return false;
     const used = now.some((v, b) => b !== PS && v >= 0.3 && (before[b] ?? 0) < 0.3);
-    if (used) this.signal('pad', 1, true);
+    if (used) { if (p) this.padLike = p; this.signal('pad', 1, true); }
     const tilt = Math.max(Math.hypot(axes[0] ?? 0, axes[1] ?? 0), Math.hypot(axes[2] ?? 0, axes[3] ?? 0));
     if (tilt > 0.35) { this.tracker.busy('pad'); this.idleSeconds = 0; this.signal('pad', (tilt - 0.3) * dt * 12, false); }
     return used;

@@ -115,7 +115,7 @@ export class Aircraft implements Vehicle {
   readonly strips: Route[] = [];
   /** Every strip a pilot knows here: those of g.place.wilderness() and airfield(), and `strips`. `lastLanding` is measured on them. */
   get fields(): readonly Route[] {
-    const all = this.places as { object?: Object3D; strips?: readonly { route: Route }[]; route?: Route; taxiway?: unknown }[], now: unknown[] = [...all, ...this.strips], was = this.surveyed; if (now.length === was.length && now.every((x, i) => x === was[i])) return this.known; this.surveyed = now;
+    const all = ((this.g as any).made?.get?.('place')?.standing ?? []) as { object?: Object3D; strips?: readonly { route: Route }[]; route?: Route; taxiway?: unknown }[], now: unknown[] = [...all, ...this.strips], was = this.surveyed; if (now.length === was.length && now.every((x, i) => x === was[i])) return this.known; this.surveyed = now;
     return (this.known = [...new Set([...all.flatMap((p) => p?.strips?.map((s) => s.route) ?? (p?.taxiway && p.route ? [p.route] : [])), ...this.strips])]);
   }
   private known: readonly Route[] = []; private surveyed: readonly unknown[] = [];
@@ -134,7 +134,7 @@ export class Aircraft implements Vehicle {
   /** The place the needle points at. */
   private get target(): Vector3 | null { const b = this.led as Place | { position: Vector3 } | null; return this.guide?.point ?? (b === null ? null : Array.isArray(b) || b instanceof Vector3 ? this.g.world.point(b as Place) : (b as { position: Vector3 }).position); }
   gone = false;
-  /** Whether a microphone at `ear`, on `on`, hears it from inside the cabin: on one of the mounts in there, or at a place of the game's own round about the pilot's head. */
+  /** Whether a microphone at `ear`, on `on`, hears it from inside the cabin: on one of the mounts in there, or at a place of the game's own round about the pilot's head. Not at 'window': that is open, for whoever stands before it is to be heard. */
   shelters(on: any, ear: Vector3): boolean {
     if (on?.parent === this.object && on.name in this.craft.mounts) return INSIDE.has(on.name); const p = this.position, eye = this.craft.eye?.[2]; if (eye === undefined || Math.abs(ear.x - p.x) > 9 || Math.abs(ear.z - p.z) > 9 || Math.abs(ear.y - p.y) > 9) return false;
     const [lo, hi] = this.craft.boxes[0], q = a.copy(ear).sub(p).applyQuaternion(qa.copy(this.object.quaternion).invert()); return q.x > lo[0] && q.x < hi[0] && q.y > lo[1] && q.y < hi[1] && q.z > Math.max(lo[2], eye - 0.9) && q.z < Math.min(hi[2], eye + 1.6);
@@ -292,10 +292,11 @@ export class Aircraft implements Vehicle {
     const f = this.flight; if (what !== undefined) { choose('aircraft.mend', 'fault', what, { engine: 1, carburettor: 1, electrics: 1, leak: 1 }); this.faulty.delete(what); this.note(what, ''); if (what === 'carburettor') for (const e of f.engines) e.choke = 0; if (what === 'engine') { this.trouble = null; for (const e of f.engines) { e.health = 1; e.on = e.starter = true; } } return; }
     this.faulty.clear(); this.whole(); this.engine.fix(); this.mended = ++this.count; for (const k of FAULTS) this.broke[k] = ''; // the others need to hear only of this
   }
-  /** No dents and no wreck any more. */
-  private whole(): void { const f = this.flight; f.damage = 0; f.wrecked = this.crashed = false; f.wings[0] = f.wings[1] = 1; f.broken = f.ruin = ''; this.helpless = 0; }
-  /** What was done to one of its parts last, for whoever flies it on another machine: `how` is empty once it was mended. */
-  private note(what: Fault, how: string): void { this.broke[what] = `${++this.count}|${how}`; }
+  /** No dents and no wreck any more, and engines that can run. */
+  private whole(): void { const f = this.flight; f.damage = 0; f.wrecked = this.crashed = false; f.wings[0] = f.wings[1] = 1; f.broken = f.ruin = ''; this.helpless = 0; for (const e of f.engines) { e.health = 1; e.choke = 0; } }
+  /** What was done to one of its parts last, for whoever flies it on another machine: `how` is empty once it was mended. With it goes when that was last: mended and broken again before it was told, it is to be mended there first. */
+  private note(what: Fault, how: string): void { const n = ++this.count; if (!how) this.cured[what] = n; this.broke[what] = `${n}|${this.cured[what]}|${how}`; }
+  private readonly cured: Record<Fault, number> = { engine: 0, carburettor: 0, electrics: 0, leak: 0 };
   /** What `fail` broke and nothing has mended yet. */
   get faults(): readonly Fault[] { return [...this.faulty.keys()]; }
   private readonly faulty = new Map<Fault, { seconds: number; power: number; rate: number }>();
@@ -398,9 +399,9 @@ export class Aircraft implements Vehicle {
   /** What the rules say of one that somebody else flies: the help he gets, how fast fuel goes and ice comes, freight; that it was filled up, mended, or something in it broken. */
   terms(): (number | string | null)[] { return [this.assist, this.thirst, this.icing, this.load, this.filled, this.mended, ...FAULTS.map((k) => this.broke[k])]; }
   obey(t: Readonly<Record<string, any>>): void {
-    if ('0' in t) this.assist = t[0]; if ('1' in t) this.thirst = t[1]; if ('2' in t) this.icing = t[2]; if ('3' in t) this.load = t[3]; if ('5' in t && t[5]) this.mend(); if ('4' in t && t[4]) this.fuel = Number(String(t[4]).split('|')[1]);
+    if ('0' in t) this.assist = t[0]; if ('1' in t) this.thirst = t[1]; if ('2' in t) this.icing = t[2]; if ('3' in t) this.load = t[3]; if ('5' in t && t[5]) { this.mend(); for (const k of FAULTS) this.cured[k] = t[5]; } if ('4' in t && t[4]) this.fuel = Number(String(t[4]).split('|')[1]);
     for (const [i, what] of FAULTS.entries()) if (String(6 + i) in t && t[6 + i]) {
-      const [, seconds, power, which, own] = String(t[6 + i]).split('|'); if (!seconds) { this.mend(what); continue; } const o = { seconds: Number(seconds), power: Number(power) }; if (own) this.engine.fail({ ...o, ...(which ? { which: Number(which) } : {}) }); else this.fail(what, o);
+      const [, cured, seconds, power, which, own] = String(t[6 + i]).split('|'), n = Number(cured); if (n > this.cured[what]) { this.mend(what); this.cured[what] = n; } if (!seconds) continue; const o = { seconds: Number(seconds), power: Number(power) }; if (own) this.engine.fail({ ...o, ...(which ? { which: Number(which) } : {}) }); else this.fail(what, o);
     }
   }
   /** What was done to it last, with a number in front that goes up: 'filled up to so much', 'mended', and for each part 'this broke', or nothing more once it was mended. */
@@ -431,7 +432,7 @@ export class Aircraft implements Vehicle {
     if (!q.there && q.walk?.done) { q.there = true; const eye = { position: this.position.clone().add(spot.set(...(this.craft.eye ?? [0, 0, 0])).applyQuaternion(this.flight.quaternion)) }; q.who.face(eye); q.who.lookAt(this.pilot ?? eye); } if (!q.who.alive || (q.there && (this.speed > 2 || q.who.position.distanceToSquared(p) > 25))) this.guest = null;
   }
   remove(): void {
-    this.gone = true; this.hush(); this.metered(null); goneFrom(this.g, this); this.shell.remove(); this.voice?.stop(); this.pilot?.remove?.(); (this.g.world as unknown as World).hittables?.delete(this.shape); this.object.removeFromParent(); const all = (this.g.vehicles as any).flying as unknown[] | undefined, i = all?.indexOf(this) ?? -1; if (i >= 0) all!.splice(i, 1);
+    this.gone = true; this.hush(); this.metered(null); goneFrom(this.g, this); this.shell.remove(); this.voice?.stop(); if (this.pilot?.riding === this.object && !follows(this.g)) this.pilot.remove?.(); /* whoever has just got out stays, and a copy that is told hears of him by himself */ (this.g.world as unknown as World).hittables?.delete(this.shape); this.object.removeFromParent(); const all = (this.g.vehicles as any).flying as unknown[] | undefined, i = all?.indexOf(this) ?? -1; if (i >= 0) all!.splice(i, 1);
   }
 
   // ---------------------------------------------------------------------------------------------- every step
@@ -593,7 +594,7 @@ export class Aircraft implements Vehicle {
       let n = 0; const L = this.grays; for (let i = 0; i < 768; i++) if (m[i * 8 + 5] < 0.12 && m[i * 8 + 4] < 0.12) L[n++] = 0.3 * m[i * 8] + 0.59 * m[i * 8 + 1] + 0.11 * m[i * 8 + 2];
       if (n < 40) return; let lo = -9, hi = 9; for (let k = 0; k < 12; k++) { const mid = (lo + hi) / 2, g = 2 ** mid; let s = 0; for (let i = 0; i < n; i++) { const l = Math.min(L[i] * g, 1.3); s += l < 0.018 ? 4.5 * l : 1.099 * l ** 0.45 - 0.099; } if (s / n > 0.56) hi = mid; else lo = mid; } // clouds and snow keep their shape; a print is brighter than this curve
       const { lens, sensor } = v.model, k0 = (Math.PI / (sensor.lux * 0.9)) * Math.max(1, sensor.shutter * 60), want = clamp(Math.log2((x * 2 ** lo) / k0) + (e.bias ?? 0), -2 * Math.log2(lens.fMin / lens.f) - 1.5, sensor.gain / 6.02);
-      if (!this.exposes || h !== this.heldBy) { this.exposes = e; METERS.set(e, this); this.heldBy = h; this.stops = want; this.sure = 8; } this.stops += (want - this.stops) * (this.sure-- > 0 ? 0.8 : 1 - Math.exp(-dt / 1.8)); e.manual.exposure = this.stops; seen = k0 * 2 ** this.stops;
+      if (!this.exposes || h !== this.heldBy) { this.exposes = e; METERS.set(e, this.mark); this.heldBy = h; this.stops = want; this.sure = 8; } this.stops += (want - this.stops) * (this.sure-- > 0 ? 0.8 : 1 - Math.exp(-dt / 1.8)); e.manual.exposure = this.stops; seen = k0 * 2 ** this.stops;
     }
     // What comes out as full white now, cd/m2. The lamp gives a share of it, as far as a battery allows; from dusk on it is turned low, a small amber light.
     const white = 0.32 / seen; this.white = this.white > 0 && !film ? this.white * (white / this.white) ** (1 - Math.exp(-dt / 0.6)) : white; const u = clamp((6.8 - Math.log2(this.white)) / 4.4, 0, 1), late = u * u * (3 - 2 * u), l = (this.crewLamp ??= this.hangLamp());
@@ -608,15 +609,16 @@ export class Aircraft implements Vehicle {
   /** It hangs a hand below the roof. Its doors keep it off roof and frames, which are too close: wherever a mount is moved, nothing there burns out. */
   private hangLamp(): Lamp { const l = unnumbered(this.g, () => (this.g.light as any).lamp({ kind: 'spot', lm: 100, kelvin: 5300, angle: 100, soft: 0.6, radius: 0.08, bare: true }) as Lamp); l.position.set(...this.craft.crew); l.rotation.order = 'YXZ'; l.rotation.set(-0.7, 0.35, 0); this.object.add(l); return l; }
   /** Lets go of the iris of a picture that no longer shows its cabin, unless another aircraft has it by now. */
-  private metered(e: any): void { const was = this.exposes; if (!was || was === e) return; this.exposes = null; if (METERS.get(was) === this) { METERS.delete(was); was.manual.exposure = undefined; } }
-  private exposes: any = null; private heldBy: unknown = null; private stops = 0; private sure = 0; private grays = new Float32Array(768);
+  private metered(e: any): void { const was = this.exposes; if (!was || was === e) return; this.exposes = null; if (METERS.get(was) === this.mark) { METERS.delete(was); was.manual.exposure = undefined; } }
+  /** Stands for it in a list that lives longer than its world. */
+  private readonly mark = {}; private exposes: any = null; private heldBy: unknown = null; private stops = 0; private sure = 0; private grays = new Float32Array(768);
 /** Rain and ice on the panes. */
   private freeze(dt: number): void {
     const f = this.flight, sky = this.g.sky, a = f.sample, rain = (sky as any).snowing ? 0 : Math.max(sky.falling, a.celsius > 1 ? a.cloud * 0.45 : 0); this.drops += ((a.cloud > 0.02 || sky.falling > 0 ? rain : 0) - this.drops) * Math.min(1, dt * 0.8);
     for (const p of this.craft.panes) p.update(this.glassIce, this.drops, f.now.tas, dt, this.g.engine.sky.keyDir); fitPass(this.g.engine.view); for (const x of [...this.g.engine.panes ?? [], ...this.g.engine.extra]) fitPass(x.view);
   }
   /** Without clouds one can see, the air itself has to turn white inside them. */
-  private fog(): void { const g = this.g, e = g.engine; if ((g as any).clouds || !this.near) return; const k = this.flight.sample.cloud; if (k > 0.02) e.air.density = Math.max(e.air.density, 0.045 * k ** 1.5); }
+  private fog(): void { const g = this.g, e = g.engine; if ((g as any).clouds || !looksOf(g).some((l) => l.eye.position.distanceTo(this.position) < 30)) return; /* there is one air for all pictures of a page: a small one in a corner must not fog the others, nor one that somebody has elsewhere */ const k = this.flight.sample.cloud; if (k > 0.02) e.air.density = Math.max(e.air.density, 0.045 * k ** 1.5); }
   private drops = 0;
 
   /** Puts somebody in the left seat, if the people are there. */
@@ -659,7 +661,7 @@ export class Aircraft implements Vehicle {
   /** Keeps the pilot in the seat and his hands on the controls; he looks where pilots look. */
   private crew(): void {
     const p = this.pilot; if (!p || !p.alive) return;
-    if (p.riding !== undefined && p.riding !== this.object) { this.pilot = this.palms = null; if (this.craft.headset) this.craft.headset.visible = false; return; } // he has got out, and is nobody's pilot any more
+    if (p.riding !== undefined && p.riding !== this.object) { if (this.craft.low) p.object.visible = true; /* a lens where his head was may have hidden him */ this.pilot = this.palms = null; if (this.craft.headset) this.craft.headset.visible = false; return; } // he has got out, and is nobody's pilot any more
     if (p.seat !== this.strapped && follows(this.g)) { this.straps(); return; } /* put back into it from what he was told: his hands on the controls again */ this.palms?.step(this.craft.bars.lever ? this.onLever : 0); p.sitIn?.();
     if (this.guest?.there && p.lookAt) { p.lookAt(this.guest.who); this.glance = 0.5; return; }
     if ((this.glance -= 1 / 60) > 0 || !p.lookAt) return; const f = this.flight, low = f.now.height < 60, r = this.rng, turn = f.now.bank > 12 ? 'right' : f.now.bank < -12 ? 'left' : null, k = turn && r.chance(0.6) ? turn : low ? (r.chance(0.25) ? 'panel' : 'ahead') : r.pick(['ahead', 'ahead', 'ahead', 'panel', 'panel', 'left', 'left', 'right', 'engine', 'up']);

@@ -90,6 +90,11 @@ test('a press as long as the hold is the hold and nothing else, on either side o
   for (const held of [8, 9, 10, 24]) { const { input, pad, keys, frame } = rig({ actions: { tap: B('square', 'E', { on: 'tap', holdSeconds: 0.15 }), hold: B('square', 'E', { on: 'hold', holdSeconds: 0.15 }) } }), did: string[] = [], step = (n: number): void => { for (let i = 0; i < n; i++) { frame(); for (const a of ['tap', 'hold'] as const) if (input.pressed(a)) did.push(a); } };
     pad.press('square'); step(held); pad.release('square'); step(3); keys.down('E'); step(held); keys.up('E'); step(3); assert.equal(did.length, 2, `${held} steps: ${did}`); assert.equal(did[0], did[1]); if (held === 24) assert.equal(did[0], 'hold'); }
 });
+test('each device has its own tap and hold: how long the one lasts on the pad says nothing about the key, in whatever order they are written', () => {
+  const tap = B('square', 'E', { on: 'tap' }), short = B('square', null, { on: 'hold', holdSeconds: 0.15 }), long = B(null, 'E', { on: 'hold', holdSeconds: 0.4 });
+  for (const actions of [{ tap, short, long }, { tap, long, short }]) { const { input, pad, keys, frame } = rig({ actions } as any) as any, of = (down: () => void, up: () => void): string[] => { const did: string[] = []; down(); for (let i = 0; i <= 10; i++) { if (i === 10) up(); frame(); for (const a of ['tap', 'short', 'long']) if (input.pressed(a)) did.push(a); } return did; };
+    assert.deepEqual(of(() => keys.down('E'), () => keys.up('E')), ['tap']); assert.deepEqual(of(() => pad.press('square'), () => pad.release('square')), ['short']); }
+});
 test('toggle on the pad, hold on the keyboard, and the player can change it', () => {
   const { input, pad, keys, frame } = rig({ actions: { crouch: B('circle', 'C', { toggle: 'pad' }) } });
   pad.press('circle'); frame(); assert.equal(input.pressed('crouch'), true); pad.release('circle'); frame(3); assert.equal(input.held('crouch'), true);
@@ -252,6 +257,12 @@ test('rumble: bumps ride on the hum, commands stay few, and the motors stop', as
 test('a prompt names a button that the controller has: no touchpad where there is none, from its first press on', () => {
   for (const [buttons, shows] of [[17, 'create'], [18, 'touchpad']] as const) { const pad = new FakePad({ id: buttons < 18 ? 'Xbox 360 Controller' : 'DualSense' }); pad.buttons.length = buttons; const { input, frame } = rig({ actions: presets.walk() as any, pads: [pad], settings: { glyphs: 'auto' } }), said: string[] = []; input.on('device', () => said.push(controlsFor(input, 'notes')[0]!.control));
     pad.press('create'); frame(); assert.deepEqual([said, controlsFor(input, 'notes')[0]!.control, input.pressed('notes' as never)], [[shows], shows, true]); }
+  for (const first of [17, 18]) { const pads = [first, 35 - first].map((n, index) => { const p = new FakePad({ index }); p.buttons.length = n; return p; }), { input, frame } = rig({ actions: presets.walk() as any, pads }), now = (): string => controlsFor(input, 'notes')[0]!.control, said: string[] = [], shows = first === 17 ? 'touchpad' : 'create'; input.on('device', () => said.push(now())); pads[1]!.press('create'); frame(); assert.deepEqual([said, now()], [[shows], shows], 'the one that is pressed, not the one that lies beside it'); }
+});
+test('two buttons change places as they are shown: nobody gets one that this controller does not have', async () => {
+  const pad = new FakePad({ id: 'Xbox 360 Controller' }); pad.buttons.length = 17; const { input, frame, storage } = rig({ actions: presets.walk() as any, pads: [pad], device: 'pad', storageKey: 'game' }), p = input.rebind('notes' as never, 'pad'); pad.press('cross'); frame(); assert.equal((await p).status, 'swapped'); pad.release('cross'); frame(2);
+  const again = createInput({ actions: presets.walk(), storageKey: 'game', env: { window: null, document: null, getGamepads: () => [], storage } }); for (const i of [input, again]) assert.deepEqual([i.controls('jump' as never, 'pad'), i.controls('notes' as never, 'pad')[0]], [['create'], 'cross']); assert.deepEqual(again.controls('notes' as never, 'pad'), ['cross', 'touchpad'], 'and where there is a touchpad it goes on opening them');
+  pad.press('create'); frame(); assert.deepEqual([input.pressed('jump' as never), input.pressed('notes' as never)], [true, false]);
 });
 test('a page that may not look at controllers is played with keys, and can still say what went wrong', () => {
   const g = globalThis as any, was = Object.getOwnPropertyDescriptor(navigator, 'getGamepads'), window = new EventTarget(); g.window = window; Object.defineProperty(navigator, 'getGamepads', { configurable: true, value() { throw new DOMException('gamepad', 'SecurityError'); } });
@@ -306,7 +317,7 @@ test('stale or broken saved data never stops a game', () => {
   const i = createInput({ actions: presets.shooter(), storageKey: 'x', env: { window: null, document: null, getGamepads: () => [], storage } });
   assert.deepEqual(i.controls('fire', 'pad'), ['R2']); assert.equal(i.settings.rumble, 1); assert.deepEqual(i.settings.toggles, {});
   assert.equal(i.settings.glyphs, 'playstation');
-  const half = createInput({ actions: presets.walk(), storageKey: 'x', env: { window: null, document: null, getGamepads: () => [], storage: { getItem: () => '{"v":2,"bindings":{"move":{"pad":"leftStick","keys":{"up":[],"down":"S","left":"A","right":"D"}}}}', setItem() {} } } }); assert.equal(controlsFor(half, 'move').length, 4, 'four ways or none of it');
+  for (const up of ['[]', 'null']) { const half = createInput({ actions: presets.walk(), storageKey: 'x', env: { window: null, document: null, getGamepads: () => [], storage: { getItem: () => `{"v":2,"bindings":{"move":{"pad":"leftStick","keys":{"up":${up},"down":"S","left":"A","right":"D"}}}}`, setItem() {} } } }); assert.equal(controlsFor(half, 'move').length, 4, 'four ways or none of it'); }
   createInput({ actions: presets.shooter(), storageKey: 'x', env: { window: null, document: null, getGamepads: () => [], storage: { getItem: () => 'not json', setItem() { throw new Error('full'); } } } }).set({ invertY: true });
 });
 

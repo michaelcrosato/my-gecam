@@ -39,7 +39,7 @@ export function game<S>(spec: GameSpec<S>): GameSpec<S> {
   checked('game', s.camera as any);
   if (!/^\d{4}-\d\d-\d\d \d\d:\d\d$/.test(s.date!)) fail('game', `date is "${s.date}"`, "write it as '1994-10-21 23:48' (local time).");
   if (s.peopleDetail !== undefined && !(s.peopleDetail >= 0.5 && s.peopleDetail <= 1)) fail('game', `peopleDetail is ${s.peopleDetail}`, 'give 0.5 to 1: the share of their blobs that people keep in the finished page.');
-  if (s.where!.length !== 2 || !s.where!.every(Number.isFinite)) fail('game', `where is ${JSON.stringify(s.where)}`, 'give two numbers, how far north and how far east it is: where: [39.6, -79.1]. The sun goes by it.');
+  if (s.where!.length !== 2 || ![...s.where!].every(Number.isFinite)) fail('game', `where is ${JSON.stringify(s.where)}`, 'give two numbers, how far north and how far east it is: where: [39.6, -79.1]. The sun goes by it.');
   if (!s.title.trim()) fail('game', 'the title is empty', 'give the game a name.'); waysOf(s.together); checkTune(s.tune); checkChoices(s.choices); checkAbout(s.about);
   if (s.words) { const w = options('game: words', s.words, { brief: 'string', names: 'array?', notes: 'object?', wordPlay: 'boolean?' }), odd = [...(w.names ?? []), ...Object.values(w.notes ?? {})].find((x) => typeof x !== 'string' || !x.trim()); if (odd !== undefined) fail('game: words', `there is ${JSON.stringify(odd)} among the names and notes`, "names are words, and so is a note: words: { brief: '...', names: ['Owen'], notes: { Strike: 'a button: he hits' } }."); }
   checkHub(s); return s;
@@ -93,6 +93,8 @@ export class GameRun implements Game {
   readonly crews: boolean;
   /** Not somebody alone in front of his own screen: there are others, or the only one there is sits elsewhere. */
   readonly several: boolean;
+  /** Those who have not left. When the last one has, all of them: a copy without a player goes on with the rules until the hub ends the round, and somebody has to answer them. */
+  get there(): readonly Seat[] { const here = this.seats.filter((s) => !s.gone); return here.length ? here : this.seats; }
   /** The run as the game's own code gets it. In a shared world it is told to the others what that says to eyes and ears (hub/telling.ts); else it is the run itself. */
   get forGame(): Game { return this.link?.game?.(this.root) ?? this.root; }
   /** The other copies of this run, if there are any (core/link.ts); numbers for all that is made, so that they can speak of it. */
@@ -137,7 +139,7 @@ export class GameRun implements Game {
     // The pictures are for those who sit here. Whoever has none looks through a camera without one.
     const here = this.apart ? this.seats.filter((s) => s.where === 'here') : [], panes: readonly Glass[] = here.length ? engine.divide(here.length) : []; for (const s of this.seats) s.g = several ? this.view(s, panes[here.indexOf(s)] ?? null) : this; this.fourth = here.length === 3 ? panes[3] ?? null : null;
     if (several && !this.apart) this.leash = engine.use('leash', new Leash(this), 8.5);
-    if (this.apart) { const all = <T extends object>(name: PartName): T => everyone<T>({ seats: () => this.seats.filter((s) => !s.gone), part: (s) => this.own<T>(s, name), as: (s, fn) => this.for(s, fn), until: (fn) => void this.engine.scripts.run(function* () { yield fn; }, 'a question to everybody'), crews: this.crews }); this.cams = all('cam'); this.uis = all('ui'); }
+    if (this.apart) { const all = <T extends object>(name: PartName): T => everyone<T>({ seats: () => this.there, part: (s) => this.own<T>(s, name), as: (s, fn) => this.for(s, fn), until: (fn) => void this.engine.scripts.run(function* () { yield fn; }, 'a question to everybody'), crews: this.crews }); this.cams = all('cam'); this.uis = all('ui'); }
   }
   /** Keeps those who share a picture in it. */
   readonly leash: Leash | null = null;
@@ -228,7 +230,7 @@ export class GameRun implements Game {
   get rng(): Random { return this.engine.rng; }
   get scene() { return this.engine.scene; }
 
-  run(sequence: Sequence | (() => Sequence)): Running { const s = this.whose; return this.engine.scripts.run(sequence, typeof sequence === 'function' ? sequence.name || 'g.run' : 'g.run', s && ((fn) => this.root.as(s, fn))); }
+  run(sequence: Sequence | (() => Sequence)): Running { const s = this.whose, run = this.root; return this.engine.scripts.run(sequence, typeof sequence === 'function' ? sequence.name || 'g.run' : 'g.run', run.several ? (fn) => run.for(s, fn) : null); } // also for nobody in particular: whoever stops it, what it does last is for all of them
   /** In whose name something begins here, among several: his whose view of the run this is, or whose turn it is. Null for nobody in particular. */
   private get whose(): Seat | null { const run = this.root; return !run.several ? null : this === run ? run.turn : this.seat; }
   after(seconds: number, fn: () => void): Running { return this.run(function* () { yield seconds; fn(); }); }

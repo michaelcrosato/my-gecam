@@ -230,7 +230,7 @@ export function createTouch(input: Input<any>, o: TouchOptions): Touch { return 
 export function keepAwake(): () => void {
   const { featurePolicy: may } = document as Document & { featurePolicy?: { allowsFeature(name: string): boolean } }; if (may?.allowsFeature('screen-wake-lock') === false) return () => {};
   let lock: WakeLockSentinel | null = null; let wanted = true;
-  const ask = async (): Promise<void> => { if (!wanted || document.visibilityState !== 'visible' || !navigator.wakeLock || (lock && !lock.released)) return; try { const got = await navigator.wakeLock.request('screen'); if (wanted) lock = got; else void got.release(); } catch { /* low battery: the system decides */ } };
+  const ask = async (): Promise<void> => { if (!wanted || document.visibilityState !== 'visible' || !navigator.wakeLock || (lock && !lock.released)) return; try { const got = await navigator.wakeLock.request('screen'); if (wanted && !(lock && !lock.released)) lock = got; else void got.release(); } catch { /* low battery: the system decides */ } };
   document.addEventListener('visibilitychange', ask); void ask();
   return () => { wanted = false; document.removeEventListener('visibilitychange', ask); void lock?.release(); };
 }

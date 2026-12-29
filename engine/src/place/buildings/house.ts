@@ -1,7 +1,9 @@
 import { Vector3 } from 'three/webgpu';
 import type { Facing, Game, Place } from '../../contract.ts';
 import { options } from '../../core/errors.ts';
+import { follows } from '../../core/link.ts';
 import type { Random } from '../../core/random.ts';
+import { driverOf } from '../../core/seats.ts';
 import type { World } from '../../world/index.ts';
 import { type BuiltHouse, type Construction, construct, placeOf } from './assemble.ts';
 import { maybe } from './doors.ts';
@@ -184,7 +186,7 @@ function suburb(c: Construction, o: YardPlan, G: Garden, X0: number, X1: number)
   park(c, cars, spots.slice(0, o.cars), y, r);
 }
 /** Parked cars, if the library has any. */
-export function park(c: Construction, ids: readonly string[], spots: readonly [number, number, number][], y: number, r: Random): void { if (!spots.length) return; const have = ids.filter((i) => c.look.has(i)); if (!have.length) return; for (const [x, z, f] of spots) { const p = c.root.localToWorld(new Vector3(x, y + 0.02, z)), turn = 180 - (c.root.rotation.y * 180) / Math.PI - 180; maybe(() => { const car = c.g.vehicles.add(r.pick(have), { at: [p.x, p.y, p.z], facing: f + turn + r.bell(1), parked: true }); (c.g.world as World).tied(c.root, () => { if (car.parked) car.remove(); }); }); } } // one that somebody has taken meanwhile is his
+export function park(c: Construction, ids: readonly string[], spots: readonly [number, number, number][], y: number, r: Random): void { if (!spots.length) return; const have = ids.filter((i) => c.look.has(i)); if (!have.length) return; for (const [x, z, f] of spots) { const p = c.root.localToWorld(new Vector3(x, y + 0.02, z)), turn = 180 - (c.root.rotation.y * 180) / Math.PI - 180; maybe(() => { const car = c.g.vehicles.add(r.pick(have), { at: [p.x, p.y, p.z], facing: f + turn + r.bell(1), parked: true }); (c.g.world as World).tied(c.root, () => { if (car.parked && !driverOf(c.g, car) && !follows(c.g)) car.remove(); }); }); } } // one that somebody has taken is his, even if he has only just got in. In a shared world the copy that decides knows who has, and tells the others
 
 /** Straight road along x with camber, gutters, kerbs, strips of grass and pavements. */
 export function roadway(b: Builder, solids: Solids, look: Look, r: Random, o: { x0: number; x1: number; z0: number; width: number; y: number; walk: number; verge: number; road: any; slab: any; grass: any; line?: string | null }): void {

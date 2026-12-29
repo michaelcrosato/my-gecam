@@ -9,12 +9,13 @@ export const low = (ms, part) => { const s = [...ms].sort((a, b) => b - a); retu
 /** From when the page asked for each picture, and whether there was a new one, to how long each of them stood there: a refresh without a new one counts for the last. */
 export function stands(rows) { const out = []; let since = 0; for (const [ms, fresh] of rows) { since += ms; if (fresh) { out.push(since); since = 0; } } return out.slice(1); }
 
-/** The page in a browser of its own, which knows nothing of the engine's tools. `home`: where it keeps what it remembers from one visit to the next; and that goes by the address as well, so `url` is the same each time. */
-async function visit(url, home, fn, { throttle = 1, soft = false } = {}) {
+/** The page in a browser of its own, which knows nothing of the engine's tools. `home`: where it keeps what it remembers from one visit to the next; and that goes by the address as well, so `url` is the same each time. `fresh`: what the game has kept is
+ * forgotten before, tries, marks and settings, as if nobody had been here: else each measurement would play another game than the one before. */
+async function visit(url, home, fn, { throttle = 1, soft = false, fresh = false } = {}) {
   const shaders = path.join(home, 'shaders'); fs.mkdirSync(shaders, { recursive: true });
   const b = await launch({ gpu: soft ? 'swiftshader' : undefined, timeout: 240000, profile: path.join(home, 'profile'), args: ['--disable-dawn-features=timestamp_quantization'], env: { __GL_SHADER_DISK_CACHE: '1', __GL_SHADER_DISK_CACHE_PATH: shaders, __GL_SHADER_DISK_CACHE_SKIP_CLEANUP: '1' } });
   try {
-    const p = await b.newPage({ hook: false, width: 1920, height: 1080 }); await p.send('Page.addScriptToEvaluateOnNewDocument', { source: PROBE }); if (throttle > 1) await p.send('Emulation.setCPUThrottlingRate', { rate: throttle }); void p.goto(url, { timeout: 240000 }).catch(() => {});
+    const p = await b.newPage({ hook: false, width: 1920, height: 1080 }); await p.send('Page.addScriptToEvaluateOnNewDocument', { source: PROBE }); if (throttle > 1) await p.send('Emulation.setCPUThrottlingRate', { rate: throttle }); if (fresh) await p.send('Storage.clearDataForOrigin', { origin: new URL(url).origin, storageTypes: 'local_storage' }); void p.goto(url, { timeout: 240000 }).catch(() => {});
     for (const t = Date.now(); !(await p.eval(() => globalThis.__speed?.at.title ?? null).catch(() => null)); await wait(20)) { if (p.errors.length) throw new Error(p.errors[0].text); if (Date.now() - t > 240000) throw new Error('its title did not come within four minutes'); } return await fn(p);
   } finally { await b.close(); }
 }
@@ -24,16 +25,16 @@ const starts = (url, home, o) => visit(url, home, async (p) => {
   const play = await p.evalWith({ timeout: 60000 }, () => new Promise((done) => { const s = __gecamSession, t = performance.now(), key = (type) => (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent(type, { code: 'Enter', key: 'Enter', bubbles: true })), look = () => (s.phase === 'play' && s.engine.view.index > 3 ? done(performance.now() - t) : requestAnimationFrame(look)); key('keydown'); setTimeout(() => key('keyup'), 60); setTimeout(() => done(NaN), 40000); look(); }));
   return { title: title / 1000, play: play / 1000 };
 }, o);
-/** The game in real time: the page asks for pictures as the screen does, and the autopilot plays the world a player gets first. `light`: with less light, as on a phone; whoever comes after that gets the usual one again. */
+/** The game in real time: the page asks for pictures as the screen does, and the autopilot plays the world a player gets first. `light`: with less light, as on a phone. */
 const plays = (url, home, seconds, { light = false, ...o }) => visit(url, home, async (p) => {
   await p.evalWith({ timeout: 120000 }, async (light) => {
     const s = __gecamSession, e = s.engine; if (light) s.settings.set('detail', 'light'); s.replays = false; s.scene = null; await s.begin(false, typeof s.spec.seed === 'number' ? s.spec.seed : 1); s.selfPlay(); if (!s.looping) s.loop();
     const rows = (globalThis.__rows = []), turn = s.turn.bind(s); let last = performance.now(); s.turn = (now, seen) => { const t = performance.now(), i = e.view.index, spot = __speed.spot; turn(now, seen); rows.push([t - last, e.view.index - i, performance.now() - t, s.run.time, __speed.spot - spot]); last = t; };
   }, light);
   for (const t = Date.now(); Date.now() - t < seconds * 1000 && !(await p.eval(() => !!__gecamSession.run.over)); ) await wait(500);
-  const { rows, rate } = await p.eval(() => ({ rows: __rows.slice(30), rate: __gecamSession.engine.view.model.rate })); if (light) await p.eval(() => localStorage.clear()); const ms = stands(rows), work = rows.map((x) => x[2]), slow = rows.filter((x) => x[2] > 25).sort((a, b) => b[2] - a[2]).slice(0, 5).map((x) => ({ at: +x[3].toFixed(2), ms: +x[2].toFixed(0), ...(x[4] ? { spot: x[4] } : {}) }));
+  const { rows, rate } = await p.eval(() => ({ rows: __rows.slice(30), rate: __gecamSession.engine.view.model.rate })), ms = stands(rows), work = rows.map((x) => x[2]), slow = rows.filter((x) => x[2] > 25).sort((a, b) => b[2] - a[2]).slice(0, 5).map((x) => ({ at: +x[3].toFixed(2), ms: +x[2].toFixed(0), ...(x[4] ? { spot: x[4] } : {}) }));
   return { rate, fps: 1000 / mean(ms), low1: low(ms, 0.01), low01: low(ms, 0.001), longest: Math.max(...ms), page: mean(work), page99: share(work, 0.99), slow };
-}, o);
+}, { ...o, fresh: true });
 /** The same run picture by picture, one after the other: what each costs the page and the card, and so how many there could be if no screen held them back. */
 const costs = (url, home, seconds, o) => visit(url, home, async (p) => {
   const { rows, passes } = await p.evalWith({ timeout: 1800000 }, async (seconds) => {
@@ -42,7 +43,7 @@ const costs = (url, home, seconds, o) => visit(url, home, async (p) => {
     return { rows, passes };
   }, seconds), card = rows.map((x) => x[1]).filter(Number.isFinite), both = rows.map(([a, b]) => Math.max(a, b || 0));
   return { card: card.length ? mean(card) : null, card99: card.length ? share(card, 0.99) : null, could: 1000 / share(both, 0.5), best: 1000 / Math.min(...both), passes: Object.fromEntries(Object.entries(passes).map(([l, ms]) => [l, +(ms / rows.length).toFixed(3)]).sort((a, b) => b[1] - a[1])) };
-}, o);
+}, { ...o, fresh: true });
 
 /** All of it. Gives numbers: load { title, again, play } in seconds, live and weak as `plays`, costs as `costs`. */
 export async function speedOf(html, { seconds = 60, runs = 3, soft = false, say = () => {} } = {}) {

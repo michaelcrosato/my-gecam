@@ -29,7 +29,7 @@ const seconds = (h: Page): Promise<number> => h.eval(() => (globalThis as any)._
 /** A run that is on, with so many seconds of it on the clip. */
 async function played(s: number): Promise<Page> { const h = await open('tv'); await h.key('Enter'); await h.until('play'); await more(h, s); return h; }
 /** Until no more pictures come in: a slow machine still has some on the way when the filming is over. */
-const quiet = async (h: Page): Promise<void> => { const n = (): Promise<number> => h.eval(() => (globalThis as any).__gecamSession.clip.r.stats.encoded); for (let was = -1, now = await n(); now !== was; now = await n()) { was = now; await wait(STANDING * 400); } };
+const quiet = async (h: Page): Promise<void> => { const n = (): Promise<number> => h.eval(() => (globalThis as any).__gecamSession.clip.r.stats.encoded); let was = -1, now = await n(); for (let i = 0; now !== was; now = await n()) { assert.ok(i++ < 40, `pictures go on coming in: ${now}`); was = now; await wait(STANDING * 400); } };
 const more = async (h: Page, s: number): Promise<void> => { const from = Math.max(0, await seconds(h)); await h.soon(`no ${s} s of clip`, async () => (await seconds(h)) > from + s, async () => `it holds ${await seconds(h)} s`); };
 
 describe('a saved clip', () => {
