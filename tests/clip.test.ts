@@ -76,6 +76,7 @@ describe('a saved clip', () => {
     if (STANDING < 2) { assert.ok(Math.abs(r.seconds - 6.3) < 0.4, say); assert.equal(r.tones.length, 8, say); assert.equal(r.lights.length, 8, say); for (const x of r.lights) assert.ok(near(r.tones, x), `a light and its tone are apart: ${say}`); }
     assert.ok(Math.abs(r.seconds - length) < 0.25, `it is as long as the pictures: ${say}`); assert.equal(r.lights.length, lights.length, `every light: ${say}`); for (const x of lights) assert.ok(near(r.lights, x), `a light is not where it was: ${say}`);
     for (const t of tones) { const x = place(t + ON / 2); if (x !== null && place(t - 0.1) !== null) assert.ok(near(r.tones, x - ON / 2), `the tone of ${t.toFixed(1)} s is not where it was: ${say}`); }
-    for (const x of r.tones) assert.ok(tones.some((t) => { const p = place(t) ?? place(t + ON); return p !== null && Math.abs(p - x) < 0.24; }), `a tone from the standstill: ${say}`); await h.close();
+    // The sound goes on for a moment after the last picture: where a slow page stops just before a tone, its beginning is still heard.
+    for (const x of r.tones) assert.ok(tones.some((t) => { const p = place(t) ?? place(t + ON) ?? place(t - 0.1); return p !== null && Math.abs(p - x) < 0.24; }), `a tone from the standstill: ${say}`); await h.close();
   });
 });

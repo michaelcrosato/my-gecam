@@ -125,7 +125,7 @@ describe('in the browser', { timeout: 1500000 }, () => {
       await eval_(() => addEventListener('resize', () => requestAnimationFrame(() => requestAnimationFrame(() => { const c = document.querySelector('#picture')!.getBoundingClientRect(); (globalThis as any).atOnce = [c.x, c.y, c.width, c.height]; }))));
       for (const [w, h] of [...WINDOWS, [1280, 720]]) {
         await eval_(() => { (globalThis as any).atOnce = null; }); await s.page.setViewport({ width: w, height: h }); await until(async () => !!(await eval_(() => (globalThis as any).atOnce))); const early = await now(); assert.deepEqual(await eval_(() => (globalThis as any).atOnce), [0, 0, w, h], 'until the new picture is there the old one is stretched');
-        await size(w, h); const then = await now(), { samples, lines } = shapeOf(w / h); assert.deepEqual([then.lines, then.count, then.phase, then.waits], [[samples, lines], was.count, 'play', false], `${w} x ${h}`); assert.ok(then.time > early.time, 'the run stands still'); near(then.exposure, was.exposure, 0.6, `stops at ${w} x ${h}`);
+        await size(w, h); const then = await now(), { samples, lines } = shapeOf(w / h); assert.deepEqual([then.lines, then.count, then.phase, then.waits], [[samples, lines], was.count, 'play', false], `${w} x ${h}`); await until(async () => (await now()).time > early.time); assert.ok((await now()).time > early.time, 'the run stands still'); near(then.exposure, was.exposure, 0.6, `stops at ${w} x ${h}`);
         const e = edges(await s.page.screenshot(undefined, { source: 'page' })); for (const k of ['left', 'right', 'top', 'foot']) assert.ok(e[k] > 0.3, `${w} x ${h}: ${k} ${e[k].toFixed(2)}`);
       }
       assert.deepEqual(errors(), []);

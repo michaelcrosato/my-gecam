@@ -65,7 +65,7 @@ export class View {
     this.lighting = new Lighting(gpu, width, height, quality);
     this.recorder = new Recorder(gpu, model, this.best.size, format); this.recorder.resize(shape, [width, height]);
     this.electronics = new Electronics(model);
-    this.air = new AirVolume(gpu, [Math.round(this.best.size[0] / 16) * 2, Math.round(this.best.size[1] / 8), 48], (src) => this.lighting.build(src)); // the same cells for every shape: they are compiled into its shaders, and cost next to nothing
+    const [per, deep] = this.best.quality.air; this.air = new AirVolume(gpu, [Math.round(this.best.size[0] / (2 * per)) * 2, Math.round(this.best.size[1] / per), deep], (src) => this.lighting.build(src)); // the same cells for every shape: they are compiled into its shaders, and cost next to nothing
     this.layer = new SeeThrough(renderer, width, height, this.lighting.motion, this.air.texture);
     this.glassPass = gpu.pass('glass', this.lighting.build(GLASS)); this.through(width, height);
     for (const x of [this.gbuffer, this.layer]) gpu.own({ destroy: () => x.dispose() });
@@ -88,6 +88,8 @@ export class View {
   }
   /** From now on every picture is lit with as little work as a small one, for a machine that cannot keep up; or as well as at first. */
   lighten(low = true): void { this.best = low ? this.least : this.full; this.resize(this.shape, this.high); }
+  /** The light passes get so many pixels from now on, for a 4:3 picture, and the same work goes into each. */
+  shrink(size: Lit['size']): void { this.best = { size, quality: this.best.quality }; if (this.best.quality === this.least.quality) this.least = this.best; this.resize(this.shape, this.high); }
 
   /** Swaps the machine: another lens, sensor and tape from the next picture on. */
   setModel(model: CameraModel): void { this.model = model; this.recorder.setModel(model); this.electronics.swap(model); }
@@ -144,7 +146,7 @@ export class View {
     enc = this.gpu.device.createCommandEncoder({ label: 'camera' });
     let lit = this.lighting.color;
     if (drew.glass) {
-      this.glassPass.run(enc, { ...shared, glassN: tex(this.layer.glass.textures[0]), glassC: tex(this.layer.glass.textures[1]), glassD: tex(this.layer.glass.depthTexture), lit, dist: this.lighting.motion, outC: this.behind[0] }, size);
+      this.glassPass.run(enc, { ...shared, glassN: tex(this.layer.glass.textures[0]), glassC: tex(this.layer.glass.textures[1]), glassD: tex(this.layer.glass.depthTexture), lit, dist: this.lighting.motion, outC: this.behind[0] }, this.lighting.paired ? [Math.ceil(size[0] / 2), size[1]] : size);
       lit = this.behind[0];
     }
     if (air.density > 0 || drew.haze) { this.air.apply(enc, shared, lit, this.lighting.motion, tex(this.layer.haze.texture), this.behind[1]); lit = this.behind[1]; }

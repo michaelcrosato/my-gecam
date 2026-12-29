@@ -4,6 +4,8 @@ import { describe, test } from 'node:test';
 import type { Engine } from '../engine/src/engine.ts';
 import { TV } from '../engine/src/camera/frame.ts';
 import { CardFull } from '../engine/src/core/report.ts';
+import { Session } from '../engine/src/core/session.ts';
+import { SHORT, STACK, TRACE_WGSL } from '../engine/src/light/trace.ts';
 import type { View } from '../engine/src/render/view.ts';
 import { Card, engineOn, play } from './card-lab.ts';
 
@@ -24,6 +26,37 @@ describe('a machine that cannot keep up', () => {
       const sheets = e.panes.map((p) => p.view.recorder.titles); e.use('sheets', { end: () => { for (const texture of sheets) card.device.queue.copyExternalImageToTexture({ source: {} }, { texture }, [1, 1]); } });
       e.lighten(); assert.ok(e.low); e.reset(2); await play(e, 12); assert.deepEqual(card.errors, [], `${n} players`);
     }
+  });
+});
+
+describe('a phone', () => {
+  const phone = (card = new Card(), o: Parameters<typeof engineOn>[1] = {}): Engine => engineOn(card, { quality: 'phone', ...o }), dots = (e: Engine): number => e.view.lighting.width * e.view.lighting.height;
+  const heat = (e: Engine): { late(share: number, pictures: number): void; at(): number } => { const s = Object.assign(Object.create(Session.prototype), { engine: e, heat: { late: 0, pictures: 0, wait: 900, finer: false } }), full = dots(e); return { late: (share, n) => { for (let i = 1; i <= n; i++) s.warm(Math.floor(i * share) > Math.floor((i - 1) * share)); }, at: () => dots(e) / full }; };
+  test('takes 30 pictures a second, or 60 where its owner wants that, and as many of film as ever', async () => {
+    for (const [model, most, right] of [['vhs', 30, 30], ['vhs', 60, 60], ['film16color', 30, 24]] as const) { const e = phone(new Card(), { model }); assert.equal(e.most, 30); e.most = most; e.reset(1); await play(e, 10); const was = e.view.index; await play(e, 120); assert.equal(e.view.index - was, right * 2, `${model}, ${most} at most`); }
+    for (const quality of ['low', 'high', undefined] as const) assert.equal(engineOn(new Card(), { quality }).most, 60);
+  });
+  test('sends out half the rays, for pairs of dots, and keeps up a quarter of the lamp grid; after a cut all of it', async () => {
+    const card = new Card(), e = phone(card), ran: Record<string, number[][]> = {}; for (const [name, pass] of Object.entries((e.view.lighting as unknown as { p: Record<string, { run: (...a: any[]) => void }> }).p)) { const run = pass.run; pass.run = function (enc, res, size, wg) { (ran[name] ??= []).push(size); return run.call(this, enc, res, size, wg); }; }
+    e.reset(1); await play(e, 8); const { width: w, height: h } = e.view.lighting; assert.ok(w % 2 === 0); for (const name of ['lamps: shade', 'reflections']) assert.deepEqual(ran[name]!.at(-1), [w / 2, h], name); assert.deepEqual(ran['lamps: pick']!.at(-1), [w, h]);
+    assert.deepEqual(ran['light grid']!.at(-1), [2048]); e.view.cut(); await play(e, 2); assert.deepEqual(ran['light grid']!.at(-1), [8192]); await play(e, 2); assert.deepEqual(ran['light grid']!.at(-1), [2048]); assert.deepEqual(card.errors, []);
+  });
+  test('may be asked for all of the light, and goes back to its own: also bounced light then has another size', async () => {
+    const card = new Card(), e = engineOn(card, { quality: 'high' }), own = phone(); (e as { hand: boolean }).hand = true; const gi = (): number => (e.view.lighting as unknown as { t: Record<string, { width: number }> }).t['gi']!.width; e.reset(1); await play(e, 4); assert.equal(e.low, false); assert.equal(gi(), Math.ceil(e.view.lighting.width / 2));
+    e.divide(1); const v = (e as unknown as { look(m: View['model'], s: typeof TV): View }).look(e.view.model, TV); e.view = v; (e.panes[0] as { view: View }).view = v; e.lighten(); await play(e, 8); assert.equal(dots(e) <= dots(own), true); assert.equal(gi(), Math.ceil(e.view.lighting.width / 4)); assert.deepEqual(card.errors, []);
+  });
+  test('gets coarser light while its chip is too slow, two steps at most, and finer light again once it has cooled', async () => {
+    const card = new Card(), e = phone(card), h = heat(e); e.reset(1); await play(e, 4); h.late(0, 60); h.late(0.25, 200); assert.ok(h.at() < 0.75 && h.at() > 0.4, `${h.at()}: every fourth is one too many`); h.late(0.25, 300); const least = h.at(); assert.ok(least < 0.5 && least > 0.35, `${least}`); h.late(1, 600); assert.equal(h.at(), least, 'there is an end to it'); await play(e, 4); assert.equal(e.view.lighting.weak, true);
+    h.late(0, 800); assert.equal(h.at(), least); h.late(0, 400); assert.ok(h.at() > least && h.at() < 1, 'half a minute without a late one'); h.late(0, 910); assert.equal(h.at(), 1); h.late(0, 3000); assert.equal(h.at(), 1); await play(e, 4); assert.deepEqual(card.errors, []);
+  });
+  test('has two seconds to see whether a step was enough, waits longer each time that finer light was too much, and does not mind a late picture now and then', async () => {
+    const e = phone(), h = heat(e), at = (share: number, n: number): number => { const was = h.at(); for (let i = 1; i <= n; i++) { h.late(share, 1); if (h.at() !== was) return i; } return Infinity; }; h.late(0, 60);
+    assert.equal(at(0.1, 3000), Infinity); h.late(0, 100); assert.ok(at(1, 60) < 15); assert.equal(at(0, 59), Infinity); const first = at(0, 2000); assert.ok(first > 800 && first < 1000, `finer after ${first}`); assert.equal(h.at(), 1);
+    assert.equal(at(1, 59), Infinity, 'two seconds in any case'); assert.equal(at(1, 1), 1); const second = at(0, 4000); assert.ok(second > 1700 && second < 1900, `this time after ${second}`); const pc = engineOn(new Card(), { quality: 'low' }); assert.equal(pc.ease(1), false, 'a computer does not get warm');
+  });
+  test('has a short stack for its rays, and leaves the farther half alone when that is full', () => {
+    const long = TRACE_WGSL(), short = TRACE_WGSL(true); assert.equal(long.split(`array<u32, ${STACK}>`).length, 3); assert.equal(short.split(`array<u32, ${SHORT}>`).length, 3); assert.equal(short.split(`if (sp < ${SHORT}u) { stack[sp] = select(l.y, l.x, sw); sp++; }`).length, 3); assert.ok(!long.includes('if (sp <'));
+    for (const [vendor, architecture, small] of [['qualcomm', 'adreno-8xx', true], ['arm', 'valhall', true], ['img-tec', 'd-series', true], ['nvidia', 'lovelace', false], ['intel', 'gen-12lp', false], ['amd', 'rdna-3', false], ['apple', 'common-3', false], ['', '', false]] as const) { const card = new Card(); (card.device as any).adapterInfo = { vendor, architecture, description: '' }; assert.equal(engineOn(card).gpu.small, small, vendor); }
   });
 });
 

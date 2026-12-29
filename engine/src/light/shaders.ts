@@ -186,7 +186,8 @@ fn learn(p: vec3f, light: u32, seen: bool) { let c = gridCell(p, vec3f(0.0)); if
 #include "lights"
 #include "lightgrid"
 @compute @workgroup_size(64) fn main(@builtin(global_invocation_id) id: vec3u) {
-  let slot = id.x; if (slot >= GRID_CELLS * 4u) { return; }
+  let slot = select(id.x * $TURNSu + ((id.x + frame.frame) % $TURNSu), id.x, frame.cache.w > 0.0); // the cells take turns, but after a cut all of them are new
+  if (slot >= GRID_CELLS * 4u) { return; }
   let level = slot / GRID_CELLS; let g = frame.grid[level]; let k = i32(slot % GRID_CELLS); let base = vec3i(g.xyz);
   // Which world cell sits in this slot right now?
   let m = vec3i(k % GRID_DIM.x, (k / GRID_DIM.x) % GRID_DIM.y, k / (GRID_DIM.x * GRID_DIM.y)); let c = base + ((m - base) % GRID_DIM + GRID_DIM) % GRID_DIM;
@@ -236,6 +237,8 @@ fn packSurface(s: Surface) -> vec4u { return vec4u(bitcast<u32>(s.dist), octEnco
 fn unpackSurface(g: vec4u, albedo: vec3f, o: vec3f, d: vec3f) -> Surface {
   var s: Surface; s.dist = bitcast<f32>(g.x); s.pos = o + d * s.dist; s.n = octDecode(g.y); s.ng = octDecode(g.w); s.mat = g.z & 0xffffu; s.rough = f32((g.z >> 16u) & 255u) / 255.0; s.metal = f32(g.z >> 24u) / 255.0; s.albedo = albedo; return s;
 }
+/// Does the dot "p", whose surface is "g", lie on the same thing as "s", so near that what light does there it does here as well?
+fn together(g: vec4u, p: vec2i, s: Surface) -> bool { return g.x != 0u && dot(octDecode(g.y), s.n) > 0.95 && abs(dot(frame.pos.xyz + pixelRay(p) * bitcast<f32>(g.x) - s.pos, s.ng)) < 0.01 * s.dist + 0.01; }
 `,
   "restir-common": /* wgsl */ `
 // Reservoirs: one chosen lamp sample per pixel with its weight (Bitterli et al. 2020).
@@ -324,10 +327,12 @@ const CANDIDATES = $CANDIDATESu;
 const NEIGHBOURS = $NEIGHBOURSu;
 /// How far the surface has turned from one pixel to the next, squared; 0 where something else begins.
 fn turned(q: vec2i, s: Surface) -> f32 { if (any(q >= vec2i(frame.size))) { return 0.0; } let g = textureLoad(gSurf, q, 0); if (g.x == 0u || (g.z & 0xffffu) != s.mat || abs(bitcast<f32>(g.x) - s.dist) > 0.03 * s.dist) { return 0.0; } let t = octDecode(g.y) - s.n; return dot(t, t); }
-@compute @workgroup_size(8, 8) fn main(@builtin(global_invocation_id) id: vec3u) {
-  if (any(id.xy >= frame.size)) { return; }
+/// What the rays of a dot have found: which lamp, where on it and what that counts for, 0 where something is in between; and the point of the sun from which light comes, w = 0 where none does.
+struct Found { light: u32, uv: u32, w: f32, sun: vec4f }
+fn look(id: vec2u) -> Found {
+  var found = Found(0u, 0u, 0.0, vec4f(0.0));
   let px = vec2i(id.xy); let i = id.y * frame.size.x + id.x; let g = textureLoad(gSurf, px, 0);
-  if (g.x == 0u) { outRes[i] = vec4u(0u); textureStore(outDiff, px, vec4f(0.0)); textureStore(outSpec, px, vec4f(0.0)); return; }
+  if (g.x == 0u) { outRes[i] = vec4u(0u); textureStore(outDiff, px, vec4f(0.0)); textureStore(outSpec, px, vec4f(0.0)); return found; }
   let d = pixelRay(px); let a = textureLoad(gAlbedo, px, 0).xyz; let s = unpackSurface(g, a * a, frame.pos.xyz, d); var seed = seedOf(id.xy, frame.frame, 2u);
   var wide = s; let share = lampShare(s.rough); if (share > 0.0) { wide.rough = sqrt(sqrt(pow(s.rough, 4.0) + clamp(0.318 * (turned(px + vec2i(1, 0), s) + turned(px + vec2i(0, 1), s)) - 2e-5, 0.0, 0.18))); }
   var r = unpackRes(inRes[i]); var diff = vec3f(0.0); var spec = vec3f(0.0); var hitT = 0.0;
@@ -349,17 +354,40 @@ fn turned(q: vec2i, s: Surface) -> f32 { if (any(q >= vec2i(frame.size))) { retu
     let chance = worth(ph * r.w); r.w = select(0.0, r.w / chance, rnd(&seed) < chance);
     if (r.w > 0.0) {
       let ls = sampleLight(r.light, unpack2x16unorm(r.uv), s.pos);
-      if (visible(s, ls, pcg(r.uv ^ (r.light * 2654435769u)))) { let c = shadeSample(wide, -d, ls); diff = c.diff * r.w; spec = c.spec * r.w; hitT = min(ls.dist, 65504.0); /* a window's light comes from the sky, and so far has no room in the picture: where that is no number, the light would be thrown away with it */ } else { r.w = 0.0; }
+      if (visible(s, ls, pcg(r.uv ^ (r.light * 2654435769u)))) { let c = shadeSample(wide, -d, ls); diff = c.diff * r.w; spec = c.spec * r.w; hitT = min(ls.dist, 65504.0); /* a window's light comes from the sky, and so far has no room in the picture: where that is no number, the light would be thrown away with it */ found.light = r.light; found.uv = r.uv; found.w = r.w; } else { r.w = 0.0; }
     }
   }
   r.w = sane(r.w); r.m = sane(r.m); outRes[i] = packRes(r);
   if (frame.sunE.w > 0.0) {
     let f = basis(frame.sunDir.xyz); let u = rnd2(&seed); let an = 6.2832 * u.y; let l = normalize(frame.sunDir.xyz + (f[0] * cos(an) + f[1] * sin(an)) * select(sqrt(u.x) * frame.sunDir.w, min(-select(frame.skyH.y, frame.skyH.w, rnd(&seed) < frame.skyH.z) * log(max(rnd(&seed) * rnd(&seed), 1e-6)), 0.35), rnd(&seed) < frame.skyH.x));
-    let ls = LightSample(l, 1e9, frame.sunE.xyz); let c = shadeSample(wide, -d, ls); if (luma(c.diff) > 0.0 && !traceAny(leaveTo(s, l), l, 0.0, 1e9, seed)) { diff += c.diff; spec += c.spec; }
+    let ls = LightSample(l, 1e9, frame.sunE.xyz); let c = shadeSample(wide, -d, ls); if (luma(c.diff) > 0.0 && !traceAny(leaveTo(s, l), l, 0.0, 1e9, seed)) { diff += c.diff; spec += c.spec; found.sun = vec4f(l, 1.0); }
   }
-  spec *= share / max(lampShare(wide.rough), 1e-3) * step(1e-4, share) + step(share, 1e-4); diff = sane3(diff); spec = sane3(spec);
+  put(px, diff, spec * (share / max(lampShare(wide.rough), 1e-3) * step(1e-4, share) + step(share, 1e-4)), hitT); return found;
+}
+fn put(px: vec2i, diffuse: vec3f, gloss: vec3f, hitT: f32) {
+  let diff = sane3(diffuse); let spec = sane3(gloss);
   // Fireflies: nothing brighter than 64 times white survives.
   let k = min(1.0, 64.0 / max(luma(diff), 1e-6)); let ks = min(1.0, 64.0 / max(luma(spec), 1e-6)); textureStore(outDiff, px, vec4f(diff * k, hitT)); textureStore(outSpec, px, vec4f(spec * ks, hitT));
+}
+#if PAIRS
+/// The other dot of a pair sends out no rays of its own: what those of its neighbour have found holds for it as well, if both lie on the same thing. Else -2 says that nobody knows, and the next pass asks around.
+fn lend(px: vec2i, by: vec2i, f: Found) {
+  let i = u32(px.y) * frame.size.x + u32(px.x); outRes[i] = inRes[i]; let g = textureLoad(gSurf, px, 0); if (g.x == 0u) { textureStore(outDiff, px, vec4f(0.0)); textureStore(outSpec, px, vec4f(0.0)); return; }
+  let d = pixelRay(px); let a = textureLoad(gAlbedo, px, 0).xyz; let s = unpackSurface(g, a * a, frame.pos.xyz, d);
+  if (!together(textureLoad(gSurf, by, 0), by, s)) { textureStore(outDiff, px, vec4f(0.0, 0.0, 0.0, -2.0)); textureStore(outSpec, px, vec4f(0.0)); return; }
+  var diff = vec3f(0.0); var spec = vec3f(0.0); var hitT = 0.0;
+  if (f.w > 0.0) { let ls = sampleLight(f.light, unpack2x16unorm(f.uv), s.pos); let c = shadeSample(s, -d, ls); diff = c.diff * f.w; spec = c.spec * f.w; hitT = min(ls.dist, 65504.0); }
+  if (f.sun.w > 0.0) { let c = shadeSample(s, -d, LightSample(f.sun.xyz, 1e9, frame.sunE.xyz)); diff += c.diff; spec += c.spec; }
+  put(px, diff, spec, hitT);
+}
+#endif
+@compute @workgroup_size(8, 8) fn main(@builtin(global_invocation_id) id: vec3u) {
+#if PAIRS
+  let turn = (id.y + frame.frame) & 1u; let a = vec2u(id.x * 2u + turn, id.y); if (any(a >= frame.size)) { return; }
+  lend(vec2i(vec2u(id.x * 2u + 1u - turn, id.y)), vec2i(a), look(a));
+#else
+  if (any(id.xy >= frame.size)) { return; } let f = look(id.xy);
+#endif
 }
 `,
   "cache": /* wgsl */ `
@@ -517,12 +545,12 @@ fn bounceEmission(s: Surface) -> vec3f { let m = mats[s.mat]; return select(sele
 #include "hitlight"
 @group(2) @binding(2) var gSurf: texture_2d<u32>;
 @group(2) @binding(3) var outSpec: texture_storage_2d<rgba16float, write>;
-const SPEC_MAX = 0.6;
-@compute @workgroup_size(8, 8) fn main(@builtin(global_invocation_id) id: vec3u) {
-  if (any(id.xy >= frame.size)) { return; } let px = vec2i(id.xy); let g = textureLoad(gSurf, px, 0); let v = -pixelRay(px);
-  let s = unpackSurface(g, vec3f(1.0), frame.pos.xyz, -v); if (g.x == 0u || s.rough >= SPEC_MAX) { textureStore(outSpec, px, vec4f(0.0, 0.0, 0.0, -1.0)); return; }
+const SPEC_MAX = $MIRRORS;
+fn look(id: vec2u) -> vec4f {
+  let px = vec2i(id.xy); let g = textureLoad(gSurf, px, 0); let v = -pixelRay(px);
+  let s = unpackSurface(g, vec3f(1.0), frame.pos.xyz, -v); if (g.x == 0u || s.rough >= SPEC_MAX) { return vec4f(0.0, 0.0, 0.0, -1.0); }
   var seed = seedOf(id.xy, frame.frame, 4u); let u = rnd2(&seed); let d = reflect(-v, select(sampleVndf(s.n, v, s.rough, vec2f(u.x * 0.9, u.y)), s.n, s.rough < 0.0555)); // three.js lets nothing be smoother than 0.0525: below that a mirror was meant
-  if (dot(d, s.ng) <= 0.0) { textureStore(outSpec, px, vec4f(0.0, 0.0, 0.0, 0.0)); return; }
+  if (dot(d, s.ng) <= 0.0) { return vec4f(0.0); }
   let o = leave(s); let h = traceClosest(o, d, 0.0, 1e9, seed); var L = vec3f(0.0); var t = 1e3;
   if (h.tri == NO_HIT) { L = sky(d) / frame.white; }
   else {
@@ -530,7 +558,21 @@ const SPEC_MAX = 0.6;
     var c: CacheHit; if (s.rough < 0.2) { c = cacheSoft(q.pos, q.n, rnd2(&seed)); } else { c = cacheLookup(q.pos, q.n); } var direct = c.direct; if (s.rough < 0.06) { direct = directCalm(q, &seed); } else if (s.rough < 0.2 || c.n < 8u) { direct = directAt(q, &seed); }
     L = q.emit / frame.white * select(1.0, 1.0 - lampShare(s.rough), isLamp) + q.albedo * (direct + c.indirect);
   }
-  textureStore(outSpec, px, sane4(vec4f(L * min(1.0, 400.0 / max(luma(L), 1e-6)), min(t, 65504.0))));
+  return sane4(vec4f(L * min(1.0, 400.0 / max(luma(L), 1e-6)), min(t, 65504.0)));
+}
+#if PAIRS
+fn glossy(g: vec4u) -> bool { return g.x != 0u && f32((g.z >> 16u) & 255u) / 255.0 < SPEC_MAX; }
+#endif
+@compute @workgroup_size(8, 8) fn main(@builtin(global_invocation_id) id: vec3u) {
+#if PAIRS
+  // One ray for two dots, from each in turn; where only one of them shines, always from that one.
+  let turn = (id.y + frame.frame) & 1u; var a = vec2u(id.x * 2u + turn, id.y); var b = vec2u(id.x * 2u + 1u - turn, id.y); if (any(a >= frame.size)) { return; }
+  if (!glossy(textureLoad(gSurf, vec2i(a), 0))) { let c = a; a = b; b = c; }
+  let l = look(a); textureStore(outSpec, a, l); let g = textureLoad(gSurf, vec2i(b), 0); if (!glossy(g)) { textureStore(outSpec, b, vec4f(0.0, 0.0, 0.0, -1.0)); return; }
+  let s = unpackSurface(g, vec3f(1.0), frame.pos.xyz, pixelRay(vec2i(b))); textureStore(outSpec, b, select(vec4f(0.0, 0.0, 0.0, -2.0), l, l.w >= 0.0 && abs(f32((textureLoad(gSurf, vec2i(a), 0).z >> 16u) & 255u) / 255.0 - s.rough) < 0.08 && together(textureLoad(gSurf, vec2i(a), 0), vec2i(a), s)));
+#else
+  if (any(id.xy >= frame.size)) { return; } textureStore(outSpec, id.xy, look(id.xy));
+#endif
 }
 `,
   "temporal": /* wgsl */ `
@@ -548,16 +590,18 @@ const SPEC_MAX = 0.6;
 const DIV = $DIV;
 @compute @workgroup_size(8, 8) fn main(@builtin(global_invocation_id) id: vec3u) {
   let size = vec2i(textureDimensions(cur)); let px = vec2i(id.xy); if (any(px >= size)) { return; }
-  let full = min(px * DIV, vec2i(frame.size) - 1); let g = textureLoad(gSurf, full, 0); let c = sane4(textureLoad(cur, px, 0));
-  if (g.x == 0u || c.w < 0.0) { textureStore(outC, px, vec4f(0.0)); textureStore(outM, px, vec4f(0.0)); return; }
+  let full = min(px * DIV, vec2i(frame.size) - 1); let g = textureLoad(gSurf, full, 0); var c = sane4(textureLoad(cur, px, 0)); let none = $PAIRS && c.w < -1.5;
+  if (g.x == 0u || (c.w < 0.0 && !none)) { textureStore(outC, px, vec4f(0.0)); textureStore(outM, px, vec4f(0.0)); return; }
   let d = pixelRay(full); let s = unpackSurface(g, vec3f(1.0), frame.pos.xyz, d); let tol = 0.006 * s.dist * f32(DIV) + 0.004;
   // Spread of the fresh signal around this pixel, same surface only.
-  var m1 = vec3f(0.0); var m2 = vec3f(0.0); var w = 0.0;
+  var m1 = vec3f(0.0); var m2 = vec3f(0.0); var w = 0.0; var way = 0.0;
   for (var y = -$CLAMP_R; y <= $CLAMP_R; y++) { for (var x = -$CLAMP_R; x <= $CLAMP_R; x++) {
     let q = clamp(px + vec2i(x, y), vec2i(0), size - 1); let f = min(q * DIV, vec2i(frame.size) - 1); let qg = textureLoad(gSurf, f, 0); let e = sane4(textureLoad(cur, q, 0)); if (qg.x == 0u || e.w < 0.0) { continue; }
-    let k = select(0.0, 1.0, dot(octDecode(qg.y), s.n) > 0.85 && abs(dot(frame.pos.xyz + pixelRay(f) * bitcast<f32>(qg.x) - s.pos, s.ng)) < tol * 3.0); m1 += e.xyz * k; m2 += e.xyz * e.xyz * k; w += k;
+    let k = select(0.0, 1.0, dot(octDecode(qg.y), s.n) > 0.85 && abs(dot(frame.pos.xyz + pixelRay(f) * bitcast<f32>(qg.x) - s.pos, s.ng)) < tol * 3.0); m1 += e.xyz * k; m2 += e.xyz * e.xyz * k; w += k; way += e.w * k;
   } }
   m1 /= max(w, 1.0); m2 /= max(w, 1.0); let sd = sqrt(max(m2 - m1 * m1, vec3f(0.0)));
+  // No ray went out for this dot. Those around it on the same thing know what it would have found; where there are none, what was there in the last picture stays.
+  let lost = none && w < 0.5; if (none) { c = vec4f(m1, way / max(w, 1.0)); }
   // Find the same point (or the same mirrored point) one frame ago.
   let mo = textureLoad(gMotion, full, 0); var at = vec2f(full) + 0.5 + mo.xy;
   var most = $MAXN;
@@ -565,7 +609,8 @@ const DIV = $DIV;
   if (s.rough < 0.35 && distance(prevPixel(s.pos).xy, vec2f(full) + 0.5 + mo.xy) > 0.6) { most = floor(s.rough * 14.0); }
   let blend = smoothstep(0.35, 0.12, s.rough); if (blend > 0.0) { let v = prevPixel(s.pos + d * c.w); let moved = s.pos + d * 0.0; let p0 = prevPixel(moved); at = mix(at, v.xy + (vec2f(full) + 0.5 + mo.xy - p0.xy) * 0.0, blend); }
 #endif
-  let q = at / f32(DIV) - 0.5; let b = vec2i(floor(q)); let f = fract(q); var h = vec3f(0.0); var hm = vec4f(0.0); var hw = 0.0; let was = s.dist * mo.z;
+  // The dot that stands for a block is its first one, not its middle: aimed at that, light would creep on by a part of a block in every picture, and be lost.
+  let q = (at - 0.5) / f32(DIV); let b = vec2i(floor(q)); let f = fract(q); var h = vec3f(0.0); var hm = vec4f(0.0); var hw = 0.0; let was = s.dist * mo.z;
   for (var k = 0; k < 4; k++) {
     let o = vec2i(k & 1, k >> 1); let t = b + o; if (any(t < vec2i(0)) || any(t >= size)) { continue; }
     let ft = min(t * DIV, vec2i(frame.size) - 1); let pg = textureLoad(pSurf, ft, 0); if (pg.x == 0u) { continue; }
@@ -584,8 +629,8 @@ const DIV = $DIV;
   if (hw > 0.01 && frame.cache.w == 0.0) { // after a cut nothing of the last shot counts
     h *= frame.rescale / hw; hm /= hw; hm.x *= frame.rescale; hm.y *= frame.rescale * frame.rescale; n = min(hm.z, most) + 1.0;
     // History that no longer fits what is seen now is pulled in and forgotten faster (moving lamps, moving shadows).
-    let hc = clamp(h, m1 - sd * $CLAMP_K - 1e-4, m1 + sd * $CLAMP_K + 1e-4); let off = luma(abs(hc - h)) / (luma(max(h, hc)) + 1e-3); n = max(1.0, mix(n, min(n, 3.0), clamp(off * 2.0, 0.0, 1.0)));
-    let a = 1.0 / n; out = mix(hc, c.xyz, a); mm = mix(hm.xy, mm, max(a, 0.1)); ht = mix(hm.w, c.w, max(a, 0.2));
+    let hc = select(clamp(h, m1 - sd * $CLAMP_K - 1e-4, m1 + sd * $CLAMP_K + 1e-4), h, lost); let off = luma(abs(hc - h)) / (luma(max(h, hc)) + 1e-3); n = max(1.0, mix(n, min(n, 3.0), clamp(off * 2.0, 0.0, 1.0)));
+    let a = select(1.0 / n, 0.0, lost); out = mix(hc, c.xyz, a); mm = mix(hm.xy, mm, select(max(a, 0.1), 0.0, lost)); ht = mix(hm.w, c.w, select(max(a, 0.2), 0.0, lost));
   }
   var v = max(0.0, mm.y - mm.x * mm.x); let vs = luma(sd * sd); v = mix(max(v, vs), v, clamp((n - 2.0) / 4.0, 0.0, 1.0));
   textureStore(outC, px, vec4f(out, min(v, 65504.0))); textureStore(outM, px, vec4f(min(mm, vec2f(65504.0)), n, ht)); // the square of a bright reflection has no room
@@ -661,7 +706,7 @@ const R = $KERNEL_R;
     var round = 0.0; for (var y = -1; y <= 1; y++) { for (var x = -1; x <= 1; x++) { if (x != 0 || y != 0) { round += min(8.0, luma(textureLoad(spec, clamp(px + vec2i(x, y), vec2i(0), vec2i(frame.size) - 1), 0).xyz)); } } }
     gloss *= min(1.0, (round * 0.25 + 0.01) / max(luma(gloss), 1e-6));
 #endif
-    c += diffuseOf(s) * (textureLoad(direct, px, 0).xyz + e) + gloss + env * mix(r.xyz, e, smoothstep(0.42, 0.6, s.rough));
+    c += diffuseOf(s) * (textureLoad(direct, px, 0).xyz + e) + gloss + env * mix(r.xyz, e, smoothstep($MIRRORS * 0.7, $MIRRORS, s.rough));
     let fur = mats[s.mat].sheen; if (fur > 0.0) { c += e * sqrt(s.albedo) * (fur * 0.36 * (0.03 + 0.63 * pow(1.0 - max(dot(s.n, -d), 0.0), 3.3))); }
   }
   textureStore(outC, px, vec4f(c, 1.0));

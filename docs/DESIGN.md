@@ -214,6 +214,22 @@ shader of the place once more, in its first picture.
   translated anew. And it goes by their text: values that all things share stand in the same order in every world (`ORDER` in `tools/lib/bundle.mjs`), or the land was built twice, a third of a second after the click on Play.
 - Lists, closures and small objects made for each thing in each picture add up to 50 MB a second, and the page stops to clear them up. A number kept outside of a function is an object as well: keep such in a `Float64Array`.
 
+### In somebody's hand
+
+Measured on a Galaxy S25 (Adreno 830), in its own Chrome. It used to get 8 to 20 pictures a second with the light of a weak computer, and holds 30 with its own (`LIGHT_QUALITY.phone`). Three things are different there:
+
+- **A ray's list of what it still has to look at must fit into the registers.** With more than 16 places the chip keeps all of them in slow memory, and each ray takes twice as long (`SHORT` in `light/trace.ts`). Sixteen are enough: at
+  most one dot in 2400 has a ray that needed more, and then the farther half is left out. A graphics card does not care.
+- **Six sevenths of a picture are rays**, so there are a third as many: two dots beside each other share the rays of one and take turns (`pairs`), light that bounces is worked out for a quarter of the width, dull things mirror nothing, and the
+  lamp grid is kept up by quarters. A room still gets 97 per cent of the light it should have (`tests/browser.test.ts`).
+- **The chip gets warm.** After a minute of full work it runs at a third to a half of its speed, and stays there. So a phone takes 30 pictures a second and not 60 (`Engine.most`; Settings has the other one), and when it does not keep up the
+  light gets coarser by a step, and finer again later (`Session.warm`, `Engine.ease`). With little to do the chip slows down by itself: how long it takes for a picture says nothing, only pictures that pile up do.
+
+Tried there and of no use: the ray tree in textures, several nodes in one turn of the loop, nodes read as whole records.
+
+To measure on a phone: `adb reverse tcp:PORT tcp:PORT` makes a server of this machine its `localhost`, where a browser allows WebGPU; `adb forward tcp:9222 localabstract:chrome_devtools_remote` reaches the page, but only while the browser is
+in front. Read the clock along with everything (`/sys/class/kgsl/kgsl-3d0/devfreq/cur_freq`), or a warm phone looks like slow code.
+
 ## Every window
 
 The machines of the time recorded 4:3, and everything about them was measured there: at 4:3 the picture is 720 samples by 480 lines and must stay what it is, bit by bit. In a window of

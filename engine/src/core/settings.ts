@@ -14,6 +14,8 @@ export interface Prefs {
   picture: 'whole' | 'old';
   /** What the light may cost: as much as this machine keeps up with, all of it, or as little as on a phone. */
   detail: 'auto' | 'full' | 'light';
+  /** On a phone: 30 pictures a second, which it keeps up with for hours, or as many as a camera takes. */
+  motion: 'steady' | 'smooth';
   /** null while the player has not said: then phones fill the screen with the first tap, and computers leave it as it is. */
   fullscreen: boolean | null;
   volume: number;
@@ -22,9 +24,9 @@ export interface Prefs {
   /** The game may listen, where 52in1 lets games. */
   microphone: boolean;
 }
-const DEFAULTS: Prefs = { shake: 1, flashes: 'full', brightness: 1, captions: 'on', picture: 'whole', detail: 'auto', fullscreen: null, volume: 0.9, music: 1, effects: 1, voices: 1, microphone: true };
+const DEFAULTS: Prefs = { shake: 1, flashes: 'full', brightness: 1, captions: 'on', picture: 'whole', detail: 'auto', motion: 'steady', fullscreen: null, volume: 0.9, music: 1, effects: 1, voices: 1, microphone: true };
 const RULES: { [K in keyof Prefs]: Fits } = {
-  shake: [0, 1], flashes: ['full', 'soft'], brightness: [0.6, 1.6], captions: ['off', 'on', 'large'], picture: ['whole', 'old'], detail: ['auto', 'full', 'light'], fullscreen: (v) => typeof v === 'boolean' || v === null,
+  shake: [0, 1], flashes: ['full', 'soft'], brightness: [0.6, 1.6], captions: ['off', 'on', 'large'], picture: ['whole', 'old'], detail: ['auto', 'full', 'light'], motion: ['steady', 'smooth'], fullscreen: (v) => typeof v === 'boolean' || v === null,
   volume: [0, 1], music: [0, 1], effects: [0, 1], voices: [0, 1], microphone: 'boolean',
 };
 /** Whoever has told his computer or phone that he wants less motion starts with less of it here too. Also in a round of 52in1, which knows nothing of what was set in the game before. */
