@@ -1,12 +1,17 @@
 /** Shared shader code for anything that shoots rays. Bindings live in group 0; a pass puts its own resources in group 1. */
 export const STACK = 60;
+/**
+ * The same on the chip of a phone. It keeps so many places in its registers and no more: with a seventeenth all of them go out into slow memory, and every ray takes twice as long (Adreno 830: 128 to 67 ms a picture). What does not fit is not
+ * looked at. That is the farther of two halves, and in the five games it happened to one dot in 2400 at most.
+ */
+export const SHORT = 16;
 /** Room on the card (light/rays.ts): things at most, those of them that may be in the quick tree at once, pieces of things in the lasting one; and vec4s in the record of a thing. */
 export const THINGS = 16000, MOVING = 4000, PIECES = 16384, REC = 5;
 
-const walk = (any: boolean) => /* wgsl */ `
+const walk = (any: boolean, short: boolean) => /* wgsl */ `
 fn ${any ? 'traceAny' : 'traceClosest'}(ro: vec3f, rd: vec3f, tmin: f32, tmax: f32, seed: u32) -> ${any ? 'bool' : 'Hit'} {
   ${any ? '' : 'var hTri = NO_HIT; var hInst = NO_HIT; var hUv = vec2f(0.0);'}
-  var stack: array<u32, ${STACK}>;
+  var stack: array<u32, ${short ? SHORT : STACK}>;
   var sp = 0u; var blasSp = NO_HIT; var inst = 0u;
   let iw = rayInv(rd); var o = ro; var d = rd; var inv = iw; var best = tmax; var link = 0u;
   loop {
@@ -17,7 +22,7 @@ fn ${any ? 'traceAny' : 'traceClosest'}(ro: vec3f, rd: vec3f, tmin: f32, tmax: f
       let an = max(max(min(ax.x, ax.y), min(ay.x, ay.y)), max(min(az.x, az.y), tmin)); let af = min(min(max(ax.x, ax.y), max(ay.x, ay.y)), min(max(az.x, az.y), best));
       let bn = max(max(min(bx.x, bx.y), min(by.x, by.y)), max(min(bz.x, bz.y), tmin)); let bf = min(min(max(bx.x, bx.y), max(by.x, by.y)), min(max(bz.x, bz.y), best));
       let ha = an <= af * 1.0000004; let hb = bn <= bf * 1.0000004;
-      if (ha && hb) { let sw = bn < an; link = select(l.x, l.y, sw); stack[sp] = select(l.y, l.x, sw); sp++; continue; }
+      if (ha && hb) { let sw = bn < an; link = select(l.x, l.y, sw); ${short ? `if (sp < ${SHORT}u) { stack[sp] = select(l.y, l.x, sw); sp++; }` : 'stack[sp] = select(l.y, l.x, sw); sp++;'} continue; }
       if (ha) { link = l.x; continue; }
       if (hb) { link = l.y; continue; }
     } else if ((link & 15u) == 15u) {
@@ -56,7 +61,8 @@ fn ${any ? 'traceAny' : 'traceClosest'}(ro: vec3f, rd: vec3f, tmin: f32, tmax: f
   return ${any ? 'false' : 'Hit(best, hTri, hInst, hUv)'};
 }`;
 
-export const TRACE_WGSL = /* wgsl */ `
+/** `short`: for a chip with few registers (Gpu.small). */
+export const TRACE_WGSL = (short = false) => /* wgsl */ `
 const EMPTY = 0xffffffffu;
 struct Hit { t: f32, tri: u32, inst: u32, uv: vec2f }
 /// Of each thing rows 0-2 world to object; 3: material rows 0-1, tint; 4: material rows 2-9. Behind them, two to a vec4: which thing to enter, and with which node of its tree to begin. A link that ends with
@@ -73,8 +79,8 @@ fn rayInv(d: vec3f) -> vec3f { return 1.0 / select(d, select(vec3f(-1e-18), vec3
 fn toObjP(i: u32, p: vec3f) -> vec3f { let q = vec4f(p, 1.0); let k = i * INST_STRIDE; return vec3f(dot(bvhInst[k], q), dot(bvhInst[k + 1u], q), dot(bvhInst[k + 2u], q)); }
 fn toObjD(i: u32, d: vec3f) -> vec3f { let k = i * INST_STRIDE; return vec3f(dot(bvhInst[k].xyz, d), dot(bvhInst[k + 1u].xyz, d), dot(bvhInst[k + 2u].xyz, d)); }
 fn nrmToWorld(i: u32, n: vec3f) -> vec3f { let k = i * INST_STRIDE; return normalize(bvhInst[k].xyz * n.x + bvhInst[k + 1u].xyz * n.y + bvhInst[k + 2u].xyz * n.z); }
-${walk(false)}
-${walk(true)}
+${walk(false, short)}
+${walk(true, short)}
 `;
 
 /** Looking up what a ray hit: triangle attributes, the material table and the small hit textures. */

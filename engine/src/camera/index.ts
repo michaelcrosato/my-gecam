@@ -272,7 +272,7 @@ export class Cam extends Rig implements CamPart {
     if (this.insets.length >= 1) fail('cam.inset', 'there is already a second picture', 'keep the handle from the first cam.inset() call and move that camera instead.');
     // In a pane of a divided screen there is neither room nor time for it: the handle works, and nothing is shown.
     if (e.panes?.length > 1 || (this.view as unknown as Blind).blind) { const rig = new InsetRig(this.g, new Blind(this.view.model) as unknown as View, { position: new Vector3(), quaternion: new Quaternion() }); this.insets.push(rig); return rig; }
-    const eye = { position: new Vector3(), quaternion: new Quaternion() }, { value: view, free } = e.gpu.owned(() => new View(e.renderer, e.gpu, this.view.model, 288, 196, { ...LIGHT_QUALITY.low, cacheCells: 1 << 15 })), rig = new InsetRig(this.g, view, eye);
+    const eye = { position: new Vector3(), quaternion: new Quaternion() }, [w, h] = e.hand ? [192, 132] : [288, 196], { value: view, free } = e.gpu.owned(() => new View(e.renderer, e.gpu, this.view.model, w, h, { ...LIGHT_QUALITY[e.hand ? 'phone' : 'low'], cacheCells: 1 << 15 })), rig = new InsetRig(this.g, view, eye);
     const extra = { view, eye, every: 2, get on() { return rig.on && !!rig.holder; } }; e.extra.push(extra as any);
     this.insets.push(rig); this.free = () => { const i = e.extra.indexOf(extra as any); if (i >= 0) e.extra.splice(i, 1); this.view.recorder.dropInset(view.recorder.picture); void e.device.queue.onSubmittedWorkDone().catch(() => {}).then(() => { free(); view.gbuffer.dispose(); }); };
     this.view.recorder.setInset({ texture: view.recorder.picture, corner: () => {

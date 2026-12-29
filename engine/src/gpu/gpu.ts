@@ -140,6 +140,9 @@ function usedBindings(code: string, entry: string, names: string[]): Set<string>
   return new Set(names.filter((n) => out.has(n)));
 }
 
+/** Phones say so themselves; an iPad says it is a Mac, and is as quick as one. */
+export const onPhone = (): boolean => /Android|Mobile/i.test(globalThis.navigator?.userAgent ?? '');
+
 export class Gpu {
   readonly timings: Record<string, number> = {};
   /** Pipelines still being compiled, all at once on the browser's own threads. */
@@ -151,8 +154,10 @@ export class Gpu {
   readonly device: GPUDevice;
   /** The processor draws, no card: slow, and its corners sit on a coarser grid. */
   readonly software: boolean;
+  /** A chip of the kind phones have: few registers, and it must not get warm. */
+  readonly small: boolean;
   constructor(device: GPUDevice) {
-    this.device = device; const a = (device as any).adapterInfo; this.software = !!a?.isFallbackAdapter || /swiftshader|llvmpipe|basic render/i.test(`${a?.architecture} ${a?.description}`);
+    this.device = device; const a = (device as any).adapterInfo; this.software = !!a?.isFallbackAdapter || /swiftshader|llvmpipe|basic render/i.test(`${a?.architecture} ${a?.description}`); this.small = !this.software && (/qualcomm|adreno|\barm\b|mali|img|powervr|samsung|xclipse/i.test(`${a?.vendor} ${a?.architecture} ${a?.description}`) || onPhone());
     if (device.features.has('timestamp-query')) {
       const n = 256; // two for each pass that is timed
       this.q = {

@@ -47,8 +47,8 @@ test('a mistake names itself, the fix and the line', { timeout: 600000 }, async 
   try { await assert.rejects(() => s.call('begin', true), (e: Error) => /facade_tokio_shops/.test(e.message) && /facade_tokyo_shops|gecam find/.test(e.message) && /game\.ts/.test(e.message) ? true : assert.fail(e.message)); } finally { await s.close(); }
 });
 
-test('runs on what every WebGPU device guarantees, as phones do', { timeout: 600000 }, async () => {
-  const s = await Stage.open(dir('smoke'), { gpu, width: 640, height: 480, quality: 'low', modest: true });
+for (const quality of ['low', 'phone']) test(`runs on what every WebGPU device guarantees (${quality})`, { timeout: 600000, skip: soft && quality === 'phone' && 'without a card a phone is a machine like any other' }, async () => {
+  const s = await Stage.open(dir('smoke'), { gpu, width: 640, height: 480, quality, modest: true });
   try { await s.call('begin', true); await s.call('advance', 2, soft ? 0.25 : 1.2); const p = look(await s.photo(undefined, 640, 480)); assert.ok(p.mean > 20 && p.spread > 12, `brightness ${p.mean.toFixed(1)}, contrast ${p.spread.toFixed(1)}`); } finally { await s.close(); }
 });
 
@@ -64,8 +64,8 @@ test('fine models throw shadows, and bounced light softens them', { timeout: 600
   } finally { await s.close(); }
 });
 
-test('light matches an exact calculation, bounces included', { timeout: 600000 }, async () => {
-  const s = await Stage.open(dir('box'), { gpu });
+for (const phone of [false, true]) test(`light matches an exact calculation, bounces included${phone ? ', also with the few rays of a phone' : ''}`, { timeout: 600000, skip: soft && phone && 'without a card a phone is a machine like any other' }, async () => {
+  const s = await Stage.open(dir('box'), { gpu, quality: phone ? 'phone' : undefined });
   try {
     await s.call('begin', true); await s.call('advance', soft ? 3 : 5, soft ? 1.5 : 4);
     // The lit picture before the camera touches it, at 120 places, each a mean of 5 x 5 pixels, in cd/m2.
@@ -79,7 +79,7 @@ test('light matches an exact calculation, bounces included', { timeout: 600000 }
     const look = reference({ lo: [-2.5, 0, -2.5], hi: [2.5, 2.5, 2.5], lamp: [0.8, 1.6, -0.6], lumens: 800, albedo: 0.5 });
     const all: number[] = [], bounced: number[] = [];
     for (const q of r.out) { const w = look(r.from, q.d); if (w.direct + w.bounced > 30) continue; all.push(q.L / (w.direct + w.bounced)); bounced.push((q.L - w.direct) / w.bounced); }
-    const mid = (a: number[]) => a.sort((x, y) => x - y)[a.length >> 1], tol = soft ? 0.12 : 0.05;
+    const mid = (a: number[]) => a.sort((x, y) => x - y)[a.length >> 1], tol = soft ? 0.12 : 0.05; if (phone) assert.deepEqual(await s.page.eval(() => { const { engine: e } = (globalThis as any).gecam.session; return [e.hand, e.view.lighting.paired, e.view.lighting.q.giDiv]; }), [true, true, 4]);
     assert.ok(Math.abs(mid(all) - 1) < tol, `the picture has ${(mid(all) * 100).toFixed(1)}% of the exact light`);
     assert.ok(Math.abs(mid(bounced) - 1) < tol * 1.6, `bounced light is ${(mid(bounced) * 100).toFixed(1)}% of the exact answer`);
   } finally { await s.close(); }

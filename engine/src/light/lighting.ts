@@ -19,13 +19,15 @@ export interface LightQuality {
   radius: number;
   mcap: number;
   /** Bounced light at 1/giDiv resolution with giSpp paths each. */
-  giDiv: 1 | 2;
+  giDiv: 1 | 2 | 4;
   giSpp: number;
   /** Cells of the light memory, 52 bytes each. A wood, a city at speed or a valley seen from the air fills hundreds of thousands: where they do not fit, light that has bounced twice is missing, and everything has to be worked out afresh. */
   cacheCells: number;
   cacheKeep: number;
   cacheAlpha: number;
   reflections: boolean;
+  /** Up to what roughness a surface gets a ray for what it mirrors; from 0.7 of that on it fades into bounced light. */
+  mirrors: number;
   directFrames: number;
   giFrames: number;
   reflFrames: number;
@@ -35,10 +37,20 @@ export interface LightQuality {
   taaAlpha: number;
   /** Steps through a cloud, for every second pixel. */
   cloudSteps: number;
+  /** Two dots beside each other share the rays of one: to the lamps and the sun, into mirrors, off panes. They take turns, and the past evens it out. */
+  pairs: boolean;
+  /** In how many pictures all cells of the lamp grid have had their turn. With 250 lamps in a city that is dearer than any rays. */
+  turns: 1 | 2 | 4;
+  /** One group of dots in so many teaches the light memory what it knows well already: three rays for each dot. */
+  teach: number;
+  /** Cells of lit air: how many pixels across and down belong to one, and how many lie one behind the other. */
+  air: readonly [pixels: number, deep: number];
 }
 export const LIGHT_QUALITY = {
-  high: { candidates: 8, visInitial: true, neighbours: 4, radius: 18, mcap: 16, giDiv: 2, giSpp: 1, cacheCells: 1 << 19, cacheKeep: 512, cacheAlpha: 0.06, reflections: true, directFrames: 6, giFrames: 24, reflFrames: 12, directPasses: 3, giPasses: 4, reflPasses: 3, taaAlpha: 0.12, cloudSteps: 72 },
-  low: { candidates: 4, visInitial: false, neighbours: 2, radius: 14, mcap: 12, giDiv: 2, giSpp: 1, cacheCells: 1 << 18, cacheKeep: 256, cacheAlpha: 0.08, reflections: true, directFrames: 8, giFrames: 24, reflFrames: 12, directPasses: 2, giPasses: 3, reflPasses: 2, taaAlpha: 0.14, cloudSteps: 24 },
+  high: { candidates: 8, visInitial: true, neighbours: 4, radius: 18, mcap: 16, giDiv: 2, giSpp: 1, cacheCells: 1 << 19, cacheKeep: 512, cacheAlpha: 0.06, reflections: true, mirrors: 0.6, directFrames: 6, giFrames: 24, reflFrames: 12, directPasses: 3, giPasses: 4, reflPasses: 3, taaAlpha: 0.12, cloudSteps: 72, pairs: false, turns: 1, teach: 3, air: [8, 48] },
+  low: { candidates: 4, visInitial: false, neighbours: 2, radius: 14, mcap: 12, giDiv: 2, giSpp: 1, cacheCells: 1 << 18, cacheKeep: 256, cacheAlpha: 0.08, reflections: true, mirrors: 0.6, directFrames: 8, giFrames: 24, reflFrames: 12, directPasses: 2, giPasses: 3, reflPasses: 2, taaAlpha: 0.14, cloudSteps: 24, pairs: false, turns: 1, teach: 3, air: [8, 48] },
+  /** For a phone: about a third of the rays of `low`. */
+  phone: { candidates: 4, visInitial: false, neighbours: 2, radius: 14, mcap: 12, giDiv: 4, giSpp: 1, cacheCells: 1 << 18, cacheKeep: 256, cacheAlpha: 0.08, reflections: true, mirrors: 0.45, directFrames: 10, giFrames: 24, reflFrames: 14, directPasses: 2, giPasses: 3, reflPasses: 2, taaAlpha: 0.14, cloudSteps: 24, pairs: true, turns: 4, teach: 6, air: [9, 32] },
 } satisfies Record<string, LightQuality>;
 
 const CLOUD_BINDINGS = /* wgsl */ `
@@ -185,12 +197,14 @@ export class Lighting {
   private frame = 0;
   private cut = true;
   private lastExposure = 0;
-  private anew: (fn: () => void) => void;
+  private anew: (fn: () => void) => void; private anewGi: (fn: () => void) => void;
+  /** What `build` makes looks after two dots at once: it is run for half as many across. */
+  readonly paired: boolean;
   /** No picture has been lit in this size yet, so there is none to blend the next one with. */
   private blank = false;
 
   constructor(gpu: Gpu, width: number, height: number, quality: LightQuality = LIGHT_QUALITY.high) {
-    this.gpu = gpu; this.q = this.want = quality; this.anew = gpu.renewable();
+    this.gpu = gpu; this.q = this.want = quality; this.paired = quality.pairs; this.anew = gpu.renewable(); this.anewGi = gpu.renewable();
     const q = quality, d = gpu.device;
     this.fb = gpu.buffer('frame', 336, GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST);
     this.grid = gpu.buffer('light grid', 8192 * 32 * 8);
@@ -205,20 +219,25 @@ export class Lighting {
 
   /**
    * Works as much from now on, or as little. Shaders for it are compiled the first time, in the background, and until they are there it goes on as it did. What it knows of the
-   * world stays, so both need a cache of the same size (`cacheCells`), and bounced light at the same share of the picture (`giDiv`).
+   * world stays, so both need a cache of the same size (`cacheCells`).
    */
-  use(quality: LightQuality): void { this.want = quality; if (!this.sets.has(quality)) this.sets.set(quality, this.compile(quality)); if (this.q === quality || !this.frame) { this.q = quality; this.p = this.sets.get(quality)!; } }
+  use(quality: LightQuality): void { this.want = quality; if (!this.sets.has(quality)) this.sets.set(quality, this.compile(quality)); if (this.q === quality || !this.frame) this.turn(quality); }
+  private turn(to: LightQuality): void { const other = to.giDiv !== this.q.giDiv; this.q = to; this.p = this.sets.get(to)!; if (other) this.bounced(); }
+  /** What has the size of the bounced light. */
+  private bounced(): void {
+    const { gpu, q, width, height } = this, w = Math.ceil(width / q.giDiv), h = Math.ceil(height / q.giDiv); this.anewGi(() => { for (const n of ['gi', 'giA', 'giB', 'giH0', 'giH1', 'giM0', 'giM1']) this.t[n] = gpu.texture(n, w, h, 'rgba16float'); });
+  }
 
   /** Makes everything that has the size of the picture, for the first time or anew. What the world has been found to look like stays: only what was remembered pixel by pixel is gone. */
   resize(width: number, height: number): void {
-    const { gpu, q } = this, hw = Math.ceil(width / q.giDiv), hh = Math.ceil(height / q.giDiv), F: GPUTextureFormat = 'rgba16float', T = (name: string, f: GPUTextureFormat = F, w = width, h = height) => (this.t[name] = gpu.texture(name, w, h, f));
+    const { gpu } = this, F: GPUTextureFormat = 'rgba16float', T = (name: string, f: GPUTextureFormat = F, w = width, h = height) => (this.t[name] = gpu.texture(name, w, h, f));
     this.width = width; this.height = height; this.cut = this.blank = true; this.color = undefined!;
     this.anew(() => {
       this.res = [0, 1, 2].map((i) => gpu.buffer('reservoirs ' + i, width * height * 16));
-      for (const i of [0, 1]) { T('surf' + i, 'rgba32uint'); T('out' + i); for (const s of ['dir', 'refl']) { T(s + 'H' + i); T(s + 'M' + i); } T('giH' + i, F, hw, hh); T('giM' + i, F, hw, hh); }
+      for (const i of [0, 1]) { T('surf' + i, 'rgba32uint'); T('out' + i); for (const s of ['dir', 'refl']) { T(s + 'H' + i); T(s + 'M' + i); } }
       T('albedo', 'rgba8unorm');
       for (const s of ['emit', 'dir', 'dspec', 'refl', 'hdr', 'dirA', 'dirB', 'reflA', 'reflB']) T(s);
-      for (const s of ['gi', 'giA', 'giB']) T(s, F, hw, hh);
+      this.bounced();
       T('veil', F, Math.ceil(width / 2), Math.ceil(height / 2));
       this.motion = T('motion', 'rgba32float');
     });
@@ -228,9 +247,9 @@ export class Lighting {
   build!: (source: string, defs?: Defs) => string;
 
   private files: Record<string, string> = {};
-  private defs(q: LightQuality): Defs { return { CANDIDATES: q.candidates, VIS_INITIAL: q.visInitial, NEIGHBOURS: q.neighbours, RADIUS: q.radius.toFixed(1), MCAP: q.mcap.toFixed(1), GI_DIV: q.giDiv, GI_SPP: q.giSpp, CACHE_N: q.cacheCells, CACHE_KEEP: q.cacheKeep, CACHE_ALPHA: q.cacheAlpha, TAA_ALPHA: q.taaAlpha, MAX_LIGHTS: MAX_LAMPS, VIS_AT: q.cacheCells * 9, GRID_LEARN: false, TEACH: 3, CALM: q.giPasses < LIGHT_QUALITY.high.giPasses, DIV: 1, SPP: 1, BOUNCES: 7 }; }
+  private defs(q: LightQuality): Defs { return { CANDIDATES: q.candidates, VIS_INITIAL: q.visInitial, NEIGHBOURS: q.neighbours, RADIUS: q.radius.toFixed(1), MCAP: q.mcap.toFixed(1), GI_DIV: q.giDiv, GI_SPP: q.giSpp, CACHE_N: q.cacheCells, CACHE_KEEP: q.cacheKeep, CACHE_ALPHA: q.cacheAlpha, TAA_ALPHA: q.taaAlpha, MAX_LIGHTS: MAX_LAMPS, VIS_AT: q.cacheCells * 9, GRID_LEARN: false, TEACH: q.teach, PAIRS: q.pairs, TURNS: q.turns, MIRRORS: q.mirrors.toFixed(2), CALM: q.giPasses < LIGHT_QUALITY.high.giPasses, DIV: 1, SPP: 1, BOUNCES: 7 }; }
   private library(): void {
-    const files: Record<string, string> = (this.files = { ...LIGHT_SHADERS, surface: SURFACE_WGSL(MATERIAL_WGSL), tracer: `#include "common"\n${TRACE_WGSL}`, prepare: PREPARE, clouds: CLOUD_VIEW });
+    const files: Record<string, string> = (this.files = { ...LIGHT_SHADERS, surface: SURFACE_WGSL(MATERIAL_WGSL), tracer: `#include "common"\n${TRACE_WGSL(this.gpu.small)}`, prepare: PREPARE, clouds: CLOUD_VIEW });
     files.frame = SKY_MAP + files.frame;
     files.head = files.slim = '#include "tracer"\n#include "frame"\n#include "gsurf"\n#include "surface"';
     files.lite = '#include "common"\n#include "frame"\n#include "gsurf"';
@@ -275,7 +294,7 @@ export class Lighting {
   }
 
   render(enc: GPUCommandEncoder, f: LightFrame, gb: GBuffer, tex: (t: any) => GPUTexture, rays: RayWorld, lamps: LampList, sky: Sky, table: MaterialTable): void {
-    this.setFrame(f, lamps, sky); if (this.want !== this.q) { const set = this.sets.get(this.want)!; if (Object.values(set).every((x) => x.ready)) { this.q = this.want; this.p = set; } }
+    this.setFrame(f, lamps, sky); if (this.want !== this.q) { const set = this.sets.get(this.want)!; if (Object.values(set).every((x) => x.ready)) this.turn(this.want); }
     const { t, p, q, res } = this, i = this.frame & 1, j = 1 - i, W = [this.width, this.height], H = [t.gi.width, t.gi.height], S = t['surf' + i], P = t['surf' + j];
     const shared: Record<string, Bindable> = {
       ...rays.resources, mats: table.buffer, hitTex: this.layers(table), hitSamp: this.wrap, frame: this.fb, lights: lamps.buffer, lightGrid: this.grid, skyMap: sky.map, skySamp: this.round,
@@ -285,12 +304,13 @@ export class Lighting {
     const run = (name: string, r: Record<string, Bindable>, size = W, wg = [8, 8]) => p[name].run(enc, { ...shared, ...r }, size, wg);
     const clouds = sky.cloudBindings; if (!sky.backdrop) run('clouds', { ...clouds, nId: tex(gb.id), nDepth: tex(gb.depth), dst: t.veil }, [t.veil.width, t.veil.height]);
     run('prepare', { ...clouds, veil: t.veil, nAlbedo: tex(gb.albedo), nNormal: tex(gb.normal), nGlow: tex(gb.emissive), nVel: tex(gb.velocity), nId: tex(gb.id), nDepth: tex(gb.depth), oSurf: S, oAlbedo: t.albedo, oMotion: t.motion, oEmit: t.emit, photo: sky.backdrop?.texture ?? sky.map });
-    run('light grid', {}, [8192], [64]);
+    const half = q.pairs ? [Math.ceil(W[0] / 2), W[1]] : W;
+    run('light grid', {}, [this.fd[79] ? 8192 : 8192 / q.turns], [64]);
     run('lamps: pick', { prevRes: res[j], outRes: res[2] });
-    run('lamps: shade', { inRes: res[2], outRes: res[i], outDiff: t.dir, outSpec: t.dspec });
+    run('lamps: shade', { inRes: res[2], outRes: res[i], outDiff: t.dir, outSpec: t.dspec }, half);
     run('bounce', { outGi: t.gi }, H);
     run('cache', {}, [Math.min(8192, q.cacheCells), Math.ceil(q.cacheCells / 8192)], [64, 1]);
-    if (q.reflections) run('reflections', { outSpec: t.refl });
+    if (q.reflections) run('reflections', { outSpec: t.refl }, half);
     const filter = (s: 'dir' | 'gi' | 'refl', passes: number, feed: number, size: number[]): GPUTexture => {
       const first = feed > 0 && passes > 0 ? t[s + 'A'] : t[s + 'H' + i], mom = t[s + 'M' + i];
       run(s + ' temporal', { cur: t[s], hist: t[s + 'H' + j], histM: t[s + 'M' + j], outC: first, outM: mom }, size);

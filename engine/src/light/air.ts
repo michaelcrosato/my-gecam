@@ -113,6 +113,18 @@ ${HEAD(nx, ny, nz)}
 }
 fn rnd3s(p: vec2u) -> f32 { return f32(pcg3(vec3u(p, frame.frame)).x >> 8u) * 5.96e-8; }`;
 
+/** The way round of a pane's shader, which has `look(dot, what was found for its neighbour)`. Where little work goes into a picture one ray does for two dots beside each other, sent out by each in turn. */
+export const ONE_FOR_TWO = /* wgsl */ `
+@compute @workgroup_size(8, 8) fn main(@builtin(global_invocation_id) id: vec3u) {
+  var none: Seen;
+#if PAIRS
+  let turn = (id.y + frame.frame) & 1u; let a = vec2u(id.x * 2u + turn, id.y); if (any(a >= frame.size)) { return; }
+  let seen = look(a, none); let b = look(vec2u(id.x * 2u + 1u - turn, id.y), seen);
+#else
+  if (any(id.xy >= frame.size)) { return; } let seen = look(id.xy, none);
+#endif
+}`;
+
 /**
  * Glass nearest to the lens: what is behind it, tinted, plus a traced reflection, plus dirt that lights up when a lamp or the
  * sun shines on it. Windscreens at night live from this.
@@ -154,9 +166,10 @@ fn paneFlat(px: vec2i, z: f32, d: vec3f) -> vec3f {
   let P = paneAt(px); let l = P - paneAt(px - vec2i(1, 0)); let r = paneAt(px + vec2i(1, 0)) - P; let u = P - paneAt(px - vec2i(0, 1)); let b = paneAt(px + vec2i(0, 1)) - P;
   let x = select(r, l, dot(l, l) < dot(r, r)); let y = select(b, u, dot(u, u) < dot(b, b)); let f = cross(x, y); let n = f * inverseSqrt(max(dot(f, f), 1e-30)); return select(n, -n, dot(n, d) > 0.0);
 }
-@compute @workgroup_size(8, 8) fn main(@builtin(global_invocation_id) id: vec3u) {
-  if (any(id.xy >= frame.size)) { return; }
-  let px = vec2i(id.xy); var c = textureLoad(lit, px, 0).rgb; let k = bitcast<vec4f>(frame.opt); let dd = textureLoad(glassD, px, 0);
+/// What a pane mirrors and what shines on its dirt: what the rays of a dot have found, which its neighbour can use. z: how far away the pane is, 0 where there is none.
+struct Seen { mirrored: vec3f, on: Faces, z: f32, n: vec3f }
+fn look(id: vec2u, lent: Seen) -> Seen {
+  let px = vec2i(id.xy); var c = textureLoad(lit, px, 0).rgb; let k = bitcast<vec4f>(frame.opt); let dd = textureLoad(glassD, px, 0); var seen = Seen(vec3f(0.0), Faces(vec3f(0.0), vec3f(0.0)), 0.0, vec3f(0.0));
   let z = k.x / (k.y + dd * k.z);
   if (dd > 0.0 && z < textureLoad(dist, px, 0).w) {
     let g = textureLoad(glassN, px, 0); let t = textureLoad(glassC, px, 0); let d = pixelRay(px); let e = g.xy * 2.0 - 1.0; var n = vec3f(e, 1.0 - abs(e.x) - abs(e.y)); let q = max(-n.z, 0.0); n.x += select(q, -q, n.x >= 0.0); n.y += select(q, -q, n.y >= 0.0); n = normalize(n);
@@ -173,13 +186,16 @@ fn paneFlat(px: vec2i, z: f32, d: vec3f) -> vec3f {
       }
       n = f;
     }
-    let F = min(1.0, (0.04 + 0.96 * pow(1.0 - max(dot(n, -d), 0.0), 5.0)) * 1.9); let r = reflect(d, n); let h = traceClosest(p + n * 0.003, r, 0.0, 1e9, s); var L = sky(r) / frame.white;
+    let F = min(1.0, (0.04 + 0.96 * pow(1.0 - max(dot(n, -d), 0.0), 5.0)) * 1.9); let r = reflect(d, n); let dirt = t.a; var L = lent.mirrored; var on = lent.on;
+    if (lent.z <= 0.0 || abs(lent.z - z) > 0.05 * z || dot(lent.n, n) < 0.999) { L = sky(r) / frame.white; on = Faces(vec3f(0.0), vec3f(0.0)); let h = traceClosest(p + n * 0.003, r, 0.0, 1e9, s);
     if (h.tri != NO_HIT) { let u = surfaceAt(h, p, r); let m = cacheSoft(u.pos, u.n, vec2f(0.25)); L = u.emit / frame.white + u.albedo * (m.direct + m.indirect); /* the remembered light only: one fresh sample per pixel would sparkle */ }
-    let dirt = t.a; var on = Faces(vec3f(0.0), vec3f(0.0)); if (dirt > 0.002) { on = paneLight(p, n, dirt, s); }
+    if (dirt > 0.002) { on = paneLight(p, n, dirt, s); } }
+    seen = Seen(L, on, z, n);
     c = c * t.rgb * (1.0 - F) * (1.0 - dirt * 0.5) + min(L, vec3f(200.0)) * F + (on.far * 0.5 + on.near * 0.35) * dirt;
   }
-  textureStore(outC, px, vec4f(c, 1.0));
-}`;
+  textureStore(outC, px, vec4f(c, 1.0)); return seen;
+}
+${ONE_FOR_TWO}`;
 
 /** Owns the volume of lit air for one view. */
 export class AirVolume {

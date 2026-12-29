@@ -1,5 +1,6 @@
 import { CanvasTexture, Color, MeshStandardNodeMaterial, RepeatWrapping, Vector3 } from 'three/webgpu';
 import * as TSL from 'three/tsl';
+import { ONE_FOR_TWO } from '../light/air.ts';
 import type { View } from '../render/view.ts';
 
 const { abs, cameraViewMatrix, color, cos, cross, dFdx, dFdy, dot, exp, float, floor, Fn, fract, length, max, min, mix, normalView, normalize, positionView, screenCoordinate, sin, smoothstep, step, texture, uniform, uv, vec2, vec3, vec4 } = TSL as any;
@@ -35,9 +36,10 @@ fn lightNow(u: Surface, seed: u32) -> vec3f {
 }
 const TAPS = array<vec2i, 12>(vec2i(2, 1), vec2i(-1, 2), vec2i(-2, -1), vec2i(1, -2), vec2i(4, -2), vec2i(2, 4), vec2i(-4, 2), vec2i(-2, -4), vec2i(6, 3), vec2i(-3, 6), vec2i(-6, -3), vec2i(3, -6));
 fn spread(c: f32, g: f32) -> f32 { return 0.0795775 * (1.0 - g * g) / pow(max(1.0 + g * g - 2.0 * g * c, 1e-4), 1.5); }
-@compute @workgroup_size(8, 8) fn main(@builtin(global_invocation_id) id: vec3u) {
-  if (any(id.xy >= frame.size)) { return; }
-  let px = vec2i(id.xy); var c = textureLoad(lit, px, 0).rgb; let z = paneZ(px);
+/// What the pane mirrors: what the ray of a dot has found, which its neighbour can use. z: how far away the pane is, 0 where there is none.
+struct Seen { mirrored: vec3f, z: f32, n: vec3f }
+fn look(id: vec2u, lent: Seen) -> Seen {
+  let px = vec2i(id.xy); var c = textureLoad(lit, px, 0).rgb; let z = paneZ(px); var seen = Seen(vec3f(0.0), 0.0, vec3f(0.0));
   if (z < 1e8 && z < textureLoad(dist, px, 0).w) {
     let t = textureLoad(glassC, px, 0); let d = pixelRay(px); var n = paneN(px);
     // Ten bits a normal are steps of a fifth of a degree, and a mirror shows them as saw teeth. The dry pane dithers them; here they are smoothed out.
@@ -49,13 +51,15 @@ fn spread(c: f32, g: f32) -> f32 { return 0.0795775 * (1.0 - g * g) / pow(max(1.
     let lean = n - flat; let bend = vec2f(dot(lean, normalize(frame.x.xyz)), -dot(lean, normalize(frame.y.xyz)));
     if (sure && t.b < t.g * 0.915 && dot(bend, bend) > 0.004) { // panes with drops on them say so in their blue
       let to = clamp(px + vec2i(bend * f32(frame.size.y) * 0.34), vec2i(0), vec2i(frame.size) - 1); if (textureLoad(dist, to, 0).w > z) { c = textureLoad(lit, to, 0).rgb; } c *= 1.0 - 0.86 * smoothstep(0.25, 0.85, length(bend)) + 0.2 * smoothstep(0.05, 0.4, -bend.y) * (1.0 - smoothstep(0.4, 0.7, length(bend))); }
-    let F = min(1.0, (0.04 + 0.96 * pow(1.0 - max(dot(n, -d), 0.0), 5.0)) * 1.25); let r = reflect(d, n); let h = traceClosest(p + n * 0.003, r, 0.0, 1e9, s); var L = sky(r) / frame.white;
+    let F = min(1.0, (0.04 + 0.96 * pow(1.0 - max(dot(n, -d), 0.0), 5.0)) * 1.25); let r = reflect(d, n); var L = lent.mirrored;
+    if (lent.z <= 0.0 || abs(lent.z - z) > 0.05 * z || dot(lent.n, n) < 0.999) { L = sky(r) / frame.white; let h = traceClosest(p + n * 0.003, r, 0.0, 1e9, s);
     if (h.tri != NO_HIT) { let u = surfaceAt(h, p, r); let m = cacheLookup(u.pos, u.n);
       // Light is remembered by where in the world it falls. In an aircraft at speed the panel is somewhere else every picture, and what is remembered comes in blocks.
       let known = smoothstep(4.0, 24.0, f32(m.n)) * (1.0 - smoothstep(0.02, 0.15, distance(frame.pos.xyz, frame.ppos.xyz)));
       var now = vec3f(0.0); if (known < 1.0) { now = lightNow(u, s) * 1.2; }
       L = min(u.emit / frame.white + u.albedo * mix(now, m.direct + m.indirect, known) * select(1.0, 0.13, h.t < 2.5), vec3f(4.0)); } // cockpits are matt for a reason; lit dials show at night all the same
-    if (h.tri == NO_HIT && r.y < 0.0) { L *= 0.12; } // down through a gap in the floor of the cockpit: dark in there, not the bright haze below the horizon
+    if (h.tri == NO_HIT && r.y < 0.0) { L *= 0.12; } } // down through a gap in the floor of the cockpit: dark in there, not the bright haze below the horizon
+    seen = Seen(L, z, n);
     L *= t.rgb * t.rgb; // glass that is tinted is coated as well: a head-up display must not mirror the sun behind the pilot
     var f: Surface; f.pos = p; f.n = -n; f.ng = -n; f.dist = z; let dirt = min(t.a, 0.5); let frost = clamp(t.a * 2.0 - 1.0, 0.0, 1.0);
     // One looks through a clean enough pane without noticing it. Only within some 30 degrees of the sun does it show what it has been through.
@@ -68,8 +72,9 @@ fn spread(c: f32, g: f32) -> f32 { return 0.0795775 * (1.0 - g * g) / pow(max(1.
     let pale = mix(glow, vec3f(luma(glow)), 0.7); let ice = max(pale * 0.95, mix(behind, vec3f(luma(behind)), 0.6) * 0.5) * (0.5 + 0.72 * frost) + front * 0.22 + frame.sunE.xyz / frame.white * 0.022 * max(dot(-n, frame.sunDir.xyz), 0.0);
     c = mix(c, ice, min(1.0, frost * 1.35) * 0.94);
   }
-  textureStore(outC, px, vec4f(c, 1.0));
-}`;
+  textureStore(outC, px, vec4f(c, 1.0)); return seen;
+}
+${ONE_FOR_TWO}`;
 /** Puts the windscreen pass into a view, unless the engine's own already knows drops and frost. */
 export function fitPass(view: View): void { const v = view as any; if (v.windscreen || !v.lighting?.build) return; v.windscreen = true; v.glassPass = v.gpu.pass('glass', v.lighting.build(WINDSCREEN)); }
 

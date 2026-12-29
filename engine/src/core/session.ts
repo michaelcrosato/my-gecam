@@ -143,12 +143,12 @@ export class Session {
   private flops = 0;
   private told = new Set<string>();
 
-  static async open(spec: GameSpec<any>, source: AssetSource, canvas: HTMLCanvasElement, o: { quality?: 'high' | 'low'; window?: Window } = {}): Promise<Session> {
+  static async open(spec: GameSpec<any>, source: AssetSource, canvas: HTMLCanvasElement, o: { quality?: 'high' | 'low' | 'phone'; window?: Window } = {}): Promise<Session> {
     const model = typeof spec.camera === 'string' || !spec.camera ? MODELS[(spec.camera ?? 'vhs') as keyof typeof MODELS] : spec.camera;
     const store = new Store(spec.title, source.made?.id, '__gecamTools' in globalThis ? memory() : undefined), settings = new Settings(store.part('prefs'), spec.captions === false ? { captions: 'off' } : {}), full = settings.value.detail === 'full'; settings.doubt(full); // until the first picture stands. In the tools every run starts with nothing kept, so that it can be repeated
     // Things are unpacked while the graphics card is still being opened. If something goes wrong with them, `load` says so.
     const assets = new Assets(source); Assets.hurry = true; hire(); void assets.loadAll(Session.wanted(spec, source).filter((id) => source.items[id]?.kind !== 'backdrop')).catch(() => {}); // panoramas go straight to the card
-    const wants = Session.wanted(spec, source).map((id) => source.items[id]), make = async (quality?: 'high' | 'low'): Promise<Engine> => {
+    const wants = Session.wanted(spec, source).map((id) => source.items[id]), make = async (quality?: 'high' | 'low' | 'phone'): Promise<Engine> => {
       const e = await Engine.open({ canvas, model, seed: typeof spec.seed === 'number' ? spec.seed : 1, quality, window: o.window ?? settings.window(innerWidth, innerHeight) });
       if (wants.some((it) => it?.files.blobs)) e.view.people.prepare(e.view.gbuffer.formats); return e; // people made of blobs have shaders of their own
     }, s = new Session(spec, source, await make(o.quality ?? (full ? 'high' : undefined)), store, settings, assets);
@@ -403,7 +403,7 @@ export class Session {
     try {
       while (this.debt >= 1 && !this.building && (!round || !stepped || round.spends(began, seen))) { this.debt--; if (this.phase === 'title' && this.flops > 2) this.input.update(Engine.dt); else { this.step(); stepped = true; } if (this.phase === 'play' && this.wantsPause()) this.pause(true); }
       if (!pace) { for (const i of this.others) i.update(Math.min(dt, 0.1)); this.input.update(Math.min(dt, 0.1)); if (this.wantsPause()) this.pause(true); } // the game stands still, the menu must open all the same
-      if (this.look && this.phase === 'play') { this.look(dt); if (this.drawing < 3) this.spare(); } else if (seen && stepped && this.phase !== 'pause' && this.engine.due && !this.dark) { if (!(full = this.drawing >= 3)) { this.draw(); if (this.phase !== 'title') this.clip?.frame(this); } }
+      if (this.look && this.phase === 'play') { this.look(dt); if (this.drawing < 3) this.spare(); } else if (seen && stepped && this.phase !== 'pause' && this.engine.due && !this.dark) { if (this.engine.hand) this.warm(waiting > 1); if (!(full = this.drawing >= 3)) { this.draw(); if (this.phase !== 'title') this.clip?.frame(this); } }
       if (stepped) this.bad = 0;
     } catch (e) { this.failed(e); } finally { if (seen) { this.screens?.frame(dt); this.watch(dt, full, waiting); } round?.round.tick(); }
     this.cpuMs += (performance.now() - began - this.cpuMs) * 0.02;
@@ -428,7 +428,7 @@ export class Session {
   /** The title screen doubles as a speed test, and so does a round, which has no title: a machine that cannot keep up gets lighter light there at once, for the price of one late picture. Who is in the middle of a run of his own gets it with the next. */
   private slow = false;
   /** As much light as the player wants, or as this machine keeps up with. */
-  private light(): void { const { detail } = this.settings.value; this.engine.lighten(detail === 'light' || (detail === 'auto' && (this.slow || this.engine.weak))); }
+  private light(): void { const { detail, motion } = this.settings.value, e = this.engine; e.lighten(detail === 'light' || (detail === 'auto' && (this.slow || e.weak))); if (e.hand) e.most = motion === 'smooth' ? 60 : 30; }
   private get tooSlow(): boolean { return this.watched > 4 && this.pace > 1 / 42 && this.cpuMs < 12; }
   /**
    * After every refresh. `full`: its picture was left out, so the next one comes late, and that is what counts: the screen itself goes on at its own pace, however slow the card is. `waiting`: so many
@@ -445,6 +445,17 @@ export class Session {
     this.watched += dt;
     if (this.tooSlow && (this.round || this.phase === 'title')) { this.slow = true; this.light(); }
   }
+  /**
+   * A phone slows its chip down as it gets warm, to a third within a minute of full work, and lets it go again when it has cooled. So here it is not decided once. Asked whenever a picture is due; `late`: the chip still had the last two. One
+   * is always on its way, for with little to do it takes its time, but where it does not keep up there are two for every fourth or fifth. When that goes on for two seconds the light gets coarser by a step, and after half a minute without it a step
+   * finer. Was that too much, it waits twice as long before it tries again.
+   */
+  private warm(late: boolean): void {
+    const h = this.heat, { engine: e } = this; h.late += (Number(late) - h.late) / 60; if (++h.pictures < 60) return;
+    if (h.late > 0.15) { if (e.ease(1)) { if (h.finer) h.wait *= 2; Object.assign(h, { late: 0, pictures: 0, finer: false }); } }
+    else if (h.late > 0.06) h.pictures = 60; else if (h.pictures > h.wait && e.ease(-1)) Object.assign(h, { pictures: 0, finer: true });
+  }
+  private heat = { late: 0, pictures: 0, wait: 900, finer: false };
 }
 const NONE: Input<any>[] = [];
 /** So many times in a row a build may say `yield` without anything new in the world. */

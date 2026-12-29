@@ -26,7 +26,7 @@ const MOST = 8;
 const NORMAL = '.normal';
 /** Which of the controls' rows go to a page of their own when all of them do not fit on one. */
 const BUTTONS = ['glyphs', 'crouch', 'steady', 'aim', 'run', 'sprint', 'touchSide', 'touchSize', 'touchAutoFire', 'touchAutoThrottle', 'touchAutoGears'];
-const SOUND = ['volume', 'music', 'effects', 'voices', 'microphone'] as const, PICTURE = ['shake', 'flashes', 'brightness', 'captions', 'picture', 'detail'] as const;
+const SOUND = ['volume', 'music', 'effects', 'voices', 'microphone'] as const, PICTURE = ['shake', 'flashes', 'brightness', 'captions', 'picture', 'detail', 'motion'] as const;
 
 /** Settings in short pages, for the device in hand. The last row of each puts everything on it back to normal. */
 export function pagesOf(r: Reach): Page[] {
@@ -39,6 +39,7 @@ export function pagesOf(r: Reach): Page[] {
     { kind: 'choice', id: 'captions', label: 'Captions', value: p.captions, options: [word('off', 'Off'), word('on', 'On'), word('large', 'Large')], hint: 'Speech in writing, as a television shows it.', onChange: put('captions') },
     { kind: 'choice', id: 'picture', label: 'Picture', value: p.picture, options: [word('whole', 'Whole screen'), word('old', '4:3, as it was')], onChange: put('picture') },
     ...(s.engine.software ? [] : [{ kind: 'choice', id: 'detail', label: 'Detail', value: p.detail, options: [word('auto', 'Automatic'), word('full', 'Full'), word('light', 'Light')], hint: s.engine.weak ? 'Full is meant for computers. It counts from the next time you open the game.' : 'Light runs smoothly on weaker machines.', onChange: put('detail') } as MenuItem]),
+    ...(s.engine.hand ? [{ kind: 'choice', id: 'motion', label: 'Motion', value: p.motion, options: [word('steady', 'Steady'), word('smooth', 'Smooth')], hint: 'Smooth: twice as many pictures a second, for as long as your phone stays cool.', onChange: put('motion') } as MenuItem] : []),
     ...(document.fullscreenEnabled ? [{ kind: 'toggle', id: 'fullscreen', label: 'Full screen', value: !!document.fullscreenElement, onChange: r.fullscreen } as MenuItem] : []),
   ];
   const sound: MenuItem[] = ([['volume', 'Volume'], ['music', 'Music'], ['effects', 'Effects'], ['voices', 'Voices']] as const).map(([id, label]) => ({ kind: 'slider', id, label, value: p[id], min: 0, max: 1, step: 0.1, format: share, onChange: put(id) }));

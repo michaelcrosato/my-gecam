@@ -8,7 +8,7 @@ import { fail } from './core/errors.ts';
 import { CardFull } from './core/report.ts';
 import { Random } from './core/random.ts';
 import { Scripts } from './core/script.ts';
-import { Gpu, Kept } from './gpu/gpu.ts';
+import { Gpu, Kept, onPhone } from './gpu/gpu.ts';
 import type { Air } from './light/air.ts';
 import { CLEAR_AIR } from './light/air.ts';
 import { LampList } from './light/lamps.ts';
@@ -58,6 +58,8 @@ const holds = new WeakMap<Engine, Map<object, (dt: number) => void>>();
 
 /** What a machine that cannot keep up works with, and what is enough for a picture that is small on the screen. That one may grow again, so it knows the world as well as a large one does. */
 const SMALL: Lit = { size: [480, 324], quality: { ...LIGHT_QUALITY.low, cacheCells: LIGHT_QUALITY.high.cacheCells } };
+/** What a phone works with, and what is left of it when it gets warm: the system then slows its chip down to a third, within a minute of full work. */
+const HAND: readonly (readonly [number, number])[] = [[360, 244], [304, 204], [240, 164]];
 /** The engine brings all matrices up to date once per picture; three.js would do it again before every pass. */
 const _to = new Vector3(), _seen = new Frustum(), _lens = new Matrix4(), NOTHING: readonly Object3D[] = [];
 /** Is it one of these, or does it hang under one? */
@@ -69,6 +71,7 @@ const quiet = (s: Scene): Scene => { s.matrixWorldAutoUpdate = false; return s; 
  * (`Recorder.open`), and how many pixels of the screen it is high: a small one is lit with less work (`detailOf` in camera/frame.ts). Left out: it fills a screen.
  */
 export interface Window { aspect: number; open: boolean; high?: number }
+/** `quality`: 'high' all of the light, also on a phone; 'low' as for a weak computer; 'phone' as in somebody's hand, on whatever machine. Left out: as the machine is. */
 export interface EngineOptions { canvas: HTMLCanvasElement; model: CameraModel; seed?: number; quality?: keyof typeof LIGHT_QUALITY; window?: Window }
 
 /**
@@ -82,6 +85,8 @@ export class Engine {
   readonly software: boolean;
   /** By what it is this machine starts with the light one. */
   readonly weak: boolean;
+  /** Somebody holds it in his hand: a chip that must not get warm, and a small screen. */
+  readonly hand: boolean;
   static readonly dt = 1 / 60;
   readonly renderer: WebGPURenderer;
   readonly device: GPUDevice;
@@ -164,9 +169,9 @@ export class Engine {
     this.sync = new SceneSync(this.rays, this.table);
     this.lamps = new LampList(this.gpu);
     this.sky = new Sky(this.gpu);
-    const { software } = this.gpu, phone = /Android|Mobile/i.test(navigator.userAgent);
-    this.software = software; this.weak = software || phone || o.quality === 'low'; this.grows = !software && (!this.weak || o.quality === 'high'); this.low = this.sky.small = !this.grows;
-    const { aspect, open, high }: Window = (this.window = o.window ?? { aspect: 4 / 3, open: false }), [w, h] = software ? [200, 136] : this.low ? SMALL.size : [800, 540];
+    const { software } = this.gpu, hand = (this.hand = !software && (o.quality === 'phone' || onPhone()));
+    this.software = software; this.weak = software || hand || o.quality === 'low'; if (hand) this.most = 30; this.grows = !software && (!this.weak || o.quality === 'high'); this.low = this.sky.small = !this.grows;
+    const { aspect, open, high }: Window = (this.window = o.window ?? { aspect: 4 / 3, open: false }), [w, h] = software ? [200, 136] : !this.low ? [800, 540] : hand ? HAND[0]! : SMALL.size;
     this.best = [w, h]; this.view = this.look(o.model, shapeOf(aspect), high); this.view.recorder.open = open;
     this.panes.push({ view: this.view, eye: this.eye, at: [0, 0, 1, 1], peg: null, owed: 0, last: 0 });
   }
@@ -176,8 +181,17 @@ export class Engine {
   private readonly best: readonly [number, number];
   /** A camera of this engine: for a card that has the time with all the light, and less of it at once if that is how things stand. */
   private look(model: CameraModel, shape: Shape, high?: number): View {
-    const v = new View(this.renderer, this.gpu, model, ...this.best, LIGHT_QUALITY[this.grows ? 'high' : 'low'], this.format, { shape, high, least: this.grows ? SMALL : undefined }); if (this.low && this.grows) v.lighten(); return v;
+    const { grows, hand } = this, v = new View(this.renderer, this.gpu, model, ...this.best, LIGHT_QUALITY[grows ? 'high' : hand ? 'phone' : 'low'], this.format, { shape, high, least: !grows ? undefined : hand ? { size: HAND[0]!, quality: { ...LIGHT_QUALITY.phone, cacheCells: LIGHT_QUALITY.high.cacheCells } } : SMALL }); if (this.low && grows) v.lighten(); if (this.eased) v.shrink(HAND[this.eased]!); return v;
   }
+  /** Pictures a second at most. A phone takes half as many as a camera does: twice as many keep its chip at full work, it gets warm, and then there are fewer than these. */
+  most: 30 | 60 = 60;
+  private eased = 0;
+  /** A phone whose chip has become slower gets a coarser picture, in two steps, and a finer one again when there is time. Says whether there was one. */
+  ease(by: 1 | -1): boolean {
+    const to = this.eased + by; if (!this.hand || !this.low || to < 0 || to >= HAND.length) return false; this.eased = to; for (const { view } of [{ view: this.view }, ...this.spare]) view.shrink(HAND[to]!); return true;
+  }
+  /** How often this camera takes a picture. */
+  private often(v: View): number { return Math.min(this.most, v.model.rate); }
 
   /**
    * Divides the screen among `n` pictures for the run that begins now, each with a camera of its own; the first is the one there has always been. In a page each gets a place of its own for what is
@@ -332,10 +346,10 @@ export class Engine {
     this.owe();
   }
   /** Pictures a second: of the one camera, or on a divided screen of the quickest. */
-  private get rate(): number { let r: number = this.view.model.rate; for (let i = 1; i < this.panes.length; i++) r = Math.max(r, this.panes[i]!.view.model.rate); return r; }
+  private get rate(): number { let r = this.often(this.view); for (let i = 1; i < this.panes.length; i++) r = Math.max(r, this.often(this.panes[i]!.view)); return r; }
   private owe(): void { this.pictureDebt += this.rate / 60; }
 
-  /** Whether the camera is due to take a picture: 60 times a second for video, 24 for film. */
+  /** Whether the camera is due to take a picture: 60 times a second for video, on a phone 30, and 24 for film. */
   get due(): boolean { return this.pictureDebt >= 1 - 1e-6; }
 
   /** Records one picture with the main camera (and any extra ones) and shows it. */
@@ -358,7 +372,7 @@ export class Engine {
     this.scene.updateMatrixWorld(); const from = many ? panes.map((p) => p.eye.position) : this.eye.position, lamps = (): void => this.lamps.update(this.scene, this.time, from, this.flashes < 1);
     lamps(); // before the table of materials is written: a bulb in the mirror goes out with the bulb
     this.sync.update(this.scene, !this.opening);
-    this.blobs.update(this.sync.blobs, this.turns > 1 || this.extra.some((x) => x.on) || panes.some((p) => p.view.model.rate < rate));
+    this.blobs.update(this.sync.blobs, this.turns > 1 || this.extra.some((x) => x.on) || panes.some((p) => this.often(p.view) < rate));
     this.rays.commit();
     r.updateFrame?.(dt); while (this.spare.length > panes.length - 1) this.spare.pop()!.free(); // the last run had more players
     const world = { scene: this.scene, rays: this.rays, lamps: this.lamps, sky: this.sky, table: this.table, air: this.air, seeThrough: this.sync.seeThrough, heads: this.sync.heads, faces: this.faces, wet: this.wet, heat: this.heat, picture: this.view.index };
@@ -378,7 +392,7 @@ export class Engine {
       this.keep(); const by = this.turns, n = this.taken++;
       panes.forEach((p, i) => {
         // A film camera beside a video camera takes fewer pictures: its turn comes when it is due.
-        const { view, eye } = p, own = view.model.rate, slow = own < rate, must = view.settling || view.recorder.blank;
+        const { view, eye } = p, own = this.often(view), slow = own < rate, must = view.settling || view.recorder.blank;
         if (slow) { p.owed = Math.min(p.owed + dt * own, 2); if (p.owed >= 1 - 1e-6) p.owed = Math.max(0, p.owed - 1); else if (!must) return; } else if (!turnOf(i, n, by) && !must) return;
         const gone = this.time - p.last; p.last = this.time; shot(view, eye, slow ? Math.max(dt, Math.min(gone, Math.max(0.1, 1 / own))) : dt * by, true);
       });
