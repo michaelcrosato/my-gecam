@@ -87,7 +87,7 @@ export function apart(state: object, names: Pick<Names, 'of'>, kept: ReadonlySet
   const seen = new Set<object>([state]); let left = MOST;
   const own = (v: any, way: readonly object[]): any => {
     if (!isObject(v) || way.includes(v) || way.length > DEEP + 1 || names.of(v) !== null || left-- < 0) return v; const twice = seen.has(v); seen.add(v); if (v['isVector3']) return twice || kept.has(v) ? v['clone']() : v;
-    const list = Array.isArray(v), map = v instanceof Map; if (!list && !map && !plain(v)) return v; const mine: any = !twice ? v : list ? [...(v as unknown as unknown[])] : map ? new Map(v as any) : Object.create(Object.getPrototypeOf(v), Object.getOwnPropertyDescriptors(v)); inside(mine, [...way, v]); return mine;
+    const list = Array.isArray(v), map = v instanceof Map, set = v instanceof Set; if (!list && !map && !set && !plain(v)) return v; const mine: any = !twice ? v : list ? [...(v as unknown as unknown[])] : map ? new Map(v as any) : set ? new Set(v as any) : Object.create(Object.getPrototypeOf(v), Object.getOwnPropertyDescriptors(v)); inside(mine, [...way, v]); return mine;
   }, inside = (o: any, way: readonly object[]): void => {
     if (o instanceof Map) { for (const [k, v] of [...o]) { const w = own(v, way); if (w !== v) o.set(k, w); } return; }
     for (const k of Object.keys(o)) { const d = Object.getOwnPropertyDescriptor(o, k)!; if (d.get || !d.writable) continue; const w = own(d.value, way); if (w !== d.value) o[k] = w; }
@@ -100,7 +100,7 @@ export class Learn {
   constructor(names: Names, words: Words['get'] | null = null) { this.names = names; this.words = words; }
   /** What a value in a message stands for. */
   value(x: unknown): unknown { return this.made(x as Plain, undefined, 0); }
-  into(state: object, c: unknown): void { if (isObject(c) && !('=' in c)) this.inside(state, c, 0); else if (isObject(c)) this.fill(state, c['='] as Plain, 0); }
+  into(state: object, c: unknown): void { if (isObject(c)) if ('=' in c) this.made(c['='] as Plain, state, 0); else this.inside(state, c, 0); }
   private inside(o: any, c: { [k: string]: any }, deep: number): void {
     if (deep > DEEP + 2) return; if (Array.isArray(o) && Array.isArray(c['@']) && c['@'].length < 1e5) { const were = [...o]; o.length = 0; for (const j of c['@']) o.push(Number.isInteger(j) && j >= 0 && j < were.length ? were[j] : undefined); }
     if (Array.isArray(o) && Number.isInteger(c['#']) && c['#'] >= 0 && c['#'] < o.length) o.length = c['#'];
@@ -112,7 +112,7 @@ export class Learn {
   }
   /** Not every name may be written: another copy's page is somebody else's. */
   private may(o: any, k: string): boolean { if (/^(__proto__|constructor|prototype)$/.test(k) || (Array.isArray(o) && !/^\d{1,5}$/.test(k))) return false; const d = Object.getOwnPropertyDescriptor(o, k); return !d || (!d.get && !!d.writable && typeof d.value !== 'function'); }
-  /** The value a message means. What is here already is filled anew instead of being replaced. */
+  /** The value a message means. What is here already is filled anew instead of being replaced; not somebody or something of the engine's, which only stood in the state. */
   private made(x: Plain, here: any, deep: number): unknown {
     if (!isObject(x) || deep > DEEP + 2) return isObject(x) ? null : x; const sign = (x as any)['$'] as unknown;
     if (typeof sign === 'string') {
@@ -122,7 +122,7 @@ export class Learn {
       if (sign === 's') { const s = here instanceof Set ? here : new Set(); s.clear(); for (const e of Array.isArray(v) ? v : []) s.add(this.made(e, undefined, deep + 1)); return s; }
       return this.names.get(sign) ?? null;
     }
-    const o = isObject(here) && Array.isArray(here) === Array.isArray(x) && !(here as any).isVector3 ? here : Array.isArray(x) ? [] : {}; this.fill(o, x, deep); return o;
+    const o = isObject(here) && (Array.isArray(x) ? Array.isArray(here) : plain(here)) && this.names.of(here) === null ? here : Array.isArray(x) ? [] : {}; this.fill(o, x, deep); return o;
   }
   private fill(o: any, x: Plain, deep: number): void {
     if (!isObject(x)) return; if (Array.isArray(x)) { o.length = x.length; x.forEach((e, i) => { o[i] = this.made(e, o[i], deep + 1); }); return; }

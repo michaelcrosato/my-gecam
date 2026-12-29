@@ -1,14 +1,14 @@
-import { type Object3D, Vector3 } from 'three/webgpu';
+import { Matrix4, type Object3D, Vector3 } from 'three/webgpu';
 import { slopes } from '../../camera/frame.ts';
 import type { Veil } from './shell.ts';
 import type { Game } from '../../contract.ts';
 import { follows, numbered } from '../../core/link.ts';
-import { eyesOf, handsOf, playersOf, sightsOf, wearerOf } from '../../core/seats.ts';
+import { eyesOf, handsOf, presentOf, sightsOf, wearerOf } from '../../core/seats.ts';
 import type { Engine, Eye, System } from '../../engine.ts';
 import type { Lamp } from '../../light/lamps.ts';
 import type { View } from '../../render/view.ts';
 import type { World } from '../../world/index.ts';
-import { presence } from '../nature/presence.ts';
+import { drops, presence } from '../nature/presence.ts';
 import type { Door } from './doors.ts';
 import { sfx } from './doors.ts';
 import type { Plan } from './plan.ts';
@@ -63,7 +63,7 @@ export interface Building {
   /** What it offers to use besides its doors. */
   uses: { remove(): void }[];
 }
-const v = new Vector3(), q = new Vector3();
+const v = new Vector3(), q = new Vector3(), d = new Vector3(), inv = new Matrix4();
 const HIDDEN = 0;
 
 /** Runs doors and flickering televisions, spares the camera rooms it cannot see, and leads people through doorways. One per game. */
@@ -96,6 +96,8 @@ export class Buildings implements System {
     this.lost = w.lost; w.path = (from: Vector3, to: Vector3): Vector3[] => { this.sweep(); return this.ways.find(from, to); }; // people and the autopilot go by rooms and doors
   }
   add(b: Building): void { this.all.push(b); numbered(this.g, 'house', b.mains); for (const s of b.tvs) s.lamp.dances = true; this.g.engine.grown?.(); }
+  /** What tells the glowing things of the next building from those of all that stand. */
+  free(): string { let n = 0; while (this.all.some((b) => b.mains.id === `${n}`)) n++; return `${n}`; }
   private lost = 0;
   /**
    * What the game has taken away, `world.remove(house.object)`, is no building any more: no way leads through it, nothing of it can be used or waits for the evening, and the card gets back
@@ -104,8 +106,8 @@ export class Buildings implements System {
   private sweep(): void {
     const { lost } = this.g.world as World; if (!(lost > this.lost)) return; this.lost = lost; const gone = (o: Object3D): boolean => presence(o) === 'gone', clear = <T>(l: T[], of: (x: T) => Object3D): T[] => { const out = l.filter((x) => gone(of(x))); for (const x of out) l.splice(l.indexOf(x), 1); return out; };
     for (const b of clear(this.all, (q) => q.root)) {
-      for (const u of [...b.uses, ...b.doors.flatMap((d) => d.uses)]) u.remove(); for (const z of b.zones.values()) { this.shown.delete(z); this.meshes.delete(z); }
-      const { engine } = this.g; engine.drop(b.root); this.g.after(10, () => engine.drop(b.root, true));
+      for (const u of [...b.uses, ...b.doors.flatMap((d) => d.uses)]) u.remove(); for (const d of b.doors) d.end(); for (const z of b.zones.values()) { this.shown.delete(z); this.meshes.delete(z); }
+      drops(this.g, b.root);
     }
     clear(this.sods, (s) => s.mesh); clear(this.dusk, (d) => d.of);
   }
@@ -133,21 +135,21 @@ export class Buildings implements System {
     const comes = (p: Vector3, vx: number, vz: number) => { const x = d.position.x - p.x, z = d.position.z - p.z, l = Math.hypot(x, z); return Math.abs(p.y - d.position.y) < 1.2 && l < 2 && (l < 0.75 || (vx * x + vz * z) / l > 0.25 * Math.hypot(vx, vz) + 0.12); };
     const people = (this.g as any).made?.get('people')?.all as { position: Vector3; alive: boolean; trip?: { way: Vector3[] } | null }[] | undefined;
     if (people) for (const p of people) if (!wearerOf(this.g, p) && p.alive && p.trip && d.crossed(p.position, p.trip.way)) return void d.open(d.towards(p.position) ? 0.45 : 0.7);
-    for (const me of playersOf(this.g) as readonly any[]) if ((me.g ?? this.g).auto && !me.vehicle && !handsOf(this.g, me).actionNames().includes('interact') && comes(me.position, me.velocity.x, me.velocity.z)) return void d.open(0.6);
+    for (const me of presentOf(this.g) as readonly any[]) if ((me.g ?? this.g).auto && !me.vehicle && !handsOf(this.g, me).actionNames().includes('interact') && comes(me.position, me.velocity.x, me.velocity.z)) return void d.open(0.6);
   }
 
   /** On a divided screen each lens draws the rooms it sees and no others, and grass is thick near whoever looks at it. */
-  through(view: View, eye: Eye): void { if (this.sods.length) mow(this.sods, eye.position, v); this.showRooms([eye], view); }
+  through(view: View, eye: Eye): void { if (this.sods.length) mow(this.sods, eye.position, v); this.showRooms([{ eye, view }]); }
   frame(): void {
     for (const b of this.all) b.mains.keep();
     if (this.sods.length) mow(this.sods, this.g.engine.eye.position, v);
-    if (!(this.g.engine.panes?.length > 1)) this.showRooms(sightsOf(this.g).map((s) => s.eye), this.g.engine.view);
+    if (!(this.g.engine.panes?.length > 1)) this.showRooms(sightsOf(this.g));
   }
-  private showRooms(eyes: readonly Eye[], view: View): void {
+  private showRooms(sights: readonly { readonly eye: Eye; readonly view: View }[]): void {
     if (!this.culling || !this.all.length) return;
     for (const b of this.all) {
       const seen = new Set<string>(['outside', 'always', 'terrain']);
-      for (const eye of eyes) this.look(b, eye.position, q.set(0, 0, -1).applyQuaternion(eye.quaternion), seen, view);
+      for (const { eye, view } of sights) this.look(b, eye.position, q.set(0, 0, -1).applyQuaternion(eye.quaternion), seen, view);
       for (const [name, zone] of b.zones) {
         const on = seen.has(name);
         if (this.shown.get(zone) === on && this.count > 8) continue;
@@ -161,9 +163,9 @@ export class Buildings implements System {
   private sizeOf(o: Object3D): number { let n = 0; o.traverse((c) => { if ((c as any).isMesh) n++; }); return n; }
 
   /** Rooms in view: from the eye through every open door and window in turn, each narrowing what lies behind it. */
-  private look(b: Building, eye: Vector3, dir: Vector3, seen: Set<string>, view: View = this.g.engine.view): void {
-    v.copy(eye); b.root.worldToLocal(v);
-    const x = v.x, z = v.z, y = v.y, plan = b.plan, d = dir.clone().transformDirection(b.root.matrixWorld.clone().invert());
+  private look(b: Building, eye: Vector3, dir: Vector3, seen: Set<string>, view: View): void {
+    b.root.updateWorldMatrix(true, false); inv.copy(b.root.matrixWorld).invert(); v.copy(eye).applyMatrix4(inv); d.copy(dir).transformDirection(inv);
+    const x = v.x, z = v.z, y = v.y, plan = b.plan;
     let level = 0;
     plan.levels.forEach((l, i) => { if (y > l.y - 0.3) level = i; });
     const start = y < plan.levels[0].y - 1 ? -1 : plan.at(level, x, z);
@@ -206,16 +208,20 @@ export class Buildings implements System {
     return -1;
   }
   /** Rooms one can get to on foot from a place, as the doors stand now: a locked one is no obstacle if it can be kicked in. */
-  within(b: Building, from: Vector3): Set<number> { return flood(b, this.roomNear(b, from)); }
+  within(b: Building, from: Vector3): Set<number> { return flood(this.joined(b), this.roomNear(b, from)); }
   /** The same for somebody who comes from the street, or, if the house is sealed, for whoever is in the largest part of it. */
-  open(b: Building): Set<number> { const list = [flood(b, -1), ...b.names.map((_, i) => flood(b, i))]; return list[0].size > 1 ? list[0] : list.sort((p, q) => q.size - p.size)[0]; }
+  open(b: Building): Set<number> { const links = this.joined(b), list = [flood(links, -1), ...b.names.map((_, i) => flood(links, i))]; return list[0].size > 1 ? list[0] : list.sort((p, q) => q.size - p.size)[0]; }
+  /** Which rooms hang together by doorways and stairs. -1 is outdoors, -3 a roof or terrace. */
+  private joined(b: Building): [number, number][] {
+    const links: [number, number][] = b.portals.filter((p) => !p.window && !(p.door?.locked && p.door.strength <= 0) && !this.ways.barred(b, p)).map((p) => (p.level > 0 ? [p.a < 0 ? -3 : p.a, p.b < 0 ? -3 : p.b] : [p.a, p.b]));
+    for (const s of b.plan.stairs) links.push([s.room, b.plan.at(s.level + 1, (s.rect[0] + s.rect[2]) / 2, (s.rect[1] + s.rect[3]) / 2)]);
+    if (b.outer?.length) links.push([-1, -3]); return links;
+  }
   end(): void { Buildings.of.delete(this.g.engine); }
 }
-/** Everything that hangs together by doorways and stairs. -1 is outdoors, -3 a roof or terrace. */
-function flood(b: Building, from: number): Set<number> {
-  const seen = new Set([from]), list = [from], links: [number, number][] = b.portals.filter((p) => !p.window && !(p.door?.locked && p.door.strength <= 0)).map((p) => (p.level > 0 ? [p.a < 0 ? -3 : p.a, p.b < 0 ? -3 : p.b] : [p.a, p.b]));
-  for (const s of b.plan.stairs) links.push([s.room, b.plan.at(s.level + 1, (s.rect[0] + s.rect[2]) / 2, (s.rect[1] + s.rect[3]) / 2)]);
-  if (b.outer?.length) links.push([-1, -3]);
+/** Everything one gets to from there. */
+function flood(links: readonly [number, number][], from: number): Set<number> {
+  const seen = new Set([from]), list = [from];
   while (list.length) { const r = list.pop()!; for (const [p, q] of links) for (const [x, y] of [[p, q], [q, p]]) if (x === r && !seen.has(y)) { seen.add(y); list.push(y); } }
   return seen;
 }

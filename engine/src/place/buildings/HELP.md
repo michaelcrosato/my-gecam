@@ -2,7 +2,7 @@
 
 One call builds the place, furnishes it, lights it for the hour of the day and gives doors that work. All take `at` (default
 [0, 0]), `facing` (where the front looks, default 180; for streets the heading along them, default 0), a `seed`, and buildings a
-`state`: `tidy` `lived_in` (default) `squalid` `abandoned` `christmas` `birthday`.
+`state`: `tidy` `lived_in` (default; a rowhouse is `squalid` and a cabin `abandoned` unless you say otherwise) `squalid` `abandoned` `christmas` `birthday`.
 `seed: 'maple street'`: a word (or number) gives one house, the same rooms, furniture and wallpaper in every run, by day and by
 night; without it every run of a game with new seeds is another house. The houses of a street are fixed if the street is.
 Write a street's `kind` and a home's `state` as plain words in your source: the packed game then holds what that kind may need and no
@@ -14,7 +14,7 @@ more (game.html with a suburb 12 MB, with a street whose kind cannot be told 30)
 const home = g.place.house({ at: [0, 0], facing: 180, state: 'birthday' });   // American family house about 1990; kind: 'ranch';
     // with garden, garage, street, neighbours. garden: false, street: false, cars: 0 leave them out
 const raid = g.place.rowhouse({ at: [0, 0], locked: true });   // run-down Baltimore row house, 1996: street, two storeys, yard, alley
-const ruin = g.place.cabin({ at: [-20, -52], facing: 20 });    // rotting two-storey house in the woods, stands on any ground
+const ruin = g.place.cabin({ at: [-20, -52], facing: 20 });    // rotting two-storey house in the woods, stands on any ground, whatever height you give
 g.place.shop({ name: 'FOOD MART' });  g.place.diner();  g.place.office();  g.place.warehouse();
 g.place.gardenCentre({ lawn: '#c88a60' });   // `lawn` tints the green meadow round shop, diner and garden centre: this one dry as in autumn. `cars: false`: none parked before the garden centre; `inside: false`: its rooms are empty; `clutter: 0`: no carts, benches and gnomes before the door. For games that stay behind it (a page 3 MB smaller)
 ```
@@ -22,7 +22,7 @@ g.place.gardenCentre({ lawn: '#c88a60' });   // `lawn` tints the green meadow ro
 ```ts
 g.place.street({ kind: 'main', facing: 90, length: 130, open: ['diner', 'shop', 'office'], life: 0.7 });  // houses.diner, houses.shop ...
 g.place.street({ kind: 'rowhouses', enter: 2 });   // main rowhouses suburb tokyo desert; enter: that many real houses among the
-    // fronts (houses.house1 ...); life 0 deserted .. 1 busy (0.5): parked cars, walkers, a car now and then; cars: how many parked
+    // fronts (houses.house1 ...; on a main street up to three: its shop, diner and office); life 0 deserted .. 1 busy (0.5): parked cars, walkers, a car now and then; cars: how many parked
 g.place.town({ facing: 90, places: ['diner', 'garden_centre', 'church', 'gas_station'] });   // main street, woods where the road ends
 const t = g.place.desertTown({ length: 120, crossroads: true, houses: 3 });   // for a fight: house1 has two storeys and stands at the crossroads
 t.houses.house1.windows.filter((w) => w.open && w.level === 1)   // no glass: { at, facing, room, level, name, veil }; also spots.window1 ...
@@ -55,7 +55,7 @@ home.rooms.kitchen.light(false)      // switches; .lamps are the lamps, .min .ma
 home.roomAt(g.player.position)       // 'kitchen', or null outdoors; in a doorway the nearer room
 home.lights(false);                  // the whole house
 home.power = false;                  // a power cut: lamps, television, the hum of the fridge die, no switch is offered; true: all as it was
-const d = home.door('living', 'kitchen');   // without names: the front door; 'outside' is a room too
+const d = home.door('kitchen', 'outside');   // without names: the front door; 'outside' is a room too
 d.open(1.2); d.close(); d.toggle(); d.knock();   // seconds; can be waited for: yield d.open(3)
 d.locked = true; d.locked = false;   // an open one shuts first
 d.strength = 3; d.strength = 'never';                   // so many kicks burst it, `d.kick()` then returns true; never: the prompt says "Locked"
@@ -94,7 +94,7 @@ The player opens doors, kicks in locked ones and uses light switches by `interac
 `pad.walkTo` lead through doors, up stairs and round furniture; a way ends in front of a locked door, and goes on once it is open.
 `lights`: 'some' (default) the rooms somebody would be in, 'on' all, 'off' none. Rooms one cannot see are not drawn.
 
-**Next scene:** `g.world.remove(home.object)` takes a building away with its doors, lamps, lawns and ways, for good; of a street also each of its `houses`.
+**Next scene:** `g.world.remove(home.object)` takes a building away with its doors, lamps, lawns and ways, for good; a street with its `houses`, too, and with the parked cars (not one that somebody has taken), walkers and traffic it has brought.
 
 Mistakes people make: two buildings in one place (houses reach 40 m with their street: `street: false` for the second);
 a floor under a house (it brings its own); `facing` of a street is along it, not across; guessing where a room lies

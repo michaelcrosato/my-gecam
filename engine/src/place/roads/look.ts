@@ -21,7 +21,7 @@ interface Fronts { c: DataArrayTexture; e: DataArrayTexture; fronts: Front[] }
 /** Pictures stacked on top of each other become the layers of one texture. */
 async function layers(bytes: Uint8Array<ArrayBuffer>, path: string): Promise<DataArrayTexture> {
   const { data, width: w, height } = await pixels(bytes, path), n = Math.round(height / w), t = new DataArrayTexture(data.subarray(0, w * w * n * 4), w, w, n);
-  t.colorSpace = SRGBColorSpace; t.wrapS = t.wrapT = RepeatWrapping; t.magFilter = LinearFilter; t.minFilter = LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4;
+  t.colorSpace = SRGBColorSpace; t.wrapS = t.wrapT = RepeatWrapping; t.magFilter = LinearFilter; t.minFilter = LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.userData.keep = true; // of the library: the next world finds it on the card
   t.needsUpdate = true;
   return t;
 }
@@ -57,7 +57,7 @@ const far = aside('grime', (Dice: typeof Random) => ({ draw: (): Uint8Array<Arra
 } }), Random);
 function grime(): DataTexture {
   if (dirt) return dirt;
-  const t = (dirt = new DataTexture(null, 256, 256)); Assets.owe(far('draw', 1e6, () => [[]]).result.then((d) => { t.image.data = d; t.needsUpdate = true; }));
+  const t = (dirt = new DataTexture(null, 256, 256)); t.userData.keep = true; Assets.owe(far('draw', 1e6, () => [[]]).result.then((d) => { t.image.data = d; t.needsUpdate = true; }));
   t.wrapS = t.wrapT = RepeatWrapping; t.magFilter = LinearFilter; t.minFilter = LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 8; return t;
 }
 
@@ -95,10 +95,12 @@ export function awakeAt(time: string): number { const h = +time.slice(11, 13) + 
  */
 export const WAVES = [[8.3, 0.35, 0.022, 1], [22.7, 1.42, -0.014, 1.2], [3.1, 2.6, 0.06, 0.5], [61, 3.9, 0.006, 1]] as const;
 
+/** Runs for which a road's paint is kept that none of them has used. */
+const KEEP = 3;
 /** Materials of roads. Made once and kept, so that every place after the first one builds without a hitch. */
 export class Look {
   private static all = new WeakMap<object, Look>();
-  static of(g: Game): Look { const a = (g as any).assets as Assets; let l = Look.all.get(a); if (!l) Look.all.set(a, (l = new Look(a))); l.dusk(g.sky.night, awakeAt(g.sky.time)); return l; }
+  static of(g: Game): Look { const a = (g as any).assets as Assets; let l = Look.all.get(a); if (!l) Look.all.set(a, (l = new Look(a))); l.begin(g); l.dusk(g.sky.night, awakeAt(g.sky.time)); return l; }
   /** 1 after dark: windows, signs and shop fronts shine. */
   readonly night = forAll(1);
   readonly time = forAll(0);
@@ -107,6 +109,9 @@ export class Look {
   dusk(night: boolean, awake: number): void { this.night.value = night ? 1 : 0; this.awake.value = awake; this.settle(); }
   private assets: Assets;
   private made = new Map<string, MeshStandardNodeMaterial>();
+  /** In which run each was asked for last. Every heading of an airfield and every width of a road is a material of its own: what none of the last runs has used goes, or a game that throws dice for them keeps one for each run. */
+  private used = new Map<string, number>(); private runs = 0; private run: WeakRef<object> | null = null;
+  private begin(g: object): void { const r = (g as any).root ?? g; if (this.run?.deref() === r) return; this.run = new WeakRef(r); this.runs++; for (const [k, n] of this.used) if (n < this.runs - KEEP) { this.made.get(k)?.dispose(); this.made.delete(k); this.used.delete(k); } }
   private constructor(a: Assets) { this.assets = a; }
 
   skin(name: string): Skin { return this.assets.get<Skin>('road_' + name, 'roadskin', 'place'); }
@@ -115,7 +120,7 @@ export class Look {
   get fronts(): Fronts { return this.assets.get<Fronts>('road_fronts', 'roadfronts', 'place'); }
 
   private once(key: string, make: () => MeshStandardNodeMaterial): MeshStandardNodeMaterial {
-    let m = this.made.get(key);
+    let m = this.made.get(key); this.used.set(key, this.runs);
     if (!m) { this.made.set(key, (m = make())); m.name = key; m.userData.sparse = SPARSE.test(key); this.settle(); }
     return m;
   }

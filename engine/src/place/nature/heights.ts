@@ -163,15 +163,15 @@ export function lay(floor: Mesh, ground: Ground, detail: [number, number], also:
   });
 }
 
-/** Calls `then` whenever somebody builds from now on. Returns how to stop that. */
-export function whenClaimed(g: Game, then: (c: Claimed) => void): () => void {
-  const l = (g.world as unknown as { onClaim?: ((c: Claimed) => void)[] }).onClaim; l?.push(then); return () => { const i = l?.indexOf(then) ?? -1; if (i >= 0) l!.splice(i, 1); };
+/** Calls `then` whenever somebody builds from now on, or has been taken away (`gone`). Returns how to stop that. */
+export function whenClaimed(g: Game, then: (c: Claimed, gone: boolean) => void): () => void {
+  const l = (g.world as unknown as { onClaim?: ((c: Claimed, gone: boolean) => void)[] }).onClaim; l?.push(then); return () => { const i = l?.indexOf(then) ?? -1; if (i >= 0) l!.splice(i, 1); };
 }
-/** Whoever builds on or beside this land later is told apart: heights, picture and footing are made again round his yard. Returns how to stop that. */
-export function yields(g: Game, owner: Object3D, floor: Mesh, ground: Ground, solid: HeightSolid, detail: [number, number] = [0.03, 0.3]): () => void {
-  const w = g.world as unknown as { dirty: boolean; version: number }, size = (ground.nx - 1) * ground.cell; void solid;
-  return whenClaimed(g, (c) => {
+/** Whoever builds on or beside this land later is told apart: heights, picture and footing are made again round his yard, and as they were once he has gone. `paint` does the picture. Returns how to stop that. */
+export function yields(g: Game, owner: Object3D, floor: Mesh, ground: Ground, solid: HeightSolid, detail: [number, number] = [0.03, 0.3], paint: () => void = () => {}): () => void {
+  const w = g.world as unknown as { dirty: boolean; version: number }, size = (ground.nx - 1) * ground.cell; let bare = false; void solid;
+  return whenClaimed(g, (c, gone) => {
     if (c.owner === owner || c.out(ground.x0 + size / 2, ground.z0 + size / 2) > size * 0.75 + 60) return;
-    ground.spoil(); if (!isLater(floor.geometry)) lay(floor, ground, detail); w.dirty = true; w.version++;
+    ground.spoil(); bare ||= gone; if (!isLater(floor.geometry)) lay(floor, ground, detail, () => { if (bare) { bare = false; paint(); } }); w.dirty = true; w.version++;
   });
 }

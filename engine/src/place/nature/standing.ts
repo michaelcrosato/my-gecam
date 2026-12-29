@@ -4,10 +4,10 @@ import { fail, options } from '../../core/errors.ts';
 import { Random } from '../../core/random.ts';
 import type { Flora } from './flora.ts';
 import { Flora as Plants } from './flora.ts';
-import { barkMaterial, leafMaterial, weather } from './materials.ts';
+import { barkMaterial, leafMaterial, snowed } from './materials.ts';
 import { Palette } from './palette.ts';
 import { Planter } from './planter.ts';
-import { abide, presence } from './presence.ts';
+import { abide, drops, presence, settle } from './presence.ts';
 import { pictureMaterial } from './sow.ts';
 import { sheetsFor, WEARS } from './crowns.ts';
 import { shapesThere } from './looks.ts';
@@ -61,11 +61,11 @@ class Grove extends Planter {
   private owners: { o: Object3D; seen: boolean }[] = [];
   constructor(g: Game) {
     super(g, new Random(1).fork('trees')); this.root.name = 'trees'; g.scene.add(this.root); groves.set(g, this);
-    abide(g, `trees ${this.root.id}`, this.root, { begin: () => this.grow(), step: (dt) => this.flora?.step(dt), frame: (dt) => { this.look(); this.frame(dt); }, through: (view, eye) => this.through(view, eye), end: () => { if (groves.get(g) === this) groves.delete(g); this.end(); } });
+    abide(g, `trees ${this.root.id}`, this.root, { begin: () => this.grow(), step: (dt) => { this.look(); if (this.root.parent) this.flora?.step(dt); }, frame: (dt) => { this.look(); this.frame(dt); }, through: (view, eye) => this.through(view, eye), end: () => { if (groves.get(g) === this) groves.delete(g); this.end(); } });
   }
-  /** Whose object has been hidden, shown again or taken away since the last picture? */
+  /** Whose object has been hidden, shown again or taken away meanwhile? Before every step as well, for a bush that is gone must hold nobody back, however many pictures are taken. */
   private look(): void {
-    let gone = 0; this.owners.forEach((w, i) => { const p = presence(w.o), seen = p === 'seen'; if (p === 'gone') gone++; if (seen !== w.seen) { w.seen = seen; this.flora?.show(i, seen); } });
+    let gone = 0; for (let i = 0; i < this.owners.length; i++) { const w = this.owners[i]!, p = presence(w.o), seen = p === 'seen'; if (p === 'gone') gone++; if (seen !== w.seen) { w.seen = seen; this.flora?.show(i, seen); if (p === 'gone' && !w.o.parent) drops(this.g, w.o); /* what stands in a house goes with that */ } }
     if (this.owners.length && gone === this.owners.length) this.root.removeFromParent();
   }
   protected y(): number { return this.level; }
@@ -74,7 +74,7 @@ class Grove extends Planter {
     const g = this.g, sorts = new Map<string, Order>(), left = this.orders.splice(0).filter((o) => presence(o.own) !== 'gone'); groves.delete(g);
     for (const o of left) sorts.set(sortOf(o), o);
     const all = [...sorts.values()]; if (!all.length) { this.root.removeFromParent(); return; }
-    if (g.sky.weather === 'snow') weather.snow.value = 1; yield;
+    snowed(g, g.sky.weather === 'snow' ? 1 : 0, 0.5, true); yield;
     this.sheets = Palette.of(g, all.flatMap((o): readonly string[] => (low(o.kind) ? sheetsFor([small(o.season)]) : sort(o.kind, o.season).wear ? sheetsFor(sort(o.kind, o.season).wear!) : SPECIES[sort(o.kind, o.season).species].leaf)), 'place.trees'); yield;
     this.barks = Palette.of(g, [...new Set(['bark_dark', ...all.flatMap((o) => (low(o.kind) ? [] : [SPECIES[sort(o.kind, o.season).species].bark]))])], 'place.trees', 512); yield;
     this.flora = new Plants(g, { leaf: (n) => leafMaterial(this.sheets, n, { relief: 1.2, rich: 1, thin: 0.6 }), bark: (n) => barkMaterial(this.barks, n, { dark: 0.42 }), picture: (n) => pictureMaterial(this.pictures!, n, 0.95) }); this.flora.reach = 900; this.flora.home = this.root;
@@ -101,7 +101,7 @@ export function trees(g: Game, opts: TreesOptions): Built {
   const o = options('place.trees', opts, { at: 'array', kind: 'any?', height: 'any?', clear: 'positive?', season: 'summer|late|autumn|winter?', solid: ['boolean', true], within: 'any?', seed: ['integer', 1] }) as any, many = (o.kind === undefined ? growsAt((g as any).spec?.where) : Array.isArray(o.kind) ? o.kind : [o.kind]) as TreeKind[], r = new Random(1).fork(`trees ${o.seed} ${o.at.length}`);
   const own = (q: any): q is { at: Place; height?: number; kind?: TreeKind; clear?: number } => !!q && typeof q === 'object' && !Array.isArray(q) && 'at' in q, month = +g.sky.time.slice(5, 7), season: TreeSeason = o.season ?? (month >= 12 || month <= 3 ? 'winter' : month >= 10 ? 'autumn' : month === 9 ? 'late' : 'summer');
   const within = (o.within?.isObject3D ? o.within : o.within?.object) ?? null; if (o.within !== undefined && !within?.isObject3D) fail('place.trees', '`within` is neither a place nor an object', 'give the house itself, `within: house`, or a three.js object that stands in the scene.');
-  const grove = groves.get(g) ?? new Grove(g), mine = new Group(); mine.name = 'trees'; (within ?? g.scene).add(mine);
+  const grove = groves.get(g) ?? new Grove(g), mine = new Group(); mine.name = 'trees'; settle(g, mine, within ?? g.scene);
   for (const q of o.at as TreesOptions['at']) {
     const one = own(q) ? q : { at: q as Place }, kind = one.kind ?? r.pick(many), usual = USUAL[kind] ?? [9, 14], h = one.height ?? (typeof o.height === 'number' ? o.height * r.range(0.92, 1.08) : r.range(...((o.height ?? usual) as [number, number])));
     if (!KINDS.includes(kind)) fail('place.trees', `the kind is "${kind}"`, `use one of: ${KINDS.join(', ')}.`);

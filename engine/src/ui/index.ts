@@ -204,20 +204,24 @@ export class Ui implements UiPart {
     for (const k of ids) if (typeof choices[k] !== 'string') fail('ui.ask', `answer "${k}" has no text`, `write ${k}: 'What the player reads'.`);
     ids = all.filter((k) => some(choices[k])); if (!ids.length) return { done: true, value: null }; if (ids.length < all.length) choices = Object.fromEntries(ids.map((k) => [k, choices[k]]));
     if (this.g.auto) { // nobody is there to answer on the title screen: the autopilot does, or it answers itself after reading
+      if (this.robot) fail('ui.ask', `"${question}" came while another question is still open`, 'wait for the first one: const pick = g.ui.ask(...); yield pick; then ask the next.');
       const state = { done: false, value: null as string | null };
       this.robot = { left: 1.4 + question.length * 0.04, pick: ids[0] };
       this.settle = (id) => { state.value = id; state.done = true; this.robot = null; };
       this.choices = ids;
-      return state;
+      return (this.lastAsked = state);
     }
     this.choices = ids;
-    return this.rest(this.hud.ask(question, choices, v.seconds));
+    return (this.lastAsked = this.rest(this.hud.ask(question, choices, v.seconds)));
   }
-  private settle: ((id: string) => void) | null = null;
+  /** The last question: in a shared world its answer has to get to whoever decides. */
+  lastAsked: Done | null = null;
+  private settle: ((id: string | null) => void) | null = null;
   private choices: string[] = [];
-  /** For autopilots: answers the open question. Returns false when there is none. */
+  /** For autopilots: answers the open question. '' takes it away unanswered, as when its time runs out. Returns false when there is none. */
   answer(id: string): boolean {
     if (!this.robot && !this.hud.asking) return false;
+    if (id === '') { if (!this.robot) return this.hud.answer(null); this.settle!(null); return true; }
     if (!this.choices.includes(id)) fail('ui.answer', `the open question has no answer "${id}"`, `use one of: ${this.choices.join(', ')}.`);
     if (this.robot) { this.settle!(id); return true; }
     return this.hud.answer(id);
@@ -455,6 +459,7 @@ export class Ui implements UiPart {
       }
     }
     if (!at) { this.given.delete(key); this.asked.delete(key); return null; }
+    if (this.given.size > 60) for (const k of this.given.keys()) if (!this.asked.has(k)) this.given.delete(k); // a drawing that grows and shrinks asks for another size each time
     this.given.set(key, { what: 'given', x0: at.x, y0: at.y, x1: at.x + width, y1: at.y + height }); this.asked.add(key); const from = this.sheet.origin(this.whole); return { x: at.x - from.x, y: at.y - from.y };
   }
 

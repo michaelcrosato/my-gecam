@@ -17,8 +17,9 @@ export class Blocks {
   constructor(g: Game) { this.g = g; }
   private build(c: Car, moves: boolean): Object3D { const o = new Object3D(); o.name = 'vehicle block'; o.userData.vehicle = c; for (const b of boxesOf(c)) { const m = new Mesh(b, nothing); m.visible = false; m.userData.vehicle = c; m.userData.rays = false; o.add(m); } o.position.copy(c.object.position); o.quaternion.copy(c.object.quaternion); this.g.world.add(o, { solid: 'mesh', surface: 'metal', moves }); return o; }
   step(cars: readonly Car[]): void {
-    const people = (this.g as any).made?.get('people')?.all as { position: Vector3 }[] | undefined, walk = presentOf(this.g).filter((p) => !p.vehicle); if (!walk.length && !people?.length) return;
+    const people = (this.g as any).made?.get('people')?.all as { position: Vector3 }[] | undefined, walk = presentOf(this.g).filter((p) => !p.vehicle);
     for (const [c, o] of this.still) if (c.gone || !c.body.asleep) { this.g.world.remove(o); this.still.delete(c); }
+    if (!walk.length && !people?.length) { for (const p of this.pool) this.g.world.remove(p.o); this.pool.length = 0; return; }
     for (const c of cars) if (c.body.asleep && !c.gone && !this.still.has(c)) this.still.set(c, this.build(c, false));
     if (this.n++ % 3 && this.pool.length === 0) return;
     // Moving ones: the few that are closest to somebody walking.

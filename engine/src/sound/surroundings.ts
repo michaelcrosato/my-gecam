@@ -42,20 +42,20 @@ export class Surroundings {
   reset(): void { this.known = 0; this.walls.length = 0; }
 
   step(world: WorldPart, at: Vector3, ignore: readonly unknown[]): void {
-    const o = { ignore, people: false, vehicles: false };
+    const o = { ignore, people: false, vehicles: 'block' } as const;
     if (this.known < N) { for (let k = 0; k < N; k++) this.feel(world, at, o); this.known = N; this.sum(1); return; }
     // Every third ray looks after a wall that answers: straight at it, where its echo comes from.
     if (++this.turn % 3 === 0 && (this.ask || this.walls.length)) this.wall(world, at, o); else this.feel(world, at, o);
     this.sum(0.05);
   }
-  private feel(world: WorldPart, at: Vector3, o: { ignore: readonly unknown[]; people: boolean; vehicles: boolean }): void {
+  private feel(world: WorldPart, at: Vector3, o: { ignore: readonly unknown[]; people: boolean; vehicles: 'block' }): void {
     const k = (this.i = (this.i + 13) % N), h = world.ray(at, DIRS[k], FAR, o);
     if (!h || h.distance > FAR) { this.hit[k] = 0; this.dist[k] = RIM; this.area[k] = RIM * RIM; return; }
     const cos = Math.max(0.2, Math.abs(h.normal.dot(DIRS[k]))), d = Math.min(h.distance, RIM), s = SOFT[h.surface] ?? SOFT.concrete;
     this.hit[k] = h.distance < RIM ? 1 : 0; this.dist[k] = d; this.area[k] = Math.min((d * d) / cos, RIM * RIM); this.soft[k][0] = s[0]; this.soft[k][1] = s[1]; this.soft[k][2] = s[2]; this.leafy[k] = h.surface === 'leaves' || h.surface === 'grass' ? 1 : 0;
     if (!this.ask && Math.abs(h.normal.y) < 0.4 && s[1] < 0.3 && h.distance * cos > 1.2) this.ask = { n: h.normal.clone(), hard: 1 - s[1] };
   }
-  private wall(world: WorldPart, at: Vector3, o: { ignore: readonly unknown[]; people: boolean; vehicles: boolean }): void {
+  private wall(world: WorldPart, at: Vector3, o: { ignore: readonly unknown[]; people: boolean; vehicles: 'block' }): void {
     const a = this.ask; this.ask = null; let w: Wall | undefined;
     if (a && !(w = this.walls.find((x) => x.n.dot(a.n) > 0.97))) { if (this.walls.length < 7) this.walls.push((w = { n: a.n, d: 0, hard: a.hard, age: 0 })); }
     w ??= this.walls.reduce((x, y) => (y.age > x.age ? y : x), this.walls[0]);
@@ -95,7 +95,7 @@ export class Ways {
 
   /** Fills `w` and returns it. `search` allows a look for open doors. */
   find(w: Way, from: Vector3, mic: Vector3, ignore: readonly unknown[], search: boolean): Way {
-    const r = from.distanceTo(mic), o = { ignore, people: false, vehicles: false }; w.via = null; w.length = r; w.db = 0; w.hz = 20000;
+    const r = from.distanceTo(mic), o = { ignore, people: false, vehicles: 'block' } as const; w.via = null; w.length = r; w.db = 0; w.hz = 20000;
     if (r < 0.4 || this.world.sees(mic, from, ignore)) return w;
     const a = this.world.ray(mic, dir.subVectors(from, mic), r, o); if (!a) return w;
     // Leaves and curtains are no walls: go on behind them.

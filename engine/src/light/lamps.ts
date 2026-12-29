@@ -32,6 +32,8 @@ export interface LampOptions {
 export class Lamp extends Object3D {
   readonly isLamp = true;
   readonly kind: LampKind;
+  /** The how manieth lamp of its world it is: by that it flickers differently from its neighbour, and in the same way whenever this world is made. */
+  readonly nth = ++made;
   on = true;
   /** Dimmer: 1 is the rated output. */
   level = 1;
@@ -57,6 +59,7 @@ export class Lamp extends Object3D {
     this.lm = v.lm ?? { bulb: 800, panel: 2000, tube: 3000, spot: 120, headlamp: 700, window: 1 }[this.kind];
     this.radius = v.radius ?? { bulb: 0.03, panel: 0, tube: 0.016, spot: 0.02, headlamp: 0.06, window: 0 }[this.kind];
     this.size = Array.isArray(v.size) ? v.size : [v.size ?? (this.kind === 'tube' ? 1.2 : 1), 1];
+    if (this.size.slice(0, this.kind === 'tube' ? 1 : 2).some((x) => !(x > 0 && x < Infinity)) || (this.size.length < 2 && this.kind !== 'tube')) fail('lamp', `size is ${JSON.stringify(v.size)}`, this.kind === 'tube' ? 'give its length in metres: size: 1.2.' : 'give width and height in metres, both above 0: size: [0.6, 0.45].');
     this.angle = v.angle ?? 40;
     this.soft = v.soft;
     if (this.angle >= 180) fail('lamp', `a beam ${this.angle} degrees wide`, "use kind: 'bulb' for light in all directions; a spot's angle is below 180.");
@@ -87,12 +90,13 @@ export class Lamp extends Object3D {
   }
 }
 
+let made = 0;
 /** Soft: a dying tube only goes down and comes back slowly, about every two seconds, and any lamp needs about half a second to follow its switch: twice `SLOW`, one after the other, so that whatever blinks fast hardly shows. */
 const SLOW = 0.2;
 function shining(l: Lamp, time: number, soft: boolean): number {
   let k = l.on ? l.level : 0;
-  if (l.flicker > 0 && k > 0 && soft) return k * (1 - 0.92 * Math.min(1, Math.max(0, (Math.sin(time * 3.1 + l.id * 7) - 1.2 + 1.7 * l.flicker) * 2)));
-  if (l.flicker > 0 && k > 0) { const w = Math.sin(time * 47 + l.id) * Math.sin(time * 13.7 + l.id * 3) + Math.sin(time * 3.1 + l.id * 7); if (w > 1.6 - 1.7 * l.flicker) k *= 0.08; }
+  if (l.flicker > 0 && k > 0 && soft) return k * (1 - 0.92 * Math.min(1, Math.max(0, (Math.sin(time * 3.1 + l.nth * 7) - 1.2 + 1.7 * l.flicker) * 2)));
+  if (l.flicker > 0 && k > 0) { const w = Math.sin(time * 47 + l.nth) * Math.sin(time * 13.7 + l.nth * 3) + Math.sin(time * 3.1 + l.nth * 7); if (w > 1.6 - 1.7 * l.flicker) k *= 0.08; }
   return k;
 }
 
@@ -116,6 +120,8 @@ export class LampList {
     this.buffer = gpu.buffer('lamps', MAX_LAMPS * 64, GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST);
   }
 
+  /** A new world: its lamps are counted from the first again. */
+  begin(): void { made = 0; }
   /** `from` is where the camera is, or where all of them are on a divided screen: distant lamps give way when there are too many. `soft`: the player wants no flashes. */
   update(root: Object3D, time: number, from: Vector3 | readonly Vector3[], soft = false): void {
     this.count = 0; this.soft = soft; this.step = soft ? 1 - Math.exp(-Math.max(0, time - this.time) / SLOW) : 1; this.time = time; // asked again for the same moment nothing goes on
@@ -160,9 +166,9 @@ export class LampList {
     else if (l.kind === 'tube') { level = lm / (Math.PI * Math.PI * 2 * l.radius * l.size[0]); u.multiplyScalar(l.size[0] / 2); }
     else {
       u.set(0, 0, -1).applyQuaternion(q);
-      const outer = Math.cos((l.angle * Math.PI) / 360), inner = Math.cos((l.angle * (1 - 0.9 * l.soft) * Math.PI) / 360);
-      // Peak candela from lumens: beam solid angle for a spot, a measured low beam for a headlamp (about 28 cd per lumen).
-      level = l.kind === 'spot' ? lm / (2 * Math.PI * (1 - (0.6 * inner + 0.4 * outer))) : lm * 28;
+      const outer = Math.cos((l.angle * Math.PI) / 360), inner = Math.max(outer + 1e-5, Math.cos((l.angle * (1 - 0.9 * Math.min(1, Math.max(0, l.soft))) * Math.PI) / 360)); // the shader needs some way between the two, however sharp the edge
+      // Peak candela from lumens: beam solid angle for a spot, a measured low beam for a headlamp (about 28 cd per lumen). The lumens of a spot are those inside its beam; the ring that spills beside it (0.08 of the peak in the shader) comes on top.
+      level = l.kind === 'spot' ? lm / Math.max(1e-5, 2 * Math.PI * (1 - (0.6 * inner + 0.4 * outer))) : lm * 28;
       d[o + 11] = inner; d[o + 15] = outer;
     }
     d[o] = p.x; d[o + 1] = p.y; d[o + 2] = p.z; this.kinds[o + 3] = TYPE[l.kind];

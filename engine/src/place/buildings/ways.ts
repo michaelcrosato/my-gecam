@@ -1,4 +1,4 @@
-import { Vector3 } from 'three/webgpu';
+import { Box3, Vector3 } from 'three/webgpu';
 import type { World } from '../../world/index.ts';
 import { findPath } from '../../world/paths.ts';
 import type { Door } from './doors.ts';
@@ -9,7 +9,7 @@ type Path = World['path'];
 /** A passage: doorway, front steps or flight of stairs. Walked along its points, never left on the way. Rooms are 0, 1, 2 ...; -1 is outdoors, -3 the roof. */
 interface Link { a: number; b: number; points: Vector3[]; door: Door | null; wide: number }
 /** A piece of the way inside one room or outdoors. `there` is false when it ends short of where it should lead. */
-interface Leg { way: Vector3[]; there: boolean; length: number }
+interface Leg { way: Vector3[]; there: boolean; length: number; /** Outdoors: nothing stood on it when the world was last like this (World.fixed). */ free?: number }
 const OUT = -1, NOWHERE = -2, ROOF = -3;
 /** Up to here a leaf is pushed or pulled out of the way; beyond, one walks round it. */
 const AJAR = 60;
@@ -78,23 +78,25 @@ export class Ways {
     return r;
   }
 
-  /** Looks at what is really solid in a room: once when it is built, and again when the game has put something into it. */
-  learn(b: Building, room: number, anew = false): void {
-    const space = b.spaces?.[room], solids = (this.w as any).solids as { box: { min: Vector3; max: Vector3 } }[], old = space && !anew ? this.learned.get(space) : undefined;
-    if (!space || old === solids.length) return;
-    const y = b.plan.levels[b.plan.rooms[room].level].y, A = b.root.localToWorld(new Vector3(space.x0, y, space.z0)), B = b.root.localToWorld(new Vector3(space.x1, y + 2, space.z1)), lo = new Vector3().copy(A).min(B), hi = new Vector3().copy(A).max(B);
-    if (old !== undefined && solids.length > old && !solids.slice(old).some(({ box: k }) => k.min.x < hi.x && k.max.x > lo.x && k.min.y < hi.y && k.max.y > lo.y + 0.3 && k.min.z < hi.z && k.max.z > lo.z)) { this.learned.set(space, solids.length); return; }
-    this.learned.set(space, solids.length);
+  /** Looks at what is really solid in a room: once when it is built, and again when the game has put something into it or taken something away. Says how often that has changed. */
+  learn(b: Building, room: number, anew = false): number {
+    const space = b.spaces?.[room]; if (!space) return 0; const { thinned } = this.w, solids = (this.w as any).solids as { box: { min: Vector3; max: Vector3 } }[], old = this.learned.get(space);
+    if (old && !anew && old.of === solids.length && old.thinned === thinned) return old.nth;
+    const y = b.plan.levels[b.plan.rooms[room].level].y, { min: lo, max: hi } = new Box3(new Vector3(space.x0, y, space.z0), new Vector3(space.x1, y + 2, space.z1)).applyMatrix4(b.root.matrixWorld);
+    if (old && !anew && old.thinned === thinned && !solids.slice(old.of).some(({ box: k }) => k.min.x < hi.x && k.max.x > lo.x && k.min.y < hi.y && k.max.y > lo.y + 0.3 && k.min.z < hi.z && k.max.z > lo.z)) { old.of = solids.length; return old.nth; }
+    const now = { of: solids.length, thinned, nth: old?.nth ?? 0 }; this.learned.set(space, now);
     const ignore = b.doors.map((d) => d.solid), from = new Vector3(), dir = new Vector3(), p = new Vector3();
-    space.learn((x0, z0, x1, z1, h) => {
+    const other = space.learn((x0, z0, x1, z1, h) => {
       from.copy(b.root.localToWorld(p.set(x0, y + h, z0))); dir.copy(b.root.localToWorld(p.set(x1, y + h, z1))).sub(from);
       const l = dir.length(), out: number[] = [];
       dir.divideScalar(l);
-      for (let t = 0, n = 0; t < l && n < 90; n++) { const k = this.w.ray(p.copy(from).addScaledVector(dir, t), dir, l - t, { ignore, people: false, vehicles: false }); if (!k) break; t += k.distance; out.push(t); t += 0.02; }
+      for (let t = 0, n = 0; t < l && n < 90; n++) { const k = this.w.ray(p.copy(from).addScaledVector(dir, t), dir, l - t, { ignore, people: false, vehicles: 'block' }); if (!k) break; t += k.distance; out.push(t); t += 0.02; }
       return out;
     });
+    return other ? ++now.nth : now.nth;
   }
-  private learned = new WeakMap<Space, number>();
+  /** How many solid things there were when a room was looked at, World.thinned, and how often something in it had changed. */
+  private learned = new WeakMap<Space, { of: number; thinned: number; nth: number }>();
 
   /** The shortest way by rooms and passages. Distances are guessed first; the pieces of the best way are then tried one by one, and what fails is struck out. */
   private through(b: Building, from: Vector3, to: Vector3, depth = 0): Vector3[] {
@@ -169,10 +171,14 @@ export class Ways {
     if (!key) return room >= 0 ? this.inside(b, room, from, to) : this.outdoors(from, to);
     let m = this.legs.get(b);
     if (!m) this.legs.set(b, (m = new Map()));
-    const k = room >= 0 ? key + b.doors.map((d) => (d.rooms.includes(b.names[room]) ? (d.angle > AJAR ? 'o' : 's') : '')).join('') : key; // open doors stand in the way
-    let l = m.get(k);
-    if (!l) { l = room >= 0 ? this.inside(b, room, from, to) : this.outdoors(from, to); if (m.size > 400) m.clear(); if (l.there || room >= 0) m.set(k, l); }
+    const k = room >= 0 ? `${key} ${this.learn(b, room)}` + b.doors.map((d) => (d.rooms.includes(b.names[room]) ? (d.angle > AJAR ? 'o' : 's') : '')).join('') : key; // open doors stand in the way
+    let l = m.get(k); if (l?.free !== undefined && l.free !== this.w.fixed) { if (this.open(from, l.way)) l.free = this.w.fixed; else l = undefined; } // something new may stand on it
+    if (!l) { l = room >= 0 ? this.inside(b, room, from, to) : this.outdoors(from, to); if (m.size > 400) m.clear(); if (l.there || room >= 0) m.set(k, l); if (room < 0 && this.open(from, l.way)) l.free = this.w.fixed; }
     return l;
+  }
+  /** Nothing that stands still is on that way. */
+  private open(from: Vector3, way: readonly Vector3[]): boolean {
+    const p = new Vector3(), d = new Vector3(); let at = from; for (const q of way) { d.subVectors(q, at); const l = d.length(); if (l > 0.01) { d.divideScalar(l); for (const h of [0.4, 1]) if (this.w.ray(p.copy(at).setY(at.y + h), d, l, { people: false, vehicles: 'block' })) return false; } at = q; } return true;
   }
   private outdoors(from: Vector3, to: Vector3): Leg {
     const c = (p: Vector3) => `${Math.round(p.x / 1.5)},${Math.round(p.z / 1.5)},${Math.round(p.y)}`, key = c(from) + '>' + c(to), bad = this.lost.get(key), now = this.time();
@@ -197,15 +203,18 @@ export class Ways {
     return { way, there: r.there, length: r.there ? size(from, way) : Infinity };
   }
 
+  /** The middle of an opening, a step to either side of its wall: from the low side to the high one. */
+  private beside(b: Building, p: Building['portals'][number]): [Vector3, Vector3] { const m = (p.from + p.to) / 2, y = b.plan.levels[p.level].y, at = (o: number) => b.root.localToWorld(p.axis === 'x' ? new Vector3(m, y, p.c + o) : new Vector3(p.c + o, y, m)); return [at(-0.55), at(0.55)]; }
+  /** An archway nobody gets through: a gate that is down, boards before it. */
+  barred(b: Building, p: Building['portals'][number]): boolean { if (p.door || p.window) return false; const [u, v] = this.beside(b, p); return !this.w.sees(u.setY(u.y + 1), v.setY(v.y + 1)); }
   /** Doorways with the steps in front of them, archways and stairs. Looked up again now and then, for the ground outside may come later. */
   private passages(b: Building): Link[] {
     const now = this.time(), old = this.links.get(b);
     if (old && now - old.at < 6 && now >= old.at) return old.list;
     const list: Link[] = [], world = (x: number, y: number, z: number) => b.root.localToWorld(new Vector3(x, y, z));
     for (const p of b.portals) {
-      if (p.window) continue;
-      const m = (p.from + p.to) / 2, y = b.plan.levels[p.level].y, at = (o: number) => (p.axis === 'x' ? world(m, y, p.c + o) : world(p.c + o, y, m)), points = [at(-0.55), at(0.55)]; // from the low side to the high one
-      if (!p.door && !this.w.sees(points[0].clone().setY(points[0].y + 1), points[1].clone().setY(points[1].y + 1))) continue; // a gate that is down, a boarded doorway
+      if (p.window || this.barred(b, p)) continue;
+      const m = (p.from + p.to) / 2, y = b.plan.levels[p.level].y, points: Vector3[] = this.beside(b, p);
       if (p.level > 0) { /* no steps down from there */ } else if (p.a === OUT) { const f = this.foot(points[0], points[1]); if (f) points.unshift(f); }
       if (p.level === 0 && p.b === OUT) { const f = this.foot(points[points.length - 1], points[0]); if (f) points.push(f); }
       // A door that comes towards you is opened from a step away, on the side of its handle.

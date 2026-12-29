@@ -56,8 +56,8 @@ export class SeeThrough {
   /** Compiles what will be drawn here, so that the first picture need not wait for it: of all there is, or only `of` this. Both are gathered at once: what is shown for that may be hidden again right after the call. */
   async compile(scene: Scene, camera: Camera, of: Object3D = scene): Promise<void> { await Promise.all([LAYER.glass, LAYER.haze].map((layer) => everywhere(of, () => this.within(scene, camera, layer, (r) => r.compileAsync(of, camera, scene))))); }
   /** The same panes for a picture of another size; what lies behind them is told by another texture then. */
-  resize(w: number, h: number, motion: GPUTexture): void { this.glass.setSize(w, h); this.haze.setSize(w, h); this.wraps.clear(); this.motion = motion; this.dirty = true; }
-  dispose(): void { this.glass.dispose(); this.haze.dispose(); }
+  resize(w: number, h: number, motion: GPUTexture): void { this.glass.setSize(w, h); this.haze.setSize(w, h); this.wraps.get(this.motion)?.dispose(); this.wraps.clear(); this.motion = motion; this.dirty = true; }
+  dispose(): void { this.glass.dispose(); this.haze.dispose(); for (const w of this.wraps.values()) w.dispose(); this.wraps.clear(); }
   private motion: GPUTexture;
   private wraps = new Map<GPUTexture, any>();
   private wrapped(t: GPUTexture): any { let w = this.wraps.get(t); if (!w) this.wraps.set(t, (w = wrapTexture(t))); return w; }

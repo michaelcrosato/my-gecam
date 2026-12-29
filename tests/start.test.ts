@@ -25,8 +25,8 @@ function shapes(): Record<string, THREE.BufferGeometry> {
   return { box: new THREE.BoxGeometry(1, 2, 3), knot, soup, woven, one: new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]), 3)) };
 }
 const mats = [new THREE.MeshStandardMaterial(), new THREE.MeshStandardMaterial({ alphaTest: 0.5 })]; mats[1].userData.cover = 0.3;
-/** What goes to the card for each of them, and what bodies stand on. The second is what it was before any of this was done by helpers; the first since the ray world was made anew, which `rays-card.test.ts` holds against the triangles themselves. */
-const BEFORE: Record<string, [string, string]> = { box: ['ab2fe515bc1b', '1cfe5609fe71'], knot: ['c66eb1c350eb', '0696c52c6c51'], soup: ['fe564440ba90', '677c0d4aeecd'], woven: ['7f5e7fee78b2', '965819b7e219'], one: ['1f3952a35677', '3db09c00a790'] };
+/** What goes to the card for each of them, and what bodies stand on. The second is what it was before any of this was done by helpers; the first since the ray world was made anew, which `rays-card.test.ts` holds against the triangles themselves. The box has six parts and gets two materials: the other four count as the first. */
+const BEFORE: Record<string, [string, string]> = { box: ['9dc49b4178e8', '1cfe5609fe71'], knot: ['c66eb1c350eb', '0696c52c6c51'], soup: ['fe564440ba90', '677c0d4aeecd'], woven: ['7f5e7fee78b2', '965819b7e219'], one: ['1f3952a35677', '3db09c00a790'] };
 function digests(list: Record<string, THREE.BufferGeometry>): Record<string, [string, string]> {
   return Object.fromEntries(Object.entries(list).map(([n, g]) => {
     const h = createHash('md5'), card: any = { buffer: (label: string, size: number) => ({ label, size, destroy() {} }), device: { limits: { maxStorageBufferBindingSize: 1 << 30 }, createCommandEncoder: () => ({ copyBufferToBuffer() {}, finish() {} }), queue: { submit() {}, writeBuffer(b: any, at: number, data: any, from = 0, n?: number) { const v = ArrayBuffer.isView(data) ? bytes(data).subarray(from * (data as any).BYTES_PER_ELEMENT, (from + (n ?? (data as any).length - from)) * (data as any).BYTES_PER_ELEMENT) : new Uint8Array(data, from, n); h.update(`${b.label} ${at} ${v.length} `).update(v); } } } };
@@ -142,7 +142,7 @@ test('a house is handed over at once and made in slices; whoever asks it anythin
 test('who opens with a letter has the whole place standing behind it before anybody reads, and nothing has moved', async () => {
   const { Engine } = await import('../engine/src/engine.ts'), log: string[] = [], start = async (still: (() => void) | null) => {
     const parts: [string, object][] = [['wood', { *once() { log.push('trees'); yield; log.push('brush'); }, step: () => log.push('wind') }], ['people', { step: () => log.push('somebody walks') }], ['brook', { *once() { log.push('water'); }, step: () => log.push('it runs') }]];
-    const e = Object.assign(Object.create(Engine.prototype), { still, opening: true, sync: { expect() {} }, time: 0, tick: 0, settles: 0, pictureDebt: 0, late: [() => log.push('somebody looks round')], scripts: { step: () => log.push('the game goes on') }, view: { model: { rate: 60 } }, systems: new Map(parts) }); await e.first(undefined, true); return [e.tick, e.pictureDebt, ...log.splice(0)];
+    const e = Object.assign(Object.create(Engine.prototype), { still, opening: true, sync: { expect() {} }, time: 0, tick: 0, settles: 0, pictureDebt: 0, late: [() => log.push('somebody looks round')], scripts: { step: () => log.push('the game goes on') }, view: { model: { rate: 60 } }, panes: [], systems: new Map(parts) }); await e.first(undefined, true); return [e.tick, e.pictureDebt, ...log.splice(0)];
   };
   assert.deepEqual(await start(null), [1, 1, 'the game goes on', 'trees', 'brush', 'wind', 'somebody walks', 'water', 'it runs', 'somebody looks round']);
   assert.deepEqual(await start(() => log.push('paper')), [0, 1, 'trees', 'brush', 'water', 'paper', 'somebody looks round']);
@@ -214,8 +214,8 @@ describe('a page that starts', { timeout: 900000 }, () => {
   });
   test('looks the same whether helpers come, are refused or never answer', async (t) => {
     const f = file('box.html', await pageOf('box')), lists: any[] = [], how = { here: 'globalThis.answers = 0; const W = Worker; globalThis.Worker = class extends W { constructor(...a) { super(...a); this.addEventListener("message", () => answers++); } }', refused: "globalThis.Worker = class { constructor() { throw new DOMException('no', 'SecurityError'); } }", mute: 'globalThis.Worker = class { postMessage() {} terminate() {} }' };
-    for (const [n, script] of Object.entries(how)) { const p = await open(f, script); await up(p); lists.push([n, await world(p)]); if (!fine(t, p, n)) return; if (n === 'here') { const answers = await p.eval(() => (globalThis as any).answers); assert.ok(answers > 5, `${answers} answers from helpers`); } await p.close(); }
-    assert.ok(lists[0][1].out.length > 0, 'there is something to compare'); for (const [n, w] of lists.slice(1)) assert.equal(w.stats, lists[0][1].stats, n);
+    for (const [n, script] of Object.entries(how)) { const p = await open(f, `globalThis.STILL = true; ${script}`); await up(p); lists.push([n, await world(p)]); if (!fine(t, p, n)) return; if (n === 'here') { const answers = await p.eval(() => (globalThis as any).answers); assert.ok(answers > 5, `${answers} answers from helpers`); } await p.close(); }
+    assert.ok(lists[0][1].out.length > 0, 'there is something to compare'); for (const [n, w] of lists.slice(1)) { assert.equal(w.stats, lists[0][1].stats, n); assert.deepEqual(w.out, lists[0][1].out, `${n}: something in this world is another`); }
   });
   test('people may come while the world is being built; one that asks for somebody too early is begun once more', async (t) => {
     // As the packer writes it down when nobody is asked for before the title: here somebody is, right at the beginning.

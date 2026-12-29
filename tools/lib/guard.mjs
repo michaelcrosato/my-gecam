@@ -17,12 +17,12 @@ async function family(root) {
 }
 /** What one program of a game or a test may hold: far more than any needs, far less than the computer has. */
 export const LIMIT = +(process.env.GECAM_LIMIT ?? 0) || Math.min(6e9, os.totalmem() * 0.4);
-/** Watches a program and everything it started. `over(worst)` is called once, when one of them holds more than `limit` bytes. Returns the function that ends the watch. */
+/** Watches a program and everything it started. `over({ pid, bytes })` is called once for each of them that holds more than `limit` bytes: a run of tests goes on after one of them was stopped, and the next may be as bad. Returns the function that ends the watch. */
 export function guard(root, over, { limit = LIMIT, every = 700 } = {}) {
-  let on = true, busy = false;
+  let on = true, busy = false; const told = new Set();
   const t = setInterval(async () => {
     if (busy) return; busy = true;
-    try { const worst = (await family(root)).sort((a, b) => b.bytes - a.bytes)[0]; if (on && worst?.bytes > limit) { over(worst); } } finally { busy = false; }
+    try { const all = await family(root); for (const pid of told) if (!all.some((x) => x.pid === pid)) told.delete(pid); for (const x of all) if (on && x.bytes > limit && !told.has(x.pid)) { told.add(x.pid); over(x); } } finally { busy = false; }
   }, every);
   t.unref();
   return () => { on = false; clearInterval(t); };

@@ -39,7 +39,7 @@ function sampleEntryAudio(a) {
   const head = concat([new Uint8Array(6), u16(1), new Uint8Array(8), u16(a.channels), u16(16), u32(0), u32(a.sampleRate * 65536)]);
   if (a.codec === 'opus') { const h = opusHead(a); return box('Opus', head, box('dOps', u8(0, a.channels), u16(h.preSkip), u32(h.rate), u16(0), u8(0))); }
   if (a.codec.startsWith('mp4a.40')) {
-    const asc = new Uint8Array(a.description), tag = (t, ...p) => { const b = concat(p); return concat([u8(t, 0x80, 0x80, 0x80, b.length), b]); };
+    const asc = new Uint8Array(a.description), tag = (t, ...p) => { const b = concat(p), n = b.length; return concat([u8(t, 0x80 | (n >> 21), 0x80 | ((n >> 14) & 127), 0x80 | ((n >> 7) & 127), n & 127), b]); };
     return box('mp4a', head, full('esds', 0, 0, tag(3, u16(0), u8(0), tag(4, u8(0x40, 0x15, 0, 0, 0), u32(0), u32(0), tag(5, asc)), tag(6, u8(2)))));
   }
   throw new Error(`mp4: audio codec ${a.codec} is not supported, only opus and mp4a.40.2`);

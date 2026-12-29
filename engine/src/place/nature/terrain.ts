@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, Color, DataTexture, Group, InstancedBufferAttribute, InstancedBufferGeometry, LinearFilter, type Material, Mesh, MeshStandardMaterial, MeshStandardNodeMaterial, type PerspectiveCamera, RGBAFormat, SRGBColorSpace, type Texture, Vector3 } from 'three/webgpu';
+import { BufferAttribute, BufferGeometry, Color, DataTexture, Group, InstancedBufferAttribute, InstancedBufferGeometry, LinearFilter, type Material, Mesh, MeshStandardMaterial, MeshStandardNodeMaterial, type PerspectiveCamera, RGBAFormat, RGFormat, SRGBColorSpace, type Texture, Vector3 } from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import type { Game, Surface } from '../../contract.ts';
 import { wrapTexture } from '../../render/interop.ts';
@@ -147,10 +147,11 @@ export class Terrain {
     m.userData.ground = 'dirt';
     return m;
   }
+  private mask: Texture | null = null;
   private maskTexture(): Texture {
-    const c = this.land.c, d = new Uint8Array(c.n * c.n * 4);
-    for (let i = 0; i < c.n * c.n; i++) { d[i * 4] = c.mask[i * 3]; d[i * 4 + 1] = c.mask[i * 3 + 2]; d[i * 4 + 3] = 255; }
-    const t = new DataTexture(d, c.n, c.n, RGBAFormat); t.minFilter = t.magFilter = LinearFilter; t.needsUpdate = true;
+    if (this.mask) return this.mask; const c = this.land.c, d = new Uint8Array(c.n * c.n * 2);
+    for (let i = 0; i < c.n * c.n; i++) { d[i * 2] = c.mask[i * 3]; d[i * 2 + 1] = c.mask[i * 3 + 2]; }
+    const t = (this.mask = new DataTexture(d, c.n, c.n, RGFormat)); t.minFilter = t.magFilter = LinearFilter; t.needsUpdate = true;
     return t;
   }
 
@@ -234,12 +235,12 @@ export class Terrain {
   /** Once per picture: air as clear or thick as the weather says. */
   frame(time: number): void {
     const s = this.g.sky.weather, haze = { clear: 1.3, hazy: 7, broken: 1.8, overcast: 2.6, rain: 5, storm: 5, snow: 6, fog: 12 }[s] ?? 1.5;
-    const thick = 4.4e-6 * haze + (this.g.sky.falling ?? 0) * (s === 'snow' ? 1.5e-3 : 5e-4); // behind falling snow there is nothing after two or three kilometres
+    const thick = 4.4e-6 * haze + (this.g.sky.falling ?? 0) * ((this.g.sky as { snowing?: boolean }).snowing ? 1.5e-3 : 5e-4); // behind falling snow there is nothing after two or three kilometres
     this.air.loss.value.set(6.8e-6 + thick, 13.8e-6 + thick, 31.7e-6 + thick); // the same air as in light/sky.ts
     this.clock.value = time;
     // A white country throws more light back at the clouds.
     const white = weather.snow.value > 0.55;
     if (white !== this.white) { this.white = white; for (const m of this.shadows) { const x = m.material as MeshStandardMaterial & { was?: Texture | null }; if (white) { x.was = x.map; x.map = null; x.color.setRGB(0.68, 0.71, 0.75); } else { x.map = x.was ?? x.map; x.color.setRGB(1, 1, 1); } } }
   }
-  dispose(): void { this.geo.dispose(); for (const t of Object.values(this.tex)) (t as Texture).dispose(); for (const m of this.shadows) { m.geometry.dispose(); const x = m.material as MeshStandardMaterial; x.map?.dispose(); } }
+  dispose(): void { this.geo.dispose(); this.mask?.dispose(); for (const t of Object.values(this.tex)) (t as Texture).dispose(); for (const m of this.shadows) { m.geometry.dispose(); const x = m.material as MeshStandardMaterial & { was?: Texture | null }; (x.map ?? x.was)?.dispose(); } }
 }

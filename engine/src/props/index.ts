@@ -33,7 +33,9 @@ export class Props implements PropsPart {
     if (p.item.data?.lamps) c.userData.lamps = (p.item.data.lamps as any[]).map(({ at, look, ...q }) => { const l = this.g.light.lamp(q); l.position.fromArray(at); if (look) l.lookAt(new Vector3().fromArray(look)); l.on = v.lit ?? this.g.sky.night; c.add(l); return l; });
     // Small things block nobody's way; big ones do, by their real shape.
     const small = Math.max(...p.size) * v.scale < 0.35, solid = v.solid ?? (p.item.data?.solid ?? (small ? false : 'mesh'));
-    if (v.on) { if (v.at) c.position.copy(Array.isArray(v.at) ? new Vector3(v.at[0], v.at.length === 3 ? v.at[1] : 0, v.at[v.at.length - 1]) : v.at); c.position.y += up; v.on.add(c); if (typeof v.facing === 'number') c.rotation.y = ((180 - v.facing) * Math.PI) / 180; if (solid) this.g.world.add(c, { solid, surface: v.surface ?? p.ground, moves: v.moves }); return c; }
+    if (v.on) { if (v.at) c.position.copy(Array.isArray(v.at) ? new Vector3(v.at[0], v.at.length === 3 ? v.at[1] : 0, v.at[v.at.length - 1]) : v.at); c.position.y += up; v.on.add(c); let { facing } = v;
+      if (typeof facing !== 'number') { v.on.updateWorldMatrix(true, false); facing = this.g.world.heading(v.on.worldToLocal(this.g.world.point(facing)), c.position); } // degrees count from its own north, but a place to look at is one of the world
+      c.rotation.y = ((180 - facing) * Math.PI) / 180; if (solid) this.g.world.add(c, { solid, surface: v.surface ?? p.ground, moves: v.moves }); return c; }
     let at: Place = v.at ?? [0, 0]; if (up) { at = Array.isArray(at) ? new Vector3(at[0], at.length === 3 ? at[1] : this.g.world.ground(at[0], at[1]).y, at[at.length - 1]) : at.clone(); at.y += up; }
     this.g.world.add(c, { at, facing: v.facing, solid, surface: v.surface ?? p.ground, moves: v.moves }); numbered(this.g, 'prop', c, { id, o: { scale: v.scale, solid, surface: v.surface, moves: v.moves, lit: v.lit } }); return c;
   }
@@ -93,7 +95,8 @@ export class Props implements PropsPart {
 
   picture(id: string, o: { at: Place; facing: Facing; width?: number; lit?: boolean; lying?: boolean; part?: [number, number, number, number] }): Object3D {
     const v = options('props.picture', o, { at: 'point', facing: 'number|point', width: 'positive?', lit: 'boolean?', lying: ['boolean', false], part: ['array', [0, 0, 1, 1]] }), f = this.assets.get<Flat>(id, 'picture', 'props.picture');
-    const [x0, y0, x1, y1] = v.part as number[], w = v.width ?? f.size[0] * (x1 - x0), h = (w * f.size[1] * (y1 - y0)) / (f.size[0] * (x1 - x0)), geo = new PlaneGeometry(w, h), uv = geo.attributes.uv;
+    const [x0, y0, x1, y1] = v.part as number[]; if (!(x1 > x0 && y1 > y0)) fail('props.picture', `part is [${v.part}]`, 'write part: [left, top, right, bottom] as shares of the picture, [0, 0, 0.5, 1] for its left half.');
+    const w = v.width ?? f.size[0] * (x1 - x0), h = (w * f.size[1] * (y1 - y0)) / (f.size[0] * (x1 - x0)), geo = new PlaneGeometry(w, h), uv = geo.attributes.uv;
     for (let i = 0; i < uv.count; i++) uv.setXY(i, x0 + uv.getX(i) * (x1 - x0), y0 + (1 - uv.getY(i)) * (y1 - y0));
     if (v.lying) geo.rotateX(-Math.PI / 2);
     const mesh = new Mesh(geo, this.flat(id, v.lit));

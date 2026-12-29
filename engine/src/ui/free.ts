@@ -1,7 +1,7 @@
 import { Euler, Quaternion, Vector3 } from 'three/webgpu';
 import type { Session } from '../core/session.ts';
 import { show, tongue } from '../core/tongue.ts';
-import { actionGlyphs, glyph, type Input } from '../input/index.ts';
+import { actionGlyphs, gamepads, glyph, type Input } from '../input/index.ts';
 import { escape } from '../input/prompts.ts';
 
 const turn = new Euler(0, 0, 0, 'YXZ'), way = new Vector3();
@@ -44,7 +44,7 @@ export class FreeCamera {
       : `<p>${row(g('uiMove'), 'Move')}${row(glyph('MouseLeft'), 'Hold and drag to look')}${row(glyph('ShiftLeft', undefined, 'Shift'), 'Faster')}${row(`${g('uiPrev')} ${g('uiNext')}`, 'Down, up')}${row(g('uiBack'), 'Menu')}</p>`;
   }
   private fly(dt: number): void {
-    const { input, at } = this, m = { ...input.vector('uiMove') }, pads = navigator.getGamepads?.() ?? []; let look = { x: 0, y: 0 }, fast = this.quick ? 1 : 0;
+    const { input, at } = this, m = { ...input.vector('uiMove') }, pads = Array.from(gamepads()); let look = { x: 0, y: 0 }, fast = this.quick ? 1 : 0;
     for (const p of pads) if (p && input.device === 'pad') { const [x, y] = [p.axes[2] ?? 0, p.axes[3] ?? 0]; if (Math.hypot(x, y) > Math.max(0.15, Math.hypot(look.x, look.y))) look = { x, y }; fast = Math.max(fast, p.buttons[7]?.value ?? 0); }
     for (const h of this.hands.values()) if (h.moves) { const r = 56, x = (h.x - h.x0) / r, y = (h.y0 - h.y) / r, l = Math.hypot(x, y); if (l > 0.15) { m.x = x / Math.max(1, l); m.y = y / Math.max(1, l); fast = Math.max(fast, Math.min(1, (l - 1.4) / 1.4)); } }
     this.yaw -= look.x * Math.abs(look.x) * 2.4 * dt; this.pitch = Math.max(-1.55, Math.min(1.55, this.pitch - look.y * Math.abs(look.y) * 1.8 * dt));

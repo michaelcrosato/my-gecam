@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { describe, test } from 'node:test';
+import { after, describe, test } from 'node:test';
 import * as THREE from 'three/webgpu';
 import { Player } from '../engine/src/action/player.ts';
 import { MODELS } from '../engine/src/camera/models.ts';
@@ -12,6 +12,7 @@ import { CAST, keyOf, plan, secondsOf, throatOf } from '../engine/src/sound/cast
 import { Clip } from '../engine/src/sound/clip.ts';
 import { DROP, HIT, RUN, SCRAPE, STEP } from '../engine/src/sound/contacts.ts';
 import { createEngineCore } from '../engine/src/sound/engine-core.ts';
+import { Desk } from '../engine/src/sound/desk.ts';
 import { ENGINES } from '../engine/src/sound/engines.ts';
 import { handled, handling } from '../engine/src/sound/handling.ts';
 import { Sound } from '../engine/src/sound/index.ts';
@@ -27,6 +28,8 @@ import { World } from '../engine/src/world/index.ts';
 import { loadIndex, mayHappen, unmanned } from '../tools/lib/library.mjs';
 import { speakers } from '../tools/lib/speakers.mjs';
 import { clean, unheard, wav, whisper } from '../tools/lib/voices.mjs';
+/** A folder for one test, gone when that is over. */
+const folder = (name: string): string => { const dir = fs.mkdtempSync(path.join(os.tmpdir(), `gecam-${name}-`)); after(() => fs.rmSync(dir, { recursive: true, force: true })); return dir; };
 
 const SR = 48000, B = 128, { HEAD, ECHO, SOUND, ENGINE } = LAYOUT, V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z), dB = (x: number) => 20 * Math.log10(x + 1e-12);
 const near = (a: number, b: number, off: number, what = '') => assert.ok(Math.abs(a - b) <= off, `${what} ${a} should be ${b} +- ${off}`);
@@ -35,6 +38,8 @@ const plain: any = () => ({ process(l: Float32Array, r: Float32Array, a: Float32
 const tone = (hz: number, secs: number, rate = 32000) => { const x = new Int16Array(Math.round(secs * rate) + 8); for (let i = 0; i < x.length - 8; i++) x[i + 4] = Math.sin((2 * Math.PI * hz * i) / rate) * 16384; return x; };
 const rms = (x: ArrayLike<number>, a = 0, b = x.length) => { let e = 0; for (let i = a | 0; i < (b | 0); i++) e += x[i] ** 2; return Math.sqrt(e / Math.max(1, (b | 0) - (a | 0))); };
 const pitch = (x: number[], a: number, b: number) => { let n = 0, first = -1, last = 0; for (let i = a * SR; i < b * SR; i++) if (x[i] <= 0 && x[i + 1] > 0) { const t = i - x[i] / (x[i + 1] - x[i]); if (first < 0) first = t; else n++; last = t; } return n / ((last - first) / SR); };
+/** Such a recorder that also lays on the tape only what the player has left of it. */
+const faded: any = () => ({ ...plain(), process(l: Float32Array, r: Float32Array, a: Float32Array, b: Float32Array, _s: unknown, _o: unknown, _u: unknown, t: any) { a.set(t?.l ?? l); b.set(t?.r ?? r ?? l); } });
 function rig(recorder: any = plain) {
   const core = createStudioCore(SR, recorder, createEngineCore), L: number[] = [], R: number[] = []; core.mail({ machine: 'x', spec: MACHINES.hi8 }); let debt = 0;
   return { core, L, R, room: { t60: 0.4, free: 3, level: 0 }, step(sounds: number[][], engines: number[][] = [], n = 1) { for (let k = 0; k < n; k++) { const f = new Float32Array(HEAD + sounds.length * SOUND + engines.length * ENGINE); f[1] = sounds.length; f[2] = engines.length; f[9] = f[10] = f[11] = this.room.t60; f[12] = this.room.free; f[13] = this.room.level; f[15] = f[16] = 1; let o = HEAD; for (const e of sounds) { f.set(e, o); o += SOUND; } for (const e of engines) { f.set(e, o); o += ENGINE; } core.mail({ step: f }); debt += SR / 60; while (debt >= B) { debt -= B; const l = new Float32Array(B), r = new Float32Array(B); core.process(l, r); L.push(...l); R.push(...r); } } } };
@@ -59,6 +64,26 @@ describe('the studio', () => {
     for (const [k, spec] of Object.entries(ENGINES)) { const c = createEngineCore(SR, spec, 2), l = new Float32Array(B), r = new Float32Array(B); for (const u of [{ speed: 0, load: 0, air: 0 }, { speed: 1e5, load: 2, air: 300 }, { speed: 1, load: 0.5, air: 10 }]) for (let i = 0; i < 40; i++) { c.process(l, r, u); assert.ok(l.every(Number.isFinite) && r.every(Number.isFinite), `${k} at ${u.speed}`); } }
   });
   test('falls silent when the game stops stepping, and comes back', () => { const r = rig(), l = new Float32Array(B), o = new Float32Array(B); r.core.mail({ buf: 1, x: tone(300, 3), rate: 32000 }); r.core.mail({ start: { id: 5, buf: 1, from: 0, to: 90000, loop: [100, 90000] } }); const s = [[5, 1, 1, 20000, 1, 1, 0, 0]]; r.step(s, [], 30); let on = true; for (let i = 0; i < 400; i++) on = r.core.process(l, o); assert.equal(on, false); r.step(s, [], 30); assert.ok(rms(r.L.slice(-2000)) > 0.2); });
+  test('an engine is measured in slices, not in one block that takes longer than the sound of it lasts', () => {
+    const c = createEngineCore(SR, ENGINES.turbo6, 2, 0), l = new Float32Array(B), r = new Float32Array(B); let n = 1; while (!c.ready(960)) n++; assert.ok(n > 5, `${n} slices`); assert.ok(c.calib > 0); c.jump({ speed: 3000, load: 0.7, air: 0 }); c.process(l, r, { speed: 3000, load: 0.7, air: 0 }); assert.ok(rms(l) > 0 && l.every(Number.isFinite));
+  });
+  test('the wind behind another car is never a broken number', () => {
+    for (const k of ['roadInside', 'roadOutside', 'expresswayInside', 'cabinAir'] as const) { const c = createEngineCore(SR, ENGINES[k], 3), l = new Float32Array(B), r = new Float32Array(B); c.jump({ speed: 0, load: 0.2, air: 0 }); for (let i = 0; i < 200; i++) { c.process(l, r, { speed: 35, load: 0.2, air: -10.5 }); assert.ok(l.every(Number.isFinite) && r.every(Number.isFinite), k); } }
+  });
+  test('one broken sound does not silence the rest for good', () => {
+    const r = rig(); r.core.mail({ buf: 1, x: tone(1000, 3), rate: 32000 }); for (const id of [5, 6]) r.core.mail({ start: { id, buf: 1, from: 0, to: 90000 } }); r.step([[5, 1, 1, 20000, 1, 1, 0, 0], [6, NaN, 1, 20000, 1, 1, 0, 0]], [], 20); r.step([[5, 1, 1, 20000, 1, 1, 0, 0]], [], 30); assert.ok(rms(r.L.slice(-2000)) > 0.2 && Number.isFinite(rms(r.L)));
+  });
+  test('a game that stood still goes on where it was, though the tape ran on for a moment', () => {
+    const x = new Int16Array(2 * SR + 8); for (let i = 0; i < x.length; i++) x[i] = i / 4; const r = rig(), l = new Float32Array(B), o = new Float32Array(B), at = () => r.L.at(-1)! * 32768 * 4 / SR, s = [[5, 1, 1, 20000, 1, 1, 0, 0]]; r.core.mail({ buf: 1, x, rate: SR }); r.core.mail({ start: { id: 5, buf: 1, from: 0, to: 2 * SR } });
+    r.step(s, [], 30); near(at(), 0.5, 0.02); for (let i = 0; i < 300; i++) r.core.process(l, o); r.step(s, [], 30); near(at(), 1, 0.03, 'it has played on while nothing happened:');
+  });
+  test('what is still on its way when a world ends does not arrive in the next', () => {
+    const r = rig(), x = new Int16Array(SR + 8).fill(9000); r.core.mail({ buf: 1, x, rate: SR }); r.core.mail({ start: { id: 5, buf: 1, from: 0, to: SR, wait: 0.5 } }); r.step([[5, 1, 1, 20000, 1, 1, 0, 0]]); r.core.mail({ clear: true }); r.step([], [], 60); assert.ok(Math.max(...r.L.map(Math.abs)) < 1e-3);
+  });
+  test('voices that are turned off do not hum on in the body of the car', () => {
+    const r = rig(faded); r.core.mail({ buf: 1, x: tone(118, 3), rate: 32000 }); r.core.mail({ start: { id: 5, buf: 1, from: 0, to: 90000, say: true } }); const f = new Float32Array(HEAD + SOUND); f[1] = 1; f[9] = f[10] = f[11] = 0.4; f[12] = 3; f[14] = 1; f[15] = f[16] = 1; f[18] = 0; f[19] = 1; f.set([5, 1, 1, 20000, 1, 1, 0, 0], HEAD); const l = new Float32Array(B), o = new Float32Array(B); let e = 0; for (let i = 0; i < 700; i++) { if (i % 6 === 0) r.core.mail({ step: f }); r.core.process(l, o); if (i > 400) e = Math.max(e, rms(l)); } assert.ok(e < 1e-4, `${e}`);
+  });
+  test('recordings nobody will ask for again are let go', () => { const r = rig(); r.core.mail({ buf: 1, x: tone(300, 1), rate: 32000 }); r.core.mail({ forget: [1] }); r.core.mail({ start: { id: 5, buf: 1, from: 0, to: 30000 } }); r.step([[5, 1, 1, 20000, 1, 1, 0, 0]], [], 10); assert.ok(rms(r.L) < 1e-6); });
   test('the source for the audio thread stands on its own', () => {
     let made: any; const src = studioSource(); new Function('AudioWorkletProcessor', 'registerProcessor', 'sampleRate', src)(class { port = { postMessage() {}, onmessage: null }; }, (_: string, c: any) => { made = c; }, SR);
     const p = new made(); p.port.onmessage({ data: { machine: 'vhs', spec: MACHINES.vhs } }); p.port.onmessage({ data: { step: new Float32Array(HEAD).fill(0.5, 9, 14) } }); const o = [[new Float32Array(B), new Float32Array(B)]]; for (let i = 0; i < 60; i++) assert.equal(p.process([], o), true); assert.ok(rms(o[0][0]) > 1e-5, 'tape hiss');
@@ -164,12 +189,12 @@ describe('who says what, read from the source', () => {
 type Tape0 = ReturnType<Sound['heard']>;
 describe('g.sound', () => {
   const noise = (secs: number, a = 0.2) => Float32Array.from({ length: secs * 32000 }, (_, i) => a * Math.sin(i * i * 0.37));
-  function make(items: Record<string, any> = {}) {
+  function make(items: Record<string, any> = {}, more: object = {}) {
     const g: any = { scene: new THREE.Scene(), time: 0, rng: new Random(3), journal: [] as string[], log: (w: string) => g.journal.push(w), said: [] as string[] }; g.world = new World(g); const floor = new THREE.Mesh(new THREE.BoxGeometry(200, 1, 200), new THREE.MeshStandardMaterial()); floor.position.y = -0.5; g.world.add(floor, { surface: 'wood' });
     const all: Record<string, any> = { bell: { id: 'bell', kind: 'sound', data: { spl: 90, pa: 3 }, about: '' }, step_wood: { id: 'step_wood', kind: 'sound', data: { spl: 58, pa: 0.1, takes: [[0, 0.3], [0.4, 0.3]] } }, hum: { id: 'hum', kind: 'sound', data: { spl: 60, pa: 0.1, loop: [0.1, 1.1] } }, ...items }, ready = new Map<string, any>(Object.values(all).filter((i) => i.kind === 'sound').map((i) => [i.id, new Clip(i.id, i.data, noise(1.3), 32000)]));
     g.assets = { source: { items: all }, used: new Set(), has: (id: string) => ready.has(id), get: (id: string, k: string, where: string) => { g.assets.item(id, k, where); return ready.get(id); }, item: (id: string, _k: string, where: string) => { if (!all[id]) throw new Error(`${where}: there is no "${id}"`); return all[id]; }, load: async () => undefined };
-    g.sky = { wind: { speed: 1 }, falling: 0 }; g.player = { person: null, fear: 0, speed: 1, tired: 0 }; g.ui = { subtitle: (t: string) => g.said.push(t) }; g.cam = { position: V(0, 1.6, 0), quaternion: new THREE.Quaternion(), holder: null }; g.engine = { view: { model: MODELS.hi8, electronics: { zoom: 1, damage: 0 } } }; g.after = () => undefined;
-    const s = new Sound(g); g.sound = s; return { g, s, run: (secs: number) => { for (let i = 0; i < Math.round(secs * 60); i++) { g.time += 1 / 60; s.step(1 / 60); } } };
+    g.sky = { wind: { speed: 1 }, falling: 0 }; g.player = { person: null, fear: 0, speed: 1, tired: 0 }; g.ui = { subtitle: (t: string) => g.said.push(t) }; g.cam = { position: V(0, 1.6, 0), quaternion: new THREE.Quaternion(), holder: null }; g.engine = { view: { model: MODELS.hi8, electronics: { zoom: 1, damage: 0 } } }; g.after = () => undefined; Object.assign(g, more);
+    const s = new Sound(g); g.sound = s; return { g, s, run: (secs: number, each?: (i: number) => void) => { for (let i = 0; i < Math.round(secs * 60); i++) { g.time += 1 / 60; g.engine.scripts?.step(1 / 60); s.step(1 / 60); each?.(i); } } };
   }
   test('sounds end by the clock of the game, loops when they are told to', () => { const { s, run } = make(), a = s.play('bell', { at: [0, -34.3] }), b = s.play('hum', { at: [2, 0], loop: true }); run(1.2); assert.equal(a.done, false, 'still on its way for 0.1 s'); run(0.4); assert.equal(a.done, true); assert.equal(b.done, false); b.stop(0.1); run(0.1); assert.equal(b.done, true); });
   test('play and stop with a fade in one breath is heard and fades; stop alone is silent', () => {
@@ -339,19 +364,19 @@ describe('g.sound', () => {
     const items = loadIndex(), source = fs.readFileSync(new URL('../engine/src/sound/handling.ts', import.meta.url), 'utf8'); for (const [, id] of source.matchAll(/'([a-z]+_[a-z_]+|rummage|curtain|blinds|coins|dishes|zipper|paper)'/g)) assert.ok(items[id] && !items[id].hidden, id);
     // What a house or a person offers by itself has its own sound already.
     for (const f of fs.globSync(new URL('../engine/src/**/*.ts', import.meta.url).pathname)) for (const [, label] of fs.readFileSync(f, 'utf8').matchAll(/usable\([^\n]*?label: ['`]([^'`]+)['`]/g)) if (!/^What hands|handling\.ts$/.test(f)) assert.deepEqual(handling(label), { once: null, search: null }, `${path.basename(f)}: ${label}`);
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gecam-hands-')), carries = (text: string) => { fs.writeFileSync(path.join(dir, 'game.ts'), text); return mayHappen(dir, items, new Set()); };
+    const dir = folder('hands'), carries = (text: string) => { fs.writeFileSync(path.join(dir, 'game.ts'), text); return mayHappen(dir, items, new Set()); };
     assert.deepEqual(carries("g.player.usable(box, { label: 'Search', hold: 1.4, use }); g.player.usable(cold, { label: `Open the ${name}`, use }); const name = 'fridge';"), ['fridge_open', 'rummage', 'cloth_move']); assert.deepEqual(carries("g.player.usable(rose, { label: 'Lead her out', when: () => (rose.ready ? true : false), use: () => { say('Search'); } }); g.people.order('Police! Search warrant!'); const goal = 'Take the keys';"), [], 'where every prompt is written out, other texts are none'); assert.deepEqual(carries("g.player.usable(box, { use, label: 'Search' }); g.player.usable(cold, { label: open ? 'Open the fridge' : 'Shut it', use });"), ['fridge_open', 'fridge_close', 'rummage', 'cloth_move'], 'one that depends');
     assert.deepEqual(carries("ray.say('Search the drawer, close the window, I will take the pills and open the fridge.');"), []);
     assert.deepEqual(handled("say('Whatever you do, do not open that drawer or the fridge tonight.')"), [], 'long ones are talk');
   });
   test('a world that is the same in every run carries the steps for the ground it has, and no snow', () => {
-    const items = loadIndex(), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gecam-ground-')), carries = (ground: Set<string> | null) => { fs.writeFileSync(path.join(dir, 'game.ts'), 'g.player.walk({ at: [0, 0] });'); return new Set(mayHappen(dir, items, new Set(['people']), ground)); }, all = carries(null), house = carries(new Set(['tile', 'asphalt', 'wood']));
+    const items = loadIndex(), dir = folder('ground'), carries = (ground: Set<string> | null) => { fs.writeFileSync(path.join(dir, 'game.ts'), 'g.player.walk({ at: [0, 0] });'); return new Set(mayHappen(dir, items, new Set(['people']), ground)); }, all = carries(null), house = carries(new Set(['tile', 'asphalt', 'wood']));
     for (const id of ['step_snow', 'step_mud', 'step_sand', 'step_gravel', 'step_gravel_run', 'step_leaves', 'step_forest', 'step_water', 'crawl_brush', 'twig_snap', 'shovel_dirt', 'splash']) assert.ok(all.has(id) && !house.has(id), id);
     for (const id of ['step_wood', 'step_wood_hollow', 'step_tile', 'step_concrete', 'step_concrete_run', 'step_carpet', 'step_glass', 'body_fall', 'impact_thud', 'glass_break']) assert.ok(house.has(id), id); // what lies about, breaks or falls is heard in every house
     const yard = carries(new Set(['grass'])); assert.ok(yard.has('step_grass') && yard.has('twig_snap') && yard.has('shovel_dirt') && !yard.has('step_snow') && !yard.has('splash'));
   });
   test('where every car only stands there nobody carries drivers, tyres and starters along', () => {
-    const items = loadIndex(), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gecam-parked-')), left = (source: string, ...more: string[]) => { fs.writeFileSync(path.join(dir, 'game.ts'), source); return unmanned(dir, items, ['sedan_us', 'police_us', ...more, 'driver_suit', 'arms_suit'], more) as Set<string>; }, stands = "g.vehicles.add('sedan_us', { at: [0, 0], parked: true }); /* nobody is the driver here */ g.ui.tell('The boards creak. Traffic: none.'); ";
+    const items = loadIndex(), dir = folder('parked'), left = (source: string, ...more: string[]) => { fs.writeFileSync(path.join(dir, 'game.ts'), source); return unmanned(dir, items, ['sedan_us', 'police_us', ...more, 'driver_suit', 'arms_suit'], more) as Set<string>; }, stands = "g.vehicles.add('sedan_us', { at: [0, 0], parked: true }); /* nobody is the driver here */ g.ui.tell('The boards creak. Traffic: none.'); ";
     assert.ok(!left(stands, 'driver_suit').has('driver_suit')); const out = left(stands, 'tire_skid'); for (const id of ['arms_suit', 'arms_police', 'driver_suit', 'driver_police', 'tire_squeal', 'car_start', 'car_crash']) assert.ok(out.has(id), id); for (const id of ['tire_skid', 'car_horn', 'glass_break', 'sedan_us']) assert.ok(!out.has(id), id); assert.ok(out.has('siren_wail') && !left(`${stands} cruiser.siren = true;`).has('siren_wail'));
     for (const more of ['g.player.drive(car);', 'g.player.boards = [car];', "g.vehicles.add('sedan_us', { driver: 'traffic' });", 'car.parked = false;', "car.mount('dash');"]) assert.equal(left(stands + more).size, 0, more);
   });
@@ -370,6 +395,54 @@ describe('g.sound', () => {
     for (const script of [false, true]) { const d = lab(), own = () => d.s.play('bell'); d.p.usable([0, 1, -1.5], { label: 'Open the drawer', use: () => (script ? undefined : void own()) }); d.go(0.2); d.press(); d.go(1 / 60); d.go(0.5, () => { if (script) own(); }); assert.deepEqual(d.seen, ['bell'], script ? 'from a script, one step later' : 'at once'); }
     const e = lab(); e.p.usable([0, 1, -1.5], { label: 'Open the drawer', use: () => void e.s.play('bell', { at: [0, 1, -40] }) }); e.go(0.2); e.press(); e.go(0.2); assert.deepEqual(e.seen, ['bell', 'drawer_open'], 'a bell far away is another matter');
   });
+  test('two sequences whose lines wait for each other both come to an end', () => {
+    const { g, s, run } = make(); g.engine.scripts = new Scripts(); const at = (z: number) => ({ position: V(0, 1.6, z) }), say = (t: string, z: number) => s.speak(t, { voice: 'man', at: at(z), must: true }), ends: string[] = [];
+    g.engine.scripts.run(function* () { yield say('Somebody talks already.', -1); }); g.engine.scripts.run(function* () { yield 0.2; say('Far.', -10); yield say('Near.', -2); ends.push('A'); }); g.engine.scripts.run(function* () { yield 0.4; yield say('Other.', -3); ends.push('B'); });
+    run(20); assert.deepEqual([...g.said].sort(), ['Far.', 'Near.', 'Other.', 'Somebody talks already.']); assert.deepEqual(ends.sort(), ['A', 'B']);
+  });
+  test('any number of sounds is heard, and none of them breaks the others', () => {
+    const { s, run } = make(); s.listen(); for (let i = 0; i < 600; i++) s.play('hum', { at: [i % 10, -3 - (i % 7)], loop: true, gain: 0.3 }); run(0.5); s.play('bell', { at: [0, -2] }); run(0.5); const t = s.heard(); assert.ok(t.curve.every((c) => Number.isFinite(c[1]))); assert.ok(t.heard.some((h) => h.what === 'bell'));
+  });
+  test('a broken number for rate or loudness is named where it is set, and silences nobody', () => {
+    const { s, run } = make(); s.listen(); s.play('hum', { at: [0, -2], loop: true }); const b = s.play('bell', { at: [0, -2] }); for (const x of [-1, NaN]) assert.throws(() => { b.rate = x; }, /the rate is set to/); assert.throws(() => { b.gain = Infinity; }, /the gain is set to Infinity/); b.gain = -1; assert.equal(b.gain, 0); b.stop(NaN); run(0.2); assert.equal(b.done, true); run(0.5); assert.ok(s.level2 > 35, `${s.level2}`);
+  });
+  test('the microphone is where the picture of this page is taken, also when the first player sits elsewhere', () => {
+    const mine = { position: V(50, 1.6, 0), quaternion: new THREE.Quaternion(), holder: null }, g0 = { position: V(0, 1.6, 0), quaternion: new THREE.Quaternion(), holder: null }, { s, run } = make({}, { looks: [{ cam: mine }], lenses: [g0, mine] }); run(0.1); near((s as any).ear.x, 50, 0.01); s.play('hum', { at: [50, -2], loop: true }); run(0.5); assert.ok(s.level2 > 40, `${s.level2}`);
+  });
+  test('what is said while the world is made is heard at once where the camera then stands', () => {
+    const { g, s, run } = make(); const h = s.play('bell', { at: [700, -1] }); g.cam.position.set(700, 1.6, 0); run(1 / 60); assert.ok((s as any).sources[0].t > -0.1, `${(s as any).sources[0]?.t}`); run(0.3); assert.equal(h.done, false); assert.ok(s.level2 > 60);
+  });
+  test('how loud it is in the car does not depend on whether anybody listens', () => {
+    const level = (listens: boolean) => { const { g, s, run } = make(), car = { id: 'coupe_jp', position: V(0, 0, 0), heading: 0, speed: 50, half: [0.85, 0.65, 2.2], object: new THREE.Object3D() }; g.cam.position.set(0, 1.1, 0); g.made = new Map([['vehicles', { all: [car] }]]); if (listens) s.listen(); run(1); return s.level2; };
+    near(level(false), level(true), 0.01); assert.ok(level(false) > 60, `${level(false)}`);
+  });
+  test('an aircraft is a cabin too, with its own drone', () => {
+    const plane = { id: 'bush_plane', position: V(0, 0, 0), heading: 0, speed: 50, airspeed: 50, object: new THREE.Object3D(), shelters: () => true }, { g, s, run } = make(); g.made = new Map([['vehicles', { all: [], flying: [plane] }]]); s.listen(); run(1); assert.equal((s as any).inside === plane, true); assert.equal((s as any).road?.kind, 'cabinAir');
+  });
+  test('of two cabins on one screen the faster one is heard', () => {
+    const energy = (fast: number) => { const car = (x: number, speed: number) => ({ id: 'coupe_jp', position: V(x, 0, 0), heading: 0, speed, half: [0.85, 0.65, 2.2], object: new THREE.Object3D() }), cams = [0, 60].map((x) => ({ position: V(x, 1.1, 0), quaternion: new THREE.Quaternion(), holder: null })), { g, s, run } = make({}, { looks: cams.map((cam) => ({ cam })), lenses: cams }); g.present = [g.player, { ...g.player }]; g.cam = cams[0]; g.made = new Map([['vehicles', { all: [car(0, fast ? 0 : 40), car(60, fast ? 40 : 0)] }]]); s.listen(); run(0.5); return dB(Math.sqrt((s as any).engineE)); };
+    near(energy(0), energy(1), 1);
+  });
+  test('a sound that stands still stays where it is, however often the camera cuts', () => {
+    const { g, s, run } = make(), h: any = s.play('hum', { at: [0, 0, 1], loop: true }); run(1 / 60); const y = h.at.y; for (let i = 0; i < 20; i++) { g.cam.position.x = 10 - g.cam.position.x; run(1 / 60); } assert.equal(h.at.y, y);
+  });
+  test('a recording that goes round without marks is as loud to the game as it is to the player', () => { const { s, run } = make({ honk: { id: 'honk', kind: 'sound', data: { spl: 90, pa: 3, takes: [[0, 0.3], [0.4, 0.6]] } } }); s.play('honk', { at: [0, 0, 1], loop: true }); run(1); const first = s.level2; run(3); near(s.level2, first, 4); });
+  test('a click begins with its first moment and is heard, however short it is; and the report names it', () => {
+    const from: number[] = [], { s, run } = make({ click: { id: 'click', kind: 'sound', data: { spl: 80, pa: 1, takes: [[0.2, 0.042]] } } }), real = make({ click: { id: 'click', kind: 'sound', data: { spl: 80, pa: 1, takes: [[0.2, 0.042]] } } }); (s as any).out = { holds: new Set(), send: (m: any) => m.start && from.push(m.start.from / 32000) }; s.play('click', { rate: 3 }); run(1 / 60); assert.deepEqual(from.map((x) => +x.toFixed(3)), [0.2]);
+    real.s.listen(); real.s.play('click', { rate: 3, at: [0, 1.5, -0.5] }); real.run(0.25); const t = real.s.heard(); assert.deepEqual([t.heard.map((h) => h.what), t.missed.length], [['click'], 0]);
+  });
+  test('a radio sounds the same in every run, and the recordings of a run go with it', () => {
+    const levels = [0, 1, 2].map(() => { const { s, run } = make(), forgot: number[] = []; (s as any).out = { holds: new Set(), send(m: any) { if (m.buf) this.holds.add(m.buf); if (m.forget) forgot.push(...m.forget); } }; s.speak('We have lost them.', { voice: 'pilot', radio: 'far' }); run(0.6); const l = s.level2; s.end(); assert.ok(forgot.length > 0, 'its murmurs stay behind'); return l; }); near(levels[1]!, levels[0]!, 1e-6); near(levels[2]!, levels[0]!, 1e-6);
+  });
+  test('whoever left the world is forgotten here as well', () => { const { g, s } = make(), all: any[] = []; g.made = new Map([['people', { all }]]); for (let i = 0; i < 5; i++) { const p = { name: `A${i}`, voice: 'man', position: V(0, 0, 0), say() {}, gone: false }; all.push(p); s.prepare('Wait.', { at: p, voice: 'man' } as any); all.pop(); p.gone = true; } s.step(1 / 60); assert.equal((s as any).people.size, 0); });
+  test('another voice may speak at the place of somebody, and its words are written down; a megaphone is heard from where he stands', () => {
+    const { g, s, run } = make(), cop: any = { name: 'cop', voice: 'man', position: V(0, 0, -4), say() {} }; s.speak('Hello.', { voice: 'woman_dispatcher', at: cop, name: 'Operator' } as any); run(0.5); assert.deepEqual(s.wanted().lines.map((l: any) => [l.voice, l.who]), [['woman_dispatcher', undefined]]); assert.deepEqual(g.said, ['Hello.']);
+    const loud = make(); loud.s.speak('Come out!', { voice: 'man', at: cop, radio: 'megaphone' } as any); loud.run(0.1); assert.equal((loud.s as any).sources[0].place, 'world');
+  });
+  test('a cut to right beside a sound takes the wall away', () => {
+    const { g, s, run } = make(), wall = new THREE.Mesh(new THREE.BoxGeometry(6, 4, 0.3), new THREE.MeshStandardMaterial()); wall.position.set(0, 2, -5); g.world.add(wall, { surface: 'concrete' }); s.play('bell', { at: [0, 1, -10] }); run(0.1); const src = (s as any).sources[0]; assert.ok(src.way.db > 5); g.cam.position.set(0, 1.2, -9.5); run(1 / 60); assert.equal(src.way.db, 0);
+  });
+  test('where the browser lets no sound code in, nothing piles up', async () => { const d = Object.create(Desk.prototype) as any; Object.assign(d, { context: { audioWorklet: { addModule: () => Promise.reject(new Error('blocked')) } }, waiting: [], studio: null, mute: false }); d.send({ a: 1 }); await assert.rejects(() => d.load('x', 'y')); for (let i = 0; i < 60; i++) d.send({ i }); assert.equal(d.waiting.length, 0); });
   test('mistakes explain themselves', () => {
     const { s } = make(); assert.throws(() => s.speak('Hi there', { voice: 'man_gravle' }), /man_gravel/); assert.throws(() => s.speak('', { voice: 'man' }), /what is said/); assert.throws(() => s.speak('[whisper]', { voice: 'man' }), /stage direction/); assert.throws(() => s.speak('Hi', { voice: 'man', radio: 'polcie' as any }), /police/); assert.throws(() => s.speak('Hi', { voice: 'man', interrupt: true }), /over: true/); assert.throws(() => s.speak('Hi', { voice: 'man', at: [0, 1], over: true, interrupt: true }), /commentary booth/); assert.throws(() => s.engine('truk', { position: V(0, 0, 0) }), /truck/); assert.throws(() => s.engine('truck', undefined as any), /vehicle/); assert.throws(() => s.contact('stepp' as any, 'wood', V(0, 0, 0)), /step/); assert.throws(() => s.contact('step', 'woood' as any, V(0, 0, 0)), /wood/); assert.throws(() => s.play('bell', { volume: 2 } as any), /unknown option "volume"/);
   });

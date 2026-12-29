@@ -12,6 +12,8 @@ export interface Pane {
   at: Part;
   /** Lies exactly on it in the page; what is written over the picture hangs beside it. Null where there is no page. */
   readonly peg: HTMLElement | null;
+  /** What part of its next picture is due, for a machine that takes fewer of them than the quickest on the screen. */
+  owed: number;
 }
 /** What a part of a run says about one of these pictures: it arranges what is drawn for one lens only, and names what this lens does not see, while light, shadows and mirrors go on seeing it. */
 export interface Looks { through?(view: View, eye: Eye, dt: number): void; unseen?(view: View): readonly (Object3D | null | undefined)[] }

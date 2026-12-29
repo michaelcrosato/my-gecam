@@ -38,7 +38,7 @@ challenges: {
 - `kind`: a **moment** lasts `seconds` 3 to 15; a game has five of them or none, and three are played in a row. **short** up to 150 s, **medium** 300, **long** 600: one is enough.
 - Three sorts of goal: reach `target` (over as soon as `watch` gives it), `lasts: true` (hold out; seconds are counted), `most: true` (as much as possible; `target` is what a good first try makes, and when the time is up without it the page says so and calls nobody a loser).
 - `goal` also stands on the screen, from the countdown on; in a moment nothing else does, whatever the game itself passes to `g.ui.goal`. How it is done, which keys, belongs into one `g.ui.tell` in `set`: it follows as soon as the clock runs. `watch` starts at 0 and says how far he has got also when he fails. `args` and `from` give `build` what `g.args` and `g.from` are, to begin further in. `g.challenge` is its name, or null.
-- Where it begins with a cut or a move, `skip: 0.5` lets half a second go by unseen first: friends look at that picture during the countdown, and people need a moment to stand still.
+- Where it begins with a cut or a move, `skip: 0.5` lets half a second go by unseen first, in which nothing is won or lost: friends look at that picture during the countdown, and people need a moment to stand still.
 - If the game ends itself meanwhile, by `g.end` from wherever, that is the end of the challenge too, and its `won` decides.
 - `verb` is one of 52in1's thirty: aim balance block build catch climb collect defeat defend destroy dodge drift escape find fly hide hit jump land park race reach score shoot sneak solve steer stop survive throw.
 - Most people reach it at the first try, but not nearly all. The autopilot has to win it, in four worlds; where it would not, write one beside it: `autopilot(g, s, pad)`. Nobody wins by doing nothing or holding one button.
@@ -50,7 +50,7 @@ clips: {
   'caught by the light': { seconds: 12, challenge: 'battery', skip: 4 },   // skip: seconds that go by unseen first
 },
 ```
-Without them it plays the beginning and what comes after each `g.checkpoint(...)`. In clips `g.demo`, `g.cheat.safe` and `g.cheat.endless` are true: nothing the engine decides hurts him and nothing runs out. What your own
+Without them it plays the beginning and what comes after the first six `g.checkpoint(...)`. In clips `g.demo`, `g.cheat.safe` and `g.cheat.endless` are true: nothing the engine decides hurts him and nothing runs out. What your own
 code decides may ask: `if (caught && !g.cheat.safe) g.end(...)`. In the page `window.attract.clips` lists them and `await window.attract.play('the stairs')` shows one; `?noui` in the address leaves nothing over the picture but what the
 camera itself writes, `?noui=all` not even that.
 

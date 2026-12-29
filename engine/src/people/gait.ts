@@ -1,7 +1,7 @@
 import type { Clip } from './clips.ts';
 
 /** One walk or run, measured: how fast it goes and when its feet come down. */
-interface Pace { clip: Clip; speed: number; cycles: number; length: number; stay: number }
+export interface Pace { clip: Clip; speed: number; cycles: number; length: number; stay: number }
 const wrap = (x: number) => x - Math.floor(x);
 
 /**

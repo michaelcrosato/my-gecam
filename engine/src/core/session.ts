@@ -200,11 +200,11 @@ export class Session {
   /** All who are still on their way: a round of 52in1 may begin with somebody whom the title does not show. */
   everybody(): Promise<void> { return this.gather(NEVER); }
   private given = new WeakSet<object>();
-  /** The card gets everything back, and the lighter engine begins anew: that takes a tenth less room. The things themselves are still here, and go to the card once more. */
+  /** The card gets everything back, and the lighter engine begins anew: that takes a tenth less room. The things themselves are still here, and go to the card once more. What was recorded for a clip lies on the card that is gone. */
   private async yields(): Promise<boolean> {
-    const make = this.lighter; this.lighter = null; if (!make) return false; const { flashes } = this.engine; await this.engine.idle(); this.engine.device.destroy();
+    const make = this.lighter; this.lighter = null; if (!make) return false; const { flashes } = this.engine; await this.engine.idle(); if (this.engine.panes.length > 1) this.engine.divide(1); this.engine.device.destroy(); if (this.clip) { this.clip.close(); this.clip = null; this.wantsClip = true; }
     const next = await make().catch(() => null); if (!next) return false; // not even that: what the first one has said stands
-    this.engine = next; next.flashes = flashes; this.given = new WeakSet(); this.onEngine?.(); void this.handOver(); return true;
+    this.engine = next; next.flashes = flashes; if (this.readings.on) next.gpu.profile = true; this.given = new WeakSet(); this.onEngine?.(); void this.handOver(); return true;
   }
   /** Everybody is there whom the build asks for up to its next `yield`; and whom the first step asks for; and at last whoever comes later. */
   private async gather(part: number): Promise<void> { const { assets } = this; assets.part = part; if (!assets.waiting) return; await assets.until(part); if (!assets.waiting) Assets.hurry = false; void this.handOver(); }
@@ -227,10 +227,10 @@ export class Session {
     if (!this.round && !this.asPlayer && this.screens?.scene) this.scene = demo ? this.screens.scene() : null; // the title plays one scene after the other, a player the game itself; tools say what they want
     seed ??= this.nextSeed(demo, from, nth);
     this.bad = 0; if (!demo) this.flops = 0;
-    const { tries, fresh, lastSeed } = this, never = (): void => { this.tries = tries; this.fresh = fresh; this.lastSeed = lastSeed; this.stage = null; };
+    const { tries, fresh, lastSeed } = this, kept = this.saved.all, never = (): void => { this.tries = tries; this.fresh = fresh; this.lastSeed = lastSeed; this.stage = null; this.saved.back(kept); };
     /** Somebody was still on his way, and is there by now; or the card was full, and there is an engine that needs less. */
     const mends = async (e: unknown): Promise<boolean> => { if (off.aborted) return false; if (e instanceof StillComing) { await orOff(this.everybody(), off); return true; } return e instanceof CardFull && this.yields(); };
-    try { for (;;) try { await this.build(demo, seed, from, past, off); break; } catch (e) { if (!(await mends(e))) throw e; never(); } } catch (e) { if (off.aborted) never(); else { this.flops = 9; this.engine.opened(); } throw e; }
+    try { for (;;) try { await this.build(demo, seed, from, past, off); break; } catch (e) { if (!(await mends(e))) throw e; never(); } } catch (e) { if (off.aborted) never(); else { this.saved.back(kept); this.flops = 9; this.engine.opened(); } throw e; }
     this.debt = 0; this.last = 0; this.rest(false);
     this.screens?.show(this.phase, this);
   }
@@ -244,7 +244,7 @@ export class Session {
     this.result = null; this.after = 0; this.debt = 0; this.pausedBy = null;
     const { scene } = this, id = scene?.challenge, is = id === undefined ? null : this.spec.challenges?.[id] ?? fail('session', `there is no challenge "${id}"`, known(this.spec, id)); from = structuredClone(is?.from ?? scene?.from ?? from);
     this.run = new GameRun(this.spec, this.engine, this.input, this.assets, demo && !this.asPlayer, { ...this.args, ...scene?.args, ...is?.args }, from, demo, this.saved, seed, demo ? (this.asPlayer && typeof this.spec.seed !== 'number' ? Math.max(0, seed - 1) : 0) : this.tries, table);
-    this.run.round = this.round?.part ?? null; this.run.challenge = id ?? null; this.trial = is && new Trial(id!, is, this.round?.round.limit);
+    this.run.round = this.round?.part ?? null; this.run.challenge = id ?? null; this.trial = is && new Trial(id!, is, this.round?.round.limit); if (this.trial) this.trial.shut = !!is!.skip && !scene?.skip;
     this.choices.begin(this.run); this.dev.begin(this.run, past?.marked); this.marks = past?.choices && past.choices !== this.choices.mark ? [...new Set(`${past.choices} ${this.choices.mark}`.trim().split(' '))].sort().join(' ') : this.choices.mark; this.saved.locked = this.run.demo || this.dev.marked; this.best = this.highest; if (!demo) { this.tries++; if (from === null) this.fresh++; this.lastSeed = seed; }
     this.run.onCheckpoint = (name, data) => {
       this.dev.places.delete(name); this.dev.places.set(name, { data: structuredClone(data), seed }); if (this.run.demo || this.run.play.how === 'versus') return;
@@ -263,7 +263,7 @@ export class Session {
     for (const c of this.run.lenses as any[]) if (c.holder) { c.holder.shake = this.settings.value.shake; c.holder.step(1 / 60, c.eye); } // the lens is where it belongs before anything looks for it
     this.input.update(0); for (const i of this.others) i.update(0);
     await this.engine.first(Assets.complete(), this.dark); off.throwIfAborted(); this.run.follow();
-    this.run.unseen = true; await inSlices(this.skip(Math.round((scene?.skip ?? is?.skip ?? 0) * 60)), off); this.run.unseen = false; if (this.trial && is?.skip && !scene?.skip) this.trial.from = this.run.time;
+    this.run.unseen = true; await inSlices(this.skip(Math.round((scene?.skip ?? is?.skip ?? 0) * 60)), off); this.run.unseen = false; if (this.trial?.shut) { this.trial.shut = false; this.trial.from = this.run.time; }
     this.round?.cast(this.run, this.state);
     await orOff(this.everybody(), off); if (this.dark) { this.engine.scene.updateMatrixWorld(); this.engine.opened(); } else await this.engine.warmUp((id) => void this.enter(id)); off.throwIfAborted(); this.engine.leave(); void this.enter(null); this.settings.doubt(false);
     this.phase = demo ? 'title' : 'play';
@@ -316,9 +316,9 @@ export class Session {
   }
   /** On every copy of a shared world: what follows from the state for eyes and ears. */
   private shows(dt: number): void { const { run } = this; if (this.spec.show) for (const s of run.seats) if (!s.gone && !run.over) this.guard('show', () => run.as(s, () => this.spec.show!(run.root, this.state, dt))); }
-  /** After every step of a challenge: how far he has got, and whether it is over. If the game itself comes to an end, that is its end as well. */
+  /** After every step of a challenge: how far he has got, and whether it is over. If the game itself comes to an end, that is its end as well, and goes as the game says. */
   private judge(t: Trial): void {
-    const { run } = this, own = run.over, w = this.guard(`challenge "${t.id}": watch`, () => t.is.watch?.(run as any, this.state)), v = t.step(run.time - t.from, w) ?? (own && t.end(own.won)); if (!v || (run.demo && !own)) return; // a scene of the title shows how it is done, and goes on
+    if (t.shut) return; const { run } = this, own = run.over, w = this.guard(`challenge "${t.id}": watch`, () => t.is.watch?.(run as any, this.state)), v = t.step(run.time - t.from, w, own ? !!own.won : undefined); if (!v || (run.demo && !own)) return; // a scene of the title shows how it is done, and goes on
     run.over = null; run.end({ won: v.won ?? v.score >= v.target, title: own?.title, lines: [`${v.score} of ${v.target} ${v.label}`] }); if (t.is.most && !own && !(w && typeof w === 'object' && w.lost)) (run as { over: Results | null }).over!.timed = true;
   }
   /** Errors in a game's own code say which function they came from. */

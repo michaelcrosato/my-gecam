@@ -299,7 +299,7 @@ export class Hud {
     this.spot = to; el.dataset['at'] = to ? 'here' : 'off';
     if (to) { const edge = `${((to.right ? on.W - on.right + 1 : on.left + 1) / on.W) * 100}%`; Object.assign(el.style, { top: `${(to.y / on.H) * 100}%`, left: to.right ? 'auto' : edge, right: to.right ? edge : 'auto', textAlign: to.right ? 'right' : 'left' }); el.dataset['side'] = to.right ? 'right' : 'left'; el.getAnimations().forEach((a) => { if (a instanceof CSSAnimation) { a.cancel(); a.play(); } }); }
   }
-  show(on: boolean): void { for (const p of this.parts) p.show(on); this.root.hidden = !on; this.dirty = true; if (this.open?.menu) this.open.menu.el.hidden = !on; this.useOnPaper(on && this.leaf !== null); }
+  show(on: boolean): void { for (const p of this.parts) p.show(on); this.root.hidden = !on; this.dirty = true; if (this.open?.menu) this.open.menu.el.hidden = !on; this.useOnPaper(on); }
 
   /** What to do next, in the game's own language: it is compared and timed by that, and shown in the player's. */
   goal(text: string | null): void {
@@ -380,10 +380,11 @@ export class Hud {
       else if (input.pressed('uiAccept') || input.pressed('uiNext') || (flip > 0 && this.leaf!.at < this.leaf!.of) || (this.usual && input.consume('interact'))) o.turn(1);
     });
     const by = input.latest; this.dropOffers(); this.root.append(el); input.pushUi();
-    this.leaf = { el, at: 1, of: 1, end: () => { off.abort(); unhook(); this.useOnPaper(false); el.remove(); input.popUi(); this.dirty = true; } };
-    this.useOnPaper(true, by);
+    this.leaf = { el, at: 1, of: 1, by, end: () => { off.abort(); unhook(); this.useOnPaper(false); el.remove(); input.popUi(); this.dirty = true; } };
+    this.useOnPaper(true);
   }
-  private leaf: { el: HTMLElement; at: number; of: number; end(): void } | null = null;
+  /** `by`: the button that was down when it came up. */
+  private leaf: { el: HTMLElement; at: number; of: number; by: string | null; end(): void } | null = null;
   /** Which sheet is up: the line over it says what a press does now. */
   reads(at: number, of: number): void {
     const l = this.leaf; if (!l) return;
@@ -395,14 +396,12 @@ export class Hud {
   set brief(on: boolean) { this.stage.dataset['says'] = on ? 'yes' : 'no'; }
   /**
    * The game's "use" button picked the sheet up, so it works on it as well, though all other actions of the game rest: but for the one that has brought this sheet up, Tab or the touchpad for a map.
-   * That one puts it away again.
+   * That one puts it away again, also after a pause. They are known by their full names: in a game with two sets of controls "interact" is one of two, and lent twice under both names it would never be given back.
    */
-  private useOnPaper(on: boolean, by: string | null = null): void {
-    if (!on && this.opener) { this.input.need(this.opener.id, null, 'ui.note').modes = this.opener.modes; this.opener = null; }
-    if (on && by && by !== 'interact') { const a = this.input.need(by, null, 'ui.note'); this.opener = { id: a.id, modes: a.modes }; a.modes = ['ui']; }
-    if (on === (this.usual !== null) || (on && !this.input.actionNames().includes('interact'))) return;
-    const a = this.input.need(on ? 'interact' : this.usual!.id, null, 'ui.note');
-    if (on) { this.usual = { id: a.id, modes: a.modes }; a.modes = ['ui']; } else { a.modes = this.usual!.modes; this.usual = null; }
+  private useOnPaper(on: boolean): void {
+    const { input } = this, lend = (id: string): { id: string; modes: string[] | null } => { const a = input.need(id, null, 'ui.note'), { modes } = a; a.modes = ['ui']; return { id, modes }; };
+    for (const x of [this.opener, this.usual]) if (x) input.need(x.id, null, 'ui.note').modes = x.modes; this.opener = this.usual = null; if (!on || !this.leaf) return;
+    const use = input.actionNames().includes('interact') ? input.need('interact', null, 'ui.note').id : null, { by } = this.leaf; if (use) this.usual = lend(use); if (by && by !== use) this.opener = lend(by);
   }
   private usual: { id: string; modes: string[] | null } | null = null;
   private opener: { id: string; modes: string[] | null } | null = null;
@@ -470,7 +469,7 @@ export class Hud {
     this.stage.style.setProperty('--held', '0');
   }
 
-  private word(el: HTMLElement, kind: Kind, text: string, input = this.input): void { const said = show(kind, text); this.texts = this.texts.filter((t) => t.el.isConnected || t.el === el); this.texts.push({ el, text: said, input }); this.set(el, said, input); }
+  private word(el: HTMLElement, kind: Kind, text: string, input = this.input): void { const said = show(kind, text); this.texts = this.texts.filter((t) => t.el.isConnected && t.el !== el); this.texts.push({ el, text: said, input }); this.set(el, said, input); }
   private set(el: HTMLElement, text: string, input: Input<any>): void { el.innerHTML = spoken(input, text); keepTogether(el); this.dirty = true; }
   private fit(el: HTMLElement): void { const card = el.closest<HTMLElement>('.notice'); if (el === this.goalEl) hug(el, el); else if (card) hug(card, el); }
   /** The player picked up something else: every button named on screen changes with it. */

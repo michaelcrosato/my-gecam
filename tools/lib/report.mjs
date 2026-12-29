@@ -12,7 +12,8 @@ export default new Transform({
   flush(done) {
     inner.end(() => {
       const list = [...took].sort((a, b) => b[1] - a[1]); this.push(`\nSeconds per file: ${list.map(([f, s]) => `${f.replace('.test.ts', '')} ${Math.round(s)}`).join(', ')}\n`);
-      if (process.env.GC_TIMES) fs.writeFileSync(process.env.GC_TIMES, JSON.stringify(Object.fromEntries(list.map(([f, s]) => [f, Math.max(1, Math.round(s))]).sort()), null, 1) + '\n'); done();
+      // One part of the tests knows nothing of the others: their times stay, but not those of files that are gone.
+      if (process.env.GC_TIMES) { let had = {}; try { had = JSON.parse(fs.readFileSync(process.env.GC_TIMES, 'utf8')); } catch { /* the first time */ } const all = { ...had, ...Object.fromEntries(list.map(([f, s]) => [f, Math.max(1, Math.round(s))])) }; fs.writeFileSync(process.env.GC_TIMES, JSON.stringify(Object.fromEntries(Object.entries(all).filter(([f]) => took.has(f) || fs.existsSync(path.resolve(import.meta.dirname, '../../tests', f))).sort()), null, 1) + '\n'); } done();
     });
   },
 });

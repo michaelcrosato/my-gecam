@@ -6,10 +6,12 @@ const KEYS: Record<Kind, [seconds: number, spring: number, thump: number, body: 
   move: [0.014, 3400, 260, 0.25, 0.16], change: [0.016, 2700, 240, 0.35, 0.2], select: [0.05, 1900, 120, 0.9, 0.5], back: [0.045, 1300, 95, 0.9, 0.42],
 };
 
+/** Milliseconds without a click after which nobody is in a menu any more. Not less: to wake up takes a moment, and the click would come late. */
+const QUIET = 10000;
 /** The keys of the deck: small mechanical clicks for menus, made on the spot. Silent until the player has touched the page. */
 export class Clicks {
   private context: AudioContext | null = null;
-  private noise: AudioBuffer | null = null;
+  private noise: AudioBuffer | null = null; private rest: ReturnType<typeof setTimeout> | undefined;
   play(kind: Kind): void {
     if (Desk.keys <= 0 || !navigator.userActivation?.hasBeenActive || typeof AudioContext === 'undefined') return;
     const c = (this.context ??= new AudioContext({ latencyHint: 'interactive' })), [seconds, spring, thump, body, gain] = KEYS[kind], t = c.currentTime + 0.002;
@@ -22,5 +24,6 @@ export class Clicks {
     crack.connect(tone).connect(out); low.connect(swell).connect(out); out.connect(c.destination);
     low.frequency.exponentialRampToValueAtTime(thump, t + seconds); swell.gain.setValueAtTime(body, t); swell.gain.exponentialRampToValueAtTime(0.001, t + seconds * 1.6);
     crack.start(t); low.start(t); low.stop(t + seconds * 2); low.onended = () => out.disconnect();
+    clearTimeout(this.rest); this.rest = setTimeout(() => void c.suspend().catch(() => undefined), QUIET); // else it would run beside the game's own sound to the end, on a phone that somebody has put away as well
   }
 }

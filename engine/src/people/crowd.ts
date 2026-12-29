@@ -29,7 +29,7 @@ const PER = 10;
  */
 const NEAR = 24, LARGE = 42, PLACES = 52;
 /** So many heads are named to each lens; its recorder has a few places more, for people with a name (camera/faces.ts). And the cosine of the angle at which somebody looks past a lens so far that it has nothing to hide, a little beyond the recorder's own. */
-const HEADS = 60, TURNED = -0.55;
+const HEADS = 120, TURNED = -0.55;
 interface Motion { base: number; rows: number; seconds: number; length: number }
 export type CrowdDoing = 'walk' | 'stand' | 'cheer' | 'sit';
 interface Member { x: number; y: number; z: number; h: number; size: number; motion: Motion; phase: number; speed: number; want: number; /** Blobs that stand in for him right now, and whether they did in the last picture. */ soft: Blobs | null; share: number; /** How far he is from the nearest lens, as a part of the way at which he is too small to be made of blobs; 9 out of all pictures. And whether he was in one the last time. */ far: number; seen: boolean; /** Carries his head for recorders, while he is so near that his face could be told from others. */ known: Object3D | null; dye: Dye; was: Motion; wasPhase: number; fade: number; goalX: number; goalZ: number; wait: number; look: number; kind: Kind; slot: number; rest: Motion; walk: Motion; run: Motion; ground: number; flee: number; /** How fast he goes compared with others. */ pace: number; /** Whom he is out with, how far to that one's side he keeps, where he goes just now (1 there, 2 on the other side, 3 behind, 0: there is no way to any of them), and whether something stands before him. */ lead: Member | null; side: number; beside: number; stopped: boolean; /** Where he was when he was last looked after. */ hereX: number; hereZ: number }
@@ -153,7 +153,7 @@ export class Crowd {
   }
 
   /** A shot, a crash: everybody runs from it. */
-  scare(at: Vector3, seconds = 9): void { this.panic = seconds; this.from.copy(at); for (const m of this.members) { m.flee = seconds * this.r.range(0.7, 1.3); m.wait = this.r.range(0.1, 0.7); } }
+  scare(at: Vector3, seconds = 9): void { this.panic = seconds; this.from.copy(at); for (const m of this.members) { if (m.flee <= 0) m.want = 0; /* whoever was on his way somewhere stops, or he would go on towards it */ m.flee = seconds * this.r.range(0.7, 1.3); m.wait = this.r.range(0.1, 0.7); } }
 
   /** Changes what somebody does over a third of a second. */
   private change(m: Member, to: Motion, phase: number): void { if (m.motion === to) return; m.was = m.motion; m.wasPhase = m.phase; m.fade = 1; m.motion = to; m.phase = phase; }
@@ -252,9 +252,9 @@ export class Crowd {
   frame(dt: number, end: number): void {
     this.approach(dt, end); this.meet();
     for (const k of this.kinds) {
-      const d = k.data; let moved = false;
-      for (const m of k.members) { const o = m.slot * PER * 4; for (let i = 0; i < 8; i++) d[o + 8 + i] = d[o + i]; moved ||= d[o] !== m.x || d[o + 2] !== m.z || d[o + 3] !== m.h || !this.ready; d[o] = m.x; d[o + 1] = m.y; d[o + 2] = m.z; d[o + 3] = m.h; d[o + 4] = m.motion.base; d[o + 5] = m.motion.rows; d[o + 6] = m.phase - Math.floor(m.phase); d[o + 7] = m.size; for (let i = 0; i < 4; i++) d[o + 32 + i] = d[o + 28 + i]; d[o + 28] = m.was.base; d[o + 29] = m.was.rows; d[o + 30] = m.wasPhase - Math.floor(m.wasPhase); d[o + 31] = m.fade * m.fade * (3 - 2 * m.fade); d[o + 36] = m.share; if (moved) k.shadow.setMatrixAt(m.slot, X.compose(a.set(m.x, m.y, m.z), Q.setFromAxisAngle(UP, m.h), b.setScalar(m.size))); }
-      k.tex.needsUpdate = true; if (moved) k.shadow.instanceMatrix.needsUpdate = true;
+      const d = k.data; let any = false;
+      for (const m of k.members) { const o = m.slot * PER * 4; for (let i = 0; i < 8; i++) d[o + 8 + i] = d[o + i]; const moved = d[o] !== Math.fround(m.x) || d[o + 1] !== Math.fround(m.y) || d[o + 2] !== Math.fround(m.z) || d[o + 3] !== Math.fround(m.h) || !this.ready; any ||= moved; d[o] = m.x; d[o + 1] = m.y; d[o + 2] = m.z; d[o + 3] = m.h; d[o + 4] = m.motion.base; d[o + 5] = m.motion.rows; d[o + 6] = m.phase - Math.floor(m.phase); d[o + 7] = m.size; for (let i = 0; i < 4; i++) d[o + 32 + i] = d[o + 28 + i]; d[o + 28] = m.was.base; d[o + 29] = m.was.rows; d[o + 30] = m.wasPhase - Math.floor(m.wasPhase); d[o + 31] = m.fade * m.fade * (3 - 2 * m.fade); d[o + 36] = m.share; if (moved) k.shadow.setMatrixAt(m.slot, X.compose(a.set(m.x, m.y, m.z), Q.setFromAxisAngle(UP, m.h), b.setScalar(m.size))); }
+      k.tex.needsUpdate = true; if (any) k.shadow.instanceMatrix.needsUpdate = true;
     }
     this.carry();
     this.ready = true;

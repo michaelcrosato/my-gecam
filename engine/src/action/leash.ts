@@ -66,7 +66,7 @@ export class Leash {
     const g = this.g, W = g.world, h = by.heading * RAD, s = Math.sin(h), c = -Math.cos(h), cars = ((g as any).made?.get('vehicles')?.all ?? []) as readonly RoadVehicle[], at = new Vector3(), dir = new Vector3(), floor = W.ground(by.position.x, by.position.z, by.position.y + 1) as { surface: string; none?: true };
     for (const same of [true, false]) for (const [side, back] of [[3.6, 0], [-3.6, 0], [3.6, 6], [-3.6, 6], [0, 9], [0, 14], [3.6, 14], [-3.6, 14]] as const) { // on the same ground as the leader first: that is the road
       const x = by.position.x - c * side - s * back, z = by.position.z + s * side - c * back, f = W.ground(x, z, by.position.y + 1.5) as { y: number; surface: string; none?: true }; if (f.none || Math.abs(f.y - by.position.y) > 1.2 || (same && f.surface !== floor.surface)) continue;
-      at.set(x, f.y + 0.7, z); if (cars.some((o) => o !== car && Math.hypot(o.position.x - x, o.position.z - z) < 3.1) || [0, 1, 2, 3, 4, 5, 6, 7].some((k) => W.ray(at, dir.set(Math.sin(k * 0.785), 0, Math.cos(k * 0.785)), 1.7, { people: true, vehicles: false })) || !W.sees(at, dir.copy(by.position).setY(by.position.y + 0.9), [by, by.object, car, car.object])) continue;
+      at.set(x, f.y + 0.7, z); if (cars.some((o) => o !== car && Math.hypot(o.position.x - x, o.position.z - z) < 3.1) || [0, 1, 2, 3, 4, 5, 6, 7].some((k) => W.ray(at, dir.set(Math.sin(k * 0.785), 0, Math.cos(k * 0.785)), 1.7, { people: true, vehicles: 'block' })) || !W.sees(at, dir.copy(by.position).setY(by.position.y + 0.9), [by, by.object, car, car.object])) continue;
       (car as any).place([x, f.y + 0.05, z], by.heading, Math.max(0, by.speed * 0.96)); return true;
     }
     return false;

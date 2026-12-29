@@ -1,9 +1,10 @@
-import { Vector3 } from 'three/webgpu';
+import { type Object3D, Vector3 } from 'three/webgpu';
 import type { MeshStandardMaterial as Mat } from 'three/webgpu';
 import type { Built, Facing, Game, Place, Route } from '../../contract.ts';
 import { fail, options } from '../../core/errors.ts';
 import { atDusk } from './system.ts';
 import type { Random } from '../../core/random.ts';
+import type { World } from '../../world/index.ts';
 import type { BuiltHouse } from './assemble.ts';
 import { maybe } from './doors.ts';
 import { furnishStreet, house, lampPost, park, roadway, shellHouse } from './house.ts';
@@ -122,6 +123,7 @@ export function street(g: Game, opts: StreetOptions = {}): Street {
   const trees = new Trees('place.street', v.trees), none = trees.left === null ? undefined : false; if (trees.left && (kind === 'tokyo' || kind === 'desert')) fail('place.street', `nothing grows in a ${kind} street`, "leave `trees` out, or use kind: 'suburb', 'main' or 'rowhouses'. Single ones: g.place.trees({ at: [[12, -4]] }).");
   if (v.enter < 0 || v.enter > 6) fail('place.street', `${v.enter} houses to enter`, 'enter: 0 to 6. Every one costs about 0.4 s to build.');
   if (v.enter && kind === 'tokyo') fail('place.street', 'the houses of a Tokyo street are fronts only', "leave out `enter`; for rooms next to it use g.place.rooms({ outside: 'concrete' }).");
+  if (v.enter > 3 && kind === 'main' && !v.open.length) g.log?.('place.street: a main street has three houses to enter, its shop, diner and office; more of them stand in a row or a suburb');
   const open = v.open.length || kind !== 'main' ? (v.open as string[]) : ['shop', 'diner', 'office'].slice(0, v.enter);
   open.forEach((n, i) => { if (n !== 'shop' && n !== 'diner' && n !== 'office') fail('place.street', `"${n}" cannot be opened`, "open: ['shop'], ['diner'], ['office'] or several."); lots.push({ name: n, side: i % 2 ? 1 : -1, x: -5 + i * 14 - 7, w: n === 'diner' ? 15 : n === 'office' ? 18.4 : 9.6 }); });
   // Which plots of the row or of the suburb get a real house; the rest are fronts.
@@ -148,18 +150,21 @@ export function street(g: Game, opts: StreetOptions = {}): Street {
     const X = L / 2 + 30, D = { main: 23.5, suburb: 60, desert: 70 }[kind as 'main'] ?? 18, paved = { main: 9.06, rowhouses: 7.06, tokyo: 2.85 }[kind as 'main'], sides = (x0: number, x1: number, floor?: Mat) => (paved ? [-1, 1].map((s2) => ({ at: [x0, s2 < 0 ? -D : paved, x1, s2 < 0 ? -paved : D] as [number, number, number, number], floor })) : []);
     surround(c, kind === 'tokyo' ? 'tokyo' : kind === 'desert' ? 'desert' : kind === 'rowhouses' ? 'city' : 'country', kind === 'desert' ? [-X - 30, -D, X + 30, D] : [-X, -D, X, D], kind === 'desert' ? 0.12 : 0, r.fork('far'), true, kind === 'main' ? [...sides(-X, -L / 2), ...sides(-L / 2, L / 2, tileOr(look, 'asphalt_cracked', { age: 0.85, tint: '#c4c2ba' }, '#4a4a48')), ...sides(L / 2, X)] : sides(-X, X), trees);
     const W = kind === 'main' ? 11.6 : 8, parked: [number, number, number][] = []; for (let i = 0; i < cars && kind !== 'tokyo' && kind !== 'desert'; i++) { const s2 = i % 2 ? 1 : -1; parked.push([r.range(-L / 2 + 6, L / 2 - 6), s2 * (W / 2 - 1.15), s2 < 0 ? 90 : 270]); } park(c, ['sedan_us', 'hatch_eu', 'pickup_us', 'van_us', 'sedan_jp', 'taxi_us', 'wagon_us', 'compact_eu'], parked, -0.17, r);
-    c.spots.start = [-L / 2 + 4, 0, 0]; c.spots.end = [L / 2 - 4, 0, 0]; c.spots.middle = [0, 0, 0]; c.spots.pavement = [0, 0, W / 2 + 1.2];
+    c.spots.start = [-L / 2 + 4, 0, 0]; c.spots.end = [L / 2 - 4, 0, 0]; c.spots.middle = [0, 0, 0]; c.spots.pavement = [0, 0, kind === 'tokyo' ? 1.6 : W / 2 + 1.2]; // there the houses begin at 2.85
   });
   // Houses with an inside stand in the gaps left for them.
   const place = (x: number, y: number, z: number) => s.root.localToWorld(new Vector3(x, y, z)), towards = (side: number) => along + 90 + (side < 0 ? 0 : 180), xyz = (p: Vector3) => [p.x, p.y, p.z] as [number, number, number];
-  for (const q of lots) { const o = { at: xyz(place(q.x + q.w / 2, 0, q.side * (11.6 / 2 + 0.16 + 3.1))), facing: towards(q.side), front: true, ...(typeof v.seed === 'string' || typeof v.seed === 'number' ? { seed: within('street', v.seed, q.name!) as string } : {}) }; houses[q.name!] = q.name === 'diner' ? diner(g, o) : q.name === 'office' ? office(g, o) : shop(g, o); }
+  for (const q of lots) { const o = { at: xyz(place(q.x + q.w / 2, 0, q.side * (11.6 / 2 + 0.16 + 3.1))), facing: towards(q.side), front: true, ...(typeof v.seed === 'string' || typeof v.seed === 'number' ? { seed: within('street', v.seed, q.name!) as string } : {}) }; let n = q.name!; for (let i = 2; n in houses; i++) n = q.name! + i; houses[n] = q.name === 'diner' ? diner(g, o) : q.name === 'office' ? office(g, o) : shop(g, o); }
   real.forEach((q, i) => { const seed = within('street', v.seed, `house${i + 1}`) as string; houses[`house${i + 1}`] = row ? rowhouse(g, { at: xyz(place(q.x, 0, q.side * (8.6 / 2 + 0.16 + 2.6 + 6))), facing: towards(q.side), street: false, cars: 0, locked: false, seed, trees: none }) : house(g, { at: xyz(place(q.x, 0, q.side * (7.4 / 2 + 0.16 + 1.4 + 1.5 + 12.72))), facing: towards(q.side), street: false, cars: 1, seed, trees: none }); });
   dry.forEach((q, i) => { houses[`house${i + 1}`] = mudHouse(g, `place.desertTown house${i + 1}`, { at: place(q.x, 0.16, q.side * (FRONT + 0.26)), facing: towards(q.side), storeys: q.storeys, flip: i % 2 === 1, rng: rng.fork('mud' + i), lights: 'some' }); });
   const line = (x0: number, z0: number, x1: number, z1: number) => Array.from({ length: 9 }, (_, i) => { const p = place(x0 + ((x1 - x0) * i) / 8, 0.5, z0 + ((z1 - z0) * i) / 8); return p.setY(g.world.ground(p.x, p.z, p.y).y); }), path = Array.from({ length: 9 }, (_, i) => place(-L / 2 + (L * i) / 8, 0, 0));
   const lanes = kind !== 'desert' ? [] : [...(v.crossroads ? [line(0, -58, 0, 58)] : []), line(-L / 2, -16.3, L / 2, -16.3), line(-L / 2, 16.3, L / 2, 16.3)];
   const cover = covers.flatMap(([x, z, dx, dz, behind, high]) => { const p = place(x, 0.5, z), to = place(x + dx * 5, 0.5, z + dz * 5), at = roomFor(g, p, to); return at ? [{ at, facing: g.world.heading(to, p), behind, high }] : []; });
-  for (const [n, h] of Object.entries(houses)) s.spots[n] = h.spots.door;
-  if (life > 0 && kind !== 'desert') people(g, kind, life, L, line, rng.fork('life'));
+  if (kind === 'desert') for (const x of [0, 1.5, -1.5, 3, -3, 4.5, -4.5]) { // its houses begin where they like, and stalls and wrecks stand before them
+    const at = roomFor(g, place(x, 0.5, 4), place(x, 0.5, 9)); if (at && g.world.ground(at.x, at.z).y < at.y + 0.1 && g.world.sees(at.clone().setY(at.y + 1), place(x, 1, 0))) { s.spots.pavement = at; break; }
+  }
+  for (const [n, h] of Object.entries(houses)) { s.spots[n] = h.spots.door; (g.world as World).tied(s.object, () => g.world.remove(h.object)); }
+  if (life > 0 && kind !== 'desert') people(g, s.object, kind, life, L, line, rng.fork('life'));
   const views: Record<string, number> = { start: along, middle: along, pavement: along, end: (along + 180) % 360 };
   for (const [n, h] of Object.entries(houses)) views[n] = h.views.door;
   return { object: s.object, spots: named('place.street', 'spot', s.spots), contains: (p) => { const l = s.root.worldToLocal(p.clone()); return Math.abs(l.x) < L / 2 && Math.abs(l.z) < 30; }, path, houses: named('place.street', 'house', houses), lanes, cover, views: named('place.street', 'spot', views) };
@@ -180,10 +185,10 @@ const WALK: Partial<Record<StreetKind, readonly string[]>> = {
   rowhouses: ['man_hoodie', 'man_dark_tshirt', 'woman_leather_jacket', 'man_afro', 'man_grey_jacket'], tokyo: ['man_black_suit', 'man_white_shirt', 'woman_navy_suit', 'man_dark_shirt', 'woman_long_hair'],
 }, DRIVE: Partial<Record<StreetKind, readonly string[]>> = { main: ['sedan_us', 'pickup_us', 'wagon_us', 'sedan_jp'], suburb: ['wagon_us', 'sedan_us'], rowhouses: ['sedan_us_old', 'sedan_us', 'van_us'], tokyo: ['taxi_jp', 'sedan_jp'] };
 /** People on both pavements and a car now and then. A crowd costs as much as two people, however many walk in it. */
-function people(g: Game, kind: StreetKind, life: number, L: number, line: (x0: number, z0: number, x1: number, z1: number) => Vector3[], r: Random): void {
+function people(g: Game, street: Object3D, kind: StreetKind, life: number, L: number, line: (x0: number, z0: number, x1: number, z1: number) => Vector3[], r: Random): void {
   const have = (list: readonly string[] | undefined) => (list ?? []).filter((id) => (g as any).assets.has(id)), W = { main: 11.6, suburb: 7.4, rowhouses: 8.6, tokyo: 5 }[kind as 'main'] ?? 8, z = W / 2 + (kind === 'main' ? 1.7 : kind === 'tokyo' ? -0.9 : kind === 'suburb' ? 2.3 : 1.4), n = Math.round((life * L) / (kind === 'suburb' ? 26 : 9)), ids = have(WALK[kind]), rides = have(DRIVE[kind]);
-  if (ids.length && n) maybe(() => { for (const s of [-1, 1]) g.people.crowd({ area: { along: [line(-L / 2 + 3, s * z, L / 2 - 3, s * z)[0], line(-L / 2 + 3, s * z, L / 2 - 3, s * z)[8]], width: kind === 'main' ? 2 : 1.2 }, count: Math.max(1, Math.round(n / 2)), ids, doing: 'walk' }); });
-  if (rides.length && life > 0.15) maybe(() => { g.vehicles.traffic(lane(line(-L / 2 - 26, 0, L / 2 + 26, 0), W), { perKm: kind === 'main' ? 5 + life * 27 : 2 + life * 11, ids: rides, kmh: kind === 'main' ? 38 : 26 }); });
+  if (ids.length && n) maybe(() => { for (const s of [-1, 1]) { const all = g.people.crowd({ area: { along: [line(-L / 2 + 3, s * z, L / 2 - 3, s * z)[0], line(-L / 2 + 3, s * z, L / 2 - 3, s * z)[8]], width: kind === 'main' ? 2 : 1.2 }, count: Math.max(1, Math.round(n / 2)), ids, doing: 'walk' }); (g.world as World).tied(street, () => g.world.remove(all)); } });
+  if (rides.length && life > 0.15) maybe(() => { const flow = g.vehicles.traffic(lane(line(-L / 2 - 26, 0, L / 2 + 26, 0), W), { perKm: kind === 'main' ? 5 + life * 27 : 2 + life * 11, ids: rides, kmh: kind === 'main' ? 38 : 26 }); (g.world as World).tied(street, () => flow.stop()); });
   void r;
 }
 /** The straight middle of a road as something cars can follow. */
@@ -210,7 +215,7 @@ export function town(g: Game, opts: TownOptions = {}): Street {
     c.zone('outside').add(G.commit(solids)); c.spots.woods = [E + 70, 0, 0]; c.spots.edge = [E + 50, 0, 0]; if (v.places.includes('church')) c.spots.church = [-E - 16, 0, -9]; if (v.places.includes('gas_station')) c.spots.gas_station = [E + 16, 0, 11];
   });
   s.object.attach(out.object); // one thing, also for whoever takes the town away again
-  if (v.places.includes('garden_centre')) { const p = out.root.localToWorld(new Vector3(-L / 2 - 30, 0, 31)); s.houses.garden_centre = gardenCentre(g, { at: [p.x, p.y, p.z], facing: along - 90, front: true, trees: trees.left === null ? undefined : false } as any) as any; s.spots.garden_centre = s.houses.garden_centre.spots.yard; s.views.garden_centre = s.houses.garden_centre.views.yard; }
+  if (v.places.includes('garden_centre')) { const p = out.root.localToWorld(new Vector3(-L / 2 - 30, 0, 31)); s.houses.garden_centre = gardenCentre(g, { at: [p.x, p.y, p.z], facing: along - 90, front: true, trees: trees.left === null ? undefined : false, ...(typeof v.seed === 'string' || typeof v.seed === 'number' ? { seed: within('town', v.seed, 'garden_centre') } : {}) } as any) as any; (g.world as World).tied(s.object, () => g.world.remove(s.houses.garden_centre!.object)); s.spots.garden_centre = s.houses.garden_centre.spots.yard; s.views.garden_centre = s.houses.garden_centre.views.yard; }
   return { ...s, spots: named('place.town', 'spot', { ...s.spots, ...out.spots }), views: named('place.town', 'spot', { ...s.views, woods: along, edge: along, ...('church' in out.spots ? { church: along } : {}), ...('gas_station' in out.spots ? { gas_station: along + 90 } : {}) }), contains: s.contains };
 }
 /** White wooden church with a steeple, front towards +z. */

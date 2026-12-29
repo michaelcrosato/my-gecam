@@ -5,7 +5,7 @@ import { type HoldId, HOLDS, LEAN } from '../camera/motion.ts';
 import type { Facing, Game, Hit, Person, Place, PlayerPart, Surface, Target, Vehicle } from '../contract.ts';
 import { fail, options } from '../core/errors.ts';
 import { follows, goneFrom, type Link, numbered, type Shape, SHAPES, Tally, tells, type Things, whole, within } from '../core/link.ts';
-import { driverOf, playersOf, type Seat } from '../core/seats.ts';
+import { driverOf, inNameOf, playersOf, type Seat } from '../core/seats.ts';
 import { DEEDS } from './guns.ts';
 import { burns } from './torch.ts';
 import { AimAssist, type AimTarget } from '../input/assists.ts';
@@ -29,7 +29,7 @@ function placeOf(w: any, out: Vector3, scene: Object3D): Vector3 | null {
   if (o) { while (o.parent) o = o.parent; if (o !== scene) return null; } return w.isObject3D ? w.getWorldPosition(out) : out.copy(w.position);
 }
 /** How long he has held the button there, whether a wall is between, when that was looked up, and how far to either side of its middle it reaches. */
-interface Grip { held: number; free?: boolean; asked?: number; half?: number }
+interface Grip { held: number; free?: boolean; asked?: number; near?: boolean; half?: number }
 /** A vehicle one may take: its door, and what the way out is called. */
 interface Boarding { v: Vehicle; door: { remove(): void }; out: string; views: readonly any[] | null; gears: 'automatic' | 'manual' }
 /** How he held the camera before he got into one, and the camera of whoever else filmed that. */
@@ -52,7 +52,9 @@ export class Player implements PlayerPart {
   private facing = 0;
   get heading(): number { return this.facing; }
   set heading(h: number) { if (typeof h !== 'number' || !Number.isFinite(h)) fail('player.heading', `the heading would become ${typeof h === 'object' && h ? 'a place' : String(h)}, and it is a number of degrees`, 'g.player.heading = g.world.heading(place, g.player.position) turns him to a place; g.player.warp(at, facing) puts him somewhere.'); this.facing = h; }
-  pitch = 0;
+  private tilt = 0;
+  get pitch(): number { return this.tilt; }
+  set pitch(p: number) { if (typeof p !== 'number' || !Number.isFinite(p)) fail('player.pitch', `the pitch would become ${typeof p === 'object' && p ? 'a place' : String(p)}, and it is a number of degrees`, '0 looks level, 20 up, -20 down.'); this.tilt = p; }
   health = 100;
   fear = 0;
   person: Person | null = null;
@@ -98,8 +100,8 @@ export class Player implements PlayerPart {
   private focus: Usable | null = null;
   private leant = 0;
   private wish = 0;
-  /** When the bullet struck that opened the time of mercy. */
-  private struck = -1e9;
+  /** When the bullet struck that opened the time of mercy, and where it came from. */
+  private struck = -1e9; private readonly shooter = new Vector3(NaN, 0, 0);
   private started = false;
   private assist = new AimAssist();
   private bare = false;
@@ -141,10 +143,11 @@ export class Player implements PlayerPart {
   /** What a later call does not name stays as it was: whoever gets out of a car keeps wounds, pace and clothes. */
   walk(opts: NonNullable<Parameters<PlayerPart['walk']>[0]> = {}): void {
     const v = options('player.walk', opts, { at: ['point', [0, 0]], facing: ['number|point', 0], as: 'string|array?', name: 'string?', voice: 'string?', health: 'positive?', speed: 'positive?', run: 'positive?', jump: 'boolean?', stamina: 'positive?', mercy: 'number?', heals: 'number?', hits: 'positive?', sleeves: 'string?', gloves: 'boolean?' }), o = this.o;
+    const dressed = v.as !== undefined || (!this.outside && !!this.person); // a body that he has only because others see him is none the game has chosen
     this.need(['move', 'look'], 'player.walk', FEET); v.as = this.told ? undefined : this.figureOf(v.as);
     for (const k of ['mercy', 'heals']) if (v[k] < 0) fail('player.walk', `"${k}" is ${v[k]}`, 'give seconds, or 0 for none.');
     if (v.sleeves !== undefined) sleevesOf(v.sleeves, 'player.walk');
-    if ((v.sleeves !== undefined || v.gloves) && (v.as ?? this.person)) fail('player.walk', 'sleeves and gloves are for a player without a body', 'leave them out: a body comes in its own clothes. Choose another with ./gecam find <words> --kind person.');
+    if ((v.sleeves !== undefined || v.gloves) && dressed) fail('player.walk', 'sleeves and gloves are for a player without a body', 'leave them out: a body comes in its own clothes. Choose another with ./gecam find <words> --kind person.');
     if (v.hits !== undefined && !Number.isInteger(v.hits)) fail('player.walk', `"hits" is ${v.hits}`, 'give a whole number: 2 = the second bullet is the last.');
     if (v.jump !== undefined) this.leaps = v.jump;
     for (const k of ['speed', 'run', 'jump', 'stamina', 'health', 'mercy', 'heals', 'hits'] as const) if (v[k] !== undefined) (o as any)[k] = v[k];
@@ -180,7 +183,7 @@ export class Player implements PlayerPart {
     if (!car?.controls) fail('player.drive', 'that is not a vehicle', "pass what g.vehicles.add('sedan_us', { at: [0, 0] }) returned.");
     this.manual = options('player.drive', opts, { gears: ['automatic|manual', 'automatic'] }).gears === 'manual';
     this.need(['steer', 'throttle', 'brake'], 'player.drive', ['drive']); this.vacant(car, 'player.drive');
-    car.driver = null; this.vehicle = car; this.mode = 'drive'; this.sit(car); this.hands('car');
+    car.driver = null; this.vehicle = car; this.mode = 'drive'; this.sit(car); this.hands('car'); if (this.manual && !this.g.auto) car.controls.gear = Math.max(1, car.gear); // or it would shift by itself until he has done so once; a bot that knows no lever may leave it to the car
     if (!(this.g.cam as any).holder) this.seat(car);
   }
   fly(plane: Vehicle): void {
@@ -278,7 +281,7 @@ export class Player implements PlayerPart {
     if (this.alight(b)) { this.g.log(`used: ${b.out}`); i.rumble({ strong: 0.15, weak: 0.3, seconds: 0.06 }); } else { this.g.log('no room to get out here'); (this.g.ui as any).tell?.('No room to get out here'); }
   }
 
-  order(words?: string): readonly Person[] { return (this.g.people as unknown as { order(words?: string): readonly Person[] }).order(words); }
+  order(words?: string): readonly Person[] { return inNameOf(this.g, this, () => (this.g.people as unknown as { order(words?: string): readonly Person[] }).order(words)); }
   warp(at: Place, facing?: Facing): void {
     const to = this.g.world.point(at), near = (x: number, y: number, z: number): boolean => ((this.g as any).made?.get('people')?.all as readonly Person[] | undefined ?? []).some((p) => p !== this.figure && Math.hypot(p.position.x - x, p.position.z - z) < 0.6 && Math.abs(p.position.y - y) < 1);
     this.put(Array.isArray(at) && at.length === 2 ? footing(this.g, this.g.world as World, to, near) : to, facing); // [x, z] is the ground, not the roof of the car that is parked there
@@ -332,11 +335,11 @@ export class Player implements PlayerPart {
     const dir = new Vector3(0, 0, -1).applyQuaternion(this.g.cam.quaternion), own = this.figure;
     return this.g.world.ray(this.g.cam.position, dir, max, { ignore: own ? [own, own.object] : [] });
   }
-  /** A bullet. Shortly after one has hit, the next ones do a fifth: a burst from round a corner frightens before it kills. All pellets of one shot count as one. */
+  /** A bullet. Shortly after one has hit, the next ones do a fifth: a burst from round a corner frightens before it kills. All pellets of one shot count as one: they come in the same step and from the same muzzle. Two who hit him in the same step are two. */
   shot(damage: number, from?: Vector3): void {
-    const since = this.g.time - this.struck, o = this.o;
-    if (o.hits) { if (since <= 0 || since < o.mercy) return; damage = o.health / o.hits + 1e-6; } // every bullet the same; the pellets of one shot are one hit
-    if (since > 0) { if (since < o.mercy) damage *= 0.2; else this.struck = this.g.time; }
+    const { o, shooter } = this, since = this.g.time - this.struck, same = since <= 0 && (from ? !(shooter.distanceToSquared(from) > 1e-4) : Number.isNaN(shooter.x));
+    if (o.hits) { if (same || since < o.mercy) return; damage = o.health / o.hits + 1e-6; } // every bullet the same; the pellets of one shot are one hit
+    if (!same) { if (since < o.mercy) damage *= 0.2; else { this.struck = this.g.time; if (from) shooter.copy(from); else shooter.x = NaN; } }
     this.hurt(damage, from);
   }
   /** How much of what hits him counts: the dev mode turns it. */
@@ -442,8 +445,8 @@ export class Player implements PlayerPart {
     if (this.mode === 'walk') this.onFoot(dt);
     else if (this.vehicle) { this.leant = 0; this.atWheel(dt); }
     this.locate();
-    // A lens on the forehead must not look at the inside of its own helmet. Where others see him as well, only his own picture leaves it out.
-    const bare = !!this.person && !(this.several && (this.g as any).apart) && this.alive && !this.vehicle && (this.g.cam as any).holder?.motion?.spec === HOLDS.head; if (bare !== this.bare) behead(this.person, (this.bare = bare));
+    // A lens on the forehead must not look at the inside of its own helmet. Where several pictures are taken here, only his own leaves it out (`through`).
+    const bare = !!this.person && !((this.g.engine as any).panes?.length > 1) && this.alive && !this.vehicle && (this.g.cam as any).holder?.motion?.spec === HOLDS.head; if (bare !== this.bare) behead(this.person, (this.bare = bare));
     if (this.mode !== 'none' && !this.frozen && this.alive) this.using(dt);
   }
 
@@ -583,7 +586,7 @@ export class Player implements PlayerPart {
    */
   private stopShort(dt: number): void {
     const v = this.velocity, h = this.heading * RAD, fx = Math.sin(h), fz = -Math.cos(h); if (v.x * fx + v.z * fz < 0.05) return;
-    const hit = this.g.world.ray(from.set(this.position.x, this.position.y + 0.85, this.position.z), way.set(fx, 0, fz), ARM + 0.3, { people: false, vehicles: false }), door = (hit?.object as any)?.userData?.door as { angle: number } | undefined; if (!hit || !door || door.angle > 2) return;
+    const hit = this.g.world.ray(from.set(this.position.x, this.position.y + 0.85, this.position.z), way.set(fx, 0, fz), ARM + 0.3, { people: false, vehicles: 'block' }), door = (hit?.object as any)?.userData?.door as { angle: number } | undefined; if (!hit || !door || door.angle > 2) return;
     const n = hit.normal, into = -(v.x * n.x + v.z * n.z), most = Math.max(0, hit.distance * Math.abs(fx * n.x + fz * n.z) - ARM) / dt; if (into > most) { v.x += n.x * (into - most); v.z += n.z * (into - most); }
   }
   /** Help for the stick of a gamepad, never for a mouse: the view turns more slowly over an enemy, goes along with him a little, and comes to him when the player starts to aim. */
@@ -637,7 +640,8 @@ export class Player implements PlayerPart {
   /** The nearest usable thing in front gets a prompt; pressing or holding the button uses it. */
   private using(dt: number): void {
     const i = this.g.input as any, key = i.has('interact') ? 'interact' : null, b = this.vehicle ? this.boarding.get(this.vehicle) : undefined; this.leaving = null;
-    const { list } = this.uses; if (!key || (!list.length && !b)) return;
+    if (key && this.spent) { i.quiet = true; if (!i.held(key)) this.spent = false; i.quiet = false; } // one long press is one use, and he may let go of it anywhere
+    const { list } = this.uses; if (!key || (!list.length && !b)) { this.focus = null; return; }
     const eye = this.mode === 'walk' ? new Vector3(this.position.x, this.position.y + (this.crouching ? 0.9 : 1.5), this.position.z) : this.position.clone(), dir = new Vector3(Math.sin(this.heading * RAD), 0, -Math.cos(this.heading * RAD)), p = new Vector3();
     i.quiet = true; const filmed = this.filmed, aims = i.has('aim') && !!i.held('aim'); i.quiet = false; let best: Usable | null = null, score = Infinity;
     const letGo = (u: Usable): void => { const q = this.grips.get(u); if (q) q.held = 0; };
@@ -656,7 +660,6 @@ export class Player implements PlayerPart {
     this.focus = best; for (const u of list) if (u !== best) letGo(u); // a hold begun at one thing is not finished at the next
     if (!best) { if (b) this.wayOut(b, key, dt); return; }
     const at = this.grip(best); (this.g.ui as any).offer?.(key, best.label, best.hold > 0 ? at.held / best.hold : undefined);
-    if (!i.held(key)) this.spent = false; // one long press is one use
     if (best.hold > 0) { at.held = i.held(key) && !this.spent ? at.held + dt : 0; if (at.held >= best.hold) { at.held = 0; this.spent = true; this.fire(best); } } else if (i.consume(key)) this.fire(best);
   }
   /** Metres from the middle of something to its side: a car is in the picture while its middle is not. */
@@ -667,14 +670,34 @@ export class Player implements PlayerPart {
   }
   /**
    * Can he put his hand on it, or is a wall between? What it lies in or on does not count, nor grass and stones in front of it: one free look at it or just above it is enough. Somebody behind the corner is out of reach,
-   * and so are a switch behind a cupboard and a door behind another one; the leaf of the door itself is in nobody's way.
+   * and so are a switch behind a cupboard and a door behind another one; the leaf of the door itself is in nobody's way. How near it is makes no difference to a wall.
    */
   private within(u: Usable, eye: Vector3, p: Vector3, far: number): boolean {
-    const own = this.grip(u); if (far < 0.6) return true; if (own.free !== undefined && this.g.time - own.asked! < 0.2 && this.g.time >= own.asked!) return own.free;
-    const w = u.what as any, skip = [w, w.object, this.figure, this.figure?.object].filter(Boolean), to = new Vector3(), dir = new Vector3(), short = u.weak ? 0.12 : w.joint ? 0.22 : 0.45; own.asked = this.g.time;
-    return (own.free = (u.weak ? [0.05, 0.3] : [0.05, 0.3, 0.7]).some((up) => {
-      to.copy(p); to.y += up; dir.subVectors(to, eye); const l = dir.length(), hit = this.g.world.ray(eye, dir.multiplyScalar(1 / l), l - Math.min(short, l * 0.4), { people: false, vehicles: false, ignore: skip }), door = hit?.object?.userData.door as { position: Vector3 } | undefined;
-      return !hit || (!!door && Math.hypot(door.position.x - p.x, door.position.z - p.z) < 0.3); }));
+    const own = this.grip(u), near = far < 0.6; if (own.free !== undefined && own.near === near && this.g.time - own.asked! < 0.2 && this.g.time >= own.asked!) return own.free;
+    const w = u.what as any, skip = [w, w.object, this.figure, this.figure?.object].filter(Boolean), to = new Vector3(), dir = new Vector3(), short = u.weak ? 0.12 : w.joint ? 0.22 : 0.45, ups = u.weak ? [0.05, 0.3] : [0.05, 0.3, 0.7]; own.asked = this.g.time; own.near = near;
+    return (own.free = (near || ups.some((up) => {
+      to.copy(p); to.y += up; dir.subVectors(to, eye); const l = dir.length(), hit = this.g.world.ray(eye, dir.multiplyScalar(1 / l), l - Math.min(short, l * 0.4), { people: false, vehicles: 'block', ignore: skip }), door = hit?.object?.userData.door as { position: Vector3 } | undefined;
+      return !hit || (!!door && Math.hypot(door.position.x - p.x, door.position.z - p.z) < 0.3); })) && !this.walled(u, eye, p, ups, skip));
+  }
+  /** Does a wall or a ceiling stand between him and that place, however he bends down for it or leans round? The looks above stop short of it, for things lie in drawers and on shelves; behind a wall as thin as those of a house they would find everything in the next room. */
+  private walled(u: Usable, eye: Vector3, p: Vector3, ups: readonly number[], skip: readonly unknown[]): boolean {
+    const dx = p.x - eye.x, dz = p.z - eye.z, l = Math.hypot(dx, dz) || 1, from = new Vector3(), to = new Vector3();
+    for (const [side, y] of [[0, eye.y], [0, Math.min(eye.y, this.position.y + 0.7)], [0.3, eye.y], [-0.3, eye.y]] as const) {
+      from.set(eye.x - (dz / l) * side, y, eye.z + (dx / l) * side); if (from.distanceToSquared(eye) > 0 && !this.g.world.sees(eye, from, skip)) continue;
+      for (const up of ups) if (!this.barred(from, to.set(p.x, p.y + up, p.z), skip, u)) return false;
+    }
+    return true;
+  }
+  /** Does this line go into something and come out of it again, more than five centimetres of it, or through the leaf of another door? Whatever it ends in does not count: that is what the thing lies in; nor does the leaf of the door itself, from whichever side its handle is reached. */
+  private barred(a: Vector3, b: Vector3, skip: readonly unknown[], u: Usable): boolean {
+    const W = this.g.world as unknown as World, dir = new Vector3().subVectors(b, a), l = dir.length(), at = new Vector3(); if (l < 0.05) return false; dir.multiplyScalar(1 / l); let gone = 0, into = 0, deep = 0;
+    for (let n = 0; n < 12; n++) {
+      const left = l - gone - 0.003, h = left > 0 ? W.solidRay(at.copy(a).addScaledVector(dir, gone), dir, left, skip) : null; if (!h) return false; gone += h.distance;
+      const door = h.object?.userData.door as { position: Vector3; knob?: unknown } | undefined;
+      if (door && (door.knob === u.what || Math.hypot(door.position.x - b.x, door.position.z - b.z) < 0.3)) { /* his own */ } else if (!W.back) { if (deep++ === 0) into = gone; } else if (deep > 0) { if (door || gone - into >= 0.05) return true; deep--; }
+      gone += 0.002;
+    }
+    return false;
   }
   private spent = false;
   /** He has hurt himself. */

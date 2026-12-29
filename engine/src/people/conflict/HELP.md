@@ -1,6 +1,6 @@
 # g.people, when it gets serious - fights, squads, the wounded, police work, something that hunts
 
-One line sets somebody going, then leave them alone; `person.peace()` ends all of it: weapon down, free for orders again. Every option: `./gecam help people --types`.
+One line sets somebody going, then leave them alone; `person.peace()` ends all of it: weapon down, free for orders again. Every option: `./gecam help conflict --types`.
 Children have no part in it: weapons, hits and cuffs on them are refused, shots pass them by.
 
 ## Fighting and fear
@@ -22,7 +22,7 @@ team.on('contact', (enemy, by) => {});    // also 'hit' 'down' 'up' 'clear' (who
 ```
 Under fire some run to the next cover while the others shoot; they call out what they see, never shoot through you, each other or bystanders, make way in
 corridors, catch up unseen, and help their wounded: `joe.wound({ where: 'leg', bleeds: 75 })` lies there and calls; `joe.help(doc)`, or you hold `interact` beside
-him. `joe.holdsOut = 90`: what would kill him wounds him.
+him. `joe.holdsOut = 90`: what would kill him wounds him, unless it goes through his head; the next bad hit is his last.
 
 ## Police work
 ```ts

@@ -1,3 +1,4 @@
+import { gamepads } from '../input/controls.ts';
 import type { Session } from './session.ts';
 
 const middle = (l: readonly number[]): number => [...l].sort((a, b) => a - b)[l.length >> 1]!;
@@ -19,13 +20,13 @@ export class Readings {
   }
   /** Before the steps of a refresh: a controller tells nobody that something was pressed, but it knows when. */
   look(): void {
-    if (!this.off) return; const list = navigator.getGamepads?.() ?? [];
+    if (!this.off) return; const list = gamepads();
     for (let i = 0; i < list.length; i++) { const p = list[i], now = p?.buttons.map((b) => b.value > 0.5) ?? [], was = this.pads[i]; if (p && was && now.some((d, b) => d && !was[b])) this.presses.push(Math.min(p.timestamp || performance.now(), performance.now())); this.pads[i] = now; }
   }
   /** A picture has been handed to the card; `done` when it is finished. Everything pressed before it is in it: its steps have read that. */
   drawn(done: Promise<unknown>): void {
     if (!this.off) return; const now = performance.now(); this.shown.push(now); while (this.shown.length && now - this.shown[0]! > 1000) this.shown.shift();
-    const mine = this.presses.splice(0); if (mine.length) void done.then(() => { for (const t of mine) this.took.push(performance.now() - t); this.took.splice(0, this.took.length - 20); }, () => undefined);
+    const mine = this.presses.splice(0).filter((t) => now - t < 1000); /* what was pressed in a menu, while no picture was taken, says nothing */ if (mine.length) void done.then(() => { for (const t of mine) this.took.push(performance.now() - t); this.took.splice(0, this.took.length - 20); }, () => undefined);
   }
   /** '60/60  CPU 6.2  GPU 11.4 MS  KEY 28 MS  SEED 3', in the letters of the deck. What cannot be measured here is left out. */
   get text(): string {

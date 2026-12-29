@@ -63,3 +63,17 @@ test('a run begins with gun and torch up and the lens before the chest, whicheve
     run(1); p.warp([3, 2], heading + 170); run(2 / 60); assert.ok(ahead(g) > 0.1, `put somewhere else, looking the other way: ${ahead(g).toFixed(2)} m`);
   }
 });
+
+describe('shots and blasts among people with bodies', () => {
+  test('whoever is hit is told as he was a moment before, the player too; of nine pellets one kills, and the dead are not shot once more', () => {
+    const { g, w, run } = lab({ body: 'police_vest', controls: 'shooter' }), told: any[] = []; w.give('rifle'); run(1); g.people.on('shot', (e: any) => told.push(e)); w.fire('pistol', V(0, 1.25, -4), V(0, 0, 1), 'somebody'); const [e] = told; assert.ok(e.who === g.player.person && e.armed && e.holding === 'rifle' && !e.killed, `armed ${e.armed}, holding ${e.holding}`);
+    const him = g.people.add('man_denim_jacket', { at: [6, -3] }); told.length = 0; run(0.1); w.fire('shotgun', V(6, 1.3, 0), V(0, 0, -1), g.player); assert.ok(!him.alive); assert.equal(told.filter((x) => x.killed).length, 1, 'nine deaths of one man'); const n = told.length; w.fire('pistol', V(6, 1.3, 0), V(0, 0, -1), g.player); w.fire('pistol', V(6, 0.2, 0), V(0, 0, -1), g.player); assert.equal(told.length, n);
+  });
+  test('a blast passes children by as shots do: they run, nobody is told that they were hit; and who is not there is not hurt', () => {
+    const { g, w, run } = lab({ body: 'police_vest', controls: 'shooter' }), boy = g.people.add('boy_blue_sweater', { at: [3, -9] }), gone = g.people.add('man_denim_jacket', { at: [-2, -9] }), man = g.people.add('man_denim_jacket', { at: [0, -9] }), told: unknown[] = []; gone.object.visible = false; w.onHit((h) => told.push(h.person)); run(0.2);
+    w.blast(V(0, 0.1, -10.5), 1, g.player); assert.ok(told.length === 1 && told[0] === man, `${told.length} told`); assert.equal(gone.health, 100); assert.equal(boy.mood, 'scared'); const from = boy.position.clone(); run(1.5); assert.ok(boy.position.distanceTo(from) > 1, 'he stays'); w.claimed(boy, 50, V(3, 1, -5), boy.position.clone()); assert.equal(told.length, 1, 'and nobody on another copy can say so');
+  });
+  test('another body has the gun in its hands as well; with empty hands it points at nothing', () => {
+    const { g, w, run } = lab({ body: 'police_vest', controls: 'shooter' }); w.give('pistol'); run(1); const gun = g.player.person.holding(); assert.equal(gun?.name, 'pistol'); assert.ok(g.player.person.body.aim); g.player.walk({ at: [2, 0], as: 'man_denim_jacket' }); run(0.3); assert.ok(g.player.person.holding() === gun, 'he has left it behind'); w.give(null); run(1); assert.ok(!g.player.person.holding() && !g.player.person.body.aim, 'he aims with nothing'); assert.equal(g.player.person.ready, 0);
+  });
+});

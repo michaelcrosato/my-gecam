@@ -6,6 +6,7 @@ import { TriggerEffect } from '../engine/src/input/dualsense-protocol.ts';
 import { HapticMixer, looksLikeDualSense } from '../engine/src/input/dualsense-audio.ts';
 import { FakeDualSense, FakeHid } from '../engine/src/input/fake-hid.ts';
 import { FakePad } from '../engine/src/input/fake.ts';
+import { dualSenseSettings } from '../engine/src/input/menu.ts';
 import { presets } from '../engine/src/input/presets.ts';
 import { explains, near, rig } from './helpers/input.ts';
 
@@ -66,6 +67,15 @@ test('unplugged and plugged in again: everything the game set comes back', async
   await ds.disable(); assert.equal(ds.on, false); assert.equal(again.opened, false); const last = body(again.sent.at(-1)!); assert.deepEqual([last[10], last[21]], [5, 5], 'triggers are released');
   hid.plug(pad); await settle(); assert.equal(ds.on, false, 'disabled means disabled');
 });
+test('switched off again before the browser has answered: it stays off, and the controller is let go', async () => {
+  for (const slow of ['getDevices', 'open'] as const) { const hid = new FakeHid(), pad = new FakeDualSense('usb'); hid.allowed = [pad]; const go = Promise.withResolvers<void>(); if (slow === 'open') { const open = pad.open.bind(pad); pad.open = async () => { await go.promise; await open(); }; } else { const all = hid.getDevices.bind(hid); hid.getDevices = async () => { await go.promise; return all(); }; }
+    const { input } = rig({ actions: {}, ownPad: true, env: { hid } } as any), [row] = dualSenseSettings(input as any) as any[]; row.onChange(true); await settle(5); row.onChange(false); go.resolve(); await settle(); assert.deepEqual([input.settings.dualsense, input.dualsense.on, pad.opened], [false, false, false], slow); assert.equal(await input.dualsense.enable(), true); await input.dualsense.disable(); }
+});
+test('in a menu triggers and light are free, also for a controller that comes back there; behind it they are as they were, and a new run begins without', async () => {
+  const hid = new FakeHid(), pad = new FakeDualSense('usb'); hid.allowed = [pad]; const ds = new DualSense(hid), push = TriggerEffect.feedback({ from: 3, strength: 5 }), now = async (p = pad): Promise<unknown[]> => { await settle(); await ds.idle(); let light: number[] = [], right = 0; for (const s of p.sent) { const b = body(s); if (b[1]! & 4) light = [...b.subarray(44, 47)]; if (b[0]! & 4) right = b[10]!; } return [right, ...light]; };
+  await ds.restore(); ds.light(0, 1, 0); ds.trigger('R2', push); assert.deepEqual(await now(), [0x21, 0, 255, 0]); ds.relax(); assert.deepEqual(await now(), [5, 0, 0, 0]); ds.light(0, 0, 1); hid.unplug(pad); const again = new FakeDualSense('usb'); hid.plug(again); assert.deepEqual(await now(again), [5, 0, 0, 0], 'it comes back in the menu');
+  ds.resume(); assert.deepEqual(await now(again), [0x21, 0, 0, 255]); ds.light(null); assert.deepEqual(await now(again), [0x21, 0, 0, 0]); ds.glow([1, 0, 0]); assert.deepEqual(await now(again), [0x21, 255, 0, 0]); ds.fresh(); assert.deepEqual(await now(again), [5, 0, 0, 0]); await ds.disable();
+});
 test('gyro: calibrated, integrated by the sensor clock, drift removed', async () => {
   const hid = new FakeHid(); const pad = new FakeDualSense('usb'); hid.allowed = [pad]; const ds = new DualSense(hid); await ds.restore();
   let clock = 1000; const tick = 12_000; // 4 ms
@@ -91,9 +101,9 @@ test('what a game does with a DualSense is told by what it reads: tilting counts
   const { input, frame } = rig({ actions: presets.shooter() }); assert.ok(input.controls('map', 'pad').length); frame(); input.pressed('map'); assert.deepEqual([...input.extras], []); input.look('look'); assert.deepEqual([...input.extras], ['motion']);
 });
 test('voice coils over Bluetooth: 3 kHz packets at the right pace, silent tail, not while rumbling', async () => {
-  const hid = new FakeHid(); const pad = new FakeDualSense('bluetooth'); hid.allowed = [pad]; const ds = new DualSense(hid); assert.equal(ds.wave(() => [1, 1], 0.1), false, 'nothing connected'); await ds.restore(); await ds.idle(); pad.sent.length = 0;
-  assert.equal(ds.wave((t) => [Math.sin(t * 2 * Math.PI * 150), 0], 0.2), true); const t0 = performance.now(), sent = () => pad.sent.filter((x) => x.id === 0x32); await settle(400); for (let i = 0; i < 60 && sent().length < 19; i++) await settle(50); await settle(60); const p = sent(); // a busy machine sends late, never less
-  assert.ok(p.length >= 19 && p.length <= 25, `${p.length} packets for 0.2 s (18.75 plus a silent tail)`); assert.ok(performance.now() - t0 >= 400);
+  const hid = new FakeHid(); const pad = new FakeDualSense('bluetooth'); hid.allowed = [pad]; const ds = new DualSense(hid); assert.equal(ds.wave(() => [1, 1], 0.1), false, 'nothing connected'); await ds.restore(); await ds.idle(); pad.sent.length = 0; const at: number[] = [], out = pad.sendReport.bind(pad); pad.sendReport = (id, data) => { if (id === 0x32) at.push(performance.now()); return out(id, data); };
+  assert.equal(ds.wave((t) => [Math.sin(t * 2 * Math.PI * 150), 0], 0.2), true); const sent = () => pad.sent.filter((x) => x.id === 0x32); await settle(400); for (let i = 0; i < 60 && sent().length < 19; i++) await settle(50); await settle(60); const p = sent(); // a busy machine sends late, never less
+  assert.ok(p.length >= 19 && p.length <= 25, `${p.length} packets for 0.2 s (18.75 plus a silent tail)`); const took = at[18]! - at[0]!; assert.ok(took > 120, `the first 19 packets, 0.2 s of trembling, went out within ${took.toFixed(0)} ms`);
   p.forEach((x, i) => { assert.equal(x.data.length, 141); assert.equal(x.data[9], i); assert.equal(new DataView(x.data.buffer).getUint32(137, true), crc32(Uint8Array.from([0xa2, 0x32, ...x.data.subarray(0, 137)]))); });
   const pcm = (x: { data: Uint8Array }) => new Int8Array(x.data.buffer, 12, 64); assert.ok(pcm(p[3]!).some((v) => Math.abs(v) > 60)); assert.ok(pcm(p.at(-1)!).every((v) => v === 0));
   ds.rumble(1, 0); assert.equal(ds.wave(() => [1, 1], 0.1), false); explains(() => ds.wave(null as any, 1), /needs a function/, /Math\.sin/); assert.equal(ds.firmware, '6.30');

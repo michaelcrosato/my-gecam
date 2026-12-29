@@ -86,6 +86,11 @@ describe('rounds in which something goes wrong', { timeout: 600000 }, () => {
     }
   });
 
+  test('metres count from the first step to the last; and a page that was loaded again and has no world yet when time is called says nothing', async () => {
+    const walker = { build(g: any) { g.player.walk({ at: [0, 60], facing: 0, speed: 4 }); g.after(2, () => g.end({ won: false })); return {}; }, update: onward }, short = await ride({ mode: 'parallel', spec: walker, limit: 4000 }), way = 60 - short.pages[0]!.s.run.player.position.z; assert.ok(way > 7 && Math.abs(short.results[0].score - way) <= 0.6, `${short.results[0].score} of ${way.toFixed(1)} m`);
+    let back = false; const r = await ride({ mode: 'ghost', n: 2, spec: { build: (g: any) => walks(g), update: onward }, limit: 9000, loads: 3, during: (_p, now, again) => { if (!back && now > 7) { back = true; again(1); } } }); assert.deepEqual([r.issues, r.pages.flatMap((p) => [...p.thrown, ...p.errors])], [[], []]); assert.equal(r.results[1], null, 'a run of no metres in place of the one he had'); assert.ok(r.record.scores[1] > 5, JSON.stringify(r.record.scores));
+  });
+
   describe("other players' pages", () => {
     const spec = { build: (g: any) => walks(g, [0, 20], 'man_denim_jacket') }, bodies = (p: Page): any[] => p.s.run.scene.children.filter((o: any) => o.visible && o.getObjectByProperty('isSkinnedMesh', true)), kits = (p: Page): number => p.s.run.made.get('vehicles')?.fleet?.kits?.size ?? 0;
     test('may say what they like: nobody is thrown out for it, nobody stands about who is no ghost, and nothing piles up', async () => {

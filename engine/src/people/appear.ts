@@ -58,7 +58,7 @@ export class Appearance extends Lurker {
   /** As soon as there is a place for it: not in another half minute. */
   show(): void { this.still('show'); this.done = false; if (this.hidden) this.left = 0; }
   /** Goes, and stays away for so many seconds; without them for good. */
-  leave(seconds = Infinity): void { this.still('leave'); if (!(seconds >= 0)) fail('appear.leave', `the time is ${seconds}`, 'give the seconds it stays away, or nothing for ever.'); if (this.hidden) { this.left = seconds; this.done = seconds === Infinity; } else { this.state = 'goes'; this.trip = null; this.rest = seconds; } }
+  leave(seconds = Infinity): void { this.still('leave'); if (!(seconds >= 0)) fail('appear.leave', `the time is ${seconds}`, 'give the seconds it stays away, or nothing for ever.'); if (this.hidden) { this.job = null; /* nor may a search that is under way put it there */ this.left = seconds; this.done = seconds === Infinity; } else { this.state = 'goes'; this.trip = null; this.rest = seconds; } }
   private still(what: string): void { if (this.p.mind !== (this as unknown)) fail(`appear.${what}`, `${this.p.name} has been told to do something else since`, 'person.appear() begins anew.'); }
   private tell(event: Event): void { for (const [e, fn] of [...this.calls]) if (e === event) fn(); }
 

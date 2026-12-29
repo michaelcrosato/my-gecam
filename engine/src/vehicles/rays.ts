@@ -68,7 +68,7 @@ export class RayKit {
   bent(dents: readonly Dent[]): BufferGeometry { const g = melt(this.parts('open'), (this.data.body.lo[1] + this.data.body.hi[1]) / 2); press(g.attributes.position.array as Float32Array, dents, this.data.outline.to - this.data.outline.from, 1.12); return g; }
   /** `skin`: the small picture of a livery. */
   materials(c: Car, skin: Texture | null): Material[] {
-    const q = paintOf(c.color), burnt = this.wear === 'burnt', paint = burnt ? this.shell : new MeshStandardMaterial({ map: skin ?? this.paintMap, roughness: this.wear === 'rusty' ? 0.8 : 0.16, metalness: this.wear ? 0 : q.flake, side: 2 }); if (paint !== this.shell) { const p = paint as MeshStandardMaterial; if (!this.paintMap && !skin) p.color.setRGB(...q.rgb).multiplyScalar(1 - 0.3 * c.dirt); if (!this.wear) p.userData.surface = { lacquer: 1 }; }
+    const q = paintOf(c.color), burnt = this.wear === 'burnt', paint = burnt ? this.shell : new MeshStandardMaterial({ map: skin ?? this.paintMap, roughness: this.wear === 'rusty' ? 0.8 : 0.16, metalness: this.wear ? 0 : q.flake, side: 2 }); if (paint !== this.shell) { const p = paint as MeshStandardMaterial; if (!this.paintMap && !skin) p.color.setRGB(...q.rgb).multiplyScalar(1 - 0.3 * c.dirt); }
     return [paint, this.shell, GLASS, this.rubber, ...this.lamps.map((l) => { const m = new MeshStandardMaterial({ color: 0x000000, roughness: 0.3 }); m.emissive.setRGB(...GLOW[l]); m.emissiveIntensity = 0; m.userData.surface = { lamp: true, noShadow: true }; return m; })];
   }
 }

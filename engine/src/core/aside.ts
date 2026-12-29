@@ -42,6 +42,8 @@ export interface Asked<T> { readonly result: Promise<T>; cancel(): void; now(): 
 interface Made { make: (...uses: unknown[]) => Kit; uses: readonly unknown[]; /** What the packer wrote down; empty where nobody packs, as in Node. */ text?: string }
 type Asker<K extends Kit> = <F extends keyof K & string>(fn: F, weight: number, parts: () => readonly [args: Parameters<K[F]>, move?: Transferable[]], turn?: Turn) => Asked<Awaited<ReturnType<K[F]>>>;
 const kits = new Map<string, Made>(), jobs = new Map<number, Job>(), own: Job[] = [];
+/** Why a job that nobody wants any more has failed: one for all of them. Each one of its own would hold on to whoever was asking for it, and with him to the house he was building. */
+const OFF = new Error('called off');
 let helpers: Helper[] = [], refused = false, count = 0, busy = false, url = '';
 
 /** Names a kit. Do it where the module begins: the helpers get all of them when they are hired. `uses`: classes or functions it is handed when it is made, which use nothing from outside either. */
@@ -53,7 +55,7 @@ function asker<K extends Kit>(name: string): Asker<K> {
     let job!: Job; const result = new Promise<any>((done, failed) => { job = { n: ++count, kit: name, fn, parts: parts as Parts, weight, turn, done, failed, helper: null }; }); result.catch(() => {}); // whoever asked hears of it; whoever has called it off need not
     jobs.set(job.n, job); give(job);
     return {
-      result, cancel: () => { if (!jobs.delete(job.n)) return; free(job); const i = own.indexOf(job); if (i >= 0) own.splice(i, 1); job.failed(new Error('called off')); },
+      result, cancel: () => { if (!jobs.delete(job.n)) return; free(job); const i = own.indexOf(job); if (i >= 0) own.splice(i, 1); job.failed(OFF); },
       now: () => { const h = job.helper; if (!job.turn || !jobs.has(job.n)) return; free(job); job.turn = 0; if (h) { job.helper = h; h.load[0] += weight; h.worker.postMessage([job.n]); } },
     };
   };
@@ -110,7 +112,7 @@ export function hire(): void {
       h.worker.onmessage = ({ data }) => { h.here = true; h.quiet = 0; if (!data) return; const j = jobs.get(data[0]); if (!j) return; jobs.delete(j.n); free(j); if (data[1] === null) j.failed(new Error(data[2])); else j.done(data[1]); };
       h.worker.onerror = (e) => { e.preventDefault(); lose(h); };
     }
-  } catch { if (!helpers.some((h) => h.here)) { refused = true; helpers = []; } }
+  } catch { if (!helpers.some((h) => h.here)) { refused = true; dismiss(); } } // whoever was hired before one was refused goes as well, and what he had to do is done here
   void look(helpers.slice(had));
 }
 /**

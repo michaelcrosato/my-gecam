@@ -27,7 +27,7 @@ export function standBlock(s: Section, look: Look, t: Spot, k: number, q: Block,
   conc.box(t, -8, -3, -0.3, 8, 1.35 + up, 0, e, 'D'); if (q.ads !== false) poster(boards, shift(t, 0, 0.1 + up, 0.03), 7.2, 1.15, sponsor(r.int(0, 7)));
   for (let i = 0; i < rows; i++) {
     conc.box(t, -W(i), y(i) - 0.5, rowZ(i + 1), W(i), y(i), rowZ(i), e, 'DLR');
-    if (r.next() > q.crowd + 0.3) continue;
+    if (r.next() > q.crowd + 0.3 || !q.crowd) continue;
     // One row of the photograph on every step: people in front hide those behind, as in a real stand.
     const row = (i * 5 + k * 3) % 13, v1 = 1 - row * 0.0625, v0 = v1 - 0.135, u = r.range(0, 0.35), w = q.crowd < 0.9 && r.next() > q.crowd ? r.range(3, 7) : W(i);
     crowd.face(P(-w, y(i) - 0.02, rowZ(i) - 0.5), P(w, y(i) - 0.02, rowZ(i) - 0.5), P(w, y(i) + 1.06, rowZ(i) - 0.62), P(-w, y(i) + 1.06, rowZ(i) - 0.62), u, v1, u + 0.62, v0, 0xffffffff);

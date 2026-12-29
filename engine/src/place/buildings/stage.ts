@@ -1,9 +1,11 @@
 import { CanvasTexture, Group, type Mesh, MeshBasicMaterial, MeshStandardMaterial, type Object3D, SRGBColorSpace, Vector3 } from 'three/webgpu';
 import type { Built, Game } from '../../contract.ts';
 import type { Random } from '../../core/random.ts';
+import type { World } from '../../world/index.ts';
 import type { Construction } from './assemble.ts';
 import { cellOf, Look } from './look.ts';
 import { Builder, type Rect, Solids, type V3 } from './mesh.ts';
+import { drops, settle } from '../nature/presence.ts';
 import { groundThere } from './surround.ts';
 import { Mains } from './system.ts';
 import { Things } from './things.ts';
@@ -13,7 +15,7 @@ export interface Open extends Construction { t: Things }
 export function openAir(g: Game, where: string, at: Vector3, facing: number, rng: Random, age: number, draw: (c: Open) => void): Built & { root: Group; c: Open } {
   const look = new Look(g), root = new Group(), b = new Builder(), solids = new Solids(), zones = new Map<string, Object3D>(), spots: Record<string, V3> = {};
   root.name = where.replace('place.', ''); root.position.copy(at); root.rotation.y = ((180 - facing) * Math.PI) / 180;
-  g.scene.add(root); root.updateMatrixWorld(true);
+  settle(g, root); root.updateMatrixWorld(true);
   const zone = (name: string) => { let z = zones.get(name); if (!z) { zones.set(name, (z = new Group())); z.name = name; root.add(z); } return z; };
   const c: Open = { mains: new Mains('open air'), outer: [], ground: groundThere(g, at.x, at.y, at.z), g, root, b, solids, look, rng, plan: null as never, shell: null as never, zone, rooms: [], night: g.sky.night, spots, t: new Things(b, look, rng.fork('things'), age) };
   draw(c);
@@ -22,6 +24,7 @@ export function openAir(g: Game, where: string, at: Vector3, facing: number, rng
   for (const { surface, mesh } of solids.meshes(hidden)) { root.add(mesh); g.world.add(mesh, { solid: 'mesh', surface: surface as any }); }
   root.updateMatrixWorld(true); root.traverse((o) => { if ((o as Mesh).isMesh) o.matrixAutoUpdate = false; });
   const out: Record<string, Vector3> = {}; for (const [k, p] of Object.entries(spots)) out[k] = root.localToWorld(new Vector3(...p));
+  (g.world as World).tied(root, () => drops(g, root));
   return { object: root, root, spots: out, contains: () => false, c };
 }
 

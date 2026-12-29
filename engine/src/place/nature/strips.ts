@@ -181,7 +181,7 @@ export function fitted(land: Land, s: Raw, wind = 60): Site | null {
  */
 export function chooseStrips(land: Land, known: readonly Raw[], count: number, spread = 1, wind = 60, flown?: readonly Raw[]): Site[] {
   if (!count) return [];
-  if (flown && flown.length >= count && Math.abs(spread - 1) < 0.05) return flown.slice(0, count).map((s) => ({ ...fit(land, s.at[0], s.at[1], s.heading, s.kind as StripKind)!, heading: s.heading }));
+  if (flown && flown.length >= count && Math.abs(spread - 1) < 1e-6) return flown.slice(0, count).map((s) => ({ ...fit(land, s.at[0], s.at[1], s.heading, s.kind as StripKind)!, heading: s.heading }));
   const edge = land.c.size / 2 - 2700, inside = (x: number, z: number) => Math.max(Math.abs(x), Math.abs(z)) < edge;
   const worth = (s: Site | Raw) => HARD[s.kind] * 4 + Math.hypot(...s.at) / 700 + ('cost' in s ? s.cost : 0); // easy, and with mountains all round
   const homes = known.filter((s) => (HARD[s.kind] ?? 9) <= 2 && inside(...s.at)).sort((a, b) => worth(a) - worth(b)).slice(0, 5).map((s) => fitted(land, s, wind)).filter((s): s is Site => !!s);

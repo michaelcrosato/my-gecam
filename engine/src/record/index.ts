@@ -42,7 +42,7 @@ export class ClipSaver {
   /** Call after every picture. */
   frame(s: Session): void {
     const now = performance.now() / 1000; if (s.phase !== 'over') this.played = now; else if (now - this.played > AFTER) return this.rest(); // whoever looks at the results wants to keep what was before them
-    const { shape } = s.engine, k = shape.aspect / this.aspect; if (this.turning) return;
+    const { shape, view, panes } = s.engine, k = shape.aspect / this.aspect; if (this.turning || (panes.length < 2 && view.settling)) return; // the first pictures after a cut are for the light meter: the player does not see them either, and the last one stands until then
     if (k > NEAR || k < 1 / NEAR) void this.turn(shape); else this.r.frame(s.engine.picture(), undefined, shape.aspect);
     if (this.old && this.r.seconds > WORTH) { this.old.close(); this.old = null; }
   }
@@ -56,4 +56,6 @@ export class ClipSaver {
   /** The clip itself, for tests and games that want to do something else with it. */
   async take(seconds = KEEP + AFTER): Promise<SavedClip> { const { best } = this; if (best === this.r) await best.flush(); return best.clip(seconds, this.name); }
   async save(seconds = KEEP + AFTER): Promise<void> { Recorder.download(await this.take(seconds)); }
+  /** Nobody will save it any more: the encoders stop, and the card gets back what it was read with. */
+  close(): void { this.old?.close(); this.old = null; this.r.close(); }
 }

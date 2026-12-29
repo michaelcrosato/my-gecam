@@ -135,7 +135,7 @@ export class Land {
 
   /** The road next to a place. */
   beside(x: number, z: number): Beside {
-    const { line, half } = this.o, q = line.nearest({ x, z }), p = line.pose(q.distance, this.p);
+    const { line, half } = this.o, q = line.nearest({ x, z }, true), p = line.pose(q.distance, this.p);
     return { edge: Math.hypot(x - p.x, z - p.z) - half, d: q.distance, side: q.side, under: this.depth(q.distance) > 0 };
   }
 

@@ -118,7 +118,7 @@ export class Markers {
     if (!this.barrels) {
       const all = this.posts.reduce((a, p) => a + p.length, 0), barrels = (this.barrels = new InstancedMesh(this.keep(drum()), new MeshStandardMaterial({ color: 0x2b1a12, roughness: 0.8, metalness: 0.3 }), all)); barrels.name = 'fire barrels'; barrels.frustumCulled = false; barrels.userData.solid = false; this.root.add(barrels, (this.flame = this.flames(fires)));
       for (let i = 0; i < 14; i++) { const l = this.g.light.lamp({ kind: 'bulb', at: [0, -500, 0], kelvin: 1850, lm: FIRE, radius: 0.35 }); this.root.add(l); this.lamps.push(l); }
-    } else this.flame!.geometry = this.cards(this.torches(fires));
+    } else { const f = this.flame!, was = f.geometry; f.geometry = this.cards(this.torches(fires)); was.dispose(); this.drop.splice(this.drop.indexOf(was), 1); }
     posts.forEach((x, i) => this.barrels!.setMatrixAt(i, x)); this.barrels.count = posts.length; this.barrels.instanceMatrix.needsUpdate = true; this.barrels.visible = this.flame!.visible = posts.length > 0; for (const l of this.lamps) l.on = posts.length > 0;
   }
   private torches(fires: readonly Vector3[]): number[][] { return fires.map((p, i) => [p.x, p.y + 0.86, p.z, 1, (i * 0.618) % 1, 0, 0, 0]); }

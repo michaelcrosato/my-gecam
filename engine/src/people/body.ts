@@ -408,7 +408,7 @@ export class Body {
       for (let j = 0; j < N; j++) { const a = k * m[j]; if (a > 0.002) mixQ(q, j * 4, p, j * 4, a); }
       if (l.clip.face.length) { for (let j = 55 * 3; j < N * 3; j++) sk.t[j] *= 1 - k; l.clip.faces(l.t, k, sk.t); }
     }
-    this.posture(q);
+    this.posture(sk);
   }
 
   /** How this one walks: wider or tighter arms, toes in or out. */
@@ -418,9 +418,10 @@ export class Body {
     for (const side of SIDES) { euler(e4, 0, (side === 'left' ? 1 : -1) * this.ways.toes * k, 0); pre(q, J[side + 'UpperLeg'] * 4, e4); }
   }
   /** Breath, stoop, mood and jolts, laid over every motion. */
-  private posture(q: Float32Array): void {
+  private posture(sk: Skeleton80): void {
+    const { q } = sk;
     const b = Math.sin(this.breath) * 0.5 + 0.5, deep = this.mood === 'scared' ? 2 : this.mood === 'tired' || this.mood === 'hurt' ? 1.6 : 1, f = this.flinch, m = MOOD_POSE[this.mood], [lf, ls, lt] = this.lean;
-    const up = smooth((this.sk.hips[1] / this.proto.hip - 0.3) * 6); // whoever lies neither stoops nor hangs his head
+    const up = smooth((sk.hips[1] / this.proto.hip - 0.3) * 6); // whoever lies neither stoops nor hangs his head
     const bend = (this.ways.stoop + m[0]) * up + lf + f[0] + this.crouch * 0.12, side = ls + f[1], turn = lt + f[2], nod = m[1] * up;
     euler(e4, bend * 0.4, turn * 0.35, -side * 0.45); pre(q, J.spine * 4, e4);
     euler(e4, bend * 0.35, turn * 0.35, -side * 0.35); pre(q, J.chest * 4, e4);
@@ -428,13 +429,13 @@ export class Body {
     euler(e4, -bend * 0.45 + nod * 0.5 + f[3] * 0.5 + this.ways.chin * up + 0.01 * b, f[5] * 0.4, side * 0.3 - f[4] * 0.4); pre(q, J.neck * 4, e4);
     euler(e4, -bend * 0.35 + nod * 0.5 + f[3] * 0.5, f[5] * 0.6, side * 0.4 - f[4] * 0.6); pre(q, J.head * 4, e4);
     for (const s of SIDES) { const k = s === 'left' ? 1 : -1; euler(e4, 0, 0, k * (0.016 * b * deep + m[2])); pre(q, J[s + 'Shoulder'] * 4, e4); }
-    if (this.pressW > 0.02 && this.sk.hips[1] < this.proto.hip * 0.36) this.writhe(q, smooth(this.pressW));
-    this.kneels(q);
+    if (this.pressW > 0.02 && sk.hips[1] < this.proto.hip * 0.36) this.writhe(q, smooth(this.pressW));
+    this.kneels(q, sk === this.sk ? Math.max(this.boundW, this.upW) : Math.max(this.bound, this.handsUp)); // how far his arms are by now only pictures know: for the rules what he was told counts
   }
   /** Whoever was told to kneel, in cuffs or with his hands up, holds himself upright and only bows his head: the recording is of somebody at work on the ground, and from behind he had no head. */
-  private kneels(q: Float32Array): void {
+  private kneels(q: Float32Array, arms: number): void {
     let k = 0, all = 0; for (const l of this.base) { all += l.w; if (l.hold && l.clip.name === 'kneel_fix') k += l.w * smooth(l.t / 0.9); }
-    k = all > 0 ? (k / all) * smooth(Math.max(this.boundW, this.upW)) : 0; if (k < 0.01) return;
+    k = all > 0 ? (k / all) * smooth(arms) : 0; if (k < 0.01) return;
     const pitch = (upTo: number[]): number => { g4[0] = g4[1] = g4[2] = 0; g4[3] = 1; for (const j of upTo) { qmul(h4, 0, g4, 0, q, j * 4); g4.set(h4); } axisOf(g4, 0, 0, 1, 0, v3); return Math.atan2(v3[2], v3[1]); }, lean = (j: number, a: number): void => { euler(e4, a, 0, 0); pre(q, j * 4, e4); };
     const trunk = [J.hips, J.spine, J.chest, J.upperChest], back = Math.min(0, 0.1 - pitch(trunk)) * k; lean(J.spine, back * 0.42); lean(J.chest, back * 0.33); lean(J.upperChest, back * 0.25);
     const nod = Math.min(0, 0.32 - pitch([...trunk, J.neck, J.head])) * k; lean(J.neck, nod * 0.5); lean(J.head, nod * 0.5);

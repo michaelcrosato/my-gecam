@@ -1,6 +1,7 @@
-import type { Object3D, PerspectiveCamera, Vector3 } from 'three/webgpu';
+import type { BufferGeometry, Mesh, Object3D, PerspectiveCamera, Vector3 } from 'three/webgpu';
 import type { Game } from '../../contract.ts';
 import { atOnce } from '../../core/aside.ts';
+import { numbered } from '../../core/link.ts';
 
 /** Does it hang in the scene, and can it be seen there: is nothing above it hidden? */
 export function presence(o: Object3D | null): 'seen' | 'hidden' | 'gone' {
@@ -8,6 +9,9 @@ export function presence(o: Object3D | null): 'seen' | 'hidden' | 'gone' {
   for (; o; o = o.parent) { if (!o.visible) seen = false; if ((o as any).isScene) return seen ? 'seen' : 'hidden'; }
   return 'gone';
 }
+
+/** Puts what a place hangs on into the scene. In a shared world it has a number: taken away or hidden on the copy that decides, it is so on all others. */
+export function settle(g: Game, root: Object3D, on: Object3D = g.scene): void { on.add(root); numbered(g, 'mesh', root); }
 
 /**
  * The work of a place: `begin` once on the first step of the game, in slices where it stops at a `yield`; `step` and `frame` while it can be seen, `end` when it is over; `through` before each camera
@@ -33,6 +37,16 @@ export function abide(g: Game, name: string, root: Object3D, work: Work, order =
     through(view, eye) { if (w?.through && here()) w.through(view, eye.position); },
     end,
   }, order);
+}
+
+/**
+ * The card gets back what was drawn of a place that has been taken away: its shapes now, and some seconds later, when whatever stands there instead has taken over the shaders, what three.js remembers of
+ * it, and with that the page gets back the rest. Shapes that other places have as well (`userData.shared`) stay. At the end of a run this is nobody's business: then the engine clears everything.
+ */
+export function drops(g: Game, root: Object3D): void {
+  const e = g.engine as unknown as { drop?(root: Object3D, drawn?: boolean): void }; if (!e.drop || presence(root) !== 'gone') return; const shared = new Set<BufferGeometry>();
+  root.traverse((o) => { const { geometry: q } = o as Mesh; if (q?.userData.shared && !q.userData.keep) shared.add(q); }); const go = (drawn: boolean): void => { for (const q of shared) q.userData.keep = true; e.drop!(root, drawn); for (const q of shared) q.userData.keep = false; };
+  go(false); g.after?.(10, () => go(true));
 }
 
 type Look = (camera: PerspectiveCamera) => void;

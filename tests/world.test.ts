@@ -148,3 +148,55 @@ test('what stands on edge or lies on its side rests on the ground, and is solid 
   const zone = new THREE.Group(); (w as any).g.scene.add(zone); assert.ok(Math.abs(low(props.add('mattress', { on: zone, at: [9, 0, 0], tilt: 80 }))) < 1e-3);
   assert.ok(low(props.add('mattress', { at: [-9, 0, 0], tilt: 5 })) < -0.05, 'what leans a little sinks in on one side');
 });
+test('a thing on a table looks at the place it is told to look at, however the table stands; a picture cut down to nothing is refused', () => {
+  const w = make(); floor(w); const model = new THREE.Group(); model.add(box(0, 0.1, 0, 0.1, 0.2, 0.1)); const props = new Props({ world: w, light: {}, sky: { night: false }, assets: { get: (_: string, kind: string) => (kind === 'picture' ? { color: new THREE.Texture(), size: [2, 1] } : { item: {}, scene: model, size: [0.1, 0.2, 0.1] }) } } as any);
+  for (const turn of [0, 35, 180]) { const table = box(5, 0.4, -3, 1, 0.8, 1); table.rotation.y = (turn * Math.PI) / 180; w.add(table); for (const to of [[9, 1], V(-4, 2, -8)] as any[]) { const mug = props.add('mug', { on: table, at: [0.2, 0.4, 0.1], facing: to }), at = mug.getWorldPosition(V(0, 0, 0)), front = mug.localToWorld(V(0, 0, 1)).sub(at), way = (Array.isArray(to) ? V(to[0], 0, to[1]) : to.clone()).sub(at).setY(0).normalize(); assert.ok(front.dot(way) > 0.9999, `${turn} degrees: ${front.toArray()} instead of ${way.toArray()}`); } w.remove(table); }
+  const cut = (part: any) => () => props.picture('flat_posters', { at: [2, 1, 0], facing: 0, part }); for (const part of [[0.5, 0, 0.5, 1], [0, 1, 1, 0], [0, 0, 1], [0, 0, NaN, 1]]) assert.throws(cut(part), /part is[\s\S]*left half/); assert.ok(cut([0, 0, 0.5, 1])());
+});
+test('whatever falls comes to rest and then lies still, a crate, a plate, a stick or a pistol', () => {
+  let k = 5; const rnd = () => (k = (Math.imul(k, 1103515245) + 12345) & 0x7fffffff) / 0x80000000, R = (a: number, b: number) => a + (b - a) * rnd(), w = make(); floor(w);
+  for (const [name, size] of [['crate', () => [R(0.05, 0.4), R(0.05, 0.4), R(0.05, 0.4)]], ['plate', () => [0.25, 0.012, 0.25]], ['stick', () => [0.03, 0.04, R(0.3, 0.9)]], ['pistol', () => [0.03, 0.14, 0.2]]] as [string, () => [number, number, number]][]) for (let i = 0; i < 12; i++) {
+    const m = box(0, 1.5, 0, ...size()); m.rotation.set(R(0, 6), R(0, 6), R(0, 6)); const b = w.tumble(m, { velocity: V(R(-3, 3), 0, R(-3, 3)), spin: V(R(-5, 5), R(-5, 5), R(-5, 5)) }); let n = 0; while (!b.done && n++ < 480) w.step(1 / 60);
+    assert.ok(b.done, `the ${name} still trembles after eight seconds`); assert.ok(m.position.y > 0 && m.position.y < 0.5); const at = m.position.clone(); for (let j = 0; j < 30; j++) w.step(1 / 60); assert.ok(m.position.distanceTo(at) === 0 && b.speed === 0); w.remove(m);
+  }
+});
+test('nothing that is thrown into a corner gets through the floor or a wall', () => {
+  let k = 5; const rnd = () => (k = (Math.imul(k, 1103515245) + 12345) & 0x7fffffff) / 0x80000000, R = (a: number, b: number) => a + (b - a) * rnd(), w = make(); w.add(box(0, -0.1, 0, 60, 0.2, 60)); w.add(box(-3.1, 20, 0, 0.2, 40, 60)); w.add(box(0, 20, -3.1, 60, 40, 0.2));
+  for (let i = 0; i < 300; i++) { const s = R(0.05, 0.2), m = box(R(-1, 2), R(0.3, 1.9), R(-1.6, 1), s, s * R(0.3, 1), s), to = V(i % 2 ? -3 : R(-2.5, 2.5), R(0, 0.12), R(-3, -2.9)); w.tumble(m, { bounce: 0.32, velocity: to.sub(m.position).normalize().multiplyScalar(i % 3 ? 40 : 25), spin: V(R(-9, 9), R(-9, 9), R(-9, 9)) }); for (let j = 0; j < 40; j++) w.step(1 / 60); assert.ok(m.position.y > -0.02 && m.position.x > -3.02 && m.position.z > -3.02, `number ${i} is at ${m.position.toArray().map((v) => v.toFixed(2))}`); w.remove(m); }
+});
+test('what stands on a table that is turned falls off it as if it stood on the ground, stays with it and goes with it', () => {
+  const w = make(); floor(w); const table = box(10, 0.4, 5, 0.6, 0.8, 0.6), room = new THREE.Group(), mug = box(0, 0.5, 0, 0.1, 0.12, 0.1), free = box(-10, 0.9, 5, 0.1, 0.12, 0.1), how = { velocity: V(2, 0, 0) }, at = (o: THREE.Object3D) => o.getWorldPosition(V(0, 0, 0)); (w as any).g.scene.add(room); room.position.x = 4; room.add(table); table.position.x = 6; table.rotation.y = Math.PI / 2; table.add(mug); w.add(table); w.add(box(-10, 0.4, 5, 0.6, 0.8, 0.6));
+  const b = w.tumble(mug, how), c = w.tumble(free, how); for (let i = 0; i < 40; i++) w.step(1 / 60); assert.ok(at(mug).x > 10.5 && at(mug).y < 0.8, `${at(mug).toArray()}`); assert.ok(at(mug).distanceTo(at(free).add(V(20, 0, 0))) < 0.3, `${at(mug).toArray()}, and beside a table that is not turned ${at(free).toArray()}`); assert.ok(mug.parent === table);
+  for (let i = 0; i < 400 && !(b.done && c.done); i++) w.step(1 / 60); assert.ok(b.done && Math.abs(at(mug).y - 0.055) < 0.02, `it lies at ${at(mug).y}`); mug.position.y = 9; w.tumble(mug); const d = w.tumble(mug); w.remove(room); assert.ok(d.done, 'nobody waits for what has gone with its table');
+});
+test('a thing that is thrown once more falls once, and of too many one that lies still is let go before one that falls', () => {
+  const w = make(); floor(w); const drop = (x: number, y: number) => box(x, y, 0, 0.2, 0.2, 0.2), one = drop(0, 8), two = drop(3, 8), a = w.tumble(one, { velocity: V(6, 0, 0) }), b = w.tumble(one, { velocity: V(-6, 0, 0) }), c = w.tumble(two, { velocity: V(-6, 0, 0) }); assert.deepEqual([a.done, b.done], [true, false]); for (let i = 0; i < 30; i++) w.step(1 / 60); assert.ok(Math.abs(one.position.y - two.position.y) < 1e-9 && Math.abs(one.position.x + 3 - two.position.x) < 1e-9); w.remove(one); w.remove(two); assert.ok(b.done && c.done);
+  const lying = w.tumble(drop(0, 0.1)); for (let i = 0; i < 200 && !lying.done; i++) w.step(1 / 60); assert.ok(lying.done); const high = drop(5, 9), first = w.tumble(high), rest = Array.from({ length: 159 }, (_, i) => w.tumble(drop(i - 80, 20))); assert.equal(first.done, false); const more = w.tumble(drop(0, 30)); assert.ok(first.done && !more.done && !rest[0]!.done, 'when all are falling the oldest stays where it is, and whoever waits for it goes on');
+});
+test('what moves is solid where it is seen: every one of an instanced mesh, and a plate in its flight', () => {
+  const w = make(), hits = (x: number) => !!w.ray(V(x, 9, 0), V(0, -1, 0)), some = (moves: boolean, solid: 'mesh' | 'box') => { const m = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial(), 2); m.setMatrixAt(0, new THREE.Matrix4().makeTranslation(5, 0, 0)); m.setMatrixAt(1, new THREE.Matrix4().makeTranslation(-5, 0, 0)); return w.add(m, { moves, solid }); };
+  const row = some(true, 'mesh'), seen = () => [-5, 0, 5, 7].map(hits); assert.deepEqual(seen(), [true, false, true, false]); w.step(1 / 60); assert.deepEqual(seen(), [true, false, true, false]); row.position.x = 2; w.step(1 / 60); assert.deepEqual(seen(), [false, false, false, true]); row.setMatrixAt(0, new THREE.Matrix4().makeTranslation(3, 0, 0)); w.step(1 / 60); assert.deepEqual(seen(), [false, false, true, false]); w.remove(row);
+  const all = some(false, 'box'); assert.deepEqual(seen(), [true, true, true, false], 'one box round all of them'); w.remove(all);
+  const plate = w.add(box(0, 3, 0, 0.2, 0.2, 0.2)); w.tumble(plate, { velocity: V(30, 0, 0) }); for (let i = 0; i < 5; i++) { w.step(1 / 60); assert.ok(hits(plate.position.x), `step ${i}`); }
+});
+test('something mirrored is as solid as before: its floor is on top, and inside of it is inside', () => {
+  for (const [x, y, z] of [[1, 1, 1], [-1, 1, 1], [1, -1, 1], [1, 1, -1], [-1, -1, -1]] as const) { const w = make(), m = box(0, 2, 0, 4, 1, 4); m.scale.set(x, y, z); w.add(m); assert.deepEqual([w.ground(0, 0).y, w.ground(0, 0, 5).y, w.inside(V(0, 2, 0)), w.inside(V(0, 0, 0))], [2.5, 2.5, true, false], `${[x, y, z]}`); }
+});
+test('a floor laid of tiles that are turned this way and that has no holes at their seams', () => {
+  const w = make(); for (let i = 0; i < 5; i++) for (let k = 0; k < 5; k++) { const m = box(1000 + i * 3, -0.5, k * 3, 3, 1, 3); m.rotation.y = (((i * 7 + k * 3) % 4) * Math.PI) / 2; w.add(m); }
+  for (let x = 0; x <= 12; x += 0.5) for (let z = 0; z <= 12; z += 0.5) { assert.equal(w.ground(1000 + x, z).none, undefined, `${x}, ${z}`); assert.ok(!w.sees(V(1000 + x, 1, z), V(1000 + x, -2, z))); }
+});
+test('a shape of which another part is drawn is solid where it is drawn, once it is put there anew', () => {
+  const w = make(), m = box(0, 0, 0, 2, 2, 2), top = () => !!w.ray(V(0, 3, 0), V(0, -1, 0)); w.add(m); assert.ok(top()); w.remove(m); m.geometry.setDrawRange(0, 6); w.add(m); assert.ok(!top() && w.ray(V(3, 0, 0), V(-1, 0, 0)), 'only its right side is left'); w.remove(m); m.geometry.setDrawRange(0, Infinity); w.add(m); assert.ok(top());
+});
+test('a way to somebody right behind a thin wall leads round it, and where there is none it ends before the wall', () => {
+  const w = make(); floor(w); w.add(box(-3, 1.5, 0, 14, 3, 0.1)); w.add(box(7.2, 1.5, 0, 4.4, 3, 0.1)); const to = V(0.1, 0, -0.15), way = w.path(V(0, 0, 3), to); let at = V(0, 0, 3); for (const p of way) { assert.ok(w.sees(at.clone().setY(1), p.clone().setY(1)), `through the wall to ${p.toArray()}`); at = p; } assert.ok(at.distanceTo(to) < 0.01 && way.some((p) => p.x > 3.9), 'through the gap');
+  w.add(box(0, 1.5, 0, 80, 3, 0.1)); assert.ok(w.path(V(0, 0, 3), to).every((p) => p.z > 0.05));
+});
+test('numbers nobody can walk or search with do no harm: a body without width is refused, something light years away counts for nothing', () => {
+  const w = make(); floor(w); const body = (radius: number, x: number) => () => w.walk({ position: V(0, 0, 0), velocity: V(x, 0, 0), radius, height: 1.8 }, 1 / 60); assert.throws(body(0, 1), /radius in metres/); assert.throws(body(0.3, Infinity), /metres a second/); assert.ok(body(0.3, 0)().grounded);
+  w.add(box(1e20, 0, 0, 1, 1, 1), { moves: true }); assert.equal(w.path(V(0, 0, 0), V(3, 0, 0)).length, 1);
+});
+test('what is taken away before it is finished is finished first, or the rest of it would come later', () => {
+  const w = make(), g = (w as any).g, road = new THREE.Group(); let left = true; g.scene.add(road); g.engine = { complete() { if (!left) return; left = false; const m = box(0, 0, 0, 1, 1, 1); road.add(m); w.add(m); } }; w.remove(road); assert.ok(!left && !g.scene.children.length && !(w as any).solids.length);
+});

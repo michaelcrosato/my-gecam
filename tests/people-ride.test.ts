@@ -9,7 +9,7 @@ import type { Bar } from '../engine/src/vehicles/flight-hands.ts';
 import { known, ring, rod, type Thing } from '../engine/src/vehicles/grip.ts';
 import { facing } from '../engine/src/vehicles/hands.ts';
 import { add as fly, airfield } from './flight-lab.ts';
-import { bodies, cast, DT, held, index, load, read, V } from './people-lab.ts';
+import { bodies, cast, DT, held, index, load, model, read, V } from './people-lab.ts';
 import { floor, road, stage } from './vehicles-lab.ts';
 
 before(async () => { await load(); bodies.set('police_patrol', await read('police_patrol')); });
@@ -65,8 +65,9 @@ describe('whoever rides', () => {
     const last = (...ids: string[]): string => { known.clear(); let seen = ''; for (const id of ids) { const { g, people, go } = traffic(); floor(g); const bike = g.vehicles.add('motorcycle', { at: [0, 0], facing: 30 }) as Car, p = people.add(id, { at: [3, 0], seed: 'rider' } as any); p.ride(bike); p.joint('head'); go(1); seen = ['hips', 'leftHand', 'rightHand', 'rightIndexIntermediate'].map((j) => within(bike, p, j).toArray().map((v) => v.toFixed(4)).join()).join(' | '); } return seen; };
     const plain = ['racing_driver', 'guard_old', 'man_afro', 'runner', 'teen_boy_striped'].find((id) => !index[id].files.blobs)!; if (!bodies.has(plain)) bodies.set(plain, await read(plain)); // more and more of them are made of blobs; the last one stays a model
     assert.ok(index.police_patrol.files.blobs); for (const [who, before] of [[plain, 'police_patrol'], ['police_patrol', plain], ['police_vest', 'police_patrol']] as const) assert.equal(last(before, who), last(who), `${who} after ${before}`);
-    // Two models with the same bones have not the same hands: one wears gloves, the next has thicker fingers.
-    const models = ['man_denim_jacket', 'racing_driver', 'police_swat', 'man_hoodie', 'man_checked_shirt'].filter((id) => index[id] && !index[id].files.blobs).slice(0, 3); for (const id of models) if (!bodies.has(id)) bodies.set(id, await read(id)); for (const who of models) for (const before of models) if (who !== before) assert.equal(last(before, who), last(who), `${who} after ${before}`);
+    // Two models with the same bones have not the same hands: one wears gloves, the next has thicker fingers. Those three are made of blobs by now, and here as they were before: some still are models, and own ones of a game.
+    const models = ['man_denim_jacket', 'racing_driver', 'police_swat'], were = new Map(bodies); for (const id of models) bodies.set(id, await model(id)); const alone = models.map((id) => last(id)); assert.ok(new Set(alone).size > 1, 'they all sit alike, so nothing could be told from them');
+    for (const [i, who] of models.entries()) for (const before of models) if (who !== before) assert.equal(last(before, who), alone[i], `${who} after ${before}`); bodies.clear(); for (const [id, b] of were) bodies.set(id, b);
   });
   test('whoever is put at [x, z] where a car is parked stands beside it, before it is solid and afterwards, alone and in a crowd', () => {
     const { g, people, go } = traffic(); floor(g); const cars = (['sedan_us', 'truck_jp', 'bus_city'] as const).map((id, i) => g.vehicles.add(id, { at: [i * 14, 0], facing: 20 + i * 40, parked: true }) as Car), all: Person[] = [], put = () => { for (const c of cars) all.push(people.add('man_denim_jacket', { at: [c.position.x, c.position.z] })); };

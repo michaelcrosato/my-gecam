@@ -10,14 +10,14 @@ import { type FenceKind, fenceMaterial } from './fences.ts';
 import { Flora } from './flora.ts';
 import { Ground, type GroundOptions, laneMap, type P2, wander } from './ground.ts';
 import { addHeights, isLater, lay, whenClaimed, yields } from './heights.ts';
-import { barkMaterial, type FloorSheets, floorMaterial, leafMaterial, murkMaterial, stoneMaterial, seaMaterial, swell, waterMaterial, weather } from './materials.ts';
+import { barkMaterial, type FloorSheets, floorMaterial, leafMaterial, murkMaterial, stoneMaterial, seaMaterial, snowed, swell, waterMaterial, weather } from './materials.ts';
 import { clamp, coarse, fbm2, noise2, smooth } from './noise.ts';
 import { Palette } from './palette.ts';
 import { Planter } from './planter.ts';
 import { Carpet } from './carpet.ts';
 import { occupied } from './cover.ts';
 import { inAny, Spacing } from './planting.ts';
-import { abide } from './presence.ts';
+import { abide, drawn, drops, settle } from './presence.ts';
 import { rock } from './plants.ts';
 import { pictureMaterial } from './sow.ts';
 import { prop } from './things.ts';
@@ -43,6 +43,8 @@ export class Open extends Planter {
   private readonly lanes: { map: DataTexture; bytes: Uint8Array; track: 'walk' | 'ruts' } | null = null;
   private later: ((free: Free) => void)[] = [];
   private eachPicture: ((eye: Vector3) => void)[] = [];
+  /** Runs when the place is over. */
+  readonly last: (() => void)[] = [];
   /** Metres to where the world ends on foot. */
   readonly toEnd: (p: Place) => number;
   readonly left: Left;
@@ -50,20 +52,21 @@ export class Open extends Planter {
 
   constructor(g: Game, name: string, o: { size: number; far: number; seed: number; shape: GroundOptions['shape']; paths?: { points: P2[]; width: number }[]; streams?: { points: P2[]; width: number }[]; floor: FloorSheets; wear: (x: number, z: number, g: Ground) => [number, number, number, number]; leaf: string[]; bark: string[]; surface: (x: number, z: number, g: Ground) => Surface; stone?: string; moss?: number; cells?: number; bright?: number; /** Resolution of the barks, and how dark they are. */ barkSize?: number; dark?: number; /** Metres left to where one can walk no farther, the fence that stands there (as far down as `deepest`), and how much of his pace a place leaves whoever walks. */ end: Left; fence: FenceKind; deepest?: number; hold?: (x: number, z: number) => number }) {
     super(g, new Random(1).fork(`${name} ${o.seed}`)); this.half = o.size / 2; this.root.name = name; this.root.userData.sown = true; this.bright = o.bright ?? 1;
-    g.scene.add(this.root);
+    settle(g, this.root);
     const total = o.size + o.far * 2, where = 'place.' + name;
     this.ground = new Ground({ beside: { claims: () => (g.world as any).claims ?? [], owner: this.root, half: this.half + 8 }, size: total, seed: o.seed, inner: this.half, cells: o.cells ?? 1024, shape: o.shape, trails: o.paths, streams: o.streams, surface: (x, z, q) => (weather.snow.value > 0.5 ? 'snow' : o.surface(x, z, q)) });
     this.sheets = Palette.of(g, o.leaf, where); this.barks = Palette.of(g, o.bark, where, o.barkSize ?? 512); this.floors = Palette.of(g, [...new Set([o.floor.litter, o.floor.bare, o.floor.green, o.floor.wet, o.stone ?? 'ground_cliff'])], where);
-    weather.snow.value = (g as any).spec?.weather === 'snow' ? 1 : 0; weather.moss.value = o.moss ?? 0.2;
+    snowed(g, (g as any).spec?.weather === 'snow' ? 1 : 0, o.moss ?? 0.2);
     const N = 1024, d = new Uint8Array(N * N * 4), G = this.ground;
     // The third value is what the grass round the camera grows by: none on somebody else's yard or road, whether it was there before or comes later.
-    const mown = (c: Claimed) => { if (c.owner !== this.root) for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const k = (j * N + i) * 4 + 2; if (d[k] && c.out(G.x0 + ((i + 0.5) / N) * total, G.z0 + ((j + 0.5) / N) * total) < 0) d[k] = 0; } };
+    // So far away nothing is near: up to 24 m, for a road does not know it more exactly.
+    const mown = (c: Claimed) => { if (c.owner !== this.root) for (let j = 0; j < N; j++) for (let i = 0; i < N;) { const far = c.out(G.x0 + ((i + 0.5) / N) * total, G.z0 + ((j + 0.5) / N) * total); if (far < 0) d[(j * N + i) * 4 + 2] = 0; i += Math.max(1, Math.floor((Math.min(far, 24) / total) * N)); } };
     const paint = () => { for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const v = o.wear(G.x0 + ((i + 0.5) / N) * total, G.z0 + ((j + 0.5) / N) * total, G), k = (j * N + i) * 4; for (let e = 0; e < 4; e++) d[k + e] = 255 * clamp(v[e]); } G.o.beside!.claims().forEach(mown); wear.needsUpdate = true; };
-    const geo = new BufferGeometry(), wear = new DataTexture(d, N, N, RGBAFormat); wear.minFilter = wear.magFilter = LinearFilter; const late = whenClaimed(g, (c) => { if (!isLater(geo)) { mown(c); wear.needsUpdate = true; } });
+    const geo = new BufferGeometry(), wear = new DataTexture(d, N, N, RGBAFormat); wear.minFilter = wear.magFilter = LinearFilter; const late = whenClaimed(g, (c, gone) => { if (!gone && !isLater(geo)) { mown(c); wear.needsUpdate = true; } });
     if (o.floor.track && o.paths?.length) { const bytes = laneMap(o.paths, G.x0, G.z0, total, N), map = new DataTexture(bytes, N, N, RGBAFormat); map.minFilter = map.magFilter = LinearFilter; map.needsUpdate = true; this.lanes = { map, bytes, track: o.floor.track }; }
     const floor = new Mesh(geo, floorMaterial(this.floors, wear, { x0: G.x0, z0: G.z0, size: total }, { ...o.floor, lanes: this.lanes?.map })); floor.name = name + ' ground'; floor.userData.wear = wear; floor.frustumCulled = false;
     (floor.material as any).color.setRGB(0.11 * this.bright, 0.1 * this.bright, 0.06 * this.bright);
-    this.root.add(floor); lay(floor, G, [0.04, 0.5], paint); const deaf = yields(g, this.root, floor, G, addHeights(g, floor, G), [0.04, 0.5]);
+    this.root.add(floor); lay(floor, G, [0.04, 0.5], paint); const deaf = yields(g, this.root, floor, G, addHeights(g, floor, G), [0.04, 0.5], paint);
     this.dark = o.dark ?? 0.86; this.flora = new Flora(g, { leaf: (n) => leafMaterial(this.sheets, n, { relief: 1.2, rich: 1, thin: 0.6 }), bark: (n) => barkMaterial(this.barks, n, { dark: o.dark ?? 0.86 }), stone: (n) => stoneMaterial(this.floors, o.stone ?? 'ground_cliff', n), fence: (n) => fenceMaterial(n), picture: (n) => pictureMaterial(this.pictures!, n, 0.95) });
     this.wearMap = wear; this.left = o.end; this.toEnd = ends(g, this.root, o.end);
     this.flora.reach = 900; this.flora.home = this.root;
@@ -71,7 +74,7 @@ export class Open extends Planter {
       begin: () => this.sowing(name, o),
       step: (dt) => { this.flora.step(dt); if (o.hold) for (const p of presentOf(g)) if (!p.vehicle) slow(g, o.hold(p.position.x, p.position.z), p); },
       frame: (dt) => { this.frame(dt); for (const f of this.eachPicture) f(this.g.engine.eye.position); }, through: (view, eye) => { this.through(view, eye); for (const f of this.eachPicture) f(eye); },
-      end: () => { deaf(); late(); this.end(); this.carpets.forEach((c) => c.end()); geo.dispose(); wear.dispose(); this.lanes?.map.dispose(); G.fade(); },
+      end: () => { deaf(); late(); this.end(); this.carpets.forEach((c) => c.end()); geo.dispose(); wear.dispose(); this.lanes?.map.dispose(); G.fade(); for (const f of this.last) f(); drops(g, this.root); },
     });
   }
   private *sowing(name: string, o: ConstructorParameters<typeof Open>[2]): Generator<unknown, void, void> {
@@ -101,7 +104,7 @@ export class Open extends Planter {
   onFrame(f: (eye: Vector3) => void): void { this.eachPicture.push(f); }
   built(spots: Record<string, P2>): Built & { height(x: number, z: number): number; clear(area: Area): void; toEnd(p: Place): number; wild: number } { const G = this.ground, F = this.flora, P = Object.entries(spots), are = G.peeks(P.map(([, p]) => p)); return { object: this.root, spots: Object.fromEntries(P.map(([k, p], i) => [k, new Vector3(p[0], are[i].y, p[1])])), contains: (p) => Math.abs(p.x) < this.half && Math.abs(p.z) < this.half, height: (x, z) => G.y(x, z), clear: (a) => this.clear(a), toEnd: this.toEnd, get wild() { return F.wild; }, set wild(v) { F.wild = tame('wild', v); } }; }
 }
-const lines = (where: string, v: unknown): P2[][] => { if (!Array.isArray(v) || v.some((l) => !Array.isArray(l) || l.length < 2 || l.some((p: any) => !Array.isArray(p) || p.length !== 2 || !p.every(Number.isFinite)))) fail(where, 'a lane or path is not a list of places', 'write it as [[[0, 40], [5, 0], [-20, -45]]]: a list of lines, each with at least two points [x, z].'); return v as P2[][]; };
+const lines = (where: string, v: unknown): P2[][] => { if (!Array.isArray(v) || !v.length || v.some((l) => !Array.isArray(l) || l.length < 2 || l.some((p: any) => !Array.isArray(p) || p.length !== 2 || !p.every(Number.isFinite)))) fail(where, Array.isArray(v) && !v.length ? 'there is not one lane or path' : 'a lane or path is not a list of places', 'write it as [[[0, 40], [5, 0], [-20, -45]]]: a list of lines, each with at least two points [x, z]. Left out, it has some of its own.'); return v as P2[][]; };
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 export interface Spread extends Built { height(x: number, z: number): number; clear(area: Area): void; /** Bushes and high grass answer a body: 1 as it is, 0 not at all. */ wild: number; readonly paths: readonly (readonly P2[])[]; /** Metres to where the world ends for whoever is on foot: a fence with its gates shut, at the shore the sea as well. Negative behind it. */ toEnd(p: Place): number }
 
@@ -131,10 +134,10 @@ export function countryside(g: Game, opts: CountrysideOptions = {}): Spread {
     p.sow(1.3, half, (x, z) => { const f = field(x, z), t = lane(x, z); return t < 0.9 ? 0 : f.edge < 2.4 || t < 2.4 ? 0.6 : crop(f.id) === 'meadow' ? 0.05 : 0.02; }, (x, z) => { if (free(x, z, 0.1)) p.put(p.rng.pick(D), x, z, p.rng.range(0.55, 1.25), { lean: true }); });
     p.sow(0.62, half, (x, z) => { const f = field(x, z); return crop(f.id) === 'corn' && f.edge > 2.6 && Math.abs(((x * 0.8 + z * 0.6) / 0.9) % 1) < 0.4 ? 0.8 : 0; }, (x, z) => { if (lane(x, z) > 2.5 && free(x, z, 0.2)) p.put(p.rng.pick(D), x, z, p.rng.range(1.5, 2.1), { tint: winter ? 0.8 : 1.05 }); });
   });
-  const main = lanes[0].points, on = (t: number, e: number): { p: P2; a: number } => { const i = Math.max(1, Math.min(main.length - 2, Math.round(t * (main.length - 1)))), dx = main[i + 1][0] - main[i - 1][0], dz = main[i + 1][1] - main[i - 1][1], l = Math.hypot(dx, dz) || 1; return { p: [main[i][0] - (dz / l) * e, main[i][1] + (dx / l) * e], a: (Math.atan2(dx, -dz) * 180) / Math.PI }; };
+  const main = lanes[0].points, on = (t: number, e: number): { p: P2; a: number } => { const i = Math.max(1, Math.min(main.length - 2, Math.round(t * (main.length - 1)))), q = main[i + 1] ?? main[i], dx = q[0] - main[i - 1][0], dz = q[1] - main[i - 1][1], l = Math.hypot(dx, dz) || 1; return { p: [main[i][0] - (dz / l) * e, main[i][1] + (dx / l) * e], a: (Math.atan2(dx, -dz) * 180) / Math.PI }; };
   let farm: P2 = [half * 0.3, half * 0.2];
   if (o.farm) { const b = on(0.62, 26); farm = b.p; prop(g, p.root, 'barn_red', { at: [b.p[0], b.p[1]], facing: b.a - 90 }); const c = on(0.645, 34); prop(g, p.root, 'grain_silo', { at: [c.p[0], c.p[1]], facing: 0 }); for (let i = 0; i < 5; i++) { const h = on(0.6 + R.range(-0.01, 0.012), 13 + R.range(0, 5)); prop(g, p.root, 'hay_bale', { at: [h.p[0], h.p[1]], facing: R.range(0, 360) }); } }
-  if (o.wires) { const every = 42, n = Math.floor((main.length * 0.5) / every); let last: Vector3 | null = null; const top: [Vector3, Vector3][] = []; for (let i = 0; i <= n; i++) { const q = on(i / n, -5.2), y = p.ground.y(q.p[0], q.p[1]); if (!prop(g, p.root, 'power_pole_simple', { at: [q.p[0], y - 0.3, q.p[1]], facing: q.a + 90 })) break; const v = new Vector3(q.p[0], y + 8.3, q.p[1]); if (last) top.push([last, v]); last = v; } if (top.length) p.root.add(wires(top)); }
+  if (o.wires) { const every = 42, n = Math.max(1, Math.floor((main.length * 0.5) / every)); let last: Vector3 | null = null; const top: [Vector3, Vector3][] = []; for (let i = 0; i <= n; i++) { const q = on(i / n, -5.2), y = p.ground.y(q.p[0], q.p[1]); if (!prop(g, p.root, 'power_pole_simple', { at: [q.p[0], y - 0.3, q.p[1]], facing: q.a + 90 })) break; const v = new Vector3(q.p[0], y + 8.3, q.p[1]); if (last) top.push([last, v]); last = v; } if (top.length) p.root.add(wires(top)); }
   return Object.assign(p.built({ lane_start: main[Math.round(main.length * 0.3)], lane_end: main[Math.round(main.length * 0.7)], farm, crossing: lanes[1]?.points[0] ?? main[main.length >> 1] }), { paths: lanes.map((l) => l.points) });
 }
 /** Hanging wires as thin ribbons that always show their edge. */
@@ -186,12 +189,13 @@ export function shore(g: Game, opts: ShoreOptions = {}): Spread {
   const water = new Mesh(sea, seaMaterial()); water.name = 'sea'; water.frustumCulled = false; p.root.add(water);
   // Whoever ducks under a wave, or puts a camera below, sees murk: the surface has no underside.
   const murk = new Mesh(new SphereGeometry(1, 24, 16), murkMaterial(g.engine.sky.map)); murk.name = 'under water'; murk.scale.setScalar(0.3); murk.visible = false; murk.frustumCulled = false; murk.userData.rays = false; murk.userData.solid = false; p.root.add(murk);
-  p.onFrame((e) => { const d = wade(e.x, e.z); murk.visible = d > 0.5 && e.y < 0.03 + swell(d, e.x, g.time); water.visible = !murk.visible; murk.position.copy(e); });
+  const ducks = (e: Vector3): void => { const d = wade(e.x, e.z); murk.visible = d > 0.5 && e.y < 0.03 + swell(d, e.x, g.time); water.visible = !murk.visible; murk.position.copy(e); murk.updateMatrixWorld(); }, lens = new Vector3();
+  p.onFrame(ducks); p.last.push(drawn(g, p.root, (c) => ducks(lens.setFromMatrixPosition(c.matrixWorld)))); // each camera for itself, that of a small picture as well
   p.onPlant((free) => { const G = p.ground, t = (x: number, z: number) => G.read(G.toPath, x, z), D = p.tufts('grass_dry', { size: 0.62, count: 5, spread: 0.6, far: 90, sway: 0.9 }), W = p.tufts('grass_green', { size: 0.55, count: 4, spread: 0.6, far: 90, sway: 0.9 }), B = p.tufts('branch_bush', { size: 0.9, count: 4, spread: 0.6, far: 160 }), T = p.stones(3, 0.5), K = p.driftwood();
     p.sow(1.05, half + 60, (x, z) => { const d = line(x) - z; return d < 30 ? 0 : smooth(30, 46, d) * clamp(0.45 + 0.8 * noise2(x / 8, z / 8)); }, (x, z) => { if (t(x, z) > 0.8 && free(x, z, 0.1)) p.put(p.rng.pick(p.rng.chance(0.7) ? D : W), x, z, p.rng.range(0.7, 1.35), { lean: true }); });
     p.sow(6, half + 100, (x, z) => (line(x) - z > 55 ? 0.35 : 0), (x, z) => { if (t(x, z) > 1.4 && free(x, z, 0.6)) p.put(p.rng.pick(B), x, z, p.rng.range(0.8, 1.6)); });
     p.sow(2.4, half + 30, (x, z) => { const d = line(x) - z; return d > 13 && d < 18 ? 0.35 : d > 2 && d < 26 ? 0.03 : 0; }, (x, z) => { if (!free(x, z, 0.2)) return; if (p.rng.chance(0.16)) p.put(p.rng.pick(K), x, z, p.rng.range(0.5, 1.1), { lean: true, tint: 1.7 }); else { const b = p.rng.next() ** 3 * 0.35 + 0.04; p.put(p.rng.pick(T), x, z, b, { lean: true, sink: b * 0.28, shade: b > 0.2 }); } }); });
-  return Object.assign(p.built({ water: [0, line(0) - 2], beach: [0, line(0) - 12], dune: [0, line(0) - 48], path_start: path[0].points[0] }), { paths: path.map((l) => l.points) });
+  return Object.assign(p.built({ water: [0, line(0) - 2], beach: [0, line(0) - 12], dune: [0, line(0) - 48], path_start: path[0].points.find(([x, z]) => inland(x, z) > 2) ?? path[0].points[0] }), { paths: path.map((l) => l.points) });
 }
 
 // ------------------------------------------------------------------------------------------------ park

@@ -41,7 +41,7 @@ const zero = (): Frame => ({ pose: [0, 0, 0, 0, 0, 0], left: { away: 0, at: new 
 
 interface Fitted { right: Matrix4; rightGrip: Grip; trigger: Grip; left: Matrix4 | null; leftGrip: Grip | null }
 /** One thing with its moving parts, its origin in the main hand, +Z where it points. */
-export interface Thing { id: string; kind: HoldKind; object: Group; parts: Record<string, Object3D>; rest: Record<string, Vector3>; points: Record<string, Object3D>; length: number; fit: Fitted | null; sight: Vector3 | null; weight: number }
+export interface Thing { id: string; kind: HoldKind; object: Group; parts: Record<string, Object3D>; rest: Record<string, Vector3>; points: Record<string, Object3D>; length: number; fit: Fitted | null; /** The same in the left hand. */ left: Fitted | null; sight: Vector3 | null; weight: number }
 
 export function makeThing(id: string, p: Prefab, weight: number): Thing {
   const all = p.scene.clone(true), grip = (all.getObjectByName('grip') ?? all) as Group, object = new Group();
@@ -51,7 +51,7 @@ export function makeThing(id: string, p: Prefab, weight: number): Thing {
   let far = 0.2;
   object.traverse((o) => { if (o === object) return; if (/^(muzzle|eject|sight|grip2|beam|mic|lens|nozzle|tip)$/.test(o.name)) points[o.name] = o; else if (o.name && !parts[o.name] && !(o as Mesh).isMesh || /^(slide|mag|pump|bolt|cylinder|trigger|hammer|body|bipod)$/.test(o.name)) { parts[o.name] = o; rest[o.name] = o.position.clone(); } if ((o as Mesh).isMesh) { o.userData.solid = false; o.frustumCulled = false; const g = (o as Mesh).geometry; g.computeBoundingBox(); far = Math.max(far, g.boundingBox!.max.z + o.position.z); } });
   if (points.sight) object.userData.sightHeight = points.sight.position.y; // for a body that looks along it
-  return { id, kind: (p.item.data?.hold as HoldKind) ?? 'torch', object, parts, rest, points, length: far, fit: null, sight: points.sight?.position.clone() ?? null, weight };
+  return { id, kind: (p.item.data?.hold as HoldKind) ?? 'torch', object, parts, rest, points, length: far, fit: null, left: null, sight: points.sight?.position.clone() ?? null, weight };
 }
 
 const q0 = new Quaternion(), q1 = new Quaternion(), v0 = new Vector3(), v1 = new Vector3(), m0 = new Matrix4(), X = new Vector3(1, 0, 0), Y = new Vector3(0, 1, 0), Z = new Vector3(0, 0, 1), HALF = new Quaternion().setFromAxisAngle(Y, Math.PI);
@@ -106,7 +106,7 @@ export class InHands {
     t.fit ??= this.fits.get(t.id) ?? this.fit(t); this.fits.set(t.id, t.fit);
     this.f = zero();
   }
-  second(t: Thing | null): void { if (this.other) this.root.remove(this.other.object); this.other = t; if (t) { this.root.add(t.object); t.fit ??= this.fit(t, true); } }
+  second(t: Thing | null): void { if (this.other) this.root.remove(this.other.object); this.other = t; if (t) { this.root.add(t.object); t.left ??= this.fit(t, true); } }
 
   /** Closes both hands round the thing, once. */
   private fit(t: Thing, leftHanded = false): Fitted {
@@ -172,7 +172,7 @@ export class InHands {
     this.arms.right.reach(right, sr, new Vector3(0.55, -1, 0.35)); this.arms.right.pose(mixGrip(fit.rightGrip, fit.trigger, F.right.away > 0.05 ? 0 : 0.35 + 0.65 * Math.max(this.aim, F.trigger), this.rightNow));
     // Left hand: on the thing, on its way, holding a torch, or out of sight.
     const L = this.arms.left; let left: Matrix4 | null = null, grip = openHand();
-    if (this.other) { const l = this.other, lo = l.object, pistol = t.kind === 'pistol'; const tuck = F.left.away; /* clamped under the arm while the hand is busy */ lo.position.set(pistol ? sx - 0.075 : sx - 0.02, pistol ? sy - 0.03 : sy - 0.06, sz + (pistol ? 0.075 : -0.1)).lerp(v0.set(0.1, -0.3, -0.12), tuck).lerp(v0.set(-0.21, -0.06, 0.1), this.near); /* at a wall beside the neck, still shining ahead */ angles((ex * 0.8 + 0.5) * (1 - this.near), (ey * 0.8 - 2.5) * (1 - this.near), 0, lo.quaternion); lo.quaternion.multiply(HALF); lo.updateMatrix(); left = new Matrix4().multiplyMatrices(lo.matrix, l.fit!.right); grip = l.fit!.rightGrip; }
+    if (this.other) { const l = this.other, lo = l.object, pistol = t.kind === 'pistol'; const tuck = F.left.away; /* clamped under the arm while the hand is busy */ lo.position.set(pistol ? sx - 0.075 : sx - 0.02, pistol ? sy - 0.03 : sy - 0.06, sz + (pistol ? 0.075 : -0.1)).lerp(v0.set(0.1, -0.3, -0.12), tuck).lerp(v0.set(-0.21, -0.06, 0.1), this.near); /* at a wall beside the neck, still shining ahead */ angles((ex * 0.8 + 0.5) * (1 - this.near), (ey * 0.8 - 2.5) * (1 - this.near), 0, lo.quaternion); lo.quaternion.multiply(HALF); lo.updateMatrix(); left = new Matrix4().multiplyMatrices(lo.matrix, l.left!.right); grip = l.left!.rightGrip; }
     else if (fit.left) { left = new Matrix4().multiplyMatrices(o.matrix, fit.left); if (t.parts.pump) left.setPosition(v0.setFromMatrixPosition(left).add(v1.set(0, 0, -F.pump).applyQuaternion(o.quaternion))); grip = fit.leftGrip!; }
     if (F.left.away > 0) {
       const from = left ? { p: new Vector3().setFromMatrixPosition(left), q: new Quaternion().setFromRotationMatrix(left) } : { p: new Vector3(-0.2, -0.5, -0.2), q: new Quaternion().setFromRotationMatrix(handOn('left', { fingers: [0.2, 0.3, -1], palm: [0.4, 1, 0.2] })) };

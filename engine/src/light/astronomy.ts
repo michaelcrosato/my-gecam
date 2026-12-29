@@ -18,10 +18,10 @@ function zone(lat: number, lon: number): [number, 'us' | 'eu' | null] {
 const sunday = (y: number, month: number, from: number): number => { const last = new Date(Date.UTC(y, month, 0)).getUTCDate(), d = from || last - 6; return d + ((7 - new Date(Date.UTC(y, month - 1, d)).getUTCDay()) % 7); };
 /** Hours the clock on the wall was ahead of Greenwich, summer time of those years included. */
 export function clockAhead(local: string, lat: number, lon: number): number {
-  const [std, rule] = zone(lat, lon), y = +local.slice(0, 4), md = +local.slice(5, 7) * 100 + +local.slice(8, 10);
+  const [std, rule] = zone(lat, lon), y = +local.slice(0, 4), at = (+local.slice(5, 7) * 100 + +local.slice(8, 10)) * 100 + +local.slice(11, 13);
   if (!rule || y < 1967) return std;
   const from = rule === 'us' ? (y >= 2007 ? 300 + sunday(y, 3, 8) : y >= 1987 ? 400 + sunday(y, 4, 1) : 400 + sunday(y, 4, 0)) : 300 + sunday(y, 3, 0), to = rule === 'us' ? (y >= 2007 ? 1100 + sunday(y, 11, 1) : 1000 + sunday(y, 10, 0)) : y < 1996 && std ? 900 + sunday(y, 9, 0) : 1000 + sunday(y, 10, 0);
-  return std + (md >= from && md < to ? 1 : 0);
+  const hour = rule === 'us' ? 2 : 1 + std; return std + (at >= from * 100 + hour && at < to * 100 + hour + (rule === 'us' ? 0 : 1) ? 1 : 0); // at two in the night there, at one in Greenwich here
 }
 
 /** Days since the year 2000 epoch for the time on a local clock. */

@@ -9,7 +9,7 @@ import { TriggerEffect } from '../input/dualsense-protocol.ts';
 import type { Props } from '../props/index.ts';
 import type { Prefab } from '../props/load.ts';
 import type { Fx } from './fx.ts';
-import { DEEDS, type Gun, GUNS, TOOLS } from './guns.ts';
+import { ALSO, DEEDS, type Gun, GUNS, TOOLS } from './guns.ts';
 import { type ArmModel, fist, type HandPlace, openHand } from './hands.ts';
 import type { Player } from './player.ts';
 import { dressed, sleevesOf } from './sleeves.ts';
@@ -17,8 +17,6 @@ import { Beam, lens } from './torch.ts';
 import { ease, type Frame, hill, InHands, makeThing, ramp, type Thing } from './view.ts';
 
 const RAD = Math.PI / 180, clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x));
-/** Names people try. */
-const ALSO: Record<string, string> = { gun: 'pistol', handgun: 'pistol', beretta: 'pistol', magnum: 'revolver', shotgun_police: 'shotgun', shotgun_pump: 'shotgun_hunting', mp5: 'smg', uzi: 'smg', submachine_gun: 'smg', m16: 'rifle', rifle_m16: 'rifle', assault_rifle: 'rifle', ak: 'rifle_ak', ak47: 'rifle_ak', sniper: 'rifle_bolt', rifle_hunting: 'rifle_bolt', lmg: 'machine_gun', m60: 'machine_gun', flashlight: 'torch', walkie_talkie: 'radio', mic: 'microphone', camera: 'camcorder', baseball_bat: 'bat', fire_extinguisher: 'extinguisher' };
 /** How deep a bullet of energy 1 goes, metres. What is not listed stops it. */
 /** Small things that are gone when they are hit. */
 const BURSTS = /bottle|glass|jar|vase|bulb/;
@@ -26,7 +24,15 @@ const BURSTS = /bottle|glass|jar|vase|bulb/;
 const NOISES = { switch: ['torch_switch', 0.8], talk: ['radio_signals', 0.6], film: ['camcorder_beep', 0.6] } as const;
 const DEEP: Partial<Record<Surface, number>> = { glass: 0.05, cloth: 0.4, leaves: 0.6, grass: 0.3, carpet: 0.05, wood: 0.055, tile: 0.012, snow: 0.35, water: 0.5, metal: 0.0022, flesh: 0.16, concrete: 0.012 };
 
-interface Carried { id: string; thing: Thing; gun: Gun | null; rounds: number; spare: number; /** Of somebody at another machine: as many as he can have left, by what he was given and has fired. */ most: number; glow: ((on: number) => void) | null; charge: number }
+interface Carried {
+  id: string; thing: Thing; gun: Gun | null; rounds: number; spare: number; glow: ((on: number) => void) | null; charge: number;
+  /** Of somebody at another machine: as many as he can have left, by what he was given and has fired; and how many of its bullets may still have met somebody, or a thing (`spent`). */
+  most: number; hits: number; holes: number;
+}
+/** Whoever is hit was dead already: nobody is shot twice (people/police.ts). */
+type Struck = Hit & { late?: true };
+/** What this needs of a body besides (people/person.ts). */
+type Figure = Person & { readonly child: boolean; /** Remembers how it was in the moment before it is hit. */ noted(): void; frightened(at: Vector3): void };
 interface Act { name: string; t: number; seconds: number; run(f: Frame, t: number, s: number): void; at?: [number, () => void][]; done?(): void; /** Shots and blows cut it short. */ loose?: boolean }
 
 /** What the player holds, and every shot in the world. Of several players each has one: his own hands, and shots that find everybody. */
@@ -70,7 +76,7 @@ export class Weapons implements WeaponsPart {
 
   constructor(g: Game) {
     const n = ((g as any).seat?.n ?? 1) as number; this.g = g; this.fx = g.fx as Fx; this.first = n === 1; this.rng = g.rng.fork(n > 1 ? `weapons ${n}` : 'weapons'); this.listeners = ((g as any).root?.hits as Weapons['listeners'] | undefined) ?? [];
-    this.worn = (g.player as unknown as Player).wear;
+    this.worn = (g.player as unknown as Player).wear; this.mine = [g.player];
     this.hands = (g as any).assets.has('arm_plain') && !(g.player as unknown as Player).far ? new InHands(g, this.arms()) : null; // nobody here looks through the eyes of somebody who sits elsewhere
     this.beam.userData.who = g.player; g.scene.add(this.beam);
   }
@@ -87,8 +93,9 @@ export class Weapons implements WeaponsPart {
   give(id: string | null, o: { rounds?: number; spare?: number } = {}): void {
     (this.g.player as unknown as Player).arms.add([id, o]); if (id === null) { this.bag = []; this.next = null; return; }
     const x = options('weapons.give', o, { rounds: 'integer?', spare: 'integer?' }), real = this.name(id, 'weapons.give'), gun = GUNS[real] ?? null, have = this.bag.find((c) => c.id === real);
+    for (const k of ['rounds', 'spare']) if (x[k] < 0) x[k] = 0; // less than none is none: a reload would fill the hole as well
     if (have) { const more = x.spare ?? gun?.spare ?? 1; have.spare += more; have.most += more; if (x.rounds !== undefined) { have.most += Math.max(0, x.rounds - have.rounds); have.rounds = x.rounds; } this.next = have; return; }
-    const thing = this.thing(real, 'weapons.give'), c: Carried = { id: real, thing, gun, rounds: x.rounds ?? gun?.rounds ?? 1, spare: x.spare ?? gun?.spare ?? (real === 'grenade' ? 2 : 0), most: 0, glow: null, charge: 1 }; c.most = c.rounds + c.spare;
+    const thing = this.thing(real, 'weapons.give'), c: Carried = { id: real, thing, gun, rounds: x.rounds ?? gun?.rounds ?? 1, spare: x.spare ?? gun?.spare ?? (real === 'grenade' ? 2 : 0), most: 0, hits: 0, holes: 0, glow: null, charge: 1 }; c.most = c.rounds + c.spare;
     if (/^torch/.test(real)) c.glow = lens(thing.object);
     this.bag.push(c); this.next = c;
   }
@@ -99,25 +106,25 @@ export class Weapons implements WeaponsPart {
   }
 
   // ---- what somebody at another machine says he has done with them: this copy decides, and his page may say anything
+  /** When his shots were reckoned last, and when he struck last. */
+  private reckoned = 0; private struckAt = -9;
   /**
-   * Bullets of his that may still have met somebody, as many as he has fired and no faster than his gun can, and four times as many holes, for one goes through a pane and the wall behind it; when that was
-   * reckoned, and when he struck last.
+   * So many more shots by his own count. That many bullets of this gun may have met somebody, no more than it can fire in that time, and four times as many holes, for one goes through a pane and the wall
+   * behind it. @internal
    */
-  private left = { hits: 0, holes: 0 }; private reckoned = 0; private struckAt = -9;
-  /** So many more shots by his own count. @internal */
   spent(shots: number): void {
     const c = this.next ?? this.now, { time, cheat } = this.g, since = time - this.reckoned; if (!c?.gun || !(shots > 0)) return; this.reckoned = time; const n = Math.min(shots, Math.ceil((since * c.gun.rate) / 40) + 2, cheat.endless ? Infinity : c.most); if (!cheat.endless) c.most -= n;
-    const most = c.gun.pellets * (c.gun.rate / 60 + 4); this.left.hits = Math.min(most, this.left.hits + n * c.gun.pellets); this.left.holes = Math.min(most * 4, this.left.holes + n * c.gun.pellets * 4);
+    const most = c.gun.pellets * (c.gun.rate / 60 + 4); c.hits = Math.min(most, c.hits + n * c.gun.pellets); c.holes = Math.min(most * 4, c.holes + n * c.gun.pellets * 4);
   }
   /** What he can have done it with, from there to there: a gun that he was given and has fired, the one that does most harm at that distance; or `null` for what is in his hand, within reach. Undefined: with nothing. */
   private means(from: Vector3, at: Vector3, what: 'hits' | 'holes'): Gun | null | undefined {
-    const p = this.g.player as unknown as Player, far = from.distanceTo(at), { time } = this.g, left = this.left[what]; if (!p.alive || !(from.distanceTo(p.head) < 4) || !(far > 0.01)) return undefined; const harm = (g: Gun): number => g.damage * 0.5 ** (far / g.half);
-    let best: Gun | null = null; for (const { gun, most } of this.bag) if (gun && (left > 0 || ((most > 0 || this.g.cheat.endless) && left > -3 * gun.pellets * (what === 'hits' ? 1 : 4))) && (!best || harm(gun) > harm(best))) best = gun;
-    if (best && this.reaches(best, from, at)) { this.left[what]--; return best; } if (far > 2.4 || time - this.struckAt < 0.4 || !this.reaches(null, from, at)) return undefined; this.struckAt = time; return null;
+    const p = this.g.player as unknown as Player, far = from.distanceTo(at), { time, cheat } = this.g; if (!p.alive || !(from.distanceTo(p.head) < 4) || !(far > 0.01)) return undefined; const harm = (g: Gun): number => g.damage * 0.5 ** (far / g.half);
+    let best: Carried | null = null; for (const c of this.bag) if (c.gun && c[what] > -Math.min(3, cheat.endless ? 3 : c.most) * c.gun.pellets * (what === 'hits' ? 1 : 4) && (!best || harm(c.gun) > harm(best.gun!)) && this.reaches(c.gun, from, at)) best = c;
+    if (best) { best[what]--; return best.gun; } if (!this.current || far > 2.4 || time - this.struckAt < 0.4 || !this.reaches(null, from, at)) return undefined; this.struckAt = time; return null; // nobody strikes with empty hands
   }
   /**
    * The harm he can have done from there to there, to somebody or to a player, who bears more: 0 if none. With a gun he was given and has fired, no more than it does at that distance to a head, and where a bullet gets to; or with what he has in his hand,
-   * within reach. The word of a hit may be here before that of its shot, so three shots are taken on trust. @internal
+   * within reach. The word of a hit may be here before that of its shot, so three shots of each gun are taken on trust, if there are as many left in it. @internal
    */
   credible(damage: number, from: Vector3, at: Vector3, player: boolean): number {
     if (!(damage > 0)) return 0; const by = this.means(from, at, 'hits'); if (by === undefined) return 0;
@@ -126,8 +133,8 @@ export class Weapons implements WeaponsPart {
   /** A bullet or a blow of his has met a thing there. What that is this copy looks for itself, and what comes of it happens here: whoever listens for hits hears of it, a bottle bursts, a cup flies. @internal */
   meets(from: Vector3, at: Vector3): boolean {
     const by = this.means(from, at, 'holes'); if (by === undefined) return false; const me = this.g.player, d = at.clone().sub(from), far = d.length(), power = by?.energy ?? 4; d.divideScalar(far || 1);
-    const small = by && this.looseThing(from, d, far + 0.6); if (small && Math.abs(small.distance - far) < 0.6) { this.knock(small.object, from.clone().addScaledVector(d, small.distance), d, power); return true; }
-    const start = at.clone().addScaledVector(d, -Math.min(0.4, far / 2)), h = this.g.world.ray(start, d, 0.8, { ignore: [me, me.person, me.person?.object].filter(Boolean) as any }) as Hit | null; if (!h || h.person || h.vehicle) return false; h.distance += start.distanceTo(from);
+    const small = by && this.looseThing(from, d, far + 0.6); if (small && Math.abs(small.distance - far) < 0.6) { this.flies(small, from, d, 0, power, me); return true; }
+    const start = at.clone().addScaledVector(d, -Math.min(0.4, far / 2)), h = this.g.world.ray(start, d, 0.8, { ignore: this.own as any }) as Hit | null; if (!h || h.person || h.vehicle) return false; h.distance += start.distanceTo(from);
     if (!by && h.surface === 'glass') this.shatter(h); this.bump(h, d, power); for (const l of this.listeners) l(h, me); return true;
   }
   /** What a bullet or a blow does to things happens where it is decided, and is told from there. Here one sees and hears it, and asks for it if it was his own. */
@@ -139,7 +146,7 @@ export class Weapons implements WeaponsPart {
   private hidden: { o: Object3D; until: number }[] = [];
   /** Does a bullet get from there to there, through what it goes through? Without a gun: is nothing in between? People and cars have moved on meanwhile, and are not asked. */
   private reaches(gun: Gun | null, from: Vector3, at: Vector3): boolean {
-    const w = this.g.world, d = at.clone().sub(from), p = from.clone(), only = { people: false, vehicles: false }; let left = d.length() - 0.5, power = gun?.energy ?? 0; d.normalize();
+    const w = this.g.world, d = at.clone().sub(from), p = from.clone(), only = { people: false, vehicles: 'block' } as const; let left = d.length() - 0.5, power = gun?.energy ?? 0; d.normalize();
     for (let n = 0; n < 6; n++) {
       const h = left > 0 ? w.ray(p, d, left, only) : null; if (!h) return true; const deep = (DEEP[h.surface] ?? 0) * power; if (!deep) return false;
       let far = 0.012; const out = w.ray(new Vector3().copy(h.point).addScaledVector(d, 0.004), d, deep + 0.02, only); if (out && out.object === h.object) far = out.distance + 0.004; else if (!/^(glass|leaves|cloth|grass)$/.test(h.surface)) return false; if (far > deep) return false;
@@ -149,18 +156,26 @@ export class Weapons implements WeaponsPart {
   /** A grenade out of his bag, if he can have one left. How many he has now his own word may have said already, or says next: it is not taken off twice. @internal */
   throws(): boolean {
     const c = this.bag.find((x) => x.id === 'grenade'); if (!c || c.most <= 0) return false; c.most--; if (c.rounds + c.spare > c.most) { if (c.rounds > 0) c.rounds--; else c.spare--; if (!c.rounds && c.spare) { c.spare--; c.rounds = 1; } }
-    if (!c.rounds && this.now === c) { this.bag = this.bag.filter((x) => x !== c); this.next = this.bag[0] ?? null; } return true;
+    if (!c.rounds) this.out(c); return true;
   }
+  /** Nothing is left of it: it is no longer among what he changes over to. */
+  private out(c: Carried): void { this.bag = this.bag.filter((x) => x !== c); if ((this.next ?? this.now) === c) this.next = this.bag[0] ?? null; }
   /** Somebody who plays on another copy has hit this one, as he has seen it: it counts here. Whoever listens for hits hears of it. @internal */
   claimed(him: Person | Player | Vehicle, damage: number, from: Vector3, at: Vector3): void {
-    const me = this.g.player, car = 'controls' in him, who = car ? null : 'person' in him ? (him as Player).figure : (him as Person); if (car) (him as any).hit?.(damage, at, at.clone().sub(from).normalize()); else if ('person' in him) (him as Player).shot(damage, from); else (him as Person).hit(damage, from, at);
+    if ((him as Figure).child) return; // shots pass children by on every copy: no honest one says so
+    const me = this.g.player, car = 'controls' in him, who = car ? null : 'person' in him ? (him as Player).figure : (him as Person); if (car) (him as any).hit?.(damage, at, at.clone().sub(from).normalize()); else if ('person' in him) { (who as Figure | null)?.noted(); (him as Player).shot(damage, from); } else (him as Person).hit(damage, from, at);
     const h: Hit = { point: at, normal: from.clone().sub(at).normalize(), distance: from.distanceTo(at), surface: car ? 'metal' : 'flesh', object: (him as { object?: Object3D }).object ?? who?.object ?? null, person: who, vehicle: car ? (him as Vehicle) : null } as Hit; for (const l of this.listeners) l(h, me);
   }
   /** Shown only: his own copy has fired it, and says itself whom it has met. */
   private blank = false;
   private asks(kind: 0 | 1 | 2, n: number, damage: number, from: Vector3, at: Vector3): void { if (n && !this.blank) ((this.g as any).link as Link).ask('hit', this.g.player.n, kind, n, Math.round(damage * 10) / 10, from.x, from.y, from.z, at.x, at.y, at.z); }
   get current(): { id: string; rounds: number; spare: number } | null { const c = this.next ?? this.now; return c && this.next !== null ? { id: c.id, rounds: c.rounds, spare: c.spare } : null; }
-  get inSight(): Person | null { const l = this.line(), me = this.g.player.person; return this.g.world.ray(l.from, l.dir, 150, { ignore: me ? [this.g.player, me, me.object] : [this.g.player] })?.person ?? null; }
+  get inSight(): Person | null {
+    const l = this.line(); let { from } = l, left = 150; for (let n = 0; n < 4; n++) { const h = this.g.world.ray(from, l.dir, left, { ignore: this.own as any }); if (!h || h.person || h.surface !== 'glass') return h?.person ?? null; from = h.point.clone().addScaledVector(l.dir, 0.02); left -= h.distance + 0.02; } return null; // a pane stops neither eyes nor bullets
+  }
+  /** Himself, for rays that begin at him: his body, or the figure that stands for him among several. */
+  private get own(): unknown[] { const p = this.g.player as unknown as Player, f = p.figure; if ((this.mine[1] ?? null) !== f) this.mine = f ? [p, f, f.object] : [p]; return this.mine; }
+  private mine: unknown[];
   onHit(fn: (hit: Hit, by: unknown) => void): void { if (typeof fn !== 'function') fail('weapons.onHit', 'that is not a function', 'pass one: g.weapons.onHit((hit, by) => { ... }).'); this.listeners.push(fn); }
 
   /** `dice`: the chance of a shot another copy has decided. @internal */
@@ -188,7 +203,7 @@ export class Weapons implements WeaponsPart {
   // ------------------------------------------------------------------------------------------------ bullets
   /** One pull of the trigger: every pellet, through what it can go through. */
   private shoot(gun: Gun, from: Vector3, dir: Vector3, by: unknown, spread: number, muzzle = from): Hit | null {
-    let first: Hit | null = null; const me = this.g.player, own = by === undefined ? [] : [by, (by as any)?.object, (by as any)?.person].filter(Boolean);
+    let first: Hit | null = null; const me = this.g.player, own = by === undefined ? [] : [by, (by as any)?.object, (by as any)?.person, (by as any)?.double].filter(Boolean);
     for (let i = 0; i < gun.pellets; i++) {
       const d = this.scatter(dir, gun.spread * spread), h = this.flight(gun, from, d, by, own);
       if (h && (!first || h.person || (!first.person && h.distance < first.distance))) first = h;
@@ -203,14 +218,16 @@ export class Weapons implements WeaponsPart {
     const g = this.g, w = g.world, d = d0.clone(), p = start.clone(); let power = gun.energy, left = 900, gone = 0, first: Hit | null = null; const ignore = [...own];
     for (let n = 0; n < 6 && power > 0.12; n++) {
       const loose = this.looseThing(p, d, Math.min(left, 60)), h = w.ray(p, d, left, { ignore }) as Hit | null;
-      if (loose && (!h || loose.distance < h.distance)) { const at = p.clone().addScaledVector(d, loose.distance); if (!this.shows) this.knock(loose.object, at, d, power); else { this.rings(loose.object, at, d); if (by === g.player) this.met(start, at, loose.object); } power *= 0.8; }
+      if (loose && (!h || loose.distance < h.distance)) { if (!this.shows) { const x = this.flies(loose, p, d, gone, power, by); first ??= x; } else { const at = p.clone().addScaledVector(d, loose.distance); this.rings(loose.object, at, d); if (by === g.player) this.met(start, at, loose.object); } power *= 0.8; }
       const bare = this.throughPlayer(p, d, h?.distance ?? left, by);
-      if (bare && (this.blank || follows(g))) { if (by === g.player) this.asks(1, bare.who.n, gun.damage * (power / gun.energy) * 0.45, start, p.clone().addScaledVector(d, bare.far)); return first; }
-      if (bare) { const y = p.y + d.y * bare.far - bare.who.position.y; bare.who.shot(gun.damage * (power / gun.energy) * 0.5 ** ((gone + bare.far) / gun.half) * (y > 1.48 ? 3 : y < 0.8 ? 0.5 : 1) * 0.45, start); return first; }
+      if (bare) { // he has no body that a ray could have met, but it is a hit like any other
+        const at = p.clone().addScaledVector(d, bare.far), y = at.y - bare.who.position.y, far = gone + bare.far, damage = gun.damage * (power / gun.energy) * 0.5 ** (far / gun.half) * (y > 1.48 ? 3 : y < 0.8 ? 0.5 : 1) * 0.45, x: Hit = { point: at, normal: d.clone().negate(), distance: far, surface: 'flesh', object: null, person: null, vehicle: null };
+        if (this.blank || follows(g)) { if (by === g.player) this.asks(1, bare.who.n, damage, start, at); } else { bare.who.shot(damage, start); for (const l of this.listeners) l(x, by); } return first ?? x;
+      }
       if (!h) return first;
       gone += h.distance; left -= h.distance; h.distance = gone; first ??= h;
       const damage = gun.damage * (power / gun.energy) * 0.5 ** (gone / gun.half);
-      const told = this.blank || follows(g); if (h.person) this.hurt(h, h.person, damage, start, by);
+      const told = this.blank || follows(g); if (h.person) { if (!h.person.alive) (h as Struck).late = true; this.hurt(h, h.person, damage, start, by); }
       else if (h.vehicle) if (!told) (h.vehicle as any).hit?.(damage, h.point, d); else if (by === g.player) this.asks(2, ((g as any).things as Things).of(h.vehicle), damage, start, h.point);
       this.fx.impact(h, d, power * (gun.pellets > 1 ? 0.55 : 1));
       if (gone < 80) this.strike(h, power);
@@ -219,7 +236,7 @@ export class Weapons implements WeaponsPart {
       // Through it, if it is thin: look for the far side from within.
       const deep = (DEEP[h.surface] ?? 0) * power; if (!deep) return first;
       let far = 0.012, out: Hit | null = null;
-      if (h.person) { far = 0.3; ignore.push(h.person, (h.person as any).object); } else { out = w.ray(new Vector3().copy(h.point).addScaledVector(d, 0.004), d, deep + 0.02, { ignore, people: false, vehicles: false }); if (out && out.object === h.object) far = out.distance + 0.004; else if (h.surface !== 'glass' && h.surface !== 'leaves' && h.surface !== 'cloth' && h.surface !== 'grass') return first; }
+      if (h.person) { far = 0.3; ignore.push(h.person, (h.person as any).object); } else { out = w.ray(new Vector3().copy(h.point).addScaledVector(d, 0.004), d, deep + 0.02, { ignore, people: false, vehicles: 'block' }); if (out && out.object === h.object) far = out.distance + 0.004; else if (h.surface !== 'glass' && h.surface !== 'leaves' && h.surface !== 'cloth' && h.surface !== 'grass') return first; }
       if (far > deep && !h.person) return first;
       if (out && out.object === h.object && far > 0.006) { out.normal.copy(out.normal.dot(d) < 0 ? out.normal.negate() : out.normal); this.fx.impact({ ...out, normal: out.normal }, d.clone().negate(), power * 0.7); }
       power *= h.surface === 'glass' ? 0.86 : h.person ? 0.3 : 1 - 0.7 * (far / deep);
@@ -241,7 +258,7 @@ export class Weapons implements WeaponsPart {
     let k = 1; const part = (h as any).part as string | undefined;
     if (part) k = /head|neck/i.test(part) ? 3.2 : /arm|hand|leg|foot/i.test(part) ? 0.5 : 1; else { const y = h.point.y - who.position.y; k = y > 1.48 ? 3 : y < 0.8 ? 0.5 : 1; }
     const him = wearerOf(this.g, who); if (this.blank || follows(this.g)) { if (by === this.g.player) this.asks(him ? 1 : 0, him ? him.n : ((this.g as any).things as Things).of(who), damage * k * (him ? 0.45 : 1), from, h.point); return; }
-    if (him) { him.shot(damage * k * 0.45, from); return; }
+    if (him) { (who as Figure).noted(); him.shot(damage * k * 0.45, from); return; }
     who.hit(damage * k, from, h.point);
   }
   /** Sound of the hit, by what was hit. */
@@ -263,10 +280,19 @@ export class Weapons implements WeaponsPart {
 
   /** Props too small to be solid: cups, bottles, cans. Tested by their bounding ball. */
   private looseThing(from: Vector3, d: Vector3, max: number): { object: Object3D; distance: number } | null {
-    let best: { object: Object3D; distance: number } | null = null; const items = (this.g as any).assets.source.items, scene = this.g.scene;
-    const look = (o: Object3D) => { for (const c of o.children) { if (!c.visible || c === this.hands?.root || c.name === 'hands') continue; const it = c.name && items[c.name]; if (it?.kind === 'model' && it.data?.size && Math.max(...it.data.size) < 0.45) { c.getWorldPosition(v0); v0.y += it.data.size[1] / 2; const t = v1.subVectors(v0, from).dot(d); if (t > 0.1 && t < max && v1.addScaledVector(d, -t).length() < Math.max(...it.data.size) * 0.42 && (!best || t < best.distance)) best = { object: c, distance: t }; } else if (!(c as Mesh).isMesh && !(c as any).isBone && o === scene) look(c); } };
-    look(scene);
+    let best: { object: Object3D; distance: number } | null = null; const items = (this.g as any).assets.source.items, { scene, engine: { tick } } = this.g, { small } = this, many = scene.children.length;
+    if (this.sought !== tick || this.among !== many) { // once in a step: nine pellets ask one after the other, and each again behind every pane
+      this.sought = tick; this.among = many; small.length = 0; const look = (o: Object3D) => { for (const c of o.children) { if (!c.visible || c === this.hands?.root || c.name === 'hands') continue; const it = c.name && items[c.name]; if (it?.kind === 'model' && it.data?.size && Math.max(...it.data.size) < 0.45) small.push(c); else if (!(c as Mesh).isMesh && !(c as any).isBone && o === scene) look(c); } }; look(scene);
+    }
+    for (const c of small) { if (!c.visible || !c.parent) continue; const { size } = items[c.name].data; c.getWorldPosition(v0); v0.y += size[1] / 2; const t = v1.subVectors(v0, from).dot(d); if (t > 0.1 && t < max && v1.addScaledVector(d, -t).length() < Math.max(...size) * 0.42 && (!best || t < best.distance)) best = { object: c, distance: t }; }
     return best;
+  }
+  /** Those there were when one of them was last looked for, and in which step and among how many things that was. */
+  private readonly small: Object3D[] = []; private sought = -1; private among = 0;
+  /** A bullet from `p` along `d` has met a small thing, where that is decided: whoever listens hears of it, and it flies or bursts. */
+  private flies({ object: o, distance }: { object: Object3D; distance: number }, p: Vector3, d: Vector3, gone: number, power: number, by: unknown): Hit {
+    const at = p.clone().addScaledVector(d, distance), h: Hit = { point: at, normal: d.clone().negate(), distance: gone + distance, surface: BURSTS.test(o.name) ? 'glass' : 'wood', object: o, person: null, vehicle: null };
+    for (const l of this.listeners) l(h, by); if (o.parent) this.knock(o, at, d, power); else this.rings(o, at, d); return h; // the game may have taken it away itself
   }
   /** Glass flies and rings, whatever becomes of the rest. */
   private rings(o: Object3D, at: Vector3, d: Vector3): void { if (/bottle|glass|jar|vase|lamp|bulb|mug|cup|plate|screen|tv|phone/.test(o.name)) { this.fx.burst('glass', at, { direction: d, size: 0.32, count: 26 }); this.fx.sound(/bottle|glass|jar/.test(o.name) ? 'glass_bottle' : 'glass_break', at, { gain: 0.8 }); } }
@@ -311,7 +337,7 @@ export class Weapons implements WeaponsPart {
     this.lamp(I, can);
     this.burn(dt);
     this.draw(dt);
-    if (!can || !c) { this.aiming = Math.max(0, this.aiming - dt * 5); p.aiming = false; if (can) this.body(0, false); if (hands) { hands.aim = this.aiming; hands.use = 0; this.show(dt); } return; }
+    if (!can || !c) { if (!p.alive) this.act = null; /* what he had begun he does not finish */ this.aiming = Math.max(0, this.aiming - dt * 5); p.aiming = false; this.focus(false); this.slack(); if (can) this.body(0, false); if (hands) { hands.aim = this.aiming; hands.use = 0; } this.show(dt); return; }
 
     const busy = !!this.act && !this.act.loose, run = p.speed > 3.1 && p.grounded, want = gun && this.has('aim') && I.held('aim') && !run && (!this.act || this.act.name === 'cycle') ? 1 : 0;
     this.aiming = clamp(this.aiming + (want - this.aiming > 0 ? dt * 5.5 : -dt * 6.5) * (want === this.aiming ? 0 : 1), 0, 1); p.aiming = want > 0;
@@ -321,23 +347,21 @@ export class Weapons implements WeaponsPart {
       if (pull && !busy && this.wait <= 0 && !(run && this.near < 0.5 && p.speed > 4)) { if (c.rounds > 0) this.pullTrigger(c, gun); else if (this.spin <= 0) { this.spin = 0.32; this.click(c); if (c.spare > 0 && !gun.auto) this.reload(c, gun); } }
       if (gun.auto && c.rounds === 0 && this.has('fire') && I.pressed('fire') && c.spare > 0 && !this.act) this.reload(c, gun);
       if (this.has('reload') && I.consume('reload', 0.2) && !busy) this.reload(c, gun);
-      this.triggerFeel(gun, c.rounds > 0);
-    } else this.tool(c, dt, I);
+      if (this.now === c) this.triggerFeel(gun, c.rounds > 0);
+    } else if (this.now === c) this.tool(c, dt, I);
     if (this.has('melee') && I.consume('melee', 0.15) && !busy) this.blow(c, gun ? 30 : 34, gun ? 'thrust' : 'swing');
     if (this.grenades && this.has('grenade')) { I.quiet = true; const throws = I.consume('grenade', 0.15); I.quiet = false; if (throws && !busy) this.lob(); }
     if (this.bag.length > 1 && !busy) { const turn = (this.has('nextWeapon') && I.consume('nextWeapon', 0.15) ? 1 : 0) - (this.has('previousWeapon') && I.consume('previousWeapon', 0.15) ? 1 : 0); if (turn) this.next = this.bag[(this.bag.indexOf(c) + turn + this.bag.length) % this.bag.length]; }
     if (gun) this.smokes(dt);
     this.body(want, run);
-    if (hands) {
-      hands.aim = ease(this.aiming) * (1 - this.near); hands.run += ((run && !this.act ? 1 : 0) - hands.run) * Math.min(1, dt * 7);
-      this.show(dt);
-    }
+    if (hands) { hands.aim = ease(this.aiming) * (1 - this.near); hands.run += ((run && !this.act ? 1 : 0) - hands.run) * Math.min(1, dt * 7); }
+    this.show(dt);
   }
   /** One step of hands at another machine: what they hold, where it points, and the shots that were heard of. */
   private shown(dt: number, p: Player, c: Carried | null): void {
     this.wait = Math.max(0, this.wait - dt); this.heat = Math.max(0, this.heat - dt * 0.55); this.change(dt); this.lamp(this.g.input, false); this.draw(dt); if (!p.alive) { this.act = null; return; } this.goes(dt); if (!this.now) { this.body(0, false); return; }
     this.aiming = clamp(this.aiming + (p.aiming ? dt * 5.5 : -dt * 6.5), 0, 1); if (c?.gun && p.due > 0 && this.wait <= 0.03) { p.due--; const n = p.shots, at = p.heading; c.rounds++; this.blank = true; try { this.pullTrigger(c, c.gun); } finally { this.blank = false; p.shots = n; p.heading = at; } } // where the kick has turned him he says himself
-    if (!c?.gun) p.due = 0; else this.smokes(dt);
+    if (!c?.gun) p.due = 0; else this.smokes(dt); if (c && TOOLS[c.id]?.use === 'spray' && c.charge > 0 && this.has('fire') && (this.g.input as any).held('fire')) this.powder(c, dt); // only the copy that decides knows what he holds down, and there it counts
     this.body(p.aiming ? 1 : 0, p.speed > 3.1);
   }
   /** Smoke still comes out of a hot barrel. */
@@ -361,10 +385,10 @@ export class Weapons implements WeaponsPart {
    * something in their hands close to the lens; far away nobody sees it.
    */
   private draw(dt: number): void {
-    const g = this.g, p = g.player as unknown as Player, who = p.person, c = this.now, held = c?.thing ?? (p.torch.on ? this.torchThing : null), l = this.line();
-    if (this.tick % 2 === 0) this.wall = held && !p.vehicle ? this.tight(p.chest, l.dir, held, p.torch.on && held !== this.torchThing ? this.torchThing : null, who ? [who, who.object] : []) : 0;
+    const g = this.g, p = g.player as unknown as Player, who = p.person, { own } = this, c = this.now, held = c?.thing ?? (p.torch.on ? this.torchThing : null), l = this.line();
+    if (this.tick % 2 === 0) this.wall = held && !p.vehicle ? this.tight(p.chest, l.dir, held, p.torch.on && held !== this.torchThing ? this.torchThing : null, own) : 0;
     this.near += (this.wall - this.near) * Math.min(1, dt * 16); if (this.hands) this.hands.near = this.near;
-    if (p.torch.on && this.tick % 2) { const h = g.world.ray(l.from, l.dir, 14, { ignore: (who ? [who, who.object] : []) as any }); this.sight += (Math.max(0.55, h?.distance ?? 14) - this.sight) * Math.min(1, dt * 18); }
+    if (p.torch.on && this.tick % 2) { const h = g.world.ray(l.from, l.dir, 14, { ignore: own as any }); this.sight += (Math.max(0.55, h?.distance ?? 14) - this.sight) * Math.min(1, dt * 18); }
     if (who) (who as any).body.fold = this.wall;
     const all = this.first && this.tick % 6 === 0 ? ((g as any).made?.get('people')?.all as Person[] | undefined) : undefined; if (!all) return;
     for (const q of all) {
@@ -380,8 +404,8 @@ export class Weapons implements WeaponsPart {
     const f = room < reach ? clamp((reach - room) / (reach - 0.42), 0, 1) : 0; if (body) body.fold = f; return f;
   }
   private show(dt: number): void {
-    const h = this.hands!, p = this.g.player, a = this.act; h.reset();
-    if (a) { a.t += dt; const s = clamp(a.t / a.seconds, 0, 1); a.run(h.f, a.t, s); if (a.at) while (a.at.length && a.t >= a.at[0][0]) a.at.shift()![1](); if (a.t >= a.seconds && this.act === a) { this.act = null; a.done?.(); } }
+    const h = this.hands, p = this.g.player, a = this.act; h?.reset();
+    if (a) { a.t += dt; const s = clamp(a.t / a.seconds, 0, 1); if (h) a.run(h.f, a.t, s); if (a.at) while (a.at.length && a.t >= a.at[0][0]) a.at.shift()![1](); if (a.t >= a.seconds && this.act === a) { this.act = null; a.done?.(); } } if (!h) return; // a magazine goes in whether or not there are arms to be seen
     const c = this.now; if (c?.gun && c.gun.action === 'self' && c.rounds === 0 && c.thing.parts.slide && !(a?.name === 'reload' && a.t > a.seconds * 0.8)) h.f.slide = Math.max(h.f.slide, 0.034);
     if (this.recoil > 0) { this.recoil = Math.max(0, this.recoil - dt); h.f.slide = Math.max(h.f.slide, 0.036 * hill(0.075 - this.recoil, 0, 0.012, 0.03, 0.075)); h.f.hammer = 1; h.f.trigger = 1; }
     if (c?.gun?.action === 'cylinder') h.f.cylinder[1] += this.turned;
@@ -397,25 +421,28 @@ export class Weapons implements WeaponsPart {
     if (this.next === this.now) { this.next = undefined; return; }
     const quick = !this.now || this.g.time < 0.2;
     if (h && !quick && h.down < 1) { h.down = Math.min(1, h.down + dt * 4); return; }
-    this.act = null; this.now = this.next; this.next = undefined; this.wait = this.g.time < 0.2 ? 0 : 0.36; this.turned = 0; this.feel = '';
-    if (this.hung) { try { this.g.player.person?.hold(null, 'right'); } catch { /* the body is gone */ } this.hung = null; }
+    this.act = null; this.now = this.next; this.next = undefined; this.wait = this.g.time < 0.2 ? 0 : 0.36; this.turned = 0; this.feel = ''; this.slack();
+    if (this.hung) { const who = this.g.player.person; try { who?.hold(null, 'right'); } catch { /* the body is gone */ } this.hung = null; if (who && !this.now) this.eases(who); }
     if (h) { h.take(this.g.player.person ? null : this.now?.thing ?? null); h.down = this.g.time < 0.2 ? 0 : 1; }
     if (this.now && this.g.time > 0.2) this.fx.sound(/^(pistol|long)$/.test(this.now.thing.kind) ? 'gun_handling' : 'cloth_move', this.close, { gain: 0.4 });
   }
 
   /** The same with a body: the person holds it, and points it where the player looks. A torch goes into the free hand. */
   private body(want: number, run: boolean): void {
-    const p = this.g.player, who = p.person, c = this.now; if (!who) return;
+    const p = this.g.player, who = p.person, c = this.now; if (!who) return; if (who !== this.bearer) { this.bearer = who; this.hung = this.hungLeft = null; } // another body: its hands are still empty
     const lit = p.torch.on && !this.onCamera && !(c && /^torch/.test(c.id)) ? this.torchThing : null, main = c?.thing ?? lit, side = c && c.thing.kind !== 'long' ? lit : null;
-    if (this.hung !== (main?.object ?? null)) { this.hands?.take(null); this.hung = main?.object ?? null; who.hold(this.hung, 'right'); }
+    if (this.hung !== (main?.object ?? null)) { this.hands?.take(null); this.hung = main?.object ?? null; who.hold(this.hung, 'right'); if (!main) this.eases(who); }
     if (this.hungLeft !== (side?.object ?? null)) { this.hungLeft = side?.object ?? null; who.hold(this.hungLeft, 'left'); }
     if (!main) return;
     const l = this.line(), guns = main.kind === 'pistol' || main.kind === 'long', points = guns || main === lit || /^torch/.test(main.id);
     // Seen from the forehead the gun comes up only for aiming. A camera on the chest sees nothing of it below that: there it is always up.
     try { const spec = (this.g.cam as any).holder?.motion?.spec, worn = spec === HOLDS.head, low = spec === HOLDS.chest ? 0.7 : 0.55; (who as any).ready = run ? 0 : guns ? low + (1 - low) * Math.max(want, !worn && (this.wait > 0 || this.heat > 0.1) ? 1 : 0) : points ? 0.6 : worn ? 1 : 0; who.aimAt(points && !run ? l.from.clone().addScaledVector(l.dir, 25) : null); } catch { /* bodies that cannot aim */ }
   }
-  /** A point of the thing in a body's hands. */
-  private fromBody(name: string, at: Vector3, dir?: Vector3): boolean { const o = this.hung && this.now?.thing.points[name]; if (!o || !this.hung!.parent) return false; o.updateWorldMatrix(true, false); at.setFromMatrixPosition(o.matrixWorld); dir?.set(0, 0, 1).transformDirection(o.matrixWorld); return true; }
+  private bearer: Person | null = null;
+  /** With nothing in his hands he points at nothing. */
+  private eases(who: Person): void { try { who.ready = 0; who.aimAt(null); } catch { /* bodies that cannot aim */ } }
+  /** A point of the thing in a body's hands: not of one that lies on the ground, or hangs from a body he no longer has. */
+  private fromBody(name: string, at: Vector3, dir?: Vector3): boolean { const o = this.hung && this.now?.thing.points[name]; if (!o || this.g.player.person?.holding('right') !== this.hung) return false; o.updateWorldMatrix(true, false); at.setFromMatrixPosition(o.matrixWorld); dir?.set(0, 0, 1).transformDirection(o.matrixWorld); return true; }
 
   private focus(on: boolean): void {
     const cam = this.g.cam as any; if (shared(this.g)) return; // nobody turns the ring for one of them
@@ -495,11 +522,15 @@ export class Weapons implements WeaponsPart {
     };
   }
   /** The empty magazine falls out of the picture. */
-  private dropMag(mag: Object3D): void { const o = mag.clone(true); mag.updateWorldMatrix(true, false); if (!this.hands?.root.visible && !this.hung?.parent) return; mag.matrixWorld.decompose(o.position, o.quaternion, o.scale); o.name = 'empty magazine'; this.g.scene.add(o); this.g.world.tumble(o, { mass: 0.3, surface: 'metal', bounce: 0.18, velocity: new Vector3(this.rng.range(-0.3, 0.3), -0.8, this.rng.range(-0.3, 0.3)), spin: new Vector3(this.rng.range(-5, 5), 0, this.rng.range(-5, 5)) }); this.empties.push(o); if (this.empties.length > 5) this.empties.shift()!.removeFromParent(); }
+  private dropMag(mag: Object3D): void { this.hands?.place(); /* where they are now, not in the last picture: whether it falls draws from the same chance as the shots, and a run without pictures would go another way */ const o = mag.clone(true); mag.updateWorldMatrix(true, false); if (!this.hands?.root.visible && !this.hung?.parent) return; mag.matrixWorld.decompose(o.position, o.quaternion, o.scale); o.name = 'empty magazine'; this.g.scene.add(o); this.g.world.tumble(o, { mass: 0.3, surface: 'metal', bounce: 0.18, velocity: new Vector3(this.rng.range(-0.3, 0.3), -0.8, this.rng.range(-0.3, 0.3)), spin: new Vector3(this.rng.range(-5, 5), 0, this.rng.range(-5, 5)) }); this.empties.push(o); if (this.empties.length > 5) this.empties.shift()!.removeFromParent(); }
   private empties: Object3D[] = [];
 
+  /** Whether the pad hums because he sprays, and whether its triggers feel like a gun's. */
+  private hums = false; private springs = false;
+  /** Nothing in his hands does that any longer: the pad is at rest. In a vehicle the triggers are the vehicle's. */
+  private slack(): void { const { dualsense: ds } = this.g.input as any; if (this.hums) { this.hums = false; this.g.input.hum('spray', 0, 0); } if (this.springs) { this.springs = false; this.feel = ''; if (!this.g.player.vehicle) for (const side of ['R2', 'L2']) ds?.trigger(side, TriggerEffect.off()); } }
   /** Adaptive triggers, for players who switched them on. */
-  private triggerFeel(gun: Gun, loaded: boolean): void { const { dualsense: ds, extras } = this.g.input as any; extras?.add('adaptive triggers'); if (!ds?.on) return; const key = `${gun.sound}${loaded}`; if (key === this.feel) return; this.feel = key; ds.trigger('R2', !loaded ? TriggerEffect.feedback({ from: 3, strength: 2 }) : gun.auto ? TriggerEffect.vibration({ from: 4, strength: Math.min(8, Math.round(3 + gun.shake * 8)), hertz: Math.round(gun.rate / 60) }) : TriggerEffect.weapon({ from: 2, to: 5, strength: Math.min(8, Math.round(4 + gun.shake * 4)) })); ds.trigger('L2', TriggerEffect.feedback({ from: 2, strength: 2 })); }
+  private triggerFeel(gun: Gun, loaded: boolean): void { const { dualsense: ds, extras } = this.g.input as any; extras?.add('adaptive triggers'); if (!ds?.on) return; const key = `${gun.sound}${loaded}`; if (key === this.feel) return; this.feel = key; this.springs = true; ds.trigger('R2', !loaded ? TriggerEffect.feedback({ from: 3, strength: 2 }) : gun.auto ? TriggerEffect.vibration({ from: 4, strength: Math.min(8, Math.round(3 + gun.shake * 8)), hertz: Math.round(gun.rate / 60) }) : TriggerEffect.weapon({ from: 2, to: 5, strength: Math.min(8, Math.round(4 + gun.shake * 4)) })); ds.trigger('L2', TriggerEffect.feedback({ from: 2, strength: 2 })); }
 
   // ------------------------------------------------------------------------------------------------ blows, grenades, tools
   private blow(c: Carried, damage: number, how: 'thrust' | 'swing'): void {
@@ -509,11 +540,11 @@ export class Weapons implements WeaponsPart {
   /** A worn body makes the movement too. */
   private play(name: string): void { try { (this.g.player.person as any)?.acts?.(name); } catch { /* bodies that do not know it */ } }
   private land(damage: number, how: 'thrust' | 'swing'): void {
-    const g = this.g, l = this.line(), p = g.player, own = [p.person, p.person?.object].filter(Boolean); let h: Hit | null = null;
+    const g = this.g, l = this.line(), p = g.player, own = this.own as any; let h: Hit | null = null;
     for (const a of [0, 9, -9, 18, -18]) { const d = l.dir.clone().applyAxisAngle(UP, a * RAD), x = g.world.ray(l.from, d, how === 'swing' ? 1.75 : 1.4, { ignore: own }); if (x && (!h || (x.person && !h.person))) h = x; }
     if (!h) return;
     this.jolt(0.45); g.input.rumble({ strong: 0.8, weak: 0.4, seconds: 0.09 }); this.hands?.kick(0.03, 2, 0, 2);
-    if (h.person) { this.hurt(h, h.person, damage, l.from, p); this.fx.sound('punch', h.point, { gain: 1 }); if (damage > 40) this.fx.burst('blood', h.point, { direction: h.normal, size: 0.6 }); }
+    if (h.person) { if (!h.person.alive) (h as Struck).late = true; this.hurt(h, h.person, damage, l.from, p); this.fx.sound('punch', h.point, { gain: 1 }); if (damage > 40) this.fx.burst('blood', h.point, { direction: h.normal, size: 0.6 }); }
     else { const f = h.surface; if (f === 'glass') { this.fx.burst('glass', h.point, { direction: l.dir, size: 1 }); this.fx.sound('glass_break', h.point); if (!this.shows) this.shatter(h); } else if (f === 'wood') { this.fx.burst('splinters', h.point, { direction: h.normal, size: 0.7 }); this.fx.sound('impact_wood', h.point); } else { this.fx.burst('dust', h.point, { direction: h.normal, size: 0.25, surface: f }); this.fx.sound(f === 'metal' ? 'impact_metal' : 'impact_thud', h.point); } if (!this.shows) this.bump(h, l.dir, 4); }
     if (!this.shows) for (const fn of this.listeners) fn(h, p); else if (!h.person && !h.vehicle) this.met(l.from, h.point);
   }
@@ -523,11 +554,12 @@ export class Weapons implements WeaponsPart {
   private lob(): void {
     const c = this.bag.find((x) => x.id === 'grenade'); if (!c || c.rounds + c.spare <= 0) return;
     const inHand = this.now === c; this.begins('throw'); this.pin();
-    this.act = { name: 'throw', t: 0, seconds: 1.05, at: [[0.56, () => { if (c.rounds > 0) c.rounds--; else c.spare--; if (!c.rounds && c.spare) { c.spare--; c.rounds = 1; } this.release(); if (inHand && !c.rounds) { this.bag = this.bag.filter((x) => x !== c); this.next = this.bag[0] ?? null; } }]], run: (f, t) => { if (inHand) { const w = hill(t, 0, 0.34, 0.4, 0.56), go = hill(t, 0.42, 0.58, 0.66, 1); f.pose = [0.08 * w - 0.1 * go, 0.2 * w + 0.16 * go, 0.26 * w - 0.34 * go, 50 * w - 40 * go, 0, 0]; } else { f.pose = [0.06, -0.12, 0.05, -14, 0, 0].map((x) => x * hill(t, 0, 0.18, 0.78, 1.05)) as Frame['pose']; f.left.camera = true; f.left.away = hill(t, 0.02, 0.2, 0.8, 1.05); f.left.place = { fingers: [0.15, 0.4, -1], palm: [0.5, 0, -1] }; const w = ramp(t, 0.1, 0.4), go = ramp(t, 0.42, 0.6); f.left.at.set(-0.26 + 0.16 * go, -0.3 + 0.24 * w + 0.02 * go, -0.18 + 0.1 * w - 0.42 * go); f.left.grip = go > 0.6 ? openHand() : fist(); f.left.close = go > 0.6 ? 1 : 0.6; } } };
+    this.act = { name: 'throw', t: 0, seconds: 1.05, at: [[0.56, () => { if (c.rounds > 0) c.rounds--; else c.spare--; if (!c.rounds && c.spare) { c.spare--; c.rounds = 1; } this.release(); if (!c.rounds) this.out(c); }]], run: (f, t) => { if (inHand) { const w = hill(t, 0, 0.34, 0.4, 0.56), go = hill(t, 0.42, 0.58, 0.66, 1); f.pose = [0.08 * w - 0.1 * go, 0.2 * w + 0.16 * go, 0.26 * w - 0.34 * go, 50 * w - 40 * go, 0, 0]; } else { f.pose = [0.06, -0.12, 0.05, -14, 0, 0].map((x) => x * hill(t, 0, 0.18, 0.78, 1.05)) as Frame['pose']; f.left.camera = true; f.left.away = hill(t, 0.02, 0.2, 0.8, 1.05); f.left.place = { fingers: [0.15, 0.4, -1], palm: [0.5, 0, -1] }; const w = ramp(t, 0.1, 0.4), go = ramp(t, 0.42, 0.6); f.left.at.set(-0.26 + 0.16 * go, -0.3 + 0.24 * w + 0.02 * go, -0.18 + 0.1 * w - 0.42 * go); f.left.grip = go > 0.6 ? openHand() : fist(); f.left.close = go > 0.6 ? 1 : 0.6; } } };
   }
   private pin(): void { this.play('throw'); this.fx.sound('grenade_pin', this.close, { gain: 1 }); this.g.log('grenade thrown'); }
   private release(): void {
-    const l = this.line(), v = l.dir.clone().multiplyScalar(12.5), side = new Vector3().crossVectors(l.dir, UP).normalize(), from = l.from.clone().addScaledVector(l.dir, 0.45).addScaledVector(side, -0.12); v.y += 4.2; v.add((this.g.player as unknown as Player).velocity);
+    const l = this.line(), v = l.dir.clone().multiplyScalar(12.5), side = new Vector3().crossVectors(l.dir, UP).normalize(), out = l.dir.clone().multiplyScalar(0.45).addScaledVector(side, -0.12), far = out.length();
+    const wall = this.g.world.ray(l.from, out, far + 0.08, { people: false, vehicles: 'block' }), from = l.from.clone().addScaledVector(out, wall ? Math.max(0, wall.distance - 0.08) / far : 1); v.y += 4.2; v.add((this.g.player as unknown as Player).velocity); // close to a wall it leaves his hand on this side of it
     if (follows(this.g)) ((this.g as any).link as Link).ask('throw', this.g.player.n, from.x, from.y, from.z, v.x, v.y, v.z); else tells(this.g, 'throw', this.g.player.n, from, v); this.thrown(from, v);
   }
   /** A grenade is on its way. On a copy that is told it lies there until it is told of the blast, or is gone after a while without one: the throw was not granted. @internal */
@@ -540,11 +572,12 @@ export class Weapons implements WeaponsPart {
   /** An explosion with all it does: 1 = hand grenade, 3 = a car. */
   blast(at: Vector3, size = 1, by?: unknown): void {
     const g = this.g, reach = 9 * size; tells(g, 'blast', at, size, by ?? null); this.fx.burst('explosion', at, { size });
-    if (follows(g)) for (const p of playersOf(g)) if (p === by) { const w = ofPlayer(g, p, 'weapons') as Weapons | undefined, his = w?.live.find((x) => x.object.position.distanceTo(at) < 8); if (his) { w!.live = w!.live.filter((x) => x !== his); g.world.remove(his.object); } } // the one that has lain there longest
-    const eye = at.clone(); eye.y += 0.25;
-    for (const p of (g as any).made?.get('people') ? [...g.people.all] : []) { const c = p.position.clone(); c.y += 1.1; const d = c.distanceTo(at); if (d < reach && p.alive && !wearerOf(g, p) && g.world.sees(eye, c)) { p.hit(170 * size * Math.max(0, 1 - d / reach) ** 1.4, at, c); const h: Hit = { point: c, normal: at.clone().sub(c).normalize(), distance: d, surface: 'flesh', object: p.object, person: p, vehicle: null }; for (const fn of this.listeners) fn(h, by); } }
+    if (follows(g)) { for (const p of playersOf(g)) if (p === by) { const w = ofPlayer(g, p, 'weapons') as Weapons | undefined, his = w?.live.find((x) => x.object.position.distanceTo(at) < 8); if (his) { w!.live = w!.live.filter((x) => x !== his); g.world.remove(his.object); } } return; } // the one that has lain there longest; whom it hurts and what it throws about is decided elsewhere, and told from there
+    const eye = at.clone(), struck = (point: Vector3, distance: number, p: Person | null): void => { const h: Hit = { point, normal: at.clone().sub(point).normalize(), distance, surface: 'flesh', object: p?.object ?? null, person: p, vehicle: null }; for (const fn of this.listeners) fn(h, by); }; eye.y += 0.25;
+    for (const p of (g as any).made?.get('people') ? [...g.people.all] : []) { const c = p.position.clone(); c.y += 1.1; const d = c.distanceTo(at); if (!(d < reach && p.alive && p.object.visible && !wearerOf(g, p) && g.world.sees(eye, c))) continue; if ((p as Figure).child) { (p as Figure).frightened(at); continue; } // it passes children by as shots do, and they run
+      p.hit(170 * size * Math.max(0, 1 - d / reach) ** 1.4, at, c); struck(c, d, p); }
     for (const car of (g as any).made?.get('vehicles') ? [...g.vehicles.all] : []) { const d = car.position.distanceTo(at); if (d < reach) (car as any).hit?.(90 * size * (1 - d / reach), at, car.position.clone().sub(at)); }
-    for (const p of presentOf(g)) { const me = p.position.clone(); me.y += 1.1; const d = me.distanceTo(at); if (d < reach && p.alive && g.world.sees(eye, me)) p.hurt(150 * size * Math.max(0, 1 - d / reach) ** 1.5, at); }
+    for (const p of presentOf(g)) { const me = p.position.clone(); me.y += 1.1; const d = me.distanceTo(at); if (d < reach && p.alive && g.world.sees(eye, me)) { (p.figure as Figure | null)?.noted(); p.hurt(150 * size * Math.max(0, 1 - d / reach) ** 1.5, at); struck(me, d, p.figure); } }
     const items = (g as any).assets.source.items; for (const o of [...g.scene.children]) { const it = o.name && items[o.name]; if (it?.kind !== 'model' || !it.data?.size || Math.max(...it.data.size) > 0.7) continue; const q = o.position.clone().sub(at), far = q.length(); if (far < reach * 0.7) g.world.tumble(o, { mass: 1, velocity: q.normalize().multiplyScalar(7 * size * (1 - far / reach)).add(new Vector3(0, 3.5 * size, 0)), spin: new Vector3(this.rng.range(-9, 9), this.rng.range(-9, 9), this.rng.range(-9, 9)) }); }
   }
 
@@ -555,11 +588,12 @@ export class Weapons implements WeaponsPart {
     if (h) h.use += ((held && use !== 'film' && use !== 'light' ? 1 : 0) - h.use) * Math.min(1, dt * 8);
     if (use === 'talk') { if (fire && (I.pressed('fire') || I.released?.('fire')) && c.id === 'radio') this.noise('talk'); return; }
     if (use === 'film') { if (fire && I.consume('fire', 0.15)) this.noise('film'); return; }
-    if (use === 'spray' && held && c.charge > 0) {
-      c.charge -= dt / 14; this.spray += dt * 34; const l = this.line(), from = l.from.clone().addScaledVector(l.dir, 0.5); h?.place(); if (h?.root.visible) from.copy(h.where).add(v0.set(0.1, -0.2, -0.62).applyQuaternion(h.root.quaternion));
-      const d = l.from.clone().addScaledVector(l.dir, 4).sub(from).normalize(); while (this.spray > 1) { this.spray--; this.fx.powder(from, d); }
-      this.fx.douse(l.from, l.dir, dt); this.g.input.hum('spray', 0.12, 0.3); this.jolt(0.02);
-    } else if (use === 'spray') this.g.input.hum('spray', 0, 0);
+    if (use === 'spray' && held && c.charge > 0) { this.powder(c, dt); this.hums = true; this.g.input.hum('spray', 0.12, 0.3); this.jolt(0.02); } else if (this.hums) this.slack();
+  }
+  /** One step of spraying: powder in the air, and what burns there burns less. */
+  private powder(c: Carried, dt: number): void {
+    const h = this.hands, l = this.line(), from = l.from.clone().addScaledVector(l.dir, 0.5); c.charge -= dt / 14; this.spray += dt * 34; h?.place(); if (h?.root.visible) from.copy(h.where).add(v0.set(0.1, -0.2, -0.62).applyQuaternion(h.root.quaternion));
+    const d = l.from.clone().addScaledVector(l.dir, 4).sub(from).normalize(); while (this.spray > 1) { this.spray--; this.fx.powder(from, d); } this.fx.douse(l.from, l.dir, dt);
   }
 
   private noise(what: keyof typeof NOISES): void { this.begins(what); const [id, gain] = NOISES[what]; this.fx.sound(id, this.close, { gain }); }
@@ -592,7 +626,7 @@ export class Weapons implements WeaponsPart {
    * First from the chest to the torch, then along the beam.
    */
   private clear(at: Vector3): void {
-    const p = this.g.player as unknown as Player, W = this.g.world, o = { ignore: (p.person ? [p.person, p.person.object] : []) as any }, d = v0.copy(at).sub(p.chest), far = d.length(); if (far < 0.01) return; d.divideScalar(far);
+    const p = this.g.player as unknown as Player, W = this.g.world, o = { ignore: this.own as any }, d = v0.copy(at).sub(p.chest), far = d.length(); if (far < 0.01) return; d.divideScalar(far);
     const h = W.ray(p.chest, d, far + 0.12, o); if (h) at.copy(p.chest).addScaledVector(d, Math.max(0, h.distance - 0.12));
     const ahead = v1.set(0, 0, 1).applyQuaternion(this.beam.quaternion), side = v3;
     // Beside a cupboard or a door frame a little to the other side, or all of the light falls on its edge.
@@ -611,7 +645,7 @@ export class Weapons implements WeaponsPart {
   private lag: Vector3 | null = null;
   /** His bare arms are for his own eyes: the others see his body holding the same thing. */
   unseen(view: unknown): Object3D[] { return this.hands && view !== this.g.engine.view ? [this.hands.root] : []; }
-  end(): void { this.hands?.remove(); this.beam.removeFromParent(); }
+  end(): void { this.slack(); this.hands?.remove(); this.beam.removeFromParent(); }
 }
 const UP = new Vector3(0, 1, 0), v0 = new Vector3(), v1 = new Vector3(), v2 = new Vector3(), v3 = new Vector3();
 /** Where the hand takes a long magazine: its lower half. */

@@ -20,8 +20,8 @@ export class Trial {
   readonly label: string;
   score = 0;
   over: Verdict | null = null;
-  /** Seconds of the run that had gone by unseen before it opened: they are nobody's. */
-  from = 0;
+  /** Seconds of the run that had gone by unseen before it opened: they are nobody's, and as long as it is `shut` nothing counts. */
+  from = 0; shut = false;
   /** Whole things are counted (gates, cars), or seconds and metres: what a near miss stays below its target. */
   private whole = true;
 
@@ -29,13 +29,13 @@ export class Trial {
     this.id = id; this.is = is; this.seconds = Math.min(is.seconds ?? KINDS[is.kind], limit); this.target = is.lasts ? this.seconds : is.target!; this.label = is.label ?? 'seconds';
     if (!Number.isInteger(this.target)) this.whole = false;
   }
-  /** After every step of the game. `t`: seconds of play. */
-  step(t: number, w: Watched | void): Verdict | null {
+  /** After every step of the game. `t`: seconds of play. `own`: the game has ended itself, won or lost, and that decides, whatever was reached in the same step. */
+  step(t: number, w: Watched | void, own?: boolean): Verdict | null {
     if (this.over) return this.over;
     const o = w && typeof w === 'object' ? w : { score: w ?? 0, lost: false }, s = this.is.lasts ? t : Number(o.score);
     if (!Number.isFinite(s)) fail(`watch() of the challenge "${this.id}"`, `the score is ${String(o.score)}`, 'return a number, or { score, lost: true } when it is over: how far the player has got, from 0.');
     this.score = Math.max(this.score, s); if (!this.is.lasts && !Number.isInteger(s)) this.whole = false;
-    if (o.lost) return this.end(false);
+    if (own !== undefined) return this.end(own); if (o.lost) return this.end(false);
     if (!this.is.most && !this.is.lasts && this.score >= this.target) return this.end(true);
     return t >= this.seconds - 1e-6 ? this.late(t) : null;
   }

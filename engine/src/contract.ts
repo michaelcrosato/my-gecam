@@ -51,8 +51,8 @@ export interface WorldPart extends System {
   point(p: Place): Vector3;
   /** Degrees clockwise from north, towards a place, a person, a vehicle or an object. */
   heading(f: Facing | { readonly position: Vector3 }, from: Vector3): number;
-  /** First thing in the way. People and vehicles count unless left out. */
-  ray(from: Vector3, direction: Vector3, max?: number, o?: { ignore?: readonly unknown[]; people?: boolean; vehicles?: boolean }): Hit | null;
+  /** First thing in the way. People and vehicles count unless left out. `vehicles: 'block'`: not their bodywork, only the plain boxes round which people walk. */
+  ray(from: Vector3, direction: Vector3, max?: number, o?: { ignore?: readonly unknown[]; people?: boolean; vehicles?: boolean | 'block' }): Hit | null;
   /** True when nothing solid is between two points. */
   sees(a: Vector3, b: Vector3, ignore?: readonly unknown[]): boolean;
   /** Moves an upright capsule through the world: walls, slopes, steps, falling. Returns what happened. */
@@ -61,7 +61,7 @@ export interface WorldPart extends System {
   path(from: Vector3, to: Vector3): Vector3[];
   /** Lets an object fall, roll and be knocked about. */
   tumble(object: Object3D, o?: { mass?: number; surface?: Surface; velocity?: Vector3; spin?: Vector3; bounce?: number }): Body;
-  /** Everything within reach, nearest first. */
+  /** Everything solid within reach (by the box round it), nearest first. */
   near(at: Vector3, radius: number): { object: Object3D; distance: number }[];
 }
 
@@ -95,7 +95,7 @@ export interface SkyPart extends System {
   /** Hot air over sunlit ground, 0..1: far things swim in a long lens and far roads mirror the sky. By itself from sun, weather and season. */
   heat: number;
   /** A photographed panorama as far background. */
-  backdrop(id: string | null, o?: { heading?: number; radius?: number }): void;
+  backdrop(id: string | null, o?: { heading?: number }): void;
 }
 export interface LightPart {
   /** A lamp in the world. Parent it to anything: `car.add(g.light.lamp({ kind: 'spot' }))`. `bare`: only its light, no glowing bulb to be seen. */
@@ -392,7 +392,7 @@ export interface WeaponsPart extends System {
   readonly current: { id: string; rounds: number; spare: number } | null;
   /** A shot from anyone: sound, flash, recoil, tracer, impact, damage. */
   fire(id: string, from: Vector3, direction: Vector3, by?: unknown): Hit | null;
-  /** An explosion with all it does to people, cars, loose things and the player: 1 = hand grenade, 3 = a car. */
+  /** An explosion with all it does to people, loose things and the player: 1 = hand grenade, 3 = a car. Vehicles get its marks, but neither blasts nor bullets take anything from `car.damage`. */
   blast(at: Vector3, size?: number, by?: unknown): void;
   /** Who would be hit if the player pulled the trigger now. For autopilots, and for people who notice a gun pointed at them. */
   readonly inSight: Person | null;
@@ -604,7 +604,7 @@ export interface Game {
   /** Ends the run for everybody and shows the results. In a round of 52in1 it reports them instead: with a `score` he ranks by it, a win without one ranks by its time, a loss without one by his `standing`. */
   end(r?: Ending): void;
   readonly over: Results | null;
-  /** How the player stands right now, higher is better, and in a word or two what is counted: `g.standing(s.found * 100 + metres, 'points')`. Call it as often as you like, it shows nowhere by itself: 52in1's scoreboard has it in a round, and it counts when time is called. Without it metres from the start or seconds held out count. */
+  /** How the player stands right now, higher is better, and in a word or two what is counted: `g.standing(s.found * 100 + metres, 'points')`. Call it as often as you like, it shows nowhere by itself: 52in1's scoreboard has it in a round, and it counts when time is called. Without it metres from the start or seconds held out count. Of several players it counts for the one in whose name it is said (`each`, `g.as`), and in nobody's name, as in `update`, for all of them. */
   standing(score: number, label?: string): void;
   /** The round of 52in1 that is being played; null in every other run. */
   readonly round: RoundPart | null;
@@ -843,7 +843,7 @@ export interface GameSpec<S> {
   hub?: HubSpec;
   /** Stretches of the game with a goal of their own, by name; 52in1 opens straight into them. */
   challenges?: Record<string, Challenge<S>>;
-  /** Scenes the title screen plays in turn, each one take; also what trailers are filmed from. Without them it plays the beginning and what comes after each checkpoint. */
+  /** Scenes the title screen plays in turn, each one take; also what trailers are filmed from. Without them it plays the beginning and what comes after the first six checkpoints. */
   clips?: Record<string, ClipSpec>;
   /** Makes the world; what it returns is your state. Written `*build(g)` it may say `yield` between big things: the page breathes there, and the loading screen of a slow machine goes on. */
   build(g: Game): S | Generator<unknown, S, unknown>;

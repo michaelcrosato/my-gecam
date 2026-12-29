@@ -95,18 +95,26 @@ function paint(c: Ctx, l: Livery, d: VehicleData): void {
 }
 
 const COLS = 8, ROWS = 8, CW = 192, CH = 150;
-type Made = { big: CanvasTexture | null; canvas: OffscreenCanvas; mini: CanvasTexture; cell: [number, number]; used: number };
+type Made = { big: CanvasTexture | null; canvas: OffscreenCanvas; mini: CanvasTexture; cell: [number, number]; /** Its place on the sheet. */ at: number; used: number };
 /** Every painted car: a picture for near by, a small one for mirrors, and a cell on one sheet for all that are far away. */
 export class Liveries {
   /** All of them small, side by side. Corners from `of(...).cell`, each cell 1/8 of the sheet wide and high. */
   sheet: CanvasTexture | null = null; private pen: Ctx | null = null; private next = 0; private made = new Map<string, Made>(); private clock = 0;
   static readonly SIZE: [number, number] = [1 / COLS, 1 / ROWS];
+  /** What the cars of the world are painted with. Two dozen pictures more are kept for whoever comes back; the rest goes, and its place on the sheet to somebody else. */
+  worn: () => Iterable<readonly [Livery, VehicleData]> = () => [];
+  private readonly free: number[] = Array.from({ length: COLS * ROWS }, (_, i) => i);
+  private readonly key = (l: Livery, d: VehicleData): string => JSON.stringify([l, d.outline.from, d.outline.to]);
+  private clear(): void {
+    const worn = new Set([...this.worn()].map(([l, d]) => this.key(l, d))), idle = [...this.made].filter(([k]) => !worn.has(k)).sort((a, b) => a[1].used - b[1].used);
+    for (const [k, m] of idle.slice(0, this.free.length ? Math.max(0, idle.length - 24) : Math.max(1, idle.length - 24))) { m.big?.dispose(); m.mini.dispose(); this.free.push(m.at); this.made.delete(k); }
+  }
   /** The sheet exists as soon as somebody needs a material that reads it. */
   ready(): boolean { if (this.sheet) return true; if (typeof OffscreenCanvas === 'undefined') return false; const cv = new OffscreenCanvas(COLS * CW, ROWS * CH); this.pen = cv.getContext('2d')!; this.sheet = this.wrap(cv); return true; }
   private wrap(cv: OffscreenCanvas): CanvasTexture { const t = new CanvasTexture(cv as any); t.colorSpace = SRGBColorSpace; t.flipY = false; t.anisotropy = 8; return t; }
   private of(l: Livery, d: VehicleData): Made | null {
-    if (!this.ready()) return null; const key = JSON.stringify([l, d.outline.from, d.outline.to]); let m = this.made.get(key); if (!m) {
-      const canvas = new OffscreenCanvas(W, H); paint(canvas.getContext('2d')!, l, d); const small = new OffscreenCanvas(CW, CH); small.getContext('2d')!.drawImage(canvas, 0, 0, CW, CH); const i = this.next++ % (COLS * ROWS), x = i % COLS, y = Math.floor(i / COLS); this.pen!.drawImage(canvas, x * CW, y * CH, CW, CH); this.sheet!.needsUpdate = true; this.made.set(key, (m = { big: null, canvas, mini: this.wrap(small), cell: [x / COLS, y / ROWS], used: 0 }));
+    if (!this.ready()) return null; const key = this.key(l, d); let m = this.made.get(key); if (!m) {
+      const canvas = new OffscreenCanvas(W, H); paint(canvas.getContext('2d')!, l, d); const small = new OffscreenCanvas(CW, CH); small.getContext('2d')!.drawImage(canvas, 0, 0, CW, CH); if (this.made.size >= 32 || !this.free.length) this.clear(); const i = this.free.shift() ?? this.next++ % (COLS * ROWS), x = i % COLS, y = Math.floor(i / COLS); this.pen!.drawImage(canvas, x * CW, y * CH, CW, CH); this.sheet!.needsUpdate = true; this.made.set(key, (m = { big: null, canvas, mini: this.wrap(small), cell: [x / COLS, y / ROWS], at: i, used: 0 }));
     }
     m.used = ++this.clock; return m;
   }

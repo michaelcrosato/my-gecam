@@ -9,7 +9,7 @@ export const CELL = 0.25, SIDE = 80, FINE = CELL / 2, WIDE = SIDE * 2;
 /** A sheet that a game has laid somewhere without making it solid. */
 interface Sheet { object: Object3D; surface: Surface; mesh: TriMesh; inv: Matrix4; x0: number; x1: number; z0: number; z1: number }
 export const first = (m: Mesh): Material | undefined => (Array.isArray(m.material) ? m.material[0] : m.material);
-const from = new Vector3(), p = new Vector3(), q = new Vector3(), DOWN = new Vector3(0, -1, 0), UP = new Vector3(0, 1, 0), NOBODY = { people: false, vehicles: false }, HIT: RawHit = { t: 0, tri: 0, nx: 0, ny: 0, nz: 0 }, wrap = (i: number, n: number): number => ((i % n) + n) % n;
+const from = new Vector3(), p = new Vector3(), q = new Vector3(), DOWN = new Vector3(0, -1, 0), UP = new Vector3(0, 1, 0), NOBODY = { people: false, vehicles: 'block' }, HIT: RawHit = { t: 0, tri: 0, nx: 0, ny: 0, nz: 0 }, wrap = (i: number, n: number): number => ((i % n) + n) % n;
 /** The place of a square in the lists: they go round, and whoever walks on writes over what lies behind him. And how upright a slope is that has this share of its normal to each side. */
 const FAR = SIDE * 100000, key = (ix: number, iz: number): number => ((iz + FAR) % SIDE) * SIDE + ((ix + FAR) % SIDE), steep = (x: number, z: number): number => Math.sqrt(Math.max(0.3, 1 - x * x - z * z)), ROUND = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const;
 

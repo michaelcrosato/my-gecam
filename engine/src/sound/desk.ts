@@ -64,16 +64,20 @@ export class Desk {
 
   /** Loads the studio's code into the audio thread. */
   async load(name: string, source: string): Promise<void> {
-    const c = this.context, from = (url: string) => c.audioWorklet.addModule(url);
+    const c = this.context, from = (url: string) => c.audioWorklet.addModule(url); let n: AudioWorkletNode;
     // From file:// Chrome loads worklets only from data: addresses, some strict hosts only from blob: ones.
-    await from('data:text/javascript;charset=utf-8,' + encodeURIComponent(source)).catch(() => from(URL.createObjectURL(new Blob([source], { type: 'text/javascript' }))));
-    const n = new AudioWorkletNode(c, name, { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2] });
+    try {
+      await from('data:text/javascript;charset=utf-8,' + encodeURIComponent(source)).catch(() => from(URL.createObjectURL(new Blob([source], { type: 'text/javascript' }))));
+      n = new AudioWorkletNode(c, name, { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2] });
+    } catch (e) { this.mute = true; this.waiting.length = 0; throw e; }
     n.port.onmessage = (e) => { if (e.data?.idle) void c.suspend(); };
     n.connect(this.output);
     this.studio = n;
     for (const [m, t] of this.waiting.splice(0)) n.port.postMessage(m, t);
   }
-  send(m: object, move: Transferable[] = []): void { if (this.studio) this.studio.port.postMessage(m, move); else this.waiting.push([m, move]); }
+  send(m: object, move: Transferable[] = []): void { if (this.studio) this.studio.port.postMessage(m, move); else if (!this.mute) this.waiting.push([m, move]); }
+  /** This page lets no sound code in: nobody will ever fetch what waits, and sixty letters a second would pile up. */
+  private mute = false;
 
   /** Called every step: a paused game or a hidden page stops calling, the studio falls silent, and this wakes it again. */
   wake(): void { const now = performance.now(); if (this.context.state !== 'running' && Desk.allowed && now - this.woken > 400) { this.woken = now; void this.context.resume().catch(() => undefined); } }

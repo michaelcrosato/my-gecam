@@ -72,7 +72,7 @@ function loader({ index, sums, size, piece, text, page }, screen, words) {
     if (dead) return; dead = true; if (detail) console.error(message, detail); const round = !!globalThis.AIHub?.active; if (round) AIHub.fail(message); // in a round of 52in1 the others need not wait for this one
     show.fail(message, detail ? [`${page.title}: ${message}`, detail, '', ...show.facts()].join('\n') : '', !round);
   };
-  for (const [name, stored, raw, how] of index) { const f = { name, stored, raw, how, fill: 0, data: null }; f.here = new Promise((r) => { f.come = r; }); files.set(name, f); }
+  for (const [name, stored, raw, how] of index) { const f = { name, stored, raw, how, fill: 0, data: null }; f.here = new Promise((r) => { f.come = r; }); if (!stored) { f.data = new Uint8Array(0); f.come(); } files.set(name, f); } // nothing will ever come for an empty one
   const list = [...files.values()];
   const hex = (b) => Array.from(new Uint8Array(b, 0, 8), (x) => x.toString(16).padStart(2, '0')).join('');
   const inflate = async (u8) => new Uint8Array(await new Response(new Blob([u8]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());

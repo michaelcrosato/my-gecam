@@ -56,15 +56,16 @@ function bake(out: Soup, tris: readonly number[], m: Matrix4): void {
 interface Shape { geometry: BufferGeometry; material: Material }
 /** Trees and shrubs, a few shapes of each kind, placed by the thousand and drawn in large groups. */
 export class Green {
-  private static shapes = new WeakMap<Look, Map<string, Shape>>();
+  /** By the chance they are grown with, which comes from the seed of the road: another road that was built before must not lend this one its trees. */
+  private static shapes = new WeakMap<Look, Map<number, Map<string, Shape>>>();
   private w: Works;
   private tiles = new Map<string, { m: Matrix4[]; near: Matrix4[]; kind: Plant; shape: number; small: boolean }>();
   constructor(w: Works) { this.w = w; }
 
   private shape(kind: Plant, i: number, r: Random): Shape {
-    const look = this.w.look; let all = Green.shapes.get(look); if (!all) Green.shapes.set(look, (all = new Map()));
-    let s = all.get(kind + i);
-    if (!s) { const k = KINDS[kind], out = new Soup(); k.make(r.fork(kind + i), out, look.leaf(k.leaf)); all.set(kind + i, (s = { geometry: out.geometry(), material: look.foliage(k.leaf, k.tint) })); }
+    const look = this.w.look; let kept = Green.shapes.get(look); if (!kept) Green.shapes.set(look, (kept = new Map()));
+    let all = kept.get(r.dice); if (!all) { if (kept.size > 3) kept.delete(kept.keys().next().value!); kept.set(r.dice, (all = new Map())); } let s = all.get(kind + i);
+    if (!s) { const k = KINDS[kind], out = new Soup(); k.make(r.fork(kind + i), out, look.leaf(k.leaf)); const geometry = out.geometry(); geometry.userData.shared = true; all.set(kind + i, (s = { geometry, material: look.foliage(k.leaf, k.tint) })); }
     return s;
   }
   /** `rays`: close enough to a road that its shadow matters, and its trunk to those who leave the road. */

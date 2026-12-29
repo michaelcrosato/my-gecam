@@ -22,12 +22,14 @@ const HANDS: Record<Style, { face: Face | null; size: number; least: number; bar
   film: { face: 'film', size: 38, least: 29 }, tape: { face: null, size: 1.9, least: 1.55 }, evidence: { face: null, size: 1.9, least: 1.55 },
 };
 
-/** Cuts a text into `n` rows, all about equally long. */
+/** Cuts a text into `n` rows, all about equally long. How the rest of it is cut best is worked out once for each word it may begin with: tried anew each time, a title of 27 words in seven rows took two seconds. */
 export function balanced(words: readonly string[], n: number): string[] {
-  if (n <= 1 || words.length <= 1) return [tongue.joined(words)];
-  let best: string[] = [], score = Infinity;
-  for (let i = 1; i <= words.length - n + 1; i++) { const rows = [tongue.joined(words.slice(0, i)), ...balanced(words.slice(i), n - 1)], s = Math.max(...rows.map(width)); if (s < score) { score = s; best = rows; } }
-  return best;
+  const known = new Map<number, { rows: string[]; widest: number }>(), cut = (from: number, n: number): { rows: string[]; widest: number } => {
+    const key = from * 100 + n, had = known.get(key); if (had) return had; let best = { rows: [] as string[], widest: Infinity };
+    if (n <= 1 || words.length - from <= 1) { const row = tongue.joined(words.slice(from)); best = { rows: [row], widest: width(row) }; }
+    else for (let i = from + 1; i <= words.length - n + 1; i++) { const row = tongue.joined(words.slice(from, i)), wide = width(row); if (wide >= best.widest) break; const rest = cut(i, n - 1), widest = Math.max(wide, rest.widest); if (widest < best.widest) best = { rows: [row, ...rest.rows], widest }; } // the first row only gets longer
+    known.set(key, best); return best;
+  }; return cut(0, n).rows;
 }
 /** The words of a text, as `balanced` wants them. */
 export const wordsOf = (text: string): string[] => tongue.words(text).map((w) => w.t);

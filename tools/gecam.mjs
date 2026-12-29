@@ -8,14 +8,13 @@ if (!process.env.CHROME_PATH) delete process.env.CHROME_PATH;
 const argv = process.argv.slice(2), cmd = argv.shift() ?? 'help', flags = {}, rest = [];
 for (let i = 0; i < argv.length; i++) { const m = /^--([\w-]+)(?:=(.*))?$/.exec(argv[i]); if (!m) { rest.push(argv[i]); continue; } const v = m[2] !== undefined ? m[2] : argv[i + 1] !== undefined && !argv[i + 1].startsWith('--') && !['soft', 'phone', 'fresh', 'types', 'log', 'title', 'on', 'blind', 'offline'].includes(m[1]) ? argv[++i] : true; flags[m[1]] = ['set', 'tune', 'choose'].includes(m[1]) && flags[m[1]] ? `${flags[m[1]]},${v}` : v; }
 class Oops extends Error {}
-/** Folders on the way to --out are made; a picture is not lost for want of one. */
-if (typeof flags.out === 'string') fs.mkdirSync(path.dirname(path.resolve(flags.out)), { recursive: true });
 const oops = (what, fix) => { throw new Oops(`${what}\n  Fix: ${fix}`); };
 const num = (n, d) => { if (flags[n] === undefined) return d; const v = +flags[n]; if (!Number.isFinite(v)) oops(`--${n} is "${flags[n]}"`, `give a number: --${n} ${d ?? 5}`); return v; };
+const isGame = (p) => fs.existsSync(path.join(p, 'game.ts')) || fs.existsSync(path.join(p, 'game.js')), gameNamed = (n) => [n, path.join('games', n), path.join(ROOT, 'games', n)].map((p) => path.resolve(p)).find(isGame);
 const gameDir = () => {
   const n = rest[0]; if (!n) oops(`gecam ${cmd} needs a game`, `./gecam ${cmd} games/<name>`);
-  const d = [n, path.join('games', n), path.join(ROOT, 'games', n)].map((p) => path.resolve(p)).find((p) => fs.existsSync(path.join(p, 'game.ts')) || fs.existsSync(path.join(p, 'game.js')));
-  if (!d) { const have = [path.resolve('games'), path.join(ROOT, 'games')].filter(fs.existsSync).flatMap((g) => fs.readdirSync(g)); oops(`there is no game in "${n}"`, have.length ? `games here: ${[...new Set(have)].join(', ')}` : 'make one: ./gecam new <name>'); }
+  const d = gameNamed(n);
+  if (!d) { const have = [path.resolve('games'), path.join(ROOT, 'games')].filter(fs.existsSync).flatMap((g) => fs.readdirSync(g).filter((x) => isGame(path.join(g, x)))); oops(`there is no game in "${n}"`, have.length ? `games here: ${[...new Set(have)].join(', ')}` : 'make one: ./gecam new <name>'); }
   return d;
 };
 /** "--at 2 4 6" or "--set a=1 b=2": words nobody reads must not pass in silence. */
@@ -23,6 +22,15 @@ const oneGame = () => { if (rest.length > 1 && !['help', 'find', 'look', 'keys',
 const outDir = (dir) => { const o = path.join(dir, 'out'); fs.mkdirSync(o, { recursive: true }); return o; };
 /** What each command understands: a flag that does nothing must not pass in silence. */
 const FLAGS = { help: 'types', find: 'kind max', look: 'out seed at facing set', person: 'id body note again out', check: '', new: 'like', shot: 'at demo title phone size seed set tune choose together out log challenge clip lang captions', film: 'from to every demo title phone size seed set tune choose together out log challenge clip lang captions', play: 'seconds seed log runs pictures set tune choose together out phone size challenge clip lang captions', keys: 'on after seed set tune choose together out size challenge lang', sound: 'from to seed set out', screens: 'phone size set out lang', voices: 'fresh set', build: 'out seconds set model effort harness', speed: 'seconds than out', test: 'set part', hub: 'mode how players scenario kind blind play seed limit out size', package: 'model effort harness offline set' };
+/** What TypeScript finds in the files of a game, each with what it says to explain it. Mistakes in the engine's own files are none of his. When it has not run there is no answer, and that is no "all right". */
+async function types(dir, cfg) {
+  const { spawnSync } = await import('node:child_process'), r = spawnSync(process.execPath, [path.join(ROOT, 'node_modules/typescript/bin/tsc'), '-p', cfg, '--pretty', 'false'], { encoding: 'utf8', maxBuffer: 1e8 }), out = [], engine = path.join(ROOT, 'engine/src') + path.sep; let mine = false, any = false;
+  for (const l of String(r.stdout ?? '').split(/\r?\n/)) {
+    const m = /^(.+?)\((\d+,\d+)\): (error TS\d+: .*)$/.exec(l), file = m && path.resolve(m[1]); if (m || /^error TS/.test(l)) { any = true; mine = !file?.startsWith(engine); if (mine) out.push([m ? `${rel(file)}(${m[2]}): ${m[3]}` : l]); } else if (mine && /^\s+\S/.test(l)) out.at(-1).push(l);
+  }
+  if (r.status !== 0 && !any) out.push([`TypeScript has not looked at ${rel(dir)}: ${r.error?.message ?? (String(r.stderr ?? '').trim().split('\n').at(-1) || `it ended with ${r.signal ?? r.status}`)}\n  Fix: ./setup, then the same again.`]);
+  return out.map(([first, ...more]) => [first, ...more.slice(-2)].join('\n')); // of what explains it the innermost says most
+}
 /** A slip of the finger, or a thing with the same words in its name: `drawer_open` is no `door_metal_open`. */
 function like(items, id, kinds, nearest) {
   const far = (a, b) => { let row = [...Array(b.length + 1).keys()]; for (let i = 1; i <= a.length; i++) { const next = [i]; for (let j = 1; j <= b.length; j++) next[j] = Math.min(next[j - 1] + 1, row[j] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); row = next; } return row[b.length]; };
@@ -54,8 +62,10 @@ const notes = async (st) => {
   for (const n of st.notes ?? []) console.log(`Note: ${n}`); if (!st.mute) return; const { speaks } = await import('./lib/voices.mjs'), one = st.mute === 1;
   console.log(`(${one ? 'One line that is said here has' : `${st.mute} lines that are said here have`} no voice yet: a murmur stands in, and how long ${one ? 'it takes' : 'they take'} is guessed. ${speaks() ? '' : 'The speech model is missing on this machine: ./setup fetches it once, 570 MB. Then '}./gecam voices ${rest[0]} records ${one ? 'it' : 'them'}.)`);
 };
+/** How many lines a journal has had, those included that were thrown away from its middle, and which have come since it had so many. */
+const told = (st) => st.journal.length + (st.dropped ?? 0), since = (st, had) => (told(st) > had ? st.journal.slice(had - told(st)) : []);
 /** Seconds without a step and without news after which `play` gives a run up: distant noises are no news. */
-const IDLE = 120, stirs = (list, from) => list.slice(from).some(([, w]) => !/^sound /.test(w));
+const IDLE = 120, stirs = (st, had) => since(st, had).some(([, w]) => !/^sound /.test(w));
 
 const usage = () => `gecam - make games that look like real 1980s and 90s footage
 
@@ -83,7 +93,7 @@ const usage = () => `gecam - make games that look like real 1980s and 90s footag
   play <game> --runs 10 [--seed 11]                   ten runs without pictures: who wins, how long, and where those stand that do not end
   keys <game> "W 2, look 40, F, click, wait 1"        play it yourself with real keys: what happened and a picture for each step; the game waits in between
        [--on] [--after 40]                            --on goes on from there; --after: the autopilot plays that far first. Without steps: the game's keys
-  ... --set scene=house,foes=0                        with shot, film, play, sound: g.args.scene, to start in the middle
+  ... --set scene=house,foes=0                        with shot, film, play, keys, sound, screens, look: g.args.scene, to start in the middle
   ... --tune patience=0.4,pace=2.1                    with shot, film, play, keys: moves the sliders of the dev mode: the game's own (tune in game()), and pace run stamina
                                                       health harm battery moonlight car
   ... --choose suspects=hard                          with shot, film, play, keys: what a player can choose in Settings, This game (choices in game())
@@ -112,7 +122,7 @@ const commands = {
     for (const asked of rest) {
       const topic = asked.replace(/^g\.(?=.)/, '');
 const dirs = { challenge: 'hub', challenges: 'hub', clip: 'hub', clips: 'hub', ghosts: 'hub', rounds: 'hub', '52in1': 'hub', online: 'hub', together: 'core/together', players: 'core/together', seats: 'core/together', 'co-op': 'core/together', coop: 'core/together', versus: 'core/together', 'split-screen': 'core/together', 'same-screen': 'core/together', 'shared-world': 'hub/shared-world', shared: 'hub/shared-world', conflict: 'people/conflict', police: 'people/conflict', arrest: 'people/conflict', squad: 'people/conflict', squads: 'people/conflict', fight: 'people/conflict', fighting: 'people/conflict', stalk: 'people/conflict', hunter: 'people/conflict', cam: 'camera', cars: 'vehicles', driving: 'vehicles', traffic: 'vehicles', flight: 'vehicles/flight', aircraft: 'vehicles/flight', flying: 'vehicles/flight', planes: 'vehicles/flight', player: 'action', weapons: 'action', fx: 'action', effects: 'action', voices: 'sound', music: 'sound', controls: 'input', dualsense: 'input', props: 'world', sky: 'light', weather: 'light', lamps: 'light', buildings: 'place/buildings', rooms: 'place/buildings', house: 'place/buildings', street: 'place/buildings', nature: 'place/nature', forest: 'place/nature', wilderness: 'place/nature', backdrop: 'place/nature', roads: 'place/roads', track: 'place/roads', airfield: 'place/roads' };
-      if (['shot', 'film', 'play', 'screens', 'find', 'look', 'person', 'check', 'build', 'speed', 'test', 'new', 'voices', 'keys', 'package'].includes(topic) || (['sound', 'hub'].includes(topic) && rest.length === 1 && flags.command)) { let mine = false; const t = usage().split('\n').filter((l) => { if (/^ {2}\S/.test(l)) mine = new RegExp(`^ {2}${topic}\\b`).test(l) || (/^ {2}\.\.\. --set/.test(l) && ['shot', 'film', 'play', 'sound', 'keys'].includes(topic)) || (/^ {2}\.\.\. --(?:tune|choose)/.test(l) && ['shot', 'film', 'play', 'keys'].includes(topic)) || (/^ {2}\.\.\. --challenge/.test(l) && ['shot', 'film', 'play', 'keys'].includes(topic)) || (/^ {2}\.\.\. --size/.test(l) && ['shot', 'film', 'play', 'keys', 'screens'].includes(topic)) || (/^ {2}\.\.\. --together/.test(l) && ['shot', 'film', 'play', 'keys'].includes(topic)) || (/^ {2}\.\.\. --captions/.test(l) && ['shot', 'film', 'play'].includes(topic)); return mine && l.trim(); }); console.log(`./gecam\n${t.join('\n')}`); if (topic === 'person') console.log(`\n${fs.readFileSync(path.join(ROOT, 'tools/person/HELP.md'), 'utf8').trim()}`); continue; }
+      if (!flags.types && ['shot', 'film', 'play', 'screens', 'find', 'look', 'person', 'check', 'build', 'speed', 'test', 'new', 'voices', 'keys', 'package'].includes(topic) || (['sound', 'hub'].includes(topic) && rest.length === 1 && flags.command)) { let mine = false; const t = usage().split('\n').filter((l) => { if (/^ {2}\S/.test(l)) mine = new RegExp(`^ {2}${topic}\\b`).test(l) || (/^ {2}\.\.\. --set/.test(l) && ['shot', 'film', 'play', 'sound', 'keys', 'screens', 'look'].includes(topic)) || (/^ {2}\.\.\. --(?:tune|choose)/.test(l) && ['shot', 'film', 'play', 'keys'].includes(topic)) || (/^ {2}\.\.\. --challenge/.test(l) && ['shot', 'film', 'play', 'keys'].includes(topic)) || (/^ {2}\.\.\. --size/.test(l) && ['shot', 'film', 'play', 'keys', 'screens'].includes(topic)) || (/^ {2}\.\.\. --together/.test(l) && ['shot', 'film', 'play', 'keys'].includes(topic)) || (/^ {2}\.\.\. --captions/.test(l) && ['shot', 'film', 'play'].includes(topic)); return mine && l.trim(); }); console.log(`./gecam\n${t.join('\n')}`); if (topic === 'person') console.log(`\n${fs.readFileSync(path.join(ROOT, 'tools/person/HELP.md'), 'utf8').trim()}`); continue; }
       if (/^places?$/.test(topic)) { console.log('g.place has three help pages: ./gecam help buildings (houses, rooms, streets, shops), help nature (forest, wilderness, countryside, shore), help roads (expressway, track, mountain road, airfield).'); continue; }
       if (topic.includes('.')) { const { callOf } = await import('./lib/types.mjs'), [a, b] = topic.split('.'), t = callOf((/^people\/c/.test(dirs[a] ?? '') ? 'people' : dirs[a]) ?? dirs[a + 's'] ?? { game: 'core', g: 'core', pad: 'core', autopilot: 'core', rng: 'core', saved: 'core', engine: 'engine', person: 'people', crowd: 'people', hunt: 'people', vehicle: 'vehicles', car: 'vehicles', plane: 'vehicles/flight', route: 'place/roads', track: 'place/roads', camera: 'camera', weapon: 'action' }[a] ?? a, b); if (!t.text) oops(`there is no call "${b}" in ${a}`, t.near ? `did you mean ${t.near}? All of them: ./gecam help ${a}` : `see ./gecam help ${a}`); console.log(t.text + '\n'); continue; }
       const part = dirs[topic] ?? dirs[topic + 's'] ?? (/^(vehicle|sound|camera|light|building|road)$/.test(topic) ? dirs[topic + 's'] ?? { vehicle: 'vehicles' }[topic] : null) ?? { person: 'people', game: 'core', autopilot: 'core' }[topic] ?? topic, f = path.join(ROOT, 'engine/src', part, 'HELP.md');
@@ -122,7 +132,7 @@ const dirs = { challenge: 'hub', challenges: 'hub', clip: 'hub', clips: 'hub', g
         if (pages.length) { console.log([...calls.slice(0, 3).map((c) => `(${c.page})\n${c.text}`), ...(lines.length ? [`In the help pages:\n${lines.slice(0, 10).map(([p, l]) => `${p}: ${l.length > 260 ? l.slice(0, 258) + '...' : l}`).join('\n')}${lines.length > 10 ? `\n(${lines.length - 10} more lines)` : ''}`] : []), `Whole pages: ${pages.map((p) => `./gecam help ${p}`).join(', ')}`].join('\n\n') + '\n'); continue; }
       }
       if (!fs.existsSync(f)) oops(`there is no help on "${topic}"`, 'parts: game (sequences, autopilot), together (several players), buildings, nature, roads, people, conflict (fights, squads, police work, a hunter), vehicles, flight, action (player, weapons, fx), camera, light (sky, weather), sound, ui, input, world (props), hub (with others on 52in1, challenges, scenes of the title), shared-world (several online in one world)');
-      console.log(`${fs.readFileSync(f, 'utf8').trim()}\n\n(One call with all its options: ./gecam help ${{ buildings: 'place.house', nature: 'place.forest', roads: 'place.expressway', people: 'people.fight', vehicles: 'vehicles.traffic', flight: 'flight.tune', action: 'player.usable', camera: 'cam.film', light: 'sky.change', sound: 'sound.play', ui: 'ui.gauge', world: 'world.ray', game: 'game.run', together: 'game.end', hub: 'hub.watch', 'shared-world': 'game.show' }[topic] ?? 'ui.gauge'}. Every signature: ./gecam help ${topic} --types. There is no need to read engine/src.)`);
+      console.log(`${fs.readFileSync(f, 'utf8').trim()}\n\n(One call with all its options: ./gecam help ${{ 'place/buildings': 'place.house', 'place/nature': 'place.forest', 'place/roads': 'place.expressway', people: 'people.add', 'people/conflict': 'people.fight', vehicles: 'vehicles.traffic', 'vehicles/flight': 'flight.fail', action: 'player.usable', camera: 'cam.film', light: 'sky.change', sound: 'sound.play', ui: 'ui.gauge', input: 'input.rumble', world: 'world.ray', core: 'game.run', 'core/together': 'game.end', hub: 'hub.watch', 'hub/shared-world': 'game.show' }[part] ?? 'ui.gauge'}. Every signature: ./gecam help ${topic} --types. There is no need to read engine/src.)`);
     }
     if (rest.length) return;
     console.log(usage());
@@ -146,21 +156,18 @@ const dirs = { challenge: 'hub', challenges: 'hub', clip: 'hub', clips: 'hub', g
   },
 
   async check() {
-    const dir = gameDir(), { execFileSync } = await import('node:child_process'), { bundle, entryOf } = await import('./lib/bundle.mjs');
+    const dir = gameDir(), { bundle, entryOf } = await import('./lib/bundle.mjs');
     entryOf(dir); await bundle(dir);
     const cfg = path.join(outDir(dir), 'tsconfig.json');
     fs.writeFileSync(cfg, JSON.stringify({ extends: path.join(ROOT, 'tsconfig.json'), compilerOptions: { paths: { gecam: [path.join(ROOT, 'engine/src/index.ts')], 'gecam/*': [path.join(ROOT, 'engine/src/*')] }, typeRoots: [path.join(ROOT, 'node_modules/@types'), path.join(ROOT, 'node_modules')] }, include: [path.join(dir, '**/*.ts')], exclude: [path.join(dir, 'out')] }));
-    const bad = [];
-    if (/\.ts$/.test(entryOf(dir))) try { execFileSync(path.join(ROOT, 'node_modules/.bin/tsc'), ['-p', cfg], { encoding: 'utf8', stdio: 'pipe' }); } catch (e) { bad.push(...String(e.stdout).split('\n').filter((l) => /error TS/.test(l) && !/engine\/src/.test(l.split('(')[0]))); }
+    const bad = /\.ts$/.test(entryOf(dir)) ? await types(dir, cfg) : [];
     const blind = bad.filter((l) => /TS(18046|2339).*(is of type 'unknown'|on type 'unknown')/.test(l)); if (blind.length && /\bchallenges\s*:/.test(fs.readFileSync(entryOf(dir), 'utf8'))) { for (const l of blind) bad.splice(bad.indexOf(l), 1); bad.unshift(`${blind[0].split('(')[0]}: TypeScript does not know what s is in ${blind.length} places, the first: ${blind[0].split('): ')[0].split('(')[1]?.split(',')[0]}.\n  Fix: write challenges: { ... } below build() in game({ ... }): it learns what s is from what build returns.`); }
     const { sources } = await import('./lib/library.mjs'), { nearest } = await import('../engine/src/core/errors.ts'), items = loadIndex(dir);
+    const { wrongCalls, wrongCheats, wrongSpec } = await import('./lib/spec.mjs'), tell = (w) => `${rel(w.file)}:${w.line}: ${w.what}.${w.fix ? `\n  Fix: ${w.fix}` : ''}`;
     // Library ids, before any browser starts: a typo here is the most common mistake.
-    const CALLS = [[/\bprops\.(?:add|scatter)\(\s*\[?\s*'([\w-]+)'/g, ['model']], [/\bprops\.picture\(\s*'([\w-]+)'/g, ['picture']], [/\bprops\.material\(\s*'([\w-]+)'/g, ['material']], [/\bpeople\.add\(\s*'([\w-]+)'/g, ['person']], [/\bvehicles\.add\(\s*'([\w-]+)'/g, ['vehicle', 'aircraft']], [/\bsound\.play\(\s*'([\w-]+)'/g, ['sound']], [/\bsky\.backdrop\(\s*'([\w-]+)'/g, ['backdrop']]];
-    const HOW = { vehicle: 'g.vehicles.add', aircraft: 'g.vehicles.add', model: 'g.props.add', person: 'g.people.add', picture: 'g.props.picture', material: 'g.props.material', sound: 'g.sound.play', ambience: 'g.sound.ambience', music: 'g.sound.music', backdrop: 'g.sky.backdrop' };
-    for (const f of sources(dir)) { const text = fs.readFileSync(f, 'utf8'); for (const [re, kinds] of CALLS) for (const m of text.matchAll(re)) { const it = items[m[1]]; if (it && kinds.includes(it.kind)) continue; const at = `${rel(f)}:${text.slice(0, m.index).split('\n').length}`, near = like(items, m[1], kinds, nearest); bad.push(it ? `${at}: "${m[1]}" is a ${it.kind}, not a ${kinds[0]}.${HOW[it.kind] ? `\n  Fix: ${HOW[it.kind]}('${m[1]}', ...)` : ''}` : `${at}: the library has no ${kinds[0]} "${m[1]}".\n  Fix: ${near.length ? `did you mean ${near.slice(0, 3).map((n) => `"${n}"`).join(', ')}? ` : ''}./gecam find --kind ${kinds[0]} ${m[1].replace(/_/g, ' ')}`); } }
-    for (const f of sources(dir)) fs.readFileSync(f, 'utf8').split('\n').forEach((l, i) => { const at = `${rel(f)}:${i + 1}`; if (/\bMath\.random\s*\(/.test(l)) bad.push(`${at}: Math.random makes every run different.\n  Fix: use g.rng.next(), g.rng.range(a, b) or g.rng.pick(list).`); if (/\b(Date\.now|performance\.now)\s*\(/.test(l)) bad.push(`${at}: real time breaks replays and tests.\n  Fix: use g.time.`); if (/\b(setTimeout|setInterval)\s*\(/.test(l)) bad.push(`${at}: timers run on while the game is paused.\n  Fix: use g.after(seconds, fn) or g.run(function* () { yield seconds; ... }).`); });
-    const { wrongCheats, wrongSpec } = await import('./lib/spec.mjs'), wrong = await wrongSpec(dir); if (wrong) bad.push(wrong); for (const w of await wrongCheats(sources(dir))) bad.push(`${rel(w.file)}:${w.line}: ${w.what}.\n  Fix: ${w.fix}`);
-    let hint = ''; if (!bad.length) { const { doubtsOf, hintOf, wordsOf, wrongWords } = await import('./lib/lines.mjs'), words = await wordsOf(dir); hint = [hintOf(words), doubtsOf(words)].filter(Boolean).join('\n'); for (const w of await wrongWords(dir, words)) bad.push(`${rel(w.file)}:${w.line}: ${w.what}.\n  Fix: ${w.fix}`); } // the words last: they are the least of it while something else is broken
+    bad.push(...(await wrongCalls(sources(dir), items, (id, kinds) => like(items, id, kinds, nearest))).map(tell));
+    const wrong = await wrongSpec(dir); if (wrong) bad.push(wrong); bad.push(...(await wrongCheats(sources(dir))).map(tell));
+    let hint = ''; if (!bad.length) { const { doubtsOf, hintOf, wordsOf, wrongWords } = await import('./lib/lines.mjs'), words = await wordsOf(dir); hint = [hintOf(words), doubtsOf(words)].filter(Boolean).join('\n'); bad.push(...(await wrongWords(dir, words)).map(tell)); } // the words last: they are the least of it while something else is broken
     if (bad.length) { console.log(bad.slice(0, 20).join('\n') + (bad.length > 20 ? `\n... and ${bad.length - 20} more` : '')); process.exitCode = 1; } else console.log('No mistakes found.'); if (hint) console.log(`(${hint})`);
   },
 
@@ -185,8 +192,9 @@ const dirs = { challenge: 'hub', challenges: 'hub', clip: 'hub', clips: 'hub', g
     const s = await stage(dir);
     try {
       await s.call('begin', flags.demo !== 'no', flags.seed ? num('seed') : undefined, !!(flags.title || flags.clip), await scene(s)); await s.call('advance', from);
-      const list = [{ png: await s.photo(), label: `${from}s` }]; let st = await s.call('status');
-      for (let t = from + every; list.length < most && !st.over; t += every) { st = await s.call('advance', every, every); list.push({ png: await s.photo(), label: st.time.toFixed(2) }); }
+      // Each at its own moment, to the step: rounded one by one, a hundred of them would end a second late.
+      const list = [{ png: await s.photo(), label: `${from}s` }], step = (i) => Math.round((from + i * every) * 60) / 60; let st = await s.call('status');
+      for (let i = 1; list.length < most && !st.over; i++) { const t = step(i) - step(i - 1); st = await s.call('advance', t, t); list.push({ png: await s.photo(), label: st.time.toFixed(2) }); }
       if (st.over) console.log(`The run ended after ${st.time.toFixed(1)} s (${st.over.won ? 'won' : 'lost'}${st.over.title ? `: "${st.over.title}"` : ''}): nothing to film after that. --demo no keeps the autopilot out, --seed <n> takes another run.`);
       else if (most < many) { const next = +(from + most * every).toFixed(3); console.log(`These are the first ${most} of ${many} pictures: more at once nobody can look at. The others: --from ${next} --to ${to} --every ${+every.toFixed(4)}, or fewer of them with a larger --every.`); }
       // More than one sheet can show at a size at which one still sees something: several, one after the other.
@@ -198,14 +206,15 @@ const dirs = { challenge: 'hub', challenges: 'hub', clip: 'hub', clips: 'hub', g
   },
 
   async play() {
-    const dir = gameDir(), max = num('seconds', 900), s = await stage(dir), t0 = Date.now(), n = num('pictures', 9);
+    const dir = gameDir(), max = num('seconds', 900), n = num('pictures', 9), runs = flags.runs === true ? 6 : num('runs', 0), first = num('seed', 1); if (!Number.isInteger(n) || n < 1) oops(`--pictures is "${flags.pictures}"`, 'how many at most, one or more: --pictures 9');
+    const s = await stage(dir), t0 = Date.now();
     if (flags.runs) {
       // The same game many times, without pictures: for balancing, and to find the run that gets stuck.
       try {
-        const runs = num('runs', 6), first = num('seed', 1), rows = [];
-        for (let i = first; i < first + runs; i++) {
-          await s.call('begin', true, i, !!flags.clip, await scene(s)); let st, was = -1, seen = 0, news = 0; do { was = st?.time ?? -1; st = await s.call('advance', Math.min(15, max - (st?.time ?? 0)), 0); if (stirs(st.journal, seen)) news = st.time; seen = st.journal.length; } while (st.time < max - 0.01 && !st.over && st.time > was && !(st.time - news > IDLE && st.stands > IDLE));
-          rows.push(st); console.log(`seed ${String(i).padStart(3)}  ${st.over ? (st.over.won ? 'WON ' : 'LOST') : 'on  '}  ${st.time.toFixed(0).padStart(5)} s  ${st.over?.title ?? ''}${st.over?.score !== undefined ? `  score ${st.over.score}` : ''}  ${(st.over?.lines ?? []).join(' | ')}`); if (!st.over) console.log(st.where.map((l) => `          ${l}`).join('\n')); else if (!st.over.won && !flags.log) console.log(st.journal.filter(([t, w]) => typeof t === 'number' && !/^(sound|says|not said|END) /.test(w)).slice(-4).map(([t, w]) => `          ${t.toFixed(1)} s  ${w}`).join('\n')); if (flags.log) console.log(journal(st.journal));
+        const rows = [];
+        for (let k = 0; k < runs; k++) {
+          const i = first + k; await s.call('begin', true, i, !!flags.clip, await scene(s)); let st, was = -1, seen = 0, news = 0; do { was = st?.time ?? -1; st = await s.call('advance', Math.min(15, max - (st?.time ?? 0)), 0); if (stirs(st, seen)) news = st.time; seen = told(st); } while (st.time < max - 0.01 && !st.over && st.time > was && !(st.time - news > IDLE && st.stands > IDLE));
+          rows.push({ over: st.over, time: st.time }); console.log(`seed ${String(i).padStart(3)}  ${st.over ? (st.over.won ? 'WON ' : 'LOST') : 'on  '}  ${st.time.toFixed(0).padStart(5)} s  ${st.over?.title ?? ''}${st.over?.score !== undefined ? `  score ${st.over.score}` : ''}  ${(st.over?.lines ?? []).join(' | ')}`); if (!st.over) console.log(st.where.map((l) => `          ${l}`).join('\n')); else if (!st.over.won && !flags.log) console.log(st.journal.filter(([t, w]) => typeof t === 'number' && !/^(sound|says|not said|END) /.test(w)).slice(-4).map(([t, w]) => `          ${t.toFixed(1)} s  ${w}`).join('\n')); if (flags.log) console.log(journal(st.journal));
         }
         const won = rows.filter((r) => r.over?.won), times = rows.filter((r) => r.over).map((r) => r.time).sort((a, b) => a - b);
         return console.log(`${won.length} of ${runs} won${rows.some((r) => !r.over) ? `, ${rows.filter((r) => !r.over).length} still going after ${max} s (more time: --seconds ${max * 2})` : ''}${times.length ? `, half of them ended within ${times[times.length >> 1].toFixed(0)} s` : ''}   (${((Date.now() - t0) / 1000).toFixed(0)} s to run)\nOne of them in pictures: ./gecam play ${rest[0]} --seed <n>`);
@@ -216,10 +225,11 @@ const dirs = { challenge: 'hub', challenges: 'hub', clip: 'hub', clips: 'hub', g
       const list = []; let st = await s.call('status'); const step = () => Math.max(2, Math.min(st.time < 60 ? 5 : st.time < 240 ? 10 : 15, max / 12));
       const small = () => { const [w, h] = s.size, k = Math.min(1, Math.sqrt((640 * 480) / (w * h))); return s.photo(undefined, Math.round(w * k), Math.round(h * k)); }; if (st.over) list.push({ png: await small(), label: '0s' });
       // A picture is worth most right after something has happened. Talk and noises do not count, they happen all the time.
-      let seen = st.journal.length, last = st.time, news = 0, idle = false; const tells = (l) => l.slice(seen).some(([t, w]) => typeof t === 'number' && !/^(sound|says|sees|not said) /.test(w));
+      let seen = told(st), last = st.time, news = 0, idle = false; const tells = () => since(st, seen).some(([t, w]) => typeof t === 'number' && !/^(sound|says|sees|not said) /.test(w));
       for (let was = -1; st.time < max - 0.01 && !st.over && st.time > was;) {
-        was = st.time; const due = last + step(); st = await s.call('advance', Math.max(0.5, Math.min(2, due - st.time)), 0); const event = tells(st.journal) && st.time - last > step() / 2; if (stirs(st.journal, seen)) news = st.time; if ((idle = st.time - news > IDLE && st.stands > IDLE)) { st = await s.call('advance', 0.75, 0.7); list.push({ png: await small(), label: `${Math.round(st.time)}s`, t: st.time }); break; } seen = st.journal.length; if (!event && st.time < due - 0.01 && !st.over && st.time > was) continue;
-        st = await s.call('advance', 0.75, 0.7); last = st.time; list.push({ png: await small(), label: `${Math.round(st.time)}s`, t: st.time, event });
+        // No further than was asked for, and the last picture shows that moment.
+        was = st.time; const due = last + step(), blind = Math.min(Math.max(0.5, Math.min(2, due - st.time)), max - st.time - 0.75); if (blind > 0) st = await s.call('advance', blind, 0); const event = tells() && st.time - last > step() / 2; if (stirs(st, seen)) news = st.time; if ((idle = st.time - news > IDLE && st.stands > IDLE)) { st = await s.call('advance', 0.75, 0.7); list.push({ png: await small(), label: `${Math.round(st.time)}s`, t: st.time }); break; } seen = told(st); if (!event && st.time < due - 0.01 && !st.over && st.time > was) continue;
+        st = await s.call('advance', Math.min(0.75, max - st.time), 0.7); last = st.time; list.push({ png: await small(), label: `${Math.round(st.time)}s`, t: st.time, event });
       }
       // Evenly over the run, and in each part of it rather one where something happened. The end is always there.
       if (list.length > n) { const end = list.at(-1), keep = new Set([...Array(n)].map((_, i) => { const from = (st.time * i) / n, to = (st.time * (i + 1)) / n, here = list.filter((p) => p.t > from && p.t <= to + 0.01); return i === n - 1 ? end : here.filter((p) => p.event).at(-1) ?? here.at(-1) ?? list.reduce((a, b) => (Math.abs(b.t - to) < Math.abs(a.t - to) ? b : a)); })); list.splice(0, list.length, ...keep); }
@@ -240,9 +250,10 @@ commands['-h'] = commands['--help'] = commands.help;
 
 const run = commands[cmd] ?? (await import('./lib/more.mjs')).commands[cmd];
 try {
-  if (typeof flags.out === 'string' && fs.existsSync(flags.out) && fs.statSync(flags.out).isDirectory()) oops(`--out ${flags.out} is a folder`, `name the file: --out ${path.join(flags.out, cmd === 'build' ? 'game.html' : `${cmd}.png`)}`);
   if (!run) { const { nearest } = await import('../engine/src/core/errors.ts'); const n = nearest(cmd, [...Object.keys(commands), 'new', 'look', 'person', 'keys', 'screens', 'sound', 'voices', 'build', 'speed', 'test', 'package', 'hub'])[0]; oops(`there is no command "${cmd}"`, n ? `did you mean "${n}"? See: ./gecam help` : 'see: ./gecam help'); }
   const known = [...(FLAGS[cmd] ?? '').split(' ').filter(Boolean), 'soft'], odd = FLAGS[cmd] === undefined || flags.help ? undefined : Object.keys(flags).find((f) => !known.includes(f)); if (odd) oops(`gecam ${cmd} does not know --${odd}`, `it knows ${known.map((f) => '--' + f).join(' ')}. See ./gecam help`);
   if (flags.help) { rest.splice(0, rest.length, cmd); flags.command = true; await commands.help(); process.exit(0); }
-  oneGame(); await run({ rest, flags, num, gameDir, outDir, stage, size, oops, rel, journal });
+  // `hub` leaves many things in a folder, everybody else one file. Folders on the way there are made: a picture is not lost for want of one.
+  if (flags.out !== undefined) { const many = cmd === 'hub', name = { build: 'game.html', speed: 'speed.json' }[cmd] ?? `${cmd}.png`, at = flags.out === true ? null : fs.statSync(flags.out, { throwIfNoEntry: false }); if (flags.out === true || (at && at.isDirectory() !== many)) oops(flags.out === true ? '--out does not say where' : `--out ${flags.out} is a ${many ? 'file' : 'folder'}`, many ? 'name a folder: --out rounds' : `name the file: --out ${path.join(flags.out === true ? 'pictures' : flags.out, name)}`); fs.mkdirSync(many ? path.resolve(flags.out) : path.dirname(path.resolve(flags.out)), { recursive: true }); }
+  oneGame(); await run({ rest, flags, num, gameDir, gameNamed, outDir, stage, size, oops, rel, journal });
 } catch (e) { console.error(e instanceof Oops || !process.env.DEBUG ? e.message : e); process.exitCode = 1; }

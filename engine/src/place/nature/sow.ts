@@ -21,7 +21,7 @@ export const STEP = 5.6; // metres between places where a tree may stand
 const NEAR = 60, SHOWN = 150; // places along a side of the near field; metres at which pictures take over from models
 /** Elevation of the views each tree is pictured from, degrees. */
 const VIEWS = [6, 34, 64];
-const PW = 256, PH = 416;
+const PW = 256, PH = 416, AT_ONCE = 4; // so many trees are drawn at a time: at twice the size each takes 13 MB, and a wood has twenty kinds
 
 /** Pictures of trees from three heights, taken once with the same leaves and bark as the models. */
 export class Pictures {
@@ -29,8 +29,10 @@ export class Pictures {
   /** Half width and height of the frame round a tree of scale 1, and the height of its middle. */
   readonly frames: Float32Array;
   private kept: GPUTexture[] = [];
+  /** For how many trees there is room. */
+  static most(g: Game): number { return Math.floor((g.engine.device?.limits?.maxTextureArrayLayers ?? 256) / VIEWS.length); }
   constructor(g: Game, trees: readonly Tree[], bark: Palette, leaf: Palette, dark = 1) {
-    const d = g.engine.device, layers = trees.length * VIEWS.length, U = GPUTextureUsage, mips = 6, tex = (format: GPUTextureFormat, big = 1) => d.createTexture({ label: 'tree pictures', size: [PW * big, PH * big, Math.max(2, layers)], format, mipLevelCount: mips + big - 1, usage: U.TEXTURE_BINDING | U.RENDER_ATTACHMENT | U.COPY_SRC | U.COPY_DST });
+    const d = g.engine.device, U = GPUTextureUsage, mips = 6, tex = (format: GPUTextureFormat, big = 1) => d.createTexture({ label: 'tree pictures', size: [PW * big, PH * big, Math.max(2, (big > 1 ? Math.min(AT_ONCE, trees.length) : trees.length) * VIEWS.length)], format, mipLevelCount: mips + big - 1, usage: U.TEXTURE_BINDING | U.RENDER_ATTACHMENT | U.COPY_SRC | U.COPY_DST });
     const color = tex('rgba8unorm-srgb', 2), normal = tex('rgba8unorm', 2), depth = d.createTexture({ size: [PW * 2, PH * 2], format: 'depth24plus', usage: U.RENDER_ATTACHMENT }), code = /* wgsl */ `
 struct U { m: mat4x4f, right: vec4f, up: vec4f, back: vec4f }
 @group(0) @binding(0) var<uniform> u: U; @group(0) @binding(1) var pic: texture_2d_array<f32>; @group(0) @binding(2) var samp: sampler;
@@ -44,9 +46,10 @@ struct O { @location(0) c: vec4f, @location(1) n: vec4f }
 }`;
     const mod = d.createShaderModule({ code }), F = (n: number, slot: number): GPUVertexBufferLayout => ({ arrayStride: n * 4, attributes: [{ shaderLocation: slot, offset: 0, format: `float32x${n}` as GPUVertexFormat }] });
     const pipe = d.createRenderPipeline({ layout: 'auto', vertex: { module: mod, buffers: [F(3, 0), F(3, 1), F(2, 2), F(4, 3)] }, fragment: { module: mod, targets: [{ format: color.format }, { format: normal.format }] }, primitive: { cullMode: 'none' }, depthStencil: { format: 'depth24plus', depthCompare: 'less', depthWriteEnabled: true } }), samp = d.createSampler({ magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear', addressModeU: 'repeat', addressModeV: 'repeat', maxAnisotropy: 4 });
-    const enc = d.createCommandEncoder({ label: 'tree pictures' }), drop: GPUBuffer[] = [], buf = (a: Float32Array<ArrayBuffer> | Uint32Array<ArrayBuffer>, usage: number) => { const b = d.createBuffer({ size: a.byteLength, usage: usage | GPUBufferUsage.COPY_DST }); d.queue.writeBuffer(b, 0, a); drop.push(b); return b; };
-    this.frames = new Float32Array(trees.length * 4);
+    const drop: GPUBuffer[] = [], small = [tex(color.format), tex(normal.format)], buf = (a: Float32Array<ArrayBuffer> | Uint32Array<ArrayBuffer>, usage: number) => { const b = d.createBuffer({ size: a.byteLength, usage: usage | GPUBufferUsage.COPY_DST }); d.queue.writeBuffer(b, 0, a); drop.push(b); return b; };
+    this.frames = new Float32Array(trees.length * 4); let enc!: GPUCommandEncoder;
     trees.forEach((t, i) => {
+      const own = i % AT_ONCE, first = i - own; if (!own) enc = d.createCommandEncoder({ label: 'tree pictures' });
       const parts = { ...lookOf(t, 0, bark.layer, leaf.layer) }, leafy = !t.s.bare && t.sprays.length > 0, low = leafy ? t.sprays.reduce((a, c) => Math.min(a, c.at[1]), 1e9) : 1e9;
       // Bark inside a crown stands in its shade. Nothing else would tell a picture that.
       if (leafy) { const e = parts.bark.extra.slice(), q = parts.bark.position; parts.bark = Object.assign(new Mold(), parts.bark, { extra: e }); for (let v = 0; v < q.length / 3; v++) e[v * 4 + 2] *= 1 - 0.62 * Math.min(1, Math.max(0, (q[v * 3 + 1] - low) / (t.height * 0.12))); }
@@ -58,17 +61,17 @@ struct O { @location(0) c: vec4f, @location(1) n: vec4f }
       VIEWS.forEach((deg, k) => {
         const a = (deg * Math.PI) / 180, back = [0, Math.sin(a), Math.cos(a)], up = [0, Math.cos(a), -Math.sin(a)], far = H * 3;
         // Orthographic, looking at the middle of the tree. Column-major.
-        const row = (v: number[], s: number, o: number) => [v[0] * s, v[1] * s, v[2] * s, -v[1] * mid * s + o], X = row([1, 0, 0], 1 / wide, 0), Y = row(up, 1 / half, 0), Z = row(back, -0.5 / far, 0.5), M = [X[0], Y[0], Z[0], 0, X[1], Y[1], Z[1], 0, X[2], Y[2], Z[2], 0, X[3], Y[3], Z[3], 1], l = i * VIEWS.length + k;
+        const row = (v: number[], s: number, o: number) => [v[0] * s, v[1] * s, v[2] * s, -v[1] * mid * s + o], X = row([1, 0, 0], 1 / wide, 0), Y = row(up, 1 / half, 0), Z = row(back, -0.5 / far, 0.5), M = [X[0], Y[0], Z[0], 0, X[1], Y[1], Z[1], 0, X[2], Y[2], Z[2], 0, X[3], Y[3], Z[3], 1], l = own * VIEWS.length + k;
         const at = (t2: GPUTexture) => t2.createView({ dimension: '2d', baseArrayLayer: l, arrayLayerCount: 1, baseMipLevel: 0, mipLevelCount: 1 }), pass = enc.beginRenderPass({ colorAttachments: [{ view: at(color), loadOp: 'clear', storeOp: 'store', clearValue: [0.02, 0.026, 0.012, 0] }, { view: at(normal), loadOp: 'clear', storeOp: 'store', clearValue: [0.5, 0.6, 0.9, 1] }], depthStencilAttachment: { view: depth.createView(), depthLoadOp: 'clear', depthStoreOp: 'discard', depthClearValue: 1 } });
         pass.setPipeline(pipe);
         for (const p of drawn) { const u = buf(new Float32Array([...M, 1, 0, 0, p.leaf ? 1 : 0, ...up, t.lobes ? 1 : 0.8, ...back, p.leaf ? (t.lobes ? 1.6 : 1) : -dark]), GPUBufferUsage.UNIFORM); pass.setBindGroup(0, d.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: u } }, { binding: 1, resource: (p.leaf ? leaf : bark).gpu.color.createView({ dimension: '2d-array' }) }, { binding: 2, resource: samp }] })); p.b.forEach((b, s) => pass.setVertexBuffer(s, b)); pass.setIndexBuffer(p.i, 'uint32'); pass.drawIndexed(p.n); }
         pass.end();
       });
+      if (own < AT_ONCE - 1 && i < trees.length - 1) return; d.queue.submit([enc.finish()]);
+      // Drawn at twice the size and averaged: single needles and twigs would sparkle or vanish.
+      const n = (own + 1) * VIEWS.length, layers = Array.from({ length: n }, (_, l) => l), copy = d.createCommandEncoder();
+      [color, normal].forEach((t, q) => { shrink(d, t, layers); for (let k = 0; k < mips; k++) copy.copyTextureToTexture({ texture: t, mipLevel: k + 1 }, { texture: small[q]!, mipLevel: k, origin: [0, 0, first * VIEWS.length] }, [PW >> k, PH >> k, n]); }); d.queue.submit([copy.finish()]);
     });
-    d.queue.submit([enc.finish()]);
-    // Drawn at twice the size and averaged: single needles and twigs would sparkle or vanish.
-    shrink(d, color); shrink(d, normal);
-    const small = [color, normal].map((t) => { const s = tex(t.format), e = d.createCommandEncoder(); for (let k = 0; k < mips; k++) e.copyTextureToTexture({ texture: t, mipLevel: k + 1 }, { texture: s, mipLevel: k }, [PW >> k, PH >> k, s.depthOrArrayLayers]); d.queue.submit([e.finish()]); return s; });
     this.kept = small;
     void d.queue.onSubmittedWorkDone().then(() => { drop.forEach((b) => b.destroy()); for (const t of [depth, color, normal]) t.destroy(); });
     this.color = wrap(small[0]); this.normal = wrap(small[1]);
@@ -158,9 +161,10 @@ const BAND = array<vec4f, 3>(${RINGS.map((q) => `vec4f(${q.map((v) => v.toFixed(
   let r = i32(id.z); let q = BAND[r]; let every = i32(q.x); let n = i32(ceil(q.z * 1.06 / (${STEP.toFixed(2)} * q.x))); let c = vec2i(id.xy) - n; if (any(c > vec2i(n))) { return; }
   let s = ${STEP.toFixed(2)} * q.x; let rough = length(vec2f(c)) * s; if (rough > q.z * 1.05 + s || rough < q.y * 0.6 - s) { return; }
   let f = treeIn(vec2i(floor(view.eye.xz / s)) + c, every, 1.2 * q.x); if (f.size <= 0.0) { return; }
-  // The same distance the models use, so each hands over to the other without a gap.
-  let v = f.at + vec3f(0.0, 8.0 * f.size, 0.0) - view.eye; let d = length(vec3f(v.x, max(abs(v.y) - 6.0, 0.0), v.z)) * view.lens / clamp(select(1.0, f.size, r == 0), 0.5, 2.0);
-  let a = (d - q.y * 0.86) / (q.y * 0.14); let b = (d - q.z * 0.86) / (q.z * 0.14); if (a <= 0.0 || b >= 1.0) { return; }
+  // The same distance the models use, so each hands over to the other without a gap. But a long lens would have models and rings reach further than there are any: outside of the square of the models every tree is a picture, and a ring ends where its cells do.
+  let v = f.at + vec3f(0.0, 8.0 * f.size, 0.0) - view.eye; let real = length(vec3f(v.x, max(abs(v.y) - 6.0, 0.0), v.z)); let own = real * view.lens / clamp(select(1.0, f.size, r == 0), 0.5, 2.0); let d = max(own, real * 0.95);
+  let model = r == 0 && all(c >= vec2i(-${NEAR / 2})) && all(c < vec2i(${NEAR / 2}));
+  let a = select(select((d - q.y * 0.86) / (q.y * 0.14), 1.0, r == 0), (own - q.y * 0.86) / (q.y * 0.14), model); let b = (d - q.z * 0.86) / (q.z * 0.14); if (a <= 0.0 || b >= 1.0) { return; }
   var code = 0.0; if (a < 1.0) { code = 1.0 + floor(a * 62.0); } else if (b > 0.0) { code = 64.0 + floor(b * 63.0) + 1.0; }
   let i = atomicAdd(&args.count, 1u); if (i >= ${this.room}u) { return; } shown[i * 2u] = vec4f(f.at, f.size * q.w); shown[i * 2u + 1u] = vec4f(f32(f.kind), f.turn, f.tint, code);
 }`);

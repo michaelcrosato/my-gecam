@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import fs from 'node:fs';
+import { createServer } from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, test } from 'node:test';
@@ -55,6 +56,24 @@ describe('packed games', { timeout: 2400000 }, () => {
       fs.writeFileSync(path.join(dir, 'game.ts'), "import { game } from 'gecam';\nexport default game({ title: 'SOFT', camera: 'vhs', date: '1994-10-21 14:20', controls: 'walk', build(g) { const p = g.people.add('doll', { at: [0, -3] }); g.cam.tripod([0, 1.4, 0], [0, 1, -3]); return { p }; }, update(g, s) { if (g.time > 1) g.end({ won: true, title: ((s.p as any).body.blobs ? 'BLOBS FROM ' : 'A MODEL FROM ') + Object.keys((g as any).assets.source.items.doll.files) }); }, autopilot() {} });\n");
       const seen = await packed(dir, [[1, null]], ['doll']); assert.deepEqual(seen.runs, [[1, 'BLOBS FROM blobs']]); assert.deepEqual(seen.missing, []); assert.equal(seen.error, undefined);
     } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  });
+  test('the last check of a finished game sees what its first minute does not show: what it asks the network for in play, a world without an end, and what keeps fingers from it', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gecam-last-')), asked: string[] = [], server = createServer((q, r) => { asked.push(q.url!); r.setHeader('content-type', 'image/png'); r.end(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')); }); await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+    try {
+      const url = `http://127.0.0.1:${(server.address() as { port: number }).port}/`; fs.writeFileSync(path.join(dir, 'game.ts'), `import { game, THREE } from 'gecam';
+export default game({ title: 'LAST', camera: 'vhs', date: '1994-06-18 16:20', controls: 'walk', seed: 1, words: { brief: 'A plain floor, for a test. Nobody speaks.', names: [] },
+  build(g) {
+    g.world.add(new THREE.Mesh(new THREE.BoxGeometry(400, 0.2, 400), new THREE.MeshStandardMaterial({ color: '#6a6a60' })), { at: [0, -0.1, 0], surface: 'asphalt' }); g.player.walk({ at: [0, 0], facing: 0 });
+    if (!g.demo && g.input.device === 'touch') { const lid = document.createElement('div'); lid.style.cssText = 'position:fixed;inset:0;z-index:2147483647'; lid.addEventListener('pointerdown', (e) => e.stopPropagation()); document.body.append(lid); }
+    return { asked: false };
+  },
+  update(g, s) { if (!g.demo && g.time > 1 && !s.asked) { s.asked = true; new Image().src = '${url}' + g.seed; } if (g.time > 20 && g.seed !== 2) g.end({ won: true, title: 'DONE' }); },
+  autopilot(g, s, pad) { pad.vector('move', 0, 0.5); },
+});`);
+      const said = await promisify(execFile)('./gecam', ['test', dir, ...(soft ? ['--soft'] : [])], { cwd: ROOT, maxBuffer: 1e7 }).then(() => assert.fail('it says that all is well'), (e) => String(e.stdout) + (e.stdout ? '' : e.stderr)), failed = said.split('\n').filter((l) => l.startsWith('FAIL')).map((l) => l.slice(6).trim());
+      assert.ok(asked.length > 0, 'nobody has asked for the picture'); const want = [/^the finished file plays through: .* and 2 whole runs/, /^starts, plays, pauses and goes on by touch/, /^uses no network/]; assert.equal(failed.length, want.length, said); want.forEach((w, i) => assert.match(failed[i]!, w)); assert.match(said, /a run with seed 2 had not ended after 15 minutes/); assert.match(said, /it asked for http:\/\/127\.0\.0\.1/); assert.match(said, /^3 problems\.$/m);
+      for (const well of ['starts with a key', 'pauses with Esc', 'prompts switch to the controller', 'no errors', 'its page has everything 52in1 reads']) assert.match(said, new RegExp(`^ok    ${well}`, 'm'));
+    } finally { server.close(); fs.rmSync(dir, { recursive: true, force: true }); }
   });
   test("a mistake in the game leaves the menus alive: the next demo comes, the player can start and pause, and what cannot go on says so", async () => {
     const s: any = await Stage.open(game('trouble'), { gpu, page: true, width: 640, height: 480 }), p = s.page;

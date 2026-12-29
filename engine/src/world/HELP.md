@@ -6,11 +6,11 @@ g.world.add(door, { moves: true });          // something you move yourself: sta
 g.world.add(ivy, { solid: false });          // decoration
 g.world.remove(mesh);                        // for good, also a whole place: g.world.remove(house.object) takes its doors, lamps and ways along
 g.world.ground(x, z).y                       // floor height; ground(x, z, 5) looks down from 5 m, for upper storeys
-g.world.ray(from, direction, 60)             // first hit: { point, normal, distance, surface, object, person, vehicle } or null
+g.world.ray(from, direction, 60)             // first hit: { point, normal, distance, surface, object, person, vehicle } or null; a fourth { ignore: [me], people: false, vehicles: false } leaves out
 g.world.sees(a, b)                           // true when nothing solid is between two points
 g.world.path(from, to)                       // corners of a walk round obstacles
-g.world.tumble(crate, { mass: 8, velocity: new THREE.Vector3(2, 1, 0) });  // falls, bounces, rolls, comes to rest
-g.world.near(point, 3)                       // [{ object, distance }] within 3 m, nearest first
+g.world.tumble(crate, { mass: 8, velocity: new THREE.Vector3(2, 1, 0) });  // falls, bounces, rolls, comes to rest: `yield` it to wait for that
+g.world.near(point, 3)                       // [{ object, distance }]: what is solid within 3 m, by the box round it, nearest first
 ```
 Surfaces: asphalt concrete gravel dirt grass leaves mud sand snow ice wood carpet tile metal water glass cloth flesh. They decide
 footsteps, bullet marks, tyre grip, dust, and what lies on the ground within ten metres of the lens: blades, stones, leaves, twigs, crumbs and weeds where two
@@ -27,4 +27,4 @@ g.props.picture('flat_rug_red', { at: [0, 0], facing: 0, lying: true });
 const m = g.props.material('brick_red'); new THREE.Mesh(geometry, m)  // uv 0..1 = one repeat; m.userData.metres says how big that is
 ```
 Areas: `{ round: [x, z], radius }`, `{ from: [x, z], to: [x, z] }`, `{ along: [[x, z], ...], width }`.
-Small models (under 35 cm) are not solid unless you say `solid: true`.
+Small models (under 35 cm) are not solid unless you say `solid: 'mesh'`. Lamps of models and pictures that glow are lit for the hour at which you add them: say `lit: true` if the night comes later.

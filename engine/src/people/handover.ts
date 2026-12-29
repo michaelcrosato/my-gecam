@@ -5,7 +5,7 @@ import type { Body } from './body.ts';
 
 type Side = 'left' | 'right';
 /** What it needs of a person. */
-interface Hander { readonly name: string; readonly alive: boolean; readonly object: Object3D; readonly body: Body; ready: number; joint(name: string): Object3D; hold(item: string | Object3D | null, hand?: Side): void; holding(hand?: Side): Object3D | null }
+interface Hander { readonly name: string; readonly alive: boolean; readonly wounded: boolean; readonly cuffed: boolean; readonly object: Object3D; readonly body: Body; ready: number; joint(name: string): Object3D; hold(item: string | Object3D | null, hand?: Side): void; holding(hand?: Side): Object3D | null }
 /** Seconds: a hand fetches the thing, both stretch, and what may still be missing after the longest wait is given up. */
 const FETCH = 0.55, WAIT = 1.7, LAP = 0.75;
 /** One hand carries a loaf or a parcel on its palm. In the axes of the thing: X out of the palm, or into it where the hand is a left one, Z along the fingers. */
@@ -39,7 +39,7 @@ export class Handover implements Done {
 
   /** Once a step; false when nothing of it is left. */
   step(dt: number): boolean {
-    const { from, to, mine, his } = this, F = from.body, T = to.body; if (!from.alive || !to.alive || !from.object.parent || !to.object.parent) { this.stop(); return false; } this.t += dt;
+    const { from, to, mine, his } = this, F = from.body, T = to.body; if (!from.alive || !to.alive || !from.object.parent || !to.object.parent || (this.stage !== 'back' && (from.wounded || to.wounded || from.cuffed || to.cuffed))) { this.stop(); return false; } this.t += dt;
     if (this.stage === 'fetch') { F.out[mine] = this.beside(from, mine, this.lap); if (this.t < FETCH) return true; from.hold(this.item, mine); if (this.sits(from)) palmed(from, mine); this.stage = 'out'; this.t = 0; }
     if (this.stage === 'out') {
       // They meet between the shoulders, a little below; what lies in both arms is held out and taken from there.

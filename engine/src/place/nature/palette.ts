@@ -16,7 +16,7 @@ const BLIT = /* wgsl */ `
 struct V { @builtin(position) p: vec4f, @location(0) uv: vec2f }
 @vertex fn vs(@builtin(vertex_index) i: u32) -> V { let q = vec2f(f32((i << 1u) & 2u), f32(i & 2u)); return V(vec4f(q.x * 2.0 - 1.0, 1.0 - q.y * 2.0, 0.0, 1.0), q); }
 @fragment fn fs(v: V) -> @location(0) vec4f { return textureSampleLevel(src, samp, v.uv, 0.0); }`;
-const kept = new WeakMap<GPUDevice, Map<string, Palette>>();
+const kept = new WeakMap<GPUDevice, Map<string, Palette>>(), runs = new WeakMap<Game, number>(); let run = 0;
 
 /** Several sheets as the layers of two texture arrays, so one material can paint everything of a kind. Leafy branches are painted here from the leaf atlas. */
 export class Palette {
@@ -26,14 +26,17 @@ export class Palette {
   readonly size: number;
   /** The same two arrays for our own passes. */
   readonly gpu: { color: GPUTexture; normal: GPUTexture };
+  /** The last run that has asked for it. */
+  private last = 0;
 
   static of(g: Game, ids: readonly string[], where: string, max = 1024): Palette {
-    const d = g.engine.device, list = [...new Set(ids.some(isBranch) ? [...ids, 'leaf_atlas'] : ids)], key = `${max}|${list.join()}`, all = kept.get(d) ?? new Map<string, Palette>();
-    kept.set(d, all);
+    const d = g.engine.device, list = [...new Set(ids.some(isBranch) ? [...ids, 'leaf_atlas'] : ids)], key = `${max}|${[...list].sort().join()}`, all = kept.get(d) ?? new Map<string, Palette>(); // the same sheets in whatever order
+    kept.set(d, all); let now = runs.get(g); if (!now) runs.set(g, (now = ++run));
     let p = all.get(key);
     const sheets = list.map((id) => (isBranch(id) ? null : ((g as any).assets.get('veg_' + id, 'plant', where) as Sheet)));
-    if (!p) all.set(key, (p = new Palette(d, list, sheets, max)));
-    return p;
+    // Gardens that grow otherwise in every run would fill the card: what neither this world nor the one before it has used makes room for the new one.
+    if (!p) { for (const [k, q] of all) if (q.last < now - 1) { q.gpu.color.destroy(); q.gpu.normal.destroy(); all.delete(k); } all.set(key, (p = new Palette(d, list, sheets, max))); }
+    p.last = now; return p;
   }
   private constructor(d: GPUDevice, ids: readonly string[], sheets: (Sheet | null)[], max: number) {
     const real = sheets.filter((s) => s !== null);
@@ -50,9 +53,12 @@ export class Palette {
 }
 export function wrap(t: GPUTexture): Texture { const w = wrapTexture(t, true) as any; w.isArrayTexture = true; w.minFilter = LinearMipmapLinearFilter; w.wrapS = w.wrapT = RepeatWrapping; w.anisotropy = 8; return w; }
 
+const halves = new WeakMap<GPUDevice, Map<GPUTextureFormat, { pipe: GPURenderPipeline; samp: GPUSampler }>>();
 /** Fills in the smaller copies of every layer. */
 export function shrink(d: GPUDevice, t: GPUTexture, layers = Array.from({ length: t.depthOrArrayLayers }, (_, l) => l)): void {
-  const m = d.createShaderModule({ code: BLIT }), samp = d.createSampler({ minFilter: 'linear', magFilter: 'linear' }), pipe = d.createRenderPipeline({ layout: 'auto', vertex: { module: m }, fragment: { module: m, targets: [{ format: t.format }] } }), enc = d.createCommandEncoder();
+  let all = halves.get(d); if (!all) halves.set(d, (all = new Map())); let half = all.get(t.format);
+  if (!half) { const m = d.createShaderModule({ code: BLIT }); all.set(t.format, (half = { samp: d.createSampler({ minFilter: 'linear', magFilter: 'linear' }), pipe: d.createRenderPipeline({ layout: 'auto', vertex: { module: m }, fragment: { module: m, targets: [{ format: t.format }] } }) })); }
+  const { pipe, samp } = half, enc = d.createCommandEncoder();
   const view = (l: number, k: number) => t.createView({ dimension: '2d', baseArrayLayer: l, arrayLayerCount: 1, baseMipLevel: k, mipLevelCount: 1 });
   for (const l of layers) for (let k = 1; k < t.mipLevelCount; k++) { const p = enc.beginRenderPass({ colorAttachments: [{ view: view(l, k), loadOp: 'clear', storeOp: 'store' }] }); p.setPipeline(pipe); p.setBindGroup(0, d.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: view(l, k - 1) }, { binding: 1, resource: samp }] })); p.draw(3); p.end(); }
   d.queue.submit([enc.finish()]);

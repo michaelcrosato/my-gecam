@@ -82,12 +82,12 @@ export class Host extends World {
   }
   /** A call for eyes and ears. The same one for several players is told once, and of what a game says in every step only the last word before each batch. */
   private call(part: string, seats: number, call: string, a: unknown[]): void {
-    const look = part === 'sound' || part === 'fx' ? this.placed : this.speech, args = a.map((x) => look.take(x) ?? null), E = this.events, text = JSON.stringify(args); const odd = args.some((x) => (x as Any)?.$ === '?'); if (text.includes('{"$":"?"}') || a.some((x) => holdsCode(x))) this.lacks(`g.${part}.${call.split('#')[0]}(...) with something in it that only this copy has, a function or a mesh: players elsewhere miss it. Do it in show(), or in build().`); if (odd) return;
+    const look = part === 'sound' || part === 'fx' ? this.placed : this.speech, args = a.map((x) => look.take(x) ?? null), E = this.events, text = JSON.stringify(args); const odd = args.some((x) => (x as Any)?.$ === '?'); if (text.includes('{"$":"?"}') || a.some((x) => holdsCode(x))) this.lacks(`g.${part}.${call.split('#')[0]}(...) with something in it that only this copy has, a function or a mesh: players elsewhere miss it. Do it in show(), or in build().`); if (odd) return; if (call === 'ask') for (const g of this.guests) if (!seats || seats & (1 << (g.p.n - 1))) g.asked = this.n; // each of them, also where the same question to several is told once
     for (let i = E.length - 1; i >= Math.max(0, E.length - 12); i--) {
       const [n, what, p, s, c, x] = E[i]!; if (what !== 'call' || p !== part || c !== call) continue; if (n === this.n && seats && s && !((s as number) & seats) && JSON.stringify(x) === text) { E[i]![3] = (s as number) | seats; return; }
       if (s === seats && LAST.test(call) && (call !== 'hum' || JSON.stringify((x as Plain[])[0]) === JSON.stringify(args[0]))) { E.splice(i, 1); break; }
     }
-    if (call === 'cut>') this.fates(); if (call === 'ask') for (const g of this.guests) if (!seats || seats & (1 << (g.p.n - 1))) g.asked = this.n; E.push([this.n, 'call', part, seats, call, args]);
+    if (call === 'cut>') this.fates(); E.push([this.n, 'call', part, seats, call, args]);
   }
   /** Something was made that the others do not have: from what, where it is, and its chance. */
   private made(kind: Kind, n: number, x: Any, how: Any): void {
@@ -108,7 +108,7 @@ export class Host extends World {
   before(n: number): void {
     this.n = n; const now = n * DT, asked: [Guest, unknown[]][] = []; for (const g of this.there) (g.p as Any).g.ui.prompt = null;
     for (const { d, from, sent } of this.inbox.splice(0)) { const g = this.there.find((x) => x.id === from); if (g) this.trust(() => { if (typeof d === 'string') this.pose(g, d, now, sent); else if (Array.isArray(d)) for (const e of d.slice(0, 120)) if (Array.isArray(e) && (e[0] === 'ask' || e[0] === 'answer')) asked.push([g, e]); else if (Array.isArray(e)) this.word(g, e); }); }
-    for (const g of this.there) { g.give(now); const c = g.car, at = c && c === (g.p.vehicle as unknown) && g.his ? this.carried(c, g.road, now) : null; if (at) { c!.give(at, DT); g.moved = c!.moved; } g.own = this.own(g); g.terms = c?.terms() ?? []; }
+    for (const g of this.there) { g.presses.goes(); g.give(now); const c = g.car, at = c && c === (g.p.vehicle as unknown) && g.his ? this.carried(c, g.road, now) : null; if (at) { c!.give(at, DT); g.moved = c!.moved; } g.own = this.own(g); g.terms = c?.terms() ?? []; }
     for (const [g, e] of asked) if (!g.p.gone) this.trust(() => this.wish(g, e)); // only now: whatever is different from here on is the rules' doing
   }
   /** Thirty times a second: what he presses, where he is. */
@@ -148,11 +148,11 @@ export class Host extends World {
   }
 
   // ---- things without a will that the game moves by hand ---------------------------------------------------------
-  /** Models of the library, meshes of the game's own, lamps that hang in the world. */
-  private *still(): Generator<[string, Object3D]> { const { run } = this, t = run.things!; for (const kind of ['prop', 'mesh', 'lamp'] as const) for (const [, o] of t.all<Object3D>(kind)) if (kind === 'lamp' ? o.parent === run.scene : !hung(o)) yield [t.word(o)!, o]; }
+  /** Models of the library, meshes of the game's own, lamps that hang in the world. All of them twice in every step, and a world may have a thousand: nothing is made for one that has not moved. */
+  private still(fn: (o: Object3D) => void): void { const { scene, things } = this.run; for (const kind of ['prop', 'mesh', 'lamp'] as const) things!.each<Object3D>(kind, (o) => { if (kind === 'lamp' ? o.parent === scene : !hung(o)) fn(o); }); }
   private static place(o: Object3D, into: number[] = []): number[] { const p = o.position, q = o.quaternion; into[0] = p.x; into[1] = p.y; into[2] = p.z; into[3] = q.x; into[4] = q.y; into[5] = q.z; into[6] = q.w; into[7] = o.visible && o.parent ? 1 : 0; return into; }
-  private remember(): void { for (const [, o] of this.still()) this.stood.set(o, Host.place(o, this.stood.get(o))); }
-  private compare(): void { const now: number[] = []; for (const [w, o] of this.still()) { const was = this.stood.get(o); Host.place(o, now); if (!was || now.some((x, i) => Math.abs(x - was[i]!) > 1e-4)) this.moving.add(w); } }
+  private remember(): void { this.still((o) => { const was = this.stood.get(o); if (was) Host.place(o, was); else this.stood.set(o, Host.place(o)); }); }
+  private compare(): void { const now: number[] = []; this.still((o) => { const was = this.stood.get(o); Host.place(o, now); if (was) { let i = 0; while (i < 8 && Math.abs(now[i]! - was[i]!) <= 1e-4) i++; if (i === 8) return; } this.moving.add(this.run.things!.word(o)!); }); }
 
   // ---- after a step ---------------------------------------------------------------------------------------------
   tell(n: number): void {
@@ -173,7 +173,7 @@ export class Host extends World {
   /** Who has the wheel of a vehicle in which somebody sits elsewhere: he himself, unless the rules have given it to a driver. And wherever they have put it, there he goes on. */
   private wheel(g: Guest): void {
     const c = g.p.vehicle as Car | null, same = c === g.car; if ((c && !(c as Any).take) || (same && (!c || (!c.driver === g.his && c.moved === g.moved)))) return; const put_ = same && c!.moved !== g.moved;
-    if (!same && c) g.terms = []; g.k = (g.k + 1) % 32; g.car = c; g.his = !!c && !c.driver; g.moved = c?.moved ?? 0; g.parks(); this.events.push([this.n, 'wheel', g.p.n, c ? this.run.things!.word(c) : null, g.k, g.his ? 1 : 0, put_ ? c!.take().map((x) => Math.round(x * 1e4) / 1e4) : null]);
+    if (!same && c) g.terms = []; g.k = (g.k + 1) % 32; g.car = c; g.his = !!c && !c.driver; g.moved = c?.moved ?? 0; g.parks(c ? kindOf(c) : 'vehicle'); this.events.push([this.n, 'wheel', g.p.n, c ? this.run.things!.word(c) : null, g.k, g.his ? 1 : 0, put_ ? c!.take().map((x) => Math.round(x * 1e4) / 1e4) : null]);
   }
   /** What changes seldom: whoever begins something else, a door that is locked, a lamp that goes out, what the rules have made of a player. */
   private seldom(): void {
@@ -200,6 +200,7 @@ export class Host extends World {
   private order(g: Guest): void {
     const now = this.own(g), turn = (g.p.figure as unknown as Person | null)?.wants() ?? null, o: { [k: string]: number | string | null } = turn === null ? {} : { face: turn };
     for (const k of Object.keys(now)) { const a = g.own[k], b = now[k]!; if (typeof a !== 'number' || typeof b !== 'number' ? a !== b : Math.abs(a - b) > 0.02 && !((k === 'fear' || k === 'tired') && b < a && b > a - 0.02) && !(k === 'heading' && turn !== null)) o[k] = typeof b === 'number' ? Math.round(b * 1000) / 1000 : b; }
+    if (now['drain'] !== g.own['drain']) o['drain'] = now['drain']!; // eight minutes from full to empty are 0.002 a second
     if (g.car && g.his) { const t = g.car.terms(), more = Object.fromEntries(t.map((x, i) => [i, x] as const).filter(([i, x]) => x !== g.terms[i])); g.terms = t; if (Object.keys(more).length) o['car'] = more as never; } if (!Object.keys(o).length) return; g.own = now;
     const E = this.events, last = E.findLast((e) => e[1] === 'order' && e[2] === g.p.n), was = last?.[3] as { car?: object } | undefined; if (was) E.splice(E.indexOf(last!), 1); this.events.push([this.n, 'order', g.p.n, { ...was, ...o, ...(was?.car || o['car'] ? { car: { ...was?.car, ...(o['car'] as unknown as object) } } : {}) }]); // of several in one batch the last word counts
   }
@@ -219,7 +220,7 @@ export class Host extends World {
     }
     const add = (kind: keyof typeof TOLD, k: number, take: () => readonly number[], at: At): void => {
       let far = Infinity; for (const g of others) far = Math.min(far, Math.hypot(g.p.position.x - at.x, g.p.position.z - at.z)); const id = `${kind}${k}`; let e = this.entries.get(id); if (e && far > NEAR && n - e.at < 6 && !e.waits) return;
-      const text = put(head(new Out(), kind, k), TOLD[kind].layout, take()).text, fresh = !!e && text !== e.text; if (!e) this.entries.set(id, (e = { text, again: 0, at: n, waits: 0 })); if (fresh) { e.text = text; e.again = AGAIN + 1; } else if (!e.again && n - e.at < SURE) return; // the first time it stands where it was built
+      const text = put(head(new Out(), kind, k), TOLD[kind].layout, take()).text, fresh = !!e && text !== e.text; if (!e) this.entries.set(id, (e = { text, again: /^(thing|mesh|lamp)$/.test(kind) ? AGAIN + 1 : 0, at: n, waits: 0 })); if (fresh) { e.text = text; e.again = AGAIN + 1; } else if (!e.again && n - e.at < SURE) return; // the first time it stands where it was built, all but a thing the game has moved or hidden: only then it comes here at all
       e.waits++; list.push({ e, text, weight: (far < 15 ? 4 : far < 40 ? 2 : far < 100 ? 1 : 0.4) * e.waits * (fresh ? 1 : 0.5) });
     };
     const worn = new Set<unknown>(all.flatMap((p) => [p.person, p.double])), told = new Set<unknown>([...all.filter((p) => p.here).map((p) => p.vehicle), ...this.guests.filter((g) => g.car && !this.moves(g.car)).map((g) => g.car)]); // those are told with whoever drives them

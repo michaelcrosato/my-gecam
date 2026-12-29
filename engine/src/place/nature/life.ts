@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, MeshStandardNodeMaterial, type Object3D, Quaternion, Vector3 } from 'three/webgpu';
+import { BufferAttribute, BufferGeometry, Color, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, MeshStandardNodeMaterial, type Object3D, Quaternion, Vector3 } from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import type { Game } from '../../contract.ts';
 import { camOf, mayBeSeen, nearestEye, playersOf } from '../../core/seats.ts';
@@ -47,7 +47,8 @@ export class Life {
     wing.setAttribute('position', new BufferAttribute(Float32Array.from(P), 3)); wing.setAttribute('normal', new BufferAttribute(Float32Array.from(N), 3)); wing.setAttribute('tone', new BufferAttribute(Float32Array.from(T), 1)); wing.setAttribute('uv', new BufferAttribute(new Float32Array((P.length / 3) * 2), 2)); wing.setIndex(I);
     wing.setAttribute('phase', new InstancedBufferAttribute(Float32Array.from({ length: 24 }, () => r.range(0, 6.28)), 1));
     const beat = (t: any) => vec3(0, sin(t.mul(46).add(ph).sub(abs(positionGeometry.x).mul(3.5))).add(0.15).mul(abs(positionGeometry.x).sub(0.06).max(0)).mul(1.15), 0); // added to where the instance has put it
-    b.positionNode = positionLocal.add(beat(this.flap)); // where it was a picture ago comes from the instances; reading it here would give the bare shape b.colorNode = vec4(vec3(0.95, 1, 1.06).mul(attribute('tone', 'float')), 1); b.color = new Color(0.17, 0.18, 0.19);
+    b.positionNode = positionLocal.add(beat(this.flap)); // where it was a picture ago comes from the instances; reading it here would give the bare shape
+    b.colorNode = vec4(vec3(0.95, 1, 1.06).mul(attribute('tone', 'float')), 1); b.color = new Color(0.17, 0.18, 0.19);
     this.flock = this.mesh(new InstancedMesh(wing, b, 24));
     for (let i = 0; i < 24; i++) this.flock.setMatrixAt(i, m4.makeScale(0, 0, 0)); // always drawn, so its shader is ready when they fly
   }

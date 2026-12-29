@@ -132,8 +132,8 @@ export class Space {
 
   /** Squares where something is really solid, whoever put it there. */
   private real: Uint8Array | null = null;
-  /** Notes what is solid between knee and shoulder. `cast` tells where a line on the plan meets something, in metres from its start. */
-  learn(cast: (x0: number, z0: number, x1: number, z1: number, height: number) => number[]): void {
+  /** Notes what is solid between knee and shoulder. `cast` tells where a line on the plan meets something, in metres from its start. Says whether it is something else than before. */
+  learn(cast: (x0: number, z0: number, x1: number, z1: number, height: number) => number[]): boolean {
     const { nx, nz } = this, real = new Uint8Array(nx * nz), mark = (i: number, j: number) => { if (i >= 0 && j >= 0 && i < nx && j < nz) real[j * nx + i] = 1; };
     for (const h of [0.42, 0.76, 1.1, 1.5]) {
       for (let j = 0; j < nz; j++) { const z = this.z0 + (j + 0.5) * CELL; for (const t of cast(this.x0, z, this.x1, z, h)) mark(Math.floor(t / CELL), j); }
@@ -146,7 +146,7 @@ export class Space {
       while (todo.length) { const c = todo.pop()!, i = c % nx, j = (c - i) / nx; for (const [a, b] of SIDES) { const k = (j + b) * nx + i + a; if (i + a >= 0 && j + b >= 0 && i + a < nx && j + b < nz && !seen[k] && !real[k] && this.grid[k] !== WALL) { seen[k] = 1; todo.push(k); } } }
       for (let k = 0; k < seen.length; k++) if (!seen[k] && this.grid[k] !== WALL) real[k] = 1;
     }
-    this.real = real; this.got = null;
+    const was = this.real; this.real = real; this.got = null; return !was || real.some((v, k) => v !== was[k]);
   }
   /** Can one really get from every door to every other, and to where one stands? */
   passable(): boolean { if (!this.keys.length) return true; this.measure(); return this.flood(...BODIES[1], false).all && (!this.two || this.flood(...this.two, false, []).all) && this.stepsFree(this.sums([], false)).length === this.steps.length; }

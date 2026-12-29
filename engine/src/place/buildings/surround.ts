@@ -8,7 +8,7 @@ import { fail } from '../../core/errors.ts';
 type Area = [number, number, number, number];
 export type Country = 'country' | 'woods' | 'desert' | 'tokyo' | 'city';
 /** Is there ground already, from another generator or the game itself? Asked before anything is built. */
-export function groundThere(g: Construction['g'], x: number, y: number, z: number): boolean { const V = g.cam.position.clone().set(x, y, z); for (const [a, b] of [[70, 0], [-70, 0], [0, 70], [0, -70], [45, 45]]) if (g.world.ray(V.clone().add({ x: a, y: 60, z: b } as never), V.clone().set(0, -1, 0), 200, { people: false, vehicles: false })) return true; return false; }
+export function groundThere(g: Construction['g'], x: number, y: number, z: number): boolean { const V = g.cam.position.clone().set(x, y, z); for (const [a, b] of [[70, 0], [-70, 0], [0, 70], [0, -70], [45, 45]]) if (g.world.ray(V.clone().add({ x: a, y: 60, z: b } as never), V.clone().set(0, -1, 0), 200, { people: false, vehicles: 'block' })) return true; return false; }
 
 /**
  * What lies round a place that stands by itself: ground to the horizon, woods, houses or tower blocks in the distance.

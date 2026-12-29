@@ -41,7 +41,7 @@ describe('something hunts', () => {
   });
   test('is heard at least two seconds before it can reach anybody, however it comes to a charge', () => {
     let caught = 0; for (let seed = 1; seed <= 24; seed++) {
-      const l = wood(seed), { hunt } = hunter(l, { nerve: seed % 3 ? 'freezes' : 'charges', patience: (seed % 5) / 4, rest: 5 + (seed % 4) * 8, near: 3 + (seed % 6), speed: 4 + (seed % 5) }), r = l.g.rng.fork('how') as Random; let warned = -99; hunt.on('hunt', () => { warned = l.g.time; assert.ok(l.heard.some((h) => h.t > l.g.time - 0.05 && WARNS.test(h.id)), `seed ${seed}: charges without a sound`); });
+      const l = wood(seed), { hunt } = hunter(l, { nerve: seed % 3 ? 'freezes' : 'charges', patience: (seed % 5) / 4, rest: 5 + (seed % 4) * 8, near: 3 + (seed % 6), speed: 4 + (seed % 5) }), r = l.g.rng.fork('how') as Random; let warned = NaN; hunt.on('lost', () => { warned = NaN; }); hunt.on('hunt', () => { warned = l.g.time; assert.ok(l.heard.some((h) => h.t > l.g.time - 0.05 && WARNS.test(h.id)), `seed ${seed}: charges without a sound`); });
       if (seed % 4 === 0) l.g.after(r.range(3, 30), () => hunt.charge()); hunt.on('caught', () => { caught++; assert.ok(l.g.time - warned >= 2, `seed ${seed}: caught ${(l.g.time - warned).toFixed(2)} s after the warning`); assert.ok(hunt.done && hunt.distance < 1.3); l.me.alive = false; });
       l.go(120, () => { if (r.chance(0.004)) l.me.torch.on = !l.me.torch.on; if (r.chance(0.003)) l.me.crouching = !l.me.crouching; if (r.chance(0.002)) l.me.pace = l.me.pace > 3 ? 1.75 : 4.6; if (r.chance(0.7)) l.walk(); });
     }
@@ -147,6 +147,9 @@ describe('something hunts', () => {
     assert.ok(dark < lit * 0.8, `is near after ${dark.toFixed(0)} s in the dark, after ${lit.toFixed(0)} s with a light`);
     const l = wood(4), { p, hunt } = hunter(l, { rest: 0 }), stone = V(14, 0, -8); l.me.torch.on = false; l.me.crouching = true; l.go(0.1); p.position.set(16, 0, 12); (hunt as any).trace = 5; l.people.noise(stone, 0.4, 'stone'); assert.equal(hunt.state, 'searches'); let least = 99; l.go(16, () => { least = Math.min(least, flat(p.position, stone)); }); assert.ok(least < 5, `came to ${least.toFixed(1)} m from the stone`);
   });
+  test('whoever is out only watches: it catches him no more, though he was the only one it was after', () => {
+    const l = wood(4), { p, hunt, told } = hunter(l, { rest: 0 }); p.position.set(0, 0, -6); hunt.charge(); l.go(0.5); l.me.out = true; l.go(12); assert.ok(!told.includes('caught'), told.join()); assert.equal(hunt.done, false); l.me.out = false; l.go(2); hunt.charge(); l.go(40); assert.ok(told.includes('caught'), `back in it he is nobody's prey: ${told}`);
+  });
   test('does what a game asks of it, and nothing after that', () => {
     const l = wood(5), { p, hunt, told } = hunter(l, { rest: 40 }); l.go(1); hunt.charge(); l.go(1.5); assert.equal(hunt.state, 'hunts'); assert.ok(p.object.visible && told.includes('hunt')); l.go(9); assert.ok(hunt.done, 'he stood there with his light on'); const at = p.position.clone(); l.go(3); assert.ok(flat(at, p.position) < 0.4, 'stands over him');
     hunt.leave(30); assert.ok(!hunt.done); l.go(14); assert.equal(hunt.distance, Infinity); l.go(8); assert.equal(hunt.state, 'away'); p.peace(); assert.ok(p.object.visible && hunt.done); assert.throws(() => hunt.charge(), /no longer hunting[^]*stalk/); p.goTo([0, 0]); l.go(1); assert.ok(p.speed > 0.5);
@@ -203,6 +206,9 @@ describe('something only shows itself', () => {
       l.go(120, () => { const runs = it.object.visible && l.g.time - since < 14; me.pace = runs ? 4.6 : 1.75; if (runs) me.way = [it.position.clone()]; else l.walk(); if (runs) near = Math.min(near, flat(it.position, me.position)); }); assert.ok(show.count <= 2); if (show.count === 2 && !it.object.visible) assert.ok(show.done);
     }
     assert.ok(chases >= 8 && near > 3.5, `${chases} times chased, once as near as ${near.toFixed(1)} m`); const { l, it, show } = outing(3); show.leave(); l.go(60, () => l.walk()); assert.ok(show.done && show.count === 0 && !it.object.visible); show.show(); assert.ok(!show.done); it.peace(); assert.ok(it.object.visible && show.done); assert.throws(() => show.show(), /appear\.show: .*told to do something else/); it.goTo([1, 2]); l.go(0.5); assert.ok(it.speed > 0);
+  });
+  test('stays away as long as it was told, also when it was just looking for a place to stand', () => {
+    for (const at of [[[0, 0, 12]], undefined] as any[]) for (let k = 1; k < 5; k++) { const l = wood(5, { trunks: 40 }), p = l.people.add('creature_tall', { at: [0, 5] }), h = p.appear({ ...(at ? { at } : {}), every: 1 }); h.show(); l.go(k / 60); h.leave(60); l.go(5); assert.ok(!p.object.visible, `after ${k} steps: ${h.state}`); }
   });
   test('at places it is given: steps up to a window from the side, behind the glass, and nowhere else', () => {
     const l = wood(2, { trunks: 0 }), g = l.g, box = (w: number, h: number, x: number, y: number, surface: string, d = 0.2) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, -12); g.world.add(m, { surface }); }; g.sky.night = false;

@@ -38,7 +38,6 @@ describe('who sees what', () => {
     // Filmed from outside he is to be seen, also by himself.
     w.run.as(a, () => a.cam.film(b.figure)); w.go(0.5); w.bench.picture(); assert.ok(!gone(w, 0).some((t) => /player/.test(t)), gone(w, 0).join());
   });
-  test('alone there is nothing to hide, and the hook is not used', async () => { const w = await play(SPEC); let asked = 0; for (const s of w.bench.systems.values()) { const was = s.through; if (was) s.through = (...x: unknown[]) => { asked++; return was.apply(s, x); }; } w.go(0.3); w.bench.picture(); assert.equal(asked, 0); assert.equal(w.bench.panes.length, 1); });
   test('three leave a quarter free: somebody films all of them for it, and no rule asks his camera', async () => {
     const w = await play({ ...SPEC, build(g: any) { g.player.walk({ at: [0, 0], as: ['police_vest', 'man_denim_jacket', 'woman_cardigan'] }); return {}; } }, { way: 'split-screen co-op', count: 3 }); w.go(3); assert.equal(w.bench.panes.length, 4); assert.equal(w.run.looks.length, 4); assert.equal(w.run.lenses.length, 3); assert.equal(w.run.eyes.length, 3);
     const film = w.run.looks[3].cam; w.bench.picture(); for (const p of w.run.players) assert.ok(film.inFrame(p.chest), `${p.name} is not in his picture`); assert.ok(film.position.distanceTo(w.run.players[0].position) > 2, 'he stands among them'); const v = V(film.position.x, film.position.y, film.position.z); assert.ok(w.run.players.every((p: any) => p.cam.position.distanceTo(v) > 1));
@@ -81,4 +80,10 @@ describe('in the browser', { timeout: 900000 }, () => {
   test('four, and three with somebody who films them', async () => {
     for (const n of [4, 3]) { const { p, x } = await shot(1280, 720, `split-screen co-op ${n}`, 'plain', (s) => s.page.eval(() => { const e = (globalThis as any).gecam.session.engine; return [e.panes.length, e.turns]; })); assert.deepEqual(x, [4, 2]); for (const [i, j] of [[0, 0], [1, 0], [0, 1], [1, 1]]) assert.ok(light(p, i! * 640 + 160, j! * 360 + 90, i! * 640 + 480, j! * 360 + 270) > 12, `${n}: quarter ${i} ${j} is dark`); assert.ok(light(p, 639, 10, 641, 350) < 8 && light(p, 10, 359, 630, 361) < 8); }
   });
+});
+
+// The bench of these tests has its own way of asking: whether alone nobody is asked the real engine has to show. It stands at the end, for the card made of nothing that it draws on is there for good.
+test('alone there is nothing to hide, and the hook is not used; for two each of them is asked for', async () => {
+  const { Card, engineOn, play: draws } = await import('./card-lab.ts');
+  for (const n of [1, 2]) { const e = engineOn(new Card()), asked = new Set<unknown>(); let hidden = 0; e.reset(1); if (n > 1) e.divide(n); e.use('probe', { through: (v: unknown) => { asked.add(v); }, unseen: () => { hidden++; return []; } } as any); await draws(e, 12); assert.equal(asked.size, n > 1 ? n : 0, `${n} players`); assert.equal(hidden > 0, n > 1); }
 });

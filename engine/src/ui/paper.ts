@@ -38,8 +38,8 @@ export function breakRows(text: string, wide: number, measure: (t: string) => nu
   while (out.length && !out[out.length - 1]) out.pop();
   return out;
 }
-/** A title in as many rows as it needs, all about equally long: no word is left over for the last one. */
-export function titleRows(title: string, wide: number, measure: (t: string) => number, squeeze = 1): string[] { const rows = breakRows(title, wide, measure, squeeze), even = rows.length > 1 && !title.includes('\n') ? balanced(wordsOf(title), rows.length) : rows; return even.every((r) => measure(r) <= wide * squeeze) ? even : rows; }
+/** A title in as many rows as it needs, all about equally long: no word is left over for the last one. One with a word that had to be cut has more rows than words, and stays as it was broken. */
+export function titleRows(title: string, wide: number, measure: (t: string) => number, squeeze = 1): string[] { const rows = breakRows(title, wide, measure, squeeze), words = wordsOf(title), even = rows.length > 1 && words.length >= rows.length && !title.includes('\n') ? balanced(words, rows.length) : rows; return even.every((r) => measure(r) <= wide * squeeze) ? even : rows; }
 /** The address on a postcard: up to four rows as large as they fit, five a little closer together. */
 export function addressRows(title: string, measure: (t: string, size: number) => number): { rows: string[]; size: number; pitch: number } {
   for (let size = 28; ; size -= 3) { const rows = breakRows(title.replace(/\s-\s/g, '\n'), 172, (t) => measure(t, size), 1.1); if (rows.length <= 4 || size <= 22) return { rows: rows.length > 5 ? [...rows.slice(0, 4), rows.slice(4).join(' ')] : rows, size, pitch: 160 / Math.max(4, Math.min(5, rows.length)) }; }
@@ -56,7 +56,7 @@ export function onSheets(rows: readonly string[], first: number, rest: number, s
     const gap = left.lastIndexOf('', n - 1), after = (at: number): number => left.slice(at).filter(Boolean).length;
     if (gap >= n - 2 && gap > 1) n = gap; // a paragraph that would begin on the last row begins on the next sheet
     while (n > 1 && (after(n) < 2 || (after(n) < 4 && left[n - 1] && left[n] && !left[n + 1]))) n--; // at least two rows go along, and never the last one of a paragraph by itself
-    const page = left.slice(0, n); while (!page[page.length - 1]) page.pop();
+    const page = left.slice(0, n); while (page.length && !page[page.length - 1]) page.pop(); // empty where a long title has taken all of it
     out.push(page); left = left.slice(n);
   }
 }

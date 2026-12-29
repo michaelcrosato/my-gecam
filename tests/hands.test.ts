@@ -9,7 +9,11 @@ import { FakePad } from '../engine/src/input/fake.ts';
 import { FakeDualSense, FakeHid } from '../engine/src/input/fake-hid.ts';
 import { clampLight } from '../engine/src/input/dualsense-protocol.ts';
 import { presets } from '../engine/src/input/presets.ts';
-import { planTouch } from '../engine/src/ui/thumbs.ts';
+import { AutoFire } from '../engine/src/input/assists.ts';
+import { createInput } from '../engine/src/input/input.ts';
+import { keepAwake, Touch } from '../engine/src/input/touch.ts';
+import { GameScreens } from '../engine/src/ui/screens.ts';
+import { planTouch, Thumbs } from '../engine/src/ui/thumbs.ts';
 import { lab, load } from './action-lab.ts';
 import { explains, near, rig } from './helpers/input.ts';
 
@@ -45,6 +49,23 @@ describe('on a phone', () => {
   test('the first two-way control a game adds gets the rocker; what finds no place is named', () => {
     const walk = { ...presets.walk(), tune: A, tilt: A } as any, asked = new Set(['move', 'look', 'tune']); let p = planTouch('walk', walk, asked, { own: ['tune', 'tilt'] }); assert.equal(p.rocker, 'tune'); assert.deepEqual(p.lost, []); p = planTouch('walk', walk, new Set([...asked, 'tilt']), { own: ['tune', 'tilt'] }); assert.deepEqual(p.lost, ['tilt']);
     p = planTouch('camera', { ...presets.camera(), tune: A } as any, new Set(['zoom', 'tune']), { own: ['tune'] }); assert.equal(p.rocker, 'zoom'); assert.deepEqual(p.lost, ['tune']);
+  });
+  test('what helps the thumbs lets go again: the trigger when nobody is an enemy any more, and no gas where the game has taken the pedal away', () => {
+    const layer = (genre: string, actions: any): any => { const input = createInput({ device: 'touch', actions, settings: { touchAim: 0 }, env: { window: null, document: null, getGamepads: () => [], storage: null } }) as any; return Object.assign(Object.create(Thumbs.prototype), { input, genre, plan: planTouch(genre as any, actions, null, { throttleByItself: true }), trigger: new AutoFire(), pulled: false, pull: 0, touch: { el: { classList: { toggle() {}, contains() {} }, querySelector: () => null } } }); };
+    const t = layer('shooter', presets.shooter()), g: any = { made: new Map([['player', { pitch: 0, heading: 0 }]]), cam: { position: new THREE.Vector3(0, 1.15, 0) }, world: { sees: () => true } }, foes = () => [{ alive: true, name: 'A', position: new THREE.Vector3(0, 0, -4) }] as any, run = (n: number, who: any): boolean => { for (let i = 0; i < n; i++) { t.input.update(1 / 60); t.step(1 / 60, g, who); } return t.input.held('fire'); };
+    assert.equal(run(14, foes), true); assert.equal(run(2, null), false); for (const [keys, gas] of [[null, 0], ['W', 1]] as const) { const d = layer('drive', { ...presets.drive(), throttle: { type: 'axis', pad: keys && 'R2', keys } }); d.input.update(1 / 60); d.step(1 / 60, {} as any, null); d.input.update(1 / 60); assert.equal(d.input.value('throttle'), gas); }
+  });
+  test('the screen is let go when leave to keep it on comes after the end; and one entry of the history is enough for the page', async () => {
+    const g = globalThis as any, was = [g.document, g.history], nav = Object.getOwnPropertyDescriptor(navigator, 'wakeLock'), wait = Promise.withResolvers<any>(), lock = { released: false, async release() { this.released = true; } }; g.document = Object.assign(new EventTarget(), { visibilityState: 'visible' }); Object.defineProperty(navigator, 'wakeLock', { configurable: true, value: { request: () => wait.promise } });
+    try { const done = keepAwake(); done(); wait.resolve(lock); await new Promise(setImmediate); assert.equal(lock.released, true); let deep = 0; g.history = { state: null, pushState(s: any) { this.state = s; deep++; } }; const up = (): void => (Touch.prototype as any).up.call({ guarded: false, fingers: new Map(), o: { fullscreen: false } }, { pointerType: 'touch' }, false); for (let i = 0; i < 4; i++) up(); assert.deepEqual([deep, g.history.state.deep], [1, 1]); g.history.state = null; up(); assert.equal(deep, 2, 'after a Back the next one is caught again'); }
+    finally { if (was[0]) g.document = was[0]; else delete g.document; if (was[1]) g.history = was[1]; else delete g.history; if (nav) Object.defineProperty(navigator, 'wakeLock', nav); else delete (navigator as any).wakeLock; }
+  });
+  test('"Back to normal" on Flying help gives an aircraft back what the game had set, whichever that was', () => {
+    for (const [own, other] of [['gentle', 'off'], ['expert', 'on']] as const) { const { input } = rig({ actions: presets.fly() as any }), v: any = { assist: own, flight: {} }, s = Object.assign(Object.create(GameScreens.prototype), { input, s: { run: { present: [{ here: true, vehicle: v }, { here: false, vehicle: { assist: own, flight: {} } }] } }, helped: new WeakMap() }) as any, now = (): string => { s.help(); s.help(); return v.assist; };
+      assert.equal(now(), own); input.set({ flyingHelp: other }); assert.equal(now(), other === 'on' ? 'gentle' : 'expert'); input.reset(['flyingHelp']); assert.equal(now(), own); input.set({ flyingHelp: own === 'gentle' ? 'on' : 'off' }); input.reset(['flyingHelp']); assert.equal(now(), own); }
+  });
+  test('how to play names the thumb that has the stick', () => {
+    for (const touchSide of ['right', 'left'] as const) { const { input } = rig({ actions: presets.walk() as any, device: 'touch', settings: { touchSide } }), s: any = { input, christen() {}, s: { spec: {} }, sets: [{ mode: null }], couch: {}, thumbs: { plan: { stick: 'move', look: 'look' } } }, text = (GameScreens.prototype as any).helps.call(s).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' '); assert.match(text, touchSide === 'left' ? /Right thumb: move Left thumb: look around/ : /Left thumb: move Right thumb: look around/); }
   });
   test('zoom may be a button', () => { const p = planTouch('walk', { ...presets.walk(), zoom: B('R3', 'MouseRight') } as any, new Set(['zoom']), { own: ['zoom'] }); assert.equal(p.rocker, undefined); assert.ok(p.buttons.some((b) => b.action === 'zoom')); });
   for (const g of ['walk', 'shooter', 'drive', 'fly', 'camera'] as const) test(`${g}: everything ready-made has its place`, () => { const a = presets[g]() as any; assert.deepEqual(planTouch(g, a, new Set(Object.keys(a))).lost, []); });

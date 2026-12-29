@@ -88,7 +88,8 @@ export class Recorder {
   /** By the format of what is drawn on: the canvas, a texture for a clip. */
   private present = new Map<GPUTextureFormat, GPURenderPipeline>();
   private presentU: GPUBuffer;
-  private presentBind?: { key: GPUTexture; to: GPURenderPipeline; g: GPUBindGroup };
+  /** What has been shown there before: a divided screen and its clip take turns between two targets, and a cut between two pictures. */
+  private shown = new Map<GPURenderPipeline, WeakMap<GPUTexture, GPUBindGroup>>();
   private u;
   private flip = 0;
   /** Latest light-meter reading: 32x24 cells of 8 numbers (see METER) over the 4:3 middle of the picture, or undefined before the first one arrives. */
@@ -98,23 +99,28 @@ export class Recorder {
   /** Number of the picture it was taken from. */
   meterIndex = -1;
   private lastExposure = 0;
+  /** Readings take turns in these: whoever sees another list than last time knows that there is news. */
+  private sheets = [0, 1, 2].map(() => new Float32Array(32 * 24 * 8)); private sheet = 0;
   private gpu: Gpu;
   /** Makes what has the size of the light passes, and what has that of the tape. */
   private anew: (fn: () => void) => void;
   private tape: (fn: () => void) => void;
+  /** What only some machines need: a tape its fields, an old tube what it still glows with. Next to nothing for the others. */
+  private extras: (fn: () => void) => void;
+  private has = '';
   private model: CameraModel;
   /** Pixels of the light passes, and how many a television would get: what is measured in pixels is measured there. */
   private size: readonly [number, number] = [0, 0];
   private tv: readonly [number, number];
 
   constructor(gpu: Gpu, model: CameraModel, tv: readonly [number, number], canvasFormat: GPUTextureFormat) {
-    this.gpu = gpu; this.anew = gpu.renewable(); this.tape = gpu.renewable();
+    this.gpu = gpu; this.anew = gpu.renewable(); this.tape = gpu.renewable(); this.extras = gpu.renewable();
     this.model = model; this.tv = tv;
     const d = gpu.device;
     const u = (this.u = {
       dof: gpu.uniforms('dof', { size: [...tv], focus: 5, k: 0, maxR: 22, count: 240, frame: 0, aspect: 1 }),
       blur: gpu.uniforms('blur', { size: [...tv], shutter: 1, frame: 0, taps: 128, pad: 0 }),
-      meter: gpu.uniforms('meter window', { at: [0, 0], cell: [22, 20] }),
+      meter: gpu.uniforms('meter window', { at: [0, 0], cell: [22, 20], overscan: 1 }),
       lens: gpu.uniforms('lens', { aspect: 4 / 3, overscan: 1, k1: 0, k2: 0, keep: 0, fringe: 0, scatter: 0, ghost: 0, tan2: 0, vignette: 0, exposure: 1, heat: 0, filterTint: [1, 1, 1], cells: 10, tan: 1, pitch: 0, time: 0 }),
       elec: gpu.uniforms('elec', { balance: [1, 1, 1], frame: 0, chips: 1, shot: 0, read: 0, well: 3, pattern: 0, colorNoise: 1, smear: 0, dark: 0, lag: 0, comet: 0, knee: 0.8, kneeSlope: 0.2, whiteClip: 1.05, pedestal: 0, gamma: 0.45, toe: 4.5, toeEnd: 0.018, saturation: 1, night: 0 }),
       field: gpu.uniforms('field', { inset: [0, 0, 0, 0], shape: 1.3333, border: 1, flip: 0, parity: 0, detailH: 0, detailV: 0, detailClip: 0.12, coring: 0.012, detailWidth: 2, whiteClip: 1.06 }),
@@ -151,15 +157,20 @@ export class Recorder {
       T('focused', rw, rh); T('shuttered', rw, rh); T('tilesA', ...tiles); T('tilesB', ...tiles); let w = rw, h = rh; this.glare = []; this.glareUp = [];
       for (let i = 0; i < SCATTER.length; i++) { w = Math.max(4, w >> 1); h = Math.max(3, h >> 1); this.glare.push(gpu.texture('glare' + i, w, h, 'rgba16float')); this.glareUp.push(gpu.texture('glareUp' + i, w, h, 'rgba16float')); }
     });
-    if (runs) return; this.presentBind = undefined;
+    if (runs) return;
     this.tape(() => {
-      for (const n of ['photo', 'video', 'lag0', 'lag1', 'master', 'coded', 'ref0', 'ref1']) T(n, samples, lines);
-      for (const n of ['field', 'play0', 'play1']) T(n, samples, lines / 2);
+      for (const n of ['photo', 'video', 'master', 'coded', 'ref0', 'ref1']) T(n, samples, lines);
       this.picture = T('picture', samples, lines);
       this.titles = gpu.texture('titles', samples, lines, 'rgba8unorm', { usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT });
-      this.columns = gpu.buffer('columns', samples * 16);
     });
-    this.fresh = true; // nothing has been recorded in this shape yet
+    this.equip(); this.fresh = true; // nothing has been recorded in this shape yet
+  }
+  private equip(): void {
+    const { samples, lines } = this.shape, { film, sensor } = this.model, tape = !film, tube = tape && sensor.lag > 0, has = `${samples} ${lines} ${tape} ${tube}`; if (has === this.has) return; this.has = has; this.fresh = true;
+    this.extras(() => {
+      for (const n of ['field', 'play0', 'play1']) this.t[n] = this.gpu.texture(n, tape ? samples : 1, tape ? lines / 2 : 1, 'rgba16float'); for (const n of ['lag0', 'lag1']) this.t[n] = this.gpu.texture(n, tube ? samples : 1, tube ? lines : 1, 'rgba16float');
+      this.columns = this.gpu.buffer('columns', (tape ? samples : 1) * 16);
+    });
   }
 
   /** The next picture comes from another place: nothing of the last one stays in the tube, in the comb filter or in the copy. */
@@ -180,7 +191,7 @@ export class Recorder {
     }, border: o.border, on: o.on, shown: o.shown, mirrored: o.mirrored };
   }
 
-  setModel(model: CameraModel): void { this.model = model; }
+  setModel(model: CameraModel): void { this.model = model; this.equip(); }
   /** By how many halvings the pixels are finer than a television's, as the scatter of the lens is set for now. */
   private finer = 0;
 
@@ -224,7 +235,7 @@ export class Recorder {
     const f = shot.faces, hides = f ? this.faces.plan(f.heads, f.as, f.camera, this.shape, set.fov, bend, open, index) : 0; if (f && hides) this.faces.count(enc, u.lens.buffer, f.ids, f.mats, t.photo);
     // The light meter looks at the middle, as much of it as a television would show: a wide window does not darken the picture because of the sky beside it.
     const mw = aspect > TV.aspect ? (samples * TV.aspect) / aspect : samples, mh = aspect > TV.aspect ? lines : (lines * aspect) / TV.aspect, cell = [Math.floor(mw / 32), Math.floor(mh / 24)];
-    u.meter.set({ at: [Math.floor((samples - mw) / 2), Math.floor((lines - mh) / 2)], cell }).upload();
+    u.meter.set({ at: [Math.floor((samples - mw) / 2), Math.floor((lines - mh) / 2)], cell, overscan: shot.overscan }).upload();
     p.meter.run(enc, { U: u.meter.buffer, photo: t.photo, cells: this.meterBuf, motion: shot.motion }, [32, 24]);
     if (model.film) {
       const f = model.film;
@@ -238,7 +249,7 @@ export class Recorder {
     const e0 = sensor.electrons / gain, lagA = this.flip ? t.lag0 : t.lag1, lagB = this.flip ? t.lag1 : t.lag0;
     u.elec.set({
       balance: set.balance, frame: index, chips: sensor.chips, shot: 1 / e0, read: sensor.read / e0, well: Math.max(1.15, sensor.well / Math.sqrt(gain)), pattern: 0.0006 * gain, colorNoise: sensor.colorNoise,
-      night: this.night, smear: sensor.smear, dark: 0.00015 * gain, lag: fresh ? 0 : sensor.lag, comet: fresh ? 0 : sensor.comet, knee: el.knee, kneeSlope: el.kneeSlope, whiteClip: el.whiteClip, pedestal: el.pedestal, gamma: el.gamma, saturation: el.saturation * (1 - el.dusk * Math.min(1, Math.max(0, (set.gain - 8) / 16))),
+      night: this.night, smear: sensor.smear, dark: 0.00015 * gain, lag: fresh ? Math.min(1e-6, sensor.lag) : sensor.lag, /* the first picture after a cut glows with nothing, but the next one with this */ comet: fresh ? 0 : sensor.comet, knee: el.knee, kneeSlope: el.kneeSlope, whiteClip: el.whiteClip, pedestal: el.pedestal, gamma: el.gamma, saturation: el.saturation * (1 - el.dusk * Math.min(1, Math.max(0, (set.gain - 8) / 16))),
     }).upload();
     p.elec.run(enc, { U: u.elec.buffer, photo: t.photo, columns: this.columns, lagIn: lagA, lagOut: lagB, dst: t.video }, S1);
     const parity = index & 1, tp = model.tape!;
@@ -266,10 +277,11 @@ export class Recorder {
   private copyFlip = 0;
   private skip = false;
   private copy(enc: GPUCommandEncoder, shot: Take, index: number): void {
-    const { u, p, t } = this, c = this.model.copy, S1 = [this.shape.samples, this.shape.lines];
+    const { u, p, t } = this, c = this.model.copy, S1: [number, number] = [this.shape.samples, this.shape.lines];
+    if (!(c.quant > 0)) { enc.copyTextureToTexture({ texture: t.master }, { texture: this.picture }, S1); this.skip = true; return; } // nobody has copied it: this is the tape itself
     const before = this.copyFlip ? t.ref0 : t.ref1, after = this.copyFlip ? t.ref1 : t.ref0;
     this.copyFlip ^= 1;
-    u.copy.set({ quant: Math.max(0.002, c.quant), slope: c.slope, keep: index === 0 || this.skip ? 0 : c.keep, overscan: 1 / shot.overscan }).upload();
+    u.copy.set({ quant: Math.max(0.002, c.quant), slope: c.slope, keep: index === 0 || this.skip ? 0 : c.keep, overscan: shot.overscan }).upload();
     this.skip = false;
     p.copy.run(enc, { U: u.copy.buffer, src: t.master, before, motion: shot.motion, samp: this.samp, dst: t.coded }, S1);
     p.deblock.run(enc, { U: u.copy.buffer, src: t.coded, dst: after, picture: this.picture }, S1);
@@ -283,8 +295,9 @@ export class Recorder {
     const exposure = this.lastExposure;
     return async () => {
       try { await b.mapAsync(GPUMapMode.READ); } catch (e) { if ((e as Error).name === 'AbortError') return; throw e; } // this camera was taken away while its meter was still being read
-      this.meterExposure = exposure; this.meterIndex = index;
-      this.meter = new Float32Array(b.getMappedRange().slice(0));
+      if (index > this.meterIndex) { // nobody promises that they come back in their order: an older one says nothing new
+        this.meterExposure = exposure; this.meterIndex = index; const to = (this.meter = this.sheets[(this.sheet = (this.sheet + 1) % this.sheets.length)]!); to.set(new Float32Array(b.getMappedRange()));
+      }
       b.unmap();
       this.meterFree.push(b);
     };
@@ -297,11 +310,10 @@ export class Recorder {
   show(enc: GPUCommandEncoder, target: GPUTexture, fade = 1, part: { at: readonly [number, number, number, number]; first: boolean; picture?: GPUTexture } | null = null): void {
     const d = this.gpu.device, { samples, lines } = this.shape, [x, y, w, h] = part?.at ?? [0, 0, target.width, target.height], picture = part?.picture ?? this.picture, { format } = target;
     d.queue.writeBuffer(this.presentU, 0, new Float32Array([x, y, w, h, samples, lines, fade, 0])); let to = this.present.get(format); if (!to) this.present.set(format, (to = this.onto(format)));
-    if (this.presentBind?.key !== picture || this.presentBind.to !== to) {
-      this.presentBind = { key: picture, to, g: d.createBindGroup({ layout: to.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: this.presentU } }, { binding: 1, resource: picture.createView() }] }) };
-    }
+    let all = this.shown.get(to); if (!all) this.shown.set(to, (all = new WeakMap())); let bound = all.get(picture);
+    if (!bound) all.set(picture, (bound = d.createBindGroup({ layout: to.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: this.presentU } }, { binding: 1, resource: picture.createView() }] })));
     const r = enc.beginRenderPass({ label: 'present', colorAttachments: [{ view: target.createView(), loadOp: part && !part.first ? 'load' : 'clear', storeOp: 'store', clearValue: [0, 0, 0, 1] }] });
-    if (part) r.setScissorRect(x, y, w, h); r.setPipeline(to); r.setBindGroup(0, this.presentBind.g); r.draw(3); r.end();
+    if (part) r.setScissorRect(x, y, w, h); r.setPipeline(to); r.setBindGroup(0, bound); r.draw(3); r.end();
   }
   private onto(format: GPUTextureFormat): GPURenderPipeline { const d = this.gpu.device, m = d.createShaderModule({ label: 'present', code: S.PRESENT }); return d.createRenderPipeline({ label: 'present', layout: 'auto', vertex: { module: m }, fragment: { module: m, targets: [{ format }] } }); }
 }

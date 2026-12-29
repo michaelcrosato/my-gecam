@@ -184,6 +184,6 @@ export function romSVG(text: string, o: { rom?: Rom; dot?: number; edge?: string
   }
   const list = runs(rom, own);
   const path = (e: number): string => list.map((r) => `M${n((r.x - e) * k)} ${r.y - e}h${n((r.n + 2 * e) * k)}v${1 + 2 * e}h${n(-(r.n + 2 * e) * k)}z`).join('');
-  const w = [...text].length * rom.w * k;
+  const w = [...own].length * rom.w * k;
   return `<svg class="rom" xmlns="http://www.w3.org/2000/svg" viewBox="-1 -1 ${n(w + 2)} ${rom.h + 2}" style="aspect-ratio:${n(w + 2)}/${rom.h + 2}" role="img" aria-label="${text.replace(/[&<>"]/g, '')}">${o.edge ? `<path fill="${o.edge}" d="${path(1)}"/>` : ''}<path fill="currentColor" d="${path(0)}"/></svg>`;
 }

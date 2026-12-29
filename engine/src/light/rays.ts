@@ -16,6 +16,8 @@ const GO = 1024, SPELL = 1.2;
 const CALM = 30, MUCH = 1500, MANY = 16;
 /** So many new things in one picture are a new place: they are not worked off beside the game. */
 const CROWD = 1500;
+/** From so many numbers on, shapes that nothing has any more give theirs back. */
+const ENOUGH = THINGS / 2;
 
 /** How each material of a shape stops traced light, for its triangles: TriFlag bits, and the share it stops. */
 export function flagsOf(materials: readonly Material[]): Uint32Array {
@@ -137,7 +139,7 @@ export class RayWorld implements RayTarget {
   }
 
   /** Nothing has had this shape for a while, and its room is wanted. */
-  private forget(id: number): void { const m = this.meshes[id]; this.unused.delete(id); if (m.was >= 0) this.free.push(m.was); if (m.room) this.holes.push(m.room); Object.assign(m, { root: 0, opaque: null, top: null, room: null, waits: null, was: -1 }); }
+  private forget(id: number): void { const m = this.meshes[id]; this.unused.delete(id); if (m.was >= 0) this.free.push(m.was); if (m.room) this.holes.push(m.room); this.meshes[id] = GONE; }
 
   /** Sends a shape to the card. If thing `i`, the first that has it, is only moved and not turned, the shape goes to where that stands, and the thing need not be entered. */
   private land(e: Shape, i: number): void {
@@ -157,7 +159,7 @@ export class RayWorld implements RayTarget {
   }
 
   add(mesh: number, rows: number[], m: ArrayLike<number>, at: number, tint = 0): number {
-    const e = this.meshes[mesh], back = this.returns(e, m, at), i = back >= 0 ? back : this.free.pop() ?? this.n++;
+    const e = this.meshes[mesh], back = this.returns(e, m, at), i = back >= 0 ? back : this.number();
     if (i >= this.live.length) this.widen(); this.unused.delete(mesh);
     this.live[i] = 1; this.moves[i] = this.placed[i] = 0; this.meshOf[i] = mesh; e.uses++; this.stamp[i] = ++this.stamps; this.much[i] = 0; this.spot[i] = -1;
     for (let k = 0; k < 12; k++) this.m[i * 12 + k] = m[at + k];
@@ -166,6 +168,11 @@ export class RayWorld implements RayTarget {
     this.rows[r + 5] = tint; if (e.waits) this.land(e, i);
     if (e.root !== EMPTY) { this.hurry(i); this.fresh.push(i); this.stats.still++; }
     return i;
+  }
+  /** A number for a new thing. A shape that nothing has any more holds that of its thing, in case it comes back; whatever is a new shape in every picture, water or a flag, would use them all up within minutes. */
+  private number(): number {
+    if (!this.free.length && this.n >= ENOUGH) for (const id of this.unused) { const m = this.meshes[id]; if (m.was < 0 || this.commits - m.idle <= 30) continue; this.forget(id); if (this.free.length >= 256) break; }
+    return this.free.pop() ?? this.n++;
   }
   /** The thing by which alone a shape was there stands where it stood: then all is as it was. Else its number is free. */
   private returns(e: Shape, m: ArrayLike<number>, at: number): number {
@@ -263,11 +270,11 @@ export class RayWorld implements RayTarget {
     // The pieces: whose, which node, where in the world, and how many levels lie below.
     const whose = new Uint32Array(sum), link = new Uint32Array(sum), box = new Float32Array(sum * 6), below = new Uint8Array(sum), from = new Uint32Array(N + 1); let P = 0;
     for (let k = 0; k < N; k++) {
-      const i = who[k], e = meshes[meshOf[i]], t = e.top, b = e.bounds; from[k] = P; let n = 0; if (t) while (n < t.count && Math.fround(t.area[n] * sizes[k]) >= limit) n++;
+      const i = who[k], e = meshes[meshOf[i]], t = e.top, b = e.bounds; from[k] = P; if (!this.live[i] || this.stamp[i] !== stamps[k]) continue; /* gone or moved since they were counted, and its number may be somebody else's: it is in the quick tree */ let n = 0; if (t) while (n < t.count && Math.fround(t.area[n] * sizes[k]) >= limit) n++;
       if (!n) { whose[P] = i; link[P] = e.root; below[P] = e.depth; this.reach(i, b[0], b[1], b[2], b[3], b[4], b[5], box, P * 6); P++; }
       for (let j = 0; j < n * 2; j++) { const on = t!.next[j]; if (on >= 0 && on < n) continue; const B = t!.box, q = j * 6; whose[P] = i; link[P] = linked(t!.link[j], e.room!); below[P] = t!.below[j]; this.reach(i, B[q], B[q + 1], B[q + 2], B[q + 3], B[q + 4], B[q + 5], box, P * 6); P++; }
     }
-    from[N] = P; yield;
+    from[N] = P; if (!P) { Object.assign(this.lasting, { count: 0, root: EMPTY, depth: 0, things: [] }); return; } yield;
     // First roughly, then heap by heap. Things that lie where they are go on from here in their own nodes; for the others stands an entry: which one, and with which node to begin.
     const rough = calm.buildBvh2(box, P, { stop: GO }), nodes = new Uint32Array(Math.max(1, P) * 16), F = new Float32Array(nodes.buffer), slots = new Uint32Array(P), pieces = new Uint32Array(P * 2), roots = new Map<number, number>(), levels = new Map<number, number>(); let at = 0, entries = 0, deep = 0; yield;
     for (let q = 0; q < rough.nodeCount; q++) {
@@ -305,6 +312,8 @@ export class RayWorld implements RayTarget {
 }
 /** Trees that are built between two pictures: they must not share working memory with those that are built for each. */
 const calm = treeCore(), ZERO: readonly [number, number, number] = [0, 0, 0];
+/** What stands where a shape was that has made room. */
+const GONE: Shape = Object.freeze({ root: 0, depth: 0, bounds: new Float32Array(6), opaque: null, top: null, uses: 0, idle: 0, room: null, waits: null, kept: false, by: ZERO, own: -1, was: -1 });
 /** Measures all nodes of a tree, from the leaves up, round boxes that have moved. Gives half the surface of all of them together: what a ray has to do with a tree grows with that. */
 function measured({ f32: f, u32: u, nodeCount, order }: Bvh2, box: Float32Array): number {
   let sum = 0; for (let o = (nodeCount - 1) * 8; o >= 0; o -= 8) { // the two sides of a node always lie behind it
@@ -320,7 +329,8 @@ const linked = (l: number, { at, first }: Room): number => (l >= INNER ? l + fir
 /** The way back of a 3x4 matrix. */
 function into(M: Float32Array, m: number, rec: Float32Array, o: number): void {
   const a = M[m], b = M[m + 1], c = M[m + 2], d = M[m + 4], g = M[m + 5], f = M[m + 6], h = M[m + 8], j = M[m + 9], l = M[m + 10], x = M[m + 3], y = M[m + 7], z = M[m + 11];
-  const A = g * l - f * j, B = f * h - d * l, C = d * j - g * h, s = 1 / (a * A + b * B + c * C);
+  const A = g * l - f * j, B = f * h - d * l, C = d * j - g * h, whole = a * A + b * B + c * C, s = 1 / whole;
+  if (!(Math.abs(whole) > 1e-30)) { rec.fill(0, o, o + 12); rec[o + 3] = rec[o + 7] = rec[o + 11] = 1e30; return; } // pressed flat, or shrunk to nothing: no way leads back, and every ray passes it by
   const r0 = A * s, r1 = (c * j - b * l) * s, r2 = (b * f - c * g) * s, r4 = B * s, r5 = (a * l - c * h) * s, r6 = (c * d - a * f) * s, r8 = C * s, r9 = (b * h - a * j) * s, r10 = (a * g - b * d) * s;
   rec[o] = r0; rec[o + 1] = r1; rec[o + 2] = r2; rec[o + 3] = -(r0 * x + r1 * y + r2 * z);
   rec[o + 4] = r4; rec[o + 5] = r5; rec[o + 6] = r6; rec[o + 7] = -(r4 * x + r5 * y + r6 * z);
@@ -356,10 +366,10 @@ export class Sight {
     let left = 1; const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
     for (const top of this.tops) {
       const R = top.rec; if (walk(top.tree, top.root, a.x, a.y, a.z, dx, dy, dz, (inst) => {
-        const x = top.of[inst], o = inst * 12; if (!x) return false; let asked = !x.o, gone = false;
+        const x = top.of[inst], o = inst * 12; if (!x) return false; let asked = !x.o, gone = false, last = -1;
         return through(x.opaque, R[o] * a.x + R[o + 1] * a.y + R[o + 2] * a.z + R[o + 3], R[o + 4] * a.x + R[o + 5] * a.y + R[o + 6] * a.z + R[o + 7], R[o + 8] * a.x + R[o + 9] * a.y + R[o + 10] * a.z + R[o + 11],
-          R[o] * dx + R[o + 1] * dy + R[o + 2] * dz, R[o + 4] * dx + R[o + 5] * dy + R[o + 6] * dz, R[o + 8] * dx + R[o + 9] * dy + R[o + 10] * dz, (covers) => {
-            if (!asked) { asked = true; gone = !this.stands(x.o!, tick); } if (gone) return true; left *= 1 - covers / 255; return left < 0.4;
+          R[o] * dx + R[o + 1] * dy + R[o + 2] * dz, R[o + 4] * dx + R[o + 5] * dy + R[o + 6] * dz, R[o + 8] * dx + R[o + 9] * dy + R[o + 10] * dz, (covers, far) => {
+            if (!asked) { asked = true; gone = !this.stands(x.o!, tick); } if (gone) return true; if (covers < 255 && Math.abs(far - last) < 1e-7) return false; /* the edge between two triangles belongs to both: a curtain hangs there once */ last = far; left *= 1 - covers / 255; return left < 0.4;
           }) && !gone;
       })) return false;
     }
@@ -371,8 +381,8 @@ export class Sight {
 interface Room { at: number; nodes: number; first: number; tris: number }
 /** Such a tree in main memory: nodes as the shader reads them. */
 interface Tree { nodes: Uint32Array; box: Float32Array }
-/** Follows the segment o..o+d, in the shape's own space, through everything of it that hides something, until `hit` says stop. It hears of each triangle how much it covers, 0-255. */
-function through({ at, step, nodes: N, leaves: D }: Opaque, ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, hit: (covers: number) => boolean): boolean {
+/** Follows the segment o..o+d, in the shape's own space, through everything of it that hides something, until `hit` says stop. It hears of each triangle how much it covers, 0-255, and how far along it is met, 0-1. */
+function through({ at, step, nodes: N, leaves: D }: Opaque, ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, hit: (covers: number, far: number) => boolean): boolean {
   ox = (ox - at[0]) / step[0]; oy = (oy - at[1]) / step[1]; oz = (oz - at[2]) / step[2]; dx /= step[0]; dy /= step[1]; dz /= step[2]; const ix = 1 / (dx || 1e-18), iy = 1 / (dy || 1e-18), iz = 1 / (dz || 1e-18);
   for (let i = 0; i < N.length;) {
     const X = N[i], Y = N[i + 1], Z = N[i + 2], l = N[i + 3], x0 = ((X & 65535) - ox) * ix, x1 = ((X >>> 16) - ox) * ix, y0 = ((Y & 65535) - oy) * iy, y1 = ((Y >>> 16) - oy) * iy, z0 = ((Z & 65535) - oz) * iz, z1 = ((Z >>> 16) - oz) * iz;
@@ -383,7 +393,7 @@ function through({ at, step, nodes: N, leaves: D }: Opaque, ox: number, oy: numb
       const px = dy * bz - dz * by, py = dz * bx - dx * bz, pz = dx * by - dy * bx, det = ax * px + ay * py + az * pz; if (!det) continue;
       const f = 1 / det, tx = ox - vx, ty = oy - vy, tz = oz - vz, u = (tx * px + ty * py + tz * pz) * f; if (u < 0 || u > 1) continue;
       const qx = ty * az - tz * ay, qy = tz * ax - tx * az, qz = tx * ay - ty * ax, v = (dx * qx + dy * qy + dz * qz) * f; if (v < 0 || u + v > 1) continue;
-      const h = (bx * qx + by * qy + bz * qz) * f; if (h > 0 && h < 1 && hit(w & 0x8000 ? D[q] >> 8 : 255)) return true;
+      const h = (bx * qx + by * qy + bz * qz) * f; if (h > 0 && h < 1 && hit(w & 0x8000 ? D[q] >> 8 : 255, h)) return true;
     }
   }
   return false;

@@ -62,7 +62,7 @@ export function barn(s: Section, look: Look, p: Spot, r: Random, tin = false): v
 /** A road bridge over ours: piers, a slab with railings, a paved slope under each end, and the banks on which its road comes down to the land again. */
 export function overpass(w: Works, s: Section, line: RoadLine, d: number, half: number, middle: boolean, h: Height, earth: Material, asphalt: Material): void {
   const conc = s.soup(w.look.concrete()), kit = s.soup(w.look.kit()), hull = s.solid('concrete'), p = spot(line, d, 0, 0, 0), e = extra(0.72, 0.25, 0.5, 0.2), y = 5.6, L = half + 26;
-  conc.box(p, -L, y, -5.2, L, y + 1.25, 5.2, e); hull.box(p, -L, y, -5.2, L, y + 1.25, 5.2, 0); for (const z of [-5.2, 4.95]) { conc.box(p, -L, y + 1.25, z, L, y + 2.05, z + 0.25, e, 'D'); }
+  conc.box(p, -L, y, -5.2, L, y + 1.25, 5.2, e); hull.box(p, -L, y, -5.2, L, y + 1.25, 5.2, 0); for (const z of [-5.2, 4.95]) { conc.box(p, -L, y + 1.25, z, L, y + 2.05, z + 0.25, e, 'D'); hull.box(p, -L, y + 1.25, z, L, y + 2.05, z + 0.25, 0, 'D'); }
   for (const x of middle ? [-half - 1.6, 0, half + 1.6] : [-half - 1.6, half + 1.6]) { for (const z of [-3.4, 0, 3.4]) { conc.pole(p, [x, -2, z], [x, y - 0.8, z], 0.5, 0.5, 12, e); s.block(p, x - 0.45, -3, z - 0.45, x + 0.45, y, z + 0.45, 'concrete'); } conc.box(p, x - 0.65, y - 0.85, -4.6, x + 0.65, y, 4.6, e, 'U'); }
   for (const out of [s.soup(asphalt), s.solid('asphalt')]) out.face(corner(p, -L, y + 1.26, 4.95), corner(p, L, y + 1.26, 4.95), corner(p, L, y + 1.26, -4.95), corner(p, -L, y + 1.26, -4.95), 0, 20, L * 2, 30, extra(0, 0, 0.6, 0));
   for (const f of [-1, 1]) { // the banks that lead up to it

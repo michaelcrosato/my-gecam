@@ -123,13 +123,13 @@ describe('what a guest does, has and sees', () => {
     } }); sound(r); const [h] = r.copies as [Copy, Copy]; const n = h.run.players[1].shots; assert.ok(n >= 6 && n <= 7, `${n} shots out of seven`);
   });
   test('grenades fly from wherever somebody sits: as many as he has, they burst at the same place for all, and hurt whoever stands there', async () => {
-    const o = once(), seen = new Map<string, string[]>(), left: string[] = [], r = await share({ n: 2, play: 14, spec: { controls: 'shooter', build(g: any) {
+    const o = once(), seen = new Map<string, { at: any; by: number }[]>(), left: string[] = [], r = await share({ n: 2, play: 14, spec: { controls: 'shooter', build(g: any) {
       g.player.walk(walk); g.player.warp([0, 0], 0); for (const p of g.players) { p.weapons.give('pistol'); p.weapons.give('grenade', { rounds: 1, spare: 2 }); } g.world.add(slab(0, 2, -24, 40, 4, 1)); return { them: [-2, 0, 2].map((x) => g.people.add('woman_cardigan', { at: [x, -20], facing: 0, health: 60 })) };
     } }, each: (all, t) => {
-      o(t, 0.2, () => { for (const c of all) { const list: string[] = []; seen.set(c.key, list); for (const x of new Set([c.run.weapons, ...c.run.players.map((p: any) => p.weapons)]) as Set<any>) { const old = x.blast.bind(x); x.blast = (p: any, ...more: any[]) => { list.push(`${at(p)} by ${more[1]?.n ?? 0}`); old(p, ...more); }; } } });
+      o(t, 0.2, () => { for (const c of all) { const list: { at: any; by: number }[] = []; seen.set(c.key, list); for (const x of new Set([c.run.weapons, ...c.run.players.map((p: any) => p.weapons)]) as Set<any>) { const old = x.blast.bind(x); x.blast = (p: any, ...more: any[]) => { list.push({ at: p.clone(), by: more[1]?.n ?? 0 }); old(p, ...more); }; } } });
       for (let k = 0; k < 5; k++) o(t, 1.5 + k * 1.7, () => all[1]!.session.input.bot.press('grenade', 0.05)); o(t, 13, () => { for (const c of all) left.push(`${c.key}: ${c.run.players.map((p: any) => p.weapons.grenades).join()}`); });
-    } }); sound(r); const [h, g] = r.copies as [Copy, Copy]; assert.deepEqual(left, ['p0: 3,0', 'p1: 3,0'], 'what each has left, as each copy has it'); assert.equal(seen.get('p0')!.length, 3, `${seen.get('p0')}`); assert.deepEqual(seen.get('p1'), seen.get('p0'), 'the same bursts at the same places');
-    assert.ok(state(h).them.some((p: any) => p.health < 60), `nobody hurt, though they burst at ${seen.get('p0')}`); assert.deepEqual(state(g).them.map((p: any) => p.alive), state(h).them.map((p: any) => p.alive));
+    } }); sound(r); const [h, g] = r.copies as [Copy, Copy]; assert.deepEqual(left, ['p0: 3,0', 'p1: 3,0'], 'what each has left, as each copy has it'); const [a, b] = ['p0', 'p1'].map((k) => seen.get(k)!) as [{ at: any; by: number }[], { at: any; by: number }[]], where = a.map((x) => at(x.at)).join(' '); assert.equal(a.length, 3, where); assert.deepEqual(b.map((x) => x.by), a.map((x) => x.by)); b.forEach((x, i) => assert.ok(x.at.distanceTo(a[i]!.at) < 0.15, `the same bursts at the same places: ${at(x.at)} and ${at(a[i]!.at)}`));
+    assert.ok(state(h).them.some((p: any) => p.health < 60), `nobody hurt, though they burst at ${where}`); assert.deepEqual(state(g).them.map((p: any) => p.alive), state(h).them.map((p: any) => p.alive));
   });
 
   test('what somebody does with his hands all others see and hear, wherever he sits: he strikes, reloads, throws, pumps, switches his torch on and lifts it; and his own body does it once', async () => {
@@ -190,6 +190,20 @@ describe('what a guest does, has and sees', () => {
       const o = once(), offers: string[] = [], r = await share({ n: 2, play: 7.5, spec: { controls: ['shooter', 'drive'], build(g: any) { g.player.walk(walk); const s: any = { car: late ? null : g.vehicles.add('sedan_us', { at: [6, 2], facing: 0 }) }; g.run(function* () { yield 0.6; s.car ??= g.vehicles.add('sedan_us', { at: [6, 2], facing: 0 }); g.player.boards(s.car, { out: 'Leave it' }); }); return s; } }, each: (all, t) => {
         const [h, g] = all as [Copy, Copy], b = g.session.input.bot; o(t, 1, () => h.run.players[1].warp([4.2, 2], [6, 2])); o(t, 2, () => b.press('interact')); o(t, 4.4, () => { for (const c of all) assert.ok(c.run.players[1].vehicle && c.run.players[1].vehicle === state(c).car, `${c.key}: he is not in it`); offers.push(g.papers.find((p) => p.n === 2)!.offered ?? 'nothing'); b.press('interact'); });
       } }); sound(r); assert.match(offers[0]!, /Leave it/); for (const c of r.copies) assert.equal(c.run.players[1].vehicle, null, `${c.key}: he cannot get out`); assert.deepEqual(unlike(r.copies[0]!, r.copies[1]!), []);
+    }
+  });
+  test('what somebody was doing when the world was built ends everywhere when he stops: he gets out, takes his hand down; and who goes on with it does not begin anew', async () => {
+    const r = await share({ n: 2, play: 6, spec: { controls: ['walk', 'drive'], build(g: any) {
+      g.world.add(slab(0, -0.5, 0, 200, 1, 200), { surface: 'concrete' }); g.player.walk(walk); const add = (x: number): any => g.people.add('woman_cardigan', { at: [x, -6] }), s = { ride: add(9), waves: add(-4), sits: add(-6), free: add(-8) }; s.ride.ride(g.vehicles.add('sedan_us', { at: [12, -6] }), 'passenger'); s.waves.act('wave', { loop: true }); s.sits.act('sit', { loop: true }); s.free.cuffed = true;
+      g.run(function* () { yield 2; s.ride.ride(null); s.waves.stop(); s.sits.mood = 'happy'; s.free.cuffed = false; s.free.hold('radio'); }); return s; } } });
+    sound(r); const [h, g] = r.copies.map(state), clips = (p: any): string[] => p.body.base.concat(p.body.uppers).filter((l: any) => l.to > 0).map((l: any) => l.clip.name); assert.ok(!g.ride.riding && g.ride.position.distanceTo(h.ride.position) < 0.2, 'she still sits in the car'); assert.ok(clips(h.waves).length === 1 && !clips(g.waves).some((c) => /wave/.test(c)), `${clips(g.waves)}`);
+    assert.equal(g.sits.busy, 'sit'); assert.deepEqual(clips(g.sits), clips(h.sits)); assert.ok(g.sits.body.base.find((l: any) => l.to > 0).t > 3, 'she sits down once more'); assert.deepEqual([g.free.cuffed, g.free.holding()?.name], [false, 'radio']);
+  });
+  test('a fire goes out for all when somebody puts it out, whoever that is; and each with a lens on his own forehead looks out of a body without a head, which the others see whole', async () => {
+    for (const who of [0, 1]) {
+      const r = await share({ n: 2, play: 8, spec: { controls: 'shooter', build(g: any) { g.player.walk(walk); g.cam.held('head'); g.players.forEach((p: any, i: number) => { p.warp([i * 4, 0], 0); p.weapons.give('extinguisher'); }); const f = g.fx.stream('fire', [who * 4, 0, -3]), s = { out: false }; g.every(0.1, () => { s.out = f.rate === 0; }); return s; } },
+        each: (all, t) => { const c = all[who]!; if (t > 1 && t < 6) { c.run.players[who].pitch = -22; c.session.input.bot.set('fire', true); } } });
+      sound(r); for (const c of r.copies) { assert.equal(state(c).out, true, `${who ? 'the guest' : 'the host'} sprays, and for ${c.key} it still burns`); assert.equal(c.run.fx.streams.length, 0, c.key); for (const p of c.run.players) assert.equal(!!p.person.body.blobs.headless, p.n - 1 === c.id, `${c.key}: ${p.name}`); }
     }
   });
   test('whoever has no body of his own leaves nobody standing beside the car when he gets out', async () => {

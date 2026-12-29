@@ -233,12 +233,12 @@ ${u}
 @compute @workgroup_size(8, 8) fn main(@builtin(global_invocation_id) id: vec3u) {
   if (id.x >= 32u || id.y >= 24u) { return; }
   let cell = vec2u(U.cell); let first = vec2u(U.at) + id.xy * cell;
-  let zs = vec2f(textureDimensions(motion)) / vec2f(textureDimensions(photo));
+  let size = vec2f(textureDimensions(photo)); let seen = vec2f(textureDimensions(motion)); // more is drawn than the lens shows: the photo is the middle of it
   var s = vec3f(0.0); var e = 0.0; var n = 0.0; var iz = 0.0; var near = 0.0; var hot = 0.0; var black = 0.0;
   for (var y = 1u; y < cell.y; y += 3u) { for (var x = 1u; x < cell.x; x += 2u) {
     let p = first + vec2u(x, y);
     let c = min(textureLoad(photo, p, 0).rgb, vec3f(6.0)); let d = min(textureLoad(photo, vec2u(p.x - 1u, p.y), 0).rgb, vec3f(6.0));
-    let i = 1.0 / max(textureLoad(motion, vec2u(vec2f(p) * zs), 0).w, 0.05);
+    let i = 1.0 / max(textureLoad(motion, vec2u((((vec2f(p) + 0.5) / size - 0.5) / U.overscan + 0.5) * seen), 0).w, 0.05);
     let l = dot(c, vec3f(0.3, 0.59, 0.11));
     s += c; e += abs(sqrt(dot(c, vec3f(0.33))) - sqrt(dot(d, vec3f(0.33)))); n += 1.0;
     iz += i; near = max(near, i); hot += step(1.0, l); black += step(l, 0.004);

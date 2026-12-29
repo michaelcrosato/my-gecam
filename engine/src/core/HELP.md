@@ -79,4 +79,4 @@ Give it a plan, not reflexes: a list of steps, the first that is not done. Let i
 wins is broken. `./gecam play games/x --runs 10` counts, and says of each run that does not end where the player stands and what the autopilot is at.
 
 **Going round the engine** `g.scene` is the three.js scene, `g.engine` everything underneath: `g.engine.use('tide', { step(dt) {}, frame(dt) {} }, 3.5)` adds a system, `g.engine.system('sky')`
-finds one. Order: your `update` 0, sky 1, player 2, people 3, vehicles 4, camera 8, sound 9, screen 10.
+finds one. Order: `game` (your `update`) 0, `sky` 1, `player` 2, `people` 3, `vehicles` 4, `world` 5, `weapons` 6, `fx` 7, `cam` 8, `sound` 9, `ui` 10.

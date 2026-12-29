@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, DataTexture, Group, LinearFilter, Matrix4, Mesh, Object3D, RGBAFormat, UnsignedByteType, Vector3 } from 'three/webgpu';
+import { BufferAttribute, BufferGeometry, DataTexture, Group, LinearFilter, type Material, Matrix4, Mesh, Object3D, RGBAFormat, UnsignedByteType, Vector3 } from 'three/webgpu';
 import type { Area, Built, Game, Place, Surface } from '../../contract.ts';
 import { choose, fail, options } from '../../core/errors.ts';
 import { Random } from '../../core/random.ts';
@@ -9,13 +9,13 @@ import { barrier, ends, type Left, misplaced, pieces, square, trace } from './ed
 import { carried, clearOf, Flora } from './flora.ts';
 import { Ground, type P2, wander, woodland } from './ground.ts';
 import { addHeights, isLater, lay, whenClaimed, yields } from './heights.ts';
-import { barkMaterial, type FloorSheets, floorMaterial, leafMaterial, stoneMaterial, waterMaterial, weather } from './materials.ts';
+import { barkMaterial, type FloorSheets, floorMaterial, leafMaterial, snowed, stoneMaterial, waterMaterial, weather } from './materials.ts';
 import { Mold } from './mold.ts';
 import { clamp, fbm2, hash2, noise2, smooth } from './noise.ts';
 import { Palette } from './palette.ts';
 import { occupied } from './cover.ts';
 import { type Crown, Crowns, draw, inAny, melted, pose, post, solidOnly, Spacing } from './planting.ts';
-import { abide } from './presence.ts';
+import { abide, drops, settle } from './presence.ts';
 import { fern, type FernState, litter, log, rock, snag, sticks, stump, tuft } from './plants.ts';
 import { pictureCard, pictureMaterial, Pictures } from './sow.ts';
 import { looksOf, shapesThere, tree as treeBy } from './looks.ts';
@@ -101,6 +101,7 @@ export function forest(g: Game, opts: ForestOptions = {}): Forest {
   const usual = choose('place.forest', 'kind of forest', kind, WOODS), W: Wood = (month === 10 || month === 11) && usual.shrub === 'branch_bush' && /pine|spruce/.test(kind) ? { ...usual, shrub: 'branch_bush_fall' } : usual; // no bush is fresh and green in October, whatever the trees over it are
   const seed = (o.seed ?? Math.floor(g.rng.fork('forest').range(1, 1e6))) % 100000, chance = o.seed === undefined ? g.rng : new Random(1), r = chance.fork('forest ' + seed), half = o.size / 2, rim = 62, at = [o.at[0], o.at[o.at.length - 1]] as P2;
   const line = (list: unknown, what: string): P2[] => { if (!Array.isArray(list) || list.length < 2 || list.some((p) => !Array.isArray(p) || p.length !== 2 || !p.every(Number.isFinite))) fail('place.forest', `${what} is not a list of places`, `write it as [[0, 40], [5, 0], [-20, -45]]: at least two points, each [x, z].`); return list as P2[]; };
+  for (const [k, what] of [['paths', '2'], ['clearings', '1']] as const) if (typeof o[k] === 'number' && !(Number.isInteger(o[k]) && o[k] >= 0)) fail('place.forest', `${k} is ${o[k]}`, `give how many, ${k}: ${what}, or a list of your own.`);
   // Where people and water go.
   const holes = (typeof o.clearings === 'number' ? [...Array(o.clearings)].map(() => ({ at: [at[0] + r.range(-0.36, 0.36) * o.size, at[1] + r.range(-0.36, 0.36) * o.size] as P2, radius: r.range(6, 11) })) : o.clearings) as { at: P2; radius: number }[];
   for (const c of holes) if (!Array.isArray(c?.at) || !(c.radius > 0)) fail('place.forest', 'a clearing needs a place and a radius', 'write clearings: [{ at: [-20, -45], radius: 9 }].');
@@ -110,7 +111,7 @@ export function forest(g: Game, opts: ForestOptions = {}): Forest {
   const land = woodland(seed, o.hills, half + 8), size = o.size + rim * 2, cells = size > 330 ? 1024 : 512, snowy = (o.snow ?? (spec?.weather === 'snow' ? 1 : 0)) as number;
   const root = new Group();
   root.name = 'forest'; root.userData.sown = true; // it has leaves, sticks and grass of its own
-  g.scene.add(root);
+  settle(g, root);
   const bounds = square(half + 27, 22), left: Left = (x, z) => bounds(x - at[0], z - at[1]) + 2.5 * noise2(x / 14 + seed, z / 14), toEnd = ends(g, root, left);
   const ground = new Ground({ beside: { claims: () => (g.world as any).claims ?? [], owner: root, half: half + 8 }, size, at, seed, cells: Math.max(512, cells), inner: half + 4, shape: (x, z, rough) => land(x - at[0], z - at[1], rough), trails, streams: brook, clearings: holes, surface: floorOf });
   function floorOf(x: number, z: number): Surface {
@@ -131,11 +132,12 @@ export function forest(g: Game, opts: ForestOptions = {}): Forest {
   } wear.needsUpdate = true; }, wear = new DataTexture(maps, N, N, RGBAFormat, UnsignedByteType);
   wear.minFilter = wear.magFilter = LinearFilter;
   const geo = new BufferGeometry(), floor = new Mesh(geo, floorMaterial(floors, wear, { x0: ground.x0, z0: ground.z0, size }, W.floor));
-  floor.name = 'forest floor'; floor.frustumCulled = false; lay(floor, ground, [0.03, 0.3], paint); const deaf = [whenClaimed(g, () => { if (!isLater(geo)) paint(); })];
+  floor.name = 'forest floor'; floor.frustumCulled = false; lay(floor, ground, [0.03, 0.3], paint); let moved = false; const deaf = [whenClaimed(g, (_c, gone) => { moved = true; if (!gone && !isLater(geo)) paint(); })];
   root.add(floor);
-  deaf.push(yields(g, root, floor, ground, addHeights(g, floor, ground)));
-  for (const b of ground.brooks) root.add(waterRibbon(b));
-  weather.moss.value = W.moss * 0.75; weather.snow.value = snowy;
+  deaf.push(yields(g, root, floor, ground, addHeights(g, floor, ground), [0.03, 0.3], paint));
+  // Whoever builds beside the brook changes its bed: then the water lies elsewhere, too.
+  const brooks = ground.brooks.map((b) => waterRibbon(b)), flows = (): void => { if (!moved) return; moved = false; ground.brooks.forEach((b, i) => { const m = brooks[i]!, was = m.geometry; m.geometry = waterRibbon(b, m.material as Material).geometry; was.dispose(); }); }; for (const m of brooks) root.add(m);
+  snowed(g, snowy, W.moss * 0.75);
   // Mist lies between the trees by day and lights up in every beam at night, when much less of it does more: somebody 15 m away in the lamp on the camera stays in sight.
   // It thins out as it gets dark, whenever that is: a wood built by day may have its night later.
   const mist = (o.mist ?? W.mist) as number, where = ((g as any).spec?.where ?? [45, 0]) as [number, number], air = g.engine.air, before = { haze: g.sky.haze, height: air.height, base: air.base }, thick = (): number => { const day = smooth(-7, 3, sunAt(g.sky.time.slice(0, 16), ...where).altitude); return Math.max(before.haze, mist * (0.013 * day + (o.mist === undefined ? 0.0028 : 0.006) * (1 - day))); };
@@ -146,11 +148,11 @@ export function forest(g: Game, opts: ForestOptions = {}): Forest {
   const trunks: { position: Vector3; radius: number }[] = [], keep: Area[] = [], flora: Flora = new Flora(g, { bark: (n) => barkMaterial(sheets, n), leaf: (n) => leafMaterial(leaves, n, { rich: kind === 'summer' || kind === 'rain' ? 1.0 : 0.88 }), stone: (n) => stoneMaterial(floors, 'ground_cliff', n, 0.8), picture: (n) => pictureMaterial(pictures!, n) }), life = new Life(g, { leaves, falling: W.falling, kinds: W.fallen, trees: trunks, home: root });
   let planted = false, pictures: Pictures | null = null, crowns: Crowns | null = null; flora.home = root;
   abide(g, `forest ${root.id}`, root, {
-    *begin() { planted = true; void geo.attributes; g.engine.expect?.(floor); yield; yield* plant(); misplaced(g, 'forest', left); ground.settle(); },
-    step(dt: number) { breathe(); flora.step(dt); life.step(dt); if (flora.wild > 0) for (const p of presentOf(g)) { const l = p.vehicle ? 99 : left(p.position.x, p.position.z); if (l < 6) slow(g, 1 - 0.68 * smooth(6, 0.5, l) * flora.wild, p); } if (g.sky.weather === 'snow' && snowy < 1 && o.snow === undefined) weather.snow.value = Math.min(1, weather.snow.value + dt / 240); },
+    *begin() { planted = true; flows(); void geo.attributes; g.engine.expect?.(floor); yield; yield* plant(); misplaced(g, 'forest', left); ground.settle(); },
+    step(dt: number) { flows(); breathe(); flora.step(dt); life.step(dt); if (flora.wild > 0) for (const p of presentOf(g)) { const l = p.vehicle ? 99 : left(p.position.x, p.position.z); if (l < 6) slow(g, 1 - 0.68 * smooth(6, 0.5, l) * flora.wild, p); } if (g.sky.weather === 'snow' && snowy < 1 && o.snow === undefined) weather.snow.value = Math.min(1, weather.snow.value + dt / 240); },
     frame(dt: number) { breathe(); flora.frame(dt); life.frame(); crowns?.look(g.cam.position); },
     through(view: object, eye: Vector3) { clearOf(view, eye, carried(g, eye)); life.round(eye); crowns?.look(eye); },
-    end() { if (g.sky.haze === hung) { g.sky.haze = before.haze; air.height = before.height; air.base = before.base; } /* its mist goes too */ for (const f of deaf) f(); flora.end(); pictures?.dispose(); life.end(); geo.dispose(); wear.dispose(); ground.fade(); },
+    end() { if (g.sky.haze === hung) { g.sky.haze = before.haze; air.height = before.height; air.base = before.base; } /* its mist goes too */ for (const f of deaf) f(); flora.end(); pictures?.dispose(); life.end(); geo.dispose(); wear.dispose(); ground.fade(); drops(g, root); },
   });
 
   function* plant(): Generator<unknown, void, void> {
@@ -188,7 +190,7 @@ export function forest(g: Game, opts: ForestOptions = {}): Forest {
     const small = (name: string, looks: { parts: any; far: number }[], radius: number, middle = 0.2) => flora.kind({ name, looks, radius, middle, soft: SOFT[name] });
     if (W.ferns * U > 0) { const F = FERNS[kind].map((state, i) => small('fern', [{ parts: fern(seed + i, leaves.layer, 0, state), far: 11 }, { parts: fern(seed + i, leaves.layer, 1, state), far: 38 }], 1)); yield* each(W.ferns * U * 3.2, half + 8, (x, z, v) => { if (q.next() > (v - 0.12) * 1.25 || blocked(x, z, 0.2, 0.8)) return; flora.add({ kind: q.pick(F), x, y: ground.y(x, z), z, turn: q.range(0, 6.28), size: q.range(0.6, 1.35), up: ground.slope(x, z), tint: q.range(0.75, 1.1) }); }); }
     let tufts: number[] = [];
-    { const T = (tufts = [0, 1, 2].map((i) => small('tuft', [{ parts: tuft(W.tuft, seed + i, leaves.layer, { size: 0.5, count: 3, spread: 0.28 }), far: 16 }, { parts: tuft(W.tuft, seed + i, leaves.layer, { size: 0.62, count: 1, planes: 2 }), far: 45 }], 0.8))); yield* each(W.grass * U * 3 + 0.12, half + 10, (x, z, v) => { const c = ground.read(ground.open, x, z), like = c > -1 ? 0.95 : 0.12 + W.grass * (1.2 + v * 3); if (q.next() > like || ground.read(ground.toPath, x, z) < 0.72 || ground.read(ground.toStream, x, z) < 0.2 || taken(x, z, 0.1)) return; flora.add({ kind: q.pick(T), x, y: ground.y(x, z), z, turn: q.range(0, 6.28), size: q.range(0.55, 1.25), up: ground.slope(x, z), tint: q.range(0.7, 1.1) }); }); }
+    { const T = (tufts = [0, 1, 2].map((i) => small('tuft', [{ parts: tuft(W.tuft, seed + i, leaves.layer, { size: 0.5, count: 3, spread: 0.28 }), far: 16 }, { parts: tuft(W.tuft, seed + i, leaves.layer, { size: 0.62, count: 1, planes: 2 }), far: 45 }], 0.8))); yield* each(W.grass * U * 3 + 0.12, half + 10, (x, z, v) => { const c = ground.read(ground.open, x, z), like = c > -1 ? 0.95 : 0.12 + W.grass * (1.2 + v * 3); if (q.next() > like || ground.read(ground.toPath, x, z) < 0.72 || ground.read(ground.toStream, x, z) < 0.2 || taken(x, z, 0.1)) return; const t = { kind: q.pick(T), x, y: ground.y(x, z), z, turn: q.range(0, 6.28), size: q.range(0.55, 1.25), up: ground.slope(x, z), tint: q.range(0.7, 1.1) }; if (!inAny(keep, x, z)) flora.add(t); }); } // drawn all the same: whatever grows elsewhere stays where it was
     // Shrubs are loose in a wood: a few stems from one root, leaves in layers on real twigs.
     const shrubby: { tree: ReturnType<typeof grow>; at: Matrix4[] }[] = [];
     if (W.bush * U > 0) {
@@ -273,13 +275,13 @@ function run(seed: number, at: P2, reach: number, holes: readonly { at: P2; radi
   for (let i = 0; i <= 9; i++) { const t = (i / 9) * 2 - 1, w = noise2(i * 0.55 + seed, 2.2) * reach * 0.3 + reach * 0.16; let x = at[0] + s * t * reach + c * w, z = at[1] + c * t * reach - s * w; for (const h of holes) { const d = Math.hypot(x - h.at[0], z - h.at[1]), need = h.radius + 6; if (d < need) { x += ((x - h.at[0]) / (d || 1)) * (need - d); z += ((z - h.at[1]) / (d || 1)) * (need - d); } } out.push([x, z]); }
   return out;
 }
-export function waterRibbon(b: { points: P2[]; level: number[]; width: number }): Object3D {
+export function waterRibbon(b: { points: P2[]; level: number[]; width: number }, like?: Material): Mesh {
   const pos: number[] = [], uv: number[] = [], nrm: number[] = [], idx: number[] = [], w = b.width * 0.5 + 0.75;
   let l = 0;
   b.points.forEach((p, i) => { const q = b.points[Math.max(0, i - 1)], r = b.points[Math.min(b.points.length - 1, i + 1)], dx = r[0] - q[0], dz = r[1] - q[1], k = Math.hypot(dx, dz) || 1; if (i) l += Math.hypot(p[0] - q[0], p[1] - q[1]); for (const s of [-1, 1]) { pos.push(p[0] - (dz / k) * w * s, b.level[i], p[1] + (dx / k) * w * s); uv.push(s * w, l); nrm.push(0, 1, 0); } if (i) { const a = i * 2; idx.push(a - 2, a, a - 1, a - 1, a, a + 1); } });
   const g = new BufferGeometry();
   g.setAttribute('position', new BufferAttribute(Float32Array.from(pos), 3)); g.setAttribute('normal', new BufferAttribute(Float32Array.from(nrm), 3)); g.setAttribute('uv', new BufferAttribute(Float32Array.from(uv), 2)); g.setIndex(idx);
-  const m = new Mesh(g, waterMaterial({ speed: 0.5 }));
+  const m = new Mesh(g, like ?? waterMaterial({ speed: 0.5 }));
   m.name = 'brook'; m.material.side = 2;
   return m;
 }

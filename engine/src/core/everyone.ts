@@ -20,9 +20,9 @@ export function everyone<T extends object>(o: Round<T>): T {
     shot: (...a) => each((p) => p.shot(...a)).reduce((x, y) => (y.score > x.score ? y : x)),
     answer: (...a) => each((p) => p.answer(...a)).some(Boolean),
     ask: (...a) => {
-      const all = each((p) => p.ask(...a) as Asked); let settled = false;
-      /** The first who has answered. Whoever looks takes the question away from the others. */
-      const said = (): Asked | undefined => { const q = all.find((q) => q.done); if (q && !settled) { settled = true; if (typeof q.value === 'string') each((p, s) => { if (!all[o.seats().indexOf(s)]?.done) p.answer(q.value); }); } return q; };
+      const all = new Map(each((p, s) => [s, p.ask(...a) as Asked] as const)); let first: Asked | undefined;
+      /** The first who has answered. Whoever looks takes the question away from the others. Somebody who has left meanwhile has answered nothing, unless nobody else is there. */
+      const said = (): Asked | undefined => { if (first) return first; const here = o.seats().filter((s) => all.has(s)); first = (here.length ? here : [...all.keys()]).map((s) => all.get(s)!).find((q) => q.done); if (first) each((p, s) => { if (all.get(s)?.done === false) p.answer(first!.value ?? ''); }); return first; };
       o.until?.(() => !!said()); // and if the game never looks, the question must not stay on the screens of the others
       return { get done(): boolean { return !!said(); }, get value() { return said()?.value ?? null; } };
     },

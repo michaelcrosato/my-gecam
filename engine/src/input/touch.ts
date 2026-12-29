@@ -41,6 +41,8 @@ export interface TouchOptions {
 }
 interface Finger { role: 'stick' | 'look' | 'button' | 'throw'; x: number; y: number; x0: number; y0: number; t0: number; t: number; path: number; action?: string; drag?: boolean; el?: HTMLElement; held?: boolean; /** What it came down on, until it is clear that it means the view. */ on?: Held; pull?: Throw }
 
+/** What the entry of the browser's history is called that catches the first Back. */
+const GUARD = 'back guard';
 const TICK = { tick: [10], bump: [22], thud: [45], shot: [28], crash: [70, 40, 45], success: [12, 60, 24], error: [30, 40, 30, 40, 30] } as const;
 /** Short feedback from the phone's motor. Quiet when the player turned vibration off or uses another device. */
 export function haptic(input: Input<any>, kind: keyof typeof TICK): void {
@@ -185,7 +187,7 @@ export class Touch {
   private up(e: PointerEvent, cancelled: boolean): void {
     if ((typeof this.o.fullscreen === 'function' ? this.o.fullscreen() : this.o.fullscreen !== false) && e.pointerType === 'touch' && !cancelled && !document.fullscreenElement) void this.input.fullscreen(); // lifting a finger counts as a user action, touching does not
     // Android's back gesture starts where thumbs are. The first one opens the pause menu; a second one in a row leaves the game.
-    if (!this.guarded && !cancelled && e.pointerType === 'touch') { this.guarded = true; history.pushState({ game: 'back guard', deep: (history.state?.deep ?? 0) + 1 }, ''); }
+    if (!this.guarded && !cancelled && e.pointerType === 'touch') { this.guarded = true; if (history.state?.game !== GUARD) history.pushState({ game: GUARD, deep: (history.state?.deep ?? 0) + 1 }, ''); } // one is enough for the page, however often its controls are laid out anew
     const f = this.fingers.get(e.pointerId); if (!f) return; this.fingers.delete(e.pointerId); this.release(f); if (!cancelled && f.role !== 'button' && !f.pull && f.path < 12 && this.now - f.t0 < 0.3) this.input.tap(); if (f.pull && !cancelled && f.pull.gone(f.on!.size, e.timeStamp)) f.on!.away();
     const g = this.o.gestures; if (cancelled || f.role !== 'look' || !g || f.held) return;
     const long = this.now - f.t0; const dx = (f.x - f.x0) * (this.mirrored ? -1 : 1); const dy = f.y - f.y0;
@@ -228,7 +230,7 @@ export function createTouch(input: Input<any>, o: TouchOptions): Touch { return 
 export function keepAwake(): () => void {
   const { featurePolicy: may } = document as Document & { featurePolicy?: { allowsFeature(name: string): boolean } }; if (may?.allowsFeature('screen-wake-lock') === false) return () => {};
   let lock: WakeLockSentinel | null = null; let wanted = true;
-  const ask = async (): Promise<void> => { if (!wanted || document.visibilityState !== 'visible' || !navigator.wakeLock || (lock && !lock.released)) return; try { lock = await navigator.wakeLock.request('screen'); } catch { /* low battery: the system decides */ } };
+  const ask = async (): Promise<void> => { if (!wanted || document.visibilityState !== 'visible' || !navigator.wakeLock || (lock && !lock.released)) return; try { const got = await navigator.wakeLock.request('screen'); if (wanted) lock = got; else void got.release(); } catch { /* low battery: the system decides */ } };
   document.addEventListener('visibilitychange', ask); void ask();
   return () => { wanted = false; document.removeEventListener('visibilitychange', ask); void lock?.release(); };
 }
@@ -257,7 +259,7 @@ export const TOUCH_CSS = `
 .touch-button.text span{font-size:12px;white-space:normal;text-align:center;padding:0 4px}
 .touch-button:first-of-type svg{width:50%;height:50%}
 .touch-button.down,.touch-offer.down{background:#eceae3;color:#17181b;box-shadow:0 0 0 2px #eceae3}
-.touch-button.small span{display:none}.touch-button.small svg{width:54%;height:54%}.touch-button.small{background:#1e2025a6}
+.touch-button.small span{display:none}.touch-button.small.text span{display:block;font-size:9px;padding:0 2px;overflow-wrap:anywhere}.touch-button.small svg{width:54%;height:54%}.touch-button.small{background:#1e2025a6}
 .touch-offers{position:absolute;display:flex;flex-direction:column;align-items:flex-end;gap:10px}.touch[data-kind=landscape] .touch-offers{flex-direction:row}
 .touch-offer{display:flex;align-items:center;gap:9px;height:54px;white-space:nowrap;padding:0 20px 0 14px;border-radius:27px;font-size:16px;background:#ffb938;color:#17181b;box-shadow:0 3px 12px #0009;animation:touch-pop .14s ease-out}
 .touch-offer svg{width:26px;height:26px}

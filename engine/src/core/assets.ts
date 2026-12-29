@@ -59,6 +59,8 @@ export class Assets {
   readonly used = new Set<string>();
   /** Kits of places without a seed of their own, as 'place:diner' or 'place:street:suburb': another run may need other things for them, so the packer takes all of it. */
   readonly open = new Set<string>();
+  /** Places with a seed that were made, 'house maple': what they need was seen, and the packer takes nothing more for them. */
+  readonly seeded = new Set<string>();
   private static loaders = new Map<string, Loader>();
   private ready = new Map<string, unknown>();
   private pending = new Map<string, Promise<unknown>>();

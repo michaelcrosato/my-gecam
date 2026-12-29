@@ -20,8 +20,8 @@ export class Running {
   private within: ((fn: () => void) => void) | null;
   constructor(seq: Sequence, name: string, from = '', within: Running['within'] = null) { this.seq = seq; this.name = name; this.from = from; this.within = within; }
   private refuse(what: string, fix: string): never { try { return fail(this.name === 'g.run' || this.name === 'unnamed' ? 'a sequence' : `the sequence "${this.name}"`, what, fix); } catch (e: any) { if (this.from) e.stack = `${e.name}: ${e.message}\n${this.from}`; throw e; } }
-  /** Ends it. A sequence may also stop itself, from inside: it then ends at its next yield. */
-  stop(): void { if (!this.done) { this.done = true; if (!this.inside) this.seq.return?.(undefined); } }
+  /** Ends it. A sequence may also stop itself, from inside: it then ends at its next yield. What it does last, in a `finally`, it does in the name of the one for whom it was begun, whoever stops it. */
+  stop(): void { if (this.done) return; this.done = true; const end = (): void => { this.seq.return?.(undefined); }; if (this.inside) return; if (this.within) this.within(end); else end(); }
   private inside = false;
   step(dt: number): void { if (this.within) this.within(() => this.go(dt)); else this.go(dt); }
   private go(dt: number): void {
@@ -36,7 +36,7 @@ export class Running {
       if (this.done) { this.seq.return?.(undefined); return; }
       if (r.done) { this.done = true; return; }
       this.wait = r.value; const kind = Object.prototype.toString.call(this.wait);
-      if (typeof this.wait === 'number') { if (!Number.isFinite(this.wait)) this.refuse(`yielded ${this.wait}`, 'yield a number of seconds.'); this.left += this.wait; if (this.left <= 0) this.left = 1e-9; }
+      if (typeof this.wait === 'number') { if (!Number.isFinite(this.wait)) this.refuse(`yielded ${this.wait}`, 'yield a number of seconds.'); this.left += this.wait; if (this.left <= 0) this.left = 1e-9; if (this.wait > 0 && this.left <= dt) this.left = dt + 1e-9; /* begun in this step, which goes off it at once: the shortest wait still ends in the next one */ }
       else if (typeof this.wait === 'boolean') this.refuse(`yielded ${this.wait}, which is worked out once and waits for nothing`, 'to wait until something is true write a function: yield () => s.found === 3.');
       else if (typeof this.wait === 'string') this.refuse(`yielded the word "${this.wait}"`, 'yield seconds, a function returning true, or the result of say(), goTo(), play() and similar calls.');
       else if (/Generator(Function)?\]$/.test(kind)) { const n = (this.wait as any).name || 'chase'; this.refuse(kind.includes('Function') ? `yielded ${n} itself, which nobody has called` : 'yielded another sequence without running it', `to run another sequence inside this one write: yield* ${n}(...).`); }

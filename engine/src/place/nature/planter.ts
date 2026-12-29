@@ -35,7 +35,9 @@ export abstract class Planter {
   /** How dark bark is against its photograph: trees in the open are streaked by rain. */
   protected dark = 0.42;
   private crowns: Crown[] = []; private shade: Crowns[] = [];
-  private pictured: { tree: Tree; look: { far: number; parts: any } }[] = [];
+  /** The kinds of which one has been put down. */
+  private readonly stand = new Set<number>();
+  private pictured: { tree: Tree; kind: number; look: { far: number; parts: any }; /** The one before it. */ near: { parts: any } }[] = [];
   protected constructor(g: Game, rng: Random) { this.g = g; this.rng = rng; }
   protected abstract y(x: number, z: number): number;
   protected abstract up(x: number, z: number): readonly [number, number, number];
@@ -49,11 +51,11 @@ export abstract class Planter {
     if (ids) return ids;
     this.made.set(name, (ids = [...Array(n)].map((_, i) => {
       const t = make(i), looks: { far: number; parts: any }[] = looksOf(t, far.map((_, l) => l as Level), this.barks.layer, this.sheets.layer).map((parts, l) => ({ far: far[l], parts })), last = { far: 900, parts: {} as any };
-      looks.push(last); this.pictured.push({ tree: t, look: last });
+      looks.push(last);
       const k = this.flora.kind({ name, looks, radius: Math.max(t.height * 0.56, t.span * 1.3), middle: t.height / 2, soft: give ? { give, high: t.height, wide: t.span, sound: 'leaves' } : undefined }), sh = shadowTree(t), trunk: Matrix4[] = [], crown: Matrix4[] | null = sh.crown ? [] : null;
       this.stems.push({ mold: sh.trunk, at: trunk }); if (solid) this.posts.push({ mold: post(t.radius), at: trunk });
       if (sh.crown) this.crowns.push({ mold: sh.crown, at: crown!, cover: sh.cover, thin: 0.5, color });
-      this.shapes.set(k, { trunk, crown }); return k;
+      this.pictured.push({ tree: t, kind: k, look: last, near: looks[looks.length - 2]! }); this.shapes.set(k, { trunk, crown }); return k;
     })));
     return ids;
   }
@@ -63,7 +65,7 @@ export abstract class Planter {
   driftwood(): number[] { let ids = this.made.get('drift'); if (!ids) this.made.set('drift', (ids = [0, 1].map((i) => this.flora.kind({ name: 'drift', looks: [{ parts: sticks(5 + i, this.barks.layer, 7, this.barks.ids[0], 2.4), far: 60 }], radius: 2.6, middle: 0.1 })))); return ids; }
   put(kind: number, x: number, z: number, size: number, o: { turn?: number; lean?: boolean; up?: readonly [number, number, number]; y?: number; sink?: number; tint?: number; shade?: boolean } = {}): void {
     const r = this.rng, y = (o.y ?? this.y(x, z)) - (o.sink ?? 0.03), turn = o.turn ?? r.range(0, 6.283), up = o.up ?? (o.lean ? this.up(x, z) : undefined);
-    this.flora.add({ kind, x, y, z, turn, size, up, tint: (o.tint ?? 1) * r.range(0.8, 1.12), of: this.owner });
+    this.flora.add({ kind, x, y, z, turn, size, up, tint: (o.tint ?? 1) * r.range(0.8, 1.12), of: this.owner }); this.stand.add(kind);
     const s = this.shapes.get(kind);
     if (s && o.shade !== false) { const m = pose(x, y, z, turn, size, up); s.trunk.push(m); s.crown?.push(m); }
   }
@@ -90,9 +92,11 @@ export abstract class Planter {
   }
   /** Everything has been put down: the camera gets the plants. */
   protected plant(): void {
-    if (this.pictured.length) { this.pictures = new Pictures(this.g, this.pictured.map((p) => p.tree), this.barks, this.sheets, this.dark); this.pictured.forEach((p, i) => { p.look.parts.picture = pictureCard(this.pictures!, i); }); }
+    // Who stands nowhere needs no picture; and where there are more kinds than a card takes, the last ones stay models as far as one sees them.
+    const all = this.pictured.filter((p) => this.stand.has(p.kind)), some = all.splice(0, Pictures.most(this.g)); for (const p of all) p.look.parts = p.near.parts;
+    if (some.length) { this.pictures = new Pictures(this.g, some.map((p) => p.tree), this.barks, this.sheets, this.dark); some.forEach((p, i) => { p.look.parts.picture = pictureCard(this.pictures!, i); }); }
     this.flora.commit(); const twig = this.sheets.ids.find((id) => /^(sprig_|twigs_)/.test(id)); if (twig) this.flora.brush?.face(this.sheets, twig, this.root);
-    this.pictured = []; this.crowns = []; this.made.clear(); this.stems.length = this.posts.length = 0;
+    this.pictured = []; this.stand.clear(); this.crowns = []; this.made.clear(); this.stems.length = this.posts.length = 0;
   }
   /** Once per picture. */
   protected frame(dt: number): void { this.flora?.frame(dt); for (const s of this.shade) s.look(this.g.cam.position); }

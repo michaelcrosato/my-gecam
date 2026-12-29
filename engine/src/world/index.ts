@@ -13,16 +13,18 @@ import { Strew, strewable } from '../place/nature/strew.ts';
 import { first } from '../place/nature/underfoot.ts';
 
 /** One solid mesh in the world. */
-interface Solid { object: Object3D; mesh: TriMesh; toWorld: Matrix4; toLocal: Matrix4; box: Box3; surface: Surface; /** Somebody has said what it is made of. */ named: boolean; moves: boolean; owner: Object3D }
+interface Solid { object: Object3D; mesh: TriMesh; toWorld: Matrix4; toLocal: Matrix4; box: Box3; surface: Surface; /** Somebody has said what it is made of. */ named: boolean; moves: boolean; owner: Object3D; /** Which one of an instanced mesh. */ nth?: number; /** Land that is worked out where somebody asks for it: what it is made of is known only there. */ land?: true }
 /** People and vehicles answer rays themselves: they are not made of triangles here. */
 export interface Hittable { kind: 'person' | 'vehicle'; ray(from: Vector3, dir: Vector3, max: number, ignore: readonly unknown[] | undefined): Hit | null }
 
-const UP = new Vector3(0, 1, 0), DOWN = new Vector3(0, -1, 0);
+const UP = new Vector3(0, 1, 0), DOWN = new Vector3(0, -1, 0), one = new Matrix4(), aim = new Vector3();
 const raw = { t: 0, tri: 0, nx: 0, ny: 0, nz: 0 };
 const o = new Vector3(), d = new Vector3(), n = new Vector3(), a = new Vector3(), b = new Vector3(), s = new Vector3(), q = new Vector3(), tri = [new Vector3(), new Vector3(), new Vector3()];
 
 /** Is this one of those, or part of one of them? */
-const among = (x: Solid, list: readonly unknown[]): boolean => { if (list.includes(x.object) || list.includes(x.owner)) return true; const v = x.owner.userData.vehicle; return !!v && (list.includes(v) || list.includes(v.object)); };
+const among = (x: Solid, list: readonly unknown[]): boolean => { if (list.includes(x.object) || list.includes(x.owner)) return true; const v = x.owner.userData.vehicle; return !!v && (list.includes(v) || list.includes(v.object) || list.includes(VEHICLES)); };
+/** Among what a ray leaves out: the boxes of every vehicle. */
+const VEHICLES = Symbol('vehicles');
 /** Can a line reach this box, by the box round the line? `half`: from its middle to its end. */
 const inReach = (b: Box3, mid: Vector3, half: Vector3): boolean => Math.abs(b.min.x + b.max.x - 2 * mid.x) <= b.max.x - b.min.x + 2 * Math.abs(half.x) && Math.abs(b.min.y + b.max.y - 2 * mid.y) <= b.max.y - b.min.y + 2 * Math.abs(half.y) && Math.abs(b.min.z + b.max.z - 2 * mid.z) <= b.max.z - b.min.z + 2 * Math.abs(half.z);
 let met = false; const meets = (): void => { met = true; };
@@ -70,6 +72,8 @@ export class World implements WorldPart {
   *stirs(): Generator<Box3> { for (const m of this.moving) yield m.box; }
   /** Counts what has been taken away or let go. */
   lost = 0;
+  /** Counts how often something solid that stood still has gone: `solids` has only grown since this was the same. */
+  thinned = 0;
 
   constructor(g: Game) { this.g = g; this.bodies = new Tumbling(this); }
 
@@ -86,29 +90,27 @@ export class World implements WorldPart {
 
   /** What was put into the world without being solid: a sheet of gravel or a patch of mud among it is ground to look at. */
   readonly flats: { object: Object3D; surface?: Surface }[] = [];
-  /** Who has built where. Land that comes later asks here; land that is there already is told (`onClaim`). */
+  /** Who has built where. Land that comes later asks here; land that is there already is told (`onClaim`), also when somebody has gone again. */
   readonly claims: Claimed[] = [];
-  readonly onClaim: ((c: Claimed) => void)[] = [];
-  claim(c: Claimed): void { this.claims.push(c); for (const f of this.onClaim) f(c); }
+  readonly onClaim: ((c: Claimed, gone: boolean) => void)[] = [];
+  claim(c: Claimed): void { this.claims.push(c); for (const f of this.onClaim) f(c, false); }
   /** Where a land ends for whoever is on foot: metres left from a place, negative beyond. It holds on that land's own ground only: a road that lies over it, or somebody's yard, leads on. */
   readonly ends: { land: Object3D; left(x: number, z: number): number }[] = [];
 
   /** Makes something that is not a mesh solid, for example ground worked out by a function: it answers the same questions as a TriMesh, in world space. Taken away with remove(owner). */
   heights(owner: Object3D, solid: { readonly min: Vector3; readonly max: Vector3; readonly surface: Surface }): void {
-    const box = new Box3(); this.solids.push({ object: owner, owner, mesh: solid as unknown as TriMesh, toWorld: new Matrix4(), toLocal: new Matrix4(), get box() { return box.set(solid.min, solid.max); }, get surface() { return solid.surface; }, named: true, moves: false } as Solid); if (!this.strewn) this.laid.push(solid);
+    const box = new Box3(); this.solids.push({ object: owner, owner, mesh: solid as unknown as TriMesh, toWorld: new Matrix4(), toLocal: new Matrix4(), get box() { return box.set(solid.min, solid.max); }, get surface() { return solid.surface; }, named: true, moves: false, land: true } as Solid); if (!this.strewn) this.laid.push(solid);
     this.dirty = true; this.version++;
   }
 
   private solidify(owner: Object3D, asBox: boolean, surface: Surface | undefined, moves: boolean): void {
-    const put = (object: Object3D, mesh: TriMesh, m: Matrix4, mat?: Material) => {
-      const s: Solid = { object, owner, mesh, toWorld: m.clone(), toLocal: m.clone().invert(), box: new Box3(), surface: surface ?? (mat?.userData.ground as Surface) ?? 'concrete', named: !!(surface ?? mat?.userData.ground), moves };
+    const put = (object: Object3D, mesh: TriMesh, m: Matrix4, mat?: Material, nth?: number) => {
+      const s: Solid = { object, owner, mesh, toWorld: m.clone(), toLocal: m.clone().invert(), box: new Box3(), surface: surface ?? (mat?.userData.ground as Surface) ?? 'concrete', named: !!(surface ?? mat?.userData.ground), moves, nth };
       s.box.set(mesh.min, mesh.max).applyMatrix4(s.toWorld);
       (moves ? this.moving : this.solids).push(s); if (s.named && !moves && !this.strewn) this.laid.push(s);
     };
     if (asBox) {
-      const inv = new Matrix4().copy(owner.matrixWorld).invert(), box = new Box3(), part = new Box3();
-      owner.traverse((c) => { const m = c as Mesh; if (m.isMesh) { m.geometry.computeBoundingBox(); box.union(part.copy(m.geometry.boundingBox!).applyMatrix4(inv.clone().multiply(m.matrixWorld))); } });
-      if (!box.isEmpty()) put(owner, boxMesh(box), owner.matrixWorld);
+      const box = boxOf(owner); if (!box.isEmpty()) put(owner, boxMesh(box), owner.matrixWorld);
     } else {
       owner.traverse((c) => {
         const m = c as Mesh;
@@ -116,7 +118,7 @@ export class World implements WorldPart {
         const mat = Array.isArray(m.material) ? m.material[0] : m.material;
         if (mat.transparent && !mat.userData.glass) return;
         const tm = TriMesh.of(m.geometry), im = m as InstancedMesh; if (this.g.engine?.opening || many(m.geometry) > 400) tm.ask();
-        if (im.isInstancedMesh) { const x = new Matrix4(); for (let i = 0; i < im.count; i++) { im.getMatrixAt(i, x); put(m, tm, x.premultiply(m.matrixWorld), mat); } } else put(m, tm, m.matrixWorld, mat);
+        if (im.isInstancedMesh) { const x = new Matrix4(); for (let i = 0; i < im.count; i++) { im.getMatrixAt(i, x); put(m, tm, x.premultiply(m.matrixWorld), mat, i); } } else put(m, tm, m.matrixWorld, mat);
       });
     }
     this.dirty = true;
@@ -125,28 +127,38 @@ export class World implements WorldPart {
 
   remove(object: Object3D): void {
     if (!object?.isObject3D) fail('world.remove', object ? 'that is no object of three.js' : 'there is nothing to take away', 'people, cars and aircraft go by themselves: joe.remove(). A mesh or a prop goes with g.world.remove(it).');
+    this.g.engine?.complete?.(); // half a road would be finished later, in a world that has none any more
     const under = (x: Object3D | null): boolean => { for (; x; x = x.parent) if (x === object) return true; return false; };
-    this.solids = this.solids.filter((x) => !under(x.owner) && !under(x.object));
+    const n = this.solids.length; this.solids = this.solids.filter((x) => !under(x.owner) && !under(x.object)); if (this.solids.length < n) this.thinned++;
     this.moving = this.moving.filter((x) => !under(x.owner) && !under(x.object));
     this.dirty = true;
-    this.version++; this.lost++;
-    for (const [l, owner] of [[this.claims, (c: any) => c.owner], [this.ends, (e: any) => e.land], [this.flats, (f: any) => f.object]] as [unknown[], (x: unknown) => Object3D][]) for (let i = l.length - 1; i >= 0; i--) if (under(owner(l[i]))) l.splice(i, 1);
-    object.removeFromParent(); this.bodies.forget(object); goneFrom(this.g, object);
+    this.version++; this.lost++; this.last = null; // else a whole country would be kept until somebody meets the next solid thing
+    const free = this.claims.filter((c) => under(c.owner)); for (const [l, owner] of [[this.claims, (c: any) => c.owner], [this.ends, (e: any) => e.land], [this.flats, (f: any) => f.object]] as [unknown[], (x: unknown) => Object3D][]) for (let i = l.length - 1; i >= 0; i--) if (under(owner(l[i]))) l.splice(i, 1);
+    this.bodies.forget(object); object.removeFromParent(); goneFrom(this.g, object); for (const c of free) for (const f of this.onClaim) f(c, true);
+    for (let i; (i = this.ties.findIndex((t) => under(t.of))) >= 0;) this.ties.splice(i, 1)[0]!.end(); for (const f of this.onGone) f();
   }
+  /** Called after something has been taken away. @internal */
+  readonly onGone = new Set<() => void>();
+  /** `end` is called as soon as `of` is taken away, or whatever it stands in: a street takes its houses along, a house the cars before it. @internal */
+  tied(of: Object3D, end: () => void): void { this.ties.push({ of, end }); }
+  private readonly ties: { of: Object3D; end(): void }[] = [];
 
   step(dt: number): void {
-    for (const m of this.moving) {
-      m.object.updateWorldMatrix(true, false);
-      if (!m.toWorld.equals(m.object.matrixWorld)) { m.toWorld.copy(m.object.matrixWorld); m.toLocal.copy(m.toWorld).invert(); m.box.set(m.mesh.min, m.mesh.max).applyMatrix4(m.toWorld); this.version++; this.stirred++; }
-    }
-    this.bodies.step(dt); if (!this.laid.length) return; const some = this.laid.some((s) => strewable(s.surface)); this.laid = [];
+    this.follow(); if (this.bodies.step(dt)) this.follow(); if (!this.laid.length) return; const some = this.laid.some((s) => strewable(s.surface)); this.laid = [];
     if (some && typeof GPUBufferUsage !== 'undefined' && this.g.engine.device) { this.strewn = true; this.g.engine.use('strewn', this.strews(), 6); }
+  }
+  /** Whatever moves is solid where it is now: also what has just fallen on, or a shot would meet where it was. */
+  private follow(): void {
+    for (const m of this.moving) {
+      m.object.updateWorldMatrix(true, false); let to = m.object.matrixWorld; if (m.nth !== undefined) { (m.object as InstancedMesh).getMatrixAt(m.nth, one); to = one.premultiply(to); }
+      if (!m.toWorld.equals(to)) { m.toWorld.copy(to); m.toLocal.copy(m.toWorld).invert(); m.box.set(m.mesh.min, m.mesh.max).applyMatrix4(m.toWorld); this.version++; this.stirred++; }
+    }
   }
   /** Small things lie on the ground round the lens, on whatever says that it is grass, gravel, earth or street: from the first step on, or from when such ground is laid. `laid`: what has been since the last step. */
   private strewn = false; private laid: { readonly surface?: Surface }[] = [];
   private strews(): System { return new Strew(this.g); }
   /** For the packer: everything one can step on here; null as soon as some of it is land that is worked out where somebody asks for it. */
-  grounds(): Surface[] | null { for (const s of this.solids) if (!(s.mesh as { pos?: unknown }).pos) return null; return [...new Set([...this.surfaces()].filter((x) => x !== undefined))]; }
+  grounds(): Surface[] | null { if (this.solids.some((s) => s.land)) return null; return [...new Set([...this.surfaces()].filter((x) => x !== undefined))]; }
   private *surfaces(): Generator<Surface | undefined> { for (const s of this.solids) yield s.surface; for (const f of this.flats) yield f.surface ?? ((f.object as Mesh).material as Material | undefined)?.userData?.ground; }
 
   private tree(): Bvh2 | undefined {
@@ -181,19 +193,19 @@ export class World implements WorldPart {
 
   /** Did the last ray meet a face from behind? */
   back = false;
-  /** `goes`: only what can go away, vehicles and whatever moves. */
-  private solidRay(from: Vector3, dir: Vector3, max: number, ignore?: readonly unknown[], goes = false): Hit | null {
+  /** `goes`: only what can go away, vehicles and whatever moves. @internal */
+  solidRay(from: Vector3, dir: Vector3, max: number, ignore?: readonly unknown[], goes = false): Hit | null {
     const { x: px, y: py, z: pz } = from, { x: dx, y: dy, z: dz } = dir; let best = max, found: Solid | null = null, rx = 0, ry = 0, rz = 0;
     const t = this.tree(), { solids, moving } = this; if (goes) { const near = s.copy(dir).multiplyScalar(max / 2), mid = n.copy(from).add(near); for (const x of this.parked) if (inReach(x.box, mid, near) && strikes(x, px, py, pz, dx, dy, dz, best, ignore)) { best = raw.t / long; found = x; rx = raw.nx; ry = raw.ny; rz = raw.nz; } } else if (t) {
-      // As in TriMesh.ray: where the line enters a box is reckoned once, and remembered until its turn comes.
-      const f = t.f32, u = t.u32, st = this.stack, near = this.enters, ix = 1 / (dx || 1e-12), iy = 1 / (dy || 1e-12), iz = 1 / (dz || 1e-12); let sp = 1; st[0] = 0;
-      { const x0 = (f[0] - px) * ix, x1 = (f[4] - px) * ix, y0 = (f[1] - py) * iy, y1 = (f[5] - py) * iy, z0 = (f[2] - pz) * iz, z1 = (f[6] - pz) * iz, lo = (near[0] = Math.max(Math.min(x0, x1), Math.min(y0, y1), Math.min(z0, z1), 0)); if (!(lo <= Math.min(Math.max(x0, x1), Math.max(y0, y1), Math.max(z0, z1), best) * 1.0000002)) sp = 0; }
+      // As in TriMesh.ray: where the line enters a box is reckoned once, and remembered until its turn comes; and for one straight up or down a box is a hair wider than it is.
+      const f = t.f32, u = t.u32, st = this.stack, near = this.enters, ix = 1 / (dx || 1e-12), iy = 1 / (dy || 1e-12), iz = 1 / (dz || 1e-12), e = dx || dz ? 0 : 1e-6 + (Math.abs(px) + Math.abs(pz)) * 1.2e-7, lx = px + e, hx = px - e, lz = pz + e, hz = pz - e; let sp = 1; st[0] = 0;
+      { const x0 = (f[0] - lx) * ix, x1 = (f[4] - hx) * ix, y0 = (f[1] - py) * iy, y1 = (f[5] - py) * iy, z0 = (f[2] - lz) * iz, z1 = (f[6] - hz) * iz, lo = (near[0] = Math.max(Math.min(x0, x1), Math.min(y0, y1), Math.min(z0, z1), 0)); if (!(lo <= Math.min(Math.max(x0, x1), Math.max(y0, y1), Math.max(z0, z1), best) * 1.0000002)) sp = 0; }
       while (sp) {
         sp--; if (near[sp] > best * 1.0000002) continue; const k = st[sp] * 8, first = u[k + 3], count = u[k + 7];
         if (count) { for (let i = 0; i < count; i++) { const x = solids[t.order[first + i]]; if (strikes(x, px, py, pz, dx, dy, dz, best, ignore)) { best = raw.t / long; found = x; rx = raw.nx; ry = raw.ny; rz = raw.nz; } } continue; }
         const p = first * 8, q = p + 8;
-        const ax0 = (f[p] - px) * ix, ax1 = (f[p + 4] - px) * ix, ay0 = (f[p + 1] - py) * iy, ay1 = (f[p + 5] - py) * iy, az0 = (f[p + 2] - pz) * iz, az1 = (f[p + 6] - pz) * iz;
-        const bx0 = (f[q] - px) * ix, bx1 = (f[q + 4] - px) * ix, by0 = (f[q + 1] - py) * iy, by1 = (f[q + 5] - py) * iy, bz0 = (f[q + 2] - pz) * iz, bz1 = (f[q + 6] - pz) * iz;
+        const ax0 = (f[p] - lx) * ix, ax1 = (f[p + 4] - hx) * ix, ay0 = (f[p + 1] - py) * iy, ay1 = (f[p + 5] - py) * iy, az0 = (f[p + 2] - lz) * iz, az1 = (f[p + 6] - hz) * iz;
+        const bx0 = (f[q] - lx) * ix, bx1 = (f[q + 4] - hx) * ix, by0 = (f[q + 1] - py) * iy, by1 = (f[q + 5] - py) * iy, bz0 = (f[q + 2] - lz) * iz, bz1 = (f[q + 6] - hz) * iz;
         const l = Math.max(Math.min(ax0, ax1), Math.min(ay0, ay1), Math.min(az0, az1), 0), r = Math.max(Math.min(bx0, bx1), Math.min(by0, by1), Math.min(bz0, bz1), 0);
         const inL = l <= Math.min(Math.max(ax0, ax1), Math.max(ay0, ay1), Math.max(az0, az1), best) * 1.0000002, inR = r <= Math.min(Math.max(bx0, bx1), Math.max(by0, by1), Math.max(bz0, bz1), best) * 1.0000002;
         if (inL && inR) { if (l <= r) { st[sp] = first + 1; near[sp++] = r; st[sp] = first; near[sp++] = l; } else { st[sp] = first; near[sp++] = l; st[sp] = first + 1; near[sp++] = r; } } else if (inL) { st[sp] = first; near[sp++] = l; } else if (inR) { st[sp] = first + 1; near[sp++] = r; }
@@ -202,7 +214,7 @@ export class World implements WorldPart {
     for (const x of moving) if (strikes(x, px, py, pz, dx, dy, dz, best, ignore)) { best = raw.t / long; found = x; rx = raw.nx; ry = raw.ny; rz = raw.nz; }
     if (!found) return null;
     const hit = (this.last = found as Solid), e = hit.toLocal.elements, normal = new Vector3(rx * e[0] + ry * e[1] + rz * e[2], rx * e[4] + ry * e[5] + rz * e[6], rx * e[8] + ry * e[9] + rz * e[10]).normalize(), behind = normal.dot(dir) > 0; if (behind) normal.negate();
-    this.back = behind !== hit.toWorld.determinant() < 0;
+    this.back = behind; // also of something mirrored: what is outside of it stays outside
     return { point: new Vector3().copy(from).addScaledVector(dir, best), normal, distance: best, surface: hit.surface, object: hit.object, person: null, vehicle: null };
   }
 
@@ -214,9 +226,9 @@ export class World implements WorldPart {
   private meets(px: number, py: number, pz: number, dx: number, dy: number, dz: number, max: number, ignore?: readonly unknown[]): boolean {
     const t = this.tree();
     if (t) {
-      const f = t.f32, u = t.u32, st = this.stack, ix = 1 / (dx || 1e-12), iy = 1 / (dy || 1e-12), iz = 1 / (dz || 1e-12); let sp = 0;
+      const f = t.f32, u = t.u32, st = this.stack, ix = 1 / (dx || 1e-12), iy = 1 / (dy || 1e-12), iz = 1 / (dz || 1e-12), e = dx || dz ? 0 : 1e-6 + (Math.abs(px) + Math.abs(pz)) * 1.2e-7, lx = px + e, hx = px - e, lz = pz + e, hz = pz - e; let sp = 0;
       for (st[sp++] = 0; sp; ) {
-        const n = st[--sp], z = n * 8, x0 = (f[z] - px) * ix, x1 = (f[z + 4] - px) * ix, y0 = (f[z + 1] - py) * iy, y1 = (f[z + 5] - py) * iy, z0 = (f[z + 2] - pz) * iz, z1 = (f[z + 6] - pz) * iz;
+        const n = st[--sp], z = n * 8, x0 = (f[z] - lx) * ix, x1 = (f[z + 4] - hx) * ix, y0 = (f[z + 1] - py) * iy, y1 = (f[z + 5] - py) * iy, z0 = (f[z + 2] - lz) * iz, z1 = (f[z + 6] - hz) * iz;
         if (!(Math.max(Math.min(x0, x1), Math.min(y0, y1), Math.min(z0, z1), 0) <= Math.min(Math.max(x0, x1), Math.max(y0, y1), Math.max(z0, z1), max) * 1.0000002)) continue;
         const first = u[z + 3], count = u[z + 7]; if (!count) { st[sp++] = first; st[sp++] = first + 1; } else for (let i = 0; i < count; i++) if (strikes(this.solids[t.order[first + i]], px, py, pz, dx, dy, dz, max, ignore, true)) return true;
       }
@@ -225,13 +237,13 @@ export class World implements WorldPart {
     return false;
   }
 
-  ray(from: Vector3, direction: Vector3, max = 1000, opts: { ignore?: readonly unknown[]; people?: boolean; vehicles?: boolean } = {}): Hit | null {
+  ray(from: Vector3, direction: Vector3, max = 1000, opts: { ignore?: readonly unknown[]; people?: boolean; vehicles?: boolean | 'block' } = {}): Hit | null {
     const l = direction.length();
     if (!(l > 1e-9) || !Number.isFinite(l)) fail('world.ray', `the direction is ${direction.toArray().join(', ')}`, 'pass a direction, not a target: target.clone().sub(from).');
-    const dir = direction.clone().multiplyScalar(1 / l);
-    let best = this.solidRay(from, dir, max, opts.ignore);
+    const dir = aim.copy(direction).multiplyScalar(1 / l);
+    let best = this.solidRay(from, dir, max, opts.vehicles === false ? [...(opts.ignore ?? []), VEHICLES] : opts.ignore);
     for (const h of this.hittables) {
-      if ((h.kind === 'person' && opts.people === false) || (h.kind === 'vehicle' && opts.vehicles === false)) continue;
+      if ((h.kind === 'person' && opts.people === false) || (h.kind === 'vehicle' && opts.vehicles !== undefined && opts.vehicles !== true)) continue;
       const r = h.ray(from, dir, best?.distance ?? max, opts.ignore);
       if (r) best = r;
     }
@@ -270,7 +282,7 @@ export class World implements WorldPart {
 
   /** Is anything between two places that is solid and can go away: a vehicle, whether it drives or stands, or a door? */
   passing(from: Vector3, to: Vector3, ignore?: readonly unknown[]): boolean {
-    const dir = to.clone().sub(from), l = dir.length();
+    const dir = aim.subVectors(to, from), l = dir.length();
     return l > 0.05 && !!this.solidRay(from, dir.multiplyScalar(1 / l), l - 0.03, ignore, true);
   }
 
@@ -339,6 +351,7 @@ export class World implements WorldPart {
   /** One step of a body. `lifts`: low things may raise the foot; `raised` says from which side one did. */
   private tread(body: { position: Vector3; velocity: Vector3; radius: number; height: number }, dt: number, lifts: boolean): { grounded: boolean; surface: Surface; hitWall: Vector3 | null; fell: number; raised: Vector3 | null } {
     const { position: p, velocity: v, radius: R, height: H } = body, steps = Math.max(1, Math.ceil((v.length() * dt) / (R * 0.5))), h = dt / steps;
+    if (steps === Infinity) fail('world.walk', `the body is ${R} m wide and does ${v.length()} m/s`, 'give it a radius in metres, 0.3 for a person, and a velocity in metres a second.'); // it would take steps for ever
     let grounded = false, surface: Surface = 'dirt', hitWall: Vector3 | null = null, raised: Vector3 | null = null;
     const falling = v.y, y0 = p.y, going = Math.hypot(v.x, v.z), gx = going > 0.05 ? v.x / going : 0, gz = going > 0.05 ? v.z / going : 0;
     // Stay on the ground when walking down steps and slopes, and on a step as soon as the toe has reached it. True if the body came down by more than a little.
@@ -420,7 +433,7 @@ export class World implements WorldPart {
   tumble(object: Object3D, opts: { mass?: number; surface?: Surface; velocity?: Vector3; spin?: Vector3; bounce?: number } = {}) {
     if (!object.parent) this.g.scene.add(object);
     // What stood there as something solid is solid where it goes from now on, or an unseen copy of it would stay behind.
-    const own = this.solids.filter((x) => x.owner === object); if (own.length) { this.solids = this.solids.filter((x) => x.owner !== object); for (const x of own) { x.moves = true; this.moving.push(x); } this.lost++; this.dirty = true; this.version++; }
+    const own = this.solids.filter((x) => x.owner === object); if (own.length) { this.solids = this.solids.filter((x) => x.owner !== object); for (const x of own) { x.moves = true; this.moving.push(x); } this.lost++; this.thinned++; this.dirty = true; this.version++; }
     return this.bodies.add(object, options('world.tumble', opts, { mass: ['positive', 5], surface: ['string', 'wood'], velocity: 'any?', spin: 'any?', bounce: ['number', 0.25] }));
   }
 
@@ -431,6 +444,12 @@ export class World implements WorldPart {
   }
 }
 
+/** The box round all that is drawn of something, in its own space; round every one of an instanced mesh. */
+export function boxOf(owner: Object3D): Box3 {
+  const inv = new Matrix4().copy(owner.matrixWorld).invert(), box = new Box3(), part = new Box3(), one = new Matrix4(), all = new Matrix4();
+  owner.traverse((c) => { const m = c as InstancedMesh; if (!m.isMesh) return; m.geometry.computeBoundingBox(); all.multiplyMatrices(inv, m.matrixWorld); if (!m.isInstancedMesh) box.union(part.copy(m.geometry.boundingBox!).applyMatrix4(all)); else for (let i = 0; i < m.count; i++) { m.getMatrixAt(i, one); box.union(part.copy(m.geometry.boundingBox!).applyMatrix4(one.premultiply(all))); } });
+  return box;
+}
 function boxMesh(box: Box3): TriMesh {
   const { min: l, max: h } = box, c = [[l.x, l.y, l.z], [h.x, l.y, l.z], [h.x, h.y, l.z], [l.x, h.y, l.z], [l.x, l.y, h.z], [h.x, l.y, h.z], [h.x, h.y, h.z], [l.x, h.y, h.z]];
   const f = [[0, 2, 1], [0, 3, 2], [4, 5, 6], [4, 6, 7], [0, 1, 5], [0, 5, 4], [3, 7, 6], [3, 6, 2], [0, 4, 7], [0, 7, 3], [1, 2, 6], [1, 6, 5]];

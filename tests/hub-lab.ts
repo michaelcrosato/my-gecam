@@ -33,12 +33,12 @@ export function makeClock() {
         do await new Promise((r) => setImmediate(r)); while (C.busy > 0); let next: [number, { at: number; fn: () => void; every: number }] | null = null; for (const e of all) if (!next || e[1].at < next[1].at || (e[1].at === next[1].at && e[0] < next[0])) next = e;
         if (!next || next[1].at > end) break; T = Math.max(T, next[1].at); if (next[1].every) next[1].at += next[1].every; else all.delete(next[0]); next[1].fn();
       }
-      T = end; await new Promise((r) => setImmediate(r));
+      T = Math.max(T, end); await new Promise((r) => setImmediate(r)); // whoever was busy for longer than that has used the time up: no clock goes back
     },
   };
   return C;
 }
-type Clock = ReturnType<typeof makeClock>;
+export type Clock = ReturnType<typeof makeClock>;
 /** The engine asks the machine for the time and for a timer in two places: in these tests both belong to the clock. */
 export function useClock(c: Clock): () => void {
   const g = globalThis as any, was = { performance: g.performance, setInterval: g.setInterval, clearInterval: g.clearInterval };
@@ -82,9 +82,12 @@ export interface Plan {
   /** Steps a picture has time for: a machine that is too slow. */ slow?: number;
 }
 
+/** Does this by the clock of these tests. Whatever comes of it, an assertion that fails too, the tests after it have the machine's own again. */
+export async function onClock<T>(what: (C: Clock) => Promise<T>): Promise<T> { const C = makeClock(), undo = useClock(C); try { return await what(C); } finally { undo(); } }
 /** One round from hello to the end, as harness.html plays it. */
-export async function ride(o: Plan): Promise<Ran> {
-  const { mode, n, hz = 60, seed = 7, play = 8 } = o, C = makeClock(), undo = useClock(C), rnd = rngOf(seed * 7919 + n * 31 + hz), smooth = createSmooth(), fails: string[] = [];
+export const ride = (o: Plan): Promise<Ran> => onClock((C) => rideBy(o, C));
+async function rideBy(o: Plan, C: Clock): Promise<Ran> {
+  const { mode, n, hz = 60, seed = 7, play = 8 } = o, rnd = rngOf(seed * 7919 + n * 31 + hz), smooth = createSmooth(), fails: string[] = [];
   const net = createLocalNetwork({ latency: 150, jitter: 50, loss: 0.05, upload: 375000, random: rngOf(seed + hz * 13 + n), clock: C, onDeliver: (from: string, to: string, ms: number) => smooth.delivered(from, to, ms) });
   const hub = net.endpoint('hub'), players = Array.from({ length: n }, (_, slot) => ({ key: `p${slot}`, slot, name: ['Red Fox', 'Blue Otter', 'Green Heron', 'Gold Lynx'][slot] })); let status: any = null, record: any = null;
   const common = { round: 1, players, hostKey: 'p0', seed, gate: true, clock: C, deliver: (key: string, m: any) => hub.send(key, { k: 'h', r: 1, m }), onStatus: (s: any) => { status = s; }, onEnd: (r: any) => { record = r; } }, moments = o.challenge ? [{ id: o.challenge.id, verb: 'find', seconds: o.challenge.is.seconds ?? 15, goal: 'x' }] : [];
@@ -121,7 +124,7 @@ export async function ride(o: Plan): Promise<Ran> {
   };
   C.setTimeout(frame, 5);
   const until = async (ok: () => unknown, ms: number): Promise<boolean> => { for (const end = C.T + ms; C.T < end; await C.advance(20)) if (ok()) return true; return !!ok(); }, sentBy = (i: number): number => bridges[i].stats.sent;
-  const out = (): Ran => { undo(); const pictures = smooth.pictures({ players: copies.filter((c) => c.alive).map((c) => ({ key: c.key, id: c.id })), since: from }); return { record, fails, issues: [...(record?.issues ?? status?.issues ?? []), ...bridges.flatMap((b) => b.issues)].map((i: any) => `${i.key}: ${i.problem}`), warnings: copies.flatMap((c) => c.lines.filter((l) => l.startsWith('[AIHub]'))), checks: smoothChecks({ pictures, mode }), pictures, rates, results: copies.map((c) => c.posts.find((m) => m.type === 'result') ?? null), copies, progress }; };
+  const out = (): Ran => { const pictures = smooth.pictures({ players: copies.filter((c) => c.alive).map((c) => ({ key: c.key, id: c.id })), since: from }); return { record, fails, issues: [...(record?.issues ?? status?.issues ?? []), ...bridges.flatMap((b) => b.issues)].map((i: any) => `${i.key}: ${i.problem}`), warnings: copies.flatMap((c) => c.lines.filter((l) => l.startsWith('[AIHub]'))), checks: smoothChecks({ pictures, mode }), pictures, rates, results: copies.map((c) => c.posts.find((m) => m.type === 'result') ?? null), copies, progress }; };
   let from = 0, rates: number[] = [];
   if (!(await until(() => status?.players?.length === n && status.players.every((p: any) => p.hello), 12000))) { fails.push('not every copy said hello'); return out(); }
   if (!(await until(() => status.players.every((p: any) => p.ready), 20000))) { fails.push('not every copy was ready'); return out(); }

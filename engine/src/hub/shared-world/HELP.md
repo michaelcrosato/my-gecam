@@ -16,7 +16,7 @@ export default game({ controls: 'walk', together: 'split-screen co-op 2-3', ... 
     s.gate.position.y = s.open * 2.2; s.scared = Math.max(0, s.scared - dt);
   },
   show(g, s) {                                     // 3. runs on every copy after each step, for each player: what follows from that for eyes, ears and hands
-    if (s.scared) { g.cam.shake(s.scared * 0.2); g.input.hum('heart', 0.3, 0.1); }
+    if (s.scared) g.cam.shake(s.scared * 0.2); g.input.hum('heart', s.scared ? 0.3 : 0, s.scared ? 0.1 : 0);
   },
 ```
 - **In the state travel** numbers, words, lists, `Map`, `Set`, plain objects, places, players, people, cars, things and the meshes `build` has made. A class of your own, a function and a variable outside of it do

@@ -105,7 +105,8 @@ fn cell(p: vec2f) -> vec4f { let i = vec2i(floor(p / ${FINE})); if (any(abs(vec2
 
   /** A number for this kind of ground in this colour, 0 where nothing lies. What one walks on is often something else than what one sees: then the sheet that is seen there tells the colour. */
   private soil(surface: Surface, object: Object3D | null, x: number, y: number, z: number): number {
-    const says = (object?.userData.soil as ((x: number, z: number) => { key: string; surface: Surface; tone: Tone; has?: Partial<Soil> }) | undefined)?.(x, z), id = says?.key ?? `${surface} ${object?.uuid ?? ''}`; let q = this.grounds.get(id); if (q === undefined) this.grounds.set(id, (q = this.ground(says?.surface ?? surface, object, x, y, z, says))); if (!q) return 0;
+    const says = (object?.userData.soil as ((x: number, z: number) => { key: string; surface: Surface; tone: Tone; has?: Partial<Soil> }) | undefined)?.(x, z), id = says?.key ?? `${surface} `; let list = this.grounds; if (!says && object) { const own = this.sheets.get(object); if (own) list = own; else this.sheets.set(object, (list = new Map())); }
+    let q = list.get(id); if (q === undefined) list.set(id, (q = this.ground(says?.surface ?? surface, object, x, y, z, says))); if (!q) return 0;
     const r = this.kinds.of(q.key); if (!r) return this.kinds.like(q.key.split(' ')[0]! + ' '); if (r.fresh) this.enter(r.n - 1, q); return r.n;
   }
   private ground(surface: Surface, object: Object3D | null, x: number, y: number, z: number, says?: { key: string; tone: Tone; has?: Partial<Soil> }): Ground | null {
@@ -116,7 +117,8 @@ fn cell(p: vec2f) -> vec4f { let i = vec2i(floor(p / ${FINE})); if (any(abs(vec2
   private enter(i: number, { spec, tone: t, turf }: Ground): void {
     this.table[i].set(t[0], t[1], t[2], turf ? 1 : 0); this.rows.set([spec.white ?? 0, spec.big ?? 1, spec.litter ?? 0, spec.mown ?? 0, spec.tufts ?? 0, spec.grains ?? 0, spec.stones ?? 0, spec.weeds ?? 0, spec.leaves ?? 0, spec.twigs ?? 0, spec.cracks ?? 0, spec.tall ?? 1], i * 12); this.newRows = true;
   }
-  private grounds = new Map<string, Ground | null>();
+  /** What each ground was found to be: by its own word, and for as long as there is the sheet it is seen on. */
+  private grounds = new Map<string, Ground | null>(); private readonly sheets = new WeakMap<Object3D, Map<string, Ground | null>>();
   private readonly kinds = new Kinds(MOST, () => { if (this.nearFor !== this.g.time) { this.nearFor = this.g.time; this.near.clear(); for (const { floor: { map } } of this.patches.values()) for (let o = 1; o < map.length; o += 4) if (map[o] > 0) this.near.add(map[o]); } return this.near; });
   private readonly near = new Set<number>(); private nearFor = NaN;
   private sheetAt(surface: Surface, x: number, y: number, z: number): Material | undefined {

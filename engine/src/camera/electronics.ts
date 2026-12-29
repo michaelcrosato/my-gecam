@@ -120,7 +120,7 @@ export class Electronics {
   /** By how many stops the picture would have to be brighter or darker for what lies beyond the glass to be bright, and its clouds and snow still to be there. */
   private outside(meter: Float32Array): number {
     const { lights } = this, table = tableOf(this.model.electronics.gamma); let n = 0; for (let i = 0; i < 768; i++) if (meter[i * 8 + 5] < 0.2) lights[n++] = 0.3 * meter[i * 8] + 0.59 * meter[i * 8 + 1] + 0.11 * meter[i * 8 + 2]; // nothing nearer than five metres in this cell
-    if (n < 60) return 9; const far = lights.subarray(0, n).sort(), high = far[Math.floor(n * 0.82)]; let lo = -9, hi = 9; const [mean, top] = this.model.film ? [0.4, 0.52] : [0.54, 0.74]; // too small a gap to look through: no opinion. A film's print is brighter than what the meter reckons with
+    if (n < 60) return 9; const far = lights.subarray(0, n).sort(), high = far[Math.floor(n * 0.82)]; let lo = -9, hi = 9; const [mean, top] = this.model.film ? [0.435, 0.565] : [0.585, 0.785]; // too small a gap to look through: no opinion. A film's print is brighter than what the meter reckons with
     for (let k = 0; k < 12; k++) { const mid = (lo + hi) / 2, m = 2 ** mid; let level = 0; for (let i = 0; i < n; i++) level += video(Math.min(far[i] * m, 1.2), table); if (level / n > mean || video(Math.min(high * m, 1.2), table) > top) hi = mid; else lo = mid; }
     return lo;
   }

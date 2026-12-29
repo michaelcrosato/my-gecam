@@ -9,7 +9,8 @@ import { tongue } from '../engine/src/core/tongue.ts';
 import { Door } from '../engine/src/place/buildings/doors.ts';
 import './flight-lab.ts'; // somebody who draws dials
 import { oval } from './labs/cars/route.ts';
-import { slab, V } from './seats-lab.ts';
+import { playRound } from '../engine/src/hub/play.ts';
+import { sessionOf, slab, V } from './seats-lab.ts';
 
 /** Nobody has anything against it: the hub, its client, the measure of how the others move, the engine. */
 function clean(r: Shared, what = ''): void {
@@ -135,6 +136,23 @@ describe('one world, several copies', () => {
     assert.ok(Math.abs(g.run.players[1].torch.battery - 0.35) < 0.02, 'the rules gave him a battery, and he has none'); assert.equal(state(h).said, null, 'nobody has answered');
   });
 
+  test('questions: the same one to two players, one in the very first step, one whose time runs out, one to everybody while somebody leaves', async () => {
+    const as = ['police_vest', 'man_denim_jacket', 'man_denim_jacket'], paper = (c: Copy): any => c.papers.find((p) => p.n === c.id + 1);
+    const two = await share({ n: 3, play: 3, spec: { build(g: any) { g.player.walk({ at: [0, 0], as }); const s: any = { all: [] }; g.after(1, () => { s.all = g.players.slice(1).map((p: any) => p.ui.ask('Ready?', { ok: 'Yes' })); }); return s; } }, each: (all, t) => { if (t > 1.5) for (const c of all.slice(1)) paper(c).answer('ok'); } }); assert.deepEqual([two.errors, two.fails], [[], []]); assert.deepEqual(state(two.copies[0]!).all.map((q: any) => q.value), ['ok', 'ok']);
+    for (const server of [false, true]) { const r = await share({ n: 2, play: 3, server, spec: { build(g: any) { g.player.walk({ at: [0, 0], as }); const s: any = { way: 0 }; g.run(function* () { const q = g.players[1].ui.ask('Which way?', { a: 'Left', b: 'Right' }); yield q; s.way = q.value; const p = g.players[1].ui.ask('And now?', { c: 'On', d: 'Back' }, { seconds: 1 }); yield p; s.late = p.value; }); return s; } }, each: (all, t) => { const him = paper(all[1]!); if (t > 1 && him.lastAsked && him.told.length < 9 && !him.did) { him.did = true; him.answer('b'); } if (t > 2 && him.lastAsked && !him.lastAsked.done) him.lastAsked.done = true; } }); assert.deepEqual([r.errors, r.fails], [[], []]); const s = state(r.copies.find((c) => c.world.decides)!); assert.equal(s.way, 'b'); assert.equal(s.late, null, 'nobody has answered: null, as on his own screen'); }
+    const left = await share({ n: 3, play: 4, leaves: { who: 1, at: 1.2 }, spec: { build(g: any) { g.player.walk({ at: [0, 0], as }); const s: any = { said: [] }; g.run(function* () { yield 0.5; for (const text of ['Which?', 'And then?']) { const q = g.ui.ask(text, { a: 'Amber', b: 'Blue' }); yield q; s.said.push(q.value); } }); return s; } }, each: ([h, , c], t) => { if (t > 2 && t < 2.02) assert.deepEqual([state(h!).said, paper(h!).lastAsked.done, paper(c!).lastAsked.done], [[], false, false], 'who has left has answered for everybody'); if (t > 2.1 && t < 2.12) paper(c!).answer('b'); if (t > 3 && t < 3.02) paper(h!).answer('a'); } }), [h, , c] = left.copies as [Copy, Copy, Copy];
+    assert.deepEqual([left.errors, left.fails], [[], []]); assert.deepEqual(state(h).said, ['b', 'a']); assert.ok(paper(c).lastAsked.done, 'the last question stays on his screen'); assert.deepEqual([...h.world.complaints, ...c.world.complaints], []);
+  });
+  test('whoever left while the worlds were still being made is not in them: nobody waits for him', async () => {
+    const { s } = sessionOf({ together: 'split-screen co-op 2', build(g: any) { g.player.walk(walk); } }), on: Record<string, (e: unknown) => void> = {}, client: any = { on(k: string, f: () => void) { on[k] = f; return () => {}; }, time: () => -Infinity, ready() {}, fail() {} };
+    s.screens = { show() {}, sign() {}, async loading() { await new Promise(setImmediate); on['leave']!({ id: 1, reason: 'left' }); } } as any; await playRound(s, client, { me: 0, host: 0, players: [{ id: 0, name: 'A', color: '' }, { id: 1, name: 'B', color: '' }], mode: 'shared-world', play: 'co-op', seed: 1, limitMs: 60000 }, () => undefined); const [a, b] = s.run.players as any[]; try { assert.deepEqual([a.gone, a.out, a.alive, b.gone, b.out], [false, false, true, true, true]); } finally { on['end']!({}); }
+  });
+  test('what the game does once is there at once: a gate that is hidden, a lamp that burns down, a loop somebody has begun and stops', async () => {
+    const heard: string[][] = [[], []]; let first = true, late = 9; const r = await share({ n: 2, play: 3, spec: { build(g: any) { g.player.walk(walk); const gate = g.world.add(slab(0, 1, -4, 1, 1, 1)); g.after(1, () => { gate.visible = false; g.players[1].torch = { on: true, battery: 1, drain: 1 / 480, at: 'camera' }; }); g.as(g.players[0], () => g.run(function* () { yield 1; const loop = g.sound.play('tv_static', { loop: true }); yield 0.5; loop.stop(); })); return { gate }; } }, each: (all, t) => {
+      if (first) { first = false; all.forEach((c, i) => c.run.common.set('sound', new Proxy({ play(id: string) { heard[i]!.push(id); return { done: false, stop() { heard[i]!.push('stop'); } }; } } as any, { get: (o, k) => o[k] ?? (() => undefined) }))); } if (!state(all[1]!).gate.visible) late = Math.min(late, t - 1);
+    } }); assert.deepEqual([r.errors, r.fails], [[], []]); assert.ok(late < 0.5, `the gate goes ${late.toFixed(2)} s late`); const [a, b] = r.copies.map((c) => c.run.players[1].torch); assert.equal(b.drain, a.drain); assert.ok(b.battery < 0.9975, 'it never runs down'); assert.deepEqual(heard, [['tv_static', 'stop'], ['tv_static', 'stop']]);
+  });
+
   test('he hits what he has seen, however late it is shown to him; the other copy decides the harm', async () => {
     const hits: string[] = []; let shots = 0, asked = 0, next = 1; const now = (t: number): boolean => { if (t < next) return false; next += 0.5; return true; }, o = once(); const r = await share({
       spec: { controls: 'shooter', build(g: any) { g.player.walk({ ...walk, health: 100 }); for (const p of g.players) p.weapons.give('pistol', { rounds: 15, spare: 30 }); const runner = g.people.add('woman_cardigan', { at: [-8, -9], facing: 90, health: 10000, name: 'Runner' }); g.run(function* () { for (;;) { yield runner.goTo([8, -9], { run: true }); yield runner.goTo([-8, -9], { run: true }); } }); g.weapons.onHit((h: any, by: any) => { if (h.person) hits.push(`${h.person.name} by ${by.n}`); }); return { runner }; } }, n: 2, play: 11,
@@ -182,7 +200,7 @@ describe('one world, several copies', () => {
         o(t, 2.9, () => { assert.ok(!A.planes[0].given && A.planes[1].given && B.planes[0].given && !B.planes[1].given && B.other.given); assert.ok(B.planes[1].thirst === 5 && Math.abs(B.planes[1].fuel - 0.4) < 0.02, `${B.planes[1].fuel}`); assert.ok(A.planes[0].fuel > 0.7); });
       },
     }), [h, g] = r.copies as [Copy, Copy]; assert.deepEqual([r.errors, r.fails, r.issues, r.warnings], [[], [], [], []]); gaps.sort((a, b) => a - b); assert.ok(gaps[Math.floor(gaps.length * 0.95)]! < 1.5, `${gaps[Math.floor(gaps.length * 0.95)]!.toFixed(2)} m apart at 200 km/h`);
-    const [A, B] = [state(h), state(g)]; assert.ok(B.late && B.late !== A.late && B.late.dice === A.late.dice, 'nobody sees the late one'); assert.ok(B.planes[1].engine.health < 0.1 && A.planes[1].engine.health > 0.1 ? B.planes[1].rpm < 2000 : true); 
+    const [A, B] = [state(h), state(g)]; assert.ok(B.late && B.late !== A.late && B.late.dice === A.late.dice, 'nobody sees the late one'); assert.ok(B.planes[1].engine.health < 0.1 && B.planes[1].rpm < 2000, `his engine has failed, and for himself it runs on: health ${B.planes[1].engine.health}, ${B.planes[1].rpm.toFixed(0)} turns`); 
     for (const p of r.pictures) assert.ok(!p.judged || (p.lag < 60 && p.still < 0.05), JSON.stringify(p));
   });
 
@@ -265,3 +283,15 @@ describe('one world, several copies', () => {
   });
 });
 void counted; void turn; void once; void log;
+describe('aircraft of the rules', () => {
+  before(load);
+  const two = (g: any): any[] => { g.props.material = g.props.flat = () => new MeshStandardMaterial(); return g.players.map((p: any, i: number) => { const a = g.vehicles.add('trainer', { at: [40 * i, 300, 0], speed: 55, pilot: false }); p.fly(a); return a; }); };
+  test('a pilot of its own sits in the same seat everywhere, whatever is told of him, also in one that comes later', async () => {
+    const r = await share({ n: 2, play: 4, spec: { controls: 'fly', build(g: any) { const v = two(g), a = g.vehicles.add('trainer', { at: [90, 300, 0], speed: 55, pilot: 'man_denim_jacket' }); g.run(function* () { yield 1; a.pilot.mood = 'angry'; g.vehicles.add('trainer', { at: [130, 300, 0], speed: 55, pilot: 'man_denim_jacket' }); }); return { v }; } } });
+    assert.deepEqual(r.errors, []); for (const c of r.copies) assert.deepEqual(c.run.people.all.map((p: any) => [c.run.things!.of(p), !!p.riding, p.mood]), [[1, true, 'angry'], [2, true, 'calm']], c.key);
+  });
+  test('what the rules break and mend in it is broken and mended where it is flown', async () => {
+    const r = await share({ n: 2, play: 6, spec: { controls: 'fly', build(g: any) { const v = two(g); g.run(function* () { yield 1; v[1].fail('engine', { seconds: 0.3 }); v[1].fail('leak', { seconds: 100 }); v[1].fail('electrics'); v[0].flight.wreck('it broke'); yield 1.5; v[1].mend('engine'); v[0].mend(); v[0].place([0, 300, 0], 0, 55); }); return { v }; } } });
+    assert.deepEqual(r.errors, []); for (const c of r.copies) { const [a, b] = state(c).v; assert.deepEqual([[...b.faults].sort(), b.engine.health, a.wrecked], [['electrics', 'leak'], 1, false], c.key); }
+  });
+});

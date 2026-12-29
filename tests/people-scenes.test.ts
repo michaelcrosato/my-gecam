@@ -12,6 +12,7 @@ import { search } from '../tools/lib/library.mjs';
 // @ts-ignore plain modules of the command line
 import { entry, listed, named } from '../tools/lib/person.mjs';
 import { lab as playing, load as arms } from './action-lab.ts';
+import { lens } from './helpers/lens.ts';
 import { ACTS } from '../engine/src/people/acts.ts';
 import { furTexture } from '../engine/src/people/fur.ts';
 import { J } from '../engine/src/people/rig.ts';
@@ -215,6 +216,20 @@ describe('a crowd in a street', () => {
   });
 });
 
+describe('a crowd that hears a shot', () => {
+  const man = ['man_denim_jacket'];
+  test('runs from it, also whoever was on his way there; one that has been taken away hears nothing and is kept by nobody, and put back it is there again', () => {
+    const l = lab(), q = l.people; q.crowd({ area: { from: [-40, -40], to: [40, 40] }, count: 6, ids: man }); l.run(4); for (const m of q.crowds[0]!.members as any[]) { if (m.motion !== m.walk) continue; const at = V(m.goalX, 1, m.goalZ), far = (): number => Math.hypot(m.x - at.x, m.z - at.z); if (far() < 14) continue; q.noise(at, 1, 'shot'); const was = far(); l.run(5); assert.ok(far() > was - 1.5, `from ${was.toFixed(0)} to ${far().toFixed(0)} m`); break; }
+    const roots = [0, 1, 2].map(() => q.crowd({ area: { round: [0, 0], radius: 9 }, count: 9, doing: 'cheer', ids: man })), all = q.crowds.slice(1); for (const o of roots) l.g.world.remove(o); assert.equal(q.crowds.length, 1 as number); q.noise(V(0, 1, 0), 1, 'shot'); assert.ok(all.every((c) => c.members.every((m: any) => !(m.flee > 0)))); l.g.scene.add(roots[1]!); assert.ok(q.crowds.length === 2 && q.crowds[1] === all[1]);
+  });
+  test('hears every shot of a player, whatever is left in his gun and whoever else is there, and takes loading it for none', () => {
+    for (const [what, flees] of [['fire', true], ['endless', true], ['reload', false]] as const) { const { g, w, press, run } = playing({ body: 'police_vest', controls: 'shooter' }); Object.assign(g.engine.view, lens()); g.engine.extra = []; g.engine.faces = 'shown'; g.people.crowd({ area: { round: [2, -6], radius: 3 }, count: 6, doing: 'stand', ids: man }); w.give('revolver', { rounds: 5, spare: 1 }); g.cheat.endless = what === 'endless'; run(0.6); press(what === 'reload' ? 'reload' : 'fire'); run(3); assert.equal(g.people.crowds[0].members.some((m: any) => m.flee > 0), flees, what); }
+  });
+  test('writes only the shadows of those who have moved', () => {
+    const l = lab(), root = l.people.crowd({ area: { round: [0, 0], radius: 20 }, count: 60, doing: 'cheer', ids: man }), s = root.getObjectByName('crowd rays') as THREE.InstancedMesh; l.run(0.2); l.people.frame(DT); let n = 0; const put = s.setMatrixAt.bind(s); s.setMatrixAt = (i, m) => { n++; return put(i, m); }; for (let k = 0; k < 20; k++) { l.run(DT); l.people.frame(DT); } assert.equal(n, 0); (l.people.crowds[0]!.members[7] as any).y += 0.3; l.run(DT); l.people.frame(DT); assert.equal(n, 1);
+  });
+});
+
 describe('a crowd before the lens', () => {
   /** A camera of 48 degrees at (x, z) that looks along `heading`, as the engine keeps it for each picture that is taken. */
   const shooting = (x: number, z: number, heading: number, height = 540) => { const c = new THREE.PerspectiveCamera(37, 4 / 3, 0.05, 1000); c.position.set(x, 1.6, z); c.rotation.y = (-heading * Math.PI) / 180; c.updateProjectionMatrix(); c.updateMatrixWorld(true); return { camera: c, lighting: { height }, shape: TV }; };
@@ -245,6 +260,11 @@ describe('a crowd before the lens', () => {
         if (turned > -0.36) { shown++; if (!m.known?.visible) bare++; } else if (turned < -0.6) backs++;
       }
     } assert.ok(shown > 300 && backs > 100, `${shown} faces, ${backs} backs`); assert.equal(bare, 0, `${bare} of ${shown} faces have been named to nobody`);
+  });
+  test('of a dense crowd before one lens the farther faces are named as well', () => {
+    const l = lab(3); l.g.engine.faces = 'blocks'; const [{ camera: v, shape }] = takes(l, shooting(0, 9, 0, 324)); l.people.crowd({ area: { from: [-4.5, -4], to: [4.5, 4.5] }, count: 110, doing: 'stand', look: [0, 9], ids: IDS }); l.people.frame(DT); const c = l.people.crowds[0]!; let shown = 0, bare = 0;
+    for (const m of c.members) { const h = (c as any).head(m) as THREE.Matrix4, e = m.kind.face.eyes.clone().applyMatrix4(h), q = e.clone().applyMatrix4(v.matrixWorldInverse), P = v.projectionMatrix.elements; if (V(0, 0, 1).transformDirection(h).dot(v.position.clone().sub(e).normalize()) < -0.36 || q.z > -0.3 || Math.abs(q.x * P[0]!) > -q.z || Math.abs(q.y * P[5]!) > -q.z || (0.1 * shape.lines * P[5]!) / -q.z < 10) continue; shown++; if (!m.known?.visible) bare++; }
+    assert.ok(shown > 64, `only ${shown} faces in the picture`); assert.equal(bare, 0, `${bare} of ${shown} faces have been named to nobody`);
   });
   test('taken out of the world it rests, and put back it goes on', () => {
     const l = lab(4), o = l.people.crowd({ area: { round: [0, 0], radius: 12 }, count: 30, doing: 'walk', ids: IDS }), all = l.people.crowds[0]!.members, places = () => all.map((m) => [m.x, m.z].join()).join(' '); takes(l, shooting(0, 12, 0)); l.run(3); l.people.frame(DT); const was = places(); l.g.world.remove(o); l.run(3); l.people.frame(DT); assert.equal(places(), was); l.g.scene.add(o); l.run(3); l.people.frame(DT); assert.notEqual(places(), was);

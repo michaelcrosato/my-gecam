@@ -2,6 +2,7 @@ import { Vector3 } from 'three/webgpu';
 import type { Facing, Game, Place } from '../../contract.ts';
 import { options } from '../../core/errors.ts';
 import type { Random } from '../../core/random.ts';
+import type { World } from '../../world/index.ts';
 import { type BuiltHouse, type Construction, construct, placeOf } from './assemble.ts';
 import { maybe } from './doors.ts';
 import type { State } from './furnish.ts';
@@ -183,7 +184,7 @@ function suburb(c: Construction, o: YardPlan, G: Garden, X0: number, X1: number)
   park(c, cars, spots.slice(0, o.cars), y, r);
 }
 /** Parked cars, if the library has any. */
-export function park(c: Construction, ids: readonly string[], spots: readonly [number, number, number][], y: number, r: Random): void { if (!spots.length) return; const have = ids.filter((i) => c.look.has(i)); if (!have.length) return; for (const [x, z, f] of spots) { const p = c.root.localToWorld(new Vector3(x, y + 0.02, z)), turn = 180 - (c.root.rotation.y * 180) / Math.PI - 180; maybe(() => { c.g.vehicles.add(r.pick(have), { at: [p.x, p.y, p.z], facing: f + turn + r.bell(1), parked: true }); }); } }
+export function park(c: Construction, ids: readonly string[], spots: readonly [number, number, number][], y: number, r: Random): void { if (!spots.length) return; const have = ids.filter((i) => c.look.has(i)); if (!have.length) return; for (const [x, z, f] of spots) { const p = c.root.localToWorld(new Vector3(x, y + 0.02, z)), turn = 180 - (c.root.rotation.y * 180) / Math.PI - 180; maybe(() => { const car = c.g.vehicles.add(r.pick(have), { at: [p.x, p.y, p.z], facing: f + turn + r.bell(1), parked: true }); (c.g.world as World).tied(c.root, () => { if (car.parked) car.remove(); }); }); } } // one that somebody has taken meanwhile is his
 
 /** Straight road along x with camber, gutters, kerbs, strips of grass and pavements. */
 export function roadway(b: Builder, solids: Solids, look: Look, r: Random, o: { x0: number; x1: number; z0: number; width: number; y: number; walk: number; verge: number; road: any; slab: any; grass: any; line?: string | null }): void {

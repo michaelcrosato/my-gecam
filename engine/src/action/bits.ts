@@ -46,12 +46,12 @@ export class Bits {
   }
 
   /** Throws one piece. `scale` in metres: thickness and length as the kind has them (cases: diameter, length, diameter). */
-  add(k: BitKind, p: Vector3, vel: Vector3, scale: Vector3, rnd: () => number, o: { color?: Color; bounce?: number; spin?: number; floor?: number; surface?: Surface; facing?: Quaternion; drag?: number } = {}): void {
+  add(k: BitKind, p: Vector3, vel: Vector3, scale: Vector3, rnd: () => number, o: { color?: Color; bounce?: number; spin?: number; floor?: number; /** That floor is only what lies below all of them: each asks for its own as soon as it is its turn. */ guess?: boolean; surface?: Surface; facing?: Quaternion; drag?: number } = {}): void {
     const pool = this.pools[k], i = pool.next++ % ROOM[k], b = this.bits[k][i], s = o.spin ?? 25;
     b.p.copy(p); b.v.copy(vel); b.s.copy(scale); b.w.set((rnd() - 0.5) * s, (rnd() - 0.5) * s, (rnd() - 0.5) * s);
     if (o.facing) b.q.copy(o.facing); else b.q.set(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).normalize();
     b.bounce = o.bounce ?? 0.35; b.drag = o.drag ?? 0.1; b.moving = true; b.landed = 0; b.settle = -1; b.age = 0; b.floor = o.floor ?? -1e4; b.surface = o.surface ?? 'concrete';
-    b.checked.set(o.floor === undefined ? 1e9 : p.x, 0, p.z);
+    b.checked.set(o.floor === undefined || o.guess ? 1e9 : p.x, 0, p.z);
     if (o.color) { pool.mesh.setColorAt(i, o.color); pool.mesh.instanceColor!.needsUpdate = true; }
     this.put(pool, i, b);
   }

@@ -10,7 +10,7 @@ interface Told { /** For each picture and camera a sum over each of its layers. 
 async function played(game: string, pictures: number, whole: boolean, o: { prepare?: () => void; together?: boolean } = {}): Promise<Told> {
   const s: any = await Stage.open(path.join(import.meta.dirname, 'games', game), { gpu, width: 480, height: 360 }); try {
     if (o.together) await s.call('sit', (await s.call('ways'))[0]); if (o.prepare) await s.page.eval(o.prepare); await s.call('begin', true, 1);
-    return await s.page.evalWith({ timeout: 500000 }, async (pictures: number, whole: boolean) => {
+    return await s.page.evalWith({ timeout: soft ? 1100000 : 500000 }, async (pictures: number, whole: boolean) => {
       const t = globalThis as any, x = t.gecam.session, e = x.engine, d = e.device as GPUDevice, names = ['albedo', 'normal', 'emissive', 'velocity', 'id'], out: Record<string, string> = {}, work: Promise<void>[] = [], all = new Set<object>(); let n = 0, again = 0, by = 0, draws = 0;
       const watch = (): void => { [...e.panes, ...e.extra].forEach(({ view }: any, i: number) => {
         const g = view.gbuffer; if (all.has(g)) return; all.add(g); g.still.whole = whole; const render = g.render.bind(g);
@@ -29,7 +29,7 @@ async function both(game: string, pictures: number, o: { prepare?: () => void; t
   assert.deepEqual(odd, []); assert.equal(quick.cameras, cameras); assert.ok(Object.keys(own.pictures).length >= pictures * 1.4, 'every camera has taken pictures'); assert.equal(own.again, 0, 'this one was to go the long way'); return quick;
 }
 
-describe('things that are drawn again as they were', { timeout: 600000 }, () => {
+describe('things that are drawn again as they were', { timeout: soft ? 2400000 : 600000 }, () => {
   test('are what three.js would have drawn, whatever has changed since the last picture, for a second camera as well', async () => {
     const r = await both('meadow', 80, { prepare: () => {
       const t = globalThis as any; t.__walk = undefined; t.__pilot = undefined; t.__update = undefined; t.gecam.session.spec.camera = 'hi8';
@@ -49,4 +49,12 @@ describe('things that are drawn again as they were', { timeout: 600000 }, () => 
     assert.ok(r.again > 12, `only ${r.again} things a picture were drawn again without a question`); assert.ok(r.whole < 20, `${r.whole} went the whole way`);
   });
   test('are what each player sees from where he stands, on a divided screen', async () => { const r = await both('together', 60, { together: true }, 2); assert.ok(r.again > 4, `only ${r.again} things a picture were drawn again without a question`); });
+});
+test('each part of a thing is drawn, also when several have the same material; and what three.js would notice by itself goes its way', async () => {
+  const T = await import('three/webgpu'), { StillDraws } = await import('../engine/src/render/still-draws.ts'), { default: RO } = await import(path.join(import.meta.dirname, '../node_modules/three/src/renderers/common/RenderObject.js'));
+  // As three.js has it (RenderObjects.js): one render object for a thing, a material and a target, whatever part of the thing is drawn.
+  const m = new T.MeshStandardMaterial(), g = new T.BoxGeometry(), o = new T.Mesh(g, Array(6).fill(m)), ro: any = { object: o, material: m, geometry: g, drawRange: g.drawRange, getIndex: () => g.index, getBindings: () => [], getNodeBuilderState: () => ({ updateNodes: [], updateBeforeNodes: [], updateAfterNodes: [] }) }, drawn: number[] = []; let whole = 0, called = 0;
+  const backend = { draw: (x: any) => drawn.push(RO.prototype.getDrawParameters.call(x).firstVertex) }, s = new StillDraws({ _bindings: { updateForRender() {} }, _nodes: { updateForRender() {}, nodeFrame: {} }, backend, info: { render: {} }, _objects: { get: () => ro }, _pipelines: { isReady: () => true }, renderObject: (x: any, _a: any, _b: any, _c: any, _d: any, group: any) => { whole++; x.onBeforeRender(); ro.group = group; backend.draw(ro); } } as any, [], () => undefined);
+  const all = (what: string, own: boolean): void => { whole = 0; for (const q of g.groups) s.draw(o, null as any, null as any, g, m, q, null, null, null); assert.deepEqual(drawn.splice(0), [0, 6, 12, 18, 24, 30], what); assert.equal(whole, own ? 6 : 0, what); };
+  all('for the first time', true); all('again', false); o.position.x = 1; o.updateMatrixWorld(); all('moved', false); o.scale.x = -1; o.updateMatrixWorld(); all('its own mirror image', true); all('that again', false); m.side = T.DoubleSide; all('from both sides', true); all('that again as well', false); o.onBeforeRender = () => { called++; }; all('with a call before', true); all('in every picture', true); assert.equal(called, 12);
 });

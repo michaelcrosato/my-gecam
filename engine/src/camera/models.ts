@@ -1,3 +1,5 @@
+import { choose, fail } from '../core/errors.ts';
+
 /** Every number here describes a machine: a lens, a sensor, camera electronics, a tape or film stock. */
 
 export interface LensSpec {
@@ -93,7 +95,7 @@ export interface TapeSpec {
   lines: number;
   /** How far black sits above black, as a fraction of white. */
   lift: number;
-  /** Colour arriving late, in samples; colour phase error in degrees. */
+  /** Colour arriving late, in samples; colour phase error in radians: 0.03 is much. */
   chromaDelay: number;
   phase: number;
   peak: number;
@@ -213,3 +215,9 @@ export const MODELS = {
 } satisfies Record<string, CameraModel>;
 
 export type CameraId = keyof typeof MODELS;
+/** A machine by its name, or one of a game's own: that has to have all of its parts, and either a tape or a film. */
+export function checked(where: string, model: CameraId | CameraModel): CameraModel {
+  if (typeof model === 'string') return choose(where, 'camera', model, MODELS); const m = model as Partial<CameraModel> | null, lacks = (['lens', 'sensor', 'electronics', 'copy'] as const).filter((k) => typeof m?.[k] !== 'object');
+  if (!m || lacks.length || (!m.tape && !m.film) || !(m.rate! > 0)) fail(where, m && typeof m === 'object' ? `the camera has no ${lacks[0] ?? (m.rate! > 0 ? 'tape and no film' : 'rate')}` : 'that is no camera', "change one there is: import { MODELS } from 'gecam', then { ...MODELS.vhs, lens: { ...MODELS.vhs.lens, fov: 60 } }; or say its name: 'vhs'.");
+  return m as CameraModel;
+}

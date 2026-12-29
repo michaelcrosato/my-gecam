@@ -9,36 +9,35 @@ export const low = (ms, part) => { const s = [...ms].sort((a, b) => b - a); retu
 /** From when the page asked for each picture, and whether there was a new one, to how long each of them stood there: a refresh without a new one counts for the last. */
 export function stands(rows) { const out = []; let since = 0; for (const [ms, fresh] of rows) { since += ms; if (fresh) { out.push(since); since = 0; } } return out.slice(1); }
 
-/** The page in a browser of its own, which knows nothing of the engine's tools. `home`: where it keeps what it remembers from one visit to the next. */
-async function visit(html, home, fn, { throttle = 1, soft = false } = {}) {
+/** The page in a browser of its own, which knows nothing of the engine's tools. `home`: where it keeps what it remembers from one visit to the next; and that goes by the address as well, so `url` is the same each time. */
+async function visit(url, home, fn, { throttle = 1, soft = false } = {}) {
   const shaders = path.join(home, 'shaders'); fs.mkdirSync(shaders, { recursive: true });
-  const b = await launch({ gpu: soft ? 'swiftshader' : undefined, timeout: 240000, args: ['--disable-dawn-features=timestamp_quantization', `--user-data-dir=${path.join(home, 'profile')}`], env: { __GL_SHADER_DISK_CACHE: '1', __GL_SHADER_DISK_CACHE_PATH: shaders, __GL_SHADER_DISK_CACHE_SKIP_CLEANUP: '1' } });
-  const s = await serve(ROOT, { isolated: true, handler: async (_q, r, url) => { if (url.pathname !== '/game.html') return false; r.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cross-origin-opener-policy': 'same-origin', 'cross-origin-embedder-policy': 'require-corp' }).end(html); return true; } }); // alone in its process it may know the time to 5 microseconds
+  const b = await launch({ gpu: soft ? 'swiftshader' : undefined, timeout: 240000, profile: path.join(home, 'profile'), args: ['--disable-dawn-features=timestamp_quantization'], env: { __GL_SHADER_DISK_CACHE: '1', __GL_SHADER_DISK_CACHE_PATH: shaders, __GL_SHADER_DISK_CACHE_SKIP_CLEANUP: '1' } });
   try {
-    const p = await b.newPage({ hook: false, width: 1920, height: 1080 }); await p.send('Page.addScriptToEvaluateOnNewDocument', { source: PROBE }); if (throttle > 1) await p.send('Emulation.setCPUThrottlingRate', { rate: throttle }); void p.goto(s.url + 'game.html', { timeout: 240000 }).catch(() => {});
+    const p = await b.newPage({ hook: false, width: 1920, height: 1080 }); await p.send('Page.addScriptToEvaluateOnNewDocument', { source: PROBE }); if (throttle > 1) await p.send('Emulation.setCPUThrottlingRate', { rate: throttle }); void p.goto(url, { timeout: 240000 }).catch(() => {});
     for (const t = Date.now(); !(await p.eval(() => globalThis.__speed?.at.title ?? null).catch(() => null)); await wait(20)) { if (p.errors.length) throw new Error(p.errors[0].text); if (Date.now() - t > 240000) throw new Error('its title did not come within four minutes'); } return await fn(p);
-  } finally { await b.close(); await s.close(); }
+  } finally { await b.close(); }
 }
 /** Seconds until the title is there, and from the button until the game is. */
-const starts = (html, home, o) => visit(html, home, async (p) => {
+const starts = (url, home, o) => visit(url, home, async (p) => {
   const title = await p.eval(() => __speed.at.title); await wait(1500);
   const play = await p.evalWith({ timeout: 60000 }, () => new Promise((done) => { const s = __gecamSession, t = performance.now(), key = (type) => (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent(type, { code: 'Enter', key: 'Enter', bubbles: true })), look = () => (s.phase === 'play' && s.engine.view.index > 3 ? done(performance.now() - t) : requestAnimationFrame(look)); key('keydown'); setTimeout(() => key('keyup'), 60); setTimeout(() => done(NaN), 40000); look(); }));
   return { title: title / 1000, play: play / 1000 };
 }, o);
-/** The game in real time: the page asks for pictures as the screen does, and the autopilot plays. `light`: with less light, as on a phone. */
-const plays = (html, home, seconds, { light = false, ...o }) => visit(html, home, async (p) => {
+/** The game in real time: the page asks for pictures as the screen does, and the autopilot plays the world a player gets first. `light`: with less light, as on a phone; whoever comes after that gets the usual one again. */
+const plays = (url, home, seconds, { light = false, ...o }) => visit(url, home, async (p) => {
   await p.evalWith({ timeout: 120000 }, async (light) => {
-    const s = __gecamSession, e = s.engine; if (light) s.settings.set('detail', 'light'); s.replays = false; s.scene = null; await s.begin(false, 1); s.selfPlay(); if (!s.looping) s.loop();
+    const s = __gecamSession, e = s.engine; if (light) s.settings.set('detail', 'light'); s.replays = false; s.scene = null; await s.begin(false, typeof s.spec.seed === 'number' ? s.spec.seed : 1); s.selfPlay(); if (!s.looping) s.loop();
     const rows = (globalThis.__rows = []), turn = s.turn.bind(s); let last = performance.now(); s.turn = (now, seen) => { const t = performance.now(), i = e.view.index, spot = __speed.spot; turn(now, seen); rows.push([t - last, e.view.index - i, performance.now() - t, s.run.time, __speed.spot - spot]); last = t; };
   }, light);
   for (const t = Date.now(); Date.now() - t < seconds * 1000 && !(await p.eval(() => !!__gecamSession.run.over)); ) await wait(500);
-  const { rows, rate } = await p.eval(() => ({ rows: __rows.slice(30), rate: __gecamSession.engine.view.model.rate })), ms = stands(rows), work = rows.map((x) => x[2]), slow = rows.filter((x) => x[2] > 25).sort((a, b) => b[2] - a[2]).slice(0, 5).map((x) => ({ at: +x[3].toFixed(2), ms: +x[2].toFixed(0), ...(x[4] ? { spot: x[4] } : {}) }));
+  const { rows, rate } = await p.eval(() => ({ rows: __rows.slice(30), rate: __gecamSession.engine.view.model.rate })); if (light) await p.eval(() => localStorage.clear()); const ms = stands(rows), work = rows.map((x) => x[2]), slow = rows.filter((x) => x[2] > 25).sort((a, b) => b[2] - a[2]).slice(0, 5).map((x) => ({ at: +x[3].toFixed(2), ms: +x[2].toFixed(0), ...(x[4] ? { spot: x[4] } : {}) }));
   return { rate, fps: 1000 / mean(ms), low1: low(ms, 0.01), low01: low(ms, 0.001), longest: Math.max(...ms), page: mean(work), page99: share(work, 0.99), slow };
 }, o);
 /** The same run picture by picture, one after the other: what each costs the page and the card, and so how many there could be if no screen held them back. */
-const costs = (html, home, seconds, o) => visit(html, home, async (p) => {
+const costs = (url, home, seconds, o) => visit(url, home, async (p) => {
   const { rows, passes } = await p.evalWith({ timeout: 1800000 }, async (seconds) => {
-    const s = __gecamSession, e = s.engine, rows = [], passes = {}; s.stop(); s.replays = false; s.asPlayer = true; s.scene = null; await s.begin(true, 1); s.stop();
+    const s = __gecamSession, e = s.engine, rows = [], passes = {}; s.stop(); s.replays = false; s.asPlayer = true; s.scene = null; await s.begin(true, typeof s.spec.seed === 'number' ? s.spec.seed : 1); s.stop();
     for (let step = 0, n = 0; !s.run.over && s.run.time < seconds; ) { const a = performance.now(); s.step(); const b = performance.now(); step += b - a; if (!e.due) continue; __speed.open(); const t = performance.now(), done = e.draw(), page = step + performance.now() - t, g = __speed.shut(); await done; const card = await g; await e.device.queue.onSubmittedWorkDone(); step = 0; if (++n > 60) { rows.push([page, card?.busy ?? NaN]); for (const [l, ms] of card?.passes ?? []) passes[l] = (passes[l] ?? 0) + ms; } }
     return { rows, passes };
   }, seconds), card = rows.map((x) => x[1]).filter(Number.isFinite), both = rows.map(([a, b]) => Math.max(a, b || 0));
@@ -48,14 +47,15 @@ const costs = (html, home, seconds, o) => visit(html, home, async (p) => {
 /** All of it. Gives numbers: load { title, again, play } in seconds, live and weak as `plays`, costs as `costs`. */
 export async function speedOf(html, { seconds = 60, runs = 3, soft = false, say = () => {} } = {}) {
   const middle = (l) => share(l.filter(Number.isFinite), 0.5), homes = [], home = () => { const h = fs.mkdtempSync(path.join(os.tmpdir(), 'gecam-speed-')); homes.push(h); return h; }, o = { soft };
+  const s = await serve(ROOT, { isolated: true, handler: async (_q, r, u) => { if (u.pathname !== '/game.html') return false; r.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cross-origin-opener-policy': 'same-origin', 'cross-origin-embedder-policy': 'require-corp' }).end(html); return true; } }), url = `${s.url}game.html`; // alone in its process it may know the time to 5 microseconds
   try {
-    const first = [], again = []; for (let i = 0; i < runs; i++) { const h = home(); first.push(await starts(html, h, o)); again.push(await starts(html, h, o)); } const load = { title: middle(first.map((x) => x.title)), again: middle(again.map((x) => x.title)), play: middle(again.map((x) => x.play)) }; say(`load   the title is there after ${load.title.toFixed(1)} s, on the next visit after ${load.again.toFixed(1)} s; the game ${load.play.toFixed(1)} s after the button`);
+    const first = [], again = []; for (let i = 0; i < runs; i++) { const h = home(); first.push(await starts(url, h, o)); again.push(await starts(url, h, o)); } const load = { title: middle(first.map((x) => x.title)), again: middle(again.map((x) => x.title)), play: middle(again.map((x) => x.play)) }; say(`load   the title is there after ${load.title.toFixed(1)} s, on the next visit after ${load.again.toFixed(1)} s; the game ${load.play.toFixed(1)} s after the button`);
     const h = homes[0], told = (x) => `${x.fps.toFixed(1)} pictures a second of ${x.rate}, 1 % low ${x.low1.toFixed(0)}, 0.1 % low ${x.low01.toFixed(0)}, the longest stood ${x.longest.toFixed(0)} ms; the page works ${x.page.toFixed(1)} ms on one (99 %: ${x.page99.toFixed(0)})`;
-    const live = await plays(html, h, seconds, o); say(`play   ${told(live)}`); for (const x of live.slow) say(`       ${x.ms} ms of work in one picture, ${x.at} s into the run${x.spot ? `: ${x.spot} shaders were built on the spot` : ''}`);
-    const weak = await plays(html, h, Math.round(seconds * 0.6), { ...o, light: true, throttle: 4 }); say(`weak   ${told(weak)}   (light mode, a processor four times as slow)`);
-    const each = await costs(html, h, Math.round(seconds * 0.5), o); say(`card   ${each.card === null ? 'it tells no times' : `${each.card.toFixed(1)} ms a picture (99 %: ${each.card99.toFixed(1)}): ${Object.entries(each.passes).slice(0, 7).map(([l, ms]) => `${l} ${ms.toFixed(1)}`).join(', ')}`}; without a screen's limit ${each.could.toFixed(0)} pictures a second, at best ${each.best.toFixed(0)}`);
+    const live = await plays(url, h, seconds, o); say(`play   ${told(live)}`); for (const x of live.slow) say(`       ${x.ms} ms of work in one picture, ${x.at} s into the run${x.spot ? `: ${x.spot} shaders were built on the spot` : ''}`);
+    const weak = await plays(url, h, Math.round(seconds * 0.6), { ...o, light: true, throttle: 4 }); say(`weak   ${told(weak)}   (light mode, a processor four times as slow)`);
+    const each = await costs(url, h, Math.round(seconds * 0.5), o); say(`card   ${each.card === null ? 'it tells no times' : `${each.card.toFixed(1)} ms a picture (99 %: ${each.card99.toFixed(1)}): ${Object.entries(each.passes).slice(0, 7).map(([l, ms]) => `${l} ${ms.toFixed(1)}`).join(', ')}`}; without a screen's limit ${each.could.toFixed(0)} pictures a second, at best ${each.best.toFixed(0)}`);
     return { load, live, weak, costs: each };
-  } finally { for (const h of homes) fs.rmSync(h, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); }
+  } finally { await s.close(); for (const h of homes) fs.rmSync(h, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); }
 }
 /**
  * Now and earlier, side by side. The same page measured twice differs as well: by so many per cent (the last number of each row) nothing is said about it. How low it falls hangs on a few pictures out of thousands and differs most;

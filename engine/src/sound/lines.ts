@@ -12,17 +12,21 @@ interface Entry { voice: string; how: Manner; text: string; radio?: LinkId | Roo
 Assets.loader('lines', async (item: LibraryItem, get) => {
   const out = new Map<string, Clip>(), all = (item.data ?? {}) as Record<string, Entry>;
   await Promise.all(Object.keys(item.files).map(async (key) => { const c = new Clip(`line ${key}`, { spl: 63, pa: 0.1 }, await measured(await decode(await get(key), RATE), RATE), RATE, true), r = all[key]?.radio; out.set(key, c);
-    if (r) { const [how, signal] = wayOf(r); keep(c, r, await tapeAside('sent', c.samples!.length * 8, () => [[c.samples!, c.rate, how, signal, c.num, STEPS]]).result); } // a radio is worked out once, and here nobody waits for it
+    if (r) { const [how, signal] = wayOf(r); keep(c, r, await tapeAside('sent', c.samples!.length * 8, () => [[c.samples!, c.rate, how, signal, chance(c), STEPS]]).result); } // a radio is worked out once, and here nobody waits for it
   }));
   return out;
 });
-const radios = new Map<string, Clip>();
-/** The same recording as a radio, a telephone or a loudspeaker gives it, or as it was spoken in a commentary booth. Made once and kept as long as the page lives. */
+const radios = new WeakMap<Clip, Map<LinkId | RoomId, Clip>>();
+/** The same recording as a radio, a telephone or a loudspeaker gives it, or as it was spoken in a commentary booth. Made once and kept as long as the recording itself. */
 export function through(c: Clip, link: LinkId | RoomId): Clip {
-  const have = radios.get(`${link}:${c.num}`); if (have) return have; if (!c.samples) return c;
-  const [how, signal] = wayOf(link); return keep(c, link, tape.sent(c.samples, c.rate, how, signal, c.num, STEPS));
+  const have = radios.get(c)?.get(link); if (have) return have; if (!c.samples) return c;
+  const [how, signal] = wayOf(link); return keep(c, link, tape.sent(c.samples, c.rate, how, signal, chance(c), STEPS));
 }
-function keep(c: Clip, link: LinkId | RoomId, m: Measured): Clip { const r = new Clip(`${c.id} (${link})`, { ...c.info, takes: undefined }, m, c.rate, true); radios.set(`${link}:${c.num}`, r); return r; }
+function keep(c: Clip, link: LinkId | RoomId, m: Measured): Clip { const r = new Clip(`${c.id} (${link})`, { ...c.info, takes: undefined }, m, c.rate, true); let all = radios.get(c); if (!all) radios.set(c, (all = new Map())); all.set(link, r); return r; }
+/** The numbers of a recording and of all that was made of it. */
+export const kept = (c: Clip): number[] => [c.num, ...[...(radios.get(c)?.values() ?? [])].map((r) => r.num)];
+/** What a set's hiss and gaps go by: the recording itself. Its number would be another one in the next run on the same page, and how loud it is with it. */
+const chance = (c: Clip): number => { const x = c.samples!; let h = x.length; for (let i = 4; i < x.length; i += 331) h = (Math.imul(h, 31) + x[i]!) | 0; return ((h >>> 0) % 65521) + 1; };
 
 /** Could the one be heard in the other's place? Never a man for a woman or a woman for a man, nor a grown-up for a child. */
 const alike = (a: string, b: string): boolean => { const [p, q] = [CAST[a as keyof typeof CAST], CAST[b as keyof typeof CAST]]; return !p || !q || (p[0] === q[0] && p[1] < 13 === q[1] < 13); };

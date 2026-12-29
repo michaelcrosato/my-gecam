@@ -4,7 +4,13 @@ import { describe, test } from 'node:test';
 import * as THREE from 'three/webgpu';
 import { Bot } from '../engine/src/core/autopilot.ts';
 import { game } from '../engine/src/core/game.ts';
+import { MODELS } from '../engine/src/camera/models.ts';
+import { crew, hire } from '../engine/src/core/aside.ts';
+import { Readings } from '../engine/src/core/readings.ts';
+import { Scripts, type Wait } from '../engine/src/core/script.ts';
+import { report } from '../engine/src/core/report.ts';
 import { Saved } from '../engine/src/core/saved.ts';
+import { memory, Store } from '../engine/src/core/store.ts';
 import { presets } from '../engine/src/input/presets.ts';
 import { World } from '../engine/src/world/index.ts';
 import { rig } from './helpers/input.ts';
@@ -26,7 +32,20 @@ function lab(walls: [number, number, number, number][] = [], film?: THREE.Vector
   return { g, bot, player, input: r.input, go(seconds: number, plan: (b: Bot) => void) { for (let i = 0; i < seconds * 60; i++) step(plan); } };
 }
 
+describe('sequences', () => {
+  /** In which step each part of it runs. */
+  const steps = (waits: (tick: () => number) => Wait[], n = 200): number[] => { const s = new Scripts(), at: number[] = []; let tick = 0; s.run(function* () { for (const w of waits(() => tick)) { yield w; at.push(tick); } }); for (tick = 1; tick <= n; tick++) s.step(DT); return at; };
+  test('a wait takes at least a step, also right after a condition, so what is switched on for a moment is on for one', () => {
+    assert.deepEqual(steps((t) => [() => t() === 5, DT, DT]), [5, 6, 7]); const done = { done: false }; assert.deepEqual(steps((t) => [() => { if (t() === 3) done.done = true; return done.done; }, done, 0.001, () => true, 0.001]), [3, 3, 4, 4, 5]); assert.deepEqual(steps(() => [DT, DT]), [2, 3], 'and at the beginning');
+  });
+  test('longer ones end when they always did, and none at all waits for nothing', () => { assert.deepEqual(steps((t) => [0.5, () => t() === 60, 1, 0.25]), [31, 60, 118, 133]); assert.deepEqual(steps((t) => [() => t() === 5, 0]), [5, 5]); });
+});
+
 describe('the autopilot', () => {
+  test('drives as well as it is told at that moment: a new driver for another road or speed, another skill for the same one', () => {
+    const { g, bot } = lab(), said: string[] = [], road = {} as any, drive = (o: object) => bot.drive(road, o); (bot as any).v.set = () => {}; g.player.vehicle = { controls: {} }; g.vehicles = { follow: (_: unknown, o: any) => { said.push(`new ${o.kmh} ${o.skill}`); return { step() {}, able(s: number) { said.push(String(s)); } }; } };
+    drive({ kmh: 160, skill: 0.2 }); drive({ kmh: 160, skill: 1 }); drive({ kmh: 200 }); assert.deepEqual(said, ['new 160 0.2', '0.2', '1', 'new 200 0.8', '0.8']);
+  });
   test('lets go of what it does not set again, but finishes a press', () => {
     const l = lab(); l.go(0.1, (b) => { b.set('run', true); b.vector('move', 0, 1); }); assert.equal(l.input.held('run'), true); assert.equal(l.input.vector('move').y, 1);
     l.bot.press('interact', 0.3); l.go(0.05, () => {}); assert.equal(l.input.held('run'), false); assert.equal(l.input.vector('move').y, 0); assert.equal(l.input.held('interact'), true); l.go(0.5, () => {}); assert.equal(l.input.held('interact'), false);
@@ -50,9 +69,34 @@ describe('what a game keeps', () => {
   test('comes back as it was, never by reference, and refuses what cannot be written down', () => {
     const s = new Saved(), list = [1, 2]; assert.equal(s.get('best', 7), 7); s.set('list', list); list.push(3); assert.deepEqual(s.get('list', [] as number[]), [1, 2]); s.get('list', [] as number[]).push(9); assert.deepEqual(s.get('list', []), [1, 2]);
     for (const bad of [NaN, Infinity, () => 1, undefined]) assert.throws(() => s.set('x', bad), /Fix: keep plain values/); const loop: any = {}; loop.self = loop; assert.throws(() => s.set('x', loop), /Fix/);
-    s.locked = true; s.set('list', []); assert.deepEqual(s.get('list', []), [1, 2], 'the title screen writes nothing'); s.locked = false; s.clear(); assert.equal(s.get('list', null), null);
+    s.locked = true; s.set('list', []); s.clear(); assert.deepEqual(s.get('list', []), [1, 2], 'the title screen writes nothing, and forgets nothing'); s.locked = false; s.clear(); assert.equal(s.get('list', null), null);
+  });
+  test('under any name, also one that every object has already', () => {
+    const part = () => store.part('saved'), store = new Store('G', 'g', memory()); for (const name of ['__proto__', 'constructor', 'toString']) for (const v of [8, { n: 1 }]) { const s = new Saved(part()); s.set(name, v); assert.deepEqual([s.get(name, null), new Saved(part()).get(name, null)], [v, v], name); }
   });
   test('runs: a number or each run', () => {
     const spec = { title: 'T', controls: 'walk', build: () => ({}), autopilot() {} } as any; assert.equal(game(spec).seed, 1); assert.equal(game({ ...spec, seed: 'each run' }).seed, 'each run'); assert.throws(() => game({ ...spec, seed: 'each day' }), /seed/);
+    game({ ...spec, camera: { ...MODELS.vhs, rate: 30 } }); for (const camera of [{ ...MODELS.vhs, tape: undefined }, { lens: MODELS.vhs.lens }, 'vsh']) assert.throws(() => game({ ...spec, camera }), /camera[^]*Fix: /, 'a camera of the game\'s own needs all of its parts');
+    for (const where of [[NaN, -77], [39], [39, '-77']]) assert.throws(() => game({ ...spec, where }), /where is[^]*Fix: /); game({ ...spec, where: [-90, 180] });
+  });
+});
+
+describe('what goes out to whoever helps', () => {
+  test('a report says what happened and where in the page, not where the page lies or who else has played', () => {
+    const g = globalThis as any, was = g.document; g.document = { title: 'T', getElementById: () => null, querySelector: () => null };
+    try {
+      const at = ['at update (file:///Users/alice/Downloads/game.html?token=xyz:1:48291)', 'step@https://inside.example/a/b.html#x:2:99', 'at async blob:https://inside.example/1234-5678:3:4', 'at w (data:text/javascript;charset=utf-8,const%20f=(alice)=%3E1;(f)(2):5:6)'], e = Object.assign(new Error('Failed to fetch https://inside.example/c.js?k=1'), { stack: `Error: x\n${at.map((l) => `    ${l}`).join('\n')}` });
+      assert.deepEqual(report(null, e).split('\n').slice(0, 5), ['T: Failed to fetch page', '  at update (page:1:48291)', '  step@page:2:99', '  at async page:3:4', '  at w (page:5:6)']);
+      const run = { journal: [[1, 'out (Betsy)'], [2, 'Betsy took the key']], seats: [{ name: 'Alice' }, { name: 'Betsy' }], round: { players: [{ name: 'Betsy' }] }, seed: 3, time: 2 }, session: any = { spec: { title: 'T' }, run, tries: 1, checkpoint: null, choices: { words: '' }, dev: { words: '' }, engine: { device: {}, gpu: { timings: {} } }, cpuMs: 0 };
+      assert.match(report(session), /last: 1\.0 out \(somebody\) \| 2\.0 somebody took the key/); run.round = null as any; assert.match(report(session), /out \(Betsy\)/, 'at one screen they are RED and BLUE, or who they play');
+    } finally { if (was) g.document = was; else delete g.document; }
+  });
+  test('how long a press takes: not that of a press in a menu, in which no picture is taken', async () => {
+    const g = globalThis as any, was = g.addEventListener, on: Record<string, (e: object) => void> = {}; g.addEventListener = (e: string, f: (e: object) => void) => { on[e] = f; }; const s: any = { cpuMs: 4, run: { seed: 1 }, engine: { gpu: { profile: false, timings: {} }, view: { model: { rate: 60 } } } }, r = new Readings(s);
+    try { r.on = true; on['keydown']!({ timeStamp: performance.now() - 5000 }); r.drawn(Promise.resolve()); await Promise.resolve(); assert.doesNotMatch(r.text, /KEY/); on['keydown']!({ timeStamp: performance.now() - 20 }); r.drawn(Promise.resolve()); await Promise.resolve(); assert.match(r.text, /KEY 2\d MS/); } finally { r.on = false; if (was) g.addEventListener = was; else delete g.addEventListener; }
+  });
+  test('a helper that was hired before the next one was refused is sent home', () => {
+    const g = globalThis as any, was = [g.document, g.Worker, Object.getOwnPropertyDescriptor(Object.getPrototypeOf(navigator), 'hardwareConcurrency')]; let live = 0; g.document = {}; Object.defineProperty(navigator, 'hardwareConcurrency', { value: 8, configurable: true }); g.Worker = class { constructor() { if (live) throw new Error('quota'); live++; } terminate() { live--; } };
+    try { hire(); assert.deepEqual([crew().helpers, crew().refused, live], [0, true, 0]); } finally { delete (navigator as any).hardwareConcurrency; [['document', was[0]], ['Worker', was[1]]].forEach(([k, v]) => { if (v) g[k as string] = v; else delete g[k as string]; }); }
   });
 });

@@ -26,11 +26,14 @@ function flashesOf(v: readonly number[], least: number, darkest: number, full?: 
 export function flashes(pictures: readonly Blocks[], fps: number): { bright: number; red: number; /** The largest change of a tenth of the picture from one picture to the next, 0..1. */ jump: number } {
   const { w, h } = pictures[0], wide = Math.round(w / 3), tall = Math.round(h / 3), share = (wide * tall) / 4;
   const most = (of: (p: Blocks) => Float32Array, least: number, darkest: number, full?: (p: Blocks) => Uint8Array): number => {
-    const all = Array.from({ length: w * h }, (_, i) => flashesOf(pictures.map((p) => of(p)[i]), least, darkest, full && pictures.map((p) => full(p)[i]))); let worst = 0;
-    for (let t = 0; t < pictures.length; t += Math.ceil(fps / 10)) {
-      const now = all.map((f) => f.reduce((n, at) => n + +(at > t - fps && at <= t), 0));
-      for (let y = 0; y + tall <= h; y += 2) for (let x = 0; x + wide <= w; x += 2) { const seen: number[] = []; for (let j = 0; j < tall; j++) for (let i = 0; i < wide; i++) seen.push(now[(y + j) * w + x + i]); seen.sort((a, b) => b - a); worst = Math.max(worst, seen[Math.floor(share)]); }
-    }
+    const all = Array.from({ length: w * h }, (_, i) => flashesOf(pictures.map((p) => of(p)[i]), least, darkest, full && pictures.map((p) => full(p)[i]))), sum = new Int32Array((w + 1) * (h + 1)), at = (x: number, y: number): number => sum[y * (w + 1) + x]; let worst = 0;
+    /** Is there a window, wherever it lies, of which more than its share has flashed more often than `worst` in the second that ends with picture t? `sum` holds how many such blocks there are above and to the left. */
+    const more = (t: number): boolean => {
+      for (let y = 0; y < h; y++) for (let x = 0, row = 0; x < w; x++) { let n = 0; for (const end of all[y * w + x]) if (end > t - fps && end <= t) n++; row += +(n > worst); sum[(y + 1) * (w + 1) + x + 1] = at(x + 1, y) + row; }
+      for (let y = 0; y + tall <= h; y++) for (let x = 0; x + wide <= w; x++) if (at(x + wide, y + tall) - at(x + wide, y) - at(x, y + tall) + at(x, y) > Math.floor(share)) return true;
+      return false;
+    };
+    for (const t of new Set(all.flat())) while (more(t)) worst++; // a second is at its worst when a flash has just been completed
     return worst;
   };
   let jump = 0; for (let t = 1; t < pictures.length; t++) { const d = Array.from(pictures[t].light, (x, i) => Math.abs(x - pictures[t - 1].light[i])).sort((a, b) => b - a); jump = Math.max(jump, d[Math.floor(d.length / 10)]); }

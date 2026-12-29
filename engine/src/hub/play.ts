@@ -64,7 +64,7 @@ export class RoundPlay implements Hooks {
   /** The world stands and no picture was taken yet: the others come into it. */
   cast(g: GameRun, state: unknown): void { this.world?.begin(g, state); if (this.round.mode === 'ghost' && this.round.players.length > 1) this.ghosts = new Ghosts(g, this.round); }
   /** The world is built and waits for the start: a camcorder on standby, whose picture is live and in which nothing moves. */
-  wait(): void { const e = this.s.engine; this.held = e.still; e.still = () => undefined; }
+  wait(): void { const e = this.s.engine; this.held = e.still; e.still = () => undefined; this.measure(); }
   private go(): void { if (this.on) return; this.on = true; this.s.input.stays = true; this.s.engine.still = this.held; this.s.screens?.sign?.(null); const hud = (this.s.run as any).made?.get('ui')?.hud; if (hud) hud.known = true; } // the goal has been in the picture since the countdown: how to do it comes at once
 
   /** Steps that are due now: before the start as many as the camera needs to go on recording, then what the hub's clock says. */
@@ -104,14 +104,14 @@ export class RoundPlay implements Hooks {
 
   // ---- what it reports -----------------------------------------------------------------------------------------------
   private measure(): void {
-    const g = this.s.run as any, p = (g.made?.get('player')?.position ?? g.cam?.position) as { x: number; y: number; z: number } | undefined; if (!p) return;
+    const g = this.s.run as any, him = g.made?.get('player'), p = (him?.position ?? g.cam?.position) as { x: number; y: number; z: number } | undefined; if (!p || him?.mode === 'none') return; // he has not been put anywhere yet
     if (!this.from) this.from = { x: p.x, y: p.y, z: p.z }; this.far = Math.max(this.far, Math.hypot(p.x - this.from.x, p.y - this.from.y, p.z - this.from.z));
   }
   /** As the game says it, or else how far he has got from where he began, or how long he has held out, whichever fits the game. */
   standing(): Standing {
     const said = this.s.run.stands, [set] = setsOf(this.s.spec.controls); if (said) return { score: said.score, label: said.label || 'points' };
     if (set === 'shooter' || set === 'camera') return { score: Math.max(0, Math.floor(this.steps / 60)), label: 'seconds' };
-    return set === 'walk' ? { score: Math.round(this.far), label: 'metres' } : { score: Math.round(this.far / 10) / 100, label: 'kilometres' };
+    this.measure(); return set === 'walk' ? { score: Math.round(this.far), label: 'metres' } : { score: Math.round(this.far / 10) / 100, label: 'kilometres' };
   }
   private get time(): number { return Math.max(1, Math.round(this.round.now * 1000)); }
   private sum(r: Results): Record<string, unknown> {

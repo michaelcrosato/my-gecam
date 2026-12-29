@@ -179,7 +179,7 @@ export class Sprites {
       const q = bounce[i] >= 7 ? bounce[i] - 8 : bounce[i];
       if (q >= 0 && py[i] < floor[i] && vy[i] < 0) {
         if (q === 0 || vy[i] > -0.35) { this.drop(i); continue; }
-        py[i] = floor[i] + 0.004; vy[i] *= -q; vx[i] *= 0.6; vz[i] *= 0.6; age[i] += life[i] * 0.06;
+        py[i] = floor[i] + 0.004; vy[i] *= -q; vx[i] *= 0.6; vz[i] *= 0.6; if ((age[i] += life[i] * 0.06) >= life[i]) this.drop(i); // or its glow would be no number
       }
     }
   }

@@ -1,5 +1,6 @@
 import { Vector3 } from 'three/webgpu';
 import type { Built, Done, Game, Mood, Place, Speech, Squad, Target } from '../contract.ts';
+import { gunNamed } from '../action/guns.ts';
 import { choose, fail, options } from '../core/errors.ts';
 import { eyesOf, lensesOf, plays } from '../core/seats.ts';
 import type { People } from './index.ts';
@@ -112,6 +113,7 @@ class Soldier extends Fighter {
   /** Nobody to fight: to his place, and eyes outward. */
   private march(dt: number, far: number): void {
     const p = this.p, q = this.squad, walking = p.busy === 'walk', tense = q.tense; this.cover = null; this.bound = 0; this.burst = 0; p.strafing = null; p.aimAt(null); if (this.state === 'fight' || this.state === 'warn') this.state = 'alert'; else if (!tense) this.state = 'calm';
+    if (p.leads) { this.sent.set(1e9, 0, 0); this.lag = 0; return; } // he is putting cuffs on somebody: his place can wait
     p.ready = tense ? 0.9 : 0.45; if (p.mood === 'angry' && !tense) p.mood = 'calm'; if ((this.delay -= dt) > 0) return;
     if (this.resigned || far < (this.arrived ? q.slack : q.close)) {
       if (!this.arrived) { this.arrived = true; if (walking) p.stop(); } if (walking) return; const to = q.look(this) ?? this.watch; if (to !== null && Math.abs(wrap(to - p.heading)) > 22) p.face(to); p.body.duck = this.low || (tense && q.halted > 1) ? 1 : 0; return;
@@ -131,8 +133,8 @@ export class Team implements Squad {
   readonly members: Person[] = [];
   /** Whom they were told to follow; undefined: the player, as soon as there is one. Of several players the next one takes over when he falls. */
   private chosen: Target | null | undefined;
-  get leader(): Target | null { const l = this.chosen === undefined ? (this.people.player as Target | null) : this.chosen, all = this.people.players; return all.length > 1 && (!l || (all.includes(l) && !standing(l))) ? all.find((p) => standing(p)) ?? l : l; }
-  set leader(l: Target | null) { if (l && !((l as any).isObject3D || l.position)) fail('squad.leader', 'that is nobody one could follow', 'g.player, one of the people, or null.'); if (l !== this.leader) this.trail.length = 0; this.chosen = l; }
+  get leader(): Target | null { if (this.chosen === null) return null; const l = this.chosen === undefined ? (this.people.player as Target | null) : this.chosen, all = this.people.players; return all.length > 1 && (!l || (all.includes(l) && !standing(l))) ? all.find((p) => standing(p)) ?? l : l; }
+  set leader(l: Target | null) { if (l && !((l as any).isObject3D || l.position)) fail('squad.leader', 'that is nobody one could follow', 'g.player, one of the people, or null.'); if (l !== this.leader) this.trail.length = 0; this.chosen = l; if (l) this.pardons(l); }
   /** Nobody fires. */
   quiet = false;
   /** Seconds the leader has stood still. */
@@ -148,13 +150,14 @@ export class Team implements Squad {
   private heard: [Event, (who: any, by: any) => void][] = []; private said: Partial<Record<Call, number>> = {}; private mute = 0;
   private state = new Map<Person, { health: number; down: boolean; since: number }>();
   private known = new Set<Target>(); private fallen = new Set<Target>();
-  private slotIn = new Map<Person, number>();
+  private slotIn = new WeakMap<Person, number>();
 
   constructor(g: Game, people: People, members: readonly Person[], o: SquadOptions) {
     const v = options('people.squad', o as any, { leader: ['any', undefined], formation: ['wedge|file|stack', 'wedge'], weapon: 'string?', skill: ['number', 0.6], courage: ['number', 0.9], warns: 'boolean?', against: ['any', undefined], holdsOut: ['number', 90], talks: ['boolean', true] });
-    this.g = g; this.people = people; this.chosen = undefined; if (v.leader !== undefined) this.leader = v.leader; this.form = v.formation; this.o = v as any;
+    if (v.weapon) gunNamed(v.weapon, 'people.squad'); this.g = g; this.people = people; this.chosen = undefined; if (v.leader !== undefined) this.leader = v.leader; this.form = v.formation; this.o = v as any;
     if (!Array.isArray(members) || !members.length) fail('people.squad', 'there is nobody in it', 'pass the people first: g.people.squad([marlow, deets], { leader: g.player }).');
     for (const p of members) this.add(p); for (const t of this.flatten(v.against, 'against')) this.known.add(t); if (this.leader) this.place(this.here);
+    const h = ((this.leader as any)?.heading ?? 0) * RAD; if (Math.cos(h) < 0.5) this.dir.set(Math.sin(h), 0, -Math.cos(h)); // before he has taken a step he goes where he looks, or they would line up behind his back
     if (this.o.talks) for (const p of new Map(this.members.map((m) => [m.voice, m])).values()) if (p.voice !== 'none') for (const [text, loud] of Object.values(this.words)) this.g.sound.prepare?.(text, { voice: p.voice, mood: loud ? 'angry' : 'calm', loud });
   }
   private get words(): Partial<Record<Call, [string, boolean, number]>> { const p = this.members[0]; if (!p) return {}; return WORDS[p.voice === 'soldier' || /^(soldier|fighter)/.test(p.id) ? 'army' : /^(police|guard)/.test(p.id) ? 'police' : 'gang']; }
@@ -165,10 +168,12 @@ export class Team implements Squad {
     if (p.child) fail('squad.add', `${p.name} is a child`, 'children are never armed in this engine: use an adult.'); if (p.driven) fail('squad.add', "that is the player's own body", 'the player leads: leader: g.player.');
     if (this.members.includes(p)) return; for (const s of this.people.squads) if (s !== this && s.members.includes(p)) s.release(p);
     const police = /^(police|guard)/.test(p.id), army = p.voice === 'soldier' || /^(soldier|fighter)/.test(p.id), held = p.holding()?.name; this.members.push(p); this.state.set(p, { health: p.health, down: false, since: 0 });
-    p.mind?.end(); p.habit?.end(); p.habit = null; if (this.o.holdsOut) p.holdsOut = this.o.holdsOut;
+    this.pardons(p); p.mind?.end(); p.habit?.end(); p.habit = null; p.holdsOut = this.o.holdsOut;
     p.mind = new Soldier(p, this.g, this.people, this, { weapon: this.o.weapon ?? (held && /pistol|revolver|rifle|shotgun|smg|gun/.test(held) ? held : army ? 'rifle' : 'pistol'), skill: this.o.skill, courage: this.o.courage, warns: this.o.warns ?? police });
   }
-  release(p?: Person): void { for (const q of p ? [p] : [...this.members]) { const i = this.members.indexOf(q); if (i < 0) continue; this.members.splice(i, 1); this.state.delete(q); q.patience = 2; if (q.mind instanceof Soldier && q.mind.squad === this) q.peace(); } }
+  release(p?: Person): void { for (const q of p ? [p] : [...this.members]) { const i = this.members.indexOf(q); if (i < 0) continue; this.members.splice(i, 1); this.state.delete(q); const e = this.order.entry; if (e) { for (const r of e.rooms) if (r.by?.p === q) { r.by = null; r.for = 0; } for (const s of e.waits) if (s.p === q) e.waits.delete(s); } /* his room is somebody else's now */ q.patience = 2; if (q.mind instanceof Soldier && q.mind.squad === this) q.peace(); } }
+  /** One of them now, or gone for good: nobody goes for him any more. */
+  private pardons(t: Target): void { this.known.delete(t); this.fallen.delete(t); const o = this.order; if (o.foes?.includes(t)) o.foes = o.foes.filter((x) => x !== t); for (const { mind } of this.members) if (mind instanceof Soldier) mind.forget(t); }
   /** One of them, or whom they follow; and all who play, if they follow one of those and he does not play against the others. */
   has(x: unknown): boolean { return this.members.includes(x as Person) || (!!this.leader && (x === this.leader || (x as any) === (this.leader as any).person || (x as any)?.person === this.leader)) || (this.people.players.length > 1 && this.people.players.includes(this.leader) && (this.g as any).play?.how !== 'versus' && plays(this.g, x)); }
   get standing(): Person[] { return this.members.filter((p) => standing(p)); }
@@ -182,13 +187,13 @@ export class Team implements Squad {
 
   // ---------------------------------------------------------------------------------------------- orders
   private give(o: Omit<Order, 'done' | 'since'>): Order { this.order.done = true; this.order = { ...o, done: false, since: this.clock }; for (const s of this.soldiers) { s.resigned = false; s.lag = 0; } return this.order; }
-  follow(leader?: Target): void { if (leader !== undefined) this.leader = leader; this.give({ kind: 'follow' }); this.slotIn.clear(); }
+  follow(leader?: Target): void { if (leader !== undefined) this.leader = leader; this.give({ kind: 'follow' }); this.slotIn = new WeakMap(); }
   goTo(to: Place, o: { run?: boolean } = {}): Done {
     const v = options('squad.goTo', o, { run: ['boolean', false] }), at = this.g.world.point(to), order = this.give({ kind: 'goTo', run: v.run, centre: at }), taken: Vector3[] = [];
     this.soldiers.sort((x, y) => flat(x.p.position, at) - flat(y.p.position, at)).forEach((s, i) => { const place = this.beside(at, i, taken); taken.push(place); s.assign(place, { leash: 3.5, watch: WATCH[i % 8] + this.g.world.heading(at, s.p.position), delay: i * 0.55 }); }); this.call('yes'); return order;
   }
   hold(at?: Place): Done { const c0 = at === undefined ? (this.standing[0]?.position ?? this.here).clone() : this.g.world.point(at); if (at === undefined && this.leader && flat(c0, this.here) < 14) c0.copy(this.here); this.call('yes'); return this.give({ kind: 'hold', centre: c0, left: this.soldiers, taken: [] }); }
-  attack(foes?: Target | Squad | readonly (Target | Squad)[]): Done { const list = this.flatten(foes, 'attack'); for (const t of list) this.known.add(t); this.quiet = false; this.call('go'); return this.give({ kind: 'attack', foes: list.length ? list : [...this.known] }); }
+  attack(foes?: Target | Squad | readonly (Target | Squad)[]): Done { const list = this.flatten(foes, 'attack'); for (const t of list) this.known.add(t); if (!list.length) this.notice(this.soldiers); /* whoever fights them already, seen a moment ago or not */ this.quiet = false; this.call('go'); return this.give({ kind: 'attack', foes: list.length ? list : [...this.known] }); }
   enter(house: Built | { door: Place; rooms: readonly Place[] }, o: { first?: 'squad' | 'leader' } = {}): Done {
     const v = options('squad.enter', o, { first: ['squad|leader', 'squad'] }), h = house as any, W = this.g.world, entry = { waits: new Set(), again: 0, doors: null } as unknown as Entry; if (!h || !(h.doors || h.rooms)) fail('squad.enter', 'that is not a house they could go into', 'pass what g.place.house() returned, or { door: [x, z], rooms: [[x, z], ...] } for a house of your own.');
     if (h.doors) { // a house of the engine: the outside door nearest to them
@@ -305,14 +310,14 @@ export class Team implements Squad {
   /** Remembers the leader's way. */
   private track(dt: number): void {
     this.place(this.here); const t = this.trail, last = t[t.length - 1], v = (this.leader as any).speed ?? (last ? flat(last, this.here) / 0.3 : 0); this.halted = v > 0.4 ? 0 : this.halted + dt; if (last && last.distanceTo(this.here) < 0.35) return; if (last && last.distanceTo(this.here) > 6) t.length = 0; // put somewhere else
-    t.push(this.here.clone()); if (t.length > 140) t.shift(); const from = t[Math.max(0, t.length - 7)], dx = this.here.x - from.x, dz = this.here.z - from.z, l = Math.hypot(dx, dz); if (l > 0.6) { this.dir.x += (dx / l - this.dir.x) * 0.3; this.dir.z += (dz / l - this.dir.z) * 0.3; this.dir.normalize(); }
+    t.push(this.here.clone()); if (t.length > 140) t.shift(); const from = t[Math.max(0, t.length - 7)], dx = this.here.x - from.x, dz = this.here.z - from.z, l = Math.hypot(dx, dz); if (l > 0.6 && (this.dir.x * dx + this.dir.z * dz) / l < -0.9998) this.dir.set(dx / l, 0, dz / l); /* right about: half way between the two is neither, and he would never have turned */ else if (l > 0.6) { this.dir.x += (dx / l - this.dir.x) * 0.3; this.dir.z += (dz / l - this.dir.z) * 0.3; this.dir.normalize(); }
     const W = this.g.world, h = this.here, d = this.dir, free = (m: number) => W.sees(b.set(h.x, h.y + 1, h.z), c.set(h.x - d.z * m, h.y + 1, h.z + d.x * m)); this.wide = free(1.15) || free(-1.15);
   }
   /** Whoever is out to get one of them or the leader is an enemy of all. */
   private notice(all: Soldier[]): void {
     for (const q of this.people.all) if (!this.known.has(q) && !this.members.includes(q) && q.mind instanceof Fighter && standing(q) && ((this.leader && this.people.hostile(q, this.leader)) || this.members.some((m) => this.people.hostile(q, m)))) this.known.add(q);
     for (const t of this.known) {
-      if (this.has(t)) { this.known.delete(t); continue; } for (const s of all) s.know(t);
+      if (this.has(t) || (t as any).gone === true) { this.pardons(t); continue; } for (const s of all) s.know(t);
       const fell = (t as any).alive === false || !!(t as any).wounded; if (fell && !this.fallen.has(t) && this.inContact) this.call('got'); if (fell) this.fallen.add(t); else this.fallen.delete(t);
     }
   }
@@ -349,7 +354,7 @@ export class Team implements Squad {
     }
   }
   /** Seconds for which one of them has stood close before the eyes of whoever plays. */
-  private readonly shows = new Map<Soldier, number>();
+  private readonly shows = new WeakMap<Soldier, number>();
   /**
    * In a small room somebody who stands a step before the lens is all there is to be seen. Whoever finds himself there and has nothing to do gives the picture free after a moment: to the side on
    * which he is already, or to the other, or back until all of him fits into it.

@@ -46,9 +46,10 @@ const plain = [new THREE.MeshStandardMaterial()], KINDS = [new THREE.BoxGeometry
 /** The world as it ought to be: every thing with its triangles, asked one by one. */
 class Truth {
   things = new Map<number, { kind: number; m: THREE.Matrix4 }>();
-  first(r: Ray): { t: number; i: number } | null {
+  /** What the ray meets first; with `only`, where it meets that one. */
+  first(r: Ray, only?: number): { t: number; i: number } | null {
     const ray = new THREE.Ray(new THREE.Vector3(r[0], r[1], r[2]), new THREE.Vector3(r[3], r[4], r[5])), [A, B, C, X] = [0, 1, 2, 3].map(() => new THREE.Vector3()) as [THREE.Vector3, THREE.Vector3, THREE.Vector3, THREE.Vector3]; let t = Infinity, i = -1;
-    for (const [id, { kind, m }] of this.things) { const { pos } = KINDS[kind]!.t; for (let k = 0; k < pos.length; k += 9) { A.fromArray(pos, k).applyMatrix4(m); B.fromArray(pos, k + 3).applyMatrix4(m); C.fromArray(pos, k + 6).applyMatrix4(m); if (!ray.intersectTriangle(A, B, C, false, X)) continue; const d = X.distanceTo(ray.origin); if (d < t) { t = d; i = id; } } }
+    for (const [id, { kind, m }] of this.things) { if (only !== undefined && id !== only) continue; const { pos } = KINDS[kind]!.t; for (let k = 0; k < pos.length; k += 9) { A.fromArray(pos, k).applyMatrix4(m); B.fromArray(pos, k + 3).applyMatrix4(m); C.fromArray(pos, k + 6).applyMatrix4(m); if (!ray.intersectTriangle(A, B, C, false, X)) continue; const d = X.distanceTo(ray.origin); if (d < t) { t = d; i = id; } } }
     return i < 0 ? null : { t, i };
   }
 }
@@ -73,7 +74,7 @@ for (const seed of [1, 2, 3]) test(`rays find what stands there, whatever comes,
     for (let k = 0; k < 14; k++) {
       const o = [r.range(-35, 35), r.range(-6, 9), r.range(-35, 35)], d = new THREE.Vector3(r.range(-30, 30) - o[0]!, r.range(-4, 6) - o[1]!, r.range(-30, 30) - o[2]!).normalize(), ray: Ray = [o[0]!, o[1]!, o[2]!, d.x, d.y, d.z], a = trace(w, ray), b = truth.first(ray); rays++; if (b) hits++;
       assert.equal(!!a, !!b, `picture ${picture}: ${b ? `thing ${b.i} is not found, ${b.t} m away` : `there is nothing, and it finds ${a?.inst} after ${a?.t} m`}`);
-      if (a && b) { assert.ok(Math.abs(a.t - b.t) < 2e-3, `picture ${picture}: ${a.t} m instead of ${b.t}`); const who = a.inst >= THINGS ? quick()[a.inst - THINGS] : a.inst; if (who !== b.i) assert.ok(Math.abs(truth.first(ray)!.t - a.t) < 1e-3, 'another thing, though not as near'); }
+      if (a && b) { assert.ok(Math.abs(a.t - b.t) < 2e-3, `picture ${picture}: ${a.t} m instead of ${b.t}`); const who = a.inst >= THINGS ? quick()[a.inst - THINGS] : a.inst; if (who !== b.i) { const he = truth.first(ray, who); assert.ok(he && Math.abs(he.t - b.t) < 2e-3, `picture ${picture}: thing ${who} is named, which ${he ? `is ${he.t} m away` : 'does not lie on this ray'}; it is thing ${b.i}, ${b.t} m away`); } }
     }
   }
   assert.ok(built > 2, `the lasting tree was built ${built} times`); assert.ok(between > 5, `something happened in ${between} pictures while one was being built`); assert.ok(hits > rays * 0.3, `${hits} of ${rays} rays met something`);
@@ -101,4 +102,39 @@ test('a shape that nothing has any more stays on the card until its room is want
   w.drop(again); const else_ = w.add(box, [1], rows(new THREE.Matrix4().setPosition(-6, 0, 0)), 0); w.commit(); assert.equal(trace(w, [3, 0, 9, 0, 0, -1]), null); assert.equal(trace(w, [-6, 0, 9, 0, 0, -1])?.t, 8.5, 'and somewhere else it is entered like any other'); w.drop(else_);
   // When the buffers are full the smallest one that is large enough makes room, and they do not grow.
   for (let k = 0; k < 40; k++) w.commit(); const size = (w.tris as any).size, big = new THREE.PlaneGeometry(1, 1, 60, 60), many = Math.ceil(size / 48 / 7200) * 3; for (let k = 0; k < many; k++) { const s = w.shape(big.clone(), plain); w.drop(w.add(s, [1], m, 0)); for (let q = 0; q < 40; q++) w.commit(); } assert.equal((w.tris as any).size, size, 'the buffer has not grown');
+});
+
+/** The ray world with the scene that feeds it, on a card that only keeps count. */
+const synced = async (): Promise<{ w: RayWorld; put: (o: THREE.Object3D) => void; see: (x: number, y?: number) => boolean }> => {
+  const { Card, engineOn } = await import('./card-lab.ts'), e = engineOn(new Card()), w = e.rays; let on: THREE.Object3D | null = null;
+  return { w, put: (o) => { if (on && on !== o) e.scene.remove(on); e.scene.add((on = o)); e.scene.updateMatrixWorld(); e.sync.update(e.scene); w.commit(); }, see: (x, y = 0.2) => w.clear({ x, y, z: 1 }, { x, y, z: -1 }) };
+};
+test('a shape of which nothing is drawn is no riddle for its tree', async () => {
+  const { w } = await synced(), none = new THREE.PlaneGeometry(), flat = new THREE.PlaneGeometry(), empty = new THREE.BufferGeometry(); none.setDrawRange(0, 0); flat.setIndex([0, 0, 0, 1, 1, 1]); empty.setAttribute('position', new THREE.BufferAttribute(new Float32Array(0), 3));
+  for (const g of [none, flat, empty]) { const i = w.add(w.shape(g, [new THREE.MeshStandardMaterial()]), [1], [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0], 0); w.commit(); w.drop(i); w.commit(); }
+});
+test('something that goes while the lasting tree is being built, and whose number another takes, does not upset it', async () => {
+  const { w } = await synced(), m = [new THREE.MeshStandardMaterial()], plane = w.shape(new THREE.PlaneGeometry(), m), box = w.shape(new THREE.BoxGeometry(), m), at = [2, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0], clock = performance.now; w.commit();
+  for (const [a, b] of [[plane, box], [box, plane]]) {
+    const all = Array.from({ length: 16 }, () => w.add(a!, [1], at, 0)); for (let i = 2; i < 45; i++) w.commit(); let t = 0; performance.now = () => t++; // now every part of the work takes a picture of its own
+    try { for (let k = 0; k < 14; k++) { w.commit(); w.drop(all[0]!); all[0] = w.add(k & 1 ? a! : b!, [1], at, 0); assert.equal(w.clear({ x: 0.1, y: 0.1, z: 3 }, { x: 0.1, y: 0.1, z: -3 }), false); } } finally { performance.now = clock; } for (const i of all) w.drop(i); w.commit();
+  }
+});
+test('a mesh that is a new shape in every picture may go on for as long as it likes', async () => {
+  const { w, put, see } = await synced(), g = new THREE.PlaneGeometry(), o = new THREE.Mesh(g); for (let i = 1; i <= THINGS + 2000; i++) { g.attributes.position!.setZ(0, (i % 2) / 10); g.attributes.position!.needsUpdate = true; put(o); }
+  assert.equal(w.stats.still, 1); assert.equal(see(0.1), false);
+});
+test('light notices another list of corners, and when nothing or something else is drawn of a shape', async () => {
+  const { put, see } = await synced(), g = new THREE.PlaneGeometry(), o = new THREE.Mesh(g), both = (): boolean[] => { put(o); return [see(0.1), see(4.1)]; };
+  assert.deepEqual(both(), [false, true]); g.setAttribute('position', new THREE.PlaneGeometry().translate(4, 0, 0).attributes.position!); assert.deepEqual(both(), [true, false]); g.setDrawRange(0, 0); assert.deepEqual(both(), [true, true]); g.setDrawRange(0, Infinity); assert.deepEqual(both(), [true, false]);
+});
+test('one material on a shape with parts counts for all of them, and what it is told later counts once it is marked', async () => {
+  const { put, see, w } = await synced(), m = new THREE.MeshStandardMaterial(), o = new THREE.Mesh(new THREE.BoxGeometry(), m); m.userData.surface = { lets: 1 }; put(o);
+  for (const x of [1, -1]) assert.equal(w.clear({ x, y: 0.1, z: 0.2 }, { x: 0, y: 0, z: 0 }), true, `from ${x}`); m.userData.surface = {}; m.needsUpdate = true; put(o); assert.equal(see(0.1), false); m.userData.surface = { noShadow: true }; m.needsUpdate = true; put(o); assert.equal(see(0.1), true);
+});
+test('nets hang once, each as dense as it is; and what is pressed flat is in nobody\'s way', async () => {
+  const { w, put } = await synced(), shape = { pos: new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0, 2, 0, 0, 3, 0, 0, 2, 1, 0]), nrm: new Float32Array(18), uv: new Float32Array(12), slot: new Uint16Array([0, 1]) }, nets = [0.1, 0.9].map((lets) => { const m = new THREE.MeshStandardMaterial(); m.userData.surface = { lets }; return m; });
+  const i = w.add(w.mesh(shape, nets), [1, 2], [1, 0, 0, 40, 0, 1, 0, 0, 0, 0, 1, 0], 0); w.commit(); assert.deepEqual([40.2, 42.2].map((x) => w.clear({ x, y: 0.2, z: 1 }, { x, y: 0.2, z: -1 })), [false, true]); w.drop(i);
+  const curtain = new THREE.Mesh(new THREE.PlaneGeometry()); (curtain.material as THREE.Material).userData.surface = { lets: 0.55 }; put(curtain); assert.deepEqual([-0.001, 0, 0.001].map((x) => w.clear({ x, y: 0, z: 1 }, { x, y: 0, z: -1 })), [true, true, true], 'through the edge between its two triangles as well');
+  const flat = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 2)); flat.scale.set(1, 0, 1); put(flat); assert.equal(w.clear({ x: 0.1, y: -2, z: 0.1 }, { x: 0.1, y: 2, z: 0.1 }), true); assert.ok([...(w as any).rec.slice(0, 48)].every(Number.isFinite));
 });

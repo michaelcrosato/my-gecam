@@ -47,6 +47,7 @@ describe('one keyboard for two', () => {
   for (const controls of ['drive', 'walk', ['walk', 'drive']] as any[]) test(`no key is on both sides, and everything of ${controls} has one`, () => {
     const own = { shout: { type: 'button', pad: 'down', keys: 'H' }, aimHigh: { type: 'axis', pad: null, keys: { minus: 'J', plus: 'K' } } } as any, all = actionsFor(controls, own), keys = (part: 'left' | 'right'): [string, string[]][] => Object.entries(halfOf(all, part)).flatMap(([n, d]) => compileActions(n, d).map((a) => [a.id, controlsOf(a).keys] as [string, string[]]));
     const [left, right] = [keys('left'), keys('right')], on = new Set(left.flatMap(([, k]) => k)); for (const [n, k] of right) for (const c of k) assert.ok(!on.has(c), `${n} is on ${c}, which the other one has`);
+    for (const part of ['left', 'right'] as const) { const { down } = halfOf({ down: { type: 'axis', pad: 'L2', keys: { minus: 'K' } } } as any, part) as any; assert.ok(down.keys.minus && !('plus' in down.keys), 'an axis with one end has one on half a keyboard as well'); }
     for (const list of [left, right]) for (const [n, k] of list) assert.ok(k.length || /^(look|zoom|glance)/.test(n), `${n} has no key`); for (const part of ['left', 'right'] as const) assert.doesNotThrow(() => createInput({ actions: halfOf(all, part), env: desk().env }));
   });
 });

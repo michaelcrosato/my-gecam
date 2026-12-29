@@ -18,7 +18,7 @@ export class Numbers {
       c.save(); c.beginPath(); c.rect((i % N) * CW, Math.floor(i / N) * CH, CW, CH); c.clip(); c.translate((i % N) * CW + CW / 2, Math.floor(i / N) * CH + CH - 13); c.transform(1, 0, -0.13, 1, 5, 0); c.font = FONT; const s = String(i), w = c.measureText(s).width; c.scale(Math.min(1.25, (CW - 30) / w), 1.06);
       c.strokeStyle = '#00ff00'; c.lineWidth = 13; c.strokeText(s, 0, 0); c.fillStyle = c.strokeStyle = '#ff0000'; c.lineWidth = 3; c.strokeText(s, 0, 0); c.fillText(s, 0, 0); c.restore();
     }
-    const at = attribute('cell', 'vec3'), t = texture(picture(c, false), uv().add(at.xy)), m = new MeshStandardNodeMaterial({ roughness: 0.28, metalness: 0, alphaTest: 0.5 }); m.colorNode = mix(attribute('edge', 'vec3'), attribute('ink', 'vec3'), t.r); m.opacityNode = t.a; m.positionNode = positionLocal.add(vec3(0, 0, at.z)); m.userData.surface = { lacquer: 0.6 }; m.userData.soft = true; return (this.made = m);
+    const at = attribute('cell', 'vec3'), t = texture(picture(c, false), uv().add(at.xy)), m = new MeshStandardNodeMaterial({ roughness: 0.28, metalness: 0, alphaTest: 0.5 }); m.colorNode = mix(attribute('edge', 'vec3'), attribute('ink', 'vec3'), t.r); m.opacityNode = t.a; m.positionNode = positionLocal.add(vec3(0, 0, at.z)); m.userData.soft = true; return (this.made = m);
   }
   /** Room for what makes one car's number its own: for one mesh, or for many at once. */
   static room(g: BufferGeometry, many = 0): BufferGeometry { const n = many || g.attributes.position.count, add = (k: string) => { const a = many ? new InstancedBufferAttribute(new Float32Array(n * 3), 3) : new BufferAttribute(new Float32Array(n * 3), 3); a.setUsage(DynamicDrawUsage); g.setAttribute(k, a); }; add('cell'); add('ink'); add('edge'); return g; }

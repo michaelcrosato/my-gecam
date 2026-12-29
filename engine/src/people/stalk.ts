@@ -97,7 +97,7 @@ export class Stalker extends Lurker implements Stalk {
 
   step(dt: number): void {
     this.clock += dt; const p = this.p; if (this.done || p.helpless || p.riding) return; if (this.prey.length > 1) this.whom(dt);
-    if (this.prey.length > 1 ? !standing(this.who) : (this.who as any).alive === false) { if (this.state !== 'away') this.leave(0); this.left = 1; }
+    if (this.prey.length > 1 ? !standing(this.who) : (this.who as any).alive === false || (this.who as any).out === true /* who is out only watches */) { if (this.state !== 'away') this.leave(0); this.left = 1; }
     this.sense(dt); this.looks(dt); if (this.done) return; if (!this.hidden) this.breathes(); this.searchOn();
     if (this.arrived) { this.arrived = false; if (!this.tell('comes')) return; }
     if (this.state === 'away') return this.away(dt); if (this.barred(dt)) return this.prowls(dt); if (this.state === 'hunts') return this.hunts(dt);

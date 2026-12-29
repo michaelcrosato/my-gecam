@@ -100,6 +100,8 @@ export class Things {
   get<T = any>(kind: Kind, n: number): T | null { return (this.kinds.get(kind)?.all.get(n) as T | undefined) ?? null; }
   /** Everything there is of a kind that has a number on all copies, by number. */
   *all<T = any>(kind: Kind): Generator<[number, T]> { for (const [n, t] of this.kinds.get(kind)?.all ?? []) if (n > 0) yield [n, t as T]; }
+  /** The same for whoever looks at all of them in every step. */
+  each<T = any>(kind: Kind, fn: (thing: T) => void): void { this.kinds.get(kind)?.all.forEach((t, n) => { if (n > 0) fn(t as T); }); }
   /** How many of each kind were made. */
   counts(): Record<string, number> { return Object.fromEntries([...this.kinds].map(([kind, k]) => [kind, k.next - 1])); }
   /** Names and counts of what was made, as one short word: two copies that do not say the same have not built the same world. */

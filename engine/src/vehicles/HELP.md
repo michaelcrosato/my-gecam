@@ -33,7 +33,7 @@ A **chase** lasts as long as you keep it up: he is about as strong as your car w
 `skill` 0..1 is the share of the grip used in bends and how few mistakes: 0.95 a professional (98 %, hardly touches anybody), 0.85 quick (88 %), 0.7 careful (76 %), 0.5 slow (60 %). Close racing: everybody within 0.03. Equal cars, 0.95 against 0.85:
 200 m apart after 80 s. Your own driver is `{ step(car, dt) { car.controls.throttle = 1; } }`. **Rain** (`g.sky.wet` 0..1) takes 27 % of the grip, and above 100 km/h up to 30 points more. Drivers know it and slow down; `tune: { grip: 1.3 }` gives a car more of it, wet and dry. It lies on the glass, runs back with speed, and whoever drives has the wipers on; nothing to do for it.
 **traffic**(route, o): `perKm`, `kmh`, `ids` (default: everyday cars of the country), `clear: 800` metres of empty road before and behind the player when it begins, and whenever the game puts his car somewhere else, `overtake` the share of
-cars that ever change lanes (1; 0.2 is calm), `oncoming: 'left' | 'right'` puts cars of the other direction on that half. On a road with two ends they come in at one and leave at the other, out of sight. Returns `{ count, cars, stop() }`;
+cars that ever change lanes (1; 0.2 is calm), `oncoming: 'left' | 'right'` puts cars of the other direction on that half. On a road with two ends they come in at one and leave at the other, out of sight. Returns `{ count, cars, stop() }`; one of `cars` that you give a driver leaves the traffic and is yours;
 `stop()` takes them all away at once, in sight or not: call it in a cut. A driver of 0.9 and more threads through 10 cars per km at 220 km/h; 16 per km at 90 km/h are walls: 180.
 
 **race**(track or route, o): grid, lights, laps, places, gaps, and if you want tyres, petrol, pit stops and yellow flags. Cars without a driver get one, except the player's. For the next heat call it again with the same cars.
@@ -44,10 +44,10 @@ g.player.drive(cars[8]);                                                     // 
 const race = g.vehicles.race(track, { cars, laps: 30, countdown: 5, tyres: true, fuel: true, cautions: true,
   crew: ['mechanic', 'worker_dungarees', 'racing_driver'] });                // six of them change wheels and fill up, at your stop or at the one on the picture
 g.ui.race(() => race.board(cars[8]));                                        // lap, position, time, speed, names and gaps as on television
-race.onEvent = (what, who) => { if (what === 'yellow') g.ui.caption('CAUTION', who.name, { style: 'race' }); };   // also lights go lap green white pit served finish out
+race.onEvent = (what, who) => { if (what === 'yellow' && who) g.ui.caption('CAUTION', who.name, { style: 'race' }); };   // also lights go lap green white pit served finish out
 // update: if (race.of(cars[8]).finished !== null) g.end({ won: race.of(cars[8]).place <= 3 });    autopilot: pad.drive(track.route, { skill: 0.97 })
 ```
-Options: `laps` or `km` (a road with two ends is raced to its end without it), `countdown` seconds (0: rolling), `skill` for those without a driver, `grid: false` leaves them where they stand; `tyres`, `fuel`: `true` = one stop is needed, or the
+Options: whole `laps` or `km` (a road with two ends is raced to its end without it), `countdown` seconds (0: rolling), `skill` for those without a driver, `grid: false` leaves them where they stand; `tyres`, `fuel`: `true` = one stop is needed, or the
 laps they last; `cautions`. Read `race.state` 'grid' 'racing' 'over', `.flag`, `.countdown`, `.time`, `.standings` (leader first) and `race.of(car)`: `place lap distance gap` (s) `down` (laps) `best last`
 `finished out stops pit` ('coming' 'lane' 'served' 'leaving') `wait` (s). `race.lead(a, b)` metres ahead, `race.call(car)` orders a driver in. 20 cars need 13 minutes for 30 laps of the oval.
 **Pit stop** for the player: drive down `track.pit`, stop at a stall: 12 to 18 s; full throttle leaves early with what is done. The limiter holds 80 km/h by itself. **Slipstream** works for

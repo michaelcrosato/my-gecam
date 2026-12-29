@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import * as THREE from 'three/webgpu';
 import type { Car } from '../engine/src/vehicles/car.ts';
+import { shapes } from '../library/make/vehicles/models.ts';
 import { TestRoute } from './labs/cars/route.ts';
-import { floor, road, run, sit, stage, type Stage } from './vehicles-lab.ts';
+import { clear, floor, road, run, sit, stage, type Stage } from './vehicles-lab.ts';
 
 /** A straight road with two ends and nothing at all behind them. */
 function bridge(g: Stage, length = 900, lanes = 2, y = 40): TestRoute {
@@ -76,7 +77,7 @@ describe('races on such a road, and one after the other', () => {
     for (const early of [false, true]) {
       const g = stage(5), track = road(g, 'raceTrack', { layout: 'oval' }), cars = Array.from({ length: 5 }, (_, i) => { const c = g.vehicles.add('stock_car', { at: [0, 0], name: `n${i}` }) as Car; c.driver = g.vehicles.follow(track, { skill: 0.94 - i * 0.005 }); return c; }); cars[4].limit = 45;
       const first = g.vehicles.race(track, { cars, laps: 2, countdown: 1 }); run(g, 200, () => (early ? first.of(cars[0]).finished !== null : first.done)); run(g, 4); const place = cars.map((c) => first.of(c).place), t = first.of(cars[0]).finished!;
-      const second = g.vehicles.race(track, { cars, laps: 2, countdown: 1 }); assert.ok(cars.every((c) => c.orders === null)); assert.ok(first.done, 'the first race goes on without anybody'); run(g, 200, () => second.done); const fastest = Math.min(...second.standings.map((s) => s.finished!)); assert.ok(second.done && fastest < t * 1.06, `won in ${t.toFixed(0)} s, the second time in ${fastest.toFixed(0)} s`);
+      const second = g.vehicles.race(track, { cars, laps: 2, countdown: 1 }); assert.ok(cars.every((c) => c.orders === null)); assert.ok(first.done, 'the first race goes on without anybody'); run(g, 200, () => second.done); assert.ok(second.standings.length === cars.length && second.standings.every((s) => s.finished !== null && s.finished > 10), second.standings.map((s) => `${s.name} ${s.finished}`).join(', ')); const fastest = Math.min(...second.standings.map((s) => s.finished!)); assert.ok(second.done && fastest < t * 1.06, `won in ${t.toFixed(0)} s, the second time in ${fastest.toFixed(0)} s`);
       assert.ok(second.standings.every((s) => s.finished! < t * 1.35), second.standings.map((s) => `${s.name} ${s.finished?.toFixed(0)}`).join(', ')); assert.deepEqual(cars.map((c) => first.of(c).place), place, 'the result of the first race changed'); assert.equal(cars[4].limit, 45, 'the speed limit belongs to the game');
     }
   });
@@ -137,4 +138,72 @@ describe('many cars of one kind far away', () => {
     g.vehicles.frame(1 / 60); const m = f.modes.get(c); assert.ok(m.slot >= 0); m.shell = { ready: true, hidden: 0, near: false, manned: false, inside: false, kit: null, cockpit: null, show: (on: boolean) => shows.push(on), take() {}, update() {} }; m.swap = 1; c.jumped = true;
     for (let i = 0; i < 4; i++) g.vehicles.frame(1 / 60); assert.equal(m.shell, null, 'the full model has gone'); assert.ok(m.slot >= 0 && m.page, 'the simple one is there'); assert.deepEqual(shows, [false, true]);
   });
+});
+describe('what is solid', () => {
+  test('a wall in small pieces holds like one in two', () => {
+    for (const n of [1, 40]) { const g = stage(); floor(g); g.world.add(new THREE.Mesh(new THREE.PlaneGeometry(3, 2, 3 * n, 2 * n), new THREE.MeshStandardMaterial()), { at: [0, 1, -10], surface: 'concrete' }); const c = g.vehicles.add('sedan_us', { at: [0, 0], speed: 20 }) as Car; run(g, 1); assert.ok(c.position.z > -8 && c.damage > 0.3, `${n}: z ${c.position.z.toFixed(1)}, damage ${c.damage}`); }
+  });
+  test('a road stretched one way carries like one that was made so', () => {
+    const y = [true, false].map((baked) => { const g = stage(), m = new THREE.Mesh(new THREE.PlaneGeometry(220, 220).rotateX(-Math.PI / 2 + 0.5), new THREE.MeshStandardMaterial()); if (baked) m.geometry.scale(1, 0.1, 1); else m.scale.y = 0.1; g.world.add(m, { surface: 'asphalt' }); const c = g.vehicles.add('sedan_us', { at: [0, 0], speed: 10 }) as Car; run(g, 1); assert.equal(c.onGround, true); return c.position.y; }); assert.ok(Math.abs(y[0]! - y[1]!) < 1e-3, `${y}`);
+  });
+  test('a sleeping car notices that its floor is gone', () => { const g = stage(), f = new THREE.Mesh(new THREE.BoxGeometry(60, 1, 60), new THREE.MeshStandardMaterial()); f.position.y = -0.5; g.world.add(f, { surface: 'concrete' }); const c = g.vehicles.add('sedan_us', { at: [0, 0] }) as Car; run(g, 1); assert.equal(c.body.asleep, 1); g.world.remove(f); run(g, 1); assert.ok(c.position.y < -1, `${c.position.y}`); });
+  test('a car that is taken away leaves nothing in the way, also when nobody walks, and is not hit any more', () => {
+    const g = stage(); floor(g); const c = g.vehicles.add('sedan_us', { at: [0, 0], parked: true }) as Car, p = new THREE.Vector3(0, 0.55, 5), q = new THREE.Vector3(0, 0.55, -5); sit(g, null); run(g, 1); assert.equal(g.world.sees(p, q), false); sit(g, g.vehicles.add('coupe_jp', { at: [20, 0] }) as Car);
+    c.remove(); assert.ok((g.world.ray(new THREE.Vector3(0, 0.8, -20), new THREE.Vector3(0, 0, 1), 40)?.vehicle ?? null) === null, 'hit in the step in which it goes'); assert.equal(g.vehicles.near({ position: new THREE.Vector3() } as any, 5).length, 0); run(g, 1); assert.equal(g.world.sees(p, q), true);
+  });
+});
+describe('races and drivers, once more', () => {
+  const car = (g: Stage, r: TestRoute, d: number, o: object = {}): Car => put(g, 'sedan_us', r, d, 0, o);
+  test('a race on what is left of a road has some length', () => { for (const grid of [2800, false] as const) { const g = stage(), r = bridge(g, 3000), race = g.vehicles.race(r, { cars: [car(g, r, 2800)], grid, countdown: 0 }); run(g, 1 / 60); assert.ok(race.length >= 100 && race.state === 'racing', `${race.length} ${race.state}`); } });
+  test('the same car twice, whole laps and a length, half a lap: said at once', () => {
+    const g = stage(), r = bridge(g, 1000), c = car(g, r, 40), o = new TestRoute([[0, 0, 0], [0, 0, -300], [200, 0, -300], [200, 0, 0]], { closed: true, lanes: 2, laneWidth: 3.5 }); assert.throws(() => g.vehicles.race(r, { cars: [c, c] }), /named twice/); assert.throws(() => g.vehicles.race(o, { cars: [c], laps: 2, km: 1 }), /both laps/); assert.throws(() => g.vehicles.race(o, { cars: [c], laps: 2.5 }), /laps is 2.5/); assert.throws(() => g.vehicles.race(o, { cars: [c], tyres: '12' as any }), /tyres is "12"/);
+  });
+  test('the next race gives a driver of its own to whoever has none of his own', () => {
+    const g = stage(), r = bridge(g, 2000), q = bridge(g, 2000, 2, 60), c = car(g, r, 40), a = g.vehicles.race(r, { cars: [c], km: 0.1, countdown: 0, skill: 0.3 }); const first = c.driver as any; assert.equal(first.skill, 0.3); run(g, 10); const b = g.vehicles.race(q, { cars: [c], km: 0.1, countdown: 0, skill: 0.9 }); assert.ok(c.driver !== first && (c.driver as any).skill === 0.9 && (c.driver as any).route === q); void a; void b;
+  });
+  test('whoever rolls during the countdown starts from where he is when it turns green', () => { const g = stage(), r = bridge(g, 1000), c = car(g, r, 100, { speed: 25 }), race = g.vehicles.race(r, { cars: [c], countdown: 3, grid: false }); run(g, 3.1); assert.equal(race.state, 'racing'); assert.ok(Math.abs(race.of(c).distance) < 5, `${race.of(c).distance}`); });
+  test('on the grid nobody is put into reverse by the brake that holds him', () => { const g = stage(), r = bridge(g, 1000), c = car(g, r, 40); sit(g, c); g.vehicles.race(r, { cars: [c], countdown: 5 }); let least = 1; run(g, 4, () => { least = Math.min(least, c.gear); }); assert.equal(least, 1); });
+  test('the clock counts minutes, the board names the flag as it says it does, and a race that is over leaves its number', async () => {
+    const { Things } = await import('../engine/src/core/link.ts'), g = stage(), r = bridge(g, 1000), c = car(g, r, 40), race = g.vehicles.race(r, { cars: [c], countdown: 0 }) as any; for (let i = 0; i < 3599; i++) race.step(1 / 60); assert.equal(race.board().time, '1:00.0'); race.flag = 'chequered'; assert.equal(race.board().flag, 'checkered');
+    const t = ((g as any).things = new Things()); for (let i = 0; i < 5; i++) g.vehicles.race(r, { cars: [c], km: 0.2 }); assert.equal([...t.all('race')].length, 1);
+  });
+  test('a fast driver told not to overtake does not', () => { const g = stage(), r = bridge(g, 2000), a = car(g, r, 40, { speed: 30 }), b = car(g, r, 180, { speed: 14 }); a.driver = g.vehicles.follow(r, { kmh: 200, skill: 0.95, overtake: false }); b.driver = g.vehicles.follow(r, { lane: 0, kmh: 50, overtake: false }); run(g, 15); assert.ok(-a.position.z < -b.position.z, `${a.position.z} ${b.position.z}`); });
+  test('whoever is given the wheel of a car in the traffic drives it, and it is his from then on', () => {
+    const g = stage(), r = bridge(g, 3500); g.cam.position.set(0, 42, -1400); const t = g.vehicles.traffic(r, { perKm: 20, oncoming: 'left', ids: ['sedan_us'], kmh: 90 }) as any; run(g, 1.7); const c = t.cars.find((x: Car) => x.rail) as Car; let n = 0; c.driver = { step() { n++; } }; run(g, 2); assert.ok(n > 100 && c.rail === null, `${n}`); assert.equal(t.cars.includes(c), false);
+  });
+  test('traffic that was stopped is forgotten, but the next has chances of its own; and an unknown side is named', () => { const g = stage(), r = bridge(g, 3000), v = g.vehicles as any; for (let i = 0; i < 20; i++) v.traffic(r, { perKm: 4 }).stop(); assert.ok(v.flows.length < 2); assert.equal(v.streams, 20); assert.throws(() => v.traffic(r, { perKm: 1, oncoming: 'middle' }), /oncoming is "middle"/); });
+  test('a car that is put back starts counting its gears from the one it has', () => { const g = stage(); floor(g); const c = g.vehicles.add('coupe_jp', { at: [0, 0] }) as Car; c.controls.gear = 1; c.controls.throttle = 1; run(g, 3); c.controls.gear = c.gear + 1; run(g, 1); c.place([0, 0, 0], 0); run(g, 0.2); assert.equal(c.gear, 1); c.controls.gear = c.gear + 1; run(g, 0.5); assert.equal(c.gear, 2); });
+  test('no weight and no gears are no tuning', () => { const g = stage(); floor(g); for (const tune of [{ mass: 0 }, { gearing: 0 }]) assert.throws(() => g.vehicles.add('sedan_us', { at: [0, 0], tune }), /is 0/); });
+  test('whoever keeps to his lane does not wait for the racing line, and hours of weather leave only so many tables', async () => {
+    const { Line } = await import('../engine/src/vehicles/line.ts'), g = stage(), r = bridge(g, 4000), l = Line.of(r as any) as any, c = car(g, r, 10); c.driver = g.vehicles.follow(r, { lane: 0, kmh: 80 }); run(g, 1 / 60); assert.ok(l.racing === null); for (let i = 0; i < 400; i++) l.speeds(1 + i * 0.01, 0, 1, false, 0); assert.ok(l.limits.size <= 241);
+  });
+});
+describe('what a car looks and sounds like', () => {
+  const real = async (g: Stage, id: string): Promise<void> => { g.assets.ready.set(id, { parts: await shapes(id), tex: {} }); g.engine.opening = true; }, picture = (g: Stage): void => { run(g, 1 / 60); };
+  /** A canvas that draws nothing: what lies where is kept in lists. */
+  const pen: any = new Proxy(function () {}, { get: (_, k) => (k === 'measureText' ? () => ({ width: 10 }) : k === 'createLinearGradient' ? () => ({ addColorStop() {} }) : typeof k === 'symbol' ? undefined : () => undefined), set: () => true });
+  (globalThis as any).OffscreenCanvas ??= class { width: number; height: number; constructor(w: number, h: number) { this.width = w; this.height = h; } getContext(): unknown { return pen; } };
+  const heard = (g: Stage, sound: object): void => { g.assets = Object.assign(Object.create(g.assets), { has: () => true, source: { items: { ...g.assets.source.items, fx_sprites: {} } } }); (g as any).sound = { engine: () => ({ stop() {} }), contact() {}, ...sound }; };
+  test('a shot meets the same bodywork before the first picture as after it, and the lever is there in the second run too', async () => {
+    const g = stage(); await real(g, 'coupe_jp'); for (const v of [g.vehicles, clear(g, 1)]) { const c = v.add('coupe_jp', { at: [0, 0] }) as Car, cast = () => g.world.ray(new THREE.Vector3(-4, 1.1, -1.7), new THREE.Vector3(1, 0, 0), 8)?.distance, first = cast(); v.frame(1 / 60); assert.equal(first, cast()); assert.ok((v.fleet.shellOf(c) as any).lever); c.remove(); v.step(1 / 60); v.end(); }
+  });
+  test('designs and plates of cars that are still there are not painted over, and those of others are let go', async () => {
+    const g = stage(); floor(g); await real(g, 'stock_car'); await real(g, 'sedan_us'); const f = g.vehicles.fleet as any, lead = g.vehicles.add('stock_car', { at: [0, -500], livery: { sponsors: ['First'] } }) as Car, near = g.vehicles.add('sedan_us', { at: [0, 0], plate: 'FIRST' }) as Car; picture(g); picture(g); const cell = f.liveries.cell(lead.livery, lead.data).join();
+    for (let i = 0; i < 70; i++) { const a = g.vehicles.add('stock_car', { at: [0, -600], livery: { sponsors: [`T${i}`] } }) as Car, b = g.vehicles.add('sedan_us', { at: [8, 0], plate: `N${i}` }) as Car; picture(g); picture(g); a.remove(); b.remove(); picture(g); }
+    assert.ok(f.liveries.made.size < 40, `${f.liveries.made.size}`); assert.equal([...f.liveries.made.values()].filter((m: any) => m.cell.join() === cell).length, 1); const uv = f.shellOf(near).plates.geometry.attributes.uv; assert.equal(f.plates.cells[Math.round((uv.getX(0) - 1.5 / 1024) * 4) + 4 * Math.round((uv.getY(2) - 1.5 / 1024) * 8)], 'us|FIRST');
+  });
+  test('a horn heard from 120 m ends when it ends, and a broken radiator steams from one place', () => {
+    const g = stage(); floor(g); let playing = 0; heard(g, { play: (id: string, o: any) => (id === 'car_horn' && o.loop ? (playing++, { stop() { playing--; } }) : null) }); (g as any).fx = { stream: () => ({ stop() {} }), burst() {}, mark() {} }; const c = g.vehicles.add('sedan_us', { at: [0, -100], parked: true }) as Car;
+    c.horn(0.2); run(g, 0.1); g.cam.position.z = 20; run(g, 2); assert.equal(playing, 0); c.parked = false; c.damage = 0.7; for (let i = 0; i < 5; i++) { g.cam.position.z = 0; run(g, 0.1); g.cam.position.z = 40; run(g, 0.1); } assert.equal(c.object.children.filter((o) => o.name === 'leak').length, 1);
+  });
+  test('the horn has the same pitch in every run, whatever else the page has made', () => { const rates = [0, 1].map((n) => { for (let i = 0; i < n * 7; i++) new THREE.Object3D(); const g = stage(), out: number[] = []; floor(g); heard(g, { play: (id: string, o: any) => (id === 'car_horn' ? out.push(o.rate) : 0, { stop() {} }) }); const c = g.vehicles.add('police_us', { at: [0, 0] }) as Car; c.horn(); sit(g, c); run(g, 0.2); return out[0]; }); assert.equal(rates[0], rates[1]); });
+  test('whoever gets out leaves no flash and no stiff pedals behind', () => {
+    const g = stage(), ds: [string, number | undefined][] = []; floor(g); g.input.actionNames = () => ['headlights']; g.input.dualsense = { on: true, trigger: (k: string, e: any) => ds.push([k, e?.[0]]) }; const c = g.vehicles.add('sedan_us', { at: [0, 0] }) as Car; sit(g, c); g.hold.add('headlights'); run(g, 0.1); g.hold.clear(); run(g, 0.1); sit(g, null); run(g, 0.5); assert.equal(c.flashing, false); assert.deepEqual(ds.slice(-2), [['L2', 5], ['R2', 5]]);
+  });
+  test('each of two who drive has his mirrors turned to his own eyes', async () => {
+    const g = stage() as any; floor(g); await real(g, 'coupe_jp'); const cams = [0, 30].map((x) => ({ position: new THREE.Vector3(x - 0.2, 1.05, 0.5), quaternion: new THREE.Quaternion() })), cars = [0, 30].map((x) => g.vehicles.add('coupe_jp', { at: [x, 0] }) as Car); g.looks = cams.map((c) => ({ cam: c, eye: c, view: g.engine.view })); g.lenses = g.eyes = cams; g.engine.eye.position.copy(cams[0]!.position);
+    g.present = cars.map((c, i) => ({ vehicle: c, g: { cam: cams[i], input: g.input, made: new Map() }, position: c.position, alive: true, n: i + 1 })); for (const c of cars) c.player = true; for (let i = 0; i < 5; i++) g.vehicles.frame(1 / 60); const [a, b] = cars.map((c) => (g.vehicles.fleet.shellOf(c) as any).cockpit.glasses[0].mesh.quaternion as THREE.Quaternion); assert.ok(a!.angleTo(b!) < 0.02, `${a!.angleTo(b!)}`);
+  });
+  test('a parked car with its lamps left on lights whoever stands in front of it, in the rules as in the picture', () => { const g = stage(), p = new THREE.Vector3(0, 0.9, -12); g.sky.night = true; floor(g); const c = g.vehicles.add('sedan_us', { at: [0, 0], parked: true }) as Car; assert.equal(g.vehicles.lightAt(p), 0); c.lights = 'high'; assert.ok(g.vehicles.lightAt(p) > 5); });
+  test('the petrol gauge shows the petrol, where that matters', async () => { const g = stage(); floor(g); await real(g, 'coupe_jp'); const c = g.vehicles.add('coupe_jp', { at: [0, 0] }) as Car; sit(g, c); const at = (): number => { const n = (g.vehicles.fleet.shellOf(c) as any).cockpit.needles.get('fuel'); return (n.x - n.g.a0) / (n.g.a1 - n.g.a0); }; run(g, 3); const full = at(); c.fuel = 0.1; run(g, 3); assert.ok(Math.abs(at() - 0.1) < 0.03 && full > 0.5, `${full} ${at()}`); });
 });
