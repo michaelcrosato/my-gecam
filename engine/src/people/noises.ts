@@ -3,7 +3,7 @@ import type { Game, Playing, Surface } from '../contract.ts';
 import { follows, heardBy } from '../core/link.ts';
 import type { Random } from '../core/random.ts';
 import type { Body } from './body.ts';
-import { HEARD, soundOf } from './moves/heard.ts';
+import { HEARD, type Single, singles, soundOf } from './moves/heard.ts';
 import type { Noise, Sounds, Source } from './moves/kinds.ts';
 import { J } from './rig.ts';
 import { hold as holdAt, type Hold } from './touch.ts';
@@ -22,17 +22,17 @@ const LONG = 0.5, LEAP = 0.2, UP = 0.12;
 const q3 = new Vector3(), held = holdAt(), opposite: Partial<Record<Source, Source>> = { right: 'left', left: 'right', 'right foot': 'left foot', 'left foot': 'right foot' };
 
 /** The list that counts for this recording: one for all of them, or one for each, for a man and a woman do the same thing at other seconds. */
-export const soundsFor = (all: Sounds | undefined, recording: string): readonly Noise[] | null => (!all ? null : Array.isArray(all) ? (all as readonly Noise[]) : (all as Record<string, readonly Noise[]>)[recording] ?? null);
+export function soundsFor(all: Sounds | undefined, recording: string): readonly Single[] | null { const l = !all ? null : Array.isArray(all) ? (all as readonly Noise[]) : (all as Record<string, readonly Noise[]>)[recording]; return l ? singles(l) : null; }
 
 /**
  * What one hears of a movement (`sounds` in moves/kinds.ts): each at its second of the recording, whatever its speed and however often it goes round, from the hand, the mouth or the thing it comes from. No two are quite the same: another take each time, a little
  * louder or softer, higher or lower. Whoever is called away in the middle of it breaks off a laugh and stops sawing; what has been struck rings on.
  */
 export class Noises {
-  private readonly g: Game; private readonly p: Noisy; private readonly dice: Random; private readonly all: readonly Noise[]; private readonly flip: boolean; private readonly at: At | null; private readonly own: () => boolean;
+  private readonly g: Game; private readonly p: Noisy; private readonly dice: Random; private readonly all: readonly Single[]; private readonly flip: boolean; private readonly at: At | null; private readonly own: () => boolean;
   private t: number; private readonly going: Going[] = []; private held: { left: string; right: string } = { left: '', right: '' }; private static readonly last = new WeakMap<Noisy, Map<string, number>>();
   /** `from`: the second at which he gets into it. `flip`: left for right. `own`: his hands do it on every copy of the run by themselves. */
-  constructor(g: Game, p: Noisy, all: readonly Noise[], dice: Random, o: { from: number; flip?: boolean; at?: At | null; own?: () => boolean }) {
+  constructor(g: Game, p: Noisy, all: readonly Single[], dice: Random, o: { from: number; flip?: boolean; at?: At | null; own?: () => boolean }) {
     this.g = g; this.p = p; this.all = all; this.dice = dice; this.t = o.from - 1e-6; this.flip = !!o.flip; this.at = o.at ?? null; this.own = o.own ?? (() => false); this.holds();
     const a = (g as unknown as { assets?: { has(id: string): boolean; load(id: string): Promise<unknown>; used: Set<string>; source: { items: Record<string, unknown> } } }).assets; if (a) for (const q of all) { const id = this.what(q[1], q[3])?.[0]; if (!id || !a.source.items[id]) continue; a.used.add(id); if (!a.has(id)) void a.load(id).catch(() => undefined); } // in a finished page they are all there
   }
@@ -59,12 +59,12 @@ export class Noises {
   private side(s: Source): Source { return (this.flip && opposite[s]) || s; }
   /** What the thing he is at is made of. */
   private madeOf(): Surface | undefined { const o = this.at?.o; if (!o) return undefined; for (const s of ((this.g.world as unknown as { solids?: { object: Object3D; owner: Object3D; surface: Surface }[] }).solids ?? [])) if (s.object === o || s.owner === o || s.object.parent === o) return s.surface; return undefined; }
-  private sounds(q: Noise, nth: number, lasts = false): void {
+  private sounds(q: Single, nth: number, lasts = false): void {
     const [, word, loud = 1] = q, h = HEARD[word], from = this.side(q[3] ?? h?.from ?? 'right'), w = this.what(word, q[3]), g = this.g as unknown as { assets?: { has(id: string): boolean; get(id: string, kind: string, where: string): { seconds: number; info: { takes?: unknown[]; loop?: unknown } } }; sound?: { play?: unknown } }; if (!w || (from === 'mouth' && this.p.talking)) return; // he has one mouth
-    const [id, gain, rate] = w, r = this.dice; if (!g.assets?.has(id) || typeof g.sound?.play !== 'function') return; const c = g.assets.get(id, 'sound', 'person.act'), n = c.info?.takes?.length ?? 0, mine = Noises.last.get(this.p) ?? new Map<string, number>(); Noises.last.set(this.p, mine);
-    let take = n > 1 ? r.int(0, n - 1) : 0; if (n > 1 && take === mine.get(id)) take = (take + 1 + r.int(0, n - 2)) % n; mine.set(id, take);
+    const [id, gain, rate] = w, r = this.dice; if (!g.assets?.has(id) || typeof g.sound?.play !== 'function') return; const c = g.assets.get(id, 'sound', 'person.act'), only = h?.takes, n = only?.length ?? c.info?.takes?.length ?? 0, mine = Noises.last.get(this.p) ?? new Map<string, number>(); Noises.last.set(this.p, mine);
+    let take = n > 1 ? r.int(0, n - 1) : 0; if (n > 1 && take === mine.get(id)) take = (take + 1 + r.int(0, n - 2)) % n; mine.set(id, take); if (only) take = only[take]!;
     const ear: Ear = new Object3D(); this.puts(ear, from); if (from === 'on' || h?.by === 'thing') ear.object = this.at?.o ?? undefined; const long = lasts || !!c.info?.loop || (n ? ((c.info.takes![take] as number[])[1] ?? 0) : c.seconds) > LONG;
-    const s = (this.own() ? this.g : heardBy(this.g)).sound.play(id, { at: long || h?.from === 'mouth' || ear.object ? ear : ear.position.clone(), gain: gain * loud * r.range(0.86, 1.14), rate: rate * r.range(0.97, 1.03), ...(n > 1 ? { take } : {}) } as { at: Object3D });
+    const s = (this.own() ? this.g : heardBy(this.g)).sound.play(id, { at: long || h?.from === 'mouth' || ear.object ? ear : ear.position.clone(), gain: gain * loud * r.range(0.86, 1.14), rate: rate * r.range(0.97, 1.03), ...(n > 1 || only ? { take } : {}) } as { at: Object3D });
     if (long) this.going.push({ s, ear, from, nth: lasts ? nth : -1, id, gain });
   }
   /** To where it comes from now. */

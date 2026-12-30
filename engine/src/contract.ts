@@ -111,7 +111,7 @@ export interface PropsPart {
    */
   opens(kind: string, o?: OpensOptions): Opening;
   /** One library model, standing on the ground. */
-  add(id: string, o?: Collider & { at?: Place; facing?: Facing; scale?: number; /** Degrees it leans to its side; past 20 it lies on its side or stands on edge, resting on the ground. */ tilt?: number; on?: Object3D; /** Lamps shine after dark by themselves; this decides it. They are in `object.userData.lamps`. */ lit?: boolean }): Object3D;
+  add(id: string, o?: Collider & { at?: Place; facing?: Facing; scale?: number; /** Degrees it leans to its side; past 20 it lies on its side or stands on edge, resting on the ground. */ tilt?: number; on?: Object3D; /** Lamps shine after dark by themselves; this decides it. They are in `object.userData.lamps`. */ lit?: boolean; /** What somebody has painted on it by hand: `g.props.add('protest_sign', { words: 'MORE DUCKS' })`. */ words?: string }): Object3D;
   /** Many of them, instanced, spread by a rule. */
   scatter(ids: readonly string[], o: { area: Area; count?: number; every?: number; avoid?: readonly Area[]; scale?: [number, number]; solid?: boolean; seed?: string }): Object3D;
   /** A tiling library material for your own meshes; uv in metres divided by `metres`. */

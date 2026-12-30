@@ -24,5 +24,5 @@
 {"name": "kitchen_window_spray", "set": "cmu", "file": "80_50", "from": 0.7, "to": 20.2, "root": "none"},
 {"name": "kitchen_wipe_table", "raw": "new/h1_wipe_table"},
 {"name": "kitchen_wipe_counter", "raw": "new/h1_wipe_counter"},
-{"name": "kitchen_dust", "raw": "new/hk_dust"}
+{"name": "kitchen_dust", "raw": "new/hk_sweep"}
 ]

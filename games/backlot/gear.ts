@@ -188,8 +188,8 @@ function duckShape(k: Kit): { shape: THREE.BufferGeometry; material: THREE.Mater
   const m = k.look.paint('#ffffff', { rough: 0.46, age: 0.5, own: 'duck' }), C = (hex: string): V3 => { const q = new THREE.Color(hex); return [q.r, q.g, q.b]; }, canvas = C('#d9cfb6'), black = C('#1a1613'), chestnut = C('#7c351f'), eye = C('#e6bd2c'), group = k.apart(() => {
     const { b } = k, body = (c: V3, z0: number, z1: number): void => b.tinted(c, () => b.sheet(m, 16, 6, (u, v) => { const t = z0 + (z1 - z0) * v, r = Math.sqrt(Math.max(0, 1 - (2 * t - 1) ** 2)) ** 0.8, a = u * Math.PI * 2, w = 0.235 * r, hh = 0.21 * r, y0 = 0.2 + (t < 0.15 ? 0.05 * (0.15 - t) * 7 : 0); return [Math.sin(a) * w, Math.max(0, y0 - Math.cos(a) * hh), t - 0.5]; }));
     body(black, 0.001, 0.2); body(canvas, 0.2, 0.76); body(black, 0.76, 0.999);
-    b.tinted(chestnut, () => b.with(at(tz(0, 0.36, 0.32), rx(-14)), () => b.lathe(m, 0, 0, 0, [[0.1, -0.05], [0.075, 0.04], [0.068, 0.11], [0.09, 0.18], [0.088, 0.24], [0.05, 0.29], [0, 0.3]], 14)));
-    b.tinted(black, () => b.with(at(tz(0, 0.55, 0.42), rx(8)), () => { b.box(m, -0.035, -0.02, 0, 0.035, 0.03, 0.2); b.box(m, -0.045, -0.02, 0.12, 0.045, 0.012, 0.24); }));
+    b.tinted(chestnut, () => b.with(at(tz(0, 0.36, 0.32), rx(14)), () => b.lathe(m, 0, 0, 0, [[0.1, -0.05], [0.075, 0.04], [0.068, 0.11], [0.09, 0.18], [0.088, 0.24], [0.05, 0.29], [0, 0.3]], 14)));
+    b.tinted(black, () => b.with(at(tz(0, 0.55, 0.42), rx(-8)), () => { b.box(m, -0.035, -0.02, 0, 0.035, 0.03, 0.2); b.box(m, -0.045, -0.02, 0.12, 0.045, 0.012, 0.24); }));
     b.tinted(eye, () => { for (const e of [-1, 1]) b.lathe(m, e * 0.079, 0.588, 0.38, [[0, 0], [0.014, 0.012], [0, 0.024]], 8); });
   }), mesh = group.children[0] as THREE.Mesh; return { shape: mesh.geometry, material: mesh.material as THREE.Material };
 }

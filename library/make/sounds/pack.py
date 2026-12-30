@@ -25,7 +25,7 @@ BEYOND = {"shot_pistol": [[80, "shot_pistol_away"], [450, "shot_rifle_far"]], "s
 ALSO = {"shot_shotgun_police": ("gun_shotgun", 1.03, "Police shotgun, single shots, close"), "shot_shotgun_pump": ("gun_shotgun", 0.97, "Pump-action shotgun, single shots, close"), "shot_machine_gun": ("gun_rifle_ar", 0.88, "Light machine gun, single rounds, close: play one for each round"), "branch_snap": ("twig_snap", 0.72, "A thick branch snaps in the dark"),
  "creature_growl": ("dog_growl", 0.58, "Deep growl of something large that is no dog; for things seen only for a moment"), "creature_scream": ("fox_scream", 0.68, "Hoarse half-human scream from the woods"), "creature_breath": ("breath_mask", 0.66, "Slow heavy breathing of something large, close by"), "creature_howl": ("wolf_howl", 0.74, "Long low howl far off in the hills")}
 SIZE = {"explosion": 2, "artillery": 3, "fire_big": 2, "fire_camp": .4, "heli_": 3, "crowd": 8, "river": 4, "waves": 10, "bed_": 4, "applause": 3, "train_": 3, "building": 4, "thunder": 40, "jet_": 4, "plane": 3, "truck": 1.5, "car_": .6, "fireworks": 2, "church": 1.5, "siren_airraid": 2, "tank": 2, "space_launch": 20, "stream": 1.5}
-BEAM = {"siren_": 8, "car_horn": 10, "truck_horn": 10, "scream": 6, "shout": 6, "laugh": 5, "cough": 5, "grunt": 4, "gasp": 4, "dog_": 4, "phone_ring": 2, "tv_": 4, "radio_": 4}
+BEAM = {"siren_": 8, "car_horn": 10, "truck_horn": 10, "scream": 6, "shout": 6, "laugh": 5, "cough": 5, "grunt": 4, "gasp": 4, "dog_": 4, "duck_horn": 4, "phone_ring": 2, "tv_": 4, "radio_": 4}
 HIDDEN = ("bed_", "room_")
 place = lambda i: i != "bed_creak" # a piece of furniture, not surroundings
 kbps = lambda s: 26 if s["kind"] == "loop" else 34 if s["kind"] == "seq" else 42

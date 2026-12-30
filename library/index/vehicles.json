@@ -20223,6 +20223,296 @@
    "car_start"
   ]
  },
+ "golf_cart": {
+  "kind": "vehicle",
+  "about": "Electric golf cart, late 1980s: red nose, cream roof on four posts, a bench for two, no doors, a deck for bags; whines along at 25 km/h on golf courses, film lots, in hotels and holiday camps (2.5 m)",
+  "tags": [
+   "cart",
+   "golf cart",
+   "golf",
+   "buggy",
+   "electric",
+   "studio",
+   "film lot",
+   "hotel",
+   "resort",
+   "small",
+   "slow",
+   "open",
+   "80s",
+   "90s"
+  ],
+  "files": {
+   "model": "vehicles/golf_cart.glb",
+   "color": "vehicles/golf_cart.avif",
+   "orm": "vehicles/golf_cart.orm.avif",
+   "inColor": "vehicles/golf_cart.in.avif",
+   "inOrm": "vehicles/golf_cart.in.orm.avif"
+  },
+  "data": {
+   "points": {
+    "eye_driver": [
+     -0.27,
+     1.385,
+     0.4
+    ],
+    "eye_passenger": [
+     0.27,
+     1.385,
+     0.4
+    ],
+    "cam_dash": [
+     0,
+     1,
+     -0.6
+    ],
+    "cam_cabin": [
+     0,
+     1.44,
+     1.02
+    ],
+    "cam_bonnet": [
+     0,
+     1.05,
+     -0.98
+    ],
+    "cam_bumper": [
+     0,
+     0.6,
+     -1.36
+    ],
+    "head_l": [
+     -0.36,
+     0.5,
+     -1.28
+    ],
+    "head_r": [
+     0.36,
+     0.5,
+     -1.28
+    ],
+    "tail_l": [
+     -0.44,
+     0.485,
+     1.2
+    ],
+    "tail_r": [
+     0.44,
+     0.485,
+     1.2
+    ]
+   },
+   "wheels": {
+    "fl": [
+     -0.478,
+     0.225,
+     -0.84,
+     0.225,
+     0.2
+    ],
+    "fr": [
+     0.478,
+     0.225,
+     -0.84,
+     0.225,
+     0.2
+    ],
+    "rl": [
+     -0.478,
+     0.225,
+     0.78,
+     0.225,
+     0.2
+    ],
+    "rr": [
+     0.478,
+     0.225,
+     0.78,
+     0.225,
+     0.2
+    ]
+   },
+   "steering": {
+    "at": [
+     -0.27,
+     1,
+     -0.02
+    ],
+    "axis": [
+     0,
+     0.6743,
+     0.7385
+    ],
+    "radius": 0.1844
+   },
+   "lamps": {
+    "head": [
+     [
+      -0.36,
+      0.5,
+      -1.255,
+      0.134,
+      0.134,
+      0.02
+     ],
+     [
+      0.36,
+      0.5,
+      -1.255,
+      0.134,
+      0.134,
+      0.02
+     ]
+    ],
+    "tail": [
+     [
+      -0.44,
+      0.485,
+      1.18,
+      0.11,
+      0.05,
+      0.031
+     ],
+     [
+      0.44,
+      0.485,
+      1.18,
+      0.11,
+      0.05,
+      0.031
+     ]
+    ]
+   },
+   "size": [
+    1.25,
+    1.699,
+    2.55
+   ],
+   "body": {
+    "lo": [
+     -0.585,
+     0.265,
+     -1.26
+    ],
+    "hi": [
+     0.585,
+     0.866,
+     1.18
+    ]
+   },
+   "outline": {
+    "from": -1.315,
+    "to": 1.235,
+    "half": [
+     0.53,
+     0.58,
+     0.58,
+     0.62,
+     0.62,
+     0.62,
+     0.62,
+     0.62,
+     0.62,
+     0.55
+    ],
+    "top": [
+     0.72,
+     0.81,
+     1.82,
+     1.88,
+     1.89,
+     1.9,
+     1.89,
+     1.89,
+     1.88,
+     1.82
+    ]
+   },
+   "paint": "#8f3a28",
+   "plate": null,
+   "horn": "duck_horn",
+   "title": {
+    "ends": [
+     [
+      0.665,
+      0.72,
+      0.18
+     ],
+     [
+      0.475,
+      0.6,
+      0.15
+     ]
+    ],
+    "ink": "#efe2c0"
+   },
+   "drive": {
+    "layout": "rwd",
+    "cg": 0.55,
+    "front": 0.44,
+    "ride": [
+     1.05,
+     1.15
+    ],
+    "damp": 0.15,
+    "roll": 0.5,
+    "travel": 0.08,
+    "bias": 0.4,
+    "brakes": 0.42,
+    "bite": 1.06,
+    "lock": 37,
+    "idle": 0,
+    "peakSlip": 9,
+    "cda": 1.5,
+    "lift": [
+     0,
+     0
+    ],
+    "reverse": 1.8,
+    "shift": 0.1,
+    "auto": true,
+    "turbo": 0,
+    "sound": "electric",
+    "electric": true,
+    "mass": 545,
+    "kw": 4.2,
+    "at": 1700,
+    "nm": 24,
+    "nmAt": 0,
+    "red": 3650,
+    "gears": [
+     1
+    ],
+    "final": 12.4,
+    "grip": 0.52,
+    "real": {
+     "t": 2.9,
+     "to": 20,
+     "top": 25,
+     "stop": 7.2,
+     "from": 25,
+     "g": 0.5
+    }
+   }
+  },
+  "bytes": 127211,
+  "licence": "CC0-1.0",
+  "author": "made for this library",
+  "source": "library/make/vehicles/shapes.mjs",
+  "needs": [
+   "arms_hoodie",
+   "driver_hoodie",
+   "driver_woman",
+   "driver_man",
+   "tire_squeal",
+   "tire_skid",
+   "tire_gravel",
+   "duck_horn",
+   "car_crash",
+   "car_scrape",
+   "glass_break"
+  ]
+ },
  "motorcycle": {
   "kind": "vehicle",
   "about": "Road motorcycle of the 1970s with chrome and spoked wheels, ridden by somebody in a helmet (2.2 m)",

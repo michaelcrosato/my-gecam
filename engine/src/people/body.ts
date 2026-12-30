@@ -546,6 +546,8 @@ export class Body {
   replant(): void { for (const f of this.feet) f.seen = false; }
   /** No leg is twisted further than this: a foot that stands goes round on its ball. */
   private pivot(f: Foot, wyaw: number): void { const to = wyaw + Math.sign(f.oyaw) * TWIST, r = 0.13 * this.scale[0]; f.x += (Math.sin(f.yaw) - Math.sin(to)) * r; f.z += (Math.cos(f.yaw) - Math.cos(to)) * r; f.yaw = to; f.oyaw = Math.sign(f.oyaw) * TWIST; }
+  /** The floor under his middle went up or down by so much in one step, as at a kerb: he and his feet stay at the height they had, and get to the new one by and by. */
+  rose(by: number, dt: number): void { const most = 0.7 * dt, over = by - clamp(by, -most, most); if (Math.abs(over) < 1e-4 || Math.abs(by) > 0.6) return; this.sink = clamp(this.sink - over, -0.4, 0.4); for (const f of this.feet) f.y = clamp(f.y - over, -0.6, 0.6); }
   /** Feet: they stay where they came down, find the ground, and take small steps when the body has turned or drifted away. */
   private stand(dt: number): void {
     const sk = this.sk, P = sk.P, root = this.root, X = root.position.x, Y = root.position.y, Z = root.position.z, yaw = root.rotation.y, c = Math.cos(yaw), s = Math.sin(yaw), [sw, sh] = this.scale;
@@ -592,7 +594,7 @@ export class Body {
         } else { f.on = false; const k = Math.exp(-dt * 9); f.ox *= k; f.oz *= k; f.oyaw *= k; }
       }
       const gx = wx + f.ox, gz = wz + f.oz, ux0 = Math.sin(wyaw + f.oyaw), uz0 = Math.cos(wyaw + f.oyaw), g = this.over ? (own ? this.higher(f, gx, gz, Y, this.over) : 0) : walking && !f.on ? this.ahead(gx, gz, Y, f, ux0, uz0) : walking && f.on && f.tread !== undefined && Math.abs(f.tread - Y) < 0.4 ? f.tread - Y : this.floorAt(gx, gz, Y, f, ux0 * 0.1, uz0 * 0.1); if (!walking || !f.on) f.tread = undefined; else f.tread ??= Y + g; // what it came down on stays under it, also when it rolls out over the edge of the next stair
-      if (!f.on && (this.over || (walking && this.gait.stride))) { const k = 23, t = Math.min(dt, 0.05); f.vy += ((g - f.y) * k * k - f.vy * 2 * k) * t; f.y += f.vy * t; } else { const was = f.y; f.y += clamp(g - f.y, -dt * 2.6, dt * 3.4); f.vy = clamp((f.y - was) / Math.max(dt, 1e-3), -1.5, 1.5); } if (!own) { f.known = false; let deep = 0; if ((walking || this.walk > 0.02) && P[j * 3 + 1] < 0.24) { axisOf(sk.Q, j * 4, 0, -0.1, -0.055, v3); deep = P[j * 3 + 1] + v3[1]!; axisOf(sk.Q, (j + 1) * 4, 0, 0, 0.075, v3); deep = clamp(-Math.min(deep, P[(j + 1) * 3 + 1] + v3[1]! - 0.012) * sh, 0, 0.09); } /* the toes of somebody else's step do not go into the ground */ f.raise = deep > 0 && deep > f.raise ? Math.min(deep, f.raise + dt * 0.9) : f.raise + (deep - f.raise) * ease(12, dt); lift += f.raise; }
+      if (!f.on && (this.over || walking)) { const k = 23, t = Math.min(dt, 0.05); f.vy += ((g - f.y) * k * k - f.vy * 2 * k) * t; f.y += f.vy * t; } else { const was = f.y; f.y += clamp(g - f.y, -dt * 2.6, dt * 3.4); f.vy = clamp((f.y - was) / Math.max(dt, 1e-3), -1.5, 1.5); } if (!own) { f.known = false; let deep = 0; if ((walking || this.walk > 0.02) && P[j * 3 + 1] < 0.24) { axisOf(sk.Q, j * 4, 0, -0.1, -0.055, v3); deep = P[j * 3 + 1] + v3[1]!; axisOf(sk.Q, (j + 1) * 4, 0, 0, 0.075, v3); deep = clamp(-Math.min(deep, P[(j + 1) * 3 + 1] + v3[1]! - 0.012) * sh, 0, 0.09); } /* the toes of somebody else's step do not go into the ground */ f.raise = deep > 0 && deep > f.raise ? Math.min(deep, f.raise + dt * 0.9) : f.raise + (deep - f.raise) * ease(12, dt); lift += f.raise; }
       if (walking) { const w = f.on ? 0.02 + smooth(Math.min(1, this.gait.stance(f.left) / 0.35)) * smooth(Math.min(1, (1 - this.gait.stance(f.left)) / 0.25)) : 0; carried += w; sink += w * f.y; } else sink = Math.min(sink, f.y + Math.min(0, f.raise));
       want.push({ x: gx, y: f.y, z: gz, yaw: f.oyaw, lift });
     }
@@ -619,7 +621,7 @@ export class Body {
       if (Math.abs(t.yaw) > 1e-3 || f.slope[1] < 0.999) { // toes keep their direction and follow the slope
         axisAngle(e4, 0, 1, 0, t.yaw); const n = f.slope, lx = n[0] * c - n[2] * s, lz = n[0] * s + n[2] * c, flat = P[j * 3 + 1] < 0.2 ? 0.8 : 0.3; between(g4, 0, 1, 0, lx * flat, 1 - (1 - n[1]) * flat, lz * flat); qmul(h4, 0, g4, 0, e4, 0); qmul(e4, 0, h4, 0, sk.Q, j * 4); sk.setQ(j, e4);
       }
-      const A = a * 3, hx = P[A], hy = P[A + 1], hz = P[A + 2], far = Math.hypot(mx - hx, my - hy, mz - hz), room = long * 0.03, over = far - (long - room); if (over > 0) { const k = 1 + ((long - room + room * (1 - Math.exp(-over / room))) / far - 1) * Math.min(1, (Math.hypot(f.ox, f.oz) + t.lift + this.dip) / 0.05); mx = hx + (mx - hx) * k; my = hy + (my - hy) * k; mz = hz + (mz - hz) * k; }
+      const A = a * 3, hx = P[A], hy = P[A + 1], hz = P[A + 2], far = Math.hypot(mx - hx, my - hy, mz - hz), room = long * 0.03, over = far - (long - room); if (over > 0) { const k = 1 + ((long - room + room * (1 - Math.exp(-over / room))) / far - 1) * Math.min(1, (Math.hypot(f.ox, f.oz) + t.lift + Math.abs(t.y) + this.dip) / 0.05); mx = hx + (mx - hx) * k; my = hy + (my - hy) * k; mz = hz + (mz - hz) * k; }
       sk.reach(a, b, j, mx, my, mz);
     });
   }

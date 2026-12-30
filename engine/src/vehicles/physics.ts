@@ -87,7 +87,7 @@ export class Chassis {
     const a = this.cz - fl.z, b = rl.z - this.cz, L = shape.size[2], W = shape.size[0];
     this.iy = m * (0.62 * a * b + 0.38 * ((L * L + W * W) / 12)); this.ix = this.iy * 0.94; this.iz = m * (W * W * 0.11 + 0.06) * (d.cg > 0.7 ? 1.25 : 1);
     this.along = d.bite; this.curve = torqueCurve(d); let top = 0; for (let r = 500; r < d.red; r += 100) top = Math.max(top, this.curve(r)); this.maxTorque = top;
-    this.flywheel = d.bike ? 0.028 : 0.09 + d.nm * 0.00042 + (d.red < 3000 ? 1.1 : 0); this.drag0 = d.nm * 0.13; this.peak = (d.peakSlip * Math.PI) / 180;
+    this.flywheel = d.electric ? 0.014 : d.bike ? 0.028 : 0.09 + d.nm * 0.00042 + (d.red < 3000 ? 1.1 : 0); this.drag0 = d.nm * 0.13; this.peak = (d.peakSlip * Math.PI) / 180;
     this.engine = d.idle / RPM;
     const spring = [0, 1].map((i) => { const load = m * (i ? 1 - d.front : d.front) * 0.5; return load * (2 * Math.PI * d.ride[i]) ** 2; }), t2 = this.track * this.track * 0.5, kr = (spring[0] + spring[1]) * t2, total = kr * (1.35 + Math.max(0, d.grip - 0.75) * 1.6), bars = [Math.max(0, (total * d.roll - spring[0] * t2) / t2), Math.max(0, (total * (1 - d.roll) - spring[1] * t2) / t2)];
     for (const q of this.wheels) {
@@ -178,7 +178,9 @@ export class Chassis {
     const fric = this.drag0 * (0.35 + 0.65 * (rpm / red)), blow = d.turbo ? 0.66 + 0.34 * this.boost : 1; let te = this.dead ? -fric * 1.5 : this.cut ? -fric : this.pull * (this.curve(rpm) * blow * this.power + fric) - fric;
     if (!this.dead && rpm < d.idle) te += Math.min(d.nm * 0.6, (d.idle - rpm) * d.nm * 0.004);
     let drive = 0, lump = 0;
-    if (ratio === 0) { // clutch open: the engine is on its own, or the driver matches it to the next gear
+    if (d.electric) { // no clutch, no idling: the motor hangs on the wheels for good, stands when they stand, and holds them when they want to be faster than it
+      this.engine = Math.abs(gearside); drive = ((this.dead ? 0 : this.pull * this.curve(rpm) * this.power) - (fric + clamp((rpm - red) * 0.02, 0, 1.2) * d.nm) * clamp(gearside / 4, -1, 1)) * ratio; lump = this.flywheel * ratio * ratio; this.locked = true;
+    } else if (ratio === 0) { // clutch open: the engine is on its own, or the driver matches it to the next gear
       if (this.shifting > 0 && this.gear !== 0) { const want = clamp(Math.abs(mean * this.ratio), idle, (red * 1.02) / RPM); this.engine += (want - this.engine) * Math.min(1, (h / Math.max(0.03, d.shift)) * 5); } else this.engine = Math.max(this.dead ? 0 : idle * 0.6, this.engine + (h * te) / this.flywheel);
       this.locked = false;
     } else if (d.auto) { // fluid coupling: multiplies at a standstill, nearly stiff when rolling
@@ -194,7 +196,7 @@ export class Chassis {
       this.engine = Math.max(this.dead ? 0 : idle * 0.6, this.engine + (h * (te - s)) / this.flywheel); drive = s * ratio;
       if (gearside > idle * 0.95 && this.engine - gearside < 6) { this.locked = true; this.engine = gearside; }
     }
-    if (drive * this.gear > 0) drive *= d.auto ? 0.83 : 0.94; // oil and gears take their share
+    if (drive * this.gear > 0) drive *= d.auto && !d.electric ? 0.83 : 0.94; // oil and gears take their share
     // ---- wheels
     const stopF = (d.brakes * m * G * d.bias) / 2, stopR = (d.brakes * m * G * (1 - d.bias)) / 2;
     for (let i = 0; i < 4; i++) {

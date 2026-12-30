@@ -22,11 +22,13 @@ export interface PistonSpec {
 }
 export interface JetSpec { kind: 'jet'; spl: number; /** tone of the blast: more = duller */ dull?: number; /** nozzle size m, blast speed m/s at full thrust */ dia: number; speed: number; /** fan blades and turns per second at full speed */ blades: number; revs: number; /** whine and buzz-saw level, dB re blast at full thrust */ whine: number; buzz: number; core: number; crackle: number; lag: number }
 export interface HeliSpec { kind: 'heli'; spl: number; blades: number; rpm: number; dia: number; tailBlades: number; tailRpm: number; tail: number; turbine: number; whine: number; /** blade slap in descent and turns, 0..1 */ slap: number }
+/** An electric motor and its gears: silent at rest, then two notes that climb with the speed. `redline`: turns per minute at full speed. `teeth`: how many of each pair of gears meet in one turn of the motor. `bars` of the commutator that sing under the brushes, and how loud, dB. `clack`: the switch behind the pedal, dB SPL */
+export interface ElectricSpec { kind: 'electric'; redline: number; spl: number; teeth: [number, number]; bars: number; brushes: number; clack: number }
 /** tyres and air. inside = as heard in the cabin (no wall needed), otherwise at 1 m from the car. Levels at 28 m/s (100 km/h) */
 export interface RoadSpec { kind: 'road'; tyre: number; wind: number; inside: boolean; /** distance between axles, m */ base: number; /** expansion joints every so many metres, 0 = none: the ta-tan of an elevated expressway */ joint: number }
-export type EngineSpec = PistonSpec | JetSpec | HeliSpec | RoadSpec;
+export type EngineSpec = PistonSpec | JetSpec | HeliSpec | ElectricSpec | RoadSpec;
 export interface EngineControls {
-  /** piston: crank rpm. jet: fan speed 0..1. helicopter: rotor speed 0..1.05. road: speed in m/s */ speed: number;
+  /** piston, electric: crank rpm. jet: fan speed 0..1. helicopter: rotor speed 0..1.05. road: speed in m/s */ speed: number;
   /** throttle or load 0..1 (jet: above 1 = afterburner up to 2; helicopter: collective pitch; road: roughness, 0.1 new asphalt, 0.4 coarse, 1 gravel) */ load: number;
   /** air speed in m/s, for propeller and rotor */ air?: number;
 }
@@ -140,6 +142,23 @@ export function createEngineCore(sr: number, spec: EngineSpec, seedIn = 1, known
       }
     }
     return { ready: () => true, calib: 1, process, jump(c) { n1 = cl(c.speed, 0.05, 1.05); thr = cl(c.load, 0, 1); ab = cl(c.load - 1, 0, 1); }, state: () => ({ rpm: n1, boost: ab }) };
+  }
+
+  if (spec.kind === 'electric') {
+    const s = spec, frame = svf(), pan = svf(), lid = svf(), brush = svf(), tick = svf(), tock = svf(); frame.set(265, 4); pan.set(610, 5); lid.set(1450, 4); brush.set(3100, 0.9); tick.set(1900, 3); tock.set(360, 5); // steel frame, floor pan, seat box: the notes wax and wane as they climb through what these like
+    let rpm = 0, load = 0, a = 0, b = 0, c1 = 0, turn = 0, w = 0, w2 = 0, on = false, hit = 0;
+    function process(o0: Float32Array, o1: Float32Array | null, c: EngineControls) {
+      const N = o0.length; for (let i0 = 0; i0 < N; i0 += K) {
+        const end = Math.min(N, i0 + K); rpm += (cl(c.speed, 0, s.redline * 1.2) - rpm) * smooth(0.03, K); load += (cl(c.load, 0, 1) - load) * smooth(0.05, K); w += (rnd() - w) * 0.006; w2 += (rnd() - w2) * 0.03; if (c.load > 0.03 !== on) { on = !on; hit = on ? 1 : 0.5; }
+        const x = rpm / s.redline, f = rpm / 60 / sr, push = 0.3 + 0.7 * Math.pow(load, 0.7), g = PA * dB(s.spl) * 3.5 * x * Math.sqrt(x) * push, da = s.teeth[0] * f * (1 + 0.012 * w), db = s.teeth[1] * f, dc = s.bars * f, gb = dB(s.brushes) * (0.4 + 0.6 * load), gc = PA * dB(s.clack) * 6;
+        for (let i = i0; i < end; i++) {
+          a += da; if (a >= 1) a -= 1; b += db; if (b >= 1) b -= 1; c1 += dc; if (c1 >= 1) c1 -= 1; turn += f; if (turn >= 1) turn -= 1; const out = 1 + 0.16 * Math.sin(TAU * turn) + 0.5 * w2, A = TAU * a, C = TAU * b, y = (0.34 * Math.sin(A) + 0.15 * Math.sin(2 * A + 1) + 0.07 * Math.sin(3 * A)) * out + (0.42 * Math.sin(C) + 0.24 * Math.sin(2 * C + 0.6) + 0.1 * Math.sin(3 * C)) * (1 + 1.6 * w), n = rnd(); frame.run(y); pan.run(y); lid.run(y);
+          o0[i] = g * (0.55 * y + 0.5 * frame.bp + 0.55 * pan.bp + 0.4 * lid.bp);
+          if (o1) { brush.run(n * (0.5 + 0.5 * Math.sin(TAU * c1))); const e = hit > 1e-4 ? hit * (0.6 + 0.4 * n) : 0; hit *= 0.9965; tick.run(e * n); tock.run(e); o1[i] = g * gb * (brush.bp * 2 + 0.25 * Math.sin(TAU * c1)) + gc * (0.5 * tick.bp + tock.bp); }
+        }
+      }
+    }
+    return { ready: () => true, calib: 1, process, jump(c) { rpm = cl(c.speed, 0, s.redline * 1.2); load = cl(c.load, 0, 1); on = c.load > 0.03 && rpm > 200; }, state: () => ({ rpm, boost: 0 }) };
   }
 
   if (spec.kind === 'road') {

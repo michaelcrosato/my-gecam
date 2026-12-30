@@ -36,6 +36,10 @@ export interface VehicleData extends ShapeSpec {
   livery?: boolean;
   /** Police cars and taxis: where the name of the town goes. */
   town?: { z: number; y: number; w: number; h: number; ink: string };
+  /** Golf carts: where their own name goes, on the nose and on the tail: middle of it above the ground, width, height. */
+  title?: { ends: [y: number, w: number, h: number][]; ink: string };
+  /** The sound of its horn, where it is no ordinary one. */
+  horn?: 'duck_horn';
   /** What opens on it: doors, boot, bonnet. */ doors?: DoorsData;
 }
 /** One dent: where, which way, how deep, all in the vehicle's own space. */
@@ -52,7 +56,7 @@ export class Car implements Vehicle {
   /** Race number on doors and roof, 0 to 99. */
   number: number | null = null;
   livery: Livery | null = null;
-  /** On the doors of police cars and taxis. */
+  /** On the doors of police cars and taxis, on the nose of a golf cart. */
   town = '';
   readonly object = new Object3D();
   readonly position = new Vector3();
@@ -337,7 +341,7 @@ export class Car implements Vehicle {
     this.gears(dt, gas, stop, manual);
     // ---- sleep: a car that nobody drives and nothing pushes costs nothing
     const calm = this.held ? 0.25 : 0.06, still = gas < 0.01 && Math.abs(v) < calm && Math.abs(b.slip) < calm && Math.abs(b.yaw) < calm * 0.4 && b.grounded > 2 && (stop > 0.05 || b.hand > 0); if (still && this.held) { const k = Math.exp(-dt * 9); b.vx *= k; b.vz *= k; b.wy *= k; }
-    this.idle = still ? this.idle + dt : 0; if (this.idle > 0.4) { b.asleep = 1; b.vx = b.vy = b.vz = b.wx = b.wy = b.wz = 0; } else b.asleep = 0;
+    this.idle = still ? this.idle + dt : 0; if (this.idle > 0.4) { b.asleep = 1; b.vx = b.vy = b.vz = b.wx = b.wy = b.wz = 0; if (d.electric) b.engine = 0; } else b.asleep = 0;
     this.contact.speed = 0; this.contact.car = null; if (b.asleep) { const k = Math.round(this.idle * 60); if (k % 15 || !this.hollow(W, b.wheels[(k / 15) % 4]!)) return; this.idle = 0; b.asleep = 0; }
     for (const q of b.wheels) feel(W, b, q, dt, near);
     gather(W, b, this.half, dt, this.walls); this.knock.speed = 0; this.knock.scrape = 0;

@@ -16,7 +16,7 @@ import { looksOf, sightsOf } from '../core/seats.ts';
 import { type HandSkin, skinOf } from './grip.ts';
 import { DriversHands, type Ease, facing, type Rim, type Wheel, wheelOf } from './hands.ts';
 import { Sitter } from './sitter.ts';
-import { Numbers, type NumberSpec, numberSkin, Signs, signSkin } from './numbers.ts';
+import { endSkin, Numbers, type NumberSpec, numberSkin, Signs, signSkin } from './numbers.ts';
 import { Plates } from './plates.ts';
 import { type Cut, press, RayBody, RayKit } from './rays.ts';
 import { aged, agedData, agedModel, type Wear } from './wear.ts';
@@ -130,7 +130,7 @@ class Shell {
     this.group.traverse((o) => { o.userData.dirt = car.dirt; o.userData.sill = car.data.body.lo[1]; }); if (this.plates) { const u = this.plates.geometry.attributes.uv as BufferAttribute, [a, b, e, f] = fleet.plates.cell(car.plate, car.data.plate ?? null); for (let i = 0; i < u.count; i += 4) { u.setXY(i, a, f); u.setXY(i + 1, e, f); u.setXY(i + 2, e, b); u.setXY(i + 3, a, b); } u.needsUpdate = true; }
     if (this.canvas && car.livery) this.canvas.value = fleet.liveries.near(car.livery, car.data) ?? this.canvas.value;
     if (this.number) { this.number.visible = car.number !== null; Numbers.dress(this.number.geometry, 0, this.number.geometry.attributes.position.count, car.number ?? 0, car.livery?.ink ?? '#f1eee5', car.livery?.edge ?? '#0f0f11', car.livery?.shift ?? 0); }
-    if (this.town) { const m = car.town ? fleet.signs.material(car.town, car.data.town!.ink) : null; this.town.visible = !!m; if (m) this.town.material = m; }
+    if (this.town) { const D = car.data, e = D.title?.ends[0], m = car.town ? fleet.signs.material(car.town, (D.title ?? D.town)!.ink, e && e[1] / e[2]) : null; this.town.visible = !!m; if (m) this.town.material = m; }
     this.dress(car);
     this.furnish(car); this.straighten(); if (car.dents.length) this.bend(car.dents); if (this.kit.apart === true) this.part(car.ajar); this.show(false);
   }
@@ -270,8 +270,8 @@ export class Fleet {
   readonly signs = new Signs();
   readonly liveries = new Liveries();
   private boards = new Map<string, BufferGeometry | null>();
-  /** Where this kind wears the name of a town. */
-  sign(k: Kit): BufferGeometry | null { let g = this.boards.get(k.id); if (g === undefined) { const P = k.model.parts, all = k.data.town && !k.wear ? merge([P.get('paint'), P.get('shell')]) : null; this.boards.set(k.id, (g = all ? signSkin(all, k.data.town!) : null)); } return g; }
+  /** Where this kind wears the name of a town, or its own. */
+  sign(k: Kit): BufferGeometry | null { let g = this.boards.get(k.id); if (g === undefined) { const P = k.model.parts, D = k.data, all = D.town && !k.wear ? merge([P.get('paint'), P.get('shell')]) : null; this.boards.set(k.id, (g = all ? signSkin(all, D.town!) : D.title && !k.wear ? endSkin(P.get('paint')!, D.title.ends) : null)); } return g; }
   private skins = new Map<string, BufferGeometry | null>();
   /** Where this kind wears a race number, laid onto its own bodywork. */
   skin(k: Kit): BufferGeometry | null { let g = this.skins.get(k.id); if (g === undefined) { const P = k.model.parts, all = k.data.numbers && !k.wear ? merge([P.get('paint'), P.get('shell')]) : null; this.skins.set(k.id, (g = all ? numberSkin(all, k.data.numbers as NumberSpec) : null)); } return g; }

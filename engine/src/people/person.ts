@@ -55,6 +55,8 @@ import { SMALL } from './small.ts';
 import type { Support } from './stance.ts';
 
 const RAD = Math.PI / 180, turnTo = (a: number) => ((((a + 180) % 360) + 360) % 360) - 180;
+/** How far from a line on the ground. */
+const aside = (p: Vector3, a: Vector3, b: Vector3): number => { const x = b.x - a.x, z = b.z - a.z, l2 = x * x + z * z, u = l2 > 1e-4 ? clamp(((p.x - a.x) * x + (p.z - a.z) * z) / l2, 0, 1) : 1; return Math.hypot(p.x - a.x - x * u, p.z - a.z - z * u); };
 const FINISHED: Done = { done: true }, UNSAID: Line = { done: true, stop() {} };
 /** Where the eyes of a motorcyclist are, from the point his body starts from. */
 const BIKE: [number, number, number] = [0, 1.14, 0.03];
@@ -1142,7 +1144,7 @@ export class Person implements Contract {
     if (!told) this.suffer(dt); if (!this.alive) return; b.goes = !!this.trip && !this.driven; if (!this.driven) b.crouch += ((this.low || (b.duck > 0.5 && !!this.trip) ? 1 : 0) - b.crouch) * ease(b.alert > 0.3 ? 9 : 5, dt);
     if (this.line && g.time >= this.line.until) { b.fadeOut(this.line.layer, 0.5); this.line.end(); this.line = null; }
     this.deeds(dt);
-    if (!this.seat && !led) { this.travel(dt); this.move(dt); }
+    if (!this.seat && !led) { this.travel(dt); const y = this.position.y, on = this.grounded; this.move(dt); if (on && this.grounded) this.body.rose(this.position.y - y, dt); }
     if (!this.trip && !this.seat && !led && !this.minded && !(this.habit instanceof Interview)) { const s = this.people.before(this.position.x, this.position.y, this.position.z); if (s) this.aside(s.dx, s.dz, s.fx, s.fz, dt); } // nor does he stand about before the lens, unless it is he who asks the questions
     if (this.seat && this.boarding && !led && !this.boarding.step(dt)) this.boarding = null; // who sits already takes no steps of his own
     if (!this.seat && !this.boarding?.holds) this.object.rotation.set(0, Math.PI - this.h * RAD, 0);
@@ -1246,7 +1248,7 @@ export class Person implements Contract {
       else if (t.back > 0) { t.back -= dt; if (t.back > 1.1) { wx = t.bx * 0.95; wz = t.bz * 0.95; } }
       else if (!(there && t.keep)) {
         if ((t.replan -= dt) <= 0 || t.aim.distanceTo(goal) > (d > 8 ? 2 : 0.8) || (!t.way.length && Math.abs(p.y - t.from) > 0.3)) { t.aim.copy(goal); t.from = p.y; // or he has got down from where no way started
-          t.way = this.plan(goal); t.replan = t.keep ? 1.2 + this.rng.range(0, 0.6) : 4; if (this.slide) t.replan = 0.4; }
+          t.way = this.plan(goal); this.came = [p.clone()]; t.replan = t.keep ? 1.2 + this.rng.range(0, 0.6) : 4; if (this.slide) t.replan = 0.4; }
         while (t.way.length > 1 && Math.hypot(t.way[0].x - p.x, t.way[0].z - p.z) < 0.35 + this.speed * 0.12) t.way.shift();
         if ((this.doorIn -= dt) <= 0) { this.doorIn = 0.12; const door = this.doorAhead(t); if (door === 'waits') { wx = wz = 0; this.mark(); const k = Math.exp(-dt * 8); v.x *= k; v.z *= k; this.doorIn = 0; return; } if (door) { this.passage = door; if (door.step(dt)) return; this.passage = null; } }
         if (this.plain && t.back <= 0 && !t.stuck && this.wantHeading === null && (this.joints.sets(t, (h, far) => this.open(h, far)) || (!t.through && this.joints.halts(t, d - (near < 0.6 ? near * 0.2 : near < 0.9 ? near * 2.2 - 1.2 : near - 0.12), dt, (h, far) => this.open(h, far))))) return;
@@ -1325,7 +1327,8 @@ export class Person implements Contract {
     if (!moving && this.grounded) { if ((this.groundCheck -= dt) > 0) return; this.groundCheck = 0.8; const f = this.g.world.ground(p.x, p.z, p.y + 0.4); this.surface = f.surface; if (f.y > p.y - 0.25) return; }
     if (this.trip && !(this.trip.back > 0) && !this.nudged && this.grounded && this.onWay(dt)) { this.level.copy(p); return; }
     if (this.g.time - this.wayAt < dt * 1.5) { this.getOut(); if (this.slide) return; } // on his way nothing stops him, off it everything does: whoever leaves it in the middle of something would be shut in there
-    v.y = this.grounded && !moving ? -1 : v.y - 9.81 * dt; const x0 = p.x, y0 = p.y, z0 = p.z, r = this.g.world.walk(this.body_, dt);
+    v.y = this.grounded && !moving ? -1 : v.y - 9.81 * dt; const x0 = p.x, y0 = p.y, z0 = p.z, wx = v.x * dt, wz = v.z * dt, r = this.g.world.walk(this.body_, dt);
+    if ((this.clears = r.grounded && y0 - p.y > 0.05 && y0 - p.y < 0.5 ? 0.4 : this.clears - dt) > 0) { const x = p.x - x0 - wx, z = p.z - z0 - wz, l = Math.hypot(x, z), most = 0.6 * dt; if (l > most) { p.x = x0 + wx + (x / l) * most; p.z = z0 + wz + (z / l) * most; } } // down from a kerb the world sets him clear of its edge at once, a hand's breadth further: he gets there with his next steps
     // Between the swing of a door and a wall there may be less room than he needs: whatever pushes him, he stays on this side of the wall.
     const gx = p.x - x0, gz = p.z - z0, far = Math.hypot(gx, gz); if (far > 1e-4) { const h = this.g.world.ray(tmp.set(x0, y0 + 0.9, z0), tmp2.set(gx / far, 0, gz / far), far, { people: false, vehicles: 'block' }); if (h && !(this.g.world as unknown as { back: boolean }).back /* into it: whoever has cut the corner of one may leave it */ && !(h.object as { userData?: { door?: unknown } } | null)?.userData?.door) { p.x = x0; p.z = z0; v.x = v.z = 0; } }
     if (r.grounded && Math.abs(p.y - y0) > 1e-4) { const f = this.g.world.ground(p.x, p.z, Math.max(p.y, y0) + 0.3); if (!f.none && ((f.y > p.y && f.y < y0 + 0.05) || (f.normal.y > 0.62 && f.normal.y < 0.995 && p.y - f.y > 0 && p.y - f.y < 0.12))) p.y = f.y; } // wedged between two walls nobody sinks into the floor; and on a slope, which the world lets him touch with his side, he stands where his middle is, as on his way
@@ -1343,6 +1346,8 @@ export class Person implements Contract {
     if (deep > 0.3 && deep < 1.5 && Math.hypot(p.x - s.x, p.z - s.z) < 2) { const f = w.ground(p.x, p.z, s.y + 0.3); if (!f.none && Math.abs(f.y - s.y) < 0.1) { p.y = f.y; this.velocity.y = 0; this.grounded = true; this.level.copy(p); this.g.log(`${this.name} was under the floor and stands on it again`); } }
     if (this.grounded && w.sees(tmp.set(p.x, p.y + 0.1, p.z), tmp2.set(p.x, p.y + 1.6, p.z))) s.copy(p);
   }
+  /** Seconds in which he still has to get clear of the edge he came down from. */
+  private clears = 0;
   /** The last place on the floor he stood on, which chairs and tables are not. */
   private level = new Vector3();
   /** The edge of the world is a wall: whoever runs that far stops there. */
@@ -1352,12 +1357,13 @@ export class Person implements Contract {
   }
   private edgeIn = 0;
   private groundCheck = 0; private firm = new Vector3(); private stood = false;
-  private wayFrom = new Vector3(); private wayTo = new Vector3(); private lookAhead = 0; private blocked = 0; private floorY = 0; private floorIn = 0; /** When he last went by his way, and not as a body among things. */ private wayAt = -9;
+  /** The last points of his way, first the one he makes for: he turns to the next one before he has quite reached the last. */
+  private came: Vector3[] = []; private lookAhead = 0; private blocked = 0; private floorY = 0; private floorIn = 0; /** When he last went by his way, and not as a body among things. */ private wayAt = -9;
   /** A planned way has room for a body everywhere, so it is followed exactly; pushing against furniture is only for those who left it. */
   private onWay(dt: number): boolean {
     const n = this.trip!.way[0], p = this.position, v = this.velocity, w = this.g.world; if (!n) return false;
-    if (!this.wayTo.equals(n)) { this.wayFrom.copy(this.wayTo.distanceToSquared(p) < 0.8 ? this.wayTo : p); this.wayTo.copy(n); } // from point to point, not from where he has got to: running down a row of close points he would leave the way bit by bit, and the house with it
-    const ax = n.x - this.wayFrom.x, az = n.z - this.wayFrom.z, l2 = ax * ax + az * az, u = l2 > 1e-4 ? clamp(((p.x - this.wayFrom.x) * ax + (p.z - this.wayFrom.z) * az) / l2, 0, 1) : 1, off = Math.hypot(p.x - this.wayFrom.x - ax * u, p.z - this.wayFrom.z - az * u);
+    const W = this.came; if (W[0] !== n) { W.unshift(n); W.length = Math.min(W.length, 6); } let off = 9; // from point to point, not from where he has got to: running down a row of close points he would leave the way bit by bit, and the house with it
+    for (let i = 1; i < W.length; i++) off = Math.min(off, aside(p, W[i], W[i - 1])); if (off > 0.3 && (w as World).straight(p, n)) { this.came = [n, p.clone()]; off = 0; } // after a wide turn, or a first step to the side: from there it is as good a way
     let over = (this.slipping -= this.speed * dt) > 0; if (over && this.shutOut(n)) { this.slipping = 0; over = false; } if (!over && ((this.blocked -= dt) > 0 || off > 0.3)) return false;
     if (!over && (this.lookAhead -= dt) <= 0) { // doors and cars that were not there a moment ago, along the way and not straight ahead
       this.lookAhead = 0.2; let left = 0.35 + this.speed * 0.2, a = p; for (const q of this.trip!.way) { tmp2.subVectors(q, a); const l = tmp2.length(); if (l > 0.01 && w.ray(tmp.set(a.x, a.y + 0.75, a.z), tmp2.divideScalar(l), Math.min(l, left), { people: false })) { if (a === p) this.getOut(); this.blocked = 0.8; this.trip!.replan = Math.min(this.trip!.replan, 0.3); return false; } if ((left -= l) <= 0) break; a = q; }

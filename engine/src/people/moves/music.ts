@@ -1,9 +1,9 @@
 import { set } from './kinds.ts';
 
 /** At a real piano: how high its keys were and how far before his hips, and how many seconds there are from one note to the next. */
-const keys = (note: number): object => ({ keyboard: [0.73, 0.262, note] });
+const keys = (note: number): object => ({ keyboard: [0.73, 0.262, note], rests: ['music_piano_rest'] });
 /** A piano, and the stool so far before it that the keys lie under the hands. */
-const piano = (name: string): string => `const piano = g.props.add('piano_console', { at: [0.3, -2.2] }), seat = g.props.add('piano_stool', { at: [0.3, -1.63], facing: 0 }); yield joe.sit(seat); yield joe.act('${name}', { seconds: 16 })`;
+const piano = (name: string): string => `const piano = g.props.add('piano_console', { at: [0.3, -2.2] }); const stool = g.props.add('piano_stool', { at: [0.3, -1.63], facing: 0 }); yield joe.sit(stool); yield joe.act('${name}', { seconds: 16 })`;
 
 /** A guitar hangs from the chest: where it was on those who were recorded with one. */
 const strap = (end: readonly [number, number, number], head: readonly [number, number, number], face: readonly [number, number, number]): object => ({ thing: 'guitar_acoustic', strap: { end, head, face } });
@@ -15,7 +15,7 @@ export const MUSIC = set('music', {
   pound_piano: { m: 'music_piano_begin', sat: true, stays: true, then: ['music_piano_hard'], leaves: ['music_piano_end'], heeds: true, ...keys(0.18), needs: 'piano', about: 'bends over the keys of the piano and hammers on them', also: 'pianist angry loud furious rock passion bang thunder drunk play', code: piano('pound_piano'), before: 'sit', after: 'stand_up_heavy' },
   play_piano_fast: { m: 'music_piano_begin', sat: true, stays: true, then: ['music_piano_fast'], leaves: ['music_piano_end'], heeds: true, ...keys(0.11), needs: 'piano', about: 'plays the piano like a virtuoso: leaps, runs, chords from one end to the other', also: 'pianist concert classical recital difficult show genius grand', code: piano('play_piano_fast'), before: 'sit', after: 'bow' },
   play_guitar: { m: 'music_guitar', loops: true, heeds: true, ...strap([-0.302, -0.333, 0.25], [0.45, 0.175, 0.487], [-0.541, 0.477, 0.692]), needs: 'thing', about: 'stands with a guitar on its strap and plucks it, calmly, looks at his left hand', also: 'guitarist music band singer folk campfire song street musician ballad play strings', code: "yield joe.act('play_guitar', { seconds: 9 })", before: 'walk', after: 'bow nod' },
-  strum_guitar: { m: 'music_guitar_strum', loops: true, ...strap([-0.336, -0.423, 0.2], [0.488, 0.027, 0.424], [-0.382, 0.274, 0.882]), needs: 'thing', about: 'strums the guitar hard, head and shoulders go along', also: 'guitarist rock band stage concert music rhythm punk country play chords', code: "yield joe.act('strum_guitar', { seconds: 7 })", before: 'play_guitar', after: 'raise_arms' },
+  strum_guitar: { m: 'music_guitar_strum', loops: true, ...strap([-0.336, -0.423, 0.2], [0.488, 0.027, 0.424], [-0.382, 0.274, 0.882]), needs: 'thing', about: 'strums the guitar hard, head and shoulders go along', also: 'guitarist rock band stage concert music rhythm punk country play chords', code: "yield joe.act('strum_guitar', { seconds: 7 })", before: 'play_guitar', after: 'bow' },
   guitar_nod: { m: 'music_guitar_nod', loops: true, ...strap([-0.271, -0.301, 0.225], [0.447, 0.306, 0.435], [-0.554, 0.405, 0.726]), needs: 'thing', about: 'plays the guitar and nods to the beat', also: 'guitarist groove band blues bar stage music rhythm cool play', code: "yield joe.act('guitar_nod', { seconds: 9 })", before: 'play_guitar', after: 'nod' },
   guitar_solo: { m: 'music_guitar_solo', loops: true, heeds: true, ...strap([-0.323, -0.291, 0.138], [0.466, 0.132, 0.439], [-0.485, 0.337, 0.806]), needs: 'thing', about: 'plays single notes on the guitar, sways and bends over it with every long one', also: 'guitarist lead rock band stage concert music encore passion play', code: "yield joe.act('guitar_solo', { seconds: 12 })", before: 'strum_guitar', after: 'bow' },
 });

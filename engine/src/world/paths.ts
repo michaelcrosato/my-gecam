@@ -63,6 +63,14 @@ function grid(w: World) {
 /** Can somebody walk away from here, or does he stand in a pocket between furniture? */
 export const roomy = (w: World, at: Vector3): boolean => grid(w).reach(at, 30, SIDES) >= 30;
 
+/** Can a body walk from one point to the other in a straight line? */
+export function straight(w: World, a: Vector3, b: Vector3, clear = grid(w).clear): boolean {
+  if (Math.abs(a.y - b.y) > 0.5 || !clear(a.x, a.y, a.z, b.x, b.y, b.z)) return false;
+  const n = Math.ceil(a.distanceTo(b) / 0.6);
+  for (let i = 1; i < n; i++) { const t = i / n, x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t, z = a.z + (b.z - a.z) * t, g = w.ground(x, z, y + 0.9); if (g.none || Math.abs(g.y - y) > STEP || w.beyond(x, g.y, z)) return false; }
+  return true;
+}
+
 /** A way for somebody on foot. Grid search over floors found on demand, so it works in any place, on any storey. */
 export function findPath(w: World, from: Vector3, to: Vector3, limit = 14000): Vector3[] {
   if (w.patience) return w.patience.way(from, to, () => search(w, from.clone(), to.clone(), limit)); for (const s = search(w, from, to, limit); ; ) { const r = s.next(); if (r.done) return r.value; }
@@ -92,13 +100,7 @@ function* search(w: World, from: Vector3, to: Vector3, limit: number): Generator
   const foot = w.ground(from.x, from.z, from.y + 0.3); if (!foot.none && from.y - foot.y > 0.05 && from.y - foot.y < 2.3) from = from.clone().setY(foot.y);
   // Short ways are searched for the shortest. Over long ones the search presses on towards the goal, or it would visit half the town first.
   const eager = Math.min(2.2, Math.max(1, from.distanceTo(to) / 14)); let { floor, clear, linked, reach, ledge } = grid(w);
-  const straight = (a: Vector3, b: Vector3): boolean => {
-    if (Math.abs(a.y - b.y) > 0.5 || !clear(a.x, a.y, a.z, b.x, b.y, b.z)) return false;
-    const n = Math.ceil(a.distanceTo(b) / 0.6);
-    for (let i = 1; i < n; i++) { const t = i / n, x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t, z = a.z + (b.z - a.z) * t, g = w.ground(x, z, y + 0.9); if (g.none || Math.abs(g.y - y) > STEP || w.beyond(x, g.y, z)) return false; }
-    return true;
-  };
-  if (straight(from, to)) return [to.clone()];
+  if (straight(w, from, to, clear)) return [to.clone()];
   const gx = Math.round(to.x / CELL), gz = Math.round(to.z / CELL), nodes = new Map<number, Node>(), heap: Node[] = [];
   const left = (x: number, z: number, y: number) => Math.hypot(x - gx, z - gz) * CELL + Math.abs(y - to.y) * 1.5, guess = (x: number, z: number, y: number) => left(x, z, y) * eager;
   // A goal nobody can walk to (inside a cupboard, behind a locked door) would make the search visit everything: look out from there first, all the ways the search itself takes.
@@ -138,6 +140,6 @@ function* search(w: World, from: Vector3, to: Vector3, limit: number): Generator
   // Pull the string tight: skip corners nobody needs to take.
   const out: Vector3[] = [];
   let at = from, i = 0, looks = 0;
-  while (i < way.length) { let j = Math.min(way.length - 1, i + 40); while (j > i && !straight(at, way[j])) { j--; if (++looks % 8 === 0) { yield; ({ floor, clear, linked, reach, ledge } = grid(w)); } } out.push((at = way[j])); i = j + 1; }
+  while (i < way.length) { let j = Math.min(way.length - 1, i + 40); while (j > i && !straight(w, at, way[j], clear)) { j--; if (++looks % 8 === 0) { yield; ({ floor, clear, linked, reach, ledge } = grid(w)); } } out.push((at = way[j])); i = j + 1; }
   return out;
 }

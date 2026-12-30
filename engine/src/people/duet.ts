@@ -73,7 +73,7 @@ export class Pair implements Done {
     this.k = (a.size + b.size) / 2; const mirror = this.mirror; this.mirror = false; /* what is measured is the recording itself */ if (d.near) this.spread = apart(a.body, this.ca, b.body, this.cb, this.spots(d.near[0]), d.near[0]) + d.near[1];
     if (d.closer) this.spread -= d.closer; this.on = o.thing && d.on ? o.thing : null;
     if (d.shares) { // as far apart as it is long: at the ends of a box, or between the bars of a stretcher, one before the other
-      const o_ = o.thing ?? this.lent(d.shares.thing ?? 'cardboard_box'); if (o_) { this.shared = new FourHands(g, o_, a, b, d.shares, (t) => (handsUp(a.body, this.ca, t) + handsUp(b.body, this.cb, t)) / 2); const L = this.shared.length; if (d.shares.bars) this.mate = [0, (-(L + 0.18) * HIP) / this.k, 0]; else { const t = d.shares.takes + 0.6; this.spread = L - between(a.body, this.ca, b.body, this.cb, this.spots(t), t) - 0.02; } } }
+      const o_ = o.thing ?? this.lent(d.shares.thing ?? 'cardboard_box'); if (o_) { this.shared = new FourHands(g, o_, a, b, d.shares, (t) => (handsUp(a.body, this.ca, t) + handsUp(b.body, this.cb, t)) / 2); const L = this.shared.length; if (d.shares.bars) { /* the first one between the bars, the other one behind their ends: so both have them a hand's breadth before their hips when they take them up */ const far = L - 0.07, z = (less: number): number => (-(far - less) * HIP) / this.k; this.mate = [0, z(0), 0]; const s = this.spots(d.shares.takes); this.mate = [0, z(Math.hypot(s.bx - s.ax, s.bz - s.az) - far), 0]; } else { const t = d.shares.takes + 0.6; this.spread = L - between(a.body, this.ca, b.body, this.cb, this.spots(t), t) - 0.02; } } }
     this.mirror = mirror;
     // Whoever has to sit and does not yet, sits down first; whoever sits and should not, gets up.
     const waits: Done[] = []; for (const [p, seat] of [[a, d.own?.seat], [b, d.seat]] as const) { if (seat && !rests(p, seat)) waits.push(p.settles(seat)); else if (!seat && (p.sits || p.lying)) { p.stop(); waits.push(p.risen); } }
@@ -86,7 +86,7 @@ export class Pair implements Done {
   /** Everybody sits, lies or stands as he should: the one who has to come sets off. */
   private comes(): void {
     const { a, b, duet: d } = this, down = rests; this.fixed = down(a, d.own?.seat) ? (down(b, d.seat) ? 'both' : 'a') : down(b, d.seat) ? 'b' : null; this.stage = 'comes'; this.t = 0; this.place();
-    const [goes, stays]: [Person, Person] = this.fixed === 'a' ? [b, a] : [a, b]; if (this.fixed === null && !this.goesToo) stays.still(); if (!stays.sits && !stays.lying) stays.lookAt(goes); if (this.fixed === 'both') { this.way = null; return; } goes.lookAt(stays); this.way = goes.position.distanceTo(this.at) > 0.3 ? goes.goesTo(this.at, 0.12, undefined, this.on || this.shared ? undefined : goes === a ? this.ha : this.hb) : null; if (this.fixed === null && !this.goesToo) stays.turnTo(this.hb); /* while the other one comes */
+    const [goes, stays]: [Person, Person] = this.fixed === 'a' ? [b, a] : [a, b]; if (this.fixed === null && !this.goesToo) stays.still(); if (!stays.sits && !stays.lying) stays.lookAt(goes); if (this.fixed === 'both') { this.way = null; return; } goes.lookAt(stays); this.way = goes.position.distanceTo(this.at) > 0.3 ? goes.goesTo(this.outside(this.at), 0.12, undefined, this.on || this.shared ? undefined : goes === a ? this.ha : this.hb) : null; if (this.fixed === null && !this.goesToo) stays.turnTo(this.hb); /* while the other one comes */
   }
 
   /** Both recordings are loops: they are played on and on as they are. */ private readonly endless: boolean; private readonly timed: boolean;
@@ -117,13 +117,13 @@ export class Pair implements Done {
     }
     else if (this.duet.walks && !this.act.m && this.sides(q)) { /* laid along their way */ }
     else if (this.shared && !this.shared.up) { // the thing is there already: they stand at its two ends, he at the one that is nearer
-      const { at, yaw } = this.shared.stands(), s = this.spots(this.duet.shares!.takes), mx = (s.ax + s.bx) / 2, mz = (s.az + s.bz) / 2, dir = Math.atan2(s.bx - s.ax, s.bz - s.az), best = [yaw, yaw + Math.PI].map((y) => { this.turn = y - dir; this.x = this.z = 0; this.world(mx, mz, tmp); this.x = at.x - tmp.x; this.z = at.z - tmp.z; this.spots(this.from, q); this.world(q.ax, q.az, tmp); return [tmp.distanceTo(a.position), this.turn, this.x, this.z] as const; }).sort((p, r) => p[0] - r[0])[0]!; [, this.turn, this.x, this.z] = best; this.both(q);
+      const { at, yaw } = this.shared.stands(), s = this.spots(this.duet.shares!.takes), dir = Math.atan2(s.bx - s.ax, s.bz - s.az), mx = (s.ax + s.bx) / 2 - Math.sin(dir) * this.shared.ahead, mz = (s.az + s.bz) / 2 - Math.cos(dir) * this.shared.ahead, best = [yaw, yaw + Math.PI].map((y) => { this.turn = y - dir; this.x = this.z = 0; this.world(mx, mz, tmp); this.x = at.x - tmp.x; this.z = at.z - tmp.z; this.spots(this.from, q); this.world(q.ax, q.az, tmp); return [tmp.distanceTo(a.position), this.turn, this.x, this.z] as const; }).sort((p, r) => p[0] - r[0])[0]!; [, this.turn, this.x, this.z] = best; this.both(q);
     }
     else {
       from(0, tmp); const off = Math.atan2(tmp.x - b.position.x, -(tmp.z - b.position.z)) / RAD, line = Math.atan2(comes.position.x - b.position.x, -(comes.position.z - b.position.z)) / RAD, turns = [0, 25, -25, 50, -50, 90, -90, 135, -135, 180].map((d) => (this.duet.keeps ? b.heading : line - off) + d); let best = turns[0]!;
       for (const h of turns) { from(h, tmp); const f = w.ground(tmp.x, tmp.z, b.position.y + 0.5); if (f.none || Math.abs(f.y - b.position.y) > 0.25 || !w.sees(tmp2.set(b.position.x, b.position.y + 1, b.position.z), tmp.clone().setY(b.position.y + 1), [a, b]) || (w as World).beside(tmp.clone().setY(f.y + 0.5))) continue; best = h; break; } from(best, this.at);
     }
-    this.ha = this.headingOf(q.ay); this.hb = this.headingOf(q.by); const f = w.ground(this.at.x, this.at.z, stays.position.y + 0.5); if (!f.none && Math.abs(f.y - stays.position.y) < 0.5) this.at.y = f.y;
+    this.ha = this.headingOf(q.ay); this.hb = this.headingOf(q.by); const f = w.ground(this.at.x, this.at.z, stays.position.y + 0.5); if (!f.none && !this.duet.shares?.bars /* that would be the stretcher */ && Math.abs(f.y - stays.position.y) < 0.5) this.at.y = f.y;
   }
 
   /** The first one looks where they will go, and the place beside her is free: then the other one comes there. */
@@ -131,8 +131,10 @@ export class Pair implements Done {
     const { a, b } = this, W = this.g.world, to = this.to?.(), way = to ? W.path(a.position, to) : [], p = way.find((x) => Math.hypot(x.x - a.position.x, x.z - a.position.z) > 0.8) ?? to; this.lay('a', a.position, p ? Math.atan2(p.x - a.position.x, -(p.z - a.position.z)) / RAD : a.heading, q); tmp2.y = a.position.y; this.world(q.bx, q.bz, tmp2); const f = W.ground(tmp2.x, tmp2.z, a.position.y + 0.5);
     if (f.none || Math.abs(f.y - a.position.y) > 0.25 || (W as World).beside(tmp2.clone().setY(f.y + 0.5)) || !W.sees(new Vector3(a.position.x, a.position.y + 1, a.position.z), tmp2.clone().setY(a.position.y + 1), [a, b])) return false; this.both(q); return true;
   }
+  /** Where he walks to first for that place: to a stretcher he comes from outside, or he would step on it; and far enough off that it does not push him aside. */
+  private outside(p: Vector3): Vector3 { if (!this.duet.shares?.bars || !this.shared) return p; const { at } = this.shared.stands(), x = p.x - at.x, z = p.z - at.z, l = Math.hypot(x, z) || 1; return new Vector3(p.x + (x / l) * 0.34, p.y, p.z + (z / l) * 0.34); }
   /** Both have a place to go to. */
-  private both(q: Spots): void { const { a, b } = this; this.spots(this.from, q); this.at.y = a.position.y; this.world(q.ax, q.az, this.at); this.at2 = this.world(q.bx, q.bz, new Vector3(0, b.position.y, 0)); this.goesToo = b.position.distanceTo(this.at2) > 0.3 ? b.goesTo(this.at2, 0.12, undefined, this.on || this.shared ? undefined : this.headingOf(q.by)) : null; }
+  private both(q: Spots): void { const { a, b } = this; this.spots(this.from, q); this.at.y = a.position.y; this.world(q.ax, q.az, this.at); this.at2 = this.world(q.bx, q.bz, new Vector3(0, b.position.y, 0)); this.goesToo = b.position.distanceTo(this.at2) > 0.3 ? b.goesTo(this.outside(this.at2), 0.12, undefined, this.on || this.shared ? undefined : this.headingOf(q.by)) : null; }
 
   // ---------------------------------------------------------------------------------------------- every step
   /** Once a step, by whichever of the two comes first. False when it is over. */
@@ -143,7 +145,8 @@ export class Pair implements Done {
     if (this.stage === 'comes') {
       if ((this.way && !this.way.done) || (this.goesToo && !this.goesToo.done)) { if (this.t > 14) { this.g.log(`${goes.name} does not get to ${stays.name} for ${this.name}`); this.stop(); return false; } return true; }
       if (this.fixed !== 'both' && (Math.hypot(goes.position.x - this.at.x, goes.position.z - this.at.z) > 0.7 || (this.at2 && Math.hypot(stays.position.x - this.at2.x, stays.position.z - this.at2.z) > 0.7))) { this.g.log(`${goes.name} does not get to where he could ${this.name}: no room there`); this.stop(); return false; }
-      this.stage = 'turns'; this.t = 0; if (this.fixed === 'both') return true; goes.stepTo(this.at, 0.48); goes.turnTo(goes === a ? this.ha : this.hb); if (this.at2) stays.stepTo(this.at2, 0.48); if (!this.fixed) stays.turnTo(this.hb); return true;
+      if (this.duet.shares?.bars && (goes.steps || stays.steps)) return true; /* from outside in between them: first he stands */
+      this.stage = 'turns'; this.t = 0; if (this.duet.shares?.bars) this.shared?.frees(); /* the first one steps in between the bars now */ if (this.fixed === 'both') return true; goes.stepTo(this.at, 0.48); goes.turnTo(goes === a ? this.ha : this.hb); if (this.at2) stays.stepTo(this.at2, 0.48); if (!this.fixed) stays.turnTo(this.hb); return true;
     }
     if (this.stage === 'turns') {
       const ready = this.fixed === 'both' || (this.t > 0.5 && Math.abs(wrap(goes.heading - (goes === a ? this.ha : this.hb))) < 4 && (!!this.fixed || Math.abs(wrap(stays.heading - this.hb)) < 4) && !goes.steps && !stays.steps) || this.t > 2; /* both stand as they should, with both feet on the ground */ if (!ready) return true; if (this.duet.walks && !this.act.m) this.setsOff(); else this.begins(); return true;

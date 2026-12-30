@@ -27,7 +27,7 @@ export const WISHES: readonly Wish[] = [
   { text: 'He thinks he is alone', moves: 'dance_alone scratch_belly smell_armpit scratch_back flex mime_wall play_robot superhero' }, { text: 'A thief on tiptoe', moves: 'sneak_comic sneak_tiptoe creep_softly creep creep_upright creep_sideways tiptoe' },
   { text: 'A handshake for television', moves: 'shake_hands shake_hands_quick shake_hands_long good_fight high_five low_five' }, { text: 'Applause', moves: 'applaud clap cheer cheer_wild cheer_band crowd_cheer thank_audience bow bow_grand' },
   { text: 'Old, and in no hurry', moves: 'walk_old walk_very_old walk_frail walk_stick stand_old walk_slippers' }, { text: 'Rain, or what passes for it', moves: 'open_umbrella walk_umbrella close_umbrella shield_from_rain walk_against_wind take_shelter' },
-  { text: 'Somebody makes music', moves: 'piano drums conduct_orchestra play_piano play_guitar dance_conduct' }, { text: 'Love at the wrong moment', moves: 'propose blow_kiss offer_seat last_seat' },
+  { text: 'Somebody makes music', moves: 'drums conduct_orchestra play_piano play_piano_lively pound_piano play_piano_fast play_guitar dance_conduct' }, { text: 'Love at the wrong moment', moves: 'propose blow_kiss offer_seat last_seat' },
   { text: 'A smoke behind the set', moves: 'smoke light_cigarette' }, { text: 'One of us, with a camera', moves: 'film film_news film_tripod take_picture press_photos hold_boom clap_slate megaphone frame_shot' },
   { text: 'An officer and his paper', moves: 'write_ticket sobriety_test direct_traffic show_id radio' }, { text: 'The opposite of a nap', moves: 'press_ups sit_ups weights jumping_jacks squat_jump punch_bag shadow_box run_on_spot' },
 ];

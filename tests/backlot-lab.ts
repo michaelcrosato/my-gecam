@@ -19,7 +19,10 @@ export { PLAN };
 export async function built(only?: string[], after?: (g: any, l: any) => void): Promise<{ g: any; l: any; s: any }> {
   let l: any, g: any; const { s, bench } = sessionOf({ assets: NEEDS, date: '1993-10-14 15:50', *build(run: any) { g = run; for (const o of [...run.scene.children]) run.world.remove(o); /* the floor of the laboratory: the lot brings its own */ l = yield* (lot as any)(run, only ? { only } : {}); run.player.walk({ at: l.start }); after?.(run, l); return {}; } }), A = (card(bench), s.assets as any), ready = A.ready as Map<string, any>, get = ready.get.bind(ready), hasIt = ready.has.bind(ready);
   ready.has = (id: string) => hasIt(id) || Object.hasOwn(items, id); ready.get = (id: string) => { let v = get(id); if (v === undefined && Object.hasOwn(items, id)) ready.set(id, (v = stand(id))); return v; }; Object.assign(A.source.items, Object.fromEntries(Object.entries(items).filter(([id]) => !(id in A.source.items))));
-  s.replays = false; s.asPlayer = true; s.sit(null, {}); await s.begin(false, 1); for (let i = 0; i < 30; i++) s.step(); return { g, l, s };
+  s.replays = false; s.asPlayer = true; s.sit(null, {}); await s.begin(false, 1); for (let i = 0; i < 30; i++) s.step();
+  // Where houses stand is not reckoned anew in every step: half of the time went into that. What swings in them says so itself; what does not is three steps late at most.
+  for (const c of g.scene.children) { let n = 0; c.traverse(() => { n++; }); if (n < 60) continue; const all = c.updateMatrixWorld.bind(c); let i = 0; c.updateMatrixWorld = (force?: boolean): void => { if (force || i++ % 4 === 0) all(force); }; }
+  return { g, l, s };
 }
 
 import type { Director } from '../games/backlot/director.ts';

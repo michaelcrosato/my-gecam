@@ -46,8 +46,6 @@
 {"name": "house_sit_waiting2_f", "raw": "rocketbox/f_sit_chair_idle_waiting_02"},
 {"name": "house_sit_relaxed1_m", "raw": "rocketbox/m_sit_chair_idle_relaxed_01"},
 {"name": "house_sit_relaxed1_f", "raw": "rocketbox/f_sit_chair_idle_relaxed_01"},
-{"name": "house_sit_breathe_m", "raw": "rocketbox/m_sit_chair_breathe_01"},
-{"name": "house_sit_breathe_f", "raw": "rocketbox/f_sit_chair_breathe_01"},
 {"name": "house_table_yawn_m", "raw": "rocketbox/m_sit_table_idle_yawn"},
 {"name": "house_table_yawn_f", "raw": "rocketbox/f_sit_table_idle_yawn"},
 {"name": "house_table_think_m", "raw": "rocketbox/m_sit_table_gestic_thoughtful"},
@@ -156,5 +154,8 @@
 {"name": "house_picture", "set": "cmu", "file": "79_20", "from": 5.6, "to": 11.3, "root": "none"},
 {"name": "house_tray", "set": "cmu", "file": "113_26", "from": 0.03, "to": 10.95, "root": "path"},
 {"name": "house_put_down", "raw": "new/hk_put_down"},
-{"name": "house_note_m", "raw": "new/hk_note_m"}
+{"name": "house_note_m", "raw": "new/hk_note_m"},
+{"name": "house_bench_in", "raw": "new/hk_bench_in"},
+{"name": "house_bench_on", "raw": "new/hk_bench_on"},
+{"name": "house_bench_out", "raw": "new/hk_bench_out"}
 ]

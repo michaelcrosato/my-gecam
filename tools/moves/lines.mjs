@@ -11,7 +11,7 @@ export const NAMES = ['joe', 'june', 'walt', 'ruiz', 'kowal', 'dale', 'creature'
 /** A line of the bare stage as it is run on a spot. */
 export function onSpot(code, m = {}) {
   const N = '(-?[\\d.]+)', re = (a) => new RegExp(a, 'g'), moved = !!(m.shoves || m.takes || m.lays || m.works || m.over); // what is pushed, lifted, worked on has to be a thing: a mark for one will not do
-  let s = code.replace(re(`\\.position\\.set\\(${N}, ${N}, ${N}\\)`), '.position.copy(at($1, $3, $2))').replace(re(`\\.heading = ${N}`), '.heading = turn($1)').replace(/const (\w+) = (g\.props\.add\()?/g, (_, n, adds) => `const ${n} = own('${n}'${adds && moved ? ', true' : ''}) ?? ${adds ?? ''}`).replace(/g\.props\.add\(/g, 'add(');
+  let s = code.replace(re(`\\.position\\.set\\(${N}, ${N}, ${N}\\)`), '.position.copy(at($1, $3, $2))').replace(re(`\\.heading = ${N}`), '.heading = turn($1)').replace(/const (\w+) = (g\.props\.add\()?/g, (_, n, adds) => `const ${n} = own('${n}'${code.includes(`${n}.userData.work`) ? `, ${!!(adds && moved)}, true` : adds && moved ? ', true' : ''}) ?? ${adds ?? ''}`).replace(/g\.props\.add\(/g, 'add(');
   if (/\bwall\b/.test(m.needs ?? '')) s = s.replace(re(`on: \\[${N}, 0\\.675\\]`), 'on: wallAt($1)');
   return s.replace(re(`(world\\(|of )?\\[\\s*${N}\\s*,\\s*${N}\\s*(?:,\\s*${N}\\s*)?\\]`), (all, its, x, y, z) => (its ? all : z === undefined ? `at(${x}, ${y})` : `at(${x}, ${z}, ${y})`)); // a place in the space of a door or a car stays one
 }

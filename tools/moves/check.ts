@@ -7,7 +7,7 @@ import { J } from '../../engine/src/people/rig.ts';
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
-import { bodies, clips, index, lab, LIB, read } from './bench.ts';
+import { bodies, clips, type Heard, index, lab, LIB, read } from './bench.ts';
 import { loadCars } from './cars.ts';
 import { CASTING, codeOf, furnish, namesIn, sequence } from './stage.ts';
 import { homely } from './home.ts';
@@ -25,6 +25,7 @@ export interface Checked {
   /** Centimetres that a standing foot slides in the worst third of a second; and when. */ slide: { by: number; at: number };
   /** Centimetres that a foot is in the ground, or above it while it stands. */ sinks: number;
   /** Centimetres that a hand stayed short of where it was wanted, for longer than a moment. */ short: { by: number; of: string; at: number };
+  /** What was heard of it, and when: seconds since the line of code began. */ heard: Heard[];
 }
 const JOINTS = { head: 'head', hips: 'hips', 'left hand': 'leftHand', 'right hand': 'rightHand', 'left foot': 'leftFoot', 'right foot': 'rightFoot', 'left elbow': 'leftLowerArm', 'right elbow': 'rightLowerArm', 'left knee': 'leftLowerLeg', 'right knee': 'rightLowerLeg' } as const, SIDES = ['left', 'right'] as const;
 /** How much each may change its speed within a step before it looks like a cut in the film: a fist and a foot are quicker than a head. */
@@ -75,11 +76,11 @@ export function plays(m: Move, p: Person): boolean {
 export function check(name: string, o: { trial?: readonly Clip[]; who?: readonly string[]; most?: number; /** Is called after every step. */ watch?: (t: number, people: Person[], env: Record<string, any>) => void } = {}): Checked {
   const l = lab(3, true), g = l.g, m = MOVES[name]!, code = codeOf(name), used = new Set(namesIn(code)), env: Record<string, unknown> = { g }, r = { name, code, error: null as string | null, done: null as number | null, played: false }; let k = 0; propsOn(g);
   for (const [n, c] of Object.entries(CASTING)) if (used.has(n)) { const id = o.who?.[k++] ?? c.id; env[n] = l.people.add(bodies.has(id) ? id : CASTING.joe!.id, { at: c.at, facing: c.facing, name: c.name }); } for (const c of o.trial ?? []) l.people.clips.set(c.name, c);
-  const things = furnish(g, m, used, env); (m as { scene?: (g: unknown, all: Object3D[], env: Record<string, unknown>) => void }).scene?.(g, things, env); const people = Object.values(env).filter((x: any) => x?.body?.jointAt) as Person[], none: Checked = { ...r, jolt: { by: 0, of: '', at: 0 }, slide: { by: 0, at: 0 }, sinks: 0, short: { by: 0, of: '', at: 0 } };
+  const things = furnish(g, m, used, env); (m as { scene?: (g: unknown, all: Object3D[], env: Record<string, unknown>) => void }).scene?.(g, things, env); const people = Object.values(env).filter((x: any) => x?.body?.jointAt) as Person[], none: Checked = { ...r, jolt: { by: 0, of: '', at: 0 }, slide: { by: 0, at: 0 }, sinks: 0, short: { by: 0, of: '', at: 0 }, heard: [] };
   try { l.run(0.8); } catch (e) { return { ...none, error: String((e as Error).message) }; }
   const clip = m.m ? l.people.clips.get(m.m) : null, long = clip ? ((m.to ?? clip.seconds) - (m.from ?? 0)) / (m.speed ?? 1) : m.keys?.seconds ?? 4, most = o.most ?? Math.min(34, Math.max(long + 4, m.order ? 15 : 7) + (/\.sit\(|'(?:sit_table|lie|break_down)'/.test(code) ? 12 : 0)); /* who sits, lies or breaks down first needs time for that */ let t = 0;
-  g.run(function* () { try { yield* sequence(code, env)(); r.done = t; } catch (e) { r.error ??= String((e as Error).message); } }); const measure = new Measure(g, people);
+  const began = g.time as number; g.run(function* () { try { yield* sequence(code, env)(); r.done = t; } catch (e) { r.error ??= String((e as Error).message); } }); const measure = new Measure(g, people);
   const rests = (): boolean => people.every((p) => /^(stand|down)$/.test((p as any).busy)); let still = 0; /* a line that does not wait for its end is over when everybody stands again */
   for (; t < most && !r.error && !(r.done !== null && t > r.done + 1.2 && still > 0.4); t += 1 / 60) { still = rests() ? still + 1 / 60 : 0; measure.begin(); try { l.run(1 / 60); } catch (e) { r.error ??= String((e as Error).message); break; } o.watch?.(t, people, env); measure.end(t); r.played ||= people.some((p) => plays(m, p)); }
-  return { ...r, ...measure.r };
+  return { ...r, ...measure.r, heard: l.noises.map((x) => Object.defineProperties(x, { t: { value: x.t - began } })) };
 }

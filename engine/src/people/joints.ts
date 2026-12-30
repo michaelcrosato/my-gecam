@@ -104,11 +104,11 @@ export class Joints {
   /** He is on his way, `d` metres before the place where he wants to stand. Measures his last steps, and begins to stop on the right foot. */
   halts(trip: Way, d: number, dt: number, free: (dir: number, far: number) => boolean): boolean {
     const p = this.p, b = this.body, g = b.gait, v = p.speed, run = v > 2.4, j = run ? this.kit.halt : this.kit.stop; g.stretch = 1; if (this.now || !j || trip.keep || trip.way.length !== 1 || v < 0.85 || (v > 1.8 && !run) || b.striding < 0.8) return false;
-    const k = (b.proto.hip / j.clip.hip) * b.scale[0], S = j.far * k, D = d; if (D > S + (run ? 5 : 2.6) || D < S * 0.78) return false; const pace = this.pace(v); if (!pace) return false; const begin = phaseOf(g, pace, j.clip, 0), L = g.length; let best = 1e9, gap = 0, mirror = false;
+    const k = (b.proto.hip / j.clip.hip) * b.scale[0], S = j.far * k, D = d; if (D > S + (run ? 5 : 2.6) || D < S * 0.78) return false; const pace = this.pace(v), n = trip.way[0]!, to = Math.atan2(n.x - p.position.x, -(n.z - p.position.z)) / RAD, off = -half(to - p.heading); if (!pace || Math.abs(off) > 14) return false; /* he is still turning that way: a stop goes straight on, and would end beside the place */ const begin = phaseOf(g, pace, j.clip, 0), L = g.length; let best = 1e9, gap = 0, mirror = false;
     for (const m of [false, true]) for (let i = 0; i < 5; i++) { let q = wrap(begin + (m ? 0.5 : 0) - g.phase) + i; if (q > 0.985 && i === 0) q = 0; const e = Math.abs(D - S - q * L) + q * 0.02; if (e < best) { best = e; gap = q; mirror = m; } }
     if (gap * L > v * dt * 0.8) { g.stretch = clamp((D - S) / (gap * L), 0.85, 1.17); return false; }
-    const n = trip.way[0]!; if (!free(Math.atan2(n.x - p.position.x, -(n.z - p.position.z)) / RAD, Math.min(0.9, D))) return false;
-    this.begin('stops', j, { speed: clamp(v / Math.max(0.5, j.v0 * k), 0.8, 1.25), long: clamp(D / S, 0.82, 1.22), mirror }); return true;
+    if (!free(to, Math.min(0.9, D))) return false;
+    this.begin('stops', j, { add: off, speed: clamp(v / Math.max(0.5, j.v0 * k), 0.8, 1.25), long: clamp(D / S, 0.82, 1.22), mirror }); return true;
   }
   /** He stands and is to face another way. */
   turns(want: number): boolean {

@@ -3,7 +3,7 @@ import type { Collider, Done, Facing, Game, Hit, Place, Surface, WorldPart } fro
 import { fail, options } from '../core/errors.ts';
 import { goneFrom } from '../core/link.ts';
 import { type Bvh2, trees } from '../light/bvh/core.ts';
-import { findPath, type Patience, roomy } from './paths.ts';
+import { findPath, type Patience, roomy, straight } from './paths.ts';
 import { many } from '../light/bvh/shapes.ts';
 import { segmentTriangle, TriMesh } from './trimesh.ts';
 import type { System } from '../engine.ts';
@@ -447,6 +447,8 @@ export class World implements WorldPart {
   }
 
   path(from: Vector3, to: Vector3): Vector3[] { return findPath(this, from, to); }
+  /** Can a body walk to that place in a straight line? @internal */
+  straight(from: Vector3, to: Vector3): boolean { return straight(this, from, to); }
   /** Who is asking for ways just now, if he can wait for the answer. */
   patience: Patience | null = null;
   /** Can somebody walk away from here, or does he stand in a pocket between furniture? */

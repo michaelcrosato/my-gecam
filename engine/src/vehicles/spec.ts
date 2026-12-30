@@ -25,8 +25,10 @@ export interface DriveSpec {
   tracks?: boolean;
   /** Leans into bends and stays up by itself: motorcycles. */
   bike?: boolean;
-  /** Road tests of the real thing: seconds to `to` km/h (100 unless given), top speed, metres from 100 km/h to rest, sideways g. */
-  real?: { t: number; to?: number; top: number; stop: number; g: number };
+  /** An electric motor (golf carts): it turns with the wheels and only with them, pulls hardest from a standstill, and at `red` it is a brake. Goes with `idle: 0`, `auto: true` and one gear. */
+  electric?: boolean;
+  /** Road tests of the real thing: seconds to `to` km/h (100 unless given), top speed, metres from `from` km/h (100 unless given) to rest, sideways g. */
+  real?: { t: number; to?: number; top: number; stop: number; from?: number; g: number };
 }
 /** What the packer measured on the model. All in metres, in the vehicle's own space: nose towards -z, ground at y 0. */
 export interface ShapeSpec {
@@ -41,6 +43,7 @@ const KW = 1000, RPM = (2 * Math.PI) / 60;
 
 /** Full-throttle torque in Nm by engine speed, drawn through the two numbers every brochure prints. */
 export function torqueCurve(d: DriveSpec): (rpm: number) => number {
+  if (d.electric) return (rpm) => Math.min(d.nm, (d.kw * KW) / Math.max(1, rpm * RPM)) * Math.max(0, Math.min(1, (d.red - rpm) / (d.red * 0.04))); // what its cables let through, then what its power leaves; close to its top speed it is turned down
   const top = (d.kw * KW) / (d.at * RPM), low = d.nm * (d.turbo ? 0.5 : 0.72), start = Math.max(300, d.idle * 0.8), rise = d.nmAt - start;
   return (rpm) => {
     if (rpm <= start) return low * Math.max(0, rpm / start);

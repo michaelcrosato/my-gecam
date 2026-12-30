@@ -31,5 +31,7 @@
 {"name":"work_ladder","raw":"new/work_ladder"},
 {"name":"work_climb_fence","raw":"new/work_climb_fence"},
 {"name":"work_climb","raw":"new/work_climb"},
-{"name":"work_fix_on","raw":"new/work_fix_on","cut":true}
+{"name":"work_fix_on","raw":"new/work_fix_on","cut":true},
+{"name":"work_wipe_hands_rag","raw":"new/work_wipe_hands_rag","cut":true},
+{"name":"work_hit_thumb","raw":"new/work_hit_thumb"}
 ]

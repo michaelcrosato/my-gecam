@@ -43,6 +43,19 @@ Whatever lies in the picture or over it is looked at in more than one window: `-
 Do this until you run out of things a stranger would notice, not until it works. The real stills to compare with are in
 `reference/` (private: never copy, commit or publish them). Judge motion from strips, not single frames.
 
+## A new movement
+
+How one is put together stands in "How people move" of `DESIGN.md`. The way to one more:
+
+1. **Is it there?** `./gecam find ... --kind move --look`. Often two that exist, one after the other, are what you want: try the lines with `./gecam look --code "yield joe.act('knock', { on: door }); yield joe.goTo([0, -4])"`, a second each, no game needed.
+2. **By hand or recorded.** What hands and head do (a salute, tying a shoelace) is quickly set by hand: `keys`, and it fits everybody. What the whole body does wants a recording: `library/make/people/more.mjs` says how one is cut from the free sources, its job stands
+   in `library/make/people/moves/<set>.json`. Free licences only, named in `library/people/LICENSES.txt`. Nobody is recorded from videos.
+3. **The record**, in `engine/src/people/moves/<set>.ts`; the words are explained in `kinds.ts`. `about` says what one sees, in plain words. `code` is a line that runs on the bare stage of the tests as it stands. Hands that touch something say so (`touches`, `spot`, `duet`): a recording
+   alone is always a few centimetres beside it, and on somebody else's body a hand's breadth.
+4. **How people ask for it**: ten phrases in `moves/asked.ts`, with words that are not in the record: slang, the situation, what a grandmother would say. `npx tsc`, then `./gecam find` with a phrase of your own.
+5. **Where one sees it**: a spot on the lot, `games/backlot/homes.ts`, or better in a scene of `games/backlot/scenes/`. `node tools/moves/lines.mjs` writes the lines for the lot anew.
+6. **Watch it**, on a man, a woman and somebody big: `./gecam look <name> --who man_heavy_coat`. Then `node --test tests/moves.test.ts tests/backlot.test.ts`: they fail as long as one of these steps is missing, and when something leaps, slides or stays short of what it should touch.
+
 ## The bar
 
 - **At a glance, real.** Next to the reference stills, a stranger should have to look twice. Correct sizes and proportions, real

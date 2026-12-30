@@ -41,6 +41,8 @@ export const ENGINES = {
   radial9: P({ idle: 600, redline: 2300, fire: even(9), bank: same(9, 0), runner: [0.5, 0.8, 1.1, 1.4, 1.7, 1.5, 1.2, 0.9, 0.6], pipe: 0.587, ring: 0.412, mute: 1042.7, open: 0.317, spl: 119, uneven: 0.19, lope: 0.2, rise: 0.797, intake: -14, airbox: 127.3, mech: -14.6, pops: 0.35, prop: { blades: 3, ratio: 0.67, dia: 3.4, level: 3.7 }, flow: 0.586, body: 0.518 }),
   /** twelve cylinders, 27 l, short stub pipes: 1940s fighter */
   fighter12: P({ idle: 700, redline: 3000, fire: even(12), bank: [0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1], runner: same(12, 0.25), pipe: 0.201, ring: 0.331, mute: 1189, open: 0.299, spl: 125, uneven: 0.265, lope: 0.08, rise: 0.901, intake: -13, airbox: 103.2, mech: -17, pops: 0.3, prop: { blades: 4, ratio: 0.477, dia: 3.4, level: -0.9 }, gearWhine: [9.3, -30], flow: 1.319, body: 0.641 }),
+  /** series motor of a golf cart on the back axle, through two pairs of gears: a whine that climbs to 25 km/h */
+  electric: { kind: 'electric', redline: 3650, spl: 70, teeth: [19, 6.2], bars: 25, brushes: -13, clack: 62 },
   airliner: { kind: 'jet', spl: 128, dia: 1.775, speed: 243.5, blades: 30, revs: 78, whine: -13, buzz: -9, core: 3400, crackle: 0.1, lag: 1.6 },
   fighterJet: { kind: 'jet', spl: 142, dia: 1.048, speed: 692, blades: 26, revs: 170, whine: -23.1, buzz: -27.1, core: 5200, crackle: 0.963, lag: 0.8, dull: 2.687 },
   /** two-blade transport helicopter, the heavy whop */

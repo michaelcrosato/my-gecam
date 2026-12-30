@@ -11,13 +11,16 @@ export interface Heard {
   readonly from: Source;
   /** How loud and how fast this recording is played for it; 1 as it is. */ readonly gain?: number; readonly rate?: number;
   /** It sounds another way on other ground (`ground`: under him; `thing`: what he does it at is made of it). Null: not at all. */ readonly by?: 'ground' | 'thing'; readonly on?: Partial<Record<Surface, readonly [id: string | null, gain?: number, rate?: number]>>;
+  /** Only these takes of it. */ readonly takes?: readonly number[];
+  /** The steps of the ground he stands on: every page has them for the ground it has, nothing is packed for it. */ readonly steps?: true;
   /** By what he holds, or held a moment ago: the first of these that fits its name in the library. */ readonly things?: readonly (readonly [name: RegExp, id: string | null, gain?: number, rate?: number])[];
 }
 
 const SOFT = ['body_mat', 0.8] as const, EARTH = ['body_fall', 0.8, 0.86] as const, HARD = ['body_fall', 1.15, 1.08] as const;
 /** What is put down, by what it is. */
 const PUT: Heard['things'] = [
-  [/telephone|phone|receiver|handset/, 'phone_pickup'], [/toolbox/, 'toolbox'], [/suitcase|crate|cardboard|_box$|^box|trunk/, 'box_down'], [/cup|mug/, 'cup_down'], [/glass|bottle|jar|stein/, 'glass_down'], [/plate|dish|bowl|tray|pot|pan/, 'dishes', 0.4], [/can\b|can_|_can|soda|tin/, 'glass_down', 0.45, 1.5], [/key/, 'keys_jingle'],
+  [/^receiver$/, null], // our telephone says so itself when its receiver is back (props/things/desk.ts)
+  [/telephone|phone|receiver|handset/, 'phone_pickup'], [/toolbox/, 'toolbox_rattle'], [/suitcase|crate|cardboard|_box$|^box|trunk/, 'box_down'], [/cup|mug/, 'cup_down'], [/glass|bottle|jar|stein/, 'glass_down'], [/plate|dish|bowl|tray|pot|pan/, 'dishes', 0.4], [/can\b|can_|_can|soda|tin/, 'glass_down', 0.45, 1.5], [/key/, 'keys_jingle'],
   [/paper|letter|book|magazine|newspaper|pad|card|note|photo|tape|envelope|menu|map/, 'paper'], [/fork|spoon|knife/, 'cutlery', 0.6], [/hammer|spanner|wrench|screwdriver|saw|iron|axe|shovel|rake|pistol|revolver|camera|dumbbell/, 'spanner', 0.7], [/cloth|towel|shirt|coat|jacket|hat|cap|bag|sack|glove|wallet|sponge|handkerchief|pillow/, 'cloth_move', 1.6],
 ];
 export const HEARD: Record<string, Heard> = {
@@ -26,23 +29,32 @@ export const HEARD: Record<string, Heard> = {
   cough: { id: ['cough', 'cough_woman'], from: 'mouth' }, sneeze: { id: ['sneeze_man', 'sneeze_woman'], from: 'mouth' }, yawn: { id: ['yawn_man', 'yawn_woman'], from: 'mouth' }, sigh: { id: ['sigh_man', 'sigh_woman'], from: 'mouth' }, sniff: { id: 'sniff', from: 'mouth' },
   sob: { id: ['sob_man', 'sob'], from: 'mouth' }, gasp: { id: ['gasp_man', 'gasp_woman'], from: 'mouth' }, snore: { id: 'snore', from: 'mouth' }, hiccup: { id: 'hiccup', from: 'mouth' }, burp: { id: 'burp', from: 'mouth' }, cheer: { id: ['cheer_man', 'cheer_woman'], from: 'mouth' },
   whistle: { id: 'whistle_human', from: 'mouth' }, shh: { id: 'shh', from: 'mouth' }, effort: { id: ['effort_man', 'effort_woman'], from: 'mouth' }, pain: { id: ['grunt_pain', 'grunt_pain_woman'], from: 'mouth' }, blow: { id: 'blow', from: 'mouth' }, pant: { id: 'breath_run', from: 'mouth' },
-  sip: { id: 'sip', from: 'mouth' }, gulp: { id: 'gulp', from: 'mouth' }, chew: { id: 'chew', from: 'mouth' }, bite: { id: 'bite', from: 'mouth' }, spit: { id: 'spit', from: 'mouth' }, retch: { id: 'retch', from: 'mouth' }, kiss: { id: 'kiss', from: 'mouth' },
+  sip: { id: 'sip_drink', from: 'mouth' }, gulp: { id: 'gulp', from: 'mouth' }, chew: { id: 'chew', from: 'mouth' }, bite: { id: 'bite', from: 'mouth' }, spit: { id: 'spit', from: 'mouth' }, retch: { id: 'retch', from: 'mouth' }, kiss: { id: 'kiss_smack', from: 'mouth' },
   roar: { id: ['roar_man', 'roar_man', null, 'creature_growl'], from: 'mouth' }, howl: { id: ['howl_man', 'howl_man', null, 'creature_howl'], from: 'mouth' }, ape: { id: ['ape_man', 'ape_man', null, 'creature_growl'], from: 'mouth' }, chatter: { id: 'teeth_chatter', from: 'mouth' }, tongue: { id: 'tongue_click', from: 'mouth' }, whisper: { id: 'whisper_one', from: 'mouth' },
   // ---- bare hands
-  clap: { id: 'clap', from: 'hands' }, snap: { id: 'finger_snap', from: 'right' }, slap: { id: 'slap', from: 'right' }, pat: { id: 'pat_back', from: 'right' }, rub: { id: 'hands_rub', from: 'hands' }, scratch: { id: 'scratch', from: 'right' }, knuckles: { id: 'knuckles', from: 'hands' }, chest: { id: 'chest_thump', from: 'hands' },
-  knock: { id: 'knock', from: 'right', by: 'thing', on: { metal: ['impact_metal', 0.12, 1.4], glass: ['glass_down', 0.8, 1.25], concrete: ['pat_back', 1.6], cloth: [null] } }, pound: { id: 'pound', from: 'right', by: 'thing', on: { metal: ['impact_metal', 0.4, 0.9], concrete: ['pat_back', 3, 0.85], glass: ['pound', 0.5, 1.2] } },
-  thump: { id: 'table_thump', from: 'right' }, punch: { id: 'punch', from: 'right' }, cloth: { id: 'cloth_move', from: 'body' },
+  clap: { id: 'hand_clap', from: 'hands' }, snap: { id: 'finger_snap', from: 'right' }, slap: { id: 'face_slap', from: 'right' }, pat: { id: 'pat_back', from: 'right' }, rub: { id: 'hands_rub', from: 'hands' }, scratch: { id: 'skin_scratch', from: 'right' }, knuckles: { id: 'knuckles', from: 'hands' }, chest: { id: 'chest_thump', from: 'hands' },
+  knock: { id: 'knuckle_knock', from: 'right', by: 'thing', on: { metal: ['impact_metal', 0.12, 1.4], glass: ['glass_down', 0.8, 1.25], concrete: ['pat_back', 1.6], cloth: [null] } }, pound: { id: 'pound', from: 'right', by: 'thing', on: { metal: ['impact_metal', 0.4, 0.9], concrete: ['pat_back', 3, 0.85], glass: ['pound', 0.5, 1.2] } },
+  climbs: { id: 'pat_back', gain: 1.5, from: 'right', by: 'thing', on: { metal: ['fence_rattle'], wood: ['impact_wood', 0.12, 0.9] } }, thump: { id: 'table_thump', from: 'right' }, punch: { id: 'punch', from: 'right' }, cloth: { id: 'cloth_move', from: 'body' },
+  tap_nail: { id: 'small_button', gain: 1.3, rate: 1.5, from: 'right' }, lighter: { id: 'match_lighter', from: 'right' }, dial: { id: 'phone_keys', gain: 0.6, from: 'on' }, radio_key: { id: 'radio_signals', takes: [0, 1, 2], gain: 0.25, from: 'right' },
+  // ---- feet: what is no step
+  scuff: { id: 'shoe_scuff', from: 'right foot', by: 'ground', on: { grass: ['shoe_scuff', 0.6, 0.8], leaves: ['crawl_brush', 0.8], carpet: ['cloth_move', 1.4, 0.8], cloth: ['cloth_move', 1.4, 0.8], dirt: ['shoe_scuff', 0.9, 0.85], snow: ['shoe_scuff', 0.6, 0.8], mud: [null], water: [null] } },
+  tap: { id: 'step_concrete', gain: 0.35, rate: 1.25, from: 'right foot', by: 'ground', steps: true, on: { wood: ['step_wood'], tile: ['step_tile'], metal: ['step_metal'], gravel: ['step_gravel', 0.7], dirt: ['step_forest', 0.7], carpet: [null], cloth: [null], grass: [null], leaves: [null], mud: [null], sand: [null], snow: [null], water: [null] } },
   // ---- the whole of him
   fall: { id: 'body_fall', from: 'body', by: 'ground', on: { cloth: SOFT, grass: EARTH, dirt: EARTH, leaves: EARTH, sand: EARTH, snow: EARTH, mud: EARTH, concrete: HARD, asphalt: HARD, tile: HARD, water: ['splash'] } }, drag: { id: 'sack_drag', from: 'body' },
   // ---- what he puts down or takes up: by what it is
-  put: { id: 'impact_wood', gain: 0.08, rate: 1.3, from: 'right', things: PUT }, take: { id: 'cloth_move', gain: 0.8, from: 'right', things: [[/telephone|phone|receiver|handset/, 'phone_pickup'], [/key/, 'keys_jingle'], [/paper|letter|book|magazine|newspaper|map/, 'paper'], [/fork|spoon|knife/, 'cutlery', 0.5], [/toolbox/, 'toolbox', 0.7], [/suitcase|cardboard|_box$|^box/, 'cardboard']] },
+  put: { id: 'impact_wood', gain: 0.08, rate: 1.3, from: 'right', things: PUT }, take: { id: 'cloth_move', gain: 0.8, from: 'right', things: [[/telephone|phone|receiver|handset/, 'phone_pickup'], [/key/, 'keys_jingle'], [/paper|letter|book|magazine|newspaper|map/, 'paper'], [/fork|spoon|knife/, 'cutlery', 0.5], [/toolbox/, 'toolbox_rattle', 0.7], [/suitcase|cardboard|_box$|^box/, 'box_handling']] },
 };
 /** Every recording of the library that a word may need; `has`: only for things of such names (what he puts down). */
 export function idsOf(word: string, has?: (name: RegExp) => boolean): string[] {
-  const h = HEARD[word]; if (!h) return [word]; const out = new Set<string>(); for (const i of typeof h.id === 'string' ? [h.id] : h.id) if (i) out.add(i); for (const q of Object.values(h.on ?? {})) if (q?.[0]) out.add(q[0]); for (const q of h.things ?? []) if (q[1] && (!has || has(q[0]))) out.add(q[1]); return [...out];
+  const h = HEARD[word]; if (!h) return [word]; if (h.steps) return []; const out = new Set<string>(); for (const i of typeof h.id === 'string' ? [h.id] : h.id) if (i) out.add(i); for (const q of Object.values(h.on ?? {})) if (q?.[0]) out.add(q[0]); for (const q of h.things ?? []) if (q[1] && (!has || has(q[0]))) out.add(q[1]); return [...out];
 }
+/** One noise at one moment, or for as long. */
+export type Single = readonly [at: number | readonly [from: number, to: number], what: string, loud?: number, from?: Source];
+const apart = new WeakMap<readonly Noise[], Single[]>();
+/** The same list with every moment for itself. */
+export function singles(l: readonly Noise[]): Single[] { let o = apart.get(l); if (!o) apart.set(l, (o = l.flatMap((q) => (typeof q[0] === 'string' ? (q.slice(1) as number[]).map((t) => [t, q[0] as string] as Single) : [q as Single])))); return o; }
 /** All the lists of a movement: its own, those of single recordings, and those of the other one of two. */
-export const listsOf = (a: { sounds?: Sounds; duet?: { sounds?: Sounds } }): (readonly Noise[])[] => [a.sounds, a.duet?.sounds].flatMap((s) => (!s ? [] : Array.isArray(s) ? [s as readonly Noise[]] : Object.values(s as Record<string, readonly Noise[]>)));
+export const listsOf = (a: { sounds?: Sounds; duet?: { sounds?: Sounds } }): Single[][] => [a.sounds, a.duet?.sounds].flatMap((s) => (!s ? [] : Array.isArray(s) ? [s as readonly Noise[]] : Object.values(s as Record<string, readonly Noise[]>))).map(singles);
 /** Which recording it is, of him, there; how loud and how fast. Null: one hears nothing. `ground`: what the word asks for (`by`); `thing`: the name of what he holds. */
 export function soundOf(word: string, who: { sex: string; child: boolean; beast: boolean }, ground: Surface | null, thing: string): readonly [id: string, gain: number, rate: number] | null {
   const h = HEARD[word]; if (!h) return [word, 1, 1]; const g = h.gain ?? 1, r = h.rate ?? 1, small = who.beast ? 0.82 : 1, t = thing ? h.things?.find((q) => q[0].test(thing)) : undefined; if (t) return t[1] ? [t[1], t[2] ?? 1, t[3] ?? 1] : null;

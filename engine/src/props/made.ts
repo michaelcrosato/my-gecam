@@ -45,7 +45,7 @@ function asTool(p: Prefab): Group {
   for (const n of ['grip2', 'tip']) { const m = whole.getObjectByName(n); if (!m) continue; const o = new Object3D(); o.name = n; o.applyMatrix4(rel.multiplyMatrices(at, m.matrixWorld).multiply(n === 'tip' ? new Matrix4() : half)); grip.add(o); } return out;
 }
 function made(g: Game, item: LibraryItem): Group {
-  const t = THINGS[item.id]; if (!t) throw new Error(`"${item.id}" has neither a model nor somebody who makes it`); const k = new Craft(new Look(g), new Random(seedOf(item.id)), t.age ?? 0.45), root = new Group(); t.make(k); const body = k.made('made'); if (t.lies) body.rotation.set(...(t.lies.map((x) => (x * Math.PI) / 180) as [number, number, number])); if (!t.like) body.position.y = -foot(body); /* what is built onto a model stays where the model is */ root.add(body); if (t.like) root.add(((g as unknown as { assets: Assets }).assets.get<Prefab>(t.like, 'model', 'props.add')).scene.clone()); const { works, hold, weight, radius, slide, slide2, thumbs, two, worn, carry } = t, handling = JSON.parse(JSON.stringify({ weight, radius, slide, slide2, thumbs, two, worn, carry })) as Record<string, unknown>;
+  const t = THINGS[item.id]; if (!t) throw new Error(`"${item.id}" has neither a model nor somebody who makes it`); const k = new Craft(new Look(g), new Random(seedOf(item.id)), t.age ?? 0.45), root = new Group(); t.make(k); const body = k.made('made'); if (t.lies) body.rotation.set(...(t.lies.map((x) => (x * Math.PI) / 180) as [number, number, number])); if (!t.like && !t.sinks) body.position.y = -foot(body); /* what is built onto a model stays where the model is */ root.add(body); if (t.like) root.add(((g as unknown as { assets: Assets }).assets.get<Prefab>(t.like, 'model', 'props.add')).scene.clone()); const { works, hold, weight, radius, slide, slide2, thumbs, two, worn, carry } = t, handling = JSON.parse(JSON.stringify({ weight, radius, slide, slide2, thumbs, two, worn, carry })) as Record<string, unknown>;
   root.userData = { hold, handling, ...(works ? { works: Object.keys(works) } : {}), ...(worn ? { worn } : {}) }; root.traverse((o) => { const m = o as Mesh; if (m.isMesh) { m.geometry.userData['keep'] = true; (m.material as { userData: Record<string, unknown> }).userData['keep'] = true; } }); return root;
 }
 /** How low it hangs under its own ground: a rod lies on its reel, a fan of notes on its lowest corner. A piece of cord does not count, it is laid later. */
@@ -60,10 +60,12 @@ class Living {
 const living = new WeakMap<object, Living>();
 export function lives(g: Game, o: Object3D, x: { step(dt: number): void }): Living { let l = living.get(g); if (!l) { living.set(g, (l = new Living())); g.engine.use('things', l, 5.2); } l.add(o, x); return l; }
 /** What this one of them can do, once it is in the world. */
-export function alive(g: Game, id: string, o: Object3D): void {
+export function alive(g: Game, id: string, o: Object3D, words?: string): void {
   const t = Object.hasOwn(THINGS, id) ? THINGS[id]! : Object.hasOwn(GRIPS, id) ? GRIPS[id]! : null; if (!t) return; const { works } = t;
   const beside = (t as { beside?: readonly [string] }).beside, left = beside && o.getObjectByName(beside[0]); if (left) { let stood: Matrix4 | null = null; lives(g, o, { step() { if (!left.parent || left.parent !== o || !o.parent) return; if (!(g.people?.all ?? []).some((p) => p.holding('right') === o || p.holding('left') === o)) { o.updateWorldMatrix(true, false); (stood ??= new Matrix4()).copy(o.matrixWorld); return; } left.removeFromParent(); if (stood) { left.applyMatrix4(stood); g.scene.add(left); } } }); } // it stays where the two of them stood
-  if (works) { const names = Object.keys(works); o.userData['work'] = (amount: number, what = names[0]!): void => works[what]?.(o, amount, g); } const x = t.lives?.(o, g); if (x) lives(g, o, x);
+  if (works) { const names = Object.keys(works); o.userData['work'] = (amount: number, what = names[0]!): void => works[what]?.(o, amount, g); } const x = t.lives?.(o, g, words); if (x) lives(g, o, x);
 }
+/** Can somebody have painted words on it? */
+export const says = (id: string): boolean => Object.hasOwn(THINGS, id) && !!THINGS[id]!.says;
 /** How large it is: for the index. */
 export const measured = (o: Object3D): Vector3 => new Box3().setFromObject(o, true).getSize(new Vector3());

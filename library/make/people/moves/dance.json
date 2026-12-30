@@ -81,7 +81,6 @@
 {"name":"dance_dart","set":"cmu","file":"113_24","from":3.84,"to":8.19,"root":"path","grip":{"right":"hold"}},
 {"name":"dance_down_beer","set":"cmu","file":"79_33","from":1.85,"to":8.25,"root":"path","grip":{"right":"hold"}},
 {"name":"dance_drunk_mug","set":"cmu","file":"137_13","from":12.0,"to":24.3,"root":"path","grip":{"right":"hold"}},
-{"name":"dance_piano","set":"cmu","file":"80_70","from":2.05,"to":27.8,"root":"path"},
 {"name":"dance_drums","set":"cmu","file":"80_13","from":2.1,"to":15.9,"root":"path","grip":{"left":"hold","right":"hold"}},
 {"name":"dance_orchestra","set":"cmu","file":"120_04","from":1.57,"to":16.79,"root":"path","grip":{"right":"hold"}},
 {"name":"dance_salsa_whole_a","raw":"new/tg_d_salsa_whole_a","mate":"dance_salsa_whole_b","touch":6.55},

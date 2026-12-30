@@ -4667,6 +4667,400 @@
   "author": "gecam",
   "source": "made by engine/src/props"
  },
+ "duck_decoy": {
+  "kind": "model",
+  "about": "Wooden decoy duck, turned and painted: chestnut head, black bill, pale sides (39 cm)",
+  "tags": [
+   "duck",
+   "decoy",
+   "bird",
+   "wood",
+   "carved",
+   "hunting",
+   "pond",
+   "toy",
+   "animal"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.16,
+    0.223,
+    0.394
+   ],
+   "surface": "wood",
+   "solid": false,
+   "hold": "flat",
+   "weight": 0.9
+  },
+  "needs": [
+   "grime"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "bottle_ketchup": {
+  "kind": "model",
+  "about": "Red squeeze bottle of ketchup with a white cap (19 cm)",
+  "tags": [
+   "ketchup",
+   "sauce",
+   "bottle",
+   "tomato",
+   "blood",
+   "fake",
+   "food",
+   "burger",
+   "diner",
+   "table",
+   "squeeze"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.061,
+    0.191,
+    0.062
+   ],
+   "surface": "tile",
+   "solid": false,
+   "hold": "cup",
+   "weight": 0.5
+  },
+  "needs": [
+   "grime"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "bundle": {
+  "kind": "model",
+  "about": "Doll wrapped in a yellow blanket, as a studio uses it in place of a baby: only its painted face looks out (50 cm)",
+  "tags": [
+   "baby",
+   "doll",
+   "newborn",
+   "infant",
+   "blanket",
+   "swaddle",
+   "cradle",
+   "rock",
+   "mother",
+   "father",
+   "film",
+   "studio",
+   "stand-in"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.203,
+    0.139,
+    0.5
+   ],
+   "surface": "cloth",
+   "solid": false,
+   "hold": "flat",
+   "weight": 1.6
+  },
+  "needs": [
+   "fabric_linen",
+   "grime"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "birthday_cake": {
+  "kind": "model",
+  "about": "Birthday cake on a plate: white icing, pink piping, seven burning candles that can be blown out (33 cm)",
+  "tags": [
+   "cake",
+   "birthday",
+   "party",
+   "candles",
+   "icing",
+   "dessert",
+   "sweet",
+   "celebrate",
+   "wish",
+   "blow",
+   "flame"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.33,
+    0.182,
+    0.33
+   ],
+   "surface": "cloth",
+   "solid": false,
+   "hold": "sheet",
+   "weight": 1.9
+  },
+  "needs": [
+   "grime"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "protest_sign": {
+  "kind": "model",
+  "about": "Cardboard sign on a wooden stick, words painted on it by hand (1.4 m)",
+  "tags": [
+   "sign",
+   "placard",
+   "protest",
+   "demonstration",
+   "march",
+   "strike",
+   "picket",
+   "banner",
+   "cardboard",
+   "words",
+   "slogan"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.685,
+    1.4,
+    0.037
+   ],
+   "surface": "wood",
+   "solid": false,
+   "hold": "umbrella",
+   "weight": 0.8
+  },
+  "needs": [
+   "grime",
+   "plywood"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "spatula": {
+  "kind": "model",
+  "about": "Long barbecue spatula with a slotted steel blade and a wooden handle (42 cm)",
+  "tags": [
+   "grill",
+   "barbecue",
+   "turner",
+   "cook",
+   "burger",
+   "flip",
+   "kitchen",
+   "utensil"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.095,
+    0.06,
+    0.453
+   ],
+   "surface": "metal",
+   "solid": false,
+   "hold": "club",
+   "weight": 0.22
+  },
+  "needs": [
+   "grime",
+   "leather_brown",
+   "plywood"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "burger": {
+  "kind": "model",
+  "about": "Burger patty, one side browned with the marks of the grill, the other still pale (11 cm)",
+  "tags": [
+   "burger",
+   "hamburger",
+   "meat",
+   "patty",
+   "grill",
+   "barbecue",
+   "food",
+   "cook"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.107,
+    0.02,
+    0.106
+   ],
+   "surface": "flesh",
+   "solid": false,
+   "hold": "flat",
+   "weight": 0.14
+  },
+  "needs": [
+   "grime"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "grill_food": {
+  "kind": "model",
+  "about": "Burgers and sausages as they lie on a grill, one burger loose to be turned over (80 cm)",
+  "tags": [
+   "barbecue",
+   "bbq",
+   "grill",
+   "burgers",
+   "sausages",
+   "hot",
+   "dogs",
+   "meat",
+   "cook",
+   "garden",
+   "party"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.735,
+    0.037,
+    0.301
+   ],
+   "surface": "flesh",
+   "solid": false,
+   "weight": 2
+  },
+  "needs": [
+   "grime"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "tent_peg": {
+  "kind": "model",
+  "about": "Steel tent peg with a hook, standing at a slant in the ground until somebody knocks it in (24 cm)",
+  "tags": [
+   "tent",
+   "peg",
+   "stake",
+   "camping",
+   "guy",
+   "rope",
+   "pitch",
+   "hammer",
+   "mallet",
+   "ground"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.014,
+    0.221,
+    0.103
+   ],
+   "surface": "metal",
+   "solid": false,
+   "hold": "club",
+   "weight": 0.12
+  },
+  "needs": [
+   "grime"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "mallet": {
+  "kind": "model",
+  "about": "Wooden mallet with a round beech head, its faces dented (34 cm)",
+  "tags": [
+   "hammer",
+   "wood",
+   "carpenter",
+   "tent",
+   "peg",
+   "stake",
+   "camping",
+   "circus",
+   "tool"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.138,
+    0.09,
+    0.344
+   ],
+   "surface": "wood",
+   "solid": false,
+   "hold": "club",
+   "weight": 0.9
+  },
+  "needs": [
+   "grime",
+   "plywood"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "puppet": {
+  "kind": "model",
+  "about": "Marionette of a cowboy with hat, moustache and boots, hanging on black threads from a wooden cross (45 cm, 1.05 m with its threads)",
+  "tags": [
+   "marionette",
+   "puppet",
+   "doll",
+   "strings",
+   "theatre",
+   "cowboy",
+   "show",
+   "wooden",
+   "dance",
+   "toy",
+   "stage"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.28,
+    1.145,
+    0.114
+   ],
+   "surface": "wood",
+   "solid": false,
+   "hold": "carry",
+   "weight": 0.8
+  },
+  "needs": [
+   "fabric_linen",
+   "grime",
+   "leather_brown",
+   "plywood"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
  "fridge": {
   "kind": "model",
   "about": "White fridge with a freezer on top, about 1985, whose doors open: shelves, lamp, milk, beer, leftovers (0.76 x 1.7 x 0.76 m wide, high, deep): g.props.opens('fridge')",

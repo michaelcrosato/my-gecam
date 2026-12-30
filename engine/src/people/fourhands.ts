@@ -10,7 +10,7 @@ type Side = 'left' | 'right';
 const SIDES = ['left', 'right'] as const, smooth = (x: number): number => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); }, way = new Float64Array(3), LEGS = SIDES.map((s) => [J[`${s}UpperLeg`]!, J[`${s}LowerLeg`]!, J[`${s}Foot`]!] as const), soles = new Float64Array(14), foot = new Float64Array(4);
 const box = new Box3(), X = new Vector3(1, 0, 0), inv = new Matrix4(), part = new Box3(), Y = new Vector3(0, 1, 0), qa = new Quaternion(), qb = new Quaternion(), va = new Vector3(), vb = new Vector3(), at_ = laid(), grip = hold();
 /** Seconds in which it comes from where it stood into the height of their hands, and back; and metres that somebody goes further down into his knees for it than in the recording. */
-const RISE = 0.6, SQUAT = 0.27;
+const RISE = 0.6, SQUAT = 0.27, /** The same for bars, which go from the ground to where hands hang. */ UP = 0.7;
 /**
  * A box, a plank, a stretcher between two people. It stands there until they have their hands on it (`takes`), then it is where their hands are, as high as they are and as slanted, and their hands lie on it where one takes hold of such a thing:
  * at the two ends of a box as high as they were in the recording, round the two bars of something long. At `lays` it stands on the ground again.
@@ -27,7 +27,8 @@ export class FourHands {
   /** Where it stands, and which way its long side goes. */
   stands(): { at: Vector3; yaw: number } { this.o.updateWorldMatrix(true, false); const e = this.o.matrixWorld.elements, at = this.mid.clone().applyMatrix4(this.o.matrixWorld); return { at, yaw: Math.atan2(e[this.along ? 8 : 0]!, e[this.along ? 10 : 2]!) }; }
   get length(): number { return this.long * 2; }
-  /** How far from its end somebody walks who carries it: arms hang down beside the bars of a stretcher, or reach forward to a box. */ get apart(): number { return this.s.bars ? 0.09 : 0.2; }
+  /** How far from its end somebody walks who carries it: arms hang down beside the bars of a stretcher, or reach forward to a box. */ get apart(): number { return this.s.bars ? -0.035 : 0.2; }
+  /** How far its middle lies before the middle between the two, towards the first: he stands between the bars, the other one behind them. */ get ahead(): number { return this.s.bars ? 0.125 : 0; }
   /** Half its length, from one of them to the other, and half its width between two hands of one. */
   private get long(): number { return (this.along ? this.size.z : this.size.x) / 2; } private get wide(): number { return (this.along ? this.size.x : this.size.z) / 2; }
   private get half(): number { if (this.turned === null) { const e = this.o.matrixWorld.elements, i = this.along ? 8 : 0, d = vb.subVectors(this.b.root.position, this.a.root.position); this.turned = d.x * e[i]! + d.z * e[i + 2]! < 0 ? Math.PI : 0; } return this.turned; }
@@ -38,17 +39,19 @@ export class FourHands {
     this.g.after(0.4, () => { if (!this.laid_ || this.from.u >= 1) return; this.from.u = 1; o.position.copy(this.pos); o.quaternion.copy(this.rot); o.updateMatrixWorld(true); }); // also where nobody looks and no picture is made
   }
   private begin(): void { this.from.p.copy(this.o.position); this.from.q.copy(this.o.quaternion); this.from.u = 0; }
+  /** From now on it belongs to the two, and is neither ground nor wall. */
+  frees(): void { const { o } = this; this.who.takesUp(o); if (o.parent === this.g.scene) return; o.updateWorldMatrix(true, false); const p = new Vector3(), q = new Quaternion(); o.matrixWorld.decompose(p, q, va); o.removeFromParent(); this.g.scene.add(o); o.position.copy(p); o.quaternion.copy(q); }
   /** The clock, once a step: at its seconds it leaves the ground and comes back to it. */
   at(t: number): void {
-    this.t = t; const { s, o } = this; if (!this.up && !this.laid_ && t >= s.takes) { this.up = true; void this.half; this.who.takesUp(o); if (o.parent !== this.g.scene) { o.updateWorldMatrix(true, false); const p = new Vector3(), q = new Quaternion(); o.matrixWorld.decompose(p, q, va); o.removeFromParent(); this.g.scene.add(o); o.position.copy(p); o.quaternion.copy(q); } this.begin(); this.high = 0; }
+    this.t = t; const { s, o } = this; if (!this.up && !this.laid_ && t >= s.takes) { this.up = true; void this.half; this.frees(); this.begin(); this.high = 0; }
     if (this.up && t >= (s.lays ?? Infinity)) this.lays();
   }
   /** In every picture: where it is by now, by where all four hands are in the recordings. */
   private settle(dt: number): void {
     const { s, o, a, b, t } = this, lays = s.lays ?? Infinity, near = t > s.takes - 0.5 && t < lays + 0.06; this.w = Math.max(0, Math.min(1, this.w + ((near && !(this.laid_ && !near) ? dt : -dt) / 0.45))); this.from.u = Math.min(1, this.from.u + dt / 0.35); if (!this.up) { if (this.laid_ && this.from.u < 1) { const u = smooth(this.from.u); o.position.lerpVectors(this.from.p, this.pos, u); o.quaternion.slerpQuaternions(this.from.q, this.rot, u); o.updateMatrixWorld(true); } else if (this.laid_) { o.position.copy(this.pos); o.quaternion.copy(this.rot); o.updateMatrixWorld(true); } return; }
     // As high as their hands; but at the second when it leaves the ground, and when it comes back, exactly there.
-    const [ha, hb] = this.now, floor = (a.root.position.y + b.root.position.y) / 2, carried = s.high !== undefined && this.walking, off = (this.grip - this.takesAt) * (1 - smooth((t - s.takes) / RISE)) + (this.grip - this.laysAt) * smooth((t - lays + RISE) / RISE), free = smooth((t - s.takes) / RISE) * smooth((lays - t) / RISE), y = carried ? s.high! : (ha + hb) / 2 + off, tilt = carried ? 0 : Math.atan2(hb - ha, Math.max(0.5, this.long * 2)) * free, k = this.high ? 1 - Math.exp(-dt * (this.walking || free > 0.99 ? 9 : 60)) : 1;
-    this.high += (y - this.high) * k; this.tilt += (Math.max(-0.5, Math.min(0.5, tilt)) - this.tilt) * k; const m = va.addVectors(a.root.position, b.root.position).multiplyScalar(0.5), d = vb.subVectors(b.root.position, a.root.position), cx = carried ? 0 : (a.bare.left.x + a.bare.right.x + b.bare.left.x + b.bare.right.x) / 4 - m.x, cz = carried ? 0 : (a.bare.left.z + a.bare.right.z + b.bare.left.z + b.bare.right.z) / 4 - m.z, e = this.off.ok ? 1 - Math.exp(-dt * 7) : 1; this.off.ok = true; this.off.x += (cx - this.off.x) * e; this.off.z += (cz - this.off.z) * e; const mx = m.x + this.off.x, mz = m.z + this.off.z;
+    const [ha, hb] = this.now, floor = (a.root.position.y + b.root.position.y) / 2, carried = s.high !== undefined && (this.walking || !!s.bars), up = s.bars && !this.walking ? smooth((t - s.takes) / UP) * smooth((lays - t) / UP) : 1, off = (this.grip - this.takesAt) * (1 - smooth((t - s.takes) / RISE)) + (this.grip - this.laysAt) * smooth((t - lays + RISE) / RISE), free = smooth((t - s.takes) / RISE) * smooth((lays - t) / RISE), y = carried ? this.grip + (s.high! - this.grip) * up : (ha + hb) / 2 + off, tilt = carried ? 0 : Math.atan2(hb - ha, Math.max(0.5, this.long * 2)) * free, k = this.high ? 1 - Math.exp(-dt * (this.walking || free > 0.99 ? 9 : 60)) : 1;
+    this.high += (y - this.high) * k; this.tilt += (Math.max(-0.5, Math.min(0.5, tilt)) - this.tilt) * k; const d = vb.subVectors(b.root.position, a.root.position), m = va.addVectors(a.root.position, b.root.position).multiplyScalar(0.5).addScaledVector(d, -this.ahead / (Math.hypot(d.x, d.z) || 1)), cx = carried ? 0 : (a.bare.left.x + a.bare.right.x + b.bare.left.x + b.bare.right.x) / 4 - m.x, cz = carried ? 0 : (a.bare.left.z + a.bare.right.z + b.bare.left.z + b.bare.right.z) / 4 - m.z, e = this.off.ok ? 1 - Math.exp(-dt * 7) : 1; this.off.ok = true; this.off.x += (cx - this.off.x) * e; this.off.z += (cz - this.off.z) * e; const mx = m.x + this.off.x, mz = m.z + this.off.z;
     qa.setFromAxisAngle(Y, Math.atan2(d.x, d.z) + this.half); qa.multiply(qb.setFromAxisAngle(X, this.half ? this.tilt : -this.tilt)); if (!this.along) qa.multiply(qb.setFromAxisAngle(Y, -Math.PI / 2)); this.rot.copy(qa); const g = va.set(this.mid.x, this.mid.y - this.size.y / 2 + this.grip, this.mid.z).applyQuaternion(qa); this.pos.set(mx - g.x, floor + this.high - g.y, mz - g.z); const u = smooth(this.from.u); o.position.lerpVectors(this.from.p, this.pos, u); if (this.from.p.y !== this.pos.y) o.position.y = this.pos.y; o.quaternion.slerpQuaternions(this.from.q, this.rot, u); o.updateMatrixWorld(true);
   }
   /** What the hands of one of the two do: 0 the first, 1 the other one. */
@@ -56,7 +59,7 @@ export class FourHands {
     const me = this; let done = false; return {
       step: () => !done, busy: () => me.w > 0.3,
       pelvis(b: Body): void { me.squats(b, i); },
-      lean(b: Body): void { if (me.w <= 0.003) return; for (const side of SIDES) { me.where(b, i, side); const far = Math.min(0.34, b.short(side, at_.at, way)); if (far > 0) b.follow(side, way, far * smooth(me.w) * 0.5); } },
+      lean(b: Body): void { if (me.w <= 0.003) return; for (const side of SIDES) { me.where(b, i, side); const far = Math.min(0.34, b.short(side, at_.at, way)); if (far > 0) b.follow(side, way, far * smooth(me.w) * (me.s.bars ? 1 : 0.5)); } },
       hands(b: Body, dt: number): void { if (i === 0) me.settle(dt); if (me.laid_ && me.w <= 0) done = true; if (me.w <= 0.003) return; for (const side of SIDES) me.lay(b, i, side); },
     };
   }

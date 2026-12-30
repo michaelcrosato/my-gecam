@@ -34,9 +34,9 @@ export type Touch = readonly [from: number, to: number, hand: Side, on: Spot, sh
 export type Source = 'mouth' | 'right' | 'left' | 'hands' | 'right foot' | 'left foot' | 'body' | 'on' | 'thing';
 /**
  * What one hears: at which second of the recording, what (a word of heard.ts, 'laugh', or the id of a sound of the library), how loud against the real thing (1), and from where, if not from where such a thing comes from anyway. `[from, to]`: it goes on that long
- * (to 1e9: until he stops, also in what follows the first recording). What goes round is heard every time. Steps, voices, doors and furniture are heard by themselves.
+ * (to 1e9: until he stops, also in what follows the first recording). Many of one kind: `['clap', 0.9, 1.2, 1.5]`. What goes round is heard every time. Steps, voices, doors and furniture are heard by themselves.
  */
-export type Noise = readonly [at: number | readonly [from: number, to: number], what: string, loud?: number, from?: Source];
+export type Noise = readonly [at: number | readonly [from: number, to: number], what: string, loud?: number, from?: Source] | readonly [what: string, ...at: number[]];
 /** One list for all recordings of a movement; or one for each by its name, for a man and a woman do the same at other seconds. */
 export type Sounds = readonly Noise[] | { readonly [recording: string]: readonly Noise[] };
 
