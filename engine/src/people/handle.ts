@@ -73,7 +73,7 @@ export class Handling implements Done {
     return false;
   }
   /** A gate that hangs from the roof swings out over whoever stands behind the car: while it is on its way he goes back from it, and never nearer. How far he still has to, metres; 0 where there is no such gate. */
-  private clears(): number { const short = (this.m as unknown as { back?(from: Vector3, out: Vector3): number }).back?.(this.p.position, tmp) ?? 0; if (short > 0) this.p.nudge(tmp.x * Math.min(1.1, short * 6), tmp.z * Math.min(1.1, short * 6), 0.1); return short; }
+  private clears(): number { const { back } = this.m as unknown as { back?: unknown } /* a door in a house has one too, and it is no question */, short = typeof back === 'function' ? (back.call(this.m, this.p.position, tmp) as number) : 0; if (short > 0) this.p.nudge(tmp.x * Math.min(1.1, short * 6), tmp.z * Math.min(1.1, short * 6), 0.1); return short; }
   private lets(): void { if (this.m.hand === this.p) this.m.hand = null; if (this.hand) this.hand.want = 0; this.p.lookAt(null); this.stage = 'lets'; this.t = 0; }
   stop(): void { if (this.done && this.stage === 'lets') return; if (this.m.hand === this.p) this.m.hand = null; if (this.hand) this.hand.want = 0; this.done = true; this.stage = 'lets'; this.t = 1; }
 }

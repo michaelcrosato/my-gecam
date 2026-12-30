@@ -17,7 +17,8 @@ export class Gait {
   length = 1.4;
   /** On stairs: how far one step takes him, a tread or two. 0 elsewhere. */
   stride = 0;
-  readonly mix: { pace: Pace; w: number }[] = [];
+  /** What he walks with, each by its weight. `own`: played as it was recorded and not in step with the others; it stays so until it has faded out, or his whole body would leap in the moment he is told another walk. */
+  readonly mix: { pace: Pace; w: number; own: boolean }[] = [];
   private paces: Pace[] = [];
   private back: Pace | null = null;
   private low: Pace | null = null;
@@ -42,8 +43,8 @@ export class Gait {
     return { clip, speed, cycles, length: (speed * clip.seconds) / cycles, stay: (clip.strikes.stayL + clip.strikes.stayR) / 2 / (clip.seconds / cycles) };
   }
   /** Time in a clip at a phase. */
-  time(p: Pace, phase: number): number {
-    if (this.told && p === this.style) { const T = p.clip.seconds, t = p.clip.strikes!.left[0]! + (phase / p.cycles) * T; return ((t % T) + T) % T; } // as it was recorded, to the picture: whoever limps or hops takes a short step and a long one. Only ways to walk that are mixed have to fall into step
+  time(p: Pace, phase: number, own = this.told && p === this.style): number {
+    if (own) { const T = p.clip.seconds, t = p.clip.strikes!.left[0]! + (phase / p.cycles) * T; return ((t % T) + T) % T; } // as it was recorded, to the picture: whoever limps or hops takes a short step and a long one. Only ways to walk that are mixed have to fall into step
     const s = p.clip.strikes!, k = Math.floor(((phase % p.cycles) + p.cycles) % p.cycles), f = wrap(phase), l = s.left[k], next = k + 1 < p.cycles ? s.left[k + 1] : s.left[0] + p.clip.seconds;
     let r = s.right.find((x) => x > l && x < next) ?? s.right.map((x) => x + p.clip.seconds).find((x) => x > l && x < next) ?? (l + next) / 2;
     if (!(r > l)) r = (l + next) / 2;
@@ -53,7 +54,7 @@ export class Gait {
   choose(speed: number, low: number, dt = 1): void {
     if (this.style !== this.had) { this.had = this.style; this.change = 0.7; } else this.change = Math.max(0, this.change - dt); // whoever is told to sneak, or to stop sneaking, goes over into it in his own time: his head is a span lower there
     const m = this.mix, a = Math.abs(speed), P = this.paces, k = m.length ? 1 - Math.exp(-dt * (this.change ? 4.5 : 13)) : 1; for (const x of m) x.w *= 1 - k;
-    const put = (pace: Pace | null, w: number) => { if (!pace || w <= 0.004) return; const x = m.find((q) => q.pace === pace); if (x) x.w += w * k; else m.push({ pace, w: w * k }); };
+    const put = (pace: Pace | null, w: number) => { if (!pace || w <= 0.004) return; const own = this.told && pace === this.style, x = m.find((q) => q.pace === pace && q.own === own); if (x) x.w += w * k; else m.push({ pace, w: w * k, own }); };
     const up = 1 - low;
     if (speed < -0.05 && this.back) put(this.back, up);
     else if (P.length) {
@@ -77,7 +78,9 @@ export class Gait {
     return (1 - 0.75 * ramp(k, 1.9, 4.5)) * (1 - ramp(a, Math.max(1.75, v * 1.15), Math.max(2.2, v * 1.4)));
   }
   /** The walk he was told, while it is most of what one sees: its feet stand when the recording says so. Whoever limps, skips or drags a leg does not divide his rounds into halves. */
-  private get own(): Pace | null { return this.told && this.style && (this.mix.find((q) => q.pace === this.style)?.w ?? 0) > 0.6 ? this.style : null; }
+  /** How much of his walk is one that he was told, 0..1: it comes and goes by and by. */
+  get exact(): number { let o = 0, W = 0; for (const x of this.mix) { W += x.w; if (x.own) o += x.w; } return W ? o / W : 0; }
+  private get own(): Pace | null { return this.told && this.style && (this.mix.find((q) => q.own && q.pace === this.style)?.w ?? 0) > 0.6 ? this.style : null; }
   advance(metres: number, amount: number): number { const was = this.phase; this.phase += metres / (Math.max(this.told ? 0.12 : 0.35, this.length * Math.max(0.25, amount)) * this.stretch); return was; }
   /** The recorded walk or run whose speed is nearest. */
   nearest(v: number): Pace | null { let b: Pace | null = null; for (const p of this.paces) if (!b || Math.abs(p.speed - v) < Math.abs(b.speed - v)) b = p; return b; }
@@ -85,7 +88,7 @@ export class Gait {
   get full(): number { return this.told && this.style ? Math.min(0.7, this.style.speed * 0.8) : 0.7; }
   /** He stands and is about to set off: this foot goes first. */
   begins(left: boolean): void { const k = Math.floor(this.phase); for (let i = 0; i < 40; i++) { this.phase = k + i / 40 + 0.03; if (this.planted(left) || !this.planted(!left)) continue; this.phase = k + (i - 4) / 40; const was = this.phase; if (this.planted(left)) return; this.phase = was; } this.phase = k; }
-  sample(w: number, q: Float32Array, hips: Float32Array, faces: Float32Array | null): void { for (const { pace, w: k } of this.mix) { const t = this.time(pace, this.phase); pace.clip.sample(t, w * k, q); pace.clip.hips(t, w * k, this.hip, hips); if (faces) pace.clip.faces(t, w * k, faces); } }
+  sample(w: number, q: Float32Array, hips: Float32Array, faces: Float32Array | null): void { for (const { pace, w: k, own } of this.mix) { const t = this.time(pace, this.phase, own); pace.clip.sample(t, w * k, q); pace.clip.hips(t, w * k, this.hip, hips); if (faces) pace.clip.faces(t, w * k, faces); } }
   /** How much of its time on the ground this foot has behind it, 0..1. */
   stance(left: boolean): number { const o = this.own; if (o) return Math.max(0, o.clip.stood(left, this.time(o, this.phase))); let s = 0, W = 0; const f = wrap(this.phase + (left ? 0 : 0.5)); for (const { pace, w } of this.mix) { s += w * Math.min(1, f / pace.stay); W += w; } return W ? s / W : 0; }
   /** Is this foot on the ground at the present phase? */

@@ -119,7 +119,7 @@ export class Assets {
   /** What the packer writes down once the first world stands: for every thing `first` and `met`. `card`: does this picture lie there? `body`: has this shape got one? */
   seen(card: (t: Texture) => boolean, body: (g: BufferGeometry) => boolean): Record<string, Pick<LibraryItem, 'first' | 'met' | 'covers' | 'when'>> {
     const bits = (l: boolean[]): string | undefined => (l.includes(true) ? l.map(Number).join('') : undefined);
-    return Object.fromEntries([...this.ready].map(([id, v]) => [id, { first: bits(this.colours(id).map(card)), met: bits(Assets.shapes((v as { scene?: Object3D } | null)?.scene).map(body)), covers: (v as { covers?: number[] } | null)?.covers, when: this.source.items[id].kind === 'person' ? this.asked.get(id) ?? NEVER : undefined }] as const).filter(([, s]) => s.first ?? s.met ?? s.covers ?? s.when));
+    return Object.fromEntries([...this.ready].filter(([id]) => this.packed(id)).map(([id, v]) => [id, { first: bits(this.colours(id).map(card)), met: bits(Assets.shapes((v as { scene?: Object3D } | null)?.scene).map(body)), covers: (v as { covers?: number[] } | null)?.covers, when: this.source.items[id].kind === 'person' ? this.asked.get(id) ?? NEVER : undefined }] as const).filter(([, s]) => s.first ?? s.met ?? s.covers ?? s.when));
   }
   /** Which part of a build is running, and in which each thing was asked for first. */
   part = 0; private asked = new Map<string, number>();
@@ -133,7 +133,9 @@ export class Assets {
   get waiting(): boolean { return this.late.size > 0; }
   private late = new Map<string, Promise<unknown>>();
   /** Those colours that the card needs for the very first picture. */
-  firstColours(): Texture[] { return Object.entries(this.source.items).flatMap(([id, it]) => (it.first ? this.colours(id).filter((_, i) => it.first![i] === '1') : [])); }
+  firstColours(): Texture[] { return Object.entries(this.source.items).flatMap(([id, it]) => (it.first && this.packed(id) ? this.colours(id).filter((_, i) => it.first![i] === '1') : [])); }
+  /** Has it a file? What is made in code (props/things) has no pictures of its own to hand over, and before anybody asks for it nobody can make it. */
+  private packed(id: string): boolean { return Object.keys(this.source.items[id]?.files ?? {}).length > 0; }
 
   load(id: string): Promise<unknown> {
     const have = this.pending.get(id);

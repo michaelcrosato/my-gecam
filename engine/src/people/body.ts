@@ -141,7 +141,7 @@ const gently = (x: number, v: number, to: number, k: number, dt: number): [numbe
 const TWIST = 0.8;
 /** How high a foot is in a step of its own. It leaves the ground softly: a straight leg bends at the knee much faster than its foot rises. */
 const lifted = (f: Foot): number => { const s = Math.sin(Math.min(1, f.step) * Math.PI); return s * s * f.high; };
-interface Foot { left: boolean; /** Height of the ground it came down on, in the world. */ tread?: number; /** Height of its lowest part in the recording, above the ground he goes by. */ low?: number; /** How fast it comes down in a recording, metres a second, at its fastest just now. */ falls?: number; on: boolean; /** Lifts off a little before the recording says so. */ spent?: boolean; /** Where it stands in the world: x, z and the direction of the toes. */ x: number; z: number; yaw: number; /** The same for the ball of the foot, once the heel lifts. */ bx: number; bz: number; ball: boolean; /** How far the foot is from where the motion wants it. */ ox: number; oz: number; oyaw: number; step: number; /** How far it is lifted in a step within the walk. */ high: number; sx: number; sz: number; syaw: number; y: number; /** How fast it goes up or down there. */ vy: number; slope: [number, number, number]; fell: boolean; seen: boolean; /** Heel, ball and tip of the toes over the ground as the recording had them in the last picture, and how far the foot is lifted or let down so that its sole lies on the ground. */ sole: Float64Array; known: boolean; raise: number }
+interface Foot { left: boolean; /** Height of the ground it came down on, in the world. */ tread?: number; /** In the air on a walk: where it was in the last picture, how fast it was at its fastest since it left the ground, metres a second, and the height in the world at which it will land, once that is decided. */ went?: { x: number; z: number; most: number; lands?: number }; /** Height of its lowest part in the recording, above the ground he goes by. */ low?: number; /** How fast it comes down in a recording, metres a second, at its fastest just now. */ falls?: number; on: boolean; /** Lifts off a little before the recording says so. */ spent?: boolean; /** Where it stands in the world: x, z and the direction of the toes. */ x: number; z: number; yaw: number; /** The same for the ball of the foot, once the heel lifts. */ bx: number; bz: number; ball: boolean; /** How far the foot is from where the motion wants it. */ ox: number; oz: number; oyaw: number; step: number; /** How far it is lifted in a step within the walk. */ high: number; sx: number; sz: number; syaw: number; y: number; /** How fast it goes up or down there. */ vy: number; slope: [number, number, number]; fell: boolean; seen: boolean; /** Heel, ball and tip of the toes over the ground as the recording had them in the last picture, and how far the foot is lifted or let down so that its sole lies on the ground. */ sole: Float64Array; known: boolean; raise: number }
 
 const backs = new WeakMap<Prototype, number>();
 /** How far his clothes reach behind the joint of the hips where cuffed hands lie, metres: a coat with a lining is 8 cm thicker than a shirt. */
@@ -520,7 +520,7 @@ export class Body {
 
   /** How this one walks: wider or tighter arms, toes in or out. */
   private manner(q: Float32Array): void {
-    const k = this.walk, s = this.gait.told ? 1 : 1 + (this.ways.swing - 1) * k; // a walk he was told is as it was recorded: a hand at the ear, on the hip or on a stick has to get there
+    const k = this.walk, s = 1 + (this.ways.swing - 1) * k * (1 - this.gait.exact); // a walk he was told is as it was recorded: a hand at the ear, on the hip or on a stick has to get there
     for (const n of SWING) scaleAbout(q, J[n] * 4, s, n);
     for (const side of SIDES) { euler(e4, 0, (side === 'left' ? 1 : -1) * this.ways.toes * k, 0); pre(q, J[side + 'UpperLeg'] * 4, e4); }
   }
@@ -573,7 +573,7 @@ export class Body {
       if (!f.seen) { f.seen = true; f.on = false; f.ox = f.oz = f.oyaw = 0; f.step = -1; f.y = this.floorAt(wx, wz, Y, f); }
       let lift = 0;
       const near = P[j * 3 + 1] < low + 0.05;
-      if (lying) { f.on = false; f.ox *= 0.8; f.oz *= 0.8; f.oyaw *= 0.8; f.step = -1; }
+      if (lying) { f.on = false; if (f.step >= 0) { f.step += dt / 0.26; const u = smooth(f.step); f.ox = f.sx * (1 - u); f.oz = f.sz * (1 - u); f.oyaw = f.syaw * (1 - u); lift = lifted(f); if (f.step >= 1) f.step = -1; } /* a step that is under way while he gets down comes to its end */ else { const k = Math.exp(-dt * 7); f.ox *= k; f.oz *= k; f.oyaw *= k; } }
       else if (walking) {
         const stands = this.gait.planted(f.left), down = stands && !f.spent; if (!stands) f.spent = false;
         if (f.step >= 0) { // left behind, by a quick turn: it is lifted and comes after, it does not jump
@@ -605,7 +605,7 @@ export class Body {
           if (off > 1 && other.step < 0 && off >= theirs) { f.step = 0; f.high = 0.05 + 0.05 * Math.min(1, Math.hypot(f.ox, f.oz) * 3); f.sx = f.ox; f.sz = f.oz; f.syaw = f.oyaw; f.on = false; if (Math.hypot(f.ox, f.oz) > 0.7) { f.sx = f.sz = 0; f.ox = f.oz = 0; } }
         } else { f.on = false; const k = Math.exp(-dt * 9); f.ox *= k; f.oz *= k; f.oyaw *= k; }
       }
-      const gx = wx + f.ox, gz = wz + f.oz, ux0 = Math.sin(wyaw + f.oyaw), uz0 = Math.cos(wyaw + f.oyaw), g = this.over ? (own ? this.higher(f, gx, gz, Y, this.over) : 0) : walking && !f.on ? this.ahead(gx, gz, Y, f, ux0, uz0) : walking && f.on && f.tread !== undefined && Math.abs(f.tread - Y) < 0.4 ? f.tread - Y : this.floorAt(gx, gz, Y, f, ux0 * 0.1, uz0 * 0.1); if (!walking || !f.on) f.tread = undefined; else f.tread ??= Y + g; // what it came down on stays under it, also when it rolls out over the edge of the next stair
+      const gx = wx + f.ox, gz = wz + f.oz, ux0 = Math.sin(wyaw + f.oyaw), uz0 = Math.cos(wyaw + f.oyaw), g = this.over ? (own ? this.higher(f, gx, gz, Y, this.over) : 0) : walking && (!f.on || (f.went && f.tread === undefined)) ? this.ahead(gx, gz, Y, f, ux0, uz0, dt) : walking && f.on && f.tread !== undefined && Math.abs(f.tread - Y) < 0.4 ? f.tread - Y : this.floorAt(gx, gz, Y, f, ux0 * 0.1, uz0 * 0.1); if (!walking || f.on) f.went = undefined; if (!walking || !f.on) f.tread = undefined; else f.tread ??= Y + g; // what it came down on stays under it, also when it rolls out over the edge of the next stair
       if (!f.on && (this.over || walking)) { const k = 23, t = Math.min(dt, 0.05); f.vy += ((g - f.y) * k * k - f.vy * 2 * k) * t; f.y += f.vy * t; } else { const was = f.y; f.y += clamp(g - f.y, -dt * 2.6, dt * 3.4); f.vy = clamp((f.y - was) / Math.max(dt, 1e-3), -1.5, 1.5); } if (!own) { f.known = false; let deep = 0; if ((walking || this.walk > 0.02) && P[j * 3 + 1] < 0.24) { axisOf(sk.Q, j * 4, 0, -0.1, -0.055, v3); deep = P[j * 3 + 1] + v3[1]!; axisOf(sk.Q, (j + 1) * 4, 0, 0, 0.075, v3); deep = clamp(-Math.min(deep, P[(j + 1) * 3 + 1] + v3[1]! - 0.012) * sh, 0, 0.09); } /* the toes of somebody else's step do not go into the ground */ f.raise = deep > 0 && deep > f.raise ? Math.min(deep, f.raise + dt * 0.9) : f.raise + (deep - f.raise) * ease(12, dt); lift += f.raise; }
       if (walking) { const w = f.on ? 0.02 + smooth(Math.min(1, this.gait.stance(f.left) / 0.35)) * smooth(Math.min(1, (1 - this.gait.stance(f.left)) / 0.25)) : 0; carried += w; sink += w * f.y; } else sink = Math.min(sink, f.y + Math.min(0, f.raise));
       want.push({ x: gx, y: f.y, z: gz, yaw: f.oyaw, lift });
@@ -654,14 +654,22 @@ export class Body {
     }
   }
   /** The same for a foot that is on its way: it has to clear the edge of the next stair before it gets there, and stays up until it is past the edge of the last one. */
-  private ahead(x: number, z: number, y: number, f: Foot, ux: number, uz: number): number {
-    const way = Math.atan2(this.sideways, this.forward) + this.root.rotation.y, far = 0.1 + 0.09 * Math.min(1, Math.hypot(this.forward, this.sideways)), on = this.floorAt(x + Math.sin(way) * far, z + Math.cos(way) * far, y, f, ux * 0.1, uz * 0.1), here = this.floorAt(x, z, y, f, ux * 0.1, uz * 0.1); return on - here > 0.04 && on - here < 0.3 ? on : here;
+  private ahead(x: number, z: number, y: number, f: Foot, ux: number, uz: number, dt: number): number {
+    // It looks no further than it will get: a foot that slows down has 0.35 m to go, times the square of its share of its top speed, as measured on our walks, fast and slow. So one that lands before a kerb does not rise for it. With five centimetres to go
+    // it is decided on which stair it lands, and so it stays; in doubt the higher one, on its toes. Otherwise it went up and down again beside every edge.
+    const was = f.went, v = was && dt > 0 ? Math.hypot(x - was.x, z - was.z) / dt : 0, slow = was && v < was.most ? v / was.most : 1; if (dt > 0 && !f.on) { const w = (f.went ??= { x, z, most: 0 }); w.x = x; w.z = z; w.most = Math.max(w.most, v); }
+    const way = Math.atan2(this.sideways, this.forward) + this.root.rotation.y, far = Math.min(0.1 + 0.09 * Math.min(1, Math.hypot(this.forward, this.sideways)), 0.35 * slow * slow + 0.015), on = this.floorAt(x + Math.sin(way) * far, z + Math.cos(way) * far, y, f, ux * 0.1, uz * 0.1), here = this.floorAt(x, z, y, f, ux * 0.1, uz * 0.1), g = on - here > 0.04 && on - here < 0.3 ? on : here;
+    if (!was) return g; if (slow > 0.6) was.lands = undefined; else if (slow < 0.4) was.lands ??= y + g; return was.lands !== undefined && Math.abs(was.lands - y) < 0.42 ? was.lands - y : g;
   }
   /** Height of the ground under a foot compared with where the person stands. */
   private floorAt(x: number, z: number, y: number, f: Foot, ax = 0, az = 0): number { // measured under the ball of the foot, which carries on stairs
     if (!this.ground || this.sitting) { f.slope[0] = f.slope[2] = 0; f.slope[1] = 1; return 0; }
     const g = this.ground(x + ax, z + az, y); f.slope[0] = g.nx; f.slope[1] = g.ny; f.slope[2] = g.nz;
-    const h = g.y + (g.nx * ax + g.nz * az) / Math.max(0.3, g.ny) - y; return Math.abs(h) < 0.42 ? h : 0;
+    const h = g.y + (g.nx * ax + g.nz * az) / Math.max(0.3, g.ny) - y; if (h > 0.12 && h < 0.42 && h - f.y > 0.12) { const low = this.thin(x + ax, z + az, y, h); if (low !== null) { f.slope[0] = f.slope[2] = 0; f.slope[1] = 1; return Math.abs(low) < 0.42 ? low : 0; } } return Math.abs(h) < 0.42 ? h : 0;
+  }
+  /** The strut of a table, a rail, the leg of a chair: nobody stands on that, and a foot that passes over it does not hop up for two pictures. Says how high it is beside it. */
+  private thin(x: number, z: number, y: number, h: number): number | null {
+    const c = Math.cos(this.root.rotation.y) * 0.09, s = Math.sin(this.root.rotation.y) * 0.09; for (const [dx, dz] of [[s, c], [c, -s]] as const) { const most = Math.max(this.ground!(x + dx, z + dz, y).y, this.ground!(x - dx, z - dz, y).y) - y; if (h - most > 0.12) return most; } return null;
   }
 
   /** Eyes jump to it, the head follows and goes part of the way, the shoulders give a little. */

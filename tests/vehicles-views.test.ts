@@ -1,15 +1,16 @@
 // What one sees of a vehicle from inside and what its driver wears: real models, no browser. Pictures of it: tests/labs/cars.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { BoxGeometry, type BufferGeometry } from 'three/webgpu';
+import { BoxGeometry, type BufferGeometry, Group } from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { SLEEVES } from '../engine/src/action/sleeves.ts';
 import type { Car } from '../engine/src/vehicles/car.ts';
 import { dyeFor, OWN_EYES, WORN } from '../engine/src/vehicles/cloth.ts';
+import { Cockpit, type Needle } from '../engine/src/vehicles/cockpit.ts';
 import { withoutWipers } from '../engine/src/vehicles/glass.ts';
 import { index, solid } from '../library/make/vehicles/models.ts';
 import { callOf } from '../tools/lib/types.mjs';
-import { clear, floor, stage } from './vehicles-lab.ts';
+import { clear, floor, run, stage } from './vehicles-lab.ts';
 
 const g = stage(4), RAD = Math.PI / 180, CARS = Object.keys(index).filter((id) => index[id].data?.steering && index[id].files?.model); floor(g);
 const add = (id: string, o: object = {}): Car => clear(g, 1).add(id, { at: [0, 0], ...o }) as unknown as Car;
@@ -39,6 +40,19 @@ test('dashboards are as dark as they were, and a game may want another inside', 
   const car = add('coupe_jp'), mirror = 'flat'; assert.deepEqual(car.cabin, { color: '#171615', shine: 0, mirror }); car.cabin = '#4a3626'; assert.deepEqual(car.cabin, { color: '#4a3626', shine: 0, mirror }); car.cabin = { shine: 0.5 }; assert.equal(car.cabin.shine, 0.5); assert.deepEqual(add('gt_jp', { cabin: { color: '#5a2018', shine: 0.3 } }).cabin, { color: '#5a2018', shine: 0.3, mirror });
   car.cabin = { mirror: 'wide' }; assert.deepEqual(car.cabin, { color: '#4a3626', shine: 0.5, mirror: 'wide' }); car.cabin = '#171615'; assert.equal(car.cabin.mirror, 'wide', 'another colour leaves the mirror as it is');
   assert.throws(() => add('coupe_jp', { cabin: 'leather' }), /cabin/); assert.throws(() => add('coupe_jp', { cabin: { shine: 4 } }), /shine/); assert.throws(() => add('coupe_jp', { cabin: { mirror: 'round' as never } }), /mirror[^]*wide/);
+});
+
+test('the dials of a motorcycle are pictures on its model, and yet their needles show what it does; its plate has a number', () => {
+  const car = add('motorcycle'), d = car.data as unknown as { needles: Record<string, Needle>; plates: Record<string, { n: number[]; w: number; h: number }> }, dials = new Cockpit({ kit: { id: 'motorcycle', data: car.data, model: { parts: new Map() } }, group: new Group() } as never, { g, driven: [] } as never), turn = (k: string): number => (dials as unknown as { needles: Map<string, { arm: Group }> }).needles.get(k)!.arm.rotation.z;
+  const reads = (k: string): number => { const n = d.needles[k]!; return n.v0 + ((turn(k) - n.a0) / (n.a1 - n.a0)) * (n.v1 - n.v0); }, looks = (): void => { dials.update(car, 1 / 60, false, true); }; let fast = 0;
+  run(g, 1, looks); assert.ok(reads('speed') < 3 && Math.abs(reads('tach') - car.rpm) < 250, `standing: ${reads('speed').toFixed(0)} mph, ${reads('tach').toFixed(0)} of ${car.rpm.toFixed(0)} rpm`);
+  run(g, 5, () => { car.controls = { steer: 0, throttle: 1, brake: 0 }; looks(); }); run(g, 1.5, () => { car.controls = { steer: 0, throttle: 0.25, brake: 0 }; looks(); }); fast = car.kmh / 1.609; assert.ok(fast > 35, `${fast.toFixed(0)} mph`); assert.ok(Math.abs(reads('speed') - fast) < 4, `${reads('speed').toFixed(0)} instead of ${fast.toFixed(0)} mph`); assert.ok(Math.abs(reads('tach') - car.rpm) < 500, `${reads('tach').toFixed(0)} instead of ${car.rpm.toFixed(0)} rpm`);
+  for (const k in d.needles) assert.ok(turn(k) <= d.needles[k]!.a0 + 0.1 && turn(k) >= d.needles[k]!.a1 - 0.1, k); const plate = d.plates.rear!; assert.ok(plate.n[2]! > 0.95 && plate.w > 0.15 && plate.w < 0.22 && plate.h > 0.08, 'it hangs at the back and can be read'); assert.match(car.plate, /^([A-Z]{3} \d{3}|\d{3} [A-Z]{3})$/);
+});
+
+test('every number plate looks out of the car, forwards or backwards, and is as large as one', () => {
+  let n = 0; for (const id in index) for (const [end, p] of Object.entries((index[id].data?.plates ?? {}) as Record<string, { at: number[]; n: number[]; w: number; h: number }>)) { const out = end === 'front' ? -1 : 1, say = `${id} ${end}`; n++; assert.ok(p.n[2]! * out > 0.9, `${say} faces ${p.n}`); assert.ok(p.at[2]! * out > index[id].data.size[2] * 0.3, `${say} is at ${p.at}`); assert.ok(p.w > 0.15 && p.w < 0.55 && p.h > 0.1 && p.h < 0.18, `${say} is ${p.w} x ${p.h} m`); }
+  assert.ok(n > 40, `${n}`);
 });
 
 test('sleeves: names the library knows, or a colour', () => {

@@ -1,13 +1,7 @@
 {
- "source": "5de130472831",
+ "source": "bd7a61ef0210",
  "told": true,
  "lines": [
-  {
-   "voice": "woman_young",
-   "how": "calm",
-   "text": "\"Do not erase.\"",
-   "named": true
-  },
   {
    "voice": "old_woman",
    "how": "calm",
@@ -138,12 +132,6 @@
    "voice": "man_southern",
    "how": "calm",
    "text": "And then it came closer.",
-   "named": true
-  },
-  {
-   "voice": "woman_young",
-   "how": "calm",
-   "text": "And what are you taping over?",
    "named": true
   },
   {
@@ -315,12 +303,6 @@
    "voice": "man_young",
    "how": "calm",
    "text": "Did it move?",
-   "named": true
-  },
-  {
-   "voice": "man",
-   "how": "calm",
-   "text": "Did it suffer?",
    "named": true
   },
   {
@@ -577,21 +559,9 @@
    "named": true
   },
   {
-   "voice": "man",
-   "how": "calm",
-   "text": "He's waving.",
-   "named": true
-  },
-  {
    "voice": "man_young",
    "how": "calm",
    "text": "Heavy load coming through!",
-   "named": true
-  },
-  {
-   "voice": "man",
-   "how": "calm",
-   "text": "Hey!",
    "named": true
   },
   {
@@ -862,12 +832,6 @@
    "voice": "woman_young",
    "how": "loud",
    "text": "In love!",
-   "named": true
-  },
-  {
-   "voice": "woman_young",
-   "how": "calm",
-   "text": "Is he still there?",
    "named": true
   },
   {
@@ -1375,12 +1339,6 @@
    "named": true
   },
   {
-   "voice": "woman_warm",
-   "how": "calm",
-   "text": "Nothing new.",
-   "named": true
-  },
-  {
    "voice": "man_young",
    "how": "calm",
    "text": "Nothing to it.",
@@ -1672,12 +1630,6 @@
    "named": true
   },
   {
-   "voice": "woman_warm",
-   "how": "calm",
-   "text": "Shoes off!",
-   "named": true
-  },
-  {
    "voice": "woman_young",
    "how": "calm",
    "text": "Show me yours.",
@@ -1705,12 +1657,6 @@
    "voice": "woman_warm",
    "how": "calm",
    "text": "Sleep first.",
-   "named": true
-  },
-  {
-   "voice": "woman_young",
-   "how": "calm",
-   "text": "So where is the basket?",
    "named": true
   },
   {
@@ -1918,12 +1864,6 @@
    "named": true
   },
   {
-   "voice": "woman_young",
-   "how": "calm",
-   "text": "The onion.",
-   "named": true
-  },
-  {
    "voice": "man_gravel",
    "how": "calm",
    "text": "The other one.",
@@ -2024,12 +1964,6 @@
    "voice": "woman_warm",
    "how": "calm",
    "text": "They're early today.",
-   "named": true
-  },
-  {
-   "voice": "man",
-   "how": "calm",
-   "text": "Thirty-nine to go.",
    "named": true
   },
   {
@@ -2204,18 +2138,6 @@
    "voice": "woman_warm",
    "how": "calm",
    "text": "What are you looking for?",
-   "named": true
-  },
-  {
-   "voice": "woman_young",
-   "how": "calm",
-   "text": "What does he want?",
-   "named": true
-  },
-  {
-   "voice": "man",
-   "how": "calm",
-   "text": "What happened?",
    "named": true
   },
   {
@@ -2517,6 +2439,469 @@
    "how": "calm",
    "text": "Stage Five?",
    "named": true
+  },
+  {
+   "voice": "woman_warm",
+   "how": "calm",
+   "text": "\"Do not erase.\"",
+   "named": true
+  },
+  {
+   "voice": "man",
+   "how": "calm",
+   "text": "A fourth wall.",
+   "named": true
+  },
+  {
+   "voice": "man_latino",
+   "how": "calm",
+   "text": "All yours.",
+   "named": true
+  },
+  {
+   "voice": "woman_young",
+   "how": "calm",
+   "text": "And do not come back!",
+   "named": true
+  },
+  {
+   "voice": "man_british",
+   "how": "calm",
+   "text": "And now they greet each other.",
+   "named": true
+  },
+  {
+   "voice": "woman_young",
+   "how": "loud",
+   "text": "And now with the plates.",
+   "named": true
+  },
+  {
+   "voice": "man",
+   "how": "calm",
+   "text": "And the others?",
+   "named": true
+  },
+  {
+   "voice": "woman_warm",
+   "how": "calm",
+   "text": "And the way?",
+   "named": true
+  },
+  {
+   "voice": "woman_reporter",
+   "how": "calm",
+   "text": "And this one.",
+   "named": true
+  },
+  {
+   "voice": "woman_warm",
+   "how": "calm",
+   "text": "And what are you taping over?",
+   "named": true
+  },
+  {
+   "voice": "woman_reporter",
+   "how": "calm",
+   "text": "And whose is that?",
+   "named": true
+  },
+  {
+   "voice": "woman_young",
+   "how": "calm",
+   "text": "Are you raking?",
+   "named": true
+  },
+  {
+   "voice": "woman_warm",
+   "how": "calm",
+   "text": "Are you using this?",
+   "named": true
+  },
+  {
+   "voice": "man_russian",
+   "how": "loud",
+   "text": "Coward.",
+   "named": true
+  },
+  {
+   "voice": "man_gravel",
+   "how": "calm",
+   "text": "Cut! Wonderful, both of you!",
+   "radio": "megaphone",
+   "named": true
+  },
+  {
+   "voice": "woman_warm",
+   "how": "calm",
+   "text": "Did it suffer?",
+   "named": true
+  },
+  {
+   "voice": "man_gravel",
+   "how": "calm",
+   "text": "Good afternoon. Your papers, please.",
+   "named": true
+  },
+  {
+   "voice": "woman_young",
+   "how": "loud",
+   "text": "Happier!",
+   "named": true
+  },
+  {
+   "voice": "man_latino",
+   "how": "loud",
+   "text": "Help.",
+   "named": true
+  },
+  {
+   "voice": "man_latino",
+   "how": "calm",
+   "text": "How many was that?",
+   "named": true
+  },
+  {
+   "voice": "old_man_slow",
+   "how": "calm",
+   "text": "How would you like yours?",
+   "named": true
+  },
+  {
+   "voice": "woman_young",
+   "how": "calm",
+   "text": "I can see you.",
+   "named": true
+  },
+  {
+   "voice": "woman_reporter",
+   "how": "calm",
+   "text": "I had loosened it.",
+   "named": true
+  },
+  {
+   "voice": "woman_warm",
+   "how": "calm",
+   "text": "I have got you.",
+   "named": true
+  },
+  {
+   "voice": "pilot",
+   "how": "calm",
+   "text": "I was very good.",
+   "named": true
+  },
+  {
+   "voice": "man_russian",
+   "how": "loud",
+   "text": "I will count to three. Three!",
+   "named": true
+  },
+  {
+   "voice": "man",
+   "how": "calm",
+   "text": "Is he finished?",
+   "named": true
+  },
+  {
+   "voice": "woman_warm",
+   "how": "calm",
+   "text": "Is he still there?",
+   "named": true
+  },
+  {
+   "voice": "man_british",
+   "how": "calm",
+   "text": "Is that mine?",
+   "named": true
+  },
+  {
+   "voice": "man_british",
+   "how": "scared",
+   "text": "Is there another one?",
+   "named": true
+  },
+  {
+   "voice": "woman_young",
+   "how": "calm",
+   "text": "It did not even duck.",
+   "named": true
+  },
+  {
+   "voice": "woman_young",
+   "how": "calm",
+   "text": "It has no radio.",
+   "named": true
+  },
+  {
+   "voice": "woman_reporter",
+   "how": "calm",
+   "text": "It is mine.",
+   "named": true
+  },
+  {
+   "voice": "man_young",
+   "how": "calm",
+   "text": "It is only the flute.",
+   "named": true
+  },
+  {
+   "voice": "man_british",
+   "how": "calm",
+   "text": "It is well done now.",
+   "named": true
+  },
+  {
+   "voice": "woman_warm",
+   "how": "calm",
+   "text": "It says \"climbs\" in the script.",
+   "named": true
+  },
+  {
+   "voice": "man",
+   "how": "calm",
+   "text": "It stops over there.",
+   "named": true
+  },
+  {
+   "voice": "woman",
+   "how": "calm",
+   "text": "It was perfect a moment ago.",
+   "named": true
+  },
+  {
+   "voice": "woman_young",
+   "how": "calm",
+   "text": "Keep the change.",
+   "named": true
+  },
+  {
+   "voice": "woman_warm",
+   "how": "calm",
+   "text": "Make a wish.",
+   "named": true
+  },
+  {
+   "voice": "woman",
+   "how": "calm",
+   "text": "More.",
+   "named": true
+  },
+  {
+   "voice": "old_man_slow",
+   "how": "calm",
+   "text": "Nearly done.",
+   "named": true
+  },
+  {
+   "voice": "man_british",
+   "how": "calm",
+   "text": "Nobody has practised this part.",
+   "named": true
+  },
+  {
+   "voice": "man_british",
+   "how": "scared",
+   "text": "Not the tap!",
+   "named": true
+  },
+  {
+   "voice": "man",
+   "how": "calm",
+   "text": "Nothing new.",
+   "named": true
+  },
+  {
+   "voice": "woman_young",
+   "how": "loud",
+   "text": "Now you are happy.",
+   "named": true
+  },
+  {
+   "voice": "woman_young",
+   "how": "loud",
+   "text": "Oh baby, you are the road, and I am the wheels! Yeah!",
+   "named": true
+  },
+  {
+   "voice": "woman_young",
+   "how": "calm",
+   "text": "One coffee, please.",
+   "named": true
+  },
+  {
+   "voice": "woman_warm",
+   "how": "calm",
+   "text": "Perfect! Once more, please.",
+   "named": true
+  },
+  {
+   "voice": "man_british",
+   "how": "scared",
+   "text": "Please! It is urgent!",
+   "named": true
+  },
+  {
+   "voice": "woman_young",
+   "how": "calm",
+   "text": "Real, please.",
+   "named": true
+  },
+  {
+   "voice": "man",
+   "how": "calm",
+   "text": "She can hear you.",
+   "named": true
+  },
+  {
+   "voice": "woman_warm",
+   "how": "calm",
+   "text": "So where is the basket?",
+   "named": true
+  },
+  {
+   "voice": "woman_young",
+   "how": "loud",
+   "text": "Spontaneously, please.",
+   "named": true
+  },
+  {
+   "voice": "woman",
+   "how": "calm",
+   "text": "Stop!",
+   "named": true
+  },
+  {
+   "voice": "man",
+   "how": "calm",
+   "text": "Thank you.",
+   "named": true
+  },
+  {
+   "voice": "man",
+   "how": "calm",
+   "text": "That does not fit.",
+   "named": true
+  },
+  {
+   "voice": "woman_young",
+   "how": "calm",
+   "text": "That is a doll.",
+   "named": true
+  },
+  {
+   "voice": "man",
+   "how": "calm",
+   "text": "That is everything.",
+   "named": true
+  },
+  {
+   "voice": "woman_reporter",
+   "how": "calm",
+   "text": "That was the last one.",
+   "named": true
+  },
+  {
+   "voice": "man",
+   "how": "calm",
+   "text": "That's not me.",
+   "named": true
+  },
+  {
+   "voice": "man",
+   "how": "calm",
+   "text": "The onion.",
+   "named": true
+  },
+  {
+   "voice": "woman_reporter",
+   "how": "calm",
+   "text": "There is tea.",
+   "named": true
+  },
+  {
+   "voice": "woman_reporter",
+   "how": "calm",
+   "text": "They are empty.",
+   "named": true
+  },
+  {
+   "voice": "woman_young",
+   "how": "calm",
+   "text": "They want to insure all four walls.",
+   "named": true
+  },
+  {
+   "voice": "woman_warm",
+   "how": "calm",
+   "text": "Thirty-nine to go.",
+   "named": true
+  },
+  {
+   "voice": "woman_warm",
+   "how": "calm",
+   "text": "Those are glued on.",
+   "named": true
+  },
+  {
+   "voice": "woman_young",
+   "how": "calm",
+   "text": "Too spontaneous.",
+   "named": true
+  },
+  {
+   "voice": "woman_warm",
+   "how": "calm",
+   "text": "Two. One of them was yours.",
+   "named": true
+  },
+  {
+   "voice": "man_gravel",
+   "how": "calm",
+   "text": "We have not started yet.",
+   "named": true
+  },
+  {
+   "voice": "man_british",
+   "how": "calm",
+   "text": "What are you listening to?",
+   "named": true
+  },
+  {
+   "voice": "man_russian",
+   "how": "loud",
+   "text": "What are you looking at?",
+   "named": true
+  },
+  {
+   "voice": "woman_warm",
+   "how": "calm",
+   "text": "What did you wish for?",
+   "named": true
+  },
+  {
+   "voice": "woman_warm",
+   "how": "calm",
+   "text": "What happened?",
+   "named": true
+  },
+  {
+   "voice": "old_man_slow",
+   "how": "loud",
+   "text": "Who gave you permission to have a nose?",
+   "named": true
+  },
+  {
+   "voice": "woman_young",
+   "how": "calm",
+   "text": "With milk.",
+   "named": true
+  },
+  {
+   "voice": "man_deep",
+   "how": "calm",
+   "text": "You are doing very well.",
+   "named": true
   }
  ],
  "cast": {
@@ -2565,7 +2950,7 @@
    "mood": "calm"
   },
   "man_beige_sweater 2": {
-   "voice": "man_young",
+   "voice": "man",
    "mood": "calm"
   },
   "man_dark_shirt": {
@@ -2610,7 +2995,7 @@
    "mood": "calm"
   },
   "man_denim_jacket": {
-   "voice": "man",
+   "voice": "man_young",
    "mood": "calm"
   },
   "woman_wool_coat": {
@@ -2622,7 +3007,7 @@
    "mood": "calm"
   },
   "woman_leather_jacket 3": {
-   "voice": "woman_young",
+   "voice": "woman_warm",
    "mood": "calm"
   },
   "man_checked_shirt 2": {
@@ -2630,19 +3015,19 @@
    "mood": "calm"
   },
   "man_sports_jacket": {
-   "voice": "man_young",
+   "voice": "man",
    "mood": "calm"
   },
   "woman_blue_blouse": {
-   "voice": "woman",
+   "voice": "woman_young",
    "mood": "calm"
   },
   "man_feed_cap": {
-   "voice": "old_man_slow",
+   "voice": "man_southern",
    "mood": "calm"
   },
   "woman_navy_suit 3": {
-   "voice": "woman_warm",
+   "voice": "woman",
    "mood": "calm"
   },
   "man_waistcoat 3": {
@@ -2686,11 +3071,11 @@
    "mood": "calm"
   },
   "man_sports_jacket 2": {
-   "voice": "man",
+   "voice": "man_young",
    "mood": "calm"
   },
   "woman_blue_blouse 3": {
-   "voice": "woman",
+   "voice": "woman_young",
    "mood": "calm"
   },
   "man_feed_cap 2": {
@@ -2698,8 +3083,43 @@
    "mood": "calm"
   },
   "woman_navy_suit 4": {
+   "voice": "woman",
+   "mood": "calm"
+  },
+  "man_blue_shirt": {
+   "voice": "man_young",
+   "mood": "calm"
+  },
+  "woman_parka": {
    "voice": "woman_warm",
    "mood": "calm"
+  },
+  "woman_pink_blouse 2": {
+   "voice": "woman_young",
+   "mood": "calm"
+  },
+  "man_white_shirt 2": {
+   "voice": "man_young",
+   "mood": "calm"
+  },
+  "man_waistcoat 5": {
+   "voice": "man_british",
+   "mood": "calm"
+  },
+  "soldier_olive 2": {
+   "voice": "soldier",
+   "mood": "calm"
+  },
+  "man_feed_cap 3": {
+   "voice": "old_man_slow",
+   "mood": "calm"
   }
- }
+ },
+ "past": [
+  "man_diamond_sweater 2",
+  "mechanic",
+  "woman_leather_jacket 4",
+  "woman_long_cardigan 2",
+  "woman_skirt_suit"
+ ]
 }

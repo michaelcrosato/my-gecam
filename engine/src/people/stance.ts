@@ -102,7 +102,7 @@ export class Stance {
   /** Folded arms are a recorded pose. */
   fold = 0; foldMirror = false; foldAt = 0;
   /** The small errands of the hands come more rarely: he has better ones, of all of his body (`whim` in habits.ts). `easy`: one of them is on, and no hand has to hurry out of its pocket. */ rarely = false; easy = false; /** A gesture is on: no errand at the same time. */ doing = false;
-  private errand: { what: Errand; side: Side; t: number; go: number; stay: number; back: number } | null = null;
+  private errand: { what: Errand; side: Side; t: number; go: number; stay: number; back: number; /** Cut short: so far along its way it was. */ kept?: number } | null = null;
   private readonly rate: number[];
   /** What he leans on, how much of him, and what he does with his legs there: both on the floor, one foot up against the wall, or crossed; and whether both hands hold on to the edge. */
   private prop: Support | null = null; private propped = false; private propW = 0; private legs: 'flat' | 'up' | 'crossed' = 'flat'; private grips = false;
@@ -145,7 +145,7 @@ export class Stance {
       const want = this.next[s], here = this.place[s] === want; if (!here && this.held[s] <= 0) this.place[s] = want; this.held[s] = clamp(this.held[s] + (here && want && this.on && this.arms !== 'folded' ? (this.fold < 0.35 ? dt * 1.2 : 0) : -dt * 1.5), 0, 1);
     }
     if (this.polite || this.doing) { this.errandIn = Math.max(this.errandIn, 2); const e = this.errand; if (e && e.t < e.go + e.stay) e.t = e.go + e.stay + e.back * (1 - Math.min(1, e.t / e.go)); }
-    const e = this.errand; if (e) { e.t += dt; this.eyes = e.what === 'watch' && !this.attentive && e.t > 0.15 && e.t < e.go + e.stay ? this.look : null; if ((!this.on || this.free[e.side] < 0.5) && e.t < e.go + e.stay) e.t = e.go + e.stay + e.back * (1 - Math.min(1, e.t / e.go)); /* something else begins: the hand goes home from where it is, it is not there at once */ if (e.t > e.go + e.stay + e.back || this.w < 0.02 || this.free[e.side] < 0.02) { this.errand = null; this.eyes = null; } }
+    const e = this.errand; if (e) { e.t += dt; this.eyes = e.what === 'watch' && !this.attentive && e.t > 0.15 && e.t < e.go + e.stay ? this.look : null; if ((!this.on || this.free[e.side] < 0.5) && e.t < e.go + e.stay) { e.kept = smooth(clamp((e.t - e.go) / e.stay, 0, 1)); /* and from as far along the brow as it had come */ e.t = e.go + e.stay + e.back * (1 - Math.min(1, e.t / e.go)); /* something else begins: the hand goes home from where it is, it is not there at once */ } if (e.t > e.go + e.stay + e.back || this.w < 0.02 || this.free[e.side] < 0.02) { this.errand = null; this.eyes = null; } }
     if (!this.on) return;
     if ((this.settleIn -= dt) < 0) { this.settleIn = r.range(7, 24); this.lean = r.range(this.propped ? 0.7 : 0.3, 1); } // eases one leg, but stays on it
     if ((this.shiftIn -= dt) < 0) { this.shiftIn = 60 + r.next() ** 2 * 260; if (!(this.propped && this.prop!.side)) this.leg = -this.leg; this.lean = r.range(0.45, 1); this.foot.ahead = r.range(0.02, 0.1); this.foot.turn = r.range(0.08, 0.42); }
@@ -221,7 +221,7 @@ export class Stance {
     b.lay(s, at[0], at[1], at[2], f, [f3[0], f3[1] + 0.25, f3[2]], [k * 0.3, -0.42, 0.02], w); b.curl(s, 'tube', w);
   }
   private errands(b: Limbs, s: Side, w: number): void {
-    const e = this.errand!, { sk } = b, P = sk.P, k = s === 'left' ? 1 : -1, z = this.p.hip / 0.93, on = e.t - e.go, h = J.head * 3, rub = on > 0 && on < e.stay ? Math.sin(on * 19) : 0, along = smooth(clamp(on / e.stay, 0, 1)); axisOf(sk.Q, J.head * 4, 0, 0, 1, f3); axisOf(sk.Q, J.head * 4, 1, 0, 0, l3); axisOf(sk.Q, J.head * 4, 0, 1, 0, u3);
+    const e = this.errand!, { sk } = b, P = sk.P, k = s === 'left' ? 1 : -1, z = this.p.hip / 0.93, on = e.t - e.go, h = J.head * 3, rub = on > 0 && on < e.stay ? Math.sin(on * 19) : 0, along = e.kept ?? smooth(clamp(on / e.stay, 0, 1)); axisOf(sk.Q, J.head * 4, 0, 0, 1, f3); axisOf(sk.Q, J.head * 4, 1, 0, 0, l3); axisOf(sk.Q, J.head * 4, 0, 1, 0, u3);
     /** A point of the head's own space with the fingertips there; fingers and back of the hand in it as well: out to this side, up, ahead. */
     const touch = (x: number, y: number, q: number, f: readonly [number, number, number], back: readonly [number, number, number], elbow: number[], far = 0.158, from = h) => {
       const F = [0, 1, 2].map((i) => l3[i] * k * f[0] + u3[i] * f[1] + f3[i] * f[2]), l = Math.hypot(...F), H = J[(s + 'Hand') as 'leftHand'] * 3, U = J[(s + 'UpperArm') as 'leftUpperArm'] * 3, end = [0, 1, 2].map((i) => P[from + i] + (l3[i] * k * x + u3[i] * y + f3[i] * q) * z - (F[i] / l) * far * z), ahead = 0.17 * Math.sin(Math.PI * w);

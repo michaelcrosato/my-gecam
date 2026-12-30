@@ -301,7 +301,7 @@ run without `together` is what it was, step for step. Whatever meets a body in t
 
 ## How people move
 
-Eleven hundred movements, and one record for each, in the file of its set (`people/moves/going.ts`, `house.ts`, `together.ts` ...). What a word in a record means stands in `moves/kinds.ts`, at the word. `find`, `look`, `help
+Twelve hundred movements, and one record for each, in the file of its set (`people/moves/going.ts`, `house.ts`, `together.ts` ...). What a word in a record means stands in `moves/kinds.ts`, at the word. `find`, `look`, `help
 moves`, the packer, the tests, BACKLOT and the engine read these records and nothing else: a movement that has none does not exist, and one that has none of the rest cannot be forgotten somewhere.
 
 **A record** says what one sees (`about`), which words lead to it (`also`), what has to be there (`needs`), and how it is done: with recordings (`m`, `f`), with hands set by hand (`keys`: at which second which hand is where and in

@@ -19,6 +19,7 @@ import { bodies, clips, DT, field, flat, held, house, index, lab, load, out, rea
 import { slower } from './helpers/speed.ts';
 import { type Bar, Hands } from '../engine/src/vehicles/flight-hands.ts';
 import { ring, rod, type Thing } from '../engine/src/vehicles/grip.ts';
+import { Measure } from '../tools/moves/check.ts';
 
 before(load);
 
@@ -92,6 +93,10 @@ describe('people', () => {
   });
   test('turn on the spot by stepping', () => { const l = lab(2, true), p = l.people.add('woman_cardigan', { at: [0, 0], facing: 0 }); l.run(0.5); const t = p.face(170); l.run(2.5); assert.ok(t.done); assert.ok(Math.abs(p.heading - 170) < 4, String(p.heading)); const a = spot(p, 'leftToes').sub(spot(p, 'leftFoot')); assert.ok(a.z > 0, 'the feet have come round too'); const q = l.people.add('man_denim_jacket', { at: [3, 0], facing: 180 }); q.act('surrender'); l.run(1); q.face(0); l.run(2.5); assert.ok(Math.abs(((q.heading + 540) % 360) - 180) < 5 && q.busy === 'surrender', `also to the north, with the hands up: ${q.heading.toFixed(0)}`); });
   test('climb stairs with their feet on the treads', () => { const l = lab(3, true); for (let i = 0; i < 6; i++) l.g.world.add(slab(0, 0.085 * (i + 1), -2 - i * 0.3, 1.6, 0.17 * (i + 1), 0.3)); l.g.world.add(slab(0, 0.51, -5, 1.6, 1.02, 3)); const p = l.people.add('man_denim_jacket', { at: [0, 0], facing: 0 }); p.goTo([0, 1.02, -5]); let low = 1; l.run(7, () => { for (const f of ['leftToes', 'rightToes']) { const a = spot(p, f); low = Math.min(low, a.y - l.g.world.ground(a.x, a.z, a.y + 0.4).y); } }); assert.ok(Math.abs(p.position.y - 1.02) < 0.05, `height ${p.position.y}`); assert.ok(low > -0.13, `toes go ${low} into a step`); });
+  test('a foot that comes down just before a kerb is not lifted for it and dropped again', () => { // forty walks onto a pavement, each from another distance
+    let worst = 0, say = ''; for (let i = 0; i < 40; i++) { const l = lab(3 + i, true), who = i % 2 ? 'woman_cardigan' : 'man_denim_jacket'; l.g.world.add(slab(0, -0.26, -4, 9, 0.8, 8)); const p = l.people.add(who, { at: [0, 1.5 + i * 0.0375], facing: 0, seed: `k${i}` }); l.run(0.3); const m = new Measure(l.g, [p]), go = p.goTo([0, 0.14, -2.4], { near: 0.2 }); for (let t = 0; !go.done && t < 9; t += DT) { m.begin(); l.run(DT); m.end(t); } assert.ok(go.done, `${who} does not get there`); if (m.r.jolt.by > worst) { worst = m.r.jolt.by; say = `${who}, walk ${i}: ${m.r.jolt.of} leaps ${worst.toFixed(1)} at ${m.r.jolt.at.toFixed(2)} s`; } }
+    assert.ok(worst < 3.6, say);
+  });
   test('run up a flight as fast as they run, and do not fall through the landing at its head', () => {
     const l = lab(3, true), n = 16, rise = 0.17, tread = 0.24, top = rise * n; for (let i = 0; i < n; i++) l.g.world.add(slab(0, (rise * (i + 1)) / 2, -2 - i * tread, 1.6, rise * (i + 1), tread)); l.g.world.add(slab(0, top - 0.1, -2 - n * tread - 2, 1.6, 0.2, 4)); // hollow below the landing, as over a room
     const p = l.people.add('man_denim_jacket', { at: [0, 1], facing: 0 }); p.goTo([0, top, -2 - n * tread - 3], { speed: 5 }); let fast = 0, sunk = 0; l.run(6, () => { fast = Math.max(fast, p.speed); sunk = Math.max(sunk, l.g.world.ground(p.position.x, p.position.z, top + 0.5).y - p.position.y); });

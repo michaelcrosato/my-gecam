@@ -61,7 +61,7 @@ The footage was recorded from these games, from the report and from one more sce
 // ---- three stills for the Lab's card, as 52in1 wants them: 960 x 720 at twice the size. The report, the cast, and the page itself.
 { const { launch } = await import('../tools/lib/chrome.mjs'), { serve } = await import('../tools/lib/serve.mjs'), server = await serve(OUT), browser = await launch({ timeout: 60000 }), page = await browser.newPage({ width: 960, height: 720, dpr: 2 });
   await page.goto(server.url + 'index.html', { timeout: 60000 });
-  for (const [i, [name, at, whole]] of [['report', 1.2, true], ['backlot', 2.6, true], ['backlot', 5.6, false]].entries()) {
+  for (const [i, [name, at, whole]] of [['report', 1.2, true], ['backlot', 2.6, true], ['backlot', 4.3, false]].entries()) {
     await page.eval(async (name, at, whole) => {
       select(rows.find((r) => r.dataset.film === name), 'hand'); await new Promise((r) => setTimeout(r, 1500)); const v = document.querySelector('#tv video.up'); v.pause(); v.currentTime = at; await new Promise((r) => (v.onseeked = r));
       document.getElementById('tv').style.cssText = whole ? 'inset:0;width:100vw;height:100vh;z-index:9' : ''; await new Promise((r) => setTimeout(r, 300));

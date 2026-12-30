@@ -130,7 +130,7 @@ export default game({
 | | `forest wilderness countryside desert shore park`, photographed backdrops | `nature` |
 | | `expressway mountainRoad raceTrack highway countryRoad airfield` | `roads` |
 | `g.people` | people who walk, talk with lips and voice, give interviews, look, sit, open doors, get into cars; crowds; creatures | `people` |
-| | a thousand movements, alone, in pairs and with things, found in your own words: `./gecam find somebody comforts a friend --kind move --look` | `moves` |
+| | twelve hundred movements, alone, in pairs and with things, found in your own words: `./gecam find somebody comforts a friend --kind move --look` | `moves` |
 | | fights, squads, the wounded; police work: orders, arrests, escorts; something that hunts in the dark | `conflict` |
 | `g.vehicles` | cars, vans, trucks, police, motorcycles; drivers, traffic, chases, races | `vehicles` |
 | | aircraft and helicopters | `flight` |

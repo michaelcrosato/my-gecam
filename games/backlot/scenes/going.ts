@@ -378,6 +378,14 @@ const PLATES: Scene = {
     const { a, b } = t; b.lookAt(a); b.act('megaphone', { seconds: 1.8 }); yield 0.3; yield b.say('And now with the plates.', { loud: true } as any); yield 0.3; const all = a.act('too_many_plates'); yield 2.2; b.act('gasp'); yield all; yield 0.2; a.lookAt(b); b.act('clap', { seconds: 2.4 }); yield 1.6; a.lookAt(you(t)); yield 1.2; a.lookAt(null); b.lookAt(null);
   },
 };
+/** He has only just closed his eyes. */
+const SHORT_NIGHT: Scene = {
+  title: 'That was a short night', moves: 'alarm_clock look_at_watch shrug', people: 2, marks: [[0, 0], [0.3, -2.8]], most: 60, code: "yield joe.act('alarm_clock', { on: bed })",
+  ready(t) { t.keep.clock ??= t.prop('alarm_clock', { at: [61.17, t.with.table.position.y, -0.09], facing: 180 }); },
+  *play(t) {
+    const { a, b } = t, bed = t.with.bed.clone(); bed.position.z += 0.13; bed.updateMatrixWorld(true); /* a little further down: the lamp stands where his hand would come */ const sleeps = a.act('alarm_clock', { on: bed }); b.lookAt(a); yield 13.2; yield b.act('look_at_watch'); b.lookAt(you(t)); yield b.act('shrug'); void sleeps; yield 0.6; b.lookAt(null);
+  },
+};
 /** It never boils while somebody looks. */
 const WATCHED: Scene = {
   title: 'A watched pot', moves: 'fill_kettle kettle_on look_at_watch', people: 1, marks: [[-0.5, -0.5]], most: 70, code: "yield joe.act('fill_kettle'); joe.goTo(stove); yield joe.act('kettle_on')",
@@ -427,5 +435,5 @@ const MARRIED: Scene = {
 export const GOING: Record<string, readonly Scene[]> = {
   sunny_pavement: [FAMOUS, PAVEMENT, LET_ME], hotel_door: [LIFT], brick_wall: [CASUAL], cinema: [LINE], alley_wall: [CHASE], dumpster: [REEL], lamp_post: [TOURIST, SOBER], shop_window: [GLASS], bar_door: [FORGOT], street_corner: [SPIES, STONE], stoop: [TEARS],
   bus_stop: [TUESDAY], shady_pavement: [DROPPED, DUCKS], phone_box: [FOR_YOU], crossing: [GOOD_DEED, NO_YOU], dance_watchers: [NOT_ME], news_box: [THE_RIGHT_PLACE], taxi_kerb: [TAXI],
-  walk_test: [JUST_WALK, PARADE, PLATES], avenue: [MONSTER, LEFT_RIGHT, MARRIED], obstacles: [COFFEE], weather: [WIND, RAIN], free_stairs: [LOOKOUT], court_jump: [BENCH], weights: [HOW_MANY, ALL_YOURS], hole: [LABOUR], lawn: [TOPIARY], sink: [WATCHED], clothes_line: [WASHING],
+  walk_test: [JUST_WALK, PARADE, PLATES], avenue: [MONSTER, LEFT_RIGHT, MARRIED], obstacles: [COFFEE], weather: [WIND, RAIN], free_stairs: [LOOKOUT], court_jump: [BENCH], weights: [HOW_MANY, ALL_YOURS], hole: [LABOUR], lawn: [TOPIARY], sink: [WATCHED], clothes_line: [WASHING], bed: [SHORT_NIGHT],
 };

@@ -35,7 +35,7 @@ function endOf(h: Held, name: string): string { if (name !== 'ear' && name !== '
 /** Which way such a place looks (its +Z), seen from the hand's joint. */
 function facing(h: Held, name: string, out: Vector3): boolean { const e = h.object.getObjectByName(name); if (!e) return false; q2.identity(); for (let o: Object3D | null = e; o && o !== h.object; o = o.parent) q2.premultiply(o.quaternion); out.set(0, 0, 1).applyQuaternion(q2).applyQuaternion(h.object.quaternion); return true; }
 /** What is taken or put down at a moment of the movement; or put away for good (into a pocket), or on his head. */
-export interface Moment { readonly at: number; readonly hand: Side; readonly does: 'takes' | 'lays' | 'pockets' | 'wears' | 'hangs' | 'drops'; done?: boolean; /** Where the thing stands before or afterwards, in the world, and what it hangs under. */ to?: { m: Matrix4; under: Object3D | null }; /** How it lies in the hand that takes it or lets go of it, seen from the hand's joint. */ lies?: Matrix4 }
+export interface Moment { readonly at: number; readonly hand: Side; readonly does: 'takes' | 'lays' | 'pockets' | 'wears' | 'hangs' | 'drops'; done?: boolean; /** Where the thing stands before or afterwards, in the world, and what it hangs under. */ to?: { m: Matrix4; under: Object3D | null }; /** How it lies in the hand that takes it or lets go of it, seen from the hand's joint. */ lies?: Matrix4; /** Where his wrist goes for it by now, in his own space. */ aim?: Vector3 }
 /** What the person has to do for it: this file knows nothing of the world. */
 export interface Keeper {
   /** The thing that is to be taken. */ thing(): Object3D | null;
@@ -49,9 +49,9 @@ export interface Keeper {
 }
 
 export class InHand implements Worker {
-  private readonly layer: Layer; private readonly tips: readonly Touch[]; readonly moments: readonly Moment[]; private readonly keeper: Keeper; private readonly mate: Body | null; private readonly on: ((side: Side, out: Hold) => boolean) | null; private dt = 1 / 60; /** Where each hand is on the whole. */ private readonly drift = new Map<Side, Vector3>(); private readonly level: Level | null; /** Hands that are set by hand (keys.ts): they get there only after the trunk has moved. */ private readonly keys: Keys | null; private readonly body: Body;
+  private readonly layer: Layer; private readonly tips: readonly Touch[]; readonly moments: readonly Moment[]; private readonly keeper: Keeper; private readonly mate: Body | null; private readonly on: ((side: Side, out: Hold, part?: string) => boolean) | null; private dt = 1 / 60; /** Where each hand is on the whole. */ private readonly drift = new Map<Side, Vector3>(); private readonly level: Level | null; /** Hands that are set by hand (keys.ts): they get there only after the trunk has moved. */ private readonly keys: Keys | null; private readonly body: Body;
   private gone = 1; private leaving = false; private here = 0; private readonly glides: { o: Object3D; from: Matrix4; to: Matrix4; t: number; /** In this hand, seen from its joint; null: in the world. */ hand: Side | null; under: Object3D | null }[] = [];
-  constructor(body: Body, layer: Layer, tips: readonly Touch[], moments: readonly Moment[], keeper: Keeper, mate: Body | null, on: ((side: Side, out: Hold) => boolean) | null, level: Level | null = null, keys: Keys | null = null) { this.level = level; this.keys = keys; this.body = body; this.layer = layer; this.tips = tips; this.moments = moments; this.keeper = keeper; this.mate = mate; this.on = on; }
+  constructor(body: Body, layer: Layer, tips: readonly Touch[], moments: readonly Moment[], keeper: Keeper, mate: Body | null, on: ((side: Side, out: Hold, part?: string) => boolean) | null, level: Level | null = null, keys: Keys | null = null) { this.level = level; this.keys = keys; this.body = body; this.layer = layer; this.tips = tips; this.moments = moments; this.keeper = keeper; this.mate = mate; this.on = on; }
   leave(): void { this.leaving = true; }
   /** Its clock. False when nothing of it is left. */
   step(dt: number): boolean {
@@ -91,7 +91,7 @@ export class InHand implements Worker {
     let M: Matrix4; if (m.done) { if (!m.to || !m.lies) return false; M = m.to.m; }
     else if (m.does === 'takes') { const o = this.keeper.thing(); if (!o || b.held[m.hand]) return false; o.updateWorldMatrix(true, false); M = o.matrixWorld; m.lies = this.round(b, m.hand, o, this.keeper.lies(o, m.hand), M); }
     else { const h = b.held[m.hand]; if (!h) return false; m.lies = (m.lies ?? new Matrix4()).compose(h.object.position, h.object.quaternion, h.object.scale); if (!m.to && this.layer.t > m.at - 0.25) m.to = this.rest(m, h); /* from here on he knows where: else the place would run away before his bending down */ M = m.to?.m ?? this.rest(m, h).m; }
-    m2.copy(m.lies!).invert().premultiply(M).premultiply(b.back).decompose(P, T, v); return true;
+    m2.copy(m.lies!).invert().premultiply(M).premultiply(b.back).decompose(P, T, v); if (m.does !== 'takes' && !m.done) P.copy((m.aim ??= P.clone()).lerp(P, 1 - Math.exp(-this.dt * 14))); /* on his way he may see another place for it, the stove behind the edge: hand and trunk glide over to that */ return true;
   }
   /** A glass may be taken from any side: the hand comes from where the arm is, and the glass lies turned in it by as much. What has a handle is taken by that. */
   private round(b: Body, side: Side, o: Object3D, lies: Matrix4, M: Matrix4): Matrix4 {
@@ -106,12 +106,12 @@ export class InHand implements Worker {
   private readonly first = { left: { at: new Vector3(), turn: new Quaternion() }, right: { at: new Vector3(), turn: new Quaternion() } };
   /** The trunk helps an arm that is too short for it. */
   lean(b: Body, dt = 1 / 60): void {
-    for (const s of SIDES) { const j = J[s + 'Hand']!, f = this.first[s], h = b.held[s]; f.at.fromArray(b.sk.P, j * 3); f.turn.fromArray(b.sk.Q, j * 4); const add = this.level?.shift(b, s); if (add) f.at.add(v.fromArray(add)); const n = this.bends[s], x = h && !this.keys?.[s] ? this.most(s) : 0; n.w += Math.max(-dt * 3.5, Math.min(dt * 6, x - n.w)); this.leant[s] = n.w > 0.01; if (!this.leant[s]) continue; if (x > 0.01) { this.carry(b, s, h!, true); P.toArray(n.at); } b.stoop(s, n.at, 0.3, swing(n.w)); /* the trunk comes up by and by, also when the hand has let go of it */ }
+    for (const s of SIDES) { const j = J[s + 'Hand']!, f = this.first[s], h = b.held[s]; f.at.fromArray(b.sk.P, j * 3); f.turn.fromArray(b.sk.Q, j * 4); const add = this.level?.shift(b, s); if (add) f.at.add(v.fromArray(add)); const n = this.bends[s], x = h ? this.most(s, !!this.keys?.[s]) : 0; n.w += Math.max(-dt * 3.5, Math.min(dt * 6, x - n.w)); this.leant[s] = n.w > 0.01; if (!this.leant[s]) continue; if (x > 0.01) { this.carry(b, s, h!, true); P.toArray(n.at); } b.stoop(s, n.at, 0.3, swing(n.w)); /* the trunk comes up by and by, also when the hand has let go of it */ }
     for (const q of this.tips) if (q[4] !== 'tip' && q[3] !== 'other' /* that is in his other hand, and no way off */ && !b.held[q[2]] && !this.keys?.[q[2]]) { const x = this.of(q); if (x > 0.01) this.joins(b, q[2], q, x, true); }
     this.leans(b);
   }
-  /** How much the tip of what this hand holds is anywhere now. */
-  private most(s: Side): number { let x = 0; for (const q of this.tips) if (q[2] === s) x = Math.max(x, this.of(q)); return x; }
+  /** How much the tip of what this hand holds is anywhere now. `known`: only where place and direction are both given, for there the wrist goes to the same spot wherever it comes from. */
+  private most(s: Side, known = false): number { let x = 0; for (const q of this.tips) if (q[2] === s && (!known || ((q[5] as Turn | undefined)?.way && typeof q[3] === 'string' && q[3].startsWith('on ')))) x = Math.max(x, this.of(q)); return x; }
   private leans(b: Body): void { for (const m of this.outside) { const x = this.share(m.at, m.at + 0.04, REACH, LEAVES); if (x < 0.01 || !this.grasp(b, m)) continue; P.toArray(at3); b.stoop(m.hand, at3, 0.3, x); } }
   hands(b: Body, dt = 1 / 60): void {
     this.dt = dt; this.both(b); for (const q of this.tips) if (q[4] !== 'tip') { const x = b.held[q[2]] ? 0 : this.of(q); if (x > 0.003) this.joins(b, q[2], q, x); }
@@ -181,7 +181,7 @@ export class InHand implements Worker {
   }
   private find(b: Body, side: Side, q: Touch, out: Laid): boolean {
     const where = q[3]; if (where === 'other') { const o = b.held[side === 'left' ? 'right' : 'left']; if (!o) return false; const s = side === 'left' ? 'right' : 'left', j = J[s + 'Hand']; if (!(q[4] !== 'tip' && marked(o, 'grip2', v)) && !marked(o, 'tip', v)) v.copy(o.object.position); q2.set(b.sk.Q[j * 4]!, b.sk.Q[j * 4 + 1]!, b.sk.Q[j * 4 + 2]!, b.sk.Q[j * 4 + 3]!); v.applyQuaternion(q2); for (let i = 0; i < 3; i++) out.at[i] = b.sk.P[j * 3 + i]! + v.getComponent(i); return true; }
-    if (where === 'on') { theirsAt.shape = 'tip'; theirsAt.turns = false; theirsAt.elbow.set(0, 0, 0); if (!this.on?.(side, theirsAt)) return false; theirsAt.shape = 'tip'; bring(b, theirsAt, side, out); return true; }
+    if (where === 'on' || (typeof where === 'string' && where.startsWith('on ')) /* or a part of it that has a name: the burger on the grill */) { theirsAt.shape = 'tip'; theirsAt.turns = false; theirsAt.elbow.set(0, 0, 0); if (!this.on?.(side, theirsAt, where.slice(3) || undefined)) return false; theirsAt.shape = 'tip'; bring(b, theirsAt, side, out); return true; }
     if (typeof where === 'string' && where.startsWith('their ')) { theirsAt.kept = theirsAt.round = undefined; if (!this.mate || !theirs(b, side, this.mate, where, 'tip', theirsAt)) return false; bring(b, theirsAt, side, out); return true; }
     return lay(b, side, where, 'tip', undefined, out);
   }

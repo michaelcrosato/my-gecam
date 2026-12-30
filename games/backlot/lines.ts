@@ -358,7 +358,7 @@ export const LINES: Record<string, (stage: any) => Generator<any, void, any>> = 
   wipe_board: function* ({ joe, wall }: any) { yield joe.act('wipe_board', { on: wall }); },
   beckon_drunk: function* ({ joe }: any) { yield joe.act('beckon_drunk'); },
   rant_drunk: function* ({ joe }: any) { yield joe.act('rant_drunk'); },
-  drunk_pick_up: function* ({ joe, at, add, own }: any) { const bottle = own('bottle', true) ?? add('bottle_beer', { at: at(0.5, 2.8) }); yield joe.act('drunk_pick_up', { on: bottle }); },
+  drunk_pick_up: function* ({ joe, at, add, own }: any) { const bottle = own('bottle', true) ?? add('bottle_beer', { at: at(0.95, 2.15) }); yield joe.act('drunk_pick_up', { on: bottle }); },
   hush: function* ({ joe }: any) { yield joe.act('hush'); },
   beckon: function* ({ joe }: any) { yield joe.act('beckon'); },
   beckon_finger: function* ({ joe }: any) { yield joe.act('beckon_finger'); },

@@ -5,35 +5,33 @@
   "hidden": true,
   "always": true,
   "files": {
-   "man.calm.10zv6pgx58": "man.calm.10zv6pgx58.opus",
    "man.calm.11lpcfvvjf": "man.calm.11lpcfvvjf.opus",
    "man.calm.126pkyk7ko": "man.calm.126pkyk7ko.opus",
    "man.calm.12p7ci7s1d": "man.calm.12p7ci7s1d.opus",
    "man.calm.12wqo6pc1r": "man.calm.12wqo6pc1r.opus",
    "man.calm.13enmar5mf": "man.calm.13enmar5mf.opus",
    "man.calm.13k967n2k3": "man.calm.13k967n2k3.opus",
+   "man.calm.13vkvr64jq": "man.calm.13vkvr64jq.opus",
    "man.calm.15fi9o6q9s": "man.calm.15fi9o6q9s.opus",
-   "man.calm.16l73f0mmw": "man.calm.16l73f0mmw.opus",
    "man.calm.16zy9l463c": "man.calm.16zy9l463c.opus",
    "man.calm.17da627ygz": "man.calm.17da627ygz.opus",
    "man.calm.17q37m82kk": "man.calm.17q37m82kk.opus",
    "man.calm.18fetnnh6h": "man.calm.18fetnnh6h.opus",
    "man.calm.18ganjvi51": "man.calm.18ganjvi51.opus",
+   "man.calm.1b9ld9fvuf": "man.calm.1b9ld9fvuf.opus",
    "man.calm.1coapyf6n5": "man.calm.1coapyf6n5.opus",
    "man.calm.1e5bvrzs0p": "man.calm.1e5bvrzs0p.opus",
    "man.calm.1ijhs09455": "man.calm.1ijhs09455.opus",
-   "man.calm.1iplrt1u5x": "man.calm.1iplrt1u5x.opus",
+   "man.calm.1imrcrlepx": "man.calm.1imrcrlepx.opus",
+   "man.calm.1j6hpjp9f": "man.calm.1j6hpjp9f.opus",
+   "man.calm.1jedqxk1eq": "man.calm.1jedqxk1eq.opus",
    "man.calm.1kr7zkjib9": "man.calm.1kr7zkjib9.opus",
-   "man.calm.1lsccuyxfo": "man.calm.1lsccuyxfo.opus",
    "man.calm.1n4i7wj88n": "man.calm.1n4i7wj88n.opus",
    "man.calm.1o4q82tv2z": "man.calm.1o4q82tv2z.opus",
-   "man.calm.1osybxfq59": "man.calm.1osybxfq59.opus",
+   "man.calm.1qpqij7i1t": "man.calm.1qpqij7i1t.opus",
    "man.calm.1r6gvjj9p9": "man.calm.1r6gvjj9p9.opus",
-   "man.calm.1trbartib": "man.calm.1trbartib.opus",
-   "man.calm.1vohwbja2n": "man.calm.1vohwbja2n.opus",
    "man.calm.1w00acx5mz": "man.calm.1w00acx5mz.opus",
    "man.calm.1wmkdjnae1": "man.calm.1wmkdjnae1.opus",
-   "man.calm.255sdxhvr": "man.calm.255sdxhvr.opus",
    "man.calm.2auug3jwf": "man.calm.2auug3jwf.opus",
    "man.calm.2u9quskje": "man.calm.2u9quskje.opus",
    "man.calm.3w0ucarwk": "man.calm.3w0ucarwk.opus",
@@ -44,34 +42,28 @@
    "man.calm.bhsgqdrtv": "man.calm.bhsgqdrtv.opus",
    "man.calm.castbnzrx": "man.calm.castbnzrx.opus",
    "man.calm.crloqv329": "man.calm.crloqv329.opus",
-   "man.calm.d6zpmsnpi": "man.calm.d6zpmsnpi.opus",
-   "man.calm.e0njxjia5": "man.calm.e0njxjia5.opus",
+   "man.calm.d81ge9f1p": "man.calm.d81ge9f1p.opus",
    "man.calm.fhhfwnj9b": "man.calm.fhhfwnj9b.opus",
-   "man.calm.gd85u5z4r": "man.calm.gd85u5z4r.opus",
    "man.calm.i6u9tr4oh": "man.calm.i6u9tr4oh.opus",
    "man.calm.j632xwkb6": "man.calm.j632xwkb6.opus",
    "man.calm.jdixneeh": "man.calm.jdixneeh.opus",
-   "man.calm.ku3gz2k9o": "man.calm.ku3gz2k9o.opus",
+   "man.calm.jsvmghbmf": "man.calm.jsvmghbmf.opus",
    "man.calm.l34bp3jfz": "man.calm.l34bp3jfz.opus",
-   "man.calm.myuop5ljv": "man.calm.myuop5ljv.opus",
    "man.calm.ou1rc1vzx": "man.calm.ou1rc1vzx.opus",
+   "man.calm.ptp0uqgj8": "man.calm.ptp0uqgj8.opus",
    "man.calm.qxp7k8odm": "man.calm.qxp7k8odm.opus",
-   "man.calm.s3qh7aqhg": "man.calm.s3qh7aqhg.opus",
+   "man.calm.u7aklevzw": "man.calm.u7aklevzw.opus",
    "man.calm.vnsawrayr": "man.calm.vnsawrayr.opus",
    "man.calm.wa9fu4bqk": "man.calm.wa9fu4bqk.opus",
-   "man.calm.xcgagqy04": "man.calm.xcgagqy04.opus",
-   "man.calm.xjztktqm5": "man.calm.xjztktqm5.opus",
    "man.calm.xutz2ehyc": "man.calm.xutz2ehyc.opus",
    "man.calm.y3dulriv3": "man.calm.y3dulriv3.opus",
    "man.calm.zvd6trpkj": "man.calm.zvd6trpkj.opus",
    "man.loud.1g9uf024fc": "man.loud.1g9uf024fc.opus",
    "man.loud.1gq7pya8sg": "man.loud.1gq7pya8sg.opus",
-   "man.loud.1wz6a69zhr": "man.loud.1wz6a69zhr.opus",
    "man.loud.gxrbwsrxe": "man.loud.gxrbwsrxe.opus",
-   "man.loud.lyaq77mgt": "man.loud.lyaq77mgt.opus",
-   "man.loud.y96in23q6": "man.loud.y96in23q6.opus",
    "man_british.calm.13vkvr64jq": "man_british.calm.13vkvr64jq.opus",
    "man_british.calm.18fohoohk2": "man_british.calm.18fohoohk2.opus",
+   "man_british.calm.1bfzdxh74t": "man_british.calm.1bfzdxh74t.opus",
    "man_british.calm.1gmxqlm100": "man_british.calm.1gmxqlm100.opus",
    "man_british.calm.1hfjxi8ziy": "man_british.calm.1hfjxi8ziy.opus",
    "man_british.calm.1j75rspen7": "man_british.calm.1j75rspen7.opus",
@@ -79,19 +71,26 @@
    "man_british.calm.1lc58y77x7": "man_british.calm.1lc58y77x7.opus",
    "man_british.calm.1mtn0lg49g": "man_british.calm.1mtn0lg49g.opus",
    "man_british.calm.1r9a1q2896": "man_british.calm.1r9a1q2896.opus",
+   "man_british.calm.1v9qu86jwo": "man_british.calm.1v9qu86jwo.opus",
    "man_british.calm.34u7mg5nw": "man_british.calm.34u7mg5nw.opus",
    "man_british.calm.9rlycrdtv": "man_british.calm.9rlycrdtv.opus",
+   "man_british.calm.d44osykta": "man_british.calm.d44osykta.opus",
    "man_british.calm.f68r13b81": "man_british.calm.f68r13b81.opus",
    "man_british.calm.g7nalpwd3": "man_british.calm.g7nalpwd3.opus",
    "man_british.calm.jtcakaz04": "man_british.calm.jtcakaz04.opus",
    "man_british.calm.lwloqg37a": "man_british.calm.lwloqg37a.opus",
    "man_british.calm.mcewhqmvq": "man_british.calm.mcewhqmvq.opus",
+   "man_british.calm.nkto9uxy2": "man_british.calm.nkto9uxy2.opus",
    "man_british.calm.qz5pgppwz": "man_british.calm.qz5pgppwz.opus",
    "man_british.calm.r92c63dez": "man_british.calm.r92c63dez.opus",
    "man_british.calm.t2cdgkfvi": "man_british.calm.t2cdgkfvi.opus",
    "man_british.calm.tw7isy7tm": "man_british.calm.tw7isy7tm.opus",
+   "man_british.calm.ut6cmiot6": "man_british.calm.ut6cmiot6.opus",
    "man_british.calm.zzryxoexc": "man_british.calm.zzryxoexc.opus",
    "man_british.loud.1eb7ykpykx": "man_british.loud.1eb7ykpykx.opus",
+   "man_british.scared.1p4yr1vqjh": "man_british.scared.1p4yr1vqjh.opus",
+   "man_british.scared.1ynzn2d3wv": "man_british.scared.1ynzn2d3wv.opus",
+   "man_british.scared.nfxja5ma3": "man_british.scared.nfxja5ma3.opus",
    "man_deep.calm.10zv6pgx58": "man_deep.calm.10zv6pgx58.opus",
    "man_deep.calm.1a10yiw1vw": "man_deep.calm.1a10yiw1vw.opus",
    "man_deep.calm.1axwu5u9f4": "man_deep.calm.1axwu5u9f4.opus",
@@ -103,7 +102,9 @@
    "man_deep.calm.7rg0ibrj3": "man_deep.calm.7rg0ibrj3.opus",
    "man_deep.calm.9dtcuev60": "man_deep.calm.9dtcuev60.opus",
    "man_deep.calm.pm0radj8v": "man_deep.calm.pm0radj8v.opus",
+   "man_deep.calm.qw76phkj7": "man_deep.calm.qw76phkj7.opus",
    "man_deep.calm.vnsawrayr": "man_deep.calm.vnsawrayr.opus",
+   "man_gravel.calm.11i3c389py": "man_gravel.calm.11i3c389py.opus",
    "man_gravel.calm.1269jmj1f5": "man_gravel.calm.1269jmj1f5.opus",
    "man_gravel.calm.12g7kv6jp2": "man_gravel.calm.12g7kv6jp2.opus",
    "man_gravel.calm.12wju4q6o6": "man_gravel.calm.12wju4q6o6.opus",
@@ -112,28 +113,45 @@
    "man_gravel.calm.15rc53vhat": "man_gravel.calm.15rc53vhat.opus",
    "man_gravel.calm.17h8zn2m3u": "man_gravel.calm.17h8zn2m3u.opus",
    "man_gravel.calm.181dhpyafk": "man_gravel.calm.181dhpyafk.opus",
+   "man_gravel.calm.1aui18j16b": "man_gravel.calm.1aui18j16b.opus",
    "man_gravel.calm.1cn0sx085y": "man_gravel.calm.1cn0sx085y.opus",
+   "man_gravel.calm.1dr6b7mc0c": "man_gravel.calm.1dr6b7mc0c.opus",
    "man_gravel.calm.1e4nnik4xg": "man_gravel.calm.1e4nnik4xg.opus",
+   "man_gravel.calm.1eb1js1avd": "man_gravel.calm.1eb1js1avd.opus",
    "man_gravel.calm.1ejb6rinzw": "man_gravel.calm.1ejb6rinzw.opus",
    "man_gravel.calm.1f47e08sia": "man_gravel.calm.1f47e08sia.opus",
    "man_gravel.calm.1g02pl7zh": "man_gravel.calm.1g02pl7zh.opus",
    "man_gravel.calm.1g9o76z1ut": "man_gravel.calm.1g9o76z1ut.opus",
    "man_gravel.calm.1hhl1epq7x": "man_gravel.calm.1hhl1epq7x.opus",
    "man_gravel.calm.1iipphhca1": "man_gravel.calm.1iipphhca1.opus",
+   "man_gravel.calm.1j38miht93": "man_gravel.calm.1j38miht93.opus",
+   "man_gravel.calm.1kxcnumsk6": "man_gravel.calm.1kxcnumsk6.opus",
    "man_gravel.calm.1l3ilgt11d": "man_gravel.calm.1l3ilgt11d.opus",
+   "man_gravel.calm.1lijkwqxei": "man_gravel.calm.1lijkwqxei.opus",
    "man_gravel.calm.1mbhkpamu0": "man_gravel.calm.1mbhkpamu0.opus",
    "man_gravel.calm.1nssd9n1m7": "man_gravel.calm.1nssd9n1m7.opus",
+   "man_gravel.calm.1ovcqv1dyx": "man_gravel.calm.1ovcqv1dyx.opus",
    "man_gravel.calm.1p7akxsu3": "man_gravel.calm.1p7akxsu3.opus",
+   "man_gravel.calm.1pi7vv8x6c": "man_gravel.calm.1pi7vv8x6c.opus",
    "man_gravel.calm.1tmykh1ecz": "man_gravel.calm.1tmykh1ecz.opus",
    "man_gravel.calm.1u0u1nqlp": "man_gravel.calm.1u0u1nqlp.opus",
+   "man_gravel.calm.1x1mv03dbp": "man_gravel.calm.1x1mv03dbp.opus",
+   "man_gravel.calm.1xzv10ckpw": "man_gravel.calm.1xzv10ckpw.opus",
    "man_gravel.calm.1yf09562se": "man_gravel.calm.1yf09562se.opus",
    "man_gravel.calm.2u5e5sxm8": "man_gravel.calm.2u5e5sxm8.opus",
+   "man_gravel.calm.2vwgvu066": "man_gravel.calm.2vwgvu066.opus",
    "man_gravel.calm.4nvcdhohz": "man_gravel.calm.4nvcdhohz.opus",
    "man_gravel.calm.4r9k3dds3": "man_gravel.calm.4r9k3dds3.opus",
+   "man_gravel.calm.57uzb3gbj": "man_gravel.calm.57uzb3gbj.opus",
    "man_gravel.calm.6lur0cil4": "man_gravel.calm.6lur0cil4.opus",
    "man_gravel.calm.782lqzlan": "man_gravel.calm.782lqzlan.opus",
+   "man_gravel.calm.86watmsus": "man_gravel.calm.86watmsus.opus",
+   "man_gravel.calm.aa4iuem0q": "man_gravel.calm.aa4iuem0q.opus",
+   "man_gravel.calm.alkh3zrzl": "man_gravel.calm.alkh3zrzl.opus",
    "man_gravel.calm.b8y4n6k0q": "man_gravel.calm.b8y4n6k0q.opus",
    "man_gravel.calm.bvh84yquu": "man_gravel.calm.bvh84yquu.opus",
+   "man_gravel.calm.dtvtz3noj": "man_gravel.calm.dtvtz3noj.opus",
+   "man_gravel.calm.e0njxjia5": "man_gravel.calm.e0njxjia5.opus",
    "man_gravel.calm.fevjbhbu3": "man_gravel.calm.fevjbhbu3.opus",
    "man_gravel.calm.gajj9gsba": "man_gravel.calm.gajj9gsba.opus",
    "man_gravel.calm.kvdo3b7p7": "man_gravel.calm.kvdo3b7p7.opus",
@@ -141,15 +159,36 @@
    "man_gravel.calm.nmg1hge2s": "man_gravel.calm.nmg1hge2s.opus",
    "man_gravel.calm.ou1rc1vzx": "man_gravel.calm.ou1rc1vzx.opus",
    "man_gravel.calm.p3et1r2u7": "man_gravel.calm.p3et1r2u7.opus",
+   "man_gravel.calm.qtr5yvaq": "man_gravel.calm.qtr5yvaq.opus",
+   "man_gravel.calm.r0jw717rj": "man_gravel.calm.r0jw717rj.opus",
    "man_gravel.calm.r1vkz375j": "man_gravel.calm.r1vkz375j.opus",
+   "man_gravel.calm.ra4bisi6k": "man_gravel.calm.ra4bisi6k.opus",
    "man_gravel.calm.rc3dcmwk2": "man_gravel.calm.rc3dcmwk2.opus",
+   "man_gravel.calm.tw44ntwz": "man_gravel.calm.tw44ntwz.opus",
    "man_gravel.calm.uzp0osdxs": "man_gravel.calm.uzp0osdxs.opus",
    "man_gravel.calm.vflc8crkq": "man_gravel.calm.vflc8crkq.opus",
    "man_gravel.calm.wktygcygq": "man_gravel.calm.wktygcygq.opus",
    "man_gravel.calm.wpnsjymrk": "man_gravel.calm.wpnsjymrk.opus",
+   "man_gravel.calm.xar59jqnf": "man_gravel.calm.xar59jqnf.opus",
+   "man_gravel.calm.xkvpgjbdd": "man_gravel.calm.xkvpgjbdd.opus",
+   "man_gravel.loud.1aui18j16b": "man_gravel.loud.1aui18j16b.opus",
+   "man_gravel.loud.1dr6b7mc0c": "man_gravel.loud.1dr6b7mc0c.opus",
+   "man_gravel.loud.1j38miht93": "man_gravel.loud.1j38miht93.opus",
+   "man_gravel.loud.1kxcnumsk6": "man_gravel.loud.1kxcnumsk6.opus",
+   "man_gravel.loud.1lijkwqxei": "man_gravel.loud.1lijkwqxei.opus",
+   "man_gravel.loud.1ovcqv1dyx": "man_gravel.loud.1ovcqv1dyx.opus",
+   "man_gravel.loud.1pi7vv8x6c": "man_gravel.loud.1pi7vv8x6c.opus",
    "man_gravel.loud.1qj3vzuvis": "man_gravel.loud.1qj3vzuvis.opus",
+   "man_gravel.loud.1x1mv03dbp": "man_gravel.loud.1x1mv03dbp.opus",
+   "man_gravel.loud.57uzb3gbj": "man_gravel.loud.57uzb3gbj.opus",
+   "man_gravel.loud.aa4iuem0q": "man_gravel.loud.aa4iuem0q.opus",
+   "man_gravel.loud.alkh3zrzl": "man_gravel.loud.alkh3zrzl.opus",
    "man_gravel.loud.chcbxee1s": "man_gravel.loud.chcbxee1s.opus",
+   "man_gravel.loud.dtvtz3noj": "man_gravel.loud.dtvtz3noj.opus",
    "man_gravel.loud.jzqn09eqb": "man_gravel.loud.jzqn09eqb.opus",
+   "man_gravel.loud.tw44ntwz": "man_gravel.loud.tw44ntwz.opus",
+   "man_gravel.loud.xar59jqnf": "man_gravel.loud.xar59jqnf.opus",
+   "man_gravel.loud.xkvpgjbdd": "man_gravel.loud.xkvpgjbdd.opus",
    "man_japanese.calm.113f39wods": "man_japanese.calm.113f39wods.opus",
    "man_japanese.calm.1hgj785rsp": "man_japanese.calm.1hgj785rsp.opus",
    "man_japanese.calm.1j0yvu2nok": "man_japanese.calm.1j0yvu2nok.opus",
@@ -166,14 +205,17 @@
    "man_latino.calm.145sz64e6": "man_latino.calm.145sz64e6.opus",
    "man_latino.calm.175hdi3kcl": "man_latino.calm.175hdi3kcl.opus",
    "man_latino.calm.1dcvh841re": "man_latino.calm.1dcvh841re.opus",
+   "man_latino.calm.1fyeng6ury": "man_latino.calm.1fyeng6ury.opus",
    "man_latino.calm.1m9pwf2aa2": "man_latino.calm.1m9pwf2aa2.opus",
    "man_latino.calm.1yf09562se": "man_latino.calm.1yf09562se.opus",
    "man_latino.calm.3ormsn9z3": "man_latino.calm.3ormsn9z3.opus",
    "man_latino.calm.f4o4m0tcc": "man_latino.calm.f4o4m0tcc.opus",
+   "man_latino.calm.fgb5zfscj": "man_latino.calm.fgb5zfscj.opus",
    "man_latino.calm.s3soxiqjq": "man_latino.calm.s3soxiqjq.opus",
    "man_latino.calm.ucltwc3cc": "man_latino.calm.ucltwc3cc.opus",
    "man_latino.calm.w8xnypsm1": "man_latino.calm.w8xnypsm1.opus",
    "man_latino.loud.10p986xoa5": "man_latino.loud.10p986xoa5.opus",
+   "man_latino.loud.1ciyvng9b0": "man_latino.loud.1ciyvng9b0.opus",
    "man_latino.loud.f6n9no18o": "man_latino.loud.f6n9no18o.opus",
    "man_russian.calm.112cabw7gg": "man_russian.calm.112cabw7gg.opus",
    "man_russian.calm.1ljwwv4oty": "man_russian.calm.1ljwwv4oty.opus",
@@ -183,7 +225,10 @@
    "man_russian.calm.pzaa0w172": "man_russian.calm.pzaa0w172.opus",
    "man_russian.calm.vnsawrayr": "man_russian.calm.vnsawrayr.opus",
    "man_russian.calm.x0ddbp0pf": "man_russian.calm.x0ddbp0pf.opus",
+   "man_russian.loud.12h15wpte9": "man_russian.loud.12h15wpte9.opus",
+   "man_russian.loud.13iwno1k43": "man_russian.loud.13iwno1k43.opus",
    "man_russian.loud.1qsq11ckro": "man_russian.loud.1qsq11ckro.opus",
+   "man_russian.loud.x84fcd7hx": "man_russian.loud.x84fcd7hx.opus",
    "man_russian.loud.zgypp7fl": "man_russian.loud.zgypp7fl.opus",
    "man_southern.calm.1205tz2xss": "man_southern.calm.1205tz2xss.opus",
    "man_southern.calm.147dbt8ckw": "man_southern.calm.147dbt8ckw.opus",
@@ -205,6 +250,7 @@
    "man_southern.calm.umyiuexgw": "man_southern.calm.umyiuexgw.opus",
    "man_southern.loud.1d9pzbfay7": "man_southern.loud.1d9pzbfay7.opus",
    "man_southern.loud.1ijd1gfeuv": "man_southern.loud.1ijd1gfeuv.opus",
+   "man_young.calm.151ewvzdzj": "man_young.calm.151ewvzdzj.opus",
    "man_young.calm.1cb8zfa8s8": "man_young.calm.1cb8zfa8s8.opus",
    "man_young.calm.1gffcq9q7d": "man_young.calm.1gffcq9q7d.opus",
    "man_young.calm.1gwylhim96": "man_young.calm.1gwylhim96.opus",
@@ -234,6 +280,7 @@
    "old_man_slow.calm.1hohc4usig": "old_man_slow.calm.1hohc4usig.opus",
    "old_man_slow.calm.1jcs5s20l4": "old_man_slow.calm.1jcs5s20l4.opus",
    "old_man_slow.calm.1m6chwa822": "old_man_slow.calm.1m6chwa822.opus",
+   "old_man_slow.calm.1o2d7oz929": "old_man_slow.calm.1o2d7oz929.opus",
    "old_man_slow.calm.4qxna4jvo": "old_man_slow.calm.4qxna4jvo.opus",
    "old_man_slow.calm.4vp0sagbu": "old_man_slow.calm.4vp0sagbu.opus",
    "old_man_slow.calm.5zoyqji9n": "old_man_slow.calm.5zoyqji9n.opus",
@@ -247,6 +294,8 @@
    "old_man_slow.calm.nirdimyz8": "old_man_slow.calm.nirdimyz8.opus",
    "old_man_slow.calm.ujzyn28iq": "old_man_slow.calm.ujzyn28iq.opus",
    "old_man_slow.calm.wt7zugxky": "old_man_slow.calm.wt7zugxky.opus",
+   "old_man_slow.calm.xcgagqy04": "old_man_slow.calm.xcgagqy04.opus",
+   "old_man_slow.loud.1tfp9qozqw": "old_man_slow.loud.1tfp9qozqw.opus",
    "old_woman.calm.1436mpm7oo": "old_woman.calm.1436mpm7oo.opus",
    "old_woman.calm.1h03vzxb8n": "old_woman.calm.1h03vzxb8n.opus",
    "old_woman.calm.1qkg2z3qr3": "old_woman.calm.1qkg2z3qr3.opus",
@@ -258,6 +307,7 @@
    "old_woman.calm.ms39oxvh9": "old_woman.calm.ms39oxvh9.opus",
    "old_woman.calm.qvqjh290s": "old_woman.calm.qvqjh290s.opus",
    "old_woman.calm.qwq6wwuqu": "old_woman.calm.qwq6wwuqu.opus",
+   "pilot.calm.104me6izli": "pilot.calm.104me6izli.opus",
    "pilot.calm.18ep97m2ne": "pilot.calm.18ep97m2ne.opus",
    "pilot.calm.19lw56k65s": "pilot.calm.19lw56k65s.opus",
    "pilot.calm.1b2w9u122h": "pilot.calm.1b2w9u122h.opus",
@@ -270,6 +320,7 @@
    "pilot.loud.18l45unsh7": "pilot.loud.18l45unsh7.opus",
    "woman.calm.10h1sc24dq": "woman.calm.10h1sc24dq.opus",
    "woman.calm.11n7aeaphg": "woman.calm.11n7aeaphg.opus",
+   "woman.calm.12wju4q6o6": "woman.calm.12wju4q6o6.opus",
    "woman.calm.14tl6gehco": "woman.calm.14tl6gehco.opus",
    "woman.calm.1bmpolifte": "woman.calm.1bmpolifte.opus",
    "woman.calm.1ff41tfno7": "woman.calm.1ff41tfno7.opus",
@@ -279,8 +330,10 @@
    "woman.calm.1jyaxq92wf": "woman.calm.1jyaxq92wf.opus",
    "woman.calm.1kqycx7b9b": "woman.calm.1kqycx7b9b.opus",
    "woman.calm.1lbbfjntaf": "woman.calm.1lbbfjntaf.opus",
+   "woman.calm.1nwsnm4hfw": "woman.calm.1nwsnm4hfw.opus",
    "woman.calm.1qj53p5idn": "woman.calm.1qj53p5idn.opus",
    "woman.calm.1rzeb4ohn2": "woman.calm.1rzeb4ohn2.opus",
+   "woman.calm.1xxr4suzv0": "woman.calm.1xxr4suzv0.opus",
    "woman.calm.1yzv294nfe": "woman.calm.1yzv294nfe.opus",
    "woman.calm.2p65e4gqu": "woman.calm.2p65e4gqu.opus",
    "woman.calm.4ovpe4ixw": "woman.calm.4ovpe4ixw.opus",
@@ -318,19 +371,25 @@
    "woman_british.calm.p4296tkrx": "woman_british.calm.p4296tkrx.opus",
    "woman_british.calm.ryyk98j82": "woman_british.calm.ryyk98j82.opus",
    "woman_reporter.calm.13x7qjszwk": "woman_reporter.calm.13x7qjszwk.opus",
+   "woman_reporter.calm.18cnxz49wg": "woman_reporter.calm.18cnxz49wg.opus",
    "woman_reporter.calm.1b0tpq8j7g": "woman_reporter.calm.1b0tpq8j7g.opus",
    "woman_reporter.calm.1hns1r0wjc": "woman_reporter.calm.1hns1r0wjc.opus",
    "woman_reporter.calm.1lc58y77x7": "woman_reporter.calm.1lc58y77x7.opus",
+   "woman_reporter.calm.1n8wbgsnye": "woman_reporter.calm.1n8wbgsnye.opus",
+   "woman_reporter.calm.1wsmqgpiv5": "woman_reporter.calm.1wsmqgpiv5.opus",
    "woman_reporter.calm.1yz9ywkdrg": "woman_reporter.calm.1yz9ywkdrg.opus",
    "woman_reporter.calm.7aefaoe30": "woman_reporter.calm.7aefaoe30.opus",
    "woman_reporter.calm.7g7yf547p": "woman_reporter.calm.7g7yf547p.opus",
+   "woman_reporter.calm.hvq5evhlh": "woman_reporter.calm.hvq5evhlh.opus",
+   "woman_reporter.calm.p3et1r2u7": "woman_reporter.calm.p3et1r2u7.opus",
+   "woman_reporter.calm.rdabzg4oa": "woman_reporter.calm.rdabzg4oa.opus",
+   "woman_reporter.calm.s3qh7aqhg": "woman_reporter.calm.s3qh7aqhg.opus",
    "woman_reporter.calm.uiye9mzt8": "woman_reporter.calm.uiye9mzt8.opus",
    "woman_reporter.calm.xkqxt1x1b": "woman_reporter.calm.xkqxt1x1b.opus",
    "woman_reporter.calm.yhao9iuks": "woman_reporter.calm.yhao9iuks.opus",
    "woman_warm.calm.102ufdxj7d": "woman_warm.calm.102ufdxj7d.opus",
    "woman_warm.calm.10zv6pgx58": "woman_warm.calm.10zv6pgx58.opus",
    "woman_warm.calm.15oede7x8b": "woman_warm.calm.15oede7x8b.opus",
-   "woman_warm.calm.16l73f0mmw": "woman_warm.calm.16l73f0mmw.opus",
    "woman_warm.calm.16zy9l463c": "woman_warm.calm.16zy9l463c.opus",
    "woman_warm.calm.17aoetp073": "woman_warm.calm.17aoetp073.opus",
    "woman_warm.calm.17da627ygz": "woman_warm.calm.17da627ygz.opus",
@@ -341,28 +400,30 @@
    "woman_warm.calm.1bqgb4oxxw": "woman_warm.calm.1bqgb4oxxw.opus",
    "woman_warm.calm.1bxzcgytd4": "woman_warm.calm.1bxzcgytd4.opus",
    "woman_warm.calm.1eqcigvv0j": "woman_warm.calm.1eqcigvv0j.opus",
-   "woman_warm.calm.1iplrt1u5x": "woman_warm.calm.1iplrt1u5x.opus",
    "woman_warm.calm.1iw7hfya1w": "woman_warm.calm.1iw7hfya1w.opus",
+   "woman_warm.calm.1jmbyx9cr1": "woman_warm.calm.1jmbyx9cr1.opus",
    "woman_warm.calm.1khcqdkejm": "woman_warm.calm.1khcqdkejm.opus",
-   "woman_warm.calm.1lsccuyxfo": "woman_warm.calm.1lsccuyxfo.opus",
    "woman_warm.calm.1ltkionchx": "woman_warm.calm.1ltkionchx.opus",
+   "woman_warm.calm.1m95d4gbfs": "woman_warm.calm.1m95d4gbfs.opus",
    "woman_warm.calm.1mhhuen6bx": "woman_warm.calm.1mhhuen6bx.opus",
+   "woman_warm.calm.1n2k0cfe8d": "woman_warm.calm.1n2k0cfe8d.opus",
    "woman_warm.calm.1o7njxkok0": "woman_warm.calm.1o7njxkok0.opus",
+   "woman_warm.calm.1osybxfq59": "woman_warm.calm.1osybxfq59.opus",
    "woman_warm.calm.1r1k8hwelm": "woman_warm.calm.1r1k8hwelm.opus",
-   "woman_warm.calm.1r6gvjj9p9": "woman_warm.calm.1r6gvjj9p9.opus",
    "woman_warm.calm.1rbh08lbd3": "woman_warm.calm.1rbh08lbd3.opus",
-   "woman_warm.calm.1trbartib": "woman_warm.calm.1trbartib.opus",
+   "woman_warm.calm.1s8z37tb2l": "woman_warm.calm.1s8z37tb2l.opus",
+   "woman_warm.calm.1tqtvkx20": "woman_warm.calm.1tqtvkx20.opus",
    "woman_warm.calm.1v6w1pfcor": "woman_warm.calm.1v6w1pfcor.opus",
-   "woman_warm.calm.1vohwbja2n": "woman_warm.calm.1vohwbja2n.opus",
    "woman_warm.calm.1wmkdjnae1": "woman_warm.calm.1wmkdjnae1.opus",
    "woman_warm.calm.1yp82nyeto": "woman_warm.calm.1yp82nyeto.opus",
+   "woman_warm.calm.255sdxhvr": "woman_warm.calm.255sdxhvr.opus",
    "woman_warm.calm.2auug3jwf": "woman_warm.calm.2auug3jwf.opus",
    "woman_warm.calm.2tlbx6snm": "woman_warm.calm.2tlbx6snm.opus",
    "woman_warm.calm.3fpjhv36x": "woman_warm.calm.3fpjhv36x.opus",
    "woman_warm.calm.4n3d8xgqh": "woman_warm.calm.4n3d8xgqh.opus",
+   "woman_warm.calm.5nuepjwrb": "woman_warm.calm.5nuepjwrb.opus",
    "woman_warm.calm.7w6b95z2l": "woman_warm.calm.7w6b95z2l.opus",
    "woman_warm.calm.9e319g4ue": "woman_warm.calm.9e319g4ue.opus",
-   "woman_warm.calm.e0njxjia5": "woman_warm.calm.e0njxjia5.opus",
    "woman_warm.calm.e67wa97fp": "woman_warm.calm.e67wa97fp.opus",
    "woman_warm.calm.epog7cuj8": "woman_warm.calm.epog7cuj8.opus",
    "woman_warm.calm.fgb5zfscj": "woman_warm.calm.fgb5zfscj.opus",
@@ -370,32 +431,32 @@
    "woman_warm.calm.fwzamw7co": "woman_warm.calm.fwzamw7co.opus",
    "woman_warm.calm.g4d748802": "woman_warm.calm.g4d748802.opus",
    "woman_warm.calm.gd85u5z4r": "woman_warm.calm.gd85u5z4r.opus",
-   "woman_warm.calm.gkbjst4mb": "woman_warm.calm.gkbjst4mb.opus",
    "woman_warm.calm.gr2syabwe": "woman_warm.calm.gr2syabwe.opus",
-   "woman_warm.calm.ku3gz2k9o": "woman_warm.calm.ku3gz2k9o.opus",
+   "woman_warm.calm.iubz87bbf": "woman_warm.calm.iubz87bbf.opus",
    "woman_warm.calm.l34bp3jfz": "woman_warm.calm.l34bp3jfz.opus",
    "woman_warm.calm.l3rpt2lro": "woman_warm.calm.l3rpt2lro.opus",
    "woman_warm.calm.mn5h1pqkt": "woman_warm.calm.mn5h1pqkt.opus",
    "woman_warm.calm.myuop5ljv": "woman_warm.calm.myuop5ljv.opus",
    "woman_warm.calm.ob3uf3lrp": "woman_warm.calm.ob3uf3lrp.opus",
-   "woman_warm.calm.ptp0uqgj8": "woman_warm.calm.ptp0uqgj8.opus",
-   "woman_warm.calm.s3qh7aqhg": "woman_warm.calm.s3qh7aqhg.opus",
+   "woman_warm.calm.ritx72l4s": "woman_warm.calm.ritx72l4s.opus",
    "woman_warm.calm.s8ocfcf0y": "woman_warm.calm.s8ocfcf0y.opus",
    "woman_warm.calm.t0pfnqqc8": "woman_warm.calm.t0pfnqqc8.opus",
+   "woman_warm.calm.t1npkz0jj": "woman_warm.calm.t1npkz0jj.opus",
+   "woman_warm.calm.v00c9rvbd": "woman_warm.calm.v00c9rvbd.opus",
    "woman_warm.calm.veglpwic6": "woman_warm.calm.veglpwic6.opus",
-   "woman_warm.calm.xcgagqy04": "woman_warm.calm.xcgagqy04.opus",
+   "woman_warm.calm.xjztktqm5": "woman_warm.calm.xjztktqm5.opus",
    "woman_warm.calm.xpxhmoy0c": "woman_warm.calm.xpxhmoy0c.opus",
+   "woman_warm.calm.yxxnwf2rr": "woman_warm.calm.yxxnwf2rr.opus",
    "woman_warm.calm.zfqvgkcp0": "woman_warm.calm.zfqvgkcp0.opus",
    "woman_warm.loud.10dm47y81o": "woman_warm.loud.10dm47y81o.opus",
-   "woman_warm.loud.1wz6a69zhr": "woman_warm.loud.1wz6a69zhr.opus",
    "woman_warm.loud.gxrbwsrxe": "woman_warm.loud.gxrbwsrxe.opus",
-   "woman_warm.loud.lyaq77mgt": "woman_warm.loud.lyaq77mgt.opus",
-   "woman_warm.loud.y96in23q6": "woman_warm.loud.y96in23q6.opus",
+   "woman_young.calm.108up9atxo": "woman_young.calm.108up9atxo.opus",
    "woman_young.calm.10fqwua7ea": "woman_young.calm.10fqwua7ea.opus",
    "woman_young.calm.10slikuwey": "woman_young.calm.10slikuwey.opus",
    "woman_young.calm.10tsbvrpgr": "woman_young.calm.10tsbvrpgr.opus",
-   "woman_young.calm.10vwmug0h6": "woman_young.calm.10vwmug0h6.opus",
    "woman_young.calm.116mn6c628": "woman_young.calm.116mn6c628.opus",
+   "woman_young.calm.14ntywt1dz": "woman_young.calm.14ntywt1dz.opus",
+   "woman_young.calm.15j98wrwo": "woman_young.calm.15j98wrwo.opus",
    "woman_young.calm.16j6av3svz": "woman_young.calm.16j6av3svz.opus",
    "woman_young.calm.16l73f0mmw": "woman_young.calm.16l73f0mmw.opus",
    "woman_young.calm.16zy9l463c": "woman_young.calm.16zy9l463c.opus",
@@ -403,6 +464,7 @@
    "woman_young.calm.17qk93ksno": "woman_young.calm.17qk93ksno.opus",
    "woman_young.calm.19odr9sqdc": "woman_young.calm.19odr9sqdc.opus",
    "woman_young.calm.1bf4x57eaz": "woman_young.calm.1bf4x57eaz.opus",
+   "woman_young.calm.1cbwrt4o1e": "woman_young.calm.1cbwrt4o1e.opus",
    "woman_young.calm.1d0t8n03jw": "woman_young.calm.1d0t8n03jw.opus",
    "woman_young.calm.1df9ofcu00": "woman_young.calm.1df9ofcu00.opus",
    "woman_young.calm.1dscc42cwk": "woman_young.calm.1dscc42cwk.opus",
@@ -410,7 +472,6 @@
    "woman_young.calm.1eolb87ftr": "woman_young.calm.1eolb87ftr.opus",
    "woman_young.calm.1frzvu97nv": "woman_young.calm.1frzvu97nv.opus",
    "woman_young.calm.1iplrt1u5x": "woman_young.calm.1iplrt1u5x.opus",
-   "woman_young.calm.1jmbyx9cr1": "woman_young.calm.1jmbyx9cr1.opus",
    "woman_young.calm.1kr7zkjib9": "woman_young.calm.1kr7zkjib9.opus",
    "woman_young.calm.1lsccuyxfo": "woman_young.calm.1lsccuyxfo.opus",
    "woman_young.calm.1mgungztj5": "woman_young.calm.1mgungztj5.opus",
@@ -419,13 +480,10 @@
    "woman_young.calm.1qjcxsimjm": "woman_young.calm.1qjcxsimjm.opus",
    "woman_young.calm.1quhzqmcz2": "woman_young.calm.1quhzqmcz2.opus",
    "woman_young.calm.1r1k8hwelm": "woman_young.calm.1r1k8hwelm.opus",
-   "woman_young.calm.1r6gvjj9p9": "woman_young.calm.1r6gvjj9p9.opus",
    "woman_young.calm.1rka16nezd": "woman_young.calm.1rka16nezd.opus",
    "woman_young.calm.1ste438cku": "woman_young.calm.1ste438cku.opus",
-   "woman_young.calm.1tqtvkx20": "woman_young.calm.1tqtvkx20.opus",
-   "woman_young.calm.1trbartib": "woman_young.calm.1trbartib.opus",
+   "woman_young.calm.1svbnn2bfg": "woman_young.calm.1svbnn2bfg.opus",
    "woman_young.calm.1tte8u5jd9": "woman_young.calm.1tte8u5jd9.opus",
-   "woman_young.calm.1vohwbja2n": "woman_young.calm.1vohwbja2n.opus",
    "woman_young.calm.1wmkdjnae1": "woman_young.calm.1wmkdjnae1.opus",
    "woman_young.calm.1y3bn58jd2": "woman_young.calm.1y3bn58jd2.opus",
    "woman_young.calm.46epbpw9p": "woman_young.calm.46epbpw9p.opus",
@@ -434,33 +492,29 @@
    "woman_young.calm.5go8b1okj": "woman_young.calm.5go8b1okj.opus",
    "woman_young.calm.aqaxoqate": "woman_young.calm.aqaxoqate.opus",
    "woman_young.calm.cc50vfdf5": "woman_young.calm.cc50vfdf5.opus",
-   "woman_young.calm.e0njxjia5": "woman_young.calm.e0njxjia5.opus",
    "woman_young.calm.fekymz5uh": "woman_young.calm.fekymz5uh.opus",
-   "woman_young.calm.gd85u5z4r": "woman_young.calm.gd85u5z4r.opus",
-   "woman_young.calm.iubz87bbf": "woman_young.calm.iubz87bbf.opus",
-   "woman_young.calm.jsvmghbmf": "woman_young.calm.jsvmghbmf.opus",
    "woman_young.calm.k0eezyd54": "woman_young.calm.k0eezyd54.opus",
    "woman_young.calm.k1pwryu7k": "woman_young.calm.k1pwryu7k.opus",
+   "woman_young.calm.kcptj2t5k": "woman_young.calm.kcptj2t5k.opus",
    "woman_young.calm.kn62x8h14": "woman_young.calm.kn62x8h14.opus",
-   "woman_young.calm.ku3gz2k9o": "woman_young.calm.ku3gz2k9o.opus",
    "woman_young.calm.l34bp3jfz": "woman_young.calm.l34bp3jfz.opus",
    "woman_young.calm.lc1kzxoz3": "woman_young.calm.lc1kzxoz3.opus",
-   "woman_young.calm.myuop5ljv": "woman_young.calm.myuop5ljv.opus",
    "woman_young.calm.p0130ukt0": "woman_young.calm.p0130ukt0.opus",
+   "woman_young.calm.plzzxrlwj": "woman_young.calm.plzzxrlwj.opus",
    "woman_young.calm.pz512jly1": "woman_young.calm.pz512jly1.opus",
    "woman_young.calm.q8ubq5lvl": "woman_young.calm.q8ubq5lvl.opus",
    "woman_young.calm.rd4sgq1rq": "woman_young.calm.rd4sgq1rq.opus",
-   "woman_young.calm.s3qh7aqhg": "woman_young.calm.s3qh7aqhg.opus",
    "woman_young.calm.szvqezij1": "woman_young.calm.szvqezij1.opus",
-   "woman_young.calm.t1npkz0jj": "woman_young.calm.t1npkz0jj.opus",
    "woman_young.calm.u5nfog3pk": "woman_young.calm.u5nfog3pk.opus",
    "woman_young.calm.umyiuexgw": "woman_young.calm.umyiuexgw.opus",
+   "woman_young.calm.uuh079ifz": "woman_young.calm.uuh079ifz.opus",
    "woman_young.calm.w3067x0et": "woman_young.calm.w3067x0et.opus",
    "woman_young.calm.wfexpjbcr": "woman_young.calm.wfexpjbcr.opus",
    "woman_young.calm.wz2ln565v": "woman_young.calm.wz2ln565v.opus",
-   "woman_young.calm.xcgagqy04": "woman_young.calm.xcgagqy04.opus",
+   "woman_young.calm.xffokji3h": "woman_young.calm.xffokji3h.opus",
    "woman_young.calm.zv72la412": "woman_young.calm.zv72la412.opus",
    "woman_young.calm.zyf5j3xvr": "woman_young.calm.zyf5j3xvr.opus",
+   "woman_young.loud.14u855ckru": "woman_young.loud.14u855ckru.opus",
    "woman_young.loud.1bmpolifte": "woman_young.loud.1bmpolifte.opus",
    "woman_young.loud.1ff41tfno7": "woman_young.loud.1ff41tfno7.opus",
    "woman_young.loud.1gutvyot3i": "woman_young.loud.1gutvyot3i.opus",
@@ -476,6 +530,7 @@
    "woman_young.loud.lyaq77mgt": "woman_young.loud.lyaq77mgt.opus",
    "woman_young.loud.noqpixhrn": "woman_young.loud.noqpixhrn.opus",
    "woman_young.loud.s285hua9q": "woman_young.loud.s285hua9q.opus",
+   "woman_young.loud.y1336024g": "woman_young.loud.y1336024g.opus",
    "woman_young.loud.y96in23q6": "woman_young.loud.y96in23q6.opus",
    "woman_young.scared.134cmyt6g3": "woman_young.scared.134cmyt6g3.opus",
    "woman_young.scared.13xz742xc8": "woman_young.scared.13xz742xc8.opus",
@@ -486,12 +541,6 @@
    "woman_young.scared.ts31au8ny": "woman_young.scared.ts31au8ny.opus"
   },
   "data": {
-   "man.calm.10zv6pgx58": {
-    "voice": "man",
-    "how": "calm",
-    "text": "Hey!",
-    "seconds": 0.5
-   },
    "man.calm.11lpcfvvjf": {
     "voice": "man",
     "how": "calm",
@@ -528,17 +577,17 @@
     "text": "Again.",
     "seconds": 0.6
    },
+   "man.calm.13vkvr64jq": {
+    "voice": "man",
+    "how": "calm",
+    "text": "Thank you.",
+    "seconds": 0.6
+   },
    "man.calm.15fi9o6q9s": {
     "voice": "man",
     "how": "calm",
     "text": "How was work?",
     "seconds": 0.88
-   },
-   "man.calm.16l73f0mmw": {
-    "voice": "man",
-    "how": "calm",
-    "text": "They want to insure all four walls.",
-    "seconds": 2.2
    },
    "man.calm.16zy9l463c": {
     "voice": "man",
@@ -570,6 +619,12 @@
     "text": "So.",
     "seconds": 0.88
    },
+   "man.calm.1b9ld9fvuf": {
+    "voice": "man",
+    "how": "calm",
+    "text": "Is he finished?",
+    "seconds": 0.91
+   },
    "man.calm.1coapyf6n5": {
     "voice": "man",
     "how": "calm",
@@ -588,23 +643,29 @@
     "text": "Not you. The one behind you.",
     "seconds": 2.32
    },
-   "man.calm.1iplrt1u5x": {
+   "man.calm.1imrcrlepx": {
     "voice": "man",
     "how": "calm",
-    "text": "Are you raking?",
-    "seconds": 1.13
+    "text": "That is everything.",
+    "seconds": 1.07
+   },
+   "man.calm.1j6hpjp9f": {
+    "voice": "man",
+    "how": "calm",
+    "text": "That does not fit.",
+    "seconds": 1.46
+   },
+   "man.calm.1jedqxk1eq": {
+    "voice": "man",
+    "how": "calm",
+    "text": "She can hear you.",
+    "seconds": 1.27
    },
    "man.calm.1kr7zkjib9": {
     "voice": "man",
     "how": "calm",
     "text": "One.",
     "seconds": 0.61
-   },
-   "man.calm.1lsccuyxfo": {
-    "voice": "man",
-    "how": "calm",
-    "text": "Too spontaneous.",
-    "seconds": 1.07
    },
    "man.calm.1n4i7wj88n": {
     "voice": "man",
@@ -618,29 +679,17 @@
     "text": "It is empty.",
     "seconds": 1.36
    },
-   "man.calm.1osybxfq59": {
+   "man.calm.1qpqij7i1t": {
     "voice": "man",
     "how": "calm",
-    "text": "Did it suffer?",
-    "seconds": 0.98
+    "text": "That's not me.",
+    "seconds": 0.94
    },
    "man.calm.1r6gvjj9p9": {
     "voice": "man",
     "how": "calm",
     "text": "It stops over there.",
     "seconds": 1.37
-   },
-   "man.calm.1trbartib": {
-    "voice": "man",
-    "how": "calm",
-    "text": "You start on Monday.",
-    "seconds": 1.33
-   },
-   "man.calm.1vohwbja2n": {
-    "voice": "man",
-    "how": "calm",
-    "text": "They are not mine.",
-    "seconds": 1.26
    },
    "man.calm.1w00acx5mz": {
     "voice": "man",
@@ -653,12 +702,6 @@
     "how": "calm",
     "text": "And then the lights went out, all of them, in the whole street.",
     "seconds": 2.89
-   },
-   "man.calm.255sdxhvr": {
-    "voice": "man",
-    "how": "calm",
-    "text": "Thirty-nine to go.",
-    "seconds": 1.05
    },
    "man.calm.2auug3jwf": {
     "voice": "man",
@@ -720,29 +763,17 @@
     "text": "Four, five ...",
     "seconds": 1.33
    },
-   "man.calm.d6zpmsnpi": {
+   "man.calm.d81ge9f1p": {
     "voice": "man",
     "how": "calm",
-    "text": "He's waving.",
-    "seconds": 1.15
-   },
-   "man.calm.e0njxjia5": {
-    "voice": "man",
-    "how": "calm",
-    "text": "We have not started yet.",
-    "seconds": 1.64
+    "text": "And the others?",
+    "seconds": 0.97
    },
    "man.calm.fhhfwnj9b": {
     "voice": "man",
     "how": "calm",
     "text": "That is her.",
     "seconds": 0.79
-   },
-   "man.calm.gd85u5z4r": {
-    "voice": "man",
-    "how": "calm",
-    "text": "It says \"climbs\" in the script.",
-    "seconds": 2.65
    },
    "man.calm.i6u9tr4oh": {
     "voice": "man",
@@ -762,11 +793,11 @@
     "text": "And it is still too short.",
     "seconds": 1.91
    },
-   "man.calm.ku3gz2k9o": {
+   "man.calm.jsvmghbmf": {
     "voice": "man",
     "how": "calm",
-    "text": "I can see your shoes.",
-    "seconds": 1.69
+    "text": "The onion.",
+    "seconds": 0.8
    },
    "man.calm.l34bp3jfz": {
     "voice": "man",
@@ -774,17 +805,17 @@
     "text": "It was here yesterday. I am sure of it.",
     "seconds": 2.75
    },
-   "man.calm.myuop5ljv": {
-    "voice": "man",
-    "how": "calm",
-    "text": "Perfect! Once more, please.",
-    "seconds": 2.28
-   },
    "man.calm.ou1rc1vzx": {
     "voice": "man",
     "how": "calm",
     "text": "Nine.",
     "seconds": 0.66
+   },
+   "man.calm.ptp0uqgj8": {
+    "voice": "man",
+    "how": "calm",
+    "text": "Nothing new.",
+    "seconds": 0.78
    },
    "man.calm.qxp7k8odm": {
     "voice": "man",
@@ -792,11 +823,11 @@
     "text": "All right.",
     "seconds": 0.42
    },
-   "man.calm.s3qh7aqhg": {
+   "man.calm.u7aklevzw": {
     "voice": "man",
     "how": "calm",
-    "text": "They are empty.",
-    "seconds": 0.91
+    "text": "A fourth wall.",
+    "seconds": 1
    },
    "man.calm.vnsawrayr": {
     "voice": "man",
@@ -809,18 +840,6 @@
     "how": "calm",
     "text": "Did you eat?",
     "seconds": 0.77
-   },
-   "man.calm.xcgagqy04": {
-    "voice": "man",
-    "how": "calm",
-    "text": "Nearly done.",
-    "seconds": 0.92
-   },
-   "man.calm.xjztktqm5": {
-    "voice": "man",
-    "how": "calm",
-    "text": "What happened?",
-    "seconds": 0.79
    },
    "man.calm.xutz2ehyc": {
     "voice": "man",
@@ -852,29 +871,11 @@
     "text": "Go, go, go!",
     "seconds": 1.39
    },
-   "man.loud.1wz6a69zhr": {
-    "voice": "man",
-    "how": "loud",
-    "text": "Happier!",
-    "seconds": 0.77
-   },
    "man.loud.gxrbwsrxe": {
     "voice": "man",
     "how": "loud",
     "text": "Somebody took it!",
     "seconds": 1.33
-   },
-   "man.loud.lyaq77mgt": {
-    "voice": "man",
-    "how": "loud",
-    "text": "Spontaneously, please.",
-    "seconds": 2.67
-   },
-   "man.loud.y96in23q6": {
-    "voice": "man",
-    "how": "loud",
-    "text": "Now you are happy.",
-    "seconds": 1.37
    },
    "man_british.calm.13vkvr64jq": {
     "voice": "man_british",
@@ -887,6 +888,12 @@
     "how": "calm",
     "text": "Stage Five?",
     "seconds": 1.06
+   },
+   "man_british.calm.1bfzdxh74t": {
+    "voice": "man_british",
+    "how": "calm",
+    "text": "What are you listening to?",
+    "seconds": 1.38
    },
    "man_british.calm.1gmxqlm100": {
     "voice": "man_british",
@@ -930,6 +937,12 @@
     "text": "Every evening.",
     "seconds": 1
    },
+   "man_british.calm.1v9qu86jwo": {
+    "voice": "man_british",
+    "how": "calm",
+    "text": "Nobody has practised this part.",
+    "seconds": 2.04
+   },
    "man_british.calm.34u7mg5nw": {
     "voice": "man_british",
     "how": "calm",
@@ -941,6 +954,12 @@
     "how": "calm",
     "text": "They need two.",
     "seconds": 1.15
+   },
+   "man_british.calm.d44osykta": {
+    "voice": "man_british",
+    "how": "calm",
+    "text": "And now they greet each other.",
+    "seconds": 1.65
    },
    "man_british.calm.f68r13b81": {
     "voice": "man_british",
@@ -972,6 +991,12 @@
     "text": "I insist.",
     "seconds": 1.2
    },
+   "man_british.calm.nkto9uxy2": {
+    "voice": "man_british",
+    "how": "calm",
+    "text": "It is well done now.",
+    "seconds": 1.54
+   },
    "man_british.calm.qz5pgppwz": {
     "voice": "man_british",
     "how": "calm",
@@ -996,6 +1021,12 @@
     "text": "That is yesterday.",
     "seconds": 1.46
    },
+   "man_british.calm.ut6cmiot6": {
+    "voice": "man_british",
+    "how": "calm",
+    "text": "Is that mine?",
+    "seconds": 0.89
+   },
    "man_british.calm.zzryxoexc": {
     "voice": "man_british",
     "how": "calm",
@@ -1007,6 +1038,24 @@
     "how": "loud",
     "text": "Not yet, Gerald.",
     "seconds": 1.22
+   },
+   "man_british.scared.1p4yr1vqjh": {
+    "voice": "man_british",
+    "how": "scared",
+    "text": "Not the tap!",
+    "seconds": 0.72
+   },
+   "man_british.scared.1ynzn2d3wv": {
+    "voice": "man_british",
+    "how": "scared",
+    "text": "Please! It is urgent!",
+    "seconds": 1.75
+   },
+   "man_british.scared.nfxja5ma3": {
+    "voice": "man_british",
+    "how": "scared",
+    "text": "Is there another one?",
+    "seconds": 1.36
    },
    "man_deep.calm.10zv6pgx58": {
     "voice": "man_deep",
@@ -1074,11 +1123,23 @@
     "text": "He did not say.",
     "seconds": 1.31
    },
+   "man_deep.calm.qw76phkj7": {
+    "voice": "man_deep",
+    "how": "calm",
+    "text": "You are doing very well.",
+    "seconds": 2.03
+   },
    "man_deep.calm.vnsawrayr": {
     "voice": "man_deep",
     "how": "calm",
     "text": "Too much?",
     "seconds": 0.8
+   },
+   "man_gravel.calm.11i3c389py": {
+    "voice": "man_gravel",
+    "how": "calm",
+    "text": "Good afternoon. Your papers, please.",
+    "seconds": 2.79
    },
    "man_gravel.calm.1269jmj1f5": {
     "voice": "man_gravel",
@@ -1133,6 +1194,13 @@
     "seconds": 0.74,
     "radio": "megaphone"
    },
+   "man_gravel.calm.1aui18j16b": {
+    "voice": "man_gravel",
+    "how": "calm",
+    "text": "Reel four is in the wrong can. Please look before you open the beans.",
+    "seconds": 3.95,
+    "radio": "intercom"
+   },
    "man_gravel.calm.1cn0sx085y": {
     "voice": "man_gravel",
     "how": "calm",
@@ -1140,11 +1208,25 @@
     "seconds": 2.59,
     "radio": "megaphone"
    },
+   "man_gravel.calm.1dr6b7mc0c": {
+    "voice": "man_gravel",
+    "how": "calm",
+    "text": "Whoever has parked on the ocean, please move your car.",
+    "seconds": 2.75,
+    "radio": "intercom"
+   },
    "man_gravel.calm.1e4nnik4xg": {
     "voice": "man_gravel",
     "how": "calm",
     "text": "Would you mind?",
     "seconds": 0.87
+   },
+   "man_gravel.calm.1eb1js1avd": {
+    "voice": "man_gravel",
+    "how": "calm",
+    "text": "And now moved. No. Moved.",
+    "seconds": 2.67,
+    "radio": "megaphone"
    },
    "man_gravel.calm.1ejb6rinzw": {
     "voice": "man_gravel",
@@ -1184,11 +1266,32 @@
     "text": "Nine ninety. Now!",
     "seconds": 1.84
    },
+   "man_gravel.calm.1j38miht93": {
+    "voice": "man_gravel",
+    "how": "calm",
+    "text": "Cut. Thank you. That was almost it.",
+    "seconds": 2.86,
+    "radio": "intercom"
+   },
+   "man_gravel.calm.1kxcnumsk6": {
+    "voice": "man_gravel",
+    "how": "calm",
+    "text": "Cut. And why is it Thursday?",
+    "seconds": 2.28,
+    "radio": "intercom"
+   },
    "man_gravel.calm.1l3ilgt11d": {
     "voice": "man_gravel",
     "how": "calm",
     "text": "It did.",
     "seconds": 0.68
+   },
+   "man_gravel.calm.1lijkwqxei": {
+    "voice": "man_gravel",
+    "how": "calm",
+    "text": "The rain is over. Would somebody please turn off the rain.",
+    "seconds": 3.44,
+    "radio": "intercom"
    },
    "man_gravel.calm.1mbhkpamu0": {
     "voice": "man_gravel",
@@ -1202,11 +1305,25 @@
     "text": "It is water.",
     "seconds": 1.02
    },
+   "man_gravel.calm.1ovcqv1dyx": {
+    "voice": "man_gravel",
+    "how": "calm",
+    "text": "Quiet, please. And rolling.",
+    "seconds": 2.18,
+    "radio": "intercom"
+   },
    "man_gravel.calm.1p7akxsu3": {
     "voice": "man_gravel",
     "how": "calm",
     "text": "The wrench.",
     "seconds": 0.75
+   },
+   "man_gravel.calm.1pi7vv8x6c": {
+    "voice": "man_gravel",
+    "how": "calm",
+    "text": "Stage Three, it is midnight. Please stop saying good morning.",
+    "seconds": 3.25,
+    "radio": "intercom"
    },
    "man_gravel.calm.1tmykh1ecz": {
     "voice": "man_gravel",
@@ -1221,6 +1338,20 @@
     "seconds": 1.8,
     "radio": "megaphone"
    },
+   "man_gravel.calm.1x1mv03dbp": {
+    "voice": "man_gravel",
+    "how": "calm",
+    "text": "Extras for the end of the world, five minutes. Bring a jacket.",
+    "seconds": 3.67,
+    "radio": "intercom"
+   },
+   "man_gravel.calm.1xzv10ckpw": {
+    "voice": "man_gravel",
+    "how": "calm",
+    "text": "Very good. Now without waving.",
+    "seconds": 2.34,
+    "radio": "megaphone"
+   },
    "man_gravel.calm.1yf09562se": {
     "voice": "man_gravel",
     "how": "calm",
@@ -1232,6 +1363,13 @@
     "how": "calm",
     "text": "How does it go again?",
     "seconds": 1.19
+   },
+   "man_gravel.calm.2vwgvu066": {
+    "voice": "man_gravel",
+    "how": "calm",
+    "text": "Thank you. Once more, and with your eyes open.",
+    "seconds": 3.32,
+    "radio": "megaphone"
    },
    "man_gravel.calm.4nvcdhohz": {
     "voice": "man_gravel",
@@ -1246,6 +1384,13 @@
     "text": "It does not move.",
     "seconds": 1.21
    },
+   "man_gravel.calm.57uzb3gbj": {
+    "voice": "man_gravel",
+    "how": "calm",
+    "text": "Would the real policeman come to the gate, please. The real one.",
+    "seconds": 3.9,
+    "radio": "intercom"
+   },
    "man_gravel.calm.6lur0cil4": {
     "voice": "man_gravel",
     "how": "calm",
@@ -1258,6 +1403,27 @@
     "text": "Did you know him?",
     "seconds": 0.87
    },
+   "man_gravel.calm.86watmsus": {
+    "voice": "man_gravel",
+    "how": "calm",
+    "text": "Cut! Wonderful, both of you!",
+    "seconds": 2.27,
+    "radio": "megaphone"
+   },
+   "man_gravel.calm.aa4iuem0q": {
+    "voice": "man_gravel",
+    "how": "calm",
+    "text": "Quiet on Stage Two, please. The sofa is asleep.",
+    "seconds": 2.87,
+    "radio": "intercom"
+   },
+   "man_gravel.calm.alkh3zrzl": {
+    "voice": "man_gravel",
+    "how": "calm",
+    "text": "Cut. Lovely. Who was that?",
+    "seconds": 2.6,
+    "radio": "intercom"
+   },
    "man_gravel.calm.b8y4n6k0q": {
     "voice": "man_gravel",
     "how": "calm",
@@ -1269,6 +1435,19 @@
     "how": "calm",
     "text": "Try it now!",
     "seconds": 0.93
+   },
+   "man_gravel.calm.dtvtz3noj": {
+    "voice": "man_gravel",
+    "how": "calm",
+    "text": "We have found a left shoe. We believe it belongs to the monster.",
+    "seconds": 3.55,
+    "radio": "intercom"
+   },
+   "man_gravel.calm.e0njxjia5": {
+    "voice": "man_gravel",
+    "how": "calm",
+    "text": "We have not started yet.",
+    "seconds": 1.56
    },
    "man_gravel.calm.fevjbhbu3": {
     "voice": "man_gravel",
@@ -1315,17 +1494,45 @@
     "text": "I had loosened it.",
     "seconds": 0.95
    },
+   "man_gravel.calm.qtr5yvaq": {
+    "voice": "man_gravel",
+    "how": "calm",
+    "text": "And now a little less amazed.",
+    "seconds": 1.71,
+    "radio": "megaphone"
+   },
+   "man_gravel.calm.r0jw717rj": {
+    "voice": "man_gravel",
+    "how": "calm",
+    "text": "Thank you. That was nearly the mattress.",
+    "seconds": 2.4,
+    "radio": "megaphone"
+   },
    "man_gravel.calm.r1vkz375j": {
     "voice": "man_gravel",
     "how": "calm",
     "text": "For you.",
     "seconds": 0.69
    },
+   "man_gravel.calm.ra4bisi6k": {
+    "voice": "man_gravel",
+    "how": "calm",
+    "text": "And now amazed.",
+    "seconds": 1.26,
+    "radio": "megaphone"
+   },
    "man_gravel.calm.rc3dcmwk2": {
     "voice": "man_gravel",
     "how": "calm",
     "text": "It is a precision instrument.",
     "seconds": 1.73
+   },
+   "man_gravel.calm.tw44ntwz": {
+    "voice": "man_gravel",
+    "how": "calm",
+    "text": "A little less wind, please. The hat was not insured.",
+    "seconds": 3.13,
+    "radio": "intercom"
    },
    "man_gravel.calm.uzp0osdxs": {
     "voice": "man_gravel",
@@ -1351,11 +1558,102 @@
     "text": "It is only flat at the bottom.",
     "seconds": 1.75
    },
+   "man_gravel.calm.xar59jqnf": {
+    "voice": "man_gravel",
+    "how": "calm",
+    "text": "Lunch is half an hour. It has always been half an hour.",
+    "seconds": 3.4,
+    "radio": "intercom"
+   },
+   "man_gravel.calm.xkvpgjbdd": {
+    "voice": "man_gravel",
+    "how": "calm",
+    "text": "The duck is not food. Thank you.",
+    "seconds": 2.46,
+    "radio": "intercom"
+   },
+   "man_gravel.loud.1aui18j16b": {
+    "voice": "man_gravel",
+    "how": "loud",
+    "text": "Reel four is in the wrong can. Please look before you open the beans.",
+    "seconds": 2.83,
+    "radio": "megaphone"
+   },
+   "man_gravel.loud.1dr6b7mc0c": {
+    "voice": "man_gravel",
+    "how": "loud",
+    "text": "Whoever has parked on the ocean, please move your car.",
+    "seconds": 2.72,
+    "radio": "megaphone"
+   },
+   "man_gravel.loud.1j38miht93": {
+    "voice": "man_gravel",
+    "how": "loud",
+    "text": "Cut. Thank you. That was almost it.",
+    "seconds": 2.39,
+    "radio": "megaphone"
+   },
+   "man_gravel.loud.1kxcnumsk6": {
+    "voice": "man_gravel",
+    "how": "loud",
+    "text": "Cut. And why is it Thursday?",
+    "seconds": 2.22,
+    "radio": "megaphone"
+   },
+   "man_gravel.loud.1lijkwqxei": {
+    "voice": "man_gravel",
+    "how": "loud",
+    "text": "The rain is over. Would somebody please turn off the rain.",
+    "seconds": 3.21,
+    "radio": "megaphone"
+   },
+   "man_gravel.loud.1ovcqv1dyx": {
+    "voice": "man_gravel",
+    "how": "loud",
+    "text": "Quiet, please. And rolling.",
+    "seconds": 2.55,
+    "radio": "megaphone"
+   },
+   "man_gravel.loud.1pi7vv8x6c": {
+    "voice": "man_gravel",
+    "how": "loud",
+    "text": "Stage Three, it is midnight. Please stop saying good morning.",
+    "seconds": 3.47,
+    "radio": "megaphone"
+   },
    "man_gravel.loud.1qj3vzuvis": {
     "voice": "man_gravel",
     "how": "loud",
     "text": "Everybody who died this morning is needed again at four.",
     "seconds": 2.52,
+    "radio": "megaphone"
+   },
+   "man_gravel.loud.1x1mv03dbp": {
+    "voice": "man_gravel",
+    "how": "loud",
+    "text": "Extras for the end of the world, five minutes. Bring a jacket.",
+    "seconds": 3.58,
+    "radio": "megaphone"
+   },
+   "man_gravel.loud.57uzb3gbj": {
+    "voice": "man_gravel",
+    "how": "loud",
+    "text": "Would the real policeman come to the gate, please. The real one.",
+    "seconds": 3.56,
+    "radio": "megaphone"
+   },
+   "man_gravel.loud.aa4iuem0q": {
+    "voice": "man_gravel",
+    "how": "loud",
+    "text": "Quiet on Stage Two, please. The sofa is asleep.",
+    "seconds": 2.71,
+    "radio": "megaphone"
+   },
+   "man_gravel.loud.alkh3zrzl": {
+    "voice": "man_gravel",
+    "how": "loud",
+    "text": "Cut. Lovely. Who was that?",
+    "seconds": 2.68,
     "radio": "megaphone"
    },
    "man_gravel.loud.chcbxee1s": {
@@ -1365,11 +1663,39 @@
     "seconds": 3.9,
     "radio": "megaphone"
    },
+   "man_gravel.loud.dtvtz3noj": {
+    "voice": "man_gravel",
+    "how": "loud",
+    "text": "We have found a left shoe. We believe it belongs to the monster.",
+    "seconds": 3.71,
+    "radio": "megaphone"
+   },
    "man_gravel.loud.jzqn09eqb": {
     "voice": "man_gravel",
     "how": "loud",
     "text": "On the ground!",
     "seconds": 1.02
+   },
+   "man_gravel.loud.tw44ntwz": {
+    "voice": "man_gravel",
+    "how": "loud",
+    "text": "A little less wind, please. The hat was not insured.",
+    "seconds": 2.89,
+    "radio": "megaphone"
+   },
+   "man_gravel.loud.xar59jqnf": {
+    "voice": "man_gravel",
+    "how": "loud",
+    "text": "Lunch is half an hour. It has always been half an hour.",
+    "seconds": 3.86,
+    "radio": "megaphone"
+   },
+   "man_gravel.loud.xkvpgjbdd": {
+    "voice": "man_gravel",
+    "how": "loud",
+    "text": "The duck is not food. Thank you.",
+    "seconds": 2.44,
+    "radio": "megaphone"
    },
    "man_japanese.calm.113f39wods": {
     "voice": "man_japanese",
@@ -1467,6 +1793,12 @@
     "text": "From when?",
     "seconds": 0.61
    },
+   "man_latino.calm.1fyeng6ury": {
+    "voice": "man_latino",
+    "how": "calm",
+    "text": "All yours.",
+    "seconds": 0.75
+   },
    "man_latino.calm.1m9pwf2aa2": {
     "voice": "man_latino",
     "how": "calm",
@@ -1491,6 +1823,12 @@
     "text": "Have you got it?",
     "seconds": 0.82
    },
+   "man_latino.calm.fgb5zfscj": {
+    "voice": "man_latino",
+    "how": "calm",
+    "text": "How many was that?",
+    "seconds": 0.93
+   },
    "man_latino.calm.s3soxiqjq": {
     "voice": "man_latino",
     "how": "calm",
@@ -1514,6 +1852,12 @@
     "how": "loud",
     "text": "Clear!",
     "seconds": 0.67
+   },
+   "man_latino.loud.1ciyvng9b0": {
+    "voice": "man_latino",
+    "how": "loud",
+    "text": "Help.",
+    "seconds": 0.68
    },
    "man_latino.loud.f6n9no18o": {
     "voice": "man_latino",
@@ -1569,11 +1913,29 @@
     "text": "Look out!",
     "seconds": 0.6
    },
+   "man_russian.loud.12h15wpte9": {
+    "voice": "man_russian",
+    "how": "loud",
+    "text": "I will count to three. Three!",
+    "seconds": 2.65
+   },
+   "man_russian.loud.13iwno1k43": {
+    "voice": "man_russian",
+    "how": "loud",
+    "text": "Coward.",
+    "seconds": 0.6
+   },
    "man_russian.loud.1qsq11ckro": {
     "voice": "man_russian",
     "how": "loud",
     "text": "To die...",
     "seconds": 0.77
+   },
+   "man_russian.loud.x84fcd7hx": {
+    "voice": "man_russian",
+    "how": "loud",
+    "text": "What are you looking at?",
+    "seconds": 1.41
    },
    "man_russian.loud.zgypp7fl": {
     "voice": "man_russian",
@@ -1700,6 +2062,12 @@
     "how": "loud",
     "text": "Fire! I have made fire!",
     "seconds": 1.94
+   },
+   "man_young.calm.151ewvzdzj": {
+    "voice": "man_young",
+    "how": "calm",
+    "text": "It is only the flute.",
+    "seconds": 1.49
    },
    "man_young.calm.1cb8zfa8s8": {
     "voice": "man_young",
@@ -1875,6 +2243,12 @@
     "text": "Is that all?",
     "seconds": 0.87
    },
+   "old_man_slow.calm.1o2d7oz929": {
+    "voice": "old_man_slow",
+    "how": "calm",
+    "text": "How would you like yours?",
+    "seconds": 1.36
+   },
    "old_man_slow.calm.4qxna4jvo": {
     "voice": "old_man_slow",
     "how": "calm",
@@ -1955,6 +2329,18 @@
     "text": "Same time tomorrow?",
     "seconds": 1.33
    },
+   "old_man_slow.calm.xcgagqy04": {
+    "voice": "old_man_slow",
+    "how": "calm",
+    "text": "Nearly done.",
+    "seconds": 0.88
+   },
+   "old_man_slow.loud.1tfp9qozqw": {
+    "voice": "old_man_slow",
+    "how": "loud",
+    "text": "Who gave you permission to have a nose?",
+    "seconds": 2.15
+   },
    "old_woman.calm.1436mpm7oo": {
     "voice": "old_woman",
     "how": "calm",
@@ -2020,6 +2406,12 @@
     "how": "calm",
     "text": "Other arm?",
     "seconds": 0.84
+   },
+   "pilot.calm.104me6izli": {
+    "voice": "pilot",
+    "how": "calm",
+    "text": "I was very good.",
+    "seconds": 2.09
    },
    "pilot.calm.18ep97m2ne": {
     "voice": "pilot",
@@ -2093,6 +2485,12 @@
     "text": "Then turn it over.",
     "seconds": 1
    },
+   "woman.calm.12wju4q6o6": {
+    "voice": "woman",
+    "how": "calm",
+    "text": "More.",
+    "seconds": 0.59
+   },
    "woman.calm.14tl6gehco": {
     "voice": "woman",
     "how": "calm",
@@ -2148,6 +2546,12 @@
     "text": "Forty.",
     "seconds": 0.82
    },
+   "woman.calm.1nwsnm4hfw": {
+    "voice": "woman",
+    "how": "calm",
+    "text": "Stop!",
+    "seconds": 0.62
+   },
    "woman.calm.1qj53p5idn": {
     "voice": "woman",
     "how": "calm",
@@ -2159,6 +2563,12 @@
     "how": "calm",
     "text": "He forgot it.",
     "seconds": 0.87
+   },
+   "woman.calm.1xxr4suzv0": {
+    "voice": "woman",
+    "how": "calm",
+    "text": "It was perfect a moment ago.",
+    "seconds": 2.05
    },
    "woman.calm.1yzv294nfe": {
     "voice": "woman",
@@ -2382,6 +2792,12 @@
     "text": "I am so sorry. It was very quick.",
     "seconds": 2.61
    },
+   "woman_reporter.calm.18cnxz49wg": {
+    "voice": "woman_reporter",
+    "how": "calm",
+    "text": "And this one.",
+    "seconds": 0.95
+   },
    "woman_reporter.calm.1b0tpq8j7g": {
     "voice": "woman_reporter",
     "how": "calm",
@@ -2401,6 +2817,18 @@
     "text": "First time?",
     "seconds": 0.74
    },
+   "woman_reporter.calm.1n8wbgsnye": {
+    "voice": "woman_reporter",
+    "how": "calm",
+    "text": "That was the last one.",
+    "seconds": 1.71
+   },
+   "woman_reporter.calm.1wsmqgpiv5": {
+    "voice": "woman_reporter",
+    "how": "calm",
+    "text": "There is tea.",
+    "seconds": 0.92
+   },
    "woman_reporter.calm.1yz9ywkdrg": {
     "voice": "woman_reporter",
     "how": "calm",
@@ -2418,6 +2846,30 @@
     "how": "calm",
     "text": "It was ... yes. Yes.",
     "seconds": 2
+   },
+   "woman_reporter.calm.hvq5evhlh": {
+    "voice": "woman_reporter",
+    "how": "calm",
+    "text": "It is mine.",
+    "seconds": 0.85
+   },
+   "woman_reporter.calm.p3et1r2u7": {
+    "voice": "woman_reporter",
+    "how": "calm",
+    "text": "I had loosened it.",
+    "seconds": 1.17
+   },
+   "woman_reporter.calm.rdabzg4oa": {
+    "voice": "woman_reporter",
+    "how": "calm",
+    "text": "And whose is that?",
+    "seconds": 1.12
+   },
+   "woman_reporter.calm.s3qh7aqhg": {
+    "voice": "woman_reporter",
+    "how": "calm",
+    "text": "They are empty.",
+    "seconds": 0.86
    },
    "woman_reporter.calm.uiye9mzt8": {
     "voice": "woman_reporter",
@@ -2454,12 +2906,6 @@
     "how": "calm",
     "text": "Set...",
     "seconds": 0.68
-   },
-   "woman_warm.calm.16l73f0mmw": {
-    "voice": "woman_warm",
-    "how": "calm",
-    "text": "They want to insure all four walls.",
-    "seconds": 2.01
    },
    "woman_warm.calm.16zy9l463c": {
     "voice": "woman_warm",
@@ -2521,17 +2967,17 @@
     "text": "Careful, it's hot.",
     "seconds": 1.36
    },
-   "woman_warm.calm.1iplrt1u5x": {
-    "voice": "woman_warm",
-    "how": "calm",
-    "text": "Are you raking?",
-    "seconds": 0.84
-   },
    "woman_warm.calm.1iw7hfya1w": {
     "voice": "woman_warm",
     "how": "calm",
     "text": "I could not.",
     "seconds": 1
+   },
+   "woman_warm.calm.1jmbyx9cr1": {
+    "voice": "woman_warm",
+    "how": "calm",
+    "text": "Is he still there?",
+    "seconds": 0.86
    },
    "woman_warm.calm.1khcqdkejm": {
     "voice": "woman_warm",
@@ -2539,17 +2985,17 @@
     "text": "And how long is that?",
     "seconds": 1.35
    },
-   "woman_warm.calm.1lsccuyxfo": {
-    "voice": "woman_warm",
-    "how": "calm",
-    "text": "Too spontaneous.",
-    "seconds": 1.31
-   },
    "woman_warm.calm.1ltkionchx": {
     "voice": "woman_warm",
     "how": "calm",
     "text": "Did you try hitting it?",
     "seconds": 1
+   },
+   "woman_warm.calm.1m95d4gbfs": {
+    "voice": "woman_warm",
+    "how": "calm",
+    "text": "What did you wish for?",
+    "seconds": 1.18
    },
    "woman_warm.calm.1mhhuen6bx": {
     "voice": "woman_warm",
@@ -2557,11 +3003,23 @@
     "text": "It was open.",
     "seconds": 0.85
    },
+   "woman_warm.calm.1n2k0cfe8d": {
+    "voice": "woman_warm",
+    "how": "calm",
+    "text": "Make a wish.",
+    "seconds": 0.8
+   },
    "woman_warm.calm.1o7njxkok0": {
     "voice": "woman_warm",
     "how": "calm",
     "text": "I had it a minute ago.",
     "seconds": 1.2
+   },
+   "woman_warm.calm.1osybxfq59": {
+    "voice": "woman_warm",
+    "how": "calm",
+    "text": "Did it suffer?",
+    "seconds": 0.72
    },
    "woman_warm.calm.1r1k8hwelm": {
     "voice": "woman_warm",
@@ -2569,35 +3027,29 @@
     "text": "Oh.",
     "seconds": 0.48
    },
-   "woman_warm.calm.1r6gvjj9p9": {
-    "voice": "woman_warm",
-    "how": "calm",
-    "text": "It stops over there.",
-    "seconds": 1.13
-   },
    "woman_warm.calm.1rbh08lbd3": {
     "voice": "woman_warm",
     "how": "calm",
     "text": "What are you looking for?",
     "seconds": 1.29
    },
-   "woman_warm.calm.1trbartib": {
+   "woman_warm.calm.1s8z37tb2l": {
     "voice": "woman_warm",
     "how": "calm",
-    "text": "You start on Monday.",
-    "seconds": 1.02
+    "text": "Two. One of them was yours.",
+    "seconds": 2.12
+   },
+   "woman_warm.calm.1tqtvkx20": {
+    "voice": "woman_warm",
+    "how": "calm",
+    "text": "So where is the basket?",
+    "seconds": 1.14
    },
    "woman_warm.calm.1v6w1pfcor": {
     "voice": "woman_warm",
     "how": "calm",
     "text": "And one more.",
     "seconds": 0.69
-   },
-   "woman_warm.calm.1vohwbja2n": {
-    "voice": "woman_warm",
-    "how": "calm",
-    "text": "They are not mine.",
-    "seconds": 0.99
    },
    "woman_warm.calm.1wmkdjnae1": {
     "voice": "woman_warm",
@@ -2610,6 +3062,12 @@
     "how": "calm",
     "text": "They have cut a scene.",
     "seconds": 1.07
+   },
+   "woman_warm.calm.255sdxhvr": {
+    "voice": "woman_warm",
+    "how": "calm",
+    "text": "Thirty-nine to go.",
+    "seconds": 0.97
    },
    "woman_warm.calm.2auug3jwf": {
     "voice": "woman_warm",
@@ -2635,6 +3093,12 @@
     "text": "It works!",
     "seconds": 0.87
    },
+   "woman_warm.calm.5nuepjwrb": {
+    "voice": "woman_warm",
+    "how": "calm",
+    "text": "Are you using this?",
+    "seconds": 1.05
+   },
    "woman_warm.calm.7w6b95z2l": {
     "voice": "woman_warm",
     "how": "calm",
@@ -2646,12 +3110,6 @@
     "how": "calm",
     "text": "Has it gone?",
     "seconds": 0.88
-   },
-   "woman_warm.calm.e0njxjia5": {
-    "voice": "woman_warm",
-    "how": "calm",
-    "text": "We have not started yet.",
-    "seconds": 1.32
    },
    "woman_warm.calm.e67wa97fp": {
     "voice": "woman_warm",
@@ -2695,23 +3153,17 @@
     "text": "It says \"climbs\" in the script.",
     "seconds": 1.75
    },
-   "woman_warm.calm.gkbjst4mb": {
-    "voice": "woman_warm",
-    "how": "calm",
-    "text": "Shoes off!",
-    "seconds": 0.85
-   },
    "woman_warm.calm.gr2syabwe": {
     "voice": "woman_warm",
     "how": "calm",
     "text": "Next stop, lunch.",
     "seconds": 1.7
    },
-   "woman_warm.calm.ku3gz2k9o": {
+   "woman_warm.calm.iubz87bbf": {
     "voice": "woman_warm",
     "how": "calm",
-    "text": "I can see your shoes.",
-    "seconds": 1.32
+    "text": "\"Do not erase.\"",
+    "seconds": 1.05
    },
    "woman_warm.calm.l34bp3jfz": {
     "voice": "woman_warm",
@@ -2743,17 +3195,11 @@
     "text": "Tadum, tadum.",
     "seconds": 1.78
    },
-   "woman_warm.calm.ptp0uqgj8": {
+   "woman_warm.calm.ritx72l4s": {
     "voice": "woman_warm",
     "how": "calm",
-    "text": "Nothing new.",
-    "seconds": 0.79
-   },
-   "woman_warm.calm.s3qh7aqhg": {
-    "voice": "woman_warm",
-    "how": "calm",
-    "text": "They are empty.",
-    "seconds": 0.86
+    "text": "Those are glued on.",
+    "seconds": 1.08
    },
    "woman_warm.calm.s8ocfcf0y": {
     "voice": "woman_warm",
@@ -2767,23 +3213,41 @@
     "text": "Is that bad?",
     "seconds": 0.8
    },
+   "woman_warm.calm.t1npkz0jj": {
+    "voice": "woman_warm",
+    "how": "calm",
+    "text": "And what are you taping over?",
+    "seconds": 1.53
+   },
+   "woman_warm.calm.v00c9rvbd": {
+    "voice": "woman_warm",
+    "how": "calm",
+    "text": "And the way?",
+    "seconds": 0.69
+   },
    "woman_warm.calm.veglpwic6": {
     "voice": "woman_warm",
     "how": "calm",
     "text": "We do now.",
     "seconds": 0.96
    },
-   "woman_warm.calm.xcgagqy04": {
+   "woman_warm.calm.xjztktqm5": {
     "voice": "woman_warm",
     "how": "calm",
-    "text": "Nearly done.",
-    "seconds": 0.9
+    "text": "What happened?",
+    "seconds": 0.94
    },
    "woman_warm.calm.xpxhmoy0c": {
     "voice": "woman_warm",
     "how": "calm",
     "text": "I told you.",
     "seconds": 0.9
+   },
+   "woman_warm.calm.yxxnwf2rr": {
+    "voice": "woman_warm",
+    "how": "calm",
+    "text": "I have got you.",
+    "seconds": 0.83
    },
    "woman_warm.calm.zfqvgkcp0": {
     "voice": "woman_warm",
@@ -2797,29 +3261,17 @@
     "text": "Go!",
     "seconds": 0.5
    },
-   "woman_warm.loud.1wz6a69zhr": {
-    "voice": "woman_warm",
-    "how": "loud",
-    "text": "Happier!",
-    "seconds": 0.83
-   },
    "woman_warm.loud.gxrbwsrxe": {
     "voice": "woman_warm",
     "how": "loud",
     "text": "Somebody took it!",
     "seconds": 1.13
    },
-   "woman_warm.loud.lyaq77mgt": {
-    "voice": "woman_warm",
-    "how": "loud",
-    "text": "Spontaneously, please.",
-    "seconds": 2.49
-   },
-   "woman_warm.loud.y96in23q6": {
-    "voice": "woman_warm",
-    "how": "loud",
-    "text": "Now you are happy.",
-    "seconds": 1.2
+   "woman_young.calm.108up9atxo": {
+    "voice": "woman_young",
+    "how": "calm",
+    "text": "That is a doll.",
+    "seconds": 1.15
    },
    "woman_young.calm.10fqwua7ea": {
     "voice": "woman_young",
@@ -2839,17 +3291,23 @@
     "text": "Bang.",
     "seconds": 0.67
    },
-   "woman_young.calm.10vwmug0h6": {
-    "voice": "woman_young",
-    "how": "calm",
-    "text": "What does he want?",
-    "seconds": 0.97
-   },
    "woman_young.calm.116mn6c628": {
     "voice": "woman_young",
     "how": "calm",
     "text": "Then you fall off the roof.",
     "seconds": 1.18
+   },
+   "woman_young.calm.14ntywt1dz": {
+    "voice": "woman_young",
+    "how": "calm",
+    "text": "It did not even duck.",
+    "seconds": 1.5
+   },
+   "woman_young.calm.15j98wrwo": {
+    "voice": "woman_young",
+    "how": "calm",
+    "text": "I can see you.",
+    "seconds": 1.03
    },
    "woman_young.calm.16j6av3svz": {
     "voice": "woman_young",
@@ -2893,6 +3351,12 @@
     "text": "Ninety-six.",
     "seconds": 1.06
    },
+   "woman_young.calm.1cbwrt4o1e": {
+    "voice": "woman_young",
+    "how": "calm",
+    "text": "And do not come back!",
+    "seconds": 1.19
+   },
    "woman_young.calm.1d0t8n03jw": {
     "voice": "woman_young",
     "how": "calm",
@@ -2934,12 +3398,6 @@
     "how": "calm",
     "text": "Are you raking?",
     "seconds": 0.92
-   },
-   "woman_young.calm.1jmbyx9cr1": {
-    "voice": "woman_young",
-    "how": "calm",
-    "text": "Is he still there?",
-    "seconds": 1.09
    },
    "woman_young.calm.1kr7zkjib9": {
     "voice": "woman_young",
@@ -2989,12 +3447,6 @@
     "text": "Oh.",
     "seconds": 0.47
    },
-   "woman_young.calm.1r6gvjj9p9": {
-    "voice": "woman_young",
-    "how": "calm",
-    "text": "It stops over there.",
-    "seconds": 1.4
-   },
    "woman_young.calm.1rka16nezd": {
     "voice": "woman_young",
     "how": "calm",
@@ -3007,29 +3459,17 @@
     "text": "Eddie.",
     "seconds": 0.64
    },
-   "woman_young.calm.1tqtvkx20": {
+   "woman_young.calm.1svbnn2bfg": {
     "voice": "woman_young",
     "how": "calm",
-    "text": "So where is the basket?",
-    "seconds": 1.5
-   },
-   "woman_young.calm.1trbartib": {
-    "voice": "woman_young",
-    "how": "calm",
-    "text": "You start on Monday.",
-    "seconds": 1.23
+    "text": "With milk.",
+    "seconds": 0.74
    },
    "woman_young.calm.1tte8u5jd9": {
     "voice": "woman_young",
     "how": "calm",
     "text": "The left one is bigger.",
     "seconds": 1.56
-   },
-   "woman_young.calm.1vohwbja2n": {
-    "voice": "woman_young",
-    "how": "calm",
-    "text": "They are not mine.",
-    "seconds": 1
    },
    "woman_young.calm.1wmkdjnae1": {
     "voice": "woman_young",
@@ -3079,35 +3519,11 @@
     "text": "Not much.",
     "seconds": 0.77
    },
-   "woman_young.calm.e0njxjia5": {
-    "voice": "woman_young",
-    "how": "calm",
-    "text": "We have not started yet.",
-    "seconds": 1.65
-   },
    "woman_young.calm.fekymz5uh": {
     "voice": "woman_young",
     "how": "calm",
     "text": "Do you know something sad?",
     "seconds": 1.39
-   },
-   "woman_young.calm.gd85u5z4r": {
-    "voice": "woman_young",
-    "how": "calm",
-    "text": "It says \"climbs\" in the script.",
-    "seconds": 1.99
-   },
-   "woman_young.calm.iubz87bbf": {
-    "voice": "woman_young",
-    "how": "calm",
-    "text": "\"Do not erase.\"",
-    "seconds": 1.09
-   },
-   "woman_young.calm.jsvmghbmf": {
-    "voice": "woman_young",
-    "how": "calm",
-    "text": "The onion.",
-    "seconds": 0.67
    },
    "woman_young.calm.k0eezyd54": {
     "voice": "woman_young",
@@ -3121,17 +3537,17 @@
     "text": "Are we there?",
     "seconds": 0.89
    },
+   "woman_young.calm.kcptj2t5k": {
+    "voice": "woman_young",
+    "how": "calm",
+    "text": "It has no radio.",
+    "seconds": 1.29
+   },
    "woman_young.calm.kn62x8h14": {
     "voice": "woman_young",
     "how": "calm",
     "text": "Ninety-seven.",
     "seconds": 0.96
-   },
-   "woman_young.calm.ku3gz2k9o": {
-    "voice": "woman_young",
-    "how": "calm",
-    "text": "I can see your shoes.",
-    "seconds": 1.43
    },
    "woman_young.calm.l34bp3jfz": {
     "voice": "woman_young",
@@ -3145,17 +3561,17 @@
     "text": "Back to one, please.",
     "seconds": 1.66
    },
-   "woman_young.calm.myuop5ljv": {
-    "voice": "woman_young",
-    "how": "calm",
-    "text": "Perfect! Once more, please.",
-    "seconds": 2.32
-   },
    "woman_young.calm.p0130ukt0": {
     "voice": "woman_young",
     "how": "calm",
     "text": "It was better before.",
     "seconds": 1.26
+   },
+   "woman_young.calm.plzzxrlwj": {
+    "voice": "woman_young",
+    "how": "calm",
+    "text": "One coffee, please.",
+    "seconds": 1.33
    },
    "woman_young.calm.pz512jly1": {
     "voice": "woman_young",
@@ -3175,23 +3591,11 @@
     "text": "We are closing.",
     "seconds": 1.02
    },
-   "woman_young.calm.s3qh7aqhg": {
-    "voice": "woman_young",
-    "how": "calm",
-    "text": "They are empty.",
-    "seconds": 0.92
-   },
    "woman_young.calm.szvqezij1": {
     "voice": "woman_young",
     "how": "calm",
     "text": "Not that sad.",
     "seconds": 0.94
-   },
-   "woman_young.calm.t1npkz0jj": {
-    "voice": "woman_young",
-    "how": "calm",
-    "text": "And what are you taping over?",
-    "seconds": 2.1
    },
    "woman_young.calm.u5nfog3pk": {
     "voice": "woman_young",
@@ -3204,6 +3608,12 @@
     "how": "calm",
     "text": "It is for you.",
     "seconds": 0.82
+   },
+   "woman_young.calm.uuh079ifz": {
+    "voice": "woman_young",
+    "how": "calm",
+    "text": "Keep the change.",
+    "seconds": 1.05
    },
    "woman_young.calm.w3067x0et": {
     "voice": "woman_young",
@@ -3223,11 +3633,11 @@
     "text": "Only him.",
     "seconds": 0.81
    },
-   "woman_young.calm.xcgagqy04": {
+   "woman_young.calm.xffokji3h": {
     "voice": "woman_young",
     "how": "calm",
-    "text": "Nearly done.",
-    "seconds": 0.98
+    "text": "Real, please.",
+    "seconds": 1.21
    },
    "woman_young.calm.zv72la412": {
     "voice": "woman_young",
@@ -3240,6 +3650,12 @@
     "how": "calm",
     "text": "Twenty press-ups. Go!",
     "seconds": 1.7
+   },
+   "woman_young.loud.14u855ckru": {
+    "voice": "woman_young",
+    "how": "loud",
+    "text": "Oh baby, you are the road, and I am the wheels! Yeah!",
+    "seconds": 3.58
    },
    "woman_young.loud.1bmpolifte": {
     "voice": "woman_young",
@@ -3331,6 +3747,12 @@
     "text": "Sad!",
     "seconds": 0.93
    },
+   "woman_young.loud.y1336024g": {
+    "voice": "woman_young",
+    "how": "loud",
+    "text": "And now with the plates.",
+    "seconds": 1.29
+   },
    "woman_young.loud.y96in23q6": {
     "voice": "woman_young",
     "how": "loud",
@@ -3380,7 +3802,7 @@
     "seconds": 1.28
    }
   },
-  "bytes": 1851060,
+  "bytes": 2270048,
   "licence": "CC0-1.0",
   "author": "rendered for this game with designed voices",
   "source": "tools/lib/voices.mjs"

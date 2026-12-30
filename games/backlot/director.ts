@@ -52,7 +52,7 @@ export class Take {
   /** Whoever has nothing to do in this scene watches from the side, where he is in nobody's way and not before the visitor's lens. */
   private aside(i: number): { at: THREE.Vector3; facing: number } {
     const old = this.asides[i]; if (old) return old; const { at, view } = this.spot, w = this.g.world, ux = at.x - view.x, uz = at.z - view.z, l = Math.hypot(ux, uz) || 1, from = new THREE.Vector3(at.x, at.y + 1, at.z), to = new THREE.Vector3(); let best: THREE.Vector3 | null = null;
-    for (const wide of [0.85, 0.54 /* the camcorder sees 25 degrees to either side, and he is as wide as he is */, 0]) for (const far of [2.3, 2.9, 1.8, 3.6, 1.4, 4.4, 5.3]) for (const side of i % 2 ? [1, -1] : [-1, 1]) for (const back of [0.5, 0, 1.1, -0.6]) { if (best || Math.atan2(far, l + back) < wide) continue; /* out of the picture altogether, if there is room */ to.set(at.x - (uz / l) * side * (far + (i > 2 ? 0.8 : 0)) + (ux / l) * back, at.y, at.z + (ux / l) * side * (far + (i > 2 ? 0.8 : 0)) + (uz / l) * back); const g = w.ground(to.x, to.z, at.y + 0.5); if (best || g.none || Math.abs(g.y - at.y) > 0.25 || this.asides.some((q) => q && q.at.distanceTo(to) < 0.8)) continue; if (w.sees(from, to.clone().setY(g.y + 1)) && !w.ray(to.clone().setY(g.y + 1.5), new THREE.Vector3(0, -1, 0), 1.2, { people: false })) best = to.clone().setY(g.y); }
+    for (const wide of [0.85, 0.54 /* the camcorder sees 25 degrees to either side, and he is as wide as he is */, 0]) for (const far of [2.3, 2.9, 1.8, 3.6, 1.4, 4.4, 5.3]) for (const side of i % 2 ? [1, -1] : [-1, 1]) for (const back of [0.5, 0, 1.1, -0.6]) { if (best || Math.atan2(far, l + back) < wide) continue; /* out of the picture altogether, if there is room */ to.set(at.x - (uz / l) * side * (far + (i > 2 ? 0.8 : 0)) + (ux / l) * back, at.y, at.z + (ux / l) * side * (far + (i > 2 ? 0.8 : 0)) + (uz / l) * back); const g = w.ground(to.x, to.z, at.y + 0.5); if (best || g.none || Math.abs(g.y - at.y) > 0.25 || this.asides.some((q) => q && q.at.distanceTo(to) < 0.8)) continue; if (w.sees(from, to.clone().setY(g.y + 1)) && ![[0, 0], [0.25, 0], [-0.25, 0], [0, 0.25], [0, -0.25]].some(([x, z]) => w.ray(to.clone().add(new THREE.Vector3(x, 0, z)).setY(g.y + 1.5), new THREE.Vector3(0, -1, 0), 1.2, { people: false }))) best = to.clone().setY(g.y); }
     const p = best ?? this.at(i % 2 ? 1.4 : -1.4, -0.6); return (this.asides[i] = { at: p, facing: (Math.atan2(at.x - p.x, -(at.z - p.z)) * 180) / Math.PI });
   }
   /** A thing of the library for this spot; it is taken away with it. */
@@ -64,6 +64,10 @@ export class Take {
 const idle = (p: Person): boolean => !p.alive || ((p as any).busy === 'stand' && !(p as any).over) || !!(p as any).seated;
 
 /** What a line has set up is cleared away before the next take. */
+/** A single line of code has the middle of its spot to itself: what a written scene has made and left there is taken away; the next written scene makes it anew. */
+const makesRoom = (t: Take): void => {
+  if (t.scene.ready !== tidy) return; const { at } = t.spot; for (const [k, o] of Object.entries(t.keep) as [string, THREE.Object3D][]) { const i = t.things.indexOf(o); if (i < 0 || o.parent !== t.g.scene || o.position.y > at.y + 1.2 || Math.hypot(o.position.x - at.x, o.position.z - at.z) > 1.5) continue; t.g.world.remove(o); t.things.splice(i, 1); delete t.keep[k]; }
+};
 const tidy = (t: Take): void => { for (const o of t.things.filter((x) => x.userData.ofLine)) { t.g.world.remove(o); t.things.splice(t.things.indexOf(o), 1); } };
 /** A movement of the catalogue as a scene: its own line of code, run here. */
 export function lineScene(name: string): Scene {
@@ -119,7 +123,7 @@ export class Director {
   /** Brings the people of a spot onto their marks. */
   dress(key: string): Live {
     const s = this.lot.spots[key]!, p = this.programmes[key]!, ids = this.casts.get(key) ?? p.cast, all: Person[] = ids.map(() => null as any), t = new Take(this.g, this.lot, s, p, all), l = new Live(t); l.born = this.g.time; l.at = this.wish.get(key) ?? 0; t.scene = p.scenes[l.at % p.scenes.length]!; t.mood = this.moods.get(key) ?? 'calm';
-    ids.forEach((id, i) => { const m = t.mark(i); all[i] = this.g.people.add(id as any, { at: m.at, facing: m.facing, voice: voiceOf(p.cast[i]!) } as any); if (id === 'creature_ape') (all[i] as any).object.traverse((o: THREE.Object3D) => { o.userData.hair = PELT; }); }); /* whoever stands in for somebody has the voice of the part */ this.live.set(key, l); t.scene.ready?.(t); return l;
+    ids.forEach((id, i) => { const m = t.mark(i); all[i] = this.g.people.add(id as any, { at: m.at, facing: m.facing, voice: voiceOf(p.cast[i]!) } as any); if (id === 'creature_ape') (all[i] as any).object.traverse((o: THREE.Object3D) => { o.userData.hair = PELT; }); }); /* whoever stands in for somebody has the voice of the part */ this.live.set(key, l); (makesRoom(t), t.scene.ready?.(t)); return l;
   }
   /** Sends them home. */
   strike(key: string): void { const l = this.live.get(key); if (!l) return; l.token++; this.wish.set(key, l.at); this.live.delete(key); for (const p of l.take.all) { (p as any).ride?.(null, 'driver', { climbs: false }); p.remove(); } for (const o of l.take.things) this.g.world.remove(o); if (this.current === l) this.current = null; }
@@ -127,7 +131,7 @@ export class Director {
   private run(l: Live, dt: number, d: number, seen: boolean): void {
     l.since += dt; const { spot, programme } = l.take, t = l.take;
     if (l.state === 'action') { l.long += dt; if (seen && d < 18) l.seen += dt; if (l.since > (t.scene.most ?? 40)) this.cut(l); return; }
-    if (l.state === 'back') { const there = t.all.every((p, i) => !p.alive || (!(p as any).cycling && (p as any).busy !== 'walk') || (!(p as any).cycling && Math.hypot(p.position.x - t.mark(i).at.x, p.position.z - t.mark(i).at.z) < 0.5)); if (!there && l.since < 13) return; t.all.forEach((p, i) => { if (p.alive && !(p as any).seated) p.face(t.mark(i).facing); }); l.state = 'marks'; l.since = 0; t.scene.ready?.(t); return; }
+    if (l.state === 'back') { const there = t.all.every((p, i) => !p.alive || (!(p as any).cycling && (p as any).busy !== 'walk') || (!(p as any).cycling && Math.hypot(p.position.x - t.mark(i).at.x, p.position.z - t.mark(i).at.z) < 0.5)); if (!there && l.since < 13) return; t.all.forEach((p, i) => { if (p.alive && !(p as any).seated) p.face(t.mark(i).facing); }); l.state = 'marks'; l.since = 0; (makesRoom(t), t.scene.ready?.(t)); return; }
     const near = d < (spot.indoors ? 10 : 14), pause = l.asked ? 0.2 : programme.goes ? 0.6 : t.n ? this.rest : 0.8; if (l.since < pause || this.g.time - l.born < 0.6 || (!near && !programme.goes && !this.only) || (!seen && !l.asked && !this.only && !programme.goes)) return; this.action(l);
   }
   /** And ... action. */
@@ -146,7 +150,7 @@ export class Director {
     t.all.forEach((p, i) => { if (!p.alive) return; const m = t.mark(i); p.gait(null); (p as any).crouch = false; (p as any).ready = 0; p.hold(null, 'right'); p.hold(null, 'left'); if ((p as any).riding) return void p.ride(null as any); if ((p as any).cycling) { const off = p.ride(null as any); return void this.g.run(function* () { yield off; if (p.alive) p.goTo(m.at, { near: 0.25 }); }); } if (Math.hypot(p.position.x - m.at.x, p.position.z - m.at.z) > 0.45 || (p as any).seated || (p as any).busy !== 'stand') p.goTo(m.at, { near: 0.25 }); });
   }
   /** Stops what is going on, for something the visitor has asked for: with a cut, as in a film. */
-  private jump(l: Live): void { l.token++; const t = l.take; t.scene = t.programme.scenes[l.at]!; t.all.forEach((p, i) => { const m = t.mark(i); (p as any).ride?.(null, 'driver', { climbs: false }); p.stop(); p.gait(null); p.hold(null, 'right'); p.hold(null, 'left'); (p as any).body.cut?.(); p.position.copy(m.at); p.heading = m.facing; }); t.scene.ready?.(t); l.state = 'marks'; l.since = 0; l.asked = true; }
+  private jump(l: Live): void { l.token++; const t = l.take; t.scene = t.programme.scenes[l.at]!; t.all.forEach((p, i) => { const m = t.mark(i); (p as any).ride?.(null, 'driver', { climbs: false }); p.stop(); p.gait(null); p.hold(null, 'right'); p.hold(null, 'left'); (p as any).body.cut?.(); p.position.copy(m.at); p.heading = m.facing; }); (makesRoom(t), t.scene.ready?.(t)); l.state = 'marks'; l.since = 0; l.asked = true; }
   /** Once more, from the start, at once. */
   again(l = this.current): void { if (!l) return; if (l.state !== 'action') l.at = (l.at + l.take.programme.scenes.length - (l.take.n ? 0 : 1)) % l.take.programme.scenes.length; this.jump(l); }
   /** The next scene of this spot, or a certain one. */

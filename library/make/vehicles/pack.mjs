@@ -68,6 +68,17 @@ function shelves(items, size, gap) {
   return true;
 }
 const image = async (tex) => Buffer.from(tex.getImage());
+/** Paints over what nobody shall see in a picture: a maker's name, a needle that does not move. `holes`: polygons in its pixels. All in there takes the colour of the ground around it; letters and ticks beside it do not count. */
+async function wipe(tex, holes) {
+  const { data, info } = await sharp(await image(tex)).removeAlpha().raw().toBuffer({ resolveWithObject: true }), { width: W, height: H, channels: C } = info, at = (x, y) => (y * W + x) * C, light = ([x, y]) => data[at(x, y)] + data[at(x, y) + 1] + data[at(x, y) + 2];
+  for (const q of holes) {
+    const within = (x, y) => q.reduce((on, [a, b], i) => { const [c, d] = q[(i + 1) % q.length]; return b > y !== d > y && x < a + ((y - b) / (d - b)) * (c - a) ? !on : on; }, false), hole = [], rim = [];
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (within(x + 0.5, y + 0.5)) hole.push([x, y]); else if ([-2, 0, 2].some((i) => [-2, 0, 2].some((j) => within(x + i + 0.5, y + j + 0.5)))) rim.push([x, y]);
+    const mid = rim.map(light).sort((a, b) => a - b)[rim.length >> 1], ground = rim.filter((p) => Math.abs(light(p) - mid) < 60);
+    for (const [x, y] of hole) { const s = [0, 0, 0]; let n = 0; for (const [a, b] of ground) { const w = 1 / ((a - x) ** 2 + (b - y) ** 2); n += w; for (let k = 0; k < 3; k++) s[k] += w * data[at(a, b) + k]; } for (let k = 0; k < 3; k++) data[at(x, y) + k] = Math.round(s[k] / n); }
+  }
+  tex.setImage(await sharp(data, { raw: { width: W, height: H, channels: C } }).png().toBuffer()).setMimeType('image/png');
+}
 
 /** One atlas for a list of materials. Returns how to turn a material's uv into the atlas', and writes the pictures. */
 async function atlas(tris, size, file, weight, extra) {
@@ -148,7 +159,7 @@ function mirror(r) {
 async function make(id, spec) {
   const r = spec.shape ? spec.shape() : await read(path.join(RAW, spec.from + '.glb')), far = spec.shape ? spec.shape(true) : fs.existsSync(path.join(RAW, spec.from + '_lod.glb')) ? await read(path.join(RAW, spec.from + '_lod.glb')) : null;
   if (spec.mirror) { mirror(r); if (far) mirror(far); }
-  spec.build?.(r, far);
+  spec.build?.(r, far); for (const [m, holes] of Object.entries(spec.wipes ?? {})) for (const f of [r, far]) { const tex = f?.doc.getRoot().listMaterials().find((x) => x.getName() === m)?.getBaseColorTexture(); if (tex) await wipe(tex, holes); }
   const groups = {}; for (const t of r.tris) { const p = partOf(t); if (p) (groups[p] ??= []).push(t); else if (/^gauges$/.test(t.node)) (groups.$gauges ??= []).push(t); else if (/^plate/.test(t.node)) (groups['$' + t.node] ??= []).push(t); }
   const farOf = (t) => { const n = t.node, m = t.mat?.getName() ?? ''; return /^glass/.test(m) ? 'far_glass' : /^lamp_/.test(n) ? null : m === 'paint' ? 'far_paint' : 'far_shell'; }, fg = {}; for (const t of far?.tris ?? []) { const p = farOf(t); if (p) (fg[p] ??= []).push(t); }
   // Lamp glass keeps its own small picture inside the outside's atlas.
@@ -176,7 +187,7 @@ async function make(id, spec) {
   if (groups.$gauges) data.gauges = quad(groups.$gauges);
   const dials = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, 'tex/gauges.json'), 'utf8')); for (const k in r.nodes) if (/^needle_/.test(k) && r.nodes[k].extras.a0 !== undefined) {
     const e = r.nodes[k].extras, pv = r.nodes['pivot_' + k.slice(7)] ?? r.nodes[k], m = pv.matrix, side = pv.mirrored ? -1 : 1, z = dir(m, [0, 0, 1]), y = dir(m, [0, 1, 0]); z[0] *= side; y[0] *= side; const like = Object.entries(dials).filter(([, g]) => g[k.slice(7)] && Math.abs((g[k.slice(7)].a0 * Math.PI) / 180 - e.a0) < 0.02 && g[k.slice(7)].v1 === e.v1)[0];
-    (data.needles ??= {})[k.slice(7)] = { at: [m[12], m[13], m[14]].map((x) => round(x)), n: z.map((x) => round(x)), up: y.map((x) => round(x)), a0: round(e.a0), a1: round(e.a1), v0: e.v0, v1: e.v1, unit: e.unit, r: round(like?.[1][k.slice(7)].r ?? 0.4, 3) }; } for (const k of ['front', 'rear']) if (groups['$plate_' + k]) (data.plates ??= {})[k] = quad(groups['$plate_' + k]);
+    (data.needles ??= {})[k.slice(7)] = { at: [m[12], m[13], m[14]].map((x) => round(x)), n: z.map((x) => round(x)), up: y.map((x) => round(x)), a0: round(e.a0), a1: round(e.a1), v0: e.v0, v1: e.v1, unit: e.unit, r: round(like?.[1][k.slice(7)].r ?? 0.4, 3) }; } for (const k of ['front', 'rear']) if (groups['$plate_' + k]) { const all = groups['$plate_' + k], out = all.filter((t) => t.v[0].n[2] * (k === 'front' ? -1 : 1) > 0.5); (data.plates ??= {})[k] = quad(out.length ? out : all); } /* some are thin boxes: only the side one can read */
   for (const k of lamps) { const vs = groups[k], b = box(vs), left = vs.filter((t) => t.v[0].p[0] < 0), right = vs.filter((t) => t.v[0].p[0] >= 0); (data.lamps ??= {})[k.slice(5)] = [left, right].filter((x) => x.length).map((x) => { const q = box(x); return [...q.mid, ...q.size].map((y) => round(y, 3)); }); void b; }
   const solid = box([...(groups.paint ?? []), ...(groups.shell ?? [])]), pb = box(groups.paint ?? groups.shell); data.size = solid.size.map((x) => round(x, 3)); data.body = { lo: pb.lo.map((x) => round(x, 3)), hi: pb.hi.map((x) => round(x, 3)) };
   // Outline seen from above and roof height along the car, for collisions: width and height in ten slices from nose to tail.
