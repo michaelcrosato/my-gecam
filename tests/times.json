@@ -141,5 +141,6 @@
  "words-screen.test.ts": 300,
  "words.test.ts": 1,
  "world.test.ts": 3,
- "moves-missing.test.ts": 12
+ "moves-missing.test.ts": 12,
+ "moves-whole.test.ts": 3
 }

@@ -19,7 +19,7 @@ const busy = (act: string, o: { item?: string; hand?: 'left' | 'right'; on?: [nu
   return {
     step(dt) {
       if (asked(p, task, ACTS[act].upper && !p.leaning ? (p as unknown as { trip: unknown }).trip : task)) return; /* what only the hands do goes on while he walks */ if (o.lounges && !p.leaning && p.speed < 0.1 && (rest -= dt) <= 0) { rest = 20; p.lounge(0.9, 110, o.lounges); } if (p.talking && !o.item) return;
-      if (doing && task?.done && ACTS[act].stands && p.speed < 0.1) { left = Math.min(left, 0.6); task = null; doing = false; } // he has walked off meanwhile
+      if (doing && task?.done && (ACTS[act].stands || !o.on) && p.speed < 0.1) { left = Math.min(left, 0.6); task = null; doing = false; } // he has walked off meanwhile, or was asked for something else: what has no pauses of its own would never begin again
       if ((left -= dt) > 0) return; if (doing && o.off) { doing = false; left = p.rng.range(...o.off); p.lull(); return; } if (p.leaning && !ACTS[act].upper) { left = 2; return; } doing = true; left = o.on ? p.rng.range(...o.on) : 1e9; task = p.act(act, { loop: true });
     },
     end() { if (thing && p.holding(hand) === thing) p.hold(null, hand); },
@@ -112,9 +112,11 @@ export function whim(p: Person, g: Game, r: Random, ran = 0): readonly [act: str
 }
 
 const MOODS: Record<string, string> = { scared: 'cower, shiver or wait', afraid: 'cower, shiver or wait', angry: 'pace or guard', sad: 'sit or stand', happy: 'talk or cheer', tired: 'sit or lean', calm: 'stand', hurt: 'sit or lie', drunk: 'stand' };
-export const habit = (name: string, p: Person, g: Game): Habit => {
+export const habit = (name: string, p: Person, g: Game, where = 'people.add'): Habit => {
   told.set(p, name);
-  if (!(name in HABITS) && !(name in ACTS) && MOODS[name]) fail('people.add', `"${name}" is a mood, not something to do`, `write mood: '${name === 'afraid' ? 'scared' : name}', and perhaps doing: ${MOODS[name].split(/, | or /).filter((h) => h in HABITS).map((h) => `'${h}'`).join(' or ') || "'stand'"}. All things to do: ${Object.keys(HABITS).join(' ')}.`);
+  if (!(name in HABITS) && !(name in ACTS) && MOODS[name]) fail(where, `"${name}" is a mood, not something to do`, `write mood: '${name === 'afraid' ? 'scared' : name}', and perhaps doing: ${MOODS[name].split(/, | or /).filter((h) => h in HABITS).map((h) => `'${h}'`).join(' or ') || "'stand'"}. All things to do: ${Object.keys(HABITS).join(' ')}.`);
   if (!(name in HABITS) && name in ACTS) return busy(name, ACTS[name].stays ? {} : ACTS[name].loops ? { on: [6, 14], off: [2, 6] } : { on: [2.5, 4], off: [3, 9] })(p, g); // every act does as well: again and again, with pauses
-  return choose('people.add', 'thing to do', name, HABITS, 'It is the `doing` option; every `act` name does as well.')(p, g);
+  return choose(where, 'thing to do', name, HABITS, 'It is what somebody is `doing`; every `act` name does as well.')(p, g);
 };
+/** What he has been told to do for good. */
+export const doingOf = (p: Person): string | null => told.get(p) ?? null;

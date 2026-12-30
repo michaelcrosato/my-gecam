@@ -191,6 +191,13 @@ describe('acts that need a thing', () => {
     const l = lab(4), g = l.g, all = Object.keys(ACTS).filter((a) => !ACTS[a].upper && ACTS[a].at !== 'moving' && !ACTS[a].duet && !/^(punch|kick|throw|shove|stab|swing|strike|shot|hit|die|fall|knock)/.test(a)), some = ['wave', 'lean_rail', ...all.filter((_, i) => i % 6 === 0)]; const them = some.map((doing, i) => l.people.add('man_denim_jacket', { at: [(i % 20) * 2, Math.floor(i / 20) * 5], doing } as any)), seen = new Set<string>(); let up = 0, down = 0; them[0].joint('head'); l.run(14, () => { for (const p of them) seen.add(p.busy); const h = Math.max(spot(them[0], 'leftHand').y, spot(them[0], 'rightHand').y); if (h > 1.35) up += 1 / 60; else if (h < 1) down += 1 / 60; }); void g;
     assert.ok(up > 1.5 && down > 1.5, `waves for ${up.toFixed(1)} s and rests for ${down.toFixed(1)} s`); assert.ok(seen.size > some.length / 2, [...seen].join()); assert.throws(() => l.people.add('man_denim_jacket', { at: [0, 9], doing: 'wavee' } as any), /wave/);
   });
+  test('what somebody does until told otherwise can be said later as well: he begins at once, comes back to it after an order, and null ends it', () => {
+    const l = lab(5), p = l.people.add('man_denim_jacket', { at: [0, 0], facing: 180 }), from = p.position.clone(), far = (seconds: number): number => { let d = 0; from.copy(p.position); l.run(seconds, () => { d = Math.max(d, from.distanceTo(p.position)); }); return d; };
+    l.run(0.5); assert.equal(p.doing, null); p.act('arms_folded', { loop: true }); l.run(1); p.doing = 'wander'; assert.equal(p.doing, 'wander'); assert.ok(far(12) > 1.5, 'he does not wait until he has folded his arms long enough');
+    const there = p.goTo([5, 5]); l.run(12); assert.ok(there.done && Math.hypot(p.position.x - 5, p.position.z - 5) < 9); assert.ok(far(24) > 1.5, 'and goes on afterwards'); p.doing = null; assert.equal(p.doing, null); l.run(0.6); assert.ok(far(20) < 0.4, 'he stands there again');
+    assert.throws(() => { p.doing = 'juggle_cats'; }, /person\.doing/);
+    p.doing = 'read'; l.run(4); assert.equal(p.busy, 'read'); const away = p.goTo([p.position.x + 2, p.position.z]); l.run(8); assert.ok(away.done); assert.equal(p.busy, 'read', 'what has no pauses goes on afterwards as well');
+  });
   test('position puts somebody somewhere else at once', () => { const l = lab(5), p = l.people.add('man_denim_jacket', { at: [0, 0], doing: 'stand' }); l.run(1); p.position.copy(l.g.world.point([3, -2])); l.run(0.5); assert.ok(flat(p.position, { x: 3, z: -2 }) < 0.05); p.position.set(-4, 0, 1); l.run(0.5); assert.ok(flat(p.position, { x: -4, z: 1 }) < 0.05); });
 });
 

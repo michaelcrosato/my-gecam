@@ -295,6 +295,7 @@
    "old_man_slow.calm.m2iv8a29e": "old_man_slow.calm.m2iv8a29e.opus",
    "old_man_slow.calm.nirdimyz8": "old_man_slow.calm.nirdimyz8.opus",
    "old_man_slow.calm.ujzyn28iq": "old_man_slow.calm.ujzyn28iq.opus",
+   "old_man_slow.calm.vvng7d7tf": "old_man_slow.calm.vvng7d7tf.opus",
    "old_man_slow.calm.wt7zugxky": "old_man_slow.calm.wt7zugxky.opus",
    "old_man_slow.calm.xcgagqy04": "old_man_slow.calm.xcgagqy04.opus",
    "old_man_slow.loud.1tfp9qozqw": "old_man_slow.loud.1tfp9qozqw.opus",
@@ -497,6 +498,7 @@
    "woman_young.calm.593qt2ps8": "woman_young.calm.593qt2ps8.opus",
    "woman_young.calm.5go8b1okj": "woman_young.calm.5go8b1okj.opus",
    "woman_young.calm.aqaxoqate": "woman_young.calm.aqaxoqate.opus",
+   "woman_young.calm.c82y7lidf": "woman_young.calm.c82y7lidf.opus",
    "woman_young.calm.cc50vfdf5": "woman_young.calm.cc50vfdf5.opus",
    "woman_young.calm.d6zpmsnpi": "woman_young.calm.d6zpmsnpi.opus",
    "woman_young.calm.fekymz5uh": "woman_young.calm.fekymz5uh.opus",
@@ -2343,6 +2345,12 @@
     "text": "Good enough.",
     "seconds": 0.75
    },
+   "old_man_slow.calm.vvng7d7tf": {
+    "voice": "old_man_slow",
+    "how": "calm",
+    "text": "That was the neighbour.",
+    "seconds": 1.22
+   },
    "old_man_slow.calm.wt7zugxky": {
     "voice": "old_man_slow",
     "how": "calm",
@@ -3557,6 +3565,12 @@
     "text": "And relax.",
     "seconds": 0.99
    },
+   "woman_young.calm.c82y7lidf": {
+    "voice": "woman_young",
+    "how": "calm",
+    "text": "You were snoring.",
+    "seconds": 1.12
+   },
    "woman_young.calm.cc50vfdf5": {
     "voice": "woman_young",
     "how": "calm",
@@ -3858,7 +3872,7 @@
     "seconds": 1.28
    }
   },
-  "bytes": 2294653,
+  "bytes": 2302484,
   "licence": "CC0-1.0",
   "author": "rendered for this game with designed voices",
   "source": "tools/lib/voices.mjs"

@@ -75,7 +75,7 @@ export function lineScene(name: string): Scene {
   const m: Move = MOVES[name]!, code = m.code ?? (/partner/.test(m.needs ?? '') ? `june.act('${name}', { with: joe })` : `joe.act('${name}')`), roles = ROLES.filter((r) => new RegExp(`\\b${r}\\b`).test(code)), order = roles.length ? roles : ['joe'];
   return { title: words(name), moves: name, people: order.length, code, most: 26, ready: tidy, *play(t) {
     const g = t.g, began = g.time, who = t.all.slice(0, order.length); yield* LINES[name]!(stageOf(t, order)); // a line that does not wait for its end, or goes round for ever: until they stand still again, but not for ever
-    yield () => g.time - began > 1.2 && (who.every(idle) || g.time - began > (m.stance || m.stays || m.loops || m.gait ? 9 : 16)); yield 0.5;
+    const rounds = who.some((p) => p.doing); /* he has been told to do it for good, and stands still in between */ yield () => g.time - began > 1.2 && ((!rounds && who.every(idle)) || g.time - began > (rounds ? 24 : m.stance || m.stays || m.loops || m.gait ? 9 : 16)); yield 0.5;
   } };
 }
 /** 'walk_against_wind' is 'Walk against wind'. */
@@ -145,13 +145,15 @@ export class Director {
     if (l.state !== 'action') return; const t = l.take, was = t.scene; l.token++; if (l.long > 0.8 && l.seen / l.long > 0.6) { const all = was.moves.split(' '); this.on?.('taken', l, all); for (const m of all) this.filmed.add(m); } this.on?.('cut', l, []); // on the visitor's tape, if he has held the camera on it for most of the time
     l.at = (l.at + 1) % t.programme.scenes.length; this.home(l, was.stays); 
   }
+  /** The take is over for him: what he was told to do for good, or whom he was afraid of; and what he let fall is cleared away. */
+  private over(p: Person): void { if (p.doing) p.doing = null; const q = p as unknown as { mind: object | null; peace(): void; loose: Map<THREE.Object3D, { remove(): void }> }; if (q.mind) q.peace(); for (const [o, body] of q.loose) if (o.parent === this.g.scene) { body.remove(); this.g.world.remove(o); } q.loose.clear(); }
   /** Everybody lets go of what he has and walks back to his mark. */
   private home(l: Live, stays = false): void {
     const t = l.take; t.scene = t.programme.scenes[l.at]!; t.n = 0; l.state = stays ? 'marks' : 'back'; l.since = 0; if (stays) return;
-    t.all.forEach((p, i) => { if (!p.alive) return; const m = t.mark(i); p.gait(null); (p as any).crouch = false; (p as any).ready = 0; p.hold(null, 'right'); p.hold(null, 'left'); if ((p as any).riding) return void p.ride(null as any); if ((p as any).cycling) { const off = p.ride(null as any); return void this.g.run(function* () { yield off; if (p.alive) p.goTo(m.at, { near: 0.25 }); }); } if (Math.hypot(p.position.x - m.at.x, p.position.z - m.at.z) > 0.45 || (p as any).seated || (p as any).busy !== 'stand') p.goTo(m.at, { near: 0.25 }); });
+    t.all.forEach((p, i) => { if (!p.alive) return; const m = t.mark(i); this.over(p); p.gait(null); (p as any).crouch = false; (p as any).ready = 0; p.hold(null, 'right'); p.hold(null, 'left'); if ((p as any).riding) return void p.ride(null as any); if ((p as any).cycling) { const off = p.ride(null as any); return void this.g.run(function* () { yield off; if (p.alive) p.goTo(m.at, { near: 0.25 }); }); } if (Math.hypot(p.position.x - m.at.x, p.position.z - m.at.z) > 0.45 || (p as any).seated || (p as any).busy !== 'stand') p.goTo(m.at, { near: 0.25 }); });
   }
   /** Stops what is going on, for something the visitor has asked for: with a cut, as in a film. */
-  private jump(l: Live): void { l.token++; const t = l.take; t.scene = t.programme.scenes[l.at]!; t.all.forEach((p, i) => { const m = t.mark(i); (p as any).ride?.(null, 'driver', { climbs: false }); p.stop(); p.gait(null); p.hold(null, 'right'); p.hold(null, 'left'); (p as any).body.cut?.(); p.position.copy(m.at); p.heading = m.facing; }); (makesRoom(t), t.scene.ready?.(t)); l.state = 'marks'; l.since = 0; l.asked = true; }
+  private jump(l: Live): void { l.token++; const t = l.take; t.scene = t.programme.scenes[l.at]!; t.all.forEach((p, i) => { const m = t.mark(i); (p as any).ride?.(null, 'driver', { climbs: false }); this.over(p); p.stop(); p.gait(null); p.hold(null, 'right'); p.hold(null, 'left'); (p as any).body.cut?.(); p.position.copy(m.at); p.heading = m.facing; }); (makesRoom(t), t.scene.ready?.(t)); l.state = 'marks'; l.since = 0; l.asked = true; }
   /** Once more, from the start, at once. */
   again(l = this.current): void { if (!l) return; if (l.state !== 'action') l.at = (l.at + l.take.programme.scenes.length - (l.take.n ? 0 : 1)) % l.take.programme.scenes.length; this.jump(l); }
   /** The next scene of this spot, or a certain one. */
