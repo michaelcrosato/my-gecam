@@ -8,6 +8,11 @@ const scene = (s: Scene): Scene => ({ ...s, ready(t) { t.keep.take = {}; for (co
 /** A thing of this scene, made once and put back to where it belongs before every take. */
 function thing(t: Take, name: string, id: string, at: THREE.Vector3, facing = 0): THREE.Object3D { const o: THREE.Object3D = (t.keep[name] ??= t.prop(id, { at: at.clone(), facing })); for (const p of t.all) if (p && (p.holding('right') === o || p.holding('left') === o)) p.hold(null, p.holding('right') === o ? 'right' : 'left'); o.userData.ofLine = true; (t.g.world as any).remove(o); (t.g.world as any).add(o, { at: at.clone(), facing, solid: false }); if (!t.things.includes(o)) t.things.push(o); return o; }
 
+/** Light where a film would put it: by day a corridor without a window is a black hole for this camera. It stays for as long as the spot plays. */
+const light = (t: Take, o: object, at: THREE.Vector3, look: THREE.Vector3): void => { if (t.keep.light) return; const l = (t.g as any).light.lamp({ kind: 'spot', bare: true, soft: 0.8, radius: 0.2, ...o, at, look }); t.g.scene.add(l); t.things.push(l); t.keep.light = l; };
+/** A torch that is on: by itself it only shines after dark. */
+const torch = (p: Take['a'], hand: 'right' | 'left' = 'right'): void => { p.hold('torch' as any, hand); for (const l of p.holding(hand)?.userData.lamps ?? []) l.on = true; };
+
 // ---------------------------------------------------------------- over the rail
 /** The rail that breaks goes back up as it came down: drawn up on its rope, once everybody is on his mark. */
 function rail(t: Take): void {
@@ -148,11 +153,12 @@ const PUSH: Scene = scene({
   },
 });
 const BEHIND_YOU: Scene = scene({
-  title: 'Somebody is behind you', moves: 'startle look_over_shoulder creep_softly hand_over relief thank_you', people: 2, cast: ['guard_old', 'man_hoodie'], marks: [[-0.38, 2.2, 180], [0.35, 3.9, 180]], most: 44, code: "yield joe.act('startle')",
+  title: 'Somebody is behind you', moves: 'startle look_over_shoulder creep_softly look_with_torch hand_over relief thank_you', people: 2, cast: ['guard_old', 'man_hoodie'], marks: [[-0.38, 2.2, 180], [0.35, 3.9, 180]], most: 50, code: "yield joe.act('startle')",
   *play(t) {
-    const { a, b } = t, arm = a.joint('rightUpperArm') as THREE.Object3D, at = new THREE.Vector3(); a.hold('torch' as any); a.gait('followed'); b.gait('softly'); b.lookAt(a); const on = a.goTo(t.at(-0.38, 0.9), { near: 0.2 }); yield 0.4; const after = b.goTo(t.at(0.35, 2.3), { near: 0.2, speed: 0.8 }); yield on; yield* t.both(after, a.act('look_over_shoulder'));
-    const last = a.goTo(t.at(-0.38, -0.6), { near: 0.2 }); yield 0.4; yield* t.both(last, b.goTo(t.at(-0.45, 0.02), { near: 0.12, speed: 0.9 })); yield 0.8; // both stand still, and only one of them knows it
-    a.gait(null); b.gait(null); for (let s = 0; s < 0.6; s += 1 / 60) { b.reach(arm.getWorldPosition(at)); yield; } const fright = a.act('startle'); yield 0.25; b.reach(null); b.act('flinch'); yield fright; a.lookAt(b); yield 0.5; b.hold('wallet' as any); a.hold(null); yield b.act('hand_over', { with: a }); a.lookAt(b); yield 0.3; yield a.act('relief'); yield 0.2; yield a.act('thank_you'); yield 0.3;
+    const { a, b } = t, arm = a.joint('rightUpperArm') as THREE.Object3D, at = new THREE.Vector3(); light(t, { lm: 60000, kelvin: 4300, angle: 58 }, t.at(0.6, -4.4, 2.3), t.at(-0.1, 0.4, 1)); torch(a, 'left'); a.gait('followed'); b.gait('softly'); b.lookAt(a); const on = a.goTo(t.at(-0.38, 0.9), { near: 0.2 }); yield 0.4; const after = b.goTo(t.at(0.35, 2.3), { near: 0.2, speed: 0.8 }); yield on; yield* t.both(after, a.act('look_over_shoulder'));
+    const last = a.goTo(t.at(-0.38, -0.2), { near: 0.2 }); yield 0.4; yield* t.both(last, b.goTo(t.at(-0.45, 0.42), { near: 0.12, speed: 0.9 })); yield 0.8; // both stand still, and only one of them knows it
+    a.gait(null); b.gait(null); for (let s = 0; s < 0.6; s += 1 / 60) { b.reach(arm.getWorldPosition(at)); yield; } const fright = a.act('startle', { hand: 'right' }); yield 0.25; b.reach(null); b.act('flinch'); yield fright; a.lookAt(b); yield a.goTo(t.at(0.45, -1.4), { near: 0.12, facing: b } as any); yield a.face(b); b.hold('wallet' as any); a.act('look_with_torch', { hand: 'left', seconds: 2.4 } as any); yield 1.9; // he has leapt as far as he did, and keeps his distance
+    yield b.act('hand_over', { with: a }); a.lookAt(b); yield 0.3; b.lookAt(null); const off = b.goTo(t.at(0.2, 3.6), { near: 0.3 }); yield a.act('thank_you'); a.lookAt(null); yield a.face(t.g.player as any); yield a.act('relief'); yield off;
   },
 });
 const HOW: Scene = scene({
@@ -166,7 +172,7 @@ const HOW: Scene = scene({
 const COAT_STAND: Scene = scene({
   title: 'The new coat stand', moves: 'stand_frozen look_with_torch dust_off', people: 2, cast: ['police_detective', 'man_waistcoat'], marks: [[-1.4, 0.6, 20], [-2.1, -0.9, -90]], most: 50, code: "joe.act('stand_frozen')",
   *play(t) {
-    const { a, b } = t, hand = a.joint('leftHand') as THREE.Object3D, at = new THREE.Vector3(); a.hold('torch' as any); b.hold('hat_fedora' as any); a.gait('softly'); yield a.goTo(t.at(0.0, 0.6), { near: 0.2 }); a.gait(null); a.act('look_with_torch'); yield 4; a.act('stand_frozen', { loop: true }); yield 0.3; yield b.goTo(t.at(0.5, -0.6), { near: 0.3 }); b.lookAt(a); yield b.goTo(t.at(0.75, 0.15), { near: 0.15 }); yield b.face(a); yield 0.6;
+    const { a, b } = t, hand = a.joint('leftHand') as THREE.Object3D, at = new THREE.Vector3(); torch(a); b.hold('hat_fedora' as any); a.gait('softly'); yield a.goTo(t.at(0.0, 0.6), { near: 0.2 }); a.gait(null); a.act('look_with_torch'); yield 4; a.act('stand_frozen', { loop: true }); yield 0.3; yield b.goTo(t.at(0.5, -0.6), { near: 0.3 }); b.lookAt(a); yield b.goTo(t.at(0.75, 0.15), { near: 0.15 }); yield b.face(a); yield 0.6;
     for (let s = 0; s < 0.7; s += 1 / 60) { b.reach(hand.getWorldPosition(at)); yield; } const hat = b.holding('right'); b.hold(null); a.hold(hat ?? ('hat_fedora' as any), 'left'); b.reach(null); yield 0.4; yield b.act('dust_off'); b.lookAt(null); yield b.goTo(t.at(0.4, -0.8), { near: 0.3 }); yield b.goTo(t.at(-2.1, -0.9), { near: 0.3 }); yield 0.7; a.lookAt(t.g.player as any); yield 1.6;
   },
 });

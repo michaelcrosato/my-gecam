@@ -15,7 +15,7 @@ type Side = 'left' | 'right';
 export type Shape = 'tip' | 'open' | 'flat' | 'rest' | 'fist' | 'point' | 'tips' | 'tube' | 'hook' | 'shake' | 'pinch' | 'thumb' | 'knob' | 'bar' | 'pull' | 'along' | 'five' | 'two' | 'three' | 'four' | 'quote' | 'okay' | 'call' | 'bit' | 'bunch' | 'beak' | 'jaw' | 'claw' | 'ell' | 'crossed';
 /**
  * Where a hand goes. On his own body: 'brow' 'eyes' 'crown' 'ear' 'cheek' 'nose' 'lips' 'chin' 'nape' 'throat' 'heart' 'shoulder' (the other one) 'elbow' (the other one) 'wrist' (the other one) 'belly' 'belt' 'hip' 'pocket' 'seam' 'back' 'thigh' 'knee'
- * 'hand' (the other one). 'skin': where and how the recording has the hand, only moved in or out until it lies on his own skin or clothes, whoever he is; 'face': the same for head and neck alone (rubbing, scratching, coughing). On the partner: 'their hand', 'their left shoulder', 'their back' ... (see THEIRS in touch.ts). 'on': what the movement is done at. 'here': where the recording has it, only the fingers close as told. Or a place before him, in arm's lengths from the shoulder of that arm: [outwards, up, ahead].
+ * 'hand' (the other one). 'skin': where and how the recording has the hand, only moved in or out until it lies on his own skin or clothes, whoever he is; 'face': the same for head and neck alone (rubbing, scratching, coughing). On the partner: 'their hand', 'their left shoulder', 'their back' ... (see THEIRS in touch.ts). 'on': what the movement is done at; 'on bow': the part or place of it that has this name, wherever it goes. 'here': where the recording has it, only the fingers close as told. Or a place before him, in arm's lengths from the shoulder of that arm: [outwards, up, ahead].
  */
 export type Spot = string | readonly [out: number, up: number, ahead: number];
 /**
@@ -162,10 +162,11 @@ export interface Act {
   /** With `pole`, where both hands are close together (golf, baseball): the way to its business end in the axes of the hand that holds it; that hand alone leads. */ rod?: readonly [x: number, y: number, z: number];
   /** With `pole`: 1 if the thumb points to the business end, -1 if away, for the hand nearer to it and the one at the end. Otherwise as the thing says. */ thumbs?: readonly [near: 1 | -1, rear: 1 | -1];
   /** What he holds or takes is a box in both arms: it hangs level between his hands as they are, whatever its size, stands where it stands until `takes`, and on what is under it at `lays`. `spot`: where it stands when it begins. */ crate?: boolean;
-  /** What he does to the thing he does it at: from this second on its own `userData.work` goes to that amount, at once or within so many seconds: the nail goes in blow by blow, the log falls apart. At the wheel of a car: from then on the horn, for so many seconds. */ works?: readonly (readonly [at: number, amount: number, seconds?: number])[];
+  /** What he does to the thing he does it at: from this second on its own `userData.work` goes to that amount, at once or within so many seconds: the nail goes in blow by blow, the log falls apart. `part`: which of its works, if it has several: first the ribbon, then the lid. At the wheel of a car: from then on the horn, for so many seconds. */ works?: readonly (readonly [at: number, amount: number, seconds?: number, part?: string])[];
   /** It begins on the ground: whoever lies there goes over into it as he lies, whoever stands goes down first, by this movement. */ lain?: string;
   /** From this second on `thing` is in his hand, out of a holster or a pocket, and stays there when he is done. */ pulls?: number;
   /** At this second of it he is on his knees: whoever kneels already begins there. */ kneeling?: number;
+  /** With `bed`: whoever lies in bed already begins at this second of it: the way to bed is behind him. */ abed?: number;
   /** Is in the other hand meanwhile: fork and knife, bottle and glass, pad and pen. */ thing2?: string;
   /** Holds `thing` the other way round: the end that works comes out at the little finger. A spoon in a bowl, a dagger, a ski stick. */ down?: boolean;
   /** So high over the floor was the table, the counter, the bench at which it was recorded, metres, on people whose hips are 0.895 m high. The hands go up or down with the one that is there now. */ top?: number;

@@ -3,7 +3,7 @@ import { swing } from './keys.ts';
 import type { Touch } from './moves/kinds.ts';
 import { J } from './rig.ts';
 import { toSkin } from './skin.ts';
-import { bring, HAND, hold, type Hold, type Laid, laid, lay, theirs } from './touch.ts';
+import { bring, HAND, hold, type Hold, type Laid, laid, lay, theirs, wished } from './touch.ts';
 
 type Side = 'left' | 'right';
 /** Seconds in which a hand leaves the recording for what it touches, and in which it comes back. A blow is over at once, and nothing slows it down on its way. */
@@ -19,9 +19,9 @@ const MEETS = /^their (left |right )?hand$/, way = new Float64Array(3), goal = n
  * If an arm is too short for it the trunk goes along.
  */
 export class Touching implements Worker {
-  layer: Layer; private readonly touches: readonly Touch[]; private readonly mate: Body | null; private readonly on: ((side: Side, out: Hold) => boolean) | null;
+  layer: Layer; private readonly touches: readonly Touch[]; private readonly mate: Body | null; private readonly on: ((side: Side, out: Hold, part?: string) => boolean) | null;
   private readonly now: { side: Side; w: number; at: Laid; /** Its record says where the elbow goes: then nothing else decides, and an arm that is nearly straight does not flip. */ firm?: boolean; /** Metres that the trunk helps just now. */ bends: number; /** The other hand comes to meet it half-way: that place goes down with whoever stoops for it, and he would go after it. One turn is enough there. */ meets?: boolean; /** It is on somebody else, who moves. */ theirs?: boolean }[] = [{ side: 'left', w: 0, at: laid(), bends: 0 }, { side: 'right', w: 0, at: laid(), bends: 0 }]; private readonly both = { left: hold(), right: hold() }; private hold = this.both.left; private come = 0; private gone = 1; private leaving = false;
-  constructor(layer: Layer, touches: readonly Touch[], mate: Body | null, on: ((side: Side, out: Hold) => boolean) | null = null) { this.layer = layer; this.touches = touches; this.mate = mate; this.on = on; }
+  constructor(layer: Layer, touches: readonly Touch[], mate: Body | null, on: ((side: Side, out: Hold, part?: string) => boolean) | null = null) { this.layer = layer; this.touches = touches; this.mate = mate; this.on = on; }
   /** From where the recording has a hand to the skin it is drawn to, as far as it has come; and the time that has passed for it. */ private readonly drawn = { left: new Float64Array(3), right: new Float64Array(3) }; private dt = 0; private tick = 0;
   /** Lets go of everything, softly. */
   leave(): void { this.leaving = true; }
@@ -37,6 +37,9 @@ export class Touching implements Worker {
     const spot = q[3]; if (spot === 'here') { const j = J[`${side}Hand`]!; for (let k = 0; k < 3; k++) out.at[k] = b.sk.P[j * 3 + k]!; for (let k = 0; k < 4; k++) out.turn[k] = b.sk.Q[j * 4 + k]!; out.shape = q[4] ?? 'flat'; out.free = true; return true; } out.free = out.own = false;
     if (spot === 'skin' || spot === 'face') { if (!toSkin(b, side, spot === 'face' ? 'head' : 'all', true, way)) way.fill(0); const by = this.drawn[side], dt = this.tick, far = Math.hypot(way[0]! - by[0]!, way[1]! - by[1]!, way[2]! - by[2]!), step = dt > 0.2 ? 1 : Math.min(1 - Math.exp(-dt * 20), (DRAWN * dt) / Math.max(far, 1e-6)); let any = 0; for (let k = 0; k < 3; k++) any += Math.abs((by[k]! += (way[k]! - by[k]!) * step)); if (any < 1e-4) return false; const j = J[`${side}Hand`]!; for (let k = 0; k < 3; k++) out.at[k] = b.sk.P[j * 3 + k]! + by[k]!; for (let k = 0; k < 4; k++) out.turn[k] = b.sk.Q[j * 4 + k]!; out.own = true; return true; }
     if (spot === 'on') { this.hold.shape = q[4] ?? 'flat'; this.hold.turns = false; this.hold.elbow.set(0, 0, 0); if (!this.on?.(side, this.hold)) return false; if (q[4]) this.hold.shape = q[4]; bring(b, this.hold, side, out); return true; }
+    if (typeof spot === 'string' && spot.startsWith('on ')) { // a part of the thing that has a name, wherever that goes: the bow of a present, the edge of its lid
+      const h = this.hold; h.shape = q[4] ?? 'pinch'; h.turns = false; h.elbow.set(0, 0, 0); if (!this.on?.(side, h, spot.slice(3))) return false; if (q[4]) h.shape = q[4]; if (q[5]) wished(b, side, h, q[5], spot); bring(b, h, side, out); return true;
+    }
     if (typeof spot === 'string' && spot.startsWith('their ')) { if (!this.mate || !theirs(b, side, this.mate, spot, q[4], this.hold, q[5])) return false; bring(b, this.hold, side, out); return true; }
     return lay(b, side, spot, q[4], q[5], out);
   }

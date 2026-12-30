@@ -133,7 +133,7 @@ function onThem(me: Body, my: Side, them: Body, name: string, shape: Shape | und
 }
 /** A hand on somebody else, turned or shifted as its record says, in the directions of the one whose hand it is. */
 const ONCLOTH = /(back|waist|chest|belly|side|hip)$/;
-function wished(b: Body, side: Side, h: Hold, turn: Turn | undefined, name: string): void {
+export function wished(b: Body, side: Side, h: Hold, turn: Turn | undefined, name: string): void {
   if (!turn) return; const yaw = facingOf(b), M = b.root.matrixWorld.elements, to = (v: T3, k: number, out: Vector3) => { level(yaw, side, v, a3); return out.set((M[0]! * a3[0]! + M[8]! * a3[2]!) * k, a3[1]! * k, (M[2]! * a3[0]! + M[10]! * a3[2]!) * k); };
   if (turn.fingers) to(turn.fingers, 1, h.fingers).normalize(); if (turn.palm) to(turn.palm, 1, h.palm).normalize(); if (turn.elbow) to(turn.elbow, 1, h.elbow); if (turn.off && !ONCLOTH.test(name)) h.at.add(to(turn.off, sizeOf(b), vd)); else if (turn.off?.[2]) h.at.addScaledVector(h.palm, turn.off[2]! * sizeOf(b)); h.turns = true;
 }

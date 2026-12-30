@@ -24,10 +24,14 @@ export class OnPole implements Worker {
   private palm(b: Body, s: Side, out: Float64Array): void { const j = J[s + 'Hand'], f = s === 'left' ? -1 : 1; axisOf(b.sk.Q, j * 4, PALM[0]! * f, PALM[1]!, PALM[2]!, out); for (let i = 0; i < 3; i++) out[i] += b.sk.P[j * 3 + i]!; }
   /** Turns a hand, the shortest way, until a rod along `d` lies in it, and keeps the palm at `p`. */
   private set(b: Body, s: Side, p: Float64Array, d: Float64Array, sign: number, w: number): void {
-    const j = J[s + 'Hand'], f = s === 'left' ? -1 : 1, Q = b.sk.Q; axisOf(Q, j * 4, ROD[0]! * f, ROD[1]!, ROD[2]!, a3); between(q4, a3[0]!, a3[1]!, a3[2]!, d[0]! * sign, d[1]! * sign, d[2]! * sign); qmul(r4, 0, q4, 0, Q, j * 4); axisOf(r4, 0, PALM[0]! * f, PALM[1]!, PALM[2]!, a3); for (let i = 0; i < 3; i++) at[i] = p[i]! - a3[i]!; b.put(s, at, r4, none, 0, w); b.curl(s, 'tube', w);
+    const j = J[s + 'Hand'], f = s === 'left' ? -1 : 1, Q = b.sk.Q; axisOf(Q, j * 4, ROD[0]! * f, ROD[1]!, ROD[2]!, a3); between(q4, a3[0]!, a3[1]!, a3[2]!, d[0]! * sign, d[1]! * sign, d[2]! * sign); qmul(r4, 0, q4, 0, Q, j * 4); axisOf(r4, 0, PALM[0]! * f, PALM[1]!, PALM[2]!, a3); for (let i = 0; i < 3; i++) at[i] = p[i]! - a3[i]!; b.put(s, at, r4, none, 0, w); b.curl(s, 'tube', w); this.kept[s].at.set(at); this.kept[s].turn.set(r4);
   }
+  private had = false; private readonly kept = { left: { at: new Float64Array(3), turn: new Float64Array(4) }, right: { at: new Float64Array(3), turn: new Float64Array(4) } };
   hands(b: Body): void {
-    if (this.w < 0.003 || b.held[this.main] !== this.held) return; this.palm(b, this.main, p1); this.palm(b, this.other, p2); let l = 0; for (let i = 0; i < 3; i++) { d3[i] = p1[i]! - p2[i]!; l += d3[i]! * d3[i]!; } l = Math.sqrt(l) || 1; for (let i = 0; i < 3; i++) d3[i]! /= l;
+    if (this.w < 0.003) return; if (b.held[this.main] !== this.held) { // a broom he was only lent is gone before his hands have let go: they do so from where they had it last
+      if (!this.want && this.had && !b.held[this.main]) for (const s of [this.main, this.other]) { const k = this.kept[s]; b.put(s, k.at, k.turn, none, 0, this.w); b.curl(s, 'tube', this.w); } return;
+    }
+    this.had = true; this.palm(b, this.main, p1); this.palm(b, this.other, p2); let l = 0; for (let i = 0; i < 3; i++) { d3[i] = p1[i]! - p2[i]!; l += d3[i]! * d3[i]!; } l = Math.sqrt(l) || 1; for (let i = 0; i < 3; i++) d3[i]! /= l;
     let far = Math.min(this.span[1] - this.slid, Math.max(this.span[0], l)); if (this.floor) this.down(far); if (this.slid) this.held.object.position.copy(this.home).addScaledVector(this.along, this.slid * this.w); if (this.floor || Math.abs(far - l) > 0.002) for (let i = 0; i < 3; i++) p2[i] = p1[i]! - d3[i]! * far; // the other hand stays on the handle
     this.set(b, this.main, p1, d3, this.thumbs[0], this.w); this.set(b, this.other, p2, d3, this.thumbs[1], this.w); void v;
   }
