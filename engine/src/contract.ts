@@ -198,7 +198,8 @@ export interface PeoplePart extends System {
   add(id: string, o: { at: Place; facing?: Facing | Target; name?: string; voice?: string; mood?: Mood; doing?: string; holds?: string; health?: number; seed?: string; signed?: boolean; like?: Person }): Person;
   readonly all: readonly Person[];
   /** Background people who walk about, stand and talk; a shot scatters them. `look`: what they all face, for those who watch or cheer. */
-  crowd(o: { area: Area; count: number; ids?: readonly string[]; doing?: 'walk' | 'stand' | 'cheer' | 'sit'; look?: Place }): Object3D;
+  /** `seats`: the middles of the tops of what they sit on, a grandstand's, instead of an area. What comes back has `userData.tell('sit' | 'stand' | 'cheer' | 'clap' | 'stop' | 'go' | 'back', (at, i) => boolean)`: for all of them, or for some. */
+  crowd(o: { area?: Area; seats?: readonly Place[]; count: number; ids?: readonly string[]; doing?: 'walk' | 'stand' | 'cheer' | 'sit'; look?: Place }): Object3D;
   /** The nearest living person, for example to `g.player.position`. */
   nearest(to: Vector3, o?: { within?: number; except?: readonly Person[] }): Person | null;
 }

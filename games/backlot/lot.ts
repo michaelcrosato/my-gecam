@@ -32,7 +32,7 @@ export interface Lot {
   readonly sets: Record<string, SetInfo>; readonly spots: Record<string, Spot>; readonly things: Record<string, LotThing>;
   /** Wooden ducks, one or two in every set, for whoever looks for them. */
   readonly ducks: readonly THREE.Object3D[];
-  /** Where a visitor begins: outside the gate. */
+  /** Where a visitor begins: outside the gate, or before the first set if there is no gate. */
   readonly start: THREE.Vector3; readonly facing: number;
   /** The set somebody stands in, or the one he is nearest to. */
   near(p: THREE.Vector3): SetName;
@@ -95,5 +95,5 @@ export function* lot(g: Game, o: { only?: SetName | readonly SetName[] } = {}): 
   const houses = Object.values(shared.houses) as { roomAt(p: THREE.Vector3): string | null }[], where = new Map(list.map((s) => [s, houses.map((h) => h.roomAt(s.at)).join()])), least = (s: Spot, q: Spot): number => (s.with.to || q.with.to ? 1.5 : where.get(s) !== where.get(q) ? 1.9 : 3.5);
   for (const s of list) for (const q of list) if (s !== q && Math.abs(s.at.y - q.at.y) < 1.6 && apart(s, q) < least(s, q)) s.near.push(q.key);
   const off = (r: Rect4, p: THREE.Vector3): number => Math.hypot(Math.max(r[0] - p.x, 0, p.x - r[2]), Math.max(r[1] - p.z, 0, p.z - r[3]));
-  return { sets, spots, things, ducks, start: new THREE.Vector3(-44, 0, 70.5), facing: 0, near: (p) => { let best: SetName = only[0]!, least = Infinity; for (const s of [...only].reverse()) for (const r of PLAN[s].ground) { const d = off(r, p); if (d < least) { least = d; best = s; } } return best; } };
+  const first = sets[only[0]!]!; return { sets, spots, things, ducks, start: only.includes('gate') ? new THREE.Vector3(-44, 0, 70.5) : first.entry.clone(), facing: only.includes('gate') ? 0 : first.facing, near: (p) => { let best: SetName = only[0]!, least = Infinity; for (const s of [...only].reverse()) for (const r of PLAN[s].ground) { const d = off(r, p); if (d < least) { least = d; best = s; } } return best; } };
 }

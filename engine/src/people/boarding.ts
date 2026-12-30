@@ -1,7 +1,8 @@
-import { Matrix4, Quaternion, Vector3 } from 'three/webgpu';
+import { Object3D, Quaternion, Vector3 } from 'three/webgpu';
 import type { Done, Game } from '../contract.ts';
 import type { Car } from '../vehicles/car.ts';
-import type { CarDoor, P3, SeatName } from '../vehicles/doors.ts';
+import type { CarDoor, Gap, P3, SeatName } from '../vehicles/doors.ts';
+import type { Grip, Moving } from '../world/moving.ts';
 import type { Body, Layer, Worker } from './body.ts';
 import { OnHandle } from './handle.ts';
 import { swing } from './keys.ts';
@@ -11,18 +12,32 @@ import { axisAngle, J } from './rig.ts';
 type Side = 'left' | 'right';
 const RAD = Math.PI / 180, SIDES = ['left', 'right'] as const, clamp = (x: number, a: number, b: number) => (x < a ? a : x > b ? b : x), lerp = (a: number, b: number, t: number) => a + (b - a) * t, wrap = (a: number) => ((((a + 180) % 360) + 360) % 360) - 180, smooth = (x: number) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
 const TRUNK = [J.spine, J.chest, J.upperChest, J.neck], turns = new Float64Array(16), e4 = new Float64Array(4);
-const UP = new Vector3(0, 1, 0), va = new Vector3(), vb = new Vector3(), qa = new Quaternion(), qb = new Quaternion(), M = new Matrix4();
-/** Where hips and seat meet in the recordings of people who sit down on a chair: that high. */
+const UP = new Vector3(0, 1, 0), va = new Vector3(), vb = new Vector3(), qa = new Quaternion(), v3 = [0, 0, 0];
 /** How far he opens it: as far as he needs, and no further than his arm gets it back from the seat. */
 const OPEN = 0.8;
+/** Where hips and seat meet in the recordings of people who sit down on a chair: that high. */
 const CHAIR = 0.46;
+/** A floor higher than this over the ground is climbed onto; into everything lower one sits down backwards, and takes the legs in after. */
+const HIGH = 0.45;
+
+/** Something that stands still and that a hand holds on to on the way: the post of a roof, the rim of the wheel, the pull on a door that is open. */
+const NOWHERE = new Object3D(), still = (find: (from: Vector3, out: Grip) => void): Moving => ({ kind: 'rail', object: NOWHERE, amount: 0, hand: null, locked: false, seconds: 0, stand: (at) => ({ at, facing: 0, hand: 'left' }), grip: (from, out) => { find(from, out); return out; }, noise() {} });
+/** A smooth way through places in a row, each with the moment when he is there. He sets off and comes to rest gently. */
+function through(keys: readonly (readonly number[])[], u: number, out: number[] = v3): number[] {
+  let i = 0; while (i < keys.length - 2 && keys[i + 1]![0]! < u) i++; const a = keys[i]!, b = keys[i + 1]!, h = b[0]! - a[0]!, t = clamp((u - a[0]!) / h, 0, 1), p = keys[i - 1], n = keys[i + 2], t2 = t * t, t3 = t2 * t;
+  for (let k = 1; k < a.length; k++) { const da = p ? (b[k]! - p[k]!) / (b[0]! - p[0]!) : 0, db = n ? (n[k]! - a[k]!) / (n[0]! - a[0]!) : 0; out[k - 1] = (2 * t3 - 3 * t2 + 1) * a[k]! + (t3 - 2 * t2 + t) * h * da + (3 * t2 - 2 * t3) * b[k]! + (t3 - t2) * h * db; } return out;
+}
+/** A foot goes from one place to another, in the car's space, between two moments; `over`: so high it lifts itself over what lies between. */
+type Stride = readonly [from: number, to: number, a: P3, b: P3, over: number];
+/** The way up into a high cab or onto the floor of a cart, 0 on the ground .. 1 in the seat, in the car's own space: his hips; his heading, degrees to the right of the car's; how far he bows; and his feet. */
+interface Way { hips: number[][]; yaw: number[][]; bow: number[][]; feet: Record<Side, Stride[]>; /** Seconds it takes. */ seconds: number }
 
 /** Feet on their way over the threshold, trunk and head under the edge of the roof. */
 class Climb implements Worker {
   /** In the world: where the ankles are, and how much that counts against what the recording does. */
   readonly foot = { left: new Vector3(), right: new Vector3() }; readonly w = { left: 0, right: 0 }; readonly pitch = { left: 0, right: 0 };
   trunk: number[] = [0, 0, 0]; head: number[] = [0, 0, 0]; gone = false;
-  /** Where the joint of his head is to be, in the car's own space, and how much that counts: his trunk leans that way from the hips up. */ readonly to = new Vector3(); aim = 0; private readonly car: Car; constructor(car: Car) { this.car = car; }
+  /** Where the joint of his head is to be, in the car's own space, and how much that counts: his trunk leans that way from the hips up. */ readonly to = new Vector3(); aim = 0; /** Where his hips are, in the car's space, for as long as nothing else carries him. */ readonly hips = new Vector3(); held = 0; private readonly car: Car; constructor(car: Car) { this.car = car; }
   lean(b: Body): void {
     if (this.aim < 0.003) return; const sk = b.sk, P = sk.P, s = J.spine * 3, h = J.head * 3; this.car.object.localToWorld(va.copy(this.to)).applyMatrix4(b.back); const tx = va.x - P[s], ty = va.y - P[s + 1], tz = va.z - P[s + 2];
     for (let i = 0; i < 4; i++) { // four joints share it, so it takes a few turns until the head is on that line
@@ -33,7 +48,8 @@ class Climb implements Worker {
   busy(): boolean { return false; }
   hands(): void {}
   legs(b: Body): void {
-    const P = b.sk.P; for (const s of SIDES) { const w = this.w[s]; if (w < 0.003) continue; const j = J[s + 'Foot'] * 3, a = J[s + 'UpperLeg'], k = J[s + 'LowerLeg']; va.copy(this.foot[s]).applyMatrix4(b.back); const x = lerp(P[j], va.x, w), y = lerp(P[j + 1], va.y, w), z = lerp(P[j + 2], va.z, w), h = a * 3; b.sk.reach(a, k, J[s + 'Foot'], x, y, z, P[h] + (s === 'left' ? 0.12 : -0.12), P[h + 1] + 0.35, P[h + 2] + 0.8, 0.75 * w); }
+    const P = b.sk.P; if (this.held > 0.003) { this.car.object.localToWorld(va.copy(this.hips)).applyMatrix4(b.back); for (const [i, x] of [va.x, va.y, va.z].entries()) P[i] = (b.sk.hips[i]! += (x - P[i]!) * this.held); b.sk.below(0); }
+    for (const s of SIDES) { const w = this.w[s]; if (w < 0.003) continue; const j = J[s + 'Foot'] * 3, a = J[s + 'UpperLeg'], k = J[s + 'LowerLeg']; va.copy(this.foot[s]).applyMatrix4(b.back); const x = lerp(P[j], va.x, w), y = lerp(P[j + 1], va.y, w), z = lerp(P[j + 2], va.z, w), h = a * 3; b.sk.reach(a, k, J[s + 'Foot'], x, y, z, P[h] + (s === 'left' ? 0.12 : -0.12), P[h + 1] + 0.35, P[h + 2] + 0.8, 0.75 * w); }
   }
 }
 
@@ -48,21 +64,24 @@ export class FeetIn implements Worker {
 
 /**
  * Into a car and out of it, as people do: up to the door, hand on the handle, the door swings; round with his back to the seat, down with the head low, one leg after the other over the threshold, and the door is drawn shut from inside. Out: the
- * same the other way round, and from outside he pushes it shut. All places are the car's own (vehicles/doors.ts), so it fits a sports car and a van.
+ * same the other way round, and from outside he pushes it shut. Where the floor is high, or nothing but floor lies before the seat, he climbs: a foot on the step, both hands on what is there, up, in and down; and backwards out of it again. All places are
+ * the car's own (vehicles/doors.ts), so it fits a sports car, a lorry and a golf cart.
  */
 export class Boarding implements Done {
   done = false; /** He stands by his own strength no more, or not yet: the car says where he is. */ holds = false;
   readonly car: Car; readonly door: CarDoor; readonly seat: SeatName; readonly out: boolean; private readonly g: Game; private readonly p: Person;
-  private back_: number | null = null; private last = -1; private stage: 'goes' | 'turns' | 'takes' | 'opens' | 'steps' | 'sits' | 'swings' | 'reaches' | 'shuts' | 'settles' | 'rises' | 'clears' = 'goes'; private t = 0; private all = 0; private way: Done | null = null; private hand: OnHandle | null = null; private readonly climb: Climb; private layer: Layer | null = null;
-  private readonly at = new Vector3(); private h = 0; private readonly from: { p: Vector3; q: Quaternion } = { p: new Vector3(), q: new Quaternion() }; private readonly to: { p: Vector3; q: Quaternion } = { p: new Vector3(), q: new Quaternion() }; private readonly feet = { left: new Vector3(), right: new Vector3() }; private readonly inside = { left: new Vector3(), right: new Vector3() }; private readonly shuts: boolean; private readonly s: -1 | 1; private low = 0; private leaf = 0; private taken = 0; private readonly brisk: number;
-  constructor(g: Game, p: Person, car: Car, door: CarDoor, o: { out: boolean; shuts: boolean; brisk?: number }) {
-    this.g = g; this.p = p; this.car = car; this.door = door; this.seat = door.seat!.name; this.out = o.out; this.shuts = o.shuts; this.s = door.side as -1 | 1; this.brisk = o.brisk ?? 1; this.climb = new Climb(car); p.body.workers.push(this.climb);
-    if (o.out) { this.holds = true; this.stage = 'reaches'; this.grab(this.outer, 0.4); return; }
-    const s = door.stand(p.position); this.at.copy(s.at); this.h = s.facing; this.way = p.position.distanceTo(this.at) > 0.25 ? p.goesTo(this.at, 0.2) : null; if (door.isOpen) this.stage = 'goes';
+  private back_: number | null = null; private last = -1; private stage: 'goes' | 'turns' | 'takes' | 'opens' | 'steps' | 'sits' | 'swings' | 'climbs' | 'reaches' | 'shuts' | 'settles' | 'rises' | 'clears' = 'goes'; private t = 0; private all = 0; private way: Done | null = null; private hand: OnHandle | null = null; private readonly climb: Climb; private layer: Layer | null = null;
+  private readonly at = new Vector3(); private h = 0; private readonly from: { p: Vector3; q: Quaternion } = { p: new Vector3(), q: new Quaternion() }; private readonly to: { p: Vector3; q: Quaternion } = { p: new Vector3(), q: new Quaternion() }; private readonly feet = { left: new Vector3(), right: new Vector3() }; private readonly inside = { left: new Vector3(), right: new Vector3() }; private readonly shuts: boolean; private readonly s: -1 | 1; private low = 0; private leaf = 0; private taken = 0; private readonly brisk: number; /** He climbs, and this is how. */ private readonly high: boolean; private readonly gap: Gap | null; private up: Way | null = null; private other: OnHandle | null = null; private u = 0;
+  constructor(g: Game, p: Person, car: Car, by: CarDoor | Gap, o: { out: boolean; shuts: boolean; brisk?: number }) {
+    const door = by as CarDoor; this.gap = by.kind === 'gap' ? by : null; this.high = !!this.gap || !!door.foothold || door.sill!.floor > HIGH; this.g = g; this.p = p; this.car = car; this.door = door; this.seat = door.seat!.name; this.out = o.out; this.shuts = o.shuts && !this.gap; this.s = door.side as -1 | 1; this.brisk = o.brisk ?? 1; this.climb = new Climb(car); p.body.workers.push(this.climb);
+    if (o.out) { this.holds = true; if (this.gap) { this.stage = 'climbs'; this.climbs(); } else { this.stage = 'reaches'; this.grab(this.outer, 0.4); } return; }
+    if (this.gap) this.beside(); else { const s = door.stand(p.position); this.at.copy(s.at); this.h = s.facing; } this.way = p.position.distanceTo(this.at) > 0.25 ? p.goesTo(this.at, 0.2) : null; if (door.isOpen) this.stage = 'goes';
   }
   /** The hand on the side of the door, for somebody who sits there and looks ahead. */
   private get outer(): Side { return this.s < 0 ? 'left' : 'right'; }
-  private grab(side: Side, go: number): void { if (this.hand) this.hand.want = 0; const h = new OnHandle(this.p.body, this.door, side, this.p.position); h.go = go / this.brisk; h.help = 0.42; this.p.body.workers.push(h); this.hand = h; }
+  /** `inner`: by what is on the inside of the door, though he may stand outside. */
+  private grab(side: Side, go: number, inner = false): void { this.hand = this.takes(side, inner ? still((from, out) => { this.door.grip(from, out, this.door.amount, true); }) : this.door, go, this.hand); if (!inner) this.hand.help = 0.42; }
+  private takes(side: Side, m: Moving, go: number, was: OnHandle | null): OnHandle { if (was) was.want = 0; const h = new OnHandle(this.p.body, m, side, this.p.position); h.go = go / this.brisk; h.help = 0.14; this.p.body.workers.push(h); return h; }
   private world(q: P3, out: Vector3): Vector3 { return this.car.object.localToWorld(out.set(q[0], q[1], q[2])); }
   /** The heading of somebody in the car who looks so many degrees to the right of where it goes. */
   private heading(right: number): number { const e = this.car.object.matrixWorld.elements; return Math.atan2(-e[8]!, e[10]!) / RAD + right; }
@@ -86,8 +105,8 @@ export class Boarding implements Done {
       case 'opens': { // the leaf comes round before him; he leans back from it a little and gives way with half a step
         const u = clamp((this.t * k) / 0.85, 0, 1); door.amount = OPEN * smooth(u); const e = this.world(door.edge, va), away = p.position.clone().sub(e).setY(0); if (u > 0.2 && u < 0.7 && away.length() < 0.45) p.nudge(away.normalize().x * 0.5, away.z * 0.5, 0.08); if (this.hand!.want && u > 0.72) { this.hand!.want = 0; } if (u < 1) return true; door.hand = null; this.reachStep(); return this.next('steps');
       }
-      case 'steps': { // into the opening, and round until the seat is behind him
-        const far = Math.hypot(p.position.x - this.at.x, p.position.z - this.at.z), off = Math.abs(wrap(p.heading - this.h)); if (this.t < 2.2 && (far > 0.03 || off > 12)) return true; this.sit(); return this.next('sits');
+      case 'steps': { // into the opening, and round until the seat is behind him; or up to the step, looking in
+        const far = Math.hypot(p.position.x - this.at.x, p.position.z - this.at.z), off = Math.abs(wrap(p.heading - this.h)); if (this.t < 2.2 && (far > 0.03 || off > 12)) return true; if (this.high) { this.climbs(); return this.next('climbs'); } this.sit(); return this.next('sits');
       }
       case 'sits': {
         const l = this.layer!, u = clamp((l.t - l.from) / (l.until - l.from), 0, 1), e = smooth((u - 0.12) / 0.62); va.lerpVectors(this.from.p, this.to.p, e); this.put(va, this.from.q); const duck = Math.sin(Math.PI * clamp((u - 0.15) / 0.95, 0, 1)); this.climb.head = [12 * duck, 0, 0]; this.outside(this.climb.to); this.climb.aim = smooth((u - 0.38) / 0.4); b.seat = this.low * smooth((u - 0.2) / 0.5); if (u < 0.86) return true; this.turnIn(); return this.next('swings');
@@ -98,6 +117,13 @@ export class Boarding implements Done {
         if (this.shuts && door.fromInside && !door.slides) { if (u > 0.12 && this.hand?.want !== 1) this.grab(this.outer, 0.5); if (this.hand?.want === 1) { this.hand.stands(p.position); if (this.hand.there) { if (door.hand !== p) { door.hand = p; this.leaf = door.amount; this.taken = u; } door.amount = lerp(this.leaf, Math.min(this.leaf, 0.6), smooth((u - this.taken) / Math.max(0.1, 1 - this.taken))); } } }
         if (u < 1) return true; this.climb.trunk = [0, 0, 0]; this.climb.head = [0, 0, 0]; p.seated_(car, this.seat, this.layer!); this.back_ = b.lean[0]; b.lean[0] = 0; if (!this.shuts || !door.fromInside) return this.next('settles'); if (this.hand?.want !== 1) this.grab(this.outer, 0.42); if (door.hand === p) door.hand = null; return this.next('shuts');
       }
+      case 'climbs': { // up and in, or out and down
+        const T = this.up!.seconds / k, x = clamp(this.t / T, 0, 1), u = (this.u = this.out ? 1 - x : x), { hand, other } = this; this.goes(u); hand?.stands(p.position); other?.stands(p.position); b.grip.left = b.grip.right = 0;
+        if (!this.out) { if (u > 0.2 && !other && u < 0.7) this.leans(0.4); if (u > 0.5 && !this.layer) this.layer = p.boards_('sit_car', p.sitting_(this.seat === 'driver'), { fade: 0.34 * T, loop: true }); if (u > 0.8) { if (other) other.want = 0; if (hand && !(this.shuts && !door.slides)) hand.want = 0; } }
+        else { if (u < 0.66 && !this.layer) this.layer = p.boards_('sit_car', p.recording('m_idle_neutral_01', 'f_idle_neutral_01'), { fade: 0.4 * T, loop: true }); if (u < 0.42 && other) other.want = 0; if (u < 0.12 && hand) hand.want = 0; }
+        if (x < 1) return true; this.climb.head = [0, 0, 0]; this.climb.aim = this.climb.held = 0; if (this.out) { if (door.hand === p) door.hand = null; return this.lands(); }
+        p.seated_(car, this.seat, this.layer!); this.back_ = b.lean[0]; b.lean[0] = 0; if (!this.shuts || !door.fromInside) return this.next('settles'); if (this.hand?.want !== 1) this.grab(this.outer, 0.42); if (door.hand === p) door.hand = null; return this.next('shuts');
+      }
       case 'shuts': { // reaches out for the pull, and the leaf comes home with the arm
         this.settle(dt, this.outer === 'left' ? 'right' : 'left'); if (!this.hand!.there) { this.hand!.stands(p.position); return true; } if (door.hand !== p) { door.hand = p; this.t = 0; this.low = door.amount; } const u = clamp((this.t * k) / 0.62, 0, 1); door.amount = this.low * (1 - u ** 1.8); if (u < 1) return true; door.noise('close'); door.hand = null; this.hand!.want = 0; return this.next('settles');
       }
@@ -105,11 +131,11 @@ export class Boarding implements Done {
       // ---- and out again
       case 'reaches': { this.hand!.stands(p.position); const near = this.outer === 'left' ? 'left' : 'right'; b.grip[near] = Math.max(0, b.grip[near] - dt * 3); if (!this.hand!.there) return true; if (door.locked) { door.noise('locked'); this.stop(); return false; } door.noise('take'); door.hand = p; door.noise('open'); return this.next('rises'); }
       case 'rises': { // pushes the door open, turns out, feet to the ground
-        const o = clamp((this.t * k) / 0.6, 0, 1); if (door.hand === p) { door.amount = Math.max(door.amount, OPEN * smooth(o)); if (o >= 0.75) { this.hand!.want = 0; } if (o >= 1) door.hand = null; } b.grip.left = Math.max(0, b.grip.left - dt * 3); b.grip.right = Math.max(0, b.grip.right - dt * 2.4); if (this.t < 0.4 / k) return true;
+        const o = clamp((this.t * k) / 0.6, 0, 1); if (door.hand === p) { door.amount = Math.max(door.amount, OPEN * smooth(o)); if (o >= 0.75 && !this.high) { this.hand!.want = 0; } if (o >= 1 && !this.high) door.hand = null; } b.grip.left = Math.max(0, b.grip.left - dt * 3); b.grip.right = Math.max(0, b.grip.right - dt * 2.4); if (this.t < (this.high ? 0.62 : 0.4) / k) return true; if (this.high) { this.climbs(); return this.next('climbs'); }
         if (!this.layer) { const l = b.lean[0]; p.unseated_(); b.lean[0] = l; this.back_ = 0; this.turnOut(); } const T = 1.15 / k, u = clamp((this.t - 0.4 / k) / T, 0, 1), e = smooth(u); va.lerpVectors(this.from.p, this.to.p, e); qa.slerpQuaternions(this.from.q, this.to.q, e); this.put(va, qa); b.seat = this.low * e; this.legsOver(u, -1); const duck = Math.sin(Math.PI * smooth(u * 0.8 + 0.1)); this.under(1 - e, this.climb.to); this.climb.aim = smooth(u / 0.22); this.climb.head = [16 * duck, 0, this.s * 8 * duck]; if (u < 1) return true; this.standUp(); return this.next('clears');
       }
       case 'clears': {
-        const l = this.layer!, u = clamp((l.t - l.from) / (l.until - l.from), 0, 1), e = smooth((u - 0.18) / 0.62); if (!this.holds) for (const s of SIDES) this.climb.w[s] = Math.max(0, this.climb.w[s] - dt * 5); if (this.holds) { va.lerpVectors(this.from.p, this.to.p, e); this.put(va, this.from.q); const duck = Math.sin(Math.PI * clamp(u * 1.25, 0, 1)); this.outside(this.climb.to); this.climb.aim = 1 - smooth((u - 0.08) / 0.34); this.climb.head = [10 * duck, 0, 0]; b.seat = this.low * (1 - smooth((u - 0.2) / 0.5)); if (u < 0.93) return true; this.holds = false; b.seat = 0; this.climb.trunk = [0, 0, 0]; this.climb.head = [0, 0, 0]; b.replant(); p.stands_(); if (!this.shuts) { this.end(); return false; } const s = door.stand(p.position, true); this.at.copy(s.at); this.h = s.facing; p.stepTo(this.at, 0.6); p.turnTo(this.h); this.t = 0; return true; }
+        const l = this.layer!, u = clamp((l.t - l.from) / (l.until - l.from), 0, 1), e = smooth((u - 0.18) / 0.62); if (!this.holds) for (const s of SIDES) this.climb.w[s] = Math.max(0, this.climb.w[s] - dt * 5); if (this.holds) { va.lerpVectors(this.from.p, this.to.p, e); this.put(va, this.from.q); const duck = Math.sin(Math.PI * clamp(u * 1.25, 0, 1)); this.outside(this.climb.to); this.climb.aim = 1 - smooth((u - 0.08) / 0.34); this.climb.head = [10 * duck, 0, 0]; b.seat = this.low * (1 - smooth((u - 0.2) / 0.5)); if (u < 0.93) return true; this.holds = false; b.seat = 0; this.climb.trunk = [0, 0, 0]; this.climb.head = [0, 0, 0]; return this.lands(); }
         // From outside he gives it a push.
         if (this.hand?.want !== 1) { if (this.t < 0.5 && Math.abs(wrap(p.heading - this.h)) > 40) return true; this.grab(door.stand(p.position, true).hand, 0.34); return true; } if (!this.hand.there) return true; if (door.hand !== p) { door.hand = p; this.low = door.amount; this.t = 0; } const x = clamp((this.t * k) / 0.55, 0, 1); door.amount = this.low * (1 - x ** 1.6); const q = this.world(door.edge, va); vb.set(q.x - p.position.x, 0, q.z - p.position.z); { const lacks = this.hand.lacks, far = vb.length(); if (far > 0.45 && (lacks > 0.01 || (x > 0.35 && far > 0.62))) p.nudge(vb.normalize().x * clamp(0.5 + lacks * 6, 0.5, 1.3), vb.z * clamp(0.5 + lacks * 6, 0.5, 1.3), 0.08); } /* and goes after it */ if (x < 1) return true; door.noise('close'); door.hand = null; this.hand.want = 0; this.end(); return false;
       }
@@ -122,7 +148,43 @@ export class Boarding implements Done {
     const q = this.door.seat!, r = this.door.roof, a = this.outside(out), ax = a.x, ay = a.y, az = a.z, [ex, ey, ez] = q.eyes, bx = ex, by = ey - 0.12, bz = ez + 0.06; if (!r) return out.set(lerp(ax, bx, u), lerp(ay, by, u), lerp(az, bz, u)); const mx = r.x - this.s * 0.02, my = Math.min(r.y - 0.29, (ay + by) / 2 + 0.05), mz = lerp(az, bz, 0.35), c = (m: number, p: number, n: number) => 2 * m - (p + n) / 2, v = 1 - u;
     return out.set(v * v * ax + 2 * u * v * c(mx, ax, bx) + u * u * bx, v * v * ay + 2 * u * v * c(my, ay, by) + u * u * by, v * v * az + 2 * u * v * c(mz, az, bz) + u * u * bz);
   }
-  private reachStep(): void { const { p, door } = this; this.world(door.step, this.at); const f = this.g.world.ground(this.at.x, this.at.z, p.position.y + 0.4); this.at.y = f.none ? p.position.y : f.y; this.h = this.heading(this.s * 72); const far = p.position.distanceTo(this.at); p.stepTo(this.at, clamp(far / 1.1, 0.35, 0.9) / this.brisk); p.turnTo(this.h); }
+  /** He stands beside the car, and shuts the door from there if it has one. */
+  private lands(): boolean { const { p } = this; this.holds = false; p.body.replant(); p.stands_(); if (!this.shuts) { this.end(); return false; } const s = this.door.stand(p.position, true); this.at.copy(s.at); this.h = s.facing; p.stepTo(this.at, 0.6); p.turnTo(this.h); return this.next('clears'); }
+  private reachStep(): void { const { p, door } = this; this.beside(); const far = p.position.distanceTo(this.at); p.stepTo(this.at, clamp(far / 1.1, 0.35, 0.9) / this.brisk); p.turnTo(this.h); }
+  /** Where he stands once the door is open: back to the seat; before a high floor closer to the step, looking in. */
+  private beside(): void {
+    const { door, s } = this, F = door.foothold, [x, , z] = door.step; this.world(this.high ? [(F ? F[0] : door.sill!.x) + s * 0.33, 0, z + 0.03] : [x, 0, z], this.at); const f = this.g.world.ground(this.at.x, this.at.z, this.p.position.y + 0.4); this.at.y = f.none ? this.p.position.y : f.y; this.h = this.heading(this.high ? -s * 72 : s * 72);
+  }
+  /** The way up or down, from where he is now: which foot goes where, and his hips over it. The foot beside the door goes onto the step, the other one in before the seat; without a step the inner foot goes first. */
+  private climbs(): void {
+    const { p, car, door, s, out, gap } = this, b = p.body, q = door.seat!, S = door.sill!, F = door.foothold, k = p.scale_, near = this.outer, far: Side = near === 'left' ? 'right' : 'left', sole = 0.09 * k, own = (v: Vector3): P3 => { const w = car.object.worldToLocal(v); return [w.x, w.y, w.z]; }; car.object.updateWorldMatrix(true, false); if (out) { const y = p.position.y; this.beside(); if (this.at.y > y) this.at.y = y; }
+    const foot = (f: Side) => own(b.jointAt(J[f + 'Foot'], new Vector3())), hips = own(b.jointAt(J.hips, new Vector3())), ground = own(this.at.clone()), z0 = door.step[2], turn = out && gap ? s * 42 : -s * 72, a = turn * RAD, lands: P3 = [S.inner - s * 0.15, S.floor + sole, z0 - 0.02], on: P3 | null = F && [F[0], F[1] + sole, F[2]];
+    const stands = (f: Side): P3 => { const w = (f === 'left' ? 0.1 : -0.1) * k; return [ground[0] - Math.cos(a) * w, ground[1] + sole, ground[2] - Math.sin(a) * w]; }, sits = (f: Side): P3 => { const h = q.feet[f === 'left' ? 0 : 1]; return [h[0], h[1] + 0.09, h[2] + 0.06]; }, low = { left: out ? stands('left') : foot('left'), right: out ? stands('right') : foot('right') }, high = { left: out ? foot('left') : sits('left'), right: out ? foot('right') : sits('right') };
+    const over = (x: P3, y: P3): number => Math.max(0.06, S.y + 0.15 - Math.max(x[1], y[1])), tall = b.proto.hip * k, h0 = out ? [ground[0], ground[1] + tall, ground[2]] : [...hips], h1 = out ? [...hips] : [q.at[0], q.at[1] + 0.1 * k, q.at[2] + 0.02], at = (u: number, x: number, y: number, z: number): number[] => [u, x, y, z];
+    const feet = {} as Way['feet']; if (on) { feet[near] = [[0.02, 0.22, low[near], on, 0.05], [0.7, 0.95, on, high[near], over(on, high[near])]]; feet[far] = [[0.3, 0.6, low[far], lands, over(low[far], lands)], [0.72, 0.95, lands, high[far], 0.03]]; } else { feet[far] = [[0.02, 0.32, low[far], lands, over(low[far], lands)], [0.68, 0.93, lands, high[far], 0.03]]; feet[near] = [[0.44, 0.88, low[near], high[near], over(low[near], high[near])]]; }
+    const up = on ? on[1] - sole + tall * 0.87 : S.floor + tall * 0.74, mid = lerp(up, h1[1]!, 0.55), x1 = on ? on[0] + s * 0.03 : S.x - s * 0.1, z1 = on ? on[2] + 0.04 : lerp(z0, q.at[2], 0.25);
+    this.up = { feet, hips: [at(0, h0[0]!, h0[1]!, h0[2]!), at(0.2, h0[0]! - s * 0.07, h0[1]! - 0.01, h0[2]!), at(0.48, x1, up, z1), at(0.68, lerp(S.x, q.at[0], on ? 0.4 : 0.6), mid, lerp(z1, q.at[2], 0.6)), at(0.86, h1[0]!, h1[1]!, h1[2]!), at(1, h1[0]!, h1[1]!, h1[2]!)], yaw: [[0, turn], [0.34, turn * 0.92], [0.86, 0], [1, 0]], bow: out && gap ? [[0, 6, -0.2], [0.25, 18, -0.2], [0.5, 30, -0.1], [0.74, 30, 0], [1, 4, 0]] : [[0, 6, 0.8], [0.2, 16, 0.8], [0.48, 30, 0.75], [0.7, 26, 0.4], [0.86, 8, 0.1], [1, 0, 0]], seconds: (on ? 2.1 : 1.75) * (out ? 0.92 : 1) };
+    // Root: on the ground, and where it is when he sits.
+    if (out) { const l = b.lean[0]; p.unseated_(); b.lean[0] = l; this.back_ = 0; this.from.p.copy(this.at); this.to.p.copy(p.position); this.to.q.copy(p.object.quaternion); } else { this.from.p.copy(p.position); p.place_(car, this.seat, this.to.p, this.to.q); } this.layer = null; this.holds = true; this.u = out ? 1 : 0; this.h = this.heading(turn);
+    // Hands: the one beside the door on its pull, or on the post before him; the other one on the wheel.
+    const post = gap ? gap.hold : door.slides ? ([[S.inner, q.at[1], S.front + 0.02], [S.inner, q.at[1] + 0.9, S.front + 0.02]] as const) : null; if (post) this.hand = this.takes(near, this.post(post, near), out ? 0.3 : 0.4, this.hand); else if (!out) this.grab(near, 0.4, true); if (out) this.leans(0.2);
+  }
+  /** Round a post, as high as his chest. */
+  private post([a, b]: readonly [P3, P3], side: Side): Moving { const y = clamp(1.28 * this.p.scale_, a[1] + 0.06, b[1] - 0.06), t = (y - a[1]) / (b[1] - a[1]), at: P3 = [lerp(a[0], b[0], t), y, lerp(a[2], b[2], t)], n = side === 'left' ? -1 : 1; return still((from, out) => { this.world(at, out.at); const d = vb.subVectors(out.at, from).setY(0); if (d.lengthSq() < 0.01) d.set(0, 0, -1).transformDirection(this.car.object.matrixWorld); d.normalize(); out.fingers.set(d.x, 0.2, d.z); out.palm.set(d.z * n, 0, -d.x * n); out.shape = 'bar'; }); }
+  /** The other hand: on the rim of the wheel, or flat on the seat beside him. */
+  private leans(go: number): void {
+    const { door, car } = this, q = door.seat!, st = this.seat === 'driver' ? car.data.steering : undefined, side: Side = this.outer === 'left' ? 'right' : 'left', turn = (v: Vector3): Vector3 => v.transformDirection(car.object.matrixWorld); let m: Moving;
+    if (st) { const Z = new Vector3(...st.axis).normalize(), Y = new Vector3(0, Z.z, -Z.y).normalize(), at = new Vector3(...st.at).addScaledVector(Y, st.radius - 0.012).toArray() as unknown as P3; m = still((_, out) => { this.world(at, out.at); turn(out.fingers.copy(Z).negate().addScaledVector(Y, 0.25)); turn(out.palm.copy(Y).negate()); out.shape = 'bar'; }); }
+    else { const at: P3 = [q.at[0] - this.s * 0.2, q.at[1], q.at[2] - 0.06]; m = still((_, out) => { this.world(at, out.at); turn(out.fingers.set(0, -0.2, -1)); out.palm.set(0, -1, 0); out.shape = 'flat'; }); }
+    this.other = this.takes(side, m, go, this.other);
+  }
+  /** Puts all of him where he is at `u` of the way up. */
+  private goes(u: number): void {
+    const { door, climb, s } = this, w = this.up!, k = this.p.scale_, [x, y, z] = through(w.hips, u) as [number, number, number]; climb.hips.set(x, y, z); climb.held = this.out ? smooth(u / 0.12) : 1 - smooth((u - 0.86) / 0.14);
+    const [deg, side] = through(w.bow, u) as [number, number], r = door.roof, base = y + 0.1 * k, L = 0.52 * k, edge = r ? smooth((0.32 - (x - r.x) * s) / 0.22) : 0, dy = Math.min(L * Math.cos(deg * RAD), Math.max(0.1, r ? r.y - 0.23 * k - base + (1 - edge) : 9)), flat = Math.sqrt(Math.max(0, L * L - dy * dy)), ax = -s * side, az = -(1 - Math.abs(side)), l = Math.hypot(ax, az) || 1; climb.to.set(x + (ax / l) * flat, base + dy, z + (az / l) * flat); climb.aim = smooth(u / 0.12) * (1 - smooth((u - 0.84) / 0.14));
+    for (const f of SIDES) { const o = climb.foot[f]; let at = w.feet[f][0]![2] as P3; o.set(...at); for (const [t0, t1, a, b, over] of w.feet[f]) if (u > t0) { const v = clamp((u - t0) / (t1 - t0), 0, 1), up = b[1] > a[1] - 0.02, go = smooth(up ? (v - 0.14) / 0.86 : v / 0.86), rise = smooth(up ? v / 0.72 : (v - 0.28) / 0.72); o.set(lerp(a[0], b[0], go), lerp(a[1], b[1], rise) + Math.sin(Math.PI * v) * over, lerp(a[2], b[2], go)); at = b; } this.car.object.localToWorld(o); climb.w[f] = 1; }
+    const e = smooth(u / 0.86); va.lerpVectors(this.from.p, this.to.p, e); this.put(va, this.upright(this.heading(through(w.yaw, u)[0]!), qa).slerp(this.to.q, smooth((u - 0.6) / 0.26)));
+  }
   private sit(): void {
     const { p } = this, c = p.recording('m_sit_down_chair_01', 'f_sit_down_chair_01'), until = c.seconds - (c.name[0] === 'f' ? 1.5 : 0.35), from = c.name[0] === 'f' ? 0.5 : 0.15; this.layer = p.boards_('sit_car', c, { fade: 0.28, from, until, speed: ((until - from) / 1.35) * this.brisk }); this.holds = true; for (const s of SIDES) { this.climb.foot[s].copy(p.body.jointAt(J[s + 'Foot'], va)); this.climb.w[s] = 1; } /* his feet stay where they are while he sits down */ this.from.p.copy(p.position); this.upright(p.heading, this.from.q); this.edge(this.to.p); this.low = this.world(this.door.seat!.at, va).y - this.to.p.y - CHAIR * p.scale_;
   }
@@ -144,10 +206,9 @@ export class Boarding implements Done {
     }
   }
   private settle(dt: number, s: Side): boolean { if (s !== this.outer) this.p.slides_(dt); const g = this.p.body.grip; g[s] = Math.min(1, g[s] + dt * 2.2 * this.brisk); return g[s] >= 1; }
-  private end(): void { if (this.back_ !== null) { this.p.body.lean[0] = this.back_; this.back_ = null; } this.climb.gone = true; if (this.hand) this.hand.want = 0; this.done = true; if (!this.out) this.p.body.grip.left = this.p.body.grip.right = 1; }
+  private end(): void { if (this.back_ !== null) { this.p.body.lean[0] = this.back_; this.back_ = null; } this.climb.gone = true; if (this.hand) this.hand.want = 0; if (this.other) this.other.want = 0; this.climb.held = this.climb.aim = 0; this.done = true; if (!this.out) this.p.body.grip.left = this.p.body.grip.right = 1; }
   /** Broken off: a hand lets go of the door, and who is half inside sits, who is half outside stands. */
   stop(): void {
-    if (this.done) return; const { p } = this; if (this.door.hand === p) this.door.hand = null; const half = this.holds && !p.riding; this.end(); if (half && p.alive) { if (this.out || this.stage === 'sits') { this.holds = false; p.position.copy(this.at); p.body.seat = 0; p.stands_(); } else p.seated_(this.car, this.seat, this.layer!); } this.holds = false;
+    if (this.done) return; const { p } = this; if (this.door.hand === p) this.door.hand = null; const half = this.holds && !p.riding; this.end(); if (half && p.alive) { if (this.out || this.stage === 'sits' || !this.layer) { this.holds = false; p.position.copy(this.at); p.body.seat = 0; p.stands_(); } else p.seated_(this.car, this.seat, this.layer!); } this.holds = false;
   }
 }
-void M; void qb;

@@ -12,7 +12,7 @@ import { lines, NAMES } from '../tools/moves/lines.mjs';
 import { codeOf, namesIn } from '../tools/moves/stage.ts';
 import { LIBRARY } from '../tools/moves/things.ts';
 
-const all = Object.entries(MOVES), list = (s: string | undefined): string[] => (s ?? '').split(' ').filter(Boolean), recordings = (m: Move): string[] => [m.m, m.f, ...(m.then ?? []), ...(m.leaves ?? []), ...(m.ways ?? []).flat(), ...((m as { enters?: string[][] }).enters ?? []).flat(), m.duet?.m, m.duet?.f].filter((x): x is string => !!x);
+const all = Object.entries(MOVES), list = (s: string | undefined): string[] => (s ?? '').split(' ').filter(Boolean), recordings = (m: Move): string[] => [m.m, m.f, ...(m.then ?? []), ...(m.leaves ?? []), ...(m.rests ?? []), ...(m.ways ?? []).flat(), ...((m as { enters?: string[][] }).enters ?? []).flat(), m.duet?.m, m.duet?.f].filter((x): x is string => !!x);
 
 describe('the catalogue of movements', () => {
   test('says of each what one sees, in its own words, and where else people look for it', () => {

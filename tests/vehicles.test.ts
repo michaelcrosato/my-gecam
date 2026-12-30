@@ -38,8 +38,8 @@ describe('road tests against the real cars', () => {
   for (const id of ROAD) test(id, async () => {
     const g = await make(); floor(g); const real = index[id].data.drive.real, to = (real.to ?? 100) / 3.6, near = (what: string, got: number, want: number, share: number) => assert.ok(Math.abs(got / want - 1) <= share, `${id}: ${what} ${got.toFixed(2)}, the real one ${want}`);
     let c = g.vehicles.add(id, { at: [0, 0] }) as Car, t100 = 0; c.controls.throttle = 1; c.pressed = 1; run(g, 130, (t) => { keep(c); if (!t100 && c.speed >= to) t100 = t; }); near(`seconds to ${real.to ?? 100} km/h`, t100, real.t, 0.2); near('top speed', c.kmh, real.top, 0.06); c.remove();
-    c = g.vehicles.add(id, { at: [0, 0], speed: 100 / 3.6 }) as Car; c.controls.brake = 1; c.help = 'easy'; run(g, 14, () => { c.controls.steer = 0; return Math.abs(c.speed) < 0.15; }); near('metres from 100 km/h to rest', -c.position.z, real.stop, 0.09); c.remove();
-    c = g.vehicles.add(id, { at: [0, 0], speed: 80 / 3.6 }) as Car; let best = 0; c.help = 'off'; run(g, 12, (t) => { c.controls.steer = Math.min(1, t * 0.05); c.controls.throttle = c.kmh < 80 ? 0.5 : 0; if (t > 1) best = Math.max(best, Math.abs(c.lateral)); }); near('sideways g', best, real.g, 0.12); assert.ok(c.body.uy > 0.8, `${id} rolled over on a flat road`);
+    const from = real.from ?? 100, bend = Math.min(80, from); /* a golf cart is never that fast */ c = g.vehicles.add(id, { at: [0, 0], speed: from / 3.6 }) as Car; c.controls.brake = 1; c.help = 'easy'; run(g, 14, () => { c.controls.steer = 0; return Math.abs(c.speed) < 0.15; }); near(`metres from ${from} km/h to rest`, -c.position.z, real.stop, 0.09); c.remove();
+    c = g.vehicles.add(id, { at: [0, 0], speed: bend / 3.6 }) as Car; let best = 0; c.help = 'off'; run(g, 12, (t) => { c.controls.steer = Math.min(1, t * 0.05); c.controls.throttle = c.kmh < bend ? 0.5 : 0; if (t > 1) best = Math.max(best, Math.abs(c.lateral)); }); near('sideways g', best, real.g, 0.12); assert.ok(c.body.uy > 0.8, `${id} rolled over on a flat road`);
   });
 });
 

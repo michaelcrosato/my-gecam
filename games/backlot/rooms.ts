@@ -6,7 +6,6 @@ import { room as planRoom } from 'gecam/place/buildings/house.ts';
 import type { Look } from 'gecam/place/buildings/look.ts';
 import { Plan, type RoomType, type Stairs, type Wall } from 'gecam/place/buildings/plan.ts';
 import type { OutsideLook, RoomLook } from 'gecam/place/buildings/shell.ts';
-import { Buildings } from 'gecam/place/buildings/system.ts';
 import { inTime } from 'gecam/place/pieces.ts';
 import type { Kit, Mat } from './kit.ts';
 
@@ -39,11 +38,12 @@ export function building(k: Kit, o: BuildingSpec): BuiltHouse {
   o.cut(plan, index); const gone: Wall[] = []; if (o.without) for (let i = plan.walls.length - 1; i >= 0; i--) { const w = plan.walls[i]!; if (o.without(w.axis, w.c, w.a, w.b)) gone.push(...plan.walls.splice(i, 1)); }
   const none = k.look.paint('#ff00ff', { own: 'no ceiling' }), free = new Set(o.rooms.map((r, i) => (r.roofless ? i : -1))), open = new Set(o.rooms.map((r, i) => (r.open || r.roofless ? `room ${i}` : '')));
   const make = (): BuiltHouse => construct({
-    g: k.g, where: 'place.rooms', at: new THREE.Vector3(0, o.floor ?? 0, 0), facing: 180, plan, state: o.state ?? 'lived_in', rng: k.r.fork(o.name), outside: o.outside ?? null, furniture: true, lights: o.lights ?? 'some', ground: true, extra: o.extra, windowLight: o.windowLight,
+    g: k.g, where: 'place.rooms', at: new THREE.Vector3(0, o.floor ?? 0, 0), facing: 180, plan, state: o.state ?? 'lived_in', rng: k.r.fork(o.name), outside: o.outside ?? null, furniture: true, lights: o.lights ?? 'some', ground: true, windowLight: o.windowLight,
     looks: (r, usual, look) => { const i = list.indexOf(r), own = o.rooms[i]?.look?.(usual, look) ?? {}; return { ...usual, ...own, ...(free.has(i) ? { ceiling: none, ceilingAt: 90, joists: false, crown: 0 } : {}) }; },
+    // Where a wall is not there people walk through it, at every step and a half, upstairs out onto the roof. The plan is told once its walls are drawn: without that nobody would ever find out of such a room, or into it.
+    extra: (c) => { for (const w of gone) { const n = Math.max(1, Math.round((w.b - w.a) / 1.5)); for (let i = 0; i < n; i++) { const m = w.a + ((i + 0.5) * (w.b - w.a)) / n; w.openings.push({ kind: 'arch', a: m - 0.45, b: m + 0.45, y0: 0, y1: 2, o: {} }); } plan.walls.push(w); } o.extra?.(c); },
     after: (c) => {
-      // Where a wall is not there people walk through it, at every step and a half: without that the search for ways would keep whoever is in such a room from ever leaving it.
-      const { portals } = Buildings.get(k.g).all.find((b) => b.plan === plan)!; for (const { axis, c, a, b, low, high, level } of gone) if (level === 0) for (let n = Math.max(1, Math.round((b - a) / 1.5)), i = 0; i < n; i++) { const m = a + ((i + 0.5) * (b - a)) / n; portals.push({ a: low, b: high, axis, c, from: m - 0.45, to: m + 0.45, level, door: null, window: false, veil: null }); }
+      for (const w of gone) plan.walls.splice(plan.walls.indexOf(w), 1);
       const bare: THREE.Object3D[] = []; c.root.traverse((q) => { if ((q as THREE.Mesh).material === none) bare.push(q); }); for (const q of bare) q.removeFromParent();
       // What is open to the sky or to one side is seen from places no doorway leads to: the house does not hide it, the lot does.
       const free = new THREE.Group(); free.name = 'open rooms'; for (const z of [...c.root.children]) if (open.has(z.name)) for (const q of [...z.children]) free.add(q); if (free.children.length) { c.root.add(free); if (o.seen) k.shared.unseen.push({ what: free, seen: o.seen }); }

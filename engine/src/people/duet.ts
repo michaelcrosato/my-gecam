@@ -98,7 +98,7 @@ export class Pair implements Done {
   private spots(t: number, out: Spots = this.now): Spots {
     const [x, z, turn] = this.mate, q = this.k / HIP, w = turn * RAD, c = Math.cos(w), s = Math.sin(w); this.ca.root(t, this.k, r3); out.ax = r3[0]!; out.az = r3[1]!; out.ay = r3[2]!; this.cb.root(t, this.k, r3); out.bx = x * q + r3[0]! * c + r3[1]! * s; out.bz = z * q - r3[0]! * s + r3[1]! * c; out.by = w + r3[2]!;
     if (this.mirror) { out.ax = -out.ax; out.bx = -out.bx; out.ay = -out.ay; out.by = -out.by; }
-    if (this.spread) { const dx = out.bx - out.ax, dz = out.bz - out.az, l = Math.hypot(dx, dz) || 1, m = this.fixed === 'a' ? 0 : this.fixed === 'b' ? 1 : 0.5; out.ax -= (dx / l) * this.spread * m; out.az -= (dz / l) * this.spread * m; out.bx += (dx / l) * this.spread * (1 - m); out.bz += (dz / l) * this.spread * (1 - m); } return out;
+    if (this.spread) { const dx = out.bx - out.ax, dz = out.bz - out.az, l = Math.hypot(dx, dz) || 1, still = this.fixed ?? (this.on ? this.duet.on![0] : null) /* the one who sits down on something stays with it */, m = still === 'a' ? 0 : still === 'b' ? 1 : 0.5; out.ax -= (dx / l) * this.spread * m; out.az -= (dz / l) * this.spread * m; out.bx += (dx / l) * this.spread * (1 - m); out.bz += (dz / l) * this.spread * (1 - m); } return out;
   }
   private world(px: number, pz: number, out: Vector3): Vector3 { const c = Math.cos(this.turn), s = Math.sin(this.turn); return out.set(this.x + px * c + pz * s, out.y, this.z - px * s + pz * c); }
   /** Lays the room so that one of the two is where he is in the world. */

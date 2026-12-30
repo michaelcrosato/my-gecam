@@ -44,9 +44,11 @@ export const HEARD: Record<string, Heard> = {
   // ---- what he puts down or takes up: by what it is
   put: { id: 'impact_wood', gain: 0.08, rate: 1.3, from: 'right', things: PUT }, take: { id: 'cloth_move', gain: 0.8, from: 'right', things: [[/telephone|phone|receiver|handset/, 'phone_pickup'], [/key/, 'keys_jingle'], [/paper|letter|book|magazine|newspaper|map/, 'paper'], [/fork|spoon|knife/, 'cutlery', 0.5], [/toolbox/, 'toolbox_rattle', 0.7], [/suitcase|cardboard|_box$|^box/, 'box_handling']] },
 };
-/** Every recording of the library that a word may need; `has`: only for things of such names (what he puts down). */
-export function idsOf(word: string, has?: (name: RegExp) => boolean): string[] {
-  const h = HEARD[word]; if (!h) return [word]; if (h.steps) return []; const out = new Set<string>(); for (const i of typeof h.id === 'string' ? [h.id] : h.id) if (i) out.add(i); for (const q of Object.values(h.on ?? {})) if (q?.[0]) out.add(q[0]); for (const q of h.things ?? []) if (q[1] && (!has || has(q[0]))) out.add(q[1]); return [...out];
+/** Whose voices there are: men, women, children, creatures. */
+export type Who = 'm' | 'f' | 'child' | 'beast';
+/** Every recording of the library that a word may need. `has`: only for things of such names (what he puts down); `who`: only for these. */
+export function idsOf(word: string, has?: (name: RegExp) => boolean, who?: ReadonlySet<Who>): string[] {
+  const h = HEARD[word]; if (!h) return [word]; if (h.steps) return []; const out = new Set<string>(), [m, f, kid, beast] = typeof h.id === 'string' ? [h.id, h.id, undefined, h.from === 'mouth' ? null : h.id] : h.id, is = (w: Who): boolean => !who || !who.size || who.has(w); for (const i of [is('m') && m, is('f') && f, is('child') && (kid === undefined ? f : kid), is('beast') && beast]) if (i) out.add(i); for (const q of Object.values(h.on ?? {})) if (q?.[0]) out.add(q[0]); for (const q of h.things ?? []) if (q[1] && (!has || has(q[0]))) out.add(q[1]); return [...out];
 }
 /** One noise at one moment, or for as long. */
 export type Single = readonly [at: number | readonly [from: number, to: number], what: string, loud?: number, from?: Source];
@@ -55,6 +57,8 @@ const apart = new WeakMap<readonly Noise[], Single[]>();
 export function singles(l: readonly Noise[]): Single[] { let o = apart.get(l); if (!o) apart.set(l, (o = l.flatMap((q) => (typeof q[0] === 'string' ? (q.slice(1) as number[]).map((t) => [t, q[0] as string] as Single) : [q as Single])))); return o; }
 /** All the lists of a movement: its own, those of single recordings, and those of the other one of two. */
 export const listsOf = (a: { sounds?: Sounds; duet?: { sounds?: Sounds } }): Single[][] => [a.sounds, a.duet?.sounds].flatMap((s) => (!s ? [] : Array.isArray(s) ? [s as readonly Noise[]] : Object.values(s as Record<string, readonly Noise[]>))).map(singles);
+/** Every recording that a movement may need, with the ball he bounces. */
+export function heardOf(a: { sounds?: Sounds; duet?: { sounds?: Sounds }; ball?: readonly (readonly [number, string, ...unknown[]])[] }, has?: (name: RegExp) => boolean, who?: ReadonlySet<Who>): Set<string> { const out = new Set<string>(); for (const l of listsOf(a)) for (const q of l) for (const id of idsOf(q[1], has, who)) out.add(id); if (a.ball?.some((q) => q[1] === 'floor')) out.add('ball_bounce'); return out; }
 /** Which recording it is, of him, there; how loud and how fast. Null: one hears nothing. `ground`: what the word asks for (`by`); `thing`: the name of what he holds. */
 export function soundOf(word: string, who: { sex: string; child: boolean; beast: boolean }, ground: Surface | null, thing: string): readonly [id: string, gain: number, rate: number] | null {
   const h = HEARD[word]; if (!h) return [word, 1, 1]; const g = h.gain ?? 1, r = h.rate ?? 1, small = who.beast ? 0.82 : 1, t = thing ? h.things?.find((q) => q[0].test(thing)) : undefined; if (t) return t[1] ? [t[1], t[2] ?? 1, t[3] ?? 1] : null;

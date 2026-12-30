@@ -35,6 +35,8 @@ joe.sit(sofa);  joe.act('sit');  joe.goTo([0, 0]);    // on that one, or on the 
 joe.hold('torch');  joe.hold('microphone', 'left');  joe.hold(null);  joe.drop();   // any model or mesh: without a `grip` it hangs by its handle or the middle of its top, flat things lie in the hand, a box or a loaf is carried in both arms; `ready = 1` holds it out, joe.holding().add(mesh) puts something on it: its origin is in its middle, +Z is its front
 yield june.handTo(walt);  yield walt.handTo(ada, 'letter_envelope');  ada.reach([2.3, 1.3, 4], 'left');   // gives what she holds, or a thing he takes from beside him: both stretch a hand; also to `plane.pilot` at his window. reach: a hand holds the lamp up, there; null: down again
 joe.pointAt(bear, { seconds: 2 });  joe.aimAt(target);  joe.ready = 1;  joe.gait('limp');   // seventy ways to walk: `./gecam help moves going`
+yield joe.sit(stool);  joe.act('play_piano', { seconds: 30 });   // at `piano_console`, the stool 57 cm before its middle and turned to it: his fingers are on its keys, and they go down. act('strum_guitar', { seconds: 20 }): brings a guitar along, or plays his own ({ thing: guitar })
+yield joe.ride(bike);  yield joe.goTo([40, -6]);  joe.act('ride_no_hands', { seconds: 5 });  yield joe.ride(null);   // `const bike = g.props.add('bicycle_city', { at: [4, -3], facing: 90 })`: gets on, rides there, stops with one foot on the ground, gets off and leaves it on its stand. goTo with `run`: up on the pedals; with `near` over 1.5: passes by without braking, for a tour. joe.cycling?.speed
 yield joe.ride(car);  joe.ride(car, 'passenger');  joe.ride(boat, [0, 1.2, 0.4]);   // where one sees it he opens the door, gets in and shuts it (`{ climbs: false }`: at once); point = where the eyes are; ride(null): gets out
 joe.hit(40, from, at);  joe.health = 0;  joe.remove();                              // reacts where hit; at 0 falls and lies as the ground lies
 joe.position.copy(g.world.point([3, -2]));  // somewhere else at once
@@ -64,6 +66,8 @@ dale.suspect({ complies: 0.6, holds: 'phone' });  g.people.order('Police! Hands 
 **Crowds**: hundreds for the price of two people: they walk about, half of them in pairs, a third with bags, talk, cheer or sit; a shot scatters them. `look`: what they all face.
 ```ts
 g.people.crowd({ area: { from: [-20, -40], to: [20, -5] }, count: 80, doing: 'walk', ids: ['man_balding', 'woman_cardigan'] });   // or area: { along: [[0, 5], [60, 5]], width: 4 }
+const fans = g.people.crowd({ seats, count: 100, look: field });   // on a grandstand: seats = the middles of their tops, [x, y, z]; they sit
+fans.userData.tell('cheer');  fans.userData.tell('sit', (at) => at.x > 0);   // all of them or some: a wave is a row of these. 'sit' 'stand' 'cheer' 'clap'; whoever walks about: 'stop' 'go'; 'back': to where he was in the beginning
 ```
 **Only now and then**: Bigfoot at the edge of the trees, a figure at a window. It is not there until the lens can find it, stands half behind a trunk, looks into the lens, and is gone when
 somebody comes near or looks away. At night only where light falls, so it comes nearer (a torch: 6 to 15 m); at windows with nets only while it is dark outside and a lamp burns behind it.

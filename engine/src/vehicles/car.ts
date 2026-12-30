@@ -9,7 +9,7 @@ import { type Sleeves, sleevesOf } from './cloth.ts';
 import { type Ball, ballsOf, feel, floorBelow, gather, type Knock, resolve, spot, Walls } from './ground.ts';
 import { Chassis, type Wheel } from './physics.ts';
 import { type DriveSpec, G, type ShapeSpec } from './spec.ts';
-import { type CarDoor, credibleDoors, type DoorName, Doors, type DoorsData } from './doors.ts';
+import { type CarDoor, credibleDoors, type DoorName, Doors, type DoorsData, type Gap } from './doors.ts';
 import type { Livery } from './livery.ts';
 import type { Wear } from './wear.ts';
 
@@ -385,6 +385,8 @@ export class Car implements Vehicle {
   opens: Doors | null = null; ajar = 0;
   /** Everything on it that opens: front doors, back doors, boot, bonnet. Empty if nothing does; then `doorless` says why. */
   get doors(): readonly CarDoor[] { return (this.opens ??= new Doors(this.g, this)).all; }
+  /** Everything one gets in by: its doors that have a seat behind them, and where it has none, its open sides. @internal */
+  get ways(): readonly (CarDoor | Gap)[] { return (this.opens ??= new Doors(this.g, this)).ways; }
   door(name: DoorName): CarDoor {
     const all = this.doors, d = all.find((x) => x.name === name); if (d) return d; if (!all.length) fail('vehicle.door', `nothing opens on "${this.id}": ${this.doorless}`, 'ask car.doors.length first, or take another car.');
     if ((DOORS as readonly string[]).includes(name)) fail('vehicle.door', `"${this.id}" has no ${name.replace('_', ' ')}${name === 'boot' || name === 'bonnet' ? '' : ' door'}`, `it has: ${all.map((x) => x.name).join(', ')}.`); return choose('vehicle.door', 'door', name, Object.fromEntries(all.map((x) => [x.name, x])));

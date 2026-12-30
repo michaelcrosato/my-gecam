@@ -30,9 +30,11 @@ const PER = 10;
 const NEAR = 24, LARGE = 42, PLACES = 52;
 /** So many heads are named to each lens. Its recorder has places for 128, the nearest (camera/faces.ts); some more are named, because a few of them are only just beside the picture. And the cosine of the angle at which somebody looks past a lens so far that it has nothing to hide, a little beyond the recorder's own. */
 const HEADS = 160, TURNED = -0.55;
+/** How high they sit in the recordings, metres. */
+const SEAT = 0.455;
 interface Motion { base: number; rows: number; seconds: number; length: number }
 export type CrowdDoing = 'walk' | 'stand' | 'cheer' | 'sit';
-interface Member { x: number; y: number; z: number; h: number; size: number; motion: Motion; phase: number; speed: number; want: number; /** Blobs that stand in for him right now, and whether they did in the last picture. */ soft: Blobs | null; share: number; /** How far he is from the nearest lens, as a part of the way at which he is too small to be made of blobs; 9 out of all pictures. And whether he was in one the last time. */ far: number; seen: boolean; /** Carries his head for recorders, while he is so near that his face could be told from others. */ known: Object3D | null; dye: Dye; was: Motion; wasPhase: number; fade: number; goalX: number; goalZ: number; wait: number; look: number; kind: Kind; slot: number; rest: Motion; walk: Motion; run: Motion; ground: number; flee: number; /** How fast he goes compared with others. */ pace: number; /** Whom he is out with, how far to that one's side he keeps, where he goes just now (1 there, 2 on the other side, 3 behind, 0: there is no way to any of them), and whether something stands before him. */ lead: Member | null; side: number; beside: number; stopped: boolean; /** Where he was when he was last looked after. */ hereX: number; hereZ: number }
+interface Member { x: number; y: number; z: number; h: number; size: number; motion: Motion; phase: number; speed: number; want: number; /** Blobs that stand in for him right now, and whether they did in the last picture. */ soft: Blobs | null; share: number; /** How far he is from the nearest lens, as a part of the way at which he is too small to be made of blobs; 9 out of all pictures. And whether he was in one the last time. */ far: number; seen: boolean; /** Carries his head for recorders, while he is so near that his face could be told from others. */ known: Object3D | null; dye: Dye; was: Motion; wasPhase: number; fade: number; goalX: number; goalZ: number; wait: number; look: number; kind: Kind; slot: number; rest: Motion; walk: Motion; run: Motion; ground: number; flee: number; /** How fast he goes compared with others. */ pace: number; /** Whom he is out with, how far to that one's side he keeps, where he goes just now (1 there, 2 on the other side, 3 behind, 0: there is no way to any of them), and whether something stands before him. */ lead: Member | null; side: number; beside: number; stopped: boolean; /** Where he was when he was last looked after. */ hereX: number; hereZ: number; /** The seat he belongs to, whether he is to stand before it, and how far he has got up, 0..1; and what he has been told to do in so many seconds. */ seat: { x: number; z: number } | null; up: boolean; rise: number; told: { to: Motion; up: boolean; in: number } | null; /** Where he was in the beginning. */ home: { x: number; z: number } }
 interface Kind { proto: Prototype; members: Member[]; data: Float32Array; tex: DataTexture; shadow: InstancedMesh; table: Table; near: Blobs[]; /** Where the eyes are in the head, and how large it is, for recorders. */ face: { eyes: Vector3; size: number } }
 interface Table { tex: DataTexture; motions: Map<string, Motion> }
 
@@ -82,23 +84,28 @@ const CLIPS: Record<CrowdDoing, { m: string[]; f: string[] }> = {
   sit: { m: ['m_sit_chair_idle_neutral_01', 'm_sit_chair_idle_nervous_01', 'own_seat_m2'], f: ['f_sit_chair_idle_neutral_01', 'own_seat_f2'] },
 };
 
+/** What a crowd can be told to do from now on (`tell`). Whoever sits has all of it in his table: a stand full of people jumps up, claps, and sits down again. */
+const TOLD: Record<'sit' | 'stand' | 'cheer' | 'clap', { m: string[]; f: string[] }> = { sit: CLIPS.sit, stand: { m: ['m_idle_waiting_01', 'm_idle_neutral_01'], f: ['f_idle_waiting_01', 'f_idle_neutral_01'] }, cheer: { m: ['m_cheer_01', 'm_cheer_02', 'm_cheer_04'], f: ['f_cheer_01', 'f_cheer_03'] }, clap: { m: ['m_claphands_01'], f: ['f_claphands_01'] } };
+/** So far before his seat somebody stands who was sitting on it, metres. */
+const RISEN = 0.36;
+
 /** Many people for little: one draw per piece of clothing kind, no skeletons on the processor. */
 export class Crowd {
   readonly object = new Group();
   readonly members: Member[] = [];
   private kinds: Kind[] = [];
   private g: Game; private area: Area; private r: Random; private doing: CrowdDoing; private turn = 0; private panic = 0; private from = new Vector3();
-  constructor(g: Game, protos: Prototype[], clips: ReadonlyMap<string, Clip>, o: { area: Area; count: number; doing: CrowdDoing; look?: Vector3 | null }, r: Random) {
-    this.g = g; this.area = o.area; this.r = r; this.doing = o.doing; this.object.name = 'crowd'; this.object.userData.crowd = true; this.object.userData.solid = false;
+  constructor(g: Game, protos: Prototype[], clips: ReadonlyMap<string, Clip>, o: { area: Area; count: number; doing: CrowdDoing; look?: Vector3 | null; seats?: readonly Vector3[] | null }, r: Random) {
+    this.g = g; this.area = o.area; this.r = r; this.doing = o.doing; this.object.name = 'crowd'; this.object.userData.crowd = true; this.object.userData.solid = false; this.object.userData.tell = this.tell.bind(this);
     const tables = new Map<string, Table>(), get = (n: string) => clips.get(n)!;
-    const spots = this.spread(o.count, o.doing), per = protos.map(() => [] as number[]); spots.forEach((_, i) => per[i % protos.length].push(i));
+    const spots = o.seats ? r.shuffle([...o.seats]).slice(0, o.count).map((q) => ({ x: q.x, y: q.y - SEAT, z: q.z, h: 0, role: 'alone' })) : this.spread(o.count, o.doing), per = protos.map(() => [] as number[]); spots.forEach((_, i) => per[i % protos.length].push(i));
     protos.forEach((proto, k) => {
       const list = per[k]; if (!list.length) return; if (proto.blobs && (g as any).spec?.clothes === 'notSkin') inOnePiece(proto.blobs.cloud); const f = proto.sex === 'f', names = CLIPS[o.doing][f ? 'f' : 'm'].filter((n) => clips.has(n)), gaits = f ? ['f_walk_neutral', 'f_run_neutral', 'f_walk_slow_01'] : ['m_walk_neutral', 'm_run_neutral', 'm_walk_stroll_01'], key = proto.blobs ? proto.id : proto.sex + proto.hip.toFixed(3);
-      let tb = tables.get(key); if (!tb) tables.set(key, (tb = table(proto, [...gaits, ...names].map(get))));
+      let tb = tables.get(key); if (!tb) tables.set(key, (tb = table(proto, [...new Set([...gaits, ...names, ...(o.doing === 'sit' ? Object.values(TOLD).flatMap((q) => q[f ? 'f' : 'm']) : [])])].filter((n) => clips.has(n)).map(get))));
       const data = new Float32Array(list.length * PER * 4), kind: Kind = { proto, members: [], data, tex: floats(data, PER, list.length), table: tb, shadow: null as any, near: [], face: eyesOf(proto) };
       list.forEach((s, slot) => {
         const p = spots[s], calm = names.filter((n) => !/talk|listen/.test(n)), group = names.filter((n) => /talk/.test(n)), hears = names.filter((n) => /listen/.test(n)), rest = tb.motions.get(p.role === 'talk' && group.length ? r.pick(group) : p.role === 'hear' && hears.length ? r.pick(hears) : r.pick(calm))!;
-        const m: Member = { x: p.x, y: p.y, z: p.z, h: p.h, size: r.range(0.94, 1.05), motion: rest, rest, walk: tb.motions.get(r.chance(0.7) ? gaits[0] : gaits[2])!, run: tb.motions.get(gaits[1])!, phase: r.next(), speed: 0, want: 0, was: rest, wasPhase: 0, fade: 0, goalX: p.x, goalZ: p.z, wait: o.doing === 'walk' ? r.range(0, 3) : 1e9, look: p.h, kind, slot, ground: p.y, flee: 0, pace: r.range(0.86, 1.14) * (r.chance(0.16) ? 1.28 : r.chance(0.24) || proto.age > 62 ? 0.76 : 1), lead: null, side: 0, beside: 1, stopped: false, hereX: NaN, hereZ: 0, soft: null, share: 0, far: 9, seen: false, known: null, dye: null as any };
+        const m: Member = { x: p.x, y: p.y, z: p.z, h: p.h, size: r.range(0.94, 1.05), motion: rest, rest, walk: tb.motions.get(r.chance(0.7) ? gaits[0] : gaits[2])!, run: tb.motions.get(gaits[1])!, phase: r.next(), speed: 0, want: 0, was: rest, wasPhase: 0, fade: 0, goalX: p.x, goalZ: p.z, wait: o.doing === 'walk' ? r.range(0, 3) : 1e9, look: p.h, kind, slot, ground: p.y, flee: 0, pace: r.range(0.86, 1.14) * (r.chance(0.16) ? 1.28 : r.chance(0.24) || proto.age > 62 ? 0.76 : 1), lead: null, side: 0, beside: 1, stopped: false, hereX: NaN, hereZ: 0, seat: o.doing === 'sit' ? { x: p.x, z: p.z } : null, up: false, rise: 0, told: null, home: { x: p.x, z: p.z }, soft: null, share: 0, far: 9, seen: false, known: null, dye: null as any };
         kind.members.push(m); this.members.push(m);
         const d = (m.dye = dress(proto.wear, proto.dye, r, slot === 0, (g as any).spec?.clothes === 'notSkin')); d.forEach((v, i) => v.toArray(data, (slot * PER + 4 + i) * 4));
       });
@@ -155,6 +162,17 @@ export class Crowd {
   /** A shot, a crash: everybody runs from it, a moment later. Whoever was on his way somewhere stops, or he would go on towards it; but only the first one makes him stop and think: under a gun that goes on firing nobody would ever set off. */
   scare(at: Vector3, seconds = 9): void { this.panic = seconds; this.from.copy(at); for (const m of this.members) { const calm = m.flee <= 0; m.flee = seconds * this.r.range(0.7, 1.3); const wait = this.r.range(0.1, 0.7); if (calm) { m.want = 0; m.wait = wait; } } }
 
+  /**
+   * Tells them what to do from now on, all of them or those for whom `who` says yes, each a moment after the other (`late` seconds at most): the ones who sit or stand to cheer, clap, stand or sit; the ones who walk about to stop where they are and
+   * to go on; everybody to go back to where he was in the beginning. For games: `crowd.userData.tell('cheer', (at) => at.x > 3)`.
+   */
+  tell(what: 'sit' | 'stand' | 'cheer' | 'clap' | 'stop' | 'go' | 'back', who: ((at: Vector3, i: number) => boolean) | null = null, late = 0.35): void {
+    const r = this.r; this.members.forEach((m, i) => {
+      if (who && !who(b.set(m.x, m.y, m.z), i)) return; const wait = r.range(0, late);
+      if (what === 'stop' || what === 'go' || what === 'back') { m.flee = 0; if (what === 'back' && Math.hypot(m.home.x - m.x, m.home.z - m.z) > 0.5) { m.goalX = m.home.x; m.goalZ = m.home.z; m.want = 1.5 * m.pace; this.change(m, m.walk, r.next()); } else { m.want = 0; m.wait = what === 'go' ? wait : 1e9; } return; }
+      const l = TOLD[what][m.kind.proto.sex === 'f' ? 'f' : 'm'].map((n) => m.kind.table.motions.get(n)).filter((q) => !!q); if (l.length) m.told = { to: r.pick(l), up: what !== 'sit', in: wait };
+    });
+  }
   /** Changes what somebody does over a third of a second. */
   private change(m: Member, to: Motion, phase: number): void { if (m.motion === to) return; m.was = m.motion; m.wasPhase = m.phase; m.fade = 1; m.motion = to; m.phase = phase; }
   /** `film`: says who is between a lens and the face it films, or about to walk in there: they go round it, whoever stands there walks on a few steps. */
@@ -163,6 +181,8 @@ export class Crowd {
     if (this.panic > 0) this.panic -= dt;
     for (let i = 0; i < M.length; i++) {
       const m = M[i]; const s = film && m.flee <= 0 && this.doing !== 'sit' ? film.before(m.x, m.y, m.z, m.want === 0 ? 0.6 : 1.3) : null; if (s && m.want === 0) { const a = s.dz * s.fx - s.dx * s.fz, k = (a >= 0 ? 1 : -1) * 1.15 - a; m.goalX = m.x - s.fz * k; m.goalZ = m.z + s.fx * k; m.want = 0.9; this.change(m, m.walk, r.next()); }
+      if (m.told && (m.told.in -= dt) <= 0) { m.rest = m.told.to; m.up = m.told.up; m.told = null; } if (m.flee > 0) m.seat = null;
+      if (m.seat && m.rise !== (m.up ? 1 : 0)) { m.rise = m.up ? Math.min(1, m.rise + dt * 2.4) : Math.max(0, m.rise - dt * 1.8); const k = m.rise * m.rise * (3 - 2 * m.rise) * RISEN; m.x = m.seat.x + Math.sin(m.h) * k; m.z = m.seat.z + Math.cos(m.h) * k; }
       if (m.flee > 0) m.flee -= dt; if (m.fade > 0) { m.fade = Math.max(0, m.fade - dt * 3); m.wasPhase += m.was.length ? (m.speed * dt) / (m.was.length * m.size) : dt / m.was.seconds; }
       const L = m.lead; if (L && (i + this.turn) % 12 === 0) { m.beside = this.place(m, L); if (!m.beside && m.wait > 1e8) m.wait = r.range(0.2, 0.8); a.set(m.x, m.y + 0.6, m.z); b.set(Math.sin(m.h), 0, Math.cos(m.h)); m.stopped = !!w.ray(a, b, 0.55, { people: false }); }
       if (L && m.beside && m.flee <= 0 && L.flee <= 0) { // beside whom he is out with, wherever that is
@@ -170,6 +190,7 @@ export class Crowd {
         if (go || off > 0.6) { if (m.want === 0) this.change(m, m.walk, L.phase + 0.5); m.want = Math.min(2.4, Math.max(0.4, L.speed + (ox * fx + oz * fz) * 1.2)); if (m.stopped) { m.want = 0.01; m.speed = 0; } } else { m.want = 0; m.wait = 1e9; const to = Math.atan2(L.x - m.x, L.z - m.z), turn = to - m.h - Math.round((to - m.h) / 6.283185) * 6.283185; m.h += turn * Math.min(1, dt * 1.6); if (L.want === 0) { const back = to + Math.PI, t2 = back - L.h - Math.round((back - L.h) / 6.283185) * 6.283185; if (Math.abs(t2) > 0.5) L.h += t2 * Math.min(1, dt * 0.8) * 0.5; } }
       }
       if (m.want === 0) { // standing: until it is time to go somewhere
+        if (this.doing !== 'walk' && !L && m.flee <= 0 && m.h !== m.look) { const turn = m.look - m.h - Math.round((m.look - m.h) / 6.283185) * 6.283185; m.h = Math.abs(turn) < 0.01 ? m.look : m.h + turn * Math.min(1, dt * 3); } /* back from where a shot has driven him: to whom he talked with, to what he was watching */
         m.speed = Math.max(0, m.speed - dt * 3); if (m.speed < 0.3 && m.motion !== m.rest) this.change(m, m.rest, r.next());
         if (m.motion === m.rest) m.phase += dt / m.rest.seconds; else m.phase += (m.speed * dt) / (m.motion.length * m.size);
         if ((m.wait -= dt) > 0) { if (m.motion !== m.rest) { m.x += Math.sin(m.h) * m.speed * dt; m.z += Math.cos(m.h) * m.speed * dt; } continue; }

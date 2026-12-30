@@ -19,7 +19,7 @@ export { PLAN };
 export async function built(only?: string[], after?: (g: any, l: any) => void): Promise<{ g: any; l: any; s: any }> {
   let l: any, g: any; const { s, bench } = sessionOf({ assets: NEEDS, date: '1993-10-14 15:50', *build(run: any) { g = run; for (const o of [...run.scene.children]) run.world.remove(o); /* the floor of the laboratory: the lot brings its own */ l = yield* (lot as any)(run, only ? { only } : {}); run.player.walk({ at: l.start }); after?.(run, l); return {}; } }), A = (card(bench), s.assets as any), ready = A.ready as Map<string, any>, get = ready.get.bind(ready), hasIt = ready.has.bind(ready);
   ready.has = (id: string) => hasIt(id) || Object.hasOwn(items, id); ready.get = (id: string) => { let v = get(id); if (v === undefined && Object.hasOwn(items, id)) ready.set(id, (v = stand(id))); return v; }; Object.assign(A.source.items, Object.fromEntries(Object.entries(items).filter(([id]) => !(id in A.source.items))));
-  s.replays = false; s.asPlayer = true; s.sit(null, {}); await s.begin(false, 1); for (let i = 0; i < 30; i++) s.step();
+  g.engine.faces = 'shown'; s.replays = false; s.asPlayer = true; s.sit(null, {}); await s.begin(false, 1); for (let i = 0; i < 30; i++) s.step();
   // Where houses stand is not reckoned anew in every step: half of the time went into that. What swings in them says so itself; what does not is three steps late at most.
   for (const c of g.scene.children) { let n = 0; c.traverse(() => { n++; }); if (n < 60) continue; const all = c.updateMatrixWorld.bind(c); let i = 0; c.updateMatrixWorld = (force?: boolean): void => { if (force || i++ % 4 === 0) all(force); }; }
   return { g, l, s };
@@ -38,7 +38,7 @@ export async function onLot(only?: string[]): Promise<OnLot> {
 /** What came of a scene that was played on the lot. */
 export interface Played { spot: string; title: string; moves: string[]; seconds: number; error: string | null; /** Movements it promises that were not seen in it. */ missing: string[]; /** What the engine complained about meanwhile. */ said: string[]; /** Nothing in it ever came to its end. */ endless: boolean; measure: Measure['r'] }
 /** Reads the people of a spot, who are not in the laboratory by themselves. */
-async function cast(lot: OnLot, spot: string): Promise<void> { const A = lot.s.assets.ready as Map<string, unknown>; for (const id of lot.d.programmes[spot]!.cast) { if (!bodies.has(id)) bodies.set(id, await read(id)); A.set(id, bodies.get(id)); } }
+async function cast(lot: OnLot, spot: string): Promise<void> { const A = lot.s.assets.ready as Map<string, unknown>; for (const id of [...lot.d.programmes[spot]!.cast, ...(/rows|speaker|arena/.test(spot) ? (await import('../games/backlot/scenes/standing.ts')).EXTRAS : [])]) { if (!bodies.has(id)) bodies.set(id, await read(id)); A.set(id, bodies.get(id)); } }
 /** Plays one scene of a spot, from 'Action' to the cut, with the visitor standing where one sees it best. `each` is called after every step of it. */
 export async function playOn(lot: OnLot, spot: string, at: number, each?: (t: number, people: Person[]) => void): Promise<Played> {
   const { g, l, d, said } = lot, p = l.spots[spot], scene = d.programmes[spot]!.scenes[at]!, moves = scene.moves.split(' '), r: Played = { spot, title: scene.title, moves, seconds: 0, error: null, missing: [], said: [], endless: false, measure: { jolt: { by: 0, of: '', at: 0 }, slide: { by: 0, at: 0 }, sinks: 0, short: { by: 0, of: '', at: 0 } } }, from = said.length, seen = new Set<string>();
@@ -48,4 +48,19 @@ export async function playOn(lot: OnLot, spot: string, at: number, each?: (t: nu
     r.seconds = t; r.endless = t >= most - 0.1; r.measure = m.r;
   } catch (e) { if (process.env.STACK) console.log((e as Error).stack); r.error = String((e as Error)?.message ?? e).split('\n').slice(0, 2).join(' '); }
   r.said = said.slice(from).filter((x) => /does not|no way|nothing|cannot|needs|locked|fell|not here/i.test(x)); r.missing = moves.filter((n) => !seen.has(n) && MOVES[n] && !!(MOVES[n]!.m || MOVES[n]!.keys)); try { d.strike(spot); } catch { /* it was broken already */ } return r;
+}
+
+/** What may be in certain scenes, and why: "spot: title". */
+const LET: Record<string, { jolt?: number; slide?: number; short?: number; said?: boolean; why: string }> = {
+};
+/** The scenes that were written for the lot, those of every so-and-so-many-th spot: a test for each spot. What everybody does by one line of code is seen to in moves.test.ts; how it looks at all the spots, `node tools/moves/scene.mjs --all` tells. */
+export async function scenes(part: number, of: number): Promise<void> {
+  const { test } = await import('node:test'), assert: typeof import('node:assert/strict') = (await import('node:assert/strict')).default as any, { SCENES } = await import('../games/backlot/scenes/index.ts'), lot = await onLot();
+  for (const spot of Object.keys(SCENES).filter((k) => lot.d.programmes[k]).filter((_, i) => i % of === part - 1)) test(`the scenes at "${spot}"`, async () => {
+    const wrong: string[] = []; for (const [i, s] of lot.d.programmes[spot]!.scenes.entries()) {
+      if (!SCENES[spot]!.includes(s)) continue; const r = await playOn(lot, spot, i), l = LET[`${spot}: ${s.title}`] ?? { why: '' }, m = r.measure, say = (what: string): unknown => wrong.push(`${s.title}: ${what}`);
+      if (r.error) say(r.error); if (r.endless) say(`is not over after ${r.seconds.toFixed(0)} s`); if (r.missing.length) say(`${r.missing.join(', ')} was not seen in it`); if (r.said.length && !l.said) say(r.said[0]!);
+      if (m.jolt.by > (l.jolt ?? 4)) say(`${m.jolt.of} leaps at ${m.jolt.at.toFixed(2)} s (${m.jolt.by.toFixed(1)})`); if (m.slide.by > (l.slide ?? 14)) say(`a foot slides ${m.slide.by.toFixed(0)} cm at ${m.slide.at.toFixed(2)} s`); if (m.short.by > (l.short ?? 14)) say(`${m.short.of} stays ${m.short.by.toFixed(0)} cm short at ${m.short.at.toFixed(2)} s`);
+    } assert.deepEqual(wrong, []);
+  });
 }

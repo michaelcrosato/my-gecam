@@ -1,5 +1,6 @@
 import { CARS } from './cars.ts';
 import { CROWD } from './crowd.ts';
+import { CYCLING } from './cycling.ts';
 import { DANCE } from './dance.ts';
 import { DOORS } from './doors.ts';
 import { DRAMA } from './drama.ts';
@@ -19,7 +20,7 @@ import { WILD } from './wild.ts';
 import { WORK } from './work.ts';
 
 /** Everything our people can do, by name. */
-export const MOVES: Moves = { ...GOING, ...STANDING, ...TALKING, ...DOORS, ...HOUSE, ...KITCHEN, ...WORK, ...CARS, ...TOGETHER, ...DANCE, ...SPORT, ...FEAR, ...FIGHT, ...POLICE, ...WILD, ...CROWD, ...MUSIC, ...DRAMA };
+export const MOVES: Moves = { ...GOING, ...CYCLING, ...STANDING, ...TALKING, ...DOORS, ...HOUSE, ...KITCHEN, ...WORK, ...CARS, ...TOGETHER, ...DANCE, ...SPORT, ...FEAR, ...FIGHT, ...POLICE, ...WILD, ...CROWD, ...MUSIC, ...DRAMA };
 /** Those that are one movement of the body, for `person.act(name)`. The others are ways to walk (GAITS) or have a call of their own (`order`). */
 export const ACTS: Record<string, Act> = Object.fromEntries(Object.entries(MOVES).filter(([, m]) => !m.gait && !m.order));
 /** Walks with a character, for `person.gait(name)` and moods. */

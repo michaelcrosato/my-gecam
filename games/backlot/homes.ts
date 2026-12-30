@@ -61,6 +61,7 @@ export function suits(s: Spot, name: string, m: Move): boolean {
   for (const [n] of (m.code ?? '').matchAll(OPENS)) if (!s.with[n]) return false;
   const has = (l: readonly string[]): boolean => l.some((n) => s.with[n] !== undefined && s.with[n] !== null); for (const n of (m.needs ?? '').split(' ')) if (NEEDS[n] && !has(NEEDS[n])) return false;
   const [wide, deep] = s.room, [B, A, R, L] = s.free, way = has(['from']) && has(['to']), [back, ahead, right, left] = FAR[name] ?? [0, 0, 0, 0]; if (/\bpartner\b/.test(m.needs ?? '') && Math.min(wide, deep) < 0.8) return false;
+  if (m.leans && Math.min(B, A, R, L) > 0.7) return false; // what he leans on has to be within a step
   const own = [...(m.code ?? '').matchAll(/const (\w+) = g\.props\.add/g)].some(([, n]) => s.with[n!] && !(s.with[n!] as { userData?: { mark?: boolean } }).userData?.mark); if (own && m.over) return true; // over the fence that stands here
   return (own || way || has(['door', 'foot', 'car']) || sends(m) <= A + 0.4) && (way || ahead <= A) && back <= B && right <= Math.max(R, wide / 2) && left <= Math.max(L, wide / 2);
 }

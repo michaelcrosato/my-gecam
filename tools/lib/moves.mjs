@@ -1,6 +1,6 @@
 // The catalogue of movements for the command line: search in everyday words, what is known about each, the page of all of them. The records are in engine/src/people/moves/; what can be measured is read out of the recordings.
 import fs from 'node:fs'; import path from 'node:path'; import zlib from 'node:zlib';
-import { MOVES, SETS } from '../../engine/src/people/moves/index.ts'; import { searchMoves, stem, words } from '../../engine/src/people/moves/search.ts'; import { nearest } from '../../engine/src/core/errors.ts'; import { LIBRARY, quoted } from './library.mjs'; import { join } from './clips.mjs';
+import { MOVES, SETS } from '../../engine/src/people/moves/index.ts'; import { searchMoves, stem, words } from '../../engine/src/people/moves/search.ts'; import { nearest } from '../../engine/src/core/errors.ts'; import { LIBRARY, movesIn, quoted } from './library.mjs'; import { join } from './clips.mjs';
 export { MOVES, searchMoves, SETS, stem, words };
 
 let packs = null;
@@ -41,10 +41,10 @@ export function page(sets = []) {
 }
 
 // ---------------------------------------------------------------------------------------------- what a page takes along
-/** The recordings a game may play besides those that every page has: of each movement whose name stands in its source as a plain string, as for things of the library; and those the test run has seen. A source that takes the whole list, `MOVES`, gets all. */
+/** The recordings a game may play besides those that every page has: of each movement it may play (`movesIn`), and those the test run has seen. */
 export function playedBy(gameDir, noted = []) {
-  const { text, words: said } = quoted(gameDir), all = /\bMOVES\b/.test(text.replace(/\/\/[^\n]*/g, '')), out = new Set(noted), add = (name) => { const m = MOVES[name]; if (!m) return; for (const c of [m.m, m.f, ...(m.then ?? []), ...(m.leaves ?? []), ...(m.ways ?? []).flat(), ...(m.enters ?? []).flat(), m.duet?.m, m.duet?.f]) if (c) out.add(c); for (const n of [m.duet?.then, m.duet?.own?.then, m.catches]) if (n && !done.has(n)) { done.add(n); add(n); } }, done = new Set();
-  for (const name of Object.keys(MOVES)) if (all || said.has(name) || said.has(`act:${name}`) || (MOVES[name].gait && said.has(MOVES[name].gait)) || MOVES[name].always) add(name); for (const c of recordings().keys()) if (c.startsWith('own_')) out.add(c); /* the engine's own: how people stand, sit and talk by themselves */ return out;
+  const out = new Set(noted); for (const n of movesIn(quoted(gameDir))) { const m = MOVES[n]; for (const c of [m.m, m.f, ...(m.then ?? []), ...(m.leaves ?? []), ...(m.rests ?? []), ...(m.ways ?? []).flat(), ...(m.enters ?? []).flat(), m.duet?.m, m.duet?.f]) if (c) out.add(c); }
+  for (const c of recordings().keys()) if (c.startsWith('own_')) out.add(c); /* the engine's own: how people stand, sit and talk by themselves */ return out;
 }
 /** A pack of recordings with only some of them in it; null when none is left. */
 export function trimmed(packed, keep) {

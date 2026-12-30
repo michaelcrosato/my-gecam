@@ -47,7 +47,7 @@ seal, a lid falls, a drawer stays. A part is where it is: solid, and `fridge.par
 ## Things for hands
 `joe.hold('umbrella')`, for the player's own hands `g.weapons.give('umbrella')`: more than two hundred things say how they are held, and hands close round them: tools, brooms, cups and
 bottles, food, paper, telephone, cameras, balls, instruments, sticks, bags, boxes, costumes (`./gecam find hammer`; everyday names lead there: spade, glass, book, phone, key). Nobody holds
-them: they lie or stand as somebody has left them; `tilt: 12` leans a broom on the wall, `tilt: 90` lays it down.
+them: they lie or stand as somebody has left them; `tilt: 12` leans a broom on the wall, `tilt: 90` lays it down. `g.props.add('protest_sign', { at: [2, -3], words: 'MORE DUCKS' })`: painted by hand.
 Some do something: `o.userData.work(amount, what)` with `o = joe.holding()!` or what `g.props.add` gave, 0..1, in every step if you like; `o.userData.works` names it. Umbrella, carton and
-clapperboard `open`; bottles, kettles, watering_can `pour`; glasses `fill`; nail_board and screw_board `drive`; log_split `split`; plank `cut`; lighter `burn`; stills_camera `flash`; car_jack
-`raise`; telephone: `o.userData.receiver` may be held, its cord follows. `o.getObjectByName('tip')`: where it works.
+clapperboard `open`; bottles, kettles, watering_can `pour`; glasses `fill`; nail_board and screw_board `drive`; log_split `split`; plank `cut`; lighter `burn`; birthday_cake `out`; tent_peg `drive`;
+puppet `dance`; stills_camera `flash`; car_jack `raise`; telephone: `o.userData.receiver` may be held, its cord follows. `o.getObjectByName('tip')`: where it works.

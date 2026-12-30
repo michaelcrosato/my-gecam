@@ -3,7 +3,7 @@ import { set } from './kinds.ts';
 /** At a real piano: how high its keys were and how far before his hips, and how many seconds there are from one note to the next. */
 const keys = (note: number): object => ({ keyboard: [0.73, 0.262, note], rests: ['music_piano_rest'] });
 /** A piano, and the stool so far before it that the keys lie under the hands. */
-const piano = (name: string): string => `const piano = g.props.add('piano_console', { at: [0.3, -2.2] }); const stool = g.props.add('piano_stool', { at: [0.3, -1.63], facing: 0 }); yield joe.sit(stool); yield joe.act('${name}', { seconds: 16 })`;
+const piano = (name: string): string => `const piano = g.props.add('piano_console', { at: [0.3, -2.2] }); const seat = g.props.add('piano_stool', { at: [0.3, -1.63], facing: 0 }); yield joe.sit(seat); yield joe.act('${name}', { seconds: 16 })`;
 
 /** A guitar hangs from the chest: where it was on those who were recorded with one. */
 const strap = (end: readonly [number, number, number], head: readonly [number, number, number], face: readonly [number, number, number]): object => ({ thing: 'guitar_acoustic', strap: { end, head, face } });

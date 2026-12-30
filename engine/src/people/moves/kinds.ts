@@ -85,6 +85,7 @@ export interface Duet {
   /** The same for the first of the two. */ readonly own?: { readonly seat?: string; readonly then?: string; readonly lips?: readonly (readonly [from: number, to: number, on: string])[] };
   /** At this second their bodies touch, or are so many metres apart (less than nothing: pressed together). Recordings are of slim people: with this nobody ends up in the other one's coat. */ readonly near?: readonly [at: number, gap: number];
   /** So many metres closer together than recorded, all the time: for arms that would not reach. */ readonly closer?: number;
+  /** Seconds in which those who sit already go over into it, for a recording that begins calmly; else a third of one. */ readonly soft?: number;
   /** What it is done at (`{ on: chair }`): at that second the first (a) or the other one (b) sits on it, or it stands between them (mid). */ readonly on?: readonly [who: 'a' | 'b' | 'mid', at: number];
   /** He stays as he stands, for he knows of nothing: the first one goes to where he has to be, behind him or beside him. */ readonly keeps?: boolean;
   /** From when to when his lips are at a place on the first (`their left cheek`, `their right ear`, `their lips`): he bends down to it, or stretches. `own.lips`: those of the first on him. */ readonly lips?: readonly (readonly [from: number, to: number, on: string])[];
@@ -98,7 +99,7 @@ export interface Act {
   m?: string; f?: string;
   /** Other recordings of the same movement. Whoever begins it takes one that nobody near him is in and that he did not take last: six people in conversation do not all lift the same arm. */
   ways?: readonly (readonly [m: string, f?: string])[];
-  /** It may as well be done with the other hand: half and half. Not for a salute. */ sides?: boolean;
+  /** It may as well be done with the other hand: half and half, or the one that is asked for (`act('wave', { hand: 'left' })`). Not for a salute. */ sides?: boolean;
   /** Somebody who talks in this mood makes such gestures with it (`person.say`). */ says?: 'calm' | 'happy' | 'angry' | 'sad' | 'scared' | 'drunk';
   /** Rolls, flips, stands on his hands: near the ground his body is as the recording has it, and nobody lays him flat. */ rolls?: boolean;
   /** Leaves the legs to walking and standing. */
@@ -120,7 +121,7 @@ export interface Act {
   /** Enter and stay: another recording that loops once the first is over. */
   then?: readonly [m: string, f?: string];
   /** The recording by which he comes out of one that stays or goes round: up from the squat, off the knees. Its speed: `leavesAt`. */
-  leaves?: readonly [m: string, f?: string]; leavesAt?: number;
+  leaves?: readonly [m: string, f?: string]; leavesAt?: number; /** On a seat: how he sits there after that, if not like anybody: at the piano, a foot on the pedal. */ rests?: readonly [m: string, f?: string];
   from?: number; to?: number; speed?: number;
   /** Also: hands in the air, squat depth 0..1. */
   up?: number; low?: number;
@@ -160,6 +161,8 @@ export interface Act {
   /** Holds `thing` the other way round: the end that works comes out at the little finger. A spoon in a bowl, a dagger, a ski stick. */ down?: boolean;
   /** So high over the floor was the table, the counter, the bench at which it was recorded, metres, on people whose hips are 0.895 m high. The hands go up or down with the one that is there now. */ top?: number;
   /** So far before him stood the door, the pane, the wall he works at when it was recorded, metres from where he stood when it began, on the same people. The hands go on or back with the one that is there now. */ front?: number;
+  /** At a piano: so high over the floor were the white keys, and so far before his hips their front edges, metres, on people whose hips are 0.895 m high; and the seconds between two notes. His fingers play on the one that is there (anything with a mark `keys` and `userData.press`: `piano_console`), and its keys go down. */ keyboard?: readonly [high: number, ahead: number, note: number];
+  /** With a guitar (`thing`, or one of his own: `{ thing: guitar }`) that hangs from his chest: where that was in the recording, seen from the joint of his upper chest, metres to his left, up, ahead: its lower end, the head of its neck, and where its face looks. The left hand is on the neck, the right one over the strings. */ strap?: { readonly end: readonly [number, number, number]; readonly head: readonly [number, number, number]; readonly face: readonly [number, number, number] };
   /** What it is done at (`on`) goes along over the ground from this second to that, as far as his hands come: a crate that is pushed, a sack that is dragged, a trolley, a car out of petrol. `spot`: where its near side was; he goes to whichever side of it he gets to first, behind a car, to the bar of a trolley. */ shoves?: readonly [from: number, to: number];
   /** What he holds is a long handle, and both hands are on it as in the recording: broom, shovel, axe. `hand` is the one nearer to where it works. */ pole?: boolean;
   /** With `pole`: its head stays on the floor, and so far from the main hand down to there it was in the recording, metres. Where it is lifted on the way back: [so far, and higher than this it was lifted]. */ floor?: number | readonly [reach: number, low: number];

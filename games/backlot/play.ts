@@ -5,6 +5,7 @@ import { Director, type Live, words } from './director.ts';
 import { NEEDS } from './kit.ts';
 import { type Lot, lot, type SetName } from './lot.ts';
 import { programmes } from './programme.ts';
+import { audience } from './scenes/standing.ts';
 import { Shots } from './shots.ts';
 
 /** `--set spot=sofa`: only that spot plays, and the visitor stands before it. `--set move=yawn`: the spot that shows this movement, and nothing but it. `--set only=house+street`: only these sets are built. */
@@ -24,6 +25,7 @@ export default game({
   },
   *build(g): Generator<void, State, void> {
     const l = yield* lot(g, g.args.only ? { only: g.args.only.split('+') as SetName[] } : {}), { all } = programmes(l), d = new Director(g, l, all), first = Object.values(l.sets)[0]!, s: State = { l, d, shots: new Shots(g, d), slow: false, sheet: false, slate: null, takes: 0, ducks: new Set(), said: new Set(), wrapped: false, quiet: false, tour: null };
+    if (l.sets.stand) audience(g, l); // ninety people who are paid to be amazed
     const wish = g.args.move ? d.where(g.args.move) : g.args.spot && all[g.args.spot] ? { spot: g.args.spot, scene: g.args.scene ? Math.max(0, all[g.args.spot]!.scenes.findIndex((x) => x.title.toLowerCase().includes(g.args.scene!.toLowerCase()))) : 0 } : null;
     if (wish) { const p = l.spots[wish.spot]!; d.only = wish.spot; g.player.walk({ at: p.view, facing: p.look }); if (g.args.move || g.args.scene) (d.programmes as Record<string, unknown>)[wish.spot] = { ...all[wish.spot]!, scenes: [all[wish.spot]!.scenes[wish.scene]!] }; }
     else g.player.walk({ at: g.args.only ? first.entry : l.start, facing: g.args.only ? first.facing : l.facing });

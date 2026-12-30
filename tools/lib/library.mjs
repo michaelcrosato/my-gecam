@@ -1,6 +1,6 @@
 // The asset library: index, search, and which ids a game needs.
 import fs from 'node:fs'; import { createRequire } from 'node:module'; import path from 'node:path'; import { RUN, STEP } from '../../engine/src/sound/contacts.ts'; import { handled } from '../../engine/src/sound/handling.ts';
-import { MOVES } from '../../engine/src/people/moves/index.ts';
+import { MOVES } from '../../engine/src/people/moves/index.ts'; import { heardOf } from '../../engine/src/people/moves/heard.ts';
 export const ROOT = path.resolve(import.meta.dirname, '../..');
 export const LIBRARY = path.join(ROOT, 'library');
 /** A path as somebody reads it: short inside the folder he is in, and in full outside, for nobody can follow a row of ../../.. */
@@ -33,6 +33,11 @@ const CIVILIANS = ['man_blue_shirt', 'man_denim_cap', 'woman_long_hair', 'woman_
 /** Every plain word or text in quotes that a game's sources have, read as they stand and as code. */
 export function quoted(gameDir) { const all = sources(gameDir).map((f) => fs.readFileSync(f, 'utf8')), text = all.join('\n'); return { text, words: new Set([text, bare(text), ...all.map(apart)].flatMap(strings)) }; }
 /** Ids a game mentions: every plain string that is an id, and every generator it calls (g.place.forest -> "place:forest"). */
+/** The movements a page may play: each whose name stands in its source as a plain string, as for things of the library, those that people do by themselves, and what follows them. A source that takes the whole list, `MOVES`, gets all. */
+export function movesIn({ text, words: said }) {
+  const all = /\bMOVES\b/.test(bare(text)), out = new Set(), add = (n) => { const m = MOVES[n]; if (!m || out.has(n)) return; out.add(n); for (const k of [m.duet?.then, m.duet?.own?.then, m.catches]) if (k) add(k); };
+  for (const [n, m] of Object.entries(MOVES)) if (all || said.has(n) || said.has(`act:${n}`) || (m.gait && said.has(m.gait)) || m.always || (n === 'ride_bike' && said.has('bicycle_city'))) add(n); return out;
+}
 export function mentioned(gameDir, items) {
   const all = sources(gameDir).map((f) => fs.readFileSync(f, 'utf8')), text = all.join('\n'), ids = new Set();
   // Ambiences and effects have short names; they count wherever they stand, also inside a condition or a table.
@@ -53,8 +58,9 @@ export function mentioned(gameDir, items) {
   if (/\btraffic\s*\((?:(?!\bids\b)[^;])*\)/.test(text)) for (const id of /expressway|tokyo|_jp'/.test(text) ? ['sedan_jp', 'taxi_jp', 'truck_jp', 'compact_eu'] : ['sedan_us', 'sedan_us_old', 'pickup_us', 'truck_box']) if (Object.hasOwn(items, id)) ids.add(id);
   // What somebody who hunts or is arrested is heard with.
   for (const [call, sounds] of [[/\.\s*stalk\s*\(/, ['twig_snap', 'branch_snap', 'crawl_brush', 'creature_growl', 'creature_breath', 'creature_scream']], [/\.\s*(?:suspect|arrest|escort)\s*\(/, ['handcuffs', 'cloth_move', 'door_lock', 'car_door']], [/\.\s*boards\s*\(/, ['car_door', 'car_door_in']]]) if (call.test(text)) for (const id of sounds) if (Object.hasOwn(items, id)) ids.add(id);
-  // A movement brings along what he has in his hands for it: whoever sweeps gets his broom. A source that takes the whole list, `MOVES`, gets all of them (as with the recordings, moves.mjs).
-  const code = bare(text), every = /\bMOVES\b/.test(code), said = every ? null : new Set([text, code, ...all.map(apart)].flatMap(strings)); for (const [name, m] of Object.entries(MOVES)) if (every || said.has(name) || said.has(`act:${name}`)) for (const t of [m.thing, m.thing2]) if (t && Object.hasOwn(items, t)) ids.add(t);
+  // A movement brings along what he has in his hands for it: whoever sweeps gets his broom. And what one hears of it: a knock, a cough in the voice of those who are there, a cup where there are cups.
+  const moves = [...movesIn({ text, words: new Set([text, bare(text), ...all.map(apart)].flatMap(strings)) })].map((n) => MOVES[n]); for (const m of moves) for (const t of [m.thing, m.thing2]) if (t && Object.hasOwn(items, t)) ids.add(t);
+  const things = [...ids].filter((id) => items[id].kind !== 'sound' && items[id].kind !== 'person'), who = new Set([...ids].filter((id) => items[id].kind === 'person').map((id) => { const d = items[id].data ?? {}; return d.voice === 'none' ? 'beast' : d.child ? 'child' : d.sex; })), has = (re) => things.some((id) => re.test(id)); for (const m of moves) for (const id of heardOf(m, has, who)) if (Object.hasOwn(items, id)) ids.add(id);
   for (const [id, it] of Object.entries(items)) if (it.always) ids.add(id);
   return ids;
 }

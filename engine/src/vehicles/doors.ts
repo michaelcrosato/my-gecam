@@ -31,8 +31,10 @@ export interface LeafData {
   /** Children, and prisoners, do not get out by it: only its outer handle opens it. */ kept?: boolean;
   /** Where it is cut out of a car that has none (carve.ts): corners in millimetres, z and y of a door. Above `belt` (m) that is only a window's frame. */ line?: string; belt?: number; /** A lid is cut along a line seen from above, x and z, and only what lies this high. */ least?: number; /** z of the pillar between it and the next door. */ post?: number; /** Its window has a crank. */ wound?: boolean;
 }
-/** What opens on a vehicle. `of`: whose the triangles of each part are (leaves.ts). `lamp`: the middle of the ceiling. `none`: nothing opens, and why. */
-export interface DoorsData { leaves: LeafData[]; of?: Record<string, string>; lamp?: P3; none?: string; /** Of a car that is cut open: places of its colours in its picture, and where its floor ends at the side, x and y; if it has none, which was not to be seen as long as it was shut, also from which z to which one is laid. */ ink?: Inks; floor?: readonly number[]; /** For what lies under its lids: where its axles are along it and how large its wheels, and whether the engine lies across; behind a hatch, where the cabin ends. */ axles?: readonly [front: number, rear: number, radius: number]; across?: boolean; shelf?: number; /** Its model has nothing between the skin and the card of its doors: their narrow sides are put in, without what is stuck on between these heights. */ edges?: readonly [number, number] }
+/** A way in that has no door: the side of a golf cart or of an open jeep. `way`: at which z one goes in. `hold`: the post a hand finds on the way up, from its lower end to its upper one. */
+export interface GapData { name: SeatName; sill: readonly [y: number, x: number, inner: number, floor: number, front: number, back: number]; roof?: readonly [y: number, x: number]; seat: Omit<SeatPlace, 'name'>; way: number; hold?: readonly [P3, P3] }
+/** What opens on a vehicle. `of`: whose the triangles of each part are (leaves.ts). `lamp`: the middle of the ceiling. `none`: nothing opens, and why; `gaps`: where one gets in all the same. */
+export interface DoorsData { leaves: LeafData[]; of?: Record<string, string>; lamp?: P3; none?: string; gaps?: GapData[]; /** Of a car that is cut open: places of its colours in its picture, and where its floor ends at the side, x and y; if it has none, which was not to be seen as long as it was shut, also from which z to which one is laid. */ ink?: Inks; floor?: readonly number[]; /** For what lies under its lids: where its axles are along it and how large its wheels, and whether the engine lies across; behind a hatch, where the cabin ends. */ axles?: readonly [front: number, rear: number, radius: number]; across?: boolean; shelf?: number; /** Its model has nothing between the skin and the card of its doors: their narrow sides are put in, without what is stuck on between these heights. */ edges?: readonly [number, number] }
 
 type Noise = Parameters<Moving['noise']>[0];
 type Heard = { stop(fade?: number): void; readonly done: boolean } | null;
@@ -191,10 +193,10 @@ export class CarDoor implements Moving {
   }
   /**
    * The grip for a hand, in the world. From outside the outer handle, from below; or the flat of the hand on the skin beside the edge, to push shut what stood open when the hand came. From inside the armrest. The fingers point the way the arm
-   * comes, for the hand turns on a handle as the leaf swings.
+   * comes, for the hand turns on a handle as the leaf swings. `inner`: what one holds from inside, for somebody who still stands outside.
    */
-  grip(from: Vector3, out: Grip, amount = this.x): Grip {
-    const c = this.car.object, inside = this.inside(from), shuts = this.by ? this.wide : amount > 0.5, s = this.side; let p: P3, flat = false, palm: P3 = [0, 1, 0], up = 0.28;
+  grip(from: Vector3, out: Grip, amount = this.x, inner = false): Grip {
+    const c = this.car.object, inside = inner || this.inside(from), shuts = this.by ? this.wide : amount > 0.5, s = this.side; let p: P3, flat = false, palm: P3 = [0, 1, 0], up = 0.28;
     if (s && inside) { p = this.pull ?? this.handle; palm = [0, -1, 0]; up = -0.4; }
     else if (s && shuts && !this.slides) { p = [this.handle[0], this.handle[1] + 0.16, this.edge[2] - 0.07]; flat = true; }
     else if (!s && shuts && Math.abs(this.axis.y) < 0.7) { // a lid: over its edge first, and the last bit from above
@@ -230,14 +232,23 @@ export class CarDoor implements Moving {
   }
 }
 
+/** A way in that nothing shuts. It says of itself what a door says that stands open, so that whoever gets in need not ask which of the two it is (people/boarding.ts). */
+export class Gap {
+  readonly name: SeatName; readonly kind = 'gap'; readonly car: Car; readonly side: -1 | 1; readonly seat: SeatPlace; readonly sill: Sill; readonly roof: { readonly y: number; readonly x: number } | null; readonly foothold = null; readonly step: P3; /** What a hand holds on to. */ readonly hold: readonly [P3, P3] | null;
+  readonly isOpen = true; readonly slides = false; readonly fromInside = true; readonly locked = false;
+  constructor(car: Car, d: GapData) { const [y, x, inner, floor, front, back] = d.sill; this.car = car; this.name = d.name; this.side = x < 0 ? -1 : 1; this.seat = { name: d.name, ...d.seat }; this.sill = { y, x, inner, floor, front, back }; this.roof = d.roof ? { y: d.roof[0], x: d.roof[1] } : null; this.step = [x + this.side * 0.26, 0, d.way]; this.hold = d.hold ?? null; }
+  /** Where a place of the car's own space is in the world. */
+  world(p: P3, out = new Vector3()): Vector3 { const o = this.car.object; return out.set(...p).applyQuaternion(o.quaternion).add(o.position); }
+}
+
 /** All that opens on one car, and the lamp in its ceiling. */
 export class Doors {
-  readonly all: readonly CarDoor[];
+  readonly all: readonly CarDoor[]; /** Everything one gets in by: doors with a seat behind them, and gaps. */ readonly ways: readonly (CarDoor | Gap)[];
   /** How bright the lamp inside is, 0..1: on while anything stands open that lets somebody in, and for a moment after. */
   glow = 0;
   private since = 9;
   constructor(g: Game, car: Car) {
-    this.all = (car.data.doors?.leaves ?? []).map((d, i) => new CarDoor(g, car, d, i)); const a = this.all.find((d) => d.name === 'boot'), b = this.all.find((d) => d.name === 'boot_other'); if (a && b) { a.twin = b; b.twin = a; }
+    this.all = (car.data.doors?.leaves ?? []).map((d, i) => new CarDoor(g, car, d, i)); const a = this.all.find((d) => d.name === 'boot'), b = this.all.find((d) => d.name === 'boot_other'); if (a && b) { a.twin = b; b.twin = a; } this.ways = [...this.all.filter((d) => d.seat), ...(car.data.doors?.gaps ?? []).map((d) => new Gap(car, d))];
     const A = (g as any).assets; if (this.all.length && A?.load) for (const id of ['car_door', 'car_door_in', 'door_handle', ...(this.all.some((d) => d.slides) ? ['door_slide_van'] : [])]) if (A.source?.items[id]) { A.used?.add(id); if (!A.has(id)) void A.load(id).catch(() => undefined); }
   }
   step(dt: number): void {

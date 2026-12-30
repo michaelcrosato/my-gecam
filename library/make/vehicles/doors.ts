@@ -6,7 +6,7 @@
 import fs from 'node:fs'; import path from 'node:path'; import { type BufferGeometry, Vector3 } from 'three/webgpu';
 import { glb } from '../../../engine/src/props/load.ts';
 import { BLOCK, CUT, GAP, SKIN } from '../../../engine/src/vehicles/carve.ts';
-import type { DoorsData, LeafData, P3 } from '../../../engine/src/vehicles/doors.ts';
+import type { DoorsData, GapData, LeafData, P3 } from '../../../engine/src/vehicles/doors.ts';
 import type { Ink, Inks } from '../../../engine/src/vehicles/fittings.ts';
 import { Leaves, runsOf } from '../../../engine/src/vehicles/leaves.ts';
 import { TriMesh } from '../../../engine/src/world/trimesh.ts';
@@ -245,14 +245,21 @@ function lid(id: string, name: LeafData['name'], skin: Box, all: Box, list: read
   void all; void list; void D; return Object.assign(leaf, BY_HAND[id]?.[name]);
 }
 
+/** Both sides of an open vehicle, told for the left one. */
+const sides = (l: GapData): GapData[] => { const m = (p: P3): P3 => [-p[0], p[1], p[2]], s = l.seat, [y, x, inner, ...rest] = l.sill; return [l, { ...l, name: 'passenger', sill: [y, -x, -inner, ...rest], ...(l.roof && { roof: [l.roof[0], -l.roof[1]] as const }), seat: { ...s, at: m(s.at), outer: -s.outer, feet: [m(s.feet[1]), m(s.feet[0])], eyes: m(s.eyes) }, ...(l.hold && { hold: [m(l.hold[0]), m(l.hold[1])] as const }) }]; };
+/** Where one gets into what has no doors: over the floor before the bench, a hand on the post of the roof or of the windscreen. The numbers are those of shapes.mjs. */
+const GAPS: Record<string, GapData[]> = {
+  golf_cart: sides({ name: 'driver', sill: [0.308, -0.583, -0.535, 0.306, -0.415, 0.128], roof: [1.8, -0.62], way: -0.16, seat: { at: [-0.275, 0.73, 0.44], front: 0.11, back: 0.68, outer: -0.548, lean: 11, feet: [[-0.375, 0.306, -0.2], [-0.175, 0.306, -0.22]], eyes: [-0.27, 1.385, 0.4] }, hold: [[-0.547, 0.9, -0.468], [-0.537, 1.75, -0.382]] }),
+  jeep_army: sides({ name: 'driver', sill: [0.72, -0.77, -0.73, 0.54, -0.15, 0.42], way: 0.04, seat: { at: [-0.35, 0.82, 0.44], front: 0.2, back: 0.61, outer: -0.6, lean: 19, feet: [[-0.45, 0.54, -0.1], [-0.25, 0.54, -0.1]], eyes: [-0.36, 1.42, 0.4] }, hold: [[-0.71, 1.06, -0.346], [-0.71, 1.54, -0.244]] }),
+};
 /** On which nothing opens, and what a game is told that asks. */
 const NONE: Record<string, string> = {
-  stock_car: 'its doors are welded shut, as on every stock car: one climbs in through the window', jeep_army: 'it has no doors: one steps in over its side', carrier_army: 'one gets in through its hatches and by the ramp at its back, and those stay shut',
+  stock_car: 'its doors are welded shut, as on every stock car: one climbs in through the window', jeep_army: 'it has no doors: one steps in over its side', golf_cart: 'it has no doors: one steps in from the side', carrier_army: 'one gets in through its hatches and by the ramp at its back, and those stay shut',
   bus_city: 'its doors are part of its side and do not open', motorcycle: 'nothing opens on a motorcycle',
 };
 const all = only.length ? only : [...Object.keys(FROM), ...Object.keys(OWN), ...Object.keys(NONE)];
 for (const id of all) try {
-  if (NONE[id]) { index[id].data.doors = { leaves: [], none: NONE[id] }; continue; }
+  if (NONE[id]) { index[id].data.doors = { leaves: [], none: NONE[id], ...(GAPS[id] && { gaps: GAPS[id] }) }; continue; }
   const it = index[id], lib = await shapes(id), had = it.data.doors as DoorsData | undefined, made = OWN[id] && own(id, lib), now = made ?? (await sort(id, lib)) ?? (had && { names: had.leaves.map((l) => l.name), of: had.of! }); if (!now) { console.log(id, 'has neither a download nor an older entry'); continue; }
   let d = measure(id, lib, now.names, now.of, made); if (made) d = measure(id, lib, now.names, now.of, made, d); /* once more, with the pillars and thresholds that only then can be put in */ it.data.doors = d;
   console.log(id, `lamp ${d.lamp}`); for (const l of d.leaves) console.log(`  ${l.name.padEnd(11)} hinge ${l.hinge.map((p) => p.join(' ')).join(' - ')}  swing ${l.swing}  edge ${l.edge.join(' ')}  handle ${l.handle.join(' ')}  pull ${l.pull?.join(' ') ?? '-'}  sill ${l.sill?.join(' ') ?? '-'}  roof ${l.roof?.join(' ') ?? '-'}${l.foothold ? `  foothold ${l.foothold.join(' ')} way ${l.way}` : ''}${l.seat ? `\n${' '.repeat(14)}seat ${l.seat.at.join(' ')} front ${l.seat.front} back ${l.seat.back} outer ${l.seat.outer} lean ${l.seat.lean} feet ${l.seat.feet.map((p) => p.join(' ')).join(' | ')} eyes ${l.seat.eyes.join(' ')}` : ''}`);

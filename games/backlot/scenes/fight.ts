@@ -24,7 +24,7 @@ const LOADED: Scene = scene({
   *play(t) {
     const { a, b } = t, { breaks } = t.with; a.lookAt(b); b.lookAt(a); yield 0.4; yield () => !breaks.userData.rises; a.act('taunt'); yield 1.7; const bang = b.act('finger_gun'); yield 0.62;
     a.act('lie_unconscious'); yield 0.05; snaps(t); yield bang; yield 0.8; // nobody moves
-    b.lookAt(null); b.act('check_nails'); yield 2.3; b.stop(); const edge = b.goTo(t.at(-0.6, 0.45), { near: 0.15 }), up = a.act('get_up'); yield edge; b.lookAt(a); yield 1.2; b.act('hand_in_pocket', { seconds: 7 }); yield up; a.lookAt(b); yield a.act('thumbs_up'); yield 0.6;
+    b.lookAt(null); b.act('check_nails'); yield 2.3; b.stop(); const edge = b.goTo(t.at(-0.6, 0.45), { near: 0.15 }), up = a.act('get_up'); yield edge; b.lookAt(a); yield 1.2; b.act('hand_in_pocket', { seconds: 7 }); yield up; a.lookAt(t.g.player as any); yield a.face(t.g.player as any); yield a.act('thumbs_up'); yield 0.6;
   },
 });
 
