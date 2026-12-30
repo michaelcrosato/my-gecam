@@ -35,7 +35,7 @@ export class Film {
     for (let i = 0; i < d.n; i++) {
       const rad = d.r[i]!; if (!rad) continue; let x = 0, y = 0, z = 0, nx = 0, ny = 0, nz = 0; const px = d.p[i * 3]!, py = d.p[i * 3 + 1]!, pz = d.p[i * 3 + 2]!, mx = d.m[i * 3]!, my = d.m[i * 3 + 1]!, mz = d.m[i * 3 + 2]!;
       for (let k = 0; k < 4; k++) { const w = d.w[i * 4 + k]!; if (!w) continue; const o = d.j[i * 4 + k]! * 16; x += w * (now[o]! * px + now[o + 4]! * py + now[o + 8]! * pz + now[o + 12]!); y += w * (now[o + 1]! * px + now[o + 5]! * py + now[o + 9]! * pz + now[o + 13]!); z += w * (now[o + 2]! * px + now[o + 6]! * py + now[o + 10]! * pz + now[o + 14]!); nx += w * (now[o]! * mx + now[o + 4]! * my + now[o + 8]! * mz); ny += w * (now[o + 1]! * mx + now[o + 5]! * my + now[o + 9]! * mz); nz += w * (now[o + 2]! * mx + now[o + 6]! * my + now[o + 10]! * mz); }
-      const cz = -(W[2]! * x + W[6]! * y + W[10]! * z + W[14]!); if (cz < 0.1) continue; const cx = W[0]! * x + W[4]! * y + W[8]! * z + W[12]!, cy = W[1]! * x + W[5]! * y + W[9]! * z + W[13]!, sx = this.cw / 2 + (cx / cz) * f, sy = this.ch / 2 - (cy / cz) * f, r = Math.max(0.7, (rad * f) / cz);
+      const cz = -(W[2]! * x + W[6]! * y + W[10]! * z + W[14]!); if (cz < 0.1) continue; const cx = W[0]! * x + W[4]! * y + W[8]! * z + W[12]!, cy = W[1]! * x + W[5]! * y + W[9]! * z + W[13]!, sx = this.cw / 2 + (cx / cz) * f, sy = this.ch / 2 - (cy / cz) * f, r = Math.max(0.75, (rad * f) / cz);
       const wx = V[0]! * nx + V[8]! * nz, wz = V[2]! * nx + V[10]! * nz, light = 0.55 + 0.75 * Math.max(0, wx * 0.45 + ny * 0.72 + wz * 0.53) + 0.2 * ny, R = d.c[i * 3]! * light, G = d.c[i * 3 + 1]! * light, B = d.c[i * 3 + 2]! * light, x0 = Math.max(0, Math.ceil(sx - r)), x1 = Math.min(this.cw - 1, Math.floor(sx + r)), y0 = Math.max(0, Math.ceil(sy - r)), y1 = Math.min(this.ch - 1, Math.floor(sy + r));
       for (let v = y0; v <= y1; v++) for (let u = x0; u <= x1; u++) if ((u - sx) ** 2 + (v - sy) ** 2 <= r * r) this.put(u, v, cz, R, G, B);
     }
@@ -52,5 +52,7 @@ export class Film {
   }
   /** Letters of the machine's own set. */
   text(x: number, y: number, s: string, size = 1, c: readonly [number, number, number] = [1, 0.9, 0.2]): void { for (const r of runs(DISPLAY, s)) for (let k = 0; k < r.n * size; k++) for (let v = 0; v < size; v++) { const X = x + r.x * size + k, Y = y + r.y * size + v; if (X < 0 || Y < 0 || X >= this.w || Y >= this.h) continue; const o = (Y * this.w + X) * 3; this.rgb.set(c, o); } }
+  /** The same at half the size, four dots in one: edges are smooth then. */
+  half(): Film { const w = this.w >> 1, h = this.h >> 1, f = new Film(w, h); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) for (let k = 0; k < 3; k++) { const o = (y * 2 * this.w + x * 2) * 3 + k, q = o + this.w * 3; f.rgb[(y * w + x) * 3 + k] = (this.rgb[o]! + this.rgb[o + 3]! + this.rgb[q]! + this.rgb[q + 3]!) / 4; } return f; }
   get rgba(): Buffer { const out = Buffer.alloc(this.w * this.h * 4, 255); for (let i = 0; i < this.w * this.h; i++) for (let k = 0; k < 3; k++) out[i * 4 + k] = shown(this.rgb[i * 3 + k]!); return out; }
 }

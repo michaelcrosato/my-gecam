@@ -142,8 +142,14 @@ export async function byTouch(b, file, { slow, listens, check, name }) {
   check(ok, 'starts, plays, pauses and goes on by touch', `${at}. Does something of the game's own lie over the picture? Look: ./gecam screens ${name} --phone`); const { errors } = p; await p.close(); return errors;
 }
 
+/** Movements as film strips from two sides, made without a browser in a second or two, and all that is known about them. */
+async function lookMoves(c, M, names) {
+  const { strips } = await import('../moves/strips.ts'), who = typeof c.flags.who === 'string' ? c.flags.who.split(',') : undefined, num = (k) => (c.flags[k] === undefined ? undefined : +c.flags[k]); if (who) { const items = loadIndex(), bad = who.find((id) => items[id]?.kind !== 'person'); if (bad) c.oops(`there is nobody called "${bad}" in the library`, './gecam find <words> --kind person'); }
+  const f = path.resolve(c.flags.out ?? path.join(ROOT, `.cache/look-${names.join('-').slice(0, 60)}.png`)); await strips(names, f, { who, from: num('from'), to: num('to'), n: num('n') }); console.log(`${c.rel(f)}   (from ahead and from the side, seconds in the corner; lines on the floor: half a metre)\n${names.map((n) => M.card(n)).join('\n')}`);
+}
 /** Pictures of library things, side by side, with a striped rod for scale. Sounds and voices are described in words. */
 async function look(c) {
+  const M = await import('./moves.mjs'), all = loadIndex(), ask = c.flags.kind && /^mov|^act|^anim|^gest/.test(String(c.flags.kind)), acts = c.rest.map((n) => n.replace(/^move:/, '')).filter((n, i) => M.MOVES[n] && (ask || c.rest[i].startsWith('move:') || !all[n] || all[n].hidden)); if (acts.length) { await lookMoves(c, M, acts.slice(0, 8)); c.rest = c.rest.filter((n) => !acts.includes(n.replace(/^move:/, ''))); if (!c.rest.length) return; }
   // A place shows its plan, and so do the houses of a game.
   const { placeNamed, plan, PLACES } = await import('./plan.mjs'), first = c.rest[0] ?? '', place = placeNamed(c.rest.join(' ')) ?? placeNamed(first); if (place) return plan(c, place); const items = loadIndex(); if ((/\//.test(first) && fs.existsSync(first)) || (c.rest.length === 1 && !items[first] && c.gameNamed(first))) return plan(c, null); // what the library has of that name comes first
   if (/^(g\.)?(place\.)?rooms$/.test(first)) c.oops('g.place.rooms is a house of your own drawing', './gecam look games/<name> shows the plan of every house in your game, this one as well');
@@ -154,7 +160,7 @@ async function look(c) {
     const it = items[id]; if (it && !it.hidden) return [{ id, kind: it.kind }];
     // What one wants to look at is a thing, not a sound with a similar name.
     const all = Object.keys(items).filter((k) => !items[k].hidden), can = search(items, id.replace(/_/g, ' '), { max: 40 }).map((h) => h.id).filter((k) => SEEN.includes(items[k].kind)), n = [...new Set([...can.slice(0, 3), ...nearest(id, all.filter((k) => SEEN.includes(items[k].kind)))])].slice(0, 4);
-    const [q] = nearest(id, PLACES, 1); unknown.push(`There is nothing called "${id}" in the library.\n  Fix: ${q ? `the plan of the place: ./gecam look ${q}. ` : ''}${n.length ? `did you mean ${n.join(' or ')}? ` : ''}Search: ./gecam find ${id.replace(/_/g, ' ')}`); return [];
+    const [q] = nearest(id, PLACES, 1), does = M.near(id).slice(0, 2); if (ask || (does.length && !n.length)) { unknown.push(`There is no movement called "${id}".\n  Fix: ${does.length ? `did you mean ${does.join(' or ')}? ` : ''}Search in your own words: ./gecam find ${id.replace(/_/g, ' ')} --kind move`); return []; } unknown.push(`There is nothing called "${id}" in the library.\n  Fix: ${q ? `the plan of the place: ./gecam look ${q}. ` : ''}${n.length ? `did you mean ${n.join(' or ')}? ` : ''}Search: ./gecam find ${id.replace(/_/g, ' ')}`); return [];
   });
   if (!things.length) c.oops(unknown[0].split('\n  Fix: ')[0], unknown[0].split('\n  Fix: ')[1]);
   const seen = things.filter((t) => SEEN.includes(t.kind)), size = [];
