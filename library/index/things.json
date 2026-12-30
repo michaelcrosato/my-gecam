@@ -626,6 +626,77 @@
   "author": "gecam",
   "source": "made by engine/src/props"
  },
+ "ring_box": {
+  "kind": "model",
+  "about": "Little box of dark blue velvet that opens on a gold ring with a stone (5 cm)",
+  "tags": [
+   "ring",
+   "engagement",
+   "wedding",
+   "propose",
+   "jewel",
+   "gift",
+   "love",
+   "marry"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.05,
+    0.041,
+    0.051
+   ],
+   "surface": "cloth",
+   "solid": false,
+   "hold": "flat",
+   "weight": 0.05
+  },
+  "needs": [
+   "fabric_linen",
+   "grime"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "handkerchief": {
+  "kind": "model",
+  "about": "Crumpled white handkerchief (13 cm)",
+  "tags": [
+   "tissue",
+   "hanky",
+   "cloth",
+   "cry",
+   "tears",
+   "nose",
+   "sneeze",
+   "cold",
+   "sweat",
+   "wipe",
+   "funeral"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.133,
+    0.028,
+    0.132
+   ],
+   "surface": "cloth",
+   "solid": false,
+   "hold": "flat",
+   "weight": 0.02
+  },
+  "needs": [
+   "fabric_linen",
+   "grime"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
  "soap_bar": {
   "kind": "model",
   "about": "Wet bar of soap (8 cm)",
@@ -1410,6 +1481,7 @@
    ],
    "surface": "metal",
    "solid": false,
+   "hold": "carry",
    "weight": 1.4
   },
   "needs": [
@@ -1857,6 +1929,41 @@
    "solid": false,
    "hold": "worn",
    "weight": 0.08
+  },
+  "needs": [
+   "fabric_linen",
+   "grime"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "headphones": {
+  "kind": "model",
+  "about": "Light headphones of 1990: orange foam on a thin steel band (18 cm)",
+  "tags": [
+   "walkman",
+   "music",
+   "listen",
+   "audio",
+   "dj",
+   "tape",
+   "head",
+   "wear",
+   "radio"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.202,
+    0.269,
+    0.087
+   ],
+   "surface": "metal",
+   "solid": false,
+   "hold": "worn",
+   "weight": 0.06
   },
   "needs": [
    "fabric_linen",
@@ -6666,7 +6773,8 @@
   ],
   "files": {},
   "data": {
-   "as": "telephone"
+   "as": "telephone",
+   "hold": "carry"
   },
   "bytes": 0,
   "licence": "CC0-1.0",
@@ -6684,6 +6792,651 @@
   "data": {
    "as": "drum_stick",
    "hold": "club"
+  },
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "glass": {
+  "kind": "model",
+  "hidden": true,
+  "about": "Another name for drinking_glass",
+  "needs": [
+   "drinking_glass"
+  ],
+  "files": {},
+  "data": {
+   "as": "drinking_glass",
+   "hold": "cup"
+  },
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "bottle": {
+  "kind": "model",
+  "hidden": true,
+  "about": "Another name for bottle_beer",
+  "needs": [
+   "bottle_beer"
+  ],
+  "files": {},
+  "data": {
+   "as": "bottle_beer",
+   "hold": "cup"
+  },
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "soda": {
+  "kind": "model",
+  "hidden": true,
+  "about": "Another name for soda_can",
+  "needs": [
+   "soda_can"
+  ],
+  "files": {},
+  "data": {
+   "as": "soda_can",
+   "hold": "cup"
+  },
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "coffee": {
+  "kind": "model",
+  "hidden": true,
+  "about": "Another name for coffee_cup",
+  "needs": [
+   "coffee_cup"
+  ],
+  "files": {},
+  "data": {
+   "as": "coffee_cup",
+   "hold": "cup"
+  },
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "plate": {
+  "kind": "model",
+  "hidden": true,
+  "about": "Another name for plate_dinner",
+  "needs": [
+   "plate_dinner"
+  ],
+  "files": {},
+  "data": {
+   "as": "plate_dinner",
+   "hold": "flat"
+  },
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "bowl": {
+  "kind": "model",
+  "hidden": true,
+  "about": "Another name for mixing_bowl",
+  "needs": [
+   "mixing_bowl"
+  ],
+  "files": {},
+  "data": {
+   "as": "mixing_bowl",
+   "hold": "box"
+  },
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "pan": {
+  "kind": "model",
+  "hidden": true,
+  "about": "Another name for frying_pan",
+  "needs": [
+   "frying_pan"
+  ],
+  "files": {},
+  "data": {
+   "as": "frying_pan",
+   "hold": "club"
+  },
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "pot": {
+  "kind": "model",
+  "hidden": true,
+  "about": "Another name for saucepan",
+  "needs": [
+   "saucepan"
+  ],
+  "files": {},
+  "data": {
+   "as": "saucepan",
+   "hold": "club"
+  },
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "iron": {
+  "kind": "model",
+  "hidden": true,
+  "about": "Another name for clothes_iron",
+  "needs": [
+   "clothes_iron"
+  ],
+  "files": {},
+  "data": {
+   "as": "clothes_iron",
+   "hold": "club"
+  },
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "soap": {
+  "kind": "model",
+  "hidden": true,
+  "about": "Another name for soap_bar",
+  "needs": [
+   "soap_bar"
+  ],
+  "files": {},
+  "data": {
+   "as": "soap_bar",
+   "hold": "flat"
+  },
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "pills": {
+  "kind": "model",
+  "hidden": true,
+  "about": "Another name for pill_bottle",
+  "needs": [
+   "pill_bottle"
+  ],
+  "files": {},
+  "data": {
+   "as": "pill_bottle",
+   "hold": "cup"
+  },
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "key": {
+  "kind": "model",
+  "hidden": true,
+  "about": "Another name for door_key",
+  "needs": [
+   "door_key"
+  ],
+  "files": {},
+  "data": {
+   "as": "door_key",
+   "hold": "pen"
+  },
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "cigarettes": {
+  "kind": "model",
+  "hidden": true,
+  "about": "Another name for cigarette_pack",
+  "needs": [
+   "cigarette_pack"
+  ],
+  "files": {},
+  "data": {
+   "as": "cigarette_pack",
+   "hold": "flat"
+  },
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "book": {
+  "kind": "model",
+  "hidden": true,
+  "about": "Another name for book_novel",
+  "needs": [
+   "book_novel"
+  ],
+  "files": {},
+  "data": {
+   "as": "book_novel",
+   "hold": "flat"
+  },
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "notebook": {
+  "kind": "model",
+  "hidden": true,
+  "about": "Another name for notebook_diary",
+  "needs": [
+   "notebook_diary"
+  ],
+  "files": {},
+  "data": {
+   "as": "notebook_diary",
+   "hold": "flat"
+  },
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "envelope": {
+  "kind": "model",
+  "hidden": true,
+  "about": "Another name for letter_envelope",
+  "needs": [
+   "letter_envelope"
+  ],
+  "files": {},
+  "data": {
+   "as": "letter_envelope",
+   "hold": "flat"
+  },
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "map": {
+  "kind": "model",
+  "hidden": true,
+  "about": "Another name for map_folded",
+  "needs": [
+   "map_folded"
+  ],
+  "files": {},
+  "data": {
+   "as": "map_folded",
+   "hold": "flat"
+  },
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "phone": {
+  "kind": "model",
+  "hidden": true,
+  "about": "Another name for telephone",
+  "needs": [
+   "telephone"
+  ],
+  "files": {},
+  "data": {
+   "as": "telephone",
+   "hold": "carry"
+  },
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "camera": {
+  "kind": "model",
+  "hidden": true,
+  "about": "Another name for camera_35mm",
+  "needs": [
+   "camera_35mm"
+  ],
+  "files": {},
+  "data": {
+   "as": "camera_35mm",
+   "hold": "camera"
+  },
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "cassette": {
+  "kind": "model",
+  "hidden": true,
+  "about": "Another name for compact_cassette",
+  "needs": [
+   "compact_cassette"
+  ],
+  "files": {},
+  "data": {
+   "as": "compact_cassette",
+   "hold": "flat"
+  },
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "handbag": {
+  "kind": "model",
+  "hidden": true,
+  "about": "Another name for handbag_brown",
+  "needs": [
+   "handbag_brown"
+  ],
+  "files": {},
+  "data": {
+   "as": "handbag_brown",
+   "hold": "carry"
+  },
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "briefcase": {
+  "kind": "model",
+  "hidden": true,
+  "about": "Another name for suitcase",
+  "needs": [
+   "suitcase"
+  ],
+  "files": {},
+  "data": {
+   "as": "suitcase",
+   "hold": "carry"
+  },
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "cap": {
+  "kind": "model",
+  "hidden": true,
+  "about": "Another name for cap_baseball",
+  "needs": [
+   "cap_baseball"
+  ],
+  "files": {},
+  "data": {
+   "as": "cap_baseball",
+   "hold": "worn"
+  },
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "glove": {
+  "kind": "model",
+  "hidden": true,
+  "about": "Another name for baseball_glove",
+  "needs": [
+   "baseball_glove"
+  ],
+  "files": {},
+  "data": {
+   "as": "baseball_glove",
+   "hold": "worn"
+  },
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "lantern": {
+  "kind": "model",
+  "hidden": true,
+  "about": "Another name for lantern_kerosene",
+  "needs": [
+   "lantern_kerosene"
+  ],
+  "files": {},
+  "data": {
+   "as": "lantern_kerosene",
+   "hold": "carry"
+  },
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "baton": {
+  "kind": "model",
+  "hidden": true,
+  "about": "Another name for nightstick",
+  "needs": [
+   "nightstick"
+  ],
+  "files": {},
+  "data": {
+   "as": "nightstick",
+   "hold": "club"
+  },
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "bandage": {
+  "kind": "model",
+  "hidden": true,
+  "about": "Another name for bandage_roll",
+  "needs": [
+   "bandage_roll"
+  ],
+  "files": {},
+  "data": {
+   "as": "bandage_roll",
+   "hold": "cup"
+  },
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "stick": {
+  "kind": "model",
+  "hidden": true,
+  "about": "Another name for stick_long",
+  "needs": [
+   "stick_long"
+  ],
+  "files": {},
+  "data": {
+   "as": "stick_long",
+   "hold": "pole"
+  },
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "log": {
+  "kind": "model",
+  "hidden": true,
+  "about": "Another name for log_split",
+  "needs": [
+   "log_split"
+  ],
+  "files": {},
+  "data": {
+   "as": "log_split",
+   "hold": "carry"
+  },
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "tire": {
+  "kind": "model",
+  "hidden": true,
+  "about": "Another name for wheel_spare",
+  "needs": [
+   "wheel_spare"
+  ],
+  "files": {},
+  "data": {
+   "as": "wheel_spare",
+   "hold": "box"
+  },
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "jack": {
+  "kind": "model",
+  "hidden": true,
+  "about": "Another name for car_jack",
+  "needs": [
+   "car_jack"
+  ],
+  "files": {},
+  "data": {
+   "as": "car_jack",
+   "hold": "carry"
+  },
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "cable": {
+  "kind": "model",
+  "hidden": true,
+  "about": "Another name for cable_coil",
+  "needs": [
+   "cable_coil"
+  ],
+  "files": {},
+  "data": {
+   "as": "cable_coil",
+   "hold": "carry"
+  },
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "hose": {
+  "kind": "model",
+  "hidden": true,
+  "about": "Another name for garden_hose",
+  "needs": [
+   "garden_hose"
+  ],
+  "files": {},
+  "data": {
+   "as": "garden_hose"
+  },
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "brush": {
+  "kind": "model",
+  "hidden": true,
+  "about": "Another name for hand_brush",
+  "needs": [
+   "hand_brush"
+  ],
+  "files": {},
+  "data": {
+   "as": "hand_brush",
+   "hold": "club"
+  },
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "paintbrush": {
+  "kind": "model",
+  "hidden": true,
+  "about": "Another name for paint_brush",
+  "needs": [
+   "paint_brush"
+  ],
+  "files": {},
+  "data": {
+   "as": "paint_brush",
+   "hold": "pen"
+  },
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "box": {
+  "kind": "model",
+  "hidden": true,
+  "about": "Another name for carton",
+  "needs": [
+   "carton"
+  ],
+  "files": {},
+  "data": {
+   "as": "carton",
+   "hold": "box"
+  },
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "cart": {
+  "kind": "model",
+  "hidden": true,
+  "about": "Another name for shopping_cart",
+  "needs": [
+   "shopping_cart"
+  ],
+  "files": {},
+  "data": {
+   "as": "shopping_cart",
+   "hold": "push"
+  },
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "wheelbarrow": {
+  "kind": "model",
+  "hidden": true,
+  "about": "Another name for wheelbarrow_old",
+  "needs": [
+   "wheelbarrow_old"
+  ],
+  "files": {},
+  "data": {
+   "as": "wheelbarrow_old",
+   "hold": "push"
   },
   "bytes": 0,
   "licence": "CC0-1.0",

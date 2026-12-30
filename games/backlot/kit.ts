@@ -7,6 +7,7 @@ import { flatPiece } from 'gecam/place/buildings/shell.ts';
 import { Buildings } from 'gecam/place/buildings/system.ts';
 import { sow } from 'gecam/place/buildings/turf.ts';
 import { settle } from 'gecam/place/nature/presence.ts';
+import type { Opening } from 'gecam/props/opens.ts';
 
 type Mat = THREE.MeshStandardMaterial;
 export type { Lamp, Mat, Rect, V3 };
@@ -38,8 +39,8 @@ export interface Spot {
   /** Movements it was made for. */
   readonly for: readonly string[];
 }
-/** The place of a thing that opens. `standIn`: a library model stands there until the real one exists. */
-export interface LotThing { readonly kind: string; readonly at: THREE.Vector3; readonly facing: number; readonly size: V3; object: THREE.Object3D; standIn: boolean }
+/** A thing that opens or that people work with, and where it stands: `kind` is what `g.props.opens` or the library calls it. */
+export interface LotThing { readonly kind: string; readonly at: THREE.Vector3; readonly facing: number; readonly size: V3; readonly object: THREE.Object3D }
 
 export const RAD = Math.PI / 180;
 export const tz = (x: number, y: number, z: number): THREE.Matrix4 => new THREE.Matrix4().makeTranslation(x, y, z);
@@ -222,7 +223,7 @@ export class Kit {
   /** One library model. `y` counts from the floor of what is being furnished. */
   put(id: string, x: number, z: number, facing = 180, o: { y?: number; scale?: number; tilt?: number; solid?: 'mesh' | 'box' | false; lit?: boolean; moves?: boolean } = {}): THREE.Object3D { const { y = 0, ...rest } = o; return this.g.props.add(id, { on: this.home, at: [x, this.y + y, z], facing, ...rest }); }
   /** A road sign of the library. Its picture shows through from behind, mirrored; tin does not: a grey plate stands behind it. */
-  tin(id: 'stop_sign' | 'speed_limit_30', x: number, z: number, facing: number): void { this.many(id, [[x, z, facing]]); const [w, h, d] = this.size(id), back = this.look.paint('#8d9294', { rough: 0.5, metal: 0.6, age: 0.5 }), m = this.look.steel; this.at(x, z, facing, () => { if (id === 'stop_sign') this.b.with(at(tz(0, h - w / 2, -d * 0.5 + 0.02), rx(-90), ry(22.5)), () => this.b.lathe(back, 0, 0, 0, [[w * 0.535, 0], [0, 0.0005]], 8)); else this.b.box(back, -w * 0.5, h - w * 1.26, -d * 0.5 - 0.004, w * 0.5, h, -d * 0.5, 'z'); void m; }); }
+  tin(id: 'stop_sign' | 'speed_limit_30', x: number, z: number, facing: number): void { this.many(id, [[x, z, facing]]); const [w, h, d] = this.size(id), back = this.look.paint('#8d9294', { rough: 0.5, metal: 0.6, age: 0.5 }); this.at(x, z, facing, () => { if (id === 'stop_sign') this.b.with(at(tz(0, h - w / 2, -d * 0.5 + 0.02), rx(-90), ry(22.5)), () => this.b.lathe(back, 0, 0, 0, [[w * 0.535, 0], [0, 0.0005]], 8)); else this.b.box(back, -w * 0.5, h - w * 1.26, -d * 0.5 - 0.004, w * 0.5, h, -d * 0.5, 'z'); }); }
   /** The same model at many places, `[x, z, facing, y?, scale?]`: drawn as one. */
   many(id: string, places: readonly (readonly [x: number, z: number, facing?: number, y?: number, scale?: number])[], o: { solid?: boolean; surface?: string } = {}): void {
     const c = this.copy(id, o); for (const [x, z, f = 180, y = 0, s = 1] of places) c.at.push(new THREE.Matrix4().compose(new THREE.Vector3(x, this.y + y, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), (180 - f) * RAD), new THREE.Vector3(s, s, s)));
@@ -231,21 +232,13 @@ export class Kit {
   one(id: string, m: THREE.Matrix4, solid = true): void { this.copy(id, { solid }).at.push(m); }
   /** Outer size of a library model. */
   size(id: string): V3 { return (this.look.prefab(id).size ?? [1, 1, 1]) as V3; }
-  /**
-   * Something that opens. As soon as the engine has it (`g.props.opens`) it is the real one, and a library model until then. `size` says how much room it has.
-   */
-  opens(key: string, kind: string, x: number, z: number, facing: number, o: { y?: number; standIn?: string; size?: V3; width?: number; height?: number; open?: number; scale?: number; draw?: () => void } = {}): any {
-    const { y = 0, standIn, size = [0.8, 1.6, 0.7], draw, scale, ...more } = o, props = this.g.props as unknown as { opens?: (kind: string, o: object) => { object: THREE.Object3D } }, where = new THREE.Vector3(x, this.y + y, z); let real: { object: THREE.Object3D } | null = null;
-    if (typeof props.opens === 'function') try { real = props.opens(kind, { at: where, facing, on: this.home, ...more }); } catch (e) { if (!/no such|not (?:ready|there|built)|there is no|unknown/i.test(String((e as Error).message))) throw e; }
-    let object: THREE.Object3D; if (real) object = real.object; else if (standIn) object = this.put(standIn, x, z, facing, { y, scale }); else { if (draw) this.at(x, z, facing, draw, this.y + y); object = this.mark(x, z, facing, { y, size }); }
-    this.things[key] = { kind, at: where, facing, size, object, standIn: !real }; return real ?? object;
+  /** Something that opens (`g.props.opens`). `size`: the room it was given; `things` keeps it under its name. */
+  opens(key: string, kind: string, x: number, z: number, facing: number, o: { y?: number; size: V3; width?: number; height?: number; open?: number }): Opening {
+    const { y = 0, size, ...more } = o, where = new THREE.Vector3(x, this.y + y, z), it = this.g.props.opens(kind, { at: where, facing, on: this.home, ...more }); this.things[key] = { kind, at: where, facing, size, object: it.object }; return it;
   }
-
-  /** A thing the library may not have yet: as soon as it does it is that one, until then what `draw` makes, round its own foot. */
-  thing(key: string, id: string, x: number, z: number, facing: number, o: { y?: number; size: V3; solid?: 'mesh' | 'box' | false; surface?: string; draw: () => void }): THREE.Object3D {
-    const { y = 0, size, solid = 'mesh' } = o, items = (this.g as unknown as { assets: { source: { items: Record<string, { kind: string }> } } }).assets.source.items, real = items[id]?.kind === 'model'; let object: THREE.Object3D;
-    if (real) object = this.put(id, x, z, facing, { y, solid }); else { object = this.apart(o.draw); object.position.set(x, this.y + y, z); object.rotation.y = (180 - facing) * RAD; object.name = id; this.home.add(object); this.g.world.add(object, { solid, surface: (o.surface ?? 'wood') as 'wood' }); }
-    this.things[key] = { kind: id, at: new THREE.Vector3(x, this.y + y, z), facing, size, object, standIn: !real }; return object;
+  /** A library model that people do something with, kept in `things` as well. */
+  thing(key: string, id: string, x: number, z: number, facing: number, o: { y?: number; solid?: 'mesh' | 'box' | false } = {}): THREE.Object3D {
+    const { y = 0, solid = 'mesh' } = o, object = this.put(id, x, z, facing, { y, solid }); this.things[key] = { kind: id, at: new THREE.Vector3(x, this.y + y, z), facing, size: this.size(id), object }; return object;
   }
 
   // ---------------------------------------------------------------- lamps

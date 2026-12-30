@@ -88,6 +88,6 @@ export function toSkin(b: Body, side: Side, what: Bare, draws: boolean, out: V3)
 }
 /** Moves a hand out of the body it belongs to, turned as it is, by `w`: whatever put it there did not know how stout this one is. */
 export function keepOut(b: Body, side: Side, what: Bare, w = 1, dt = 1): void {
-  if (w < 0.01 || !toSkin(b, side, what, false, at3)) at3.fill(0); let all = outs.get(b); if (!all) outs.set(b, (all = {})); const by = (all[side + what] ??= new Float64Array(3)), far = Math.hypot(at3[0] - by[0], at3[1] - by[1], at3[2] - by[2]), k = far > 1e-6 ? Math.min(1, (QUICK * dt) / far) : 1; let any = 0; for (let i = 0; i < 3; i++) { by[i] += (at3[i] - by[i]) * k; any += Math.abs(by[i]); at3[i] = by[i]; } if (any < 1e-4) return;
+  if (w < 0.01 || !toSkin(b, side, what, false, at3)) at3.fill(0); let all = outs.get(b); if (!all) outs.set(b, (all = {})); const by = (all[side + what] ??= new Float64Array(3)), far = Math.hypot(at3[0] - by[0], at3[1] - by[1], at3[2] - by[2]), k = dt > 0.2 ? 1 : Math.min(1 - Math.exp(-dt * 20), (QUICK * dt) / Math.max(far, 1e-6)); /* what is nearest changes from finger to finger: straight away with each of them the hand would tremble */ let any = 0; for (let i = 0; i < 3; i++) { by[i] += (at3[i] - by[i]) * k; any += Math.abs(by[i]); at3[i] = by[i]; } if (any < 1e-4) return;
   const j = J[side + 'Hand'], { P, Q } = b.sk; for (let i = 0; i < 3; i++) at3[i] = P[j * 3 + i] + at3[i] * w; for (let i = 0; i < 4; i++) turn4[i] = Q[j * 4 + i]; b.put(side, at3, turn4, NOWHERE, 0, 1);
 }

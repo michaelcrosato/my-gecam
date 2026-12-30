@@ -45,8 +45,8 @@ const RESTS = {
   pocket: { y: -0.075, a: 60, off: -0.03, fingers: [0.94, 0.2, -0.26], back: [1, 0, -0.2], elbow: [0.3, 0.42, -0.25], palm: 0.055, curl: 'rest' }, // in the cloth, up to the wrist
   belt: { y: 0.075, a: 40, off: 0.03, fingers: [0.66, 0.74, 0.02], back: [1, 0.1, 0], elbow: [0.5, 0.2, -0.3], palm: 0.085, curl: 'hook' },
   hip: { y: 0.09, a: 84, off: 0.03, fingers: [0.42, 0.9, 0], back: [0.8, 0.6, 0], elbow: [0.62, 0.3, -0.05], palm: 0.085, curl: 'rest' },
-  under: { y: -0.05, a: 5, off: 0.035, fingers: [0.62, 0.78, 0], back: [1, 0.15, 0], elbow: [0.36, 0.1, -0.35], palm: 0.085, curl: 'rest' },
-  over: { y: -0.03, a: 7, off: 0.066, fingers: [0.5, 0.86, 0], back: [1, 0.2, 0], elbow: [0.38, 0.08, -0.35], palm: 0.085, curl: 'tube' },
+  under: { y: -0.05, a: 5, off: 0.07, fingers: [0.62, 0.78, 0], back: [1, 0.15, 0], elbow: [0.36, 0.1, -0.35], palm: 0.085, curl: 'rest' },
+  over: { y: -0.03, a: 7, off: 0.104, fingers: [0.5, 0.86, 0], back: [1, 0.2, 0], elbow: [0.38, 0.08, -0.35], palm: 0.085, curl: 'tube' },
   seam: { y: -0.17, a: 88, off: 0.03, fingers: [1, 0.03, 0.02], back: [1, 0, 0.1], elbow: [0.32, 0.12, -0.2], palm: 0.085, curl: 'rest' }, // on the seam of the trousers: attention
   behind: { y: 0.03, a: 172, off: 0.03, fingers: [0.72, 0.69, 0], back: [-1, 0, 0], elbow: [0.34, 0.42, -0.1], palm: 0.06, curl: 'rest', round: 0.3 },
   behind2: { y: 0.055, a: 170, off: 0.06, fingers: [0.62, 0.78, 0], back: [-1, 0.1, 0], elbow: [0.36, 0.42, -0.1], palm: 0.06, curl: 'tube', round: 0.3 },
@@ -93,7 +93,7 @@ export class Stance {
   /** While this is set the eyes go there: to the watch, to the belt. */
   eyes: [number, number, number] | null = null;
   private readonly r: Random; private readonly p: Prototype;
-  private w = 0; private t: number;
+  /** How much of it there is now, 0..1. @internal */ w = 0; private t: number;
   /** Which leg carries him, 1 left .. -1 right, where he is on the way there, and how far he leans on it. */
   private leg: number; private legNow: number; private lean: number;
   private readonly foot: { ahead: number; out: number; turn: number };

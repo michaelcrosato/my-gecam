@@ -36,11 +36,11 @@ export const THUMBS: Record<string, Way> = {
   radio: [[0.6, 0.6, 0.4], [0.3, 0.3, -0.9], { along: 12, side: 20 }], carry: [[0.2, -0.5, 0.75], [1, 0, 0], { along: 14, side: 26 }], sheet: [[0.9, 0.3, 0], [0, 0, -1], { along: 24, side: 50 }], stick: [[0, 0, 1], [0.8, -0.4, 0], { along: 24, side: 30 }], pen: [[-0.85, -0.45, -0.2], [0.6, -0.2, 0.75], { along: 16, side: 20 }],
 };
 /** Cups that are held by their ear, and how thick that is; the thumb lies on top of it. */
-const EARS: Record<string, number> = { mug: 0.0055, mug_tin_red: 0.005, coffee_cup: 0.004, beer_mug: 0.008, thermos: 0.005 }, EAR: Way = [[0.75, 0, 0.6], [0.1, 1, 0], { along: 20, side: 26 }];
+const EARS: Record<string, number> = { mug: 0.0055, mug_tin_red: 0.005, coffee_cup: 0.004, beer_mug: 0.008, thermos: 0.005, candle: 0.0025 }, EAR: Way = [[0.75, 0, 0.6], [0.1, 1, 0], { along: 20, side: 26 }];
 /** Where the thumb lies otherwise. */
 const OWN: Record<string, Way> = { sandwich: [[0, 0.2, 0.95], [1, 0, 0], { along: 26, side: 45 }] };
 /** Taken by the rim: the palm stays outside. */
-const RIMS = new Set(['plate_dinner', 'saucer', 'frisbee', 'plank']);
+const RIMS = new Set(['plate_dinner', 'saucer', 'frisbee', 'plank', 'ashtray', 'ring_box']);
 /** Bars with much about them that is not in the way of a hand. */
 const BARS = new Set(['crutch', 'skipping_rope', 'skipping_rope 2', 'clothes_iron', 'dustpan', 'dish_towel']);
 const FIST = /^(club|pole|push|mic|torch|umbrella)$/, least = (h: Hold, part: number): number => (h as unknown as { least(p: number): number }).least(part);

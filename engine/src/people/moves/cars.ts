@@ -2,7 +2,7 @@ import { set } from './kinds.ts';
 
 /** In, out of and around cars. */
 export const CARS = set('cars', {
-  get_in: { about: 'opens the driver\'s door, ducks under the roof, sits down behind the wheel, pulls the legs in and shuts the door', also: 'enter get into car climb in door driver seat behind the wheel leave drive off', needs: 'car', order: true, code: 'yield joe.ride(car)', before: 'walk', after: 'drive look_back' },
+  get_in: { about: 'opens the driver\'s door, ducks under the roof, sits down behind the wheel, pulls the legs in and shuts the door', also: 'enter get into car climb in door driver seat behind the wheel leave drive off', needs: 'car', order: true, code: 'yield joe.ride(car)', before: 'walk', after: 'drive' },
   get_out: { about: 'opens the car door, puts the feet on the ground, gets out and shuts it', also: 'exit leave step out of climb out car door driver arrive arrival', needs: 'car', order: true, code: "joe.ride(car, 'driver', { climbs: false }); yield 0.6; yield joe.ride(null)", before: 'drive', after: 'walk stretch' },
   get_in_back: { about: 'gets into the back of a car', also: 'enter taxi cab back seat rear door passenger limousine star', needs: 'car', order: true, code: "yield joe.ride(car, 'back_left')", before: 'hail_taxi', after: 'ride_along' },
   get_out_back: { about: 'gets out of the back of a car', also: 'exit leave taxi cab back seat rear door passenger limousine star arrives', needs: 'car', order: true, code: "joe.ride(car, 'back_left', { climbs: false }); yield 0.6; yield joe.ride(null)", after: 'wave' },

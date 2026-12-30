@@ -18,6 +18,8 @@ const RAW = { rocketbox: 'tmp/rbx', new: 'tmp/new' }, SOURCES = {
   piano: { licence: 'CC-BY-4.0', author: 'William Westney at the fourMs Lab (2010) by A. R. Jensenius, University of Oslo (solved from markers, cut, retargeted)', source: 'https://doi.org/10.5281/zenodo.22134130' },
   guitar: { licence: 'CC-BY-4.0', author: 'Multimodal Electric Guitar Performance Data by C. Erdem, Q. Lan and A. R. Jensenius, RITMO, University of Oslo (solved from markers, cut, retargeted)', source: 'https://doi.org/10.5281/zenodo.25633684' },
   cyclists: { licence: 'CC-BY-4.0', author: 'Dataset of Motion Capture of Cyclists by P. Kyriakou, Y. Chrysanthou and M. Kyriakou (cut, retargeted)', source: 'https://doi.org/10.5281/zenodo.10668611' },
+  vrt: { licence: 'CC-BY-4.0', author: 'VR-Together Pilot 1: 3D Animated Character Meshes by C. Charbonnier, S. Chagué and H. Galvan Debarba, Artanim Foundation (only the motion, cut, retargeted)', source: 'https://doi.org/10.5281/zenodo.3662390' },
+  vrt3: { licence: 'CC-BY-4.0', author: 'VR-Together Pilot 3: 3D Character Models and Animation Data by B. Rochat, M. Drocco, N. Devaud, V. Juillard, O. Barbeau and C. Charbonnier, Artanim Foundation (only the motion, cut, retargeted)', source: 'https://doi.org/10.5281/zenodo.4288286' },
   parkour: { licence: 'Apache-2.0', author: 'hhtools Parkour Mocap by Yaojie Shen (cut, retargeted)', source: 'https://huggingface.co/datasets/YaojieShen/hhtools_parkour_mocap' },
 };
 /** A clip of `new/` says itself where it comes from. */

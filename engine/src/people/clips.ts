@@ -64,7 +64,7 @@ export class Clip {
   /** How much of its present stand a foot has behind it, 0..1, in a recording that goes round. -1: it is in the air. */
   stood(left: boolean, t: number): number {
     const c = this.stands?.[left ? 'left' : 'right'], T = this.seconds; if (!c?.length) return -1; const n = c.length, wraps = n > 2 && c[0]! < 0.04 && c[n - 1]! > T - 0.04;
-    for (let i = 0; i < n; i += 2) { let a = c[i]!, b = c[i + 1]!; if (t < a - 0.02 || t > b + 0.02) continue; if (wraps && i === 0) a = c[n - 2]! - T; else if (wraps && i === n - 2) b = c[1]! + T; return Math.min(1, Math.max(0, (t - a) / Math.max(0.05, b - a))); } return -1;
+    for (let i = 0; i < n; i += 2) { let a = c[i]!, b = c[i + 1]!; if (t < a - 0.02 || t > b - 0.012) continue; /* it lifts off a moment before the last picture in which it was seen to stand: held till then it would be torn away */ if (wraps && i === 0) a = c[n - 2]! - T; else if (wraps && i === n - 2) b = c[1]! + T; return Math.min(1, Math.max(0, (t - a) / Math.max(0.05, b - a))); } return -1;
   }
 
   /** Adds this clip's pose at a time to a sum of poses. `q` holds N rotations, `w` is the share. */

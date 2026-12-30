@@ -4,10 +4,10 @@ import type { Arms } from '../stance.ts';
  * What a movement is made of, and what is known about it. Everything about one stands in one record, in the file of its set (going.ts, house.ts, together.ts ...): `./gecam find`, `look` and `help moves`, the
  * packer, the tests, BACKLOT and the engine all read these and nothing else. Pure data: Node reads it without a page.
  */
-export type SetName = 'going' | 'standing' | 'talking' | 'house' | 'kitchen' | 'work' | 'cars' | 'together' | 'dance' | 'sport' | 'fear' | 'fight' | 'police' | 'wild' | 'crowd';
+export type SetName = 'going' | 'standing' | 'talking' | 'house' | 'kitchen' | 'work' | 'cars' | 'together' | 'dance' | 'sport' | 'fear' | 'fight' | 'police' | 'wild' | 'crowd' | 'music' | 'drama';
 export const SETS: Record<SetName, string> = {
   going: 'walking, running, turning, stairs', standing: 'standing about, waiting, leaning', talking: 'talking and gestures', house: 'doors, seats, bed, telephone, reading, dressing', kitchen: 'cooking, eating, drinking, cleaning', work: 'tools, loads, yard and workshop', cars: 'in, out of and around cars',
-  together: 'two people: greeting, helping, holding, giving', dance: 'dancing, bar, music', sport: 'training and ball games', fear: 'fear, grief, hiding, sneaking', fight: 'blows, falls, getting up', police: 'police and soldiers', wild: 'camp, wood, creatures, cameras', crowd: 'many people',
+  together: 'two people: greeting, helping, holding, giving', dance: 'dancing, bar, music', sport: 'training and ball games', fear: 'fear, grief, hiding, sneaking', fight: 'blows, falls, getting up', police: 'police and soldiers', wild: 'camp, wood, creatures, cameras', crowd: 'many people', music: 'playing an instrument', drama: 'acted scenes: an interrogation, bad news, somebody who breaks down',
 };
 
 type Side = 'left' | 'right';
@@ -120,6 +120,8 @@ export interface Act {
   mood?: string;
   /** From when to when his eyes are shut. */
   eyesShut?: readonly [from: number, to: number];
+  /** From when to when smoke comes out of his mouth, or breath one sees in the cold. */
+  puffs?: readonly (readonly [from: number, to: number])[];
   /** Meant for somebody: turns to whoever he looks at, otherwise to a camera this near. */
   shows?: number;
   /** His eyes stay on what he does, as in the recording, unless he is told to look somewhere. */
@@ -133,13 +135,14 @@ export interface Act {
    * stands so that the real one is there (its `tip`, if it has one), and both hands (or those with a touch 'along') keep to it as they did in the recording, whatever his size and however high it is. A height of 0 is the ground there. null: that
    * way by his own body; `[null, 0, null]` is a broom, whose head stays on the floor.
    */ spot?: readonly [left: number | null, up: number | null, ahead: number | null];
-  /** With `pole`, for what strikes, cuts or digs: which way its working side looks: as far `up` as it goes (the hollow of a shovel), `down` (tines), or ahead in a `swing` over the head (an axe). The hand at its end carries it then, and the other one slides. */ face?: 'up' | 'down' | 'swing';
+  /** With `pole`, for what strikes, cuts or digs: which way its working side looks: as far `up` as it goes (the hollow of a shovel), `down` (tines), ahead in a `swing` over the head (an axe), or straight `ahead` (a wheel cross). The hand at its end carries it then, and the other one slides. */ face?: 'up' | 'down' | 'swing' | 'ahead';
   /** With `pole`, where both hands are close together (golf, baseball): the way to its business end in the axes of the hand that holds it; that hand alone leads. */ rod?: readonly [x: number, y: number, z: number];
   /** With `pole`: 1 if the thumb points to the business end, -1 if away, for the hand nearer to it and the one at the end. Otherwise as the thing says. */ thumbs?: readonly [near: 1 | -1, rear: 1 | -1];
   /** What he holds or takes is a box in both arms: it hangs level between his hands as they are, whatever its size, stands where it stands until `takes`, and on what is under it at `lays`. `spot`: where it stands when it begins. */ crate?: boolean;
   /** What he does to the thing he does it at: from this second on its own `userData.work` goes to that amount, at once or within so many seconds: the nail goes in blow by blow, the log falls apart. */ works?: readonly (readonly [at: number, amount: number, seconds?: number])[];
   /** It begins on the ground: whoever lies there goes over into it as he lies, whoever stands goes down first, by this movement. */ lain?: string;
   /** From this second on `thing` is in his hand, out of a holster or a pocket, and stays there when he is done. */ pulls?: number;
+  /** At this second of it he is on his knees: whoever kneels already begins there. */ kneeling?: number;
   /** Is in the other hand meanwhile: fork and knife, bottle and glass, pad and pen. */ thing2?: string;
   /** Holds `thing` the other way round: the end that works comes out at the little finger. A spoon in a bowl, a dagger, a ski stick. */ down?: boolean;
   /** So high over the floor was the table, the counter, the bench at which it was recorded, metres, on people whose hips are 0.895 m high. The hands go up or down with the one that is there now. */ top?: number;
@@ -149,6 +152,7 @@ export interface Act {
   /** With `pole`: its head stays on the floor, and so far from the main hand down to there it was in the recording, metres. Where it is lifted on the way back: [so far, and higher than this it was lifted]. */ floor?: number | readonly [reach: number, low: number];
   /** At this second what it is done at (`on`) goes into his hand (`hand`, or the right one); or what he holds is laid down there. Both: he puts it back where it stood. His hand finds its handle by itself. */
   takes?: number; lays?: number;
+  /** At this second he lets go of it, and it stays where it is: a picture on its nail. */ hangs?: number;
   /** At this second what he holds goes into his pocket and is gone; or on his head, and stays there (from his head into the hand, if that one is empty). */ pockets?: number; wears?: number | readonly number[];
   keys?: Keys;
   duet?: Duet;
@@ -156,6 +160,7 @@ export interface Act {
   at?: 'seat' | 'moving' | 'thing' | 'place';
   /** Recorded on a seat, and he is on it still when it is over: whoever stands sits down first. 'table': with his arms on one. */ sat?: true | 'table';
   /** How high the seat was in the recording, metres, if it was no ordinary chair (0.46): a bar stool, a kerb, a sagging sofa. 0: the floor, nothing is looked for. */ seat?: number;
+  /** Done in a bed (`on`, 0.46 m high in the recording, its head at his left): he goes to its nearer side, and lies in it until something else is asked of him (`then`, `leaves`). */ bed?: boolean;
   /** Other recordings of the same way to sit down, for somebody who has the chair at his side or before him: the one that fits is taken. */ enters?: readonly (readonly [m: string, f?: string])[];
   /** With `at: 'moving'`: how far he opens it, 0 shut .. 1. If the record has `keys` or `m` as well, that is what he does while it is open, one hand on it. */ opens?: number;
   /** And then he shuts it again. */ shuts?: boolean;

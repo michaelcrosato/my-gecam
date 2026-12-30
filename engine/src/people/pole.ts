@@ -19,7 +19,7 @@ export class OnPole implements Worker {
     const long = tip ? Math.abs(new Vector3().setFromMatrixPosition(new Matrix4().copy(held.grip).invert().multiply(new Matrix4().copy(root.matrixWorld).invert()).multiply(tip.matrixWorld)).z) : 0.7, [near, wide] = (h.slide as readonly [number, number] | undefined) ?? [-0.1, 0.1]; this.floor = reach && tip ? Math.min(long + Math.max(-near, wide), Math.max(long - Math.max(-near, wide), reach * k)) : 0; this.slid = this.floor ? this.floor - long : 0;
     if (this.slid) { const z = new Vector3(0, 0, 1).transformDirection(held.grip).applyQuaternion(root.quaternion); this.along.copy(z).multiplyScalar((h.thumbs?.[0] ?? 1) < 0 ? -1 : 1); }
   }
-  step(dt: number): boolean { this.w = Math.min(1, Math.max(0, this.w + (this.want ? dt : -dt) / 0.3)); return this.want > 0 || this.w > 0; }
+  step(dt: number): boolean { this.w = Math.min(1, Math.max(0, this.w + (this.want ? dt / 0.55 /* until he has it in both hands as in the recording */ : -dt / 0.3))); return this.want > 0 || this.w > 0; }
   busy(side: Side): boolean { return this.w > 0.3 && !!side; }
   private palm(b: Body, s: Side, out: Float64Array): void { const j = J[s + 'Hand'], f = s === 'left' ? -1 : 1; axisOf(b.sk.Q, j * 4, PALM[0]! * f, PALM[1]!, PALM[2]!, out); for (let i = 0; i < 3; i++) out[i] += b.sk.P[j * 3 + i]!; }
   /** Turns a hand, the shortest way, until a rod along `d` lies in it, and keeps the palm at `p`. */

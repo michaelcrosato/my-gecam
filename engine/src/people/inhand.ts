@@ -2,7 +2,7 @@ import { Box3, Matrix4, type Object3D, Quaternion, Vector3 } from 'three/webgpu'
 import type { Body, Held, Layer, Worker } from './body.ts';
 import { swing } from './keys.ts';
 import { Meets } from './level.ts';
-import type { Touch } from './moves/kinds.ts';
+import type { Keys, Touch } from './moves/kinds.ts';
 import { hand as blank, recorded } from './place.ts';
 import { axisOf, J } from './rig.ts';
 import { bring, facingOf, HAND, hold, type Hold, type Laid, laid, lay, theirs, turned } from './touch.ts';
@@ -23,17 +23,19 @@ const LEAD = 0.34, TAIL = 0.34, REACH = 0.55, LEAVES = 0.42, GLIDE = 0.2;
 const FULL = (h: Held): boolean => h.kind === 'cup';
 /** Where the hollow of the hand is, in the axes of the right hand's joint: about it a hand turns with what it holds. */
 const HOLLOW = [-0.085, -0.036, 0.005] as const;
-const m1 = new Matrix4(), m2 = new Matrix4(), v = new Vector3(), u = new Vector3(), w3 = new Vector3(), f3 = new Vector3(), one = new Vector3(1, 1, 1), q1 = new Quaternion(), q2 = new Quaternion(), T = new Quaternion(), P = new Vector3(), G = new Vector3(), a3 = new Float64Array(3), at3 = new Float64Array(3), t4 = new Float64Array(4), none = new Float64Array(3), f64 = new Float64Array(3), p64 = new Float64Array(3), spot = laid(), theirsAt = hold(), UP = new Vector3(0, 1, 0), way = new Float64Array(3), box = new Box3();
+const m1 = new Matrix4(), m2 = new Matrix4(), v = new Vector3(), u = new Vector3(), w3 = new Vector3(), f3 = new Vector3(), one = new Vector3(1, 1, 1), q1 = new Quaternion(), q2 = new Quaternion(), T = new Quaternion(), P = new Vector3(), G = new Vector3(), a3 = new Float64Array(3), at3 = new Float64Array(3), t4 = new Float64Array(4), none = new Float64Array(3), down = new Float64Array(3), f64 = new Float64Array(3), p64 = new Float64Array(3), spot = laid(), theirsAt = hold(), UP = new Vector3(0, 1, 0), way = new Float64Array(3), box = new Box3();
 /** A named place on what is held, seen from the hand's joint. */
 function marked(h: Held, name: string, out: Vector3): boolean {
   const e = h.object.getObjectByName(name); if (!e) return false; m1.identity(); for (let o: Object3D | null = e; o && o !== h.object; o = o.parent) { o.updateMatrix(); m1.premultiply(o.matrix); } out.setFromMatrixPosition(m1).multiply(h.object.scale).applyQuaternion(h.object.quaternion).add(h.object.position); return true;
 }
 /** How its handle is turned in the hand: +Z to the end that works, +Y to the thumb's side, seen from the hand's joint. */
 function axes(h: Held, out: Quaternion): void { const e = h.object.getObjectByName('grip'); out.identity(); for (let o: Object3D | null = e ?? null; o && o !== h.object; o = o.parent) out.premultiply(o.quaternion); out.premultiply(h.object.quaternion); }
+/** Of a receiver the end at the thumb goes to the ear, whatever it is called. (In both hands the thumb is on the side of +Z.) */
+function endOf(h: Held, name: string): string { if (name !== 'ear' && name !== 'mouth') return name; const a = new Vector3(), c = new Vector3(); return marked(h, 'ear', a) && marked(h, 'mouth', c) && c.z > a.z ? (name === 'ear' ? 'mouth' : 'ear') : name; }
 /** Which way such a place looks (its +Z), seen from the hand's joint. */
 function facing(h: Held, name: string, out: Vector3): boolean { const e = h.object.getObjectByName(name); if (!e) return false; q2.identity(); for (let o: Object3D | null = e; o && o !== h.object; o = o.parent) q2.premultiply(o.quaternion); out.set(0, 0, 1).applyQuaternion(q2).applyQuaternion(h.object.quaternion); return true; }
 /** What is taken or put down at a moment of the movement; or put away for good (into a pocket), or on his head. */
-export interface Moment { readonly at: number; readonly hand: Side; readonly does: 'takes' | 'lays' | 'pockets' | 'wears'; done?: boolean; /** Where the thing stands before or afterwards, in the world, and what it hangs under. */ to?: { m: Matrix4; under: Object3D | null }; /** How it lies in the hand that takes it or lets go of it, seen from the hand's joint. */ lies?: Matrix4 }
+export interface Moment { readonly at: number; readonly hand: Side; readonly does: 'takes' | 'lays' | 'pockets' | 'wears' | 'hangs'; done?: boolean; /** Where the thing stands before or afterwards, in the world, and what it hangs under. */ to?: { m: Matrix4; under: Object3D | null }; /** How it lies in the hand that takes it or lets go of it, seen from the hand's joint. */ lies?: Matrix4 }
 /** What the person has to do for it: this file knows nothing of the world. */
 export interface Keeper {
   /** The thing that is to be taken. */ thing(): Object3D | null;
@@ -46,16 +48,16 @@ export interface Keeper {
 }
 
 export class InHand implements Worker {
-  private readonly layer: Layer; private readonly tips: readonly Touch[]; readonly moments: readonly Moment[]; private readonly keeper: Keeper; private readonly mate: Body | null; private readonly on: ((side: Side, out: Hold) => boolean) | null; private dt = 1 / 60; private readonly drift = new Map<Touch, Vector3>(); private readonly level: Level | null; private readonly body: Body;
+  private readonly layer: Layer; private readonly tips: readonly Touch[]; readonly moments: readonly Moment[]; private readonly keeper: Keeper; private readonly mate: Body | null; private readonly on: ((side: Side, out: Hold) => boolean) | null; private dt = 1 / 60; /** Where each hand is on the whole. */ private readonly drift = new Map<Side, Vector3>(); private readonly level: Level | null; /** Hands that are set by hand (keys.ts): they get there only after the trunk has moved. */ private readonly keys: Keys | null; private readonly body: Body;
   private gone = 1; private leaving = false; private here = 0; private readonly glides: { o: Object3D; from: Matrix4; to: Matrix4; t: number; /** In this hand, seen from its joint; null: in the world. */ hand: Side | null; under: Object3D | null }[] = [];
-  constructor(body: Body, layer: Layer, tips: readonly Touch[], moments: readonly Moment[], keeper: Keeper, mate: Body | null, on: ((side: Side, out: Hold) => boolean) | null, level: Level | null = null) { this.level = level; this.body = body; this.layer = layer; this.tips = tips; this.moments = moments; this.keeper = keeper; this.mate = mate; this.on = on; }
+  constructor(body: Body, layer: Layer, tips: readonly Touch[], moments: readonly Moment[], keeper: Keeper, mate: Body | null, on: ((side: Side, out: Hold) => boolean) | null, level: Level | null = null, keys: Keys | null = null) { this.level = level; this.keys = keys; this.body = body; this.layer = layer; this.tips = tips; this.moments = moments; this.keeper = keeper; this.mate = mate; this.on = on; }
   leave(): void { this.leaving = true; }
   /** Its clock. False when nothing of it is left. */
   step(dt: number): boolean {
-    this.here = Math.min(1, this.here + dt / 0.3); if (this.leaving) this.gone = Math.max(0, this.gone - dt / 0.3);
-    for (const m of this.moments) if (!m.done && !this.leaving && this.layer.t >= m.at) { if (m.does === 'takes') this.takes(m); else if (m.does === 'pockets') this.keeper.gone(m.hand); else if (m.does === 'wears') this.keeper.worn(this.body.held[m.hand]?.object ?? null); else this.lays(m); m.done = true; }
+    this.here = Math.min(1, this.here + dt / 0.3); if (this.leaving) this.gone = Math.max(0, this.gone - dt / 0.16); /* before the recording itself fades: else the elbow does not know where to go */
+    for (const m of this.moments) if (!m.done && !this.leaving && this.layer.t >= m.at) { if (m.does === 'takes') this.takes(m); else if (m.does === 'pockets') this.keeper.gone(m.hand); else if (m.does === 'hangs') { const h = this.body.held[m.hand]?.object; h?.updateWorldMatrix(true, false); const at = h?.matrixWorld.clone(), o = this.keeper.leave(m.hand); if (o && at) { at.decompose(o.position, o.quaternion, o.scale); o.updateMatrixWorld(true); } } else if (m.does === 'wears') this.keeper.worn(this.body.held[m.hand]?.object ?? null); else this.lays(m); m.done = true; }
     for (let i = this.glides.length - 1; i >= 0; i--) { const g = this.glides[i]!, mine = !g.hand || this.body.held[g.hand]?.object === g.o; g.t = Math.min(1, g.t + dt / GLIDE); if (mine) this.put(g, g.t); if (g.t >= 1 || !mine) this.glides.splice(i, 1); }
-    return this.gone > 0 || this.glides.length > 0;
+    return this.gone > 0 || this.glides.length > 0 || this.bends.left.w > 0.01 || this.bends.right.w > 0.01; // until his back is up again
   }
   /** Pockets and heads are places on himself: there the recording, or the keys, know the way. */
   private get outside(): readonly Moment[] { return (this.outside_ ??= this.moments.filter((m) => m.does === 'takes' || m.does === 'lays')); } private outside_: readonly Moment[] | null = null;
@@ -87,26 +89,31 @@ export class InHand implements Worker {
   private grasp(b: Body, m: Moment): boolean {
     let M: Matrix4; if (m.done) { if (!m.to || !m.lies) return false; M = m.to.m; }
     else if (m.does === 'takes') { const o = this.keeper.thing(); if (!o || b.held[m.hand]) return false; o.updateWorldMatrix(true, false); M = o.matrixWorld; m.lies = this.round(b, m.hand, o, this.keeper.lies(o, m.hand), M); }
-    else { const h = b.held[m.hand]; if (!h) return false; m.lies = (m.lies ?? new Matrix4()).compose(h.object.position, h.object.quaternion, h.object.scale); M = m.to?.m ?? this.rest(m, h).m; }
+    else { const h = b.held[m.hand]; if (!h) return false; m.lies = (m.lies ?? new Matrix4()).compose(h.object.position, h.object.quaternion, h.object.scale); if (!m.to && this.layer.t > m.at - 0.25) m.to = this.rest(m, h); /* from here on he knows where: else the place would run away before his bending down */ M = m.to?.m ?? this.rest(m, h).m; }
     m2.copy(m.lies!).invert().premultiply(M).premultiply(b.back).decompose(P, T, v); return true;
   }
   /** A glass may be taken from any side: the hand comes from where the arm is, and the glass lies turned in it by as much. What has a handle is taken by that. */
   private round(b: Body, side: Side, o: Object3D, lies: Matrix4, M: Matrix4): Matrix4 {
+    if (o.getObjectByName('ear') && o.getObjectByName('mouth')) { // a receiver is the same from both ends: he takes it from his side of the table, whichever hand it is
+      m2.copy(lies).invert().premultiply(M).premultiply(b.back); const near = m2.elements[14]!, turned_ = new Matrix4().copy(lies).multiply(m1.makeRotationY(Math.PI)); m2.copy(turned_).invert().premultiply(M).premultiply(b.back); return m2.elements[14]! < near - 0.02 ? turned_ : lies;
+    }
     if (o.userData['hold'] !== 'cup' || !((o.userData['handling']?.radius as number) > 0.02)) return lies; const j = J[side + 'Hand'] * 4, k = side === 'left' ? 1 : -1; q1.fromArray(b.sk.Q, j); m2.copy(lies).invert().premultiply(M).premultiply(b.back).decompose(P, T, v);
     u.set(k, 0, 0).applyQuaternion(q1).setY(0); f3.set(k, 0, 0).applyQuaternion(T).setY(0); if (u.lengthSq() < 0.02 || f3.lengthSq() < 0.02) return lies; return lies.multiply(m1.makeRotationY(-(Math.atan2(u.x, u.z) - Math.atan2(f3.x, f3.z)))); // where the fingers point in the recording, against where they would point
   }
   /** Where the wrists were before the trunk leant after them (see OverTop), and what a table of another height adds to them. */
+  /** Whose arm the trunk went after just now. Otherwise the hand is taken from where it is: a gesture set by hand (keys.ts) brings it there only after the trunk has moved. */ private readonly leant = { left: false, right: false }; private readonly bends = { left: { w: 0, at: new Float64Array(3) }, right: { w: 0, at: new Float64Array(3) } };
   private readonly first = { left: { at: new Vector3(), turn: new Quaternion() }, right: { at: new Vector3(), turn: new Quaternion() } };
   /** The trunk helps an arm that is too short for it. */
-  lean(b: Body): void {
-    for (const s of SIDES) { const j = J[s + 'Hand']!, f = this.first[s], h = b.held[s]; f.at.fromArray(b.sk.P, j * 3); f.turn.fromArray(b.sk.Q, j * 4); const add = this.level?.shift(b, s); if (add) f.at.add(v.fromArray(add)); const x = h ? this.most(s) : 0; if (x < 0.01) continue; this.carry(b, s, h!, true); P.toArray(at3); const far = Math.min(0.3, b.short(s, at3, way)); if (far > 0) b.follow(s, way, far * x); }
+  lean(b: Body, dt = 1 / 60): void {
+    for (const s of SIDES) { const j = J[s + 'Hand']!, f = this.first[s], h = b.held[s]; f.at.fromArray(b.sk.P, j * 3); f.turn.fromArray(b.sk.Q, j * 4); const add = this.level?.shift(b, s); if (add) f.at.add(v.fromArray(add)); const n = this.bends[s], x = h && !this.keys?.[s] ? this.most(s) : 0; n.w += Math.max(-dt * 3.5, Math.min(dt * 6, x - n.w)); this.leant[s] = n.w > 0.01; if (!this.leant[s]) continue; if (x > 0.01) { this.carry(b, s, h!, true); P.toArray(n.at); } b.stoop(s, n.at, 0.3, swing(n.w)); /* the trunk comes up by and by, also when the hand has let go of it */ }
+    for (const q of this.tips) if (q[4] !== 'tip' && q[3] !== 'other' /* that is in his other hand, and no way off */ && !b.held[q[2]] && !this.keys?.[q[2]]) { const x = this.of(q); if (x > 0.01) this.joins(b, q[2], q, x, true); }
     this.leans(b);
   }
   /** How much the tip of what this hand holds is anywhere now. */
   private most(s: Side): number { let x = 0; for (const q of this.tips) if (q[2] === s) x = Math.max(x, this.of(q)); return x; }
   private leans(b: Body): void { for (const m of this.outside) { const x = this.share(m.at, m.at + 0.04, REACH, LEAVES); if (x < 0.01 || !this.grasp(b, m)) continue; P.toArray(at3); b.stoop(m.hand, at3, 0.3, x); } }
   hands(b: Body, dt = 1 / 60): void {
-    this.dt = dt; this.both(b); for (const q of this.tips) if (q[3] === 'other' && q[4] !== 'tip') { const x = b.held[q[2]] ? 0 : this.of(q); if (x > 0.003) this.joins(b, q[2], q, x); }
+    this.dt = dt; this.both(b); for (const q of this.tips) if (q[4] !== 'tip') { const x = b.held[q[2]] ? 0 : this.of(q); if (x > 0.003) this.joins(b, q[2], q, x); }
   }
   private both(b: Body): void {
     for (const s of SIDES) {
@@ -115,12 +122,12 @@ export class InHand implements Worker {
     }
   }
   private of(q: Touch): number { return this.share(q[0], q[1], LEAD, TAIL); }
-  private sets(b: Body, s: Side, w: number): void { P.toArray(at3); T.toArray(t4); b.put(s, at3, t4, none, 0, w); }
+  private sets(b: Body, s: Side, w: number, hangs = 0): void { P.toArray(at3); T.toArray(t4); b.put(s, at3, t4, hangs ? down : none, hangs, w); }
   /**
    * Turns the hand about its hollow, until what it holds lies as it should: a knife level over the board, a spoon down into the bowl; and what is full stands upright, or leans over at the lips. Then it brings the tip of it to its place.
    */
   private carry(b: Body, s: Side, h: Held, only = false): void { // `only`: works it out, into P and T, and leaves the hand where it is
-    const { Q, P: S } = b.sk, j = J[s + 'Hand'], o = h.object, now = this.layer.t; q1.fromArray(Q, j * 4); P.fromArray(S, j * 3); { const k = this.most(s), f = this.first[s]; if (k > 0) { P.lerp(f.at, k); q1.slerp(f.turn, k); } } T.copy(q1); G.set(HOLLOW[0] * (s === 'left' ? -1 : 1), HOLLOW[1], HOLLOW[2]); const at = v.copy(G).applyQuaternion(q1).add(P).clone();
+    const { Q, P: S } = b.sk, j = J[s + 'Hand'], o = h.object, now = this.layer.t; q1.fromArray(Q, j * 4); P.fromArray(S, j * 3); { const k = only ? this.most(s) : this.leant[s] ? this.most(s) * (1 - b.stance.free[s]) /* at first the hand comes from where it lay at rest */ : 0, f = this.first[s]; if (k > 0) { P.lerp(f.at, k); q1.slerp(f.turn, k); } } T.copy(q1); G.set(HOLLOW[0] * (s === 'left' ? -1 : 1), HOLLOW[1], HOLLOW[2]); const at = v.copy(G).applyQuaternion(q1).add(P).clone();
     axisOf(Q, J.head * 4, 0, 0, 1, a3); f3.set(a3[0]!, 0, a3[2]!).normalize(); // which way his face looks
     if (FULL(h)) {
       let drinks = 0, full = 0, pours = 0; for (const q of this.tips) if (q[2] === s) { const x = this.of(q); if (q[3] === 'other') pours = Math.max(pours, x); if ((q[3] === 'lips' || q[3] === 'mouth') && x > drinks) { drinks = x; full = swing((now - q[0] + 0.12) / 0.85) * (1 - swing((now - q[1] + 0.4) / 0.5)); } }
@@ -131,27 +138,27 @@ export class InHand implements Worker {
     for (const q of this.tips) { const x = q[2] === s && q[3] === 'ear' ? this.of(q) : 0; if (x > 0.003 && this.phoned(b, s, h, q1)) T.slerp(q1, x); }
     P.copy(G).applyQuaternion(T).negate().add(at);
     for (const q of this.tips) {
-      const x = q[2] === s && q[3] !== 'free' ? this.of(q) : 0, place = String(q[3]); if (x < 0.003 || !this.find(b, s, q, spot)) continue; if (!marked(h, place, v) && !marked(h, 'tip', v)) v.copy(G); else if (FULL(h) && place !== 'other') this.rim(o, v, T, f3); v.applyQuaternion(T); w3.fromArray(spot.at).sub(v); const beside = (q[5] as Turn | undefined)?.off; if (beside) { this.into(b, s, beside, u); w3.add(u); } const loose = (q[5] as Turn | undefined)?.loose; if (!loose) { P.lerp(w3, x); continue; }
+      const x = q[2] === s && q[3] !== 'free' ? this.of(q) : 0, place = String(q[3]); if (x < 0.003 || !this.find(b, s, q, spot)) continue; if (!marked(h, endOf(h, place), v) && !marked(h, 'tip', v)) v.copy(G); else if (FULL(h) && place !== 'other') this.rim(o, v, T, f3); v.applyQuaternion(T); w3.fromArray(spot.at).sub(v); const beside = (q[5] as Turn | undefined)?.off; if (beside) { this.into(b, s, beside, u); w3.add(u); } const loose = (q[5] as Turn | undefined)?.loose; if (!loose) { P.lerp(w3, x); continue; }
       P.lerp(only ? w3 : w3.add(this.quick(q, P, x, loose)), x);
     }
     const t = this.level?.table ?? null; if (t !== null && !FULL(h)) for (const q of this.tips) if (q[2] === s && q[3] === 'free') { // a knife comes down to the board, a cloth lies on the table
-      const x = this.of(q), m = this.meets[s]; if (x < 0.003 || !marked(h, 'tip', v)) { m.rest(); continue; } const n = q[5] as Turn | undefined; P.y += m.next(v.applyQuaternion(T).y + P.y, t + (n?.off?.[1] ?? 0), only ? 0 : this.dt, n?.loose ?? 1) * x;
+      const x = this.of(q), m = this.meets[s]; if (x < 0.003 || !marked(h, 'tip', v)) { m.rest(); continue; } const n = q[5] as Turn | undefined; v.applyQuaternion(T).add(P); P.y += swing((v.z - S[2]! - 0.05) / 0.25) * m.next(v.y, t + (n?.off?.[1] ?? 0), only ? 0 : this.dt, n?.loose ?? 1) * x;
     }
     const wall = this.level?.pane ?? null; if (wall !== null && !FULL(h)) for (const q of this.tips) if (q[2] === s && q[3] === 'free') { // and a sponge on the pane
       const x = this.of(q), m = this.walls[s]; if (x < 0.003 || !marked(h, 'tip', v)) { m.rest(); continue; } v.applyQuaternion(T).add(P); const d = this.level!.ahead(b, v.x, v.z); if (wall - d > 0.2) { m.rest(); continue; } const by = -m.next(-d, 0.003 - wall, only ? 0 : this.dt, (q[5] as Turn | undefined)?.loose ?? 0.3) * x * swing((0.2 - (wall - d)) / 0.06), [dx, dz] = this.level!.onward(b, by); P.x += dx; P.z += dz;
     }
-    if (!only) this.sets(b, s, this.gone * this.here);
+    if (!only) { let ear = 0; for (const q of this.tips) if (q[2] === s && q[3] === 'ear') ear = Math.max(ear, this.of(q)); if (ear > 0.003) this.into(b, s, [0.35, -0.9, 0.3], u).toArray(down); /* with a receiver at the ear the elbow hangs */ this.sets(b, s, swing(this.gone * this.here), ear * 0.85); }
   }
   private readonly meets = { left: new Meets(), right: new Meets() }; private readonly walls = { left: new Meets(), right: new Meets() };
   /** What a hand does more quickly than in so many seconds, seen from where it is on the whole: brushing, combing, cutting go on wherever the place is, even if that place moves away in a hurry. Into `f3`. */
-  private quick(q: Touch, at: Vector3, x: number, loose: number): Vector3 { let mean = this.drift.get(q); if (!mean || x < 0.02) this.drift.set(q, (mean = at.clone())); else mean.lerp(at, 1 - Math.exp(-this.dt / (0.05 + loose * x * x))); return f3.copy(at).sub(mean); }
+  private quick(q: Touch, at: Vector3, x: number, loose: number): Vector3 { let mean = this.drift.get(q[2]); if (!mean || this.most(q[2]) < 0.02) this.drift.set(q[2], (mean = at.clone())); else mean.lerp(at, 1 - Math.exp(-this.dt / (0.05 + loose * x * x))); return f3.copy(at).sub(mean); }
   /** A bare hand on what the other one holds: on the cap of the bottle, at the far side of a sandwich, on the plate it rubs. */
-  private joins(b: Body, s: Side, q: Touch, x: number): void {
-    const o = b.held[s === 'left' ? 'right' : 'left'], shape = q[4] ?? 'flat', t = q[5] as Turn | undefined, j = J[`${s}Hand`]!, k = s === 'left' ? 1 : -1, { P: S, Q } = b.sk, [along, deep, curl] = HAND[shape]; if (!o || !this.find(b, s, q, spot)) return; v.fromArray(spot.at);
+  private joins(b: Body, s: Side, q: Touch, x: number, only = false): void {
+    const o = b.held[s === 'left' ? 'right' : 'left'], shape = q[4] ?? 'flat', t = q[5] as Turn | undefined, j = J[`${s}Hand`]!, k = s === 'left' ? 1 : -1, { P: S, Q } = b.sk, [along, deep, curl] = HAND[shape]; if ((!o && q[3] === 'other') || !this.find(b, s, q, spot)) return; v.fromArray(spot.at);
     if (t?.fingers || t?.palm) { this.into(b, s, t.fingers ?? [-0.8, 0.2, 0.5], u).toArray(f64); this.into(b, s, t.palm ?? [-0.3, -1, 0], w3).toArray(p64); turned(t4, f64, p64, s); } else { for (let i = 0; i < 4; i++) t4[i] = Q[j * 4 + i]!; axisOf(Q, j * 4, k, 0, 0, f64); axisOf(Q, j * 4, 0, -1, 0, p64); }
     if (t?.off) v.add(this.into(b, s, t.off, u)); const z = b.proto.hip / 0.93; for (let i = 0; i < 3; i++) at3[i] = v.getComponent(i) - (f64[i]! * along + p64[i]! * deep) * z;
-    if (t?.loose) { this.quick(q, w3.fromArray(S, j * 3), x, t.loose); for (let i = 0; i < 3; i++) at3[i] = at3[i]! + f3.getComponent(i); }
-    b.put(s, at3, t4, none, 0, x); b.curl(s, curl, x);
+    if (t?.loose && !only) { this.quick(q, w3.fromArray(S, j * 3), x, t.loose); for (let i = 0; i < 3; i++) at3[i] = at3[i]! + f3.getComponent(i); }
+    if (only) { b.stoop(s, at3, 0.3, x); return; } b.put(s, at3, t4, none, 0, x); b.curl(s, curl, x);
   }
   /** [outwards, up, ahead] of him as he stands there, in his own space. */
   private into(b: Body, s: Side, d: readonly [number, number, number], o: Vector3): Vector3 { const a = facingOf(b), k = s === 'left' ? 1 : -1, c = Math.cos(a), n = Math.sin(a); return o.set(k * d[0] * c + d[2] * n, d[1], -k * d[0] * n + d[2] * c); }
@@ -161,7 +168,7 @@ export class InHand implements Worker {
   }
   /** A receiver has two ends: one lies on the ear, and the other comes before the mouth. */
   private phoned(b: Body, s: Side, h: Held, out: Quaternion): boolean {
-    const near = new Vector3(), end = new Vector3(), looks = new Vector3(); if (!marked(h, 'ear', near) || !marked(h, 'mouth', end) || !facing(h, 'ear', looks)) return false; const Q = b.sk.Q, j = J.head * 4, k = s === 'left' ? 1 : -1, dir = (x: number, y: number, z: number, o: Vector3): Vector3 => { axisOf(Q, j, x, y, z, a3); return o.set(a3[0]!, a3[1]!, a3[2]!).normalize(); };
+    const near = new Vector3(), end = new Vector3(), looks = new Vector3(); if (!marked(h, endOf(h, 'ear'), near) || !marked(h, endOf(h, 'mouth'), end) || !facing(h, endOf(h, 'ear'), looks)) return false; const Q = b.sk.Q, j = J.head * 4, k = s === 'left' ? 1 : -1, dir = (x: number, y: number, z: number, o: Vector3): Vector3 => { axisOf(Q, j, x, y, z, a3); return o.set(a3[0]!, a3[1]!, a3[2]!).normalize(); };
     const square = (a: Vector3, n: Vector3): Quaternion => { const x = a.clone().normalize(), y = n.clone().addScaledVector(x, -n.dot(x)).normalize(); return new Quaternion().setFromRotationMatrix(m1.makeBasis(x, y, new Vector3().crossVectors(x, y))); };
     out.copy(square(dir(-0.05 * k, -0.045, 0.13, u), dir(-k, 0, 0.12, w3))).multiply(square(end.sub(near), looks).invert()); return true;
   }

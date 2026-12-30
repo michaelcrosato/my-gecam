@@ -5,8 +5,8 @@ import { block } from './stage.ts';
 type At = [number, number, number];
 /** What a home has, by the name a line of code uses for it, and which things of the library that takes: they are read before the stage is set. What one walks up to stands behind him, what he works at right before him. */
 export const HOME: Record<string, readonly string[]> = {
-  fridge: ['fridge'], cupboard: ['wall_cupboard'], drawers: ['kitchen_drawers'], wardrobe: ['wardrobe_old', 'opens:wardrobe_old'], window: ['sash_window'], curtains: ['curtains'], oven: ['electric_stove', 'opens:electric_stove'], lamp_switch: [], bell: [], phone: ['telephone'], worktop: [], board: ['chopping_board'], bowl: ['mixing_bowl'], pot: ['pot_enamel'],
-  stove: ['electric_stove'], sink: ['sink_cabinet'], basin: ['sink_pedestal'], mirror: [], bed: [], desk: [], cup: ['coffee_cup'], glass: ['drinking_glass'], plate: ['plate_dinner'], paper: ['letter'], coin: [], pane: [],
+  fridge: ['fridge'], cupboard: ['wall_cupboard'], drawers: ['kitchen_drawers'], wardrobe: ['wardrobe_old', 'opens:wardrobe_old'], window: ['sash_window'], curtains: ['curtains'], oven: ['electric_stove', 'opens:electric_stove'], lamp_switch: [], bell: [], phone: ['telephone'], worktop: [], board: ['chopping_board'], bowl: ['mixing_bowl'], pot: ['pot_steel'],
+  stove: ['electric_stove'], sink: ['sink_cabinet'], basin: ['sink_pedestal'], mirror: [], bed: [], desk: [], cup: ['coffee_cup'], glass: ['drinking_glass'], plate: ['plate_dinner'], paper: ['letter'], wallet: ['wallet'], pane: [], ironing: ['ironing_board'], bucket: ['bucket'],
 };
 /** Ids that have to be loaded for these names. */
 export const homely = (names: Iterable<string>): string[] => [...names].flatMap((n) => (Object.hasOwn(HOME, n) ? HOME[n]! : []));
@@ -25,7 +25,8 @@ export function home(g: any, m: Move, used: ReadonlySet<string>, env: Record<str
   if (used.has('window')) { opens('sash_window', { at: [0, -1.7], facing: 180, width: 1, height: 1.3 }, 'window'); /* first: it hangs itself over the floor that is there */ for (const [w, h, x, y] of [[1.2, 2.6, -1.1, 0], [1.2, 2.6, 1.1, 0], [1, 0.85, 0, 0], [1, 0.45, 0, 2.15]] as const) put(block(w, h, 0.12, '#9a948a'), [x, y, -1.7]); }
   if (used.has('lamp_switch') || used.has('bell')) { wall(-1.5); const b = used.has('bell'), p = block(b ? 0.045 : 0.075, b ? 0.09 : 0.115, 0.012, '#d8d2c0'); p.add(block(b ? 0.022 : 0.02, b ? 0.022 : 0.03, 0.02, b ? '#b08a3a' : '#f0ece0').translateY(b ? 0.034 : 0.042)); put(p, [0.12, b ? 1.26 : 1.18, -1.494]); const at = new THREE.Object3D(); at.position.set(0.12, b ? 1.305 : 1.237, -1.474); g.scene.add(at); env[b ? 'bell' : 'lamp_switch'] = at; }
   // ---- on a table he goes to
-  const table = ['phone', 'cup', 'glass', 'paper', 'plate', 'coin'].filter((n) => used.has(n) || (n === 'plate' && needs.has('plate')));
+  if (used.has('wallet')) add('wallet', { at: [0.05, -2.3], facing: 200 }, 'wallet'); // somebody has lost it
+  const table = ['phone', 'cup', 'glass', 'paper', 'plate'].filter((n) => used.has(n) || (n === 'plate' && needs.has('plate')));
   if (table.length) { // on the table he sits at, or on one he goes to
     const sits = needs.has('seat'), y = sits ? 0.74 : 0.78, X = sits ? 0.72 : 0, Z = sits ? 0.3 : -1.38; if (!sits) put(block(1.1, y, 0.5, '#6a4a30'), [0, 0, -1.5]);
     const lay = (n: string, id: string, x: number, z = 0, facing = sits ? 0 : 180): void => { if (table.includes(n)) add(id, { at: [X + (sits ? -x : x), y, Z + (sits ? z : -z)], facing }, n); }; // x: to his right hand, z: further away
@@ -33,7 +34,8 @@ export function home(g: any, m: Move, used: ReadonlySet<string>, env: Record<str
   }
   // ---- right before him
   const work = (h: number): void => { put(block(1.6, h, 0.6, '#5a3a28'), [0, 0, 0.56]); }; if (needs.has('worktop')) work(0.88);
-  if (needs.has('board')) add('chopping_board', { at: [0.02, 0.88, 0.42], facing: 180 }); if (needs.has('bowl')) add('mixing_bowl', { at: [0.02, 0.88, 0.37], facing: 180 }); if (needs.has('stove')) add('electric_stove', { at: [0, 0.6], facing: 0 }); if (needs.has('pot')) add('pot_enamel', { at: [0.05, 0.86, 0.45], facing: 180 });
+  if (needs.has('board')) add('chopping_board', { at: [0.02, 0.88, 0.42], facing: 180 }); if (needs.has('bowl')) add('mixing_bowl', { at: [0.02, 0.88, 0.37], facing: 180 }); if (needs.has('stove')) add('electric_stove', { at: [0, 0.6], facing: 0 }); if (needs.has('pot')) add('pot_steel', { at: [-0.03, 0.9, 0.42], facing: 180 });
   if (needs.has('sink')) add('sink_cabinet', { at: [0, 0.52], facing: 0 }); if (needs.has('basin')) add('sink_pedestal', { at: [0, 0.52], facing: 0 }); if (needs.has('mirror')) put(block(0.6, 0.8, 0.02, '#a9b8bd'), [0, 1.15, needs.has('basin') ? 0.72 : 0.75]);
+  if (needs.has('ironing')) add('ironing_board', { at: [0, 0.42], facing: 180 }); if (needs.has('bucket')) add('bucket', { at: [-0.66, 0.24], facing: 180 });
   if (needs.has('pane')) { put(block(0.06, 2.4, 0.08, '#c8c2b0'), [-0.75, 0, 0.62]); put(block(0.06, 2.4, 0.08, '#c8c2b0'), [0.75, 0, 0.62]); const glass = block(1.44, 1.5, 0.012, '#9fb4bb'); put(glass, [0, 0.7, 0.62]); }
 }

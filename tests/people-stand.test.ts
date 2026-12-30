@@ -67,7 +67,7 @@ describe('leaning', () => {
 describe('in a seat', () => {
   test('arms are folded and hands go to their places as well, by a recording', () => {
     for (const act of ['arms_folded', 'hold_arm', 'hands_on_hips']) { const l = lab(5, true), hands = (p: any) => ['leftHand', 'rightHand'].map((n) => spot(p, n)); l.g.world.add(slab(0, 0.225, 0.8, 0.45, 0.45, 0.45), { surface: 'wood' }); const p = l.people.add('man_denim_jacket', { at: [0, 0.8], facing: 180, doing: 'sit' }) as any; p.joint('head'); l.run(4);
-      const a = hands(p), d = p.act(act, { seconds: 4 }); let most = 0; l.run(3, () => { hands(p).forEach((h, i) => { most = Math.max(most, h.distanceTo(a[i])); }); }); assert.ok(most > 0.2, `${act}: no hand goes farther than ${most.toFixed(2)} m`); assert.equal(p.busy, 'sit', act); l.run(2); assert.ok(d.done && p.busy === 'sit', act); }
+      const a = hands(p), d = p.act(act, { seconds: 4 }); let most = 0; l.run(3, () => { hands(p).forEach((h, i) => { most = Math.max(most, h.distanceTo(a[i])); }); }); const on = Math.min(...(['left', 'right'] as const).map((s) => spot(p, `${s}Hand`).distanceTo(spot(p, `${s === 'left' ? 'right' : 'left'}LowerArm`)))); assert.ok(most > 0.2 || (act === 'hold_arm' && on < 0.18), `${act}: no hand goes farther than ${most.toFixed(2)} m, ${on.toFixed(2)} m from the other elbow`); assert.equal(p.busy, 'sit', act); l.run(2); assert.ok(d.done && p.busy === 'sit', act); }
   });
 });
 

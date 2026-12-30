@@ -22,6 +22,8 @@ const other = (h: 'left' | 'right'): 'left' | 'right' => (h === 'left' ? 'right'
 const flipT = (t: readonly Touch[] | undefined): readonly Touch[] | undefined => t?.map((q) => [q[0], q[1], other(q[2]), across(q[3]), q[4], q[5]] as const), flipK = (k: Keys | undefined): Keys | undefined => { if (!k) return k; const o = otherSide(k), keys = (l: Keys['left']) => l?.map((q) => [q[0], q[1] === null ? null : across(q[1]), q[2], q[3]] as const); return { ...o, left: keys(o.left), right: keys(o.right) }; };
 
 /** Is he down already, as the movement wants him: on a seat, or on the ground? */
+/** The recording has the one who comes on the other side of him who lies there than the one he comes from: it is played as in a mirror, and nobody steps over him. */
+const across_ = (a: Person, b: Person, act: Act): boolean => { const m = act.duet!.at ?? (act.m ? a.recording(act.m, act.f).mate : null); if (!m) return false; const t = m[2] * RAD, h = b.heading * RAD, was = m[1] * Math.sin(t) - m[0] * Math.cos(t), is = -(a.position.x - b.position.x) * Math.cos(h) - (a.position.z - b.position.z) * Math.sin(h); return was * is < 0; }; // metres to the left of him who lies there: in the recording, and now
 const rests = (p: Person, seat?: string): boolean => !!seat && (/^(lie|fall)/.test(seat) ? p.lying : p.sits);
 /** A thing that has just changed hands: it goes over within a moment and does not jump. */
 class Glide {
@@ -64,7 +66,7 @@ export class Pair implements Done {
   /** Where they walk to together, if they do. */ private readonly to: (() => Vector3) | null; private clock: Layer | null = null; private going: Done | null = null;
   constructor(g: Game, a: Person, b: Person, name: string, act: Act, o: { speed: number; seconds?: number; loop?: boolean; to?: () => Vector3; thing?: Object3D; whim?: boolean }) {
     // What one gives with his left hand another one may hold in his right: then all of it is played as in a mirror. Where it does not matter which hand, half and half.
-    const has = a.holding('right') ? 'right' : a.holding('left') ? 'left' : null, gives = act.duet!.takes ? act.hand ?? 'right' : null; this.mirror = gives && has ? gives !== has : !!(act.sides && o.whim); if (this.mirror) { const d = act.duet!; act = { ...act, hand: act.hand && other(act.hand), touches: flipT(act.touches), keys: flipK(act.keys), duet: { ...d, at: d.at && [-d.at[0], d.at[1], -d.at[2]], touches: flipT(d.touches), keys: flipK(d.keys), takes: d.takes && [d.takes[0], other(d.takes[1])], walks: d.walks && { ...d.walks, at: [-d.walks.at[0], d.walks.at[1]] } } }; }
+    const has = a.holding('right') ? 'right' : a.holding('left') ? 'left' : null, gives = act.duet!.takes ? act.hand ?? 'right' : null; this.mirror = gives && has ? gives !== has : act.sides && /^(lie|fall)/.test(act.duet!.seat ?? '') ? across_(a, b, act) : !!(act.sides && o.whim); if (this.mirror) { const d = act.duet!; act = { ...act, hand: act.hand && other(act.hand), touches: flipT(act.touches), keys: flipK(act.keys), duet: { ...d, at: d.at && [-d.at[0], d.at[1], -d.at[2]], touches: flipT(d.touches), keys: flipK(d.keys), takes: d.takes && [d.takes[0], other(d.takes[1])], walks: d.walks && { ...d.walks, at: [-d.walks.at[0], d.walks.at[1]] } } }; }
     const d = act.duet!, stand = 'm_idle_neutral_01'; this.g = g; this.a = a; this.b = b; this.name = name; this.act = act; this.duet = d; this.speed = o.speed; this.to = o.to ?? null; this.ca = a.recording(act.m ?? stand, act.f); this.cb = b.recording(d.m ?? stand, d.f); this.mate = d.walks && !act.m ? [d.walks.at[0], d.walks.at[1], 0] : d.at ?? this.ca.mate ?? [0, 0.9, 180]; if (this.mirror && ((d.walks && !act.m) || d.at)) this.mate = [-this.mate[0], this.mate[1], -this.mate[2]]; // spots() turns it round once more
     this.from = act.from ?? 0; this.until = d.walks && !act.m ? this.from : Math.min(act.to ?? 1e9, this.ca.seconds, this.cb.seconds); this.endless = !!act.loops && !act.round && this.ca.loop && this.cb.loop && !this.ca.cut && !this.cb.cut && !act.from && !act.to; this.timed = o.seconds !== undefined; this.round = act.round && !act.loops && d.walks ? act.round : act.loops && !this.endless ? (act.round ?? [this.from, this.until - FADE]) : null; this.left = o.seconds ?? (o.loop ? Infinity : 0);
     this.k = (a.size + b.size) / 2; const mirror = this.mirror; this.mirror = false; /* what is measured is the recording itself */ if (d.near) this.spread = apart(a.body, this.ca, b.body, this.cb, this.spots(d.near[0]), d.near[0]) + d.near[1];
@@ -83,7 +85,7 @@ export class Pair implements Done {
   /** Everybody sits, lies or stands as he should: the one who has to come sets off. */
   private comes(): void {
     const { a, b, duet: d } = this, down = rests; this.fixed = down(a, d.own?.seat) ? (down(b, d.seat) ? 'both' : 'a') : down(b, d.seat) ? 'b' : null; this.stage = 'comes'; this.t = 0; this.place();
-    const [goes, stays]: [Person, Person] = this.fixed === 'a' ? [b, a] : [a, b]; if (this.fixed === null && !this.goesToo) stays.still(); if (!stays.sits && !stays.lying) stays.lookAt(goes); if (this.fixed === 'both') { this.way = null; return; } goes.lookAt(stays); this.way = goes.position.distanceTo(this.at) > 0.3 ? goes.goesTo(this.at, 0.22) : null;
+    const [goes, stays]: [Person, Person] = this.fixed === 'a' ? [b, a] : [a, b]; if (this.fixed === null && !this.goesToo) stays.still(); if (!stays.sits && !stays.lying) stays.lookAt(goes); if (this.fixed === 'both') { this.way = null; return; } goes.lookAt(stays); this.way = goes.position.distanceTo(this.at) > 0.3 ? goes.goesTo(this.at, 0.22, undefined, this.on || this.shared ? undefined : goes === a ? this.ha : this.hb) : null; if (this.fixed === null && !this.goesToo) stays.turnTo(this.hb); /* while the other one comes */
   }
 
   /** Both recordings are loops: they are played on and on as they are. */ private readonly endless: boolean; private readonly timed: boolean;
@@ -129,7 +131,7 @@ export class Pair implements Done {
     if (f.none || Math.abs(f.y - a.position.y) > 0.25 || (W as World).beside(tmp2.clone().setY(f.y + 0.5)) || !W.sees(new Vector3(a.position.x, a.position.y + 1, a.position.z), tmp2.clone().setY(a.position.y + 1), [a, b])) return false; this.both(q); return true;
   }
   /** Both have a place to go to. */
-  private both(q: Spots): void { const { a, b } = this; this.spots(this.from, q); this.at.y = a.position.y; this.world(q.ax, q.az, this.at); this.at2 = this.world(q.bx, q.bz, new Vector3(0, b.position.y, 0)); this.goesToo = b.position.distanceTo(this.at2) > 0.3 ? b.goesTo(this.at2, 0.22) : null; }
+  private both(q: Spots): void { const { a, b } = this; this.spots(this.from, q); this.at.y = a.position.y; this.world(q.ax, q.az, this.at); this.at2 = this.world(q.bx, q.bz, new Vector3(0, b.position.y, 0)); this.goesToo = b.position.distanceTo(this.at2) > 0.3 ? b.goesTo(this.at2, 0.22, undefined, this.on || this.shared ? undefined : this.headingOf(q.by)) : null; }
 
   // ---------------------------------------------------------------------------------------------- every step
   /** Once a step, by whichever of the two comes first. False when it is over. */
@@ -143,7 +145,7 @@ export class Pair implements Done {
       this.stage = 'turns'; this.t = 0; if (this.fixed === 'both') return true; goes.stepTo(this.at, 0.35); goes.turnTo(goes === a ? this.ha : this.hb); if (this.at2) stays.stepTo(this.at2, 0.35); if (!this.fixed) stays.turnTo(this.hb); return true;
     }
     if (this.stage === 'turns') {
-      const ready = this.fixed === 'both' || (this.t > 0.36 && Math.abs(wrap(goes.heading - (goes === a ? this.ha : this.hb))) < 4 && (!!this.fixed || Math.abs(wrap(stays.heading - this.hb)) < 4)) || this.t > 2; if (!ready) return true; if (this.duet.walks && !this.act.m) this.setsOff(); else this.begins(); return true;
+      const ready = this.fixed === 'both' || (this.t > 0.36 && Math.abs(wrap(goes.heading - (goes === a ? this.ha : this.hb))) < 4 && (!!this.fixed || Math.abs(wrap(stays.heading - this.hb)) < 4) && !goes.steps && !stays.steps) || this.t > 2; /* both stand as they should, with both feet on the ground */ if (!ready) return true; if (this.duet.walks && !this.act.m) this.setsOff(); else this.begins(); return true;
     }
     if (this.stage === 'walks') this.walks(dt); else if (this.stage === 'parts') this.parts(); else this.plays(dt); return !this.done;
   }

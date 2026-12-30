@@ -18,6 +18,14 @@ const tilts = (bow: number): number => Math.max(0, bow - 10) * 0.42;
 export const swing = (x: number): number => { x = clamp(x, 0, 1); return x * x * x * (10 + x * (6 * x - 15)); };
 const held = hold(), here = laid(), there = laid(), at = new Float64Array(3), turn = new Float64Array(4), pole = new Float64Array(3);
 
+/** Tilts the hips forward by an angle and puts them back and down by so many metres, over feet that stay where they are and flat: who bows, and who bends down to a table (level.ts). No leg gets longer: then the hips go down. */
+export function tiltHips(b: Body, tilt: number, far: number, down: number): void {
+  const { sk } = b, { P, Q, rest } = sk;
+  LEGS.forEach(([, , f], i) => { for (let k = 0; k < 3; k++) soles[i * 7 + k] = P[f * 3 + k]; for (let k = 0; k < 4; k++) soles[i * 7 + 3 + k] = Q[f * 4 + k]; }); P[2] -= far; P[1] -= down; euler(e4, tilt, 0, 0); sk.turn(J.hips, e4); down = 0;
+  LEGS.forEach(([a, k, f], i) => { const o = i * 7, long = 0.998 * (Math.hypot(rest[k * 3], rest[k * 3 + 1], rest[k * 3 + 2]) + Math.hypot(rest[f * 3], rest[f * 3 + 1], rest[f * 3 + 2])), x = P[a * 3] - soles[o], q = P[a * 3 + 2] - soles[o + 2]; down = Math.max(down, P[a * 3 + 1] - soles[o + 1] - Math.sqrt(Math.max(0.01, long * long - x * x - q * q))); }); // no leg gets longer: then the hips go down
+  P[1] -= down; for (let k = 0; k < 3; k++) sk.hips[k] = P[k]; sk.below(J.hips); LEGS.forEach(([a, k, f], i) => { const o = i * 7; sk.reach(a, k, f, soles[o], soles[o + 1], soles[o + 2]); for (let c = 0; c < 4; c++) e4[c] = soles[o + 3 + c]; sk.setQ(f, e4); sk.below(f); });
+}
+
 /**
  * A movement set by hand (Keys in moves/kinds.ts), played over somebody who stands, sits or walks. A hand leaves a place only as late as it needs to be at the next one in time, takes longer for a longer way, swings out before
  * the body instead of through it, and when it was quick it settles after a small swing. While it stays somewhere it is never quite still.
@@ -52,11 +60,9 @@ export class Gesture implements Worker {
   /** How much of him stands on his feet, 0..1: the legs of somebody who walks or sits are left alone. */ private stood = 1;
   /** Whoever bows pushes his hips back and tilts them, or he would fall on his nose; and whoever goes into his knees a little does it over feet that stay flat. */
   pelvis(b: Body): void {
-    const { sk } = b, { P, Q, rest } = sk, z = b.proto.hip; this.stood = b.sitting ? 0 : clamp(1 - Math.hypot(b.forward, b.sideways) * 4, 0, 1) * clamp((P[1] / z - 0.6) / 0.2, 0, 1); if (this.stood < 0.01) return; this.row(this.keys.trunk, this.t3); const bow = Math.max(0, this.t3[0]), squats = this.low, w = this.stood;
-    const tilt = tilts(bow) * RAD * w, far = Math.sin(bow * RAD) * 0.2 * z * w; let down = Math.min(KNEES, this.l3[0]) * (1 - squats) * 0.5 * z * w; if (tilt < 0.002 && far < 0.001 && down < 0.001) return;
-    LEGS.forEach(([, , f], i) => { for (let k = 0; k < 3; k++) soles[i * 7 + k] = P[f * 3 + k]; for (let k = 0; k < 4; k++) soles[i * 7 + 3 + k] = Q[f * 4 + k]; }); P[2] -= far; P[1] -= down; euler(e4, tilt, 0, 0); sk.turn(J.hips, e4); down = 0;
-    LEGS.forEach(([a, k, f], i) => { const o = i * 7, long = 0.998 * (Math.hypot(rest[k * 3], rest[k * 3 + 1], rest[k * 3 + 2]) + Math.hypot(rest[f * 3], rest[f * 3 + 1], rest[f * 3 + 2])), x = P[a * 3] - soles[o], q = P[a * 3 + 2] - soles[o + 2]; down = Math.max(down, P[a * 3 + 1] - soles[o + 1] - Math.sqrt(Math.max(0.01, long * long - x * x - q * q))); }); // no leg gets longer: then the hips go down
-    P[1] -= down; for (let k = 0; k < 3; k++) sk.hips[k] = P[k]; sk.below(J.hips); LEGS.forEach(([a, k, f], i) => { const o = i * 7; sk.reach(a, k, f, soles[o], soles[o + 1], soles[o + 2]); for (let c = 0; c < 4; c++) e4[c] = soles[o + 3 + c]; sk.setQ(f, e4); sk.below(f); });
+    const { P } = b.sk, z = b.proto.hip; this.stood = b.sitting ? 0 : clamp(1 - Math.hypot(b.forward, b.sideways) * 4, 0, 1) * clamp((P[1] / z - 0.6) / 0.2, 0, 1); if (this.stood < 0.01) return; this.row(this.keys.trunk, this.t3); const bow = Math.max(0, this.t3[0]), squats = this.low, w = this.stood;
+    const tilt = tilts(bow) * RAD * w, far = Math.sin(bow * RAD) * 0.2 * z * w, down = Math.min(KNEES, this.l3[0]) * (1 - squats) * 0.5 * z * w; if (tilt < 0.002 && far < 0.001 && down < 0.001) return;
+    tiltHips(b, tilt, far, down);
   }
 
   /** The right arm as it was a step ago: elbow, wrist, and how the hand is turned. The left one is laid first, and if it goes to the other elbow, wrist or hand it finds it there, not where it would hang without a gesture. */ private readonly was = new Float64Array(10); private seen = false;

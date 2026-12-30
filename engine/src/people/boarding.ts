@@ -137,7 +137,7 @@ export class Boarding implements Done {
   private legsOver(u: number, way: 1 | -1): void {
     const first: Side = (this.s < 0) === (way > 0) ? 'right' : 'left', sill = this.door.sill!, top = this.world([sill.x, sill.y + 0.17, this.door.seat!.at[2]], vb).y; for (const s of SIDES) {
       const lead = s === first, a = lead ? 0.02 : 0.32, e = swing((u - a) / (lead ? 0.6 : 0.64)), A = way > 0 ? this.feet[s] : this.inside[s], B = way > 0 ? this.inside[s] : this.feet[s], o = this.climb.foot[s].lerpVectors(A, B, e), over = Math.max(0, top - Math.max(A.y, B.y)) + 0.05; o.y += Math.sin(Math.PI * e) * over + Math.max(0, (top - o.y) * Math.sin(Math.PI * e) ** 0.5 - Math.sin(Math.PI * e) * over); // round the front of the opening, where there is room for a knee
-      va.set(0, 0, -1).transformDirection(this.car.object.matrixWorld); o.addScaledVector(va, Math.sin(Math.PI * e) * 0.1); this.climb.w[s] = way > 0 ? 1 - smooth((u - 0.86) / 0.14) : 1;
+      va.set(0, 0, -1).transformDirection(this.car.object.matrixWorld); o.addScaledVector(va, Math.sin(Math.PI * e) * 0.1); this.climb.w[s] = 1; // to the end: from there on it is the car's floor that has them (FeetIn)
     }
   }
   private settle(dt: number, s: Side): boolean { if (s !== this.outer) this.p.slides_(dt); const g = this.p.body.grip; g[s] = Math.min(1, g[s] + dt * 2.2 * this.brisk); return g[s] >= 1; }

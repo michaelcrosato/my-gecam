@@ -39,6 +39,7 @@ export const HOMES: Record<string, string> = {
 };
 /** Where the rest of a set goes, to whichever of them has least to do. */
 const REST: Record<Move['set'], string> = {
+  music: 'band_stage bar_piano piano living_rug', drama: 'arrest_room search_room desk kitchen_table booth2 sofa',
   going: 'walk_test avenue sunny_pavement shady_pavement crossing wood_path arena_line', standing: 'brick_wall lamp_post interview plaster_head bar_wall trailer_door dance_watchers stage_door garage_car hitchhiker guard_post bus_stop paint_flat', talking: 'interview speaker plaster_head saucer the_end lot_map call_board catering lunch_hatch taxi_kerb cinema news_box stage_door front_fence till band_stage picture_wall junction', house: 'living_rug sofa armchair kitchen_table bed dresser wardrobe kitchen_drawers', kitchen: 'kitchen_block kitchen_table garden_table catering stove',
   work: 'vice nail_table crates garage_bench moving_boxes chopping_block', cars: 'kerb_sedan back_seat pickup', together: 'the_end stoop toast_table interview living_rug plaster_head', dance: 'dance_floor dance_corner dance_floor_edge', sport: 'gym_mat gym_mat2 court_catch arena court_wall', fear: 'blue_screen wood_edge thicket dark_corridor saucer', fight: 'stunt_mat ring breakaway_bar padded_wall gym_mat', police: 'drill_yard arrest_room cover_wall', wild: 'saucer campfire wood_edge the_end extras behind_the_moon', crowd: 'arena extras',
 };

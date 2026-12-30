@@ -63,8 +63,8 @@
 {"name":"together_shield_low_b","set":"cmu","file":"22_11","from":0,"to":4.45,"root":"path"},
 {"name":"together_last_seat_a","set":"cmu","file":"18_13","from":0,"to":3.85,"root":"path","mate":"together_last_seat_b","touch":1.9},
 {"name":"together_last_seat_b","set":"cmu","file":"19_13","from":0,"to":3.85,"root":"path"},
-{"name":"together_blind_a","set":"cmu","file":"21_13","from":0,"to":13.4,"root":"path","mate":"together_blind_b","touch":0.5},
-{"name":"together_blind_b","set":"cmu","file":"20_13","from":0,"to":13.4,"root":"path","standAt":[0.78,0.98]},
+{"name":"together_blind_a","raw":"new/tg_blind_a","mate":"together_blind_b","touch":0.5},
+{"name":"together_blind_b","raw":"new/tg_blind_b"},
 {"name":"together_lift_a","raw":"new/tg_lift_a","mate":"together_lift_b","touch":2.8},
 {"name":"together_lift_b","raw":"new/tg_lift_b"}
 ]

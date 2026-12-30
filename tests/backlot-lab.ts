@@ -1,0 +1,48 @@
+// BACKLOT without a browser: its whole lot with real walls, cars and models, and the people who play there. Only pictures are missing.
+// Builds the lot without a browser: a real session with real walls, cars and models; only pictures are missing. `built(['house'])` gives the run and the lot.
+import { Card } from './card-lab.ts'; // first of all: it makes the card's names known
+import { load, sessionOf } from './seats-lab.ts';
+import fs from 'node:fs'; import path from 'node:path'; import { readGlb } from './glb-lab.ts';
+import { BoxGeometry, Group, Mesh, MeshStandardMaterial, Texture } from 'three/webgpu';
+const LIB = path.join(import.meta.dirname, '../library'), items: any = Object.assign({}, ...fs.readdirSync(path.join(LIB, 'index')).filter((f) => f.endsWith('.json')).map((f) => JSON.parse(fs.readFileSync(path.join(LIB, 'index', f), 'utf8')))); for (const id in items) items[id].id = id;
+(globalThis as any).ImageData ??= class { data: Uint8ClampedArray; width: number; height: number; constructor(d: Uint8ClampedArray, w: number, h: number) { this.data = d; this.width = w; this.height = h; } };
+const pen: any = new Proxy({ measureText: (t: string) => ({ width: t.length * 12 }), getImageData: (_x: number, _y: number, w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) }) } as any, { get: (t, k) => t[k] ?? (() => ({ addColorStop() {} })), set: (t, k, v) => { t[k] = v; return true; } }); (globalThis as any).OffscreenCanvas ??= class { width: number; height: number; constructor(w: number, h: number) { this.width = w; this.height = h; } getContext() { return pen; } };
+const sheet = { color: { width: 1024, height: 1024 }, normal: { width: 512, height: 512 } }, still = (): void => {};
+/** A graphics card that only keeps count, for what grows. */
+function card(engine: any): void { const d: any = new Card().device, encoder = d.createCommandEncoder, back = new WeakMap<object, any>(), rec = (o: object): any => { let r = back.get(o); if (!r) back.set(o, (r = {})); return r; }; d.limits.maxTextureArrayLayers = 256; d.createCommandEncoder = (q: any) => { const e = encoder(q), open = e.beginRenderPass; e.beginRenderPass = (p: any) => new Proxy(open(p), { get: (t: any, k) => t[k] ?? still }); return e; }; const texture = (label: string, w: number, h: number, format = 'rgba8unorm') => d.createTexture({ label, size: [w, h], format });
+  engine.device = d; engine.renderer = { initTexture: (t: any) => { rec(t).texture ??= texture('three', t.image?.width ?? 1, t.image?.height ?? 1); }, backend: { get: rec } }; engine.gpu = { device: d, pass: () => ({ run: still }), buffer: (label: string, size: number, usage: number) => d.createBuffer({ label, size, usage }), texture, ready: async () => {} }; engine.sky.map = texture('sky', 512, 256); engine.drop ??= still; }
+/** Models whose shape could not be read. */
+export const boxes = new Set<string>();
+const blank = new Texture(), stand = (id: string): any => { const item = items[id], d = item?.data ?? {}; if (!item) throw new Error(`there is nothing called "${id}" in the library`); const [w, h, l] = d.size ?? [1, 1, 1]; if (item.kind === 'plant') return { item, ...sheet }; if (item.kind === 'model' || item.files?.model) { const f = item.files?.model ? path.join(LIB, item.files.model) : ''; let scene: Group | null = null; if (f && fs.existsSync(f)) scene = readGlb(f); else if (item.files && !item.files.model) return { item, scene, size: [w, h, l], ground: d.surface }; /* the engine makes it by code */ else { scene = new Group(); scene.add(new Mesh(new BoxGeometry(w, h, l).translate(0, h / 2, 0), new MeshStandardMaterial())); boxes.add(id); } return { item, scene, size: [w, h, l], ground: d.surface }; } return { item, ground: d.surface, material: Object.assign(new MeshStandardMaterial({ map: blank }), { userData: { ground: d.surface } }), metres: d.metres ?? 1, color: blank, glow: blank, size: d.size ?? [1, 1], nits: d.nits ?? 120 }; };
+await load(); const { lot, PLAN } = await import('../games/backlot/lot.ts'), { NEEDS } = await import('../games/backlot/kit.ts');
+export { PLAN };
+export async function built(only?: string[], after?: (g: any, l: any) => void): Promise<{ g: any; l: any; s: any }> {
+  let l: any, g: any; const { s, bench } = sessionOf({ assets: NEEDS, date: '1993-10-14 15:50', *build(run: any) { g = run; for (const o of [...run.scene.children]) run.world.remove(o); /* the floor of the laboratory: the lot brings its own */ l = yield* (lot as any)(run, only ? { only } : {}); run.player.walk({ at: l.start }); after?.(run, l); return {}; } }), A = (card(bench), s.assets as any), ready = A.ready as Map<string, any>, get = ready.get.bind(ready), hasIt = ready.has.bind(ready);
+  ready.has = (id: string) => hasIt(id) || Object.hasOwn(items, id); ready.get = (id: string) => { let v = get(id); if (v === undefined && Object.hasOwn(items, id)) ready.set(id, (v = stand(id))); return v; }; Object.assign(A.source.items, Object.fromEntries(Object.entries(items).filter(([id]) => !(id in A.source.items))));
+  s.replays = false; s.asPlayer = true; s.sit(null, {}); await s.begin(false, 1); for (let i = 0; i < 30; i++) s.step(); return { g, l, s };
+}
+
+import type { Director } from '../games/backlot/director.ts';
+import type { Person } from '../engine/src/people/index.ts';
+import { bodies, read } from '../tools/moves/bench.ts';
+import { Measure, plays } from '../tools/moves/check.ts';
+import { MOVES } from '../engine/src/people/moves/index.ts';
+/** The lot with its programme and its director, who shows one spot at a time. */
+export interface OnLot { g: any; l: any; s: any; d: Director; homeless: string[]; said: string[]; /** One step of the world, the director's first. */ step(): void }
+export async function onLot(only?: string[]): Promise<OnLot> {
+  const { Director } = await import('../games/backlot/director.ts'), { programmes } = await import('../games/backlot/programme.ts'), { g, l, s } = await built(only), { all, homeless } = programmes(l), d = new Director(g, l, all, 'nobody'), said: string[] = [], log = g.log; g.log = (...a: unknown[]) => { said.push(a.map(String).join(' ')); return log?.apply(g, a); }; return { g, l, s, d, homeless, said, step() { d.step(1 / 60); s.step(); } };
+}
+/** What came of a scene that was played on the lot. */
+export interface Played { spot: string; title: string; moves: string[]; seconds: number; error: string | null; /** Movements it promises that were not seen in it. */ missing: string[]; /** What the engine complained about meanwhile. */ said: string[]; /** Nothing in it ever came to its end. */ endless: boolean; measure: Measure['r'] }
+/** Reads the people of a spot, who are not in the laboratory by themselves. */
+async function cast(lot: OnLot, spot: string): Promise<void> { const A = lot.s.assets.ready as Map<string, unknown>; for (const id of lot.d.programmes[spot]!.cast) { if (!bodies.has(id)) bodies.set(id, await read(id)); A.set(id, bodies.get(id)); } }
+/** Plays one scene of a spot, from 'Action' to the cut, with the visitor standing where one sees it best. `each` is called after every step of it. */
+export async function playOn(lot: OnLot, spot: string, at: number, each?: (t: number, people: Person[]) => void): Promise<Played> {
+  const { g, l, d, said } = lot, p = l.spots[spot], scene = d.programmes[spot]!.scenes[at]!, moves = scene.moves.split(' '), r: Played = { spot, title: scene.title, moves, seconds: 0, error: null, missing: [], said: [], endless: false, measure: { jolt: { by: 0, of: '', at: 0 }, slide: { by: 0, at: 0 }, sinks: 0, short: { by: 0, of: '', at: 0 } } }, from = said.length, seen = new Set<string>();
+  try {
+    await cast(lot, spot); d.only = spot; g.player.warp?.(p.view, g.world.heading(p.look, p.view)); d.next(d.live.get(spot) ?? d.dress(spot), at); const live = d.live.get(spot)!; for (let i = 0; i < 240 && live.state !== 'action'; i++) lot.step(); if (live.state !== 'action') throw new Error('it never begins');
+    const people = live.take.all.slice(0, scene.people ?? live.take.all.length) as unknown as Person[], m = new Measure(g, people), most = scene.most ?? 40; let t = 0; for (; live.state === 'action' && live.take.scene === scene && t < most + 1; t += 1 / 60) { m.begin(); lot.step(); m.end(t); for (const n of moves) if (!seen.has(n) && MOVES[n] && people.some((q) => plays(MOVES[n]!, q) || (q as any).busy === n)) seen.add(n); each?.(t, people); }
+    r.seconds = t; r.endless = t >= most - 0.1; r.measure = m.r;
+  } catch (e) { if (process.env.STACK) console.log((e as Error).stack); r.error = String((e as Error)?.message ?? e).split('\n').slice(0, 2).join(' '); }
+  r.said = said.slice(from).filter((x) => /does not|no way|nothing|cannot|needs|locked|fell|not here/i.test(x)); r.missing = moves.filter((n) => !seen.has(n) && MOVES[n] && !!(MOVES[n]!.m || MOVES[n]!.keys)); try { d.strike(spot); } catch { /* it was broken already */ } return r;
+}

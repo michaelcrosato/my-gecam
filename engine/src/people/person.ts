@@ -37,7 +37,7 @@ import { Shove, sidesOf } from './shove.ts';
 import { smooth, socketOf } from './body.ts';
 import { Touching } from './touching.ts';
 import { InHand, type Keeper, type Moment, standing } from './inhand.ts';
-import { OverTop } from './level.ts';
+import { OnLap, OverTop } from './level.ts';
 import { hold as holdAt, type Hold } from './touch.ts';
 import type { People } from './index.ts';
 import { Interview } from './interview.ts';
@@ -48,7 +48,7 @@ import { buildOf, palmOf } from './palm.ts';
 import { fitted, sided } from '../props/fit.ts';
 import { type Answer, type EscortOptions, Suspect, type SuspectOptions } from './police.ts';
 import { Stalker, type StalkOptions } from './stalk.ts';
-import { J, JOINTS } from './rig.ts';
+import { axisOf, J, JOINTS } from './rig.ts';
 import { SMALL } from './small.ts';
 import type { Support } from './stance.ts';
 
@@ -59,7 +59,7 @@ const BIKE: [number, number, number] = [0, 1.14, 0.03];
 /** Something a person is doing until it is over or something else takes its place. */
 class Task implements Done { done = false; end(): void { this.done = true; } }
 interface Trip extends Task { goal: () => Vector3; near: number; speed: number; way: Vector3[]; aim: Vector3; /** Height from which the way was planned. */ from: number; replan: number; keep: boolean; stuck: number; /** Steps back for this long after getting nowhere, and how often that has happened. */ back: number; tries: number; bx: number; bz: number; /** Shuts the doors behind him. */ shuts?: boolean; /** Goes on when he gets there: he does not brake. */ through?: boolean }
-interface Deed extends Task { name: string; layer: Layer; left: number; stays: boolean; upper: boolean; then: Clip | null; travels: boolean; root: [number, number, number]; up: number; hide: Object3D | null; /** Begun by a player's hands: see `acts`. */ own?: boolean; ball?: Ball; stopped?: boolean; /** Set by hand instead of recorded; hands that touch something; what he has been given for it, and in which hand; and what is taken up or laid down when. */ gesture?: Gesture; touching?: Touching; lent?: { o: Object3D; hand: 'left' | 'right' }; lent2?: { o: Object3D; hand: 'left' | 'right' }; inHand?: InHand; top?: OverTop; pole?: OnPole | OnShaft; along?: AtPlace; crate?: OnCrate; shove?: Shove; /** The second of the recording at which his way over the ground was read last. */ told?: number; /** So many of its `works` are done. */ blows?: number; took?: boolean; act?: Act; /** So long he stays in it once he is in, before he comes out by himself. */ stay?: number; at?: { hold: (out: Hold) => boolean; o: Object3D | null }; moved?: boolean }
+interface Deed extends Task { name: string; layer: Layer; left: number; stays: boolean; upper: boolean; then: Clip | null; travels: boolean; root: [number, number, number]; up: number; hide: Object3D | null; /** Begun by a player's hands: see `acts`. */ own?: boolean; /** Seconds of the recording that have gone by, also after it has gone over into another. */ age?: number; /** A way he goes besides that of the recording, by so many seconds of it. */ more?: { by: Vector3; over: number; done: number }; ball?: Ball; stopped?: boolean; /** Set by hand instead of recorded; hands that touch something; what he has been given for it, and in which hand; and what is taken up or laid down when. */ gesture?: Gesture; touching?: Touching; lent?: { o: Object3D; hand: 'left' | 'right' }; lent2?: { o: Object3D; hand: 'left' | 'right' }; inHand?: InHand; top?: OverTop; pole?: OnPole | OnShaft; along?: AtPlace; crate?: OnCrate; shove?: Shove; /** The second of the recording at which his way over the ground was read last. */ told?: number; /** So many of its `works` are done. */ blows?: number; took?: boolean; act?: Act; /** So long he stays in it once he is in, before he comes out by himself. */ stay?: number; at?: { hold: (out: Hold) => boolean; o: Object3D | null }; moved?: boolean }
 const isPlace = (x: any): x is Place => Array.isArray(x) || x instanceof Vector3;
 /** Whoever does this lies on the ground. */
 const LIES = /^(lie|sleep|prone|fall|wounded)$/;
@@ -306,14 +306,19 @@ export class Person implements Contract {
    * There is a recording for each side a seat is taken from: with his back to it already, or with the chair before him, at his left, at his right; then walking up, turning and sitting down are one movement. The one that costs him the
    * least way and the least turning, if there is floor where it begins: beside an armchair there is none.
    */
-  private entrance(p: Vector3, h: number, a: Act): { at: Vector3; h: number; m: string; f?: string } | null {
-    if (!a.enters && a.seat === undefined) return null; const w = this.g.world as World, me = this.position, woman = this.body.proto.sex === 'f', floor = me.y; let best: { at: Vector3; h: number; m: string; f?: string } | null = null, least = 1e9;
+  private entrance(p: Vector3, h: number, a: Act): { at: Vector3; h: number; m: string; f?: string; back?: Vector3 } | null {
+    if (!a.enters && a.seat === undefined) return null; const w = this.g.world as World, me = this.position, woman = this.body.proto.sex === 'f', floor = me.y; let best: { at: Vector3; h: number; m: string; f?: string; back?: Vector3 } | null = null, least = 1e9;
     for (const [m, f] of [[a.m!, a.f] as const, ...(a.enters ?? [])]) {
       const c = this.people.clip((woman && f) || m, 'person.sit'); c.root(c.seconds, this.body.proto.hip, rt); const H = h + rt[2] / RAD, s = Math.sin(H * RAD), k = Math.cos(H * RAD), sc = this.body.scale[0], at = new Vector3(p.x - (s * rt[1] - k * rt[0]) * sc, floor, p.z + (k * rt[1] + s * rt[0]) * sc), far = Math.hypot(at.x - me.x, at.z - me.z), g = w.ground(at.x, at.z, floor + 0.35);
       if (g.none || Math.abs(g.y - floor) > 0.16 || w.beside(tmp.set(at.x, g.y + 0.5, at.z))) continue; at.y = g.y; const comes = far > 0.5 ? w.heading([at.x, at.z], me) : this.h, cost = far + Math.abs(turnTo(comes - H)) * 0.006 + (m === a.m ? 0.1 : 0); if (cost < least) { least = cost; best = { at, h: H, m, f }; }
     }
+    if (best) { // whoever was recorded before a small stool stands in the front of a deep chair: he stops where there is room, and goes so much further back while he sits down
+      const fx = Math.sin(h * RAD), fz = -Math.cos(h * RAD), along = (best.at.x - p.x) * fx + (best.at.z - p.z) * fz, aside = Math.abs((best.at.x - p.x) * fz - (best.at.z - p.z) * fx); let edge = -1; if (aside < 0.3) for (const up of [0.3, 0.42]) for (const x of [-0.14, 0, 0.14]) { const q = w.ray(tmp.set(p.x + fx * 0.9 - fz * x, floor + up, p.z + fz * 0.9 + fx * x), tmp2.set(-fx, 0, -fz), 0.9, { people: false }); if (q) edge = Math.max(edge, 0.9 - q.distance); }
+      const more = Math.min(0.4, edge + 0.27 - along); if (edge > -0.5 && more > 0.02) { best.at.x += fx * more; best.at.z += fz * more; best.back = new Vector3(-fx * more, 0, -fz * more); }
+    }
     return best;
   }
+  /** He was on his knees when he was told what he begins now. */ private knelt = false;
   /** Begins a movement of his own body, here and now. */
   private begin(name: string, a: Act, v: { loop?: boolean; seconds?: number; speed: number; hand?: 'left' | 'right'; thing?: string | Object3D }): Done {
     if (a.sat && !this.sits && !this.driven) { // it was recorded on a seat: first he sits down
@@ -321,13 +326,16 @@ export class Person implements Contract {
       const me = this, t = new Task(), down = this.act(a.sat === 'table' ? 'sit_table' : 'sit'); this.g.run(function* () { yield down; if (!me.able || !me.seated) { t.end(); return; } const d = me.begin(name, a, v); yield d; t.end(); }); return t;
     }
     if (a.lain && !this.lying && !this.driven && ACTS[a.lain]) { const me = this, t = new Task(), down = this.begin(a.lain, ACTS[a.lain]!, { speed: 1 }); this.g.run(function* () { yield down; yield 0.5; if (!me.able || !me.lying) { t.end(); return; } const d = me.begin(name, a, v); yield d; t.end(); }); return t; }
+    if (a.bed && this.deed?.act?.bed && a.then) { // he is in bed: over onto the other side, or onto his back
+      const c = this.people.clip((this.body.proto.sex === 'f' && a.then[1]) || a.then[0], 'person.act'), was = this.deed, mirror = !!was.layer.mirror; this.lets(was); was.end(); this.deed = Object.assign(new Task(), { name, layer: this.body.play('base', c, { fade: 1.3, loop: true, mirror }), left: Infinity, stays: true, upper: false, then: null, travels: false, root: [0, 0, 0] as [number, number, number], up: 0, hide: null, act: a, age: a.eyesShut?.[0] }) as Deed; this.deed.end(); return FINISHED;
+    }
     if (this.seated && this.deed && !a.upper && a.then && a.travels && a.seat === undefined && SITS.test(name)) { // he sits already, and goes over into this way to sit
       const c = this.people.clip((this.body.proto.sex === 'f' && a.then[1]) || a.then[0], 'person.act'), was = this.deed; this.lets(was); was.end(); this.deed = Object.assign(new Task(), { name, layer: this.body.play('base', c, { fade: 0.7, loop: true }), left: Infinity, stays: true, upper: false, then: null, travels: false, root: [0, 0, 0] as [number, number, number], up: 0, hide: null, act: a }) as Deed; this.deed.end(); return FINISHED;
     }
     if (SITS.test(name) && a.seat !== 0 && !this.chosen && !this.seated && !this.seat && !this.driven && (a.seat !== undefined || !this.seatBehind())) { const q = this.seatNear(a.seat); if (q) return this.sitOn(q.at, q.h, name); this.g.log(`${this.name} sits down where nothing to sit on is: person.sit(place) takes a seat further off`); } // a chair beside or before him does as well
     if (name === 'lean_rail') { const q = this.railNear(); if (!q) return this.act('hands_in_pockets', { loop: v.loop, seconds: v.seconds }); this.trip?.end(); this.trip = null; this.slide = { to: q.at, left: 0.5 }; this.wantHeading = q.h; } // nobody leans on thin air
     if (this.child && /^(punch|jab|fight|box|threaten|fall|fire_once|surrender|surrender_kneel)$/.test(name)) this.refuse(`act('${name}')`);
-    const woman = this.body.proto.sex === 'f', mirror = !!a.sides && !v.hand && !v.thing && this.whims.chance(0.5), keys = a.keys && mirror ? otherSide(a.keys) : a.keys, still = !!a.stance || !!keys, clip = a.ways ? this.oneOf(name, a) : this.people.clip((woman && a.f) || a.m || 'm_idle_neutral_01', 'person.act'), then = a.then ? this.people.clip((woman && a.then[1]) || a.then[0], 'person.act') : null, keeps = v.loop ?? (a.stays && a.loops) ?? false;
+    const woman = this.body.proto.sex === 'f', mirror = this.flips || (!!a.sides && !v.hand && !v.thing && this.whims.chance(0.5)), keys = a.keys && mirror ? otherSide(a.keys) : a.keys, still = !!a.stance || !!keys, clip = a.ways ? this.oneOf(name, a) : this.people.clip((woman && a.f) || a.m || 'm_idle_neutral_01', 'person.act'), then = a.then ? this.people.clip((woman && a.then[1]) || a.then[0], 'person.act') : null, keeps = v.loop ?? (a.stays && a.loops) ?? false;
     if (a.leans) return this.leanOn(this.spotted ?? this.propNear(0.95, 180), v.seconds ?? (keeps ? Infinity : 20));
     if (a.stance && !this.seated && !this.seat) { // no recording: he stands as he always does, but with his hands there. In a seat it takes one, for there nobody stands
       if (this.over) this.ends(this.over); const st = this.body.stance; if (this.deed) { this.trip?.end(); this.trip = null; this.stopDeed(true); } st.wish = a.stance; if (st.arms !== a.stance) st.take(a.stance);
@@ -338,16 +346,16 @@ export class Person implements Contract {
       const d = Object.assign(new Task(), { name, layer: this.nothing(clip), left: v.seconds ?? (stays ? Infinity : keys.seconds / v.speed / (a.speed ?? 1)), stays: !!a.stays, upper: true, then: null, travels: false, root: [0, 0, 0] as [number, number, number], up: 0, hide: null, gesture, act: a }) as Deed; this.lend(d, a, v); this.handles(d, a, Object.defineProperty(d.layer, 't', { get: () => gesture.t }), v.hand); this.over = d; this.showing(a); if (a.stays) this.g.after(keys.seconds, () => d.end()); return d;
     }
     if (name === 'get_up' && this.deed && (this.deed.name === 'prone' || this.deed.act?.lies === 'belly') && ACTS['get_up_front']) return this.begin('get_up_front', ACTS['get_up_front'], v);
-    const upper = !!a.upper && !(a.whole && !this.trip && !this.seat && !this.seated && !this.driven && !this.leans && this.speed < 0.15 && !this.crouch && (!this.deed || !this.deed.stays));
+    this.body.seatWas = a.seat || 0.46; const upper = !!a.upper && !(a.whole && !this.trip && !this.seat && !this.seated && !this.driven && !this.leans && this.speed < 0.15 && !this.crouch && (!this.deed || !this.deed.stays));
     if (!upper && a.sat && this.seated && this.deed) { const was = this.deed; if (this.over) this.ends(this.over); this.lets(was); was.end(); this.deed = null; /* he stays on his seat, or gets up from it just so */ if (!a.then) this.body.seat = 0; } else if (!upper) {
-      this.trip?.end(); this.trip = null; if (!this.chosen) this.seating = null; this.stopDeed(true); if (this.over && !a.upper) this.ends(this.over);
+      this.trip?.end(); this.trip = null; if (!this.chosen) this.seating = null; if (this.rising <= 0 || SUDDEN.test(name)) { this.knelt = !!this.deed && /kneel/.test(this.deed.name); this.stopDeed(true); } /* else he is on his way up already */ if (this.over && !a.upper) this.ends(this.over);
       if (this.rising > 0 && !SUDDEN.test(name) && !a.lain) { const t = new Task(), me = this; this.g.run(function* (this: void) { yield () => me.rising <= 0; if (t.done) return; const d = me.begin(name, a, v); yield d; t.end(); } as any); return t; } // off the chair, up from the squat, and then this
     } else if (this.over) this.ends(this.over);
-    const until = a.to ?? clip.seconds, from = a.from ?? 0, loop = !!(keeps || v.seconds) && (!!a.loops || (clip.loop && !a.stays)) /* whoever is down on his knee does not go down again and again */, layer = this.body.play(upper ? 'upper' : 'base', clip, { fade: upper ? 0.25 : a.whole ? 0.4 : 0.32, loop, speed: v.speed * (a.speed ?? 1), from, until, hold: !!a.stays, mirror });
+    const until = a.to ?? clip.seconds, from = this.knelt && a.kneeling ? a.kneeling : a.from ?? 0, loop = !!(keeps || v.seconds) && (!!a.loops || (clip.loop && !a.stays)) /* whoever is down on his knee does not go down again and again */, layer = this.body.play(upper ? 'upper' : 'base', clip, { fade: upper ? 0.25 : a.whole ? 0.4 : 0.32, loop, speed: v.speed * (a.speed ?? 1), from, until, hold: !!a.stays, mirror });
     const lasts = (until - from) / v.speed / (a.speed ?? 1), stay = a.leaves && v.seconds ? Math.max(0.1, v.seconds - lasts) : undefined; // squatting for six seconds: down, there, and up again
     const d = Object.assign(new Task(), { name, layer, left: then && a.leaves ? lasts : v.seconds ?? (keeps ? Infinity : lasts), stays: !!a.stays && stay === undefined, stay, upper, then, travels: !!a.travels && clip.travels, root: [0, 0, 0] as [number, number, number], up: a.up ?? 0, hide: null, act: a }) as Deed; void still;
-    if (d.travels) { clip.root(from, this.body.proto.hip, rt); d.root = [rt[0], rt[1], rt[2]]; }
-    if (keys) this.body.workers.push((d.gesture = new Gesture(keys, { stays: !!(a.stays || loop), speed: v.speed * (a.speed ?? 1) }))); this.lend(d, a, v); this.handles(d, a, layer, v.hand);
+    if (d.travels) { this.rootOf(d.layer, from); d.root = [rt[0], rt[1], rt[2]]; }
+    if (keys) this.body.workers.push((d.gesture = new Gesture(keys, { stays: !!(a.stays || loop), speed: v.speed * (a.speed ?? 1) }))); this.lend(d, a, v); if (upper && this.seated && !a.stance) this.body.workers.push(new OnLap(layer)); this.handles(d, a, layer, v.hand);
     if (a.ball) this.plays(d, a, v);
     if (a.pole) { const h = this.body.held[a.hand ?? 'right'] ?? this.body.held.right ?? this.body.held.left; if (h) this.body.workers.push((d.pole = a.face || a.rod ? new OnShaft(this.body, h, { face: a.face, rod: a.rod, thumbs: a.thumbs }) : new OnPole(this.body, h, a.floor ?? 0))); }
     this.body.handsUp = a.up ?? 0; if (a.mood) this.mood = a.mood as Mood; this.showing(a);
@@ -375,11 +383,11 @@ export class Person implements Contract {
   /** The ball he plays with, and one that is on its way to him. @internal */ ball: Ball | null = null; private comes: Object3D | null = null;
   /** What his hands do besides the recording: where they are put, what they take and lay down, how high the table is. */
   private handles(d: Deed, a: Act, layer: Layer, hand = a.hand ?? 'right'): void {
-    const place = this.arrived, on = place ? (_side: 'left' | 'right', out: Hold): boolean => place.hold(out) : null, all = a.touches ?? [], bare = all.filter((q) => q[4] !== 'tip' && q[4] !== 'along' && q[3] !== 'other'), tips = all.filter((q) => q[4] === 'tip' || q[3] === 'other'), b = this.body; if (place) d.at = place; if (a.crate) { this.crates(d, a, layer); return; } if (a.shoves && place?.what) b.workers.push((d.shove = new Shove(b, layer, a.shoves, place.what, { ground: (x, z, from) => { const f = this.g.world.ground(x, z, from); return f.none ? null : f.y; }, socket: (s) => socketOf('pole', s) })));
+    const place = this.arrived, on = place ? (_side: 'left' | 'right', out: Hold): boolean => place.hold(out) : null, all = a.touches ?? [], loose = (q: (typeof all)[number]): boolean => q[3] === 'other' || !!q[5]?.loose, bare = all.filter((q) => q[4] !== 'tip' && q[4] !== 'along' && !loose(q)), tips = all.filter((q) => q[4] === 'tip' || (q[4] !== 'along' && loose(q))), b = this.body; if (place) d.at = place; if (a.crate) { this.crates(d, a, layer); return; } if (a.shoves && place?.what) { const o = place.what === place.o ? place.o : null, solid = !!o && (this.g.world as World).near(o.getWorldPosition(new Vector3()), 1).some((x) => x.object === o), under = o?.parent ?? null; if (solid) { this.takesUp(o!); (under ?? this.g.scene).add(o!); } /* or it would go, and what is solid of it would stay */ b.workers.push((d.shove = new Shove(b, layer, a.shoves, place.what, { stands: () => { if (solid && o!.parent) this.g.world.add(o!, { solid: 'mesh', moves: true }); }, ground: (x, z, from) => { const f = this.g.world.ground(x, z, from); return f.none ? null : f.y; }, socket: (s) => socketOf('pole', s) }))); }
     if (a.spot && (!a.ball || a.pole) && !d.shove?.bar) { const along = all.filter((q) => q[4] === 'along').map((q) => [q[0], q[1], q[2]] as const); b.workers.push((d.along = new AtPlace(layer, a.spot, this.worksAt(a.spot), along.length ? along : undefined, d.travels))); }
-    if (a.top || a.front) b.workers.push((d.top = new OverTop(b, a.top ?? 0, a.front ?? 0, { ground: (x, z, from) => { const f = this.g.world.ground(x, z, from); return f.none ? null : f.y; }, ahead: (x, y, z, dx, dz, far) => this.g.world.ray(tmp.set(x, y, z), tmp2.set(dx, 0, dz), far, { people: false })?.distance ?? null }))); if (bare.length) b.workers.push((d.touching = new Touching(layer, bare, null, on)));
-    const from = this.holding(hand) || !this.holding(hand === 'right' ? 'left' : 'right') ? hand : hand === 'right' ? 'left' : 'right', moments: Moment[] = []; if (a.takes !== undefined) moments.push({ at: a.takes, hand, does: 'takes' }); if (a.lays !== undefined) moments.push({ at: a.lays, hand: a.takes !== undefined ? hand : from, does: 'lays' }); if (a.pockets !== undefined) moments.push({ at: a.pockets, hand: a.takes !== undefined ? hand : from, does: 'pockets' }); if (a.wears !== undefined) for (const at of [a.wears].flat()) moments.push({ at, hand, does: 'wears' });
-    if (tips.length || moments.length || b.held.right?.kind === 'cup' || b.held.left?.kind === 'cup') b.workers.push((d.inHand = new InHand(b, layer, tips, moments, this.keeps(d), null, on, d.top ?? null)));
+    if (a.top || a.front) b.workers.push((d.top = new OverTop(b, a.top ?? 0, a.front ?? 0, { ground: (x, z, from) => { const f = this.g.world.ground(x, z, from); return f.none ? null : f.y; }, ahead: (x, y, z, dx, dz, far) => this.g.world.ray(tmp.set(x, y, z), tmp2.set(dx, 0, dz), far, { people: false })?.distance ?? null }, a.keys ?? null))); if (bare.length) b.workers.push((d.touching = new Touching(layer, bare, null, on)));
+    const from = this.holding(hand) || !this.holding(hand === 'right' ? 'left' : 'right') ? hand : hand === 'right' ? 'left' : 'right', moments: Moment[] = []; if (a.takes !== undefined) moments.push({ at: a.takes, hand, does: 'takes' }); if (a.lays !== undefined) moments.push({ at: a.lays, hand: a.takes !== undefined ? hand : from, does: 'lays' }); if (a.hangs !== undefined) moments.push({ at: a.hangs, hand, does: 'hangs' }); if (a.pockets !== undefined) moments.push({ at: a.pockets, hand: a.takes !== undefined ? hand : from, does: 'pockets' }); if (a.wears !== undefined) for (const at of [a.wears].flat()) moments.push({ at, hand, does: 'wears' });
+    if (tips.length || moments.length || b.held.right?.kind === 'cup' || b.held.left?.kind === 'cup') b.workers.push((d.inHand = new InHand(b, layer, tips, moments, this.keeps(d), null, on, d.top ?? null, a.keys ?? null)));
   }
   /** What he has on his head since he put it there. */ private hat: Object3D | null = null;
   /** Hats are made for a head of 16 by 20 cm, 8 cm deep: on a big head, or over a lot of hair, it is a bigger hat. It sits above the brow; glasses sit before the eyes. */
@@ -441,10 +449,14 @@ export class Person implements Contract {
   /** He lies on the ground, and has all his strength. @internal */ get lying(): boolean { return !!this.deed && (LIES.test(this.deed.name) || !!this.deed.act?.lies); }
   /** How high his hips are, metres: what recorded ways are measured by. @internal */ get size(): number { return this.body.proto.hip * this.body.scale[1]; }
   /** Stops where he is, for somebody comes to him. @internal */ still(): void { this.trip?.end(); this.trip = null; if (this.deed && !this.deed.stays) this.stopDeed(true); if (this.over) this.ends(this.over); this.upright(); }
-  /** @internal */ goesTo(at: Vector3, near: number, speed?: number): Done { const pair = this.pair; this.pair = null; this.going_ = true; const t = this.go(() => at, near, this.pace(speed ? { speed } : {}), false); this.going_ = false; this.pair = pair; return t; }
+  /** Within two steps, and not ahead of him, he goes there backwards or sideways, already `facing` the way he has to stand; then he is there once he stands. @internal */ goesTo(at: Vector3, near: number, speed?: number, facing?: number): Done {
+    const dx = at.x - this.position.x, dz = at.z - this.position.z, back = facing !== undefined && Math.hypot(dx, dz) < 1.5 && Math.abs(turnTo(Math.atan2(dx, -dz) / RAD - facing)) > 60, pair = this.pair; this.pair = null; this.going_ = true; const t = this.go(() => at, back ? 0.08 : near, back ? 0.95 : this.pace(speed ? { speed } : {}), false); this.going_ = false; this.pair = pair;
+    if (!back) return t; const me = this, h = facing! * RAD, mine = (this.strafing = new Vector3(at.x + Math.sin(h) * 6, at.y, at.z - Math.cos(h) * 6)), there = new Task(); this.g.run(function* () { while (!t.done || (!me.trip && me.speed > 0.06)) yield; if (me.strafing === mine) me.strafing = null; there.end(); }); return there;
+  }
   private going_ = false;
   /** @internal */ stepTo(at: Vector3, seconds: number): void { this.trip?.end(); this.trip = null; this.slide = { to: at.clone(), left: seconds }; }
   /** @internal */ turnTo(h: number): void { this.turns(h); }
+  /** A recording leads his feet right now: he sets off, turns or stops. @internal */ get steps(): boolean { return this.joints.on; }
   /** Plays his part, whatever he did before. @internal */
   partOf(pair: Pair, a: Act, clip: Clip, from: number, until: number, speed: number, mirror = false): Layer {
     const sat = this.seated, low = this.body.seat; this.pair = null; this.wantHeading = null; this.facing?.end(); this.facing = null; if (this.deed) { const d = this.deed; this.deed = null; this.lets(d, true); d.end(); } if (this.over) this.ends(this.over);
@@ -485,7 +497,27 @@ export class Person implements Contract {
     this.arrived = { hold: (out: Hold): boolean => { out.at.copy(at()); return true; }, o: isPlace(on) ? null : ((on as any).isObject3D ? on : (on as any).object) as Object3D }; const d = this.begin(name, a, { ...v, on: undefined }); this.arrived = null; return d;
   }
   /** Goes to a thing, turns to it, and does it there. */
+  /**
+   * To bed: with his back to the side that is nearer, down on its edge, legs up and round, back. In the recordings the head of the bed is at his left; on the other side of it everything is done the other way round. Its head is where it rises (a headboard,
+   * a pillow), else its back.
+   */
+  private toBed(name: string, a: Act, on: Target | Place, v: any): Done {
+    const o = ((on as any)?.isObject3D ? on : (on as any)?.object) as Object3D | undefined, box = new Box3(), part = new Box3(); o?.updateWorldMatrix(true, true); const inv = o ? new Matrix4().copy(o.matrixWorld).invert() : null; o?.traverse((m: any) => { if (m.isMesh) { m.geometry.computeBoundingBox(); box.union(part.copy(m.geometry.boundingBox).applyMatrix4(m.matrixWorld).applyMatrix4(inv!)); } });
+    const told = o?.userData.size as number[] | undefined, size = told ?? (o && !box.isEmpty() ? box.getSize(new Vector3()).multiply(o.scale).toArray() : undefined); if (!o || !size || Math.max(size[0]!, size[2]!) < 1.4) fail('person.act', `"${name}" needs a bed`, `give it: joe.act('${name}', { on: bed }), a bed of the library, or anything as long as somebody is tall.`);
+    this.mine('person.act'); const me = this, g = this.g, w = g.world as World, t = new Task(), q = told ? o.getWorldPosition(new Vector3()) : box.getCenter(new Vector3()).applyMatrix4(o.matrixWorld), e = o.matrixWorld.elements, th = Math.atan2(e[8]!, e[10]!), s = Math.sin(th), c = Math.cos(th), long = size[0]! > size[2]!, [Lx, Lz, Cx, Cz] = long ? [c, -s, s, c] : [s, c, c, -s], L = Math.max(size[0]!, size[2]!), W = Math.min(size[0]!, size[2]!), y0 = this.position.y;
+    const high = (l: number, k: number): number => w.ground(q.x + Lx * l + Cx * k, q.z + Lz * l + Cz * k, y0 + 1.7).y - y0, ends = [high(L / 2 - 0.07, 0), high(-L / 2 + 0.07, 0)], up = Math.abs(ends[0]! - ends[1]!) > 0.1 ? (ends[0]! > ends[1]! ? 1 : -1) : -1, tops = [-0.2, 0, 0.2].map((l) => high(-up * 0.2 + l, 0)).sort((x, y) => x - y), top = tops[1]!;
+    const side = (this.position.x - q.x) * Cx + (this.position.z - q.z) * Cz >= 0 ? 1 : -1, free = (k: number): boolean => { const f = w.ground(q.x + Cx * k * (W / 2 + 0.38), q.z + Cz * k * (W / 2 + 0.38), y0 + 0.4); return !f.none && Math.abs(f.y - y0) < 0.2 && !w.beside(tmp.set(q.x + Cx * k * (W / 2 + 0.38), y0 + 0.5, q.z + Cz * k * (W / 2 + 0.38))); }, k = free(side) || !free(-side) ? side : -side, fx = Cx * k, fz = Cz * k;
+    const flips = (fz * Lx - fx * Lz) * up < 0, h = Math.atan2(fx, -fz) / RAD, z = this.body.proto.hip / 0.93, clip = this.people.clip((this.body.proto.sex === 'f' && a.f) || a.m!, 'person.act'); clip.root(clip.seconds, this.body.proto.hip, rt); const y = Math.PI - h * RAD, X = flips ? -rt[0] : rt[0], sc = this.body.scale[0], deep = Math.min(0.47, W / 2), l = up * (L / 2 - 0.99 * z);
+    const goal = new Vector3(q.x + Lx * l + fx * (W / 2 - deep) - (X * Math.cos(y) + rt[1] * Math.sin(y)) * sc, y0, q.z + Lz * l + fz * (W / 2 - deep) - (-X * Math.sin(y) + rt[1] * Math.cos(y)) * sc); if (top < 0.15 || top > 0.95) { g.log(`${this.name} does not lie down there: it is ${top.toFixed(2)} m high`); return FINISHED; }
+    this.seating = t; const off = (): boolean => { if (me.seating === t && me.able) return false; t.end(); return true; }, gap = (): number => Math.hypot(me.position.x - goal.x, me.position.z - goal.z);
+    g.run(function* () {
+      if (off()) return; if (gap() > 0.3) { const way = me.goTo(new Vector3(goal.x + fx * 0.18, y0, goal.z + fz * 0.18), { near: 0.1 }); /* a step before it: right at its edge there is no room to walk */ me.seating = t; yield way; if (off()) return; } if (gap() > 0.9) { me.seating = null; t.end(); g.log(`${me.name} does not get to that bed: no way leads there`); return; }
+      yield me.turns(h); if (off()) return; me.seating = null; me.slide = { to: goal, left: 0.22 }; me.flips = flips; const d = me.begin(name, a, { ...v, on: undefined }); me.flips = false; me.body.seat = top - (a.seat ?? 0.46); yield d; t.end();
+    }); return t;
+  }
+  /** What begins now is done the other way round. */ private flips = false;
   private goAndDo(name: string, a: Act, on: Target | Place, v: any): Done {
+    if (a.bed) return this.deed?.act?.bed ? this.begin(name, a, v) : this.toBed(name, a, on, v);
     this.mine('person.act'); const at = this.spot(on, 'person.act'), mark = !a.shoves && (a.spot || a.touches?.some((q) => q[3] === 'on')) && (on as any)?.isObject3D ? (on as Object3D).getObjectByName('tip') : null, fixed = mark ? mark.getWorldPosition(new Vector3()) : null, work = (): Vector3 => face?.at ?? fixed ?? at(), g = this.g, me = this, t = new Task(), thing = isPlace(on) ? null : ((on as any).isObject3D ? (on as Object3D) : (on as any).object instanceof Object3D ? ((on as any).object as Object3D) : null), sides = (on as any).sides as Vector3[] | undefined, rest = { ...v, on: undefined };
     if (SITS.test(name) && a.seat !== 0) { const p = at().clone(); return this.sitOn(p, thing ? 180 - (thing.rotation.y * 180) / Math.PI : this.heading, name); }
     // Where a hand is to be on it and it has a handle, that is the place, and it says itself where one stands for it.
@@ -494,7 +526,7 @@ export class Person implements Contract {
     const face = a.shoves ? this.faceOf(on, a) : null, goal = face ? face.from : st ? st.at.clone() : side ?? this.reachFrom(work(), a.spot ? Math.hypot(a.spot[0] ?? 0, a.spot[2] ?? 0.5) : a.stand ?? 0.5), grip = { at: new Vector3(), fingers: new Vector3(), palm: new Vector3(), shape: 'knob' as const }, hold = (out: Hold): boolean => { if (!knob) { out.at.copy(work()); return true; } const q = knob.grip(this.position, grip); out.at.copy(q.at); out.fingers.copy(q.fingers); out.palm.copy(q.palm); out.shape = q.shape; out.turns = true; return true; };
     this.seating = t; const off = (): boolean => { if (me.seating === t && me.able) return false; t.end(); return true; };
     g.run(function* () {
-      if (off()) return; if (Math.hypot(me.position.x - goal.x, me.position.z - goal.z) > 0.28) { const way = me.goTo(goal, { near: 0.2 }); me.seating = t; yield way; if (off()) return; }
+      if (off()) return; if (Math.hypot(me.position.x - goal.x, me.position.z - goal.z) > 0.12) { const way = me.goTo(goal, { near: 0.07 }); me.seating = t; yield way; if (off()) return; }
       if (Math.hypot(me.position.x - goal.x, me.position.z - goal.z) > 0.9) { me.seating = null; t.end(); g.log(`${me.name} does not get to where he could ${name}: no way leads there`); return; }
       const to = work(), h = face ? face.h : st ? st.facing : g.world.heading([to.x, to.z], goal) + (a.spot ? Math.atan2(a.spot[0] ?? 0, a.spot[2] ?? 0.5) / RAD : 0); me.slide = { to: goal, left: 0.3 }; yield me.turns(h); if (off()) return; me.seating = null; me.arrived = { hold, o: thing, what: on }; const d = me.act(name, rest); me.arrived = null; yield d; t.end();
     });
@@ -518,7 +550,7 @@ export class Person implements Contract {
   private stopDeed(quick: boolean): void {
     if (this.pair && !(this.seating && this.pair.sits_)) { const p = this.pair; this.pair = null; p.stop(this); }
     if (this.at_work && !this.going_) this.at_work.stop();
-    if (this.deed) { const d = this.deed; this.lets(d, quick); const low = d.act?.leaves ? null : this.seated ? 'seat' : /^(lie|sleep)$/.test(d.name) || d.act?.lies === 'back' || d.act?.lies === 'side' ? 'back' : d.name === 'prone' || d.act?.lies === 'belly' ? 'belly' : null, from = this.seat; this.deed = null; d.end(); this.seat = null; this.floored(null); if (from) this.alight(from); this.steering = null; this.body.wheel = null; this.body.lean = [0, 0, 0]; this.body.handsUp = 0; this.body.seat = 0; if (low) this.rise(low); else if (d.act?.leaves && !this.rash) this.leave(d.act); else this.stand(quick ? 0.3 : 0.45); }
+    if (this.deed) { const d = this.deed; this.lets(d, quick); const low = d.act?.leaves ? null : this.seated ? 'seat' : /^(lie|sleep)$/.test(d.name) || d.act?.lies === 'back' || d.act?.lies === 'side' ? 'back' : d.name === 'prone' || d.act?.lies === 'belly' ? 'belly' : null, from = this.seat; this.deed = null; d.end(); this.seat = null; this.floored(null); if (from) this.alight(from); this.steering = null; this.body.wheel = null; this.body.lean = [0, 0, 0]; this.body.handsUp = 0; this.body.seat = 0; if (low) this.rise(low); else if (d.act?.leaves && !this.rash) this.leave(d.act, d.layer.mirror); else this.stand(quick ? 0.3 : 0.45); }
     if (this.over && !quick) { this.ends(this.over); this.body.handsUp = 0; }
   }
   /** Back to a neutral stand: in a recording that nobody near him is in, or at another place of it, or in its mirror. */
@@ -605,11 +637,13 @@ export class Person implements Contract {
   private rising = 0;
   /** Gets up before doing anything else. */
   /** Out of a movement that had taken him down, as it was recorded. */
-  private leave(a: Act): void { this.up(this.people.clip((this.body.proto.sex === 'f' && a.leaves![1]) || a.leaves![0], 'person.act'), a.leavesAt ?? 1, 'get_up'); }
+  /** How far a recording has taken him by then, into `rt`: in its mirror it is the other way to the side, and the other way round. */
+  private rootOf(l: Layer, t: number): void { l.clip.root(t, this.body.proto.hip, rt); if (l.mirror) { rt[0] = -rt[0]; rt[2] = -rt[2]; } }
+  private leave(a: Act, mirror = false): void { this.up(this.people.clip((this.body.proto.sex === 'f' && a.leaves![1]) || a.leaves![0], 'person.act'), a.leavesAt ?? 1, 'get_up', a.bed ? 0.7 : 0.4, mirror); }
   /** Whoever runs for his life does not get up first. */ private rash = false;
   private rise(from: 'seat' | 'back' | 'belly'): void { this.up(this.people.clip(from === 'back' ? 'getup_back' : from === 'belly' ? 'getup_front' : this.body.proto.sex === 'f' ? 'f_sit_stand_up_chair_01' : 'm_sit_stand_up_chair_01', 'person'), 1.7, from === 'back' ? 'get_up' : from === 'belly' ? 'get_up_front' : 'stand_up'); }
   /** Comes up from where he is; until he stands he goes nowhere. */
-  private up(c: Clip, speed: number, name: string): void { this.body.seat = 0; this.deed = Object.assign(new Task(), { name, layer: this.body.play('base', c, { fade: 0.2, loop: false, speed }), left: c.seconds / speed, stays: false, upper: false, then: null, travels: true, root: [0, 0, 0] as [number, number, number], up: 0, hide: null }) as Deed; this.idle = null; this.rising = c.seconds / speed; }
+  private up(c: Clip, speed: number, name: string, fade = 0.2 /* out of something that goes round he may be anywhere in it: that takes longer */, mirror = false): void { this.body.seat = 0; this.deed = Object.assign(new Task(), { name, layer: this.body.play('base', c, { fade, loop: false, speed, mirror }), left: c.seconds / speed, stays: false, upper: false, then: null, travels: true, root: [0, 0, 0] as [number, number, number], up: 0, hide: null }) as Deed; this.idle = null; this.rising = c.seconds / speed; }
   /** Moves to an exact place in a moment, past whatever is in the way: the last step to a chair. */
   private slide: { to: Vector3; left: number } | null = null;
 
@@ -774,7 +808,7 @@ export class Person implements Contract {
       if (off()) return;
       if (door && (door.m !== spec.m || spec.seat !== undefined)) { // up to where the recording begins that turns him and sits him down in one
         const from = me.position, gap = (): number => Math.hypot(from.x - door.at.x, from.z - door.at.z); if (gap() > 0.22) { const way = me.goTo(door.at, { near: 0.16 }); me.seating = t; yield way; if (off()) return; }
-        if (gap() < 0.5) { if (Math.abs(turnTo(door.h - me.h)) > 10) yield me.turns(door.h); if (off()) return; me.slide = { to: door.at, left: 0.22 }; me.chosen = true; const down = me.begin(act, { ...spec, m: door.m, f: door.f }, { speed: 1 }); me.chosen = false; me.body.seat = me.seatHeight(seat.x, seat.z, spec.seat); const was = from.clone(); while (!down.done) { yield; if (from.distanceTo(was) > 0.5) { me.slide = null; me.seating = null; me.stop(); break; } /* somebody has put him elsewhere meanwhile */ was.copy(from); } t.end(); return; }
+        if (gap() < 0.5) { if (Math.abs(turnTo(door.h - me.h)) > 10) yield me.turns(door.h); if (off()) return; me.slide = { to: door.at, left: 0.22 }; me.chosen = true; const down = me.begin(act, { ...spec, m: door.m, f: door.f }, { speed: 1 }); me.chosen = false; me.body.seat = me.seatHeight(seat.x, seat.z, spec.seat); if (door.back && me.deed) me.deed.more = { by: door.back, over: me.deed.layer.clip.seconds * 0.8, done: 0 }; const was = from.clone(); while (!down.done) { yield; if (from.distanceTo(was) > 0.5) { me.slide = null; me.seating = null; me.stop(); break; } /* somebody has put him elsewhere meanwhile */ was.copy(from); } t.end(); return; }
       }
       if (me.position.distanceTo(front) > 0.35) { const way = me.goTo(front, { near: 0.25 }); me.seating = t; yield way; if (off()) return; }
       // The last step goes past what is in the way, a table or its other chairs, but through no wall; and only if he has got there.
@@ -954,7 +988,7 @@ export class Person implements Contract {
   /** Does he get in and out as people do, by the door? Where one can see it, the car stands, and it has one. What is set up when a run begins is there at once. */
   private climbs(on: Vehicle | Object3D | null, seat: unknown, asked: boolean | undefined): { car: any; door: any } | null {
     if (asked === false || this.driven || !this.able || this.child || /creature/.test(this.id) || follows(this.g)) return null; const car = (on ?? (this.rides && this.seat ? this.rides.on : null)) as any; if (!car || car.isObject3D || !car.doors?.length || (car.speed ?? 0) > 0.4 || car.wrecked) return null; const name = on ? seat : this.rides!.seat; if (typeof name !== 'string') return null; const door = car.doors.find((d: any) => d.name === name && d.seat); if (!door || (!on && !door.fromInside)) return null;
-    if (asked) return { car, door }; if (this.g.time - this.born < 0.3 || this.minded || this.led) return null; if (on && (this.seat || this.position.distanceTo(car.position) > 9)) return null; return (this.g.cam as any).maySee?.(this.position) === false ? null : { car, door };
+    if (asked) return { car, door }; if (this.g.time - this.born < 0.3 || this.minded || this.led) return null; if (on && (this.seat || this.position.distanceTo(car.position) > 9)) return null; const cam = this.g.cam as any, sees = (up: number): boolean => cam.maySee?.(tmp.copy(this.position).setY(this.position.y + up)) !== false; return sees(0.1) || sees(1) || sees(1.6) ? { car, door } : null; // from near by one sees his head and not his feet
   }
   private riseUp(): void { if (this.low) this.crouch = false; }
   /** For boarding.ts: a recording for all of him, while the car says where he is. @internal */
@@ -1090,7 +1124,7 @@ export class Person implements Contract {
     const told = follows(g) && !this.driven, led = told || this.driven; // on a copy that is told what happens nobody has a will of his own
     if (!led) { this.mind?.step(dt); if (!this.minded) this.habit?.step(dt); } else if (told && this.trip) { const w = this.trip; w.stuck = this.speed > 0.2 ? 0 : w.stuck + dt; if (w.stuck > 0.8) { w.end(); this.trip = null; } } // the way he set out on when the world was built: here others say where he is, and once he stands it is over
     if (!this.alive) { if (!b.dead) this.die(tmp.set(0, 0, 0), null); if (this.seat) { b.sitting = true; b.advance(dt); } return; }
-    if (!told) this.suffer(dt); if (!this.alive) return; if (!this.driven) b.crouch += ((this.low || (b.duck > 0.5 && !!this.trip) ? 1 : 0) - b.crouch) * ease(9, dt);
+    if (!told) this.suffer(dt); if (!this.alive) return; b.goes = !!this.trip && !this.driven; if (!this.driven) b.crouch += ((this.low || (b.duck > 0.5 && !!this.trip) ? 1 : 0) - b.crouch) * ease(b.alert > 0.3 ? 9 : 5, dt);
     if (this.line && g.time >= this.line.until) { b.fadeOut(this.line.layer, 0.5); this.line.end(); this.line = null; }
     this.deeds(dt);
     if (!this.seat && !led) { this.travel(dt); this.move(dt); }
@@ -1099,7 +1133,7 @@ export class Person implements Contract {
     if (!this.seat && !this.boarding?.holds) this.object.rotation.set(0, Math.PI - this.h * RAD, 0);
     { const s = b.stance, h = (camOf(g, this.driven ? wearerOf(g, this) : null) as any)?.holder, open = !this.joints.on && !this.poise?.then && !this.seat && !this.trip && !this.limp && !this.hurting && !this.minded && !this.aiming && !b.alert && b.duck < 0.5 && b.crouch < 0.3 && this.speed < 0.2 && (!this.deed || ABOUT.test(this.deed.name)) && (!this.told || !!this.told.stands) && (!this.driven || (!!h && !h.own)); this.stood_ = open ? this.stood_ + dt : 0; s.on = this.stood_ > (this.driven ? 0.7 : 0.15); s.attentive = !!this.line || (!!this.eyes && this.eyes !== this.ownLook) || (!!this.hearing && g.time < this.hearing.until); if (s.wish && !this.told && !(this.over && ACTS[this.over.name]?.stance)) s.wish = null; }
     this.talked = this.line || this.asker || this.habit instanceof Interview || (this.hearing && g.time < this.hearing.until) ? 0 : this.talked + dt; b.stance.polite = this.polite;
-    b.minds = !this.seat && !this.trip && !this.driven && !this.aiming && (!this.deed || LIES.test(this.deed.name) || !!this.deed.act?.lies); b.sitting = this.seated || !!this.seat; const s = this.object.rotation.y, sin = Math.sin(s), cos = Math.cos(s); b.forward = this.seat ? 0 : this.velocity.x * sin + this.velocity.z * cos; b.sideways = this.seat ? 0 : this.velocity.x * cos - this.velocity.z * sin; b.mood = this.mood;
+    b.minds = !this.seat && !this.trip && !this.driven && !this.aiming && (!this.deed || LIES.test(this.deed.name) || !!this.deed.act?.lies); b.sitting = this.seated || !!this.seat; b.benched = this.seated && !this.seat; const s = this.object.rotation.y, sin = Math.sin(s), cos = Math.cos(s); b.forward = this.seat ? 0 : this.velocity.x * sin + this.velocity.z * cos; b.sideways = this.seat ? 0 : this.velocity.x * cos - this.velocity.z * sin; b.mood = this.mood;
     this.watch(dt); if (!led) this.turnRound(); this.aimHands(dt);
     if (!this.deed && !this.driven) { if (!this.shown.base && !this.joints.on) this.fidget(dt); } else if (this.driven && !this.idle && !this.deed) this.stand(0.3);
     b.advance(dt); if (!this.seat) this.exactly(dt);
@@ -1134,10 +1168,18 @@ export class Person implements Contract {
     this.position.set(-s.eyes[0], -s.eyes[1] * this.body.scale[1], -s.eyes[2]).applyQuaternion(this.object.quaternion).add(tmp.setFromMatrixPosition(M)); this.velocity.set(0, 0, 0);
   }
 
+  /** The clock by which the seconds in a record count: of its recording, or of a gesture that is set by hand alone. */
+  private clock(d: Deed): number { return d.gesture && !d.act?.m ? d.gesture.t : d.layer.t; }
+  /** Smoke from the lips of somebody who smokes, or breath in the cold: a thin stream the way he looks. */ private puffAt = 0;
+  private puff(): void {
+    this.puffAt = this.g.time + 0.1; const b = this.body, z = b.proto.hip / 0.93, W = b.root.matrixWorld; axisOf(b.sk.Q, J.head * 4, 0, 0.012 * z, 0.125 * z, lips); tmp.set((b.sk.P[J.head * 3]! + lips[0]!) * b.scale[0], (b.sk.P[J.head * 3 + 1]! + lips[1]!) * b.scale[1], (b.sk.P[J.head * 3 + 2]! + lips[2]!) * b.scale[2]).applyMatrix4(W);
+    axisOf(b.sk.Q, J.head * 4, 0, -0.12, 1, lips); tmp2.set(lips[0]!, lips[1]!, lips[2]!).transformDirection(W); (this.g as any).fx?.burst('breath', tmp, { direction: tmp2, size: 1.2, count: 2 });
+  }
   /** Seconds he has been walking, and standing with nothing to do. */
   private strides = 0; private stood_ = 0;
   private deeds(dt: number): void {
-    { const d = this.over?.act?.eyesShut ? this.over : this.deed, e = this.pair ? undefined : d?.act?.eyesShut, t = d?.act?.then && !d.then ? 1e8 : d?.layer.t ?? 0, want = e && t >= e[0] && t < e[1] ? 1 : 0, f = this.body.face; if (want || this.lids) { f.shut += (want - f.shut) * ease(7, dt); this.lids = f.shut > 0.01; if (!this.lids) f.shut = 0; } } // what follows the first recording counts as after its end
+    { const d = this.over?.act?.eyesShut ? this.over : this.deed, e = this.pair ? undefined : d?.act?.eyesShut, t = d?.act?.then && !d.then ? 1e8 : d ? this.clock(d) : 0, want = e && t >= e[0] && t < e[1] ? 1 : 0, f = this.body.face; if (want || this.lids) { f.shut += (want - f.shut) * ease(7, dt); this.lids = f.shut > 0.01; if (!this.lids) f.shut = 0; } } // what follows the first recording counts as after its end
+    { const d = this.over?.act?.puffs ? this.over : this.deed, all = d?.act?.puffs; if (all && this.g.time >= this.puffAt && this.body.exact) { const t = this.clock(d!); if (all.some(([a, b]) => t >= a && t < b)) this.puff(); } }
     // What one does with the hands while standing ends with the first steps, and whoever talks as he goes makes less of it.
     this.strides = this.speed > 0.5 ? this.strides + dt : 0; if (this.strides > 0.2) { if (this.line?.layer) this.line.layer.to = Math.min(this.line.layer.to, 0.5); const o = this.over; if (o && (ACTS[o.name] ?? o.act)?.stands) this.ends(o, 0.5); }
     if (this.leans && ((this.leans.left -= dt) <= 0 || this.strides > 0.2 || this.trip || this.seat || this.minded || this.aiming || this.hurting || (this.deed && !ABOUT.test(this.deed.name) && !RISES.test(this.deed.name)))) this.upright();
@@ -1148,15 +1190,16 @@ export class Person implements Contract {
     if (this.pointing) { const q = this.pointing; if (this.g.time >= q.until) { q.task.end(); this.pointing = null; this.body.point = null; } else { this.pointed.copy(q.at()); if (q.high) this.pointed.y += 1.2; this.body.point = this.pointed; } }
     for (const d of [this.deed, this.over]) {
       if (!d) continue;
-      if (d.travels) { const L = d.layer, round = L.loop && L.t < (d.told ?? 0) - 0.2; d.told = L.t; L.clip.root(round ? L.until : L.t, this.body.proto.hip, rt); /* when it begins again he is where its end has brought him */ const y = this.object.rotation.y - d.root[2] /* its way is told in the directions it had when it began, and he has turned with it since */, x = (rt[0] - d.root[0]) * this.body.scale[0], z = (rt[1] - d.root[1]) * this.body.scale[0], mx = x * Math.cos(y) + z * Math.sin(y), mz = -x * Math.sin(y) + z * Math.cos(y); if (!(LOW.test(d.name) || d.act?.lies) || !this.stops(mx, mz)) { this.position.x += mx; this.position.z += mz; } this.h -= ((rt[2] - d.root[2]) * 180) / Math.PI; if (round) L.clip.root(L.t, this.body.proto.hip, rt); d.root = [rt[0], rt[1], rt[2]]; }
+      if (d.travels) { const L = d.layer, round = L.loop && L.t < (d.told ?? 0) - 0.2; d.told = L.t; this.rootOf(L, round ? L.until : L.t); /* when it begins again he is where its end has brought him */ const y = this.object.rotation.y - d.root[2] /* its way is told in the directions it had when it began, and he has turned with it since */, x = (rt[0] - d.root[0]) * this.body.scale[0], z = (rt[1] - d.root[1]) * this.body.scale[0], mx = x * Math.cos(y) + z * Math.sin(y), mz = -x * Math.sin(y) + z * Math.cos(y); if (!(LOW.test(d.name) || d.act?.lies) || !this.stops(mx, mz)) { this.position.x += mx; this.position.z += mz; } this.h -= ((rt[2] - d.root[2]) * 180) / Math.PI; if (round) L.clip.root(L.t, this.body.proto.hip, rt); d.root = [rt[0], rt[1], rt[2]]; }
       
+      if (d.more) { const k = smooth((d.layer.t - 0.25) / (d.more.over - 0.25)) - d.more.done; if (k > 0) { this.position.x += d.more.by.x * k; this.position.z += d.more.by.z * k; d.more.done += k; } }
       if (d.act?.crate) this.boxed(d, d.act); if (d.act?.works) this.does(d, d.act.works); if (d.left === Infinity) continue;
       d.left -= dt; if (d === this.deed && d.travels && !d.then && !d.stays && d.left < 0.2 && d.left > 0 && this.joints.takes(d.layer)) { this.lets(d); this.deed = null; d.end(); continue; } // it ends in the middle of a step: he goes on by himself
       if (d.left > 0) continue;
-      if (d.then) { const n = this.body.play('base', d.then, { fade: 0.35, loop: true }); d.layer = n; d.then = null; d.left = d.stay ?? Infinity; d.travels = false; if (d.stay === undefined) d.end(); continue; }
+      if (d.then) { const n = this.body.play('base', d.then, { fade: 0.35, loop: true, mirror: d.layer.mirror }); d.layer = n; d.then = null; this.body.rolls = false; d.left = d.stay ?? Infinity; d.travels = false; if (d.stay === undefined) d.end(); continue; }
       if (d.stays) { d.end(); d.left = Infinity; continue; }
       this.lets(d); d.end(); this.body.handsUp = 0;
-      if (d === this.over) { this.body.fadeOut(d.layer, 0.4); this.over = null; } else { this.deed = null; if (d.act?.leaves) this.leave(d.act); else this.stand(0.45); }
+      if (d === this.over) { this.body.fadeOut(d.layer, 0.4); this.over = null; } else { this.deed = null; if (d.act?.leaves) this.leave(d.act, d.layer.mirror); else this.stand(0.45); }
     }
   }
 
@@ -1176,7 +1219,7 @@ export class Person implements Contract {
     if (this.passage) { if (this.passage.step(dt)) return; this.passage = null; if (this.trip) { this.trip.replan = 0; this.mark(); } }
     if (this.slide && !(this.leans && this.deed)) { const s = this.slide, k = Math.min(1, dt / Math.max(dt, s.left)); this.position.lerp(s.to, k); if ((s.left -= dt) <= 0) this.slide = null; this.velocity.set(0, 0, 0); }
     if (this.rising > 0) { this.rising -= dt; this.velocity.set(0, this.velocity.y, 0); return; }
-    if (this.joints.on) { const w = this.plain && this.push[2] <= 0 ? this.joints.step(dt, this.trip, this.wantHeading) : (this.joints.stop(), null); if (w === 'there') { this.trip?.end(); this.trip = null; } if (w === 'turned') { this.facing?.end(); this.facing = null; this.wantHeading = null; } if (w) return; if (!this.deed && !this.joints.on) this.stand(0.4); }
+    if (this.joints.on) { const w = this.plain && this.push[2] <= 0 ? this.joints.step(dt, this.trip, this.wantHeading) : (this.joints.stop(), null); if (w === 'there') { this.trip?.end(); this.trip = null; } if (w === 'turned' && (this.wantHeading === null || Math.abs(turnTo(this.wantHeading - this.h)) < 6)) { this.facing?.end(); this.facing = null; this.wantHeading = null; } if (w) return; if (!this.deed && !this.joints.on) this.stand(0.4); }
     if (!this.trip && this.wantHeading !== null && this.plain && this.push[2] <= 0 && this.joints.turns(this.wantHeading)) { this.velocity.set(0, 0, 0); return; }
     if (this.deed && !this.trip && this.wantHeading === null) { const k = Math.exp(-dt * 6); this.velocity.x *= k; this.velocity.z *= k; this.body.turning = 0; return; }
     const t = this.trip, v = this.velocity, p = this.position;
@@ -1339,7 +1382,7 @@ export class Person implements Contract {
 
   /** What he was told to look at is behind him, further round than eyes, head and shoulders go: his feet do the rest, the short way and no further than they must. */
   private turnRound(): void {
-    if (!this.feet || !this.eyes || this.eyes === this.ownLook || this.trip || this.deed || this.seat || this.facing || this.aiming || this.pointing || this.leans || this.minded || this.wantHeading !== null || this.speed > 0.2) return;
+    if (!this.feet || !this.eyes || this.eyes === this.ownLook || this.trip || this.deed || this.seat || this.facing || this.aiming || this.pointing || this.leans || this.minded || this.pair || this.wantHeading !== null || this.speed > 0.2) return;
     seen(this.eyes, tmp); const off = turnTo(this.g.world.heading([tmp.x, tmp.z], this.position) - this.h); if (Math.abs(off) > BEHIND) this.turns(this.h + off - Math.sign(off) * BESIDE);
   }
   /** People talk with him, or did a moment ago: then nobody wipes his nose, coughs or scratches his head. */
@@ -1356,11 +1399,11 @@ export class Person implements Contract {
 
   /** Standing about: a look round, impatience, a scratch, each in its own time. What the hands do meanwhile, and on which leg he stands, is up to his stance. */
   private fidget(dt: number): void {
-    if (this.idle?.done) this.stand(0.5); if (this.poised) return;
+    if (this.idle?.done) this.stand(0.5); if (this.poised) return; const busy = !!this.over && !(this.over.act ?? ACTS[this.over.name])?.stance; if (busy && this.idle && !this.idle.loop && ABOUT_HIM.test(this.idle.clip.name)) this.stand(0.7); // a gesture has begun while he looked round
     if (this.speed > 0.15 || this.trip || this.minded || this.aiming || this.polite) { this.idleIn = Math.max(this.idleIn, 1.5); if (this.polite && this.idle?.clip.name === SCRATCH && !this.idle.loop) this.stand(0.4); return; }
     if ((this.idleIn -= dt) > 0) return;
     const r = this.whims; this.idleIn = r.range(9, 26) * (this.mood === 'scared' ? 0.5 : 1);
-    const f = this.body.proto.sex === 'f', full = !!this.holding() || !!this.holding('left'), hangs = this.body.stance.arms === 'hang' && !full, all = f ? ['f_idle_look_around_01', 'f_idle_neutral_02', 'f_idle_waiting_01', 'f_idle_nervous_01'] : ['m_idle_look_around_01', 'm_idle_look_around_02', hangs ? SCRATCH : 'm_idle_look_around_01', full ? 'm_idle_neutral_03' : 'm_idle_waiting_01', 'm_idle_neutral_03'];
+    const f = this.body.proto.sex === 'f', full = !!this.holding() || !!this.holding('left'), hangs = this.body.stance.arms === 'hang' && !full, all = busy ? [f ? 'f_idle_neutral_02' : 'm_idle_neutral_03'] : f ? ['f_idle_look_around_01', 'f_idle_neutral_02', 'f_idle_waiting_01', 'f_idle_nervous_01'] : ['m_idle_look_around_01', 'm_idle_look_around_02', hangs ? SCRATCH : 'm_idle_look_around_01', full ? 'm_idle_neutral_03' : 'm_idle_waiting_01', 'm_idle_neutral_03'];
     const told = !!this.eyes && this.eyes !== this.ownLook, c = this.people.clip(r.pick(told ? all.filter((n) => !/look_around/.test(n)) : all), 'person'); // who has something to look at does not look about, and not to the other side of it
     const long = Math.min(c.seconds - 0.1, r.range(5, 12)), from = c.seconds > 14 ? r.range(0, c.seconds - long - 0.2) : 0; this.idle = this.body.play('base', c, { fade: 0.6, loop: false, from, until: c.loop && c.seconds < 3.2 ? c.seconds : from + long, mirror: r.chance(0.5) });
   }
@@ -1376,6 +1419,8 @@ export class Person implements Contract {
   }
 }
 
+/** Idle recordings in which all of him turns or his hands go somewhere: nothing to go on under a gesture. */
+const ABOUT_HIM = /idle_(look_around|waiting|nervous|scratch)/;
 /** Further round than this neck and shoulders do not go, degrees; and where he has it once his feet have turned. */
 const BEHIND = 115, BESIDE = 70;
 /** Seconds after the last word in which somebody still counts as spoken to: as long as a good pause. */
@@ -1453,4 +1498,4 @@ function handle(o: Object3D): Matrix4 | null {
 reserve(Person.prototype, { mind: 'step', habit: 'step', line: 'end', trip: 'end', deed: 'end', over: 'end', facing: 'end', seat: 'object', tending: 'object', led: 'object', leads: 'object', pair: 'done' });
 /** A voice that fits the body, by age and sex; the sound part decides what these names mean. */
 const voiceFor = (p: Prototype): string => p.item.data?.voice ?? (p.child ? (p.sex === 'f' ? 'girl' : 'boy') : p.age < 19 ? (p.sex === 'f' ? 'girl_teen' : 'boy_teen') : p.age > 58 ? (p.sex === 'f' ? 'old_woman' : 'old_man_slow') : p.sex === 'f' ? 'woman' : p.age > 42 ? 'man_gravel' : 'man');
-const DOWN = new Vector3(0, -1, 0), tmp = new Vector3(), tmp2 = new Vector3(), tmp3 = new Vector3(), n2 = new Vector3(), stepAt = new Vector3(), rt = [0, 0, 0], M = new Matrix4(), TURNED = new Matrix4().makeRotationY(Math.PI);
+const DOWN = new Vector3(0, -1, 0), tmp = new Vector3(), tmp2 = new Vector3(), tmp3 = new Vector3(), n2 = new Vector3(), stepAt = new Vector3(), rt = [0, 0, 0], lips = new Float64Array(3), M = new Matrix4(), TURNED = new Matrix4().makeRotationY(Math.PI);

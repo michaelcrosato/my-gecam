@@ -12,6 +12,7 @@ import { GRIPS } from '../engine/src/props/grips.ts';
 import { CALLED, THINGS } from '../engine/src/props/things/index.ts';
 import { Hold, unpack } from '../engine/src/vehicles/grip.ts';
 import { HANDS, held, surfaceOf } from '../library/make/things/fits.ts';
+import { lives } from '../engine/src/props/made.ts';
 import { index } from '../library/make/things/index.mjs';
 import { lab, type Lab, LIB, V } from '../tools/moves/bench.ts';
 import { LIBRARY, loadThings, propsOn } from '../tools/moves/things.ts';
@@ -24,7 +25,7 @@ before(async () => { for (const id of [...IDS, ...Object.keys(GRIPS)]) try { awa
 
 describe('things for hands', () => {
   test('stand in the library as they are made', () => {
-    const file = JSON.parse(fs.readFileSync(path.join(LIB, 'index/things.json'), 'utf8')), now = JSON.parse(JSON.stringify(index())); for (const id of new Set([...Object.keys(file), ...Object.keys(now)])) assert.deepEqual(file[id], now[id], `${id} is not up to date: run node library/make/things/index.mjs`); for (const [name, id] of Object.entries(CALLED)) assert.ok(LIBRARY[id], `${name} is said to be ${id}, which is not there`);
+    const file = JSON.parse(fs.readFileSync(path.join(LIB, 'index/things.json'), 'utf8')), now = JSON.parse(JSON.stringify(index())); for (const id of new Set([...Object.keys(file), ...Object.keys(now)])) assert.deepEqual(file[id], now[id], `${id} is not up to date: run node library/make/things/index.mjs`); for (const [name, id] of Object.entries(CALLED)) { assert.ok(LIBRARY[id], `${name} is said to be ${id}, which is not there`); assert.equal(LIBRARY[name]?.data?.as, id, `${name} is something else already: take it out of CALLED`); }
     const { g } = stage(); assert.equal(add(g, 'guitar').name, 'guitar_acoustic'); assert.equal(add(g, 'spade').name, 'shovel_digging');
   });
 
@@ -65,6 +66,12 @@ describe('things for hands', () => {
     const p = g.assets.get('camcorder', 'model', 'test'), was = p.scene.getObjectByName('grip'), n = was.children.length; assert.ok(n); const o = add(g, 'camcorder'); assert.ok(o.userData.handling && !o.getObjectByName('grip')!.children.length); assert.equal(p.scene.getObjectByName('grip'), was); assert.equal(was.children.length, n);
   });
 
+  test('are found by everyday names; a broom leaves its dustpan where the two stood', () => {
+    const l = stage(), { g } = l; for (const [name, id] of [['spade', 'shovel_digging'], ['glass', 'drinking_glass'], ['book', 'book_novel'], ['phone', 'telephone'], ['key', 'door_key'], ['box', 'carton']] as const) assert.equal(add(g, name).name, id);
+    const pan = (o: Object3D): Vector3 => new Box3().setFromObject(o.getObjectByName('dustpan')!, true).getCenter(new Vector3()), inHand: Object3D[] = [], broom = add(g, 'broom', [3, 0, 1]), stood = pan(broom); g.people = { all: [{ holding: (side: string) => (side === 'right' ? inHand[0] ?? null : null) }] }; assert.equal(broom.userData.hold, 'pole'); assert.equal(LIBRARY.broom.data.hold, 'pole', 'who holds it by its name looks there'); assert.ok(place(broom, 'grip').distanceTo(V(2.8, 0.85, 1)) < 0.02); l.run(0.1); assert.ok(pan(broom).distanceTo(stood) < 0.01);
+    inHand.push(broom); broom.position.set(3, 0.3, 2); l.run(0.1); const left = g.scene.children.find((o: Object3D) => o.name === 'dustpan'); assert.ok(left && !broom.getObjectByName('dustpan'), 'he carries the dustpan along'); assert.ok(new Box3().setFromObject(left, true).getCenter(new Vector3()).distanceTo(stood) < 0.01, 'the dustpan has moved'); inHand[0] = add(g, 'broom', [9, 0, 0]); l.run(0.1); assert.ok(!inHand[0].getObjectByName('dustpan') && g.scene.children.filter((o: Object3D) => o.name === 'dustpan').length === 1, 'one that was made in the hand has none');
+  });
+
   test('do what they can do, at once and as often as one likes', () => {
     const l = stage(), { g } = l; for (const id of readable) { const o = add(g, id), works = (o.userData.works ?? []) as string[]; if (!works.length) { assert.ok(!THINGS[id]?.works, id); l.run(0.05); continue; } const sees = (): string => { const s: string[] = [JSON.stringify(Object.entries(o.userData).filter(([, v]) => typeof v === 'number' || typeof v === 'boolean'))]; o.traverse((x) => s.push(`${x.visible}${x.position.toArray().map((v) => v.toFixed(4))}${x.quaternion.toArray().map((v) => v.toFixed(3))}${x.scale.toArray().map((v) => v.toFixed(3))}`)); return s.join(); }; for (const w of works) { o.userData.work(0, w); l.run(DT); const none = sees(); for (const a of [0.3, 0.7, 1]) { o.userData.work(a, w); l.run(DT); } assert.notEqual(sees(), none, `${id} does not ${w}`); o.userData.work(0, w); l.run(0.3); assert.ok(new Box3().setFromObject(o, true).getSize(new Vector3()).toArray().every(Number.isFinite), `${id} is torn apart by ${w}`); } }
   });
@@ -72,6 +79,7 @@ describe('things for hands', () => {
   test('have cords that hang from where they should, also when the receiver is taken away and put back', () => {
     const l = stage(), { g } = l, phone = add(g, 'telephone', [0, 0.75, 0]), pieces = (): Object3D[] => g.scene.children.filter((o: Object3D) => o.name === 'cord'), ends = (): [number, number] => { const p = pieces(), first = p[0]!, last = p.at(-1)!, tail = new Vector3(last.scale.x, 0, 0).applyQuaternion(last.quaternion).add(last.position); return [first.position.distanceTo(place(phone, 'cord start')), tail.distanceTo((phone.userData.receiver as Object3D).getObjectByName('cord end')!.getWorldPosition(new Vector3()))]; };
     l.run(0.1); assert.ok(pieces().length > 8); assert.ok(Math.max(...ends()) < 0.012, `the cord ends beside it: ${ends()}`); const r = phone.userData.receiver as Object3D; g.scene.attach(r); r.position.set(0.3, 1.3, 0.2); r.updateMatrixWorld(true); l.run(0.1); assert.ok(Math.max(...ends()) < 0.012, `taken away it ends beside it: ${ends()}`); r.removeFromParent(); l.run(0.1); assert.ok(r.parent && r.getWorldPosition(new Vector3()).distanceTo(V(0, 0.83, -0.04)) < 0.05, 'the receiver is not back on its cradle'); g.world.remove(phone); phone.removeFromParent(); l.run(0.1); assert.equal(pieces().length, 0, 'the cord hangs in the air');
+    const other = lives(g, add(g, 'hammer'), { step() {} }), n = other.size; l.run(61); assert.equal(other.size, n - 1, 'what is gone is stepped for ever');
   });
 
   test('roll, swing, fall and drop as such things do', () => {

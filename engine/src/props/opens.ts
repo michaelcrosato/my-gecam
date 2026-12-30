@@ -213,7 +213,7 @@ export class Opening {
   private under(root: Group, name: string, pivot: V3): Group { let q = root.children.find((x) => x.name === name) as Group | undefined; if (!q) { q = new Group(); q.name = name; q.position.set(...pivot); root.add(q); } return q; }
   private offers(p: OpenPart): void {
     const [open, close] = SAYS[p.kind], free = (): boolean => !p.hand && !this.gone, base = { weak: true, reach: 1.9, gaze: this.parts.length > 1 ? 0.86 : 0.6 };
-    this.uses.push(this.g.player.usable(p.knob, { ...base, label: open, use: () => void p.open(), when: () => free() && p.amount < 0.12 && !p.locked }), this.g.player.usable(p.knob, { ...base, label: close, use: () => void p.close(), when: () => free() && p.amount >= 0.12 }), this.g.player.usable(p.knob, { ...base, label: 'Locked', use: () => p.noise('locked'), when: () => free() && p.amount < 0.12 && p.locked }));
+    this.uses.push(this.g.player.usable(p.knob, { ...base, label: open, use: () => void p.open(), when: () => free() && p.amount < 0.12 && !p.locked }), this.g.player.usable(p.knob, { ...base, label: close, use: () => { p.noise('take'); void p.close(); }, when: () => free() && p.amount >= 0.12 }), this.g.player.usable(p.knob, { ...base, label: 'Locked', use: () => p.noise('locked'), when: () => free() && p.amount < 0.12 && p.locked }));
   }
   /** One of its parts by name; the main one without. */
   part(name?: string): OpenPart { return name === undefined ? this.parts[0]! : choose(`${this.kind}.part`, 'part', name, Object.fromEntries(this.parts.map((p) => [p.name, p]))); }

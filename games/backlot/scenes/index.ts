@@ -1,9 +1,17 @@
 import type { Scene } from '../director.ts';
 import { BOTH, IN_AND_OUT, IN_THE_BACK } from './cars.ts';
 import { AFTER_YOU, LOCKED, THROUGH } from './doors.ts';
+import { FIGHT } from './fight.ts';
+import { GOING } from './going.ts';
+import { HOUSE } from './house.ts';
+import { STANDING } from './standing.ts';
+import { TALKING } from './talking.ts';
+import { TOGETHER } from './together.ts';
+import { WORK } from './work.ts';
 
-/** The situations of the lot, by the spot where they play, in the order they come. What a set's people do there, from beginning to end: one file for each kind. */
-export const SCENES: Record<string, readonly Scene[]> = {
-  free_door: [THROUGH, AFTER_YOU, LOCKED], front_door: [THROUGH, LOCKED], back_door: [THROUGH], bedroom_door: [LOCKED], hotel_door: [THROUGH, AFTER_YOU], bar_door: [AFTER_YOU],
-  kerb_sedan: [IN_AND_OUT, BOTH], back_seat: [IN_THE_BACK], garage_car: [IN_AND_OUT],
+/** Through doors and into cars: what every game needs. */
+const DAILY: Record<string, readonly Scene[]> = {
+  free_door: [THROUGH, AFTER_YOU, LOCKED], front_door: [THROUGH, LOCKED], back_door: [THROUGH], bedroom_door: [LOCKED], hotel_door: [THROUGH, AFTER_YOU], bar_door: [AFTER_YOU], kerb_sedan: [IN_AND_OUT, BOTH], back_seat: [IN_THE_BACK], garage_car: [IN_AND_OUT],
 };
+/** The situations of the lot, by the spot where they play, in the order they come: whole stories, from beginning to end, one file for each kind. What was written for a spot comes before what everybody does. */
+export const SCENES: Record<string, readonly Scene[]> = {}; for (const some of [TALKING, STANDING, GOING, HOUSE, WORK, TOGETHER, FIGHT, DAILY]) for (const [spot, l] of Object.entries(some)) (SCENES as Record<string, Scene[]>)[spot] = [...(SCENES[spot] ?? []), ...l];

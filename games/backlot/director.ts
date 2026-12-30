@@ -23,6 +23,7 @@ export interface Scene {
   /** What they do. `yield` waits, as in g.run. When it is over they go back to their marks. */
   play(t: Take): Generator<any, void, any>;
   /** How many of the spot's people it takes; the others stand by. */ readonly people?: number; readonly marks?: readonly Mark[];
+  /** Who plays it, by library ids, where it matters: a policeman, a nurse. The same people play everything at a spot. */ readonly cast?: readonly (string | null)[];
   /** Before every take: things that have to lie where they belong again. */ ready?(t: Take): void;
   /** The line of code on the slate, where it is not that of the first movement. */ readonly code?: string;
   /** Seconds after which a take is over in any case. */ readonly most?: number;
@@ -75,7 +76,7 @@ export const words = (name: string): string => { const s = name.replaceAll('_', 
 type State = 'marks' | 'action' | 'back';
 /** A spot with its people, while the visitor is near enough to see them. */
 export class Live {
-  readonly take: Take; state: State = 'marks'; /** Seconds in this state; of this take seen by the visitor; and how long it went on. */ since = 0; seen = 0; long = 0; asked = false; token = 0; at = 0;
+  readonly take: Take; state: State = 'marks'; /** Seconds in this state; of this take seen by the visitor; and how long it went on. */ since = 0; seen = 0; long = 0; asked = false; token = 0; at = 0; /** When its people came. */ born = 0;
   constructor(take: Take) { this.take = take; }
 }
 
@@ -98,12 +99,12 @@ export class Director {
   private choose(me: THREE.Vector3): void {
     const far = (s: Spot): number => Math.hypot(s.at.x - me.x, s.at.z - me.z) + Math.abs(s.at.y - me.y) * 2, here = this.lot.near(me), want = new Set<string>(), list = Object.keys(this.programmes).filter((k) => this.lot.spots[k] && (!this.only || k === this.only)).map((k) => this.lot.spots[k]!).map((s) => ({ s, d: far(s) + (s.indoors && s.set !== here && this.lot.sets[s.set]?.inside ? 14 : 0) + (this.live.has(s.key) ? -3 : 0) })).sort((a, b) => a.d - b.d); let n = 0;
     for (const { s, d } of list) { if (d > (this.live.has(s.key) ? 32 : 25)) break; const many = this.programmes[s.key]!.cast.length; if (n + many > this.most || s.near.some((k) => want.has(k))) continue; want.add(s.key); n += many; }
-    for (const [k, l] of this.live) if (!want.has(k) && (far(l.take.spot) > 36 || !l.take.all.some((p) => this.g.cam.maySee(p.position)))) this.strike(k);
+    for (const [k, l] of this.live) if (!want.has(k) && (far(l.take.spot) > 36 || !l.take.all.some((p) => [0.1, 1, 1.7].some((up) => this.g.cam.maySee(p.position.clone().setY(p.position.y + up)))))) this.strike(k);
     for (const k of want) if (!this.live.has(k)) { const s = this.lot.spots[k]!, open = far(s) < 17 && this.g.time > 0.5 && !this.only && new Take(this.g, this.lot, s, this.programmes[k]!, this.programmes[k]!.cast as any).all.some((_, i, a) => { const t = new Take(this.g, this.lot, s, this.programmes[k]!, a as any); return this.g.cam.maySee(t.mark(i).at.setY(s.at.y + 1)); }); if (open || s.near.some((q) => this.live.has(q))) continue; this.dress(k); } // nobody appears out of nothing before his eyes
   }
   /** Brings the people of a spot onto their marks. */
   dress(key: string): Live {
-    const s = this.lot.spots[key]!, p = this.programmes[key]!, ids = this.casts.get(key) ?? p.cast, all: Person[] = ids.map(() => null as any), t = new Take(this.g, this.lot, s, p, all), l = new Live(t); l.at = this.wish.get(key) ?? 0; t.scene = p.scenes[l.at % p.scenes.length]!; t.mood = this.moods.get(key) ?? 'calm';
+    const s = this.lot.spots[key]!, p = this.programmes[key]!, ids = this.casts.get(key) ?? p.cast, all: Person[] = ids.map(() => null as any), t = new Take(this.g, this.lot, s, p, all), l = new Live(t); l.born = this.g.time; l.at = this.wish.get(key) ?? 0; t.scene = p.scenes[l.at % p.scenes.length]!; t.mood = this.moods.get(key) ?? 'calm';
     ids.forEach((id, i) => { const m = t.mark(i); all[i] = this.g.people.add(id as any, { at: m.at, facing: m.facing } as any); }); this.live.set(key, l); t.scene.ready?.(t); return l;
   }
   /** Sends them home. */
@@ -113,7 +114,7 @@ export class Director {
     l.since += dt; const { spot, programme } = l.take, t = l.take;
     if (l.state === 'action') { l.long += dt; if (seen && d < 18) l.seen += dt; if (l.since > (t.scene.most ?? 40)) this.cut(l); return; }
     if (l.state === 'back') { const there = t.all.every((p, i) => !p.alive || (p as any).busy !== 'walk' || Math.hypot(p.position.x - t.mark(i).at.x, p.position.z - t.mark(i).at.z) < 0.5); if (!there && l.since < 13) return; t.all.forEach((p, i) => { if (p.alive && !(p as any).seated) p.face(t.mark(i).facing); }); l.state = 'marks'; l.since = 0; t.scene.ready?.(t); return; }
-    const near = d < (spot.indoors ? 10 : 14), pause = l.asked ? 0.2 : programme.goes ? 0.6 : t.n ? this.rest : 0.8; if (l.since < pause || (!near && !programme.goes && !this.only) || (!seen && !l.asked && !this.only && !programme.goes)) return; this.action(l);
+    const near = d < (spot.indoors ? 10 : 14), pause = l.asked ? 0.2 : programme.goes ? 0.6 : t.n ? this.rest : 0.8; if (l.since < pause || this.g.time - l.born < 0.6 || (!near && !programme.goes && !this.only) || (!seen && !l.asked && !this.only && !programme.goes)) return; this.action(l);
   }
   /** And ... action. */
   action(l: Live): void {

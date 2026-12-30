@@ -63,6 +63,7 @@ describe('furniture that opens', () => {
   test('is drawn shut by its seal, falls by its weight, springs back or stays, each as such a thing does', () => {
     const l = stage(), at = (kind: string, part: string | undefined, amount: number, seconds = 3): number => { const x: Opening = l.g.props.opens(kind, { at: [0, 0] }), p = x.part(part) as OpenPart; p.hand = l; p.amount = amount; l.run(0.5); assert.equal(p.amount, amount, `${kind}: it moves under somebody's hand`); p.hand = null; l.run(seconds); return p.amount; };
     assert.equal(at('fridge', 'door', 0.05), 0, 'the seal does not draw it shut'); assert.ok(at('fridge', 'door', 0.5) > 0.4, 'an open fridge shuts by itself'); assert.equal(at('dumpster_green', 'left', 0.3), 0, 'the lid hangs in the air'); assert.equal(at('dumpster_green', 'left', 0.96), 1, 'the lid stands there beyond its balance'); assert.equal(at('letter_box', 'flap', 1), 0, 'the flap has no spring');
+    { const x: Opening = l.g.props.opens('dumpster_green', { at: [-6, 0] }), p = x.part('right') as OpenPart; assert.ok(p.falls); p.hand = l; for (let i = 0; i <= 40; i++) { p.amount = i * 0.01; l.run(DT); } p.hand = null; l.run(2.5); assert.equal(p.amount, 1, 'let go of on its way up the lid comes down on his head'); }
     assert.ok(Math.abs(at('kitchen_drawers', 'drawer', 0.5) - 0.5) < 0.02, 'a drawer moves by itself'); assert.ok(Math.abs(at('sash_window', 'sash', 0.6) - 0.6) < 0.02, 'the window falls'); const x: Opening = l.g.props.opens('desk', { at: [4, 0] }), p = x.part() as OpenPart; p.hand = l; for (let i = 0; i <= 20; i++) { p.amount = 0.6 - i * 0.02; l.run(DT); } p.hand = null; l.run(1.5); assert.ok(p.amount < 0.12, `pushed and let go it stops at once, at ${p.amount.toFixed(2)}`);
   });
 
@@ -83,6 +84,7 @@ describe('furniture that opens', () => {
 
   test('offers itself to a player, and is gone with all of it when it is taken away', () => {
     const l = stage(), { g } = l, x: Opening = g.props.opens('fridge', { at: [0, 0] }), can = (): string[] => l.offers.filter((o) => !o.gone && o.when()).map((o) => o.label); assert.deepEqual(can(), ['Open the fridge', 'Open the freezer']); l.offers.find((o) => o.label === 'Open the fridge')!.use(); l.run(1.4); assert.deepEqual(can(), ['Close the fridge', 'Open the freezer']); (x.part('door') as OpenPart).hand = l; assert.deepEqual(can(), ['Open the freezer'], 'it is offered while somebody has a hand on it'); (x.part('door') as OpenPart).hand = null;
+    l.heard.length = 0; l.offers.find((o) => o.label === 'Close the fridge')!.use(); assert.equal(l.heard.length, 1, 'nothing is heard at that moment: then the engine plays a sound of its own to the prompt (sound/handling.ts), and one hears it shut twice'); l.run(2); assert.deepEqual(l.heard, ['cloth_move', 'fridge_close']);
     assert.equal(g.props.openings.length, 1); g.world.remove(x.object); l.run(1); assert.equal(g.props.openings.length, 0); assert.ok(l.offers.every((o) => o.gone), 'a prompt is left'); assert.ok(x.gone && x.open().done); assert.equal(g.props.opens('fridge', { at: [0, 0], prompt: false }).kind, 'fridge'); assert.ok(l.offers.every((o) => o.gone));
   });
 

@@ -18,7 +18,7 @@ const CAST: Record<string, readonly string[]> = {
 };
 /** Where a movement is shown that no spot was made for: the first of these that has what it needs. */
 const HOME: Record<Move['set'], readonly string[]> = {
-  going: ['walk_test', 'avenue', 'sunny_pavement'], standing: ['interview', 'brick_wall'], talking: ['interview', 'speaker'], house: ['living_rug', 'sofa', 'bedroom_door'], kitchen: ['kitchen_block', 'kitchen_table'], work: ['vice', 'nail_table', 'crates'], cars: ['kerb_sedan', 'back_seat'], together: ['street_bench', 'living_rug', 'interview'], dance: ['dance_floor', 'dance_corner'], sport: ['gym_mat', 'court_catch'],
+  music: ['band_stage', 'bar_piano', 'piano'], drama: ['arrest_room', 'desk', 'kitchen_table'], going: ['walk_test', 'avenue', 'sunny_pavement'], standing: ['interview', 'brick_wall'], talking: ['interview', 'speaker'], house: ['living_rug', 'sofa', 'bedroom_door'], kitchen: ['kitchen_block', 'kitchen_table'], work: ['vice', 'nail_table', 'crates'], cars: ['kerb_sedan', 'back_seat'], together: ['street_bench', 'living_rug', 'interview'], dance: ['dance_floor', 'dance_corner'], sport: ['gym_mat', 'court_catch'],
   fear: ['blue_screen', 'thicket'], fight: ['stunt_mat', 'ring'], police: ['drill_yard', 'cover_wall'], wild: ['campfire', 'wood_path', 'blue_screen'], crowd: ['arena', 'extras'],
 };
 const CREATURES = ['creature_ape', 'creature_tall'];
@@ -38,7 +38,7 @@ export function programmes(lot: Lot): { all: Record<string, Programme>; homeless
   for (const [name, m] of Object.entries(MOVES)) if (!shown.has(name) && !m.none) { const at = HOME[m.set].find((k) => lot.spots[k] && fits(lot.spots[k]!, name)) ?? Object.values(lot.spots).find((s) => fits(s, name))?.key; if (at) put(at, lineScene(name)); else homeless.push(name); }
   const all: Record<string, Programme> = {}, seen = new Map<string, number>();
   for (const [key, scenes] of lists) {
-    const s = lot.spots[key]!, many = Math.min(3, Math.max(...scenes.map((x) => x.people ?? x.moves.split(' ').reduce((n, m) => Math.max(n, rolesIn(m)), 1)))), folk = FOLK[s.set], rng = new Random(7).fork(key), cast = [...(CAST[key] ?? [])]; while (cast.length < many) { const free = folk.filter((id) => !cast.includes(id)).sort((a, b) => (seen.get(a) ?? 0) - (seen.get(b) ?? 0)), pick = free[Math.floor(rng.next() * Math.min(3, free.length))] ?? folk[0]!; cast.push(pick); }
+    const s = lot.spots[key]!, many = Math.min(4, Math.max(...scenes.map((x) => x.people ?? x.moves.split(' ').reduce((n, m) => Math.max(n, rolesIn(m)), 1)))), folk = FOLK[s.set], rng = new Random(7).fork(key), cast = [...(CAST[key] ?? [])]; for (let i = 0; i < 4; i++) { const wish = scenes.map((x) => x.cast?.[i]).find(Boolean); if (wish) { while (cast.length < i) cast.push(folk.find((id) => !cast.includes(id))!); cast[i] = wish; } } while (cast.length < many) { const free = folk.filter((id) => !cast.includes(id)).sort((a, b) => (seen.get(a) ?? 0) - (seen.get(b) ?? 0)), pick = free[Math.floor(rng.next() * Math.min(3, free.length))] ?? folk[0]!; cast.push(pick); }
     for (const id of cast) seen.set(id, (seen.get(id) ?? 0) + 1); all[key] = { cast: cast.slice(0, many), scenes, goes: /dance|rows|ring$/.test(key) };
   }
   void CREATURES; return { all, homeless };

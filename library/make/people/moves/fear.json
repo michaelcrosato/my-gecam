@@ -56,7 +56,6 @@
 {"name":"fear_run_ducked","raw":"new/sf_run_ducked"},
 {"name":"fear_creep_sideways","raw":"new/sf_creep_side"},
 {"name":"fear_creep_listen","raw":"new/sf_creep_listen"},
-{"name":"fear_sneak_comic","set":"cmu","file":"120_08","from":0.75,"to":9.8,"root":"path"},
 {"name":"fear_walk_sneak","set":"cmu","file":"120_08","from":2.6,"to":7.2,"root":"linear","cycle":[2.2667,2.2667],"loop":true,"minSpeed":0.05,"use":"gait"},
 {"name":"fear_walk_soft","set":"cmu","file":"77_29","from":4.1,"to":8.4,"root":"linear","cycle":[3.9,3.9],"loop":true,"minSpeed":0.05,"use":"gait"},
 {"name":"fear_sneak_tiptoe","set":"cmu","file":"142_22","from":1.18,"to":20.3,"root":"path"},

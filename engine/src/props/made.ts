@@ -1,9 +1,10 @@
-import { Box3, Group, Matrix4, Mesh, Object3D, Quaternion, Vector3 } from 'three/webgpu';
+import { Box3, type BufferAttribute, Group, Matrix4, Mesh, Object3D, Quaternion, Vector3 } from 'three/webgpu';
 import type { Game } from '../contract.ts';
 import { Assets, type LibraryItem, type Loader } from '../core/assets.ts';
 import { Random } from '../core/random.ts';
 import { Look } from '../place/buildings/look.ts';
 import { Craft } from './craft.ts';
+import { takeApart } from './apart.ts';
 import { GRIPS } from './grips.ts';
 import type { Prefab } from './load.ts';
 import { THINGS } from './things/index.ts';
@@ -15,7 +16,7 @@ import { THINGS } from './things/index.ts';
 export function registerMade(): void {
   const read = (Assets as unknown as { loaders: Map<string, Loader> }).loaders.get('model')!;
   Assets.loader('model', async (item, get) => {
-    if (item.files['model']) return read(item, get); let tool: Group | null = null, p: Prefab;
+    if (item.files['model']) { const p = (await read(item, get)) as Prefab; return GRIPS[item.id]?.hold ? { ...p, item: { ...item, data: { ...item.data } } } : p; } /* its own index entry: see shaped() */ let tool: Group | null = null, p: Prefab;
     return (p = { item: { ...item, data: { ...item.data, hold: SEEN[String(item.data?.['hold'])] ?? 'carry' } }, get scene() { return (tool ??= asTool(p)); }, size: item.data?.['size'] ?? [0.3, 0.3, 0.3], ground: item.data?.['surface'] } as unknown as Prefab);
   });
 }
@@ -28,7 +29,8 @@ const dressed = new WeakMap<object, Prefab>();
 export function shaped(g: Game, p: Prefab): Prefab {
   const old = dressed.get(p); if (old) return old; const { item } = p, { id } = item, own = Object.hasOwn(THINGS, id) && !item.files?.['model'], q = Object.hasOwn(GRIPS, id) ? GRIPS[id]! : null; if (!own && !q) return p;
   const scene = own ? made(g, item) : p.scene.clone(true), hold = q?.hold ?? (THINGS[id]?.hold as string | undefined), all = { item: hold ? { ...item, data: { ...item.data, hold } } : item, scene, ...(own ? { size: p.size, ground: (p as { ground?: unknown }).ground } : {}) }, out = (own ? all : { ...p, ...all }) as Prefab; dressed.set(p, out); if (!q) return out;
-  const { hold: _hold, marks, works, lives, needs, ...handling } = q; void lives; void needs; void _hold; Object.assign(scene.userData, { ...(q.hold ? { hold: q.hold } : {}), handling, ...(works ? { works: Object.keys(works) } : {}) });
+  const { hold: _hold, marks, works, lives, needs, beside, ...handling } = q; void lives; void needs; void _hold; const entry = (g as unknown as { assets: Assets }).assets.source?.items?.[id] as { data?: Record<string, unknown> } | undefined; if (entry && q.hold) entry.data = Object.assign(entry.data ?? {}, { hold: q.hold }); // whoever asks for it by name looks there how it is held
+  if (beside) { const [name, low, high] = beside, two = takeApart(p, `${id} by itself`, { [name]: { pick: { in: [low, high] }, pivot: [0, 0, 0] } }), other = new Group(); other.name = name; scene.clear(); for (const [n, shells] of two) for (const s of shells) (n ? other : scene).add(Object.assign(new Mesh(s.geometry, s.material), { castShadow: true, receiveShadow: true })); scene.add(other); } Object.assign(scene.userData, { ...(q.hold ? { hold: q.hold } : {}), handling, ...(works ? { works: Object.keys(works) } : {}) });
   for (const [name, [at, z, y]] of Object.entries(marks ?? {})) { const was = scene.getObjectByName(name); if (was?.children.length) was.name = `${name} of the model`; else was?.removeFromParent(); /* in some models all the rest hangs on it */ const o = new Object3D(), k = new Vector3(...z).normalize(), u = new Vector3(...y), s = new Vector3().crossVectors(u, k).normalize(); u.crossVectors(k, s); o.name = name; o.position.set(...at); o.quaternion.copy(new Quaternion().setFromRotationMatrix(o.matrix.clone().makeBasis(s, u, k))); scene.add(o); }
   return out;
 }
@@ -47,11 +49,21 @@ function made(g: Game, item: LibraryItem): Group {
   root.userData = { hold, handling, ...(works ? { works: Object.keys(works) } : {}), ...(worn ? { worn } : {}) }; root.traverse((o) => { const m = o as Mesh; if (m.isMesh) { m.geometry.userData['keep'] = true; (m.material as { userData: Record<string, unknown> }).userData['keep'] = true; } }); return root;
 }
 /** How low it hangs under its own ground: a rod lies on its reel, a fan of notes on its lowest corner. A piece of cord does not count, it is laid later. */
-function foot(o: Object3D): number { let low = Infinity; o.updateMatrixWorld(true); const box = new Box3(); o.traverse((x) => { const m = x as Mesh; if (!m.isMesh || /^(curl|hose)$/.test(m.parent?.name ?? '')) return; m.geometry.computeBoundingBox(); low = Math.min(low, box.copy(m.geometry.boundingBox!).applyMatrix4(m.matrixWorld).min.y); }); return Number.isFinite(low) ? low : 0; }
+function foot(o: Object3D): number { let low = Infinity; o.updateMatrixWorld(true); const v = new Vector3(); o.traverse((x) => { const m = x as Mesh; if (!m.isMesh || /^(curl|hose)$/.test(m.parent?.name ?? '')) return; const P = m.geometry.attributes['position']!; for (let i = 0; i < P.count; i++) low = Math.min(low, v.fromBufferAttribute(P as BufferAttribute, i).applyMatrix4(m.matrixWorld).y); }); return Number.isFinite(low) ? low : 0; }
+/** All that lives by itself in a run, a cord, a bag that swings, in one place; what has been out of the world for a minute is forgotten. */
+class Living {
+  private readonly all: { o: Object3D; x: { step(dt: number): void }; gone: number }[] = [];
+  add(o: Object3D, x: { step(dt: number): void }): void { this.all.push({ o, x, gone: 0 }); }
+  get size(): number { return this.all.length; }
+  step(dt: number): void { let old = false; for (const q of this.all) { q.x.step(dt); q.gone = q.o.parent ? 0 : q.gone + dt; old ||= q.gone > 60; } if (old) for (let i = this.all.length - 1; i >= 0; i--) if (this.all[i]!.gone > 60) this.all.splice(i, 1); }
+}
+const living = new WeakMap<object, Living>();
+export function lives(g: Game, o: Object3D, x: { step(dt: number): void }): Living { let l = living.get(g); if (!l) { living.set(g, (l = new Living())); g.engine.use('things', l, 5.2); } l.add(o, x); return l; }
 /** What this one of them can do, once it is in the world. */
 export function alive(g: Game, id: string, o: Object3D): void {
   const t = Object.hasOwn(THINGS, id) ? THINGS[id]! : Object.hasOwn(GRIPS, id) ? GRIPS[id]! : null; if (!t) return; const { works } = t;
-  if (works) { const names = Object.keys(works); o.userData['work'] = (amount: number, what = names[0]!): void => works[what]?.(o, amount, g); } const x = t.lives?.(o, g); if (x) g.engine.use(`thing ${id} ${o.id}`, x, 5.2);
+  const beside = (t as { beside?: readonly [string] }).beside, left = beside && o.getObjectByName(beside[0]); if (left) { let stood: Matrix4 | null = null; lives(g, o, { step() { if (!left.parent || left.parent !== o || !o.parent) return; if (!(g.people?.all ?? []).some((p) => p.holding('right') === o || p.holding('left') === o)) { o.updateWorldMatrix(true, false); (stood ??= new Matrix4()).copy(o.matrixWorld); return; } left.removeFromParent(); if (stood) { left.applyMatrix4(stood); g.scene.add(left); } } }); } // it stays where the two of them stood
+  if (works) { const names = Object.keys(works); o.userData['work'] = (amount: number, what = names[0]!): void => works[what]?.(o, amount, g); } const x = t.lives?.(o, g); if (x) lives(g, o, x);
 }
 /** How large it is: for the index. */
 export const measured = (o: Object3D): Vector3 => new Box3().setFromObject(o, true).getSize(new Vector3());
