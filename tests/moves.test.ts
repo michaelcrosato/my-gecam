@@ -83,6 +83,11 @@ describe('somebody who sleeps', () => {
     }
   });
 });
+describe('somebody who sits at a table', () => {
+  test('is not pulled up through it: he gets up by himself, to the side; from a chair with room before it he is', async () => {
+    for (const name of ['help_up_seat', 'coax_up']) { await ready([name, 'sit_table', 'leave_table']); let inside = 0; const at = plays(name, `yield joe.act('sit_table'); void table; yield 1; yield june.act('${name}', { with: joe }); yield 3`, (_t, people, env) => { const p = people[0]!, o = env.table.position; if (p.busy === 'stand' && Math.abs(p.position.x - o.x) < 0.3 && Math.abs(p.position.z - o.z) < 0.2) inside++; }); assert.equal(at.error, null); assert.equal(at.played, false, `${name}: the recording was played through the table`); assert.equal(inside, 0, `${name}: he stands in the table`); const free = check(name); assert.equal(free.played, true, `${name}: from a chair it is played as ever`); }
+  });
+});
 describe('at a door', () => {
   const other = "yield joe.goTo([0, -3.2]); yield 0.5; yield joe.act('close', { on: door }); yield 1; ";
   test('nobody bows after a knob: opening and shutting, from both sides', async () => {

@@ -92,6 +92,8 @@ export class Pair implements Done {
   /** Everybody sits, lies or stands as he should: the one who has to come sets off. */
   private comes(): void {
     const { a, b, duet: d } = this, down = rests; this.fixed = d.wakes !== undefined ? 'b' : down(a, d.own?.seat) ? (down(b, d.seat) ? 'both' : 'a') : down(b, d.seat) ? 'b' : null; this.stage = 'comes'; this.t = 0; this.place();
+    if (this.fixed === 'b' && b.sits && !d.then && d.wakes === undefined && !this.on && this.strays(b.position.y, b.position) > 2) { // at a table, in a car: nobody can be pulled out of there, over it or through it
+      this.g.log(`${a.name} cannot ${this.name} ${b.name}, who sits at something: there is no room before the seat; ${b.name} gets up by himself`); this.done = true; a.lookAt(b); b.stop(); return; }
     const [goes, stays]: [Person, Person] = this.fixed === 'a' ? [b, a] : [a, b]; if (this.fixed === null && !this.goesToo) stays.still(); if (!stays.sits && !stays.lying) stays.lookAt(goes); if (this.fixed === 'both') { this.way = null; return; } goes.lookAt(stays); this.way = goes.position.distanceTo(this.at) > 0.3 ? goes.goesTo(this.outside(this.at), 0.12, undefined, this.on || this.shared ? undefined : goes === a ? this.ha : this.hb) : null; if (this.fixed === null && !this.goesToo) stays.turnTo(this.hb); /* while the other one comes */
   }
 
@@ -132,10 +134,10 @@ export class Pair implements Done {
     this.ha = this.headingOf(q.ay); this.hb = this.headingOf(q.by); const f = w.ground(this.at.x, this.at.z, stays.position.y + 0.5); if (!f.none && !this.duet.shares?.bars /* that would be the stretcher */ && Math.abs(f.y - stays.position.y) < 0.5) this.at.y = f.y;
   }
 
-  /** At how many of the places to which the recording takes the two, as its room lies now, there is no room for them: in something, on something, over an edge. */
-  private strays(y: number): number {
+  /** At how many of the places to which the recording takes the two, as its room lies now, there is no room for them: in something, on something, over an edge. `seat`: where one of them sits; what is under him does not count. */
+  private strays(y: number, seat?: Vector3): number {
     const W = this.g.world as World, q: Spots = { ax: 0, az: 0, ay: 0, bx: 0, bz: 0, by: 0 }, p = new Vector3(), end = Math.min(this.until, this.ca.seconds, this.cb.seconds); let no = 0;
-    for (let i = 0; i <= 6; i++) { this.spots(this.from + ((end - this.from) * i) / 6, q); for (const [x, z] of [[q.ax, q.az], [q.bx, q.bz]] as const) { p.y = y; this.world(x, z, p); const f = W.ground(p.x, p.z, y + 0.4); if (f.none || Math.abs(f.y - y) > 0.1 || !W.free(p.x - 0.2, y + 0.3, p.z - 0.2, p.x + 0.2, y + 1.6, p.z + 0.2)) no++; } } return no;
+    for (let i = 0; i <= 6; i++) { this.spots(this.from + ((end - this.from) * i) / 6, q); for (const [x, z] of [[q.ax, q.az], [q.bx, q.bz]] as const) { p.y = y; this.world(x, z, p); if (seat && Math.hypot(p.x - seat.x, p.z - seat.z) < 0.42) continue; /* what he sits on */ const f = W.ground(p.x, p.z, y + 0.4); if (f.none || Math.abs(f.y - y) > 0.1 || !W.free(p.x - 0.2, y + 0.3, p.z - 0.2, p.x + 0.2, y + 1.6, p.z + 0.2)) no++; } } return no;
   }
   /** The first one looks where they will go, and the place beside her is free: then the other one comes there. */
   private sides(q: Spots): boolean {
