@@ -164,6 +164,13 @@ const NEARLY_DONE: Scene = {
     b.lookAt(null); yield b.act('look_over_shoulder'); yield b.goTo(t.at(-0.3, 0.72), { near: 0.12 }); yield b.face(t.at(-0.3, -2)); b.act('lie'); yield 7;
   },
 };
+/** He has never been asleep in his life, in the grass neither. */
+const SNORING: Scene = {
+  title: 'You were snoring', moves: 'wake_lying asleep_on_ground get_up dust_off', people: 2, marks: [[0.45, 0.72, 0], [-3.4, -1.4, -70]], most: 60, code: "yield joe.act('asleep_on_ground'); yield june.act('wake_lying', { with: joe })", ready: clear,
+  *play(t) {
+    const { a, b } = t; yield a.act('asleep_on_ground'); yield 4.4; yield b.goTo(t.at(-0.45, 0.2), { near: 0.2 }); yield b.face(a); b.lookAt(a); yield 1; b.lookAt(you(t)); yield 1; b.lookAt(a); yield 0.4; yield b.act('wake_lying', { with: a }); yield 0.3; yield b.say('You were snoring.'); yield 0.7; yield a.say('That was the neighbour.'); yield 1; b.lookAt(you(t)); yield 1.3; b.lookAt(a); yield b.goTo(t.at(-1.1, 0.1), { near: 0.2 }); b.face(a); yield a.act('get_up'); a.act('dust_off'); yield 2;
+  },
+};
 /** Whoever has raked all day may be asked what he would like. */
 const FROM_THE_GRILL: Scene = {
   title: 'How would you like yours?', moves: 'flip_burgers', people: 2, marks: [[0.2, 0.15, 180], [0.45, 0.72, 180]], most: 50, code: "yield joe.act('flip_burgers', { on: burgers })",
@@ -220,5 +227,5 @@ const WHO_BRINGS_THE_FOOD: Scene = {
 export const HOUSE: Record<string, readonly Scene[]> = {
   sofa: [LISTENING, HOME], armchair: [I_CANT_SEE], picture_wall: [BETTER_BEFORE], living_window: [A_WALL_HERE, SHE_HEARS], porch_seat: [NOTHING_IN_IT],
   kitchen_table: [CAREFUL, JUST_WHAT_I_WANTED, A_WISH], kitchen_block: [DID_IT_SUFFER], stove: [FOR_THE_CREW], fridge: [NOTHING_NEW], kitchen_floor: [CRUMBS], kitchen_drawers: [DO_NOT_ERASE], sink: [EARLY_TODAY], back_door: [STILL_THERE, HE_SELLS_DOORS],
-  front_door: [IT_WAS_OPEN], garden_table: [WHO_BRINGS_THE_FOOD], lawn: [NEARLY_DONE, FROM_THE_GRILL], clothes_line: [NOT_ME], front_fence: [IT_STOPS], letter_box: [FOUR_WALLS], driveway: [EMPTY], house_monitor: [PERFECT],
+  front_door: [IT_WAS_OPEN], garden_table: [WHO_BRINGS_THE_FOOD], lawn: [NEARLY_DONE, FROM_THE_GRILL, SNORING], clothes_line: [NOT_ME], front_fence: [IT_STOPS], letter_box: [FOUR_WALLS], driveway: [EMPTY], house_monitor: [PERFECT],
 };

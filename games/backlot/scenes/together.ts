@@ -109,6 +109,15 @@ const CLOSING_TIME: Scene = {
   },
 };
 
+/** She has tried it with the cloth, with the clock and with words. */
+const LAST_ONE: Scene = {
+  title: 'Is it morning?', moves: 'wake_sleeper asleep_at_table look_at_watch', people: 2, cast: ['man_heavy_coat', 'woman_pink_blouse'], marks: [[0.35, 0.05, 30], [-1.35, 2.25, 150]], most: 50, code: "joe.act('asleep_at_table'); yield june.act('wake_sleeper', { with: joe })",
+  ready(t) { empty(t); seats(t, t.a, t.with.seat, 'sit_table'); },
+  *play(t) {
+    const { a, b } = t; yield seated(a); yield 0.3; void a.act('asleep_at_table'); yield 3; const seat = place(t.with.seat); b.lookAt(a); yield b.goTo(V(seat.x + 0.35, t.spot.at.y, seat.z + 0.72), { near: 0.2 }); /* on the far side of him, or she would stand in the picture */ yield b.act('wake_sleeper', { with: a }); yield 0.2; yield a.say('Is it morning?'); yield 0.4; yield b.act('look_at_watch'); b.lookAt(a); yield b.say('It is Tuesday.'); yield 0.9; a.lookAt(null); yield 0.5; void a.act('asleep_at_table'); yield 1.6; b.lookAt(you(t)); yield 1.4; yield b.act('shrug'); b.lookAt(null); yield b.goTo(t.mark(1).at, { near: 0.3 });
+  },
+};
+
 // ---------------------------------------------------------------------------------------------- the dance floor and the stage
 /** They won the cup of the county, and it is still on the television set. */
 const SINCE_1946: Scene = {
@@ -245,7 +254,7 @@ const VERY_TIRED: Scene = {
 
 /** By the spot where they play, in the order they come. */
 export const TOGETHER: Record<string, readonly Scene[]> = {
-  bar_stools: [COLD_TEA], till: [THIS_ONE_IS_MINE], behind_bar: [LONG_SLIDE], booth: [NEVER_LOVED_YOU], booth2: [THE_LAST_ONE], arm_table: [BEST_OF_THREE], toast_table: [NOT_YOU], sleeper_table: [CLOSING_TIME],
+  bar_stools: [COLD_TEA], till: [THIS_ONE_IS_MINE], behind_bar: [LONG_SLIDE], booth: [NEVER_LOVED_YOU], booth2: [THE_LAST_ONE], arm_table: [BEST_OF_THREE], toast_table: [NOT_YOU], sleeper_table: [CLOSING_TIME, LAST_ONE],
   dance_floor: [SINCE_1946], dance_floor_edge: [NOBODY_LOOKS, DO_NOT_COUNT], bar_piano: [IT_TAKES_COINS], band_stage: [ONE_TWO], drums: [SOMETHING_QUIETER], jukebox: [THE_TOUCH], darts: [DO_NOT_LOOK], pool_table: [YOUR_TURN], bar_wall: [WET_PAINT],
   sink: [THE_OTHERS], dance_corner: [RESPECT, ALL_SUMMER], the_end: [AND_CUT, EVER_AFTER], street_bench: [VERY_TIRED],
 };

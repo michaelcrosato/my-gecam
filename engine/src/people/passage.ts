@@ -22,7 +22,7 @@ export class Passage {
     this.ahead = Math.atan2(this.n.x, -this.n.z) / RAD; const right = this.u.x * -this.n.z + this.u.z * this.n.x > 0; this.lock = right ? 'right' : 'left'; this.hinge = right ? 'left' : 'right'; [this.y, this.s] = this.at(p.position); this.deg = door.angle; this.floor = p.position.y;
     // Beside the swing where there is room for him; in a narrow corridor further back, and he steps back as it comes.
     const beside = (y: number, s: number): boolean => { const q = this.world(y, s, new Vector3()), w = g.world as World; return !w.beside(tmp.set(q.x, p.position.y + 0.7, q.z)) && w.sees(new Vector3(p.position.x, p.position.y + 1, p.position.z), new Vector3(q.x, p.position.y + 1, q.z)); };
-    this.start = !this.pulls ? [this.w * 0.5 + 0.05, -0.56] : beside(this.w + 0.12, -0.6) ? [this.w + 0.12, -0.6] : beside(this.w * 0.85, -0.72) ? [this.w * 0.85, -0.72] : [this.w * 0.62, -0.86];
+    this.start = !this.pulls ? [this.w * 0.5 + 0.07, -0.47] : beside(this.w + 0.12, -0.53) ? [this.w + 0.12, -0.53] : beside(this.w * 0.85, -0.72) ? [this.w * 0.85, -0.72] : [this.w * 0.62, -0.86];
   }
   private at(p: Vector3): [number, number] { const x = p.x - this.H.x, z = p.z - this.H.z; return [x * this.u.x + z * this.u.z, x * this.n.x + z * this.n.z]; }
   private world(y: number, s: number, out: Vector3): Vector3 { return out.set(this.H.x + this.u.x * y + this.n.x * s, this.p.position.y, this.H.z + this.u.z * y + this.n.z * s); }
@@ -39,6 +39,14 @@ export class Passage {
   }
   /** Turns towards a heading, and says how far off he still is. */
   private face(h: number, dt: number, fast = 190): number { const p = this.p, d = ((((h - p.heading + 180) % 360) + 360) % 360) - 180, k = clamp(d * (1 - Math.exp(-7 * dt)), -fast * dt, fast * dt); p.turnsBy(k, dt); return Math.abs(d - k); }
+  /** Metres from him to the knob, along the floor. */
+  private get away(): number { const a = this.deg * RAD, far = this.w - 0.066, k = this.pulls ? -1 : 1; return Math.hypot(Math.cos(a) * far - this.y, k * Math.sin(a) * far - this.s); }
+  /** Where he stands to push it home that he has come through: at the end of the open leaf, by its outer knob, before it when it is shut. Where a wall is right behind the leaf he stands in the room and has it by the knob he sees. `deg`: how far it is open. */
+  private behind(deg: number): readonly [y: number, s: number] {
+    const w = this.w; if (this.outer === null) { const W = this.g.world as World, free = (y: number, s: number): boolean => { const q = this.world(y, s, new Vector3()); return !W.beside(tmp.set(q.x, this.p.position.y + 0.7, q.z)) && !W.beside(tmp.set(q.x, this.p.position.y + 0.3, q.z)); }; this.outer = free(-0.08, w + 0.2) && free(0.1, w + 0.24); }
+    if (!this.outer) return deg < 52 ? [w * 0.72, 0.56] : [w * 0.95, w * 1.08]; const k = clamp(deg / 90, 0, 1), e = k * k * (3 - 2 * k); return [w * 0.7 + (-0.06 - w * 0.7) * e, 0.47 + (w + 0.2 - 0.47) * e];
+  }
+  /** There is room for him behind the open leaf. */ private outer: boolean | null = null;
   private get knob(): number { const q = this.door.grip(this.p.position, { at: new Vector3(), fingers: new Vector3(), palm: new Vector3(), shape: 'knob' }).at, p = this.p.position; return Math.atan2(q.x - p.x, -(q.z - p.z)) / RAD; }
 
   /** Goes on by a step. False when he is through, or cannot go on: then he walks as he always does. */
@@ -57,22 +65,24 @@ export class Passage {
         this.face(this.ahead + this.knobSide() * (14 + this.deg * 0.2), dt); this.put(dt); if (this.deg < want - 30) return true; if (this.hand && !this.shuts) this.hand.want = 0; else if (this.hand) this.hand.want = 0; door.coast(want, 0.45); this.stage = 'goes'; this.t = 0; return true;
       }
       this.v = Math.min(this.pace, this.v + 2.1 * dt); const s = this.s + this.v * dt, y = this.y + (this.w * 0.5 + 0.06 - this.y) * Math.min(1, 4 * dt); if (this.clear(y, s) <= this.deg - 3 || this.deg >= want - 1) { this.s = s; this.y = y; } else this.v = Math.max(0.12, this.v * 0.9); this.face(this.ahead, dt); this.put(dt);
-      if (this.hand?.want && (this.s > 0.2 || this.deg > want - 8 || this.hand.lacks > 0.12)) { this.hand.want = 0; door.coast(want, clamp((want - this.deg) / 90, 0.2, 0.6)); this.stage = 'goes'; this.t = 0; } return true;
+      if (this.hand?.want && (this.s > 0.2 || this.deg > want - 8 || this.hand.lacks > 0.12 || (this.deg > 14 && this.away > 0.58) /* a push, and it swings on by itself: nobody bows after a knob */)) { this.hand.want = 0; door.coast(want, clamp((want - this.deg) / 90, 0.2, 0.6)); this.stage = 'goes'; this.t = 0; } return true;
     }
     if (this.stage === 'goes') {
       this.v = Math.min(this.pace, this.v + 2.4 * dt); if (!this.pulls && door.hand === null) { this.deg = door.angle; if (this.clear(this.y, this.s + this.v * dt) > this.deg - 2 && this.deg < door.max - 4) this.v *= 0.85; }
-      const far = this.pulls ? (this.s < -0.12 ? this.walk(this.w * 0.5 + 0.12, -0.02, this.v, dt) : this.walk(this.w * 0.5, 0.9, this.v, dt)) : this.shuts ? this.walk(this.w * 0.95, this.w * 1.08, this.v, dt) : this.walk(this.w * 0.5, 0.9, this.v, dt); this.face(this.pulls && this.s < -0.12 ? this.toward(this.w * 0.5 + 0.1, 0.25) : this.ahead, dt, 240);
+      const far = this.pulls ? (this.s < -0.12 ? this.walk(this.w * 0.5 + 0.12, -0.02, this.v, dt) : this.walk(this.w * 0.5, 0.9, this.v, dt)) : this.shuts ? this.round(dt) : this.walk(this.w * 0.5, 0.9, this.v, dt); this.face(this.pulls && this.s < -0.12 ? this.toward(this.w * 0.5 + 0.1, 0.25) : this.ahead, dt, 240);
       if (this.pulls && this.shuts) { // the other hand takes the inner knob in passing and draws the leaf after him
-        if (!this.second && this.s > -0.5) { this.second = this.take(this.hinge, 0.34); this.second.stands(this.world(this.w * 0.5, 0.4, new Vector3())); } const h = this.second; if (h) { h.stands(this.world(this.w * 0.5, 0.6, new Vector3())); if (h.there && door.hand !== p && h.want) { door.hand = p; this.deg = door.angle; this.from = this.s; } if (door.hand === p) { const to = clamp((this.s - this.from) / (0.62 - this.from), 0, 1); this.deg = Math.min(this.deg, (1 - to * to * (3 - 2 * to)) * 84); door.amount = this.deg / door.max; this.v = Math.min(this.v, 0.85); if (to >= 1) { door.amount = 0; door.noise('close'); door.hand = null; h.want = 0; } } }
+        if (!this.second && this.s > -0.5) { this.second = this.take(this.hinge, 0.34); this.second.help = 0.2; /* behind him: the arm goes back for it, not the whole man */ this.second.stands(this.world(this.w * 0.5, 0.4, new Vector3())); } const h = this.second; if (h) { h.stands(this.world(this.w * 0.5, 0.6, new Vector3())); if (h.there && door.hand !== p && h.want) { door.hand = p; this.deg = door.angle; this.from = this.s; } if (door.hand === p) { const to = clamp((this.s - this.from) / (0.46 - this.from), 0, 1); this.deg = Math.min(this.deg, (1 - to * to * (3 - 2 * to)) * 84); door.amount = this.deg / door.max; this.v = Math.min(this.v, 0.75); if (this.deg < 44) { door.noise('close'); door.coast(0, 0.42); h.want = 0; } /* the last of it it does by itself: his arm is not that long behind him */ } }
       }
       this.put(dt); if (this.pulls ? this.s < (this.shuts ? 0.66 : 0.5) : this.shuts ? far > 0.03 : this.s < 0.5) return true; if (this.pulls || !this.shuts) { this.end(); return false; } this.stage = 'turns'; this.t = 0; this.v = 0; return true;
     }
-    if (this.stage === 'turns') { // round to the leaf that stands open beside him
-      const off = this.face(this.knob, dt, 260); this.put(dt); if (!this.second && off < 60) this.second = this.take(this.lock, 0.4); if (!this.second?.there || off > 25) return true; door.hand = p; this.deg = door.angle; this.stage = 'shuts'; this.t = 0; this.turning = 0; return true;
+    if (this.stage === 'turns') { // round to the leaf that stands open beside him: the knob that will be on his side of it, and the hand that will be on the side of the lock
+      const off = this.face(this.knob, dt, 260), [y, s] = this.behind(90); this.walk(y, s, 0.7, dt); this.put(dt); if (!this.second && off < 60) { this.second = this.take(this.outer ? this.hinge : this.lock, 0.4); if (this.outer) this.second.face = 1; } if (!this.second?.there || off > 25) return true; door.hand = p; this.deg = door.angle; this.stage = 'shuts'; this.t = 0; this.turning = 0; return true;
     }
     // Pushes it home, and steps after it as the knob gets further away.
-    this.turning = Math.min(150, this.turning + 420 * dt); this.deg = Math.max(0, this.deg - this.turning * dt); door.amount = this.deg / door.max; if (this.deg < 52) this.walk(this.w * 0.72, 0.56, 0.75, dt); this.face(this.knob, dt, 220); this.put(dt); if (this.deg > 0) return true; door.noise('close'); door.hand = null; if (this.second) this.second.want = 0; this.end(); return false;
+    this.turning = Math.min(150, this.turning + 420 * dt); this.deg = Math.max(0, this.deg - this.turning * dt); door.amount = this.deg / door.max; if (this.outer || this.deg < 52) { const [y, s] = this.behind(this.deg); this.walk(y, s, this.outer ? 1.15 : 0.75, dt); } this.face(this.knob, dt, 220); this.put(dt); if (this.deg > 0) return true; door.noise('close'); door.hand = null; if (this.second) this.second.want = 0; this.end(); return false;
   }
+  /** Past the end of the open leaf, and then round it; says how far it still is. */
+  private round(dt: number): number { const [y, s] = this.behind(90), w = this.w; if (this.outer && this.s < w + 0.04 && this.y > 0.3) return this.walk(w * 0.5, w + 0.14, this.v, dt) + 0.5; return this.walk(y, s, Math.min(this.v, 0.9), dt); }
   private knobSide(): number { return this.lock === 'right' ? -1 : 1; }
   private toward(y: number, s: number): number { const q = this.world(y, s, tmp), p = this.p.position; return Math.hypot(q.x - p.x, q.z - p.z) < 0.05 ? this.p.heading : Math.atan2(q.x - p.x, -(q.z - p.z)) / RAD; }
   private end(): void { for (const h of [this.hand, this.second]) if (h) h.want = 0; }

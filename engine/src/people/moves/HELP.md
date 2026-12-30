@@ -20,14 +20,14 @@ Things a movement needs (a glass, a broom) are in the hand by themselves if it i
 `ride(null)` gets out. `goTo(place, { facing: june })` walks backwards or sideways and looks at her. `doing: 'smoke'` in `g.people.add` does one for good; whoever has nothing to do scratches his neck, looks at his watch and yawns when others do.
 
 **Two of them**: whoever is told goes to the other one, round him if he looks away, so a hug takes its own seconds and two or three for the way; `seconds` counts from the touch on. The other one stays where he is, is told nothing, and is free again when it is over. Who is helped up or
-comforted sits first (`joe.sit(chair)`, a chair with room before it, not one at a table). `arm_in_arm`, `hand_in_hand`, `arm_round`, `lead_by_hand` go `to: [x, z]`, also through doors, where the other one falls in behind. `joe.handTo(june)` gives her what he holds; from across the room he brings it.
+comforted sits first (`joe.sit(chair)`, a chair with room before it, not one at a table). `arm_in_arm`, `hand_in_hand`, `arm_round`, `lead_by_hand` go `to: [x, z]`, also through doors, where the other one falls in behind. `joe.handTo(june)` gives her what he holds; from across the room he brings it. Whoever sleeps sleeps on until `wake_sleeper` (on a seat) or `wake_lying` shakes him.
 Whoever cannot get where he was told to go says so in the report of `./gecam play`.
 
 **Whole situations** are such lines one after the other, in `g.run(function* () { ... })`. Let things overlap: the next one begins while the last one still ends.
 ```ts
 yield joe.act('unlock_door', { on: door });  yield joe.goTo(hall, { shuts: true });  yield joe.act('switch_light', { on: lamp });  joe.sit(armchair);              // somebody comes home
 joe.sit(chair);  yield june.act('kneel_comfort', { with: joe });  yield june.act('help_up_seat', { with: joe });  yield june.act('arm_round', { with: joe, to: [2, -9] });   // somebody is comforted and taken home
-const goes = joe.act('hold_door', { on: door });  yield 1.5;  june.act('nod', { with: joe });  yield june.goTo(inside);  joe.goTo(inside, { shuts: true });               // after you
+joe.act('hold_door', { on: door });  yield 3;  joe.act('after_you');  yield june.goTo(inside);  joe.goTo(inside, { shuts: true });                                        // one hand stays on the door, the other one shows the way
 dale.suspect({ complies: 1 });  g.people.order('Police! Hands up!', { by: ruiz, to: dale });  yield g.people.arrest(dale, { by: ruiz });  yield ruiz.escort(dale, car);          // police work: `help conflict`
 ```
 A whole evening of them for seven people, in plain code: `games/last-round`. Three hundred short ones on real sets: `games/backlot/scenes/*.ts`.

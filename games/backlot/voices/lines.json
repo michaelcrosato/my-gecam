@@ -1,5 +1,5 @@
 {
- "source": "e1c155779fa8",
+ "source": "dac92c2cc6b8",
  "lines": [
   {
    "voice": "old_woman",
@@ -2900,6 +2900,54 @@
    "voice": "man_deep",
    "how": "calm",
    "text": "You are doing very well.",
+   "named": true
+  },
+  {
+   "voice": "woman_young",
+   "how": "calm",
+   "text": "He sells doors.",
+   "named": true
+  },
+  {
+   "voice": "woman_young",
+   "how": "calm",
+   "text": "He's waving.",
+   "named": true
+  },
+  {
+   "voice": "man",
+   "how": "calm",
+   "text": "Hey!",
+   "named": true
+  },
+  {
+   "voice": "man_russian",
+   "how": "calm",
+   "text": "Is it morning?",
+   "named": true
+  },
+  {
+   "voice": "woman_young",
+   "how": "calm",
+   "text": "It is Tuesday.",
+   "named": true
+  },
+  {
+   "voice": "woman_warm",
+   "how": "calm",
+   "text": "Shoes off!",
+   "named": true
+  },
+  {
+   "voice": "woman_warm",
+   "how": "calm",
+   "text": "What does he want?",
+   "named": true
+  },
+  {
+   "voice": "woman_warm",
+   "how": "calm",
+   "text": "Who was that?",
    "named": true
   }
  ],
