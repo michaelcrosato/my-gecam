@@ -132,7 +132,7 @@ describe('people', () => {
       const l = lab(22, true), child = id.startsWith('boy'), ok = (p: Person, what: string) => { for (const j of ['head', 'leftHand', 'rightHand', 'leftFoot', 'hips']) { const a = spot(p, j), d = Math.hypot(a.x - p.position.x, a.z - p.position.z); assert.ok(Number.isFinite(a.y) && d < 2 && a.y > -0.25 && a.y < p.position.y + 3.1, `${id}, ${what}: ${j} at ${a.toArray().map((v) => v.toFixed(2))}, body at ${p.position.toArray().map((v) => v.toFixed(2))}`); } };
       const all = Object.keys(ACTS).map((a, i) => { const p = l.people.add(id, { at: [(i % 10) * 5 - 22, Math.floor(i / 10) * 5 - 20], name: a }); p.joint('head'); return p; });
       l.run(0.3); for (const p of all) { try { p.act(p.name, { seconds: 2.5 }); } catch (e) { assert.ok(child && /is a child/.test(String(e)), String(e)); } } for (let k = 0; k < 8; k++) { l.run(0.5); for (const p of all) ok(p, p.name); }
-      const m = lab(23, true), walk = Object.keys(GAITS).map((a, i) => { const p = m.people.add(id, { at: [i * 2 - 20, 15], name: a }); p.joint('head'); p.gait(a); p.goTo([i * 2 - 20, -20]); return p; }); m.run(3); for (const p of walk) { ok(p, p.name); assert.ok(p.position.z < 14, `${id} gets nowhere with ${p.name}`); }
+      const m = lab(23, true), walk = Object.keys(GAITS).map((a, i) => { const p = m.people.add(id, { at: [i * 2 - 20, 15], name: a }); p.joint('head'); p.gait(a); p.goTo([i * 2 - 20, -20]); return p; }); m.run(3.5); for (const p of walk) { ok(p, p.name); assert.ok(p.position.z < 14.4, `${id} gets nowhere with ${p.name}: ${p.position.z.toFixed(2)}`); } // turns round first, and an old man shuffles at 0.4 m/s
     }
   });
   test('wave at the camera, or at whoever they look at, and turn to the one they talk to', () => {

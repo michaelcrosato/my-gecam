@@ -206,7 +206,9 @@ export class Person implements Contract {
     const t = Object.assign(new Task(), { goal, near, speed, way: [] as Vector3[], aim: new Vector3(1e9, 0, 0), from: 0, replan: 0, keep, stuck: 0, back: 0, tries: 0, bx: 0, bz: 0 }) as Trip;
     return (this.trip = t);
   }
-  private pace(o: { speed?: number; run?: boolean }): number { const k = this.body.ways.pace * (this.child ? 0.95 : 1), run = this.body.proto.age > 58 ? 2.6 : this.child ? 3.2 : 3.7; if (this.low) return Math.min(o.speed ?? 9, o.run ? 2.1 : 1); return o.speed ?? (o.run ? run : this.mood === 'sad' || this.mood === 'tired' ? 1 : this.mood === 'hurt' ? 0.75 : this.mood === 'drunk' ? 0.85 : this.mood === 'scared' ? 1.6 : 1.32) * (o.speed ? 1 : k); }
+  private pace(o: { speed?: number; run?: boolean }): number { const k = this.body.ways.pace * (this.child ? 0.95 : 1), run = this.body.proto.age > 58 ? 2.6 : this.child ? 3.2 : 3.7; if (this.low) return Math.min(o.speed ?? 9, o.run ? 2.1 : 1); return o.speed ?? (o.run ? run : this.styled() ?? (this.mood === 'sad' || this.mood === 'tired' ? 1 : this.mood === 'hurt' ? 0.75 : this.mood === 'drunk' ? 0.85 : this.mood === 'scared' ? 1.6 : 1.32)) * (o.speed ? 1 : k); }
+  /** How fast one goes who has been told how to walk: about as fast as in the recording, for nobody trudges, feels his way or shuffles along with bent knees at everybody's pace. */
+  private styled(): number | null { const s = this.walks && this.walks !== 'normal' && !this.limping && !this.minded ? this.body.gait.style : null; return s ? clamp(s.speed * 1.12, 0.4, 2.1) : null; }
   /** The player's own body goes where he goes: an order would never be carried out, and whoever waits for it would wait for ever. */
   private mine(where: string): void { if (this.driven || this.owner) fail(where, `${this.name} is the player's own body and goes where the player goes`, 'g.player.warp(place) puts him somewhere, g.player.person.face(place) turns him, g.player.frozen = true keeps him there for a scene.'); }
   /** `facing`: walks there with his front towards that place or person, backwards or sideways if it has to be. */
@@ -1005,7 +1007,7 @@ export class Person implements Contract {
         if ((this.doorIn -= dt) <= 0) { this.doorIn = 0.12; const door = this.doorAhead(t); if (door === 'waits') { wx = wz = 0; this.mark(); const k = Math.exp(-dt * 8); v.x *= k; v.z *= k; this.doorIn = 0; return; } if (door) { this.passage = door; if (door.step(dt)) return; this.passage = null; } }
         const n = t.way[0] ?? goal, nx = n.x - p.x, nz = n.z - p.z, l = Math.hypot(nx, nz) || 1;
         // Followers match the pace of the one in front; everybody brakes in time.
-        const gap = d - near, top = t.speed || clamp(gap * 1.1 + 0.7, 0.9, this.pace({ run: true })), brake = Math.sqrt(Math.max(0, 2 * (top > 2.2 ? 3.2 : 1.7) * (t.keep ? gap : d - near * 0.4))), s = Math.min(top, Math.max(0.35, brake));
+        const gap = d - near, top = t.speed || clamp(gap * 1.1 + 0.7, 0.9, this.pace({ run: true })), brake = Math.sqrt(Math.max(0, 2 * (top > 2.2 ? 3.2 : 1.7) * (t.keep ? gap : d - near * 0.4))), s = this.climbing(Math.min(top, Math.max(0.35, brake)), dt);
         wx = (nx / l) * s; wz = (nz / l) * s;
         if ((this.markIn -= dt) <= 0) { const still = Math.hypot(p.x - this.marked[0], p.z - this.marked[1]) < 0.12, n = this.hung; this.mark(); this.hung = still ? n + 1 : 0; }
         if (t.way.length === 1 && l < 0.3 && !t.keep && Math.hypot(n.x - goal.x, n.z - goal.z) > Math.max(0.3, t.near)) { // the way ends here, short of the goal: at a locked door, on the bank. Waits, looks again, gives up in the end
@@ -1019,11 +1021,22 @@ export class Person implements Contract {
     const off = this.people.keepOff(this, wx, wz); wx += off[0]; wz += off[1];
     // Whoever only goes along with somebody keeps out of the picture that is taken of him: beside the line from the lens, on the side where he is already.
     const film = (t?.keep || this.leads || this.led) && !this.minded ? this.people.before(p.x, p.y, p.z) : null; if (film) { const a = film.dz * film.fx - film.dx * film.fz, side = this.g.time < this.giving ? this.gives : a >= 0 ? 1 : -1, k = Math.min(1.3, 0.5 + (0.62 - a * side) * 2.2); this.gives = side; this.giving = this.g.time + 1.5; wx -= film.fz * side * k; wz += film.fx * side * k; }
+    // Nobody sets off backwards. Whoever stands and has to go the other way turns round, and steps off once he faces it by half; whoever is on his way comes to a stop first.
+    const goes = Math.hypot(wx, wz), gx = wx, gz = wz, leads = !!t && goes > 0.2 && !this.strafing && !(t.back > 0) && !pushed; if (leads && this.wantHeading === null) { const off = Math.abs(turnTo((Math.atan2(wx, -wz) * 180) / Math.PI - this.h)), k = clamp(this.speed < 0.6 ? (105 - off) / 50 : (165 - off) / 35, 0, 1); wx *= k; wz *= k; }
     const want = Math.hypot(wx, wz), now = this.speed, rate = want > now ? (want > 2.2 ? 4.5 : 2.6) : 4.2, ax = wx - v.x, az = wz - v.z, a = Math.hypot(ax, az), k = a > rate * dt ? (rate * dt) / a : 1; v.x += ax * k; v.z += az * k;
     // --- turning
-    const target = this.wantHeading ?? (t && want > 0.2 && !this.strafing && !(t.back > 0) && !pushed ? (Math.atan2(v.x + wx * 0.6, -(v.z + wz * 0.6)) * 180) / Math.PI : this.strafing ? this.g.world.heading(this.strafing, p) : null);
-    if (target !== null) { const dh = turnTo(target - this.h), fast = this.speed > 2 ? 420 : 230, stepDeg = clamp(dh * ease(this.speed > 0.4 ? 7 : 5, dt), -fast * dt, fast * dt); this.h += stepDeg; this.body.turning = stepDeg / dt; if (this.facing && Math.abs(dh) < 3) { this.facing.end(); this.facing = null; this.wantHeading = null; } } else this.body.turning = 0;
+    const target = this.wantHeading ?? (leads ? (Math.atan2(v.x + gx * 0.6, -(v.z + gz * 0.6)) * 180) / Math.PI : this.strafing ? this.g.world.heading(this.strafing, p) : null);
+    if (target !== null) { // a body has weight: it gets into its turn, and out of it again
+      const dh = turnTo(target - this.h), quick = this.speed > 2 || goes > 2.2, fast = quick ? 420 : 230, wants = clamp((dh * ease(this.speed > 0.4 ? 7 : 5, dt)) / dt, -fast, fast), more = (quick ? 4200 : 1500) * dt; this.spin = wants * this.spin < 0 ? 0 : Math.abs(wants) > Math.abs(this.spin) ? this.spin + clamp(wants - this.spin, -more, more) : wants; const stepDeg = this.spin * dt; this.h += stepDeg; this.body.turning = stepDeg / dt; if (this.facing && Math.abs(dh) < 3) { this.facing.end(); this.facing = null; this.wantHeading = null; } } else this.body.turning = this.spin = 0;
   }
+  /** Degrees a second he turns by right now. */
+  private spin = 0;
+  /** Up and down stairs nobody goes as fast as on the flat: a tread with every step, or two if he is in a hurry. */
+  private climbing(speed: number, dt: number): number {
+    const w = this.g.world as World, g = this.body.gait; if (!w.flights.length) { g.stride = 0; return speed; } const p = this.position; if ((this.stairsIn -= dt) <= 0) { this.stairsIn = 0.08; const on = w.stair(p.x, p.z, p.y) !== null; this.stairs = on ? w.flight!.run : 0; }
+    if (!this.stairs) { g.stride = 0; return speed; } const s = speed > 2.2 ? Math.min(speed, 3.2) : Math.max(Math.min(speed, 0.5), speed * 0.56); g.stride = this.stairs * (s / this.stairs > 2.8 ? 2 : 1); return s;
+  }
+  private stairs = 0; private stairsIn = 0;
   /** The door he is going through right now, by the knob. */
   private passage: Passage | null = null; private doorIn = 0;
   /** Turned by so many degrees in this step, by whoever leads his steps. @internal */
@@ -1064,7 +1077,7 @@ export class Person implements Contract {
     v.y = this.grounded && !moving ? -1 : v.y - 9.81 * dt; const x0 = p.x, y0 = p.y, z0 = p.z, r = this.g.world.walk(this.body_, dt);
     // Between the swing of a door and a wall there may be less room than he needs: whatever pushes him, he stays on this side of the wall.
     const gx = p.x - x0, gz = p.z - z0, far = Math.hypot(gx, gz); if (far > 1e-4) { const h = this.g.world.ray(tmp.set(x0, y0 + 0.9, z0), tmp2.set(gx / far, 0, gz / far), far, { people: false, vehicles: 'block' }); if (h && !(this.g.world as unknown as { back: boolean }).back /* into it: whoever has cut the corner of one may leave it */ && !(h.object as { userData?: { door?: unknown } } | null)?.userData?.door) { p.x = x0; p.z = z0; v.x = v.z = 0; } }
-    if (r.grounded && p.y < y0 - 1e-4) { const f = this.g.world.ground(p.x, p.z, y0 + 0.3); if (!f.none && f.y > p.y && f.y < y0 + 0.05) p.y = f.y; } // wedged between two walls nobody sinks into the floor
+    if (r.grounded && Math.abs(p.y - y0) > 1e-4) { const f = this.g.world.ground(p.x, p.z, Math.max(p.y, y0) + 0.3); if (!f.none && ((f.y > p.y && f.y < y0 + 0.05) || (f.normal.y > 0.62 && f.normal.y < 0.995 && p.y - f.y > 0 && p.y - f.y < 0.12))) p.y = f.y; } // wedged between two walls nobody sinks into the floor; and on a slope, which the world lets him touch with his side, he stands where his middle is, as on his way
     const L = this.level, rise = p.y - L.y, gone = Math.hypot(p.x - L.x, p.z - L.z);
     if ((this.trip && !this.nudged) || rise < 0.6 * gone + 0.02 || rise > 1 || gone > 1) L.copy(p); else if (rise > 0.2 + 0.6 * gone) { p.set(x0, y0, z0); v.x = v.z = 0; } // steps aside, up a kerb or a slope too, but not up on the furniture
     this.grounded = r.grounded; this.surface = r.surface;
@@ -1101,7 +1114,7 @@ export class Person implements Contract {
     // Whoever turns at speed is carried on for a while to where no way was planned, and there may be a trunk: past it then, instead of into it.
     if (!over && this.speed > 0.5 && v.x * (n.x - p.x) + v.z * (n.z - p.z) < 0.97 * this.speed * Math.hypot(n.x - p.x, n.z - p.z)) { const f = (w as World).front(tmp.set(p.x, p.y + 1, p.z), tmp2.set(v.x, 0, v.z).normalize(), this.speed * dt + 0.02)?.normal, into = f ? v.x * f.x + v.z * f.z : 0; if (into < -0.5) { v.x -= f!.x * into; v.z -= f!.z * into; } }
     p.x += v.x * dt; p.z += v.z * dt; v.y = 0; if (this.g.time - this.wayAt > dt * 1.5) this.floorIn = 0; this.wayAt = this.g.time; // the floor he knew when he last went by the way may be the one at the foot of the stairs
-    if ((this.floorIn -= dt) <= 0) { const f = w.ground(p.x + v.x * 0.06, p.z + v.z * 0.06, p.y + 0.45); if (f.y < p.y - 0.7) { this.blocked = 1; return false; } this.floorIn = f.normal.y > 0.999 && Math.abs(f.y - p.y) < 0.01 ? 0.05 : 0; this.floorY = f.y; this.surface = f.surface; }
+    if ((this.floorIn -= dt) <= 0) { const f = w.ground(p.x + v.x * 0.06, p.z + v.z * 0.06, p.y + 0.45); if (f.y < p.y - 0.7) { this.blocked = 1; return false; } this.floorIn = f.normal.y > 0.999 && Math.abs(f.y - p.y) < 0.01 ? 0.05 : 0; /* on a slope the floor a little ahead is not the one under him */ this.floorY = f.y + (f.normal.y > 0.62 ? ((f.normal.x * v.x + f.normal.z * v.z) * 0.06) / f.normal.y : 0); this.surface = f.surface; }
     p.y += clamp(this.floorY - p.y, -dt * 3.2, dt * Math.max(2.6, this.speed * 1.2)); return true; // whoever runs upstairs climbs as fast as he runs, or he falls through the landing
   }
 

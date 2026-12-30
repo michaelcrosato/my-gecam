@@ -1,4 +1,5 @@
 import { Box3, Group, Matrix4, Mesh, MeshBasicMaterial, type Object3D, Vector3 } from 'three/webgpu';
+import type { World } from '../../world/index.ts';
 import type { Built, Facing, Game, Place } from '../../contract.ts';
 import type { Random } from '../../core/random.ts';
 import type { Lamp } from '../../light/lamps.ts';
@@ -99,8 +100,8 @@ function* constructing(s: Spec): Generator<unknown, BuiltHouse, void> {
   const zone = (name: string) => { let z = zones.get(name); if (!z) { zones.set(name, (z = new Group())); z.name = name; root.add(z); } return z; }, zoneOf = (i: number) => 'room ' + i;
   zone('outside'); zone('always');
   const styles = plan.rooms.map((r, i) => { const st = (r.extra.state ?? s.state) as State, u = usualLook(r, st, rng.fork('look' + i), look); return s.looks ? s.looks(r, u, look) : u; });
-  const shell: Shell = { plan, b, solids, look, rng: rng.fork('shell'), rooms: styles, outside: s.outside, zone: zoneOf, windows: [], doors: [] };
-  yield; hang(plan); buildShell(shell); yield;
+  const shell: Shell = { plan, b, solids, look, rng: rng.fork('shell'), rooms: styles, outside: s.outside, zone: zoneOf, windows: [], doors: [], flights: [] };
+  yield; hang(plan); buildShell(shell); for (const f of shell.flights) (g.world as World).flights.push({ ...f, of: root }); yield;
   const mains = new Mains(system.free()), spots: Record<string, V3> = {}, rooms: (Room | null)[] = [], c: Construction = { mains, outer: [], ground: s.ground ?? groundThere(g, s.at.x, s.at.y, s.at.z), g, root, b, solids, look, rng, plan, shell, zone, rooms, night, spots };
 
   // Doors.

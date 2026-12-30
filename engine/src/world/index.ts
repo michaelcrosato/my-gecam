@@ -50,15 +50,26 @@ function strikes(x: Solid, px: number, py: number, pz: number, dx: number, dy: n
 }
 let long = 1;
 /** For whoever walks. How deep he is in something and how high its edge lies, how high the highest kerb is and how deep he is in that; the rest are places and directions. Kept, for every body asks for them at each of its steps. */
-const DEEP = new Float64Array(4), pushTo = new Vector3(), overIt = new Vector3(), pushed = new Vector3(), kerbed = new Vector3(), onHim = new Vector3(), onIt = new Vector3(), lo = new Vector3(), hi = new Vector3(), bounds = new Box3();
+const DEEP = new Float64Array(4), onStair = new Vector3(), pushTo = new Vector3(), overIt = new Vector3(), pushed = new Vector3(), kerbed = new Vector3(), onHim = new Vector3(), onIt = new Vector3(), lo = new Vector3(), hi = new Vector3(), bounds = new Box3();
 
 /** What a door says to whoever wants to go through it: place/buildings/doors.ts. */
 export interface Passable extends Moving { readonly position: Vector3; readonly width: number; readonly angle: number; readonly max: number; readonly moving: boolean; readonly frame: { hinge: Vector3; along: Vector3; into: Vector3 }; towards(p: Vector3): boolean; crossed(from: Vector3, way: readonly Vector3[]): boolean; coast(to: number, seconds: number): void; open(seconds?: number, share?: number): Done; close(seconds?: number): Done }
+/** A straight flight of stairs. Bodies go up it as on a slope; where its treads are only feet want to know. In the space of `of`: the middle of its foot, the level direction it leads up in, how wide, and `n` steps of `run` by `rise`. */
+export interface Flight { readonly of: Object3D; readonly foot: Vector3; readonly dir: Vector3; readonly wide: number; readonly run: number; readonly rise: number; readonly n: number; /** From the world into it: its foot at nought, up it along +Z. */ back?: Matrix4 }
 /** Ground, walls, rays, walking and falling. Everything added here is lit and filmed, and solid unless told otherwise. */
 export class World implements WorldPart {
   readonly hittables = new Set<Hittable>();
   /** Every door of a house that hangs somewhere: people who come to one take it by the knob (people/passage.ts). */
   readonly doors = new Set<Passable>();
+  readonly flights: Flight[] = []; /** The one that `stair` found last. */ flight: Flight | null = null;
+  /** How high the tread is that lies under a place on stairs; null where there are none, or on another floor. `y`: about how high whoever asks is. */
+  stair(x: number, z: number, y: number): number | null {
+    for (const f of this.flights) {
+      if (!f.back) { f.of.updateWorldMatrix(true, false); const up = new Vector3(0, 1, 0), d = f.dir.clone().setY(0).normalize(); f.back = new Matrix4().makeBasis(new Vector3().crossVectors(up, d), up, d).setPosition(f.foot).premultiply(f.of.matrixWorld).invert(); }
+      const p = onStair.set(x, y, z).applyMatrix4(f.back); if (Math.abs(p.x) > f.wide / 2 + 0.05 || p.z < -0.03 || p.z > f.run * f.n) continue; const h = Math.min(f.n, Math.floor((p.z + 0.03) / f.run) + 1) * f.rise; if (Math.abs(h - p.y) < 0.7) { this.flight = f; return y + h - p.y; }
+    }
+    return null;
+  }
   private g: Game;
   private solids: Solid[] = [];
   private moving: Solid[] = [];
@@ -140,7 +151,7 @@ export class World implements WorldPart {
     this.g.engine?.complete?.(); // half a road would be finished later, in a world that has none any more
     const under = (x: Object3D | null): boolean => { for (; x; x = x.parent) if (x === object) return true; return false; };
     const its = (x: Solid): boolean => under(x.owner) || under(x.object), out = this.solids.filter(its); if (out.length) { const all = new Set(out); this.solids = this.solids.filter((x) => !all.has(x)); this.thin(out); }
-    this.moving = this.moving.filter((x) => !its(x)); this.spare = this.spare.filter((x) => !its(x));
+    this.moving = this.moving.filter((x) => !its(x)); this.spare = this.spare.filter((x) => !its(x)); for (let i = this.flights.length - 1; i >= 0; i--) if (under(this.flights[i]!.of)) this.flights.splice(i, 1);
     this.dirty = true;
     this.version++; this.lost++; this.last = null; // else a whole country would be kept until somebody meets the next solid thing
     const free = this.claims.filter((c) => under(c.owner)); for (const [l, owner] of [[this.claims, (c: any) => c.owner], [this.ends, (e: any) => e.land], [this.flats, (f: any) => f.object]] as [unknown[], (x: unknown) => Object3D][]) for (let i = l.length - 1; i >= 0; i--) if (under(owner(l[i]))) l.splice(i, 1);

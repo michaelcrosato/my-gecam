@@ -342,7 +342,7 @@ export class People implements PeoplePart, Hittable {
   }
   /** Somebody speaks: those who stand near turn their eyes. */
   spoken(who: Person, seconds: number, loud: boolean): void { for (const p of this.all) if (p !== who && p.position.distanceTo(who.position) < (loud ? 18 : 6)) p.listen(who, seconds); }
-  ground(x: number, z: number, y: number): GroundPoint { const g = this.g.world.ground(x, z, y + 0.38); return { y: g.y, nx: g.normal.x, ny: g.normal.y, nz: g.normal.z }; }
+  ground(x: number, z: number, y: number): GroundPoint { const w = this.g.world as World, g = w.ground(x, z, y + 0.38), t = g.normal.y < 0.97 && w.flights.length ? w.stair(x, z, g.y) : null; return t === null ? { y: g.y, nx: g.normal.x, ny: g.normal.y, nz: g.normal.z } : { y: t, nx: 0, ny: 1, nz: 0 }; }
 
   ray(from: Vector3, dir: Vector3, max: number, ignore: readonly unknown[] | undefined): Hit | null {
     let best: Hit | null = null, d = max;

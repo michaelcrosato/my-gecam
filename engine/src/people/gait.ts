@@ -13,6 +13,8 @@ export class Gait {
   phase = 0;
   /** Metres covered by one cycle right now. */
   length = 1.4;
+  /** On stairs: how far one step takes him, a tread or two. 0 elsewhere. */
+  stride = 0;
   readonly mix: { pace: Pace; w: number }[] = [];
   private paces: Pace[] = [];
   private back: Pace | null = null;
@@ -42,10 +44,10 @@ export class Gait {
     if (!(r > l)) r = (l + next) / 2;
     return (f < 0.5 ? l + (r - l) * f * 2 : r + (next - r) * (f - 0.5) * 2) % p.clip.seconds;
   }
-  /** Decides which gaits play at this speed. Negative = backwards. `low` 0..1 how crouched. */
-  choose(speed: number, low: number): void {
-    const m = this.mix, a = Math.abs(speed), P = this.paces; m.length = 0;
-    const put = (pace: Pace | null, w: number) => { if (pace && w > 0.004) m.push({ pace, w }); };
+  /** Decides which gaits play at this speed. Negative = backwards. `low` 0..1 how crouched. Within `dt` seconds the mix goes only a part of the way there: from forwards to backwards, or into another way to walk, nobody changes within one step of the game. */
+  choose(speed: number, low: number, dt = 1): void {
+    const m = this.mix, a = Math.abs(speed), P = this.paces, k = m.length ? 1 - Math.exp(-dt * 13) : 1; for (const x of m) x.w *= 1 - k;
+    const put = (pace: Pace | null, w: number) => { if (!pace || w <= 0.004) return; const x = m.find((q) => q.pace === pace); if (x) x.w += w * k; else m.push({ pace, w: w * k }); };
     const up = 1 - low;
     if (speed < -0.05 && this.back) put(this.back, up);
     else if (P.length) {
@@ -57,9 +59,9 @@ export class Gait {
       const s = this.style && a < 2 && low < 0.3 ? this.styleShare * Math.min(1, Math.max(0, (2 - a) / 0.5)) : 0;
       put(p, up * (1 - u) * (1 - s)); put(q, up * u * (1 - s)); if (s) put(this.style, up * s);
     }
-    put(this.low, low);
+    put(this.low, low); for (let i = m.length - 1; i >= 0; i--) if (m[i].w <= 0.004) m.splice(i, 1);
     let L = 0, W = 0; for (const { pace, w } of m) { L += pace.length * w; W += w; }
-    this.length = W ? L / W : 1.4;
+    const long = this.stride > 0 ? this.stride * 2 : W ? L / W : 1.4; this.length += (long - this.length) * (1 - Math.exp(-dt * 9));
   }
   advance(metres: number, amount: number): number { const was = this.phase; this.phase += metres / Math.max(0.35, this.length * Math.max(0.25, amount)); return was; }
   sample(w: number, q: Float32Array, hips: Float32Array, faces: Float32Array | null): void { for (const { pace, w: k } of this.mix) { const t = this.time(pace, this.phase); pace.clip.sample(t, w * k, q); pace.clip.hips(t, w * k, this.hip, hips); if (faces) pace.clip.faces(t, w * k, faces); } }

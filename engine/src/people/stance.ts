@@ -158,7 +158,7 @@ export class Stance {
 
   /** Mixes folded arms into a pose, before the bones are worked out. `mask`: which joints. */
   crossed(q: Float32Array, clip: Clip | undefined, tmp: Float32Array, tmp2: Float32Array, mask: Float32Array, mix: (q: Float32Array, o: number, p: Float32Array, k: number, w: number) => void): void {
-    const w = smooth(this.fold) * smooth(this.w) * Math.min(this.free.left, this.free.right) * (this.errand ? 1 - this.reach * 0.999 : 1); if (w < 0.002 || !clip) return; let p = tmp; p.fill(0); clip.sample(this.foldAt % clip.seconds, 1, p); if (this.foldMirror) { tmp2.fill(0); addMirrored(p, 1, tmp2); p = tmp2; }
+    const w = smooth(this.fold) * smooth(this.w) * smooth(Math.min(this.free.left, this.free.right)) * (this.errand ? 1 - this.reach * 0.999 : 1); if (w < 0.002 || !clip) return; let p = tmp; p.fill(0); clip.sample(this.foldAt % clip.seconds, 1, p); if (this.foldMirror) { tmp2.fill(0); addMirrored(p, 1, tmp2); p = tmp2; }
     for (let j = 0; j < N; j++) { const a = w * mask[j]; if (a > 0.002) mix(q, j * 4, p, j * 4, a); }
   }
   /** How far the hand is on its errand: 0 at home, 1 there. */
@@ -240,7 +240,7 @@ export class Stance {
   hands(b: Limbs): void {
     const w = smooth(this.w); if (w < 0.003) return; const e = this.errand, far = this.reach, edge = this.grips && this.arms === 'hang' ? smooth(this.propW * 1.6 - 0.6) : 0;
     for (const s of SIDES) {
-      const f = this.free[s] * w, q = this.place[s], mine = e && (e.side === s || e.what === 'hitch'), k = smooth(this.held[s]) * f * (mine ? 1 - far : 1); if (k > 0.003 && q) { if (q === 'arm') this.onArm(b, s, k, 0.12); else this.rest(b, s, q, k); }
+      const f = smooth(this.free[s]) * w, q = this.place[s], mine = e && (e.side === s || e.what === 'hitch'), k = smooth(this.held[s]) * f * (mine ? 1 - far : 1); if (k > 0.003 && q) { if (q === 'arm') this.onArm(b, s, k, 0.12); else this.rest(b, s, q, k); }
       else if (edge * f > 0.003 && !q) this.onEdge(b, s, edge * f * (mine ? 1 - far : 1));
       if (mine && far * f > 0.003) this.errands(b, s, far * f);
     }

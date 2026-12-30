@@ -1,4 +1,5 @@
-import type { MeshStandardMaterial } from 'three/webgpu';
+import { type MeshStandardMaterial, Vector3 } from 'three/webgpu';
+import type { Flight } from '../../world/index.ts';
 import type { Random } from '../../core/random.ts';
 import type { Look } from './look.ts';
 import { cellOf } from './look.ts';
@@ -28,7 +29,7 @@ export interface OutsideLook { wall: Mat; trim: Mat; /** Half thickness outwards
 export interface Veil { net: boolean; cloth: [from: number, to: number, low: number, high: number][] }
 export interface WindowPlace { veil: Veil; wall: Wall; o: Opening; level: number; inside: number; /** Middle of the pane, on the plan. */ x: number; y: number; z: number; /** Way in: +1 or -1 along z (axis x) or x (axis z). */ way: number; width: number; height: number }
 export interface DoorPlace { wall: Wall; o: Opening; level: number; x: number; y: number; z: number; width: number; height: number }
-export interface Shell { plan: Plan; b: Builder; solids: Solids; look: Look; rng: Random; rooms: RoomLook[]; outside: OutsideLook | null; zone: (room: number) => string; windows: WindowPlace[]; doors: DoorPlace[] }
+export interface Shell { plan: Plan; b: Builder; solids: Solids; look: Look; rng: Random; rooms: RoomLook[]; outside: OutsideLook | null; zone: (room: number) => string; windows: WindowPlace[]; doors: DoorPlace[]; /** Its stairs, for feet (world/index.ts). */ flights: Omit<Flight, 'of'>[] }
 
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 /** What is left of a wall between a0..b0, y0..y1 once its openings are cut out. */
@@ -383,6 +384,7 @@ function stairs(s: Shell, st: Plan['stairs'][number]): void {
   };
   if (openLeft) { closeBelow(0.004, false); banister(0.03); } if (openRight) { closeBelow(wide - 0.004, true); banister(wide - 0.03); }
   if (!openLeft && !openRight) b.bar(rail, [P(0.1, wide - HALF - 0.06, 0.95), P(len - 0.1, wide - HALF - 0.06, H + 0.85)], 0.022, 8);
+  { const [fx, fy, fz] = P(0, wide / 2, 0), [tx, , tz] = P(1, wide / 2, 0); s.flights.push({ foot: new Vector3(fx, fy, fz), dir: new Vector3(tx - fx, 0, tz - fz), wide, run, rise, n }); }
   solids.hexa('wood', [P(-0.12, 0, -0.05), P(len, 0, -0.05), P(len, wide, -0.05), P(-0.12, wide, -0.05), P(-0.12, 0, 0), P(len, 0, H), P(len, wide, H), P(-0.12, wide, 0)]);
   // Upstairs: a railing round the hole, except where one arrives.
   const up = st.level + 1, room = plan.at(up, (x0 + x1) / 2, (z0 + z1) / 2), arrive = P(len + 0.03, wide / 2, 0);
