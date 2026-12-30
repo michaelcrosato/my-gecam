@@ -32,6 +32,8 @@ export function home(g: any, m: Move, used: ReadonlySet<string>, env: Record<str
     const lay = (n: string, id: string, x: number, z = 0, facing = sits ? 0 : 180): void => { if (table.includes(n)) add(id, { at: [X + (sits ? -x : x), y, Z + (sits ? z : -z)], facing }, n); }; // x: to his right hand, z: further away
     lay('phone', 'telephone', 0.05); lay('cup', 'coffee_cup', table.includes('plate') ? 0.24 : 0.16, 0.04, sits ? 35 : 215); lay('glass', 'drinking_glass', table.includes('plate') ? 0.24 : 0.16, 0.04); lay('paper', 'letter', 0); lay('plate', 'plate_dinner', 0, -0.02);
   }
+  // a picnic table he comes to from behind: the bench stands so close that nobody walks in between
+  if (used.has('bench') && needs.has('table')) { env.bench = put(block(1.9, 0.05, 0.28, '#8a6a48'), [0, 0.37, 1.5]); put(block(1.9, 0.05, 0.66, '#8a6a48'), [0, 0.61, 2.28]); for (const x of [-0.7, 0.7]) { put(block(0.06, 0.37, 0.2, '#6b5036'), [x, 0, 1.5]); put(block(0.06, 0.61, 0.3, '#6b5036'), [x, 0, 2.28]); } }
   // ---- right before him
   const work = (h: number): void => { put(block(1.6, h, 0.6, '#5a3a28'), [0, 0, 0.56]); }; if (needs.has('worktop')) work(0.88);
   if (needs.has('board')) add('chopping_board', { at: [0.02, 0.88, 0.42], facing: 180 }); if (needs.has('bowl')) add('mixing_bowl', { at: [0.02, 0.88, 0.37], facing: 180 }); if (needs.has('stove')) add('electric_stove', { at: [0, 0.6], facing: 0 }); if (needs.has('pot')) add('pot_steel', { at: [-0.03, 0.9, 0.42], facing: 180 });

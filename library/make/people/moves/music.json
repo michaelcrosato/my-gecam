@@ -9,5 +9,6 @@
 {"name":"music_guitar","raw":"new/h1_guitar"},
 {"name":"music_guitar_strum","raw":"new/h1_guitar_strum"},
 {"name":"music_guitar_nod","raw":"new/h1_guitar_nod"},
-{"name":"music_guitar_solo","raw":"new/h1_guitar_solo"}
+{"name":"music_guitar_solo","raw":"new/h1_guitar_solo"},
+{"name":"music_air_guitar","raw":"new/h1_air_guitar"}
 ]

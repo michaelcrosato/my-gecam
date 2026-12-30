@@ -64,8 +64,9 @@ export class Craft extends Builder {
   private o(f: Finish, wear = 1): Finish { return { ...f, age: (f.age ?? this.age) * wear, own: 'thing' }; }
   private tile(id: keyof typeof PATTERNS, c: string, f: Finish, wear: number, size: number): Mat {
     if (!this.look.has(id)) return this.paint(c, { rough: f.rough, twoSided: f.twoSided }); const m = this.look.tile(id, { ...this.o(f, wear), own: `thing ${c}` }) as Patterned; if (m.patternLift) return m;
-    const w = lit(soft(c)), { high, mean, apart } = PATTERNS[id], dark = 1 - mean / high, k = Math.min(1, ...w.map((v, i) => (1 - v / MOST) / (apart[i]! * dark))); // the brighter the colour, the fainter its pattern: its brightest spot stays below MOST
-    m.color.setRGB(w[0], w[1], w[2]); m.patternDeep = new Vector4(k * apart[0], k * apart[1], k * apart[2], 1 / high); m.patternLift = new Vector3(...apart.map((a) => 1 / (1 - k * a * dark))); if (m.map) { m.pattern = m.map; m.map = null; m.colorNode = drawn(m.colorNode) as Mat['colorNode' & keyof Mat]; m.needsUpdate = true; } return this.fine(m, size);
+    // Its brightest spot stays below MOST: the brighter the colour, the fainter its pattern. Down to half of it, then the colour gives way: pale wood without grain is plastic.
+    const w = lit(c), { high, mean, apart } = PATTERNS[id], dark = 1 - mean / high, k = clamp(Math.min(...w.map((v, i) => (1 - v / MOST) / (apart[i]! * dark))), 0.5, 1), less = Math.min(1, ...w.map((v, i) => (MOST * (1 - k * apart[i]! * dark)) / v));
+    m.color.setRGB(w[0] * less, w[1] * less, w[2] * less); m.patternDeep = new Vector4(k * apart[0], k * apart[1], k * apart[2], 1 / high); m.patternLift = new Vector3(...apart.map((a) => 1 / (1 - k * a * dark))); if (m.map) { m.pattern = m.map; m.map = null; m.colorNode = drawn(m.colorNode) as Mat['colorNode' & keyof Mat]; m.needsUpdate = true; } return this.fine(m, size);
   }
   /** Real grain, along x of what is drawn, or along the bar. */
   wood(c = '#c49a64', o: Finish = {}): Mat { return this.tile('plywood', c, { rough: 0.55, metres: 0.7, ...o }, 1, 0.6); }

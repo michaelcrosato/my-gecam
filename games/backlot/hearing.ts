@@ -66,27 +66,27 @@ export function hearing(g: Game, l: Lot): Hearing {
   }
 
   // ---- small noises, one at a time
-  type Row = { at: THREE.Vector3; most: number; does: (p: THREE.Vector3) => Generator<any, void, any> }; const rows: Row[] = [], row = (n: string, most: number, does: Row['does'], y = 1): void => { if (s[n]) rows.push({ at: at(n, y), most, does }); }, hit = (id: string, p: THREE.Vector3, gain = 1, rate = 1): void => { g.sound.play(id, { at: p, gain: gain * r.range(0.8, 1.2), rate: rate * r.range(0.96, 1.04) }); };
-  row('bar_stools', 24, function* (p) { hit(r.pick(['glasses_clink', 'glass_down', 'glass_down', 'dishes']), p, 0.7); yield r.range(0.4, 1.1); if (r.chance(0.5)) hit('glass_down', p, 0.6); });
-  row('pool_table', 22, function* (p) { hit('pool_balls', p); yield r.range(0.7, 1.3); if (r.chance(0.6)) hit('pool_balls', p, 0.5); });
-  row('court_hoop', 34, function* (p) { let t = 0.62; for (let i = 0; i < 6; i++) { hit('ball_bounce', p, 0.9 * 0.82 ** i, 1 + i * 0.012); yield t; t *= 0.8; } }, 0.1); // a ball that got away
-  row('court_catch', 26, function* (p) { for (let i = r.int(2, 4); i--; ) { hit('shoe_squeak', p, 0.8); yield r.range(0.18, 0.5); } }, 0.1);
-  row('weights', 22, function* (p) { hit('barbell_clank', p, 0.8); yield r.range(1.6, 2.4); hit('barbell_clank', p, 0.6); });
-  row('saw_horses', 34, function* (p) { for (let i = r.int(7, 13); i--; ) { hit('saw_wood', p, i % 2 ? 1 : 0.7); yield r.range(0.34, 0.42); } yield 0.4; hit('impact_wood', p, 0.35); });
-  row('nail_table', 38, function* (p) { for (let i = r.int(3, 6); i--; ) { hit('hammer_nail', p, 0.7); yield r.range(0.4, 0.5); } if (r.chance(0.3)) { yield 0.2; hit('grunt_pain', p, 0.8); } });
-  row('odd_shelves', 26, function* (p) { hit('toolbox_rattle', p); yield 0.5; hit('impact_metal', p, 0.35); yield 1.8; yield g.sound.speak('Nothing happened.', { voice: 'man_southern', at: p, over: true }); });
-  row('crash_mats', 40, function* (p) { hit('scream_man', p, 0.12); yield 1.1; hit('body_mat', p, 1.6); yield 1.2; yield g.sound.speak(r.pick(FALLS), { ...man, at: p, gain: 0.8 }); });
-  row('golf_cart', 60, function* (p) { hit('duck_horn', p, 0.5); yield 0.2; });
-  row('guard_post', 44, function* (p) { hit('car_horn', p, 0.06); yield 0.2; });
-  row('hall_phone', 24, function* (p) { const ring = g.sound.play('phone_ring_old', { at: p, gain: 0.6 }); yield 5.6; ring.stop(0.05); });
-  row('trailer_door', 32, function* (p) { const ring = g.sound.play('phone_ring_80s', { at: p, gain: 0.6 }); yield 7.8; ring.stop(0.05); }); // the star does not answer
-  row('drill_yard', 44, function* (p) { hit('whistle_ref', p, 0.4); yield 0.2; });
-  row('search_room', 26, function* (p) { hit('radio_signals', p, 0.4); yield 0.8; hit('door_metal_slam', p, 0.3); });
-  row('sea_tank', 22, function* (p) { const gull = g.sound.play('bird_gull', { at: p, gain: 0.5 }); yield 3.4; gull.stop(0.02); }); // on a tape as well: it is cut short every time
-  row('breakdown', 40, function* (p) { hit('car_start_fail', p, 0.6); yield 0.2; });
-  row('thicket', 26, function* (p) { hit('howl_man', p, 0.35); yield 5.2; yield g.sound.speak('Not yet, Gerald.', { voice: 'man_british', at: p, over: true, loud: true }); });
-  row('speaker', 70, function* (p) { for (const [say, id, gain] of FEEL) { yield g.sound.speak(say, { ...man, at: p }); yield 0.5; hit(id, p, gain); yield 3.4; } }, 1.6);
-  const last: Row[] = []; g.run(function* () { yield r.range(5, 9); for (;;) { const can = rows.filter((q) => !last.includes(q) && hears(q.at, q.most) && hidden(q.at)); if (can.length && g.time - talk > 2) { const q = r.pick(can); last.push(q); if (last.length > Math.min(4, can.length)) last.shift(); yield* q.does(q.at); } yield r.range(4, 11); } });
+  type Row = { at: THREE.Vector3; /** From how far one hears it, metres; and how long it is not heard again, seconds: a joke is one only once. */ most: number; rests: number; due: number; does: (p: THREE.Vector3) => Generator<any, void, any> }; const rows: Row[] = [], row = (n: string, most: number, rests: number, does: Row['does'], y = 1): void => { if (s[n]) rows.push({ at: at(n, y), most, rests, due: 0, does }); }, hit = (id: string, p: THREE.Vector3, gain = 1, rate = 1): void => { g.sound.play(id, { at: p, gain: gain * r.range(0.8, 1.2), rate: rate * r.range(0.96, 1.04) }); };
+  row('bar_stools', 24, 20, function* (p) { hit(r.pick(['glasses_clink', 'glass_down', 'glass_down', 'dishes']), p, 0.7); yield r.range(0.4, 1.1); if (r.chance(0.5)) hit('glass_down', p, 0.6); });
+  row('pool_table', 22, 25, function* (p) { hit('pool_balls', p); yield r.range(0.7, 1.3); if (r.chance(0.6)) hit('pool_balls', p, 0.5); });
+  row('court_hoop', 34, 50, function* (p) { let t = 0.62; for (let i = 0; i < 6; i++) { hit('ball_bounce', p, 0.9 * 0.82 ** i, 1 + i * 0.012); yield t; t *= 0.8; } }, 0.1); // a ball that got away
+  row('court_catch', 26, 40, function* (p) { for (let i = r.int(2, 4); i--; ) { hit('shoe_squeak', p, 0.8); yield r.range(0.18, 0.5); } }, 0.1);
+  row('weights', 22, 50, function* (p) { hit('barbell_clank', p, 0.8); yield r.range(1.6, 2.4); hit('barbell_clank', p, 0.6); });
+  row('saw_horses', 34, 70, function* (p) { for (let i = r.int(7, 13); i--; ) { hit('saw_wood', p, i % 2 ? 1 : 0.7); yield r.range(0.34, 0.42); } yield 0.4; hit('impact_wood', p, 0.35); });
+  row('nail_table', 38, 60, function* (p) { for (let i = r.int(3, 6); i--; ) { hit('hammer_nail', p, 0.7); yield r.range(0.4, 0.5); } if (r.chance(0.3)) { yield 0.2; hit('grunt_pain', p, 0.8); } });
+  row('odd_shelves', 26, 400, function* (p) { hit('toolbox_rattle', p); yield 0.5; hit('impact_metal', p, 0.35); yield 1.8; yield g.sound.speak('Nothing happened.', { voice: 'man_southern', at: p, over: true }); });
+  row('crash_mats', 40, 240, function* (p) { hit('scream_man', p, 0.12); yield 1.1; hit('body_mat', p, 1.6); yield 1.2; yield g.sound.speak(r.pick(FALLS), { ...man, at: p, gain: 0.8 }); });
+  row('golf_cart', 60, 110, function* (p) { hit('duck_horn', p, 0.5); yield 0.2; });
+  row('guard_post', 44, 90, function* (p) { hit('car_horn', p, 0.06); yield 0.2; });
+  row('hall_phone', 24, 200, function* (p) { const ring = g.sound.play('phone_ring_old', { at: p, gain: 0.6 }); yield 5.6; ring.stop(0.05); });
+  row('trailer_door', 32, 160, function* (p) { const ring = g.sound.play('phone_ring_80s', { at: p, gain: 0.6 }); yield 7.8; ring.stop(0.05); }); // the star does not answer
+  row('drill_yard', 44, 80, function* (p) { hit('whistle_ref', p, 0.4); yield 0.2; });
+  row('search_room', 26, 80, function* (p) { hit('radio_signals', p, 0.4); yield 0.8; hit('door_metal_slam', p, 0.3); });
+  row('sea_tank', 22, 30, function* (p) { const gull = g.sound.play('bird_gull', { at: p, gain: 0.5 }); yield 3.4; gull.stop(0.02); }); // on a tape as well: it is cut short every time
+  row('breakdown', 40, 150, function* (p) { hit('car_start_fail', p, 0.6); yield 0.2; });
+  row('thicket', 26, 300, function* (p) { hit('howl_man', p, 0.35); yield 5.2; yield g.sound.speak('Not yet, Gerald.', { voice: 'man_british', at: p, over: true, loud: true }); });
+  row('speaker', 70, 420, function* (p) { for (const [say, id, gain] of FEEL) { yield g.sound.speak(say, { ...man, at: p }); yield 0.5; hit(id, p, gain); yield 3.4; } }, 1.6);
+  g.run(function* () { yield r.range(5, 9); for (;;) { const can = rows.filter((q) => g.time >= q.due && hears(q.at, q.most) && hidden(q.at)); if (can.length && g.time - talk > 2) { const q = r.pick(can); q.due = g.time + q.rests * r.range(0.8, 1.4); yield* q.does(q.at); } yield r.range(4, 11); } });
 
   // ---- somewhere else a take begins
   const bell = (what: 'take' | 'cut', p = at('stage_door', 3)): void => { g.run(function* () { for (let i = what === 'take' ? 1 : 2; i--; ) { const b = g.sound.play('alarm_bell', { at: p, gain: 0.35 }); yield what === 'take' ? 1.5 : 0.32; b.stop(0.05); yield 0.3; } }); };

@@ -73,6 +73,7 @@
 {"name":"standing_yawn_wide","set":"cmu","file":"56_02","from":20.08,"to":25.46,"root":"path"},
 {"name":"standing_stretch_up","set":"cmu","file":"113_23","from":0.6,"to":6.71,"root":"path"},
 {"name":"standing_drunk","set":"cmu","file":"137_15","from":5.4,"to":23.48,"root":"path"},
+{"name":"standing_strap","raw":"new/sf_strap","loop":true},
 {"name":"standing_freeze","set":"cmu","file":"80_42","from":2.6,"to":19.7,"root":"none","cut":true},
 {"name":"standing_swing_arms","set":"style","file":"SwingArmsRound_ID","from":9.2,"to":24.37,"root":"none","cycle":[5,11],"loop":true},
 {"name":"standing_crooked","set":"style","file":"LeanLeft_ID","from":11.05,"to":28.55,"root":"none","cycle":[5,11],"loop":true}

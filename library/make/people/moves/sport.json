@@ -64,5 +64,10 @@
 {"name":"sport_golf","raw":"new/sport_golf"},
 {"name":"sport_golf_putt","raw":"new/sport_golf_putt"},
 {"name":"sport_bowling","raw":"new/sport_bowling"},
-{"name":"sport_serve","raw":"new/sport_serve"}
+{"name":"sport_serve","raw":"new/sport_serve"},
+{"name":"sport_one_press_up","raw":"new/sport_one_press_up"},
+{"name":"sport_goalkeeper","raw":"new/sport_goalkeeper"},
+{"name":"sport_knee_slide","raw":"new/sport_knee_slide"},
+{"name":"sport_bonnet_slide","raw":"new/sport_bonnet_slide"},
+{"name":"sport_skip_rope","raw":"new/sport_skip_rope","loop":true}
 ]

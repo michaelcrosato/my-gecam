@@ -1,4 +1,4 @@
-import { set } from './kinds.ts';
+import { type HandKey, set } from './kinds.ts';
 
 /** At a real piano: how high its keys were and how far before his hips, and how many seconds there are from one note to the next. */
 const keys = (note: number): object => ({ keyboard: [0.73, 0.262, note], rests: ['music_piano_rest'] });
@@ -7,6 +7,11 @@ const piano = (name: string): string => `const piano = g.props.add('piano_consol
 
 /** A guitar hangs from the chest: where it was on those who were recorded with one. */
 const strap = (end: readonly [number, number, number], head: readonly [number, number, number], face: readonly [number, number, number]): object => ({ thing: 'guitar_acoustic', strap: { end, head, face } });
+
+/** The head goes down with every beat and up again, `often` times a second. */
+const bangs = (from: number, to: number, often = 2.33): [number, number, number][] => { const l: [number, number, number][] = []; for (let t = from, i = 0; t <= to; t += 0.5 / often, i++) l.push([+t.toFixed(3), i % 2 ? -6 : 30, i % 4 === 0 ? 5 : i % 4 === 2 ? -5 : 0]); return l; };
+/** The arm goes round once like a windmill, and into the strings at the bottom. */
+const windmill = (t: number): HandKey[] => [[t, [0.32, 0.75, 0.42], 'fist'], [t + 0.2, [0.95, 0.3, 0.1], 'fist'], [t + 0.36, [0.62, -0.5, 0.3], 'fist'], [t + 0.46, [-0.05, -0.62, 0.42], 'fist'], [t + 0.64, [0.2, 0.35, 0.7], 'fist']].map(([at, ...k]) => [+(at as number).toFixed(3), ...k]) as unknown as HandKey[];
 
 /** Playing an instrument. A pianist and guitarists were recorded while they really played; the piano is played on its own keys, which go down (people/plays.ts). */
 export const MUSIC = set('music', {
@@ -18,4 +23,8 @@ export const MUSIC = set('music', {
   strum_guitar: { m: 'music_guitar_strum', loops: true, ...strap([-0.336, -0.423, 0.2], [0.488, 0.027, 0.424], [-0.382, 0.274, 0.882]), needs: 'thing', sounds: [[0.66, 'strum', 0.6], ['strum', 0.87, 1.31, 1.62, 3.09, 3.92, 4.37, 4.79, 5.18, 6.5], [1.1, 'strum', 0.6], [3.69, 'strum', 0.6], [4.12, 'strum', 0.6], [4.6, 'strum', 0.6], [4.98, 'strum', 0.6], [5.4, 'strum', 0.6], [5.68, 'strum', 0.6], [5.97, 'strum', 0.6]], about: 'strums the guitar hard, head and shoulders go along', also: 'guitarist rock band stage concert music rhythm punk country play chords', code: "yield joe.act('strum_guitar', { seconds: 7 })", before: 'play_guitar', after: 'bow' },
   guitar_nod: { m: 'music_guitar_nod', loops: true, ...strap([-0.271, -0.301, 0.225], [0.447, 0.306, 0.435], [-0.554, 0.405, 0.726]), needs: 'thing', sounds: [[0.6, 'strum', 0.6], [1.2, 'strum', 0.6], [1.8, 'strum', 0.6], [2.4, 'strum', 0.6], [3, 'strum', 0.6], [3.6, 'strum', 0.6], [4.2, 'strum', 0.6], [4.8, 'strum', 0.6], [5.4, 'strum', 0.6], [6, 'strum', 0.6], [6.6, 'strum', 0.6], [7.2, 'strum', 0.6], [7.8, 'strum', 0.6], [8.4, 'strum', 0.6]], about: 'plays the guitar and nods to the beat', also: 'guitarist groove band blues bar stage music rhythm cool play', code: "yield joe.act('guitar_nod', { seconds: 9 })", before: 'play_guitar', after: 'nod' },
   guitar_solo: { m: 'music_guitar_solo', loops: true, heeds: true, ...strap([-0.323, -0.291, 0.138], [0.466, 0.132, 0.439], [-0.485, 0.337, 0.806]), needs: 'thing', sounds: [[0.4, 'pluck', 1.5], [0.7, 'pluck', 1.5], [1, 'pluck', 1.5], [1.6, 'pluck', 1.5], [1.9, 'pluck', 1.5], [2.8, 'pluck', 1.5], [3.1, 'pluck', 1.5], [3.4, 'pluck', 1.5], [3.7, 'pluck', 1.5], [4, 'pluck', 1.5], [5.2, 'pluck', 1.5], [5.65, 'pluck', 1.5], [5.8, 'pluck', 1.5], [6.4, 'pluck', 1.5], [6.7, 'pluck', 1.5], [7, 'pluck', 1.5], [7.6, 'pluck', 1.5], [8.8, 'pluck', 1.5], [9.1, 'pluck', 1.5], [9.4, 'pluck', 1.5], [10, 'pluck', 1.5], [10.3, 'pluck', 1.5]], about: 'plays single notes on the guitar, sways and bends over it with every long one', also: 'guitarist lead rock band stage concert music encore passion play', code: "yield joe.act('guitar_solo', { seconds: 12 })", before: 'strum_guitar', after: 'bow' },
+  air_guitar: { m: 'music_air_guitar', loops: true, about: 'plays a guitar that is not there: legs apart, hammers on the strings, bangs the head, the arm goes round like a windmill, then he leans far back', also: 'air guitar rock metal headbang wild concert fan party alone mirror pretend', code: "yield joe.act('air_guitar', { seconds: 10.5 })", before: 'dance', after: 'bow thumbs_up',
+    keys: { seconds: 12.4, round: [0.6, 10.6], right: [[2.5, null], ...windmill(2.78), ...windmill(3.56).slice(0, 4), [4.45, null], [10.9, null], [11.3, [0.35, 0.92, 0.2], 'fist'], [11.9, [0.35, 0.9, 0.22], 'fist'], [12.4, null]],
+      trunk: [[0.3, 0], [0.8, 12], [2.4, 14], [2.75, -4], [3.25, 16], [3.55, -2], [4, 20], [4.6, 12], [6.2, 14], [6.9, -16, 0, 8], [9, -20, 0, 14], [9.9, 14], [10.6, 12], [11.3, -8], [12.2, 0]],
+      head: [[0.3, 0], ...bangs(0.6, 2.5), [2.75, -10], [3.25, 22], [3.55, -10], [4, 26], ...bangs(4.3, 6.2), [6.9, -22, -6, 8], [7.6, -26, 8, -8], [8.4, -22, -8, 8], [9.2, -26, 6, -6], [9.7, 18], [10.1, -6], [10.6, 30, 5], [11.3, -14], [12.2, 0]], low: [[0.4, 0], [6.2, 0], [7, 0.1], [9, 0.14], [10, 0], [10.6, 0], [12.2, 0]] } },
 });

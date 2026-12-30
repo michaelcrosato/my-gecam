@@ -36,6 +36,7 @@ export interface Thing extends Handling {
   readonly works?: Readonly<Record<string, Work>>;
   /** What else of the library it calls for: sounds. */ readonly needs?: readonly string[];
   /** Something of it lives by itself in the world: a cord, a bag that swings. `words`: what whoever put it there wants to read on it. */ lives?(o: Object3D, g: Game, words?: string): { step(dt: number): void } | void;
+  /** It does so in the player's own hands too, where most things are one stiff piece. */ readonly dangles?: boolean;
 }
 export type Things = Record<string, Thing>;
 

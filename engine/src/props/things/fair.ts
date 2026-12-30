@@ -168,7 +168,7 @@ export const FAIR: Things = {
     },
   },
   puppet: {
-    about: 'Marionette of a cowboy with hat, moustache and boots, hanging on black threads from a wooden cross (45 cm, 1.05 m with its threads)', tags: 'marionette puppet doll strings theatre cowboy show wooden dance toy stage', hold: 'carry', surface: 'wood', weight: 0.8, radius: 0.009, carry: { at: [-0.16, -0.37, 0.36], yaw: 6, down: 0 }, lies: [-90, 0, 0], age: 0.45,
+    about: 'Marionette of a cowboy with hat, moustache and boots, hanging on black threads from a wooden cross (45 cm, 1.05 m with its threads)', tags: 'marionette puppet doll strings theatre cowboy show wooden dance toy stage', hold: 'carry', surface: 'wood', weight: 0.8, radius: 0.009, carry: { at: [-0.16, -0.37, 0.36], yaw: 6, down: 0 }, lies: [-90, 0, 0], dangles: true, age: 0.45,
     make(k) { // drawn as it hangs, its feet on the ground, looking to +z. Each limb is a part of its own: `lives` hangs them on their threads
       const wood = k.wood('#c89a66', { rough: 0.5 }), skin = k.paint('#d9a57c', { rough: 0.4 }), red = k.cloth('#8f2a22', { metres: 0.08 }), blue = k.cloth('#33466b', { metres: 0.08 }), hide = k.leather('#6b4223', { rough: 0.6 }), dark = k.paint('#231811', { rough: 0.45 }), white = k.paint('#ece6d6', { rough: 0.35 }), { brass } = k, Y = PUPPET.cross, limb = (name: string, a: V3, b: V3, m: Mat, r0: number, r1: number, more?: () => void): void => k.moving(name, a, () => { k.tube(m, [a, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2], b], (t) => r0 + (r1 - r0) * t, { seg: 11, round: true }); more?.(); });
       // The cross: a bar to hold it by, one across for the hands, one for the knees

@@ -47,6 +47,7 @@ joe.data.role = 'witness';                // `data` is yours: notes of the game,
 Moods: calm happy angry scared sad tired hurt drunk. `goTo` opens doors and climbs stairs; without a way it goes as near as it can and is done after 5 to 20 s.
 **act**: eleven hundred movements, from `wave`, `knock` and `drink` to `salsa_dip` and `carry_wounded`: say what you want to see, `./gecam find somebody slips on ice --kind move --look`, or read all their names: `./gecam help moves`. Until the next order go on: sit sit_table crouch kneel lie
 prone surrender cower and all that `stays`. Waving and cheering go to whoever he looks at (`lookAt`), otherwise into the camera.
+One hears them as well, without another line: the knock when the knuckles are at the door, a laugh in his or her own voice. `act('knock', { on: door, silent: true })` where your game plays a sound of its own for it.
 
 **An interview**: `interview` holds the microphone out to him while he answers and takes it back for every line of hers; nobody wipes his nose while people talk with him.
 ```ts

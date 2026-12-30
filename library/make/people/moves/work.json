@@ -33,5 +33,9 @@
 {"name":"work_climb","raw":"new/work_climb"},
 {"name":"work_fix_on","raw":"new/work_fix_on","cut":true},
 {"name":"work_wipe_hands_rag","raw":"new/work_wipe_hands_rag","cut":true},
-{"name":"work_hit_thumb","raw":"new/work_hit_thumb"}
+{"name":"work_hit_thumb","raw":"new/work_hit_thumb"},
+{"name":"work_drive_peg","raw":"new/work_drive_peg"},
+{"name":"work_type_two_fingers","raw":"new/work_type_two_fingers","loop":true},
+{"name":"work_pretend","raw":"new/work_pretend"},
+{"name":"work_fuel_car","raw":"new/work_fuel_car"}
 ]

@@ -16,15 +16,16 @@ const WINDOW = ['look_closely', 'browse', 'fix_hair', 'rub_chin', 'straighten_ti
 const STEP = 1.2, PAVED = (z: number): boolean => z < 4.1 || z > 11.9;
 
 /**
- * Extras who are always on their way: out from behind the fronts, along the street, across it, a look into a shop window, and round a corner again, never twice the same way. They carry what a film studio carries about, greet whoever films them, and each other. Where a scene
+ * Extras who are always on their way: out from behind the fronts or out of a door, along the street, across it, a look into a shop window, and round a corner again, never twice the same way. They carry what a film studio carries about, greet whoever films them, and each other. Where a scene
  * is being played they go round it: every spot at which somebody of the lot stands is left alone, and so is the whole of a way that somebody walks. They are never there or gone before the visitor's eyes, and only while he is near.
- * `passers(g, lot)` is all there is to it; `many` people at a time, three if nothing is said.
+ * Besides them somebody on a bicycle comes by once a minute, round and round the block. `passers(g, lot)` is all there is to it; `many` people on foot at a time, three if nothing is said; `rider: false`: without the bicycle.
  */
-export function passers(g: Game, lot: Lot, o: { many?: number } = {}): { readonly people: readonly Person[]; stop(): void } {
+export function passers(g: Game, lot: Lot, o: { many?: number; rider?: boolean } = {}): { readonly people: readonly Person[]; stop(): void } {
   const rng = (g.rng as any as Random).fork('passers'), w = g.world as any, cam = g.cam as any, V = (x: number, z: number, y = 0): THREE.Vector3 => new THREE.Vector3(x, y, z), set = lot.sets.street!, [x0, z0] = [set.from[0] + 0.9, 1.75], NX = Math.floor((set.to[0] - 1.2 - x0) / STEP) + 1, NZ = Math.floor((14.3 - z0) / STEP) + 1, many = Math.min(4, o.many ?? 3);
   const X = (i: number): number => x0 + (i % NX) * STEP, Z = (i: number): number => z0 + Math.floor(i / NX) * STEP, at = (x: number, z: number): number => Math.max(0, Math.min(NX - 1, Math.round((x - x0) / STEP))) + NX * Math.max(0, Math.min(NZ - 1, Math.round((z - z0) / STEP)));
-  /** Behind the fronts: where nobody in the street sees them, and at which end of it one comes out. */
-  const WINGS = [{ in: V(-33.6, -2.6), gate: V(-37.2, 2.4) }, { in: V(-33.8, 17.4), gate: V(-37.2, 13.4) }, { in: V(21.6, -7.4), gate: V(20.2, 2.7) }, { in: V(16.2, 18.2), gate: V(20.4, 13.2) }];
+  /** Behind the fronts, where nobody in the street sees them, and at which end of it one comes out. And two doors: into the hotel, which is six feet deep, and into the bar. */
+  const WINGS: { in: THREE.Vector3; gate: THREE.Vector3; door?: boolean }[] = [{ in: V(-33.6, -2.6), gate: V(-37.2, 2.4) }, { in: V(-33.8, 17.4), gate: V(-37.2, 13.4) }, { in: V(21.6, -7.4), gate: V(20.2, 2.7) }, { in: V(16.2, 18.2), gate: V(20.4, 13.2) }];
+  for (const key of ['hotel_door', 'bar_door']) { const d = lot.spots[key]?.with.door; if (!d) continue; const n = d.frame.into.clone().setY(0).normalize(), p = d.position.clone(), s = lot.spots[key]!.at, side = Math.sign((s.x - p.x) * n.x + (s.z - p.z) * n.z) || 1; WINGS.push({ in: V(p.x - n.x * side * 1.45, p.z - n.z * side * 1.45), gate: V(p.x + n.x * side * 1.5, p.z + n.z * side * 1.5), door: true }); }
   /** Shop windows with something in them: where one stands, and which way one looks. */
   const LOOKS: readonly (readonly [number, number, number])[] = [[-26.4, 2.0, 0], [14.0, 2.0, 0], [7.2, 2.1, 0], [-0.3, 2.05, 0], [-34.0, 13.9, 180], [-16.8, 13.9, 180], [-11.4, 13.9, 180], [13.4, 13.9, 180]];
   let solid: Uint8Array | null = null; const walls = (): Uint8Array => { if (solid) return solid; solid = new Uint8Array(NX * NZ); for (let i = 0; i < solid.length; i++) { const x = X(i), z = Z(i), y = w.ground(x, z, 1).y; if (!w.free(x - 0.4, y + 0.3, z - 0.4, x + 0.4, y + 1.7, z + 0.4)) solid[i] = 1; } return solid; };
@@ -32,7 +33,7 @@ export function passers(g: Game, lot: Lot, o: { many?: number } = {}): { readonl
   /** Everything that is taken right now, as circles and strips. Somebody of the lot who stands or walks there is enough. */
   let zones: { ax: number; az: number; bx: number; bz: number; r: number }[] = [], zonesAt = -9;
   const taken = (): typeof zones => {
-    if (g.time - zonesAt < 0.4) return zones; zonesAt = g.time; zones = []; const others = g.people.all.filter((p) => !all.some((q) => q.p === p));
+    if (g.time - zonesAt < 0.4) return zones; zonesAt = g.time; zones = []; const others = g.people.all.filter((p) => p !== rider?.p && !all.some((q) => q.p === p));
     for (const s of spots) { const f = s.with.from as THREE.Object3D | undefined, t = s.with.to as THREE.Object3D | undefined, way = f?.isObject3D && t?.isObject3D, r = Math.max(s.room[0], way ? 1 : s.room[1]) / 2 + 0.7, a = way ? f!.position : s.at, b = way ? t!.position : s.at; if (others.some((p) => aside(p.position.x, p.position.z, a.x, a.z, b.x, b.z) < r)) zones.push({ ax: a.x, az: a.z, bx: b.x, bz: b.z, r }); }
     for (const p of others) zones.push({ ax: p.position.x, az: p.position.z, bx: p.position.x, bz: p.position.z, r: 0.9 }); return zones;
   };
@@ -50,7 +51,7 @@ export function passers(g: Game, lot: Lot, o: { many?: number } = {}): { readonl
     readonly id: string; p: Person | null = null; wing = 0; token = 0; /** Another one of them has stopped him for a moment. */ held = false; greeted = -99; private last = -1; private readonly dice: Random;
     constructor(id: string, wing: number) { this.id = id; this.wing = wing; this.dice = rng.fork(id); }
     come(): void {
-      const free = WINGS.map((q, i) => ({ q, i })).filter(({ q, i }) => hidden(q.in) && !all.some((o) => o !== this && o.p && o.wing === i)); if (!free.length) return; const { q, i } = free[Math.floor(this.dice.next() * free.length)]!; this.wing = i; const p = (this.p = g.people.add(this.id as any, { at: [q.in.x, q.in.z], facing: this.dice.range(0, 360) } as any)); this.dress(p);
+      const free = WINGS.map((q, i) => ({ q, i })).filter(({ q, i }) => !q.door && hidden(q.in) && !all.some((o) => o !== this && o.p && o.wing === i)); if (!free.length) return; const { q, i } = free[Math.floor(this.dice.next() * free.length)]!; this.wing = i; const p = (this.p = g.people.add(this.id as any, { at: [q.in.x, q.in.z], facing: this.dice.range(0, 360) } as any)); this.dress(p);
       const token = ++this.token, live = this.live(p), self = this; g.run(function* () { let v: any; for (;;) { if (self.token !== token || !p.alive) return; const r = live.next(v); if (r.done) return; v = yield r.value; } });
     }
     go(): void { this.token++; this.p?.remove(); this.p = null; }
@@ -78,21 +79,38 @@ export function passers(g: Game, lot: Lot, o: { many?: number } = {}): { readonl
     met = -99;
     private *live(p: Person): Generator<any, void, any> {
       yield this.dice.range(0.3, 5); for (;;) {
-        const from = WINGS[this.wing]!, to = (this.wing + 1 + Math.floor(this.dice.next() * (WINGS.length - 1))) % WINGS.length, end = WINGS[to]!, side = this.dice.next() < 0.5 ? 1 : -1, wild = this.dice.range(0.1, 0.7), field = new Random(Math.floor(this.dice.next() * 1e6)), waves = [field.range(0.2, 0.9), field.range(0, 6)], likes = (i: number): number => 1 + wild * (1 + Math.sin(X(i) * waves[0]! * 0.35 + waves[1]! + side * Z(i) * 0.5)) + (side > 0 === Z(i) < 8 ? 0 : 0.35);
-        const out = p.goTo([from.gate.x, from.gate.z], { near: 0.9, speed: this.errand.speed } as any); yield () => out.done || Math.hypot(p.position.x - from.gate.x, p.position.z - from.gate.z) < 1.3;
+        const from = WINGS[this.wing]!, open = WINGS.map((_, i) => i).filter((i) => i !== this.wing && !all.some((o) => o !== this && o.p && o.wing === i && WINGS[i]!.door) && !(WINGS[i]!.door && (busy(WINGS[i]!.gate.x, WINGS[i]!.gate.z) || busy(WINGS[i]!.in.x, WINGS[i]!.in.z, 1)))), to = open[Math.floor(this.dice.next() * open.length)]!, end = WINGS[to]!, side = this.dice.next() < 0.5 ? 1 : -1, wild = this.dice.range(0.1, 0.7), field = new Random(Math.floor(this.dice.next() * 1e6)), waves = [field.range(0.2, 0.9), field.range(0, 6)], likes = (i: number): number => 1 + wild * (1 + Math.sin(X(i) * waves[0]! * 0.35 + waves[1]! + side * Z(i) * 0.5)) + (side > 0 === Z(i) < 8 ? 0 : 0.35);
+        const out = p.goTo([from.gate.x, from.gate.z], { near: from.door ? 0.4 : 0.9, speed: this.errand.speed, shuts: !!from.door } as any); yield () => out.done || (!from.door && Math.hypot(p.position.x - from.gate.x, p.position.z - from.gate.z) < 1.3);
         // Now and then something in a window, and now and then he remembers something.
         const looks = !this.errand.runs && this.dice.next() < 0.6 ? LOOKS.filter((q) => !busy(q[0], q[1], 0.6) && !all.some((o) => o !== this && o.p && Math.hypot(o.p.position.x - q[0], o.p.position.z - q[1]) < 2)) : [], look = looks[Math.floor(this.dice.next() * looks.length)];
         if (look) { const there = V(look[0], look[1]); if (!(yield* this.reach(p, there, likes, true)) && !busy(look[0], look[1], 0.3)) { p.gait(null); yield p.face(look[2]); const full = p.holding('left') || p.holding('right') || this.errand.wears, what = full ? 'look_closely' : WINDOW[Math.floor(this.dice.next() * WINDOW.length)]!; yield p.act(what as any, { seconds: this.dice.range(2.5, 5) }); p.stop(); yield 0.3; p.gait(this.errand.gait as any); } }
         else if (!this.errand.runs && !this.errand.holds && this.dice.next() < 0.45) { const stop = V(this.dice.range(-30, 14), this.dice.next() < 0.5 ? 3.3 : 12.7); if (!busy(stop.x, stop.z, 0.5) && !(yield* this.reach(p, stop, likes, true))) { p.gait(null); yield p.act(ANYWHERE[Math.floor(this.dice.next() * ANYWHERE.length)]! as any, { seconds: 2.4 }); p.stop(); p.gait(this.errand.gait as any); } }
-        yield* this.reach(p, end.gate, likes, false); this.wing = to; const home = p.goTo([end.in.x + this.dice.range(-0.5, 0.5), end.in.z + this.dice.range(-0.5, 0.5)], { near: 0.5, speed: this.errand.speed } as any); yield home; yield this.dice.range(1.5, 7); if (hidden(p.position)) this.dress(p);
+        yield* this.reach(p, end.gate, likes, !!end.door); if (end.door && (busy(end.gate.x, end.gate.z) || busy(end.in.x, end.in.z, 0.5))) continue; /* somebody plays there now: another way then */ this.wing = to; const r = end.door ? 0 : 0.5, home = p.goTo([end.in.x + this.dice.range(-r, r), end.in.z + this.dice.range(-r, r)], { near: end.door ? 0.3 : 0.5, speed: this.errand.speed, shuts: !!end.door } as any); yield home; if (end.door) yield p.face(this.dice.range(0, 360)); yield this.dice.range(1.5, 7); if (hidden(p.position)) this.dress(p);
       }
     }
     /** To a place in the street, and round whatever comes in the way of it. */
     private *reach(p: Person, to: THREE.Vector3, likes: (i: number) => number, stops: boolean): Generator<any, boolean, any> { for (let tries = 0; tries < 6; tries++) if (!(yield* this.along(p, route(p.position, to, likes), stops))) return false; return true; }
   }
+  /** Round the block, again and again: along the street, up Route 9, behind the fronts and in again at the other end. For her the street is a road and nothing else. */
+  const TOUR: readonly (readonly [number, number])[] = [[-33, 8], [-12, 8], [13, 8], [23.5, 6.8], [25.5, -5], [22.5, -13.6], [9, -15], [-12, -14.6], [-30, -14.6], [-39.4, -12.4], [-40.4, -3], [-39.8, 4.2]];
+  class Rider {
+    p: Person | null = null; private bike: THREE.Object3D | null = null; private token = 0; private readonly dice = rng.fork('rider'); private met = -99;
+    come(): void {
+      const me = g.player.position, far = TOUR.map((q, i) => ({ q: V(q[0], q[1]), i })).filter(({ q }) => Math.hypot(q.x - me.x, q.z - me.z) > 13 && hidden(q) && !busy(q.x, q.z)); if (!far.length) return; const { q, i } = far[Math.floor(this.dice.next() * far.length)]!, next = TOUR[(i + 1) % TOUR.length]!, facing = (Math.atan2(next[0] - q.x, -(next[1] - q.z)) * 180) / Math.PI;
+      const p = (this.p = g.people.add('woman_blue_blouse' as any, { at: [q.x, q.z], facing } as any)), bike = (this.bike = g.props.add('bicycle_city' as any, { at: [q.x, q.z], facing } as any)), token = ++this.token, live = this.live(p, bike, i + 1), self = this; g.run(function* () { let v: any; for (;;) { if (self.token !== token || !p.alive) return; const r = live.next(v); if (r.done) return; v = yield r.value; } });
+    }
+    go(): void { this.token++; this.p?.remove(); if (this.bike) g.world.remove(this.bike); this.p = this.bike = null; }
+    private *live(p: Person, bike: THREE.Object3D, from: number): Generator<any, void, any> {
+      yield (p as any).ride(bike, 'driver', { climbs: false }); for (let i = from; ; i++) {
+        const [x, z] = TOUR[i % TOUR.length]!, off = i % TOUR.length < 3 ? this.dice.range(-0.7, 0.7) : 0, speed = this.dice.range(3.1, 4.3), way = p.goTo([x, z + off], { near: 2, speed } as any), t0 = g.time; if (i % TOUR.length === 1 && this.dice.next() < 0.4) g.run(function* () { yield 1.2; if (p.alive) p.act('ride_no_hands' as any, { seconds: 3.5 }); });
+        yield () => { const me = g.player.position; if (g.time > this.met + 30 && p.position.distanceTo(me) < 7) { this.met = g.time; p.lookAt(g.player as any); g.run(function* () { yield 1.6; if (p.alive) p.lookAt(null); }); } return way.done || Math.hypot(p.position.x - x, p.position.z - z - off) < 3.4 || g.time - t0 > 45; };
+      }
+    }
+  }
+  const rider = o.rider === false ? null : new Rider();
   const ids = Object.keys(ERRANDS), first = Math.floor(rng.next() * ids.length); for (let i = 0; i < many; i++) all.push(new Walker(ids[(first + i) % ids.length]!, i)); let look = 0, over = false;
-  (g as any).engine.use('passers-by', { step() { if (over || g.time < look) return; look = g.time + 0.7; const here = near(); for (const q of all) { if (!q.p && here && g.time > 0.6) { q.come(); break; } else if (q.p && (!q.p.alive || (!here && hidden(q.p.position)))) q.go(); } } }, 5.3);
-  return { get people() { return all.flatMap((q) => (q.p ? [q.p] : [])); }, stop() { over = true; for (const q of all) q.go(); } };
+  (g as any).engine.use('passers-by', { step() { if (over || g.time < look) return; look = g.time + 0.7; const here = near(); for (const q of all) { if (!q.p && here && g.time > 0.6) { q.come(); break; } else if (q.p && (!q.p.alive || (!here && hidden(q.p.position)))) q.go(); } if (rider && !rider.p) { if (here && g.time > 3) rider.come(); } else if (rider?.p && (!rider.p.alive || (!here && hidden(rider.p.position)))) rider.go(); } }, 5.3);
+  return { get people() { return [...all.flatMap((q) => (q.p ? [q.p] : [])), ...(rider?.p ? [rider.p] : [])]; }, stop() { over = true; for (const q of all) q.go(); rider?.go(); } };
 }
 /** How far a point is from a line. */
 const aside = (x: number, z: number, ax: number, az: number, bx: number, bz: number): number => { const dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz, u = l2 > 1e-4 ? Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2)) : 0; return Math.hypot(x - ax - dx * u, z - az - dz * u); };

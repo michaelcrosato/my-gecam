@@ -11,7 +11,7 @@ const place = (o: THREE.Object3D): THREE.Vector3 => o.getWorldPosition(V(0, 0, 0
 const ahead = (t: Take, p: Person): number => { const h = (t.spot.facing * Math.PI) / 180; return (p.position.x - t.spot.at.x) * Math.sin(h) - (p.position.z - t.spot.at.z) * Math.cos(h); };
 const near = (p: Person, q: { x: number; z: number }): number => Math.hypot(p.position.x - q.x, p.position.z - q.z);
 /** The voice of the lot: somebody with a megaphone, whom nobody has ever seen. */
-const voice = (t: Take, text: string): any => t.g.sound.speak(text, { voice: 'man_gravel', radio: 'megaphone', at: t.at(-7, -7, 3), name: 'Megaphone' } as any);
+const VOICE = (t: Take): any => ({ voice: 'man_gravel', radio: 'megaphone', at: t.at(-7, -7, 3), name: 'Megaphone' });
 /** A thing that this spot keeps from take to take. */
 const thing = (t: Take, name: string, id: string, at: THREE.Vector3): THREE.Object3D => (t.keep[name] ??= t.prop(id, { at: at.toArray() }));
 /** Light where a film would put it: against the afternoon sun a room with a bulb in it is a black hole. It stays for as long as the spot plays. */
@@ -37,7 +37,7 @@ const FAMOUS: Scene = {
   *play(t) {
     const { a } = t, one = t.at(0, -3.4), two = t.at(0, 2.4), sees = function* (from: number, long: number): Generator<any, void, any> { yield () => ahead(t, a) > from; a.lookAt(you(t)); yield long; a.lookAt(null); };
     let way = a.goTo(t.at(0, 3.4)); yield* sees(-1.1, 0.8); yield () => ahead(t, a) > 1.2 || way.done; a.stop(); yield 0.5; a.lookAt(you(t)); yield 0.9; a.lookAt(null); a.gait('rushed'); yield a.goTo(one);
-    a.gait('cool'); way = a.goTo(two); yield* sees(-1.4, 1.1); yield way; a.gait('rushed'); yield a.goTo(one); a.gait('strut'); way = a.goTo(two); yield* sees(-1.6, 1.5); a.gait(null); yield a.act('trip'); yield 0.4; a.lookAt(you(t)); yield a.face(you(t).position); yield 0.7; yield a.act('bow_grand'); a.lookAt(null);
+    a.gait('cool'); way = a.goTo(two); yield* sees(-1.4, 1.1); yield way; a.gait('rushed'); yield a.goTo(one); a.gait('strut'); way = a.goTo(two); yield* sees(-2.9, 1.7); yield () => ahead(t, a) > -1.5 || way.done; const over = a.act('trip'); yield 0.5; a.gait(null); yield over; yield 0.3; a.lookAt(you(t)); yield a.face(you(t).position); yield 0.7; yield a.act('bow_grand'); a.lookAt(null);
   },
 };
 /** Two come towards each other, and both step aside to the same side. Three times. There is only one way out. */
@@ -45,8 +45,8 @@ const PAVEMENT: Scene = {
   title: 'Excuse me', moves: 'whirl_round step_sideways chuckle', people: 2, cast: [null, 'woman_brown_jacket'], marks: [[0, -4.6], [0, 4.6, 180]], code: "yield joe.act('whirl_round', { with: june })",
   *play(t) {
     const { a, b } = t, x = a.goTo(t.at(0, -0.62), { near: 0.1 }); yield b.goTo(t.at(0, 0.62), { near: 0.1 }); yield x; a.lookAt(b); b.lookAt(a);
-    for (const side of [0.42, -0.42, 0.42]) { const p = a.goTo(t.at(side, -0.62), { facing: b, near: 0.08 } as any); yield 0.12; yield b.goTo(t.at(side, 0.62), { facing: a, near: 0.08 } as any); yield p; yield 0.1; }
-    yield 0.35; yield b.act('chuckle'); yield a.act('whirl_round', { with: b }); a.lookAt(null); b.lookAt(null); const p = a.goTo(t.at(0, 4.6)); yield b.goTo(t.at(0, -4.6)); yield p;
+    for (const side of [0.42, -0.42, 0.42]) { const p = a.goTo(t.at(side, -0.62), { facing: b, near: 0.1, speed: 1.3 } as any); yield 0.12; const q = b.goTo(t.at(side, 0.62), { facing: a, near: 0.1, speed: 1.3 } as any); yield () => p.done && q.done; }
+    yield 0.25; b.act('chuckle'); yield 1.5; yield a.act('whirl_round', { with: b }); a.lookAt(null); b.lookAt(null); const p = a.goTo(t.at(0, 4.6)); yield b.goTo(t.at(0, -4.6)); yield p;
   },
 };
 /** She carries a suitcase, and he will not have it. */
@@ -74,7 +74,7 @@ const LIFT: Scene = {
 const CASUAL: Scene = {
   title: 'More casual', moves: 'lean arms_folded hands_in_pockets tip_back', people: 1, cast: ['woman_brown_jacket'], marks: [[0.45, -0.1]], most: 50,
   *play(t) {
-    const { a } = t; yield voice(t, 'Lean on the wall, please.'); const l = a.act('lean', { seconds: 40 }); yield 2.2; a.lookAt(you(t)); yield 0.8; yield voice(t, 'More casual.'); a.lookAt(null); a.act('arms_folded', { seconds: 30 }); yield 1.8; a.lookAt(you(t)); yield 0.5; yield voice(t, 'More.'); a.lookAt(null); a.act('hands_in_pockets', { seconds: 30 }); yield 1.7; a.lookAt(you(t)); yield 0.6; yield voice(t, 'Perfect. And now without the wall.'); void l;
+    const { a } = t; yield (t.g as any).sound.speak('Lean on the wall, please.', VOICE(t)); const l = a.act('lean', { seconds: 40 }); yield 2.2; a.lookAt(you(t)); yield 0.8; yield (t.g as any).sound.speak('More casual.', VOICE(t)); a.lookAt(null); a.act('arms_folded', { seconds: 30 }); yield 1.8; a.lookAt(you(t)); yield 0.5; yield (t.g as any).sound.speak('More.', VOICE(t)); a.lookAt(null); a.act('hands_in_pockets', { seconds: 30 }); yield 1.7; a.lookAt(you(t)); yield 0.6; yield (t.g as any).sound.speak('Perfect. And now without the wall.', VOICE(t)); void l;
     yield 0.9; a.lookAt(null); a.stop(); yield a.goTo(t.at(0.2, 0.7), { near: 0.12 }); yield a.face(t.turn(0)); a.lookAt(you(t)); yield 0.6; yield a.act('tip_back'); yield 1.1; a.lookAt(null);
   },
 };
@@ -97,26 +97,35 @@ const CHASE: Scene = {
 };
 /** Somebody has thrown away the best film they ever made. Nobody must know that she knows. */
 const REEL: Scene = {
-  title: 'Reel four', moves: 'glance_about pick_up examine walk_proud', people: 1, cast: ['woman_skirt_suit'], marks: [[-2.6, -0.9, 60]], most: 50,
-  ready(t) { const o = thing(t, 'reel', 'film_reel', t.at(0, 1.35, 1.0)); if (!(o as any).parent?.isScene) t.a.hold(null, 'right'); t.g.scene.add(o); o.position.copy(t.at(0.05, 1.3, 1.12)); o.rotation.set(0.5, 0.4, 0); },
+  title: 'Reel four', moves: 'glance_about pick_up examine hush walk_proud', people: 1, cast: ['woman_skirt_suit'], marks: [[-2.6, -0.9, 60]], most: 50,
+  ready(t) { const o = thing(t, 'reel', 'film_reel', t.at(0, 1.35, 1.0)); if (!(o as any).parent?.isScene) t.a.hold(null, 'right'); t.g.scene.add(o); o.position.copy(t.at(0.05, 1.3, 1.12)); o.rotation.set(0.5, 0.4, 0); light(t, { kind: 'spot', lm: 170000, kelvin: 5200, angle: 58, soft: 0.8, radius: 0.25 }, t.at(3.7, -1.7, 3.5), t.at(-0.4, 0.4, 1)); },
   *play(t) {
-    const { a } = t; yield a.goTo(t.at(0, 0.1), { near: 0.12 }); a.act('glance_about', { seconds: 2.6 }); yield 2.7; yield a.act('pick_up', { on: t.keep.reel }); yield a.act('examine'); a.lookAt(you(t)); yield 0.8; a.lookAt(null); a.gait('proud'); yield a.goTo(t.at(-2.6, -0.9), { near: 0.25 });
+    const { a } = t; yield a.goTo(t.at(0, 0.1), { near: 0.12 }); a.act('glance_about', { seconds: 2.6 }); yield 2.7; yield a.act('pick_up', { on: t.keep.reel }); yield a.act('examine'); a.lookAt(you(t)); yield 0.7; yield a.face(you(t).position); yield a.act('hush'); yield 0.2; yield a.say('You have not seen me.'); yield 0.3; a.lookAt(null); a.gait('proud'); yield a.goTo(t.at(-2.6, -0.9), { near: 0.25 });
   },
 };
 /** He has come to see the sights, and they are all up there. */
 const TOURIST: Scene = {
-  title: 'Mind the lamp', moves: 'walk_looking_up hit_head no_harm', people: 1, cast: ['man_checked_shirt'], marks: [[-2.9, -0.35, -100]], most: 40, code: "joe.gait('looking_up'); joe.goTo([0, 3])",
+  title: 'Mind the lamp', moves: 'walk_looking_up hit_head no_harm', people: 2, cast: ['man_checked_shirt', 'police_patrol'], marks: [[-2.9, -0.35, -100], [1.5, -0.95, 20]], most: 40, code: "joe.gait('looking_up'); joe.goTo([0, 3])",
   *play(t) {
-    const { a } = t, post = place(t.with.post), side = post.clone().sub(a.position).setY(0).normalize(), on = V(-side.z, 0, side.x), face = (t.keep.face ??= new THREE.Object3D()) as THREE.Object3D; face.position.copy(post).setY(t.spot.at.y + 1.68); face.updateMatrixWorld(); a.gait('looking_up'); const way = a.goTo(post, { near: 0.33, speed: 0.75 }); yield () => way.done || near(a, post) < 0.42; const hit = a.act('hit_head'); (t.g as any).sound.contact('hit', 'metal', post.clone().setY(t.spot.at.y + 1.6), 0.7); a.gait(null); yield hit; a.lookAt(face); yield a.face(post); yield 0.4; a.act('no_harm'); yield a.say('Oh. I beg your pardon.'); yield 0.3; a.gait('looking_up'); a.lookAt(null); yield a.goTo(post.clone().addScaledVector(side, 0.3).addScaledVector(on, 0.75), { speed: 0.9 }); const off = a.goTo(post.clone().addScaledVector(side, 2.6), { speed: 0.75 }); yield 0.9; a.lookAt(face); yield 0.9; a.lookAt(null); yield off; a.gait(null);
+    const { a, b } = t, post = place(t.with.post), side = post.clone().sub(a.position).setY(0).normalize(), on = V(-side.z, 0, side.x), face = (t.keep.face ??= new THREE.Object3D()) as THREE.Object3D; face.position.copy(post).setY(t.spot.at.y + 1.68); face.updateMatrixWorld(); a.gait('looking_up'); const way = a.goTo(post, { near: 0.33, speed: 0.75 }); yield () => way.done || near(a, post) < 0.42; const hit = a.act('hit_head'); (t.g as any).sound.contact('hit', 'metal', post.clone().setY(t.spot.at.y + 1.6), 0.7); a.gait(null); yield 0.35; b.lookAt(a); yield hit; a.lookAt(face); yield a.face(post); yield 0.4; a.act('no_harm'); yield a.say('Oh. I beg your pardon.'); yield 0.3; a.gait('looking_up'); a.lookAt(null); yield a.goTo(post.clone().addScaledVector(side, 0.3).addScaledVector(on, 0.75), { speed: 0.9 }); const off = a.goTo(post.clone().addScaledVector(side, 2.6), { speed: 0.75 }); yield 0.9; a.lookAt(face); yield 0.9; a.lookAt(null); b.lookAt(face); yield 1; b.lookAt(null); yield off; a.gait(null);
   },
 };
-/** She has all the time in the world. They have a mirror each. */
-const GLASS: Scene = {
-  title: 'Both sides of the glass', moves: 'wash_window wipe_window knock point_at thumbs_up', people: 2, cast: ['grandfather', 'woman_cardigan'], marks: [[0.3, -0.1], [-0.6, 1.75, 180]], most: 60,
+/** He is on his way home from the bar, and there is nothing the matter with him. Nothing at all. */
+const SOBER: Scene = {
+  title: 'Good evening, officer', moves: 'walk_sober walk_drunk straighten_tie casual_salute lose_balance', people: 2, cast: ['man_checked_shirt', 'police_patrol'], marks: [[-3.3, -0.2, -100], [0.4, -0.95, 10]], most: 60, code: "joe.gait('sober'); joe.goTo([0, 5])",
   *play(t) {
-    const { a, b } = t, pane = t.with.window as THREE.Object3D, spot = t.at(0.05, 0.86, 1.45), back = (t.keep.back ??= Object.assign(new THREE.Object3D(), { userData: { size: pane.userData.size } })) as THREE.Object3D; back.position.copy(pane.position).add(V(0, 0, -0.08)); back.rotation.y = pane.rotation.y + Math.PI; back.updateMatrixWorld(true);
-    b.act('read_paper', { seconds: 60 }); yield a.act('wipe_window', { on: pane, seconds: 4 }); a.lookAt(spot); yield a.act('look_closely', { seconds: 2.4 }); yield a.act('wipe_window', { on: pane, seconds: 2.4 }); yield 0.4; yield a.act('knock', { on: pane }); b.lookAt(a); a.lookAt(b); yield 0.7; yield a.pointAt(spot, { seconds: 1.5 });
-    b.stop(); b.lookAt(spot); const x = b.act('wash_window', { on: back }); yield 1.2; a.lookAt(b); const y = a.act('wipe_window', { on: pane }); yield x; yield y; b.lookAt(a); a.lookAt(b); yield 0.5; const z = a.act('thumbs_up'); yield 0.6; yield b.act('thumbs_up'); yield z; a.lookAt(null); b.lookAt(null);
+    const { a, b } = t, h = (t.spot.facing * Math.PI) / 180, left = (): number => -(Math.cos(h) * (a.position.x - t.spot.at.x) + Math.sin(h) * (a.position.z - t.spot.at.z)); a.gait('drunk'); let way = a.goTo(t.at(-1.3, -0.05), { near: 0.2 }); yield () => left() > -2 || way.done; b.lookAt(a); yield way; a.lookAt(b); yield 0.6; a.act('straighten_tie'); a.gait(null); yield 2.2;
+    a.lookAt(null); a.gait('sober'); way = a.goTo(t.at(1.6, -0.02), { near: 0.2 }); yield () => left() > -0.45 || way.done; a.lookAt(b); a.act('casual_salute'); yield a.say('Good evening, officer.'); a.lookAt(null); yield () => left() > 1.2 || way.done; b.lookAt(null); yield way; yield 0.25; const lost = a.act('lose_balance'); yield 1; b.lookAt(a); yield b.face(a.position); yield lost; a.lookAt(b); yield 0.2; a.act('casual_salute'); yield 1.4;
+    a.lookAt(null); a.goTo(t.at(4.6, -0.2)); yield 1.5; yield b.act('shake_head'); b.lookAt(you(t)); yield 1; b.lookAt(null);
+  },
+};
+/** There is a spot on the glass, and it is on the other side. */
+const GLASS: Scene = {
+  title: 'Both sides of the glass', moves: 'wipe_window look_closely knock point_at thumbs_up read_paper', people: 2, cast: ['grandfather', 'woman_cardigan'], marks: [[-0.55, 0.0], [0.45, 1.75, 180]], most: 60, code: "yield joe.act('wipe_window', { on: window })",
+  *play(t) {
+    const { a, b } = t, pane = t.with.window as THREE.Object3D, spot = t.at(-0.15, 0.86, 1.42), back = (t.keep.back ??= Object.assign(new THREE.Object3D(), { userData: { size: pane.userData.size } })) as THREE.Object3D; back.position.copy(pane.position).add(V(0, 0, -0.08)); back.rotation.y = pane.rotation.y + Math.PI; back.updateMatrixWorld(true);
+    b.act('read_paper', { seconds: 60 }); yield a.act('wipe_window', { on: pane, seconds: 3.4 }); a.lookAt(spot); yield a.act('look_closely', { seconds: 2.2 }); yield a.act('wipe_window', { on: pane, seconds: 2.4 }); yield 0.3; yield a.act('knock', { on: pane }); b.lookAt(a); a.lookAt(b); yield 0.7; yield a.pointAt(spot, { seconds: 1.4 });
+    b.stop(); b.lookAt(spot); yield b.goTo(t.at(0.22, 1.5), { near: 0.1 }); const x = b.act('wipe_window', { on: back }); yield 1.1; a.lookAt(b); const y = a.act('wipe_window', { on: pane }); yield x; yield y; b.lookAt(a); a.lookAt(b); yield 0.4; const z = a.act('thumbs_up'); yield 0.6; yield b.act('thumbs_up'); yield z; a.lookAt(null); b.lookAt(null);
   },
 };
 /** He has had enough. He has not had enough. */
@@ -165,6 +174,15 @@ const DROPPED: Scene = {
     const come = b.goTo(t.at(0.05, 0.4), { near: 0.2, speed: 1.6 }); yield 0.5; a.lookAt(b); yield 0.6; a.lookAt(null); a.gait('followed'); way = a.goTo(t.at(0, -2.4)); yield come; b.goTo(t.at(0.05, -0.35), { near: 0.2, speed: 1.6 }); yield 0.5; a.lookAt(b); yield 0.5; a.lookAt(null); a.gait('panic'); way = a.goTo(far, { run: true }); yield 1.1;
     b.lookAt(o); yield 0.6; b.lookAt(you(t)); yield 0.3; b.act('shrug'); yield way; a.gait('nervous'); yield 0.5; b.lookAt(a); yield a.goTo(t.at(0, -1.45), { near: 0.15, speed: 1.1 }); a.gait(null); a.face(b.position); a.lookAt(b); a.act('surrender'); yield b.face(a.position); yield 0.7; yield b.say('You dropped this.'); yield 0.3; a.stop(); a.lookAt(o); yield a.act('pat_pockets');
     yield b.act('hand_over', { with: a }); a.lookAt(b); yield a.act('relief'); a.lookAt(null); b.lookAt(null);
+  },
+};
+/** Two who want something, at so much an hour. */
+const DUCKS: Scene = {
+  title: 'More ducks', moves: 'protest nod', people: 2, cast: ['man_denim_jacket', 'man_heavy_coat'], marks: [[0.05, 4.2, 180], [0.05, -4.4, 0]], most: 60, code: "joe.act('protest', { seconds: 9 }); joe.goTo([0, 5])",
+  ready(t) { const more = (t.keep.more ??= t.prop('protest_sign', { at: t.at(0, 4).toArray(), words: 'MORE DUCKS' })), less = (t.keep.less ??= t.prop('protest_sign', { at: t.at(0, -4.2).toArray(), words: 'FEWER DUCKS' })); for (const p of [t.a, t.b]) { p.hold(null, 'right'); p.hold(null, 'left'); } t.a.hold(more); t.b.hold(less); },
+  *play(t) {
+    const { a, b } = t, { more, less } = t.keep, all = [a, b], up = (): void => { for (const p of all) p.act('protest', { seconds: 30 }); }; up(); const x = a.goTo(t.at(0.05, 0.7), { near: 0.12 }); yield b.goTo(t.at(0.05, -0.7), { near: 0.12 }); yield x; for (const p of all) p.stop(); a.lookAt(less); b.lookAt(more); yield 1.6; const f = a.face(you(t).position); yield b.face(you(t).position); yield f; for (const p of all) p.lookAt(you(t)); up(); yield 2.6; for (const p of all) p.stop();
+    a.lookAt(more); yield 0.9; a.lookAt(less); yield 1; a.lookAt(b); b.lookAt(a); yield 0.4; yield a.say('Are we for it or against it?'); yield 0.7; yield b.say('Until six.'); yield 0.5; yield a.act('nod'); for (const p of all) p.lookAt(null); up(); const y = a.goTo(t.at(0.35, -5.4)); yield 0.5; yield b.goTo(t.at(-0.35, -5.6)); yield y;
   },
 };
 /** It rings, and nobody is there but him. And you. */
@@ -226,7 +244,7 @@ const THE_RIGHT_PLACE: Scene = {
 
 /** She wants to go to the hotel. So does he, he has just come from there. */
 const TAXI: Scene = {
-  title: 'To the hotel, please', moves: 'hail_taxi get_in_back get_out_back get_in wave', people: 2, cast: ['woman_long_hair', 'man_grey_jacket'], marks: [[0, 0.1, 60], [-15.2, -8.0, 160]], most: 95, code: "yield june.ride(taxi, 'back_right')",
+  title: 'To the hotel, please', moves: 'hail_taxi get_in_back get_out_back get_in wave', people: 2, cast: ['woman_long_hair', 'man_balding'], marks: [[0, 0.1, 60], [-15.2, -8.0, 160]], most: 95, code: "yield june.ride(taxi, 'back_right')",
   ready(t) { const { car } = t.with, h = (t.keep.home ??= { at: car.position.clone(), facing: car.heading }); if (car.position.distanceTo(h.at) > 0.2) car.place(h.at, h.facing); },
   *play(t) {
     const { a, b } = t, { car } = t.with, h = t.keep.home, dir = V(Math.sin((h.facing * Math.PI) / 180), 0, -Math.cos((h.facing * Math.PI) / 180)), stop = h.at.clone().addScaledVector(dir, ((t.spot.at.x - 4.2 - h.at.x) * dir.x)); a.lookAt(car.position); a.act('hail_taxi'); yield 1.8; b.lookAt(a); yield 0.6; const sits = b.ride(car); yield 1.4; a.act('hail_taxi'); yield sits; b.lookAt(null); yield 0.3;
@@ -237,10 +255,10 @@ const TAXI: Scene = {
 // ---------------------------------------------------------------------------------------------- to walk on, over, under and against
 /** Anybody can walk angrily. The hard one comes last. */
 const JUST_WALK: Scene = {
-  title: 'And now just walk', moves: 'walk_angry walk_sad walk_elated walk_silly scratch_head megaphone', people: 2, cast: ['man_diamond_sweater', 'woman_short_blond'], marks: [[0.1, -2.6], [1.7, 5.0, -160]], most: 80, code: "joe.gait('angry'); joe.goTo([0, 5])",
+  title: 'And now just walk', moves: 'walk_angry walk_sad walk_elated walk_silly scratch_head megaphone', people: 4, cast: ['man_diamond_sweater', 'woman_short_blond'], marks: [[0.1, -2.4], [0.2, 3.05, 165], [0.2, -6.4, 0], [0.2, -7.5, 0]], most: 80, code: "joe.gait('angry'); joe.goTo([0, 5])",
   *play(t) {
-    const { a, b } = t, tell = function* (what: string): Generator<any, void, any> { b.act('megaphone', { seconds: 1.6 }); yield 0.4; yield b.say(what, { loud: true }); }, one = t.at(0.1, -2.4), two = t.at(0.1, 3.5); b.lookAt(a);
-    yield* tell('Angry!'); a.gait('angry'); yield a.goTo(two); a.gait(null); a.lookAt(b); yield* tell('Sad!'); a.lookAt(null); a.gait('sad'); yield a.goTo(t.at(0.1, 0.6)); yield* tell('In love!'); a.gait('elated'); yield a.goTo(one); a.gait(null); a.lookAt(b); yield 0.2; yield* tell('And now just walk.'); a.lookAt(null); yield 0.8;
+    const { a, b } = t, up = (): void => { b.act('megaphone', { seconds: 1.6 }); }, one = t.at(0.1, -2.2), two = t.at(0.1, 1.7); b.lookAt(a);
+    up(); yield 0.4; yield b.say('Angry!', { loud: true }); a.gait('angry'); yield a.goTo(two); a.gait(null); a.lookAt(b); up(); yield 0.4; yield b.say('Sad!', { loud: true }); a.lookAt(null); a.gait('sad'); yield a.goTo(t.at(0.1, 0.1)); up(); yield 0.4; yield b.say('In love!', { loud: true }); a.gait('elated'); yield a.goTo(one); a.gait(null); a.lookAt(b); yield 0.2; up(); yield 0.4; yield b.say('And now just walk.', { loud: true }); a.lookAt(null); yield 0.8;
     yield a.goTo(t.at(0.1, -1.5), { near: 0.1 }); yield 0.4; a.lookAt(t.at(0.1, -0.9, 0)); yield 0.9; a.gait('silly'); yield a.goTo(t.at(0.1, 1.3), { near: 0.15 }); yield 0.7; a.gait(null); a.lookAt(null); yield 0.3; yield a.act('scratch_head'); a.lookAt(b); yield a.say('How does it go again?'); yield 0.5; yield b.act('facepalm'); a.lookAt(null); b.lookAt(null);
   },
 };
@@ -248,8 +266,8 @@ const JUST_WALK: Scene = {
 const PARADE: Scene = {
   title: 'Next, please', moves: 'walk_strut walk_cowboy walk_belly_first walk_tiny_steps', people: 4, cast: ['man_diamond_sweater', 'woman_short_blond', 'man_balding', 'woman_cardigan'], marks: [[0.1, -4.4], [0.1, -5.5], [0.1, -6.6], [0.1, -7.6]], most: 60, code: "joe.gait('cowboy'); joe.goTo([0, 6])",
   *play(t) {
-    const how = ['cowboy', 'strut', 'belly', 'tiny_steps'] as const, all = [t.a, t.b, t.c, t.d], ways: any[] = []; for (const [i, p] of all.entries()) { p.gait(how[i]!); ways.push(p.goTo(t.at(0.1 + (i % 2 ? 0.45 : 0), 5.4 - i * 1.15), { near: 0.25 })); yield 2.2; }
-    for (const w of ways) yield w; for (const p of all) { p.gait(null); p.face(you(t).position); p.lookAt(you(t)); } yield 1.8; const [a, , , d] = all; d!.lookAt(a!); yield 0.7; for (const p of all) p.lookAt(null);
+    const how = ['cowboy', 'strut', 'belly', 'tiny_steps'] as const, all = [t.a, t.b, t.c, t.d], ways: any[] = []; for (const [i, p] of all.entries()) { p.gait(how[i]!); ways.push(p.goTo(t.at(0.1 + (i % 2 ? 0.45 : 0), 3.2 - i * 1.15), { near: 0.25 })); yield 2.2; }
+    for (const w of ways) yield w; yield 0.6; for (const p of all) { p.gait(null); p.face(you(t).position); p.lookAt(you(t)); } yield 1.8; const [a, , , d] = all; d!.lookAt(a!); yield 0.7; for (const p of all) p.lookAt(null);
   },
 };
 /** They run for their lives. Whoever they run from is out of breath. */
@@ -282,8 +300,8 @@ const WIND: Scene = {
   title: 'More wind', moves: 'walk_against_wind stumble brush_front', people: 1, cast: ['woman_leather_jacket'], marks: [[0, -3.2]], most: 50, code: "joe.gait('wind'); joe.goTo([0, 4])",
   ready(t) { (t.with.fan as THREE.Object3D).userData.blows = 1; },
   *play(t) {
-    const { a } = t, fan = t.with.fan as THREE.Object3D, g = t.g as any; fan.userData.blows = 2.2; const blow = g.sound.play('wind_howl', { at: place(fan) }); try { yield 0.7; a.gait('wind'); const way = a.goTo(t.at(0, 2.6)); yield () => ahead(t, a) > -1.2 || way.done; voice(t, 'More wind!'); fan.userData.blows = 3.4; yield () => ahead(t, a) > 0.9 || way.done; fan.userData.blows = 0; } finally { blow.stop(0.4); } const s = a.act('stumble'); a.gait(null); yield s;
-    yield 0.4; a.lookAt(place(fan)); yield 0.8; yield voice(t, 'Cut. Who turned it off?'); a.lookAt(you(t)); yield 0.6; a.act('brush_front'); yield 1.8; a.lookAt(null); fan.userData.blows = 1;
+    const { a } = t, fan = t.with.fan as THREE.Object3D, g = t.g as any; fan.userData.blows = 2.2; const blow = g.sound.play('wind_howl', { at: place(fan) }); try { yield 0.7; a.gait('wind'); const way = a.goTo(t.at(0, 2.6)); yield () => ahead(t, a) > -1.2 || way.done; (t.g as any).sound.speak('More wind!', VOICE(t)); fan.userData.blows = 3.4; yield () => ahead(t, a) > 0.9 || way.done; fan.userData.blows = 0; } finally { blow.stop(0.4); } const s = a.act('stumble'); a.gait(null); yield s;
+    yield 0.4; a.lookAt(place(fan)); yield 0.8; yield (t.g as any).sound.speak('Cut. Who turned it off?', VOICE(t)); a.lookAt(you(t)); yield 0.6; a.act('brush_front'); yield 1.8; a.lookAt(null); fan.userData.blows = 1;
   },
 };
 /** It rains when it is told to, and not a moment sooner. */
@@ -291,13 +309,13 @@ const RAIN: Scene = {
   title: 'And... rain!', moves: 'open_umbrella close_umbrella look_up shield_from_rain', people: 1, cast: ['woman_leather_jacket'], marks: [[0.2, -1.7]], most: 60, code: "joe.hold('umbrella'); yield joe.act('open_umbrella')",
   ready(t) { const o = thing(t, 'umbrella', 'umbrella', t.at(0.2, -1.5)); (o as any).userData.work?.(0); if (t.a.holding('right') !== o) { t.a.hold(null, 'right'); t.a.hold(o, 'right'); } },
   *play(t) {
-    const { a } = t, g = t.g as any, pipe = place(t.with.rain); yield a.goTo(t.at(0.1, 0.5), { near: 0.15 }); yield voice(t, 'And... rain!'); a.act('look_up', { seconds: 1.4 }); yield 1.5; yield a.act('open_umbrella'); yield 1.4; a.lookAt(pipe); yield 1; yield voice(t, 'Rain!'); yield 1.6; a.lookAt(you(t)); yield 0.8; a.lookAt(null); yield a.act('close_umbrella'); yield 0.7;
-    const drops: { stop(): void }[] = []; for (let i = 0; i < 7; i++) drops.push(g.fx.stream('splash', t.at(1.5 - i * 0.5, 0.6, 3.15), { size: 0.7, rate: 9 })); const hiss = g.sound.play('rain_heavy', { at: pipe }); try { yield 0.5; a.act('shield_from_rain'); yield 1.4; yield voice(t, 'There it is.'); a.gait('rushed'); yield a.goTo(t.at(0.3, -3.6)); } finally { for (const d of drops) d.stop(); hiss.stop(0.8); }
+    const { a } = t, g = t.g as any, pipe = place(t.with.rain); yield a.goTo(t.at(0.1, 0.5), { near: 0.15 }); yield (t.g as any).sound.speak('And... rain!', VOICE(t)); a.act('look_up', { seconds: 1.4 }); yield 1.5; yield a.act('open_umbrella'); yield 1.4; a.lookAt(pipe); yield 1; yield (t.g as any).sound.speak('Rain!', VOICE(t)); yield 1.6; a.lookAt(you(t)); yield 0.8; a.lookAt(null); yield a.act('close_umbrella'); yield 0.7;
+    const drops: { stop(): void }[] = []; for (let i = 0; i < 7; i++) drops.push(g.fx.stream('splash', t.at(1.5 - i * 0.5, 0.6, 3.15), { size: 0.7, rate: 9 })); const hiss = g.sound.play('rain_heavy', { at: pipe }); try { yield 0.5; a.act('shield_from_rain'); yield 1.4; yield (t.g as any).sound.speak('There it is.', VOICE(t)); a.gait('rushed'); yield a.goTo(t.at(0.3, -3.6)); } finally { for (const d of drops) d.stop(); hiss.stop(0.8); }
   },
 };
-/** From up there one can see everything. */
+/** The man who is looking for Stage 5 has found stairs. From up there one can see everything. */
 const LOOKOUT: Scene = {
-  title: 'Stairs to nowhere', moves: 'stairs shade_eyes point_at shrug', people: 2, cast: ['man_waistcoat', 'woman_leather_jacket'], marks: [[0.1, -0.6], [-1.6, -0.7, 20]], most: 70, code: "yield joe.goTo(stairs.top)",
+  title: 'Stairs to nowhere', moves: 'stairs shade_eyes point_at shrug', people: 2, cast: ['man_grey_jacket', 'woman_leather_jacket'], marks: [[0.1, -0.6], [-1.6, -0.7, 20]], most: 70, code: "yield joe.goTo(stairs.top)",
   *play(t) {
     const { a, b } = t, head = place(t.with.head); b.lookAt(a); yield a.goTo(head); yield a.face(t.turn(70)); b.lookAt(a.joint('head')); a.act('shade_eyes', { seconds: 2.4 }); yield 2.6; yield a.face(t.turn(-70)); a.act('shade_eyes', { seconds: 2 }); yield 2.2; b.lookAt(a.joint('head')); yield b.say('Can you see it?'); a.lookAt(b); yield 0.5; yield a.say('I can see everything.'); yield 0.7; yield b.say('And Stage 5?'); a.lookAt(null); yield 0.6; yield a.act('shrug');
     yield a.goTo(t.at(0.1, -0.7), { near: 0.2 }); a.lookAt(null); b.lookAt(null);
@@ -313,7 +331,7 @@ const BENCH: Scene = {
 };
 
 export const GOING: Record<string, readonly Scene[]> = {
-  sunny_pavement: [FAMOUS, PAVEMENT, LET_ME], hotel_door: [LIFT], brick_wall: [CASUAL], cinema: [LINE], alley_wall: [CHASE], dumpster: [REEL], lamp_post: [TOURIST], shop_window: [GLASS], bar_door: [FORGOT], street_corner: [SPIES, STONE], stoop: [TEARS],
-  bus_stop: [TUESDAY], shady_pavement: [DROPPED], phone_box: [FOR_YOU], crossing: [GOOD_DEED, NO_YOU], dance_watchers: [NOT_ME], news_box: [THE_RIGHT_PLACE], taxi_kerb: [TAXI],
+  sunny_pavement: [FAMOUS, PAVEMENT, LET_ME], hotel_door: [LIFT], brick_wall: [CASUAL], cinema: [LINE], alley_wall: [CHASE], dumpster: [REEL], lamp_post: [TOURIST, SOBER], shop_window: [GLASS], bar_door: [FORGOT], street_corner: [SPIES, STONE], stoop: [TEARS],
+  bus_stop: [TUESDAY], shady_pavement: [DROPPED, DUCKS], phone_box: [FOR_YOU], crossing: [GOOD_DEED, NO_YOU], dance_watchers: [NOT_ME], news_box: [THE_RIGHT_PLACE], taxi_kerb: [TAXI],
   walk_test: [JUST_WALK, PARADE], avenue: [MONSTER, LEFT_RIGHT], obstacles: [COFFEE], weather: [WIND, RAIN], free_stairs: [LOOKOUT], court_jump: [BENCH],
 };

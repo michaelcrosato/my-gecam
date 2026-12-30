@@ -7,6 +7,7 @@ import { Craft } from './craft.ts';
 import { takeApart } from './apart.ts';
 import { GRIPS } from './grips.ts';
 import type { Prefab } from './load.ts';
+import { topOf } from './things/cord.ts';
 import { THINGS } from './things/index.ts';
 
 /**
@@ -36,13 +37,18 @@ export function shaped(g: Game, p: Prefab): Prefab {
 }
 /** What a player without a body sees of it in his hands: the kinds that action/view.ts has places for. */
 const SEEN: Readonly<Record<string, string>> = { club: 'club', pole: 'club', push: 'club', stick: 'club', umbrella: 'club', torch: 'torch', pen: 'torch', mic: 'mic', radio: 'radio', camera: 'camera', ball: 'ball', cup: 'ball', flat: 'ball', sheet: 'ball' };
-/** It again as those hands want it: as it stands there, but all of it hung on its grip, whose origin is in the hand. What it can do it does not do there. */
+/** What dangles in those hands: each copy of it that is made for somebody hangs and swings by itself while it is in the world. */
+class Lively extends Group {
+  override clone(recursive = true): this { const c = super.clone(recursive), g = bench, o = c.children[0], x = g && o ? THINGS[String(c.userData['of'])]?.lives?.(o, g) : null; if (g && x) lives(g, c, { step(dt) { if (topOf(c) === g.scene) x.step(dt); } }); return c; }
+}
+/** It again as those hands want it: as it stands there, but all of it hung on its grip, whose origin is in the hand. What it can do it does not do there, but for hanging down if it dangles. */
 function asTool(p: Prefab): Group {
   const { id } = p.item, t = THINGS[id]!; if (!bench) throw new Error(`"${id}" is made in code, and nobody has asked g.props for anything yet. Fix: call g.props.add(...) once before a player holds it.`);
   const g = bench, whole = shaped(g, p).scene.clone(true), out = new Group(), grip = new Group(), mark = whole.getObjectByName('grip'), at = new Matrix4(), rel = new Matrix4(), box = new Box3(), fist = SEEN[t.hold] === 'club'; for (const w of Object.values(t.works ?? {})) try { w(whole, 0, g); } catch { /* it needs a world for that */ }
   whole.updateMatrixWorld(true); const half = new Matrix4().makeRotationZ(fist ? Math.PI : 0); if (mark) at.copy(mark.matrixWorld).multiply(half); /* there the knuckles point down where a body's point up */ else { box.setFromObject(whole); at.makeTranslation(box.min.x, (box.min.y + box.max.y) / 2, (box.min.z + box.max.z) / 2); } // no handle: at its side
-  out.name = id; grip.name = 'grip'; grip.applyMatrix4(at); out.add(grip); at.invert(); whole.traverseVisible((o) => { const m = o as Mesh; if (!m.isMesh || /^(curl|hose|flame)$/.test(m.parent?.name ?? '')) return; const c = new Mesh(m.geometry.clone().applyMatrix4(rel.multiplyMatrices(at, m.matrixWorld)), m.material); c.geometry.userData['keep'] = true; c.castShadow = m.castShadow; c.receiveShadow = m.receiveShadow; grip.add(c); });
-  for (const n of ['grip2', 'tip']) { const m = whole.getObjectByName(n); if (!m) continue; const o = new Object3D(); o.name = n; o.applyMatrix4(rel.multiplyMatrices(at, m.matrixWorld).multiply(n === 'tip' ? new Matrix4() : half)); grip.add(o); } return out;
+  out.name = id; grip.name = 'grip'; grip.applyMatrix4(at); out.add(grip); at.invert(); if (!t.dangles) whole.traverseVisible((o) => { const m = o as Mesh; if (!m.isMesh || /^(curl|hose|flame)$/.test(m.parent?.name ?? '')) return; const c = new Mesh(m.geometry.clone().applyMatrix4(rel.multiplyMatrices(at, m.matrixWorld)), m.material); c.geometry.userData['keep'] = true; c.castShadow = m.castShadow; c.receiveShadow = m.receiveShadow; grip.add(c); });
+  for (const n of ['grip2', 'tip']) { const m = whole.getObjectByName(n); if (!m) continue; const o = new Object3D(); o.name = n; o.applyMatrix4(rel.multiplyMatrices(at, m.matrixWorld).multiply(n === 'tip' ? new Matrix4() : half)); grip.add(o); }
+  if (t.dangles) { const own = new Lively(); own.userData['of'] = id; for (const n of ['grip', 'grip2', 'tip']) whole.getObjectByName(n)?.removeFromParent(); whole.applyMatrix4(at); own.add(whole); grip.add(own); } return out;
 }
 function made(g: Game, item: LibraryItem): Group {
   const t = THINGS[item.id]; if (!t) throw new Error(`"${item.id}" has neither a model nor somebody who makes it`); const k = new Craft(new Look(g), new Random(seedOf(item.id)), t.age ?? 0.45), root = new Group(); t.make(k); const body = k.made('made'); if (t.lies) body.rotation.set(...(t.lies.map((x) => (x * Math.PI) / 180) as [number, number, number])); if (!t.like && !t.sinks) body.position.y = -foot(body); /* what is built onto a model stays where the model is */ root.add(body); if (t.like) root.add(((g as unknown as { assets: Assets }).assets.get<Prefab>(t.like, 'model', 'props.add')).scene.clone()); const { works, hold, weight, radius, slide, slide2, thumbs, two, worn, carry } = t, handling = JSON.parse(JSON.stringify({ weight, radius, slide, slide2, thumbs, two, worn, carry })) as Record<string, unknown>;

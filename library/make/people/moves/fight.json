@@ -83,6 +83,8 @@
 {"name":"fight_rage","raw":"new/fight_rage"},
 {"name":"fight_roll_back","raw":"new/fight_roll_back"},
 {"name":"fight_series","raw":"new/fight_series"},
+{"name":"fight_shot_wall","raw":"new/fight_shot_wall"},
+{"name":"fight_shot_wall_on","raw":"new/fight_shot_wall_on"},
 {"name":"fight_shove_a","raw":"new/fight_shove_a","mate":"fight_shove_b","touch":1.15},
 {"name":"fight_shove_b","raw":"new/fight_shove_b"},
 {"name":"fight_shove_behind_a","raw":"new/fight_shove_behind_a","mate":"fight_shove_behind_b","touch":1.15},

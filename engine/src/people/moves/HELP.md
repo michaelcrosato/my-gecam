@@ -36,5 +36,7 @@ joe.act('count_to_two');
 A key is `[second, place, shape, { palm, fingers, elbow, off }]`, `null` lets the arm go. Places on the body: brow visor eyes temple crown ear cheek nose lips mouth chin nape throat heart belly belt hip pocket seam back shoulder elbow wrist hand
 (the other one's) thigh knee; or `[outwards, up, ahead]` in arm's lengths from the shoulder. Shapes: open flat rest fist point tips tube hook pinch thumb shake two three four five okay quote call crossed. `trunk: [[second, forward, to the left, turned left]]` and
 `head: [[second, down, turned left, tilted left]]` in degrees, `low: [[second, 0..1]]` squats. `loops: true` with `round: [from, to]` repeats the middle. Other options as in the records: `upper`, `stays`, `thing`, `shows: 25` (turns to whom it is meant for).
+What one hears of it: `sounds: [['clap', 0.5, 0.8], [1.2, 'thump', 1.5], [[0.4, 2.2], 'scratch']]`: at these seconds; so loud; from here to there. Words, each in his own voice or by what he holds: laugh chuckle cough sneeze yawn sigh sniff sob gasp snore hiccup
+burp cheer whistle shh effort pain blow pant sip gulp chew spit kiss whisper clap snap slap pat rub scratch knock pound thump punch cloth fall scuff take put; or the id of any sound of the library.
 
 **All their names**, by set:

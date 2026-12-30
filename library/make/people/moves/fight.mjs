@@ -145,6 +145,22 @@ L.fight_limp_thigh = () => write('fight_limp_thigh', CMU('77_24', 0.68, 11.9), {
 L.fight_limp_away = () => write('fight_limp_away', CMU('77_19', 0.2, 12.4), {});
 L.fight_stumble = () => write('fight_stumble', CMU('104_17', 0, 3.6, { standAt: [3.57, 3.87] }), {});
 
+/**
+ * Shot, he is thrown back against a wall, slides down it and stays sitting there. Two steps back are a real loss of balance (RoboMoCap); from the wall on he goes by rule: the back stays on it, `W` before it the hips; the feet slip away in front as he comes down, one further than the
+ * other; the hand on the wound lets go when the strength does, and the head sinks last. `heeds` in the record stops him where the wall really is.
+ */
+const downWall = () => {
+  const S = B.SK.m, W = 0.17, base = B.linger(cut(MAN(0.3, 1.3), 0.2, 0.5), 7, { k: 0.4 }), up = B.curve([[0, -0.02], [0.3, -0.07], [0.62, -0.2], [0.95, -0.42], [1.28, -0.68], [1.5, S.hip - 0.118 > 0 ? -(S.hip - 0.1) : -0.85], [1.62, -(S.hip - 0.125)], [1.85, -(S.hip - 0.112)]]), out = { left: B.curve([[0, 0.1], [0.5, 0.16], [1.0, 0.34], [1.5, 0.56], [1.75, 0.61], [2.3, 0.63]]), right: B.curve([[0, 0.07], [0.6, 0.12], [1.05, 0.26], [1.5, 0.4], [1.9, 0.43], [3.4, 0.46]]) };
+  const toes = { left: B.curve([[0, 0], [0.9, 4], [1.5, 46], [1.9, 62]]), right: B.curve([[0, 0], [1.1, 0], [1.6, 14], [2.1, 22]]) }, wide = B.curve([[0, 0], [1.2, 4], [1.9, 20]]), tilt = B.curve([[0, -5], [0.4, -3], [1.0, -10], [1.6, -20], [3, -22]]), yaw = facing(base, 0), c0 = B.pose(base, 0), way = [Math.sin(yaw), 0, Math.cos(yaw)], side = [Math.cos(yaw), 0, -Math.sin(yaw)], lat = (deg) => B.qexp(B.mul(side, deg * RAD));
+  let V = copy(base, base.fr.map((x, i) => { const t = i / 30, f = B.pose(base, i), r = { hip: B.add([c0.P.hips[0], x.hip[1] + up(t)[0], c0.P.hips[2]], B.mul(way, -W)), q: { ...x.q, hips: B.qmul(lat(tilt(t)[0]), x.q.hips) } }; for (const s of ['left', 'right']) { const o = s === 'left' ? 1 : -1, low = Math.max(0, Math.min(1, (t - 0.8) / 0.7)), k = toes[s](t)[0], at = B.add(B.add(f.P[s + 'Foot'], B.mul(way, out[s](t)[0])), [0, -0.035 * (k / 62), 0]), pole = B.add(B.add(B.mul(way, 1 - 0.7 * low), [0, low, 0]), B.mul(side, o * (0.1 + 0.12 * low))); B.limb(S, r, s + 'UpperLeg', s + 'LowerLeg', s + 'Foot', at, B.qmul(B.qexp([0, o * wide(t)[0] * RAD, 0]), B.qmul(lat(-k), f.W[s + 'Foot'])), pole); } return r; }));
+  V = bend(V, { trunk: [[0, 0, 0, 0], [0.12, -4, 0, 0], [0.45, 9, -2, 0], [1.0, 17, -1, -3], [1.5, 22, 2, -3], [1.62, 27, 3, -3], [2.0, 22, 3, -2], [3.2, 26, 7, 0], [4.4, 31, 12, 3]], head: [[0, 0, 0, 0], [0.08, -16, 0, 0], [0.4, 14, -4, 0], [1.0, 18, -6, 2], [1.5, 12, -4, 2], [1.64, 27, -4, 3], [2.2, 4, 8, 0], [2.9, 8, 10, 2], [3.6, 26, 6, 8], [4.5, 44, 4, 14]] });
+  // the right hand on the wound, the left one along the wall; both lie on the ground at the end, palms half open
+  const ground = (o, a) => (t) => { const h = spot(V, t, 'hips'); return [h[0] + side[0] * o + way[0] * a, 0.035, h[2] + side[2] * o + way[2] * a]; }, wound = (t) => { const p = spot(V, t, 'belly'), h = B.mul(side, -0.03); return B.add(p, h); };
+  V = B.arm(V, 'left', idle(), [[0, 1], [6.9, 1]], { at: 1 }); V = B.arm(V, 'right', idle(), [[0, 1], [6.9, 1]], { at: 1 }); V = B.touch(V, 'right', wound, [[0, 0], [0.32, 1], [2.9, 1], [3.5, 0]], { short: 0.09 }); V = B.touch(V, 'right', ground(-0.33, 0.16), [[0, 0], [3.0, 0], [3.65, 1]], { short: 0.09 }); V = B.touch(V, 'left', ground(0.34, 0.02), [[0, 0], [1.15, 0], [1.75, 1]], { short: 0.09 });
+  V = grip(grip(V, 'right', 'rest'), 'left', 'rest'); return V;
+};
+L.fight_shot_wall = () => { const V = downWall(), A = cut(B.stride(thrown(0.16, { k: 1.2 }), 0.62), 0, 0.98), c = join(A, cut(V, 0, 5.2), 0.24, { by: 'hips' }); write('fight_shot_wall', c, {}); return still('fight_shot_wall_on', V, 4.9, { k: 0.8 }); };
+
 // ---------------------------------------------------------------- pulled along the ground: he who pulls is recorded (CMU 81_08, something heavy), he who is pulled is laid into his hands
 const soft = (f, w) => (t) => { let v = [0, 0, 0], n = 0; for (let i = -6; i <= 6; i++) { const g = Math.exp(-(i * i) / 12); v = B.add(v, B.mul(f(t + (i * w) / 6), g)); n += g; } return B.mul(v, 1 / n); };
 /** `how`: 'feet' by the ankles, 'arms' under the arms. `t0`: he takes hold; `t1`: lets go. */

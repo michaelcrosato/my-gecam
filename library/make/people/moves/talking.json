@@ -165,5 +165,6 @@
 {"name":"talking_shrug_big_f","raw":"rocketbox/f_gestic_shrug_02","from":0.45,"to":3.7},
 {"name":"talking_wave_help_m","set":"cmu","file":"143_25","from":1.05,"to":9.3,"root":"none"},
 {"name":"talking_wave_help_f","raw":"rocketbox/f_wave_02","from":0.8,"to":7.6},
-{"name":"talking_sad_f","raw":"rocketbox/f_talk_sad_calm"}
+{"name":"talking_sad_f","raw":"rocketbox/f_talk_sad_calm"},
+{"name":"talking_tantrum","set":"cmu","file":"17_01","from":14.35,"to":16.2,"root":"none","cycle":[0.9,1.7],"loop":true,"cut":true}
 ]

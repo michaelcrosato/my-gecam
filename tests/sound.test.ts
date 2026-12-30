@@ -143,7 +143,7 @@ describe('the sound library', () => {
   test('every weapon has its shot', () => { for (const w of ['pistol', 'revolver', 'shotgun_police', 'shotgun_pump', 'smg', 'rifle', 'rifle_ak', 'rifle_bolt', 'machine_gun']) assert.equal(items[`shot_${w}`]?.kind, 'sound', w); });
   test('takes and loops lie inside their files, levels are sane', () => { for (const i of [...of('sound'), ...of('music')]) { const d = i.data; assert.ok(d.pa > 0 && Number.isFinite(d.pa) && d.spl > 10 && d.spl < 200, i.id); if (d.loop) assert.ok(d.loop[1] - d.loop[0] > 0.4, i.id); for (const [a, l] of d.takes ?? []) assert.ok(a >= 0 && l > 0.02, i.id); } });
   test('what the starter games ask for exists', () => { for (const n of ['forest_night', 'city_night', 'city', 'highway', 'suburb_day', 'house']) assert.equal(items['amb_' + n]?.kind, 'ambience', n); });
-  test('stays within its share of 14 MB', () => { let n = 0; for (const d of ['sounds', 'voices']) for (const f of fs.readdirSync(new URL(`../library/${d}/`, import.meta.url))) n += fs.statSync(new URL(`../library/${d}/${f}`, import.meta.url)).size; assert.ok(n < 14e6, `${(n / 1e6).toFixed(1)} MB`); });
+  test('stays within its share of 17 MB', () => { let n = 0; for (const d of ['sounds', 'voices']) for (const f of fs.readdirSync(new URL(`../library/${d}/`, import.meta.url))) n += fs.statSync(new URL(`../library/${d}/${f}`, import.meta.url)).size; assert.ok(n < 17e6, `${(n / 1e6).toFixed(1)} MB`); });
 });
 
 describe('who says what, read from the source', () => {

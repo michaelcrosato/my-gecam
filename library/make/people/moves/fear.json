@@ -38,6 +38,7 @@
 {"name":"fear_peek","raw":"new/sf_peek"},
 {"name":"fear_dragged","raw":"new/sf_dragged"},
 {"name":"fear_letter_in","raw":"new/sf_letter_in"},
+{"name":"fear_bad_news","raw":"new/sf_bad_news"},
 {"name":"fear_crawl","raw":"new/sf_crawl"},
 {"name":"fear_crawl_through","raw":"new/sf_crawl_through"},
 {"name":"fear_crawl_belly","raw":"new/sf_crawl_belly"},

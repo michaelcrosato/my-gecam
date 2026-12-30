@@ -235,7 +235,7 @@ export class People implements PeoplePart, Hittable {
    */
   teach(name: string, act: Act): void {
     if (typeof name !== 'string' || !/^[a-z][a-z0-9_]*$/.test(name)) fail('people.teach', `"${String(name)}" is no name for a movement`, "use small letters and _: g.people.teach('tip_hat', { ... })."); if (name in MOVES) fail('people.teach', `there is a movement "${name}" already`, 'give yours another name.');
-    const v = options('people.teach', act as object, { about: ['string', name], keys: 'object?', m: 'string?', f: 'string?', from: 'number?', to: 'number?', speed: 'positive?', upper: 'boolean?', loops: 'boolean?', stays: 'boolean?', stands: 'boolean?', travels: 'boolean?', shows: 'positive?', thing: 'string?', hand: 'left|right?', touches: 'array?', mood: 'string?' }) as Act; if (!v.keys && !v.m) fail('people.teach', `"${name}" says nothing about how it goes`, "give keys: { seconds: 1.8, right: [[0.5, 'brow'], [1.5, null]] }.");
+    const v = options('people.teach', act as object, { about: ['string', name], keys: 'object?', m: 'string?', f: 'string?', from: 'number?', to: 'number?', speed: 'positive?', upper: 'boolean?', loops: 'boolean?', stays: 'boolean?', stands: 'boolean?', travels: 'boolean?', shows: 'positive?', thing: 'string?', hand: 'left|right?', touches: 'array?', sounds: 'array|object?', mood: 'string?' }) as Act; if (!v.keys && !v.m) fail('people.teach', `"${name}" says nothing about how it goes`, "give keys: { seconds: 1.8, right: [[0.5, 'brow'], [1.5, null]] }.");
     if (v.keys) checkKeys(v.keys, 'people.teach'); this.taught.set(name, v.keys && !v.m ? { upper: true, ...v } : v);
   }
   private g: Game;

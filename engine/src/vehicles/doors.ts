@@ -204,6 +204,7 @@ export class CarDoor implements Moving {
     } else p = this.handle;
     this.onLeaf(p, out.at, amount); out.shape = flat ? 'flat' : 'pull'; const w = V4.subVectors(out.at, from).setY(0); if (w.lengthSq() < 1e-4) w.set(-s, 0, 0).applyQuaternion(c.quaternion); w.normalize();
     if (s && flat) { this.pose(at, amount); out.palm.set(-s, 0, 0).applyQuaternion(at.quaternion).applyQuaternion(c.quaternion); out.fingers.copy(w).addScaledVector(out.palm, -w.dot(out.palm)); out.fingers.setY(out.fingers.y + 0.5).normalize(); /* straight up where he pushes right before him: a hand does not turn over as the edge goes by */ return out; }
+    if (s && inside && this.slides) { out.palm.set(s, 0, 0).applyQuaternion(c.quaternion); out.at.addScaledVector(out.palm, -0.032); out.fingers.set(0, 0.35, -1).normalize().applyQuaternion(c.quaternion); return out; } // along its inside: there is only sheet metal behind the grip
     if (s && !inside) w.addScaledVector(V3.set(-s, 0, 0).applyQuaternion(c.quaternion), 0.8 * (1 - amount)).normalize(); // shut, the hand comes from the side as well
     out.fingers.copy(w).setY(up).normalize(); out.palm.set(...palm).applyQuaternion(c.quaternion); return out;
   }

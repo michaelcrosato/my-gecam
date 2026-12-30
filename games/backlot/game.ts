@@ -9,6 +9,7 @@ import { passers } from './passers.ts';
 import { programmes } from './programme.ts';
 import { audience } from './scenes/standing.ts';
 import { Shots, WISHES } from './shots.ts';
+import { prepare } from './voices.ts';
 
 /** `--set at=sofa`: begins before that spot. `--set spot=sofa`: only that spot plays, and the visitor stands before it. `--set move=yawn`: the spot that shows this movement, and nothing but it. `--set only=house+street`: only these sets are built. `--set empty=1`: the lot as its builders leave it in the evening. */
 interface State {
@@ -27,7 +28,7 @@ export default game({
   },
   *build(g): Generator<void, State, void> {
     const l = yield* lot(g, g.args.only ? { only: g.args.only.split('+') as SetName[] } : {}), all = g.args.empty ? {} : programmes(l).all, from = g.args.at ? l.spots[g.args.at] : undefined, d = new Director(g, l, all), first = Object.values(l.sets)[0]!, s: State = { l, d, shots: new Shots(g, d), slow: false, sheet: false, slate: null, takes: 0, ducks: new Set(), said: new Set(), wrapped: false, quiet: false, tour: null };
-    understand((g as unknown as { assets: { get(id: string): Meaning } }).assets.get('word_meanings')); if (l.sets.stand) audience(g, l); // ninety people who are paid to be amazed
+    understand((g as unknown as { assets: { get(id: string): Meaning } }).assets.get('word_meanings')); prepare(g); if (l.sets.stand) audience(g, l); // ninety people who are paid to be amazed
     const wish = g.args.move ? d.where(g.args.move) : g.args.spot && all[g.args.spot] ? { spot: g.args.spot, scene: g.args.scene ? Math.max(0, all[g.args.spot]!.scenes.findIndex((x) => x.title.toLowerCase().includes(g.args.scene!.toLowerCase()))) : 0 } : null;
     if (wish) { const p = l.spots[wish.spot]!; d.only = wish.spot; g.player.walk({ at: p.view, facing: p.look }); eyes(g, p.view, p.look); if (g.args.move || g.args.scene) (d.programmes as Record<string, unknown>)[wish.spot] = { ...all[wish.spot]!, scenes: [all[wish.spot]!.scenes[wish.scene]!] }; }
     else g.player.walk({ at: from?.view ?? (g.args.only ? first.entry : l.start), facing: from?.look ?? (g.args.only ? first.facing : l.facing) });

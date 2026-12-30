@@ -334,10 +334,10 @@ const EARS: Scene = {
 };
 /** She has come to wake him, with a megaphone. */
 const QUIET: Scene = {
-  title: 'Quiet on the set', moves: 'sleep megaphone hush tiptoe', people: 2, cast: ['mechanic', 'woman_long_cardigan'], marks: [[0.0, 0.1, 0], [1.6, 1.9, -160]], most: 60, stays: true, code: "yield joe.act('sleep', { on: bed })",
-  ready(t) { t.b.hold((t.keep.horn ??= t.prop('megaphone', { at: [t.spot.at.x, t.spot.at.z] })), 'right'); if ((t.a as any).busy !== 'sleep') t.a.act('sleep', { on: t.with.bed }); },
+  title: 'Quiet on the set', moves: 'lie_bed megaphone hush tiptoe', people: 2, cast: ['mechanic', 'woman_long_cardigan'], marks: [[0.0, 0.1, 0], [1.6, 1.9, -160]], most: 60, stays: true, code: "yield joe.act('lie_bed', { on: bed })",
+  ready(t) { t.b.hold((t.keep.horn ??= t.prop('megaphone', { at: [t.spot.at.x, t.spot.at.z] })), 'right'); if ((t.a as any).busy !== 'lie_bed') t.a.act('lie_bed', { on: t.with.bed }); },
   *play(t) {
-    const { a, b } = t, bed = t.with.bed; if ((a as any).busy !== 'sleep') yield a.act('sleep', { on: bed }); yield 1.2; yield* goes(b, 'determined', t.at(0.55, -0.1), { near: 0.2 }); b.lookAt(a.joint('head')); yield b.face(bed.position); yield 0.5; b.act('megaphone', { seconds: 2.4 }); yield 2.2; b.stop(); yield 1.1; b.lookAt(you(t)); yield b.face(you(t).position); yield 0.3; yield b.act('hush'); b.lookAt(null); yield* goes(b, 'tiptoe', t.mark(1).at, { near: 0.3 }); b.face(t.mark(1).facing); yield 0.8;
+    const { a, b } = t, bed = t.with.bed; if ((a as any).busy !== 'lie_bed') yield a.act('lie_bed', { on: bed }); const snores = sound(t, 'snore', a.joint('head')); yield 1.2; yield* goes(b, 'determined', t.at(0.55, -0.1), { near: 0.2 }); b.lookAt(a.joint('head')); yield b.face(bed.position); yield 0.5; b.act('megaphone', { seconds: 2.4 }); yield 2.2; b.stop(); yield 1.1; b.lookAt(you(t)); yield b.face(you(t).position); yield 0.3; yield b.act('hush'); b.lookAt(null); yield* goes(b, 'tiptoe', t.mark(1).at, { near: 0.3 }); b.face(t.mark(1).facing); yield 0.8; snores?.stop?.(0.6);
   },
 };
 /** She has practised it for years, and somebody believes every word. */

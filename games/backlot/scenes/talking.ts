@@ -63,12 +63,12 @@ const LOST: Scene = {
   *play(t) {
     const { a, b } = t, wallet = own(t, 'wallet'); let lies = false, near = false;
     yield* parts(t, (function* () { // he walks into the wood, feeling his way
-      a.gait('dark'); yield a.goTo(t.at(-0.35, 0.7), { near: 0.15 }); yield 0.2; yield a.act('what_was_that', { speed: 1.35 }); lays(t, wallet, t.at(-0.35, 0.85, 0.02), 40); lies = true; yield a.goTo(t.at(-0.85, 2), { near: 0.15 }); yield 0.3; a.act('pat_pockets', { speed: 1.15 }); yield () => near;
+      a.gait('dark'); yield a.goTo(t.at(-0.35, 0.7), { near: 0.15 }); yield 0.2; yield a.act('what_was_that', { speed: 1.35 }); lays(t, wallet, t.at(-0.35, 0.85, 0.02), 40); lies = true; yield a.goTo(t.at(-1.35, 1.4), { near: 0.15 }); yield 0.3; a.act('pat_pockets', { speed: 1.15 }); yield () => near;
     })(), (function* () { // and past the visitor comes somebody else
       b.gait('ape'); yield b.goTo(t.at(0.45, -1.7), { near: 0.15 }); yield 0.35; b.gait(null); b.act('stand_frozen', { seconds: 9 }); yield () => lies; yield 0.7; b.stop(); b.gait('ape'); yield b.goTo(t.at(-0.1, 0.25), { near: 0.1 }); yield 0.35; b.gait(null); yield b.act('pick_up_floor', { on: wallet, speed: 1.2 }); near = true;
     })());
-    a.stop(); a.gait(null); b.lookAt(a); yield a.face(b); a.lookAt(b); yield 0.5; yield b.act('hand_over', { with: a }); yield a.say('Oh. Thanks.'); a.lookAt(null); yield a.goTo(t.at(-0.5, 4.3), { near: 0.15 }); yield 0.8; yield a.face(b); yield 0.6;
-    yield* parts(t, bolts(a, t.at(-1.2, 10)), (function* () { yield 0.2; b.lookAt(null); yield b.face(t.at(0.4, -6)); b.gait('ape_charge'); yield b.goTo(t.at(0.4, -6), { near: 1, speed: 1.75 }); yield 0.4; b.gait(null); yield 0.5; })());
+    a.stop(); a.gait(null); b.lookAt(a); yield a.face(b); a.lookAt(b); yield 0.5; yield b.act('hand_over', { with: a }); yield a.say('Oh. Thanks.'); a.lookAt(null); yield a.goTo(t.at(0.75, 3.8), { near: 0.15 }); yield 0.8; yield a.face(b); yield 0.6;
+    yield* parts(t, bolts(a, t.at(0.3, 10)), (function* () { yield 0.2; b.lookAt(null); yield b.face(t.at(0.4, -6)); b.gait('ape_charge'); yield b.goTo(t.at(0.4, -6), { near: 1, speed: 1.75 }); yield 0.4; b.gait(null); yield 0.5; })());
   },
 };
 /** He knows that it lives here. He has only never seen it. */

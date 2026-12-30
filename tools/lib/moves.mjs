@@ -1,6 +1,6 @@
 // The catalogue of movements for the command line: search in everyday words, what is known about each, the page of all of them. The records are in engine/src/people/moves/; what can be measured is read out of the recordings.
 import fs from 'node:fs'; import path from 'node:path'; import zlib from 'node:zlib';
-import { MOVES, SETS } from '../../engine/src/people/moves/index.ts'; import { searchMoves as find, stem, understand, words } from '../../engine/src/people/moves/search.ts'; import { Meaning } from '../../engine/src/people/moves/meaning.ts'; import { nearest } from '../../engine/src/core/errors.ts'; import { LIBRARY, movesIn, quoted } from './library.mjs'; import { join } from './clips.mjs';
+import { MOVES, SETS } from '../../engine/src/people/moves/index.ts'; import { listsOf } from '../../engine/src/people/moves/heard.ts'; import { searchMoves as find, stem, understand, words } from '../../engine/src/people/moves/search.ts'; import { Meaning } from '../../engine/src/people/moves/meaning.ts'; import { nearest } from '../../engine/src/core/errors.ts'; import { LIBRARY, movesIn, quoted } from './library.mjs'; import { join } from './clips.mjs';
 let knows = false;
 /** What fits best, first; with what words mean. */
 export function searchMoves(asked, max, typing) { if (!knows) { knows = true; understand(new Meaning(zlib.inflateRawSync(fs.readFileSync(path.join(LIBRARY, 'words/meanings.bin'))))); } return find(asked, max, typing); }
@@ -35,7 +35,7 @@ export function row(name, { code = true, wide = 24 } = {}) {
 export function card(name) {
   const m = MOVES[name], q = measured(name), list = (l) => (l ?? '').split(' ').filter(Boolean).join(', '), out = [`${name} (${m.set}): ${m.about}`, `  ${codeOf(name)}`];
   const how = [q.seconds && !m.gait && !m.order ? `${q.seconds} s` : '', m.stance || q.stays ? 'stays until the next order' : q.loops && !m.gait ? 'goes round: { loop: true } or { seconds: 12 }' : '', q.travels > 0.3 && !m.gait ? `moves ${q.travels} m along the ground` : '', m.upper ? 'only the upper body: also while he walks or sits' : '', m.thing ? `brings ${m.thing} along if the hand is empty` : ''].filter(Boolean); if (how.length) out.push(`  ${how.join('; ')}`);
-  if (m.needs) out.push(`  needs ${needsOf(m)}`); if (m.before) out.push(`  before it: ${list(m.before)}`); if (m.after) out.push(`  after it: ${list(m.after)}`); if (q.from) out.push(`  from: ${q.from}${q.licence ? ` (${q.licence})` : ''}`); return out.join('\n');
+  const heard = [...new Set(listsOf(m).flat().map((q) => q[1]))]; if (heard.length) out.push(`  one hears: ${heard.join(', ').replaceAll('_', ' ')} ({ silent: true } leaves it out)`); if (m.needs) out.push(`  needs ${needsOf(m)}`); if (m.before) out.push(`  before it: ${list(m.before)}`); if (m.after) out.push(`  after it: ${list(m.after)}`); if (q.from) out.push(`  from: ${q.from}${q.licence ? ` (${q.licence})` : ''}`); return out.join('\n');
 }
 /** All their names, by set: `./gecam help moves`. A thousand of them with a line each would be more than anybody wants to read: one set at a time says what one sees and gives the line of code, `./gecam help moves kitchen`. */
 export function page(sets = []) {

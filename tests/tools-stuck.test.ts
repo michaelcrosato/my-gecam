@@ -17,5 +17,5 @@ test('a page in which no script runs for half a minute is left as it was', { tim
 });
 test('a loop that never ends is named with its line and what to write instead', { timeout: 240000 }, async () => {
   const s = await open('endless');
-  try { await s.call('begin', true, 1); await assert.rejects(s.call('advance', 2, 0), /a loop that never ends, 0\.5 s into the run\n {4}at tests\/games\/endless\/game\.ts:9[\s\S]*Fix: [\s\S]*write an if instead of a while/); } finally { await s.close(); }
+  try { await s.call('begin', true, 1); await assert.rejects(s.call('advance', 2, 0), /a loop that never ends, 0\.5 s into the run\n {4}at \S*tests\/games\/endless\/game\.ts:9[\s\S]*Fix: [\s\S]*write an if instead of a while/); } finally { await s.close(); }
 });

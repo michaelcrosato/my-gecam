@@ -46,11 +46,12 @@ export class Stoop {
 }
 /** Somebody on a seat, in a movement recorded on his feet: where an arm hung down beside him it would hang into the chair now. That hand lies on his thigh meanwhile. */
 export class OnLap implements Worker {
+  /** How much of each hand lies there: it comes and goes in a sixth of a second, whatever lifts it. */ private readonly lies = { left: 0, right: 0 };
   private readonly layer: { readonly w: number; readonly to: number }; constructor(layer: { readonly w: number; readonly to: number }) { this.layer = layer; }
   step(): boolean { return this.layer.to > 0 || this.layer.w > 0.003; }
   busy(): boolean { return false; }
-  hands(b: Body): void {
-    const { P, Q } = b.sk; for (const s of SIDES) { if (b.held[s]) continue; const j = J[s + 'Hand']!, k = s === 'left' ? 1 : -1; axisOf(Q, j * 4, k * 0.085, -0.03, 0, a3); const w = swing((0.05 - (P[j * 3 + 1]! + a3[1]! - P[J.hips * 3 + 1]!)) / 0.1) * this.layer.w; if (w < 0.003 || !lay(b, s, 'thigh', 'rest', undefined, lap)) continue; b.put(s, lap.at, lap.turn, lap.elbow, 0.5, w); b.curl(s, HAND.rest[2], w); }
+  hands(b: Body, dt = 1 / 60): void {
+    const { P, Q } = b.sk; for (const s of SIDES) { if (b.held[s]) { this.lies[s] = 0; continue; } const j = J[s + 'Hand']!, k = s === 'left' ? 1 : -1; axisOf(Q, j * 4, k * 0.085, -0.03, 0, a3); const goal = swing((0.05 - (P[j * 3 + 1]! + a3[1]! - P[J.hips * 3 + 1]!)) / 0.1) * this.layer.w, w = (this.lies[s] += Math.max(-dt * 6, Math.min(dt * 6, goal - this.lies[s]))); if (w < 0.003 || !lay(b, s, 'thigh', 'rest', undefined, lap)) continue; b.put(s, lap.at, lap.turn, lap.elbow, 0.5, w); b.curl(s, HAND.rest[2], w); }
   }
 }
 /** What this worker asks of the world: how high it is there, looked at from so far up (null: nothing), and how far it is to something that stands in the way. */
@@ -69,6 +70,9 @@ export class OverTop implements Worker {
   /** How high it was on this body, over the floor he stands on: somebody on a high seat had a high table. */
   private get was(): number { return this.top * this.size + this.body.seat; }
   step(dt: number): boolean { if (this.up === null) this.measure(); this.w = Math.min(1, Math.max(0, this.w + (this.want ? dt : -dt) / 0.35)); return this.want > 0 || this.w > 0; }
+  /** The table he sits down at is so high, over the floor he stands on, and begins so far before his hips: it need not be looked for. */
+  knows(high: number, edge: number): void { this.high = high; this.up = high - this.was; this.edge = Math.max(0.1, edge - 0.04); }
+  /** Nearer to him than this there is no table yet: a hand in his lap has nothing to do with it. */ private edge = 0.1; private readonly lain = { left: 0, right: 0 };
   private measure(): void {
     const r = this.body.root, a = r.rotation.y, s = Math.sin(a), c = Math.cos(a), here = r.position, seen: number[] = [], f = this.from; f.x = here.x; f.z = here.z; f.s = s; f.c = c; this.up = 0;
     if (this.top) { for (const z of [0.34, 0.44, 0.54, 0.66]) for (const x of [-0.22, 0, 0.22]) { const y = this.feels.ground(here.x + s * z + c * x, here.z + c * z - s * x, here.y + this.was + 0.3); if (y !== null && y - here.y > 0.35 && Math.abs(y - here.y - this.was) < 0.42) seen.push(y - here.y); } seen.sort((p, q) => p - q); if (seen.length > 2) { this.high = seen[seen.length >> 1]!; this.up = this.high - this.was; } } // the height that most of it has: a lamp or a pile of books on it does not count
@@ -92,8 +96,9 @@ export class OverTop implements Worker {
   }
   /** Bare hands lie on it with what of them is lowest, or foremost: heel, palm or fingertips. */
   private lies(b: Body, s: Side, dt: number): void {
-    if (b.held[s]) return; if (this.pane !== null) this.wipes(b, s, dt); const t = this.table; if (t === null) return; const { P, Q } = b.sk, j = J[s + 'Hand']!, k = s === 'left' ? 1 : -1; axisOf(Q, j * 4, k * 0.085, -0.03, 0, a3); const palm = P[j * 3 + 1]! + a3[1]!; if (palm - t > 0.11) { this.meets[s].rest(); return; }
-    let y = Math.min(palm, P[j * 3 + 1]! - 0.028); for (const f of ['IndexDistal', 'MiddleDistal', 'LittleDistal']) { const i = J[s + f]!; axisOf(Q, i * 4, k * 0.018, -0.006, 0, a3); y = Math.min(y, P[i * 3 + 1]! + a3[1]!); } const by = this.meets[s].next(y, t + 0.004, dt) * swing((0.11 - (palm - t)) / 0.05) * swing((P[j * 3 + 2]! + a3[2]! - P[2]! - 0.1) / 0.1) /* not the hand that hangs beside him */ * this.w; if (Math.abs(by) < 0.001) return;
+    if (b.held[s]) { this.lain[s] = 0; return; } if (this.pane !== null) this.wipes(b, s, dt); const t = this.table; if (t === null) return; const { P, Q } = b.sk, j = J[s + 'Hand']!, k = s === 'left' ? 1 : -1; axisOf(Q, j * 4, k * 0.085, -0.03, 0, a3); const palm = P[j * 3 + 1]! + a3[1]!; let by = 0; if (palm - t > 0.11) this.meets[s].rest();
+    else { let y = Math.min(palm, P[j * 3 + 1]! - 0.028); for (const f of ['IndexDistal', 'MiddleDistal', 'LittleDistal']) { const i = J[s + f]!; axisOf(Q, i * 4, k * 0.018, -0.006, 0, a3); y = Math.min(y, P[i * 3 + 1]! + a3[1]!); } by = this.meets[s].next(y, t + 0.004, dt) * swing((0.11 - (palm - t)) / 0.05) * swing((P[j * 3 + 2]! + a3[2]! - P[2]! - this.edge) / 0.1) /* not the hand that hangs beside him */ * this.w; }
+    const was = this.lain[s], most = dt * (Math.abs(by) < Math.abs(was) ? 1.4 : 2.4); by = was + Math.max(-most, Math.min(most, by - was)); this.lain[s] = by; /* a hand that is drawn back off the table, or comes up to it out of his lap, does so softly */ if (Math.abs(by) < 0.001) return;
     for (let i = 0; i < 3; i++) at[i] = P[j * 3 + i]! + (i === 1 ? by : 0); for (let i = 0; i < 4; i++) turn[i] = Q[j * 4 + i]!; b.put(s, at, turn, none, 0, 1);
   }
   /** Where the wrists were, and how turned, before the trunk leant after them: whoever bends over a table takes his hands along, but the table stays where it is. */

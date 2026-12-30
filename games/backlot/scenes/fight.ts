@@ -99,6 +99,14 @@ const CUSHIONED: Scene = scene({
     const { a, b, c } = t; a.lookAt(b); b.lookAt(a); yield 0.5; yield b.act('shove', { with: a }); a.lookAt(null); yield a.goTo(t.at(-0.75, 0.88), { near: 0.1, facing: b.position.clone() } as any); a.act('lean', { loop: true }); yield 2; yield b.act('tap_watch'); yield 0.7; yield b.goTo(t.at(0.3, 0.85), { near: 0.12 }); b.lookAt(null); yield b.face(t.turn(180)); b.act('lean', { loop: true }); yield 2.6; c.lookAt(a); yield c.goTo(t.at(1.25, -0.3), { near: 0.2 }); yield c.face(a); c.act('megaphone', { seconds: 2.4 }); yield 0.7; c.say('And action!', { loud: true }); yield 0.25; a.act('startle'); yield 0.15; yield b.act('startle'); yield 0.8;
   },
 });
+/** Without a gun, without a bang, only with a megaphone; and one of them takes it too seriously. */
+const BANG: Scene = scene({
+  title: 'Imagine the gun', moves: 'shot_down_wall megaphone shrug', people: 3, cast: ['man_hoodie', 'man_denim_jacket', 'woman_short_blond'], marks: [[-0.95, 0.2, 180], [0.15, 0.25, 180], [1.35, -0.4, -60]], most: 44, code: "yield joe.act('shot_down_wall')",
+  *play(t) {
+    const { a, b, c } = t, me = t.g.player as any; c.lookAt(a); a.lookAt(c); b.lookAt(a); yield 0.8; c.act('megaphone', { seconds: 2.6 }); yield 0.9; c.say('Bang.'); yield 0.35; a.act('shot_down_wall'); yield 0.55; b.act('shot_down_wall'); yield 1.4; c.lookAt(b); yield 2.6; // she thinks about it
+    yield c.say('Only him.'); yield 1; b.lookAt(c); b.stop(); yield 0.3; yield () => (b as any).busy === 'stand'; b.lookAt(me); yield b.act('shrug'); yield 0.6;
+  },
+});
 
 // ---------------------------------------------------------------- police corner: the house
 const MANNERS: Scene = scene({
@@ -108,6 +116,17 @@ const MANNERS: Scene = scene({
     const { a, b, c, d } = t, { door, stack } = t.with, go = (p: typeof a, i: number): Done => { p.gait('tactical'); return p.goTo(stack[i].position, { near: 0.12 }); }; const x = go(a, 0); yield 0.35; const y = go(b, 1); yield 0.35; const z = go(c, 2); yield* t.both(x, y, z); for (const p of [a, b, c]) { p.gait(null); p.face(t.turn(90)); } yield 0.4;
     a.act('signal_stop'); yield 1.7; a.act('signal_look'); yield 2.3; a.act('count_on_fingers'); yield 2.6; yield a.act('knock', { on: door }); const s = b.act('straighten_tie'), h = c.act('fix_hair'), aside = a.goTo(t.at(0.95, 0.25), { near: 0.15 }); yield 0.7; const out = d.goTo(t.at(0.0, 0.85), { near: 0.15 }); yield aside; yield a.face(door.position); a.lookAt(d); yield out; d.lookAt(a); yield* t.both(s, h);
     d.act('welcome'); yield 2.6; const back = d.goTo(t.at(-0.3, 5.2), { near: 0.3 }); a.act('nod'); yield 1.3; const i1 = a.goTo(t.at(0.4, 4.4), { near: 0.3 }); yield 1.4; const i2 = b.goTo(t.at(-0.2, 3.9), { near: 0.3 }); yield 1.4; yield c.goTo(t.at(0.0, 2.5), { near: 0.2 }); yield c.act('close', { on: door }); yield 0.7; yield d.say('Shoes off!'); yield 0.9;
+  },
+});
+/** The board beside the house says so every day: ESCAPED: 1 (LUNCH). */
+const ESCAPED: Scene = scene({
+  title: 'Escaped: one', moves: 'stack_enter vault dust_off hush sip_hot', people: 4, cast: ['police_vest', 'police_blue_shirt', 'police_patrol', 'woman_cardigan'], marks: [[2.3, -0.9, 60], [3.2, -1.0, 60], [4.1, -1.1, 60], [4.3, 1.8, 150]], most: 60, code: "yield g.people.squad([joe, ruiz, kowal], { weapon: 'pistol' }).enter(house)",
+  ready(t) { const { door, sill } = t.with; door.locked = false; if (door.angle > 1) door.close(0.4); thing(t, 'cup', 'coffee_cup', t.at(3.75, 1.2, sill.position.y + 0.85 - t.spot.at.y)); },
+  *play(t) {
+    const { a, b, c, d } = t, { house, sill } = t.with, { cup } = t.keep, squad = t.g.people.squad([a, b, c], { leader: null, weapon: 'pistol' } as any), search = squad.enter(house), rest = cup.position.clone(); d.hold(cup); d.lookAt(b); d.act('sip_hot'); // she has seen it all from the window
+    yield () => (house.roomAt?.(b.position) ?? null) !== null || search.done; d.stop(); d.reach(rest); yield 0.55; d.hold(null); (t.g.world as any).add(cup, { at: rest, solid: false }); d.reach(null); yield d.goTo(t.at(3.45, 4.2), { near: 0.2, speed: 2 }); yield d.act('vault', { on: sill });
+    squad.release(a); a.peace(); a.hold(null); const finds = beside(t, function* () { yield a.goTo(t.at(4.25, 1.75), { near: 0.15, run: true }); yield a.face(t.at(2, -2)); a.act('look_around'); yield 2.2; a.stop(); a.lookAt(cup.position); a.reach(rest); yield 0.6; a.hold(cup); a.reach(null); yield 0.5; a.act('sip_hot'); yield 3; });
+    yield d.act('dust_off'); d.lookAt(t.g.player as any); yield d.goTo(t.at(0.4, -0.7), { near: 0.2 }); yield d.act('hush'); d.goTo(t.at(-4.2, -0.4), { near: 0.3 }); yield finds; squad.release();
   },
 });
 const PUSH: Scene = scene({
@@ -216,7 +235,7 @@ const PLAN: Scene = scene({
   },
 });
 const DIES_LONG: Scene = scene({
-  title: 'He takes his time', moves: 'crawl_wounded hit_body stagger point_at_you collapse get_up_front look_at_watch yawn clap_slow', people: 2, cast: ['man_dark_shirt', 'police_detective'], marks: [[0.45, -0.1, 100], [-1.7, 0.3, -80]], most: 60, code: "yield joe.act('crawl_wounded')",
+  title: 'He takes his time', moves: 'crawl_wounded hit_body stagger point_at_you collapse get_up_front look_at_watch yawn clap_slow', people: 2, cast: ['man_dark_shirt', 'police_detective'], marks: [[0.45, -0.1, 100], [-2.0, 0.3, -80]], most: 60, code: "yield joe.act('crawl_wounded')",
   *play(t) {
     const { a, b } = t, me = t.g.player as any; b.hold('pistol' as any); b.aimAt(a); a.lookAt(b); yield 1.2; b.act('fire_once'); yield 0.15; t.g.sound.play('shot_pistol' as any, { at: b.position } as any); yield a.act('hit_body'); b.aimAt(null); a.act('stagger', { seconds: 3 }); yield 1.8; yield a.act('point_at_you'); yield a.act('collapse'); yield 1.2; yield b.act('look_at_watch'); yield a.act('get_up_front', { speed: 1.3 }); a.act('stagger', { seconds: 2.5 }); yield a.face(b); yield 1.4; b.act('yawn'); yield a.act('crawl_wounded'); yield 1; b.lookAt(a); b.act('clap_slow', { seconds: 4 }); yield 1.6; a.lookAt(me); yield a.say('Too much?'); yield 0.8;
   },
@@ -230,6 +249,6 @@ const ROOM_SERVICE: Scene = scene({
 
 /** By the spot where they play, in the order they come. */
 export const FIGHT: Record<string, readonly Scene[]> = {
-  railing: [LOADED], crash_mats: [SMALL_STEP, OWN_STUNTS], ring: [CLINCH, LEARNED], stunt_mat: [EXERCISES], breakaway_bar: [ONE_DRINKS], box_fall: [LUNCH], ring_corner: [TWO_ROUNDS], padded_wall: [CUSHIONED],
-  raid_door: [MANNERS], kick_door: [PUSH], dark_corridor: [BEHIND_YOU], arrest_room: [HOW], search_room: [COAT_STAND], catwalk: [SEEN], flag: [PUMP], drill_yard: [ROLL_CALL, ON_PARADE], first_aid: [KETCHUP], frisk_car: [POCKETS], range2: [DUEL], range: [DUCK], cover_wall: [PLAN], cover_car: [DIES_LONG], sandbags: [ROOM_SERVICE],
+  railing: [LOADED], crash_mats: [SMALL_STEP, OWN_STUNTS], ring: [CLINCH, LEARNED], stunt_mat: [EXERCISES], breakaway_bar: [ONE_DRINKS], box_fall: [LUNCH], ring_corner: [TWO_ROUNDS], padded_wall: [CUSHIONED, BANG],
+  raid_door: [MANNERS, ESCAPED], kick_door: [PUSH], dark_corridor: [BEHIND_YOU], arrest_room: [HOW], search_room: [COAT_STAND], catwalk: [SEEN], flag: [PUMP], drill_yard: [ROLL_CALL, ON_PARADE], first_aid: [KETCHUP], frisk_car: [POCKETS], range2: [DUEL], range: [DUCK], cover_wall: [PLAN], cover_car: [DIES_LONG], sandbags: [ROOM_SERVICE],
 };

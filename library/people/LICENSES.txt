@@ -69,9 +69,9 @@ People and motion: sources and licences
    Of the catalogue: going_angry, going_arms_folded, going_arms_folded_stand, going_big_steps, going_crouched_stand, going_crowd, going_dark, going_dark_stand, going_elated, going_followed,
       going_followed_stand, going_hands_behind, going_hands_behind_stand, going_heavy, going_heavy_stand, going_high_knees, going_hips, going_hips_stand, going_ice, going_ice_stand, going_limp_fast,
       going_line, going_line_stand, going_look_up, going_look_up_stand, going_low_run, going_march, going_march_stand, going_old, going_old_slow, going_old_stand, going_phone, going_phone_stand,
-      going_pockets, going_proud, going_proud_stand, going_rushed, going_sad, going_sad_stand, going_silly, going_skip, going_slippers, going_solemn, going_solemn_stand, going_stick,
-      going_stick_stand, going_stooped, going_strut, going_strut_stand, going_tiptoe, going_tiptoe_stand, going_waving, going_wide, going_wind, going_wind_stand, standing_crooked, standing_swing_arms,
-      wild_ape_run, wild_ape_walk, wild_arms_out, wild_chicken_walk, wild_dinosaur, wild_dinosaur_run, wild_dinosaur_stand
+      going_pockets, going_proud, going_proud_stand, going_rushed, going_sad, going_sad_stand, going_silly, going_skip, going_slippers, going_sober, going_sober_stand, going_solemn,
+      going_solemn_stand, going_stick, going_stick_stand, going_stooped, going_strut, going_strut_stand, going_tiptoe, going_tiptoe_stand, going_waving, going_wide, going_wind, going_wind_stand,
+      standing_crooked, standing_swing_arms, wild_ape_run, wild_ape_walk, wild_arms_out, wild_chicken_walk, wild_dinosaur, wild_dinosaur_run, wild_dinosaur_stand
 
 3. CMU Graphics Lab Motion Capture Database, http://mocap.cs.cmu.edu, BVH conversion by Bruce Hahne. Free for use in research and commercial projects; may be part of a sold product, may not be resold as data, even converted.
    "The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217."
@@ -149,12 +149,12 @@ People and motion: sources and licences
 
 6. RoboMoCap by M. Deshmukh, J. Li, A. Tung, N. Bhardwaj, A. Adeniji, V. Liu, M. Cho and J. Duan (BitRobot), https://huggingface.co/datasets/BitRobot/robomocap, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Changed: only the motion, cut, retargeted.
    Clips: dance_airplane, dance_flagman, dance_kicks, dance_march, dance_pointer, dance_reach, dance_shy, dance_stiff, fear_dragged, fight_collapse, fight_get_up_f, fight_get_up_front_f,
-      fight_get_up_front_m, fight_get_up_m, fight_hit_belly, fight_hit_face, fight_hit_side, fight_kick_belly_b, fight_lie_back, fight_lie_knee, fight_punch_belly_b, fight_punch_face_b, fight_shove_b,
-      fight_shoved, house_bed_in, house_bed_on, house_bed_out, house_examine, house_floor_in, house_floor_on, house_floor_out, house_front_in, house_front_on, house_label, house_lie_f_in,
-      house_lie_f_on, house_lie_m_in, house_lie_m_on, house_shelf_low, house_sleep_in, house_sleep_on, kitchen_wipe_counter, kitchen_wipe_table, police_bandage_a, police_bandage_b, police_carry_b,
-      police_cpr_a, police_cpr_b, police_crawl_wounded, police_cuff_a, police_cuff_b, police_kneel, police_lie_prone, police_off_knees, police_on_knees, police_prone, police_pulse_b, sport_bowling,
-      sport_pass_ball, sport_run_on_spot, sport_serve, sport_sit_ups, sport_slow_form, sport_squat_jump, standing_lose_balance, standing_tip_back, together_lift_a, together_lift_b, together_tap_a,
-      together_tap_b, work_box_shelf, work_gather, work_go_cart, work_rummage
+      fight_get_up_front_m, fight_get_up_m, fight_hit_belly, fight_hit_face, fight_hit_side, fight_kick_belly_b, fight_lie_back, fight_lie_knee, fight_punch_belly_b, fight_punch_face_b,
+      fight_shot_wall, fight_shove_b, fight_shoved, house_bed_in, house_bed_on, house_bed_out, house_examine, house_floor_in, house_floor_on, house_floor_out, house_front_in, house_front_on,
+      house_label, house_lie_f_in, house_lie_f_on, house_lie_m_in, house_lie_m_on, house_shelf_low, house_sleep_in, house_sleep_on, kitchen_wipe_counter, kitchen_wipe_table, police_bandage_a,
+      police_bandage_b, police_carry_b, police_cpr_a, police_cpr_b, police_crawl_wounded, police_cuff_a, police_cuff_b, police_kneel, police_lie_prone, police_off_knees, police_on_knees, police_prone,
+      police_pulse_b, sport_bowling, sport_pass_ball, sport_run_on_spot, sport_serve, sport_sit_ups, sport_slow_form, sport_squat_jump, standing_lose_balance, standing_tip_back, together_lift_a,
+      together_lift_b, together_tap_a, together_tap_b, work_box_shelf, work_gather, work_go_cart, work_rummage
 
 7. SAM (Spatial Audio-driven human Motion) by S. Xu, Z. Dou, M. Shi, L. Pan, L. Ho, J. Wang, Y. Liu, C. Lin, Y. Ma, W. Wang and T. Komura, https://huggingface.co/datasets/JimSYXu/SAM, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Changed: cut, retargeted.
    Clips: dance_bounce, dance_conduct, dance_disco, dance_easy, dance_step, dance_step_hands, dance_sway, dance_two_slow_a, dance_two_slow_b, dance_two_step, fear_blast_hold, fear_blast_in,
@@ -171,16 +171,16 @@ People and motion: sources and licences
    Clips: fight_backfist, fight_block, fight_block_high, fight_block_low, fight_body_blow, fight_bow_in, fight_box_a, fight_box_b, fight_combo, fight_dodge_back, fight_dodge_left, fight_duck,
       fight_duck_blows_a, fight_duck_blows_b, fight_fall_forward, fight_fall_seat, fight_foot_sweep_a, fight_foot_sweep_b, fight_guard, fight_guard_in, fight_guard_out, fight_hit_back, fight_hook,
       fight_jab, fight_kick_axe, fight_kick_round, fight_kick_side, fight_kick_spin, fight_knock_out_a, fight_knock_over_a, fight_knock_over_b, fight_knocked_back, fight_pose, fight_punch,
-      fight_punch_belly_a, fight_punch_face_a, fight_rage, fight_series, fight_shove_a, fight_shove_behind_a, fight_shove_behind_b, fight_shove_down_a, fight_shove_down_b, fight_slap_a, fight_slap_b,
-      fight_spar_a, fight_spar_b, fight_spar_kicks_a, fight_spar_kicks_b, fight_sweep_leg_a, fight_sweep_leg_b, fight_swing_stool_a, fight_swing_stool_b, fight_taunt, fight_up_seat, fight_uppercut,
-      fight_ward_off_in, police_at_car, police_at_ease, police_at_ease_in, police_at_ease_out, police_at_wall, police_carry_a, police_crawl, police_frisk_a, police_frisk_b, police_hands_on_car,
-      police_hands_on_wall, police_pulse_a, police_stance, police_stance_in, police_stance_out
+      fight_punch_belly_a, fight_punch_face_a, fight_rage, fight_series, fight_shot_wall_on, fight_shove_a, fight_shove_behind_a, fight_shove_behind_b, fight_shove_down_a, fight_shove_down_b,
+      fight_slap_a, fight_slap_b, fight_spar_a, fight_spar_b, fight_spar_kicks_a, fight_spar_kicks_b, fight_sweep_leg_a, fight_sweep_leg_b, fight_swing_stool_a, fight_swing_stool_b, fight_taunt,
+      fight_up_seat, fight_uppercut, fight_ward_off_in, police_at_car, police_at_ease, police_at_ease_in, police_at_ease_out, police_at_wall, police_carry_a, police_crawl, police_frisk_a,
+      police_frisk_b, police_hands_on_car, police_hands_on_wall, police_pulse_a, police_stance, police_stance_in, police_stance_out
 
 10. William Westney at the fourMs Lab (2010) by A. R. Jensenius, University of Oslo, https://doi.org/10.5281/zenodo.22134130, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Changed: solved from markers, cut, looped, retargeted; fingers and knees are ours.
    Clips: music_piano, music_piano_begin, music_piano_end, music_piano_fast, music_piano_hard, music_piano_lively, music_piano_rest
 
 11. Multimodal Electric Guitar Performance Data by C. Erdem, Q. Lan and A. R. Jensenius, RITMO, University of Oslo, https://doi.org/10.5281/zenodo.25633684, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Changed: solved from markers, cut, looped, retargeted; fingers and legs are ours.
-   Clips: music_guitar, music_guitar_nod, music_guitar_solo, music_guitar_strum
+   Clips: music_air_guitar, music_guitar, music_guitar_nod, music_guitar_solo, music_guitar_strum
 
 12. Dataset of Motion Capture of Cyclists by P. Kyriakou, Y. Chrysanthou and M. Kyriakou, https://doi.org/10.5281/zenodo.10668611, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Changed: cut, looped, retargeted.
    Clips: going_bike_free, going_bike_off, going_bike_on, going_bike_ride, going_bike_stand

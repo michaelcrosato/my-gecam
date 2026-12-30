@@ -168,5 +168,7 @@
 {"name":"going_suitcase_lift","raw":"new/going_suitcase_lift"},
 {"name":"going_suitcase_down","raw":"new/going_suitcase_down"},
 {"name":"going_pace","raw":"rocketbox/m_waiting_walk"},
-{"name":"going_pace_f","raw":"rocketbox/f_waiting_walk"}
+{"name":"going_pace_f","raw":"rocketbox/f_waiting_walk"},
+{"name":"going_sober","raw":"new/going_sober","use":"gait"},
+{"name":"going_sober_stand","raw":"new/going_sober_stand"}
 ]

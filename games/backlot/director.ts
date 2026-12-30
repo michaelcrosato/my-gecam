@@ -1,4 +1,5 @@
 import { type Done, type Game, type Mood, type Person, Random, THREE } from 'gecam';
+import { voiceOf } from './voices.ts';
 import { type Move, MOVES } from 'gecam/people/moves/index.ts';
 import { LINES } from './lines.ts';
 import type { Lot, Spot } from './lot.ts';
@@ -112,7 +113,7 @@ export class Director {
   /** Brings the people of a spot onto their marks. */
   dress(key: string): Live {
     const s = this.lot.spots[key]!, p = this.programmes[key]!, ids = this.casts.get(key) ?? p.cast, all: Person[] = ids.map(() => null as any), t = new Take(this.g, this.lot, s, p, all), l = new Live(t); l.born = this.g.time; l.at = this.wish.get(key) ?? 0; t.scene = p.scenes[l.at % p.scenes.length]!; t.mood = this.moods.get(key) ?? 'calm';
-    ids.forEach((id, i) => { const m = t.mark(i); all[i] = this.g.people.add(id as any, { at: m.at, facing: m.facing } as any); }); this.live.set(key, l); t.scene.ready?.(t); return l;
+    ids.forEach((id, i) => { const m = t.mark(i); all[i] = this.g.people.add(id as any, { at: m.at, facing: m.facing, voice: voiceOf(p.cast[i]!) } as any); }); /* whoever stands in for somebody has the voice of the part */ this.live.set(key, l); t.scene.ready?.(t); return l;
   }
   /** Sends them home. */
   strike(key: string): void { const l = this.live.get(key); if (!l) return; l.token++; this.wish.set(key, l.at); this.live.delete(key); for (const p of l.take.all) { (p as any).ride?.(null, 'driver', { climbs: false }); p.remove(); } for (const o of l.take.things) this.g.world.remove(o); if (this.current === l) this.current = null; }

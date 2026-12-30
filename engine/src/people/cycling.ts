@@ -65,6 +65,8 @@ export class Cycling implements Worker {
   /** Brakes, and puts a foot down. */ halt(): void { if (this.trip) this.trip.done = true; this.trip = null; }
   /** Brakes, gets off and leaves it on its stand. */
   leave(): Done { this.halt(); return (this.off ??= new Wait()); }
+  /** Off it at once, where a film is cut: it stands on its stand. */
+  off_(): void { const was = this.holds; if (this.gone) return; this.speed = this.tilt = 0; if (was) this.place(0); this.end(); if (was) { this.p.unridden_(); this.parks(); } }
   /** Broken off: he is hit, falls, or was taken elsewhere. The bicycle falls over, unless it stood. */
   stop(): void {
     if (this.gone) return; const { p, bike } = this, was = this.holds; this.end(); if (!was) return; p.unridden_(); if (this.speed > 0.6 || Math.abs(this.tilt) > 0.02) { const f = v.set(0, 0, 1).transformDirection(bike.matrixWorld); this.g.world.tumble(bike, { mass: 16, surface: 'metal', velocity: f.clone().multiplyScalar(this.speed), spin: new Vector3().copy(f).multiplyScalar(this.tilt > 0 ? -1.4 : 1.4) }); } else this.parks();
@@ -158,7 +160,7 @@ export class Cycling implements Worker {
   private looks(way: readonly Vector3[], fx: number, fz: number): void {
     const P = this.bike.position, far = 2.2 + this.speed * 0.5 + this.speed ** 2 / 3.2; let a = 1.5 + this.speed * 0.55, met: number | null = null; this.room = 99; this.somebody = false;
     for (; ; a = Math.max(1.1, a * 0.72)) { this.along_(way, a, w); met = this.meets(w); if (met === null || a <= 1.1) break; } this.ahead = a; if (met !== null) this.room = met;
-    for (const o of (this.g.people as unknown as { all: readonly Person[] }).all) { if (o === this.p || !o.alive) continue; const dx = o.position.x - P.x, dz = o.position.z - P.z, d = dx * fx + dz * fz; if (d > 0.4 && d < far + 1.3 && Math.abs(dx * fz - dz * fx) < 0.55 && Math.abs(o.position.y - P.y) < 1.5 && d - 1.3 < this.room) { this.room = d - 1.3; this.somebody = true; } }
+    for (const o of [...(this.g.people as unknown as { all: readonly Person[] }).all, this.g.player as unknown as Person]) { const at = o?.position; if (!at || o === this.p || o.alive === false) continue; const dx = at.x - P.x, dz = at.z - P.z, d = dx * fx + dz * fz; if (d > 0.4 && d < far + 1.3 && Math.abs(dx * fz - dz * fx) < 0.55 && Math.abs(at.y - P.y) < 1.5 && d - 1.3 < this.room) { this.room = d - 1.3; this.somebody = true; } }
     if ((this.g.world as World).passing(from.set(P.x + fx * 0.5, P.y + 0.6, P.z + fz * 0.5), dir.set(P.x + fx * (far + 1), P.y + 0.6, P.z + fz * (far + 1)))) { const m = this.meets(v.set(P.x + fx * far, 0, P.z + fz * far), far + 1); if (m !== null && m < this.room) { this.room = m; this.somebody = false; } }
   }
   /** Is there room to ride round to that side? */
