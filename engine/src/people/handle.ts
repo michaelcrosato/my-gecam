@@ -20,23 +20,24 @@ export function movingOf(o: any, part?: string): Moving | null {
  */
 export class OnHandle implements Worker {
   readonly m: Moving; side: Side; w = 0; /** 1: the hand is wanted there, 0: it goes home. */ want = 1; /** Seconds it takes to get there, and home. */ go = 0.42; home = 0.38; /** Metres that his trunk may help. */ help = 0.3;
-  private readonly from = new Vector3(); private readonly grip: Grip = newGrip(); private readonly grip2: Grip = newGrip(); private readonly h: Hold = hold(); private readonly at: Laid = laid(); private readonly two: boolean; private t = 0; private readonly body: Body;
+  private readonly from = new Vector3(); private readonly grip: Grip = newGrip(); private readonly grip2: Grip = newGrip(); private readonly h: Record<Side, Hold> = { left: hold(), right: hold() }; private readonly at: Laid = laid(); private readonly two: boolean; private t = 0; private readonly body: Body;
   constructor(body: Body, m: Moving, side: Side, from: Vector3) { this.body = body; this.m = m; this.side = side; this.from.copy(from); this.two = !!(m as { both?: boolean }).both; }
   /** From where he takes hold of it: the side he is on may change while he walks through. */
-  stands(from: Vector3): void { this.from.copy(from); }
+  stands(from: Vector3): void { if (from.distanceToSquared(this.from) > 0.09) this.grip.face = this.grip2.face = undefined; this.from.copy(from); }
   /** Is the hand there? */
   get there(): boolean { return this.t >= 1; }
   step(dt: number): boolean { this.t = clamp(this.t + (this.want ? dt / this.go : -dt / this.home), 0, 1); this.w = swing(this.t); return this.want > 0 || this.t > 0; }
   busy(side: Side): boolean { return this.w > 0.2 && (side === this.side || this.two); }
+  /** Whoever lets go does it where he has it now: what he held may be gone, or mean another place by now. */
   private find(b: Body, side: Side): void {
-    const other = side !== this.side, q = this.m as Moving & { grip2?(from: Vector3, out: Grip, amount?: number): Grip }, g = other ? q.grip2!(this.from, this.grip2) : q.grip(this.from, this.grip); this.h.at.copy(g.at); this.h.fingers.copy(g.fingers); this.h.palm.copy(g.palm); this.h.shape = g.shape; this.h.turns = true; this.h.elbow.set(0, 0, 0); bring(b, this.h, side, this.at);
+    const h = this.h[side]; if (!this.want && h.turns) { bring(b, h, side, this.at); return; } const other = side !== this.side, q = this.m as Moving & { grip2?(from: Vector3, out: Grip, amount?: number): Grip }, g = other ? q.grip2!(this.from, this.grip2) : q.grip(this.from, this.grip); h.at.copy(g.at); h.fingers.copy(g.fingers); h.palm.copy(g.palm); h.shape = g.shape; h.turns = true; h.elbow.set(0, 0, 0); bring(b, h, side, this.at);
   }
   /** Low handles: he goes down into his knees for them, as far as the trunk does not bring him there. */
   get low(): number { if (this.w < 0.003) return 0; this.m.grip(this.from, this.grip); return clamp((0.86 - (this.grip.at.y - this.from.y)) / 0.8, 0, 0.72) * this.w; }
   private get sides(): readonly Side[] { return this.two && typeof (this.m as { grip2?: unknown }).grip2 === 'function' ? [this.side, this.side === 'left' ? 'right' : 'left'] : [this.side]; }
   /** Metres that the hand is short of it now, trunk and all: then he has to step nearer. */
   lacks = 0;
-  lean(b: Body): void { if (this.w < 0.003) return; this.lacks = 0; for (const s of this.sides) { this.find(b, s); const far = b.short(s, this.at.at, way); this.lacks = Math.max(this.lacks, far - this.help); b.follow(s, way, Math.min(this.help, far) * this.w); } }
+  lean(b: Body): void { if (this.w < 0.003) return; this.lacks = 0; for (const s of this.sides) { this.find(b, s); this.lacks = Math.max(this.lacks, b.stoop(s, this.at.at, this.help, this.w)); } }
   hands(b: Body): void { if (this.w < 0.003) return; for (const s of this.sides) { this.find(b, s); b.put(s, this.at.at, this.at.turn, this.at.elbow, 0.55, this.w); b.curl(s, HAND[this.at.shape][2], this.w); } void this.body; }
 }
 
@@ -52,7 +53,7 @@ export class Handling implements Done {
     const { p, m } = this; this.t += dt; if (!p.fit || !p.object.parent) { this.stop(); return false; }
     if (this.stage === 'goes') {
       if (this.way && !this.way.done) { if (this.t > 14) { this.stop(); return false; } return true; } if (Math.hypot(p.position.x - this.at.x, p.position.z - this.at.z) > 0.75) { this.g.log(`${p.name} does not get to the ${m.kind}: no way leads there`); this.stop(); return false; }
-      p.stepTo(this.at, 0.3); p.turnTo(this.h); p.lookAt(m.grip(this.at, newGrip()).at.clone()); this.stage = 'turns'; this.t = 0; return true;
+      p.stepTo(this.at, Math.max(0.3, Math.hypot(p.position.x - this.at.x, p.position.z - this.at.z) / 0.9)); p.turnTo(this.h); p.lookAt(m.grip(this.at, newGrip()).at.clone()); this.stage = 'turns'; this.t = 0; return true;
     }
     if (this.stage === 'turns') { if (this.t < 2 && (this.t < 0.2 || Math.abs(wrap(p.heading - this.h)) > 25)) return true; this.hand = new OnHandle(p.body, m, this.side, this.at); p.body.workers.push(this.hand); this.stage = 'takes'; this.t = 0; return true; }
     const hand = this.hand!; if (this.stage === 'takes') {

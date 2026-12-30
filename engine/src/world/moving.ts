@@ -4,7 +4,7 @@ import type { Object3D, Vector3 } from 'three/webgpu';
  * How a hand takes hold of something, in the world: the place its palm or fingertips touch, where the fingers point, which way the palm faces, and how the hand closes.
  * knob: round a door knob or a thin handle across the palm. bar: a fist round a bar that lies along `along`. pull: fingers hooked behind an edge or into a shell. flat: the open hand lies on it.
  */
-export interface Grip { readonly at: Vector3; readonly fingers: Vector3; readonly palm: Vector3; shape: 'knob' | 'bar' | 'pull' | 'flat' }
+export interface Grip { readonly at: Vector3; readonly fingers: Vector3; readonly palm: Vector3; shape: 'knob' | 'bar' | 'pull' | 'flat'; /** On which face of the leaf he has taken hold: decided once, for the leaf may swing past the line on which he stands. */ face?: 1 | -1 }
 
 /**
  * Something that has a handle and moves: a door of a house or a car, a drawer, a fridge, a window, the lid of a boot. Whoever has a hand on it says how far it is; it says where the hand goes with it.

@@ -105,7 +105,8 @@ function onThem(me: Body, my: Side, them: Body, name: string, shape: Shape | und
     const p = them.bare[s], q = me.bare[my]; out.at.addVectors(p, q).multiplyScalar(0.5); toward(out.at); const n = my === 'left' ? -1 : 1; out.shape = shape ?? 'shake';
     if (out.shape === 'open' || out.shape === 'flat') { out.fingers.set(vd.x * 0.12, 1, vd.z * 0.12); out.palm.copy(vd); out.at.addScaledVector(vd, -0.012); return true; } // high five
     if (shape === 'pinch' || shape === 'rest' || shape === 'pull') { vb.subVectors(q, p); const l = vb.length() || 1; out.at.addScaledVector(vb, 0.05 / l); out.turns = false; return true; } // a thing goes from one to the other: a hand's breadth stays between them, and both keep it as they hold it
-    if (out.shape === 'tube' || out.shape === 'hook') { out.fingers.set(vd.x * 0.25, -1, vd.z * 0.25); out.palm.set(p.x - q.x, 0, p.z - q.z); if (out.palm.lengthSq() < 1e-4) out.palm.set(vd.z * n, 0, -vd.x * n); out.palm.normalize(); return true; } // hand in hand
+    if (out.shape === 'hook') { vb.subVectors(q, p); const l = vb.length() || 1; out.at.addScaledVector(vb, 0.016 / l); out.turns = false; return true; } // dancers: fingers hooked into each other, each hand turned as it was recorded, high over her head or low between them
+    if (out.shape === 'tube') { out.fingers.set(vd.x * 0.25, -1, vd.z * 0.25); out.palm.set(p.x - q.x, 0, p.z - q.z); if (out.palm.lengthSq() < 1e-4) out.palm.set(vd.z * n, 0, -vd.x * n); out.palm.normalize(); return true; } // hand in hand
     out.fingers.set(vd.x, 0.06, vd.z); out.palm.set(vd.z * n, -0.12, -vd.x * n); out.at.addScaledVector(out.palm, -0.012); return true; // a handshake: thumbs up, palms upright against each other
   }
   if (what === 'shoulder') { at(s + 'UpperArm', out.at); out.at.y += 0.062 * z; out.at.addScaledVector(left, -k * 0.025); toward(out.at); out.fingers.set(vd.x, -0.12, vd.z); out.palm.set(vd.x * 0.2, -1, vd.z * 0.2); return true; }

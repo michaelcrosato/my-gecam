@@ -54,6 +54,13 @@ export const PLAN: Record<SetName, { name: string; about: string; ground: readon
   stand: { name: 'Grandstand', about: 'Two hundred people who are paid to be amazed.', ground: [[-36, 24, 15, 56]], entry: [-39, 34], facing: 90, make: stand },
 };
 
+/** Looks how far somebody gets from the middle of a spot in the four directions of whoever looks to its front. */
+function reach(g: Game, s: Spot): void {
+  const w = g.world, a = (s.facing * Math.PI) / 180, f = new THREE.Vector3(Math.sin(a), 0, -Math.cos(a)), r = new THREE.Vector3(-f.z, 0, f.x), MOST = 8, p = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0); [f.clone().negate(), f, r, r.clone().negate()].forEach((d, i) => {
+    let free = MOST; const side = p.clone().crossVectors(d, up); for (const h of [0.32, 1.05]) for (const e of [-0.22, 0.22]) { const t = w.ray(s.at.clone().addScaledVector(side, e).setY(s.at.y + h), d, free, { people: false }); if (t) free = Math.min(free, t.distance); }
+    for (let q = 0.4, y = s.at.y; q < free; q += 0.4) { p.copy(s.at).addScaledVector(d, q); const e = w.ground(p.x, p.z, y + 0.5); if (e.none || Math.abs(e.y - y) > 0.22) { free = q - 0.4; break; } y = e.y; } s.free[i] = Math.round(Math.max(0, free - 0.25) * 10) / 10; });
+}
+
 /**
  * Builds the back lot, or only some of its sets, at the same places. Stops between large pieces, so a loading screen can go on: `const l = yield* lot(g)`.
  */
@@ -71,7 +78,7 @@ export function* lot(g: Game, o: { only?: SetName | readonly SetName[] } = {}): 
   // Insides cost as much as streets: they are there for whoever stands where one can look in.
   if (shared.unseen.length) g.engine.use('backlot insides', { step() { const p = g.cam.position; for (const u of shared.unseen) { const v = u.seen(p); if (v !== u.what.visible) u.what.visible = v; } } }, 5.15);
   const list = Object.values(spots); for (const s of list) for (const [n, w] of Object.entries(s.with)) if (w instanceof DoorLater) s.with[n] = shared.doors[w.name] ?? null;
-  homes(spots);
+  for (const s of list) reach(g, s); homes(spots); yield;
   // Where somebody walks from one mark to another he needs all of that way.
   const way = (s: Spot): [THREE.Vector3, THREE.Vector3] => (s.with.from && s.with.to ? [s.with.from.position, s.with.to.position] : [s.at, s.at]), apart = (s: Spot, q: Spot): number => { const [a, b] = way(s), [c, d] = way(q); let least = Infinity; for (let i = 0; i <= 12; i++) for (let j = 0; j <= 12; j++) { const u = i / 12, v = j / 12; least = Math.min(least, Math.hypot(a.x + (b.x - a.x) * u - c.x - (d.x - c.x) * v, a.z + (b.z - a.z) * u - c.z - (d.z - c.z) * v)); } return least; };
   // A wall between two spots is as good as distance: who is in one room neither sees nor hinders those in the next.

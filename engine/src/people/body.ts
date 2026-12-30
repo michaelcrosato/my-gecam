@@ -133,7 +133,7 @@ const FILMED = { chest: CHEST, head: BROW };
 /** With something solid right in front the arms fold: a pistol sinks before the belly, a long gun points at the floor along the leg, a torch goes up beside the neck and shines on ahead. Place, and degrees down (null: as before). */
 const FOLDED: Record<string, readonly [x: number, y: number, z: number, down: number | null]> = { pistol: [-0.08, -0.34, 0.1, 72], long: [-0.21, -0.27, 0.02, 88], torch: [-0.21, 0.07, -0.05, null] };
 
-const NO_ELBOW = new Float64Array(3);
+const NO_ELBOW = new Float64Array(3), bendWay = new Float64Array(3);
 /** On its way to a value without a jerk at either end, however long the step is: where it is then, and how fast. */
 const gently = (x: number, v: number, to: number, k: number, dt: number): [number, number] => { const e = Math.exp(-k * dt), d = x - to, j = (v + k * d) * dt; return [to + (d + j) * e, (v - k * j) * e]; };
 /** Radians. */
@@ -702,10 +702,17 @@ export class Body {
     const P = this.sk.P, a = J[side + 'UpperArm'] * 3, b = J[side + 'LowerArm'] * 3, c = J[side + 'Hand'] * 3, long = (Math.hypot(P[a] - P[b], P[a + 1] - P[b + 1], P[a + 2] - P[b + 2]) + Math.hypot(P[c] - P[b], P[c + 1] - P[b + 1], P[c + 2] - P[b + 2])) * 0.955; for (let i = 0; i < 3; i++) out[i] = at[i] - P[a + i];
     const far = Math.hypot(out[0], out[1], out[2]) || 1; for (let i = 0; i < 3; i++) out[i] /= far; return Math.max(0, far - long);
   }
-  /** Turns the trunk from the hips up so that a shoulder comes `far` metres that way. The head goes along; `look` sets it right afterwards. */
-  follow(what: 'left' | 'right' | 'head', way: ArrayLike<number>, far: number): void {
-    if (far < 0.002) return; const sk = this.sk, P = sk.P, a = J[what === 'head' ? 'head' : what + 'UpperArm'] * 3, s = J.spine * 3, rx = P[a] - P[s], ry = P[a + 1] - P[s + 1], rz = P[a + 2] - P[s + 2], r2 = rx * rx + ry * ry + rz * rz, x = ry * way[2] - rz * way[1], y = rz * way[0] - rx * way[2], z = rx * way[1] - ry * way[0], l = Math.hypot(x, y, z); if (l < 1e-4) return;
-    axisAngle(e4, x, y, z, Math.min(0.75, (far * l) / r2) / 3); for (let i = 0; i < 3; i++) for (let k = 0; k < 4; k++) bends[i * 4 + k] = e4[k]; sk.chain(TRUNK, bends, 3);
+  /**
+   * The trunk helps an arm that is too short for a place, by `help` metres at most; says how much is lacking then. For a place below him one turn is not enough: a shoulder that is straight above the hips
+   * comes forward first, and then down. Always as many turns, or he would twitch from one picture to the next.
+   */
+  stoop(side: 'left' | 'right', at: ArrayLike<number>, help: number, w: number): number {
+    let far = this.short(side, at, bendWay), bent = 0; const goal = Math.max(0, far - help), stop = goal + (far - goal) * (1 - w); if (far > 1e-4) for (let i = 0; i < 6; i++) { bent += this.follow(side, bendWay, far - stop, 0.95 * w - bent); far = this.short(side, at, bendWay); } return Math.max(goal, w > 0.99 ? far : 0);
+  }
+  /** Turns the trunk from the hips up so that a shoulder comes `far` metres that way, by `most` radians at most; says by how many it was. The head goes along; `look` sets it right afterwards. */
+  follow(what: 'left' | 'right' | 'head', way: ArrayLike<number>, far: number, most = 0.75): number {
+    if (far < 1e-4 || most <= 0) return 0; const sk = this.sk, P = sk.P, a = J[what === 'head' ? 'head' : what + 'UpperArm'] * 3, s = J.spine * 3, rx = P[a] - P[s], ry = P[a + 1] - P[s + 1], rz = P[a + 2] - P[s + 2], r2 = rx * rx + ry * ry + rz * rz, x = ry * way[2] - rz * way[1], y = rz * way[0] - rx * way[2], z = rx * way[1] - ry * way[0], l = Math.hypot(x, y, z); if (l < 1e-4) return 0; const by = Math.min(0.75, most, (far * l) / r2);
+    axisAngle(e4, x, y, z, by / 3); for (let i = 0; i < 3; i++) for (let k = 0; k < 4; k++) bends[i * 4 + k] = e4[k]; sk.chain(TRUNK, bends, 3); return by;
   }
   /** Wrists together at the small of the back, the backs of the hands against each other. Goes along with the hips: standing, kneeling, lying face down. On the way there the hands go round the body, not through it. */
   private behind(w: number): void {

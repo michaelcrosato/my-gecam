@@ -28,6 +28,8 @@
 {"name":"fear_shelter","raw":"new/sf_shelter"},
 {"name":"fear_duck","raw":"new/sf_duck"},
 {"name":"fear_jump_aside","raw":"new/h1_jump_aside"},
+{"name":"fear_startle","set":"cmu","file":"142_16","from":19.2,"to":22.3,"root":"path"},
+{"name":"fear_startle2","set":"cmu","file":"142_16","from":1.5,"to":4.4,"root":"path"},
 {"name":"fear_startled","raw":"new/h1_startled"},
 {"name":"fear_dog","raw":"new/sf_dog"},
 {"name":"fear_stink","raw":"new/sf_stink"},
@@ -55,6 +57,8 @@
 {"name":"fear_creep_sideways","raw":"new/sf_creep_side"},
 {"name":"fear_creep_listen","raw":"new/sf_creep_listen"},
 {"name":"fear_sneak_comic","set":"cmu","file":"120_08","from":0.75,"to":9.8,"root":"path"},
+{"name":"fear_walk_sneak","set":"cmu","file":"120_08","from":2.6,"to":7.2,"root":"linear","cycle":[2.2667,2.2667],"loop":true,"minSpeed":0.05,"use":"gait"},
+{"name":"fear_walk_soft","set":"cmu","file":"77_29","from":4.1,"to":8.4,"root":"linear","cycle":[3.9,3.9],"loop":true,"minSpeed":0.05,"use":"gait"},
 {"name":"fear_sneak_tiptoe","set":"cmu","file":"142_22","from":1.18,"to":20.3,"root":"path"},
 {"name":"fear_creep_upright","set":"cmu","file":"77_29","from":2.55,"to":18,"root":"path"}
 ]

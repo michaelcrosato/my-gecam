@@ -48,9 +48,9 @@ export class OverTop implements Worker {
   /** How high the table is that is there, over the floor he stands on, person's space; null: there is none, he does it in the air. */
   get table(): number | null { return this.high === null ? null : this.high / this.body.scale[1]; }
   private wipes(b: Body, s: Side, dt: number): void {
-    const { P, Q } = b.sk, j = J[s + 'Hand']!, k = s === 'left' ? 1 : -1; axisOf(Q, j * 4, k * 0.085, -0.03, 0, a3); let d = this.ahead(b, P[j * 3]! + a3[0]!, P[j * 3 + 2]! + a3[2]!); if (this.pane! - d > 0.17) { this.walls[s].rest(); return; }
+    const { P, Q } = b.sk, j = J[s + 'Hand']!, k = s === 'left' ? 1 : -1; axisOf(Q, j * 4, k * 0.085, -0.03, 0, a3); let d = this.ahead(b, P[j * 3]! + a3[0]!, P[j * 3 + 2]! + a3[2]!); const palm = d; if (this.pane! - palm > 0.17) { this.walls[s].rest(); return; }
     for (const f of ['IndexDistal', 'MiddleDistal', 'LittleDistal']) { const i = J[s + f]!; axisOf(Q, i * 4, k * 0.018, -0.006, 0, a3); d = Math.max(d, this.ahead(b, P[i * 3]! + a3[0]!, P[i * 3 + 2]! + a3[2]!)); }
-    const by = -this.walls[s].next(-d, 0.004 - this.pane!, dt, 0.3) * swing((0.17 - (this.pane! - d)) / 0.06) * this.w; if (Math.abs(by) < 0.001) return; const [x, z] = this.onward(b, by); at[0] = P[j * 3]! + x; at[1] = P[j * 3 + 1]!; at[2] = P[j * 3 + 2]! + z; for (let i = 0; i < 4; i++) turn[i] = Q[j * 4 + i]!; b.put(s, at, turn, none, 0, 1);
+    const by = -this.walls[s].next(-d, 0.004 - this.pane!, dt, 0.3) * swing((0.17 - (this.pane! - palm)) / 0.06) * this.w; if (Math.abs(by) < 0.001) return; const [x, z] = this.onward(b, by); at[0] = P[j * 3]! + x; at[1] = P[j * 3 + 1]!; at[2] = P[j * 3 + 2]! + z; for (let i = 0; i < 4; i++) turn[i] = Q[j * 4 + i]!; b.put(s, at, turn, none, 0, 1);
   }
   /** Bare hands lie on it with what of them is lowest, or foremost: heel, palm or fingertips. */
   private lies(b: Body, s: Side, dt: number): void {
@@ -73,6 +73,8 @@ export class OverTop implements Worker {
     for (let i = 0; i < 3; i++) at[i] = P[i]! + way[i]! * this.w; return Math.abs(way[0]!) + Math.abs(way[1]!) + Math.abs(way[2]!) > 0.002;
   }
   /** Something further off than in the recording, or lower: the trunk goes after a hand that does not get there. */
-  lean(b: Body): void { this.keeps(b); if ((this.on > 0.02 || this.up) && this.w > 0.01) for (const s of SIDES) if (this.along(b, s)) { const far = Math.min(0.25, b.short(s, at, way)); if (far > 0) b.follow(s, way, far * this.w); } }
-  hands(b: Body, dt = 1 / 60): void { if (this.w > 0.003) for (const s of SIDES) { if ((this.up || this.on) && this.along(b, s)) b.put(s, at, turn, none, 0, 1); this.lies(b, s, dt); } }
+  lean(b: Body): void { this.keeps(b); if ((this.on > 0.02 || this.up) && this.w > 0.01) for (const s of SIDES) if (this.along(b, s)) b.stoop(s, at, 0.25, this.w); }
+  /** How far each hand is where the recording has it, 0 to 1: whoever began with one hand on the other arm, or leans after one of them, takes the other one there and back in a quarter of a second, not in one picture. */
+  private readonly came = { left: 0, right: 0 };
+  hands(b: Body, dt = 1 / 60): void { if (this.w > 0.003) for (const s of SIDES) { if (this.up || this.on) { const goes = this.along(b, s), c = (this.came[s] = Math.min(1, Math.max(0, this.came[s] + (goes ? dt : -dt) / 0.25))); if (c > 0.003) b.put(s, at, turn, none, 0, swing(c)); } this.lies(b, s, dt); } }
 }

@@ -18,12 +18,12 @@ const way = new Float64Array(3), one = laid(), two = laid();
  */
 export class Touching implements Worker {
   layer: Layer; private readonly touches: readonly Touch[]; private readonly mate: Body | null; private readonly on: ((side: Side, out: Hold) => boolean) | null;
-  private readonly now: { side: Side; w: number; at: Laid; /** Its record says where the elbow goes: then nothing else decides, and an arm that is nearly straight does not flip. */ firm?: boolean }[] = [{ side: 'left', w: 0, at: one }, { side: 'right', w: 0, at: two }]; private readonly both = { left: hold(), right: hold() }; private hold = this.both.left; private come = 0; private gone = 1; private leaving = false;
+  private readonly now: { side: Side; w: number; at: Laid; /** Its record says where the elbow goes: then nothing else decides, and an arm that is nearly straight does not flip. */ firm?: boolean; /** Metres that the trunk helps just now. */ bends: number }[] = [{ side: 'left', w: 0, at: one, bends: 0 }, { side: 'right', w: 0, at: two, bends: 0 }]; private readonly both = { left: hold(), right: hold() }; private hold = this.both.left; private come = 0; private gone = 1; private leaving = false;
   constructor(layer: Layer, touches: readonly Touch[], mate: Body | null, on: ((side: Side, out: Hold) => boolean) | null = null) { this.layer = layer; this.touches = touches; this.mate = mate; this.on = on; }
   /** Lets go of everything, softly. */
   leave(): void { this.leaving = true; }
   /** False when nothing of it is left. */
-  step(dt: number): boolean { this.come = Math.min(1, this.come + dt / LEAD); if (this.leaving) this.gone = Math.max(0, this.gone - dt / 0.25); return this.gone > 0; }
+  step(dt: number): boolean { this.come = Math.min(1, this.come + dt / LEAD); if (this.leaving) this.gone = Math.max(0, this.gone - dt / 0.25); return this.gone > 0 || this.now.some((n) => n.bends > 0.003); }
   busy(side: Side): boolean { const t = this.layer.t; return this.gone > 0.3 && this.touches.some((q) => q[2] === side && t > q[0] - lead(q) && t < q[1] + tail(q)); }
   /** How much the hand counts that is on something by then, 0..1. */
   private share(q: Touch): number { const t = this.layer.t; return swing((t - q[0] + lead(q)) / lead(q)) * (1 - swing((t - q[1]) / tail(q))) * this.gone * swing(this.come); }
@@ -37,6 +37,6 @@ export class Touching implements Worker {
     if (typeof spot === 'string' && spot.startsWith('their ')) { if (!this.mate || !theirs(b, side, this.mate, spot, q[4], this.hold, q[5])) return false; bring(b, this.hold, side, out); return true; }
     return lay(b, side, spot, q[4], q[5], out);
   }
-  lean(b: Body): void { this.work(b); for (const n of this.now) if (n.w > 0.003 && !n.at.free && !n.at.own) { const far = Math.min(HELP, b.short(n.side, n.at.at, way)); if (far > 0) b.follow(n.side, way, far * n.w); } }
+  lean(b: Body, dt = 1 / 60): void { this.work(b); for (const n of this.now) { const able = !n.at.free && !n.at.own, far = able && n.w > 0.003 ? Math.min(HELP, b.short(n.side, n.at.at, way)) * n.w : 0; n.bends += (far - n.bends) * (1 - Math.exp(-dt * 8)); if (able && n.bends > 1e-3) b.stoop(n.side, n.at.at, n.bends, 1); /* also when the hand has let go: it straightens up in its own time */ } }
   hands(b: Body): void { this.work(b); /* once more: the trunk may have moved, and the head has */ for (const n of this.now) if (n.w > 0.003) { if (!n.at.free) b.put(n.side, n.at.at, n.at.turn, n.at.elbow, n.at.own ? 0 : n.firm ? 1 : 0.5, n.w); if (!n.at.own) b.curl(n.side, HAND[n.at.shape][2], n.w); } }
 }

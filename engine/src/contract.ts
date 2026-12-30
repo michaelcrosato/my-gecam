@@ -223,8 +223,9 @@ export interface Vehicle {
   indicator: 'off' | 'left' | 'right' | 'both';
   siren: boolean;
   horn(seconds?: number): void;
-  /** Hands the wheel to a driver; null takes it back. */
-  driver: Driver | null;
+  /** Hands the wheel to a driver; null takes it back. One of our people sits down at the wheel and drives as `controls` say: `car.driver = joe; car.controls.throttle = 0.4`. */
+  get driver(): Driver | null;
+  set driver(d: Driver | Person | null);
   /** Named places on it: 'driver', 'dash', 'roof', 'bonnet', 'bumper', 'rear', 'wheel_fl', ... */
   mount(name: string): Object3D;
   place(at: Place, facing: Facing, speed?: number): void;

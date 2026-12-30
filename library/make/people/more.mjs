@@ -15,6 +15,9 @@ const RAW = { rocketbox: 'tmp/rbx', new: 'tmp/new' }, SOURCES = {
   sam: { licence: 'CC-BY-4.0', author: 'SAM (Spatial Audio-driven human Motion) by S. Xu, Z. Dou, M. Shi, L. Pan, L. Ho, J. Wang, Y. Liu, C. Lin, Y. Ma, W. Wang and T. Komura (cut, retargeted)', source: 'https://huggingface.co/datasets/JimSYXu/SAM' },
   deepdance: { licence: 'CC-BY-4.0', author: 'DeepDance: Motion capture data of improvised dance by B. Wallace, K. Nymoen, C. P. Martin and J. Tørresen, University of Oslo (solved from markers, cut, retargeted)', source: 'https://doi.org/10.5281/zenodo.5838178' },
   accad: { licence: 'CC-BY-3.0', author: 'Open Motion Project by ACCAD, The Ohio State University (cut, retargeted)', source: 'https://accad.osu.edu/research/motion-lab/mocap-system-and-data' },
+  piano: { licence: 'CC-BY-4.0', author: 'William Westney at the fourMs Lab (2010) by A. R. Jensenius, University of Oslo (solved from markers, cut, retargeted)', source: 'https://doi.org/10.5281/zenodo.22134130' },
+  guitar: { licence: 'CC-BY-4.0', author: 'Multimodal Electric Guitar Performance Data by C. Erdem, Q. Lan and A. R. Jensenius, RITMO, University of Oslo (solved from markers, cut, retargeted)', source: 'https://doi.org/10.5281/zenodo.25633684' },
+  cyclists: { licence: 'CC-BY-4.0', author: 'Dataset of Motion Capture of Cyclists by P. Kyriakou, Y. Chrysanthou and M. Kyriakou (cut, retargeted)', source: 'https://doi.org/10.5281/zenodo.10668611' },
   parkour: { licence: 'Apache-2.0', author: 'hhtools Parkour Mocap by Yaojie Shen (cut, retargeted)', source: 'https://huggingface.co/datasets/YaojieShen/hhtools_parkour_mocap' },
 };
 /** A clip of `new/` says itself where it comes from. */

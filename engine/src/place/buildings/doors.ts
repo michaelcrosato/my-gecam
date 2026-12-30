@@ -198,7 +198,7 @@ export class Door implements Moving {
   }
   grip(from: Vector3, out: Grip, amount = this.amount): Grip {
     const { hinge, along, into } = this.frame, a = amount * this.max * RAD, c = Math.cos(a), n = Math.sin(a), ux = along.x * c + into.x * n, uz = along.z * c + into.z * n, nx = -along.x * n + into.x * c, nz = -along.z * n + into.z * c; // the leaf as it stands, and the way out of the face that opened first
-    const far = this.width - 0.066, kx = hinge.x + ux * far, kz = hinge.z + uz * far, s = (from.x - hinge.x) * nx + (from.z - hinge.z) * nz >= 0 ? 1 : -1; out.at.set(kx + nx * s * 0.075, hinge.y + 0.98, kz + nz * s * 0.075); out.palm.set(-nx * s, -0.12, -nz * s); out.fingers.set(-nx * s * 0.35 - ux * 0.12, 0.5, -nz * s * 0.35 - uz * 0.12); out.shape = 'knob'; return out;
+    const far = this.width - 0.066, kx = hinge.x + ux * far, kz = hinge.z + uz * far, s = (out.face ??= (from.x - hinge.x) * nx + (from.z - hinge.z) * nz >= 0 ? 1 : -1); out.at.set(kx + nx * s * 0.075, hinge.y + 0.98, kz + nz * s * 0.075); out.palm.set(-nx * s, -0.12, -nz * s); out.fingers.set(-nx * s * 0.35 - ux * 0.12, 0.5, -nz * s * 0.35 - uz * 0.12); out.shape = 'knob'; return out;
   }
   private pose(): void {
     const t = this.struck, bends = t < 0 ? 0 : Math.max(-0.6, Math.exp(-t * 8) * Math.sin(t * 34) * 6.5); // the leaf gives under the boot and springs back against its frame

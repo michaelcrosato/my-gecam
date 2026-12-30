@@ -4,7 +4,7 @@ import type { Assets } from '../core/assets.ts';
 import { fail, options } from '../core/errors.ts';
 import { numbered } from '../core/link.ts';
 import { type Flat, type Prefab, registerLoaders, type Tile } from './load.ts';
-import { alive, registerMade, shaped } from './made.ts';
+import { alive, benchFor, registerMade, shaped } from './made.ts';
 import { type Opening, Openings, type OpensOptions } from './opens.ts';
 import { StationSign } from './station.ts';
 registerLoaders(); registerMade();
@@ -17,7 +17,7 @@ export class Props implements PropsPart {
   private flats = new Map<string, MeshStandardMaterial>();
   /** What the station has printed on its microphones. */
   private sign: StationSign | null = null;
-  constructor(g: Game) { this.g = g; this.assets = (g as any).assets; }
+  constructor(g: Game) { this.g = g; this.assets = (g as any).assets; benchFor(g); }
 
   private doors: Openings | null = null;
   /**

@@ -1,5 +1,5 @@
 import { BoxGeometry, Matrix4, Object3D, Quaternion, Vector3 } from 'three/webgpu';
-import type { Controls, Driver, Facing, Game, Place, Surface, Vehicle } from '../contract.ts';
+import type { Controls, Driver, Facing, Game, Person, Place, Surface, Vehicle } from '../contract.ts';
 import { choose, fail } from '../core/errors.ts';
 import { type Shape, SHAPES, Tally, whole, within } from '../core/link.ts';
 import type { Random } from '../core/random.ts';
@@ -165,7 +165,9 @@ export class Car implements Vehicle {
   get upsideDown(): boolean { return this.body.uy < 0.2; }
 
   get driver(): Driver | null { return this.driving; }
-  set driver(d: Driver | null) {
+  set driver(d: Driver | Person | null) {
+    if (d && typeof (d as Person).ride === 'function' && typeof (d as Person).act === 'function') { if ((d as any).riding !== this.object) (d as Person).ride(this, 'driver'); d = { step: () => {} }; } // one of our people: he sits at the wheel, and drives as `controls` say
+    d = d as Driver | null;
     if (d !== null && typeof d?.step !== 'function') fail('vehicle.driver', 'that is not a driver', 'use g.vehicles.follow(route), g.vehicles.chase(target), your own { step(car, dt) {} }, or null.');
     this.driving = d; this.told = false; this.stronger = 1; if (!this.detour) this.orders = null; /* what a race asked of the one before */ if (!d) this.controls = { steer: 0, throttle: 0, brake: 0 }; else { this.cold = false; this.body.asleep = 0; }
   }

@@ -1,4 +1,4 @@
-import { Box3, Group, type Mesh, Object3D, Quaternion, Vector3 } from 'three/webgpu';
+import { Box3, Group, Matrix4, Mesh, Object3D, Quaternion, Vector3 } from 'three/webgpu';
 import type { Game } from '../contract.ts';
 import { Assets, type LibraryItem, type Loader } from '../core/assets.ts';
 import { Random } from '../core/random.ts';
@@ -14,15 +14,33 @@ import { THINGS } from './things/index.ts';
  */
 export function registerMade(): void {
   const read = (Assets as unknown as { loaders: Map<string, Loader> }).loaders.get('model')!;
-  Assets.loader('model', async (item, get) => (item.files['model'] ? read(item, get) : ({ item, scene: undefined, size: item.data?.['size'] ?? [0.3, 0.3, 0.3], ground: item.data?.['surface'] } as unknown as Prefab)));
+  Assets.loader('model', async (item, get) => {
+    if (item.files['model']) return read(item, get); let tool: Group | null = null, p: Prefab;
+    return (p = { item: { ...item, data: { ...item.data, hold: SEEN[String(item.data?.['hold'])] ?? 'carry' } }, get scene() { return (tool ??= asTool(p)); }, size: item.data?.['size'] ?? [0.3, 0.3, 0.3], ground: item.data?.['surface'] } as unknown as Prefab);
+  });
 }
+/** The run that has begun last: where a thing is made for somebody who does not ask `g.props` for it. */
+let bench: Game | null = null;
+export const benchFor = (g: Game): void => { bench = g; };
 const seedOf = (id: string): number => { let h = 7; for (const c of id) h = (h * 31 + c.charCodeAt(0)) % 99991; return h + 1; };
-const dressed = new WeakSet<object>();
-/** The model with everything on it that hands need. */
+const dressed = new WeakMap<object, Prefab>();
+/** The model with everything on it that hands need. The one in the library stays as it is: the player's own hands (action/view.ts) take it from there. */
 export function shaped(g: Game, p: Prefab): Prefab {
-  const { id } = p.item; if (!p.scene) p.scene = made(g, p.item); if (dressed.has(p.scene)) return p; dressed.add(p.scene); const q = Object.hasOwn(GRIPS, id) ? GRIPS[id]! : null; if (!q) return p; const { hold, marks, works, lives, needs, ...handling } = q; void lives; void needs; if (hold && p.item.data) p.item.data['hold'] = hold; /* the index may say how it was carried before anybody knew better */ Object.assign(p.scene.userData, { ...(hold ? { hold } : {}), handling, ...(works ? { works: Object.keys(works) } : {}) });
-  for (const [name, [at, z, y]] of Object.entries(marks ?? {})) { const old = p.scene.getObjectByName(name); if (old?.children.length) old.name = `${name} of the model`; else old?.removeFromParent(); /* in some models all the rest hangs on it */ const o = new Object3D(), k = new Vector3(...z).normalize(), u = new Vector3(...y), s = new Vector3().crossVectors(u, k).normalize(); u.crossVectors(k, s); o.name = name; o.position.set(...at); o.quaternion.copy(new Quaternion().setFromRotationMatrix(o.matrix.clone().makeBasis(s, u, k))); p.scene.add(o); }
-  return p;
+  const old = dressed.get(p); if (old) return old; const { item } = p, { id } = item, own = Object.hasOwn(THINGS, id) && !item.files?.['model'], q = Object.hasOwn(GRIPS, id) ? GRIPS[id]! : null; if (!own && !q) return p;
+  const scene = own ? made(g, item) : p.scene.clone(true), hold = q?.hold ?? (THINGS[id]?.hold as string | undefined), all = { item: hold ? { ...item, data: { ...item.data, hold } } : item, scene, ...(own ? { size: p.size, ground: (p as { ground?: unknown }).ground } : {}) }, out = (own ? all : { ...p, ...all }) as Prefab; dressed.set(p, out); if (!q) return out;
+  const { hold: _hold, marks, works, lives, needs, ...handling } = q; void lives; void needs; void _hold; Object.assign(scene.userData, { ...(q.hold ? { hold: q.hold } : {}), handling, ...(works ? { works: Object.keys(works) } : {}) });
+  for (const [name, [at, z, y]] of Object.entries(marks ?? {})) { const was = scene.getObjectByName(name); if (was?.children.length) was.name = `${name} of the model`; else was?.removeFromParent(); /* in some models all the rest hangs on it */ const o = new Object3D(), k = new Vector3(...z).normalize(), u = new Vector3(...y), s = new Vector3().crossVectors(u, k).normalize(); u.crossVectors(k, s); o.name = name; o.position.set(...at); o.quaternion.copy(new Quaternion().setFromRotationMatrix(o.matrix.clone().makeBasis(s, u, k))); scene.add(o); }
+  return out;
+}
+/** What a player without a body sees of it in his hands: the kinds that action/view.ts has places for. */
+const SEEN: Readonly<Record<string, string>> = { club: 'club', pole: 'club', push: 'club', stick: 'club', umbrella: 'club', torch: 'torch', pen: 'torch', mic: 'mic', radio: 'radio', camera: 'camera', ball: 'ball', cup: 'ball', flat: 'ball', sheet: 'ball' };
+/** It again as those hands want it: as it stands there, but all of it hung on its grip, whose origin is in the hand. What it can do it does not do there. */
+function asTool(p: Prefab): Group {
+  const { id } = p.item, t = THINGS[id]!; if (!bench) throw new Error(`"${id}" is made in code, and nobody has asked g.props for anything yet. Fix: call g.props.add(...) once before a player holds it.`);
+  const g = bench, whole = shaped(g, p).scene.clone(true), out = new Group(), grip = new Group(), mark = whole.getObjectByName('grip'), at = new Matrix4(), rel = new Matrix4(), box = new Box3(), fist = SEEN[t.hold] === 'club'; for (const w of Object.values(t.works ?? {})) try { w(whole, 0, g); } catch { /* it needs a world for that */ }
+  whole.updateMatrixWorld(true); const half = new Matrix4().makeRotationZ(fist ? Math.PI : 0); if (mark) at.copy(mark.matrixWorld).multiply(half); /* there the knuckles point down where a body's point up */ else { box.setFromObject(whole); at.makeTranslation(box.min.x, (box.min.y + box.max.y) / 2, (box.min.z + box.max.z) / 2); } // no handle: at its side
+  out.name = id; grip.name = 'grip'; grip.applyMatrix4(at); out.add(grip); at.invert(); whole.traverseVisible((o) => { const m = o as Mesh; if (!m.isMesh || /^(curl|hose|flame)$/.test(m.parent?.name ?? '')) return; const c = new Mesh(m.geometry.clone().applyMatrix4(rel.multiplyMatrices(at, m.matrixWorld)), m.material); c.geometry.userData['keep'] = true; c.castShadow = m.castShadow; c.receiveShadow = m.receiveShadow; grip.add(c); });
+  for (const n of ['grip2', 'tip']) { const m = whole.getObjectByName(n); if (!m) continue; const o = new Object3D(); o.name = n; o.applyMatrix4(rel.multiplyMatrices(at, m.matrixWorld).multiply(n === 'tip' ? new Matrix4() : half)); grip.add(o); } return out;
 }
 function made(g: Game, item: LibraryItem): Group {
   const t = THINGS[item.id]; if (!t) throw new Error(`"${item.id}" has neither a model nor somebody who makes it`); const k = new Craft(new Look(g), new Random(seedOf(item.id)), t.age ?? 0.45), root = new Group(); t.make(k); const body = k.made('made'); if (t.lies) body.rotation.set(...(t.lies.map((x) => (x * Math.PI) / 180) as [number, number, number])); if (!t.like) body.position.y = -foot(body); /* what is built onto a model stays where the model is */ root.add(body); if (t.like) root.add(((g as unknown as { assets: Assets }).assets.get<Prefab>(t.like, 'model', 'props.add')).scene.clone()); const { works, hold, weight, radius, slide, slide2, thumbs, two, worn, carry } = t, handling = JSON.parse(JSON.stringify({ weight, radius, slide, slide2, thumbs, two, worn, carry })) as Record<string, unknown>;

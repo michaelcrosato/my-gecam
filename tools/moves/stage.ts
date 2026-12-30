@@ -11,7 +11,7 @@ export const CASTING: Record<string, { id: string; at: [number, number]; facing:
 };
 export const codeOf = (name: string, m: Move = MOVES[name]!): string => m.code ?? (/partner/.test(m.needs ?? '') ? `yield june.act('${name}', { with: joe })` : `yield joe.act('${name}')`);
 /** The names a line uses. */
-export const namesIn = (code: string): string[] => [...new Set([...code.replace(/'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"/g, "''").matchAll(/(?<![.\w$])([a-z]\w*)\b(?!\s*:)(?=[.),;\]}\s]|$)/g)].map((m) => m[1]!))];
+export const namesIn = (code: string): string[] => [...new Set([...code.replace(/'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"/g, "''").matchAll(/(?<![.\w$])([a-z]\w*)\b(?!\s*:)(?=[.),;\]}\s]|$)/g)].map((m) => m[1]!).filter((w) => !/^(for|of|in|if|else|do|while|return|yield|const|let|new|true|false|null|void|typeof|undefined)$/.test(w)))];
 /** Makes a sequence of a line of code: `yield` waits, as in g.run. */
 export function sequence(code: string, env: Record<string, unknown>): () => Generator {
   const keys = Object.keys(env), Made = Object.getPrototypeOf(function* () {}).constructor as new (...a: string[]) => (...a: unknown[]) => Generator, fn = new Made(...keys, `${code};`); return () => fn(...keys.map((k) => env[k]));

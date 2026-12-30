@@ -4,6 +4,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { before, describe, test } from 'node:test';
 import { Box3, Matrix4, type Mesh, type Object3D, Quaternion, Vector3 } from 'three/webgpu';
+import { makeThing } from '../engine/src/action/view.ts';
+import { Assets } from '../engine/src/core/assets.ts';
 import { fitted, sided } from '../engine/src/props/fit.ts';
 import { FITS } from '../engine/src/props/fits.ts';
 import { GRIPS } from '../engine/src/props/grips.ts';
@@ -56,6 +58,11 @@ describe('things for hands', () => {
     const { g } = stage(), mark = (id: string): [Object3D, Matrix4] => { const o = add(g, id); return [o, o.matrixWorld.clone().invert().multiply(o.getObjectByName('grip')!.matrixWorld)]; }, at = (m: Matrix4): Vector3 => new Vector3().setFromMatrixPosition(m), dir = (m: Matrix4, x: number, y: number, z: number): Vector3 => new Vector3(x, y, z).transformDirection(m);
     for (const id of ['mug', 'drinking_glass', 'clipboard', 'remote_control', 'hammer']) { const [o, m] = mark(id), l = sided(o, m, 'left', o.userData.hold, o.userData.handling.radius), c = new Box3().setFromObject(o).getCenter(new Vector3()); assert.ok(sided(o, m, 'right', 'cup') === m); const f = fitted(id, 'bvu', 'left', l)!, r = fitted(id, 'bvu', 'right', m)!; assert.ok(f && r); const from = (x: Matrix4): number => at(x).distanceTo(c); assert.ok(Math.abs(from(f.hand) - from(r.hand)) < 0.035, `${id}: the left hand is ${from(f.hand).toFixed(3)} m from its middle, the right one ${from(r.hand).toFixed(3)}`); void l; }
     const [mug, m] = mark('mug'), l = sided(mug, m, 'left', 'cup', 0.012); assert.ok(at(l).distanceTo(at(m)) < 0.004 && dir(l, 0, 0, 1).dot(dir(m, 0, 0, 1)) < -0.99, 'the mug is not turned until its ear is on the left'); const [board, b] = mark('clipboard'), e = sided(board, b, 'left', 'flat', 0.004); assert.ok(Math.abs(at(e).x + at(b).x) < 0.03 && Math.abs(at(e).y - at(b).y) < 0.002, 'the clipboard is not taken by its other edge'); const [zap, z] = mark('remote_control'), k = sided(zap, z, 'left', 'flat', 0.011); assert.ok(dir(k, 0, 0, 1).dot(dir(z, 0, 0, 1)) > 0.99, 'the remote control points at himself');
+  });
+
+  test('may be given to a player, who has them in his own hands; the models of the library stay as they are for him', async () => {
+    const { g } = stage(), model = (Assets as Any).loaders.get('model') as (item: Any) => Promise<Any>; add(g, 'hammer'); for (const id of IDS) { const p = await model({ id, ...LIBRARY[id] }), t = makeThing(id, p, 1), b = new Box3().setFromObject(t.object, true); assert.ok(/^(pistol|long|torch|mic|radio|camera|club|ball|carry)$/.test(t.kind), `${id} is a ${t.kind}`); assert.ok(!b.isEmpty() && b.expandByScalar(0.09).containsPoint(new Vector3()), `${id} is not in the hand, but from ${b.min.toArray()} to ${b.max.toArray()}`); }
+    const p = g.assets.get('camcorder', 'model', 'test'), was = p.scene.getObjectByName('grip'), n = was.children.length; assert.ok(n); const o = add(g, 'camcorder'); assert.ok(o.userData.handling && !o.getObjectByName('grip')!.children.length); assert.equal(p.scene.getObjectByName('grip'), was); assert.equal(was.children.length, n);
   });
 
   test('do what they can do, at once and as often as one likes', () => {

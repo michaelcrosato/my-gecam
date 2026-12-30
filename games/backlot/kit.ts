@@ -26,6 +26,8 @@ export interface Spot {
   readonly at: THREE.Vector3; readonly facing: number;
   /** Level free floor round `at`: to their two sides together, and before and behind them together, in metres. */
   readonly room: readonly [width: number, depth: number];
+  /** How far one gets from `at` before something stands in the way or the floor ends, up to eight metres: back, ahead, to the right, to the left. Measured when everything stands. */
+  readonly free: [back: number, ahead: number, right: number, left: number];
   /** Where a visitor stands to see it best, and what he looks at. */
   readonly view: THREE.Vector3; readonly look: THREE.Vector3;
   readonly indoors: boolean;
@@ -262,7 +264,7 @@ export class Kit {
    */
   mark(x: number, z: number, facing: number, o: { y?: number; size?: V3 } = {}): THREE.Object3D { const p = new THREE.Object3D(); p.position.set(x, this.y + (o.y ?? 0), z); p.rotation.y = (180 - facing) * RAD; p.userData.size = o.size ?? null; p.userData.mark = true; this.root.add(p); return p; }
   spot(key: string, name: string, o: { at: XZ; y?: number; facing: number; room: readonly [number, number]; view: readonly [number, number, number?]; look?: V3; with?: Record<string, any>; for?: readonly string[]; indoors?: boolean }): Spot {
-    const [x, z] = o.at, y = this.y + (o.y ?? 0), s: Spot = { key, set: this.set, name, at: new THREE.Vector3(x, y, z), facing: ((o.facing % 360) + 360) % 360, room: o.room, view: new THREE.Vector3(o.view[0], o.view[2] ?? this.y, o.view[1]), look: o.look ? new THREE.Vector3(...o.look) : new THREE.Vector3(x, y + 1.15, z), indoors: o.indoors ?? this.indoors, near: [], with: o.with ?? {}, for: o.for ?? [] };
+    const [x, z] = o.at, y = this.y + (o.y ?? 0), s: Spot = { key, set: this.set, name, at: new THREE.Vector3(x, y, z), facing: ((o.facing % 360) + 360) % 360, room: o.room, free: [0, 0, 0, 0], view: new THREE.Vector3(o.view[0], o.view[2] ?? this.y, o.view[1]), look: o.look ? new THREE.Vector3(...o.look) : new THREE.Vector3(x, y + 1.15, z), indoors: o.indoors ?? this.indoors, near: [], with: o.with ?? {}, for: o.for ?? [] };
     if (this.spots[key]) throw new Error(`backlot: two spots are called "${key}"`); return (this.spots[key] = s);
   }
 

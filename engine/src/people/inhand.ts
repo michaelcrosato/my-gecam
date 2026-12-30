@@ -104,7 +104,7 @@ export class InHand implements Worker {
   }
   /** How much the tip of what this hand holds is anywhere now. */
   private most(s: Side): number { let x = 0; for (const q of this.tips) if (q[2] === s) x = Math.max(x, this.of(q)); return x; }
-  private leans(b: Body): void { for (const m of this.outside) { const x = this.share(m.at, m.at + 0.04, REACH, LEAVES); if (x < 0.01 || !this.grasp(b, m)) continue; P.toArray(at3); const far = Math.min(0.3, b.short(m.hand, at3, way)); if (far > 0) b.follow(m.hand, way, far * x); } }
+  private leans(b: Body): void { for (const m of this.outside) { const x = this.share(m.at, m.at + 0.04, REACH, LEAVES); if (x < 0.01 || !this.grasp(b, m)) continue; P.toArray(at3); b.stoop(m.hand, at3, 0.3, x); } }
   hands(b: Body, dt = 1 / 60): void {
     this.dt = dt; this.both(b); for (const q of this.tips) if (q[3] === 'other' && q[4] !== 'tip') { const x = b.held[q[2]] ? 0 : this.of(q); if (x > 0.003) this.joins(b, q[2], q, x); }
   }

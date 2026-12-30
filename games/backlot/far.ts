@@ -1,0 +1,21 @@
+/** How far the feet go in a movement, metres from where it begins: back, ahead, to the right, to the left. Measured in the recordings, on somebody of 1.80 m; whoever is not here stays within 1.2 m. */
+export const FAR: Record<string, readonly [back: number, ahead: number, right: number, left: number]> = {
+  back_off: [2.3, 0, 0, 0.2], back_walkover: [1.6, 0, 0.8, 0.1], balance: [0, 3, 0.1, 0.2], balance_wobble: [0, 3.1, 0.4, 0], box: [1.7, 0.2, 0.6, 0.2], break_down: [1.7, 0, 1.6, 0], butterfly_kick: [0.4, 0.4, 0, 2.5],
+  careful_steps: [0, 2.2, 0.3, 0.4], carry_tray: [2.3, 1.2, 0, 1.1], carry_wounded: [0, 3.4, 0.3, 0.1], cartwheel: [0, 2.6, 0.3, 0], clamber_over: [0, 4, 0, 0.4], click_heels: [0, 4.6, 0, 0.7], climb_fence: [0, 5, 0, 0.7],
+  climb_over_rail: [0, 1.6, 0.2, 0], crawl: [0, 2.9, 0.8, 0], crawl_on_belly: [0, 3.6, 0.1, 0.4], crawl_through: [0, 2, 0.3, 0], crawl_under: [0, 2.2, 0.4, 0], crawl_under_fire: [0.2, 2.9, 0.1, 1.1],
+  crawl_wounded: [0, 2.7, 0.1, 0.7], creep_and_grab: [0, 1.5, 0.3, 0.1], creep_and_listen: [0, 1.3, 0.3, 0.1], creep_sideways: [0.1, 0.8, 3, 0], creep_upright: [0, 3.5, 0.2, 0.1], dance_alone: [0, 1.7, 1, 0],
+  dive_roll: [0, 4.7, 0, 1.1], drag: [2.7, 0, 0.2, 0.1], drag_body: [1.9, 0, 0.3, 0.1], drag_wounded: [2.1, 0, 0.3, 0.1], dribble: [0, 4, 0, 0.3], drunk_pick_up: [0, 1.9, 0, 0.9], duck_in_run: [0, 4.8, 0.2, 0],
+  explosion: [3.1, 0, 0, 1.2], fall_headlong: [0, 2.9, 0, 0.3], fall_on_seat: [1.3, 0, 0, 0.5], fall_sideways: [0, 0.5, 2.3, 0.2], fetch_box: [0, 2.4, 0.1, 0.4], forgot_something: [0, 4.7, 0, 0.2], front_flip: [0, 4.9, 0, 0.7],
+  good_fight: [0.4, 1.2, 0.1, 0.3], gorilla_charge: [0, 4, 0.1, 1.1], gymnast: [0, 2.5, 0, 0.7], handspring: [0, 2, 0.1, 0], help_up_fallen: [0.1, 2, 0.5, 0], hit_back: [0, 1.3, 0.2, 0], hit_leg: [0, 1.3, 0.2, 0],
+  hit_side: [0, 0.2, 1.3, 0], hop_on_one_leg: [0, 3.4, 0.6, 0], hop_over: [0, 3.5, 0, 0.3], hop_puddle: [0, 3.9, 0, 0.2], hopscotch: [0, 2.1, 0.1, 0], jump_down: [0, 2, 0.3, 0], jump_down_hard: [0, 1.6, 0.8, 0.2],
+  jump_over: [0, 4.9, 0.1, 0], jump_with_fright: [2.1, 0.1, 0, 0.4], karate: [0, 3.1, 0, 1.7], kick_ball: [0, 2.6, 0, 0.8], kick_flying: [0, 2.6, 0, 0.2], kick_jump: [0, 2, 0.5, 0], kick_run: [0, 2.2, 0.1, 0],
+  knock_over: [0.1, 3.6, 0.1, 0.8], layup: [0, 4, 0, 0.6], leap_over: [0, 7.4, 0, 1], limp_away: [0.1, 3, 0.1, 0.3], limp_thigh: [0.1, 1.6, 0.3, 0], look_and_jump_back: [0.2, 1.8, 0.6, 0.4], moonwalk: [3.5, 0, 0, 0.2],
+  mope: [0, 2.7, 1.4, 0], overjoyed: [0, 4.7, 0.2, 0], pace: [2.3, 4.7, 1.1, 1.3], play_aeroplane: [0, 4.1, 0.9, 0.9], play_ape: [0.1, 2.4, 0.8, 0.5], play_chicken: [0, 1.5, 0.3, 0], play_dragon: [0, 1.4, 0.8, 0.4],
+  play_monkey: [0, 2.1, 0.2, 0], pull_up_short: [0, 4.7, 0, 0.1], push_car: [0.1, 2.9, 0, 0.2], push_crate: [0, 3.5, 0, 0.1], roll_backwards: [2.5, 0, 2.6, 0], roundoff_flip: [0, 6.5, 0, 0.3], run_and_jump: [0, 3.3, 0, 0],
+  run_ducked: [0, 4, 0.1, 0.4], run_to_walk: [0, 4.1, 0, 0], scout: [0, 1.4, 0.1, 0.2], shot_at: [2.8, 0, 0, 1.2], side_flip: [0, 4.7, 0, 0.8], skid_to_stop: [0, 4.3, 0, 0.3], slip: [0, 1.7, 0, 0.3], sneak_comic: [0, 4.2, 0, 0.1],
+  sneak_tiptoe: [0.1, 4.9, 0.1, 0.2], so_low: [0, 3.1, 0.1, 0.3], spar: [3, 0, 0.2, 0.8], spar_kicks: [0.2, 3, 1.9, 0], stagger_along: [0, 4.7, 0.4, 0], stagger_round: [0, 4.3, 0.3, 3.3], stand_up_groan: [0, 1.5, 0.2, 0],
+  start_sprint: [0, 3.7, 0.4, 0], step_over: [0, 2.1, 0.4, 0], step_over_fence: [0, 3.5, 0, 0.2], step_up_and_over: [0, 3.9, 0, 0.5], stoop_under: [0, 1.6, 0.3, 0], storm_up_and_down: [0, 2.7, 0, 1.4],
+  strut_and_tada: [0, 3.7, 0.5, 0.1], stumble: [0, 4.1, 0.3, 1.8], stumble_twice: [0, 4.8, 0.1, 0], sweep_leg: [0.4, 0.5, 1.3, 0], take_shelter: [2, 0, 3.4, 0], throw_and_help: [0, 2.2, 0, 1.4], throw_down: [1.1, 0, 1.4, 0.1],
+  toolbox: [0, 2.2, 0, 0.1], trip: [0, 2.5, 0, 0.2], up_and_over: [0, 1.9, 0, 0.2], vault: [0, 4.6, 0, 0.6], wait_about: [2.3, 4.7, 1.1, 1.3], walk_alien: [0.1, 3.4, 2.6, 0], walk_and_tell: [0, 4.9, 0.1, 0.4],
+  walk_scared: [2.9, 1, 0.7, 2.3], walk_to_run: [0, 3.8, 0, 0], wall_flip: [0, 1.3, 0.1, 0],
+};

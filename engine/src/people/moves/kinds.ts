@@ -61,6 +61,7 @@ export interface Over {
 export interface Duet {
   /** Both walk, in step, by the way the engine finds (`to`, or straight ahead): where the other one is, seen from the first, metres to the left and ahead. No recordings: `keys` and `touches` say what the arms do, by seconds since they stand beside each other; `waits` so long before the first step. `step`: 0.5 for left foot with right foot. */
   readonly walks?: { readonly at: readonly [x: number, z: number]; readonly speed?: number; readonly waits?: number; readonly gaits?: readonly [first: string | null, second: string | null]; readonly step?: number };
+  /** They turn slowly about each other meanwhile, degrees a second to the left: a slow dance. */ readonly spins?: number;
   /** Both have one thing in their hands: what it is if they are not told (`on`), at which second it leaves the ground and when it stands there again; `bars`: held by its two long bars (stretcher, ladder) instead of its lower edge; `high`: metres over the ground where they hold it while they walk. */
   readonly shares?: { readonly thing?: string; readonly takes: number; readonly lays?: number; readonly bars?: boolean; readonly high?: number };
   readonly m?: string; readonly f?: string;

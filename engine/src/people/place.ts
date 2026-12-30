@@ -47,6 +47,6 @@ export class AtPlace implements Worker {
     for (const side of SIDES) { const h = n[side], x = h.at[0]! - (X ?? 0), y = h.at[1]! - (Y ?? 0), z = h.at[2]! - (Z ?? 0), m = Math.hypot(...h.turn) || 1, j = J[side + 'Hand']! * 3; for (let i = 0; i < 4; i++) h.turn[i]! /= m; if (half) { const si = Math.sin(half), co = Math.cos(half), [qx, qy, qz, qw] = h.turn as unknown as [number, number, number, number]; h.turn[0] = co * qx + si * qz; h.turn[1] = co * qy + si * qw; h.turn[2] = co * qz - si * qx; h.turn[3] = co * qw - si * qy; }
       v.set(this.on.x + x * c + z * s, this.on.y + y, this.on.z - x * s + z * c).applyMatrix4(b.back); h.at[0] = X === null ? P[j]! : v.x; h.at[1] = Y === null ? P[j + 1]! : v.y; h.at[2] = Z === null ? P[j + 2]! : v.z; axisOf(h.turn, 0, PALM[0]! * (side === 'left' ? -1 : 1), PALM[1]!, PALM[2]!, way); for (let i = 0; i < 3; i++) if (this.spot[i] !== null) h.at[i]! += way[i]! * (1 / b.scale[i]! - 1); }
   }
-  lean(b: Body): void { this.work(b); for (const s of SIDES) { const h = this.now[s]; if (h.w > 0.003) { const far = Math.min(HELP, b.short(s, h.at, way)); if (far > 0) b.follow(s, way, far * h.w); } } }
+  lean(b: Body): void { this.work(b); for (const s of SIDES) { const h = this.now[s]; if (h.w > 0.003) b.stoop(s, h.at, HELP, h.w); } }
   hands(b: Body): void { this.work(b); for (const s of SIDES) { const h = this.now[s]; if (h.w > 0.003) b.put(s, h.at, h.turn, none, 0, h.w); } }
 }

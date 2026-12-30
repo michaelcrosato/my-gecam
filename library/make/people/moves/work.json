@@ -28,5 +28,7 @@
 {"name":"work_gather","raw":"new/h1_gather"},
 {"name":"work_open_box","raw":"new/work_open_box"},
 {"name":"work_coil_rope","raw":"new/work_coil_rope","cut":true},
-{"name":"work_ladder","raw":"new/work_ladder"}
+{"name":"work_ladder","raw":"new/work_ladder"},
+{"name":"work_climb_fence","raw":"new/work_climb_fence"},
+{"name":"work_climb","raw":"new/work_climb"}
 ]

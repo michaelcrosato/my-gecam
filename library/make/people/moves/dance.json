@@ -66,8 +66,6 @@
 {"name":"dance_silly","raw":"rocketbox/f_dancing_silly"},
 {"name":"dance_cool","raw":"rocketbox/m_dancing_cool"},
 {"name":"dance_showoff","raw":"rocketbox/m_dancing_sexy"},
-{"name":"dance_salsa_whole_a","set":"cmu","file":"60_03","from":1.6,"to":14.7,"root":"path","mate":"dance_salsa_whole_b","touch":6.55},
-{"name":"dance_salsa_whole_b","set":"cmu","file":"61_03","from":1.6,"to":14.7,"root":"path","standAt":[14.66,15.19]},
 {"name":"dance_salsa_dip_a","set":"cmu","file":"60_11","from":12.9,"to":16.6,"root":"path","mate":"dance_salsa_dip_b","touch":1.4},
 {"name":"dance_salsa_dip_b","set":"cmu","file":"61_11","from":12.9,"to":16.6,"root":"path"},
 {"name":"dance_whirl_a","set":"cmu","file":"20_10","from":0.4,"to":3.15,"root":"path","mate":"dance_whirl_b","touch":1.38},
@@ -85,5 +83,7 @@
 {"name":"dance_drunk_mug","set":"cmu","file":"137_13","from":12.0,"to":24.3,"root":"path","grip":{"right":"hold"}},
 {"name":"dance_piano","set":"cmu","file":"80_70","from":2.05,"to":27.8,"root":"path"},
 {"name":"dance_drums","set":"cmu","file":"80_13","from":2.1,"to":15.9,"root":"path","grip":{"left":"hold","right":"hold"}},
-{"name":"dance_orchestra","set":"cmu","file":"120_04","from":1.57,"to":16.79,"root":"path","grip":{"right":"hold"}}
+{"name":"dance_orchestra","set":"cmu","file":"120_04","from":1.57,"to":16.79,"root":"path","grip":{"right":"hold"}},
+{"name":"dance_salsa_whole_a","raw":"new/tg_d_salsa_whole_a","mate":"dance_salsa_whole_b","touch":6.55},
+{"name":"dance_salsa_whole_b","raw":"new/tg_d_salsa_whole_b"}
 ]
