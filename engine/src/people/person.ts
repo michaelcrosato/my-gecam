@@ -479,6 +479,7 @@ export class Person implements Contract {
   private recentres(): void {
     const l = this.body.base.at(-1); if (!l || l.aside || l === this.idle || l.loop || l.clip.loop || this.seated || this.seat || this.driven) return; const h = new Float32Array(3); l.clip.hips(l.t, 1, this.body.proto.hip, h); if (l.mirror) h[0] = -h[0]!; if (Math.hypot(h[0]!, h[2]!) < 0.03 || h[1]! < this.body.proto.hip * 0.6) return; l.aside = [h[0]!, h[2]!]; const y = this.object.rotation.y, k = this.body.scale[0] * l.w, x = h[0]! * k, z = h[2]! * k; this.position.x += x * Math.cos(y) + z * Math.sin(y); this.position.z += -x * Math.sin(y) + z * Math.cos(y);
   }
+  /** He has gone down on his knees, or into something else that he stays in, and is in it still. @internal */ staysIn(name: string): boolean { return this.deed?.name === name && this.deed.stays; }
   /** Sits or lies down for what comes next: on the seat he is on his way to, or else on the nearest. @internal */ settles(how: string): Done { return this.seating && !this.seating.done && /^sit/.test(how) ? this.seating : this.act(how); }
   /** Is he up from where he sat? @internal */ get risen(): Done { const p = this; return { get done() { return p.rising <= 0 && !p.deed; } } as Done; }
   /** Goes on sitting or lying where he is, in the pose of that act: he sits already. */

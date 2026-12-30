@@ -336,6 +336,9 @@ export const OWN: Readonly<Record<string, readonly OwnLine[]>> = {
     ['engine.use.door_locked', 'Locked', 'In place of what a button does: this door cannot be opened.', 34],
     ['engine.use.switch', 'Light switch', 'What a button does right now: switch the lamp on or off.', 34],
   ],
+  furniture: [ // props/opens.ts
+    ...each('engine.use.', 'What a button does right now, to a piece of furniture that opens.', ['Open the fridge', 'Close the fridge', 'Open the freezer', 'Close the freezer', 'Open the cupboard', 'Close the cupboard', 'Open the drawer', 'Close the drawer', 'Open the oven', 'Close the oven', 'Open the washing machine', 'Close the washing machine', 'Open the window', 'Close the window', 'Open the curtain', 'Close the curtain', 'Open the locker', 'Close the locker', 'Open the lid', 'Close the lid', 'Open the flap', 'Close the flap', 'Open the big door', 'Close the big door', 'Open the box', 'Close the box', 'Switch the power on', 'Switch the power off', 'Raise the flag', 'Lower the flag'], 34),
+  ],
   arrest: [
     ['engine.use.cuff', 'Cuff', 'What a button does right now, an order: put handcuffs on this person.', 34],
   ],

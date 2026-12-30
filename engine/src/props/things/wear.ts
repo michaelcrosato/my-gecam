@@ -40,12 +40,12 @@ export const WEAR: Things = {
     },
   },
   headphones: {
-    lies: [102, 0, 0], about: 'Light headphones of 1990: orange foam on a thin steel band (18 cm)', tags: 'walkman music listen audio dj tape head wear radio', hold: 'worn', worn: 'head', surface: 'metal', weight: 0.06, radius: 0.012, age: 0.3,
+    lies: [105, 0, 0], about: 'Light headphones of 1990: orange foam on a thin steel band (16 cm)', tags: 'walkman music listen audio dj tape head wear radio', hold: 'worn', worn: 'head', surface: 'metal', weight: 0.06, radius: 0.012, age: 0.3,
     make(k) { // `wear` as in hats: the middle of the head on the plane of a band. The steel goes over the top, the foam lies on the ears, the wire ends at the collar
-      const steel = k.metal('#b7bcc0', { rough: 0.2 }), foam = k.cloth('#d5631d', { metres: 0.05, rough: 1 }), black = k.plastic('#1a1a1c', { rough: 0.4 }), E = -0.047, z0 = -0.004, over = (t: number): V3 => { const a = (-0.16 + t * 1.32) * Math.PI, x = Math.cos(a), y = Math.sin(a); return [x * 0.0885, y > 0 ? y ** 0.92 * 0.121 : y * 0.06, z0]; };
+      const steel = k.metal('#b7bcc0', { rough: 0.2 }), foam = k.cloth('#d5631d', { metres: 0.05, rough: 1 }), black = k.plastic('#1a1a1c', { rough: 0.4 }), E = -0.047, z0 = -0.004, over = (t: number): V3 => { const a = (-0.16 + t * 1.32) * Math.PI, x = Math.cos(a), y = Math.sin(a); return [x * 0.081, y > 0 ? y ** 0.9 * 0.09 : y * 0.06, z0]; };
       k.shell(steel, 40, 1, (u, v) => { const [x, y, z] = over(u); return [x, y, z + (v - 0.5) * 0.0075]; }, 0.0009);
-      for (const s of [-1, 1]) { k.spin(foam, [s * 0.0765, E, z0], [s, 0, 0], [[0, 0.0025], [0.018, 0.0012], [0.029, 0.0028], [0.0325, 0.0085], [0.0305, 0.015], [0.019, 0.0182], [0, 0.0185]], 28); k.spin(black, [s * 0.0948, E, z0], [s, 0, 0], [[0.0165, 0], [0.016, 0.0035], [0.0115, 0.0055], [0, 0.006]], 20); k.slab(black, s * 0.0855, -0.045, z0 - 0.0052, s * 0.0915, -0.012, z0 + 0.0052, 0.0015); k.slab(black, s * 0.0895, -0.052, z0 - 0.0045, s * 0.0985, -0.03, z0 + 0.0045, 0.0015); }
-      k.tube(black, curve([[0.0985, E - 0.008, z0], [0.0965, E - 0.03, 0.004], [0.083, E - 0.065, 0.026], [0.063, E - 0.1, 0.05]], 6), 0.0011, { seg: 6, round: true }); k.mark('wear', [0, 0, 0], FRONT, UP); k.mark('grip', [0.0985, E, z0], [0, 1, 0], FRONT); k.mark('grip2', [-0.0985, E, z0], [0, 1, 0], FRONT); k.tip([0.0785, E, z0], [-1, 0, 0]);
+      for (const s of [-1, 1]) { k.spin(foam, [s * 0.0685, E, z0], [s, 0, 0], [[0, 0.0025], [0.018, 0.0012], [0.029, 0.0028], [0.0325, 0.0085], [0.0305, 0.015], [0.019, 0.0182], [0, 0.0185]], 28); k.spin(black, [s * 0.0868, E, z0], [s, 0, 0], [[0.0165, 0], [0.016, 0.0035], [0.0115, 0.0055], [0, 0.006]], 20); k.slab(black, s * 0.0775, -0.045, z0 - 0.0052, s * 0.0835, -0.012, z0 + 0.0052, 0.0015); k.slab(black, s * 0.0815, -0.052, z0 - 0.0045, s * 0.0905, -0.03, z0 + 0.0045, 0.0015); }
+      k.tube(black, curve([[0.0905, E - 0.008, z0], [0.089, E - 0.03, 0.002], [0.078, E - 0.065, 0.018], [0.06, E - 0.1, 0.036]], 6), 0.0011, { seg: 6, round: true }); k.mark('wear', [0, 0, 0], FRONT, UP); k.mark('grip', [0.0905, E, z0], [0, 1, 0], FRONT); k.mark('grip2', [-0.0905, E, z0], [0, 1, 0], FRONT); k.tip([0.0705, E, z0], [-1, 0, 0]);
     },
   },
   sunglasses: {

@@ -166,7 +166,7 @@ export class Car implements Vehicle {
 
   get driver(): Driver | null { return this.driving; }
   set driver(d: Driver | Person | null) {
-    if (d && typeof (d as Person).ride === 'function' && typeof (d as Person).act === 'function') { if ((d as any).riding !== this.object) (d as Person).ride(this, 'driver'); d = { step: () => {} }; } // one of our people: he sits at the wheel, and drives as `controls` say
+    if (d && typeof (d as Person).ride === 'function' && typeof (d as Person).act === 'function') { if ((d as any).riding !== this.object) (d as any).ride(this, 'driver', { climbs: false }); /* at once: the car may be off the next moment. Whoever shall get in by the door is told so before: `yield joe.ride(car)` */ d = { step: () => {} }; } // one of our people: he sits at the wheel, and drives as `controls` say
     d = d as Driver | null;
     if (d !== null && typeof d?.step !== 'function') fail('vehicle.driver', 'that is not a driver', 'use g.vehicles.follow(route), g.vehicles.chase(target), your own { step(car, dt) {} }, or null.');
     this.driving = d; this.told = false; this.stronger = 1; if (!this.detour) this.orders = null; /* what a race asked of the one before */ if (!d) this.controls = { steer: 0, throttle: 0, brake: 0 }; else { this.cold = false; this.body.asleep = 0; }

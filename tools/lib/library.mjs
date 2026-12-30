@@ -41,6 +41,7 @@ export function mentioned(gameDir, items) {
   const chosen = /\bplace\s*(?:as\s+\w+\s*\)\s*)?\[/.test(text); // g.place[kind]()
   for (const m of text.matchAll(/\bplace\s*\.\s*(\w+)/g)) if (Object.hasOwn(items, 'place:' + m[1])) ids.add('place:' + m[1]);
   if (chosen) for (const m of text.matchAll(/(['"`])(\w+)\1/g)) if (Object.hasOwn(items, 'place:' + m[2])) ids.add('place:' + m[2]);
+  for (const m of text.matchAll(/\bopens\s*\(\s*(['"`])(\w+)\1/g)) if (Object.hasOwn(items, 'opens:' + m[2])) ids.add('opens:' + m[2]); // g.props.opens('oven'): the stove, what lies in it, its sounds
   // What calls bring along by themselves: the bang of a blast, the weapon somebody fights with when none is named.
   if (/\bblast\s*\(/.test(text)) ids.add('fx:explosion');
   if (/\.\s*fight\s*\((?:(?!\bweapon\b)[^)])*\)/.test(text)) ids.add('pistol');

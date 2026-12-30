@@ -41,7 +41,7 @@ export class Craft extends Builder {
   readonly look: Look; readonly r: Random;
   /** 0 new .. 1 used for thirty years. */
   age: number;
-  private readonly pivots = new Map<string, { at: V3; in: string }>(); private readonly marks: Object3D[] = [];
+  private readonly pivots = new Map<string, { at: V3; in: string; turn: V3 }>(); private readonly marks: Object3D[] = [];
   constructor(look: Look, r: Random, age = 0.45) { super(); this.look = look; this.r = r; this.age = age; this.zone = ''; }
 
   // ---------------------------------------------------------------- materials
@@ -162,8 +162,8 @@ export class Craft extends Builder {
   scribble(m: Mat, x: number, y: number, z: number, w: number, rows: number, pitch: number, o: { w?: number } = {}): void { const p = this.part(m), r = this.r, t = (o.w ?? pitch * 0.09) / 2; for (let i = 0; i < rows; i++) { let a = x; const end = x + w * (i === rows - 1 ? r.range(0.3, 0.7) : r.range(0.86, 1)), b = y - i * pitch; while (a < end) { const l = r.range(0.012, 0.04) * Math.max(0.6, w / 0.15), n = Math.max(2, Math.round(l / (pitch * 0.3))); let px = a, py = b; for (let k = 1; k <= n; k++) { const qx = a + (l * k) / n, qy = b + pitch * (k % 2 ? r.range(0.2, 0.42) : r.range(-0.04, 0.05)), dx = qx - px, dy = qy - py, q = Math.hypot(dx, dy) || 1, ex = (dy / q) * t, ey = (dx / q) * t, id = [[px + ex, py - ey], [qx + ex, qy - ey], [qx - ex, qy + ey], [px - ex, py + ey]].map(([u, v]) => this.vertex(p, u, v, z, 0, 0, 1, 0, 0)); p.idx.push(id[0], id[1], id[2], id[0], id[2], id[3]); px = qx; py = qy; } a += l + pitch * r.range(0.3, 0.6); } } }
 
   // ---------------------------------------------------------------- what it is made of, and where hands go
-  /** What `fn` draws becomes a group called `name` that turns and moves about `at`; its places are those of the whole thing all the same. */
-  moving(name: string, at: V3, fn: () => void): void { const was = this.zone; this.pivots.set(name, { at, in: was }); this.zone = name; try { fn(); } finally { this.zone = was; } }
+  /** What `fn` draws becomes a group called `name` that turns and moves about `at`; its places are those of the whole thing all the same. `turn`: degrees about x, y, z by which its own axes stand (a steering axis leans). */
+  moving(name: string, at: V3, fn: () => void, turn: V3 = [0, 0, 0]): void { const was = this.zone; this.pivots.set(name, { at, in: was, turn }); this.zone = name; try { fn(); } finally { this.zone = was; } }
   /** A place on it by name: `z` the way it points, `y` the thumb's side. */
   mark(name: string, at: V3, z: V3, y: V3): void {
     const o = new Object3D(), k = new Vector3(...z).normalize(), u = new Vector3(...y), s = new Vector3().crossVectors(u, k).normalize(); u.crossVectors(k, s); o.name = name; o.quaternion.setFromRotationMatrix(new Matrix4().makeBasis(s, u, k)); o.position.set(...at); o.applyMatrix4(this.now); o.userData['zone'] = this.zone; this.marks.push(o);
@@ -173,11 +173,11 @@ export class Craft extends Builder {
   tip(at: V3, z: V3, y: V3 = Math.abs(z[1]) > 0.9 ? [0, 0, 1] : [0, 1, 0]): void { this.mark('tip', at, z, y); }
   /** All that was drawn, as one object whose moving parts hang where they turn. */
   made(name = ''): Group {
-    const root = new Group(), zones = this.meshes(), of = new Map<string, Object3D>([['', root]]), at = new Map<string, V3>([['', [0, 0, 0]]]); root.name = name;
-    for (const [n, p] of this.pivots) { const g = new Group(); g.name = n; of.set(n, g); at.set(n, p.at); }
-    for (const [n, p] of this.pivots) { const g = of.get(n)!, o = at.get(p.in) ?? [0, 0, 0]; g.position.set(p.at[0] - o[0], p.at[1] - o[1], p.at[2] - o[2]); (of.get(p.in) ?? root).add(g); }
-    for (const [zone, group] of zones) { const g = of.get(zone) ?? root, o = at.get(zone) ?? [0, 0, 0]; for (const m of [...group.children] as unknown as { geometry: BufferGeometry }[]) { m.geometry.translate(-o[0], -o[1], -o[2]); g.add(m as unknown as Object3D); } }
-    for (const m of this.marks) { const z = m.userData['zone'] as string, o = at.get(z) ?? [0, 0, 0]; delete m.userData['zone']; m.position.sub(Q.set(...o)); (of.get(z) ?? root).add(m); } return root;
+    const root = new Group(), of = new Map<string, Object3D>([['', root]]), at = new Map<string, Matrix4>([['', new Matrix4()]]); root.name = name;
+    for (const [n, p] of this.pivots) { const g = new Group(), w = pose(...p.at, ...p.turn); g.name = n; of.set(n, g); at.set(n, w); }
+    for (const [n, p] of this.pivots) { const g = of.get(n)!; new Matrix4().copy(at.get(p.in) ?? at.get('')!).invert().multiply(at.get(n)!).decompose(g.position, g.quaternion, g.scale); (of.get(p.in) ?? root).add(g); }
+    const back = new Matrix4(); for (const [zone, group] of this.meshes()) { const g = of.get(zone) ?? root; back.copy(at.get(zone) ?? at.get('')!).invert(); for (const m of [...group.children] as unknown as { geometry: BufferGeometry }[]) { m.geometry.applyMatrix4(back); g.add(m as unknown as Object3D); } }
+    for (const m of this.marks) { const z = m.userData['zone'] as string; delete m.userData['zone']; m.applyMatrix4(back.copy(at.get(z) ?? at.get('')!).invert()); (of.get(z) ?? root).add(m); } return root;
   }
 }
 const unit = (a: V3): V3 => { const l = Math.hypot(...a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };

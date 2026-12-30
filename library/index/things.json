@@ -679,9 +679,9 @@
   "files": {},
   "data": {
    "size": [
-    0.133,
-    0.028,
-    0.132
+    0.124,
+    0.027,
+    0.124
    ],
    "surface": "cloth",
    "solid": false,
@@ -1941,7 +1941,7 @@
  },
  "headphones": {
   "kind": "model",
-  "about": "Light headphones of 1990: orange foam on a thin steel band (18 cm)",
+  "about": "Light headphones of 1990: orange foam on a thin steel band (16 cm)",
   "tags": [
    "walkman",
    "music",
@@ -1956,9 +1956,9 @@
   "files": {},
   "data": {
    "size": [
-    0.202,
-    0.269,
-    0.087
+    0.186,
+    0.238,
+    0.073
    ],
    "surface": "metal",
    "solid": false,
@@ -4586,6 +4586,81 @@
   "needs": [
    "fabric_linen",
    "grime"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "bicycle_city": {
+  "kind": "model",
+  "about": "Dark green steel town bicycle of about 1988, mudguards, chain guard, rack, lamp, bell and kickstand (1.8 m)",
+  "tags": [
+   "bike",
+   "bicycle",
+   "cycle",
+   "ride",
+   "riding",
+   "pedal",
+   "street",
+   "city",
+   "commuter",
+   "wheel",
+   "vehicle"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.629,
+    1.09,
+    1.835
+   ],
+   "surface": "metal",
+   "solid": "box",
+   "weight": 16
+  },
+  "needs": [
+   "grime",
+   "leather_brown"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "piano_console": {
+  "kind": "model",
+  "about": "Upright piano of about 1980 in walnut with a music book open on it; its keys and right pedal go down (1.48 m wide)",
+  "tags": [
+   "piano",
+   "upright",
+   "music",
+   "instrument",
+   "play",
+   "pianist",
+   "bar",
+   "saloon",
+   "school",
+   "church",
+   "living",
+   "room",
+   "keys"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    1.504,
+    1.207,
+    0.588
+   ],
+   "surface": "wood",
+   "solid": "mesh",
+   "weight": 210
+  },
+  "needs": [
+   "fabric_linen",
+   "grime",
+   "plywood"
   ],
   "bytes": 0,
   "licence": "CC0-1.0",

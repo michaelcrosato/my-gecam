@@ -25,7 +25,7 @@ export function furnish(g: any, m: Move, used: ReadonlySet<string>, env: Record<
   if (used.has('chair2')) { // two who sit across a small table from each other
     for (const c of all.splice(0)) g.world.remove(c); /* beside him: nobody begins inside a chair */ put(block(0.46, 0.46, 0.46, '#7a5030'), [-1.2, 0, 0.3], 'chair').rotation.y = Math.PI; put(block(0.46, 0.46, 0.46, '#7a5030'), [-1.2, 0, -1.05], 'chair2'); put(block(0.6, 0.74, 0.5, '#6a4a30'), [-1.2, 0, -0.375], 'table');
   }
-  if (used.has('stretcher')) put(block(0.56, 0.12, 2.1, '#8a8f7a'), [0.2, 0, -1.6], 'stretcher');
+  if (used.has('stretcher')) put(block(2.1, 0.12, 0.56, '#8a8f7a'), [0.2, 0, -1.8], 'stretcher');
   if (used.has('stool')) put(block(0.34, 0.72, 0.34, '#7a5030'), [-0.8, 0, -0.8], 'stool'); if (used.has('sofa') || used.has('bench')) { const s = put(block(1.8, 0.44, 0.7, '#5b4a6a'), [-0.9, 0, -1]); env.sofa = env.bench = s; } if (wants('bed')) put(block(1.4, 0.5, 2, '#8a8f9a'), [-1.3, 0, -0.6], 'bed');
   if (wants('table') && !used.has('chair2') && !env['table']) put(block(1.1, 0.74, 0.6, '#6a4a30'), [0, 0, 0.62], 'table'); if (wants('counter')) put(block(2.2, 1.05, 0.5, '#5a3a28'), [0, 0, 0.72], 'counter'); if (wants('rail')) put(block(2, 1.0, 0.08, '#555555'), [0, 0, 0.7], 'rail'); if (wants('wall') && !used.has('window')) put(block(4, 2.6, 0.15, '#8a8578'), [0, 0, needs.has('wall') && m.leans ? -0.55 : 0.75], 'wall');
   if (wants('stairs')) { // drawn as steps, walked on as a slope, like those of the engine's houses

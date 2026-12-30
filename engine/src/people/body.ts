@@ -712,7 +712,7 @@ export class Body {
    * comes forward first, and then down. Always as many turns, or he would twitch from one picture to the next.
    */
   stoop(side: 'left' | 'right', at: ArrayLike<number>, help: number, w: number): number {
-    this.bow.ask(this, side, at, help > 0.15 ? w : 0); let far = this.short(side, at, bendWay), bent = 0; const goal = Math.max(0, far - help), stop = goal + (far - goal) * (1 - w); if (far > 1e-4) for (let i = 0; i < 6; i++) { bent += this.follow(side, bendWay, far - stop, 0.95 * w - bent); far = this.short(side, at, bendWay); } return Math.max(goal, w > 0.99 ? far : 0);
+    this.bow.ask(this, side, at, help > 0.15 ? w : 0); let far = this.short(side, at, bendWay), bent = 0; const goal = Math.max(0, far - help), stop = goal + (far - goal) * (1 - w), P = this.sk.P, a = J.spine * 3, b = J.upperChest * 3, tilt = Math.acos(clamp((P[b + 1] - P[a + 1]) / (Math.hypot(P[b] - P[a], P[b + 1] - P[a + 1], P[b + 2] - P[a + 2]) || 1), -1, 1)), most = clamp(1.75 - tilt, 0, 0.95) * w; /* whoever is bent down already does not go on until his head is between his feet */ if (far > 1e-4) for (let i = 0; i < 6; i++) { bent += this.follow(side, bendWay, far - stop, most - bent); far = this.short(side, at, bendWay); } return Math.max(goal, w > 0.99 ? far : 0);
   }
   /** Turns the trunk from the hips up so that a shoulder comes `far` metres that way, by `most` radians at most; says by how many it was. The head goes along; `look` sets it right afterwards. */
   follow(what: 'left' | 'right' | 'head', way: ArrayLike<number>, far: number, most = 0.75): number {

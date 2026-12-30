@@ -181,7 +181,7 @@ export class InHand implements Worker {
   private find(b: Body, side: Side, q: Touch, out: Laid): boolean {
     const where = q[3]; if (where === 'other') { const o = b.held[side === 'left' ? 'right' : 'left']; if (!o) return false; const s = side === 'left' ? 'right' : 'left', j = J[s + 'Hand']; if (!(q[4] !== 'tip' && marked(o, 'grip2', v)) && !marked(o, 'tip', v)) v.copy(o.object.position); q2.set(b.sk.Q[j * 4]!, b.sk.Q[j * 4 + 1]!, b.sk.Q[j * 4 + 2]!, b.sk.Q[j * 4 + 3]!); v.applyQuaternion(q2); for (let i = 0; i < 3; i++) out.at[i] = b.sk.P[j * 3 + i]! + v.getComponent(i); return true; }
     if (where === 'on') { theirsAt.shape = 'tip'; theirsAt.turns = false; theirsAt.elbow.set(0, 0, 0); if (!this.on?.(side, theirsAt)) return false; theirsAt.shape = 'tip'; bring(b, theirsAt, side, out); return true; }
-    if (typeof where === 'string' && where.startsWith('their ')) { theirsAt.kept = undefined; if (!this.mate || !theirs(b, side, this.mate, where, 'tip', theirsAt)) return false; bring(b, theirsAt, side, out); return true; }
+    if (typeof where === 'string' && where.startsWith('their ')) { theirsAt.kept = theirsAt.round = undefined; if (!this.mate || !theirs(b, side, this.mate, where, 'tip', theirsAt)) return false; bring(b, theirsAt, side, out); return true; }
     return lay(b, side, where, 'tip', undefined, out);
   }
 }

@@ -24,7 +24,7 @@ const flipT = (t: readonly Touch[] | undefined): readonly Touch[] | undefined =>
 /** Is he down already, as the movement wants him: on a seat, or on the ground? */
 /** The recording has the one who comes on the other side of him who lies there than the one he comes from: it is played as in a mirror, and nobody steps over him. */
 const across_ = (a: Person, b: Person, act: Act): boolean => { const m = act.duet!.at ?? (act.m ? a.recording(act.m, act.f).mate : null); if (!m) return false; const t = m[2] * RAD, h = b.heading * RAD, was = m[1] * Math.sin(t) - m[0] * Math.cos(t), is = -(a.position.x - b.position.x) * Math.cos(h) - (a.position.z - b.position.z) * Math.sin(h); return was * is < 0; }; // metres to the left of him who lies there: in the recording, and now
-const rests = (p: Person, seat?: string): boolean => !!seat && (/^(lie|fall)/.test(seat) ? p.lying : p.sits);
+const rests = (p: Person, seat?: string): boolean => !!seat && (/^(lie|fall)/.test(seat) ? p.lying : /^sit/.test(seat) ? p.sits : p.staysIn(seat));
 /** A thing that has just changed hands: it goes over within a moment and does not jump. */
 class Glide {
   private readonly o: Object3D; private t = 0; private readonly p0 = new Vector3(); private readonly q0 = new Quaternion(); private readonly p1: Vector3; private readonly q1: Quaternion;
@@ -85,7 +85,7 @@ export class Pair implements Done {
   /** Everybody sits, lies or stands as he should: the one who has to come sets off. */
   private comes(): void {
     const { a, b, duet: d } = this, down = rests; this.fixed = down(a, d.own?.seat) ? (down(b, d.seat) ? 'both' : 'a') : down(b, d.seat) ? 'b' : null; this.stage = 'comes'; this.t = 0; this.place();
-    const [goes, stays]: [Person, Person] = this.fixed === 'a' ? [b, a] : [a, b]; if (this.fixed === null && !this.goesToo) stays.still(); if (!stays.sits && !stays.lying) stays.lookAt(goes); if (this.fixed === 'both') { this.way = null; return; } goes.lookAt(stays); this.way = goes.position.distanceTo(this.at) > 0.3 ? goes.goesTo(this.at, 0.22, undefined, this.on || this.shared ? undefined : goes === a ? this.ha : this.hb) : null; if (this.fixed === null && !this.goesToo) stays.turnTo(this.hb); /* while the other one comes */
+    const [goes, stays]: [Person, Person] = this.fixed === 'a' ? [b, a] : [a, b]; if (this.fixed === null && !this.goesToo) stays.still(); if (!stays.sits && !stays.lying) stays.lookAt(goes); if (this.fixed === 'both') { this.way = null; return; } goes.lookAt(stays); this.way = goes.position.distanceTo(this.at) > 0.3 ? goes.goesTo(this.at, 0.12, undefined, this.on || this.shared ? undefined : goes === a ? this.ha : this.hb) : null; if (this.fixed === null && !this.goesToo) stays.turnTo(this.hb); /* while the other one comes */
   }
 
   /** Both recordings are loops: they are played on and on as they are. */ private readonly endless: boolean; private readonly timed: boolean;
@@ -131,7 +131,7 @@ export class Pair implements Done {
     if (f.none || Math.abs(f.y - a.position.y) > 0.25 || (W as World).beside(tmp2.clone().setY(f.y + 0.5)) || !W.sees(new Vector3(a.position.x, a.position.y + 1, a.position.z), tmp2.clone().setY(a.position.y + 1), [a, b])) return false; this.both(q); return true;
   }
   /** Both have a place to go to. */
-  private both(q: Spots): void { const { a, b } = this; this.spots(this.from, q); this.at.y = a.position.y; this.world(q.ax, q.az, this.at); this.at2 = this.world(q.bx, q.bz, new Vector3(0, b.position.y, 0)); this.goesToo = b.position.distanceTo(this.at2) > 0.3 ? b.goesTo(this.at2, 0.22, undefined, this.on || this.shared ? undefined : this.headingOf(q.by)) : null; }
+  private both(q: Spots): void { const { a, b } = this; this.spots(this.from, q); this.at.y = a.position.y; this.world(q.ax, q.az, this.at); this.at2 = this.world(q.bx, q.bz, new Vector3(0, b.position.y, 0)); this.goesToo = b.position.distanceTo(this.at2) > 0.3 ? b.goesTo(this.at2, 0.12, undefined, this.on || this.shared ? undefined : this.headingOf(q.by)) : null; }
 
   // ---------------------------------------------------------------------------------------------- every step
   /** Once a step, by whichever of the two comes first. False when it is over. */
@@ -142,10 +142,10 @@ export class Pair implements Done {
     if (this.stage === 'comes') {
       if ((this.way && !this.way.done) || (this.goesToo && !this.goesToo.done)) { if (this.t > 14) { this.g.log(`${goes.name} does not get to ${stays.name} for ${this.name}`); this.stop(); return false; } return true; }
       if (this.fixed !== 'both' && (Math.hypot(goes.position.x - this.at.x, goes.position.z - this.at.z) > 0.7 || (this.at2 && Math.hypot(stays.position.x - this.at2.x, stays.position.z - this.at2.z) > 0.7))) { this.g.log(`${goes.name} does not get to where he could ${this.name}: no room there`); this.stop(); return false; }
-      this.stage = 'turns'; this.t = 0; if (this.fixed === 'both') return true; goes.stepTo(this.at, 0.35); goes.turnTo(goes === a ? this.ha : this.hb); if (this.at2) stays.stepTo(this.at2, 0.35); if (!this.fixed) stays.turnTo(this.hb); return true;
+      this.stage = 'turns'; this.t = 0; if (this.fixed === 'both') return true; goes.stepTo(this.at, 0.48); goes.turnTo(goes === a ? this.ha : this.hb); if (this.at2) stays.stepTo(this.at2, 0.48); if (!this.fixed) stays.turnTo(this.hb); return true;
     }
     if (this.stage === 'turns') {
-      const ready = this.fixed === 'both' || (this.t > 0.36 && Math.abs(wrap(goes.heading - (goes === a ? this.ha : this.hb))) < 4 && (!!this.fixed || Math.abs(wrap(stays.heading - this.hb)) < 4) && !goes.steps && !stays.steps) || this.t > 2; /* both stand as they should, with both feet on the ground */ if (!ready) return true; if (this.duet.walks && !this.act.m) this.setsOff(); else this.begins(); return true;
+      const ready = this.fixed === 'both' || (this.t > 0.5 && Math.abs(wrap(goes.heading - (goes === a ? this.ha : this.hb))) < 4 && (!!this.fixed || Math.abs(wrap(stays.heading - this.hb)) < 4) && !goes.steps && !stays.steps) || this.t > 2; /* both stand as they should, with both feet on the ground */ if (!ready) return true; if (this.duet.walks && !this.act.m) this.setsOff(); else this.begins(); return true;
     }
     if (this.stage === 'walks') this.walks(dt); else if (this.stage === 'parts') this.parts(); else this.plays(dt); return !this.done;
   }
@@ -172,7 +172,7 @@ export class Pair implements Done {
       const was = [a.position.clone(), a.heading, b.position.clone(), b.heading] as const, from = this.round[0]; this.la = la = a.again(la, from, FADE); this.lb = lb = b.again(lb, from, FADE); const q = this.spots(from); if (!this.fixed) this.midway(was[0], was[2], q); this.missing(was, q); this.hands![0].layer = la; this.hands![1].layer = lb; this.gestures.forEach((e, i) => { if (e) e.by = i ? lb : la; });
       const h = this.home!, far = 1 / Math.max(1, this.round[1] - from); this.pull.x = Math.max(-0.05, Math.min(0.05, (h.x - (was[0].x + was[2].x) / 2) * far)); this.pull.z = Math.max(-0.05, Math.min(0.05, (h.z - (was[0].z + was[2].z) / 2) * far)); if (this.fixed) this.pull.x = this.pull.z = 0;
     }
-    lb.t = la.t; let t = la.t + dt * la.speed; if (this.endless && t >= la.until - 1e-6 && this.left > 0) t = la.from + ((t - la.from) % (la.until - la.from)); t = Math.min(la.until, t); if (this.endless && (this.timed ? this.left : this.left > 0 ? 9 : la.until - t) < 0.4) this.hands?.forEach((h) => h.leave()); /* they let go before they step back */ if (d.spins) this.spin(d.spins * RAD * dt, t); const q = this.spots(t), w = 1 - Math.min(1, la.w + dt / FADE); this.x += this.pull.x * dt; this.z += this.pull.z * dt;
+    lb.t = la.t; let t = la.t + dt * la.speed; if (this.endless && t >= la.until - 1e-6 && this.left > 0) t = la.from + ((t - la.from) % (la.until - la.from)); t = Math.min(la.until, t); if (this.endless && (this.timed ? this.left : this.left > 0 ? 9 : la.until - t) < 0.8) this.hands?.forEach((h) => h.leave()); /* they let go before they step back */ if (d.spins) this.spin(d.spins * RAD * dt, t); const q = this.spots(t), w = 1 - Math.min(1, la.w + dt / FADE); this.x += this.pull.x * dt; this.z += this.pull.z * dt;
     for (const [p, x, z, y, r] of [[a, q.ax, q.az, q.ay, this.rest.a], [b, q.bx, q.bz, q.by, this.rest.b]] as const) { this.world(x, z, tmp); p.placed(tmp.x + r[0]! * w, tmp.z + r[1]! * w, this.headingOf(y) + r[2]! * w); }
     for (const [p, e] of [[a, this.act.eyesShut], [b, d.eyesShut]] as const) if (e) p.body.face.shut = smooth((t - e[0]) / 0.3) * (1 - smooth((t - e[1]) / 0.35));
     if (d.takes && !this.given && la.t >= d.takes[0]) { this.given = true; const side = a.holding('right') ? 'right' : 'left', o = a.holding(side); if (o) { o.updateWorldMatrix(true, false); const was = o.matrixWorld.clone(); a.hold(null, side); b.hold(o, d.takes[1]); this.glide = new Glide(o, was); } }
