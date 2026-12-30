@@ -26,7 +26,7 @@ export class Handover implements Done {
   /** The thing glides from where the one hand had it to where the other one has it. */
   private glide: { o: Object3D; p: Vector3; q: Quaternion; p1: Vector3; q1: Quaternion; t: number } | null = null;
 
-  private readonly way: Way | undefined;
+  private readonly way: Way | undefined; /** Too far apart for two arms: the one who gives goes there first. */ private walk: Done | null = null; after(walk: Done): this { this.walk = walk; return this; }
   constructor(g: Game, from: Hander, to: Hander, item?: string | Object3D, way?: Way) {
     void g; this.from = from; this.to = to; this.way = way; const has: Side | null = from.holding('right') ? 'right' : from.holding('left') ? 'left' : null;
     if (item === undefined && !has) fail('person.handTo', `${from.name} holds nothing`, `say what: handTo(${to.name.toLowerCase()}, 'letter_envelope'), or let him hold it first.`);
@@ -44,6 +44,7 @@ export class Handover implements Done {
   /** Once a step; false when nothing of it is left. */
   step(dt: number): boolean {
     const { from, to, mine, his } = this, F = from.body, T = to.body; if (!from.alive || !to.alive || !from.object.parent || !to.object.parent || (this.stage !== 'back' && (from.wounded || to.wounded || from.cuffed || to.cuffed))) { this.stop(); return false; } this.t += dt;
+    if (this.walk) { if (!this.walk.done) return true; this.walk = null; this.t = 0; from.object.getWorldPosition(a); to.object.getWorldPosition(b); if (Math.hypot(a.x - b.x, a.z - b.z) > 2) { this.stop(); return false; } /* he did not get there, or was told something else: nothing flies through the air */ }
     if (this.stage === 'fetch') { F.out[mine] = this.beside(from, mine, this.lap); if (this.t < FETCH) return true; from.hold(this.item, mine); if (this.sits(from)) palmed(from, mine); this.stage = 'out'; this.t = 0; }
     if (this.stage === 'out') {
       // They meet between the shoulders, a little below; what lies in both arms is held out and taken from there.

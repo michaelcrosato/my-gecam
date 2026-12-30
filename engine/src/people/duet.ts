@@ -13,6 +13,7 @@ import { axisOf, euler, JOINTS } from './rig.ts';
 import { Touching } from './touching.ts';
 
 const RAD = Math.PI / 180, wrap = (a: number) => ((((a + 180) % 360) + 360) % 360) - 180, smooth = (x: number) => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); }, tmp = new Vector3(), tmp2 = new Vector3(), r3 = [0, 0, 0];
+const eye1 = new Vector3(), eye2 = new Vector3();
 /** Hips of the people whose places were measured. */
 const HIP = 0.895;
 /** Seconds in which one movement goes over into the next. */
@@ -231,9 +232,17 @@ export class Pair implements Done {
     // The first one waits until the arms are where they belong, then he goes; where it is too narrow for two the other one comes after him, at arm's length.
     if (!this.going && this.t > (w.waits ?? 0.7)) { const at = this.to?.() ?? new Vector3(p.x + fx * 5, p.y, p.z + fz * 5); this.going = a.goesTo(at.clone(), 0.35, (w.speed ?? 1.15) * this.speed); a.leads = b; b.led = a; }
     const g = W.ground(goal.x, goal.z, p.y + 0.6), reach = Math.hypot(goal.x - p.x, goal.z - p.z) || 1, x = (goal.x - p.x) / reach, z = (goal.z - p.z) / reach; if (Math.abs(g.y - p.y) > 0.3 || (!this.shared && !W.sees(tmp2.set(p.x, p.y + 0.9, p.z), new Vector3(p.x + x * (reach + 0.28), p.y + 0.9, p.z + z * (reach + 0.28)), [a, b]))) goal.set(p.x - fx * 0.75, p.y, p.z - fz * 0.75);
-    const dx = goal.x - b.position.x, dz = goal.z - b.position.z, far = Math.hypot(dx, dz); if (far > 0.02 || a.speed > 0.15) { const q = Math.min(1.4, far * 6) / (far || 1); b.nudge(a.velocity.x + dx * q, a.velocity.z + dz * q, 0.06); } b.turnsBy(Math.max(-240 * dt, Math.min(240 * dt, wrap(a.heading - turn - b.heading) * Math.min(1, dt * 9))), dt);
+    // Once the first one is through the door the place beside him is free again, but for the other one there is a wall before it: he comes after along the same way until he can go there straight.
+    const T = this.trail, last = T[T.length - 1]; if (!last || Math.hypot(last.x - p.x, last.z - p.z) > 0.2) { T.push(p.clone()); if (T.length > 30) T.shift(); } const behind = this.clear(goal) ? null : T.findLast((q) => this.clear(q)) ?? null; if (behind) goal.set(behind.x, p.y, behind.z);
+    const dx = goal.x - b.position.x, dz = goal.z - b.position.z, far = Math.hypot(dx, dz); if (behind) { const s = Math.min(2, a.speed + 0.7) / Math.max(far, 0.3); b.nudge(dx * s, dz * s, 0.06); } else if (far > 0.02 || a.speed > 0.15) { const q = Math.min(1.4, far * 6) / (far || 1); b.nudge(a.velocity.x + dx * q, a.velocity.z + dz * q, 0.06); } b.turnsBy(Math.max(-240 * dt, Math.min(240 * dt, wrap(a.heading - turn - b.heading) * Math.min(1, dt * 9))), dt);
     const A = a.body.gait, B = b.body.gait, out = A.phase + (w.step ?? 0) - B.phase; B.phase += (out - Math.round(out)) * Math.min(1, dt * 3); // in step
     if ((this.going?.done && a.speed < 0.12 && b.speed < 0.12) || (this.left <= 0 && this.left > -dt && !this.to)) { if (this.la && this.round) this.arrives(); else { a.stop(); this.end(); } } else if (far > 2.5) this.stop();
+  }
+  /** Where the first one has been, for whoever cannot keep beside him. */ private readonly trail: Vector3[] = [];
+  /** Can the other one go there straight, as broad as he is? */
+  private clear(to: Vector3): boolean {
+    const { a, b } = this, q = b.position, dx = to.x - q.x, dz = to.z - q.z, l = Math.hypot(dx, dz); if (l < 0.3) return true; const nx = (-dz / l) * 0.2, nz = (dx / l) * 0.2, y = q.y + 0.9;
+    return ([1, -1] as const).every((k) => this.g.world.sees(eye1.set(q.x + nx * k, y, q.z + nz * k), eye2.set(to.x + nx * k, y, to.z + nz * k), [a, b]));
   }
   /** They are there: what comes after the walk in the recording, from the place where they stand now. */
   private arrives(): void {

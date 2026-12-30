@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // The engine's command line. Everything an agent needs to make a game without a human: ./gecam help
 import fs from 'node:fs'; import path from 'node:path';
-import { ROOT, loadIndex, search, shown as rel } from './lib/library.mjs'; import { findChrome } from './lib/find-chrome.mjs';
+import { ROOT, kindsOf, loadIndex, search, shown as rel } from './lib/library.mjs'; import { findChrome } from './lib/find-chrome.mjs';
 process.env.CHROME_PATH ??= findChrome() ?? '';
 if (!process.env.CHROME_PATH) delete process.env.CHROME_PATH;
 
@@ -145,6 +145,7 @@ const dirs = { challenge: 'hub', challenges: 'hub', clip: 'hub', clips: 'hub', g
   async find() {
     const { MOVES, row, searchMoves } = await import('./lib/moves.mjs'), only = /^(move|movement|motion|act|animation|anim|gesture)s?$/.test(String(flags.kind ?? '')); if (only) flags.kind = 'move';
     const items = loadIndex(), asked = rest.join(' ').split(',').map((q) => q.trim()).filter(Boolean);
+    { const known = [...new Set(Object.values(items).filter((i) => !i.hidden).map((i) => i.kind))].sort(), odd = kindsOf(flags.kind).find((k) => k !== 'move' && !known.includes(k)); if (odd) oops(`there is no kind "${odd}"`, `one or several of these: ${known.join(', ')}, move. For example: ./gecam find bar --kind model,picture`); }
     if (only) { // people only: each with its line of code
       const shows = [];
       if (!asked.length) return console.log(`${Object.keys(MOVES).length} movements. All their names: ./gecam help moves; one set with what one sees: ./gecam help moves kitchen. In your own words: ./gecam find somebody opens a door --kind move`);
@@ -157,10 +158,10 @@ const dirs = { challenge: 'hub', challenges: 'hub', clip: 'hub', clips: 'hub', g
       console.log(`move (${Object.keys(MOVES).length}), what people can do: ${Object.keys(MOVES).sort().join(' ')}\n`); return console.log('What one of them is: ./gecam find <words>. How it looks: ./gecam look <id> <id> ...');
     }
     if (asked.length > 1) {
-      for (const q of asked) { const hits = search(items, q, { kind: flags.kind, max: num('max', 6) }), best = hits.filter((h) => h.whole), acts = flags.kind ? [] : searchMoves(q, 2).filter((h) => h.s > 17.5); console.log(`${q}:${hits.length || acts.length ? '' : '  nothing'}`); for (const { name, m } of acts) console.log(`  ${name.padEnd(24)} ${'move'.padEnd(8)} ${m.about.length > 90 ? m.about.slice(0, 88) + '...' : m.about}`); for (const { id, it } of best.length ? best : hits.slice(0, 3)) console.log(`  ${id.padEnd(24)} ${it.kind.padEnd(8)} ${it.about.length > 90 ? it.about.slice(0, 88) + '...' : it.about}`); }
+      for (const q of asked) { const hits = search(items, q, { kind: flags.kind, max: num('max', 6) }), best = hits.filter((h) => h.whole), acts = flags.kind && !kindsOf(flags.kind).includes('move') ? [] : searchMoves(q, 2).filter((h) => h.s > 17.5); console.log(`${q}:${hits.length || acts.length ? '' : '  nothing'}`); for (const { name, m } of acts) console.log(`  ${name.padEnd(24)} ${'move'.padEnd(8)} ${m.about.length > 90 ? m.about.slice(0, 88) + '...' : m.about}`); for (const { id, it } of best.length ? best : hits.slice(0, 3)) console.log(`  ${id.padEnd(24)} ${it.kind.padEnd(8)} ${it.about.length > 90 ? it.about.slice(0, 88) + '...' : it.about}`); }
       return;
     }
-    const hits = search(items, asked[0] ?? '', { kind: flags.kind, max: num('max', asked.length ? 24 : 400) }), acts = flags.kind || !asked.length ? [] : searchMoves(asked[0], 5).filter((h, i, l) => h.s > 17.5 && h.s > l[0].s * 0.7);
+    const hits = search(items, asked[0] ?? '', { kind: flags.kind, max: num('max', asked.length ? 24 : 400) }), acts = (flags.kind && !kindsOf(flags.kind).includes('move')) || !asked.length ? [] : searchMoves(asked[0], 5).filter((h, i, l) => h.s > 17.5 && h.s > l[0].s * 0.7);
     if (acts.length) console.log(`What people can do (pictures: ./gecam look ${acts[0].name}):\n${acts.map((h) => row(h.name, { wide: 26 })).join('\n')}\n${hits.length ? '\nIn the library:' : ''}`); if (acts.length && !hits.length) return;
     if (!hits.length) oops(`nothing in the library matches "${rest.join(' ')}"`, `${rest.length > 2 ? 'several things at once need commas: ./gecam find tent, radio, truck. Or ' : ''}try fewer or simpler words${flags.kind ? ', or leave out --kind' : ''}. Kinds: ${[...new Set(Object.values(items).filter((i) => !i.hidden).map((i) => i.kind))].join(', ')}`);
     for (const { id, it } of hits) console.log(`${id.padEnd(26)} ${it.kind.padEnd(9)} ${it.about}`);

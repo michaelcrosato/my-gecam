@@ -44,7 +44,7 @@ const flat = g.place.rooms({
 });
 ```
 Letters: L living, D dining, K kitchen, B bedroom, C child, W bathroom, H hallway, U laundry, M basement, A attic, G garage,
-T workshop, O office, S shop, R storage, X closet, E empty; a blank or . is outdoors. Instead of a drawing:
+T workshop, O office, S shop, R storage, X closet, E empty; a blank or . is outdoors (not the indentation of your code, nor what stands behind //). Instead of a drawing:
 `rooms: [{ type: 'living', name: 'den', at: [0, 0], size: [5, 4], level: 0 }, ...]` (corner with the smallest x and z).
 
 **What you get back**

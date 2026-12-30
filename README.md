@@ -35,6 +35,11 @@ the road every morning (`games/interview`):
 
 ![Eight moments of a television report from 1991: a letter box, a farmer, a reporter with a microphone](docs/img/interview.jpg)
 
+Another one, who had never seen the engine, was asked for a bar shortly before closing time in 1991. It searched for two dozen movements in its own words, found nearly all of them at the first try, and had this evening for seven people after half an hour
+(`games/last-round`, the plainest example of a whole situation there is):
+
+![Six moments of a bar in 1991: a quarrel, somebody who is comforted, a bag that is given back, the last one is woken and taken home](docs/img/last-round.jpg)
+
 A whip pan, frame by frame. Nothing in these pictures is a filter:
 
 ![A whip pan from a window to a sofa](docs/img/whip-pan.jpg)

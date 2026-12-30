@@ -1,0 +1,153 @@
+{
+ "source": "a366db9b5ba2",
+ "lines": [
+  {
+   "voice": "woman_young",
+   "how": "loud",
+   "text": "Three hours, Rick! On my birthday!"
+  },
+  {
+   "voice": "man_young",
+   "how": "loud",
+   "text": "I know what day it is!"
+  },
+  {
+   "voice": "woman_young",
+   "how": "loud",
+   "text": "I talked to Ray for three hours!"
+  },
+  {
+   "voice": "man_southern",
+   "how": "calm",
+   "text": "We had a nice talk."
+  },
+  {
+   "voice": "woman_young",
+   "how": "loud",
+   "text": "Happy birthday to me!"
+  },
+  {
+   "voice": "man_southern",
+   "how": "calm",
+   "text": "Was that me?"
+  },
+  {
+   "voice": "man_gravel",
+   "how": "calm",
+   "text": "No, Ray. That was love."
+  },
+  {
+   "voice": "woman_warm",
+   "how": "calm",
+   "text": "She left her bag. Nobody leaves without her bag."
+  },
+  {
+   "voice": "woman_warm",
+   "how": "calm",
+   "text": "Look at me. It can always be worse."
+  },
+  {
+   "voice": "man_gravel",
+   "how": "loud",
+   "text": "Last round, folks! Drink up!"
+  },
+  {
+   "voice": "woman_young",
+   "how": "loud",
+   "text": "I forgot my bag."
+  },
+  {
+   "voice": "man_young",
+   "how": "sad",
+   "text": "I am an idiot."
+  },
+  {
+   "voice": "woman_young",
+   "how": "loud",
+   "text": "I know."
+  },
+  {
+   "voice": "woman",
+   "how": "calm",
+   "text": "Good night, Walt."
+  },
+  {
+   "voice": "man_gravel",
+   "how": "calm",
+   "text": "Ray. Time to go home."
+  },
+  {
+   "voice": "man_southern",
+   "how": "calm",
+   "text": "Is it tomorrow yet?"
+  },
+  {
+   "voice": "man_gravel",
+   "how": "calm",
+   "text": "For two hours now, Ray."
+  },
+  {
+   "voice": "man_gravel",
+   "how": "calm",
+   "text": "You too, friend. Home."
+  }
+ ],
+ "cast": {
+  "Walt": {
+   "voice": "man_gravel",
+   "mood": "calm"
+  },
+  "Jo": {
+   "voice": "woman_warm",
+   "mood": "happy"
+  },
+  "Ray": {
+   "voice": "man_southern",
+   "mood": "drunk"
+  },
+  "Dana": {
+   "voice": "woman_young",
+   "mood": "angry"
+  },
+  "Rick": {
+   "voice": "man_young",
+   "mood": "sad"
+  },
+  "Norm": {
+   "voice": "old_man_slow",
+   "mood": "calm"
+  },
+  "June": {
+   "voice": "woman",
+   "mood": "calm"
+  },
+  "walt": {
+   "voice": "man_gravel",
+   "mood": "calm"
+  },
+  "jo": {
+   "voice": "woman_warm",
+   "mood": "happy"
+  },
+  "ray": {
+   "voice": "man_southern",
+   "mood": "drunk"
+  },
+  "dana": {
+   "voice": "woman_young",
+   "mood": "angry"
+  },
+  "rick": {
+   "voice": "man_young",
+   "mood": "sad"
+  },
+  "norm": {
+   "voice": "old_man_slow",
+   "mood": "calm"
+  },
+  "june": {
+   "voice": "woman",
+   "mood": "calm"
+  }
+ }
+}

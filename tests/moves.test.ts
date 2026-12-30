@@ -7,7 +7,7 @@ import { type Move, MOVES, SETS } from '../engine/src/people/moves/index.ts';
 import { searchMoves } from '../engine/src/people/moves/search.ts';
 import { SMALL } from '../engine/src/people/small.ts';
 import { check, ready } from '../tools/moves/check.ts';
-import { clips } from '../tools/moves/bench.ts';
+import { clips, lab, load, slab } from '../tools/moves/bench.ts';
 import { lines, NAMES } from '../tools/moves/lines.mjs';
 import { codeOf, namesIn } from '../tools/moves/stage.ts';
 import { LIBRARY } from '../tools/moves/things.ts';
@@ -42,5 +42,16 @@ describe('every movement on the bare stage', () => {
       if (r.jolt.by > (l.jolt ?? 3)) wrong.push(`${n}: ${r.jolt.of} jumps at ${r.jolt.at.toFixed(2)} s (${r.jolt.by.toFixed(1)})`); if (r.slide.by > (l.slide ?? 9)) wrong.push(`${n}: a foot slides ${r.slide.by.toFixed(1)} cm at ${r.slide.at.toFixed(2)} s`); if (r.short.by > (l.short ?? 12)) wrong.push(`${n}: ${r.short.of} stays ${r.short.by.toFixed(0)} cm short at ${r.short.at.toFixed(2)} s`);
     }
     assert.deepEqual(wrong, []);
+  });
+});
+describe('two of them', () => {
+  test('come through a door together, whoever walks with whom: the other one falls in behind where it is narrow', async () => {
+    const ways = ['hand_in_hand', 'arm_in_arm', 'arm_round', 'walk_together', 'lead_by_hand', 'lead_by_arm']; await load(); await ready(ways); for (const name of ways) {
+      const l = lab(7, true); for (const x of [-2.475, 2.475]) l.g.world.add(slab(x, 1.3, -2, 4, 2.6, 0.2)); const a = l.people.add('woman_cardigan', { at: [0.4, 1], facing: 0, name: 'Dana' }), b = l.people.add('man_denim_jacket', { at: [-0.4, 1.1], facing: 0, name: 'Rick' }); l.run(0.5);
+      const d = (a as any).act(name, { with: b, to: [0, -6] }); for (let t = 0; !d.done && t < 25; t += 0.25) l.run(0.25); assert.ok(d.done, `${name}: not there after 25 s`); assert.ok(a.position.z < -5 && b.position.z < -4.4, `${name}: they stand at ${a.position.z.toFixed(1)} and ${b.position.z.toFixed(1)}`);
+    }
+  });
+  test('who gets up from a table stays on his feet', async () => {
+    for (const name of ['leave_table', 'leave_table_right', 'stand_up']) { await ready([name]); let low = 9; const r = check(name, { watch: (t, people) => { const p = people[0]!; if (p.busy === 'stand') low = Math.min(low, p.joint('hips').getWorldPosition(p.position.clone()).y); } }); assert.equal(r.error, null); assert.ok(low < 9 && low > 0.8, `${name}: his hips are at ${low.toFixed(2)} m afterwards`); }
   });
 });

@@ -161,10 +161,12 @@ export function withNeeds(ids, items) {
 }
 
 /** Words in any order; whole words beat parts of words, ids and tags beat descriptions. */
+/** One kind of thing, or several: 'model,picture'. */
+export const kindsOf = (kind) => String(kind ?? '').split(/[,|\s]+/).filter(Boolean);
 export function search(items, words, { kind, max = 24 } = {}) {
-  const q = words.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean), hits = [];
+  const q = words.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean), hits = [], kinds = kindsOf(kind);
   for (const [id, it] of Object.entries(items)) {
-    if (it.hidden || (kind && it.kind !== kind)) continue;
+    if (it.hidden || (kinds.length && !kinds.includes(it.kind))) continue;
     const name = id.toLowerCase(), tags = (it.tags ?? []).join(' ').toLowerCase(), about = (it.about ?? '').toLowerCase();
     let s = 0, missing = 0;
     for (const w of q) { const one = w.replace(/(es|s)$/, ''), a = (name.split(/[_:]/).some((x) => x === w || x === one) ? 6 : name.includes(one) ? 3 : 0) + (tags.split(' ').some((x) => x === w || x === one) ? 4 : tags.includes(one) ? 2 : 0) + (new RegExp(`\\b${one}`).test(about) ? 2 : 0); if (!a) missing++; s += a; }

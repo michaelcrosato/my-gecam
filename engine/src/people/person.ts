@@ -83,7 +83,7 @@ const spoken = (mood: Mood, woman: boolean): string[] => { const k = `${mood} ${
 /** Movements that begin wherever he is, on a chair as well as in a squat: for all others he gets up first. */
 const SUDDEN = /^(sit|lie|sleep|prone|fall|get_up|stand_up|wounded|hit|knock|slip|faint|surrender|cower|duck|startle|throw|roll|crouch|kneel|hide|break_down|slump|go_limp)/;
 /** On the way up from a seat or from the ground: then he stands. */
-const RISES = /^(stand_up|get_up)/;
+const RISES = /^(stand_up|get_up|leave_table)/;
 /** What one does on a seat: it is looked for first, and he stays on it. (On the floor: `seat: 0`.) */
 const SITS = /^(sit|stool|flop_down)/;
 /** Over the bench of a picnic table and down on it, how he sits there, and out over it again; how high the table was. */
@@ -755,13 +755,13 @@ export class Person implements Contract {
     if (!o.parent || !w.near(o.getWorldPosition(tmp), 1).some((x) => x.object === o)) return; const run = this.g as unknown as { things: Things | null }; run.things = null; try { w.remove(o); } finally { run.things = t; } // out of the world with it; but the number by which the other copies know it stays, or their man would hold nothing
   }
   /**
-   * Hands something over: what he holds, or `item`, which he takes from beside him. The other one stretches a hand as well, and has it from then on: `yield june.handTo(walt)`.
+   * Hands something over: what he holds, or `item`, which he takes from beside him. The other one stretches a hand as well, and has it from then on: `yield june.handTo(walt)`. Too far for two arms, he goes there first.
    * Stand within a step of each other, or at the window of a car or an aircraft. Whoever sits at controls takes it with the hand that is nearer and lays it in his lap; there it is gone, and yours.
    * Done when it has changed hands.
    */
   handTo(to: Contract, item?: string | Object3D, way?: Way): Done {
     if (!(to instanceof Person) || to === this) fail('person.handTo', 'that is nobody to give something to', "pass another person: june.handTo(walt), or june.handTo(walt, 'bread').");
-    this.free('handTo'); to.free('handTo'); this.handing?.stop(); if (!this.able || !to.able) return FINISHED; return (this.handing = new Handover(this.g, this, to, item, way ?? windowBetween(this.g, this, to)));
+    this.free('handTo'); to.free('handTo'); this.handing?.stop(); if (!this.able || !to.able) return FINISHED; const gap = way ?? windowBetween(this.g, this, to), h = new Handover(this.g, this, to, item, gap), far = Math.hypot(to.position.x - this.position.x, to.position.z - this.position.z); if (far > 1.6 && !gap && !this.body.wheel && !to.body.wheel) h.after(this.goTo(to.position.clone(), { near: 1 })); return (this.handing = h);
   }
   private handing: Handover | null = null;
   /** A hand goes to a place, as far as the arm is long, with what it holds, and stays there until it is told null: to hold a lamp up, to touch a wall. */
@@ -1362,9 +1362,9 @@ export class Person implements Contract {
         wx = (nx / l) * s; wz = (nz / l) * s;
         if ((this.markIn -= dt) <= 0) { const still = Math.hypot(p.x - this.marked[0], p.z - this.marked[1]) < 0.12, n = this.hung; this.mark(); this.hung = still ? n + 1 : 0; }
         if (t.way.length === 1 && l < 0.3 && !t.keep && Math.hypot(n.x - goal.x, n.z - goal.z) > Math.max(0.3, t.near)) { // the way ends here, short of the goal: at a locked door, on the bank. Waits, looks again, gives up in the end
-          wx = wz = 0; if ((t.stuck += dt) > 1.3) { t.stuck = 0; t.replan = 0; if (++t.tries > (this.patience > 1 ? 3 : 1)) { t.end(); this.trip = null; } }
+          wx = wz = 0; if ((t.stuck += dt) > 1.3) { t.stuck = 0; t.replan = 0; if (++t.tries > (this.patience > 1 ? 3 : 1)) this.givesUp(t, goal, d); }
         } else if (this.hung > 1) { // a door that opens towards him, somebody in the way: makes room, waits, tries again
-          this.mark(); t.replan = 0; t.tries++; if (!t.keep && (t.tries > 3 || (d < 0.9 && t.tries > (this.patience > 1 ? 0 : 1)))) { t.end(); this.trip = null; } else { const a = this.rng.range(-0.5, 0.5), c = Math.cos(a), q = Math.sin(a); t.back = 2.4; t.bx = -(nx * c - nz * q) / l; t.bz = -(nx * q + nz * c) / l; if (t.tries >= this.patience) { t.back = 0; this.slipping = 1.3; } else this.markIn += t.back; }
+          this.mark(); t.replan = 0; t.tries++; if (!t.keep && (t.tries > 3 || (d < 0.9 && t.tries > (this.patience > 1 ? 0 : 1)))) this.givesUp(t, goal, d); else { const a = this.rng.range(-0.5, 0.5), c = Math.cos(a), q = Math.sin(a); t.back = 2.4; t.bx = -(nx * c - nz * q) / l; t.bz = -(nx * q + nz * c) / l; if (t.tries >= this.patience) { t.back = 0; this.slipping = 1.3; } else this.markIn += t.back; }
         }
         if (!t.way.length && d < t.near + 0.8) { t.end(); this.trip = null; }
       }
@@ -1380,6 +1380,9 @@ export class Person implements Contract {
     if (target !== null) { // a body has weight: it gets into its turn, and out of it again
       const dh = turnTo(target - this.h), quick = this.speed > 2 || goes > 2.2, fast = quick ? 420 : 230, wants = clamp((dh * ease(this.speed > 0.4 ? 7 : 5, dt)) / dt, -fast, fast), more = (quick ? 4200 : 1500) * dt; this.spin = wants * this.spin < 0 ? 0 : Math.abs(wants) > Math.abs(this.spin) ? this.spin + clamp(wants - this.spin, -more, more) : wants; const stepDeg = this.spin * dt; this.h += stepDeg; this.body.turning = stepDeg / dt; if (this.facing && Math.abs(dh) < 3) { this.facing.end(); this.facing = null; this.wantHeading = null; } } else this.body.turning = this.spin = 0;
   }
+  /** He does not get there, and stops trying. Whoever has told him to reads it in the report of `./gecam play`: from the picture alone one sees somebody who stands about. */
+  private givesUp(t: Trip, goal: Vector3, d: number): void { if (!this.minded && !this.driven && d > t.near + 0.6 && this.missed++ < 3) this.g.log(`${this.name} does not get to [${goal.x.toFixed(1)}, ${goal.z.toFixed(1)}]: stands ${d.toFixed(1)} m away from it, at [${this.position.x.toFixed(1)}, ${this.position.z.toFixed(1)}]`); t.end(); this.trip = null; }
+  private missed = 0;
   /** Sets off, stops and turns as recorded: joints.ts. */
   private joints!: Joints;
   /** May a recording lead his feet? Not if he fights, creeps, limps, aims, walks backwards or has something else to do with them. */

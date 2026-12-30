@@ -14,6 +14,8 @@ engine has learned since: several players, short challenges, rounds with friends
 `backlot` is a playground: the back lot of a film studio in 1993, where everybody is rehearsing. All that people in this engine can do is to be seen there, once more, slower, by somebody else, in another mood, and the slate in the
 picture says the line of code that does it. `./gecam shot games/backlot --set move=yawn --at 6` shows one of them; its scenes (`backlot/scenes/`) are examples of how to put many of them together.
 
+`last-round` is no game either: a bar in 1991, twenty minutes before it closes, seven people and two dozen movements in 200 plain lines. An agent who had never seen the engine made it in half an hour. Read this one first if you want people to do something together.
+
 `interview` is no game: a television report of fifty seconds, only to be watched, by an agent who had the guide and one sentence about a farmer.
 
 ```
