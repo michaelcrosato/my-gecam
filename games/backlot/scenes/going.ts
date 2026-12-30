@@ -9,6 +9,8 @@ const V = (x: number, y: number, z: number): THREE.Vector3 => new THREE.Vector3(
 const place = (o: THREE.Object3D): THREE.Vector3 => o.getWorldPosition(V(0, 0, 0));
 /** Metres somebody has got ahead of the middle of the spot. */
 const ahead = (t: Take, p: Person): number => { const h = (t.spot.facing * Math.PI) / 180; return (p.position.x - t.spot.at.x) * Math.sin(h) - (p.position.z - t.spot.at.z) * Math.cos(h); };
+/** Up on the pavement: the middle of a spot may lie on the road. */
+const onto = (t: Take, p: Person): void => { const f = t.g.world.ground(p.position.x, p.position.z, t.spot.at.y + 0.5); if (Math.abs(f.y - p.position.y) > 0.01 && Math.abs(f.y - p.position.y) < 0.4) { p.position.y = f.y; (p as any).body.cut?.(); } };
 const near = (p: Person, q: { x: number; z: number }): number => Math.hypot(p.position.x - q.x, p.position.z - q.z);
 /** The voice of the lot: somebody with a megaphone, whom nobody has ever seen. */
 const VOICE = (t: Take): any => ({ voice: 'man_gravel', radio: 'megaphone', at: t.at(-7, -7, 3), name: 'Megaphone' });
@@ -69,7 +71,7 @@ const LET_ME: Scene = {
 /** The hotel is six feet deep, and yet one gets anywhere with it. */
 const LIFT: Scene = {
   title: 'Going up', moves: 'carry_suitcase use look_up thumbs_up', people: 3, cast: ['man_denim_jacket', 'woman_long_hair', 'man_heavy_coat'], marks: [[3.9, -0.6, 90], [-0.75, 2.45, 180], [0.75, 2.5, 180]], most: 60, code: "joe.act('look_up', { seconds: 3 })",
-  ready(t) { const d = t.with.door; d.locked = false; if (d.angle > 1) d.close(0.4); t.a.hold(thing(t, 'bag', 'suitcase', t.at(3.6, -0.6))); light(t, { kind: 'bulb', lm: 90000, kelvin: 3300, radius: 0.12 }, beyond(t, 0.55).setY(t.spot.at.y + 2.3)); },
+  ready(t) { const d = t.with.door; d.locked = false; if (d.angle > 1) d.close(0.4); t.a.hold(thing(t, 'bag', 'suitcase', t.at(3.6, -0.6))); light(t, { kind: 'bulb', lm: 190000, kelvin: 3300, radius: 0.12 }, beyond(t, 0.55).setY(t.spot.at.y + 2.3)); },
   *play(t) {
     const { a, b, c } = t, d = t.with.door, g = t.g as any, up = t.at(0, 0.9, 2.5), out = t.at(0, -1.6, 2.4); a.gait('suitcase'); yield a.goTo(t.at(0.42, 0.3), { near: 0.12 }); a.gait(null); yield a.face(t.turn(-6)); yield a.act('use'); a.lookAt(up); yield 2.2; g.sound.play('elevator', { at: d }); yield 1.4; yield d.open(1.1); a.lookAt(b); yield 0.7; a.lookAt(null);
     yield a.goTo(t.at(0, 2.3), { near: 0.12 }); yield a.face(t.turn(180)); b.lookAt(out); a.lookAt(out); c.lookAt(out); yield 0.5; yield d.close(1.1); yield 2.6; g.sound.play('elevator', { at: d }); yield 1.4; yield d.open(1.1); for (const p of [a, b, c]) p.lookAt(null); yield 0.4;
@@ -202,7 +204,7 @@ const FOR_YOU: Scene = {
 /** One does a good deed. Nobody has asked her. */
 const GOOD_DEED: Scene = {
   title: 'A good deed', moves: 'lead_by_arm look_both_ways walk_rushed scratch_head', people: 2, cast: ['man_denim_jacket', 'woman_wool_coat'], marks: [[3.8, -5.0, -90], [-0.2, -4.6]], most: 70,
-  ready(t) { if (!t.b.holding('right')) t.b.hold('walking_stick'); },
+  ready(t) { for (const p of [t.a, t.b]) onto(t, p); if (!t.b.holding('right')) t.b.hold('walking_stick'); },
   *play(t) {
     const { a, b } = t, over = t.at(0, 4.5); b.act('look_both_ways'); yield a.goTo(t.at(0.9, -4.6), { near: 0.2 }); a.lookAt(b); b.lookAt(a); yield 0.4; yield a.say('Allow me.'); yield a.act('lead_by_arm', { with: b, to: over }); b.lookAt(a); a.lookAt(b); yield 0.5; const n = a.act('thumbs_up'); yield 1.3; b.lookAt(t.at(0, -4.6, 1.2)); yield 0.9; void n;
     yield b.say('I was waiting for the bus.'); b.lookAt(null); b.gait('rushed'); const x = b.goTo(t.at(-0.2, -4.6), { near: 0.2 }); yield 1.1; a.lookAt(b); yield 1; yield a.act('scratch_head'); yield x; b.gait(null); a.lookAt(null);
@@ -211,7 +213,7 @@ const GOOD_DEED: Scene = {
 /** He lets her go first. She lets him go first. */
 const NO_YOU: Scene = {
   title: 'No, after you', moves: 'after_you look_both_ways no_harm', people: 2, cast: [null, 'woman_wool_coat'], marks: [[-3.6, -5.0], [0.3, 4.9, 180]], most: 70, code: "june.act('after_you')",
-  ready(t) { const { car } = t.with, h = (t.keep.home ??= { at: car.position.clone(), facing: car.heading }); if (car.position.distanceTo(h.at) > 0.2) car.place(h.at, h.facing); if (!(t.a as any).riding) t.a.ride(car, 'driver', { climbs: false } as any); },
+  ready(t) { const { car } = t.with, h = (t.keep.home ??= { at: car.position.clone(), facing: car.heading }); if (car.position.distanceTo(h.at) > 0.2) car.place(h.at, h.facing); onto(t, t.b); if (!(t.a as any).riding) t.a.ride(car, 'driver', { climbs: false } as any); },
   *play(t) {
     const { a, b } = t, { car } = t.with, h = t.keep.home, f = (h.facing * Math.PI) / 180, on = (m: number) => h.at.clone().add(V(Math.sin(f) * m, 0, -Math.cos(f) * m)), kerb = t.at(0.2, 3.95), step = t.at(0.2, 3.2); b.act('look_both_ways'); yield 1.6; a.lookAt(b); yield* rolls(t, car, a, on(1.2), 2); b.lookAt(a); yield 0.3; yield b.goTo(kerb, { near: 0.12 });
     for (let i = 0; i < 2; i++) { a.act('after_you'); yield 1.5; b.act('after_you'); yield 1.7; const x = b.goTo(step, { near: 0.12 }); yield* rolls(t, car, a, on(1.9 + i * 0.7), 2); yield x; b.act('no_harm'); yield 0.5; b.goTo(kerb, { facing: car.position, near: 0.12 } as any); yield 1.2; }

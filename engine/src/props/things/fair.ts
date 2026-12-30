@@ -3,7 +3,7 @@ import type { Game } from '../../contract.ts';
 import { Random } from '../../core/random.ts';
 import { Look } from '../../place/buildings/look.ts';
 import type { V3 } from '../../place/buildings/mesh.ts';
-import { arc, Craft, curve, eased, type Mat, type P2, pose } from '../craft.ts';
+import { arc, Craft, curve, eased, lit, type Mat, type P2, pose } from '../craft.ts';
 import { BACK, DOWN, fist, FRONT, LEFT, palm, RIGHT, type Things, UP } from './kinds.ts';
 import { plate } from './kitchen.ts';
 import { pours } from './liquid.ts';
@@ -85,7 +85,73 @@ function loose(o: Object3D, g: Game): { step(dt: number): void } | void {
   } };
 }
 
+/** The pancake in its pan: where its middle lies, half as wide and half as thick as it is, from where on it goes up with the pan and by how much; how high it flies, and for how long if nobody says so. */
+const CAKE = { y: 0.0063, z: 0.0815, r: 0.1, thick: 0.0027, flat: 0.076, rim: 0.0118, high: 0.45, lasts: 0.6 } as const;
+/** Pancakes that have been thrown: how far on its way, for how long nobody has said anything, which side is up, and how the pan stood when it left. */
+const thrown = new WeakMap<Object3D, { a: number; idle: number; over: boolean; from: Vector3 | null; turn: Quaternion }>(), across1 = new Vector3(1, 0, 0), tilt = new Quaternion(), spin = new Quaternion(), way = new Quaternion(), into = new Matrix4(), flies = new Vector3();
+/** It leaves the pan, turns over once, away from whoever holds it, and comes down where the pan is by then. All that in the world and not in the pan: a pan that jerks and tips does not take along what is in the air. */
+function toss(o: Object3D, a: number): void {
+  const cake = o.getObjectByName('pancake'), pan = cake?.parent; if (!cake || !pan) return; let s = thrown.get(o); if (!s) thrown.set(o, (s = { a: 0, idle: 0, over: false, from: null, turn: new Quaternion() }));
+  if (a >= 1 && s.a < 1) s.over = !s.over; s.a = a; const half = s.over ? Math.PI : 0, first = a > 0 && a < 1 ? (a < 0.5) !== s.over : !s.over; for (const [n, on] of [['one side up', first], ['other side up', !first]] as const) { const c = cake.getObjectByName(n); if (c) c.visible = on; } /* it is limp: its rim follows the pan, whichever side it lies on */ if (a <= 0 || a >= 1) { s.from = null; cake.position.set(0, CAKE.y, CAKE.z); cake.quaternion.setFromAxisAngle(across1, half); return; }
+  pan.updateWorldMatrix(true, false); const W = pan.matrixWorld; from.set(0, CAKE.y, CAKE.z).applyMatrix4(W); tilt.setFromRotationMatrix(into.extractRotation(W)); if (!s.from) { s.from = from.clone(); s.turn.copy(tilt); }
+  flies.lerpVectors(s.from, from, a); flies.y += 4 * CAKE.high * a * (1 - a); way.slerpQuaternions(s.turn, tilt, a).multiply(spin.setFromAxisAngle(across1, half + Math.PI * a)); cake.position.copy(flies.applyMatrix4(into.copy(W).invert())); cake.quaternion.copy(tilt.invert()).multiply(way);
+}
+/** The present: half its box and half its lid, the height of both, half a ribbon's width; which way its two tails lie on the lid (degrees from its right side to its front). */
+const GIFT = { box: 0.1165, lid: 0.12, rim: 0.15, low: 0.112, top: 0.161, band: 0.013, tails: [44, 133], long: [0.086, 0.074] } as const, soft = (x: number): number => { const t = clamp(x); return t * t * (3 - 2 * t); }, RAD = Math.PI / 180;
+/** The four arms of its ribbon: each goes up a side of the box and over the lid to the knot, in six stiff pieces. [name, when it opens, which way it falls: x, z; about which axis its pieces turn, and which way round] */
+const ARMS = [['right', 0.4, 1, 0, 'z', 1], ['front', 0.43, 0, 1, 'x', -1], ['left', 0.46, -1, 0, 'z', -1], ['back', 0.5, 0, -1, 'x', 1]] as const, STEP = [(GIFT.top + 0.0001) / 3, (GIFT.lid + 0.0006) / 3] as const, PIECES = [0, 1, 2, 3, 4, 5] as const;
+/** What a piece of it does when it is let go, in degrees over the ground: how far down it wants to hang, how it curls towards the front, and how high its end lies on a table (nothing soft lies quite flat). */
+const HANGS = [-14, -30, -52, -70, -80, -84] as const, CURLS = [-6, -6, 4, 52, 118, 172] as const, LIES = [0.0006, 0.0022, 0.0009, 0.0056, 0.0018, 0.0012] as const;
+/** The ribbon comes off: whoever pulls at the right tail draws both loops of the bow out of the knot, then the arms spring open and fall to the sides. They lie where the box stands on something, and hang down from a lap. */
+function untied(o: Object3D, a: number, g: Game): void {
+  const at = (n: string): Object3D | undefined => o.getObjectByName(n), pull = soft((a - 0.02) / 0.38), open = soft((a - 0.42) / 0.45); for (const n of ['loop right', 'loop left']) { const l = at(n); if (l) { const s = Math.max(0.03, 1 - pull * 0.97); l.scale.set(s, s, 0.6 + 0.4 * s); l.visible = a < 0.4; } } const knot = at('knot'); if (knot) knot.visible = a < 0.42;
+  const under = (x: number, z: number): boolean => { from.set(x, 0, z).applyMatrix4(o.matrixWorld); const y = g?.world?.ground?.(from.x, from.z, from.y + 0.06)?.y; return y === undefined || from.y - y < 0.05; }; if (a > 0.4) o.updateWorldMatrix(true, false); const E = GIFT.lid + 0.0006;
+  for (const [k, [n, t, X, Z, axis, s]] of ARMS.entries()) {
+    const lies = a <= t || under(X * 0.24, Z * 0.24), falls = clamp((a - t - 0.04) / 0.38), springs = 1 - (1 - clamp((a - t) / 0.2)) ** 2; let out = E, y = 0.0004, turn = 0;
+    for (const i of PIECES) {
+      const p = at(`ribbon ${n} ${i + 1}`); if (!p) return; const L = STEP[i < 3 ? 0 : 1], was = i < 3 ? 90 : 180 - 78 * springs, f = clamp(falls * (0.82 + 0.13 * i)) ** 1.7; let w = (was + ((lies && k === 1 ? CURLS : HANGS)[i] - was) * f) * RAD; if (lies && falls > 0) { const low = (LIES[i]! - y) / L; if (Math.sin(w) < low && Math.cos(w) > 0) w = Math.asin(Math.max(-1, Math.min(1, low))); } // what lies on the table goes no deeper
+      turn = s * (w - (i < 3 ? 90 : 180) * RAD); p.position.set(X * out, y, Z * out); p.rotation[axis] = turn; out += Math.cos(w) * L; y += Math.sin(w) * L;
+    }
+    if (k !== 0 && k !== 2) continue; const j = k / 2, tail = at(`tail ${n}`); if (!tail) continue; const first = GIFT.tails[j]!, last = j ? (lies ? 24 : 4) : lies ? 152 : 176; spin.setFromAxisAngle(up.set(0, 0, 1), turn); tail.position.copy(up.set(0, 0.0017, 0).applyQuaternion(spin)).add(from.set(X * out, y, 0)); // the tails go on from the ends of two arms
+    tail.quaternion.copy(spin).multiply(way.setFromAxisAngle(up.set(0, 1, 0), -(first + (j ? 0 : -5 * pull) + (last - first) * open) * RAD)).multiply(way.setFromAxisAngle(up.set(0, 0, 1), ((j ? 0 : 28 * pull) * (1 - open) + 2 * open) * RAD)); tail.scale.set(j ? 1 + 0.4 * open : 1 + 2.35 * pull - 2 * open, 1, 1);
+  }
+}
+/** The lid: straight up until it is free, then over to the back, where it stands behind the box and leans on it, its inside to the front. The tissue paper rises a little when nothing holds it down. */
+function lifted(o: Object3D, a: number): void {
+  const lid = o.getObjectByName('lid'), paper = o.getObjectByName('tissue'), down = soft((a - 0.52) / 0.48); if (lid) { lid.rotation.x = -83 * RAD * soft((a - 0.2) / 0.52); lid.position.set(0, GIFT.low + 0.064 * soft(a / 0.3) * (1 - down) - (GIFT.low - 0.001) * down, -GIFT.lid - 0.052 * soft((a - 0.24) / 0.32) + 0.034 * soft((a - 0.7) / 0.3)); } if (paper) paper.scale.y = 1 + 0.36 * soft((a - 0.12) / 0.5);
+}
+
 export const FAIR: Things = {
+  pan_pancake: {
+    about: 'Frying pan with a pancake in it that flies up, turns over once and falls back into it (pancake 18 cm, pan 0.26 x 0.07 x 0.42 m)', tags: 'pancake frying pan flip toss turn breakfast kitchen cook crepe batter food stove skillet', hold: 'club', surface: 'metal', weight: 1.4, radius: 0.009, carry: { at: [-0.14, -0.24, 0.3], yaw: 14, down: 0, roll: 180 }, like: 'frying_pan', age: 0.3,
+    make(k) { // golden brown, its other side a little darker, both with a pale rim. Two of it, of which one is seen: as it lies on either side
+      const { y: Y, z: Z, r: R, thick: T } = CAKE, mix = (a: V3, b: V3, t: number): V3 => [0, 1, 2].map((q) => a[q]! + (b[q]! - a[q]!) * clamp(t)) as V3, edge = (a: number): number => R * (0.985 + 0.012 * Math.sin(a * 3 + 0.8) + 0.006 * Math.sin(a * 7 + 2)), gold = lit('#c4853a'), brown = lit('#8f531f'), pale = lit('#e6c587'), other = lit('#a5682a'), dark = lit('#5f3413'), spots = Array.from({ length: 58 }, () => { const a = k.r.range(0, TAU), q = Math.sqrt(k.r.next()) * R * 0.93; return [Math.cos(a) * q, Math.sin(a) * q, k.r.range(0.0025, 0.0085), k.r.range(0.35, 1)] as const; });
+      const baked = (first: boolean, x: number, z: number): V3 => { const q = Math.hypot(x, z) / edge(Math.atan2(-z, x)), n = Math.sin(x * 210 + 1.7 * Math.sin(z * 150)) * Math.sin(z * 190 + 1.5 * Math.sin(x * 170 + 1)), ring = Math.exp(-(((q - 0.83) / 0.09) ** 2)), rim = clamp((q - 0.9) / 0.075); if (first) return mix(mix(gold, brown, 0.24 + 0.3 * n + 0.42 * ring), pale, rim); let s = 0; for (const [a, b, r, much] of spots) s = Math.max(s, much * Math.exp(-((((x - a) ** 2 + (z - b) ** 2) / (r * r)) ** 1.6))); return mix(mix(mix(other, brown, 0.35 + 0.3 * n), dark, 0.85 * s + 0.2 * ring), pale, rim * 0.85); };
+      k.moving('pancake', [0, Y, Z], () => { for (const turned of [false, true]) k.moving(turned ? 'other side up' : 'one side up', [0, Y, Z], () => k.with(pose(0, Y, Z, turned ? 180 : 0), () => { for (const up of [1, -1]) k.painted((m) => k.sheet(m, 90, 26, (u, v) => { const a = u * TAU * up, q = 1 - v ** 1.25, r = edge(a) * q, e = Math.sqrt(Math.max(0, 1 - Math.max(0, (q - 0.86) / 0.14) ** 2)); return [Math.cos(a) * r, up * T * e * (1 + 0.09 * Math.sin(r * 260 + a * 2) * Math.sin(a * 5 + r * 90)) + CAKE.rim * Math.max(0, (r - CAKE.flat) / (R - CAKE.flat)) ** 2, -Math.sin(a) * r]; }), (x, _, z) => baked((up > 0) !== turned, x, turned ? Z - z : z - Z), 0.46); })); });
+      fist(k, [0, 0.066, -0.14], FRONT, DOWN, 0.009); k.tip([0, 0.02, 0.085], UP, FRONT);
+    },
+    works: { /** From 0 to 1 the pancake flies: up out of the pan, half a turn away from whoever holds it, and into the pan again, 45 cm high. At 0 and at 1 it lies in it; thrown once more it lands on its first side. */ flip(o, a) { toss(o, clamp(a)); const s = thrown.get(o); if (s) s.idle = 0; } },
+    lives(o) { toss(o, 0); return { step(dt) { const s = thrown.get(o); if (!s || s.a <= 0 || s.a >= 1) return; s.idle += dt; toss(o, s.idle > 0.2 ? Math.min(1, s.a + dt / CAKE.lasts) : s.a); } }; }, // the pan has moved since; and what nobody looks after any more falls down all the same
+  },
+  present_box: {
+    about: 'Present in red paper with a gold ribbon and a bow: the ribbon is drawn off, the lid comes up, tissue paper inside (24 x 20 x 24 cm)', tags: 'present gift box birthday christmas unwrap open wrapped ribbon bow surprise lid tissue party', hold: 'box', surface: 'cloth', weight: 0.7, age: 0.1,
+    make(k) { // whoever opens it sits or stands at its front, +z
+      const { box: B, lid: W, rim, low, top, band } = GIFT, red = k.paper('#a2181e', { rough: 0.46, age: 0.05 }), card = k.paper('#cfc9ba', { rough: 0.9, age: 0.1 }), white = k.paper('#f1efe8', { rough: 0.92, age: 0 }), gold = k.metal('#d2a03a', { rough: 0.33, metal: 0.7, age: 0.05, twoSided: true });
+      k.slab(red, -B, 0, -B, B, 0.0012, B, 0.0005); k.slab(card, -B + 0.002, 0.0012, -B + 0.002, B - 0.002, 0.0022, B - 0.002, 0.0003); for (let i = 0; i < 4; i++) k.at(0, 0, 0, i * 90, () => { k.slab(red, -B, 0.0006, B - 0.0015, B, rim, B, 0.0006); k.slab(card, -B + 0.0015, 0.002, B - 0.003, B - 0.0015, rim - 0.0004, B - 0.0014, 0.0003); });
+      k.moving('lid', [0, low, -W], () => { k.slab(red, -W, top - 0.0025, -W, W, top - 0.0005, W, 0.0012, { soft: 2 }); k.slab(card, -W + 0.002, top - 0.0032, -W + 0.002, W - 0.002, top - 0.0024, W - 0.002, 0.0003); for (let i = 0; i < 4; i++) k.at(0, 0, 0, i * 90, () => { k.slab(red, -W, low, W - 0.0014, W, top - 0.0012, W, 0.0006); k.slab(card, -W + 0.0014, low + 0.0004, W - 0.0024, W - 0.0014, top - 0.003, W - 0.0013, 0.0003); /* where the paper is folded round the corner */ k.slab(red, W - 0.021, low + 0.0004, W - 0.0002, W - 0.0003, top - 0.002, W + 0.0004, 0.0003); });
+        k.mark('grip2', [0, top + 0.0115, W - 0.022], BACK, RIGHT); });
+      // Tissue paper, crumpled: two sheets of it, and corners that stand up
+      const r = k.r, fold = Array.from({ length: 13 }, () => { const a = r.range(0, TAU); return [Math.cos(a), Math.sin(a), r.range(22, 62), r.range(0, TAU), r.range(0.3, 1)] as const; }), crumple = (x: number, z: number): number => { let s = 0, all = 0; for (const [a, b, f, p, w] of fold) { s += w * Math.abs(((((x * a + z * b) * f + p) % 2) + 2) % 2 - 1); all += w; } return s / all; };
+      k.moving('tissue', [0, 0.05, 0], () => { const I = B - 0.0035; k.sheet(white, 44, 44, (u, v) => { const x = (u * 2 - 1) * I, z = (1 - v * 2) * I, e = Math.max(Math.abs(x), Math.abs(z)) / I; return [x, 0.108 + 0.034 * crumple(x, z) - 0.03 * e ** 6, z]; }); for (let i = 0; i < 9; i++) { const a = (i / 9) * TAU + r.range(-0.2, 0.2), q = r.range(0.03, 0.082), s = r.range(0.026, 0.042), t = r.range(0, TAU), lean = r.range(0.25, 0.8), x0 = Math.cos(a) * q, z0 = Math.sin(a) * q; k.sheet(k.paper('#f1efe8', { rough: 0.92, age: 0, twoSided: true }), 6, 6, (u, v) => { const w = (u - 0.5) * 2 * s * (1 - v * 0.85), h = v * s * 1.05, b = lean * v * v * s + 0.006 * Math.sin(u * 7 + i) * v; return [x0 + Math.cos(t) * w - Math.sin(t) * b, Math.min(top - 0.006, 0.112 + h), z0 + Math.sin(t) * w + Math.cos(t) * b]; }); } });
+      // The ribbon: up each side and over the lid to the knot, in pieces that can bend
+      for (const [n, , X, Z] of ARMS) { const e = W + 0.0006, quarter = X ? (X > 0 ? 90 : 270) : Z > 0 ? 180 : 0, h = X ? 0.0004 : 0; for (const i of PIECES) { const L = STEP[i < 3 ? 0 : 1], y0 = 0.0004 + i * STEP[0], far = e - (i - 3) * L; k.moving(`ribbon ${n} ${i + 1}`, i < 3 ? [X * e, y0, Z * e] : [X * far, top + 0.0005, Z * far], () => k.at(0, 0, 0, quarter, () => (i < 3 ? k.slab(gold, -band, y0 - 0.0002, -e - 0.0004, band, y0 + L + 0.0003, -e + 0.0003, 0.0003) : k.slab(gold, -band, top + 0.0002 + h, -far - 0.0003, band, top + 0.0009 + h, -far + L + 0.0003, 0.0003)))); } }
+      for (const [i, n] of (['right', 'left'] as const).entries()) { const long = GIFT.long[i]!, to = GIFT.tails[i]!; k.moving(`tail ${n}`, [0, top + 0.0022, 0], () => { k.with(pose(0, top + 0.0022, 0, 0, -to, 0), () => k.sheet(gold, 14, 4, (u, v) => [u * (long - 0.011 * (1 - Math.abs(2 * v - 1))), 0.0085 * Math.sin(u * Math.PI * 0.92) * (1 - 0.35 * u) + 0.007 * u ** 4, (0.5 - v) * 0.0245 * (0.5 + 0.5 * Math.min(1, u * 4))])); if (!i) { const a = to * RAD, l = long - 0.013; k.mark('bow', [Math.cos(a) * l, top + 0.0105, Math.sin(a) * l], [-0.35, -0.72, -0.6], [-0.72, 0, 0.42]); } }, [0, -to, 0]); }
+      const loop = (n: string, s: number, turn: number, big: number): void => k.moving(n, [0, top + 0.002, 0], () => k.with(pose(0, top + 0.002, 0, 0, turn, 0), () => { const way = curve([[0.002, 0.007, 0], [0.02, 0.02, 0], [0.043, 0.031, 0], [0.063, 0.03, 0], [0.071, 0.019, 0], [0.06, 0.008, 0], [0.033, 0.0035, 0], [0.002, 0.003, 0]], 4); k.sheet(gold, way.length - 1, 2, (u, v) => { const p = way[Math.round(u * (way.length - 1))]!; return [s * p[0] * big, p[1] * big, (v - 0.5) * s * 0.0255 * (0.42 + 0.58 * Math.min(1, (p[0] / 0.034) ** 0.8))]; }); })); loop('loop right', 1, 14, 1.12); loop('loop left', -1, -9, 1.05);
+      k.moving('knot', [0, top, 0], () => k.slab(gold, -0.0095, top, -0.0095, 0.0095, top + 0.0115, 0.0095, 0.0042, { soft: 3 }));
+      k.tip([0, top + 0.012, 0], UP);
+    },
+    works: { /** 0 tied .. 1 off: pulled at its right tail (`bow`), which the hand takes along. */ ribbon(o, a, g) { untied(o, clamp(a), g); }, /** 0 shut .. 1 it stands behind the box and leans on it; `grip2` is on its front edge all the way. */ lid(o, a) { lifted(o, clamp(a)); } },
+  },
   duck_decoy: {
     about: 'Wooden decoy duck, turned and painted: chestnut head, black bill, pale sides (39 cm)', tags: 'duck decoy bird wood carved hunting pond toy animal', hold: 'flat', surface: 'wood', weight: 0.9, radius: 0.012, carry: LEVEL, age: 0.5,
     make(k) { // the shape and the colours of those that hide in the sets of the back lot (games/backlot/gear.ts), its bill to +z

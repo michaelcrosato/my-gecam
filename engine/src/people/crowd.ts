@@ -33,7 +33,7 @@ const HEADS = 160, TURNED = -0.55;
 /** How high they sit in the recordings, metres. */
 const SEAT = 0.455;
 interface Motion { base: number; rows: number; seconds: number; length: number }
-export type CrowdDoing = 'walk' | 'stand' | 'cheer' | 'sit';
+export type CrowdDoing = 'walk' | 'stand' | 'cheer' | 'sit' | 'dance' | 'mosh';
 interface Member { x: number; y: number; z: number; h: number; size: number; motion: Motion; phase: number; speed: number; want: number; /** Blobs that stand in for him right now, and whether they did in the last picture. */ soft: Blobs | null; share: number; /** How far he is from the nearest lens, as a part of the way at which he is too small to be made of blobs; 9 out of all pictures. And whether he was in one the last time. */ far: number; seen: boolean; /** Carries his head for recorders, while he is so near that his face could be told from others. */ known: Object3D | null; dye: Dye; was: Motion; wasPhase: number; fade: number; goalX: number; goalZ: number; wait: number; look: number; kind: Kind; slot: number; rest: Motion; walk: Motion; run: Motion; ground: number; flee: number; /** How fast he goes compared with others. */ pace: number; /** Whom he is out with, how far to that one's side he keeps, where he goes just now (1 there, 2 on the other side, 3 behind, 0: there is no way to any of them), and whether something stands before him. */ lead: Member | null; side: number; beside: number; stopped: boolean; /** Where he was when he was last looked after. */ hereX: number; hereZ: number; /** The seat he belongs to, whether he is to stand before it, and how far he has got up, 0..1; and what he has been told to do in so many seconds. */ seat: { x: number; z: number } | null; up: boolean; rise: number; told: { to: Motion; up: boolean; in: number } | null; /** Where he was in the beginning. */ home: { x: number; z: number } }
 interface Kind { proto: Prototype; members: Member[]; data: Float32Array; tex: DataTexture; shadow: InstancedMesh; table: Table; near: Blobs[]; /** Where the eyes are in the head, and how large it is, for recorders. */ face: { eyes: Vector3; size: number } }
 interface Table { tex: DataTexture; motions: Map<string, Motion> }
@@ -82,6 +82,9 @@ const CLIPS: Record<CrowdDoing, { m: string[]; f: string[] }> = {
   stand: { m: ['m_idle_neutral_01', 'm_idle_waiting_01', 'm_gestic_talk_neutral_02', 'm_gestic_listen_neutral_01', 'm_gestic_talk_relaxed_01', 'idle_hands_in_pockets', 'm_idle_look_around_02'], f: ['f_idle_neutral_01', 'f_idle_waiting_01', 'f_gestic_talk_neutral_01', 'f_gestic_listen_neutral_01', 'f_idle_look_around_01'] },
   cheer: { m: ['m_cheer_01', 'm_cheer_02', 'm_cheer_04', 'm_claphands_01', 'm_idle_waiting_01'], f: ['f_cheer_01', 'f_cheer_03', 'f_claphands_01', 'f_idle_waiting_01'] },
   sit: { m: ['m_sit_chair_idle_neutral_01', 'm_sit_chair_idle_nervous_01', 'own_seat_m2'], f: ['f_sit_chair_idle_neutral_01', 'own_seat_f2'] },
+  // most people step from side to side; one can really dance, and one cannot
+  dance: { m: ['dance_step', 'dance_two_step', 'dance_easy', 'dance_step_hands', 'dance_bounce', 'dance_stiff', 'dance_groove', 'm_dancing_neutral'], f: ['dance_step', 'dance_disco', 'dance_step_hands', 'dance_easy', 'dance_shy', 'dance_reach', 'dance_groove', 'f_dancing_neutral'] },
+  mosh: { m: ['dance_jump', 'dance_bounce', 'dance_power', 'dance_lunge', 'm_cheer_02'], f: ['dance_jump', 'dance_bounce', 'dance_power', 'f_cheer_01'] },
 };
 
 /** What a crowd can be told to do from now on (`tell`). Whoever sits has all of it in his table: a stand full of people jumps up, claps, and sits down again. */
@@ -140,7 +143,7 @@ export class Crowd {
   }
   /** Where they stand: groups that talk, rows that watch, or anybody anywhere. */
   private spread(count: number, doing: CrowdDoing): { x: number; y: number; z: number; h: number; role: string }[] {
-    const out: { x: number; y: number; z: number; h: number; role: string }[] = [], r = this.r, w = this.g.world, free = (x: number, z: number) => out.every((q) => Math.hypot(q.x - x, q.z - z) > 0.6);
+    const out: { x: number; y: number; z: number; h: number; role: string }[] = [], r = this.r, w = this.g.world, apart = doing === 'mosh' ? 0.46 : doing === 'dance' ? 0.75 : 0.6, free = (x: number, z: number) => out.every((q) => Math.hypot(q.x - x, q.z - z) > apart);
     const put = (x: number, z: number, h: number, role: string): boolean => { const g = w.ground(x, z); if (g.normal.y < 0.8 || !free(x, z)) return false; const c = new Vector3(x, g.y, z); if (doing !== 'sit' && (vehicleAt(this.g, x, g.y, z, 0.3) || onThing(w as World, c) !== null)) return false; /* not on a car's roof, nor in it */ c.y += 1; for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (w.ray(c, new Vector3(dx, 0, dz), 0.35, { people: false })) return false; out.push({ x, y: g.y, z, h, role }); return true; };
     for (let tries = 0; out.length < count && tries < count * 14; tries++) {
       const [x, z] = inArea(this.area, r), h = r.range(0, 6.283);
@@ -193,6 +196,7 @@ export class Crowd {
         if (this.doing !== 'walk' && !L && m.flee <= 0 && m.h !== m.look) { const turn = m.look - m.h - Math.round((m.look - m.h) / 6.283185) * 6.283185; m.h = Math.abs(turn) < 0.01 ? m.look : m.h + turn * Math.min(1, dt * 3); } /* back from where a shot has driven him: to whom he talked with, to what he was watching */
         m.speed = Math.max(0, m.speed - dt * 3); if (m.speed < 0.3 && m.motion !== m.rest) this.change(m, m.rest, r.next());
         if (m.motion === m.rest) m.phase += dt / m.rest.seconds; else m.phase += (m.speed * dt) / (m.motion.length * m.size);
+        if (this.doing === 'mosh' && m.flee <= 0) { const t = this.turn / 60; m.x += (0.42 * Math.cos(t * 3.1 + i * 2.4) + 0.24 * Math.cos(t * 0.9 + m.z * 0.8)) * dt; m.z += (0.42 * Math.cos(t * 2.7 + i * 1.7) + 0.24 * Math.cos(t * 0.7 + m.x * 0.8)) * dt; } // they shove each other, and all of it surges to and fro
         if ((m.wait -= dt) > 0) { if (m.motion !== m.rest) { m.x += Math.sin(m.h) * m.speed * dt; m.z += Math.cos(m.h) * m.speed * dt; } continue; }
         m.wait = r.range(0.3, 1.2);
         const scared = m.flee > 0; if (this.doing !== 'walk' && !scared) { m.wait = 1e9; continue; }

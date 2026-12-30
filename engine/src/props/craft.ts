@@ -90,6 +90,8 @@ export class Craft extends Builder {
   get printed(): Mat { const m = this.look.print('sheet_household', { rough: 0.55, own: 'thing' } as { rough: number }); m.color.setScalar(MOST); return m; } // white paper on it is as white as a picture can be
   /** Colour by tint on one white material: many small coloured things in one mesh. */
   dye(c: string, fn: (m: Mat) => void, rough = 0.4): void { const l = lit(c), w = lit(DYED); this.tinted([l[0] / w[0], l[1] / w[1], l[2] / w[2]], () => fn(this.fine(this.look.paint(DYED, this.o({ rough }, 0.7))))); }
+  /** The same with a colour for every corner: what is baked is not one brown. `colour` gives it in light (`lit`) for a place on the thing. */
+  painted(fn: (m: Mat) => void, colour: (x: number, y: number, z: number) => V3, rough = 0.5): void { const m = this.fine(this.look.paint(DYED, this.o({ rough }, 0.7))), p = this.part(m), w = lit(DYED)[0]; let i = p.pos.length / 3; fn(m); for (; i < p.pos.length / 3; i++) { const c = colour(p.pos[i * 3]!, p.pos[i * 3 + 1]!, p.pos[i * 3 + 2]!); for (let q = 0; q < 3; q++) p.col[i * 3 + q] = c[q]! / w; } }
 
   // ---------------------------------------------------------------- shapes
   /** A box with rounded edges, by its corners: no made thing has sharp ones, and it is the light on them that says so. `edge`: brighter or darker there, for worn paint. `grain`: which way the wood runs. */

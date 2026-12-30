@@ -103,7 +103,7 @@ const CUSHIONED: Scene = scene({
 const BANG: Scene = scene({
   title: 'Imagine the gun', moves: 'shot_down_wall megaphone shrug', people: 3, cast: ['man_hoodie', 'man_denim_jacket', 'woman_short_blond'], marks: [[-0.95, 0.2, 180], [0.15, 0.25, 180], [1.35, -0.4, -60]], most: 44, code: "yield joe.act('shot_down_wall')",
   *play(t) {
-    const { a, b, c } = t, me = t.g.player as any; c.lookAt(a); a.lookAt(c); b.lookAt(a); yield 0.8; c.act('megaphone', { seconds: 2.6 }); yield 0.9; c.say('Bang.'); yield 0.35; a.act('shot_down_wall'); yield 0.55; b.act('shot_down_wall'); yield 1.4; c.lookAt(b); yield 2.6; // she thinks about it
+    const { a, b, c } = t, me = t.g.player as any; c.lookAt(a); a.lookAt(c); b.lookAt(a); yield 0.8; c.act('megaphone', { seconds: 2.6 }); yield 0.9; c.say('Bang.'); yield 0.35; a.lookAt(null); a.act('shot_down_wall'); yield 0.55; b.lookAt(null); b.act('shot_down_wall'); yield 1.4; c.lookAt(b); yield 2.6; // she thinks about it
     yield c.say('Only him.'); yield 1; b.lookAt(c); b.stop(); yield 0.3; yield () => (b as any).busy === 'stand'; b.lookAt(me); yield b.act('shrug'); yield 0.6;
   },
 });
@@ -138,11 +138,11 @@ const PUSH: Scene = scene({
   },
 });
 const BEHIND_YOU: Scene = scene({
-  title: 'Somebody is behind you', moves: 'startle look_over_shoulder creep_softly hand_over relief', people: 2, cast: ['guard_old', 'man_hoodie'], marks: [[-0.38, 2.2, 180], [0.35, 3.9, 180]], most: 44, code: "yield joe.act('startle')",
+  title: 'Somebody is behind you', moves: 'startle look_over_shoulder creep_softly hand_over relief thank_you', people: 2, cast: ['guard_old', 'man_hoodie'], marks: [[-0.38, 2.2, 180], [0.35, 3.9, 180]], most: 44, code: "yield joe.act('startle')",
   *play(t) {
     const { a, b } = t, arm = a.joint('rightUpperArm') as THREE.Object3D, at = new THREE.Vector3(); a.hold('torch' as any); a.gait('followed'); b.gait('softly'); b.lookAt(a); const on = a.goTo(t.at(-0.38, 0.9), { near: 0.2 }); yield 0.4; const after = b.goTo(t.at(0.35, 2.3), { near: 0.2, speed: 0.8 }); yield on; yield* t.both(after, a.act('look_over_shoulder'));
     const last = a.goTo(t.at(-0.38, -0.6), { near: 0.2 }); yield 0.4; yield* t.both(last, b.goTo(t.at(-0.45, 0.02), { near: 0.12, speed: 0.9 })); yield 0.8; // both stand still, and only one of them knows it
-    a.gait(null); b.gait(null); for (let s = 0; s < 0.6; s += 1 / 60) { b.reach(arm.getWorldPosition(at)); yield; } const fright = a.act('startle'); yield 0.25; b.reach(null); b.act('flinch'); yield fright; a.lookAt(b); yield 0.5; b.hold('wallet' as any); a.hold(null); yield b.act('hand_over', { with: a }); a.act('pocket_it'); yield 1.8; yield a.act('relief'); yield 0.5;
+    a.gait(null); b.gait(null); for (let s = 0; s < 0.6; s += 1 / 60) { b.reach(arm.getWorldPosition(at)); yield; } const fright = a.act('startle'); yield 0.25; b.reach(null); b.act('flinch'); yield fright; a.lookAt(b); yield 0.5; b.hold('wallet' as any); a.hold(null); yield b.act('hand_over', { with: a }); a.lookAt(b); yield 0.3; yield a.act('relief'); yield 0.2; yield a.act('thank_you'); yield 0.3;
   },
 });
 const HOW: Scene = scene({
@@ -163,7 +163,7 @@ const COAT_STAND: Scene = scene({
 const SEEN: Scene = scene({
   title: 'He has seen you', moves: 'binoculars lean_rail write', people: 1, cast: ['guard_old'], marks: [[0.2, 0.3, 0]], most: 40, code: "joe.act('binoculars')",
   *play(t) {
-    const { a } = t, me = t.g.player as any; a.act('lean_rail', { seconds: 4 }); yield 3.4; a.lookAt(me); yield 0.7; yield a.face(me); yield a.act('binoculars', { seconds: 5 }); yield 0.7; yield a.act('write', { seconds: 4 }); yield 0.3; a.lookAt(me); yield 0.3; yield a.act(t.rng.chance(0.5) ? 'thumbs_up' : 'shake_head'); yield 0.5;
+    const { a } = t, me = t.g.player as any; a.act('lean_rail', { seconds: 4 }); yield 3.4; a.lookAt(me); yield 0.7; yield a.face(me); yield a.act('binoculars', { seconds: 5 }); yield 1.2; yield a.act('write', { seconds: 4 }); yield 0.3; a.lookAt(me); yield 0.3; yield a.act(t.rng.chance(0.5) ? 'thumbs_up' : 'shake_head'); yield 0.5;
   },
 });
 
@@ -231,7 +231,7 @@ const DUCK: Scene = scene({
 const PLAN: Scene = scene({
   title: 'The plan', moves: 'signal_look signal_gather signal_down signal_go who_me thumbs_up hand_over shrug', people: 2, cast: ['police_vest', 'police_patrol'], marks: [[-0.35, 0.15, 0], [0.75, 0.15, 0]], most: 60, code: "joe.act('signal_look')",
   *play(t) {
-    const { a, b } = t; a.crouch = true; b.crouch = true; yield 0.8; a.lookAt(b); b.lookAt(a); a.act('signal_look'); yield 2.3; a.act('signal_gather'); yield 2.3; a.act('signal_down'); yield 2.2; yield b.act('who_me'); a.act('signal_go'); yield 1.8; yield b.act('thumbs_up'); b.crouch = false; yield 0.7; b.lookAt(null); yield b.goTo(t.at(-3.1, 0.1), { near: 0.3 }); yield 1.2; b.hold('coffee_cup' as any); yield b.goTo(t.at(-1.2, -0.1), { near: 0.2 }); a.crouch = false; a.lookAt(b); yield 0.6; yield b.act('hand_over', { with: a }); a.lookAt(t.g.player as any); yield a.act('shrug'); a.act('sip_hot'); yield 2;
+    const { a, b } = t; a.crouch = true; b.crouch = true; yield 0.8; a.lookAt(b); b.lookAt(a); a.act('signal_look'); yield 2.3; a.act('signal_gather'); yield 2.3; a.act('signal_down'); yield 2.2; yield b.act('who_me'); a.act('signal_go'); yield 1.8; yield b.act('thumbs_up'); b.crouch = false; yield 0.7; b.lookAt(null); yield b.goTo(t.at(-3.1, 0.1), { near: 0.3 }); yield 1.2; b.hold('coffee_cup' as any); yield b.goTo(t.at(-1.2, -0.1), { near: 0.2 }); a.crouch = false; a.lookAt(b); yield 0.6; yield b.act('hand_over', { with: a }); a.lookAt(t.g.player as any); yield a.act('shrug'); yield 0.4; a.act('sip_hot', { hand: a.holding('left') ? 'left' : 'right' }); yield 2;
   },
 });
 const DIES_LONG: Scene = scene({

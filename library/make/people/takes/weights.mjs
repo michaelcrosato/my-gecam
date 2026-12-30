@@ -1,5 +1,5 @@
 // The barbell: CMU 79_93, mimed. Both hands on one straight bar, level, thumbs inwards.
-import { real } from './things.mjs'; import { Take, onPole, floorKnees, V, calm, smooth, handAt, fingers } from './take.mjs';
+ import { Take, onPole, floorKnees, V, calm, smooth, handAt, fingers } from './take.mjs';
 export default function weights() { const t = floorKnees(Take.open('weights').cut(0, 7.35)), raw = []; for (let i = 0; i < t.n; i++) { t.at(i); const a = t.palm('right', 'tube'), b = t.palm('left', 'tube'), d = a.clone().sub(b); d.y *= 0.25; d.normalize(); raw.push([...a.lerp(b, 0.5).toArray(), ...d.toArray()]); } const soft = calm(raw, 3); return onPole(t, 'right', (i) => { const q = soft[i], d = V(q[3], q[4], q[5]).normalize(); return { end: V(q[0], q[1], q[2] + 0.02).addScaledVector(d, -0.35), d, apart: 0.7 }; }, [-1, 1], { soft: 0.6 }); }
 /** A dumbbell in each hand, one arm after the other: the forearm goes up about the elbow and turns palm up on its way; the trunk helps a little, the shoulder gives. Over somebody who stands there and breathes (Rocketbox). */
 export function curls() {

@@ -3,6 +3,7 @@ import { MOVES } from 'gecam/people/moves/index.ts';
 import type { Meaning } from 'gecam/people/moves/meaning.ts';
 import { searchMoves, understand } from 'gecam/people/moves/search.ts';
 import { Director, type Live, words } from './director.ts';
+import { type Hearing, hearing } from './hearing.ts';
 import { NEEDS } from './kit.ts';
 import { type Lot, lot, PLAN, type SetName } from './lot.ts';
 import { passers } from './passers.ts';
@@ -34,8 +35,8 @@ export default game({
     else g.player.walk({ at: from?.view ?? (g.args.only ? first.entry : l.start), facing: from?.look ?? (g.args.only ? first.facing : l.facing) });
     if (l.sets.street && !g.args.empty && !d.only) { passers(g, l); d.most = 9; } // three on foot and one on a bicycle, of the thirteen who may be about at once
     for (const m of g.saved.get('tape', '').split(' ')) if (MOVES[m]) d.filmed.add(m);
-    g.cam.held('hand'); g.cam.stamp('camcorder'); g.sound.ambience('amb_city_day');
-    d.on = (what, live, moves) => { if (what === 'action') s.slate = { title: live.take.scene.title, code: live.take.scene.code ?? '', take: live.take.n }; if (what === 'taken') taken(g, s, moves); };
+    g.cam.held('hand'); g.cam.stamp('camcorder'); const ears = hearing(g, l);
+    d.on = (what, live, moves) => { bell(ears, d, l, what, live); if (what === 'action') s.slate = { title: live.take.scene.title, code: live.take.scene.code ?? '', take: live.take.n }; if (what === 'taken') taken(g, s, moves); };
     for (const duck of l.ducks) g.player.usable(duck, { label: 'Film the duck', reach: 3.2, when: () => !s.ducks.has(duck), use() { s.ducks.add(duck); g.sound.play('camcorder_beep', { gain: 0.5 }); g.log('duck', s.ducks.size); g.ui.tell(s.ducks.size < l.ducks.length ? `A wooden duck, number ${s.ducks.size} of ${l.ducks.length}.` : 'All the ducks. Nobody has ever done that.'); } });
     g.ui.draw((c, _t, p) => board(s, c, p), { whole: true, every: 0.1 });
     if (!wish && !g.args.only && !g.args.at && !g.args.empty) { g.ui.gauge('shots', () => `${s.shots.done} of ${s.shots.all}`, { label: 'Wanted' }); wanted(g, s); if (!g.demo && !g.round) g.run(function* () { yield 1.2; g.ui.note(`${s.shots.today.map((q) => WISHES[q.n]!.text).join('\n')}\n\nThe rest I leave to you. Mind the paint.`, { kind: 'letter', hand: true, title: 'Still wanted for the reel', by: 'Edith, cutting room' }); }); } return s;
@@ -54,6 +55,9 @@ export default game({
   },
 });
 const MOOD: Record<string, string> = { calm: 'As always, please.', happy: 'And now happy.', angry: 'And now angry.', sad: 'And now sad.', tired: 'And now tired.', scared: 'And now afraid.', drunk: 'And now after four drinks.' };
+
+/** On a stage a bell rings before a take and after it; out in the open nobody would hear it. */
+function bell(ears: Hearing, d: Director, l: Lot, what: string, live: Live): void { const at = live.take.spot; if ((what === 'action' || what === 'cut') && live === d.current && l.sets[at.set]?.inside && live.take.n < 2) ears.bell(what === 'action' ? 'take' : 'cut', at.look); }
 
 /** What is still wanted stands where a goal stands. */
 function wanted(g: Game, s: State): void { g.ui.goal(null); for (const [i, w] of WISHES.entries()) if (i === s.shots.next && !s.quiet && !s.d.only) g.ui.goal(w.text); }

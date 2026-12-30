@@ -1,5 +1,5 @@
 // Rakes leaves together: far out, tines down, a long pull, lifted on the way back out. CMU 80_34, mimed; the longest pulls of it.
-import { real } from './things.mjs'; import { Take, onPole, V, track, calm, smooth, clamp } from './take.mjs';
+ import { Take, onPole, V, track, calm, smooth, clamp } from './take.mjs';
 export const AT = {};
 export default function rake(show = false) {
   const r = Take.open('rake'), [a, b, d1] = r.seam(0.3, 0.8, 7.2, 7.7), [c, e, d2] = r.seam(12.3, 14.4, 27.6, 29.3), t = r.cut(0, (a + 5) / 30).join(r.cut((b - 5) / 30, (c + 6) / 30), 10).join(r.cut((e - 6) / 30, 30.3), 12), n = t.n; if (show) console.log('seams', [a, b, c, e].map((x) => (x / 30).toFixed(2)), d1.toFixed(1), d2.toFixed(1), t.seconds.toFixed(2));

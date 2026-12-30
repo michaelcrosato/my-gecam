@@ -17,7 +17,7 @@ const KNEES = 0.35;
 const tilts = (bow: number): number => Math.max(0, bow - 10) * 0.42;
 /** The way a hand moves by itself: still, faster, still, with no jolt at either end. */
 export const swing = (x: number): number => { x = clamp(x, 0, 1); return x * x * x * (10 + x * (6 * x - 15)); };
-const MEETS = /^their (?:left |right )?hand$/, a3 = new Float64Array(3), size = new Vector3(), spare = laid(), held = hold(), here = laid(), there = laid(), at = new Float64Array(3), turn = new Float64Array(4), pole = new Float64Array(3);
+const MEETS = /^their (?:left |right )?hand$/, size = new Vector3(), spare = laid(), held = hold(), here = laid(), there = laid(), at = new Float64Array(3), turn = new Float64Array(4), pole = new Float64Array(3);
 
 /** Tilts the hips forward by an angle and puts them back and down by so many metres, over feet that stay where they are and flat: who bows, and who bends down to a table (level.ts). No leg gets longer: then the hips go down. */
 export function tiltHips(b: Body, tilt: number, far: number, down: number): void {

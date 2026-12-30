@@ -208,7 +208,7 @@ export interface PeoplePart extends System {
   readonly all: readonly Person[];
   /** Background people who walk about, stand and talk; a shot scatters them. `look`: what they all face, for those who watch or cheer. */
   /** `seats`: the middles of the tops of what they sit on, a grandstand's, instead of an area. What comes back has `userData.tell('sit' | 'stand' | 'cheer' | 'clap' | 'stop' | 'go' | 'back', (at, i) => boolean)`: for all of them, or for some. */
-  crowd(o: { area?: Area; seats?: readonly Place[]; count: number; ids?: readonly string[]; doing?: 'walk' | 'stand' | 'cheer' | 'sit'; look?: Place }): Object3D;
+  crowd(o: { area?: Area; seats?: readonly Place[]; count: number; ids?: readonly string[]; doing?: 'walk' | 'stand' | 'cheer' | 'sit' | 'dance' | 'mosh'; look?: Place }): Object3D;
   /** The nearest living person, for example to `g.player.position`. */
   nearest(to: Vector3, o?: { within?: number; except?: readonly Person[] }): Person | null;
 }

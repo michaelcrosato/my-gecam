@@ -157,5 +157,10 @@
 {"name": "house_note_m", "raw": "new/hk_note_m"},
 {"name": "house_bench_in", "raw": "new/hk_bench_in"},
 {"name": "house_bench_on", "raw": "new/hk_bench_on"},
-{"name": "house_bench_out", "raw": "new/hk_bench_out"}
+{"name": "house_bench_out", "raw": "new/hk_bench_out"},
+{"name": "house_slump_in", "raw": "new/hk_slump_in"},
+{"name": "house_slump_on", "raw": "new/hk_slump_on"},
+{"name": "house_toss_on", "raw": "new/hk_toss_on"},
+{"name": "house_nightmare", "raw": "new/hk_nightmare"},
+{"name": "house_flop_in", "raw": "new/hk_flop_in"}
 ]

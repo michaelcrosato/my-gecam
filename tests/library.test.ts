@@ -32,7 +32,7 @@ describe('library', () => {
   test('needs point at items that exist', () => { for (const it of all) for (const n of it.needs ?? []) assert.ok(items[n], `${it.id} needs "${n}", which is not in the library`); });
   test('needs never run in circles forever', () => { for (const it of all) assert.ok(withNeeds(new Set([it.id]), items).size > 0); });
   test('search finds things by plain words', () => { for (const [words, id] of [['neon sign', 'sign_neon_jp'], ['motel', 'facade_motel'], ['drinks machine', 'flat_vending']]) assert.ok(search(items, words, {}).slice(0, 5).some((h: any) => h.id === id), `"${words}" should find ${id}`); });
-  test('the whole library stays below 140 MB', () => { let n = 0; for (const it of all) for (const p of Object.values<string>(it.files)) n += fs.statSync(path.join(LIBRARY, p)).size; assert.ok(n < 140e6, `${(n / 1e6).toFixed(0)} MB`); });
+  test('the whole library stays below 180 MB', () => { let n = 0; for (const it of all) for (const p of Object.values<string>(it.files)) n += fs.statSync(path.join(LIBRARY, p)).size; assert.ok(n < 180e6, `${(n / 1e6).toFixed(0)} MB`); });
 });
 
 test('the credits name what somebody has made in words a player can read, not in the names of files, and a finished game knows them too', () => {

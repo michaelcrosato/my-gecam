@@ -1,5 +1,5 @@
 // Chops wood: the first blow sticks in the log, he works the axe free, swings back round the side and over the head, and the second one splits it. CMU 79_01, mimed: the axe is put into it here, its head lands on the log both times.
-import { real } from './things.mjs'; import { Take, floorKnees, onPole, arc, aims, V, track, calm, smooth, clamp } from './take.mjs';
+ import { Take, floorKnees, onPole, arc, aims, V, track, calm, clamp } from './take.mjs';
 export const NAME = 'work_chop', LOG = V(0, 0.79, 1.06), BLOWS = [1.7, 5.333], AT = {}; // the top of the log; when the axe hits it
 export default function chop() {
   const t = Take.open('chop_wood'), n = t.n, raw = [], low = track([[0, 0], [1.5, 0], [1.75, 1], [3.1, 1], [3.5, 0], [5.12, 0], [5.38, 1], [6.5, 1], [7, 0], [99, 0]]);
@@ -14,4 +14,3 @@ export default function chop() {
   }, [1, 1], { soft: 0.8 });
   return floorKnees(t);
 }
-void smooth;

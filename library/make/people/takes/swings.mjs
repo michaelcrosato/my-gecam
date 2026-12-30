@@ -1,5 +1,5 @@
 // Golf and baseball: both hands close together on one handle. CMU 64_01, 64_11, 124_07. The bones of the hands were not recorded, so the way the club points is set here second by second, and the hands lie round its handle.
-import { real } from './things.mjs'; import { Take, onPole, aims, V, track, calm, clamp } from './take.mjs';
+ import { Take, onPole, aims, V, track, calm, clamp } from './take.mjs';
 /** Source seconds for every picture: keys [second, second of the recording]. */
 const clock = (keys) => { const out = [], end = keys.at(-1)[0]; for (let k = 0; k <= Math.round(end * 30); k++) { const s = k / 30; let j = 0; while (j < keys.length - 2 && keys[j + 1][0] <= s) j++; const [a, x] = keys[j], [b, y] = keys[j + 1]; out.push(x + ((s - a) / (b - a)) * (y - x)); } return out.map((_, i) => { let s = 0, w = 0; for (let d = -4; d <= 4; d++) { const j = clamp(i + d, 0, out.length - 1), g = Math.exp(-(d * d) / 5); s += out[j] * g; w += g; } return s / w; }); };
 const feet = (t) => t.each(() => { const y = Math.min(...['left', 'right'].map((s) => Math.min(t.joint(s + 'Toes').y - 0.012, t.joint(s + 'Foot').y - 0.12))); t.sk.hips[1] -= y; t.sk.solve(); });

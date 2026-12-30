@@ -83,7 +83,7 @@ export interface Duet {
   readonly takes?: readonly [at: number, hand: Side];
   /** He sits when it begins, in this act: `sit`, `sit_table`. Whoever stands is sent to the nearest seat first. */ readonly seat?: string;
   /** He goes on in this act when it is over; with `sit` he just stays seated. */ readonly then?: string;
-  /** The same for the first of the two. */ readonly own?: { readonly seat?: string; readonly then?: string; readonly lips?: readonly (readonly [from: number, to: number, on: string, short?: number])[] };
+  /** The same for the first of the two. */ readonly own?: { readonly takes?: readonly [at: number, hand: Side]; readonly seat?: string; readonly then?: string; readonly lips?: readonly (readonly [from: number, to: number, on: string, short?: number])[] };
   /** At this second their bodies touch, or are so many metres apart (less than nothing: pressed together). Recordings are of slim people: with this nobody ends up in the other one's coat. */ readonly near?: readonly [at: number, gap: number];
   /** So many metres closer together than recorded, all the time: for arms that would not reach. */ readonly closer?: number;
   /** Seconds in which those who sit already go over into it, for a recording that begins calmly; else a third of one. */ readonly soft?: number;

@@ -15,4 +15,3 @@ export default function saw() {
     const l = L(x); if (l > 0) { const h = handAt('left', V(0.135, TOP + 0.012, 0.555), V(-0.42, -0.08, 0.9), V(0, -1, -0.05), 'flat'), m = mixM(t.mat('leftHand'), h, l); m.elements[13] += Math.sin(Math.PI * l) * 0.03; t.put('left', m, V(0.7, -0.35, -0.5), 0.35 * l); fingers(t, 'left', 'palm', l); } });
   return t;
 }
-void Matrix4;

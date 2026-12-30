@@ -1,5 +1,5 @@
 // Digs: the blade goes into the ground, is levered up, lifted and emptied to the right. CMU 79_04, mimed with nothing in the hands: his body is right, the spade is put into it here.
-import { real } from './things.mjs'; import { Take, onPole, arc, V, track, clamp, calm, smooth, swing } from './take.mjs';
+ import { Take, onPole, arc, V, track, calm } from './take.mjs';
 export const HOLE = V(0.2, 0, 0.78), AT = {};
 const stabsOf = (t) => { const y = []; for (let i = 0; i < t.n; i++) { t.at(i); y.push(t.palm('left', 'tube').y); } const out = []; for (let i = 14; i < t.n - 14; i++) if (y[i] < 0.68 && y.slice(i - 8, i + 9).every((v) => v >= y[i] - 1e-6) && !(out.length && i - out.at(-1) < 40)) out.push(i); return out; };
 export default function dig(show = false) {
@@ -14,4 +14,3 @@ export default function dig(show = false) {
   }, [1, 0], { soft: 2.2, elbow: { right: V(-0.85, -0.2, -0.35), left: null } });
   AT.edge = []; for (let k = 0; k < n; k += 3) { t.at(k); const a = t.palm('left', 'tube'), b = t.palm('right', 'tube'), d = a.clone().sub(b).normalize(); AT.edge.push([+(k / 30).toFixed(2), ...b.addScaledVector(d, 1.38).toArray().map((x) => +x.toFixed(2))]); } return t;
 }
-void clamp; void smooth; void swing;

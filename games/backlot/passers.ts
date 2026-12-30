@@ -57,7 +57,7 @@ export function passers(g: Game, lot: Lot, o: { many?: number; rider?: boolean }
     go(): void { this.token++; this.p?.remove(); this.p = null; }
     /** Something else to do, for nobody has seen him put the last thing away. */
     private dress(p: Person): void {
-      const l = ERRANDS[this.id]!; let i = Math.floor(this.dice.next() * l.length); if (i === this.last) i = (i + 1) % l.length; this.last = i; this.errand = l[i]!; const q = p as any; p.hold(null, 'left'); p.hold(null, 'right'); if (q.hat) { const h = q.hat; q.wear?.(null); h.removeFromParent?.(); }
+      const l = ERRANDS[this.id]!; let i = Math.floor(this.dice.next() * l.length); if (i === this.last) i = (i + 1) % l.length; this.last = i; this.errand = l[i]!; const q = p as any; p.hold(null, 'left'); p.hold(null, 'right'); if (q.hat) { q.hat.removeFromParent(); q.hat = null; }
       const e = this.errand; if (e.wears) q.wear(g.props.add(e.wears as any, { at: [p.position.x, p.position.z] })); if (e.holds) p.hold(e.holds as any, e.hand ?? 'right'); p.gait(e.gait as any);
     }
     private errand: Errand = { gait: null };

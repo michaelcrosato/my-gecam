@@ -96,7 +96,7 @@ export class Boarding implements Done {
 
   /** Once a step. False when nothing of it is left. */
   step(dt: number): boolean {
-    if (this.last === this.g.engine.tick) return !this.done; this.last = this.g.engine.tick; const { p, car, door } = this; this.t += dt; if ((this.all += dt) > 22 || !p.object.parent || !(p.fit || this.holds) || car.wrecked) { this.stop(); return false; } const b = p.body, k = this.brisk; if (this.back_ !== null) { const d = this.back_ - b.lean[0]; b.lean[0] += d * (1 - Math.exp(-5 * dt)); if (Math.abs(d) < 0.004) { b.lean[0] = this.back_; this.back_ = null; } } // the backrest takes him, or lets him go, and not from one picture to the next
+    if (this.last === this.g.engine.tick) return !this.done; this.last = this.g.engine.tick; const { p, car, door } = this; this.t += dt; if ((this.all += dt) > 22 || !p.object.parent || !(p.fit || this.holds) || car.wrecked || (!this.holds && Math.abs(car.speed) > 1)) { this.stop(); return false; } /* nobody runs after a car that drives off */ const b = p.body, k = this.brisk; if (this.back_ !== null) { const d = this.back_ - b.lean[0]; b.lean[0] += d * (1 - Math.exp(-5 * dt)); if (Math.abs(d) < 0.004) { b.lean[0] = this.back_; this.back_ = null; } } // the backrest takes him, or lets him go, and not from one picture to the next
     switch (this.stage) {
       case 'goes': {
         if (this.way && !this.way.done) return true; if (Math.hypot(p.position.x - this.at.x, p.position.z - this.at.z) > 0.8) { this.g.log(`${p.name} does not get to the ${door.name.replace('_', ' ')} door: no way leads there`); this.stop(); return false; }

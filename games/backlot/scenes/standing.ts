@@ -55,6 +55,15 @@ const AUTOGRAPH: Scene = {
     yield b.act('write', { seconds: 5 }); b.lookAt(a); yield b.act('hand_over', { with: a }); yield* swaps(a, 'left'); a.lookAt(o); b.act('stand_proud', { seconds: 7 }); yield 1.7; a.lookAt(b); yield 0.6; yield a.say('This is the lunch list.'); yield 1.5; b.lookAt(a); yield b.say('Then the soup.'); yield a.act('nod');
   },
 };
+/** Nobody gets in without a name on the list, and hers is not there. She takes it well, and that is what he cannot bear. */
+const NOT_ON_THE_LIST: Scene = {
+  title: 'Not on the list', moves: 'twist_ring look_closely hold_back_tears write delighted', people: 2, cast: ['guard_woman', 'woman_long_hair'], marks: [[-0.6, -0.35, -50], [0.42, 0.12, 90]], most: 50, code: "yield june.act('hold_back_tears')",
+  ready(t) { const o = (t.keep.list ??= t.prop('clipboard', { at: [t.spot.at.x, t.spot.at.z] })); t.a.hold(o, 'left'); t.b.hold(null, 'left'); t.b.hold(null, 'right'); },
+  *play(t) {
+    const { a, b } = t, o = t.keep.list; a.face(b.position); yield b.face(a.position); b.lookAt(a); b.act('twist_ring', { seconds: 5.5 }); a.lookAt(o); yield 2.6; a.act('look_closely', { seconds: 2.2 }); yield 2.9; a.lookAt(b); yield 0.4; yield a.say('You are not on the list.'); yield 0.7; const brave = b.act('hold_back_tears', { hand: 'left' }); yield 3.2; a.lookAt(o); yield 1.3; a.lookAt(b); yield 1.5; a.lookAt(o); yield brave;
+    b.lookAt(null); const goes_ = b.goTo(t.at(1.25, -0.05), { near: 0.2 }); yield 0.5; yield a.act('write', { seconds: 2.6 }); a.lookAt(b); yield goes_; yield a.say('Wait. Now you are.'); b.lookAt(a); yield b.face(a.position); yield 0.7; yield b.act('delighted'); a.act('nod'); yield 0.8;
+  },
+};
 /** He goes where he is sent, and comes to where he was. */
 const STAGE_5: Scene = {
   title: 'Where is Stage 5?', moves: 'look_closely scratch_head point_at sigh', people: 2, cast: ['man_grey_jacket', 'woman_leather_jacket'], marks: [[0.2, 0.15], [3.4, -0.9, 60]], code: 'joe.pointAt([-4, 1, -4], { seconds: 2 })',
@@ -73,6 +82,18 @@ const FOR_YOU: Scene = {
     const { a, b } = t, { seat, seat2 } = t.with, o = t.keep.phone; const x = (a as any).seated ? null : a.sit(seat), y = (b as any).seated ? null : b.sit(seat2); if (x) yield x; if (y) yield y; b.act('read_paper', { loop: true }); a.act('sit_nervous'); a.lookAt(o); yield 1.8; const ring = sound(t, 'phone_ring_80s', a); yield 1; ring.stop?.(); a.lookAt(null);
     a.act('phone_listen', { seconds: 3 }); yield 0.7; yield a.say('Yes! Yes, that is me!'); yield 1.4; yield a.say('Oh.'); a.lookAt(b); yield 0.9; yield a.say('It is for you.'); b.lookAt(a); yield 0.4; for (const h of ['left', 'right'] as const) b.reach(b.joint(`${h}Hand`).getWorldPosition(V(0, 0, 0)), h); yield 0.3; b.drop(); yield 0.15; b.reach(null, 'left'); b.reach(null, 'right'); /* the paper falls, the hands stay a moment where it was */ yield 0.4; yield a.handTo(b); a.lookAt(b); b.lookAt(null); b.act('phone_listen', { seconds: 2.6 }); yield 2.4; yield b.say('I got it?'); yield 0.3; yield b.act('stand_up'); b.hold(null, 'right');
     yield b.act('overjoyed', { seconds: 4.6 }); b.lookAt(a); yield 0.4; yield b.goTo(t.at(0.35, 1.3), { near: 0.2 }); yield b.face(a.position); b.act('beckon'); yield 1.1; yield b.say('They need two.'); yield a.act('stand_up'); a.act('cheer', { seconds: 1.5 }); yield 1.4;
+  },
+};
+/** Three on a bench before an audition. It is catching, and the one in the middle has only two hands. */
+const CATCHING: Scene = {
+  title: 'It is catching', moves: 'leg_bounce', people: 3, cast: ['woman_short_blond', 'man_waistcoat', 'man_hoodie'], marks: [[0, -0.35, 0], [0.68, -0.35, 0], [-0.68, -0.35, 0]], most: 46, stays: true, code: "yield joe.sit(bench); joe.act('leg_bounce', { loop: true })",
+  ready(t) { [t.a, t.b, t.c].forEach((p, i) => { const s = (t.keep[`place ${i}`] ??= t.with.seat.clone()) as THREE.Object3D; if (!s.parent) { t.g.scene.add(s); t.things.push(s); s.position.copy(t.at([0, 0.68, -0.68][i]!, -1.1)).setY(t.with.seat.position.y); s.updateMatrixWorld(true); } if (!(p as any).seated) p.sit(s); }); },
+  *play(t) {
+    const { a, b, c } = t, knee = (p: Person, s: 'left' | 'right') => p.joint(`${s}LowerLeg` as any), over = (p: Person, s: 'left' | 'right') => knee(p, s).getWorldPosition(V(0, 0, 0)), lays = (hand: 'left' | 'right', p: Person, s: 'left' | 'right'): void => { const o = (t.keep[hand] ??= new THREE.Object3D()) as THREE.Object3D; t.keep.holds = true; t.g.run(() => (function* () { yield () => { o.position.copy(over(p, s)).setY(over(p, s).y + 0.075); o.updateMatrixWorld(true); return !t.keep.holds; }; })()); o.position.copy(over(p, s)); a.reach(o, hand); };
+    for (const [i, p] of [a, b, c].entries()) if (!(p as any).seated) yield p.sit(t.keep[`place ${i}`]); yield 0.6;
+    b.act('leg_bounce', { hand: 'right', seconds: 4.4 }); yield 1.9; a.lookAt(over(b, 'right')); yield 1.4; lays('left', b, 'right'); yield 0.9; b.lookAt(a); yield 0.7; a.lookAt(null); yield 0.4; b.lookAt(null); yield 1.3;
+    c.act('leg_bounce', { hand: 'left', seconds: 4.1 }); yield 1.7; a.lookAt(over(c, 'left')); yield 1.3; lays('right', c, 'left'); yield 0.9; c.lookAt(a); yield 0.7; a.lookAt(null); yield 0.4; c.lookAt(null); yield 1.7;
+    a.act('leg_bounce', { seconds: 8.5 }); yield 1.7; b.lookAt(over(a, 'left')); yield 0.4; c.lookAt(over(a, 'left')); yield 1.5; b.lookAt(c); yield 0.25; c.lookAt(b); yield 1.1; b.lookAt(null); c.lookAt(null); yield 0.4; a.lookAt(over(a, 'left')); yield 1.3; a.lookAt(you(t)); yield 2.2; t.keep.holds = false; a.reach(null, 'left'); a.reach(null, 'right'); a.lookAt(null); yield 0.8;
   },
 };
 
@@ -150,7 +171,7 @@ const THE_CHASE: Scene = {
 const WATER: Scene = {
   title: 'Oil and water', moves: 'light_cigarette cower relief chuckle', people: 2, cast: ['man_feed_cap', 'mechanic'], marks: [[0.25, 0.05, 0], [-2.4, 0.1, -80]], code: 'joe.reach(tank)',
   *play(t) {
-    const { a, b } = t, tank = t.with.tank.position; yield a.face(t.turn(8)); a.reach(tank, 'right'); a.lookAt(tank); yield 0.8; yield b.goTo(t.at(-1.2, 0.1), { near: 0.15 }); b.face(a.position); const smoke = b.act('light_cigarette'); yield 1.1; sound(t, 'match_lighter', b); yield 0.5; a.lookAt(b); yield 0.5; a.reach(null, 'right'); a.lookAt(null); a.act('cower', { seconds: 4.2 });
+    const { a, b } = t, tank = t.with.tank.position; yield a.face(t.turn(8)); a.reach(tank, 'right'); a.lookAt(tank); yield 0.8; yield b.goTo(t.at(-0.95, 0.35), { near: 0.15 }); b.face(a.position); const smoke = b.act('light_cigarette'); yield 1.1; sound(t, 'match_lighter', b); yield 0.5; a.lookAt(b); yield 0.5; a.reach(null, 'right'); a.lookAt(null); a.act('cower', { seconds: 4.2 });
     yield smoke; b.lookAt(a); yield 1.4; yield b.say('It is water.'); yield 2.2; a.lookAt(tank); yield 1.2; a.lookAt(b); yield 0.4; a.act('relief'); yield b.act('chuckle', { seconds: 3 });
   },
 };
@@ -253,9 +274,9 @@ const RUN: Scene = {
 };
 /** The first one is too early, then the other one. After that they are polite. */
 const FALSE_START: Scene = {
-  title: 'On your marks', moves: 'start_sprint raise_hand no_harm after_you facepalm', people: 3, cast: ['man_track_jacket', 'man_hoodie', 'woman_cardigan'], marks: [[0.6, -0.3, 0], [-0.5, -0.3, 0], [-1.7, 1.5, 170]], most: 56, code: "yield joe.act('start_sprint')",
+  title: 'On your marks', moves: 'start_sprint raise_hand no_harm after_you facepalm', people: 3, cast: ['man_track_jacket', 'man_hoodie', 'woman_cardigan'], marks: [[0.2, 0.3, 0], [-0.8, 0.3, 0], [-1.9, 2.2, 170]], most: 56, code: "yield joe.act('start_sprint')",
   *play(t) {
-    const { a, b, c } = t, g = t.g as any, line = (i: number) => t.mark(i).at, set = function* (): Generator<any, void, any> { c.lookAt(t.at(0, -0.3, 1.2)); yield c.say('Ready...'); c.act('raise_hand', { seconds: 2.4 }); yield 0.7; yield c.say('Set...'); }, early = function* (p: Person, i: number): Generator<any, void, any> { p.act('start_sprint'); yield 0.8; c.lookAt(p); g.sound.play('whistle_ref', { at: c }); p.goTo(t.at(i ? -0.5 : 0.6, 3.6), { run: true }); yield 0.7; const back = p.goTo(line(i), { near: 0.12 }); yield 0.9; yield back; p.face(t.turn(0)); p.act('no_harm', { seconds: 1.6 }); yield 1.2; };
+    const { a, b, c } = t, g = t.g as any, line = (i: number) => t.mark(i).at, set = function* (): Generator<any, void, any> { c.lookAt(t.at(0, -0.3, 1.2)); yield c.say('Ready...'); c.act('raise_hand', { seconds: 2.4 }); yield 0.7; yield c.say('Set...'); }, early = function* (p: Person, i: number): Generator<any, void, any> { p.act('start_sprint'); yield 0.8; c.lookAt(p); g.sound.play('whistle_ref', { at: c }); p.goTo(t.at(i ? -0.8 : 0.2, 4.0), { run: true }); yield 0.7; const back = p.goTo(line(i), { near: 0.12 }); yield 0.9; yield back; p.face(t.turn(0)); p.act('no_harm', { seconds: 1.6 }); yield 1.2; };
     yield* set(); yield 0.2; yield* early(a, 0); yield* set(); yield 0.25; yield* early(b, 1); yield* set(); yield 0.8; yield c.say('Go!', { loud: true }); yield 1.1; a.lookAt(b); yield 0.5; b.lookAt(a); yield 0.6; a.act('after_you', { hand: 'left' }); yield 1.7; b.act('after_you', { hand: 'right' }); yield 1.9; c.act('facepalm'); yield 1.6; a.lookAt(null); b.lookAt(null);
   },
 };
@@ -265,6 +286,27 @@ const THE_QUEUE: Scene = {
   *play(t) {
     const all = [t.a, t.b, t.c, t.d]; yield all[0]!.act('look_at_watch'); for (let i = 0; i < 3; i++) { const p = all[i]!, q = all[i + 1]!; p.act('use'); yield 0.7; q.lookAt(p); yield q.face(p.position); if (!i) yield p.say('What are we waiting for?'); else yield 0.3; yield 0.3; yield q.act('shrug'); q.lookAt(null); yield q.face(t.turn(0)); yield 0.2; }
     const first = all[3]!; first.lookAt(t.at(0, 6, 1.3)); yield 1.5; first.lookAt(null); first.gait('crowd'); const back = first.goTo(t.at(0.05, -1.7), { near: 0.2 }); for (let i = 2; i >= 0; i--) { yield 0.7; all[i]!.lookAt(first); } yield back; first.gait(null); yield first.face(t.turn(0)); for (let i = 2; i >= 0; i--) { all[i]!.lookAt(null); all[i]!.goTo(t.at(0, 0.3 + i), { near: 0.1 }); yield 0.45; } yield 0.7; yield first.act('sigh');
+  },
+};
+/** A train as the workshop builds it: two posts on castors, a bar between them, and a strap for everybody who has a ticket. The posts stand to the left of the bar, and it is pushed from its far end. */
+const carriage = (straps: readonly number[]): THREE.Group => {
+  const g = new THREE.Group(), of = (color: string, roughness: number, metalness = 0): THREE.Material => new THREE.MeshStandardMaterial({ color, roughness, metalness }), steel = of('#9aa0a5', 0.35, 0.9), hide = of('#5a3b24', 0.8), bone = of('#e7dfcc', 0.5), black = of('#1d1d1f', 0.6), put = (o: THREE.Mesh, x: number, y: number, z: number): THREE.Mesh => { o.position.set(x, y, z); g.add(o); return o; };
+  const rod = (a: THREE.Vector3, b: THREE.Vector3, r: number, m = steel): void => { const l = b.clone().sub(a); put(new THREE.Mesh(new THREE.CylinderGeometry(r, r, l.length(), 10), m), (a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2).quaternion.setFromUnitVectors(V(0, 1, 0), l.normalize()); }, ends = [straps[0]! - 0.25, straps[straps.length - 1]! + 0.7] as const;
+  for (const z of ends) { rod(V(0.32, 0.07, z), V(0.32, 2.06, z), 0.02); rod(V(0.32, 2.06, z), V(0, 2.06, z), 0.016); rod(V(0.54, 0.07, z), V(0.05, 0.07, z), 0.018); for (const x of [0.5, 0.09]) put(new THREE.Mesh(new THREE.SphereGeometry(0.034, 10, 8), black), x, 0.034, z); } rod(V(0, 2.06, ends[0]), V(0, 2.06, ends[1]), 0.016);
+  straps.forEach((z, i) => { put(new THREE.Mesh(new THREE.BoxGeometry(0.004, 0.17, 0.034), hide), 0, 1.98, z); put(new THREE.Mesh(new THREE.TorusGeometry(0.052, 0.008, 8, 18), bone), 0, 1.85, z).rotation.y = Math.PI / 2; const hold = new THREE.Object3D(); hold.name = `strap ${i}`; hold.position.set(0, 1.8, z); g.add(hold); }); [1.24, 1.02].forEach((y, i) => { const hold = new THREE.Object3D(); hold.name = `grip ${i}`; hold.position.set(0.32, y, ends[1]); g.add(hold); }); return g;
+};
+/** The 8:15 is late, short, and moved by hand. */
+const THE_8_15: Scene = {
+  title: 'The 8:15', moves: 'look_at_watch hold_strap', people: 4, cast: ['man_down_jacket', 'woman_wool_coat', 'man_feed_cap', 'woman_parka'], marks: [[-0.1, 0.05, 180], [-0.1, 1.05, 180], [-0.1, 2.05, 180], [0.46, 7.15, 180]], most: 60, code: "joe.act('hold_strap', { on: strap })",
+  ready(t) {
+    const d = t.d; if (!t.keep.train) { const g = (t.keep.train = carriage([-0.2, 0.8, 1.8])), along = V(0, 0, 0), ahead = t.at(0, 1).sub(t.at(0, 0)); let shakes = 0; t.things.push(g); t.g.scene.add(g); g.rotation.y = Math.PI - (t.turn(0) * Math.PI) / 180; t.keep.rolls = false;
+      t.g.run(function* () { yield () => { const go = t.keep.rolls ? Math.min(4.2, Math.max(0, along.subVectors(d.position, t.spot.at).dot(ahead) - 2.95)) : 4.2, s = t.g.time; shakes += ((t.keep.rides ? 1 : 0) - shakes) * 0.05; g.position.copy(t.at(0.14, go)); g.position.y += Math.abs(Math.sin(s * 8.6)) * 0.004 * shakes; g.rotation.z = Math.sin(s * 4.3) * 0.006 * shakes; return !g.parent; }; }); }
+    t.keep.rides = t.keep.rolls = false;
+  },
+  *play(t) {
+    const { a, b, c, d } = t, g = t.keep.train as THREE.Group, at = (n: string) => g.getObjectByName(n)!, all = [a, b, c]; a.act('look_at_watch'); yield 1.1; c.lookAt(d); yield 0.4; b.lookAt(d); yield 0.6; d.reach(at('grip 0'), 'right'); d.reach(at('grip 1'), 'left'); yield 0.6; t.keep.rolls = true; const comes = d.goTo(t.at(0.46, 2.95), { near: 0.12, speed: 1.15 } as any); yield 1.2; a.lookAt(d); yield comes; for (const p of all) p.lookAt(null);
+    all.forEach((p, i) => p.act('hold_strap', { on: at(`strap ${i}`), loop: true })); yield 1.5; t.keep.rides = true; yield 0.7; yield d.say('Tadum, tadum.'); yield 0.5; yield d.say('Tadum, tadum.'); yield 1.4; yield d.say('Next stop, lunch.'); t.keep.rides = false; yield 0.3; d.reach(null, 'left'); all.forEach((p) => p.act('hold_strap', { loop: true })); yield d.face(t.turn(0)); const off = d.goTo(t.at(0.46, 7.15), { near: 0.2, speed: 1.15 } as any); yield off; t.keep.rolls = false; d.reach(null, 'right');
+    yield 1.2; const hand = a.joint('rightHand').getWorldPosition(V(0, 0, 0)); a.lookAt(hand); yield 1.1; a.lookAt(d); yield 0.7; a.stop(); yield 0.3; yield a.say('That was our train.'); b.stop(); yield 0.25; c.stop(); b.act('look_at_watch'); yield 1.5; yield b.say('On time, for once.'); yield 0.4;
   },
 };
 /** Two people insist. A third one sits down. */
@@ -289,12 +331,13 @@ const COAT_STAND: Scene = {
 };
 /** One wants it dark, one wants it light, and there is one switch. */
 const ON_AND_OFF: Scene = {
-  title: 'On. Off. On.', moves: 'switch_light no_idea shrug', people: 2, cast: ['man_blue_shirt', 'woman_cardigan'], marks: [[-0.05, -0.05, 10], [1.4, -0.9, 60]], most: 44, code: "yield joe.act('switch_light', { on: lamp_switch })",
+  title: 'On. Off. On.', moves: 'switch_light no_idea shrug', people: 2, cast: ['man_blue_shirt', 'woman_cardigan'], marks: [[0.05, -0.05, 0], [-0.85, -0.45, 20]], most: 44, code: "yield joe.act('switch_light', { on: lamp_switch })",
+  ready(t) { t.keep.lamp ??= t.prop('floor_lamp_brass', { at: t.at(1.12, 0.34), lit: true }); for (const l of t.keep.lamp.userData.lamps) l.on = true; },
   *play(t) {
-    const { a, b } = t, { switch: s } = t.with; let lamp = t.keep.lamp as any; if (!lamp) { const p = V(0, 0, 0); t.g.scene.traverse((o: any) => { if (o.isLamp && o.getWorldPosition(p).distanceTo(t.at(-0.05, -1.85, 2.4)) < 1.2) lamp = t.keep.lamp = o; }); }
-    const click = (on: boolean): void => { sound(t, 'switch_light', s); if (lamp) lamp.on = on; }, flick = function* (p: Person, on: boolean): Generator<any, void, any> { const d = p.act('switch_light', { on: s }); yield 0.85; click(on); yield d; };
-    yield* flick(a, false); const off = a.goTo(t.at(-0.2, -1.5), { near: 0.25 }); yield b.goTo(t.at(0.05, 0.0), { near: 0.12 }); yield* flick(b, true); a.lookAt(b); yield off; const back = b.goTo(t.at(0.85, -0.15), { near: 0.2 }); yield 0.5; yield a.goTo(t.at(-0.1, 0.0), { near: 0.12 }); yield* flick(a, false); b.lookAt(a); yield back; a.lookAt(b); yield 0.8;
-    click(true); a.lookAt(s.position); yield 0.35; b.lookAt(s.position); yield 1.5; a.lookAt(b); b.lookAt(a); yield 0.6; a.act('no_idea', { hand: 'right' }); yield 0.5; yield b.act('shrug'); click(false); yield 0.6; click(true); a.lookAt(null); b.lookAt(null); yield 0.8;
+    const { a, b } = t, { switch: s } = t.with, { lamp } = t.keep, shade = lamp.position.clone().setY(lamp.position.y + 1.4); let above = t.keep.above as any; if (!above) { const p = V(0, 0, 0); t.g.scene.traverse((o: any) => { if (o.isLamp && o.getWorldPosition(p).distanceTo(t.at(-0.05, -1.85, 2.4)) < 1.2) above = t.keep.above = o; }); }
+    const click = (on: boolean): void => { sound(t, 'switch_light', s); for (const l of [above, ...lamp.userData.lamps]) if (l) l.on = on; }, flick = function* (p: Person, on: boolean): Generator<any, void, any> { const d = p.act('switch_light', { on: s }); yield 0.85; click(on); yield d; };
+    yield* flick(a, false); const off = a.goTo(t.at(0.5, -0.8), { near: 0.2 }); yield 0.5; yield b.goTo(t.at(0.05, 0.0), { near: 0.12 }); yield* flick(b, true); a.lookAt(b); yield off; const back = b.goTo(t.at(-0.85, -0.45), { near: 0.2 }); yield 0.5; yield a.goTo(t.at(0.05, 0.0), { near: 0.12 }); yield* flick(a, false); b.lookAt(a); yield back; a.lookAt(b); yield a.face(b.position); yield b.face(a.position); yield 0.9;
+    click(true); a.lookAt(shade); yield 0.35; b.lookAt(shade); yield 1.6; a.lookAt(b); b.lookAt(a); yield 0.6; a.act('no_idea', { hand: 'right' }); yield 0.5; yield b.act('shrug'); click(false); yield 0.7; click(true); a.lookAt(null); b.lookAt(null); yield 0.8;
   },
 };
 /** The star needs somebody who falls off things for him, and has the same tie. */
@@ -312,6 +355,15 @@ const YES_MOTHER: Scene = {
   *play(t) {
     const { a, b } = t, { table } = t.with, { receiver } = t.keep, ring = sound(t, 'phone_ring_old', t.with.phone); yield 1.3; ring.stop?.(); yield a.act('pick_up', { on: receiver }); a.act('phone_listen', { seconds: 3.4 }); yield 2; yield a.say('Yes, mother.'); yield 0.6; yield a.act('put_down', { on: table }); yield 0.2; yield a.act('dance_silly', { seconds: 4 }); yield a.act('pick_up', { on: receiver }); a.act('phone_listen', { seconds: 2.6 }); const x = b.goTo(t.at(0.55, -0.7), { near: 0.15 }); yield 0.7; yield a.say('Yes, mother.');
     yield x; b.face(a.position); b.lookAt(a); a.lookAt(b); yield a.face(b.position); yield 0.3; yield a.handTo(b); b.lookAt(null); b.act('phone_listen', { seconds: 5 }); a.lookAt(null); yield 0.5; a.act('dance_easy', { seconds: 4 }); yield 1.5; yield b.say('Yes, mother.'); yield 1.6;
+  },
+};
+/** Bad news from upstairs. */
+const CUT_SCENE: Scene = {
+  title: 'Which one?', moves: 'bad_news_phone', people: 2, cast: ['man_beige_sweater', 'woman_cardigan'], marks: [[0.15, -2.5, 0], [0.2, -0.75, 10]], most: 50, code: "yield joe.act('bad_news_phone', { on: phone })",
+  ready(t) { t.keep.telephone ??= t.prop('telephone', { at: t.with.table.position.clone().add(t.at(-0.38, 0.1).sub(t.spot.at)), facing: t.turn(180) }); },
+  *play(t) {
+    const { a, b } = t, o = t.keep.telephone, ring = sound(t, 'phone_ring_80s', o); yield 1.2; b.lookAt(o); yield 0.5; const news = b.act('bad_news_phone', { on: o }); yield () => b.busy !== 'walk'; yield 0.9; ring.stop?.(); yield 7.2; const comes = a.goTo(t.at(0.32, -0.5), { near: 0.15 }); a.lookAt(b); yield comes; a.face(b.position); yield news; b.lookAt(a); yield b.face(a.position); yield a.say('What is it?'); yield 0.4; yield b.say('They have cut a scene.'); yield 0.9; yield a.say('Which one?'); yield 0.5;
+    b.lookAt(you(t)); yield 0.9; a.lookAt(you(t)); yield 0.4; yield b.say('This one.'); yield 0.8; a.lookAt(null); b.lookAt(null); a.goTo(t.at(0.15, -2.5), { near: 0.25 }); yield 0.5; yield b.goTo(t.at(-0.2, -2.3), { near: 0.3 });
   },
 };
 /** Haunted house, take nine. The ghost has overslept. */
@@ -390,9 +442,9 @@ const FAR_AWAY: Scene = {
 };
 
 export const STANDING: Record<string, readonly Scene[]> = {
-  guard_post: [SMILE, COPY], sign_in: [AUTOGRAPH], lot_map: [STAGE_5], gate_bench: [FOR_YOU],
+  guard_post: [SMILE, COPY], sign_in: [AUTOGRAPH, NOT_ON_THE_LIST], lot_map: [STAGE_5], gate_bench: [FOR_YOU, CATCHING],
   kerb_sedan: [KEYS], back_seat: [THE_STAR], traffic_stop: [PARKED], junction: [NO_TRAFFIC, MAKE_WAY], hitchhiker: [BOTH_WAYS], motorcycle: [THE_CHASE], pump: [WATER], wheel_change: [ONE_OVER], pickup: [PREPARED], van: [CROWD_OF_TWO], breakdown: [HANDBRAKE], backing_out: [LOST],
-  rows: [THE_WAVE], speaker: [FEELINGS], arena: [BACKGROUND, RUN], arena_line: [FALSE_START], extras: [THE_QUEUE], extras_chairs: [AFTER_YOU],
-  hall: [COAT_STAND], hall_switch: [ON_AND_OFF], hall_mirror: [THE_DOUBLE], hall_phone: [YES_MOTHER], stairs: [LATE_GHOST], bedroom_door: [EARS], bed: [QUIET], dresser: [AND_THE_WINNER], wardrobe: [OCCUPIED], bedroom_window: [WHAT_IS_ON], basin: [TOOTHBRUSH], desk: [THE_WRITER], roof_deck: [FAR_AWAY],
+  rows: [THE_WAVE], speaker: [FEELINGS], arena: [BACKGROUND, RUN], arena_line: [FALSE_START], extras: [THE_QUEUE, THE_8_15], extras_chairs: [AFTER_YOU],
+  hall: [COAT_STAND], hall_switch: [ON_AND_OFF], hall_mirror: [THE_DOUBLE], hall_phone: [YES_MOTHER, CUT_SCENE], stairs: [LATE_GHOST], bedroom_door: [EARS], bed: [QUIET], dresser: [AND_THE_WINNER], wardrobe: [OCCUPIED], bedroom_window: [WHAT_IS_ON], basin: [TOOTHBRUSH], desk: [THE_WRITER], roof_deck: [FAR_AWAY],
 };
 

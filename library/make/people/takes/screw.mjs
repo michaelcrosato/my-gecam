@@ -1,5 +1,5 @@
 // Sets a screw and drives it in, bent over it. CMU 62_04: his hand turns as it should; here the driver stands on the screw all the time, and the screw goes down with every turn.
-import { real } from './things.mjs'; import { Take, turnAll, handFor, frameOf, handAt, fingers, mixM, V, track, clamp, calm, smooth, Matrix4, Quaternion } from './take.mjs';
+import { real } from './things.mjs'; import { Take, turnAll, handFor, frameOf, handAt, fingers, mixM, V, track, clamp, calm, Matrix4, Quaternion } from './take.mjs';
 export const TOP = 0.80, AT_ = V(0.075, 0, 0.405), OUT = 0.042; // where the screw stands; how far it sticks out at first
 export const AT = { turns: [] };
 export default function screw() {
@@ -17,4 +17,3 @@ export default function screw() {
     if (l < 1) { t.put('left', mixM(me, nail, l), e, 0.4 * l); fingers(t, 'left', 'pinch', l); } else if (l < 2) { const v = l - 1, m = mixM(nail, flat, v); m.elements[13] += Math.sin(Math.PI * v) * 0.05; t.put('left', m, e, 0.4); fingers(t, 'left', 'pinch', 1 - v); if (v > 0) fingers(t, 'left', 'palm', v); } else { const v = 3 - l; if (v > 0) { t.put('left', mixM(me, flat, v), e, 0.4 * v); fingers(t, 'left', 'palm', v); } } });
   return turnAll(t, -10.5); // the screw is straight before him now: he need not turn for it
 }
-void Matrix4; void Quaternion;

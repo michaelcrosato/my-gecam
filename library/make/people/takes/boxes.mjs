@@ -1,5 +1,5 @@
 // Boxes that one person lifts, carries and sets down. CMU 69_70, 69_75, 143_11: the box itself was never recorded; here it is in the arms, stands on the ground when it is taken and when it is put down, and the knees go as deep as it takes.
-import { Take, crate, V, smooth, track, seatAbove, level } from './take.mjs';
+import { Take, crate, track, level } from './take.mjs';
 export const SIZE = [0.46, 0.3, 0.33], CARD = [0.516, 0.342, 0.385]; // the second one is cardboard_box of the library, taken with its long side across, as the engine does
 const smoothed = (a, n) => a.map((_, i) => { let s = 0, w = 0; for (let k = -2 * n; k <= 2 * n; k++) { const j = i + k; if (j < 0 || j >= a.length) continue; const g = Math.exp(-(k * k) / (n * n)); s += a[j] * g; w += g; } return s / w; });
 export const MOVES_ = {
@@ -16,4 +16,3 @@ export const MOVES_ = {
   /** From the ground in front of him onto something 1.6 m high at his left: a fridge, a wardrobe. */
   shelf: () => { const t = Take.open('new/h1_floor_to_shelf'), low = track([[0, 0], [0.45, 0], [0.95, 1], [1.2, 1], [1.7, 0], [99, 0]]); t.each((i, s) => t.bend(26 * low(s))); return crate(t, { size: CARD, takes: 1.2, lays: 4.7, onto: 1.6, deep: 0.2 }); },
 };
-export default null;

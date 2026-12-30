@@ -9,7 +9,7 @@
 {"name":"sport_squats","raw":"new/sport_squat","cut":true},
 {"name":"sport_toe_touches","set":"cmu","file":"14_20","from":14.5,"to":22.69,"root":"path","cut":true},
 {"name":"sport_stretch","set":"cmu","file":"77_21","from":0.43,"to":10.82,"root":"path","cut":true},
-{"name":"sport_leg_swings","set":"cmu","file":"83_22","from":21.2,"to":26.1,"root":"path"},
+{"name":"sport_leg_swings","raw":"new/sport_leg_swings"},
 {"name":"sport_side_bends","set":"cmu","file":"14_06","from":19.0,"to":26.2,"root":"path","cut":true},
 {"name":"sport_windmill","set":"cmu","file":"13_29","from":15.5,"to":19.8,"root":"path","cut":true},
 {"name":"sport_knee_lifts","set":"cmu","file":"13_29","from":23.4,"to":31.4,"root":"path","cut":true},

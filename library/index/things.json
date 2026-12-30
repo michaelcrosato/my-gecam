@@ -3914,6 +3914,11 @@
    "weight": 60
   },
   "needs": [
+   "drum_crash",
+   "drum_hat",
+   "drum_kick",
+   "drum_snare",
+   "drum_tom",
    "fabric_linen",
    "grime"
   ],
@@ -4662,6 +4667,85 @@
    "grime",
    "piano_note",
    "plywood"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "pan_pancake": {
+  "kind": "model",
+  "about": "Frying pan with a pancake in it that flies up, turns over once and falls back into it (pancake 18 cm, pan 0.26 x 0.07 x 0.42 m)",
+  "tags": [
+   "pancake",
+   "frying",
+   "pan",
+   "flip",
+   "toss",
+   "turn",
+   "breakfast",
+   "kitchen",
+   "cook",
+   "crepe",
+   "batter",
+   "food",
+   "stove",
+   "skillet"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.257,
+    0.073,
+    0.42
+   ],
+   "surface": "metal",
+   "solid": false,
+   "hold": "club",
+   "weight": 1.4
+  },
+  "needs": [
+   "frying_pan",
+   "grime"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "present_box": {
+  "kind": "model",
+  "about": "Present in red paper with a gold ribbon and a bow: the ribbon is drawn off, the lid comes up, tissue paper inside (24 x 20 x 24 cm)",
+  "tags": [
+   "present",
+   "gift",
+   "box",
+   "birthday",
+   "christmas",
+   "unwrap",
+   "open",
+   "wrapped",
+   "ribbon",
+   "bow",
+   "surprise",
+   "lid",
+   "tissue",
+   "party"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.242,
+    0.199,
+    0.242
+   ],
+   "surface": "cloth",
+   "solid": false,
+   "hold": "box",
+   "weight": 0.7
+  },
+  "needs": [
+   "grime"
   ],
   "bytes": 0,
   "licence": "CC0-1.0",
