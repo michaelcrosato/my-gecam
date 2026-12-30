@@ -69,7 +69,7 @@ const STAGE_5: Scene = {
   title: 'Where is Stage 5?', moves: 'look_closely scratch_head point_at sigh', people: 2, cast: ['man_grey_jacket', 'woman_leather_jacket'], marks: [[0.2, 0.15], [3.4, -0.9, 60]], code: 'joe.pointAt([-4, 1, -4], { seconds: 2 })',
   *play(t) {
     const { a, b } = t, board = t.with.board, left = t.at(5, 1.2, 1.4), right = t.at(-5, 1.2, 1.4); a.lookAt(board); yield a.act('look_closely', { seconds: 3 }); const x = b.goTo(t.at(1.15, -0.55), { near: 0.2 }); yield a.act('scratch_head'); yield x;
-    a.face(b.position); a.lookAt(b); b.lookAt(a); yield a.say('Stage 5?'); yield b.pointAt(left, { seconds: 1.5 }); a.act('nod'); yield 0.8;
+    a.face(b.position); a.lookAt(b); b.lookAt(a); yield a.say('Stage Five?'); yield b.pointAt(left, { seconds: 1.5 }); a.act('nod'); yield 0.8;
     yield a.goTo(t.at(2.5, 1.5)); b.lookAt(null); yield a.goTo(t.at(2.0, 2.6)); yield a.goTo(t.at(-1.9, 2.6)); b.lookAt(t.at(-2, 0.6, 1.5)); yield a.goTo(t.at(-1.5, 0.6)); yield a.goTo(t.at(-0.1, -0.3), { near: 0.2 });
     a.lookAt(b); b.face(a.position); b.lookAt(a); yield a.face(b.position); yield 1.3; yield b.pointAt(right, { seconds: 1.4 }); a.lookAt(board); yield 0.5; yield a.act('sigh');
   },
@@ -200,8 +200,8 @@ const CROWD_OF_TWO: Scene = {
   title: 'A crowd of two', moves: 'walk_cowboy march walk_catwalk zombie', people: 3, cast: ['woman_brown_jacket', 'man_dark_shirt', 'man_waistcoat'], marks: [[-0.7, -0.6, -40], [2.9, 0.9, 180], [3.4, 1.9, 180]], most: 50, code: "joe.gait('cowboy'); joe.goTo([-3, 0])",
   ready(t) { const o = (t.keep.list ??= t.prop('clipboard', { at: [t.spot.at.x, t.spot.at.z] })); t.a.hold(o, 'left'); },
   *play(t) {
-    const { a, b, c } = t, from = t.at(2.7, 0.3), to = t.at(-3.0, 0.3), behind = [t.at(-3.3, 1.8), t.at(-3.0, 3.5), t.at(1.6, 3.5), t.at(2.9, 1.9)]; let n = 37;
-    const walks = function* (p: Person, ways: string[], wait: number): Generator<any, void, any> { yield wait; for (const [i, way] of ways.entries()) { yield p.goTo(from, { near: 0.35 }); p.gait(way as any); a.lookAt(p); if (way === 'zombie') { yield 1; yield a.say('Zombies are Thursday.'); yield 1.2; p.gait(null); yield p.act('shrug'); } else { a.say(String(++n)); yield p.goTo(to, { near: 0.35 }); } yield 0.3; p.gait(null); if (i < ways.length - 1) for (const q of behind) yield p.goTo(q, { run: true, near: 0.5 }); } };
+    const { a, b, c } = t, from = t.at(2.7, 0.3), to = t.at(-3.0, 0.3), behind = [t.at(-3.3, 1.8), t.at(-3.0, 3.5), t.at(1.6, 3.5), t.at(2.9, 1.9)]; let n = 0;
+    const walks = function* (p: Person, ways: string[], wait: number): Generator<any, void, any> { yield wait; for (const [i, way] of ways.entries()) { yield p.goTo(from, { near: 0.35 }); p.gait(way as any); a.lookAt(p); if (way === 'zombie') { yield 1; yield a.say('Zombies are Thursday.'); yield 1.2; p.gait(null); yield p.act('shrug'); } else { a.say(['Thirty-eight.', 'Thirty-nine.', 'Forty.'][n++]!); yield p.goTo(to, { near: 0.35 }); } yield 0.3; p.gait(null); if (i < ways.length - 1) for (const q of behind) yield p.goTo(q, { run: true, near: 0.5 }); } };
     a.act('write', { loop: true }); yield together(t, walks(b, ['cowboy', 'catwalk'], 0.2), walks(c, ['march', 'zombie'], 4.4)); a.lookAt(null); yield 0.4;
   },
 };

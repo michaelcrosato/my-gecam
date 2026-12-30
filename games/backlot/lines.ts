@@ -442,7 +442,7 @@ export const LINES: Record<string, (stage: any) => Generator<any, void, any>> = 
   brush_teeth_sleepy: function* ({ joe }: any) { yield joe.act('brush_teeth_sleepy'); },
   wake_from_nightmare: function* ({ joe, bed }: any) { yield joe.act('wake_from_nightmare', { on: bed }); },
   flop_down: function* ({ joe, sofa }: any) { yield joe.act('flop_down', { on: sofa }); },
-  unwrap_present: function* ({ joe, present }: any) { yield joe.act('unwrap_present', { on: present }); },
+  unwrap_present: function* ({ joe, at, add, own }: any) { const present = own('present', true) ?? add('present_box', { at: at(0, 0.5, 0.74), facing: 0 }); yield joe.act('unwrap_present', { on: present }); },
   sit_nervous: function* ({ joe }: any) { yield joe.act('sit_nervous'); },
   stand_up: function* ({ joe, chair }: any) { yield joe.sit(chair); yield 1; yield joe.act('stand_up'); },
   stand_up_side: function* ({ joe, chair }: any) { yield joe.sit(chair); yield 0.6; yield joe.act('stand_up_side'); },

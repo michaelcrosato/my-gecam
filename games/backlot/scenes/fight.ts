@@ -10,7 +10,7 @@ function thing(t: Take, name: string, id: string, at: THREE.Vector3, facing = 0)
 
 /** Light where a film would put it: by day a corridor without a window is a black hole for this camera. It stays for as long as the spot plays. */
 const light = (t: Take, o: object, at: THREE.Vector3, look: THREE.Vector3): void => { if (t.keep.light) return; const l = (t.g as any).light.lamp({ kind: 'spot', bare: true, soft: 0.8, radius: 0.2, ...o, at, look }); t.g.scene.add(l); t.things.push(l); t.keep.light = l; };
-/** A torch that is on: by itself it only shines after dark. */
+/** A torch that is on: by itself it only shines after dark. (Who shall use what he is given gets it out of the other one's left hand: then he takes it with his right, where the movements look for it.) */
 const torch = (p: Take['a'], hand: 'right' | 'left' = 'right'): void => { p.hold('torch' as any, hand); for (const l of p.holding(hand)?.userData.lamps ?? []) l.on = true; };
 
 // ---------------------------------------------------------------- over the rail
@@ -70,9 +70,9 @@ const CLINCH: Scene = scene({
   },
 });
 const LEARNED: Scene = scene({
-  title: 'He learns quickly', moves: 'throw_and_help laugh_at roll_backwards shrug applaud', people: 3, marks: [[-1.0, 0.2, -90], [0.3, 0.2, 90], [1.0, -1.7, 0]], most: 46, code: "yield june.act('throw_and_help', { with: joe })",
+  title: 'He learns quickly', moves: 'throw_and_help laugh_at lie_unconscious shrug applaud', people: 3, marks: [[-1.0, 0.2, -90], [0.3, 0.2, 90], [1.0, -1.7, 0]], most: 46, code: "yield june.act('throw_and_help', { with: joe })",
   *play(t) {
-    const { a, b, c } = t; c.lookAt(a); a.lookAt(b); yield b.act('laugh_at'); a.lookAt(t.g.player as any); yield 0.7; a.lookAt(b); yield a.act('throw_and_help', { with: b }); yield 0.4; yield b.goTo(t.at(1.0, 0.3), { near: 0.2 }); yield b.face(a); a.lookAt(b); yield 0.6; const step = a.goTo(t.at(-0.05, 0.3), { near: 0.2 }); yield 0.35; const over = b.act('roll_backwards'); yield step; a.lookAt(t.g.player as any); yield a.act('shrug'); c.act('applaud', { seconds: 3 }); yield over; yield 0.6;
+    const { a, b, c } = t; c.lookAt(a); a.lookAt(b); yield b.act('laugh_at'); a.lookAt(t.g.player as any); yield 0.7; a.lookAt(b); yield a.act('throw_and_help', { with: b }); yield 0.4; yield* t.both(b.goTo(t.at(0.3, 0.2), { near: 0.12 }), a.goTo(t.at(-1.0, 0.2), { near: 0.12 })); a.lookAt(b); yield* t.both(b.face(a), a.face(b)); yield 0.7; const step = a.goTo(t.at(-0.5, 0.2), { near: 0.1 }); yield 0.3; b.act('lie_unconscious'); yield step; yield 0.9; a.lookAt(t.g.player as any); yield 0.4; c.act('applaud', { seconds: 3 }); yield a.act('shrug'); yield 0.9; // one step of hers is enough
   },
 });
 
@@ -91,7 +91,7 @@ const ONE_DRINKS: Scene = scene({
   ready(t) { const { stool } = t.with; if (stool.visible) { stool.visible = false; (t.g.world as any).remove(stool); } thing(t, 'light', 'stool_light', t.at(-0.45, -0.95)); },
   *play(t) {
     const { a, b, c } = t, { seat } = t.with, { light } = t.keep; c.hold('whiskey_glass' as any); beside(t, function* () { yield c.sit(seat); c.act('drink', { loop: true }); }); a.lookAt(b); b.lookAt(a); yield 0.8; yield a.act('shove', { with: b }); yield a.act('pick_up_quick', { on: light }); a.hold(light); yield a.act('swing_stool', { with: b }); a.hold(null); yield 0.2; yield b.act('knock_out', { with: a }); yield 0.8; yield b.act('dust_hands');
-    b.lookAt(c); c.hold(null); yield c.act('leave_table_right'); yield c.goTo(t.at(0.35, 0.3), { near: 0.3 }); c.act('sway_drunk'); yield 4; yield c.act('collapse'); b.lookAt(t.g.player as any); yield b.act('shrug'); yield 0.5;
+    b.lookAt(c); c.hold(null); b.act('arms_folded', { seconds: 9 }); yield c.act('leave_table_right'); yield c.goTo(t.at(0.35, 0.3), { near: 0.3 }); c.act('sway_drunk'); yield 4; yield c.act('collapse'); b.lookAt(t.g.player as any); yield b.act('shrug'); yield 0.5;
   },
 });
 
@@ -99,7 +99,7 @@ const ONE_DRINKS: Scene = scene({
 const LUNCH: Scene = scene({
   title: 'He does not move', moves: 'check_pulse lie_unconscious tap_watch scratch_head eat_sandwich get_up_fast hand_over', people: 2, cast: ['man_dark_shirt', 'woman_short_blond'], marks: [[-0.4, 0.2, 180], [1.3, -0.4, 100]], most: 50, code: "yield june.act('check_pulse', { with: joe })",
   *play(t) {
-    const { a, b } = t; b.lookAt(a); yield 0.5; yield a.act('lie_unconscious'); yield 1.2; yield b.act('tap_watch'); yield b.act('check_pulse', { with: a }); yield b.goTo(t.at(0.75, -0.9), { near: 0.2 }); yield b.face(t.g.player as any); b.act('scratch_head'); yield 1.6; b.act('eat_sandwich'); yield 2.2; a.lookAt(b); yield a.act('get_up_fast', { speed: 1.3 }); b.stop(); b.hold('sandwich' as any); yield b.act('hand_over', { with: a }); a.act('eat_sandwich'); yield 1.2; b.lookAt(null); yield b.act('lie_unconscious'); yield 1; a.lookAt(b); yield 1.5;
+    const { a, b } = t; b.lookAt(a); yield 0.5; yield a.act('lie_unconscious'); yield 1.2; yield b.act('tap_watch'); yield b.act('check_pulse', { with: a }); yield b.goTo(t.at(0.75, -0.9), { near: 0.2 }); yield b.face(t.g.player as any); b.act('scratch_head'); yield 1.6; b.act('eat_sandwich'); yield 2.2; a.lookAt(b); yield a.act('get_up_fast', { speed: 1.3 }); b.stop(); b.hold('sandwich' as any, 'left'); yield b.act('hand_over', { with: a }); a.act('eat_sandwich'); yield 1.2; b.lookAt(null); yield b.act('lie_unconscious'); yield 1; a.lookAt(b); yield 1.5;
   },
 });
 const TWO_ROUNDS: Scene = scene({
@@ -148,7 +148,7 @@ const PUSH: Scene = scene({
   title: 'Push', moves: 'kick_in_door try_door catch_breath facepalm hand_over', people: 2, cast: ['man_denim_jacket', 'woman_blue_blouse'], marks: [[0.2, -0.2, 0], [-3.0, -0.9, -60]], most: 50, code: "yield joe.act('kick_in_door', { on: door })",
   ready(t) { const { door } = t.with; door.strength = 'never'; door.locked = true; },
   *play(t) {
-    const { a, b } = t, { door } = t.with; yield a.act('kick_in_door', { on: door }); yield 0.3; yield a.act('try_door', { on: door }); b.hold('coffee_cup' as any); const come = b.goTo(t.at(-0.95, 0.05), { near: 0.2 }); yield a.act('kick_in_door', { on: door }); yield a.goTo(t.at(0.95, -0.45), { near: 0.2 }); a.act('catch_breath', { seconds: 5 }); yield come; b.lookAt(a); yield 0.9; door.locked = false;
+    const { a, b } = t, { door } = t.with; yield a.act('kick_in_door', { on: door }); yield 0.3; yield a.act('try_door', { on: door }); b.hold('coffee_cup' as any, 'left'); const come = b.goTo(t.at(-0.95, 0.05), { near: 0.2 }); yield a.act('kick_in_door', { on: door }); yield a.goTo(t.at(0.95, -0.45), { near: 0.2 }); a.act('catch_breath', { seconds: 5 }); yield come; b.lookAt(a); yield 0.9; door.locked = false;
     yield b.goTo(t.at(0.0, 2.2), { near: 0.2, facing: a.position.clone() } as any); yield door.close(0.8); door.locked = true; a.lookAt(t.g.player as any); yield 0.5; yield a.act('facepalm'); door.locked = false; yield door.open(0.8); a.lookAt(b); yield b.goTo(t.at(0.0, 1.3), { near: 0.15 }); yield b.act('hand_over', { with: a }); a.act('sip_hot'); yield 2.5;
   },
 });
@@ -218,8 +218,8 @@ const KETCHUP: Scene = scene({
 const POCKETS: Scene = scene({
   title: 'What he had in his pockets', moves: 'pat_down hand_over hands_behind shrug examine', people: 2, cast: ['police_patrol', 'man_dark_shirt'], marks: [[0.3, 0.05, 90], [-0.85, 0.05, 90]], most: 60, code: "yield june.act('pat_down', { with: joe })",
   *play(t) {
-    const { a, b } = t, give = function* (what: string): Generator<any, void, any> { b.act('hands_behind', { seconds: 1.1 }); yield 1; b.hold(what as any); yield b.act('hand_over', { with: a }); a.hold(null); yield 0.3; };
-    yield a.act('pat_down', { with: b }); a.act('examine', { thing: 'duck_decoy' }); yield 0.3; b.lookAt(a); yield b.face(a); yield 1.6; yield b.act('shrug'); a.stop(); a.hold('duck_decoy' as any, 'left'); yield* give('wallet'); yield* give('radio'); yield* give('handcuffs_pair'); a.lookAt(t.g.player as any); yield 1; a.lookAt(b); yield b.say('The duck is mine.'); a.hold(null, 'left'); a.hold('duck_decoy' as any); yield a.act('hand_over', { with: b }); yield 0.4; b.lookAt(null); yield b.goTo(t.at(-3.0, 0.0), { near: 0.3 }); yield 0.4;
+    const { a, b } = t, give = function* (what: string): Generator<any, void, any> { b.act('hands_behind', { seconds: 1.1 }); yield 1; b.hold(what as any, 'left'); yield b.act('hand_over', { with: a }); a.hold(null); yield 0.3; };
+    yield a.act('pat_down', { with: b }); a.act('examine', { thing: 'duck_decoy' }); yield 0.3; b.lookAt(a); yield b.face(a); yield 1.6; yield b.act('shrug'); a.stop(); a.hold('duck_decoy' as any, 'left'); yield* give('wallet'); yield* give('radio'); yield* give('handcuffs_pair'); a.lookAt(t.g.player as any); yield 1; a.lookAt(b); yield b.say('The duck is mine.'); yield a.act('hand_over', { with: b }); yield 0.4; b.lookAt(null); yield b.goTo(t.at(-3.0, 0.0), { near: 0.3 }); yield 0.4;
   },
 });
 const DUEL: Scene = scene({
@@ -259,7 +259,7 @@ const DIES_LONG: Scene = scene({
 const ROOM_SERVICE: Scene = scene({
   title: 'Room service', moves: 'crawl_under_fire hand_over eat_sandwich shrug', people: 2, cast: ['soldier_cap_woodland', 'soldier_desert'], marks: [[-0.55, 0.3, 135], [3.2, -1.55, 80]], most: 60, code: "yield joe.act('crawl_under_fire')",
   *play(t) {
-    const { a, b } = t; a.hold('coffee_cup' as any); a.act('sip_hot'); yield 1.2; const x = b.act('crawl_under_fire'); yield 2; a.lookAt(b); yield x; a.hold(null); b.lookAt(a); yield b.face(a); b.hold('sandwich' as any); yield b.act('hand_over', { with: a }); a.act('eat_sandwich'); a.face(t.turn(140)); yield 1.9; b.lookAt(null); yield b.act('look_around'); a.lookAt(b); yield b.act('shrug'); b.gait('pockets'); yield b.goTo(t.at(2.8, -1.3), { near: 0.3 }); b.gait(null); yield 0.4;
+    const { a, b } = t; a.hold('coffee_cup' as any); a.act('sip_hot'); yield 1.2; const x = b.act('crawl_under_fire'); yield 2; a.lookAt(b); yield x; a.hold(null); b.lookAt(a); yield b.face(a); b.hold('sandwich' as any, 'left'); yield b.act('hand_over', { with: a }); a.act('eat_sandwich'); a.face(t.turn(140)); yield 1.9; b.lookAt(null); yield b.act('look_around'); a.lookAt(b); yield b.act('shrug'); b.gait('pockets'); yield b.goTo(t.at(2.8, -1.3), { near: 0.3 }); b.gait(null); yield 0.4;
   },
 });
 

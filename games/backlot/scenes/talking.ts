@@ -114,7 +114,7 @@ const BACK_TO_BACK: Scene = {
   title: 'Two careful people', moves: 'walk_backwards run_panicked', people: 2, cast: ['man_feed_cap', 'man_balding'], marks: [[3.3, 3.6, 45], [0.45, -1.1, 180]], most: 34, code: 'joe.goTo(corner, { facing: there })',
   ready(t) { dons(t.b, own(t, 'ghost_sheet')); t.a.hold('torch'); },
   *play(t) {
-    const { a, b } = t; (a as any).ready = 1; const x = a.goTo(t.at(0.6, 1.48), { facing: t.at(5, 5.4), near: 0.1, speed: 0.7 }); yield 1.6; const y = b.goTo(t.at(0.12, 0.85), { facing: t.at(0.6, -6), near: 0.1, speed: 0.7 }); yield x; yield y; yield 1; a.lookAt(b); yield 0.9; b.lookAt(a); yield 1.1;
+    const { a, b } = t; (a as any).ready = 1; void b.act('hands_in_pockets', { seconds: 30 }); b.lookAt(t.at(0.55, -5, 5)); /* chin up and hands still, or they come through the sheet */ const x = a.goTo(t.at(0.6, 1.48), { facing: t.at(5, 5.4), near: 0.1, speed: 0.7 }); yield 1.6; const y = b.goTo(t.at(0.12, 0.85), { facing: t.at(0.6, -6), near: 0.1, speed: 0.7 }); yield x; yield y; yield 1; a.lookAt(b); yield 0.9; b.lookAt(a); yield 1.1;
     yield* parts(t, (function* () { (a as any).ready = 0; yield* bolts(a, t.at(-0.6, 2.6), t.at(-5.2, 3.4)); })(), (function* () { yield 0.25; yield* bolts(b, t.at(-1.2, 0.6), t.at(-5.6, 0.3)); })());
   },
 };
@@ -277,7 +277,7 @@ const HOLE_ONE: Scene = {
   ready(t) { lays(t, own(t, 'golf_ball'), t.at(0, 1.12, 0.021)); },
   *play(t) {
     const { a, b } = t, ball = own(t, 'golf_ball'), hole = t.at(0, 3.9, 0.021); b.lookAt(ball); yield 0.4; a.lookAt(hole); yield 0.9; a.lookAt(null); const putt = a.act('golf_putt', { on: ball }); yield () => a.busy === 'golf_putt'; yield 1.15; yield* parts(t, glides(t, ball, t.at(-0.07, 3.45, 0.021), 2.3), (function* () { a.lookAt(ball); yield putt; })());
-    yield 0.3; const no = a.act('grab_head', { speed: 1.3 }); yield 1.2; b.lookAt(t.at(4, 9, 1.6)); yield no; void b.act('look_at_watch'); yield a.act('feel_watched', { seconds: 2.4 }); a.lookAt(null); const walk = a.goTo(t.at(-0.15, 4.5), { near: 0.1 }); yield () => a.position.distanceTo(ball.position) < 0.45; yield* parts(t, glides(t, ball, t.at(0, 3.9, -0.06), 0.55), (function* () { yield walk; })());
+    yield 0.3; const no = a.act('grab_head', { speed: 1.3 }); yield 1.2; b.lookAt(t.at(4, 9, 1.6)); yield no; void b.act('look_at_watch'); yield a.act('feel_watched', { seconds: 2.4 }); a.lookAt(null); const walk = a.goTo(t.at(0.3, 3.62), { near: 0.1 }); yield () => a.position.distanceTo(ball.position) < 0.55 || walk.done; yield* parts(t, glides(t, ball, t.at(0, 3.9, -0.06), 0.55), (function* () { yield walk; yield a.goTo(t.at(0.66, 4.12), { near: 0.1 }); })());
     yield 0.35; b.lookAt(hole); yield a.face(hole); a.lookAt(hole); yield 0.4; void b.act('applaud', { seconds: 3.6 }); yield a.act('fist_pump', { speed: 1.2 }); a.lookAt(you(t)); b.lookAt(a); yield 0.9; yield a.act('hush'); a.lookAt(null); b.lookAt(null);
   },
 };
@@ -372,7 +372,7 @@ const GAS: Scene = {
     const { a, b } = t, g = t.g as any, ember = (t.keep.ember ??= new THREE.Object3D()) as THREE.Object3D, box = new THREE.Box3(), { fire } = t.with; g.scene.add(ember); void b.act('warm_hands', { seconds: 40 }); void a.act('rub_fire', { seconds: 30 }); const flame = own(t, 'candle_stub'); let smoke: any = null, glow: any = null; flame.scale.setScalar(2.3);
     try {
       yield 4.6; const stick = (a as any).holding('right'); if (stick) { box.setFromObject(stick); box.getCenter(ember.position).setY(box.min.y + 0.03); } else ember.position.copy(t.at(-0.4, -0.38, 0.03)); ember.updateMatrixWorld(true);
-      smoke = g.fx.stream('smoke', ember, { size: 0.16, rate: 5 }); yield 2.4; b.lookAt(a); smoke.rate = 9; yield 3.6; lays(t, flame, ember.position.clone().add(new THREE.Vector3(0, -0.14, 0))); glow = g.fx.stream('embers', ember, { size: 0.12, rate: 4 }); yield 1; b.stop(); yield a.act('stand'); a.lookAt(you(t)); void a.act('cheer', { seconds: 2.6 }); yield a.say('Fire! I have made fire!', { loud: true }); yield 0.4;
+      smoke = g.fx.stream('smoke', ember, { size: 0.16, rate: 5 }); yield 2.4; b.lookAt(a); smoke.rate = 9; yield 3.6; lays(t, flame, ember.position.clone().add(new THREE.Vector3(0, -0.175, 0))); glow = g.fx.stream('embers', ember, { size: 0.12, rate: 4 }); yield 1; b.stop(); yield a.act('stand'); a.lookAt(you(t)); void a.act('cheer', { seconds: 2.6 }); yield a.say('Fire! I have made fire!', { loud: true }); yield 0.4;
       b.lookAt(fire); void b.pointAt(fire, { seconds: 2.2 }); yield 0.5; yield b.say('And that one?'); a.lookAt(null); yield a.face(fire); a.lookAt(fire); yield 1; b.lookAt(a); a.lookAt(b); yield a.say('That is gas.'); yield 0.3; yield b.act('nod', { speed: 1.2 });
     } finally { smoke?.stop(); glow?.stop(); away(flame); } a.lookAt(null); b.lookAt(null); yield 0.4;
   },

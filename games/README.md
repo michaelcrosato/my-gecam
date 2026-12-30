@@ -11,6 +11,9 @@ engine has learned since: several players, short challenges, rounds with friends
 | `kestrel` | the last mail flight in Alaska: four rough strips, ice, snow and a letter | 16 mm film behind the pilot |
 | `big-feet` | Dale has promised television to prove that Bigfoot exists | Betacam on a cameraman's shoulder |
 
+`backlot` is a playground: the back lot of a film studio in 1993, where everybody is rehearsing. All that people in this engine can do is to be seen there, once more, slower, by somebody else, in another mood, and the slate in the
+picture says the line of code that does it. `./gecam shot games/backlot --set move=yawn --at 6` shows one of them; its scenes (`backlot/scenes/`) are examples of how to put many of them together.
+
 `interview` is no game: a television report of fifty seconds, only to be watched, by an agent who had the guide and one sentence about a farmer.
 
 ```

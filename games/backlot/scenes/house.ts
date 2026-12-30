@@ -126,25 +126,25 @@ const IT_WAS_OPEN: Scene = {
 };
 /** He has raked. Now nobody is looking. */
 const NEARLY_DONE: Scene = {
-  title: 'Nearly done', moves: 'rake look_over_shoulder lie', people: 2, marks: [[-0.1, 0.2, 10], [-4.4, -1.8, -70]], most: 75, code: "yield joe.act('rake', { seconds: 8 })",
+  title: 'Nearly done', moves: 'rake look_over_shoulder lie', people: 2, marks: [[-0.1, 0.2, 10], [-3.4, -1.4, -70]], most: 75, code: "yield joe.act('rake', { seconds: 8 })",
   *play(t) {
-    const { a, b } = t; yield a.act('rake', { seconds: 6.5 }); yield 0.3; yield a.act('look_over_shoulder'); yield a.goTo(t.at(0.45, 0.72), { near: 0.12 }); yield a.face(t.at(0.45, -2)); a.act('lie'); yield 4.5; yield b.goTo(t.at(-0.35, 0.3), { near: 0.15 }); yield b.face(t.at(0.35, 1.5)); b.lookAt(a); b.act('hands_on_hips', { seconds: 4 }); yield 1; yield b.say('Are you raking?'); yield 1; yield a.say('Nearly done.'); yield 1.4;
-    b.lookAt(null); yield b.act('look_over_shoulder'); yield b.goTo(t.at(-0.3, 0.72), { near: 0.12 }); yield b.face(t.at(-0.3, -2)); b.act('lie'); yield 9;
+    const { a, b } = t; yield a.act('rake', { seconds: 5 }); yield 0.3; yield a.act('look_over_shoulder'); yield a.goTo(t.at(0.45, 0.72), { near: 0.12 }); yield a.face(t.at(0.45, -2)); a.act('lie'); yield 3.6; yield b.goTo(t.at(-0.35, 0.3), { near: 0.15 }); yield b.face(t.at(0.35, 1.5)); b.lookAt(a); b.act('hands_on_hips', { seconds: 4 }); yield 1; yield b.say('Are you raking?'); yield 1; yield a.say('Nearly done.'); yield 1.4;
+    b.lookAt(null); yield b.act('look_over_shoulder'); yield b.goTo(t.at(-0.3, 0.72), { near: 0.12 }); yield b.face(t.at(-0.3, -2)); b.act('lie'); yield 7;
   },
 };
-/** A grown-up man behind a bed sheet that ends at his knees. */
-const NOT_MINE: Scene = {
-  title: 'They are not mine', moves: 'look_around hands_on_hips rub_chin tiptoe', people: 2, marks: [[-3.7, -0.4, 0], [2.7, -0.3, 90]], most: 60, code: "yield joe.act('look_around')",
+/** A grown-up man behind a small red towel. */
+const NOT_ME: Scene = {
+  title: "That's not me", moves: 'stand_frozen look_around hands_on_hips rub_chin', people: 2, cast: ['man_denim_jacket', null], marks: [[-4.4, -0.5, 0], [2.7, -0.3, 90]], most: 60, code: "yield joe.act('stand_frozen', { seconds: 20 })",
   *play(t) {
-    const { a, b } = t; a.gait('rushed'); yield a.goTo(t.at(-3.0, 1.9), { near: 0.3 }); yield a.goTo(t.at(-1.6, 1.85), { near: 0.12 }); a.gait(null); yield a.face(t.at(-1.6, -2)); yield 0.8; yield b.goTo(t.at(0.2, -0.2), { near: 0.25 }); yield b.act('look_around', { seconds: 3.4 }); yield b.goTo(t.at(-1.3, 0.4), { near: 0.2 }); b.lookAt(t.at(-1.6, 1.85, 0.05)); yield b.face(t.at(-1.6, 1.85)); b.act('hands_on_hips', { seconds: 4.4 }); yield 1.2; yield b.say('I can see your shoes.'); yield 1.5; yield a.say('They are not mine.'); yield 1.2;
-    yield b.act('rub_chin', { seconds: 2.6 }); b.lookAt(null); yield b.goTo(t.mark(1).at, { near: 0.4 }); yield 0.7; yield* goes(a, 'tiptoe', t.at(-3.0, 1.9)); yield 0.6;
+    const { a, b } = t; a.gait('rushed'); yield a.goTo(t.at(-3.12, 0.72), { near: 0.1 }); a.gait(null); yield a.face(t.at(-1.2, -0.9)); a.act('stand_frozen', { seconds: 40 }); yield 0.9; yield b.goTo(t.at(0, -0.4), { near: 0.25 }); yield b.act('look_around', { seconds: 3.4 }); yield b.goTo(t.at(-1.6, 0.15), { near: 0.15 }); b.lookAt(a); yield b.face(a.position); b.act('hands_on_hips', { seconds: 4 }); yield 1.2; yield b.say('I can see you.'); yield 1.5; yield a.say("That's not me."); yield 1.2;
+    yield b.act('rub_chin', { seconds: 2.6 }); b.lookAt(you(t)); yield 1; b.lookAt(null); yield b.goTo(t.mark(1).at, { near: 0.4 }); yield 0.7; yield* goes(a, 'tiptoe', t.mark(0).at); yield 0.4;
   },
 };
 /** A fence of the studio is as long as the picture. */
 const IT_STOPS: Scene = {
-  title: 'It stops over there', moves: 'climb_fence dust_off', people: 2, marks: [[0, -2.7, 0], [-2.9, -0.7, 0]], most: 50, code: "yield joe.act('climb_fence', { on: fence })",
+  title: 'It stops over there', moves: 'climb_fence dust_off', people: 2, marks: [[0, -2.7, 0], [-1.7, -0.9, 20]], most: 50, code: "yield joe.act('climb_fence', { on: fence })",
   *play(t) {
-    const { a, b } = t, x = a.act('climb_fence', { on: t.with.fence }), w = (function* () { yield 1.2; b.gait('hands_behind'); yield b.goTo(t.at(-5.9, 0.5), { near: 0.4 }); yield b.goTo(t.at(-5.9, 1.9), { near: 0.4 }); yield b.goTo(t.at(-1.2, 2.3), { near: 0.3 }); b.gait(null); b.lookAt(a); yield b.face(a.position); t.keep.there = true; })(); t.keep.there = false; t.g.run(() => w); yield x; yield a.act('dust_off'); yield a.act('stand_proud', { seconds: 1.6 }); yield () => t.keep.there; a.lookAt(b); yield 0.6;
+    const { a, b } = t, x = a.act('climb_fence', { on: t.with.fence }), w = (function* () { yield 1.2; b.gait('hands_behind'); yield b.goTo(t.at(-5.9, 0.5), { near: 0.4 }); yield b.goTo(t.at(-5.9, 1.9), { near: 0.4 }); yield b.goTo(t.at(-0.55, 1.5), { near: 0.15 }); b.gait(null); b.lookAt(a); yield b.face(a.position); t.keep.there = true; })(); t.keep.there = false; t.g.run(() => w); yield x; yield a.goTo(t.at(0.4, 1.5), { near: 0.2 }); yield a.face(t.at(-0.6, -2)); yield a.act('dust_off'); yield a.act('stand_proud', { seconds: 1.6 }); yield () => t.keep.there; a.lookAt(b); yield 0.6;
     yield b.say('It stops over there.'); a.lookAt(t.at(-5.3, 0.9, 1)); yield 1.8; a.lookAt(b); yield 0.3; yield a.say('It says "climbs" in the script.'); yield 0.8; yield b.act('nod'); a.lookAt(null); b.lookAt(null); yield 0.4;
   },
 };
@@ -156,10 +156,10 @@ const FOUR_WALLS: Scene = {
 };
 /** It nearly kills him. Then somebody comes and fetches it. */
 const EMPTY: Scene = {
-  title: 'Mind your back', moves: 'lift_heavy aching_back lift_box', people: 2, marks: [[0.1, -0.85, 0], [3.0, -0.8, 100]], most: 60, code: "yield joe.act('lift_heavy', { on: box })",
+  title: 'Mind your back', moves: 'lift_heavy aching_back lift_box', people: 2, marks: [[0.1, -0.85, 0], [-3.7, 0.5, -90]], most: 60, code: "yield joe.act('lift_heavy', { on: box })",
   ready(t) { thing(t, 'carton', 'cardboard_box', t.at(0.1, -0.15), 0); },
   *play(t) {
-    const { a, b } = t, on = t.keep.carton; yield a.act('lift_heavy', { on }); yield 0.2; const hurts = a.act('aching_back', { seconds: 4 }); yield 1; yield b.act('lift_box', { on }); a.lookAt(b); yield 0.5; b.lookAt(a); yield b.say('They are empty.'); yield 0.6; b.lookAt(null); const x = b.goTo(t.at(3.0, -0.8), { near: 0.4 }); yield hurts; yield 1.2; a.lookAt(you(t)); yield 1.2; a.lookAt(null); yield x;
+    const { a, b } = t, on = t.keep.carton; yield a.act('lift_heavy', { on }); yield 0.2; yield* goes(a, 'aching', t.at(0.3, -0.3), 0.2); yield a.face(t.at(-1.6, -1)); const hurts = a.act('aching_back', { seconds: 5 }); yield 0.6; yield b.act('lift_box', { on }); a.lookAt(b); yield 0.4; b.lookAt(a); yield b.say('They are empty.'); yield 0.6; b.lookAt(null); const x = b.goTo(t.mark(1).at, { near: 0.4 }); yield hurts; yield 0.8; a.lookAt(you(t)); yield 1.4; a.lookAt(null); yield x;
   },
 };
 /** The director is satisfied. */
@@ -180,5 +180,5 @@ const WHO_BRINGS_THE_FOOD: Scene = {
 export const HOUSE: Record<string, readonly Scene[]> = {
   sofa: [LISTENING, HOME], armchair: [I_CANT_SEE], picture_wall: [BETTER_BEFORE], living_window: [A_WALL_HERE], porch_seat: [NOTHING_IN_IT],
   kitchen_table: [CAREFUL, JUST_WHAT_I_WANTED], kitchen_block: [DID_IT_SUFFER], stove: [FOR_THE_CREW], fridge: [NOTHING_NEW], kitchen_floor: [CRUMBS], kitchen_drawers: [DO_NOT_ERASE], sink: [EARLY_TODAY], back_door: [STILL_THERE],
-  front_door: [IT_WAS_OPEN], garden_table: [WHO_BRINGS_THE_FOOD], lawn: [NEARLY_DONE], clothes_line: [NOT_MINE], front_fence: [IT_STOPS], letter_box: [FOUR_WALLS], driveway: [EMPTY], house_monitor: [PERFECT],
+  front_door: [IT_WAS_OPEN], garden_table: [WHO_BRINGS_THE_FOOD], lawn: [NEARLY_DONE], clothes_line: [NOT_ME], front_fence: [IT_STOPS], letter_box: [FOUR_WALLS], driveway: [EMPTY], house_monitor: [PERFECT],
 };

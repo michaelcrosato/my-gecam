@@ -1,5 +1,5 @@
 {
- "source": "bc23added805",
+ "source": "5de130472831",
  "told": true,
  "lines": [
   {
@@ -18,24 +18,6 @@
    "voice": "woman_reporter",
    "how": "calm",
    "text": "\"The.\"",
-   "named": true
-  },
-  {
-   "voice": "woman",
-   "how": "calm",
-   "text": "38",
-   "named": true
-  },
-  {
-   "voice": "woman",
-   "how": "calm",
-   "text": "39",
-   "named": true
-  },
-  {
-   "voice": "woman",
-   "how": "calm",
-   "text": "40",
    "named": true
   },
   {
@@ -72,12 +54,6 @@
    "voice": "man",
    "how": "calm",
    "text": "Allow me.",
-   "named": true
-  },
-  {
-   "voice": "woman",
-   "how": "calm",
-   "text": "And Stage 5?",
    "named": true
   },
   {
@@ -1774,12 +1750,6 @@
    "named": true
   },
   {
-   "voice": "man_british",
-   "how": "calm",
-   "text": "Stage 5?",
-   "named": true
-  },
-  {
    "voice": "man_southern",
    "how": "calm",
    "text": "Stand back.",
@@ -2517,6 +2487,36 @@
    "how": "loud",
    "text": "Everybody who died this morning is needed again at four.",
    "radio": "megaphone"
+  },
+  {
+   "voice": "woman",
+   "how": "calm",
+   "text": "Thirty-eight.",
+   "named": true
+  },
+  {
+   "voice": "woman",
+   "how": "calm",
+   "text": "Thirty-nine.",
+   "named": true
+  },
+  {
+   "voice": "woman",
+   "how": "calm",
+   "text": "Forty.",
+   "named": true
+  },
+  {
+   "voice": "woman",
+   "how": "calm",
+   "text": "And Stage Five?",
+   "named": true
+  },
+  {
+   "voice": "man_british",
+   "how": "calm",
+   "text": "Stage Five?",
+   "named": true
   }
  ],
  "cast": {

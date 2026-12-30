@@ -46,7 +46,7 @@ const THIS_ONE_IS_MINE: Scene = {
   title: 'This one is mine', moves: 'refuse pat_pockets glance_about sneak_comic', people: 2, cast: ['man_checked_shirt', 'man_grey_jacket'], marks: [[0.42, -0.02, 8], [-0.5, 0.0, -10]], code: "yield joe.act('pat_pockets')",
   *play(t) {
     const { a, b } = t; a.lookAt(b); b.lookAt(a); yield a.say('This one is mine.'); void b.act('refuse'); yield 0.6; yield b.say('No, no. Mine.'); a.lookAt(null); b.lookAt(null); const x = a.act('pat_pockets', { speed: 1.25 }); yield 0.7; yield* t.both(b.act('pat_pockets', { speed: 1.25 }), x); yield 0.3; a.lookAt(b); b.lookAt(a); yield 1.2; a.lookAt(null); b.lookAt(null);
-    yield a.act('glance_about', { speed: 1.2 }); yield both(t, goes(a, 'sneak', t.at(-2.3, -1.0)), (function* () { yield 0.35; yield* goes(b, 'sneak', t.at(-2.9, -0.3)); })());
+    void a.act('glance_about', { speed: 1.35 }); yield 3.4; a.stop(); yield both(t, goes(a, 'sneak', t.at(-2.3, -1.0)), (function* () { yield 0.35; yield* goes(b, 'sneak', t.at(-2.9, -0.3)); })());
   },
 };
 /** He has seen it in every Western. In none of them did one see how often they did it. */
@@ -88,7 +88,7 @@ const THE_LAST_ONE: Scene = {
 const BEST_OF_THREE: Scene = {
   title: 'Best of three', moves: 'arm_wrestle show_muscles shake_arms', people: 2, cast: ['woman_wool_coat', 'lumberjack'], marks: [[1.4, 0.25, 55], [-0.1, 2.25, 200]], code: "yield june.act('arm_wrestle', { with: joe, on: table })",
   *play(t) {
-    const { a, b } = t; a.lookAt(b); b.lookAt(a); yield b.act('show_muscles'); yield 0.4; yield b.say('Ready, ma\'am?'); yield 0.3; yield a.act('arm_wrestle', { with: b, on: t.with.table }); yield 0.5; b.lookAt(a); yield b.act('shake_arms', { seconds: 2.5 }); yield b.say('I was not ready.'); a.lookAt(b); yield 0.8; yield a.say('Other arm?'); yield 0.7; b.lookAt(null); yield b.act('no_harm'); yield 0.4;
+    const { a, b } = t; a.lookAt(b); b.lookAt(a); yield b.act('show_muscles'); yield 0.4; yield b.say('Ready, ma\'am?'); yield 0.3; yield a.act('arm_wrestle', { with: b, on: t.with.table }); yield 0.5; b.lookAt(a); yield b.act('shake_arms', { seconds: 1.4 }); yield b.say('I was not ready.'); a.lookAt(b); yield 0.8; yield a.say('Other arm?'); yield 0.5; b.lookAt(null); yield b.act('no_harm'); yield 0.2;
   },
 };
 /** He asks for it. That is the beautiful thing about this profession. */
@@ -197,7 +197,7 @@ const WET_PAINT: Scene = {
 const RESPECT: Scene = {
   title: 'Respect', moves: 'toprock breakdance locking cossack_dance bow', people: 3, cast: ['man_track_jacket', 'man_hood_up', 'grandfather'], marks: [[0.95, 0.15, 5], [-0.95, 0.15, -5], [-3.6, 0.9, 90]], most: 50, code: "yield joe.act('breakdance')",
   *play(t) {
-    const { a, b, c } = t, mid = t.at(-0.05, 1.05); c.hold('walking_stick'); c.gait('stick'); b.lookAt(a); void b.act('dance_easy', { seconds: 30 }); void a.act('toprock', { seconds: 2.4 }); yield 2.5; yield a.act('breakdance'); a.lookAt(b); yield 0.2; b.lookAt(null); const comes = c.goTo(mid, { near: 0.12 }); void b.act('locking', { seconds: 4.2 }); yield 4.3; b.lookAt(a); yield comes; yield 0.4; c.gait(null); yield c.face(b); a.lookAt(c); b.lookAt(c); yield 0.6; yield c.handTo(b); yield () => !!b.holding('right') || !!b.holding('left'); yield c.face(t.turn(0)); yield 0.3; yield c.act('cossack_dance', { seconds: 3.4 }); yield 0.4; yield c.face(b); yield b.handTo(c); yield () => !!c.holding('right') || !!c.holding('left'); yield 0.3; c.gait('stick');
+    const { a, b, c } = t, mid = t.at(-0.05, 1.05); c.hold('walking_stick'); c.gait('stick'); b.lookAt(a); void b.act('dance_easy', { seconds: 30 }); void a.act('toprock', { seconds: 2.4 }); yield 2.5; const spins = a.act('breakdance'); yield 5.2; const comes = c.goTo(mid, { near: 0.12 }); yield spins; a.lookAt(b); yield 0.2; b.lookAt(null); void b.act('locking', { seconds: 3.6 }); yield 3.7; b.lookAt(a); yield comes; yield 0.4; c.gait(null); yield c.face(b); a.lookAt(c); b.lookAt(c); yield 0.6; yield c.handTo(b); yield () => !!b.holding('right') || !!b.holding('left'); yield c.face(t.turn(0)); yield 0.3; yield c.act('cossack_dance', { seconds: 2.9 }); yield 0.4; yield c.face(b); yield b.handTo(c); yield () => !!c.holding('right') || !!c.holding('left'); yield 0.3; c.gait('stick');
     yield both(t, (function* () { yield c.goTo(t.at(3.4, 1.0), { near: 0.3 }); yield 0.3; c.gait(null); })(), (function* () { yield 1.0; yield* t.both(a.act('bow'), b.act('bow')); })());
   },
 };
