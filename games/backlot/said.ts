@@ -369,6 +369,7 @@ export const SAID: readonly (readonly [text: string, voice: string, mood: any, l
   ["That was a save.","woman_young","calm",false,false],
   ["That was our train.","man_japanese","calm",false,false],
   ["That was the last one.","woman_reporter","calm",false,false],
+  ["That was the neighbour.","old_man_slow","calm",false,false],
   ["That was the punch bag.","old_man_slow","calm",false,false],
   ["That was very real.","pilot","calm",false,false],
   ["That will hold.","man_southern","calm",false,false],
@@ -475,6 +476,7 @@ export const SAID: readonly (readonly [text: string, voice: string, mood: any, l
   ["You have it.","man_british","calm",false,false],
   ["You have not seen me.","woman_british","calm",false,false],
   ["You start Monday.","man_deep","calm",false,false],
+  ["You were snoring.","woman_young","calm",false,false],
   ["Your turn.","man_southern","calm",false,false],
   ["Zombies are Thursday.","woman","calm",false,false],
 ];

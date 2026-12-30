@@ -112,9 +112,11 @@ export function whim(p: Person, g: Game, r: Random, ran = 0): readonly [act: str
 }
 
 const MOODS: Record<string, string> = { scared: 'cower, shiver or wait', afraid: 'cower, shiver or wait', angry: 'pace or guard', sad: 'sit or stand', happy: 'talk or cheer', tired: 'sit or lean', calm: 'stand', hurt: 'sit or lie', drunk: 'stand' };
-export const habit = (name: string, p: Person, g: Game): Habit => {
+export const habit = (name: string, p: Person, g: Game, where = 'people.add'): Habit => {
   told.set(p, name);
-  if (!(name in HABITS) && !(name in ACTS) && MOODS[name]) fail('people.add', `"${name}" is a mood, not something to do`, `write mood: '${name === 'afraid' ? 'scared' : name}', and perhaps doing: ${MOODS[name].split(/, | or /).filter((h) => h in HABITS).map((h) => `'${h}'`).join(' or ') || "'stand'"}. All things to do: ${Object.keys(HABITS).join(' ')}.`);
+  if (!(name in HABITS) && !(name in ACTS) && MOODS[name]) fail(where, `"${name}" is a mood, not something to do`, `write mood: '${name === 'afraid' ? 'scared' : name}', and perhaps doing: ${MOODS[name].split(/, | or /).filter((h) => h in HABITS).map((h) => `'${h}'`).join(' or ') || "'stand'"}. All things to do: ${Object.keys(HABITS).join(' ')}.`);
   if (!(name in HABITS) && name in ACTS) return busy(name, ACTS[name].stays ? {} : ACTS[name].loops ? { on: [6, 14], off: [2, 6] } : { on: [2.5, 4], off: [3, 9] })(p, g); // every act does as well: again and again, with pauses
-  return choose('people.add', 'thing to do', name, HABITS, 'It is the `doing` option; every `act` name does as well.')(p, g);
+  return choose(where, 'thing to do', name, HABITS, 'It is what somebody is `doing`; every `act` name does as well.')(p, g);
 };
+/** What he has been told to do for good. */
+export const doingOf = (p: Person): string | null => told.get(p) ?? null;

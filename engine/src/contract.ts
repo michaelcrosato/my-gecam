@@ -160,6 +160,8 @@ export interface Person {
   flee(from: Target, o?: { until?: number; speed?: number }): Done;
   /** Drops every order and act. A mind (`fight`, `fear`) goes on: `peace()` ends that. */
   stop(): void;
+  /** What he does until told otherwise, as in `add`: `joe.doing = 'patrol'`. He begins at once; whatever he is asked for later goes before it, and he comes back to it afterwards. null: he just stands there again. */
+  doing: string | null;
   /** Eyes, head and shoulders follow it; what is behind them they turn to by the short way, no further than they must. null lets the eyes wander. */
   lookAt(what: Target | Place | null): void;
   /** Turns there: degrees, a place, or whatever has one (the player, a person, a vehicle, an object). On `g.player.person` it turns the player. */

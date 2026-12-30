@@ -25,7 +25,7 @@ import { Ball, flight, type Goal } from './ball.ts';
 import type { Clip } from './clips.ts';
 import { mouthOf } from './face.ts';
 import type { Pace } from './gait.ts';
-import { due, lively, whim } from './habits.ts';
+import { doingOf, due, habit, lively, whim } from './habits.ts';
 import { Handling, movingOf } from './handle.ts';
 import { atWindow, windowBetween } from './atwindow.ts';
 import { Handover, type Way } from './handover.ts';
@@ -877,6 +877,9 @@ export class Person implements Contract {
   /** Ends `fight`, `fear` or `stalk` from outside: lowers the weapon, stands easy, takes orders again. */
   peace(): void { this.mind?.end(); this.mind = null; this.aimAt(null); this.ready = 0; this.strafing = null; this.body.duck = this.low ? 1 : 0; this.gait(null); if (this.able) this.stop(); this.mood = 'calm'; }
   habitEnds(): void { this.habit?.end(); this.habit = null; }
+  /** What he does until told otherwise, as in g.people.add: he begins at once. Whatever he is asked for later goes before it, and he comes back to it afterwards; null: he just stands there again. */
+  get doing(): string | null { return this.habit && !(this.habit instanceof Interview) ? doingOf(this) : null; }
+  set doing(name: string | null) { this.mine('person.doing'); if (name !== null) this.free('doing'); else if (!this.habit) return; this.habitEnds(); if (this.able) this.stop(); if (name !== null && this.alive && !follows(this.g)) this.habit = habit(name, this, this.g, 'person.doing'); }
   /** Walks to a seat and sits down on it. A sofa or chair is faced away from by itself. */
   sit(on: Object3D | Place, facing?: Facing): Done {
     if (!this.able) return FINISHED; const p = isPlace(on) ? this.g.world.point(on) : (on as Object3D).getWorldPosition(new Vector3()); return this.sitOn(p, facing !== undefined ? this.g.world.heading(facing, p) : isPlace(on) ? this.heading : 180 - ((on as Object3D).rotation.y * 180) / Math.PI, 'sit');
