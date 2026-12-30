@@ -196,6 +196,7 @@ describe('acts that need a thing', () => {
     l.run(0.5); assert.equal(p.doing, null); p.act('arms_folded', { loop: true }); l.run(1); p.doing = 'wander'; assert.equal(p.doing, 'wander'); assert.ok(far(12) > 1.5, 'he does not wait until he has folded his arms long enough');
     const there = p.goTo([5, 5]); l.run(12); assert.ok(there.done && Math.hypot(p.position.x - 5, p.position.z - 5) < 9); assert.ok(far(24) > 1.5, 'and goes on afterwards'); p.doing = null; assert.equal(p.doing, null); l.run(0.6); assert.ok(far(20) < 0.4, 'he stands there again');
     assert.throws(() => { p.doing = 'juggle_cats'; }, /person\.doing/);
+    p.doing = 'read'; l.run(4); assert.equal(p.busy, 'read'); const away = p.goTo([p.position.x + 2, p.position.z]); l.run(8); assert.ok(away.done); assert.equal(p.busy, 'read', 'what has no pauses goes on afterwards as well');
   });
   test('position puts somebody somewhere else at once', () => { const l = lab(5), p = l.people.add('man_denim_jacket', { at: [0, 0], doing: 'stand' }); l.run(1); p.position.copy(l.g.world.point([3, -2])); l.run(0.5); assert.ok(flat(p.position, { x: 3, z: -2 }) < 0.05); p.position.set(-4, 0, 1); l.run(0.5); assert.ok(flat(p.position, { x: -4, z: 1 }) < 0.05); });
 });
