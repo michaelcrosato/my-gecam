@@ -1,0 +1,6 @@
+import type { Scene } from '../director.ts';
+
+/** In by the door: hand on the handle, head under the roof, legs over the sill, and shut. And out again. */
+export const IN_AND_OUT: Scene = { title: 'Getting in, getting out', moves: 'get_in get_out', people: 1, code: "yield joe.ride(car)", most: 40, *play(t) { const { car } = t.with; yield t.a.ride(car); yield 2.6; t.a.lookAt(t.g.player as any); yield 1.2; t.a.lookAt(null); yield t.a.ride(null); yield 0.6; } };
+export const BOTH: Scene = { title: 'You drive', moves: 'ride_along get_in', people: 2, code: "june.ride(car, 'passenger')", most: 46, *play(t) { const { car } = t.with, x = t.a.ride(car); yield 1.1; const y = t.b.ride(car, 'passenger'); yield x; yield y; yield 1; t.a.lookAt(t.b); t.b.lookAt(t.a); yield 2; t.a.lookAt(null); t.b.lookAt(null); const p = t.b.ride(null); yield 0.6; yield t.a.ride(null); yield p; yield 0.5; } };
+export const IN_THE_BACK: Scene = { title: 'The star arrives', moves: 'get_in_back', people: 1, code: "yield joe.ride(car, 'back_right')", most: 40, *play(t) { const { car } = t.with; yield t.a.ride(car, 'back_right'); yield 2; yield t.a.ride(null); t.a.lookAt(t.g.player as any); yield t.a.act('wave'); t.a.lookAt(null); } };

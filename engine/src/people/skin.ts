@@ -23,6 +23,13 @@ function headOf(p: Prototype): Float32Array {
   heads.set(p, r); return r;
 }
 
+/** How a hat has to go round a head, hair and all, above a height (metres over its joint, on somebody 1.80 m tall): half its width, half its depth, its middle before the joint, and the top of it. Metres of this body. */
+export function crownOf(p: Prototype, from: number): { wide: number; deep: number; z: number; top: number } {
+  const r = headOf(p), s = p.hip / 0.93; let wide = 0, front = -1, back = 1, top = 0;
+  for (let j = 0; j < ROWS; j++) for (let i = 0; i < COLS; i++) { const e = (j / (ROWS - 1) - 0.5) * Math.PI, a = (i / COLS) * 2 * Math.PI, l = r[j * COLS + i], y = MID[1] * s + Math.sin(e) * l; if (y < from * s) continue; const z = MID[2] * s + Math.cos(e) * Math.cos(a) * l; wide = Math.max(wide, Math.abs(Math.cos(e) * Math.sin(a) * l)); front = Math.max(front, z); back = Math.min(back, z); top = Math.max(top, y); }
+  return { wide, deep: (front - back) / 2, z: (front + back) / 2, top };
+}
+
 /** What of a hand touches: joints of its fingers with the flesh round them, and so far beyond the joint along the last bone; and points of the palm: along the fingers, out of the palm. Metres on somebody 1.80 m tall. */
 const FINGERS: readonly (readonly [joint: string, thick: number, past: number])[] = [['IndexProximal', 0.012, 0], ['MiddleProximal', 0.012, 0], ['LittleProximal', 0.011, 0], ['IndexIntermediate', 0.0095, 0], ['MiddleIntermediate', 0.0095, 0], ['LittleIntermediate', 0.008, 0], ['IndexDistal', 0.008, 0], ['MiddleDistal', 0.008, 0], ['LittleDistal', 0.007, 0], ['IndexDistal', 0.007, 0.018], ['MiddleDistal', 0.007, 0.018], ['RingDistal', 0.007, 0.018], ['LittleDistal', 0.006, 0.016], ['ThumbDistal', 0.01, 0], ['ThumbDistal', 0.009, 0.018]];
 const PALM: readonly (readonly [along: number, off: number, thick: number])[] = [[0.045, 0.004, 0.02], [0.075, 0.002, 0.018]], N = FINGERS.length + PALM.length;
@@ -67,7 +74,9 @@ function gap(b: Body, side: Side, what: Bare, by: V3, out: V3): number {
   const l = Math.hypot(out[0], out[1], out[2]) || 1; for (let q = 0; q < 3; q++) out[q] /= l; return best;
 }
 /** So near a hand is drawn to the skin wholly, and from here on not at all: there the recording has it on its way. Skin gives a little. */
-const NEAR = 0.1, FAR = 0.17, SOFT = 0.004, by3 = new Float64Array(3), o3 = new Float64Array(3), at3 = new Float64Array(3), turn4 = new Float64Array(4), NOWHERE = new Float64Array(3);
+const NEAR = 0.1, FAR = 0.17, SOFT = 0.004, by3 = new Float64Array(3), o3 = new Float64Array(3), at3 = new Float64Array(3), turn4 = new Float64Array(4), NOWHERE = new Float64Array(3), outs = new WeakMap<Body, Record<string, V3>>();
+/** So fast a hand is moved out of the body, or back to where the recording has it, metres a second: a hand that goes straight through a head in the recording would jump from one side of it to the other. */
+const QUICK = 2.4;
 /** By how much a hand has to go so that what of it is nearest lies on the skin, in `out`. False: nothing to do. `draws`: also when it is short of it, not only when it is inside. */
 export function toSkin(b: Body, side: Side, what: Bare, draws: boolean, out: V3): boolean {
   const P = b.sk.P, h = J[side + 'Hand'] * 3, m = J.head * 3; if (what === 'head' && Math.hypot(P[h] - P[m], P[h + 1] - P[m + 1], P[h + 2] - P[m + 2]) > 0.42) return false; gather(b, side); by3.fill(0); let share = 1;
@@ -78,6 +87,7 @@ export function toSkin(b: Body, side: Side, what: Bare, draws: boolean, out: V3)
   out.set(by3); return true;
 }
 /** Moves a hand out of the body it belongs to, turned as it is, by `w`: whatever put it there did not know how stout this one is. */
-export function keepOut(b: Body, side: Side, what: Bare, w = 1): void {
-  if (w < 0.01 || !toSkin(b, side, what, false, at3)) return; const j = J[side + 'Hand'], { P, Q } = b.sk; for (let i = 0; i < 3; i++) at3[i] = P[j * 3 + i] + at3[i] * w; for (let i = 0; i < 4; i++) turn4[i] = Q[j * 4 + i]; b.put(side, at3, turn4, NOWHERE, 0, 1);
+export function keepOut(b: Body, side: Side, what: Bare, w = 1, dt = 1): void {
+  if (w < 0.01 || !toSkin(b, side, what, false, at3)) at3.fill(0); let all = outs.get(b); if (!all) outs.set(b, (all = {})); const by = (all[side + what] ??= new Float64Array(3)), far = Math.hypot(at3[0] - by[0], at3[1] - by[1], at3[2] - by[2]), k = far > 1e-6 ? Math.min(1, (QUICK * dt) / far) : 1; let any = 0; for (let i = 0; i < 3; i++) { by[i] += (at3[i] - by[i]) * k; any += Math.abs(by[i]); at3[i] = by[i]; } if (any < 1e-4) return;
+  const j = J[side + 'Hand'], { P, Q } = b.sk; for (let i = 0; i < 3; i++) at3[i] = P[j * 3 + i] + at3[i] * w; for (let i = 0; i < 4; i++) turn4[i] = Q[j * 4 + i]; b.put(side, at3, turn4, NOWHERE, 0, 1);
 }

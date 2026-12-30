@@ -13,6 +13,10 @@ function skin(b: Body, c: Clip, t: number, x: number, z: number, yaw: number): F
   for (let i = 0; i < n; i++) { let X = 0, Y = 0, Z = 0, own = 0; for (let k = 0; k < 4; k++) { const w = W[i * 4 + k]!; if (!w) continue; const j = J[i * 4 + k]!, m = j * 12; if (TRUNK[j]) own += w; const a = P[i * 3]!, d = P[i * 3 + 1]!, e = P[i * 3 + 2]!; X += w * (M[m]! * a + M[m + 3]! * d + M[m + 6]! * e + M[m + 9]!); Y += w * (M[m + 1]! * a + M[m + 4]! * d + M[m + 7]! * e + M[m + 10]!); Z += w * (M[m + 2]! * a + M[m + 5]! * d + M[m + 8]! * e + M[m + 11]!); } if (own < 0.6) { out[i * 3 + 1] = -9; continue; } X *= sx; Z *= sx; out[i * 3] = x + X * co + Z * si; out[i * 3 + 1] = Y * sy; out[i * 3 + 2] = z - X * si + Z * co; }
   return out;
 }
+/** Which way somebody who lies there lies, from the hips to the head, in the room of his recording: radians to the left of its own ahead. */
+export function lengthwise(b: Body, c: Clip, t: number, mirror: boolean): number {
+  const sk = new Skeleton80(b.proto.rest), h = JOINTS.indexOf('neck') * 3; q4.fill(0); c.sample(t, 1, q4); sk.q.set(q4); sk.hips.fill(0); c.hips(t, 1, b.proto.hip, sk.hips); sk.solve(); return Math.atan2((sk.P[h]! - sk.P[0]!) * (mirror ? -1 : 1), sk.P[h + 2]! - sk.P[2]!);
+}
 /** How far the hands of the one are from the hands of the other at a second of the recordings, metres. */
 export function between(a: Body, ca: Clip, b: Body, cb: Clip, q: Spots, t: number): number {
   const mid = (B: Body, c: Clip, x: number, z: number, yaw: number): [number, number] => { const sk = new Skeleton80(B.proto.rest), h = [0, 0]; q4.fill(0); c.sample(t, 1, q4); sk.q.set(q4); sk.hips.fill(0); c.hips(t, 1, B.proto.hip, sk.hips); sk.solve(); for (const s of HANDS) { h[0]! += (sk.P[s * 3]! * B.scale[0]) / 2; h[1]! += (sk.P[s * 3 + 2]! * B.scale[0]) / 2; } return [x + h[0]! * Math.cos(yaw) + h[1]! * Math.sin(yaw), z - h[0]! * Math.sin(yaw) + h[1]! * Math.cos(yaw)]; };

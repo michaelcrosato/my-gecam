@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { carOn } from './cars.ts';
+import { dining, home } from './home.ts';
 import { Door } from '../../engine/src/place/buildings/doors.ts';
 import { type Move, MOVES } from '../../engine/src/people/moves/index.ts';
 
@@ -10,7 +11,7 @@ export const CASTING: Record<string, { id: string; at: [number, number]; facing:
 };
 export const codeOf = (name: string, m: Move = MOVES[name]!): string => m.code ?? (/partner/.test(m.needs ?? '') ? `yield june.act('${name}', { with: joe })` : `yield joe.act('${name}')`);
 /** The names a line uses. */
-export const namesIn = (code: string): string[] => [...new Set([...code.matchAll(/\b([a-z]\w*)\b(?!\s*:)(?=[.),;\]}\s]|$)/g)].map((m) => m[1]!))];
+export const namesIn = (code: string): string[] => [...new Set([...code.replace(/'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"/g, "''").matchAll(/(?<![.\w$])([a-z]\w*)\b(?!\s*:)(?=[.),;\]}\s]|$)/g)].map((m) => m[1]!))];
 /** Makes a sequence of a line of code: `yield` waits, as in g.run. */
 export function sequence(code: string, env: Record<string, unknown>): () => Generator {
   const keys = Object.keys(env), Made = Object.getPrototypeOf(function* () {}).constructor as new (...a: string[]) => (...a: unknown[]) => Generator, fn = new Made(...keys, `${code};`); return () => fn(...keys.map((k) => env[k]));
@@ -20,14 +21,18 @@ export const block = (w: number, h: number, d: number, color: string): THREE.Mes
 /** Puts what a movement needs on the bare stage, and gives it its name for the line of code. */
 export function furnish(g: any, m: Move, used: ReadonlySet<string>, env: Record<string, unknown>): THREE.Object3D[] {
   const all: THREE.Object3D[] = [], needs = new Set((m.needs ?? '').split(' ')), put = (o: THREE.Object3D, at: [number, number, number], name?: string): THREE.Object3D => { g.world.add(o, { at }); all.push(o); if (name) env[name] = o; return o; }, wants = (n: string): boolean => needs.has(n) || used.has(n);
-  if (used.has('chair') || (needs.has('seat') && !used.has('stool') && !used.has('sofa') && !used.has('bench'))) put(block(0.46, 0.46, 0.46, '#7a5030'), used.has('chair') ? [-0.9, 0, -0.9] : [0, 0, -0.55], 'chair');
+  if (needs.has('seat') && needs.has('table') && !['chair', 'chair2', 'stool', 'sofa', 'bench'].some((n) => used.has(n))) dining(put); else if (used.has('chair') || (needs.has('seat') && !used.has('stool') && !used.has('sofa') && !used.has('bench'))) put(block(0.46, 0.46, 0.46, '#7a5030'), used.has('chair') ? [-0.9, 0, -0.9] : [0, 0, -0.55], 'chair');
+  if (used.has('chair2')) { // two who sit across a small table from each other
+    for (const c of all.splice(0)) g.world.remove(c); put(block(0.46, 0.46, 0.46, '#7a5030'), [0, 0, 0], 'chair').rotation.y = Math.PI; put(block(0.46, 0.46, 0.46, '#7a5030'), [0, 0, -1.35], 'chair2'); put(block(0.6, 0.74, 0.5, '#6a4a30'), [0, 0, -0.675], 'table');
+  }
+  if (used.has('stretcher')) put(block(0.56, 0.12, 2.1, '#8a8f7a'), [0.2, 0, -1.6], 'stretcher');
   if (used.has('stool')) put(block(0.34, 0.72, 0.34, '#7a5030'), [-0.8, 0, -0.8], 'stool'); if (used.has('sofa') || used.has('bench')) { const s = put(block(1.8, 0.44, 0.7, '#5b4a6a'), [-0.9, 0, -1]); env.sofa = env.bench = s; } if (wants('bed')) put(block(1.4, 0.5, 2, '#8a8f9a'), [-1.3, 0, -0.6], 'bed');
-  if (wants('table')) put(block(1.1, 0.74, 0.6, '#6a4a30'), [0, 0, 0.62], 'table'); if (wants('counter')) put(block(2.2, 1.05, 0.5, '#5a3a28'), [0, 0, 0.72], 'counter'); if (wants('rail')) put(block(2, 1.0, 0.08, '#555555'), [0, 0, 0.7], 'rail'); if (wants('wall') || wants('window')) put(block(4, 2.6, 0.15, '#8a8578'), [0, 0, needs.has('wall') && m.leans ? -0.55 : 0.75], 'wall');
+  if (wants('table') && !used.has('chair2') && !env['table']) put(block(1.1, 0.74, 0.6, '#6a4a30'), [0, 0, 0.62], 'table'); if (wants('counter')) put(block(2.2, 1.05, 0.5, '#5a3a28'), [0, 0, 0.72], 'counter'); if (wants('rail')) put(block(2, 1.0, 0.08, '#555555'), [0, 0, 0.7], 'rail'); if (wants('wall') && !used.has('window')) put(block(4, 2.6, 0.15, '#8a8578'), [0, 0, needs.has('wall') && m.leans ? -0.55 : 0.75], 'wall');
   if (wants('stairs')) { // drawn as steps, walked on as a slope, like those of the engine's houses
     for (let i = 0; i < 6; i++) { const s = block(1.4, 0.17 * (i + 1), 0.3, '#777777'); s.position.set(0, 0, 1 + i * 0.3); g.scene.add(s); all.push(s); } put(block(1.4, 1.02, 1.2, '#777777'), [0, 0, 3.25]); const L = Math.hypot(1.8, 1.02), ramp = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.1, L).translate(0, -0.05, 0).rotateX(-Math.atan2(1.02, 1.8)), new THREE.MeshStandardMaterial()); g.world.add(ramp, { at: [0, 0.51, 1.75] }); ramp.visible = false; g.world.flights.push({ of: ramp.parent ?? g.scene, foot: new THREE.Vector3(0, 0, 0.85), dir: new THREE.Vector3(0, 0, 1), wide: 1.4, run: 0.3, rise: 0.17, n: 6 }); env.stairs = { top: new THREE.Vector3(0, 1.02, 3.3), foot: new THREE.Vector3(0, 0, 0.3) }; }
   if (wants('door') && !needs.has('car')) { env.door = doorway(g, 0, m.at === 'moving' || used.has('door') ? -1.7 : 0.72, /\bpulls? a door|holds the door/.test(m.about), all); }
   if (needs.has('car')) env.car = carOn(g, (m as { car?: string }).car ?? 'sedan_us', [0, -3.2], 90, all);
-  if (used.has('box')) put(block(0.42, 0.34, 0.34, '#a07a4a'), [0.1, 0, 0.75], 'box'); return all;
+  if (used.has('box')) put(block(0.42, 0.34, 0.34, '#a07a4a'), [0.1, 0, 0.75], 'box'); home(g, m, used, env, all, put); return all;
 }
 /** A wall with a real door in it, 0.8 m wide, that opens away from the south side (or towards it: `towards`): right looks are the browser's business. */
 export function doorway(g: any, x: number, z: number, towards: boolean, all: THREE.Object3D[], o: { hinge?: 'left' | 'right'; locked?: boolean } = {}): Door {

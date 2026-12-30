@@ -30,8 +30,12 @@ export function encode(c, names, meta, tol = 1) {
     const joint = names.indexOf(c.bones[b]); if (joint < 0) continue;
     const g = (i) => c.rot.subarray((i * B + b) * 4, (i * B + b) * 4 + 4), m = Array.from(g(0));
     for (let i = 1; i < n; i++) { const q = g(i), s = q[0] * m[0] + q[1] * m[1] + q[2] * m[2] + q[3] * m[3] < 0 ? -1 : 1; for (let k = 0; k < 4; k++) m[k] += s * q[k]; }
+    // Somebody who turns over in the air goes all the way round. Told from where he stands, he would come back to it as a full circle, and there a turn vector no longer knows where it points: such a joint is told from the middle of its way.
+    { const turn = (a, b) => 2 * Math.acos(Math.min(1, Math.abs(a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3]))), l = Math.hypot(...m), mean = m.map((v) => v / l); let far = 0; for (let i = 0; i < n; i++) far = Math.max(far, turn(mean, g(i))); if (far > 2.6) { const way = [0]; for (let i = 1; i < n; i++) way.push(way[i - 1] + turn(g(i), g(i - 1))); const mid = way.findIndex((v) => v >= way[n - 1] / 2); for (let k = 0; k < 4; k++) m[k] = g(mid)[k]; } }
     const l = Math.hypot(...m), mq = m.map((v) => Math.round((v / l) * 10000)), l2 = Math.hypot(...mq), im = [-mq[0] / l2, -mq[1] / l2, -mq[2] / l2, mq[3] / l2], r = [];
-    for (let i = 0; i < n; i++) r.push(qlog(qmul(im, Array.from(g(i)))));
+    // A joint that turns by more than half a circle away from its mean goes on turning: told the short way round, the curve would leap to the other side, and the arm with it.
+    const near = (v, was) => { const long = Math.hypot(...v), by = (o) => Math.hypot(o[0] - was[0], o[1] - was[1], o[2] - was[2]), size = Math.hypot(...was), u = long > 1e-3 ? v.map((x) => x / long) : size > 1e-3 ? was.map((x) => x / size) : [1, 0, 0]; let best = v; for (const k of [-2, 2]) { const o = u.map((x) => x * (long + k * Math.PI)); if (by(o) < by(best)) best = o; } return best; };
+    const all = Array.from({ length: n }, (_, i) => qlog(qmul(im, Array.from(g(i))))), from = all.reduce((x, v, i) => (Math.hypot(...v) < Math.hypot(...all[x]) ? i : x), 0); r[from] = all[from]; for (let i = from + 1; i < n; i++) r[i] = near(all[i], r[i - 1]); for (let i = from - 1; i >= 0; i--) r[i] = near(all[i], r[i + 1]);
     const s = curve(r, TOL(c.bones[b]) * RAD * tol); if (!s && Math.abs(mq[3]) > 9999) continue;
     head.r.push([joint, s, ...mq]);
   }

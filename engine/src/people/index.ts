@@ -218,8 +218,8 @@ declare module '../contract.ts' {
 /** Good company for streets, stations and stands. */
 const CIVIL = ['man_denim_jacket', 'woman_cardigan', 'man_balding', 'woman_pink_blouse', 'man_grey_jacket', 'woman_long_hair', 'man_beige_sweater', 'woman_blue_blouse', 'man_checked_shirt', 'grandfather', 'woman_short_blond', 'man_diamond_sweater', 'man_track_jacket', 'woman_brown_jacket', 'man_afro', 'man_blue_shirt', 'woman_red_blazer', 'man_hoodie', 'man_red_top', 'man_dark_shirt', 'woman_long_cardigan', 'man_sports_jacket', 'teen_boy_striped', 'teen_girl_hoodie', 'man_black_suit', 'woman_navy_suit', 'woman_skirt_suit', 'man_white_shirt'];
 const PACKS = ['motions_rocketbox', 'motions_100style', 'motions_cmu', 'motions_quaternius'];
-/** The recordings of the catalogue. A page has only those of them that its game may play, and packs of which none is left are not in it. */
-const MORE = ['motions_more_rocketbox', 'motions_more_100style', 'motions_more_cmu', 'motions_more_aist', 'motions_more_new'];
+/** The recordings of the catalogue, a pack for every source. A page has only those of them that its game may play, and packs of which none is left are not in it. */
+const MORE = ['rocketbox', '100style', 'cmu', 'quaternius', 'harmony4d', 'robomocap', 'sam', 'deepdance', 'accad', 'parkour'].map((s) => `motions_more_${s}`);
 /** Everybody in the world who is not the player: library people, crowds, and what they know of each other. */
 export class People implements PeoplePart, Hittable {
   readonly kind = 'person';
@@ -282,7 +282,7 @@ export class People implements PeoplePart, Hittable {
   /** Is it there, or has what the game had put it into been taken away with it? */
   private there(c: Crowd): boolean { let o: Object3D = c.object; while (o.parent) o = o.parent; return o === this.g.scene; }
   /** A shot has fallen there: every crowd runs from it, on each copy of the run by itself. @internal */
-  scatter(at: Vector3): void { for (const c of this.crowds) if (this.there(c)) c.scare(at); }
+  scatter(at: Place | Vector3): void { at = this.g.world.point(at as Place); for (const c of this.crowds) if (this.there(c)) c.scare(at); }
   /** Civilians that are in the pack already, when a game does not say who is in the crowd. */
   private loaded(): string[] { const items = (this.assets.source as any).items, all = Object.keys(items).filter((id) => items[id].kind === 'person' && this.assets.has(id) && !items[id].data?.child && !/creature/.test(id)), plain = all.filter((id) => CIVIL.includes(id)); return (plain.length ? plain : all).slice(0, 12); }
   /** Grown-ups who are here already, for a player who has to have a body and was given none: everyday people first. @internal */

@@ -108,7 +108,7 @@ export class Skeleton80 {
     let nx = by * cz - bz * cy, ny = bz * cx - bx * cz, nz = bx * cy - by * cx; // axis that opens the bend when turned by a positive angle
     let now = Math.atan2(Math.hypot(nx, ny, nz), bx * cx + by * cy + bz * cz);
     const leg = LEG[a]; if (leg || now < 0.02) { axisOf(this.Q, a * 4, leg ? 1 : 0, leg ? 0 : JOINTS[a].startsWith('left') ? -1 : 1, 0, ax3); // knees bend back, elbows bring the hand forward
-      if (leg) { const k = nx * ax3[0] + ny * ax3[1] + nz * ax3[2], straight = l1 * l2 * 0.12; if (k < 0) now = -now; const f = k < 0 ? -1 : 1; nx = nx * f + ax3[0] * straight; ny = ny * f + ax3[1] * straight; nz = nz * f + ax3[2] * straight; const n = Math.hypot(nx, ny, nz) || 1; nx /= n; ny /= n; nz /= n; } // also where the recording has it a little too far through: a straight leg would flip from step to step
+      if (leg) { const k = nx * ax3[0] + ny * ax3[1] + nz * ax3[2], ox = nx, oy = ny, oz = nz, straight = l1 * l2 * 0.12, p = Math.max(0, k), s = p / (p + straight), m = p + straight - k * s; nx = nx * s + ax3[0] * m; ny = ny * s + ax3[1] * m; nz = nz * s + ax3[2] * m; const n = Math.hypot(nx, ny, nz) || 1; nx /= n; ny /= n; nz /= n; now = Math.atan2(ox * nx + oy * ny + oz * nz, bx * cx + by * cy + bz * cz); } // the straighter it is, the less the plane counts that it is bent in: a leg that is a little too far through, or bent sideways by a hair, would flip from step to step
       else { nx = ax3[0]; ny = ax3[1]; nz = ax3[2]; } }
     const want = Math.PI - Math.acos(Math.max(-1, Math.min(1, (l1 * l1 + l2 * l2 - d * d) / (2 * l1 * l2))));
     axisAngle(r4, nx, ny, nz, want - now); this.turn(b, r4);

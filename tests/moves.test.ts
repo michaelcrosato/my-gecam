@@ -1,0 +1,40 @@
+// The catalogue of movements holds to what it says: every record is complete, everything it names is there, its line of code runs on the bare stage, its recording really plays, and nobody jumps, slides or misses while it does.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { describe, test } from 'node:test';
+import { type Move, MOVES, SETS } from '../engine/src/people/moves/index.ts';
+import { searchMoves } from '../engine/src/people/moves/search.ts';
+import { SMALL } from '../engine/src/people/small.ts';
+import { check, ready } from '../tools/moves/check.ts';
+import { clips } from '../tools/moves/bench.ts';
+import { lines, NAMES } from '../tools/moves/lines.mjs';
+import { codeOf, namesIn } from '../tools/moves/stage.ts';
+import { LIBRARY } from '../tools/moves/things.ts';
+
+const all = Object.entries(MOVES), list = (s: string | undefined): string[] => (s ?? '').split(' ').filter(Boolean), recordings = (m: Move): string[] => [m.m, m.f, ...(m.then ?? []), ...(m.leaves ?? []), ...(m.ways ?? []).flat(), ...((m as { enters?: string[][] }).enters ?? []).flat(), m.duet?.m, m.duet?.f].filter((x): x is string => !!x);
+
+describe('the catalogue of movements', () => {
+  test('says of each what one sees, in its own words, and where else people look for it', () => {
+    for (const [name, m] of all) { assert.match(name, /^[a-z][a-z0-9_]*$/, name); assert.ok(m.about.length > 8 && m.about.length < 170, `${name}: about "${m.about}"`); assert.ok(list(m.also).length >= 3, `${name}: also has ${list(m.also).length} words`); assert.ok(SETS[m.set], `${name}: set ${m.set}`); const twice = list(m.also).filter((w, i, l) => l.indexOf(w) !== i); assert.ok(twice.length < 3, `${name}: also says twice: ${twice.join(' ')}`); }
+  });
+  test('names only movements, recordings and things that are there', async () => {
+    await ready(['walk']); const known = new Set([...clips.values()].flat().map((c) => c.name)), wrong: string[] = [];
+    for (const [name, m] of all) { for (const c of recordings(m)) if (!known.has(c)) wrong.push(`${name}: no recording ${c}`); for (const n of [...list(m.before), ...list(m.after), ...(m.catches ? [m.catches] : [])]) if (!MOVES[n]) wrong.push(`${name}: no movement ${n}`); if (m.thing && !LIBRARY[m.thing] && !(m.thing in SMALL)) wrong.push(`${name}: no thing ${m.thing}`); for (const n of namesIn(codeOf(name, m))) if (!NAMES.includes(n) && !/^(yield|act|const|let|true|false|null|new|held)$/.test(n) && !new RegExp(`(?:const|let) ${n}\\b`).test(codeOf(name, m))) wrong.push(`${name}: its line of code speaks of ${n}`); }
+    assert.deepEqual(wrong, []);
+  });
+  test('stands in BACKLOT line by line as it is in the records', () => { const f = path.join(import.meta.dirname, '../games/backlot/lines.ts'); assert.equal(fs.readFileSync(f, 'utf8'), lines(), 'run node tools/moves/lines.mjs'); });
+  test('finds by its own name whatever it has', () => { const lost = all.filter(([name]) => !searchMoves(name.replaceAll('_', ' '), 6).some((h) => h.name === name)).map(([n]) => n); assert.deepEqual(lost, []); });
+});
+/** What is as it is for a reason: how much more of it than usual, and why. */
+const LET: Record<string, { jolt?: number; slide?: number; sinks?: number; short?: number; why: string }> = {};
+describe('every movement on the bare stage', () => {
+  for (const set of Object.keys(SETS)) test(`${set}: runs by its line of code, plays what it names, and nothing jumps, slides or misses`, async (t) => {
+    const names = all.filter(([, m]) => m.set === set).map(([n]) => n); if (!names.length) return t.skip('nothing in it'); await ready(names); const wrong: string[] = [];
+    for (const n of names) {
+      const r = check(n), m = MOVES[n]!, l = LET[n] ?? { why: '' }; if (r.error) { wrong.push(`${n}: ${r.error.split('\n')[0]}`); continue; } if (!r.played && (m.m || m.keys) && !m.order) wrong.push(`${n}: its recording was never seen at work`);
+      if (r.jolt.by > (l.jolt ?? 3)) wrong.push(`${n}: ${r.jolt.of} jumps at ${r.jolt.at.toFixed(2)} s (${r.jolt.by.toFixed(1)})`); if (r.slide.by > (l.slide ?? 9)) wrong.push(`${n}: a foot slides ${r.slide.by.toFixed(1)} cm at ${r.slide.at.toFixed(2)} s`); if (r.short.by > (l.short ?? 12)) wrong.push(`${n}: ${r.short.of} stays ${r.short.by.toFixed(0)} cm short at ${r.short.at.toFixed(2)} s`);
+    }
+    assert.deepEqual(wrong, []);
+  });
+});

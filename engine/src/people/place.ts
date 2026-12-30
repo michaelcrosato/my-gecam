@@ -1,11 +1,13 @@
 import { Vector3 } from 'three/webgpu';
 import type { Body, Layer, Worker } from './body.ts';
 import { swing } from './keys.ts';
-import { J, N, PARENT, qmul } from './rig.ts';
+import { axisOf, J, N, PARENT, qmul } from './rig.ts';
 
 type Side = 'left' | 'right';
 /** From when to when (seconds of the recording) which hand keeps to the thing. */
 export type Along = readonly [from: number, to: number, hand: Side];
+/** Middle of the closed right hand from its wrist: that has to be where it was, whatever the size of the hand; with two hands close together on a handle a few millimetres decide where its other end goes. */
+const PALM = [-0.085, -0.036, 0.004];
 const LEAD = 0.34, TAIL = 0.36, HELP = 0.4, SIDES = ['left', 'right'] as const;
 /** The body all recordings lie on, joint by joint up to the hands, metres (library/make/people, its hips 0.895 m high). A hand that works at something goes where that body's hand went, whoever plays it. */
 const REST: Record<string, readonly [number, number, number]> = { hips: [0, 0, 0], spine: [0, 0.1203, -0.0016], chest: [0, 0.153, -0.0069], upperChest: [0, 0.1528, -0.0111], leftShoulder: [0.0728, 0.1382, -0.0039], leftUpperArm: [0.1375, -0.0313, -0.0018], leftLowerArm: [0.2858, 0, 0], leftHand: [0.2709, 0, 0], rightShoulder: [-0.0728, 0.1382, -0.0039], rightUpperArm: [-0.1375, -0.0313, -0.0018], rightLowerArm: [-0.2858, 0, 0], rightHand: [-0.2709, 0, 0] };
@@ -42,7 +44,7 @@ export class AtPlace implements Worker {
     const o = l.loop && l.clip.cut ? Math.min(0.8, (l.until - l.from) / 3) : 0, u = o ? Math.min(1, Math.max(0, (l.t - l.until + o) / o)) : 0, k = u * u * (3 - 2 * u); recorded(l, l.t, n, 1 - k); if (k > 0) recorded(l, l.t - l.until + o + l.from, n, k); // where its end goes over into its beginning
     l.clip.root(l.t, l.clip.hip, root); const yaw = b.root.rotation.y - root[2]!, c = Math.cos(yaw), s = Math.sin(yaw), [X, Y, Z] = this.spot, { P } = b.sk; this.place(this.on);
     for (const side of SIDES) { const h = n[side], x = h.at[0]! - (X ?? 0), y = h.at[1]! - (Y ?? 0), z = h.at[2]! - (Z ?? 0), m = Math.hypot(...h.turn) || 1, j = J[side + 'Hand']! * 3; for (let i = 0; i < 4; i++) h.turn[i]! /= m;
-      v.set(this.on.x + x * c + z * s, this.on.y + y, this.on.z - x * s + z * c).applyMatrix4(b.back); h.at[0] = X === null ? P[j]! : v.x; h.at[1] = Y === null ? P[j + 1]! : v.y; h.at[2] = Z === null ? P[j + 2]! : v.z; }
+      v.set(this.on.x + x * c + z * s, this.on.y + y, this.on.z - x * s + z * c).applyMatrix4(b.back); h.at[0] = X === null ? P[j]! : v.x; h.at[1] = Y === null ? P[j + 1]! : v.y; h.at[2] = Z === null ? P[j + 2]! : v.z; axisOf(h.turn, 0, PALM[0]! * (side === 'left' ? -1 : 1), PALM[1]!, PALM[2]!, way); for (let i = 0; i < 3; i++) if (this.spot[i] !== null) h.at[i]! += way[i]! * (1 / b.scale[i]! - 1); }
   }
   lean(b: Body): void { this.work(b); for (const s of SIDES) { const h = this.now[s]; if (h.w > 0.003) { const far = Math.min(HELP, b.short(s, h.at, way)); if (far > 0) b.follow(s, way, far * h.w); } } }
   hands(b: Body): void { this.work(b); for (const s of SIDES) { const h = this.now[s]; if (h.w > 0.003) b.put(s, h.at, h.turn, none, 0, h.w); } }

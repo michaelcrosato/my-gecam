@@ -79,7 +79,7 @@ const CLIPS: Record<CrowdDoing, { m: string[]; f: string[] }> = {
   walk: { m: ['m_idle_neutral_01', 'm_idle_look_around_01', 'm_gestic_talk_neutral_02', 'm_gestic_listen_neutral_01'], f: ['f_idle_neutral_01', 'f_idle_look_around_01', 'f_gestic_talk_neutral_01', 'f_gestic_listen_neutral_01'] },
   stand: { m: ['m_idle_neutral_01', 'm_idle_waiting_01', 'm_gestic_talk_neutral_02', 'm_gestic_listen_neutral_01', 'm_gestic_talk_relaxed_01', 'idle_hands_in_pockets', 'm_idle_look_around_02'], f: ['f_idle_neutral_01', 'f_idle_waiting_01', 'f_gestic_talk_neutral_01', 'f_gestic_listen_neutral_01', 'f_idle_look_around_01'] },
   cheer: { m: ['m_cheer_01', 'm_cheer_02', 'm_cheer_04', 'm_claphands_01', 'm_idle_waiting_01'], f: ['f_cheer_01', 'f_cheer_03', 'f_claphands_01', 'f_idle_waiting_01'] },
-  sit: { m: ['m_sit_chair_idle_neutral_01', 'm_sit_chair_idle_nervous_01'], f: ['f_sit_chair_idle_neutral_01'] },
+  sit: { m: ['m_sit_chair_idle_neutral_01', 'm_sit_chair_idle_nervous_01', 'own_seat_m2'], f: ['f_sit_chair_idle_neutral_01', 'own_seat_f2'] },
 };
 
 /** Many people for little: one draw per piece of clothing kind, no skeletons on the processor. */
@@ -93,7 +93,7 @@ export class Crowd {
     const tables = new Map<string, Table>(), get = (n: string) => clips.get(n)!;
     const spots = this.spread(o.count, o.doing), per = protos.map(() => [] as number[]); spots.forEach((_, i) => per[i % protos.length].push(i));
     protos.forEach((proto, k) => {
-      const list = per[k]; if (!list.length) return; if (proto.blobs && (g as any).spec?.clothes === 'notSkin') inOnePiece(proto.blobs.cloud); const f = proto.sex === 'f', names = CLIPS[o.doing][f ? 'f' : 'm'], gaits = f ? ['f_walk_neutral', 'f_run_neutral', 'f_walk_slow_01'] : ['m_walk_neutral', 'm_run_neutral', 'm_walk_stroll_01'], key = proto.blobs ? proto.id : proto.sex + proto.hip.toFixed(3);
+      const list = per[k]; if (!list.length) return; if (proto.blobs && (g as any).spec?.clothes === 'notSkin') inOnePiece(proto.blobs.cloud); const f = proto.sex === 'f', names = CLIPS[o.doing][f ? 'f' : 'm'].filter((n) => clips.has(n)), gaits = f ? ['f_walk_neutral', 'f_run_neutral', 'f_walk_slow_01'] : ['m_walk_neutral', 'm_run_neutral', 'm_walk_stroll_01'], key = proto.blobs ? proto.id : proto.sex + proto.hip.toFixed(3);
       let tb = tables.get(key); if (!tb) tables.set(key, (tb = table(proto, [...gaits, ...names].map(get))));
       const data = new Float32Array(list.length * PER * 4), kind: Kind = { proto, members: [], data, tex: floats(data, PER, list.length), table: tb, shadow: null as any, near: [], face: eyesOf(proto) };
       list.forEach((s, slot) => {

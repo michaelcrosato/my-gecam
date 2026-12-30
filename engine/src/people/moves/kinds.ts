@@ -12,7 +12,7 @@ export const SETS: Record<SetName, string> = {
 
 type Side = 'left' | 'right';
 /** How a hand closes, and what of it touches: see touch.ts. */
-export type Shape = 'tip' | 'open' | 'flat' | 'rest' | 'fist' | 'point' | 'tips' | 'tube' | 'hook' | 'shake' | 'pinch' | 'thumb' | 'knob' | 'bar' | 'pull' | 'along' | 'five' | 'two' | 'three' | 'four' | 'quote' | 'okay' | 'call' | 'bit' | 'bunch' | 'beak' | 'jaw' | 'claw';
+export type Shape = 'tip' | 'open' | 'flat' | 'rest' | 'fist' | 'point' | 'tips' | 'tube' | 'hook' | 'shake' | 'pinch' | 'thumb' | 'knob' | 'bar' | 'pull' | 'along' | 'five' | 'two' | 'three' | 'four' | 'quote' | 'okay' | 'call' | 'bit' | 'bunch' | 'beak' | 'jaw' | 'claw' | 'ell' | 'crossed';
 /**
  * Where a hand goes. On his own body: 'brow' 'eyes' 'crown' 'ear' 'cheek' 'nose' 'lips' 'chin' 'nape' 'throat' 'heart' 'shoulder' (the other one) 'elbow' (the other one) 'wrist' (the other one) 'belly' 'belt' 'hip' 'pocket' 'seam' 'back' 'thigh' 'knee'
  * 'hand' (the other one). 'skin': where and how the recording has the hand, only moved in or out until it lies on his own skin or clothes, whoever he is; 'face': the same for head and neck alone (rubbing, scratching, coughing). On the partner: 'their hand', 'their left shoulder', 'their back' ... (see THEIRS in touch.ts). 'on': what the movement is done at. 'here': where the recording has it, only the fingers close as told. Or a place before him, in arm's lengths from the shoulder of that arm: [outwards, up, ahead].
@@ -22,7 +22,7 @@ export type Spot = string | readonly [out: number, up: number, ahead: number];
  * How a hand, or what it holds, is turned and shifted: [outwards to the side of that hand, up, ahead], in the directions of the one whose hand it is. `palm` and `fingers` for the hand itself; `way`: where the end that works of what he holds points (blade, bristles, bowl
  * of the spoon), `up`: where its thumb side looks. `off`: so far beside the place, metres on somebody 1.80 m tall. `elbow`: where that one goes.
  */
-export interface Turn { readonly palm?: readonly [number, number, number]; readonly fingers?: readonly [number, number, number]; readonly way?: readonly [number, number, number]; readonly up?: readonly [number, number, number]; readonly off?: readonly [number, number, number]; readonly elbow?: readonly [number, number, number] }
+export interface Turn { readonly palm?: readonly [number, number, number]; readonly fingers?: readonly [number, number, number]; readonly way?: readonly [number, number, number]; readonly up?: readonly [number, number, number]; readonly off?: readonly [number, number, number]; readonly elbow?: readonly [number, number, number]; /** Seconds. With shape 'tip': on the whole it is at the place, and what the hand does more quickly than that stays: teeth are brushed, hair is combed. With 'free' over a table (`top`): so often its lowest point comes back down to it (`off[1]` above it: a board). */ readonly loose?: number }
 /**
  * From and to in seconds of the recording: a hand that is on something meanwhile. The recording brings it near, this closes the rest. Shape 'tip': not the hand but the end of what it holds (its `tip`, or its place of that name) goes there:
  * a cup to the 'lips', a receiver to the 'ear', a bottle to the 'other' (what the other hand holds). 'free': nowhere, only `turn` counts: a knife level over the board, a spoon down into the bowl.
@@ -62,8 +62,12 @@ export interface Duet {
   readonly takes?: readonly [at: number, hand: Side];
   /** He sits when it begins, in this act: `sit`, `sit_table`. Whoever stands is sent to the nearest seat first. */ readonly seat?: string;
   /** He goes on in this act when it is over; with `sit` he just stays seated. */ readonly then?: string;
-  /** The same for the first of the two. */ readonly own?: { readonly seat?: string; readonly then?: string };
+  /** The same for the first of the two. */ readonly own?: { readonly seat?: string; readonly then?: string; readonly lips?: readonly (readonly [from: number, to: number, on: string])[] };
   /** At this second their bodies touch, or are so many metres apart (less than nothing: pressed together). Recordings are of slim people: with this nobody ends up in the other one's coat. */ readonly near?: readonly [at: number, gap: number];
+  /** So many metres closer together than recorded, all the time: for arms that would not reach. */ readonly closer?: number;
+  /** What it is done at (`{ on: chair }`): at that second the first (a) or the other one (b) sits on it, or it stands between them (mid). */ readonly on?: readonly [who: 'a' | 'b' | 'mid', at: number];
+  /** He stays as he stands, for he knows of nothing: the first one goes to where he has to be, behind him or beside him. */ readonly keeps?: boolean;
+  /** From when to when his lips are at a place on the first (`their left cheek`, `their right ear`, `their lips`): he bends down to it, or stretches. `own.lips`: those of the first on him. */ readonly lips?: readonly (readonly [from: number, to: number, on: string])[];
   /** Set by hand over his recording, as `keys` of the act are over that of the first; places on the other one may stand in both. */ readonly keys?: Keys;
   /** How he feels meanwhile; and from when to when his eyes are shut. */ readonly mood?: string; readonly eyesShut?: readonly [from: number, to: number];
 }
@@ -75,6 +79,7 @@ export interface Act {
   ways?: readonly (readonly [m: string, f?: string])[];
   /** It may as well be done with the other hand: half and half. Not for a salute. */ sides?: boolean;
   /** Somebody who talks in this mood makes such gestures with it (`person.say`). */ says?: 'calm' | 'happy' | 'angry' | 'sad' | 'scared' | 'drunk';
+  /** Rolls, flips, stands on his hands: near the ground his body is as the recording has it, and nobody lays him flat. */ rolls?: boolean;
   /** Leaves the legs to walking and standing. */
   upper?: boolean;
   /** With `upper`: whoever only stands does it with all of his body, for that is where such recordings live: weight on the other leg, a step, bent knees. */ whole?: boolean;
@@ -129,11 +134,13 @@ export interface Act {
   /** With `pole`: its head stays on the floor, and so far from the main hand down to there it was in the recording, metres. Where it is lifted on the way back: [so far, and higher than this it was lifted]. */ floor?: number | readonly [reach: number, low: number];
   /** At this second what it is done at (`on`) goes into his hand (`hand`, or the right one); or what he holds is laid down there. Both: he puts it back where it stood. His hand finds its handle by itself. */
   takes?: number; lays?: number;
+  /** At this second what he holds goes into his pocket and is gone; or on his head, and stays there (from his head into the hand, if that one is empty). */ pockets?: number; wears?: number | readonly number[];
   keys?: Keys;
   duet?: Duet;
   /** Goes to a seat, a table, a wall ... first: what `on` may be, and what is looked for near by without it. */
   at?: 'seat' | 'moving' | 'thing' | 'place';
   /** Recorded on a seat, and he is on it still when it is over: whoever stands sits down first. 'table': with his arms on one. */ sat?: true | 'table';
+  /** How high the seat was in the recording, metres, if it was no ordinary chair (0.46): a bar stool, a kerb, a sagging sofa. 0: the floor, nothing is looked for. */ seat?: number;
   /** Other recordings of the same way to sit down, for somebody who has the chair at his side or before him: the one that fits is taken. */ enters?: readonly (readonly [m: string, f?: string])[];
   /** With `at: 'moving'`: how far he opens it, 0 shut .. 1. If the record has `keys` or `m` as well, that is what he does while it is open, one hand on it. */ opens?: number;
   /** And then he shuts it again. */ shuts?: boolean;

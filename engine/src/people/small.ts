@@ -14,7 +14,8 @@ export function carrier(): BufferGeometry {
 }
 /** Things so small that nobody needs a model for them. Origin where the hand holds it, +Z the business end, +Y the thumb side. */
 export const SMALL: Record<string, () => Object3D> = {
-  cigarette() { const g = new Group(); const a = put(g, new Mesh(new CylinderGeometry(0.004, 0.004, 0.062, 6), paint('#e8e2d2')), -0.012, 0.03, 0.05); a.rotation.x = 1.2; const b = put(g, new Mesh(new CylinderGeometry(0.0042, 0.0042, 0.007, 6), paint('#ff5a1a', 0.9, 0, 900)), -0.012, 0.042, 0.081); b.rotation.x = 1.2; return g; },
+  /** Its mouth end is called `lips`, for a hand that brings it there. */
+  cigarette() { const g = new Group(), rod = (long: number, r: number, m: MeshStandardMaterial, z: number): void => { put(g, new Mesh(new CylinderGeometry(r, r, long, 6), m), 0, 0, z).rotation.x = Math.PI / 2; }; g.userData.hold = 'smoke'; rod(0.024, 0.0042, paint('#c08a4e'), -0.02); rod(0.044, 0.004, paint('#e8e2d2'), 0.014); rod(0.007, 0.0042, paint('#ff5a1a', 0.9, 0, 900), 0.039); for (const [n, z] of [['lips', -0.03], ['tip', 0.042]] as const) { const e = new Group(); e.name = n; e.position.z = z; g.add(e); } return g; },
   cup() { const g = new Group(); g.userData.hold = 'cup'; put(g, new Mesh(new CylinderGeometry(0.036, 0.028, 0.095, 14), paint('#ded8ca', 0.6)), 0, 0.02, 0.035); return g; },
   can() { const g = new Group(); g.userData.hold = 'cup'; put(g, new Mesh(new CylinderGeometry(0.032, 0.032, 0.12, 14), paint('#8d2a24', 0.35, 0.6)), 0, 0.015, 0.035); return g; },
   handset() { const g = new Group(), m = paint('#23221f', 0.45); put(g, new Mesh(new BoxGeometry(0.03, 0.2, 0.03), m), 0, 0.02, 0.03); for (const y of [-0.08, 0.12]) { const c = put(g, new Mesh(new CylinderGeometry(0.028, 0.03, 0.03, 12), m), 0, y, 0.012); c.rotation.x = Math.PI / 2; } return g; },

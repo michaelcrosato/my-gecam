@@ -11,6 +11,8 @@ const wrap = (x: number) => x - Math.floor(x);
 export class Gait {
   /** Steps taken, in cycles of two. */
   phase = 0;
+  /** So much longer than usual are his steps, for he measures the last ones before he stops. */
+  stretch = 1;
   /** Metres covered by one cycle right now. */
   length = 1.4;
   /** On stairs: how far one step takes him, a tread or two. 0 elsewhere. */
@@ -41,6 +43,7 @@ export class Gait {
   }
   /** Time in a clip at a phase. */
   time(p: Pace, phase: number): number {
+    if (this.told && p === this.style) { const T = p.clip.seconds, t = p.clip.strikes!.left[0]! + (phase / p.cycles) * T; return ((t % T) + T) % T; } // as it was recorded, to the picture: whoever limps or hops takes a short step and a long one. Only ways to walk that are mixed have to fall into step
     const s = p.clip.strikes!, k = Math.floor(((phase % p.cycles) + p.cycles) % p.cycles), f = wrap(phase), l = s.left[k], next = k + 1 < p.cycles ? s.left[k + 1] : s.left[0] + p.clip.seconds;
     let r = s.right.find((x) => x > l && x < next) ?? s.right.map((x) => x + p.clip.seconds).find((x) => x > l && x < next) ?? (l + next) / 2;
     if (!(r > l)) r = (l + next) / 2;
@@ -70,10 +73,18 @@ export class Gait {
     const v = this.style!.speed, k = a / Math.max(0.1, v), ramp = (x: number, from: number, to: number): number => Math.min(1, Math.max(0, (x - from) / (to - from))); if (v > 2.2) return ramp(k, 0.4, 0.62) * (1 - ramp(k, 1.4, 1.8));
     return (1 - 0.75 * ramp(k, 1.9, 4.5)) * (1 - ramp(a, Math.max(1.75, v * 1.15), Math.max(2.2, v * 1.4)));
   }
-  advance(metres: number, amount: number): number { const was = this.phase; this.phase += metres / Math.max(0.35, this.length * Math.max(0.25, amount)); return was; }
+  /** The walk he was told, while it is most of what one sees: its feet stand when the recording says so. Whoever limps, skips or drags a leg does not divide his rounds into halves. */
+  private get own(): Pace | null { return this.told && this.style && (this.mix.find((q) => q.pace === this.style)?.w ?? 0) > 0.6 ? this.style : null; }
+  advance(metres: number, amount: number): number { const was = this.phase; this.phase += metres / (Math.max(this.told ? 0.12 : 0.35, this.length * Math.max(0.25, amount)) * this.stretch); return was; }
+  /** The recorded walk or run whose speed is nearest. */
+  nearest(v: number): Pace | null { let b: Pace | null = null; for (const p of this.paces) if (!b || Math.abs(p.speed - v) < Math.abs(b.speed - v)) b = p; return b; }
+  /** From this speed on all of him walks: whoever was told to creep along on ice is in the middle of it at a quarter of a metre a second. */
+  get full(): number { return this.told && this.style ? Math.min(0.7, this.style.speed * 0.8) : 0.7; }
+  /** He stands and is about to set off: this foot goes first. */
+  begins(left: boolean): void { const k = Math.floor(this.phase); for (let i = 0; i < 40; i++) { this.phase = k + i / 40 + 0.03; if (this.planted(left) || !this.planted(!left)) continue; this.phase = k + (i - 4) / 40; const was = this.phase; if (this.planted(left)) return; this.phase = was; } this.phase = k; }
   sample(w: number, q: Float32Array, hips: Float32Array, faces: Float32Array | null): void { for (const { pace, w: k } of this.mix) { const t = this.time(pace, this.phase); pace.clip.sample(t, w * k, q); pace.clip.hips(t, w * k, this.hip, hips); if (faces) pace.clip.faces(t, w * k, faces); } }
   /** How much of its time on the ground this foot has behind it, 0..1. */
-  stance(left: boolean): number { let s = 0, W = 0; const f = wrap(this.phase + (left ? 0 : 0.5)); for (const { pace, w } of this.mix) { s += w * Math.min(1, f / pace.stay); W += w; } return W ? s / W : 0; }
+  stance(left: boolean): number { const o = this.own; if (o) return Math.max(0, o.clip.stood(left, this.time(o, this.phase))); let s = 0, W = 0; const f = wrap(this.phase + (left ? 0 : 0.5)); for (const { pace, w } of this.mix) { s += w * Math.min(1, f / pace.stay); W += w; } return W ? s / W : 0; }
   /** Is this foot on the ground at the present phase? */
-  planted(left: boolean): boolean { let s = 0, W = 0; const f = wrap(this.phase + (left ? 0 : 0.5)); for (const { pace, w } of this.mix) { if (f < pace.stay) s += w; W += w; } return W > 0 && s > W * 0.5; }
+  planted(left: boolean): boolean { const o = this.own; if (o) return o.clip.stood(left, this.time(o, this.phase)) >= 0; let s = 0, W = 0; const f = wrap(this.phase + (left ? 0 : 0.5)); for (const { pace, w } of this.mix) { if (f < pace.stay) s += w; W += w; } return W > 0 && s > W * 0.5; }
 }
