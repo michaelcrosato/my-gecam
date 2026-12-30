@@ -72,6 +72,24 @@ function socket(kind: string, side: 'left' | 'right'): Matrix4 {
 const CURL: Record<string, [number, number, number, number, number, number]> = { gun: [62, 75, 45, 30, 50, 22], tube: [66, 80, 48, 60, 76, 44], flat: [46, 58, 34, 40, 52, 30], fist: [80, 95, 60, 80, 95, 60], point: [70, 85, 50, 4, 6, 4], open: [8, 10, 6, 4, 6, 4], rest: [20, 28, 16, 14, 22, 12], hook: [42, 52, 30, 34, 44, 24], palm: [10, 14, 8, 7, 11, 6], shake: [30, 34, 18, 20, 26, 12], pinch: [52, 60, 34, 42, 38, 18], thumb: [82, 96, 62, 82, 96, 62], knob: [38, 46, 26, 34, 42, 22], pen: [58, 66, 36, 44, 40, 20], stick: [52, 66, 38, 46, 60, 34], edge: [34, 40, 22, 28, 34, 18] };
 /** How far the thumb lies over the palm, radians: less than nothing stands it up. */
 const THUMBS: Record<string, number> = { open: 0.05, palm: 0.12, shake: -0.12, thumb: -0.55, pinch: 0.55, pen: 0.6, edge: 0.5 };
+/**
+ * Shapes in which every finger goes its own way (signs people make with their fingers): how far index, middle, ring and little finger bend, three joints each, degrees; how far each of them is spread outwards; and the thumb, radians: across the
+ * palm, out of it, its two ends across the palm, its two ends down with the fingers.
+ */
+const FINE: Record<string, readonly [bend: readonly number[], spread: readonly number[], thumb: readonly [across: number, out: number, tip: number, low: number]]> = {
+  five: [[-2, 2, 2, -3, 2, 2, 0, 4, 2, 2, 6, 4], [-9, -1, 7, 15], [-0.42, 0, 0, 0]],
+  two: [[2, 4, 2, 2, 4, 2, 84, 96, 62, 86, 98, 62], [-8, 5, 0, 0], [0.95, 0, 0.9, 0]],
+  three: [[2, 4, 2, 0, 4, 2, 4, 6, 4, 86, 98, 62], [-8, 0, 8, 0], [0.95, 0, 0.9, 0]],
+  four: [[2, 4, 2, 0, 4, 2, 2, 5, 3, 6, 8, 4], [-8, -1, 6, 14], [1.0, 0, 0.6, 0]],
+  quote: [[38, 58, 34, 40, 58, 34, 84, 96, 62, 86, 98, 62], [-7, 4, 0, 0], [0.95, 0, 0.9, 0]],
+  okay: [[52, 54, 26, 14, 18, 8, 8, 12, 6, 2, 8, 4], [-2, 0, 6, 14], [0.3, 0.85, 0.05, 0.08]],
+  call: [[84, 96, 62, 84, 96, 62, 80, 94, 60, 2, 8, 4], [0, 0, 0, 18], [-0.62, 0, 0, 0]],
+  bit: [[40, 44, 20, 84, 96, 62, 84, 96, 62, 86, 98, 62], [-3, 0, 0, 0], [0.25, 0.75, 0, 0.35]],
+  bunch: [[58, 26, 12, 62, 28, 14, 64, 30, 14, 64, 28, 12], [7, 1, -6, -12], [0.3, 1.05, 0.05, 0.12]],
+  beak: [[76, 6, 4, 78, 6, 4, 78, 6, 4, 76, 8, 4], [0, 0, 0, 0], [0.25, 1.2, 0, 0.3]],
+  jaw: [[36, 8, 5, 38, 8, 5, 38, 8, 5, 36, 10, 5], [0, 0, 0, 0], [0.2, 1.25, 0, 0.8]],
+  claw: [[6, 58, 42, 4, 60, 44, 8, 60, 44, 12, 56, 40], [-11, -2, 8, 17], [-0.3, 0, 0.5, 0]],
+};
 /** Somebody or something that has a say in what the arms do: a gesture, a touch, a hand on a door. Set by the person, asked in every pose. */
 export interface Worker { /** Once the feet have found the ground: for feet that go somewhere else, over a threshold. */ legs?(b: Body, dt: number): void; /** Before the head turns to what it looks at: bends the trunk after a hand that cannot get there otherwise. */ lean?(b: Body, dt: number): void; /** After everything else that arms do. */ hands(b: Body, dt: number): void; /** Has this arm to itself. */ busy(side: 'left' | 'right'): boolean; readonly trunk?: readonly number[]; readonly head?: readonly number[]; readonly low?: number }
 
@@ -769,10 +787,16 @@ export class Body {
   }
   /** Closes the fingers of a hand. */
   curl(side: 'left' | 'right', shape: string, w: number): void {
+    const g = FINE[shape]; if (g) { this.fine(side, g, w); return; }
     const c = CURL[shape] ?? CURL.flat, q = this.sk.q, f = side === 'left' ? -1 : 1;
     for (const n of ['Index', 'Middle', 'Ring', 'Little']) ['Proximal', 'Intermediate', 'Distal'].forEach((g, i) => { axisAngle(e4, 0, 0, 1, f * (n === 'Index' ? c[3 + i] : c[i]) * RAD); mixQ(q, J[side + n + g] * 4, e4, 0, w); });
     axisAngle(e4, 0, 1, 0, -f * (THUMBS[shape] ?? 0.35)); mixQ(q, J[side + 'ThumbMetacarpal'] * 4, e4, 0, w * 0.7);
     this.sk.below(J[side + 'Hand']);
+  }
+  /** The same for a shape in which each finger is told by itself. */
+  private fine(side: 'left' | 'right', [bend, spread, [across, out, tip, low]]: (typeof FINE)[string], w: number): void {
+    const q = this.sk.q, f = side === 'left' ? -1 : 1, two = (j: string, y: number, o: 'x' | 'z', a: number, k: number): void => { const sy = Math.sin(y / 2), cy = Math.cos(y / 2), sa = Math.sin(a / 2), ca = Math.cos(a / 2); if (o === 'z') { e4[0] = sy * sa; e4[1] = sy * ca; e4[2] = cy * sa; } else { e4[0] = cy * sa; e4[1] = sy * ca; e4[2] = -sy * sa; } e4[3] = cy * ca; mixQ(q, J[j] * 4, e4, 0, k); };
+    FINGERS.forEach((n, i) => PHALANGES.forEach((g, k) => two(side + n + g, k ? 0 : -f * spread[i] * RAD, 'z', f * bend[i * 3 + k] * RAD, w))); two(side + 'ThumbMetacarpal', -f * across, 'x', out, w * 0.85); two(side + 'ThumbProximal', -f * tip, 'z', f * low, w); two(side + 'ThumbDistal', -f * tip, 'z', f * low * 0.6, w); this.sk.below(J[side + 'Hand']);
   }
   /** Closes a hand round something exactly as it was worked out for it. */
   private shut(side: 'left' | 'right', c: Closed): void {

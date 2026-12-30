@@ -57,6 +57,12 @@ export class Gesture implements Worker {
   }
 }
 
+const others = new WeakMap<Keys, Keys>();
+/** The same with the other hand. */
+export function otherSide(k: Keys): Keys {
+  let o = others.get(k); if (!o) others.set(k, (o = { ...k, right: k.left, left: k.right, trunk: k.trunk?.map(([t, f, s, u]) => [t, f, -(s ?? 0), -(u ?? 0)] as const), head: k.head?.map(([t, d, u, l]) => [t, d, -(u ?? 0), -(l ?? 0)] as const) } as Keys)); return o;
+}
+
 /** Are these keys that can be played? Says what is wrong with them, and what to write instead. */
 export function checkKeys(k: Keys, where: string): void {
   const no = (what: string, fix: string): never => fail(where, what, fix); if (!(k.seconds > 0)) no(`seconds is ${String(k.seconds)}`, 'say how long all of it takes: { seconds: 1.8, right: [...] }.'); if (!k.right && !k.left && !k.trunk && !k.head && !k.low) no('nothing moves', "give a hand its places: right: [[0.5, 'brow'], [1.5, null]].");

@@ -68,7 +68,7 @@ export function page() {
 // ---------------------------------------------------------------------------------------------- what a page takes along
 /** The recordings a game may play besides those that every page has: of each movement whose name stands in its source as a plain string, as for things of the library; and those the test run has seen. A source that takes the whole list, `MOVES`, gets all. */
 export function playedBy(gameDir, noted = []) {
-  const { text, words: said } = quoted(gameDir), all = /\bMOVES\b/.test(text.replace(/\/\/[^\n]*/g, '')), out = new Set(noted), add = (name) => { const m = MOVES[name]; if (!m) return; for (const c of [m.m, m.f, ...(m.then ?? []), m.duet?.m, m.duet?.f]) if (c) out.add(c); if (m.duet?.then) add(m.duet.then); };
+  const { text, words: said } = quoted(gameDir), all = /\bMOVES\b/.test(text.replace(/\/\/[^\n]*/g, '')), out = new Set(noted), add = (name) => { const m = MOVES[name]; if (!m) return; for (const c of [m.m, m.f, ...(m.then ?? []), ...(m.leaves ?? []), ...(m.ways ?? []).flat(), m.duet?.m, m.duet?.f]) if (c) out.add(c); for (const n of [m.duet?.then, m.catches]) if (n && !done.has(n)) { done.add(n); add(n); } }, done = new Set();
   for (const name of Object.keys(MOVES)) if (all || said.has(name) || said.has(`act:${name}`) || (MOVES[name].gait && said.has(MOVES[name].gait)) || MOVES[name].always) add(name); return out;
 }
 /** A pack of recordings with only some of them in it; null when none is left. */

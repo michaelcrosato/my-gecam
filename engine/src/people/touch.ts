@@ -9,12 +9,13 @@ import { axisOf, J } from './rig.ts';
 type Side = 'left' | 'right';
 export type V3 = Float64Array;
 /** A hand where it belongs, in the person's own space: the wrist, how the hand is turned, and which way the elbow goes, seen from the shoulder. */
-export interface Laid { readonly at: V3; readonly turn: Float64Array; readonly elbow: V3; shape: Shape }
+export interface Laid { readonly at: V3; readonly turn: Float64Array; readonly elbow: V3; shape: Shape; /** Stays where it is: only its fingers close. */ free?: boolean }
 export const laid = (): Laid => ({ at: new Float64Array(3), turn: new Float64Array(4), elbow: new Float64Array(3), shape: 'flat' });
 /** From the wrist to what touches: along the fingers, and out of the palm; metres on a hand of somebody 1.80 m tall. And how the fingers close (CURL in body.ts). */
 export const HAND: Record<Shape, readonly [along: number, off: number, curl: string]> = {
   open: [0.085, 0.03, 'open'], flat: [0.09, 0.026, 'palm'], rest: [0.158, 0.004, 'rest'], tips: [0.166, 0.004, 'palm'], fist: [0.078, 0.03, 'fist'], point: [0.182, 0.004, 'point'], tube: [0.085, 0.036, 'tube'], bar: [0.085, 0.036, 'tube'],
   hook: [0.102, 0.045, 'hook'], pull: [0.115, 0.036, 'hook'], shake: [0.088, 0.02, 'shake'], pinch: [0.135, 0.04, 'pinch'], thumb: [0.078, 0.03, 'thumb'], knob: [0.1, 0.042, 'knob'],
+  five: [0.085, 0.03, 'five'], two: [0.182, 0.004, 'two'], three: [0.182, 0.004, 'three'], four: [0.17, 0.004, 'four'], quote: [0.15, 0.02, 'quote'], okay: [0.11, 0.045, 'okay'], call: [0.1, 0.03, 'call'], bit: [0.13, 0.05, 'bit'], bunch: [0.13, 0.065, 'bunch'], beak: [0.11, 0.075, 'beak'], jaw: [0.14, 0.055, 'jaw'], claw: [0.12, 0.03, 'claw'], // signs: FINE in body.ts
 };
 type T3 = readonly [number, number, number];
 /** A place on the body: at which joint, how far from it; where fingers and palm of the hand that lies there point; which way the elbow goes. All as [outwards to the side of that hand, up, ahead], in the axes of the joint; the elbow in those of the chest. */
@@ -93,7 +94,8 @@ export function bring(b: Body, h: Hold, side: Side, out: Laid): void {
 /**
  * A place on somebody else, for a hand of mine, in the world. `mate`: which of his hands comes towards mine, if both go there: they meet half-way. Hands lie as they do between people: on a shoulder from above, round a wrist, flat on a back.
  */
-export function theirs(me: Body, my: Side, them: Body, name: string, shape: Shape | undefined, out: Hold): boolean {
+export function theirs(me: Body, my: Side, them: Body, name: string, shape: Shape | undefined, out: Hold): boolean { const there = onThem(me, my, them, name, shape, out); if (shape === 'fist' || shape === 'point') out.turns = false; /* knuckles and a finger go there as they come */ return there; }
+function onThem(me: Body, my: Side, them: Body, name: string, shape: Shape | undefined, out: Hold): boolean {
   const m = /^their (?:(left|right) )?([\w ]+)$/.exec(name); if (!m) return false; const what = m[2], s = (m[1] ?? 'right') as Side, at = (j: string, v: Vector3) => them.jointAt(J[j], v), up = 1; me.jointAt(J[my + 'UpperArm'], va);
   them.axis(J.upperChest, 0, 0, 1, vb); const ahead = vb.setY(0).normalize(), left = vc.set(ahead.z, 0, -ahead.x), k = s === 'left' ? 1 : -1, z = sizeOf(them); out.turns = true; out.elbow.set(0, 0, 0); out.shape = shape ?? 'flat';
   const toward = (p: Vector3) => vd.set(p.x - va.x, 0, p.z - va.z).normalize();
