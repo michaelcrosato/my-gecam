@@ -325,6 +325,9 @@ packer looks for the names of movements in the source of the game (`playedBy` in
 for as long as they last. A new order ends the old one softly: everything there has a way out from every moment of it. An `act` for two sends the first one to where the recording had them stand, begins both at once and keeps their hands
 together, be they tall or small (`nearness.ts`). While nobody asks anything of him he does small things by himself (`habits.ts`): one of twenty-three, by mood, clothes and weather, never the same as his neighbour.
 
+**What one hears of it** stands in the record as well (`sounds`): seconds, measured in the recording (`tools/moves/hear.ts`), and words (`moves/heard.ts`): the same cough is a man's or a woman's, a fall is another one on a mat, what is put down sounds by what it is. `noises.ts` plays them
+from the hand or the mouth, each time another take, at any speed, and stops with him; in a shared world the copy that decides tells the others. The packer reads the same words: a page has the sounds of its movements, in the voices of its people. Feet, doors, furniture and things that make their noise themselves are not in the records.
+
 **What holds it together** is measuring, not looking alone. `check()` in `tools/moves/check.ts` plays any line of code with the real engine in Node and says what a viewer would see: a joint that leaps, a foot that slides, a hand that stays short of what it should touch,
 feet in the floor. `tests/moves.test.ts` does that for every movement; its table `LET` names the few that may (a foot slides on ice), with the reason. `tests/backlot-lab.ts` plays whole scenes on the whole lot in the same way. `./gecam look` and `tools/moves/scene.mjs`
 draw both without a browser. Numbers find what is broken, they do not find what is ugly: every new movement is watched, on a man and on a woman.

@@ -105,6 +105,11 @@ fn pane(uv: vec2f, wall: f32, glow: vec2f, t: f32) -> vec3f {
   if (f32(r.x >> 8u) * 5.96e-8 >= share || f.x < 0.15 || f.x > 0.85 || f.y < 0.25 || f.y > 0.85) { return vec3f(0.0); }
   return select(select(vec3f(1.0, 0.95, 0.87), vec3f(0.84, 1.0, 0.95), (r.z & 255u) < 159u), vec3f(1.0, 0.72, 0.42), (r.z & 255u) < 69u) * glow.x * (0.9 + 16.0 * level);
 }
+/// Colour out of the small pictures. -2, -3, ..: there was no room for all of it, one spot of the last layer holds its average.
+fn small(layer: i32, uv: vec2f) -> vec3f {
+  let i = -2 - layer; if (i >= 0) { let m = textureLoad(hitTex, vec2i(i % 128, i / 128), 255, 0).rgb; return m * m; }
+  let c = textureSampleLevel(hitTex, hitSamp, uv, layer, 0.0).rgb; return c * c;
+}
 fn surfaceAt(h: Hit, ro: vec3f, rd: vec3f) -> Surface {
   var s: Surface; let a = h.tri * 6u; let w = 1.0 - h.uv.x - h.uv.y;
   let no = octDecode(triAttrs[a]) * w + octDecode(triAttrs[a + 2u]) * h.uv.x + octDecode(triAttrs[a + 4u]) * h.uv.y;
@@ -113,8 +118,8 @@ fn surfaceAt(h: Hit, ro: vec3f, rd: vec3f) -> Surface {
   var ng = nrmToWorld(h.inst, cross(bvhTris[h.tri * 3u + 1u].xyz, bvhTris[h.tri * 3u + 2u].xyz)); if (dot(ng, rd) > 0.0) { ng = -ng; } s.ng = ng;
   var n = nrmToWorld(h.inst, no); if (dot(n, ng) < 0.0) { n = -n; } let k = dot(n, -rd); if (k < 0.02) { n = normalize(n - rd * (0.02 - k)); } s.n = n;
   let m = mats[s.mat]; s.albedo = m.color; s.rough = m.rough; s.metal = m.metal; s.emit = m.glow;
-  if (m.layer >= 0) { let c = textureSampleLevel(hitTex, hitSamp, uv, m.layer, 0.0).rgb; s.albedo *= c * c; }
-  if (m.glowLayer >= 0) { let c = textureSampleLevel(hitTex, hitSamp, uv, m.glowLayer, 0.0).rgb; s.emit *= c * c; }
+  if (m.layer != -1) { s.albedo *= small(m.layer, uv); }
+  if (m.glowLayer != -1) { s.emit *= small(m.glowLayer, uv); }
   if ((m.flags & M_PANES) != 0u) { s.emit = pane(uv, dot(ng, bvhTris[h.tri * 3u].xyz) * 2.0, m.glow.rg, h.t); }
   let t = bitcast<u32>(bvhInst[h.inst * INST_STRIDE + 3u].y); if (t != 0u) { let c = unpack4x8unorm(t).rgb; s.albedo *= c * c; }
   return s;

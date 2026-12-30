@@ -417,7 +417,7 @@ const NINE_BOXES: Scene = {
   title: 'Nine boxes', moves: 'set_down_box wipe_brow lift_box nod', people: 2, cast: ['man_blue_shirt', 'woman_long_cardigan'], marks: [[3.4, -0.6, 90], [-0.55, 1.0, -90]], most: 60, code: "yield joe.act('set_down_box')",
   ready(t) { empty(t); t.a.hold(thing(t, 'cardboard_box', t.at(3.4, -0.6), 90, 'parcel')); },
   *play(t) {
-    const { a, b } = t, o = t.keep.parcel as THREE.Object3D; a.gait('carry'); yield a.goTo(t.at(2.25, -0.35), { near: 0.15 }); yield 0.4; yield a.act('set_down_box'); a.gait(null); b.lookAt(a); yield a.say('Nine.'); a.lookAt(null); const x = a.goTo(t.at(3.6, -0.9), { near: 0.2 }); yield 1.1; yield b.act('lift_box', { on: o }); b.lookAt(null); yield x; a.face(t.turn(-100)); a.act('wipe_brow'); b.gait('carry'); yield b.goTo(t.at(2.9, 1.0), { near: 0.15 }); yield 0.4; yield b.act('set_down_box'); b.gait(null); b.lookAt(a); yield a.face(place(o)); a.lookAt(o); yield 1.4; a.lookAt(b); yield 0.6;
+    const { a, b } = t, o = t.keep.parcel as THREE.Object3D; a.gait('carry'); yield a.goTo(t.at(2.25, -0.35), { near: 0.15 }); yield 0.4; yield a.act('set_down_box'); a.gait(null); b.lookAt(a); yield a.say('Nine.'); a.lookAt(null); const x = a.goTo(t.at(3.6, -0.9), { near: 0.2 }); yield 1.1; yield b.act('lift_box', { on: o }); b.lookAt(null); yield x; a.face(t.turn(-100)); a.act('wipe_brow'); b.gait('carry'); yield b.goTo(t.at(2.45, 0.45), { near: 0.15 }); yield 0.4; yield b.act('set_down_box'); b.gait(null); b.lookAt(a); yield a.face(place(o)); a.lookAt(o); yield 1.4; a.lookAt(b); yield 0.6;
     yield a.say('Ten?'); yield 0.6; b.act('nod'); yield 1.4; a.lookAt(null); b.lookAt(null);
   },
 };
@@ -530,9 +530,9 @@ const TEN_DOLLARS: Scene = {
 };
 /** In films no policeman ever walks round a car. */
 const A_WAY_ROUND: Scene = {
-  title: 'There is a way round', moves: 'bonnet_slide hands_on_head pat_pockets', people: 2, cast: ['police_patrol', 'man_dark_shirt'], marks: [[1.5, -5.4, 0], [-0.7, 0.0, 0]], most: 60, code: "yield joe.act('bonnet_slide', { on: car })",
+  title: 'There is a way round', moves: 'bonnet_slide hands_on_head pat_pockets', people: 2, cast: ['police_patrol', 'man_dark_shirt'], marks: [[1.5, -5.4, 0], [-1.35, 0.1, 0]], most: 60, code: "yield joe.act('bonnet_slide', { on: car })",
   *play(t) {
-    const { a, b } = t, { car } = t.with; b.act('hands_on_head', { seconds: 60 }); yield 0.7; yield a.act('bonnet_slide', { on: car }); yield a.goTo(t.at(0.9, 4.9), { near: 0.4 }); yield 0.3; yield a.act('pat_pockets'); a.lookAt(b); b.lookAt(a); yield 0.7; a.lookAt(null); yield a.act('bonnet_slide', { on: car }); yield a.goTo(t.at(0.7, -1.3), { near: 0.3 }); yield a.face(b.position); a.lookAt(b); yield 0.5; yield b.say('There is a way round.'); yield 1.2; a.lookAt(null); b.lookAt(null);
+    const { a, b } = t, { car } = t.with; b.act('hands_on_head', { seconds: 60 }); yield 0.7; b.lookAt(a); yield a.act('bonnet_slide', { on: car }); yield a.goTo(t.at(0.9, 4.9), { near: 0.4 }); yield 0.3; yield a.act('pat_pockets'); a.lookAt(b); b.lookAt(a); yield 0.7; a.lookAt(null); yield a.act('bonnet_slide', { on: car }); yield a.goTo(t.at(-0.15, -0.55), { near: 0.2 }); yield a.face(b.position); a.lookAt(b); yield 0.5; yield b.say('There is a way round.'); yield 1.2; a.lookAt(null); b.lookAt(null);
   },
 };
 /** Ladies and gentlemen, start your engines. */

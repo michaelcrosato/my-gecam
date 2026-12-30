@@ -26,7 +26,9 @@ const goes = function* (p: Person, way: string, to: THREE.Vector3, near = 0.15):
 /** Holds a glass that is his: a new one for every take. */
 const glass = (p: Person, id = 'whiskey_glass', hand: 'left' | 'right' = 'right'): void => { p.hold(id as any, hand); };
 /** The way a hand goes from one place to the next, softly: for what no movement does. */
-const leads = function* (t: Take, p: Person, hand: 'left' | 'right', way: readonly THREE.Vector3[], each: number, then?: (at: THREE.Vector3) => void): Generator<any, void, any> { const at = V(); for (let i = 1; i < way.length; i++) { const from = t.g.time; yield () => { const u = Math.min(1, (t.g.time - from) / each), k = u * u * (3 - 2 * u); at.lerpVectors(way[i - 1]!, way[i]!, k); p.reach(at, hand); then?.(at); return u >= 1; }; } };
+const leads = function* (t: Take, p: Person, hand: 'left' | 'right', way: readonly THREE.Vector3[], each: number, then?: (at: THREE.Vector3) => void): Generator<any, void, any> {
+  const n = way.length - 1, curve = new THREE.CatmullRomCurve3(way as THREE.Vector3[], false, 'catmullrom', 0.5), from = t.g.time, at = V(); yield () => { const u = Math.min(1, (t.g.time - from) / (each * n)), k = n > 1 ? u + (u * u * (3 - 2 * u) - u) * 0.6 : u * u * (3 - 2 * u); curve.getPoint(k, at); p.reach(at, hand); then?.(at); return u >= 1; };
+};
 
 // ---------------------------------------------------------------------------------------------- the counter
 /** Nine takes ago he still made a face of his own. */
@@ -193,7 +195,7 @@ const WET_PAINT: Scene = {
 const RESPECT: Scene = {
   title: 'Respect', moves: 'toprock breakdance locking cossack_dance bow', people: 3, cast: ['man_track_jacket', 'man_hood_up', 'grandfather'], marks: [[0.95, 0.15, 5], [-0.95, 0.15, -5], [-3.6, 0.9, 90]], most: 50, code: "yield joe.act('breakdance')",
   *play(t) {
-    const { a, b, c } = t, box = place(t.with.boombox), song = sound(t, 'music_race_video', box, { loop: true, volume: 0.7 }), mid = t.at(-0.05, 1.05); c.hold('walking_stick'); c.gait('stick'); b.lookAt(a); void a.act('toprock', { seconds: 3 }); yield 3.1; yield a.act('breakdance'); a.lookAt(b); yield 0.2; b.lookAt(null); const comes = c.goTo(mid, { near: 0.12 }); void b.act('locking', { seconds: 5 }); yield 5.1; b.lookAt(a); yield comes; yield 0.4; c.gait(null); yield c.face(b); a.lookAt(c); b.lookAt(c); yield 0.6; yield c.handTo(b); yield () => !!b.holding('right') || !!b.holding('left'); yield c.face(t.turn(0)); yield 0.3; yield c.act('cossack_dance', { seconds: 4 }); yield 0.7; yield c.face(b); yield b.handTo(c); yield () => !!c.holding('right') || !!c.holding('left'); yield 0.3; song?.stop?.(); c.gait('stick');
+    const { a, b, c } = t, box = place(t.with.boombox), song = sound(t, 'music_race_video', box, { loop: true, volume: 0.7 }), mid = t.at(-0.05, 1.05); c.hold('walking_stick'); c.gait('stick'); b.lookAt(a); void b.act('dance_easy', { seconds: 30 }); void a.act('toprock', { seconds: 2.4 }); yield 2.5; yield a.act('breakdance'); a.lookAt(b); yield 0.2; b.lookAt(null); const comes = c.goTo(mid, { near: 0.12 }); void b.act('locking', { seconds: 4.2 }); yield 4.3; b.lookAt(a); yield comes; yield 0.4; c.gait(null); yield c.face(b); a.lookAt(c); b.lookAt(c); yield 0.6; yield c.handTo(b); yield () => !!b.holding('right') || !!b.holding('left'); yield c.face(t.turn(0)); yield 0.3; yield c.act('cossack_dance', { seconds: 3.65 }); yield 1.1; yield c.face(b); yield b.handTo(c); yield () => !!c.holding('right') || !!c.holding('left'); yield 0.3; song?.stop?.(); c.gait('stick');
     yield both(t, (function* () { yield c.goTo(t.at(3.4, 1.0), { near: 0.3 }); yield 0.3; c.gait(null); })(), (function* () { yield 1.0; yield* t.both(a.act('bow'), b.act('bow')); })());
   },
 };
@@ -201,21 +203,21 @@ const RESPECT: Scene = {
 const ALL_SUMMER: Scene = {
   title: 'All summer', moves: 'secret_handshake arms_folded shrug', people: 3, cast: ['man_denim_jacket', 'man_red_top', 'man_balding'], marks: [[0.5, 0.2, 90], [-0.45, 0.15, -90], [-2.4, -0.3, 60]], most: 40, code: "yield june.act('secret_handshake', { with: joe })",
   *play(t) {
-    const { a, b, c } = t; c.lookAt(a); yield a.act('secret_handshake', { with: b }); yield 0.3; yield c.goTo(t.at(-1.5, 0.25), { near: 0.15 }); yield c.face(b); a.lookAt(c); b.lookAt(c); yield 0.4; yield c.say('May I?'); yield 0.3; a.lookAt(b); void a.act('arms_folded', { seconds: 9 }); yield 0.7; yield c.act('secret_handshake', { with: b }); yield 0.4; a.stop(); b.lookAt(a); a.lookAt(b); yield 0.5; yield a.say('Who told him?'); yield b.act('shrug'); yield 0.5;
+    const { a, b, c } = t; c.lookAt(a); const theirs = a.act('secret_handshake', { with: b }); yield 4.6; const comes = c.goTo(t.at(-1.5, 0.25), { near: 0.15 }); yield theirs; yield 0.5; b.lookAt(c); yield comes; yield* t.both(c.face(b), b.face(c)); a.lookAt(c); b.lookAt(c); yield 0.2; yield c.say('May I?'); yield 0.3; a.lookAt(b); void a.act('arms_folded', { seconds: 9 }); yield 0.7; yield c.act('secret_handshake', { with: b }); yield 0.4; a.stop(); yield b.face(a); b.lookAt(a); a.lookAt(b); yield 0.3; yield a.say('Who told him?'); yield b.act('shrug'); yield 0.5;
   },
 };
 /** He had the kiss in his contract. */
 const AND_CUT: Scene = {
-  title: 'And cut', moves: 'almost_kiss kiss look_at_watch', people: 3, cast: ['man_black_suit', 'woman_party_blond', 'man_down_jacket'], marks: [[0.3, 0.1, -90], [-0.3, 0.1, 90], [2.0, 2.7, 160]], most: 50, code: "yield joe.act('kiss', { with: june })",
+  title: 'And cut', moves: 'almost_kiss kiss', people: 3, cast: ['man_black_suit', 'woman_party_blond', 'man_down_jacket'], marks: [[0.3, 0.1, -90], [-0.3, 0.1, 90], [1.35, 1.6, 221]], most: 50, code: "yield joe.act('kiss', { with: june })",
   *play(t) {
-    const { a, b, c } = t; c.lookAt(a); a.lookAt(b); b.lookAt(a); yield c.say('And action.'); yield 0.3; yield a.act('almost_kiss', { with: b }); yield c.say('Cut. Where is the kiss?'); a.lookAt(c); b.lookAt(c); yield 0.4; yield b.say('He forgot it.'); yield 0.5; a.lookAt(b); b.lookAt(a); yield c.say('Once more. Action.'); const x = a.act('kiss', { with: b }); yield 3.6; c.say('And cut. Thank you.', { over: true } as any); yield x; yield 0.35; const y = a.act('kiss', { with: b }); yield 1.4; yield c.act('look_at_watch'); yield 0.8; c.lookAt(null); yield both(t, goes(c, 'tiptoe', t.at(3.6, 4.2), 0.3), (function* () { yield y; })());
+    const { a, b, c } = t; c.lookAt(a); a.lookAt(b); b.lookAt(a); yield c.say('And action.'); yield 0.3; yield a.act('almost_kiss', { with: b }); yield c.say('Cut. Where is the kiss?'); a.lookAt(c); b.lookAt(c); yield 0.4; yield b.say('He forgot it.'); yield 0.5; a.lookAt(b); b.lookAt(a); yield c.say('Once more.'); const x = a.act('kiss', { with: b }); yield 3.6; c.say('And cut. Thank you.', { over: true } as any); yield x; yield 0.3; const y = a.act('kiss', { with: b }); yield 2.0; c.lookAt(null); yield both(t, goes(c, 'tiptoe', t.at(3.2, 1.9), 0.3), (function* () { yield y; })());
   },
 };
 /** The director had said: into the sunset. He had not said how far. */
 const EVER_AFTER: Scene = {
-  title: 'Happily ever after', moves: 'hand_in_hand', people: 2, cast: ['man_black_suit', 'woman_party_blond', null], marks: [[0.4, 0.6, 0], [-0.4, 0.6, 0]], most: 44, code: "yield june.act('hand_in_hand', { with: joe, to: [1, -7] })",
+  title: 'Happily ever after', moves: 'hand_in_hand facepalm', people: 3, cast: ['man_black_suit', 'woman_party_blond', 'man_down_jacket'], marks: [[0.4, 0.8, 0], [-0.4, 0.8, 0], [-2.4, 0.5, 70]], most: 44, code: "yield june.act('hand_in_hand', { with: joe, to: [1, -7] })",
   *play(t) {
-    const { a, b } = t; a.lookAt(b); b.lookAt(a); yield 0.8; yield a.act('hand_in_hand', { with: b, to: t.at(-3.6, 2.4) }); yield 0.5; a.lookAt(b); b.lookAt(a); yield 1.2; yield b.say('How far?'); yield 0.5; yield a.say('He did not say.'); yield 0.9; a.lookAt(null); b.lookAt(null); yield a.act('hand_in_hand', { with: b, to: t.at(0.6, 0.9) }); yield 0.4;
+    const { a, b, c } = t; c.lookAt(t.at(0, -1, 1.4)); a.lookAt(b); b.lookAt(a); yield 0.8; yield a.act('hand_in_hand', { with: b, to: t.at(0.1, -2.7) }); yield 0.7; a.lookAt(b); b.lookAt(a); yield 1.3; yield b.say('How far?'); yield 0.6; yield a.say('He did not say.'); yield 0.9; a.lookAt(null); b.lookAt(null); yield a.act('hand_in_hand', { with: b, to: t.at(0.5, 0.9) }); a.lookAt(c); b.lookAt(c); yield 0.3; yield c.act('facepalm'); yield 0.3;
   },
 };
 /** He has been that tired since Tuesday. */
@@ -223,7 +225,8 @@ const VERY_TIRED: Scene = {
   title: 'He is very tired', moves: 'sit_yawn', people: 2, cast: ['grandfather', 'woman_wool_coat'], marks: [[0.32, -0.35, 0], [-0.32, -0.35, 0]], most: 40, code: "yield joe.sit(bench); yield joe.act('sit_yawn')",
   ready(t) { empty(t); seats(t, t.a, beside(t.with.seat, 0.3)); seats(t, t.b, beside(t.with.seat, -0.32)); },
   *play(t) {
-    const { a, b } = t; yield seated(a, b); yield 1.4; a.lookAt(b); yield 0.8; a.lookAt(null); yield 0.6; yield a.act('sit_yawn'); const far = place(b.joint('rightUpperArm')), from = place(a.joint('rightHand')), over = place(b.joint('head')).add(V(0, 0.05, 0.28)); yield* leads(t, a, 'right', [from, from.clone().lerp(over, 0.5).add(V(0, 0.45, 0.1)), over, far.clone().add(V(0, 0.09, 0.1))], 0.65); yield 0.8; b.lookAt(far); yield 1.1; b.lookAt(a); a.lookAt(t.at(1.5, 4, 1.2)); yield 1.4; b.lookAt(null); yield b.say('You are very tired today.'); yield 0.6; a.lookAt(b); yield a.say('Since Tuesday.'); yield 1.6; a.reach(null, 'right'); yield 0.5;
+    const { a, b } = t; yield seated(a, b); yield 1.4; a.lookAt(b); yield 0.8; a.lookAt(null); yield 0.6; yield a.act('sit_yawn'); const sh = place(a.joint('rightUpperArm')), far = place(b.joint('rightUpperArm')), neck = place(b.joint('neck')), her = far.clone().sub(sh).setY(0).normalize(), ahead = V(her.z, 0, -her.x), by = (p: THREE.Vector3, x: number, y: number, z: number): THREE.Vector3 => p.clone().addScaledVector(her, x).addScaledVector(ahead, z).add(V(0, y, 0));
+    yield* leads(t, a, 'right', [place(a.joint('rightHand')), by(sh, 0.2, 0.2, 0.34), by(sh, 0.34, 0.46, 0.12), by(neck, 0.05, 0.3, 0), by(far, 0, 0.09, -0.05)], 0.6); yield 0.8; b.lookAt(far); yield 1.1; b.lookAt(a); a.lookAt(t.at(1.5, 4, 1.2)); yield 1.4; b.lookAt(null); yield b.say('You are very tired today.'); yield 0.6; a.lookAt(b); yield a.say('Since Tuesday.'); yield 1.6; a.reach(null, 'right'); yield 0.5;
   },
 };
 

@@ -251,9 +251,9 @@ const DIES_LONG: Scene = scene({
   },
 });
 const ROOM_SERVICE: Scene = scene({
-  title: 'Room service', moves: 'crawl_under_fire hand_over eat_sandwich shrug', people: 2, cast: ['soldier_cap_woodland', 'soldier_desert'], marks: [[-0.3, -0.05, -90], [3.0, -1.35, 86]], most: 60, code: "yield joe.act('crawl_under_fire')",
+  title: 'Room service', moves: 'crawl_under_fire hand_over eat_sandwich shrug', people: 2, cast: ['soldier_cap_woodland', 'soldier_desert'], marks: [[-0.55, 0.3, 135], [3.2, -1.55, 80]], most: 60, code: "yield joe.act('crawl_under_fire')",
   *play(t) {
-    const { a, b } = t; a.hold('coffee_cup' as any); a.act('sip_hot'); yield 1.2; const x = b.act('crawl_under_fire'); yield 2; a.lookAt(b); yield x; a.hold(null); b.lookAt(a); yield b.face(a); b.hold('sandwich' as any); yield b.act('hand_over', { with: a }); a.act('eat_sandwich'); yield 1.5; b.lookAt(null); yield b.act('look_around'); a.lookAt(b); yield b.act('shrug'); b.gait('pockets'); yield b.goTo(t.at(2.8, -1.3), { near: 0.3 }); b.gait(null); yield 0.4;
+    const { a, b } = t; a.hold('coffee_cup' as any); a.act('sip_hot'); yield 1.2; const x = b.act('crawl_under_fire'); yield 2; a.lookAt(b); yield x; a.hold(null); b.lookAt(a); yield b.face(a); b.hold('sandwich' as any); yield b.act('hand_over', { with: a }); yield a.face(t.turn(140)); a.act('eat_sandwich'); yield 1.5; b.lookAt(null); yield b.act('look_around'); a.lookAt(b); yield b.act('shrug'); b.gait('pockets'); yield b.goTo(t.at(2.8, -1.3), { near: 0.3 }); b.gait(null); yield 0.4;
   },
 });
 

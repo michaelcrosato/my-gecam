@@ -60,7 +60,7 @@ export class MaterialTable {
   private pending: { texture: Texture; layer: number }[] = [];
   private painted = new WeakMap<Texture, number>();
   private blit: ComputePass;
-  /** Which of the 256 is written, once for each; and all of them as the shader takes them. */
+  /** Where each is written, once for each; and all of them as the shader takes them. */
   private numbers: GPUBuffer[] = [];
   private all: GPUTextureView;
   private samp: GPUSampler;
@@ -77,7 +77,12 @@ export class MaterialTable {
 @group(0) @binding(2) var dst: texture_storage_2d_array<rgba8unorm, write>;
 @group(0) @binding(3) var<uniform> layer: vec4u;
 @compute @workgroup_size(8, 8) fn main(@builtin(global_invocation_id) id: vec3u) {
-  let d = vec2f(textureDimensions(src)); let lod = max(0.0, log2(max(d.x, d.y) / ${LAYER}.0));
+  let d = vec2f(textureDimensions(src));
+  if (layer.w != 0u) { // only its average, into one spot of the last picture
+    if (any(id.xy != vec2u(0u))) { return; } var sum = vec3f(0.0); let far = max(0.0, log2(max(d.x, d.y) / 8.0)); for (var i = 0u; i < 64u; i++) { sum += textureSampleLevel(src, samp, (vec2f(f32(i % 8u), f32(i / 8u)) + 0.5) / 8.0, far).rgb; }
+    textureStore(dst, layer.yz, layer.x, vec4f(sqrt(max(sum / 64.0, vec3f(0.0))), 1.0)); return;
+  }
+  let lod = max(0.0, log2(max(d.x, d.y) / ${LAYER}.0));
   let c = textureSampleLevel(src, samp, (vec2f(id.xy) + 0.5) / ${LAYER}.0, lod);
   textureStore(dst, id.xy, layer.x, vec4f(sqrt(max(c.rgb, vec3f(0.0))), c.a)); // square root: enough precision in the dark
 }`);
@@ -138,12 +143,13 @@ export class MaterialTable {
     this.dirty = true;
   }
 
+  /** Which of the small pictures is its own. A large place has more pictures than there are layers: those that come later lie in the last layer as one spot each, their average, and count -2, -3, .. Without that they would be as bright as white paper for all bounced light. */
   private layer(t?: Texture | null): number {
     if (!t) return -1;
     let l = this.layerOf.get(t);
     if (l === undefined) {
-      if (this.layerOf.size >= 256) return -1; // the row's flat colour still stands in
-      this.layerOf.set(t, (l = this.layerOf.size)); this.painted.set(t, t.version);
+      const n = this.layerOf.size; if (n >= 255 + LAYER * LAYER) return -1;
+      this.layerOf.set(t, (l = n < 255 ? n : 253 - n)); this.painted.set(t, t.version);
       this.pending.push({ texture: t, layer: l });
     }
     return l;
@@ -157,8 +163,9 @@ export class MaterialTable {
       (this.renderer as any).initTexture(texture);
       const src: GPUTexture | undefined = (this.renderer.backend as any).get(texture).texture;
       if (!src) return true;
-      let u = this.numbers[layer]; if (!u) { u = this.numbers[layer] = this.gpu.buffer('layer', 16, GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST); this.gpu.device.queue.writeBuffer(u, 0, new Uint32Array([layer, 0, 0, 0])); }
-      this.blit.run(enc, { src, samp: this.samp, dst: this.all, layer: u }, [LAYER, LAYER]);
+      const spot = -2 - layer, n = spot < 0 ? layer : 255 + spot, side = spot < 0 ? LAYER : 1;
+      let u = this.numbers[n]; if (!u) { u = this.numbers[n] = this.gpu.buffer('layer', 16, GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST); this.gpu.device.queue.writeBuffer(u, 0, new Uint32Array(spot < 0 ? [layer, 0, 0, 0] : [255, spot % LAYER, Math.floor(spot / LAYER), 1])); }
+      this.blit.run(enc, { src, samp: this.samp, dst: this.all, layer: u }, [side, side]);
       return false;
     });
   }

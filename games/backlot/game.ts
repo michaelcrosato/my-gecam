@@ -8,41 +8,43 @@ import { NEEDS } from './kit.ts';
 import { type Lot, lot, PLAN, type SetName } from './lot.ts';
 import { passers } from './passers.ts';
 import { programmes } from './programme.ts';
+import { motorpool } from './motorpool.ts';
 import { audience } from './scenes/standing.ts';
 import { Shots, WISHES } from './shots.ts';
 import { prepare } from './voices.ts';
 
 /** `--set at=sofa`: begins before that spot. `--set spot=sofa`: only that spot plays, and the visitor stands before it. `--set move=yawn`: the spot that shows this movement, and nothing but it. `--set only=house+street`: only these sets are built. `--set empty=1`: the lot as its builders leave it in the evening. */
 interface State {
-  l: Lot; d: Director; shots: Shots; slow: boolean; sheet: boolean; slate: { code: string; take: number; title: string } | null; /** Good takes on his tape. */ takes: number; ducks: Set<THREE.Object3D>; /** Sets whose names he has read. */ said: Set<string>; wrapped: boolean; /** A scene plays before him. */ quiet: boolean; /** Where the autopilot is, and since when. */ tour: { spot: string; since: number } | null;
+  l: Lot; d: Director; shots: Shots; slow: boolean; sheet: boolean; slate: { code: string; take: number; title: string; /** When it was clapped. */ at: number } | null; /** Good takes on his tape. */ takes: number; ducks: Set<THREE.Object3D>; /** Sets whose names he has read. */ said: Set<string>; wrapped: boolean; /** A scene plays before him. */ quiet: boolean; /** The cars of the lot, for whoever wants to drive. */ pool: { step(): void } | null; /** Where the autopilot is, and since when. */ tour: { spot: string; since: number } | null;
 }
 const SLOW = 0.25;
 
 export default game({
-  title: 'BACKLOT', subtitle: 'Canvasback Pictures, October 1993', camera: 'hi8', faces: 'shown', date: '1993-10-14 15:50', where: [35.2, -80.8], weather: 'clear', controls: 'walk', assets: NEEDS,
+  title: 'BACKLOT', subtitle: 'Canvasback Pictures, October 1993', camera: 'hi8', faces: 'shown', date: '1993-10-14 15:50', where: [35.2, -80.8], weather: 'clear', controls: ['walk', 'drive'], assets: NEEDS,
   help: ['A film studio on a working day. Everybody here is rehearsing something: walk up to them and they play.', '{again} once more, {next} what comes next, {slow} in slow motion. {recast} puts somebody else into the part, {mood} changes how they feel.', 'Eight pictures are wanted today. Hold the camera on a scene until it is over, and it is on tape.', '{notes} is the call sheet: say in your own words what you want to see, and you are there.'],
   hub: { about: 'A film studio in 1993, and everybody is rehearsing. Get the eight pictures on the list, wherever they happen.', genre: 'Simulation', tags: ['exploration', 'comedy', 'first-person'], color: '#b0452a', goal: 'Get the eight wanted pictures on tape', howto: 'Walk, hold the camera on a scene until it is over' },
   words: { brief: 'The back lot of an invented film studio in 1993. Dry, kind humour; the wishes on the list are written by an editor who has seen everything. Signs in the world are pictures and stay as they are.', signs: 'stay', names: ['Canvasback Pictures', 'The Martini', 'Duck One', 'The Bijou'] },
   actions: {
-    again: { type: 'button', pad: 'L1', keys: 'R', label: 'Once more' }, next: { type: 'button', pad: 'R1', keys: 'Q', label: 'Next' }, slow: { type: 'button', pad: 'down', keys: 'X', label: 'Slow motion' },
-    recast: { type: 'button', pad: 'left', keys: 'T', label: 'Somebody else' }, mood: { type: 'button', pad: 'right', keys: 'G', label: 'Another mood' },
+    again: { type: 'button', mode: 'foot', pad: 'L1', keys: 'R', label: 'Once more' }, next: { type: 'button', mode: 'foot', pad: 'R1', keys: 'Q', label: 'Next' }, slow: { type: 'button', mode: 'foot', pad: 'down', keys: 'X', label: 'Slow motion' },
+    recast: { type: 'button', mode: 'foot', pad: 'left', keys: 'T', label: 'Somebody else' }, mood: { type: 'button', mode: 'foot', pad: 'right', keys: 'G', label: 'Another mood' },
   },
   *build(g): Generator<void, State, void> {
-    const l = yield* lot(g, g.args.only ? { only: g.args.only.split('+') as SetName[] } : {}), all = g.args.empty ? {} : programmes(l).all, from = g.args.at ? l.spots[g.args.at] : undefined, d = new Director(g, l, all), first = Object.values(l.sets)[0]!, s: State = { l, d, shots: new Shots(g, d), slow: false, sheet: false, slate: null, takes: 0, ducks: new Set(), said: new Set(), wrapped: false, quiet: false, tour: null };
+    const l = yield* lot(g, g.args.only ? { only: g.args.only.split('+') as SetName[] } : {}), all = g.args.empty ? {} : programmes(l).all, from = g.args.at ? l.spots[g.args.at] : undefined, d = new Director(g, l, all), first = Object.values(l.sets)[0]!, s: State = { l, d, shots: new Shots(g, d), slow: false, sheet: false, slate: null, takes: 0, ducks: new Set(), said: new Set(), wrapped: false, quiet: false, pool: null, tour: null };
     understand((g as unknown as { assets: { get(id: string): Meaning } }).assets.get('word_meanings')); prepare(g); if (l.sets.stand) audience(g, l); // ninety people who are paid to be amazed
     const wish = g.args.move ? d.where(g.args.move) : g.args.spot && all[g.args.spot] ? { spot: g.args.spot, scene: g.args.scene ? Math.max(0, all[g.args.spot]!.scenes.findIndex((x) => x.title.toLowerCase().includes(g.args.scene!.toLowerCase()))) : 0 } : null;
     if (wish) { const p = l.spots[wish.spot]!; d.only = wish.spot; g.player.walk({ at: p.view, facing: p.look }); eyes(g, p.view, p.look); if (g.args.move || g.args.scene) (d.programmes as Record<string, unknown>)[wish.spot] = { ...all[wish.spot]!, scenes: [all[wish.spot]!.scenes[wish.scene]!] }; }
     else g.player.walk({ at: from?.view ?? (g.args.only ? first.entry : l.start), facing: from?.look ?? (g.args.only ? first.facing : l.facing) });
     if (l.sets.street && !g.args.empty && !d.only) { passers(g, l); d.most = 9; } // three on foot and one on a bicycle, of the thirteen who may be about at once
+    if (!d.only && !g.args.empty) s.pool = motorpool(g, l, d);
     for (const m of g.saved.get('tape', '').split(' ')) if (MOVES[m]) d.filmed.add(m);
     g.cam.held('hand'); g.cam.stamp('camcorder'); const ears = hearing(g, l);
-    d.on = (what, live, moves) => { bell(ears, d, l, what, live); if (what === 'action') s.slate = { title: live.take.scene.title, code: live.take.scene.code ?? '', take: live.take.n }; if (what === 'taken') taken(g, s, moves); };
+    d.on = (what, live, moves) => { bell(ears, d, l, what, live); if (what === 'action') s.slate = { title: live.take.scene.title, code: live.take.scene.code ?? '', take: live.take.n, at: g.time }; if (what === 'taken') taken(g, s, moves); };
     for (const duck of l.ducks) g.player.usable(duck, { label: 'Film the duck', reach: 3.2, when: () => !s.ducks.has(duck), use() { s.ducks.add(duck); g.sound.play('camcorder_beep', { gain: 0.5 }); g.log('duck', s.ducks.size); g.ui.tell(s.ducks.size < l.ducks.length ? `A wooden duck, number ${s.ducks.size} of ${l.ducks.length}.` : 'All the ducks. Nobody has ever done that.'); } });
     g.ui.draw((c, _t, p) => board(s, c, p), { whole: true, every: 0.1 });
     if (!wish && !g.args.only && !g.args.at && !g.args.empty) { g.ui.gauge('shots', () => `${s.shots.done} of ${s.shots.all}`, { label: 'Wanted' }); wanted(g, s); if (!g.demo && !g.round) g.run(function* () { yield 1.2; g.ui.note(`${s.shots.today.map((q) => WISHES[q.n]!.text).join('\n')}\n\nThe rest I leave to you. Mind the paint.`, { kind: 'letter', hand: true, title: 'Still wanted for the reel', by: 'Edith, cutting room' }); }); } return s;
   },
   update(g, s) {
-    const { d, l } = s; d.step(1 / 60); const near = g.time > 1 ? l.near(g.player.position) : null; if (near && !s.said.has(near) && !d.only) { s.said.add(near); if (!d.current) g.ui.caption(PLAN[near].name, '', { seconds: 2.6 }); }
+    const { d, l } = s; d.step(1 / 60); s.pool?.step(); const near = g.time > 1 && !d.current ? place(g, l) : null; if (near && !s.said.has(near) && !d.only) { s.said.add(near); if (!d.current) g.ui.caption(PLAN[near].name, '', { seconds: 2.6 }); }
     const plays = d.current?.state === 'action'; if (plays !== s.quiet) { s.quiet = plays; wanted(g, s); } // while a scene plays nothing stands in the picture that is not needed
     if (d.current && !s.sheet && !g.demo && (!plays || s.takes + d.current.take.n < 3)) { g.ui.offer('again', 'Again'); if (d.current.take.programme.scenes.length > 1) g.ui.offer('next', 'Next'); g.ui.offer('slow', s.slow ? 'Full speed' : 'Slow'); }
     if (g.input.consume('again')) d.again(); if (g.input.consume('next')) d.next(); if (g.input.consume('recast')) d.recast(); if (g.input.consume('mood')) { const m = d.feel(); if (m) g.ui.tell(MOOD[m] ?? m); } if (g.input.consume('slow')) { s.slow = !s.slow; g.pace = s.slow ? SLOW : 1; }
@@ -73,9 +75,11 @@ function* wrap(g: Game, s: State): Generator<any, void, any> {
   const q = g.ui.ask('All eight are on tape. Call it a day?', { end: 'Call it a day', stay: 'Stay a while' }, { seconds: 20 }); yield q; if (q.value !== 'stay') end(); else g.ui.gauge('shots', null);
 }
 
+/** So long it is held into the picture, seconds: after that one wants to see faces, and it hung before them. */
+const SLATE = 6;
 /** Black board and chalk: what is being shot, and the line of code that does it. In the picture, so it is on the tape as well. */
 function board(s: State, c: OffscreenCanvasRenderingContext2D, p: { width: number; left: number; right: number; top: number }): void {
-  const b = s.slate; if (!b || !s.d.current || s.d.current.take.scene.title !== b.title) return; const code = b.code.replace(/^yield /, ''), most = Math.min(p.right - p.left - (p.width < 500 ? 0 : 175), 460), t = `Take ${b.take}`; c.font = `22px ${FACE.typewriter}`; const w = Math.min(most, Math.max(230, c.measureText(code).width + 22)), h = code ? 78 : 50, x = p.left, y = p.top;
+  const b = s.slate, off = b ? Math.max(0, (s.d.g.time - b.at - SLATE) / 0.4) : 1; if (!b || off >= 1 || !s.d.current || s.d.current.take.scene.title !== b.title) return; const code = b.code.replace(/^yield /, ''), most = Math.min(p.right - p.left - (p.width < 500 ? 0 : 175), 460), t = `Take ${b.take}`; c.font = `22px ${FACE.typewriter}`; const w = Math.min(most, Math.max(230, c.measureText(code).width + 22)), h = code ? 78 : 50, x = p.left, y = p.top - off * off * (p.top + h);
   c.fillStyle = '#14161ae0'; c.fillRect(x, y, w, h); for (let i = 0; i < 9; i += 2) { c.fillStyle = '#e9e6dc'; c.beginPath(); const u = w / 9, v = x + i * u; c.moveTo(v, y); c.lineTo(v + u, y); c.lineTo(v + u - 7, y + 10); c.lineTo(Math.max(x, v - 7), y + 10); c.fill(); }
   const chalk = (t: string, u: number, v: number, font: string, color: string, wide: number, right = false): void => { c.font = font; c.fillStyle = color; c.textAlign = right ? 'right' : 'left'; c.fillText(t, u, v, wide); }; // by hand on a board: it is part of the picture, like every sign here
   chalk(b.title, x + 10, y + 36, `24px ${FACE.hand}`, '#f3f0e6', w - 96); chalk(t, x + w - 10, y + 36, `22px ${FACE.hand}`, '#f3f0e6', 80, true); if (code) chalk(code, x + 10, y + 65, `22px ${FACE.typewriter}`, '#e8c55a', w - 20); c.textAlign = 'left';
@@ -93,6 +97,8 @@ function* sheet(g: Game, s: State): Generator<any, void, any> {
   const [kind, name] = v.split(' ') as [string, string]; if (kind === 'wish' || kind === 'set') { const q = l.sets[(kind === 'set' ? name : s.shots.today[+name]!.at) as SetName]; if (q) go(g, q.entry, q.facing); return; }
   const w = shown.get(name)!, p = l.spots[w.spot]!; s.said.add(p.set); go(g, p.view, p.look); d.next(d.live.get(w.spot) ?? d.dress(w.spot), w.scene);
 }
+/** In which set he is: that of the nearest spot, or else of the ground he stands on. */
+function place(g: Game, l: Lot): SetName { const p = g.player.position; let best: SetName | null = null, least = 8; for (const s of Object.values(l.spots)) { const d = Math.hypot(s.at.x - p.x, s.at.z - p.z); if (d < least && Math.abs(s.at.y - p.y) < 3) { least = d; best = s.set; } } return best ?? l.near(p); }
 /** There, with a cut. */
 function go(g: Game, at: THREE.Vector3, facing: number | THREE.Vector3): void { (g.player as any).warp(at, typeof facing === 'number' ? facing : g.world.heading(facing, at)); if (typeof facing !== 'number') eyes(g, at, facing); }
 /** Looks up or down to it as well: whoever lies on the ground is in the picture. */

@@ -52,9 +52,11 @@ How one is put together stands in "How people move" of `DESIGN.md`. The way to o
    in `library/make/people/moves/<set>.json`. Free licences only, named in `library/people/LICENSES.txt`. Nobody is recorded from videos.
 3. **The record**, in `engine/src/people/moves/<set>.ts`; the words are explained in `kinds.ts`. `about` says what one sees, in plain words. `code` is a line that runs on the bare stage of the tests as it stands. Hands that touch something say so (`touches`, `spot`, `duet`): a recording
    alone is always a few centimetres beside it, and on somebody else's body a hand's breadth.
-4. **How people ask for it**: ten phrases in `moves/asked.ts`, with words that are not in the record: slang, the situation, what a grandmother would say. `npx tsc`, then `./gecam find` with a phrase of your own.
-5. **Where one sees it**: a spot on the lot, `games/backlot/homes.ts`, or better in a scene of `games/backlot/scenes/`. `node tools/moves/lines.mjs` writes the lines for the lot anew.
-6. **Watch it**, on a man, a woman and somebody big: `./gecam look <name> --who man_heavy_coat`. Then `node --test tests/moves.test.ts tests/backlot.test.ts`: they fail as long as one of these steps is missing, and when something leaps, slides or stays short of what it should touch.
+4. **What one hears of it**: `sounds: [['knock', 0.95, 1.21], [[0.4, 1e9], 'snore']]`: the seconds, and a word of `moves/heard.ts` (a man's or a woman's voice, by the ground, by what he holds) or the id of a sound. `node tools/moves/hear.ts <name>` says when hands meet, a fist stops, a tool strikes,
+   somebody lands. Better none than a wrong one, and none for what a thing plays itself (a camera, a telephone, a piano). A sound we do not have: a line in `library/make/sounds/moves.py`, then `pack.py --add`; its licence is read at its source, and where it could not be, it is not taken. `tests/moves-sounds.test.ts` listens.
+5. **How people ask for it**: ten phrases in `moves/asked.ts`, with words that are not in the record: slang, the situation, what a grandmother would say. `npx tsc`, then `./gecam find` with a phrase of your own.
+6. **Where one sees it**: a spot on the lot, `games/backlot/homes.ts`, or better in a scene of `games/backlot/scenes/`. `node tools/moves/lines.mjs` writes the lines for the lot anew.
+7. **Watch it**, on a man, a woman and somebody big: `./gecam look <name> --who man_heavy_coat`. Then `node --test tests/moves.test.ts tests/backlot.test.ts`: they fail as long as one of these steps is missing, and when something leaps, slides or stays short of what it should touch.
 
 ## The bar
 

@@ -83,7 +83,7 @@ export class Boarding implements Done {
   private get outer(): Side { return this.s < 0 ? 'left' : 'right'; }
   /** `inner`: by what is on the inside of the door, though he may stand outside. */
   private grab(side: Side, go: number, inner = false): void { this.hand = this.take(side, inner ? still((from, out) => { this.door.grip(from, out, this.door.amount, true); }) : this.door, go, this.hand); this.hand.help = 0.42; }
-  private take(side: Side, m: Moving, go: number, was: OnHandle | null): OnHandle { if (was) was.want = 0; const b = this.p.body, h = new OnHandle(b, m, side, this.p.position), far = m.grip(this.p.position, { at: new Vector3(), fingers: new Vector3(), palm: new Vector3(), shape: 'bar' }).at.distanceTo(b.jointAt(J[side + 'Hand'], va)); h.go = Math.max(go, far / 1.8) / this.brisk; /* a hand that has just been in her hair takes longer */ h.help = 0.06; b.workers.push(h); return h; }
+  private take(side: Side, m: Moving, go: number, was: OnHandle | null): OnHandle { if (was) was.want = 0; const b = this.p.body, h = new OnHandle(b, m, side, this.p.position), far = m.grip(this.p.position, { at: new Vector3(), fingers: new Vector3(), palm: new Vector3(), shape: 'bar' }).at.distanceTo(b.jointAt(J[side + 'Hand'], va)); h.go = Math.max(go, far / 1.55) / this.brisk; /* a hand that has just been in her hair takes longer */ h.help = 0.06; b.workers.push(h); return h; }
   private world(q: P3, out: Vector3): Vector3 { return this.car.object.localToWorld(out.set(q[0], q[1], q[2])); }
   /** The heading of somebody in the car who looks so many degrees to the right of where it goes. */
   private heading(right: number): number { const e = this.car.object.matrixWorld.elements; return Math.atan2(-e[8]!, e[10]!) / RAD + right; }

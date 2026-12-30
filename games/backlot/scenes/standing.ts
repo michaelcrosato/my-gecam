@@ -110,7 +110,10 @@ const KEYS: Scene = {
 /** She gets out for the photographer, who has come for the car. */
 const THE_STAR: Scene = {
   title: 'The star arrives', moves: 'get_out_back wave_wide press_photos shoo nod get_in_back', people: 2, cast: ['woman_red_blazer', 'man_beige_sweater'], marks: [[-0.4, 0.3, 0], [-2.8, -0.1, -80]], most: 50, stays: true, code: "yield june.ride(null)",
-  ready(t) { t.a.ride(t.with.car, 'back_right'); },
+  ready(t) {
+    t.a.ride(t.with.car, 'back_right'); if (t.keep.lamp) return; // this side of the street is in the shade in the afternoon, and nobody arrives in the shade: a lamp stands beside the visitor
+    const l = (t.keep.lamp = (t.g as any).light.lamp({ kind: 'spot', lm: 240000, angle: 62, soft: 0.7, kelvin: 4800, radius: 0.2 }) as THREE.Object3D); l.position.copy(t.at(2.9, -2.3, 3.1)); t.g.scene.add(l); l.lookAt(t.at(-1.2, 0.7, 1)); t.things.push(l);
+  },
   *play(t) {
     const { a, b } = t, { car } = t.with, g = t.g as any; yield a.ride(car, 'back_right'); yield 0.4; b.lookAt(a); yield a.ride(null); a.lookAt(b); yield a.face(b.position); a.act('wave_wide'); yield 0.9; b.act('press_photos', { seconds: 2.4 }); yield 2.2; b.lookAt(car); yield 0.4; b.lookAt(a); b.act('shoo'); yield 1.3;
     yield 0.3; yield a.goTo(t.at(-3.4, 0.45), { near: 0.2 }); a.face(car.position); a.lookAt(car); b.lookAt(car); yield b.face(car.position); const p = b.act('press_photos'); yield 1; sound(t, 'photo_camera', b); yield p;
@@ -194,7 +197,7 @@ const PREPARED: Scene = {
 };
 /** Forty people are wanted. There are two, and a van. */
 const CROWD_OF_TWO: Scene = {
-  title: 'A crowd of two', moves: 'walk_cowboy march walk_catwalk zombie', people: 3, cast: ['woman_brown_jacket', 'man_dark_shirt', 'man_waistcoat'], marks: [[-0.4, -0.75, -40], [2.9, 0.9, 180], [3.4, 1.9, 180]], most: 50, code: "joe.gait('cowboy'); joe.goTo([-3, 0])",
+  title: 'A crowd of two', moves: 'walk_cowboy march walk_catwalk zombie', people: 3, cast: ['woman_brown_jacket', 'man_dark_shirt', 'man_waistcoat'], marks: [[-0.7, -0.6, -40], [2.9, 0.9, 180], [3.4, 1.9, 180]], most: 50, code: "joe.gait('cowboy'); joe.goTo([-3, 0])",
   ready(t) { const o = (t.keep.list ??= t.prop('clipboard', { at: [t.spot.at.x, t.spot.at.z] })); t.a.hold(o, 'left'); },
   *play(t) {
     const { a, b, c } = t, from = t.at(2.7, 0.3), to = t.at(-3.0, 0.3), behind = [t.at(-3.3, 1.8), t.at(-3.0, 3.5), t.at(1.6, 3.5), t.at(2.9, 1.9)]; let n = 37;

@@ -94,6 +94,7 @@ export class Director {
     this.g = g; this.lot = lot; this.programmes = programmes; this.only = only; const all = Object.keys(programmes).map((k) => lot.spots[k]!).filter(Boolean), keep = (a: string, b: string): void => { for (const [x, y] of [[a, b], [b, a]] as const) { let l = this.before.get(x); if (!l) this.before.set(x, (l = new Set())); l.add(y); } };
     for (const s of all) { const dx = s.at.x - s.view.x, dz = s.at.z - s.view.z, long = dx * dx + dz * dz || 1; for (const q of all) { if (q === s || Math.abs(q.at.y - s.at.y) > 1.6) continue; const u = ((q.at.x - s.view.x) * dx + (q.at.z - s.view.z) * dz) / long; if (u > 0.05 && u < 0.85 && Math.hypot(s.view.x + dx * u - q.at.x, s.view.z + dz * u - q.at.z) < 0.7 + u * 0.8) keep(s.key, q.key); } }
   }
+  /** Is nothing to be played there for now? A car it needs may be away. */ closed: (key: string) => boolean = () => false;
   /** Spots whose people would stand in the picture of each other: never both at a time. */
   private readonly before = new Map<string, Set<string>>();
   /** At which spot, and as which of its scenes, a movement is to be seen: where it is what the scene is about before where it only happens as well. */
@@ -106,7 +107,7 @@ export class Director {
   /** Who is there, and who not: the nearest first, as long as there are people for it, and none that is in another's way. */
   private choose(me: THREE.Vector3): void {
     const far = (s: Spot): number => Math.hypot(s.at.x - me.x, s.at.z - me.z) + Math.abs(s.at.y - me.y) * 2, here = this.lot.near(me), want = new Set<string>(), list = Object.keys(this.programmes).filter((k) => this.lot.spots[k] && (!this.only || k === this.only)).map((k) => this.lot.spots[k]!).map((s) => ({ s, d: far(s) + (s.indoors && s.set !== here && this.lot.sets[s.set]?.inside ? 14 : 0) + (this.live.has(s.key) ? -3 : 0) })).sort((a, b) => a.d - b.d); let n = 0;
-    for (const { s, d } of list) { if (d > (this.live.has(s.key) ? 32 : 25)) break; const many = this.programmes[s.key]!.cast.length; if (n + many > this.most || s.near.some((k) => want.has(k)) || [...(this.before.get(s.key) ?? [])].some((k) => want.has(k))) continue; want.add(s.key); n += many; }
+    for (const { s, d } of list) { if (d > (this.live.has(s.key) ? 32 : 25)) break; const many = this.programmes[s.key]!.cast.length; if (n + many > this.most || (!this.live.has(s.key) && this.closed(s.key)) || s.near.some((k) => want.has(k)) || [...(this.before.get(s.key) ?? [])].some((k) => want.has(k))) continue; want.add(s.key); n += many; }
     for (const [k, l] of this.live) if (!want.has(k) && (far(l.take.spot) > 36 || !l.take.all.some((p) => [0.1, 1, 1.7].some((up) => this.g.cam.maySee(p.position.clone().setY(p.position.y + up)))))) this.strike(k);
     for (const k of want) if (!this.live.has(k)) { const s = this.lot.spots[k]!, open = far(s) < 17 && this.g.time > 0.5 && !this.only && new Take(this.g, this.lot, s, this.programmes[k]!, this.programmes[k]!.cast as any).all.some((_, i, a) => { const t = new Take(this.g, this.lot, s, this.programmes[k]!, a as any); return this.g.cam.maySee(t.mark(i).at.setY(s.at.y + 1)); }); if (open || s.near.some((q) => this.live.has(q))) continue; this.dress(k); } // nobody appears out of nothing before his eyes
   }
