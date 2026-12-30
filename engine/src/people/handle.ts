@@ -31,6 +31,8 @@ export class OnHandle implements Worker {
   private find(b: Body, side: Side): void {
     const other = side !== this.side, q = this.m as Moving & { grip2?(from: Vector3, out: Grip, amount?: number): Grip }, g = other ? q.grip2!(this.from, this.grip2) : q.grip(this.from, this.grip); this.h.at.copy(g.at); this.h.fingers.copy(g.fingers); this.h.palm.copy(g.palm); this.h.shape = g.shape; this.h.turns = true; this.h.elbow.set(0, 0, 0); bring(b, this.h, side, this.at);
   }
+  /** Low handles: he goes down into his knees for them, as far as the trunk does not bring him there. */
+  get low(): number { if (this.w < 0.003) return 0; this.m.grip(this.from, this.grip); return clamp((0.86 - (this.grip.at.y - this.from.y)) / 0.8, 0, 0.72) * this.w; }
   private get sides(): readonly Side[] { return this.two && typeof (this.m as { grip2?: unknown }).grip2 === 'function' ? [this.side, this.side === 'left' ? 'right' : 'left'] : [this.side]; }
   /** Metres that the hand is short of it now, trunk and all: then he has to step nearer. */
   lacks = 0;
@@ -57,7 +59,7 @@ export class Handling implements Done {
       if (!hand.there) return true; m.noise(m.locked && this.to > m.amount ? 'locked' : 'take'); if (m.locked && this.to > m.amount) { if (this.t < 1.1) return true; this.lets(); return true; } if (this.t < hand.go + 0.12) return true; m.hand = p; this.from = m.amount; m.noise('open'); this.stage = 'moves'; this.t = 0; return true;
     }
     if (this.stage === 'moves') { // the hand carries it; where the arm is too short the feet come after
-      const u = clamp(this.t / this.seconds, 0, 1), e = this.to > this.from ? u * u * (3 - 2 * u) : 1 - (1 - u) ** 1.7; m.amount = this.from + (this.to - this.from) * e; const travel = m as Moving & { travel?: number; stand(from: Vector3, shut?: boolean, amount?: number): { at: Vector3 } };
+      const u = clamp(this.t / this.seconds, 0, 1), e = this.to > this.from ? u * u * (3 - 2 * u) : 1 - (1 - u) ** 1.7; m.amount = this.from + (this.to - this.from) * e; if ((m as { falls?: boolean }).falls && this.to > this.from && hand.lacks > 0.22) { this.lets(); return true; } /* the lid goes on by itself: it has passed his reach */ const travel = m as Moving & { travel?: number; stand(from: Vector3, shut?: boolean, amount?: number): { at: Vector3 } };
       if ((travel.travel ?? 0) > 0.9) { const q = travel.stand(this.at, this.to < this.from, m.amount).at; p.nudge(clamp((q.x - p.position.x) * 4, -1.2, 1.2), clamp((q.z - p.position.z) * 4, -1.2, 1.2), 0.1); } else if (hand.lacks > 0.03) { const q = m.grip(this.at, newGrip()).at; tmp.set(q.x - p.position.x, 0, q.z - p.position.z).normalize(); p.nudge(tmp.x * 0.5, tmp.z * 0.5, 0.1); }
       if (u < 1) return true; if (this.to <= 0.001) m.noise('close'); if (this.meanwhile && !this.does) { p.lookAt(null); this.does = this.meanwhile(this.side); this.stage = 'does'; return true; } this.lets(); return true;
     }

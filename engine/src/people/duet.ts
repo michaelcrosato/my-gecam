@@ -1,7 +1,7 @@
 import { Matrix4, type Object3D, Quaternion, Vector3 } from 'three/webgpu';
 import type { Done, Game } from '../contract.ts';
 import type { World } from '../world/index.ts';
-import { apart, between, lengthwise, type Spots } from './nearness.ts';
+import { apart, between, handsUp, lengthwise, type Spots } from './nearness.ts';
 import type { Body, Layer, Worker } from './body.ts';
 import type { Clip } from './clips.ts';
 import { FourHands } from './fourhands.ts';
@@ -70,10 +70,10 @@ export class Pair implements Done {
     this.k = (a.size + b.size) / 2; const mirror = this.mirror; this.mirror = false; /* what is measured is the recording itself */ if (d.near) this.spread = apart(a.body, this.ca, b.body, this.cb, this.spots(d.near[0]), d.near[0]) + d.near[1];
     if (d.closer) this.spread -= d.closer; this.on = o.thing && d.on ? o.thing : null;
     if (d.shares) { // as far apart as it is long: at the ends of a box, or between the bars of a stretcher, one before the other
-      const o_ = o.thing ?? this.lent(d.shares.thing ?? 'cardboard_box'); if (o_) { this.shared = new FourHands(g, o_, a, b, d.shares); const L = this.shared.length; if (d.shares.bars) this.mate = [0, (-(L - 0.24) * HIP) / this.k, 0]; else { const t = d.shares.takes + 0.6; this.spread = L - between(a.body, this.ca, b.body, this.cb, this.spots(t), t) - 0.02; } } }
+      const o_ = o.thing ?? this.lent(d.shares.thing ?? 'cardboard_box'); if (o_) { this.shared = new FourHands(g, o_, a, b, d.shares, (t) => (handsUp(a.body, this.ca, t) + handsUp(b.body, this.cb, t)) / 2); const L = this.shared.length; if (d.shares.bars) this.mate = [0, (-(L + 0.18) * HIP) / this.k, 0]; else { const t = d.shares.takes + 0.6; this.spread = L - between(a.body, this.ca, b.body, this.cb, this.spots(t), t) - 0.02; } } }
     this.mirror = mirror;
     // Whoever has to sit and does not yet, sits down first; whoever sits and should not, gets up.
-    const waits: Done[] = []; for (const [p, seat] of [[a, d.own?.seat], [b, d.seat]] as const) { if (seat && !rests(p, seat)) waits.push(p.act(seat)); else if (!seat && (p.sits || p.lying)) { p.stop(); waits.push(p.risen); } }
+    const waits: Done[] = []; for (const [p, seat] of [[a, d.own?.seat], [b, d.seat]] as const) { if (seat && !rests(p, seat)) waits.push(p.settles(seat)); else if (!seat && (p.sits || p.lying)) { p.stop(); waits.push(p.risen); } }
     this.fixed = null; a.lookAt(b); if (waits.length) { this.stage = 'sits'; this.way = { get done() { return waits.every((w) => w.done); } } as Done; } else this.comes();
   }
   /** What it is done at: a chair, a table. */ private on: Object3D | null = null;
@@ -83,10 +83,11 @@ export class Pair implements Done {
   /** Everybody sits, lies or stands as he should: the one who has to come sets off. */
   private comes(): void {
     const { a, b, duet: d } = this, down = rests; this.fixed = down(a, d.own?.seat) ? (down(b, d.seat) ? 'both' : 'a') : down(b, d.seat) ? 'b' : null; this.stage = 'comes'; this.t = 0; this.place();
-    const [goes, stays]: [Person, Person] = this.fixed === 'a' ? [b, a] : [a, b]; if (this.fixed === null) stays.still(); if (!stays.sits && !stays.lying) stays.lookAt(goes); if (this.fixed === 'both') { this.way = null; return; } goes.lookAt(stays); this.way = goes.position.distanceTo(this.at) > 0.3 ? goes.goesTo(this.at, 0.22) : null;
+    const [goes, stays]: [Person, Person] = this.fixed === 'a' ? [b, a] : [a, b]; if (this.fixed === null && !this.goesToo) stays.still(); if (!stays.sits && !stays.lying) stays.lookAt(goes); if (this.fixed === 'both') { this.way = null; return; } goes.lookAt(stays); this.way = goes.position.distanceTo(this.at) > 0.3 ? goes.goesTo(this.at, 0.22) : null;
   }
 
   private at2: Vector3 | null = null; private goesToo: Done | null = null;
+  /** One of them is still on his way to his seat. */ get sits_(): boolean { return this.stage === 'sits'; }
   /** Is a recording played right now that has their eyes? */ get plays_(): boolean { return this.stage === 'plays'; }
 
   // ---------------------------------------------------------------------------------------------- the room of the recording
@@ -110,6 +111,7 @@ export class Pair implements Done {
       else { const c = who === 'a' ? this.ca : this.cb, h = [0, 0, 0] as unknown as Float32Array; c.hips(t, 1, this.k, h); if (this.mirror) h[0] = -h[0]!; this.lay(who, at, facing, s); const y = this.turn + (who === 'a' ? s.ay : s.by); this.x -= h[0]! * Math.cos(y) + h[2]! * Math.sin(y); this.z -= -h[0]! * Math.sin(y) + h[2]! * Math.cos(y); }
       this.both(q);
     }
+    else if (this.duet.walks && !this.act.m && this.sides(q)) { /* laid along their way */ }
     else if (this.shared && !this.shared.up) { // the thing is there already: they stand at its two ends, he at the one that is nearer
       const { at, yaw } = this.shared.stands(), s = this.spots(this.duet.shares!.takes), mx = (s.ax + s.bx) / 2, mz = (s.az + s.bz) / 2, dir = Math.atan2(s.bx - s.ax, s.bz - s.az), best = [yaw, yaw + Math.PI].map((y) => { this.turn = y - dir; this.x = this.z = 0; this.world(mx, mz, tmp); this.x = at.x - tmp.x; this.z = at.z - tmp.z; this.spots(this.from, q); this.world(q.ax, q.az, tmp); return [tmp.distanceTo(a.position), this.turn, this.x, this.z] as const; }).sort((p, r) => p[0] - r[0])[0]!; [, this.turn, this.x, this.z] = best; this.both(q);
     }
@@ -120,6 +122,11 @@ export class Pair implements Done {
     this.ha = this.headingOf(q.ay); this.hb = this.headingOf(q.by); const f = w.ground(this.at.x, this.at.z, stays.position.y + 0.5); if (!f.none && Math.abs(f.y - stays.position.y) < 0.5) this.at.y = f.y;
   }
 
+  /** The first one looks where they will go, and the place beside her is free: then the other one comes there. */
+  private sides(q: Spots): boolean {
+    const { a, b } = this, W = this.g.world, to = this.to?.(), way = to ? W.path(a.position, to) : [], p = way.find((x) => Math.hypot(x.x - a.position.x, x.z - a.position.z) > 0.8) ?? to; this.lay('a', a.position, p ? Math.atan2(p.x - a.position.x, -(p.z - a.position.z)) / RAD : a.heading, q); tmp2.y = a.position.y; this.world(q.bx, q.bz, tmp2); const f = W.ground(tmp2.x, tmp2.z, a.position.y + 0.5);
+    if (f.none || Math.abs(f.y - a.position.y) > 0.25 || (W as World).beside(tmp2.clone().setY(f.y + 0.5)) || !W.sees(new Vector3(a.position.x, a.position.y + 1, a.position.z), tmp2.clone().setY(a.position.y + 1), [a, b])) return false; this.both(q); return true;
+  }
   /** Both have a place to go to. */
   private both(q: Spots): void { const { a, b } = this; this.spots(this.from, q); this.at.y = a.position.y; this.world(q.ax, q.az, this.at); this.at2 = this.world(q.bx, q.bz, new Vector3(0, b.position.y, 0)); this.goesToo = b.position.distanceTo(this.at2) > 0.3 ? b.goesTo(this.at2, 0.22) : null; }
 
@@ -127,11 +134,11 @@ export class Pair implements Done {
   /** Once a step, by whichever of the two comes first. False when it is over. */
   step(dt: number): boolean {
     const { a, b } = this, tick = (this.g as any).engine.tick; if (this.done) return false; if (tick === this.tick) return true; this.tick = tick; if (!a.fit || !b.fit || !a.object.parent || !b.object.parent) { this.stop(); return false; } this.t += dt;
-    if (this.stage === 'sits') { if (this.way?.done) this.comes(); else if (this.t > 9) { this.g.log(`${a.name} and ${b.name} cannot ${this.name}: it needs a seat within reach`); this.stop(); return false; } return true; }
+    if (this.stage === 'sits') { if (this.way?.done) { if ((this.duet.seat && !rests(b, this.duet.seat)) || (this.duet.own?.seat && !rests(a, this.duet.own.seat))) { this.g.log(`${a.name} and ${b.name} cannot ${this.name}: whoever should sit for it was called away, or there is no seat within reach`); this.stop(); return false; } this.comes(); } else if (this.t > 9) { this.g.log(`${a.name} and ${b.name} cannot ${this.name}: it needs a seat within reach`); this.stop(); return false; } return true; }
     const [goes, stays]: [Person, Person] = this.fixed === 'a' ? [b, a] : [a, b];
     if (this.stage === 'comes') {
       if ((this.way && !this.way.done) || (this.goesToo && !this.goesToo.done)) { if (this.t > 14) { this.g.log(`${goes.name} does not get to ${stays.name} for ${this.name}`); this.stop(); return false; } return true; }
-      if (this.fixed !== 'both' && Math.hypot(goes.position.x - this.at.x, goes.position.z - this.at.z) > 0.7) { this.g.log(`${goes.name} does not get to where he could ${this.name}: no room there`); this.stop(); return false; }
+      if (this.fixed !== 'both' && (Math.hypot(goes.position.x - this.at.x, goes.position.z - this.at.z) > 0.7 || (this.at2 && Math.hypot(stays.position.x - this.at2.x, stays.position.z - this.at2.z) > 0.7))) { this.g.log(`${goes.name} does not get to where he could ${this.name}: no room there`); this.stop(); return false; }
       this.stage = 'turns'; this.t = 0; if (this.fixed === 'both') return true; goes.stepTo(this.at, 0.35); goes.turnTo(goes === a ? this.ha : this.hb); if (this.at2) stays.stepTo(this.at2, 0.35); if (!this.fixed) stays.turnTo(this.hb); return true;
     }
     if (this.stage === 'turns') {
@@ -167,7 +174,7 @@ export class Pair implements Done {
     for (const [p, e] of [[a, this.act.eyesShut], [b, d.eyesShut]] as const) if (e) p.body.face.shut = smooth((t - e[0]) / 0.3) * (1 - smooth((t - e[1]) / 0.35));
     if (d.takes && !this.given && la.t >= d.takes[0]) { this.given = true; const side = a.holding('right') ? 'right' : 'left', o = a.holding(side); if (o) { o.updateWorldMatrix(true, false); const was = o.matrixWorld.clone(); a.hold(null, side); b.hold(o, d.takes[1]); this.glide = new Glide(o, was); } }
     if (this.glide && !this.glide.step(dt)) this.glide = null;
-    if (la.t >= la.until - 1e-3 || la.done) this.end();
+    if (t >= la.until - 1e-3 || la.done) { la.t = lb.t = la.until; this.end(dt); } // with its last picture, not a picture later
   }
   private glide: Glide | null = null;
   // ---------------------------------------------------------------------------------------------- side by side
@@ -185,7 +192,7 @@ export class Pair implements Done {
     if (this.t < (w.waits ?? 0.4)) return; if (!q.way.length && !q.ends) { const from = new Vector3(q.x, a.position.y, q.z), at = this.to?.().clone() ?? new Vector3(q.x + Math.sin(q.yaw) * 4, a.position.y, q.z + Math.cos(q.yaw) * 4); q.way = W.path(from, at).map((p) => p.clone()); if (!q.way.length) q.way = [at]; }
     while (q.way.length > 1 && Math.hypot(q.way[0]!.x - q.x, q.way[0]!.z - q.z) < 0.4) q.way.shift(); const n = q.way[0]!, dx = n.x - q.x, dz = n.z - q.z, d = Math.hypot(dx, dz), last = q.way.length === 1; if (last && d < 0.12) q.ends = true;
     const go = Math.atan2(dx, dz), off = (y: number) => Math.atan2(Math.sin(go - y), Math.cos(go - y)), turn = d < 0.35 && last ? 0 : Math.abs(off(q.yaw)) < 1.65 ? off(q.yaw) : off(q.yaw + Math.PI), spin = Math.max(-0.62, Math.min(0.62, turn * 1.3)), top = (w.speed ?? 0.75) * this.speed * (1 - 0.62 * Math.min(1, Math.abs(turn) / 1.2)), want = q.ends ? 0 : Math.min(top, last ? Math.max(0.12, Math.sqrt(1.1 * d)) : top); q.v += Math.max(-1.2 * dt, Math.min(0.7 * dt, want - q.v));
-    const vx = d > 1e-3 ? (dx / d) * q.v : 0, vz = d > 1e-3 ? (dz / d) * q.v : 0; q.x += vx * dt; q.z += vz * dt; if (!q.ends) q.yaw += spin * dt; const ux = Math.sin(q.yaw) * q.half, uz = Math.cos(q.yaw) * q.half;
+    const vx = d > 1e-3 ? (dx / d) * q.v : 0, vz = d > 1e-3 ? (dz / d) * q.v : 0; q.x += vx * dt; q.z += vz * dt; if (!q.ends) q.yaw += spin * dt; { const near = this.shared!.apart * (this.k / HIP) ; q.half += (this.shared!.length / 2 + near - q.half) * Math.min(1, dt * 4); } const ux = Math.sin(q.yaw) * q.half, uz = Math.cos(q.yaw) * q.half;
     for (const [p, s, h] of [[a, -1, q.ha], [b, 1, q.hb]] as const) { const X = q.x + ux * s, Z = q.z + uz * s, wx = vx + (q.ends ? 0 : uz * s * spin), wz = vz - (q.ends ? 0 : ux * s * spin); p.nudge(wx + (X - p.position.x) * 4, wz + (Z - p.position.z) * 4, 0.06); p.turnsBy(Math.max(-150 * dt, Math.min(150 * dt, wrap(h - q.yaw / RAD - p.heading) * Math.min(1, dt * 8))), dt); }
     if (q.ends && a.speed < 0.12 && b.speed < 0.12) { this.bier = null; if (this.la && this.round) this.arrives(); else this.end(); } else if (this.t > 90) this.stop();
   }
@@ -196,14 +203,16 @@ export class Pair implements Done {
     const g = W.ground(goal.x, goal.z, p.y + 0.6), reach = Math.hypot(goal.x - p.x, goal.z - p.z) || 1, x = (goal.x - p.x) / reach, z = (goal.z - p.z) / reach; if (Math.abs(g.y - p.y) > 0.3 || (!this.shared && !W.sees(tmp2.set(p.x, p.y + 0.9, p.z), new Vector3(p.x + x * (reach + 0.28), p.y + 0.9, p.z + z * (reach + 0.28)), [a, b]))) goal.set(p.x - fx * 0.75, p.y, p.z - fz * 0.75);
     const dx = goal.x - b.position.x, dz = goal.z - b.position.z, far = Math.hypot(dx, dz); if (far > 0.02 || a.speed > 0.15) { const q = Math.min(1.4, far * 6) / (far || 1); b.nudge(a.velocity.x + dx * q, a.velocity.z + dz * q, 0.06); } b.turnsBy(Math.max(-240 * dt, Math.min(240 * dt, wrap(a.heading - turn - b.heading) * Math.min(1, dt * 9))), dt);
     const A = a.body.gait, B = b.body.gait, out = A.phase + (w.step ?? 0) - B.phase; B.phase += (out - Math.round(out)) * Math.min(1, dt * 3); // in step
-    if ((this.going?.done && a.speed < 0.25) || (this.left <= 0 && this.left > -dt && !this.to)) { if (this.la && this.round) this.arrives(); else { a.stop(); this.end(); } } else if (far > 2.5) this.stop();
+    if ((this.going?.done && a.speed < 0.12 && b.speed < 0.12) || (this.left <= 0 && this.left > -dt && !this.to)) { if (this.la && this.round) this.arrives(); else { a.stop(); this.end(); } } else if (far > 2.5) this.stop();
   }
   /** They are there: what comes after the walk in the recording, from the place where they stand now. */
   private arrives(): void {
     const { a, b } = this, was = [a.position.clone(), a.heading, b.position.clone(), b.heading] as const, from = this.round![1]; a.halts(this); b.halts(this); if (a.leads === b) a.leads = null; if (b.led === a) b.led = null; if (this.gaits) { a.gait(this.gaits[0]!); b.gait(this.gaits[1]!); this.gaits = null; } this.hands?.forEach((h) => h.leave()); for (const e of this.gestures) e?.leave(); this.gestures = []; this.clock = null;
     this.stage = 'plays'; if (this.shared) this.shared.walking = false; const s = this.spots(from); this.midway(was[0], was[2], s); this.la = a.partOf(this, this.act, this.ca, from, this.until, this.speed, this.mirror); this.lb = b.partOf(this, this.act, this.cb, from, this.until, this.speed, this.mirror); this.missing(was, s); this.hands = [new Touching(this.la, this.act.touches ?? [], b.body), new Touching(this.lb, this.duet.touches ?? [], a.body)]; a.body.workers.push(this.hands[0]); b.body.workers.push(this.hands[1]); this.left = 0; this.home = null;
   }
-  private end(): void { if (this.shared?.up) this.shared.lays(); this.loose(); this.done = true; const { a, b, duet: d } = this; a.through(this, this.act.stays ? null : d.own?.then); b.through(this, d.then); }
+  private end(dt = 0): void {
+    if (this.shared?.up) this.shared.lays(); this.loose(); this.done = true; const { a, b, duet: d, la, lb } = this, on = this.stage === 'plays'; a.through(this, this.act.stays ? null : d.own?.then); b.through(this, d.then); if (on && la && !d.own?.then && !this.act.stays) a.walksOut(la, dt); if (on && lb && !d.then) b.walksOut(lb, dt);
+  }
   private loose(): void { for (const f of this.faces) f.over = true; if (this.a.leads === this.b) this.a.leads = null; if (this.b.led === this.a) this.b.led = null; if (this.gaits) { this.a.gait(this.gaits[0]!); this.b.gait(this.gaits[1]!); this.gaits = null; } this.hands?.forEach((h) => h.leave()); for (const e of this.gestures) e?.leave(true); [this.a, this.b].forEach((p, i) => { const was = this.moods[i], own = i ? this.duet : this.act; if (own.eyesShut) p.body.face.shut = 0; if (was && p.mood === own.mood) p.mood = was as typeof p.mood; }); this.moods = []; }
   /** Over before its time: hands let go, and each does what he was called for, or stands there. */
   stop(by?: Person): void { if (this.done) return; this.done = true; this.shared?.lays(); this.loose(); for (const p of [this.a, this.b]) if (p !== by) p.through(this, undefined); }

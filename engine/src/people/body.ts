@@ -6,7 +6,7 @@ import type { Clip } from './clips.ts';
 import { elbowOut, elbowRoom } from './elbows.ts';
 import { Face } from './face.ts';
 import { Gait } from './gait.ts';
-import { clearance, flatness, level, settle } from './lie.ts';
+import { clearance, flatness, level, resting, settle } from './lie.ts';
 import { grimace } from './grimace.ts';
 import { eyesOf, FACE, GARMENTS, type Prototype, secret, SOLID, standIn, TIPS } from './load.ts';
 import { ALL, inOnePiece, LATE, TIP } from './blobs.ts';
@@ -42,11 +42,11 @@ export const ARMS = mask((n) => (/Shoulder|Arm|Hand|Thumb|Index|Middle|Ring|Litt
 export const HEAD = mask((n) => (/neck|head|jaw|Eye/.test(n) ? 1 : 0));
 export const WHOLE = mask(() => 1);
 
-export interface Layer { /** Counts the movements this body has begun. */ id: number; clip: Clip; t: number; w: number; to: number; fade: number; speed: number; loop: boolean; mask: Float32Array | null; /** Keeps the last pose when it is over. */ hold: boolean; done: boolean; from: number; until: number; /** Left for right. */ mirror?: boolean }
+export interface Layer { /** Counts the movements this body has begun. */ id: number; clip: Clip; t: number; w: number; to: number; fade: number; speed: number; loop: boolean; mask: Float32Array | null; /** Keeps the last pose when it is over. */ hold: boolean; done: boolean; from: number; until: number; /** Left for right. */ mirror?: boolean; /** Metres to his left and ahead that his hips are nearer to his middle than recorded: he has gone there himself. */ aside?: readonly [number, number] }
 /** A recording that was cut out of a longer one does not end as it began: for so many seconds its end goes over into its beginning. */
 const overlap = (l: Layer): number => (l.loop && l.clip.cut ? Math.min(0.8, (l.until - l.from) / 3) : 0);
 /** Something in the hands, and how it is carried. */
-export interface Held { object: Object3D; kind: string; hand: 'left' | 'right'; grip: Matrix4; grip2: Matrix4 | null; /** Of a box in both arms: how wide, high and deep it is. */ size?: Vector3; /** A box on the palm of one hand. */ palmed?: boolean }
+export interface Held { object: Object3D; kind: string; hand: 'left' | 'right'; grip: Matrix4; grip2: Matrix4 | null; /** Of a box in both arms: how wide, high and deep it is. */ size?: Vector3; /** A box on the palm of one hand. */ palmed?: boolean; /** How the hand closes round it, and the other one, as it was worked out for them (props/fit.ts). */ closed?: Closed; closed2?: Closed; /** Its own way of being carried by somebody who only stands or walks; `floor`: so high over the ground he has it who stands it there; `eyes`: seen from between his eyes, not from his chest. */ carry?: Carry & { floor?: number; eyes?: boolean } }
 export interface GroundPoint { y: number; nx: number; ny: number; nz: number }
 
 /** How an item's own axes (+Z business end, +Y thumb side) lie in the hand, in the axes of the right hand's joint. */
@@ -140,7 +140,7 @@ const gently = (x: number, v: number, to: number, k: number, dt: number): [numbe
 const TWIST = 0.8;
 /** How high a foot is in a step of its own. It leaves the ground softly: a straight leg bends at the knee much faster than its foot rises. */
 const lifted = (f: Foot): number => { const s = Math.sin(Math.min(1, f.step) * Math.PI); return s * s * f.high; };
-interface Foot { left: boolean; on: boolean; /** Lifts off a little before the recording says so. */ spent?: boolean; /** Where it stands in the world: x, z and the direction of the toes. */ x: number; z: number; yaw: number; /** The same for the ball of the foot, once the heel lifts. */ bx: number; bz: number; ball: boolean; /** How far the foot is from where the motion wants it. */ ox: number; oz: number; oyaw: number; step: number; /** How far it is lifted in a step within the walk. */ high: number; sx: number; sz: number; syaw: number; y: number; /** How fast it goes up or down there. */ vy: number; slope: [number, number, number]; fell: boolean; seen: boolean; /** Heel, ball and tip of the toes over the ground as the recording had them in the last picture, and how far the foot is lifted or let down so that its sole lies on the ground. */ sole: Float64Array; known: boolean; raise: number }
+interface Foot { left: boolean; /** Height of its lowest part in the recording, above the ground he goes by. */ low?: number; on: boolean; /** Lifts off a little before the recording says so. */ spent?: boolean; /** Where it stands in the world: x, z and the direction of the toes. */ x: number; z: number; yaw: number; /** The same for the ball of the foot, once the heel lifts. */ bx: number; bz: number; ball: boolean; /** How far the foot is from where the motion wants it. */ ox: number; oz: number; oyaw: number; step: number; /** How far it is lifted in a step within the walk. */ high: number; sx: number; sz: number; syaw: number; y: number; /** How fast it goes up or down there. */ vy: number; slope: [number, number, number]; fell: boolean; seen: boolean; /** Heel, ball and tip of the toes over the ground as the recording had them in the last picture, and how far the foot is lifted or let down so that its sole lies on the ground. */ sole: Float64Array; known: boolean; raise: number }
 
 const backs = new WeakMap<Prototype, number>();
 /** How far his clothes reach behind the joint of the hips where cuffed hands lie, metres: a coat with a lining is 8 cm thicker than a shirt. */
@@ -177,11 +177,12 @@ export class Body {
   /** 1: the head goes as in the movement he is in the middle of, for that has his eyes; 0: to what he looks at. */
   heeds = 0;
   /** Direction the hands point something: world point, or null. */
-  aim: Vector3 | null = null;
+  aim: Vector3 | null = null; /** What a microphone was held out to: while it sinks it still points there, and does not leap to the front. */ private readonly aimed = new Vector3();
   /** 0 hangs at rest, 1 ready in both hands. */
   alert = 0;
   mood: Mood = 'calm';
   /** In the middle of a roll or a somersault: the ground does not lay him flat. */ rolls = false;
+  private readonly rest = resting(); private rolled = 0;
   /** Extra bend of the trunk, radians: forward, to the left, turned to the left. Set by the person for leaning out and flinching. */
   lean: [number, number, number] = [0, 0, 0];
   handsUp = 0;
@@ -241,6 +242,7 @@ export class Body {
   base: Layer[] = [];
   uppers: Layer[] = [];
   private walk = 0;
+  /** While he is over something (over.ts): metres of the recording that the ground he goes by is above the floor and that are in its hips, the same in this place, and how high the thing was and is. */ over: { layer: Layer; by: number; up: number; high: number; real: number } | null = null; /** How much of the recording is seen while it comes in and goes. */ private part = 0;
   /** While a recording leads his feet: how much of him goes by the gait already, or still. Null: as fast as he moves. */ led: number | null = null;
   /** How much of him walks, 0..1. */ get striding(): number { return this.walk; }
   /** He is in the middle of a step, all of him. */ strides(): void { this.walk = 1; }
@@ -385,7 +387,7 @@ export class Body {
     this.breath += dt * this.breathRate * 6.283 * (1 + Math.min(1.6, v * 0.4)) * (this.mood === 'scared' ? 1.9 : 1);
     this.recoil *= Math.exp(-dt * 13);
     for (let i = 0; i < 6; i++) this.flinch[i] *= Math.exp(-dt * (i < 3 ? 5.5 : 7));
-    this.occupied(); this.stance.mood = this.mood; this.stance.step(dt);
+    this.occupied(); this.stance.mood = this.mood; { const m = MOOD_POSE[this.mood], k = this.fresh ? 1 : ease(5, dt); for (let i = 0; i < 3; i++) this.bearing[i]! += (m[i]! - this.bearing[i]!) * k; } this.stance.step(dt);
     this.face.mood = this.mood;
     this.face.step(dt, !this.dead);
     // Feet that must follow along even when nobody films.
@@ -408,7 +410,7 @@ export class Body {
     const { sk } = this; this.root.updateWorldMatrix(true, false);
     if (this.limp) { this.limp(sk); this.write(); if (this.locks) this.swing(dt); return; }
     let t = dt; if (this.fresh) { this.fresh = false; t = 30; this.boundW = this.bound; this.upW = this.handsUp; this.pressW = this.wound ? 1 : 0; /* the trunk asks for them before the arms get there */ for (const f of this.feet) f.seen = false; }
-    this.back.multiplyMatrices(this.root.matrixWorld, M1.makeScale(...this.scale)).invert(); this.motion(sk);
+    this.back.multiplyMatrices(this.root.matrixWorld, M1.makeScale(...this.scale)).invert(); this.motion(sk); if (this.over) { let W = 0; for (const l of this.base) W += l.w; this.part = W > 0 ? (this.over.layer.w * (1 - this.walk)) / W : 0; sk.hips[1] -= this.over.by * this.part; }
     if (this.blobs) this.blobs.mouth = grimace(sk, this.face.now);
     sk.solve();
     if (this.legYaw) this.twistLegs();
@@ -430,7 +432,7 @@ export class Body {
   private readonly lately: Record<'left' | 'right', { at: Float64Array; turn: Float64Array; t: number } | null> = { left: null, right: null };
   private sinks(dt: number): void {
     const { P, Q } = this.sk; for (const s of SIDES) {
-      const l = this.lately[s]; if (!l) continue; if ((l.t += dt / 0.42) >= 1 || this.held[s] || dt > 0.2) { this.lately[s] = null; continue; } const j = J[s + 'Hand'], u = l.t * l.t * (3 - 2 * l.t), at = new Float64Array(3), turn = new Float64Array(4); let d = 0, n = 0; for (let k = 0; k < 4; k++) d += l.turn[k] * Q[j * 4 + k];
+      const l = this.lately[s]; if (!l) continue; const j = J[s + 'Hand'], far = Math.hypot(P[j * 3] - l.at[0], P[j * 3 + 1] - l.at[1], P[j * 3 + 2] - l.at[2]); if ((l.t += dt / clamp(0.2 + far * 0.75, 0.42, 0.85)) >= 1 || this.held[s] || dt > 0.2) { this.lately[s] = null; continue; } const u = l.t * l.t * (3 - 2 * l.t), at = new Float64Array(3), turn = new Float64Array(4); let d = 0, n = 0; for (let k = 0; k < 4; k++) d += l.turn[k] * Q[j * 4 + k];
       for (let k = 0; k < 3; k++) at[k] = l.at[k] + (P[j * 3 + k] - l.at[k]) * u; for (let k = 0; k < 4; k++) { turn[k] = l.turn[k] * (1 - u) * (d < 0 ? -1 : 1) + Q[j * 4 + k] * u; n += turn[k] ** 2; } n = Math.sqrt(n) || 1; for (let k = 0; k < 4; k++) turn[k] /= n; this.put(s, at, turn, NO_ELBOW, 0, 1);
     }
   }
@@ -483,10 +485,10 @@ export class Body {
     const q = sk.q; q.fill(0); sk.hips.fill(0); sk.t.fill(0);
     // --- legs and trunk: standing or doing something, mixed with walking
     const w = this.base.length ? Math.max(this.walk, smooth(this.crouch)) : 1; let W = 0;
-    for (const l of this.base) W += l.w;
+    for (const l of this.base) W += smooth(l.w); // no movement of the whole body stops dead at the end of a fade
     if (W > 0 && w < 1) for (const l of this.base) if (l.w > 0) {
-      const o = overlap(l), u = o ? smooth((l.t - l.until + o) / o) : 0, K = (l.w / W) * (1 - w); // its end goes over into its beginning
-      for (let i = 0; i < (u > 0 ? 2 : 1); i++) { const t = i ? l.t - l.until + o + l.from : l.t, k = K * (i ? u : 1 - u); if (l.mirror) { const x = sk.hips[0]; this.q3.fill(0); l.clip.sample(t, 1, this.q3); addMirrored(this.q3, k, q); l.clip.hips(t, k, this.proto.hip, sk.hips); sk.hips[0] = 2 * x - sk.hips[0]; } else { l.clip.sample(t, k, q); l.clip.hips(t, k, this.proto.hip, sk.hips); } l.clip.faces(t, k, sk.t); }
+      const o = overlap(l), u = o ? smooth((l.t - l.until + o) / o) : 0, K = (smooth(l.w) / W) * (1 - w); // its end goes over into its beginning
+      for (let i = 0; i < (u > 0 ? 2 : 1); i++) { const t = i ? l.t - l.until + o + l.from : l.t, k = K * (i ? u : 1 - u); if (l.mirror) { const x = sk.hips[0]; this.q3.fill(0); l.clip.sample(t, 1, this.q3); addMirrored(this.q3, k, q); l.clip.hips(t, k, this.proto.hip, sk.hips); sk.hips[0] = 2 * x - sk.hips[0]; } else { l.clip.sample(t, k, q); l.clip.hips(t, k, this.proto.hip, sk.hips); } if (l.aside) { sk.hips[0] -= l.aside[0] * k; sk.hips[2] -= l.aside[1] * k; } l.clip.faces(t, k, sk.t); }
     }
     if (w > 0 || W <= 0) this.gait.sample(W > 0 ? w : 1, q, sk.hips, null);
     if (this.ducked > 0 && this.squat) { const k = smooth(this.ducked), t = (this.breath * 0.4) % this.squat.seconds; for (let i = 0; i < N * 4; i++) q[i] *= 1 - k; for (let i = 0; i < 3; i++) sk.hips[i] *= 1 - k; this.squat.sample(t, k, q); this.squat.hips(t, k, this.proto.hip, sk.hips); }
@@ -508,10 +510,11 @@ export class Body {
     for (const n of SWING) scaleAbout(q, J[n] * 4, s, n);
     for (const side of SIDES) { euler(e4, 0, (side === 'left' ? 1 : -1) * this.ways.toes * k, 0); pre(q, J[side + 'UpperLeg'] * 4, e4); }
   }
+  /** How his mood bends him just now. */ private readonly bearing: [number, number, number] = [0, 0, 0];
   /** Breath, stoop, mood and jolts, laid over every motion. */
   private posture(sk: Skeleton80): void {
     const { q } = sk;
-    const b = Math.sin(this.breath) * 0.5 + 0.5, deep = this.mood === 'scared' ? 2 : this.mood === 'tired' || this.mood === 'hurt' ? 1.6 : 1, f = this.flinch, m = MOOD_POSE[this.mood], [lf, ls, lt] = this.lean;
+    const b = Math.sin(this.breath) * 0.5 + 0.5, deep = this.mood === 'scared' ? 2 : this.mood === 'tired' || this.mood === 'hurt' ? 1.6 : 1, f = this.flinch, m = this.bearing, [lf, ls, lt] = this.lean;
     const up = smooth((sk.hips[1] / this.proto.hip - 0.3) * 6); // whoever lies neither stoops nor hangs his head
     let wf = 0, ws = 0, wt = 0, hd = 0, ht = 0, hl = 0; for (const o of this.workers) { const a = o.trunk, h = o.head; if (a) { wf += a[0] * RAD; ws += a[1] * RAD; wt += a[2] * RAD; } if (h) { hd += h[0] * RAD; ht += h[1] * RAD; hl += h[2] * RAD; } }
     const bend = (this.ways.stoop + m[0]) * up + lf + f[0] + this.crouch * 0.12 + wf, side = ls + f[1] + ws, turn = lt + f[2] + wt, nod = m[1] * up;
@@ -546,7 +549,7 @@ export class Body {
     const sk = this.sk, P = sk.P, root = this.root, X = root.position.x, Y = root.position.y, Z = root.position.z, yaw = root.rotation.y, c = Math.cos(yaw), s = Math.sin(yaw), [sw, sh] = this.scale;
     if (!(Math.abs(X - this.lastX) < 1.2 && Math.abs(Z - this.lastZ) < 1.2)) for (const f of this.feet) f.seen = false; // moved by a cut
     this.lastX = X; this.lastZ = Z;
-    const walking = this.walk > 0.35 && Math.hypot(this.forward, this.sideways) > 0.08, low = Math.min(P[J.leftFoot * 3 + 1], P[J.rightFoot * 3 + 1]), lying = P[J.hips * 3 + 1] < this.proto.hip * 0.36 || !!this.wheel;
+    const walking = this.walk > 0.35 && Math.hypot(this.forward, this.sideways) > 0.08, low = Math.min(P[J.leftFoot * 3 + 1], P[J.rightFoot * 3 + 1]), lying = (!this.over && P[J.hips * 3 + 1] < this.proto.hip * 0.36) || !!this.wheel;
     const halts = this.strode && !walking; this.strode = walking; let sink = 0, carried = 0; const own = walking || lying ? null : this.tread(), want: { x: number; y: number; z: number; yaw: number; lift: number }[] = [];
     for (const f of this.feet) {
       const j = J[f.left ? 'leftFoot' : 'rightFoot'], ax = P[j * 3] * sw, az = P[j * 3 + 2] * sw, wx = X + ax * c + az * s, wz = Z - ax * s + az * c;
@@ -573,20 +576,20 @@ export class Body {
           if (was && best < 0.2) { f.ox -= bx; f.oz -= bz; } if (!f.on && was) this.onStep?.(f.left, wx + f.ox, wz + f.oz); f.oyaw *= Math.exp(-dt * 3); const far = Math.hypot(f.ox, f.oz); if (far > 0.34) { f.ox *= 0.34 / far; f.oz *= 0.34 / far; }
           if ((far > 0.13 || Math.abs(f.oyaw) > 0.5) && other.step < 0) { f.step = 0; f.high = 0.055; f.sx = f.ox; f.sz = f.oz; f.syaw = f.oyaw; } // it stood somewhere else when this began
         } else { const k = Math.exp(-dt * 7); f.ox *= k; f.oz *= k; f.oyaw *= k; }
-        const flat = clamp(-low3, -0.09, 0.09); f.raise += ((down ? flat : Math.max(0, flat)) - f.raise) * ease(flat > f.raise ? 45 : down ? 16 : 10, dt); /* out of the ground at once, down to it softly */ lift += f.raise; f.on = down && f.step < 0; f.x = wx + f.ox; f.z = wz + f.oz; f.yaw = wyaw + f.oyaw; f.ball = false;
+        f.low = low3; const near = this.over ? Math.min(Math.abs(low3 + this.over.by * sh), Math.abs(low3 + this.over.by * sh - this.over.high)) : 0, flat = this.over ? (near > 0.1 ? 0 : clamp(Math.abs(low3 + this.over.by * sh) < Math.abs(low3 + this.over.by * sh - this.over.high) ? -low3 - this.over.by * sh : this.over.high - low3 - this.over.by * sh, -0.09, 0.09)) : clamp(-low3, -0.09, 0.09); f.raise += ((down ? flat : Math.max(0, flat)) - f.raise) * ease(flat > f.raise ? 45 : down ? 16 : 10, dt); /* out of the ground at once, down to it softly */ lift += f.raise; f.on = down && f.step < 0; f.x = wx + f.ox; f.z = wz + f.oz; f.yaw = wyaw + f.oyaw; f.ball = false;
       } else {
         const other = this.feet[f.left ? 1 : 0]; if (halts && f.on) { f.x = wx + f.ox; f.z = wz + f.oz; f.yaw = wyaw + f.oyaw; } else if (halts && f.step < 0) { f.step = 0; f.sx = f.ox; f.sz = f.oz; f.syaw = f.oyaw; f.high = 0.06; } // he has come to a stand: on the ball of this foot, there it is and not where its heel was; or with this foot in the air, and then he puts it down
         if (f.step >= 0) { // a small step to where the body wants the foot
-          f.step += dt / (0.34 - 0.11 * Math.min(1, Math.abs(this.turning) / 200)); const u = smooth(f.step); f.ox = f.sx * (1 - u); f.oz = f.sz * (1 - u); f.oyaw = f.syaw * (1 - u); lift = lifted(f);
+          if (f.high < 0.05 && Math.hypot(f.ox, f.oz) > 0.05) f.high += (0.065 - f.high) * ease(16, dt); f.step += dt / (0.34 - 0.11 * Math.min(1, Math.abs(this.turning) / 200)); const u = smooth(f.step); f.ox = f.sx * (1 - u); f.oz = f.sz * (1 - u); f.oyaw = f.syaw * (1 - u); lift = lifted(f);
           if (f.step >= 1) { f.step = -1; f.on = true; f.x = wx; f.z = wz; f.yaw = wyaw; f.ox = f.oz = f.oyaw = 0; this.onStep?.(f.left, wx, wz); }
         } else if (near || f.on) {
-          if (!f.on) { f.on = true; f.x = wx + f.ox; f.z = wz + f.oz; f.yaw = wyaw + f.oyaw; }
+          if (!f.on || f.ball) { f.on = true; f.ball = false; f.x = wx + f.ox; f.z = wz + f.oz; f.yaw = wyaw + f.oyaw; }
           f.oyaw = angle(f.yaw - wyaw); if (Math.abs(f.oyaw) > TWIST) this.pivot(f, wyaw); f.ox = f.x - wx; f.oz = f.z - wz;
           const off = Math.hypot(f.ox, f.oz) / 0.13 + Math.abs(f.oyaw) / 0.42, theirs = Math.hypot(other.ox, other.oz) / 0.13 + Math.abs(other.oyaw) / 0.42;
           if (off > 1 && other.step < 0 && off >= theirs) { f.step = 0; f.high = 0.05 + 0.05 * Math.min(1, Math.hypot(f.ox, f.oz) * 3); f.sx = f.ox; f.sz = f.oz; f.syaw = f.oyaw; f.on = false; if (Math.hypot(f.ox, f.oz) > 0.7) { f.sx = f.sz = 0; f.ox = f.oz = 0; } }
         } else { f.on = false; const k = Math.exp(-dt * 9); f.ox *= k; f.oz *= k; f.oyaw *= k; }
       }
-      const gx = wx + f.ox, gz = wz + f.oz, ux0 = Math.sin(wyaw + f.oyaw), uz0 = Math.cos(wyaw + f.oyaw), g = walking && !f.on && f.step < 0 ? this.ahead(gx, gz, Y, f, ux0, uz0) : this.floorAt(gx, gz, Y, f, ux0 * 0.1, uz0 * 0.1);
+      const gx = wx + f.ox, gz = wz + f.oz, ux0 = Math.sin(wyaw + f.oyaw), uz0 = Math.cos(wyaw + f.oyaw), g = this.over ? (own ? this.higher(f.low ?? 0, this.over) : 0) : walking && !f.on && f.step < 0 ? this.ahead(gx, gz, Y, f, ux0, uz0) : this.floorAt(gx, gz, Y, f, ux0 * 0.1, uz0 * 0.1);
       if (walking && !f.on && this.gait.stride) { const k = 23, t = Math.min(dt, 0.05); f.vy += ((g - f.y) * k * k - f.vy * 2 * k) * t; f.y += f.vy * t; } else { const was = f.y; f.y += clamp(g - f.y, -dt * 2.6, dt * 3.4); f.vy = clamp((f.y - was) / Math.max(dt, 1e-3), -1.5, 1.5); } if (!own) { f.known = false; let deep = 0; if (walking && P[j * 3 + 1] < 0.24) { axisOf(sk.Q, j * 4, 0, -0.1, -0.055, v3); deep = P[j * 3 + 1] + v3[1]!; axisOf(sk.Q, (j + 1) * 4, 0, 0, 0.075, v3); deep = clamp(-Math.min(deep, P[(j + 1) * 3 + 1] + v3[1]! - 0.012) * sh, 0, 0.09); } /* the toes of somebody else's step do not go into the ground */ f.raise += (deep - f.raise) * ease(deep > f.raise ? 26 : 12, dt); lift += f.raise; }
       if (walking) { const w = f.on ? 0.02 + smooth(Math.min(1, this.gait.stance(f.left) / 0.35)) * smooth(Math.min(1, (1 - this.gait.stance(f.left)) / 0.25)) : 0; carried += w; sink += w * f.y; } else sink = Math.min(sink, f.y + Math.min(0, f.raise));
       want.push({ x: gx, y: f.y, z: gz, yaw: f.oyaw, lift });
@@ -595,18 +598,18 @@ export class Body {
     if (!walking) this.sink += (sink - this.sink) * ease(13, dt); else if (carried > 0) this.sink += (sink / carried - this.sink) * ease(11, dt);
     let flat = 0; const floor = (x: number, z: number): number => { if (!this.ground) return 0; const u = x * sw, v = z * sw, g = this.ground(X + u * c + v * s, Z - u * s + v * c, Y).y - Y; return Math.abs(g) < 0.5 ? g / sh : 0; };
     if (lying && !this.wheel) { // the lowest part of the body rests on the ground, whatever the ground is like there; of somebody who lies flat, back or belly
-      flat = this.limp || this.rolls ? 0 : flatness(sk) * smooth((0.36 - P[J.hips * 3 + 1] / this.proto.hip) / 0.12); /* the ground gets hold of him as he comes down to it, not all at once */ let gap = 1e9; if (flat < 1) for (const [j, r] of REST) { const x = P[j * 3], z = P[j * 3 + 2], h = P[j * 3 + 1] - r; gap = Math.min(gap, (h - (h < 0.25 ? floor(x, z) : 0)) * sh); } if (flat > 0) { level(sk, this.proto, floor, flat); const own = clearance(sk, this.proto, floor) * sh; gap = flat < 1 ? gap + (own - gap) * flat : own; }
+      this.rolled += ((this.rolls ? 1 : 0) - this.rolled) * ease(9, dt); flat = this.limp ? 0 : (1 - this.rolled) * flatness(sk) * smooth((0.36 - P[J.hips * 3 + 1] / this.proto.hip) / 0.12); /* the ground gets hold of him as he comes down to it, not all at once */ let gap = 1e9; if (flat < 1) for (const [j, r] of REST) { const x = P[j * 3], z = P[j * 3 + 2], h = P[j * 3 + 1] - r; gap = Math.min(gap, (h - (h < 0.25 ? floor(x, z) : 0)) * sh); } if (flat > 0) { level(sk, this.proto, floor, flat); const own = clearance(sk, this.proto, floor) * sh; gap = flat < 1 ? gap + (own - gap) * flat : own; }
       this.sink += (-gap - this.sink) * ease(16, dt);
     } else if (this.wheel) this.sink = 0;
     this.seatNow += (this.seat - this.seatNow) * ease(5, dt); const drop = this.sink + this.seatNow - this.crouch * (1 - this.ducked) * 0.16 * sh; // creeping along: knees well bent
     if (Math.abs(drop) > 1e-4) { sk.hips[1] += drop / sh; P[1] = sk.hips[1]; sk.below(0); }
-    if (flat > 0) settle(sk, this.proto, floor, flat, 1 - 0.8 * smooth(this.pressW) * smooth(Math.sin(this.breath * 0.23 + 1) * 1.7 - 0.7), 1 - Math.max(this.pressW, this.boundW)); // somebody who is hurt lifts his head now and then, to look
+    if (flat > 0) settle(sk, this.proto, floor, flat, 1 - 0.8 * smooth(this.pressW) * smooth(Math.sin(this.breath * 0.23 + 1) * 1.7 - 0.7), 1 - Math.max(this.pressW, this.boundW), this.rest, ease(9, dt)); else this.rest.fill(0); // somebody who is hurt lifts his head now and then, to look
     if (this.minds || this.roomNow.left + this.roomNow.right < 1.98) this.spare(dt);
     if (lying) { this.dip = 0; return; }
     // A foot that stands further away than its leg is long: he goes down at the hips for it, as everybody does, and the leg never snaps from straight to bent.
     const legs = this.feet.map((f, i) => { const t = want[i], side = f.left ? 'left' : 'right', a = J[side + 'UpperLeg'], b = J[side + 'LowerLeg'], j = J[side + 'Foot'], dx = t.x - X, dz = t.z - Z, A = a * 3, B = b * 3, F = j * 3; return { a, b, j, x: (dx * c - dz * s) / sw, z: (dx * s + dz * c) / sw, y: P[F + 1] - drop / sh + (t.y + t.lift) / sh, long: Math.hypot(P[B] - P[A], P[B + 1] - P[A + 1], P[B + 2] - P[A + 2]) + Math.hypot(P[F] - P[B], P[F + 1] - P[B + 1], P[F + 2] - P[B + 2]), own: Math.hypot(P[F] - P[A], P[F + 1] - P[A + 1], P[F + 2] - P[A + 2]) }; });
     let dip = 0; if (!this.wheel && !this.sitting) for (const l of legs) { const A = l.a * 3, flat2 = (l.x - P[A]) ** 2 + (l.z - P[A + 2]) ** 2, most = Math.max(l.own, l.long * 0.985); dip = Math.max(dip, P[A + 1] - l.y - Math.sqrt(Math.max(0, most * most - flat2))); }
-    this.dip += (Math.min(walking && this.gait.stride ? 0.3 : 0.1, dip) - this.dip) * ease(dip > this.dip ? 20 : 8, dt); if (this.dip > 1e-4) { sk.hips[1] -= this.dip; P[1] = sk.hips[1]; sk.below(0); }
+    this.dip += (Math.min(walking && this.gait.stride ? 0.3 : 0.1 * smooth((P[J.hips * 3 + 1] / this.proto.hip - 0.36) / 0.12) /* whoever crawls drags his feet: he does not go down for them */, dip) - this.dip) * ease(dip > this.dip ? 20 : 8, dt); if (this.dip > 1e-4) { sk.hips[1] -= this.dip; P[1] = sk.hips[1]; sk.below(0); }
     this.feet.forEach((f, i) => {
       const t = want[i], { a, b, j, long } = legs[i]; let { x: mx, y: my, z: mz } = legs[i];
       if (Math.abs(mx - P[j * 3]) + Math.abs(mz - P[j * 3 + 2]) + Math.abs(my - P[j * 3 + 1]) + Math.abs(t.yaw) < 1e-4 && f.slope[1] > 0.999) return;
@@ -617,6 +620,8 @@ export class Body {
       sk.reach(a, b, j, mx, my, mz);
     });
   }
+  /** A foot that was so high in the recording is higher or lower here by as much as the thing is that he goes over. */
+  private higher(low: number, o: { by: number; up: number; high: number; real: number }): number { const by = o.by * this.scale[1], a = Math.max(0, low + by); return ((a < o.high ? a * (o.real / Math.max(0.05, o.high) - 1) : o.real - o.high) - (o.up - by)) * this.part; }
   /** Metres he has gone down at the hips so that both legs get to where their feet stand. */
   private dip = 0;
   /** The movement he is in the middle of, if he takes steps in it. */
@@ -648,10 +653,10 @@ export class Body {
     const down = this.stance.eyes, g = this.gaze ?? (down ? vE : null);
     if (g) { if (down) { v3[0] = down[0]; v3[1] = down[1]; v3[2] = down[2]; } else local(this, g, v3); const hx = sk.P[J.head * 3], hy = sk.P[J.head * 3 + 1] + 0.09, hz = sk.P[J.head * 3 + 2]; const dx = v3[0] - hx, dy = v3[1] - hy, dz = v3[2] - hz; ty = Math.atan2(dx, dz); tp = Math.atan2(dy, Math.hypot(dx, dz)); }
     // Where the chest already points, and which way the motion turns the head by itself: somebody who looks about in his recording and has something to look at must not look past it.
-    axisOf(sk.Q, J.upperChest * 4, 0, 0, 1, v3); const chest = Math.atan2(v3[0], v3[2]), rel = angle(ty - chest), share = this.gazeShare, reach = Math.abs(rel) > 2.3 ? 0 : 1; axisOf(sk.Q, J.head * 4, 0, 0, 1, v3); this.ownW += (reach - this.ownW) * ease(4, dt); const ownYaw = clamp(angle(Math.atan2(v3[0], v3[2]) - chest), -1.8, 1.8) * 0.85 * this.ownW, ownPitch = clamp(Math.asin(clamp(v3[1], -1, 1)), -0.9, 0.9) * 0.6 * this.ownW;
+    axisOf(sk.Q, J.upperChest * 4, 0, 0, 1, v3); const upright = smooth((Math.hypot(v3[0], v3[2]) - 0.4) / 0.35), chest = Math.atan2(v3[0], v3[2]), rel = angle(ty - chest), share = this.gazeShare, reach = Math.abs(rel) > 2.3 ? 0 : 1; axisOf(sk.Q, J.head * 4, 0, 0, 1, v3); this.ownW += (reach - this.ownW) * ease(4, dt); const ownYaw = clamp(angle(Math.atan2(v3[0], v3[2]) - chest), -1.8, 1.8) * 0.85 * this.ownW, ownPitch = clamp(Math.asin(clamp(v3[1], -1, 1)), -0.9, 0.9) * 0.6 * this.ownW;
     const head = clamp(rel * share, -1.15, 1.15) * reach, pitch = clamp(tp * share, -0.6, 0.55) * reach, shoulders = clamp((Math.abs(rel) - 0.5) * 0.45, 0, this.wheel || this.stance.leaning > 0.3 ? 0.08 : 0.45) * Math.sign(rel) * reach * share; // hands on a wheel keep the shoulders in front of it, and a wall keeps them where they are
     const slow = ease(this.aim ? 12 : 5.5, dt); this.headYaw += (head - shoulders * 0.6 - this.headYaw) * slow; this.headPitch += (pitch - this.headPitch) * slow; this.bodyYaw += (shoulders - this.bodyYaw) * ease(2.6, dt);
-    const k = this.gazeW;
+    const k = this.gazeW * upright;
     if (k > 0.002) {
       // The motion's own head movement stays in part, so that nobody stares like a gun turret.
       const third = Math.abs(this.bodyYaw) > 0.002 ? (this.bodyYaw * k) / 3 : 0, c = Math.cos(third * 3), s = Math.sin(third * 3), put = (i: number, r: ArrayLike<number>): void => { for (let n = 0; n < 4; n++) bends[i * 4 + n] = r[n]; }; axisAngle(e4, 0, 1, 0, third); for (let i = 0; i < 3; i++) put(i, e4); axisOf(sk.Q, J.upperChest * 4, 1, 0, 0, v3); const ax = v3[0] * c + v3[2] * s, ay = v3[1], az = v3[2] * c - v3[0] * s;
@@ -744,33 +749,34 @@ export class Body {
     this.pointW += ((before ? 1 : 0) - this.pointW) * ease(7, dt);
     if (this.pointW > 0.02 && !(this.held.right && this.held.left)) this.pointAt(this.held.right ? 'left' : 'right');
     const main = this.held.right ?? this.held.left; if (!main) { this.carryW = this.aimW = this.bothW = this.carryV = this.bothV = 0; return; }
-    const kind = main.kind in CARRY ? main.kind : 'carry', c = (this.filming && FILMED[this.filming][kind]) || CARRY[kind], calm = c.rest;
+    const kind = main.kind in CARRY ? main.kind : 'carry', own = main.carry, c = (this.filming && FILMED[this.filming][kind]) || (own ? { rest: own, ready: own, aim: own } : CARRY[kind]), calm = c.rest;
     const quick = this.quick > 0, nears = (rate: number): number => (quick ? 1 : ease(rate, dt)); if (quick) this.quick--;
-    this.aimW += ((this.aim ? 1 : 0) - this.aimW) * nears(9); this.readyW += (this.alert - this.readyW) * nears(7); this.foldW += (this.fold - this.foldW) * nears(16);
+    if (this.aim) this.aimed.copy(this.aim); const goal = this.aim ?? (calm && this.aimW > 0.01 && !quick ? this.aimed : null); this.aimW += ((this.aim ? 1 : 0) - this.aimW) * nears(9); this.readyW += (this.alert - this.readyW) * nears(7); this.foldW += (this.fold - this.foldW) * nears(16);
     // Position and direction in the chest's space, mixed from the three ways of carrying.
     const rest = calm ?? c.ready, a = smooth(this.aimW), r = smooth(this.readyW) * (1 - a), n = 1 - a - r, on = main.kind === 'cup' ? 1 - this.played[main.hand] : calm || this.reload >= 0 ? 1 : Math.max(a, r + a), at = [0, 1, 2].map((i) => rest.at[i] * n + c.ready.at[i] * r + c.aim.at[i] * a), mirrored = main.hand === 'left' ? -1 : 1;
     const yaw = rest.yaw * n + c.ready.yaw * r, down = rest.down * n + c.ready.down * r + c.aim.down * a, both = (rest.both ? n : 0) + (c.ready.both ? r : 0) + (c.aim.both ? a : 0);
     if (main.size) { at[0] -= main.size.x / 2 / this.scale[0]; at[2] += main.size.z / 2 / this.scale[0]; }
     // A hand that lifts a camera sets off gently and arrives gently; a gun is up sooner.
-    if (quick) { this.carryW = on; this.bothW = both; this.carryV = this.bothV = 0; } else { const k = calm ? 9 : 16; [this.carryW, this.carryV] = gently(this.carryW, this.carryV, on, k, dt); [this.bothW, this.bothV] = gently(this.bothW, this.bothV, both, k, dt); }
+    if (quick) { this.carryW = on; this.bothW = both; this.carryV = this.bothV = 0; } else { const k = calm ? 7 : 16; [this.carryW, this.carryV] = gently(this.carryW, this.carryV, on, k, dt); [this.bothW, this.bothV] = gently(this.bothW, this.bothV, both, k, dt); }
     for (const s of SIDES) { const h = this.held[s]; if (h) this.curl(s, SOCKET_OF[h.kind] ?? 'flat', 1); }
     if (this.carryW < 0.01) { this.place(); return; }
     // The chest's frame, upright: guns do not roll with the ribs.
     // A lens on the forehead goes where the head goes, and looks along the sights.
     const brow = this.filming === 'head', cj = (brow ? J.head : J.upperChest) * 3, bx = sk.P[cj], by = sk.P[cj + 1] + (brow ? -0.146 : 0.12), bz = sk.P[cj + 2] - (brow ? 0.028 : 0); const gun = main.kind === 'pistol' || main.kind === 'long', hip = brow || (this.filming && gun) ? a * clamp((1 - this.readyW) / 0.45, 0, 1) : 0, pump = this.filming === 'chest' && /shotgun/.test(main.object.name), heavy = pump || (this.filming === 'chest' && /bolt/.test(main.object.name)); if (brow) { at[0] -= 0.1 * hip; at[1] += a * (0.07 - ((main.object.userData.sightHeight as number) ?? 0.07)) - 0.07 * hip; } else { if (hip) { at[1] -= (pump ? 0.02 : main.kind === 'long' ? 0.07 : 0.1) * hip; at[2] -= 0.05 * hip; } if (heavy) at[2] -= 0.09 * a; } axisOf(sk.Q, J.upperChest * 4, 0, 0, 1, v3); const cy = Math.atan2(v3[0], v3[2]);
     let dirYaw = cy + yaw * RAD * mirrored, dirDown = down * RAD;
-    if (this.aim && a > 0.01) {
-      local(this, this.aim, v3); if (main.kind === 'mic') at[2] -= a * Math.max(0, at[2] - Math.max(0.24, Math.hypot(v3[0] - bx, v3[2] - bz) / this.scale[0] - 0.22)); /* no further than to a hand's width before his chin: close to him her elbow bends */ const gx = bx + Math.sin(cy) * at[2] + Math.cos(cy) * at[0] * mirrored, gy = by + at[1], gz = bz + Math.cos(cy) * at[2] - Math.sin(cy) * at[0] * mirrored, dx = v3[0] - gx, dy = v3[1] - gy, dz = v3[2] - gz, ay = Math.atan2(dx, dz), ap = -Math.atan2(dy, Math.hypot(dx, dz));
+    if (goal && a > 0.01) {
+      local(this, goal, v3); if (main.kind === 'mic') at[2] -= a * Math.max(0, at[2] - Math.max(0.24, Math.hypot(v3[0] - bx, v3[2] - bz) / this.scale[0] - 0.22)); /* no further than to a hand's width before his chin: close to him her elbow bends */ const gx = bx + Math.sin(cy) * at[2] + Math.cos(cy) * at[0] * mirrored, gy = by + at[1], gz = bz + Math.cos(cy) * at[2] - Math.sin(cy) * at[0] * mirrored, dx = v3[0] - gx, dy = v3[1] - gy, dz = v3[2] - gz, ay = Math.atan2(dx, dz), ap = -Math.atan2(dy, Math.hypot(dx, dz));
       // The trunk turns as far as it can, the arms do the rest.
       const off = clamp(angle(ay - cy), -0.9, 0.9) * a; for (const j of [J.spine, J.chest, J.upperChest]) { axisAngle(e4, 0, 1, 0, off / 3); sk.turn(j, e4); }
       dirYaw = cy + angle(ay - cy) * a + yaw * RAD * mirrored * (1 - a); dirDown = ap * a + dirDown * (1 - a);
     }
     const busy = this.reload >= 0 ? smooth(Math.min(this.reload / 0.12, (1 - this.reload) / 0.1)) : 0; if (busy) { const [x, y, z] = this.filming === 'head' ? [main.kind === 'long' ? -0.1 : -0.03, 0.1, 0.42] : this.filming ? (main.kind === 'long' ? [-0.12, -0.24, 0.32] : [-0.02, -0.13, 0.46]) : [-0.08, -0.13, 0.27]; at[0] += (x - at[0]) * busy; at[1] += (y - at[1]) * busy; at[2] += (z - at[2]) * busy; dirYaw += 0.3 * busy * mirrored; dirDown += (-0.42 - dirDown) * busy; } // a camera on the chest sees the hands at work
     const w = smooth(this.foldW), into = FOLDED[main.kind], fold = into ? w * (1 - busy) : 0; if (fold) for (let i = 0; i < 3; i++) at[i] += ((into[i] as number) - at[i]) * fold;
-    const kick = this.recoil, turnYaw = this.aim ? dirYaw : cy, sp = Math.sin(dirDown), lift = this.aim ? -sp * at[2] * 0.9 * a * (1 - fold) * (this.filming === 'chest' && sp < 0 ? (1 - hip) * (main.kind === 'long' ? 0.25 : 1) : 1) : 0, /* before the breast the arms stay under the lens, also up a staircase */ ahead = at[2] * (1 - 0.22 * Math.abs(sp) * a) - kick * 0.045;
+    const kick = this.recoil, turnYaw = goal ? cy + angle(dirYaw - cy) * (this.aim ? 1 : a) : cy, sp = Math.sin(dirDown), lift = goal ? -sp * at[2] * 0.9 * a * (1 - fold) * (this.filming === 'chest' && sp < 0 ? (1 - hip) * (main.kind === 'long' ? 0.25 : 1) : 1) : 0, /* before the breast the arms stay under the lens, also up a staircase */ ahead = at[2] * (1 - 0.22 * Math.abs(sp) * a) - kick * 0.045;
     const x = bx + Math.sin(turnYaw) * ahead + Math.cos(turnYaw) * at[0] * mirrored, y = by + at[1] + lift + kick * 0.02, z = bz + Math.cos(turnYaw) * ahead - Math.sin(turnYaw) * at[0] * mirrored, pd = dirDown + (fold && into[3] !== null ? (into[3] * RAD - dirDown) * fold : 0) + (brow || pump ? 0 : 0.11 * hip * (1 - fold)) - kick * 0.1;
     // Item frame: +Z along the direction, +Y up.
     M1.makeBasis(vx.set(Math.cos(dirYaw), 0, -Math.sin(dirYaw)), vy.set(Math.sin(dirYaw) * Math.sin(pd), Math.cos(pd), Math.cos(dirYaw) * Math.sin(pd)), vz.set(Math.sin(dirYaw) * Math.cos(pd), -Math.sin(pd), Math.cos(dirYaw) * Math.cos(pd))).setPosition(x, y, z);
+    if (own?.roll && !this.aim) M1.multiply(M3.makeRotationZ(own.roll * RAD * mirrored)); if (own?.floor && !this.aim) M1.elements[13] = own.floor; if (own?.eyes && !this.aim) { const l = J.leftEye * 3, e = J.rightEye * 3, P = sk.P, c = Math.cos(turnYaw), s = Math.sin(turnYaw); M1.setPosition((P[l] + P[e]) / 2 + s * at[2] + c * at[0] * mirrored, (P[l + 1] + P[e + 1]) / 2 + at[1], (P[l + 2] + P[e + 2]) / 2 + c * at[2] - s * at[0] * mirrored); }
     this.handTo(main.hand, M1, main.kind, this.carryW, true);
     const other = main.hand === 'right' ? 'left' : 'right';
     // A torch in the other hand is held up beside the pistol and shines where the look goes, also while the pistol is down.
@@ -781,7 +787,7 @@ export class Body {
     if (this.reload >= 0 && !this.held[other]) { this.fetch(this.reload, M1, main.kind === 'long', bx, by, bz, cy, mirrored, vx); const hx = vx.x, hy = vx.y, hz = vx.z, j = J[other + 'Hand'], up = J[other + 'UpperArm'] * 3, f = other === 'left' ? 1 : -1; frame(e4, [Math.sin(cy) * 0.5 - f * 0.45 * Math.cos(cy), this.reload > 0.3 && this.reload < 0.6 ? -0.9 : 0.35, Math.cos(cy) * 0.6], [0, 0.4, -0.6], f); mixTo(sk, j, e4, 0.8); sk.reach(J[other + 'UpperArm'], J[other + 'LowerArm'], j, hx, hy - 0.02, hz - 0.03, sk.P[up] + f * 0.3, sk.P[up + 1] - 0.5, sk.P[up + 2] - 0.1, 0.9); this.curl(other, 'flat', 1); return; }
     if (this.bothW > 0.02 && !this.held[other]) {
       if (main.kind === 'sheet' && main.grip2) { M2.copy(M1).multiply(M3.copy(main.grip).invert()).multiply(main.grip2); this.handTo(other, M2, 'sheet', this.bothW * this.carryW, true); } else if (main.size) { M2.copy(M1).multiply(M3.makeTranslation((main.size.x / this.scale[0]) * mirrored, 0, 0)); this.handTo(other, M2, 'box', this.bothW * this.carryW, true); }
-      else if (main.grip2 || main.kind === 'long') { if (this.filming === 'chest' && main.kind === 'long') M1.multiply(M3.makeTranslation(0, -0.02, -0.15)); /* the hand at the magazine: stretched to the fore-end the arm would hide the picture */ if (main.grip2) M2.copy(M1).multiply(M3.copy(main.grip).invert()).multiply(main.grip2); else M2.copy(M1).multiply(M3.makeTranslation(0, 0.025, 0.34)); this.handTo(other, M2, main.kind === 'pistol' ? 'pistol' : 'support', this.bothW * this.carryW, true); }
+      else if (main.grip2 || main.kind === 'long') { if (this.filming === 'chest' && main.kind === 'long') M1.multiply(M3.makeTranslation(0, -0.02, -0.15)); /* the hand at the magazine: stretched to the fore-end the arm would hide the picture */ if (main.grip2) M2.copy(M1).multiply(M3.copy(main.grip).invert()).multiply(main.grip2); else M2.copy(M1).multiply(M3.makeTranslation(0, 0.025, 0.34)); this.handTo(other, M2, main.kind === 'pistol' ? 'pistol' : main.object.userData.handling?.two && /^(camera|pole|push)$/.test(main.kind) ? main.kind : 'support', this.bothW * this.carryW, true); }
       else if (kind === 'pistol') { M2.copy(M1).multiply(M3.makeTranslation(0.022 * mirrored, -0.028, 0.012)); this.handTo(other, M2, 'pistol', this.bothW * this.carryW, true); }
       else return this.place();
       this.curl(other, kind === 'camera' || kind === 'box' ? 'flat' : kind === 'sheet' ? 'edge' : 'gun', this.bothW);
@@ -832,6 +838,7 @@ export class Body {
   }
   /** Closes the fingers of a hand. */
   curl(side: 'left' | 'right', shape: string, w: number): void {
+    const h = this.held[side], main = h ?? this.held[side === 'left' ? 'right' : 'left'], own = main && shape === (SOCKET_OF[main.kind] ?? 'flat') ? (h ? main.closed : main.closed2) : undefined; if (own) { this.shut(side, own, w); return; } // round what he holds they close as it was worked out for it
     const g = FINE[shape]; if (g) { this.fine(side, g, w); return; }
     const c = CURL[shape] ?? CURL.flat, q = this.sk.q, f = side === 'left' ? -1 : 1;
     for (const n of ['Index', 'Middle', 'Ring', 'Little']) ['Proximal', 'Intermediate', 'Distal'].forEach((g, i) => { axisAngle(e4, 0, 0, 1, f * (n === 'Index' ? c[3 + i] : c[i]) * RAD); mixQ(q, J[side + n + g] * 4, e4, 0, w); });
@@ -844,9 +851,9 @@ export class Body {
     FINGERS.forEach((n, i) => PHALANGES.forEach((g, k) => two(side + n + g, k ? 0 : -f * spread[i] * RAD, 'z', f * bend[i * 3 + k] * RAD, w))); two(side + 'ThumbMetacarpal', -f * across, 'x', out, w * 0.85); two(side + 'ThumbProximal', -f * tip, 'z', f * low, w); two(side + 'ThumbDistal', -f * tip, 'z', f * low * 0.6, w); this.sk.below(J[side + 'Hand']);
   }
   /** Closes a hand round something exactly as it was worked out for it. */
-  private shut(side: 'left' | 'right', c: Closed): void {
-    const q = this.sk.q, f = side === 'left' ? -1 : 1; FINGERS.forEach((n, i) => PHALANGES.forEach((g, k) => { axisAngle(e4, 0, 0, 1, f * c.bend[i * 3 + k]); mixQ(q, J[side + n + g] * 4, e4, 0, 1); }));
-    THUMB.forEach((g, k) => { const t = c.thumb[k]; e4[0] = t.x; e4[1] = t.y * f; e4[2] = t.z * f; e4[3] = t.w; mixQ(q, J[side + 'Thumb' + g] * 4, e4, 0, 1); }); this.sk.below(J[side + 'Hand']);
+  private shut(side: 'left' | 'right', c: Closed, w = 1): void {
+    const q = this.sk.q, f = side === 'left' ? -1 : 1; FINGERS.forEach((n, i) => PHALANGES.forEach((g, k) => { axisAngle(e4, 0, 0, 1, f * c.bend[i * 3 + k]); mixQ(q, J[side + n + g] * 4, e4, 0, w); }));
+    THUMB.forEach((g, k) => { const t = c.thumb[k]; e4[0] = t.x; e4[1] = t.y * f; e4[2] = t.z * f; e4[3] = t.w; mixQ(q, J[side + 'Thumb' + g] * 4, e4, 0, w); }); this.sk.below(J[side + 'Hand']);
   }
   private place(): void { /* things in the hands hang from the anchors: write() moves them */ }
 

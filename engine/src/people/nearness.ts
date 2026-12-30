@@ -17,6 +17,8 @@ function skin(b: Body, c: Clip, t: number, x: number, z: number, yaw: number): F
 export function lengthwise(b: Body, c: Clip, t: number, mirror: boolean): number {
   const sk = new Skeleton80(b.proto.rest), h = JOINTS.indexOf('neck') * 3; q4.fill(0); c.sample(t, 1, q4); sk.q.set(q4); sk.hips.fill(0); c.hips(t, 1, b.proto.hip, sk.hips); sk.solve(); return Math.atan2((sk.P[h]! - sk.P[0]!) * (mirror ? -1 : 1), sk.P[h + 2]! - sk.P[2]!);
 }
+/** How high both hands of somebody are over the ground he stands on, at a second of his recording, metres. */
+export function handsUp(b: Body, c: Clip, t: number): number { const sk = new Skeleton80(b.proto.rest); q4.fill(0); c.sample(t, 1, q4); sk.q.set(q4); sk.hips.fill(0); c.hips(t, 1, b.proto.hip, sk.hips); sk.solve(); return ((sk.P[HANDS[0]! * 3 + 1]! + sk.P[HANDS[1]! * 3 + 1]!) / 2) * b.scale[1] - 0.03; }
 /** How far the hands of the one are from the hands of the other at a second of the recordings, metres. */
 export function between(a: Body, ca: Clip, b: Body, cb: Clip, q: Spots, t: number): number {
   const mid = (B: Body, c: Clip, x: number, z: number, yaw: number): [number, number] => { const sk = new Skeleton80(B.proto.rest), h = [0, 0]; q4.fill(0); c.sample(t, 1, q4); sk.q.set(q4); sk.hips.fill(0); c.hips(t, 1, B.proto.hip, sk.hips); sk.solve(); for (const s of HANDS) { h[0]! += (sk.P[s * 3]! * B.scale[0]) / 2; h[1]! += (sk.P[s * 3 + 2]! * B.scale[0]) / 2; } return [x + h[0]! * Math.cos(yaw) + h[1]! * Math.sin(yaw), z - h[0]! * Math.sin(yaw) + h[1]! * Math.cos(yaw)]; };

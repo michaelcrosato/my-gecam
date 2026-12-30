@@ -3,6 +3,7 @@ import type { Body, Held, Layer, Worker } from './body.ts';
 import { swing } from './keys.ts';
 import { Meets } from './level.ts';
 import type { Touch } from './moves/kinds.ts';
+import { hand as blank, recorded } from './place.ts';
 import { axisOf, J } from './rig.ts';
 import { bring, facingOf, HAND, hold, type Hold, type Laid, laid, lay, theirs, turned } from './touch.ts';
 
@@ -62,9 +63,11 @@ export class InHand implements Worker {
 
   // ---- taking and putting down
   private takes(m: Moment): void {
-    const k = this.keeper, o = k.thing(); if (!o || this.body.held[m.hand]) return; o.updateWorldMatrix(true, false); const was = o.matrixWorld.clone(), under = o.parent, lies = m.lies ?? k.lies(o, m.hand); m.to = { m: was, under }; const back = this.moments.find((x) => x !== m && !x.done && x.does === 'lays'); if (back) back.to = { m: was.clone(), under };
+    const k = this.keeper, o = k.thing(); if (!o || this.body.held[m.hand]) return; o.updateWorldMatrix(true, false); const was = o.matrixWorld.clone(), under = o.parent, lies = m.lies ?? k.lies(o, m.hand); m.to = { m: was, under }; const back = this.moments.find((x) => x !== m && !x.done && x.does === 'lays'); if (back && this.returns(m, back)) back.to = { m: was.clone(), under };
     k.take(o, m.hand); if (this.body.held[m.hand]?.object !== o) return; this.glides.push({ o, from: new Matrix4().copy(this.wrist(m.hand)).invert().multiply(was), to: lies.clone(), t: 0, hand: m.hand, under: null }); this.put(this.glides.at(-1)!, 0);
   }
+  /** Does he put it back where it stood? Not if he has carried it somewhere in the recording: then it stands where he puts it. */
+  private returns(a: Moment, b: Moment): boolean { const x = { left: blank(), right: blank() }, y = { left: blank(), right: blank() }; recorded(this.layer, a.at, x, 1); recorded(this.layer, b.at, y, 1); return Math.hypot(x[a.hand].at[0]! - y[b.hand].at[0]!, x[a.hand].at[2]! - y[b.hand].at[2]!) < 0.6; }
   private lays(m: Moment): void {
     const h = this.body.held[m.hand]; if (!h) return; h.object.updateWorldMatrix(true, false); const was = h.object.matrixWorld.clone(); m.lies = new Matrix4().compose(h.object.position, h.object.quaternion, h.object.scale); m.to ??= this.rest(m, h);
     const o = this.keeper.leave(m.hand); if (!o) return; this.glides.push({ o, from: was, to: m.to.m.clone(), t: 0, hand: null, under: m.to.under }); this.put(this.glides.at(-1)!, 0);
@@ -171,7 +174,7 @@ export class InHand implements Worker {
   private find(b: Body, side: Side, q: Touch, out: Laid): boolean {
     const where = q[3]; if (where === 'other') { const o = b.held[side === 'left' ? 'right' : 'left']; if (!o) return false; const s = side === 'left' ? 'right' : 'left', j = J[s + 'Hand']; if (!(q[4] !== 'tip' && marked(o, 'grip2', v)) && !marked(o, 'tip', v)) v.copy(o.object.position); q2.set(b.sk.Q[j * 4]!, b.sk.Q[j * 4 + 1]!, b.sk.Q[j * 4 + 2]!, b.sk.Q[j * 4 + 3]!); v.applyQuaternion(q2); for (let i = 0; i < 3; i++) out.at[i] = b.sk.P[j * 3 + i]! + v.getComponent(i); return true; }
     if (where === 'on') { theirsAt.shape = 'tip'; theirsAt.turns = false; theirsAt.elbow.set(0, 0, 0); if (!this.on?.(side, theirsAt)) return false; theirsAt.shape = 'tip'; bring(b, theirsAt, side, out); return true; }
-    if (typeof where === 'string' && where.startsWith('their ')) { if (!this.mate || !theirs(b, side, this.mate, where, 'tip', theirsAt)) return false; bring(b, theirsAt, side, out); return true; }
+    if (typeof where === 'string' && where.startsWith('their ')) { theirsAt.kept = undefined; if (!this.mate || !theirs(b, side, this.mate, where, 'tip', theirsAt)) return false; bring(b, theirsAt, side, out); return true; }
     return lay(b, side, where, 'tip', undefined, out);
   }
 }

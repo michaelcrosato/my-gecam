@@ -144,7 +144,7 @@ export class Door implements Moving {
     this.object.add(solid);
     this.knob.position.set(w - 0.06, 0.98, 0); this.object.add(this.knob);
     this.object.position.set(o.at[0], o.at[1] + 0.008, o.at[2]);
-    this.object.name = 'door';
+    this.object.name = 'door'; let done = 0; this.object.userData.work = (n: number) => { if (n >= 1 && done < 1) this.kick(); done = n; }; // what a movement does to it (Act.works): one kick
     o.root.add(this.object);
     this.angle = this.from = this.to = s.locked ? 0 : (s.open ?? 0) * 92; if (s.locked) this.scars = this.scar(); // made with the house, and not in the moment of the kick
     this.pose();

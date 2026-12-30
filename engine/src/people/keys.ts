@@ -48,6 +48,7 @@ export class Gesture implements Worker {
   get trunk(): readonly number[] { this.row(this.keys.trunk, this.t3); this.t3[0] -= tilts(this.t3[0]) * this.stood; return this.t3; }
   get head(): readonly number[] { this.row(this.keys.head, this.h3); return this.h3; }
   get low(): number { this.row(this.keys.low, this.l3); const l = this.l3[0]; return l + (Math.max(0, (l - KNEES) / (1 - KNEES)) - l) * this.stood; }
+  /** Which side of the other one's back is meant: decided once. */ private readonly kept: { left?: number; right?: number } = {};
   /** How much of him stands on his feet, 0..1: the legs of somebody who walks or sits are left alone. */ private stood = 1;
   /** Whoever bows pushes his hips back and tilts them, or he would fall on his nose; and whoever goes into his knees a little does it over feet that stay flat. */
   pelvis(b: Body): void {
@@ -65,7 +66,7 @@ export class Gesture implements Worker {
   }
   private arm(b: Body, s: Side, rows: readonly HandKey[], dt: number): void {
     const t = this.t; let i = -1; while (i < rows.length - 1 && rows[i + 1][0] <= t) i++; const from = rows[i], to = rows[i + 1], P = b.sk.P, Q = b.sk.Q, j = J[s + 'Hand'], z = b.proto.hip / 0.93;
-    const has = (k: HandKey | undefined, out: Laid): boolean => { if (!k || k[1] === null) return false; if (typeof k[1] !== 'string' || !k[1].startsWith('their ')) return lay(b, s, k[1], k[2], k[3], out); if (!this.mate || !theirs(b, s, this.mate, k[1], k[2], held, k[3])) return false; bring(b, held, s, out); return true; }, A = has(from, here), B = has(to, there); if (!A && !B) return;
+    const has = (k: HandKey | undefined, out: Laid): boolean => { if (!k || k[1] === null) return false; if (typeof k[1] !== 'string' || !k[1].startsWith('their ')) return lay(b, s, k[1], k[2], k[3], out); held.kept = this.kept[s]; const there_ = !!this.mate && theirs(b, s, this.mate, k[1], k[2], held, k[3]); this.kept[s] = held.kept; if (!there_) return false; bring(b, held, s, out); return true; }, A = has(from, here), B = has(to, there); if (!A && !B) return;
     // Where the arm is by itself counts for "nowhere": it hangs, holds something, or swings as he walks.
     if (!A) { for (let k = 0; k < 3; k++) here.at[k] = P[j * 3 + k]; for (let k = 0; k < 4; k++) here.turn[k] = Q[j * 4 + k]; } if (!B) { for (let k = 0; k < 3; k++) there.at[k] = to ? P[j * 3 + k] : here.at[k]; for (let k = 0; k < 4; k++) there.turn[k] = to ? Q[j * 4 + k] : here.turn[k]; }
     const dx = there.at[0] - here.at[0], dy = there.at[1] - here.at[1], dz = there.at[2] - here.at[2], far = Math.hypot(dx, dy, dz), gap = to ? to[0] - (from?.[0] ?? 0) : 1, takes = clamp(0.26 + far * 0.62, 0.12, 0.85), T = Math.min(gap, takes), u = to ? swing((t - (to[0] - T)) / T) : 0;
