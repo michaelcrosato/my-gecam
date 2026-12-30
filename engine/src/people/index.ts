@@ -106,7 +106,7 @@ declare module '../contract.ts' {
     /** Sits down on a thing or at a place. */
     sit(on: Object3D | Place, facing?: Facing): Done;
     /** Gets into a vehicle's seat (hands on the wheel as 'driver'), or onto any object with the eyes at a point of it. null: gets out, beside the door. */
-    ride(on: Vehicle | Object3D | null, seat?: 'driver' | 'passenger' | Object3D | [number, number, number]): Done;
+    ride(on: Vehicle | Object3D | null, seat?: 'driver' | 'passenger' | 'back_left' | 'back_right' | Object3D | [number, number, number], o?: { climbs?: boolean; shuts?: boolean; brisk?: number }): Done;
     /** Stretches an arm out towards something and looks there: over there! */
     pointAt(what: Target | Place | null, o?: { seconds?: number }): Done;
     /** Looks there for a moment, then goes back to what it was watching. */

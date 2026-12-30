@@ -1,4 +1,4 @@
-import { Box3, Color, Matrix4, Object3D, Vector3 } from 'three/webgpu';
+import { Box3, Color, Matrix4, Object3D, Quaternion, Vector3 } from 'three/webgpu';
 import type { Done, Facing, Game, Line, Mood, Person as Contract, Place, PlayerPart, Speech, Surface, Target, Vehicle } from '../contract.ts';
 import { HOLDS } from '../camera/motion.ts';
 import { choose, fail, options } from '../core/errors.ts';
@@ -13,6 +13,7 @@ import type { World } from '../world/index.ts';
 import { gunOf } from '../action/guns.ts';
 import { type Act, ACTS, GAITS, MOVES } from './acts.ts';
 import { Appearance, type AppearOptions } from './appear.ts';
+import { Boarding, FeetIn } from './boarding.ts';
 import { Body, clamp, ease, type Held, type Layer, UPPER } from './body.ts';
 import { Checked, degrees, guard, reserve, toward } from './checked.ts';
 import type { Clip } from './clips.ts';
@@ -200,7 +201,7 @@ export class Person implements Contract {
     return () => (o.isObject3D ? o.getWorldPosition(p) : p.copy(o.position));
   }
   private go(goal: () => Vector3, near: number, speed: number, keep: boolean): Trip {
-    this.passage?.stop(); this.passage = null;
+    this.passage?.stop(); this.passage = null; if (this.boarding && !this.going_) { this.boarding.stop(); this.boarding = null; }
     if (!this.trip) this.mark(); this.trip?.end(); if (this.rising <= 0) this.stopDeed(true); this.facing?.end(); this.facing = null; this.wantHeading = null; /* or he goes all the way backwards */ this.seating = null;
     const t = Object.assign(new Task(), { goal, near, speed, way: [] as Vector3[], aim: new Vector3(1e9, 0, 0), from: 0, replan: 0, keep, stuck: 0, back: 0, tries: 0, bx: 0, bz: 0 }) as Trip;
     return (this.trip = t);
@@ -358,7 +359,7 @@ export class Person implements Contract {
   private stopDeed(quick: boolean): void {
     if (this.pair) { const p = this.pair; this.pair = null; p.stop(this); }
     if (this.at_work && !this.going_) this.at_work.stop();
-    if (this.deed) { const d = this.deed; this.lets(d, quick); const low = this.seated ? 'seat' : /^(lie|sleep)$/.test(d.name) ? 'back' : d.name === 'prone' ? 'belly' : null, from = this.seat; this.deed = null; d.end(); this.seat = null; if (from) this.alight(from); this.steering = null; this.body.wheel = null; this.body.lean = [0, 0, 0]; this.body.handsUp = 0; this.body.seat = 0; if (low) this.rise(low); else this.stand(quick ? 0.3 : 0.45); }
+    if (this.deed) { const d = this.deed; this.lets(d, quick); const low = this.seated ? 'seat' : /^(lie|sleep)$/.test(d.name) ? 'back' : d.name === 'prone' ? 'belly' : null, from = this.seat; this.deed = null; d.end(); this.seat = null; this.floored(null); if (from) this.alight(from); this.steering = null; this.body.wheel = null; this.body.lean = [0, 0, 0]; this.body.handsUp = 0; this.body.seat = 0; if (low) this.rise(low); else this.stand(quick ? 0.3 : 0.45); }
     if (this.over && !quick) { this.ends(this.over); this.body.handsUp = 0; }
   }
   /** Back to a neutral stand: in a recording that nobody near him is in, or at another place of it, or in its mirror. */
@@ -631,7 +632,7 @@ export class Person implements Contract {
   }
   /** Nothing he was told to do will come to an end by itself any more, for the dead and those who are gone take no steps: whoever waits for it goes on now. */
   private letGo(): void {
-    this.handing?.stop(); this.handing = null; this.seating = null; this.passage?.stop(); this.passage = null; this.at_work?.stop();
+    this.handing?.stop(); this.handing = null; this.seating = null; this.passage?.stop(); this.passage = null; this.at_work?.stop(); this.boarding?.stop(); this.boarding = null;
     const h = this.hurting; if (h) { this.hurting = null; h.prompt?.remove(); h.end(); this.body.wound = null; } for (const k of ['trip', 'deed', 'over', 'facing', 'line', 'reloading'] as const) { const d = this[k]; if (d && (k === 'deed' || k === 'over')) this.lets(d as Deed, true); d?.end(); this[k] = null; } if (this.pair) { const p = this.pair; this.pair = null; p.stop(this); }
     this.pointing?.task.end(); this.pointing = null; this.body.point = null; this.reloadLeft = 0; this.body.reload = -1; this.upright();
   }
@@ -747,19 +748,55 @@ export class Person implements Contract {
 
   // ---------------------------------------------------------------------------------------------- in a vehicle
   /** Gets into something that moves: a vehicle's 'driver' or 'passenger' seat, or any object, with the eyes at a point of it. */
-  ride(on: Vehicle | Object3D | null, seat: 'driver' | 'passenger' | Object3D | [number, number, number] = 'driver'): Done {
+  ride(on: Vehicle | Object3D | null, seat: 'driver' | 'passenger' | 'back_left' | 'back_right' | Object3D | [number, number, number] = 'driver', o: { climbs?: boolean; shuts?: boolean; brisk?: number } = {}): Done {
+    const w = options('person.ride', o, { climbs: 'boolean?', shuts: ['boolean', true], brisk: ['positive', 1] }), climbs = this.climbs(on, seat, w.climbs); if (climbs) { this.boarding?.stop(); if (on) this.stop(); this.riseUp(); return (this.boarding = new Boarding(this.g, this, climbs.car, climbs.door, { out: on === null, shuts: w.shuts, brisk: w.brisk })); } this.boarding?.stop(); this.boarding = null; this.body.grip.left = this.body.grip.right = 1;
     if (on === null) {
       const t = new Task(), { seat } = this; if (!seat) return FINISHED;
       if (!this.alive) { this.pin(); this.seat = null; this.deed = null; this.steering = null; this.body.wheel = null; this.body.lean = [0, 0, 0]; this.limp = new Limp(this.body, this.g.world as World, new Vector3(), new Vector3(), null); this.fellAt.copy(this.position); return FINISHED; } // the dead fall to wherever somebody puts them
       this.stop(); this.g.after(Math.max(this.rising, this.slide?.left ?? 0) + 0.05, () => t.end()); return t; // once he stands beside it
     }
+    this.riding_(on, seat, null); return FINISHED; // at once: a camera may look for him before the first step
+  }
+  /** The door he is getting in or out by. */
+  private boarding: Boarding | null = null;
+  /** Does he get in and out as people do, by the door? Where one can see it, the car stands, and it has one. What is set up when a run begins is there at once. */
+  private climbs(on: Vehicle | Object3D | null, seat: unknown, asked: boolean | undefined): { car: any; door: any } | null {
+    if (asked === false || this.driven || !this.able || this.child || /creature/.test(this.id) || follows(this.g)) return null; const car = (on ?? (this.rides && this.seat ? this.rides.on : null)) as any; if (!car || car.isObject3D || !car.doors?.length || (car.speed ?? 0) > 0.4 || car.wrecked) return null; const name = on ? seat : this.rides!.seat; if (typeof name !== 'string') return null; const door = car.doors.find((d: any) => d.name === name && d.seat); if (!door || (!on && !door.fromInside)) return null;
+    if (asked) return { car, door }; if (this.g.time - this.born < 0.3 || this.minded || this.led) return null; if (on && (this.seat || this.position.distanceTo(car.position) > 9)) return null; return (this.g.cam as any).maySee?.(this.position) === false ? null : { car, door };
+  }
+  private riseUp(): void { if (this.low) this.crouch = false; }
+  /** For boarding.ts: a recording for all of him, while the car says where he is. @internal */
+  boards_(name: string, clip: Clip, o: { fade: number; from?: number; until?: number; speed?: number; loop?: boolean; hold?: boolean }): Layer {
+    this.wantHeading = null; this.facing?.end(); this.facing = null; this.slide = null; this.trip?.end(); this.trip = null; const was = this.deed; if (was && was.name !== name) { this.deed = null; this.lets(was, true); was.end(); } if (this.over) this.ends(this.over);
+    const layer = this.body.play('base', clip, { hold: true, loop: false, ...o }); this.deed = Object.assign(new Task(), { name, layer, left: Infinity, stays: true, upper: false, then: null, travels: false, root: [0, 0, 0] as [number, number, number], up: 0, hide: null }) as Deed; this.idle = null; return layer;
+  }
+  /** @internal */ sitting_(drives: boolean): Clip { return this.people.clip(drives ? 'drive_loop' : this.body.proto.sex === 'f' ? 'f_sit_chair_idle_neutral_01' : 'm_sit_chair_idle_neutral_01', 'person.ride'); }
+  /** Where he will sit, once he does: place and turn of his root. @internal */
+  place_(car: any, seat: string, p: Vector3, q: Quaternion): void { const { position, object } = this, was = position.clone(), turn = object.quaternion.clone(), h = this.h, s = this.seat, r = this.rides; this.seat = this.seatIn(car, seat); this.sitIn(); p.copy(position); q.copy(object.quaternion); position.copy(was); object.quaternion.copy(turn); this.h = h; this.seat = s; this.rides = r; }
+  private seatIn(car: any, seat: string): { object: Object3D; at: Matrix4; eyes: [number, number, number] } { const e = car.data?.points?.['eye_' + seat] ?? car.door(seat).seat.eyes; return { object: car.object, at: new Matrix4().makeTranslation(e[0], e[1] - 0.03, e[2] + 0.05), eyes: seat === 'driver' ? [0, 1.27, -0.13] : [0, 1.32, -0.1] }; }
+  /** He sits, and rides from now on. @internal */
+  seated_(car: any, seat: string, layer: Layer): void { this.body.seat = 0; this.riding_(car, seat as 'driver', layer); this.body.grip.left = this.body.grip.right = 0; }
+  /** He sits no more, and is not up yet. @internal */
+  unseated_(): void { this.floored(null); this.seat = null; this.rides = null; this.steering = null; this.body.wheel = null; this.body.lean = [0, 0, 0]; }
+  /** On his own feet again. @internal */
+  stands_(): void { const d = this.deed; this.deed = null; d?.end(); this.stand(0.4); this.grounded = true; this.level.copy(this.position); this.firm.copy(this.position); this.mark(); }
+  /** Where the seat will have slid to, for whoever has just climbed in: he pulls it forward while the door shuts. */
+  private slid: number | null = null;
+  /** @internal */ slides_(dt: number): void { const s = this.seat; if (this.slid === null || !s) { this.slid = null; return; } const e = s.at.elements, d = this.slid - e[14]!; e[14]! += d * (1 - Math.exp(-4.5 * dt)); if (Math.abs(d) < 0.002) { e[14] = this.slid; this.slid = null; } }
+  private floor_: FeetIn | null = null;
+  /** His feet stand on the floor of what he sits in from now on, or no longer. */
+  private floored(q: any[] | null): void { if (this.floor_) { this.floor_.gone = true; const i = this.body.workers.indexOf(this.floor_); if (i >= 0) this.body.workers.splice(i, 1); this.floor_ = null; } if (q) { const [car, seat] = q, l = car.data.doors.leaves.find((x: any) => x.name === seat); this.body.workers.push((this.floor_ = new FeetIn(car, l.seat.feet))); } }
+  /** @internal */ turnedTo(h: number): void { this.body.turning = 0; this.h = h; }
+  /** @internal */ get scale_(): number { return this.body.scale[1]; }
+  /** Gets in, there and then: at the beginning of a scene, where nobody sees it, and into whatever has no door. */
+  private riding_(on: Vehicle | Object3D, seat: any, layer: Layer | null): void {
     const car = (on as any)?.isObject3D ? null : (on as Vehicle), base = car ? car.object : (on as Object3D); if (!base?.isObject3D) fail('person.ride', 'there is nothing to get into', 'pass a vehicle from g.vehicles.add() or a three.js object.');
-    this.stop(); this.rising = 0; const m = new Matrix4(), drives = seat === 'driver' && !!car; this.rides = { on, seat: typeof seat === 'string' || Array.isArray(seat) ? seat : seat.name };
-    if (Array.isArray(seat)) m.makeTranslation(...seat); else { if (typeof seat === 'string' && !car) fail('person.ride', `"${seat}" is a seat of a vehicle, but this is an object`, 'say where the eyes are instead: person.ride(boat, [0, 1.2, 0.4]).'); const eye = typeof seat === 'string' ? ((car as any).data?.points?.['eye_' + seat] as [number, number, number] | undefined) : undefined; if (eye) m.makeTranslation(eye[0], eye[1] - 0.03, eye[2] + 0.05); else { const o = typeof seat === 'string' ? car!.mount(seat === 'driver' ? 'eyes' : seat) : seat; o.updateWorldMatrix(true, false); base.updateWorldMatrix(true, false); m.copy(base.matrixWorld).invert().multiply(o.matrixWorld); } }
+    if (!layer) { this.stop(); this.rising = 0; } const m = new Matrix4(), drives = seat === 'driver' && !!car; this.rides = { on, seat: typeof seat === 'string' || Array.isArray(seat) ? seat : seat.name };
+    if (Array.isArray(seat)) m.makeTranslation(...(seat as [number, number, number])); else { if (typeof seat === 'string' && !car) fail('person.ride', `"${seat}" is a seat of a vehicle, but this is an object`, 'say where the eyes are instead: person.ride(boat, [0, 1.2, 0.4]).'); const eye = typeof seat === 'string' ? (((car as any).data?.points?.['eye_' + seat] ?? (/^back/.test(seat) ? (car as any).door?.(seat).seat?.eyes : undefined)) as [number, number, number] | undefined) : undefined; if (eye) m.makeTranslation(eye[0], eye[1] - 0.03, eye[2] + 0.05); else { const o = typeof seat === 'string' ? car!.mount(seat === 'driver' ? 'eyes' : seat) : seat; o.updateWorldMatrix(true, false); base.updateWorldMatrix(true, false); m.copy(base.matrixWorld).invert().multiply(o.matrixWorld); } }
     // The same place for everybody: a grown man has his eyes where the vehicle wants them and his back at the seat, whoever is smaller looks out lower down. In a car they lean back as its seats do, on a motorcycle over the tank.
     const bike = drives && !!(car as any).data?.grips; this.seat = { object: base, at: m, eyes: bike ? BIKE : car ? (drives ? [0, 1.27, -0.13] : [0, 1.32, -0.1]) : [0, 1.35, 0.07] }; this.body.lean = bike ? [0.2, 0, 0] : car ? [-0.24, 0, 0] : [0, 0, 0]; if (this.eyes === this.ownLook) this.eyes = null; // on foot the player's part says where he looks: a place that stays behind now
     const woman = this.body.proto.sex === 'f', c = this.people.clip(drives ? 'drive_loop' : woman ? 'f_sit_chair_idle_neutral_01' : 'm_sit_chair_idle_neutral_01', 'person.ride'); this.idle = null; this.body.seat = 0;
-    this.deed = Object.assign(new Task(), { name: 'ride', layer: this.body.play('base', c, { fade: 0.01, loop: true }), left: Infinity, stays: true, upper: false, then: null, travels: false, root: [0, 0, 0] as [number, number, number], up: 0, hide: null }) as Deed; this.body.cut(); this.deed.end();
+    this.deed = Object.assign(new Task(), { name: 'ride', layer: layer ?? this.body.play('base', c, { fade: 0.01, loop: true }), left: Infinity, stays: true, upper: false, then: null, travels: false, root: [0, 0, 0] as [number, number, number], up: 0, hide: null }) as Deed; if (!layer) this.body.cut(); this.deed.end();
     // Hands as drivers have them: on the middle of the rim as it was measured, along with the wheel one sees, and one after the other back to where they rest.
     const d = drives ? (car as any).data : undefined, w = d?.steering as { at: [number, number, number]; axis: [number, number, number]; radius: number } | undefined, bar = d?.grips as Grips | undefined; this.steering = null;
     if (w) {
@@ -770,10 +807,11 @@ export class Person implements Contract {
     } else if (bar) { // on a motorcycle round the grips, the thumbs towards the middle
       const [x, y, z] = bar.at, [a, b, c] = bar.axis, hands = new Hands({ left: { on: base, at: [-x, y, z], up: [a, -b, -c], r: bar.r }, right: { on: base, at: [x, y, z], up: [-a, -b, -c], r: bar.r } }, d.points.eye_driver, base); this.body.wheel = hands; this.steering = () => hands.step(0);
     }
-    if (this.steering) this.slideUp(base, m); this.sitIn(); return FINISHED; // at once: a camera may look for him before the first step
+    if (this.steering) { const z = m.elements[14]!; this.slideUp(base, m, !!layer); if (layer) { this.slid = m.elements[14]!; m.elements[14] = z; } } this.sitIn(); this.floored(car && typeof seat === 'string' ? (((car as any).data?.doors?.leaves as any[] | undefined)?.find((l) => l.name === seat)?.seat?.feet ?? null) && [car, seat] : null);
   }
   /** He sits back, and then slides the seat forward until he holds what is in front of him with his elbows bent. `seat` is where he sits in the space of `base`. */
-  private slideUp(base: Object3D, seat: Matrix4): void {
+  private slideUp(base: Object3D, seat: Matrix4, soft = false): void {
+    if (soft) { const was = this.body.base.map((l) => [l, l.w] as const), g = { ...this.body.grip }; for (const [l] of was) l.w = l === this.deed!.layer ? 1 : 0; this.body.grip.left = this.body.grip.right = 1; this.slideUp(base, seat); for (const [l, w] of was) l.w = w; Object.assign(this.body.grip, g); return; } // measured in the pose he will have, not in the one he comes from
     const b = this.body, held = b.wheel!; this.sitIn(); this.steering!(0); this.object.updateMatrixWorld(false); b.pose(0); b.wheel = null; b.pose(0); b.wheel = held; // shoulders as they are while the arms hang free
     const back = new Matrix4().copy(base.matrixWorld).invert(), at = (m: Matrix4) => new Vector3().setFromMatrixPosition(m).applyMatrix4(back), joint = (n: string) => b.jointAt(J[n], new Vector3()).applyMatrix4(back); let k = 0;
     for (const side of ['left', 'right'] as const) { const a = joint(side + 'UpperArm'), e = joint(side + 'LowerArm'), arm = (a.distanceTo(e) + e.distanceTo(joint(side + 'Hand'))) * 0.92, w = at(held[side]); k = Math.max(k, a.z - w.z - Math.sqrt(Math.max(0, arm * arm - (a.x - w.x) ** 2 - (a.y - w.y) ** 2))); }
@@ -865,7 +903,8 @@ export class Person implements Contract {
     this.deeds(dt);
     if (!this.seat && !led) { this.travel(dt); this.move(dt); }
     if (!this.trip && !this.seat && !led && !this.minded) { const s = this.people.before(this.position.x, this.position.y, this.position.z); if (s) this.aside(s.dx, s.dz, s.fx, s.fz, dt); } // nor does he stand about before the lens
-    if (!this.seat) this.object.rotation.set(0, Math.PI - this.h * RAD, 0);
+    if (this.seat && this.boarding && !led && !this.boarding.step(dt)) this.boarding = null; // who sits already takes no steps of his own
+    if (!this.seat && !this.boarding?.holds) this.object.rotation.set(0, Math.PI - this.h * RAD, 0);
     { const s = b.stance, h = (camOf(g, this.driven ? wearerOf(g, this) : null) as any)?.holder, open = !this.seat && !this.trip && !this.limp && !this.hurting && !this.minded && !this.aiming && !b.alert && b.duck < 0.5 && b.crouch < 0.3 && this.speed < 0.2 && (!this.deed || ABOUT.test(this.deed.name)) && (!this.told || !!this.told.stands) && (!this.driven || (!!h && !h.own)); this.stood_ = open ? this.stood_ + dt : 0; s.on = this.stood_ > (this.driven ? 0.7 : 0.15); s.attentive = !!this.line || (!!this.eyes && this.eyes !== this.ownLook) || (!!this.hearing && g.time < this.hearing.until); if (s.wish && !this.told && !(this.over && ACTS[this.over.name]?.stance)) s.wish = null; }
     this.talked = this.line || this.asker || this.habit instanceof Interview || (this.hearing && g.time < this.hearing.until) ? 0 : this.talked + dt; b.stance.polite = this.polite;
     b.minds = !this.seat && !this.trip && !this.driven && !this.aiming && (!this.deed || LIES.test(this.deed.name)); b.sitting = this.seated || !!this.seat; const s = this.object.rotation.y, sin = Math.sin(s), cos = Math.cos(s); b.forward = this.seat ? 0 : this.velocity.x * sin + this.velocity.z * cos; b.sideways = this.seat ? 0 : this.velocity.x * cos - this.velocity.z * sin; b.mood = this.mood;
@@ -884,7 +923,7 @@ export class Person implements Contract {
   /** He has just been put somewhere else: the next picture shows him there, whatever this step has worked out already. */
   moved(): void { this.posed = -1; }
   /** Works out the picture. Whoever was turned round since the last step, or before the first one while a countdown runs, is seen turned round: a lens on his chest would look into him otherwise. */
-  frame(dt: number): void { if (this.gone || this.frozen > 2) return; if (this.limp?.done) this.frozen++; if (this.posed !== this.g.engine.tick) { if (this.alive && !this.seat && !this.limp) this.object.rotation.set(0, Math.PI - this.h * RAD, 0); this.steering?.(dt); this.object.updateMatrixWorld(false); this.body.pose(dt); } this.body.show(dt); }
+  frame(dt: number): void { if (this.gone || this.frozen > 2) return; if (this.limp?.done) this.frozen++; if (this.posed !== this.g.engine.tick) { if (this.alive && !this.seat && !this.limp && !this.boarding?.holds) this.object.rotation.set(0, Math.PI - this.h * RAD, 0); this.steering?.(dt); this.object.updateMatrixWorld(false); this.body.pose(dt); } this.body.show(dt); }
   /** Pictures since a dead body came to rest: after the third nothing changes any more. */
   private frozen = 0;
   /** Out of the seat and onto free ground beside it: the door side first, then the other side, then behind. */
@@ -916,7 +955,7 @@ export class Person implements Contract {
     if (this.pointing) { const q = this.pointing; if (this.g.time >= q.until) { q.task.end(); this.pointing = null; this.body.point = null; } else { this.pointed.copy(q.at()); if (q.high) this.pointed.y += 1.2; this.body.point = this.pointed; } }
     for (const d of [this.deed, this.over]) {
       if (!d) continue;
-      if (d.travels) { d.layer.clip.root(d.layer.t, this.body.proto.hip, rt); const y = this.object.rotation.y, x = (rt[0] - d.root[0]) * this.body.scale[0], z = (rt[1] - d.root[1]) * this.body.scale[0], mx = x * Math.cos(y) + z * Math.sin(y), mz = -x * Math.sin(y) + z * Math.cos(y); if (!LOW.test(d.name) || !this.stops(mx, mz)) { this.position.x += mx; this.position.z += mz; } this.h -= ((rt[2] - d.root[2]) * 180) / Math.PI; d.root = [rt[0], rt[1], rt[2]]; }
+      if (d.travels) { d.layer.clip.root(d.layer.t, this.body.proto.hip, rt); const y = this.object.rotation.y - d.root[2] /* its way is told in the directions it had when it began, and he has turned with it since */, x = (rt[0] - d.root[0]) * this.body.scale[0], z = (rt[1] - d.root[1]) * this.body.scale[0], mx = x * Math.cos(y) + z * Math.sin(y), mz = -x * Math.sin(y) + z * Math.cos(y); if (!LOW.test(d.name) || !this.stops(mx, mz)) { this.position.x += mx; this.position.z += mz; } this.h -= ((rt[2] - d.root[2]) * 180) / Math.PI; d.root = [rt[0], rt[1], rt[2]]; }
       const A = d.act; if (A && !d.moved && (A.takes ?? A.lays) !== undefined && d.layer.t >= (A.takes ?? A.lays)!) { d.moved = true; this.moves_(d, A); }
       if (d.left === Infinity) continue;
       d.left -= dt; if (d.left > 0) continue;
@@ -947,6 +986,7 @@ export class Person implements Contract {
   }
   /** Follows a way round obstacles, keeps off other people, slows down before the goal. */
   private travel(dt: number): void {
+    if (this.boarding) { if (!this.boarding.step(dt)) this.boarding = null; else if (this.boarding.holds) { this.velocity.set(0, 0, 0); return; } }
     if (this.passage) { if (this.passage.step(dt)) return; this.passage = null; if (this.trip) { this.trip.replan = 0; this.mark(); } }
     if (this.slide && !(this.leans && this.deed)) { const s = this.slide, k = Math.min(1, dt / Math.max(dt, s.left)); this.position.lerp(s.to, k); if ((s.left -= dt) <= 0) this.slide = null; this.velocity.set(0, 0, 0); }
     if (this.rising > 0) { this.rising -= dt; this.velocity.set(0, this.velocity.y, 0); return; }
@@ -1016,7 +1056,7 @@ export class Person implements Contract {
   private move(dt: number): void {
     const v = this.velocity, p = this.position, moving = Math.abs(v.x) + Math.abs(v.z) > 0.01;
     // Whoever stands or sits still is left alone by walls and furniture; only a floor that goes away is noticed.
-    if (this.slide || this.seated || this.passage) return;
+    if (this.slide || this.seated || this.passage || this.boarding?.holds) return;
     this.above(dt); this.edge(dt);
     if (!moving && this.grounded) { if ((this.groundCheck -= dt) > 0) return; this.groundCheck = 0.8; const f = this.g.world.ground(p.x, p.z, p.y + 0.4); this.surface = f.surface; if (f.y > p.y - 0.25) return; }
     if (this.trip && !(this.trip.back > 0) && !this.nudged && this.grounded && this.onWay(dt)) { this.level.copy(p); return; }
@@ -1072,7 +1112,7 @@ export class Person implements Contract {
 
   /** Eyes: a line of talk, something said, a glance, or whatever is worth watching. */
   private watch(dt: number): void {
-    { const d = this.over?.gesture ? this.over : this.deed, on = !!(d?.act?.heeds || (d?.gesture?.keys.head && !d.gesture.over) || (this.pair && !this.glance)), told = !!this.eyes && this.eyes !== this.ownLook && !this.pair; this.body.heeds += clamp((on && !told && !this.aiming ? 1 : 0) - this.body.heeds, -dt * 4, dt * 4); }
+    { const d = this.over?.gesture ? this.over : this.deed, on = !!(d?.act?.heeds || (d?.gesture?.keys.head && !d.gesture.over) || (this.pair && !this.glance) || this.boarding?.holds), told = !!this.eyes && this.eyes !== this.ownLook && !this.pair; this.body.heeds += clamp((on && !told && !this.aiming ? 1 : 0) - this.body.heeds, -dt * 4, dt * 4); }
     const b = this.body, t = this.g.time; let at: Target | Vector3 | null = this.eyes, share = 0.8;
     if (this.aiming) { at = this.aiming; share = 0.9; }
     else if (this.glance && t < this.glance.until) at = this.glance.at;

@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { carOn } from './cars.ts';
 import { Door } from '../../engine/src/place/buildings/doors.ts';
 import { type Move, MOVES } from '../../engine/src/people/moves/index.ts';
 
@@ -24,6 +25,7 @@ export function furnish(g: any, m: Move, used: ReadonlySet<string>, env: Record<
   if (wants('table')) put(block(1.1, 0.74, 0.6, '#6a4a30'), [0, 0, 0.62], 'table'); if (wants('counter')) put(block(2.2, 1.05, 0.5, '#5a3a28'), [0, 0, 0.72], 'counter'); if (wants('rail')) put(block(2, 1.0, 0.08, '#555555'), [0, 0, 0.7], 'rail'); if (wants('wall') || wants('window')) put(block(4, 2.6, 0.15, '#8a8578'), [0, 0, needs.has('wall') && m.leans ? -0.55 : 0.75], 'wall');
   if (wants('stairs')) { for (let i = 0; i < 6; i++) put(block(1.4, 0.17 * (i + 1), 0.3, '#777777'), [0, 0, 1 + i * 0.3]); put(block(1.4, 1.02, 1.2, '#777777'), [0, 0, 3.4]); env.stairs = { top: new THREE.Vector3(0, 1.02, 3.3), foot: new THREE.Vector3(0, 0, 0.3) }; }
   if (wants('door') && !needs.has('car')) { env.door = doorway(g, 0, m.at === 'moving' || used.has('door') ? -1.7 : 0.72, /pull/.test(env.moving as string ?? ''), all); }
+  if (needs.has('car')) env.car = carOn(g, (m as { car?: string }).car ?? 'sedan_us', [0, -3.2], 90, all);
   if (used.has('box')) put(block(0.42, 0.34, 0.34, '#a07a4a'), [0.1, 0, 0.75], 'box'); g.props = { add: (id: string, o: { at?: [number, number] } = {}) => { const b = block(0.24, 0.2, 0.2, '#806040'); b.name = id; if (o.at) put(b, [o.at[0], 0, o.at[1]]); else g.scene.add(b); return b; } }; return all;
 }
 /** A wall with a real door in it, 0.8 m wide, that opens away from the south side (or towards it: `towards`): right looks are the browser's business. */

@@ -73,7 +73,7 @@ const CURL: Record<string, [number, number, number, number, number, number]> = {
 /** How far the thumb lies over the palm, radians: less than nothing stands it up. */
 const THUMBS: Record<string, number> = { open: 0.05, palm: 0.12, shake: -0.12, thumb: -0.55, pinch: 0.55, pen: 0.6, edge: 0.5 };
 /** Somebody or something that has a say in what the arms do: a gesture, a touch, a hand on a door. Set by the person, asked in every pose. */
-export interface Worker { /** Before the head turns to what it looks at: bends the trunk after a hand that cannot get there otherwise. */ lean?(b: Body, dt: number): void; /** After everything else that arms do. */ hands(b: Body, dt: number): void; /** Has this arm to itself. */ busy(side: 'left' | 'right'): boolean; readonly trunk?: readonly number[]; readonly head?: readonly number[]; readonly low?: number }
+export interface Worker { /** Once the feet have found the ground: for feet that go somewhere else, over a threshold. */ legs?(b: Body, dt: number): void; /** Before the head turns to what it looks at: bends the trunk after a hand that cannot get there otherwise. */ lean?(b: Body, dt: number): void; /** After everything else that arms do. */ hands(b: Body, dt: number): void; /** Has this arm to itself. */ busy(side: 'left' | 'right'): boolean; readonly trunk?: readonly number[]; readonly head?: readonly number[]; readonly low?: number }
 
 /** Where things are carried: position in the chest's space (forward +Z, up +Y, left +X), direction as yaw to the left and pitch down, degrees. */
 type Carry = { at: [number, number, number]; yaw: number; down: number; roll?: number; both: boolean };
@@ -187,6 +187,8 @@ export class Body {
    * they are those of the hands themselves (wrist, fingers along X), each shut just as far as it says: vehicles/grip.ts. `fit` is told once whose hands these are.
    */
   wheel: { left: Matrix4; right: Matrix4; closed?: { left: Closed; right: Closed }; fit?(hand: HandSkin): void } | null = null; private fitted: unknown = null;
+  /** How much each hand holds on to that, 0..1: less while somebody only gets in, or has one of them on the door. */
+  readonly grip = { left: 1, right: 1 };
   dead = false;
   /** Set while a limp body drives the joints. */
   limp: ((sk: Skeleton80) => void) | null = null;
@@ -375,6 +377,7 @@ export class Body {
     if (this.legYaw) this.twistLegs();
     this.stance.pelvis(this);
     this.stand(t);
+    for (const o of this.workers) o.legs?.(this, t);
     for (const o of this.workers) o.lean?.(this, t);
     this.look(t);
     if (this.proto.blobs) elbowRoom(sk, this.proto.blobs);
@@ -650,8 +653,8 @@ export class Body {
       this.curl(s, 'open', w);
     }
     if (this.wheel) {
-      const h = this.wheel; if (h.fit && this.fitted !== h) h.fit(palmOf(this.proto)); this.fitted = h; // held from the first picture on: people are put into a seat, they do not climb into it
-      for (const s of SIDES) if (h.closed) { this.handTo(s, M6.multiplyMatrices(h[s], socketOf('palm', s)), 'palm', 1); this.shut(s, h.closed[s]); } else { this.handTo(s, h[s], 'tube', 1); this.curl(s, 'fist', 1); } return;
+      const h = this.wheel; if (h.fit && this.fitted !== h) h.fit(palmOf(this.proto)); this.fitted = h;
+      for (const s of SIDES) { const w = this.grip[s]; if (w < 0.01) continue; if (h.closed) { this.handTo(s, M6.multiplyMatrices(h[s], socketOf('palm', s)), 'palm', w); if (w > 0.5) this.shut(s, h.closed[s]); } else { this.handTo(s, h[s], 'tube', w); this.curl(s, 'fist', w); } } return;
     }
     this.pressW += ((this.wound ? 1 : 0) - this.pressW) * ease(4, dt); if (this.wound) this.pressed = this.wound; if (this.pressW > 0.02) { this.press(smooth(this.pressW)); return; }
     this.pointW += ((this.point ? 1 : 0) - this.pointW) * ease(7, dt); if (this.point) this.pointed.copy(this.point);

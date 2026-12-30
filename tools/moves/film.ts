@@ -43,7 +43,7 @@ export class Film {
   /** Everything solid below an object, in its own plain colours. */
   mesh(o: Object3D): void {
     const A = new Vector3(), B = new Vector3(), C = new Vector3(), a = new Vector3(), b = new Vector3(), n = new Vector3(), M = new Matrix4(); o.updateWorldMatrix(true, true);
-    o.traverseVisible((m: any) => { if (!m.isMesh || m.isSkinnedMesh) return; M.multiplyMatrices(this.view, m.matrixWorld); const P = m.geometry.attributes.position, I = m.geometry.index, mat = Array.isArray(m.material) ? m.material[0] : m.material, col = mat?.color ?? { r: 0.5, g: 0.5, b: 0.5 }, N = I ? I.count : P.count; for (let t = 0; t < N; t += 3) {
+    o.traverseVisible((m: any) => { if (!m.isMesh || m.isSkinnedMesh || !m.geometry.attributes.position) return; M.multiplyMatrices(this.view, m.matrixWorld); const P = m.geometry.attributes.position, I = m.geometry.index, mat = Array.isArray(m.material) ? m.material[0] : m.material, col = mat?.color ?? { r: 0.5, g: 0.5, b: 0.5 }, N = I ? I.count : P.count; for (let t = 0; t < N; t += 3) {
       const i = I ? I.getX(t) : t, j = I ? I.getX(t + 1) : t + 1, k = I ? I.getX(t + 2) : t + 2; A.fromBufferAttribute(P, i).applyMatrix4(M); B.fromBufferAttribute(P, j).applyMatrix4(M); C.fromBufferAttribute(P, k).applyMatrix4(M); if (A.z > -0.05 || B.z > -0.05 || C.z > -0.05) continue; n.crossVectors(a.subVectors(B, A), b.subVectors(C, A)).normalize(); this.tri(A, B, C, 0.45 + 0.55 * Math.abs(n.z * 0.6 + n.y * 0.6 + n.x * 0.25), col); } });
   }
   private tri(A: Vector3, B: Vector3, C: Vector3, s: number, col: { r: number; g: number; b: number }): void {
