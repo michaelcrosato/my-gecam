@@ -44,7 +44,7 @@ const lampBy = (t: Take, at: THREE.Vector3, within = 3): any => { let best: any 
 // ------------------------------------------------------------------------------------------------ the wood
 /** He tells it so well that his listeners run. It is not because of him. */
 const GHOST: Scene = {
-  title: 'And then it came closer', moves: 'ghost_story walk_ape gasp tap_shoulder run_panicked shrug warm_hands beckon', people: 4, cast: ['man_miner', 'woman_parka', 'man_down_jacket', 'creature_ape'], marks: [[0.15, 3.0, -178], [1.5, -0.1, 0], [0.25, -0.35, 0], [-1.4, 8.4, 170]], most: 48,
+  title: 'And then it came closer', moves: 'ghost_story walk_ape gasp tap_shoulder run_panicked shrug warm_hands beckon', people: 4, cast: ['man_miner', 'woman_parka', 'man_down_jacket', 'creature_ape'], marks: [[0.15, 3.0, -178], [1.5, -0.1, 0], [0.25, -0.35, 0], [-1.4, 8.4, 170]], most: 48, code: "creature.act('tap_shoulder', { with: joe })",
   ready(t) { seats(t, t.b, beside(t.with.seat, 0.45, 0.14).position, 15); seats(t, t.c, beside(t.with.seat3, 0, 0.14).position, 15); },
   *play(t) {
     const { a, b, c, d } = t, far = () => d.position.distanceTo(a.position); let gone = false;
@@ -140,7 +140,7 @@ const GRANDMOTHER: Scene = {
 };
 /** A hundred kilos of terror, as ordered. */
 const HUNGRIER: Scene = {
-  title: 'Once more, but hungrier', moves: 'charge_ape action chest_beat nod walk_ape', people: 2, cast: ['woman_leather_jacket', 'creature_ape'], marks: [[1.15, 0.35, -20], [4.2, 6.9, 145]], most: 44,
+  title: 'Once more, but hungrier', moves: 'charge_ape action chest_beat nod walk_ape', people: 2, cast: ['woman_leather_jacket', 'creature_ape'], marks: [[1.15, 0.35, -20], [4.2, 6.9, 145]], most: 44, code: "creature.gait('ape_charge'); creature.goTo(you)",
   *play(t) {
     const { a, b } = t; a.lookAt(b); yield 0.6; void a.act('action'); yield 0.7; yield a.say('And action!'); yield 0.5; noise(t, 'creature_growl', b.position); b.gait('ape_charge'); yield b.goTo(t.at(0.2, 2.2), { near: 0.9, speed: 1.8 }); yield b.goTo(t.at(-1.05, -0.1), { near: 0.15, speed: 1.75 }); yield 0.4; b.gait(null); b.lookAt(you(t)); yield b.face(you(t)); yield b.act('chest_beat', { seconds: 2.8 }); yield 1.2;
     b.lookAt(a); a.lookAt(b); yield 0.5; yield a.say('Lovely. Once more, but hungrier.'); yield 0.3; yield b.act('nod', { speed: 1.2 }); b.lookAt(null); yield b.face(t.at(-0.2, 2)); b.gait('ape'); yield b.goTo(t.at(-0.1, 2), { near: 0.6 }); yield b.goTo(t.at(2.6, 5), { near: 0.5 }); yield 0.4; b.gait(null); yield 0.4;
@@ -156,18 +156,22 @@ const SNEEZE: Scene = {
 };
 /** There is a sign on the moon. */
 const DO_NOT_HOWL: Scene = {
-  title: 'Hot. Do not howl.', moves: 'howl loosen_up no_idea facepalm tiptoe', people: 2, cast: ['man_white_shirt', 'woman_leather_jacket'], marks: [[-0.75, 1.7, 60], [1.0, 0.55, -40]], most: 40,
+  title: 'Hot. Do not howl.', moves: 'howl loosen_up no_idea facepalm tiptoe', people: 2, cast: ['man_white_shirt', 'woman_leather_jacket'], marks: [[-0.75, 1.7, 60], [1.0, 0.55, -40]], most: 40, code: "yield joe.act('howl')",
   ready(t) { dons(t.a, own(t, 'monster_head')); const moon = t.g.scene.getObjectByName('the moon') as any; if (moon) { moon.on = true; moon.flicker = 0; } },
   *play(t) {
-    const { a, b } = t, moon = t.g.scene.getObjectByName('the moon') as any, at = t.with.lamp.position.clone(); b.lookAt(a); yield a.act('loosen_up'); yield a.face(at); a.lookAt(at); yield 0.6; void a.act('howl'); yield 3.1; if (moon) moon.flicker = 0.9; noise(t, 'electric_arc', at, 1.5); yield 0.8; if (moon) { moon.flicker = 0; moon.on = false; }
-    yield 1.4; b.lookAt(at); yield 0.6; yield a.face(b); a.lookAt(b); yield 0.3; yield a.act('no_idea', { speed: 1.2 }); if (moon) moon.on = true; noise(t, 'switch_light', at, 2); b.lookAt(a); yield 0.5; yield b.say('It is on the sign.'); yield 0.3; void b.act('facepalm'); yield 0.9; a.lookAt(null); a.gait('tiptoe'); yield a.goTo(t.at(-0.8, 5.4), { near: 0.3 }); yield 0.4; a.gait(null); yield 0.4;
+    const { a, b } = t, moon = t.g.scene.getObjectByName('the moon') as any, at = t.with.lamp.position.clone(); b.lookAt(a); yield a.act('loosen_up'); yield a.face(at); a.lookAt(at); yield 0.6; void a.act('howl'); yield 3.1;
+    try {
+      if (moon) moon.flicker = 0.9; noise(t, 'electric_arc', at, 1.5); yield 0.8; if (moon) { moon.flicker = 0; moon.on = false; }
+      yield 1.4; b.lookAt(at); yield 0.6; yield a.face(b); a.lookAt(b); yield 0.3; yield a.act('no_idea', { speed: 1.2 });
+    } finally { if (moon) { moon.on = true; moon.flicker = 0; } }
+    noise(t, 'switch_light', at, 2); b.lookAt(a); yield 0.5; yield b.say('It is on the sign.'); yield 0.3; void b.act('facepalm'); yield 0.9; a.lookAt(null); a.gait('tiptoe'); yield a.goTo(t.at(-0.8, 5.4), { near: 0.3 }); yield 0.4; a.gait(null); yield 0.4;
   },
 };
 
 // ------------------------------------------------------------------------------------------------ behind the scenes
 /** Terror is a craft: a tennis ball, yes; a real monster, not now. */
 const TENNIS_BALL: Scene = {
-  title: 'Be afraid of the tennis ball', moves: 'cower gasp scared roar chest_beat hush hang_head', people: 2, cast: ['woman_short_blond', 'creature_ape'], marks: [[-0.35, 1.1, 24], [2.6, -0.7, 60]], most: 48,
+  title: 'Be afraid of the tennis ball', moves: 'cower gasp scared roar chest_beat hush hang_head', people: 2, cast: ['woman_short_blond', 'creature_ape'], marks: [[-0.35, 1.1, 24], [2.6, -0.7, 60]], most: 48, code: "june.act('scared', { seconds: 5 })",
   *play(t) {
     const { a, b } = t, ball = t.with.monster.position.clone(); a.lookAt(ball); yield 0.5; yield a.act('gasp', { speed: 1.3 }); void a.act('scared', { seconds: 5 }); yield 0.3; yield b.goTo(t.at(0.95, 0.5), { near: 0.12 }); yield b.face(a); yield 0.3; yield b.act('roar'); yield 0.6;
     a.lookAt(b); yield 0.8; yield a.act('hush'); a.lookAt(ball); yield 0.4; void a.act('cower', { seconds: 9 }); yield 1.2; b.lookAt(ball); yield 1.2; b.lookAt(a); yield 0.5; yield b.act('chest_beat', { seconds: 2.4 }); yield 0.7; b.lookAt(null); b.act('hang_head', { seconds: 2 }); yield 1.8; b.stop(); yield* walks(b, 'sad', t.at(2.9, -0.9), 0.2); a.stop(); yield 0.4;
@@ -215,7 +219,7 @@ const LUNCH: Scene = {
 };
 /** Two polite people and one cup. */
 const LAST_COFFEE: Scene = {
-  title: 'Coffee, one', moves: 'after_you drink_coffee shrug', people: 3, cast: ['man_waistcoat', 'woman_blue_blouse', 'creature_ape'], marks: [[1.75, 2.1, -130], [-1.7, 2.1, 130], [-2.9, -0.7, -40]], most: 40,
+  title: 'Coffee, one', moves: 'after_you drink_coffee shrug', people: 3, cast: ['man_waistcoat', 'woman_blue_blouse', 'creature_ape'], marks: [[1.75, 2.1, -130], [-1.7, 2.1, 130], [-2.9, -0.7, -40]], most: 40, code: "yield joe.act('after_you')",
   ready(t) { lays(t, own(t, 'coffee_cup'), t.at(-0.05, 0.98, 0.768), 200); },
   *play(t) {
     const { a, b, c } = t, cup = own(t, 'coffee_cup'), taken = () => (c as any).holding('right') === cup; let gone = false;
@@ -269,7 +273,7 @@ const NEXT_PLEASE: Scene = {
 };
 /** The producer thinks. This is how he gets his best ideas. Only one has seen it, and that is you. */
 const HOLE_ONE: Scene = {
-  title: 'Hole one of one', moves: 'golf_putt grab_head feel_watched look_at_watch fist_pump applaud hush', people: 2, cast: ['man_sports_jacket'], marks: [[0.95, 1.05, 90], [1.75, 3.3, 165]], most: 38,
+  title: 'Hole one of one', moves: 'golf_putt grab_head feel_watched look_at_watch fist_pump applaud hush', people: 2, cast: ['man_sports_jacket'], marks: [[0.95, 1.05, 90], [1.75, 3.3, 165]], most: 38, code: "yield joe.act('golf_putt', { on: ball })",
   ready(t) { lays(t, own(t, 'golf_ball'), t.at(0, 1.12, 0.021)); },
   *play(t) {
     const { a, b } = t, ball = own(t, 'golf_ball'), hole = t.at(0, 3.9, 0.021); b.lookAt(ball); yield 0.4; a.lookAt(hole); yield 0.9; a.lookAt(null); const putt = a.act('golf_putt', { on: ball }); yield () => a.busy === 'golf_putt'; yield 1.15; yield* parts(t, glides(t, ball, t.at(-0.07, 3.45, 0.021), 2.3), (function* () { a.lookAt(ball); yield putt; })());
@@ -279,7 +283,7 @@ const HOLE_ONE: Scene = {
 };
 /** He has got the part. The list is from yesterday. */
 const THE_LIST: Scene = {
-  title: 'He has got the part', moves: 'delighted point_at hug hang_head arm_round', people: 2, cast: ['man_afro', 'man_waistcoat'], marks: [[-0.1, -0.7, 0], [-0.98, 0.15, 30]], most: 44,
+  title: 'He has got the part', moves: 'delighted point_at hug hang_head arm_round', people: 2, cast: ['man_afro', 'man_waistcoat'], marks: [[-0.1, -0.7, 0], [-0.98, 0.15, 30]], most: 44, code: "yield walt.act('arm_round', { with: joe })",
   *play(t) {
     const { a, b } = t, line = t.at(-0.15, 1.05, 1.42), date = t.at(-0.42, 1.05, 1.86); b.lookAt(line); yield a.goTo(t.at(-0.1, 0.32), { near: 0.08 }); yield a.face(line); a.lookAt(line); yield 0.4; yield a.pointAt(line, { seconds: 2.2 }); yield 0.3; const joy = a.act('delighted'); yield 0.8; b.lookAt(a); yield joy; a.lookAt(b); yield 0.3; yield a.act('hug', { with: b, seconds: 3 });
     b.lookAt(line); yield 1; b.lookAt(date); yield 0.8; void b.pointAt(date, { seconds: 2.4 }); yield 0.7; a.lookAt(date); yield 1.7; yield b.say('That is yesterday.'); a.lookAt(null); void a.act('hang_head', { seconds: 3 }); yield 1.4; a.stop(); yield b.act('arm_round', { with: a, seconds: 4 }); yield 0.3;
@@ -305,7 +309,7 @@ const TWIN: Scene = {
 };
 /** Fifteen metres wide, two feet deep, no ship. */
 const CASTAWAY: Scene = {
-  title: 'Two feet of sea', moves: 'wave_help shade_eyes drink nod', people: 2, cast: ['man_afro', 'woman_blue_blouse'], marks: [[0.05, 0.45, 0], [0.2, -0.75, 0]], most: 44,
+  title: 'Two feet of sea', moves: 'wave_help shade_eyes drink nod', people: 2, cast: ['man_afro', 'woman_blue_blouse'], marks: [[0.05, 0.45, 0], [0.2, -0.75, 0]], most: 44, code: "joe.act('wave_help', { seconds: 6 })",
   ready(t) { takes(t, t.b, own(t, 'coffee_cup')); seats(t, t.b, t.with.seat.position.clone(), 0); },
   *play(t) {
     const { a, b } = t, sea = t.at(-3, 14, 1.2); a.lookAt(sea); b.lookAt(a); yield* parts(t, (function* () { yield a.act('shade_eyes', { seconds: 2.6 }); yield a.act('wave_help', { seconds: 6 }); a.act('catch_breath', { seconds: 2 }); })(), (function* () { yield 3; yield () => sits(b); yield b.act('drink', { seconds: 3.4 }); yield 1.4; yield b.say('Coffee?'); })());
@@ -314,7 +318,7 @@ const CASTAWAY: Scene = {
 };
 /** They have come from very far. It smells of soup. */
 const IN_PEACE: Scene = {
-  title: 'They came in peace', moves: 'peace_sign surrender yummy point_aside thank_you zombie_stagger', people: 3, cast: ['man_diamond_sweater', 'man_waistcoat', 'creature_tall'], marks: [[0.3, -0.9, 35], [-1.9, -0.9, -58], [0.15, 0.85, 180]], most: 44,
+  title: 'They came in peace', moves: 'peace_sign surrender yummy point_aside thank_you zombie_stagger', people: 3, cast: ['man_diamond_sweater', 'man_waistcoat', 'creature_tall'], marks: [[0.3, -0.9, 35], [-1.9, -0.9, -58], [0.15, 0.85, 180]], most: 44, code: "yield creature.act('peace_sign')",
   *play(t) {
     const { a, b, c } = t; a.lookAt(c); b.lookAt(c); yield 0.5; const comes = c.goTo(t.at(-0.5, 0.15), { near: 0.1 }); void a.act('surrender'); yield 0.5; void b.act('gasp'); yield comes; c.lookAt(a); yield 1; void b.act('arms_folded', { seconds: 14 }); yield c.act('peace_sign'); yield 0.5; a.stop(); yield 0.4; yield a.act('peace_sign'); yield 0.3; yield c.act('yummy'); yield 0.6; a.lookAt(b); b.lookAt(a); yield 0.9; a.lookAt(c); yield a.act('point_aside'); c.lookAt(t.at(-6, -3, 1.4)); yield 0.6; c.lookAt(a); yield c.act('thank_you'); c.lookAt(null); c.gait('dead'); const lunch = c.goTo(t.at(-6, 0.2), { near: 0.5 }); yield 1.4; a.lookAt(c); b.lookAt(c); yield 2.2; void b.act('shrug'); yield a.act('shrug'); yield lunch; yield 0.4; c.gait(null); yield 0.4;
   },
@@ -375,7 +379,7 @@ const GAS: Scene = {
 };
 /** A wood of plaster, and the mosquitoes are real. */
 const DRINKS: Scene = {
-  title: 'And you are the monster here?', moves: 'slap_mosquito shake_head wave', people: 2, cast: ['man_down_jacket', 'creature_ape'], marks: [[0.3, -0.1, 0], [1.25, 0.5, 0]], most: 44,
+  title: 'And you are the monster here?', moves: 'slap_mosquito shake_head wave', people: 2, cast: ['man_down_jacket', 'creature_ape'], marks: [[0.3, -0.1, 0], [1.25, 0.5, 0]], most: 44, code: "yield joe.act('slap_mosquito')",
   ready(t) { const { a, b } = t, s = t.with.seat; seats(t, a, beside(s, 0.45).position, 182); seats(t, b, beside(s, -0.45).position, 182); },
   *play(t) {
     const { a, b } = t, g = t.g as any, fly = (t.keep.fly ??= new THREE.Object3D()) as THREE.Object3D, at = new THREE.Vector3(), rest = (p: Person, side: string): THREE.Vector3 => (p.joint(side as any) as THREE.Object3D).getWorldPosition(at).add(new THREE.Vector3(0, 0.07, 0)); g.scene.add(fly);
@@ -417,11 +421,11 @@ const NOT_HIM: Scene = {
 /** Somebody tries the switch. */
 const ON_OFF: Scene = {
   title: 'On. Off. On.', moves: 'turn_werewolf thumbs_up', people: 2, cast: ['man_white_shirt', 'woman_leather_jacket'], marks: [[0.3, 0.5, 98], [-1.5, 0.35, -86]], most: 46, code: "yield joe.act('turn_werewolf')",
-  ready(t) { dons(t.a, null); const moon = t.g.scene.getObjectByName('the moon') as any; if (moon) { moon.on = false; moon.flicker = 0; } },
+  ready(t) { dons(t.a, null); },
   *play(t) {
     const { a, b } = t, moon = t.g.scene.getObjectByName('the moon') as any, at = t.with.lamp.position.clone(), light = (on: boolean): void => { if (moon) moon.on = on; noise(t, 'switch_light', at, 2.5); }; b.hold('walkie_talkie' as any);
     try {
-      b.lookAt(at); yield 0.5; yield b.say('Moon, please.'); yield 0.4; light(true); b.lookAt(a); a.lookAt(at); yield 0.8; a.lookAt(null); void a.act('turn_werewolf', { speed: 1.2 }); yield 6.9; light(false); yield 0.35; a.stop(); yield 0.9; a.lookAt(at); yield 1.1; a.lookAt(null);
+      yield 0.4; light(false); b.lookAt(at); yield 1.1; yield b.say('Moon, please.'); yield 0.4; light(true); b.lookAt(a); a.lookAt(at); yield 0.8; a.lookAt(null); void a.act('turn_werewolf', { speed: 1.2 }); yield 6.9; light(false); yield 0.35; a.stop(); yield 0.9; a.lookAt(at); yield 1.1; a.lookAt(null);
       light(true); yield 0.3; void a.act('turn_werewolf', { speed: 1.4 }); yield 2.5; light(false); yield 0.25; a.stop(); yield 0.9; light(true); void a.act('turn_werewolf', { speed: 1.5 }); yield 1.3; light(false); yield 0.2; a.stop(); yield 0.8; a.lookAt(b); yield 0.7; yield b.say('It works.'); void b.act('thumbs_up'); yield 1.2;
     } finally { if (moon) moon.on = true; b.hold(null); a.lookAt(null); b.lookAt(null); } yield 0.5;
   },

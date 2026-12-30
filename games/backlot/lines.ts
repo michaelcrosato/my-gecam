@@ -687,7 +687,7 @@ export const LINES: Record<string, (stage: any) => Generator<any, void, any>> = 
   lift_together: function* ({ june, joe, box }: any) { yield june.act('lift_together', { with: joe, on: box }); },
   carry_together: function* ({ june, joe, box, at }: any) { yield june.act('carry_together', { with: joe, on: box, to: at(2.5, -3) }); },
   carry_stretcher: function* ({ june, joe, at, add, own }: any) { const bier = own('bier') ?? add('stretcher', { at: at(0.2, -1.8), facing: 90 }); yield june.act('carry_stretcher', { with: joe, on: bier, to: at(1.6, -4.4) }); },
-  carry_up_stairs: function* ({ june, joe, stairs, at, add, own }: any) { const trunk = own('trunk') ?? add('trunk_old', { at: at(0, -1.2), facing: 90 }); yield june.act('carry_up_stairs', { with: joe, on: trunk, to: stairs.top }); },
+  carry_up_stairs: function* ({ june, joe, stairs, at, add, own }: any) { const bier = own('bier') ?? add('stretcher', { at: at(0, -1.4), facing: 0 }); yield june.act('carry_up_stairs', { with: joe, on: bier, to: stairs.top }); },
   dance: function* ({ joe }: any) { yield joe.act('dance', { seconds: 10 }); },
   dance_wild: function* ({ joe }: any) { yield joe.act('dance_wild', { seconds: 10 }); },
   dance_step: function* ({ joe }: any) { yield joe.act('dance_step', { seconds: 8 }); },

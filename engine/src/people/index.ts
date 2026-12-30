@@ -1,7 +1,7 @@
 import { type Object3D, Vector3 } from 'three/webgpu';
 import type { Area, Done, Facing, Game, Hit, Mood, PeoplePart, Person as Contract, Place, Target } from '../contract.ts';
 import type { Assets } from '../core/assets.ts';
-import { fail, options } from '../core/errors.ts';
+import { choose, fail, options } from '../core/errors.ts';
 import { diceFor, follows, goneFrom, numbered } from '../core/link.ts';
 import { eyesOf, lensesOf, playersOf } from '../core/seats.ts';
 import type { Random } from '../core/random.ts';
@@ -10,7 +10,7 @@ import { type GroundPoint, learnHanging } from './body.ts';
 import type { Clip } from './clips.ts';
 import { toward } from './checked.ts';
 import { type Act, MOVES } from './acts.ts';
-import { Crowd, film } from './crowd.ts';
+import { Crowd, film, type Told } from './crowd.ts';
 import { checkKeys } from './keys.ts';
 import { footing } from './footing.ts';
 import { habit } from './habits.ts';
@@ -270,11 +270,11 @@ export class People implements PeoplePart, Hittable {
   }
   forget(p: Person): void { const i = this.all.indexOf(p); if (i >= 0) this.all.splice(i, 1); goneFrom(this.g, p); }
   /** Many background people for the price of one or two. `look`: what they all face, for those who watch or cheer. */
-  crowd(o: { area?: Area; seats?: readonly Place[]; count: number; ids?: readonly string[]; doing?: 'walk' | 'stand' | 'cheer' | 'sit' | 'dance' | 'mosh'; look?: Place }): Object3D {
-    const v = options('people.crowd', o as any, { area: 'object?', seats: 'array?', count: 'integer', ids: 'array?', doing: ['walk|stand|cheer|sit|dance|mosh', o?.seats ? 'sit' : 'walk'], look: 'point?' }), seats = v.seats ? v.seats.map((q: Place) => this.g.world.point(q)) : null; if (seats && !seats.length) fail('people.crowd', 'there are no seats', 'give the middles of their tops: seats: [[3.9, 0.8, 30.8], ...].'); if (v.count < 1 || v.count > 400) fail('people.crowd', `the count is ${v.count}`, 'use 1 to 400 people; put several crowds in different places instead of one huge one.');
+  crowd(o: { area?: Area; seats?: readonly Place[]; count: number; ids?: readonly string[]; doing?: 'walk' | 'stand' | 'cheer' | 'sit' | 'dance' | 'mosh'; look?: Place; knows?: readonly ('stand' | 'cheer' | 'clap' | 'dance' | 'mosh')[] }): Object3D {
+    const v = options('people.crowd', o as any, { knows: 'array?', area: 'object?', seats: 'array?', count: 'integer', ids: 'array?', doing: ['walk|stand|cheer|sit|dance|mosh', o?.seats ? 'sit' : 'walk'], look: 'point?' }), seats = v.seats ? v.seats.map((q: Place) => this.g.world.point(q)) : null; if (seats && !seats.length) fail('people.crowd', 'there are no seats', 'give the middles of their tops: seats: [[3.9, 0.8, 30.8], ...].'); if (v.count < 1 || v.count > 400) fail('people.crowd', `the count is ${v.count}`, 'use 1 to 400 people; put several crowds in different places instead of one huge one.');
     const A = (v.area ??= seats ? { round: seats[0]!, radius: 9 } : undefined) as any; if (!A || !(A.round && A.radius > 0) && !(Array.isArray(A.from) && Array.isArray(A.to)) && !(Array.isArray(A.along) && A.along.length > 1 && A.width > 0)) fail('people.crowd', `the area is ${JSON.stringify(v.area)?.slice(0, 80)}`, 'use { round: place, radius: 12 }, { from: [x1, z1], to: [x2, z2] } or { along: [place, place], width: 4 }.');
     this.ready('people.crowd'); const ids: string[] = v.ids ?? this.loaded(); if (!ids.length) fail('people.crowd', 'nobody is loaded to make a crowd of', `name some: ids: ['${CIVIL.slice(0, 8).join("', '")}'].`);
-    const c = new Crowd(this.g, ids.map((id) => this.assets.get<Prototype>(id, 'person', 'people.crowd')), this.clips, { area: v.area, count: v.count, doing: v.doing, seats, look: v.look ? this.g.world.point(v.look) : null }, this.g.rng.fork(`crowd ${this.crowded++}`));
+    const c = new Crowd(this.g, ids.map((id) => this.assets.get<Prototype>(id, 'person', 'people.crowd')), this.clips, { area: v.area, count: v.count, doing: v.doing, seats, look: v.look ? this.g.world.point(v.look) : null, knows: v.knows?.map((k: string) => choose('people.crowd', 'thing a crowd can be told', k, { stand: 'stand', cheer: 'cheer', clap: 'clap', dance: 'dance', mosh: 'mosh' })) as Told[] | undefined }, this.g.rng.fork(`crowd ${this.crowded++}`));
     c.object.addEventListener('added', () => { if (!this.crowds.includes(c)) this.crowds.push(c); }); c.object.addEventListener('removed', () => { const i = this.crowds.indexOf(c); if (i >= 0) this.crowds.splice(i, 1); }); this.g.scene.add(c.object); return c.object;
   }
   /** Those that are in the world. One that is taken out of it rests, and nobody here keeps it: put back it goes on. */

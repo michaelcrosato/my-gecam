@@ -26,6 +26,7 @@
 {"name":"dance_hornpipe","raw":"new/tg_d_hornpipe"},
 {"name":"dance_heels","raw":"new/tg_d_heels"},
 {"name":"dance_cossack","raw":"new/tg_d_cossack"},
+{"name":"dance_cossack_up","raw":"new/tg_d_cossack_up"},
 {"name":"dance_robot","raw":"new/tg_d_robot"},
 {"name":"dance_toprock","raw":"new/tg_d_toprock"},
 {"name":"dance_two_step","raw":"new/tg_d_two_step"},

@@ -254,7 +254,7 @@ const FEELINGS: Scene = {
   },
 };
 /** Two dozen people on the field who walk about, or stand and talk, for as long as somebody wants them to. */
-const passers = (t: Take): any => { const had = t.keep.passers; if (had?.parent) return had.userData; const p = t.at(3, 0.9), q = t.at(-5.6, 7.6), c = t.g.people.crowd({ area: { from: [Math.min(p.x, q.x), Math.min(p.z, q.z)], to: [Math.max(p.x, q.x), Math.max(p.z, q.z)] }, count: 24, doing: 'walk', ids: EXTRAS.slice(0, 6) }); t.things.push(c); t.keep.passers = c; return c.userData; };
+const passers = (t: Take): any => { const had = t.keep.passers; if (had?.parent) return had.userData; const p = t.at(3, 0.9), q = t.at(-5.6, 7.6), c = t.g.people.crowd({ area: { from: [Math.min(p.x, q.x), Math.min(p.z, q.z)], to: [Math.max(p.x, q.x), Math.max(p.z, q.z)] }, count: 24, doing: 'walk', knows: ['dance', 'mosh'], ids: EXTRAS.slice(0, 6) }); t.things.push(c); t.keep.passers = c; return c.userData; };
 /** The monster of the studio: the same rubber head at both, and it stays on. */
 const beast = (t: Take, p: Person): void => { const head = (t.keep.head ??= t.prop('monster_head', { at: [t.spot.at.x, t.spot.at.z] })); if ((p as any).hat !== head) { p.hold(null, 'right'); (p as any).wear(head); } };
 /** A busy street until she says cut. Then everybody stands still, but for one who has lost his film. */
@@ -264,6 +264,16 @@ const BACKGROUND: Scene = {
   *play(t) {
     const { a, b } = t, c = passers(t); a.lookAt(t.at(-1, 4, 1.2)); a.act('megaphone', { seconds: 3.4 }); yield 0.9; yield a.say('Background... action!', { loud: true }); b.gait('thoughtful'); b.goTo(t.at(3.4, 3.4), { near: 0.3 }); yield 0.3; c.tell('go', null, 0.7); yield 5;
     a.act('cut'); yield 0.7; a.say('Cut!', { loud: true }); yield 0.25; c.tell('stop', null, 0.15); yield 0.8; a.lookAt(b); yield 2; yield a.say('Cut.'); yield 0.4; b.stop(); yield 0.4; b.gait(null); yield 0.4; b.lookAt(t.at(6, 3, 1.3)); yield 0.9; b.lookAt(t.at(-6, 5, 1.3)); yield 0.9; b.lookAt(a); yield 0.8; a.act('facepalm'); yield 1; b.lookAt(null); yield* goes(b, 'tiptoe', t.at(0.2, -0.4), { near: 0.3 }); c.tell('back', null, 1.2); yield a.say('Back to one, please.'); yield 0.8;
+  },
+};
+/** Joy by order. One of them is still at it when it is over. */
+const SPONTANEOUS: Scene = {
+  title: 'Spontaneously, please', moves: 'crowd_dance mosh_pit megaphone dance_silly dance_wild cut', people: 2, marks: [[2.4, -0.5, -45], [-0.3, 0.1, 180]], most: 50, code: "crowd.userData.tell('dance')",
+  ready(t) { passers(t).tell('back'); beast(t, t.b); },
+  *play(t) {
+    const { a, b } = t, c = passers(t), g = t.g as any, box = (t.keep.box ??= t.prop('boombox_black', { at: t.at(1.75, -0.1), facing: t.turn(150) })), song = (id: string): { stop(fade?: number): void } => g.sound.music(id, { from: box, gain: 3 }); a.lookAt(t.at(-1, 4, 1.2)); a.act('megaphone', { seconds: 5.2 }); yield 0.9; yield a.say('Now you are happy.', { loud: true }); yield 0.5; yield a.say('Spontaneously, please.', { loud: true }); yield 0.7;
+    let plays = song('music_training_video'); c.tell('dance', null, 0.9); yield 0.5; b.act('dance_silly', { loop: true }); yield 4.6; a.act('megaphone', { seconds: 2.4 }); yield 0.7; yield a.say('Happier!', { loud: true }); plays.stop(0.1); plays = song('music_race_video'); c.tell('mosh', null, 0.5); b.act('dance_wild', { loop: true }); yield 6.4;
+    a.act('cut'); yield 0.7; a.say('Cut!', { loud: true }); yield 0.2; plays.stop(0.05); c.tell('stop', null, 0.1); yield 1.1; a.lookAt(b); yield 2.4; b.stop(); yield 0.5; b.lookAt(t.at(5, 3, 1.3)); yield 0.7; b.lookAt(t.at(-6, 4, 1.3)); yield 0.8; b.lookAt(a); yield 0.9; yield a.say('Too spontaneous.'); yield 0.6; c.tell('back', null, 1.2); a.lookAt(null); b.lookAt(null); yield 1;
   },
 };
 /** They run for their lives, for they are paid to. He is learning his line. */
@@ -447,7 +457,7 @@ const FAR_AWAY: Scene = {
 export const STANDING: Record<string, readonly Scene[]> = {
   guard_post: [SMILE, COPY], sign_in: [AUTOGRAPH, NOT_ON_THE_LIST], lot_map: [STAGE_5], gate_bench: [FOR_YOU, CATCHING],
   kerb_sedan: [KEYS], back_seat: [THE_STAR], traffic_stop: [PARKED], junction: [NO_TRAFFIC, MAKE_WAY], hitchhiker: [BOTH_WAYS], motorcycle: [THE_CHASE], pump: [WATER], wheel_change: [ONE_OVER], pickup: [PREPARED], van: [CROWD_OF_TWO], breakdown: [HANDBRAKE], backing_out: [LOST],
-  rows: [THE_WAVE], speaker: [FEELINGS], arena: [BACKGROUND, RUN], arena_line: [FALSE_START], extras: [THE_QUEUE, THE_8_15], extras_chairs: [AFTER_YOU],
+  rows: [THE_WAVE], speaker: [FEELINGS], arena: [BACKGROUND, SPONTANEOUS, RUN], arena_line: [FALSE_START], extras: [THE_QUEUE, THE_8_15], extras_chairs: [AFTER_YOU],
   hall: [COAT_STAND], hall_switch: [ON_AND_OFF], hall_mirror: [THE_DOUBLE], hall_phone: [YES_MOTHER, CUT_SCENE], stairs: [LATE_GHOST], bedroom_door: [EARS], bed: [QUIET], dresser: [AND_THE_WINNER], wardrobe: [OCCUPIED], bedroom_window: [WHAT_IS_ON], basin: [TOOTHBRUSH], desk: [THE_WRITER], roof_deck: [FAR_AWAY],
 };
 
