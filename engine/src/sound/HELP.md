@@ -28,8 +28,8 @@ Indoors: house house_clock old_house damp_basement office_day office_night tv_ne
 bar_crowded party_house factory_hall warehouse_empty airport_terminal subway_ride bus_ride airliner_cabin
 **Music** music_tension music_newsroom (sting) music_race_video music_small_town music_war_report music_training_video music_nature_film music_night_drive
 
-**Engines** car sports_car race_car truck bus tank motorcycle chopper_bike dirt_bike moped chainsaw bush_plane transport_plane warbird jet jet_fighter
-helicopter helicopter_army, or exactly: family4 sport4 turbo4 turbo6 boxer4 rotary flat6 police8 muscle8 stock8 race10 diesel6. `rpm` is the crank's; for jets
+**Engines** car sports_car race_car truck bus tank motorcycle chopper_bike dirt_bike moped golf_cart chainsaw bush_plane transport_plane warbird jet jet_fighter
+helicopter helicopter_army, or exactly: family4 sport4 turbo4 turbo6 boxer4 rotary flat6 police8 muscle8 stock8 race10 diesel6 electric (silent at rest). `rpm` is the crank's; for jets
 per cent, for helicopters the rotor's (about 390).
 
 ## Voices

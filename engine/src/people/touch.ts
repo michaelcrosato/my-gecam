@@ -76,7 +76,11 @@ export function lay(b: Body, side: Side, spot: Spot, shape: Shape | undefined, t
   else if (spot === 'shoe') { // the laces of the foot that stands in front, a hand on either side
     const l = J.leftFoot * 3, r = J.rightFoot * 3, yaw = facingOf(b), c = Math.cos(yaw), n = Math.sin(yaw), front = (i: number): number => sk.P[i] * n + sk.P[i + 2] * c, u = front(l) > front(r) ? l : r; axisOf(sk.Q, (u / 3) * 4, 0, 0.02, 0.085, a3); for (let i = 0; i < 3; i++) P[i] = sk.P[u + i] + a3[i] * z; f = [-0.4, -0.72, 0.5]; p = [-0.62, -0.35, -0.6]; e = [0.8, -0.2, 0.1]; flat = true; out.shape = shape ?? 'pinch'; level(yaw, side, [0.03, 0, 0], a3); for (let i = 0; i < 3; i++) P[i] += a3[i] * z;
   } else if (spot === 'thigh' || spot === 'knee') { const u = J[side + 'UpperLeg'] * 3, l = J[side + 'LowerLeg'] * 3, k = spot === 'knee' ? 0.97 : 0.55; axisOf(sk.Q, J[side + 'UpperLeg'] * 4, 0, 0, 1, a3); for (let i = 0; i < 3; i++) { P[i] = sk.P[u + i] + (sk.P[l + i] - sk.P[u + i]) * k + a3[i] * 0.085 * z; F[i] = sk.P[l + i] - sk.P[u + i]; } norm(F); const q = a3; b3[0] = -q[0]; b3[1] = -q[1]; b3[2] = -q[2]; out.shape = shape ?? 'flat'; turned(out.turn, F, b3, side); back(out, P, F, b3, z); level(facingOf(b), side, [0.7, -0.35, -0.45], out.elbow); return true; }
-  else return false;
+  else if (spot === 'rim' || spot === 'hub') { // of a steering wheel, if he sits at one: its axis comes towards him
+    const d = b.wheel?.disc; if (!d) return false; const yaw = facingOf(b), k = side === 'left' ? 1 : -1, c = va.copy(d.at).applyMatrix4(b.back), n = vb.copy(d.axis).transformDirection(b.back); if (n.z > 0) n.negate(); const u = vc.set(0, 1, 0).addScaledVector(n, -n.y).normalize(), out_ = vd.crossVectors(n, u).multiplyScalar(k), top = spot === 'rim', A = 0.9 /* radians above a quarter to three */, rx = top ? Math.cos(A) : 0, ry = top ? Math.sin(A) : 0, r = d.radius + 0.006;
+    for (let i = 0; i < 3; i++) { const o = out_.getComponent(i), w = u.getComponent(i), m = n.getComponent(i), rad = o * rx + w * ry; P[i] = c.getComponent(i) + (top ? rad * r + m * 0.01 : m * 0.05); F[i] = top ? -m * 0.85 - rad * 0.3 - o * 0.25 : w * 0.9 + o * 0.2; b3[i] = top ? -rad : -m; }
+    out.shape = shape ?? (top ? 'rest' : 'flat'); if (turn?.fingers) level(yaw, side, turn.fingers, F); if (turn?.palm) level(yaw, side, turn.palm, b3); level(yaw, side, turn?.elbow ?? [0.7, -0.6, -0.15], out.elbow); if (turn?.off) { level(yaw, side, turn.off, a3); for (let i = 0; i < 3; i++) P[i] += a3[i] * z; } turned(out.turn, F, b3, side); back(out, P, F, b3, z); return true;
+  } else return false;
   if (turn?.fingers) f = turn.fingers; if (turn?.palm) p = turn.palm; if (turn?.elbow) e = turn.elbow; const yaw = facingOf(b);
   if (flat || turn?.fingers) level(yaw, side, f, F); else mixed(b, j, side, f, F); if (flat || turn?.palm) level(yaw, side, p, b3); else mixed(b, j, side, p, b3); level(yaw, side, e, out.elbow);
   if (turn?.off) { level(yaw, side, turn.off, a3); for (let i = 0; i < 3; i++) P[i] += a3[i] * z; } turned(out.turn, F, b3, side); back(out, P, F, b3, z); return true;
@@ -136,5 +140,5 @@ function wished(b: Body, side: Side, h: Hold, turn: Turn | undefined, name: stri
 /** Every place on somebody else that has a name, for the check of the records. */
 export const THEIRS = /^their (?:(?:left|right) )?(?:hand|shoulder|arm|upper arm|elbow|forearm|wrist|ankle|back|waist|chest|belly|side|hip|armpit|head|cheek|neck|knee|thigh)$/;
 /** Every place on his own body that has a name. */
-export const OWN: readonly string[] = [...Object.keys(MARKS), ...RESTING, 'shoulder', 'elbow', 'wrist', 'hand', 'thigh', 'knee', 'shoe', 'skin', 'face'];
+export const OWN: readonly string[] = [...Object.keys(MARKS), ...RESTING, 'shoulder', 'elbow', 'wrist', 'hand', 'thigh', 'knee', 'shoe', 'rim', 'hub', 'skin', 'face'];
 void Q1;

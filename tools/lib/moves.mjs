@@ -46,7 +46,7 @@ export function page(sets = []) {
 // ---------------------------------------------------------------------------------------------- what a page takes along
 /** The recordings a game may play besides those that every page has: of each movement it may play (`movesIn`), and those the test run has seen. */
 export function playedBy(gameDir, noted = []) {
-  const out = new Set(noted); for (const n of movesIn(quoted(gameDir))) { const m = MOVES[n]; for (const c of [m.m, m.f, ...(m.then ?? []), ...(m.leaves ?? []), ...(m.rests ?? []), ...(m.ways ?? []).flat(), ...(m.enters ?? []).flat(), m.duet?.m, m.duet?.f]) if (c) out.add(c); }
+  const out = new Set(noted); for (const n of movesIn(quoted(gameDir))) { const m = MOVES[n]; for (const c of [m.m, m.f, ...(m.then ?? []), ...(m.leaves ?? []), ...(m.rests ?? []), ...(m.ways ?? []).flat(), ...(m.enters ?? []).flat(), m.duet?.m, m.duet?.f]) if (c) out.add(c); if (m.keyboard || /\btable\b/.test(/\bseat\b/.test(m.needs ?? '') ? m.needs : '')) for (const k of ['leave_table', 'leave_table_right']) { out.add(MOVES[k].m); out.add(MOVES[k].f); } /* there one gets up to the side */ }
   for (const c of recordings().keys()) if (c.startsWith('own_')) out.add(c); /* the engine's own: how people stand, sit and talk by themselves */ return out;
 }
 /** A pack of recordings with only some of them in it; null when none is left. */

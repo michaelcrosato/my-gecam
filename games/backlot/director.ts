@@ -121,7 +121,7 @@ export class Director {
   private run(l: Live, dt: number, d: number, seen: boolean): void {
     l.since += dt; const { spot, programme } = l.take, t = l.take;
     if (l.state === 'action') { l.long += dt; if (seen && d < 18) l.seen += dt; if (l.since > (t.scene.most ?? 40)) this.cut(l); return; }
-    if (l.state === 'back') { const there = t.all.every((p, i) => !p.alive || (p as any).busy !== 'walk' || Math.hypot(p.position.x - t.mark(i).at.x, p.position.z - t.mark(i).at.z) < 0.5); if (!there && l.since < 13) return; t.all.forEach((p, i) => { if (p.alive && !(p as any).seated) p.face(t.mark(i).facing); }); l.state = 'marks'; l.since = 0; t.scene.ready?.(t); return; }
+    if (l.state === 'back') { const there = t.all.every((p, i) => !p.alive || (!(p as any).cycling && (p as any).busy !== 'walk') || (!(p as any).cycling && Math.hypot(p.position.x - t.mark(i).at.x, p.position.z - t.mark(i).at.z) < 0.5)); if (!there && l.since < 13) return; t.all.forEach((p, i) => { if (p.alive && !(p as any).seated) p.face(t.mark(i).facing); }); l.state = 'marks'; l.since = 0; t.scene.ready?.(t); return; }
     const near = d < (spot.indoors ? 10 : 14), pause = l.asked ? 0.2 : programme.goes ? 0.6 : t.n ? this.rest : 0.8; if (l.since < pause || this.g.time - l.born < 0.6 || (!near && !programme.goes && !this.only) || (!seen && !l.asked && !this.only && !programme.goes)) return; this.action(l);
   }
   /** And ... action. */
@@ -137,7 +137,7 @@ export class Director {
   /** Everybody lets go of what he has and walks back to his mark. */
   private home(l: Live, stays = false): void {
     const t = l.take; t.scene = t.programme.scenes[l.at]!; t.n = 0; l.state = stays ? 'marks' : 'back'; l.since = 0; if (stays) return;
-    t.all.forEach((p, i) => { if (!p.alive) return; const m = t.mark(i); p.gait(null); (p as any).crouch = false; (p as any).ready = 0; p.hold(null, 'right'); p.hold(null, 'left'); if ((p as any).riding) return void p.ride(null as any); if (Math.hypot(p.position.x - m.at.x, p.position.z - m.at.z) > 0.45 || (p as any).seated || (p as any).busy !== 'stand') p.goTo(m.at, { near: 0.25 }); });
+    t.all.forEach((p, i) => { if (!p.alive) return; const m = t.mark(i); p.gait(null); (p as any).crouch = false; (p as any).ready = 0; p.hold(null, 'right'); p.hold(null, 'left'); if ((p as any).riding) return void p.ride(null as any); if ((p as any).cycling) { const off = p.ride(null as any); return void this.g.run(function* () { yield off; if (p.alive) p.goTo(m.at, { near: 0.25 }); }); } if (Math.hypot(p.position.x - m.at.x, p.position.z - m.at.z) > 0.45 || (p as any).seated || (p as any).busy !== 'stand') p.goTo(m.at, { near: 0.25 }); });
   }
   /** Stops what is going on, for something the visitor has asked for: with a cut, as in a film. */
   private jump(l: Live): void { l.token++; const t = l.take; t.scene = t.programme.scenes[l.at]!; t.all.forEach((p, i) => { const m = t.mark(i); (p as any).ride?.(null, 'driver', { climbs: false }); p.stop(); p.gait(null); p.hold(null, 'right'); p.hold(null, 'left'); (p as any).body.cut?.(); p.position.copy(m.at); p.heading = m.facing; }); t.scene.ready?.(t); l.state = 'marks'; l.since = 0; l.asked = true; }

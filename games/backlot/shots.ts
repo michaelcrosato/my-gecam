@@ -5,7 +5,7 @@ import type { Director } from './director.ts';
 /** Something the editor upstairs still needs for the studio's reel, in his own words, and which of our people's movements will do. */
 export interface Wish { readonly text: string; readonly moves: string }
 export const WISHES: readonly Wish[] = [
-  { text: 'Somebody falls, and it hurts', moves: 'slip fall fall_forward fall_headlong belly_flop fall_sideways fall_on_seat knocked_back jump_down_hard collapse lie_unconscious' }, { text: 'A death that takes its time', moves: 'crawl_wounded' },
+  { text: 'Somebody falls, and it hurts', moves: 'slip fall fall_forward fall_headlong belly_flop fall_sideways fall_on_seat knocked_back jump_down_hard collapse lie_unconscious tumble_down_stairs shot_down_wall' }, { text: 'A death that takes its time', moves: 'crawl_wounded' },
   { text: 'Two who like each other', moves: 'hug kiss kiss_cheek arm_round hand_in_hand arm_in_arm dance_slow_together friends_meet cry_on_shoulder' },
   { text: 'A quarrel, hands in the air', moves: 'quarrel quarrel_back quarrel_close argue talk_angry are_you_crazy throw_up_hands shake_by_shoulders' },
   { text: 'Out of a car, like a star', moves: 'get_out get_out_back get_in_back' }, { text: 'A car that will not start', moves: 'push_car under_bonnet change_wheel' },

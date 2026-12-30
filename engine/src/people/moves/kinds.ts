@@ -33,14 +33,14 @@ export type Touch = readonly [from: number, to: number, hand: Side, on: Spot, sh
 /** Where a sound comes from: his mouth, a hand, between both hands, a foot, his trunk, what he does it at, or the end that works of what he holds. */
 export type Source = 'mouth' | 'right' | 'left' | 'hands' | 'right foot' | 'left foot' | 'body' | 'on' | 'thing';
 /**
- * What one hears: at which second of the recording, what (a word of heard.ts, 'laugh', or the id of a sound of the library), how loud against the real thing (1), and from where, if not from where such a thing comes from anyway. `[from, to]`: it goes on that long
+ * What one hears: at which second of the recording (of the `keys`, if there is no recording, or one that is over long before them), what (a word of heard.ts, 'laugh', or the id of a sound of the library), how loud against the real thing (1), and from where, if not from where such a thing comes from anyway. `[from, to]`: it goes on that long
  * (to 1e9: until he stops, also in what follows the first recording). Many of one kind: `['clap', 0.9, 1.2, 1.5]`. What goes round is heard every time. Steps, voices, doors and furniture are heard by themselves.
  */
 export type Noise = readonly [at: number | readonly [from: number, to: number], what: string, loud?: number, from?: Source] | readonly [what: string, ...at: number[]];
 /** One list for all recordings of a movement; or one for each by its name, for a man and a woman do the same at other seconds. */
 export type Sounds = readonly Noise[] | { readonly [recording: string]: readonly Noise[] };
 
-/** When a hand has got where: seconds, the place (null: back to what the arm did), how it closes there; `palm` and `fingers` turn it, in his own directions: [outwards, up, ahead]. */
+/** When a hand has got where: seconds, the place (null: back to what the arm did), how it closes there; `palm` and `fingers` turn it, in his own directions: [outwards, up, ahead]. Whoever sits at a steering wheel has two places more: its 'rim', on top of it at ten or at two, and its 'hub'; null is where he holds it. */
 export type HandKey = readonly [at: number, to: Spot | null, shape?: Shape, turn?: Turn];
 /**
  * A movement nobody has recorded, set by hand over somebody who lives and breathes: when each hand is where, how trunk and head go with it. What stands between two keys is worked out: hands swing in arcs, start and stop softly, and go a
@@ -51,6 +51,7 @@ export interface Keys {
   readonly trunk?: readonly (readonly [at: number, forward: number, side?: number, turn?: number])[]; readonly head?: readonly (readonly [at: number, down: number, turn?: number, tilt?: number])[]; readonly low?: readonly (readonly [at: number, low: number])[];
   /** A heel that goes up and down without end, four or five times a second, while the ball of the foot stays on the floor, and the knee with it: [second, how much of it the left one does, the right one], 0..1. */ readonly heels?: readonly (readonly [at: number, left: number, right?: number])[];
   /** While it goes round (`loops`), only this stretch repeats: raising the arm and taking it down again happen once. */ readonly round?: readonly [from: number, to: number];
+  /** Fingers that drum on what they lie on, one after the other from the little one to the first: from when to when, which hand, how many times a second. */ readonly taps?: readonly (readonly [from: number, to: number, hand: 'left' | 'right', often: number])[];
 }
 
 /**
@@ -144,6 +145,8 @@ export interface Act {
   shows?: number;
   /** Thrown against what is behind him, a wall, a car, a counter: the second at which his back meets it. Up to two metres off he gets there, and with his back square to it; with nothing there he goes as it was recorded. */
   backs?: number;
+  /** The second at which he loses the ground: from there on he falls by his own weight, over and over as long as it goes down before him, and at the bottom he lies as he has come to lie, on back or belly, alive. The movement is over then. */
+  tumbles?: number;
   /** His eyes stay on what he does, as in the recording, unless he is told to look somewhere. */
   heeds?: boolean;
   /** Is in his hand meanwhile, if that one is empty: he gets it when he begins and it is gone when he is done. An id of the library or of small.ts. */
@@ -159,7 +162,7 @@ export interface Act {
   /** With `pole`, where both hands are close together (golf, baseball): the way to its business end in the axes of the hand that holds it; that hand alone leads. */ rod?: readonly [x: number, y: number, z: number];
   /** With `pole`: 1 if the thumb points to the business end, -1 if away, for the hand nearer to it and the one at the end. Otherwise as the thing says. */ thumbs?: readonly [near: 1 | -1, rear: 1 | -1];
   /** What he holds or takes is a box in both arms: it hangs level between his hands as they are, whatever its size, stands where it stands until `takes`, and on what is under it at `lays`. `spot`: where it stands when it begins. */ crate?: boolean;
-  /** What he does to the thing he does it at: from this second on its own `userData.work` goes to that amount, at once or within so many seconds: the nail goes in blow by blow, the log falls apart. */ works?: readonly (readonly [at: number, amount: number, seconds?: number])[];
+  /** What he does to the thing he does it at: from this second on its own `userData.work` goes to that amount, at once or within so many seconds: the nail goes in blow by blow, the log falls apart. At the wheel of a car: from then on the horn, for so many seconds. */ works?: readonly (readonly [at: number, amount: number, seconds?: number])[];
   /** It begins on the ground: whoever lies there goes over into it as he lies, whoever stands goes down first, by this movement. */ lain?: string;
   /** From this second on `thing` is in his hand, out of a holster or a pocket, and stays there when he is done. */ pulls?: number;
   /** At this second of it he is on his knees: whoever kneels already begins there. */ kneeling?: number;

@@ -78,7 +78,7 @@ export class Gesture implements Worker {
   }
   /** A hand that lies on such a leg rides on it. */
   private rides(b: Body): void {
-    const { P, Q } = b.sk, z = b.proto.hip / 0.93; for (const s of SIDES) { if (this.busy(s)) continue; const j = J[s + 'Hand']; LEGS.forEach(([a, k], i) => {
+    const { P, Q } = b.sk, z = b.proto.hip / 0.93; for (const s of SIDES) { if (b.workers.some((o) => o.busy(s))) continue; const j = J[s + 'Hand']; LEGS.forEach(([a, k], i) => {
       if (this.n3[i]! < 0.004) return; const up = this.knees[i]!; axisOf(Q, j * 4, s === 'left' ? 0.085 : -0.085, -0.03, 0, a3); let along = 0, long = 0; for (let c = 0; c < 3; c++) { const l = P[k * 3 + c] - P[a * 3 + c]; along += (P[j * 3 + c] + a3[c] - P[a * 3 + c]) * l; long += l * l; } const u = clamp(along / long, 0, 1); let far = 0; for (let c = 0; c < 3; c++) far += (P[j * 3 + c] + a3[c] - P[a * 3 + c] - (P[k * 3 + c] - P[a * 3 + c]) * u) ** 2;
       const w = swing((0.17 * z - Math.sqrt(far)) / (0.05 * z)) * u; if (w < 0.01) return; for (let c = 0; c < 3; c++) at[c] = P[j * 3 + c] + up[c] * w; for (let c = 0; c < 4; c++) turn[c] = Q[j * 4 + c]; b.put(s, at, turn, NO_ELBOW, 0, 1); }); }
   }
@@ -87,6 +87,11 @@ export class Gesture implements Worker {
   private notes(b: Body, trades: boolean): void { for (let k = 0; k < 10; k++) { const a = k < 6 ? b.sk.P : b.sk.Q, i = k < 3 ? J.rightLowerArm * 3 + k : k < 6 ? J.rightHand * 3 + k - 3 : J.rightHand * 4 + k - 6, x = a[i]; if (trades) a[i] = this.was[k]; this.was[k] = x; } }
   hands(b: Body, dt = 1 / 60): void {
     if (this.keys.heels) this.rides(b); const { left, right } = this.keys, both = !!left && !!right, trades = both && this.seen; if (left) { if (trades) this.notes(b, true); this.arm(b, 'left', left, dt); if (trades) this.notes(b, true); } if (right) this.arm(b, 'right', right, dt); if (both) { this.notes(b, false); this.seen = true; }
+    for (const [from, to, s, often] of this.keys.taps ?? []) { const w = swing((this.t - from) / 0.25) * swing((to - this.t) / 0.25) * swing(this.w); if (w > 0.01) this.drums(b, s, (this.t - from) * often, w); }
+  }
+  /** The fingers of a hand come down one after the other, the little one first; then all are up again. */
+  private drums(b: Body, s: Side, turns: number, w: number): void {
+    axisOf(b.sk.Q, J[s + 'Hand'] * 4, 0, 0, s === 'left' ? 1 : -1, at); ['Little', 'Ring', 'Middle', 'Index'].forEach((f, i) => { const x = (((turns - i * 0.13) % 1) + 1) % 1, up = x < 0.3 ? 0 : swing((x - 0.3) / 0.45) * (1 - swing((x - 0.88) / 0.12)); if (up > 0.01) { axisAngle(e4, at[0], at[1], at[2], up * w * 0.55); b.sk.turn(J[s + f + 'Proximal'], e4); } });
   }
   /** Where hands of two are to meet, each one says where it was before that: they meet half-way between the two places. */
   private says(b: Body, s: Side, rows: readonly HandKey[], n: number): void {

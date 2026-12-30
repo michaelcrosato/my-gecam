@@ -332,7 +332,7 @@ const COAT_STAND: Scene = {
 /** One wants it dark, one wants it light, and there is one switch. */
 const ON_AND_OFF: Scene = {
   title: 'On. Off. On.', moves: 'switch_light no_idea shrug', people: 2, cast: ['man_blue_shirt', 'woman_cardigan'], marks: [[0.05, -0.05, 0], [-0.85, -0.45, 20]], most: 44, code: "yield joe.act('switch_light', { on: lamp_switch })",
-  ready(t) { t.keep.lamp ??= t.prop('floor_lamp_brass', { at: t.at(1.12, 0.34), lit: true }); for (const l of t.keep.lamp.userData.lamps) l.on = true; },
+  ready(t) { t.keep.lamp ??= t.prop('floor_lamp_brass', { at: t.at(0.94, 0.34), lit: true }); for (const l of t.keep.lamp.userData.lamps) l.on = true; },
   *play(t) {
     const { a, b } = t, { switch: s } = t.with, { lamp } = t.keep, shade = lamp.position.clone().setY(lamp.position.y + 1.4); let above = t.keep.above as any; if (!above) { const p = V(0, 0, 0); t.g.scene.traverse((o: any) => { if (o.isLamp && o.getWorldPosition(p).distanceTo(t.at(-0.05, -1.85, 2.4)) < 1.2) above = t.keep.above = o; }); }
     const click = (on: boolean): void => { sound(t, 'switch_light', s); for (const l of [above, ...lamp.userData.lamps]) if (l) l.on = on; }, flick = function* (p: Person, on: boolean): Generator<any, void, any> { const d = p.act('switch_light', { on: s }); yield 0.85; click(on); yield d; };

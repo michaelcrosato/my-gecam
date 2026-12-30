@@ -1,5 +1,5 @@
 // Skips with a rope, feet together, a loop of three jumps. How he jumps is CMU 49_02 ("jump up and down"): there he goes for height, here he does as much as a rope needs, faster and half as high. The arms go round as they do with a rope: small circles from the wrists, a little ahead of it.
-import { Take, V, J, handAt, fingers, clamp } from './take.mjs';
+import { Take, V, J, handAt, fingers, clamp, nod } from './take.mjs';
 /** Seconds of the take at which he is lowest, and highest in between. */
 const LOW = [1.23, 2.03, 2.8, 3.6], TOP = [1.63, 2.43, 3.14]; export const EVERY = 17 / 30, PEAK = 0.47; // seconds from jump to jump, and how much of that until he is highest
 /** `share` of how deep he goes and how high his feet come: hips and feet both, so that the knees do what is left for them. */
@@ -9,7 +9,7 @@ export default function rope(raw = Take.open('jump_up_and_down')) {
   const t = gentle(raw.clock(src).join(raw.clock(before), fade), 0.46);
   for (let i = 0; i < t.n; i++) { t.c.root[i * 3] = t.c.root[i * 3 + 1] = t.c.root[i * 3 + 2] = 0; } // he jumps where he stands
   return t.each((i, s) => {
-    const a = (s / EVERY - PEAK) * 2 * Math.PI + 1.2, dy = -Math.cos(a), dz = -Math.sin(a), h = t.joint('hips'); t.bend(-11 * clamp((0.9 - h.y) / 0.1, 0, 1), 0, 0);
+    const a = (s / EVERY - PEAK) * 2 * Math.PI + 1.2, dy = -Math.cos(a), dz = -Math.sin(a), h = t.joint('hips'); t.bend(-11 * clamp((0.9 - h.y) / 0.1, 0, 1), 0, 0); nod(t, 5 + (0.8 * Math.asin(V(0, 0, 1).transformDirection(t.mat('head')).y) * 180) / Math.PI); /* who leaps for height throws his head back; who skips looks before him */
     for (const side of ['left', 'right']) { const k = side === 'left' ? 1 : -1, H = handAt(side, V(h.x + k * 0.37, h.y + 0.115 + 0.062 * dy, h.z + 0.17 + 0.062 * dz), V(k * 0.42, -0.12 + 0.34 * dy, 0.9 + 0.2 * dz), V(-k * 0.12, 0.86, 0.3), 'tube'); t.put(side, H, V(k * 0.35, -0.65, -0.65), 0.6); fingers(t, side, 'tube', 1); }
   });
 }

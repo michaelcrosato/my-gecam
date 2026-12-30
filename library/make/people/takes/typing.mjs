@@ -1,9 +1,8 @@
 // Two at a desk who do not get much done. How they sit, how one lolls about with his head in his hand and gets out of it again is Rocketbox (m_sit_table_idle_relaxed_01); what the fingers do is set by hand over it: each comes down on a key.
-import { fromPack, J, V, handAt, mixM, fingers, track, smooth, clamp } from './take.mjs';
+import { fromPack, V, handAt, mixM, fingers, track, smooth, clamp, nod } from './take.mjs';
 const TOP = 0.76, KEYS = TOP + 0.075; // the table he sits at, and the keys on it: a typewriter's
 /** The finger that points, on a key: `up` metres over it. */
 const tip = (side, x, z, up) => { const k = side === 'left' ? 1 : -1; return handAt(side, V(x, KEYS + up, z), V(-0.24 * k, -0.6, 0.76), V(-0.05 * k, -0.78, -0.62), 'point'); };
-const nod = (t, down, turn = 0) => { const q = [0, 0, 0, 1], a = (down * Math.PI) / 720, b = (turn * Math.PI) / 720 /* half of it in the neck, half in the head */, s = [Math.sin(a) * Math.cos(b), Math.cos(a) * Math.sin(b), -Math.sin(a) * Math.sin(b), Math.cos(a) * Math.cos(b)]; for (let i = 0; i < 4; i++) q[i] = s[i]; for (const j of [J.neck, J.head]) t.sk.turn(j, q); };
 /** Hunts for every key: a finger hovers over the keys, finds it, comes down on it; now and then he looks up at what has come of it. A round of ten seconds. */
 export const STROKES = [[0.75, 'right', -0.03, 0.5], [1.75, 'left', 0.1, 0.47], [2.5, 'right', -0.12, 0.54], [2.85, 'right', -0.12, 0.54], [4.55, 'left', 0.05, 0.53], [5.35, 'right', -0.07, 0.47], [6.55, 'right', -0.15, 0.5], [7.1, 'left', 0.13, 0.52], [7.95, 'left', 0.02, 0.48], [9.2, 'right', -0.05, 0.55]];
 export async function two_fingers() {

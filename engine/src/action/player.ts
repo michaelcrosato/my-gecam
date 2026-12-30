@@ -21,6 +21,8 @@ const SWING = 3;
 /** The shortest turn that comes to the same, -180 to 180, however often it goes round. */
 const around = (d: number) => (((d % 360) + 540) % 360) - 180;
 const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x));
+/** Has it a door that is heard? Not so a golf cart, an open jeep and whatever one straddles. */
+const shuts = (v: Vehicle): boolean => { const q = v as unknown as { data?: { doors?: { gaps?: unknown } }; spec?: { bike?: boolean } }; return !q.data?.doors?.gaps && !q.spec?.bike; };
 /** Something to use. There is one list for everybody who plays; how far each has got with it is in his own hands. */
 export interface Usable { what: Object3D | Person | Vector3; label: string; use: (who: PlayerPart) => void; reach: number; hold: number; when: ((who: PlayerPart) => boolean) | null; weak: boolean; gaze: number; for: PlayerPart | null }
 /** Where something to use is, in the world. Null once it has been taken away: a thing, a person, a car or an aircraft, a door handle or a hand of one of them, somebody who has left. */
@@ -244,7 +246,7 @@ export class Player implements PlayerPart {
     const go = (): void => { if (by && by !== this) (this.g as any).as(by, () => { by.stepOut(b, at, facing); this.g.log(`${this.name} pulls him out of the seat`); }); if ('flight' in b.v) this.fly(b.v); else this.drive(b.v, { gears: b.gears }); if (own) this.seat(b.v); };
     this.before.set(b.v, { film: own ? null : h, how: own ? (Object.keys(HOLDS) as HoldId[]).find((k) => HOLDS[k] === h?.motion?.spec) ?? 'hand' : this.before.get(b.v)?.how ?? 'hand' });
     if (own) cam.cut(go); else go();
-    (this.g.fx as any).sound('car_door_in', this.g.cam.position, { gain: 0.9 });
+    if (shuts(b.v)) (this.g.fx as any).sound('car_door_in', this.g.cam.position, { gain: 0.9 });
   }
   /** Out beside the driver's door, or wherever there is room; false when there is none. */
   private alight(b: Boarding): boolean {
@@ -253,7 +255,7 @@ export class Player implements PlayerPart {
   private stepOut(b: Boarding, p: Vector3, facing: number): void {
     const { v } = b, cam = this.g.cam as any, { film, how } = this.before.get(v) ?? { film: null, how: 'hand' as HoldId };
     const own = !this.out && !(film && cam.holder === film) && this.own(v), go = (): void => { this.walk({ at: [p.x, p.y, p.z], facing }); if (own) cam.held(how); if (!this.alive) { if (this.figure?.alive) this.figure.health = 0; if (own) cam.drop(); } }; if (own) cam.cut(go); else go();
-    (this.g.fx as any).sound('car_door', v.position.clone().setY(p.y + 1), { gain: 0.9 });
+    if (shuts(v)) (this.g.fx as any).sound('car_door', v.position.clone().setY(p.y + 1), { gain: 0.9 });
   }
   /** In the seat, is the picture his own: in his hand, at his head, a view of the camera button? Whoever else films goes on: a cameraman, or the dashcam that sees him get out. Without a body there is nobody to film. */
   private own(v: Vehicle): boolean {

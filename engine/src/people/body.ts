@@ -221,7 +221,7 @@ export class Body {
    * Both hands on something that is not carried: a steering wheel, a yoke, a rail. World matrices of the two grips, on which the hands make fists. With `closed`
    * they are those of the hands themselves (wrist, fingers along X), each shut just as far as it says: vehicles/grip.ts. `fit` is told once whose hands these are.
    */
-  wheel: { left: Matrix4; right: Matrix4; closed?: { left: Closed; right: Closed }; fit?(hand: HandSkin): void } | null = null; private fitted: unknown = null;
+  wheel: { left: Matrix4; right: Matrix4; /** The steering wheel itself, in the world: its middle, its axis, metres from there to the outer edge of the rim. */ disc?: { readonly at: Vector3; readonly axis: Vector3; readonly radius: number }; closed?: { left: Closed; right: Closed }; fit?(hand: HandSkin): void } | null = null; private fitted: unknown = null;
   /** How much each hand holds on to that, 0..1: less while somebody only gets in, or has one of them on the door. */
   readonly grip = { left: 1, right: 1 };
   dead = false;
@@ -359,6 +359,15 @@ export class Body {
     if (list === 'base' && !all.length) l.w = l.to;
     all.push(l);
     return l;
+  }
+  /** The pose he is in as if somebody had recorded it: another recording can take over from it. `like`: for everything that is not asked for. */
+  held_(like: Clip): Clip {
+    this.bend.left.ok = this.bend.right.ok = false; this.lately.left = this.lately.right = null; this.rolled = 1; // where his elbows pointed before does not hold them now, and the ground lays him flat by and by
+    const q0 = this.sk.q.slice(), h = this.sk.hips.slice(), own = {
+      name: 'as he lies', loop: true, faces: (): void => {}, hips: (_: number, w: number, __: number, out: Float32Array): void => { for (let i = 0; i < 3; i++) out[i] += h[i] * w; },
+      sample: (_: number, w: number, q: Float32Array): void => { for (let o = 0; o < N * 4; o += 4) { const m = q[o] * q0[o] + q[o + 1] * q0[o + 1] + q[o + 2] * q0[o + 2] + q[o + 3] * q0[o + 3] < 0 ? -w : w; for (let i = 0; i < 4; i++) q[o + i] += q0[o + i] * m; } },
+    };
+    return Object.create(like, Object.getOwnPropertyDescriptors(own)) as Clip;
   }
   fadeOut(l: Layer | null | undefined, seconds = 0.35): void { if (l) { l.to = 0; l.fade = seconds; } }
   /** A jolt that goes through the body and dies away: forward, sideways, turn (radians), and the same for the head. */
@@ -581,7 +590,7 @@ export class Body {
           if (was && best < 0.2) { f.ox -= bx; f.oz -= bz; } if (!f.on && was) { this.onStep?.(f.left, wx + f.ox, wz + f.oz, f.falls); f.falls = 0; } f.oyaw *= Math.exp(-dt * 3); const far = Math.hypot(f.ox, f.oz); if (far > 0.34) { f.ox *= 0.34 / far; f.oz *= 0.34 / far; }
           if ((far > 0.13 || Math.abs(f.oyaw) > 0.5) && other.step < 0) { f.step = 0; f.high = 0.055; f.sx = f.ox; f.sz = f.oz; f.syaw = f.oyaw; } // it stood somewhere else when this began
         } else { const k = Math.exp(-dt * 7); f.ox *= k; f.oz *= k; f.oyaw *= k; }
-        f.low = low3; const near = this.over ? Math.min(Math.abs(low3 + this.over.by * sh), Math.abs(low3 + this.over.by * sh - this.over.high)) : 0, flat = this.over ? (near > 0.1 ? 0 : clamp(Math.abs(low3 + this.over.by * sh) < Math.abs(low3 + this.over.by * sh - this.over.high) ? -low3 - this.over.by * sh : this.over.high - low3 - this.over.by * sh, -0.09, 0.09)) : clamp(-low3, -0.09, 0.09); f.raise += ((down ? flat : this.over ? 0 : Math.max(0, flat)) - f.raise) * ease(flat > f.raise ? 45 : down ? 16 : 10, dt); /* out of the ground at once, down to it softly */ lift += f.raise; f.on = down && f.step < 0; f.x = wx + f.ox; f.z = wz + f.oz; f.yaw = wyaw + f.oyaw; f.ball = false;
+        f.low = low3; const near = this.over ? Math.min(Math.abs(low3 + this.over.by * sh), Math.abs(low3 + this.over.by * sh - this.over.high)) : 0, flat = this.over ? (near > 0.1 ? 0 : clamp(Math.abs(low3 + this.over.by * sh) < Math.abs(low3 + this.over.by * sh - this.over.high) ? -low3 - this.over.by * sh : this.over.high - low3 - this.over.by * sh, -0.09, 0.09)) : clamp(-low3, -0.09, 0.09); const lifts = was && !this.over && own.w < 1 ? Math.sin(Math.PI * own.w) * Math.min(this.benched ? 0.05 : 0.025, (best / Math.max(dt, 1e-3)) * 0.05) : 0; /* while one movement goes over into another the foot that changes its place is lifted, not pushed over the floor: from one way of sitting into another, or where a recording begins in the middle of a step */ f.raise += ((down ? flat : this.over ? 0 : Math.max(0, flat) + lifts) - f.raise) * ease(flat > f.raise ? 45 : down ? 16 : 10, dt); /* out of the ground at once, down to it softly */ lift += f.raise; f.on = down && f.step < 0; f.x = wx + f.ox; f.z = wz + f.oz; f.yaw = wyaw + f.oyaw; f.ball = false;
       } else {
         const other = this.feet[f.left ? 1 : 0]; if (halts && f.on) { f.x = wx + f.ox; f.z = wz + f.oz; f.yaw = wyaw + f.oyaw; } else if (halts && f.step < 0) { f.step = 0; f.sx = f.ox; f.sz = f.oz; f.syaw = f.oyaw; f.high = 0.05 + 0.11 * Math.min(1, Math.hypot(ax - (f.left ? 0.09 : -0.09), az) * 2); } // he has come to a stand: on the ball of this foot, there it is and not where its heel was; or with this foot in the air, and then he puts it down
         if (f.step >= 0) { // a small step to where the body wants the foot

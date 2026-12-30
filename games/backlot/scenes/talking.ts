@@ -404,22 +404,22 @@ const NERVOUS: Scene = {
 };
 /** She has seen him at last. Not him: him. */
 const NOT_HIM: Scene = {
-  title: 'It was not for him', moves: 'wave_wide wave_back_mistaken hug hands_nowhere', people: 3, cast: ['man_afro', 'man_waistcoat', 'woman_pink_blouse'], marks: [[-0.75, 0.05, -120], [-2.15, -1.05, -80], [4.6, -0.9, 90]], most: 44, code: "yield joe.act('wave_back_mistaken')",
+  title: 'It was not for him', moves: 'wave_wide wave_back_mistaken hug hands_nowhere', people: 3, cast: ['man_afro', 'man_waistcoat', 'woman_pink_blouse'], marks: [[-0.7, 0.35, -130], [-2.3, -0.75, -80], [4.6, 0.3, 90]], most: 44, code: "yield joe.act('wave_back_mistaken')",
   *play(t) {
-    const { a, b, c } = t; b.lookAt(c); yield c.goTo(t.at(2.05, -0.45), { near: 0.12 }); c.lookAt(b); a.lookAt(c); void c.act('wave_wide'); yield 0.3; void c.say('There you are!', { loud: true }); yield 0.5; const back = a.act('wave_back_mistaken', { hand: 'left' });
-    yield* parts(t, (function* () { yield 0.7; yield b.goTo(t.at(1.1, -0.85), { near: 0.12 }); yield b.act('hug', { with: c, seconds: 3.4 }); yield 0.3; yield* parts(t, (function* () { yield b.goTo(t.at(5.2, -0.6), { near: 0.4 }); })(), (function* () { yield 0.2; yield c.goTo(t.at(5.2, -1.5), { near: 0.4 }); })()); })(),
+    const { a, b, c } = t; b.lookAt(c); yield c.goTo(t.at(1.65, 0.1), { near: 0.1 }); c.lookAt(b); a.lookAt(c); void c.act('wave_wide'); yield 0.3; void c.say('There you are!', { loud: true }); yield 0.5; const back = a.act('wave_back_mistaken', { hand: 'left' });
+    yield* parts(t, (function* () { yield 0.7; yield b.goTo(t.at(0.75, -0.4), { near: 0.12 }); yield b.act('hug', { with: c, seconds: 3.4 }); yield 0.3; yield* parts(t, (function* () { yield b.goTo(t.at(5.2, -0.6), { near: 0.4 }); })(), (function* () { yield 0.2; yield c.goTo(t.at(5.2, -1.5), { near: 0.4 }); })()); })(),
       (function* () { yield 1.7; a.lookAt(null); yield back; yield a.face(t.turn(-172)); yield a.act('hands_nowhere', { seconds: 9 }); })());
     yield 0.2; a.lookAt(you(t)); yield 1; a.lookAt(null); yield a.face(t.with.board); a.lookAt(t.with.board); yield 1.2; a.lookAt(null);
   },
 };
 /** Somebody tries the switch. */
 const ON_OFF: Scene = {
-  title: 'On. Off. On.', moves: 'turn_werewolf thumbs_up', people: 2, cast: ['man_white_shirt', 'woman_leather_jacket'], marks: [[-0.55, 0.5, 160], [1.35, 0.15, -100]], most: 46, code: "yield joe.act('turn_werewolf')",
+  title: 'On. Off. On.', moves: 'turn_werewolf thumbs_up', people: 2, cast: ['man_white_shirt', 'woman_leather_jacket'], marks: [[0.3, 0.5, 98], [-1.5, 0.35, -86]], most: 46, code: "yield joe.act('turn_werewolf')",
   ready(t) { dons(t.a, null); const moon = t.g.scene.getObjectByName('the moon') as any; if (moon) { moon.on = false; moon.flicker = 0; } },
   *play(t) {
     const { a, b } = t, moon = t.g.scene.getObjectByName('the moon') as any, at = t.with.lamp.position.clone(), light = (on: boolean): void => { if (moon) moon.on = on; noise(t, 'switch_light', at, 2.5); }; b.hold('walkie_talkie' as any);
     try {
-      b.lookAt(at); yield 0.5; yield b.say('Moon, please.'); yield 0.4; light(true); b.lookAt(a); a.lookAt(at); yield 0.8; a.lookAt(null); void a.act('turn_werewolf', { speed: 1.2 }); yield 6.9; light(false); yield 0.35; a.stop(); yield 0.9; a.lookAt(b); yield 0.9; a.lookAt(null);
+      b.lookAt(at); yield 0.5; yield b.say('Moon, please.'); yield 0.4; light(true); b.lookAt(a); a.lookAt(at); yield 0.8; a.lookAt(null); void a.act('turn_werewolf', { speed: 1.2 }); yield 6.9; light(false); yield 0.35; a.stop(); yield 0.9; a.lookAt(at); yield 1.1; a.lookAt(null);
       light(true); yield 0.3; void a.act('turn_werewolf', { speed: 1.4 }); yield 2.5; light(false); yield 0.25; a.stop(); yield 0.9; light(true); void a.act('turn_werewolf', { speed: 1.5 }); yield 1.3; light(false); yield 0.2; a.stop(); yield 0.8; a.lookAt(b); yield 0.7; yield b.say('It works.'); void b.act('thumbs_up'); yield 1.2;
     } finally { if (moon) moon.on = true; b.hold(null); a.lookAt(null); b.lookAt(null); } yield 0.5;
   },

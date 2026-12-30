@@ -6,13 +6,13 @@ import path from 'node:path';
 import { describe, test } from 'node:test';
 import { Vector3 } from 'three/webgpu';
 import type { Act, Sounds } from '../engine/src/people/moves/kinds.ts';
-import { HEARD, heardOf, idsOf, listsOf, singles, soundOf } from '../engine/src/people/moves/heard.ts';
+import { byKeys, HEARD, heardOf, idsOf, listsOf, singles, soundOf } from '../engine/src/people/moves/heard.ts';
 import { MOVES } from '../engine/src/people/moves/index.ts';
 import { J } from '../engine/src/people/rig.ts';
 import { loadIndex, mentioned } from '../tools/lib/library.mjs';
 import { check, ready } from '../tools/moves/check.ts';
 import { clips, type Lab, lab } from '../tools/moves/bench.ts';
-import { propsOn } from '../tools/moves/things.ts';
+import { loadThings, propsOn } from '../tools/moves/things.ts';
 
 const LIB = loadIndex(undefined) as Record<string, { kind: string; data: { takes?: number[][]; loop?: number[] } }>, all = Object.entries(MOVES) as [string, Act][], a = new Vector3(), b = new Vector3();
 /** A stage with the things and sounds of the library. */
@@ -28,9 +28,9 @@ describe('the noises in the records', () => {
   });
   test('lie inside their recordings, each in its order', async () => {
     await ready(['walk']); const long = new Map([...clips.values()].flat().map((c) => [c.name, c.seconds])), wrong: string[] = [];
-    const look = (name: string, s: Sounds | undefined, own: (string | undefined)[], q: { from?: number; to?: number; keys?: { seconds: number } }): void => {
+    const look = (name: string, s: Sounds | undefined, own: (string | undefined)[], q: { from?: number; to?: number; speed?: number; keys?: { seconds: number } }): void => {
       if (!s) return; const names = own.filter((x): x is string => !!x), one = (l: Sounds & readonly unknown[], end: number, where: string): void => { let last = -1; for (const [at] of singles(l as never)) { const [x, y] = typeof at === 'number' ? [at, at + 0.01] : at; if (x < (q.from ?? 0) - 0.06 || (y > end + 0.06 && y < 1e8) || y <= x) wrong.push(`${name}: ${where} at ${x} to ${y}, and it lasts from ${q.from ?? 0} to ${end.toFixed(2)}`); void last; last = x; } };
-      if (Array.isArray(s)) { one(s as never, q.keys?.seconds ?? Math.max(...names.map((n) => Math.min(q.to ?? 1e9, long.get(n) ?? 0))), 'a noise'); return; } for (const [rec, l] of Object.entries(s)) { if (!names.includes(rec)) wrong.push(`${name}: sounds for ${rec}, which it does not play`); else one(l as never, Math.min(q.to ?? 1e9, long.get(rec)!), rec); }
+      if (Array.isArray(s)) { const end = names.length ? Math.max(...names.map((n) => Math.min(q.to ?? 1e9, long.get(n) ?? 0))) : 0; one(s as never, byKeys({ m: names[0], ...q }, end - (q.from ?? 0)) ? q.keys!.seconds : end, 'a noise'); return; } for (const [rec, l] of Object.entries(s)) { if (!names.includes(rec)) wrong.push(`${name}: sounds for ${rec}, which it does not play`); else one(l as never, Math.min(q.to ?? 1e9, long.get(rec)!), rec); }
     };
     for (const [name, m] of all) { look(name, m.sounds, [m.m, m.f, ...(m.ways ?? []).flat(), ...(m.then ?? [])], m as never); if (m.duet) look(`${name}, the other one`, m.duet.sounds, [m.duet.m, m.duet.f], m.duet as never); }
     assert.deepEqual(wrong, []);
@@ -56,6 +56,11 @@ describe('on the bare stage', () => {
     await ready(['laugh', 'wave', 'saw', 'cough']); const l = stage(), p = l.people.add('man_denim_jacket', { at: [0, 0] }); l.run(0.5); p.act('laugh'); l.run(2.5); const on = l.noises.filter((n) => n.id === 'laugh_long_man'); assert.equal(on.length, 1); assert.ok(!on[0]!.done); assert.ok(on[0]!.at!.y > 1.3, 'out of his mouth'); p.stop(); l.run(0.1); assert.ok(on[0]!.ended, 'he laughs on'); const n = l.noises.length; l.run(4); assert.equal(l.noises.filter((x) => x.id === 'laugh_long_man').length, 1); void n;
     Object.defineProperty(p, 'talking', { get: () => true }); p.act('cough'); l.run(3); assert.deepEqual(l.noises.filter((x) => x.id === 'cough'), []);
   });
+});
+
+test('a piano is heard key by key: each once when it goes down, at its own pitch, and two deep ones close beside each other as one', async () => {
+  await loadThings(['piano_console']); const l = stage(), piano = l.g.props.add('piano_console', { at: [0, -3] }); l.run(0.1); const press = piano.userData.press as (x: number, amount: number, black?: boolean) => void, x = (white: number): number => -0.61 + ((white + 0.5) * 1.22) / 52, notes = () => l.noises.filter((n) => n.id === 'piano_note').map((n) => 37 + 8 * n.take! + 12 * Math.log2(n.rate));
+  press(x(28), 0.3); assert.equal(notes().length, 0, 'it is hardly down'); press(x(28), 1); press(x(28), 1); assert.deepEqual(notes().map((n) => +n.toFixed(2)), [69]); press(x(28), 0); press(x(23), 1); assert.deepEqual(notes().map((n) => +n.toFixed(2)), [69, 60], 'the C in the middle'); press(x(9), 1); press(x(10), 1); assert.equal(notes().length, 3, 'two deep ones beside each other growl');
 });
 
 test('each has his own voice: a man, a woman, a child a little higher, and a creature growls', () => {

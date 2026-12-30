@@ -302,7 +302,7 @@ const NINETEEN_TO_GO: Scene = {
 const HIS_TURN: Scene = {
   title: 'Now you', moves: 'handspring loosen_up roll_backwards strut_and_tada clap_slow', people: 2, cast: ['woman_leather_jacket', 'man_hoodie'], marks: [[2.4, -2.6, 90], [2.7, -1.6, 90]], most: 60, code: "yield joe.act('handspring')",
   *play(t) {
-    const { a, b } = t; b.lookAt(a); yield a.act('handspring'); a.lookAt(b); yield a.face(b.position); yield a.say('Now you.'); a.lookAt(b); yield b.act('loosen_up'); b.lookAt(t.at(-1, -1.6)); b.gait('determined'); yield b.goTo(t.at(0.75, -1.6), { near: 0.2 }); yield 0.5; b.gait(null); b.act('hands_on_hips', { seconds: 2.4 }); b.lookAt(t.at(-0.4, -1.6)); yield 1.7; b.lookAt(a); yield 1.1; b.lookAt(null); yield b.face(t.turn(-90)); yield 0.3; yield b.act('roll_backwards'); yield b.act('strut_and_tada'); a.act('clap_slow'); yield 2.4; a.lookAt(null);
+    const { a, b } = t; b.lookAt(a); yield a.act('handspring'); a.lookAt(b); yield a.face(b.position); yield a.say('Now you.'); a.lookAt(b); a.act('arms_folded', { seconds: 60 }); yield b.act('loosen_up'); b.lookAt(t.at(-1, -1.6)); b.gait('determined'); yield b.goTo(t.at(0.75, -1.6), { near: 0.2 }); yield 0.5; b.gait(null); b.act('hands_on_hips', { seconds: 2.4 }); b.lookAt(t.at(-0.4, -1.6)); yield 1.7; b.lookAt(a); yield 1.1; b.lookAt(null); yield b.face(t.turn(-90)); yield 0.3; yield b.act('roll_backwards'); yield b.act('strut_and_tada'); a.stop(); yield 0.3; a.act('clap_slow'); yield 2.4; a.lookAt(null);
   },
 };
 /** Breathe in. Breathe out. */
@@ -369,7 +369,7 @@ const ON_POINTS: Scene = {
 };
 /** Something has died in there, on Tuesday. */
 const TUESDAYS: Scene = {
-  title: 'Tuesday\'s', moves: 'smell_stink eat_sandwich sick', people: 2, cast: ['man_dark_tshirt', 'grandfather'], marks: [[-0.9, -0.5, 0], [0.55, -0.1, 180]], most: 50, code: "yield joe.act('smell_stink')",
+  title: 'Tuesday\'s', moves: 'smell_stink eat_sandwich sick', people: 2, cast: ['man_dark_tshirt', 'grandfather'], marks: [[-0.9, -0.5, 0], [0.55, -0.1, 180]], most: 50, stays: true, code: "yield joe.act('smell_stink')",
   ready(t) { empty(t); t.with.locker.close(0.1); const o = thing(t, 'sandwich', t.at(-1.2, 1.4, 1.2)); lies(t, o, t.at(-1.2, 1.45, 1.2)); o.visible = false; },
   *play(t) {
     const { a, b } = t, { locker, seat } = t.with, o = t.keep.sandwich as THREE.Object3D, end = t.at(-1.72, 0.7), knob = place(locker.part().knob ?? locker.object), inside = t.at(-1.24, 1.12, 1.25); const sits = b.sit(seat); yield a.goTo(end, { near: 0.1 }); yield a.face(inside); a.lookAt(inside); a.reach(knob, 'right'); yield 0.7; locker.open(0.9); yield 0.35; a.reach(null, 'right'); yield 0.6; yield a.act('smell_stink'); yield sits; a.lookAt(b); yield a.say('What is that?'); b.lookAt(a); yield 0.6; yield b.say('My sandwich.'); yield 0.7;
@@ -417,7 +417,7 @@ const NINE_BOXES: Scene = {
   title: 'Nine boxes', moves: 'set_down_box wipe_brow lift_box nod', people: 2, cast: ['man_blue_shirt', 'woman_long_cardigan'], marks: [[3.4, -0.6, 90], [-0.55, 1.0, -90]], most: 60, code: "yield joe.act('set_down_box')",
   ready(t) { empty(t); t.a.hold(thing(t, 'cardboard_box', t.at(3.4, -0.6), 90, 'parcel')); },
   *play(t) {
-    const { a, b } = t, o = t.keep.parcel as THREE.Object3D; a.gait('carry'); yield a.goTo(t.at(2.25, -0.35), { near: 0.15 }); yield 0.4; yield a.act('set_down_box'); a.gait(null); b.lookAt(a); yield a.say('Nine.'); a.lookAt(null); const x = a.goTo(t.at(3.6, -0.9), { near: 0.2 }); yield 1.1; yield b.act('lift_box', { on: o }); b.lookAt(null); yield x; a.face(t.turn(-100)); a.act('wipe_brow'); yield* carries(b, t.at(2.9, 1.0)); yield b.act('set_down_box'); b.lookAt(a); yield a.face(place(o)); a.lookAt(o); yield 1.4; a.lookAt(b); yield 0.6;
+    const { a, b } = t, o = t.keep.parcel as THREE.Object3D; a.gait('carry'); yield a.goTo(t.at(2.25, -0.35), { near: 0.15 }); yield 0.4; yield a.act('set_down_box'); a.gait(null); b.lookAt(a); yield a.say('Nine.'); a.lookAt(null); const x = a.goTo(t.at(3.6, -0.9), { near: 0.2 }); yield 1.1; yield b.act('lift_box', { on: o }); b.lookAt(null); yield x; a.face(t.turn(-100)); a.act('wipe_brow'); b.gait('carry'); yield b.goTo(t.at(2.9, 1.0), { near: 0.15 }); yield 0.4; yield b.act('set_down_box'); b.gait(null); b.lookAt(a); yield a.face(place(o)); a.lookAt(o); yield 1.4; a.lookAt(b); yield 0.6;
     yield a.say('Ten?'); yield 0.6; b.act('nod'); yield 1.4; a.lookAt(null); b.lookAt(null);
   },
 };
@@ -522,17 +522,17 @@ const IT_BREAKS: Scene = {
 };
 /** Everybody has tried it, and nobody has ever done it. */
 const TEN_DOLLARS: Scene = {
-  title: 'Exactly ten dollars', moves: 'fuel_car', people: 2, cast: ['man_feed_cap', 'mechanic'], marks: [[0.65, -0.05, 0], [-1.75, 0.1, -90]], most: 50, code: "yield joe.act('fuel_car', { on: tank })",
+  title: 'Exactly ten dollars', moves: 'fuel_car', people: 2, cast: ['man_feed_cap', 'mechanic'], marks: [[0.65, -0.05, 0], [-1.3, -0.3, -90]], most: 50, code: "yield joe.act('fuel_car', { on: tank })",
   ready(t) { empty(t); const o = thing(t, 'fuel_nozzle', t.at(0.3, -0.3, 1.1), 0, 'nozzle'); o.userData['from'] = t.at(-0.2, -0.32, 1.45); t.a.hold(o, 'right'); },
   *play(t) {
     const { a, b } = t; const x = a.act('fuel_car', { on: place(t.with.tank) }); yield 3.4; b.lookAt(t.at(-0.1, -0.4, 1.5)); yield b.say('Eight dollars.'); yield 0.8; yield b.say('Nine.'); yield 0.8; b.lookAt(a); yield b.say('Nine ninety. Now!'); yield x; a.lookAt(b); b.lookAt(t.at(-0.1, -0.4, 1.5)); yield 1; b.lookAt(a); yield b.say('Twelve.'); yield 1.4; a.lookAt(null); b.lookAt(null);
   },
 };
-/** In films nobody ever walks round a car. */
+/** In films no policeman ever walks round a car. */
 const A_WAY_ROUND: Scene = {
-  title: 'There is a way round', moves: 'bonnet_slide pat_pockets', people: 2, cast: ['man_denim_jacket', 'woman_wool_coat'], marks: [[3.9, -5.2, -20], [2.6, -4.7, 20]], most: 60, code: "yield joe.act('bonnet_slide', { on: car })",
+  title: 'There is a way round', moves: 'bonnet_slide hands_on_head pat_pockets', people: 2, cast: ['police_patrol', 'man_dark_shirt'], marks: [[1.5, -5.4, 0], [-0.7, 0.0, 0]], most: 60, code: "yield joe.act('bonnet_slide', { on: car })",
   *play(t) {
-    const { a, b } = t, { car } = t.with; b.lookAt(a); yield a.act('bonnet_slide', { on: car }); yield a.goTo(t.at(3.7, 5.0), { near: 0.4 }); yield 0.3; yield a.act('pat_pockets'); a.lookAt(b); yield 0.6; a.lookAt(null); yield a.act('bonnet_slide', { on: car }); yield a.goTo(t.at(3.7, -4.9), { near: 0.3 }); b.lookAt(a); yield a.face(b.position); a.lookAt(b); yield 0.5; yield b.say('There is a way round.'); yield 1.2; a.lookAt(null); b.lookAt(null);
+    const { a, b } = t, { car } = t.with; b.act('hands_on_head', { seconds: 60 }); yield 0.7; yield a.act('bonnet_slide', { on: car }); yield a.goTo(t.at(0.9, 4.9), { near: 0.4 }); yield 0.3; yield a.act('pat_pockets'); a.lookAt(b); b.lookAt(a); yield 0.7; a.lookAt(null); yield a.act('bonnet_slide', { on: car }); yield a.goTo(t.at(0.7, -1.3), { near: 0.3 }); yield a.face(b.position); a.lookAt(b); yield 0.5; yield b.say('There is a way round.'); yield 1.2; a.lookAt(null); b.lookAt(null);
   },
 };
 /** Ladies and gentlemen, start your engines. */
@@ -561,5 +561,5 @@ const VERY_BUSY: Scene = {
 export const WORK: Record<string, readonly Scene[]> = {
   nail_table: [HARDER, STAND_BACK], saw_horses: [TOO_SHORT, MEASURE], vice: [LOOSENED, WHAT_FOR], crates: [HEAVY, NUMBER_TWENTY], trolley: [MIND_YOUR_BACKS, FRAGILE], paint_flat: [TO_THE_LEFT, IS_IT_DRY], rope_corner: [WHO_TURNED_OFF, NOT_THAT_ONE], ladder: [I_HAVE_IT, SEVEN_YEARS], gallery: [FROM_THE_TOP, LOOK_OUT], odd_shelves: [A_HEAD, SHELF_FOUR],
   court_hoop: [NOTHING_BUT_NET, LEFT_HANGING], court_wall: [PENALTY, DID_IT_MOVE], court_catch: [FURTHER, SLOW_MOTION], court_jump: [WORLD_RECORD], gym_mat: [AND_RELAX, NINETY_EIGHT, NINETEEN_TO_GO], gym_mat2: [HIS_TURN, INNER_PEACE], weights: [CARDBOARD, ONE_MORE], punch_bag: [HITS_BACK, ONE_FINGER], gym_mirror: [THE_LEFT_ONE, YOUR_STEP], lockers: [ON_POINTS, TUESDAYS],
-  garage_car: [TRY_IT_NOW, CLEAN_WORK], garage_bench: [WHERE_IS_IT, DID_YOU_HIT_IT], moving_boxes: [NINE_BOXES, A_DUCK], chopping_block: [IT_WAS_OAK, WHEN_I_NOD], hole: [I_PLAY_HIM, DOES_IT_FIT], paint_wall: [WET_PAINT, THE_OLD_ONE], wheel_change: [AT_THE_BOTTOM], breakdown: [IT_CATCHES], putting_green: [QUIET_PLEASE, IT_BREAKS], tent: [THAT_WILL_HOLD], pump: [TEN_DOLLARS], crossing: [A_WAY_ROUND], junction: [THE_RACE_IS_ON], arena: [THAT_WAS_A_SAVE], desk: [VERY_BUSY],
+  garage_car: [TRY_IT_NOW, CLEAN_WORK], garage_bench: [WHERE_IS_IT, DID_YOU_HIT_IT], moving_boxes: [NINE_BOXES, A_DUCK], chopping_block: [IT_WAS_OAK, WHEN_I_NOD], hole: [I_PLAY_HIM, DOES_IT_FIT], paint_wall: [WET_PAINT, THE_OLD_ONE], wheel_change: [AT_THE_BOTTOM], breakdown: [IT_CATCHES], putting_green: [QUIET_PLEASE, IT_BREAKS], tent: [THAT_WILL_HOLD], pump: [TEN_DOLLARS], frisk_car: [A_WAY_ROUND], junction: [THE_RACE_IS_ON], arena: [THAT_WAS_A_SAVE], desk: [VERY_BUSY],
 };
