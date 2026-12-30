@@ -1,0 +1,46 @@
+// People who climb: onto a golf cart, over the side of a jeep, through the sliding door of a van and up into cabs with a step, and out of all of them again. Real bodies and real vehicles, without a browser.
+import assert from 'node:assert/strict';
+import { before, describe, test } from 'node:test';
+import * as THREE from 'three/webgpu';
+import type { Person } from '../engine/src/people/index.ts';
+import { J } from '../engine/src/people/rig.ts';
+import type { Car } from '../engine/src/vehicles/car.ts';
+import type { SeatName } from '../engine/src/vehicles/doors.ts';
+import { DT, lab, type Lab, load, slab } from '../tools/moves/bench.ts';
+import { carOn, loadCars } from '../tools/moves/cars.ts';
+import { Measure } from '../tools/moves/check.ts';
+
+const V = (x: number, y: number, z: number): THREE.Vector3 => new THREE.Vector3(x, y, z), CLIMBS: readonly [car: string, seat: SeatName, who: string][] = [
+  ['golf_cart', 'driver', 'man_denim_jacket'], ['golf_cart', 'passenger', 'woman_cardigan'], ['jeep_army', 'driver', 'police_vest'], ['jeep_army', 'passenger', 'woman_cardigan'], ['van_us', 'driver', 'man_denim_jacket'], ['van_us', 'back_left', 'woman_cardigan'], ['van_us', 'back_right', 'man_denim_jacket'],
+  ['pickup_us', 'driver', 'woman_cardigan'], ['truck_box', 'driver', 'man_denim_jacket'], ['truck_box', 'passenger', 'woman_cardigan'], ['truck_jp', 'driver', 'man_denim_jacket'], ['truck_jp', 'passenger', 'police_vest'], ['fire_engine', 'driver', 'man_denim_jacket'], ['fire_engine', 'passenger', 'woman_cardigan'], ['ambulance_us', 'driver', 'woman_cardigan'],
+];
+before(async () => { await load(); await loadCars([...new Set(CLIMBS.map((c) => c[0]))]); });
+
+interface Scene { L: Lab; g: any; car: Car; p: Person; way: Car['ways'][number]; said: string[]; /** Where a joint is, or his root, in the car's own space. */ at(joint?: string): THREE.Vector3; go(seconds: number, each?: () => boolean | void): number }
+/** Somebody a step away from the way in, and a car that stands askew. */
+function scene(id: string, seat: SeatName, who: string): Scene {
+  const L = lab(3, true), g = L.g, said: string[] = []; g.cam.maySee = () => true; g.log = (...x: unknown[]) => said.push(x.join(' ')); const car = carOn(g, id, [2, -3], 40, []); car.parked = true; L.run(0.2);
+  const way = car.ways.find((w) => w.name === seat)!; assert.ok(way, `${id} has no way in at ${seat}`); const p = L.people.add(who, { at: car.object.localToWorld(V(way.step[0] + way.side * 0.8, 0, way.step[2] + 0.4)).toArray() as any, facing: car.position, seed: 'climbs' } as any);
+  return { L, g, car, p, way, said, at: (joint) => car.object.worldToLocal(joint ? p.body.jointAt(J[joint]!, V(0, 0, 0)) : p.position.clone()), go(seconds, each) { let t = 0; for (; t < seconds; t += DT) { L.run(DT); if (each?.()) return t; } return t; } };
+}
+
+describe('whoever climbs', () => {
+  for (const [id, seat, who] of CLIMBS) test(`into the ${id}, ${seat.replace('_', ' ')}, and out again`, () => {
+    const { L, g, car, p, way, said, at, go } = scene(id, seat, who), at_ = `${id} ${seat}`, s = way.side, S = way.sill!, q = way.seat!, k = p.scale_, had = p.body.workers.length, m = new Measure(g, [p]); L.run(0.4); let t = 0, high = 0, lead = '', held = 0; const post = V(0, 0, 0);
+    /** The top of his head under the edge of the roof, for as long as it passes there, and which foot is over the threshold first. */
+    const looks = (): void => { const h = at('head'), r = way.roof; if (r && Math.abs(h.x - r.x) < 0.14 && h.z > S.front && h.z < S.back) high = Math.max(high, h.y + 0.2 * k - r.y); for (const f of ['left', 'right']) if (!lead && (at(`${f}Foot`).x - S.x) * s < -0.03) lead = f; if (way.kind === 'gap' && way.hold) { car.object.localToWorld(post.set(...way.hold[0])); const top = car.object.localToWorld(V(...way.hold[1])), line = new THREE.Line3(post, top), near = line.closestPointToPoint(p.body.bare[s < 0 ? 'left' : 'right'], true, V(0, 0, 0)); if (near.distanceTo(p.body.bare[s < 0 ? 'left' : 'right']) < 0.09) held += DT; } };
+    const ends = (what: string, d: { readonly done: boolean }, most: number): void => { for (t = 0; !d.done && t < most; t += DT) { m.begin(); L.run(DT); m.end(t); looks(); } assert.ok(d.done, `${at_}: ${what} takes longer than ${most} s`); };
+    ends('getting in', p.ride(car, seat), 9); assert.ok(p.riding, at_); assert.equal(car.ajar, 0, `${at_}: he leaves the door open`); assert.ok(high < 0.03, `${at_}: his head is ${(high * 100).toFixed(0)} cm in the roof`); assert.equal(lead, s < 0 ? 'right' : 'left', `${at_}: the foot away from the door goes in first`); if (way.kind === 'gap') assert.ok(held > 0.4, `${at_}: his hand is on the post for ${held.toFixed(2)} s`);
+    go(0.6); for (const [i, f] of ['left', 'right'].entries()) { const a = at(`${f}Foot`), want = q.feet[i]!; assert.ok(Math.abs(a.x - want[0]) < 0.06 && Math.abs(a.y - want[1] - 0.085) < 0.05, `${at_}: his ${f} foot is at ${a.toArray().map((x) => x.toFixed(2))}, wanted ${want}`); } const h = at('hips'); assert.ok(Math.abs(h.x - q.at[0]) < 0.06 && h.y > q.at[1] - 0.08 && h.y < q.at[1] + 0.2, `${at_}: his hips are at ${h.toArray().map((x) => x.toFixed(2))} on a seat at ${q.at}`);
+    ends('getting out', p.ride(null), 8); assert.ok(!p.riding, at_); assert.equal(car.ajar, 0, `${at_}: the door is left open`); go(0.5); const e = at(); assert.ok(e.x * s > S.x * s + 0.12 && Math.abs(e.y) < 0.06, `${at_}: he stands at ${e.toArray().map((x) => x.toFixed(2))}`); assert.equal(p.body.workers.length, had, `${at_}: something still holds him`); assert.ok(m.r.jolt.by < 4, `${at_}: ${m.r.jolt.of} leaps at ${m.r.jolt.at.toFixed(2)} s (${m.r.jolt.by.toFixed(1)})`); assert.deepEqual(said, [], at_);
+  });
+  test('one foot on the step of a lorry before the other is in', () => {
+    const { p, car, way, at, go } = scene('truck_jp', 'driver', 'man_denim_jacket'), F = way.foothold!, near = way.side < 0 ? 'leftFoot' : 'rightFoot', far = way.side < 0 ? 'rightFoot' : 'leftFoot'; let on = 0, first = false; const d = p.ride(car); go(9, () => { const a = at(near); if (Math.hypot(a.x - F[0], a.y - F[1] - 0.09, a.z - F[2]) < 0.03) { on += DT; if ((at(far).x - way.sill!.x) * way.side > 0.05) first = true; } return d.done; }); assert.ok(on > 0.5 && first, `on the step for ${on.toFixed(2)} s`);
+  });
+  test('told something else half-way he sits, or stands beside it, and nothing holds him', () => {
+    for (const [id, seat] of [['golf_cart', 'driver'], ['truck_jp', 'driver'], ['van_us', 'back_left']] as const) for (const after of [0.25, 0.7, 1.1, 1.6]) for (const out of [false, true]) {
+      const { p, car, at, go, L } = scene(id, seat, 'man_denim_jacket'), what = `${id}, ${out ? 'out' : 'in'}, after ${after} s`; L.run(0.4); const had = p.body.workers.length; if (out) { p.ride(car, seat, { climbs: false }); L.run(0.5); } const d = p.ride(out ? null : car, seat); go(9, () => (p as any).boarding?.stage === 'climbs'); go(after); p.stop(); assert.ok(d.done, what); go(1.2); const r = at(); assert.ok(p.riding ? Math.abs(r.x) < 0.8 : Math.abs(r.x) > 0.75 && Math.abs(r.y) < 0.06, `${what}: ${p.riding ? 'rides' : 'stands'} at ${r.toArray().map((x) => x.toFixed(2))}`); assert.ok(p.body.workers.length <= had + 1, `${what}: ${p.body.workers.length} hold him`); assert.ok(p.position.toArray().every(Number.isFinite), what);
+    }
+  });
+  test('where a wall stands beside the door nobody opens it: he is in there at once', () => { const { L, g, car, p, go } = scene('truck_box', 'driver', 'man_denim_jacket'), w = slab(0, 1.5, 0, 0.2, 3, 9); w.position.copy(car.object.localToWorld(V(-1.45, 1.5, 0))); w.quaternion.copy(car.object.quaternion); g.world.add(w, { surface: 'concrete' }); L.run(0.1); const d = p.ride(car); go(0.1); assert.ok(d.done && p.riding && car.ajar === 0); });
+});

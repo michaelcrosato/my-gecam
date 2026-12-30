@@ -1,0 +1,105 @@
+import { type Game, THREE } from 'gecam';
+import type { Lot, SetName } from './lot.ts';
+
+/**
+ * What the lot sounds like when nobody plays anything: from each set what one would hear standing in it or beside it, and all of it comes out of something. The music comes out of a jukebox or a radio, one song at a time. The crickets of Stage 3 come out of a
+ * recorder behind a tree, with an owl that is always the same owl; and Route 9 is loud, though nobody has ever driven on it. Somewhere else a take is always about to begin: a bell, a megaphone, silence, and two rings when it is over.
+ *
+ * Never much at once: beside the air of a place, a song and what goes on by itself there is one small noise at a time, with pauses, and only where the visitor cannot see that nobody makes it.
+ */
+export interface Hearing {
+  /** The bell of the stage a scene plays on: once long, and everybody keeps still; twice short, and everybody may cough. */ bell(what: 'take' | 'cut', at?: THREE.Vector3): void;
+}
+type P = readonly [x: number, y: number, z: number];
+/** The air of each set, outside and under a roof. */
+const AIR: Record<SetName, readonly [out: string, gain: number, inside?: string, insideGain?: number]> = {
+  gate: ['suburb_day', 1], lot: ['suburb_day', 0.8], street: ['suburb_day', 0.6, 'house', 0.7], house: ['suburb_day', 0.7, 'house', 1], cars: ['suburb_day', 0.6], bar: ['suburb_day', 0.6, 'house', 0.9], gym: ['suburb_day', 0.8, 'warehouse_empty', 1.1], workshop: ['suburb_day', 0.8, 'warehouse_empty', 0.9],
+  police: ['suburb_day', 0.8, 'office_night', 0.8], stunt: ['suburb_day', 0.9], wood: ['suburb_day', 0.7, 'warehouse_empty', 0.5], stand: ['suburb_day', 0.9],
+};
+/** What the man with the megaphone has to say. He is the assistant director of whatever is being shot over there. */
+const CALLS = [
+  'Quiet on Stage Two, please. The sofa is asleep.', 'Whoever has parked on the ocean, please move your car.', 'Extras for the end of the world, five minutes. Bring a jacket.', 'The rain is over. Would somebody please turn off the rain.', 'Would the real policeman come to the gate, please. The real one.',
+  'Lunch is half an hour. It has always been half an hour.', 'We have found a left shoe. We believe it belongs to the monster.', 'Stage Three, it is midnight. Please stop saying good morning.', 'A little less wind, please. The hat was not insured.', 'The duck is not food. Thank you.',
+  'Somebody has painted over the sign that says wet paint. It is still wet.', 'Everybody who died this morning is needed again at four.', 'Reel four is in the wrong can. Please look before you open the beans.',
+];
+/** On the grandstand they practise. */
+const FEEL = [['And now amazed.', 'cheer_small', 0.7], ['And now a little less amazed.', 'applause_small', 0.5], ['And now moved. No. Moved.', 'applause_small', 0.25]] as const;
+const FALLS = ['Thank you. Once more, and with your eyes open.', 'Thank you. That was nearly the mattress.', 'Very good. Now without waving.'] as const;
+
+export function hearing(g: Game, l: Lot): Hearing {
+  const r = g.rng.fork('hearing'), ear = new THREE.Vector3(), s = l.spots, v = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), man = { voice: 'man_gravel', radio: 'megaphone', loud: true, over: true } as const, has = (n: SetName): boolean => !!l.sets[n], at = (n: string, y = 1.2): THREE.Vector3 => s[n]!.at.clone().setY(s[n]!.at.y + y), V = (p: P): THREE.Vector3 => new THREE.Vector3(...p);
+  const far = (p: THREE.Vector3): number => ear.distanceTo(p), hears = (p: THREE.Vector3, most: number): boolean => far(p) < most, /** Out of his sight: far off, behind him or behind a wall. */ hidden = (p: THREE.Vector3): boolean => far(p) > 5 && (far(p) > 34 || !g.world.sees(ear, p));
+  ear.copy(g.cam.position); let place: SetName | null = null, roof = false, talk = 0;
+
+  // ---- the air: by the set one stands in, and by whether there is a roof over the microphone
+  const air = (): void => {
+    const now = l.near(ear), a = AIR[now], under = !!a[2] && (!!g.world.ray(v.copy(ear), UP, 12, { people: false }) || l.sets[now]!.spots.some((n) => s[n]!.indoors && Math.hypot(s[n]!.at.x - ear.x, s[n]!.at.z - ear.z) < 2.4)); if (now === place && under === roof) return;
+    const was = place; place = now; roof = under; g.sound.ambience(under ? a[2]! : a[0], { gain: under ? a[3]! : a[1], seconds: was ? 1.6 : 0.1 });
+  };
+
+  // ---- what goes on by itself: loops that begin where one can hear them, and end where one cannot
+  const loops: { id: string; at: THREE.Vector3; gain: number; near: number; on: { stop(fade?: number): void } | null }[] = [], loop = (id: string, p: THREE.Vector3, gain: number, near: number): void => { loops.push({ id, at: p, gain, near, on: null }); };
+  if (has('cars')) loop('bed_highway', V([27, 2, -13.4]), 1.4, 46); // behind the painted horizon
+  if (s.sea_tank) loop('waves', at('sea_tank', 0.3), 0.8, 20);
+  if (s.weather) loop('wind_howl', at('weather', 1.6), 0.35, 14);
+  if (s.pump) loop('transformer_hum', at('pump', 1.4), 0.5, 7);
+  if (s.catering) loop('room_fridge', at('catering', 1), 1.6, 8);
+
+  // ---- music: out of whatever stands nearest and can play, one song at a time, and none while somebody plays himself
+  const radios: { at: THREE.Vector3; box: THREE.Object3D; near: number; gain: number; songs: readonly string[]; n: number }[] = [], radio = (p: THREE.Vector3, near: number, gain: number, ...songs: string[]): void => { const box = new THREE.Object3D(); box.position.copy(p); g.scene.add(box); radios.push({ at: p, box, near, gain, songs, n: r.int(0, songs.length - 1) }); };
+  if (s.jukebox) radio(V([19.0, 1.0, -5.4]), 24, 1.5, 'music_night_drive', 'music_small_town', 'music_race_video'); if (s.dance_corner) radio(V([-20.5, 0.5, 18.9]), 20, 1.2, 'music_training_video', 'music_race_video', 'music_night_drive'); if (s.court_hoop) radio(V([51.7, 0.65, -25.3]), 17, 0.8, 'music_race_video', 'music_training_video'); if (s.vice) radio(V([-1.7, 1.1, -30.9]), 9, 0.5, 'music_small_town');
+  let song: { stop(fade?: number): void } | null = null, from: (typeof radios)[number] | null = null, since = 0; const pianos = ['bar_piano', 'piano'].flatMap((n) => { const p = s[n]?.with.piano as THREE.Object3D | undefined; return p ? [p] : []; });
+  const music = (): void => {
+    const live = pianos.some((p) => g.time - ((p.userData.played as number | undefined) ?? -99) < 5 && hears(p.getWorldPosition(v), 26)), best = live ? null : radios.filter((q) => far(q.at) < q.near + (q === from ? 5 : 0)).sort((a, b) => far(a.at) / a.near - far(b.at) / b.near)[0] ?? null;
+    if (best === from && (!from || g.time - since < 100)) return; song?.stop(0.7); song = null; from = best; since = g.time; if (best) song = g.sound.music(best.songs[best.n++ % best.songs.length]!, { from: best.box, gain: best.gain });
+  };
+
+  // ---- the wood: a recorder plays the night, over and over. It has forty seconds of it, one owl, and a place where it was cut
+  if (has('wood')) {
+    const p = V([-22.6, 0.4, -43.1]), box = g.props.add('boombox_black', { at: [p.x, p.z], facing: 205 }); p.copy(box.position).setY(box.position.y + 0.3); 
+    g.run(function* () {
+      for (;;) {
+        yield () => hears(p, 30); const tape = g.sound.play('bed_crickets', { at: p, gain: 1.5 }); for (let i = 0; i < 6 && hears(p, 36); i++) { const t = g.time; yield () => g.time - t > 11.5 || !hears(p, 36); if (!hears(p, 36)) break; if (i % 2 === 0) g.sound.play('bird_owl', { at: p, gain: 0.9, take: 0 }); }
+        tape.stop(0.02); if (hears(p, 36)) { g.sound.play('small_button', { at: p, gain: 2 }); yield 1.4; g.sound.play('tape_rewind', { at: p, gain: 1.2 }); yield 10.5; g.sound.play('small_button', { at: p, gain: 2 }); yield 0.5; } // the end of the tape; and once more from the beginning
+      }
+    });
+  }
+
+  // ---- small noises, one at a time
+  type Row = { at: THREE.Vector3; most: number; does: (p: THREE.Vector3) => Generator<any, void, any> }; const rows: Row[] = [], row = (n: string, most: number, does: Row['does'], y = 1): void => { if (s[n]) rows.push({ at: at(n, y), most, does }); }, hit = (id: string, p: THREE.Vector3, gain = 1, rate = 1): void => { g.sound.play(id, { at: p, gain: gain * r.range(0.8, 1.2), rate: rate * r.range(0.96, 1.04) }); };
+  row('bar_stools', 24, function* (p) { hit(r.pick(['glasses_clink', 'glass_down', 'glass_down', 'dishes']), p, 0.7); yield r.range(0.4, 1.1); if (r.chance(0.5)) hit('glass_down', p, 0.6); });
+  row('pool_table', 22, function* (p) { hit('pool_balls', p); yield r.range(0.7, 1.3); if (r.chance(0.6)) hit('pool_balls', p, 0.5); });
+  row('court_hoop', 34, function* (p) { let t = 0.62; for (let i = 0; i < 6; i++) { hit('ball_bounce', p, 0.9 * 0.82 ** i, 1 + i * 0.012); yield t; t *= 0.8; } }, 0.1); // a ball that got away
+  row('court_catch', 26, function* (p) { for (let i = r.int(2, 4); i--; ) { hit('shoe_squeak', p, 0.8); yield r.range(0.18, 0.5); } }, 0.1);
+  row('weights', 22, function* (p) { hit('barbell_clank', p, 0.8); yield r.range(1.6, 2.4); hit('barbell_clank', p, 0.6); });
+  row('saw_horses', 34, function* (p) { for (let i = r.int(7, 13); i--; ) { hit('saw_wood', p, i % 2 ? 1 : 0.7); yield r.range(0.34, 0.42); } yield 0.4; hit('impact_wood', p, 0.35); });
+  row('nail_table', 38, function* (p) { for (let i = r.int(3, 6); i--; ) { hit('hammer_nail', p, 0.7); yield r.range(0.4, 0.5); } if (r.chance(0.3)) { yield 0.2; hit('grunt_pain', p, 0.8); } });
+  row('odd_shelves', 26, function* (p) { hit('toolbox_rattle', p); yield 0.5; hit('impact_metal', p, 0.35); yield 1.8; yield g.sound.speak('Nothing happened.', { voice: 'man_southern', at: p, over: true }); });
+  row('crash_mats', 40, function* (p) { hit('scream_man', p, 0.12); yield 1.1; hit('body_mat', p, 1.6); yield 1.2; yield g.sound.speak(r.pick(FALLS), { ...man, at: p, gain: 0.8 }); });
+  row('golf_cart', 60, function* (p) { hit('duck_horn', p, 0.5); yield 0.2; });
+  row('guard_post', 44, function* (p) { hit('car_horn', p, 0.06); yield 0.2; });
+  row('hall_phone', 24, function* (p) { const ring = g.sound.play('phone_ring_old', { at: p, gain: 0.6 }); yield 5.6; ring.stop(0.05); });
+  row('trailer_door', 32, function* (p) { const ring = g.sound.play('phone_ring_80s', { at: p, gain: 0.6 }); yield 7.8; ring.stop(0.05); }); // the star does not answer
+  row('drill_yard', 44, function* (p) { hit('whistle_ref', p, 0.4); yield 0.2; });
+  row('search_room', 26, function* (p) { hit('radio_signals', p, 0.4); yield 0.8; hit('door_metal_slam', p, 0.3); });
+  row('sea_tank', 22, function* (p) { const gull = g.sound.play('bird_gull', { at: p, gain: 0.5 }); yield 3.4; gull.stop(0.02); }); // on a tape as well: it is cut short every time
+  row('breakdown', 40, function* (p) { hit('car_start_fail', p, 0.6); yield 0.2; });
+  row('thicket', 26, function* (p) { hit('howl_man', p, 0.35); yield 5.2; yield g.sound.speak('Not yet, Gerald.', { voice: 'man_british', at: p, over: true, loud: true }); });
+  row('speaker', 70, function* (p) { for (const [say, id, gain] of FEEL) { yield g.sound.speak(say, { ...man, at: p }); yield 0.5; hit(id, p, gain); yield 3.4; } }, 1.6);
+  const last: Row[] = []; g.run(function* () { yield r.range(5, 9); for (;;) { const can = rows.filter((q) => !last.includes(q) && hears(q.at, q.most) && hidden(q.at)); if (can.length && g.time - talk > 2) { const q = r.pick(can); last.push(q); if (last.length > Math.min(4, can.length)) last.shift(); yield* q.does(q.at); } yield r.range(4, 11); } });
+
+  // ---- somewhere else a take begins
+  const bell = (what: 'take' | 'cut', p = at('stage_door', 3)): void => { g.run(function* () { for (let i = what === 'take' ? 1 : 2; i--; ) { const b = g.sound.play('alarm_bell', { at: p, gain: 0.35 }); yield what === 'take' ? 1.5 : 0.32; b.stop(0.05); yield 0.3; } }); };
+  const stages = ['stage_door', 'speaker', 'catwalk', 'weather', 'saucer', 'the_end'].filter((n) => s[n]).map((n) => at(n, 2.4)); if (stages.length) g.run(function* () {
+    yield r.range(14, 26); for (let n = r.int(0, CALLS.length - 1); ; n++) {
+      const p = r.shuffle([...stages]).find((q) => far(q) > 24 && far(q) < 95); if (p && g.time - talk > 3) { if (n % 3 === 2) { bell('take', p); yield 2.4; yield g.sound.speak('Quiet, please. And rolling.', { ...man, at: p }); yield r.range(14, 26); bell('cut', p); yield 1.4; yield g.sound.speak(r.pick(['Cut. Thank you. That was almost it.', 'Cut. Lovely. Who was that?', 'Cut. And why is it Thursday?']), { ...man, at: p }); } else yield g.sound.speak(CALLS[n % CALLS.length]!, { ...man, at: p }); }
+      yield r.range(45, 95);
+    }
+  });
+
+  g.every(0.25, () => {
+    ear.copy(g.cam.position); if (g.people.all.some((p) => p.talking && hears(p.position, 25))) talk = g.time; air(); music();
+    for (const q of loops) { const d = far(q.at); if (!q.on && d < q.near) q.on = g.sound.play(q.id, { at: q.at, gain: q.gain, loop: true }); else if (q.on && d > q.near + 6) { q.on.stop(0.8); q.on = null; } }
+  });
+  return { bell };
+}

@@ -6,9 +6,13 @@ import { before, describe, test } from 'node:test';
 import { Box3, Matrix4, type Mesh, type Object3D, Quaternion, Vector3 } from 'three/webgpu';
 import { makeThing } from '../engine/src/action/view.ts';
 import { Assets } from '../engine/src/core/assets.ts';
+import { Random } from '../engine/src/core/random.ts';
+import { Look } from '../engine/src/place/buildings/look.ts';
+import { Craft } from '../engine/src/props/craft.ts';
 import { fitted, sided } from '../engine/src/props/fit.ts';
 import { FITS } from '../engine/src/props/fits.ts';
 import { GRIPS } from '../engine/src/props/grips.ts';
+import { FURNITURE } from '../engine/src/props/opens.ts';
 import { CALLED, THINGS } from '../engine/src/props/things/index.ts';
 import { Hold, unpack } from '../engine/src/vehicles/grip.ts';
 import { HANDS, held, surfaceOf } from '../library/make/things/fits.ts';
@@ -47,6 +51,13 @@ describe('things for hands', () => {
         let n = 0, b = 0; for (const f of F) { if (f) n++; if (f === 2) b++; } if (b / n > worst) { worst = b / n; from = `${az}/${el}`; } } if (worst > 0.085) open.push(`${id}: ${(worst * 100).toFixed(0)} % seen from ${from}`);
     }
     assert.deepEqual(open, []);
+  });
+
+  test('give back less light than falls on them, at their brightest spot too, and so does what they throw on what is around them', async () => {
+    // Where a run has more pictures than the rays can hold, they take the bare colour of a skin: a colour above white makes light out of nothing (a suitcase once shone blue onto the ground).
+    const { g } = stage(), wrong: string[] = [], seen = new Set<string>(), look = (id: string, o: Object3D): void => o.traverse((x) => { const m = (x as Mesh).material as Any, C = (x as Mesh).geometry?.attributes?.color; if (!m?.color || !m.userData?.made || m.userData.glass || m.emissiveIntensity > 1) return; const c = [m.color.r, m.color.g, m.color.b] as number[], lift = m.patternLift?.toArray() ?? [1, 1, 1]; let most = 0; if (C) for (let i = 0; i < C.array.length; i++) most = Math.max(most, C.array[i] * c[i % 3]! * lift[i % 3]!); else most = Math.max(...c.map((v, i) => v * lift[i]!)); seen.add(id); if (most > 0.9) wrong.push(`${id}: ${m.name || m.type} gives back ${(most * 100).toFixed(0)} %, its colour is ${c.map((v) => v.toFixed(2))}`); });
+    for (const id of IDS) look(id, add(g, id)); for (const kind of Object.keys(FURNITURE)) { const models = [kind, ...(LIBRARY[kind]?.needs ?? []), ...(LIBRARY[`opens:${kind}`]?.needs ?? [])].filter((k) => LIBRARY[k]?.kind === 'model'); await loadThings(models); look(kind, g.props.opens(kind, { at: [0, 0], prompt: false }).object); } assert.ok(seen.size > IDS.length * 0.98, `${seen.size} looked at`); assert.deepEqual(wrong, []);
+    for (const k of [new Craft(new Look(g), new Random(3), 0.5)]) for (const c of ['#ffffff', '#000000', '#ff0000', '#1c2547', '#e6e3d9']) for (const m of [k.wood(c), k.cloth(c), k.leather(c)] as Any[]) { const deep = m.patternDeep.toArray(), lift = m.patternLift.toArray(); for (let i = 0; i < 3; i++) assert.ok(deep[i] >= 0 && deep[i] <= 1.2 && lift[i] >= 1 && lift[i] < 1.8, `${c}: ${deep} ${lift}`); }
   });
 
   test('lie in the hands of men and women: palm and fingers on them, none in them', async () => {

@@ -63,6 +63,14 @@ export function boxTruck(r, far) {
   r.points.cam_cabin = [0, r.points.eye_driver?.[1] ?? 1.6, -0.12];
 }
 
+/** What the van's download has not: a bench for three behind its side doors, on a steel frame. */
+export function bench(r) {
+  const k = new Kit(r.tris), vinyl = flat('vinyl', '#7c7a73', 0.6), steel = flat('steel', '#2b2b2a', 0.5), dark = flat('dark', '#111110', 0.85), y0 = 0.626, lean = (p) => { const y = p[1] - 0.98, c = Math.cos(0.24), n = Math.sin(0.24); return [p[0], 0.98 + y * c - p[2] * n, 0.645 + y * n + p[2] * c]; };
+  for (const x of [-0.66, 0.62]) { for (const z of [0.22, 0.6]) { k.box([x, y0, z], [x + 0.04, 0.87, z + 0.04], steel, 'interior', 0.004); k.box([x - 0.02, y0, z - 0.02], [x + 0.06, y0 + 0.008, z + 0.06], steel, 'interior', 0.002); } k.box([x, 0.845, 0.2], [x + 0.04, 0.875, 0.7], steel, 'interior', 0.004); } for (const z of [0.21, 0.61]) k.box([-0.72, 0.85, z], [0.72, 0.88, z + 0.035], steel, 'interior', 0.004); k.box([-0.71, 0.872, 0.2], [0.71, 0.885, 0.66], dark, 'interior', 0.003);
+  for (const [a, b] of [[-0.745, -0.252], [-0.248, 0.248], [0.252, 0.745]]) { k.soft([a, 0.87, 0.155], [b, 1.012, 0.69], vinyl, 'interior', 6, 28, 10); k.soft([a, 0.95, 0], [b, 1.5, 0.115], vinyl, 'interior', 6, 28, 12, lean); } k.soft([-0.75, 0.98, 0.095], [0.75, 1.47, 0.13], dark, 'interior', 12, 20, 6, lean); // its back is a sheet of black board
+  for (const x of [-0.24, 0.24]) k.box([x - 0.012, 0.99, 0.6], [x + 0.012, 1.06, 0.63], dark, 'interior', 0.004); // buckles
+}
+
 const ORIGIN = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], move = (p, tilt = 0) => { const c = Math.cos(tilt), s = Math.sin(tilt); return [1, 0, 0, 0, 0, c, s, 0, 0, -s, c, 0, ...p, 1]; };
 /** A tyre with blocks on it and a pressed steel rim, axle along x. */
 function wheel(k, c, R, w, node, tread, low, rimMat) {

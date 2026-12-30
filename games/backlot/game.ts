@@ -5,6 +5,7 @@ import { searchMoves, understand } from 'gecam/people/moves/search.ts';
 import { Director, type Live, words } from './director.ts';
 import { NEEDS } from './kit.ts';
 import { type Lot, lot, PLAN, type SetName } from './lot.ts';
+import { passers } from './passers.ts';
 import { programmes } from './programme.ts';
 import { audience } from './scenes/standing.ts';
 import { Shots, WISHES } from './shots.ts';
@@ -28,8 +29,9 @@ export default game({
     const l = yield* lot(g, g.args.only ? { only: g.args.only.split('+') as SetName[] } : {}), all = g.args.empty ? {} : programmes(l).all, from = g.args.at ? l.spots[g.args.at] : undefined, d = new Director(g, l, all), first = Object.values(l.sets)[0]!, s: State = { l, d, shots: new Shots(g, d), slow: false, sheet: false, slate: null, takes: 0, ducks: new Set(), said: new Set(), wrapped: false, quiet: false, tour: null };
     understand((g as unknown as { assets: { get(id: string): Meaning } }).assets.get('word_meanings')); if (l.sets.stand) audience(g, l); // ninety people who are paid to be amazed
     const wish = g.args.move ? d.where(g.args.move) : g.args.spot && all[g.args.spot] ? { spot: g.args.spot, scene: g.args.scene ? Math.max(0, all[g.args.spot]!.scenes.findIndex((x) => x.title.toLowerCase().includes(g.args.scene!.toLowerCase()))) : 0 } : null;
-    if (wish) { const p = l.spots[wish.spot]!; d.only = wish.spot; g.player.walk({ at: p.view, facing: p.look }); if (g.args.move || g.args.scene) (d.programmes as Record<string, unknown>)[wish.spot] = { ...all[wish.spot]!, scenes: [all[wish.spot]!.scenes[wish.scene]!] }; }
+    if (wish) { const p = l.spots[wish.spot]!; d.only = wish.spot; g.player.walk({ at: p.view, facing: p.look }); eyes(g, p.view, p.look); if (g.args.move || g.args.scene) (d.programmes as Record<string, unknown>)[wish.spot] = { ...all[wish.spot]!, scenes: [all[wish.spot]!.scenes[wish.scene]!] }; }
     else g.player.walk({ at: from?.view ?? (g.args.only ? first.entry : l.start), facing: from?.look ?? (g.args.only ? first.facing : l.facing) });
+    if (l.sets.street && !g.args.empty && !d.only) { passers(g, l); d.most = 10; } // three of the twelve who may be about at once
     for (const m of g.saved.get('tape', '').split(' ')) if (MOVES[m]) d.filmed.add(m);
     g.cam.held('hand'); g.cam.stamp('camcorder'); g.sound.ambience('amb_city_day');
     d.on = (what, live, moves) => { if (what === 'action') s.slate = { title: live.take.scene.title, code: live.take.scene.code ?? '', take: live.take.n }; if (what === 'taken') taken(g, s, moves); };
@@ -87,4 +89,6 @@ function* sheet(g: Game, s: State): Generator<any, void, any> {
   const w = shown.get(name)!, p = l.spots[w.spot]!; s.said.add(p.set); go(g, p.view, p.look); d.next(d.live.get(w.spot) ?? d.dress(w.spot), w.scene);
 }
 /** There, with a cut. */
-function go(g: Game, at: THREE.Vector3, facing: number | THREE.Vector3): void { (g.player as any).warp(at, typeof facing === 'number' ? facing : g.world.heading(facing, at)); }
+function go(g: Game, at: THREE.Vector3, facing: number | THREE.Vector3): void { (g.player as any).warp(at, typeof facing === 'number' ? facing : g.world.heading(facing, at)); if (typeof facing !== 'number') eyes(g, at, facing); }
+/** Looks up or down to it as well: whoever lies on the ground is in the picture. */
+function eyes(g: Game, at: THREE.Vector3, to: THREE.Vector3): void { (g.player as any).pitch = (Math.atan2(to.y - at.y - 1.62, Math.hypot(to.x - at.x, to.z - at.z)) * 180) / Math.PI; }

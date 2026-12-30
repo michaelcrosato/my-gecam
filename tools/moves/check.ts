@@ -46,7 +46,7 @@ export function tried(tries: Record<string, Partial<Move>>): void { for (const [
 /** Watches people while they move, step by step, and keeps the worst of each: jolts, sliding feet, feet in the ground, hands that miss. `begin()` before every step, `end(t)` after it. */
 export class Measure {
   readonly r: Pick<Checked, 'jolt' | 'slide' | 'sinks' | 'short'> = { jolt: { by: 0, of: '', at: 0 }, slide: { by: 0, at: 0 }, sinks: 0, short: { by: 0, of: '', at: 0 } };
-  private readonly g: any; private readonly people: readonly Person[]; private readonly P: Vector3[][][]; private readonly feet: { last: [Vector3, Vector3]; slid: number[] }[][]; private readonly rest: number[][][]; private readonly short = new Map<string, { n: number; least: number }>(); private n = 0;
+  private readonly g: any; private readonly people: readonly Person[]; private readonly P: Vector3[][][]; private readonly feet: { last: [Vector3, Vector3]; slid: number[] }[][]; private readonly rest: number[][][]; private readonly short = new Map<string, { n: number; least: number }>(); private n = 0; private readonly was: Vector3[] = [];
   constructor(g: any, people: readonly Person[]) {
     this.g = g; this.people = people; const low = new Vector3(); this.P = people.map(() => Object.keys(JOINTS).map(() => [new Vector3(), new Vector3(), new Vector3()])); this.feet = people.map(() => SIDES.map(() => ({ last: [new Vector3(), new Vector3()] as [Vector3, Vector3], slid: [] as number[] })));
     this.rest = people.map((p) => SIDES.map((s) => { const y = g.world.ground(p.position.x, p.position.z, p.position.y + 0.4)?.y ?? 0; return [p.body.jointAt(J[`${s}Foot`]!, low).y - y, p.body.jointAt(J[`${s}Toes`]!, low).y - y]; }));
@@ -55,7 +55,7 @@ export class Measure {
   begin(): void { asked = []; }
   /** Somebody was put somewhere else: that is no jolt. */ again(): void { this.n = 0; }
   end(t: number): void {
-    const { r, g, people, P, feet, rest, short } = this, low = new Vector3(), n = ++this.n;
+    const { r, g, people, P, feet, rest, short } = this, low = new Vector3(); people.forEach((p, i) => { const q = p.body.jointAt(J.hips!, low), was = (this.was[i] ??= q.clone()); if (was.distanceTo(q) > 0.8) this.n = 0; was.copy(q); }); const n = ++this.n; // who appears and vanishes has not leapt there
     const now = new Set<string>(); for (const a of asked ?? []) { const i = people.findIndex((p) => p.body === a.b); if (i < 0) continue; const key = `${i} ${a.side}`; now.add(key); const s = short.get(key) ?? { n: 0, least: 1e9 }; s.n++; s.least = Math.min(s.least, a.miss); short.set(key, s); if (s.n >= 12 && s.least > r.short.by) r.short = { by: s.least, of: `${this.name(i)}${a.side} hand`, at: t }; if (a.miss < 1) s.n = 0, s.least = 1e9; } for (const key of [...short.keys()]) if (!now.has(key)) short.delete(key); asked = null;
     people.forEach((p, i) => {
       if (p.body.limp) return;

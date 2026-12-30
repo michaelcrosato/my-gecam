@@ -4,6 +4,8 @@ import { set } from './kinds.ts';
 const turn = (to: string): readonly [string, string] => [`going_turn_${to}`, `going_turn_${to}_f`];
 
 /** Getting about: every way to walk and to run, setting off, turning, stopping, over things, under them and down from them, stairs, following somebody. */
+/** How a fist holds what stands upright in it. */
+const PUMP = { palm: [-1, 0, 0.1], fingers: [0.05, 0.1, 1], elbow: [0.5, -0.9, 0] } as const;
 export const GOING = set('going', {
   walk: { gait: 'normal', m: 'm_walk_neutral', f: 'f_walk_neutral', about: 'walks somewhere, round what is in the way', also: 'go move travel destination path navigate stride step pedestrian', order: true, code: 'joe.goTo([0, 6])', after: 'stand look_around knock sit' },
   stroll: { gait: 'stroll', m: 'm_walk_stroll_01', f: 'going_stroll_f', about: 'strolls, in no hurry', also: 'saunter amble slow leisurely sunday walk window shopping', code: "joe.gait('stroll'); joe.goTo([0, 6])" },
@@ -141,6 +143,8 @@ export const GOING = set('going', {
   step_sideways: { about: 'steps to the side without turning', also: 'sidestep strafe aside shuffle move over', order: true, code: 'joe.goTo([1.6, 0], { facing: [0, 9] })' },
   stairs: { about: 'goes up the stairs and down again', also: 'staircase steps upstairs downstairs climb going floor', needs: 'stairs', order: true, code: 'yield joe.goTo(stairs.top); yield joe.goTo(stairs.foot)' },
   follow: { about: 'follows somebody and keeps up with him', also: 'accompany escort companion dog tail behind walk stay close', needs: 'partner', order: true, code: 'joe.follow(june, { distance: 1.2 }); june.goTo([0, -7])', after: 'talk' },
+  run_look_back: { about: 'runs away and looks back over his shoulder as he runs: is he still there?', also: 'chase pursued escape glance behind sprint thief hunted jogging', order: true, code: "joe.goTo([0, 11], { run: true }); yield 1; joe.act('look_over_shoulder')", before: 'flee', after: 'hide catch_breath' },
+  protest: { upper: true, loops: true, thing: 'protest_sign', about: 'holds a sign over his head and pumps it up and down, walking or standing, as one does it who wants something and is not alone', also: 'demonstration strike picket rally placard march slogan union activist chant', code: "joe.act('protest', { seconds: 9 }); joe.goTo([0, 5])", keys: { seconds: 2.7, round: [0.6, 1.7], right: [[0.6, [0.16, 0.12, 0.5], 'fist', PUMP], [1.1, [0.2, 0.52, 0.42], 'fist', PUMP], [1.7, [0.16, 0.12, 0.5], 'fist', PUMP], [2.5, null]], trunk: [[0.6, 2], [1.1, -4, 0, 3], [1.7, 2], [2.5, 0]], head: [[0.6, 2], [1.1, -5], [1.7, 2], [2.5, 0]] }, before: 'raise_hand', after: 'shake_fist' },
   flee: { about: 'runs away from something', also: 'escape panic terror get scared bolt monster', order: true, code: 'joe.flee([0, 3], { until: 9 })', before: 'startle', after: 'hide breathe' },
   pace: { m: 'going_pace', f: 'going_pace_f', travels: true, loops: true, about: 'waits and paces up and down', also: 'pacing nervous waiting impatient hospital worry back forth expectant father', before: 'wait', after: 'wait' },
 });

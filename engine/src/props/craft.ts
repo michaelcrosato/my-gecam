@@ -15,7 +15,7 @@ export const MOST = 0.88;
  * that was asked for is the colour of the skin itself, never more than white: the rays, which know no nodes and in a large place no pictures, take just that for the light it throws on what is around it.
  */
 const PATTERNS = { plywood: { high: 0.1983, mean: 0.1342, apart: [0.86, 1, 1.18] }, fabric_linen: { high: 0.417, mean: 0.396, apart: [1, 1, 1] }, leather_brown: { high: 0.0555, mean: 0.0371, apart: [0.88, 1, 1.1] } } as const;
-type Patterned = Mat & { pattern?: Texture | null; patternDeep?: Vector4; patternLift?: Vector3; colorNode?: unknown };
+type Patterned = Mat & { pattern?: Texture | null; patternDeep?: Vector4; patternLift?: Vector3 };
 /** A colour as it was asked for, or as bright as a thing may be. */
 const soft = (s: string): string => { const l = lit(s), over = Math.max(...l) / 0.84; return over <= 1 ? s : `#${l.map((v) => { const x = v / over; return Math.round(255 * (x <= 0.0031308 ? x * 12.92 : 1.055 * x ** (1 / 2.4) - 0.055)).toString(16).padStart(2, '0'); }).join('')}`; };
 const { dot, float, materialColor, materialReference, max, min, vec3, vec4 } = TSL as unknown as Record<string, any>, drawnOver = new WeakMap<object, unknown>(), PLAIN = {};
@@ -65,7 +65,7 @@ export class Craft extends Builder {
   private tile(id: keyof typeof PATTERNS, c: string, f: Finish, wear: number, size: number): Mat {
     if (!this.look.has(id)) return this.paint(c, { rough: f.rough, twoSided: f.twoSided }); const m = this.look.tile(id, { ...this.o(f, wear), own: `thing ${c}` }) as Patterned; if (m.patternLift) return m;
     const w = lit(soft(c)), { high, mean, apart } = PATTERNS[id], dark = 1 - mean / high, k = Math.min(1, ...w.map((v, i) => (1 - v / MOST) / (apart[i]! * dark))); // the brighter the colour, the fainter its pattern: its brightest spot stays below MOST
-    m.color.setRGB(w[0], w[1], w[2]); m.patternDeep = new Vector4(k * apart[0], k * apart[1], k * apart[2], 1 / high); m.patternLift = new Vector3(...apart.map((a) => 1 / (1 - k * a * dark))); if (m.map) { m.pattern = m.map; m.map = null; m.colorNode = drawn(m.colorNode); m.needsUpdate = true; } return this.fine(m, size);
+    m.color.setRGB(w[0], w[1], w[2]); m.patternDeep = new Vector4(k * apart[0], k * apart[1], k * apart[2], 1 / high); m.patternLift = new Vector3(...apart.map((a) => 1 / (1 - k * a * dark))); if (m.map) { m.pattern = m.map; m.map = null; m.colorNode = drawn(m.colorNode) as Mat['colorNode' & keyof Mat]; m.needsUpdate = true; } return this.fine(m, size);
   }
   /** Real grain, along x of what is drawn, or along the bar. */
   wood(c = '#c49a64', o: Finish = {}): Mat { return this.tile('plywood', c, { rough: 0.55, metres: 0.7, ...o }, 1, 0.6); }

@@ -13,7 +13,7 @@ import { floor, run, sit, stage, type Stage } from './vehicles-lab.ts';
 const FOUR = 'driver passenger back_left back_right', OPENS: Record<string, string> = {
   sedan_us: `${FOUR} boot bonnet`, sedan_us_old: `${FOUR} boot bonnet`, wagon_us: `${FOUR} boot bonnet`, police_us: `${FOUR} boot bonnet`, taxi_us: `${FOUR} boot bonnet`, van_us: `${FOUR} boot boot_other bonnet`, pickup_us: 'driver passenger boot bonnet', truck_box: 'driver passenger', ambulance_us: `${FOUR} boot boot_other bonnet`, fire_engine: 'driver passenger',
   sedan_jp: `${FOUR} boot bonnet`, coupe_jp: 'driver passenger boot bonnet', gt_jp: 'driver passenger boot bonnet', fastback_jp: 'driver passenger boot bonnet', police_jp: `${FOUR} boot bonnet`, taxi_jp: `${FOUR} boot bonnet`, truck_jp: 'driver passenger boot boot_other', sedan_eu: `${FOUR} boot bonnet`, hatch_eu: 'driver passenger boot bonnet', compact_eu: 'driver passenger boot bonnet', touring_car: 'driver passenger boot bonnet',
-  stock_car: '', jeep_army: '', carrier_army: '', bus_city: '', motorcycle: '',
+  stock_car: '', jeep_army: '', carrier_army: '', bus_city: '', motorcycle: '', golf_cart: '',
 }, CARS = Object.keys(OPENS).filter((k) => OPENS[k]), models = new Map<string, Map<string, BufferGeometry>>(); for (const id of CARS) models.set(id, await shapes(id));
 const leavesOf = (id: string): LeafData[] => index[id].data.doors.leaves, sided = (l: LeafData): boolean => !/^bo/.test(l.name), hit = { t: 0, tri: 0, nx: 0, ny: 0, nz: 0 };
 /** One mesh out of many, for rays. */
@@ -48,6 +48,18 @@ describe('what opens, and where one takes hold of it', () => {
       for (const f of q.feet) assert.ok(Math.abs(f[1] - S.floor) < 0.12 && f[2] < q.front && f[2] > q.front - 0.4, `${at}: a foot at ${f}`); assert.ok(q.feet[0][0] < q.feet[1][0]); if (d.name === 'driver') assert.ok(Math.abs(q.at[0] - index[id].data.points.eye_driver[0]) < 0.02);
       const inner = melted([models.get(id)!.get('cabin')]); assert.ok(inner.ray(q.at[0], q.at[1] + 0.2, q.at[2], 0, -1, 0, 1, hit) && Math.abs(hit.t - 0.2) < 0.012, `${at}: no cushion at ${q.at}`);
     }
+  });
+});
+
+describe('where nothing opens and one gets in all the same', () => {
+  const g = stage(), open = ['golf_cart', 'jeep_army']; test('doors with a seat behind them are ways in, and so are the open sides of a cart and a jeep', async () => {
+    const names = (id: string): string => (g.vehicles.add(id, { at: [g.vehicles.all.length * 14, 0], parked: true }) as Car).ways.map((w) => w.name).join(' '); for (const id of open) assert.equal(names(id), 'driver passenger', id); assert.equal(names('van_us'), 'driver passenger back_left back_right'); assert.equal(names('pickup_us'), 'driver passenger'); for (const id of ['stock_car', 'carrier_army', 'motorcycle']) assert.equal(names(id), '', id);
+  });
+  test('floor, seat and post are where they are said to be', async () => {
+    for (const id of open) { const P = await shapes(id), all = melted(['paint', 'shell', 'cabin'].map((k) => P.get(k))), down = (x: number, y: number, z: number): number => (all.ray(x, y, z, 0, -1, 0, 3, hit) ? y - hit.t : -1), D = index[id].data; for (const w of D.doors.gaps) {
+      const at = `${id} ${w.name}`, [y, x, inner, floor, front, back] = w.sill, s = Math.sign(x), q = w.seat; assert.equal(s, w.name === 'driver' ? -1 : 1); assert.ok(back - front > 0.45 && w.way > front + 0.1 && w.way < back - 0.1, `${at}: one goes in at ${w.way}`); assert.ok(Math.abs(down(inner - s * 0.12, y + 0.3, w.way) - floor) < 0.02, `${at}: the floor is at ${down(inner - s * 0.12, y + 0.3, w.way).toFixed(3)}`); assert.ok(Math.abs(down(q.at[0], q.at[1] + 0.3, q.at[2]) - q.at[1]) < 0.02, `${at}: the seat is at ${down(q.at[0], q.at[1] + 0.3, q.at[2]).toFixed(3)}`);
+      for (const f of q.feet) assert.ok(Math.abs(down(f[0], f[1] + 0.2, f[2]) - f[1]) < 0.02, `${at}: under a foot it is ${down(f[0], f[1] + 0.2, f[2]).toFixed(3)}`); for (const k of [0.15, 0.5, 0.85]) { const [a, b] = w.hold, p = [0, 1, 2].map((d) => a[d] + (b[d] - a[d]) * k); assert.ok(all.ray(p[0]! + s * 0.3, p[1]!, p[2]!, -s, 0, 0, 0.6, hit) && Math.abs(hit.t - 0.3) < 0.04, `${at}: no post at ${p.map((v) => v.toFixed(2))}`); } if (w.roof) assert.ok(!all.ray(s * 1.5, w.roof[0] - 0.05, w.way, -s, 0, 0, 1.4, hit), `${at}: something hangs from the roof`);
+    } }
   });
 });
 

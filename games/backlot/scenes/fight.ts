@@ -198,8 +198,8 @@ function* looks(t: Take, duck: THREE.Object3D, at: THREE.Vector3, seconds = 0.7)
   const bill = duck.getObjectByName('tip')?.position ?? new THREE.Vector3(1, 0, 0), from = duck.rotation.y; let by = Math.atan2(at.x - duck.position.x, at.z - duck.position.z) - Math.atan2(bill.x, bill.z) - from; by = Math.atan2(Math.sin(by), Math.cos(by)); t.g.sound.contact('scrape', 'wood', duck.position, 0.4); for (let s = 0; s < seconds; s += 1 / 60) { const f = Math.min(1, s / seconds); duck.rotation.y = from + by * f * f * (3 - 2 * f); yield; } duck.rotation.y = from + by;
 }
 const DUCK: Scene = scene({
-  title: 'Somebody is watching', moves: 'fire_once aim look_at', people: 1, cast: ['police_blue_shirt'], marks: [[0.28, 0.05, 0]], most: 46, code: "joe.aimAt(target); yield joe.act('fire_once')",
-  ready(t) { const top = t.with.table.position.y - t.spot.at.y; const duck = thing(t, 'duck', 'duck_decoy', t.at(-0.4, 0.8, top)); const o = looks(t, duck, t.with.target.position, 0.01); while (!o.next().done); },
+  title: 'Somebody is watching', moves: 'fire_once aim look_at', people: 1, cast: ['police_blue_shirt'], marks: [[-0.5, 0.12, 0]], most: 46, code: "joe.aimAt(target); yield joe.act('fire_once')",
+  ready(t) { const top = t.with.table.position.y - t.spot.at.y; const duck = thing(t, 'duck', 'duck_decoy', t.at(-1.06, 0.77, top)); const o = looks(t, duck, t.with.target.position, 0.01); while (!o.next().done); },
   *play(t) {
     const { a } = t, { target } = t.with, { duck } = t.keep, me = t.g.player as any, ahead = target.position as THREE.Vector3, shot = function* (): Generator<any, void, any> { a.aimAt(ahead); yield 1.2; a.act('fire_once'); yield 0.12; t.g.sound.play('shot_pistol' as any, { at: a.position } as any); yield 1; };
     a.hold('pistol' as any); yield* shot(); yield* shot(); a.aimAt(null); a.lookAt(null); yield 0.6; yield* looks(t, duck, a.position); yield 0.8; a.lookAt(duck.position); yield 1.6; // it does not stir

@@ -1,7 +1,7 @@
 // Every road vehicle of the library: which model it is made from, what an agent reads about it, and how it drives.
 // The numbers under `drive` describe a real vehicle of that kind and time; `real` is what road tests of it measured, and tests/vehicles.test.ts
 // checks that ours does the same. Units: kg, m, kW, Nm, rpm, km/h, seconds; `grip` is the tyres' best g on dry asphalt; `front` = share of weight.
-import { bike, boxTruck, carrier, cart, jeep } from './shapes.mjs';
+import { bench, bike, boxTruck, carrier, cart, jeep } from './shapes.mjs';
 
 const DZ = { licence: 'CC-BY-4.0', author: 'Daniel Zhabotinsky' }, OWN = { licence: 'CC0-1.0', author: 'made for this library', source: 'library/make/vehicles/cargen.py' }, sk = (id) => ({ ...DZ, source: `https://sketchfab.com/3d-models/${id}` });
 /** `drive` with the usual values filled in; everything can be overridden. */
@@ -36,7 +36,7 @@ export const VEHICLES = {
     data: { town: { z: 0.78, y: 0.66, w: 0.7, h: 0.085, ink: '#141416' }, plate: 'us', sign: 'taxi', drive: car({ mass: 1790, kw: 82, at: 4000, nm: 258, nmAt: 2000, red: 4400, gears: [2.46, 1.46, 1], final: 3.31, auto: true, shift: 0.65, grip: 0.59, front: 0.54, cg: 0.62, ride: [1.05, 1.2], damp: 0.2, cda: 1.24, brakes: 0.9, bite: 1.15, sound: 'police8', real: { t: 18.0, top: 146, stop: 57, g: 0.65 } }) } },
   taxi_jp: { from: 'taxi_jp', ...OWN, about: 'Tokyo taxi around 1990: yellow with a green band, lit roof sign, right-hand drive (4.7 m)', tags: ['car', 'taxi', 'japanese', 'tokyo', 'city', '80s', '90s'],
     data: { town: { z: 0.62, y: 0.8, w: 0.62, h: 0.085, ink: '#141416' }, plate: 'jp', sign: 'taxi', drive: car({ mass: 1420, kw: 58, at: 4400, nm: 157, nmAt: 2400, red: 5200, gears: [3.93, 2.33, 1.45, 1], final: 3.85, grip: 0.67, front: 0.55, ride: [1.15, 1.3], damp: 0.25, cda: 1.01, brakes: 0.95, bite: 1.17, sound: 'family4', real: { t: 17.5, top: 148, stop: 50, g: 0.71 } }) } },
-  van_us: { from: 'dz_van_us75', ...sk('09d718c9cf72401b8534d265a06a803f'), about: 'American full-size van, 1975 to 1990: tradesmen, bands, kidnappers, TV crews (4.9 m)', tags: ['van', 'american', '70s', '80s', 'delivery', 'crew'],
+  van_us: { from: 'dz_van_us75', build: bench, ...sk('09d718c9cf72401b8534d265a06a803f'), about: 'American full-size van, 1975 to 1990, sliding doors on both sides, a bench behind them and an empty hold: tradesmen, bands, kidnappers, TV crews (4.9 m)', tags: ['van', 'american', '70s', '80s', 'delivery', 'crew'],
     data: { plate: 'us', colors: 'van', drive: car({ mass: 2150, kw: 116, at: 3800, nm: 366, nmAt: 2400, red: 4600, gears: [2.48, 1.48, 1], final: 3.3, auto: true, shift: 0.6, grip: 0.57, front: 0.54, cg: 0.78, ride: [1.25, 1.4], damp: 0.25, roll: 0.55, cda: 1.48, brakes: 0.88, bite: 1.17, sound: 'police8', real: { t: 14.0, top: 154, stop: 59, g: 0.62 } }) } },
   pickup_us: { from: 'dz_pickup_90', ...sk('6c48c94be8974dc7a5932f697c0ba68f'), about: 'Light four-wheel-drive pickup around 1990 with roll bar: farms, back roads, militia (5.3 m)', tags: ['truck', 'pickup', 'farm', 'country', 'american', '90s', 'offroad'],
     data: { plate: 'us', colors: 'us', drive: car({ mass: 1760, kw: 112, at: 4800, nm: 244, nmAt: 3400, red: 5400, gears: [3.95, 2.14, 1.38, 1, 0.8], final: 3.73, grip: 0.65, front: 0.57, cg: 0.72, ride: [1.45, 1.65], damp: 0.27, travel: 0.14, roll: 0.55, cda: 1.7, brakes: 0.92, bite: 1.11, sound: 'police8', real: { t: 12.4, top: 158, stop: 54, g: 0.68 } }) } },

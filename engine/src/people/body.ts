@@ -250,7 +250,7 @@ export class Body {
   /** He is in the middle of a step, all of him. */ strides(): void { this.walk = 1; }
   private legYaw = 0; private legSpin = 0; private strode = false; private rise = 0;
   private feet: Foot[];
-  private sink = 0;
+  private sink = 0; /** And how fast that changes: hips have weight, from one stair to the next as well. */ private heave = 0;
   private headYaw = 0; private headPitch = 0; private bodyYaw = 0; private eyeYaw = 0; private eyePitch = 0; private gazeW = 0; /** How much of the recording's own turning of the head gives way to what he looks at. */ private ownW = 1;
   private breath: number;
   private breathRate: number;
@@ -599,7 +599,7 @@ export class Body {
       want.push({ x: gx, y: f.y, z: gz, yaw: f.oyaw, lift });
     }
     // As he walks his hips go by the leg that carries him, not by the one that is still a stair below, or he would climb with his knees bent; how far down they have to come for both to reach is seen to below.
-    if (!walking) this.sink += (sink - this.sink) * ease(13, dt); else if (carried > 0) this.sink += (sink / carried - this.sink) * ease(11, dt);
+    if (!walking) this.sink += (sink - this.sink) * ease(13, dt); else { const k = 14, h = Math.min(dt, 0.05); this.heave += (carried > 0 ? (sink / carried - this.sink) * k * k - this.heave * 2 * k : -this.heave * k) * h; this.sink += this.heave * h; } if (!walking) this.heave = 0;
     let flat = 0; const floor = (x: number, z: number): number => { if (!this.ground) return 0; const u = x * sw, v = z * sw, g = this.ground(X + u * c + v * s, Z - u * s + v * c, Y).y - Y; return Math.abs(g) < 0.5 ? g / sh : 0; };
     if (lying && !this.wheel) { // the lowest part of the body rests on the ground, whatever the ground is like there; of somebody who lies flat, back or belly
       this.rolled += ((this.rolls ? 1 : 0) - this.rolled) * ease(9, dt); flat = this.limp ? 0 : (1 - this.rolled) * flatness(sk) * smooth((0.36 - P[J.hips * 3 + 1] / this.proto.hip) / 0.12) * smooth((0.5 - P[J.upperChest * 3 + 1] / this.proto.hip) / 0.2) /* who squats and bends over has a level back as well */; /* the ground gets hold of him as he comes down to it, not all at once */ let gap = 1e9; if (flat < 1) for (const [j, r] of REST) { const x = P[j * 3], z = P[j * 3 + 2], h = P[j * 3 + 1] - r; gap = Math.min(gap, (h - (h < 0.25 ? floor(x, z) : 0)) * sh); } if (flat > 0) { level(sk, this.proto, floor, flat); const own = clearance(sk, this.proto, floor) * sh; gap = flat < 1 ? gap + (own - gap) * flat : own; }

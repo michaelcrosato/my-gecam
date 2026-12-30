@@ -22,10 +22,11 @@ interface Hands {
 }
 const RAD = Math.PI / 180, r = [0, 0, 0], a = new Vector3(), b = new Vector3(), half = (d: number): number => ((((d + 180) % 360) + 360) % 360) - 180, clamp = (x: number, lo: number, hi: number): number => (x < lo ? lo : x > hi ? hi : x);
 
-/** A thing's size and middle in the directions it is turned by. */
-export function boxOf(o: Object3D): { x: number; z: number; y: number; top: number; wide: number; deep: number; yaw: number } {
+/** A thing's size and middle in the directions it is turned by. A mark without a shape of its own says in `userData.size` how wide, high and deep that is what lies behind it; it stands at its foot, or at the upper edge: whichever fits the floor. */
+export function boxOf(o: Object3D, floor = 0): { x: number; z: number; y: number; top: number; wide: number; deep: number; yaw: number } {
   o.updateWorldMatrix(true, true); const e = o.matrixWorld.elements, yaw = Math.atan2(-e[2]!, e[0]!), c = Math.cos(yaw), s = Math.sin(yaw), X = e[12]!, Z = e[14]!, lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
   o.traverseVisible((m) => { const g = (m as Mesh).isMesh ? (m as Mesh).geometry : null; if (!g) return; if (!g.boundingBox) g.computeBoundingBox(); const q = g.boundingBox!; for (let i = 0; i < 8; i++) { a.set(i & 1 ? q.max.x : q.min.x, i & 2 ? q.max.y : q.min.y, i & 4 ? q.max.z : q.min.z).applyMatrix4(m.matrixWorld); const x = a.x - X, z = a.z - Z; [x * c - z * s, a.y, x * s + z * c].forEach((v, k) => { lo[k] = Math.min(lo[k]!, v); hi[k] = Math.max(hi[k]!, v); }); } });
+  const size = o.userData.size as readonly number[] | undefined; if (hi[1]! < lo[1]! && size) { const y = e[13]!, [W, H, D] = size as [number, number, number], foot = Math.abs(y - floor) < Math.abs(y - H - floor) ? y : y - H; lo[0] = -W / 2; hi[0] = W / 2; lo[1] = foot; hi[1] = foot + H; lo[2] = -D; hi[2] = 0; }
   const u = (lo[0]! + hi[0]!) / 2, v = (lo[2]! + hi[2]!) / 2; return { x: X + u * c + v * s, z: Z - u * s + v * c, y: lo[1]!, top: hi[1]!, wide: hi[0]! - lo[0]!, deep: hi[2]! - lo[2]!, yaw };
 }
 /** How far the ground he goes by is above the floor at this second. */
@@ -57,7 +58,7 @@ export class Crossing {
       const way = ahead < 0 ? -1 : 1, s = Math.sin(p.heading * RAD) * way, c = -Math.cos(p.heading * RAD) * way; for (let l = 0.1; l < 3; l += 0.05) { const y = w.ground(me.x + s * l, me.z + c * l, floor + 0.3).y; if (floor - y < 0.2) continue; const high = floor - w.ground(me.x + s * (l + 0.35), me.z + c * (l + 0.35), floor + 0.3).y; if (o.high && (high < o.high[0] || high > o.high[1])) return `it goes ${high.toFixed(2)} m down there, and this is for ${o.high.join(' to ')} m`; const far = Math.abs(ahead) * k; let t = 0; if (l < far) for (; t < clip.seconds * 0.6; t += 1 / 60) { clip.root(t, clip.hip, r); if (Math.abs(r[1]!) * k >= far - l) break; } // so near the edge already: he leaves out the steps up to it
         return { from: new Vector3(me.x + s * (l - far), floor, me.z + c * (l - far)), h: p.heading, high, base: floor - high, t }; } return 'no edge is before him within 3 m';
     }
-    const B = on && (on as Object3D).isObject3D ? boxOf(on as Object3D) : on ? { x: (on as Vector3).x, z: (on as Vector3).z, y: (on as Vector3).y, top: (on as Vector3).y + o.size[1], wide: o.size[0], deep: o.size[2], yaw: -p.heading * RAD } : null; if (!B) return 'over what?';
+    const B = on && (on as Object3D).isObject3D ? boxOf(on as Object3D, floor) : on ? { x: (on as Vector3).x, z: (on as Vector3).z, y: (on as Vector3).y, top: (on as Vector3).y + o.size[1], wide: o.size[0], deep: o.size[2], yaw: -p.heading * RAD } : null; if (!B) return 'over what?';
     let high = B.top - floor; if (o.under) { const u = w.ray(a.set(B.x, floor + 0.12, B.z), UP, 3, { people: false }); high = u ? u.distance + 0.12 : B.y - floor > 0.5 ? B.y - floor : 3; } // of a barrier with posts only the bar counts
     if (o.high && (high < o.high[0] || high > o.high[1])) return `it is ${high.toFixed(2)} m high, and this is for ${o.high.join(' to ')} m`;
     let best: { from: Vector3; h: number; high: number; base: number; box: ReturnType<typeof boxOf> } | null = null, least = 1e9, why = 'there is no room before it or behind it'; const T = motionOf(clip), out = T.far * k; let past = 0; for (let t = 0; t < clip.seconds; t += 0.05) { clip.root(t, clip.hip, r); if (r[1]! >= ahead) { past = r[0]! * k; break; } } // metres to his left where he crosses it: hardly anybody goes quite straight

@@ -241,11 +241,11 @@ const PENALTY: Scene = {
 };
 /** He has seen how it goes, and he has the shoes for it. */
 const DID_IT_MOVE: Scene = {
-  title: 'Did it move?', moves: 'wall_flip dust_hands rub_hands knocked_back help_up_floor', people: 2, cast: ['man_red_top', 'woman_short_blond'], marks: [[1.3, 1.5, -40], [0, 0.4, 0]], most: 50, code: "yield joe.act('wall_flip', { on: wall })",
+  title: 'Did it move?', moves: 'wall_flip dust_hands rub_hands fall help_up_floor', people: 2, cast: ['man_red_top', 'woman_short_blond'], marks: [[1.3, 1.5, -40], [0, 0.4, 0]], most: 50, code: "yield joe.act('wall_flip', { on: wall })",
   ready(t) { empty(t); },
   *play(t) {
     const { a, b } = t, wall = place(t.with.wall).setY(t.spot.at.y); a.lookAt(b); yield b.act('wall_flip', { on: t.at(0, 4.02) }); b.act('dust_hands'); yield 1.4; b.lookAt(a); yield b.face(a.position); yield a.say('Is that all?'); a.lookAt(wall); const x = b.goTo(t.at(-1.9, 2.0), { near: 0.2 }); yield a.goTo(t.at(0.4, -0.2), { near: 0.15 }); yield a.face(wall); a.act('rub_hands'); yield 1.9; a.stop(); yield x; b.face(t.at(0.3, 3.2)); b.lookAt(a);
-    yield a.goTo(t.at(0.35, 3.42), { run: true, near: 0.15 }); sound(t).play('body_fall', { at: t.at(0.3, 3.9, 1) }); a.act('knocked_back'); yield 2.6; a.lookAt(wall); yield 0.9; a.lookAt(b); yield a.say('Did it move?'); yield b.goTo(a, { near: 1.0 }); yield b.say('Not much.'); yield b.act('help_up_floor', { with: a }); a.lookAt(null); b.lookAt(null);
+    yield a.goTo(t.at(0.35, 3.42), { run: true, near: 0.15 }); sound(t).play('body_fall', { at: t.at(0.3, 3.9, 1) }); a.act('fall'); yield 2.4; yield b.goTo(a, { near: 1.0 }); b.lookAt(a); a.lookAt(b); yield a.say('Did it move?'); yield 0.6; yield b.say('Not much.'); yield 0.5; yield b.act('help_up_floor', { with: a }); a.lookAt(null); b.lookAt(null);
   },
 };
 /** One step back after every throw. */

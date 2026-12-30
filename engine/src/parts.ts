@@ -13,7 +13,7 @@ import { SkyPart } from './world/sky.ts';
 import { World } from './world/index.ts';
 
 /** Answers nothing and does nothing: in packed games it takes the place of parts the game never touches. */
-export const quiet = () => class { constructor() { const no: any = new Proxy(function () {}, { get: (_, k) => (k === 'done' ? true : k === 'level' ? 0 : typeof k === 'symbol' || k === 'step' || k === 'frame' || k === 'end' ? undefined : no), apply: () => no, set: () => true }); return no; } };
+export const quiet = () => class { constructor() { const no: any = new Proxy(function () {}, { get: (_, k) => (k === 'done' ? true : k === 'level' ? 0 : k === Symbol.toPrimitive ? () => NaN : typeof k === 'symbol' || k === 'step' || k === 'frame' || k === 'end' ? undefined : no), apply: () => no, set: () => true }); return no; } };
 
 /** The class behind each `g.<name>`. The packer (tools/lib/bundle.mjs) rewrites this list: one part per entry, please. */
 export const PARTS = {

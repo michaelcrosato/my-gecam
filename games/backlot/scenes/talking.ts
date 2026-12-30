@@ -91,10 +91,10 @@ const ROOM_FOR_TWO: Scene = {
 };
 /** It only wants to sleep. */
 const GOOD_NIGHT: Scene = {
-  title: 'Good night, Kevin', moves: 'lie yawn walk_ape hush', people: 2, cast: ['man_checked_shirt', 'creature_ape'], marks: [[1.0, 0.5, -80], [3.8, 3.4, 200]], most: 50, code: "yield joe.act('lie')",
+  title: 'Good night, Kevin', moves: 'lie yawn walk_ape hush', people: 2, cast: ['man_checked_shirt', 'creature_ape'], marks: [[0.45, 0.35, -80], [3.3, 4.2, 200]], most: 50, code: "yield joe.act('lie')",
   ready(t) { const l = lampBy(t, t.at(0, 3.3, 0.5), 2); if (l) l.on = true; },
   *play(t) {
-    const { a, b } = t, lamp = lampBy(t, t.at(0, 3.3, 0.5), 2); yield a.act('yawn', { speed: 1.4 }); const down = a.act('lie'); yield 2.2; yield* walks(b, 'ape', t.at(1.25, 1.65)); yield down; b.lookAt(a); yield 1.2; b.lookAt(you(t)); yield 0.6; yield b.act('hush'); b.lookAt(null); yield b.face(t.turn(-80)); yield b.act('lie'); yield 1.2; yield a.say('Good night, Kevin.'); yield 1; if (lamp) lamp.on = false; yield 2.2;
+    const { a, b } = t, lamp = lampBy(t, t.at(0, 3.3, 0.5), 2); yield a.act('yawn', { speed: 1.4 }); const down = a.act('lie'); yield 2.2; yield* walks(b, 'ape', t.at(0.95, 1.6)); yield down; b.lookAt(a); yield 1.2; b.lookAt(you(t)); yield 0.6; yield b.act('hush'); b.lookAt(null); yield b.face(t.turn(-80)); yield b.act('lie'); yield 1.2; yield a.say('Good night, Kevin.'); yield 1; if (lamp) lamp.on = false; noise(t, 'switch_light', t.at(0, 3.3, 0.5)); yield 2.2;
   },
 };
 /** Both of them have seen it. */
@@ -140,7 +140,7 @@ const GRANDMOTHER: Scene = {
 const HUNGRIER: Scene = {
   title: 'Once more, but hungrier', moves: 'charge_ape action chest_beat nod walk_ape', people: 2, cast: ['woman_leather_jacket', 'creature_ape'], marks: [[1.15, 0.35, -20], [4.2, 6.9, 145]], most: 44,
   *play(t) {
-    const { a, b } = t; a.lookAt(b); yield 0.6; void a.act('action'); yield 0.7; yield a.say('And action!'); yield 0.5; noise(t, 'creature_growl', b.position); b.gait('ape_charge'); yield b.goTo(t.at(0.2, 2.2), { near: 0.9, speed: 1.8 }); yield b.goTo(t.at(-1.05, -0.1), { near: 0.15, speed: 1.75 }); yield 0.4; b.gait(null); b.lookAt(you(t)); yield b.face(you(t)); noise(t, 'creature_growl', b.position); yield b.act('chest_beat', { seconds: 2.8 }); yield 1.2;
+    const { a, b } = t; a.lookAt(b); yield 0.6; void a.act('action'); yield 0.7; yield a.say('And action!'); yield 0.5; noise(t, 'creature_growl', b.position); b.gait('ape_charge'); yield b.goTo(t.at(0.2, 2.2), { near: 0.9, speed: 1.8 }); yield b.goTo(t.at(-1.05, -0.1), { near: 0.15, speed: 1.75 }); yield 0.4; b.gait(null); b.lookAt(you(t)); yield b.face(you(t)); yield b.act('chest_beat', { seconds: 2.8 }); yield 1.2;
     b.lookAt(a); a.lookAt(b); yield 0.5; yield a.say('Lovely. Once more, but hungrier.'); yield 0.3; yield b.act('nod', { speed: 1.2 }); b.lookAt(null); yield b.face(t.at(-0.2, 2)); b.gait('ape'); yield b.goTo(t.at(-0.1, 2), { near: 0.6 }); yield b.goTo(t.at(2.6, 5), { near: 0.5 }); yield 0.4; b.gait(null); yield 0.4;
   },
 };
@@ -157,8 +157,8 @@ const DO_NOT_HOWL: Scene = {
   title: 'Hot. Do not howl.', moves: 'howl loosen_up no_idea facepalm tiptoe', people: 2, cast: ['man_white_shirt', 'woman_leather_jacket'], marks: [[-0.75, 1.7, 60], [1.0, 0.55, -40]], most: 40,
   ready(t) { dons(t.a, own(t, 'monster_head')); const moon = t.g.scene.getObjectByName('the moon') as any; if (moon) { moon.on = true; moon.flicker = 0; } },
   *play(t) {
-    const { a, b } = t, moon = t.g.scene.getObjectByName('the moon') as any, at = t.with.lamp.position.clone(); b.lookAt(a); yield a.act('loosen_up'); yield a.face(at); a.lookAt(at); yield 0.6; noise(t, 'wolf_howl', a.position); void a.act('howl'); yield 3.1; if (moon) moon.flicker = 0.9; yield 0.8; if (moon) { moon.flicker = 0; moon.on = false; } noise(t, 'door_handle', at);
-    yield 1.4; b.lookAt(at); yield 0.6; a.lookAt(b); yield 0.6; yield a.act('no_idea', { speed: 1.2 }); if (moon) moon.on = true; b.lookAt(a); yield 0.5; yield b.say('It is on the sign.'); yield 0.3; void b.act('facepalm'); yield 0.9; a.lookAt(null); a.gait('tiptoe'); yield a.goTo(t.at(-0.8, 5.4), { near: 0.3 }); yield 0.4; a.gait(null); yield 0.4;
+    const { a, b } = t, moon = t.g.scene.getObjectByName('the moon') as any, at = t.with.lamp.position.clone(); b.lookAt(a); yield a.act('loosen_up'); yield a.face(at); a.lookAt(at); yield 0.6; void a.act('howl'); yield 3.1; if (moon) moon.flicker = 0.9; noise(t, 'electric_arc', at, 1.5); yield 0.8; if (moon) { moon.flicker = 0; moon.on = false; }
+    yield 1.4; b.lookAt(at); yield 0.6; a.lookAt(b); yield 0.6; yield a.act('no_idea', { speed: 1.2 }); if (moon) moon.on = true; noise(t, 'switch_light', at, 2); b.lookAt(a); yield 0.5; yield b.say('It is on the sign.'); yield 0.3; void b.act('facepalm'); yield 0.9; a.lookAt(null); a.gait('tiptoe'); yield a.goTo(t.at(-0.8, 5.4), { near: 0.3 }); yield 0.4; a.gait(null); yield 0.4;
   },
 };
 
@@ -205,7 +205,7 @@ const LUNCH: Scene = {
   ready(t) { const { seat, seat2 } = t.with, on = (s: THREE.Object3D, ahead: number): THREE.Vector3 => s.position.clone().add(t.at(0, ahead).sub(t.at(0, 0))); dons(t.c, own(t, 'monster_head')); seats(t, t.a, on(seat2, 0.65), -90); seats(t, t.b, on(seat2, -0.35), -90); seats(t, t.c, on(seat, 0.25), 90); },
   *play(t) {
     const { a, b, c, d } = t; let on = false, off = false; yield () => sits(a) && sits(b) && sits(c); a.lookAt(c); b.lookAt(a); c.lookAt(a); yield 0.4;
-    yield* parts(t, (function* () { a.act('sit_talk', { seconds: 2 }); yield 2; yield a.act('this_big'); a.lookAt(b); yield () => on; noise(t, 'creature_growl', a.position); yield a.act('roar'); yield () => off; yield 0.5; a.lookAt(b); yield 0.3; yield a.act('this_small'); })(),
+    yield* parts(t, (function* () { a.act('sit_talk', { seconds: 2 }); yield 2; yield a.act('this_big'); a.lookAt(b); yield () => on; yield a.act('roar'); yield () => off; yield 0.5; a.lookAt(b); yield 0.3; yield a.act('this_small'); })(),
       (function* () { yield () => on; b.lookAt(c); yield b.act('gasp'); yield () => off; b.lookAt(a); yield 1.9; yield b.act('chuckle', { speed: 1.4 }); })(),
       (function* () { yield () => plays(a) === 'this_big'; yield 1.4; void c.act('laugh_hard', { speed: 1.2 }); yield () => on; yield 0.15; yield c.act('roar'); yield () => off; c.lookAt(a); yield 2.2; yield c.act('nod', { speed: 1.2 }); })(),
       (function* () { yield 3; yield d.goTo(t.at(-0.05, 3.95), { near: 0.1 }); yield d.face(t.turn(180)); yield 0.2; const slate = d.act('clap_slate'); yield 1.85; on = true; yield slate; yield 1.4; d.say('Cut! Thank you.'); yield d.act('cut'); off = true; yield 1; d.lookAt(b); })()); d.lookAt(null);
@@ -252,6 +252,17 @@ const JURY: Scene = {
       (function* () { yield () => sits(b); b.lookAt(c); yield 5.6; b.lookAt(a); yield 0.8; yield b.act('thumbs_down'); b.lookAt(d); yield () => out; yield 6; yield b.act('applaud', { seconds: 4 }); })(),
       (function* () { yield 0.3; yield c.goTo(t.at(0.5, 2.1), { near: 0.1 }); yield c.face(t.turn(180)); c.act('ape_about', { seconds: 4 }); yield 4; c.stop(); yield c.act('chest_beat', { seconds: 3 }); yield 2.2; c.act('hang_head', { seconds: 2 }); yield 1.8; c.stop(); c.gait('sad'); out = true; yield c.goTo(t.at(3.2, 3.4), { near: 0.3 }); yield 0.3; c.gait(null); yield c.face(d); })(),
       (function* () { yield () => out; yield 0.8; yield d.goTo(t.at(0.5, 3.1), { near: 0.15 }); yield d.face(t.turn(180)); yield d.act('play_monkey'); yield 1.6; yield d.act('bow', { speed: 1.2 }); })());
+  },
+};
+/** They have seen everybody. Except you. Whoever moves has a part; whoever stands there like a tripod hears what everybody hears. */
+const NEXT_PLEASE: Scene = {
+  title: 'And what can you do?', moves: 'beckon write', people: 2, cast: ['man_beige_sweater', 'woman_navy_suit'], marks: [[0.45, 0.1, 0], [-0.65, 0.1, 0]], most: 40, code: 'joe.lookAt(g.player)',
+  ready(t) { const { seat, seat2 } = t.with; seats(t, t.a, seat.position.clone(), 0); seats(t, t.b, seat2.position.clone(), -4); },
+  *play(t) {
+    const { a, b } = t, g = t.g, p = you(t), was = p.position.clone(); let done = 0, turned = 0, h = p.heading, low = false; yield () => sits(a) && sits(b); yield 0.4; b.lookAt(p); yield 0.4; a.lookAt(p); yield 0.6; yield a.say('And what can you do?'); void a.act('beckon');
+    for (const from = g.time; g.time - from < 7; ) { yield; done += Math.min(0.12, p.position.distanceTo(was)); was.copy(p.position); turned += Math.min(12, Math.abs(((p.heading - h + 540) % 360) - 180)); h = p.heading; if (!!p.crouching !== low) { low = !low; done += 1.5; } } // up and down counts more than to and fro
+    const part = done > 3.5 || turned > 330; void b.act('write', { seconds: 3 }); yield 2.2; a.lookAt(b); yield 1; b.lookAt(a); yield 0.8; a.lookAt(p); b.lookAt(p); yield 0.4;
+    if (part) { void b.act('applaud', { seconds: 4 }); yield 0.5; yield a.act('thumbs_up'); yield a.say('You start on Monday.'); } else { yield b.act('shake_head', { speed: 1.2 }); yield a.say('Thank you. We will call you.'); } yield 0.6; a.lookAt(null); b.lookAt(null);
   },
 };
 /** Nobody saw that. Except you. */
@@ -347,6 +358,6 @@ const A_MAN_WAITS: Scene = {
 
 export const TALKING: Record<string, readonly Scene[]> = {
   campfire: [GHOST], wood_path: [LOST, NINE_YEARS, GRANDMOTHER], fallen_log: [ROOM_FOR_TWO], tent: [GOOD_NIGHT], hut_window: [PEEPERS], hut_corner: [BACK_TO_BACK], thicket: [PLAY_WITH_ME], wood_edge: [HUNGRIER], stage_door: [SNEEZE], behind_the_moon: [DO_NOT_HOWL],
-  blue_screen: [TENNIS_BALL, REHEARSAL], casting_chairs: [YAWN], interview: [HE_SAYS], wardrobe_rail: [MIRROR], lunch_table: [LUNCH], catering: [LAST_COFFEE], lunch_hatch: [THE_USUAL], trailer_door: [STARS_COFFEE], directors_chairs: [JURY], putting_green: [HOLE_ONE], call_board: [THE_LIST], free_door: [WHO_IS_THERE], free_window: [TWIN],
+  blue_screen: [TENNIS_BALL, REHEARSAL], casting_chairs: [YAWN], interview: [HE_SAYS], wardrobe_rail: [MIRROR], lunch_table: [LUNCH], catering: [LAST_COFFEE], lunch_hatch: [THE_USUAL], trailer_door: [STARS_COFFEE], directors_chairs: [JURY, NEXT_PLEASE], putting_green: [HOLE_ONE], call_board: [THE_LIST], free_door: [WHO_IS_THERE], free_window: [TWIN],
   sea_tank: [CASTAWAY], saucer: [IN_PEACE], plaster_head: [REAL_BOTTLE], golf_cart: [SCENERY], star_car: [FOR_A_MINUTE], dolly: [A_MAN_WAITS],
 };

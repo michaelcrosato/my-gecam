@@ -21,17 +21,17 @@ export function cstand(k: Kit, x: number, z: number, facing: number, o: { h?: nu
   });
   if (o.bag !== false) { const [a, b] = k.from(x, z, facing, 0.24, 0.1); sandbag(k, a, b, facing + 70, 0.02); } k.solid(x, z, facing, 0.34, h, 0.34, 'metal');
 }
-/** A stage lamp with its lens and four doors, `r` the radius of its lens, looking along +Z from the present place. `lit`: glows. */
-export function lampHead(k: Kit, r: number, o: { lit?: boolean; colour?: string; doors?: boolean } = {}): void {
+/** A stage lamp with its lens and four doors, `r` the radius of its lens, looking along +Z from the present place. `lit`: glows, or how much, for one that holds its own against the sun. */
+export function lampHead(k: Kit, r: number, o: { lit?: boolean | number; colour?: string; doors?: boolean } = {}): void {
   const body = k.paint(o.colour ?? '#6d2f22', { rough: 0.5, age: 0.6 }), dark = k.black, L = r * 2.1, b = k.b, along = rx(90);
   b.with(along, () => { b.lathe(body, 0, -L, 0, [[0, 0], [r * 0.7, 0], [r * 0.98, L * 0.14], [r * 1.06, L * 0.3], [r * 1.06, L * 0.86], [r * 1.16, L * 0.88], [r * 1.16, L], [r * 1.02, L]], 22); b.lathe(dark, 0, -L * 0.98, 0, [[r * 0.5, -0.02], [r * 0.52, 0.02]], 12);
-    if (o.lit) b.lathe(k.look.paint('#fff1d8', { glow: 5200, rough: 0.4, surface: { lamp: true, noShadow: true } }), 0, -0.02, 0, [[r * 1.02, 0], [r * 0.8, 0.018], [r * 0.4, 0.03], [0, 0.034]], 22); else for (let i = 0; i < 6; i++) b.lathe(k.look.paint('#9fb0b4', { rough: 0.08, metal: 0.55 }), 0, -0.03, 0, [[r * (1.02 - i * 0.17), 0.004], [r * (0.9 - i * 0.17), 0.018]], 22); });
+    if (o.lit) b.lathe(k.look.paint('#fff1d8', { glow: typeof o.lit === 'number' ? o.lit : 5200, rough: 0.4, surface: { lamp: true, noShadow: true } }), 0, -0.02, 0, [[r * 1.02, 0], [r * 0.8, 0.018], [r * 0.4, 0.03], [0, 0.034]], 22); else for (let i = 0; i < 6; i++) b.lathe(k.look.paint('#9fb0b4', { rough: 0.08, metal: 0.55 }), 0, -0.03, 0, [[r * (1.02 - i * 0.17), 0.004], [r * (0.9 - i * 0.17), 0.018]], 22); });
   for (let i = 0; i < 9; i++) b.box(dark, -r * 0.5, r * 1.05, -L * (0.3 + i * 0.05), r * 0.5, r * 1.12, -L * (0.275 + i * 0.05)); // the vents on top
   if (o.doors !== false) for (const [n, a] of [0, 90, 180, 270].entries()) b.with(at(rz(a), tz(0, r * 1.14, 0.0), rx(n % 2 ? -38 : -26)), () => { b.quad(dark, [[-r * 0.72, 0, 0], [r * 0.72, 0, 0], [r * 1.05, 0.02, r * 1.25], [-r * 1.05, 0.02, r * 1.25]], [[0, 0], [1, 0], [1, 1], [0, 1]]); b.quad(dark, [[r * 0.72, -0.002, 0], [-r * 0.72, -0.002, 0], [-r * 1.05, 0.018, r * 1.25], [r * 1.05, 0.018, r * 1.25]], [[0, 0], [1, 0], [1, 1], [0, 1]]); });
   for (const s of [-1, 1]) { b.bar(k.steel, [[s * r * 1.2, 0, -L * 0.5], [s * r * 1.22, -r * 1.45, -L * 0.5]], 0.012, 6); b.with(at(tz(s * r * 1.2, 0, -L * 0.5), rz(90)), () => b.lathe(dark, 0, -0.02, 0, [[0.03, 0], [0.035, 0.04], [0, 0.041]], 9)); } b.bar(k.steel, [[-r * 1.22, -r * 1.45, -L * 0.5], [r * 1.22, -r * 1.45, -L * 0.5]], 0.012, 6);
 }
 /** A lamp on a rolling stand: `r` of its lens (0.1 small .. 0.36 the great ones), `h` of its middle, `down` degrees it looks down. */
-export function stageLamp(k: Kit, x: number, z: number, facing: number, o: { r?: number; h?: number; down?: number; lit?: boolean; colour?: string; bag?: boolean; cable?: readonly XZ[] } = {}): void {
+export function stageLamp(k: Kit, x: number, z: number, facing: number, o: { r?: number; h?: number; down?: number; lit?: boolean | number; colour?: string; bag?: boolean; cable?: readonly XZ[] } = {}): void {
   const { r = 0.18, h = 2.2, down = 15 } = o, s = k.steel, big = r > 0.24, foot = h - r * 1.45, w = big ? 0.6 : 0.46;
   k.at(x, z, facing, () => {
     for (const a of [90, 210, 330]) { const X = Math.cos(a / 57.3), Z = Math.sin(a / 57.3); k.b.bar(s, [[0, big ? 0.34 : 0.5, 0], [X * w, 0.09, Z * w]], big ? 0.02 : 0.013, 7); k.b.bar(s, [[0, 0.14, 0], [X * w * 0.75, 0.13, Z * w * 0.75]], 0.009, 5); k.b.with(at(tz(X * w, 0.055, Z * w), rz(90)), () => k.b.lathe(k.black, 0, -0.016, 0, [[0, 0], [0.05, 0], [0.055, 0.008], [0.055, 0.024], [0.05, 0.032], [0, 0.032]], 12)); }
