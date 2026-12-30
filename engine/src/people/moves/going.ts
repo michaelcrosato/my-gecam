@@ -1,0 +1,31 @@
+import { set } from './kinds.ts';
+
+/** Getting about: every way to walk, starting and stopping, turning, stairs, following somebody. */
+export const GOING = set('going', {
+  walk: { gait: 'normal', m: 'walk_relaxed', about: 'walks somewhere, round what is in the way', also: 'go move travel destination path navigate stride step pedestrian', order: true, code: 'joe.goTo([0, -6])', after: 'stand look_around knock sit' },
+  stroll: { gait: 'stroll', m: 'm_walk_stroll_01', f: 'f_walk_slow_01', about: 'strolls, in no hurry', also: 'saunter amble slow leisurely sunday walk window shopping', code: "joe.gait('stroll'); joe.goTo([0, -6])" },
+  walk_cool: { gait: 'cool', m: 'm_walk_cool_01', about: 'walks with a swagger', also: 'cool strut cocky confident gangster tough guy street walk', code: "joe.gait('cool'); joe.goTo([0, -6])" },
+  walk_proud: { gait: 'proud', m: 'walk_proud', about: 'walks upright, chest out', also: 'proud important boss officer catwalk confident', code: "joe.gait('proud'); joe.goTo([0, -6])" },
+  walk_heavy: { gait: 'heavy', m: 'walk_heavy', about: 'walks heavily, like a big person', also: 'fat big heavy lumbering thug giant', code: "joe.gait('heavy'); joe.goTo([0, -6])" },
+  walk_old: { gait: 'old', m: 'walk_old', about: 'walks with short steps, like an old person', also: 'old elderly senior grandma grandpa grandfather lady frail slow shuffle', code: "joe.gait('old'); joe.goTo([0, -3])", after: 'sit' },
+  walk_sad: { gait: 'sad', m: 'walk_depressed', about: 'trudges along with the head down', also: 'sad depressed lonely tired gloomy trudge defeated', code: "joe.gait('sad'); joe.goTo([0, -4])", after: 'cry' },
+  walk_rushed: { gait: 'rushed', m: 'walk_rushed', about: 'walks in a hurry', also: 'late hurry quick fast busy commuter power walk', code: "joe.gait('rushed'); joe.goTo([0, -6], { speed: 1.9 })", before: 'look_at_watch' },
+  walk_drunk: { gait: 'drunk', m: 'm_walk_drunk', about: 'staggers along drunk', also: 'drunk drunken stagger sway tipsy wasted guy bar hangover dizzy', code: "joe.gait('drunk'); joe.goTo([0, -5])", after: 'stagger fall' },
+  walk_hurt: { gait: 'hurt', m: 'm_walk_bruised', f: 'f_walk_injured', about: 'walks bent over, holding a side', also: 'hurt injured wounded pain bruised beaten bleeding man', code: "joe.gait('hurt'); joe.goTo([0, -5])", after: 'fall' },
+  limp: { gait: 'limp', m: 'walk_limp', about: 'limps on a bad leg', also: 'limping injured wounded leg hobble cripple shot in the leg man', code: "joe.gait('limp'); joe.goTo([0, -4])" },
+  march: { gait: 'march', m: 'march_loop', about: 'marches in step', also: 'soldier parade military drill army', code: "joe.gait('march'); joe.goTo([0, -5])", after: 'salute' },
+  walk_pockets: { gait: 'pockets', m: 'walk_hands_in_pockets', about: 'walks with the hands in the pockets', also: 'hands in pockets casual bored cold loner', code: "joe.gait('pockets'); joe.goTo([0, -5])", after: 'hands_in_pockets' },
+  walk_phone: { gait: 'phone', m: 'walk_phone', about: 'walks while talking on the phone', also: 'phone call cordless mobile telephone talking walking businessman', code: "joe.hold('handset'); joe.gait('phone'); joe.goTo([0, -5])", after: 'phone' },
+  walk_carry: { gait: 'carry', m: 'walk_carry', about: 'walks carrying a box in both arms', also: 'carry carrying box crate parcel load moving house delivery mover heavy', needs: 'thing', code: "joe.hold('cardboard_box'); joe.gait('carry'); joe.goTo([0, -4])", before: 'lift_box', after: 'set_down_box' },
+  walk_dark: { gait: 'dark', m: 'walk_in_the_dark', about: 'feels the way in the dark, hands out', also: 'blind dark night grope feel careful blackout cellar', code: "joe.gait('dark'); joe.goTo([0, -3])", after: 'switch_light' },
+  walk_followed: { gait: 'followed', m: 'walk_followed', about: 'walks and looks back over the shoulder', also: 'followed stalked nervous paranoid look back behind woman alone at night', code: "joe.gait('followed'); joe.goTo([0, -6])", after: 'run' },
+  walk_tactical: { gait: 'tactical', m: 'walk_swat', about: 'walks with the weapon up, knees bent', also: 'swat tactical gun rifle soldier police advance clear room', needs: 'weapon', code: "joe.hold('rifle'); joe.ready = 1; joe.gait('tactical'); joe.goTo([0, -5])", after: 'aim' },
+  jog: { about: 'jogs', also: 'jogging jogger easy run exercise fitness morning', order: true, code: 'joe.goTo([0, -9], { speed: 2.4 })', after: 'breathe' },
+  run: { about: 'runs', also: 'running sprint fast hurry chase escape bolt dash', order: true, code: 'joe.goTo([0, -12], { run: true })', after: 'breathe' },
+  walk_backwards: { about: 'steps backwards, eyes ahead', also: 'back away backwards retreat reverse back up from danger', order: true, code: 'joe.goTo([0, 2], { facing: [0, -9] })' },
+  step_sideways: { about: 'steps to the side without turning', also: 'sidestep strafe sideways aside shuffle move over', order: true, code: 'joe.goTo([1.6, 0], { facing: [0, -9] })' },
+  stairs: { about: 'goes up the stairs and down again', also: 'stairs staircase steps upstairs downstairs climb going up floor', needs: 'stairs', order: true, code: 'yield joe.goTo(stairs.top); yield joe.goTo(stairs.foot)' },
+  follow: { about: 'follows somebody and keeps up with him', also: 'follow accompany escort companion dog tail behind walk with stay close', needs: 'partner', order: true, code: 'joe.follow(june, { distance: 1.2 }); june.goTo([0, -7])', after: 'talk' },
+  flee: { about: 'runs away from something', also: 'flee escape run away panic terror get away scared bolt monster', order: true, code: 'joe.flee([0, 3], { until: 9 })', before: 'startle', after: 'hide breathe' },
+  pace: { m: 'pacing', travels: true, about: 'paces up and down', also: 'pacing nervous waiting impatient hospital worry back and forth', before: 'wait', after: 'wait' },
+});

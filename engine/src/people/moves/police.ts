@@ -1,0 +1,21 @@
+import { set } from './kinds.ts';
+
+/** Police and soldiers: orders and what people do about them, weapons, squads, the wounded. */
+export const POLICE = set('police', {
+  surrender: { m: 'm_idle_neutral_02', f: 'f_idle_neutral_02', stays: true, loops: true, up: 1, about: 'puts the hands up', also: 'hands up surrender give up freeze arrest robbery hold up hostage', after: 'surrender_kneel arrest' },
+  surrender_kneel: { m: 'kneel_fix', from: 0, to: 1.3, stays: true, up: 1, about: 'goes down on the knees with the hands up', also: 'on your knees surrender execution arrest hostage kneel hands up get on', before: 'surrender' },
+  prone: { m: 'go_prone', speed: 1.7, stays: true, travels: true, about: 'goes down on the belly, arms out, and stays: "On the ground!"', also: 'lie face down on the ground arrest belly stomach lie down on the ground prone', after: 'arrest get_up_front' },
+  signal: { m: 'signal_advance', upper: true, about: 'gives silent hand signals to those behind', also: 'hand signal advance stop swat soldier silent go go tactical' },
+  look_with_torch: { m: 'flashlight_look', about: 'shines a torch about', also: 'flashlight torch search dark light cop night watchman', needs: 'thing', code: "joe.hold('torch'); yield joe.act('look_with_torch')" },
+  fire_once: { m: 'pistol_fire', upper: true, about: 'fires a handgun once', also: 'shoot fire gun pistol shot trigger', needs: 'weapon', code: "joe.hold('pistol'); joe.aimAt([0, 1.4, -8]); yield 1; yield joe.act('fire_once')", before: 'aim' },
+  aim: { about: 'aims a gun at something, held in both hands', also: 'aim point gun rifle pistol target threaten weapon sight', needs: 'weapon', order: true, code: "joe.hold('pistol'); joe.aimAt([0, 1.4, -8])", before: 'draw', after: 'fire_once reload' },
+  reload: { about: 'changes the magazine', also: 'reload magazine ammo clip bullets gun rifle pistol', needs: 'weapon', order: true, code: "joe.hold('pistol'); joe.ready = 1; yield 0.6; yield joe.act('reload')", before: 'aim', after: 'aim' },
+  order: { about: 'shouts an order, and people obey it or not: hands up, on the ground, turn around', also: 'police stop freeze hands up shout command yell warn suspect show me your hands', needs: 'partner', order: true, code: "ruiz.hold('pistol'); g.people.order('Police! Hands up!', { by: ruiz })", after: 'arrest' },
+  arrest: { about: 'arrests somebody: goes there, handcuffs him', also: 'arrest handcuff cuff suspect police custody detain', needs: 'partner', order: true, code: "dale.suspect({ complies: 1 }); g.people.order('On the ground!', { by: ruiz, to: dale }); yield g.people.arrest(dale, { by: ruiz })", before: 'order', after: 'escort' },
+  escort: { about: 'leads somebody away by the arm', also: 'escort lead away prisoner arrested perp walk jail guide', needs: 'partner', order: true, code: 'dale.cuffed = true; yield ruiz.escort(dale, [2.5, -5])', before: 'arrest' },
+  stack_enter: { about: 'a team lines up at the door and goes in, room by room', also: 'swat raid breach clear room enter house team entry warrant', needs: 'house', order: true, code: 'yield g.people.squad([ruiz, kowal]).enter(house)' },
+  squad_walk: { about: 'moves as a squad: each keeps his place and watches his side', also: 'squad team formation patrol soldiers group march wedge file', needs: 'partner', order: true, code: 'const team = g.people.squad([ruiz, kowal, walt], { leader: null }); yield team.goTo([0, -8])' },
+  wounded: { about: 'lies wounded, hands pressed on it: belly, leg or arm', also: 'wounded injured shot hurt down bleeding medic soldier pain', order: true, code: "joe.wound({ where: 'belly' })", after: 'help_wounded' },
+  help_wounded: { about: 'kneels by a wounded person, patches him up and gets him on his feet', also: 'first aid medic heal bandage help patch up revive doctor paramedic rescue soldier', needs: 'partner', order: true, code: "joe.wound({ where: 'leg' }); yield 1.5; yield joe.help(walt)", before: 'wounded', after: 'limp' },
+  take_cover: { about: 'gets behind something, leans out, fires and goes back', also: 'cover shootout hide behind gunfight shoot fire wall car', needs: 'weapon thing partner', order: true, code: "ruiz.fight({ against: walt, weapon: 'pistol' }); walt.fight({ against: ruiz, weapon: 'revolver' })" },
+});

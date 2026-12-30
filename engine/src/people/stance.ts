@@ -3,6 +3,7 @@ import type { Random } from '../core/random.ts';
 import type { Clip } from './clips.ts';
 import type { Prototype } from './load.ts';
 import { axisOf, euler, J, JOINTS, N, qmul, type Skeleton80 } from './rig.ts';
+import { turned } from './touch.ts';
 
 /** What one does with the hands while standing. In all of them left and right are swapped by chance. */
 export type Arms = 'hang' | 'pocket' | 'pockets' | 'belt' | 'belts' | 'hip' | 'hips' | 'folded' | 'front' | 'back' | 'arm';
@@ -46,6 +47,7 @@ const RESTS = {
   hip: { y: 0.09, a: 84, off: 0.03, fingers: [0.42, 0.9, 0], back: [0.8, 0.6, 0], elbow: [0.62, 0.3, -0.05], palm: 0.085, curl: 'rest' },
   under: { y: -0.05, a: 5, off: 0.035, fingers: [0.62, 0.78, 0], back: [1, 0.15, 0], elbow: [0.36, 0.1, -0.35], palm: 0.085, curl: 'rest' },
   over: { y: -0.03, a: 7, off: 0.066, fingers: [0.5, 0.86, 0], back: [1, 0.2, 0], elbow: [0.38, 0.08, -0.35], palm: 0.085, curl: 'tube' },
+  seam: { y: -0.17, a: 88, off: 0.03, fingers: [1, 0.03, 0.02], back: [1, 0, 0.1], elbow: [0.32, 0.12, -0.2], palm: 0.085, curl: 'rest' }, // on the seam of the trousers: attention
   behind: { y: 0.03, a: 172, off: 0.03, fingers: [0.72, 0.69, 0], back: [-1, 0, 0], elbow: [0.34, 0.42, -0.1], palm: 0.06, curl: 'rest', round: 0.3 },
   behind2: { y: 0.055, a: 170, off: 0.06, fingers: [0.62, 0.78, 0], back: [-1, 0.1, 0], elbow: [0.36, 0.42, -0.1], palm: 0.06, curl: 'tube', round: 0.3 },
 } satisfies Record<string, Rest>;
@@ -67,7 +69,7 @@ function habits(p: Prototype, mood: Mood, on: Support | null = null): [Arms, num
 }
 const draw = <T>(r: Random, list: readonly (readonly [T, number])[]): T => { let s = r.next() * list.reduce((a, b) => a + b[1], 0); for (const [v, w] of list) if ((s -= w) <= 0) return v; return list[list.length - 1][0]; };
 
-const n3 = new Float64Array(3), u3 = new Float64Array(3), t3 = new Float64Array(3), c3 = new Float64Array(3), l3 = new Float64Array(3), f3 = new Float64Array(3), e4 = new Float64Array(4), h4 = new Float64Array(4), g4 = new Float64Array(4), feet = new Float64Array(16), turns = new Float64Array(20);
+const fl = new Float64Array(3), pl = new Float64Array(3), n3 = new Float64Array(3), u3 = new Float64Array(3), t3 = new Float64Array(3), c3 = new Float64Array(3), l3 = new Float64Array(3), f3 = new Float64Array(3), e4 = new Float64Array(4), h4 = new Float64Array(4), g4 = new Float64Array(4), feet = new Float64Array(16), turns = new Float64Array(20);
 const SPINE = [J.hips, J.spine, J.chest, J.upperChest, J.neck], BACK = [J.spine, J.chest, J.upperChest, J.neck, J.head], FEET = [J.leftFoot, J.rightFoot], THIGHS = [J.leftUpperLeg, J.rightUpperLeg], SHINS = [J.leftLowerLeg, J.rightLowerLeg];
 /**
  * How somebody stands when nothing else is asked of him: on one leg more than on the other, hips and shoulders tilted against each other, hands where such people keep them.
@@ -201,6 +203,11 @@ export class Stance {
     // Towards the middle of the front: against the way round to the left on the left side, with it on the right one.
     const f = [0, 1, 2].map((i) => -u3[i] * fd - t3[i] * k * fi + n3[i] * fo), h = [0, 1, 2].map((i) => n3[i] * bo + u3[i] * bu - t3[i] * k * bi), l = Math.hypot(f[0], f[1], f[2]), out = q.off + (q.round ?? 0) * Math.sin(Math.PI * w) * 0.4; axisOf(b.sk.Q, J.hips * 4, 1, 0, 0, l3); const at = (i: number) => c3[i] + n3[i] * out - (f[i] / l) * q.palm * z + l3[i] * k * (q.round ?? 0) * Math.sin(Math.PI * w);
     b.lay(s, at(0), at(1), at(2), f, h, [k * es, eu, -eb], w); b.curl(s, q.curl, w);
+  }
+  /** Where a hand lies on belt, hip, pocket or back, for whoever else sends one there (touch.ts): the wrist, how the hand is turned, and the elbow. */
+  lie(b: Limbs, s: Side, what: 'belt' | 'hip' | 'pocket' | 'back' | 'seam', out: { at: Float64Array; turn: Float64Array; elbow: Float64Array; shape: string }): void {
+    const q = RESTS[what === 'back' ? 'behind' : what], k = s === 'left' ? 1 : -1, { fingers: [fd, fi, fo], back: [bo, bu, bi], elbow: [es, eb, eu] } = q, z = this.p.hip / 0.93; this.skin(b.sk, q.y * z, q.a * k); for (let i = 0; i < 3; i++) { fl[i] = -u3[i] * fd - t3[i] * k * fi + n3[i] * fo; pl[i] = -(n3[i] * bo + u3[i] * bu - t3[i] * k * bi); }
+    turned(out.turn, fl, pl, s); for (let i = 0; i < 3; i++) out.at[i] = c3[i] + n3[i] * q.off - fl[i] * q.palm * z; out.elbow[0] = k * es; out.elbow[1] = eu; out.elbow[2] = -eb; out.shape = q.curl === 'hook' ? 'hook' : 'rest';
   }
   /** One hand on the other arm, just above the elbow or along it. */
   private onArm(b: Limbs, s: Side, w: number, up: number): void {

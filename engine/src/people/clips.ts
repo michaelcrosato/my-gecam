@@ -20,6 +20,10 @@ export class Clip {
   readonly fps: number;
   /** Seconds at which the left and the right foot come down, for walks and runs; and how long each stays. */
   readonly strikes: { left: number[]; right: number[]; stayL: number; stayR: number } | null;
+  /** From and to, in seconds, of every time a foot stands on the ground; and whether one of them ever leaves it: then the recording says when feet stand, and nobody else. */
+  private readonly stands: { left: number[]; right: number[] } | null; readonly treads: boolean;
+  /** Recorded together with somebody else: where that one stood when it began, see Duet.at. */
+  readonly mate: readonly [x: number, z: number, turn: number] | null;
   private packed: { h: any; data: Uint8Array } | null;
   private curves_: (Curve | null)[] = []; private hips_!: Offset; private root_: Offset | null = null; private face_: Offset[] = [];
   private get curves(): (Curve | null)[] { this.unpack(); return this.curves_; }
@@ -28,7 +32,8 @@ export class Clip {
   get face(): readonly Offset[] { this.unpack(); return this.face_; }
 
   constructor(h: any, data: Uint8Array) {
-    this.name = h.name; this.fps = h.fps; this.seconds = (h.n - 1) / h.fps; this.loop = !!h.loop; this.cut = !!h.cut; this.speed = h.v ?? 0; this.hip = h.hip; this.packed = { h, data };
+    this.name = h.name; this.fps = h.fps; this.seconds = (h.n - 1) / h.fps; this.loop = !!h.loop; this.cut = !!h.cut; this.speed = h.v ?? 0; this.hip = h.hip; this.packed = { h, data }; this.mate = h.mate ?? null;
+    const secs = (c: number[] | null | undefined): number[] => (c ?? []).map((f) => f / 30), gaps = (c: number[] | null | undefined): boolean => !!c && (c.length !== 2 || c[0]! > 2 || c[1]! < (h.n - 1) * (30 / h.fps) - 2); this.stands = h.cl || h.cr ? { left: secs(h.cl), right: secs(h.cr) } : null; this.treads = h.use !== 'gait' && !!this.stands && (gaps(h.cl) || gaps(h.cr));
     this.strikes = h.use === 'gait' ? this.steps(h.cl, h.cr, h.n * (30 / h.fps)) : null;
   }
   private unpack(): void {
@@ -46,6 +51,9 @@ export class Clip {
     const l = side(cl), r = side(cr);
     return { left: l.at, right: r.at, stayL: l.stay, stayR: r.stay };
   }
+
+  /** Is this foot on the ground at that time? */
+  down(left: boolean, t: number): boolean { const c = this.stands?.[left ? 'left' : 'right']; if (!c) return true; for (let i = 0; i < c.length; i += 2) if (t >= c[i]! - 0.02 && t <= c[i + 1]! + 0.02) return true; return false; }
 
   /** Adds this clip's pose at a time to a sum of poses. `q` holds N rotations, `w` is the share. */
   sample(time: number, w: number, q: Float32Array): void {

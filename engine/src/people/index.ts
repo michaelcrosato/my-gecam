@@ -9,7 +9,9 @@ import type { Hittable, World } from '../world/index.ts';
 import { type GroundPoint, learnHanging } from './body.ts';
 import type { Clip } from './clips.ts';
 import { toward } from './checked.ts';
+import { type Act, MOVES } from './acts.ts';
 import { Crowd, film } from './crowd.ts';
+import { checkKeys } from './keys.ts';
 import { footing } from './footing.ts';
 import { habit } from './habits.ts';
 import type { Lamp } from '../light/lamps.ts';
@@ -23,7 +25,7 @@ import type { AppearOptions } from './appear.ts';
 import type { StalkOptions } from './stalk.ts';
 registerLoaders();
 export { Person } from './person.ts';
-export { ACTS, GAITS } from './acts.ts';
+export { ACTS, GAITS, MOVES } from './acts.ts';
 export { HABITS } from './habits.ts';
 const ear = new Vector3(), spot = new Vector3(), beam = new Vector3(), UP = new Vector3(0, 1, 0), NOBODY: readonly any[] = [];
 /** Lux that a lamp gives a place, roughly: all round, or nine times that inside its beam, which goes from `at` along `to`. */
@@ -223,6 +225,17 @@ export class People implements PeoplePart, Hittable {
   /** A small cast: then everybody's joints are worked out in every step, and it cannot matter who begins to matter when. */
   get few(): boolean { return this.all.length <= 12; }
   readonly clips = new Map<string, Clip>();
+  /** Movements this game has made itself. */
+  readonly taught = new Map<string, Act>();
+  /**
+   * A movement of your own, for everybody: `g.people.teach('tip_hat', { about: 'tips his hat', keys: { seconds: 1.8, right: [[0.5, 'brow', 'pinch'], [0.9, 'brow', 'pinch', { off: [0, 0.05, 0.03] }], [1.7, null]] } })`, then
+   * `joe.act('tip_hat')`. Hands go to places on the body or in the air at the seconds you say; everything between is worked out. How: `./gecam help moves`.
+   */
+  teach(name: string, act: Act): void {
+    if (typeof name !== 'string' || !/^[a-z][a-z0-9_]*$/.test(name)) fail('people.teach', `"${String(name)}" is no name for a movement`, "use small letters and _: g.people.teach('tip_hat', { ... })."); if (name in MOVES) fail('people.teach', `there is a movement "${name}" already`, 'give yours another name.');
+    const v = options('people.teach', act as object, { about: ['string', name], keys: 'object?', m: 'string?', f: 'string?', from: 'number?', to: 'number?', speed: 'positive?', upper: 'boolean?', loops: 'boolean?', stays: 'boolean?', stands: 'boolean?', travels: 'boolean?', shows: 'positive?', thing: 'string?', hand: 'left|right?', touches: 'array?', mood: 'string?' }) as Act; if (!v.keys && !v.m) fail('people.teach', `"${name}" says nothing about how it goes`, "give keys: { seconds: 1.8, right: [[0.5, 'brow'], [1.5, null]] }.");
+    if (v.keys) checkKeys(v.keys, 'people.teach'); this.taught.set(name, v.keys && !v.m ? { upper: true, ...v } : v);
+  }
   private g: Game;
   private assets: Assets;
   private seen = new Map<string, number>();
