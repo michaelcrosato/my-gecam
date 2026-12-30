@@ -27,7 +27,8 @@ const CALLS = [
 const FEEL = [['And now amazed.', 'cheer_small', 0.7], ['And now a little less amazed.', 'applause_small', 0.5], ['And now moved. No. Moved.', 'applause_small', 0.25]] as const;
 const CUTS = ['Cut. Thank you. That was almost it.', 'Cut. Lovely. Who was that?', 'Cut. And why is it Thursday?'] as const, FALLS = ['Thank you. Once more, and with your eyes open.', 'Thank you. That was nearly the mattress.', 'Very good. Now without waving.'] as const;
 
-export function hearing(g: Game, l: Lot): Hearing {
+/** `told`: a story is being told before him right now; then nobody far away puts in a word. */
+export function hearing(g: Game, l: Lot, told: () => boolean = () => false): Hearing {
   const r = g.rng.fork('hearing'), ear = new THREE.Vector3(), s = l.spots, v = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), has = (n: SetName): boolean => !!l.sets[n], at = (n: string, y = 1.2): THREE.Vector3 => s[n]!.at.clone().setY(s[n]!.at.y + y), V = (p: P): THREE.Vector3 => new THREE.Vector3(...p);
   const far = (p: THREE.Vector3): number => ear.distanceTo(p), hears = (p: THREE.Vector3, most: number): boolean => far(p) < most, /** Out of his sight: far off, or behind a wall. */ hidden = (p: THREE.Vector3): boolean => far(p) > 5 && (far(p) > 34 || !g.world.sees(ear, p)), /** Where one hears it: there or over the wall before it; from outside, at the door of the hall it is in. Null: nowhere, there is too much between. */ way = (set: SetName, p: THREE.Vector3): THREE.Vector3 | null => { const a = l.sets[set]?.inside && place !== set ? l.sets[set]!.entry.clone().setY(1.6) : p; return [a, a.clone().setY(a.y + 3.5)].find((q) => g.world.sees(ear, q)) ?? null; };
   ear.copy(g.cam.position); let place: SetName | null = null, roof = false, talk = 0;
@@ -87,7 +88,7 @@ export function hearing(g: Game, l: Lot): Hearing {
   row('breakdown', 40, 150, function* (p) { hit('car_start_fail', p, 0.6); yield 0.2; });
   row('thicket', 26, 300, function* (p) { hit('howl_man', p, 0.35); yield 5.2; yield g.sound.speak('Not yet, Gerald.', { voice: 'man_british', at: p, over: true, loud: true }); });
   row('speaker', 70, 420, function* (p) { for (const [say, id, gain] of FEEL) { yield g.sound.speak(say, { voice: 'man_gravel', radio: 'megaphone', at: p, over: true, gain: 0.45 }); yield 0.5; hit(id, p, gain); yield 3.4; } }, 1.6);
-  g.run(function* () { yield r.range(5, 9); for (;;) { const can = rows.filter((q) => g.time >= q.due && (roof ? q.set === place : !l.sets[q.set]!.inside || q.set !== place) && hears(q.at, q.most) && hidden(q.at) && way(q.set, q.at)); if (can.length && g.time - talk > 2) { const q = r.pick(can); q.due = g.time + q.rests * r.range(0.8, 1.4); yield* q.does(way(q.set, q.at)!); } yield r.range(4, 11); } });
+  g.run(function* () { yield r.range(5, 9); for (;;) { const can = rows.filter((q) => g.time >= q.due && (roof ? q.set === place : !l.sets[q.set]!.inside || q.set !== place) && hears(q.at, q.most) && hidden(q.at) && way(q.set, q.at)); if (can.length && g.time - talk > 2 && !told()) { const q = r.pick(can); q.due = g.time + q.rests * r.range(0.8, 1.4); yield* q.does(way(q.set, q.at)!); } yield r.range(4, 11); } });
 
   // ---- somewhere else a take begins. Its man speaks through horns on masts, over the roofs; in a hall he is heard from the loudspeaker under the roof
   const bell = (what: 'take' | 'cut', p = at('stage_door', 3)): void => { g.run(function* () { for (let i = what === 'take' ? 1 : 2; i--; ) { const b = g.sound.play('alarm_bell', { at: p, gain: THREE.MathUtils.clamp(far(p) / 85, 0.03, 0.4) /* as loud here as over there: nobody films with a hand over his ear */ }); yield what === 'take' ? 1.2 : 0.3; b.stop(0.05); yield 0.3; } }); };
@@ -95,7 +96,7 @@ export function hearing(g: Game, l: Lot): Hearing {
   const calls = (text: string, p: THREE.Vector3): { done: boolean } => (roof ? g.sound.speak(text, { voice: 'man_gravel', radio: 'intercom', at: p, over: true, gain: 0.6 }) : g.sound.speak(text, { voice: 'man_gravel', radio: 'megaphone', loud: true, at: p, over: true, gain: 0.25 }));
   g.run(function* () {
     yield r.range(14, 26); for (let n = r.int(0, CALLS.length - 1); ; ) {
-      const p = g.time - talk > 3 ? horn() : null; if (!p) { yield 4; continue; } n++;
+      const p = g.time - talk > 3 && !told() ? horn() : null; if (!p) { yield 4; continue; } n++;
       if (n % 3) yield calls(CALLS[n % CALLS.length]!, p); else { bell('take', p); yield 2.4; yield calls('Quiet, please. And rolling.', p); yield r.range(14, 26); const q = horn(); if (q) { bell('cut', q); yield 1.4; yield calls(r.pick(CUTS), q); } }
       yield r.range(45, 95);
     }

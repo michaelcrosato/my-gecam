@@ -123,6 +123,7 @@ describe('what a door does', () => {
       if (d.seat) { const inside = d.world(d.seat.eyes), s = d.stand(inside); assert.ok(s.at.distanceTo(d.world(d.seat.at)) < 1e-6); const i = d.grip(inside, { at: new Vector3(), fingers: new Vector3(), palm: new Vector3(), shape: 'knob' } as never) as any; assert.ok(i.at.distanceTo(d.world(d.pull!)) < (d.slides ? 0.04 : 1e-6) && i.shape === 'pull'); }
     } }
   });
+  test('a door that slides is where it is, whichever door that swings was asked before it', () => { const g = stage(); floor(g); const van = g.vehicles.add('van_us', { at: [0, 0], parked: true }) as Car, d = van.door('back_left'), first = d.onLeaf(d.handle, new Vector3(), 0.4); van.door('driver').onLeaf([0, 1, 0], new Vector3(), 0.7); assert.ok(d.onLeaf(d.handle, new Vector3(), 0.4).distanceTo(first) < 1e-9); assert.ok(Math.abs(first.z - d.handle[2] - 0.44) < 0.05); });
 });
 
 describe('the same car on another copy of the run', () => {

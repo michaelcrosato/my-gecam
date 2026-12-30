@@ -4,6 +4,7 @@ import { stage } from './vehicles-lab.ts'; // first of all: it reads the cars be
 import fs from 'node:fs';
 import * as THREE from 'three/webgpu';
 import { MODELS } from '../engine/src/camera/models.ts';
+import { fail, options } from '../engine/src/core/errors.ts';
 import { game } from '../engine/src/core/game.ts';
 import type { Link } from '../engine/src/core/link.ts';
 import { Random } from '../engine/src/core/random.ts';
@@ -64,7 +65,9 @@ export class Paper {
   get offered(): string | null { return this.g.engine.tick - this.last < 2 ? this.now : null; }
 }
 class Skies { frozen = false; night = false; wet = 0; falling = 0; snowing = false; weather = 'clear'; glow = 0; moonlight = 9; haze = 0; heat = 0; light = 1; warmth = 1; wind = { speed: 2, heading: 40 }; time = '1994-06-18 16:20:00'; onLightning = null; sun = { altitude: 40, azimuth: 200 }; }
-Object.assign(PARTS, { ui: Paper, sky: Skies, sound: quiet() });
+/** Nothing is heard here, but it is as strict as the real one: an option that it does not know, or a music where a sound belongs, stops the game in the browser, and so it does here. */
+class Silence { constructor() { const off = new (quiet())() as any, asks = (where: string, kind: string, rules: Record<string, any>) => (id: string | null, o?: object): unknown => { options(where, o, rules); if (id !== null && (all[id] as any)?.kind !== kind) fail(where, `"${id}" is ${all[id] ? `a ${(all[id] as any).kind}` : 'not in the library'}, and a ${kind} is wanted`, `pick one: ./gecam find --kind ${kind}`); return off; }, play = asks('sound.play', 'sound', { at: 'point|object?', gain: ['number', 1], rate: ['positive', 1], loop: 'boolean?', far: 'positive?', take: 'number?' }), music = asks('sound.music', 'music', { from: 'object?', gain: ['number', 1], over: 'boolean?' }); return new Proxy(off, { get: (q, k) => (k === 'play' ? play : k === 'music' ? music : q[k]) }); } }
+Object.assign(PARTS, { ui: Paper, sky: Skies, sound: Silence });
 
 export interface Play { session: Session; run: any; bench: Bench; papers: Paper[]; go(seconds: number, each?: (t: number) => void): void; press(n: number, action: string, seconds?: number): void; hold(n: number, action: string, v: number | boolean | readonly [number, number]): void; /** Turns the head or the camera by so many radians, once. */ look(n: number, yaw: number): void; log(): string[] }
 /** The engine's own session for a game that stands on a floor of concrete, 200 m wide, with everything loaded that Node can read. Nothing is built yet. */

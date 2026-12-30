@@ -167,7 +167,7 @@ export class CarDoor implements Moving {
   private put(x: number): void { if (x === this.x) return; this.x = x; this.pose(this.object, x); this.car.ajar = x > 0 ? this.car.ajar | (1 << this.n) : this.car.ajar & ~(1 << this.n); }
   /** Where it is when it is that far open. What it carries keeps its place in the car's space: it turns about the hinge, and not about itself. */
   private pose(o: Object3D, x: number): void {
-    if (this.slides) { const [a, b] = this.hinge, k = clamp(x / 0.16, 0, 1), s = clamp((x - 0.05) / 0.95, 0, 1); o.position.set((b[0] - a[0]) * ease(k), 0, (b[2] - a[2]) * s); return; } // out of the body first, then along it
+    if (this.slides) { const [a, b] = this.hinge, k = clamp(x / 0.16, 0, 1), s = clamp((x - 0.05) / 0.95, 0, 1); o.quaternion.identity(); o.position.set((b[0] - a[0]) * ease(k), 0, (b[2] - a[2]) * s); return; } // out of the body first, then along it
     const h = V2.set(...this.hinge[0]); o.quaternion.setFromAxisAngle(this.axis, this.sign * this.swing * RAD * x); o.position.copy(h).sub(V3.copy(h).applyQuaternion(o.quaternion));
   }
 

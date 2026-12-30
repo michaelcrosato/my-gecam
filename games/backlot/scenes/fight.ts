@@ -39,7 +39,7 @@ const QUICK_WAY: Scene = scene({
   title: 'The quick way down', moves: 'tumble_down_stairs shade_eyes fist_pump dust_off', people: 2, cast: ['man_grey_jacket', 'woman_leather_jacket'], marks: [[0.1, 0.1, 0], [1.3, -0.3, 20]], most: 60, code: "yield joe.act('tumble_down_stairs')",
   *play(t) {
     const { a, b } = t, { head, foot } = t.with, down = (foot.position as THREE.Vector3).clone().sub(head.position).setY(0).normalize(), top = (head.position as THREE.Vector3).clone().addScaledVector(down, 0.28); b.lookAt(a); yield a.goTo(head, { near: 0.3 }); yield a.goTo(top, { near: 0.12 }); yield a.face(t.turn(180)); a.act('shade_eyes', { seconds: 1.8 }); yield 1.6; yield b.say('I have found it!'); a.lookAt(b); yield 0.3; a.act('fist_pump'); yield 1.5;
-    yield a.act('tumble_down_stairs'); yield 0.9; b.lookAt(a); yield b.goTo(a, { near: 1.15 }); yield 0.9; yield b.say('It has a lift.'); yield 0.8; yield a.act('get_up', { speed: 1.35 }); a.lookAt(b); yield 0.5; a.lookAt(null); yield a.act('dust_off'); a.lookAt(head.position); yield 1.4;
+    yield a.act('tumble_down_stairs'); yield 0.9; b.lookAt(a); yield b.goTo(a, { near: 1.15 }); yield 0.9; yield b.say('It has a lift.'); yield 0.8; yield a.act('get_up', { speed: 1.35 }); a.lookAt(b); yield 0.5; b.goTo(t.at(1.35, -0.35), { near: 0.15, facing: head } as any); yield a.goTo(t.at(0.05, 0.05), { near: 0.12 }); /* he lay where he happened to roll */ a.lookAt(null); yield a.act('dust_off'); a.lookAt(head.position); yield 1.4;
   },
 });
 

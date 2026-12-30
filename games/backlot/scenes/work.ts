@@ -414,10 +414,10 @@ const DID_YOU_HIT_IT: Scene = {
 };
 /** It goes faster for two. */
 const NINE_BOXES: Scene = {
-  title: 'Nine boxes', moves: 'set_down_box wipe_brow lift_box nod', people: 2, cast: ['man_blue_shirt', 'woman_long_cardigan'], marks: [[3.4, -0.6, 90], [-0.55, 1.0, -90]], most: 60, code: "yield joe.act('set_down_box')",
-  ready(t) { empty(t); t.a.hold(thing(t, 'cardboard_box', t.at(3.4, -0.6), 90, 'parcel')); },
+  title: 'Nine boxes', moves: 'set_down_box wipe_brow lift_box nod', people: 2, cast: ['man_blue_shirt', 'woman_long_cardigan'], marks: [[3.7, 0.1, 90], [1.6, 1.2, -115]], most: 60, code: "yield joe.act('set_down_box')",
+  ready(t) { empty(t); t.a.hold(thing(t, 'cardboard_box', t.at(3.7, 0.1), 90, 'parcel')); },
   *play(t) {
-    const { a, b } = t, o = t.keep.parcel as THREE.Object3D; a.gait('carry'); yield a.goTo(t.at(2.25, -0.35), { near: 0.15 }); yield 0.4; yield a.act('set_down_box'); a.gait(null); b.lookAt(a); yield a.say('Nine.'); a.lookAt(null); const x = a.goTo(t.at(3.6, -0.9), { near: 0.2 }); yield 1.1; yield b.act('lift_box', { on: o }); b.lookAt(null); yield x; a.face(t.turn(-100)); a.act('wipe_brow'); b.gait('carry'); yield b.goTo(t.at(2.45, 0.45), { near: 0.15 }); yield 0.4; yield b.act('set_down_box'); b.gait(null); b.lookAt(a); yield a.face(place(o)); a.lookAt(o); yield 1.4; a.lookAt(b); yield 0.6;
+    const { a, b } = t, o = t.keep.parcel as THREE.Object3D; a.gait('carry'); yield a.goTo(t.at(2.65, -0.35), { near: 0.15 }); yield 0.4; yield a.act('set_down_box'); a.gait(null); b.lookAt(a); yield a.say('Nine.'); a.lookAt(null); const x = a.goTo(t.at(3.7, -0.2), { near: 0.2 }); yield 1.1; yield b.act('lift_box', { on: o }); b.lookAt(null); yield x; a.face(t.turn(-100)); a.act('wipe_brow'); b.gait('carry'); yield b.goTo(t.at(2.45, 0.45), { near: 0.15 }); yield 0.4; yield b.act('set_down_box'); b.gait(null); b.lookAt(a); yield a.face(place(o)); a.lookAt(o); yield 1.4; a.lookAt(b); yield 0.6;
     yield a.say('Ten?'); yield 0.6; b.act('nod'); yield 1.4; a.lookAt(null); b.lookAt(null);
   },
 };

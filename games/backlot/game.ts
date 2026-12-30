@@ -37,7 +37,7 @@ export default game({
     if (l.sets.street && !g.args.empty && !d.only) { passers(g, l); d.most = 9; } // three on foot and one on a bicycle, of the thirteen who may be about at once
     if (!d.only && !g.args.empty) s.pool = motorpool(g, l, d);
     for (const m of g.saved.get('tape', '').split(' ')) if (MOVES[m]) d.filmed.add(m);
-    g.cam.held('hand'); g.cam.stamp('camcorder'); const ears = hearing(g, l);
+    g.cam.held('hand'); g.cam.stamp('camcorder'); const ears = hearing(g, l, () => { const now = d.current; return now?.state === 'action' && now.take.scene.title !== words(now.take.scene.moves); });
     d.on = (what, live, moves) => { bell(ears, d, l, what, live); if (what === 'action') s.slate = { title: live.take.scene.title, code: live.take.scene.code ?? '', take: live.take.n, at: g.time }; if (what === 'taken') taken(g, s, moves); };
     for (const duck of l.ducks) g.player.usable(duck, { label: 'Film the duck', reach: 3.2, when: () => !s.ducks.has(duck), use() { s.ducks.add(duck); g.sound.play('camcorder_beep', { gain: 0.5 }); g.log('duck', s.ducks.size); g.ui.tell(s.ducks.size < l.ducks.length ? `A wooden duck, number ${s.ducks.size} of ${l.ducks.length}.` : 'All the ducks. Nobody has ever done that.'); } });
     g.ui.draw((c, _t, p) => board(s, c, p), { whole: true, every: 0.1 });
@@ -46,7 +46,7 @@ export default game({
   update(g, s) {
     const { d, l } = s; d.step(1 / 60); s.pool?.step(); const near = g.time > 1 && !d.current ? place(g, l) : null; if (near && !s.said.has(near) && !d.only) { s.said.add(near); if (!d.current) g.ui.caption(PLAN[near].name, '', { seconds: 2.6 }); }
     const plays = d.current?.state === 'action'; if (plays !== s.quiet) { s.quiet = plays; wanted(g, s); } // while a scene plays nothing stands in the picture that is not needed
-    if (d.current && !s.sheet && !g.demo && (!plays || s.takes + d.current.take.n < 3)) { g.ui.offer('again', 'Again'); if (d.current.take.programme.scenes.length > 1) g.ui.offer('next', 'Next'); g.ui.offer('slow', s.slow ? 'Full speed' : 'Slow'); }
+    if (d.current && !s.sheet && !g.demo && (!plays || (s.takes < 2 && !!s.slate && g.time - s.slate.at < 5))) { g.ui.offer('again', 'Again'); if (d.current.take.programme.scenes.length > 1) g.ui.offer('next', 'Next'); g.ui.offer('slow', s.slow ? 'Full speed' : 'Slow'); }
     if (g.input.consume('again')) d.again(); if (g.input.consume('next')) d.next(); if (g.input.consume('recast')) d.recast(); if (g.input.consume('mood')) { const m = d.feel(); if (m) g.ui.tell(MOOD[m] ?? m); } if (g.input.consume('slow')) { s.slow = !s.slow; g.pace = s.slow ? SLOW : 1; }
     if (g.input.consume('notes') && !s.sheet) g.run(sheet(g, s)); g.standing(s.shots.done * 10 + s.takes, 'points');
   },

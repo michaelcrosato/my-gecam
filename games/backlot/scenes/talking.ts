@@ -267,14 +267,14 @@ const NEXT_PLEASE: Scene = {
     if (part) { void b.act('applaud', { seconds: 4 }); yield 0.5; yield a.act('thumbs_up'); yield a.say('You start on Monday.'); } else { yield b.act('shake_head', { speed: 1.2 }); yield a.say('Thank you. We will call you.'); } yield 0.6; a.lookAt(null); b.lookAt(null);
   },
 };
-/** Nobody saw that. Except you. */
+/** The producer thinks. This is how he gets his best ideas. Only one has seen it, and that is you. */
 const HOLE_ONE: Scene = {
-  title: 'Hole one of one', moves: 'golf_putt grab_head feel_watched fist_pump hush', people: 1, cast: ['man_sports_jacket'], marks: [[0.95, 1.05, 90]], most: 36,
+  title: 'Hole one of one', moves: 'golf_putt grab_head feel_watched look_at_watch fist_pump applaud hush', people: 2, cast: ['man_sports_jacket'], marks: [[0.95, 1.05, 90], [1.75, 3.3, 165]], most: 38,
   ready(t) { lays(t, own(t, 'golf_ball'), t.at(0, 1.12, 0.021)); },
   *play(t) {
-    const { a } = t, ball = own(t, 'golf_ball'), hole = t.at(0, 3.9, 0.021); yield 0.4; a.lookAt(hole); yield 0.9; a.lookAt(null); const putt = a.act('golf_putt', { on: ball }); yield () => a.busy === 'golf_putt'; yield 1.15; yield* parts(t, glides(t, ball, t.at(-0.07, 3.45, 0.021), 2.3), (function* () { a.lookAt(ball); yield putt; })());
-    yield 0.3; yield a.act('grab_head', { speed: 1.3 }); yield a.act('feel_watched', { seconds: 2.4 }); a.lookAt(null); const walk = a.goTo(t.at(-0.15, 4.5), { near: 0.1 }); yield () => a.position.distanceTo(ball.position) < 0.45; yield* parts(t, glides(t, ball, t.at(0, 3.9, -0.06), 0.55), (function* () { yield walk; })());
-    yield 0.35; yield a.face(hole); a.lookAt(hole); yield 0.6; yield a.act('fist_pump', { speed: 1.2 }); a.lookAt(you(t)); yield 0.9; yield a.act('hush'); a.lookAt(null);
+    const { a, b } = t, ball = own(t, 'golf_ball'), hole = t.at(0, 3.9, 0.021); b.lookAt(ball); yield 0.4; a.lookAt(hole); yield 0.9; a.lookAt(null); const putt = a.act('golf_putt', { on: ball }); yield () => a.busy === 'golf_putt'; yield 1.15; yield* parts(t, glides(t, ball, t.at(-0.07, 3.45, 0.021), 2.3), (function* () { a.lookAt(ball); yield putt; })());
+    yield 0.3; const no = a.act('grab_head', { speed: 1.3 }); yield 1.2; b.lookAt(t.at(4, 9, 1.6)); yield no; void b.act('look_at_watch'); yield a.act('feel_watched', { seconds: 2.4 }); a.lookAt(null); const walk = a.goTo(t.at(-0.15, 4.5), { near: 0.1 }); yield () => a.position.distanceTo(ball.position) < 0.45; yield* parts(t, glides(t, ball, t.at(0, 3.9, -0.06), 0.55), (function* () { yield walk; })());
+    yield 0.35; b.lookAt(hole); yield a.face(hole); a.lookAt(hole); yield 0.4; void b.act('applaud', { seconds: 3.6 }); yield a.act('fist_pump', { speed: 1.2 }); a.lookAt(you(t)); b.lookAt(a); yield 0.9; yield a.act('hush'); a.lookAt(null); b.lookAt(null);
   },
 };
 /** He has got the part. The list is from yesterday. */
