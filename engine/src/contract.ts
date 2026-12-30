@@ -547,6 +547,8 @@ export interface RoundPart {
 export interface Game {
   readonly engine: Engine;
   readonly time: number;
+  /** How fast the world goes: 1 as always, 0.25 slow motion, for people, cars, falling things and `g.time`. The player walks, looks and films at his own speed meanwhile. Rounds with others stay at 1. */
+  pace: number;
   readonly rng: Random;
   /** True while the autopilot plays on the title screen (not in `play` and `shot`; `shot --title` shows that run). For a shorter way to something worth seeing. */
   readonly demo: boolean;

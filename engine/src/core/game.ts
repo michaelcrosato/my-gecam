@@ -227,6 +227,8 @@ export class GameRun implements Game {
   }
 
   get time(): number { return this.engine.time; }
+  get pace(): number { return this.engine.pace; }
+  set pace(v: number) { if (!(v >= 0.05 && v <= 1)) fail('g.pace', `it is ${v}`, 'give 1 for as always, down to 0.05: 0.25 is slow motion.'); if ((this as unknown as { round?: unknown }).round) return; this.engine.pace = v; }
   get rng(): Random { return this.engine.rng; }
   get scene() { return this.engine.scene; }
 
