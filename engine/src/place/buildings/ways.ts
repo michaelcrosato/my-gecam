@@ -240,18 +240,18 @@ export class Ways {
     this.links.set(b, { at: now, list, ends });
     return list;
   }
-  /** Foot of the steps that lead straight away from an outside door, or null on level ground. */
+  /** Foot of the steps that lead straight away from an outside door, or null on level ground. A single step a good way off is none of its steps: that is the kerb of the pavement it stands at, and nobody goes down to the road first to come in from the side. */
   private foot(out: Vector3, inside: Vector3): Vector3 | null {
     const dir = new Vector3(out.x - inside.x, 0, out.z - inside.z).normalize(), q = new Vector3(), p = new Vector3();
-    let y = out.y, level = 0, stepped = false;
+    let y = out.y, level = 0, steps = 0, flat = 0;
     for (let k = 0.15; k < 4.5; k += 0.15) {
       p.copy(q.lengthSq() ? q : out).setY(y + 0.9); q.copy(out).addScaledVector(dir, k);
       const g = this.w.ground(q.x, q.z, y + 0.5);
       if (Math.abs(g.y - y) > 0.42 || !this.w.sees(p, new Vector3(q.x, g.y + 0.9, q.z))) return null;
-      if (Math.abs(g.y - y) > 0.03) { stepped = true; level = 0; } else level += 0.15;
+      if (Math.abs(g.y - y) > 0.03) { if (!steps++) flat = level; level = 0; } else level += 0.15;
       y = g.y;
-      if (stepped && level >= 0.6) return new Vector3(q.x, y, q.z);
-      if (!stepped && level > 2.7) return null;
+      if (steps && level >= 0.6) return steps === 1 && flat > 0.9 ? null : new Vector3(q.x, y, q.z);
+      if (!steps && level > 2.7) return null;
     }
     return null;
   }
