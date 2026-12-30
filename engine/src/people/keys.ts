@@ -1,14 +1,17 @@
-import type { Body, Worker } from './body.ts';
+import type { Body, Layer, Worker } from './body.ts';
 import type { HandKey, Keys } from './moves/kinds.ts';
 import { J } from './rig.ts';
 import { fail, nearest } from '../core/errors.ts';
-import { facingOf, HAND, type Laid, laid, lay, OWN } from './touch.ts';
+import { keepOut } from './skin.ts';
+import { bring, facingOf, HAND, hold, type Laid, laid, lay, OWN, theirs } from './touch.ts';
 
 type Side = 'left' | 'right';
+/** There a hand is in the cloth, or lies where stance.ts has measured it. */
+const INSIDE = new Set(['pocket', 'belt', 'hip', 'back', 'seam']);
 const SIDES = ['left', 'right'] as const, clamp = (x: number, a: number, b: number) => (x < a ? a : x > b ? b : x);
 /** The way a hand moves by itself: still, faster, still, with no jolt at either end. */
 export const swing = (x: number): number => { x = clamp(x, 0, 1); return x * x * x * (10 + x * (6 * x - 15)); };
-const here = laid(), there = laid(), at = new Float64Array(3), turn = new Float64Array(4), pole = new Float64Array(3);
+const held = hold(), here = laid(), there = laid(), at = new Float64Array(3), turn = new Float64Array(4), pole = new Float64Array(3);
 
 /**
  * A movement set by hand (Keys in moves/kinds.ts), played over somebody who stands, sits or walks. A hand leaves a place only as late as it needs to be at the next one in time, takes longer for a longer way, swings out before
@@ -17,18 +20,19 @@ const here = laid(), there = laid(), at = new Float64Array(3), turn = new Float6
 export class Gesture implements Worker {
   readonly keys: Keys; t = 0; over = false;
   /** Goes on until told: round the middle part, or stays in the last pose. */ private readonly stays: boolean; private readonly speed: number; private leaving = false; private went = 0; private w = 1; private away = 0;
-  constructor(keys: Keys, o: { stays: boolean; speed: number }) { this.keys = keys; this.stays = o.stays; this.speed = o.speed; }
+  /** Of two: the other one, on whom hands may be laid, and the recording by whose clock it goes. */ private readonly mate: Body | null; by: Layer | null;
+  constructor(keys: Keys, o: { stays: boolean; speed: number }, mate: Body | null = null, by: Layer | null = null) { this.keys = keys; this.stays = o.stays; this.speed = o.speed; this.mate = mate; this.by = by; }
   /** Its clock. False when it is over. */
   step(dt: number): boolean {
-    const k = this.keys; this.went += dt; this.t += dt * this.speed;
+    const k = this.keys; this.went += dt; this.t = this.by ? this.by.t : this.t + dt * this.speed;
     if (this.stays && !this.leaving) { const [a, b] = k.round ?? [k.seconds, k.seconds]; if (this.t > b) this.t = b > a ? a + ((this.t - a) % (b - a)) : b; }
     if (this.away > 0) { this.w = Math.max(0, this.w - dt / this.away); if (this.w <= 0) this.over = true; } else if (this.t >= k.seconds && !(this.stays && !this.leaving)) this.over = true;
     return !this.over;
   }
   /** Comes to its end now: by its own last keys where it has some, else the arms sink back. */
   leave(quick = false): void { const k = this.keys, end = k.round?.[1]; if (this.leaving && !quick) return; this.leaving = true; if (!quick && this.stays && end !== undefined && end < k.seconds) this.t = Math.max(this.t, end); else if (this.away === 0) this.away = quick ? 0.22 : 0.45; }
-  /** Does this arm belong to it? Then nothing else gets it. */
-  busy(side: Side): boolean { return !!this.keys[side] && this.w > 0.3; }
+  /** Does this arm belong to it? Then nothing else gets it. Not before its hand is where it goes first, nor once it is on its way back: so a hand goes from the pocket to the nose and into the pocket again, and folded arms open only as far as they must. */
+  busy(side: Side): boolean { const k = this.keys[side]; if (!k || this.w < 0.3) return false; const at = k.filter((q) => q[1] !== null); return at.length > 0 && this.t > at[0][0] - 0.1 && this.t < at[at.length - 1][0] + 0.05; }
 
   /** A row of numbers with a second in front of each: what they are now. */
   private row(rows: readonly (readonly (number | undefined)[])[] | undefined, out: number[]): void {
@@ -43,7 +47,7 @@ export class Gesture implements Worker {
   hands(b: Body): void { for (const s of SIDES) if (this.keys[s]) this.arm(b, s, this.keys[s]!); }
   private arm(b: Body, s: Side, rows: readonly HandKey[]): void {
     const t = this.t; let i = -1; while (i < rows.length - 1 && rows[i + 1][0] <= t) i++; const from = rows[i], to = rows[i + 1], P = b.sk.P, Q = b.sk.Q, j = J[s + 'Hand'], z = b.proto.hip / 0.93;
-    const has = (k: HandKey | undefined, out: Laid): boolean => !!k && k[1] !== null && lay(b, s, k[1], k[2], k[3], out), A = has(from, here), B = has(to, there); if (!A && !B) return;
+    const has = (k: HandKey | undefined, out: Laid): boolean => { if (!k || k[1] === null) return false; if (typeof k[1] !== 'string' || !k[1].startsWith('their ')) return lay(b, s, k[1], k[2], k[3], out); if (!this.mate || !theirs(b, s, this.mate, k[1], k[2], held, k[3])) return false; bring(b, held, s, out); return true; }, A = has(from, here), B = has(to, there); if (!A && !B) return;
     // Where the arm is by itself counts for "nowhere": it hangs, holds something, or swings as he walks.
     if (!A) { for (let k = 0; k < 3; k++) here.at[k] = P[j * 3 + k]; for (let k = 0; k < 4; k++) here.turn[k] = Q[j * 4 + k]; } if (!B) { for (let k = 0; k < 3; k++) there.at[k] = to ? P[j * 3 + k] : here.at[k]; for (let k = 0; k < 4; k++) there.turn[k] = to ? Q[j * 4 + k] : here.turn[k]; }
     const dx = there.at[0] - here.at[0], dy = there.at[1] - here.at[1], dz = there.at[2] - here.at[2], far = Math.hypot(dx, dy, dz), gap = to ? to[0] - (from?.[0] ?? 0) : 1, takes = clamp(0.26 + far * 0.62, 0.12, 0.85), T = Math.min(gap, takes), u = to ? swing((t - (to[0] - T)) / T) : 0;
@@ -52,7 +56,7 @@ export class Gesture implements Worker {
       const was = rows[i - 1], since = t - from![0]; if (since < 0.5) { const quick = clamp(0.35 - (from![0] - (was?.[0] ?? 0)) * 0.12, 0.05, 0.3), k = Math.exp(-since * 11) * Math.sin(since * 26) * 0.02 * quick * z * 3; at[1] += k; } const n = (b.life * 1.7 + (f > 0 ? 0 : 2)) % 628; at[0] += Math.sin(n) * 0.0022; at[1] += Math.sin(n * 0.73 + 1) * 0.003; at[2] += Math.sin(n * 1.31 + 2) * 0.0022;
     }
     let d = 0; for (let k = 0; k < 4; k++) d += here.turn[k] * there.turn[k]; let l = 0; for (let k = 0; k < 4; k++) { turn[k] = here.turn[k] * (1 - u) + there.turn[k] * (d < 0 ? -u : u); l += turn[k] * turn[k]; } l = Math.sqrt(l) || 1; for (let k = 0; k < 4; k++) turn[k] /= l;
-    const pa = A ? 1 - u : 0, pb = B ? (to ? u : 0) : 0, w = clamp(pa + pb, 0, 1); for (let k = 0; k < 3; k++) pole[k] = here.elbow[k] * pa + there.elbow[k] * pb; b.put(s, at, turn, pole, w, this.w);
+    const pa = A ? 1 - u : 0, pb = B ? (to ? u : 0) : 0, w = clamp(pa + pb, 0, 1); for (let k = 0; k < 3; k++) pole[k] = here.elbow[k] * pa + there.elbow[k] * pb; b.put(s, at, turn, pole, w, this.w); if (!INSIDE.has(String(from?.[1])) && !INSIDE.has(String(to?.[1]))) keepOut(b, s, 'body', this.w * w);
     if (A) b.curl(s, HAND[here.shape][2], (1 - u) * this.w); if (B) b.curl(s, HAND[there.shape][2], u * this.w);
   }
 }

@@ -209,6 +209,8 @@ export class Stance {
     const q = RESTS[what === 'back' ? 'behind' : what], k = s === 'left' ? 1 : -1, { fingers: [fd, fi, fo], back: [bo, bu, bi], elbow: [es, eb, eu] } = q, z = this.p.hip / 0.93; this.skin(b.sk, q.y * z, q.a * k); for (let i = 0; i < 3; i++) { fl[i] = -u3[i] * fd - t3[i] * k * fi + n3[i] * fo; pl[i] = -(n3[i] * bo + u3[i] * bu - t3[i] * k * bi); }
     turned(out.turn, fl, pl, s); for (let i = 0; i < 3; i++) out.at[i] = c3[i] + n3[i] * q.off - fl[i] * q.palm * z; out.elbow[0] = k * es; out.elbow[1] = eu; out.elbow[2] = -eb; out.shape = q.curl === 'hook' ? 'hook' : 'rest';
   }
+  /** A place on the clothes of his trunk, and the way out of the body there, in his own space: so high over the hips, in that direction (0 in front, 90 on the left). For the hands of others. */
+  cloth(b: Limbs, y: number, deg: number, at: Float64Array, out: Float64Array): void { this.skin(b.sk, y, deg); for (let i = 0; i < 3; i++) { at[i] = c3[i]!; out[i] = n3[i]!; } }
   /** One hand on the other arm, just above the elbow or along it. */
   private onArm(b: Limbs, s: Side, w: number, up: number): void {
     const k = s === 'left' ? 1 : -1, o = s === 'left' ? 'right' : 'left', P = b.sk.P, a = J[o + 'UpperArm'] * 3, e = J[o + 'LowerArm'] * 3, z = this.p.hip / 0.93; axisOf(b.sk.Q, J.chest * 4, 0, 0, 1, f3); axisOf(b.sk.Q, J.chest * 4, 1, 0, 0, l3);

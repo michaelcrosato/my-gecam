@@ -1,6 +1,6 @@
 import { Quaternion, Vector3 } from 'three/webgpu';
 import type { Body } from './body.ts';
-import type { HandKey, Shape, Spot } from './moves/kinds.ts';
+import type { HandKey, Shape, Spot, Turn } from './moves/kinds.ts';
 import { axisOf, J } from './rig.ts';
 
 /**
@@ -9,13 +9,13 @@ import { axisOf, J } from './rig.ts';
 type Side = 'left' | 'right';
 export type V3 = Float64Array;
 /** A hand where it belongs, in the person's own space: the wrist, how the hand is turned, and which way the elbow goes, seen from the shoulder. */
-export interface Laid { readonly at: V3; readonly turn: Float64Array; readonly elbow: V3; shape: Shape; /** Stays where it is: only its fingers close. */ free?: boolean }
+export interface Laid { /** Only moved onto the skin: turned, bent and closed as recorded. */ own?: boolean; readonly at: V3; readonly turn: Float64Array; readonly elbow: V3; shape: Shape; /** Stays where it is: only its fingers close. */ free?: boolean }
 export const laid = (): Laid => ({ at: new Float64Array(3), turn: new Float64Array(4), elbow: new Float64Array(3), shape: 'flat' });
 /** From the wrist to what touches: along the fingers, and out of the palm; metres on a hand of somebody 1.80 m tall. And how the fingers close (CURL in body.ts). */
 export const HAND: Record<Shape, readonly [along: number, off: number, curl: string]> = {
   open: [0.085, 0.03, 'open'], flat: [0.09, 0.026, 'palm'], rest: [0.158, 0.004, 'rest'], tips: [0.166, 0.004, 'palm'], fist: [0.078, 0.03, 'fist'], point: [0.182, 0.004, 'point'], tube: [0.085, 0.036, 'tube'], bar: [0.085, 0.036, 'tube'],
-  hook: [0.102, 0.045, 'hook'], pull: [0.115, 0.036, 'hook'], shake: [0.088, 0.02, 'shake'], pinch: [0.135, 0.04, 'pinch'], thumb: [0.078, 0.03, 'thumb'], knob: [0.1, 0.042, 'knob'],
-  five: [0.085, 0.03, 'five'], two: [0.182, 0.004, 'two'], three: [0.182, 0.004, 'three'], four: [0.17, 0.004, 'four'], quote: [0.15, 0.02, 'quote'], okay: [0.11, 0.045, 'okay'], call: [0.1, 0.03, 'call'], bit: [0.13, 0.05, 'bit'], bunch: [0.13, 0.065, 'bunch'], beak: [0.11, 0.075, 'beak'], jaw: [0.14, 0.055, 'jaw'], claw: [0.12, 0.03, 'claw'], // signs: FINE in body.ts
+  hook: [0.102, 0.045, 'hook'], pull: [0.115, 0.036, 'hook'], shake: [0.088, 0.02, 'shake'], pinch: [0.135, 0.04, 'pinch'], tip: [0, 0, 'flat'], thumb: [0.078, 0.03, 'thumb'], knob: [0.1, 0.042, 'knob'],
+  five: [0.085, 0.03, 'five'], two: [0.182, 0.004, 'two'], three: [0.182, 0.004, 'three'], four: [0.17, 0.004, 'four'], quote: [0.15, 0.02, 'quote'], okay: [0.11, 0.045, 'okay'], call: [0.1, 0.03, 'call'], bit: [0.13, 0.05, 'bit'], bunch: [0.13, 0.065, 'bunch'], beak: [0.11, 0.075, 'beak'], jaw: [0.14, 0.055, 'jaw'], along: [0.085, 0.03, 'rest'], claw: [0.12, 0.03, 'claw'], // signs: FINE in body.ts
 };
 type T3 = readonly [number, number, number];
 /** A place on the body: at which joint, how far from it; where fingers and palm of the hand that lies there point; which way the elbow goes. All as [outwards to the side of that hand, up, ahead], in the axes of the joint; the elbow in those of the chest. */
@@ -69,7 +69,7 @@ export function lay(b: Body, side: Side, spot: Spot, shape: Shape | undefined, t
   const z = sizeOf(b), sk = b.sk, o: Side = side === 'left' ? 'right' : 'left'; let f: T3, p: T3, e: T3, j = J.upperChest, flat = false;
   if (typeof spot !== 'string') { // before him, in arm's lengths from the shoulder
     const L = armOf(b, side), yaw = facingOf(b), u = J[side + 'UpperArm'] * 3; level(yaw, side, [spot[0] * L, spot[1] * L, spot[2] * L], P); for (let i = 0; i < 3; i++) P[i] += sk.P[u + i]; out.shape = shape ?? 'rest'; f = [spot[0] * 0.35, spot[1] * 0.6 + 0.12, Math.max(0.15, spot[2])]; p = [-0.25, -1, 0.1]; e = [0.5, -0.8, -0.1]; flat = true;
-  } else if (RESTING.has(spot)) { b.stance.lie(b, side, spot as 'belt', out); if (!turn) return true; f = [0, -1, 0]; p = [-1, 0, 0]; e = [0.5, -0.5, -0.3]; for (let i = 0; i < 3; i++) P[i] = out.at[i]; out.shape = shape ?? out.shape; }
+  } else if (RESTING.has(spot)) { b.stance.lie(b, side, spot as 'belt', out); if (!turn?.fingers && !turn?.palm) { if (turn?.off) { level(facingOf(b), side, turn.off, a3); for (let i = 0; i < 3; i++) out.at[i] += a3[i] * z; } if (turn?.elbow) level(facingOf(b), side, turn.elbow, out.elbow); if (shape) out.shape = shape; return true; } f = [0, -1, 0]; p = [-1, 0, 0]; e = [0.5, -0.5, -0.3]; for (let i = 0; i < 3; i++) P[i] = out.at[i]; out.shape = shape ?? out.shape; }
   else if (spot in MARKS) { const m = MARKS[spot]; j = J[m.j]; mixed(b, j, side, m.at, P); for (let i = 0; i < 3; i++) P[i] = sk.P[j * 3 + i] + P[i] * z; ({ fingers: f, palm: p, elbow: e } = m); out.shape = shape ?? m.shape; }
   else if (spot === 'shoulder') { const u = J[o + 'UpperArm'] * 3; mixed(b, J.upperChest, side, [0.02, 0.05, 0.035], P); for (let i = 0; i < 3; i++) P[i] = sk.P[u + i] + P[i] * z; f = [-0.8, 0.35, -0.35]; p = [0.1, -0.7, -0.7]; e = [0.12, -0.62, 0.72]; out.shape = shape ?? 'flat'; }
   else if (spot === 'elbow' || spot === 'wrist' || spot === 'hand') { const u = J[o + (spot === 'elbow' ? 'LowerArm' : 'Hand')] * 3; for (let i = 0; i < 3; i++) P[i] = sk.P[u + i]; if (spot === 'hand') { axisOf(sk.Q, J[o + 'Hand'] * 4, (o === 'left' ? 1 : -1) * 0.09, -0.02, 0, a3); for (let i = 0; i < 3; i++) P[i] += a3[i] * z; } f = [-0.85, 0.2, 0.25]; p = [0, -0.25, -0.9]; e = [0.35, -0.8, 0.15]; out.shape = shape ?? (spot === 'hand' ? 'flat' : 'tube'); }
@@ -94,8 +94,8 @@ export function bring(b: Body, h: Hold, side: Side, out: Laid): void {
 /**
  * A place on somebody else, for a hand of mine, in the world. `mate`: which of his hands comes towards mine, if both go there: they meet half-way. Hands lie as they do between people: on a shoulder from above, round a wrist, flat on a back.
  */
-export function theirs(me: Body, my: Side, them: Body, name: string, shape: Shape | undefined, out: Hold): boolean { const there = onThem(me, my, them, name, shape, out); if (shape === 'fist' || shape === 'point') out.turns = false; /* knuckles and a finger go there as they come */ return there; }
-function onThem(me: Body, my: Side, them: Body, name: string, shape: Shape | undefined, out: Hold): boolean {
+export function theirs(me: Body, my: Side, them: Body, name: string, shape: Shape | undefined, out: Hold, turn?: Turn): boolean { const there = onThem(me, my, them, name, shape, out, turn?.off); if (shape === 'fist' || shape === 'point') out.turns = false; /* knuckles and a finger go there as they come */ if (there && turn) wished(me, my, out, turn, name); return there; }
+function onThem(me: Body, my: Side, them: Body, name: string, shape: Shape | undefined, out: Hold, slide?: readonly number[]): boolean {
   const m = /^their (?:(left|right) )?([\w ]+)$/.exec(name); if (!m) return false; const what = m[2], s = (m[1] ?? 'right') as Side, at = (j: string, v: Vector3) => them.jointAt(J[j], v), up = 1; me.jointAt(J[my + 'UpperArm'], va);
   them.axis(J.upperChest, 0, 0, 1, vb); const ahead = vb.setY(0).normalize(), left = vc.set(ahead.z, 0, -ahead.x), k = s === 'left' ? 1 : -1, z = sizeOf(them); out.turns = true; out.elbow.set(0, 0, 0); out.shape = shape ?? 'flat';
   const toward = (p: Vector3) => vd.set(p.x - va.x, 0, p.z - va.z).normalize();
@@ -111,18 +111,26 @@ function onThem(me: Body, my: Side, them: Body, name: string, shape: Shape | und
     const [a, b, u] = what === 'ankle' ? [s + 'LowerLeg', s + 'Foot', 0.88] : what === 'upper arm' ? [s + 'UpperArm', s + 'LowerArm', 0.62] : [s + 'LowerArm', s + 'Hand', what === 'elbow' ? 0.06 : what === 'forearm' ? 0.5 : 0.9]; at(a as string, out.at); at(b as string, out.elbow); const ax = out.fingers.subVectors(out.elbow, out.at); out.at.addScaledVector(ax, u as number); ax.normalize(); out.elbow.set(0, 0, 0);
     vd.subVectors(out.at, va); vd.addScaledVector(ax, -vd.dot(ax)).normalize(); out.palm.copy(vd); out.at.addScaledVector(vd, -(what === 'wrist' ? 0.028 : what === 'upper arm' ? 0.055 : 0.038) * z); out.fingers.crossVectors(ax, vd).multiplyScalar(my === 'left' ? -1 : 1); if (out.fingers.y < -0.35 && Math.abs(ax.y) < 0.8) out.fingers.negate(); out.shape = shape ?? 'tube'; return true;
   }
+  // On his trunk hands lie on the clothes, a coat and a belly included. `off` in a record goes along the cloth: outwards to the side of that hand, and up.
+  const n = my === 'right' ? 1 : -1, cloth = (y: number, deg: number): void => { const W = them.root.children[0]!.matrixWorld; them.stance.cloth(them, y * z, deg, a3, b3); out.at.set(a3[0]!, a3[1]!, a3[2]!).applyMatrix4(W); out.palm.set(-b3[0]!, -b3[1]!, -b3[2]!).transformDirection(W); };
   if (what === 'back' || what === 'waist') { // round him: the hand lies flat behind him, its fingers across to his other side
-    const low = what === 'waist'; at(low ? 'spine' : 'upperChest', out.at); const f = Math.sign((va.x - out.at.x) * left.x + (va.z - out.at.z) * left.z) || 1; out.at.addScaledVector(ahead, -(low ? 0.125 : 0.15) * z).addScaledVector(left, f * 0.045 * z); out.at.y += (low ? 0.04 : 0.02) * z; out.fingers.copy(left).multiplyScalar(-f).setY(0.28 * up); out.palm.copy(ahead); return true;
+    at('chest', out.at); const M = me.root.position, side = (M.x - out.at.x) * left.x + (M.z - out.at.z) * left.z, fore = (M.x - out.at.x) * ahead.x + (M.z - out.at.z) * ahead.z, alike = me.axis(J.hips, 0, 0, 1, vd).dot(ahead), f = alike < -0.25 ? n : fore < -0.22 && Math.abs(side) < 0.25 ? -n : Math.sign(side) || 1; /* face to face the right arm goes round his left side, from behind round his right one, and from beside him it comes from where one stands */ cloth((what === 'waist' ? 0.13 : 0.36) + (slide?.[1] ?? 0), 180 - f * (18 + (slide?.[0] ?? 0) * 380)); out.fingers.copy(left).multiplyScalar(-f).setY(0.28 * up); return true;
   }
-  if (what === 'chest' || what === 'belly') { at(what === 'chest' ? 'upperChest' : 'spine', out.at); const f = my === 'left' ? -1 : 1; out.at.addScaledVector(ahead, 0.135 * z).addScaledVector(left, f * 0.085 * z); out.at.y += 0.03; out.fingers.set(-ahead.x * 0.2, 1, -ahead.z * 0.2); out.palm.copy(ahead).negate(); return true; }
-  if (what === 'side' || what === 'hip') { at('spine', out.at); out.at.addScaledVector(left, k * 0.155 * z); out.at.y += what === 'hip' ? -0.1 : 0.06; toward(out.at); out.fingers.set(vd.x, -0.1, vd.z); out.palm.copy(left).multiplyScalar(-k); return true; }
+  if (what === 'chest' || what === 'belly') { const f = my === 'left' ? -1 : 1; cloth((what === 'chest' ? 0.36 : 0.12) + (slide?.[1] ?? 0), f * (32 + (slide?.[0] ?? 0) * 380)); out.fingers.set(-ahead.x * 0.2, 1, -ahead.z * 0.2); return true; }
+  if (what === 'side' || what === 'hip') { cloth((what === 'hip' ? 0.02 : 0.2) + (slide?.[1] ?? 0), k * 90); toward(out.at); out.fingers.set(vd.x, -0.1, vd.z); return true; }
   if (what === 'armpit') { at(s + 'UpperArm', out.at); out.at.y -= 0.085 * z; out.at.addScaledVector(left, -k * 0.01); toward(out.at); out.fingers.set(vd.x, 0.15, vd.z); out.palm.set(0, 1, 0).addScaledVector(left, -k * 0.5); out.shape = shape ?? 'hook'; return true; }
   if (what === 'head' || what === 'cheek' || what === 'neck') { at(what === 'neck' ? 'neck' : 'head', out.at); if (what === 'head') { out.at.y += 0.2 * z; toward(out.at); out.fingers.set(vd.x, 0.1, vd.z); out.palm.set(0, -1, 0); } else { out.at.y += (what === 'cheek' ? 0.02 : 0.02) * z; out.at.addScaledVector(left, k * 0.07 * z).addScaledVector(ahead, what === 'cheek' ? 0.05 * z : -0.02); out.fingers.set(-ahead.x * 0.3, 0.95, -ahead.z * 0.3); out.palm.copy(left).multiplyScalar(-k); } return true; }
   if (what === 'knee' || what === 'thigh') { at(s + 'LowerLeg', out.at); if (what === 'thigh') out.at.lerp(at(s + 'UpperLeg', va), 0.45); them.axis(J[s + 'UpperLeg'], 0, 0, 1, out.palm); out.at.addScaledVector(out.palm, 0.08 * z); out.palm.negate(); me.jointAt(J[my + 'UpperArm'], va); toward(out.at); out.fingers.copy(vd); return true; }
   return false;
 }
+/** A hand on somebody else, turned or shifted as its record says, in the directions of the one whose hand it is. */
+const ONCLOTH = /(back|waist|chest|belly|side|hip)$/;
+function wished(b: Body, side: Side, h: Hold, turn: Turn | undefined, name: string): void {
+  if (!turn) return; const yaw = facingOf(b), M = b.root.matrixWorld.elements, to = (v: T3, k: number, out: Vector3) => { level(yaw, side, v, a3); return out.set((M[0]! * a3[0]! + M[8]! * a3[2]!) * k, a3[1]! * k, (M[2]! * a3[0]! + M[10]! * a3[2]!) * k); };
+  if (turn.fingers) to(turn.fingers, 1, h.fingers).normalize(); if (turn.palm) to(turn.palm, 1, h.palm).normalize(); if (turn.elbow) to(turn.elbow, 1, h.elbow); if (turn.off && !ONCLOTH.test(name)) h.at.add(to(turn.off, sizeOf(b), vd)); else if (turn.off?.[2]) h.at.addScaledVector(h.palm, turn.off[2]! * sizeOf(b)); h.turns = true;
+}
 /** Every place on somebody else that has a name, for the check of the records. */
 export const THEIRS = /^their (?:(?:left|right) )?(?:hand|shoulder|arm|upper arm|elbow|forearm|wrist|ankle|back|waist|chest|belly|side|hip|armpit|head|cheek|neck|knee|thigh)$/;
 /** Every place on his own body that has a name. */
-export const OWN: readonly string[] = [...Object.keys(MARKS), ...RESTING, 'shoulder', 'elbow', 'wrist', 'hand', 'thigh', 'knee'];
+export const OWN: readonly string[] = [...Object.keys(MARKS), ...RESTING, 'shoulder', 'elbow', 'wrist', 'hand', 'thigh', 'knee', 'skin', 'face'];
 void Q1;

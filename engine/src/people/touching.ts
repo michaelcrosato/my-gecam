@@ -2,6 +2,7 @@ import type { Body, Layer, Worker } from './body.ts';
 import { swing } from './keys.ts';
 import type { Touch } from './moves/kinds.ts';
 import { J } from './rig.ts';
+import { toSkin } from './skin.ts';
 import { bring, HAND, hold, type Hold, type Laid, laid, lay, theirs } from './touch.ts';
 
 type Side = 'left' | 'right';
@@ -16,7 +17,7 @@ const way = new Float64Array(3), one = laid(), two = laid();
  * If an arm is too short for it the trunk goes along.
  */
 export class Touching implements Worker {
-  private readonly layer: Layer; private readonly touches: readonly Touch[]; private readonly mate: Body | null; private readonly on: ((side: Side, out: Hold) => boolean) | null;
+  layer: Layer; private readonly touches: readonly Touch[]; private readonly mate: Body | null; private readonly on: ((side: Side, out: Hold) => boolean) | null;
   private readonly now: { side: Side; w: number; at: Laid }[] = [{ side: 'left', w: 0, at: one }, { side: 'right', w: 0, at: two }]; private readonly hold = hold(); private gone = 1; private leaving = false;
   constructor(layer: Layer, touches: readonly Touch[], mate: Body | null, on: ((side: Side, out: Hold) => boolean) | null = null) { this.layer = layer; this.touches = touches; this.mate = mate; this.on = on; }
   /** Lets go of everything, softly. */
@@ -30,10 +31,12 @@ export class Touching implements Worker {
     for (const n of this.now) { n.w = 0; for (const q of this.touches) if (q[2] === n.side) { const w = this.share(q); if (w > n.w && this.find(b, n.side, q, n.at)) n.w = w; } }
   }
   private find(b: Body, side: Side, q: Touch, out: Laid): boolean {
-    const spot = q[3]; if (spot === 'here') { const j = J[`${side}Hand`]!; for (let k = 0; k < 3; k++) out.at[k] = b.sk.P[j * 3 + k]!; for (let k = 0; k < 4; k++) out.turn[k] = b.sk.Q[j * 4 + k]!; out.shape = q[4] ?? 'flat'; out.free = true; return true; } out.free = false; if (spot === 'on') { this.hold.shape = q[4] ?? 'flat'; this.hold.turns = false; this.hold.elbow.set(0, 0, 0); if (!this.on?.(side, this.hold)) return false; if (q[4]) this.hold.shape = q[4]; bring(b, this.hold, side, out); return true; }
-    if (typeof spot === 'string' && spot.startsWith('their ')) { if (!this.mate || !theirs(b, side, this.mate, spot, q[4], this.hold)) return false; bring(b, this.hold, side, out); return true; }
-    return lay(b, side, spot, q[4], undefined, out);
+    const spot = q[3]; if (spot === 'here') { const j = J[`${side}Hand`]!; for (let k = 0; k < 3; k++) out.at[k] = b.sk.P[j * 3 + k]!; for (let k = 0; k < 4; k++) out.turn[k] = b.sk.Q[j * 4 + k]!; out.shape = q[4] ?? 'flat'; out.free = true; return true; } out.free = out.own = false;
+    if (spot === 'skin' || spot === 'face') { if (!toSkin(b, side, spot === 'face' ? 'head' : 'all', true, way)) return false; const j = J[`${side}Hand`]!; for (let k = 0; k < 3; k++) out.at[k] = b.sk.P[j * 3 + k]! + way[k]!; for (let k = 0; k < 4; k++) out.turn[k] = b.sk.Q[j * 4 + k]!; out.own = true; return true; }
+    if (spot === 'on') { this.hold.shape = q[4] ?? 'flat'; this.hold.turns = false; this.hold.elbow.set(0, 0, 0); if (!this.on?.(side, this.hold)) return false; if (q[4]) this.hold.shape = q[4]; bring(b, this.hold, side, out); return true; }
+    if (typeof spot === 'string' && spot.startsWith('their ')) { if (!this.mate || !theirs(b, side, this.mate, spot, q[4], this.hold, q[5])) return false; bring(b, this.hold, side, out); return true; }
+    return lay(b, side, spot, q[4], q[5], out);
   }
-  lean(b: Body): void { this.work(b); for (const n of this.now) if (n.w > 0.003 && !n.at.free) { const far = Math.min(HELP, b.short(n.side, n.at.at, way)); if (far > 0) b.follow(n.side, way, far * n.w); } }
-  hands(b: Body): void { this.work(b); /* once more: the trunk may have moved, and the head has */ for (const n of this.now) if (n.w > 0.003) { if (!n.at.free) b.put(n.side, n.at.at, n.at.turn, n.at.elbow, 0.5, n.w); b.curl(n.side, HAND[n.at.shape][2], n.w); } }
+  lean(b: Body): void { this.work(b); for (const n of this.now) if (n.w > 0.003 && !n.at.free && !n.at.own) { const far = Math.min(HELP, b.short(n.side, n.at.at, way)); if (far > 0) b.follow(n.side, way, far * n.w); } }
+  hands(b: Body): void { this.work(b); /* once more: the trunk may have moved, and the head has */ for (const n of this.now) if (n.w > 0.003) { if (!n.at.free) b.put(n.side, n.at.at, n.at.turn, n.at.elbow, n.at.own ? 0 : 0.5, n.w); if (!n.at.own) b.curl(n.side, HAND[n.at.shape][2], n.w); } }
 }

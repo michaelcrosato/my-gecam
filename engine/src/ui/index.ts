@@ -13,7 +13,7 @@ import { cueHeight, cueReach, Cues, DECODED, paintCues, paintSubtitles, PRINT, P
 import { badRange, GAUGE_PITCH, type GaugeSpec, Jumps, MOST, ofCamera, paintGauge, paintRaceGauge, RACE_PITCH, raceLabel, type Range, type Reading, reading } from './gauges.ts';
 import { Marks } from './marks.ts';
 import { mic } from './mic.ts';
-import { checkActions, Hud, type Whose } from './hud.ts';
+import { checkActions, Hud, type ListRow, type Whose } from './hud.ts';
 import { dryPen, type Ink, type Paint, romText, romWide, WHITE } from './lettering.ts';
 import { paintBug, paintReading, READING_PITCH } from './network.ts';
 import { KINDS, type PaperKind, sharedOut, sheetsOf } from './paper.ts';
@@ -213,6 +213,15 @@ export class Ui implements UiPart {
     }
     this.choices = ids;
     return (this.lastAsked = this.rest(this.hud.ask(question, choices, v.seconds)));
+  }
+  /** A long list to choose from: places to go to, everything there is. On a page of its own, for every device; whoever has a keyboard may type (`search` gives back what fits, best first). Null: put away without choosing. */
+  list(title: string, rows: readonly ListRow[], o: { at?: string; search?: (words: string) => readonly string[]; hint?: string } = {}): Done & { readonly value: string | null } {
+    const v = options('ui.list', o, { at: 'string?', search: 'function?', hint: 'string?' }) as { at?: string; search?: (words: string) => readonly string[]; hint?: string };
+    if (typeof title !== 'string') fail('ui.list', `the heading is ${JSON.stringify(title)}`, "g.ui.list('Where to?', [{ id: 'bar', label: 'The bar' }]).");
+    if (!Array.isArray(rows) || !rows.length) fail('ui.list', 'there is nothing to choose from', "give it rows: [{ id: 'bar', label: 'The bar', note: 'open', group: 'Indoors' }]."); const ids = rows.map((r) => r?.id), twice = ids.find((id, i) => ids.indexOf(id) !== i); for (const r of rows) if (typeof r?.id !== 'string' || typeof r.label !== 'string' || !r.id || !r.label) fail('ui.list', `a row is ${JSON.stringify(r)}`, "every row needs both: { id: 'bar', label: 'The bar' }."); if (twice) fail('ui.list', `two rows are called "${twice}"`, 'give each its own id.');
+    if (this.reader.open) fail('ui.list', `"${title}" came while a sheet is still being read`, 'wait for it first: yield g.ui.note(...); then show the list.'); this.choices = ids;
+    if (this.g.auto) { if (this.robot) fail('ui.list', `"${title}" came while a question is still open`, 'wait for its answer first.'); const state = { done: false, value: null as string | null }; this.robot = { left: 2, pick: v.at ?? ids[0]! }; this.settle = (id) => { state.value = id; state.done = true; this.robot = null; }; return (this.lastAsked = state); }
+    return (this.lastAsked = this.rest(this.hud.list(title, rows, v)));
   }
   /** The last question: in a shared world its answer has to get to whoever decides. */
   lastAsked: Done | null = null;

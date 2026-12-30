@@ -40,9 +40,10 @@ export class OnHandle implements Worker {
 
 /** Goes to something that opens, opens or shuts it (or opens it a crack), and lets go: `joe.act('open_drawer', { on: desk })`. */
 export class Handling implements Done {
-  done = false; private readonly g: Game; private readonly p: Person; private readonly m: Moving; private readonly to: number; private hand: OnHandle | null = null; private stage: 'goes' | 'turns' | 'takes' | 'moves' | 'lets' = 'goes'; private t = 0; private way: Done | null; private readonly at: Vector3; private readonly h: number; private readonly side: Side; private from = 0; private readonly seconds: number; private readonly token: object;
-  constructor(g: Game, p: Person, m: Moving, to: number, o: { seconds?: number; token: object }) {
-    this.g = g; this.p = p; this.m = m; this.to = to; this.token = o.token; const s = m.stand(p.position, to < m.amount); this.at = s.at.clone(); this.h = s.facing; this.side = p.holding(s.hand) && !p.holding(s.hand === 'left' ? 'right' : 'left') ? (s.hand === 'left' ? 'right' : 'left') : s.hand; this.seconds = o.seconds ?? Math.max(0.35, m.seconds * Math.abs(to - m.amount)); this.way = Math.hypot(p.position.x - this.at.x, p.position.z - this.at.z) > 0.25 ? p.goesTo(this.at, 0.18) : null;
+  done = false; private readonly g: Game; private readonly p: Person; private readonly m: Moving; private to: number; private hand: OnHandle | null = null; private stage: 'goes' | 'turns' | 'takes' | 'moves' | 'does' | 'lets' = 'goes'; private readonly meanwhile: (() => Done) | null; private readonly shuts: boolean; private does: Done | null = null; private t = 0; private way: Done | null; private readonly at: Vector3; private readonly h: number; private readonly side: Side; private from = 0; private readonly seconds: number; private readonly token: object;
+  /** `meanwhile`: what he does while it is open, one hand on it: looks in, takes something out. `shuts`: and then he shuts it again. `stays`: he holds it open, his hand on it, until he is told something else. */
+  constructor(g: Game, p: Person, m: Moving, to: number, o: { seconds?: number; token: object; meanwhile?: () => Done; shuts?: boolean; stays?: boolean }) {
+    this.meanwhile = o.meanwhile ?? (o.stays ? () => { this.done = true; return { done: false }; } : null); this.shuts = !!o.shuts; this.g = g; this.p = p; this.m = m; this.to = to; this.token = o.token; const s = m.stand(p.position, to < m.amount); this.at = s.at.clone(); this.h = s.facing; this.side = p.holding(s.hand) && !p.holding(s.hand === 'left' ? 'right' : 'left') ? (s.hand === 'left' ? 'right' : 'left') : s.hand; this.seconds = o.seconds ?? Math.max(0.35, m.seconds * Math.abs(to - m.amount)); this.way = Math.hypot(p.position.x - this.at.x, p.position.z - this.at.z) > 0.25 ? p.goesTo(this.at, 0.18) : null;
   }
   /** Once a step. False when nothing of it is left. */
   step(dt: number): boolean {
@@ -58,8 +59,9 @@ export class Handling implements Done {
     if (this.stage === 'moves') { // the hand carries it; where the arm is too short the feet come after
       const u = clamp(this.t / this.seconds, 0, 1), e = this.to > this.from ? u * u * (3 - 2 * u) : 1 - (1 - u) ** 1.7; m.amount = this.from + (this.to - this.from) * e; const travel = m as Moving & { travel?: number; stand(from: Vector3, shut?: boolean, amount?: number): { at: Vector3 } };
       if ((travel.travel ?? 0) > 0.9) { const q = travel.stand(this.at, this.to < this.from, m.amount).at; p.nudge(clamp((q.x - p.position.x) * 4, -1.2, 1.2), clamp((q.z - p.position.z) * 4, -1.2, 1.2), 0.1); } else if (hand.lacks > 0.03) { const q = m.grip(this.at, newGrip()).at; tmp.set(q.x - p.position.x, 0, q.z - p.position.z).normalize(); p.nudge(tmp.x * 0.5, tmp.z * 0.5, 0.1); }
-      if (u < 1) return true; if (this.to <= 0.001) m.noise('close'); this.lets(); return true;
+      if (u < 1) return true; if (this.to <= 0.001) m.noise('close'); if (this.meanwhile && !this.does) { p.lookAt(null); this.does = this.meanwhile(); this.stage = 'does'; return true; } this.lets(); return true;
     }
+    if (this.stage === 'does') { if (!this.does!.done) return true; if (!this.shuts) { this.lets(); return true; } this.to = 0; this.from = m.amount; this.stage = 'moves'; this.t = 0; return true; }
     if (this.stage === 'lets') { if (this.t > 0.3 && !this.done) this.done = true; return this.t < 0.45; }
     return false;
   }

@@ -21,6 +21,8 @@ export class Gait {
   private low: Pace | null = null;
   style: Pace | null = null;
   styleShare = 0;
+  /** Somebody has told him to walk so: then it is his walk, at its own speed and round about it, also where that is a run. The one he was born with only colours an ordinary walk. */
+  told = false;
   hip: number;
 
   constructor(clips: ReadonlyMap<string, Clip>, sex: 'm' | 'f', hip: number, old: boolean) {
@@ -56,12 +58,17 @@ export class Gait {
       let u = q === p ? 0 : Math.min(1, Math.max(0, (a - p.speed) / (q.speed - p.speed)));
       // Nobody half walks and half runs: the change happens quickly, somewhere around two metres a second.
       if (p.speed < 1.95 && q.speed > 2.2) { u = Math.min(1, Math.max(0, (a - 1.75) / 0.45)); u = u * u * (3 - 2 * u); }
-      const s = this.style && a < 2 && low < 0.3 ? this.styleShare * Math.min(1, Math.max(0, (2 - a) / 0.5)) : 0;
+      const s = this.style && low < 0.3 ? this.styleShare * (this.told ? this.suits(a) : Math.min(1, Math.max(0, (2 - a) / 0.5))) : 0;
       put(p, up * (1 - u) * (1 - s)); put(q, up * u * (1 - s)); if (s) put(this.style, up * s);
     }
     put(this.low, low); for (let i = m.length - 1; i >= 0; i--) if (m[i].w <= 0.004) m.splice(i, 1);
     let L = 0, W = 0; for (const { pace, w } of m) { L += pace.length * w; W += w; }
     const long = this.stride > 0 ? this.stride * 2 : W ? L / W : 1.4; this.length += (long - this.length) * (1 - Math.exp(-dt * 9));
+  }
+  /** How much of a way to walk he was told is left at this speed: half as fast again it still goes, further off legs would only flutter, and from a walk to a run (or from a run to a walk) everybody changes over. */
+  private suits(a: number): number {
+    const v = this.style!.speed, k = a / Math.max(0.1, v), ramp = (x: number, from: number, to: number): number => Math.min(1, Math.max(0, (x - from) / (to - from))); if (v > 2.2) return ramp(k, 0.4, 0.62) * (1 - ramp(k, 1.4, 1.8));
+    return (1 - 0.75 * ramp(k, 1.9, 4.5)) * (1 - ramp(a, Math.max(1.75, v * 1.15), Math.max(2.2, v * 1.4)));
   }
   advance(metres: number, amount: number): number { const was = this.phase; this.phase += metres / Math.max(0.35, this.length * Math.max(0.25, amount)); return was; }
   sample(w: number, q: Float32Array, hips: Float32Array, faces: Float32Array | null): void { for (const { pace, w: k } of this.mix) { const t = this.time(pace, this.phase); pace.clip.sample(t, w * k, q); pace.clip.hips(t, w * k, this.hip, hips); if (faces) pace.clip.faces(t, w * k, faces); } }

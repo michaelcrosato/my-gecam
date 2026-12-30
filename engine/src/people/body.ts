@@ -13,6 +13,7 @@ import { ALL, inOnePiece, LATE, TIP } from './blobs.ts';
 import { Blobs } from '../render/blobs.ts';
 import { blobLooks, dress, type Dye, faceLook, forRays, type Near, PLAIN, toneOf, worn } from './look.ts';
 import { palmOf } from './palm.ts';
+import { keepOut } from './skin.ts';
 import { addMirrored, Stance } from './stance.ts';
 import { SMALL } from './small.ts';
 import { axisAngle, axisOf, BELOW, between, euler, J, JOINTS, N, PARENT, qmul, Skeleton80 } from './rig.ts';
@@ -406,6 +407,7 @@ export class Body {
     this.hands(t);
     for (const f of SIDES) { const j = J[f + 'Hand']; axisOf(sk.Q, j * 4, f === 'left' ? 0.085 : -0.085, -0.03, 0, v3); this.bare[f].set(sk.P[j * 3] + v3[0], sk.P[j * 3 + 1] + v3[1], sk.P[j * 3 + 2] + v3[2]).multiply(vx.set(...this.scale)).applyMatrix4(this.root.matrixWorld); }
     if (this.boundW < 0.01) for (const o of this.workers) o.hands(this, t);
+    if (!/creature/.test(this.proto.id)) for (const s of SIDES) keepOut(this, s, 'head'); // whoever the recording was made with, no hand goes into a head
     this.write(); if (this.locks) this.swing(dt);
   }
   /** Long hair: its tips hang from the head on a damped pendulum, so they come after every turn and step. */
@@ -529,7 +531,7 @@ export class Body {
           if (was && best < 0.2) { f.ox -= bx; f.oz -= bz; } if (!f.on && was) this.onStep?.(f.left, wx + f.ox, wz + f.oz); f.oyaw *= Math.exp(-dt * 3); const far = Math.hypot(f.ox, f.oz); if (far > 0.34) { f.ox *= 0.34 / far; f.oz *= 0.34 / far; }
           if ((far > 0.13 || Math.abs(f.oyaw) > 0.5) && other.step < 0) { f.step = 0; f.high = 0.055; f.sx = f.ox; f.sz = f.oz; f.syaw = f.oyaw; } // it stood somewhere else when this began
         } else { const k = Math.exp(-dt * 7); f.ox *= k; f.oz *= k; f.oyaw *= k; }
-        const flat = clamp(-low3, -0.09, 0.09); f.raise += ((down ? flat : Math.max(0, flat)) - f.raise) * ease(down ? 16 : 10, dt); lift += f.raise; f.on = down && f.step < 0; f.x = wx + f.ox; f.z = wz + f.oz; f.yaw = wyaw + f.oyaw; f.ball = false;
+        const flat = clamp(-low3, -0.09, 0.09); f.raise += ((down ? flat : Math.max(0, flat)) - f.raise) * ease(flat > f.raise ? 45 : down ? 16 : 10, dt); /* out of the ground at once, down to it softly */ lift += f.raise; f.on = down && f.step < 0; f.x = wx + f.ox; f.z = wz + f.oz; f.yaw = wyaw + f.oyaw; f.ball = false;
       } else {
         const other = this.feet[f.left ? 1 : 0];
         if (f.step >= 0) { // a small step to where the body wants the foot
@@ -805,10 +807,12 @@ export class Body {
   }
   private place(): void { /* things in the hands hang from the anchors: write() moves them */ }
 
+  /** Where a thing lies in the hand that holds it so, seen from the hand's joint. */
+  fits(h: Held): Matrix4 { return new Matrix4().copy(socketOf(h.kind, h.hand)).multiply(M3.copy(h.grip).invert()); }
   hold(side: 'left' | 'right', h: Held | null): void {
     const was = this.held[side]; if (was) was.object.removeFromParent();
     this.held[side] = h; if (!h) return;
-    const a = this.anchor(J[side + 'Hand']), m = new Matrix4().copy(socketOf(h.kind, side)).multiply(M3.copy(h.grip).invert());
+    const a = this.anchor(J[side + 'Hand']), m = this.fits(h);
     // The hand is scaled with the body, the thing is not.
     m.decompose(h.object.position, h.object.quaternion, vy); h.object.scale.multiplyScalar(1); a.add(h.object); h.object.traverse((o) => { o.userData.solid = false; });
   }
@@ -843,7 +847,7 @@ const TRUNK = [J.spine, J.chest, J.upperChest, J.neck, J.head], bends = new Floa
 const vA = new Vector3(), vB = new Vector3(), vC = new Vector3(), vD = new Vector3(), vE = new Vector3();
 const e4 = new Float64Array(4), g4 = new Float64Array(4), h4 = new Float64Array(4), v3 = new Float64Array(3), M1 = new Matrix4(), M2 = new Matrix4(), M3 = new Matrix4(), M4 = new Matrix4(), M5 = new Matrix4(), M6 = new Matrix4(), Q1 = new Quaternion(), Q2 = new Quaternion(), vx = new Vector3(), vy = new Vector3(), vz = new Vector3(), v3b = new Vector3();
 const sockets = new Map<string, Matrix4>();
-const socketOf = (kind: string, side: 'left' | 'right'): Matrix4 => { const k = kind + side; let m = sockets.get(k); if (!m) sockets.set(k, (m = socket(kind, side))); return m; };
+export const socketOf = (kind: string, side: 'left' | 'right'): Matrix4 => { const k = kind + side; let m = sockets.get(k); if (!m) sockets.set(k, (m = socket(kind, side))); return m; };
 /** The supporting hand lies under the fore-end, palm up, fingers across. */
 const SUPPORT: Record<'left' | 'right', Matrix4> = { left: supportOf(1), right: supportOf(-1) };
 function supportOf(f: number): Matrix4 { const z = [f * 0.55, 0.12, 0.83], y = [0, -1, 0.14], l = Math.hypot(...z); for (let i = 0; i < 3; i++) z[i] /= l; const x = [y[1] * z[2] - y[2] * z[1], y[2] * z[0] - y[0] * z[2], y[0] * z[1] - y[1] * z[0]], k = Math.hypot(...x); for (let i = 0; i < 3; i++) x[i] /= k; const u = [z[1] * x[2] - z[2] * x[1], z[2] * x[0] - z[0] * x[2], z[0] * x[1] - z[1] * x[0]]; return new Matrix4().set(x[0], u[0], z[0], f * 0.08, x[1], u[1], z[1], -0.03, x[2], u[2], z[2], 0.0, 0, 0, 0, 1); }
