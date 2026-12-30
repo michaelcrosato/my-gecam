@@ -1,5 +1,5 @@
 import { BackSide, Box3, BufferGeometry, type InstancedMesh, type Material, Matrix4, type Mesh, type Object3D, Vector3 } from 'three/webgpu';
-import type { Collider, Facing, Game, Hit, Place, Surface, WorldPart } from '../contract.ts';
+import type { Collider, Done, Facing, Game, Hit, Place, Surface, WorldPart } from '../contract.ts';
 import { fail, options } from '../core/errors.ts';
 import { goneFrom } from '../core/link.ts';
 import { type Bvh2, trees } from '../light/bvh/core.ts';
@@ -11,6 +11,7 @@ import type { Claimed } from './claims.ts';
 import { Tumbling } from './tumble.ts';
 import { Strew, strewable } from '../place/nature/strew.ts';
 import { first } from '../place/nature/underfoot.ts';
+import type { Moving } from './moving.ts';
 
 /** One solid mesh in the world. */
 interface Solid { object: Object3D; mesh: TriMesh; toWorld: Matrix4; toLocal: Matrix4; box: Box3; surface: Surface; /** Somebody has said what it is made of. */ named: boolean; moves: boolean; owner: Object3D; /** Which one of an instanced mesh. */ nth?: number; /** Land that is worked out where somebody asks for it: what it is made of is known only there. */ land?: true }
@@ -51,9 +52,13 @@ let long = 1;
 /** For whoever walks. How deep he is in something and how high its edge lies, how high the highest kerb is and how deep he is in that; the rest are places and directions. Kept, for every body asks for them at each of its steps. */
 const DEEP = new Float64Array(4), pushTo = new Vector3(), overIt = new Vector3(), pushed = new Vector3(), kerbed = new Vector3(), onHim = new Vector3(), onIt = new Vector3(), lo = new Vector3(), hi = new Vector3(), bounds = new Box3();
 
+/** What a door says to whoever wants to go through it: place/buildings/doors.ts. */
+export interface Passable extends Moving { readonly position: Vector3; readonly width: number; readonly angle: number; readonly max: number; readonly moving: boolean; readonly frame: { hinge: Vector3; along: Vector3; into: Vector3 }; towards(p: Vector3): boolean; crossed(from: Vector3, way: readonly Vector3[]): boolean; coast(to: number, seconds: number): void; open(seconds?: number, share?: number): Done; close(seconds?: number): Done }
 /** Ground, walls, rays, walking and falling. Everything added here is lit and filmed, and solid unless told otherwise. */
 export class World implements WorldPart {
   readonly hittables = new Set<Hittable>();
+  /** Every door of a house that hangs somewhere: people who come to one take it by the knob (people/passage.ts). */
+  readonly doors = new Set<Passable>();
   private g: Game;
   private solids: Solid[] = [];
   private moving: Solid[] = [];

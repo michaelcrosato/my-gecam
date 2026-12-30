@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { Door } from '../../engine/src/place/buildings/doors.ts';
 import { type Move, MOVES } from '../../engine/src/people/moves/index.ts';
 
 /** Who and what a line of code of the catalogue may name, and where it stands on the empty stage. Shared by the strips made in Node, the pictures made in the browser, and the tests. */
@@ -22,5 +23,14 @@ export function furnish(g: any, m: Move, used: ReadonlySet<string>, env: Record<
   if (used.has('stool')) put(block(0.34, 0.72, 0.34, '#7a5030'), [-0.8, 0, -0.8], 'stool'); if (used.has('sofa') || used.has('bench')) { const s = put(block(1.8, 0.44, 0.7, '#5b4a6a'), [-0.9, 0, -1]); env.sofa = env.bench = s; } if (wants('bed')) put(block(1.4, 0.5, 2, '#8a8f9a'), [-1.3, 0, -0.6], 'bed');
   if (wants('table')) put(block(1.1, 0.74, 0.6, '#6a4a30'), [0, 0, 0.62], 'table'); if (wants('counter')) put(block(2.2, 1.05, 0.5, '#5a3a28'), [0, 0, 0.72], 'counter'); if (wants('rail')) put(block(2, 1.0, 0.08, '#555555'), [0, 0, 0.7], 'rail'); if (wants('wall') || wants('window')) put(block(4, 2.6, 0.15, '#8a8578'), [0, 0, needs.has('wall') && m.leans ? -0.55 : 0.75], 'wall');
   if (wants('stairs')) { for (let i = 0; i < 6; i++) put(block(1.4, 0.17 * (i + 1), 0.3, '#777777'), [0, 0, 1 + i * 0.3]); put(block(1.4, 1.02, 1.2, '#777777'), [0, 0, 3.4]); env.stairs = { top: new THREE.Vector3(0, 1.02, 3.3), foot: new THREE.Vector3(0, 0, 0.3) }; }
+  if (wants('door') && !needs.has('car')) { env.door = doorway(g, 0, m.at === 'moving' || used.has('door') ? -1.7 : 0.72, /pull/.test(env.moving as string ?? ''), all); }
   if (used.has('box')) put(block(0.42, 0.34, 0.34, '#a07a4a'), [0.1, 0, 0.75], 'box'); g.props = { add: (id: string, o: { at?: [number, number] } = {}) => { const b = block(0.24, 0.2, 0.2, '#806040'); b.name = id; if (o.at) put(b, [o.at[0], 0, o.at[1]]); else g.scene.add(b); return b; } }; return all;
+}
+/** A wall with a real door in it, 0.8 m wide, that opens away from the south side (or towards it: `towards`): right looks are the browser's business. */
+export function doorway(g: any, x: number, z: number, towards: boolean, all: THREE.Object3D[], o: { hinge?: 'left' | 'right'; locked?: boolean } = {}): Door {
+  const plain = (c: string) => new THREE.MeshStandardMaterial({ color: c }), look: any = { has: () => false, paint: (c: string) => plain(c), tile: () => plain('#887755'), steel: plain('#999999'), brass: plain('#b08a3a'), glass: () => plain('#aabbcc'), worn: () => null }, W = 0.82, H = 2.03, root = new THREE.Group(); root.position.set(x, 0, z); g.scene.add(root); g.player.usable ??= () => ({ remove() {} });
+  for (const [w, h, X, Y] of [[1.6, 2.6, -W / 2 - 0.8, 0], [1.6, 2.6, W / 2 + 0.8, 0], [W, 0.57, 0, H]] as const) { const b = block(w, h, 0.12, '#9a948a'); g.world.add(b, { at: [x + X, Y, z] }); all.push(b); }
+  // Seen from the south, looking north: a hinge on the left has the leaf reach to +x, one on the right to -x. Opening away means to the north.
+  const left = o.hinge !== 'right', yaw = left ? 0 : Math.PI, north = !towards, way = left === north ? 1 : -1, d = new Door(g, { root, at: [left ? -W / 2 : W / 2, 0, 0], yaw, way, width: W, height: H, rooms: ['a', 'b'], look, spec: { style: 'panel', color: '#6a3a2a', locked: o.locked }, across: [0, 0, 1], high: !north }); (g.doors_ ??= []).push(d); const path = g.world.path.bind(g.world); g.world.path = (a: THREE.Vector3, b: THREE.Vector3, ...o: unknown[]) => ((a.z - z) * (b.z - z) < 0 && !d.locked ? [d.sides[a.z > z === d.sides[0].z > z ? 0 : 1].clone(), d.sides[a.z > z === d.sides[0].z > z ? 1 : 0].clone(), b.clone()] : path(a, b, ...o)); // in a house its own plan knows the ways through its doors (place/buildings/ways.ts)
+  all.push(d.object); root.updateMatrixWorld(true); return d;
 }

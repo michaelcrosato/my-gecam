@@ -1,0 +1,69 @@
+import { Vector3 } from 'three/webgpu';
+import type { Done, Game } from '../contract.ts';
+import type { Grip, Moving } from '../world/moving.ts';
+import type { Body, Worker } from './body.ts';
+import { swing } from './keys.ts';
+import type { Person } from './person.ts';
+import { bring, HAND, hold, type Hold, type Laid, laid } from './touch.ts';
+
+type Side = 'left' | 'right';
+const RAD = Math.PI / 180, wrap = (a: number) => ((((a + 180) % 360) + 360) % 360) - 180, clamp = (x: number, a: number, b: number) => (x < a ? a : x > b ? b : x), way = new Float64Array(3), tmp = new Vector3();
+const newGrip = (): Grip => ({ at: new Vector3(), fingers: new Vector3(0, 0, 1), palm: new Vector3(0, 0, 1), shape: 'knob' });
+/** A thing that opens, however it was given: the part itself, a whole piece of furniture (its main part), a car's door, or the mesh that a ray has hit. */
+export function movingOf(o: any, part?: string): Moving | null {
+  if (!o) return null; if (typeof o.grip === 'function' && typeof o.stand === 'function') return o as Moving; if (typeof o.part === 'function') return o.part(part) as Moving; const q = o.userData?.part ?? o.userData?.door ?? o.userData?.opens; return q ? movingOf(q, part) : null;
+}
+
+/**
+ * One hand (or both) on something that moves. The hand goes to the grip, takes hold, and from then on it is the hand that moves the thing: the thing says where its grip is when it is that far open, and there the hand is. Trunk and feet help
+ * where the arm is too short. Used by everything that opens: a drawer, a fridge, a door that is shut behind one (passage.ts and boarding.ts have their own way of walking, and this hand).
+ */
+export class OnHandle implements Worker {
+  readonly m: Moving; side: Side; w = 0; /** 1: the hand is wanted there, 0: it goes home. */ want = 1; /** Seconds it takes to get there, and home. */ go = 0.42; home = 0.38;
+  private readonly from = new Vector3(); private readonly grip: Grip = newGrip(); private readonly grip2: Grip = newGrip(); private readonly h: Hold = hold(); private readonly at: Laid = laid(); private readonly two: boolean; private t = 0; private readonly body: Body;
+  constructor(body: Body, m: Moving, side: Side, from: Vector3) { this.body = body; this.m = m; this.side = side; this.from.copy(from); this.two = !!(m as { both?: boolean }).both; }
+  /** From where he takes hold of it: the side he is on may change while he walks through. */
+  stands(from: Vector3): void { this.from.copy(from); }
+  /** Is the hand there? */
+  get there(): boolean { return this.t >= 1; }
+  step(dt: number): boolean { this.t = clamp(this.t + (this.want ? dt / this.go : -dt / this.home), 0, 1); this.w = swing(this.t); return this.want > 0 || this.t > 0; }
+  busy(side: Side): boolean { return this.w > 0.2 && (side === this.side || this.two); }
+  private find(b: Body, side: Side): void {
+    const other = side !== this.side, q = this.m as Moving & { grip2?(from: Vector3, out: Grip, amount?: number): Grip }, g = other ? q.grip2!(this.from, this.grip2) : q.grip(this.from, this.grip); this.h.at.copy(g.at); this.h.fingers.copy(g.fingers); this.h.palm.copy(g.palm); this.h.shape = g.shape; this.h.turns = true; this.h.elbow.set(0, 0, 0); bring(b, this.h, side, this.at);
+  }
+  private get sides(): readonly Side[] { return this.two && typeof (this.m as { grip2?: unknown }).grip2 === 'function' ? [this.side, this.side === 'left' ? 'right' : 'left'] : [this.side]; }
+  /** Metres that the hand is short of it now, trunk and all: then he has to step nearer. */
+  lacks = 0;
+  lean(b: Body): void { if (this.w < 0.003) return; this.lacks = 0; for (const s of this.sides) { this.find(b, s); const far = b.short(s, this.at.at, way); this.lacks = Math.max(this.lacks, far - 0.3); b.follow(s, way, Math.min(0.3, far) * this.w); } }
+  hands(b: Body): void { if (this.w < 0.003) return; for (const s of this.sides) { this.find(b, s); b.put(s, this.at.at, this.at.turn, this.at.elbow, 0.55, this.w); b.curl(s, HAND[this.at.shape][2], this.w); } void this.body; }
+}
+
+/** Goes to something that opens, opens or shuts it (or opens it a crack), and lets go: `joe.act('open_drawer', { on: desk })`. */
+export class Handling implements Done {
+  done = false; private readonly g: Game; private readonly p: Person; private readonly m: Moving; private readonly to: number; private hand: OnHandle | null = null; private stage: 'goes' | 'turns' | 'takes' | 'moves' | 'lets' = 'goes'; private t = 0; private way: Done | null; private readonly at: Vector3; private readonly h: number; private readonly side: Side; private from = 0; private readonly seconds: number; private readonly token: object;
+  constructor(g: Game, p: Person, m: Moving, to: number, o: { seconds?: number; token: object }) {
+    this.g = g; this.p = p; this.m = m; this.to = to; this.token = o.token; const s = m.stand(p.position, to < m.amount); this.at = s.at.clone(); this.h = s.facing; this.side = p.holding(s.hand) && !p.holding(s.hand === 'left' ? 'right' : 'left') ? (s.hand === 'left' ? 'right' : 'left') : s.hand; this.seconds = o.seconds ?? Math.max(0.35, m.seconds * Math.abs(to - m.amount)); this.way = Math.hypot(p.position.x - this.at.x, p.position.z - this.at.z) > 0.25 ? p.goesTo(this.at, 0.18) : null;
+  }
+  /** Once a step. False when nothing of it is left. */
+  step(dt: number): boolean {
+    const { p, m } = this; this.t += dt; if (!p.fit || !p.object.parent) { this.stop(); return false; }
+    if (this.stage === 'goes') {
+      if (this.way && !this.way.done) { if (this.t > 14) { this.stop(); return false; } return true; } if (Math.hypot(p.position.x - this.at.x, p.position.z - this.at.z) > 0.75) { this.g.log(`${p.name} does not get to the ${m.kind}: no way leads there`); this.stop(); return false; }
+      p.stepTo(this.at, 0.3); p.turnTo(this.h); p.lookAt(m.grip(this.at, newGrip()).at.clone()); this.stage = 'turns'; this.t = 0; return true;
+    }
+    if (this.stage === 'turns') { if (this.t < 2 && (this.t < 0.2 || Math.abs(wrap(p.heading - this.h)) > 25)) return true; this.hand = new OnHandle(p.body, m, this.side, this.at); p.body.workers.push(this.hand); this.stage = 'takes'; this.t = 0; return true; }
+    const hand = this.hand!; if (this.stage === 'takes') {
+      if (!hand.there) return true; m.noise(m.locked && this.to > m.amount ? 'locked' : 'take'); if (m.locked && this.to > m.amount) { if (this.t < 1.1) return true; this.lets(); return true; } if (this.t < hand.go + 0.12) return true; m.hand = p; this.from = m.amount; m.noise('open'); this.stage = 'moves'; this.t = 0; return true;
+    }
+    if (this.stage === 'moves') { // the hand carries it; where the arm is too short the feet come after
+      const u = clamp(this.t / this.seconds, 0, 1), e = this.to > this.from ? u * u * (3 - 2 * u) : 1 - (1 - u) ** 1.7; m.amount = this.from + (this.to - this.from) * e; const travel = m as Moving & { travel?: number; stand(from: Vector3, shut?: boolean, amount?: number): { at: Vector3 } };
+      if ((travel.travel ?? 0) > 0.9) { const q = travel.stand(this.at, this.to < this.from, m.amount).at; p.nudge(clamp((q.x - p.position.x) * 4, -1.2, 1.2), clamp((q.z - p.position.z) * 4, -1.2, 1.2), 0.1); } else if (hand.lacks > 0.03) { const q = m.grip(this.at, newGrip()).at; tmp.set(q.x - p.position.x, 0, q.z - p.position.z).normalize(); p.nudge(tmp.x * 0.5, tmp.z * 0.5, 0.1); }
+      if (u < 1) return true; if (this.to <= 0.001) m.noise('close'); this.lets(); return true;
+    }
+    if (this.stage === 'lets') { if (this.t > 0.3 && !this.done) this.done = true; return this.t < 0.45; }
+    return false;
+  }
+  private lets(): void { if (this.m.hand === this.p) this.m.hand = null; if (this.hand) this.hand.want = 0; this.p.lookAt(null); this.stage = 'lets'; this.t = 0; }
+  stop(): void { if (this.done && this.stage === 'lets') return; if (this.m.hand === this.p) this.m.hand = null; if (this.hand) this.hand.want = 0; this.done = true; this.stage = 'lets'; this.t = 1; }
+}
+void RAD;

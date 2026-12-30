@@ -81,6 +81,7 @@ export interface Act {
   duet?: Duet;
   /** Goes to a seat, a table, a wall ... first: what `on` may be, and what is looked for near by without it. */
   at?: 'seat' | 'moving' | 'thing' | 'place';
+  /** With `at: 'moving'`: how far he opens it, 0 shut .. 1. */ opens?: number;
   /** With `at`: how far before it he stands, metres. */ stand?: number;
   about: string;
 }
