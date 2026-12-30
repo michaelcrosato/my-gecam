@@ -133,7 +133,7 @@ const GLASS: Scene = {
   *play(t) {
     const { a, b } = t, pane = t.with.window as THREE.Object3D, spot = t.at(-0.15, 0.86, 1.42), back = (t.keep.back ??= Object.assign(new THREE.Object3D(), { userData: { size: pane.userData.size } })) as THREE.Object3D; back.position.copy(pane.position).add(V(0, 0, -0.08)); back.rotation.y = pane.rotation.y + Math.PI; back.updateMatrixWorld(true);
     b.act('read_paper', { seconds: 60 }); yield a.act('wipe_window', { on: pane, seconds: 3.4 }); a.lookAt(spot); yield a.act('look_closely', { seconds: 2.2 }); yield a.act('wipe_window', { on: pane, seconds: 2.4 }); yield 0.3; yield a.act('knock', { on: pane }); b.lookAt(a); a.lookAt(b); yield 0.7; yield a.pointAt(spot, { seconds: 1.4 });
-    b.stop(); b.lookAt(spot); yield b.goTo(t.at(0.22, 1.5), { near: 0.1 }); const x = b.act('wipe_window', { on: back }); yield 1.1; a.lookAt(b); const y = a.act('wipe_window', { on: pane }); yield x; yield y; b.lookAt(a); a.lookAt(b); yield 0.4; const z = a.act('thumbs_up'); yield 0.6; yield b.act('thumbs_up'); yield z; a.lookAt(null); b.lookAt(null);
+    b.stop(); b.lookAt(spot); yield b.goTo(t.at(0.22, 1.5), { near: 0.1 }); yield 0.4; const x = b.act('wipe_window', { on: back }); yield 1.1; a.lookAt(b); const y = a.act('wipe_window', { on: pane }); yield x; yield y; b.lookAt(a); a.lookAt(b); yield 0.4; const z = a.act('thumbs_up'); yield 0.6; yield b.act('thumbs_up'); yield z; a.lookAt(null); b.lookAt(null);
   },
 };
 /** He has had enough. He has not had enough. */
@@ -206,18 +206,20 @@ const GOOD_DEED: Scene = {
   title: 'A good deed', moves: 'lead_by_arm look_both_ways walk_rushed scratch_head', people: 2, cast: ['man_denim_jacket', 'woman_wool_coat'], marks: [[3.8, -5.0, -90], [-0.2, -4.6]], most: 70,
   ready(t) { for (const p of [t.a, t.b]) onto(t, p); if (!t.b.holding('right')) t.b.hold('walking_stick'); },
   *play(t) {
-    const { a, b } = t, over = t.at(0, 4.5); b.act('look_both_ways'); yield a.goTo(t.at(0.9, -4.6), { near: 0.2 }); a.lookAt(b); b.lookAt(a); yield 0.4; yield a.say('Allow me.'); yield a.act('lead_by_arm', { with: b, to: over }); b.lookAt(a); a.lookAt(b); yield 0.5; const n = a.act('thumbs_up'); yield 1.3; b.lookAt(t.at(0, -4.6, 1.2)); yield 0.9; void n;
-    yield b.say('I was waiting for the bus.'); b.lookAt(null); b.gait('rushed'); const x = b.goTo(t.at(-0.2, -4.6), { near: 0.2 }); yield 1.1; a.lookAt(b); yield 1; yield a.act('scratch_head'); yield x; b.gait(null); a.lookAt(null);
+    const { a, b } = t, over = t.at(0, 4.1); b.act('look_both_ways'); yield a.goTo(t.at(0.9, -4.6), { near: 0.2 }); a.lookAt(b); b.lookAt(a); yield 0.4; yield a.say('Allow me.'); yield a.act('lead_by_arm', { with: b, to: over }); b.lookAt(a); a.lookAt(b); yield 0.4; const n = a.act('thumbs_up'); yield 0.9; b.lookAt(t.at(0, -4.6, 1.2)); yield 0.7; void n;
+    b.gait('rushed'); yield b.goTo(t.at(-0.1, -1.9), { near: 0.2 }); a.lookAt(b); b.lookAt(a); yield b.face(a.position); yield b.say('I was waiting for the bus.'); /* in the sun: over there nobody would see her say it */ yield 0.3; b.lookAt(null); const x = b.goTo(t.at(-0.2, -4.6), { near: 0.2 }); yield 0.3; yield a.goTo(t.at(0.3, -0.7), { near: 0.2 }); yield a.act('scratch_head'); yield x; b.gait(null); a.lookAt(null);
   },
 };
-/** He lets her go first. She lets him go first. */
+/** She lets him go first. He lets her go first. In the end each of them is where the other one was, and they are no further. */
 const NO_YOU: Scene = {
-  title: 'No, after you', moves: 'after_you look_both_ways no_harm', people: 2, cast: [null, 'woman_wool_coat'], marks: [[-3.6, -5.0], [0.3, 4.9, 180]], most: 70, code: "june.act('after_you')",
-  ready(t) { const { car } = t.with, h = (t.keep.home ??= { at: car.position.clone(), facing: car.heading }); if (car.position.distanceTo(h.at) > 0.2) car.place(h.at, h.facing); onto(t, t.b); if (!(t.a as any).riding) t.a.ride(car, 'driver', { climbs: false } as any); },
+  title: 'No, after you', moves: 'after_you look_both_ways no_harm get_in get_out wave', people: 2, cast: [null, 'woman_wool_coat'], marks: [[-4.7, 0.3], [2.6, -4.6, -90]], most: 80, code: "june.act('after_you')",
+  ready(t) { const { car } = t.with, h = (t.keep.home ??= { at: car.position.clone(), facing: car.heading }); if (car.position.distanceTo(h.at) > 0.2) car.place(h.at, h.facing); onto(t, t.b); },
   *play(t) {
-    const { a, b } = t, { car } = t.with, h = t.keep.home, f = (h.facing * Math.PI) / 180, on = (m: number) => h.at.clone().add(V(Math.sin(f) * m, 0, -Math.cos(f) * m)), kerb = t.at(0.2, 3.95), step = t.at(0.2, 3.2); b.act('look_both_ways'); yield 1.6; a.lookAt(b); yield* rolls(t, car, a, on(1.2), 2); b.lookAt(a); yield 0.3; yield b.goTo(kerb, { near: 0.12 });
-    for (let i = 0; i < 2; i++) { a.act('after_you'); yield 1.5; b.act('after_you'); yield 1.7; const x = b.goTo(step, { near: 0.12 }); yield* rolls(t, car, a, on(1.9 + i * 0.7), 2); yield x; b.act('no_harm'); yield 0.5; b.goTo(kerb, { facing: car.position, near: 0.12 } as any); yield 1.2; }
-    b.lookAt(you(t)); yield 0.9; b.lookAt(null); yield b.goTo(on(-3.4), { near: 0.3 }); a.lookAt(null); yield b.goTo(t.at(0.3, -4.4)); yield* rolls(t, car, a, h.at, 2);
+    const { a, b } = t, { car } = t.with, h = t.keep.home, f = (h.facing * Math.PI) / 180, on = (m: number) => h.at.clone().add(V(Math.sin(f) * m, 0, -Math.cos(f) * m)), kerb = t.at(0.2, -3.95), step = t.at(0.2, -2.7), quick = { brisk: 1.35 };
+    const sits = a.ride(car, 'driver', quick); yield 1.3; yield b.goTo(kerb, { near: 0.12 }); b.act('look_both_ways'); yield sits; a.lookAt(b); b.lookAt(a); yield* rolls(t, car, a, on(0.9), 2);
+    b.act('after_you'); yield 1.5; a.act('after_you'); car.horn(0.12); yield 1; const x = b.goTo(step, { near: 0.12 }); yield* rolls(t, car, a, on(1.7), 2); yield x; b.act('no_harm'); yield 0.4;
+    yield a.ride(null as any, 'driver', { ...quick, shuts: false }); a.lookAt(b); yield a.goTo(t.at(-2.5, -1.35), { facing: b, near: 0.15 }); a.act('after_you'); yield 1.2; a.lookAt(car.object); b.lookAt(car.object); yield 0.7; b.lookAt(you(t)); yield 0.7; b.lookAt(null);
+    const in_ = b.ride(car, 'driver', quick); yield 1.6; a.lookAt(b); yield in_; car.horn(0.16); b.lookAt(a); yield 0.3; a.act('wave'); yield 0.3; a.lookAt(null); yield a.goTo(t.at(-0.4, -4.5), { near: 0.15 }); a.lookAt(car.object); yield a.face(car.position); a.act('after_you'); yield 0.5; yield* rolls(t, car, b, h.at, 2.4); a.lookAt(b); yield b.ride(null as any, 'driver', quick); b.lookAt(a); b.act('after_you'); yield 2; a.lookAt(null); b.lookAt(null);
   },
 };
 

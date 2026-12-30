@@ -353,10 +353,10 @@ const THE_DOUBLE: Scene = {
 };
 /** She has been talking since Tuesday, and does not mind who listens. */
 const YES_MOTHER: Scene = {
-  title: 'Yes, mother', moves: 'phone_listen dance_silly dance_easy', people: 2, cast: ['man_beige_sweater', 'woman_cardigan'], marks: [[-0.05, -0.05, 0], [-2.7, -0.75, 90]], most: 50, code: "joe.act('phone_listen', { seconds: 9 })",
+  title: 'Yes, mother', moves: 'phone_listen dance_silly dance_easy', people: 2, cast: ['man_beige_sweater', 'woman_cardigan'], marks: [[-0.05, -0.05, 0], [0.15, -2.5, 0]], most: 50, code: "joe.act('phone_listen', { seconds: 9 })",
   ready(t) { t.a.hold(null, 'right'); t.b.hold(null, 'right'); const h = (t.keep.receiver ??= t.prop('receiver', { at: [t.spot.at.x, t.spot.at.z] })); t.g.scene.add(h); h.position.copy(t.with.table.position).add(t.at(-0.35, 0.1).sub(t.spot.at)).setY(t.with.table.position.y + 0.035); h.rotation.set(0, 0.7, 0); },
   *play(t) {
-    const { a, b } = t, { table } = t.with, { receiver } = t.keep, ring = sound(t, 'phone_ring_old', t.with.phone); yield 1.3; ring.stop?.(); yield a.act('pick_up', { on: receiver }); a.act('phone_listen', { seconds: 3.4 }); yield 2; yield a.say('Yes, mother.'); yield 0.6; yield a.act('put_down', { on: table }); yield 0.2; yield a.act('dance_silly', { seconds: 4 }); yield a.act('pick_up', { on: receiver }); a.act('phone_listen', { seconds: 2.6 }); const x = b.goTo(t.at(0.55, -0.7), { near: 0.15 }); yield 0.7; yield a.say('Yes, mother.');
+    const { a, b } = t, { table } = t.with, { receiver } = t.keep, ring = sound(t, 'phone_ring_old', t.with.phone); yield 1.3; ring.stop?.(); yield a.act('pick_up', { on: receiver }); a.act('phone_listen', { seconds: 3.4 }); yield 2; yield a.say('Yes, mother.'); yield 0.6; yield a.act('put_down', { on: table }); yield 0.2; yield a.act('dance_silly', { seconds: 4 }); yield a.act('pick_up', { on: receiver }); a.act('phone_listen', { seconds: 2.6 }); const x = b.goTo(t.at(0.42, -0.52), { near: 0.15 }); yield 0.7; yield a.say('Yes, mother.');
     yield x; b.face(a.position); b.lookAt(a); a.lookAt(b); yield a.face(b.position); yield 0.3; yield a.handTo(b); b.lookAt(null); b.act('phone_listen', { seconds: 5 }); a.lookAt(null); yield 0.5; a.act('dance_easy', { seconds: 4 }); yield 1.5; yield b.say('Yes, mother.'); yield 1.6;
   },
 };
