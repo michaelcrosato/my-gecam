@@ -1,8 +1,10 @@
-import { InstancedMesh, Matrix4, type Object3D, Vector3 } from 'three/webgpu';
+import { InstancedMesh, Matrix4, type Object3D, Quaternion, Vector3 } from 'three/webgpu';
 import type { Random } from '../core/random.ts';
 import type { Body, Worker } from './body.ts';
 import { swing } from './keys.ts';
+import { Meets } from './level.ts';
 import { axisAngle, axisOf, J } from './rig.ts';
+import { laid, lay } from './touch.ts';
 
 /**
  * Whoever plays an instrument has his fingers on it. Recordings of musicians know where the back of the hand was, seldom what the fingers did: so the hand goes to where the real thing is, and the fingers play by themselves, in time with it.
@@ -84,3 +86,50 @@ export class AtKeys implements Worker {
     const tilt = Math.atan2(fall, long) - Math.atan2(ny - y, flat); axisAngle(q4, -dz / long, 0, dx / long, tilt * W); b.sk.turn(j, q4); void Q;
   }
 }
+
+/** Where a guitar hung on somebody who was recorded with it, seen from the joint of his upper chest: its lower end, the head of its neck, and where its face looks; metres to his left, up, ahead. */
+export interface Strap { readonly end: readonly [number, number, number]; readonly head: readonly [number, number, number]; readonly face: readonly [number, number, number] }
+/** The library's guitars stand on their lower end and look at +z: strings, the middle of the neck and half its thickness, how far the neck was along the ones of the recordings before it is here. */
+const STRINGS = 0.068, NECK = 0.047, LOWER = -0.115, meet = laid();
+/** How far the fingers of the left hand are bent round a neck of 5 by 3 cm, from the knuckles to the tips, degrees: so much, or a little more or less until they touch. */
+const JOINTS_OF = ['Proximal', 'Intermediate', 'Distal'] as const, GRIP = [50, 66, 48] as const, KNUCKLES = ['Index', 'Middle', 'Ring'] as const, mid = new Vector3();
+/**
+ * With a guitar, or whatever else hangs from the chest by a strap and has a neck: it goes with the chest, as far before it as this belly is thick. The left hand holds the neck where it was in the recording and changes its grip from chord to chord; the fingers
+ * of the right one come down as far as the strings and no further.
+ */
+export class AtStrings implements Worker {
+  readonly guitar: Object3D; private readonly strap: Strap; private readonly r: Random; private w = 0; /** 0: it is over. */ want = 1; private hung = false; private readonly local = new Matrix4(); private readonly x = new Vector3(); private readonly y = new Vector3(); private readonly z = new Vector3();
+  private next = 0; private readonly lift = new Float64Array(4); private readonly to = new Float64Array(4); private readonly bent = new Float64Array(4).fill(1); private readonly meets = new Meets();
+  constructor(b: Body, guitar: Object3D, strap: Strap, r: Random) {
+    this.guitar = guitar; this.strap = strap; this.r = r; const { x, y, z } = this, k = b.proto.hip / MEASURED, end = v.set(...strap.end).multiplyScalar(k); y.set(...strap.head).multiplyScalar(k).sub(end).normalize(); z.set(...strap.face); z.addScaledVector(y, -z.dot(y)).normalize(); x.crossVectors(y, z);
+    guitar.removeFromParent(); guitar.position.copy(end).addScaledVector(y, LOWER).addScaledVector(z, -STRINGS); guitar.quaternion.setFromRotationMatrix(M.makeBasis(x, y, z)); guitar.scale.setScalar(1 / b.scale[1]); b.anchor(J['upperChest']!).add(guitar); guitar.traverse((o) => { o.userData['solid'] = false; });
+  }
+  busy(): boolean { return false; }
+  step(dt: number): boolean {
+    this.w = clamp(this.w + (this.want ? dt : -dt) / 0.35, 0, 1); if ((this.next -= dt) < 0) { this.next = this.r.pick([0.5, 0.9, 0.9, 1.8, 2.6]); for (let i = 0; i < 4; i++) this.to[i] = this.r.chance(0.4) ? this.r.range(0.6, 1.2) : this.r.range(0, 0.12); }
+    for (let i = 0; i < 4; i++) this.lift[i] = this.lift[i]! + (this.to[i]! - this.lift[i]!) * ease(16, dt); return this.want > 0 || this.w > 0;
+  }
+  /** Before the belly, once it is known where that is: a body of wood is deeper than one of the electric guitars that were recorded. */
+  private hang(b: Body): void {
+    this.hung = true; if (!lay(b, 'right', 'belly', 'flat', undefined, meet)) return; axisOf(meet.turn, 0, -0.09, -0.026, 0, a3); const j = J['upperChest']!, { P, Q } = b.sk; for (let i = 0; i < 4; i++) q4[i] = (i < 3 ? -1 : 1) * Q[j * 4 + i]!; axisOf(q4, 0, meet.at[0]! + a3[0]! - P[j * 3]!, meet.at[1]! + a3[1]! - P[j * 3 + 1]!, meet.at[2]! + a3[2]! - P[j * 3 + 2]!, a3);
+    const back = this.guitar.getObjectByName('back'), deep = back ? back.position.z / b.scale[1] : 0, d = v.set(a3[0]!, a3[1]!, a3[2]!).sub(this.guitar.position).dot(this.z) - deep + 0.004; if (d > 0) this.guitar.position.addScaledVector(this.z, Math.min(d, 0.16));
+  }
+  /** One finger of the left hand bent by so much of the grip. */
+  private bends(b: Body, f: number, u: number, w: number): void {
+    const q = b.sk.q; for (let g = 0; g < 3; g++) { const k = J[`left${FINGERS[f + 1]}${JOINTS_OF[g]}`]! * 4; axisAngle(q4, 0, 0, 1, (-GRIP[g]! * u * Math.PI) / 180); let d = 0, l = 0; for (let i = 0; i < 4; i++) d += q[k + i]! * q4[i]!; for (let i = 0; i < 4; i++) { q[k + i] = q[k + i]! * (1 - w) + q4[i]! * w * (d < 0 ? -1 : 1); l += q[k + i]! ** 2; } l = Math.sqrt(l) || 1; for (let i = 0; i < 4; i++) q[k + i] = q[k + i]! / l; }
+    b.sk.below(J['leftHand']!);
+  }
+  hands(b: Body, dt: number): void {
+    if (!this.hung) this.hang(b); if (this.w < 0.003) return; const { P, Q } = b.sk, W = swing(this.w), j = J['upperChest']!, g = this.guitar, s1 = g.scale.x; g.updateMatrix(); M.compose(v.set(P[j * 3]!, P[j * 3 + 1]!, P[j * 3 + 2]!), new Quaternion(Q[j * 4]!, Q[j * 4 + 1]!, Q[j * 4 + 2]!, Q[j * 4 + 3]!), ONE); into.multiplyMatrices(M, g.matrix); out.copy(into).invert(); void s1;
+    { // the left one: its knuckles below the edge of the neck and a little before it; then each finger bends until its pad is on the strings, or a finger's breadth over them
+      const h = J['leftHand']!; mid.set(0, 0, 0); for (const f of KNUCKLES) mid.add(v.fromArray(P, J[`left${f}Proximal`]! * 3)); mid.multiplyScalar(1 / KNUCKLES.length); v.copy(mid).applyMatrix4(out); v.set(0.043, clamp(v.y, 0.57, 0.8), 0.054).applyMatrix4(into).sub(mid);
+      at[0] = P[h * 3]! + v.x; at[1] = P[h * 3 + 1]! + v.y; at[2] = P[h * 3 + 2]! + v.z; for (let i = 0; i < 4; i++) turn[i] = Q[h * 4 + i]!; b.put('left', at, turn, none, 0, W); b.curl('left', 'tube', W);
+      for (let f = 0; f < 4; f++) { let u = 1.4; for (; u > 0.3; u -= 0.05) { this.bends(b, f, u, 1); pad(b, 'left', f + 1, v); v.applyMatrix4(out); if (v.z >= STRINGS + 0.001 + this.lift[f]! * 0.016) break; } const now = (this.bent[f] = this.bent[f]! + (u - this.bent[f]!) * ease(26, dt)); this.bends(b, f, now, W); }
+    }
+    { // the right one: over the strings
+      const h = J['rightHand']!; b.curl('right', 'pinch', W * 0.8); let low = 9; for (let f = 0; f < 4; f++) { pad(b, 'right', f, v); v.applyMatrix4(out); if (Math.abs(v.x) < 0.2 && v.y > -0.05 && v.y < 0.62) low = Math.min(low, v.z); } if (low > 8) { this.meets.rest(); return; }
+      const by = this.meets.next(low, STRINGS + 0.003, dt, 0.5) * W; if (Math.abs(by) < 0.0005) return; v.set(this.z.x, this.z.y, this.z.z); axisOf(Q, j * 4, v.x, v.y, v.z, a3); for (let i = 0; i < 3; i++) at[i] = P[h * 3 + i]! + (a3[i]! * by) / b.scale[1]; for (let i = 0; i < 4; i++) turn[i] = Q[h * 4 + i]!; b.put('right', at, turn, none, 0, 1);
+    }
+  }
+}
+const ONE = new Vector3(1, 1, 1);

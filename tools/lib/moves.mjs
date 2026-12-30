@@ -34,9 +34,10 @@ export function card(name) {
   const how = [q.seconds && !m.gait && !m.order ? `${q.seconds} s` : '', m.stance || q.stays ? 'stays until the next order' : q.loops && !m.gait ? 'goes round: { loop: true } or { seconds: 12 }' : '', q.travels > 0.3 && !m.gait ? `moves ${q.travels} m along the ground` : '', m.upper ? 'only the upper body: also while he walks or sits' : '', m.thing ? `brings ${m.thing} along if the hand is empty` : ''].filter(Boolean); if (how.length) out.push(`  ${how.join('; ')}`);
   if (m.needs) out.push(`  needs ${needsOf(m)}`); if (m.before) out.push(`  before it: ${list(m.before)}`); if (m.after) out.push(`  after it: ${list(m.after)}`); if (q.from) out.push(`  from: ${q.from}${q.licence ? ` (${q.licence})` : ''}`); return out.join('\n');
 }
-/** All of them, by set, a line each: `./gecam help moves`. */
-export function page() {
-  const n = Object.keys(MOVES).length, out = []; for (const [s, about] of Object.entries(SETS)) { const l = Object.entries(MOVES).filter(([, m]) => m.set === s); out.push(`\n**${s}** - ${about} (${l.length})`); for (const [name, m] of l) { const q = measured(name); out.push(`${name}: ${m.about.split(': ')[0]}${m.needs ? ` [${m.needs.replaceAll(' ', '+')}]` : ''}${m.code && (m.order || m.gait) ? ` ${m.code.replace(/^yield /, '')}` : ''}`); void q; } } return { n, text: out.join('\n') };
+/** All their names, by set: `./gecam help moves`. A thousand of them with a line each would be more than anybody wants to read: one set at a time says what one sees and gives the line of code, `./gecam help moves kitchen`. */
+export function page(sets = []) {
+  const all = Object.entries(MOVES), of = (s) => all.filter(([, m]) => m.set === s), out = []; if (!sets.length) for (const [s, about] of Object.entries(SETS)) out.push(`**${s}** (${of(s).length}), ${about}: ${of(s).map(([n]) => n).join(' ')}\n`);
+  for (const s of sets) { out.push(`\n**${s}** - ${SETS[s]} (${of(s).length}). \`[needs]\` what has to be there; a line of code where it is not \`joe.act('<name>')\`.`); for (const [name, m] of of(s)) out.push(`${name}: ${m.about}${m.needs ? ` [${m.needs.replaceAll(' ', '+')}]` : ''}${m.code && codeOf(name).replace(/^yield /, '') !== `joe.act('${name}')` ? ` ${m.code.replace(/^yield /, '')}` : ''}`); } return { n: all.length, text: out.join('\n') };
 }
 
 // ---------------------------------------------------------------------------------------------- what a page takes along

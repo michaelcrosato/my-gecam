@@ -59,9 +59,9 @@ export const PLAN: Record<SetName, { name: string; about: string; ground: readon
  * turn, all of them within a quarter of a second.
  */
 function specks(g: Game, roots: readonly THREE.Object3D[]): void {
-  const all: { o: THREE.Mesh; x: number; y: number; z: number; r: number }[] = [], s = new THREE.Sphere(), LEAST = 0.0063, TURNS = 16; let turn = 0;
+  const all: { o: THREE.Mesh; x: number; y: number; z: number; r: number }[] = [], s = new THREE.Sphere(), LEAST = 0.0063, TURNS = 16, lens = (g.engine as unknown as { view: { electronics: { zoom: number } } }).view.electronics; let turn = 0;
   for (const root of roots) { root.updateMatrixWorld(true); root.traverse((q) => { const o = q as THREE.InstancedMesh; if (!o.isMesh || !o.visible || !o.geometry.attributes.position || o.userData.rays === 'only') return; if (o.isInstancedMesh) { if (!o.boundingSphere) o.computeBoundingSphere(); s.copy(o.boundingSphere!); } else { if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere(); s.copy(o.geometry.boundingSphere!); } s.applyMatrix4(o.matrixWorld); if (s.radius > 0 && s.radius < 0.45) all.push({ o, x: s.center.x, y: s.center.y, z: s.center.z, r: s.radius }); }); }
-  g.engine.use('backlot specks', { step() { const p = g.cam.position, k = (2 * g.cam.zoomed) / LEAST; turn = (turn + 1) % TURNS; for (let i = turn; i < all.length; i += TURNS) { const q = all[i]!, far = q.r * k * (q.o.visible ? 1.04 : 1), seen = (q.x - p.x) ** 2 + (q.y - p.y) ** 2 + (q.z - p.z) ** 2 < far * far; if (seen !== q.o.visible) q.o.visible = seen; } } }, 5.16);
+  g.engine.use('backlot specks', { step() { const p = g.cam.position, k = (2 * lens.zoom) / LEAST; turn = (turn + 1) % TURNS; for (let i = turn; i < all.length; i += TURNS) { const q = all[i]!, far = q.r * k * (q.o.visible ? 1.04 : 1), seen = (q.x - p.x) ** 2 + (q.y - p.y) ** 2 + (q.z - p.z) ** 2 < far * far; if (seen !== q.o.visible) q.o.visible = seen; } } }, 5.16);
 }
 /** Looks how far somebody gets from the middle of a spot in the four directions of whoever looks to its front. */
 function reach(g: Game, s: Spot): void {

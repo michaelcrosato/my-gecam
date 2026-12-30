@@ -91,8 +91,8 @@ export class Joints {
     const m = motionOf(layer.clip), c = layer.clip; if (this.now) return false; c.root(layer.until - 0.1, c.hip, r3); c.root(layer.until, c.hip, r4); const v1 = Math.hypot(r4[0]! - r3[0]!, r4[1]! - r3[1]!) * 10; if (v1 < 0.6) return false; c.root(layer.t, c.hip, r3); this.now = { kind: 'goes on', j: { ...m, turn: 0, v1 }, layer, root: [r3[0]!, r3[1]!, r3[2]!], add: 0, share: 0, long: 1, there: false, flows: false, age: 0 }; this.body.led = 0; return true;
   }
   /** Are his feet where they are in this recording at that second, with `far` metres left to where it begins? Until they are, his steps grow a little longer or shorter so that they will be. */
-  meets(clip: Clip, t: number, far: number | null, dt: number): boolean {
-    const b = this.body, g = b.gait, v = this.p.speed, pace = this.pace(v); g.stretch = 1; if (!pace || v < 0.5 || b.striding < 0.8) return false; let q = wrap(phaseOf(g, pace, clip, t) - g.phase); if (q > 0.985) q = 0; const L = g.length; if (far === null) return q * L <= v * dt; const gap = (q + Math.max(0, Math.round(far / L - q))) * L; if (gap <= v * dt * 0.8) return true; g.stretch = clamp(far / gap, 0.82, 1.22); return false;
+  meets(clip: Clip, t: number, far: number | null, dt: number, going = 0): boolean {
+    const b = this.body, g = b.gait, v = this.p.speed, pace = this.pace(v); g.stretch = 1; if (!pace || v < 0.5 || b.striding < 0.8) return false; let q = wrap(phaseOf(g, pace, clip, t) - g.phase); if (q > 0.985) q = 0; const L = going ? Math.max(g.length, g.longAt(going)) : g.length; /* the first steps out of a stand are short: counted in those he would come to it on the wrong foot */ if (far === null) return q * L <= v * dt; const gap = (q + Math.max(0, Math.round(far / L - q))) * L; if (gap <= v * dt * 0.8) return true; g.stretch = clamp(far / gap, 0.82, 1.22); return false;
   }
 
   /** He stands, and here is where he wants to go. True: a recording takes him off. */

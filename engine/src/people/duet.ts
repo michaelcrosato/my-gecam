@@ -6,6 +6,7 @@ import type { Body, Layer, Worker } from './body.ts';
 import type { Clip } from './clips.ts';
 import { FourHands } from './fourhands.ts';
 import { Gesture, otherSide } from './keys.ts';
+import { Noises, soundsFor } from './noises.ts';
 import type { Act, Duet, Keys, Spot, Touch } from './moves/kinds.ts';
 import type { Person } from './person.ts';
 import { axisOf, euler, JOINTS } from './rig.ts';
@@ -64,10 +65,10 @@ export class Pair implements Done {
   /** What is still missing to where they should be, when one movement goes over into the next: it goes with the old one. */ private readonly rest = { a: [0, 0, 0], b: [0, 0, 0] };
   private moods: (string | null)[] = []; private readonly faces: Lips[] = []; private readonly at = new Vector3(); private ha = 0; private hb = 0; private la: Layer | null = null; private lb: Layer | null = null; private readonly now: Spots = { ax: 0, az: 0, ay: 0, bx: 0, bz: 0, by: 0 };
   /** Where they walk to together, if they do. */ private readonly to: (() => Vector3) | null; private clock: Layer | null = null; private going: Done | null = null;
-  constructor(g: Game, a: Person, b: Person, name: string, act: Act, o: { speed: number; seconds?: number; loop?: boolean; to?: () => Vector3; thing?: Object3D; whim?: boolean }) {
+  constructor(g: Game, a: Person, b: Person, name: string, act: Act, o: { speed: number; seconds?: number; loop?: boolean; to?: () => Vector3; thing?: Object3D; whim?: boolean; silent?: boolean }) {
     // What one gives with his left hand another one may hold in his right: then all of it is played as in a mirror. Where it does not matter which hand, half and half.
     const has = a.holding('right') ? 'right' : a.holding('left') ? 'left' : null, gives = act.duet!.takes ? act.hand ?? 'right' : null; this.mirror = gives && has ? gives !== has : act.sides && /^(lie|fall)/.test(act.duet!.seat ?? '') ? across_(a, b, act) : !!(act.sides && o.whim); if (this.mirror) { const d = act.duet!; act = { ...act, hand: act.hand && other(act.hand), touches: flipT(act.touches), keys: flipK(act.keys), duet: { ...d, at: d.at && [-d.at[0], d.at[1], -d.at[2]], touches: flipT(d.touches), keys: flipK(d.keys), takes: d.takes && [d.takes[0], other(d.takes[1])], walks: d.walks && { ...d.walks, at: [-d.walks.at[0], d.walks.at[1]] } } }; }
-    const d = act.duet!, stand = 'm_idle_neutral_01'; this.g = g; this.a = a; this.b = b; this.name = name; this.act = act; this.duet = d; this.speed = o.speed; this.to = o.to ?? null; this.ca = a.recording(act.m ?? stand, act.f); this.cb = b.recording(d.m ?? stand, d.f); this.mate = d.walks && !act.m ? [d.walks.at[0], d.walks.at[1], 0] : d.at ?? this.ca.mate ?? [0, 0.9, 180]; if (this.mirror && ((d.walks && !act.m) || d.at)) this.mate = [-this.mate[0], this.mate[1], -this.mate[2]]; // spots() turns it round once more
+    const d = act.duet!, stand = 'm_idle_neutral_01'; this.g = g; this.a = a; this.b = b; this.name = name; this.act = act; this.duet = d; this.speed = o.speed; this.silent = !!o.silent; this.to = o.to ?? null; this.ca = a.recording(act.m ?? stand, act.f); this.cb = b.recording(d.m ?? stand, d.f); this.mate = d.walks && !act.m ? [d.walks.at[0], d.walks.at[1], 0] : d.at ?? this.ca.mate ?? [0, 0.9, 180]; if (this.mirror && ((d.walks && !act.m) || d.at)) this.mate = [-this.mate[0], this.mate[1], -this.mate[2]]; // spots() turns it round once more
     this.from = act.from ?? 0; this.until = d.walks && !act.m ? this.from : Math.min(act.to ?? 1e9, this.ca.seconds, this.cb.seconds); this.endless = !!act.loops && !act.round && this.ca.loop && this.cb.loop && !this.ca.cut && !this.cb.cut && !act.from && !act.to; this.timed = o.seconds !== undefined; this.round = act.round && !act.loops && d.walks ? act.round : act.loops && !this.endless ? (act.round ?? [this.from, this.until - FADE]) : null; this.left = o.seconds ?? (o.loop ? Infinity : 0);
     this.k = (a.size + b.size) / 2; const mirror = this.mirror; this.mirror = false; /* what is measured is the recording itself */ if (d.near) this.spread = apart(a.body, this.ca, b.body, this.cb, this.spots(d.near[0]), d.near[0]) + d.near[1];
     if (d.closer) this.spread -= d.closer; this.on = o.thing && d.on ? o.thing : null;
@@ -155,9 +156,13 @@ export class Pair implements Done {
     this.hands = [new Touching(this.la, q.touches ?? [], b.body), new Touching(this.lb, d.touches ?? [], a.body)]; a.body.workers.push(this.hands[0]); b.body.workers.push(this.hands[1]);
     for (const p of [a, b]) p.body.workers.push({ step: () => !this.done && this.stage === 'plays', busy: () => this.stage === 'plays', hands: () => {} } as Worker & { step(dt: number): boolean }); // both arms belong to the recording, also where they hold something
     for (const [p, m, l] of [[a, b, d.own?.lips], [b, a, d.lips]] as const) if (l) { const e = new Lips(p, m, this.mirror ? l.map((x) => [x[0], x[1], across(x[2]) as string] as const) : l, () => this.la?.t ?? 0); this.faces.push(e); p.body.workers.push(e); }
-    if (this.shared) { a.body.workers.push(this.shared.of(0)); b.body.workers.push(this.shared.of(1)); }
+    if (this.shared) { a.body.workers.push(this.shared.of(0)); b.body.workers.push(this.shared.of(1)); } this.listens(this.from);
     for (const [p, mood] of [[a, q.mood], [b, d.mood]] as const) { this.moods.push(mood ? p.mood : null); if (mood) p.mood = mood as typeof p.mood; }
     for (const [p, keys, l, m] of [[a, q.keys, this.la, b], [b, d.keys, this.lb, a]] as const) { const e = keys ? new Gesture(keys, { stays: true, speed: 0 }, m.body, l) : null; if (e) p.body.workers.push(e); this.gestures.push(e); }
+  }
+  /** What one hears of both, by their one clock. */ private noises: Noises[] = []; private readonly silent: boolean;
+  private listens(from: number): void {
+    this.noises = []; if (this.silent) return; const { a, b } = this, on = this.shared?.o ?? this.on; for (const [p, all, c] of [[a, this.act.sounds, this.ca], [b, this.duet.sounds, this.cb]] as const) { const q = soundsFor(all, c.name); if (q) this.noises.push(new Noises(this.g, p, q, p.echoes, { from, flip: this.mirror, at: on ? { o: on } : null })); }
   }
   /** What each of them is off from where he should be now: that goes away while the new movement comes in. */
   private missing(was: readonly [Vector3, number, Vector3, number], q: Spots): void { this.world(q.ax, q.az, tmp); this.rest.a = [was[0].x - tmp.x, was[0].z - tmp.z, wrap(was[1] - this.headingOf(q.ay))]; this.world(q.bx, q.bz, tmp); this.rest.b = [was[2].x - tmp.x, was[2].z - tmp.z, wrap(was[3] - this.headingOf(q.by))]; }
@@ -174,7 +179,7 @@ export class Pair implements Done {
     }
     lb.t = la.t; let t = la.t + dt * la.speed; if (this.endless && t >= la.until - 1e-6 && this.left > 0) t = la.from + ((t - la.from) % (la.until - la.from)); t = Math.min(la.until, t); if (this.endless && (this.timed ? this.left : this.left > 0 ? 9 : la.until - t) < 0.8) this.hands?.forEach((h) => h.leave()); /* they let go before they step back */ if (d.spins) this.spin(d.spins * RAD * dt, t); const q = this.spots(t), w = 1 - Math.min(1, la.w + dt / FADE); this.x += this.pull.x * dt; this.z += this.pull.z * dt;
     for (const [p, x, z, y, r] of [[a, q.ax, q.az, q.ay, this.rest.a], [b, q.bx, q.bz, q.by, this.rest.b]] as const) { this.world(x, z, tmp); p.placed(tmp.x + r[0]! * w, tmp.z + r[1]! * w, this.headingOf(y) + r[2]! * w); }
-    for (const [p, e] of [[a, this.act.eyesShut], [b, d.eyesShut]] as const) if (e) p.body.face.shut = smooth((t - e[0]) / 0.3) * (1 - smooth((t - e[1]) / 0.35));
+    for (const n of this.noises) n.step(t, this.round?.[0] ?? la.from, this.round?.[1] ?? la.until); for (const [p, e] of [[a, this.act.eyesShut], [b, d.eyesShut]] as const) if (e) p.body.face.shut = smooth((t - e[0]) / 0.3) * (1 - smooth((t - e[1]) / 0.35));
     if (d.takes && !this.given && la.t >= d.takes[0]) { this.given = true; const side = a.holding('right') ? 'right' : 'left', o = a.holding(side); if (o) { o.updateWorldMatrix(true, false); const was = o.matrixWorld.clone(); a.hold(null, side); b.hold(o, d.takes[1]); this.glide = new Glide(o, was); } }
     if (this.glide && !this.glide.step(dt)) this.glide = null;
     if (this.endless && this.timed && this.left <= 0) this.end(dt); else if (!(this.endless && this.left > 0) && (t >= la.until - 1e-3 || la.done)) { la.t = lb.t = la.until; this.end(dt); } // with its last picture, not a picture later
@@ -221,7 +226,7 @@ export class Pair implements Done {
   }
   /** Where both stood when it was over, and how far each goes back from there. */ private apart_: number[] = [];
   private parts(): void { const { a, b } = this, q = this.apart_, u = smooth(this.t / 0.55); a.placed(q[0]! - q[4]! * u, q[1]! - q[5]! * u, a.heading); b.placed(q[2]! + q[4]! * u, q[3]! + q[5]! * u, b.heading); if (this.t >= 0.55) { this.done = true; a.through(this, undefined); b.through(this, undefined); } }
-  private loose(): void { for (const f of this.faces) f.over = true; if (this.a.leads === this.b) this.a.leads = null; if (this.b.led === this.a) this.b.led = null; if (this.gaits) { this.a.gait(this.gaits[0]!); this.b.gait(this.gaits[1]!); this.gaits = null; } this.hands?.forEach((h) => h.leave()); for (const e of this.gestures) e?.leave(true); [this.a, this.b].forEach((p, i) => { const was = this.moods[i], own = i ? this.duet : this.act; if (own.eyesShut) p.body.face.shut = 0; if (was && p.mood === own.mood) p.mood = was as typeof p.mood; }); this.moods = []; }
+  private loose(): void { for (const n of this.noises) n.leave(this.stage === 'plays' && !!this.la && this.la.t < this.la.until - 0.05); this.noises = []; for (const f of this.faces) f.over = true; if (this.a.leads === this.b) this.a.leads = null; if (this.b.led === this.a) this.b.led = null; if (this.gaits) { this.a.gait(this.gaits[0]!); this.b.gait(this.gaits[1]!); this.gaits = null; } this.hands?.forEach((h) => h.leave()); for (const e of this.gestures) e?.leave(true); [this.a, this.b].forEach((p, i) => { const was = this.moods[i], own = i ? this.duet : this.act; if (own.eyesShut) p.body.face.shut = 0; if (was && p.mood === own.mood) p.mood = was as typeof p.mood; }); this.moods = []; }
   /** Over before its time: hands let go, and each does what he was called for, or stands there. */
   stop(by?: Person): void { if (this.done) return; this.done = true; this.shared?.lays(); this.loose(); for (const p of [this.a, this.b]) if (p !== by) p.through(this, undefined); }
 }

@@ -9,6 +9,17 @@ import type { Scene, Take } from '../director.ts';
 const together = (t: Take, ...all: Generator<any, void, any>[]): (() => boolean) => {
   const left = all.map((go) => ({ go, what: null as any, until: 0 })); return () => { for (const q of [...left]) for (;;) { const w = q.what; if (typeof w === 'number' ? t.g.time < q.until : w && (typeof w === 'function' ? !w() : !w.done)) break; const r = q.go.next(); if (r.done) { left.splice(left.indexOf(q), 1); break; } q.what = r.value; if (typeof r.value === 'number') q.until = t.g.time + r.value; } return !left.length; };
 };
+/** Sets a box down that he has in his arms, on something that is no table to the world: the bed of a pickup. Both hands go along until it stands there. */
+const onto = function* (t: Take, p: Person, to: THREE.Vector3, turn: number): Generator<any, void, any> {
+  const o = p.holding('right') ?? p.holding('left'); if (!o) return; const from = o.getWorldPosition(V(0, 0, 0)), q0 = o.getWorldQuaternion(new THREE.Quaternion()), q1 = new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), ((180 - turn) * Math.PI) / 180), t0 = t.g.time, size = new THREE.Box3().setFromObject(o).getSize(V(0, 0, 0)), h = (p.heading * Math.PI) / 180, side = V(Math.cos(h), 0, Math.sin(h)).multiplyScalar(size.x / 2 + 0.02), at = V(0, 0, 0);
+  p.hold(null, 'right'); p.hold(null, 'left'); t.g.scene.add(o); yield () => { const u = Math.min(1, (t.g.time - t0) / 0.8), k = u * u * (3 - 2 * u); o.position.lerpVectors(from, to, k); o.quaternion.slerpQuaternions(q0, q1, k); at.copy(o.position).setY(o.position.y + size.y * 0.6); p.reach(at.clone().add(side), 'right'); p.reach(at.clone().sub(side), 'left'); return u >= 1; }; yield 0.15; p.reach(null, 'right'); p.reach(null, 'left');
+};
+/** Where cars stand when nobody has pushed them, and the way back there: a car outlives the people who play with it. */
+const homes = new WeakMap<object, { at: THREE.Vector3; facing: number }>(), park = (car: any): void => { const h = homes.get(car); if (!h) homes.set(car, { at: car.position.clone(), facing: car.heading }); else if (car.position.distanceTo(h.at) > 0.15) car.place(h.at, h.facing); };
+/** Drives backwards until the car stands where it belongs, as one does it who looks into the mirror. */
+const backHome = function* (car: any, who: Person): Generator<any, void, any> {
+  const h = homes.get(car)!; car.parked = false; car.driver = who; yield () => { const far = car.position.distanceTo(h.at), slow = car.speed < -Math.min(1.5, 0.35 + far * 0.6); car.reversing = true; car.controls = { steer: 0, throttle: slow ? 0.3 : 0, brake: slow ? 0 : 0.45 }; return far < 0.12; }; car.reversing = false; car.controls = { steer: 0, throttle: 0, brake: 1 }; yield 0.6; car.driver = null; car.parked = true;
+};
 const you = (t: Take): any => t.g.player, V = (x: number, y: number, z: number): THREE.Vector3 => new THREE.Vector3(x, y, z);
 
 // ---------------------------------------------------------------------------------------------- the gate
@@ -132,43 +143,46 @@ const ONE_OVER: Scene = {
 };
 /** Lifting is a matter of preparation. */
 const PREPARED: Scene = {
-  title: 'It is all in the preparation', moves: 'roll_neck crack_knuckles shake_arms lift_box dust_hands flex', people: 2, cast: ['man_sports_jacket', 'woman_parka'], marks: [[0.35, -1.5, 0], [-3.0, -0.4, -90]], most: 46, code: "yield june.act('lift_box', { on: parcel })",
-  ready(t) { const o = (t.keep.box ??= t.prop('cardboard_box', { at: [t.spot.at.x, t.spot.at.z] })); t.b.hold(null, 'right'); t.g.scene.add(o); o.position.copy(t.at(0.35, -0.75)); o.rotation.set(0, (-t.spot.facing * Math.PI) / 180, 0); },
+  title: 'It is all in the preparation', moves: 'roll_neck crack_knuckles shake_arms lift_box dust_hands flex', people: 2, cast: ['man_sports_jacket', 'woman_parka'], marks: [[-0.55, -1.05, -90], [1.7, 0.3, 160]], most: 46, code: "yield june.act('lift_box', { on: parcel })",
+  ready(t) { const o = (t.keep.box ??= t.prop('cardboard_box', { at: [t.spot.at.x, t.spot.at.z] })); t.with.car.boot?.open(0.4); t.b.hold(null, 'right'); t.g.scene.add(o); o.position.copy(t.at(0.2, -1.05)); o.rotation.set(0, ((180 - t.spot.facing) * Math.PI) / 180, 0); },
   *play(t) {
-    const { a, b } = t, { tail } = t.with, box = t.keep.box; a.lookAt(box); yield 0.8; a.lookAt(null); yield together(t, (function* () { yield a.act('roll_neck'); yield a.act('crack_knuckles'); yield a.act('shake_arms'); })(), (function* () { yield 1.2; yield b.act('lift_box', { on: box }); yield b.goTo(t.at(-0.2, 0.0), { near: 0.2 }); yield b.face(tail.position); yield b.act('put_down', { on: tail }); b.act('dust_hands'); yield 1.2; yield b.goTo(t.at(-2.6, 0.4), { near: 0.3 }); b.face(a.position); })());
-    yield a.act('breathe', { seconds: 2.2 }); a.lookAt(t.at(0.35, -0.8)); yield 1.4; a.lookAt(b); yield 0.7; b.lookAt(box); yield 0.8; a.lookAt(box); yield 1.2; yield a.goTo(t.at(0.1, 0.1), { near: 0.2 }); yield a.act('dust_hands'); a.face(you(t).position); a.lookAt(you(t)); yield a.act('flex'); a.lookAt(null);
+    const { a, b } = t, { car } = t.with, box = t.keep.box, bed = t.at(-0.2, 0.55, car.boot?.sill?.y ?? 0.62); a.lookAt(box); yield 0.8; a.lookAt(null); yield together(t, (function* () { yield a.act('roll_neck'); yield a.act('crack_knuckles'); yield a.act('shake_arms'); })(), (function* () { yield 0.6; yield b.act('lift_box', { on: box }); yield b.goTo(t.at(-0.2, -0.12), { near: 0.15 }); yield b.face(bed); yield* onto(t, b, bed, t.spot.facing); b.act('dust_hands'); yield 1.2; yield b.goTo(t.mark(1).at, { near: 0.3 }); b.face(a.position); })());
+    a.lookAt(t.at(0.2, -1.05)); yield 1.4; a.lookAt(b); yield 0.7; b.lookAt(box); yield 0.6; a.lookAt(box); yield 1.1; yield a.goTo(t.at(-0.35, -0.2), { near: 0.2 }); yield a.face(box.position); yield a.act('dust_hands'); a.lookAt(you(t)); yield a.face(you(t).position); yield a.act('flex'); a.lookAt(null);
   },
 };
 /** Forty people are wanted. There are two, and a van. */
 const CROWD_OF_TWO: Scene = {
-  title: 'A crowd of two', moves: 'walk_cowboy march walk_catwalk walk_belly_first walk_too_cool zombie', people: 3, cast: ['woman_brown_jacket', 'man_dark_shirt', 'man_waistcoat'], marks: [[1.6, -1.3, -40], [2.9, 0.9, 180], [3.4, 1.9, 180]], most: 50, code: "joe.gait('cowboy'); joe.goTo([-3, 0])",
+  title: 'A crowd of two', moves: 'walk_cowboy march walk_catwalk zombie', people: 3, cast: ['woman_brown_jacket', 'man_dark_shirt', 'man_waistcoat'], marks: [[1.9, -0.7, -25], [2.9, 0.9, 180], [3.4, 1.9, 180]], most: 50, code: "joe.gait('cowboy'); joe.goTo([-3, 0])",
   ready(t) { const o = (t.keep.list ??= t.prop('clipboard', { at: [t.spot.at.x, t.spot.at.z] })); t.a.hold(o, 'left'); },
   *play(t) {
-    const { a, b, c } = t, from = t.at(2.7, 0.25), to = t.at(-3.0, 0.25), behind = [t.at(-3.3, 1.8), t.at(-3.0, 3.5), t.at(1.6, 3.5), t.at(2.9, 1.9)]; let n = 37; const say = (what: string): void => { a.lookAt(null); a.say(what); };
-    const walks = function* (p: Person, ways: string[], wait: number): Generator<any, void, any> { yield wait; for (const [i, way] of ways.entries()) { p.gait(null); yield p.goTo(from, { near: 0.35 }); p.gait(way as any); if (way === 'zombie') { yield 1.1; a.lookAt(p); say('Zombies are Thursday.'); } else { a.lookAt(p); say(String(++n)); } yield p.goTo(to, { near: 0.35 }); p.gait(null); if (i < ways.length - 1) for (const q of behind) yield p.goTo(q, { run: true, near: 0.5 }); } };
-    a.act('write', { loop: true }); yield together(t, walks(b, ['cowboy', 'catwalk', 'too_cool'], 0.2), walks(c, ['march', 'belly', 'zombie'], 4.2)); yield 0.6;
+    const { a, b, c } = t, from = t.at(2.7, 0.3), to = t.at(-3.0, 0.3), behind = [t.at(-3.3, 1.8), t.at(-3.0, 3.5), t.at(1.6, 3.5), t.at(2.9, 1.9)]; let n = 37;
+    const walks = function* (p: Person, ways: string[], wait: number): Generator<any, void, any> { yield wait; for (const [i, way] of ways.entries()) { yield p.goTo(from, { near: 0.35 }); p.gait(way as any); a.lookAt(p); if (way === 'zombie') { yield 1; yield a.say('Zombies are Thursday.'); yield 1.2; p.gait(null); yield p.act('shrug'); } else { a.say(String(++n)); yield p.goTo(to, { near: 0.35 }); } p.gait(null); if (i < ways.length - 1) for (const q of behind) yield p.goTo(q, { run: true, near: 0.5 }); } };
+    a.act('write', { loop: true }); yield together(t, walks(b, ['cowboy', 'catwalk'], 0.2), walks(c, ['march', 'zombie'], 4.4)); a.lookAt(null); yield 0.4;
   },
 };
 /** He pushes, she reads. */
 const HANDBRAKE: Scene = {
-  title: 'It will not start', moves: 'push_wall catch_breath knock push_car', people: 2, cast: ['man_red_top', 'woman_parka'], marks: [[0, 0.3, 0], [-1.2, 2.6, 0]], most: 60, stays: true, code: "yield joe.act('push_car', { on: car })",
-  ready(t) { const { car } = t.with; t.b.ride(car); t.keep.home ??= { at: car.position.clone(), facing: car.heading }; if (car.position.distanceTo(t.keep.home.at) > 0.2) car.place(t.keep.home.at, t.keep.home.facing); },
+  title: 'It will not start', moves: 'push_car catch_breath look_closely', people: 2, cast: ['man_red_top', 'woman_parka'], marks: [[0, 0.3, 0], [-1.2, 2.6, 0]], most: 60, stays: true, code: "yield joe.act('push_car', { on: car })",
+  ready(t) { park(t.with.car); t.b.ride(t.with.car); },
   *play(t) {
-    const { a, b } = t, { car } = t.with, g = t.g as any, back = car.object.localToWorld(V(0, 0.9, 2.1)), win = car.door('passenger'); yield b.ride(car); b.act('read_paper', { loop: true }); yield a.act('push_wall', { on: back, seconds: 5 }); yield a.act('catch_breath', { seconds: 2.6 });
-    yield a.goTo(win.stand(a.position).at, { near: 0.15 }); yield a.face(b.position); yield a.act('look_closely', { seconds: 1.8 }); g.sound.play('knock_door', { at: a }); b.lookAt(a); yield 0.7; b.stop(); yield a.say('The handbrake?'); yield 0.9; yield b.say('Oh.'); g.sound.play('handbrake', { at: b }); b.lookAt(null); yield 0.4; yield a.goTo(t.at(0, 0.6), { near: 0.2 }); yield a.act('push_car', { on: car }); yield 0.6;
+    const { a, b } = t, { car } = t.with, g = t.g as any, win = car.door('driver'); yield b.ride(car); b.act('read_paper', { loop: true }); const first = a.act('push_car', { on: car }); let l: any; yield () => ((l = (a as any).body.base.at(-1)) && /push_car/.test(l.clip.name) && l.t > 1.75) || first.done; if (l) l.speed = 0.02; yield 3; a.stop(); yield 0.4; yield a.act('catch_breath', { seconds: 2.4 });
+    yield a.goTo(win.stand(a.position).at, { near: 0.15 }); yield a.face(b.position); yield a.act('look_closely', { seconds: 1.6 }); g.sound.play('knock_door', { at: a }); b.lookAt(a); yield 0.8; yield a.say('The handbrake?'); yield 0.8; b.act('nod'); yield b.say('Oh.'); g.sound.play('handbrake', { at: b }); b.lookAt(null); yield a.goTo(t.at(0, 0.5), { near: 0.2 }); yield a.act('push_car', { on: car });
+    const aside = a.goTo(t.at(-1.7, 1.2), { near: 0.3 }); g.sound.play('car_start', { at: car }); yield aside; a.lookAt(car); a.face(car.position); yield* backHome(car, b); a.lookAt(b); yield 0.7; yield b.say('It starts!'); yield 1; a.lookAt(null); yield a.goTo(t.mark(0).at, { near: 0.2 }); a.face(t.mark(0).facing); yield 0.5;
   },
 };
-/** She waves. He is not the one. */
-const NOT_YOU: Scene = {
-  title: 'Is there anybody behind me?', moves: 'beckon wave_wide high_five', people: 3, cast: ['man_feed_cap', 'woman_leather_jacket', 'man_red_top'], marks: [[0.7, 2.0], [5.6, 4.4, 120], [-2.4, 3.6, -60]], most: 46, stays: true, code: 'car.driver = joe; car.controls.throttle = 0.4',
-  ready(t) { const { car } = t.with; t.a.ride(car); t.keep.home ??= { at: car.position.clone(), facing: car.heading }; if (car.position.distanceTo(t.keep.home.at) > 0.2) car.place(t.keep.home.at, t.keep.home.facing); },
+/** The car stands still, so it is the landscape that has to run. */
+const LOST: Scene = {
+  title: 'Country road', moves: 'drive walk_carry run_low', people: 3, cast: ['man_feed_cap', 'woman_leather_jacket', 'man_red_top'], marks: [[0.7, 2.0], [-1.7, 0.1, -60], [-2.5, 0.75, -60]], most: 46, stays: true, code: 'car.driver = joe',
+  ready(t) { t.a.ride(t.with.car); for (const [i, p] of [t.b, t.c].entries()) p.hold((t.keep[i] ??= t.prop(i ? 'plant_big_leaf' : 'plant_potted', { at: [t.spot.at.x, t.spot.at.z] })), 'right'); },
   *play(t) {
-    const { a, b, c } = t, { car } = t.with; yield a.ride(car); yield b.face(c.position); b.lookAt(c); b.act('wave_wide'); yield 0.6; a.lookAt(b); yield 0.9; yield b.act('beckon'); yield 0.8; console.log('drives', car.speed);
+    const { a, b, c } = t, { car } = t.with, L = (x: number, z: number): THREE.Vector3 => car.object.localToWorld(V(x, 0, z)).setY(t.spot.at.y); let steers = true; yield a.ride(car);
+    const past = function* (p: Person, n: number, wait: number): Generator<any, void, any> { yield wait; for (let i = 0; i < n; i++) { yield p.goTo(L(1.5, -2.6), { near: 0.3 }); p.gait('carry'); yield p.goTo(L(1.5, 2.6), { near: 0.3 }); p.gait('run_low'); for (const [x, z] of [[-1.5, 2.7], [-1.6, -2.7]] as const) yield p.goTo(L(x, z), { near: 0.4 }); p.gait(null); } };
+    yield together(t, past(b, 2, 0.2), past(c, 1, 3.4), (function* () { for (let i = 0; steers && i < 12; i++) { a.lookAt(L((i % 2 ? 1 : -1) * 1.6, -9).setY(1.1)); yield 1.2; } })(), (function* () { yield () => b.position.distanceTo(L(1.5, 2.6)) < 1; yield 2.5; yield () => b.position.distanceTo(L(1.5, 0)) < 1.3; steers = false; a.lookAt(b); yield 1; yield a.say('I know that tree.'); yield 0.6; a.lookAt(null); })()); yield 0.4;
   },
 };
 
 export const STANDING: Record<string, readonly Scene[]> = {
   guard_post: [SMILE, COPY], sign_in: [AUTOGRAPH], lot_map: [STAGE_5], gate_bench: [FOR_YOU],
-  kerb_sedan: [KEYS], back_seat: [THE_STAR], traffic_stop: [PARKED], junction: [NO_TRAFFIC], hitchhiker: [BOTH_WAYS], motorcycle: [THE_CHASE], pump: [WATER], wheel_change: [ONE_OVER], pickup: [PREPARED], van: [CROWD_OF_TWO], breakdown: [HANDBRAKE], backing_out: [NOT_YOU],
+  kerb_sedan: [KEYS], back_seat: [THE_STAR], traffic_stop: [PARKED], junction: [NO_TRAFFIC], hitchhiker: [BOTH_WAYS], motorcycle: [THE_CHASE], pump: [WATER], wheel_change: [ONE_OVER], pickup: [PREPARED], van: [CROWD_OF_TWO], breakdown: [HANDBRAKE], backing_out: [LOST],
 };
 

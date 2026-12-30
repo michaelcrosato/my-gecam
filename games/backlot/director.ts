@@ -62,10 +62,12 @@ export class Take {
 /** Has everybody come to rest again? */
 const idle = (p: Person): boolean => !p.alive || ((p as any).busy === 'stand' && !(p as any).over) || !!(p as any).seated;
 
+/** What a line has set up is cleared away before the next take. */
+const tidy = (t: Take): void => { for (const o of t.things.filter((x) => x.userData.ofLine)) { t.g.world.remove(o); t.things.splice(t.things.indexOf(o), 1); } };
 /** A movement of the catalogue as a scene: its own line of code, run here. */
 export function lineScene(name: string): Scene {
   const m: Move = MOVES[name]!, code = m.code ?? (/partner/.test(m.needs ?? '') ? `june.act('${name}', { with: joe })` : `joe.act('${name}')`), roles = ROLES.filter((r) => new RegExp(`\\b${r}\\b`).test(code)), order = roles.length ? roles : ['joe'];
-  return { title: words(name), moves: name, people: order.length, code, most: 26, *play(t) {
+  return { title: words(name), moves: name, people: order.length, code, most: 26, ready: tidy, *play(t) {
     const g = t.g, began = g.time, who = t.all.slice(0, order.length); yield* LINES[name]!(stageOf(t, order)); // a line that does not wait for its end, or goes round for ever: until they stand still again, but not for ever
     yield () => g.time - began > 1.2 && (who.every(idle) || g.time - began > (m.stance || m.stays || m.loops || m.gait ? 9 : 16)); yield 0.5;
   } };

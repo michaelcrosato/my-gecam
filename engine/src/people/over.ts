@@ -17,7 +17,7 @@ interface World3 { ground(x: number, z: number, y?: number): { y: number; none?:
 interface Hands {
   /** Goes there without braking before it, or to stop there. */ go(at: Vector3, near: number, speed: number, through: boolean): { done: boolean; end(): void };
   /** Begins the recording at that second; `runs`: he is in the middle of a step. */ begin(from: number, runs: boolean): { done: boolean; layer: Layer };
-  /** Are his feet where they are when the recording is at that second? `far` metres are left to where it should begin; null: anywhere. */ meets(clip: Clip, t: number, far: number | null, dt: number): boolean;
+  /** Are his feet where they are when the recording is at that second? `far` metres are left to where it should begin; null: anywhere. */ meets(clip: Clip, t: number, far: number | null, dt: number, going?: number): boolean;
   /** Pulls him there and round within a moment. */ put(at: Vector3, heading: number): void;
 }
 const RAD = Math.PI / 180, r = [0, 0, 0], a = new Vector3(), b = new Vector3(), half = (d: number): number => ((((d + 180) % 360) + 360) % 360) - 180, clamp = (x: number, lo: number, hi: number): number => (x < lo ? lo : x > hi ? hi : x);
@@ -99,7 +99,7 @@ export class Crossing {
       if (!this.lined && ((D > this.run * 0.75 && side < 0.12 && turned < 14) || (this.trip?.done && Math.hypot(dx, dz) < this.run + 1))) { this.lined = true; this.trip = this.hands.go(this.spot(this.enter, -1), 0.05, this.speed, true); }
       if (!this.lined) { if (!this.trip) this.trip = this.hands.go(this.spot(this.enter, this.run + 0.35), 0.4, Math.max(this.speed, Math.min(3.6, p.speed)), true); else if (this.trip.done) { this.speed = 0; this.trip = null; } return true; }
       if (D < -0.25 || side > 0.45 || this.trip!.done) { this.trip!.end(); this.trip = null; this.speed = 0; this.enter = 0; return true; } // he has missed it: from a stand, then
-      if (side < 0.3 && turned < 20 && this.hands.meets(this.clip, this.enter, D, dt)) this.begin(this.enter, true, e, dt); return true;
+      if (side < 0.3 && turned < 20 && this.hands.meets(this.clip, this.enter, D, dt, this.speed)) this.begin(this.enter, true, e, dt); return true;
     }
     if (this.late) { this.begin(this.late, false, x); return true; }
     if (!this.trip && !this.wait && Math.hypot(this.from.x - x.x, this.from.z - x.z) > 0.34) { this.trip = this.hands.go(this.from, 0.12, 1.3, false); return true; } if (this.trip && !this.trip.done) return true;

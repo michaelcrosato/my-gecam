@@ -68,6 +68,8 @@ export class Gait {
     let L = 0, W = 0; for (const { pace, w } of m) { L += pace.length * w; W += w; }
     const long = this.stride > 0 ? this.stride * 2 : W ? L / W : 1.4; this.length += (long - this.length) * (1 - Math.exp(-dt * 9));
   }
+  /** How long his double step will be once he goes as fast as that. */
+  longAt(v: number): number { const P = this.paces; if (this.stride > 0) return this.stride * 2; let i = 0; while (i < P.length - 2 && v > P[i + 1]!.speed) i++; const p = P[i], q = P[Math.min(i + 1, P.length - 1)]; return p && q ? p.length + (q.length - p.length) * (q === p ? 0 : Math.min(1, Math.max(0, (v - p.speed) / (q.speed - p.speed)))) : this.length; }
   /** How much of a way to walk he was told is left at this speed: half as fast again it still goes, further off legs would only flutter, and from a walk to a run (or from a run to a walk) everybody changes over. */
   private suits(a: number): number {
     const v = this.style!.speed, k = a / Math.max(0.1, v), ramp = (x: number, from: number, to: number): number => Math.min(1, Math.max(0, (x - from) / (to - from))); if (v > 2.2) return ramp(k, 0.4, 0.62) * (1 - ramp(k, 1.4, 1.8));
