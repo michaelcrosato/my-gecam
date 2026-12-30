@@ -341,7 +341,7 @@ const HITS_BACK: Scene = {
 const ONE_FINGER: Scene = {
   title: 'One finger', moves: 'tai_chi gasp bow_in', people: 2, cast: ['man_hoodie', 'grandfather'], marks: [[-1.55, 0.5, -90], [-0.05, 0.05, 0]], most: 50, code: "yield joe.act('tai_chi')",
   *play(t) {
-    const { a, b } = t, { bag } = t.with, middle = place(t.with.middle); a.lookAt(b); b.act('tai_chi'); yield 6.4; b.stop(); yield 0.5; yield b.goTo(t.at(0, 0.2), { near: 0.1 }); yield b.face(middle); b.lookAt(middle); const tip = t.at(-0.05, 0.8, 1.32); b.reach(t.at(-0.05, 0.62, 1.34), 'right'); yield 1.5; b.reach(tip, 'right'); yield 0.45; bag.userData['hit']?.(middle.clone().sub(b.position).setY(0).normalize(), 6.5); sound(t).play('chain_rattle', { at: bag, gain: 0.7 }); a.lookAt(bag); a.act('gasp'); yield 0.8; b.reach(null, 'right'); yield 1.3;
+    const { a, b } = t, { bag } = t.with, middle = place(t.with.middle); a.lookAt(b); b.act('tai_chi'); yield 6.4; b.stop(); yield 0.5; yield b.goTo(t.at(0, 0.2), { near: 0.1 }); yield b.face(middle); b.lookAt(middle); const tip = t.at(-0.05, 0.8, 1.32); b.reach(t.at(-0.05, 0.62, 1.34), 'right'); yield 1.5; b.reach(tip, 'right'); yield 0.45; bag.userData['hit']?.(middle.clone().sub(b.position).setY(0).normalize(), 6.5); a.lookAt(bag); a.act('gasp'); yield 0.8; b.reach(null, 'right'); yield 1.3;
     b.lookAt(a); yield b.face(a.position); a.lookAt(b); yield b.say('It is all in the breathing.'); yield 0.4; yield a.act('bow_in'); a.lookAt(null); b.lookAt(null);
   },
 };

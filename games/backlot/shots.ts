@@ -35,7 +35,7 @@ export const WISHES: readonly Wish[] = [
 /** The list of the day: some of the wishes, each to be found in another corner of the lot if possible. */
 export class Shots {
   /** Which of WISHES: their texts are read out of that table where they are shown, so that the list of words finds them. */ readonly today: { n: number; done: boolean; at: string | null }[] = []; private readonly d: Director;
-  constructor(g: Game, d: Director, many = 8) {
+  constructor(g: Game, d: Director, many = 6) {
     this.d = d; const left = WISHES.map((_, i) => i), rng = (g.rng as any).fork('shots'), used = new Map<string, number>(); for (let round = 0; round < 3 && this.today.length < many; round++) for (let i = left.length; i-- > 0 && this.today.length < many; ) {
       const [n] = left.splice(Math.floor(rng.next() * left.length), 1) as [number], at = this.places(WISHES[n]!), free = at.filter((s) => (used.get(s) ?? 0) <= round); if (!at.length) continue; if (!free.length) { left.push(n); continue; } used.set(free[0]!, (used.get(free[0]!) ?? 0) + 1); this.today.push({ n, done: false, at: free[0]! });
     }

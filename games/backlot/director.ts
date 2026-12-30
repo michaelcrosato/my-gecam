@@ -99,7 +99,9 @@ export class Director {
   /** Spots whose people would stand in the picture of each other: never both at a time. */
   private readonly before = new Map<string, Set<string>>();
   /** At which spot, and as which of its scenes, a movement is to be seen: where it is what the scene is about before where it only happens as well. */
-  where(move: string): { spot: string; scene: number } | null { let also: { spot: string; scene: number } | null = null; for (const [spot, p] of Object.entries(this.programmes)) for (const [scene, s] of p.scenes.entries()) { const l = s.moves.split(' '); if (l[0] === move) return { spot, scene }; if (!also && l.includes(move)) also = { spot, scene }; } return also; }
+  where(move: string): { spot: string; scene: number } | null {
+    let best: { spot: string; scene: number } | null = null, least = 9; for (const [spot, p] of Object.entries(this.programmes)) for (const [scene, s] of p.scenes.entries()) { const l = s.moves.split(' '), dark = this.lot.spots[spot]?.set === 'wood' && !/^(wild|fear)$/.test(MOVES[move]?.set ?? '') ? 1 : 0, k = (l[0] === move ? 0 : l.includes(move) ? 2 : 9) + dark; if (k < least) { least = k; best = { spot, scene }; } } return best; // by day rather than at midnight
+  }
 
   step(dt: number): void {
     const g = this.g, me = g.player.position; if ((this.lookIn -= dt) <= 0) { this.lookIn = 0.3; this.choose(me); }

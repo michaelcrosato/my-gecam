@@ -21,8 +21,8 @@ const SLOW = 0.25;
 
 export default game({
   title: 'BACKLOT', subtitle: 'Canvasback Pictures, October 1993', camera: 'hi8', faces: 'shown', date: '1993-10-14 15:50', where: [35.2, -80.8], weather: 'clear', controls: ['walk', 'drive'], assets: NEEDS,
-  help: ['A film studio on a working day. Everybody here is rehearsing something: walk up to them and they play.', '{again} once more, {next} what comes next, {slow} in slow motion. {recast} puts somebody else into the part, {mood} changes how they feel.', 'Eight pictures are wanted today. Hold the camera on a scene until it is over, and it is on tape.', '{notes} is the call sheet: say in your own words what you want to see, and you are there.'],
-  hub: { about: 'A film studio in 1993, and everybody is rehearsing. Get the eight pictures on the list, wherever they happen.', genre: 'Simulation', tags: ['exploration', 'comedy', 'first-person'], color: '#b0452a', goal: 'Get the eight wanted pictures on tape', howto: 'Walk, hold the camera on a scene until it is over' },
+  help: ['A film studio on a working day. Everybody here is rehearsing something: walk up to them and they play.', '{again} once more, {next} what comes next, {slow} in slow motion. {recast} puts somebody else into the part, {mood} changes how they feel.', 'Six pictures are wanted today. Hold the camera on a scene until it is over, and it is on tape.', '{notes} is the call sheet: say in your own words what you want to see, and you are there.'],
+  hub: { about: 'A film studio in 1993, and everybody is rehearsing. Get the six pictures on the list, wherever they happen.', genre: 'Simulation', tags: ['exploration', 'comedy', 'first-person'], color: '#b0452a', goal: 'Get the six wanted pictures on tape', howto: 'Walk, hold the camera on a scene until it is over' },
   words: { brief: 'The back lot of an invented film studio in 1993. Dry, kind humour; the wishes on the list are written by an editor who has seen everything. Signs in the world are pictures and stay as they are.', signs: 'stay', names: ['Canvasback Pictures', 'The Martini', 'Duck One', 'The Bijou'] },
   actions: {
     again: { type: 'button', mode: 'foot', pad: 'L1', keys: 'R', label: 'Once more' }, next: { type: 'button', mode: 'foot', pad: 'R1', keys: 'Q', label: 'Next' }, slow: { type: 'button', mode: 'foot', pad: 'down', keys: 'X', label: 'Slow motion' },
@@ -41,7 +41,7 @@ export default game({
     d.on = (what, live, moves) => { bell(ears, d, l, what, live); if (what === 'action') s.slate = { title: live.take.scene.title, code: live.take.scene.code ?? '', take: live.take.n, at: g.time }; if (what === 'taken') taken(g, s, moves); };
     for (const duck of l.ducks) g.player.usable(duck, { label: 'Film the duck', reach: 3.2, when: () => !s.ducks.has(duck), use() { s.ducks.add(duck); g.sound.play('camcorder_beep', { gain: 0.5 }); g.log('duck', s.ducks.size); g.ui.tell(s.ducks.size < l.ducks.length ? `A wooden duck, number ${s.ducks.size} of ${l.ducks.length}.` : 'All the ducks. Nobody has ever done that.'); } });
     g.ui.draw((c, _t, p) => board(s, c, p), { whole: true, every: 0.1 });
-    if (!wish && !g.args.only && !g.args.at && !g.args.empty) { g.ui.gauge('shots', () => `${s.shots.done} of ${s.shots.all}`, { label: 'Wanted' }); wanted(g, s); if (!g.demo && !g.round) g.run(function* () { yield 1.2; g.ui.note(`${s.shots.today.map((q) => WISHES[q.n]!.text).join('\n')}\n\nThe rest I leave to you. Mind the paint.`, { kind: 'letter', hand: true, title: 'Still wanted for the reel', by: 'Edith, cutting room' }); }); } return s;
+    if (!wish && !g.args.only && !g.args.at && !g.args.empty) { g.ui.gauge('shots', () => `${s.shots.done} of ${s.shots.all}`, { label: 'Wanted' }); wanted(g, s); if (!g.demo && !g.round) g.run(function* () { yield 1.2; g.ui.note(`${s.shots.today.map((q) => WISHES[q.n]!.text).join('\n')}\nThe rest I leave to you. Mind the paint.`, { kind: 'letter', hand: true, title: 'Still wanted for the reel', by: 'Edith, cutting room' }); }); } return s;
   },
   update(g, s) {
     const { d, l } = s; d.step(1 / 60); s.pool?.step(); const near = g.time > 1 && !d.current ? place(g, l) : null; if (near && !s.said.has(near) && !d.only) { s.said.add(near); if (!d.current) g.ui.caption(PLAN[near].name, '', { seconds: 2.6 }); }
@@ -72,7 +72,7 @@ function taken(g: Game, s: State, moves: readonly string[]): void {
 function* wrap(g: Game, s: State): Generator<any, void, any> {
   yield 1; g.sound.play('alarm_bell', { gain: 0.5 }); g.ui.caption("That's a wrap", 'Thank you all. Supper is at the hatch.'); const all = [...s.d.live.values()].flatMap((l) => l.take.all).filter((p) => p.alive); for (const p of all) { p.stop(); p.lookAt(g.player as any); p.act('applaud', { seconds: 7 }); } g.sound.play('applause_big', { gain: 0.5 }); yield 8; for (const p of all) p.lookAt(null);
   const lines = [`${s.d.filmed.size} of ${Object.keys(MOVES).length} movements on tape`, `${s.ducks.size} of ${s.l.ducks.length} ducks`], end = (): void => g.end({ won: true, title: "THAT'S A WRAP", lines, score: s.shots.done * 10 + s.takes }); if (g.round || g.demo || !g.player) return end();
-  const q = g.ui.ask('All eight are on tape. Call it a day?', { end: 'Call it a day', stay: 'Stay a while' }, { seconds: 20 }); yield q; if (q.value !== 'stay') end(); else g.ui.gauge('shots', null);
+  const q = g.ui.ask('All six are on tape. Call it a day?', { end: 'Call it a day', stay: 'Stay a while' }, { seconds: 20 }); yield q; if (q.value !== 'stay') end(); else g.ui.gauge('shots', null);
 }
 
 /** So long it is held into the picture, seconds: after that one wants to see faces, and it hung before them. */

@@ -34,8 +34,8 @@ function* glides(t: Take, o: THREE.Object3D, to: THREE.Vector3, seconds: number,
 const noise = (t: Take, id: string, at: THREE.Vector3, gain = 1): void => void t.g.sound.play(id as any, { at, gain } as any);
 /** A place on a bench beside its middle; on a log so far to its front edge that whoever gets up stands before it, not on it. */
 const beside = (seat: THREE.Object3D, along: number, front = 0): THREE.Object3D => { const o = new THREE.Object3D(); o.position.copy(seat.position).add(new THREE.Vector3(along, 0, front).applyQuaternion(seat.quaternion)); o.rotation.y = seat.rotation.y; o.userData.size = seat.userData.size; seat.parent?.add(o); o.updateMatrixWorld(true); return o; };
-/** A cushion that gives way under nobody: one sits on it, not in it. */
-const soft = (seat: THREE.Object3D): THREE.Object3D => { const o = beside(seat, 0); o.position.y += 0.055; o.updateMatrixWorld(true); return o; };
+/** A thick cushion that gives way under nobody: one sits on it and well to the front, not in it. */
+const soft = (seat: THREE.Object3D): THREE.Object3D => { const o = beside(seat, 0, 0.09); o.position.y += 0.055; o.updateMatrixWorld(true); return o; };
 /** They sit already when it begins: at once where they have just been put, as in a cut, and otherwise they sit down while the crew gets ready. */
 const seats = (t: Take, p: Person, at: THREE.Vector3, turn: number): void => { if (sits(p)) return; const i = t.all.indexOf(p); if (p.position.distanceTo(t.mark(i).at) < 0.02) (p as any).seatAt(at, t.turn(turn), 'sit'); else void p.sit([at.x, at.y, at.z] as any, t.turn(turn)); };
 /** The lamp that burns nearest to a place. */
