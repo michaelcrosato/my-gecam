@@ -15,7 +15,7 @@ for i in 1:universal_animation_librarystandard 2:universal_animation_library_2st
 # 3. CMU motion capture, from the BVH mirror
 node -p 'JSON.parse(require("fs").readFileSync(process.argv[1])).filter((j)=>j.set==="cmu").map((j)=>j.file).join("\n")' "$HERE/jobs.json" | sort -u | while read -r f; do d=$(printf %03d "$((10#${f%%_*}))"); [ -s "dl/cmu/bvh/$f.bvh" ] || curl -sSf -A "$UA" -o "dl/cmu/bvh/$f.bvh" "https://raw.githubusercontent.com/una-dinosauria/cmu-mocap/master/data/$d/$f.bvh"; done
 # 4. 100STYLE, CC BY 4.0: single files out of the 1.5 GB archive
-L=$(node -p '[...new Set(JSON.parse(require("fs").readFileSync(process.argv[1])).filter((j)=>j.set==="style").map((j)=>j.file))].join("|")' "$HERE/jobs.json")
+L=$(node -p '[...new Set(["Neutral_ID",...JSON.parse(require("fs").readFileSync(process.argv[1])).filter((j)=>j.set==="style").map((j)=>j.file)])].join("|")' "$HERE/jobs.json") # Neutral_ID: how the actor stands, which retarget.mjs takes for upright
 [ -n "$(ls dl/100style 2>/dev/null)" ] || node "$HERE/zip_range.mjs" https://zenodo.org/api/records/8127870/files/100STYLE.zip/content get dl/100style "^100STYLE/[^/]+/($L)\.bvh$"
 # 5. Bodies and movements on one skeleton
 B="blender -b --factory-startup -noaudio --python"; F() { find dl/rocketbox/Assets/Avatars -type d -name "$1" | head -1; }
