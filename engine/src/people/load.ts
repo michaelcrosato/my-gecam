@@ -212,6 +212,6 @@ export function registerLoaders(): void {
   registered = true;
   Assets.loader('person', async (item, get) => (item.files.blobs ? readSoft(item, await get('blobs')) : readPerson(item, await get('model'))));
   Assets.loader('meanings', async (_item, get): Promise<Meaning> => new Meaning(await inflate(await get('data')))); // for a search in everyday words: moves/search.ts
-  Assets.loader('motions', async (_item, get): Promise<Clip[]> => readPack(await inflate(await get('data'))));
+  Assets.loader('motions', async (item, get): Promise<Clip[]> => (item.files['data'] ? readPack(await inflate(await get('data'))) : [])); // one without a file is only there to be named in the credits: a clip of another pack was joined with one of his
   Assets.whenAll((ready) => { const clips = new Map<string, Clip>(), people: Prototype[] = []; for (const v of ready.values()) if (Array.isArray(v)) { if (v[0]?.sample) for (const c of v as Clip[]) clips.set(c.name, c); } else if ((v as Prototype | null)?.far?.shape) people.push(v as Prototype); return FITS.every((f) => clips.has(f[0]) && clips.has(f[1])) ? Promise.all(people.map((p) => askStandIn(p, clips))) : undefined; });
 }

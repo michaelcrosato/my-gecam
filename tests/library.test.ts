@@ -37,6 +37,9 @@ describe('library', () => {
     const id = 'bottle_whiskey', a = new Assets({ items: { [id]: { ...items[id], first: '11', met: '1' } } as any, bytes: async () => new Uint8Array() }), thing = { item: items[id], get scene(): never { throw new Error('asked for its shape too early'); } }; (a as any).ready.set(id, thing);
     assert.deepEqual(Object.keys(items[id].files), []); assert.deepEqual(a.firstColours(), []); assert.deepEqual(a.seen(() => true, () => true), {});
   });
+  test('who is only named in the credits of a finished page has no recordings there, and it starts all the same', async () => {
+    (await import('../engine/src/people/load.ts')).registerLoaders(); const id = 'motions_more_harmony4d', a = new Assets({ items: { [id]: { ...items[id], id, files: {}, data: undefined, needs: undefined, bytes: 0 } } as any, bytes: async () => { throw new Error('there is no file'); } }); await a.loadAll([id]); assert.deepEqual(a.get(id, 'motions'), []); assert.ok(a.credits().join(' ').includes('Harmony4D'));
+  });
   test('needs never run in circles forever', () => { for (const it of all) assert.ok(withNeeds(new Set([it.id]), items).size > 0); });
   test('search finds things by plain words', () => { for (const [words, id] of [['neon sign', 'sign_neon_jp'], ['motel', 'facade_motel'], ['drinks machine', 'flat_vending']]) assert.ok(search(items, words, {}).slice(0, 5).some((h: any) => h.id === id), `"${words}" should find ${id}`); });
   test('the whole library stays below 180 MB', () => { let n = 0; for (const it of all) for (const p of Object.values<string>(it.files)) n += fs.statSync(path.join(LIBRARY, p)).size; assert.ok(n < 180e6, `${(n / 1e6).toFixed(0)} MB`); });
