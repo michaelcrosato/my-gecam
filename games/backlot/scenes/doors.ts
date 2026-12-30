@@ -13,3 +13,5 @@ export const AFTER_YOU: Scene = {
     const within = beyond(t, 1.2), front = t.mark(0).at; if (within.distanceTo(a.position) < front.distanceTo(a.position)) { a.stop(); yield a.act('close', { on: door }); } else yield a.goTo(within, { shuts: true }); b.face(a); yield 0.8;
   },
 };
+/** The same at doors that swing away from whoever looks on: there he holds it on the other side of the wall, and nobody who asks for it by name is sent there. */
+export const AFTER_YOU_IN: Scene = { ...AFTER_YOU, moves: 'open_door hold_door after_you nod' };

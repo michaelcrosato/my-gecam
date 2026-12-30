@@ -69,7 +69,7 @@ const idle = (p: Person): boolean => !p.alive || ((p as any).busy === 'stand' &&
 const makesRoom = (t: Take): void => {
   if (t.scene.ready !== tidy) return; const { at } = t.spot; for (const [k, o] of Object.entries(t.keep) as [string, THREE.Object3D][]) { const i = t.things.indexOf(o); if (i < 0 || o.parent !== t.g.scene || o.position.y > at.y + 1.2 || Math.hypot(o.position.x - at.x, o.position.z - at.z) > 1.5) continue; t.g.world.remove(o); t.things.splice(i, 1); delete t.keep[k]; }
 };
-const tidy = (t: Take): void => { for (const o of t.things.filter((x) => x.userData.ofLine)) { t.g.world.remove(o); t.things.splice(t.things.indexOf(o), 1); } };
+const tidy = (t: Take): void => { for (const o of t.things.filter((x) => x.userData.ofLine)) { t.g.world.remove(o); t.things.splice(t.things.indexOf(o), 1); } const d = t.with.door; if (d?.frame && 'locked' in d) { d.locked = false; if (d.angle > 1) d.close(0.4); } /* the scene before may have locked it */ };
 /** A movement of the catalogue as a scene: its own line of code, run here. */
 export function lineScene(name: string): Scene {
   const m: Move = MOVES[name]!, code = m.code ?? (/partner/.test(m.needs ?? '') ? `june.act('${name}', { with: joe })` : `joe.act('${name}')`), roles = ROLES.filter((r) => new RegExp(`\\b${r}\\b`).test(code)), order = roles.length ? roles : ['joe'];
