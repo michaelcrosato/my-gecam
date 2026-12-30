@@ -25,9 +25,9 @@ const SPARE = new Set(['gadget', 'jump', 'grenade']);
  * and so do actions the game took off pad and keys (`pad: null, keys: null`). What makes this game special, `own` actions it added
  * or described anew and the free `gadget`, comes right after the genre's main two.
  */
-export function planTouch(genre: Genre, actions: Record<string, { type: string; pad?: unknown; keys?: unknown; mouse?: unknown }>, asked: ReadonlySet<string> | null, o: { throttleByItself?: boolean; shiftByHand?: boolean; own?: readonly string[] } = {}): TouchPlan {
+export function planTouch(genre: Genre, actions: Record<string, { type: string; pad?: unknown; keys?: unknown; mouse?: unknown; phone?: unknown }>, asked: ReadonlySet<string> | null, o: { throttleByItself?: boolean; shiftByHand?: boolean; own?: readonly string[] } = {}): TouchPlan {
   const g = BY_GENRE[genre], base = presets[genre](), bare = (b: string): string => b.replace('*', '');
-  const has = (a: string | undefined): a is string => !!a && a in actions && !takenAway(actions[a]), wanted = (a: string): boolean => has(a) && (asked ? asked.has(a) : !SPARE.has(a));
+  const has = (a: string | undefined): a is string => !!a && a in actions && !takenAway(actions[a]) && actions[a].phone !== false, wanted = (a: string): boolean => has(a) && (asked ? asked.has(a) : !SPARE.has(a));
   const placed = [...g.buttons.slice(0, 2).map(bare), ...g.corner, g.run, 'interact', 'pause'], special = (a: string): boolean => !(a in base) || !!o.own?.includes(a) || (a === 'gadget' && !!asked);
   const own = [...new Set([...(o.own ?? []), ...Object.keys(actions)])].filter((a) => actions[a]?.type === 'button' && !placed.includes(a) && special(a) && wanted(a));
   const buttons = g.buttons.map((b) => ({ action: bare(b), ...(b.endsWith('*') ? { drag: true } : {}) })).filter((b) => wanted(b.action) && !own.includes(b.action));

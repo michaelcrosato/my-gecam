@@ -100,6 +100,6 @@ List changes you need in other parts as exact requests: file, what, why.
 
 ## The page in the Lab of 52in1
 
-`lab/` is gecam's own page at [52in1.com/lab](https://52in1.com/lab#/play/gecam): a menu beside footage of the games, and the finished games behind it. A new build of it: `./gecam package` for each of the five games,
-`./gecam build games/interview`, `node lab/film.mjs <name>` for footage that has changed (without names: all of it, a quarter of an hour), `node lab/make.mjs`. What stands in `lab/PACKAGE/` afterwards takes the place of
+`lab/` is gecam's own page at [52in1.com/lab](https://52in1.com/lab#/play/gecam): a menu beside footage of the games, and the finished games behind it. A new build of it: `./gecam package` for BACKLOT and
+each of the five games (BACKLOT's page is 90 MB, and node wants room for it: `NODE_OPTIONS=--max-old-space-size=7000`), `./gecam build games/interview`, `node lab/film.mjs <name>` for footage that has changed (without names: all of it, a quarter of an hour), `node lab/make.mjs`. What stands in `lab/PACKAGE/` afterwards takes the place of
 `games/gecam/` over there, whole. Films are fetched and handed to the page as blobs, because that server sends no parts of a file and Safari plays nothing without them.

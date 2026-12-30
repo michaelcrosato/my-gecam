@@ -30,7 +30,7 @@ import { plain, words } from './words.ts';
 export function game<S>(spec: GameSpec<S>): GameSpec<S> {
   const s = options('game', spec as any, {
     title: 'string', subtitle: 'string?', seed: ['number|each run', 1], camera: ['string|object', 'vhs'], faces: ['blocks|soft|dot|bar|shown', 'blocks'], clothes: ['any|notSkin', 'any'], date: ['string', '1994-06-18 16:20'], where: ['array', [39, -77]], weather: ['clear|hazy|broken|overcast|rain|storm|snow|fog', 'clear'],
-    controls: 'any?', actions: 'object?', assets: 'array?', peopleDetail: 'number?', style: 'tape|evidence|race|film|station|network?', captions: 'boolean?', station: 'string?', help: 'array?', credits: 'array?', words: 'object?', ownPad: 'boolean?', tune: 'any?', choices: 'any?', about: 'any?', together: 'string?', build: 'function', update: 'function?', each: 'function?', show: 'function?', autopilot: 'function?', hub: 'object?', challenges: 'any?', clips: 'any?',
+    controls: 'any?', actions: 'object?', assets: 'array?', peopleDetail: 'number?', style: 'tape|evidence|race|film|station|network?', captions: 'boolean?', station: 'string?', help: 'array?', credits: 'array?', large: 'string?', words: 'object?', ownPad: 'boolean?', tune: 'any?', choices: 'any?', about: 'any?', together: 'string?', build: 'function', update: 'function?', each: 'function?', show: 'function?', autopilot: 'function?', hub: 'object?', challenges: 'any?', clips: 'any?',
   }) as GameSpec<S>;
   const wrong = wrongSets(s.controls); if (wrong) fail('game', wrong, SETS_HELP); if (Array.isArray(s.controls) && s.controls.length === 1) s.controls = s.controls[0];
   if (watched(s.controls)) {

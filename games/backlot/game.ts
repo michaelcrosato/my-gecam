@@ -20,13 +20,13 @@ interface State {
 const SLOW = 0.25;
 
 export default game({
-  title: 'BACKLOT', subtitle: 'Canvasback Pictures, October 1993', camera: 'hi8', faces: 'shown', date: '1993-10-14 15:50', where: [35.2, -80.8], weather: 'clear', controls: ['walk', 'drive'], assets: NEEDS,
+  title: 'BACKLOT', subtitle: 'Canvasback Pictures, October 1993', camera: 'hi8', faces: 'shown', date: '1993-10-14 15:50', where: [35.2, -80.8], weather: 'clear', controls: ['walk', 'drive'], assets: NEEDS, large: 'everything people can do is in it, and everything they need for it',
   help: ['A film studio on a working day. Everybody here is rehearsing something: walk up to them and they play.', '{again} once more, {next} what comes next, {slow} in slow motion. {recast} puts somebody else into the part, {mood} changes how they feel.', 'Six pictures are wanted today. Hold the camera on a scene until it is over, and it is on tape.', '{notes} is the call sheet: say in your own words what you want to see, and you are there.'],
   hub: { about: 'A film studio in 1993, and everybody is rehearsing. Get the six pictures on the list, wherever they happen.', genre: 'Simulation', tags: ['exploration', 'comedy', 'first-person'], color: '#b0452a', goal: 'Get the six wanted pictures on tape', howto: 'Walk, hold the camera on a scene until it is over' },
   words: { brief: 'The back lot of an invented film studio in 1993. Dry, kind humour; the wishes on the list are written by an editor who has seen everything. Signs in the world are pictures and stay as they are.', signs: 'stay', names: ['Canvasback Pictures', 'The Martini', 'Duck One', 'The Bijou'] },
   actions: {
     again: { type: 'button', mode: 'foot', pad: 'L1', keys: 'R', label: 'Once more' }, next: { type: 'button', mode: 'foot', pad: 'R1', keys: 'Q', label: 'Next' }, slow: { type: 'button', mode: 'foot', pad: 'down', keys: 'X', label: 'Slow motion' },
-    recast: { type: 'button', mode: 'foot', pad: 'left', keys: 'T', label: 'Somebody else' }, mood: { type: 'button', mode: 'foot', pad: 'right', keys: 'G', label: 'Another mood' },
+    recast: { type: 'button', mode: 'foot', pad: 'left', keys: 'T', label: 'Somebody else' }, mood: { type: 'button', mode: 'foot', pad: 'right', keys: 'G', label: 'Another mood', phone: false },
   },
   *build(g): Generator<void, State, void> {
     const l = yield* lot(g, g.args.only ? { only: g.args.only.split('+') as SetName[] } : {}), all = g.args.empty ? {} : programmes(l).all, from = g.args.at ? l.spots[g.args.at] : undefined, d = new Director(g, l, all), first = Object.values(l.sets)[0]!, s: State = { l, d, shots: new Shots(g, d), slow: false, sheet: false, slate: null, takes: 0, ducks: new Set(), said: new Set(), wrapped: false, quiet: false, pool: null, tour: null };
@@ -47,7 +47,7 @@ export default game({
     const { d, l } = s; d.step(1 / 60); s.pool?.step(); const near = g.time > 1 && !d.current ? place(g, l) : null; if (near && !s.said.has(near) && !d.only) { s.said.add(near); if (!d.current) g.ui.caption(PLAN[near].name, '', { seconds: 2.6 }); }
     const plays = d.current?.state === 'action'; if (plays !== s.quiet) { s.quiet = plays; wanted(g, s); } // while a scene plays nothing stands in the picture that is not needed
     if (d.current && !s.sheet && !g.demo && (!plays || (s.takes < 2 && !!s.slate && g.time - s.slate.at < 5))) { g.ui.offer('again', 'Again'); if (d.current.take.programme.scenes.length > 1) g.ui.offer('next', 'Next'); g.ui.offer('slow', s.slow ? 'Full speed' : 'Slow'); }
-    if (g.input.consume('again')) d.again(); if (g.input.consume('next')) d.next(); if (g.input.consume('recast')) d.recast(); if (g.input.consume('mood')) { const m = d.feel(); if (m) g.ui.tell(MOOD[m] ?? m); } if (g.input.consume('slow')) { s.slow = !s.slow; g.pace = s.slow ? SLOW : 1; }
+    if (g.input.consume('again')) d.again(); if (g.input.consume('next')) d.next(); if (g.input.consume('recast')) d.recast(); if (g.input.consume('mood')) feels(g, d); if (g.input.consume('slow')) { s.slow = !s.slow; g.pace = s.slow ? SLOW : 1; }
     if (g.input.consume('notes') && !s.sheet) g.run(sheet(g, s)); g.standing(s.shots.done * 10 + s.takes, 'points');
   },
   autopilot(g, s, pad) { // from one wanted picture to the next, as somebody does it who reads the call sheet
@@ -85,16 +85,19 @@ function board(s: State, c: OffscreenCanvasRenderingContext2D, p: { width: numbe
   chalk(b.title, x + 10, y + 36, `24px ${FACE.hand}`, '#f3f0e6', w - 96); chalk(t, x + w - 10, y + 36, `22px ${FACE.hand}`, '#f3f0e6', 80, true); if (code) chalk(code, x + 10, y + 65, `22px ${FACE.typewriter}`, '#e8c55a', w - 20); c.textAlign = 'left';
 }
 
+/** Another mood for those who play before him, and which. */
+function feels(g: Game, d: Director): void { const m = d.feel(); if (m) g.ui.tell(MOOD[m] ?? m); }
 /** The call sheet: what is wanted, where to go, and everything there is, to be asked for in one's own words. */
 function* sheet(g: Game, s: State): Generator<any, void, any> {
   const { d, l } = s; s.sheet = true; const shown = new Map<string, { spot: string; scene: number }>(); for (const name of Object.keys(MOVES)) { const w = d.where(name); if (w) shown.set(name, w); }
   const rows = [
+    ...(g.input.device === 'touch' && d.current ? [{ id: 'mood it', label: 'Another mood', note: '', hint: 'The scene before you once more, and they feel different.', group: 'Here' }] : []), // a phone has no button left for it
     ...(d.only ? [] : s.shots.today.map((q, i) => ({ id: `wish ${i}`, label: WISHES[q.n]!.text, note: q.done ? 'on tape' : '', hint: q.at ? PLAN[q.at as SetName].name : '', group: 'Wanted today' }))),
     ...Object.values(l.sets).map((q) => ({ id: `set ${q.key}`, label: PLAN[q.key].name, note: `${q.spots.filter((k) => d.programmes[k]).length} spots`, hint: PLAN[q.key].about, group: 'Go to' })),
     ...[...shown.keys()].map((name) => ({ id: `move ${name}`, label: words(name), note: d.filmed.has(name) ? 'on tape' : '', hint: MOVES[name]!.about, group: 'Or see' })),
   ];
   const pick = g.ui.list('Call sheet', rows, { search: (t) => searchMoves(t, 14, true).map((h) => `move ${h.name}`).filter((id) => shown.has(id.slice(5))), hint: 'What would you like to see?' }); yield pick; s.sheet = false; const v = pick.value; if (!v) return;
-  const [kind, name] = v.split(' ') as [string, string]; if (kind === 'wish' || kind === 'set') { const q = l.sets[(kind === 'set' ? name : s.shots.today[+name]!.at) as SetName]; if (q) go(g, q.entry, q.facing); return; }
+  const [kind, name] = v.split(' ') as [string, string]; if (kind === 'mood') return feels(g, d); if (kind === 'wish' || kind === 'set') { const q = l.sets[(kind === 'set' ? name : s.shots.today[+name]!.at) as SetName]; if (q) go(g, q.entry, q.facing); return; }
   const w = shown.get(name)!, p = l.spots[w.spot]!; s.said.add(p.set); go(g, p.view, p.look); d.next(d.live.get(w.spot) ?? d.dress(w.spot), w.scene);
 }
 /** In which set he is: that of the nearest spot, or else of the ground he stands on. */

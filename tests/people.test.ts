@@ -97,6 +97,12 @@ describe('people', () => {
     let worst = 0, say = ''; for (let i = 0; i < 40; i++) { const l = lab(3 + i, true), who = i % 2 ? 'woman_cardigan' : 'man_denim_jacket'; l.g.world.add(slab(0, -0.26, -4, 9, 0.8, 8)); const p = l.people.add(who, { at: [0, 1.5 + i * 0.0375], facing: 0, seed: `k${i}` }); l.run(0.3); const m = new Measure(l.g, [p]), go = p.goTo([0, 0.14, -2.4], { near: 0.2 }); for (let t = 0; !go.done && t < 9; t += DT) { m.begin(); l.run(DT); m.end(t); } assert.ok(go.done, `${who} does not get there`); if (m.r.jolt.by > worst) { worst = m.r.jolt.by; say = `${who}, walk ${i}: ${m.r.jolt.of} leaps ${worst.toFixed(1)} at ${m.r.jolt.at.toFixed(2)} s`; } }
     assert.ok(worst < 3.6, say);
   });
+  test('whoever goes on at an angle as soon as he is there throws no foot back to where it stood before', () => { // one leg in four hundred did: a small step ended in the very picture in which he set off again
+    let worst = 0, say = ''; for (let i = 0; i < 60; i++) { const l = lab(5 + i, true), who = i % 2 ? 'man_denim_jacket' : 'woman_cardigan', p = l.people.add(who, { at: [0, 0], facing: 0, seed: `s${i}` }); l.run(0.2); const m = new Measure(l.g, [p]); let t = 0, x = 0, z = 0, h = 0;
+      for (let k = 0; k < 12; k++) { h += (k % 2 ? -1 : 1) * (50 + ((i * 7 + k * 13) % 120)); const far = 1.3 + ((i + k) % 5) * 0.1; x += Math.sin((h * Math.PI) / 180) * far; z -= Math.cos((h * Math.PI) / 180) * far; const go = p.goTo([x, z], { near: 0.3 }); if (i % 3 === 1) p.gait('carry'); for (let n = 0; !go.done && n < 300; n++, t += DT) { m.begin(); l.run(DT); m.end(t); } }
+      if (m.r.jolt.by > worst) { worst = m.r.jolt.by; say = `${who} ${i}: ${m.r.jolt.of} leaps ${worst.toFixed(1)} at ${m.r.jolt.at.toFixed(2)} s`; } }
+    assert.ok(worst < 3.5, say);
+  });
   test('run up a flight as fast as they run, and do not fall through the landing at its head', () => {
     const l = lab(3, true), n = 16, rise = 0.17, tread = 0.24, top = rise * n; for (let i = 0; i < n; i++) l.g.world.add(slab(0, (rise * (i + 1)) / 2, -2 - i * tread, 1.6, rise * (i + 1), tread)); l.g.world.add(slab(0, top - 0.1, -2 - n * tread - 2, 1.6, 0.2, 4)); // hollow below the landing, as over a room
     const p = l.people.add('man_denim_jacket', { at: [0, 1], facing: 0 }); p.goTo([0, top, -2 - n * tread - 3], { speed: 5 }); let fast = 0, sunk = 0; l.run(6, () => { fast = Math.max(fast, p.speed); sunk = Math.max(sunk, l.g.world.ground(p.position.x, p.position.z, top + 0.5).y - p.position.y); });

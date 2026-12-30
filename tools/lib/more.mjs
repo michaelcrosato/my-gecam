@@ -65,7 +65,7 @@ async function testGame(c, dir) {
     const t0 = performance.now(); await p.goto(file, { timeout: 240000 });
     const phase = () => p.eval(() => globalThis.__gecamSession?.phase), until = async (want, ms) => { const t = performance.now(); while (performance.now() - t < ms) { if ((await phase()) === want) return true; if (p.errors.length) return false; await wait(100); } return false; };
     const up = await until('title', slow ? 240000 : 60000); check(up, `opens from disk and reaches the title screen (${((performance.now() - t0) / 1000).toFixed(1)} s)`, p.errors[0]?.text.split('\n')[0] ?? 'the page never got there; run gecam play for the error.');
-    check(html(file) < 60e6, `file size ${kb(html(file))}`, 'over 60 MB: use fewer different models or shorter sounds.');
+    check(html(file) < 60e6 || !!spec.large, `file size ${kb(html(file))}${html(file) < 60e6 ? '' : `, and there is a reason: ${spec.large}`}`, "over 60 MB: use fewer different models or shorter sounds. If it has to be, say why in game(): large: 'a catalogue, everything is in it'.");
     if (up) {
       const t = await p.eval(() => __gecamSession.engine.time); await wait(1500); check((await p.eval(() => __gecamSession.engine.time)) > t, 'the title screen plays by itself', 'nothing moved: does autopilot() do anything?');
       await p.press('Enter', 80); check(await until('play', slow ? 60000 : 15000), 'starts with a key', 'the title menu did not react to Enter.');
@@ -88,7 +88,7 @@ async function testGame(c, dir) {
       await p.gamepad.connect(); await wait(300); await beat(); await p.gamepad.set({ buttons: { 9: 1 } }); await wait(150); await beat(); await p.gamepad.set({ buttons: { 9: 0 } }); check(await until('pause', 8000), 'pauses with the controller', 'the Options button is not read.');
       check((await p.eval(() => __gecamSession.input.device)) === 'pad', 'prompts switch to the controller', 'input.device did not change.');
     }
-    if (up) { const lost = await p.eval(() => __gecamSession.screens?.lostOnPhones ?? []); check(!lost.length, 'every control has its place on a phone', `nobody can reach ${lost.map((n) => `"${n}"`).join(', ')} there: one own axis gets the rocker (where the genre has none of its own), own buttons get a button. Make the others buttons ('more', 'less'), or give phones another way: if (g.input.device === 'touch') ...`); }
+    if (up) { const lost = await p.eval(() => __gecamSession.screens?.lostOnPhones ?? []); check(!lost.length, 'every control has its place on a phone', `nobody can reach ${lost.map((n) => `"${n}"`).join(', ')} there: one own axis gets the rocker (where the genre has none of its own), own buttons get a button. Make the others buttons ('more', 'less'), or give phones another way, a row in a list for example, and say so: phone: false`); }
     if (up) {
       // The finished file plays the scenes of its title screen, and whole runs with other seeds than `play`: only with what was packed.
       const demos = await p.evalWith({ timeout: 900000 }, async () => {

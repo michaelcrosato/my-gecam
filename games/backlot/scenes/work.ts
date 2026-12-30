@@ -49,7 +49,7 @@ const STAND_BACK: Scene = {
   title: 'Stand back', moves: 'hammer cover_ears rub_hands look_closely thumbs_up', people: 2, cast: ['man_checked_shirt', 'woman_leather_jacket'], marks: [[0, 0.3], [1.2, 0.55, 105]],
   ready(t) { nails(t, 0.1); },
   *play(t) {
-    const { a, b } = t, nail = t.keep.nail_board as THREE.Object3D; a.lookAt(place(nail)); yield a.act('rub_hands'); a.lookAt(b); b.lookAt(a); yield a.say('Stand back.'); const x = b.goTo(t.at(0.35, 3.0), { near: 0.25 }); yield 0.9; a.lookAt(null); yield x; yield 0.35; yield b.face(a.position); yield 0.25; b.act('cover_ears', { seconds: 60 }); yield 0.9; a.lookAt(b); yield 0.5; a.act('nod'); yield 0.9; a.lookAt(null);
+    const { a, b } = t, nail = t.keep.nail_board as THREE.Object3D; a.lookAt(place(nail)); yield a.act('rub_hands'); a.lookAt(b); b.lookAt(a); yield a.say('Stand back.'); const x = b.goTo(t.at(2.4, -1.8), { near: 0.25 }); yield 0.9; a.lookAt(null); yield x; yield 0.35; yield b.face(a.position); yield 0.25; b.act('cover_ears', { seconds: 60 }); yield 0.9; a.lookAt(b); yield 0.5; a.act('nod'); yield 0.9; a.lookAt(null);
     a.act('hammer', { on: nail }); yield 2.35; a.stop(); yield 0.35; yield a.goTo(t.at(0.02, 0.2), { near: 0.07, facing: place(nail) }); /* half a step back: whoever bends down to look goes forward with it */ yield a.act('look_closely', { seconds: 2 }); a.lookAt(b); yield a.say('That will hold.'); b.stop(); yield 0.7; yield b.act('thumbs_up'); a.lookAt(null); b.lookAt(null);
   },
 };
@@ -431,21 +431,30 @@ const A_DUCK: Scene = {
     const { a, b } = t, box = t.keep.carton as THREE.Object3D, duck = t.keep.duck_decoy as THREE.Object3D; b.lookAt(box); yield a.act('open_box', { on: box }); a.lookAt(place(box)); a.reach(t.at(0.35, -0.58, 1.0), 'right'); yield 0.7; duck.visible = true; a.hold(duck, 'right'); a.reach(null, 'right'); yield 0.7; a.lookAt(duck); yield 1.7; a.lookAt(b); b.lookAt(duck); yield a.say('Do we have a duck?'); yield 1.1; b.lookAt(a); yield b.say('We do now.'); yield 1; a.lookAt(null); b.lookAt(null);
   },
 };
+/** A log on the middle of the block, in one piece again. */
+const block = (t: Take, turn = 0): void => { empty(t); (lies(t, thing(t, 'log_split', t.at(0, 1.25, 0.43), turn, 'log'), t.at(0, 1.25, 0.43), turn).userData as any).work(0); };
+/** What is split up there falls off to both sides, into the grass. */
+const comesApart = function* (t: Take): Generator<any, void, any> {
+  const log = t.keep.log as THREE.Object3D, halves = [log.getObjectByName('left half')!, log.getObjectByName('right half')!], y = log.position.y; yield () => Math.abs(halves[0]!.rotation.z) > 0.5; let from = t.g.time; yield () => { const u = Math.min(1, (t.g.time - from) / 0.3); log.position.y = y - 0.43 * u * u; return u >= 1; };
+  yield 0.1; from = t.g.time; const x = halves.map((h) => h.position.x); yield () => { const u = Math.min(1, (t.g.time - from) / 0.35); halves.forEach((h, i) => { h.position.x = x[i]! + Math.sign(x[i]!) * 0.13 * u * (2 - u); }); return u >= 1; };
+};
 /** Oak. Sixty years old. So is she. */
 const IT_WAS_OAK: Scene = {
-  title: 'It is oak', moves: 'rub_hands axe_sticks wipe_brow split_log dust_hands', people: 2, cast: ['man_feed_cap', 'woman_wool_coat'], marks: [[0, -0.1], [-1.6, 1.35, -115]], most: 50, code: "yield joe.act('split_log', { on: log })",
-  ready(t) { empty(t); thing(t, 'log_split', t.at(0, 0.99, 0.43), 0, 'log').userData['work'](0); },
+  title: 'It is oak', moves: 'axe_sticks wipe_brow give_me hand_over split_log', people: 2, cast: ['man_feed_cap', 'woman_wool_coat'], marks: [[0, 0.1], [-0.45, 2.6, -165]], most: 60, code: "yield joe.act('split_log', { on: log })",
+  ready(t) { block(t, 90); t.a.hold(thing(t, 'axe', t.at(0, 0)), 'right'); },
   *play(t) {
-    const { a, b } = t, log = t.keep.log as THREE.Object3D; b.lookAt(log); yield a.act('rub_hands'); yield a.act('axe_sticks', { on: log }); yield a.act('wipe_brow'); a.lookAt(b); yield a.say('It is oak.'); b.lookAt(a); yield 0.7; yield together(t, (function* () { yield a.goTo(t.at(0.9, 0.7), { near: 0.2 }); yield a.goTo(t.at(0.5, 1.95), { near: 0.15 }); yield a.face(log.position); })(), (function* () { yield 0.9; yield b.act('split_log', { on: log }); })()); b.act('dust_hands'); a.lookAt(log); yield 1.4; a.lookAt(b); b.lookAt(a); yield b.say('It was.'); yield 0.9; a.lookAt(null); b.lookAt(null);
+    const { a, b } = t, log = t.keep.log as THREE.Object3D; b.lookAt(a); a.lookAt(place(log)); yield 0.9; yield a.act('axe_sticks', { on: log }); yield a.act('wipe_brow', { hand: 'left' }); a.lookAt(b); yield a.say('It is oak.'); yield 0.5; yield b.act('give_me');
+    yield a.goTo(t.at(0.95, 1.3), { near: 0.3 }); yield a.goTo(t.at(0.33, 2.6), { near: 0.1 }); const x = a.face(b.position); yield b.face(a.position); yield x; yield a.act('hand_over', { with: b }); yield 0.2; b.lookAt(null); a.lookAt(place(log));
+    yield together(t, (function* () { yield b.act('split_log', { on: log }); })(), (function* () { yield 0.7; yield a.face(place(log)); })(), comesApart(t)); yield 0.5; a.lookAt(b); b.lookAt(a); yield b.say('It was.'); yield 0.9; a.lookAt(null); b.lookAt(null);
   },
 };
 /** It has to be said, and then it has to be said more exactly. */
 const WHEN_I_NOD: Scene = {
-  title: 'When I nod', moves: 'crouch_talk nod hand_over split_log', people: 2, cast: ['man_feed_cap', 'woman_wool_coat'], marks: [[0.72, 0.85, 100], [0, -0.05, 0]], most: 50, code: "yield june.act('hand_over', { with: joe })",
-  ready(t) { empty(t); thing(t, 'log_split', t.at(0, 0.99, 0.43), 0, 'log').userData['work'](0); t.b.hold(thing(t, 'axe', t.at(0, 0)), 'right'); },
+  title: 'When I nod', moves: 'crouch_talk nod hand_over split_log', people: 2, cast: ['man_feed_cap', 'woman_wool_coat'], marks: [[0.72, 1.1, 100], [0, 0.1, 0]], most: 50, code: "yield june.act('hand_over', { with: joe })",
+  ready(t) { block(t); t.b.hold(thing(t, 'axe', t.at(0, 0)), 'right'); },
   *play(t) {
-    const { a, b } = t, log = t.keep.log as THREE.Object3D, side = t.at(0.12, 0.96, 0.62); a.act('crouch', { seconds: 60 }); yield 0.8; a.reach(side, 'right'); a.lookAt(log); b.lookAt(a); yield 1; a.lookAt(b); yield a.say('When I nod, you hit it.'); yield 0.7; b.lookAt(log); yield 0.6; b.lookAt(a); yield b.say('Hit what?'); yield 1.5; a.lookAt(log); yield 0.7; a.lookAt(b); yield 0.6; a.reach(null, 'right'); yield 0.3; a.stop(); yield 0.6;
-    yield a.goTo(t.at(0.62, 0.1), { near: 0.12 }); yield a.face(b.position); yield b.face(a.position); yield b.act('hand_over', { with: a }); yield 0.4; b.lookAt(null); yield b.goTo(t.at(-1.5, 0.1), { near: 0.2 }); b.lookAt(log); b.face(place(log)); yield a.goTo(t.at(0, -0.05), { near: 0.1 }); yield a.face(place(log)); yield a.act('split_log', { on: log }); b.lookAt(a); a.lookAt(b); yield 0.5; b.act('nod'); yield 1.3; a.lookAt(null); b.lookAt(null);
+    const { a, b } = t, log = t.keep.log as THREE.Object3D, side = t.at(0.12, 1.22, 0.62); a.act('crouch', { seconds: 60 }); yield 0.8; a.reach(side, 'right'); a.lookAt(log); b.lookAt(a); yield 1; a.lookAt(b); yield a.say('When I nod, you hit it.'); yield 0.7; b.lookAt(log); yield 0.6; b.lookAt(a); yield b.say('Hit what?'); yield 1.5; a.lookAt(log); yield 0.7; a.lookAt(b); yield 0.6; a.reach(null, 'right'); yield 0.3; a.stop(); yield 0.6;
+    yield a.goTo(t.at(0.62, 0.1), { near: 0.12 }); yield a.face(b.position); yield b.face(a.position); yield b.act('hand_over', { with: a }); yield 0.4; b.lookAt(null); yield b.goTo(t.at(-1.5, 0.1), { near: 0.2 }); b.lookAt(log); b.face(place(log)); yield a.goTo(t.at(0, 0.1), { near: 0.1 }); yield a.face(place(log)); yield together(t, (function* () { yield a.act('split_log', { on: log }); })(), comesApart(t)); b.lookAt(a); a.lookAt(b); yield 0.5; b.act('nod'); yield 1.3; a.lookAt(null); b.lookAt(null);
   },
 };
 /** A tent stands as long as nobody needs its pegs for anything else. */

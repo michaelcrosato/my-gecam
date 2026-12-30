@@ -847,6 +847,8 @@ export interface GameSpec<S> {
   help?: string[];
   /** Who made what, besides the library (whose credits are added by themselves). */
   credits?: string[];
+  /** Why its page may be larger than 60 MB. Without a reason `./gecam test` objects to that: somebody has to wait for it. */
+  large?: string;
   /** For whoever translates the game one day: what the texts alone do not say. The texts themselves are found by the tools. */
   words?: Words;
   /**
