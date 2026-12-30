@@ -15,7 +15,7 @@ import { lens } from '../../tests/helpers/lens.ts';
 export const LIB = path.join(import.meta.dirname, '../../library'), index: Record<string, any> = JSON.parse(fs.readFileSync(path.join(LIB, 'index/people.json'), 'utf8')), V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 export const DT = 1 / 60, clips = new Map<string, Clip[]>(), bodies = new Map<string, Prototype>();
 /** The model without its pictures: Node cannot decode those, and nothing here looks at them. */
-function bare(file: string): Uint8Array<ArrayBuffer> {
+export function bare(file: string): Uint8Array<ArrayBuffer> {
   const b = fs.readFileSync(file), n = b.readUInt32LE(12), j = JSON.parse(b.subarray(20, 20 + n).toString()), bin = b.subarray(20 + n);
   delete j.images; delete j.textures; delete j.samplers; j.materials = j.materials.map((m: any) => ({ name: m.name })); j.extensionsRequired = j.extensionsRequired.filter((e: string) => !/texture/.test(e)); j.extensionsUsed = j.extensionsUsed.filter((e: string) => !/texture/.test(e));
   let t = JSON.stringify(j); while (t.length % 4) t += ' '; const head = Buffer.alloc(20); head.write('glTF', 0); head.writeUInt32LE(2, 4); head.writeUInt32LE(20 + t.length + bin.length, 8); head.writeUInt32LE(t.length, 12); head.write('JSON', 16); return new Uint8Array(Buffer.concat([head, Buffer.from(t), bin]));

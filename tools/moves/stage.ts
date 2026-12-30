@@ -26,7 +26,7 @@ export function furnish(g: any, m: Move, used: ReadonlySet<string>, env: Record<
   if (wants('stairs')) { for (let i = 0; i < 6; i++) put(block(1.4, 0.17 * (i + 1), 0.3, '#777777'), [0, 0, 1 + i * 0.3]); put(block(1.4, 1.02, 1.2, '#777777'), [0, 0, 3.4]); env.stairs = { top: new THREE.Vector3(0, 1.02, 3.3), foot: new THREE.Vector3(0, 0, 0.3) }; }
   if (wants('door') && !needs.has('car')) { env.door = doorway(g, 0, m.at === 'moving' || used.has('door') ? -1.7 : 0.72, /pull/.test(env.moving as string ?? ''), all); }
   if (needs.has('car')) env.car = carOn(g, (m as { car?: string }).car ?? 'sedan_us', [0, -3.2], 90, all);
-  if (used.has('box')) put(block(0.42, 0.34, 0.34, '#a07a4a'), [0.1, 0, 0.75], 'box'); g.props = { add: (id: string, o: { at?: [number, number] } = {}) => { const b = block(0.24, 0.2, 0.2, '#806040'); b.name = id; if (o.at) put(b, [o.at[0], 0, o.at[1]]); else g.scene.add(b); return b; } }; return all;
+  if (used.has('box')) put(block(0.42, 0.34, 0.34, '#a07a4a'), [0.1, 0, 0.75], 'box'); return all;
 }
 /** A wall with a real door in it, 0.8 m wide, that opens away from the south side (or towards it: `towards`): right looks are the browser's business. */
 export function doorway(g: any, x: number, z: number, towards: boolean, all: THREE.Object3D[], o: { hinge?: 'left' | 'right'; locked?: boolean } = {}): Door {

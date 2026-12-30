@@ -21,5 +21,5 @@ export const STANDING = set('standing', {
   lean_rail: { m: 'idle_rail', loops: true, needs: 'rail', about: 'steps up to a rail, counter or bonnet within reach and leans forward on it; without one the hands go into the pockets', also: 'lean forward railing balcony bridge bar counter fence look down', code: "joe.act('lean_rail', { seconds: 8 })" },
   shiver: { m: 'cold_shiver', loops: true, about: 'hugs himself, cold', also: 'freezing cold shiver winter snow shake frozen' },
   stagger: { m: 'm_idle_drunk_01', loops: true, about: 'sways, drunk', also: 'drunk drunken guy tipsy sway dizzy wobble hungover', before: 'walk_drunk' },
-  smoke: { m: 'smoke_drink', upper: true, to: 4.6, loops: true, thing: 'cigarette', about: 'smokes', also: 'cigarette smoking smoker cigar puff break', code: "joe.act('smoke', { seconds: 12 })", before: 'lean', after: 'cough' },
+  smoke: { m: 'smoke_drink', upper: true, to: 9.2, loops: true, thing: 'cigarette', about: 'smokes', also: 'cigarette smoking smoker cigar puff break', code: "joe.act('smoke', { seconds: 12 })", before: 'lean', after: 'cough' },
 });

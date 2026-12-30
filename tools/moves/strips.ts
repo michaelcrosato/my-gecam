@@ -9,6 +9,7 @@ import { bodies, clips, index, lab, LIB, read, V } from './bench.ts';
 import { loadCars } from './cars.ts';
 import { Film } from './film.ts';
 import { CASTING, codeOf, furnish, namesIn, sequence } from './stage.ts';
+import { loadThings, propsOn, thingsIn } from './things.ts';
 import zlib from 'node:zlib';
 
 export interface StripOptions {
@@ -24,9 +25,10 @@ export async function strips(names: readonly string[], file: string, o: StripOpt
   if (!clips.size) for (const id in index) if (index[id].kind === 'motions') clips.set(id, readPack(new Uint8Array(zlib.inflateRawSync(fs.readFileSync(path.join(LIB, index[id].files.data))))));
   const trial: Clip[] = (o.packs ?? []).flatMap((f) => readPack(new Uint8Array(fs.readFileSync(f)))), need = new Set([...(o.who ?? []), CASTING.joe!.id]); for (const n of list) for (const w of namesIn(o.code ?? codeOf(n))) if (CASTING[w]) need.add(CASTING[w]!.id); for (const id of need) if (index[id] && !bodies.has(id)) bodies.set(id, await read(id));
   const cars = [...new Set(list.flatMap((n) => [(MOVES[n] as { car?: string }).car, /\bcar\b/.test(MOVES[n]!.needs ?? '') ? 'sedan_us' : undefined]))].filter((x): x is string => !!x); if (cars.length) await loadCars(cars);
+  await loadThings(thingsIn(list.map((n) => `${JSON.stringify(MOVES[n])} ${o.code ?? codeOf(n)}`).join(' ')));
   const [cw, ch] = o.size ?? [150, 196], N = o.n ?? 10, K = 2, views = o.only || o.eye ? 1 : 2, film = new Film(cw * N * K, (ch + 12) * list.length * views * K), told: { name: string; seconds: number; done: number | null; code: string }[] = []; let row = 0;
   for (const name of list) {
-    const l = lab(3, true), g = l.g, m = MOVES[name]!, code = o.code ?? codeOf(name), used = new Set(namesIn(code)), env: Record<string, unknown> = { g }; let k = 0; g.player = { position: V(0, 0, 6) };
+    const l = lab(3, true), g = l.g, m = MOVES[name]!, code = o.code ?? codeOf(name), used = new Set(namesIn(code)), env: Record<string, unknown> = { g }; let k = 0; g.player = { position: V(0, 0, 6) }; propsOn(g);
     for (const [n, c] of Object.entries(CASTING)) if (used.has(n)) { const id = o.who?.[k++] ?? c.id; env[n] = l.people.add(bodies.has(id) ? id : CASTING.joe!.id, { at: c.at, facing: c.facing, name: c.name }); } for (const c of trial) l.people.clips.set(c.name, c);
     const things = furnish(g, m, used, env); (m as { scene?: (g: any, all: Object3D[], env: Record<string, unknown>) => void }).scene?.(g, things, env); const people = Object.values(env).filter((x: any) => x?.body?.jointAt) as Person[]; l.run(0.6); let done: number | null = null, t = 0, i = 0; g.run(function* () { yield* sequence(code, env)(); done = t; });
     const clip = m.m ? l.people.clips.get(m.m) : null, len = o.to ?? Math.min(15, (m.stance || m.leans ? 3 : clip && !m.gait && !m.order ? ((m.to ?? clip.seconds) - (m.from ?? 0)) / (m.speed ?? 1) : m.keys ? m.keys.seconds : 4.4) + (m.duet || used.has('chair') ? 2 : 0.5)), from = o.from ?? 0, every = (len - from) / Math.max(1, N - 1); let next = from; const c = V(0, 0, 0), a = V(0, 0, 0), b = V(0, 0, 0);
