@@ -54,6 +54,15 @@ export const PLAN: Record<SetName, { name: string; about: string; ground: readon
   stand: { name: 'Grandstand', about: 'Two hundred people who are paid to be amazed.', ground: [[-36, 24, 15, 56]], entry: [-39, 34], facing: 90, make: stand },
 };
 
+/**
+ * What would be less than two and a half lines of a tape high, a cup at forty metres, the knob of a door at twenty, is not drawn: in the street that is every fifth call. The lens counts: whoever zooms in on it sees it. They are looked at in
+ * turn, all of them within a quarter of a second.
+ */
+function specks(g: Game, roots: readonly THREE.Object3D[]): void {
+  const all: { o: THREE.Mesh; x: number; y: number; z: number; r: number }[] = [], s = new THREE.Sphere(), LEAST = 0.0063, TURNS = 16; let turn = 0;
+  for (const root of roots) { root.updateMatrixWorld(true); root.traverse((q) => { const o = q as THREE.InstancedMesh; if (!o.isMesh || !o.visible || !o.geometry.attributes.position || o.userData.rays === 'only') return; if (o.isInstancedMesh) { if (!o.boundingSphere) o.computeBoundingSphere(); s.copy(o.boundingSphere!); } else { if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere(); s.copy(o.geometry.boundingSphere!); } s.applyMatrix4(o.matrixWorld); if (s.radius > 0 && s.radius < 0.45) all.push({ o, x: s.center.x, y: s.center.y, z: s.center.z, r: s.radius }); }); }
+  g.engine.use('backlot specks', { step() { const p = g.cam.position, k = (2 * g.cam.zoomed) / LEAST; turn = (turn + 1) % TURNS; for (let i = turn; i < all.length; i += TURNS) { const q = all[i]!, far = q.r * k * (q.o.visible ? 1.04 : 1), seen = (q.x - p.x) ** 2 + (q.y - p.y) ** 2 + (q.z - p.z) ** 2 < far * far; if (seen !== q.o.visible) q.o.visible = seen; } } }, 5.16);
+}
 /** Looks how far somebody gets from the middle of a spot in the four directions of whoever looks to its front. */
 function reach(g: Game, s: Spot): void {
   const w = g.world, a = (s.facing * Math.PI) / 180, f = new THREE.Vector3(Math.sin(a), 0, -Math.cos(a)), r = new THREE.Vector3(-f.z, 0, f.x), MOST = 8, p = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0); [f.clone().negate(), f, r, r.clone().negate()].forEach((d, i) => {
@@ -75,6 +84,7 @@ export function* lot(g: Game, o: { only?: SetName | readonly SetName[] } = {}): 
     sets[key] = { key, name: p.name, about: p.about, from: [Math.min(...X), Math.min(...Z)], to: [Math.max(...X), Math.max(...Z)], entry, facing: p.facing, spots: Object.keys(k.spots), object: k.root, inside: !!p.inside };
   }
   yield* beyond(new Kit(g, 'lot', shared), edge); yield;
+  specks(g, Object.values(sets).map((q) => q.object)); yield;
   // Insides cost as much as streets: they are there for whoever stands where one can look in.
   if (shared.unseen.length) g.engine.use('backlot insides', { step() { const p = g.cam.position; for (const u of shared.unseen) { const v = u.seen(p); if (v !== u.what.visible) u.what.visible = v; } } }, 5.15);
   const list = Object.values(spots); for (const s of list) for (const [n, w] of Object.entries(s.with)) if (w instanceof DoorLater) s.with[n] = shared.doors[w.name] ?? null;

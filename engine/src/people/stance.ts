@@ -101,6 +101,7 @@ export class Stance {
   private readonly place: { left: Rest | 'arm' | null; right: Rest | 'arm' | null } = { left: null, right: null }; private readonly held = { left: 0, right: 0 };
   /** Folded arms are a recorded pose. */
   fold = 0; foldMirror = false; foldAt = 0;
+  /** The small errands of the hands come more rarely: he has better ones, of all of his body (`whim` in habits.ts). `easy`: one of them is on, and no hand has to hurry out of its pocket. */ rarely = false; easy = false; /** A gesture is on: no errand at the same time. */ doing = false;
   private errand: { what: Errand; side: Side; t: number; go: number; stay: number; back: number } | null = null;
   private readonly rate: number[];
   /** What he leans on, how much of him, and what he does with his legs there: both on the floor, one foot up against the wall, or crossed; and whether both hands hold on to the edge. */
@@ -135,19 +136,19 @@ export class Stance {
 
   /** Every step of the game: when he changes what. */
   step(dt: number): void {
-    const r = this.r; this.w += clamp((this.on ? 1 : 0) - this.w, -dt * 3.4, dt * 1.7); this.t += dt; this.legNow += (this.leg * this.lean - this.legNow) * ease(1.9, dt); this.foldAt += dt * 0.42;
+    const r = this.r; this.w += clamp((this.on ? 1 : 0) - this.w, -dt * (this.easy ? 1.7 : 3.4), dt * 1.7); this.t += dt; this.legNow += (this.leg * this.lean - this.legNow) * ease(1.9, dt); this.foldAt += dt * 0.42;
     this.propW += clamp((this.on && this.propped ? 1 : 0) - this.propW, -dt * 1.7, dt * 1.25);
     this.fold += clamp((this.arms === 'folded' && this.on && this.held.left + this.held.right < 0.3 ? 1 : 0) - this.fold, -dt * 1.5, dt * 1.2);
     for (const s of SIDES) { // a hand leaves one place before it goes to another
       const want = this.next[s], here = this.place[s] === want; if (!here && this.held[s] <= 0) this.place[s] = want; this.held[s] = clamp(this.held[s] + (here && want && this.on && this.arms !== 'folded' ? (this.fold < 0.35 ? dt * 1.2 : 0) : -dt * 1.5), 0, 1);
     }
-    if (this.polite) { this.errandIn = Math.max(this.errandIn, 2); const e = this.errand; if (e && e.t < e.go + e.stay) e.t = e.go + e.stay + e.back * (1 - Math.min(1, e.t / e.go)); }
-    const e = this.errand; if (e) { e.t += dt; this.eyes = e.what === 'watch' && !this.attentive && e.t > 0.15 && e.t < e.go + e.stay ? this.look : null; if (e.t > e.go + e.stay + e.back || this.free[e.side] < 0.5 || !this.on) { this.errand = null; this.eyes = null; } }
+    if (this.polite || this.doing) { this.errandIn = Math.max(this.errandIn, 2); const e = this.errand; if (e && e.t < e.go + e.stay) e.t = e.go + e.stay + e.back * (1 - Math.min(1, e.t / e.go)); }
+    const e = this.errand; if (e) { e.t += dt; this.eyes = e.what === 'watch' && !this.attentive && e.t > 0.15 && e.t < e.go + e.stay ? this.look : null; if ((!this.on || this.free[e.side] < 0.5) && e.t < e.go + e.stay) e.t = e.go + e.stay + e.back * (1 - Math.min(1, e.t / e.go)); /* something else begins: the hand goes home from where it is, it is not there at once */ if (e.t > e.go + e.stay + e.back || this.w < 0.02 || this.free[e.side] < 0.02) { this.errand = null; this.eyes = null; } }
     if (!this.on) return;
     if ((this.settleIn -= dt) < 0) { this.settleIn = r.range(7, 24); this.lean = r.range(this.propped ? 0.7 : 0.3, 1); } // eases one leg, but stays on it
     if ((this.shiftIn -= dt) < 0) { this.shiftIn = 60 + r.next() ** 2 * 260; if (!(this.propped && this.prop!.side)) this.leg = -this.leg; this.lean = r.range(0.45, 1); this.foot.ahead = r.range(0.02, 0.1); this.foot.turn = r.range(0.08, 0.42); }
     if ((this.armsIn -= dt) < 0) { this.armsIn = r.range(25, 95); if (!this.wish) { if (r.chance(0.5)) this.side = this.side > 0 ? -1 : 1; const on = this.propped ? this.prop : null; let a = draw(r, habits(this.p, this.mood, on)); if (a === this.arms) a = draw(r, habits(this.p, this.mood, on)); if (on && on.edge !== null && !on.side && (this.grips = r.chance(0.35))) a = 'hang'; this.take(a); } }
-    if ((this.errandIn -= dt) < 0) { this.errandIn = r.range(10, 30) * (this.mood === 'scared' ? 0.6 : 1); if (!this.errand && !/creature/.test(this.p.id)) this.go(); }
+    if ((this.errandIn -= dt) < 0) { this.errandIn = r.range(10, 30) * (this.mood === 'scared' ? 0.6 : 1) * (this.rarely ? 2.5 : 1); if (!this.errand && !/creature/.test(this.p.id)) this.go(); }
   }
   private go(): void {
     const r = this.r, free = SIDES.filter((s) => this.free[s] > 0.95 && !(this.arms === 'folded' && r.chance(0.6))), s = free.length ? r.pick(free) : null; if (!s) return;

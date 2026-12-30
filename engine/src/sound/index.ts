@@ -224,8 +224,8 @@ export class Sound implements SoundPart {
 
   // ------------------------------------------------------------------------------------------------ what games call
   /** A library sound in the world, heard by the camera's microphone. Without `at` it is at the camera. */
-  play(id: string, o: { at?: Place | Target; gain?: number; rate?: number; loop?: boolean; far?: number } = {}): Playing {
-    const u = options('sound.play', o, { at: 'point|object?', gain: ['number', 1], rate: ['positive', 1], loop: 'boolean?', far: 'positive?' }); let clip = this.assets.get<Clip>(id, 'sound', 'sound.play');
+  play(id: string, o: { at?: Place | Target; gain?: number; rate?: number; loop?: boolean; far?: number; take?: number } = {}): Playing {
+    const u = options('sound.play', o, { at: 'point|object?', gain: ['number', 1], rate: ['positive', 1], loop: 'boolean?', far: 'positive?', take: 'number?' }); let clip = this.assets.get<Clip>(id, 'sound', 'sound.play');
     const target = isTarget(u.at) ? (u.at as Target) : null, point = u.at === undefined ? null : target ? this.where(target, v) : v.copy(this.g.world.point(u.at as Place));
     // From far away another recording is the right one: a rifle across the valley is a thump with an echo.
     if (point && clip.info.beyond) { const d = this.off(point); for (const [m, other] of clip.info.beyond) if (d > m && this.need(other)) clip = this.assets.get<Clip>(other, 'sound', 'sound.play'); }
@@ -233,7 +233,7 @@ export class Sound implements SoundPart {
     if (point && !target) s.at.copy(point); if (!point) s.place = 'camera';
     if (u.far) s.far = u.far;
     if (!point || this.off(point) < 6) for (const h of this.hands) h.asked = this.g.time;
-    this.take(s); return this.begin(s);
+    this.take(s, u.take); return this.begin(s);
   }
 
   /** Footstep, hit, scrape or drop of one material on another. `strength` 0..1: 0.35 sneaking, 0.6 walking, 1 running or a hard blow. */
@@ -471,9 +471,9 @@ export class Sound implements SoundPart {
   }
   private scouted = false;
 
-  /** Picks a take; never the same twice in a row. */
-  private take(s: Source): void {
-    const t = s.clip.info.takes; if (!t?.length) return;
+  /** Picks a take; never the same twice in a row. Or this one, for whoever has chosen already: then all copies of a shared world hear the same. */
+  private take(s: Source, one?: number): void {
+    const t = s.clip.info.takes; if (!t?.length) return; if (one !== undefined) { const k = Math.min(t.length - 1, Math.max(0, Math.round(one))); this.last.set(s.clip.id, k); [s.from, s.long] = t[k]; return; }
     const was = this.last.get(s.clip.id) ?? -1; let k = this.rng.int(0, t.length - 1); if (k === was && t.length > 1) k = (k + 1 + this.rng.int(0, t.length - 2)) % t.length; this.last.set(s.clip.id, k); [s.from, s.long] = t[k]; s.rate *= this.rng.range(0.97, 1.03);
   }
   private begin(s: Source): Source {

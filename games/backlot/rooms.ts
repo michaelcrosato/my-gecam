@@ -28,7 +28,7 @@ export interface BuildingSpec {
   /** Cuts doors and windows. */
   cut: (plan: Plan, n: (name: string) => number) => void;
   outside?: OutsideLook | null; state?: State; lights?: 'some' | 'on' | 'off'; extra?: (c: Construction) => void; windowLight?: number;
-  /** From where one can look into its open and roofless rooms. Left out: from everywhere. */
+  /** From where one can look into it at all. Left out: from everywhere, as far as open and roofless rooms go. */
   seen?: (eye: THREE.Vector3) => boolean;
   /** Walls that are not there at all: neither drawn nor solid. */
   without?: (axis: 'x' | 'z', c: number, a: number, b: number) => boolean;
@@ -46,7 +46,9 @@ export function building(k: Kit, o: BuildingSpec): BuiltHouse {
       const { portals } = Buildings.get(k.g).all.find((b) => b.plan === plan)!; for (const { axis, c, a, b, low, high, level } of gone) if (level === 0) for (let n = Math.max(1, Math.round((b - a) / 1.5)), i = 0; i < n; i++) { const m = a + ((i + 0.5) * (b - a)) / n; portals.push({ a: low, b: high, axis, c, from: m - 0.45, to: m + 0.45, level, door: null, window: false, veil: null }); }
       const bare: THREE.Object3D[] = []; c.root.traverse((q) => { if ((q as THREE.Mesh).material === none) bare.push(q); }); for (const q of bare) q.removeFromParent();
       // What is open to the sky or to one side is seen from places no doorway leads to: the house does not hide it, the lot does.
-      const free = new THREE.Group(); free.name = 'open rooms'; for (const z of [...c.root.children]) if (open.has(z.name)) for (const q of [...z.children]) free.add(q); if (!free.children.length) return; c.root.add(free); if (o.seen) k.shared.unseen.push({ what: free, seen: o.seen });
+      const free = new THREE.Group(); free.name = 'open rooms'; for (const z of [...c.root.children]) if (open.has(z.name)) for (const q of [...z.children]) free.add(q); if (free.children.length) { c.root.add(free); if (o.seen) k.shared.unseen.push({ what: free, seen: o.seen }); }
+      // The other rooms the house hides by itself, one by one, as far as it knows; from where nobody sees any of it all of them go.
+      if (o.seen) { const rest = new THREE.Group(); rest.name = 'rooms inside'; for (const z of [...c.root.children]) if (/^room \d+$/.test(z.name)) rest.add(z); c.root.add(rest); k.shared.unseen.push({ what: rest, seen: o.seen }); }
     },
   });
   const h = inTime(k.g, make); k.shared.houses[o.name] = h; return h;
@@ -59,7 +61,7 @@ export const skin = (k: Kit, wall: Mat, trim: Mat, o: Partial<OutsideLook> = {})
  */
 export function freeDoor(k: Kit, name: string, o: { room: readonly [number, number, number, number]; wall: 'north' | 'south' | 'east' | 'west'; at: number; floor?: number; wide?: number; high?: number; style?: DoorStyle; color?: string; lining?: string; open?: number; locked?: boolean; hinge?: 'a' | 'b'; swing?: 'low' | 'high'; depth?: number }): void {
   const side = o.wall, line = side === 'south' ? o.room[3] : side === 'north' ? o.room[1] : side === 'east' ? o.room[2] : o.room[0], axis = side === 'south' || side === 'north' ? 'x' : 'z', trim = k.look.paint(o.color ?? '#5b3a2a', { rough: 0.5, age: 0.5 });
-  building(k, { name, floor: o.floor ?? 0, height: 2.7, rooms: [{ name: 'closet', rect: o.room, look: (_, look) => ({ wall: o.lining ? look.tile(o.lining, { age: 0.4 }) : k.ply, floor: look.tile('floor_boards_old', { age: 0.5 }), ceiling: k.duvetyne, trim, skirting: o.lining ? 0.1 : 0, crown: 0, age: 0.3, broken: 0 }) }], outside: { wall: k.ply, trim, depth: o.depth ?? 0.17, age: 0.5, skip: (w) => w.axis === axis && Math.abs(w.c - line) < 0.01 }, lights: 'off',
+  const [ax, az] = axis === 'x' ? [o.at, line] : [line, o.at]; building(k, { name, seen: (p) => Math.hypot(p.x - ax, p.z - az) < 26, floor: o.floor ?? 0, height: 2.7, rooms: [{ name: 'closet', rect: o.room, look: (_, look) => ({ wall: o.lining ? look.tile(o.lining, { age: 0.4 }) : k.ply, floor: look.tile('floor_boards_old', { age: 0.5 }), ceiling: k.duvetyne, trim, skirting: o.lining ? 0.1 : 0, crown: 0, age: 0.3, broken: 0 }) }], outside: { wall: k.ply, trim, depth: o.depth ?? 0.17, age: 0.5, skip: (w) => w.axis === axis && Math.abs(w.c - line) < 0.01 }, lights: 'off',
     cut: (plan, n) => { const w = plan.between(n('closet'), -1).find((q) => q.axis === axis && Math.abs(q.c - line) < 0.01)!; const wide = o.wide ?? 0.94, high = o.high ?? 2.1; plan.open(w, 'door', o.at, wide, 0, high, { style: o.style ?? 'front', color: o.color ?? '#5b3a2a', open: o.open ?? 0, locked: o.locked ?? false, strength: 3, hinge: o.hinge, swing: o.swing }, 0.02); } });
   Object.defineProperty(k.shared.doors, name, { get: () => k.shared.houses[name]!.door(), enumerable: true, configurable: true });
 }

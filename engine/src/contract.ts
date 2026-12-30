@@ -170,7 +170,7 @@ export interface Person {
    * and stay so until the next order. `with`: somebody else who takes part or is meant: `june.act('shake_hands', { with: walt })`; they come together by themselves. `on`: the thing or place it is done at, a chair, a door, a wall, a fridge: he goes there first; `part`:
    * which part of it, a drawer. `to`: where to, for ways to walk and to carry. `thing`: what he has in his hand for it instead of the usual; `hand`: in which.
    */
-  act(name: string, o?: { loop?: boolean; seconds?: number; speed?: number; with?: Person | PlayerPart; on?: Target | Place | object; to?: Place | Target; hand?: 'left' | 'right'; thing?: string | Object3D; part?: string }): Done;
+  act(name: string, o?: { loop?: boolean; seconds?: number; speed?: number; with?: Person | PlayerPart; on?: Target | Place | object; to?: Place | Target; hand?: 'left' | 'right'; thing?: string | Object3D; part?: string; /** Nobody hears it: no knock, no laugh. */ silent?: boolean }): Done;
   /**
    * Library id or any object. Models that can be held carry empties: `grip` meets the palm of the main hand, `grip2` the other
    * hand's (none = one-handed); +Z of both is the business end (barrel, beam, lens), +Y the thumb side. `data.hold` in the index
@@ -438,7 +438,7 @@ export interface SoundPart extends System {
   /** Who wears the sound man's wireless microphone now: `g.cam.film` sees to it; set it for somebody else, or null. */
   wears: Person | null;
   /** A library sound in the world, heard by the camera's microphone. Without `at` it is at the camera. */
-  play(id: string, o?: { at?: Place | Target; gain?: number; rate?: number; loop?: boolean; far?: number }): Playing;
+  play(id: string, o?: { at?: Place | Target; gain?: number; rate?: number; loop?: boolean; far?: number; /** Which of its takes, from 0. Left out: another one each time. */ take?: number }): Playing;
   /** Footstep, hit or scrape of one material on another. */
   contact(kind: 'step' | 'hit' | 'scrape' | 'drop', surface: Surface, at: Vector3, strength?: number): void;
   /** An engine that follows rpm and load. */

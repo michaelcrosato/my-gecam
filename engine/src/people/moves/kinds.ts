@@ -30,6 +30,16 @@ export interface Turn { readonly palm?: readonly [number, number, number]; reado
 /** With shape 'along' and place 'on' (see Act.spot): the hand keeps to the thing exactly as it did in the recording. */
 export type Touch = readonly [from: number, to: number, hand: Side, on: Spot, shape?: Shape, turn?: Turn];
 
+/** Where a sound comes from: his mouth, a hand, between both hands, a foot, his trunk, what he does it at, or the end that works of what he holds. */
+export type Source = 'mouth' | 'right' | 'left' | 'hands' | 'right foot' | 'left foot' | 'body' | 'on' | 'thing';
+/**
+ * What one hears: at which second of the recording, what (a word of heard.ts, 'laugh', or the id of a sound of the library), how loud against the real thing (1), and from where, if not from where such a thing comes from anyway. `[from, to]`: it goes on that long
+ * (to 1e9: until he stops, also in what follows the first recording). What goes round is heard every time. Steps, voices, doors and furniture are heard by themselves.
+ */
+export type Noise = readonly [at: number | readonly [from: number, to: number], what: string, loud?: number, from?: Source];
+/** One list for all recordings of a movement; or one for each by its name, for a man and a woman do the same at other seconds. */
+export type Sounds = readonly Noise[] | { readonly [recording: string]: readonly Noise[] };
+
 /** When a hand has got where: seconds, the place (null: back to what the arm did), how it closes there; `palm` and `fingers` turn it, in his own directions: [outwards, up, ahead]. */
 export type HandKey = readonly [at: number, to: Spot | null, shape?: Shape, turn?: Turn];
 /**
@@ -80,6 +90,7 @@ export interface Duet {
   /** From when to when his lips are at a place on the first (`their left cheek`, `their right ear`, `their lips`): he bends down to it, or stretches. `own.lips`: those of the first on him. */ readonly lips?: readonly (readonly [from: number, to: number, on: string])[];
   /** Set by hand over his recording, as `keys` of the act are over that of the first; places on the other one may stand in both. */ readonly keys?: Keys;
   /** How he feels meanwhile; and from when to when his eyes are shut. */ readonly mood?: string; readonly eyesShut?: readonly [from: number, to: number];
+  /** What one hears of him. */ readonly sounds?: Sounds;
 }
 
 /** How a movement is done. `m`/`f`: recordings of men and women; one is enough for both. */
@@ -120,6 +131,8 @@ export interface Act {
   mood?: string;
   /** From when to when his eyes are shut. */
   eyesShut?: readonly [from: number, to: number];
+  /** What one hears of it, to the moment: the knock when the knuckles meet the door. Measured by tools/moves/hear.ts. */
+  sounds?: Sounds;
   /** From when to when smoke comes out of his mouth, or breath one sees in the cold. */
   puffs?: readonly (readonly [from: number, to: number])[];
   /** Meant for somebody: turns to whoever he looks at, otherwise to a camera this near. */

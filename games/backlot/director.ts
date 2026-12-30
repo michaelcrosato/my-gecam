@@ -86,7 +86,7 @@ export class Live {
  */
 export class Director {
   readonly g: Game; readonly lot: Lot; readonly programmes: Record<string, Programme>; readonly live = new Map<string, Live>(); /** What the visitor stands before. */ current: Live | null = null; only: string | null; private lookIn = 0; private readonly casts = new Map<string, string[]>(); private readonly moods = new Map<string, Mood>(); private readonly wish = new Map<string, number>();
-  /** Movements the visitor has on tape: seen from beginning to end. */ readonly filmed = new Set<string>(); on: ((what: 'action' | 'cut' | 'filmed', l: Live, moves: readonly string[]) => void) | null = null; most = 12; /** A film crew's tempo: seconds of rest between two takes. */ rest = 3.2;
+  /** Movements the visitor has on tape: seen from beginning to end. */ readonly filmed = new Set<string>(); on: ((what: 'action' | 'cut' | 'taken', l: Live, moves: readonly string[]) => void) | null = null; most = 12; /** A film crew's tempo: seconds of rest between two takes. */ rest = 3.2;
   constructor(g: Game, lot: Lot, programmes: Record<string, Programme>, only: string | null = null) { this.g = g; this.lot = lot; this.programmes = programmes; this.only = only; }
   /** At which spot, and as which of its scenes, a movement is to be seen: where it is what the scene is about before where it only happens as well. */
   where(move: string): { spot: string; scene: number } | null { let also: { spot: string; scene: number } | null = null; for (const [spot, p] of Object.entries(this.programmes)) for (const [scene, s] of p.scenes.entries()) { const l = s.moves.split(' '); if (l[0] === move) return { spot, scene }; if (!also && l.includes(move)) also = { spot, scene }; } return also; }
@@ -123,7 +123,7 @@ export class Director {
   }
   /** It is in the can: back to one, and the next scene. */
   cut(l: Live): void {
-    if (l.state !== 'action') return; const t = l.take, was = t.scene; l.token++; if (l.long > 0.8 && l.seen / l.long > 0.6) { const fresh = was.moves.split(' ').filter((m) => !this.filmed.has(m)); for (const m of fresh) this.filmed.add(m); if (fresh.length) this.on?.('filmed', l, fresh); } this.on?.('cut', l, []);
+    if (l.state !== 'action') return; const t = l.take, was = t.scene; l.token++; if (l.long > 0.8 && l.seen / l.long > 0.6) { const all = was.moves.split(' '); this.on?.('taken', l, all); for (const m of all) this.filmed.add(m); } this.on?.('cut', l, []); // on the visitor's tape, if he has held the camera on it for most of the time
     l.at = (l.at + 1) % t.programme.scenes.length; this.home(l, was.stays); 
   }
   /** Everybody lets go of what he has and walks back to his mark. */
