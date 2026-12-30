@@ -49,6 +49,7 @@ export type HandKey = readonly [at: number, to: Spot | null, shape?: Shape, turn
 export interface Keys {
   readonly seconds: number; readonly right?: readonly HandKey[]; readonly left?: readonly HandKey[];
   readonly trunk?: readonly (readonly [at: number, forward: number, side?: number, turn?: number])[]; readonly head?: readonly (readonly [at: number, down: number, turn?: number, tilt?: number])[]; readonly low?: readonly (readonly [at: number, low: number])[];
+  /** A heel that goes up and down without end, four or five times a second, while the ball of the foot stays on the floor, and the knee with it: [second, how much of it the left one does, the right one], 0..1. */ readonly heels?: readonly (readonly [at: number, left: number, right?: number])[];
   /** While it goes round (`loops`), only this stretch repeats: raising the arm and taking it down again happen once. */ readonly round?: readonly [from: number, to: number];
 }
 
@@ -82,13 +83,14 @@ export interface Duet {
   readonly takes?: readonly [at: number, hand: Side];
   /** He sits when it begins, in this act: `sit`, `sit_table`. Whoever stands is sent to the nearest seat first. */ readonly seat?: string;
   /** He goes on in this act when it is over; with `sit` he just stays seated. */ readonly then?: string;
-  /** The same for the first of the two. */ readonly own?: { readonly seat?: string; readonly then?: string; readonly lips?: readonly (readonly [from: number, to: number, on: string])[] };
+  /** The same for the first of the two. */ readonly own?: { readonly seat?: string; readonly then?: string; readonly lips?: readonly (readonly [from: number, to: number, on: string, short?: number])[] };
   /** At this second their bodies touch, or are so many metres apart (less than nothing: pressed together). Recordings are of slim people: with this nobody ends up in the other one's coat. */ readonly near?: readonly [at: number, gap: number];
   /** So many metres closer together than recorded, all the time: for arms that would not reach. */ readonly closer?: number;
   /** Seconds in which those who sit already go over into it, for a recording that begins calmly; else a third of one. */ readonly soft?: number;
   /** What it is done at (`{ on: chair }`): at that second the first (a) or the other one (b) sits on it, or it stands between them (mid). */ readonly on?: readonly [who: 'a' | 'b' | 'mid', at: number];
   /** He stays as he stands, for he knows of nothing: the first one goes to where he has to be, behind him or beside him. */ readonly keeps?: boolean;
-  /** From when to when his lips are at a place on the first (`their left cheek`, `their right ear`, `their lips`): he bends down to it, or stretches. `own.lips`: those of the first on him. */ readonly lips?: readonly (readonly [from: number, to: number, on: string])[];
+  /** From when to when his lips are at a place on the first (`their left cheek`, `their right ear`, `their lips`): he bends down to it, or stretches. `own.lips`: those of the first on him. `short`: so many metres before it they stop. */ readonly lips?: readonly (readonly [from: number, to: number, on: string, short?: number])[];
+  /** At this second what is in the glass of the first is in the face of the other. */ readonly wets?: number;
   /** Set by hand over his recording, as `keys` of the act are over that of the first; places on the other one may stand in both. */ readonly keys?: Keys;
   /** How he feels meanwhile; and from when to when his eyes are shut. */ readonly mood?: string; readonly eyesShut?: readonly [from: number, to: number];
   /** What one hears of him. */ readonly sounds?: Sounds;
@@ -114,8 +116,8 @@ export interface Act {
   stands?: boolean;
   /** A way to stand, see stance.ts: hands somewhere, everything else as he always stands. */
   stance?: Arms;
-  /** Leans on what is near while he stands so. */
-  leans?: boolean;
+  /** Leans on what is near while he stands so; with `keys` he does that meanwhile. 'back': with his back against it, and one foot as well if he is of that kind. */
+  leans?: boolean | 'back';
   /** Stays in the last pose until something else is asked for. */
   stays?: boolean;
   /** Enter and stay: another recording that loops once the first is over. */
@@ -132,12 +134,16 @@ export interface Act {
   mood?: string;
   /** From when to when his eyes are shut. */
   eyesShut?: readonly [from: number, to: number];
+  /** What his face says from this second on, whatever he feels: he forces a smile. Null: what he feels, as before it and after it. */
+  looks?: readonly (readonly [at: number, mood: string | null])[];
   /** What one hears of it, to the moment: the knock when the knuckles meet the door. Measured by tools/moves/hear.ts. */
   sounds?: Sounds;
   /** From when to when smoke comes out of his mouth, or breath one sees in the cold. */
   puffs?: readonly (readonly [from: number, to: number])[];
   /** Meant for somebody: turns to whoever he looks at, otherwise to a camera this near. */
   shows?: number;
+  /** Thrown against what is behind him, a wall, a car, a counter: the second at which his back meets it. Up to two metres off he gets there, and with his back square to it; with nothing there he goes as it was recorded. */
+  backs?: number;
   /** His eyes stay on what he does, as in the recording, unless he is told to look somewhere. */
   heeds?: boolean;
   /** Is in his hand meanwhile, if that one is empty: he gets it when he begins and it is gone when he is done. An id of the library or of small.ts. */
@@ -162,6 +168,7 @@ export interface Act {
   /** So high over the floor was the table, the counter, the bench at which it was recorded, metres, on people whose hips are 0.895 m high. The hands go up or down with the one that is there now. */ top?: number;
   /** So far before him stood the door, the pane, the wall he works at when it was recorded, metres from where he stood when it began, on the same people. The hands go on or back with the one that is there now. */ front?: number;
   /** At a piano: so high over the floor were the white keys, and so far before his hips their front edges, metres, on people whose hips are 0.895 m high; and the seconds between two notes. His fingers play on the one that is there (anything with a mark `keys` and `userData.press`: `piano_console`), and its keys go down. */ keyboard?: readonly [high: number, ahead: number, note: number];
+  /** At a drum kit, a stick in each hand: what is struck, sixteenth by sixteenth (people/drums.ts). The tips of the sticks land on the drums that are there (anything with marks `seat`, `snare`, `hihat edge` ... and `userData.hit`: `drum_kit`). */ kit?: { readonly bpm: number; readonly hat: string; readonly back: string; readonly foot: string };
   /** With a guitar (`thing`, or one of his own: `{ thing: guitar }`) that hangs from his chest: where that was in the recording, seen from the joint of his upper chest, metres to his left, up, ahead: its lower end, the head of its neck, and where its face looks. The left hand is on the neck, the right one over the strings. */ strap?: { readonly end: readonly [number, number, number]; readonly head: readonly [number, number, number]; readonly face: readonly [number, number, number] };
   /** What it is done at (`on`) goes along over the ground from this second to that, as far as his hands come: a crate that is pushed, a sack that is dragged, a trolley, a car out of petrol. `spot`: where its near side was; he goes to whichever side of it he gets to first, behind a car, to the bar of a trolley. */ shoves?: readonly [from: number, to: number];
   /** What he holds is a long handle, and both hands are on it as in the recording: broom, shovel, axe. `hand` is the one nearer to where it works. */ pole?: boolean;
@@ -169,6 +176,7 @@ export interface Act {
   /** At this second what it is done at (`on`) goes into his hand (`hand`, or the right one); or what he holds is laid down there. Both: he puts it back where it stood. His hand finds its handle by itself. */
   takes?: number; lays?: number;
   /** At this second he lets go of it, and it stays where it is: a picture on its nail. */ hangs?: number;
+  /** At this second it falls out of his hand. */ drops?: number;
   /** At this second what he holds goes into his pocket and is gone; or on his head, and stays there (from his head into the hand, if that one is empty). */ pockets?: number; wears?: number | readonly number[];
   keys?: Keys;
   duet?: Duet;

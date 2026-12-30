@@ -185,7 +185,7 @@ chance decides for whole groups (`teaches` in `light/shaders.ts`), or for all ra
 
 - Shadow rays go to lamps by how much of their light would arrive (`worth`): one that adds 0.2 per cent to a dot is asked now and then, and counts for as many times more.
 - The light memory is a hash grid of 524,288 places. When it was smaller it was full in four of five games: rays found nothing there and went on bouncing, the picture lost up to 3 per cent of its light and flickered.
-- Air behind a wall is lit one time in four, and clear air half as often as fog.
+- Air behind a wall is lit one time in four, and clear air half as often as fog. Its cells are longer than a wall is thick: those a wall goes through, and the first few behind it, hold the light of the air in front, or daylight would glow through the walls of a misty room.
 
 **The ray world is made of two trees** (`light/rays.ts`). The *lasting tree* knows what stands still, and looks into large things: a house, a road and a wood's floor lie across each other, and a ray that entered each by itself
 would do most of its work twice. It is built beside the game, a millisecond in each picture. The *quick tree* knows what moves and what has just come; as long as

@@ -1,0 +1,21 @@
+// Press-ups and sit-ups. Nobody recorded any that may be used, but the way down onto the floor and the way up are there: a sun salutation (CMU 144_30) has the plank and the slow way down from it; lying down and getting up again (RoboMoCap) has a man who sits with his knees drawn up and lies back.
+import { Take, fromPack, handAt, fingers, mixM, V, clamp, track, smooth } from './take.mjs';
+export const along = (keys, soft = 5) => { const out = [], end = keys.at(-1)[0]; for (let k = 0; k <= Math.round(end * 30); k++) { const s = k / 30; let j = 0; while (j < keys.length - 2 && keys[j + 1][0] <= s) j++; const [a, x] = keys[j], [b, y] = keys[j + 1]; out.push(x + (0.5 - 0.5 * Math.cos((Math.PI * (s - a)) / (b - a))) * (y - x)); } return out.map((_, i) => { let s = 0, w = 0; for (let d = -4; d <= 4; d++) { const j = clamp(i + d, 0, out.length - 1), g = Math.exp(-(d * d) / soft); s += out[j] * g; w += g; } return s / w; }); };
+export function press_ups() {
+  const t = Take.open('new/sport_sun_salutation'), line = (a, b, s) => Array.from({ length: Math.round(s * 30) + 1 }, (_, i) => a + ((b - a) * i) / Math.round(s * 30)); const down = t.clock(line(5.62, 6.88, 1.15)), up = t.clock(line(6.88, 5.62, 1.3)); const keys = [[0, 8.85], [0.35, 9.2], [0.75, 9.55], [1.2, 10.12]]; let s = 1.35, n = 0; const reps = [[0.62, 0.55], [0.62, 0.55], [0.66, 0.6], [0.7, 0.75], [0.8, 1.35]]; for (const [a, b] of reps) { keys.push([(s += a), 10.7 + n++ * 0.012]); keys.push([(s += b), 10.13]); s += 0.06; keys.push([s, 10.12]); } keys.push([(s += 0.5), 9.55], [(s += 0.4), 9.2], [(s += 0.35), 8.85]);
+  const mid = t.clock(along(keys, 3)); const a = down.join(mid, 6), b = a.join(up, 6); b.palms = [[1.05, +(1.15 + s - 0.35).toFixed(2)]]; return b;
+}
+/** One, and it costs him everything: down, up again shaking, twice as slow as he has gone down, and then his arms give way. He stays where he falls. The same picture of the plank as above, and the man who lies on his belly (Rocketbox). */
+export async function one_press_up() {
+  const t = Take.open('new/sport_press_ups'), keys = [[0, 0], [2.1, 2.1], [2.75, 2.24], [3.75, 2.98], [4.2, 3.0], [5.0, 3.13], [5.35, 3.09], [6.35, 3.3], [6.6, 3.28], [7.25, 3.56], [7.8, 3.6], [8.2, 4.17], [8.5, 4.2]], a = t.clock(along(keys, 3)), prone = (await fromPack('police_lie_prone')).cut(0, 1.4); for (let i = 0; i < prone.n; i++) prone.c.hips[i * 3 + 2] -= 0.2; // his chest comes down where it was
+  const b = a.join(prone, 11), shake = track([[0, 0], [3.4, 0], [4.1, 0.35], [5.4, 0.9], [6.5, 1], [7.7, 1], [7.95, 0], [99, 0]]), wave = (s, k) => Math.sin(s * 2 * Math.PI * (7.3 + k) + k) * 0.6 + Math.sin(s * 2 * Math.PI * (4.1 + k * 0.7) + 2 * k) * 0.5;
+  b.each((i, s) => { const k = shake(s); if (k < 0.01) return; const H = ['left', 'right'].map((x) => [x, b.mat(x + 'Hand')]); b.sk.hips[1] += 0.006 * k * wave(s, 0); b.bend(0.9 * k * wave(s, 1), 1.6 * k * wave(s, 2), 0.8 * k * wave(s, 3)); b.sk.solve(); for (const [x, m] of H) b.put(x, m, V(x === 'left' ? 0.7 : -0.7, 0.15, -0.6), 0.4); });
+  b.palms = [[1.15, 8.1]]; b.c.source = 'cmu'; return b;
+}
+export function sit_ups() {
+  const t = Take.open('new/h1_lie_down_m'), u = Take.open('new/h1_get_up'); const keys = [[0, 0.1], [2.2, 2.3], [3.75, 3.85]]; let s = 3.9; keys.push([s, 3.86]); const reps = [[0.7, 0.75], [0.7, 0.75], [0.75, 0.8], [0.85, 0.85], [1.25, 0.95]]; for (const [a, b] of reps) { keys.push([(s += a), 2.42], [(s += b), 3.85]); s += 0.12; keys.push([s, 3.86]); } const first = 3.3, last = s; keys.push([(s += 0.95), 2.36]); const m = t.clock(along(keys, 3)), w = track([[0, 0], [2.75, 0], [first + 0.35, 1], [last, 1], [last + 0.7, 0], [99, 0]]);
+  // Fingertips behind the ears, elbows wide: so it was done in every school.
+  m.each((i, sec) => { const k = w(sec); if (k < 0.01) return; const H = m.mat('head'); for (const side of ['left', 'right']) { const f = side === 'left' ? 1 : -1, at = V(0.088 * f, 0.075, -0.035).applyMatrix4(H), fing = V(-0.35 * f, 0.55, -0.75).transformDirection(H), palm = V(-0.9 * f, 0, 0.35).transformDirection(H), G = handAt(side, at, fing, palm, 'tips'); m.put(side, mixM(m.mat(side + 'Hand'), G, k), V(f * 0.8, 0.25, -0.15).transformDirection(H), 0.6 * k); fingers(m, side, 'rest', k); } });
+  const e = m.join(u.cut(2.55, 5.95), 12); e.c.source = 'robomocap'; return e;
+}
+void smooth;

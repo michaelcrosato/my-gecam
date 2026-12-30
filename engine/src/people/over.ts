@@ -1,4 +1,4 @@
-import { type Mesh, type Object3D, Vector3 } from 'three/webgpu';
+import { type Mesh, Object3D, Vector3 } from 'three/webgpu';
 import type { Act } from './acts.ts';
 import type { Body, Layer, Worker } from './body.ts';
 import type { Clip } from './clips.ts';
@@ -28,6 +28,11 @@ export function boxOf(o: Object3D, floor = 0): { x: number; z: number; y: number
   o.traverseVisible((m) => { const g = (m as Mesh).isMesh ? (m as Mesh).geometry : null; if (!g) return; if (!g.boundingBox) g.computeBoundingBox(); const q = g.boundingBox!; for (let i = 0; i < 8; i++) { a.set(i & 1 ? q.max.x : q.min.x, i & 2 ? q.max.y : q.min.y, i & 4 ? q.max.z : q.min.z).applyMatrix4(m.matrixWorld); const x = a.x - X, z = a.z - Z; [x * c - z * s, a.y, x * s + z * c].forEach((v, k) => { lo[k] = Math.min(lo[k]!, v); hi[k] = Math.max(hi[k]!, v); }); } });
   const size = o.userData.size as readonly number[] | undefined; if (hi[1]! < lo[1]! && size) { const y = e[13]!, [W, H, D] = size as [number, number, number], foot = Math.abs(y - floor) < Math.abs(y - H - floor) ? y : y - H; lo[0] = -W / 2; hi[0] = W / 2; lo[1] = foot; hi[1] = foot + H; lo[2] = -D; hi[2] = 0; }
   const u = (lo[0]! + hi[0]!) / 2, v = (lo[2]! + hi[2]!) / 2; return { x: X + u * c + v * s, z: Z - u * s + v * c, y: lo[1]!, top: hi[1]!, wide: hi[0]! - lo[0]!, deep: hi[2]! - lo[2]!, yaw };
+}
+/** What of a car one gets over is its bonnet: a mark as large as that, which lies across the car (see boxOf). Null for a van, whose nose is too high, and for what is no car. */
+export function bonnetOf(car: unknown): Object3D | null {
+  const c = car as { object?: Object3D; data?: { outline?: { from: number; to: number; half: readonly number[]; top: readonly number[] } } }, L = c?.data?.outline; if (!L || !c.object?.isObject3D) return null; const had = c.object.getObjectByName('over the bonnet'); if (had) return had;
+  const slice = (L.to - L.from) / L.top.length, n = L.top.findIndex((y) => y > 0.985); if (n < 2) return null; const high = Math.max(...L.top.slice(0, n)), wide = Math.max(...L.half.slice(0, n)) * 2, o = new Object3D(), long = n * slice - 0.5; o.name = 'over the bonnet'; o.position.set(wide / 2, high, L.from + 0.15 + long / 2); o.rotation.y = Math.PI / 2; o.userData['size'] = [long, high, wide]; /* clear of the windscreen */ c.object.add(o); return o;
 }
 /** How far the ground he goes by is above the floor at this second. */
 export function levelAt(L: Over['levels'], t: number): number { if (!L?.length) return 0; if (t <= L[0]![0]) return L[0]![1]; for (let i = 1; i < L.length; i++) { const [t1, y1] = L[i]!, [t0, y0] = L[i - 1]!; if (t < t1) { const u = (t - t0) / Math.max(1e-3, t1 - t0); return y0 + (y1 - y0) * u * u * (3 - 2 * u); } } return L[L.length - 1]![1]; }

@@ -34,12 +34,12 @@ class Glide {
 }
 /** Lips that go to somebody else's cheek, ear or lips: trunk and neck take the face there, whoever is the taller one of the two; feet and hips stay. */
 class Lips implements Worker {
-  private readonly me: Person; private readonly them: Person; private readonly at: readonly (readonly [number, number, string])[]; readonly clock: () => number; over = false; private readonly p = new Float64Array(3); private readonly go = new Float64Array(3); private readonly q = new Float64Array(4); private readonly was = new Float64Array(8);
-  constructor(me: Person, them: Person, at: readonly (readonly [number, number, string])[], clock: () => number) { this.me = me; this.them = them; this.at = at; this.clock = clock; }
+  private readonly me: Person; private readonly them: Person; private readonly at: readonly (readonly [number, number, string, number?])[]; readonly clock: () => number; over = false; private readonly p = new Float64Array(3); private readonly go = new Float64Array(3); private readonly q = new Float64Array(4); private readonly was = new Float64Array(8);
+  constructor(me: Person, them: Person, at: readonly (readonly [number, number, string, number?])[], clock: () => number) { this.me = me; this.them = them; this.at = at; this.clock = clock; }
   step(): boolean { return !this.over; } busy(): boolean { return false; } hands(): void { /* only the face */ }
   lean(b: Body): void {
     const t = this.clock(), q = this.at.find((x) => t > x[0] - 0.45 && t < x[1] + 0.4); if (!q) return; const w = smooth((t - q[0] + 0.45) / 0.45) * (1 - smooth((t - q[1]) / 0.4)); if (w < 0.01) return; const T = this.them.body, m = /^their (?:(left|right) )?(\w+)$/.exec(q[2])!, k = m[1] === 'left' ? 1 : -1, z = (T.proto.hip / 0.93) * T.scale[1], what = m[2];
-    T.jointAt(HEAD, tmp); const [x, y, d] = what === 'ear' ? [0.1, 0.045, 0.045] : what === 'lips' ? [0, 0.012, 0.128] : what === 'brow' ? [0, 0.1, 0.125] : [0.078, 0.015, 0.075]; T.axis(HEAD, 1, 0, 0, tmp2); tmp.addScaledVector(tmp2, x * k * z); T.axis(HEAD, 0, 1, 0, tmp2); tmp.addScaledVector(tmp2, y * z); T.axis(HEAD, 0, 0, 1, tmp2); tmp.addScaledVector(tmp2, d * z); tmp.applyMatrix4(b.back);
+    T.jointAt(HEAD, tmp); const [x, y, d] = what === 'ear' ? [0.1, 0.045, 0.045] : what === 'lips' ? [0, 0.012, 0.128] : what === 'brow' ? [0, 0.1, 0.125] : [0.078, 0.015, 0.075]; T.axis(HEAD, 1, 0, 0, tmp2); tmp.addScaledVector(tmp2, x * k * z); T.axis(HEAD, 0, 1, 0, tmp2); tmp.addScaledVector(tmp2, y * z); T.axis(HEAD, 0, 0, 1, tmp2); tmp.addScaledVector(tmp2, (d + (q[3] ?? 0)) * z); tmp.applyMatrix4(b.back);
     // The trunk brings the face there, and the face goes on looking where it looked: nobody kisses with his forehead.
     const sk = b.sk, s = b.proto.hip / 0.93, keep = this.was; for (let c = 0; c < 4; c++) { keep[c] = sk.Q[NECK * 4 + c]!; keep[4 + c] = sk.Q[HEAD * 4 + c]!; }
     { const dx = tmp.x - sk.P[HEAD * 3]!, dy = tmp.y - sk.P[HEAD * 3 + 1]!, dz = tmp.z - sk.P[HEAD * 3 + 2]!, q = this.q; euler(q, Math.max(-0.35, Math.min(0.3, -Math.atan2(dy, Math.hypot(dx, dz)) * 0.6)), Math.atan2(dx, dz) * 0.8, what === 'cheek' ? k * -0.14 : what === 'lips' ? 0.2 : 0); let e = 0, l = 0; for (let c = 0; c < 4; c++) e += q[c]! * keep[4 + c]!; for (let c = 0; c < 4; c++) { keep[4 + c] = keep[4 + c]! * (1 - w * 0.9) + q[c]! * (e < 0 ? -w : w) * 0.9; l += keep[4 + c]! ** 2; } l = Math.sqrt(l); for (let c = 0; c < 4; c++) keep[4 + c]! /= l; }
@@ -120,12 +120,17 @@ export class Pair implements Done {
       const { at, yaw } = this.shared.stands(), s = this.spots(this.duet.shares!.takes), dir = Math.atan2(s.bx - s.ax, s.bz - s.az), mx = (s.ax + s.bx) / 2 - Math.sin(dir) * this.shared.ahead, mz = (s.az + s.bz) / 2 - Math.cos(dir) * this.shared.ahead, best = [yaw, yaw + Math.PI].map((y) => { this.turn = y - dir; this.x = this.z = 0; this.world(mx, mz, tmp); this.x = at.x - tmp.x; this.z = at.z - tmp.z; this.spots(this.from, q); this.world(q.ax, q.az, tmp); return [tmp.distanceTo(a.position), this.turn, this.x, this.z] as const; }).sort((p, r) => p[0] - r[0])[0]!; [, this.turn, this.x, this.z] = best; this.both(q);
     }
     else {
-      from(0, tmp); const off = Math.atan2(tmp.x - b.position.x, -(tmp.z - b.position.z)) / RAD, line = Math.atan2(comes.position.x - b.position.x, -(comes.position.z - b.position.z)) / RAD, turns = [0, 25, -25, 50, -50, 90, -90, 135, -135, 180].map((d) => (this.duet.keeps ? b.heading : line - off) + d); let best = turns[0]!;
-      for (const h of turns) { from(h, tmp); const f = w.ground(tmp.x, tmp.z, b.position.y + 0.5); if (f.none || Math.abs(f.y - b.position.y) > 0.25 || !w.sees(tmp2.set(b.position.x, b.position.y + 1, b.position.z), tmp.clone().setY(b.position.y + 1), [a, b]) || (w as World).beside(tmp.clone().setY(f.y + 0.5))) continue; best = h; break; } from(best, this.at);
+      from(0, tmp); const off = Math.atan2(tmp.x - b.position.x, -(tmp.z - b.position.z)) / RAD, line = Math.atan2(comes.position.x - b.position.x, -(comes.position.z - b.position.z)) / RAD, turns = [0, 25, -25, 50, -50, 90, -90, 135, -135, 180].map((d) => (this.duet.keeps ? b.heading : line - off) + d); let best = turns[0]!, least = Infinity;
+      for (const h of turns) { from(h, tmp); const f = w.ground(tmp.x, tmp.z, b.position.y + 0.5); if (f.none || Math.abs(f.y - b.position.y) > 0.25 || !w.sees(tmp2.set(b.position.x, b.position.y + 1, b.position.z), tmp.clone().setY(b.position.y + 1), [a, b]) || (w as World).beside(tmp.clone().setY(f.y + 0.5))) continue; const no = this.strays(b.position.y); if (no < least) { least = no; best = h; } if (!no) break; } from(best, this.at);
     }
     this.ha = this.headingOf(q.ay); this.hb = this.headingOf(q.by); const f = w.ground(this.at.x, this.at.z, stays.position.y + 0.5); if (!f.none && !this.duet.shares?.bars /* that would be the stretcher */ && Math.abs(f.y - stays.position.y) < 0.5) this.at.y = f.y;
   }
 
+  /** At how many of the places to which the recording takes the two, as its room lies now, there is no room for them: in something, on something, over an edge. */
+  private strays(y: number): number {
+    const W = this.g.world as World, q: Spots = { ax: 0, az: 0, ay: 0, bx: 0, bz: 0, by: 0 }, p = new Vector3(), end = Math.min(this.until, this.ca.seconds, this.cb.seconds); let no = 0;
+    for (let i = 0; i <= 6; i++) { this.spots(this.from + ((end - this.from) * i) / 6, q); for (const [x, z] of [[q.ax, q.az], [q.bx, q.bz]] as const) { p.y = y; this.world(x, z, p); const f = W.ground(p.x, p.z, y + 0.4); if (f.none || Math.abs(f.y - y) > 0.1 || !W.free(p.x - 0.2, y + 0.3, p.z - 0.2, p.x + 0.2, y + 1.6, p.z + 0.2)) no++; } } return no;
+  }
   /** The first one looks where they will go, and the place beside her is free: then the other one comes there. */
   private sides(q: Spots): boolean {
     const { a, b } = this, W = this.g.world, to = this.to?.(), way = to ? W.path(a.position, to) : [], p = way.find((x) => Math.hypot(x.x - a.position.x, x.z - a.position.z) > 0.8) ?? to; this.lay('a', a.position, p ? Math.atan2(p.x - a.position.x, -(p.z - a.position.z)) / RAD : a.heading, q); tmp2.y = a.position.y; this.world(q.bx, q.bz, tmp2); const f = W.ground(tmp2.x, tmp2.z, a.position.y + 0.5);
@@ -158,7 +163,7 @@ export class Pair implements Done {
     this.la = a.partOf(this, q, this.ca, this.from, this.until, this.speed, this.mirror); this.lb = b.partOf(this, q, this.cb, this.from, this.until, this.speed, this.mirror); if (this.endless) for (const l of [this.la, this.lb]) { l.loop = true; l.hold = false; } this.missing(was, s); this.home = { x: (was[0].x + was[2].x) / 2, z: (was[0].z + was[2].z) / 2 };
     this.hands = [new Touching(this.la, q.touches ?? [], b.body), new Touching(this.lb, d.touches ?? [], a.body)]; a.body.workers.push(this.hands[0]); b.body.workers.push(this.hands[1]);
     for (const p of [a, b]) p.body.workers.push({ step: () => !this.done && this.stage === 'plays', busy: () => this.stage === 'plays', hands: () => {} } as Worker & { step(dt: number): boolean }); // both arms belong to the recording, also where they hold something
-    for (const [p, m, l] of [[a, b, d.own?.lips], [b, a, d.lips]] as const) if (l) { const e = new Lips(p, m, this.mirror ? l.map((x) => [x[0], x[1], across(x[2]) as string] as const) : l, () => this.la?.t ?? 0); this.faces.push(e); p.body.workers.push(e); }
+    for (const [p, m, l] of [[a, b, d.own?.lips], [b, a, d.lips]] as const) if (l) { const e = new Lips(p, m, this.mirror ? l.map((x) => [x[0], x[1], across(x[2]) as string, x[3]] as const) : l, () => this.la?.t ?? 0); this.faces.push(e); p.body.workers.push(e); }
     if (this.shared) { a.body.workers.push(this.shared.of(0)); b.body.workers.push(this.shared.of(1)); } this.listens(this.from);
     for (const [p, mood] of [[a, q.mood], [b, d.mood]] as const) { this.moods.push(mood ? p.mood : null); if (mood) p.mood = mood as typeof p.mood; }
     for (const [p, keys, l, m] of [[a, q.keys, this.la, b], [b, d.keys, this.lb, a]] as const) { const e = keys ? new Gesture(keys, { stays: true, speed: 0 }, m.body, l) : null; if (e) p.body.workers.push(e); this.gestures.push(e); }
@@ -183,12 +188,19 @@ export class Pair implements Done {
     lb.t = la.t; let t = la.t + dt * la.speed; if (this.endless && t >= la.until - 1e-6 && this.left > 0) t = la.from + ((t - la.from) % (la.until - la.from)); t = Math.min(la.until, t); if (this.endless && (this.timed ? this.left : this.left > 0 ? 9 : la.until - t) < 0.8) this.hands?.forEach((h) => h.leave()); /* they let go before they step back */ if (d.spins) this.spin(d.spins * RAD * dt, t); const q = this.spots(t), w = 1 - Math.min(1, la.w + dt / FADE); this.x += this.pull.x * dt; this.z += this.pull.z * dt;
     for (const [p, x, z, y, r] of [[a, q.ax, q.az, q.ay, this.rest.a], [b, q.bx, q.bz, q.by, this.rest.b]] as const) { this.world(x, z, tmp); p.placed(tmp.x + r[0]! * w, tmp.z + r[1]! * w, this.headingOf(y) + r[2]! * w); }
     for (const n of this.noises) n.step(t, this.round?.[0] ?? la.from, this.round?.[1] ?? la.until); for (const [p, e] of [[a, this.act.eyesShut], [b, d.eyesShut]] as const) if (e) p.body.face.shut = smooth((t - e[0]) / 0.3) * (1 - smooth((t - e[1]) / 0.35));
+    if (d.wets !== undefined && !this.wet && la.t >= d.wets) this.splashes();
     if (d.takes && !this.given && la.t >= d.takes[0]) { this.given = true; const side = a.holding('right') ? 'right' : 'left', o = a.holding(side); if (o) { o.updateWorldMatrix(true, false); const was = o.matrixWorld.clone(); a.hold(null, side); b.hold(o, d.takes[1]); this.glide = new Glide(o, was); } }
     if (this.glide && !this.glide.step(dt)) this.glide = null;
     if (this.endless && this.timed && this.left <= 0) this.end(dt); else if (!(this.endless && this.left > 0) && (t >= la.until - 1e-3 || la.done)) { la.t = lb.t = la.until; this.end(dt); } // with its last picture, not a picture later
   }
   /** Turns the room of the recording about the middle between the two. */
   private spin(by: number, t: number): void { const s = this.spots(t), x = (s.ax + s.bx) / 2, z = (s.az + s.bz) / 2; this.world(x, z, tmp); const X = tmp.x, Z = tmp.z; this.turn += by; this.world(x, z, tmp); this.x += X - tmp.x; this.z += Z - tmp.z; }
+  /** What was in the glass of the first is in the other one's face, and drips from his chin for a while. */
+  private splashes(): void {
+    this.wet = true; const { a, b, g } = this, fx = (g as any).fx, o = a.holding('right') ?? a.holding('left'), from = o ? o.getWorldPosition(new Vector3()) : a.body.jointAt(HEAD, new Vector3()), face = (down: number): Vector3 => { const p = b.body.jointAt(HEAD, new Vector3()); b.body.axis(HEAD, 0, 0, 1, tmp2); p.addScaledVector(tmp2, 0.11); p.y -= down; return p; }; if (!fx?.burst) return; const to = face(0.02), way = to.clone().sub(from); from.y += 0.08;
+    fx.burst('splash', from, { size: 0.35, direction: way }); g.after(0.1, () => { fx.burst('splash', face(0.02), { size: 0.45, direction: way.clone().negate().setY(0.35) }); }); for (let i = 0; i < 11; i++) g.after(0.3 + i * 0.24, () => { if (b.object.parent) fx.burst('splash', face(0.13), { size: 0.05, count: 1 + (i % 2), direction: new Vector3(0, -1, 0) }); });
+  }
+  private wet = false;
   private glide: Glide | null = null;
   // ---------------------------------------------------------------------------------------------- side by side
   /** Legs and way are those of ordinary walking; what the arms do meanwhile is laid over it. The first one knows the way, the other one keeps his place beside him, in step. */

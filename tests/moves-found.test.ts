@@ -7,7 +7,7 @@ const grade = (): { three: number; five: number; lost: string[] } => { let three
 
 describe('a movement is found in everyday words', () => {
   test('exactly it is among the first three for nearly every question, and something that will do among the first five', () => {
-    understand(meaning); const g = grade(); assert.ok(g.three > 0.94, `only ${(g.three * 100).toFixed(1)} %: ${g.lost.join('; ')}`); assert.ok(g.five > 0.98, `${(g.five * 100).toFixed(1)} %`);
+    understand(meaning); const g = grade(); assert.ok(g.three > 0.95, `only ${(g.three * 100).toFixed(1)} %: ${g.lost.join('; ')}`); assert.ok(g.five > 0.98, `${(g.five * 100).toFixed(1)} %`);
   });
   test('also where nobody has said what words mean: a page that does not bring the table along', () => { understand(null); const g = grade(); assert.ok(g.three > 0.9, `only ${(g.three * 100).toFixed(1)} %`); understand(meaning); });
   test('every movement says how people ask for it, and nothing is asked for that is not there', () => {

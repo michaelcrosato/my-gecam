@@ -36,9 +36,19 @@ ${HEAD(nx, ny, nz)}
 @group(2) @binding(4) var airSamp: sampler;
 @group(2) @binding(5) var airOut: texture_storage_3d<rgba16float, write>;
 @group(2) @binding(6) var tiles: texture_2d<f32>; // w: the farthest thing in and around each tile of 20 pixels (camera/shaders.ts)
+@group(2) @binding(7) var gMotion: texture_2d<f32>; // w: how far away what one sees in each pixel is
+const DOTS = array<vec2f, 5>(vec2f(0.5), vec2f(0.12), vec2f(0.88), vec2f(0.12, 0.88), vec2f(0.88, 0.12));
+/// The pixel (xy) through which one sees farthest in a column of cells, of five that are asked, and how far that is (z).
+fn wallOf(xy: vec2u) -> vec3f {
+  var far = vec3f(0.0); for (var i = 0; i < 5; i++) { let q = min(vec2u((vec2f(xy) + DOTS[i]) / N.xy * vec2f(frame.size)), frame.size - 1u); let z = textureLoad(gMotion, q, 0).w; if (z > far.z) { far = vec3f(vec2f(q), z); } } return far;
+}
+/// Cells grow with the distance, and at ten metres one is longer than any wall is thick. What lies behind a wall must not shine into the air before it: neither by a cell that the wall goes through, nor by its
+/// neighbours, between which a picture is read. So a few cells behind each wall hold the light of the air in front of it; those farther on have their own, for whoever comes round the corner.
+fn atWall(k: u32, wall: f32) -> bool { return sliceOf(wall) > f32(k) - 3.0; }
 fn phase(c: f32) -> f32 { let g = air.forward; return 0.0795775 * (1.0 - g * g) / pow(max(1.0 + g * g - 2.0 * g * c, 1e-3), 1.5); }
-fn before(id: vec3u) -> vec4f {
-  let c = rayDir((vec2f(id.xy) + 0.5) / N.xy * vec2f(frame.size)); let pp = prevPixel(frame.pos.xyz + c * (sliceZ(f32(id.z) + 0.5) / -dot(c, frame.z.xyz))); let uvw = vec3f(pp.xy / vec2f(frame.size), sliceOf(pp.z) / N.z);
+fn before(id: vec3u, wall: f32) -> vec4f {
+  let c = rayDir((vec2f(id.xy) + 0.5) / N.xy * vec2f(frame.size)); let ca = -dot(c, frame.z.xyz); let pp = prevPixel(frame.pos.xyz + c * (sliceZ(f32(id.z) + 0.5) / ca)); var uvw = vec3f(pp.xy / vec2f(frame.size), sliceOf(pp.z) / N.z);
+  if (atWall(id.z, wall)) { uvw.z = min(uvw.z, (floor(sliceOf(prevPixel(frame.pos.xyz + c * (wall * 0.998 / ca)).z)) + 0.5) / N.z); } // or it would seep through with every step towards the wall
   if (pp.z > 0.0 && all(uvw > vec3f(0.0)) && all(uvw < vec3f(1.0))) { let o = textureSampleLevel(airOld, airSamp, uvw, 0.0); if (o.w > 0.5) { return o; } }
   // At speed there is always new air at the lens, which no earlier picture has lit: what hung in this place of the picture is the best guess.
   if (distance(frame.pos.xyz, frame.ppos.xyz) > 0.4) { return textureSampleLevel(airOld, airSamp, (vec3f(id) + 0.5) / N, 0.0); } return vec4f(0.0);
@@ -47,7 +57,7 @@ fn before(id: vec3u) -> vec4f {
 @compute @workgroup_size(4, 4, 4) fn main(@builtin(global_invocation_id) gid: vec3u, @builtin(workgroup_id) group: vec3u) {
   let turn = (gid.y + gid.z + frame.frame) & 1u; let id = vec3u(gid.x * 2u + turn, gid.yz); let rest = vec3u(gid.x * 2u + 1u - turn, gid.yz);
   if (any(vec3f(gid) >= vec3f(N.x * 0.5, N.yz))) { return; }
-  let o = before(id); let keep = before(rest);
+  let wall = wallOf(id.xy); let o = before(id, wall.z); let keep = before(rest, wallOf(rest.xy).z);
   // Between a third and three quarters of the air lies behind walls, where nobody sees it. It is still lit, for somebody may come round the corner, but only one time in four. Whole groups take turns: a card waits
   // for the slowest of a group.
   let middle = vec2f(f32(gid.x) * 2.0 + 1.0, f32(gid.y) + 0.5) / N.xy * vec2f(frame.size); let pace = select(u32(air.pace.x), 4u, sliceZ(f32(gid.z) - 1.0) > textureLoad(tiles, vec2u(middle) / 20u, 0).w);
@@ -55,7 +65,10 @@ fn before(id: vec3u) -> vec4f {
     textureStore(airOut, id, vec4f(o.rgb * frame.rescale, o.w)); textureStore(airOut, rest, vec4f(keep.rgb * frame.rescale, keep.w)); return;
   }
   var s = pcg3(vec3u(id.xy, id.z * 4096u + frame.frame)).x; let j = vec3f(rnd(&s), rnd(&s), rnd(&s));
-  let d = rayDir((vec2f(id.xy) + j.xy) / N.xy * vec2f(frame.size)); let ca = -dot(d, frame.z.xyz); let p = frame.pos.xyz + d * (sliceZ(f32(id.z) + j.z) / ca);
+  var px = min(vec2u((vec2f(id.xy) + j.xy) / N.xy * vec2f(frame.size)), frame.size - 1u); var far = textureLoad(gMotion, px, 0).w; let near = sliceZ(f32(id.z)); let end = sliceZ(f32(id.z) + 1.0);
+  if (far <= near) { px = vec2u(wall.xy); far = wall.z; } // nobody sees this air in that pixel
+  var back = end; var front = near; if (far < end && atWall(id.z, far)) { back = far * 0.998; front = min(near, back - 0.3 * (end - near)); }
+  let d = pixelRay(vec2i(px)); let ca = -dot(d, frame.z.xyz); let p = frame.pos.xyz + d * (mix(max(front, 0.0), back, j.z) / ca);
   var L = vec3f(0.0);
   if (frame.lightCount > 0u) {
     var best: LightSample; var ph = 0.0; var sum = 0.0;

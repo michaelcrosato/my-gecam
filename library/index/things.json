@@ -4759,7 +4759,7 @@
   "files": {},
   "data": {
    "size": [
-    0.203,
+    0.392,
     0.139,
     0.5
    ],
@@ -5056,6 +5056,181 @@
    "grime",
    "leather_brown",
    "plywood"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "flag_green": {
+  "kind": "model",
+  "about": "Green flag on a stick, its cloth trails behind the hand and flaps (62 cm): off you go",
+  "tags": [
+   "race",
+   "start",
+   "racing",
+   "marshal",
+   "signal",
+   "motorsport",
+   "drag",
+   "street",
+   "go",
+   "wave"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.019,
+    0.019,
+    0.872
+   ],
+   "surface": "wood",
+   "solid": false,
+   "hold": "club",
+   "weight": 0.25
+  },
+  "needs": [
+   "fabric_linen",
+   "grime",
+   "plywood"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "flag_chequered": {
+  "kind": "model",
+  "about": "Black and white chequered flag on a stick, its cloth trails behind the hand and flaps (62 cm): the finish",
+  "tags": [
+   "race",
+   "finish",
+   "racing",
+   "marshal",
+   "signal",
+   "motorsport",
+   "winner",
+   "checkered",
+   "wave"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.019,
+    0.019,
+    0.872
+   ],
+   "surface": "wood",
+   "solid": false,
+   "hold": "club",
+   "weight": 0.25
+  },
+  "needs": [
+   "fabric_linen",
+   "grime",
+   "plywood"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "fuel_nozzle": {
+  "kind": "model",
+  "about": "Petrol pump nozzle with a black grip and a steel spout, its hose hangs back to the pump (30 cm)",
+  "tags": [
+   "gas",
+   "station",
+   "petrol",
+   "pump",
+   "fuel",
+   "refuel",
+   "filling",
+   "car",
+   "hose",
+   "attendant"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.044,
+    0.107,
+    0.382
+   ],
+   "surface": "metal",
+   "solid": false,
+   "hold": "club",
+   "weight": 1.4
+  },
+  "needs": [
+   "grime"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "skipping_rope_open": {
+  "kind": "model",
+  "about": "Skipping rope ready to skip: the right handle, and the rope that swings from here to skipping_rope_end in the other hand (2.6 m)",
+  "tags": [
+   "jump",
+   "rope",
+   "gym",
+   "boxing",
+   "training",
+   "exercise",
+   "turning",
+   "swinging",
+   "double",
+   "dutch"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.021,
+    0.021,
+    0.152
+   ],
+   "surface": "cloth",
+   "solid": false,
+   "hold": "club",
+   "weight": 0.14
+  },
+  "needs": [
+   "fabric_linen",
+   "grime"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "skipping_rope_end": {
+  "kind": "model",
+  "about": "The left handle of a skipping rope; the rope comes with skipping_rope_open in the other hand",
+  "tags": [
+   "jump",
+   "rope",
+   "gym",
+   "boxing",
+   "training",
+   "exercise"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.021,
+    0.021,
+    0.152
+   ],
+   "surface": "cloth",
+   "solid": false,
+   "hold": "club",
+   "weight": 0.14
+  },
+  "needs": [
+   "grime"
   ],
   "bytes": 0,
   "licence": "CC0-1.0",

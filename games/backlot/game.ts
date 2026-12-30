@@ -32,7 +32,7 @@ export default game({
     const wish = g.args.move ? d.where(g.args.move) : g.args.spot && all[g.args.spot] ? { spot: g.args.spot, scene: g.args.scene ? Math.max(0, all[g.args.spot]!.scenes.findIndex((x) => x.title.toLowerCase().includes(g.args.scene!.toLowerCase()))) : 0 } : null;
     if (wish) { const p = l.spots[wish.spot]!; d.only = wish.spot; g.player.walk({ at: p.view, facing: p.look }); eyes(g, p.view, p.look); if (g.args.move || g.args.scene) (d.programmes as Record<string, unknown>)[wish.spot] = { ...all[wish.spot]!, scenes: [all[wish.spot]!.scenes[wish.scene]!] }; }
     else g.player.walk({ at: from?.view ?? (g.args.only ? first.entry : l.start), facing: from?.look ?? (g.args.only ? first.facing : l.facing) });
-    if (l.sets.street && !g.args.empty && !d.only) { passers(g, l); d.most = 10; } // three of the twelve who may be about at once
+    if (l.sets.street && !g.args.empty && !d.only) { passers(g, l); d.most = 9; } // three on foot and one on a bicycle, of the thirteen who may be about at once
     for (const m of g.saved.get('tape', '').split(' ')) if (MOVES[m]) d.filmed.add(m);
     g.cam.held('hand'); g.cam.stamp('camcorder'); g.sound.ambience('amb_city_day');
     d.on = (what, live, moves) => { if (what === 'action') s.slate = { title: live.take.scene.title, code: live.take.scene.code ?? '', take: live.take.n }; if (what === 'taken') taken(g, s, moves); };

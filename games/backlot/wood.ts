@@ -5,7 +5,7 @@ import { barkMaterial, floorMaterial, leafMaterial, stoneMaterial } from 'gecam/
 import { fbm2, noise2, smooth } from 'gecam/place/nature/noise.ts';
 import { Palette } from 'gecam/place/nature/palette.ts';
 import { Planter } from 'gecam/place/nature/planter.ts';
-import { post, raysOnly } from 'gecam/place/nature/planting.ts';
+import { post } from 'gecam/place/nature/planting.ts';
 import { fern, log, rock, stump } from 'gecam/place/nature/plants.ts';
 import { abide } from 'gecam/place/nature/presence.ts';
 import { shadowTree, SPECIES, type Species, YOUNG } from 'gecam/place/nature/trees.ts';
@@ -38,16 +38,11 @@ export function* wood(k: Kit): Generator<void, void, void> {
   asphalt(k, -40, -58, X0, -23); asphalt(k, X1, -58, -2, -23); asphalt(k, X0, -58, X1, Z0); asphalt(k, X0, Z1, X1, -23); yield* k.flush(); yield* outside(k); yield* k.flush();
   k.inside(); k.indoors = true; yield* hall(k); yield* k.flush(); backdrop(k); yield* k.flush(); const fire = yield* set(k); yield* k.flush(); aisle(k); yield* k.flush(); spots(k); k.inside(false); k.indoors = false; yield* k.flush(); watch(k, fire);
 }
-/**
- * Inside there is mist, outside there is none; and nobody who cannot see it pays for a wood.
- * Mist is lit in cells as long as a tenth of their distance: at the far end of the hall they reach through the wall into full sun, and the wall would glow. So as long as somebody is inside a jacket of black boards,
- * seen by rays of light and by nobody else, stands round the hall and keeps the day off its walls.
- */
+/** Inside there is mist, outside there is none; and nobody who cannot see it pays for a wood. */
 function watch(k: Kit, fire: { rate: number }): void {
-  const jacket = new THREE.Group(), black = new THREE.MeshBasicMaterial({ color: 0 }), OUT = 5; for (const [w, h, d, x, y, z] of [[0.1, 16, Z1 - Z0 + OUT, X0 - OUT, 7, (Z0 + Z1 - OUT) / 2], [0.1, 16, Z1 - Z0 + OUT, X1 + OUT, 7, (Z0 + Z1 - OUT) / 2], [X1 - X0 + 2 * OUT, 16, 0.1, (X0 + X1) / 2, 7, Z0 - OUT], [X1 - X0 + 2 * OUT, 0.1, Z1 - Z0 + OUT, (X0 + X1) / 2, 15, (Z0 + Z1 - OUT) / 2], [OUT, 16, 0.1, X0 - OUT / 2, 7, Z1 - 0.05], [OUT, 16, 0.1, X1 + OUT / 2, 7, Z1 - 0.05], [DOOR - 4 - X0 + OUT, 16, 0.1, (X0 - OUT + DOOR - 4) / 2, 7, Z1 + 2.2] /* before the front, as far as the door: what it shades out there nobody sees from in here */] as const) { const m = raysOnly(new THREE.Mesh(new THREE.BoxGeometry(w, h, d), black)); m.position.set(x, y, z); jacket.add(m); } jacket.name = 'jacket of stage 3'; jacket.visible = false; k.root.add(jacket);
   const { g } = k, was = { haze: g.sky.haze, tint: g.sky.hazeTint }, air = (g.engine as unknown as { air?: { height: number; base: number } }).air, keep = air ? { height: air.height, base: air.base } : null; let mist = 0;
   g.engine.use('stage 3', { step(dt: number) {
-    const p = g.cam.position, inside = p.x > X0 && p.x < X1 && p.z > Z0 && p.z < Z1, near = inside || (p.z >= Z1 && p.z < -4 && p.x > -30 && p.x < 6) || (p.x < X0 && p.x > X0 - 1); k.inner.visible = near; jacket.visible = inside; fire.rate = near ? 1 : 0;
+    const p = g.cam.position, inside = p.x > X0 && p.x < X1 && p.z > Z0 && p.z < Z1, near = inside || (p.z >= Z1 && p.z < -4 && p.x > -30 && p.x < 6) || (p.x < X0 && p.x > X0 - 1); k.inner.visible = near; fire.rate = near ? 1 : 0;
     // Mist is everywhere or nowhere: near the big door there is next to none, or all the lot would lie in fog for whoever looks out.
     const want = !inside ? 0 : p.z < CLOTH ? 1 : Math.min(1, Math.max(0.15, (DOOR - 3 - p.x) / 4)); if (mist === want) return; mist += Math.max(-dt * 2.5, Math.min(dt * 1.6, want - mist)); if (Math.abs(want - mist) < 0.002) mist = want; g.sky.haze = was.haze + 0.0105 * mist; g.sky.hazeTint = mist ? '#cfdcf2' : was.tint; if (air && keep) { air.height = mist ? 4.5 : keep.height; air.base = mist ? 0.2 : keep.base; }
   } }, 5.22);

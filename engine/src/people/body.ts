@@ -185,6 +185,7 @@ export class Body {
   mood: Mood = 'calm';
   /** In the middle of a roll or a somersault: the ground does not lay him flat. */ rolls = false;
   private readonly rest = resting(); private rolled = 0;
+  /** What his face says for now, whatever he feels. */ looks: Mood | null = null;
   /** Extra bend of the trunk, radians: forward, to the left, turned to the left. Set by the person for leaning out and flinching. */
   lean: [number, number, number] = [0, 0, 0];
   handsUp = 0;
@@ -390,7 +391,7 @@ export class Body {
     this.recoil *= Math.exp(-dt * 13);
     for (let i = 0; i < 6; i++) { const k = this.struck[i] * (1 - Math.exp(-dt * 26)); this.struck[i] -= k; this.flinch[i] = clamp(this.flinch[i] * Math.exp(-dt * (i < 3 ? 5.5 : 7)) + k, -0.9, 0.9); }
     this.occupied(); this.stance.mood = this.mood; { const m = MOOD_POSE[this.mood], k = this.fresh ? 1 : ease(5, dt); for (let i = 0; i < 3; i++) this.bearing[i]! += (m[i]! - this.bearing[i]!) * k; } this.stance.step(dt);
-    this.face.mood = this.mood;
+    this.face.mood = this.looks ?? this.mood;
     this.face.step(dt, !this.dead);
     // Feet that must follow along even when nobody films.
     void this.turning;

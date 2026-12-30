@@ -25,17 +25,17 @@ const FULL = (h: Held): boolean => h.kind === 'cup';
 const HOLLOW = [-0.085, -0.036, 0.005] as const;
 const m1 = new Matrix4(), m2 = new Matrix4(), v = new Vector3(), u = new Vector3(), w3 = new Vector3(), f3 = new Vector3(), one = new Vector3(1, 1, 1), q1 = new Quaternion(), q2 = new Quaternion(), T = new Quaternion(), P = new Vector3(), G = new Vector3(), a3 = new Float64Array(3), at3 = new Float64Array(3), t4 = new Float64Array(4), none = new Float64Array(3), down = new Float64Array(3), f64 = new Float64Array(3), p64 = new Float64Array(3), spot = laid(), theirsAt = hold(), UP = new Vector3(0, 1, 0), way = new Float64Array(3), box = new Box3();
 /** A named place on what is held, seen from the hand's joint. */
-function marked(h: Held, name: string, out: Vector3): boolean {
+export function marked(h: Held, name: string, out: Vector3): boolean {
   const e = h.object.getObjectByName(name); if (!e) return false; m1.identity(); for (let o: Object3D | null = e; o && o !== h.object; o = o.parent) { o.updateMatrix(); m1.premultiply(o.matrix); } out.setFromMatrixPosition(m1).multiply(h.object.scale).applyQuaternion(h.object.quaternion).add(h.object.position); return true;
 }
 /** How its handle is turned in the hand: +Z to the end that works, +Y to the thumb's side, seen from the hand's joint. */
-function axes(h: Held, out: Quaternion): void { const e = h.object.getObjectByName('grip'); out.identity(); for (let o: Object3D | null = e ?? null; o && o !== h.object; o = o.parent) out.premultiply(o.quaternion); out.premultiply(h.object.quaternion); }
+export function axes(h: Held, out: Quaternion): void { const e = h.object.getObjectByName('grip'); out.identity(); for (let o: Object3D | null = e ?? null; o && o !== h.object; o = o.parent) out.premultiply(o.quaternion); out.premultiply(h.object.quaternion); }
 /** Of a receiver the end at the thumb goes to the ear, whatever it is called. (In both hands the thumb is on the side of +Z.) */
 function endOf(h: Held, name: string): string { if (name !== 'ear' && name !== 'mouth') return name; const a = new Vector3(), c = new Vector3(); return marked(h, 'ear', a) && marked(h, 'mouth', c) && c.z > a.z ? (name === 'ear' ? 'mouth' : 'ear') : name; }
 /** Which way such a place looks (its +Z), seen from the hand's joint. */
 function facing(h: Held, name: string, out: Vector3): boolean { const e = h.object.getObjectByName(name); if (!e) return false; q2.identity(); for (let o: Object3D | null = e; o && o !== h.object; o = o.parent) q2.premultiply(o.quaternion); out.set(0, 0, 1).applyQuaternion(q2).applyQuaternion(h.object.quaternion); return true; }
 /** What is taken or put down at a moment of the movement; or put away for good (into a pocket), or on his head. */
-export interface Moment { readonly at: number; readonly hand: Side; readonly does: 'takes' | 'lays' | 'pockets' | 'wears' | 'hangs'; done?: boolean; /** Where the thing stands before or afterwards, in the world, and what it hangs under. */ to?: { m: Matrix4; under: Object3D | null }; /** How it lies in the hand that takes it or lets go of it, seen from the hand's joint. */ lies?: Matrix4 }
+export interface Moment { readonly at: number; readonly hand: Side; readonly does: 'takes' | 'lays' | 'pockets' | 'wears' | 'hangs' | 'drops'; done?: boolean; /** Where the thing stands before or afterwards, in the world, and what it hangs under. */ to?: { m: Matrix4; under: Object3D | null }; /** How it lies in the hand that takes it or lets go of it, seen from the hand's joint. */ lies?: Matrix4 }
 /** What the person has to do for it: this file knows nothing of the world. */
 export interface Keeper {
   /** The thing that is to be taken. */ thing(): Object3D | null;
@@ -43,6 +43,7 @@ export interface Keeper {
   take(o: Object3D, hand: Side): void;
   /** Lets go of what is in the hand: it hangs in the scene from now on. */ leave(hand: Side): Object3D | null;
   /** It is gone: in his pocket, in the bin. */ gone(hand: Side): void;
+  /** It falls to the ground. */ falls(hand: Side): void;
   /** What he wears on his head from now on; without anything: takes it off again and gives it back. */ worn(o: Object3D | null): Object3D | null;
   /** Where a thing comes to stand that is put down here: the place that was named, or what is under it. */ rests(o: Object3D, near: Vector3, yaw: number): Matrix4;
 }
@@ -55,7 +56,7 @@ export class InHand implements Worker {
   /** Its clock. False when nothing of it is left. */
   step(dt: number): boolean {
     this.here = Math.min(1, this.here + dt / 0.3); if (this.leaving) this.gone = Math.max(0, this.gone - dt / 0.16); /* before the recording itself fades: else the elbow does not know where to go */
-    for (const m of this.moments) if (!m.done && !this.leaving && this.layer.t >= m.at) { if (m.does === 'takes') this.takes(m); else if (m.does === 'pockets') this.keeper.gone(m.hand); else if (m.does === 'hangs') { const h = this.body.held[m.hand]?.object; h?.updateWorldMatrix(true, false); const at = h?.matrixWorld.clone(), o = this.keeper.leave(m.hand); if (o && at) { at.decompose(o.position, o.quaternion, o.scale); o.updateMatrixWorld(true); } } else if (m.does === 'wears') this.keeper.worn(this.body.held[m.hand]?.object ?? null); else this.lays(m); m.done = true; }
+    for (const m of this.moments) if (!m.done && !this.leaving && this.layer.t >= m.at) { if (m.does === 'takes') this.takes(m); else if (m.does === 'pockets') this.keeper.gone(m.hand); else if (m.does === 'drops') this.keeper.falls(m.hand); else if (m.does === 'hangs') { const h = this.body.held[m.hand]?.object; h?.updateWorldMatrix(true, false); const at = h?.matrixWorld.clone(), o = this.keeper.leave(m.hand); if (o && at) { at.decompose(o.position, o.quaternion, o.scale); o.updateMatrixWorld(true); } } else if (m.does === 'wears') this.keeper.worn(this.body.held[m.hand]?.object ?? null); else this.lays(m); m.done = true; }
     for (let i = this.glides.length - 1; i >= 0; i--) { const g = this.glides[i]!, mine = !g.hand || this.body.held[g.hand]?.object === g.o; g.t = Math.min(1, g.t + dt / GLIDE); if (mine) this.put(g, g.t); if (g.t >= 1 || !mine) this.glides.splice(i, 1); }
     return this.gone > 0 || this.glides.length > 0 || this.bends.left.w > 0.01 || this.bends.right.w > 0.01; // until his back is up again
   }

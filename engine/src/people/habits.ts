@@ -74,18 +74,18 @@ const SHUT = /swat|soldier|racing|firefighter|lumberjack/, HAT = /police_(patrol
 const SMALL_THINGS: Record<string, Record<string, number>> = {
   calm: { touch_face: 10, sigh: 6, look_at_watch: 6, rub_neck: 5, scuff_ground: 5, scratch_belly: 4, straighten_tie: 4, push_up_glasses: 8, check_nails: 3, rub_chin: 3, roll_neck: 3, swing_foot: 3, wipe_nose: 3, hitch_trousers: 3, tug_cuffs: 3, look_up: 2, rub_hands: 2, dust_off: 2, cough: 2, yawn: 2, shake_leg: 1, stretch_arms: 1 },
   tired: { yawn: 20, sigh: 10, touch_face: 10, rub_neck: 6, roll_neck: 5, stretch_arms: 5, look_at_watch: 4, wipe_nose: 2 },
-  sad: { sigh: 15, hang_head: 10, touch_face: 8, wipe_nose: 5, rub_neck: 4, wipe_tears: 4 },
+  sad: { sigh: 15, hang_head: 10, touch_face: 8, wipe_nose: 5, rub_neck: 4, wipe_tears: 4, twist_ring: 4 },
   angry: { tap_foot: 8, look_at_watch: 8, crack_knuckles: 5, sigh: 4, touch_face: 3, rub_neck: 3, straighten_tie: 3 },
-  scared: { look_over_shoulder: 15, bite_nails: 10, wring_hands: 10, touch_face: 3, look_at_watch: 2 },
+  scared: { look_over_shoulder: 15, bite_nails: 10, wring_hands: 10, twist_ring: 7, touch_face: 3, look_at_watch: 2 },
 };
 /** Who does it at all. */
 const ONLY: Record<string, (q: Idler) => boolean> = {
-  touch_face: (q) => !HAT.test(q.id), straighten_tie: (q) => TIE.test(q.id), tug_cuffs: (q) => CUFFS.test(q.id), turn_up_collar: (q) => COLLAR.test(q.id), push_up_glasses: (q) => GLASSES.test(q.id), hitch_trousers: (q) => SLIPS.test(q.id), scratch_belly: (q) => BELLY.test(q.id), look_at_watch: (q) => !q.child, rub_chin: (q) => !q.child, crack_knuckles: (q) => !q.child,
+  touch_face: (q) => !HAT.test(q.id), straighten_tie: (q) => TIE.test(q.id), tug_cuffs: (q) => CUFFS.test(q.id), turn_up_collar: (q) => COLLAR.test(q.id), push_up_glasses: (q) => GLASSES.test(q.id), hitch_trousers: (q) => SLIPS.test(q.id), scratch_belly: (q) => BELLY.test(q.id), look_at_watch: (q) => !q.child, rub_chin: (q) => !q.child, crack_knuckles: (q) => !q.child, twist_ring: (q) => !q.child && !SHUT.test(q.id),
 };
 /** What goes to the face or the head: nothing for a helmet. */
 const FACE = new Set(['touch_face', 'rub_face', 'scratch_ear', 'scratch_head', 'rub_neck', 'wipe_nose', 'wipe_brow', 'wipe_tears', 'rub_chin', 'bite_nails', 'cough', 'yawn', 'shade_eyes', 'push_up_glasses', 'blow_on_hands']);
 /** What leaves the hands alone, for whoever has them full; and for how long he does what would go on for ever. */
-const HANDS_FREE = new Set(['sigh', 'look_up', 'scuff_ground', 'swing_foot', 'roll_neck', 'shake_leg', 'look_over_shoulder', 'hang_head']), LONG: Record<string, readonly [number, number]> = { rub_chin: [4, 8], bite_nails: [5, 9], wring_hands: [5, 9], blow_on_hands: [5, 9], look_up: [3, 5], shade_eyes: [3, 6], tap_foot: [4, 7], hang_head: [6, 12] };
+const HANDS_FREE = new Set(['sigh', 'look_up', 'scuff_ground', 'swing_foot', 'roll_neck', 'shake_leg', 'look_over_shoulder', 'hang_head']), LONG: Record<string, readonly [number, number]> = { rub_chin: [4, 8], bite_nails: [5, 9], wring_hands: [5, 9], twist_ring: [5, 11], blow_on_hands: [5, 9], look_up: [3, 5], shade_eyes: [3, 6], tap_foot: [4, 7], hang_head: [6, 12] };
 /** What each of them did by himself of late, and when; and what a yawn next to him will make him do soon. */
 const lately = new WeakMap<Person, { did: string[]; at: number; next?: { act: string; at: number } }>();
 /** Are the recordings of an act in this page? */

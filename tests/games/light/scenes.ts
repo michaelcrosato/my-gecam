@@ -43,6 +43,12 @@ export const SCENES: Record<string, S> = {
     g.cam.tripod([0, 1.7, 4], [0, 1.6, -4]);
   },
   // See-through things in front of a wall at several distances: sticker, blood stain, window tint.
+  /** Mist in full sun. A hall of boards 4 cm thick stands in it, unless `how` is 'open'; the camera walks towards the wall that has the sun behind it, `pace` metres a second. */
+  mist(g, THREE) {
+    const m = std(THREE, 0xa8a498), w = (sx: number, sy: number, sz: number, x: number, y: number, z: number) => g.world.add(new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), m), { at: [x, y, z] });
+    g.sky.weather = 'clear'; g.sky.time = '1991-06-21 12:30'; g.sky.haze = 0.03; w(200, 0.2, 200, 0, -0.1, 0); if (g.args.how !== 'open') { w(20, 0.04, 20, 0, 5, 0); for (const s of [-10, 10]) { w(20, 5, 0.04, 0, 2.5, s); w(0.04, 5, 20, s, 2.5, 0); } }
+    const pace = +(g.args.pace ?? 0), stand = (z: number): void => { g.cam.tripod([0, 1.6, z], [0, 2.2, z + 10]); }; stand(-6); if (pace) return () => stand(-6 + pace * g.time);
+  },
   sticker(g, THREE) {
     room(g, THREE); g.light.lamp({ kind: 'bulb', lm: 6000, kelvin: 5000, radius: 0.08, at: [0, 3.4, 1.5] });
     [0.002, 0.01, 0.03, 0.1, 0.25].forEach((d, i) => { const m = new THREE.MeshStandardMaterial({ color: 0xc01010, transparent: true, opacity: 0.95, roughness: 0.8 }); g.world.add(new THREE.Mesh(new THREE.PlaneGeometry(0.7, 0.7), m), { at: [-2 + i * 1, 2.2, -4 + d], solid: false }); });

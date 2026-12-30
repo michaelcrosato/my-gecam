@@ -121,10 +121,10 @@ export class Stance {
     if (at) { this.place.left = this.next.left; this.place.right = this.next.right; this.held.left = this.place.left ? 1 : 0; this.held.right = this.place.right ? 1 : 0; this.fold = a === 'folded' ? 1 : 0; }
   }
   private next: { left: Rest | 'arm' | null; right: Rest | 'arm' | null } = { left: null, right: null };
-  /** Leans on something from now on, or stands free again. `at`: is there already, for whoever is found so. */
-  against(s: Support | null, at = false): void {
+  /** Leans on something from now on, or stands free again. `at`: is there already, for whoever is found so. `foot`: one foot against the wall too, unless he is too old for that or wears a skirt. */
+  against(s: Support | null, at = false, foot = false): void {
     if (!s) { this.propped = false; return; } const r = this.r, nimble = this.p.age < 55 && !this.p.child, skirt = NO_POCKETS.test(this.p.id); this.prop = s; this.propped = true; if (at) this.propW = 1;
-    this.legs = s.side ? (r.chance(nimble ? 0.65 : 0.25) ? 'crossed' : 'flat') : s.edge === null && r.chance(nimble && !skirt ? 0.42 : 0.06) ? 'up' : r.chance(nimble ? 0.4 : 0.15) ? 'crossed' : 'flat'; this.grips = s.edge !== null && !s.side && r.chance(0.4);
+    this.legs = s.side ? (r.chance(nimble ? 0.65 : 0.25) ? 'crossed' : 'flat') : s.edge === null && r.chance(nimble && !skirt ? (foot ? 1 : 0.42) : 0.06) ? 'up' : r.chance(nimble ? 0.4 : 0.15) ? 'crossed' : 'flat'; this.grips = s.edge !== null && !s.side && r.chance(0.4);
     if (s.side) this.leg = s.side; this.lean = r.range(0.7, 1); if (!this.wish) this.take(this.grips ? 'hang' : draw(r, habits(this.p, this.mood, s)), at);
   }
   get leaning(): number { return this.propW; }

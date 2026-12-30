@@ -74,7 +74,7 @@
 {"name":"dance_alone","set":"cmu","file":"113_04","from":0,"to":7.17,"root":"path","standAt":[7.39,7.99]},
 {"name":"dance_click_heels","set":"cmu","file":"142_20","from":1.5,"to":5.1,"root":"path","standAt":[1.13,1.53]},
 {"name":"dance_tada","set":"cmu","file":"120_17","from":1.45,"to":9.61,"root":"path","standAt":[1.02,1.62]},
-{"name":"dance_breakdance_fall","set":"cmu","file":"85_15","from":1.4,"to":10.29,"root":"path","standAt":[0.89,1.49]},
+{"name":"dance_breakdance_fall","set":"cmu","file":"85_15","from":1.4,"to":10.29,"root":"path","standAt":[0.89,1.49],"smooth":0.045},
 {"name":"dance_breakdance","set":"cmu","file":"85_04","from":2.33,"to":9.62,"root":"path","standAt":[1.9,2.3]},
 {"name":"dance_ballerina","set":"cmu","file":"55_20","from":2.61,"to":16.0,"root":"path"},
 {"name":"dance_pay","set":"cmu","file":"79_16","from":1.7,"to":11.4,"root":"path","grip":{"left":"hold","right":"hold"}},

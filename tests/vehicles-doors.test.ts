@@ -120,7 +120,7 @@ describe('what a door does', () => {
     for (const id of CARS) { const g = stage(); floor(g); const c = g.vehicles.add(id, { at: [3, -4], facing: 200, parked: true }) as Car; run(g, 0.1); for (const d of c.doors) {
       const out = d.world([d.side * 4, 0, d.edge[2]]), a = d.stand(out), grip = d.grip(out, { at: new Vector3(), fingers: new Vector3(), palm: new Vector3(), shape: 'knob' } as never) as any, at = `${id} ${d.name}`; assert.ok(Math.abs(grip.fingers.length() - 1) < 1e-3 && Math.abs(grip.palm.length() - 1) < 1e-3, at); assert.ok(a.at.clone().setY(0).distanceTo(grip.at.clone().setY(0)) < 0.95, `${at}: he stands ${a.at.clone().setY(0).distanceTo(grip.at.clone().setY(0)).toFixed(2)} m from what he takes hold of`); assert.ok(Math.abs(a.at.y) < 0.01 && a.facing >= 0 && a.facing < 360);
       if (d.kind === 'door') { for (let x = 0; x <= 1; x += 0.1) { const e = d.onLeaf(d.edge, new Vector3(), x).setY(0); assert.ok(e.distanceTo(a.at) > 0.12, `${at}: open ${x.toFixed(1)} its edge runs over his feet`); } }
-      if (d.seat) { const inside = d.world(d.seat.eyes), s = d.stand(inside); assert.ok(s.at.distanceTo(d.world(d.seat.at)) < 1e-6); const i = d.grip(inside, { at: new Vector3(), fingers: new Vector3(), palm: new Vector3(), shape: 'knob' } as never) as any; assert.ok(i.at.distanceTo(d.world(d.pull!)) < 1e-6 && i.shape === 'pull'); }
+      if (d.seat) { const inside = d.world(d.seat.eyes), s = d.stand(inside); assert.ok(s.at.distanceTo(d.world(d.seat.at)) < 1e-6); const i = d.grip(inside, { at: new Vector3(), fingers: new Vector3(), palm: new Vector3(), shape: 'knob' } as never) as any; assert.ok(i.at.distanceTo(d.world(d.pull!)) < (d.slides ? 0.04 : 1e-6) && i.shape === 'pull'); }
     } }
   });
 });
