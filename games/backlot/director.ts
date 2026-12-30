@@ -52,7 +52,7 @@ export class Take {
   /** Whoever has nothing to do in this scene watches from the side, where he is in nobody's way and not before the visitor's lens. */
   private aside(i: number): { at: THREE.Vector3; facing: number } {
     const old = this.asides[i]; if (old) return old; const { at, view } = this.spot, w = this.g.world, ux = at.x - view.x, uz = at.z - view.z, l = Math.hypot(ux, uz) || 1, from = new THREE.Vector3(at.x, at.y + 1, at.z), to = new THREE.Vector3(); let best: THREE.Vector3 | null = null;
-    for (const wide of [0.85, 0]) for (const far of [2.3, 2.9, 1.8, 3.6, 1.4]) for (const side of i % 2 ? [1, -1] : [-1, 1]) for (const back of [0.5, 0, 1.1, -0.6]) { if (best || Math.atan2(far, l + back) < wide) continue; /* out of the picture altogether, if there is room */ to.set(at.x - (uz / l) * side * (far + (i > 2 ? 0.8 : 0)) + (ux / l) * back, at.y, at.z + (ux / l) * side * (far + (i > 2 ? 0.8 : 0)) + (uz / l) * back); const g = w.ground(to.x, to.z, at.y + 0.5); if (best || g.none || Math.abs(g.y - at.y) > 0.25 || this.asides.some((q) => q && q.at.distanceTo(to) < 0.8)) continue; if (w.sees(from, to.clone().setY(g.y + 1)) && !w.ray(to.clone().setY(g.y + 1.5), new THREE.Vector3(0, -1, 0), 1.2, { people: false })) best = to.clone().setY(g.y); }
+    for (const wide of [0.85, 0.54 /* the camcorder sees 25 degrees to either side, and he is as wide as he is */, 0]) for (const far of [2.3, 2.9, 1.8, 3.6, 1.4, 4.4, 5.3]) for (const side of i % 2 ? [1, -1] : [-1, 1]) for (const back of [0.5, 0, 1.1, -0.6]) { if (best || Math.atan2(far, l + back) < wide) continue; /* out of the picture altogether, if there is room */ to.set(at.x - (uz / l) * side * (far + (i > 2 ? 0.8 : 0)) + (ux / l) * back, at.y, at.z + (ux / l) * side * (far + (i > 2 ? 0.8 : 0)) + (uz / l) * back); const g = w.ground(to.x, to.z, at.y + 0.5); if (best || g.none || Math.abs(g.y - at.y) > 0.25 || this.asides.some((q) => q && q.at.distanceTo(to) < 0.8)) continue; if (w.sees(from, to.clone().setY(g.y + 1)) && !w.ray(to.clone().setY(g.y + 1.5), new THREE.Vector3(0, -1, 0), 1.2, { people: false })) best = to.clone().setY(g.y); }
     const p = best ?? this.at(i % 2 ? 1.4 : -1.4, -0.6); return (this.asides[i] = { at: p, facing: (Math.atan2(at.x - p.x, -(at.z - p.z)) * 180) / Math.PI });
   }
   /** A thing of the library for this spot; it is taken away with it. */
@@ -83,6 +83,8 @@ export class Live {
   constructor(take: Take) { this.take = take; }
 }
 
+/** The ape was made for lamplight and is nearly black in the shade of a building: here his pelt is dyed a lighter brown. */
+const PELT = new THREE.Vector4(3.4, 2.5, 1.75, 0.8);
 /**
  * Runs the lot: puts people onto their marks where nobody sees it, lets the spots near the visitor play, take after take and scene after scene, sends everybody back to one, and does what he asks for: once more, slower, the next one, somebody else, another mood.
  * No more than a dozen real people are there at a time; spots he cannot see are empty.
@@ -117,7 +119,7 @@ export class Director {
   /** Brings the people of a spot onto their marks. */
   dress(key: string): Live {
     const s = this.lot.spots[key]!, p = this.programmes[key]!, ids = this.casts.get(key) ?? p.cast, all: Person[] = ids.map(() => null as any), t = new Take(this.g, this.lot, s, p, all), l = new Live(t); l.born = this.g.time; l.at = this.wish.get(key) ?? 0; t.scene = p.scenes[l.at % p.scenes.length]!; t.mood = this.moods.get(key) ?? 'calm';
-    ids.forEach((id, i) => { const m = t.mark(i); all[i] = this.g.people.add(id as any, { at: m.at, facing: m.facing, voice: voiceOf(p.cast[i]!) } as any); }); /* whoever stands in for somebody has the voice of the part */ this.live.set(key, l); t.scene.ready?.(t); return l;
+    ids.forEach((id, i) => { const m = t.mark(i); all[i] = this.g.people.add(id as any, { at: m.at, facing: m.facing, voice: voiceOf(p.cast[i]!) } as any); if (id === 'creature_ape') (all[i] as any).object.traverse((o: THREE.Object3D) => { o.userData.hair = PELT; }); }); /* whoever stands in for somebody has the voice of the part */ this.live.set(key, l); t.scene.ready?.(t); return l;
   }
   /** Sends them home. */
   strike(key: string): void { const l = this.live.get(key); if (!l) return; l.token++; this.wish.set(key, l.at); this.live.delete(key); for (const p of l.take.all) { (p as any).ride?.(null, 'driver', { climbs: false }); p.remove(); } for (const o of l.take.things) this.g.world.remove(o); if (this.current === l) this.current = null; }

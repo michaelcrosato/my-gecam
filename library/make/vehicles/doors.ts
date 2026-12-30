@@ -1,6 +1,6 @@
 // Finds out what opens on every vehicle: which of its triangles go along with a door, the lid of the boot or the bonnet, the line each turns about, and what somebody who gets in has to know: handle, sill, roof, seat, floor.
 // The models of D. Zhabotinsky come with doors, lids and engines as things of their own. pack.mjs has melted them into one, triangle by triangle, and here each is found again by its place.
-//   node library/make/vehicles/doors.ts [ids]        Run after pack.mjs.
+//   node library/make/vehicles/doors.ts [--windows] [ids]        Run after pack.mjs. --windows: measures only the windows in the doors anew.
 // VEHICLE_WORK as for make.sh: the downloads lie there. Without them whose each triangle is stays as it is written, and only the measures are taken anew.
 // Writes data.doors (engine/src/vehicles/doors.ts, `DoorsData`): metres in the space of the vehicle, nose towards -z, ground at y 0.
 import fs from 'node:fs'; import path from 'node:path'; import { type BufferGeometry, Vector3 } from 'three/webgpu';
@@ -10,7 +10,7 @@ import type { DoorsData, GapData, LeafData, P3 } from '../../../engine/src/vehic
 import type { Ink, Inks } from '../../../engine/src/vehicles/fittings.ts';
 import { Leaves, runsOf } from '../../../engine/src/vehicles/leaves.ts';
 import { TriMesh } from '../../../engine/src/world/trimesh.ts';
-import { index, shapes } from './models.ts';
+import { index, shapes, solid } from './models.ts';
 
 const clamp = (x: number, a: number, b: number): number => Math.max(a, Math.min(b, x)), ROOT = path.resolve(import.meta.dirname, '../../..'), WORK = process.env.VEHICLE_WORK ?? path.join(ROOT, '.cache/vehicles'), only = process.argv.slice(2), mm = (x: number): number => Math.round(x * 1000) / 1000, m3 = (p: readonly number[]): P3 => [mm(p[0]!), mm(p[1]!), mm(p[2]!)];
 /** Which download each is made from (sources.json). */
@@ -220,7 +220,7 @@ function measure(id: string, lib: Map<string, BufferGeometry>, names: LeafData['
     let ry = 9, rx = 0; const zr = clamp(seats ? seats.at[2] - 0.08 : (o0 + o1) / 2, o0 + 0.15, o1 - 0.15); for (let x = Math.abs(hx) + 0.05; x > Math.abs(hx) - 0.36; x -= 0.01) if (body.ray(s * x, handle[1] + 0.3, zr, 0, 1, 0, 1.6, hit) && handle[1] + 0.3 + hit.t < ry) { ry = handle[1] + 0.3 + hit.t; rx = s * x; }
     const leaf: LeafData = { name, ...(id.startsWith('police') && name.startsWith('back') && { kept: true }), hinge: [m3([hx, y0, hz]), m3([hx, y1, hz])], swing: 68, edge: m3([s * (far(skin) - 0.01), handle[1], z1]), handle, pull, sill, roof: [mm(ry), mm(rx)], ...(foothold && { foothold }), ...(way.floor > 0.55 && { way: mm(best!.z) }) };
     if (slides) { leaf.hinge = [m3([s * far(skin), handle[1], (z0 + z1) / 2]), m3([s * (far(skin) + 0.075), handle[1], (z0 + z1) / 2 + (z1 - z0) * 0.86])]; leaf.swing = mm((z1 - z0) * 0.86); leaf.slides = true; leaf.edge = m3([s * (far(skin) - 0.01), handle[1], z0]); }
-    if (seats) leaf.seat = seats; if (cut) Object.assign(leaf, cut.lines[name]); Object.assign(leaf, BY_HAND[id]?.[name]); out.push(leaf);
+    if (seats) leaf.seat = name === 'passenger' ? { ...seats, top: topOf(inner, seats) } : seats; if (cut) Object.assign(leaf, cut.lines[name]); Object.assign(leaf, BY_HAND[id]?.[name]); out.push(leaf);
   }
   for (const [a, b] of [['driver', 'passenger'], ['back_left', 'back_right']] as const) { const p = out.find((l) => l.name === a), q = out.find((l) => l.name === b); for (const [l, o] of [[p, q], [q, p]] as const) if (l && o?.foothold && !l.foothold) Object.assign(l, { foothold: [-o.foothold[0], o.foothold[1], o.foothold[2]], way: o.way }); } // both sides are alike
   // A lamp in the middle of the ceiling.
@@ -236,6 +236,12 @@ function seatOf(cabin: TriMesh, x: number, s: number, near: number | null, z0: n
   const floorAt = (z: number): number => (cabin.ray(x, y - 0.02, z, 0, -1, 0, 3, hit) ? y - 0.02 - hit.t : -9), low = [0.08, 0.12, 0.16, 0.2, 0.24].map((d) => floorAt(front - d)).sort((p, q) => p - q), fy = low[2]!; let fz = front - 0.3; while (fz < front - 0.1 && Math.abs(floorAt(fz) - fy) > 0.04) fz += 0.01; const eyes = near === null ? m3(hold ? [x, y + 0.82, zs + 0.03] /* on a bench one sits upright */ : [x, y + 0.66, zs - 0.02]) : m3([x, eye[1]!, eye[2]!]);
   return { at: m3([x, h, zs]), front: mm(front), back: mm(b0), outer: mm(s * outer), lean: mm(Math.round(lean)), feet: [m3([x - 0.1, fy, fz]), m3([x + 0.1, fy, fz])], eyes };
 }
+/** The upper edge of a backrest, beside the headrest and on the side of the driver: where his arm lies while he drives backwards. */
+function topOf(cabin: TriMesh, q: NonNullable<LeafData['seat']>): P3 {
+  const s = Math.sign(q.at[0]), y0 = q.at[1] + 0.8; for (let d = 0.22; d > 0.1; d -= 0.01) { // from its edge inwards: narrow ones have none so far out, and further in there is the headrest
+    const x = q.at[0] - s * d, line: [number, number][] = []; for (let z = q.back; z < q.back + 0.3; z += 0.01) if (cabin.ray(x, y0, z, 0, -1, 0, 1.2, hit)) line.push([z, y0 - hit.t]); const y = Math.max(...line.map((p) => p[1])), on = line.filter((p) => p[1] > y - 0.015); if (y > q.at[1] + 0.3) return m3([x + s * 0.02, y, (on[0]![0] + on[on.length - 1]![0]) / 2]);
+  } throw new Error('a front seat has no back');
+}
 /** Lids: hinged at the edge nearest to the windows, doors at the back at their outer edges, a tailgate below. */
 function lid(id: string, name: LeafData['name'], skin: Box, all: Box, list: readonly Piece[], D: any): LeafData {
   const [y0, y1, z0, z1] = [skin.lo[1]!, skin.hi[1]!, skin.lo[2]!, skin.hi[2]!], hinge = (y: number, z: number, half: number): LeafData['hinge'] => [m3([-half, y, z]), m3([half, y, z])], half = (skin.hi[0]! - skin.lo[0]!) / 2; let leaf: LeafData;
@@ -247,23 +253,32 @@ function lid(id: string, name: LeafData['name'], skin: Box, all: Box, list: read
   void all; void list; void D; return Object.assign(leaf, BY_HAND[id]?.[name]);
 }
 
-/** Both sides of an open vehicle, told for the left one. */
-const sides = (l: GapData): GapData[] => { const m = (p: P3): P3 => [-p[0], p[1], p[2]], s = l.seat, [y, x, inner, ...rest] = l.sill; return [l, { ...l, name: 'passenger', sill: [y, -x, -inner, ...rest], ...(l.roof && { roof: [l.roof[0], -l.roof[1]] as const }), seat: { ...s, at: m(s.at), outer: -s.outer, feet: [m(s.feet[1]), m(s.feet[0])], eyes: m(s.eyes) }, ...(l.hold && { hold: [m(l.hold[0]), m(l.hold[1])] as const }) }]; };
+/** Both sides of an open vehicle, told for the left one. `top`: the edge of the passenger's backrest, for the arm of the driver. */
+const sides = (l: GapData, top: P3): GapData[] => { const m = (p: P3): P3 => [-p[0], p[1], p[2]], s = l.seat, [y, x, inner, ...rest] = l.sill; return [l, { ...l, name: 'passenger', sill: [y, -x, -inner, ...rest], ...(l.roof && { roof: [l.roof[0], -l.roof[1]] as const }), seat: { ...s, at: m(s.at), outer: -s.outer, feet: [m(s.feet[1]), m(s.feet[0])], eyes: m(s.eyes), top }, ...(l.hold && { hold: [m(l.hold[0]), m(l.hold[1])] as const }) }]; };
 /** Where one gets into what has no doors: over the floor before the bench, a hand on the post of the roof or of the windscreen. The numbers are those of shapes.mjs. */
 const GAPS: Record<string, GapData[]> = {
-  golf_cart: sides({ name: 'driver', sill: [0.308, -0.583, -0.535, 0.306, -0.415, 0.128], roof: [1.8, -0.62], way: -0.16, seat: { at: [-0.275, 0.735, 0.47], front: 0.11, back: 0.68, outer: -0.548, lean: 11, feet: [[-0.375, 0.306, -0.18], [-0.175, 0.306, -0.2]], eyes: [-0.27, 1.55, 0.52] }, hold: [[-0.547, 0.9, -0.468], [-0.537, 1.75, -0.382]] }),
-  jeep_army: sides({ name: 'driver', sill: [0.72, -0.77, -0.73, 0.54, -0.15, 0.42], way: 0.04, seat: { at: [-0.35, 0.82, 0.44], front: 0.2, back: 0.61, outer: -0.6, lean: 19, feet: [[-0.45, 0.54, -0.1], [-0.25, 0.54, -0.1]], eyes: [-0.36, 1.42, 0.4] }, hold: [[-0.71, 1.06, -0.346], [-0.71, 1.54, -0.244]] }),
+  golf_cart: sides({ name: 'driver', sill: [0.308, -0.583, -0.535, 0.306, -0.415, 0.128], roof: [1.8, -0.62], way: -0.16, seat: { at: [-0.275, 0.735, 0.47], front: 0.11, back: 0.68, outer: -0.548, lean: 11, feet: [[-0.375, 0.306, -0.18], [-0.175, 0.306, -0.2]], eyes: [-0.27, 1.55, 0.52] }, hold: [[-0.547, 0.9, -0.468], [-0.537, 1.75, -0.382]] }, [0.085, 1.1, 0.755]),
+  jeep_army: sides({ name: 'driver', sill: [0.72, -0.77, -0.73, 0.54, -0.15, 0.42], way: 0.04, seat: { at: [-0.35, 0.82, 0.44], front: 0.2, back: 0.61, outer: -0.6, lean: 19, feet: [[-0.45, 0.54, -0.1], [-0.25, 0.54, -0.1]], eyes: [-0.36, 1.42, 0.4] }, hold: [[-0.71, 1.06, -0.346], [-0.71, 1.54, -0.244]] }, [0.16, 1.18, 0.725]),
 };
 /** On which nothing opens, and what a game is told that asks. */
 const NONE: Record<string, string> = {
   stock_car: 'its doors are welded shut, as on every stock car: one climbs in through the window', jeep_army: 'it has no doors: one steps in over its side', golf_cart: 'it has no doors: one steps in from the side', carrier_army: 'one gets in through its hatches and by the ramp at its back, and those stay shut',
   bus_city: 'its doors are part of its side and do not open', motorcycle: 'nothing opens on a motorcycle',
 };
-const all = only.length ? only : [...Object.keys(FROM), ...Object.keys(OWN), ...Object.keys(NONE)];
+/** The window in each door: height and x of the lower edge of its glass, which lies on the sill, and of the upper one, from which z to which it goes, and where a hand finds the roof above it: height and x, a palm in from its edge. */
+async function windows(id: string, lib: Map<string, BufferGeometry>, d: DoorsData): Promise<void> {
+  const L = new Leaves(lib, d, null), body = await solid(id); d.leaves.forEach((l, i) => {
+    if (!l.seat) return; const g = L.leaf('glass', i), P = g?.attributes.position, s = l.edge[0] < 0 ? -1 : 1; if (!g || !P) return; const at: number[][] = [...new Set(g.index!.array as Uint16Array)].map((v) => [Math.abs(P.getX(v)), P.getY(v), P.getZ(v)]), least = (k: number, of = at): number => Math.min(...of.map((q) => q[k]!)), most = (k: number, of = at): number => Math.max(...of.map((q) => q[k]!));
+    const y0 = least(1), y1 = most(1), x0 = most(0, at.filter((q) => q[1]! < y0 + 0.03)), x1 = least(0, at.filter((q) => q[1]! > y1 - 0.03)), z0 = least(2), z1 = most(2), z = z0 + (z1 - z0) * 0.7, high = (x: number): number => (body.ray(s * x, 4, z, 0, -1, 0, 4, hit) ? 4 - hit.t : 0); let x = x0 + 0.1; while (x > x1 - 0.2 && high(x) < y1 - 0.02) x -= 0.005;
+    l.pane = [y0, s * x0, y1, s * x1, z0, z1, high(x - 0.055), s * (x - 0.055)].map(mm) as unknown as LeafData['pane'];
+  });
+}
+const panes = only[0] === '--windows' /* only these, everything else stays as it is written */ && only.splice(0, 1).length > 0, all = only.length ? only : [...Object.keys(FROM), ...Object.keys(OWN), ...Object.keys(NONE)];
 for (const id of all) try {
+  if (panes) { const d = index[id].data.doors as DoorsData; if (d.leaves.length) await windows(id, await shapes(id), d); continue; }
   if (NONE[id]) { index[id].data.doors = { leaves: [], none: NONE[id], ...(GAPS[id] && { gaps: GAPS[id] }) }; continue; }
   const it = index[id], lib = await shapes(id), had = it.data.doors as DoorsData | undefined, made = OWN[id] && own(id, lib), now = made ?? (await sort(id, lib)) ?? (had && { names: had.leaves.map((l) => l.name), of: had.of! }); if (!now) { console.log(id, 'has neither a download nor an older entry'); continue; }
-  let d = measure(id, lib, now.names, now.of, made); if (made) d = measure(id, lib, now.names, now.of, made, d); /* once more, with the pillars and thresholds that only then can be put in */ it.data.doors = d;
+  let d = measure(id, lib, now.names, now.of, made); if (made) d = measure(id, lib, now.names, now.of, made, d); /* once more, with the pillars and thresholds that only then can be put in */ await windows(id, lib, d); it.data.doors = d;
   console.log(id, `lamp ${d.lamp}`); for (const l of d.leaves) console.log(`  ${l.name.padEnd(11)} hinge ${l.hinge.map((p) => p.join(' ')).join(' - ')}  swing ${l.swing}  edge ${l.edge.join(' ')}  handle ${l.handle.join(' ')}  pull ${l.pull?.join(' ') ?? '-'}  sill ${l.sill?.join(' ') ?? '-'}  roof ${l.roof?.join(' ') ?? '-'}${l.foothold ? `  foothold ${l.foothold.join(' ')} way ${l.way}` : ''}${l.seat ? `\n${' '.repeat(14)}seat ${l.seat.at.join(' ')} front ${l.seat.front} back ${l.seat.back} outer ${l.seat.outer} lean ${l.seat.lean} feet ${l.seat.feet.map((p) => p.join(' ')).join(' | ')} eyes ${l.seat.eyes.join(' ')}` : ''}`);
 } catch (e) { console.log(`${id}: FAILED`, (e as Error).stack); process.exitCode = 1; }
 fs.writeFileSync(path.join(ROOT, 'library/index/vehicles.json'), JSON.stringify(index, null, 1) + '\n');

@@ -3,7 +3,7 @@ import { Body } from '../../engine/src/people/body.ts';
 import { type Clip, readPack } from '../../engine/src/people/clips.ts';
 import type { Person } from '../../engine/src/people/index.ts';
 import { ACTS, type Move, MOVES } from '../../engine/src/people/moves/index.ts';
-import { J } from '../../engine/src/people/rig.ts';
+import { J, Skeleton80 } from '../../engine/src/people/rig.ts';
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
@@ -38,7 +38,7 @@ let asked: { b: Body; side: 'left' | 'right'; miss: number }[] | null = null; co
 export async function ready(list: readonly string[], o: { packs?: readonly string[]; who?: readonly string[] } = {}): Promise<Clip[]> {
   if (!clips.size) for (const id in index) if (index[id].kind === 'motions') clips.set(id, readPack(new Uint8Array(zlib.inflateRawSync(fs.readFileSync(path.join(LIB, index[id].files.data))))));
   const need = new Set([...(o.who ?? []), CASTING.joe!.id]); for (const n of list) for (const w of namesIn(codeOf(n))) if (CASTING[w]) need.add(CASTING[w]!.id); for (const id of need) if (index[id] && !bodies.has(id)) bodies.set(id, await read(id));
-  const cars = [...new Set(list.flatMap((n) => [(MOVES[n] as { car?: string }).car, /\bcar\b/.test(MOVES[n]!.needs ?? '') ? 'sedan_us' : undefined]))].filter((x): x is string => !!x); if (cars.length) await loadCars(cars);
+  const cars = [...new Set(list.flatMap((n) => [MOVES[n]!.car, /\bcar\b/.test(MOVES[n]!.needs ?? '') ? 'sedan_us' : undefined]))].filter((x): x is string => !!x); if (cars.length) await loadCars(cars);
   await loadThings(homely(list.flatMap((n) => [...namesIn(codeOf(n)), ...(MOVES[n]!.needs ?? '').split(' ')]))); await loadThings(thingsIn(list.map((n) => `${JSON.stringify(MOVES[n])} ${codeOf(n)}`).join(' '))); return (o.packs ?? []).flatMap((f) => readPack(new Uint8Array(fs.readFileSync(f))));
 }
 export function tried(tries: Record<string, Partial<Move>>): void { for (const [k, v] of Object.entries(tries)) { MOVES[k] = { set: 'going', about: '', ...v } as Move; if (!v.gait && !v.order && (v.m || v.keys || v.stance || v.at || v.duet)) ACTS[k] = MOVES[k]!; } }
@@ -49,9 +49,11 @@ export class Measure {
   private readonly g: any; private readonly people: readonly Person[]; private readonly P: Vector3[][][]; private readonly feet: { last: [Vector3, Vector3]; slid: number[] }[][]; private readonly rest: number[][][]; private readonly short = new Map<string, { n: number; least: number }>(); private n = 0; private readonly was: Vector3[] = []; private readonly fell = new Map<Person, number>();
   constructor(g: any, people: readonly Person[]) {
     this.g = g; this.people = people; const low = new Vector3(); this.P = people.map(() => Object.keys(JOINTS).map(() => [new Vector3(), new Vector3(), new Vector3()])); this.feet = people.map(() => SIDES.map(() => ({ last: [new Vector3(), new Vector3()] as [Vector3, Vector3], slid: [] as number[] })));
-    this.rest = people.map((p) => SIDES.map((s) => { const y = g.world.ground(p.position.x, p.position.z, p.position.y + 0.4)?.y ?? 0; return [p.body.jointAt(J[`${s}Foot`]!, low).y - y, p.body.jointAt(J[`${s}Toes`]!, low).y - y]; }));
+    // How high the joints of a foot are over the ground it stands on: as he stands there now, unless that foot is just in the air or he sits; then as in the pose he was built in, on his soles.
+    this.rest = people.map((p) => { const b = p.body as any, sk = new Skeleton80(b.proto.rest); for (let i = 0; i < sk.q.length; i++) sk.q[i] = i % 4 === 3 ? 1 : 0; sk.hips.fill(0); sk.solve(); return SIDES.map((s) => { const y = g.world.ground(p.position.x, p.position.z, p.position.y + 0.4)?.y ?? 0; return [`${s}Foot`, `${s}Toes`].map((j) => { const now = p.body.jointAt(J[j]!, low).y - y, built = (sk.P[J[j]! * 3 + 1]! + b.proto.hip) * b.scale[1] + 0.008; return Math.abs(now - built) < 0.02 ? now : built; }); }); });
   }
   private name(i: number): string { return this.people.length > 1 ? `${this.people[i]!.name}'s ` : ''; }
+  /** Whose feet are not looked at just now: what somebody does by himself may be a foot that swings over the ground. */ sweeps: ((p: Person) => boolean) | null = null;
   begin(): void { asked = []; }
   /** Somebody was put somewhere else: that is no jolt. */ again(): void { this.n = 0; }
   end(t: number): void {
@@ -62,7 +64,7 @@ export class Measure {
       Object.entries(JOINTS).forEach(([what, j], q) => { const h = P[i]![q]!; h.unshift(h.pop()!); p.body.jointAt(J[j]!, h[0]!); if (n < 5 || fresh) return; // the change of its speed now: only what stands out of the movement is a jump
         const by = (Math.hypot(h[0]!.x - 2 * h[1]!.x + h[2]!.x, h[0]!.y - 2 * h[1]!.y + h[2]!.y, h[0]!.z - 2 * h[1]!.z + h[2]!.z) * 60) / LIMIT[what]!; if (by > r.jolt.by) r.jolt = { by, of: `${this.name(i)}${what}`, at: t }; });
       SIDES.forEach((s, q) => { const f = feet[i]![q]!, a = p.body.jointAt(J[`${s}Foot`]!, new Vector3()), b = p.body.jointAt(J[`${s}Toes`]!, new Vector3()), y = g.world.ground(b.x, b.z, p.position.y + 0.4)?.y ?? 0, ha = a.y - rest[i]![q]![0]! - y, hb = b.y - rest[i]![q]![1]! - y;
-        const lies = p.body.jointAt(J.hips!, low).y - y < 0.35; if (!lies && n > 5) r.sinks = Math.max(r.sinks, -Math.min(ha, hb) * 100); const stands = (p.body as any).feet[q].on as boolean, on = stands ? Math.min(ha, hb) < 0.03 : Math.min(ha, hb) < 0.002 && Math.abs(b.y - f.last[1].y) < 0.002, by = Math.min(Math.hypot(a.x - f.last[0].x, a.z - f.last[0].z), Math.hypot(b.x - f.last[1].x, b.z - f.last[1].z)) * 100; if (on && n > 5 && !lies) f.slid.push(by); else f.slid.length = 0; if (f.slid.length > 20) f.slid.shift(); const sum = f.slid.reduce((x, y) => x + y, 0); if (f.slid.length >= 8 && sum > r.slide.by) r.slide = { by: sum, at: t }; f.last = [a, b]; });
+        const lies = p.body.jointAt(J.hips!, low).y - y < 0.35; if (!lies && n > 5) r.sinks = Math.max(r.sinks, -Math.min(ha, hb) * 100); const stands = (p.body as any).feet[q].on as boolean, on = stands ? Math.min(ha, hb) < 0.03 : Math.min(ha, hb) < 0.002 && Math.abs(b.y - f.last[1].y) < 0.002, by = Math.min(Math.hypot(a.x - f.last[0].x, a.z - f.last[0].z), Math.hypot(b.x - f.last[1].x, b.z - f.last[1].z)) * 100; if (on && n > 5 && !lies && !this.sweeps?.(p)) f.slid.push(by); else f.slid.length = 0; if (f.slid.length > 20) f.slid.shift(); const sum = f.slid.reduce((x, y) => x + y, 0); if (f.slid.length >= 8 && sum > r.slide.by) r.slide = { by: sum, at: t }; f.last = [a, b]; });
     });
   }
 }

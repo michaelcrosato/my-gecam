@@ -37,6 +37,7 @@ export class Stoop {
   }
   /** Once in every step, before anybody asks. */
   step(dt: number): void { const t = Math.min(dt, 0.05); this.speed += ((this.goal - this.now) * SPRING * SPRING - this.speed * 2 * SPRING) * t; this.now = Math.max(0, this.now + this.speed * t); if (this.now < 1e-3 && this.goal < 1e-3) this.now = this.speed = 0; this.goal = 0; }
+  /** Radians that he bows, back and hips together. */ get angle(): number { return this.now; }
   /** Degrees that are left for the back. */ get trunk(): number { return (this.now - this.tilt) / (Math.PI / 180); }
   private get tilt(): number { return Math.max(0, this.now - 0.1) * 0.62 * this.stood; }
   pelvis(b: Body): void { const stood = b.sitting ? 0 : Math.max(0, Math.min(1, 1 - Math.hypot(b.forward, b.sideways) * 4)) * Math.max(0, Math.min(1, (b.sk.P[1]! / b.proto.hip - 0.6) / 0.2)); this.stood += (stood - this.stood) * 0.15; const y = b.sk.P[1]!, z = b.sk.P[2]!; if (this.now > 0.002 && this.stood > 0.01) tiltHips(b, this.tilt, Math.sin(this.now) * 0.2 * b.proto.hip * this.stood, 0); this.sunk = y - b.sk.P[1]!; this.back = z - b.sk.P[2]!; }

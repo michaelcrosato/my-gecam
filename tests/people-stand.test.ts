@@ -97,3 +97,12 @@ describe('people who lie', () => {
     const l = lab(9, true); for (const [i, act] of ['lie', 'prone', 'fall'].entries()) for (const [k, id] of ['man_denim_jacket', 'woman_cardigan'].entries()) { const p = l.people.add(id, { at: [i * 4, k * 4], facing: 180 }); p.joint('head'); p.act(act); l.run(7); const b = (p as any).body, low = clearance(b.sk, b.proto, () => 0); assert.ok(low > -0.035 && low < 0.035, `${act} ${id}: the lowest part is ${(low * 100).toFixed(1)} cm over the ground`); assert.ok(own(p, 'head').y < 0.24, `${act} ${id}: his head joint is ${own(p, 'head').y.toFixed(2)} m up`); assert.ok(own(p, 'hips').y < 0.24, `${act} ${id}: hips ${own(p, 'hips').y.toFixed(2)}`); for (const h of ['leftHand', 'rightHand']) assert.ok(own(p, h).y > -0.03, `${act} ${id}: a hand ${own(p, h).y.toFixed(2)}`); }
   });
 });
+describe('small errands of the hands', () => {
+  test('no hand that goes to the nose, the neck or the watch throws its elbow about', () => {
+    for (const id of ['man_denim_jacket', 'woman_long_hair', 'woman_cardigan', 'police_vest']) for (const what of ['nose', 'chin', 'neck', 'ear', 'brow', 'rub', 'thigh', 'watch', 'hitch']) for (const side of ['left', 'right']) {
+      const l = lab(7), p = l.people.add(id, { at: [0, 0] }); l.run(1.5); (p as any).body.stance.errand = /neck|ear/.test(what) ? { what, side, t: 0, go: 0.8, stay: 0.8, back: 0.9 } : { what, side, t: 0, go: 0.6, stay: 0.8, back: 0.65 }; const was: Record<string, THREE.Vector3[]> = {}; let n = 0, worst = 0, of = '';
+      l.run(2.8, () => { n++; for (const j of ['Hand', 'LowerArm']) { const w = (was[j] ??= []); w.unshift(own(p, side + j)); if (w.length > 3) w.pop(); if (w.length < 3 || n < 5) continue; const by = w[0]!.clone().addScaledVector(w[1]!, -2).add(w[2]!).length() * 60; if (by > worst) { worst = by; of = j; } } });
+      assert.ok(worst < 3, `${id}, ${what} ${side}: ${of} changes its speed by ${worst.toFixed(1)} m/s from one picture to the next`);
+    }
+  });
+});

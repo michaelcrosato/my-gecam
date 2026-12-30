@@ -25,9 +25,9 @@ function snaps(t: Take): void {
   t.g.run(function* () { for (let s = 0; s < 0.86; s += 1 / 60) { const tip = Math.min(1, s / 0.62) ** 2, fall = Math.min(1, Math.max(0, s - 0.2) / 0.56) ** 2; breaks.quaternion.copy(home.q).premultiply(q.setFromAxisAngle(axis, tip * 1.62)); breaks.position.copy(home.at).addScaledVector(out, 0.15 + 0.55 * Math.min(1, s / 0.7)).setY(home.at.y + down * fall + 0.02); yield; } t.g.sound.contact('hit', 'wood', breaks.position, 0.8); });
 }
 const LOADED: Scene = scene({
-  title: 'Careful, it is loaded', moves: 'finger_gun lie_unconscious taunt check_nails get_up thumbs_up hand_in_pocket', people: 2, cast: ['man_track_jacket', 'man_dark_shirt'], marks: [[0.1, 0.68, 180], [-0.75, -0.7, 0]], code: "ruiz.act('finger_gun'); joe.act('lie_unconscious')", ready: rail,
+  title: 'Careful, it is loaded', moves: 'explain look_at_watch taunt finger_gun lie_unconscious check_nails get_up thumbs_up hand_in_pocket', people: 2, cast: ['man_track_jacket', 'man_dark_shirt'], marks: [[0.1, 0.68, 180], [-0.75, -0.7, 0]], code: "ruiz.act('finger_gun'); joe.act('lie_unconscious')", ready: rail,
   *play(t) {
-    const { a, b } = t, { breaks } = t.with; a.lookAt(b); b.lookAt(a); yield 0.4; yield () => !breaks.userData.rises; a.act('taunt'); yield 1.7; const bang = b.act('finger_gun'); yield 0.62;
+    const { a, b } = t, { breaks } = t.with; a.lookAt(b); b.lookAt(a); yield 0.4; yield () => !breaks.userData.rises; const tale = a.act('explain'); yield 2.4; yield b.act('look_at_watch'); yield tale; a.act('taunt'); yield 1.7; const bang = b.act('finger_gun'); yield 0.62; // he has heard it before
     a.act('lie_unconscious'); yield 0.05; snaps(t); yield bang; yield 0.8; // nobody moves
     b.lookAt(null); b.act('check_nails'); yield 2.3; b.stop(); const edge = b.goTo(t.at(-0.6, 0.45), { near: 0.15 }), up = a.act('get_up'); yield edge; b.lookAt(a); yield 1.2; b.act('hand_in_pocket', { seconds: 7 }); yield up; a.lookAt(t.g.player as any); yield a.face(t.g.player as any); yield a.act('thumbs_up'); yield 0.6;
   },
@@ -103,7 +103,7 @@ const LUNCH: Scene = scene({
   },
 });
 const TWO_ROUNDS: Scene = scene({
-  title: 'Between two rounds', moves: 'shoulder_rub sit_out_of_breath combo fight catch_breath sit', people: 2, cast: ['man_track_jacket', 'man_feed_cap'], marks: [[-0.2, 0.2, 180], [-0.1, -1.0, 0]], most: 46, code: "yield june.act('shoulder_rub', { with: joe })",
+  title: 'Between two rounds', moves: 'shoulder_rub sit_out_of_breath combo fight catch_breath sit', people: 2, cast: ['man_track_jacket', 'man_feed_cap'], marks: [[-0.2, 0.1, 180], [-0.75, -0.06, -90]], most: 46, code: "yield june.act('shoulder_rub', { with: joe })",
   *play(t) {
     const { a, b } = t, { seat } = t.with; b.lookAt(a); yield a.sit(seat); a.act('sit_out_of_breath', { seconds: 9 }); a.lookAt(b); yield 0.5; yield b.act('combo'); yield b.act('fight', { seconds: 5 }); b.act('catch_breath', { seconds: 4 }); yield 1.6; yield a.act('stand_up'); yield a.goTo(t.at(0.85, 0.1), { near: 0.2 }); a.lookAt(b); const x = a.act('after_you'); yield 0.8; const down = b.sit(seat); yield x; yield a.goTo(t.at(1.25, 1.0), { near: 0.25 }); yield a.goTo(t.at(0.35, 1.45), { near: 0.2 }); yield down; yield a.act('shoulder_rub', { with: b, seconds: 6 }); yield 0.4;
   },

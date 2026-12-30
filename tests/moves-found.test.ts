@@ -1,4 +1,4 @@
-// Whoever says in his own words what he wants to see finds the movement: 249 questions of people who did not know the catalogue, with the answers that others found right (tests/moves-questions.json), and what every movement needs so that it can be found.
+// Whoever says in his own words what he wants to see finds the movement: more than five hundred questions of people who did not know the catalogue, with the answers that others found right (tests/moves-questions.json), and what every movement needs so that it can be found.
 import assert from 'node:assert/strict'; import fs from 'node:fs'; import zlib from 'node:zlib'; import { describe, test } from 'node:test';
 import { ASKED } from '../engine/src/people/moves/asked.ts'; import { MOVES } from '../engine/src/people/moves/index.ts'; import { Meaning } from '../engine/src/people/moves/meaning.ts'; import { searchMoves, understand } from '../engine/src/people/moves/search.ts';
 

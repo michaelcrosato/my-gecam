@@ -1149,6 +1149,40 @@
   "author": "gecam",
   "source": "made by engine/src/props"
  },
+ "plate_empty": {
+  "kind": "model",
+  "about": "White dinner plate, clean and empty (26 cm)",
+  "tags": [
+   "dish",
+   "crockery",
+   "china",
+   "washing",
+   "up",
+   "kitchen",
+   "table",
+   "dinner",
+   "clean"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.26,
+    0.023,
+    0.26
+   ],
+   "surface": "glass",
+   "solid": false,
+   "hold": "flat",
+   "weight": 0.6
+  },
+  "needs": [
+   "grime"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
  "plate_dinner": {
   "kind": "model",
   "about": "Dinner plate with meat loaf, peas and mashed potatoes, half eaten (26 cm)",

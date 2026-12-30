@@ -203,6 +203,7 @@ export interface Move extends Act {
   also?: string;
   /** What has to be there, in single words: seat door wall table partner car thing ... Nothing: just the person. */
   needs?: string;
+  /** Which vehicle `car` is, for what is about another one than a saloon: 'motorcycle'. */ car?: string;
   /** The line of code, where it is not `joe.act('<name>')`. It is really run: by `./gecam look`, by the tests, and BACKLOT writes it on the slate. Names it may use: STAGE in tools/moves/game.ts. */
   code?: string;
   /** What often comes before and after it: names of movements. */

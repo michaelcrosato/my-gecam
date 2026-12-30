@@ -11,9 +11,9 @@ interface Entry { voice: string; how: Manner; text: string; radio?: LinkId | Roo
 
 Assets.loader('lines', async (item: LibraryItem, get) => {
   const out = new Map<string, Clip>(), all = (item.data ?? {}) as Record<string, Entry>;
-  await Promise.all(Object.keys(item.files).map(async (key) => { const c = new Clip(`line ${key}`, { spl: 63, pa: 0.1 }, await measured(await decode(await get(key), RATE), RATE), RATE, true), r = all[key]?.radio; out.set(key, c);
+  const keys = Object.keys(item.files), one = async (key: string): Promise<void> => { const c = new Clip(`line ${key}`, { spl: 63, pa: 0.1 }, await measured(await decode(await get(key), RATE), RATE), RATE, true), r = all[key]?.radio; out.set(key, c);
     if (r) { const [how, signal] = wayOf(r); keep(c, r, await tapeAside('sent', c.samples!.length * 8, () => [[c.samples!, c.rate, how, signal, chance(c), STEPS]]).result); } // a radio is worked out once, and here nobody waits for it
-  }));
+  }; let next = 0; await Promise.all(Array.from({ length: 12 }, async () => { while (next < keys.length) await one(keys[next++]!); })); // a few at a time: a studio full of people says hundreds of things, and a browser that is asked for all of them at once gives up
   return out;
 });
 const radios = new WeakMap<Clip, Map<LinkId | RoomId, Clip>>();

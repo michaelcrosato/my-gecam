@@ -402,7 +402,7 @@ export class People implements PeoplePart, Hittable {
   private solid(dt: number): void {
     const all = this.all; for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) {
       const a = all[i].position, b = all[j].position, dx = b.x - a.x; if (dx > 0.4 || dx < -0.4) continue; const dz = b.z - a.z, d = Math.hypot(dx, dz); if (d >= 0.4 || d < 1e-4 || Math.abs(a.y - b.y) > 1.5 || !all[i].solid || !all[j].solid || all[i].squeezing || all[j].squeezing || all[i].leads === all[j] || all[j].leads === all[i]) continue;
-      const k = (0.4 - d) / 2; all[i].shift(-dx / d, -dz / d, k); all[j].shift(dx / d, dz / d, k);
+      const k = Math.min((0.4 - d) / 2, dt * (0.9 + all[i].speed + all[j].speed)); /* who only stands there, for a movement has led him so near, gives way with the next steps and is not beside himself at once */ all[i].shift(-dx / d, -dz / d, k); all[j].shift(dx / d, dz / d, k);
     }
     const walk = this.players.filter((q) => !q.vehicle && q.alive !== false); if (!walk.length) return; let pl = walk[0], at = pl.position as Vector3;
     for (const p of this.all) {

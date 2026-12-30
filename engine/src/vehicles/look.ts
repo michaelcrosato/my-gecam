@@ -19,6 +19,7 @@ import { Sitter } from './sitter.ts';
 import { endSkin, Numbers, type NumberSpec, numberSkin, Signs, signSkin } from './numbers.ts';
 import { Plates } from './plates.ts';
 import { type Cut, press, RayBody, RayKit } from './rays.ts';
+import { SideStand } from './stand.ts';
 import { aged, agedData, agedModel, type Wear } from './wear.ts';
 import { ofThing } from '../render/still-draws.ts';
 
@@ -85,7 +86,7 @@ class Shell {
   readonly town: Mesh | null = null;
   /** The picture of the livery, exchanged with the car. */
   private canvas: any = null;
-  readonly mirrors: Mesh | null;
+  readonly mirrors: Mesh | null; private readonly prop: SideStand | null = null;
   /** Whoever sits in it, and what his hands do. */ readonly seat: Group | null = null; sitter: Sitter | null = null; private player = false; private sitters = new Map<CrewModel, Sitter>(); hands: DriversHands | null = null; private shifts = -1; private posed = false;
   readonly heads: Lamp[] = [];
   readonly beam: Lamp;
@@ -113,6 +114,7 @@ class Shell {
     const lv = d.lever; if (lv && kit.cabin && this.cabin) { if (kit.stick) { this.lever = new Group(); this.lever.position.set(...lv.foot); const m = new Mesh(kit.stick, kit.cabin); m.userData.rays = false; m.userData.solid = false; m.frustumCulled = false; this.lever.add(m); this.group.add(this.lever); } }
     for (const [k, of] of [['fl', 0], ['fr', 1], ['rl', 2], ['rr', 3], ['f', 0], ['r', 2]] as const) { const w = d.wheels[k]; if (!w) continue; const hub = new Group(), g = (k[0] === 'r' && part.get('wheel_rear')) || part.get('wheel')!, mesh = new Mesh(g, kit.wheel); mesh.frustumCulled = false; mesh.userData.solid = false; mesh.userData.rays = false; if (k[1] === 'r') { const flip = new Group(); flip.rotation.y = Math.PI; flip.add(mesh); hub.add(flip); } else hub.add(mesh); hub.position.set(w[0], w[1], w[2]); hub.rotation.order = 'YXZ'; this.group.add(hub); this.wheels.push({ hub, mesh, of }); }
     for (const fn of kit.lamps) { const m = add(part.get('lamp_' + fn), lampMaterial(kit, fn)); if (m) this.lamps.set(fn, m); }
+    if (d.saddle) { this.prop = new SideStand(); this.group.add(this.prop.object); }
     if (d.plates && fleet.plates.texture && kit.wear !== 'burnt') { const quads = Object.values(d.plates).map((p) => plateQuad(p)); this.plates = add(merge(quads), fleet.plateMat); }
     const skin = fleet.skin(kit), ink = skin && fleet.numbers.material; if (skin && ink) this.number = add(Numbers.room(skin.clone()), ink); const sign = fleet.sign(kit); if (sign) this.town = add(sign.clone(), kit.shell);
     this.mirrors = add(merge(['mirror_in', 'mirror_l', 'mirror_r'].map((k) => part.get(k))), kit.mirror);
@@ -187,7 +189,7 @@ class Shell {
     const c = this.car!; if (this.wears !== c.sleeves) this.dress(c); if (mine !== this.player) this.sit(mine); const b = c.body, on = c.lights !== 'off', high = c.lights === 'high' || c.flashing, live = c.powered, blink = (time * 1.42) % 1 < 0.52, has = (k: string) => !c.broken.has(k);
     if (c.fresh.length) { this.bend(c.fresh); c.fresh.length = 0; } if (c.ajar !== this.parted && (this.parted || this.kit.apart === true)) this.part(c.ajar); if (this.parted) for (const l of this.leaves) if (l) l.on.visible = this.hidden === 0;
     if (this.glass) { this.glass.userData.dirt = c.wear === 'rusty' ? 5 : c.dirt; this.glass.userData.cracks = c.glass > 0.15 ? c.glass : 0; }
-    this.rain(c, time);
+    this.rain(c, time); this.prop?.set(c.stand);
     this.wheels.forEach(({ hub, of }) => { const w = b.wheels[of]; if (!w) return; hub.position.y = w.y + Math.max(-0.12, Math.min(0.14, w.up)) + (Number.isFinite(w.load) ? 0 : 0); hub.rotation.set(-w.turn % 6.283185307, -w.steer, 0); });
     // What the hands do: 15 turns of the wheel for one of the road wheels, and an arm follows a moment later, never in jerks and never faster than two turns a second.
     if (this.steering) {

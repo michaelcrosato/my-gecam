@@ -114,7 +114,7 @@ const BACK_TO_BACK: Scene = {
   title: 'Two careful people', moves: 'walk_backwards run_panicked', people: 2, cast: ['man_feed_cap', 'man_balding'], marks: [[3.3, 3.6, 45], [0.45, -1.1, 180]], most: 34, code: 'joe.goTo(corner, { facing: there })',
   ready(t) { dons(t.b, own(t, 'ghost_sheet')); t.a.hold('torch'); },
   *play(t) {
-    const { a, b } = t; (a as any).ready = 1; void b.act('hands_in_pockets', { seconds: 30 }); b.lookAt(t.at(0.55, -5, 5)); /* chin up and hands still, or they come through the sheet */ const x = a.goTo(t.at(0.6, 1.48), { facing: t.at(5, 5.4), near: 0.1, speed: 0.7 }); yield 1.6; const y = b.goTo(t.at(0.12, 0.85), { facing: t.at(0.6, -6), near: 0.1, speed: 0.7 }); yield x; yield y; yield 1; a.lookAt(b); yield 0.9; b.lookAt(a); yield 1.1;
+    const { a, b } = t; (a as any).ready = 1; void b.act('hands_in_pockets', { seconds: 30 }); b.lookAt(t.at(0.55, -5, 5)); /* chin up and hands still, or they come through the sheet */ const x = a.goTo(t.at(0.6, 1.48), { facing: t.at(5, 5.4), near: 0.1, speed: 0.7 }); yield 1.6; const y = b.goTo(t.at(0.12, 0.85), { facing: t.at(0.6, -6), near: 0.1, speed: 0.55 }); yield x; yield y; yield 1; a.lookAt(b); yield 0.9; b.lookAt(a); yield 1.1;
     yield* parts(t, (function* () { (a as any).ready = 0; yield* bolts(a, t.at(-0.6, 2.6), t.at(-5.2, 3.4)); })(), (function* () { yield 0.25; yield* bolts(b, t.at(-1.2, 0.6), t.at(-5.6, 0.3)); })());
   },
 };
@@ -128,9 +128,9 @@ const PLAY_WITH_ME: Scene = {
 };
 /** It stands as long as somebody looks. He who looks away finds it nearer; he who never does tires it out. */
 const GRANDMOTHER: Scene = {
-  title: 'Do not look away', moves: 'stalk stand_frozen ape_scratch shrug', people: 2, cast: [null, 'creature_ape'], marks: [[3.2, -6.4, 20], [-0.35, 2.4, 172]], most: 60, code: 'creature.stalk(g.player)',
+  title: 'Do not look away', moves: 'stalk stand_frozen ape_scratch shrug', people: 2, cast: [null, 'creature_ape'], marks: [[3.2, -6.4, 20], [-1.7, 1.9, 162]], most: 60, code: 'creature.stalk(g.player)',
   *play(t) {
-    const { b } = t, g = t.g, near = [t.at(-0.1, 0.6), t.at(0.35, -1.1), t.at(0.8, -2.5)], seen = (): boolean => !!g.cam.inFrame(b.position.clone().setY(b.position.y + 1.2)); let at = 0, still = 0, was = g.time, poses = false; b.lookAt(you(t));
+    const { b } = t, g = t.g, near = [t.at(-0.8, 0.35), t.at(0.1, -1.1), t.at(0.75, -2.5)], seen = (): boolean => !!g.cam.inFrame(b.position.clone().setY(b.position.y + 1.2)); let at = 0, still = 0, was = g.time, poses = false; b.lookAt(you(t));
     for (;;) {
       yield; const dt = g.time - was; was = g.time; if (seen()) { if (b.busy === 'walk') b.stop(); else if (!poses) { poses = true; void b.act('stand_frozen', { seconds: 40 }); } still += dt; if (still > (at ? 9 : 5)) break; continue; } // looked at: not a hair moves
       still = 0; if (b.busy === 'walk') continue; if (at >= near.length) break; if (poses) { poses = false; b.stop(); } void b.goTo(near[at++]!, { near: 0.1, speed: 2.4 });
@@ -193,7 +193,7 @@ const YAWN: Scene = {
 };
 /** The question was short. */
 const HE_SAYS: Scene = {
-  title: 'He says it was fine', moves: 'interview explain_big chest_beat roar film_news hold_boom', people: 4, cast: ['woman_brown_jacket', 'creature_ape', 'man_diamond_sweater', 'man_afro'], marks: [[0.5, 0.05, -62], [-0.55, -0.05, 58], [1.75, 1.45, -128], [-1.75, -0.35, 82]], most: 50, code: 'june.interview(creature)',
+  title: 'He says it was fine', moves: 'interview explain_big chest_beat roar film_news hold_boom', people: 4, cast: ['woman_brown_jacket', 'creature_ape', 'man_diamond_sweater', 'man_afro'], marks: [[0.5, 0.05, -62], [-0.55, -0.05, 58], [1.75, 1.45, -128], [1.8, -0.6, 136]], most: 50, code: 'june.interview(creature)',
   *play(t) {
     const { a, b, c, d } = t; c.lookAt(b); c.act('film_news', { seconds: 30 }); d.lookAt(b); d.act('hold_boom', { seconds: 30 }); a.lookAt(b); b.lookAt(a); a.hold('microphone'); yield 0.8; a.interview(b); yield a.say('How was it, working with her?'); yield 0.6;
     yield b.act('explain_big', { speed: 1.3 }); yield b.act('chest_beat', { seconds: 2.6 }); yield b.act('roar', { speed: 1.1 }); yield b.act('sad', { seconds: 2.4 }); yield 0.9; a.interview(null); a.lookAt(you(t)); yield 0.8; yield a.say('He says it was fine.'); yield 0.6; b.lookAt(you(t)); yield b.act('nod'); yield 0.6; a.lookAt(null); b.lookAt(null);
@@ -393,9 +393,9 @@ const DRINKS: Scene = {
 };
 /** He waits until it begins. */
 const RUNNING: Scene = {
-  title: 'When does it start?', moves: 'pick_nose write hold_boom film_news nod facepalm', people: 4, cast: ['woman_brown_jacket', 'creature_ape', 'man_diamond_sweater', 'man_afro'], marks: [[-1.3, 0.75, 75], [1.35, 0.35, 98], [1.75, 1.75, -118], [-0.25, 0.55, 23]], most: 40, code: "yield joe.act('pick_nose')",
+  title: 'When does it start?', moves: 'pick_nose write hold_boom film_news nod facepalm', people: 4, cast: ['woman_brown_jacket', 'creature_ape', 'man_diamond_sweater', 'man_afro'], marks: [[-1.3, 0.75, 75], [1.4, 0.15, 140], [1.75, 1.75, -118], [-0.25, 0.55, 23]], most: 40, code: "yield joe.act('pick_nose')",
   *play(t) {
-    const { a, b, c, d } = t; c.lookAt(d); c.act('film_news', { seconds: 40 }); b.lookAt(d); b.act('hold_boom', { seconds: 40 }); void a.act('write'); yield 0.5; const nose = d.act('pick_nose'); yield 4.6; b.lookAt(you(t)); yield 1.3; b.lookAt(d); yield nose; d.lookAt(a); yield 0.4; yield d.say('When does it start?');
+    const { a, b, c, d } = t; c.lookAt(d); c.act('film_news', { seconds: 40 }); b.lookAt(d); b.act('hold_boom', { seconds: 40 }); void a.act('write'); yield 0.5; const nose = d.act('pick_nose'); yield nose; d.lookAt(a); yield 0.4; yield d.say('When does it start?');
     a.lookAt(d); yield 0.5; a.lookAt(c); yield 0.8; a.lookAt(d); yield a.say('It has been running for a while.'); yield 0.3; d.lookAt(c); b.stop(); yield 0.5; yield b.act('nod', { speed: 1.2 }); d.lookAt(you(t)); yield 1.2; d.lookAt(null); yield d.act('facepalm'); for (const p of [a, b, c, d]) p.lookAt(null);
   },
 };

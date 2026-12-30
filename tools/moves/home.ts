@@ -6,7 +6,7 @@ type At = [number, number, number];
 /** What a home has, by the name a line of code uses for it, and which things of the library that takes: they are read before the stage is set. What one walks up to stands behind him, what he works at right before him. */
 export const HOME: Record<string, readonly string[]> = {
   fridge: ['fridge'], cupboard: ['wall_cupboard'], drawers: ['kitchen_drawers'], wardrobe: ['wardrobe_old', 'opens:wardrobe_old'], window: ['sash_window'], curtains: ['curtains'], oven: ['electric_stove', 'opens:electric_stove'], lamp_switch: [], bell: [], phone: ['telephone'], worktop: [], board: ['chopping_board'], bowl: ['mixing_bowl'], pot: ['pot_steel'],
-  stove: ['electric_stove'], sink: ['sink_cabinet'], basin: ['sink_pedestal'], mirror: [], bed: [], desk: [], cup: ['coffee_cup'], glass: ['drinking_glass'], plate: ['plate_dinner'], present: ['present_box'], paper: ['letter'], wallet: ['wallet'], pane: [], ironing: ['ironing_board'], bucket: ['bucket'],
+  stove: ['electric_stove'], sink: ['sink_cabinet'], basin: ['sink_pedestal'], mirror: [], bed: [], desk: [], cup: ['coffee_cup'], glass: ['drinking_glass'], plate: ['plate_dinner'], paper: ['letter'], wallet: ['wallet'], pane: [], ironing: ['ironing_board'], bucket: ['bucket'],
 };
 /** Ids that have to be loaded for these names. */
 export const homely = (names: Iterable<string>): string[] => [...names].flatMap((n) => (Object.hasOwn(HOME, n) ? HOME[n]! : []));
@@ -26,11 +26,11 @@ export function home(g: any, m: Move, used: ReadonlySet<string>, env: Record<str
   if (used.has('lamp_switch') || used.has('bell')) { wall(-1.5); const b = used.has('bell'), p = block(b ? 0.045 : 0.075, b ? 0.09 : 0.115, 0.012, '#d8d2c0'); p.add(block(b ? 0.022 : 0.02, b ? 0.022 : 0.03, 0.02, b ? '#b08a3a' : '#f0ece0').translateY(b ? 0.034 : 0.042)); put(p, [0.12, b ? 1.26 : 1.18, -1.494]); const at = new THREE.Object3D(); at.position.set(0.12, b ? 1.305 : 1.237, -1.474); g.scene.add(at); env[b ? 'bell' : 'lamp_switch'] = at; }
   // ---- on a table he goes to
   if (used.has('wallet')) add('wallet', { at: [0.05, -2.3], facing: 200 }, 'wallet'); // somebody has lost it
-  const table = ['phone', 'cup', 'glass', 'paper', 'plate', 'present'].filter((n) => used.has(n) || (n === 'plate' && needs.has('plate')));
+  const table = ['phone', 'cup', 'glass', 'paper', 'plate'].filter((n) => used.has(n) || (n === 'plate' && needs.has('plate')));
   if (table.length) { // on the table he sits at, or on one he goes to
     const sits = needs.has('seat'), y = sits ? 0.74 : 0.78, X = sits ? 0.72 : 0, Z = sits ? 0.3 : -1.38; if (!sits) put(block(1.1, y, 0.5, '#6a4a30'), [0, 0, -1.5]);
     const lay = (n: string, id: string, x: number, z = 0, facing = sits ? 0 : 180): void => { if (table.includes(n)) add(id, { at: [X + (sits ? -x : x), y, Z + (sits ? z : -z)], facing }, n); }; // x: to his right hand, z: further away
-    lay('phone', 'telephone', 0.05); lay('cup', 'coffee_cup', table.includes('plate') ? 0.24 : 0.16, 0.04, sits ? 35 : 215); lay('glass', 'drinking_glass', table.includes('plate') ? 0.24 : 0.16, 0.04); lay('paper', 'letter', 0); lay('present', 'present_box', 0); lay('plate', 'plate_dinner', 0, -0.02);
+    lay('phone', 'telephone', 0.05); lay('cup', 'coffee_cup', table.includes('plate') ? 0.24 : 0.16, 0.04, sits ? 35 : 215); lay('glass', 'drinking_glass', table.includes('plate') ? 0.24 : 0.16, 0.04); lay('paper', 'letter', 0); lay('plate', 'plate_dinner', 0, -0.02);
   }
   // a picnic table he comes to from behind: the bench stands so close that nobody walks in between
   if (used.has('bench') && needs.has('table')) { env.bench = put(block(1.9, 0.05, 0.28, '#8a6a48'), [0, 0.37, 1.5]); put(block(1.9, 0.05, 0.66, '#8a6a48'), [0, 0.61, 2.28]); for (const x of [-0.7, 0.7]) { put(block(0.06, 0.37, 0.2, '#6b5036'), [x, 0, 1.5]); put(block(0.06, 0.61, 0.3, '#6b5036'), [x, 0, 2.28]); } }

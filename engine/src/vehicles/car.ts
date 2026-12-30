@@ -9,8 +9,9 @@ import { type Sleeves, sleevesOf } from './cloth.ts';
 import { type Ball, ballsOf, feel, floorBelow, gather, type Knock, resolve, spot, Walls } from './ground.ts';
 import { Chassis, type Wheel } from './physics.ts';
 import { type DriveSpec, G, type ShapeSpec } from './spec.ts';
-import { type CarDoor, credibleDoors, type DoorName, Doors, type DoorsData, type Gap } from './doors.ts';
+import { type CarDoor, credibleDoors, type DoorName, Doors, type DoorsData, type Gap, type P3 } from './doors.ts';
 import type { Livery } from './livery.ts';
+import { PROPPED, UPRIGHT } from './stand.ts';
 import type { Wear } from './wear.ts';
 
 /** Black vinyl: 0.8 per cent under its skin, 3 to 4 with it. */
@@ -23,6 +24,7 @@ export interface VehicleData extends ShapeSpec {
   drive: DriveSpec; plate?: 'us' | 'jp' | 'eu' | null; colors?: string; paint?: string; beacons?: 'us' | 'jp' | 'red'; sign?: string;
   steering?: { at: [number, number, number]; axis: [number, number, number]; radius: number };
   /** Motorcycles: the right grip. */ grips?: { at: [number, number, number]; axis: [number, number, number]; r: number; half: number };
+  /** Motorcycles: where one sits on it, on top of the saddle; the right footpeg; where a hand lies on the tank; and how high a leg has to go over its back. */ saddle?: { at: P3; peg: P3; tank: P3; over: number };
   /** What its dashboard throws back in its picture, linear r g b. */ inside?: [number, number, number];
   /** Where a lens sees most of the road over his shoulder, out of the back, and when he turns round: found by rays through the model (library/make/vehicles/views.ts). Place, degrees to the right, degrees up. */ views?: Record<'shoulder' | 'behind' | 'back', [number, number, number, number, number]>;
   /** Gear lever of cars with a manual gearbox: middle of the knob, foot, size of the knob, and the box its triangles lie in. */
@@ -213,6 +215,8 @@ export class Car implements Vehicle {
     b.put(p.x, mid, p.z, nx * l, l, nz * l, h * RAD, speed); this.wheel = 0; this.reversing = false; this.idle = 0; this.pose(); if (this.asked !== undefined && this.controls.gear === this.asked) this.controls.gear = this.asked = b.gear; // the gear he had asked for is another one now: the next lever counts from this
     this.jumped = true; this.moved++;
   }
+  /** Nobody is on it: it stands on its stand as it did before anybody looked. @internal */
+  props(): void { if (this.spec.bike && this.rests < UPRIGHT) { this.lean = this.rests; this.stand = 1; this.pose(); } }
   /** Off its rail and onto its own tyres: it stands on the road as the road really lies there, or the springs would throw it. */
   loose(): void { if (!this.rail || this.given) return; this.rail = null; const p = this.position; this.place({ x: p.x, y: p.y, z: p.z } as Vector3, this.heading, this.speed); this.jumped = false; this.moved--; }
   // ---------------------------------------------------------------------------------- on another copy of the run (core/link.ts)
@@ -414,7 +418,7 @@ export class Car implements Vehicle {
     if (!Number.isFinite(b.px + b.py + b.pz + b.qw)) { b.vx = b.vy = b.vz = b.wx = b.wy = b.wz = 0; this.place(this.position.x === this.position.x ? this.position : new Vector3(), 0); }
     b.ox = b.oy = b.oz = 0; if (this.knock.speed > this.contact.speed) { this.contact.speed = this.knock.speed; this.contact.surface = this.knock.surface; this.contact.car = null; }
     if (this.knock.speed > 0.5) this.crash(this.knock.speed, this.knock.x, this.knock.y, this.knock.z, this.knock.nx, this.knock.ny, this.knock.nz);
-    if (this.spec.bike) { const lie = this.wrecked || this.body.uy < 0.4 ? 1.36 * (this.lean < 0 ? -1 : 1) : clamp(Math.atan(b.ay / G) * 1.06, -0.86, 0.86); this.lean += (lie - this.lean) * (1 - Math.exp(-(this.wrecked ? 3 : 5.5) * dt)); }
+    if (this.spec.bike) { const lie = this.wrecked || this.body.uy < 0.4 ? 1.36 * (this.lean < 0 ? -1 : 1) : clamp(Math.atan(b.ay / G) * 1.06, -0.86, 0.86) + this.rests * (1 - clamp(Math.abs(b.speed) / 1.5, 0, 1)); this.lean += (lie - this.lean) * (1 - Math.exp(-(this.wrecked ? 3 : 5.5) * dt)); const down = !this.wrecked && this.rests < UPRIGHT ? 1 : 0; this.stand += clamp(down - this.stand, -dt * 2.6, dt * 3.4); }
     this.pose(); if ((this.g as unknown as { link?: unknown }).link) this.slip();
   }
   // ---------------------------------------------------------------------------------- racing: rubber, petrol, air
@@ -477,6 +481,11 @@ export class Car implements Vehicle {
 
   /** How far a motorcycle leans, radians, right positive. */
   private lean = 0;
+  /** How far whoever sits on it lets it lean while it stands, onto his leg; null: as nobody is on it, on its stand. @internal */
+  onLeg: number | null = null;
+  private get rests(): number { return this.onLeg ?? (this.player || this.driving || this.rail ? 0 : PROPPED); }
+  /** Its side stand, 0 folded .. 1 down. */
+  stand = 0;
   /** Copies the physics into what everybody else reads. */
   pose(): void {
     const b = this.body; b.originInto(this.position); this.velocity.set(b.vx, b.vy, b.vz);

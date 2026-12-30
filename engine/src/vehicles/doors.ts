@@ -19,6 +19,7 @@ export interface SeatPlace {
   /** x of the cushion's edge towards the door. */ readonly outer: number;
   /** Degrees the backrest leans back. */ readonly lean: number;
   /** Where the left and the right heel stand on the floor. */ readonly feet: readonly [P3, P3];
+  /** Of the front passenger's seat: the upper edge of its backrest on the driver's side. */ readonly top?: P3;
   /** Where the car wants his eyes. */ readonly eyes: P3;
 }
 /** The threshold: height of its top, x of its outer edge, x where the floor begins, height of the floor inside, and from which z to which the door leaves an opening at the height of the seat. */
@@ -185,7 +186,7 @@ export class CarDoor implements Moving {
     if (this.inside(from) && this.seat) return { at: this.world(this.seat.at), facing: this.facing(0, -1), hand: this.side < 0 ? 'left' : 'right' };
     const h = this.hinge[0], s = this.side, to = this.handle, L = this.car.data.outline; let x: number, z: number, look: P3 = to;
     if (this.kind === 'door') { // behind its edge; to shut it beside that, further round, so that it can fall past him
-      const far = this.reach + (shut ? 0.3 : 0.19), a = shut ? clamp(this.x * this.swing - 22, 14, 80) : 19; x = h[0] + s * Math.sin(a * RAD) * far; z = h[2] + Math.cos(a * RAD) * far; if (shut) { this.pose(at, this.x); V3.set(...this.edge).applyQuaternion(at.quaternion).add(at.position); look = [V3.x, V3.y, V3.z]; }
+      const far = this.reach + (shut ? 0.37 : 0.19), a = shut ? clamp(this.x * this.swing - 22, 14, 80) : 19; x = h[0] + s * Math.sin(a * RAD) * far; z = h[2] + Math.cos(a * RAD) * far; if (shut) { this.pose(at, this.x); V3.set(...this.edge).applyQuaternion(at.quaternion).add(at.position); look = [V3.x, V3.y, V3.z]; }
     } else if (this.kind === 'sliding door') { const k = shut ? this.x : 0; x = to[0] + s * 0.42; z = to[2] + (this.hinge[1][2] - h[2]) * k - 0.12; look = [to[0], to[1], z + 0.15]; }
     else { const back = this.kind === 'boot', gate = back && h[1] < this.edge[1] - 0.2, v = Math.abs(this.axis.y) > 0.7; x = v ? to[0] + Math.sign(this.edge[0] - h[0] || 1) * 0.12 : 0.12; z = back ? L.to + (gate || v ? 0.62 : 0.34) : L.from - 0.34; look = [x * 0.4, to[1], to[2]]; if (v && shut) z = L.to + 0.75; }
     const at_ = this.world([x, 0, z]), W = this.g.world as { ground(x: number, z: number, from?: number): { y: number } }; at_.y = W.ground(at_.x, at_.z, this.car.position.y + 1).y;
@@ -198,7 +199,7 @@ export class CarDoor implements Moving {
   grip(from: Vector3, out: Grip, amount = this.x, inner = false): Grip {
     const c = this.car.object, inside = inner || this.inside(from), shuts = this.by ? this.wide : amount > 0.5, s = this.side; let p: P3, flat = false, palm: P3 = [0, 1, 0], up = 0.28;
     if (s && inside) { p = this.pull ?? this.handle; palm = [0, -1, 0]; up = -0.4; }
-    else if (s && shuts && !this.slides) { p = [this.handle[0], this.handle[1] + 0.16, this.edge[2] - 0.07]; flat = true; }
+    else if (s && shuts && !this.slides) { /* nobody bows to push a door: chest high, where the window leans in a little */ const low = this.handle[1] + 0.16, y = Math.max(low, Math.min(1.06, this.roof ? this.roof.y - 0.14 : 0)), k = this.roof ? clamp((y - low) / Math.max(0.1, this.roof.y - low), 0, 1) : 0; p = [this.handle[0] + (this.roof ? (this.roof.x - this.handle[0]) * k : 0), y, this.edge[2] - 0.07 - k * 0.12]; flat = true; }
     else if (!s && shuts && Math.abs(this.axis.y) < 0.7) { // a lid: over its edge first, and the last bit from above
       const k = ease(clamp(amount * 2, 0, 1)), y = Math.max(this.hinge[0][1] - 0.02, this.edge[1]), low = this.hinge[0][1] < this.edge[1] - 0.2; p = low ? this.edge : [0.1, this.edge[1] + 0.06 + (y - this.edge[1] - 0.05) * (1 - k), this.edge[2] + (this.kind === 'boot' ? -0.03 : 0.03) * (1 - k)]; palm = low ? [0, 1, 0] : [0, -1, 0]; up = low ? 0.1 : 0.05; flat = true;
     } else p = this.handle;

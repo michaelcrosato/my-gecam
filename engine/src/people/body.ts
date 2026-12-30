@@ -413,7 +413,7 @@ export class Body {
   private readonly played = { left: 0, right: 0 };
   /** Tells the stance which arms are taken: by what they hold, by a gesture, by pain or by cuffs. */
   private occupied(): void {
-    const all = this.handsUp || this.wound || this.bound || this.wheel || this.reload >= 0 || this.held.right?.size || this.held.left?.size ? 0 : 1; for (const s of SIDES) { const h = J[s + 'LowerArm']; let play = 0; for (const l of this.uppers) play = Math.max(play, (l.to && !l.done ? 1 : l.w) * (l.mask ?? UPPER)[h]); for (const o of this.workers) if (o.busy(s)) play = 1; this.played[s] = play; let k = this.held[s] || (s === 'right' && (this.grab || this.belt)) ? 0 : Math.min(all, 1 - play); if (this.point && s === (this.held.right ? 'left' : 'right')) k = 0; const f = this.stance.free; f[s] += clamp(k - f[s], -0.08, 0.03); }
+    const all = this.handsUp || this.wound || this.bound || this.wheel || this.reload >= 0 || this.held.right?.size || this.held.left?.size ? 0 : 1; for (const s of SIDES) { const h = J[s + 'LowerArm']; let play = 0; for (const l of this.uppers) play = Math.max(play, (l.to && !l.done ? 1 : l.w) * (l.mask ?? UPPER)[h]); for (const o of this.workers) if (o.busy(s)) play = 1; this.played[s] = play; let k = this.held[s] || (s === 'right' && (this.grab || this.belt)) ? 0 : Math.min(all, 1 - play); if (this.point && s === (this.held.right ? 'left' : 'right')) k = 0; const f = this.stance.free; f[s] += clamp(k - f[s], this.stance.away(s) ? -0.032 : -0.08, 0.03); }
   }
 
   // ---------------------------------------------------------------------------------------------- the pose
@@ -436,15 +436,17 @@ export class Body {
     this.hands(t);
     for (const f of SIDES) { const j = J[f + 'Hand']; axisOf(sk.Q, j * 4, f === 'left' ? 0.085 : -0.085, -0.03, 0, v3); this.bare[f].set(sk.P[j * 3] + v3[0], sk.P[j * 3 + 1] + v3[1], sk.P[j * 3 + 2] + v3[2]).multiply(vx.set(...this.scale)).applyMatrix4(this.root.matrixWorld); }
     if (this.boundW < 0.01) for (const o of this.workers) o.hands(this, t);
-    this.sinks(t); this.elbows(t);
+    this.sinks(t);
     if (!/creature/.test(this.proto.id)) for (const s of SIDES) keepOut(this, s, 'head', 1, t); // whoever the recording was made with, no hand goes into a head
+    this.elbows(t); // last of all, whatever moved the hands
     this.write(); this.hangs(dt); if (this.locks) this.swing(dt);
   }
   /** Where a hand was that has just let go of what it held, in his own space: from there it sinks to where it belongs, and is not there at once. */
-  private readonly lately: Record<'left' | 'right', { at: Float64Array; turn: Float64Array; t: number } | null> = { left: null, right: null };
+  private readonly lately: Record<'left' | 'right', { at: Float64Array; turn: Float64Array; t: number; /** With what it still holds. */ on?: boolean } | null> = { left: null, right: null };
+  private keeps(o: 'left' | 'right', on = false): void { const j = J[o + 'Hand'], { P, Q } = this.sk; this.lately[o] = { at: Float64Array.from([P[j * 3], P[j * 3 + 1], P[j * 3 + 2]]), turn: Float64Array.from([Q[j * 4], Q[j * 4 + 1], Q[j * 4 + 2], Q[j * 4 + 3]]), t: 0, on }; }
   private sinks(dt: number): void {
     const { P, Q } = this.sk; for (const s of SIDES) {
-      const l = this.lately[s]; if (!l) continue; const j = J[s + 'Hand'], far = Math.hypot(P[j * 3] - l.at[0], P[j * 3 + 1] - l.at[1], P[j * 3 + 2] - l.at[2]); if ((l.t += dt / clamp(0.2 + far * 0.75, 0.42, 0.85)) >= 1 || this.held[s] || dt > 0.2) { this.lately[s] = null; continue; } const u = l.t * l.t * (3 - 2 * l.t), at = new Float64Array(3), turn = new Float64Array(4); let d = 0, n = 0; for (let k = 0; k < 4; k++) d += l.turn[k] * Q[j * 4 + k];
+      const l = this.lately[s]; if (!l) continue; const j = J[s + 'Hand'], far = Math.hypot(P[j * 3] - l.at[0], P[j * 3 + 1] - l.at[1], P[j * 3 + 2] - l.at[2]); if ((l.t += dt / clamp(0.2 + far * 0.75, 0.42, 0.85)) >= 1 || (this.held[s] && !l.on) || dt > 0.2) { this.lately[s] = null; continue; } const u = l.t * l.t * (3 - 2 * l.t), at = new Float64Array(3), turn = new Float64Array(4); let d = 0, n = 0; for (let k = 0; k < 4; k++) d += l.turn[k] * Q[j * 4 + k];
       for (let k = 0; k < 3; k++) at[k] = l.at[k] + (P[j * 3 + k] - l.at[k]) * u; for (let k = 0; k < 4; k++) { turn[k] = l.turn[k] * (1 - u) * (d < 0 ? -1 : 1) + Q[j * 4 + k] * u; n += turn[k] ** 2; } n = Math.sqrt(n) || 1; for (let k = 0; k < 4; k++) turn[k] /= n; this.put(s, at, turn, NO_ELBOW, 0, 1);
     }
   }
@@ -587,7 +589,7 @@ export class Body {
         for (let i = 0; i < 3; i++) { if (i === 1) { v3[0] = v3[1] = v3[2] = 0; } else axisOf(sk.Q, (i ? t : j) * 4, 0, i ? 0 : -0.1, i ? 0.075 : -0.055, v3); const o = (i ? t : j) * 3, px = (P[o] + v3[0]) * sw, pz = (P[o + 2] + v3[2]) * sw, x = X + px * c + pz * s, z = Z - px * s + pz * c; low3 = Math.min(low3, (P[o + 1] + v3[1]) * sh - (i ? 0.012 : 0)); const dx = x - S[i * 2], dz = z - S[i * 2 + 1], d = Math.hypot(dx, dz); if (d < best) { best = d; bx = dx; bz = dz; } S[i * 2] = x; S[i * 2 + 1] = z; } f.known = true; f.falls = Math.max((f.falls ?? 0) * Math.exp(-dt * 3), was && f.low !== undefined ? (f.low - low3) / Math.max(dt, 1e-3) : 0);
         if (f.step >= 0) { f.step += dt / 0.32; const u = smooth(f.step); f.ox = f.sx * (1 - u); f.oz = f.sz * (1 - u); f.oyaw = f.syaw * (1 - u); lift = lifted(f); if (f.step >= 1) { f.step = -1; this.onStep?.(f.left, wx, wz, 0.5); } }
         else if (down) {
-          if (was && best < 0.2) { f.ox -= bx; f.oz -= bz; } if (!f.on && was) { this.onStep?.(f.left, wx + f.ox, wz + f.oz, f.falls); f.falls = 0; } f.oyaw *= Math.exp(-dt * 3); const far = Math.hypot(f.ox, f.oz); if (far > 0.34) { f.ox *= 0.34 / far; f.oz *= 0.34 / far; }
+          if (was && best < 0.2) { f.ox -= bx; f.oz -= bz; } if (!f.on && was) { this.onStep?.(f.left, wx + f.ox, wz + f.oz, f.falls); f.falls = 0; } f.oyaw *= Math.exp(-dt * 3); const far = Math.hypot(f.ox, f.oz); if (far > 0.34) { const k = far > 0.95 ? 0.34 / far : Math.max(0.34 / far, 1 - dt * 5); f.ox *= k; f.oz *= k; } /* it comes nearer, and is not there at once */
           if ((far > 0.13 || Math.abs(f.oyaw) > 0.5) && other.step < 0) { f.step = 0; f.high = 0.055; f.sx = f.ox; f.sz = f.oz; f.syaw = f.oyaw; } // it stood somewhere else when this began
         } else { const k = Math.exp(-dt * 7); f.ox *= k; f.oz *= k; f.oyaw *= k; }
         f.low = low3; const near = this.over ? Math.min(Math.abs(low3 + this.over.by * sh), Math.abs(low3 + this.over.by * sh - this.over.high)) : 0, flat = this.over ? (near > 0.1 ? 0 : clamp(Math.abs(low3 + this.over.by * sh) < Math.abs(low3 + this.over.by * sh - this.over.high) ? -low3 - this.over.by * sh : this.over.high - low3 - this.over.by * sh, -0.09, 0.09)) : clamp(-low3, -0.09, 0.09); const lifts = was && !this.over && own.w < 1 ? Math.sin(Math.PI * own.w) * Math.min(this.benched ? 0.05 : 0.025, (best / Math.max(dt, 1e-3)) * 0.05) : 0; /* while one movement goes over into another the foot that changes its place is lifted, not pushed over the floor: from one way of sitting into another, or where a recording begins in the middle of a step */ f.raise += ((down ? flat : this.over ? 0 : Math.max(0, flat) + lifts) - f.raise) * ease(flat > f.raise ? 45 : down ? 16 : 10, dt); /* out of the ground at once, down to it softly */ lift += f.raise; f.on = down && f.step < 0; f.x = wx + f.ox; f.z = wz + f.oz; f.yaw = wyaw + f.oyaw; f.ball = false;
@@ -710,7 +712,9 @@ export class Body {
    * reach, the hand stays short of the place, on the way there.
    */
   put(side: 'left' | 'right', at: ArrayLike<number>, turn: Float64Array, elbow: ArrayLike<number>, pole: number, w: number): void {
-    if (w < 0.003) return; const sk = this.sk, P = sk.P, j = J[side + 'Hand'], a = J[side + 'UpperArm'], b = J[side + 'LowerArm'], u = a * 3, x = P[j * 3] + (at[0] - P[j * 3]) * w, y = P[j * 3 + 1] + (at[1] - P[j * 3 + 1]) * w, z = P[j * 3 + 2] + (at[2] - P[j * 3 + 2]) * w;
+    if (w < 0.003) return; const sk = this.sk, P = sk.P, j = J[side + 'Hand'], a = J[side + 'UpperArm'], b = J[side + 'LowerArm'], u = a * 3, e = b * 3, h = j * 3;
+    // What is out of reach counts as the point the arm gets to: a hundredth of the way to a handle ten metres off would be a hand's breadth at once.
+    const long = Math.hypot(P[u] - P[e], P[u + 1] - P[e + 1], P[u + 2] - P[e + 2]) + Math.hypot(P[h] - P[e], P[h + 1] - P[e + 1], P[h + 2] - P[e + 2]), k = Math.min(1, long / Math.max(1e-6, Math.hypot(at[0] - P[u], at[1] - P[u + 1], at[2] - P[u + 2]))), x = P[h] + (P[u] + (at[0] - P[u]) * k - P[h]) * w, y = P[h + 1] + (P[u + 1] + (at[1] - P[u + 1]) * k - P[h + 1]) * w, z = P[h + 2] + (P[u + 2] + (at[2] - P[u + 2]) * k - P[h + 2]) * w;
     mixTo(sk, j, turn, w); sk.reach(a, b, j, x, y, z, P[u] + elbow[0], P[u + 1] + elbow[1], P[u + 2] + elbow[2], pole * w);
     if (this.proto.blobs && elbowOut(sk, this.proto.blobs, side, v3)) sk.reach(a, b, j, x, y, z, v3[0] * 3 - P[b * 3] * 2, v3[1] * 3 - P[b * 3 + 1] * 2, v3[2] * 3 - P[b * 3 + 2] * 2, w);
   }
@@ -775,7 +779,7 @@ export class Body {
     const main = this.held.right ?? this.held.left; if (!main) { this.carryW = this.aimW = this.bothW = this.carryV = this.bothV = 0; return; }
     const kind = main.kind in CARRY ? main.kind : 'carry', own = main.carry, c = (this.filming && FILMED[this.filming][kind]) || (own ? { rest: own, ready: own, aim: own } : CARRY[kind]), calm = c.rest;
     const quick = this.quick > 0, nears = (rate: number): number => (quick ? 1 : ease(rate, dt)); if (quick) this.quick--;
-    if (this.aim) this.aimed.copy(this.aim); const goal = this.aim ?? (calm && this.aimW > 0.01 && !quick ? this.aimed : null); this.aimW += ((this.aim ? 1 : 0) - this.aimW) * nears(9); this.readyW += (this.alert - this.readyW) * nears(7); this.foldW += (this.fold - this.foldW) * nears(16);
+    if (this.aim) this.aimed.copy(this.aim); const goal = this.aim ?? (this.aimW > 0.01 && !quick ? this.aimed : null); this.aimW += ((this.aim ? 1 : 0) - this.aimW) * nears(9); this.readyW += (this.alert - this.readyW) * nears(7); this.foldW += (this.fold - this.foldW) * nears(16);
     // Position and direction in the chest's space, mixed from the three ways of carrying.
     const rest = calm ?? c.ready, a = smooth(this.aimW), r = smooth(this.readyW) * (1 - a), n = 1 - a - r, on = main.kind === 'cup' ? 1 - this.played[main.hand] : calm || this.reload >= 0 ? 1 : Math.max(a, r + a), at = [0, 1, 2].map((i) => rest.at[i] * n + c.ready.at[i] * r + c.aim.at[i] * a), mirrored = main.hand === 'left' ? -1 : 1;
     const yaw = rest.yaw * n + c.ready.yaw * r, down = rest.down * n + c.ready.down * r + c.aim.down * a, both = (rest.both ? n : 0) + (c.ready.both ? r : 0) + (c.aim.both ? a : 0);
@@ -884,9 +888,10 @@ export class Body {
   /** Where a thing lies in the hand that holds it so, seen from the hand's joint. */
   fits(h: Held): Matrix4 { return new Matrix4().copy(socketOf(h.kind, h.hand)).multiply(M3.copy(h.grip).invert()); }
   hold(side: 'left' | 'right', h: Held | null): void {
-    if (!h && this.held[side] && !this.fresh && !this.limp) for (const o of SIDES) if (o === side || (this.bothW > 0.3 && !this.held[o])) { const j = J[o + 'Hand'], { P, Q } = this.sk; this.lately[o] = { at: Float64Array.from([P[j * 3], P[j * 3 + 1], P[j * 3 + 2]]), turn: Float64Array.from([Q[j * 4], Q[j * 4 + 1], Q[j * 4 + 2], Q[j * 4 + 3]]), t: 0 }; }
-    const was = this.held[side]; if (was) was.object.removeFromParent();
-    this.held[side] = h; if (!h) return;
+    if (!h && this.held[side] && !this.fresh && !this.limp) for (const o of SIDES) if (o === side || (this.bothW > 0.3 && !this.held[o])) this.keeps(o);
+    const was = this.held[side], led = this.held.right ?? this.held.left; if (was) was.object.removeFromParent();
+    this.held[side] = h; const leads = this.held.right ?? this.held.left; if (led && leads && led.hand !== leads.hand && !this.fresh && !this.limp) for (const o of SIDES) this.keeps(o, true); // the thing in his right hand says how he carries: when that changes, both hands have a way to go
+    if (!h) return;
     const a = this.anchor(J[side + 'Hand']), m = this.fits(h);
     // The hand is scaled with the body, the thing is not.
     m.decompose(h.object.position, h.object.quaternion, vy); h.object.scale.multiplyScalar(1); a.add(h.object); h.object.traverse((o) => { o.userData.solid = false; });

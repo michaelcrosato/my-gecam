@@ -12,6 +12,8 @@ const ahead = (t: Take, p: Person): number => { const h = (t.spot.facing * Math.
 /** Up on the pavement: the middle of a spot may lie on the road. */
 const onto = (t: Take, p: Person): void => { const f = t.g.world.ground(p.position.x, p.position.z, t.spot.at.y + 0.5); if (Math.abs(f.y - p.position.y) > 0.01 && Math.abs(f.y - p.position.y) < 0.4) { p.position.y = f.y; (p as any).body.cut?.(); } };
 const near = (p: Person, q: { x: number; z: number }): number => Math.hypot(p.position.x - q.x, p.position.z - q.z);
+/** Somebody with a megaphone, whom nobody has ever seen: by the casting wall and in the yard of the weather department. Out here and with places in numbers, or whoever makes the list of words would have to go through every scene there is to know what is said. */
+const WALL: any = { voice: 'man_gravel', radio: 'megaphone', at: new THREE.Vector3(-37, 3.1, -5), name: 'Megaphone' }, YARD: any = { voice: 'man_gravel', radio: 'megaphone', at: new THREE.Vector3(40.6, 3, -11.6), name: 'Megaphone' };
 /** A thing that this spot keeps from take to take. */
 const thing = (t: Take, name: string, id: string, at: THREE.Vector3): THREE.Object3D => (t.keep[name] ??= t.prop(id, { at: at.toArray() }));
 /** Light where a film would put it: against the afternoon sun a room with a bulb in it is a black hole. It stays for as long as the spot plays. */
@@ -80,7 +82,7 @@ const LIFT: Scene = {
 const CASUAL: Scene = {
   title: 'More casual', moves: 'lean arms_folded hands_in_pockets tip_back', people: 1, cast: ['woman_brown_jacket'], marks: [[0.45, -0.1]], most: 50,
   *play(t) {
-    const { a } = t, loud = { voice: 'man_gravel', radio: 'megaphone', at: t.at(-7, -7, 3), name: 'Megaphone' } as any; /* somebody with a megaphone, whom nobody has ever seen */ yield (t.g as any).sound.speak('Lean on the wall, please.', loud); const l = a.act('lean', { seconds: 40 }); yield 2.2; a.lookAt(you(t)); yield 0.8; yield (t.g as any).sound.speak('More casual.', loud); a.lookAt(null); a.act('arms_folded', { seconds: 30 }); yield 1.8; a.lookAt(you(t)); yield 0.5; yield (t.g as any).sound.speak('More.', loud); a.lookAt(null); a.act('hands_in_pockets', { seconds: 30 }); yield 1.7; a.lookAt(you(t)); yield 0.6; yield (t.g as any).sound.speak('Perfect. And now without the wall.', loud); void l;
+    const { a } = t; yield (t.g as any).sound.speak('Lean on the wall, please.', WALL); const l = a.act('lean', { seconds: 40 }); yield 2.2; a.lookAt(you(t)); yield 0.8; yield (t.g as any).sound.speak('More casual.', WALL); a.lookAt(null); a.act('arms_folded', { seconds: 30 }); yield 1.8; a.lookAt(you(t)); yield 0.5; yield (t.g as any).sound.speak('More.', WALL); a.lookAt(null); a.act('hands_in_pockets', { seconds: 30 }); yield 1.7; a.lookAt(you(t)); yield 0.6; yield (t.g as any).sound.speak('Perfect. And now without the wall.', WALL); void l;
     yield 0.9; a.lookAt(null); a.stop(); yield a.goTo(t.at(0.2, 0.7), { near: 0.12 }); yield a.face(t.turn(0)); a.lookAt(you(t)); yield 0.6; yield a.act('tip_back'); yield 1.1; a.lookAt(null);
   },
 };
@@ -106,7 +108,7 @@ const REEL: Scene = {
   title: 'Reel four', moves: 'glance_about pick_up examine hush walk_proud', people: 1, cast: ['woman_skirt_suit'], marks: [[-2.6, -0.9, 60]], most: 50,
   ready(t) { const o = thing(t, 'reel', 'film_reel', t.at(0, 1.35, 1.0)); if (!(o as any).parent?.isScene) t.a.hold(null, 'right'); t.g.scene.add(o); o.position.copy(t.at(0.05, 1.3, 1.12)); o.rotation.set(0.5, 0.4, 0); light(t, { kind: 'spot', lm: 170000, kelvin: 5200, angle: 58, soft: 0.8, radius: 0.25 }, t.at(3.7, -1.7, 3.5), t.at(-0.4, 0.4, 1)); },
   *play(t) {
-    const { a } = t; yield a.goTo(t.at(0, 0.1), { near: 0.12 }); a.act('glance_about', { seconds: 2.6 }); yield 2.7; yield a.act('pick_up', { on: t.keep.reel }); yield a.act('examine'); a.lookAt(you(t)); yield 0.7; yield a.face(you(t).position); yield a.act('hush'); yield 0.2; yield a.say('You have not seen me.'); yield 0.3; a.lookAt(null); a.gait('proud'); yield a.goTo(t.at(-2.6, -0.9), { near: 0.25 });
+    const { a } = t; yield a.goTo(t.at(0, 0.04), { near: 0.12 }); a.act('glance_about', { seconds: 2.6 }); yield 2.7; yield a.act('pick_up', { on: t.keep.reel }); yield a.act('examine'); a.lookAt(you(t)); yield 0.7; yield a.face(you(t).position); yield a.act('hush'); yield 0.2; yield a.say('You have not seen me.'); yield 0.3; a.lookAt(null); a.gait('proud'); yield a.goTo(t.at(-2.6, -0.9), { near: 0.25 });
   },
 };
 /** He has come to see the sights, and they are all up there. */
@@ -210,13 +212,13 @@ const GOOD_DEED: Scene = {
 };
 /** She lets him go first. He lets her go first. In the end each of them is where the other one was, and they are no further. */
 const NO_YOU: Scene = {
-  title: 'No, after you', moves: 'after_you look_both_ways no_harm get_in get_out wave', people: 2, cast: [null, 'woman_wool_coat'], marks: [[-4.7, 0.3], [2.6, -4.6, -90]], most: 80, code: "june.act('after_you')",
+  title: 'No, after you', moves: 'after_you look_both_ways no_harm arms_folded who_me get_in get_out wave', people: 2, cast: [null, 'woman_wool_coat'], marks: [[-4.7, 0.3], [2.6, -4.6, -90]], most: 80, code: "june.act('after_you')",
   ready(t) { const { car } = t.with, h = (t.keep.home ??= { at: car.position.clone(), facing: car.heading }); if (car.position.distanceTo(h.at) > 0.2) car.place(h.at, h.facing); onto(t, t.b); },
   *play(t) {
     const { a, b } = t, { car } = t.with, h = t.keep.home, f = (h.facing * Math.PI) / 180, on = (m: number) => h.at.clone().add(V(Math.sin(f) * m, 0, -Math.cos(f) * m)), kerb = t.at(0.2, -3.95), step = t.at(0.2, -2.7), quick = { brisk: 1.35 };
     const sits = a.ride(car, 'driver', quick); yield 1.3; yield b.goTo(kerb, { near: 0.12 }); b.act('look_both_ways'); yield sits; a.lookAt(b); b.lookAt(a); yield* rolls(t, car, a, on(0.9), 2);
     b.act('after_you'); yield 1.5; a.act('after_you'); car.horn(0.12); yield 1; const x = b.goTo(step, { near: 0.12 }); yield* rolls(t, car, a, on(1.7), 2); yield x; b.act('no_harm'); yield 0.4;
-    yield a.ride(null as any, 'driver', { ...quick, shuts: false }); a.lookAt(b); yield a.goTo(t.at(-2.5, -1.35), { facing: b, near: 0.15 }); a.act('after_you'); yield 1.2; a.lookAt(car.object); b.lookAt(car.object); yield 0.7; b.lookAt(you(t)); yield 0.7; b.lookAt(null);
+    b.act('arms_folded', { seconds: 20 }); yield a.ride(null as any, 'driver', { ...quick, shuts: false }); a.lookAt(b); yield a.goTo(t.at(-2.5, -1.35), { facing: b, near: 0.15 }); a.act('after_you'); yield 1; a.lookAt(car.object); b.lookAt(car.object); yield 0.5; const me = b.act('who_me'); yield 1; a.lookAt(b); b.lookAt(a); yield me; b.lookAt(you(t)); yield 0.6; b.lookAt(null);
     const in_ = b.ride(car, 'driver', quick); yield 1.6; a.lookAt(b); yield in_; car.horn(0.16); b.lookAt(a); yield 0.3; a.act('wave'); yield 0.3; a.lookAt(null); yield a.goTo(t.at(-0.4, -4.5), { near: 0.15 }); a.lookAt(car.object); yield a.face(car.position); a.act('after_you'); yield 0.5; yield* rolls(t, car, b, h.at, 2.4); a.lookAt(b); yield b.ride(null as any, 'driver', quick); b.lookAt(a); b.act('after_you'); yield 2; a.lookAt(null); b.lookAt(null);
   },
 };
@@ -308,8 +310,8 @@ const WIND: Scene = {
   title: 'More wind', moves: 'walk_against_wind stumble brush_front', people: 1, cast: ['woman_leather_jacket'], marks: [[0, -3.2]], most: 50, code: "joe.gait('wind'); joe.goTo([0, 4])",
   ready(t) { (t.with.fan as THREE.Object3D).userData.blows = 1; },
   *play(t) {
-    const { a } = t, fan = t.with.fan as THREE.Object3D, g = t.g as any, loud = { voice: 'man_gravel', radio: 'megaphone', at: t.at(-7, -7, 3), name: 'Megaphone' } as any; fan.userData.blows = 2.2; const blow = g.sound.play('wind_howl', { at: place(fan) }), leaves = flurry(t, 46, [0.06, 0.004, 0.045], '#b0632a', 1.1, (o, age, c) => { const far = age * (5.5 + c(0) * 3.5), y = 1.35 + (c(1) - 0.5) * 1.1 + Math.sin(age * 5 + c(2) * 6) * 0.14 - age * 0.35; if (far > 9.5 || y < 0.03) return false; o.position.copy(t.at((c(3) - 0.5) * 1.6 * (0.6 + far * 0.12), 5 - far, y)); o.rotation.set(age * (6 + c(4) * 9), age * 4 + c(5) * 6, age * (5 + c(6) * 7)); return true; }); try { yield 0.7; a.gait('wind'); const way = a.goTo(t.at(0, 2.6)); yield () => ahead(t, a) > -1.2 || way.done; g.sound.speak('More wind!', loud); fan.userData.blows = 3.4; yield () => ahead(t, a) > 0.9 || way.done; fan.userData.blows = 0; } finally { blow.stop(0.4); leaves.stop(); } const s = a.act('stumble'); a.gait(null); yield s;
-    yield 0.4; a.lookAt(place(fan)); yield 0.8; yield g.sound.speak('Cut. Who turned it off?', loud); a.lookAt(you(t)); yield 0.6; a.act('brush_front'); yield 1.8; a.lookAt(null); fan.userData.blows = 1;
+    const { a } = t, fan = t.with.fan as THREE.Object3D, g = t.g as any; fan.userData.blows = 2.2; const blow = g.sound.play('wind_howl', { at: place(fan) }), leaves = flurry(t, 46, [0.06, 0.004, 0.045], '#b0632a', 1.1, (o, age, c) => { const far = age * (5.5 + c(0) * 3.5), y = 1.35 + (c(1) - 0.5) * 1.1 + Math.sin(age * 5 + c(2) * 6) * 0.14 - age * 0.35; if (far > 9.5 || y < 0.03) return false; o.position.copy(t.at((c(3) - 0.5) * 1.6 * (0.6 + far * 0.12), 5 - far, y)); o.rotation.set(age * (6 + c(4) * 9), age * 4 + c(5) * 6, age * (5 + c(6) * 7)); return true; }); try { yield 0.7; a.gait('wind'); const way = a.goTo(t.at(0, 2.6)); yield () => ahead(t, a) > -1.2 || way.done; g.sound.speak('More wind!', YARD); fan.userData.blows = 3.4; yield () => ahead(t, a) > 0.9 || way.done; fan.userData.blows = 0; } finally { blow.stop(0.4); leaves.stop(); } const s = a.act('stumble'); a.gait(null); yield s;
+    yield 0.4; a.lookAt(place(fan)); yield 0.8; yield g.sound.speak('Cut. Who turned it off?', YARD); a.lookAt(you(t)); yield 0.6; a.act('brush_front'); yield 1.8; a.lookAt(null); fan.userData.blows = 1;
   },
 };
 /** It rains when it is told to, and not a moment sooner. */
@@ -317,8 +319,8 @@ const RAIN: Scene = {
   title: 'And... rain!', moves: 'open_umbrella close_umbrella look_up shield_from_rain', people: 1, cast: ['woman_leather_jacket'], marks: [[0.2, -1.7]], most: 60, code: "joe.hold('umbrella'); yield joe.act('open_umbrella')",
   ready(t) { const o = thing(t, 'umbrella', 'umbrella', t.at(0.2, -1.5)); (o as any).userData.work?.(0); if (t.a.holding('right') !== o) { t.a.hold(null, 'right'); t.a.hold(o, 'right'); } },
   *play(t) {
-    const { a } = t, g = t.g as any, pipe = place(t.with.rain), loud = { voice: 'man_gravel', radio: 'megaphone', at: t.at(-7, -7, 3), name: 'Megaphone' } as any; yield a.goTo(t.at(0.1, 0.5), { near: 0.15 }); yield g.sound.speak('And... rain!', loud); a.act('look_up', { seconds: 1.4 }); yield 1.5; yield a.act('open_umbrella'); yield 1.4; a.lookAt(pipe); yield 1; yield g.sound.speak('Rain!', loud); yield 1.6; a.lookAt(you(t)); yield 0.8; a.lookAt(null); yield a.act('close_umbrella'); yield 0.7;
-    const from = 3.15, drops = [flurry(t, 260, [0.007, 0.17, 0.007], '#eef4fa', 0.8, (o, age, c) => { const y = from - 1.6 * age - 4.9 * age * age; if (y < 0.03) return false; o.position.copy(t.at(1.9 - c(0) * 3.8, 0.6 + (c(1) - 0.5) * 0.3 + (c(2) - 0.5) * 1.7 * age, y)); return true; }), g.fx.stream('splash', t.at(0.5, 0.6, 0.03), { size: 0.5, rate: 14 }), g.fx.stream('splash', t.at(-0.4, 0.5, 0.03), { size: 0.5, rate: 14 })]; const hiss = g.sound.play('rain_heavy', { at: pipe }); try { yield 0.5; a.act('shield_from_rain'); yield 1.4; yield g.sound.speak('There it is.', loud); a.gait('rushed'); yield a.goTo(t.at(0.3, -3.6)); } finally { for (const d of drops) d.stop(); hiss.stop(0.8); }
+    const { a } = t, g = t.g as any, pipe = place(t.with.rain); yield a.goTo(t.at(0.1, 0.5), { near: 0.15 }); yield g.sound.speak('And... rain!', YARD); a.act('look_up', { seconds: 1.4 }); yield 1.5; yield a.act('open_umbrella'); yield 1.4; a.lookAt(pipe); yield 1; yield g.sound.speak('Rain!', YARD); yield 1.6; a.lookAt(you(t)); yield 0.8; a.lookAt(null); yield a.act('close_umbrella'); yield 0.7;
+    const from = 3.15, drops = [flurry(t, 260, [0.007, 0.17, 0.007], '#eef4fa', 0.8, (o, age, c) => { const y = from - 1.6 * age - 4.9 * age * age; if (y < 0.03) return false; o.position.copy(t.at(1.9 - c(0) * 3.8, 0.6 + (c(1) - 0.5) * 0.3 + (c(2) - 0.5) * 1.7 * age, y)); return true; }), g.fx.stream('splash', t.at(0.5, 0.6, 0.03), { size: 0.5, rate: 14 }), g.fx.stream('splash', t.at(-0.4, 0.5, 0.03), { size: 0.5, rate: 14 })]; const hiss = g.sound.play('rain_heavy', { at: pipe }); try { yield 0.5; a.act('shield_from_rain'); yield 1.4; yield g.sound.speak('There it is.', YARD); a.gait('rushed'); yield a.goTo(t.at(0.3, -3.6)); } finally { for (const d of drops) d.stop(); hiss.stop(0.8); }
   },
 };
 /** The man who is looking for Stage 5 has found stairs. From up there one can see everything. */

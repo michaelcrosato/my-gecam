@@ -20,6 +20,8 @@ function headOf(p: Prototype): Float32Array {
   }
   seen.forEach((s, i) => { if (s.length) r[i] = s.sort((a, b) => a - b)[Math.floor(s.length * 0.8)]; });
   for (let again = 0; again < 14 && r.includes(0); again++) { const was = r.slice(); for (let j = 0; j < ROWS; j++) for (let i = 0; i < COLS; i++) if (!was[j * COLS + i]) { let sum = 0, m = 0; for (const [a, b] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) { const v = j + a < 0 || j + a >= ROWS ? 0 : was[(j + a) * COLS + ((i + b + COLS) % COLS)]; if (v) { sum += v; m++; } } if (m) r[j * COLS + i] = sum / m; } }
+  // Long hair hangs to the shoulders and is soft: a hand goes into it. Below the middle of the skull only as much counts as the neck and the jaw have, or whoever rubs her neck would have her hand pushed down to the ribs.
+  for (let j = 0; j < (ROWS - 1) / 2; j++) { const e = (0.5 - j / (ROWS - 1)) * Math.PI, low = Math.min(1, e / (Math.PI / 4)); for (let i = 0; i < COLS; i++) { const round = Math.min(i, COLS - i) / (COLS / 2); r[j * COLS + i] = Math.min(r[j * COLS + i], Math.min(0.16, (0.1 - (round > 0.6 ? 0.025 : round > 0.33 ? 0.015 : 0) * low) / Math.cos(e)) * z); } } // before him is the chin, behind him the nape
   heads.set(p, r); return r;
 }
 

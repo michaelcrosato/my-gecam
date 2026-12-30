@@ -54,7 +54,12 @@ export async function boot(spec: GameSpec<any>): Promise<void> {
 async function source(tools?: { library: string; preload: string[] }): Promise<AssetSource> {
   if (tools) {
     const items = (await (await fetch(tools.library + 'index.json')).json()) as Record<string, LibraryItem>;
-    return { items, preload: tools.preload, bytes: async (p: string) => { const r = await fetch(tools.library + p); if (!r.ok) throw new Error(`${p}: ${r.status}`); return new Uint8Array(await r.arrayBuffer()); } } as AssetSource;
+    // A hundred at a time: when thousands of files are asked for at once, a browser refuses some of them (net::ERR_INSUFFICIENT_RESOURCES).
+    let free = 100; const waiting: (() => void)[] = [], bytes = async (p: string): Promise<Uint8Array> => {
+      if (free > 0) free--; else await new Promise<void>((go) => waiting.push(go));
+      try { const r = await fetch(tools.library + p); if (!r.ok) throw new Error(`${p}: ${r.status}`); return new Uint8Array(await r.arrayBuffer()); } finally { const next = waiting.shift(); if (next) next(); else free++; }
+    };
+    return { items, preload: tools.preload, bytes } as AssetSource;
   }
   if (typeof gcPack === 'undefined') throw new Error('This page has no game data in it. Build it with: ./gecam build');
   const items = JSON.parse(new TextDecoder().decode(await gcPack.bytes('library.json'))) as Record<string, LibraryItem>;

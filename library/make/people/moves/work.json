@@ -37,5 +37,7 @@
 {"name":"work_drive_peg","raw":"new/work_drive_peg"},
 {"name":"work_type_two_fingers","raw":"new/work_type_two_fingers","loop":true},
 {"name":"work_pretend","raw":"new/work_pretend"},
-{"name":"work_fuel_car","raw":"new/work_fuel_car"}
+{"name":"work_fuel_car","raw":"new/work_fuel_car"},
+{"name":"work_boot_in","raw":"new/work_boot_in"},
+{"name":"work_boot_out","raw":"new/work_boot_out"}
 ]
