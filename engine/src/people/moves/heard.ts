@@ -11,7 +11,7 @@ export interface Heard {
   readonly from: Source;
   /** How loud and how fast this recording is played for it; 1 as it is. */ readonly gain?: number; readonly rate?: number;
   /** It sounds another way on other ground (`ground`: under him; `thing`: what he does it at is made of it). Null: not at all. */ readonly by?: 'ground' | 'thing'; readonly on?: Partial<Record<Surface, readonly [id: string | null, gain?: number, rate?: number]>>;
-  /** Only these takes of it. */ readonly takes?: readonly number[];
+  /** Only these takes of it. */ readonly takes?: readonly number[]; /** Its takes one after the other as they are, each so many times: the chords of a song. */ readonly row?: number;
   /** The steps of the ground he stands on: every page has them for the ground it has, nothing is packed for it. */ readonly steps?: true;
   /** By what he holds, or held a moment ago: the first of these that fits its name in the library. */ readonly things?: readonly (readonly [name: RegExp, id: string | null, gain?: number, rate?: number])[];
 }
@@ -21,23 +21,24 @@ const SOFT = ['body_mat', 0.8] as const, EARTH = ['body_fall', 0.8, 0.86] as con
 const PUT: Heard['things'] = [
   [/^receiver$/, null], // our telephone says so itself when its receiver is back (props/things/desk.ts)
   [/telephone|phone|receiver|handset/, 'phone_pickup'], [/toolbox/, 'toolbox_rattle'], [/suitcase|crate|cardboard|_box$|^box|trunk/, 'box_down'], [/cup|mug/, 'cup_down'], [/glass|bottle|jar|stein/, 'glass_down'], [/plate|dish|bowl|tray|pot|pan/, 'dishes', 0.4], [/can\b|can_|_can|soda|tin/, 'glass_down', 0.45, 1.5], [/key/, 'keys_jingle'],
-  [/paper|letter|book|magazine|newspaper|pad|card|note|photo|tape|envelope|menu|map/, 'paper'], [/fork|spoon|knife/, 'cutlery', 0.6], [/hammer|spanner|wrench|screwdriver|saw|iron|axe|shovel|rake|pistol|revolver|camera|dumbbell/, 'spanner', 0.7], [/cloth|towel|shirt|coat|jacket|hat|cap|bag|sack|glove|wallet|sponge|handkerchief|pillow/, 'cloth_move', 1.6],
+  [/paper|letter|book|magazine|newspaper|pad|card|note|photo|tape|envelope|menu|map/, 'paper'], [/fork|spoon|knife/, 'cutlery', 0.6], [/hammer|spanner|wrench|screwdriver|saw|iron|axe|shovel|rake|pistol|revolver|camera|dumbbell/, 'barbell_clank', 0.16, 1.6], [/cloth|towel|shirt|coat|jacket|hat|cap|bag|sack|glove|wallet|sponge|handkerchief|pillow/, 'cloth_move', 1.6],
 ];
 export const HEARD: Record<string, Heard> = {
   // ---- mouths
   laugh: { id: ['laugh_long_man', 'laugh_long_woman', 'laugh_child'], from: 'mouth' }, laugh_short: { id: ['laugh_man', 'laugh_woman', 'laugh_child'], from: 'mouth' }, chuckle: { id: ['chuckle_man', 'chuckle_woman', 'laugh_child'], from: 'mouth' },
   cough: { id: ['cough', 'cough_woman'], from: 'mouth' }, sneeze: { id: ['sneeze_man', 'sneeze_woman'], from: 'mouth' }, yawn: { id: ['yawn_man', 'yawn_woman'], from: 'mouth' }, sigh: { id: ['sigh_man', 'sigh_woman'], from: 'mouth' }, sniff: { id: 'sniff', from: 'mouth' },
   sob: { id: ['sob_man', 'sob'], from: 'mouth' }, gasp: { id: ['gasp_man', 'gasp_woman'], from: 'mouth' }, snore: { id: 'snore', from: 'mouth' }, hiccup: { id: 'hiccup', from: 'mouth' }, burp: { id: 'burp', from: 'mouth' }, cheer: { id: ['cheer_man', 'cheer_woman'], from: 'mouth' },
-  whistle: { id: 'whistle_human', from: 'mouth' }, shh: { id: 'shh', from: 'mouth' }, effort: { id: ['effort_man', 'effort_woman'], from: 'mouth' }, pain: { id: ['grunt_pain', 'grunt_pain_woman'], from: 'mouth' }, blow: { id: 'blow', from: 'mouth' }, pant: { id: 'breath_run', from: 'mouth' },
+  whistle: { id: 'whistle_fingers', from: 'mouth' }, kiai: { id: ['kiai', null], from: 'mouth' }, shh: { id: 'shh', from: 'mouth' }, effort: { id: ['effort_man', 'effort_woman'], from: 'mouth' }, pain: { id: ['grunt_pain', 'grunt_pain_woman'], from: 'mouth' }, blow: { id: 'blow', from: 'mouth' }, pant: { id: 'breath_run', from: 'mouth' },
   sip: { id: 'sip_drink', from: 'mouth' }, gulp: { id: 'gulp', from: 'mouth' }, chew: { id: 'chew', from: 'mouth' }, bite: { id: 'bite', from: 'mouth' }, spit: { id: 'spit', from: 'mouth' }, retch: { id: 'retch', from: 'mouth' }, kiss: { id: 'kiss_smack', from: 'mouth' },
   roar: { id: ['roar_man', 'roar_man', null, 'creature_growl'], from: 'mouth' }, howl: { id: ['howl_man', 'howl_man', null, 'creature_howl'], from: 'mouth' }, ape: { id: ['ape_man', 'ape_man', null, 'creature_growl'], from: 'mouth' }, chatter: { id: 'teeth_chatter', from: 'mouth' }, tongue: { id: 'tongue_click', from: 'mouth' }, whisper: { id: 'whisper_one', from: 'mouth' },
   // ---- bare hands
   clap: { id: 'hand_clap', from: 'hands' }, snap: { id: 'finger_snap', from: 'right' }, slap: { id: 'face_slap', from: 'right' }, pat: { id: 'pat_back', from: 'right' }, rub: { id: 'hands_rub', from: 'hands' }, scratch: { id: 'skin_scratch', from: 'right' }, knuckles: { id: 'knuckles', from: 'hands' }, chest: { id: 'chest_thump', from: 'hands' },
   knock: { id: 'knuckle_knock', from: 'right', by: 'thing', on: { metal: ['impact_metal', 0.12, 1.4], glass: ['glass_down', 0.8, 1.25], concrete: ['pat_back', 1.6], cloth: [null] } }, pound: { id: 'pound', from: 'right', by: 'thing', on: { metal: ['impact_metal', 0.4, 0.9], concrete: ['pat_back', 3, 0.85], glass: ['pound', 0.5, 1.2] } },
+  strum: { id: 'guitar_chord', row: 4, from: 'right' }, pluck: { id: 'guitar_note', from: 'right' },
   climbs: { id: 'pat_back', gain: 1.5, from: 'right', by: 'thing', on: { metal: ['fence_rattle'], wood: ['impact_wood', 0.12, 0.9] } }, thump: { id: 'table_thump', from: 'right' }, punch: { id: 'punch', from: 'right' }, cloth: { id: 'cloth_move', from: 'body' },
   tap_nail: { id: 'small_button', gain: 1.3, rate: 1.5, from: 'right' }, lighter: { id: 'match_lighter', from: 'right' }, dial: { id: 'phone_keys', gain: 0.6, from: 'on' }, radio_key: { id: 'radio_signals', takes: [0, 1, 2], gain: 0.25, from: 'right' },
   // ---- feet: what is no step
-  scuff: { id: 'shoe_scuff', from: 'right foot', by: 'ground', on: { grass: ['shoe_scuff', 0.6, 0.8], leaves: ['crawl_brush', 0.8], carpet: ['cloth_move', 1.4, 0.8], cloth: ['cloth_move', 1.4, 0.8], dirt: ['shoe_scuff', 0.9, 0.85], snow: ['shoe_scuff', 0.6, 0.8], mud: [null], water: [null] } },
+  scuff: { id: 'shoe_scuff', from: 'right foot', by: 'ground', on: { grass: ['shoe_scuff', 0.6, 0.8], leaves: ['shoe_scuff', 0.8, 0.7], carpet: ['shoe_scuff', 0.35, 0.75], cloth: ['shoe_scuff', 0.35, 0.75], dirt: ['shoe_scuff', 0.9, 0.85], snow: ['shoe_scuff', 0.6, 0.8], mud: [null], water: [null] } },
   tap: { id: 'step_concrete', gain: 0.35, rate: 1.25, from: 'right foot', by: 'ground', steps: true, on: { wood: ['step_wood'], tile: ['step_tile'], metal: ['step_metal'], gravel: ['step_gravel', 0.7], dirt: ['step_forest', 0.7], carpet: [null], cloth: [null], grass: [null], leaves: [null], mud: [null], sand: [null], snow: [null], water: [null] } },
   // ---- the whole of him
   fall: { id: 'body_fall', from: 'body', by: 'ground', on: { cloth: SOFT, grass: EARTH, dirt: EARTH, leaves: EARTH, sand: EARTH, snow: EARTH, mud: EARTH, concrete: HARD, asphalt: HARD, tile: HARD, water: ['splash'] } }, drag: { id: 'sack_drag', from: 'body' },

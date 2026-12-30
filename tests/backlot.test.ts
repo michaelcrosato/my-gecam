@@ -14,7 +14,7 @@ describe('BACKLOT', () => {
     const wrong: string[] = []; for (const [spot, list] of Object.entries(SCENES)) { if (!l.spots[spot]) wrong.push(`there is no spot "${spot}"`); for (const s of list) { for (const m of s.moves.split(' ')) if (!MOVES[m]) wrong.push(`${spot}: "${s.title}" speaks of a movement "${m}"`); for (const id of s.cast ?? []) if (id && people[id]?.kind !== 'person') wrong.push(`${spot}: "${s.title}" wants "${id}" in it`); } } assert.deepEqual(wrong, []);
   });
   test('no wish is out of reach, and each fits into its line', () => {
-    const wrong: string[] = []; for (const w of WISHES) { const l = w.moves.split(' '); if (w.text.length > 31) wrong.push(`"${w.text}" is ${w.text.length} letters long, 31 fit`); for (const m of l) if (!MOVES[m]) wrong.push(`"${w.text}" would like "${m}"`); if (!l.some((m) => d.where(m))) wrong.push(`"${w.text}": nothing for it is shown anywhere`); } assert.deepEqual(wrong, []);
+    const wrong: string[] = []; for (const w of WISHES) { const l = w.moves.split(' '); if (w.text.length > 30) wrong.push(`"${w.text}" is ${w.text.length} letters long, 30 fit`); for (const m of l) if (!MOVES[m]) wrong.push(`"${w.text}" would like "${m}"`); if (!l.some((m) => d.where(m))) wrong.push(`"${w.text}": nothing for it is shown anywhere`); } assert.deepEqual(wrong, []);
   });
   test('one can walk to every spot and stand where one sees it best', () => {
     // From the start to the first of them, and from those that can be reached to the next: nobody looks for a way over the whole lot in one go.

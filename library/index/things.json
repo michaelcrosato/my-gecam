@@ -4660,6 +4660,7 @@
   "needs": [
    "fabric_linen",
    "grime",
+   "piano_note",
    "plywood"
   ],
   "bytes": 0,

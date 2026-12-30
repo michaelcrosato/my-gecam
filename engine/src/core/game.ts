@@ -41,7 +41,7 @@ export function game<S>(spec: GameSpec<S>): GameSpec<S> {
   if (s.peopleDetail !== undefined && !(s.peopleDetail >= 0.5 && s.peopleDetail <= 1)) fail('game', `peopleDetail is ${s.peopleDetail}`, 'give 0.5 to 1: the share of their blobs that people keep in the finished page.');
   if (s.where!.length !== 2 || ![...s.where!].every(Number.isFinite)) fail('game', `where is ${JSON.stringify(s.where)}`, 'give two numbers, how far north and how far east it is: where: [39.6, -79.1]. The sun goes by it.');
   if (!s.title.trim()) fail('game', 'the title is empty', 'give the game a name.'); waysOf(s.together); checkTune(s.tune); checkChoices(s.choices); checkAbout(s.about);
-  if (s.words) { const w = options('game: words', s.words, { brief: 'string', names: 'array?', notes: 'object?', wordPlay: 'boolean?' }), odd = [...(w.names ?? []), ...Object.values(w.notes ?? {})].find((x) => typeof x !== 'string' || !x.trim()); if (odd !== undefined) fail('game: words', `there is ${JSON.stringify(odd)} among the names and notes`, "names are words, and so is a note: words: { brief: '...', names: ['Owen'], notes: { Strike: 'a button: he hits' } }."); }
+  if (s.words) { const w = options('game: words', s.words, { brief: 'string', names: 'array?', notes: 'object?', wordPlay: 'boolean?', signs: 'stay?' }), odd = [...(w.names ?? []), ...Object.values(w.notes ?? {})].find((x) => typeof x !== 'string' || !x.trim()); if (odd !== undefined) fail('game: words', `there is ${JSON.stringify(odd)} among the names and notes`, "names are words, and so is a note: words: { brief: '...', names: ['Owen'], notes: { Strike: 'a button: he hits' } }."); }
   checkHub(s); return s;
 }
 

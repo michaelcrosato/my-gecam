@@ -1,5 +1,5 @@
 import { at, type Kit, letters, rx, rz, tz, type V3 } from './kit.ts';
-import { board, golfCart, sandbag } from './gear.ts';
+import { board, sandbag } from './gear.ts';
 import { line, oil, scraps, stain } from './ground.ts';
 
 /** The car park behind the grandstand: seven bays, each for somebody who matters, and what has become of them by the afternoon. */
@@ -14,7 +14,7 @@ export function* parking(k: Kit): Generator<void, void, void> {
   const star = add('gt_jp', mid(2) + 0.12, 25.9, 180, { color: '#a51f1a', dirt: 0.02 }); // and red cloth from the lane to his door, which is on the right, between two brass posts
   { const cloth = look.paint('#a81e1a', { rough: 0.95, age: 0.35, surface: { sheen: 0.5 } }), x = mid(2) - 1.16; b.box(cloth, x - 0.3, 0.001, Z0 - 1.2, x + 0.26, 0.012, 26.3, 'xXYzZ'); for (const [px, pz] of [[x - 0.46, Z0 - 1.0], [x + 0.34, Z0 - 1.0]] as const) { b.lathe(look.brass, px, 0, pz, [[0.15, 0], [0.15, 0.015], [0.04, 0.05], [0.024, 0.08], [0.024, 0.88], [0.045, 0.9], [0.045, 0.94], [0.028, 0.96], [0.04, 0.99], [0, 1.03]], 18); k.solids.box('metal', px - 0.05, 0, pz - 0.05, px + 0.05, 1.0, pz + 0.05); } const rope = look.paint('#7a1a22', { rough: 0.8, surface: { sheen: 0.4 } }); b.bar(rope, Array.from({ length: 11 }, (_, i): V3 => [x - 0.46 + i * 0.08, 0.86 - 0.26 * Math.sin((i / 10) * Math.PI), Z0 - 1.0]), 0.018, 8); }
   yield;
-  golfCart(k, mid(3), 26.3, 184, 'MOTHER'); k.many('pillows', [[mid(3) + 0.27, 26.6, 4, 0.78, 0.5]], { solid: false }); k.many('plant_potted', [[mid(3) - 0.95, Z1 - 0.5, 60]]);
+  add('golf_cart', mid(3), 26.3, 184, { livery: { name: 'MOTHER' } }); k.many('pillows', [[mid(3) + 0.27, 25.9, 4, 0.73, 0.5]], { solid: false }); k.many('plant_potted', [[mid(3) - 0.95, Z1 - 0.5, 60]]);
   k.many('fire_hydrant_old', [[mid(4), 26.5, 200]]); k.many('mixing_bowl', [[mid(4) - 0.7, 27.2, 0], [mid(4) - 0.36, 27.25, 40, 0, 0.9]]); stain(k, mid(4) + 0.12, 26.1, 5, 0.9, 0.35);
   // The horse is on the set. What it needs is here.
   { const x = mid(5), rail = look.tile('planks_paint_worn', { tint: '#8d7458', age: 0.8 }); for (const e of [-0.9, 0.9]) k.hard('wood', rail, x + e - 0.05, 0, 27.35, x + e + 0.05, 1.12, 27.45, undefined, 'y'); b.with(at(tz(x - 1.15, 1.02, 27.4), rz(0.6)), () => b.box(rail, 0, -0.045, -0.045, 2.3, 0.045, 0.045, undefined, 'x')); k.solids.box('wood', x - 1.1, 0.95, 27.34, x + 1.1, 1.08, 27.46); k.many('hay_bale', [[x - 0.45, 26.75, 96], [x + 0.62, 26.9, 82], [x - 0.4, 26.72, 88, 0.36]]); k.many('bucket_metal', [[x + 0.1, 26.6, 20]]); const straw = look.paint('#c4a45c', { rough: 0.95 }); for (let i = 0; i < 70; i++) b.at(x + r.bell(0.7), 0.006 + r.range(0, 0.012), 26.3 + r.bell(0.7), r.range(0, 360), () => b.box(straw, -0.002, 0, 0, 0.003, 0.003, r.range(0.08, 0.24), 'xXYzZ')); }

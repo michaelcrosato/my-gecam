@@ -61,7 +61,7 @@ export const LARGE: Things = {
     works: { /** 0 folded back as one rides .. 1 down on the left. Whoever parks it leans it over by six degrees (`tilt: -6`), then its foot is on the ground. */ stand(o, a) { const s = o.getObjectByName('stand'); if (s) s.quaternion.copy(FOLDED).slerp(DOWN, clamp(a)); } },
   },
   piano_console: {
-    about: 'Upright piano of about 1980 in walnut with a music book open on it; its keys and right pedal go down (1.48 m wide)', tags: 'piano upright music instrument play pianist bar saloon school church living room keys', hold: 'none', surface: 'wood', weight: 210, solid: 'mesh', age: 0.4,
+    about: 'Upright piano of about 1980 in walnut with a music book open on it; its keys and right pedal go down (1.48 m wide)', tags: 'piano upright music instrument play pianist bar saloon school church living room keys', hold: 'none', surface: 'wood', weight: 210, solid: 'mesh', age: 0.4, needs: ['piano_note'],
     make(k) { // the player sits before it at +z; the keys' tops at 0.73, below them room for his knees
       const wood = k.wood('#4b2b1a', { rough: 0.2, metres: 0.9 }), pale = k.wood('#b08a58', { rough: 0.7 }), felt = k.cloth('#7d1a1c', { metres: 0.05 }), { brass } = k, dark = k.paint('#120e0b', { rough: 0.5 }), W = 0.74, T = 1.12, back = -0.28;
       const side: P2[] = [[back, 0.025], [0.07, 0.025], [0.07, 0.6], [0.085, 0.628], [0.13, 0.642], [0.286, 0.645], [0.299, 0.655], [0.302, 0.7], ...bow([[0.302, 0.728], [0.292, 0.752], [0.25, 0.768], [0.185, 0.785], [0.135, 0.825], [0.112, 0.89], [0.105, 0.98], [0.102, 1.1]], 4, false), [back, 1.1]]; for (const s of [-1, 1]) k.with(pose(s * (W - 0.0165), 0, 0, 0, -90, 0), () => k.plate(wood, side, -0.0165, 0.0165, { bevel: 0.003, along: 'y' }));
@@ -83,14 +83,18 @@ export const LARGE: Things = {
       k.mark('keys', [0, 0.73, 0.285], FRONT, UP); k.tip([0, 0.73, 0.23], UP);
     },
     works: { /** The right pedal: 0 up .. 1 down. */ pedal(o, a) { const p = o.getObjectByName('pedal'); if (p) p.rotation.x = 0.1 * clamp(a); } },
-    lives(o) {
-      const turn = new Matrix4(), M = new Matrix4(), most = Math.asin(0.01 / (0.285 - KEY.back)), rows = [['white key', WHITES], ['black key', BLACKS]] as const, all = rows.map(([name, xs]) => {
+    lives(o, g) {
+      const turn = new Matrix4(), M = new Matrix4(), at = new Vector3(), most = Math.asin(0.01 / (0.285 - KEY.back)), rows = [['white key', WHITES], ['black key', BLACKS]] as const, all = rows.map(([name, xs]) => {
         const one = o.getObjectByName(name), m = one?.children[0] as Mesh | undefined; if (!one || !m) return null; const many = new InstancedMesh(m.geometry, m.material, xs.length), down = new Float32Array(xs.length); many.name = `${name}s`; many.castShadow = m.castShadow; many.receiveShadow = m.receiveShadow; many.userData['solid'] = false; const set = (i: number): void => { many.setMatrixAt(i, M.makeTranslation(xs[i]!, KEY.y, KEY.back).multiply(turn.makeRotationX(down[i]! * most))); }; for (let i = 0; i < xs.length; i++) set(i); one.parent!.add(many); one.removeFromParent(); return { xs, down, many, set };
       });
-      o.userData['press'] = (x: number, amount: number, black = false): void => { const q = all[black ? 1 : 0]; if (!q) return; let i = 0; for (let j = 1; j < q.xs.length; j++) if (Math.abs(q.xs[j]! - x) < Math.abs(q.xs[i]! - x)) i = j; const a = clamp(amount); if (Math.abs(q.down[i]! - a) < 1e-3) return; q.down[i] = a; q.set(i); q.many.instanceMatrix.needsUpdate = true; };
+      /** A key that goes down is heard. `like`: as another white key, by its number (who only improvises keeps to one scale, whatever his fingers hit); `loud`: 1 is hard. */
+      const note = (midi: number, loud: number, x: number): void => { const take = Math.max(0, Math.min(6, Math.round((midi - 37) / 8))); try { g.sound.play('piano_note', { at: o.localToWorld(at.set(x, 0.85, 0)).clone(), gain: loud, rate: 2 ** ((midi - 37 - take * 8) / 12), take }); } catch { /* no sound part */ } };
+      o.userData['press'] = (x: number, amount: number, black = false, heard?: { like?: number; loud?: number }): void => { const q = all[black ? 1 : 0]; if (!q) return; let i = 0; for (let j = 1; j < q.xs.length; j++) if (Math.abs(q.xs[j]! - x) < Math.abs(q.xs[i]! - x)) i = j; const a = clamp(amount), was = q.down[i]!; if (Math.abs(was - a) < 1e-3) return; q.down[i] = a; q.set(i); q.many.instanceMatrix.needsUpdate = true; if (was < 0.6 && a >= 0.6) note(heard?.like !== undefined ? pitch(heard.like) : black ? SHARPS[i]! : pitch(i), heard?.loud ?? 0.7, q.xs[i]!); };
     },
   },
 };
 /** Where the keys turn, and the middle of each: 52 white ones from A to C, 23.5 mm wide, and the 36 between them, which do not all sit in the middle of the gap. */
 const KEY = { y: 0.712, back: 0.065 } as const, WHITES = Array.from({ length: 52 }, (_, i) => -0.61 + ((i + 0.5) * 1.22) / 52), BLACKS = Array.from({ length: 51 }, (_, i) => [0.003, NaN, -0.0025, 0.0025, NaN, -0.003, 0][i % 7]! + -0.61 + ((i + 1) * 1.22) / 52).filter((x) => !Number.isNaN(x));
+/** What a white key sounds as (69 is the A in the middle), and the black ones. */
+const pitch = (i: number): number => 21 + 12 * Math.floor(i / 7) + [0, 2, 3, 5, 7, 8, 10][i % 7]!, SHARPS = Array.from({ length: 51 }, (_, i) => i).filter((i) => i % 7 !== 1 && i % 7 !== 4).map((i) => pitch(i) + 1);
 const DOWN = new Quaternion(), FOLDED = new Quaternion().setFromUnitVectors(new Vector3(0.112, -0.25, 0.02).normalize(), new Vector3(0.09, 0.13, -0.99).normalize());

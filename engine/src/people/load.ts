@@ -9,6 +9,7 @@ import { type Clip, inflate, readPack } from './clips.ts';
 import { type AnyMaterial, cloth, eye, forRays, fur, glasses, hair, hide, lining, skin } from './look.ts';
 import { furOver, furTexture } from './fur.ts';
 import { J, JOINTS, N, PARENT, Skeleton80 } from './rig.ts';
+import { Meaning } from './moves/meaning.ts';
 import { geometryOf, joinShapes, type Shape, shapeOf, shapesAside, tidy } from './shape.ts';
 import { painted, type Shell, shell } from './shell.ts';
 import { unpack } from './unpack.ts';
@@ -210,6 +211,7 @@ export function registerLoaders(): void {
   if (registered) return;
   registered = true;
   Assets.loader('person', async (item, get) => (item.files.blobs ? readSoft(item, await get('blobs')) : readPerson(item, await get('model'))));
+  Assets.loader('meanings', async (_item, get): Promise<Meaning> => new Meaning(await inflate(await get('data')))); // for a search in everyday words: moves/search.ts
   Assets.loader('motions', async (_item, get): Promise<Clip[]> => readPack(await inflate(await get('data'))));
   Assets.whenAll((ready) => { const clips = new Map<string, Clip>(), people: Prototype[] = []; for (const v of ready.values()) if (Array.isArray(v)) { if (v[0]?.sample) for (const c of v as Clip[]) clips.set(c.name, c); } else if ((v as Prototype | null)?.far?.shape) people.push(v as Prototype); return FITS.every((f) => clips.has(f[0]) && clips.has(f[1])) ? Promise.all(people.map((p) => askStandIn(p, clips))) : undefined; });
 }

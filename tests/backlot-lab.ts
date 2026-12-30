@@ -17,9 +17,9 @@ const blank = new Texture(), stand = (id: string): any => { const item = items[i
 await load(); const { lot, PLAN } = await import('../games/backlot/lot.ts'), { NEEDS } = await import('../games/backlot/kit.ts');
 export { PLAN };
 export async function built(only?: string[], after?: (g: any, l: any) => void): Promise<{ g: any; l: any; s: any }> {
-  let l: any, g: any; const { s, bench } = sessionOf({ assets: NEEDS, date: '1993-10-14 15:50', *build(run: any) { g = run; for (const o of [...run.scene.children]) run.world.remove(o); /* the floor of the laboratory: the lot brings its own */ l = yield* (lot as any)(run, only ? { only } : {}); run.player.walk({ at: l.start }); after?.(run, l); return {}; } }), A = (card(bench), s.assets as any), ready = A.ready as Map<string, any>, get = ready.get.bind(ready), hasIt = ready.has.bind(ready);
+  let l: any, g: any; const { s, bench } = sessionOf({ assets: NEEDS, date: '1993-10-14 15:50', *build(run: any) { g = run; run.engine.faces = 'shown'; /* as in the game */ for (const o of [...run.scene.children]) run.world.remove(o); /* the floor of the laboratory: the lot brings its own */ l = yield* (lot as any)(run, only ? { only } : {}); run.player.walk({ at: l.start }); after?.(run, l); return {}; } }), A = (card(bench), s.assets as any), ready = A.ready as Map<string, any>, get = ready.get.bind(ready), hasIt = ready.has.bind(ready);
   ready.has = (id: string) => hasIt(id) || Object.hasOwn(items, id); ready.get = (id: string) => { let v = get(id); if (v === undefined && Object.hasOwn(items, id)) ready.set(id, (v = stand(id))); return v; }; Object.assign(A.source.items, Object.fromEntries(Object.entries(items).filter(([id]) => !(id in A.source.items))));
-  g.engine.faces = 'shown'; s.replays = false; s.asPlayer = true; s.sit(null, {}); await s.begin(false, 1); for (let i = 0; i < 30; i++) s.step();
+  s.replays = false; s.asPlayer = true; s.sit(null, {}); await s.begin(false, 1); for (let i = 0; i < 30; i++) s.step();
   // Where houses stand is not reckoned anew in every step: half of the time went into that. What swings in them says so itself; what does not is three steps late at most.
   for (const c of g.scene.children) { let n = 0; c.traverse(() => { n++; }); if (n < 60) continue; const all = c.updateMatrixWorld.bind(c); let i = 0; c.updateMatrixWorld = (force?: boolean): void => { if (force || i++ % 4 === 0) all(force); }; }
   return { g, l, s };
@@ -52,6 +52,9 @@ export async function playOn(lot: OnLot, spot: string, at: number, each?: (t: nu
 
 /** What may be in certain scenes, and why: "spot: title". */
 const LET: Record<string, { jolt?: number; slide?: number; short?: number; said?: boolean; why: string }> = {
+  'sign_in: Sign here, please': { slide: 18, why: 'he turns on the spot, and the foot that steps is hardly lifted, as recorded' }, 'hall: The coat stand': { slide: 16, why: 'the same' }, 'back_seat: The star arrives': { jolt: 4.6, slide: 28, why: 'her elbow as she gets up from the seat; her first step goes close over the ground' }, 'traffic_stop: Licence and registration': { slide: 19, why: 'he turns on the spot' },
+  'gate_bench: It is for you': { slide: 28, why: 'comes to the seat from the side and sits down: the other foot follows along the ground' }, 'extras_chairs: No, please': { slide: 48, why: 'the same' }, 'rows: The wave': { slide: 17, why: 'the same' }, 'desk: It is a start': { jolt: 7.5, slide: 30, why: 'he sits down between chair and desk, where hardly anybody fits; later on he sits there already' },
+  'kerb_sedan: Where are the keys?': { short: 24, why: 'a small woman and the strap of a door that is wide open' }, 'stairs: The ghost is late': { jolt: 5.2, slide: 17, why: 'the first tread, and a turn on the stairs' }, 'bedroom_window: What is on today?': { jolt: 6.2, why: 'his knee as he steps up to the window over the radiator' },
 };
 /** The scenes that were written for the lot, those of every so-and-so-many-th spot: a test for each spot. What everybody does by one line of code is seen to in moves.test.ts; how it looks at all the spots, `node tools/moves/scene.mjs --all` tells. */
 export async function scenes(part: number, of: number): Promise<void> {

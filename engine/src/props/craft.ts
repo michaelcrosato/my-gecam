@@ -1,4 +1,5 @@
-import { type BufferGeometry, ExtrudeGeometry, Group, Matrix4, type MeshStandardMaterial, Object3D, Path, Shape, Vector2, Vector3 } from 'three/webgpu';
+import { type BufferAttribute, type BufferGeometry, ExtrudeGeometry, Group, Matrix4, type Mesh, type MeshStandardMaterial, Object3D, Path, Shape, type Texture, Vector2, Vector3, Vector4 } from 'three/webgpu';
+import * as TSL from 'three/tsl';
 import type { Random } from '../core/random.ts';
 import { type Block, type Finish, type Look, onSheet } from '../place/buildings/look.ts';
 import { Builder, type V3 } from '../place/buildings/mesh.ts';
@@ -7,8 +8,21 @@ export type Mat = MeshStandardMaterial;
 export type P2 = readonly [number, number];
 /** What a colour like '#8f6244' is in light, for tints of white materials. */
 export const lit = (s: string): V3 => { const l = (i: number) => { const v = parseInt(s.slice(i, i + 2), 16) / 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return [l(1), l(3), l(5)]; };
-/** Average colours of what lies under a tint, in light: divided out, so that a colour comes out as it was asked for. Grain and weave stay. */
-const UNDER = { plywood: [0.211, 0.12, 0.053], fabric_linen: [0.285, 0.407, 0.612], leather_brown: [0.082, 0.027, 0.0054] } as const;
+/** So much of the light that falls on it any skin gives back at most, wherever it is brightest: with more, light would grow on its way from wall to wall. */
+export const MOST = 0.88;
+/**
+ * Pictures of the library as patterns for things of any colour: how bright their brightest spot is and how bright they are on average, in light, and how far red, green and blue go apart where they are dark. Only their light and dark is taken. The colour
+ * that was asked for is the colour of the skin itself, never more than white: the rays, which know no nodes and in a large place no pictures, take just that for the light it throws on what is around it.
+ */
+const PATTERNS = { plywood: { high: 0.1983, mean: 0.1342, apart: [0.86, 1, 1.18] }, fabric_linen: { high: 0.417, mean: 0.396, apart: [1, 1, 1] }, leather_brown: { high: 0.0555, mean: 0.0371, apart: [0.88, 1, 1.1] } } as const;
+type Patterned = Mat & { pattern?: Texture | null; patternDeep?: Vector4; patternLift?: Vector3; colorNode?: unknown };
+/** A colour as it was asked for, or as bright as a thing may be. */
+const soft = (s: string): string => { const l = lit(s), over = Math.max(...l) / 0.84; return over <= 1 ? s : `#${l.map((v) => { const x = v / over; return Math.round(255 * (x <= 0.0031308 ? x * 12.92 : 1.055 * x ** (1 / 2.4) - 0.055)).toString(16).padStart(2, '0'); }).join('')}`; };
+const { dot, float, materialColor, materialReference, max, min, vec3, vec4 } = TSL as unknown as Record<string, any>, drawnOver = new WeakMap<object, unknown>(), PLAIN = {};
+/** The nodes that draw a pattern over a colour, and over its stains (`base`), if it has any: one set for all things, what differs is asked of the material. */
+function drawn(base: any): unknown {
+  let n = drawnOver.get(base ?? PLAIN); if (n) return n; const deep = materialReference('patternDeep', 'vec4'), bright = min(dot(materialReference('pattern', 'texture').rgb, vec3(0.2126, 0.7152, 0.0722)).mul(deep.w), 1); n = vec4((base ? base.rgb : materialColor.rgb).mul(max(vec3(1, 1, 1).sub(deep.xyz.mul(float(1).sub(bright))), 0)).mul(materialReference('patternLift', 'vec3')), 1); drawnOver.set(base ?? PLAIN, n as object); return n;
+}
 const clamp = (x: number, a: number, b: number): number => Math.min(b, Math.max(a, x));
 /** Letters and figures as strokes on a grid of 4 by 6, points as pairs of digits: chalk on a slate, stencils on a crate, a name on a strip of tape. */
 const STROKES: Record<string, string> = {
@@ -48,16 +62,18 @@ export class Craft extends Builder {
   /** Stains and wear of the library lie four metres to a repeat: on a wall. On a thing in the hand they have to be as fine as it is. */
   private fine(m: Mat, size = 0.45): Mat { const x = m as unknown as { grime?: number; grimeScale?: number }; if (x.grime) x.grimeScale = ((m.userData.metres as number) ?? 1) / size; return m; }
   private o(f: Finish, wear = 1): Finish { return { ...f, age: (f.age ?? this.age) * wear, own: 'thing' }; }
-  private tile(id: keyof typeof UNDER, c: string, f: Finish, wear: number, size: number): Mat {
-    if (!this.look.has(id)) return this.paint(c, { rough: f.rough, twoSided: f.twoSided }); const m = this.look.tile(id, { ...this.o(f, wear), own: `thing ${c}` }), w = lit(c), u = UNDER[id]; m.color.setRGB(w[0] / u[0], w[1] / u[1], w[2] / u[2]); return this.fine(m, size);
+  private tile(id: keyof typeof PATTERNS, c: string, f: Finish, wear: number, size: number): Mat {
+    if (!this.look.has(id)) return this.paint(c, { rough: f.rough, twoSided: f.twoSided }); const m = this.look.tile(id, { ...this.o(f, wear), own: `thing ${c}` }) as Patterned; if (m.patternLift) return m;
+    const w = lit(soft(c)), { high, mean, apart } = PATTERNS[id], dark = 1 - mean / high, k = Math.min(1, ...w.map((v, i) => (1 - v / MOST) / (apart[i]! * dark))); // the brighter the colour, the fainter its pattern: its brightest spot stays below MOST
+    m.color.setRGB(w[0], w[1], w[2]); m.patternDeep = new Vector4(k * apart[0], k * apart[1], k * apart[2], 1 / high); m.patternLift = new Vector3(...apart.map((a) => 1 / (1 - k * a * dark))); if (m.map) { m.pattern = m.map; m.map = null; m.colorNode = drawn(m.colorNode); m.needsUpdate = true; } return this.fine(m, size);
   }
   /** Real grain, along x of what is drawn, or along the bar. */
   wood(c = '#c49a64', o: Finish = {}): Mat { return this.tile('plywood', c, { rough: 0.55, metres: 0.7, ...o }, 1, 0.6); }
   /** Paint on wood or sheet metal, enamel, varnish. */
-  paint(c: string, o: Finish = {}): Mat { return this.fine(this.look.paint(c, this.o({ rough: 0.42, ...o }, 0.62))); }
-  plastic(c: string, o: Finish = {}): Mat { return this.fine(this.look.paint(c, this.o({ rough: 0.48, ...o }, 0.6))); }
+  paint(c: string, o: Finish = {}): Mat { return this.fine(this.look.paint(soft(c), this.o({ rough: 0.42, ...o }, 0.62))); }
+  plastic(c: string, o: Finish = {}): Mat { return this.fine(this.look.paint(soft(c), this.o({ rough: 0.48, ...o }, 0.6))); }
   rubber(c = '#1a1a1b', o: Finish = {}): Mat { return this.fine(this.look.paint(c, this.o({ rough: 0.86, ...o }, 0.8))); }
-  metal(c = '#9a9ea2', o: Finish = {}): Mat { return this.fine(this.look.paint(c, this.o({ rough: 0.36, metal: 1, ...o }, 0.5))); } // on what mirrors, stains stand out twice as much
+  metal(c = '#9a9ea2', o: Finish = {}): Mat { return this.fine(this.look.paint(soft(c), this.o({ rough: 0.36, metal: 1, ...o }, 0.5))); } // on what mirrors, stains stand out twice as much
   get steel(): Mat { return this.metal(); }
   get iron(): Mat { return this.metal('#55565a', { rough: 0.52, metal: 0.85 }); }
   get chrome(): Mat { return this.metal('#d2d5d8', { rough: 0.14, age: 0.18 }); }
@@ -66,13 +82,13 @@ export class Craft extends Builder {
   /** Cloth of one colour, both sides: canvas, cotton, felt, webbing. */
   cloth(c: string, o: Finish = {}): Mat { return this.tile('fabric_linen', c, { metres: 0.22, twoSided: true, rough: 0.95, surface: { sheen: 0.3 }, ...o }, 0.7, 0.45); }
   leather(c = '#6b4227', o: Finish = {}): Mat { return this.tile('leather_brown', c, { metres: 0.34, ...o }, 0.8, 0.45); }
-  paper(c = '#e6e1d3', o: Finish = {}): Mat { return this.fine(this.look.paint(c, this.o({ rough: 0.9, twoSided: true, ...o }, 0.4))); }
+  paper(c = '#e6e1d3', o: Finish = {}): Mat { return this.fine(this.look.paint(soft(c), this.o({ rough: 0.9, twoSided: true, ...o }, 0.4))); }
   /** One sees through it, in its colour. Of several panes behind each other only the nearest one colours; what stands inside and is no glass is seen. */
   glass(c = '#f1f6f4', dirt = 0.04): Mat { const m = c === '#f1f6f4' ? this.look.glass(dirt) : this.look.paint(c, { rough: 0.05 + dirt * 0.4, own: 'glass' }); m.userData['glass'] = true; m.userData['ground'] = 'glass'; return m; }
   /** One of the printed things of the household sheet: labels, covers, papers. */
-  get printed(): Mat { return this.look.print('sheet_household', { rough: 0.55 }); }
+  get printed(): Mat { const m = this.look.print('sheet_household', { rough: 0.55, own: 'thing' } as { rough: number }); m.color.setScalar(MOST); return m; } // white paper on it is as white as a picture can be
   /** Colour by tint on one white material: many small coloured things in one mesh. */
-  dye(c: string, fn: (m: Mat) => void, rough = 0.4): void { this.tinted(lit(c), () => fn(this.fine(this.look.paint('#ffffff', this.o({ rough }, 0.7))))); }
+  dye(c: string, fn: (m: Mat) => void, rough = 0.4): void { const l = lit(c), w = lit(DYED); this.tinted([l[0] / w[0], l[1] / w[1], l[2] / w[2]], () => fn(this.fine(this.look.paint(DYED, this.o({ rough }, 0.7))))); }
 
   // ---------------------------------------------------------------- shapes
   /** A box with rounded edges, by its corners: no made thing has sharp ones, and it is the light on them that says so. `edge`: brighter or darker there, for worn paint. `grain`: which way the wood runs. */
@@ -176,8 +192,13 @@ export class Craft extends Builder {
     const root = new Group(), of = new Map<string, Object3D>([['', root]]), at = new Map<string, Matrix4>([['', new Matrix4()]]); root.name = name;
     for (const [n, p] of this.pivots) { const g = new Group(), w = pose(...p.at, ...p.turn); g.name = n; of.set(n, g); at.set(n, w); }
     for (const [n, p] of this.pivots) { const g = of.get(n)!; new Matrix4().copy(at.get(p.in) ?? at.get('')!).invert().multiply(at.get(n)!).decompose(g.position, g.quaternion, g.scale); (of.get(p.in) ?? root).add(g); }
-    const back = new Matrix4(); for (const [zone, group] of this.meshes()) { const g = of.get(zone) ?? root; back.copy(at.get(zone) ?? at.get('')!).invert(); for (const m of [...group.children] as unknown as { geometry: BufferGeometry }[]) { m.geometry.applyMatrix4(back); g.add(m as unknown as Object3D); } }
+    const back = new Matrix4(); for (const [zone, group] of this.meshes()) { const g = of.get(zone) ?? root; back.copy(at.get(zone) ?? at.get('')!).invert(); for (const m of [...group.children] as unknown as { geometry: BufferGeometry }[]) { m.geometry.applyMatrix4(back); dimmed(m as unknown as Mesh); g.add(m as unknown as Object3D); } }
     for (const m of this.marks) { const z = m.userData['zone'] as string; delete m.userData['zone']; m.applyMatrix4(back.copy(at.get(z) ?? at.get('')!).invert()); (of.get(z) ?? root).add(m); } return root;
   }
 }
+/** Light and dark that was drawn onto it corner by corner goes no higher than a skin may. */
+function dimmed(m: Mesh): void {
+  const s = m.material as Patterned, C = m.geometry.attributes['color'] as BufferAttribute | undefined; s.userData['made'] = true; if (!C || !s.color || s.userData['glass'] || s.emissiveIntensity > 1) return; const c = [s.color.r, s.color.g, s.color.b], l = s.patternLift?.toArray() ?? [1, 1, 1], most = c.map((v, i) => MOST / Math.max(1e-6, v * l[i]!)), a = C.array; for (let i = 0; i < a.length; i++) if (a[i]! > most[i % 3]!) a[i] = most[i % 3]!;
+}
+const DYED = '#ececec';
 const unit = (a: V3): V3 => { const l = Math.hypot(...a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };

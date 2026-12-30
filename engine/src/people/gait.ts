@@ -21,7 +21,7 @@ export class Gait {
   private paces: Pace[] = [];
   private back: Pace | null = null;
   private low: Pace | null = null;
-  style: Pace | null = null;
+  style: Pace | null = null; private had: Pace | null = null; /** Seconds in which he still goes over from one way to walk into another. */ private change = 0;
   styleShare = 0;
   /** Somebody has told him to walk so: then it is his walk, at its own speed and round about it, also where that is a run. The one he was born with only colours an ordinary walk. */
   told = false;
@@ -51,7 +51,8 @@ export class Gait {
   }
   /** Decides which gaits play at this speed. Negative = backwards. `low` 0..1 how crouched. Within `dt` seconds the mix goes only a part of the way there: from forwards to backwards, or into another way to walk, nobody changes within one step of the game. */
   choose(speed: number, low: number, dt = 1): void {
-    const m = this.mix, a = Math.abs(speed), P = this.paces, k = m.length ? 1 - Math.exp(-dt * 13) : 1; for (const x of m) x.w *= 1 - k;
+    if (this.style !== this.had) { this.had = this.style; this.change = 0.7; } else this.change = Math.max(0, this.change - dt); // whoever is told to sneak, or to stop sneaking, goes over into it in his own time: his head is a span lower there
+    const m = this.mix, a = Math.abs(speed), P = this.paces, k = m.length ? 1 - Math.exp(-dt * (this.change ? 4.5 : 13)) : 1; for (const x of m) x.w *= 1 - k;
     const put = (pace: Pace | null, w: number) => { if (!pace || w <= 0.004) return; const x = m.find((q) => q.pace === pace); if (x) x.w += w * k; else m.push({ pace, w: w * k }); };
     const up = 1 - low;
     if (speed < -0.05 && this.back) put(this.back, up);

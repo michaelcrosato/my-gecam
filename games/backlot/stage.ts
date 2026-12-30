@@ -31,8 +31,4 @@ export function stageOf(t: Take, roles: readonly string[]): Record<string, any> 
 const place = (o: THREE.Object3D | THREE.Vector3): THREE.Vector3 => ((o as THREE.Vector3).isVector3 ? (o as THREE.Vector3).clone() : (o as THREE.Object3D).getWorldPosition(new THREE.Vector3()));
 /** The way there is to walk at a spot, if it has one. */
 export function wayOf(s: Spot): { from: THREE.Vector3; dir: THREE.Vector3; long: number } | null { if (!s.with.from || !s.with.to) return null; const from = place(s.with.from), dir = place(s.with.to).sub(from), long = dir.length(); return long > 2 ? { from, dir: dir.divideScalar(long), long } : null; }
-/** Does a spot have what a movement needs? */
-export function has(s: Spot, needs: string): boolean {
-  const w = s.with, any = (...n: string[]): boolean => n.some((k) => !!w[k]); return needs.split(' ').filter(Boolean).every((n) => (({ seat: any('seat', 'step'), table: any('table', 'counter', 'desk'), counter: any('counter', 'table', 'rail'), rail: any('rail', 'fence', 'counter', 'sill'), wall: any('wall', 'fence', 'rail'), door: any('door'), car: any('car', 'cart'), stairs: any('foot'), window: any('window', 'sill'), bed: any('bed', 'edge', 'seat', 'stretcher'), house: false, ladder: any('ladder'), fence: any('fence', 'wall') }) as Record<string, boolean>)[n] ?? true);
-}
 export type { Lot };

@@ -2,12 +2,12 @@ import { type Game, type Person, Random, THREE } from 'gecam';
 import type { Lot, Spot } from './lot.ts';
 
 /** Somebody's reason to be on his way: how he walks, and what he has with him. */
-interface Errand { readonly gait: string | null; readonly speed?: number; readonly holds?: string; readonly hand?: 'left' | 'right'; readonly wears?: string }
+interface Errand { readonly gait: string | null; readonly speed?: number; readonly holds?: string; readonly hand?: 'left' | 'right'; readonly wears?: string; /** Out for a run: he stops for nobody. */ readonly runs?: boolean }
 const ERRANDS: Record<string, readonly Errand[]> = {
-  man_sports_jacket: [{ gait: 'rushed', holds: 'clipboard', hand: 'left' }, { gait: 'stroll', holds: 'coffee_cup' }, { gait: 'thoughtful' }, { gait: null, holds: 'umbrella' }, { gait: 'hands_behind' }],
-  man_feed_cap: [{ gait: 'carry', holds: 'cardboard_box' }, { gait: null, holds: 'gear_case' }, { gait: 'pockets' }, { gait: null, wears: 'monster_head', holds: 'sandwich' }, { gait: 'legs_apart', holds: 'bucket' }],
-  woman_navy_suit: [{ gait: 'suitcase', holds: 'suitcase' }, { gait: null, holds: 'coffee_cup' }, { gait: 'looking_up' }, { gait: 'rushed' }, { gait: null, holds: 'clipboard', hand: 'left' }],
-  man_track_jacket: [{ gait: null, speed: 2.7 }, { gait: null, speed: 2.5 }, { gait: 'run_tired', speed: 2.2 }],
+  man_sports_jacket: [{ gait: 'rushed', holds: 'clipboard', hand: 'left' }, { gait: 'stroll', speed: 1.15, holds: 'coffee_cup' }, { gait: 'determined', speed: 1.7 }, { gait: null, holds: 'umbrella' }, { gait: 'pockets', speed: 1.15 }],
+  man_feed_cap: [{ gait: 'carry', speed: 0.95, holds: 'cardboard_box' }, { gait: null, holds: 'gear_case' }, { gait: 'pockets', speed: 1.1 }, { gait: null, wears: 'monster_head', holds: 'sandwich' }, { gait: null, holds: 'bucket' }],
+  woman_navy_suit: [{ gait: 'suitcase', speed: 1.2, holds: 'suitcase' }, { gait: null, holds: 'coffee_cup' }, { gait: 'looking_up', speed: 0.8 }, { gait: 'rushed' }, { gait: 'catwalk', speed: 1.45 }],
+  man_track_jacket: [{ gait: null, speed: 2.7, runs: true }, { gait: null, speed: 2.5, runs: true }, { gait: 'run_tired', speed: 2.1, runs: true }],
 };
 /** What one does on the way: at a shop window, or wherever one happens to be. */
 const WINDOW = ['look_closely', 'browse', 'fix_hair', 'rub_chin', 'straighten_tie'], ANYWHERE = ['look_at_watch', 'tie_shoe', 'pat_pockets', 'look_up', 'scratch_head'];
@@ -71,7 +71,7 @@ export function passers(g: Game, lot: Lot, o: { many?: number } = {}): { readonl
     /** Whoever films him is looked at, and nodded to. And so is one of the others. */
     private greet(p: Person): void {
       const me = g.player.position, d = p.position.distanceTo(me); if (d < 4.2 && g.time > this.greeted + 40 && facing(p, me)) { this.greeted = g.time; p.lookAt(g.player as any); const free = !this.errand.wears && !p.holding('right') ? ['nod', 'casual_salute', 'wave'] : ['nod']; if (this.dice.next() < 0.75) p.act(free[Math.floor(this.dice.next() * free.length)]! as any); g.run(function* () { yield 1.7; if (p.alive) p.lookAt(null); }); return; }
-      for (const o of all) { const q = o.p; if (!q || o === this || o.held || this.held || g.time < this.met + 25 || g.time < o.met + 25 || q.position.distanceTo(p.position) > 2.4 || !facing(p, q.position) || !facing(q, p.position)) continue; this.met = o.met = g.time; const hands = !p.holding('right') && !q.holding('right') && !this.errand.wears && !o.errand.wears && !this.errand.speed && !o.errand.speed, self = this;
+      for (const o of all) { const q = o.p; if (!q || o === this || o.held || this.held || g.time < this.met + 25 || g.time < o.met + 25 || q.position.distanceTo(p.position) > 2.4 || !facing(p, q.position) || !facing(q, p.position)) continue; this.met = o.met = g.time; const hands = !p.holding('right') && !q.holding('right') && !this.errand.wears && !o.errand.wears && !this.errand.runs && !o.errand.runs, self = this;
         if (hands && !busy(p.position.x, p.position.z, 1) && this.dice.next() < 0.6) { this.held = o.held = true; const what = ['shake_hands_quick', 'high_five', 'low_five'][Math.floor(this.dice.next() * 3)]!; g.run(function* () { q.stop(); p.stop(); const d = p.act(what as any, { with: q } as any), t0 = g.time; yield () => d.done || g.time - t0 > 7; self.held = o.held = false; }); }
         else { p.lookAt(q); q.lookAt(p); p.act('nod' as any); g.run(function* () { yield 0.4; if (q.alive) q.act('nod' as any); yield 1.1; if (p.alive) p.lookAt(null); if (q.alive) q.lookAt(null); }); } return; }
     }
@@ -81,9 +81,9 @@ export function passers(g: Game, lot: Lot, o: { many?: number } = {}): { readonl
         const from = WINGS[this.wing]!, to = (this.wing + 1 + Math.floor(this.dice.next() * (WINGS.length - 1))) % WINGS.length, end = WINGS[to]!, side = this.dice.next() < 0.5 ? 1 : -1, wild = this.dice.range(0.1, 0.7), field = new Random(Math.floor(this.dice.next() * 1e6)), waves = [field.range(0.2, 0.9), field.range(0, 6)], likes = (i: number): number => 1 + wild * (1 + Math.sin(X(i) * waves[0]! * 0.35 + waves[1]! + side * Z(i) * 0.5)) + (side > 0 === Z(i) < 8 ? 0 : 0.35);
         const out = p.goTo([from.gate.x, from.gate.z], { near: 0.9, speed: this.errand.speed } as any); yield () => out.done || Math.hypot(p.position.x - from.gate.x, p.position.z - from.gate.z) < 1.3;
         // Now and then something in a window, and now and then he remembers something.
-        const looks = !this.errand.speed && this.dice.next() < 0.6 ? LOOKS.filter((q) => !busy(q[0], q[1], 0.6) && !all.some((o) => o !== this && o.p && Math.hypot(o.p.position.x - q[0], o.p.position.z - q[1]) < 2)) : [], look = looks[Math.floor(this.dice.next() * looks.length)];
+        const looks = !this.errand.runs && this.dice.next() < 0.6 ? LOOKS.filter((q) => !busy(q[0], q[1], 0.6) && !all.some((o) => o !== this && o.p && Math.hypot(o.p.position.x - q[0], o.p.position.z - q[1]) < 2)) : [], look = looks[Math.floor(this.dice.next() * looks.length)];
         if (look) { const there = V(look[0], look[1]); if (!(yield* this.reach(p, there, likes, true)) && !busy(look[0], look[1], 0.3)) { p.gait(null); yield p.face(look[2]); const full = p.holding('left') || p.holding('right') || this.errand.wears, what = full ? 'look_closely' : WINDOW[Math.floor(this.dice.next() * WINDOW.length)]!; yield p.act(what as any, { seconds: this.dice.range(2.5, 5) }); p.stop(); yield 0.3; p.gait(this.errand.gait as any); } }
-        else if (!this.errand.speed && !this.errand.holds && this.dice.next() < 0.45) { const stop = V(this.dice.range(-30, 14), this.dice.next() < 0.5 ? 3.3 : 12.7); if (!busy(stop.x, stop.z, 0.5) && !(yield* this.reach(p, stop, likes, true))) { p.gait(null); yield p.act(ANYWHERE[Math.floor(this.dice.next() * ANYWHERE.length)]! as any, { seconds: 2.4 }); p.stop(); p.gait(this.errand.gait as any); } }
+        else if (!this.errand.runs && !this.errand.holds && this.dice.next() < 0.45) { const stop = V(this.dice.range(-30, 14), this.dice.next() < 0.5 ? 3.3 : 12.7); if (!busy(stop.x, stop.z, 0.5) && !(yield* this.reach(p, stop, likes, true))) { p.gait(null); yield p.act(ANYWHERE[Math.floor(this.dice.next() * ANYWHERE.length)]! as any, { seconds: 2.4 }); p.stop(); p.gait(this.errand.gait as any); } }
         yield* this.reach(p, end.gate, likes, false); this.wing = to; const home = p.goTo([end.in.x + this.dice.range(-0.5, 0.5), end.in.z + this.dice.range(-0.5, 0.5)], { near: 0.5, speed: this.errand.speed } as any); yield home; yield this.dice.range(1.5, 7); if (hidden(p.position)) this.dress(p);
       }
     }

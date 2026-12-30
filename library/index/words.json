@@ -1,0 +1,18 @@
+{
+ "word_meanings": {
+  "kind": "meanings",
+  "hidden": true,
+  "about": "Which English words mean nearly the same: 64 numbers for each of them, for a search in everyday words",
+  "tags": [
+   "words",
+   "search"
+  ],
+  "files": {
+   "data": "words/meanings.bin"
+  },
+  "bytes": 1847550,
+  "licence": "MIT",
+  "author": "Minish Lab, potion-base-2M (cut to English, a byte for each number)",
+  "source": "https://huggingface.co/minishlab/potion-base-2M"
+ }
+}

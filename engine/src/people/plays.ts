@@ -27,7 +27,7 @@ interface Hand { /** How far each finger is down, 0..1, and how long it stays th
 export class AtKeys implements Worker {
   private readonly piano: Object3D; private readonly how: Keyboard; private readonly r: Random; private readonly mark = new Vector3(); private readonly whites: number[]; private readonly blacks: number[]; private w = 0; /** 0: it is over. */ want = 1;
   private readonly hand: Record<Side, Hand>; /** Which keys are down now, by number: white ones, then black ones. */ private readonly pressed = new Map<number, number>(); private readonly now = new Map<number, number>();
-  private foot = 1; private lifts = 0; private t = 0; private readonly pedal: Object3D | undefined;
+  /** How hard he struck last. */ private hard = 0.5; private foot = 1; private lifts = 0; private t = 0; private readonly pedal: Object3D | undefined;
   constructor(piano: Object3D, how: Keyboard, r: Random) {
     this.piano = piano; this.how = how; this.r = r; const k = piano.getObjectByName('keys'); piano.updateWorldMatrix(true, true); if (k) piano.worldToLocal(k.getWorldPosition(this.mark)); const xs = (n: string): number[] => { const m = piano.getObjectByName(n); return m instanceof InstancedMesh ? Array.from({ length: m.count }, (_, i) => { m.getMatrixAt(i, M); return M.elements[12]!; }) : []; };
     this.whites = xs('white keys'); this.blacks = xs('black keys'); this.pedal = piano.getObjectByName('pedal'); const hand = (next: number): Hand => ({ down: new Float64Array(5), holds: new Float64Array(5), bend: new Float64Array(5), key: new Int16Array(5).fill(-1), deep: null, more: 0, last: 2, next, high: null, fell: 0, near: 0, tips: 0, x: 0, was: 0, pace: 0, due: -1 }); this.hand = { left: hand(0.2), right: hand(0) };
@@ -45,11 +45,13 @@ export class AtKeys implements Worker {
   }
   /** The next notes: a chord if the hand has dropped far, one of the fingers beside the last one otherwise. The left hand has the longer ones. */
   private strikes(s: Side, fell: number): void {
-    const { r } = this, h = this.hand[s], note = this.how[2] * (s === 'left' ? 1.6 : 1), long = note * r.pick([1, 1, 1, 1, 2, 2, 3]), chord = fell > 0.02 || (fell > 0 && r.chance(0.3)); if (chord) this.lifts = 0.12; for (let f = 0; f < 5; f++) h.holds[f] = Math.min(h.holds[f]!, 0.02);
+    this.hard = clamp(0.32 + fell * 13, 0.32, 0.95); const { r } = this, h = this.hand[s], note = this.how[2] * (s === 'left' ? 1.6 : 1), long = note * r.pick([1, 1, 1, 1, 2, 2, 3]), chord = fell > 0.02 || (fell > 0 && r.chance(0.3)); if (chord) this.lifts = 0.12; for (let f = 0; f < 5; f++) h.holds[f] = Math.min(h.holds[f]!, 0.02);
     if (chord) { const all = r.pick([[0, 2, 4], [0, 1, 4], [0, 2, 3], [1, 2, 4]]); for (const f of all) h.holds[f] = long + 0.1; h.last = r.pick(all); } else { let f = h.last + r.pick([-2, -1, -1, 1, 1, 2]); if (f < 0 || f > 4) f = 2; h.holds[f] = long * 0.95; h.last = f; }
     h.next = long;
   }
-  private tell(): void { const press = this.piano.userData['press'] as ((x: number, amount: number, black?: boolean) => void) | undefined, n = this.whites.length; for (const [k, a] of this.pressed) if (!this.now.has(k)) { press?.(k < n ? this.whites[k]! : this.blacks[k - n]!, 0, k >= n); this.pressed.delete(k); void a; } for (const [k, a] of this.now) { if (this.pressed.get(k) !== a) press?.(k < n ? this.whites[k]! : this.blacks[k - n]!, a, k >= n); this.pressed.set(k, a); } }
+  private tell(): void { const press = this.piano.userData['press'] as ((x: number, amount: number, black?: boolean, heard?: { like?: number; loud?: number }) => void) | undefined, n = this.whites.length; for (const [k, a] of this.pressed) if (!this.now.has(k)) { press?.(k < n ? this.whites[k]! : this.blacks[k - n]!, 0, k >= n); this.pressed.delete(k); void a; } for (const [k, a] of this.now) { if (this.pressed.get(k) !== a) press?.(k < n ? this.whites[k]! : this.blacks[k - n]!, a, k >= n, { loud: this.hard, ...(k < n ? {} : { like: this.beside(k - n) }) }); this.pressed.set(k, a); } }
+  /** The white key beside a black one: it is heard in its place, for his fingers find their keys by themselves, and all twelve notes at random would be no music. */
+  private beside(k: number): number { const x = this.blacks[k]!; let i = 0; for (let j = 1; j < this.whites.length; j++) if (Math.abs(this.whites[j]! - x) < Math.abs(this.whites[i]! - x)) i = j; return i; }
   /** The key under a place of the piano's own space, and how high its top is; -1: there is none. */
   private keyAt(x: number, inn: number): number {
     if (inn < -0.006 || inn > 0.142 || !this.whites.length) return -1; const near = (xs: number[]): number => { let i = 0; for (let j = 1; j < xs.length; j++) if (Math.abs(xs[j]! - x) < Math.abs(xs[i]! - x)) i = j; return i; }, w = near(this.whites); if (Math.abs(this.whites[w]! - x) > 0.02) return -1;
@@ -81,7 +83,7 @@ export class AtKeys implements Worker {
   /** The ball of the right foot on the pedal, the heel on the floor. */
   legs(b: Body): void {
     if (!this.pedal || this.w < 0.01) return; this.frame(b); const { P, Q } = b.sk, W = swing(this.w), j = J['rightFoot']!, t = J['rightToes']!, a = J['rightUpperLeg']!, l = J['rightLowerLeg']!; this.pedal.getWorldPosition(v); this.piano.worldToLocal(v); v.set(v.x, 0.057 - 0.012 * this.foot, v.z + 0.112).applyMatrix4(into); // the middle of its pad
-    const far = Math.hypot(v.x - P[t * 3]!, v.z - P[t * 3 + 2]!); if (far > 0.28) return; const y = v.y + 0.012, dx = P[t * 3]! - P[j * 3]!, dz = P[t * 3 + 2]! - P[j * 3 + 2]!, long = Math.hypot(dx, dz) || 1, fall = P[j * 3 + 1]! - P[t * 3 + 1]!, full = Math.hypot(long, fall), ny = Math.max(P[j * 3 + 1]!, 0.095 * b.proto.hip / MEASURED), flat = Math.sqrt(Math.max(0.01, full * full - (ny - y) ** 2)), x0 = v.x - (dx / long) * flat, z1 = v.z - (dz / long) * flat;
+    const far = Math.hypot(v.x - P[t * 3]!, v.z - P[t * 3 + 2]!); if (far > 0.28) return; const up = Math.sin(Math.PI * W) * Math.min(0.05, far * 0.4) /* on its way there and back the foot is lifted */, y = v.y + 0.012 + up, dx = P[t * 3]! - P[j * 3]!, dz = P[t * 3 + 2]! - P[j * 3 + 2]!, long = Math.hypot(dx, dz) || 1, fall = P[j * 3 + 1]! - P[t * 3 + 1]!, full = Math.hypot(long, fall), ny = Math.max(P[j * 3 + 1]!, 0.095 * b.proto.hip / MEASURED) + up, flat = Math.sqrt(Math.max(0.01, full * full - (ny - y) ** 2)), x0 = v.x - (dx / long) * flat, z1 = v.z - (dz / long) * flat;
     b.sk.reach(a, l, j, P[j * 3]! + (x0 - P[j * 3]!) * W, P[j * 3 + 1]! + (ny - P[j * 3 + 1]!) * W, P[j * 3 + 2]! + (z1 - P[j * 3 + 2]!) * W, P[l * 3]!, P[l * 3 + 1]! + 0.1, P[l * 3 + 2]! + 0.2, 0.3 * W);
     const tilt = Math.atan2(fall, long) - Math.atan2(ny - y, flat); axisAngle(q4, -dz / long, 0, dx / long, tilt * W); b.sk.turn(j, q4); void Q;
   }

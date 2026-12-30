@@ -1,7 +1,10 @@
 // The catalogue of movements for the command line: search in everyday words, what is known about each, the page of all of them. The records are in engine/src/people/moves/; what can be measured is read out of the recordings.
 import fs from 'node:fs'; import path from 'node:path'; import zlib from 'node:zlib';
-import { MOVES, SETS } from '../../engine/src/people/moves/index.ts'; import { searchMoves, stem, words } from '../../engine/src/people/moves/search.ts'; import { nearest } from '../../engine/src/core/errors.ts'; import { LIBRARY, movesIn, quoted } from './library.mjs'; import { join } from './clips.mjs';
-export { MOVES, searchMoves, SETS, stem, words };
+import { MOVES, SETS } from '../../engine/src/people/moves/index.ts'; import { searchMoves as find, stem, understand, words } from '../../engine/src/people/moves/search.ts'; import { Meaning } from '../../engine/src/people/moves/meaning.ts'; import { nearest } from '../../engine/src/core/errors.ts'; import { LIBRARY, movesIn, quoted } from './library.mjs'; import { join } from './clips.mjs';
+let knows = false;
+/** What fits best, first; with what words mean. */
+export function searchMoves(asked, max, typing) { if (!knows) { knows = true; understand(new Meaning(zlib.inflateRawSync(fs.readFileSync(path.join(LIBRARY, 'words/meanings.bin'))))); } return find(asked, max, typing); }
+export { MOVES, SETS, stem, words };
 
 let packs = null;
 /** Every recording: seconds, whether it goes round, metres it travels, whose it is. */

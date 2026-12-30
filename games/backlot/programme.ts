@@ -1,9 +1,10 @@
 import { Random } from 'gecam';
 import { type Move, MOVES } from 'gecam/people/moves/index.ts';
 import { lineScene, type Programme, type Scene } from './director.ts';
+import { suits } from './homes.ts';
 import type { Lot, SetName, Spot } from './lot.ts';
 import { SCENES } from './scenes/index.ts';
-import { has, ROLES } from './stage.ts';
+import { ROLES } from './stage.ts';
 
 /** Who is about in each set, for the spots that say nothing else: all of them people of the library. */
 const FOLK: Record<SetName, readonly string[]> = {
@@ -25,7 +26,7 @@ const CREATURES = ['creature_ape', 'creature_tall'];
 
 const rolesIn = (name: string): number => { const m = MOVES[name]!, code = m.code ?? (/partner/.test(m.needs ?? '') ? 'june joe' : 'joe'); return ROLES.filter((r) => new RegExp(`\\b${r}\\b`).test(code)).length || 1; };
 /** Can this movement be shown at this spot at all? */
-const fits = (s: Spot, name: string): boolean => { const m = MOVES[name]; return !!m && !m.none && has(s, m.needs ?? '') && !(m.set === 'crowd') && !/\b(house|creature)\b/.test(m.code ?? ''); };
+const fits = (s: Spot, name: string): boolean => { const m = MOVES[name]; return !!m && !m.none && suits(s, name, m) && !(m.set === 'crowd') && !/\b(house|creature)\b/.test(m.code ?? ''); };
 
 /**
  * The programme of the whole lot: at every spot the situations that were written for it, and after them the movements of the catalogue that it was made for (`Spot.for`), each by its own line of code. Whatever is in the catalogue and in none of them gets a place where

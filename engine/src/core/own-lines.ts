@@ -57,6 +57,7 @@ export const OWN: Readonly<Record<string, readonly OwnLine[]>> = {
     ['engine.title.home', 'Other games', 'Button on the title screen of a game that stands beside others: back to the page with all of them.', 16],
     ['engine.title.odd_pad', 'The browser does not know this controller: {name}', 'On the title screen; {name} is what the controller calls itself.'],
     ['engine.menu.back', 'Back', 'Button: closes this page and goes to the one before.', 12],
+    ['engine.menu.find', 'Type what you are looking for', 'Stands grey in the empty field above a long list, in which one can type.', 40],
     ['engine.menu.select', 'Select', 'Beside the picture of a button: chooses what is marked in the menu.', 12],
     ['engine.pause.resume', 'Resume', 'Pause menu: the game goes on.', 24],
     ['engine.pause.restart', 'Restart', 'Pause menu: begins again from the start.', 24],

@@ -5,10 +5,10 @@ import type { Director } from './director.ts';
 /** Something the editor upstairs still needs for the studio's reel, in his own words, and which of our people's movements will do. */
 export interface Wish { readonly text: string; readonly moves: string }
 export const WISHES: readonly Wish[] = [
-  { text: 'Somebody falls, and it hurts', moves: 'slip fall fall_forward fall_headlong belly_flop fall_sideways fall_on_seat knocked_back jump_down_hard collapse' },
+  { text: 'Somebody falls, and it hurts', moves: 'slip fall fall_forward fall_headlong belly_flop fall_sideways fall_on_seat knocked_back jump_down_hard collapse lie_unconscious' }, { text: 'A death that takes its time', moves: 'crawl_wounded' },
   { text: 'Two who like each other', moves: 'hug kiss kiss_cheek arm_round hand_in_hand arm_in_arm dance_slow_together friends_meet cry_on_shoulder' },
   { text: 'A quarrel, hands in the air', moves: 'quarrel quarrel_back quarrel_close argue talk_angry are_you_crazy throw_up_hands shake_by_shoulders' },
-  { text: 'In or out of a car, like a star', moves: 'get_out get_out_back get_in_back' }, { text: 'A car that will not start', moves: 'push_car under_bonnet change_wheel' },
+  { text: 'Out of a car, like a star', moves: 'get_out get_out_back get_in_back' }, { text: 'A car that will not start', moves: 'push_car under_bonnet change_wheel' },
   { text: 'A door, and nobody opens', moves: 'knock knock_and_listen bang_on_door try_door try_door_pull ring_bell' }, { text: 'Somebody eavesdrops', moves: 'listen_at_door peep peek creep_and_listen hide' },
   { text: 'A fight, and nobody hurt', moves: 'fight punch_face punch_belly kick_belly tackle throw_down wrestle box spar spar_kicks sword_fight swing_stool knock_out shove' },
   { text: 'Somebody very drunk', moves: 'drink_drunk drunk_pick_up rant_drunk sway_drunk walk_drunk stagger stagger_along talk_drunk beckon_drunk' }, { text: 'Hands up!', moves: 'surrender hands_on_head surrender_kneel hands_on_wall hands_on_car prone order' },
@@ -27,22 +27,22 @@ export const WISHES: readonly Wish[] = [
   { text: 'He thinks he is alone', moves: 'dance_alone scratch_belly smell_armpit scratch_back flex mime_wall play_robot superhero' }, { text: 'A thief on tiptoe', moves: 'sneak_comic sneak_tiptoe creep_softly creep creep_upright creep_sideways tiptoe' },
   { text: 'A handshake for television', moves: 'shake_hands shake_hands_quick shake_hands_long good_fight high_five low_five' }, { text: 'Applause', moves: 'applaud clap cheer cheer_wild cheer_band crowd_cheer thank_audience bow bow_grand' },
   { text: 'Old, and in no hurry', moves: 'walk_old walk_very_old walk_frail walk_stick stand_old walk_slippers' }, { text: 'Rain, or what passes for it', moves: 'open_umbrella walk_umbrella close_umbrella shield_from_rain walk_against_wind take_shelter' },
-  { text: 'Somebody makes music', moves: 'drums conduct_orchestra play_piano play_piano_lively pound_piano play_piano_fast play_guitar dance_conduct' }, { text: 'Love at the wrong moment', moves: 'propose blow_kiss offer_seat last_seat' },
+  { text: 'Somebody makes music', moves: 'drums conduct_orchestra play_piano play_piano_lively pound_piano play_piano_fast play_guitar dance_conduct' }, { text: 'Love at the wrong moment', moves: 'propose blow_kiss offer_seat last_seat clinch' },
   { text: 'A smoke behind the set', moves: 'smoke light_cigarette' }, { text: 'One of us, with a camera', moves: 'film film_news film_tripod take_picture press_photos hold_boom clap_slate megaphone frame_shot' },
-  { text: 'An officer and his paper', moves: 'write_ticket sobriety_test direct_traffic show_id radio' }, { text: 'The opposite of a nap', moves: 'press_ups sit_ups weights jumping_jacks squat_jump punch_bag shadow_box run_on_spot' },
+  { text: 'A salute that never ends', moves: 'keep_saluting' }, { text: 'An officer and his paper', moves: 'write_ticket sobriety_test direct_traffic show_id radio' }, { text: 'The opposite of a nap', moves: 'press_ups sit_ups weights jumping_jacks squat_jump punch_bag shadow_box run_on_spot' },
 ];
 
 /** The list of the day: some of the wishes, each to be found in another corner of the lot if possible. */
 export class Shots {
-  readonly today: { wish: Wish; done: boolean; at: string | null }[] = []; private readonly d: Director;
+  /** Which of WISHES: their texts are read out of that table where they are shown, so that the list of words finds them. */ readonly today: { n: number; done: boolean; at: string | null }[] = []; private readonly d: Director;
   constructor(g: Game, d: Director, many = 8) {
-    this.d = d; const left = [...WISHES], rng = (g.rng as any).fork('shots'), used = new Map<string, number>(); for (let round = 0; round < 3 && this.today.length < many; round++) for (let i = left.length; i-- > 0 && this.today.length < many; ) {
-      const [wish] = left.splice(Math.floor(rng.next() * left.length), 1) as [Wish], at = this.places(wish), free = at.filter((s) => (used.get(s) ?? 0) <= round); if (!at.length) continue; if (!free.length) { left.push(wish); continue; } used.set(free[0]!, (used.get(free[0]!) ?? 0) + 1); this.today.push({ wish, done: false, at: free[0]! });
+    this.d = d; const left = WISHES.map((_, i) => i), rng = (g.rng as any).fork('shots'), used = new Map<string, number>(); for (let round = 0; round < 3 && this.today.length < many; round++) for (let i = left.length; i-- > 0 && this.today.length < many; ) {
+      const [n] = left.splice(Math.floor(rng.next() * left.length), 1) as [number], at = this.places(WISHES[n]!), free = at.filter((s) => (used.get(s) ?? 0) <= round); if (!at.length) continue; if (!free.length) { left.push(n); continue; } used.set(free[0]!, (used.get(free[0]!) ?? 0) + 1); this.today.push({ n, done: false, at: free[0]! });
     }
   }
   /** The sets in which something of it is to be seen: where it happens most, first. */
   private places(w: Wish): string[] { const n = new Map<string, number>(); for (const m of w.moves.split(' ')) { const at = MOVES[m] ? this.d.where(m) : null; if (at) { const s = this.d.lot.spots[at.spot]!.set; n.set(s, (n.get(s) ?? 0) + 1); } } return [...n].sort((a, b) => b[1] - a[1]).map(([s]) => s); }
   /** A take is in the can: which of today's wishes does it fulfil? */
-  takes(moves: readonly string[]): Wish | null { const x = this.today.find((q) => !q.done && moves.some((m) => q.wish.moves.split(' ').includes(m))); if (!x) return null; x.done = true; return x.wish; }
-  get done(): number { return this.today.filter((q) => q.done).length; } get all(): number { return this.today.length; } get next(): Wish | null { return this.today.find((q) => !q.done)?.wish ?? null; }
+  takes(moves: readonly string[]): number | null { const x = this.today.find((q) => !q.done && moves.some((m) => WISHES[q.n]!.moves.split(' ').includes(m))); if (!x) return null; x.done = true; return x.n; }
+  get done(): number { return this.today.filter((q) => q.done).length; } get all(): number { return this.today.length; } get next(): number | null { return this.today.find((q) => !q.done)?.n ?? null; }
 }

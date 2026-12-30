@@ -16,7 +16,7 @@ export const SETS = ['gate', 'lot', 'street', 'house', 'cars', 'bar', 'gym', 'wo
 export type SetName = (typeof SETS)[number];
 
 /** What the engine's own helpers take from the library here without its name standing anywhere in these files. */
-export const NEEDS = ['grime', 'sheet_household', 'sheet_stains', 'sheet_wear', 'sheet_windows', 'sheet_shops', 'sheet_lawn', 'sheet_coats', 'sheet_clothes', 'sheet_graffiti', 'sheet_tv', 'sheet_garden', 'plywood', 'roof_shingle', 'lawn_mown', 'floor_wood_worn', 'floor_boards_old', 'concrete_grey', 'place:trees', 'place:rooms', 'veg_fern', 'veg_grass_dry', 'veg_ground_leaves', 'veg_ground_mud', 'veg_ground_moss', 'veg_ground_rot', 'veg_ground_cliff'];
+export const NEEDS = ['word_meanings', 'grime', 'sheet_household', 'sheet_stains', 'sheet_wear', 'sheet_windows', 'sheet_shops', 'sheet_lawn', 'sheet_coats', 'sheet_clothes', 'sheet_graffiti', 'sheet_tv', 'sheet_garden', 'plywood', 'roof_shingle', 'lawn_mown', 'floor_wood_worn', 'floor_boards_old', 'concrete_grey', 'place:trees', 'place:rooms', 'veg_fern', 'veg_grass_dry', 'veg_ground_leaves', 'veg_ground_mud', 'veg_ground_moss', 'veg_ground_rot', 'veg_ground_cliff'];
 
 /** A place where something happens. What `with` holds and how its marks lie stands in LOT-API and at `Kit.mark`. */
 export interface Spot {

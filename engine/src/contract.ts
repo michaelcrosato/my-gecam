@@ -14,6 +14,7 @@ import type { Running, Sequence } from './core/script.ts';
 import type { Engine, System } from './engine.ts';
 import type { ActionDefs } from './input/actions.ts';
 import type { Input, VirtualSource } from './input/input.ts';
+import type { Keys, Touch } from './people/moves/kinds.ts';
 import type { Lamp, LampOptions } from './light/lamps.ts';
 import type { Opening, OpensOptions } from './props/opens.ts';
 import type { Board } from './ui/board.ts';
@@ -190,12 +191,20 @@ export interface Person {
   joint(name: string): Object3D;
   remove(): void;
 }
+/** A movement a game has made itself, by `keys` (which hand is where at which second: `./gecam help moves`), or out of a recording of the library. */
+export interface Taught {
+  /** What one sees. */ about?: string; keys?: Keys; /** Recordings, of men and of women, and which seconds of them. */ m?: string; f?: string; from?: number; to?: number; speed?: number;
+  /** The legs go on walking or standing; with `keys` alone they do so anyway. */ upper?: boolean; /** Goes round. */ loops?: boolean; /** He stays like this until something else comes. */ stays?: boolean; /** Ends when he walks off. */ stands?: boolean; /** Goes along the ground as recorded. */ travels?: boolean;
+  /** Degrees: he turns to whom it is meant for, so far that it is shown to him. */ shows?: number; /** What is in the hand for it, if the hand is empty. */ thing?: string; hand?: 'left' | 'right'; touches?: readonly Touch[]; mood?: string;
+}
 export interface PeoplePart extends System {
   /**
    * `doing` is what they do until told otherwise ('guard', 'smoke', ...); `seed`: any word, for other clothes and ways; `like: norm`: in his clothes, for somebody who takes his place; `voice` fits the body by itself. `at: [x, z]` means the
    * ground: where a vehicle or a table stands, free ground beside it. `[x, y, z]` puts them up there.
    */
   add(id: string, o: { at: Place; facing?: Facing | Target; name?: string; voice?: string; mood?: Mood; doing?: string; holds?: string; health?: number; seed?: string; signed?: boolean; like?: Person }): Person;
+  /** A movement of your own, for everybody: `g.people.teach('tip_hat', { about: 'tips his hat', keys: { seconds: 1.8, right: [[0.5, 'brow', 'pinch'], [1.7, null]] } })`, then `joe.act('tip_hat')`. How: `./gecam help moves`. */
+  teach(name: string, act: Taught): void;
   readonly all: readonly Person[];
   /** Background people who walk about, stand and talk; a shot scatters them. `look`: what they all face, for those who watch or cheer. */
   /** `seats`: the middles of the tops of what they sit on, a grandstand's, instead of an area. What comes back has `userData.tell('sit' | 'stand' | 'cheer' | 'clap' | 'stop' | 'go' | 'back', (at, i) => boolean)`: for all of them, or for some. */
@@ -278,6 +287,7 @@ export interface CamPart extends System {
   cut(change: () => void): void;
   /** 1 = wide. The lens moves at its motor's speed unless `snap`. */
   zoom(times: number, o?: { snap?: boolean }): void;
+  /** How near it is zoomed in now; 1: wide. */ readonly zoomed: number;
   /** Metres, a target, or null for the camera's own autofocus. */
   focus(on: number | Target | null): void;
   /** Stops by which the operator opens (+) or closes (-) the iris against the light meter: +0.8 burns out sky and sand, -1 keeps a night black. */
@@ -702,6 +712,8 @@ export interface Words {
   notes?: Record<string, string>;
   /** true where the play is the words themselves (a quiz, an anagram): such a game cannot be translated. */
   wordPlay?: boolean;
+  /** 'stay': what a game paints on things of its world by hand (signs, papers, posters) stays as it is in every language, like letters on a real sign, and is not in the list of words. */
+  signs?: 'stay';
 }
 // ------------------------------------------------------------------------------------------------ with others: 52in1.com
 /** What a game says of itself on 52in1.com. Only `about` is asked for; the rest is worked out from the game. */

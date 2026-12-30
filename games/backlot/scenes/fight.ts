@@ -3,10 +3,10 @@ import type { Scene, Take } from '../director.ts';
 
 /** What goes on beside the rest of a scene. It ends with the take, also when the visitor wants it once more in the middle of it. */
 function beside(t: Take, play: () => Generator<any, void, any>): Done { const mine = t.keep.take, own = play(), d = { done: false }; t.g.run(function* () { let v: any; while (t.keep.take === mine) { const r = own.next(v); if (r.done) break; v = yield r.value; } d.done = true; }); return d as Done; }
-/** Every take begins with a clean slate: what still ran beside the last one stops. */
-const scene = (s: Scene): Scene => ({ ...s, ready(t) { t.keep.take = {}; s.ready?.(t); } });
-/** A thing of this spot, made once and put back to where it belongs before every take. */
-function thing(t: Take, name: string, id: string, at: THREE.Vector3, facing = 0): THREE.Object3D { const o: THREE.Object3D = (t.keep[name] ??= t.prop(id, { at: at.clone(), facing })); for (const p of t.all) if (p && (p.holding('right') === o || p.holding('left') === o)) p.hold(null, p.holding('right') === o ? 'right' : 'left'); (t.g.world as any).remove(o); (t.g.world as any).add(o, { at: at.clone(), facing, solid: false }); return o; }
+/** Every take begins with a clean slate: what still ran beside the last one stops, and what another scene had set up here is cleared away. */
+const scene = (s: Scene): Scene => ({ ...s, ready(t) { t.keep.take = {}; for (const o of t.things.filter((x) => x.userData.ofLine)) { t.g.world.remove(o); t.things.splice(t.things.indexOf(o), 1); } s.ready?.(t); } });
+/** A thing of this scene, made once and put back to where it belongs before every take. */
+function thing(t: Take, name: string, id: string, at: THREE.Vector3, facing = 0): THREE.Object3D { const o: THREE.Object3D = (t.keep[name] ??= t.prop(id, { at: at.clone(), facing })); for (const p of t.all) if (p && (p.holding('right') === o || p.holding('left') === o)) p.hold(null, p.holding('right') === o ? 'right' : 'left'); o.userData.ofLine = true; (t.g.world as any).remove(o); (t.g.world as any).add(o, { at: at.clone(), facing, solid: false }); if (!t.things.includes(o)) t.things.push(o); return o; }
 
 // ---------------------------------------------------------------- over the rail
 /** The rail that breaks goes back up as it came down: drawn up on its rope, once everybody is on his mark. */
@@ -36,34 +36,43 @@ const SMALL_STEP: Scene = scene({
     yield a.act('lie_unconscious'); yield 0.8; yield a.act('get_up_fast'); const claps = b.act('applaud', { seconds: 6 }); yield a.goTo(t.at(0.5, -0.3), { near: 0.2 }); yield a.face(t.g.player as any); yield a.act('bow_grand'); yield a.goTo(t.at(1.55, -0.1), { near: 0.1, facing: t.g.player } as any); const gone = a.act('fall_on_seat'); yield 0.9; b.stop(); yield claps; yield b.goTo(t.at(-2.35, -0.2), { near: 0.2 }); b.lookAt(a); yield gone; yield a.act('thumbs_up'); yield 0.6;
   },
 });
+/** The star shows his double how it is done, and is better at it than he thinks. */
+const OWN_STUNTS: Scene = scene({
+  title: 'He does his own stunts', moves: 'superhero lie_unconscious signal_stop shrug applaud', people: 3, cast: ['man_dark_shirt', 'woman_short_blond', 'man_dark_shirt'], marks: [[5.9, 4.5, 90], [-2.6, 0.5, -70], [5.1, 3.9, 90]], most: 44, code: "star.act('superhero')   // his back to the edge",
+  *play(t) {
+    const { a, b, c } = t, { edge, head } = t.with, by = (x: number, z: number): any => [edge.position.x - x, edge.position.y, edge.position.z + z]; a.lookAt(null); const star = beside(t, function* () { yield c.goTo(head, { near: 0.35, speed: 1.9 }); yield c.goTo(by(0.3, 0.2), { near: 0.06 }); yield c.face(0); }), double = beside(t, function* () { yield 1; yield a.goTo(head, { near: 0.35, speed: 1.9 }); yield a.goTo(by(0.35, -1.2), { near: 0.1 }); yield a.face(c); });
+    b.lookAt(c); yield 3.4; yield b.act('clap_slate'); yield* t.both(star, double); a.lookAt(c); c.lookAt(a); yield 0.4; c.act('superhero'); yield 2.7; a.act('signal_stop'); yield 1.5; c.act('lie_unconscious'); yield 2.2; // nobody moves
+    yield a.goTo(by(0.3, 0.0), { near: 0.1 }); a.lookAt(c); b.lookAt(c); yield 1.4; a.lookAt(t.g.player as any); a.act('shrug'); yield 1.2; b.act('applaud', { seconds: 4 }); yield 1.6; yield b.say('Perfect. Once more, please.'); yield 1;
+  },
+});
 
 // ---------------------------------------------------------------- the ring
 const CLINCH: Scene = scene({
-  title: 'A long clinch', moves: 'dance_slow_together clinch box look_at_watch facepalm dance_alone', people: 3, cast: ['woman_leather_jacket', 'man_track_jacket', 'man_waistcoat'], marks: [[-0.9, 0.1, 90], [-2.2, 0.1, -90], [0.2, -1.7, 0]], most: 46, code: "june.act('dance_slow_together', { with: joe })",
+  title: 'A long clinch', moves: 'dance_slow_together clinch box look_at_watch facepalm dance_alone', people: 3, cast: ['woman_leather_jacket', 'man_track_jacket', 'man_waistcoat'], marks: [[-1.15, 0.7, -90], [0.15, 0.7, 90], [1.0, -1.5, 20]], most: 46, code: "june.act('dance_slow_together', { with: joe })",
   *play(t) {
     const { a, b, c } = t; c.lookAt(a); a.act('box', { with: b }); yield 5.2; a.act('clinch', { with: b, seconds: 20 }); yield 2.2; c.lookAt(null); yield c.act('look_at_watch'); c.lookAt(a); yield c.say('Break!'); yield 1.1;
-    const dance = a.act('dance_slow_together', { with: b, seconds: 10 }); yield 3.2; yield c.act('facepalm'); yield 0.5; c.act('dance_alone', { seconds: 6 }); yield dance; yield 0.5;
+    const dance = a.act('dance_slow_together', { with: b, seconds: 10 }); yield 3.2; yield c.act('facepalm'); yield 0.4; c.lookAt(null); yield c.face(t.turn(-60)); c.act('dance_alone', { seconds: 6 }); yield dance; yield 0.5;
   },
 });
 const LEARNED: Scene = scene({
-  title: 'He learns quickly', moves: 'throw_and_help laugh_at roll_backwards shrug applaud', people: 3, marks: [[-1.9, 0, -90], [-0.6, 0, 90], [-0.6, -1.9, 0]], most: 46, code: "yield june.act('throw_and_help', { with: joe })",
+  title: 'He learns quickly', moves: 'throw_and_help laugh_at roll_backwards shrug applaud', people: 3, marks: [[-1.0, 0.2, -90], [0.3, 0.2, 90], [1.0, -1.7, 0]], most: 46, code: "yield june.act('throw_and_help', { with: joe })",
   *play(t) {
-    const { a, b, c } = t; c.lookAt(a); a.lookAt(b); yield b.act('laugh_at'); a.lookAt(t.g.player as any); yield 0.7; a.lookAt(b); yield a.act('throw_and_help', { with: b }); yield 0.4; yield b.goTo(t.at(0.1, 0.1), { near: 0.2 }); yield b.face(a); a.lookAt(b); yield 0.6; const step = a.goTo(t.at(-0.95, 0.1), { near: 0.2 }); yield 0.35; const over = b.act('roll_backwards'); yield step; a.lookAt(t.g.player as any); yield a.act('shrug'); c.act('applaud', { seconds: 3 }); yield over; yield 0.6;
+    const { a, b, c } = t; c.lookAt(a); a.lookAt(b); yield b.act('laugh_at'); a.lookAt(t.g.player as any); yield 0.7; a.lookAt(b); yield a.act('throw_and_help', { with: b }); yield 0.4; yield b.goTo(t.at(1.0, 0.3), { near: 0.2 }); yield b.face(a); a.lookAt(b); yield 0.6; const step = a.goTo(t.at(-0.05, 0.3), { near: 0.2 }); yield 0.35; const over = b.act('roll_backwards'); yield step; a.lookAt(t.g.player as any); yield a.act('shrug'); c.act('applaud', { seconds: 3 }); yield over; yield 0.6;
   },
 });
 
 // ---------------------------------------------------------------- the rolling mat
 const EXERCISES: Scene = scene({
-  title: 'Morning exercises', moves: 'tie_shoe stretch_up hook lie_unconscious look_around hush tiptoe', people: 3, cast: ['grandfather', 'man_dark_shirt', 'man_hoodie'], marks: [[0, 0.2, 0], [2.4, -0.25, 90], [-2.4, -0.25, -90]], most: 40, code: "joe.act('tie_shoe')",
+  title: 'Morning exercises', moves: 'tie_shoe stretch_up hook lie_unconscious look_around hush tiptoe', people: 3, cast: ['grandfather', 'man_dark_shirt', 'man_hoodie'], marks: [[-0.14, 0.14, 45], [1.45, 1.1, 135], [-1.1, -1.45, -45]], most: 40, code: "joe.act('tie_shoe')",
   *play(t) {
-    const { a, b, c } = t; b.lookAt(a); c.lookAt(a); const up = a.act('stretch_up'); yield 0.5; b.gait('sneak'); c.gait('sneak'); const x = b.goTo(t.at(0.72, -0.22), { near: 0.15 }), y = c.goTo(t.at(-0.72, -0.22), { near: 0.15 }); yield up; yield* t.both(x, y); b.gait(null); c.gait(null); b.lookAt(c); c.lookAt(b);
+    const { a, b, c } = t; b.lookAt(a); c.lookAt(a); const up = a.act('stretch_up'); yield 0.5; b.gait('sneak'); c.gait('sneak'); const x = b.goTo(t.at(0.67, 0.35), { near: 0.15 }), y = c.goTo(t.at(-0.35, -0.67), { near: 0.15 }); yield up; yield* t.both(x, y); b.gait(null); c.gait(null); b.lookAt(c); c.lookAt(b);
     const shoe = a.act('tie_shoe'); yield 0.55; b.act('hook'); c.act('hook'); yield 0.36; b.act('lie_unconscious'); c.act('lie_unconscious'); yield shoe; yield 0.4; yield a.act('look_around'); a.lookAt(t.g.player as any); yield a.act('hush'); a.gait('tiptoe'); yield a.goTo(t.at(0.2, 3.4), { near: 0.3 }); a.gait(null);
   },
 });
 
 // ---------------------------------------------------------------- everything here breaks
 const ONE_DRINKS: Scene = scene({
-  title: 'One of them only drinks', moves: 'swing_stool shove knock_out drink sway_drunk collapse shrug', people: 3, cast: ['man_hoodie', 'man_denim_jacket', 'man_checked_shirt'], marks: [[-1.15, -0.75, 0], [-1.15, 0.6, 180], [1.4, 0.8, 100]], most: 46, code: "june.hold('stool_light'); yield june.act('swing_stool', { with: joe })",
+  title: 'One of them only drinks', moves: 'swing_stool shove knock_out drink sway_drunk collapse shrug', people: 3, cast: ['man_hoodie', 'man_denim_jacket', 'man_checked_shirt'], marks: [[-0.6, -0.6, 32], [-1.3, 0.5, -148], [1.4, 0.8, 100]], most: 46, code: "june.hold('stool_light'); yield june.act('swing_stool', { with: joe })",
   ready(t) { const { stool } = t.with; if (stool.visible) { stool.visible = false; (t.g.world as any).remove(stool); } thing(t, 'light', 'stool_light', t.at(-0.45, -0.95)); },
   *play(t) {
     const { a, b, c } = t, { seat } = t.with, { light } = t.keep; c.hold('whiskey_glass' as any); beside(t, function* () { yield c.sit(seat); c.act('drink', { loop: true }); }); a.lookAt(b); b.lookAt(a); yield 0.8; yield a.act('shove', { with: b }); yield a.act('pick_up_quick', { on: light }); a.hold(light); yield a.act('swing_stool', { with: b }); a.hold(null); yield 0.2; yield b.act('knock_out', { with: a }); yield 0.8; yield b.act('dust_hands');
@@ -85,20 +94,20 @@ const TWO_ROUNDS: Scene = scene({
   },
 });
 const CUSHIONED: Scene = scene({
-  title: 'Thrown against the wall', moves: 'shove lean tap_watch megaphone startle', people: 3, cast: ['man_hoodie', 'man_denim_jacket', 'woman_short_blond'], marks: [[-0.4, -0.35, 180], [-0.4, -1.5, 0], [2.3, -0.9, 60]], most: 46, code: "yield june.act('shove', { with: joe })",
+  title: 'Thrown against the wall', moves: 'shove lean tap_watch megaphone startle', people: 3, cast: ['man_hoodie', 'man_denim_jacket', 'woman_short_blond'], marks: [[0.05, 0.1, -123], [0.95, -0.5, 57], [2.5, -0.9, 60]], most: 46, code: "yield june.act('shove', { with: joe })",
   *play(t) {
-    const { a, b, c } = t; a.lookAt(b); b.lookAt(a); yield 0.5; yield b.act('shove', { with: a }); a.lookAt(null); yield a.goTo(t.at(-0.45, 0.88), { near: 0.1, facing: b.position.clone() } as any); a.act('lean', { loop: true }); yield 2; yield b.act('tap_watch'); yield 0.7; yield b.goTo(t.at(0.65, 0.85), { near: 0.12 }); b.lookAt(null); yield b.face(t.turn(180)); b.act('lean', { loop: true }); yield 2.6; c.lookAt(a); yield c.goTo(t.at(1.9, -0.6), { near: 0.2 }); yield c.face(a); c.act('megaphone', { seconds: 2.4 }); yield 0.7; c.say('And action!', { loud: true }); yield 0.25; a.act('startle'); yield 0.15; yield b.act('startle'); yield 0.8;
+    const { a, b, c } = t; a.lookAt(b); b.lookAt(a); yield 0.5; yield b.act('shove', { with: a }); a.lookAt(null); yield a.goTo(t.at(-0.75, 0.88), { near: 0.1, facing: b.position.clone() } as any); a.act('lean', { loop: true }); yield 2; yield b.act('tap_watch'); yield 0.7; yield b.goTo(t.at(0.3, 0.85), { near: 0.12 }); b.lookAt(null); yield b.face(t.turn(180)); b.act('lean', { loop: true }); yield 2.6; c.lookAt(a); yield c.goTo(t.at(1.25, -0.3), { near: 0.2 }); yield c.face(a); c.act('megaphone', { seconds: 2.4 }); yield 0.7; c.say('And action!', { loud: true }); yield 0.25; a.act('startle'); yield 0.15; yield b.act('startle'); yield 0.8;
   },
 });
 
 // ---------------------------------------------------------------- police corner: the house
 const MANNERS: Scene = scene({
-  title: 'Good manners', moves: 'knock signal_stop signal_look count_on_fingers straighten_tie fix_hair welcome nod', people: 4, cast: ['police_vest', 'police_blue_shirt', 'police_patrol', 'woman_cardigan'], marks: [[1.6, -0.9, 60], [2.6, -1.0, 60], [3.6, -1.1, 60], [0.2, 3.4, 180]], most: 50, code: "yield joe.act('knock', { on: door })",
+  title: 'Good manners', moves: 'knock signal_stop signal_look count_on_fingers straighten_tie fix_hair welcome nod close', people: 4, cast: ['police_vest', 'police_blue_shirt', 'police_patrol', 'woman_cardigan'], marks: [[1.6, -0.9, 60], [2.6, -1.0, 60], [3.6, -1.1, 60], [0.2, 3.4, 180]], most: 50, code: "yield joe.act('knock', { on: door })",
   ready(t) { const { door } = t.with; door.locked = false; if (door.angle > 1) door.close(0.4); },
   *play(t) {
     const { a, b, c, d } = t, { door, stack } = t.with, go = (p: typeof a, i: number): Done => { p.gait('tactical'); return p.goTo(stack[i].position, { near: 0.12 }); }; const x = go(a, 0); yield 0.35; const y = go(b, 1); yield 0.35; const z = go(c, 2); yield* t.both(x, y, z); for (const p of [a, b, c]) { p.gait(null); p.face(t.turn(90)); } yield 0.4;
     a.act('signal_stop'); yield 1.7; a.act('signal_look'); yield 2.3; a.act('count_on_fingers'); yield 2.6; yield a.act('knock', { on: door }); const s = b.act('straighten_tie'), h = c.act('fix_hair'), aside = a.goTo(t.at(0.95, 0.25), { near: 0.15 }); yield 0.7; const out = d.goTo(t.at(0.0, 0.85), { near: 0.15 }); yield aside; yield a.face(door.position); a.lookAt(d); yield out; d.lookAt(a); yield* t.both(s, h);
-    d.act('welcome'); yield 2.6; const back = d.goTo(t.at(-0.3, 5.2), { near: 0.3 }); yield a.act('nod'); const i1 = a.goTo(t.at(0.4, 4.4), { near: 0.3 }); yield 1.4; const i2 = b.goTo(t.at(-0.2, 3.9), { near: 0.3 }); yield 1.4; yield c.goTo(t.at(0.1, 3.2), { near: 0.3, shuts: true } as any); yield* t.both(back, i1, i2); yield 0.8;
+    d.act('welcome'); yield 2.6; const back = d.goTo(t.at(-0.3, 5.2), { near: 0.3 }); a.act('nod'); yield 1.3; const i1 = a.goTo(t.at(0.4, 4.4), { near: 0.3 }); yield 1.4; const i2 = b.goTo(t.at(-0.2, 3.9), { near: 0.3 }); yield 1.4; yield c.goTo(t.at(0.0, 2.5), { near: 0.2 }); yield c.act('close', { on: door }); yield 0.7; yield d.say('Shoes off!'); yield 0.9;
   },
 });
 const PUSH: Scene = scene({
@@ -110,25 +119,26 @@ const PUSH: Scene = scene({
   },
 });
 const BEHIND_YOU: Scene = scene({
-  title: 'Somebody is behind you', moves: 'startle look_over_shoulder creep_softly hand_over relief', people: 2, cast: ['guard_old', 'man_hoodie'], marks: [[-0.25, 2.6, 180], [0.35, 4.0, 180]], most: 50, code: "yield joe.act('startle')",
+  title: 'Somebody is behind you', moves: 'startle look_over_shoulder creep_softly hand_over relief', people: 2, cast: ['guard_old', 'man_hoodie'], marks: [[-0.38, 2.2, 180], [0.35, 3.9, 180]], most: 44, code: "yield joe.act('startle')",
   *play(t) {
-    const { a, b } = t; a.hold('torch' as any); a.gait('followed'); b.gait('softly'); b.lookAt(a); const on = a.goTo(t.at(-0.25, 0.5), { near: 0.2 }); yield 0.5; const after = b.goTo(t.at(0.35, 1.6), { near: 0.2 }); yield on; yield* t.both(after, a.act('look_over_shoulder')); const last = a.goTo(t.at(-0.25, -1.3), { near: 0.2 }); yield 0.4; yield* t.both(last, b.goTo(t.at(0.35, -0.3), { near: 0.2 })); b.hold('wallet' as any); a.gait(null); b.gait(null); yield 0.6;
-    yield a.face(b); yield a.act('startle'); a.hold(null); yield b.act('hand_over', { with: a }); a.act('pocket_it'); yield 1.8; yield a.act('relief'); yield 0.5;
+    const { a, b } = t, arm = a.joint('rightUpperArm') as THREE.Object3D, at = new THREE.Vector3(); a.hold('torch' as any); a.gait('followed'); b.gait('softly'); b.lookAt(a); const on = a.goTo(t.at(-0.38, 0.9), { near: 0.2 }); yield 0.4; const after = b.goTo(t.at(0.35, 2.3), { near: 0.2, speed: 0.8 }); yield on; yield* t.both(after, a.act('look_over_shoulder'));
+    const last = a.goTo(t.at(-0.38, -0.6), { near: 0.2 }); yield 0.4; yield* t.both(last, b.goTo(t.at(-0.45, 0.02), { near: 0.12, speed: 0.9 })); yield 0.8; // both stand still, and only one of them knows it
+    a.gait(null); b.gait(null); for (let s = 0; s < 0.6; s += 1 / 60) { b.reach(arm.getWorldPosition(at)); yield; } const fright = a.act('startle'); yield 0.25; b.reach(null); b.act('flinch'); yield fright; a.lookAt(b); yield 0.5; b.hold('wallet' as any); a.hold(null); yield b.act('hand_over', { with: a }); a.act('pocket_it'); yield 1.8; yield a.act('relief'); yield 0.5;
   },
 });
 const HOW: Scene = scene({
-  title: 'How do these work?', moves: 'cuff explain nod shake_head', people: 2, cast: ['police_vest', 'man_hoodie'], marks: [[0.4, -0.4, 60], [-0.6, 0.2, -120]], most: 50, code: "yield joe.act('cuff', { with: ruiz }); ruiz.cuffed = true",
+  title: 'How do these work?', moves: 'cuff explain nod shake_head', people: 2, cast: ['police_vest', 'man_hoodie'], marks: [[0.1, -0.7, -10], [0.3, 0.45, 170]], most: 50, code: "yield joe.act('cuff', { with: ruiz }); ruiz.cuffed = true",
   ready(t) { const { door } = t.with; door.locked = false; if (door.angle > 1) door.close(0.4); t.a.cuffed = false; t.b.cuffed = true; },
   *play(t) {
     const { a, b } = t, { door } = t.with; a.lookAt(b); b.lookAt(a); yield 0.8; yield b.say('How do these work?'); yield a.act('explain'); yield b.act('shake_head'); b.cuffed = false; b.peace(); yield 0.4; yield a.act('nod'); yield b.act('cuff', { with: a }); a.cuffed = true; yield 0.4; yield a.act('nod'); b.lookAt(null);
-    yield b.goTo((door.sides as THREE.Vector3[]).slice().sort((p, q) => q.distanceTo(t.spot.at) - p.distanceTo(t.spot.at))[0]!, { shuts: true, near: 0.3 } as any); a.lookAt(door.position); yield 1.2; yield a.goTo(door, { near: 0.9 }); yield a.say('Hey!'); yield 0.8;
+    yield b.goTo((door.sides as THREE.Vector3[]).slice().sort((p, q) => q.distanceTo(t.spot.at) - p.distanceTo(t.spot.at))[0]!, { near: 0.3 }); a.lookAt(door.position); yield b.act('close', { on: door }); door.locked = true; yield 0.9; yield a.goTo(t.at(-0.95, -0.25), { near: 0.15 }); yield a.face(door.position); yield 0.5; yield a.say('Hey!'); a.lookAt(t.g.player as any); yield 1.6;
   },
 });
 const COAT_STAND: Scene = scene({
-  title: 'The new coat stand', moves: 'stand_frozen look_with_torch dust_off', people: 2, cast: ['police_detective', 'man_waistcoat'], marks: [[-1.4, 0.6, 20], [2.0, 1.7, -160]], most: 50, code: "joe.act('stand_frozen')",
+  title: 'The new coat stand', moves: 'stand_frozen look_with_torch dust_off', people: 2, cast: ['police_detective', 'man_waistcoat'], marks: [[-1.4, 0.6, 20], [-2.1, -0.9, -90]], most: 50, code: "joe.act('stand_frozen')",
   *play(t) {
-    const { a, b } = t, hand = a.joint('leftHand') as THREE.Object3D, at = new THREE.Vector3(); a.hold('torch' as any); b.hold('hat_fedora' as any); a.gait('softly'); yield a.goTo(t.at(0.0, 0.6), { near: 0.2 }); a.gait(null); a.act('look_with_torch'); yield 4; a.act('stand_frozen', { loop: true }); yield 0.3; yield b.goTo(t.at(0.75, 0.15), { near: 0.15 }); b.lookAt(a); yield b.face(a); yield 0.6;
-    for (let s = 0; s < 0.7; s += 1 / 60) { b.reach(hand.getWorldPosition(at)); yield; } const hat = b.holding('right'); b.hold(null); a.hold(hat ?? ('hat_fedora' as any), 'left'); b.reach(null); yield 0.4; yield b.act('dust_off'); yield b.goTo(t.at(2.2, 1.8), { near: 0.3 }); yield 0.9; a.lookAt(t.g.player as any); yield 1.6;
+    const { a, b } = t, hand = a.joint('leftHand') as THREE.Object3D, at = new THREE.Vector3(); a.hold('torch' as any); b.hold('hat_fedora' as any); a.gait('softly'); yield a.goTo(t.at(0.0, 0.6), { near: 0.2 }); a.gait(null); a.act('look_with_torch'); yield 4; a.act('stand_frozen', { loop: true }); yield 0.3; yield b.goTo(t.at(0.5, -0.6), { near: 0.3 }); b.lookAt(a); yield b.goTo(t.at(0.75, 0.15), { near: 0.15 }); yield b.face(a); yield 0.6;
+    for (let s = 0; s < 0.7; s += 1 / 60) { b.reach(hand.getWorldPosition(at)); yield; } const hat = b.holding('right'); b.hold(null); a.hold(hat ?? ('hat_fedora' as any), 'left'); b.reach(null); yield 0.4; yield b.act('dust_off'); b.lookAt(null); yield b.goTo(t.at(0.4, -0.8), { near: 0.3 }); yield b.goTo(t.at(-2.1, -0.9), { near: 0.3 }); yield 0.7; a.lookAt(t.g.player as any); yield 1.6;
   },
 });
 const SEEN: Scene = scene({
@@ -140,31 +150,41 @@ const SEEN: Scene = scene({
 
 // ---------------------------------------------------------------- police corner: the yard and the range
 const PUMP: Scene = scene({
-  title: 'At ease', moves: 'salute keep_saluting relief', people: 2, cast: ['soldier_woodland', 'soldier_olive'], marks: [[0.3, 0.2, 0], [-2.6, -1.3, 20]], most: 46, code: "joe.act('keep_saluting')",
+  title: 'At ease', moves: 'salute keep_saluting relief', people: 2, cast: ['soldier_woodland', 'soldier_olive'], marks: [[-0.4, 0.55, 0], [-2.8, -1.0, 20]], most: 46, code: "joe.act('keep_saluting')",
   *play(t) {
     const { a, b } = t, at = new THREE.Vector3(), press = function* (side: 'right' | 'left', other: boolean): Generator<any, void, any> { const hand = a.joint(`${side}Hand`) as THREE.Object3D, mine = side === 'right' ? 'left' : 'right'; for (let s = 0; s < 0.55; s += 1 / 60) { b.reach(hand.getWorldPosition(at), mine); yield; } if (other) a.act('keep_saluting', { hand: mine }); else a.stop(); for (let s = 0; s < 0.5; s += 1 / 60) { b.reach(hand.getWorldPosition(at), mine); yield; } b.reach(null, mine); yield 0.7; };
-    a.lookAt(null); yield b.goTo(t.at(0.25, -0.55), { near: 0.12 }); a.lookAt(b); b.lookAt(a); yield a.face(b); a.act('keep_saluting'); yield 0.5; yield b.act('salute'); yield 1; yield* press('right', true); yield* press('left', true); yield* press('right', true); yield 0.4; yield b.act('salute'); b.lookAt(null); const off = b.goTo(t.at(-2.4, -1.2), { near: 0.3 }); yield 1.6; a.stop(); yield a.act('relief'); yield off; b.lookAt(a); yield b.face(a); a.act('keep_saluting'); yield 1.6;
+    a.lookAt(null); yield b.goTo(t.at(-0.45, -0.2), { near: 0.12 }); a.lookAt(b); b.lookAt(a); yield a.face(b); a.act('keep_saluting'); yield 0.5; yield b.act('salute'); yield 1; yield* press('right', true); yield* press('left', true); yield* press('right', true); yield 0.4; yield b.act('salute'); b.lookAt(null); const off = b.goTo(t.at(-2.4, -1.2), { near: 0.3 }); yield 1.6; a.stop(); yield a.act('relief'); yield off; b.lookAt(a); yield b.face(a); a.act('keep_saluting'); yield 1.6;
   },
 });
 const ROLL_CALL: Scene = scene({
-  title: 'Left, left, the other left', moves: 'march tiptoe lean salute look_around whistle casual_salute look_at_watch', people: 4, cast: ['guard_old', 'soldier_woodland', 'soldier_desert', 'soldier_cap_woodland'], marks: [[0, -3.3, 0], [0, -4.2, 0], [0, -5.0, 0], [0, -5.8, 0]], most: 50, code: "joe.gait('march'); joe.goTo([0, 5])",
+  title: 'Left, left, the other left', moves: 'march tiptoe lean salute look_around whistle casual_salute look_at_watch', people: 4, cast: ['guard_old', 'soldier_woodland', 'soldier_desert', 'soldier_cap_woodland'], marks: [[0, -2.5, 0], [0, -3.4, 0], [0, -4.2, 0], [0, -5.0, 0]], most: 50, code: "joe.gait('march'); joe.goTo([0, 5])",
   *play(t) {
-    const { a, b, c, d } = t, wall = 4.35; for (const p of [b, c, d]) p.lookAt(null); yield a.act('whistle'); for (const p of t.all) p.gait('march'); const lead = a.goTo(t.at(0, 0.7), { near: 0.25, speed: 0.95 }); [b, c, d].forEach((p, i) => p.goTo(t.at(0, -0.2 - i * 0.85), { speed: 0.95 }));
+    const { a, b, c, d } = t, wall = 4.35; for (const p of [b, c, d]) p.lookAt(null); yield a.act('whistle'); for (const p of t.all) p.gait('march'); const lead = a.goTo(t.at(0, 1.3), { near: 0.25, speed: 0.95 }); [b, c, d].forEach((p, i) => p.goTo(t.at(0, 0.4 - i * 0.85), { speed: 0.95 }));
     const off = (p: typeof a, after: number, x: number) => beside(t, function* () { yield after; p.gait('tiptoe'); yield p.goTo(t.at(wall, x), { near: 0.25 }); p.gait(null); p.act('lean', { loop: true }); }); off(d, 0.9, -6.3); off(c, 1.7, -5.4); off(b, 2.5, -4.5); yield lead; a.gait(null); yield 0.3; yield a.face(t.turn(180)); yield a.act('salute'); a.act('look_around'); yield 2.4; a.lookAt(b); b.lookAt(a); b.act('casual_salute'); yield 1.6; yield a.act('look_at_watch'); yield a.goTo(t.at(wall, -3.6), { near: 0.25 }); a.act('lean', { loop: true }); yield 2.5;
   },
 });
-const KETCHUP: Scene = scene({
-  title: 'He cannot see blood', moves: 'drag_wounded bandage look_closely lie_unconscious get_up limp_thigh', people: 3, cast: ['nurse', 'police_patrol', 'man_dark_shirt'], marks: [[0.35, 0.6, 180], [3.6, -0.3, 90], [0.9, -0.15, 90]], most: 60, code: "yield june.act('drag_wounded', { with: joe })",
-  ready(t) { thing(t, 'red', 'bottle_ketchup', t.at(-0.35, -0.35, 0)); },
+/** One of the four in the line is made of wood, and looks where it likes. */
+const ON_PARADE: Scene = scene({
+  title: 'On parade', moves: 'attention salute look_closely march', people: 4, cast: ['guard_old', 'soldier_woodland', 'soldier_desert', 'soldier_cap_woodland'], marks: [[1.0, -5.0, 0], [0, -1.4, -90], [0, -2.3, -90], [0, -3.2, -90]], most: 50, code: "joe.act('attention', { loop: true })",
+  ready(t) { const stand = thing(t, 'stand', 'stool_light', t.at(0, -0.4)), top = new THREE.Box3().setFromObject(stand).max.y - t.spot.at.y, duck = thing(t, 'duck', 'duck_decoy', t.at(0, -0.4, top)), o = looks(t, duck, t.at(-2, 0.8, top), 0.01); while (!o.next().done); },
   *play(t) {
-    const { a, b, c } = t; a.act('bandage', { with: c }); yield 7.5; b.lookAt(c); yield b.goTo(t.at(2.3, -0.35), { near: 0.2 }); b.act('look_closely'); yield 1.8; b.lookAt(null); yield b.face(t.turn(-90)); yield 0.3; yield b.act('lie_unconscious'); yield 0.8; a.lookAt(b); a.stop(); yield c.act('get_up', { speed: 1.2 }); c.lookAt(b); yield c.act('drag_wounded', { with: b }); yield 0.6; c.lookAt(a); a.lookAt(c); yield 0.8; c.act('limp_thigh'); yield 3.5;
+    const { a, b, c, d } = t, { duck } = t.keep, front = t.at(3, -0.4), salutes = function* (p: typeof a): Generator<any, void, any> { yield a.face(p); p.act('salute'); yield a.act('salute'); p.act('attention', { loop: true }); yield 0.2; }; for (const p of [b, c, d]) p.act('attention', { loop: true });
+    a.gait('march'); yield a.goTo(t.at(1.0, -3.2), { near: 0.15 }); yield* salutes(d); yield a.goTo(t.at(1.0, -1.85), { near: 0.15 }); yield a.face(t.turn(90)); a.lookAt(c); yield 0.7; a.lookAt(b); yield 0.7; a.lookAt(null); yield a.goTo(t.at(0.95, -0.4), { near: 0.12 }); yield a.face(duck.position); a.lookAt(duck.position); yield 1.5; a.lookAt(b); yield 0.9; a.lookAt(duck.position); yield a.act('look_closely');
+    a.reach([duck.position.x, duck.position.y + 0.18, duck.position.z] as any); yield 0.6; yield* looks(t, duck, front, 0.9); a.reach(null); yield 0.4; yield a.say('Eyes front.'); a.act('salute'); yield 2.8; a.lookAt(null); const off = a.goTo(t.at(1.3, 1.9), { near: 0.2 }); yield 1.3; yield* looks(t, duck, t.at(1.6, 2.6), 0.8); yield off; yield 0.5; a.lookAt(duck.position); yield 0.35; yield* looks(t, duck, front, 0.16); yield 1.7; a.lookAt(null); yield a.goTo(t.at(1.3, 3.6), { near: 0.3 }); yield 0.4;
+  },
+});
+const KETCHUP: Scene = scene({
+  title: 'He cannot see blood', moves: 'drag_wounded bandage look_closely lie_unconscious get_up limp_thigh', people: 3, cast: ['nurse', 'police_patrol', 'man_dark_shirt'], marks: [[1.02, 3.11, 155], [2.5, -0.7, 15], [1.2, 2.2, 65]], most: 60, code: "yield june.act('drag_wounded', { with: joe })",
+  ready(t) { thing(t, 'red', 'bottle_ketchup', t.at(0.6, 2.65, 0)); },
+  *play(t) {
+    const { a, b, c } = t; a.act('bandage', { with: c }); yield 7.5; b.lookAt(c); yield b.goTo(t.at(2.38, 1.43), { near: 0.2 }); yield b.face(c); b.act('look_closely'); yield 1.8; b.lookAt(null); yield b.face(t.turn(-115)); yield 0.3; yield b.act('lie_unconscious'); yield 0.8; a.lookAt(b); a.stop(); yield c.act('get_up', { speed: 1.2 }); c.lookAt(b); yield c.act('drag_wounded', { with: b }); yield 0.6; c.lookAt(a); a.lookAt(c); yield 0.8; c.act('limp_thigh'); yield 3.5;
   },
 });
 const POCKETS: Scene = scene({
-  title: 'What he had in his pockets', moves: 'pat_down hand_over hands_behind shrug examine', people: 2, cast: ['police_patrol', 'man_dark_shirt'], marks: [[-0.2, -1.3, 0], [0.2, 0.0, 0]], most: 60, code: "yield june.act('pat_down', { with: joe })",
+  title: 'What he had in his pockets', moves: 'pat_down hand_over hands_behind shrug examine', people: 2, cast: ['police_patrol', 'man_dark_shirt'], marks: [[0.3, 0.05, 90], [-0.85, 0.05, 90]], most: 60, code: "yield june.act('pat_down', { with: joe })",
   *play(t) {
     const { a, b } = t, give = function* (what: string): Generator<any, void, any> { b.act('hands_behind', { seconds: 1.1 }); yield 1; b.hold(what as any); yield b.act('hand_over', { with: a }); a.hold(null); yield 0.3; };
-    yield a.act('pat_down', { with: b }); a.act('examine', { thing: 'duck_decoy' }); yield 0.3; b.lookAt(a); yield b.face(a); yield 1.6; yield b.act('shrug'); a.stop(); a.hold('duck_decoy' as any, 'left'); yield* give('wallet'); yield* give('radio'); yield* give('handcuffs_pair'); a.lookAt(t.g.player as any); yield 1; a.lookAt(b); yield b.say('The duck is mine.'); a.hold(null, 'left'); a.hold('duck_decoy' as any); yield a.act('hand_over', { with: b }); yield 0.4; b.lookAt(null); yield b.goTo(t.at(2.4, -1.3), { near: 0.3 }); yield 0.4;
+    yield a.act('pat_down', { with: b }); a.act('examine', { thing: 'duck_decoy' }); yield 0.3; b.lookAt(a); yield b.face(a); yield 1.6; yield b.act('shrug'); a.stop(); a.hold('duck_decoy' as any, 'left'); yield* give('wallet'); yield* give('radio'); yield* give('handcuffs_pair'); a.lookAt(t.g.player as any); yield 1; a.lookAt(b); yield b.say('The duck is mine.'); a.hold(null, 'left'); a.hold('duck_decoy' as any); yield a.act('hand_over', { with: b }); yield 0.4; b.lookAt(null); yield b.goTo(t.at(-3.0, 0.0), { near: 0.3 }); yield 0.4;
   },
 });
 const DUEL: Scene = scene({
@@ -196,9 +216,9 @@ const PLAN: Scene = scene({
   },
 });
 const DIES_LONG: Scene = scene({
-  title: 'He takes his time', moves: 'crawl_wounded hit_body stagger point_at_you collapse get_up_front look_at_watch yawn clap_slow', people: 2, cast: ['man_dark_shirt', 'police_detective'], marks: [[1.0, -0.05, 90], [-1.95, 0.35, -90]], most: 60, code: "yield joe.act('crawl_wounded')",
+  title: 'He takes his time', moves: 'crawl_wounded hit_body stagger point_at_you collapse get_up_front look_at_watch yawn clap_slow', people: 2, cast: ['man_dark_shirt', 'police_detective'], marks: [[0.45, -0.1, 100], [-1.7, 0.3, -80]], most: 60, code: "yield joe.act('crawl_wounded')",
   *play(t) {
-    const { a, b } = t, me = t.g.player as any; b.hold('pistol' as any); b.aimAt(a); a.lookAt(b); yield 1.2; b.act('fire_once'); yield 0.15; t.g.sound.play('shot_pistol' as any, { at: b.position } as any); yield a.act('hit_body'); b.aimAt(null); a.act('stagger', { seconds: 3 }); yield 1.8; yield a.act('point_at_you'); yield a.act('collapse'); yield 1.2; yield b.act('look_at_watch'); yield a.act('get_up_front', { speed: 1.3 }); a.act('stagger', { seconds: 2.5 }); yield a.face(me); yield 1.4; b.act('yawn'); yield a.act('crawl_wounded'); yield 1; b.lookAt(a); b.act('clap_slow', { seconds: 4 }); yield 1.6; a.lookAt(me); yield a.say('Too much?'); yield 0.8;
+    const { a, b } = t, me = t.g.player as any; b.hold('pistol' as any); b.aimAt(a); a.lookAt(b); yield 1.2; b.act('fire_once'); yield 0.15; t.g.sound.play('shot_pistol' as any, { at: b.position } as any); yield a.act('hit_body'); b.aimAt(null); a.act('stagger', { seconds: 3 }); yield 1.8; yield a.act('point_at_you'); yield a.act('collapse'); yield 1.2; yield b.act('look_at_watch'); yield a.act('get_up_front', { speed: 1.3 }); a.act('stagger', { seconds: 2.5 }); yield a.face(b); yield 1.4; b.act('yawn'); yield a.act('crawl_wounded'); yield 1; b.lookAt(a); b.act('clap_slow', { seconds: 4 }); yield 1.6; a.lookAt(me); yield a.say('Too much?'); yield 0.8;
   },
 });
 const ROOM_SERVICE: Scene = scene({
@@ -210,6 +230,6 @@ const ROOM_SERVICE: Scene = scene({
 
 /** By the spot where they play, in the order they come. */
 export const FIGHT: Record<string, readonly Scene[]> = {
-  railing: [LOADED], crash_mats: [SMALL_STEP], ring: [CLINCH, LEARNED], stunt_mat: [EXERCISES], breakaway_bar: [ONE_DRINKS], box_fall: [LUNCH], ring_corner: [TWO_ROUNDS], padded_wall: [CUSHIONED],
-  raid_door: [MANNERS], kick_door: [PUSH], dark_corridor: [BEHIND_YOU], arrest_room: [HOW], search_room: [COAT_STAND], catwalk: [SEEN], flag: [PUMP], drill_yard: [ROLL_CALL], first_aid: [KETCHUP], frisk_car: [POCKETS], range2: [DUEL], range: [DUCK], cover_wall: [PLAN], cover_car: [DIES_LONG], sandbags: [ROOM_SERVICE],
+  railing: [LOADED], crash_mats: [SMALL_STEP, OWN_STUNTS], ring: [CLINCH, LEARNED], stunt_mat: [EXERCISES], breakaway_bar: [ONE_DRINKS], box_fall: [LUNCH], ring_corner: [TWO_ROUNDS], padded_wall: [CUSHIONED],
+  raid_door: [MANNERS], kick_door: [PUSH], dark_corridor: [BEHIND_YOU], arrest_room: [HOW], search_room: [COAT_STAND], catwalk: [SEEN], flag: [PUMP], drill_yard: [ROLL_CALL, ON_PARADE], first_aid: [KETCHUP], frisk_car: [POCKETS], range2: [DUEL], range: [DUCK], cover_wall: [PLAN], cover_car: [DIES_LONG], sandbags: [ROOM_SERVICE],
 };
