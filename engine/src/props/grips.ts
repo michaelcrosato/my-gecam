@@ -1,0 +1,33 @@
+import type { V3 } from '../place/buildings/mesh.ts';
+import { BACK, DOWN, fistAt, FRONT, type Handling, type HoldKind, LEFT, palmAt, type Place, RIGHT, type Thing, UP } from './things/kinds.ts';
+import { pours } from './things/liquid.ts';
+
+/** How something of the library is held, whose model does not say it, or says it badly. In the space of the model. */
+export interface Grips extends Handling, Pick<Thing, 'works' | 'lives' | 'needs'> { readonly hold?: HoldKind; readonly marks?: Readonly<Record<string, Place>> }
+const water = '#8fa3a8', way = (x: number, y: number, z = 0): V3 => [x, y, z];
+export const GRIPS: Record<string, Grips> = {
+  // Handles
+  axe: { hold: 'pole', weight: 2.1, radius: 0.017, slide: [-0.12, 0.35], slide2: [-0.02, 0.2], thumbs: [1, 1], two: true, marks: { grip: [[-0.0665, 0.0284, -0.005], way(0.17, 0, 0.985), RIGHT], grip2: [[-0.0975, 0.0284, -0.275], way(-0.16, 0, 0.987), RIGHT], tip: [[0.12, 0.028, 0.3], RIGHT, FRONT] } },
+  bat: { weight: 1, radius: 0.0135, slide: [-0.05, 0.1], slide2: [-0.03, 0.1], thumbs: [1, 1], two: true }, crowbar: { weight: 1.8, radius: 0.011, slide: [-0.1, 0.2], slide2: [-0.1, 0.2], thumbs: [1, 1], two: true },
+  saucepan: { hold: 'club', weight: 0.9, radius: 0.0135, marks: { grip: fistAt([0, 0.067, -0.118], FRONT, DOWN, 0.0135), tip: [[0.088, 0.079, 0.09], way(0.8, 0.6), FRONT] } }, frying_pan: { hold: 'club', weight: 1.3, radius: 0.009, marks: { grip: fistAt([0, 0.066, -0.14], FRONT, DOWN, 0.009), tip: [[0, 0.02, 0.085], UP, FRONT] } },
+  knife_hunting: { weight: 0.2, radius: 0.012, marks: { tip: [[0, 0.011, 0.115], FRONT, UP] } }, boom_microphone: { hold: 'pole', weight: 1.4, radius: 0.0125, slide: [-0.25, 0.4], slide2: [-0.1, 0.2], thumbs: [1, 1], two: true, marks: { grip: [[0, 0.015, -0.42], FRONT, RIGHT], grip2: [[0, 0.015, -0.92], FRONT, RIGHT], tip: [[0, 0.055, 0.98], FRONT, UP] } },
+  guitar_acoustic: { hold: 'club', weight: 1.8, radius: 0.014, marks: { grip: fistAt([0, 0.74, 0.043], DOWN, RIGHT, 0.014), strum: [[0.01, 0.235, 0.08], BACK, UP], frets: [[0, 0.72, 0.043], UP, FRONT], back: [[0, 0.2, -0.066], BACK, UP], tip: [[0, 0.24, 0.07], FRONT, UP] } },
+  torch: { weight: 0.9, radius: 0.0185 }, torch_old: { weight: 0.4, radius: 0.017 }, flare_road: { weight: 0.2, radius: 0.013 }, radio: { weight: 0.6, radius: 0.02 },
+  // Cups and what is drunk from
+  mug: { hold: 'cup', weight: 0.45, radius: 0.012, marks: { grip: [[0.059, 0.05, 0], BACK, UP], tip: [[-0.05, 0.095, 0.035], UP, FRONT] } }, mug_tin_red: { hold: 'cup', weight: 0.3, radius: 0.012, marks: { grip: [[0.084, 0.046, 0], BACK, UP], tip: [[-0.034, 0.088, 0.024], UP, FRONT] } },
+  thermos: { hold: 'cup', weight: 1.3, radius: 0.012, marks: { grip: [[0, 0.145, 0.068], RIGHT, UP], tip: [[0, 0.31, -0.03], UP, BACK] } }, canteen: { hold: 'cup', weight: 1, radius: 0.066, marks: { grip: palmAt([0, 0.085, 0], BACK, UP, 0.066), tip: [[-0.012, 0.2, 0.01], UP, FRONT] } },
+  // What hangs from the fingers, and what runs out of it
+  kettle_red: { hold: 'carry', weight: 1.6, radius: 0.0085, marks: { grip: [[-0.032, 0.232, 0], RIGHT, UP], tip: [[0.1, 0.135, 0], way(0.78, 0.62), UP] }, ...pours({ r: 0.0045, color: water, throws: 0.5 }) },
+  kettle_old: { hold: 'carry', weight: 1.7, radius: 0.0105, marks: { grip: [[-0.008, 0.228, 0.0015], way(0.87, 0, -0.49), UP], tip: [[0.104, 0.129, -0.06], way(0.78, 0.4, -0.45), UP] }, ...pours({ r: 0.0045, color: water, throws: 0.5 }) },
+  watering_can: { hold: 'carry', weight: 5, radius: 0.0085, marks: { grip: [[-0.093, 0.3, 0], RIGHT, UP], grip2: [[-0.236, 0.125, 0], UP, RIGHT], tip: [[0.214, 0.302, 0], way(0.66, 0.75), UP] }, ...pours({ r: 0.0013, color: water, many: 16, wide: 0.032, throws: 1.1 }) },
+  jerrycan: { hold: 'carry', weight: 16, radius: 0.0125, marks: { grip: [[0.012, 0.438, 0], LEFT, UP], tip: [[-0.13, 0.42, 0], way(-0.45, 0.89), RIGHT] }, ...pours({ r: 0.007, color: '#a98a4a', throws: 0.6 }) }, suitcase_leather: { hold: 'carry', weight: 9, radius: 0.009, marks: { grip: [[0, 0.105, 0.167], RIGHT, FRONT] } },
+  handbag_brown: { hold: 'carry', weight: 1.2, radius: 0.008, marks: { grip: [[-0.055, 0.408, -0.005], RIGHT, UP] } }, lantern_kerosene: { weight: 1.3, marks: { grip: [[0, 0.336, 0], RIGHT, UP] } }, camping_lantern: { weight: 1.5 }, extinguisher: { weight: 9, radius: 0.012 }, first_aid_kit: { weight: 2.5, radius: 0.007 }, bucket_bait: { weight: 8, radius: 0.007 }, twig_figure: { weight: 0.3 }, doll_old: { weight: 0.6 },
+  // Flat in the hand: from the right edge, the fingers below it, the thumb on top
+  clipboard: { hold: 'flat', weight: 0.4, radius: 0.004, marks: { grip: palmAt([0.055, 0.004, 0.02], LEFT, BACK, 0.004), tip: [[0, 0.008, 0], UP, BACK] } }, wallet: { hold: 'flat', weight: 0.2, radius: 0.006, marks: { grip: palmAt([0.006, 0.086, 0], LEFT, FRONT, 0.006), tip: [[0, 0.03, 0], DOWN, FRONT] } },
+  vhs_tape: { hold: 'flat', weight: 0.25, radius: 0.0125, marks: { grip: palmAt([0.03, 0.0125, 0], LEFT, BACK, 0.0125), tip: [[-0.094, 0.0125, 0], LEFT, UP] } }, newspaper_folded: { hold: 'flat', weight: 0.3, radius: 0.026, marks: { grip: palmAt([0, 0.028, 0.045], BACK, RIGHT, 0.026), tip: [[0, 0.03, -0.11], BACK, UP] } },
+  // Cameras: the right hand at the right side of them, seen from behind
+  camera_35mm: { hold: 'camera', weight: 0.9, carry: { at: [-0.09, -0.038, 0.05], yaw: 0, down: 0, both: true, eyes: true }, radius: 0.012, marks: { grip: [[-0.058, 0.045, -0.03], FRONT, UP], grip2: [[0, 0.01, 0.025], FRONT, UP], eye: [[0, 0.083, -0.056], BACK, UP], tip: [[0, 0.04, 0.055], FRONT, UP] } }, camcorder: { weight: 0.8, radius: 0.012, marks: { grip: [[-0.024, 0.051, 0.012], FRONT, UP], tip: [[-0.01, 0.096, 0.119], FRONT, UP] } },
+  camcorder_90s: { weight: 1.6, radius: 0.012, marks: { grip: [[-0.036, 0.04, 0.1], FRONT, UP], tip: [[0.022, 0.075, 0.18], FRONT, UP] } }, binoculars: { weight: 0.9, carry: { at: [-0.066, -0.004, 0.092], yaw: 0, down: 0, both: true, eyes: true }, radius: 0.012, two: true, marks: { grip: [[-0.066, 0.026, -0.02], FRONT, UP], grip2: [[0.066, 0.026, -0.02], FRONT, UP], eye: [[0, 0.03, -0.093], BACK, UP], tip: [[0, 0.026, 0.093], FRONT, UP] } },
+  // What is pushed: both hands on the bar, thumbs towards each other
+  shopping_cart: { hold: 'push', weight: 22, radius: 0.019, slide: [-0.08, 0.1], slide2: [-0.08, 0.1], two: true, marks: { grip: [[-0.17, 0.965, -0.53], RIGHT, FRONT], grip2: [[0.17, 0.965, -0.53], LEFT, FRONT], tip: [[0, 0.5, 0.5], FRONT, UP] } }, wheelbarrow_old: { hold: 'push', weight: 24, radius: 0.016, slide: [-0.03, 0.06], slide2: [-0.03, 0.06], two: true, marks: { grip: [[-0.218, 0.38, -0.665], way(0.12, 0, 1), DOWN], grip2: [[0.218, 0.38, -0.665], way(-0.12, 0, 1), DOWN], tip: [[0, 0.15, 0.7], FRONT, UP] } },
+};

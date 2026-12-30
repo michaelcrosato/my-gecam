@@ -1,0 +1,6693 @@
+{
+ "broom_corn": {
+  "kind": "model",
+  "about": "Corn broom with a red handle and stitched straw, worn at one corner, as in every American kitchen (1.4 m)",
+  "tags": [
+   "broom",
+   "sweep",
+   "sweeping",
+   "brush",
+   "cleaning",
+   "floor",
+   "kitchen",
+   "yard",
+   "straw"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.343,
+    1.444,
+    0.058
+   ],
+   "surface": "wood",
+   "solid": false,
+   "hold": "pole",
+   "weight": 0.9
+  },
+  "needs": [
+   "fabric_linen",
+   "grime"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "push_broom": {
+  "kind": "model",
+  "about": "Push broom of janitors: wooden block with dark bristles, long slanting handle (1.5 m)",
+  "tags": [
+   "broom",
+   "sweep",
+   "sweeping",
+   "janitor",
+   "floor",
+   "warehouse",
+   "studio",
+   "street",
+   "brush"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.46,
+    1.257,
+    0.88
+   ],
+   "surface": "wood",
+   "solid": false,
+   "hold": "pole",
+   "weight": 1.4
+  },
+  "needs": [
+   "grime",
+   "plywood"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "mop": {
+  "kind": "model",
+  "about": "Cotton string mop, grey from use, wooden handle (1.45 m)",
+  "tags": [
+   "mop",
+   "mopping",
+   "floor",
+   "cleaning",
+   "janitor",
+   "wet",
+   "wash",
+   "kitchen"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.471,
+    1.5,
+    0.49
+   ],
+   "surface": "wood",
+   "solid": false,
+   "hold": "pole",
+   "weight": 1.3
+  },
+  "needs": [
+   "fabric_linen",
+   "grime",
+   "plywood"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "bucket": {
+  "kind": "model",
+  "about": "Blue plastic household bucket with a wire handle, half full of grey water (30 cm)",
+  "tags": [
+   "pail",
+   "water",
+   "mop",
+   "cleaning",
+   "floor",
+   "wash"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.312,
+    0.411,
+    0.298
+   ],
+   "surface": "metal",
+   "solid": false,
+   "hold": "carry",
+   "weight": 5
+  },
+  "needs": [
+   "grime"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "suitcase": {
+  "kind": "model",
+  "about": "Hard grey-green suitcase of the 1970s with chrome locks, corners scuffed, standing (62 cm)",
+  "tags": [
+   "luggage",
+   "travel",
+   "case",
+   "bag",
+   "baggage",
+   "carry",
+   "trip",
+   "hotel",
+   "station"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.623,
+    0.478,
+    0.192
+   ],
+   "surface": "wood",
+   "solid": false,
+   "hold": "carry",
+   "weight": 14
+  },
+  "needs": [
+   "grime",
+   "leather_brown"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "walking_stick": {
+  "kind": "model",
+  "about": "Bent wooden walking stick with a rubber foot (91 cm)",
+  "tags": [
+   "cane",
+   "old",
+   "crook",
+   "walk",
+   "limp"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.029,
+    0.916,
+    0.139
+   ],
+   "surface": "wood",
+   "solid": false,
+   "hold": "stick",
+   "weight": 0.35
+  },
+  "needs": [
+   "grime",
+   "plywood"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "door_key": {
+  "kind": "model",
+  "about": "Brass door key (6 cm)",
+  "tags": [
+   "key",
+   "lock",
+   "unlock",
+   "house",
+   "car",
+   "open",
+   "home"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.026,
+    0.007,
+    0.066
+   ],
+   "surface": "metal",
+   "solid": false,
+   "hold": "pen",
+   "weight": 0.02
+  },
+  "needs": [
+   "grime"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "cloth": {
+  "kind": "model",
+  "about": "Folded yellow wiping cloth, damp (20 cm)",
+  "tags": [
+   "wipe",
+   "wiping",
+   "rag",
+   "clean",
+   "table",
+   "kitchen",
+   "dust",
+   "duster"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.209,
+    0.014,
+    0.208
+   ],
+   "surface": "cloth",
+   "solid": false,
+   "hold": "flat",
+   "weight": 0.06
+  },
+  "needs": [
+   "fabric_linen",
+   "grime"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "dish_towel": {
+  "kind": "model",
+  "about": "Dish towel with a red stripe, hanging from the hand (36 cm)",
+  "tags": [
+   "kitchen",
+   "towel",
+   "dry",
+   "drying",
+   "dishes",
+   "cloth",
+   "waiter"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.201,
+    0.372,
+    0.054
+   ],
+   "surface": "cloth",
+   "solid": false,
+   "hold": "carry",
+   "weight": 0.1
+  },
+  "needs": [
+   "fabric_linen",
+   "grime"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "towel": {
+  "kind": "model",
+  "about": "Blue bath towel held up between two hands (56 cm)",
+  "tags": [
+   "bath",
+   "bathroom",
+   "dry",
+   "drying",
+   "wash",
+   "hands",
+   "swim"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.56,
+    0.439,
+    0.037
+   ],
+   "surface": "cloth",
+   "solid": false,
+   "hold": "sheet",
+   "weight": 0.4
+  },
+  "needs": [
+   "fabric_linen",
+   "grime"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "spray_bottle": {
+  "kind": "model",
+  "about": "Spray bottle of glass cleaner whose trigger moves (25 cm)",
+  "tags": [
+   "clean",
+   "cleaning",
+   "window",
+   "spray",
+   "plants",
+   "water",
+   "kitchen",
+   "bathroom"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.075,
+    0.247,
+    0.075
+   ],
+   "surface": "tile",
+   "solid": false,
+   "hold": "club",
+   "weight": 0.6
+  },
+  "needs": [
+   "grime"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "dustpan": {
+  "kind": "model",
+  "about": "Blue dustpan with crumbs in it (30 cm)",
+  "tags": [
+   "sweep",
+   "sweeping",
+   "clean",
+   "floor",
+   "broom",
+   "brush",
+   "household"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.254,
+    0.06,
+    0.314
+   ],
+   "surface": "tile",
+   "solid": false,
+   "hold": "club",
+   "weight": 0.25
+  },
+  "needs": [
+   "grime"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "hand_brush": {
+  "kind": "model",
+  "about": "Hand brush with a wooden back and dark bristles (29 cm)",
+  "tags": [
+   "sweep",
+   "sweeping",
+   "clean",
+   "floor",
+   "dustpan",
+   "household",
+   "dust"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.067,
+    0.068,
+    0.292
+   ],
+   "surface": "wood",
+   "solid": false,
+   "hold": "club",
+   "weight": 0.2
+  },
+  "needs": [
+   "grime",
+   "plywood"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "rolling_pin": {
+  "kind": "model",
+  "about": "Wooden rolling pin with flour on it (42 cm)",
+  "tags": [
+   "bake",
+   "baking",
+   "dough",
+   "cook",
+   "kitchen",
+   "bread",
+   "pizza"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.421,
+    0.06,
+    0.06
+   ],
+   "surface": "wood",
+   "solid": false,
+   "hold": "push",
+   "weight": 0.6
+  },
+  "needs": [
+   "grime",
+   "plywood"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "whisk": {
+  "kind": "model",
+  "about": "Wire whisk (28 cm)",
+  "tags": [
+   "cook",
+   "cooking",
+   "beat",
+   "eggs",
+   "cream",
+   "bake",
+   "kitchen",
+   "stir"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.057,
+    0.054,
+    0.291
+   ],
+   "surface": "metal",
+   "solid": false,
+   "hold": "club",
+   "weight": 0.12
+  },
+  "needs": [
+   "grime"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "ladle": {
+  "kind": "model",
+  "about": "Steel soup ladle (33 cm)",
+  "tags": [
+   "soup",
+   "cook",
+   "cooking",
+   "serve",
+   "kitchen",
+   "spoon",
+   "pot",
+   "canteen"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.09,
+    0.059,
+    0.357
+   ],
+   "surface": "metal",
+   "solid": false,
+   "hold": "club",
+   "weight": 0.15
+  },
+  "needs": [
+   "grime"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "salt_shaker": {
+  "kind": "model",
+  "about": "Glass salt shaker with a steel cap (9 cm)",
+  "tags": [
+   "salt",
+   "pepper",
+   "table",
+   "diner",
+   "kitchen",
+   "cook",
+   "spice"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.043,
+    0.09,
+    0.043
+   ],
+   "surface": "glass",
+   "solid": false,
+   "hold": "cup",
+   "weight": 0.12
+  },
+  "needs": [
+   "grime"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "pill_bottle": {
+  "kind": "model",
+  "about": "Orange pill bottle with a white cap (7 cm)",
+  "tags": [
+   "pills",
+   "medicine",
+   "drug",
+   "pharmacy",
+   "tablets",
+   "doctor",
+   "sick"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.036,
+    0.069,
+    0.037
+   ],
+   "surface": "tile",
+   "solid": false,
+   "hold": "cup",
+   "weight": 0.05
+  },
+  "needs": [
+   "grime"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "clothes_iron": {
+  "kind": "model",
+  "about": "Steam iron of the 1980s, cream and brown (24 cm)",
+  "tags": [
+   "ironing",
+   "press",
+   "shirt",
+   "laundry",
+   "household",
+   "steam"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.113,
+    0.127,
+    0.279
+   ],
+   "surface": "metal",
+   "solid": false,
+   "hold": "club",
+   "weight": 1.3
+  },
+  "needs": [
+   "fabric_linen",
+   "grime"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "soap_bar": {
+  "kind": "model",
+  "about": "Wet bar of soap (8 cm)",
+  "tags": [
+   "wash",
+   "washing",
+   "hands",
+   "bath",
+   "bathroom",
+   "shower"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.082,
+    0.025,
+    0.058
+   ],
+   "surface": "tile",
+   "solid": false,
+   "hold": "flat",
+   "weight": 0.1
+  },
+  "needs": [
+   "grime"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "cigarette_pack": {
+  "kind": "model",
+  "about": "Open packet of cigarettes, one sticks out (9 cm)",
+  "tags": [
+   "smoke",
+   "smoking",
+   "tobacco",
+   "pocket"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.056,
+    0.022,
+    0.11
+   ],
+   "surface": "cloth",
+   "solid": false,
+   "hold": "flat",
+   "weight": 0.03
+  },
+  "needs": [
+   "grime"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "sweater_folded": {
+  "kind": "model",
+  "about": "Folded woollen sweater, brown with a pattern (35 x 30 cm)",
+  "tags": [
+   "clothes",
+   "laundry",
+   "wardrobe",
+   "pullover",
+   "jumper",
+   "fold",
+   "shop"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.344,
+    0.082,
+    0.292
+   ],
+   "surface": "cloth",
+   "solid": false,
+   "hold": "sheet",
+   "weight": 0.5
+  },
+  "needs": [
+   "fabric_linen",
+   "grime"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "bottle_beer": {
+  "kind": "model",
+  "about": "Brown long-necked bottle of beer, open (23 cm)",
+  "tags": [
+   "drink",
+   "bar",
+   "bottle",
+   "alcohol",
+   "party"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.062,
+    0.23,
+    0.062
+   ],
+   "surface": "glass",
+   "solid": false,
+   "hold": "cup",
+   "weight": 0.6
+  },
+  "needs": [
+   "sheet_household"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "bottle_wine": {
+  "kind": "model",
+  "about": "Green bottle of red wine, open (30 cm)",
+  "tags": [
+   "drink",
+   "bar",
+   "bottle",
+   "alcohol",
+   "dinner",
+   "restaurant"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.076,
+    0.3,
+    0.076
+   ],
+   "surface": "glass",
+   "solid": false,
+   "hold": "cup",
+   "weight": 1.2
+  },
+  "needs": [
+   "grime"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "bottle_whiskey": {
+  "kind": "model",
+  "about": "Bottle of whiskey, half empty (27 cm)",
+  "tags": [
+   "drink",
+   "bar",
+   "bottle",
+   "alcohol",
+   "bourbon"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.085,
+    0.27,
+    0.085
+   ],
+   "surface": "glass",
+   "solid": false,
+   "hold": "cup",
+   "weight": 1
+  },
+  "needs": [
+   "sheet_household"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "bottle_soda": {
+  "kind": "model",
+  "about": "Glass bottle of cola, open (24 cm)",
+  "tags": [
+   "drink",
+   "cola",
+   "pop",
+   "lemonade",
+   "bottle"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.066,
+    0.24,
+    0.066
+   ],
+   "surface": "glass",
+   "solid": false,
+   "hold": "cup",
+   "weight": 0.6
+  },
+  "needs": [
+   "sheet_household"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "milk_carton": {
+  "kind": "model",
+  "about": "Milk carton with a gable top, one litre (24 cm)",
+  "tags": [
+   "drink",
+   "fridge",
+   "breakfast",
+   "kitchen",
+   "food"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.073,
+    0.238,
+    0.073
+   ],
+   "surface": "cloth",
+   "solid": false,
+   "hold": "cup",
+   "weight": 0.9
+  },
+  "needs": [
+   "grime"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "soda_can": {
+  "kind": "model",
+  "about": "Can of orange soda, opened (12 cm)",
+  "tags": [
+   "drink",
+   "can",
+   "pop",
+   "cola",
+   "lemonade"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.066,
+    0.121,
+    0.066
+   ],
+   "surface": "metal",
+   "solid": false,
+   "hold": "cup",
+   "weight": 0.36
+  },
+  "needs": [
+   "grime",
+   "sheet_household"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "coffee_cup": {
+  "kind": "model",
+  "about": "White diner cup with a green line, full of black coffee (10 cm with its handle)",
+  "tags": [
+   "drink",
+   "coffee",
+   "tea",
+   "breakfast",
+   "diner",
+   "restaurant",
+   "mug"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.105,
+    0.067,
+    0.082
+   ],
+   "surface": "glass",
+   "solid": false,
+   "hold": "cup",
+   "weight": 0.35
+  },
+  "needs": [
+   "grime"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "saucer": {
+  "kind": "model",
+  "about": "White saucer with a green line and a teaspoon (15 cm)",
+  "tags": [
+   "coffee",
+   "tea",
+   "cup",
+   "plate",
+   "diner"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.15,
+    0.024,
+    0.162
+   ],
+   "surface": "glass",
+   "solid": false,
+   "hold": "flat",
+   "weight": 0.25
+  },
+  "needs": [
+   "grime"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "drinking_glass": {
+  "kind": "model",
+  "about": "Plain drinking glass with water in it (13 cm)",
+  "tags": [
+   "glass",
+   "water",
+   "table",
+   "kitchen",
+   "bar",
+   "tumbler"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.07,
+    0.128,
+    0.071
+   ],
+   "surface": "glass",
+   "solid": false,
+   "hold": "cup",
+   "weight": 0.4
+  },
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "whiskey_glass": {
+  "kind": "model",
+  "about": "Heavy tumbler with two fingers of whiskey (9 cm)",
+  "tags": [
+   "glass",
+   "drink",
+   "bar",
+   "alcohol",
+   "whisky",
+   "bourbon",
+   "toast"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.082,
+    0.09,
+    0.083
+   ],
+   "surface": "glass",
+   "solid": false,
+   "hold": "cup",
+   "weight": 0.45
+  },
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "wine_glass": {
+  "kind": "model",
+  "about": "Wine glass on a stem with red wine (20 cm)",
+  "tags": [
+   "glass",
+   "drink",
+   "wine",
+   "dinner",
+   "restaurant",
+   "toast",
+   "party"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.075,
+    0.2,
+    0.076
+   ],
+   "surface": "glass",
+   "solid": false,
+   "hold": "cup",
+   "weight": 0.3
+  },
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "beer_mug": {
+  "kind": "model",
+  "about": "Glass beer mug with a handle, beer and foam in it (15 cm)",
+  "tags": [
+   "glass",
+   "drink",
+   "bar",
+   "pub",
+   "beer",
+   "stein",
+   "toast"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.133,
+    0.154,
+    0.094
+   ],
+   "surface": "glass",
+   "solid": false,
+   "hold": "cup",
+   "weight": 1.1
+  },
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "plate_dinner": {
+  "kind": "model",
+  "about": "Dinner plate with meat loaf, peas and mashed potatoes, half eaten (26 cm)",
+  "tags": [
+   "food",
+   "eat",
+   "meal",
+   "dinner",
+   "lunch",
+   "table",
+   "restaurant"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.26,
+    0.043,
+    0.26
+   ],
+   "surface": "glass",
+   "solid": false,
+   "hold": "flat",
+   "weight": 0.8
+  },
+  "needs": [
+   "grime"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "fork": {
+  "kind": "model",
+  "about": "Table fork, steel (19 cm)",
+  "tags": [
+   "cutlery",
+   "eat",
+   "silverware",
+   "table"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.026,
+    0.011,
+    0.192
+   ],
+   "surface": "metal",
+   "solid": false,
+   "hold": "pen",
+   "weight": 0.05
+  },
+  "needs": [
+   "grime"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "table_knife": {
+  "kind": "model",
+  "about": "Table knife, steel (21 cm)",
+  "tags": [
+   "cutlery",
+   "eat",
+   "silverware",
+   "table"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.016,
+    0.005,
+    0.213
+   ],
+   "surface": "metal",
+   "solid": false,
+   "hold": "pen",
+   "weight": 0.07
+  },
+  "needs": [
+   "grime"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "spoon": {
+  "kind": "model",
+  "about": "Soup spoon, steel (19 cm)",
+  "tags": [
+   "cutlery",
+   "eat",
+   "silverware",
+   "table"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.039,
+    0.008,
+    0.189
+   ],
+   "surface": "metal",
+   "solid": false,
+   "hold": "pen",
+   "weight": 0.05
+  },
+  "needs": [
+   "grime"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "wooden_spoon": {
+  "kind": "model",
+  "about": "Wooden cooking spoon, stained from use (31 cm)",
+  "tags": [
+   "cook",
+   "stir",
+   "kitchen",
+   "spoon",
+   "bowl",
+   "pot"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.054,
+    0.013,
+    0.317
+   ],
+   "surface": "wood",
+   "solid": false,
+   "hold": "club",
+   "weight": 0.05
+  },
+  "needs": [
+   "grime",
+   "plywood"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "kitchen_knife": {
+  "kind": "model",
+  "about": "Large kitchen knife with a riveted black handle (33 cm)",
+  "tags": [
+   "knife",
+   "chop",
+   "cut",
+   "cook",
+   "weapon",
+   "blade",
+   "chef"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.047,
+    0.018,
+    0.329
+   ],
+   "surface": "metal",
+   "solid": false,
+   "hold": "club",
+   "weight": 0.25
+  },
+  "needs": [
+   "grime"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "chopping_board": {
+  "kind": "model",
+  "about": "Wooden chopping board with a cut onion, slices and pieces of carrot, scored by the knife (38 cm)",
+  "tags": [
+   "cook",
+   "chop",
+   "cut",
+   "kitchen",
+   "vegetables",
+   "onion",
+   "food"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.38,
+    0.085,
+    0.263
+   ],
+   "surface": "wood",
+   "solid": false,
+   "hold": "carry",
+   "weight": 1.4
+  },
+  "needs": [
+   "grime",
+   "plywood"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "mixing_bowl": {
+  "kind": "model",
+  "about": "Stoneware mixing bowl with a blue band, batter in it (27 cm)",
+  "tags": [
+   "bowl",
+   "cook",
+   "bake",
+   "stir",
+   "dough",
+   "kitchen"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.272,
+    0.132,
+    0.273
+   ],
+   "surface": "glass",
+   "solid": false,
+   "hold": "box",
+   "weight": 1.8
+  },
+  "needs": [
+   "grime"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "sandwich": {
+  "kind": "model",
+  "about": "Half a sandwich with ham, cheese and lettuce, a bite gone (12 cm)",
+  "tags": [
+   "food",
+   "eat",
+   "lunch",
+   "bread",
+   "snack"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.131,
+    0.04,
+    0.105
+   ],
+   "surface": "cloth",
+   "solid": false,
+   "hold": "flat",
+   "weight": 0.15
+  },
+  "needs": [
+   "grime"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "serving_tray": {
+  "kind": "model",
+  "about": "Round steel tray with four full glasses and a folded cloth, as waiters carry it (38 cm)",
+  "tags": [
+   "waiter",
+   "bar",
+   "restaurant",
+   "party",
+   "drinks",
+   "glasses",
+   "serve"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.384,
+    0.13,
+    0.384
+   ],
+   "surface": "metal",
+   "solid": false,
+   "hold": "sheet",
+   "weight": 1.9
+  },
+  "needs": [
+   "fabric_linen",
+   "grime"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "telephone": {
+  "kind": "model",
+  "about": "Beige push-button telephone of the 1980s; its receiver comes off and the curly cord follows it (22 cm)",
+  "tags": [
+   "phone",
+   "call",
+   "desk",
+   "office",
+   "home",
+   "receiver",
+   "handset",
+   "landline"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.22,
+    0.098,
+    0.241
+   ],
+   "surface": "metal",
+   "solid": false,
+   "weight": 1.4
+  },
+  "needs": [
+   "grime"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "remote_control": {
+  "kind": "model",
+  "about": "Black remote control of a television with worn buttons (18 cm)",
+  "tags": [
+   "tv",
+   "television",
+   "video",
+   "zap",
+   "couch"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.051,
+    0.022,
+    0.182
+   ],
+   "surface": "metal",
+   "solid": false,
+   "hold": "flat",
+   "weight": 0.12
+  },
+  "needs": [
+   "grime"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "newspaper_open": {
+  "kind": "model",
+  "about": "Newspaper opened wide as somebody holds it in both hands to read (57 cm across)",
+  "tags": [
+   "paper",
+   "news",
+   "read",
+   "reading",
+   "morning",
+   "breakfast",
+   "bench"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.537,
+    0.404,
+    0.172
+   ],
+   "surface": "cloth",
+   "solid": false,
+   "hold": "sheet",
+   "weight": 0.2
+  },
+  "needs": [
+   "sheet_household"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "book_novel": {
+  "kind": "model",
+  "about": "Paperback novel, spine creased (18 cm)",
+  "tags": [
+   "read",
+   "reading",
+   "paperback",
+   "story",
+   "library"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.115,
+    0.028,
+    0.178
+   ],
+   "surface": "cloth",
+   "solid": false,
+   "hold": "flat",
+   "weight": 0.25
+  },
+  "needs": [
+   "grime",
+   "leather_brown",
+   "sheet_household"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "book_open": {
+  "kind": "model",
+  "about": "Thick book lying open, its pages curved (30 cm across)",
+  "tags": [
+   "read",
+   "reading",
+   "library",
+   "study",
+   "bible",
+   "spell"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.31,
+    0.028,
+    0.223
+   ],
+   "surface": "cloth",
+   "solid": false,
+   "hold": "sheet",
+   "weight": 0.9
+  },
+  "needs": [
+   "grime",
+   "leather_brown"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "letter": {
+  "kind": "model",
+  "about": "Handwritten letter on two folded sheets (A5)",
+  "tags": [
+   "paper",
+   "note",
+   "writing",
+   "mail",
+   "read"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.165,
+    0.013,
+    0.212
+   ],
+   "surface": "cloth",
+   "solid": false,
+   "hold": "sheet",
+   "weight": 0.02
+  },
+  "needs": [
+   "grime"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "note_pad": {
+  "kind": "model",
+  "about": "Yellow legal pad with writing on it (30 cm)",
+  "tags": [
+   "paper",
+   "write",
+   "writing",
+   "notes",
+   "police",
+   "reporter",
+   "office",
+   "pad"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.222,
+    0.01,
+    0.296
+   ],
+   "surface": "cloth",
+   "solid": false,
+   "hold": "flat",
+   "weight": 0.3
+  },
+  "needs": [
+   "grime"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "pen": {
+  "kind": "model",
+  "about": "Blue ballpoint pen with a cap at its end, chewed (14 cm)",
+  "tags": [
+   "write",
+   "writing",
+   "ballpoint",
+   "biro",
+   "sign"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.01,
+    0.011,
+    0.139
+   ],
+   "surface": "metal",
+   "solid": false,
+   "hold": "pen",
+   "weight": 0.01
+  },
+  "needs": [
+   "grime"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "pencil": {
+  "kind": "model",
+  "about": "Yellow pencil with a rubber at its end (17 cm)",
+  "tags": [
+   "write",
+   "writing",
+   "draw",
+   "drawing",
+   "school"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.008,
+    0.008,
+    0.181
+   ],
+   "surface": "wood",
+   "solid": false,
+   "hold": "pen",
+   "weight": 0.01
+  },
+  "needs": [
+   "grime",
+   "plywood"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "banknotes": {
+  "kind": "model",
+  "about": "Small fan of green banknotes, prop money that says so (16 cm)",
+  "tags": [
+   "money",
+   "cash",
+   "pay",
+   "paying",
+   "bribe",
+   "dollars",
+   "bar"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.156,
+    0.075,
+    0.066
+   ],
+   "surface": "cloth",
+   "solid": false,
+   "hold": "flat",
+   "weight": 0.01
+  },
+  "needs": [
+   "grime"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "lighter": {
+  "kind": "model",
+  "about": "Brass petrol lighter whose lid opens and that burns (6 cm)",
+  "tags": [
+   "fire",
+   "flame",
+   "smoke",
+   "cigarette",
+   "light"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.036,
+    0.077,
+    0.012
+   ],
+   "surface": "metal",
+   "solid": false,
+   "hold": "flat",
+   "weight": 0.06
+  },
+  "needs": [
+   "grime"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "clapperboard": {
+  "kind": "model",
+  "about": "Film slate with chalk writing whose striped stick claps (28 cm)",
+  "tags": [
+   "film",
+   "movie",
+   "studio",
+   "slate",
+   "clapper",
+   "scene",
+   "take",
+   "action",
+   "camera"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.282,
+    0.268,
+    0.014
+   ],
+   "surface": "wood",
+   "solid": false,
+   "hold": "sheet",
+   "weight": 0.6
+  },
+  "needs": [
+   "grime",
+   "slate_clap"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "umbrella": {
+  "kind": "model",
+  "about": "Black umbrella with a curved wooden handle that opens and closes (89 cm, 1.05 m wide open)",
+  "tags": [
+   "rain",
+   "brolly",
+   "parasol",
+   "weather",
+   "funeral",
+   "street"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    1.059,
+    0.897,
+    1.059
+   ],
+   "surface": "cloth",
+   "solid": false,
+   "hold": "umbrella",
+   "weight": 0.55
+  },
+  "needs": [
+   "fabric_linen",
+   "grime",
+   "plywood"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "hat_fedora": {
+  "kind": "model",
+  "about": "Grey felt hat with a dark band, pinched crown (35 cm)",
+  "tags": [
+   "fedora",
+   "hat",
+   "detective",
+   "gentleman",
+   "gangster",
+   "noir",
+   "wear",
+   "clothes"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.282,
+    0.12,
+    0.33
+   ],
+   "surface": "cloth",
+   "solid": false,
+   "hold": "worn",
+   "weight": 0.12
+  },
+  "needs": [
+   "fabric_linen",
+   "grime"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "cap_baseball": {
+  "kind": "model",
+  "about": "Trucker cap with a cream front and faded red sides (28 cm)",
+  "tags": [
+   "hat",
+   "cap",
+   "baseball",
+   "trucker",
+   "sport",
+   "wear",
+   "clothes"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.159,
+    0.147,
+    0.27
+   ],
+   "surface": "cloth",
+   "solid": false,
+   "hold": "worn",
+   "weight": 0.08
+  },
+  "needs": [
+   "fabric_linen",
+   "grime"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "sunglasses": {
+  "kind": "model",
+  "about": "Dark sunglasses with metal frames (14 cm)",
+  "tags": [
+   "glasses",
+   "shades",
+   "eyes",
+   "aviator",
+   "pilot",
+   "police",
+   "cool",
+   "wear"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.142,
+    0.054,
+    0.135
+   ],
+   "surface": "metal",
+   "solid": false,
+   "hold": "worn",
+   "weight": 0.03
+  },
+  "needs": [
+   "grime"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "toothbrush": {
+  "kind": "model",
+  "about": "Blue toothbrush with paste on its bristles (19 cm)",
+  "tags": [
+   "teeth",
+   "bathroom",
+   "morning",
+   "brush",
+   "brushing",
+   "wash"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.012,
+    0.023,
+    0.195
+   ],
+   "surface": "metal",
+   "solid": false,
+   "hold": "pen",
+   "weight": 0.02
+  },
+  "needs": [
+   "grime"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "comb": {
+  "kind": "model",
+  "about": "Black comb, two teeth missing (18 cm)",
+  "tags": [
+   "hair",
+   "combing",
+   "bathroom",
+   "barber",
+   "groom"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.031,
+    0.004,
+    0.176
+   ],
+   "surface": "metal",
+   "solid": false,
+   "hold": "pen",
+   "weight": 0.02
+  },
+  "needs": [
+   "grime"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "hairbrush": {
+  "kind": "model",
+  "about": "Wooden hairbrush with an oval head (22 cm)",
+  "tags": [
+   "hair",
+   "brushing",
+   "bathroom",
+   "bedroom",
+   "groom"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.069,
+    0.035,
+    0.218
+   ],
+   "surface": "wood",
+   "solid": false,
+   "hold": "club",
+   "weight": 0.08
+  },
+  "needs": [
+   "grime",
+   "plywood"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "razor": {
+  "kind": "model",
+  "about": "Safety razor of steel with foam on it (9 cm)",
+  "tags": [
+   "shave",
+   "shaving",
+   "bathroom",
+   "morning",
+   "beard"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.043,
+    0.03,
+    0.1
+   ],
+   "surface": "metal",
+   "solid": false,
+   "hold": "pen",
+   "weight": 0.05
+  },
+  "needs": [
+   "grime"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "whistle": {
+  "kind": "model",
+  "about": "Steel whistle on a black cord (5 cm)",
+  "tags": [
+   "referee",
+   "coach",
+   "police",
+   "sport",
+   "signal"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.166,
+    0.022,
+    0.127
+   ],
+   "surface": "metal",
+   "solid": false,
+   "hold": "pen",
+   "weight": 0.03
+  },
+  "needs": [
+   "fabric_linen",
+   "grime"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "handcuffs_pair": {
+  "kind": "model",
+  "about": "Pair of steel handcuffs with a short chain, open keyhole side up (24 cm)",
+  "tags": [
+   "police",
+   "arrest",
+   "cuffs",
+   "prisoner",
+   "chain"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.23,
+    0.015,
+    0.069
+   ],
+   "surface": "metal",
+   "solid": false,
+   "hold": "carry",
+   "weight": 0.35
+  },
+  "needs": [
+   "grime"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "megaphone": {
+  "kind": "model",
+  "about": "White electric megaphone with a red rim and a pistol grip (34 cm)",
+  "tags": [
+   "loudhailer",
+   "bullhorn",
+   "director",
+   "police",
+   "film",
+   "protest",
+   "loud",
+   "speaker"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.215,
+    0.266,
+    0.291
+   ],
+   "surface": "metal",
+   "solid": false,
+   "hold": "mic",
+   "weight": 1.1
+  },
+  "needs": [
+   "fabric_linen",
+   "grime"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "hammer": {
+  "kind": "model",
+  "about": "Claw hammer with a hickory handle, head bright from use (33 cm)",
+  "tags": [
+   "tool",
+   "nail",
+   "carpenter",
+   "workshop",
+   "toolbox",
+   "build",
+   "repair",
+   "weapon"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.121,
+    0.037,
+    0.329
+   ],
+   "surface": "metal",
+   "solid": false,
+   "hold": "club",
+   "weight": 0.7
+  },
+  "needs": [
+   "grime",
+   "plywood"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "hand_saw": {
+  "kind": "model",
+  "about": "Carpenter's hand saw, wooden handle, blade with some rust (66 cm)",
+  "tags": [
+   "tool",
+   "wood",
+   "cut",
+   "cutting",
+   "carpenter",
+   "workshop",
+   "plank",
+   "board"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.16,
+    0.022,
+    0.657
+   ],
+   "surface": "metal",
+   "solid": false,
+   "hold": "club",
+   "weight": 0.8
+  },
+  "needs": [
+   "grime",
+   "plywood"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "screwdriver": {
+  "kind": "model",
+  "about": "Screwdriver with an amber plastic handle (21 cm)",
+  "tags": [
+   "tool",
+   "screw",
+   "electrician",
+   "workshop",
+   "toolbox",
+   "repair",
+   "weapon"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.028,
+    0.028,
+    0.211
+   ],
+   "surface": "metal",
+   "solid": false,
+   "hold": "club",
+   "weight": 0.12
+  },
+  "needs": [
+   "grime"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "wrench": {
+  "kind": "model",
+  "about": "Combination spanner, chrome steel, oily (24 cm)",
+  "tags": [
+   "spanner",
+   "tool",
+   "bolt",
+   "nut",
+   "mechanic",
+   "garage",
+   "car",
+   "workshop"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.035,
+    0.01,
+    0.254
+   ],
+   "surface": "metal",
+   "solid": false,
+   "hold": "club",
+   "weight": 0.35
+  },
+  "needs": [
+   "grime"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "plank": {
+  "kind": "model",
+  "about": "Pine board, 1.2 m, that can be sawn through: its end drops off",
+  "tags": [
+   "wood",
+   "timber",
+   "lumber",
+   "board",
+   "saw",
+   "sawing",
+   "cut",
+   "workshop",
+   "build"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    1.2,
+    0.024,
+    0.14
+   ],
+   "surface": "wood",
+   "solid": "box",
+   "hold": "flat",
+   "weight": 2.2
+  },
+  "needs": [
+   "grime",
+   "impact_wood",
+   "plywood"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "nail_board": {
+  "kind": "model",
+  "about": "Two boards being nailed together: four nails are in, one stands out and waits for the hammer",
+  "tags": [
+   "wood",
+   "timber",
+   "hammer",
+   "nail",
+   "carpenter",
+   "workshop",
+   "build"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.9,
+    0.121,
+    0.6
+   ],
+   "surface": "wood",
+   "solid": "box",
+   "weight": 3
+  },
+  "needs": [
+   "grime",
+   "plywood"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "saw_horse": {
+  "kind": "model",
+  "about": "Wooden saw horse, sawn into and spotted with paint (75 cm high)",
+  "tags": [
+   "trestle",
+   "workshop",
+   "carpenter",
+   "bench",
+   "stand",
+   "wood"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    1.027,
+    0.746,
+    0.558
+   ],
+   "surface": "wood",
+   "solid": "box",
+   "hold": "carry",
+   "weight": 7
+  },
+  "needs": [
+   "grime",
+   "plywood"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "shovel_digging": {
+  "kind": "model",
+  "about": "Round point digging shovel with a long ash handle, blade worn bright and earthy (1.47 m)",
+  "tags": [
+   "spade",
+   "dig",
+   "digging",
+   "hole",
+   "garden",
+   "yard",
+   "earth",
+   "grave"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.236,
+    1.478,
+    0.084
+   ],
+   "surface": "metal",
+   "solid": false,
+   "hold": "pole",
+   "weight": 2
+  },
+  "needs": [
+   "grime",
+   "plywood"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "rake": {
+  "kind": "model",
+  "about": "Leaf rake with a fan of green spring tines, wooden handle (1.55 m)",
+  "tags": [
+   "garden",
+   "yard",
+   "leaves",
+   "lawn",
+   "autumn",
+   "raking"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.567,
+    1.56,
+    0.056
+   ],
+   "surface": "metal",
+   "solid": false,
+   "hold": "pole",
+   "weight": 0.9
+  },
+  "needs": [
+   "grime",
+   "plywood"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "chopping_block": {
+  "kind": "model",
+  "about": "Section of a thick trunk to split wood on, hacked and grey (45 cm high)",
+  "tags": [
+   "log",
+   "stump",
+   "wood",
+   "axe",
+   "chop",
+   "splitting",
+   "yard"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.516,
+    0.453,
+    0.543
+   ],
+   "surface": "wood",
+   "solid": "mesh",
+   "weight": 60
+  },
+  "needs": [
+   "grime",
+   "plywood"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "log_split": {
+  "kind": "model",
+  "about": "Piece of firewood standing on end that falls into two halves under the axe (34 cm)",
+  "tags": [
+   "firewood",
+   "log",
+   "wood",
+   "axe",
+   "chop",
+   "splitting"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.163,
+    0.34,
+    0.175
+   ],
+   "surface": "wood",
+   "solid": false,
+   "hold": "carry",
+   "weight": 4
+  },
+  "needs": [
+   "grime",
+   "plywood"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "paint_roller": {
+  "kind": "model",
+  "about": "Paint roller with a woolly sleeve wet with cream paint, on a wooden pole (1.4 m)",
+  "tags": [
+   "paint",
+   "painting",
+   "wall",
+   "decorate",
+   "workshop",
+   "studio",
+   "renovate"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.287,
+    0.053,
+    1.434
+   ],
+   "surface": "wood",
+   "solid": false,
+   "hold": "pole",
+   "weight": 0.8
+  },
+  "needs": [
+   "fabric_linen",
+   "grime",
+   "plywood"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "hand_roller": {
+  "kind": "model",
+  "about": "Short paint roller for walls, its woolly sleeve wet with cream paint (23 cm wide)",
+  "tags": [
+   "paint",
+   "painting",
+   "wall",
+   "decorate",
+   "workshop",
+   "studio",
+   "renovate"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.287,
+    0.052,
+    0.349
+   ],
+   "surface": "cloth",
+   "solid": false,
+   "hold": "club",
+   "weight": 0.45
+  },
+  "needs": [
+   "fabric_linen",
+   "grime"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "sanding_block": {
+  "kind": "model",
+  "about": "Sheet of sandpaper round a cork block, dusty (11 cm)",
+  "tags": [
+   "sand",
+   "sanding",
+   "smooth",
+   "wood",
+   "wall",
+   "carpenter",
+   "workshop",
+   "abrasive"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.112,
+    0.032,
+    0.067
+   ],
+   "surface": "wood",
+   "solid": false,
+   "hold": "flat",
+   "weight": 0.12
+  },
+  "needs": [
+   "fabric_linen",
+   "grime",
+   "plywood"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "paint_tray": {
+  "kind": "model",
+  "about": "Metal paint tray with cream paint in it (38 cm)",
+  "tags": [
+   "paint",
+   "painting",
+   "roller",
+   "wall",
+   "decorate",
+   "workshop",
+   "studio"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.312,
+    0.113,
+    0.378
+   ],
+   "surface": "metal",
+   "solid": false,
+   "hold": "carry",
+   "weight": 1.4
+  },
+  "needs": [
+   "grime"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "paint_brush": {
+  "kind": "model",
+  "about": "Flat paint brush, its bristles stiff with cream paint (24 cm)",
+  "tags": [
+   "paint",
+   "painting",
+   "wall",
+   "decorate",
+   "workshop",
+   "studio",
+   "art"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.05,
+    0.018,
+    0.221
+   ],
+   "surface": "wood",
+   "solid": false,
+   "hold": "pen",
+   "weight": 0.12
+  },
+  "needs": [
+   "grime",
+   "plywood"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "paint_can": {
+  "kind": "model",
+  "about": "Open tin of cream paint with runs down its side and a wire handle (19 cm)",
+  "tags": [
+   "paint",
+   "tin",
+   "bucket",
+   "painting",
+   "wall",
+   "decorate",
+   "workshop",
+   "studio"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.177,
+    0.297,
+    0.17
+   ],
+   "surface": "metal",
+   "solid": false,
+   "hold": "carry",
+   "weight": 4
+  },
+  "needs": [
+   "grime"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "squeegee": {
+  "kind": "model",
+  "about": "Window squeegee with a brass bar and a rubber lip (35 cm wide)",
+  "tags": [
+   "window",
+   "cleaning",
+   "wash",
+   "glass",
+   "shop",
+   "water"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.356,
+    0.023,
+    0.216
+   ],
+   "surface": "metal",
+   "solid": false,
+   "hold": "club",
+   "weight": 0.3
+  },
+  "needs": [
+   "grime"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "sponge": {
+  "kind": "model",
+  "about": "Yellow sponge with a green scouring side, wet (11 cm)",
+  "tags": [
+   "wash",
+   "cleaning",
+   "dishes",
+   "window",
+   "car",
+   "kitchen"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.113,
+    0.034,
+    0.071
+   ],
+   "surface": "cloth",
+   "solid": false,
+   "hold": "flat",
+   "weight": 0.08
+  },
+  "needs": [
+   "fabric_linen",
+   "grime"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "toolbox_closed": {
+  "kind": "model",
+  "about": "Red steel toolbox, shut, dented, with a handle on top (46 cm)",
+  "tags": [
+   "tools",
+   "mechanic",
+   "plumber",
+   "electrician",
+   "carry",
+   "garage",
+   "workshop"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.462,
+    0.257,
+    0.211
+   ],
+   "surface": "metal",
+   "solid": false,
+   "hold": "carry",
+   "weight": 9
+  },
+  "needs": [
+   "grime"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "rope_hank": {
+  "kind": "model",
+  "about": "Hank of rope wound for the shoulder or the hand (50 cm)",
+  "tags": [
+   "rope",
+   "coil",
+   "climb",
+   "tie",
+   "rescue",
+   "boat",
+   "rigging"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.193,
+    0.5,
+    0.089
+   ],
+   "surface": "cloth",
+   "solid": false,
+   "hold": "carry",
+   "weight": 2.5
+  },
+  "needs": [
+   "fabric_linen",
+   "grime"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "stick_long": {
+  "kind": "model",
+  "about": "Bare broom handle, one end splintered (1.25 m)",
+  "tags": [
+   "pole",
+   "staff",
+   "stick",
+   "weapon",
+   "fight",
+   "broomstick",
+   "wood"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.025,
+    0.025,
+    1.283
+   ],
+   "surface": "wood",
+   "solid": false,
+   "hold": "pole",
+   "weight": 0.6
+  },
+  "needs": [
+   "grime",
+   "plywood"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "apple_box": {
+  "kind": "model",
+  "about": "Apple box of a film crew: plain wooden box with hand holes (51 x 30 x 20 cm)",
+  "tags": [
+   "film",
+   "studio",
+   "crate",
+   "stand",
+   "sit",
+   "step",
+   "grip",
+   "box"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.508,
+    0.2,
+    0.305
+   ],
+   "surface": "wood",
+   "solid": "box",
+   "hold": "box",
+   "weight": 6
+  },
+  "needs": [
+   "grime",
+   "plywood"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "picture_framed": {
+  "kind": "model",
+  "about": "Framed print of a sunset over a lake, to be hung (52 x 66 cm)",
+  "tags": [
+   "picture",
+   "frame",
+   "painting",
+   "wall",
+   "hang",
+   "art",
+   "decorate"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.52,
+    0.66,
+    0.026
+   ],
+   "surface": "wood",
+   "solid": false,
+   "hold": "sheet",
+   "weight": 2.2
+  },
+  "needs": [
+   "grime",
+   "plywood",
+   "sheet_household"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "stool_light": {
+  "kind": "model",
+  "about": "Light wooden bar stool with a round seat, one can swing it (66 cm)",
+  "tags": [
+   "stool",
+   "seat",
+   "bar",
+   "chair",
+   "weapon",
+   "fight",
+   "sit"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.326,
+    0.668,
+    0.326
+   ],
+   "surface": "wood",
+   "solid": "mesh",
+   "hold": "club",
+   "weight": 2.6
+  },
+  "needs": [
+   "grime",
+   "plywood"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "crash_mat": {
+  "kind": "model",
+  "about": "Thick blue crash mat of stunt people, scuffed (2.5 x 1.5 x 0.45 m)",
+  "tags": [
+   "stunt",
+   "gym",
+   "mat",
+   "fall",
+   "landing",
+   "foam",
+   "safety",
+   "jump"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    2.538,
+    0.448,
+    1.622
+   ],
+   "surface": "cloth",
+   "solid": "box",
+   "weight": 40
+  },
+  "needs": [
+   "fabric_linen",
+   "grime",
+   "leather_brown"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "trolley": {
+  "kind": "model",
+  "about": "Flat trolley with a push bar and four castors, a crate strapped on it (0.9 m long)",
+  "tags": [
+   "cart",
+   "push",
+   "hotel",
+   "warehouse",
+   "studio",
+   "luggage",
+   "wheels",
+   "hand"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.6,
+    0.999,
+    1.014
+   ],
+   "surface": "metal",
+   "solid": "mesh",
+   "hold": "push",
+   "weight": 28
+  },
+  "needs": [
+   "fabric_linen",
+   "grime",
+   "plywood"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "hand_truck": {
+  "kind": "model",
+  "about": "Red hand truck with two rubber wheels and a steel toe plate (1.25 m)",
+  "tags": [
+   "sack",
+   "barrow",
+   "dolly",
+   "move",
+   "moving",
+   "delivery",
+   "boxes",
+   "cart"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.5,
+    1.203,
+    0.458
+   ],
+   "surface": "metal",
+   "solid": "mesh",
+   "hold": "push",
+   "weight": 12
+  },
+  "needs": [
+   "grime"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "vacuum_cleaner": {
+  "kind": "model",
+  "about": "Canister vacuum cleaner of about 1988, brown and cream; hold it and one has the wand, the canister follows on its hose",
+  "tags": [
+   "hoover",
+   "vacuuming",
+   "cleaning",
+   "carpet",
+   "housework",
+   "floor",
+   "dust"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.709,
+    1.152,
+    0.579
+   ],
+   "surface": "metal",
+   "solid": false,
+   "hold": "pole",
+   "weight": 1.6
+  },
+  "needs": [
+   "grime"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "wheelchair": {
+  "kind": "model",
+  "about": "Folding wheelchair of the 1980s: chrome tubes, dark blue vinyl, large spoked wheels (1.05 m long)",
+  "tags": [
+   "hospital",
+   "disabled",
+   "patient",
+   "chair",
+   "wheels",
+   "care",
+   "push",
+   "seat"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.625,
+    0.947,
+    1.009
+   ],
+   "surface": "metal",
+   "solid": "mesh",
+   "hold": "push",
+   "weight": 19
+  },
+  "needs": [
+   "grime",
+   "leather_brown"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "crutch": {
+  "kind": "model",
+  "about": "Wooden underarm crutch with a rubber foot (1.3 m)",
+  "tags": [
+   "injured",
+   "hospital",
+   "limp",
+   "walk",
+   "leg",
+   "broken",
+   "care"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.197,
+    1.321,
+    0.042
+   ],
+   "surface": "wood",
+   "solid": false,
+   "hold": "stick",
+   "weight": 0.9
+  },
+  "needs": [
+   "grime",
+   "plywood"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "stretcher": {
+  "kind": "model",
+  "about": "Field stretcher: green canvas on two wooden poles with a blanket (2.1 m)",
+  "tags": [
+   "hospital",
+   "medic",
+   "ambulance",
+   "rescue",
+   "wounded",
+   "army",
+   "carry",
+   "bed"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.561,
+    0.178,
+    2.14
+   ],
+   "surface": "cloth",
+   "solid": "box",
+   "hold": "push",
+   "weight": 8
+  },
+  "needs": [
+   "fabric_linen",
+   "grime",
+   "plywood"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "basketball": {
+  "kind": "model",
+  "about": "Worn orange basketball with black seams (24 cm)",
+  "tags": [
+   "ball",
+   "sport",
+   "court",
+   "dribble",
+   "hoop",
+   "throw"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.241,
+    0.241,
+    0.241
+   ],
+   "surface": "cloth",
+   "solid": false,
+   "hold": "ball",
+   "weight": 0.6
+  },
+  "needs": [
+   "grime",
+   "leather_brown"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "soccer_ball": {
+  "kind": "model",
+  "about": "Scuffed black and white football, as for soccer (22 cm)",
+  "tags": [
+   "football",
+   "ball",
+   "soccer",
+   "kick",
+   "sport",
+   "street"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.22,
+    0.22,
+    0.22
+   ],
+   "surface": "cloth",
+   "solid": false,
+   "hold": "ball",
+   "weight": 0.43
+  },
+  "needs": [
+   "grime",
+   "leather_brown"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "football_us": {
+  "kind": "model",
+  "about": "Brown American football with white laces (28 cm)",
+  "tags": [
+   "football",
+   "ball",
+   "sport",
+   "throw",
+   "pigskin"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.173,
+    0.177,
+    0.28
+   ],
+   "surface": "cloth",
+   "solid": false,
+   "hold": "ball",
+   "weight": 0.41
+  },
+  "needs": [
+   "fabric_linen",
+   "grime",
+   "leather_brown"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "baseball": {
+  "kind": "model",
+  "about": "Baseball with red stitches, grass stained (7 cm)",
+  "tags": [
+   "ball",
+   "sport",
+   "throw",
+   "catch",
+   "pitch"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.075,
+    0.074,
+    0.074
+   ],
+   "surface": "cloth",
+   "solid": false,
+   "hold": "ball",
+   "weight": 0.145
+  },
+  "needs": [
+   "fabric_linen",
+   "grime",
+   "leather_brown"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "tennis_ball": {
+  "kind": "model",
+  "about": "Yellow tennis ball, going bald (7 cm)",
+  "tags": [
+   "ball",
+   "sport",
+   "throw",
+   "dog"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.067,
+    0.066,
+    0.066
+   ],
+   "surface": "cloth",
+   "solid": false,
+   "hold": "ball",
+   "weight": 0.058
+  },
+  "needs": [
+   "fabric_linen",
+   "grime"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "bowling_ball": {
+  "kind": "model",
+  "about": "Dark red marbled bowling ball with three holes (22 cm)",
+  "tags": [
+   "ball",
+   "sport",
+   "alley",
+   "pins",
+   "strike"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.218,
+    0.218,
+    0.218
+   ],
+   "surface": "metal",
+   "solid": false,
+   "hold": "ball",
+   "weight": 6
+  },
+  "needs": [
+   "grime"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "bowling_pin": {
+  "kind": "model",
+  "about": "White bowling pin with two red stripes (38 cm)",
+  "tags": [
+   "alley",
+   "ball",
+   "strike",
+   "sport",
+   "juggle"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.121,
+    0.38,
+    0.121
+   ],
+   "surface": "wood",
+   "solid": false,
+   "hold": "club",
+   "weight": 1.5
+  },
+  "needs": [
+   "grime"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "baseball_glove": {
+  "kind": "model",
+  "about": "Old brown leather baseball glove for the left hand, a ball fits in it (30 cm)",
+  "tags": [
+   "mitt",
+   "catcher",
+   "sport",
+   "ball",
+   "catch"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.274,
+    0.107,
+    0.37
+   ],
+   "surface": "cloth",
+   "solid": false,
+   "hold": "worn",
+   "weight": 0.5
+  },
+  "needs": [
+   "grime",
+   "leather_brown"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "golf_club": {
+  "kind": "model",
+  "about": "Iron golf club with a leather grip (97 cm)",
+  "tags": [
+   "golf",
+   "iron",
+   "swing",
+   "sport",
+   "green",
+   "weapon"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.473,
+    0.919,
+    0.041
+   ],
+   "surface": "metal",
+   "solid": false,
+   "hold": "pole",
+   "weight": 0.43
+  },
+  "needs": [
+   "grime",
+   "leather_brown"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "tennis_racket": {
+  "kind": "model",
+  "about": "Wooden tennis racket with white strings (68 cm)",
+  "tags": [
+   "racquet",
+   "sport",
+   "court",
+   "ball"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.242,
+    0.037,
+    0.687
+   ],
+   "surface": "wood",
+   "solid": false,
+   "hold": "club",
+   "weight": 0.37
+  },
+  "needs": [
+   "grime",
+   "leather_brown",
+   "plywood"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "pool_cue": {
+  "kind": "model",
+  "about": "Pool cue, two woods and a black butt (1.45 m)",
+  "tags": [
+   "billiards",
+   "pool",
+   "bar",
+   "cue",
+   "stick",
+   "weapon",
+   "table"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.029,
+    0.028,
+    1.467
+   ],
+   "surface": "wood",
+   "solid": false,
+   "hold": "pole",
+   "weight": 0.55
+  },
+  "needs": [
+   "fabric_linen",
+   "grime",
+   "leather_brown",
+   "plywood"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "dart": {
+  "kind": "model",
+  "about": "Steel tipped dart with red flights (15 cm)",
+  "tags": [
+   "darts",
+   "bar",
+   "pub",
+   "throw",
+   "board",
+   "game"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.022,
+    0.022,
+    0.15
+   ],
+   "surface": "metal",
+   "solid": false,
+   "hold": "pen",
+   "weight": 0.024
+  },
+  "needs": [
+   "grime"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "dart_board": {
+  "kind": "model",
+  "about": "Dart board on a round wooden back, three darts in it, to be hung at 1.73 m (52 cm)",
+  "tags": [
+   "darts",
+   "bar",
+   "pub",
+   "game",
+   "wall",
+   "target"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.521,
+    0.521,
+    0.177
+   ],
+   "surface": "wood",
+   "solid": false,
+   "hold": "carry",
+   "weight": 5
+  },
+  "needs": [
+   "fabric_linen",
+   "grime",
+   "plywood"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "barbell": {
+  "kind": "model",
+  "about": "Olympic barbell with four black plates on the floor (1.9 m, 60 kg)",
+  "tags": [
+   "weights",
+   "gym",
+   "lifting",
+   "lift",
+   "iron",
+   "training",
+   "plates"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    1.917,
+    0.401,
+    0.401
+   ],
+   "surface": "metal",
+   "solid": false,
+   "hold": "push",
+   "weight": 60
+  },
+  "needs": [
+   "grime"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "dumbbell": {
+  "kind": "model",
+  "about": "Black iron dumbbell with hexagonal heads (29 cm, 10 kg)",
+  "tags": [
+   "weights",
+   "gym",
+   "lifting",
+   "training",
+   "hand",
+   "weight"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.104,
+    0.09,
+    0.285
+   ],
+   "surface": "metal",
+   "solid": false,
+   "hold": "club",
+   "weight": 10
+  },
+  "needs": [
+   "grime"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "punch_bag": {
+  "kind": "model",
+  "about": "Heavy leather punch bag on a chain in its steel stand; it swings when it is hit (2.2 m high)",
+  "tags": [
+   "boxing",
+   "gym",
+   "heavy",
+   "bag",
+   "punching",
+   "training",
+   "fight",
+   "kick"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    1.268,
+    2.219,
+    1.133
+   ],
+   "surface": "cloth",
+   "solid": "mesh",
+   "weight": 45
+  },
+  "needs": [
+   "chain_rattle",
+   "fabric_linen",
+   "grime",
+   "leather_brown"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "basketball_hoop": {
+  "kind": "model",
+  "about": "Basketball hoop on a steel post: painted board, orange ring at 3.05 m, frayed net",
+  "tags": [
+   "court",
+   "sport",
+   "ball",
+   "playground",
+   "basket",
+   "backboard"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    1.8,
+    3.97,
+    1.597
+   ],
+   "surface": "metal",
+   "solid": "mesh",
+   "weight": 90
+  },
+  "needs": [
+   "fabric_linen",
+   "grime"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "fishing_rod": {
+  "kind": "model",
+  "about": "Fishing rod with a cork handle and a reel, its line ends in a float (2.1 m)",
+  "tags": [
+   "angling",
+   "fish",
+   "lake",
+   "river",
+   "reel",
+   "cast"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.083,
+    0.127,
+    2.24
+   ],
+   "surface": "metal",
+   "solid": false,
+   "hold": "pole",
+   "weight": 0.35
+  },
+  "needs": [
+   "fabric_linen",
+   "grime",
+   "plywood"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "skipping_rope": {
+  "kind": "model",
+  "about": "Skipping rope with red wooden handles, coiled on the floor (2.6 m)",
+  "tags": [
+   "jump",
+   "rope",
+   "gym",
+   "boxing",
+   "training",
+   "exercise"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.37,
+    0.029,
+    0.432
+   ],
+   "surface": "cloth",
+   "solid": false,
+   "hold": "club",
+   "weight": 0.25
+  },
+  "needs": [
+   "fabric_linen",
+   "grime"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "drum_kit": {
+  "kind": "model",
+  "about": "Red drum kit with four drums, hi-hat and two cymbals; the cymbals swing when they are struck (1.7 m wide)",
+  "tags": [
+   "drums",
+   "drummer",
+   "music",
+   "band",
+   "rock",
+   "stage",
+   "percussion"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    1.739,
+    1.275,
+    1.136
+   ],
+   "surface": "wood",
+   "solid": "mesh",
+   "weight": 60
+  },
+  "needs": [
+   "fabric_linen",
+   "grime"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "drum_stick": {
+  "kind": "model",
+  "about": "Hickory drum stick, chipped (41 cm)",
+  "tags": [
+   "drums",
+   "drummer",
+   "music",
+   "band",
+   "stick"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.014,
+    0.014,
+    0.415
+   ],
+   "surface": "wood",
+   "solid": false,
+   "hold": "club",
+   "weight": 0.05
+  },
+  "needs": [
+   "grime",
+   "plywood"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "piano_stool": {
+  "kind": "model",
+  "about": "Round piano stool with a black cushion on an iron screw, turns (50 cm)",
+  "tags": [
+   "stool",
+   "seat",
+   "piano",
+   "music",
+   "drummer",
+   "sit"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.359,
+    0.502,
+    0.359
+   ],
+   "surface": "wood",
+   "solid": "mesh",
+   "hold": "carry",
+   "weight": 6
+  },
+  "needs": [
+   "grime",
+   "leather_brown",
+   "plywood"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "saxophone": {
+  "kind": "model",
+  "about": "Brass alto saxophone with black mouthpiece, lacquer worn (65 cm)",
+  "tags": [
+   "sax",
+   "music",
+   "jazz",
+   "band",
+   "wind",
+   "instrument",
+   "horn",
+   "brass"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.126,
+    0.649,
+    0.425
+   ],
+   "surface": "metal",
+   "solid": false,
+   "hold": "pole",
+   "weight": 2.4
+  },
+  "needs": [
+   "grime",
+   "plywood"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "stills_camera": {
+  "kind": "model",
+  "about": "Reflex camera with a flash gun on top, as press photographers use; the flash goes off (18 cm high)",
+  "tags": [
+   "photo",
+   "camera",
+   "photographer",
+   "press",
+   "flash",
+   "reporter",
+   "paparazzi",
+   "tourist"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.142,
+    0.098,
+    0.11
+   ],
+   "surface": "metal",
+   "solid": false,
+   "hold": "camera",
+   "weight": 1.1
+  },
+  "needs": [
+   "camera_35mm",
+   "grime",
+   "photo_camera"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "sword": {
+  "kind": "model",
+  "about": "Long sword of a film studio, blunt, dented, its grip wound with leather (1.12 m)",
+  "tags": [
+   "weapon",
+   "blade",
+   "knight",
+   "fight",
+   "fencing",
+   "stage",
+   "prop",
+   "medieval",
+   "duel"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.236,
+    0.045,
+    1.116
+   ],
+   "surface": "metal",
+   "solid": false,
+   "hold": "club",
+   "weight": 1.5
+  },
+  "needs": [
+   "grime",
+   "leather_brown"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "nightstick": {
+  "kind": "model",
+  "about": "Black wooden police baton with a leather loop (60 cm)",
+  "tags": [
+   "baton",
+   "truncheon",
+   "club",
+   "police",
+   "guard",
+   "cop",
+   "weapon"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.078,
+    0.037,
+    0.683
+   ],
+   "surface": "wood",
+   "solid": false,
+   "hold": "club",
+   "weight": 0.5
+  },
+  "needs": [
+   "grime",
+   "leather_brown",
+   "plywood"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "bandage_roll": {
+  "kind": "model",
+  "about": "Gauze bandage, half unwound (roll of 7 cm)",
+  "tags": [
+   "bandage",
+   "first",
+   "aid",
+   "wound",
+   "nurse",
+   "paramedic",
+   "doctor",
+   "medic"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.31,
+    0.071,
+    0.108
+   ],
+   "surface": "cloth",
+   "solid": false,
+   "hold": "cup",
+   "weight": 0.04
+  },
+  "needs": [
+   "fabric_linen",
+   "grime"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "ticket_pad": {
+  "kind": "model",
+  "about": "Small pad of parking tickets, written on, spiral on top (15 cm)",
+  "tags": [
+   "police",
+   "ticket",
+   "fine",
+   "parking",
+   "write",
+   "notebook",
+   "reporter",
+   "notes"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.095,
+    0.019,
+    0.145
+   ],
+   "surface": "cloth",
+   "solid": false,
+   "hold": "flat",
+   "weight": 0.08
+  },
+  "needs": [
+   "grime"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "chalk": {
+  "kind": "model",
+  "about": "Stick of white chalk (8 cm)",
+  "tags": [
+   "write",
+   "blackboard",
+   "board",
+   "school",
+   "teacher",
+   "draw"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.01,
+    0.01,
+    0.081
+   ],
+   "surface": "tile",
+   "solid": false,
+   "hold": "pen",
+   "weight": 0.01
+  },
+  "needs": [
+   "grime"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "golf_ball": {
+  "kind": "model",
+  "about": "White golf ball; it can stand on a wooden tee (4.3 cm)",
+  "tags": [
+   "golf",
+   "ball",
+   "sport",
+   "tee",
+   "putt",
+   "green",
+   "club"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.043,
+    0.043,
+    0.043
+   ],
+   "surface": "tile",
+   "solid": false,
+   "hold": "ball",
+   "weight": 0.046
+  },
+  "needs": [
+   "grime",
+   "plywood"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "frisbee": {
+  "kind": "model",
+  "about": "Orange flying disc, scratched (27 cm)",
+  "tags": [
+   "disc",
+   "throw",
+   "catch",
+   "beach",
+   "park",
+   "dog",
+   "sport"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.274,
+    0.031,
+    0.274
+   ],
+   "surface": "tile",
+   "solid": false,
+   "hold": "flat",
+   "weight": 0.17
+  },
+  "needs": [
+   "grime"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "gear_case": {
+  "kind": "model",
+  "about": "Oily gear casing with a hexagon bolt upright on top, for a spanner (25 x 21 x 21 cm)",
+  "tags": [
+   "engine",
+   "gearbox",
+   "machine",
+   "mechanic",
+   "repair",
+   "workshop",
+   "spanner",
+   "wrench",
+   "bolt"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.25,
+    0.17,
+    0.24
+   ],
+   "surface": "metal",
+   "solid": "box",
+   "weight": 14
+  },
+  "needs": [
+   "grime"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "carton": {
+  "kind": "model",
+  "about": "Cardboard box whose four flaps open and shut (50 x 38 x 36 cm)",
+  "tags": [
+   "box",
+   "cardboard",
+   "parcel",
+   "moving",
+   "packing",
+   "package",
+   "open",
+   "unpack"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.5,
+    0.388,
+    0.362
+   ],
+   "surface": "wood",
+   "solid": "box",
+   "hold": "box",
+   "weight": 2
+  },
+  "needs": [
+   "grime"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "wheel_spare": {
+  "kind": "model",
+  "about": "Spare wheel of a car on its steel rim, standing (62 cm)",
+  "tags": [
+   "tyre",
+   "tire",
+   "wheel",
+   "spare",
+   "change",
+   "flat",
+   "garage",
+   "mechanic",
+   "car"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.629,
+    0.629,
+    0.198
+   ],
+   "surface": "cloth",
+   "solid": "box",
+   "hold": "box",
+   "weight": 15
+  },
+  "needs": [
+   "grime"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "car_jack": {
+  "kind": "model",
+  "about": "Scissor jack that is wound up, with its crank (40 cm)",
+  "tags": [
+   "jack",
+   "car",
+   "lift",
+   "wheel",
+   "change",
+   "garage",
+   "mechanic",
+   "breakdown"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.538,
+    0.146,
+    0.09
+   ],
+   "surface": "metal",
+   "solid": false,
+   "hold": "carry",
+   "weight": 3
+  },
+  "needs": [
+   "grime"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "wheel_cross": {
+  "kind": "model",
+  "about": "Cross-shaped wheel wrench (40 cm)",
+  "tags": [
+   "lug",
+   "wrench",
+   "wheel",
+   "nuts",
+   "tyre",
+   "tire",
+   "change",
+   "garage",
+   "mechanic",
+   "car"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.416,
+    0.031,
+    0.416
+   ],
+   "surface": "metal",
+   "solid": false,
+   "hold": "push",
+   "weight": 2
+  },
+  "needs": [
+   "grime"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "cable_coil": {
+  "kind": "model",
+  "about": "Coil of orange cable with a plug hanging out of it (42 cm)",
+  "tags": [
+   "cable",
+   "extension",
+   "cord",
+   "wire",
+   "electrician",
+   "film",
+   "crew",
+   "stage",
+   "power"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.443,
+    0.056,
+    0.406
+   ],
+   "surface": "cloth",
+   "solid": false,
+   "hold": "carry",
+   "weight": 3
+  },
+  "needs": [
+   "grime"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "screw_board": {
+  "kind": "model",
+  "about": "Board with a wood screw standing out of it, for a screwdriver",
+  "tags": [
+   "wood",
+   "screw",
+   "screwdriver",
+   "carpenter",
+   "workshop",
+   "build"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.8,
+    0.111,
+    0.5
+   ],
+   "surface": "wood",
+   "solid": "box",
+   "weight": 2.5
+  },
+  "needs": [
+   "grime",
+   "plywood"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "monster_head": {
+  "kind": "model",
+  "about": "Rubber head of a film monster: horns, yellow eyes, open mouth full of teeth; worn over the whole head (60 cm)",
+  "tags": [
+   "mask",
+   "costume",
+   "monster",
+   "creature",
+   "horror",
+   "film",
+   "studio",
+   "halloween",
+   "rubber",
+   "beast"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.511,
+    0.628,
+    0.441
+   ],
+   "surface": "cloth",
+   "solid": false,
+   "hold": "worn",
+   "weight": 2.2
+  },
+  "needs": [
+   "grime",
+   "leather_brown"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "ghost_sheet": {
+  "kind": "model",
+  "about": "White bed sheet with two eye holes: a ghost from head to shins (1.5 m)",
+  "tags": [
+   "ghost",
+   "sheet",
+   "costume",
+   "halloween",
+   "haunted",
+   "spook",
+   "bed",
+   "linen",
+   "child",
+   "joke"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.841,
+    1.538,
+    0.725
+   ],
+   "surface": "cloth",
+   "solid": false,
+   "hold": "worn",
+   "weight": 0.9
+  },
+  "needs": [
+   "fabric_linen",
+   "grime"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "fridge": {
+  "kind": "model",
+  "about": "White fridge with a freezer on top, about 1985, whose doors open: shelves, lamp, milk, beer, leftovers (0.76 x 1.7 x 0.76 m wide, high, deep): g.props.opens('fridge')",
+  "tags": [
+   "refrigerator",
+   "kitchen",
+   "cold",
+   "food",
+   "milk",
+   "beer",
+   "freezer",
+   "icebox",
+   "opens"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.76,
+    1.696,
+    0.761
+   ],
+   "surface": "metal",
+   "opens": true
+  },
+  "needs": [
+   "bottle_beer",
+   "cloth_move",
+   "door_handle",
+   "fridge_close",
+   "fridge_open",
+   "grime",
+   "milk_carton",
+   "plywood",
+   "sandwich",
+   "sheet_household",
+   "soda_can"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "wall_cupboard": {
+  "kind": "model",
+  "about": "Kitchen wall cupboard with two doors that open, plates, cups and tins in it, hangs over the worktop (0.80 x 0.70 x 0.38 m wide, high, deep): g.props.opens('wall_cupboard')",
+  "tags": [
+   "kitchen",
+   "cabinet",
+   "cups",
+   "mugs",
+   "plates",
+   "tins",
+   "food",
+   "opens"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.804,
+    0.7,
+    0.379
+   ],
+   "surface": "wood",
+   "opens": true
+  },
+  "needs": [
+   "cloth_move",
+   "coffee_cup",
+   "cupboard_close",
+   "cupboard_open",
+   "door_handle",
+   "drinking_glass",
+   "grime",
+   "plywood",
+   "sheet_household"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "base_cupboard": {
+  "kind": "model",
+  "about": "Kitchen base cupboard with worktop, two doors and a drawer that open, pots and bowls in it (0.80 x 0.95 x 0.62 m wide, high, deep): g.props.opens('base_cupboard')",
+  "tags": [
+   "kitchen",
+   "cabinet",
+   "counter",
+   "worktop",
+   "pots",
+   "pans",
+   "opens"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.804,
+    0.95,
+    0.618
+   ],
+   "surface": "wood",
+   "opens": true
+  },
+  "needs": [
+   "cloth_move",
+   "cupboard_close",
+   "cupboard_open",
+   "door_handle",
+   "drawer_close",
+   "drawer_open",
+   "grime",
+   "plywood",
+   "sheet_household"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "kitchen_drawers": {
+  "kind": "model",
+  "about": "Block of four kitchen drawers under a worktop that pull out: cutlery, utensils, cloths, odds and ends (0.50 x 0.95 x 0.62 m wide, high, deep): g.props.opens('kitchen_drawers')",
+  "tags": [
+   "kitchen",
+   "drawer",
+   "cutlery",
+   "knives",
+   "forks",
+   "spoons",
+   "counter",
+   "opens"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.5,
+    0.95,
+    0.619
+   ],
+   "surface": "wood",
+   "opens": true
+  },
+  "needs": [
+   "cloth_move",
+   "cupboard_close",
+   "door_handle",
+   "drawer_close",
+   "drawer_open",
+   "fabric_linen",
+   "fork",
+   "grime",
+   "kitchen_knife",
+   "plywood",
+   "sheet_household",
+   "spoon",
+   "wooden_spoon"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "sash_window": {
+  "kind": "model",
+  "about": "Wooden sash window in its frame, white paint, brass lifts; the lower half slides up. For a wall opening of its width and height, or by itself (1.1 x 1.5 x 0.19 m wide, high, deep): g.props.opens('sash_window')",
+  "tags": [
+   "window",
+   "house",
+   "frame",
+   "glass",
+   "pane",
+   "slides",
+   "lift",
+   "opens"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    1.1,
+    1.47,
+    0.19
+   ],
+   "surface": "wood",
+   "opens": true
+  },
+  "needs": [
+   "cloth_move",
+   "door_handle",
+   "fabric_linen",
+   "grime",
+   "impact_wood",
+   "window_close",
+   "window_open"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "curtains": {
+  "kind": "model",
+  "about": "Pair of flowered curtains on a brass rod that are drawn along it, to the floor (2.0 x 2.1 x 0.12 m wide, high, deep): g.props.opens('curtains')",
+  "tags": [
+   "curtain",
+   "drapes",
+   "window",
+   "cloth",
+   "rod",
+   "rail",
+   "draw",
+   "opens"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    2.017,
+    2.116,
+    0.116
+   ],
+   "surface": "cloth",
+   "opens": true
+  },
+  "needs": [
+   "cloth_move",
+   "curtain",
+   "door_handle",
+   "fabric_flowers_blue",
+   "grime"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "tool_chest": {
+  "kind": "model",
+  "about": "Red steel tool chest on wheels with five drawers and a lid that open, spanners, screwdrivers and sockets in it (0.77 x 0.98 x 0.50 m wide, high, deep): g.props.opens('tool_chest')",
+  "tags": [
+   "garage",
+   "workshop",
+   "mechanic",
+   "tools",
+   "cabinet",
+   "roller",
+   "drawers",
+   "opens"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.773,
+    0.985,
+    0.504
+   ],
+   "surface": "metal",
+   "opens": true
+  },
+  "needs": [
+   "cloth_move",
+   "cupboard_open",
+   "door_handle",
+   "drawer_close",
+   "drawer_open",
+   "grime",
+   "hammer",
+   "impact_metal",
+   "screwdriver",
+   "wrench"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "letter_box": {
+  "kind": "model",
+  "about": "Brass letter slot with a sprung flap, to be set on a door or a wall (0.30 x 0.08 x 0.01 m wide, high, deep): g.props.opens('letter_box')",
+  "tags": [
+   "letterbox",
+   "mail",
+   "slot",
+   "post",
+   "flap",
+   "door",
+   "opens"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.3,
+    0.084,
+    0.012
+   ],
+   "surface": "metal",
+   "opens": true
+  },
+  "needs": [
+   "cloth_move",
+   "door_handle",
+   "grime",
+   "impact_metal",
+   "small_button"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "stage_door": {
+  "kind": "model",
+  "about": "Big sliding door of a sound stage or hall on its overhead rail: steel frame, corrugated sheet, slides aside by its width (8.9 x 5.1 x 0.35 m wide, high, deep): g.props.opens('stage_door')",
+  "tags": [
+   "studio",
+   "soundstage",
+   "hangar",
+   "barn",
+   "warehouse",
+   "gate",
+   "elephant",
+   "door",
+   "sliding",
+   "opens"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    8.87,
+    5.08,
+    0.352
+   ],
+   "surface": "metal",
+   "opens": true
+  },
+  "needs": [
+   "cloth_move",
+   "door_garage",
+   "door_metal_slam",
+   "grime",
+   "impact_metal",
+   "metal_corrugated_dull"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "fuse_box": {
+  "kind": "model",
+  "about": "Grey steel fuse box with conduits, a door that opens, breakers and a red main switch that can be thrown (0.34 x 1.2 x 0.12 m wide, high, deep): g.props.opens('fuse_box')",
+  "tags": [
+   "electric",
+   "breaker",
+   "panel",
+   "fuses",
+   "power",
+   "mains",
+   "switch",
+   "lights",
+   "opens"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.344,
+    1.203,
+    0.115
+   ],
+   "surface": "metal",
+   "opens": true
+  },
+  "needs": [
+   "cloth_move",
+   "cupboard_open",
+   "door_handle",
+   "grime",
+   "impact_metal",
+   "switch_light"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "opens:chest_of_drawers": {
+  "kind": "kit",
+  "hidden": true,
+  "about": "g.props.opens('chest_of_drawers'): Wooden chest of six drawers with brass pulls, each pulls out, folded clothes in them",
+  "needs": [
+   "chest_of_drawers",
+   "cloth_move",
+   "cupboard_close",
+   "door_handle",
+   "drawer_close",
+   "drawer_open",
+   "fabric_linen",
+   "grime"
+  ],
+  "files": {},
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "opens:dresser_dark": {
+  "kind": "kit",
+  "hidden": true,
+  "about": "g.props.opens('dresser_dark'): Long dark blue dresser with six drawers that pull out, folded clothes in them",
+  "needs": [
+   "dresser_dark",
+   "cloth_move",
+   "cupboard_close",
+   "door_handle",
+   "drawer_close",
+   "drawer_open",
+   "fabric_linen",
+   "grime"
+  ],
+  "files": {},
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "opens:nightstand_brown": {
+  "kind": "kit",
+  "hidden": true,
+  "about": "g.props.opens('nightstand_brown'): Brown nightstand with two drawers that pull out: a book, letters, pills, linen",
+  "needs": [
+   "nightstand_brown",
+   "book_novel",
+   "cloth_move",
+   "cupboard_close",
+   "door_handle",
+   "drawer_close",
+   "drawer_open",
+   "fabric_linen",
+   "grime",
+   "plywood",
+   "sheet_household"
+  ],
+  "files": {},
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "opens:wardrobe_old": {
+  "kind": "kit",
+  "hidden": true,
+  "about": "g.props.opens('wardrobe_old'): Old wardrobe with two doors and two drawers that open, clothes on hangers and shoes in it",
+  "needs": [
+   "wardrobe_old",
+   "cloth_move",
+   "cupboard_close",
+   "door_handle",
+   "door_open_creak",
+   "drawer_close",
+   "drawer_open",
+   "fabric_linen",
+   "grime",
+   "plywood"
+  ],
+  "files": {},
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "opens:desk_wood_old": {
+  "kind": "kit",
+  "hidden": true,
+  "about": "g.props.opens('desk_wood_old'): Old wooden desk with turned legs and two drawers that pull out, letters and a pen in them",
+  "needs": [
+   "desk_wood_old",
+   "cloth_move",
+   "cupboard_close",
+   "door_handle",
+   "drawer_close",
+   "drawer_open",
+   "grime",
+   "letter",
+   "pen",
+   "sheet_household"
+  ],
+  "files": {},
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "opens:file_cabinet_grey": {
+  "kind": "kit",
+  "hidden": true,
+  "about": "g.props.opens('file_cabinet_grey'): Grey steel filing cabinet with four drawers that pull out, full of folders",
+  "needs": [
+   "file_cabinet_grey",
+   "cloth_move",
+   "door_handle",
+   "drawer_close",
+   "drawer_open",
+   "grime",
+   "impact_metal"
+  ],
+  "files": {},
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "opens:locker_metal": {
+  "kind": "kit",
+  "hidden": true,
+  "about": "g.props.opens('locker_metal'): Old steel locker whose door opens, a jacket, shoes and pictures in it",
+  "needs": [
+   "locker_metal",
+   "cap_baseball",
+   "cloth_move",
+   "cupboard_open",
+   "door_handle",
+   "fabric_linen",
+   "grime",
+   "impact_metal",
+   "sheet_household"
+  ],
+  "files": {},
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "opens:electric_stove": {
+  "kind": "kit",
+  "hidden": true,
+  "about": "g.props.opens('electric_stove'): White electric cooker whose oven door and warming drawer fall open, with a lamp and something baking in it",
+  "needs": [
+   "electric_stove",
+   "cloth_move",
+   "cupboard_open",
+   "door_handle",
+   "grime",
+   "impact_metal"
+  ],
+  "files": {},
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "opens:washing_machine": {
+  "kind": "kit",
+  "hidden": true,
+  "about": "g.props.opens('washing_machine'): White front-loading washing machine whose round door opens, steel drum with washing in it",
+  "needs": [
+   "washing_machine",
+   "cloth_move",
+   "cupboard_close",
+   "cupboard_open",
+   "door_handle",
+   "fabric_linen",
+   "grime"
+  ],
+  "files": {},
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "opens:microwave_80s": {
+  "kind": "kit",
+  "hidden": true,
+  "about": "g.props.opens('microwave_80s'): Brown microwave oven of the early 1980s whose door folds down, lamp, turntable and a plate in it",
+  "needs": [
+   "microwave_80s",
+   "cloth_move",
+   "cupboard_close",
+   "cupboard_open",
+   "door_handle",
+   "grime"
+  ],
+  "files": {},
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "opens:fridge_white": {
+  "kind": "kit",
+  "hidden": true,
+  "about": "g.props.opens('fridge_white'): Plain white fridge with a freezer on top, handles on the right, both doors open, food in it",
+  "needs": [
+   "fridge_white",
+   "cloth_move",
+   "door_handle",
+   "fridge_close",
+   "fridge_open",
+   "grime",
+   "milk_carton",
+   "sheet_household",
+   "soda_can"
+  ],
+  "files": {},
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "opens:fridge_80s": {
+  "kind": "kit",
+  "hidden": true,
+  "about": "g.props.opens('fridge_80s'): Rounded white fridge with chrome levers whose two doors open, food in it",
+  "needs": [
+   "fridge_80s",
+   "cloth_move",
+   "door_handle",
+   "fridge_close",
+   "fridge_open",
+   "grime",
+   "milk_carton",
+   "sheet_household",
+   "soda_can"
+  ],
+  "files": {},
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "opens:fridge_retro": {
+  "kind": "kit",
+  "hidden": true,
+  "about": "g.props.opens('fridge_retro'): Rusty rounded fridge of the 1950s whose heavy door opens, wire shelves, a freezing box with its own flap",
+  "needs": [
+   "fridge_retro",
+   "cloth_move",
+   "cupboard_open",
+   "door_handle",
+   "fridge_close",
+   "fridge_open",
+   "grime",
+   "impact_metal",
+   "milk_carton",
+   "sheet_household",
+   "soda_can"
+  ],
+  "files": {},
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "opens:freezer_chest": {
+  "kind": "kit",
+  "hidden": true,
+  "about": "g.props.opens('freezer_chest'): Chest freezer whose lid lifts, frost and frozen food in it",
+  "needs": [
+   "freezer_chest",
+   "cloth_move",
+   "door_handle",
+   "fridge_close",
+   "fridge_open",
+   "grime",
+   "sheet_household"
+  ],
+  "files": {},
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "opens:trunk_old": {
+  "kind": "kit",
+  "hidden": true,
+  "about": "g.props.opens('trunk_old'): Old travel trunk whose lid lifts, blankets, records and letters in it",
+  "needs": [
+   "trunk_old",
+   "cloth_move",
+   "creak_floor",
+   "door_handle",
+   "fabric_linen",
+   "grime",
+   "impact_wood",
+   "plywood",
+   "sheet_household"
+  ],
+  "files": {},
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "opens:mailbox_us": {
+  "kind": "kit",
+  "hidden": true,
+  "about": "g.props.opens('mailbox_us'): American mailbox on a wooden post: its flap falls open, its flag goes up, letters in it",
+  "needs": [
+   "mailbox_us",
+   "cloth_move",
+   "cupboard_open",
+   "door_handle",
+   "grime",
+   "impact_metal",
+   "letter_envelope",
+   "plywood",
+   "sheet_household",
+   "small_button"
+  ],
+  "files": {},
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "opens:dumpster_green": {
+  "kind": "kit",
+  "hidden": true,
+  "about": "g.props.opens('dumpster_green'): Green dumpster with two plastic lids that swing up and over, bags in it",
+  "needs": [
+   "dumpster_green",
+   "cloth_move",
+   "creak_floor",
+   "door_handle",
+   "grime",
+   "impact_metal",
+   "sheet_household"
+  ],
+  "files": {},
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "opens:wheelie_bin": {
+  "kind": "kit",
+  "hidden": true,
+  "about": "g.props.opens('wheelie_bin'): Green wheelie bin whose lid opens, rubbish in it",
+  "needs": [
+   "wheelie_bin",
+   "cloth_move",
+   "cupboard_close",
+   "door_handle",
+   "grime",
+   "sheet_household",
+   "small_button"
+  ],
+  "files": {},
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "opens:bin_pedal": {
+  "kind": "kit",
+  "hidden": true,
+  "about": "g.props.opens('bin_pedal'): Small pale green pedal bin whose lid opens, rubbish in it",
+  "needs": [
+   "bin_pedal",
+   "cloth_move",
+   "door_handle",
+   "grime",
+   "impact_metal",
+   "sheet_household",
+   "small_button"
+  ],
+  "files": {},
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "refrigerator": {
+  "kind": "model",
+  "hidden": true,
+  "about": "Another name for fridge",
+  "needs": [
+   "fridge"
+  ],
+  "files": {},
+  "data": {
+   "as": "fridge",
+   "opens": true
+  },
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "opens:refrigerator": {
+  "kind": "kit",
+  "hidden": true,
+  "about": "g.props.opens('refrigerator'): fridge",
+  "needs": [
+   "fridge"
+  ],
+  "files": {},
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "opens:freezer": {
+  "kind": "kit",
+  "hidden": true,
+  "about": "g.props.opens('freezer'): freezer_chest",
+  "needs": [
+   "freezer_chest",
+   "opens:freezer_chest"
+  ],
+  "files": {},
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "opens:oven": {
+  "kind": "kit",
+  "hidden": true,
+  "about": "g.props.opens('oven'): electric_stove",
+  "needs": [
+   "electric_stove",
+   "opens:electric_stove"
+  ],
+  "files": {},
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "stove": {
+  "kind": "model",
+  "hidden": true,
+  "about": "Another name for electric_stove",
+  "needs": [
+   "electric_stove",
+   "opens:electric_stove"
+  ],
+  "files": {},
+  "data": {
+   "as": "electric_stove",
+   "opens": true
+  },
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "opens:stove": {
+  "kind": "kit",
+  "hidden": true,
+  "about": "g.props.opens('stove'): electric_stove",
+  "needs": [
+   "electric_stove",
+   "opens:electric_stove"
+  ],
+  "files": {},
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "opens:microwave": {
+  "kind": "kit",
+  "hidden": true,
+  "about": "g.props.opens('microwave'): microwave_80s",
+  "needs": [
+   "microwave_80s",
+   "opens:microwave_80s"
+  ],
+  "files": {},
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "cupboard": {
+  "kind": "model",
+  "hidden": true,
+  "about": "Another name for base_cupboard",
+  "needs": [
+   "base_cupboard"
+  ],
+  "files": {},
+  "data": {
+   "as": "base_cupboard",
+   "opens": true
+  },
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "opens:cupboard": {
+  "kind": "kit",
+  "hidden": true,
+  "about": "g.props.opens('cupboard'): base_cupboard",
+  "needs": [
+   "base_cupboard"
+  ],
+  "files": {},
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "opens:cabinet": {
+  "kind": "kit",
+  "hidden": true,
+  "about": "g.props.opens('cabinet'): base_cupboard",
+  "needs": [
+   "base_cupboard"
+  ],
+  "files": {},
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "opens:drawers": {
+  "kind": "kit",
+  "hidden": true,
+  "about": "g.props.opens('drawers'): kitchen_drawers",
+  "needs": [
+   "kitchen_drawers"
+  ],
+  "files": {},
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "opens:dresser": {
+  "kind": "kit",
+  "hidden": true,
+  "about": "g.props.opens('dresser'): dresser_dark",
+  "needs": [
+   "dresser_dark",
+   "opens:dresser_dark"
+  ],
+  "files": {},
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "nightstand": {
+  "kind": "model",
+  "hidden": true,
+  "about": "Another name for nightstand_brown",
+  "needs": [
+   "nightstand_brown",
+   "opens:nightstand_brown"
+  ],
+  "files": {},
+  "data": {
+   "as": "nightstand_brown",
+   "opens": true
+  },
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "opens:nightstand": {
+  "kind": "kit",
+  "hidden": true,
+  "about": "g.props.opens('nightstand'): nightstand_brown",
+  "needs": [
+   "nightstand_brown",
+   "opens:nightstand_brown"
+  ],
+  "files": {},
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "wardrobe": {
+  "kind": "model",
+  "hidden": true,
+  "about": "Another name for wardrobe_old",
+  "needs": [
+   "wardrobe_old",
+   "opens:wardrobe_old"
+  ],
+  "files": {},
+  "data": {
+   "as": "wardrobe_old",
+   "opens": true
+  },
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "opens:wardrobe": {
+  "kind": "kit",
+  "hidden": true,
+  "about": "g.props.opens('wardrobe'): wardrobe_old",
+  "needs": [
+   "wardrobe_old",
+   "opens:wardrobe_old"
+  ],
+  "files": {},
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "opens:closet": {
+  "kind": "kit",
+  "hidden": true,
+  "about": "g.props.opens('closet'): wardrobe_old",
+  "needs": [
+   "wardrobe_old",
+   "opens:wardrobe_old"
+  ],
+  "files": {},
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "opens:desk": {
+  "kind": "kit",
+  "hidden": true,
+  "about": "g.props.opens('desk'): desk_wood_old",
+  "needs": [
+   "desk_wood_old",
+   "opens:desk_wood_old"
+  ],
+  "files": {},
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "opens:locker": {
+  "kind": "kit",
+  "hidden": true,
+  "about": "g.props.opens('locker'): locker_metal",
+  "needs": [
+   "locker_metal",
+   "opens:locker_metal"
+  ],
+  "files": {},
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "filing_cabinet": {
+  "kind": "model",
+  "hidden": true,
+  "about": "Another name for file_cabinet_grey",
+  "needs": [
+   "file_cabinet_grey",
+   "opens:file_cabinet_grey"
+  ],
+  "files": {},
+  "data": {
+   "as": "file_cabinet_grey",
+   "opens": true
+  },
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "opens:filing_cabinet": {
+  "kind": "kit",
+  "hidden": true,
+  "about": "g.props.opens('filing_cabinet'): file_cabinet_grey",
+  "needs": [
+   "file_cabinet_grey",
+   "opens:file_cabinet_grey"
+  ],
+  "files": {},
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "file_cabinet": {
+  "kind": "model",
+  "hidden": true,
+  "about": "Another name for file_cabinet_grey",
+  "needs": [
+   "file_cabinet_grey",
+   "opens:file_cabinet_grey"
+  ],
+  "files": {},
+  "data": {
+   "as": "file_cabinet_grey",
+   "opens": true
+  },
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "opens:file_cabinet": {
+  "kind": "kit",
+  "hidden": true,
+  "about": "g.props.opens('file_cabinet'): file_cabinet_grey",
+  "needs": [
+   "file_cabinet_grey",
+   "opens:file_cabinet_grey"
+  ],
+  "files": {},
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "opens:window": {
+  "kind": "kit",
+  "hidden": true,
+  "about": "g.props.opens('window'): sash_window",
+  "needs": [
+   "sash_window"
+  ],
+  "files": {},
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "opens:curtain": {
+  "kind": "kit",
+  "hidden": true,
+  "about": "g.props.opens('curtain'): curtains",
+  "needs": [
+   "curtains"
+  ],
+  "files": {},
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "mailbox": {
+  "kind": "model",
+  "hidden": true,
+  "about": "Another name for mailbox_us",
+  "needs": [
+   "mailbox_us",
+   "opens:mailbox_us"
+  ],
+  "files": {},
+  "data": {
+   "as": "mailbox_us",
+   "opens": true
+  },
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "opens:mailbox": {
+  "kind": "kit",
+  "hidden": true,
+  "about": "g.props.opens('mailbox'): mailbox_us",
+  "needs": [
+   "mailbox_us",
+   "opens:mailbox_us"
+  ],
+  "files": {},
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "dumpster": {
+  "kind": "model",
+  "hidden": true,
+  "about": "Another name for dumpster_green",
+  "needs": [
+   "dumpster_green",
+   "opens:dumpster_green"
+  ],
+  "files": {},
+  "data": {
+   "as": "dumpster_green",
+   "opens": true
+  },
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "opens:dumpster": {
+  "kind": "kit",
+  "hidden": true,
+  "about": "g.props.opens('dumpster'): dumpster_green",
+  "needs": [
+   "dumpster_green",
+   "opens:dumpster_green"
+  ],
+  "files": {},
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "opens:trunk": {
+  "kind": "kit",
+  "hidden": true,
+  "about": "g.props.opens('trunk'): trunk_old",
+  "needs": [
+   "trunk_old",
+   "opens:trunk_old"
+  ],
+  "files": {},
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "trash_can": {
+  "kind": "model",
+  "hidden": true,
+  "about": "Another name for bin_pedal",
+  "needs": [
+   "bin_pedal",
+   "opens:bin_pedal"
+  ],
+  "files": {},
+  "data": {
+   "as": "bin_pedal",
+   "opens": true
+  },
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "opens:trash_can": {
+  "kind": "kit",
+  "hidden": true,
+  "about": "g.props.opens('trash_can'): bin_pedal",
+  "needs": [
+   "bin_pedal",
+   "opens:bin_pedal"
+  ],
+  "files": {},
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "opens:bin": {
+  "kind": "kit",
+  "hidden": true,
+  "about": "g.props.opens('bin'): bin_pedal",
+  "needs": [
+   "bin_pedal",
+   "opens:bin_pedal"
+  ],
+  "files": {},
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "washer": {
+  "kind": "model",
+  "hidden": true,
+  "about": "Another name for washing_machine",
+  "needs": [
+   "washing_machine",
+   "opens:washing_machine"
+  ],
+  "files": {},
+  "data": {
+   "as": "washing_machine",
+   "opens": true
+  },
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "opens:washer": {
+  "kind": "kit",
+  "hidden": true,
+  "about": "g.props.opens('washer'): washing_machine",
+  "needs": [
+   "washing_machine",
+   "opens:washing_machine"
+  ],
+  "files": {},
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "sliding_door": {
+  "kind": "model",
+  "hidden": true,
+  "about": "Another name for stage_door",
+  "needs": [
+   "stage_door"
+  ],
+  "files": {},
+  "data": {
+   "as": "stage_door",
+   "opens": true
+  },
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "opens:sliding_door": {
+  "kind": "kit",
+  "hidden": true,
+  "about": "g.props.opens('sliding_door'): stage_door",
+  "needs": [
+   "stage_door"
+  ],
+  "files": {},
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "breaker_box": {
+  "kind": "model",
+  "hidden": true,
+  "about": "Another name for fuse_box",
+  "needs": [
+   "fuse_box"
+  ],
+  "files": {},
+  "data": {
+   "as": "fuse_box",
+   "opens": true
+  },
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "opens:breaker_box": {
+  "kind": "kit",
+  "hidden": true,
+  "about": "g.props.opens('breaker_box'): fuse_box",
+  "needs": [
+   "fuse_box"
+  ],
+  "files": {},
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "tool_box": {
+  "kind": "model",
+  "hidden": true,
+  "about": "Another name for tool_chest",
+  "needs": [
+   "tool_chest"
+  ],
+  "files": {},
+  "data": {
+   "as": "tool_chest",
+   "opens": true
+  },
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "opens:tool_box": {
+  "kind": "kit",
+  "hidden": true,
+  "about": "g.props.opens('tool_box'): tool_chest",
+  "needs": [
+   "tool_chest"
+  ],
+  "files": {},
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "letterbox": {
+  "kind": "model",
+  "hidden": true,
+  "about": "Another name for letter_box",
+  "needs": [
+   "letter_box"
+  ],
+  "files": {},
+  "data": {
+   "as": "letter_box",
+   "opens": true
+  },
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "opens:letterbox": {
+  "kind": "kit",
+  "hidden": true,
+  "about": "g.props.opens('letterbox'): letter_box",
+  "needs": [
+   "letter_box"
+  ],
+  "files": {},
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "opens:fridge": {
+  "kind": "kit",
+  "hidden": true,
+  "about": "g.props.opens('fridge')",
+  "needs": [
+   "fridge"
+  ],
+  "files": {},
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "opens:wall_cupboard": {
+  "kind": "kit",
+  "hidden": true,
+  "about": "g.props.opens('wall_cupboard')",
+  "needs": [
+   "wall_cupboard"
+  ],
+  "files": {},
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "opens:base_cupboard": {
+  "kind": "kit",
+  "hidden": true,
+  "about": "g.props.opens('base_cupboard')",
+  "needs": [
+   "base_cupboard"
+  ],
+  "files": {},
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "opens:kitchen_drawers": {
+  "kind": "kit",
+  "hidden": true,
+  "about": "g.props.opens('kitchen_drawers')",
+  "needs": [
+   "kitchen_drawers"
+  ],
+  "files": {},
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "opens:sash_window": {
+  "kind": "kit",
+  "hidden": true,
+  "about": "g.props.opens('sash_window')",
+  "needs": [
+   "sash_window"
+  ],
+  "files": {},
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "opens:curtains": {
+  "kind": "kit",
+  "hidden": true,
+  "about": "g.props.opens('curtains')",
+  "needs": [
+   "curtains"
+  ],
+  "files": {},
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "opens:tool_chest": {
+  "kind": "kit",
+  "hidden": true,
+  "about": "g.props.opens('tool_chest')",
+  "needs": [
+   "tool_chest"
+  ],
+  "files": {},
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "opens:letter_box": {
+  "kind": "kit",
+  "hidden": true,
+  "about": "g.props.opens('letter_box')",
+  "needs": [
+   "letter_box"
+  ],
+  "files": {},
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "opens:stage_door": {
+  "kind": "kit",
+  "hidden": true,
+  "about": "g.props.opens('stage_door')",
+  "needs": [
+   "stage_door"
+  ],
+  "files": {},
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "opens:fuse_box": {
+  "kind": "kit",
+  "hidden": true,
+  "about": "g.props.opens('fuse_box')",
+  "needs": [
+   "fuse_box"
+  ],
+  "files": {},
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "spade": {
+  "kind": "model",
+  "hidden": true,
+  "about": "Another name for shovel_digging",
+  "needs": [
+   "shovel_digging"
+  ],
+  "files": {},
+  "data": {
+   "as": "shovel_digging",
+   "hold": "pole"
+  },
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "knife": {
+  "kind": "model",
+  "hidden": true,
+  "about": "Another name for kitchen_knife",
+  "needs": [
+   "kitchen_knife"
+  ],
+  "files": {},
+  "data": {
+   "as": "kitchen_knife",
+   "hold": "club"
+  },
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "guitar": {
+  "kind": "model",
+  "hidden": true,
+  "about": "Another name for guitar_acoustic",
+  "needs": [
+   "guitar_acoustic"
+  ],
+  "files": {},
+  "data": {
+   "as": "guitar_acoustic",
+   "hold": "club"
+  },
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "walkie_talkie": {
+  "kind": "model",
+  "hidden": true,
+  "about": "Another name for radio",
+  "needs": [
+   "radio"
+  ],
+  "files": {},
+  "data": {
+   "as": "radio",
+   "hold": "radio"
+  },
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "flashlight": {
+  "kind": "model",
+  "hidden": true,
+  "about": "Another name for torch",
+  "needs": [
+   "torch"
+  ],
+  "files": {},
+  "data": {
+   "as": "torch",
+   "hold": "torch"
+  },
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "football": {
+  "kind": "model",
+  "hidden": true,
+  "about": "Another name for football_us",
+  "needs": [
+   "football_us"
+  ],
+  "files": {},
+  "data": {
+   "as": "football_us",
+   "hold": "ball"
+  },
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "racket": {
+  "kind": "model",
+  "hidden": true,
+  "about": "Another name for tennis_racket",
+  "needs": [
+   "tennis_racket"
+  ],
+  "files": {},
+  "data": {
+   "as": "tennis_racket",
+   "hold": "club"
+  },
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "cue": {
+  "kind": "model",
+  "hidden": true,
+  "about": "Another name for pool_cue",
+  "needs": [
+   "pool_cue"
+  ],
+  "files": {},
+  "data": {
+   "as": "pool_cue",
+   "hold": "pole"
+  },
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "cane": {
+  "kind": "model",
+  "hidden": true,
+  "about": "Another name for walking_stick",
+  "needs": [
+   "walking_stick"
+  ],
+  "files": {},
+  "data": {
+   "as": "walking_stick",
+   "hold": "stick"
+  },
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "crutches": {
+  "kind": "model",
+  "hidden": true,
+  "about": "Another name for crutch",
+  "needs": [
+   "crutch"
+  ],
+  "files": {},
+  "data": {
+   "as": "crutch",
+   "hold": "stick"
+  },
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "drums": {
+  "kind": "model",
+  "hidden": true,
+  "about": "Another name for drum_kit",
+  "needs": [
+   "drum_kit"
+  ],
+  "files": {},
+  "data": {
+   "as": "drum_kit"
+  },
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "sax": {
+  "kind": "model",
+  "hidden": true,
+  "about": "Another name for saxophone",
+  "needs": [
+   "saxophone"
+  ],
+  "files": {},
+  "data": {
+   "as": "saxophone",
+   "hold": "pole"
+  },
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "punching_bag": {
+  "kind": "model",
+  "hidden": true,
+  "about": "Another name for punch_bag",
+  "needs": [
+   "punch_bag"
+  ],
+  "files": {},
+  "data": {
+   "as": "punch_bag"
+  },
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "weights": {
+  "kind": "model",
+  "hidden": true,
+  "about": "Another name for barbell",
+  "needs": [
+   "barbell"
+  ],
+  "files": {},
+  "data": {
+   "as": "barbell",
+   "hold": "push"
+  },
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "dumbbells": {
+  "kind": "model",
+  "hidden": true,
+  "about": "Another name for dumbbell",
+  "needs": [
+   "dumbbell"
+  ],
+  "files": {},
+  "data": {
+   "as": "dumbbell",
+   "hold": "club"
+  },
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "jump_rope": {
+  "kind": "model",
+  "hidden": true,
+  "about": "Another name for skipping_rope",
+  "needs": [
+   "skipping_rope"
+  ],
+  "files": {},
+  "data": {
+   "as": "skipping_rope",
+   "hold": "club"
+  },
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "money": {
+  "kind": "model",
+  "hidden": true,
+  "about": "Another name for banknotes",
+  "needs": [
+   "banknotes"
+  ],
+  "files": {},
+  "data": {
+   "as": "banknotes",
+   "hold": "flat"
+  },
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "banknote": {
+  "kind": "model",
+  "hidden": true,
+  "about": "Another name for banknotes",
+  "needs": [
+   "banknotes"
+  ],
+  "files": {},
+  "data": {
+   "as": "banknotes",
+   "hold": "flat"
+  },
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "hoover": {
+  "kind": "model",
+  "hidden": true,
+  "about": "Another name for vacuum_cleaner",
+  "needs": [
+   "vacuum_cleaner"
+  ],
+  "files": {},
+  "data": {
+   "as": "vacuum_cleaner",
+   "hold": "pole"
+  },
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "beer": {
+  "kind": "model",
+  "hidden": true,
+  "about": "Another name for bottle_beer",
+  "needs": [
+   "bottle_beer"
+  ],
+  "files": {},
+  "data": {
+   "as": "bottle_beer",
+   "hold": "cup"
+  },
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "wine": {
+  "kind": "model",
+  "hidden": true,
+  "about": "Another name for bottle_wine",
+  "needs": [
+   "bottle_wine"
+  ],
+  "files": {},
+  "data": {
+   "as": "bottle_wine",
+   "hold": "cup"
+  },
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "whiskey": {
+  "kind": "model",
+  "hidden": true,
+  "about": "Another name for bottle_whiskey",
+  "needs": [
+   "bottle_whiskey"
+  ],
+  "files": {},
+  "data": {
+   "as": "bottle_whiskey",
+   "hold": "cup"
+  },
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "milk": {
+  "kind": "model",
+  "hidden": true,
+  "about": "Another name for milk_carton",
+  "needs": [
+   "milk_carton"
+  ],
+  "files": {},
+  "data": {
+   "as": "milk_carton",
+   "hold": "cup"
+  },
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "roller": {
+  "kind": "model",
+  "hidden": true,
+  "about": "Another name for paint_roller",
+  "needs": [
+   "paint_roller"
+  ],
+  "files": {},
+  "data": {
+   "as": "paint_roller",
+   "hold": "pole"
+  },
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "slate": {
+  "kind": "model",
+  "hidden": true,
+  "about": "Another name for clapperboard",
+  "needs": [
+   "clapperboard"
+  ],
+  "files": {},
+  "data": {
+   "as": "clapperboard",
+   "hold": "sheet"
+  },
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "boom_pole": {
+  "kind": "model",
+  "hidden": true,
+  "about": "Another name for boom_microphone",
+  "needs": [
+   "boom_microphone"
+  ],
+  "files": {},
+  "data": {
+   "as": "boom_microphone",
+   "hold": "pole"
+  },
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "rope": {
+  "kind": "model",
+  "hidden": true,
+  "about": "Another name for rope_hank",
+  "needs": [
+   "rope_hank"
+  ],
+  "files": {},
+  "data": {
+   "as": "rope_hank",
+   "hold": "carry"
+  },
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "tray": {
+  "kind": "model",
+  "hidden": true,
+  "about": "Another name for serving_tray",
+  "needs": [
+   "serving_tray"
+  ],
+  "files": {},
+  "data": {
+   "as": "serving_tray",
+   "hold": "sheet"
+  },
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "dinner_plate": {
+  "kind": "model",
+  "hidden": true,
+  "about": "Another name for plate_dinner",
+  "needs": [
+   "plate_dinner"
+  ],
+  "files": {},
+  "data": {
+   "as": "plate_dinner",
+   "hold": "flat"
+  },
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "hat": {
+  "kind": "model",
+  "hidden": true,
+  "about": "Another name for hat_fedora",
+  "needs": [
+   "hat_fedora"
+  ],
+  "files": {},
+  "data": {
+   "as": "hat_fedora",
+   "hold": "worn"
+  },
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "baseball_cap": {
+  "kind": "model",
+  "hidden": true,
+  "about": "Another name for cap_baseball",
+  "needs": [
+   "cap_baseball"
+  ],
+  "files": {},
+  "data": {
+   "as": "cap_baseball",
+   "hold": "worn"
+  },
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "book_closed": {
+  "kind": "model",
+  "hidden": true,
+  "about": "Another name for book_novel",
+  "needs": [
+   "book_novel"
+  ],
+  "files": {},
+  "data": {
+   "as": "book_novel",
+   "hold": "flat"
+  },
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "sack_barrow": {
+  "kind": "model",
+  "hidden": true,
+  "about": "Another name for hand_truck",
+  "needs": [
+   "hand_truck"
+  ],
+  "files": {},
+  "data": {
+   "as": "hand_truck",
+   "hold": "push"
+  },
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "broomstick": {
+  "kind": "model",
+  "hidden": true,
+  "about": "Another name for stick_long",
+  "needs": [
+   "stick_long"
+  ],
+  "files": {},
+  "data": {
+   "as": "stick_long",
+   "hold": "pole"
+  },
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "bow_saw": {
+  "kind": "model",
+  "hidden": true,
+  "about": "Another name for hand_saw",
+  "needs": [
+   "hand_saw"
+  ],
+  "files": {},
+  "data": {
+   "as": "hand_saw",
+   "hold": "club"
+  },
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "soccer": {
+  "kind": "model",
+  "hidden": true,
+  "about": "Another name for soccer_ball",
+  "needs": [
+   "soccer_ball"
+  ],
+  "files": {},
+  "data": {
+   "as": "soccer_ball",
+   "hold": "ball"
+  },
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "photo_camera_flash": {
+  "kind": "model",
+  "hidden": true,
+  "about": "Another name for stills_camera",
+  "needs": [
+   "stills_camera"
+  ],
+  "files": {},
+  "data": {
+   "as": "stills_camera",
+   "hold": "camera"
+  },
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "receiver": {
+  "kind": "model",
+  "hidden": true,
+  "about": "Another name for telephone",
+  "needs": [
+   "telephone"
+  ],
+  "files": {},
+  "data": {
+   "as": "telephone"
+  },
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "drum_sticks": {
+  "kind": "model",
+  "hidden": true,
+  "about": "Another name for drum_stick",
+  "needs": [
+   "drum_stick"
+  ],
+  "files": {},
+  "data": {
+   "as": "drum_stick",
+   "hold": "club"
+  },
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ }
+}

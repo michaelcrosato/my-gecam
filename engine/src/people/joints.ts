@@ -14,7 +14,7 @@ import { J, N } from './rig.ts';
  */
 interface Joint { clip: Clip; /** Degrees by which he turns to the left. */ turn: number; /** Metres from the first picture to where he comes to rest, on the skeleton of the recording. */ far: number; /** Metres a second as it begins and as it ends. */ v0: number; v1: number; /** Second from which on he only stands. */ rest: number }
 interface Kit { starts: Joint[]; runs: Joint[]; stop: Joint | null; halt: Joint | null; turns: Joint[] }
-interface Now { kind: 'sets off' | 'stops' | 'turns'; j: Joint; layer: Layer; root: [number, number, number]; /** Degrees to the left that the recording does not turn, and how much of it he has behind him. */ add: number; share: number; /** His steps are so much longer than recorded. */ long: number; there: boolean; flows: boolean; age: number }
+interface Now { kind: 'sets off' | 'stops' | 'turns' | 'goes on'; j: Joint; layer: Layer; root: [number, number, number]; /** Degrees to the left that the recording does not turn, and how much of it he has behind him. */ add: number; share: number; /** His steps are so much longer than recorded. */ long: number; there: boolean; flows: boolean; age: number }
 /** What travel() knows of a way. */
 interface Way { way: Vector3[]; speed: number; keep: boolean; near: number }
 
@@ -75,15 +75,24 @@ export class Joints {
   /** Goes on by a step. 'there': he has come to where he wanted; 'turned': he faces that way; null: it is over, or somebody has other plans for him. */
   step(dt: number, trip: Way | null, want: number | null): 'leads' | 'there' | 'turned' | null {
     const n = this.now, b = this.body; if (!n) return null; const L = n.layer, T = n.j.clip.seconds;
-    if (n.kind === 'sets off') {
-      if (!trip) { this.stop(); return null; } const v = this.glide(dt), left = (T - L.t) / L.speed;
-      if (left < OVER) { const g = b.gait, pace = this.pace(n.j.v1 * L.speed); if (pace) { if (!n.flows) { n.flows = true; g.choose(Math.max(v, 0.6), 0); g.phase = phaseOf(g, pace, n.j.clip, T) + 1 - (left * v) / g.length; } b.led = smooth(1 - left / OVER); } }
+    if (n.kind === 'sets off' || n.kind === 'goes on') {
+      if (!trip && n.kind === 'sets off') { this.stop(); return null; } const v = this.glide(dt), left = (Math.min(T, L.until) - L.t) / L.speed;
+      if (left < OVER) { const g = b.gait, pace = this.pace(n.j.v1 * L.speed); if (pace) { if (!n.flows) { n.flows = true; g.choose(Math.max(v, 0.6), 0); g.phase = phaseOf(g, pace, n.j.clip, Math.min(T, L.until)) + 1 - (left * v) / g.length; } b.led = smooth(1 - left / OVER); } }
       if (L.done || left < dt * 0.6) { this.now = null; b.led = null; b.strides(); return null; } return 'leads';
     }
     if (n.kind === 'stops') {
       this.glide(dt); b.led = 1 - smooth(n.age / OVER); if (n.there && trip) { this.stop(); return null; } if (!n.there && (L.t >= n.j.rest - 0.02 || this.left(n) < 0.12)) { n.there = true; return 'there'; } /* the last of his weight comes to rest while he says what he has come for */ if (!L.done) return 'leads'; this.stop(); return null;
     }
     if (trip || (want === null) !== n.there) { this.stop(); return null; } this.glide(dt); b.led = 0; if (!n.there && n.share > 0.985) { n.there = true; return 'turned'; } if (!L.done) return 'leads'; this.stop(); return null;
+  }
+
+  /** A movement that ends in the middle of a walk or a run (a vault, a skid that goes on) is all but over: from here he goes on by himself. False: it ends in a stand. */
+  takes(layer: Layer): boolean {
+    const m = motionOf(layer.clip), c = layer.clip; if (this.now) return false; c.root(layer.until - 0.1, c.hip, r3); c.root(layer.until, c.hip, r4); const v1 = Math.hypot(r4[0]! - r3[0]!, r4[1]! - r3[1]!) * 10; if (v1 < 0.6) return false; c.root(layer.t, c.hip, r3); this.now = { kind: 'goes on', j: { ...m, turn: 0, v1 }, layer, root: [r3[0]!, r3[1]!, r3[2]!], add: 0, share: 0, long: 1, there: false, flows: false, age: 0 }; this.body.led = 0; return true;
+  }
+  /** Are his feet where they are in this recording at that second, with `far` metres left to where it begins? Until they are, his steps grow a little longer or shorter so that they will be. */
+  meets(clip: Clip, t: number, far: number | null, dt: number): boolean {
+    const b = this.body, g = b.gait, v = this.p.speed, pace = this.pace(v); g.stretch = 1; if (!pace || v < 0.5 || b.striding < 0.8) return false; let q = wrap(phaseOf(g, pace, clip, t) - g.phase); if (q > 0.985) q = 0; const L = g.length; if (far === null) return q * L <= v * dt; const gap = (q + Math.max(0, Math.round(far / L - q))) * L; if (gap <= v * dt * 0.8) return true; g.stretch = clamp(far / gap, 0.82, 1.22); return false;
   }
 
   /** He stands, and here is where he wants to go. True: a recording takes him off. */

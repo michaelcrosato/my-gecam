@@ -49,6 +49,15 @@ export interface Keys {
 export type BallKey = readonly [at: number, where: 'right' | 'left' | 'both' | 'floor' | 'lies' | 'away' | 'comes', speed?: number];
 
 /** The other half of a movement for two. Both were recorded in one room at the same time; hands meet because each knows where the other one stands. */
+/** Over something, under it, up on it or down from it: where it was in the recording, and how high. He goes to where that begins before the real one, and the height goes with it. */
+export interface Over {
+  /** Its middle, seen from where he began: metres to his left and ahead of him. `edge`: the edge he goes down from. */ at: readonly [left: number, ahead: number];
+  /** Metres: across his way, high, along his way. `under`: how much room there was below it. */ size: readonly [wide: number, high: number, deep: number];
+  /** How high above the floor the ground was that he went by, and when; it goes over softly from one to the next. On a wall he steps on it is as high as the wall, and in the air it is on its way there. */ levels?: readonly (readonly [second: number, metres: number])[];
+  /** From how high to how high it looks right. */ high?: readonly [from: number, to: number]; under?: boolean; /** Along it instead of across: a beam. */ along?: boolean; /** Down from where he stands. */ edge?: boolean;
+  /** Second at which he leaves the ground, or puts a hand on it: until then he may get into it out of a run. */ takes?: number;
+  /** From when to when which hand lies on top of it. */ hands?: readonly (readonly [from: number, to: number, hand: 'left' | 'right'])[];
+}
 export interface Duet {
   /** Both walk, in step, by the way the engine finds (`to`, or straight ahead): where the other one is, seen from the first, metres to the left and ahead. No recordings: `keys` and `touches` say what the arms do, by seconds since they stand beside each other; `waits` so long before the first step. `step`: 0.5 for left foot with right foot. */
   readonly walks?: { readonly at: readonly [x: number, z: number]; readonly speed?: number; readonly waits?: number; readonly gaits?: readonly [first: string | null, second: string | null]; readonly step?: number };
@@ -105,6 +114,8 @@ export interface Act {
   up?: number; low?: number;
   /** Moves the body along the ground as recorded. */
   travels?: boolean;
+  /** Goes over, under, up or down something: `act('vault', { on: wall })`. */ over?: Over;
+  /** Begins in the middle of a walk or a run: he takes a run-up straight ahead first, unless he runs already. */ runs?: boolean;
   mood?: string;
   /** From when to when his eyes are shut. */
   eyesShut?: readonly [from: number, to: number];
@@ -126,10 +137,13 @@ export interface Act {
   /** With `pole`: 1 if the thumb points to the business end, -1 if away, for the hand nearer to it and the one at the end. Otherwise as the thing says. */ thumbs?: readonly [near: 1 | -1, rear: 1 | -1];
   /** What he holds or takes is a box in both arms: it hangs level between his hands as they are, whatever its size, stands where it stands until `takes`, and on what is under it at `lays`. `spot`: where it stands when it begins. */ crate?: boolean;
   /** What he does to the thing he does it at: from this second on its own `userData.work` goes to that amount, at once or within so many seconds: the nail goes in blow by blow, the log falls apart. */ works?: readonly (readonly [at: number, amount: number, seconds?: number])[];
+  /** It begins on the ground: whoever lies there goes over into it as he lies, whoever stands goes down first, by this movement. */ lain?: string;
+  /** From this second on `thing` is in his hand, out of a holster or a pocket, and stays there when he is done. */ pulls?: number;
   /** Is in the other hand meanwhile: fork and knife, bottle and glass, pad and pen. */ thing2?: string;
   /** Holds `thing` the other way round: the end that works comes out at the little finger. A spoon in a bowl, a dagger, a ski stick. */ down?: boolean;
   /** So high over the floor was the table, the counter, the bench at which it was recorded, metres, on people whose hips are 0.895 m high. The hands go up or down with the one that is there now. */ top?: number;
   /** So far before him stood the door, the pane, the wall he works at when it was recorded, metres from where he stood when it began, on the same people. The hands go on or back with the one that is there now. */ front?: number;
+  /** What it is done at (`on`) goes along over the ground from this second to that, as far as his hands come: a crate that is pushed, a sack that is dragged, a trolley, a car out of petrol. `spot`: where its near side was; he goes to whichever side of it he gets to first, behind a car, to the bar of a trolley. */ shoves?: readonly [from: number, to: number];
   /** What he holds is a long handle, and both hands are on it as in the recording: broom, shovel, axe. `hand` is the one nearer to where it works. */ pole?: boolean;
   /** With `pole`: its head stays on the floor, and so far from the main hand down to there it was in the recording, metres. Where it is lifted on the way back: [so far, and higher than this it was lifted]. */ floor?: number | readonly [reach: number, low: number];
   /** At this second what it is done at (`on`) goes into his hand (`hand`, or the right one); or what he holds is laid down there. Both: he puts it back where it stood. His hand finds its handle by itself. */

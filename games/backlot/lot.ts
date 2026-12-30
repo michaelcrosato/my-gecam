@@ -1,0 +1,82 @@
+import { choose, type Game, THREE } from 'gecam';
+import { around } from 'gecam/place/buildings/shell.ts';
+import { bar } from './bar.ts';
+import { cars } from './cars.ts';
+import { beyond, ground } from './ground.ts';
+import { gate } from './gate.ts';
+import { gym } from './gym.ts';
+import { homes } from './homes.ts';
+import { house } from './house.ts';
+import { DoorLater, Kit, type LotThing, type SetName, SETS, Shared, type Spot } from './kit.ts';
+import { police } from './police.ts';
+import { stand } from './stand.ts';
+import { street } from './street.ts';
+import { stunt } from './stunt.ts';
+import { backstage } from './backstage.ts';
+import { wood } from './wood.ts';
+import { workshop } from './workshop.ts';
+
+export type { LotThing, SetName, Spot };
+export { SETS };
+type Rect4 = readonly [x0: number, z0: number, x1: number, z1: number];
+export interface SetInfo {
+  readonly key: SetName;
+  /** What a visitor calls it, and one sentence about it. */
+  readonly name: string; readonly about: string;
+  readonly from: readonly [number, number]; readonly to: readonly [number, number];
+  /** Where one comes in, and which way to look there. */
+  readonly entry: THREE.Vector3; readonly facing: number;
+  readonly spots: string[]; readonly object: THREE.Object3D; readonly inside: boolean;
+}
+export interface Lot {
+  readonly sets: Record<string, SetInfo>; readonly spots: Record<string, Spot>; readonly things: Record<string, LotThing>;
+  /** Wooden ducks, one or two in every set, for whoever looks for them. */
+  readonly ducks: readonly THREE.Object3D[];
+  /** Where a visitor begins: outside the gate. */
+  readonly start: THREE.Vector3; readonly facing: number;
+  /** The set somebody stands in, or the one he is nearest to. */
+  near(p: THREE.Vector3): SetName;
+}
+
+/** The plan of the lot. Every set floors its own rectangles from edge to edge; what no set has is asphalt, laid by `ground`. */
+export const PLAN: Record<SetName, { name: string; about: string; ground: readonly Rect4[]; entry: readonly [number, number]; facing: number; inside?: boolean; make: (k: Kit) => Generator<void, void, void> }> = {
+  gate: { name: 'The gate', about: 'Everybody comes in here, and nobody gets in without a name on the list.', ground: [[-62, 40, -36, 75]], entry: [-44, 64], facing: 0, make: gate },
+  lot: { name: 'Behind the scenes', about: 'Trailers, coffee, cables, and a door that leads nowhere.', ground: [[-72, 26, -50, 40]], entry: [-44, 38], facing: 0, make: backstage },
+  street: { name: 'The street', about: 'Any town, any year. Walk round the corner and it is plywood.', ground: [[-38, -12, 2, 22], [2, 1.2, 22, 22], [19.8, -12, 22, 1.2]], entry: [-39, 8], facing: 90, make: street },
+  house: { name: 'The house', about: 'A home on one side, a doll\'s house on the other.', ground: [[31.6, -14, 72, 15]], entry: [34, 8], facing: 60, make: house },
+  cars: { name: 'Route 9', about: 'Two hundred feet of road, a petrol station, and a painted horizon.', ground: [[22, -14, 31.6, 56], [31.6, 15, 72, 56], [15, 24, 22, 56]], entry: [21, 18], facing: 140, make: cars },
+  bar: { name: 'The Martini', about: 'It is always ten in the evening in here.', ground: [[2, -12, 19.8, 1.2]], entry: [4.2, 2.6], facing: 0, inside: true, make: bar },
+  gym: { name: 'Gym and ball court', about: 'Where heroes get their shoulders.', ground: [[20, -42, 56, -23]], entry: [29, -22], facing: 0, make: gym },
+  workshop: { name: 'Props and paint', about: 'If it is on the screen, somebody here has made it, painted it, or glued it back together.', ground: [[-2, -44, 20, -23]], entry: [6, -22], facing: 0, inside: true, make: workshop },
+  police: { name: 'Police corner', about: 'They practise for the camera, and some of them for real.', ground: [[-72, -58, -49, -1]], entry: [-48, -4], facing: 270, make: police },
+  stunt: { name: 'Stunt corner', about: 'Falling is easy. Getting up in time for lunch is the art.', ground: [[-72, -1, -49, 26]], entry: [-48, 6], facing: 270, make: stunt },
+  wood: { name: 'Stage 3: the wood', about: 'Midnight, every day from eight to six.', ground: [[-40, -58, -2, -23]], entry: [-10, -21], facing: 0, inside: true, make: wood },
+  stand: { name: 'Grandstand', about: 'Two hundred people who are paid to be amazed.', ground: [[-36, 24, 15, 56]], entry: [-39, 34], facing: 90, make: stand },
+};
+
+/**
+ * Builds the back lot, or only some of its sets, at the same places. Stops between large pieces, so a loading screen can go on: `const l = yield* lot(g)`.
+ */
+export function* lot(g: Game, o: { only?: SetName | readonly SetName[] } = {}): Generator<void, Lot, void> {
+  const only = o.only === undefined ? SETS : (Array.isArray(o.only) ? o.only : [o.only]) as readonly SetName[]; for (const s of only) choose('lot', 'set', s, PLAN);
+  const shared = new Shared(), spots: Record<string, Spot> = {}, things: Record<string, LotThing> = {}, sets: Record<string, SetInfo> = {}, ducks: THREE.Object3D[] = [], all = only.length === SETS.length;
+  const edge = yield* ground(new Kit(g, 'lot', shared), all, only.flatMap((s) => PLAN[s].ground), (rect, holes) => around(rect[0], rect[2], rect[1], rect[3], holes.map(([a, y0, b, y1]) => ({ a, b, y0, y1 }))), all || only.includes('lot')); yield;
+  for (const key of only) {
+    const p = PLAN[key], k = new Kit(g, key, shared); k.indoors = !!p.inside; yield* p.make(k); yield* k.flush(); yield* k.draw(); yield;
+    const X = p.ground.flatMap((r) => [r[0], r[2]]), Z = p.ground.flatMap((r) => [r[1], r[3]]), entry = new THREE.Vector3(p.entry[0], 0, p.entry[1]);
+    Object.assign(spots, k.spots); Object.assign(things, k.things); ducks.push(...k.ducks);
+    sets[key] = { key, name: p.name, about: p.about, from: [Math.min(...X), Math.min(...Z)], to: [Math.max(...X), Math.max(...Z)], entry, facing: p.facing, spots: Object.keys(k.spots), object: k.root, inside: !!p.inside };
+  }
+  yield* beyond(new Kit(g, 'lot', shared), edge); yield;
+  // Insides cost as much as streets: they are there for whoever stands where one can look in.
+  if (shared.unseen.length) g.engine.use('backlot insides', { step() { const p = g.cam.position; for (const u of shared.unseen) { const v = u.seen(p); if (v !== u.what.visible) u.what.visible = v; } } }, 5.15);
+  const list = Object.values(spots); for (const s of list) for (const [n, w] of Object.entries(s.with)) if (w instanceof DoorLater) s.with[n] = shared.doors[w.name] ?? null;
+  homes(spots);
+  // Where somebody walks from one mark to another he needs all of that way.
+  const way = (s: Spot): [THREE.Vector3, THREE.Vector3] => (s.with.from && s.with.to ? [s.with.from.position, s.with.to.position] : [s.at, s.at]), apart = (s: Spot, q: Spot): number => { const [a, b] = way(s), [c, d] = way(q); let least = Infinity; for (let i = 0; i <= 12; i++) for (let j = 0; j <= 12; j++) { const u = i / 12, v = j / 12; least = Math.min(least, Math.hypot(a.x + (b.x - a.x) * u - c.x - (d.x - c.x) * v, a.z + (b.z - a.z) * u - c.z - (d.z - c.z) * v)); } return least; };
+  // A wall between two spots is as good as distance: who is in one room neither sees nor hinders those in the next.
+  const houses = Object.values(shared.houses) as { roomAt(p: THREE.Vector3): string | null }[], where = new Map(list.map((s) => [s, houses.map((h) => h.roomAt(s.at)).join()])), least = (s: Spot, q: Spot): number => (s.with.to || q.with.to ? 1.5 : where.get(s) !== where.get(q) ? 1.9 : 3.5);
+  for (const s of list) for (const q of list) if (s !== q && Math.abs(s.at.y - q.at.y) < 1.6 && apart(s, q) < least(s, q)) s.near.push(q.key);
+  const off = (r: Rect4, p: THREE.Vector3): number => Math.hypot(Math.max(r[0] - p.x, 0, p.x - r[2]), Math.max(r[1] - p.z, 0, p.z - r[3]));
+  return { sets, spots, things, ducks, start: new THREE.Vector3(-44, 0, 70.5), facing: 0, near: (p) => { let best: SetName = only[0]!, least = Infinity; for (const s of [...only].reverse()) for (const r of PLAN[s].ground) { const d = off(r, p); if (d < least) { least = d; best = s; } } return best; } };
+}
