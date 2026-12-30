@@ -218,6 +218,8 @@ declare module '../contract.ts' {
 /** Good company for streets, stations and stands. */
 const CIVIL = ['man_denim_jacket', 'woman_cardigan', 'man_balding', 'woman_pink_blouse', 'man_grey_jacket', 'woman_long_hair', 'man_beige_sweater', 'woman_blue_blouse', 'man_checked_shirt', 'grandfather', 'woman_short_blond', 'man_diamond_sweater', 'man_track_jacket', 'woman_brown_jacket', 'man_afro', 'man_blue_shirt', 'woman_red_blazer', 'man_hoodie', 'man_red_top', 'man_dark_shirt', 'woman_long_cardigan', 'man_sports_jacket', 'teen_boy_striped', 'teen_girl_hoodie', 'man_black_suit', 'woman_navy_suit', 'woman_skirt_suit', 'man_white_shirt'];
 const PACKS = ['motions_rocketbox', 'motions_100style', 'motions_cmu', 'motions_quaternius'];
+/** The recordings of the catalogue. A page has only those of them that its game may play, and packs of which none is left are not in it. */
+const MORE = ['motions_more_rocketbox', 'motions_more_100style', 'motions_more_cmu', 'motions_more_aist', 'motions_more_new'];
 /** Everybody in the world who is not the player: library people, crowds, and what they know of each other. */
 export class People implements PeoplePart, Hittable {
   readonly kind = 'person';
@@ -246,8 +248,10 @@ export class People implements PeoplePart, Hittable {
     g.engine.use?.('people in seats', { step: (dt: number) => { for (const p of this.all) p.along(dt); } }, 5.5); // vehicles move at 4, the world at 5, shots fall at 6
   }
 
-  private ready(where: string): void { if (this.clips.size) return; for (const p of PACKS) for (const c of this.assets.get<Clip[]>(p, 'motions', where)) this.clips.set(c.name, c); learnHanging(this.clip('m_idle_neutral_01', where)); }
-  clip(name: string, where: string): Clip { const c = this.clips.get(name); if (!c) fail(where, `the movement "${name}" is missing`, 'the library is incomplete: run ./setup again.'); return c; }
+  private ready(where: string): void { if (this.clips.size) return; for (const p of [...PACKS, ...MORE.filter((m) => this.assets.has(m))]) for (const c of this.assets.get<Clip[]>(p, 'motions', where)) this.clips.set(c.name, c); learnHanging(this.clip('m_idle_neutral_01', where)); }
+  clip(name: string, where: string): Clip { const c = this.clips.get(name); if (!c) fail(where, `the recording "${name}" is not here`, 'a finished page has only the movements whose names stand in the source of its game as plain strings: write them out, person.act(\'shake_hands\'), or in a list. If it is missing in the tools as well the library is incomplete: run ./setup again.'); this.played.add(name); return c; }
+  /** Every recording that somebody has moved by: the packer asks. @internal */
+  readonly played = new Set<string>();
 
   add(id: string, o: { at: Place; facing?: Facing | Target; name?: string; voice?: string; mood?: Mood; doing?: string; holds?: string; health?: number; seed?: string; signed?: boolean; like?: Person }): Person {
     const v = options('people.add', o, { at: 'point', facing: 'any?', name: 'string?', voice: 'string?', mood: ['calm|happy|angry|scared|sad|tired|hurt|drunk', 'calm'], doing: 'string?', holds: 'string?', health: ['positive', 100], seed: 'string?', signed: ['boolean', false], like: 'any?' }), proto = this.assets.get<Prototype>(id, 'person', 'people.add');

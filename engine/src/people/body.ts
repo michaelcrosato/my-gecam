@@ -55,9 +55,12 @@ const SOCKET: Record<string, [z: number[], y: number[], at: number[]]> = {
   flat: [[-1, 0, 0], [0, 0, 1], [-0.085, -0.036, 0.006]],
   hang: [[0, 0, 1], [1, 0, 0], [-0.085, -0.036, 0.006]], // suitcase, bucket, bag: hangs from the fingers
   box: [[-0.902, 0.192, 0.386], [0.251, -0.495, 0.832], [-0.085, -0.036, 0.006]], // one of two hands at the sides of a box and a little under it, the fingers forward
+  pen: [[-0.74, -0.58, 0.34], [0.1, 0.4, 0.91], [-0.148, -0.042, 0.022]], // between thumb and first fingers, its point ahead of them
+  stick: [[-0.12, 0.05, 0.99], [0, 1, -0.05], [-0.085, -0.036, 0.004]], // the hand on top of a handle that points forward
+  edge: [[-0.99, 0.05, 0.1], [0.05, 0.1, 0.99], [-0.12, -0.03, 0.012]], // the rim of a sheet between thumb and fingers
   palm: [[0, 0, 1], [0, 1, 0], [-0.079, -0.035, -0.004]], // the hand itself, seen from where vehicles/grip.ts lays a bar across it: there it stays on it, whatever the size of the body
 };
-const SOCKET_OF: Record<string, string> = { cup: 'flat', pistol: 'gun', long: 'gun', torch: 'tube', mic: 'tube', club: 'tube', radio: 'flat', camera: 'flat', ball: 'flat', carry: 'hang', palm: 'palm', box: 'box' };
+const SOCKET_OF: Record<string, string> = { cup: 'flat', pistol: 'gun', long: 'gun', torch: 'tube', mic: 'tube', club: 'tube', radio: 'flat', camera: 'flat', ball: 'flat', carry: 'hang', palm: 'palm', box: 'box', pole: 'tube', push: 'tube', umbrella: 'tube', stick: 'stick', pen: 'pen', sheet: 'edge' };
 function socket(kind: string, side: 'left' | 'right'): Matrix4 {
   const [z, y, at] = SOCKET[SOCKET_OF[kind] ?? 'flat'], f = side === 'left' ? -1 : 1, Z = [z[0] * f, z[1], z[2]], Y = [y[0] * f, y[1], y[2]], l = Math.hypot(...Z);
   for (let i = 0; i < 3; i++) Z[i] /= l;
@@ -66,9 +69,9 @@ function socket(kind: string, side: 'left' | 'right'): Matrix4 {
   return new Matrix4().set(X[0], Y[0], Z[0], at[0] * f, X[1], Y[1], Z[1], at[1], X[2], Y[2], Z[2], at[2], 0, 0, 0, 1);
 }
 /** Curl of the fingers around a thing, degrees per joint (near, middle, far; the index finger apart). */
-const CURL: Record<string, [number, number, number, number, number, number]> = { gun: [62, 75, 45, 30, 50, 22], tube: [66, 80, 48, 60, 76, 44], flat: [46, 58, 34, 40, 52, 30], fist: [80, 95, 60, 80, 95, 60], point: [70, 85, 50, 4, 6, 4], open: [8, 10, 6, 4, 6, 4], rest: [20, 28, 16, 14, 22, 12], hook: [42, 52, 30, 34, 44, 24], palm: [10, 14, 8, 7, 11, 6], shake: [30, 34, 18, 20, 26, 12], pinch: [52, 60, 34, 42, 38, 18], thumb: [82, 96, 62, 82, 96, 62], knob: [38, 46, 26, 34, 42, 22] };
+const CURL: Record<string, [number, number, number, number, number, number]> = { gun: [62, 75, 45, 30, 50, 22], tube: [66, 80, 48, 60, 76, 44], flat: [46, 58, 34, 40, 52, 30], fist: [80, 95, 60, 80, 95, 60], point: [70, 85, 50, 4, 6, 4], open: [8, 10, 6, 4, 6, 4], rest: [20, 28, 16, 14, 22, 12], hook: [42, 52, 30, 34, 44, 24], palm: [10, 14, 8, 7, 11, 6], shake: [30, 34, 18, 20, 26, 12], pinch: [52, 60, 34, 42, 38, 18], thumb: [82, 96, 62, 82, 96, 62], knob: [38, 46, 26, 34, 42, 22], pen: [58, 66, 36, 44, 40, 20], stick: [52, 66, 38, 46, 60, 34], edge: [34, 40, 22, 28, 34, 18] };
 /** How far the thumb lies over the palm, radians: less than nothing stands it up. */
-const THUMBS: Record<string, number> = { open: 0.05, palm: 0.12, shake: -0.12, thumb: -0.55, pinch: 0.55 };
+const THUMBS: Record<string, number> = { open: 0.05, palm: 0.12, shake: -0.12, thumb: -0.55, pinch: 0.55, pen: 0.6, edge: 0.5 };
 /** Somebody or something that has a say in what the arms do: a gesture, a touch, a hand on a door. Set by the person, asked in every pose. */
 export interface Worker { /** Before the head turns to what it looks at: bends the trunk after a hand that cannot get there otherwise. */ lean?(b: Body, dt: number): void; /** After everything else that arms do. */ hands(b: Body, dt: number): void; /** Has this arm to itself. */ busy(side: 'left' | 'right'): boolean; readonly trunk?: readonly number[]; readonly head?: readonly number[]; readonly low?: number }
 
@@ -85,6 +88,8 @@ const CARRY: Record<string, { rest: Carry | null; ready: Carry; aim: Carry }> = 
   ball: { rest: null, ready: { at: [-0.22, -0.05, 0.28], yaw: 0, down: 0, both: false }, aim: { at: [-0.3, 0.26, -0.05], yaw: 0, down: 0, both: false } },
   cup: { rest: { at: [-0.15, -0.23, 0.24], yaw: 28, down: 2, both: false }, ready: { at: [-0.12, -0.12, 0.28], yaw: 24, down: 0, both: false }, aim: { at: [-0.12, -0.05, 0.32], yaw: 0, down: 0, both: false } }, // upright, or it would run out
   box: { rest: { at: [0, -0.37, 0.16], yaw: 0, down: 0, both: true }, ready: { at: [0, -0.2, 0.33], yaw: 0, down: 0, both: true }, aim: { at: [0, -0.15, 0.36], yaw: 0, down: 0, both: true } }, // before the belly in both arms, or held out to somebody; its size comes on top
+  sheet: { rest: { at: [-0.2, -0.1, 0.36], yaw: 0, down: -32, both: true }, ready: { at: [-0.2, -0.02, 0.4], yaw: 0, down: -20, both: true }, aim: { at: [-0.2, -0.02, 0.4], yaw: 0, down: -20, both: true } }, // open before him in both hands, tilted towards his eyes
+  umbrella: { rest: { at: [-0.12, -0.12, 0.24], yaw: 0, down: -84, both: false }, ready: { at: [-0.12, -0.05, 0.26], yaw: 0, down: -84, both: false }, aim: { at: [-0.12, -0.05, 0.26], yaw: 0, down: -84, both: false } }, // upright, over his head
   carry: { rest: null, ready: { at: [-0.05, -0.18, 0.32], yaw: 0, down: 0, both: true }, aim: { at: [-0.05, -0.1, 0.36], yaw: 0, down: 0, both: true } },
 };
 
@@ -687,11 +692,11 @@ export class Body {
     }
     if (this.reload >= 0 && !this.held[other]) { this.fetch(this.reload, M1, main.kind === 'long', bx, by, bz, cy, mirrored, vx); const hx = vx.x, hy = vx.y, hz = vx.z, j = J[other + 'Hand'], up = J[other + 'UpperArm'] * 3, f = other === 'left' ? 1 : -1; frame(e4, [Math.sin(cy) * 0.5 - f * 0.45 * Math.cos(cy), this.reload > 0.3 && this.reload < 0.6 ? -0.9 : 0.35, Math.cos(cy) * 0.6], [0, 0.4, -0.6], f); mixTo(sk, j, e4, 0.8); sk.reach(J[other + 'UpperArm'], J[other + 'LowerArm'], j, hx, hy - 0.02, hz - 0.03, sk.P[up] + f * 0.3, sk.P[up + 1] - 0.5, sk.P[up + 2] - 0.1, 0.9); this.curl(other, 'flat', 1); return; }
     if (this.bothW > 0.02 && !this.held[other]) {
-      if (main.size) { M2.copy(M1).multiply(M3.makeTranslation((main.size.x / this.scale[0]) * mirrored, 0, 0)); this.handTo(other, M2, 'box', this.bothW * this.carryW, true); }
+      if (main.kind === 'sheet' && main.grip2) { M2.copy(M1).multiply(M3.copy(main.grip).invert()).multiply(main.grip2); this.handTo(other, M2, 'sheet', this.bothW * this.carryW, true); } else if (main.size) { M2.copy(M1).multiply(M3.makeTranslation((main.size.x / this.scale[0]) * mirrored, 0, 0)); this.handTo(other, M2, 'box', this.bothW * this.carryW, true); }
       else if (main.grip2 || main.kind === 'long') { if (this.filming === 'chest' && main.kind === 'long') M1.multiply(M3.makeTranslation(0, -0.02, -0.15)); /* the hand at the magazine: stretched to the fore-end the arm would hide the picture */ if (main.grip2) M2.copy(M1).multiply(M3.copy(main.grip).invert()).multiply(main.grip2); else M2.copy(M1).multiply(M3.makeTranslation(0, 0.025, 0.34)); this.handTo(other, M2, main.kind === 'pistol' ? 'pistol' : 'support', this.bothW * this.carryW, true); }
       else if (kind === 'pistol') { M2.copy(M1).multiply(M3.makeTranslation(0.022 * mirrored, -0.028, 0.012)); this.handTo(other, M2, 'pistol', this.bothW * this.carryW, true); }
       else return this.place();
-      this.curl(other, kind === 'camera' || kind === 'box' ? 'flat' : 'gun', this.bothW);
+      this.curl(other, kind === 'camera' || kind === 'box' ? 'flat' : kind === 'sheet' ? 'edge' : 'gun', this.bothW);
     }
     this.place();
   }

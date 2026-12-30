@@ -1,6 +1,6 @@
 // The catalogue of movements for the command line: search in everyday words, what is known about each, the page of all of them. The records are in engine/src/people/moves/; what can be measured is read out of the recordings.
 import fs from 'node:fs'; import path from 'node:path'; import zlib from 'node:zlib';
-import { MOVES, SETS } from '../../engine/src/people/moves/index.ts'; import { nearest } from '../../engine/src/core/errors.ts'; import { LIBRARY } from './library.mjs';
+import { MOVES, SETS } from '../../engine/src/people/moves/index.ts'; import { nearest } from '../../engine/src/core/errors.ts'; import { LIBRARY, quoted } from './library.mjs'; import { join } from './clips.mjs';
 export { MOVES, SETS };
 
 let packs = null;
@@ -63,4 +63,15 @@ export function card(name) {
 /** All of them, by set, a line each: `./gecam help moves`. */
 export function page() {
   const n = Object.keys(MOVES).length, out = []; for (const [s, about] of Object.entries(SETS)) { const l = Object.entries(MOVES).filter(([, m]) => m.set === s); out.push(`\n**${s}** - ${about} (${l.length})`); for (const [name, m] of l) { const q = measured(name); out.push(`${name}: ${m.about.split(': ')[0]}${m.needs ? ` [${m.needs.replaceAll(' ', '+')}]` : ''}${m.code && (m.order || m.gait) ? ` ${m.code.replace(/^yield /, '')}` : ''}`); void q; } } return { n, text: out.join('\n') };
+}
+
+// ---------------------------------------------------------------------------------------------- what a page takes along
+/** The recordings a game may play besides those that every page has: of each movement whose name stands in its source as a plain string, as for things of the library; and those the test run has seen. A source that takes the whole list, `MOVES`, gets all. */
+export function playedBy(gameDir, noted = []) {
+  const { text, words: said } = quoted(gameDir), all = /\bMOVES\b/.test(text.replace(/\/\/[^\n]*/g, '')), out = new Set(noted), add = (name) => { const m = MOVES[name]; if (!m) return; for (const c of [m.m, m.f, ...(m.then ?? []), m.duet?.m, m.duet?.f]) if (c) out.add(c); if (m.duet?.then) add(m.duet.then); };
+  for (const name of Object.keys(MOVES)) if (all || said.has(name) || said.has(`act:${name}`) || (MOVES[name].gait && said.has(MOVES[name].gait)) || MOVES[name].always) add(name); return out;
+}
+/** A pack of recordings with only some of them in it; null when none is left. */
+export function trimmed(packed, keep) {
+  const raw = zlib.inflateRawSync(packed), v = new DataView(raw.buffer, raw.byteOffset, raw.byteLength), n = v.getUint32(0, true), list = []; let o = 4; for (let i = 0; i < n; i++) { const h = v.getUint32(o, true), head = JSON.parse(raw.subarray(o + 4, o + 4 + h).toString()); o += 4 + h; const d = v.getUint32(o, true); if (keep.has(head.name)) list.push({ head, data: raw.subarray(o + 4, o + 4 + d) }); o += 4 + d; } return list.length ? zlib.deflateRawSync(join(list), { level: 9 }) : null;
 }

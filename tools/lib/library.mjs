@@ -10,6 +10,7 @@ export function loadIndex(gameDir) {
   const dir = path.join(LIBRARY, 'index'), items = {}, clashes = [];
   for (const f of fs.existsSync(dir) ? fs.readdirSync(dir).filter((x) => x.endsWith('.json')).sort() : []) for (const [id, it] of Object.entries(JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')))) { if (items[id]) { clashes.push(`"${id}" is a ${items[id].kind} and a ${it.kind} (${f})`); continue; } items[id] = { id, ...it }; }
   if (clashes.length) console.error(`library: two things share a name, the first one wins: ${clashes.join('; ')}`);
+  const more = Object.keys(items).filter((id) => items[id].more); if (more.length) for (const it of Object.values(items)) if (it.kind === 'person') it.needs = [...(it.needs ?? []), ...more]; // the recordings of the catalogue: a finished page takes along only those it may play (`playedBy` in moves.mjs)
   const own = gameDir && path.join(gameDir, 'assets/index.json');
   if (own && fs.existsSync(own)) for (const [id, it] of Object.entries(JSON.parse(fs.readFileSync(own, 'utf8')))) items[id] = { id, ...it, files: Object.fromEntries(Object.entries(it.files).map(([k, v]) => [k, '@game/' + v])) };
   const said = gameDir && path.join(gameDir, 'voices/index.json');
@@ -28,6 +29,8 @@ const strings = (text) => [...text.matchAll(/(['"`])((?:\\.|(?!\1)[^\\\n])*)\1/g
 /** The code of a file as the bundler reads it, without comments, and each text in quotes of its own on its line: longer ones are taken apart where they have blanks. What does not compile the build itself will say. */
 const apart = (text) => { try { return createRequire(import.meta.url)('esbuild').transformSync(text, { loader: 'ts', supported: { 'template-literal': false }, minifyWhitespace: true, legalComments: 'none', charset: 'utf8' }).code; } catch { return ''; } };
 const CIVILIANS = ['man_blue_shirt', 'man_denim_cap', 'woman_long_hair', 'woman_cardigan', 'man_balding', 'woman_pink_blouse'];
+/** Every plain word or text in quotes that a game's sources have, read as they stand and as code. */
+export function quoted(gameDir) { const all = sources(gameDir).map((f) => fs.readFileSync(f, 'utf8')), text = all.join('\n'); return { text, words: new Set([text, bare(text), ...all.map(apart)].flatMap(strings)) }; }
 /** Ids a game mentions: every plain string that is an id, and every generator it calls (g.place.forest -> "place:forest"). */
 export function mentioned(gameDir, items) {
   const all = sources(gameDir).map((f) => fs.readFileSync(f, 'utf8')), text = all.join('\n'), ids = new Set();

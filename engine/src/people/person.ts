@@ -24,6 +24,7 @@ import { Pair } from './duet.ts';
 import { Gesture } from './keys.ts';
 import { ORDERS } from './orders.ts';
 import { Passage } from './passage.ts';
+import { OnPole } from './pole.ts';
 import { Touching } from './touching.ts';
 import { hold as holdAt, type Hold } from './touch.ts';
 import type { People } from './index.ts';
@@ -45,7 +46,7 @@ const BIKE: [number, number, number] = [0, 1.14, 0.03];
 /** Something a person is doing until it is over or something else takes its place. */
 class Task implements Done { done = false; end(): void { this.done = true; } }
 interface Trip extends Task { goal: () => Vector3; near: number; speed: number; way: Vector3[]; aim: Vector3; /** Height from which the way was planned. */ from: number; replan: number; keep: boolean; stuck: number; /** Steps back for this long after getting nowhere, and how often that has happened. */ back: number; tries: number; bx: number; bz: number; /** Shuts the doors behind him. */ shuts?: boolean }
-interface Deed extends Task { name: string; layer: Layer; left: number; stays: boolean; upper: boolean; then: Clip | null; travels: boolean; root: [number, number, number]; up: number; hide: Object3D | null; /** Begun by a player's hands: see `acts`. */ own?: boolean; /** Set by hand instead of recorded; hands that touch something; what he has been given for it, and in which hand; and what is taken up or laid down when. */ gesture?: Gesture; touching?: Touching; lent?: { o: Object3D; hand: 'left' | 'right' }; act?: Act; at?: { hold: (out: Hold) => boolean; o: Object3D | null }; moved?: boolean }
+interface Deed extends Task { name: string; layer: Layer; left: number; stays: boolean; upper: boolean; then: Clip | null; travels: boolean; root: [number, number, number]; up: number; hide: Object3D | null; /** Begun by a player's hands: see `acts`. */ own?: boolean; /** Set by hand instead of recorded; hands that touch something; what he has been given for it, and in which hand; and what is taken up or laid down when. */ gesture?: Gesture; touching?: Touching; lent?: { o: Object3D; hand: 'left' | 'right' }; pole?: OnPole; act?: Act; at?: { hold: (out: Hold) => boolean; o: Object3D | null }; moved?: boolean }
 const isPlace = (x: any): x is Place => Array.isArray(x) || x instanceof Vector3;
 /** Whoever does this lies on the ground. */
 const LIES = /^(lie|sleep|prone|fall|wounded)$/;
@@ -285,6 +286,7 @@ export class Person implements Contract {
     const d = Object.assign(new Task(), { name, layer, left: v.seconds ?? (keeps ? Infinity : (until - from) / v.speed / (a.speed ?? 1)), stays: !!a.stays, upper, then, travels: !!a.travels && clip.travels, root: [0, 0, 0] as [number, number, number], up: a.up ?? 0, hide: null, act: a }) as Deed; void still;
     if (d.travels) { clip.root(from, this.body.proto.hip, rt); d.root = [rt[0], rt[1], rt[2]]; }
     if (keys) this.body.workers.push((d.gesture = new Gesture(keys, { stays: !!(a.stays || loop), speed: v.speed * (a.speed ?? 1) }))); this.lend(d, a, v); if (a.touches || a.takes || a.lays) { const place = this.arrived; if (place) d.at = place; if (a.touches) this.body.workers.push((d.touching = new Touching(layer, a.touches, null, place ? (_side, out) => place.hold(out) : null))); }
+    if (a.pole) { const h = this.body.held[a.hand ?? 'right'] ?? this.body.held.right ?? this.body.held.left; if (h) this.body.workers.push((d.pole = new OnPole(this.body, h))); }
     this.body.handsUp = a.up ?? 0; if (a.mood) this.mood = a.mood as Mood; this.showing(a);
     if (upper) this.over = d; else { this.deed = d; this.idle = null; if (/^sit/.test(name)) { const y = this.object.rotation.y; this.body.seat = this.seatHeight(this.position.x - Math.sin(y) * 0.46, this.position.z - Math.cos(y) * 0.46); } }
     if (a.stays && (loop || a.up)) { d.done = false; const settle = 0.7; this.g.after(settle, () => d.end()); }
@@ -298,7 +300,7 @@ export class Person implements Contract {
     const what = v.thing ?? a.thing, hand = v.hand ?? a.hand ?? 'right'; if (!what || this.driven || this.holding(hand) || (typeof what === 'string' && !(what in SMALL) && !(this.g as any).assets?.has?.(what))) return; this.hold(what, hand); d.lent = { o: this.holding(hand)!, hand };
   }
   /** The hands of a movement let go, and what he was given for it is gone. */
-  private lets(d: Deed, quick = false): void { d.gesture?.leave(quick); d.touching?.leave(); const l = d.lent; if (l) { d.lent = undefined; this.g.after(d.gesture && !quick ? 0.25 : 0.05, () => { if (this.holding(l.hand) === l.o) this.hold(null, l.hand); }); } }
+  private lets(d: Deed, quick = false): void { d.gesture?.leave(quick); d.touching?.leave(); if (d.pole) d.pole.want = 0; const l = d.lent; if (l) { d.lent = undefined; this.g.after(d.gesture && !quick ? 0.25 : 0.05, () => { if (this.holding(l.hand) === l.o) this.hold(null, l.hand); }); } }
   /** Ends what only the arms do. */
   private ends(d: Deed, seconds?: number): void { this.body.fadeOut(d.layer, seconds); this.lets(d); d.end(); if (this.over === d) this.over = null; }
 
@@ -444,6 +446,7 @@ export class Person implements Contract {
     o.updateMatrixWorld(true);
     const at = (n: string): Matrix4 | null => { const e = o.getObjectByName(n); return e ? new Matrix4().copy(o.matrixWorld).invert().multiply(e.matrixWorld) : null; }, unit = (m: Matrix4 | null): Matrix4 | null => { if (!m) return null; const p = new Vector3().setFromMatrixPosition(m), r = new Matrix4().extractRotation(m); return r.setPosition(p.multiply(o.scale)); };
     let grip = unit(at('grip')); let size: Vector3 | undefined; if (!grip && kind === 'carry' && BOXY.test(o.name) && !this.body.held[hand === 'right' ? 'left' : 'right']) { const b = boxOf(o, hand); if (b) { ({ grip, size } = b); kind = 'box'; } } if (!grip && kind === 'carry') { grip = handle(o); if (!grip) kind = 'flat'; } // no grip of its own: hangs from the fingers by the middle of its top; flat things lie in the hand
+    const thumbs = o.userData.handling?.thumbs as readonly number[] | undefined; if (grip && kind === 'pole' && (thumbs?.[0] ?? 1) < 0) grip.multiply(new Matrix4().makeRotationY(Math.PI)); // the thumb points away from where it works
     this.body.hold(hand, { object: o, kind, hand, grip: grip ?? (foot ? new Matrix4().makeTranslation(foot) : new Matrix4()), grip2: unit(at('grip2')), size } satisfies Held); if (this.g.time < 0.2) { this.body.quick = 4; this.moved(); }
   }
   /** What lay or stood there is in his hand now: it falls no further, and nothing solid of it stays behind. */

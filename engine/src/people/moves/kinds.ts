@@ -75,6 +75,7 @@ export interface Act {
   /** Is in his hand meanwhile, if that one is empty: he gets it when he begins and it is gone when he is done. An id of the library or of small.ts. */
   thing?: string; hand?: Side;
   touches?: readonly Touch[];
+  /** What he holds is a long handle, and both hands are on it as in the recording: broom, shovel, axe. `hand` is the one nearer to where it works. */ pole?: boolean;
   /** At this second what it is done at goes into his hand (`hand`, or the right one); or what he holds is laid down there. */
   takes?: number; lays?: number;
   keys?: Keys;
@@ -102,6 +103,7 @@ export interface Move extends Act {
   /** Has a call of its own (goTo, follow, ride ...): `code` says which. `act(name)` finds its way there as well. */
   order?: boolean;
   /** For one sex only, or for creatures. */ who?: 'm' | 'f' | 'creature';
+  /** The engine plays it by itself: every page takes it along. */ always?: boolean;
   /** Not to be seen in BACKLOT, and why. */
   none?: string;
 }
