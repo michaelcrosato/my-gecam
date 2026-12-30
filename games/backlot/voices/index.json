@@ -5,6 +5,7 @@
   "hidden": true,
   "always": true,
   "files": {
+   "man.calm.10zv6pgx58": "man.calm.10zv6pgx58.opus",
    "man.calm.11lpcfvvjf": "man.calm.11lpcfvvjf.opus",
    "man.calm.126pkyk7ko": "man.calm.126pkyk7ko.opus",
    "man.calm.12p7ci7s1d": "man.calm.12p7ci7s1d.opus",
@@ -218,6 +219,7 @@
    "man_latino.loud.1ciyvng9b0": "man_latino.loud.1ciyvng9b0.opus",
    "man_latino.loud.f6n9no18o": "man_latino.loud.f6n9no18o.opus",
    "man_russian.calm.112cabw7gg": "man_russian.calm.112cabw7gg.opus",
+   "man_russian.calm.1irwmmb7g7": "man_russian.calm.1irwmmb7g7.opus",
    "man_russian.calm.1ljwwv4oty": "man_russian.calm.1ljwwv4oty.opus",
    "man_russian.calm.1wan9rbmj7": "man_russian.calm.1wan9rbmj7.opus",
    "man_russian.calm.c8aofg7g2": "man_russian.calm.c8aofg7g2.opus",
@@ -388,6 +390,7 @@
    "woman_reporter.calm.xkqxt1x1b": "woman_reporter.calm.xkqxt1x1b.opus",
    "woman_reporter.calm.yhao9iuks": "woman_reporter.calm.yhao9iuks.opus",
    "woman_warm.calm.102ufdxj7d": "woman_warm.calm.102ufdxj7d.opus",
+   "woman_warm.calm.10vwmug0h6": "woman_warm.calm.10vwmug0h6.opus",
    "woman_warm.calm.10zv6pgx58": "woman_warm.calm.10zv6pgx58.opus",
    "woman_warm.calm.15oede7x8b": "woman_warm.calm.15oede7x8b.opus",
    "woman_warm.calm.16zy9l463c": "woman_warm.calm.16zy9l463c.opus",
@@ -426,11 +429,13 @@
    "woman_warm.calm.9e319g4ue": "woman_warm.calm.9e319g4ue.opus",
    "woman_warm.calm.e67wa97fp": "woman_warm.calm.e67wa97fp.opus",
    "woman_warm.calm.epog7cuj8": "woman_warm.calm.epog7cuj8.opus",
+   "woman_warm.calm.f1uktkpji": "woman_warm.calm.f1uktkpji.opus",
    "woman_warm.calm.fgb5zfscj": "woman_warm.calm.fgb5zfscj.opus",
    "woman_warm.calm.frbnou3m6": "woman_warm.calm.frbnou3m6.opus",
    "woman_warm.calm.fwzamw7co": "woman_warm.calm.fwzamw7co.opus",
    "woman_warm.calm.g4d748802": "woman_warm.calm.g4d748802.opus",
    "woman_warm.calm.gd85u5z4r": "woman_warm.calm.gd85u5z4r.opus",
+   "woman_warm.calm.gkbjst4mb": "woman_warm.calm.gkbjst4mb.opus",
    "woman_warm.calm.gr2syabwe": "woman_warm.calm.gr2syabwe.opus",
    "woman_warm.calm.iubz87bbf": "woman_warm.calm.iubz87bbf.opus",
    "woman_warm.calm.l34bp3jfz": "woman_warm.calm.l34bp3jfz.opus",
@@ -475,6 +480,7 @@
    "woman_young.calm.1kr7zkjib9": "woman_young.calm.1kr7zkjib9.opus",
    "woman_young.calm.1lsccuyxfo": "woman_young.calm.1lsccuyxfo.opus",
    "woman_young.calm.1mgungztj5": "woman_young.calm.1mgungztj5.opus",
+   "woman_young.calm.1modd7o03u": "woman_young.calm.1modd7o03u.opus",
    "woman_young.calm.1obem0dqwb": "woman_young.calm.1obem0dqwb.opus",
    "woman_young.calm.1ppivy8tla": "woman_young.calm.1ppivy8tla.opus",
    "woman_young.calm.1qjcxsimjm": "woman_young.calm.1qjcxsimjm.opus",
@@ -492,6 +498,7 @@
    "woman_young.calm.5go8b1okj": "woman_young.calm.5go8b1okj.opus",
    "woman_young.calm.aqaxoqate": "woman_young.calm.aqaxoqate.opus",
    "woman_young.calm.cc50vfdf5": "woman_young.calm.cc50vfdf5.opus",
+   "woman_young.calm.d6zpmsnpi": "woman_young.calm.d6zpmsnpi.opus",
    "woman_young.calm.fekymz5uh": "woman_young.calm.fekymz5uh.opus",
    "woman_young.calm.k0eezyd54": "woman_young.calm.k0eezyd54.opus",
    "woman_young.calm.k1pwryu7k": "woman_young.calm.k1pwryu7k.opus",
@@ -505,6 +512,7 @@
    "woman_young.calm.q8ubq5lvl": "woman_young.calm.q8ubq5lvl.opus",
    "woman_young.calm.rd4sgq1rq": "woman_young.calm.rd4sgq1rq.opus",
    "woman_young.calm.szvqezij1": "woman_young.calm.szvqezij1.opus",
+   "woman_young.calm.t5lm6rskr": "woman_young.calm.t5lm6rskr.opus",
    "woman_young.calm.u5nfog3pk": "woman_young.calm.u5nfog3pk.opus",
    "woman_young.calm.umyiuexgw": "woman_young.calm.umyiuexgw.opus",
    "woman_young.calm.uuh079ifz": "woman_young.calm.uuh079ifz.opus",
@@ -541,6 +549,12 @@
    "woman_young.scared.ts31au8ny": "woman_young.scared.ts31au8ny.opus"
   },
   "data": {
+   "man.calm.10zv6pgx58": {
+    "voice": "man",
+    "how": "calm",
+    "text": "Hey!",
+    "seconds": 0.5
+   },
    "man.calm.11lpcfvvjf": {
     "voice": "man",
     "how": "calm",
@@ -1871,6 +1885,12 @@
     "text": "The duck is mine.",
     "seconds": 1.26
    },
+   "man_russian.calm.1irwmmb7g7": {
+    "voice": "man_russian",
+    "how": "calm",
+    "text": "Is it morning?",
+    "seconds": 0.95
+   },
    "man_russian.calm.1ljwwv4oty": {
     "voice": "man_russian",
     "how": "calm",
@@ -2895,6 +2915,12 @@
     "text": "No, you.",
     "seconds": 1.1
    },
+   "woman_warm.calm.10vwmug0h6": {
+    "voice": "woman_warm",
+    "how": "calm",
+    "text": "What does he want?",
+    "seconds": 1.19
+   },
    "woman_warm.calm.10zv6pgx58": {
     "voice": "woman_warm",
     "how": "calm",
@@ -3123,6 +3149,12 @@
     "text": "Lovely. The piano goes too.",
     "seconds": 2.19
    },
+   "woman_warm.calm.f1uktkpji": {
+    "voice": "woman_warm",
+    "how": "calm",
+    "text": "Who was that?",
+    "seconds": 0.94
+   },
    "woman_warm.calm.fgb5zfscj": {
     "voice": "woman_warm",
     "how": "calm",
@@ -3152,6 +3184,12 @@
     "how": "calm",
     "text": "It says \"climbs\" in the script.",
     "seconds": 1.75
+   },
+   "woman_warm.calm.gkbjst4mb": {
+    "voice": "woman_warm",
+    "how": "calm",
+    "text": "Shoes off!",
+    "seconds": 0.85
    },
    "woman_warm.calm.gr2syabwe": {
     "voice": "woman_warm",
@@ -3417,6 +3455,12 @@
     "text": "Toes!",
     "seconds": 0.68
    },
+   "woman_young.calm.1modd7o03u": {
+    "voice": "woman_young",
+    "how": "calm",
+    "text": "He sells doors.",
+    "seconds": 0.99
+   },
    "woman_young.calm.1obem0dqwb": {
     "voice": "woman_young",
     "how": "calm",
@@ -3519,6 +3563,12 @@
     "text": "Not much.",
     "seconds": 0.77
    },
+   "woman_young.calm.d6zpmsnpi": {
+    "voice": "woman_young",
+    "how": "calm",
+    "text": "He's waving.",
+    "seconds": 0.81
+   },
    "woman_young.calm.fekymz5uh": {
     "voice": "woman_young",
     "how": "calm",
@@ -3596,6 +3646,12 @@
     "how": "calm",
     "text": "Not that sad.",
     "seconds": 0.94
+   },
+   "woman_young.calm.t5lm6rskr": {
+    "voice": "woman_young",
+    "how": "calm",
+    "text": "It is Tuesday.",
+    "seconds": 1.14
    },
    "woman_young.calm.u5nfog3pk": {
     "voice": "woman_young",
@@ -3802,7 +3858,7 @@
     "seconds": 1.28
    }
   },
-  "bytes": 2270048,
+  "bytes": 2294653,
   "licence": "CC0-1.0",
   "author": "rendered for this game with designed voices",
   "source": "tools/lib/voices.mjs"

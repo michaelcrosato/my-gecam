@@ -91,6 +91,7 @@ export interface Duet {
   /** Seconds in which those who sit already go over into it, for a recording that begins calmly; else a third of one. */ readonly soft?: number;
   /** What it is done at (`{ on: chair }`): at that second the first (a) or the other one (b) sits on it, or it stands between them (mid). */ readonly on?: readonly [who: 'a' | 'b' | 'mid', at: number];
   /** He stays as he stands, for he knows of nothing: the first one goes to where he has to be, behind him or beside him. */ readonly keeps?: boolean;
+  /** He sits or lies there and goes on with what he does (he is asleep, he works) until this second; then he leaves off by himself and is awake. He has no recording of his own, only `keys`: what he feels of it, and what he does when he is awake. */ readonly wakes?: number;
   /** The taller of the two takes the part of the first one, whoever was told: to kiss somebody smaller one bends down, and nobody gets taller by leaning. */ readonly tall?: boolean;
   /** From when to when his lips are at a place on the first (`their left cheek`, `their right ear`, `their lips`): he bends down to it, or stretches. `own.lips`: those of the first on him. `short`: so many metres before it they stop. */ readonly lips?: readonly (readonly [from: number, to: number, on: string, short?: number])[];
   /** At this second what is in the glass of the first is in the face of the other. */ readonly wets?: number;

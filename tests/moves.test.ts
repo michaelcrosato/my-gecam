@@ -3,8 +3,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, test } from 'node:test';
+import { Box3, Matrix4, type Mesh, type Object3D, Vector3 } from 'three/webgpu';
 import { type Move, MOVES, SETS } from '../engine/src/people/moves/index.ts';
 import { searchMoves } from '../engine/src/people/moves/search.ts';
+import { J } from '../engine/src/people/rig.ts';
 import { SMALL } from '../engine/src/people/small.ts';
 import { check, ready } from '../tools/moves/check.ts';
 import { clips, lab, load, slab } from '../tools/moves/bench.ts';
@@ -53,5 +55,49 @@ describe('two of them', () => {
   });
   test('who gets up from a table stays on his feet', async () => {
     for (const name of ['leave_table', 'leave_table_right', 'stand_up']) { await ready([name]); let low = 9; const r = check(name, { watch: (t, people) => { const p = people[0]!; if (p.busy === 'stand') low = Math.min(low, p.joint('hips').getWorldPosition(p.position.clone()).y); } }); assert.equal(r.error, null); assert.ok(low < 9 && low > 0.8, `${name}: his hips are at ${low.toFixed(2)} m afterwards`); }
+  });
+});
+describe('what hangs from one hand', () => {
+  test('hangs with its handle up and beside the leg, though the model of a suitcase lies on its large side', async () => {
+    for (const [name, thing] of [['talk_one_handed', 'suitcase'], ['load_boot', 'suitcase_leather'], ['carry_suitcase', 'suitcase']] as const) {
+      await ready([name]); let n = 0, up = 0, along = 0; const v = new Vector3(), w = new Vector3(), r = check(name, { watch: (t, people) => { const p = people[0]!, h = p.body.held.right; if (!h || t < 1) return; assert.ok(h.object.name.includes(thing) || h.object.userData.id === thing, `${name}: he holds ${h.object.name}`); h.object.updateWorldMatrix(true, false); const m = new Matrix4().multiplyMatrices(h.object.matrixWorld, h.grip), e = m.elements, at = (j: string): Vector3 => new Vector3().setFromMatrixPosition((p.body as any).bones[J[j]!].matrixWorld);
+        v.subVectors(at('leftUpperLeg'), at('rightUpperLeg')).setY(0).normalize(); w.set(e[8]!, 0, e[10]!).normalize(); n++; up += new Vector3(e[4]!, e[5]!, e[6]!).normalize().y; along += 1 - Math.abs(v.dot(w)); } });
+      assert.equal(r.error, null); assert.ok(n > 60, `${name}: seen ${n} times`); assert.ok(up / n > 0.93, `${name}: its handle is up by ${(up / n).toFixed(2)}`); assert.ok(along / n > 0.75, `${name}: it is beside his leg by ${(along / n).toFixed(2)}`);
+    }
+  });
+  test('goes round him into both hands, not through his hip', async () => {
+    await ready(['load_boot']); let deep = 0, when = 0; const box = new Box3(), one = new Box3(), inv = new Matrix4(), m = new Matrix4(), v = new Vector3(); let thing: Object3D | null = null, done = false;
+    check('load_boot', { watch: (t, people) => { const p = people[0]!, h = p.holding('right'); if (h && !thing) { thing = h; h.updateWorldMatrix(true, true); inv.copy(h.matrixWorld).invert(); h.traverse((o) => { const g = (o as Mesh).geometry; if (!g) return; g.computeBoundingBox(); box.union(one.copy(g.boundingBox!).applyMatrix4(m.multiplyMatrices(inv, o.matrixWorld))); }); } if (!thing || done || h) return; if (p.busy !== 'load_boot') { done = t > 9; return; } thing.updateWorldMatrix(true, false); inv.copy(thing.matrixWorld).invert(); const bone = (j: string): Vector3 => new Vector3().setFromMatrixPosition((p.body as any).bones[J[j]!].matrixWorld);
+      for (const [a, b] of [['hips', 'chest'], ['rightUpperLeg', 'rightLowerLeg'], ['leftUpperLeg', 'leftLowerLeg']] as const) for (let i = 0; i <= 4; i++) { v.lerpVectors(bone(a), bone(b), i / 4).applyMatrix4(inv); const k = Math.min(v.x - box.min.x, box.max.x - v.x, v.y - box.min.y, box.max.y - v.y, v.z - box.min.z, box.max.z - v.z); if (k > deep) { deep = k; when = t; } } } });
+    assert.ok(thing, 'he had it in his hand'); assert.ok(deep < 0.015, `the middle of his body is ${(deep * 100).toFixed(1)} cm deep in it at ${when.toFixed(2)} s`);
+  });
+});
+/** Plays a line of code of my own, as if it were that of a movement. */
+const plays = (name: string, code: string, watch: (t: number, people: any[], env: Record<string, any>) => void): ReturnType<typeof check> => { const m = MOVES[name] as { code?: string }, was = m.code; m.code = code; try { return check(name, { most: 45, watch }); } finally { m.code = was; } };
+const boneOf = (p: any, j: string): Vector3 => new Vector3().setFromMatrixPosition(p.body.bones[J[j]!].matrixWorld), leans = (p: any): number => { const h = boneOf(p, 'hips'), c = boneOf(p, 'neck'); return (Math.atan2(Math.hypot(c.x - h.x, c.z - h.z), c.y - h.y) * 180) / Math.PI; };
+describe('somebody who sleeps', () => {
+  test('sleeps on until he is shaken, and is awake then where he sat or lay', async () => {
+    for (const [name, code, low, high] of [['wake_sleeper', "yield joe.sit(chair); yield 0.3; joe.act('asleep_in_chair'); yield 4; yield june.act('wake_sleeper', { with: joe }); yield 1", 0.3, 0.75], ['wake_sleeper', "yield joe.act('sit_table'); yield 0.3; joe.act('asleep_at_table'); yield 4.5; yield june.act('wake_sleeper', { with: joe }); yield 1", 0.3, 0.75], ['wake_lying', "joe.act('sleep', { on: bed }); yield 12; yield june.act('wake_lying', { with: joe }); yield 1", 0.35, 0.9], ['wake_lying', "yield joe.act('asleep_on_ground'); yield 3; yield june.act('wake_lying', { with: joe }); yield 1", 0.02, 0.3]] as const) {
+      await ready([name, 'asleep_in_chair', 'asleep_at_table', 'sleep', 'asleep_on_ground', 'lie_bed']); let near = 9, slept = 0, shut = 1, hips = 0; const r = plays(name, code, (_t, people) => { const [a, b] = people[0]!.body.face.shut > 0 || people[0]!.deed?.name?.includes('sleep') ? [people[1]!, people[0]!] : [people[1]!, people[0]!]; const d = Math.min(boneOf(a, 'rightHand').distanceTo(boneOf(b, 'rightUpperArm')), boneOf(a, 'rightHand').distanceTo(boneOf(b, 'leftUpperArm')), boneOf(a, 'leftHand').distanceTo(boneOf(b, 'leftUpperArm')), boneOf(a, 'leftHand').distanceTo(boneOf(b, 'rightUpperArm'))); near = Math.min(near, d); if (b.body.face.shut > 0.9) slept++; shut = b.body.face.shut; hips = boneOf(b, 'hips').y; });
+      assert.equal(r.error, null, code); assert.ok(slept > 60, `${code}: his eyes were shut for ${slept} steps`); assert.ok(near < 0.3, `${code}: her hand comes to ${near.toFixed(2)} m of his shoulder`); assert.ok(shut < 0.1, `${code}: awake, and his eyes are shut by ${shut.toFixed(2)}`); assert.ok(hips > low && hips < high, `${code}: his hips are at ${hips.toFixed(2)} m then`);
+    }
+  });
+});
+describe('somebody who sits at a table', () => {
+  test('is not pulled up through it: he gets up by himself, to the side; from a chair with room before it he is', async () => {
+    for (const name of ['help_up_seat', 'coax_up']) { await ready([name, 'sit_table', 'leave_table']); let inside = 0; const at = plays(name, `yield joe.act('sit_table'); void table; yield 1; yield june.act('${name}', { with: joe }); yield 3`, (_t, people, env) => { const p = people[0]!, o = env.table.position; if (p.busy === 'stand' && Math.abs(p.position.x - o.x) < 0.3 && Math.abs(p.position.z - o.z) < 0.2) inside++; }); assert.equal(at.error, null); assert.equal(at.played, false, `${name}: the recording was played through the table`); assert.equal(inside, 0, `${name}: he stands in the table`); const free = check(name); assert.equal(free.played, true, `${name}: from a chair it is played as ever`); }
+  });
+});
+describe('at a door', () => {
+  const other = "yield joe.goTo([0, -3.2]); yield 0.5; yield joe.act('close', { on: door }); yield 1; ";
+  test('nobody bows after a knob: opening and shutting, from both sides', async () => {
+    await ready(['open', 'close']); for (const [what, code] of [['pushes it open', "yield joe.act('open', { on: door }); yield 1"], ['draws it shut', "yield joe.act('open', { on: door }); yield 1; yield joe.goTo([0.3, 0.6]); yield 0.4; yield joe.act('close', { on: door }); yield 1"], ['draws it open', `${other}yield joe.act('open', { on: door }); yield 1`], ['pushes it shut', `${other}yield joe.act('open', { on: door }); yield 1; yield joe.goTo([0.5, -3.4]); yield joe.act('close', { on: door }); yield 1`]] as const) {
+      let most = 0, at = 0, amount = -1; const r = plays('open', code, (t, people, env) => { const l = leans(people[0]); if (l > most) { most = l; at = t; } amount = env.door.amount; }); assert.equal(r.error, null, what); assert.ok(most < 38, `${what}: he leans ${most.toFixed(0)} degrees at ${at.toFixed(1)} s`); assert.ok(what.endsWith('open') ? amount > 0.9 : amount < 0.02, `${what}: it stands open by ${amount.toFixed(2)}`);
+    }
+  });
+  test('who holds it open stands beside it, upright and out of the way, and shows the way with the other hand', async () => {
+    await ready(['hold_door', 'after_you']); let most = 0, hand = 0, free = 9, shows = 0; const r = plays('hold_door', "joe.act('hold_door', { on: door }); yield 5; globalThis.HOLDS = 1; joe.act('after_you'); yield 1.4; yield june.goTo([0.2, -4.2]); globalThis.HOLDS = 0; yield 0.2", (_t, people, env) => {
+      if (!(globalThis as any).HOLDS) return; const [p, q] = people as [any, any], w = p.body.workers.find((x: any) => x.constructor.name === 'OnHandle'); most = Math.max(most, leans(p)); hand = Math.max(hand, w ? boneOf(p, `${w.side}Hand`).distanceTo(w.grip.at) : 9); free = Math.min(free, p.position.distanceTo(q.position)); const o = boneOf(p, w?.side === 'left' ? 'rightHand' : 'leftHand'), s = boneOf(p, 'hips'); shows = Math.max(shows, Math.hypot(o.x - s.x, o.z - s.z)); assert.ok(env.door.amount > 0.85); });
+    assert.equal(r.error, null); assert.ok(most < 14, `he leans ${most.toFixed(0)} degrees`); assert.ok(hand < 0.16, `the hand that holds it is ${hand.toFixed(2)} m from the knob`); assert.ok(free > 0.55, `she squeezes past him at ${free.toFixed(2)} m`); assert.ok(shows > 0.4, `the free hand comes ${shows.toFixed(2)} m from him`);
   });
 });

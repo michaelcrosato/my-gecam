@@ -14,7 +14,7 @@ People are made of tens of thousands of soft points, lit, shadowed and filmed li
 generator: the library's cast of about seventy adults is invented, and one sentence with one command makes another. As on television, the tape hides
 their faces unless you say otherwise.
 
-They know 1199 movements, from knocking on a door to carrying something long up a staircase between two. An agent finds them in its own words, sees them, and uses them with a line of code:
+They know 1202 movements, from knocking on a door to carrying something long up a staircase between two. An agent finds them in its own words, sees them, and uses them with a line of code:
 
 ```
 ./gecam find somebody comforts a crying friend --kind move --look      # the best matches, each with its line of code, and film strips of them

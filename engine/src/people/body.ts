@@ -1,4 +1,4 @@
-import { Bone, Box3, DetachedBindMode, Group, Matrix4, Object3D, Quaternion, Skeleton, SkinnedMesh, Vector3 } from 'three/webgpu';
+import { Bone, Box3, type BufferGeometry, DetachedBindMode, Group, Matrix4, Object3D, Quaternion, Skeleton, SkinnedMesh, Vector3 } from 'three/webgpu';
 import type { Mood } from '../contract.ts';
 import type { Random } from '../core/random.ts';
 import { type Closed, FINGERS, type HandSkin, JOINTS as PHALANGES, THUMB } from '../vehicles/grip.ts';
@@ -915,10 +915,15 @@ export class Body {
   /** What hangs from the fingers (a suitcase, a bucket, a bag) goes on hanging while the arm swings, and comes a little after it. Not while he does something with it. */
   private hangs(dt: number): void {
     for (const s of SIDES) { const h = this.held[s]; if (!h || SOCKET_OF[h.kind] !== 'hang' || h.object.userData.works?.length || this.workers.some((o) => o.busy(s))) { this.plumb[s] = null; continue; } const b = this.bones[J[s + 'Hand']].matrixWorld.elements, m = this.fits(h), e = m.elements, p = socketOf(h.kind, h.hand).elements;
-      vA.set(e[4]!, e[5]!, e[6]!).normalize(); vB.set(b[1]!, b[5]!, b[9]!).normalize(); const lean = vA.angleTo(vB), k = 0.8 * (1 - smooth((lean - 1) / 0.6)); Q1.setFromUnitVectors(vA, vB); Q2.identity().slerp(Q1, k); // about its handle, back to where down is
+      vA.set(p[4]!, p[5]!, p[6]!).normalize(); /* its own grip says where up is: models of suitcases lie on their large side */ vB.set(b[1]!, b[5]!, b[9]!).normalize(); const lean = vA.angleTo(vB), k = 0.8 * (1 - smooth((lean - 1) / 0.6)); Q1.setFromUnitVectors(vA, vB); Q2.identity().slerp(Q1, k); // about its handle, back to where down is
+      if (this.long(h)) { const P = this.sk.P, l = J.leftUpperLeg * 3, r = J.rightUpperLeg * 3, sx = P[l]! - P[r]!, sz = P[l + 2]! - P[r + 2]!, o = this.root.matrixWorld.elements, x = o[8]! * sx - o[0]! * sz, z = o[10]! * sx - o[2]! * sz; vC.set(b[0]! * x + b[2]! * z, b[4]! * x + b[6]! * z, b[8]! * x + b[10]! * z); /* ahead of his hips, in the axes of the hand */ vA.set(p[8]!, p[9]!, p[10]!).applyQuaternion(Q2); vA.addScaledVector(vB, -vA.dot(vB)).normalize(); vC.addScaledVector(vB, -vC.dot(vB)).normalize(); if (vA.dot(vC) < 0) vA.negate(); const off = Math.atan2(vD.crossVectors(vA, vC).dot(vB), vA.dot(vC)), most = 0.12; if (Math.abs(off) > most) Q2.premultiply(Q1.setFromAxisAngle(vB, ((off - Math.sign(off) * most) * k) / 0.8)); } // what is long stays beside the leg however the arm turns: its near end would go through his thigh
       const was = this.plumb[s]; if (was && !this.fresh) Q2.slerp(was, Math.exp(-14 * dt)); this.plumb[s] = (was ?? new Quaternion()).copy(Q2); m.decompose(h.object.position, h.object.quaternion, vy); vC.set(p[12]!, p[13]!, p[14]!); h.object.position.sub(vC).applyQuaternion(Q2).add(vC); h.object.quaternion.premultiply(Q2); }
   }
   private readonly plumb: { left: Quaternion | null; right: Quaternion | null } = { left: null, right: null };
+  /** Whether it is as long as a suitcase along the leg of whoever has it in one hand. */
+  private long(h: Held): boolean {
+    let l = LONG.get(h.object); if (l === undefined) { const from = new Matrix4().copy(h.object.matrixWorld).multiply(h.grip).invert(), all = new Box3(), one = new Box3(), m = new Matrix4(); h.object.traverse((o) => { const g = (o as { geometry?: BufferGeometry }).geometry; if (!g?.attributes?.position) return; if (!g.boundingBox) g.computeBoundingBox(); all.union(one.copy(g.boundingBox!).applyMatrix4(m.multiplyMatrices(from, o.matrixWorld))); }); const x = all.max.x - all.min.x, z = all.max.z - all.min.z; LONG.set(h.object, (l = z > 0.42 && z > 1.4 * x)); } return l;
+  }
   /** Bone matrices for the graphics card, joints in the world for rays and for held things. */
   private write(): void {
     const { Q, P } = this.sk, I = this.proto.inverse, out = this.skeleton.now, W = this.root.children[0].matrixWorld; W.multiplyMatrices(this.root.matrixWorld, M1.makeScale(...this.scale)); const w = W.elements;
@@ -947,6 +952,7 @@ const SWING = ['leftUpperArm', 'rightUpperArm', 'leftLowerArm', 'rightLowerArm']
 const MOOD_POSE: Record<Mood, [number, number, number]> = { calm: [0, 0, 0], happy: [-0.03, -0.04, 0], angry: [0.06, 0.03, 0.02], scared: [0.07, 0.02, 0.09], sad: [0.09, 0.2, -0.02], tired: [0.12, 0.13, -0.04], hurt: [0.22, 0.12, 0.05], drunk: [0.05, 0.06, -0.02] };
 const TRUNK = [J.spine, J.chest, J.upperChest, J.neck, J.head], bends = new Float64Array(20);
 const vA = new Vector3(), vB = new Vector3(), vC = new Vector3(), vD = new Vector3(), vE = new Vector3();
+const LONG = new WeakMap<Object3D, boolean>();
 const e4 = new Float64Array(4), g4 = new Float64Array(4), h4 = new Float64Array(4), v3 = new Float64Array(3), M1 = new Matrix4(), M2 = new Matrix4(), M3 = new Matrix4(), M4 = new Matrix4(), M5 = new Matrix4(), M6 = new Matrix4(), Q1 = new Quaternion(), Q2 = new Quaternion(), vx = new Vector3(), vy = new Vector3(), vz = new Vector3(), v3b = new Vector3();
 const sockets = new Map<string, Matrix4>();
 export const socketOf = (kind: string, side: 'left' | 'right'): Matrix4 => { const k = kind + side; let m = sockets.get(k); if (!m) sockets.set(k, (m = socket(kind, side))); return m; };
