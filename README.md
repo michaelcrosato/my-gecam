@@ -14,6 +14,18 @@ People are made of tens of thousands of soft points, lit, shadowed and filmed li
 generator: the library's cast of about seventy adults is invented, and one sentence with one command makes another. As on television, the tape hides
 their faces unless you say otherwise.
 
+They know 1199 movements, from knocking on a door to carrying something long up a staircase between two. An agent finds them in its own words, sees them, and uses them with a line of code:
+
+```
+./gecam find somebody comforts a crying friend --kind move --look      # the best matches, each with its line of code, and film strips of them
+./gecam look --code "yield joe.act('knock', { on: door }); yield june.act('hug', { with: joe })"      # lines of your own, played on an empty stage in seconds
+```
+
+All of them can be seen in BACKLOT (`games/backlot`), the back lot of a film studio in 1993, where everybody is rehearsing: 180 places, some three hundred short stories, played again, slower, by somebody else or in
+another mood, as you wish. Walk up to them, or drive.
+
+![Moments from the back lot of a film studio](docs/img/backlot.jpg)
+
 What every game has without a line of its own: a title that plays itself, settings, a pause with sliders for whoever is still tuning, saves, clips, a
 controller held ten feet from a television, keyboard and mouse, and a phone held either way. With one line more, two to four play at one screen, and on
 [52in1.com](https://52in1.com) friends play side by side, against each other's ghosts, for a short challenge, or together in one world.
@@ -22,6 +34,11 @@ A fresh agent with nothing but the guide made this man from one sentence, and a 
 the road every morning (`games/interview`):
 
 ![Eight moments of a television report from 1991: a letter box, a farmer, a reporter with a microphone](docs/img/interview.jpg)
+
+Another one, who had never seen the engine, was asked for a bar shortly before closing time in 1991. It searched for two dozen movements in its own words, found nearly all of them at the first try, and had this evening for seven people after half an hour
+(`games/last-round`, the plainest example of a whole situation there is):
+
+![Six moments of a bar in 1991: a quarrel, somebody who is comforted, a bag that is given back, the last one is woken and taken home](docs/img/last-round.jpg)
 
 A whip pan, frame by frame. Nothing in these pictures is a filter:
 

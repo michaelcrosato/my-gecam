@@ -4,8 +4,10 @@ import type { Assets } from '../core/assets.ts';
 import { fail, options } from '../core/errors.ts';
 import { numbered } from '../core/link.ts';
 import { type Flat, type Prefab, registerLoaders, type Tile } from './load.ts';
+import { alive, benchFor, registerMade, says, shaped } from './made.ts';
+import { type Opening, Openings, type OpensOptions } from './opens.ts';
 import { StationSign } from './station.ts';
-registerLoaders();
+registerLoaders(); registerMade();
 
 /** Library models, many or one, and photographed flats. */
 export class Props implements PropsPart {
@@ -15,20 +17,31 @@ export class Props implements PropsPart {
   private flats = new Map<string, MeshStandardMaterial>();
   /** What the station has printed on its microphones. */
   private sign: StationSign | null = null;
-  constructor(g: Game) { this.g = g; this.assets = (g as any).assets; }
+  constructor(g: Game) { this.g = g; this.assets = (g as any).assets; benchFor(g); }
+
+  private doors: Openings | null = null;
+  /**
+   * Furniture that really opens: `const fridge = g.props.opens('fridge', { at: [2, -3], facing: 180 })`, then `fridge.open()`, `fridge.part('freezer').open(1.5, 0.4)`; a player gets a prompt, and people lay
+   * hands on it (`part` is a `Moving`). What there is: `./gecam help props`.
+   */
+  opens(kind: string, o: OpensOptions = {}): Opening { return (this.doors ??= new Openings(this.g, (id) => this.prefab(id, 'props.opens'))).add(kind, o); }
+  /** All of that kind there is in the world. */
+  get openings(): readonly Opening[] { return this.doors?.all ?? []; }
 
   /** The loaded model itself, for parts that place things their own way. */
-  prefab(id: string, where = 'props.add'): Prefab { return this.assets.get<Prefab>(id, 'model', where); }
+  prefab(id: string, where = 'props.add'): Prefab { return shaped(this.g, this.assets.get<Prefab>(id, 'model', where)); }
 
-  add(id: string, o: Collider & { at?: Place; facing?: Facing; scale?: number; tilt?: number; on?: Object3D; lit?: boolean } = {}): Object3D {
-    const v = options('props.add', o, { at: 'point?', facing: ['number|point', 180], scale: ['positive', 1], tilt: ['number', 0], on: 'object?', solid: ['any', undefined], surface: 'string?', moves: ['boolean', false], lit: 'boolean?' }), p = this.prefab(id);
+  add(id: string, o: Collider & { at?: Place; facing?: Facing; scale?: number; tilt?: number; on?: Object3D; lit?: boolean; words?: string } = {}): Object3D {
+    // What opens, by its name (`g.props.add('fridge')`), and names that mean something else (`guitar`: guitar_acoustic): see library/make/things.
+    const known = this.assets.source?.items?.[id]?.data as { as?: string; opens?: boolean } | undefined; if (id.startsWith('opens:')) return this.opens(id.slice(6), o as OpensOptions).object; if (known?.opens) { const { at, facing, on } = o; return this.opens(id, { ...(at ? { at } : {}), ...(facing !== undefined ? { facing } : {}), ...(on ? { on } : {}) }).object; } if (known?.as) return this.add(known.as, o);
+    const v = options('props.add', o, { at: 'point?', facing: ['number|point', 180], scale: ['positive', 1], tilt: ['number', 0], on: 'object?', solid: ['any', undefined], surface: 'string?', moves: ['boolean', false], lit: 'boolean?', words: 'string?' }), p = this.prefab(id); if (v.words !== undefined && !says(id)) fail('props.add', `"${id}" has no place for words`, 'words are painted on: protest_sign.');
     const c = p.scene.clone();
     c.name = id;
     c.scale.multiplyScalar(v.scale);
     c.rotation.z = (v.tilt * Math.PI) / 180;
     // It turns about the middle of its foot. What only leans a little sinks in on one side, as it should; what lies on its side or stands on edge would be half in the ground: it comes up until it rests on it.
     const up = Math.abs(v.tilt) > 20 ? -new Box3().setFromObject(c, true).min.y : 0;
-    this.signed(id, c);
+    this.signed(id, c); alive(this.g, id, c, v.words);
     // Lamps bring their own light: data.lamps = [{ at: [x, y, z] in the model, kind, lm, kelvin, ... }]. On after dark unless told otherwise.
     if (p.item.data?.lamps) c.userData.lamps = (p.item.data.lamps as any[]).map(({ at, look, ...q }) => { const l = this.g.light.lamp(q); l.position.fromArray(at); if (look) l.lookAt(new Vector3().fromArray(look)); l.on = v.lit ?? this.g.sky.night; c.add(l); return l; });
     // Small things block nobody's way; big ones do, by their real shape.
@@ -37,7 +50,7 @@ export class Props implements PropsPart {
       if (typeof facing !== 'number') { v.on.updateWorldMatrix(true, false); facing = this.g.world.heading(v.on.worldToLocal(this.g.world.point(facing)), c.position); } // degrees count from its own north, but a place to look at is one of the world
       c.rotation.y = ((180 - facing) * Math.PI) / 180; if (solid) this.g.world.add(c, { solid, surface: v.surface ?? p.ground, moves: v.moves }); return c; }
     let at: Place = v.at ?? [0, 0]; if (up) { at = Array.isArray(at) ? new Vector3(at[0], at.length === 3 ? at[1] : this.g.world.ground(at[0], at[1]).y, at[at.length - 1]) : at.clone(); at.y += up; }
-    this.g.world.add(c, { at, facing: v.facing, solid, surface: v.surface ?? p.ground, moves: v.moves }); numbered(this.g, 'prop', c, { id, o: { scale: v.scale, solid, surface: v.surface, moves: v.moves, lit: v.lit } }); return c;
+    this.g.world.add(c, { at, facing: v.facing, solid, surface: v.surface ?? p.ground, moves: v.moves }); numbered(this.g, 'prop', c, { id, o: { scale: v.scale, solid, surface: v.surface, moves: v.moves, lit: v.lit, words: v.words } }); return c;
   }
 
   /** A reporter's microphone wears the sign of the game's station on its cube, in whose hand it ever is. @internal */

@@ -4,7 +4,9 @@ import { blobAt, hangsOn } from './blobs.ts';
 import type { Prototype } from './load.ts';
 import { J, JOINTS, Skeleton80 } from './rig.ts';
 
-const palms = new WeakMap<Prototype, HandSkin>(), v = new Vector3();
+const palms = new WeakMap<Prototype, HandSkin>(), builds = new WeakMap<Prototype, string>(), v = new Vector3();
+/** What build of hand somebody has, by name: all grown men have one, all women the other (props/fits.ts). */
+export function buildOf(p: Prototype): string { let k = builds.get(p); if (k === undefined) { const sk = new Skeleton80(p.rest); sk.hips.fill(0); sk.solve(); builds.set(p, (k = new HandSkin(new BufferGeometry(), JOINTS.map((n, i) => ({ name: n.startsWith('right') ? n.slice(5) : '-', at: new Vector3().fromArray(sk.P, i * 3) }))).kind)); } return k; }
 /**
  * The right hand of a body, for whoever closes it round something (vehicles/grip.ts). Bodies are modelled with their arms lowered; here the arm is held out
  * and the palm looks down. Men and women have the hands of the drivers, for whom holds.ts knows every wheel by heart.

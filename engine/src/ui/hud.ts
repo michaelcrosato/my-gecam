@@ -24,6 +24,8 @@ export type Shape = 'wide' | 'portrait' | 'landscape';
 /** One of several who share a screen. */
 export interface Whose { readonly n: number; readonly name: string; readonly color: string; readonly input: Input<any> }
 export interface Question { readonly done: boolean; readonly value: string | null }
+/** A row of a long list. `note`: a word or two behind it, smaller; `hint`: a line below the list while it is in focus; `group`: the heading it stands under, with its neighbours. */
+export interface ListRow { readonly id: string; readonly label: string; readonly note?: string; readonly hint?: string; readonly group?: string }
 /** What a player can do with a sheet of paper: the next one (1) or the one before (-1), away with it, push it about with a finger. */
 export interface Reads { turn(by: 1 | -1, way?: number): void; away(): void; push(x: number): void }
 interface Asked extends Question { left: number; menu: Menu | null; seconds: number; settle(v: string | null): void }
@@ -355,6 +357,20 @@ export class Hud {
     const bar = document.createElement('i'); bar.className = 'ask-time'; bar.hidden = !seconds; menu.el.append(bar);
     asked.menu = menu; this.open = asked; menu.open(); this.dirty = true;
     return asked;
+  }
+  /** A long list on a page of its own. Whoever has a keyboard types what he looks for; arrows, Enter and Esc go to the list meanwhile. */
+  list(title: string, rows: readonly ListRow[], o: { at?: string; search?: ((words: string) => readonly string[]) | null; hint?: string }): Question {
+    if (this.open) fail('ui.list', `"${title}" came while a question is still open`, 'wait for its answer first: const pick = g.ui.ask(...); yield pick; then show the list.');
+    const state = { value: null as string | null, done: false }, hud = this, asked: Asked = { get done() { return state.done; }, get value() { return state.value; }, left: Infinity, seconds: 0, menu: null, settle(v) { if (state.done) return; state.value = v; state.done = true; hud.open = null; hud.dirty = true; if (this.menu?.isOpen) this.menu.close(); } };
+    const menu = ownPress(createMenu(this.input, { title, kind: 'answer', className: 'page rows', root: this.root, items: rows.map(({ id, label, note, hint }) => ({ id, label, note, hint, onSelect: () => asked.settle(id) })), onBack: () => { asked.settle(null); return false; }, onSound: (w) => this.onSound?.(w) })), listEl = menu.el.querySelector('.menu-list')!;
+    let group = ''; for (const r of rows) { if (r.group && r.group !== group) { const h = document.createElement('h3'); h.className = 'menu-group'; h.textContent = show('answer', r.group); listEl.querySelector(`[data-id="${CSS.escape(r.id)}"]`)!.before(h); } group = r.group ?? ''; }
+    this.dropOffers(); asked.menu = menu; this.open = asked;
+    if (o.search) {
+      const f = document.createElement('input'); f.className = 'menu-find'; f.type = 'text'; f.autocomplete = 'off'; f.spellcheck = false; f.enterKeyHint = 'go'; f.placeholder = show('answer', o.hint ?? 'Type what you are looking for'); listEl.before(f);
+      f.addEventListener('input', () => { const t = f.value.trim(); menu.only(t ? o.search!(t) : null); }); f.addEventListener('keydown', (e) => { if (e.isComposing) return; const way = { ArrowDown: 'down', ArrowUp: 'up' }[e.key] as 'down' | 'up' | undefined; if (way) menu.model.move(way); else if (e.key === 'Enter') menu.select(); else if (e.key === 'Escape') { if (f.value) { f.value = ''; menu.only(null); } else menu.back(); } else return; e.preventDefault(); });
+      f.addEventListener('pointerdown', (e) => e.stopPropagation()); if (this.input.device === 'kbm') setTimeout(() => f.focus({ preventScroll: true }), 30); // not the letter that opened it
+    }
+    menu.open(); if (o.at && rows.some((r) => r.id === o.at)) menu.model.focus(o.at); this.dirty = true; return asked;
   }
   /** While a sheet is read the whole screen is one button that turns it over and puts the last one away; the game's own actions rest. Null ends it. */
   read(o: Reads | null): void {

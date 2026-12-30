@@ -186,7 +186,7 @@ export function createStudioCore(sr: number, makeRecorder: typeof createRecorder
     const p = m.ports[0], T = m.turns!; one.fill(0);
     if (!T.todo.length) {
       const L = T.loops, x = Math.max(L[0].at, Math.min(L[L.length - 1].at, c.speed)); let k = 0; while (k < L.length - 2 && L[k + 1].at < x) k++;
-      const a = L[k], b = L[Math.min(k + 1, L.length - 1)], f = b === a ? 0 : Math.log(x / a.at) / Math.log(b.at / a.at), heli = T.spec.kind !== 'piston', push = heli ? 1 : (0.11 + 0.89 * Math.pow(Math.max(0, c.load), 0.8)), dop = 1 - m.ports[0].v;
+      const a = L[k], b = L[Math.min(k + 1, L.length - 1)], f = b === a ? 0 : Math.log(x / a.at) / Math.log(b.at / a.at), heli = T.spec.kind !== 'piston', push = T.spec.kind === 'electric' ? (0.3 + 0.7 * Math.pow(Math.max(0, c.load), 0.7)) * Math.min(1, c.speed / L[0].at) : heli ? 1 : (0.11 + 0.89 * Math.pow(Math.max(0, c.load), 0.8)), dop = 1 - m.ports[0].v;
       const ga = Math.cos(f * 1.5708) * push, gb = Math.sin(f * 1.5708) * push, ia = (x / a.at) * dop, ib = (x / b.at) * dop; let pa = m.pos[0], pb = m.pos[1];
       for (let i = 0; i < B; i++) { pa += ia; if (pa >= a.x.length - 1) pa -= a.x.length - 1; pb += ib; if (pb >= b.x.length - 1) pb -= b.x.length - 1; const i0 = pa | 0, i1 = pb | 0; one[i] = (a.x[i0] + (a.x[i0 + 1] - a.x[i0]) * (pa - i0)) * ga + (b.x[i1] + (b.x[i1 + 1] - b.x[i1]) * (pb - i1)) * gb; }
       m.pos[0] = pa; m.pos[1] = pb;
@@ -199,6 +199,7 @@ export function createStudioCore(sr: number, makeRecorder: typeof createRecorder
     let t = turns.get(key); if (t) return t;
     const todo: { at: number; load: number; n: number }[] = [];
     if (spec.kind === 'piston') for (let i = 0; i < 7; i++) { const rpm = spec.idle * Math.pow((spec.redline * 0.985) / spec.idle, i / 6), turn = (120 / rpm) * sr; todo.push({ at: rpm, load: 1, n: Math.round(Math.max(1, Math.round((0.34 * sr) / turn)) * turn) }); }
+    else if (spec.kind === 'electric') for (const a of [0.12, 0.25, 0.5, 1]) todo.push({ at: a * spec.redline, load: 1, n: sr >> 1 });
     else if (spec.kind === 'jet') for (const a of [0.25, 0.5, 0.8, 1.02]) todo.push({ at: a, load: a > 0.6 ? 1 : a, n: sr >> 1 });
     else if (spec.kind === 'heli') { const turn = (60 / spec.rpm) * sr; todo.push({ at: 1, load: 0.6, n: Math.round(Math.round(sr / turn) * turn) }); }
     else todo.push({ at: 28, load: 0.25, n: sr });

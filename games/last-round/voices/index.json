@@ -1,0 +1,142 @@
+{
+ "lines": {
+  "kind": "lines",
+  "about": "Spoken lines of this game",
+  "hidden": true,
+  "always": true,
+  "files": {
+   "man_gravel.calm.1qt860qimg": "man_gravel.calm.1qt860qimg.opus",
+   "man_gravel.calm.d3mqvez4u": "man_gravel.calm.d3mqvez4u.opus",
+   "man_gravel.calm.ljycer6dt": "man_gravel.calm.ljycer6dt.opus",
+   "man_gravel.calm.vvz2b27x": "man_gravel.calm.vvz2b27x.opus",
+   "man_gravel.loud.e0g0a11zf": "man_gravel.loud.e0g0a11zf.opus",
+   "man_southern.calm.1kr9fz88rs": "man_southern.calm.1kr9fz88rs.opus",
+   "man_southern.calm.1m96x0ge4y": "man_southern.calm.1m96x0ge4y.opus",
+   "man_southern.calm.k2lv64fvc": "man_southern.calm.k2lv64fvc.opus",
+   "man_young.loud.d5tbblbyx": "man_young.loud.d5tbblbyx.opus",
+   "man_young.sad.19pt12sgfm": "man_young.sad.19pt12sgfm.opus",
+   "woman.calm.1otqgmc7fe": "woman.calm.1otqgmc7fe.opus",
+   "woman_warm.calm.115dfqn331": "woman_warm.calm.115dfqn331.opus",
+   "woman_warm.calm.3uqnbe7sk": "woman_warm.calm.3uqnbe7sk.opus",
+   "woman_young.loud.16h42muwd0": "woman_young.loud.16h42muwd0.opus",
+   "woman_young.loud.5zoyqji9n": "woman_young.loud.5zoyqji9n.opus",
+   "woman_young.loud.o0pwsxpul": "woman_young.loud.o0pwsxpul.opus",
+   "woman_young.loud.oxoqmnov7": "woman_young.loud.oxoqmnov7.opus",
+   "woman_young.loud.sw7peb93z": "woman_young.loud.sw7peb93z.opus"
+  },
+  "data": {
+   "man_gravel.calm.1qt860qimg": {
+    "voice": "man_gravel",
+    "how": "calm",
+    "text": "No, Ray. That was love.",
+    "seconds": 1.97
+   },
+   "man_gravel.calm.d3mqvez4u": {
+    "voice": "man_gravel",
+    "how": "calm",
+    "text": "Ray. Time to go home.",
+    "seconds": 2.18
+   },
+   "man_gravel.calm.ljycer6dt": {
+    "voice": "man_gravel",
+    "how": "calm",
+    "text": "For two hours now, Ray.",
+    "seconds": 1.94
+   },
+   "man_gravel.calm.vvz2b27x": {
+    "voice": "man_gravel",
+    "how": "calm",
+    "text": "You too, friend. Home.",
+    "seconds": 2.42
+   },
+   "man_gravel.loud.e0g0a11zf": {
+    "voice": "man_gravel",
+    "how": "loud",
+    "text": "Last round, folks! Drink up!",
+    "seconds": 1.94
+   },
+   "man_southern.calm.1kr9fz88rs": {
+    "voice": "man_southern",
+    "how": "calm",
+    "text": "We had a nice talk.",
+    "seconds": 1.16
+   },
+   "man_southern.calm.1m96x0ge4y": {
+    "voice": "man_southern",
+    "how": "calm",
+    "text": "Was that me?",
+    "seconds": 0.86
+   },
+   "man_southern.calm.k2lv64fvc": {
+    "voice": "man_southern",
+    "how": "calm",
+    "text": "Is it tomorrow yet?",
+    "seconds": 1.07
+   },
+   "man_young.loud.d5tbblbyx": {
+    "voice": "man_young",
+    "how": "loud",
+    "text": "I know what day it is!",
+    "seconds": 1.88
+   },
+   "man_young.sad.19pt12sgfm": {
+    "voice": "man_young",
+    "how": "sad",
+    "text": "I am an idiot.",
+    "seconds": 1.57
+   },
+   "woman.calm.1otqgmc7fe": {
+    "voice": "woman",
+    "how": "calm",
+    "text": "Good night, Walt.",
+    "seconds": 0.78
+   },
+   "woman_warm.calm.115dfqn331": {
+    "voice": "woman_warm",
+    "how": "calm",
+    "text": "She left her bag. Nobody leaves without her bag.",
+    "seconds": 2.76
+   },
+   "woman_warm.calm.3uqnbe7sk": {
+    "voice": "woman_warm",
+    "how": "calm",
+    "text": "Look at me. It can always be worse.",
+    "seconds": 2.45
+   },
+   "woman_young.loud.16h42muwd0": {
+    "voice": "woman_young",
+    "how": "loud",
+    "text": "Happy birthday to me!",
+    "seconds": 1.71
+   },
+   "woman_young.loud.5zoyqji9n": {
+    "voice": "woman_young",
+    "how": "loud",
+    "text": "I know.",
+    "seconds": 0.73
+   },
+   "woman_young.loud.o0pwsxpul": {
+    "voice": "woman_young",
+    "how": "loud",
+    "text": "I forgot my bag.",
+    "seconds": 1.46
+   },
+   "woman_young.loud.oxoqmnov7": {
+    "voice": "woman_young",
+    "how": "loud",
+    "text": "I talked to Ray for three hours!",
+    "seconds": 2.04
+   },
+   "woman_young.loud.sw7peb93z": {
+    "voice": "woman_young",
+    "how": "loud",
+    "text": "Three hours, Rick! On my birthday!",
+    "seconds": 2.53
+   }
+  },
+  "bytes": 102827,
+  "licence": "CC0-1.0",
+  "author": "rendered for this game with designed voices",
+  "source": "tools/lib/voices.mjs"
+ }
+}

@@ -1,5 +1,5 @@
 import { BoxGeometry, Matrix4, Object3D, Quaternion, Vector3 } from 'three/webgpu';
-import type { Controls, Driver, Facing, Game, Place, Surface, Vehicle } from '../contract.ts';
+import type { Controls, Driver, Facing, Game, Person, Place, Surface, Vehicle } from '../contract.ts';
 import { choose, fail } from '../core/errors.ts';
 import { type Shape, SHAPES, Tally, whole, within } from '../core/link.ts';
 import type { Random } from '../core/random.ts';
@@ -9,7 +9,10 @@ import { type Sleeves, sleevesOf } from './cloth.ts';
 import { type Ball, ballsOf, feel, floorBelow, gather, type Knock, resolve, spot, Walls } from './ground.ts';
 import { Chassis, type Wheel } from './physics.ts';
 import { type DriveSpec, G, type ShapeSpec } from './spec.ts';
+import { type CarDoor, credibleDoors, type DoorName, Doors, type DoorsData, type Gap, type P3 } from './doors.ts';
 import type { Livery } from './livery.ts';
+import { loadOf, stow } from './luggage.ts';
+import { PROPPED, UPRIGHT } from './stand.ts';
 import type { Wear } from './wear.ts';
 
 /** Black vinyl: 0.8 per cent under its skin, 3 to 4 with it. */
@@ -22,6 +25,7 @@ export interface VehicleData extends ShapeSpec {
   drive: DriveSpec; plate?: 'us' | 'jp' | 'eu' | null; colors?: string; paint?: string; beacons?: 'us' | 'jp' | 'red'; sign?: string;
   steering?: { at: [number, number, number]; axis: [number, number, number]; radius: number };
   /** Motorcycles: the right grip. */ grips?: { at: [number, number, number]; axis: [number, number, number]; r: number; half: number };
+  /** Motorcycles: where one sits on it, on top of the saddle; the right footpeg; where a hand lies on the tank; and how high a leg has to go over its back. */ saddle?: { at: P3; peg: P3; tank: P3; over: number };
   /** What its dashboard throws back in its picture, linear r g b. */ inside?: [number, number, number];
   /** Where a lens sees most of the road over his shoulder, out of the back, and when he turns round: found by rays through the model (library/make/vehicles/views.ts). Place, degrees to the right, degrees up. */ views?: Record<'shoulder' | 'behind' | 'back', [number, number, number, number, number]>;
   /** Gear lever of cars with a manual gearbox: middle of the knob, foot, size of the knob, and the box its triangles lie in. */
@@ -35,6 +39,11 @@ export interface VehicleData extends ShapeSpec {
   livery?: boolean;
   /** Police cars and taxis: where the name of the town goes. */
   town?: { z: number; y: number; w: number; h: number; ink: string };
+  /** Golf carts: where their own name goes, on the nose and on the tail: middle of it above the ground, width, height. */
+  title?: { ends: [y: number, w: number, h: number][]; ink: string };
+  /** The sound of its horn, where it is no ordinary one. */
+  horn?: 'duck_horn';
+  /** What opens on it: doors, boot, bonnet. */ doors?: DoorsData;
 }
 /** One dent: where, which way, how deep, all in the vehicle's own space. */
 const hundredths = (x: number): number => Math.round(x * 100) / 100;
@@ -50,7 +59,7 @@ export class Car implements Vehicle {
   /** Race number on doors and roof, 0 to 99. */
   number: number | null = null;
   livery: Livery | null = null;
-  /** On the doors of police cars and taxis. */
+  /** On the doors of police cars and taxis, on the nose of a golf cart. */
   town = '';
   readonly object = new Object3D();
   readonly position = new Vector3();
@@ -163,7 +172,9 @@ export class Car implements Vehicle {
   get upsideDown(): boolean { return this.body.uy < 0.2; }
 
   get driver(): Driver | null { return this.driving; }
-  set driver(d: Driver | null) {
+  set driver(d: Driver | Person | null) {
+    if (d && typeof (d as Person).ride === 'function' && typeof (d as Person).act === 'function') { if ((d as any).riding !== this.object) (d as any).ride(this, 'driver', { climbs: false }); /* at once: the car may be off the next moment. Whoever shall get in by the door is told so before: `yield joe.ride(car)` */ d = { step: () => {} }; } // one of our people: he sits at the wheel, and drives as `controls` say
+    d = d as Driver | null;
     if (d !== null && typeof d?.step !== 'function') fail('vehicle.driver', 'that is not a driver', 'use g.vehicles.follow(route), g.vehicles.chase(target), your own { step(car, dt) {} }, or null.');
     this.driving = d; this.told = false; this.stronger = 1; if (!this.detour) this.orders = null; /* what a race asked of the one before */ if (!d) this.controls = { steer: 0, throttle: 0, brake: 0 }; else { this.cold = false; this.body.asleep = 0; }
   }
@@ -183,7 +194,7 @@ export class Car implements Vehicle {
     if (o) return o;
     const p = this.data.points, eye = p.eye_driver ?? [0, 1.1, 0.2], s = eye[0] < 0 ? 1 : -1, L = this.data.outline, high = this.plan.high, w = this.data.wheels, V = (x: number, y: number, z: number, yaw = 0, pitch = 0): [number, number, number, number, number] => [x, y, z, yaw, pitch], glass = p.cam_dash ?? [0, eye[1] - 0.1, eye[2] - 0.75];
     const table: Record<string, () => [number, number, number, number, number]> = {
-      driver: () => (this.spec.bike ? V(0, eye[1] + 0.05, eye[2] + 0.04, 0, -14) : V(eye[0] + s * 0.19, eye[1] + 0.035, eye[2] + 0.16, 0, -4.5)), eyes: () => V(eye[0], eye[1], eye[2], 0, -3), passenger: () => V((p.eye_passenger ?? eye)[0], eye[1], eye[2] + 0.1, 0, -4),
+      driver: () => (this.spec.bike ? V(0, eye[1] + 0.05, eye[2] + 0.04, 0, -14) : p.cam_driver ? V(...p.cam_driver as [number, number, number], 0, -12) /* where one sits high over the wheel it is seen from further back */ : V(eye[0] + s * 0.19, eye[1] + 0.035, eye[2] + 0.16, 0, -4.5)), eyes: () => V(eye[0], eye[1], eye[2], 0, -3), passenger: () => V((p.eye_passenger ?? eye)[0], eye[1], eye[2] + 0.1, 0, -4),
       dash: () => V(glass[0], glass[1] + 0.05, glass[2], 0, -2), rear: () => V(s * -0.02, eye[1] + 0.05, (p.cam_cabin ?? [0, 0, eye[2] + 0.5])[2] + 0.12, 0, -4), behind: () => this.data.views?.behind ?? V(0, high + 0.15, L.to - 0.1, 180, -7), face: () => V(eye[0] + s * 0.28, eye[1] - (this.spec.bike ? -0.02 : 0.08), eye[2] - 0.62, 180 + s * 24, 4),
       // Over the shoulder next to the middle of the car, beside the head: both hands, the instruments and the road.
       shoulder: () => { if (this.data.views) return this.data.views.shoulder; const q = p.cam_shoulder ?? [eye[0] + s * 0.34, eye[1] + 0.09, eye[2] + 0.42], t = this.data.steering?.at ?? [0, eye[1] - 0.3, eye[2] - 0.45], x = t[0] + s * 0.08 - q[0], z = q[2] - t[2]; return V(q[0], q[1], q[2], Math.atan2(x, z) / RAD, -Math.atan2(q[1] - t[1] - 0.17, Math.hypot(x, z)) / RAD); },
@@ -205,6 +216,8 @@ export class Car implements Vehicle {
     b.put(p.x, mid, p.z, nx * l, l, nz * l, h * RAD, speed); this.wheel = 0; this.reversing = false; this.idle = 0; this.pose(); if (this.asked !== undefined && this.controls.gear === this.asked) this.controls.gear = this.asked = b.gear; // the gear he had asked for is another one now: the next lever counts from this
     this.jumped = true; this.moved++;
   }
+  /** Nobody is on it: it stands on its stand as it did before anybody looked. @internal */
+  props(): void { if (this.spec.bike && this.rests < UPRIGHT) { this.lean = this.rests; this.stand = 1; this.pose(); } }
   /** Off its rail and onto its own tyres: it stands on the road as the road really lies there, or the springs would throw it. */
   loose(): void { if (!this.rail || this.given) return; this.rail = null; const p = this.position; this.place({ x: p.x, y: p.y, z: p.z } as Vector3, this.heading, this.speed); this.jumped = false; this.moved--; }
   // ---------------------------------------------------------------------------------- on another copy of the run (core/link.ts)
@@ -262,14 +275,15 @@ export class Car implements Vehicle {
   }
   private put = -1;
   private readonly blows = new Tally<Dent>();
-  facts() { return { dents: this.blows.facts(), broken: [...this.broken], glass: hundredths(this.glass), damage: hundredths(this.damage), wrecked: this.wrecked ? 1 : 0, flat: this.flat, fuel: hundredths(this.fuel), tyres: hundredths(this.tyres) }; }
+  facts() { return { doors: this.opens?.facts() ?? null, dents: this.blows.facts(), broken: [...this.broken], glass: hundredths(this.glass), damage: hundredths(this.damage), wrecked: this.wrecked ? 1 : 0, flat: this.flat, fuel: hundredths(this.fuel), tyres: hundredths(this.tyres) }; }
   /** What the page of whoever drives it says of that, as far as it can be so. @internal */
   credible(f: any): ReturnType<Car['facts']> {
     const was = this.facts(), blows = f?.dents, list = Array.isArray(blows) && Array.isArray(blows[1]) ? blows[1].slice(-4).filter((d: unknown) => !!d && typeof d === 'object') : null, x = (d: any, k: string, most: number): number => within(d[k], -most, most, 0);
-    return { dents: list ? [whole(blows[0], 0, 1e6), list.map((d: any) => ({ x: x(d, 'x', 12), y: x(d, 'y', 6), z: x(d, 'z', 12), nx: x(d, 'nx', 1), ny: x(d, 'ny', 1), nz: x(d, 'nz', 1), speed: Math.abs(x(d, 'speed', 60)) }))] : was.dents, broken: Array.isArray(f?.broken) ? f.broken.filter((k: unknown) => typeof k === 'string' && Object.hasOwn(this.data.points, k)) : was.broken,
+    return { doors: credibleDoors(f?.doors, Array.isArray(f?.doors) && this.doors.length ? this.opens!.facts() : was.doors), dents: list ? [whole(blows[0], 0, 1e6), list.map((d: any) => ({ x: x(d, 'x', 12), y: x(d, 'y', 6), z: x(d, 'z', 12), nx: x(d, 'nx', 1), ny: x(d, 'ny', 1), nz: x(d, 'nz', 1), speed: Math.abs(x(d, 'speed', 60)) }))] : was.dents, broken: Array.isArray(f?.broken) ? f.broken.filter((k: unknown) => typeof k === 'string' && Object.hasOwn(this.data.points, k)) : was.broken,
       glass: within(f?.glass, 0, 1, was.glass), damage: within(f?.damage, 0, 1, was.damage), wrecked: f?.wrecked ? 1 : 0, flat: whole(f?.flat ?? -1, -1, 8), fuel: within(f?.fuel, 0, 1, was.fuel), tyres: within(f?.tyres, 0, 1, was.tyres) };
   }
   learn(f: ReturnType<Car['facts']>): void {
+    if (f.doors && this.doors.length) this.opens!.learn(f.doors);
     for (const d of this.blows.learn(f.dents)) { this.fresh.push(d); this.dents.push(d); if (this.dents.length > 24) this.dents.shift(); this.crashes(d); } for (const k of f.broken) this.broken.add(k); this.glass = f.glass; this.damage = f.damage; this.fuel = f.fuel; if (f.tyres !== hundredths(this.tyres)) this.tyres = f.tyres; if (f.flat >= 0 && this.flat < 0) this.burst = true; this.flat = f.flat;
     if (f.wrecked && !this.wrecked) { this.wrecked = true; this.driving = null; }
   }
@@ -317,6 +331,7 @@ export class Car implements Vehicle {
     if (gas > 0.02 || this.driving || this.player) this.held = false; else if (Math.abs(v) < 1.5) this.held = true;
     if (this.empty) { if (gas > 0.02 || this.driving || this.player) this.empty = false; else stop = Math.max(stop, 0.3); }
     if (this.held) stop = Math.abs(v) < 0.8 ? 1 : Math.max(stop, 0.35); else if (gas < 0.02 && !manual && Math.abs(v) < 0.4) stop = Math.max(stop, 0.4); // and nobody creeps or rolls back while the player reads the sign
+    if (this.freewheel) { gas = 0; stop = 0; this.held = false; }
     // ---- steering
     const m = this.map(), shaped = m.lin * steer + (1 - m.lin) * steer * steer * steer, want = clamp(lerp(shaped * m.reach, m.free + shaped * m.bite, m.k), -d.lock * RAD, d.lock * RAD), rate = lerp(2.6, 1.5, clamp(Math.abs(v) / 45, 0, 1)) * dt;
     this.wheel += clamp(want - this.wheel, -rate, rate);
@@ -331,7 +346,7 @@ export class Car implements Vehicle {
     this.gears(dt, gas, stop, manual);
     // ---- sleep: a car that nobody drives and nothing pushes costs nothing
     const calm = this.held ? 0.25 : 0.06, still = gas < 0.01 && Math.abs(v) < calm && Math.abs(b.slip) < calm && Math.abs(b.yaw) < calm * 0.4 && b.grounded > 2 && (stop > 0.05 || b.hand > 0); if (still && this.held) { const k = Math.exp(-dt * 9); b.vx *= k; b.vz *= k; b.wy *= k; }
-    this.idle = still ? this.idle + dt : 0; if (this.idle > 0.4) { b.asleep = 1; b.vx = b.vy = b.vz = b.wx = b.wy = b.wz = 0; } else b.asleep = 0;
+    this.idle = still ? this.idle + dt : 0; if (this.idle > 0.4) { b.asleep = 1; b.vx = b.vy = b.vz = b.wx = b.wy = b.wz = 0; if (d.electric) b.engine = 0; } else b.asleep = 0;
     this.contact.speed = 0; this.contact.car = null; if (b.asleep) { const k = Math.round(this.idle * 60); if (k % 15 || !this.hollow(W, b.wheels[(k / 15) % 4]!)) return; this.idle = 0; b.asleep = 0; }
     for (const q of b.wheels) feel(W, b, q, dt, near);
     gather(W, b, this.half, dt, this.walls); this.knock.speed = 0; this.knock.scrape = 0;
@@ -371,6 +386,22 @@ export class Car implements Vehicle {
     if (mirror !== 'flat' && mirror !== 'wide') choose('vehicle.cabin', 'mirror', mirror, { flat: 1, wide: 1 });
     this.inner = { color, shine, mirror };
   }
+  /** Doors, boot and bonnet that open, made when somebody asks for them. Which of them are not shut, a bit for each. @internal */
+  opens: Doors | null = null; ajar = 0;
+  /** Everything on it that opens: front doors, back doors, boot, bonnet. Empty if nothing does; then `doorless` says why. */
+  get doors(): readonly CarDoor[] { return (this.opens ??= new Doors(this.g, this)).all; }
+  /** Everything one gets in by: its doors that have a seat behind them, and where it has none, its open sides. @internal */
+  get ways(): readonly (CarDoor | Gap)[] { return (this.opens ??= new Doors(this.g, this)).ways; }
+  door(name: DoorName): CarDoor {
+    const all = this.doors, d = all.find((x) => x.name === name); if (d) return d; if (!all.length) fail('vehicle.door', `nothing opens on "${this.id}": ${this.doorless}`, 'ask car.doors.length first, or take another car.');
+    if ((DOORS as readonly string[]).includes(name)) fail('vehicle.door', `"${this.id}" has no ${name.replace('_', ' ')}${name === 'boot' || name === 'bonnet' ? '' : ' door'}`, `it has: ${all.map((x) => x.name).join(', ')}.`); return choose('vehicle.door', 'door', name, Object.fromEntries(all.map((x) => [x.name, x])));
+  }
+  get boot(): CarDoor | null { return this.doors.find((d) => d.name === 'boot') ?? null; }
+  /** What lies in its boot by now, the last thing first. */ get luggage(): Object3D[] { return loadOf(this); }
+  /** Lays something into its boot, as if it had been there all the time; false if there is no room for it (vehicles/boots.ts). By hand: `joe.act('load_boot', { on: car, thing: box })`. */ load(thing: Object3D): boolean { return stow(this, thing); }
+  get bonnet(): CarDoor | null { return this.doors.find((d) => d.name === 'bonnet') ?? null; }
+  /** Why nothing on it opens; empty if something does. */
+  get doorless(): string { return this.data.doors?.leaves.length ? '' : this.data.doors?.none ?? 'its doors are painted on'; }
   /** What its engine gives, 1 = as built, with gears to match: somebody who has to stay with another car may get a little more. @internal */
   stronger = 1;
   /** Counts gear changes, for the ear and the hand on the lever. */
@@ -390,7 +421,7 @@ export class Car implements Vehicle {
     if (!Number.isFinite(b.px + b.py + b.pz + b.qw)) { b.vx = b.vy = b.vz = b.wx = b.wy = b.wz = 0; this.place(this.position.x === this.position.x ? this.position : new Vector3(), 0); }
     b.ox = b.oy = b.oz = 0; if (this.knock.speed > this.contact.speed) { this.contact.speed = this.knock.speed; this.contact.surface = this.knock.surface; this.contact.car = null; }
     if (this.knock.speed > 0.5) this.crash(this.knock.speed, this.knock.x, this.knock.y, this.knock.z, this.knock.nx, this.knock.ny, this.knock.nz);
-    if (this.spec.bike) { const lie = this.wrecked || this.body.uy < 0.4 ? 1.36 * (this.lean < 0 ? -1 : 1) : clamp(Math.atan(b.ay / G) * 1.06, -0.86, 0.86); this.lean += (lie - this.lean) * (1 - Math.exp(-(this.wrecked ? 3 : 5.5) * dt)); }
+    if (this.spec.bike) { const lie = this.wrecked || this.body.uy < 0.4 ? 1.36 * (this.lean < 0 ? -1 : 1) : (b.asleep ? 0 /* what pushed it last is over */ : clamp(Math.atan(b.ay / G) * 1.06, -0.86, 0.86)) + this.rests * (1 - clamp(Math.abs(b.speed) / 1.5, 0, 1)); this.lean += (lie - this.lean) * (1 - Math.exp(-(this.wrecked ? 3 : 5.5) * dt)); const down = !this.wrecked && this.rests < UPRIGHT ? 1 : 0; this.stand += clamp(down - this.stand, -dt * 2.6, dt * 3.4); }
     this.pose(); if ((this.g as unknown as { link?: unknown }).link) this.slip();
   }
   // ---------------------------------------------------------------------------------- racing: rubber, petrol, air
@@ -426,6 +457,8 @@ export class Car implements Vehicle {
   race: { release(c: Car): void } | null = null;
   /** Held where it is, whatever the pedals say: on the jack, in a car wash. */
   stay = false;
+  /** Out of gear and the brake off, whoever has or has not a foot in it: somebody pushes it. */
+  freewheel = false;
   /** What the pit wall or the race director says, for whichever driver sits in it: be on this side of the road, no faster than this (m/s), nobody overtakes. */
   orders: { side: number | null; top: number; hold: boolean } | null = null;
   /** Somebody who takes over for a while, on another road: the way through the pits. */
@@ -451,6 +484,11 @@ export class Car implements Vehicle {
 
   /** How far a motorcycle leans, radians, right positive. */
   private lean = 0;
+  /** How far whoever sits on it lets it lean while it stands, onto his leg; null: as nobody is on it, on its stand. @internal */
+  onLeg: number | null = null;
+  private get rests(): number { return this.onLeg ?? (this.player || this.driving || this.rail ? 0 : PROPPED); }
+  /** Its side stand, 0 folded .. 1 down. */
+  stand = 0;
   /** Copies the physics into what everybody else reads. */
   pose(): void {
     const b = this.body; b.originInto(this.position); this.velocity.set(b.vx, b.vy, b.vz);
@@ -482,5 +520,6 @@ export class Car implements Vehicle {
   fragile = 1;
 }
 /** A car that another copy of the run drives is on this hook; the other one is for the moment it comes off. */
+const DOORS: readonly DoorName[] = ['driver', 'passenger', 'back_left', 'back_right', 'boot', 'boot_other', 'bonnet'];
 const GIVEN = { hold(): void {} }, NOBODY = { hold(): void {} };
 const NOSE = new Vector3(0, 0, -1), invert = new Matrix4(), one = new Vector3(1, 1, 1), at = new Vector3(), dir = new Vector3(), turn = new Quaternion();

@@ -1,0 +1,8 @@
+// Fills up a car: the nozzle into the tank, waits, taps the last drops off and takes it out again. He who stands there and shifts his weight is Rocketbox (m_idle_neutral_04), the arm with the nozzle is set by hand.
+import { real } from './things.mjs'; import { Take, local, handFor, frameOf, mixM, fingers, V, track, rooted } from './take.mjs';
+export const TANK = V(-0.37, 0.86, 0.52);
+export default function fuel() {
+  const LONG = 11, t = Take.open('rocketbox/m_idle_neutral_04').clock(Array.from({ length: LONG * 30 + 1 }, (_, i) => i / 30)), nozzle = real('fuel_nozzle'), tip = V().setFromMatrixPosition(local(nozzle, 'tip')), at = track([[0, [0.02, 0.1, -0.26]], [0.75, [0.01, 0.08, -0.2]], [1.35, [0, 0, 0]], [8.5, [0, 0, 0]], [8.9, [0, 0.045, -0.1]], [9.06, [0, 0.02, -0.08]], [9.22, [0, 0.045, -0.1]], [9.38, [0, 0.02, -0.08]], [9.56, [0, 0.05, -0.12]], [10.1, [0.02, 0.12, -0.3]], [99, [0.02, 0.12, -0.3]]]), on = track([[0, 0], [0.12, 0], [0.8, 1], [9.75, 1], [10.6, 0], [99, 0]]), lean = track([[0, 0], [0.9, 7], [1.5, 9], [2.6, 5], [8.2, 5], [8.8, 9], [9.6, 7], [10.5, 0], [99, 0]]), level = track([[0, 0.25], [1.35, -0.16], [8.5, -0.16], [8.9, 0.02], [9.6, 0.05], [10.4, 0.3], [99, 0.3]]); let short = 0;
+  t.each((i, s) => { t.bend(lean(s), -lean(s) * 0.3, lean(s) * 0.5); const w = on(s); if (w < 0.003) return; const [x, y, z] = at(s), H = handFor(nozzle, 'right', frameOf(V(-0.16, level(s), 1), V(1, 0, 0), tip, V(TANK.x + x, TANK.y + y, TANK.z + z))), d = t.put('right', w >= 1 ? H : mixM(t.mat('rightHand'), H, w), V(-0.7, -0.6, -0.4), 0.5 * w); if (w >= 1) short = Math.max(short, d ?? 0); fingers(t, 'right', 'tube', w); });
+  const u = rooted(t, 6); u.short = short; u.c.source = 'rocketbox'; return u;
+}

@@ -15,7 +15,7 @@ in bold**: moving, using, guns, driving, flying, the camera's zoom and night sho
 ```ts
 actions: {                                             // in game(): add your own, or change one
   shout: { type: 'button', pad: 'down', keys: 'H', label: 'Shout' },
-  tune: { type: 'axis', pad: { minus: 'left', plus: 'right' }, keys: { minus: '1', plus: '2' }, label: 'Tune' },   // a phone shows own buttons, and one own axis
+  tune: { type: 'axis', pad: { minus: 'left', plus: 'right' }, keys: { minus: '1', plus: '2' }, label: 'Tune' },   // a phone shows own buttons, four or so (`phone: false`: not this one), and one own axis
 }
 if (g.input.consume('shout')) ...      // once per press: use this in update()
 g.input.held('aim')                    // while down            g.input.heldSeconds('fire')

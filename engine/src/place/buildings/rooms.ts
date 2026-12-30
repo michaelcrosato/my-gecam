@@ -5,7 +5,7 @@ import { type BuiltHouse, construct, placeOf } from './assemble.ts';
 import type { DoorSpec } from './doors.ts';
 import type { State } from './furnish.ts';
 import { Look } from './look.ts';
-import { HALF, Plan, type PlanRoom, readText, ROOM_TYPES, type RoomType, type Stairs, type Wall } from './plan.ts';
+import { drawn, HALF, Plan, type PlanRoom, readText, ROOM_TYPES, type RoomType, type Stairs, type Wall } from './plan.ts';
 import type { OutsideLook } from './shell.ts';
 
 export interface RoomSetting {
@@ -113,7 +113,7 @@ export function rooms(g: Game, opts: RoomsOptions = {}): BuiltHouse {
     const w = Math.max(...texts.map((t) => Math.max(...t.split('\n').map((l) => l.length)))), names = Object.fromEntries(Object.entries((own ?? {}) as Record<string, RoomType | RoomSetting>).map(([k, r]) => { if (k.length !== 1) { const hit = nearest(k, ROOM_TYPES)[0]; fail(W, `rooms has the entry "${k}"`, hit ? `give the letter used in the plan: rooms: { '${k[0].toUpperCase()}': { type: '${hit}', ... } }.` : "each entry is one letter of the plan: rooms: { b: 'bedroom' }."); } if (typeof r === 'object') options(`${W}: rooms.${k}`, r, { type: `${ROOM_TYPES.join('|')}?`, name: 'string?', state: `${STATE_RULE}?`, wall: 'string?', floor: 'string?', color: 'string?', trim: 'string?', clutter: 'number?', furniture: 'boolean?', lights: 'on|off?' }); return [k, r]; }));
     void w;
     // Storeys share one origin, so they must be drawn to the same width: pad them.
-    const lines = texts.map((t) => { const l = t.replace(/\t/g, ' ').split('\n').filter((q) => q.trim()), cut = Math.min(...l.map((q) => q.length - q.trimStart().length)); return l.map((q) => q.slice(cut).trimEnd()); }), cols = Math.max(...lines.flatMap((l) => l.map((q) => q.length))), rows = Math.max(...lines.map((l) => l.length));
+    const lines = texts.map(drawn), cols = Math.max(...lines.flatMap((l) => l.map((q) => q.length))), rows = Math.max(...lines.map((l) => l.length));
     lines.forEach((l, level) => { const st: { rect: [number, number, number, number]; up: Stairs['up'] }[] = [], start = list.length; readText([...l.map((q) => q.padEnd(cols, '.')), ...Array.from({ length: rows - l.length }, () => '.'.repeat(cols))].join('\n').replace(/ /g, '.'), level, v.cell, names, list, st); for (const q of st) { const cx = (q.rect[0] + q.rect[2]) / 2, cz = (q.rect[1] + q.rect[3]) / 2, room = list.findIndex((r, i) => i >= start && r.rects.some((k) => cx > k[0] - 1e-6 && cx < k[2] + 1e-6 && cz > k[1] - 1e-6 && cz < k[3] + 1e-6)); /* the middle of an even number of letters lies on the line between two */ if (level + 1 < storeys) flights.push({ level, rect: q.rect, up: q.up, room }); } });
   }
   if (!list.length) fail(W, 'there are no rooms', "draw a plan: plan: 'LLLKK\\nLLLKK\\nHHHHH'.");

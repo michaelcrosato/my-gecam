@@ -42,7 +42,7 @@ export async function survey(dir, { stage, seconds = 900, listen = false, aside 
     if (!own.length) jobs.unshift(...scenesOf(spec, run.points).map(scene)); if (jobs.length > 2) help(); await work(s); await s.close(); await Promise.all(hands); if (wrong) throw wrong;
     const all = (k) => joined(run[k], seen.map((x) => x[k])), facts = Object.fromEntries(['parts', 'asked', 'reads', 'extras'].map((k) => [k, all(k)])), [mine, ...others] = heard;
     return {
-      run, spec, scenes, notes: notes.filter(Boolean), parts: new Set(facts.parts), used: all('used'), open: all('open'), seeded: run.seeded ? all('seeded') : null, ground: [run, ...seen].every((x) => x.ground) ? new Set([run, ...seen].flatMap((x) => [...x.ground])) : null, driven: driven || seen.some((x) => x.driven), films: films || seen.some((x) => x.films),
+      run, spec, scenes, notes: notes.filter(Boolean), parts: new Set(facts.parts), used: all('used'), played: all('played'), open: all('open'), seeded: run.seeded ? all('seeded') : null, ground: [run, ...seen].every((x) => x.ground) ? new Set([run, ...seen].flatMap((x) => [...x.ground])) : null, driven: driven || seen.some((x) => x.driven), films: films || seen.some((x) => x.films),
       facts: { ...facts, seconds: run.over ? run.time : null, outside: filmed / looks, rides, goes }, opened: await opened,
       asked: listen ? others.reduce((a, b) => (b ? { lines: [...(a?.lines ?? []), ...b.lines.map((l) => ({ ...l, together: true }))], cast: { ...b.cast, ...a?.cast } } : a), mine ?? null) ?? { lines: [], cast: {} } : null,
     };

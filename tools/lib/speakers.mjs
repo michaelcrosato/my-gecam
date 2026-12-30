@@ -154,7 +154,7 @@ export function parse(src) {
   }
   function rest() { if (!eat(';')) { expr(); need(';'); } skip(); if (src[i] !== ')') expr(); }
   while (!end()) statement();
-  return { top, calls, fields, sets, fns, moves, field, named };
+  return { top, calls, fields, sets, fns, moves, field, named, size: src.length };
 }
 
 // ------------------------------------------------------------------------------------------------ what a piece of the tree can be
@@ -175,7 +175,7 @@ export function follow(tree, { loose = false } = {}) {
     const { to, value: v } = s, one = (a, value) => { if (!a || a.t === 'none' || a.t === 'spread') return []; if (a.t === 'id' || a.t === 'mem') tree.moves.add(a.t === 'id' ? a.name : `.${a.p}`); return each({ ...s, to: a, value }); }; if (!v) return [s];
     if (to.t === 'arr') return to.list.flatMap((a, i) => one(a, v.t === 'arr' && !v.list.some((x) => x.t === 'spread') ? v.list[i] : { t: 'idx', at: v.at, fn: v.fn, o: v, k: { t: 'num', at: v.at, v: i } }));
     return to.t === 'obj' ? to.props.flatMap((p) => (p.key ? one(p.value, { t: 'mem', at: v.at, fn: v.fn, o: v, p: p.key }) : [])) : [s];
-  }), PLAYER = { t: 'call', player: 'player', named: ['player'], args: [] }, MATE = { t: 'call', player: 'mate', named: ['mate'], args: [] }, LIMIT = 3e6, PLACE = 3e5; let work = 0, limit = loose ? PLACE : LIMIT, spent = 0, short = false, since = [], before = new Map(), now = new Map(); const busy = new Set(), later = new Map(), MISSING = { n: { t: 'undef', v: undefined }, env: null };
+  }), PLAYER = { t: 'call', player: 'player', named: ['player'], args: [] }, MATE = { t: 'call', player: 'mate', named: ['mate'], args: [] }, /** A game is a tenth of a megabyte of source, and what takes longer in it goes round in circles. A studio with three hundred scenes is ten times that, and whoever gives up too early there begins anew at every place. */ LARGE = tree.size > 4e5, LIMIT = LARGE ? 6e7 : 2e7, PLACE = LARGE ? 2e7 : 3e5; let work = 0, limit = loose ? PLACE : LIMIT, spent = 0, short = false, since = [], before = new Map(), now = new Map(); const busy = new Set(), later = new Map(), MISSING = { n: { t: 'undef', v: undefined }, env: null };
   const lookup = (name, s) => { for (; s; s = s.up) { const l = s.vars.get(name); if (l) return l; } return null; };
   for (const s of sets) { if (s.to.t === 'idx' && s.to.k?.t === 'str') s.to = { ...s.to, t: 'mem', p: s.to.k.v }; const d = s.of ? { of: s.of } : { init: s.value }; if (s.to.t === 'id') { lookup(s.to.name, s.to.scope)?.push(d); if (d.init) tree.named(d.init, s.to.name); } else if (s.to.t === 'mem' && d.init) { tree.field(s.to.p, d.init); const l = later.get(s.to.p); if (l) l.push(d.init); else later.set(s.to.p, [d.init]); if (d.init.t !== 'id') tree.named(d.init, s.to.p); } }
   // `t = `${t}, and more`` grows as well as `t += ', and more'` does.
@@ -203,7 +203,8 @@ export function follow(tree, { loose = false } = {}) {
   const matters = (e, env) => { if (!env) return false; const o = owners(e); if (o.size) for (let f = env; f; f = f.up) if (o.has(f.fn)) return true; return false; };
   let count = 0; const idOf = (x) => (x ? (x.id ??= ++count) : 0), frames = new Map();
   /** A function called with these values. The same values make the same frame, however many calls there are. */
-  function frame(fn, given, up, depth) { const key = `${idOf(fn)}|${given.map((l) => l.map((v) => `${idOf(v.n)}.${idOf(v.env)}`).sort().join()).join(';')}|${idOf(up)}`; let f = frames.get(key); if (!f) frames.set(key, (f = { fn, given, up, depth })); return f; }
+  const keys = new WeakMap(), keyOf = (l) => { let k = keys.get(l); if (k === undefined) keys.set(l, (k = l.length === 1 ? `${idOf(l[0].n)}.${idOf(l[0].env)}` : l.map((v) => `${idOf(v.n)}.${idOf(v.env)}`).sort().join())); return k; }; // the same list comes again and again
+  function frame(fn, given, up, depth) { const key = `${idOf(fn)}|${given.map(keyOf).join(';')}|${idOf(up)}`; let f = frames.get(key); if (!f) frames.set(key, (f = { fn, given, up, depth })); return f; }
   /** The same for one row of a table: `source` is where a variable gets it from. */
   function rowFrame(source, row, up) { const key = `row|${idOf(source)}|${idOf(row.n)}.${idOf(row.env)}|${idOf(up)}`; let f = frames.get(key); if (!f) frames.set(key, (f = { fn: source, given: [], row, up, depth: up?.depth ?? 0 })); return f; }
   /** What each parameter gets from these arguments. */
@@ -230,12 +231,12 @@ export function follow(tree, { loose = false } = {}) {
     on.add(key); let r; try { r = ++work > limit ? [] : few(uniq(f())); } finally { on.delete(key); } work += r.length; m.set(key, r); if (loose) since.push(m, key); return r;
   }
   /** Whatever this gives for each of them, one after the other; from many thousands on it stops. A list is never poured out with push(...list): a long one is more than a call can take. */
-  const gather = (list, f, out = []) => { for (const x of list) { for (const v of f(x)) out.push(v); if (out.length > 4e4) { short ||= out.slice(-3).some(wordly); break; } } return out; };
+  const gather = (list, f, out = []) => { for (const x of list) { for (const v of f(x)) out.push(v); if (out.length > 4e4) { if (!out.slice(-3).some(wordly)) break; const once_ = uniq(out); /* the same ones again and again, by way of every scene there is? */ if (once_.length > 2e4) { short = true; break; } out.length = 0; for (const v of once_) out.push(v); } } return out; };
   /**
    * The next question from outside. A whole game takes some thousand answers, so each place may cost a hundred times as many, but not more: one that leads in circles takes nothing away from the
    * next. Says whether the last one gave up, `over` that somebody else had to. Then what was found out for it is forgotten: half an answer looks like a whole one.
    */
-  const fresh = (over = false) => { const worn = over || short || work > limit; if (worn) for (let i = 0; i < since.length; i += 2) since[i].delete(since[i + 1]); since = []; spent += work; work = 0; short = false; limit = spent < LIMIT ? PLACE : PLACE / 15; return worn; };
+  const fresh = (over = false) => { const worn = over || short || work > limit; if (worn) knownOf = null; if (worn) for (let i = 0; i < since.length; i += 2) since[i].delete(since[i + 1]); since = []; spent += work; work = 0; short = false; limit = spent < LIMIT ? PLACE : PLACE / 15; return worn; };
   /** `anew`: what was found in a situation is asked again as well, because it rests on what was known by then. */
   const rounds = (n, ask, anew = false) => { for (let k = 0; k < n; k++) { before = now; now = new Map(); if (anew) frames.clear(); ask(); } };
 
@@ -393,18 +394,22 @@ export function follow(tree, { loose = false } = {}) {
     if (v.n.t !== 'obj') return [{ n: ((v.n.said ??= new Map()).get(given) ?? v.n.said.set(given, made(v.n)).get(given)), env }];
     const all = {}, set = ((v.n.said ??= new Map()).get(given) ?? v.n.said.set(given, { all }).get(given)); if (!set.list) set.list = v.n.props.filter((q) => q.key).map((q) => { const n = made(vals(q.value, v.env)[0]?.n); if (!n) return null; const one = { ...n, id: undefined, form: { name: q.key, of: set } }; set.all[q.key] = one; return one; }).filter(Boolean); return set.list.map((n) => ({ n, env }));
   }
+  /** `g.sound.play(...)` is the engine's: no function of the game that is called play as well, and a studio has three hundred of those, unless the game has a `sound` of its own with something in it. */
+  const PARTS = /^(?:sound|ui|cam|world|people|props|fx|light|rng|input|score|save|place|vehicles)$/, engines = (o) => o?.t === 'mem' && PARTS.test(o.p) && !(fields.get(o.p) ?? []).some((v) => !/^(?:str|num|bool|none|mix)$/.test(v.t)), named = new Map();
   /** Which functions a call reaches, by name alone. */
-  const reach = (f, d = 0) => { if (d > 5 || !f) return []; if (f.t === 'fn') return [f]; if (f.t === 'class') { const own = f.props.filter((p) => p.key === 'constructor').map((p) => p.value); return own.length || !f.base ? own : reach(f.base, d + 1); } if (f.t === 'any') return f.list.flatMap((x) => reach(x, d + 1)); if (f.t === 'id') return (lookup(f.name, f.scope) ?? []).flatMap((x) => (x.init && !x.path ? reach(x.init, d + 1) : x.path ? (fields.get(x.path.at(-1)) ?? []).flatMap((v) => reach(v, d + 1)) : [])); return f.t === 'mem' ? (fields.get(f.p) ?? []).flatMap((v) => reach(v, d + 1)) : f.t === 'idx' && f.o.t === 'id' ? (lookup(f.o.name, f.o.scope) ?? []).flatMap((x) => (x.init?.t === 'obj' ? x.init.props.flatMap((q) => reach(q.value, d + 1)) : x.init?.t === 'arr' ? x.init.list.flatMap((q) => reach(q, d + 1)) : [])) : []; };
+  const reach = (f, d = 0) => { if (d > 5 || !f) return []; if (f.t === 'fn') return [f]; if (f.t === 'class') { const own = f.props.filter((p) => p.key === 'constructor').map((p) => p.value); return own.length || !f.base ? own : reach(f.base, d + 1); } if (f.t === 'any') return f.list.flatMap((x) => reach(x, d + 1)); if (f.t === 'id') return (lookup(f.name, f.scope) ?? []).flatMap((x) => (x.init && !x.path ? reach(x.init, d + 1) : x.path ? (fields.get(x.path.at(-1)) ?? []).flatMap((v) => reach(v, d + 1)) : [])); if (f.t === 'mem') { if (engines(f.o)) return []; const key = `${d} ${f.p}`; let l = named.get(key); if (!l) named.set(key, (l = (fields.get(f.p) ?? []).flatMap((v) => reach(v, d + 1)))); return l; } return f.t === 'idx' && f.o.t === 'id' ? (lookup(f.o.name, f.o.scope) ?? []).flatMap((x) => (x.init?.t === 'obj' ? x.init.props.flatMap((q) => reach(q.value, d + 1)) : x.init?.t === 'arr' ? x.init.list.flatMap((q) => reach(q, d + 1)) : [])) : []; };
   // Two functions may have one name: once(id, text) here, once(who, id, text) there. A call with three arguments means the one that takes as many, if there is one.
   const takes = (f, c) => f.rest !== undefined || f.params.length >= c.args.length || c.args.some((a) => a.t === 'spread');
-  const callers = new Map(), hand = (c, all) => { for (const f of new Set(all.filter((f, _, l) => takes(f, c) || !l.some((o) => takes(o, c))))) { const l = callers.get(f); if (!l) callers.set(f, [c]); else if (!l.includes(c)) l.push(c); } }; for (const c of calls) hand(c, reach(c.f));
+  const callers = new Map(), handed = new Map(), hand = (c, all) => { const fits = all.some((o) => takes(o, c)); for (const f of new Set(fits ? all.filter((o) => takes(o, c)) : all)) { const l = callers.get(f), had = handed.get(f); if (!l) { callers.set(f, [c]); handed.set(f, new Set([c])); } else if (!had.has(c)) { had.add(c); l.push(c); } } }; for (const c of calls) hand(c, reach(c.f));
   // `each(ROOMS, (t) => g.ui.tell(t))`: what is handed over to each() is called in there.
   if (loose) for (const c of calls) { const x = c.f.t === 'id' ? lookup(c.f.name, c.f.scope)?.find((q) => q.param && !q.path) : null; if (x) for (const by of [...(callers.get(x.param) ?? [])]) hand(c, reach(by.args[x.index])); }
   /** Every way in which a function is called, a few helpers deep. */
-  const contexts = (fn, d = 0, trail = NONE) => {
-    if (!fn) return [null]; const outer = contexts(fn.outer, d, trail), cs = callers.get(fn) ?? [], p = fn.passed;
+  let known_ = new Map(), knownOf = null, cuts = 0; // found once for each function and depth, until something new is known (`now` is another map then); not where a circle was cut short
+  const contexts = (fn, d = 0, trail = NONE) => { if (!fn) return [null]; if (knownOf !== now) { known_ = new Map(); knownOf = now; } const key = `${idOf(fn)}|${d}`, had = known_.get(key); if (had) return had; const was = cuts, all = ways(fn, d, trail); if (cuts === was) known_.set(key, all); return all; };
+  const ways = (fn, d, trail) => {
+    const outer = contexts(fn.outer, d, trail), cs = callers.get(fn) ?? [], p = fn.passed;
     if (!cs.length && p && fn.params.length && p.call.f.t === 'mem' && EACH.test(p.call.f.p)) { const out = new Set(); for (const o of outer) for (const x of elems(vals(p.call.f.o, o))) if (out.size < 2000) out.add(frame(fn, [[x]], o, 1)); if (out.size) return [...out]; }
-    if (!cs.length || d > 2 || !fn.params.length || trail.has(fn)) return outer; const on = new Set(trail).add(fn), out = new Set(); const all = cs.flatMap((c) => contexts(c.fn, d + 1, on).map((e) => [c, e])), pass = (strict) => { for (const [c, e] of all) { if (out.size > 4000) break; for (const q of strict ? situations(c, e) : [e]) { const given = bound(fn, c.args, q); for (const o of outer) out.add(frame(fn, given, o, 1)); } } }; pass(true); if (!out.size) pass(false); return [...out]; };
+    if (trail.has(fn)) cuts++; if (!cs.length || d > 2 || !fn.params.length || trail.has(fn)) return outer; const on = new Set(trail).add(fn), out = new Set(); const all = cs.flatMap((c) => contexts(c.fn, d + 1, on).map((e) => [c, e])), pass = (strict) => { for (const [c, e] of all) { if (out.size > 4000) break; for (const q of strict ? situations(c, e) : [e]) { const given = bound(fn, c.args, q); for (const o of outer) out.add(frame(fn, given, o, 1)); } } }; pass(true); if (!out.size) pass(false); return [...out]; };
   /** The variable a piece comes out of, `line` in `line.text`: its declaration, unless it is only another name for one. */
   function root(e) { let x = null; for (let k = 0; e && k < 8; k++) { if (e.t === 'pass') { e = e.a; continue; } if (e.t === 'mem' || e.t === 'idx') { e = e.o; continue; } if (e.t !== 'id') break; const l = lookup(e.name, e.scope); if (l?.length !== 1) break; if (l[0].param || l[0].of || l[0].path || l[0].init?.t !== 'id') { x = l[0]; break; } e = l[0].init; } return x && (x.param || x.init || x.of) ? x : null; }
   const ROW = (v) => v.n.t === 'arr' || v.n.t === 'obj', ANYBODY = (v) => ROW(v) || (v.n.t === 'call' && traits.has(v.n));
@@ -432,7 +437,7 @@ export function follow(tree, { loose = false } = {}) {
   }
   /** A helper that nobody calls. */
   const unused = (fn) => !!fn && fn.params.length > 0 && !fn.passed && !fn.box && !callers.get(fn)?.length;
-  return { vals, prop, elems, nth, contexts, situations, spread, unused, is, master, people, sounds, lookup, mate, rounds, traits, folk, forget, pilots, fresh, filed, entry };
+  return { vals, prop, elems, nth, owners, contexts, situations, spread, unused, is, master, people, sounds, lookup, mate, rounds, traits, folk, forget, pilots, fresh, filed, entry };
 }
 
 /** true, false or both, as far as one can see. */

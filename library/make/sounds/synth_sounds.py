@@ -51,6 +51,13 @@ t=T(2); add("stall_horn","loop",86,"Stall warning horn of a light aircraft","air
 ch=lambda f,s,d: sum(k*sin(f*m,T(s)) for m,k in((1,1),(2,.4),(3,.2)))*np.exp(-T(s)/d); rep=lambda x,n,g: np.concatenate([np.concatenate([x,np.zeros(int(g*SR))]) for _ in range(n)])
 add("cockpit_alerts","set",74,"Cockpit warnings: altitude chime, gear horn, master warning, autopilot off, radar lock","aircraft cockpit warning alarm beep",*slices([ch(880,1.1,.35),rep(tone(256,.28,(1,.6,.5,.4,.3)),4,.2),rep(tone(2900,.09,(1,.3)),6,.05),np.concatenate([tone(f,.11,(1,.4,.2)) for f in(784,659,523)]*2),rep(tone(1450,.045,(1,.5)),14,.028)],["altitude chime","gear horn","master warning","autopilot off","radar lock"]))
 t=T(4); add("monitor_beep","loop",62,"Hospital heart monitor at 75 beats per minute","hospital monitor beep loop",(sin(960,t)+.15*sin(1920,t))*soft(gate(t,.09,.71),2))
+def quack(s,f0=236,drop=.13,wide=1.):    # a brass reed under a rubber ball: its edge beats like a duck's voice, and the bell opens and shuts like a beak
+    t=T(s); u=t/s; wob=signal.lfilter([.004],[1,-.996],noise(s)); f=f0*(1+.09*np.exp(-t/.012)-drop*u**1.6)*(1+1.6*wob); ph=np.cumsum(f)/SR; x=np.tanh(7*(np.sin(2*np.pi*ph)-.62))+.2*np.sin(2*np.pi*ph)+.05*noise(s)*(np.sin(2*np.pi*ph)>.3); beak=np.sin(np.pi*np.minimum(1,.16+u*.95))**.8*wide; out=np.zeros(len(t))
+    for lo,hi,q,g in((620,1250,5,1.),(1750,2550,7,.75),(3300,3700,6,.28)):
+        l=b=0.
+        for i in range(len(t)): w=2*np.sin(np.pi*(lo+(hi-lo)*beak[i])/SR); l+=w*b; h=x[i]-l-b/q; b+=w*h; out[i]+=g*b/q*2
+    out=bp(out,560,7000); return np.tanh(1.6*out/np.abs(out).max())*env(len(t),.006,.045)*(1-.35*u)     # so small a bell has no deep notes
+add("duck_horn","loop",90,"Rubber-ball horn of a cart that quacks like a polite duck, twice at a touch, on and on while it is held","horn honk duck quack toy cart golf loop",np.concatenate([quack(.165),np.zeros(int(.05*SR)),.92*quack(.2,226,.16,.92),np.zeros(int(.325*SR))]))
 if __name__=="__main__":
     for id,kind,spl,desc,tags,x,ex in S:
         loop=kind=="loop"; x=x-x.mean(); L=len(x)

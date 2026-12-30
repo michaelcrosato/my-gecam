@@ -60,8 +60,12 @@ describe('the studio', () => {
     }
   });
   test('engines in full and from loops agree, and nothing ever breaks', () => {
-    for (const [k, turns] of [['turbo6', 5000], ['newsHeli', 1], ['cessna', 2400]] as const) { const [a, b] = [false, true].map((far) => { const r = rig(); r.core.mail({ engine: { id: 9, key: k, spec: ENGINES[k], seed: 3, far, tyre: false } }); r.step([], [[9, turns, 1, 0, 1, 1, 20000, 1, 0, 0.01, 1, 1, 20000, 1, 0, 0.01, 0]], 240); return dB(rms(r.L, SR * 3, SR * 4) / 2e-5); }); near(a, b, 4, k); }
+    for (const [k, turns] of [['turbo6', 5000], ['newsHeli', 1], ['cessna', 2400], ['electric', 2600]] as const) { const [a, b] = [false, true].map((far) => { const r = rig(); r.core.mail({ engine: { id: 9, key: k, spec: ENGINES[k], seed: 3, far, tyre: false } }); r.step([], [[9, turns, 1, 0, 1, 1, 20000, 1, 0, 0.01, 1, 1, 20000, 1, 0, 0.01, 0]], 240); return dB(rms(r.L, SR * 3, SR * 4) / 2e-5); }); near(a, b, 4, k); }
     for (const [k, spec] of Object.entries(ENGINES)) { const c = createEngineCore(SR, spec, 2), l = new Float32Array(B), r = new Float32Array(B); for (const u of [{ speed: 0, load: 0, air: 0 }, { speed: 1e5, load: 2, air: 300 }, { speed: 1, load: 0.5, air: 10 }]) for (let i = 0; i < 40; i++) { c.process(l, r, u); assert.ok(l.every(Number.isFinite) && r.every(Number.isFinite), `${k} at ${u.speed}`); } }
+  });
+  test('an electric motor is silent when it stands, and louder and higher the faster it turns', () => {
+    const heard = (speed: number, load: number): { level: number; high: number } => { const c = createEngineCore(SR, ENGINES.electric, 2), l = new Float32Array(SR), r = new Float32Array(B), u = { speed, load, air: 0 }; c.jump(u); for (let i = 0; i + B <= SR; i += B) c.process(l.subarray(i, i + B), r, u); let n = 0; for (let i = SR >> 1; i < SR - 1; i++) if (l[i]! <= 0 && l[i + 1]! > 0) n++; return { level: dB(rms(l, SR >> 1, SR) / 2e-5), high: n * 2 }; };
+    assert.ok(heard(0, 0).level < 0, `${heard(0, 0).level}`); const slow = heard(900, 1), fast = heard(3600, 1), rolls = heard(3600, 0); near(fast.level, ENGINES.electric.spl, 2, 'at full speed'); assert.ok(slow.level < fast.level - 10 && rolls.level < fast.level - 5 && fast.high > slow.high * 2.5, JSON.stringify({ slow, fast, rolls }));
   });
   test('falls silent when the game stops stepping, and comes back', () => { const r = rig(), l = new Float32Array(B), o = new Float32Array(B); r.core.mail({ buf: 1, x: tone(300, 3), rate: 32000 }); r.core.mail({ start: { id: 5, buf: 1, from: 0, to: 90000, loop: [100, 90000] } }); const s = [[5, 1, 1, 20000, 1, 1, 0, 0]]; r.step(s, [], 30); let on = true; for (let i = 0; i < 400; i++) on = r.core.process(l, o); assert.equal(on, false); r.step(s, [], 30); assert.ok(rms(r.L.slice(-2000)) > 0.2); });
   test('an engine is measured in slices, not in one block that takes longer than the sound of it lasts', () => {
@@ -143,7 +147,7 @@ describe('the sound library', () => {
   test('every weapon has its shot', () => { for (const w of ['pistol', 'revolver', 'shotgun_police', 'shotgun_pump', 'smg', 'rifle', 'rifle_ak', 'rifle_bolt', 'machine_gun']) assert.equal(items[`shot_${w}`]?.kind, 'sound', w); });
   test('takes and loops lie inside their files, levels are sane', () => { for (const i of [...of('sound'), ...of('music')]) { const d = i.data; assert.ok(d.pa > 0 && Number.isFinite(d.pa) && d.spl > 10 && d.spl < 200, i.id); if (d.loop) assert.ok(d.loop[1] - d.loop[0] > 0.4, i.id); for (const [a, l] of d.takes ?? []) assert.ok(a >= 0 && l > 0.02, i.id); } });
   test('what the starter games ask for exists', () => { for (const n of ['forest_night', 'city_night', 'city', 'highway', 'suburb_day', 'house']) assert.equal(items['amb_' + n]?.kind, 'ambience', n); });
-  test('stays within its share of 14 MB', () => { let n = 0; for (const d of ['sounds', 'voices']) for (const f of fs.readdirSync(new URL(`../library/${d}/`, import.meta.url))) n += fs.statSync(new URL(`../library/${d}/${f}`, import.meta.url)).size; assert.ok(n < 14e6, `${(n / 1e6).toFixed(1)} MB`); });
+  test('stays within its share of 17 MB', () => { let n = 0; for (const d of ['sounds', 'voices']) for (const f of fs.readdirSync(new URL(`../library/${d}/`, import.meta.url))) n += fs.statSync(new URL(`../library/${d}/${f}`, import.meta.url)).size; assert.ok(n < 17e6, `${(n / 1e6).toFixed(1)} MB`); });
 });
 
 describe('who says what, read from the source', () => {

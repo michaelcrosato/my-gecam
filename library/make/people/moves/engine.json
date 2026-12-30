@@ -1,0 +1,17 @@
+[
+{ "name": "own_stand_m4", "raw": "rocketbox/m_idle_neutral_04", "from": 1, "to": 18, "loop": true, "cut": true },
+{ "name": "own_stand_m5", "raw": "rocketbox/m_idle_neutral_05", "from": 1, "to": 18, "loop": true, "cut": true },
+{ "name": "own_stand_m6", "raw": "rocketbox/m_idle_neutral_06", "from": 1, "to": 18, "loop": true, "cut": true },
+{ "name": "own_stand_f3", "raw": "rocketbox/f_idle_neutral_04", "from": 1, "to": 18, "loop": true, "cut": true },
+{ "name": "own_stand_f4", "raw": "rocketbox/f_idle_neutral_05", "from": 1, "to": 18, "loop": true, "cut": true },
+{ "name": "own_stand_f5", "raw": "rocketbox/f_idle_neutral_08", "from": 1, "to": 18, "loop": true, "cut": true },
+{ "name": "own_angry_f", "raw": "rocketbox/f_idle_angry_01", "from": 0.5, "to": 14.5, "loop": true, "cut": true },
+{ "name": "own_drunk_f", "raw": "rocketbox/f_idle_drunk_01", "from": 0.5, "to": 15.5, "loop": true, "cut": true },
+{ "name": "own_talk_sad_f", "raw": "rocketbox/f_talk_sad_calm", "from": 1, "to": 15, "loop": true, "cut": true },
+{ "name": "own_talk_happy_f", "raw": "rocketbox/f_gestic_talk_excited_01", "from": 1, "to": 14, "loop": true, "cut": true },
+{ "name": "own_talk_easy_f", "raw": "rocketbox/f_gestic_talk_relaxed_01", "from": 1, "to": 15, "loop": true, "cut": true },
+{ "name": "own_talk_f3", "raw": "rocketbox/f_gestic_talk_neutral_03", "from": 1, "to": 15, "loop": true, "cut": true },
+{ "name": "own_talk_sure_f", "raw": "rocketbox/f_gestic_talk_self-assured_01", "from": 1, "to": 15, "loop": true, "cut": true },
+{ "name": "own_seat_m2", "raw": "rocketbox/m_sit_chair_idle_neutral_02", "from": 0.5, "to": 16, "loop": true, "cut": true },
+{ "name": "own_seat_f2", "raw": "rocketbox/f_sit_chair_idle_neutral_02", "from": 0.5, "to": 16, "loop": true, "cut": true }
+]

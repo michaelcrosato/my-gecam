@@ -43,6 +43,21 @@ Whatever lies in the picture or over it is looked at in more than one window: `-
 Do this until you run out of things a stranger would notice, not until it works. The real stills to compare with are in
 `reference/` (private: never copy, commit or publish them). Judge motion from strips, not single frames.
 
+## A new movement
+
+How one is put together stands in "How people move" of `DESIGN.md`. The way to one more:
+
+1. **Is it there?** `./gecam find ... --kind move --look`. Often two that exist, one after the other, are what you want: try the lines with `./gecam look --code "yield joe.act('knock', { on: door }); yield joe.goTo([0, -4])"`, a second each, no game needed.
+2. **By hand or recorded.** What hands and head do (a salute, tying a shoelace) is quickly set by hand: `keys`, and it fits everybody. What the whole body does wants a recording: `library/make/people/more.mjs` says how one is cut from the free sources, its job stands
+   in `library/make/people/moves/<set>.json`. Where no single recording shows it (a fist that meets a chin, a fall and getting up again), `cutting.mjs` beside it joins, mirrors, bends and places two people; `moves/fight.mjs` is made with it. Free licences only, named in `library/people/LICENSES.txt`. Nobody is recorded from videos.
+3. **The record**, in `engine/src/people/moves/<set>.ts`; the words are explained in `kinds.ts`. `about` says what one sees, in plain words. `code` is a line that runs on the bare stage of the tests as it stands. Hands that touch something say so (`touches`, `spot`, `duet`): a recording
+   alone is always a few centimetres beside it, and on somebody else's body a hand's breadth.
+4. **What one hears of it**: `sounds: [['knock', 0.95, 1.21], [[0.4, 1e9], 'snore']]`: the seconds, and a word of `moves/heard.ts` (a man's or a woman's voice, by the ground, by what he holds) or the id of a sound. `node tools/moves/hear.ts <name>` says when hands meet, a fist stops, a tool strikes,
+   somebody lands. Better none than a wrong one, and none for what a thing plays itself (a camera, a telephone, a piano). A sound we do not have: a line in `library/make/sounds/moves.py`, then `pack.py --add`; its licence is read at its source, and where it could not be, it is not taken. `tests/moves-sounds.test.ts` listens.
+5. **How people ask for it**: ten phrases in `moves/asked.ts`, with words that are not in the record: slang, the situation, what a grandmother would say. `npx tsc`, then `./gecam find` with a phrase of your own.
+6. **Where one sees it**: a spot on the lot, `games/backlot/homes.ts`, or better in a scene of `games/backlot/scenes/`. `node tools/moves/lines.mjs` writes the lines for the lot anew.
+7. **Watch it**, on a man, a woman and somebody big: `./gecam look <name> --who man_heavy_coat`. Then `node --test tests/moves.test.ts tests/backlot.test.ts`: they fail as long as one of these steps is missing, and when something leaps, slides or stays short of what it should touch.
+
 ## The bar
 
 - **At a glance, real.** Next to the reference stills, a stranger should have to look twice. Correct sizes and proportions, real
@@ -85,6 +100,6 @@ List changes you need in other parts as exact requests: file, what, why.
 
 ## The page in the Lab of 52in1
 
-`lab/` is gecam's own page at [52in1.com/lab](https://52in1.com/lab#/play/gecam): a menu beside footage of the games, and the finished games behind it. A new build of it: `./gecam package` for each of the five games,
-`./gecam build games/interview`, `node lab/film.mjs <name>` for footage that has changed (without names: all of it, a quarter of an hour), `node lab/make.mjs`. What stands in `lab/PACKAGE/` afterwards takes the place of
+`lab/` is gecam's own page at [52in1.com/lab](https://52in1.com/lab#/play/gecam): a menu beside footage of the games, and the finished games behind it. A new build of it: `./gecam package` for BACKLOT and
+each of the five games (BACKLOT's page is 90 MB, and node wants room for it: `NODE_OPTIONS=--max-old-space-size=7000`), `./gecam build games/interview`, `node lab/film.mjs <name>` for footage that has changed (without names: all of it, a quarter of an hour), `node lab/make.mjs`. What stands in `lab/PACKAGE/` afterwards takes the place of
 `games/gecam/` over there, whole. Films are fetched and handed to the page as blobs, because that server sends no parts of a file and Safari plays nothing without them.

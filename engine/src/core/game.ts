@@ -30,7 +30,7 @@ import { plain, words } from './words.ts';
 export function game<S>(spec: GameSpec<S>): GameSpec<S> {
   const s = options('game', spec as any, {
     title: 'string', subtitle: 'string?', seed: ['number|each run', 1], camera: ['string|object', 'vhs'], faces: ['blocks|soft|dot|bar|shown', 'blocks'], clothes: ['any|notSkin', 'any'], date: ['string', '1994-06-18 16:20'], where: ['array', [39, -77]], weather: ['clear|hazy|broken|overcast|rain|storm|snow|fog', 'clear'],
-    controls: 'any?', actions: 'object?', assets: 'array?', peopleDetail: 'number?', style: 'tape|evidence|race|film|station|network?', captions: 'boolean?', station: 'string?', help: 'array?', credits: 'array?', words: 'object?', ownPad: 'boolean?', tune: 'any?', choices: 'any?', about: 'any?', together: 'string?', build: 'function', update: 'function?', each: 'function?', show: 'function?', autopilot: 'function?', hub: 'object?', challenges: 'any?', clips: 'any?',
+    controls: 'any?', actions: 'object?', assets: 'array?', peopleDetail: 'number?', style: 'tape|evidence|race|film|station|network?', captions: 'boolean?', station: 'string?', help: 'array?', credits: 'array?', large: 'string?', words: 'object?', ownPad: 'boolean?', tune: 'any?', choices: 'any?', about: 'any?', together: 'string?', build: 'function', update: 'function?', each: 'function?', show: 'function?', autopilot: 'function?', hub: 'object?', challenges: 'any?', clips: 'any?',
   }) as GameSpec<S>;
   const wrong = wrongSets(s.controls); if (wrong) fail('game', wrong, SETS_HELP); if (Array.isArray(s.controls) && s.controls.length === 1) s.controls = s.controls[0];
   if (watched(s.controls)) {
@@ -41,7 +41,7 @@ export function game<S>(spec: GameSpec<S>): GameSpec<S> {
   if (s.peopleDetail !== undefined && !(s.peopleDetail >= 0.5 && s.peopleDetail <= 1)) fail('game', `peopleDetail is ${s.peopleDetail}`, 'give 0.5 to 1: the share of their blobs that people keep in the finished page.');
   if (s.where!.length !== 2 || ![...s.where!].every(Number.isFinite)) fail('game', `where is ${JSON.stringify(s.where)}`, 'give two numbers, how far north and how far east it is: where: [39.6, -79.1]. The sun goes by it.');
   if (!s.title.trim()) fail('game', 'the title is empty', 'give the game a name.'); waysOf(s.together); checkTune(s.tune); checkChoices(s.choices); checkAbout(s.about);
-  if (s.words) { const w = options('game: words', s.words, { brief: 'string', names: 'array?', notes: 'object?', wordPlay: 'boolean?' }), odd = [...(w.names ?? []), ...Object.values(w.notes ?? {})].find((x) => typeof x !== 'string' || !x.trim()); if (odd !== undefined) fail('game: words', `there is ${JSON.stringify(odd)} among the names and notes`, "names are words, and so is a note: words: { brief: '...', names: ['Owen'], notes: { Strike: 'a button: he hits' } }."); }
+  if (s.words) { const w = options('game: words', s.words, { brief: 'string', names: 'array?', notes: 'object?', wordPlay: 'boolean?', signs: 'stay?' }), odd = [...(w.names ?? []), ...Object.values(w.notes ?? {})].find((x) => typeof x !== 'string' || !x.trim()); if (odd !== undefined) fail('game: words', `there is ${JSON.stringify(odd)} among the names and notes`, "names are words, and so is a note: words: { brief: '...', names: ['Owen'], notes: { Strike: 'a button: he hits' } }."); }
   checkHub(s); return s;
 }
 
@@ -227,6 +227,8 @@ export class GameRun implements Game {
   }
 
   get time(): number { return this.engine.time; }
+  get pace(): number { return this.engine.pace; }
+  set pace(v: number) { if (!(v >= 0.05 && v <= 1)) fail('g.pace', `it is ${v}`, 'give 1 for as always, down to 0.05: 0.25 is slow motion.'); if ((this as unknown as { round?: unknown }).round) return; this.engine.pace = v; }
   get rng(): Random { return this.engine.rng; }
   get scene() { return this.engine.scene; }
 

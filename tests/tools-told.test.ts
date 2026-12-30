@@ -67,8 +67,8 @@ describe('a run in pictures', { timeout: 900000 }, () => {
   });
   test('person look: nine pictures, the last three of a face close by whose mouth opens', { skip: soft && 'nine scenes: only with a graphics card' }, async () => {
     const im = decodePng(fs.readFileSync(await casting('ranger', path.join(home, 'cast.png')))), n = im.data.length / (im.width * im.height), W = (im.width + 6) / 3, H = (im.height + 6) / 3; assert.ok(Math.abs(W / H - 4 / 3) < 0.03, `${im.width} x ${im.height}`);
-    /** How dark the darkest twentieth is in the middle of the lower half of a picture of the last row: the hole of an open mouth. */
-    const dark = (k: number): number => { const v: number[] = []; for (let y = 2 * H + H * 0.42; y < 2 * H + H * 0.72; y++) for (let x = k * W + W * 0.38; x < k * W + W * 0.62; x++) { const i = (Math.round(y) * im.width + Math.round(x)) * n; v.push((im.data[i]! + im.data[i + 1]! + im.data[i + 2]!) / 3); } v.sort((a, b) => a - b); return v[Math.round(v.length / 20)]!; };
+    /** How dark the darkest twentieth is where the mouth is in a picture of the last row, below the nostrils and above the collar: the hole of an open mouth. */
+    const dark = (k: number): number => { const v: number[] = []; for (let y = 2 * H + H * 0.6; y < 2 * H + H * 0.76; y++) for (let x = k * W + W * 0.36; x < k * W + W * 0.68; x++) { const i = (Math.round(y) * im.width + Math.round(x)) * n; v.push((im.data[i]! + im.data[i + 1]! + im.data[i + 2]!) / 3); } v.sort((a, b) => a - b); return v[Math.round(v.length / 20)]!; };
     const [shut, , wide] = [dark(0), dark(1), dark(2)]; assert.ok(wide < shut, `${wide.toFixed(0)} with the mouth wide open, ${shut.toFixed(0)} with the lips together`);
   });
   test('sound names what was played and nobody heard, with the line it stands in, and what would do', async () => {

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three/webgpu';
 import { Props } from '../engine/src/props/index.ts';
+import { Random } from '../engine/src/core/random.ts';
 import { World } from '../engine/src/world/index.ts';
 import { Patience } from '../engine/src/world/paths.ts';
 import { slower } from './helpers/speed.ts';
@@ -105,6 +106,15 @@ test('what is remembered of the ground makes ways quicker and never other than t
     }
   }
   assert.ok(whole > 500, `only ${whole} of 1080 ways lead there`); assert.ok(dreams > 5, `${dreams}`);
+});
+test('a long way through a town of yards is found, and no square is gone through twice for it', () => {
+  // Yards with walls on three sides: whoever presses on towards a far goal runs into one bag after the other. For half of these ways the search used to give up, for it went through the same squares seven times.
+  let all = 0, pieces = 0, long = 0; for (const seed of [1, 2]) {
+    const w = make(), r = new Random(seed), yards: THREE.Vector3[] = []; w.add(box(0, -0.5, 0, 220, 1, 220));
+    for (let i = -3; i <= 3; i++) for (let j = -3; j <= 3; j++) { const x = i * 26 + r.range(-3, 3), z = j * 26 + r.range(-3, 3), open = r.int(0, 3); yards.push(V(x, 0, z)); for (let k = 0; k < 4; k++) if (k !== open) w.add(k % 2 ? box(x + (k - 2) * 9, 1.5, z, 0.3, 3, 18) : box(x, 1.5, z + (k - 1) * 9, 18, 3, 0.3)); }
+    for (let i = 0; i < 24; i++) { const [from, to] = [r.pick(yards), r.pick(yards)]; if (from.distanceTo(to) < 60) continue; all++; const time = new Patience(w, 1); let way: THREE.Vector3[] | undefined, at = from, l = 0; while (!(way = time.try(() => w.path(from, to)))) pieces++; for (const q of way) { l += at.distanceTo(q); at = q; } assert.ok(at.distanceTo(to) < 0.1, `seed ${seed}: from ${from.toArray().map(Math.round)} to ${to.toArray().map(Math.round)} it ends ${at.distanceTo(to).toFixed(0)} m before`); long += l / from.distanceTo(to); }
+  }
+  assert.ok(all > 20, `${all} ways`); assert.ok(long / all < 1.4, `${(long / all).toFixed(2)} times the straight line`); assert.ok(pieces / all < 400, `${(pieces / all).toFixed(0)} pieces for each`);
 });
 test('whoever can wait finds the same way, a little of it in every step, whatever he asks besides', () => {
   const w = make(); w.add(box(0, -0.5, 0, 40, 1, 40)); for (let i = 0; i < 7; i++) w.add(box(i % 2 ? -3 : 3, 1.2, 12 - i * 4, 34, 2.4, 0.2)); w.add(box(14, 1.2, -16, 3, 2.4, 0.2)); // from one end of each wall to the other

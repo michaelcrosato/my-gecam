@@ -31,6 +31,8 @@ export interface ButtonDef extends Common {
   toggle?: boolean | 'pad';
   /** How far L2 / R2 must travel, 0..1. Default 0.3. */
   pressPoint?: number;
+  /** `false`: no button on a phone, whose glass has room for a few only. The game offers it there in another way, in a list for example. */
+  phone?: false;
 }
 /** One number, -1..1, or 0..1 when it only has a plus side. Read with value(). */
 export interface AxisDef extends Common {
@@ -85,7 +87,7 @@ export interface Action { name: string; id: string; def: ActionDef; type: Action
 const arr = <T>(v: T | readonly T[] | undefined | null): T[] => (v === undefined || v === null ? [] : Array.isArray(v) ? [...(v as readonly T[])] : [v as T]);
 
 const FIELDS: Record<ActionType, readonly string[]> = {
-  button: ['type', 'label', 'mode', 'shared', 'pad', 'keys', 'on', 'holdSeconds', 'toggle', 'pressPoint'],
+  button: ['type', 'label', 'mode', 'shared', 'pad', 'keys', 'on', 'holdSeconds', 'toggle', 'pressPoint', 'phone'],
   axis: ['type', 'label', 'mode', 'shared', 'pad', 'keys', 'rise', 'fall', 'curve'],
   vector: ['type', 'label', 'mode', 'shared', 'pad', 'keys', 'mouse', 'pull', 'curve'],
   look: ['type', 'label', 'mode', 'shared', 'pad', 'keys', 'mouse', 'gyro', 'speed', 'curve'],

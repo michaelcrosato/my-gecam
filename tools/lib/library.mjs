@@ -1,5 +1,6 @@
 // The asset library: index, search, and which ids a game needs.
 import fs from 'node:fs'; import { createRequire } from 'node:module'; import path from 'node:path'; import { RUN, STEP } from '../../engine/src/sound/contacts.ts'; import { handled } from '../../engine/src/sound/handling.ts';
+import { MOVES } from '../../engine/src/people/moves/index.ts'; import { heardOf } from '../../engine/src/people/moves/heard.ts';
 export const ROOT = path.resolve(import.meta.dirname, '../..');
 export const LIBRARY = path.join(ROOT, 'library');
 /** A path as somebody reads it: short inside the folder he is in, and in full outside, for nobody can follow a row of ../../.. */
@@ -10,6 +11,7 @@ export function loadIndex(gameDir) {
   const dir = path.join(LIBRARY, 'index'), items = {}, clashes = [];
   for (const f of fs.existsSync(dir) ? fs.readdirSync(dir).filter((x) => x.endsWith('.json')).sort() : []) for (const [id, it] of Object.entries(JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')))) { if (items[id]) { clashes.push(`"${id}" is a ${items[id].kind} and a ${it.kind} (${f})`); continue; } items[id] = { id, ...it }; }
   if (clashes.length) console.error(`library: two things share a name, the first one wins: ${clashes.join('; ')}`);
+  const more = Object.keys(items).filter((id) => items[id].more); if (more.length) for (const it of Object.values(items)) if (it.kind === 'person') it.needs = [...(it.needs ?? []), ...more]; // the recordings of the catalogue: a finished page takes along only those it may play (`playedBy` in moves.mjs)
   const own = gameDir && path.join(gameDir, 'assets/index.json');
   if (own && fs.existsSync(own)) for (const [id, it] of Object.entries(JSON.parse(fs.readFileSync(own, 'utf8')))) items[id] = { id, ...it, files: Object.fromEntries(Object.entries(it.files).map(([k, v]) => [k, '@game/' + v])) };
   const said = gameDir && path.join(gameDir, 'voices/index.json');
@@ -28,7 +30,14 @@ const strings = (text) => [...text.matchAll(/(['"`])((?:\\.|(?!\1)[^\\\n])*)\1/g
 /** The code of a file as the bundler reads it, without comments, and each text in quotes of its own on its line: longer ones are taken apart where they have blanks. What does not compile the build itself will say. */
 const apart = (text) => { try { return createRequire(import.meta.url)('esbuild').transformSync(text, { loader: 'ts', supported: { 'template-literal': false }, minifyWhitespace: true, legalComments: 'none', charset: 'utf8' }).code; } catch { return ''; } };
 const CIVILIANS = ['man_blue_shirt', 'man_denim_cap', 'woman_long_hair', 'woman_cardigan', 'man_balding', 'woman_pink_blouse'];
+/** Every plain word or text in quotes that a game's sources have, read as they stand and as code. */
+export function quoted(gameDir) { const all = sources(gameDir).map((f) => fs.readFileSync(f, 'utf8')), text = all.join('\n'); return { text, words: new Set([text, bare(text), ...all.map(apart)].flatMap(strings)) }; }
 /** Ids a game mentions: every plain string that is an id, and every generator it calls (g.place.forest -> "place:forest"). */
+/** The movements a page may play: each whose name stands in its source as a plain string, as for things of the library, those that people do by themselves, and what follows them. A source that takes the whole list, `MOVES`, gets all. */
+export function movesIn({ text, words: said }) {
+  const all = /\bMOVES\b/.test(bare(text)), out = new Set(), add = (n) => { const m = MOVES[n]; if (!m || out.has(n)) return; out.add(n); for (const k of [m.duet?.then, m.duet?.own?.then, m.catches]) if (k) add(k); };
+  for (const [n, m] of Object.entries(MOVES)) if (all || said.has(n) || said.has(`act:${n}`) || (m.gait && said.has(m.gait)) || m.always || (n === 'ride_bike' && said.has('bicycle_city'))) add(n); return out;
+}
 export function mentioned(gameDir, items) {
   const all = sources(gameDir).map((f) => fs.readFileSync(f, 'utf8')), text = all.join('\n'), ids = new Set();
   // Ambiences and effects have short names; they count wherever they stand, also inside a condition or a table.
@@ -38,6 +47,7 @@ export function mentioned(gameDir, items) {
   const chosen = /\bplace\s*(?:as\s+\w+\s*\)\s*)?\[/.test(text); // g.place[kind]()
   for (const m of text.matchAll(/\bplace\s*\.\s*(\w+)/g)) if (Object.hasOwn(items, 'place:' + m[1])) ids.add('place:' + m[1]);
   if (chosen) for (const m of text.matchAll(/(['"`])(\w+)\1/g)) if (Object.hasOwn(items, 'place:' + m[2])) ids.add('place:' + m[2]);
+  for (const m of text.matchAll(/\bopens\s*\(\s*(['"`])(\w+)\1/g)) if (Object.hasOwn(items, 'opens:' + m[2])) ids.add('opens:' + m[2]); // g.props.opens('oven'): the stove, what lies in it, its sounds
   // What calls bring along by themselves: the bang of a blast, the weapon somebody fights with when none is named.
   if (/\bblast\s*\(/.test(text)) ids.add('fx:explosion');
   if (/\.\s*fight\s*\((?:(?!\bweapon\b)[^)])*\)/.test(text)) ids.add('pistol');
@@ -48,6 +58,9 @@ export function mentioned(gameDir, items) {
   if (/\btraffic\s*\((?:(?!\bids\b)[^;])*\)/.test(text)) for (const id of /expressway|tokyo|_jp'/.test(text) ? ['sedan_jp', 'taxi_jp', 'truck_jp', 'compact_eu'] : ['sedan_us', 'sedan_us_old', 'pickup_us', 'truck_box']) if (Object.hasOwn(items, id)) ids.add(id);
   // What somebody who hunts or is arrested is heard with.
   for (const [call, sounds] of [[/\.\s*stalk\s*\(/, ['twig_snap', 'branch_snap', 'crawl_brush', 'creature_growl', 'creature_breath', 'creature_scream']], [/\.\s*(?:suspect|arrest|escort)\s*\(/, ['handcuffs', 'cloth_move', 'door_lock', 'car_door']], [/\.\s*boards\s*\(/, ['car_door', 'car_door_in']]]) if (call.test(text)) for (const id of sounds) if (Object.hasOwn(items, id)) ids.add(id);
+  // A movement brings along what he has in his hands for it: whoever sweeps gets his broom. And what one hears of it: a knock, a cough in the voice of those who are there, a cup where there are cups.
+  const moves = [...movesIn({ text, words: new Set([text, bare(text), ...all.map(apart)].flatMap(strings)) })].map((n) => MOVES[n]); for (const m of moves) for (const t of [m.thing, m.thing2]) if (t && Object.hasOwn(items, t)) ids.add(t);
+  const things = [...ids].filter((id) => items[id].kind !== 'sound' && items[id].kind !== 'person'), who = new Set([...ids].filter((id) => items[id].kind === 'person').map((id) => { const d = items[id].data ?? {}; return d.voice === 'none' ? 'beast' : d.child ? 'child' : d.sex; })), has = (re) => things.some((id) => re.test(id)); for (const m of moves) for (const id of heardOf(m, has, who)) if (Object.hasOwn(items, id)) ids.add(id);
   for (const [id, it] of Object.entries(items)) if (it.always) ids.add(id);
   return ids;
 }
@@ -127,6 +140,7 @@ export function mayHappen(gameDir, items, parts, ground = null) {
   if (onFoot) ids.push('breath_run', 'breath_panic', 'gasp', 'cough', 'crawl_brush', 'twig_snap', 'torch_switch');
   if (onFoot || parts.has('people') || parts.has('vehicles') || parts.has('weapons')) ids.push('impact_metal', 'impact_wood', 'impact_thud', 'glass_break', 'glass_bottle', 'splash', 'shovel_dirt', 'car_scrape', 'punch');
   if (parts.has('weapons')) ids.push('gun_handling', 'gun_dry');
+  if (parts.has('vehicles') && /\.\s*(?:door|ride|boards)\s*\(|\bdoors\b|(['"`])(?:boot|bonnet)\1|(['"`])(?:get_in|get_out)\w*\2/.test(text)) ids.push('car_door', 'car_door_in', 'door_handle', 'door_slide_van'); // a trial run may never open one
   if (/\busable\s*\(/.test(text)) ids.push(...handled(prompts(text) ?? text)); // 'Search', 'Open the drawer': the sound part lets hands be heard
   if (/\b(rain|storm)\b/.test(text)) ids.push('rain_light', 'rain_heavy', 'rain_roof', 'rain_car', 'thunder_far', 'thunder_close', 'wind_howl');
   // Where the world is the same in every run, all there is to step on is known, and there is no snow in a house.
@@ -138,6 +152,8 @@ export function unmanned(gameDir, items, wanted, named = wanted) {
   const text = bare(sources(gameDir).map((f) => fs.readFileSync(f, 'utf8')).join('\n')); if (/\.\s*boards\s*=|\bboards\s*:|\.\s*drive\s*\(|\bdriver\s*:|\.\s*driver\b|(['\"`])traffic\1|\.\s*traffic\b|\.\s*race\s*\(|\.\s*parked\s*=|\bparked\s*:(?!\s*true\b)|\.\s*mount\s*\(|\bsleeves\s*:|\.\s*sleeves\b/.test(text)) return new Set();
   const all = withNeeds(new Set(wanted), items), cars = [...all].filter((id) => items[id].kind === 'vehicle'), asked = new Set(wanted), told = new Set(named); return new Set(cars.flatMap((id) => items[id].needs ?? []).filter((id) => (/^(?:crew|sleeve)$/.test(items[id]?.kind) ? !told.has(id) : (/^(?:tire_\w+|car_start|car_crash)$/.test(id) || (/^siren_(?:wail|yelp|hilo)$/.test(id) && !/\.\s*siren\b|\bsiren\s*:/.test(text))) && !asked.has(id))));
 }
+/** What an entry of a finished page still asks for: a kit (`opens:wardrobe`) is taken apart for the page, all that is in it is there, and nobody finds it by its name any more; and what is left out is not waited for. Null: all of it is there. */
+export const stillNeeds = (needs, here, idle) => (needs?.some((n) => idle.has(n) || !here.has(n)) ? needs.filter((n) => here.has(n) && !idle.has(n)) : null);
 export function withNeeds(ids, items) {
   const all = new Set(), todo = [...ids];
   while (todo.length) { const id = todo.pop(); if (all.has(id) || !items[id]) continue; all.add(id); todo.push(...(items[id].needs ?? [])); }
@@ -145,10 +161,12 @@ export function withNeeds(ids, items) {
 }
 
 /** Words in any order; whole words beat parts of words, ids and tags beat descriptions. */
+/** One kind of thing, or several: 'model,picture'. */
+export const kindsOf = (kind) => String(kind ?? '').split(/[,|\s]+/).filter(Boolean);
 export function search(items, words, { kind, max = 24 } = {}) {
-  const q = words.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean), hits = [];
+  const q = words.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean), hits = [], kinds = kindsOf(kind);
   for (const [id, it] of Object.entries(items)) {
-    if (it.hidden || (kind && it.kind !== kind)) continue;
+    if (it.hidden || (kinds.length && !kinds.includes(it.kind))) continue;
     const name = id.toLowerCase(), tags = (it.tags ?? []).join(' ').toLowerCase(), about = (it.about ?? '').toLowerCase();
     let s = 0, missing = 0;
     for (const w of q) { const one = w.replace(/(es|s)$/, ''), a = (name.split(/[_:]/).some((x) => x === w || x === one) ? 6 : name.includes(one) ? 3 : 0) + (tags.split(' ').some((x) => x === w || x === one) ? 4 : tags.includes(one) ? 2 : 0) + (new RegExp(`\\b${one}`).test(about) ? 2 : 0); if (!a) missing++; s += a; }

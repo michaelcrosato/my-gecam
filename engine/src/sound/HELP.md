@@ -3,7 +3,7 @@
 There is no mixing desk. Things have their real loudness where they are; the microphone on the camera picks them up with distance, walls, doors,
 echo, doppler, wind and the hand on the camera, and a gain control that pumps puts them on tape. You say **what** sounds and **where**.
 
-**Comes by itself**: footsteps of everybody (by surface and pace), falls, knocks and rolling things, the voices of `person.say`, engines, tyres, horns
+**Comes by itself**: footsteps of everybody (by surface and pace), what people do (`joe.act('knock', ...)`, `clap`, `cough`, `hammer`), falls, knocks and rolling things, the voices of `person.say`, engines, tyres, horns
 and sirens of vehicles, the noise of one's own car thrown back by walls, tunnels and the lorry one goes past (and less wind right behind somebody), the cabin of a car or an aircraft from inside, shots and hits, rain by where one stands (open sky, roof, car), wind, thunder after its lightning, the breath of a frightened
 or running camera holder, rooms and tunnels that ring, tape hiss, dropouts with `g.cam.glitch`. And hands: a `player.usable` with the label 'Search ...'
 rustles while its button is held; 'Open the drawer', 'Close the fridge', 'Take the pills' and the like sound when used, unless the game plays something there.
@@ -28,8 +28,8 @@ Indoors: house house_clock old_house damp_basement office_day office_night tv_ne
 bar_crowded party_house factory_hall warehouse_empty airport_terminal subway_ride bus_ride airliner_cabin
 **Music** music_tension music_newsroom (sting) music_race_video music_small_town music_war_report music_training_video music_nature_film music_night_drive
 
-**Engines** car sports_car race_car truck bus tank motorcycle chopper_bike dirt_bike moped chainsaw bush_plane transport_plane warbird jet jet_fighter
-helicopter helicopter_army, or exactly: family4 sport4 turbo4 turbo6 boxer4 rotary flat6 police8 muscle8 stock8 race10 diesel6. `rpm` is the crank's; for jets
+**Engines** car sports_car race_car truck bus tank motorcycle chopper_bike dirt_bike moped golf_cart chainsaw bush_plane transport_plane warbird jet jet_fighter
+helicopter helicopter_army, or exactly: family4 sport4 turbo4 turbo6 boxer4 rotary flat6 police8 muscle8 stock8 race10 diesel6 electric (silent at rest). `rpm` is the crank's; for jets
 per cent, for helicopters the rotor's (about 390).
 
 ## Voices

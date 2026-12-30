@@ -5,15 +5,15 @@ import type { EngineSpec } from './engine-core.ts';
 
 /** Plain words for the engines, besides their own names. */
 const WORDS: Record<string, EngineName> = {
-  car: 'family4', sports_car: 'sport4', race_car: 'race10', truck: 'diesel6', bus: 'diesel6', tank: 'diesel6', motorcycle: 'bike4', chopper_bike: 'vtwin', dirt_bike: 'single', moped: 'twostroke', chainsaw: 'twostroke',
+  car: 'family4', sports_car: 'sport4', race_car: 'race10', truck: 'diesel6', bus: 'diesel6', tank: 'diesel6', motorcycle: 'bike4', golf_cart: 'electric', chopper_bike: 'vtwin', dirt_bike: 'single', moped: 'twostroke', chainsaw: 'twostroke',
   propeller: 'cessna', bush_plane: 'cessna', transport_plane: 'radial9', warbird: 'fighter12', jet: 'airliner', jet_fighter: 'fighterJet', helicopter: 'newsHeli', helicopter_army: 'huey',
 };
 export const ENGINE_NAMES: Record<string, EngineName> = { ...Object.fromEntries((Object.keys(ENGINES) as EngineName[]).filter((k) => ENGINES[k].kind !== 'road').map((k) => [k, k])), ...WORDS };
 
 /** Where the noise comes out: metres behind the middle and above the ground for the exhaust and for the engine itself. */
-const SEATS: Record<string, [exhaust: [number, number], bay: [number, number]]> = { car: [[0.95, 0.3], [-0.62, 0.7]], prop: [[-0.9, 0.9], [-0.75, 1.1]], jet: [[0.9, 1.2], [0.2, 1.3]], heli: [[0, 3], [0.1, 2.2]] };
+const SEATS: Record<string, [exhaust: [number, number], bay: [number, number]]> = { car: [[0.95, 0.3], [-0.62, 0.7]], prop: [[-0.9, 0.9], [-0.75, 1.1]], electric: [[0.62, 0.25], [0.3, 0.45]], jet: [[0.9, 1.2], [0.2, 1.3]], heli: [[0, 3], [0.1, 2.2]] };
 /** What the cabin lets through, 0 open .. 1 shut, for exhaust and engine. */
-const SHUT: Record<string, [number, number]> = { car: [0.72, 0.62], prop: [0.62, 0.6], jet: [0.85, 0.85], heli: [0.6, 0.55] };
+const SHUT: Record<string, [number, number]> = { car: [0.72, 0.62], prop: [0.62, 0.6], electric: [0.1, 0.1], jet: [0.85, 0.85], heli: [0.6, 0.55] };
 
 /** One engine in the world. Whoever drives sets `rpm` and `load` whenever they like. */
 export class Motor {
@@ -49,14 +49,14 @@ export class Motor {
   private halfLength: number;
   constructor(kind: EngineName, on: Target, nth: number) {
     this.kind = kind; this.spec = ENGINES[kind]; this.on = on; this.nth = nth;
-    const s = this.spec, type = s.kind === 'piston' ? (s.prop ? 'prop' : 'car') : s.kind === 'jet' ? 'jet' : 'heli'; this.seats = SEATS[type] as any; this.shut = SHUT[type]; this.wheels = type === 'car';
-    const h = (on as any).half as number[] | undefined; this.halfLength = h?.[2] ?? (type === 'car' ? 2.2 : 4);
+    const s = this.spec, type = s.kind === 'piston' ? (s.prop ? 'prop' : 'car') : s.kind === 'jet' || s.kind === 'electric' ? s.kind : 'heli'; this.seats = SEATS[type] as any; this.shut = SHUT[type]; this.wheels = type === 'car' || type === 'electric';
+    const h = (on as any).half as number[] | undefined; this.halfLength = h?.[2] ?? (type === 'car' ? 2.2 : type === 'electric' ? 1.2 : 4);
   }
   stop(): void { this.gone = true; }
   /** The synthesiser's own idea of speed. */
-  get turns(): number { const s = this.spec; if (!Number.isFinite(this.rpm)) return 0; return s.kind === 'piston' ? Math.max(this.rpm, 0) : s.kind === 'heli' ? this.rpm / s.rpm : this.rpm > 3 ? this.rpm / 100 : this.rpm; }
+  get turns(): number { const s = this.spec; if (!Number.isFinite(this.rpm)) return 0; return s.kind === 'piston' || s.kind === 'electric' ? Math.max(this.rpm, 0) : s.kind === 'heli' ? this.rpm / s.rpm : this.rpm > 3 ? this.rpm / 100 : this.rpm; }
   /** Loudness of the whole engine right now at 1 m. */
-  get spl(): number { const s = this.spec; if (s.kind === 'road') return 70; if (this.turns <= 0) return -99; const x = s.kind === 'piston' ? this.rpm / s.redline : this.turns; return s.spl + 20 * Math.log10(Math.max(0.05, (0.11 + 0.89 * Math.min(1, this.load) ** 0.8) * (0.3 + 0.7 * x))) + (s.kind === 'piston' && s.prop ? 3 : 0); }
+  get spl(): number { const s = this.spec; if (s.kind === 'road') return 70; if (this.turns <= 0) return -99; const x = s.kind === 'piston' || s.kind === 'electric' ? this.rpm / s.redline : this.turns; if (s.kind === 'electric') return s.spl + 20 * Math.log10(Math.max(0.01, (0.3 + 0.7 * Math.min(1, this.load) ** 0.7) * x * Math.sqrt(x))); return s.spl + 20 * Math.log10(Math.max(0.05, (0.11 + 0.89 * Math.min(1, this.load) ** 0.8) * (0.3 + 0.7 * x))) + (s.kind === 'piston' && s.prop ? 3 : 0); }
   /** Point of the exhaust (0) or of the engine (1). */
   seat(k: 0 | 1, out: Vector3): Vector3 {
     const [back, up] = this.seats[k], o = (this.on as Vehicle).object ?? (this.on as Object3D);

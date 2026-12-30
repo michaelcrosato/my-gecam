@@ -1,7 +1,7 @@
 import { type Object3D, Vector3 } from 'three/webgpu';
 import type { Area, Done, Facing, Game, Hit, Mood, PeoplePart, Person as Contract, Place, Target } from '../contract.ts';
 import type { Assets } from '../core/assets.ts';
-import { fail, options } from '../core/errors.ts';
+import { choose, fail, options } from '../core/errors.ts';
 import { diceFor, follows, goneFrom, numbered } from '../core/link.ts';
 import { eyesOf, lensesOf, playersOf } from '../core/seats.ts';
 import type { Random } from '../core/random.ts';
@@ -9,7 +9,9 @@ import type { Hittable, World } from '../world/index.ts';
 import { type GroundPoint, learnHanging } from './body.ts';
 import type { Clip } from './clips.ts';
 import { toward } from './checked.ts';
-import { Crowd, film } from './crowd.ts';
+import { type Act, MOVES } from './acts.ts';
+import { Crowd, film, type Told } from './crowd.ts';
+import { checkKeys } from './keys.ts';
 import { footing } from './footing.ts';
 import { habit } from './habits.ts';
 import type { Lamp } from '../light/lamps.ts';
@@ -23,7 +25,7 @@ import type { AppearOptions } from './appear.ts';
 import type { StalkOptions } from './stalk.ts';
 registerLoaders();
 export { Person } from './person.ts';
-export { ACTS, GAITS } from './acts.ts';
+export { ACTS, GAITS, MOVES } from './acts.ts';
 export { HABITS } from './habits.ts';
 const ear = new Vector3(), spot = new Vector3(), beam = new Vector3(), UP = new Vector3(0, 1, 0), NOBODY: readonly any[] = [];
 /** Lux that a lamp gives a place, roughly: all round, or nine times that inside its beam, which goes from `at` along `to`. */
@@ -104,7 +106,7 @@ declare module '../contract.ts' {
     /** Sits down on a thing or at a place. */
     sit(on: Object3D | Place, facing?: Facing): Done;
     /** Gets into a vehicle's seat (hands on the wheel as 'driver'), or onto any object with the eyes at a point of it. null: gets out, beside the door. */
-    ride(on: Vehicle | Object3D | null, seat?: 'driver' | 'passenger' | Object3D | [number, number, number]): Done;
+    ride(on: Vehicle | Object3D | null, seat?: 'driver' | 'passenger' | 'back_left' | 'back_right' | Object3D | [number, number, number], o?: { climbs?: boolean; shuts?: boolean; brisk?: number }): Done;
     /** Stretches an arm out towards something and looks there: over there! */
     pointAt(what: Target | Place | null, o?: { seconds?: number }): Done;
     /** Looks there for a moment, then goes back to what it was watching. */
@@ -216,6 +218,8 @@ declare module '../contract.ts' {
 /** Good company for streets, stations and stands. */
 const CIVIL = ['man_denim_jacket', 'woman_cardigan', 'man_balding', 'woman_pink_blouse', 'man_grey_jacket', 'woman_long_hair', 'man_beige_sweater', 'woman_blue_blouse', 'man_checked_shirt', 'grandfather', 'woman_short_blond', 'man_diamond_sweater', 'man_track_jacket', 'woman_brown_jacket', 'man_afro', 'man_blue_shirt', 'woman_red_blazer', 'man_hoodie', 'man_red_top', 'man_dark_shirt', 'woman_long_cardigan', 'man_sports_jacket', 'teen_boy_striped', 'teen_girl_hoodie', 'man_black_suit', 'woman_navy_suit', 'woman_skirt_suit', 'man_white_shirt'];
 const PACKS = ['motions_rocketbox', 'motions_100style', 'motions_cmu', 'motions_quaternius'];
+/** The recordings of the catalogue, a pack for every source. A page has only those of them that its game may play, and packs of which none is left are not in it. */
+const MORE = ['rocketbox', '100style', 'cmu', 'quaternius', 'harmony4d', 'robomocap', 'sam', 'deepdance', 'accad', 'parkour', 'piano', 'guitar', 'cyclists', 'vrt', 'vrt3'].map((s) => `motions_more_${s}`);
 /** Everybody in the world who is not the player: library people, crowds, and what they know of each other. */
 export class People implements PeoplePart, Hittable {
   readonly kind = 'person';
@@ -223,6 +227,17 @@ export class People implements PeoplePart, Hittable {
   /** A small cast: then everybody's joints are worked out in every step, and it cannot matter who begins to matter when. */
   get few(): boolean { return this.all.length <= 12; }
   readonly clips = new Map<string, Clip>();
+  /** Movements this game has made itself. */
+  readonly taught = new Map<string, Act>();
+  /**
+   * A movement of your own, for everybody: `g.people.teach('tip_hat', { about: 'tips his hat', keys: { seconds: 1.8, right: [[0.5, 'brow', 'pinch'], [0.9, 'brow', 'pinch', { off: [0, 0.05, 0.03] }], [1.7, null]] } })`, then
+   * `joe.act('tip_hat')`. Hands go to places on the body or in the air at the seconds you say; everything between is worked out. How: `./gecam help moves`.
+   */
+  teach(name: string, act: Act): void {
+    if (typeof name !== 'string' || !/^[a-z][a-z0-9_]*$/.test(name)) fail('people.teach', `"${String(name)}" is no name for a movement`, "use small letters and _: g.people.teach('tip_hat', { ... })."); if (name in MOVES) fail('people.teach', `there is a movement "${name}" already`, 'give yours another name.');
+    const v = options('people.teach', act as object, { about: ['string', name], keys: 'object?', m: 'string?', f: 'string?', from: 'number?', to: 'number?', speed: 'positive?', upper: 'boolean?', loops: 'boolean?', stays: 'boolean?', stands: 'boolean?', travels: 'boolean?', shows: 'positive?', thing: 'string?', hand: 'left|right?', touches: 'array?', sounds: 'array|object?', mood: 'string?' }) as Act; if (!v.keys && !v.m) fail('people.teach', `"${name}" says nothing about how it goes`, "give keys: { seconds: 1.8, right: [[0.5, 'brow'], [1.5, null]] }.");
+    if (v.keys) checkKeys(v.keys, 'people.teach'); this.taught.set(name, v.keys && !v.m ? { upper: true, ...v } : v);
+  }
   private g: Game;
   private assets: Assets;
   private seen = new Map<string, number>();
@@ -233,8 +248,10 @@ export class People implements PeoplePart, Hittable {
     g.engine.use?.('people in seats', { step: (dt: number) => { for (const p of this.all) p.along(dt); } }, 5.5); // vehicles move at 4, the world at 5, shots fall at 6
   }
 
-  private ready(where: string): void { if (this.clips.size) return; for (const p of PACKS) for (const c of this.assets.get<Clip[]>(p, 'motions', where)) this.clips.set(c.name, c); learnHanging(this.clip('m_idle_neutral_01', where)); }
-  clip(name: string, where: string): Clip { const c = this.clips.get(name); if (!c) fail(where, `the movement "${name}" is missing`, 'the library is incomplete: run ./setup again.'); return c; }
+  private ready(where: string): void { if (this.clips.size) return; for (const p of [...PACKS, ...MORE.filter((m) => this.assets.has(m))]) for (const c of this.assets.get<Clip[]>(p, 'motions', where)) this.clips.set(c.name, c); learnHanging(this.clip('m_idle_neutral_01', where)); }
+  clip(name: string, where: string): Clip { const c = this.clips.get(name); if (!c) fail(where, `the recording "${name}" is not here`, 'a finished page has only the movements whose names stand in the source of its game as plain strings: write them out, person.act(\'shake_hands\'), or in a list. If it is missing in the tools as well the library is incomplete: run ./setup again.'); this.played.add(name); return c; }
+  /** Every recording that somebody has moved by: the packer asks. @internal */
+  readonly played = new Set<string>();
 
   add(id: string, o: { at: Place; facing?: Facing | Target; name?: string; voice?: string; mood?: Mood; doing?: string; holds?: string; health?: number; seed?: string; signed?: boolean; like?: Person }): Person {
     const v = options('people.add', o, { at: 'point', facing: 'any?', name: 'string?', voice: 'string?', mood: ['calm|happy|angry|scared|sad|tired|hurt|drunk', 'calm'], doing: 'string?', holds: 'string?', health: ['positive', 100], seed: 'string?', signed: ['boolean', false], like: 'any?' }), proto = this.assets.get<Prototype>(id, 'person', 'people.add');
@@ -253,11 +270,11 @@ export class People implements PeoplePart, Hittable {
   }
   forget(p: Person): void { const i = this.all.indexOf(p); if (i >= 0) this.all.splice(i, 1); goneFrom(this.g, p); }
   /** Many background people for the price of one or two. `look`: what they all face, for those who watch or cheer. */
-  crowd(o: { area: Area; count: number; ids?: readonly string[]; doing?: 'walk' | 'stand' | 'cheer' | 'sit'; look?: Place }): Object3D {
-    const v = options('people.crowd', o as any, { area: 'object', count: 'integer', ids: 'array?', doing: ['walk|stand|cheer|sit', 'walk'], look: 'point?' }); if (v.count < 1 || v.count > 400) fail('people.crowd', `the count is ${v.count}`, 'use 1 to 400 people; put several crowds in different places instead of one huge one.');
-    const A = v.area as any; if (!(A.round && A.radius > 0) && !(Array.isArray(A.from) && Array.isArray(A.to)) && !(Array.isArray(A.along) && A.along.length > 1 && A.width > 0)) fail('people.crowd', `the area is ${JSON.stringify(v.area)?.slice(0, 80)}`, 'use { round: place, radius: 12 }, { from: [x1, z1], to: [x2, z2] } or { along: [place, place], width: 4 }.');
+  crowd(o: { area?: Area; seats?: readonly Place[]; count: number; ids?: readonly string[]; doing?: 'walk' | 'stand' | 'cheer' | 'sit' | 'dance' | 'mosh'; look?: Place; knows?: readonly ('stand' | 'cheer' | 'clap' | 'dance' | 'mosh')[] }): Object3D {
+    const v = options('people.crowd', o as any, { knows: 'array?', area: 'object?', seats: 'array?', count: 'integer', ids: 'array?', doing: ['walk|stand|cheer|sit|dance|mosh', o?.seats ? 'sit' : 'walk'], look: 'point?' }), seats = v.seats ? v.seats.map((q: Place) => this.g.world.point(q)) : null; if (seats && !seats.length) fail('people.crowd', 'there are no seats', 'give the middles of their tops: seats: [[3.9, 0.8, 30.8], ...].'); if (v.count < 1 || v.count > 400) fail('people.crowd', `the count is ${v.count}`, 'use 1 to 400 people; put several crowds in different places instead of one huge one.');
+    const A = (v.area ??= seats ? { round: seats[0]!, radius: 9 } : undefined) as any; if (!A || !(A.round && A.radius > 0) && !(Array.isArray(A.from) && Array.isArray(A.to)) && !(Array.isArray(A.along) && A.along.length > 1 && A.width > 0)) fail('people.crowd', `the area is ${JSON.stringify(v.area)?.slice(0, 80)}`, 'use { round: place, radius: 12 }, { from: [x1, z1], to: [x2, z2] } or { along: [place, place], width: 4 }.');
     this.ready('people.crowd'); const ids: string[] = v.ids ?? this.loaded(); if (!ids.length) fail('people.crowd', 'nobody is loaded to make a crowd of', `name some: ids: ['${CIVIL.slice(0, 8).join("', '")}'].`);
-    const c = new Crowd(this.g, ids.map((id) => this.assets.get<Prototype>(id, 'person', 'people.crowd')), this.clips, { area: v.area, count: v.count, doing: v.doing, look: v.look ? this.g.world.point(v.look) : null }, this.g.rng.fork(`crowd ${this.crowded++}`));
+    const c = new Crowd(this.g, ids.map((id) => this.assets.get<Prototype>(id, 'person', 'people.crowd')), this.clips, { area: v.area, count: v.count, doing: v.doing, seats, look: v.look ? this.g.world.point(v.look) : null, knows: v.knows?.map((k: string) => choose('people.crowd', 'thing a crowd can be told', k, { stand: 'stand', cheer: 'cheer', clap: 'clap', dance: 'dance', mosh: 'mosh' })) as Told[] | undefined }, this.g.rng.fork(`crowd ${this.crowded++}`));
     c.object.addEventListener('added', () => { if (!this.crowds.includes(c)) this.crowds.push(c); }); c.object.addEventListener('removed', () => { const i = this.crowds.indexOf(c); if (i >= 0) this.crowds.splice(i, 1); }); this.g.scene.add(c.object); return c.object;
   }
   /** Those that are in the world. One that is taken out of it rests, and nobody here keeps it: put back it goes on. */
@@ -265,7 +282,7 @@ export class People implements PeoplePart, Hittable {
   /** Is it there, or has what the game had put it into been taken away with it? */
   private there(c: Crowd): boolean { let o: Object3D = c.object; while (o.parent) o = o.parent; return o === this.g.scene; }
   /** A shot has fallen there: every crowd runs from it, on each copy of the run by itself. @internal */
-  scatter(at: Vector3): void { for (const c of this.crowds) if (this.there(c)) c.scare(at); }
+  scatter(at: Place | Vector3): void { at = this.g.world.point(at as Place); for (const c of this.crowds) if (this.there(c)) c.scare(at); }
   /** Civilians that are in the pack already, when a game does not say who is in the crowd. */
   private loaded(): string[] { const items = (this.assets.source as any).items, all = Object.keys(items).filter((id) => items[id].kind === 'person' && this.assets.has(id) && !items[id].data?.child && !/creature/.test(id)), plain = all.filter((id) => CIVIL.includes(id)); return (plain.length ? plain : all).slice(0, 12); }
   /** Grown-ups who are here already, for a player who has to have a body and was given none: everyday people first. @internal */
@@ -325,7 +342,7 @@ export class People implements PeoplePart, Hittable {
   }
   /** Somebody speaks: those who stand near turn their eyes. */
   spoken(who: Person, seconds: number, loud: boolean): void { for (const p of this.all) if (p !== who && p.position.distanceTo(who.position) < (loud ? 18 : 6)) p.listen(who, seconds); }
-  ground(x: number, z: number, y: number): GroundPoint { const g = this.g.world.ground(x, z, y + 0.38); return { y: g.y, nx: g.normal.x, ny: g.normal.y, nz: g.normal.z }; }
+  ground(x: number, z: number, y: number): GroundPoint { const w = this.g.world as World, g = w.ground(x, z, y + 0.38), t = g.normal.y < 0.97 && w.flights.length ? w.stair(x, z, g.y) : null; return t === null ? { y: g.y, nx: g.normal.x, ny: g.normal.y, nz: g.normal.z } : { y: t, nx: 0, ny: 1, nz: 0 }; }
 
   ray(from: Vector3, dir: Vector3, max: number, ignore: readonly unknown[] | undefined): Hit | null {
     let best: Hit | null = null, d = max;
@@ -385,7 +402,7 @@ export class People implements PeoplePart, Hittable {
   private solid(dt: number): void {
     const all = this.all; for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) {
       const a = all[i].position, b = all[j].position, dx = b.x - a.x; if (dx > 0.4 || dx < -0.4) continue; const dz = b.z - a.z, d = Math.hypot(dx, dz); if (d >= 0.4 || d < 1e-4 || Math.abs(a.y - b.y) > 1.5 || !all[i].solid || !all[j].solid || all[i].squeezing || all[j].squeezing || all[i].leads === all[j] || all[j].leads === all[i]) continue;
-      const k = (0.4 - d) / 2; all[i].shift(-dx / d, -dz / d, k); all[j].shift(dx / d, dz / d, k);
+      const k = Math.min((0.4 - d) / 2, dt * (0.9 + all[i].speed + all[j].speed)); /* who only stands there, for a movement has led him so near, gives way with the next steps and is not beside himself at once */ all[i].shift(-dx / d, -dz / d, k); all[j].shift(dx / d, dz / d, k);
     }
     const walk = this.players.filter((q) => !q.vehicle && q.alive !== false); if (!walk.length) return; let pl = walk[0], at = pl.position as Vector3;
     for (const p of this.all) {

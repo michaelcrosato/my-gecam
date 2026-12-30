@@ -185,7 +185,7 @@ chance decides for whole groups (`teaches` in `light/shaders.ts`), or for all ra
 
 - Shadow rays go to lamps by how much of their light would arrive (`worth`): one that adds 0.2 per cent to a dot is asked now and then, and counts for as many times more.
 - The light memory is a hash grid of 524,288 places. When it was smaller it was full in four of five games: rays found nothing there and went on bouncing, the picture lost up to 3 per cent of its light and flickered.
-- Air behind a wall is lit one time in four, and clear air half as often as fog.
+- Air behind a wall is lit one time in four, and clear air half as often as fog. Its cells are longer than a wall is thick: those a wall goes through, and the first few behind it, hold the light of the air in front, or daylight would glow through the walls of a misty room.
 
 **The ray world is made of two trees** (`light/rays.ts`). The *lasting tree* knows what stands still, and looks into large things: a house, a road and a wood's floor lie across each other, and a ray that entered each by itself
 would do most of its work twice. It is built beside the game, a millisecond in each picture. The *quick tree* knows what moves and what has just come; as long as
@@ -298,6 +298,39 @@ run without `together` is what it was, step for step. Whatever meets a body in t
 
 `tools/` holds the command line (`gecam new|find|look|help|check|shot|film|play|keys|sound|screens|voices|build|test|package|hub`), `library/` the assets with
 `index.json`, `games/` the games, `tests/` the engine's tests.
+
+## How people move
+
+Twelve hundred movements, and one record for each, in the file of its set (`people/moves/going.ts`, `house.ts`, `together.ts` ...). What a word in a record means stands in `moves/kinds.ts`, at the word. `find`, `look`, `help
+moves`, the packer, the tests, BACKLOT and the engine read these records and nothing else: a movement that has none does not exist, and one that has none of the rest cannot be forgotten somewhere.
+
+**A record** says what one sees (`about`), which words lead to it (`also`), what has to be there (`needs`), and how it is done: with recordings (`m`, `f`), with hands set by hand (`keys`: at which second which hand is where and in
+what shape), or both, a recording whose hands are led where they belong (`touches`, `spot`, `duet`). `code` is the line that the bare stage of the tests really runs, and the line an agent copies.
+What people ask for in their own words lies apart, in `moves/asked.ts`: only the search reads it, no game carries it.
+
+**Recordings** are free ones from a dozen sources, cut, turned round, cleaned and packed by `library/make/people/more.mjs`; which piece of which take, stands in `library/make/people/moves/<set>.json`. A page takes along only those it can play: the
+packer looks for the names of movements in the source of the game (`playedBy` in `tools/lib/moves.mjs`), and for the things they bring.
+
+**One picture of a body** (`Body.pose`) goes from the coarse to the fine, and each step may only correct what the one before has done:
+
+1. The recordings by their weights: one for the whole body, others over it for arms and head (`motion`), how somebody like him stands while he waits (`stance.ts`), hands set by hand (`keys.ts`).
+2. The hips: lower where he bends down to something, on the seat where he sits, higher where he climbs (`pelvis` of each worker, `level.ts`, `lie.ts`).
+3. The feet find the floor and stay where they are as long as they carry (`stand`, `gait.ts`); a threshold, a pedal or a rung may ask for one of them (`legs`).
+4. Head and eyes look at whom he looks at (`look`), and the hands take what they hold, whatever it is and however big (`inhand.ts`).
+5. **Workers** have the last word about hands: somebody who holds a handle (`handle.ts`), lays a hand on a shoulder (`touch.ts`, `duet.ts`), carries a crate, works a tool, holds on to a rail. A worker says for each hand how much of it
+   he wants (0..1) and where, and the arm is bent to it. Whoever wants to add a kind of contact writes a worker (`interface Worker` in `body.ts`); there is no other place where hands are moved.
+6. What no body can do is taken out at the end: hands in the head, elbows that flip over, a hand that is home in one step after it let go.
+
+**Who decides what he does** is `person.ts`. A *deed* is an act of the whole body, *over* one of the arms alone, a *trip* a way, and *passage* (through a door), *boarding* (in and out of a car), *crossing* (over a wall) and *pair* (two people) take over
+for as long as they last. A new order ends the old one softly: everything there has a way out from every moment of it. An `act` for two sends the first one to where the recording had them stand, begins both at once and keeps their hands
+together, be they tall or small (`nearness.ts`). While nobody asks anything of him he does small things by himself (`habits.ts`): one of twenty-three, by mood, clothes and weather, never the same as his neighbour.
+
+**What one hears of it** stands in the record as well (`sounds`): seconds, measured in the recording (`tools/moves/hear.ts`), and words (`moves/heard.ts`): the same cough is a man's or a woman's, a fall is another one on a mat, what is put down sounds by what it is. `noises.ts` plays them
+from the hand or the mouth, each time another take, at any speed, and stops with him; in a shared world the copy that decides tells the others. The packer reads the same words: a page has the sounds of its movements, in the voices of its people. Feet, doors, furniture and things that make their noise themselves are not in the records.
+
+**What holds it together** is measuring, not looking alone. `check()` in `tools/moves/check.ts` plays any line of code with the real engine in Node and says what a viewer would see: a joint that leaps, a foot that slides, a hand that stays short of what it should touch,
+feet in the floor. `tests/moves.test.ts` does that for every movement; its table `LET` names the few that may (a foot slides on ice), with the reason. `tests/backlot-lab.ts` plays whole scenes on the whole lot in the same way. `./gecam look` and `tools/moves/scene.mjs`
+draw both without a browser. Numbers find what is broken, they do not find what is ugly: every new movement is watched, on a man and on a woman.
 
 ## Places side by side
 

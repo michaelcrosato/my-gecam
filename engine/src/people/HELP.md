@@ -29,12 +29,15 @@ present surrender cower, and every name of `act` below (`doing: 'wave'`). For `s
 joe.goTo([3, -2]);  joe.goTo(car, { run: true, near: 2 });  joe.follow(g.player, { distance: 1.5 });  joe.flee(bear, { until: 30 });  joe.stop();
 joe.say('Did you hear that?');  joe.say('Get back!', { mood: 'angry', loud: true });  joe.say('Copy.', { radio: true });   // lips, hands, caption, voice; near others he waits for a pause (`over: true` does not)
 joe.lookAt(bear);  joe.lookAt([0, 1.4, -3]);  joe.lookAt(null);  joe.face(180);  joe.face(g.player);     // eyes first, then head, then shoulders; to what is behind him he turns the short way, no further than he must
-joe.act('wave');  joe.act('dance', { seconds: 12 });  joe.act('smoke', { loop: true });  joe.crouch = true;   // squats, creeps when he walks
+joe.goTo(hall, { shuts: true });  joe.goTo([0, 4], { facing: bear });                                // shuts the door behind him; backwards, his eyes on the bear
+joe.act('wave');  joe.act('dance', { seconds: 12 });  yield june.act('hug', { with: joe });  yield joe.act('knock', { on: door });  joe.crouch = true;   // squats, creeps when he walks
 joe.sit(sofa);  joe.act('sit');  joe.goTo([0, 0]);    // on that one, or on the nearest thing to sit on within two steps; gets up by itself for the next order. act('lean'): back or shoulder to a wall, hips to a car or counter; act('lean_rail'): facing a rail, counter or bonnet
 joe.hold('torch');  joe.hold('microphone', 'left');  joe.hold(null);  joe.drop();   // any model or mesh: without a `grip` it hangs by its handle or the middle of its top, flat things lie in the hand, a box or a loaf is carried in both arms; `ready = 1` holds it out, joe.holding().add(mesh) puts something on it: its origin is in its middle, +Z is its front
 yield june.handTo(walt);  yield walt.handTo(ada, 'letter_envelope');  ada.reach([2.3, 1.3, 4], 'left');   // gives what she holds, or a thing he takes from beside him: both stretch a hand; also to `plane.pilot` at his window. reach: a hand holds the lamp up, there; null: down again
-joe.pointAt(bear, { seconds: 2 });  joe.aimAt(target);  joe.ready = 1;  joe.gait('limp');   // gaits: cool stroll proud heavy old sad rushed drunk hurt limp zombie march tactical followed dark pockets phone carry
-joe.ride(car);  joe.ride(car, 'passenger');  joe.ride(boat, [0, 1.2, 0.4]);         // in a seat, hands on the wheel; point = where the eyes are; ride(null): gets out
+joe.pointAt(bear, { seconds: 2 });  joe.aimAt(target);  joe.ready = 1;  joe.gait('limp');   // seventy ways to walk: `./gecam help moves going`
+yield joe.sit(stool);  joe.act('play_piano', { seconds: 30 });   // at `piano_console`, the stool 57 cm before its middle and turned to it: his fingers are on its keys, and they go down. act('strum_guitar', { seconds: 20 }): brings a guitar along, or plays his own ({ thing: guitar })
+yield joe.ride(bike);  yield joe.goTo([40, -6]);  joe.act('ride_no_hands', { seconds: 5 });  yield joe.ride(null);   // `const bike = g.props.add('bicycle_city', { at: [4, -3], facing: 90 })`: gets on, rides there, stops with one foot on the ground, gets off and leaves it on its stand. goTo with `run`: up on the pedals; with `near` over 1.5: passes by without braking, for a tour. joe.cycling?.speed
+yield joe.ride(car);  joe.ride(car, 'passenger');  joe.ride(boat, [0, 1.2, 0.4]);   // where one sees it he opens the door, gets in and shuts it, or swings a leg over a motorcycle and takes it off its stand (`{ climbs: false }`: at once); point = where the eyes are; ride(null): gets out
 joe.hit(40, from, at);  joe.health = 0;  joe.remove();                              // reacts where hit; at 0 falls and lies as the ground lies
 joe.position.copy(g.world.point([3, -2]));  // somewhere else at once
 joe.position  joe.heading  joe.speed  joe.alive  joe.talking  joe.mood  joe.busy    // busy: 'walk' 'talk' 'stand' 'down' or the act
@@ -42,12 +45,9 @@ joe.joint('head').getWorldPosition(v)     // head neck chest hips leftHand right
 joe.data.role = 'witness';                // `data` is yours: notes of the game, the engine never looks at it
 ```
 Moods: calm happy angry scared sad tired hurt drunk. `goTo` opens doors and climbs stairs; without a way it goes as near as it can and is done after 5 to 20 s.
-**act** names: wave wave_long wave_help cheer cheer_wild clap dance dance_wild laugh shrug nod shake_head point present argue quarrel+quarrel_back
-look_around scratch_head cough breathe wait pace shiver stagger hands_in_pockets hand_in_pocket arms_folded thumbs_in_belt hand_on_hip hands_on_hips
-hands_in_front hands_behind hold_arm lean lean_rail smoke drink phone write read take_picture
-film work fix search pick_up use push knock listen_at_door try_door direct_traffic look_with_torch throw climb ladder reload stand_up get_up fall
-scared cry upset punch jab fight box threaten scratch signal shield; until the next order: sit sit_table sit_nervous crouch crouch_talk kneel lie
-prone (face down, arms out) surrender surrender_kneel cower. Waving and cheering go to whoever he looks at (`lookAt`), otherwise into the camera.
+**act**: twelve hundred movements, from `wave`, `knock` and `drink` to `salsa_dip` and `carry_wounded`: say what you want to see, `./gecam find somebody slips on ice --kind move --look`, or read all their names: `./gecam help moves`. Until the next order go on: sit sit_table crouch kneel lie
+prone surrender cower and all that `stays`. Waving and cheering go to whoever he looks at (`lookAt`), otherwise into the camera.
+One hears them as well, without another line: the knock when the knuckles are at the door, a laugh in his or her own voice. `act('knock', { on: door, silent: true })` where your game plays a sound of its own for it.
 
 **An interview**: `interview` holds the microphone out to him while he answers and takes it back for every line of hers; nobody wipes his nose while people talk with him.
 ```ts
@@ -67,6 +67,8 @@ dale.suspect({ complies: 0.6, holds: 'phone' });  g.people.order('Police! Hands 
 **Crowds**: hundreds for the price of two people: they walk about, half of them in pairs, a third with bags, talk, cheer or sit; a shot scatters them. `look`: what they all face.
 ```ts
 g.people.crowd({ area: { from: [-20, -40], to: [20, -5] }, count: 80, doing: 'walk', ids: ['man_balding', 'woman_cardigan'] });   // or area: { along: [[0, 5], [60, 5]], width: 4 }
+const fans = g.people.crowd({ seats, count: 100, look: field });   // on a grandstand: seats = the middles of their tops, [x, y, z]; they sit
+fans.userData.tell('cheer');  fans.userData.tell('sit', (at) => at.x > 0);   // all of them or some: a wave is a row of these. 'sit' 'stand' 'cheer' 'clap'; whoever walks about: 'stop' 'go'; 'back': to where he was in the beginning
 ```
 **Only now and then**: Bigfoot at the edge of the trees, a figure at a window. It is not there until the lens can find it, stands half behind a trunk, looks into the lens, and is gone when
 somebody comes near or looks away. At night only where light falls, so it comes nearer (a torch: 6 to 15 m); at windows with nets only while it is dark outside and a lamp burns behind it.

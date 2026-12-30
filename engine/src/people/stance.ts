@@ -3,6 +3,7 @@ import type { Random } from '../core/random.ts';
 import type { Clip } from './clips.ts';
 import type { Prototype } from './load.ts';
 import { axisOf, euler, J, JOINTS, N, qmul, type Skeleton80 } from './rig.ts';
+import { turned } from './touch.ts';
 
 /** What one does with the hands while standing. In all of them left and right are swapped by chance. */
 export type Arms = 'hang' | 'pocket' | 'pockets' | 'belt' | 'belts' | 'hip' | 'hips' | 'folded' | 'front' | 'back' | 'arm';
@@ -44,8 +45,9 @@ const RESTS = {
   pocket: { y: -0.075, a: 60, off: -0.03, fingers: [0.94, 0.2, -0.26], back: [1, 0, -0.2], elbow: [0.3, 0.42, -0.25], palm: 0.055, curl: 'rest' }, // in the cloth, up to the wrist
   belt: { y: 0.075, a: 40, off: 0.03, fingers: [0.66, 0.74, 0.02], back: [1, 0.1, 0], elbow: [0.5, 0.2, -0.3], palm: 0.085, curl: 'hook' },
   hip: { y: 0.09, a: 84, off: 0.03, fingers: [0.42, 0.9, 0], back: [0.8, 0.6, 0], elbow: [0.62, 0.3, -0.05], palm: 0.085, curl: 'rest' },
-  under: { y: -0.05, a: 5, off: 0.035, fingers: [0.62, 0.78, 0], back: [1, 0.15, 0], elbow: [0.36, 0.1, -0.35], palm: 0.085, curl: 'rest' },
-  over: { y: -0.03, a: 7, off: 0.066, fingers: [0.5, 0.86, 0], back: [1, 0.2, 0], elbow: [0.38, 0.08, -0.35], palm: 0.085, curl: 'tube' },
+  under: { y: -0.05, a: 5, off: 0.07, fingers: [0.62, 0.78, 0], back: [1, 0.15, 0], elbow: [0.36, 0.1, -0.35], palm: 0.085, curl: 'rest' },
+  over: { y: -0.03, a: 7, off: 0.104, fingers: [0.5, 0.86, 0], back: [1, 0.2, 0], elbow: [0.38, 0.08, -0.35], palm: 0.085, curl: 'tube' },
+  seam: { y: -0.17, a: 88, off: 0.03, fingers: [1, 0.03, 0.02], back: [1, 0, 0.1], elbow: [0.32, 0.12, -0.2], palm: 0.085, curl: 'rest' }, // on the seam of the trousers: attention
   behind: { y: 0.03, a: 172, off: 0.03, fingers: [0.72, 0.69, 0], back: [-1, 0, 0], elbow: [0.34, 0.42, -0.1], palm: 0.06, curl: 'rest', round: 0.3 },
   behind2: { y: 0.055, a: 170, off: 0.06, fingers: [0.62, 0.78, 0], back: [-1, 0.1, 0], elbow: [0.36, 0.42, -0.1], palm: 0.06, curl: 'tube', round: 0.3 },
 } satisfies Record<string, Rest>;
@@ -67,7 +69,7 @@ function habits(p: Prototype, mood: Mood, on: Support | null = null): [Arms, num
 }
 const draw = <T>(r: Random, list: readonly (readonly [T, number])[]): T => { let s = r.next() * list.reduce((a, b) => a + b[1], 0); for (const [v, w] of list) if ((s -= w) <= 0) return v; return list[list.length - 1][0]; };
 
-const n3 = new Float64Array(3), u3 = new Float64Array(3), t3 = new Float64Array(3), c3 = new Float64Array(3), l3 = new Float64Array(3), f3 = new Float64Array(3), e4 = new Float64Array(4), h4 = new Float64Array(4), g4 = new Float64Array(4), feet = new Float64Array(16), turns = new Float64Array(20);
+const fl = new Float64Array(3), pl = new Float64Array(3), n3 = new Float64Array(3), u3 = new Float64Array(3), t3 = new Float64Array(3), c3 = new Float64Array(3), l3 = new Float64Array(3), f3 = new Float64Array(3), e4 = new Float64Array(4), h4 = new Float64Array(4), g4 = new Float64Array(4), feet = new Float64Array(16), turns = new Float64Array(20);
 const SPINE = [J.hips, J.spine, J.chest, J.upperChest, J.neck], BACK = [J.spine, J.chest, J.upperChest, J.neck, J.head], FEET = [J.leftFoot, J.rightFoot], THIGHS = [J.leftUpperLeg, J.rightUpperLeg], SHINS = [J.leftLowerLeg, J.rightLowerLeg];
 /**
  * How somebody stands when nothing else is asked of him: on one leg more than on the other, hips and shoulders tilted against each other, hands where such people keep them.
@@ -91,7 +93,7 @@ export class Stance {
   /** While this is set the eyes go there: to the watch, to the belt. */
   eyes: [number, number, number] | null = null;
   private readonly r: Random; private readonly p: Prototype;
-  private w = 0; private t: number;
+  /** How much of it there is now, 0..1. @internal */ w = 0; private t: number;
   /** Which leg carries him, 1 left .. -1 right, where he is on the way there, and how far he leans on it. */
   private leg: number; private legNow: number; private lean: number;
   private readonly foot: { ahead: number; out: number; turn: number };
@@ -99,7 +101,8 @@ export class Stance {
   private readonly place: { left: Rest | 'arm' | null; right: Rest | 'arm' | null } = { left: null, right: null }; private readonly held = { left: 0, right: 0 };
   /** Folded arms are a recorded pose. */
   fold = 0; foldMirror = false; foldAt = 0;
-  private errand: { what: Errand; side: Side; t: number; go: number; stay: number; back: number } | null = null;
+  /** The small errands of the hands come more rarely: he has better ones, of all of his body (`whim` in habits.ts). `easy`: one of them is on, and no hand has to hurry out of its pocket. */ rarely = false; easy = false; /** A gesture is on: no errand at the same time. */ doing = false;
+  private errand: { what: Errand; side: Side; t: number; go: number; stay: number; back: number; /** Cut short: so far along its way it was. */ kept?: number } | null = null;
   private readonly rate: number[];
   /** What he leans on, how much of him, and what he does with his legs there: both on the floor, one foot up against the wall, or crossed; and whether both hands hold on to the edge. */
   private prop: Support | null = null; private propped = false; private propW = 0; private legs: 'flat' | 'up' | 'crossed' = 'flat'; private grips = false;
@@ -118,10 +121,10 @@ export class Stance {
     if (at) { this.place.left = this.next.left; this.place.right = this.next.right; this.held.left = this.place.left ? 1 : 0; this.held.right = this.place.right ? 1 : 0; this.fold = a === 'folded' ? 1 : 0; }
   }
   private next: { left: Rest | 'arm' | null; right: Rest | 'arm' | null } = { left: null, right: null };
-  /** Leans on something from now on, or stands free again. `at`: is there already, for whoever is found so. */
-  against(s: Support | null, at = false): void {
+  /** Leans on something from now on, or stands free again. `at`: is there already, for whoever is found so. `foot`: one foot against the wall too, unless he is too old for that or wears a skirt. */
+  against(s: Support | null, at = false, foot = false): void {
     if (!s) { this.propped = false; return; } const r = this.r, nimble = this.p.age < 55 && !this.p.child, skirt = NO_POCKETS.test(this.p.id); this.prop = s; this.propped = true; if (at) this.propW = 1;
-    this.legs = s.side ? (r.chance(nimble ? 0.65 : 0.25) ? 'crossed' : 'flat') : s.edge === null && r.chance(nimble && !skirt ? 0.42 : 0.06) ? 'up' : r.chance(nimble ? 0.4 : 0.15) ? 'crossed' : 'flat'; this.grips = s.edge !== null && !s.side && r.chance(0.4);
+    this.legs = s.side ? (r.chance(nimble ? 0.65 : 0.25) ? 'crossed' : 'flat') : s.edge === null && r.chance(nimble && !skirt ? (foot ? 1 : 0.42) : 0.06) ? 'up' : r.chance(nimble ? 0.4 : 0.15) ? 'crossed' : 'flat'; this.grips = s.edge !== null && !s.side && r.chance(0.4);
     if (s.side) this.leg = s.side; this.lean = r.range(0.7, 1); if (!this.wish) this.take(this.grips ? 'hang' : draw(r, habits(this.p, this.mood, s)), at);
   }
   get leaning(): number { return this.propW; }
@@ -130,33 +133,35 @@ export class Stance {
   /** Does this hand rest somewhere? Then the other one talks. */
   keeps(side: Side): boolean { return this.on && (this.arms === 'folded' || !!this.next[side] || (this.grips && this.propped)); }
   get weight(): number { return this.w; }
+  /** Is this hand at his nose, his ear or his neck just now? From there it has a long way to anything else. */
+  away(side: Side): boolean { return !!this.errand && (this.errand.side === side || this.errand.what === 'hitch') && this.reach > 0.25; }
 
   /** Every step of the game: when he changes what. */
   step(dt: number): void {
-    const r = this.r; this.w += clamp((this.on ? 1 : 0) - this.w, -dt * 3.4, dt * 1.7); this.t += dt; this.legNow += (this.leg * this.lean - this.legNow) * ease(1.9, dt); this.foldAt += dt * 0.42;
+    const r = this.r; this.w += clamp((this.on ? 1 : 0) - this.w, -dt * (this.easy ? 1.7 : 3.4), dt * 1.7); this.t += dt; this.legNow += (this.leg * this.lean - this.legNow) * ease(1.9, dt); this.foldAt += dt * 0.42;
     this.propW += clamp((this.on && this.propped ? 1 : 0) - this.propW, -dt * 1.7, dt * 1.25);
     this.fold += clamp((this.arms === 'folded' && this.on && this.held.left + this.held.right < 0.3 ? 1 : 0) - this.fold, -dt * 1.5, dt * 1.2);
     for (const s of SIDES) { // a hand leaves one place before it goes to another
       const want = this.next[s], here = this.place[s] === want; if (!here && this.held[s] <= 0) this.place[s] = want; this.held[s] = clamp(this.held[s] + (here && want && this.on && this.arms !== 'folded' ? (this.fold < 0.35 ? dt * 1.2 : 0) : -dt * 1.5), 0, 1);
     }
-    if (this.polite) { this.errandIn = Math.max(this.errandIn, 2); const e = this.errand; if (e && e.t < e.go + e.stay) e.t = e.go + e.stay + e.back * (1 - Math.min(1, e.t / e.go)); }
-    const e = this.errand; if (e) { e.t += dt; this.eyes = e.what === 'watch' && !this.attentive && e.t > 0.15 && e.t < e.go + e.stay ? this.look : null; if (e.t > e.go + e.stay + e.back || this.free[e.side] < 0.5 || !this.on) { this.errand = null; this.eyes = null; } }
+    if (this.polite || this.doing) { this.errandIn = Math.max(this.errandIn, 2); const e = this.errand; if (e && e.t < e.go + e.stay) e.t = e.go + e.stay + e.back * (1 - Math.min(1, e.t / e.go)); }
+    const e = this.errand; if (e) { e.t += dt; this.eyes = e.what === 'watch' && !this.attentive && e.t > 0.15 && e.t < e.go + e.stay ? this.look : null; if ((!this.on || this.free[e.side] < 0.5) && e.t < e.go + e.stay) { e.kept = smooth(clamp((e.t - e.go) / e.stay, 0, 1)); /* and from as far along the brow as it had come */ e.t = e.go + e.stay + e.back * (1 - Math.min(1, e.t / e.go)); /* something else begins: the hand goes home from where it is, it is not there at once */ } if (e.t > e.go + e.stay + e.back || this.w < 0.02 || this.free[e.side] < 0.02) { this.errand = null; this.eyes = null; } }
     if (!this.on) return;
     if ((this.settleIn -= dt) < 0) { this.settleIn = r.range(7, 24); this.lean = r.range(this.propped ? 0.7 : 0.3, 1); } // eases one leg, but stays on it
     if ((this.shiftIn -= dt) < 0) { this.shiftIn = 60 + r.next() ** 2 * 260; if (!(this.propped && this.prop!.side)) this.leg = -this.leg; this.lean = r.range(0.45, 1); this.foot.ahead = r.range(0.02, 0.1); this.foot.turn = r.range(0.08, 0.42); }
     if ((this.armsIn -= dt) < 0) { this.armsIn = r.range(25, 95); if (!this.wish) { if (r.chance(0.5)) this.side = this.side > 0 ? -1 : 1; const on = this.propped ? this.prop : null; let a = draw(r, habits(this.p, this.mood, on)); if (a === this.arms) a = draw(r, habits(this.p, this.mood, on)); if (on && on.edge !== null && !on.side && (this.grips = r.chance(0.35))) a = 'hang'; this.take(a); } }
-    if ((this.errandIn -= dt) < 0) { this.errandIn = r.range(10, 30) * (this.mood === 'scared' ? 0.6 : 1); if (!this.errand && !/creature/.test(this.p.id)) this.go(); }
+    if ((this.errandIn -= dt) < 0) { this.errandIn = r.range(10, 30) * (this.mood === 'scared' ? 0.6 : 1) * (this.rarely ? 2.5 : 1); if (!this.errand && !/creature/.test(this.p.id)) this.go(); }
   }
   private go(): void {
     const r = this.r, free = SIDES.filter((s) => this.free[s] > 0.95 && !(this.arms === 'folded' && r.chance(0.6))), s = free.length ? r.pick(free) : null; if (!s) return;
     const what = draw<Errand>(r, [['nose', 1.5], ['chin', 1.2], ['neck', 1.1], ['ear', 0.7], ['brow', this.mood === 'tired' ? 1.2 : 0.4], ['rub', this.p.sex === 'f' || this.mood === 'scared' ? 1.5 : 0.6], ['thigh', NO_POCKETS.test(this.p.id) ? 0 : 1], ['watch', this.p.child || s === 'right' || this.attentive ? 0 : 1], ['hitch', free.length > 1 && this.p.sex === 'm' && !NO_POCKETS.test(this.p.id) ? 0.9 : 0]]);
-    this.errand = { what, side: s, t: 0, go: r.range(0.55, 0.8), stay: what === 'watch' ? r.range(1, 1.9) : what === 'hitch' ? 0.7 : what === 'brow' || what === 'thigh' ? r.range(0.5, 0.9) : r.range(0.6, 2.3), back: r.range(0.6, 0.95) };
+    const long = what === 'neck' || what === 'ear' ? 1.4 : 1; this.errand = { what, side: s, t: 0, go: r.range(0.55, 0.8) * long, stay: what === 'watch' ? r.range(1, 1.9) : what === 'hitch' ? 0.7 : what === 'brow' || what === 'thigh' ? r.range(0.5, 0.9) : r.range(0.6, 2.3), back: r.range(0.6, 0.95) * long };
   }
   private readonly look: [number, number, number] = [0, 1, 0.4];
 
   /** Mixes folded arms into a pose, before the bones are worked out. `mask`: which joints. */
   crossed(q: Float32Array, clip: Clip | undefined, tmp: Float32Array, tmp2: Float32Array, mask: Float32Array, mix: (q: Float32Array, o: number, p: Float32Array, k: number, w: number) => void): void {
-    const w = smooth(this.fold) * smooth(this.w) * Math.min(this.free.left, this.free.right) * (this.errand ? 1 - this.reach * 0.999 : 1); if (w < 0.002 || !clip) return; let p = tmp; p.fill(0); clip.sample(this.foldAt % clip.seconds, 1, p); if (this.foldMirror) { tmp2.fill(0); addMirrored(p, 1, tmp2); p = tmp2; }
+    const w = smooth(this.fold) * smooth(this.w) * smooth(Math.min(this.free.left, this.free.right)) * (this.errand ? 1 - this.reach * 0.999 : 1); if (w < 0.002 || !clip) return; let p = tmp; p.fill(0); clip.sample(this.foldAt % clip.seconds, 1, p); if (this.foldMirror) { tmp2.fill(0); addMirrored(p, 1, tmp2); p = tmp2; }
     for (let j = 0; j < N; j++) { const a = w * mask[j]; if (a > 0.002) mix(q, j * 4, p, j * 4, a); }
   }
   /** How far the hand is on its errand: 0 at home, 1 there. */
@@ -202,6 +207,13 @@ export class Stance {
     const f = [0, 1, 2].map((i) => -u3[i] * fd - t3[i] * k * fi + n3[i] * fo), h = [0, 1, 2].map((i) => n3[i] * bo + u3[i] * bu - t3[i] * k * bi), l = Math.hypot(f[0], f[1], f[2]), out = q.off + (q.round ?? 0) * Math.sin(Math.PI * w) * 0.4; axisOf(b.sk.Q, J.hips * 4, 1, 0, 0, l3); const at = (i: number) => c3[i] + n3[i] * out - (f[i] / l) * q.palm * z + l3[i] * k * (q.round ?? 0) * Math.sin(Math.PI * w);
     b.lay(s, at(0), at(1), at(2), f, h, [k * es, eu, -eb], w); b.curl(s, q.curl, w);
   }
+  /** Where a hand lies on belt, hip, pocket or back, for whoever else sends one there (touch.ts): the wrist, how the hand is turned, and the elbow. */
+  lie(b: Limbs, s: Side, what: 'belt' | 'hip' | 'pocket' | 'back' | 'seam', out: { at: Float64Array; turn: Float64Array; elbow: Float64Array; shape: string }): void {
+    const q = RESTS[what === 'back' ? 'behind' : what], k = s === 'left' ? 1 : -1, { fingers: [fd, fi, fo], back: [bo, bu, bi], elbow: [es, eb, eu] } = q, z = this.p.hip / 0.93; this.skin(b.sk, q.y * z, q.a * k); for (let i = 0; i < 3; i++) { fl[i] = -u3[i] * fd - t3[i] * k * fi + n3[i] * fo; pl[i] = -(n3[i] * bo + u3[i] * bu - t3[i] * k * bi); }
+    turned(out.turn, fl, pl, s); for (let i = 0; i < 3; i++) out.at[i] = c3[i] + n3[i] * q.off - fl[i] * q.palm * z; out.elbow[0] = k * es; out.elbow[1] = eu; out.elbow[2] = -eb; out.shape = q.curl === 'hook' ? 'hook' : 'rest';
+  }
+  /** A place on the clothes of his trunk, and the way out of the body there, in his own space: so high over the hips, in that direction (0 in front, 90 on the left). For the hands of others. */
+  cloth(b: Limbs, y: number, deg: number, at: Float64Array, out: Float64Array): void { this.skin(b.sk, y, deg); for (let i = 0; i < 3; i++) { at[i] = c3[i]!; out[i] = n3[i]!; } }
   /** One hand on the other arm, just above the elbow or along it. */
   private onArm(b: Limbs, s: Side, w: number, up: number): void {
     const k = s === 'left' ? 1 : -1, o = s === 'left' ? 'right' : 'left', P = b.sk.P, a = J[o + 'UpperArm'] * 3, e = J[o + 'LowerArm'] * 3, z = this.p.hip / 0.93; axisOf(b.sk.Q, J.chest * 4, 0, 0, 1, f3); axisOf(b.sk.Q, J.chest * 4, 1, 0, 0, l3);
@@ -209,13 +221,19 @@ export class Stance {
     b.lay(s, at[0], at[1], at[2], f, [f3[0], f3[1] + 0.25, f3[2]], [k * 0.3, -0.42, 0.02], w); b.curl(s, 'tube', w);
   }
   private errands(b: Limbs, s: Side, w: number): void {
-    const e = this.errand!, { sk } = b, P = sk.P, k = s === 'left' ? 1 : -1, z = this.p.hip / 0.93, on = e.t - e.go, h = J.head * 3, rub = on > 0 && on < e.stay ? Math.sin(on * 19) : 0, along = smooth(clamp(on / e.stay, 0, 1)); axisOf(sk.Q, J.head * 4, 0, 0, 1, f3); axisOf(sk.Q, J.head * 4, 1, 0, 0, l3); axisOf(sk.Q, J.head * 4, 0, 1, 0, u3);
+    const e = this.errand!, { sk } = b, P = sk.P, k = s === 'left' ? 1 : -1, z = this.p.hip / 0.93, on = e.t - e.go, h = J.head * 3, rub = on > 0 && on < e.stay ? Math.sin(on * 19) : 0, along = e.kept ?? smooth(clamp(on / e.stay, 0, 1)); axisOf(sk.Q, J.head * 4, 0, 0, 1, f3); axisOf(sk.Q, J.head * 4, 1, 0, 0, l3); axisOf(sk.Q, J.head * 4, 0, 1, 0, u3);
     /** A point of the head's own space with the fingertips there; fingers and back of the hand in it as well: out to this side, up, ahead. */
-    const touch = (x: number, y: number, q: number, f: readonly [number, number, number], back: readonly [number, number, number], elbow: number[], far = 0.158, from = h) => { const F = [0, 1, 2].map((i) => l3[i] * k * f[0] + u3[i] * f[1] + f3[i] * f[2]), l = Math.hypot(...F), at = (i: number) => P[from + i] + (l3[i] * k * x + u3[i] * y + f3[i] * q) * z - (F[i] / l) * far * z; b.lay(s, at(0), at(1), at(2), F, [0, 1, 2].map((i) => l3[i] * k * back[0] + u3[i] * back[1] + f3[i] * back[2]), elbow, w); };
+    const touch = (x: number, y: number, q: number, f: readonly [number, number, number], back: readonly [number, number, number], elbow: number[], far = 0.158, from = h) => {
+      const F = [0, 1, 2].map((i) => l3[i] * k * f[0] + u3[i] * f[1] + f3[i] * f[2]), l = Math.hypot(...F), H = J[(s + 'Hand') as 'leftHand'] * 3, U = J[(s + 'UpperArm') as 'leftUpperArm'] * 3, end = [0, 1, 2].map((i) => P[from + i] + (l3[i] * k * x + u3[i] * y + f3[i] * q) * z - (F[i] / l) * far * z), ahead = 0.17 * Math.sin(Math.PI * w);
+      // On the way up and down the hand goes round the shoulder, before him, and never nearer to it than an arm can be folded: straight through it the elbow would be thrown about.
+      const v = [0, 1, 2].map((i) => P[H + i] + (end[i] - P[H + i]) * w + f3[i] * ahead - P[U + i]), near = Math.hypot(...v), least = Math.min(0.22 * z, Math.hypot(end[0] - P[U], end[1] - P[U + 1], end[2] - P[U + 2])); if (near < least) { const o = 1.4 * (least - near); for (let i = 0; i < 3; i++) v[i] += f3[i] * o; const m = least / (Math.hypot(...v) || 1); for (let i = 0; i < 3; i++) v[i] *= Math.max(1, m); }
+      const at = (i: number) => P[H + i] + (P[U + i] + v[i] - P[H + i]) / Math.max(w, 0.02); b.lay(s, at(0), at(1), at(2), F, [0, 1, 2].map((i) => l3[i] * k * back[0] + u3[i] * back[1] + f3[i] * back[2]), elbow, w);
+    };
+    // The wrist stays before the shoulder or above it: beside it no arm folds up so far, and the elbow would not know where to go.
     if (e.what === 'nose') { touch(0.004 + rub * 0.005, 0.045, 0.125, [-0.42, 0.72, -0.35], [0.55, 0.3, 0.75], [k * 0.28, -0.5, 0.12]); b.curl(s, 'rest', w); }
     else if (e.what === 'chin') { touch(0.012, -0.02 + rub * 0.003, 0.108, [-0.45, 0.66, -0.4], [0.5, 0.1, 0.8], [k * 0.25, -0.5, 0.12]); b.curl(s, 'hook', w); }
-    else if (e.what === 'ear') { touch(0.083, 0.035 + rub * 0.006, -0.005, [-0.4, 0.85, -0.15], [0.9, 0.2, 0.2], [k * 0.4, -0.35, 0.1]); b.curl(s, 'rest', w); }
-    else if (e.what === 'neck') { touch(0.03, 0.0 + rub * 0.012, -0.075, [-0.5, 0.35, -0.75], [0.75, 0.55, 0.1], [k * 0.45, 0.05, 0.3], 0.13); b.curl(s, 'rest', w); }
+    else if (e.what === 'ear') { touch(0.083, 0.035 + rub * 0.006, -0.005, [-0.25, 0.62, -0.74], [0.93, 0.3, -0.06], [k * 0.4, -0.35, 0.1]); b.curl(s, 'rest', w); }
+    else if (e.what === 'neck') { touch(0.025, -0.02 + rub * 0.012, -0.084, [-0.62, -0.25, -0.7], [0.72, -0.1, -0.6], [k * 0.45, 0.05, 0.3], 0.13); b.curl(s, 'rest', w); }
     else if (e.what === 'brow') { touch(0.07 - 0.13 * along, 0.1, 0.112, [-0.9, 0.3, -0.1], [0.05, 0.35, 0.95], [k * 0.5, -0.12, 0.15], 0.1); b.curl(s, 'rest', w); }
     else if (e.what === 'rub') this.onArm(b, s, w, 0.15 + 0.5 * (0.5 - 0.5 * Math.cos(along * 9.4)));
     else if (e.what === 'thigh') this.rest(b, s, { ...RESTS.pocket, y: -0.1 - 0.13 * along, a: 72, off: 0.026, fingers: [1, 0.1, 0], back: [1, 0, 0], palm: 0.08 }, w);
@@ -233,7 +251,7 @@ export class Stance {
   hands(b: Limbs): void {
     const w = smooth(this.w); if (w < 0.003) return; const e = this.errand, far = this.reach, edge = this.grips && this.arms === 'hang' ? smooth(this.propW * 1.6 - 0.6) : 0;
     for (const s of SIDES) {
-      const f = this.free[s] * w, q = this.place[s], mine = e && (e.side === s || e.what === 'hitch'), k = smooth(this.held[s]) * f * (mine ? 1 - far : 1); if (k > 0.003 && q) { if (q === 'arm') this.onArm(b, s, k, 0.12); else this.rest(b, s, q, k); }
+      const f = smooth(this.free[s]) * w, q = this.place[s], mine = e && (e.side === s || e.what === 'hitch'), k = smooth(this.held[s]) * f * (mine ? 1 - far : 1); if (k > 0.003 && q) { if (q === 'arm') this.onArm(b, s, k, 0.12); else this.rest(b, s, q, k); }
       else if (edge * f > 0.003 && !q) this.onEdge(b, s, edge * f * (mine ? 1 - far : 1));
       if (mine && far * f > 0.003) this.errands(b, s, far * f);
     }

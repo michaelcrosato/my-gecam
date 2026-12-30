@@ -63,7 +63,7 @@ They are the middle of a wide picture, and on an upright one all you draw is mov
 `face` broadcast network race gothic (Japanese) hand typewriter film, `color`, `align` left center right, `width` at most, `edge` shadow ring none. Also from 'gecam': `FACE` (font
 families), `fit`, `shadowText`, `ringText`, `thinText`, and `romText(c, { rom: DISPLAY, dx: 1.6, dy: 2 }, 'REC', x, y)` for camera lettering (DISPLAY, DECODER, MATRIX); all give back
 their width. Under size 22, or strokes under 3 units, nothing survives the tape. `write`, `fillText` and `measureText` take English words as well and draw and measure what the player reads:
-put the next word behind the width you get back, not where it ends in English.
+put the next word behind the width you get back, not where it ends in English. What stands on a thing in the picture (chalk on a slate, code) is no line for them: draw it in `sign(() => { ... })`.
 
 **Room.** Nothing written covers anything else: readings, boards, names, speech, banners, prompts and messages go round each other, round a second picture and round what you draw yourself (looked at four
 times a second; more than 40 % of the picture is taken for scenery); the camera's date moves to another corner for it, unless you gave it one with `corner`. The camcorder's date is 228 x 80, REC 145 x 80.

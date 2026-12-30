@@ -68,6 +68,13 @@ test('each building has its own electricity, also one that is built after anothe
   const g = yard({ time: '1994-05-20 23:30' }), at = (x: number) => make(g, 'diner', { at: [x, 0], front: true }), neon = (h: Any) => { let m: Any; h.object.traverse((o: Any) => { if (o.material?.name === 'paint #ff3a28') m = o.material; }); return m.emissiveIntensity; };
   const a = at(0), b = at(40); g.world.remove(a.object); const c = at(80); g.steps(1); b.power = false; g.steps(1); assert.deepEqual([neon(b), neon(c) > 1000], [0, true]); b.power = true; c.power = false; g.steps(1); assert.deepEqual([neon(b) > 1000, neon(c)], [true, 0]);
 });
+test('rooms are drawn as the help page prints them: the indentation of the code round it does not count, nor do notes', () => {
+  const plan = `LLLLLKKK          // one text per storey, ground floor first
+          LLLLHHHH          // stairs would be ^ v < >
+          LLLLHHHH
+          LLLLHHHH`, h = make(yard(), 'rooms', { ...EMPTY, plan }), same = make(yard(), 'rooms', { ...EMPTY, plan: 'LLLLLKKK\nLLLLHHHH\nLLLLHHHH\nLLLLHHHH' }), size = (x: Any): string => Object.keys(x.rooms).sort().map((k) => `${k} ${x.rooms[k].min.x.toFixed(1)} ${x.rooms[k].max.x.toFixed(1)} ${x.rooms[k].min.z.toFixed(1)} ${x.rooms[k].max.z.toFixed(1)}`).join('; ');
+  assert.deepEqual(Object.keys(h.rooms).sort(), ['hallway', 'kitchen', 'living']); assert.equal(size(h), size(same)); const yardless = make(yard(), 'rooms', { ...EMPTY, plan: 'LLLL\n  LL\n  LL\n  LL' }), l = yardless.rooms.living; assert.ok(l.max.x - l.min.x > 3, 'two blanks are a yard, as before');
+});
 test('nobody opens a door who has no body: only somebody who walks up to it', () => {
   const g = yard(), h = make(g, 'rooms', { ...EMPTY, plan: 'EEEE\nEEEE\nEEEE\nEEEE' }), d = h.door(); d.locked = false; d.close(0.05); g.steps(20); g.auto = true; const [p, q] = d.sides; g.player.position.copy(d.position).lerp(d.towards(p) ? q : p, 0.7); g.steps(60); assert.equal(d.angle, 0); g.player.mode = 'walk'; g.steps(60); assert.ok(d.angle > 60, `${d.angle}`);
 });

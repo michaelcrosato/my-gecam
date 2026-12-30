@@ -10,6 +10,7 @@ import { bump, collide } from './bump.ts';
 import { Car, HELP, type Help, type Inside, type VehicleData } from './car.ts';
 import { colorFor, hexOf } from './colors.ts';
 import { Chase, type ChaseOptions, Follow, type FollowOptions, forget, where } from './drivers.ts';
+import type { CarDoor, DoorName } from './doors.ts';
 import { Feel } from './feel.ts';
 import { Line } from './line.ts';
 import { Fleet } from './look.ts';
@@ -25,7 +26,7 @@ import { type Flow, Traffic, type TrafficOptions } from './traffic.ts';
 import { agedData, blows, type Wear, wearOf } from './wear.ts';
 registerVehicleLoader();
 
-export interface AddOptions { at: Place; facing?: Facing; color?: string; plate?: string; /** Factors, 1 = as built: power, grip, mass, brakes, gearing, stiff, drag, steer, balance; down 0..1. */ tune?: { [part: string]: number | undefined }; driver?: Driver | null; /** 0 showroom .. 1 barn find. */ dirt?: number; /** The inside of the player's car: colour of dashboard, doors and seats ('#171615', black vinyl), or { color, shine }: 0 matt, 1 polished, so that street lamps run across it. */ cabin?: string | { color?: string; shine?: number; mirror?: 'flat' | 'wide' }; /** What whoever drives it wears: 'sports' 'suit' 'denim' 'hoodie' 'police' 'soldier', or a colour for the sleeves that suit the car: '#5a2320'. */ sleeves?: Sleeves; /** Metres per second it already has; or say it in km/h. */ speed?: number; kmh?: number; /** Engine off, nobody in it. */ parked?: boolean; /** What became of it: a wreck by the road. */ wear?: Wear; /** What captions, lists and race graphics call it. */ name?: string; /** Race number 0..99 on doors and roof of racing cars; without it each gets one of its own. */ number?: number; /** Racing cars: colours, design and sponsors; what is left out is made up, different for every car. Police cars and taxis: only `town`. */ livery?: Partial<Livery> & { number?: number; town?: string }; extra?: boolean }
+export interface AddOptions { at: Place; facing?: Facing; color?: string; plate?: string; /** Factors, 1 = as built: power, grip, mass, brakes, gearing, stiff, drag, steer, balance; down 0..1. */ tune?: { [part: string]: number | undefined }; driver?: Driver | null; /** 0 showroom .. 1 barn find. */ dirt?: number; /** The inside of the player's car: colour of dashboard, doors and seats ('#171615', black vinyl), or { color, shine }: 0 matt, 1 polished, so that street lamps run across it. */ cabin?: string | { color?: string; shine?: number; mirror?: 'flat' | 'wide' }; /** What whoever drives it wears: 'sports' 'suit' 'denim' 'hoodie' 'police' 'soldier', or a colour for the sleeves that suit the car: '#5a2320'. */ sleeves?: Sleeves; /** Metres per second it already has; or say it in km/h. */ speed?: number; kmh?: number; /** Engine off, nobody in it. */ parked?: boolean; /** What became of it: a wreck by the road. */ wear?: Wear; /** What captions, lists and race graphics call it. */ name?: string; /** Race number 0..99 on doors and roof of racing cars; without it each gets one of its own. */ number?: number; /** Racing cars: colours, design and sponsors; what is left out is made up, different for every car. Police cars and taxis: only `town`; golf carts: only `name`. */ livery?: Partial<Livery> & { number?: number; town?: string; name?: string }; extra?: boolean }
 /** What a road vehicle tells on top of what every vehicle has. */
 export interface RoadVehicle extends Vehicle {
   /** 0 showroom .. 1 barn find. */ dirt: number; /** Emergency lights without the siren. */ beacon: boolean;
@@ -39,6 +40,12 @@ export interface RoadVehicle extends Vehicle {
   /** No faster than this, m/s: pit road, a tow. */ limit: number; /** Tyre grip while it drives: 1 as built, 0.5 on oil. */ grip: number;
   /** An outside force in newtons for this step: wind, a tow rope. Call it in every update for as long as it lasts. */ push(x: number, y: number, z: number): void;
   /** The hardest blow of this step in m/s (0: none), what it met, and the other car if it was one. */ readonly contact: { readonly speed: number; readonly surface: Surface; readonly car: Vehicle | null }; /** A tyre bursts: 'fl' 'fr' 'rl' 'rr'. */ puncture(wheel?: 'fl' | 'fr' | 'rl' | 'rr'): void;
+  /** Everything on it that opens, front to back; empty if nothing does: then `doorless` says why. */ readonly doors: readonly CarDoor[]; readonly doorless: string;
+  /** One of them: car.door('driver').open(), 'passenger' 'back_left' 'back_right' 'boot' 'bonnet'. */ door(name: DoorName): CarDoor; readonly boot: CarDoor | null; readonly bonnet: CarDoor | null;
+  /** Lays something into its boot, as if it had been there all the time; false where there is no room for it. By hand: `joe.act('load_boot', { on: car, thing: box })`. */
+  load(thing: Object3D): boolean;
+  /** What lies in its boot by now, the last thing first. */
+  readonly luggage: Object3D[];
 }
 declare module '../contract.ts' {
   interface VehiclesPart {
@@ -54,7 +61,7 @@ declare module '../contract.ts' {
     /** How much the player's car helps: 'easy', 'normal' or 'off'. */
     help: Help;
   }
-  interface Vehicle { /** 0 showroom .. 1 barn find. */ dirt?: number; /** Emergency lights without the siren. */ beacon?: boolean; /** Tyres sliding, 0..1. */ readonly slide?: number; /** Sideways g, to the right. */ readonly lateral?: number }
+  interface Vehicle { /** 0 showroom .. 1 barn find. */ dirt?: number; /** Emergency lights without the siren. */ beacon?: boolean; /** Tyres sliding, 0..1. */ readonly slide?: number; /** Sideways g, to the right. */ readonly lateral?: number; /** What opens on it, on the road only. */ readonly doors?: readonly CarDoor[]; door?(name: DoorName): CarDoor }
 }
 const SLICES = 4; // of a sixtieth of a second
 
@@ -115,8 +122,8 @@ export class Vehicles implements VehiclesPart {
     if (o.number !== undefined && !(o.number >= 0 && o.number <= 99)) fail('vehicles.add', `the number is ${o.number}`, 'race numbers go from 0 to 99.'); if (o.number !== undefined && !data.numbers) fail('vehicles.add', `"${id}" has no place for a race number`, 'only racing cars wear one: stock_car, touring_car.');
     if (data.numbers) { const taken = new Set(this.all.map((c) => c.number)), r = rng.fork('number'); let n = o.number ?? r.int(1, 99); while (o.number === undefined && taken.has(n) && taken.size < 90) n = r.int(1, 99); car.number = n; }
     if (data.livery) { car.livery = liveryFor(o.livery, o.color === undefined ? undefined : hexOf(String(o.color)), rng.fork('livery'), this.all.map((c) => c.livery)); car.color = car.livery.base; if (data.numbers?.ink === 'black') { car.livery.ink = o.livery?.ink ?? '#141416'; car.livery.edge = o.livery?.edge ?? '#f1eee5'; } }
-    else if (o.livery) { const { town, ...more } = o.livery; if (!data.town || typeof town !== 'string' || !town || Object.keys(more).length) fail('vehicles.add', `"${id}" cannot wear that livery`, 'colours, design and sponsors are for stock_car and touring_car; police cars and taxis take { town: \'Harlan County\' }.'); car.town = town; }
-    car.name = o.name ?? (car.number !== null ? `No. ${car.number}` : id.replace(/_(us|jp|eu)$/, '').replace(/_/g, ' ')); this.g.scene.add(car.object); car.extra = !!o.extra; car.place(o.at, o.facing ?? 0, o.speed ?? 0); if (o.driver) car.driver = o.driver; car.parked = o.parked ?? (!!wear && !o.driver);
+    else if (o.livery) { const word = data.title ? 'name' : 'town', { [word]: said, ...more } = o.livery as Record<string, unknown>; if (!(data.title ?? data.town) || typeof said !== 'string' || !said || Object.keys(more).length) fail('vehicles.add', `"${id}" cannot wear that livery`, 'colours, design and sponsors are for stock_car and touring_car; police cars and taxis take { town: \'Harlan County\' }, a golf_cart { name: \'DUCK 1\' }.'); car.town = said; }
+    car.name = o.name ?? (car.number !== null ? `No. ${car.number}` : id.replace(/_(us|jp|eu)$/, '').replace(/_/g, ' ')); this.g.scene.add(car.object); car.extra = !!o.extra; car.place(o.at, o.facing ?? 0, o.speed ?? 0); if (o.driver) car.driver = o.driver; car.parked = o.parked ?? (!!wear && !o.driver); if (car.parked) car.props();
     if (o.cabin !== undefined) car.cabin = o.cabin as string; if (o.sleeves != null) car.sleeves = o.sleeves;
     if (wear) { car.wear = wear; car.dents.push(...blows(wear, data, rng)); car.dirt = o.dirt ?? 0.9; if (wear !== 'rusty') { car.wrecked = true; car.glass = 1; } }
     const { at, facing, driver, speed, kmh, ...rest } = o; this.all.push(car); numbered(this.g, 'vehicle', car, { id, dice, o: { ...rest, parked: car.parked } });
@@ -179,7 +186,7 @@ export class Vehicles implements VehiclesPart {
     if (link) for (const c of this.all) if (c.given) { c.contact.speed = 0; c.contact.car = null; } // the rules have seen it by now
     this.findPairs(dt); const h = dt / SLICES;
     for (let k = 0; k < SLICES; k++) { for (const c of this.all) if (!c.rail) c.slice(h, wet); for (let i = 0; i < this.pairs.length; i += 2) this.touch(this.pairs[i], this.pairs[i + 1]); }
-    for (const c of this.all) if (!c.rail) c.finish(dt);
+    for (const c of this.all) if (!c.rail) c.finish(dt); for (const c of this.all) c.opens?.step(dt);
     for (const a of this.flying) a.step?.(dt);
     if (!told) this.people(); this.blocks.step(this.all); this.feel.step(dt);
     this.ms += (performance.now() - t0 - this.ms) * 0.05;
@@ -238,9 +245,11 @@ export class Vehicles implements VehiclesPart {
     for (const c of this.all) {
       if (c.gone || (ignore && (ignore.includes(c) || ignore.includes(c.object)))) continue;
       const r = c.half[2] + 0.6, ox = c.position.x - from.x, oy = c.position.y + 0.8 - from.y, oz = c.position.z - from.z, along = ox * dir.x + oy * dir.y + oz * dir.z; if (along < -r || along > best + r || ox * ox + oy * oy + oz * oz - along * along > r * r) continue;
-      const mesh = this.fleet.shape(c.look); q.copy(c.object.quaternion).invert(); o.copy(from).sub(c.position).applyQuaternion(q); d.copy(dir).applyQuaternion(q);
-      if (mesh ? !mesh.ray(o.x, o.y, o.z, d.x, d.y, d.z, best, raw) : !slab(o, d, c, best)) continue;
-      best = raw.t; hit = { point: from.clone().addScaledVector(dir, best), normal: new Vector3(raw.nx, raw.ny, raw.nz).applyQuaternion(c.object.quaternion), distance: best, surface: mesh && this.fleet.isGlass(c.look, raw.tri) ? 'glass' : 'metal', object: c.object, person: null, vehicle: c }; if (hit.normal.dot(dir) > 0) hit.normal.negate();
+      const whole = c.ajar ? null : this.fleet.shape(c.look), body = c.ajar ? this.fleet.piece(c.look, -1) : null, mesh = whole ?? body?.mesh; q.copy(c.object.quaternion).invert(); o.copy(from).sub(c.position).applyQuaternion(q); d.copy(dir).applyQuaternion(q); let met = mesh ? mesh.ray(o.x, o.y, o.z, d.x, d.y, d.z, best, raw) : slab(o, d, c, best), glass = met && (whole ? this.fleet.isGlass(c.look, raw.tri) : !!body && raw.tri >= body.glass);
+      if (body) { // through an open door goes what would have met it; the leaf stands somewhere else
+        let far = met ? raw.t : best; const n = [raw.nx, raw.ny, raw.nz] as [number, number, number]; for (const l of c.doors) { const p = this.fleet.piece(c.look, l.n); if (!p) continue; const { position: at, quaternion: turn } = l.object; back.copy(turn).invert(); o2.copy(o).sub(at).applyQuaternion(back); d2.copy(d).applyQuaternion(back); if (!p.mesh.ray(o2.x, o2.y, o2.z, d2.x, d2.y, d2.z, far, raw)) continue; far = raw.t; met = true; glass = raw.tri >= p.glass; o2.set(raw.nx, raw.ny, raw.nz).applyQuaternion(turn).toArray(n); } raw.t = far; [raw.nx, raw.ny, raw.nz] = n;
+      }
+      if (!met) continue; best = raw.t; hit = { point: from.clone().addScaledVector(dir, best), normal: new Vector3(raw.nx, raw.ny, raw.nz).applyQuaternion(c.object.quaternion), distance: best, surface: glass ? 'glass' : 'metal', object: c.object, person: null, vehicle: c }; if (hit.normal.dot(dir) > 0) hit.normal.negate();
     }
     return hit;
   }
@@ -251,12 +260,13 @@ export class Vehicles implements VehiclesPart {
   lightAt(p: Vector3, without?: Vector3): number { return shine(this.all, p, without); }
   near(at: Target, within: number): Car[] { const p = where(at, new Vector3()); return this.all.filter((c) => !c.gone && c.position.distanceTo(p) < within).sort((a, b) => a.position.distanceToSquared(p) - b.position.distanceToSquared(p)); }
 }
-const q = new Quaternion(), o = new Vector3(), d = new Vector3(), raw = { t: 0, tri: 0, nx: 0, ny: 0, nz: 0 }, NOTHING: Vehicle['controls'] = { steer: 0, throttle: 0, brake: 0 };
+const q = new Quaternion(), back = new Quaternion(), o = new Vector3(), d = new Vector3(), o2 = new Vector3(), d2 = new Vector3(), raw = { t: 0, tri: 0, nx: 0, ny: 0, nz: 0 }, NOTHING: Vehicle['controls'] = { steer: 0, throttle: 0, brake: 0 };
 function slab(o: Vector3, d: Vector3, c: Car, max: number): boolean {
   const lo = [-c.plan.half, 0.2, c.plan.from], hi = [c.plan.half, c.plan.high, c.plan.to], O = [o.x, o.y, o.z], D = [d.x, d.y, d.z]; let t0 = 0, t1 = max, ax = 0;
   for (let i = 0; i < 3; i++) { const k = 1 / (D[i] || 1e-12), a = (lo[i] - O[i]) * k, b = (hi[i] - O[i]) * k, n = Math.min(a, b), f = Math.max(a, b); if (n > t0) { t0 = n; ax = i; } t1 = Math.min(t1, f); if (t0 > t1) return false; }
   raw.t = t0; raw.tri = 0; raw.nx = ax === 0 ? -Math.sign(D[0]) : 0; raw.ny = ax === 1 ? -Math.sign(D[1]) : 0; raw.nz = ax === 2 ? -Math.sign(D[2]) : 0; return true;
 }
 export { Car } from './car.ts';
+export type { CarDoor, DoorName, SeatName, SeatPlace } from './doors.ts';
 export type { Livery } from './livery.ts';
 export type { Race, RaceOptions, Standing, Track } from './race.ts';

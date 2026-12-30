@@ -2,6 +2,7 @@ import { BoxGeometry, Mesh, MeshBasicMaterial, Object3D, Vector3 } from 'three/w
 import type { Game } from '../contract.ts';
 import { presentOf } from '../core/seats.ts';
 import type { Car } from './car.ts';
+import type { CarDoor } from './doors.ts';
 
 const nothing = new MeshBasicMaterial(), shapes = new Map<string, BoxGeometry[]>();
 /** Two boxes a little inside the bodywork: people walk round them, shots meet the real panels first. */
@@ -10,15 +11,26 @@ function boxesOf(c: Car): BoxGeometry[] {
   b = [box(w, 0.12, Math.max(0.5, hood - 0.08), o.from + 0.1, o.to - 0.1)]; if (roof - hood > 0.25) b.push(box(w * 0.84, 0.3, roof - 0.1, o.from + (high[0] * L) / 10 + 0.12, o.from + ((high[high.length - 1] + 1) * L) / 10 - 0.12)); shapes.set(c.id, b); return b;
 }
 const MOST = 6;
+/** A leaf that stands open, as a board: as high as its metal and as thick as a door. It hangs on what turns. */
+function boardOf(d: CarDoor): Mesh {
+  const [[ax, ay, az], [bx, by, bz]] = d.hinge, [ex, ey, ez] = d.edge, T = 0.035, low = d.side && !d.slides ? Math.min(ay, by) - 0.12 : Math.min(ay, by, ey), high = d.side ? Math.max(by, ey) + (d.slides ? 0.5 : 0.1) : Math.max(ay, by, ey), z0 = d.slides ? ez : Math.min(az, bz, ez), z1 = d.slides ? 2 * az - ez : Math.max(az, bz, ez), x0 = d.side ? ex - d.side * 0.07 : Math.min(ax, bx, ex), x1 = d.side ? ex : Math.max(ax, bx, ex);
+  const m = new Mesh(new BoxGeometry(Math.max(2 * T, Math.abs(x1 - x0)), Math.max(2 * T, high - low), Math.max(2 * T, z1 - z0)).translate((x0 + x1) / 2, (low + high) / 2, (z0 + z1) / 2), nothing); m.name = 'door block'; m.visible = false; m.userData.vehicle = d.car; m.userData.rays = false; d.object.add(m); return m;
+}
 
 /** Makes vehicles solid for people on foot. Standing ones block paths like walls; moving ones only near somebody who walks. */
 export class Blocks {
-  private g: Game; private still = new Map<Car, Object3D>(); private pool: { o: Object3D; car: Car | null }[] = []; private n = 0;
+  private g: Game; /** Doors that stand open. */ private boards = new Map<CarDoor, Mesh>(); private still = new Map<Car, Object3D>(); private pool: { o: Object3D; car: Car | null }[] = []; private n = 0;
   constructor(g: Game) { this.g = g; }
   private build(c: Car, moves: boolean): Object3D { const o = new Object3D(); o.name = 'vehicle block'; o.userData.vehicle = c; for (const b of boxesOf(c)) { const m = new Mesh(b, nothing); m.visible = false; m.userData.vehicle = c; m.userData.rays = false; o.add(m); } o.position.copy(c.object.position); o.quaternion.copy(c.object.quaternion); this.g.world.add(o, { solid: 'mesh', surface: 'metal', moves }); return o; }
   /** It is taken away: whoever looks, shoots or puts something down in the same step finds nothing of it in the way. */
-  drop(c: Car): void { const o = this.still.get(c), k = this.pool.findIndex((p) => p.car === c); if (o) { this.g.world.remove(o); this.still.delete(c); } if (k >= 0) { this.g.world.remove(this.pool[k]!.o); this.pool.splice(k, 1); } }
+  drop(c: Car): void { for (const [d, m] of this.boards) if (d.car === c) this.shut(d, m); const o = this.still.get(c), k = this.pool.findIndex((p) => p.car === c); if (o) { this.g.world.remove(o); this.still.delete(c); } if (k >= 0) { this.g.world.remove(this.pool[k]!.o); this.pool.splice(k, 1); } }
+  private shut(d: CarDoor, m: Mesh): void { this.g.world.remove(m); m.geometry.dispose(); this.boards.delete(d); }
+  /** Whoever goes past an open door goes round it. Only from a hand's breadth on: before that the car itself is in the way. */
+  private doors(cars: readonly Car[]): void {
+    for (const [d, m] of this.boards) if (d.car.gone || d.amount < 0.06) this.shut(d, m); for (const c of cars) if (c.ajar && !c.gone) for (const d of c.doors) if (d.amount >= 0.06 && !this.boards.has(d)) { const m = boardOf(d); this.boards.set(d, m); this.g.world.add(m, { solid: 'mesh', surface: 'metal', moves: true }); }
+  }
   step(cars: readonly Car[]): void {
+    this.doors(cars);
     const people = (this.g as any).made?.get('people')?.all as { position: Vector3 }[] | undefined, walk = presentOf(this.g).filter((p) => !p.vehicle);
     for (const [c, o] of this.still) if (c.gone || !c.body.asleep) { this.g.world.remove(o); this.still.delete(c); }
     if (!walk.length && !people?.length) { for (const p of this.pool) this.g.world.remove(p.o); this.pool.length = 0; return; }

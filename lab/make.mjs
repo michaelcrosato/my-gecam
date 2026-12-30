@@ -1,5 +1,5 @@
 // node lab/make.mjs   The start page as 52in1.com/lab has it: PACKAGE/games/gecam/, one folder with the page, its footage and the finished games, and PACKAGE/covers/gecam/.
-// Before it: ./gecam package for each of the five games, ./gecam build games/interview, node lab/film.mjs. Then, over there: pnpm ingest <this folder>/PACKAGE
+// Before it: ./gecam package for BACKLOT and each of the five games, ./gecam build games/interview, node lab/film.mjs. Then, over there: pnpm ingest <this folder>/PACKAGE
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs'; import path from 'node:path';
 import { loadingScreen, stagesOf, TEXT } from '../tools/lib/loading.mjs';
@@ -8,7 +8,7 @@ import { glyph } from '../engine/src/input/glyphs.ts';
 import { DISPLAY, dots, romSVG } from '../engine/src/ui/rom.ts';
 
 const HERE = import.meta.dirname, ROOT = path.join(HERE, '..'), RAW = path.join(HERE, 'out/raw'), OUT = path.join(HERE, 'PACKAGE/games/gecam'), COVERS = path.join(HERE, 'PACKAGE/covers/gecam');
-const GAMES = { 'big-feet': 'station', wangan: 'race', kestrel: 'film', warrant: 'evidence', tape4: 'tape' }, WHO = { model: 'Claude Opus 5.6', effort: 'max', harness: 'Claude Code' };
+const GAMES = { backlot: 'tape', 'big-feet': 'station', wangan: 'race', kestrel: 'film', warrant: 'evidence', tape4: 'tape' }, WHO = { model: 'Claude Opus 5.6', effort: 'max', harness: 'Claude Code' };
 const read = (f) => fs.readFileSync(path.join(HERE, f), 'utf8'), mb = (n) => `${(n / 1e6).toFixed(1)} MB`, stop = (t) => { console.error(t); process.exit(1); }, newer = (a, b) => !fs.existsSync(b) || fs.statSync(a).mtimeMs > fs.statSync(b).mtimeMs;
 for (const d of ['film', 'pics', 'play', 'fonts']) fs.mkdirSync(path.join(OUT, d), { recursive: true }); fs.mkdirSync(COVERS, { recursive: true });
 const ffmpeg = (...a) => execFileSync('ffmpeg', ['-v', 'error', '-y', ...a], { stdio: 'inherit' });
@@ -16,12 +16,12 @@ const ffmpeg = (...a) => execFileSync('ffmpeg', ['-v', 'error', '-y', ...a], { s
 // ---- the games, each with the way back to this page
 const loads = [], USAGE = '<meta name="gecam:usage" content="added on import">';
 /** What their first versions took (bench/README.md), for the credits of each: the packer leaves that line to whoever publishes. */
-const FIRST = { 'big-feet': '52 minutes and $4.63', wangan: '61 minutes and $3.32', kestrel: '57 minutes and $4.36', warrant: '73 minutes and $5.82', tape4: '47 minutes and $4.47' };
+const FIRST = { backlot: 'One night, and a dozen agents side by side', 'big-feet': '52 minutes and $4.63', wangan: '61 minutes and $3.32', kestrel: '57 minutes and $4.36', warrant: '73 minutes and $5.82', tape4: '47 minutes and $4.47' };
 for (const [id, style] of [...Object.entries(GAMES), ['post-and-all', 'station']]) {
   const dir = path.join(ROOT, 'games', id === 'post-and-all' ? 'interview' : id), packed = path.join(dir, 'PACKAGE/games'), from = id === 'post-and-all' ? path.join(dir, 'game.html') : fs.existsSync(packed) ? path.join(packed, fs.readdirSync(packed).find((f) => f.endsWith('.html'))) : '';
   if (!from || !fs.existsSync(from)) stop(`${path.relative(ROOT, dir)} is not built yet.`); const page = fs.readFileSync(from), at = page.indexOf('<title>'); if (at < 0 || at > 2e5) stop(`${from}: no title in its head`);
   const home = Buffer.from(`<meta name="gecam:home" content="../index.html#/${id}">\n`), took = FIRST[id], use = page.indexOf(USAGE); if (took && use < at) stop(`${from}: the line for what it took is not where it was`);
-  const rest = took ? [page.subarray(at, use), Buffer.from(USAGE.replace('added on import', `${took} of tokens for the first version. It has grown since`)), page.subarray(use + USAGE.length)] : [page.subarray(at)];
+  const rest = took ? [page.subarray(at, use), Buffer.from(USAGE.replace('added on import', took.includes('$') ? `${took} of tokens for the first version. It has grown since` : took)), page.subarray(use + USAGE.length)] : [page.subarray(at)];
   fs.writeFileSync(path.join(OUT, 'play', `${id}.html`), Buffer.concat([page.subarray(0, at), home, ...rest]));
   const title = /<title>(.*?)(?: — .*)?<\/title>/.exec(page.subarray(at, at + 400).toString())[1]; loads.push(`<template id="load-${id}">${loadingScreen({ title, style, text: TEXT, stages: stagesOf(), id }).html}</template>`);
 }
@@ -61,7 +61,7 @@ The footage was recorded from these games, from the report and from one more sce
 // ---- three stills for the Lab's card, as 52in1 wants them: 960 x 720 at twice the size. The report, the cast, and the page itself.
 { const { launch } = await import('../tools/lib/chrome.mjs'), { serve } = await import('../tools/lib/serve.mjs'), server = await serve(OUT), browser = await launch({ timeout: 60000 }), page = await browser.newPage({ width: 960, height: 720, dpr: 2 });
   await page.goto(server.url + 'index.html', { timeout: 60000 });
-  for (const [i, [name, at, whole]] of [['report', 1.2, true], ['cast', 4.1, true], ['wangan', 1.6, false]].entries()) {
+  for (const [i, [name, at, whole]] of [['report', 1.2, true], ['backlot', 2.6, true], ['backlot', 4.3, false]].entries()) {
     await page.eval(async (name, at, whole) => {
       select(rows.find((r) => r.dataset.film === name), 'hand'); await new Promise((r) => setTimeout(r, 1500)); const v = document.querySelector('#tv video.up'); v.pause(); v.currentTime = at; await new Promise((r) => (v.onseeked = r));
       document.getElementById('tv').style.cssText = whole ? 'inset:0;width:100vw;height:100vh;z-index:9' : ''; await new Promise((r) => setTimeout(r, 300));
@@ -73,5 +73,5 @@ The footage was recorded from these games, from the report and from one more sce
 // ---- does it fit where it is going?
 const all = fs.readdirSync(OUT, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => { const f = path.join(e.parentPath, e.name); return [path.relative(OUT, f), fs.statSync(f).size]; }), sum = all.reduce((s, [, n]) => s + n, 0);
 for (const [f, n] of all.sort((a, b) => b[1] - a[1]).slice(0, 26)) console.log(`${mb(n).padStart(9)}  ${f}`);
-console.log(`${mb(sum).padStart(9)}  in ${all.length} files${sum > 100 * 2 ** 20 ? ': more than the 100 MiB 52in1 takes' : ''}`);
+console.log(`${mb(sum).padStart(9)}  in ${all.length} files${sum > 100 * 2 ** 20 ? ': more than the 100 MiB 52in1 takes unless its owner says so' : ''}`);
 if (all.some(([, n]) => n > 25 * 2 ** 20)) console.log('A file of more than 25 MiB will be sent in parts.');

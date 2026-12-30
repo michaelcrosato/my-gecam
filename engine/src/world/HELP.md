@@ -28,3 +28,26 @@ const m = g.props.material('brick_red'); new THREE.Mesh(geometry, m)  // uv 0..1
 ```
 Areas: `{ round: [x, z], radius }`, `{ from: [x, z], to: [x, z] }`, `{ along: [[x, z], ...], width }`.
 Small models (under 35 cm) are not solid unless you say `solid: 'mesh'`. Lamps of models and pictures that glow are lit for the hour at which you add them: say `lit: true` if the night comes later.
+
+## Furniture that opens
+```ts
+const fridge = g.props.opens('fridge', { at: [2, -3], facing: 180 });       // a real inside, a lamp, food; sounds, and a prompt for the player (prompt: false: none)
+fridge.open(1.2); fridge.part('freezer').open(1, 0.4); fridge.close();     // seconds, how far (0..1); `yield` one to wait for it
+fridge.part('door').locked = true;                                         // whoever tries hears it rattle
+joe.act('look_in_fridge', { on: fridge }); joe.hold(fridge.things.milk);   // people do it with their hands; `things`: what lies loose in it
+g.props.add('hammer', { on: fridge.part('door').inside!, at: [0, 0, 0] }); // `inside`: the floor behind a door or in a drawer, `room`: how large
+```
+Built: fridge (door, freezer), wall_cupboard and base_cupboard (left, right, drawer), kitchen_drawers (drawer .. drawer4), sash_window (sash) and curtains (left, right) for a
+wall opening (`width`, `height`), tool_chest (drawer .. drawer5, lid), letter_box (flap) for a door, fuse_box (door, switch), stage_door (door; `width`, `height`). From the
+library, with the same call: fridge_white fridge_80s fridge_retro freezer_chest electric_stove microwave_80s washing_machine chest_of_drawers dresser_dark nightstand_brown
+wardrobe_old desk_wood_old file_cabinet_grey locker_metal trunk_old mailbox_us (flap, flag) dumpster_green wheelie_bin bin_pedal; `g.props.add` of these is the plain model.
+Everyday names work too: oven, stove, desk, closet, window. Also: `open: 0.5` at the start, `locked`, `empty`, `age` 0..1, `color`. Let go of, a fridge is drawn shut by its
+seal, a lid falls, a drawer stays. A part is where it is: solid, and `fridge.part('door').amount = 0.3` puts it there.
+
+## Things for hands
+`joe.hold('umbrella')`, for the player's own hands `g.weapons.give('umbrella')`: more than two hundred things say how they are held, and hands close round them: tools, brooms, cups and
+bottles, food, paper, telephone, cameras, balls, instruments, sticks, bags, boxes, costumes (`./gecam find hammer`; everyday names lead there: spade, glass, book, phone, key). Nobody holds
+them: they lie or stand as somebody has left them; `tilt: 12` leans a broom on the wall, `tilt: 90` lays it down. `g.props.add('protest_sign', { at: [2, -3], words: 'MORE DUCKS' })`: painted by hand.
+Some do something: `o.userData.work(amount, what)` with `o = joe.holding()!` or what `g.props.add` gave, 0..1, in every step if you like; `o.userData.works` names it. Umbrella, carton and
+clapperboard `open`; bottles, kettles, watering_can `pour`; glasses `fill`; nail_board and screw_board `drive`; log_split `split`; plank `cut`; lighter `burn`; birthday_cake `out`; tent_peg `drive`;
+puppet `dance`; stills_camera `flash`; car_jack `raise`; telephone: `o.userData.receiver` may be held, its cord follows. `o.getObjectByName('tip')`: where it works.

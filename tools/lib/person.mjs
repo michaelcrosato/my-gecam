@@ -80,7 +80,7 @@ export function back(id, at = HERE) {
   all[id] = kept.entry; write(at.index, all); return { photos: there(path.join(r.work, 'sides')) };
 }
 
-const SCENES = [['near', 1.6], ['talk', 2.4], ['walk', 1.9], ['lamp', 2.4], ['back', 1.4], ['sit', 4]], FILMED = "before the engine's camera: near, talking, walking, by lamp, from behind, sitting; below, close, as he speaks: lips together, half open, wide open";
+const SCENES = [['near', 1.6], ['talk', 2.4], ['walk', 1.9], ['lamp', 2.4], ['back', 1.4], ['sit', 5]], FILMED = "before the engine's camera: near, talking, walking, by lamp, from behind, sitting; below, close, as he speaks: lips together, half open, wide open";
 /** Of many moments of a sentence, [seconds, how far the mouth is open], the one with the lips together, the one half open and the one wide open: their seconds, in this order. */
 export function moments(list) {
   const all = list.map(([, o]) => o), low = Math.min(...all), wide = Math.max(...all), off = ([, o], much) => Math.abs(o - low - much * (wide - low)), at = (much) => list.reduce((a, b) => (off(b, much) < off(a, much) - 1e-6 ? b : a)); return [at(0), at(0.5), at(1)].map(([t]) => t);

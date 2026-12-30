@@ -31,8 +31,9 @@ const col = new Color();
 /** Names of towns and firms on doors: one small picture for each wording. */
 export class Signs {
   private made = new Map<string, Material | null>();
-  material(text: string, ink: string): Material | null {
-    const key = ink + text; let m = this.made.get(key); if (m !== undefined) return m; const c = canvas(512, 64); if (!c) { this.made.set(key, null); return null; } c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = 'bold 50px "Liberation Sans", Arial, Helvetica, "Noto Sans CJK JP", "Hiragino Sans", "Yu Gothic", sans-serif'; const w = c.measureText(text).width; c.translate(256, 34); c.scale(Math.min(1.25, 496 / w), 1); c.fillStyle = ink; c.fillText(text, 0, 0);
+  /** `wide`: how many times wider than high the field is. */
+  material(text: string, ink: string, wide = 8): Material | null {
+    const key = `${ink}${wide}${text}`; let m = this.made.get(key); if (m !== undefined) return m; const W = Math.round(64 * wide), c = canvas(W, 64); if (!c) { this.made.set(key, null); return null; } c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = 'bold 50px "Liberation Sans", Arial, Helvetica, "Noto Sans CJK JP", "Hiragino Sans", "Yu Gothic", sans-serif'; const w = c.measureText(text).width; c.translate(W / 2, 34); c.scale(Math.min(1.25, (W - 16) / w), 1); c.fillStyle = ink; c.fillText(text, 0, 0);
     const q = new MeshStandardNodeMaterial({ roughness: 0.3, metalness: 0, alphaTest: 0.5 }), t = texture(picture(c, true), uv()); q.colorNode = t.rgb; q.opacityNode = t.a; q.userData.soft = true; this.made.set(key, (m = q)); return m;
   }
 }
@@ -62,3 +63,7 @@ export function numberSkin(body: BufferGeometry, s: NumberSpec): BufferGeometry 
   const list: Lay[] = s.door ? flanks(s.door[0], s.door[1], s.door[2] * WIDE, s.door[2]) : []; if (s.roof) { const [z, h] = s.roof; list.push({ from: (u, v) => [-v * h, 2.6, z - u * h * WIDE], to: [0, -1, 0] }); } return skins(body, list, 1 / N, 1 / N);
 }
 export const signSkin = (body: BufferGeometry, s: { z: number; y: number; w: number; h: number }): BufferGeometry => skins(body, flanks(s.z, s.y, s.w, s.h), 1, 1);
+/** Nose and tail: for each the middle above the ground, width and height. */
+export function endSkin(body: BufferGeometry, ends: readonly (readonly [y: number, w: number, h: number])[]): BufferGeometry {
+  body.computeBoundingBox(); const { min, max } = body.boundingBox!; return skins(body, ends.map(([y, w, h], i): Lay => { const s = i ? 1 : -1; return { from: (u, v) => [s * u * w, y + v * h, (i ? max.z : min.z) + s * 0.3], to: [0, 0, -s] }; }), 1, 1);
+}

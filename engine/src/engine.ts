@@ -58,6 +58,8 @@ const holds = new WeakMap<Engine, Map<object, (dt: number) => void>>();
 
 /** What a machine that cannot keep up works with, and what is enough for a picture that is small on the screen. That one may grow again, so it knows the world as well as a large one does. */
 const SMALL: Lit = { size: [480, 324], quality: { ...LIGHT_QUALITY.low, cacheCells: LIGHT_QUALITY.high.cacheCells } };
+/** What does not slow down with the world. */
+const AWAKE = /^(player|cam|ui|game|dev|tally|leash)\b/;
 /** What a phone works with, and what is left of it when it gets warm: the system then slows its chip down to a third, within a minute of full work. */
 const HAND: readonly (readonly [number, number])[] = [[360, 244], [304, 204], [240, 164]];
 /** The engine brings all matrices up to date once per picture; three.js would do it again before every pass. */
@@ -335,13 +337,15 @@ export class Engine {
     c.position.copy(eye.position); c.quaternion.copy(eye.quaternion); c.aspect = Math.max(4 / 3, this.canvas.width / this.canvas.height); c.fov = (Math.atan(wide * 0.75) * 360) / Math.PI; c.updateProjectionMatrix(); c.updateMatrixWorld(true);
     await v.gbuffer.compile(this.scene, c); this.off?.throwIfAborted(); await v.layer.compile(this.scene, c);
   }
-  private count(): void { this.time += Engine.dt; this.tick++; this.scripts.step(Engine.dt); }
+  private count(): void { const dt = Engine.dt * this.pace; this.time += dt; this.tick++; this.scripts.step(dt); }
+  /** How fast the world goes: 1 as always, 0.25 in slow motion. The player, his camera, his buttons and what is written keep their own time. */
+  pace = 1;
 
   /** One sixtieth of a second of game time. */
   step(): void {
     if (this.still) { this.owe(); this.still(Engine.dt); return; }
     this.count();
-    for (const s of this.systems.values()) s.step?.(Engine.dt);
+    if (this.pace === 1) for (const s of this.systems.values()) s.step?.(Engine.dt); else for (const [name, s] of this.systems) s.step?.(AWAKE.test(name) ? Engine.dt : Engine.dt * this.pace);
     if (this.settles) { this.settles = false; this.survey(); }
     this.owe();
   }

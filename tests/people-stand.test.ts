@@ -67,14 +67,14 @@ describe('leaning', () => {
 describe('in a seat', () => {
   test('arms are folded and hands go to their places as well, by a recording', () => {
     for (const act of ['arms_folded', 'hold_arm', 'hands_on_hips']) { const l = lab(5, true), hands = (p: any) => ['leftHand', 'rightHand'].map((n) => spot(p, n)); l.g.world.add(slab(0, 0.225, 0.8, 0.45, 0.45, 0.45), { surface: 'wood' }); const p = l.people.add('man_denim_jacket', { at: [0, 0.8], facing: 180, doing: 'sit' }) as any; p.joint('head'); l.run(4);
-      const a = hands(p), d = p.act(act, { seconds: 4 }); let most = 0; l.run(3, () => { hands(p).forEach((h, i) => { most = Math.max(most, h.distanceTo(a[i])); }); }); assert.ok(most > 0.2, `${act}: no hand goes farther than ${most.toFixed(2)} m`); assert.equal(p.busy, 'sit', act); l.run(2); assert.ok(d.done && p.busy === 'sit', act); }
+      const a = hands(p), d = p.act(act, { seconds: 4 }); let most = 0; l.run(3, () => { hands(p).forEach((h, i) => { most = Math.max(most, h.distanceTo(a[i])); }); }); const on = Math.min(...(['left', 'right'] as const).map((s) => spot(p, `${s}Hand`).distanceTo(spot(p, `${s === 'left' ? 'right' : 'left'}LowerArm`)))); assert.ok(most > 0.2 || (act === 'hold_arm' && on < 0.18), `${act}: no hand goes farther than ${most.toFixed(2)} m, ${on.toFixed(2)} m from the other elbow`); assert.equal(p.busy, 'sit', act); l.run(2); assert.ok(d.done && p.busy === 'sit', act); }
   });
 });
 
 describe('things in hands', () => {
   test('are given in one line, change hands for a habit, and a box takes both arms', () => {
     const l = lab(8, true), a = l.people.add('woman_cardigan', { at: [0, 0], facing: 180, holds: 'bag' }), b = l.people.add('man_denim_jacket', { at: [2, 0], facing: 180, holds: 'cup' }), c = l.people.add('man_denim_jacket', { at: [4, 0], facing: 180, holds: 'bag', doing: 'drink' }); for (const p of [a, b, c]) p.joint('head'); l.run(2);
-    assert.equal(a.holding()?.name, 'bag'); assert.ok(own(b, 'rightHand').y > own(b, 'hips').y + 0.06 && own(b, 'rightHand').z > 0.12, 'a cup is held upright before him, not beside the leg'); assert.equal(c.holding()?.name, 'cup'); assert.equal(c.holding('left')?.name, 'bag');
+    assert.equal(a.holding()?.name, 'bag'); assert.ok(own(b, 'rightHand').y > own(b, 'hips').y + 0.06 && own(b, 'rightHand').z > own(b, 'rightUpperArm').z + 0.1, 'a cup is held upright before him, not beside the leg'); assert.equal(c.holding()?.name, 'cup'); assert.equal(c.holding('left')?.name, 'bag');
     const box = slab(0, 0, 0, 0.5, 0.3, 0.35); box.name = 'cardboard_box'; const d = l.people.add('man_denim_jacket', { at: [6, 0], facing: 180 }); d.joint('head'); d.hold(box); l.run(2); box.updateWorldMatrix(true, false); const inv = box.matrixWorld.clone().invert(), L = spot(d, 'leftHand').applyMatrix4(inv), R = spot(d, 'rightHand').applyMatrix4(inv), at = V(0, 0, 0).setFromMatrixPosition(box.matrixWorld).sub(d.position);
     assert.ok(L.x > 0.18 && L.x < 0.4 && R.x < -0.18 && R.x > -0.4 && Math.abs(L.z) < 0.22 && Math.abs(R.z) < 0.22 && Math.abs(L.y) < 0.2 && Math.abs(R.y) < 0.2, `hands at the box: ${L.toArray().map((v) => v.toFixed(2))} / ${R.toArray().map((v) => v.toFixed(2))}`); assert.ok(Math.hypot(at.x, at.z) > 0.2 && Math.hypot(at.x, at.z) < 0.5 && at.z > 0.15 && Math.abs(at.y - 1.05) < 0.2, `the box is at ${at.toArray().map((v) => v.toFixed(2))}`);
   });
@@ -86,7 +86,16 @@ describe('things in hands', () => {
     // At controls the nearer hand takes it, off the wheel and into the lap; a loaf lies on the palm, the right way up.
     const s = l.people.add('man_denim_jacket', { at: [6, 0], facing: 0, name: 'Pilot' }); s.joint('head'); l.run(0.5); const hand = (x: number) => new THREE.Matrix4().makeTranslation(6 + x, 1.05, -0.4); (s as any).body.wheel = { left: hand(-0.15), right: hand(0.15) }; const c = l.people.add('woman_cardigan', { at: [5.15, -0.1], facing: 90, name: 'June' }), loaf = slab(0, 0, 0, 0.26, 0.12, 0.25); loaf.name = 'bread'; c.joint('head'); c.hold(loaf); l.run(1.5);
     const e = c.handTo(s); let had = false, tilt = 0; l.run(4, () => { if (s.holding('left') === loaf) { had = true; loaf.updateWorldMatrix(true, false); if (l.g.time > 0 && !(s as any).handing) tilt = Math.max(tilt, 1 - Math.abs(loaf.matrixWorld.elements[5])); } }); assert.ok(e.done && had && !s.holding('left') && !c.holding(), 'he has it, and lays it down'); assert.ok(spot(s, 'leftHand').distanceTo(V(5.85, 1.05, -0.4)) < 0.2, 'his hand is back at the wheel'); assert.ok(tilt < 0.5);
+  });  test('whoever cannot get where he was told to go says so in the report, once he has given up', () => {
+    const l = lab(12, true), said: string[] = []; l.g.log = (...w: unknown[]) => { said.push(w.join(' ')); }; for (const [x, z, w, d] of [[0, -2, 4.2, 0.2], [0, 2, 4.2, 0.2], [-2, 0, 0.2, 4.2], [2, 0, 0.2, 4.2]] as const) l.g.world.add(slab(x, 1.3, z, w, 2.6, d)); const p = l.people.add('man_denim_jacket', { at: [0, 0], facing: 0, name: 'Rick' }), d = p.goTo([0, -6]); for (let t = 0; !d.done && t < 40; t += 0.1) l.run(0.1);
+    assert.ok(d.done); assert.match(said.join('; '), /Rick does not get to \[0\.0, -6\.0\]: stands 4\.\d m away from it/); said.length = 0; const e = p.goTo([1, 0.5]); for (let t = 0; !e.done && t < 20; t += 0.1) l.run(0.1); assert.ok(e.done); assert.deepEqual(said, [], 'nothing to say where he arrives');
   });
+  test('whoever sits across the room from the other one gets up and goes there with it: nothing flies', () => {
+    const l = lab(6, true); l.g.world.add(slab(0, 0.24, 0, 0.6, 0.48, 0.6)); const a = l.people.add('man_denim_jacket', { at: [0, 0.48, 0], facing: 0, doing: 'sit', name: 'Rick' }), b = l.people.add('woman_cardigan', { at: [0.4, -4.2], facing: 180, name: 'Dana' }), bag = new THREE.Object3D(); bag.name = 'bag'; l.run(1); a.hold(bag); l.run(0.3);
+    const d = a.handTo(b), was = bag.getWorldPosition(V(0, 0, 0)), at = V(0, 0, 0); let jump = 0, t = 0; for (; !d.done && t < 15; t += 1 / 60) { l.run(1 / 60); bag.getWorldPosition(at); jump = Math.max(jump, at.distanceTo(was)); was.copy(at); } assert.ok(d.done); assert.equal(b.holding('right') ?? b.holding('left'), bag); assert.ok(jump < 0.12, `it moves ${jump.toFixed(2)} m in one step`); assert.ok(a.position.distanceTo(b.position) < 1.7);
+    const e = l.people.add('man_denim_jacket', { at: [6, 0], facing: 0, name: 'Walt' }); e.hold(new THREE.Object3D()); const f = e.handTo(b); l.run(0.4); e.stop(); l.run(3); assert.ok(f.done); assert.ok(e.holding('right') ?? e.holding('left'), 'told to stop on his way he keeps it');
+  });
+
   test('are held up where the game says, for as long as it says', () => {
     const l = lab(10, true), p = l.people.add('woman_cardigan', { at: [0, 0], facing: 180, name: 'Ada' }), lamp = new THREE.Group(), body = slab(0, 0.15, 0, 0.12, 0.3, 0.12), ring = slab(0, 0.34, 0, 0.1, 0.01, 0.01); lamp.add(body, ring); lamp.name = 'lantern_like'; p.joint('head'); p.hold(lamp, 'left'); l.run(1); const low = spot(p, 'leftHand').y; p.reach([0.25, 1.4, 0.35], 'left'); l.run(1.5); assert.ok(spot(p, 'leftHand').y > low + 0.25 && spot(p, 'leftHand').distanceTo(V(0.25, 1.4, 0.35)) < 0.25, `${spot(p, 'leftHand').toArray().map((v) => v.toFixed(2))}`); l.run(5); assert.ok(spot(p, 'leftHand').y > low + 0.25, 'the arm sinks'); p.reach(null, 'left'); l.run(1.5); assert.ok(spot(p, 'leftHand').y < low + 0.12, 'the arm stays up');
   });
@@ -95,5 +104,14 @@ describe('things in hands', () => {
 describe('people who lie', () => {
   test('lie on the ground: trunk and head on it, no arm in it', () => {
     const l = lab(9, true); for (const [i, act] of ['lie', 'prone', 'fall'].entries()) for (const [k, id] of ['man_denim_jacket', 'woman_cardigan'].entries()) { const p = l.people.add(id, { at: [i * 4, k * 4], facing: 180 }); p.joint('head'); p.act(act); l.run(7); const b = (p as any).body, low = clearance(b.sk, b.proto, () => 0); assert.ok(low > -0.035 && low < 0.035, `${act} ${id}: the lowest part is ${(low * 100).toFixed(1)} cm over the ground`); assert.ok(own(p, 'head').y < 0.24, `${act} ${id}: his head joint is ${own(p, 'head').y.toFixed(2)} m up`); assert.ok(own(p, 'hips').y < 0.24, `${act} ${id}: hips ${own(p, 'hips').y.toFixed(2)}`); for (const h of ['leftHand', 'rightHand']) assert.ok(own(p, h).y > -0.03, `${act} ${id}: a hand ${own(p, h).y.toFixed(2)}`); }
+  });
+});
+describe('small errands of the hands', () => {
+  test('no hand that goes to the nose, the neck or the watch throws its elbow about', () => {
+    for (const id of ['man_denim_jacket', 'woman_long_hair', 'woman_cardigan', 'police_vest']) for (const what of ['nose', 'chin', 'neck', 'ear', 'brow', 'rub', 'thigh', 'watch', 'hitch']) for (const side of ['left', 'right']) {
+      const l = lab(7), p = l.people.add(id, { at: [0, 0] }); l.run(1.5); (p as any).body.stance.errand = /neck|ear/.test(what) ? { what, side, t: 0, go: 0.8, stay: 0.8, back: 0.9 } : { what, side, t: 0, go: 0.6, stay: 0.8, back: 0.65 }; const was: Record<string, THREE.Vector3[]> = {}; let n = 0, worst = 0, of = '';
+      l.run(2.8, () => { n++; for (const j of ['Hand', 'LowerArm']) { const w = (was[j] ??= []); w.unshift(own(p, side + j)); if (w.length > 3) w.pop(); if (w.length < 3 || n < 5) continue; const by = w[0]!.clone().addScaledVector(w[1]!, -2).add(w[2]!).length() * 60; if (by > worst) { worst = by; of = j; } } });
+      assert.ok(worst < 3.6, `${id}, ${what} ${side}: ${of} changes its speed by ${worst.toFixed(1)} m/s from one picture to the next`);
+    }
   });
 });

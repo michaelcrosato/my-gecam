@@ -20,6 +20,14 @@ describe('how somebody stands is the same on every copy', () => {
   });
 });
 
+test('what one hears of a movement is heard on every copy, each clap once and from the same take, and a laugh breaks off on all of them', async () => {
+  const TAKES: Record<string, number[][]> = { hand_clap: [[0, 0.2], [0.3, 0.2], [0.6, 0.2], [0.9, 0.2]], laugh_long_man: [[0, 3], [3, 3]] }, heard: string[][] = [[], []]; let first = true; const r = await share({ n: 2, play: 8, spec: { build(g: any) {
+    const { has, get } = g.assets; g.assets.has = (id: string) => id in TAKES || has.call(g.assets, id); g.assets.get = (id: string, ...o: unknown[]) => (id in TAKES ? { seconds: 6, info: { takes: TAKES[id] } } : get.call(g.assets, id, ...o));
+    g.player.walk({ at: [0, 0] }); const joe = g.people.add('man_denim_jacket', { at: [2, -5], facing: 180 }); g.run(function* () { yield 1; joe.act('clap'); yield 4; joe.act('laugh'); yield 1.6; joe.stop(); }); return { joe };
+  } }, each(all) { if (first) { first = false; all.forEach((c, i) => c.run.common.set('sound', new Proxy({ play(id: string, o: any) { if (id in TAKES) heard[i]!.push(`${id} ${o?.take}`); return { done: false, stop() { if (id in TAKES) heard[i]!.push(`${id} stops`); } }; } } as any, { get: (o, k) => o[k] ?? (() => undefined) }))); } } });
+  assert.deepEqual([...r.errors, ...r.fails], []); assert.ok(heard[0]!.filter((h) => /^hand_clap/.test(h)).length > 6, `${heard[0]!.join(', ')}`); assert.equal(heard[0]!.filter((h) => /^laugh_long_man \d/.test(h)).length, 1); assert.ok(heard[0]!.includes('laugh_long_man stops')); assert.deepEqual(heard[1], heard[0], 'they hear something else');
+});
+
 describe('what one copy has begun does not go on there against the word of the other', () => {
   test('a walk of the first moment is over when he stands, another body has no head before its own lens either, and a crowd runs from every shot', async () => {
     let shot = false; const r = await share({ n: 2, play: 6, spec: { controls: 'shooter', build(g: any) {

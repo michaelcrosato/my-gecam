@@ -14,7 +14,9 @@ import type { Running, Sequence } from './core/script.ts';
 import type { Engine, System } from './engine.ts';
 import type { ActionDefs } from './input/actions.ts';
 import type { Input, VirtualSource } from './input/input.ts';
+import type { Keys, Touch } from './people/moves/kinds.ts';
 import type { Lamp, LampOptions } from './light/lamps.ts';
+import type { Opening, OpensOptions } from './props/opens.ts';
 import type { Board } from './ui/board.ts';
 
 /** [x, z]: on the ground there, a tripod 1.5 m above it. [x, y, z] or a Vector3: exactly there; y counts from zero, not from the ground, whose height is g.world.point([x, z]).y. */
@@ -104,8 +106,13 @@ export interface LightPart {
 
 // ------------------------------------------------------------------------------------------------ things and places
 export interface PropsPart {
+  /**
+   * Furniture that really opens: fridge, drawers, wardrobe, window, letter box, tool chest ... `const fridge = g.props.opens('fridge', { at: [2, -3], facing: 180 })`, then `fridge.open()`, `fridge.part('freezer').open(1.5, 0.4)`, or `joe.act('open_cupboard', { on: fridge })`;
+   * the player gets a prompt.
+   */
+  opens(kind: string, o?: OpensOptions): Opening;
   /** One library model, standing on the ground. */
-  add(id: string, o?: Collider & { at?: Place; facing?: Facing; scale?: number; /** Degrees it leans to its side; past 20 it lies on its side or stands on edge, resting on the ground. */ tilt?: number; on?: Object3D; /** Lamps shine after dark by themselves; this decides it. They are in `object.userData.lamps`. */ lit?: boolean }): Object3D;
+  add(id: string, o?: Collider & { at?: Place; facing?: Facing; scale?: number; /** Degrees it leans to its side; past 20 it lies on its side or stands on edge, resting on the ground. */ tilt?: number; on?: Object3D; /** Lamps shine after dark by themselves; this decides it. They are in `object.userData.lamps`. */ lit?: boolean; /** What somebody has painted on it by hand: `g.props.add('protest_sign', { words: 'MORE DUCKS' })`. */ words?: string }): Object3D;
   /** Many of them, instanced, spread by a rule. */
   scatter(ids: readonly string[], o: { area: Area; count?: number; every?: number; avoid?: readonly Area[]; scale?: [number, number]; solid?: boolean; seed?: string }): Object3D;
   /** A tiling library material for your own meshes; uv in metres divided by `metres`. */
@@ -141,11 +148,12 @@ export interface Person {
   /** Yours: what the game wants to remember about him, `dale.data.role = 'witness'`. The engine never looks at it. */
   data: Record<string, any>;
   /**
-   * Walks there round obstacles, up stairs and through doors, which open by themselves unless locked: 1.3 m/s, with `run` 3.7, or `speed` in m/s. Done when
+   * Walks there round obstacles, up stairs and through doors, which he takes by the handle unless they are locked (`shuts`: and shuts them behind him): 1.3 m/s, with `run` 3.7, or `speed` in m/s; a way to walk (`gait`) brings its own speed. `facing`: with his
+   * front towards that place or person all the way, backwards or sideways if it has to be. Done when
    * within `near` (0.3 m of a place, 1.1 m of somebody). Where no way leads they go as near as they can, look for a way again for 5 to 20 s, and are done then,
    * too: compare `position` if it matters. Shut in by accident, on a chair or behind a rail, they get out by themselves.
    */
-  goTo(to: Place | Target, o?: { speed?: number; run?: boolean; near?: number }): Done;
+  goTo(to: Place | Target, o?: { speed?: number; run?: boolean; near?: number; facing?: Place | Target; shuts?: boolean }): Done;
   /** Keeps `distance` (1.6 m) to somebody until the next order. */
   follow(who: Target, o?: { distance?: number; run?: boolean }): Done;
   /** Runs until `until` metres (25) away. */
@@ -156,10 +164,14 @@ export interface Person {
   lookAt(what: Target | Place | null): void;
   /** Turns there: degrees, a place, or whatever has one (the player, a person, a vehicle, an object). On `g.player.person` it turns the player. */
   face(f: Facing | Target): Done;
-  /** Speaks with moving lips, closed captions and a voice, if one was made for the line. While somebody is heard he waits for a pause: `over` talks over them, `must` waits as long as it takes. */
-  say(text: string, o?: { mood?: Mood; loud?: boolean; radio?: Speech['radio']; over?: boolean; must?: boolean }): Line;
-  /** Plays a named movement: 'wave', 'sit', 'surrender', 'cheer', ... `gecam help people` lists them. Done when it is over; those that last (sit, lie, kneel, surrender) are done once they are down and stay so until the next order. */
-  act(name: string, o?: { loop?: boolean; seconds?: number; speed?: number }): Done;
+  /** Speaks with moving lips, closed captions and a voice, if one was made for the line. While somebody is heard he waits for a pause: `over` talks over them, `must` waits as long as it takes. `act`: a gesture that begins with the voice: say('It was THIS big!', { act: 'explain_big' }). */
+  say(text: string, o?: { mood?: Mood; loud?: boolean; radio?: Speech['radio']; over?: boolean; must?: boolean; act?: string }): Line;
+  /**
+   * Any movement of the catalogue by its name: `./gecam find <what one sees, in your own words> --kind move`, `./gecam look <name>` shows it, `./gecam help moves` lists them all. Done when it is over; those that last (sit, lie, kneel, surrender) are done once they are down
+   * and stay so until the next order. `with`: somebody else who takes part or is meant: `june.act('shake_hands', { with: walt })`; they come together by themselves. `on`: the thing or place it is done at, a chair, a door, a wall, a fridge: he goes there first; `part`:
+   * which part of it, a drawer. `to`: where to, for ways to walk and to carry. `thing`: what he has in his hand for it instead of the usual; `hand`: in which.
+   */
+  act(name: string, o?: { loop?: boolean; seconds?: number; speed?: number; with?: Person | PlayerPart; on?: Target | Place | object; to?: Place | Target; hand?: 'left' | 'right'; thing?: string | Object3D; part?: string; /** Nobody hears it: no knock, no laugh. */ silent?: boolean }): Done;
   /**
    * Library id or any object. Models that can be held carry empties: `grip` meets the palm of the main hand, `grip2` the other
    * hand's (none = one-handed); +Z of both is the business end (barrel, beam, lens), +Y the thumb side. `data.hold` in the index
@@ -179,15 +191,24 @@ export interface Person {
   joint(name: string): Object3D;
   remove(): void;
 }
+/** A movement a game has made itself, by `keys` (which hand is where at which second: `./gecam help moves`), or out of a recording of the library. */
+export interface Taught {
+  /** What one sees. */ about?: string; keys?: Keys; /** Recordings, of men and of women, and which seconds of them. */ m?: string; f?: string; from?: number; to?: number; speed?: number;
+  /** The legs go on walking or standing; with `keys` alone they do so anyway. */ upper?: boolean; /** Goes round. */ loops?: boolean; /** He stays like this until something else comes. */ stays?: boolean; /** Ends when he walks off. */ stands?: boolean; /** Goes along the ground as recorded. */ travels?: boolean;
+  /** Degrees: he turns to whom it is meant for, so far that it is shown to him. */ shows?: number; /** What is in the hand for it, if the hand is empty. */ thing?: string; hand?: 'left' | 'right'; touches?: readonly Touch[]; mood?: string;
+}
 export interface PeoplePart extends System {
   /**
    * `doing` is what they do until told otherwise ('guard', 'smoke', ...); `seed`: any word, for other clothes and ways; `like: norm`: in his clothes, for somebody who takes his place; `voice` fits the body by itself. `at: [x, z]` means the
    * ground: where a vehicle or a table stands, free ground beside it. `[x, y, z]` puts them up there.
    */
   add(id: string, o: { at: Place; facing?: Facing | Target; name?: string; voice?: string; mood?: Mood; doing?: string; holds?: string; health?: number; seed?: string; signed?: boolean; like?: Person }): Person;
+  /** A movement of your own, for everybody: `g.people.teach('tip_hat', { about: 'tips his hat', keys: { seconds: 1.8, right: [[0.5, 'brow', 'pinch'], [1.7, null]] } })`, then `joe.act('tip_hat')`. How: `./gecam help moves`. */
+  teach(name: string, act: Taught): void;
   readonly all: readonly Person[];
   /** Background people who walk about, stand and talk; a shot scatters them. `look`: what they all face, for those who watch or cheer. */
-  crowd(o: { area: Area; count: number; ids?: readonly string[]; doing?: 'walk' | 'stand' | 'cheer' | 'sit'; look?: Place }): Object3D;
+  /** `seats`: the middles of the tops of what they sit on, a grandstand's, instead of an area. What comes back has `userData.tell('sit' | 'stand' | 'cheer' | 'clap' | 'stop' | 'go' | 'back', (at, i) => boolean)`: for all of them, or for some. */
+  crowd(o: { area?: Area; seats?: readonly Place[]; count: number; ids?: readonly string[]; doing?: 'walk' | 'stand' | 'cheer' | 'sit' | 'dance' | 'mosh'; look?: Place; /** What it can be told to do later on: crowd.userData.tell('dance'), and 'stop' or 'go' again. On seats it can stand, cheer, clap and sit anyway. */ knows?: readonly ('stand' | 'cheer' | 'clap' | 'dance' | 'mosh')[] }): Object3D;
   /** The nearest living person, for example to `g.player.position`. */
   nearest(to: Vector3, o?: { within?: number; except?: readonly Person[] }): Person | null;
 }
@@ -212,8 +233,9 @@ export interface Vehicle {
   indicator: 'off' | 'left' | 'right' | 'both';
   siren: boolean;
   horn(seconds?: number): void;
-  /** Hands the wheel to a driver; null takes it back. */
-  driver: Driver | null;
+  /** Hands the wheel to a driver; null takes it back. One of our people sits down at the wheel and drives as `controls` say: `car.driver = joe; car.controls.throttle = 0.4`. */
+  get driver(): Driver | null;
+  set driver(d: Driver | Person | null);
   /** Named places on it: 'driver', 'dash', 'roof', 'bonnet', 'bumper', 'rear', 'wheel_fl', ... */
   mount(name: string): Object3D;
   place(at: Place, facing: Facing, speed?: number): void;
@@ -265,6 +287,7 @@ export interface CamPart extends System {
   cut(change: () => void): void;
   /** 1 = wide. The lens moves at its motor's speed unless `snap`. */
   zoom(times: number, o?: { snap?: boolean }): void;
+  /** How near it is zoomed in now; 1: wide. */ readonly zoomed: number;
   /** Metres, a target, or null for the camera's own autofocus. */
   focus(on: number | Target | null): void;
   /** Stops by which the operator opens (+) or closes (-) the iris against the light meter: +0.8 burns out sky and sand, -1 keeps a night black. */
@@ -426,7 +449,7 @@ export interface SoundPart extends System {
   /** Who wears the sound man's wireless microphone now: `g.cam.film` sees to it; set it for somebody else, or null. */
   wears: Person | null;
   /** A library sound in the world, heard by the camera's microphone. Without `at` it is at the camera. */
-  play(id: string, o?: { at?: Place | Target; gain?: number; rate?: number; loop?: boolean; far?: number }): Playing;
+  play(id: string, o?: { at?: Place | Target; gain?: number; rate?: number; loop?: boolean; far?: number; /** Which of its takes, from 0. Left out: another one each time. */ take?: number }): Playing;
   /** Footstep, hit or scrape of one material on another. */
   contact(kind: 'step' | 'hit' | 'scrape' | 'drop', surface: Surface, at: Vector3, strength?: number): void;
   /** An engine that follows rpm and load. */
@@ -472,6 +495,11 @@ export interface UiPart extends System {
   gauge(id: string, read: (() => string | number | null) | null, o?: { label?: string; bar?: boolean; range?: readonly [number, number] | readonly [number, number, number]; warn?: (v: number) => boolean; flash?: number; /** Where it stands if there is room: on the left as usual, or on the right, when a mirror or whatever counts is at the left. */ side?: 'left' | 'right' }): void;
   /** Choices in the world or on screen; every device can pick. Waits: `const pick = g.ui.ask(...); yield pick; pick.value`. */
   ask(question: string, options: Record<string, string>, o?: { seconds?: number }): Done & { readonly value: string | null };
+  /**
+   * A long list to choose from, on a page of its own: `const to = g.ui.list('Where to?', [{ id: 'bar', label: 'The bar', note: 'open', group: 'Indoors' }, ...]); yield to; to.value` (null: put away). `at`: the row it begins at. `hint` of a row stands below while it is in
+   * focus. `search(words)` gives back the ids that fit what somebody types, best first: then there is a field to type in.
+   */
+  list(title: string, rows: readonly { id: string; label: string; note?: string; hint?: string; group?: string }[], o?: { at?: string; search?: (words: string) => readonly string[]; hint?: string }): Done & { readonly value: string | null };
   /**
    * Something found is read: a sheet of paper is held in front of the lens, in the light and noise of the picture. `kind`: a 'diary' page torn out (default), a 'letter', a 'form'
    * (typed; `title` is its heading), a 'postcard' (`title` is the address, ' - ' starts a new row), a 'label' as on a cassette. `by` signs it. `hand: false` types it, `hand: true` fills
@@ -547,6 +575,8 @@ export interface RoundPart {
 export interface Game {
   readonly engine: Engine;
   readonly time: number;
+  /** How fast the world goes: 1 as always, 0.25 slow motion, for people, cars, falling things and `g.time`. The player walks, looks and films at his own speed meanwhile. Rounds with others stay at 1. */
+  pace: number;
   readonly rng: Random;
   /** True while the autopilot plays on the title screen (not in `play` and `shot`; `shot --title` shows that run). For a shorter way to something worth seeing. */
   readonly demo: boolean;
@@ -682,6 +712,8 @@ export interface Words {
   notes?: Record<string, string>;
   /** true where the play is the words themselves (a quiz, an anagram): such a game cannot be translated. */
   wordPlay?: boolean;
+  /** 'stay': what a game paints on things of its world by hand (signs, papers, posters) stays as it is in every language, like letters on a real sign, and is not in the list of words. */
+  signs?: 'stay';
 }
 // ------------------------------------------------------------------------------------------------ with others: 52in1.com
 /** What a game says of itself on 52in1.com. Only `about` is asked for; the rest is worked out from the game. */
@@ -815,6 +847,8 @@ export interface GameSpec<S> {
   help?: string[];
   /** Who made what, besides the library (whose credits are added by themselves). */
   credits?: string[];
+  /** Why its page may be larger than 60 MB. Without a reason `./gecam test` objects to that: somebody has to wait for it. */
+  large?: string;
   /** For whoever translates the game one day: what the texts alone do not say. The texts themselves are found by the tools. */
   words?: Words;
   /**

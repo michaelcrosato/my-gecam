@@ -17,7 +17,7 @@ export default game({
     else if (scene === 'speaks') { const high = (p as any).body_.height as number; g.cam.tripod([0.22, high * 0.93, -0.15], [0, high * 0.915, -1.5]); g.cam.zoom(2.3, { snap: true }); says('Oh, far off, by the barn. A dark thing, maybe a bear. Nobody around here has ever caught it, not once.'); } // from the same place with a longer lens: nearer than a metre nobody holds up
     else if (scene === 'talk' || night) { g.cam.tripod([0.5, 1.5, 0.6], [0, 1.28, -1.5]); says('Well, I saw it over there by the trees. Big as a horse, and it looked right at me. I will never forget that.'); } else g.cam.tripod([0.4, 1.5, 2.2], [0, 0.98, -1.5]);
     if (scene === 'walk') { p.position.set(-2.6, 0, -1.5); p.heading = 90; p.goTo([5, -1.5]); } if (scene === 'back') { p.lookAt(null); p.heading = 20; }
-    if (scene === 'sit') { const c = g.props.add('chair_school', { at: [0, -1.5], facing: 200 }); p.sit(c, 200); }
+    if (scene === 'sit') { const c = g.props.add('chair_school', { at: [0, -1.5], facing: 200 }); p.position.set(-0.2, 0, -1); p.sit(c, 200); }
     const turns: Record<string, number> = { jawOpen: 10.6, viseme_aa: 14.1, viseme_oh: 6.4, viseme_DD: 3.5, viseme_E: 2.3, viseme_ih: 2.4, viseme_PP: -6, viseme_FF: -3 }; // about how far each shape of the lips turns the jaw, degrees (people/grimace.ts)
     /** How far the mouth is open right now; null while he blinks. */
     return { mouth: (): number | null => { const now = (p as any).body.face.now as Record<string, number>; return (now.blinkLeft ?? 0) > 0.15 ? null : Object.entries(turns).reduce((a, [k, by]) => a + (now[k] ?? 0) * by, 0); } };

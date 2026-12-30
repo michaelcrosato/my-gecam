@@ -92,9 +92,17 @@ export class Plan {
   }
 }
 
+/**
+ * The rows of a drawing, without what belongs to the code round it: notes behind //, and how far it is indented. The first row stands right behind the quotation mark, and all the others four blanks or more to the right of it: then
+ * those are the code's own. Whoever means a yard there draws it: '....'.
+ */
+export function drawn(text: string): string[] {
+  const rows = text.replace(/\t/g, ' ').split('\n').map((l) => l.replace(/\/\/.*$/, '').trimEnd()).filter((l) => l), edge = (l: string): number => l.length - l.trimStart().length, rest = Math.min(...rows.slice(1).map(edge)), own = rows.length > 1 && !edge(rows[0]!) && rest >= 4;
+  const cut = Math.min(...rows.map(edge)); return rows.map((l, i) => l.slice(own ? (i ? rest : 0) : cut));
+}
 /** Reads a plan drawn with letters: one letter is one square of `cell` metres, `. ` or a blank is outdoors, `^ v < >` are stairs going up that way. */
 export function readText(text: string, level: number, cell: number, names: Record<string, any>, rooms: PlanRoom[], stairs: { rect: [number, number, number, number]; up: Stairs['up'] }[]): void {
-  const lines = text.replace(/\t/g, ' ').split('\n').map((l) => l.trimEnd()), cut = Math.min(...lines.filter((l) => l.trim()).map((l) => l.length - l.trimStart().length)), rows = lines.filter((l) => l.trim()).map((l) => l.slice(cut));
+  const rows = drawn(text);
   if (!rows.length) fail(WHERE, 'the plan is empty', "draw it with letters, one per square metre: plan: `LLLKK\\nLLLKK\\nHHHHH`.");
   const w = Math.max(...rows.map((r) => r.length)), h = rows.length, ox = (-w * cell) / 2, oz = (-h * cell) / 2, WAY: Record<string, Stairs['up']> = { '^': 'n', v: 's', '<': 'w', '>': 'e' };
   const get = (i: number, j: number) => rows[j]?.[i] ?? ' ', clean = (ch: string) => (ch === '.' ? ' ' : ch);

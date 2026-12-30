@@ -7,6 +7,8 @@ import { flow } from './rom.ts';
 // take words that have been through that already: so while one of them draws, the pen asks no more.
 let ours = false;
 const quietly = <T>(draw: () => T): T => { const was = ours; ours = true; try { return draw(); } finally { ours = was; } };
+/** What stands on a thing in the picture, chalk on a slate, code on a screen, the plate of a car, is part of the picture: `g.ui.draw((c) => sign(() => { ... }))`. It stays as it is written, and nobody has to translate it. */
+export const sign = <T>(draw: () => T): T => quietly(draw);
 /** Looks the words up first, and leaves the rest to our own function. */
 const told = <A extends unknown[], R>(f: (c: Ink, text: string, ...more: A) => R) => (c: Ink, text: string, ...more: A): R => quietly(() => f(c, show('write', text), ...more));
 

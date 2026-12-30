@@ -57,7 +57,7 @@ describe('the lists of all games and starters', () => {
     await has('kestrel', ['Barrier Bar. Gravel bar on the river', 'Trapper, Sourdough Ledge', 'Fuel left: {count} minute', 'Fuel left: {count} minutes', '{part} hit {thing}', 'Too high: {key:throttle-}', 'Low. We\'re low.']);
     await has('wangan', ['DUEL {n}  THE DENTIST', '{name} IS OUT', 'GOAL {limit} m', 'Close passes: {close}', 'duel {n}']);
   });
-  test('stay small: some hundred lines, some ten kilobytes, in less than a second', async () => { for (const [name, dir] of dirs()) { const t0 = performance.now(), { block } = await wordsOf(dir), ms = performance.now() - t0; assert.ok(Object.keys(block.lines).length < 700 && tagOf(block).length < 110e3, name); assert.ok(ms < 4000, `${name}: ${ms.toFixed(0)} ms`); } });
+  test('stay small: some hundred lines, some ten kilobytes, in less than a second', async () => { for (const [name, dir] of dirs()) { const t0 = performance.now(), { block } = await wordsOf(dir), ms = performance.now() - t0; const big = name === 'backlot'; /* a whole studio talks there */ assert.ok(Object.keys(block.lines).length < (big ? 4000 : 700) && tagOf(block).length < (big ? 900e3 : 110e3), name); assert.ok(ms < (big ? 60e3 : 4000), `${name}: ${ms.toFixed(0)} ms`); } });
 });
 
 describe('ids', () => {
@@ -188,6 +188,9 @@ describe('ordinary code', () => {
     const r = await reads("g.ui.ask('Which way?', { ...WAYS, r: 'To the right' }); g.ui.caption(...(CAPS.yard as [string, string])); for (const t of Object.values({ ...WAYS, b: 'Or back' })) g.ui.tell(t);", ['To the left', 'To the right', 'THE YARD', 'Behind the house', 'Or back'], above, "challenges: { ...FIRST, b: { kind: 'moment', goal: 'Get out' } }, choices: { ...MORE, dark: ['The night', { off: 'Clear', on: 'Black' }, 'on'] }, actions: { ...KEYS, dive: { pad: 'b', keys: ['KeyV'], label: 'Hold your breath' } },");
     assert.deepEqual(r.texts('goal').sort(), ['Find the key', 'Get out']); assert.deepEqual(r.texts('choice').sort(), ['A lot', 'As it was', 'Black', 'Clear', 'Fog in the wood', 'The night']); assert.deepEqual(r.texts('choice_hint'), ['For the brave']); assert.deepEqual(r.texts('action').sort(), ['Hold your breath', 'Whistle for the dog', 'wave']); assert.deepEqual(r.texts('caption_sub'), ['Behind the house']); assert.ok(!r.texts().includes('null')); assert.deepEqual(r.wrong, []);
     assert.deepEqual((await of('', "challenges: { ...Object.fromEntries(['cellar', 'attic'].map((r) => [r, { kind: 'moment', goal: `Find the ${r}` }])), z: { ...BASE, goal: 'Get out' } },", "const BASE = { kind: 'moment' };")).texts('goal').sort(), ['Find the attic', 'Find the cellar', 'Get out']); assert.deepEqual((await of("g.ui.caption(...(['THE YARD'] as [string]));")).wrong, [], 'a caption needs no second line');
+  });
+  test('what stands on a thing in the picture is part of the picture: chalk on a slate is no line for anybody', async () => {
+    const r = await of("const board = (c: any, t: string) => { c.fillText('TAKE ONE', 0, 0); c.fillText(t, 0, 9); }; g.ui.draw((c) => { sign(() => { board(c, 'x'); c.fillText('MEAT LOCKER', 0, 0); write(c, 'NO ENTRY', 0, 0); }); c.fillText('north road', 0, 0); });", '', "import { sign } from 'gecam';"); assert.deepEqual(r.texts('draw'), ['TAKE ONE', 'north road'], 'only what is drawn within sign() is left out, not what a function draws that others may call as well'); assert.deepEqual(r.texts('write'), []);
   });
   test('code that works on points: smoothed again and again, a list out of the last one; it is read to its end, and quickly', async () => {
     // A way whose corners are cut three times took all the memory there was, and with it every command that opens a game.

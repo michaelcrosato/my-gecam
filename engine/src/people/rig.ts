@@ -48,6 +48,7 @@ export function euler(out: Num, pitch: number, yaw: number, roll: number): void 
 const a4 = new Float64Array(4), b4 = new Float64Array(4), c4 = new Float64Array(4), d4 = new Float64Array(4);
 
 /** One body in a pose: local rotations in, every joint's place and direction out. */
+const LEG = JOINTS.map((n) => n.includes('Leg'));
 export class Skeleton80 {
   /** Rotations relative to the parent. */
   readonly q = new Float32Array(N * 4);
@@ -105,9 +106,10 @@ export class Skeleton80 {
     const l1 = Math.hypot(bx, by, bz), l2 = Math.hypot(cx, cy, cz), tx = x - ax, ty = y - ay, tz = z - az, far = Math.hypot(tx, ty, tz), d = Math.min((l1 + l2) * 0.9995, Math.max(Math.abs(l1 - l2) * 1.05 + 0.01, far));
     // Bend: angle at the middle joint now and as it should be.
     let nx = by * cz - bz * cy, ny = bz * cx - bx * cz, nz = bx * cy - by * cx; // axis that opens the bend when turned by a positive angle
-    const now = Math.atan2(Math.hypot(nx, ny, nz), bx * cx + by * cy + bz * cz);
-    if (now < 0.02) { const leg = JOINTS[a].includes('Leg'); axisOf(this.Q, a * 4, leg ? 1 : 0, leg ? 0 : JOINTS[a].startsWith('left') ? -1 : 1, 0, ax3); // knees bend back, elbows bring the hand forward
-      nx = ax3[0]; ny = ax3[1]; nz = ax3[2]; }
+    let now = Math.atan2(Math.hypot(nx, ny, nz), bx * cx + by * cy + bz * cz);
+    const leg = LEG[a]; if (leg || now < 0.02) { axisOf(this.Q, a * 4, leg ? 1 : 0, leg ? 0 : JOINTS[a].startsWith('left') ? -1 : 1, 0, ax3); // knees bend back, elbows bring the hand forward
+      if (leg) { const ox = nx, oy = ny, oz = nz, bent = Math.hypot(nx, ny, nz), u = Math.max(0, Math.min(1, (bent / (l1 * l2) - 0.15) / 0.35)), s = u * u * (3 - 2 * u), m = bent > 1e-9 ? s / bent : 0; nx = nx * m + ax3[0] * (1 - s); ny = ny * m + ax3[1] * (1 - s); nz = nz * m + ax3[2] * (1 - s); const n = Math.hypot(nx, ny, nz) || 1; nx /= n; ny /= n; nz /= n; now = Math.atan2(ox * nx + oy * ny + oz * nz, bx * cx + by * cy + bz * cz); } // the straighter it is, the less the plane counts that it is bent in: a leg that is a little too far through, or bent sideways by a hair, would flip from step to step
+      else { nx = ax3[0]; ny = ax3[1]; nz = ax3[2]; } }
     const want = Math.PI - Math.acos(Math.max(-1, Math.min(1, (l1 * l1 + l2 * l2 - d * d) / (2 * l1 * l2))));
     axisAngle(r4, nx, ny, nz, want - now); this.turn(b, r4);
     cx = P[c * 3] - ax; cy = P[c * 3 + 1] - ay; cz = P[c * 3 + 2] - az;

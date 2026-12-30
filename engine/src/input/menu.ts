@@ -18,6 +18,8 @@ interface Base {
   note?: string;
   /** Its value is not the usual one: it stands out. */
   changed?: boolean;
+  /** Not to be seen right now: what is looked for is something else (`Menu.only`). */
+  hidden?: boolean;
   /** Places the item over the picture instead of in the list, 0..1 from the top left. For doors, monitors, map marks. */
   at?: { x: number; y: number };
 }
@@ -61,7 +63,7 @@ export class Repeater {
   }
 }
 
-const shut = (i: MenuItem): boolean => !!i.disabled || !!i.locked;
+const shut = (i: MenuItem): boolean => !!i.disabled || !!i.locked || !!i.hidden;
 /** Focus and values, without any drawing. Use it alone for menus inside the picture (a camcorder's own display). */
 export class MenuModel {
   readonly items: MenuItem[];
@@ -177,6 +179,11 @@ export class Menu {
   }
   /** Moves an item that has `at`, for things that move in the picture. 0..1. */
   place(id: string, x: number, y: number): void { const i = this.model.item(id); i.at = { x, y }; const r = this.rows.get(id)!; r.style.left = `${x * 100}%`; r.style.top = `${y * 100}%`; }
+  /** Shows only these, in this order, and none of the headings; null: all of them again, as they were. */
+  only(ids: readonly string[] | null): void {
+    for (const it of this.model.items) { const n = ids ? ids.indexOf(it.id) : 0, r = this.rows.get(it.id)!; it.hidden = n < 0; r.hidden = n < 0; r.style.order = ids && n >= 0 ? String(n) : ''; } this.el.classList.toggle('found', !!ids);
+    const first = ids ? this.model.items.find((i) => i.id === ids[0]) : this.model.items.find((i) => !shut(i)); if (first && !shut(first)) this.model.index = this.model.items.indexOf(first); this.paint(); this.el.querySelector('.menu-list')!.scrollTop = 0;
+  }
   back(): void { if (this.deaf > 0) return; this.o.onSound?.('back'); if (this.o.onBack) { if (this.o.onBack() !== false && this.isOpen) this.close(); } else this.close(); }
   select(): void { if (this.deaf > 0) return; this.o.onSound?.('select'); this.model.accept(); }
 
@@ -346,6 +353,8 @@ export const MENU_CSS = `
 .menu-item.disabled{opacity:.4}.menu-item.locked{opacity:1;cursor:default;color:#8f8c84}.locked .menu-label small{display:block;font-size:.76em;line-height:1.25;color:#c9c6bd;white-space:normal}.locked :is(.menu-track,.menu-value){display:none}
 .kind-choice.focus .menu-value::before{content:"\u2039\u00a0"}.kind-choice.focus .menu-value::after{content:"\u00a0\u203a"}
 .menu-label i{display:inline-block;font-style:normal;font-size:.72em;margin-inline-start:.9em;opacity:.72}.menu-item.changed:not(.focus) .menu-value{color:#ffb938}
+.menu-item[hidden],.found .menu-group{display:none}
+.menu-find{box-sizing:border-box;width:min(100%,26em);font:inherit;font-size:1.05em;padding:.4em .7em;border:0;border-radius:.25em;background:#f6f4ee1f;color:inherit;outline:0;user-select:text;-webkit-user-select:text}.menu-find::placeholder{color:#c9c6bd}.menu-find:focus{box-shadow:inset 0 0 0 .1em #ffb938}
 .menu-group{margin:.6em 0 .1em;margin-inline-start:.75em;font-size:.86em;font-weight:600;color:#ffb938}.menu-group:first-child{margin-top:0}
 .menu-label{flex:1}
 .menu-value{min-width:3.2em;text-align:end;display:flex;justify-content:flex-end;gap:.15em}

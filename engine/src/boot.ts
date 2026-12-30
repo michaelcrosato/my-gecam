@@ -54,7 +54,12 @@ export async function boot(spec: GameSpec<any>): Promise<void> {
 async function source(tools?: { library: string; preload: string[] }): Promise<AssetSource> {
   if (tools) {
     const items = (await (await fetch(tools.library + 'index.json')).json()) as Record<string, LibraryItem>;
-    return { items, preload: tools.preload, bytes: async (p: string) => { const r = await fetch(tools.library + p); if (!r.ok) throw new Error(`${p}: ${r.status}`); return new Uint8Array(await r.arrayBuffer()); } } as AssetSource;
+    // A hundred at a time: when thousands of files are asked for at once, a browser refuses some of them (net::ERR_INSUFFICIENT_RESOURCES).
+    let free = 100; const waiting: (() => void)[] = [], bytes = async (p: string): Promise<Uint8Array> => {
+      if (free > 0) free--; else await new Promise<void>((go) => waiting.push(go));
+      try { const r = await fetch(tools.library + p); if (!r.ok) throw new Error(`${p}: ${r.status}`); return new Uint8Array(await r.arrayBuffer()); } finally { const next = waiting.shift(); if (next) next(); else free++; }
+    };
+    return { items, preload: tools.preload, bytes } as AssetSource;
   }
   if (typeof gcPack === 'undefined') throw new Error('This page has no game data in it. Build it with: ./gecam build');
   const items = JSON.parse(new TextDecoder().decode(await gcPack.bytes('library.json'))) as Record<string, LibraryItem>;
@@ -119,7 +124,7 @@ function hook(s: Session): void {
       }
       return this.status();
     },
-    status: () => ({ where: s.run.over ? [] : s.report(), seed: s.run.seed, time: +s.run.time.toFixed(2), over: s.run.over, phase: s.phase, journal: s.run.journal, notes: [...s.run.notes], used: [...s.assets.used], open: [...s.assets.open], seeded: [...s.assets.seeded], points: s.run.points, /** Seconds since the autopilot's man last got a metre further. */ stands: s.stands, moon: (s.run as any).sky?.moonlight, dropped: s.run.dropped, parts: s.run.parts, timings: s.engine.gpu.timings, /** Milliseconds of processor for each sixtieth of a second: the step, and its share of a picture. */ cpu: spent.step + (spent.draw * s.engine.view.model.rate) / 60, rays: s.engine.rays.stats, ...about(), trial: s.trial && { id: s.trial.id, score: s.trial.score, target: s.trial.target, label: s.trial.label, over: s.trial.over }, unlisted: unlisted(), /** Lines that were said and have no recording. */ mute: (s.run as any).sound?.murmured?.size ?? 0 }),
+    status: () => ({ where: s.run.over ? [] : s.report(), seed: s.run.seed, time: +s.run.time.toFixed(2), over: s.run.over, phase: s.phase, journal: s.run.journal, notes: [...s.run.notes], used: [...s.assets.used], /** Recordings somebody has moved by. */ played: [...((s.run as any).made?.get('people')?.played ?? [])], open: [...s.assets.open], seeded: [...s.assets.seeded], points: s.run.points, /** Seconds since the autopilot's man last got a metre further. */ stands: s.stands, moon: (s.run as any).sky?.moonlight, dropped: s.run.dropped, parts: s.run.parts, timings: s.engine.gpu.timings, /** Milliseconds of processor for each sixtieth of a second: the step, and its share of a picture. */ cpu: spent.step + (spent.draw * s.engine.view.model.rate) / 60, rays: s.engine.rays.stats, ...about(), trial: s.trial && { id: s.trial.id, score: s.trial.score, target: s.trial.target, label: s.trial.label, over: s.trial.over }, unlisted: unlisted(), /** Lines that were said and have no recording. */ mute: (s.run as any).sound?.murmured?.size ?? 0 }),
     /** The game's own description, as far as it is words and numbers: for the head of its page. */
     spec: () => JSON.parse(JSON.stringify(s.spec)),
     /** A challenge from its beginning to its end, without pictures: by the autopilot, or by somebody who does nothing (null) or holds one thing down all the time, [action, how far]. */

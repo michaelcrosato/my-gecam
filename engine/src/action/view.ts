@@ -45,7 +45,7 @@ export interface Thing { id: string; kind: HoldKind; object: Group; parts: Recor
 
 export function makeThing(id: string, p: Prefab, weight: number): Thing {
   const all = p.scene.clone(true), grip = (all.getObjectByName('grip') ?? all) as Group, object = new Group();
-  object.name = id;
+  object.name = id; if (grip !== all && !grip.children.length) { all.updateMatrixWorld(true); const back = grip.matrixWorld.clone().invert(); grip.removeFromParent(); for (const c of [...all.children]) { c.applyMatrix4(back); grip.add(c); } } // only a mark: all of it hangs on that place
   for (const c of [...grip.children]) object.add(c);
   const parts: Record<string, Object3D> = {}, points: Record<string, Object3D> = {}, rest: Record<string, Vector3> = {};
   let far = 0.2;
