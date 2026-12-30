@@ -13,10 +13,10 @@ const PALM = [-0.085, -0.036, 0.006] as const;
  * to it; at `lays` its foot is on what is under it; and if he keeps it, the arms go over into carrying it when the movement ends.
  */
 export class OnCrate implements Worker {
-  private readonly layer: Layer; private readonly size: Vector3; private readonly sockets: Readonly<Record<Side, Matrix4>>; private readonly takes: number; private readonly lays: number; private readonly rest: Matrix4 | null; private readonly under: (x: number, z: number, from: number) => number | null;
+  private readonly layer: Layer; private readonly size: Vector3; private readonly sockets: Readonly<Record<Side, Matrix4>>; private readonly takes: number; private readonly lays: number; private readonly rest: Matrix4 | null; private readonly held: Matrix4 | null; private begun: { t: number; at: Matrix4 } | null = null; private readonly under: (x: number, z: number, from: number) => number | null;
   private readonly box = new Matrix4(); private readonly down = new Matrix4(); private laid = false; private gone = 1; private leaving = false; private readonly std = { left: hand(), right: hand() }; private lift: [number, number] | null = null;
-  /** `rest`: where the box stands in the world before he takes it (null: he has it already); `under`: how high the ground is somewhere; `sockets`: how a hand lies at a box. */
-  constructor(layer: Layer, size: Vector3, o: { takes?: number; lays?: number; rest?: Matrix4 | null; under: (x: number, z: number, from: number) => number | null; sockets: Readonly<Record<Side, Matrix4>> }) { this.layer = layer; this.size = size; this.takes = o.takes ?? -9; this.lays = o.lays ?? 1e9; this.rest = o.rest?.clone() ?? null; this.under = o.under; this.sockets = o.sockets; }
+  /** `rest`: where the box stands in the world before he takes it (null: he has it already); `held`: where he has it then, from there it goes over into the arms of the recording; `under`: how high the ground is somewhere; `sockets`: how a hand lies at a box. */
+  constructor(layer: Layer, size: Vector3, o: { takes?: number; lays?: number; rest?: Matrix4 | null; held?: Matrix4 | null; under: (x: number, z: number, from: number) => number | null; sockets: Readonly<Record<Side, Matrix4>> }) { this.held = o.held?.clone() ?? null; this.layer = layer; this.size = size; this.takes = o.takes ?? -9; this.lays = o.lays ?? 1e9; this.rest = o.rest?.clone() ?? null; this.under = o.under; this.sockets = o.sockets; }
   leave(): void { this.leaving = true; }
   step(dt: number): boolean { if (this.leaving) this.gone = Math.max(0, this.gone - dt / 0.35); return this.gone > 0; }
   /** How much the hands are on it. */
@@ -37,11 +37,12 @@ export class OnCrate implements Worker {
   }
   private work(b: Body): boolean {
     const t = this.layer.t; if (this.w < 0.003) return false; this.lift ??= this.measure(b); this.bare(b, t); const near = (x: number): number => 1 - swing(Math.abs(t - x) / 0.55), raise = this.lift[0] * near(this.takes) + this.lift[1] * near(this.lays); this.between(this.box, raise);
-    if (this.rest && t < this.takes + 0.4) { m1.multiplyMatrices(b.back, this.rest); const u = swing((t - this.takes) / 0.4); m1.decompose(a, q1, s1); this.box.decompose(c, q2, s1); if (Math.abs(q1.dot(q2)) < 0.7) q1.multiply(q2.clone().set(0, 1, 0, 0)); /* taken from its other side */ this.box.makeRotationFromQuaternion(q1.slerp(q2, u)).setPosition(a.lerp(c, u)); }
+    if (this.held) this.begun ??= { t, at: new Matrix4().multiplyMatrices(b.back, this.held) }; const own = this.begun && t < this.begun.t + 0.45 ? swing((t - this.begun.t) / 0.45) : -1;
+    if ((this.rest && t < this.takes + 0.4) || own >= 0) { if (own >= 0) m1.copy(this.begun!.at); else m1.multiplyMatrices(b.back, this.rest!); const u = own >= 0 ? own : swing((t - this.takes) / 0.4); m1.decompose(a, q1, s1); this.box.decompose(c, q2, s1); if (Math.abs(q1.dot(q2)) < 0.7) q1.multiply(q2.clone().set(0, 1, 0, 0)); /* taken from its other side */ this.box.makeRotationFromQuaternion(q1.slerp(q2, u)).setPosition(a.lerp(c, u)); }
     if (t >= this.lays) { if (!this.laid) { this.laid = true; this.down.copy(b.back).invert().multiply(this.box); } this.box.multiplyMatrices(b.back, this.down); } return true;
   }
   private put(b: Body, s: Side): void { const k = s === 'left' ? 1 : -1; m1.copy(this.box).multiply(m2.makeTranslation((k * this.size.x) / 2 / b.scale[0], -Math.min(0.12, this.size.y * 0.24), 0)).multiply(m2.copy(this.sockets[s]).invert()); m1.decompose(a, q1, s1); at[0] = a.x; at[1] = a.y; at[2] = a.z; turn[0] = q1.x; turn[1] = q1.y; turn[2] = q1.z; turn[3] = q1.w; }
-  lean(b: Body): void { if (!this.work(b)) return; for (const s of SIDES) { this.put(b, s); const far = Math.min(HELP, b.short(s, at, way)); if (far > 0) b.follow(s, way, far * this.w * 0.5); } }
+  lean(b: Body): void { if (!this.work(b)) return; for (const s of SIDES) { this.put(b, s); b.stoop(s, at, HELP, this.w); } }
   hands(b: Body): void { if (!this.work(b)) return; for (const s of SIDES) { this.put(b, s); b.put(s, at, turn, none, 0, this.w); b.curl(s, 'flat', this.w); } }
 }
 void UP;

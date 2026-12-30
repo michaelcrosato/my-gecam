@@ -172,8 +172,8 @@ const HOW: Scene = scene({
 const COAT_STAND: Scene = scene({
   title: 'The new coat stand', moves: 'stand_frozen look_with_torch dust_off', people: 2, cast: ['police_detective', 'man_waistcoat'], marks: [[-1.4, 0.6, 20], [-2.1, -0.9, -90]], most: 50, code: "joe.act('stand_frozen')",
   *play(t) {
-    const { a, b } = t, hand = a.joint('leftHand') as THREE.Object3D, at = new THREE.Vector3(); torch(a); b.hold('hat_fedora' as any); a.gait('softly'); yield a.goTo(t.at(0.0, 0.6), { near: 0.2 }); a.gait(null); a.act('look_with_torch'); yield 4; a.act('stand_frozen', { loop: true }); yield 0.3; yield b.goTo(t.at(0.5, -0.6), { near: 0.3 }); b.lookAt(a); yield b.goTo(t.at(0.75, 0.15), { near: 0.15 }); yield b.face(a); yield 0.6;
-    for (let s = 0; s < 0.7; s += 1 / 60) { b.reach(hand.getWorldPosition(at)); yield; } const hat = b.holding('right'); b.hold(null); a.hold(hat ?? ('hat_fedora' as any), 'left'); b.reach(null); yield 0.4; yield b.act('dust_off'); b.lookAt(null); yield b.goTo(t.at(0.4, -0.8), { near: 0.3 }); yield b.goTo(t.at(-2.1, -0.9), { near: 0.3 }); yield 0.7; a.lookAt(t.g.player as any); yield 1.6;
+    const { a, b } = t, hand = a.joint('leftHand') as THREE.Object3D, at = new THREE.Vector3(); torch(a); b.hold('hat_fedora' as any); a.gait('softly'); yield a.goTo(t.at(0.05, 0.5), { near: 0.2 }); a.gait(null); yield a.face(t.turn(100)); a.act('look_with_torch'); yield 3.4; a.stop(); yield 0.7; a.act('stand_frozen', { loop: true }); yield 0.6; yield b.goTo(t.at(-0.45, 1.35), { near: 0.12 }); b.lookAt(a); yield b.face(a); yield 0.6; // past his nose
+    for (let s = 0; s < 0.7; s += 1 / 60) { b.reach(hand.getWorldPosition(at)); yield; } const hat = b.holding('right'); b.hold(null); a.hold(hat ?? ('hat_fedora' as any), 'left'); b.reach(null); yield 0.4; yield b.act('dust_off'); b.lookAt(null); yield b.goTo(t.at(-2.1, -0.9), { near: 0.3 }); yield 0.7; a.lookAt(t.g.player as any); yield 1.8;
   },
 });
 const SEEN: Scene = scene({

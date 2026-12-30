@@ -336,7 +336,7 @@ const BENCH: Scene = {
   title: 'Third attempt', moves: 'jump_over step_up_and_over shake_arms loosen_up fist_pump', people: 2, cast: ['man_track_jacket', 'woman_wool_coat'], marks: [[0, -2.1], [3.4, -1.6, -20]], most: 70, code: "yield joe.act('jump_over', { on: log })",
   *play(t) {
     const { a, b } = t, { bench } = t.with, start = t.at(0, -2.1), before = t.at(0, 0.85); a.act('loosen_up', { seconds: 1.6 }); yield 1.7; yield a.goTo(before, { run: true, near: 0.25 }); a.lookAt(place(bench)); yield 0.9; a.lookAt(null); yield a.goTo(start, { near: 0.2 }); yield a.face(t.turn(0)); a.act('shake_arms'); yield 1; const x = b.goTo(t.at(0.75, -0.6), { near: 0.2 }); yield 0.5; yield a.goTo(before, { run: true, near: 0.25 }); a.lookAt(place(bench)); yield x;
-    b.lookAt(a); a.lookAt(b); yield 0.7; b.lookAt(null); yield b.act('step_up_and_over', { on: bench }); b.goTo(t.at(1.5, 4.4)); a.lookAt(b); yield 1.6; a.lookAt(you(t)); yield 0.8; a.lookAt(null); yield a.goTo(start, { near: 0.2 }); yield a.face(t.turn(0)); yield 0.4; yield a.act('jump_over', { on: bench }); yield 0.2; yield a.act('fist_pump'); b.lookAt(null);
+    b.lookAt(a); a.lookAt(b); yield 0.7; b.lookAt(null); yield b.act('step_up_and_over', { on: bench }); b.goTo(t.at(1.5, 4.4)); a.lookAt(b); yield 1.6; a.lookAt(you(t)); yield 0.8; a.lookAt(null); yield a.goTo(start, { near: 0.2 }); yield a.face(t.turn(0)); yield 0.4; yield a.act('jump_over', { on: bench }); yield 0.3; a.lookAt(you(t)); yield 0.5; a.lookAt(null); yield a.goTo(t.at(0.8, 2.75), { facing: you(t), near: 0.2 } as any); /* so far he had run on, and nobody had seen it */ a.lookAt(you(t)); yield 0.3; yield a.act('fist_pump'); a.lookAt(null); b.lookAt(null);
   },
 };
 

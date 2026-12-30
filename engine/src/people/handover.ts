@@ -10,8 +10,8 @@ interface Hander { readonly name: string; readonly alive: boolean; readonly woun
 const FETCH = 0.55, WAIT = 1.7, LAP = 0.75;
 /** One hand carries a loaf or a parcel on its palm. In the axes of the thing: X out of the palm, or into it where the hand is a left one, Z along the fingers. */
 function palmed(p: Hander, hand: Side): void {
-  const h = p.body.held[hand]; if (!h?.size) return; const o = h.object, box = new Box3(), inv = new Matrix4(); o.updateMatrixWorld(true); inv.copy(o.matrixWorld).invert(); const part = new Box3();
-  o.traverse((x: any) => { if (x.isMesh) { x.geometry.computeBoundingBox(); box.union(part.copy(x.geometry.boundingBox).applyMatrix4(x.matrixWorld).applyMatrix4(inv)); } }); const c = box.getCenter(new Vector3()).multiply(o.scale), up = hand === 'right' ? 1 : -1;
+  const h = p.body.held[hand]; if (!h?.size) return; const o = h.object, box = new Box3(), inv = new Matrix4(), inward = new Matrix4(); o.updateMatrixWorld(true); inv.copy(o.matrixWorld).invert(); const part = new Box3();
+  o.traverse((x: any) => { if (x.isMesh) { x.geometry.computeBoundingBox(); box.union(part.copy(x.geometry.boundingBox).applyMatrix4(inward.multiplyMatrices(inv, x.matrixWorld))); } }); const c = box.getCenter(new Vector3()).multiply(o.scale), up = hand === 'right' ? 1 : -1;
   const grip = new Matrix4().makeBasis(new Vector3(0, up, 0), new Vector3(-up, 0, 0), new Vector3(0, 0, 1)).setPosition(c.x, box.min.y * o.scale.y, c.z); p.body.hold(hand, { object: o, kind: 'flat', hand, grip, grip2: null, palmed: true });
 }
 const a = new Vector3(), b = new Vector3(), m = new Matrix4(), one = new Vector3(), side = new Vector3();

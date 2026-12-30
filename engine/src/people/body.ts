@@ -452,7 +452,7 @@ export class Body {
   private readonly bend: Record<'left' | 'right', { x: number; y: number; z: number; ok: boolean }> = { left: { x: 0, y: 0, z: 0, ok: false }, right: { x: 0, y: 0, z: 0, ok: false } };
   /** No elbow goes round the line from the shoulder to the hand faster than an arm can: where it may bend to two sides equally well, it would leap from the one to the other. */
   private elbows(dt: number): void {
-    const sk = this.sk, { P, Q } = sk; for (const s of SIDES) {
+    if (dt === 0) return; /* a pose that is only tried on, to measure him in it: nobody has seen it */ const sk = this.sk, { P, Q } = sk; for (const s of SIDES) {
       const a = J[s + 'UpperArm'], b = J[s + 'LowerArm'], h = J[s + 'Hand'], A = a * 3, B = b * 3, H = h * 3, was = this.bend[s]; let ux = P[H] - P[A], uy = P[H + 1] - P[A + 1], uz = P[H + 2] - P[A + 2]; const l = Math.hypot(ux, uy, uz) || 1; ux /= l; uy /= l; uz /= l;
       let ex = P[B] - P[A], ey = P[B + 1] - P[A + 1], ez = P[B + 2] - P[A + 2]; const along = ex * ux + ey * uy + ez * uz; ex -= along * ux; ey -= along * uy; ez -= along * uz; const r = Math.hypot(ex, ey, ez); if (r < 0.022 || dt > 0.2) { was.ok = false; continue; } ex /= r; ey /= r; ez /= r;
       if (was.ok) {

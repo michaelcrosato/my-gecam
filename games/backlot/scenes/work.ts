@@ -409,7 +409,7 @@ const DID_YOU_HIT_IT: Scene = {
   ready(t) { empty(t); thing(t, 'boombox_silver', t.at(-0.4, 0.74, 0.815), 180, 'radio'); t.a.hold(thing(t, 'screwdriver', t.at(0.3, 0)), 'right'); },
   *play(t) {
     const { a, b } = t, radio = t.keep.radio as THREE.Object3D, top = place(radio).add(V(0, 0.27, 0)); a.lookAt(place(radio)); yield a.act('look_closely', { seconds: 2.4 }); const hiss = sound(t).play('radio_static', { at: radio, gain: 0.5 }); yield 1.2; const x = b.goTo(t.at(-0.95, 0.2), { near: 0.1 }); a.act('desperate'); yield 1.6; hiss.stop?.(0.1); yield x; yield b.face(a.position); a.lookAt(b); b.lookAt(a); yield b.say('Did you try hitting it?'); yield 0.5; yield a.say('It is a precision instrument.'); yield 0.8;
-    b.lookAt(top); yield b.face(place(radio)); b.reach(top.clone().add(V(0, 0.2, 0)), 'right'); yield 0.5; b.reach(top, 'right'); yield 0.12; sound(t).play('impact_thud', { at: radio }); const tune = sound(t).play('music_small_town', { at: radio, gain: 0.8 }); yield 0.3; b.reach(null, 'right'); a.lookAt(radio); yield 0.9; b.lookAt(a); yield b.goTo(t.at(-1.5, -0.2), { near: 0.2 }); b.act('dance_easy', { seconds: 5 }); a.lookAt(b); yield 4.6; tune.stop?.(0.8); a.lookAt(null); b.lookAt(null);
+    b.lookAt(top); yield b.face(place(radio)); b.reach(top.clone().add(V(0, 0.2, 0)), 'right'); yield 0.5; b.reach(top, 'right'); yield 0.12; sound(t).play('impact_thud', { at: radio }); const tune = sound(t).music('music_small_town', { from: radio, gain: 0.8 }); yield 0.3; b.reach(null, 'right'); a.lookAt(radio); yield 0.9; b.lookAt(a); yield b.goTo(t.at(-1.5, -0.2), { near: 0.2 }); b.act('dance_easy', { seconds: 5 }); a.lookAt(b); yield 4.6; tune.stop?.(0.8); a.lookAt(null); b.lookAt(null);
   },
 };
 /** It goes faster for two. */

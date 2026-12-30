@@ -297,10 +297,10 @@ const WHO_IS_THERE: Scene = {
 };
 /** There is no glass in it that would do that. */
 const TWIN: Scene = {
-  title: 'The mirror', moves: 'wave scratch_head flex thumbs_up peace_sign', people: 2, cast: ['man_diamond_sweater', 'man_diamond_sweater'], marks: [[-0.15, 0.05, -30], [0.95, 2.3, 150]], most: 40, code: 'joe.lookAt(walt); walt.lookAt(joe)',
+  title: 'The mirror', moves: 'wave scratch_head flex thumbs_up peace_sign', people: 2, cast: ['man_diamond_sweater', 'man_diamond_sweater'], marks: [[0.3, -0.55, -8], [0.5, 2.0, 172]], most: 40, code: 'joe.lookAt(walt); walt.lookAt(joe)',
   *play(t) {
     const { a, b } = t; a.lookAt(b); b.lookAt(a); const same = (name: string, lag = 0.12): Strand => (function* () { const x = a.act(name, { hand: 'right' }); yield lag; const y = b.act(name, { hand: 'left' }); yield x; yield y; })();
-    yield* parts(t, (function* () { yield a.goTo(t.at(-0.1, 0.26), { near: 0.05 }); yield a.face(b); })(), (function* () { yield 0.1; yield b.goTo(t.at(0.85, 1.95), { near: 0.05 }); yield b.face(a); })()); yield 0.6; yield* same('wave'); yield 0.4; yield* same('scratch_head'); yield 0.4; yield* same('flex', 0.2); yield 0.4; const x = a.act('thumbs_up', { hand: 'right' }); yield 0.15; const y = b.act('peace_sign', { hand: 'left' }); yield 1.5; yield x; yield y; yield 0.7; a.lookAt(you(t)); yield 0.25; b.lookAt(you(t)); yield 1.4; a.lookAt(null); b.lookAt(null); yield 0.3;
+    yield* parts(t, (function* () { yield a.goTo(t.at(0.46, 0.19), { near: 0.05 }); yield a.face(t.turn(0)); })(), (function* () { yield 0.1; yield b.goTo(t.at(0.46, 1.21), { near: 0.05 }); yield b.face(t.turn(180)); })()); yield 0.6; yield* same('wave'); yield 0.4; yield* same('scratch_head'); yield 0.4; yield* same('flex', 0.2); yield 0.4; const x = a.act('thumbs_up', { hand: 'right' }); yield 0.15; const y = b.act('peace_sign', { hand: 'left' }); yield 1.5; yield x; yield y; yield 0.7; a.lookAt(you(t)); yield 0.25; b.lookAt(you(t)); yield 1.4; a.lookAt(null); b.lookAt(null); yield 0.3;
   },
 };
 /** Fifteen metres wide, two feet deep, no ship. */

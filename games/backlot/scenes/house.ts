@@ -1,13 +1,16 @@
-import type { Person } from 'gecam';
+import { type Person, THREE } from 'gecam';
 import type { Scene, Take } from '../director.ts';
 
 /**
- * Downstairs in the house that has no fourth wall, and in its garden. The same family lives in all of its rooms, whoever plays them: he falls asleep wherever something soft is and has never been asleep in his life, she knows it and lets him have it, and in the
- * kitchen nobody can leave anything alone. What looks like a home is a set: the fridge is empty because nobody has filled it.
+ * Downstairs in the house whose fourth wall is missing, and in its garden. Whoever plays it, it is always the same family: he falls asleep wherever something is soft and has never been asleep in his life, she knows it and lets him have it, and nobody can leave anything alone in the kitchen.
  */
 const you = (t: Take): any => t.g.player;
-/** Goes there in a way of his own, and is like everybody else again when he has come to rest. */
+/** Goes there in a way of his own, and walks like everybody else again when he has come to rest. */
 const goes = function* (p: Person, way: string, to: any, near = 0.3): Generator<any, void, any> { p.gait(way as any); yield p.goTo(to, { near }); yield 0.3; p.gait(null); };
+/** What only one scene needs is gone before the next. */
+const clear = (t: Take): void => { for (const o of t.things.filter((x) => x.userData.ofLine)) { t.g.world.remove(o); t.things.splice(t.things.indexOf(o), 1); } };
+/** A thing for one take: `up` metres above the ground, its front turned `turn` degrees from where the spot looks. */
+const thing = (t: Take, name: string, id: string, at: THREE.Vector3, turn: number): any => { clear(t); const o: any = t.prop(id, { at: at.toArray(), facing: t.turn(turn) }); o.userData.ofLine = true; return (t.keep[name] = o); };
 
 // ---------------------------------------------------------------------------------------------- the living room
 /** He has not slept. He was listening. */
@@ -17,28 +20,35 @@ const LISTENING: Scene = {
     const { a } = t; yield a.sit(t.with.seat); yield 0.4; yield a.act('watch_tv', { seconds: 4.5 }); yield 0.3; yield a.act('nod_off', { seconds: 11 }); a.lookAt(you(t)); yield 0.9; yield a.say('I was listening.'); yield 1.1; a.lookAt(null); yield 0.8; a.act('asleep_in_chair'); yield 8;
   },
 };
-/** As long as it is on, he snores. */
-const WATCHING: Scene = {
-  title: "I'm watching that", moves: 'asleep_in_chair tiptoe freeze hush', people: 2, cast: ['man_beige_sweater', 'woman_cardigan'], marks: [[0.5, 0.3, 180], [-1.5, 2.4, -120]], most: 60, code: "joe.act('asleep_in_chair')",
+/** Extras die a lot. At home they ask whether one has eaten. */
+const HOME: Scene = {
+  title: 'Home from work', moves: 'flop_down read_paper nod', people: 2, marks: [[-1.9, 0.5, -90], [0.55, 0]], most: 45, code: "yield joe.act('flop_down', { on: sofa })",
   *play(t) {
-    const { a, b } = t, seat = t.with.seat; yield a.sit(seat); yield 0.5; a.act('asleep_in_chair'); yield 4.5; const set = t.at(-0.25, 1.35); yield* goes(b, 'tiptoe', set); yield b.face(seat); b.lookAt(a); yield 0.5; yield b.act('hush'); yield 0.5;
-    b.lookAt(t.with.tv); yield b.face(t.with.tv); b.act('freeze', { seconds: 3.4 }); yield 0.35; yield a.say("I'm watching that."); yield 2.6; b.lookAt(you(t)); yield b.act('shrug'); b.lookAt(null); yield* goes(b, 'tiptoe', t.mark(1).at); yield 1;
+    const { a, b } = t; a.gait('tired'); yield b.sit(t.with.seat2); yield 0.3; const reads = b.act('read_paper', { seconds: 17 }); yield 1.2; yield a.goTo(t.at(-0.75, 0.02), { near: 0.2 }); a.gait(null); yield a.act('flop_down', { on: t.with.seat }); yield 1.2;
+    yield b.say('How was work?'); yield 0.7; yield a.say('They shot me four times.'); yield 1.3; yield b.say('Did you eat?'); yield 0.8; a.lookAt(b); yield 0.6; yield a.act('nod'); a.lookAt(null); yield reads; yield 1;
+  },
+};
+/** He is fast asleep. All the same, she had better not get between him and the screen. */
+const I_CANT_SEE: Scene = {
+  title: "I can't see", moves: 'asleep_in_chair tiptoe look_closely shrug', people: 2, cast: ['man_beige_sweater', 'woman_cardigan'], marks: [[0.5, 0.3, 180], [-0.9, 2.3, -150]], most: 60, code: "yield joe.act('asleep_in_chair', { seconds: 20 })",
+  *play(t) {
+    const { a, b } = t, seat = t.with.seat; yield a.sit(seat); yield 0.5; a.act('asleep_in_chair'); yield 4; b.gait('tiptoe'); yield b.goTo(t.at(0.15, 0.45), { near: 0.2 }); b.gait(null); yield 0.2; yield a.say("I can't see."); yield 0.6; b.lookAt(a); yield b.face(seat); yield b.act('look_closely', { seconds: 4 }); b.lookAt(you(t)); yield 0.8; yield b.act('shrug'); b.lookAt(null); yield* goes(b, 'tiptoe', t.mark(1).at); yield 1.5;
   },
 };
 /** Higher. Lower. It was better before. */
 const BETTER_BEFORE: Scene = {
-  title: 'It was better before', moves: 'hang_picture rub_chin throw_up_hands', people: 2, marks: [[0, -0.05], [1.05, -0.75, 40]], most: 60, code: "yield joe.act('hang_picture')",
+  title: 'It was better before', moves: 'hang_picture rub_chin throw_up_hands', people: 2, marks: [[0, -0.05], [-1.2, 0.2, -60]], most: 60, code: "yield joe.act('hang_picture')",
   *play(t) {
     const { a, b } = t; b.lookAt(t.with.nail); yield a.act('hang_picture'); a.lookAt(b); yield 0.4; b.act('rub_chin', { seconds: 3 }); yield 1.6; yield b.say('Higher.'); a.lookAt(null); yield 0.3; yield a.act('hang_picture'); a.lookAt(b); yield 0.7; yield b.say('Lower.'); a.lookAt(null); yield 0.5; yield a.act('hang_picture'); a.lookAt(b); yield 0.6;
     b.act('rub_chin', { seconds: 3.4 }); yield 2.6; yield b.say('It was better before.'); yield 0.5; yield a.act('throw_up_hands'); a.lookAt(null); b.lookAt(null); yield 0.4;
   },
 };
-/** He lets the day in, and there stands somebody with a camera. */
-const SOMEBODY_THERE: Scene = {
-  title: 'Somebody is out there', moves: 'open_curtains startle draw_curtains', people: 1, marks: [[0, -0.3]], most: 45, code: "yield joe.act('open_curtains', { on: curtains })",
+/** He lets the day in, turns round, and half of his house is gone. So he shuts the curtains. */
+const A_WALL_HERE: Scene = {
+  title: 'There was a wall here', moves: 'open_curtains startle draw_curtains', people: 1, marks: [[0, -0.3]], most: 45, code: "yield joe.act('open_curtains', { on: curtains })",
   ready(t) { t.with.curtains.amount = 0; },
   *play(t) {
-    const { a } = t, on = t.with.curtains; yield a.act('open_curtains', { on }); yield 0.8; a.lookAt(you(t)); yield a.face(you(t).position); yield a.act('startle'); yield 0.7; a.lookAt(null); yield a.act('draw_curtains', { on }); yield 0.6; a.lookAt(you(t)); yield a.say('We gave already.'); a.lookAt(null); yield 0.6;
+    const { a } = t, on = t.with.curtains; yield a.act('open_curtains', { on }); yield 1.1; yield a.act('startle'); a.lookAt(you(t)); yield a.face(you(t).position); yield 0.5; yield a.say('There was a wall here this morning.'); yield 1; a.lookAt(null); yield a.act('draw_curtains', { on }); yield 0.6; a.lookAt(you(t)); yield 1; a.lookAt(null);
   },
 };
 /** The old man on the porch reads the paper until the paper is too much for him. */
@@ -50,50 +60,58 @@ const NOTHING_IN_IT: Scene = {
 // ---------------------------------------------------------------------------------------------- the kitchen
 /** She says so. He does it all the same. Then she does it. */
 const CAREFUL: Scene = {
-  title: "Careful, it's hot", moves: 'burnt_tongue laugh_at', people: 2, marks: [[0.55, 0, 70], [-0.55, 0, -70]], code: "yield joe.act('burnt_tongue')",
+  title: "Careful, it's hot", moves: 'burnt_tongue laugh_at', people: 2, marks: [[0.75, 0.35, 30], [0.75, 2.3, 120]], most: 50, code: "yield joe.act('burnt_tongue')", ready: clear,
   *play(t) {
-    const { a, b } = t; a.lookAt(b); b.lookAt(a); yield 0.4; yield b.say("Careful, it's hot."); yield 0.3; const x = a.act('burnt_tongue'); yield 2.6; b.act('laugh_at'); yield x; yield 0.5; yield b.say('I told you.'); yield 0.4; const y = b.act('burnt_tongue'); yield 2.4; a.act('laugh_at'); yield y; yield 0.7; a.lookAt(null); b.lookAt(null);
+    const { a, b } = t, sits = a.sit(t.with.seat); yield b.sit(t.with.seat3); yield sits; a.lookAt(b); b.lookAt(a); yield 0.4; yield b.say("Careful, it's hot."); yield 0.3; const x = a.act('burnt_tongue'); yield 2.6; b.act('laugh_at'); yield x; yield 0.5; yield b.say('I told you.'); yield 0.4; const y = b.act('burnt_tongue'); yield 2.4; a.act('laugh_at'); yield y; yield 0.7; a.lookAt(null); b.lookAt(null);
   },
 };
-/** She is not crying. By the end both are. */
-const ONLY_THE_ONION: Scene = {
-  title: 'Only the onion', moves: 'chop_onion hand_on_shoulder wipe_tears', people: 2, marks: [[0, 0.02], [1.9, -0.75, 60]], most: 60, code: "yield joe.act('chop_onion')",
+/** The most beautiful present of the studio. It has been given eleven times. */
+const JUST_WHAT_I_WANTED: Scene = {
+  title: 'Just what I wanted', moves: 'unwrap_present hug', people: 2, marks: [[1.0, 1.4, 108], [1.05, 2.25, 150]], most: 50, code: "yield joe.act('unwrap_present', { on: present })",
+  ready(t) { thing(t, 'present', 'present_box', t.at(0.11, 1.13, 0.66), -72); },
   *play(t) {
-    const { a, b } = t, x = a.act('chop_onion'); yield 5; b.lookAt(a); yield b.goTo(t.at(0.75, -0.35), { near: 0.2 }); yield b.face(a.position); yield b.say('What happened?'); yield x; a.lookAt(b); yield 0.4; yield b.act('hand_on_shoulder', { with: a }); yield 0.3; yield a.say('The onion.'); yield 0.8; b.lookAt(t.with.counter); yield 1; b.act('wipe_tears'); yield 1.2; yield a.act('wipe_tears'); yield 0.8; a.lookAt(null); b.lookAt(null);
+    const { a, b } = t; b.lookAt(a); a.lookAt(b); yield 0.5; yield b.say('Go on.'); a.lookAt(null); yield a.act('unwrap_present', { on: t.keep.present }); yield 0.6; a.lookAt(b); yield 0.5; yield a.say('It is empty.'); yield 0.7; yield b.say("It's only a prop."); yield 1.5; yield a.say('Just what I wanted.'); yield a.act('hug', { with: b }); a.lookAt(null); b.lookAt(null); yield 0.6;
+  },
+};
+/** Somebody weeps over a chopping board. The other one asks what one asks in such a case. */
+const DID_IT_SUFFER: Scene = {
+  title: 'Did it suffer?', moves: 'chop_onion wipe_tears shake_head', people: 2, marks: [[0, 0.02], [1.2, 0.7, 120]], most: 60, code: "yield joe.act('chop_onion')",
+  *play(t) {
+    const { a, b } = t, x = a.act('chop_onion'); yield 5; b.lookAt(a); yield 1.2; yield b.say('What happened?'); yield x; a.lookAt(b); yield 0.6; yield a.say('The onion.'); yield 0.5; b.lookAt(t.with.counter); yield 1.6; b.lookAt(a); yield b.say('Did it suffer?'); yield 0.4; yield a.act('shake_head'); a.act('wipe_tears'); yield 0.9; yield b.act('wipe_tears'); yield 0.6; a.lookAt(null); b.lookAt(null);
   },
 };
 /** The most beautiful one yet. Thirty-nine to go. */
 const FOR_THE_CREW: Scene = {
-  title: 'Breakfast for the crew', moves: 'flip_pancake applaud sigh', people: 2, marks: [[0, 0.05], [1.5, -0.9, 50]], most: 45, code: "yield joe.act('flip_pancake')",
+  title: 'Breakfast for the crew', moves: 'flip_pancake applaud sigh', people: 2, marks: [[0, 0.05], [-1.0, 0.35, 93]], most: 45, code: "yield joe.act('flip_pancake')",
   *play(t) { const { a, b } = t; b.lookAt(a); yield a.act('flip_pancake'); a.lookAt(b); b.act('applaud', { seconds: 2.6 }); yield 1; yield a.act('nod'); yield 1.4; yield b.say('Thirty-nine to go.'); yield 0.9; a.lookAt(null); yield a.act('sigh'); yield 0.3; const x = a.act('flip_pancake'); b.lookAt(null); yield x; },
 };
-/** Perhaps something has grown in it meanwhile. */
-const ELEVEN_AT_NIGHT: Scene = {
-  title: 'Eleven at night', moves: 'look_in_fridge rub_chin take_from_fridge', people: 1, marks: [[0.1, -0.35]], most: 60, code: "yield joe.act('look_in_fridge', { on: fridge })",
+/** It is full to the top. There is nothing in it. */
+const NOTHING_NEW: Scene = {
+  title: 'Nothing new', moves: 'look_in_fridge rub_chin', people: 1, marks: [[0.1, -0.35]], most: 60, code: "yield joe.act('look_in_fridge', { on: fridge })",
   *play(t) {
-    const { a } = t, on = t.with.fridge; yield a.act('look_in_fridge', { on }); yield 0.3; yield a.goTo(t.at(-0.2, -1.35), { near: 0.25 }); yield 0.5; yield a.act('rub_chin', { seconds: 2.4 }); yield a.act('look_in_fridge', { on }); yield 0.4; a.lookAt(you(t)); yield 0.7; yield a.say('It was empty an hour ago, too.'); a.lookAt(null); yield 0.6;
+    const { a } = t, on = t.with.fridge; yield a.act('look_in_fridge', { on }); yield 0.3; yield a.goTo(t.at(-0.9, -0.15), { near: 0.2 }); yield a.face(t.at(-1.2, -1.2)); yield a.act('rub_chin', { seconds: 2.6 }); yield 0.2; yield a.act('look_in_fridge', { on }); yield 0.4; a.lookAt(you(t)); yield 0.7; yield a.say('Nothing new.'); yield 0.5; a.lookAt(null); yield 0.4;
   },
 };
 /** The floor is clean. Then somebody comes through with a sandwich. */
 const CRUMBS: Scene = {
   title: 'Crumbs', moves: 'dustpan eat_sandwich facepalm', people: 2, marks: [[0, 0.35], [0.1, -1.05]], most: 60, code: "yield joe.act('dustpan')",
   *play(t) {
-    const { a, b } = t; yield a.act('dustpan'); yield a.act('stand_proud', { seconds: 2 }); b.act('eat_sandwich'); yield 1; const x = b.goTo(t.with.to, { near: 0.4 }); yield 1.4; a.lookAt(b); yield 1.6; a.lookAt(t.at(0.1, 1.1)); yield 0.9; yield a.act('facepalm'); a.lookAt(null); yield 0.4; yield a.act('dustpan'); yield x; yield 0.4;
+    const { a, b } = t; yield a.act('dustpan'); yield a.act('stand_proud', { seconds: 2 }); b.act('eat_sandwich'); yield 1; const x = b.goTo(t.at(0.75, 2.1), { near: 0.25 }); yield 1.4; a.lookAt(b); yield 1.6; a.lookAt(t.at(0.1, 1.1)); yield 0.9; yield a.act('facepalm'); a.lookAt(null); yield 0.4; yield a.act('dustpan'); yield x; yield 0.4;
   },
 };
-/** What one finds at the back of a drawer. */
+/** What one finds at the back of a drawer, and what it makes one think of. */
 const DO_NOT_ERASE: Scene = {
-  title: 'Do not erase', moves: 'open_drawer examine look_around_wary', people: 1, marks: [[0, -0.2]], most: 50, code: "yield joe.act('open_drawer', { on: drawers })",
-  *play(t) { const { a } = t; yield a.act('open_drawer', { on: t.with.drawers }); yield 0.4; yield a.act('examine', { seconds: 5 }); yield a.say('"Do not erase."'); yield 0.7; yield a.act('look_around_wary'); a.lookAt(you(t)); yield 1; yield a.act('hush'); a.lookAt(null); yield 0.5; },
+  title: 'Do not erase', moves: 'open_drawer examine look_over_shoulder', people: 1, marks: [[0, -0.2]], most: 50, code: "yield joe.act('open_drawer', { on: drawers })",
+  *play(t) { const { a } = t; yield a.act('open_drawer', { on: t.with.drawers }); yield 0.3; yield a.face(t.at(-1.6, -0.5)); yield a.act('examine', { seconds: 5 }); yield a.say('"Do not erase."'); yield 1; a.lookAt(you(t)); yield a.face(you(t).position); yield 0.9; yield a.say('And what are you taping over?'); yield 1.2; a.lookAt(null); yield a.act('look_over_shoulder'); yield 0.3; },
 };
 /** A car chase goes by behind the window. The pan is not clean yet. */
-const EVERY_DAY: Scene = {
-  title: 'Every day at four', moves: 'wash_up shrug', people: 1, marks: [[0, 0.02]], most: 40, code: "yield joe.act('wash_up', { seconds: 10 })",
-  *play(t) { const { a } = t, x = a.act('wash_up', { seconds: 9 }); yield 3.4; (t.g as any).sound.play('siren_pass', { at: t.with.window, gain: 0.5 }); yield x; yield a.face(you(t).position); a.lookAt(you(t)); yield 0.5; yield a.say('Every day at four.'); yield a.act('shrug'); a.lookAt(null); yield 0.4; },
+const EARLY_TODAY: Scene = {
+  title: 'They are early today', moves: 'wash_up shrug', people: 1, marks: [[0, 0.02]], most: 40, code: "yield joe.act('wash_up', { seconds: 10 })",
+  *play(t) { const { a } = t, x = a.act('wash_up', { seconds: 9 }); yield 3.4; (t.g as any).sound.play('siren_pass', { at: t.with.window, gain: 0.5 }); yield x; yield a.face(you(t).position); a.lookAt(you(t)); yield 0.5; yield a.say("They're early today."); yield a.act('shrug'); a.lookAt(null); yield 0.4; },
 };
-/** He looks out through a crack, and out there somebody looks in. */
+/** They look out through a crack, and out there somebody looks in. */
 const STILL_THERE: Scene = {
-  title: 'Is he still there?', moves: 'peep shake_head nod', people: 2, marks: [[0, -0.1], [0.95, -0.75, 35]], most: 60, code: "yield joe.act('peep', { on: door })",
+  title: 'Is he still there?', moves: 'peep shake_head nod', people: 2, marks: [[0, -0.1], [-1.35, 0.55, -88]], most: 60, code: "yield joe.act('peep', { on: door })",
   *play(t) {
     const { a, b } = t, on = t.with.door; b.lookAt(a); yield b.say('Is he still there?'); yield a.act('peep', { on }); a.lookAt(b); yield 0.4; yield a.act('nod'); yield 0.3; yield b.say('What does he want?'); yield 0.3; a.lookAt(null); yield a.act('peep', { on }); a.lookAt(b); yield 0.6; yield a.say("He's waving."); yield 0.8; yield b.act('shake_head'); a.lookAt(null); b.lookAt(null); yield 0.4;
   },
@@ -114,7 +132,7 @@ const WHO_BRINGS_THE_FOOD: Scene = {
 };
 
 export const HOUSE: Record<string, readonly Scene[]> = {
-  sofa: [LISTENING], armchair: [WATCHING], picture_wall: [BETTER_BEFORE], living_window: [SOMEBODY_THERE], porch_seat: [NOTHING_IN_IT],
-  kitchen_table: [CAREFUL], kitchen_block: [ONLY_THE_ONION], stove: [FOR_THE_CREW], fridge: [ELEVEN_AT_NIGHT], kitchen_floor: [CRUMBS], kitchen_drawers: [DO_NOT_ERASE], sink: [EVERY_DAY], back_door: [STILL_THERE],
+  sofa: [LISTENING, HOME], armchair: [I_CANT_SEE], picture_wall: [BETTER_BEFORE], living_window: [A_WALL_HERE], porch_seat: [NOTHING_IN_IT],
+  kitchen_table: [CAREFUL, JUST_WHAT_I_WANTED], kitchen_block: [DID_IT_SUFFER], stove: [FOR_THE_CREW], fridge: [NOTHING_NEW], kitchen_floor: [CRUMBS], kitchen_drawers: [DO_NOT_ERASE], sink: [EARLY_TODAY], back_door: [STILL_THERE],
   front_door: [IT_WAS_OPEN], garden_table: [WHO_BRINGS_THE_FOOD],
 };

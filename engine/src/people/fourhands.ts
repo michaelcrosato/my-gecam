@@ -8,7 +8,7 @@ import { bring, HAND, hold, laid } from './touch.ts';
 
 type Side = 'left' | 'right';
 const SIDES = ['left', 'right'] as const, smooth = (x: number): number => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); }, way = new Float64Array(3), LEGS = SIDES.map((s) => [J[`${s}UpperLeg`]!, J[`${s}LowerLeg`]!, J[`${s}Foot`]!] as const), soles = new Float64Array(14), foot = new Float64Array(4);
-const box = new Box3(), X = new Vector3(1, 0, 0), inv = new Matrix4(), part = new Box3(), Y = new Vector3(0, 1, 0), qa = new Quaternion(), qb = new Quaternion(), va = new Vector3(), vb = new Vector3(), at_ = laid(), grip = hold();
+const box = new Box3(), X = new Vector3(1, 0, 0), inv = new Matrix4(), inward = new Matrix4(), part = new Box3(), Y = new Vector3(0, 1, 0), qa = new Quaternion(), qb = new Quaternion(), va = new Vector3(), vb = new Vector3(), at_ = laid(), grip = hold();
 /** Seconds in which it comes from where it stood into the height of their hands, and back; and metres that somebody goes further down into his knees for it than in the recording. */
 const RISE = 0.6, SQUAT = 0.27, /** The same for bars, which go from the ground to where hands hang. */ UP = 0.7;
 /**
@@ -22,7 +22,7 @@ export class FourHands {
   /** Which way each of them faces along it (1: as its long side goes): so his left hand is on his left, whether they look at each other or walk one behind the other. */ private readonly faces: [number | null, number | null] = [null, null];
   /** Its long side goes from the first one to the other one (0), or from the other one to him (half a turn): seen once, when their hands go there. */ private turned: number | null = null;
   constructor(g: Game, o: Object3D, a: Person, b: Person, s: NonNullable<Duet['shares']>, hands: (t: number) => number) {
-    this.g = g; this.o = o; this.who = a; this.a = a.body; this.b = b.body; this.s = s; this.takesAt = hands(s.takes); this.laysAt = hands(s.lays ?? s.takes); this.now = [this.takesAt, this.takesAt]; o.updateWorldMatrix(true, true); inv.copy(o.matrixWorld).invert(); box.makeEmpty(); o.traverse((m: any) => { if (m.isMesh) { m.geometry.computeBoundingBox(); box.union(part.copy(m.geometry.boundingBox).applyMatrix4(m.matrixWorld).applyMatrix4(inv)); } }); if (box.isEmpty()) box.set(new Vector3(-0.2, 0, -0.2), new Vector3(0.2, 0.3, 0.2)); box.getSize(this.size); box.getCenter(this.mid); this.along = this.size.z >= this.size.x; this.pos.setFromMatrixPosition(o.matrixWorld); this.rot.setFromRotationMatrix(o.matrixWorld);
+    this.g = g; this.o = o; this.who = a; this.a = a.body; this.b = b.body; this.s = s; this.takesAt = hands(s.takes); this.laysAt = hands(s.lays ?? s.takes); this.now = [this.takesAt, this.takesAt]; o.updateWorldMatrix(true, true); inv.copy(o.matrixWorld).invert(); box.makeEmpty(); o.traverse((m: any) => { if (m.isMesh) { m.geometry.computeBoundingBox(); box.union(part.copy(m.geometry.boundingBox).applyMatrix4(inward.multiplyMatrices(inv, m.matrixWorld))); } }); if (box.isEmpty()) box.set(new Vector3(-0.2, 0, -0.2), new Vector3(0.2, 0.3, 0.2)); box.getSize(this.size); box.getCenter(this.mid); this.along = this.size.z >= this.size.x; this.pos.setFromMatrixPosition(o.matrixWorld); this.rot.setFromRotationMatrix(o.matrixWorld);
   }
   /** Where it stands, and which way its long side goes. */
   stands(): { at: Vector3; yaw: number } { this.o.updateWorldMatrix(true, false); const e = this.o.matrixWorld.elements, at = this.mid.clone().applyMatrix4(this.o.matrixWorld); return { at, yaw: Math.atan2(e[this.along ? 8 : 0]!, e[this.along ? 10 : 2]!) }; }
