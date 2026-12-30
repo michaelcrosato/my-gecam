@@ -47,7 +47,7 @@ Do this until you run out of things a stranger would notice, not until it works.
 
 How one is put together stands in "How people move" of `DESIGN.md`. The way to one more:
 
-1. **Is it there?** `./gecam find ... --kind move --look`. Often two that exist, one after the other, are what you want: try the lines with `./gecam look --code "yield joe.act('knock', { on: door }); yield joe.goTo([0, -4])"`, a second each, no game needed.
+1. **Is it there?** `./gecam find ... --kind move --look`. What people ask for and nobody can do yet is listed with its reason in `tools/moves/missing.mjs` (`./gecam help moves missing`): a good place to begin, and whoever makes one takes its row out. Often two that exist, one after the other, are what you want: try the lines with `./gecam look --code "yield joe.act('knock', { on: door }); yield joe.goTo([0, -4])"`, a second each, no game needed.
 2. **By hand or recorded.** What hands and head do (a salute, tying a shoelace) is quickly set by hand: `keys`, and it fits everybody. What the whole body does wants a recording: `library/make/people/more.mjs` says how one is cut from the free sources, its job stands
    in `library/make/people/moves/<set>.json`. Where no single recording shows it (a fist that meets a chin, a fall and getting up again), `cutting.mjs` beside it joins, mirrors, bends and places two people; `moves/fight.mjs` is made with it. Free licences only, named in `library/people/LICENSES.txt`. Nobody is recorded from videos.
 3. **The record**, in `engine/src/people/moves/<set>.ts`; the words are explained in `kinds.ts`. `about` says what one sees, in plain words. `code` is a line that runs on the bare stage of the tests as it stands. Hands that touch something say so (`touches`, `spot`, `duet`): a recording
@@ -55,7 +55,7 @@ How one is put together stands in "How people move" of `DESIGN.md`. The way to o
 4. **What one hears of it**: `sounds: [['knock', 0.95, 1.21], [[0.4, 1e9], 'snore']]`: the seconds, and a word of `moves/heard.ts` (a man's or a woman's voice, by the ground, by what he holds) or the id of a sound. `node tools/moves/hear.ts <name>` says when hands meet, a fist stops, a tool strikes,
    somebody lands. Better none than a wrong one, and none for what a thing plays itself (a camera, a telephone, a piano). A sound we do not have: a line in `library/make/sounds/moves.py`, then `pack.py --add`; its licence is read at its source, and where it could not be, it is not taken. `tests/moves-sounds.test.ts` listens.
 5. **How people ask for it**: ten phrases in `moves/asked.ts`, with words that are not in the record: slang, the situation, what a grandmother would say. `npx tsc`, then `./gecam find` with a phrase of your own.
-6. **Where one sees it**: a spot on the lot, `games/backlot/homes.ts`, or better in a scene of `games/backlot/scenes/`. `node tools/moves/lines.mjs` writes the lines for the lot anew.
+6. **Where one sees it**: a spot on the lot, `games/backlot/homes.ts`, or better in a scene of `games/backlot/scenes/`. `node tools/moves/lines.mjs` writes the lines for the lot anew. `node tools/moves/places.mjs lawn,sofa` photographs places from where the visitor stands: no wall, no beam before them? All 180 of them take two minutes.
 7. **Watch it**, on a man, a woman and somebody big: `./gecam look <name> --who man_heavy_coat`. Then `node --test tests/moves.test.ts tests/backlot.test.ts`: they fail as long as one of these steps is missing, and when something leaps, slides or stays short of what it should touch.
 
 ## The bar

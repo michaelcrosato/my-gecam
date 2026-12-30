@@ -295,7 +295,7 @@ const WHO_IS_THERE: Scene = {
   ready(t) { const { door } = t.with; door.locked = false; if (door.angle > 1) door.close(0.4); door.locked = true; },
   *play(t) {
     const { a, b } = t, { door } = t.with; yield a.act('knock', { on: door, speed: 1.2 }); yield 0.6; yield b.act('knock', { on: door, speed: 1.2 }); a.lookAt(door.position); yield 0.4; a.lookAt(you(t)); yield 1; a.lookAt(null); yield a.act('try_door', { on: door, speed: 1.4 });
-    const round = a.goTo(t.at(2.4, 2.35), { near: 0.2 }); yield () => a.position.distanceTo(t.at(2.4, 2.35)) < 1; b.lookAt(a); yield b.face(a); yield round; a.lookAt(b); yield a.face(b); yield 0.7; // and for him it is open
+    yield a.goTo(t.at(2.5, -0.1), { near: 0.6 }); /* out of the way of the beam that holds the wall */ const round = a.goTo(t.at(2.4, 2.35), { near: 0.2 }); yield () => a.position.distanceTo(t.at(2.4, 2.35)) < 1; b.lookAt(a); yield b.face(a); yield round; a.lookAt(b); yield a.face(b); yield 0.7; // and for him it is open
     yield* parts(t, bolts(a, t.at(2.7, 0.4), t.at(4.2, -4.5)), (function* () { yield 0.9; door.locked = false; b.lookAt(null); yield b.goTo(t.at(0.05, 0.45), { near: 0.12 }); b.lookAt(a); yield 1.2; b.lookAt(you(t)); yield 0.7; yield b.act('shrug'); b.lookAt(null); yield b.goTo(t.at(0.02, 2.2), { near: 0.2, shuts: true }); })());
   },
 };

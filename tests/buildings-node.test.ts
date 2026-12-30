@@ -119,6 +119,12 @@ test('from door to door out of doors a way goes round what stands there now, and
   const bar = g.world.add(block(0.6, 3, 12), { at: [0, 0, 6] }); assert.ok(long() > free + 5); g.world.remove(bar); assert.equal(long(), free); const wall = g.world.add(block(0.3, 4, 199), { at: [0, 0, 0] }); assert.equal(long(), Infinity); g.world.remove(wall); assert.equal(long(), free, 'at once, and not half a minute later');
   g.world.add(block(4, 0.25, 9), { at: [0, 0, 5] }); g.world.add(block(2, 0.22, 9), { at: [0, 0.25, 5] }); assert.ok(long() < free + 2, 'over the steps'); g.world.add(block(0.3, 4, 199), { at: [0, 0, 0] }); assert.equal(long(), Infinity, 'not through the wall on them');
 });
+test('the kerb of a pavement is none of the steps of a door: who stands beside it goes straight in, and not down to the road first', () => {
+  for (const wide of [2.4, 2.9, 3.3, 4]) {
+    const g = yard(); g.world.add(block(200, 0.5, 200), { at: [0, -0.5, 0] }); const h = make(g, 'rooms', { ...EMPTY, plan: Array(4).fill('EEEE').join('\n'), onlyDoors: true, doors: [['E', 'outside', { arch: true, wall: 'south' }]] }), to = h.rooms[Object.keys(h.rooms)[0]!].at; g.world.add(block(60, to.y, wide), { at: [0, 0, 2.08 + wide / 2] }); /* level with the floor of the house, a hand's breadth over the road */
+    for (const [x, z] of [[1.7, 3.2], [-1.5, 3.1], [0.1, 2.9]] as const) { const from = V(x, to.y, z), w = g.world.path(from, to); let l = 0, at = from; for (const p of w) { l += at.distanceTo(p); at = p; } assert.ok(at.distanceTo(to) < 0.3, `a pavement of ${wide} m: it leads in`); assert.ok(l < from.distanceTo(to) * 1.5 + 0.6, `a pavement of ${wide} m, from [${x}, ${z}]: ${l.toFixed(1)} m for ${from.distanceTo(to).toFixed(1)}`); }
+  }
+});
 test('two shops of one street are two shops', () => {
   for (const seed of ['elm', undefined]) { const t = make(yard(), 'street', { kind: 'main', open: ['shop', 'shop'], seed, life: 0, cars: 0, trees: false, length: 80 }), all = (o: Object3D) => { const l: string[] = []; o.traverse((x) => { if (items[x.name]?.kind === 'model') l.push(`${x.name} ${x.position.toArray().map((q) => q.toFixed(2))}`); }); return l.join(); }; assert.ok(all(t.houses.shop.object).length > 100); assert.notEqual(all(t.houses.shop.object), all(t.houses.shop2.object), `${seed}`); }
 });

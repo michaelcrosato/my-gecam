@@ -140,5 +140,6 @@
  "words-runs.test.ts": 542,
  "words-screen.test.ts": 300,
  "words.test.ts": 1,
- "world.test.ts": 3
+ "world.test.ts": 3,
+ "moves-missing.test.ts": 12
 }

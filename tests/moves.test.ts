@@ -95,6 +95,10 @@ describe('at a door', () => {
       let most = 0, at = 0, amount = -1; const r = plays('open', code, (t, people, env) => { const l = leans(people[0]); if (l > most) { most = l; at = t; } amount = env.door.amount; }); assert.equal(r.error, null, what); assert.ok(most < 38, `${what}: he leans ${most.toFixed(0)} degrees at ${at.toFixed(1)} s`); assert.ok(what.endsWith('open') ? amount > 0.9 : amount < 0.02, `${what}: it stands open by ${amount.toFixed(2)}`);
     }
   });
+  test('whoever comes to a door that is falling shut finds it shut', async () => {
+    await ready(['hold_door', 'open']); let most = 0, at = 0, amount = 0; const r = plays('hold_door', "yield joe.act('open', { on: door }); yield 1.2; yield joe.goTo([0.4, 0.4]); yield 0.5; globalThis.HOLDS = 1; door.close(0.4); yield joe.act('hold_door', { on: door }); yield 5; globalThis.HOLDS = 0", (t, people, env) => { if (!(globalThis as any).HOLDS) return; const l = leans(people[0]); if (l > most) { most = l; at = t; } amount = env.door.amount; });
+    assert.equal(r.error, null); assert.ok(most < 38, `he leans ${most.toFixed(0)} degrees at ${at.toFixed(1)} s`); assert.ok(amount > 0.85, `it stands open by ${amount.toFixed(2)}`);
+  });
   test('who holds it open stands beside it, upright and out of the way, and shows the way with the other hand', async () => {
     await ready(['hold_door', 'after_you']); let most = 0, hand = 0, free = 9, shows = 0; const r = plays('hold_door', "joe.act('hold_door', { on: door }); yield 5; globalThis.HOLDS = 1; joe.act('after_you'); yield 1.4; yield june.goTo([0.2, -4.2]); globalThis.HOLDS = 0; yield 0.2", (_t, people, env) => {
       if (!(globalThis as any).HOLDS) return; const [p, q] = people as [any, any], w = p.body.workers.find((x: any) => x.constructor.name === 'OnHandle'); most = Math.max(most, leans(p)); hand = Math.max(hand, w ? boneOf(p, `${w.side}Hand`).distanceTo(w.grip.at) : 9); free = Math.min(free, p.position.distanceTo(q.position)); const o = boneOf(p, w?.side === 'left' ? 'rightHand' : 'leftHand'), s = boneOf(p, 'hips'); shows = Math.max(shows, Math.hypot(o.x - s.x, o.z - s.z)); assert.ok(env.door.amount > 0.85); });

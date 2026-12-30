@@ -4,6 +4,7 @@ Find one in your own words, see it, use its line:
 ```
 ./gecam find somebody comforts a crying friend --kind move --look     # best first: what one sees, what it needs, its line of code; and film strips of the best four
 ./gecam help moves kitchen dance                                      # one set or several, a line each; `help moves knock`: all about one; `look knock hug`: film strips from two sides
+./gecam help moves missing                                            # what nobody can do yet, and why; `find` says so as well
 ./gecam shot games/backlot --set move=salsa_dip --at 6                # on tape, on a set: BACKLOT is the playground where all of them can be seen
 ```
 **One call for nearly all of them**: `person.act(name, { ... })`. It returns something to wait for, takes care of the way there, and ends by itself or with the next order.

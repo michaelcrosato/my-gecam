@@ -181,6 +181,8 @@ export class Door implements Moving {
   }
   get isOpen(): boolean { return this.angle > 50; }
   // ---- for a hand on its knob (world/moving.ts, people/passage.ts)
+  /** Where it comes to rest if nobody touches it: it may be falling shut right now. 0 shut .. 1. */
+  get aims(): number { return (this.t < 1 ? this.to : this.angle) / this.max; }
   /** 0 shut .. 1 as wide as it goes. */
   get amount(): number { return this.angle / this.max; }
   set amount(v: number) { this.waits = 0; this.gives = this.heedless = false; this.back.clear(); this.sprung = 0; this.angle = this.from = this.to = Math.min(1, Math.max(0, v)) * this.max; this.t = 1; this.still = 0; this.pose(); }
