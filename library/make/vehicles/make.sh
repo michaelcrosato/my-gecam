@@ -39,6 +39,7 @@ fi
 IDS="$@"; [ -z "$IDS" ] && IDS=$(node -e "import('$HERE/list.mjs').then(m=>console.log(Object.keys(m.VEHICLES).join(' ')))"); rm -f "$VEHICLE_WORK"/part/*.json
 echo $IDS | tr ' ' '\n' | PART="$VEHICLE_WORK/part" xargs -P 3 -I{} node "$HERE/pack.mjs" "$RAW" {} 2>&1 | grep -v "^    at" | cut -c1-260
 MERGE="$VEHICLE_WORK/part" node "$HERE/pack.mjs" "$RAW"
+node "$HERE/doors.ts"
 node "$HERE/grips.mjs"
 node "$HERE/holds.ts"
 node "$HERE/cabins.mjs"

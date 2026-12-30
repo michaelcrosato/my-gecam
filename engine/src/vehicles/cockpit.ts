@@ -75,7 +75,7 @@ export class Cockpit {
   /** Mirrors are set for whoever looks: from the camera's place they show the road behind, as they do for a driver. */
   private aim(c: Car): void {
     const g = this.v.g, looks = looksOf(g), me = looks.length > 1 ? camOf(g, this.v.driven.find((d) => d.car === c)?.who) : null, eye = v1.copy((me && looks.find((l) => l.cam === (me as unknown))?.eye.position) ?? g.engine.eye.position).sub(c.object.position).applyQuaternion(q2.copy(c.object.quaternion).invert()), inside = Math.abs(eye.x) < c.plan.half && eye.y > 0.4 && eye.y < c.plan.high && eye.z > c.plan.from && eye.z < c.plan.to; if (!inside) { const p = c.data.points.eye_driver; if (p) eye.set(p[0], p[1], p[2]); }
-    for (const m of this.glasses) { along.subVectors(eye, m.at).normalize(); out.subVectors(m.to, m.at).normalize(); along.add(out).normalize(); m.mesh.quaternion.setFromUnitVectors(m.n, along); m.mesh.position.copy(m.at).addScaledVector(m.n, 0.004 + m.half * Math.sqrt(Math.max(0, 1 - Math.min(1, m.n.dot(along)) ** 2))); }
+    for (const m of this.glasses) { if (!m.inner) m.mesh.visible = !c.ajar || !c.doors.some((d) => d.amount > 0 && d.side === Math.sign(m.at.x) && (d.name === 'driver' || d.name === 'passenger')); /* on an open door hangs its own */ along.subVectors(eye, m.at).normalize(); out.subVectors(m.to, m.at).normalize(); along.add(out).normalize(); m.mesh.quaternion.setFromUnitVectors(m.n, along); m.mesh.position.copy(m.at).addScaledVector(m.n, 0.004 + m.half * Math.sqrt(Math.max(0, 1 - Math.min(1, m.n.dot(along)) ** 2))); }
   }
   hide(): void { if (this.s.mirrors) this.s.mirrors.visible = true; if (this.glow) this.glow.on = false; this.group.visible = false; for (const t of this.tell.values()) t.emissiveIntensity = 0; }
 

@@ -1,10 +1,11 @@
-import { BufferAttribute, BufferGeometry, CircleGeometry, Color, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedMesh, type Material, Matrix4, Mesh, MeshStandardMaterial, MeshStandardNodeMaterial, Object3D, Vector3, Vector4 } from 'three/webgpu';
+import { Box3, BufferAttribute, BufferGeometry, CircleGeometry, Color, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedMesh, type Material, Matrix4, Mesh, MeshStandardMaterial, MeshStandardNodeMaterial, Object3D, Vector3, Vector4 } from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import { Lamp } from '../light/lamps.ts';
 import { TriMesh } from '../world/trimesh.ts';
 import type { Car, Dent, VehicleData } from './car.ts';
 import { dyeFor, own, OWN_EYES } from './cloth.ts';
 import { Cockpit } from './cockpit.ts';
+import { Leaves, type Made, some, stays } from './leaves.ts';
 import { paintOf } from './colors.ts';
 import { glassMaterial, type Pane, paneOf, withoutWipers } from './glass.ts';
 import type { Vehicles } from './index.ts';
@@ -22,7 +23,9 @@ import { aged, agedData, agedModel, type Wear } from './wear.ts';
 import { ofThing } from '../render/still-draws.ts';
 
 const { attribute, texture, uv, vec2, vec3, vec4, cameraPosition, modelWorldMatrix, float, mix, smoothstep, uniform, positionGeometry, normalGeometry, mx_noise_float, normalMap, positionViewDirection, transformNormalToView, dot, pow, min, max, clamp: clampN, materialColor } = TSL as any;
-const NEAR = 44, FAR = 54, CLOSE = 120, MOST = 9, AWAY = -900;
+/** Lumens of the lamp in the ceiling: ten watts behind yellowed plastic. */
+export const DOME = 115;
+const NEAR = 44, FAR = 54, CLOSE = 120, MOST = 9, AWAY = -900; /** The simple model has no doors: whoever has one open is drawn in full as far as one could see that. */ const AJAR = 260;
 
 /** Dirt as it settles: road film low down, dust on top, blotchy. Set per vehicle in userData.dirt of the mesh. */
 const dirtOf = ofThing(uniform(0.3).onObjectUpdate(({ object }: any) => object.userData.dirt ?? 0.3), 'dirt');
@@ -36,7 +39,7 @@ const PLAIN = new Color(1, 1, 1), insideOf = ofThing(uniform(PLAIN.clone()).onOb
 
 /** How colour, roughness, metal and glow of a part are worked out. All cars of a kind share these nodes, or a shader would be put together for every one that comes near. */
 interface Recipe { color: any; rough?: any; metal?: any; glow?: any }
-interface Kit { id: string; recipes: Record<string, Recipe>; /** What is worked out once for all of a kind, before the first full model of it. */ readying: Generator<void, void, void> | null; ready: boolean; rays: RayKit; wear: Wear | null; data: VehicleData; model: VehicleModel; shell: Material; wheel: Material; cabin: Material | null; glass: Material; mirror: Material; paintMap: any; hit: TriMesh | null; glassFrom: number; lamps: string[]; /** Distant ones, drawn together, page by page. */ pages: Pool[]; coat: Material | null; crew: CrewModel[]; /** The rider of a motorcycle as a plain shape. */ rider: BufferGeometry | null; /** The arms of its driver, and how each kind of hand suits the wheel. */ arm: ArmModel | null; ease: Map<string, Ease>; /** The steering wheel as hands feel it, with a round rim, and the gear lever, cut out of the cabin. */ wheelAt: Wheel | null; stick: BufferGeometry | null; /** Its windscreen, and the body without wipers, made when it first rains. */ pane: Pane | null; bare?: BufferGeometry | null }
+interface Kit { id: string; recipes: Record<string, Recipe>; /** What is worked out once for all of a kind, before the first full model of it. */ readying: Generator<void, void, void> | null; ready: boolean; rays: RayKit; wear: Wear | null; data: VehicleData; model: VehicleModel; shell: Material; wheel: Material; cabin: Material | null; glass: Material; mirror: Material; paintMap: any; hit: TriMesh | null; glassFrom: number; lamps: string[]; /** Distant ones, drawn together, page by page. */ pages: Pool[]; coat: Material | null; crew: CrewModel[]; /** The rider of a motorcycle as a plain shape. */ rider: BufferGeometry | null; /** The arms of its driver, and how each kind of hand suits the wheel. */ arm: ArmModel | null; ease: Map<string, Ease>; /** The steering wheel as hands feel it, with a round rim, and the gear lever, cut out of the cabin. */ wheelAt: Wheel | null; stick: BufferGeometry | null; /** Its windscreen, and the body without wipers, made when it first rains. */ pane: Pane | null; bare?: BufferGeometry | null; /** What opens on it, and of the cabin the triangles that are left without the lever, if that was taken out. */ leaves: Leaves | null; kept: Uint32Array | null; /** What it takes to draw it with something open, on its way or done. */ apart: Generator<void, void, void> | boolean; /** For shots at one with a door open. */ pieces: Map<number, { mesh: TriMesh; glass: number } | null> }
 /** Distant ones of one kind, all in one go. */
 interface Pool { paint: InstancedMesh; shell: InstancedMesh; glass: InstancedMesh | null; number: InstancedMesh | null; rider: InstancedMesh | null; free: number[]; used: Uint8Array; size: number; age: number; /** Has the card all it needs of it? */ ready: boolean }
 
@@ -87,7 +90,7 @@ class Shell {
   readonly heads: Lamp[] = [];
   readonly beam: Lamp;
   readonly tail: Lamp;
-  readonly blue: Lamp[] = [];
+  readonly blue: Lamp[] = []; /** In the ceiling, on while a door is open; made when the first one is. */ private dome: Lamp | null = null;
   cockpit: Cockpit | null = null;
   car: Car | null = null;
   /** Pictures until it may be seen: its place in the last picture must be known first. */
@@ -97,6 +100,8 @@ class Shell {
   dents = 0;
   private own: BufferGeometry[] = [];
   private paintMat: MeshStandardNodeMaterial;
+  /** Parts of which a door may take something along, and whose their triangles are; made when the first one opens. Which leaves hang on the doors of the car now, and with what. */
+  private panels: Panel[] | null = null; private parted = 0; private leaves: { on: Group; mesh: Map<Mesh, Mesh>; made: Mesh[] }[] = []; /** The frames that open doors leave, and dented shapes for as long as one is open. */ private frames: (Mesh[] | null)[] = []; private torn: BufferGeometry[] = [];
 
   constructor(kit: Kit, fleet: Fleet) {
     this.fleet = fleet; this.kit = kit; const part = kit.model.parts, d = kit.data, add = (g: BufferGeometry | undefined | null, m: Material): Mesh | null => { if (!g) return null; const o = new Mesh(g, m); o.frustumCulled = false; o.userData.solid = false; o.userData.rays = false; this.group.add(o); return o; }; // rays see one mesh for the whole car instead: rays.ts
@@ -127,7 +132,7 @@ class Shell {
     if (this.number) { this.number.visible = car.number !== null; Numbers.dress(this.number.geometry, 0, this.number.geometry.attributes.position.count, car.number ?? 0, car.livery?.ink ?? '#f1eee5', car.livery?.edge ?? '#0f0f11', car.livery?.shift ?? 0); }
     if (this.town) { const m = car.town ? fleet.signs.material(car.town, car.data.town!.ink) : null; this.town.visible = !!m; if (m) this.town.material = m; }
     this.dress(car);
-    this.furnish(car); this.straighten(); if (car.dents.length) this.bend(car.dents); this.show(false);
+    this.furnish(car); this.straighten(); if (car.dents.length) this.bend(car.dents); if (this.kit.apart === true) this.part(car.ajar); this.show(false);
   }
   private fleet: Fleet; /** What he wears, whose arms these are, and their hand. */ private wears: Car['sleeves'] = null; arm: ArmModel | null = null; private hand: HandSkin | null = null;
   /** Whoever sits in it gets his sleeves, and hands that know this wheel. */
@@ -143,11 +148,14 @@ class Shell {
     this.player = player; if (!this.seat) return; const all = this.kit.crew, w = this.wears, who = (w && w[0] !== '#' ? this.fleet.worn<CrewModel>('crew', w) : null) ?? (player || w ? all[0] : all[Math.floor(this.car!.rng.fork('crew').next() * all.length)]); let s = this.sitters.get(who); if (!s) this.sitters.set(who, (s = new Sitter(who))); if (this.sitter !== s) { this.sitter?.mesh.removeFromParent(); this.seat.add(s.mesh); this.sitter = s; } s.mesh.userData.dye = dyeFor(w, who.material.userData.cloth);
     this.posed = false; const H = this.hands, o = s, ease = this.kit.ease; if (!H) return; const known = ease.get(o.skin.kind); if (known) H.feel(known); else ease.set(o.skin.kind, H.feel((side, m) => o.wrist(side, m, this.eyes()!)));
   }
-  take(limbo: Object3D): void { this.cockpit?.hide(); const own = this.car?.placed('face')?.userData.lamp as Lamp | undefined; if (own) own.on = false; this.car = null; limbo.add(this.group); this.show(false); for (const l of [...this.heads, this.beam, this.tail, ...this.blue]) l.on = false; for (const m of this.lamps.values()) set(m, 0); this.straighten(); }
+  take(limbo: Object3D): void { this.part(0); this.cockpit?.hide(); const own = this.car?.placed('face')?.userData.lamp as Lamp | undefined; if (own) own.on = false; this.car = null; limbo.add(this.group); this.show(false); for (const l of [...this.heads, this.beam, this.tail, ...this.blue]) l.on = false; if (this.dome) this.dome.on = false; for (const m of this.lamps.values()) set(m, 0); this.straighten(); }
   show(on: boolean): void { this.group.traverse((o) => { if ((o as Mesh).isMesh) { if (o.userData.layer === undefined) return; if (on) o.layers.set(o.userData.layer); else o.layers.mask = 0; } }); }
 
   /** Dents: pushes the metal in round every blow. Works on copies, which rays see as well. */
   bend(list: readonly Dent[]): void {
+    const { parted } = this; this.part(0); this.hammer(list); this.part(parted); // the blow goes over all of it, and not over each door by itself
+  }
+  private hammer(list: readonly Dent[]): void {
     this.dents += list.length; const L = this.kit.data.outline.to - this.kit.data.outline.from;
     for (const m of [this.paint, this.body, this.glass, ...this.lamps.values(), this.plates, this.number, this.town]) {
       if (!m) continue; const g = m.geometry; if (!this.own.includes(g)) { m.userData.whole ??= g; } const c = g.clone(), a = (c.attributes.position as BufferAttribute).array as Float32Array, any = press(a, list, L);
@@ -157,13 +165,27 @@ class Shell {
       m.geometry = c; this.own.push(c);
     }
   }
-  private straighten(): void { this.dents = 0; for (const m of [this.paint, this.body, this.glass, ...this.lamps.values(), this.plates, this.number, this.town]) if (m?.userData.whole) { m.geometry = m.userData.whole; m.userData.whole = undefined; } for (const g of this.own) g.dispose(); this.own.length = 0; }
+  private straighten(): void { this.part(0); this.dents = 0; for (const m of [this.paint, this.body, this.glass, ...this.lamps.values(), this.plates, this.number, this.town]) if (m?.userData.whole) { m.geometry = m.userData.whole; m.userData.whole = undefined; } for (const g of this.own) g.dispose(); this.own.length = 0; }
+
+  /** The doors in `mask` go out of the body and onto the doors of the car, which swing; all others stay in it, or go back, and with 0 it is whole again as it came from the library: the same shapes. */
+  private part(mask: number): void {
+    if (mask === this.parted) return; const c = this.car, k = this.kit, L = leavesOf(k), doors = c?.doors ?? [], P = (this.panels ??= panelsOf(this)), long = k.data.outline.to - k.data.outline.from; this.parted = mask; if (this.body.geometry === k.bare) this.body.geometry = k.model.parts.get('shell')!;
+    // Dents: a model with doors of its own has them in the very shape that is parted; one that was cut open gets them once more, for as long as something is open.
+    const dented = (g: BufferGeometry): BufferGeometry => { if (!c?.dents.length) return g; const o = g.clone(); press((o.attributes.position as BufferAttribute).array as Float32Array, c.dents, long); this.torn.push(o); return o; }, base = new Map<Panel, BufferGeometry>(); if (mask) { for (const g of this.torn) g.dispose(); this.torn.length = 0; for (const p of P) { const shut = (p.m.userData.shut ??= p.m.geometry) as BufferGeometry, own = p.part && L.cut ? L.base(p.part) : null; base.set(p, own && own !== k.model.parts.get(p.part!) ? dented(own) : shut); } }
+    for (const p of P) { const { m, of } = p, rest = mask ? some(base.get(p)!, of, `rest ${mask}`, stays(mask)) : (m.userData.shut as BufferGeometry); if (rest) m.geometry = rest; if (m.userData.bare || !rest) m.visible = !!rest; m.userData.bare = !rest; }
+    const mesh = (g: BufferGeometry, m: Mesh, on: Group): Mesh => { const o = new Mesh(g, m.material); o.frustumCulled = false; o.userData = Object.assign(Object.create(m.userData), { gid: undefined, layer: undefined, rays: false, solid: false }); /* dirt, cracks and rain as the part it belongs to has them */ on.add(o); return o; }, trim = (made: Made, on: Group): Mesh[] => ([[this.paint, made.paint], [this.body, made.shell], [this.cabin, made.cabin]] as const).flatMap(([m, g]) => (m && g ? [mesh(dented(g), m, on)] : []));
+    doors.forEach((d, i) => {
+      const l = this.leaves[i], f = this.frames[i]; if (!(mask & (1 << i))) { l?.on.removeFromParent(); for (const m of f ?? []) m.removeFromParent(); return; } const { on, mesh: all, made } = l ?? (this.leaves[i] = { on: new Group(), mesh: new Map<Mesh, Mesh>(), made: [] });
+      for (const p of P) { const { m, of } = p, g = some(base.get(p)!, of, `leaf ${i + 1}`, (x) => x === i + 1); let o = all.get(m); if (!g) continue; if (!o) all.set(m, (o = mesh(g, m, on))); o.geometry = g; o.material = m.material; o.visible = m === this.mirrors || m.visible || !!m.userData.bare; }
+      for (const m of made) m.removeFromParent(); this.leaves[i]!.made = trim(L.made(i), on); for (const m of f ?? []) m.removeFromParent(); this.frames[i] = trim(L.frame(i), this.group); on.visible = this.hidden === 0; d.object.add(on);
+    }); if (!mask) { for (const { m } of P) m.userData.shut = undefined; for (const g of this.torn) g.dispose(); this.torn.length = 0; }
+  }
 
   private eyes(): readonly number[] | undefined { const d = this.kit.data as VehicleData & { crewAt?: [number, number, number] }; return d.crewAt ?? d.points.eye_driver; }
   /** Everything that moves or shines, once per picture. */
   update(time: number, mine: boolean, dark: boolean): void {
     const c = this.car!; if (this.wears !== c.sleeves) this.dress(c); if (mine !== this.player) this.sit(mine); const b = c.body, on = c.lights !== 'off', high = c.lights === 'high' || c.flashing, live = c.powered, blink = (time * 1.42) % 1 < 0.52, has = (k: string) => !c.broken.has(k);
-    if (c.fresh.length) { this.bend(c.fresh); c.fresh.length = 0; }
+    if (c.fresh.length) { this.bend(c.fresh); c.fresh.length = 0; } if (c.ajar !== this.parted && (this.parted || this.kit.apart === true)) this.part(c.ajar); if (this.parted) for (const l of this.leaves) if (l) l.on.visible = this.hidden === 0;
     if (this.glass) { this.glass.userData.dirt = c.wear === 'rusty' ? 5 : c.dirt; this.glass.userData.cracks = c.glass > 0.15 ? c.glass : 0; }
     this.rain(c, time);
     this.wheels.forEach(({ hub, of }) => { const w = b.wheels[of]; if (!w) return; hub.position.y = w.y + Math.max(-0.12, Math.min(0.14, w.up)) + (Number.isFinite(w.load) ? 0 : 0); hub.rotation.set(-w.turn % 6.283185307, -w.steer, 0); });
@@ -178,13 +200,14 @@ class Shell {
     lit('reverse', live && b.gear < 0 ? 1 : 0); lit('indicator_l', left && blink ? 1 : 0); lit('indicator_r', right && blink ? 1 : 0); lit('marker', on ? 1 : 0); lit('sign', dark && live ? 1 : 0); lit('spot', 0);
     this.heads.forEach((l, i) => { l.on = live && (on || c.flashing) && has(i ? 'head_r' : 'head_l'); l.level = c.lights === 'off' && c.flashing ? 1 : 1; }); this.beam.on = live && high && (has('head_l') || has('head_r'));
     this.tail.on = live && (on || brake); this.tail.level = brake ? 8 : 1;
+    const inside = c.opens?.glow ?? 0; if (inside > 0 && !this.dome && c.data.doors?.lamp) { const l = (this.dome = new Lamp({ kind: 'panel', lm: DOME, kelvin: 2650, size: [0.13, 0.055] })), [x, y, z] = c.data.doors.lamp; l.userData.reckoned = true; l.position.set(x, y - 0.012, z); l.rotation.x = -Math.PI / 2; this.group.add(l); } if (this.dome) { this.dome.on = inside > 0.004 && !c.wrecked; this.dome.level = inside * inside; }
     // Turning mirrors behind coloured glass: a sweep, not a blink.
     if (this.blue.length) { const on2 = c.beacon && !c.wrecked, a = time * 2 * Math.PI * this.fleet.turns; this.blue.forEach((l, i) => { l.on = on2; l.rotation.set(-0.03, (i ? -a : a) + i * 1.7, 0); }); for (const [i, k] of ['beacon_l', 'beacon_r'].entries()) { const m = this.lamps.get(k); if (m) { const s = Math.cos((i ? -a : a) + i * 1.7); set(m, on2 ? 0.05 + Math.max(0, s) ** 5 + 0.5 * Math.max(0, -s) ** 5 : 0); } } }
     if (this.seat) { const seen = seated(c), looks = mine && this.inside; this.seat.visible = seen && (this.near || c.spec.bike === true) && !this.manned; const o = this.sitter; if (o) { const m = o.mesh.material as Material, plain = (m.userData.plain ?? m) as Material, e = this.eyes()!, P = this.seat.position; o.mesh.material = !looks ? plain : own(plain, c.spec.bike ? null : o.wide);
       if (this.seat.visible) { if (this.hands) { if (mine) { P.set(e[0] + Math.max(-0.02, Math.min(0.02, b.ay * -0.0016)), e[1], e[2] + Math.max(-0.015, Math.min(0.015, b.ax * -0.0012))); this.posed = false; } if (!this.posed) o.drive(this.hands, P); this.posed = true; } else if (c.data.grips) o.ride(c.data.grips, e, b.pull); } } }
     // A camera that looks at the driver at night brings its own little lamp, as they do: or there is nothing to see but the lights behind him.
     const f = c.placed('face'); if (f) { let l = f.userData.lamp as Lamp | undefined; if (!l) { f.userData.lamp = l = new Lamp({ kind: 'spot', lm: 1, kelvin: 3400, angle: 52, soft: 1, radius: 0.03 }); l.userData.reckoned = true; l.position.set(0, 0.05, 0); f.add(l); } l.on = dark && this.eyes3.some((y) => f.getWorldPosition(at3).distanceTo(y) < 0.12); }
-    if (this.fitted !== c.inner) this.furnish(c); if (this.cabin) { this.cabin.userData.rays = mine ? undefined : false; const near = this.near; this.cabin.visible = near; if (this.steering) this.steering.visible = near; }
+    if (this.fitted !== c.inner) this.furnish(c); if (this.cabin) { this.cabin.userData.rays = mine && !c.ajar ? undefined : false; /* with a door open it is part of what rays see of the car */ const near = this.near; this.cabin.visible = near; if (this.steering) this.steering.visible = near; }
   }
   /** Rain on its glass: as much as falls, unless there is a roof above it; in a tunnel the air soon blows it dry. Whoever drives has the wipers on, and lets them come to rest when it is over. */
   private rain(c: Car, time: number): void {
@@ -212,14 +235,27 @@ class Shell {
 }
 /** The steering wheel of a kind taken apart, and its gear lever taken out of the cabin: once, before its first full model. */
 function wheelIn(k: Kit): void { const g = k.model.parts.get('steering'), s = k.data.steering; if (g && k.cabin && s) k.wheelAt ??= wheelOf(g, s.at, s.axis); }
-function leverIn(k: Kit): void { const g = k.model.parts.get('cabin'), l = k.data.lever; if (!l || !k.cabin || !g || k.stick) return; let c = cuts.get(g); if (!c) { cuts.set(g, (c = cut(g, l.box))); c[0]?.translate(-l.foot[0], -l.foot[1], -l.foot[2]); } if (c[0]) { k.stick = c[0]; k.model.parts.set('cabin', c[1]); } }
+function leverIn(k: Kit): void { const g = k.model.parts.get('cabin'), l = k.data.lever; if (!l || !k.cabin || !g || k.stick) return; let c = cuts.get(g); if (!c) { cuts.set(g, (c = cut(g, l.box))); c[0]?.translate(-l.foot[0], -l.foot[1], -l.foot[2]); } if (c[0]) { k.stick = c[0]; k.kept = c[2]; k.model.parts.set('cabin', c[1]); } }
 /** Cabins without their lever, for the next run. */
-const cuts = new WeakMap<BufferGeometry, [BufferGeometry | null, BufferGeometry]>();
+const cuts = new WeakMap<BufferGeometry, [BufferGeometry | null, BufferGeometry, Uint32Array]>();
 const set = (m: Mesh, v: number): void => { const x = m.material as MeshStandardNodeMaterial, l = v * x.userData.nits; x.userData.level = l; x.emissiveIntensity = l * 0.3; };
-/** Takes the triangles that lie wholly in a box out of a mesh: them, and what is left. */
-function cut(g: BufferGeometry, box: readonly (readonly number[])[]): [BufferGeometry | null, BufferGeometry] {
-  const I = g.index!, P = g.attributes.position, [lo, hi] = box, ins = (i: number) => P.getX(i) > lo[0] && P.getX(i) < hi[0] && P.getY(i) > lo[1] && P.getY(i) < hi[1] && P.getZ(i) > lo[2] && P.getZ(i) < hi[2], a: number[] = [], b: number[] = []; for (let t = 0; t < I.count; t += 3) { const q = [I.getX(t), I.getX(t + 1), I.getX(t + 2)]; (q.every(ins) ? a : b).push(...q); } if (!a.length) return [null, g];
-  const own = [...new Set(a)], to = new Map(own.map((v, i) => [v, i])), s = new BufferGeometry(); for (const k of Object.keys(g.attributes)) { const q = g.attributes[k] as BufferAttribute, out = new Float32Array(own.length * q.itemSize); own.forEach((v, i) => { for (let c = 0; c < q.itemSize; c++) out[i * q.itemSize + c] = q.getComponent(v, c); }); s.setAttribute(k, new BufferAttribute(out, q.itemSize)); } s.setIndex(a.map((v) => to.get(v)!)); const r = g.clone(); r.setIndex(b); return [s, r];
+/** Takes the triangles that lie wholly in a box out of a mesh: them, what is left, and which of the old triangles those are. */
+function cut(g: BufferGeometry, box: readonly (readonly number[])[]): [BufferGeometry | null, BufferGeometry, Uint32Array] {
+  const I = g.index!, P = g.attributes.position, [lo, hi] = box, ins = (i: number) => P.getX(i) > lo[0] && P.getX(i) < hi[0] && P.getY(i) > lo[1] && P.getY(i) < hi[1] && P.getZ(i) > lo[2] && P.getZ(i) < hi[2], a: number[] = [], b: number[] = [], kept: number[] = []; for (let t = 0; t < I.count; t += 3) { const q = [I.getX(t), I.getX(t + 1), I.getX(t + 2)]; if (q.every(ins)) a.push(...q); else { b.push(...q); kept.push(t / 3); } } if (!a.length) return [null, g, new Uint32Array(0)];
+  const own = [...new Set(a)], to = new Map(own.map((v, i) => [v, i])), s = new BufferGeometry(); for (const k of Object.keys(g.attributes)) { const q = g.attributes[k] as BufferAttribute, out = new Float32Array(own.length * q.itemSize); own.forEach((v, i) => { for (let c = 0; c < q.itemSize; c++) out[i * q.itemSize + c] = q.getComponent(v, c); }); s.setAttribute(k, new BufferAttribute(out, q.itemSize)); } s.setIndex(a.map((v) => to.get(v)!)); const r = g.clone(); r.setIndex(b); return [s, r, Uint32Array.from(kept)];
+}
+/** A part of a full model of which some leaf takes something along: as what the model knows it (null for skins that lie on it), and whose its triangles are. */
+interface Panel { m: Mesh; part: string | null; of: Uint8Array }
+/** What opens on a kind, found when it is first needed. The lever is out of the cabin by then. */
+function leavesOf(k: Kit): Leaves { if (!k.leaves) { leverIn(k); k.leaves = new Leaves(k.model.parts, k.data.doors, k.kept); } return k.leaves; }
+/** Skins that lie on the metal, names, numbers, plates, belong to the leaf they lie on. */
+function panelsOf(s: Shell): Panel[] {
+  const k = s.kit, D = k.data.doors, P = k.model.parts, out: Panel[] = []; if (!D?.leaves.length) return out; const L = leavesOf(k), take = (m: Mesh | null | undefined, part: string | null, of: Uint8Array): void => { if (m && of.some((x) => x > 0)) out.push({ m, part, of }); };
+  for (const [m, part] of [[s.paint, 'paint'], [s.body, 'shell'], [s.cabin, 'cabin'], [s.glass, 'glass'], ...[...s.lamps].map(([fn, l]) => [l, `lamp_${fn}`] as const)] as const) take(m, part, L.of(part));
+  take(s.mirrors, null, Uint8Array.from(['mirror_in', 'mirror_l', 'mirror_r'].flatMap((q) => (P.has(q) ? [...L.of(q)] : []))));
+  const boxes = D.leaves.map((_, i) => { const g = L.leaf('paint', i) ?? L.leaf('shell', i), b = g && new Box3(); if (g) for (const v of g.index!.array) b!.expandByPoint(at3.fromBufferAttribute(g.attributes.position as BufferAttribute, v)); return b; });
+  for (const m of [s.plates, s.number, s.town]) { if (!m) continue; const g = m.geometry, I = g.index!, A = g.attributes.position as BufferAttribute; take(m, null, Uint8Array.from({ length: I.count / 3 }, (_, t) => { const p = new Vector3(); for (let c = 0; c < 3; c++) p.add(at3.fromBufferAttribute(A, I.getX(t * 3 + c))); p.divideScalar(3); return boxes.findIndex((b) => !!b && b.distanceToPoint(p) < 0.03) + 1; })); }
+  return out;
 }
 function plateQuad(p: { at: number[]; n: number[]; up: number[]; w: number; h: number }): BufferGeometry {
   const n = new Vector3(...(p.n as [number, number, number])), up = new Vector3(...(p.up as [number, number, number])), r = up.clone().cross(n).normalize(), at = new Vector3(...(p.at as [number, number, number])).addScaledVector(n, 0.006), w = Math.min(p.w, 0.34) / 2, h = Math.min(p.h, 0.17) / 2, g = new BufferGeometry(), v = [[-w, -h], [w, -h], [w, h], [-w, h]].flatMap(([x, y]) => at.clone().addScaledVector(r, x).addScaledVector(up, y).toArray());
@@ -265,7 +301,7 @@ export class Fleet {
       m.colorNode = mix(c, MUD, f); m.roughnessNode = mix(o ? max(o.g, 0.07) : float(0.6), float(0.88), f); if (dash) m.roughnessNode = mix(float(0.72), float(1), smoothstep(0.47, 0.58, m.roughnessNode)).mul(float(1).sub(shineOf.mul(0.6))); /* a cabin fills half the picture: what is smoother than 0.6 traces a reflection for each of its points, so only a game that asks for it pays for it */ m.metalnessNode = o ? o.b.mul(float(1).sub(f)) : float(0); if (deep) m.metalnessNode = max(m.metalnessNode, deep); if (nor) m.normalNode = normalMap(texture(nor, t), vec2(1, 1)); if (wear) { const a = aged(wear, m.colorNode, m.roughnessNode, m.metalnessNode, false); m.colorNode = a.color; m.roughnessNode = a.rough; m.metalnessNode = a.metal; if (wear === 'burnt') m.color.setRGB(0.09, 0.05, 0.03); } return m; };
     const pane = model.parts.get('glass') ? paneOf(model.parts.get('glass')!, it.data?.points?.eye_driver ?? [-0.35, 1.1, 0.2]) : null, glass = glassMaterial(pane, !this.v.g.engine.low);
     const mirror = new MeshStandardMaterial({ color: new Color(0.86, 0.87, 0.88), metalness: 1, roughness: 0.02 }); mirror.userData.surface = { dry: true }; const lamps = [...model.parts.keys()].filter((p) => p.startsWith('lamp_')).map((p) => p.slice(5)), overlay = lamps.includes('brake') && lamps.includes('tail') && it.data?.lamps?.brake && same(it.data.lamps.brake, it.data.lamps.tail);
-    k = { id: look, recipes: {}, readying: null, ready: false, rays: new RayKit(model, data, wear), wear, data, model, shell: surf(T.color, T.orm, T.normal, 1), wheel: surf(T.color, T.orm, T.normal, 0.55), cabin: model.parts.has('cabin') ? surf(T.inColor, T.inOrm, T.inNormal, 0.12, true) : null, glass, mirror, paintMap: T.paint ?? null, hit: null, glassFrom: 1e9, lamps: overlay ? lamps.filter((l) => l !== 'brake') : lamps, pages: [], coat: null, rider: null, arm: null, ease: new Map(), wheelAt: null, stick: null, pane, crew: (wear && wear !== 'rusty' ? [] : it.needs ?? []).filter((n) => /^(driver|rider)_/.test(n)).map((n) => this.v.assets.get<CrewModel | null>(n, 'crew', 'vehicles.add')).filter((c): c is CrewModel => !!c) }; const sleeve = (it.needs ?? []).find((n) => n.startsWith('arms_')); if (sleeve) k.arm = this.v.assets.get<ArmModel | null>(sleeve, 'sleeve', 'vehicles.add'); this.kits.set(look, k);
+    k = { id: look, recipes: {}, readying: null, ready: false, rays: new RayKit(model, data, wear, () => leavesOf(k!)), leaves: null, wear, data, model, shell: surf(T.color, T.orm, T.normal, 1), wheel: surf(T.color, T.orm, T.normal, 0.55), cabin: model.parts.has('cabin') ? surf(T.inColor, T.inOrm, T.inNormal, 0.12, true) : null, glass, mirror, paintMap: T.paint ?? null, hit: null, glassFrom: 1e9, lamps: overlay ? lamps.filter((l) => l !== 'brake') : lamps, pages: [], coat: null, rider: null, arm: null, ease: new Map(), wheelAt: null, stick: null, kept: null, apart: false, pieces: new Map(), pane, crew: (wear && wear !== 'rusty' ? [] : it.needs ?? []).filter((n) => /^(driver|rider)_/.test(n)).map((n) => this.v.assets.get<CrewModel | null>(n, 'crew', 'vehicles.add')).filter((c): c is CrewModel => !!c) }; const sleeve = (it.needs ?? []).find((n) => n.startsWith('arms_')); if (sleeve) k.arm = this.v.assets.get<ArmModel | null>(sleeve, 'sleeve', 'vehicles.add'); this.kits.set(look, k);
     const e = (data as VehicleData & { crewAt?: number[] }).crewAt ?? data.points.eye_driver; if (data.grips && k.crew.length && e) { const s = new Sitter(k.crew[0]); s.ride(data.grips, e, 0); k.rays.rider = k.rider = s.bake(e); }
     return k;
   }
@@ -274,6 +310,10 @@ export class Fleet {
   /** Triangles for shots and looks: the distant model is close enough. */
   shape(id: string): TriMesh | null { const k = this.kit(id); if (!k) return null; /* made here if no picture has needed it yet: whether a shot hits must not depend on that */ if (!k.hit) { const P = k.model.parts, solid = merge([P.get('far_paint') ?? P.get('paint'), P.get('far_shell') ?? P.get('shell')]), all = merge([solid ?? undefined, P.get('far_glass') ?? P.get('glass')]); if (!all) return null; k.hit = TriMesh.of(all); k.glassFrom = solid!.index!.count / 3; } return k.hit; }
   isGlass(id: string, tri: number): boolean { return tri >= (this.kits.get(id)?.glassFrom ?? 1e9); }
+  /** The same for a car with a door open: its body without any leaf (-1), or one leaf, in the space of the car as if it were shut. From which triangle on it is glass. */
+  piece(id: string, leaf: number): { mesh: TriMesh; glass: number } | null {
+    const k = this.kit(id); if (!k) return null; let p = k.pieces.get(leaf); if (p === undefined) { const L = leavesOf(k), of = (part: string) => (leaf < 0 ? L.rest(part) : L.leaf(part, leaf)) ?? undefined, solid = merge([of('paint'), of('shell')]), all = merge([solid ?? undefined, of('glass')]); k.pieces.set(leaf, (p = all && { mesh: TriMesh.of(all), glass: (solid?.index!.count ?? 0) / 3 })); } return p;
+  }
 
   /** What rays need of a kind is made beside the game as soon as the first of it is there, far off. */
   private foresee(k: Kit): void { const c = this.v.all.find((x) => x.look === k.id), e = this.v.g.engine; if (c && e.foresee) for (const cut of ['closed', 'open'] as const) e.foresee(new Mesh(k.rays.shape(cut), k.rays.materials(c, null))); }
@@ -304,6 +344,13 @@ export class Fleet {
     if (k.ready || this.v.g.engine.opening) return (k.ready = true); if (this.worked) return false; this.worked = true;
     k.readying ??= ((f: Fleet) => (function* () { f.sign(k); yield; f.skin(k); yield; wheelIn(k); yield; leverIn(k); })())(this); if (k.readying.next().done) k.ready = true; return k.ready;
   }
+  /** What it takes to draw a kind with something open: worked out from the moment on when a game asks for the doors of one, a millisecond or two in each picture, more if one moves already; while a world is made, at once. */
+  private apart(k: Kit, moves: boolean): void {
+    const all = this.v.g.engine.opening, until = performance.now() + (moves ? 5 : 1.5); if (!all && !moves) this.worked = true; k.apart ||= this.parting(k); while (k.apart !== true) { if ((k.apart as Generator<void, void, void>).next().done) k.apart = true; else if (!all && performance.now() > until) return; }
+  }
+  private *parting(k: Kit): Generator<void, void, void> {
+    const L = leavesOf(k), c = this.v.all.find((x) => x.look === k.id), e = this.v.g.engine; yield; yield* L.ahead(); const list = [k.rays.shape('parted')]; for (let i = 0; i < L.n; i++) { yield; const f = k.rays.flap(i); if (f) list.push(f); } if (c && e.foresee) for (const g of list) { yield; e.foresee(new Mesh(g, k.rays.materials(c, null))); }
+  }
   private beforehand(look: string): void {
     this.asked.add(look); const k = this.kit(look), e = this.v.g.engine; if (!k || !e.expect || this.spare.some((s) => s.kit === k) || [...this.modes.values()].some((m) => m.shell?.kit === k)) return;
     const s = new Shell(k, this); this.limbo.add(s.group); this.spare.push(s); s.ready = s.group.visible = false; this.making = true; void e.expect(s.group).then(() => { s.ready = s.group.visible = true; if (!s.car) s.show(false); this.making = false; }); // whoever needs it before that gets it as it is, and the simple one stands in for it
@@ -316,11 +363,12 @@ export class Fleet {
     if (e.opening) for (const c of v.all) { const k = c.gone ? null : this.kit(c.look); if (k && !k.pages.length) this.page(k); }
     // And whatever the game has put there itself is somebody one looks at: the full model of that kind is made beside the game as soon as it runs, one after the other, and not only when one of them is near already.
     else if (!this.making) { const c = v.all.find((x) => !x.gone && !x.extra && !this.asked.has(x.look)), k = c && this.kit(c.look); if (c && (!k || this.may(k))) this.beforehand(c.look); }
+    for (const c of v.all) if (c.opens && !c.gone) { const k = this.kit(c.look); if (k && k.apart !== true && (c.ajar || e.opening || !this.worked)) this.apart(k, c.ajar > 0); }
     // ---- who is near enough for the full model
     order.length = 0; for (const c of v.all) { if (c.gone) continue; let d = 1e9; for (const y of eyes) d = Math.min(d, c.position.distanceTo(y.p) / Math.max(1, y.z)); c.away = played(c) ? -1 : d; order.push(c); } order.sort((a, b) => a.away - b.away);
     let given = 0; const heads: Car[] = [];
     for (const c of order) {
-      const k = this.kit(c.look), off = c.away; if (!k) continue; const m = this.mode(c), want = off < (m.shell ? FAR : NEAR) && given < MOST + driven.length, mine = played(c); if (want) given++;
+      const k = this.kit(c.look), off = c.away; if (!k) continue; const m = this.mode(c), want = (off < (m.shell ? FAR : NEAR) && given < MOST + driven.length) || (c.ajar !== 0 && off < AJAR), mine = played(c); if (want) given++;
       if (want && !m.shell && (mine || this.may(k))) { const i = this.spare.findIndex((s) => s.kit === k), s = i >= 0 ? this.spare.splice(i, 1)[0] : new Shell(k, this); s.give(c, this); m.shell = s; c.fresh.length = 0; const soon = i < 0 && !mine && !e.opening ? e.expect?.(s.group) : null; if (soon) { s.ready = s.group.visible = false; void soon.then(() => { s.ready = s.group.visible = true; }); } }
       if (m.shell) {
         const s = m.shell; if (c.jumped) { s.hidden = Math.max(s.hidden, 1); s.show(false); }
@@ -347,7 +395,7 @@ export class Fleet {
   private forRays(list: readonly Car[], played: (c: Car) => boolean, dt: number): void {
     const eyes = looksOf(this.v.g), blink = (this.time * 1.42) % 1 < 0.52;
     for (const c of list) {
-      const m = this.modes.get(c), k = this.kits.get(c.look); if (!m || !k) continue; if (c.away > 420) { m.ray?.hide(); continue; } let d = Infinity; for (const l of eyes) d = Math.min(d, c.position.distanceToSquared(l.eye.position)); m.cut = played(c) && d < 36 ? 'fine' : k.rider ? (seated(c) ? 'closed' : 'open') : d < (m.cut === 'open' ? 81 : 49) ? 'open' : 'closed';
+      const m = this.modes.get(c), k = this.kits.get(c.look); if (!m || !k) continue; if (c.away > 420) { m.ray?.hide(); continue; } let d = Infinity; for (const l of eyes) d = Math.min(d, c.position.distanceToSquared(l.eye.position)); m.cut = c.ajar && k.apart === true ? 'parted' : played(c) && d < 36 ? 'fine' : k.rider ? (seated(c) ? 'closed' : 'open') : d < (m.cut === 'open' ? 81 : 49) ? 'open' : 'closed';
       const on = c.lights !== 'off', live = c.powered; (m.ray ??= new RayBody(k.rays, c, c.livery ? this.liveries.mini(c.livery, c.data) : null)).update(c, m.cut, dt, (l) => { if (!live) return 0; const e = 0.3 * EMIT[l].nits; if (l === 'head') return on || c.flashing ? e * (c.lights === 'high' || c.flashing ? 1.5 : 1) * (c.broken.has('head_l') && c.broken.has('head_r') ? 0 : 1) : 0; if (l === 'tail') return e * (c.braking ? 8 : on ? 1 : 0); if (l[0] === 'i') return blink && (c.indicator === 'both' || c.indicator === (l === 'indicator_l' ? 'left' : 'right')) ? e : 0; return c.beacon && (Math.floor(this.time * 4 * this.turns) % 2 === 0) === (l === 'beacon_l') ? e : 0; });
     }
   }

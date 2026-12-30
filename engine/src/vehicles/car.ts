@@ -9,6 +9,7 @@ import { type Sleeves, sleevesOf } from './cloth.ts';
 import { type Ball, ballsOf, feel, floorBelow, gather, type Knock, resolve, spot, Walls } from './ground.ts';
 import { Chassis, type Wheel } from './physics.ts';
 import { type DriveSpec, G, type ShapeSpec } from './spec.ts';
+import { type CarDoor, credibleDoors, type DoorName, Doors, type DoorsData } from './doors.ts';
 import type { Livery } from './livery.ts';
 import type { Wear } from './wear.ts';
 
@@ -35,6 +36,7 @@ export interface VehicleData extends ShapeSpec {
   livery?: boolean;
   /** Police cars and taxis: where the name of the town goes. */
   town?: { z: number; y: number; w: number; h: number; ink: string };
+  /** What opens on it: doors, boot, bonnet. */ doors?: DoorsData;
 }
 /** One dent: where, which way, how deep, all in the vehicle's own space. */
 const hundredths = (x: number): number => Math.round(x * 100) / 100;
@@ -262,14 +264,15 @@ export class Car implements Vehicle {
   }
   private put = -1;
   private readonly blows = new Tally<Dent>();
-  facts() { return { dents: this.blows.facts(), broken: [...this.broken], glass: hundredths(this.glass), damage: hundredths(this.damage), wrecked: this.wrecked ? 1 : 0, flat: this.flat, fuel: hundredths(this.fuel), tyres: hundredths(this.tyres) }; }
+  facts() { return { doors: this.opens?.facts() ?? null, dents: this.blows.facts(), broken: [...this.broken], glass: hundredths(this.glass), damage: hundredths(this.damage), wrecked: this.wrecked ? 1 : 0, flat: this.flat, fuel: hundredths(this.fuel), tyres: hundredths(this.tyres) }; }
   /** What the page of whoever drives it says of that, as far as it can be so. @internal */
   credible(f: any): ReturnType<Car['facts']> {
     const was = this.facts(), blows = f?.dents, list = Array.isArray(blows) && Array.isArray(blows[1]) ? blows[1].slice(-4).filter((d: unknown) => !!d && typeof d === 'object') : null, x = (d: any, k: string, most: number): number => within(d[k], -most, most, 0);
-    return { dents: list ? [whole(blows[0], 0, 1e6), list.map((d: any) => ({ x: x(d, 'x', 12), y: x(d, 'y', 6), z: x(d, 'z', 12), nx: x(d, 'nx', 1), ny: x(d, 'ny', 1), nz: x(d, 'nz', 1), speed: Math.abs(x(d, 'speed', 60)) }))] : was.dents, broken: Array.isArray(f?.broken) ? f.broken.filter((k: unknown) => typeof k === 'string' && Object.hasOwn(this.data.points, k)) : was.broken,
+    return { doors: credibleDoors(f?.doors, Array.isArray(f?.doors) && this.doors.length ? this.opens!.facts() : was.doors), dents: list ? [whole(blows[0], 0, 1e6), list.map((d: any) => ({ x: x(d, 'x', 12), y: x(d, 'y', 6), z: x(d, 'z', 12), nx: x(d, 'nx', 1), ny: x(d, 'ny', 1), nz: x(d, 'nz', 1), speed: Math.abs(x(d, 'speed', 60)) }))] : was.dents, broken: Array.isArray(f?.broken) ? f.broken.filter((k: unknown) => typeof k === 'string' && Object.hasOwn(this.data.points, k)) : was.broken,
       glass: within(f?.glass, 0, 1, was.glass), damage: within(f?.damage, 0, 1, was.damage), wrecked: f?.wrecked ? 1 : 0, flat: whole(f?.flat ?? -1, -1, 8), fuel: within(f?.fuel, 0, 1, was.fuel), tyres: within(f?.tyres, 0, 1, was.tyres) };
   }
   learn(f: ReturnType<Car['facts']>): void {
+    if (f.doors && this.doors.length) this.opens!.learn(f.doors);
     for (const d of this.blows.learn(f.dents)) { this.fresh.push(d); this.dents.push(d); if (this.dents.length > 24) this.dents.shift(); this.crashes(d); } for (const k of f.broken) this.broken.add(k); this.glass = f.glass; this.damage = f.damage; this.fuel = f.fuel; if (f.tyres !== hundredths(this.tyres)) this.tyres = f.tyres; if (f.flat >= 0 && this.flat < 0) this.burst = true; this.flat = f.flat;
     if (f.wrecked && !this.wrecked) { this.wrecked = true; this.driving = null; }
   }
@@ -317,6 +320,7 @@ export class Car implements Vehicle {
     if (gas > 0.02 || this.driving || this.player) this.held = false; else if (Math.abs(v) < 1.5) this.held = true;
     if (this.empty) { if (gas > 0.02 || this.driving || this.player) this.empty = false; else stop = Math.max(stop, 0.3); }
     if (this.held) stop = Math.abs(v) < 0.8 ? 1 : Math.max(stop, 0.35); else if (gas < 0.02 && !manual && Math.abs(v) < 0.4) stop = Math.max(stop, 0.4); // and nobody creeps or rolls back while the player reads the sign
+    if (this.freewheel) { gas = 0; stop = 0; this.held = false; }
     // ---- steering
     const m = this.map(), shaped = m.lin * steer + (1 - m.lin) * steer * steer * steer, want = clamp(lerp(shaped * m.reach, m.free + shaped * m.bite, m.k), -d.lock * RAD, d.lock * RAD), rate = lerp(2.6, 1.5, clamp(Math.abs(v) / 45, 0, 1)) * dt;
     this.wheel += clamp(want - this.wheel, -rate, rate);
@@ -371,6 +375,18 @@ export class Car implements Vehicle {
     if (mirror !== 'flat' && mirror !== 'wide') choose('vehicle.cabin', 'mirror', mirror, { flat: 1, wide: 1 });
     this.inner = { color, shine, mirror };
   }
+  /** Doors, boot and bonnet that open, made when somebody asks for them. Which of them are not shut, a bit for each. @internal */
+  opens: Doors | null = null; ajar = 0;
+  /** Everything on it that opens: front doors, back doors, boot, bonnet. Empty if nothing does; then `doorless` says why. */
+  get doors(): readonly CarDoor[] { return (this.opens ??= new Doors(this.g, this)).all; }
+  door(name: DoorName): CarDoor {
+    const all = this.doors, d = all.find((x) => x.name === name); if (d) return d; if (!all.length) fail('vehicle.door', `nothing opens on "${this.id}": ${this.doorless}`, 'ask car.doors.length first, or take another car.');
+    if ((DOORS as readonly string[]).includes(name)) fail('vehicle.door', `"${this.id}" has no ${name.replace('_', ' ')}${name === 'boot' || name === 'bonnet' ? '' : ' door'}`, `it has: ${all.map((x) => x.name).join(', ')}.`); return choose('vehicle.door', 'door', name, Object.fromEntries(all.map((x) => [x.name, x])));
+  }
+  get boot(): CarDoor | null { return this.doors.find((d) => d.name === 'boot') ?? null; }
+  get bonnet(): CarDoor | null { return this.doors.find((d) => d.name === 'bonnet') ?? null; }
+  /** Why nothing on it opens; empty if something does. */
+  get doorless(): string { return this.data.doors?.leaves.length ? '' : this.data.doors?.none ?? 'its doors are painted on'; }
   /** What its engine gives, 1 = as built, with gears to match: somebody who has to stay with another car may get a little more. @internal */
   stronger = 1;
   /** Counts gear changes, for the ear and the hand on the lever. */
@@ -426,6 +442,8 @@ export class Car implements Vehicle {
   race: { release(c: Car): void } | null = null;
   /** Held where it is, whatever the pedals say: on the jack, in a car wash. */
   stay = false;
+  /** Out of gear and the brake off, whoever has or has not a foot in it: somebody pushes it. */
+  freewheel = false;
   /** What the pit wall or the race director says, for whichever driver sits in it: be on this side of the road, no faster than this (m/s), nobody overtakes. */
   orders: { side: number | null; top: number; hold: boolean } | null = null;
   /** Somebody who takes over for a while, on another road: the way through the pits. */
@@ -482,5 +500,6 @@ export class Car implements Vehicle {
   fragile = 1;
 }
 /** A car that another copy of the run drives is on this hook; the other one is for the moment it comes off. */
+const DOORS: readonly DoorName[] = ['driver', 'passenger', 'back_left', 'back_right', 'boot', 'boot_other', 'bonnet'];
 const GIVEN = { hold(): void {} }, NOBODY = { hold(): void {} };
 const NOSE = new Vector3(0, 0, -1), invert = new Matrix4(), one = new Vector3(1, 1, 1), at = new Vector3(), dir = new Vector3(), turn = new Quaternion();

@@ -130,6 +130,7 @@ export function mayHappen(gameDir, items, parts, ground = null) {
   if (onFoot) ids.push('breath_run', 'breath_panic', 'gasp', 'cough', 'crawl_brush', 'twig_snap', 'torch_switch');
   if (onFoot || parts.has('people') || parts.has('vehicles') || parts.has('weapons')) ids.push('impact_metal', 'impact_wood', 'impact_thud', 'glass_break', 'glass_bottle', 'splash', 'shovel_dirt', 'car_scrape', 'punch');
   if (parts.has('weapons')) ids.push('gun_handling', 'gun_dry');
+  if (parts.has('vehicles') && /\.\s*(?:door|ride|boards)\s*\(|\bdoors\b|(['"`])(?:boot|bonnet)\1|(['"`])(?:get_in|get_out)\w*\2/.test(text)) ids.push('car_door', 'car_door_in', 'door_handle', 'door_slide_van'); // a trial run may never open one
   if (/\busable\s*\(/.test(text)) ids.push(...handled(prompts(text) ?? text)); // 'Search', 'Open the drawer': the sound part lets hands be heard
   if (/\b(rain|storm)\b/.test(text)) ids.push('rain_light', 'rain_heavy', 'rain_roof', 'rain_car', 'thunder_far', 'thunder_close', 'wind_howl');
   // Where the world is the same in every run, all there is to step on is known, and there is no snow in a house.
