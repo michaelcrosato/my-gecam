@@ -508,5 +508,16 @@
 {"q":"akward first kiss","best":["almost_kiss"],"good":[]},
 {"q":"swat kicks the door in","best":["kick_in_door"],"good":[]},
 {"q":"patting pockets where tf are my keys","best":["pat_pockets"],"good":[]},
-{"q":"hangry","best":["angry"],"good":[]}
+{"q":"hangry","best":["angry"],"good":[]},
+{"q":"npc idle bored weight shift","best":["wait"],"good":["stand","wait_about"]},
+{"q":"vacuming","best":["vacuum"],"good":[]},
+{"q":"gaurd falling asleep on post","best":["nod_off"],"good":["asleep_in_chair"]},
+{"q":"waiting for someone who isn't coming","best":["wait_impatient","wait","wait_about"],"good":["wait_for_bus"]},
+{"q":"pushes off the wall and starts following","best":["follow"],"good":[]},
+{"q":"holding it together at the funeral","best":["hold_back_tears"],"good":["mourn"]},
+{"q":"spits blood and gets back up","best":["get_up_side"],"good":["get_up","get_up_front"]},
+{"q":"wife giving him what for","best":["scold"],"good":["quarrel","quarrel_close"]},
+{"q":"looking for his glasses, theyre on his head","best":["pat_pockets"],"good":[]},
+{"q":"swearing at a tent that wont stand up","best":["tantrum"],"good":["upset","angry"]},
+{"q":"handshke","best":["shake_hands","shake_hands_quick"],"good":["shake_hands_long"]}
 ]

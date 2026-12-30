@@ -1,5 +1,6 @@
 import { choose, type Game, THREE } from 'gecam';
 import { around } from 'gecam/place/buildings/shell.ts';
+import { LAYER } from 'gecam/render/see-through.ts';
 import { bar } from './bar.ts';
 import { cars } from './cars.ts';
 import { beyond, ground } from './ground.ts';
@@ -63,6 +64,35 @@ function specks(g: Game, roots: readonly THREE.Object3D[]): void {
   for (const root of roots) { root.updateMatrixWorld(true); root.traverse((q) => { const o = q as THREE.InstancedMesh; if (!o.isMesh || !o.visible || !o.geometry.attributes.position || o.userData.rays === 'only') return; if (o.isInstancedMesh) { if (!o.boundingSphere) o.computeBoundingSphere(); s.copy(o.boundingSphere!); } else { if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere(); s.copy(o.geometry.boundingSphere!); } s.applyMatrix4(o.matrixWorld); if (s.radius > 0 && s.radius < 0.45) all.push({ o, x: s.center.x, y: s.center.y, z: s.center.z, r: s.radius }); }); }
   g.engine.use('backlot specks', { step() { const p = g.cam.position, k = (2 * lens.zoom) / LEAST; turn = (turn + 1) % TURNS; for (let i = turn; i < all.length; i += TURNS) { const q = all[i]!, far = q.r * k * (q.o.visible ? 1.04 : 1), seen = (q.x - p.x) ** 2 + (q.y - p.y) ** 2 + (q.z - p.z) ** 2 < far * far; if (seen !== q.o.visible) q.o.visible = seen; } } }, 5.16);
 }
+/**
+ * Walls that let nobody look through, from the ground up to so many metres: the rows of the street and the hall of Stage 3, without the big door, the door of the bar and what is above the room of the hotel. Measured with rays; behind the panes of
+ * shops there is something solid less than `DEEP` metres away. They count only for whoever stands before their painted side, to the right of the way from the first end to the second: from behind one looks through some of them.
+ */
+const WALLS: readonly (readonly [x0: number, z0: number, x1: number, z1: number, high: number])[] = [[-37.4, 1.1, -19.2, 1.1, 2.6], [-30.8, 1.1, -19.2, 1.1, 6], [-15.2, -0.8, -5.2, -0.8, 6], [-5.2, 1.1, 3.5, 1.1, 6], [5.1, 1.1, 19.6, 1.1, 6], [19.7, 1.2, 19.7, -8, 6], [19.8, 14.9, -19, 14.9, 4.6], [-29, 14.9, -37.2, 14.9, 4.6],
+  [-38, -24.7, -14.6, -24.7, 8], [-11.2, -24.7, -5, -24.7, 8], [-5.1, -24.7, -5.1, -54, 8], [-5, -53.9, -38, -53.9, 8], [-37.9, -54, -37.9, -24.7, 8]], DEEP = 4;
+/**
+ * What lies wholly in the shadow of such a wall, as seen from the lens, is not drawn: from the street that is more than half of all there is. Light goes on knowing it (the layer of what only rays see), so its shadow and its colour on the ground stay.
+ * A hand's breadth is left at every edge, so while the lens moves a third of all things in each picture is enough; while it stands only cars are looked at, for they may drive; and after a cut everything at once.
+ */
+function behind(g: Game): void {
+  const all: { o: THREE.Mesh; c: THREE.Vector3; h: THREE.Vector3; own: number; car: THREE.Object3D | null }[] = [], cars = (g as unknown as { vehicles: { all: readonly { object: THREE.Object3D }[] } }).vehicles.all.map((c) => c.object), box = new THREE.Box3(), RAYS = 1 << LAYER.rays, LEFT = 0.15;
+  g.scene.updateMatrixWorld(true); g.scene.traverse((q) => { const o = q as THREE.InstancedMesh; if (!o.isMesh || !o.frustumCulled || !o.geometry.attributes.position || o.userData.rays === 'only' || (o as unknown as { isSkinnedMesh?: boolean }).isSkinnedMesh) return; for (let u: THREE.Object3D | null = o; u; u = u.parent) if (u.userData.person || cars.includes(u)) return; if (o.isInstancedMesh) { if (!o.boundingBox) o.computeBoundingBox(); box.copy(o.boundingBox!); } else { if (!o.geometry.boundingBox) o.geometry.computeBoundingBox(); box.copy(o.geometry.boundingBox!); } if (box.isEmpty()) return; box.applyMatrix4(o.matrixWorld); all.push({ o, c: box.getCenter(new THREE.Vector3()), h: box.getSize(new THREE.Vector3()).multiplyScalar(0.5), own: 0, car: null }); });
+  // A car may drive off, and turn: it is a box as wide as it is long, wherever it is now.
+  for (const car of cars) { const l = box.setFromObject(car).getSize(new THREE.Vector3()), r = Math.hypot(l.x, l.z) / 2, h = new THREE.Vector3(r, l.y / 2, r); car.traverse((q) => { if ((q as THREE.Mesh).isMesh && q.frustumCulled && q.userData.rays !== 'only') all.push({ o: q as THREE.Mesh, c: new THREE.Vector3(), h, own: 0, car }); }); }
+  const planes: number[][][] = [], a = new THREE.Vector3(), b = new THREE.Vector3(), n = new THREE.Vector3(), was = new THREE.Vector3(1e9, 0, 0), first = all.findIndex((q) => q.car), still = first < 0 ? all.length : first; let turn = 0, left = 0; // each wall: four planes with their inner side positive
+  g.engine.use('backlot behind', { frame() {
+    const e = g.cam.position, far = e.distanceTo(was); if (far > 0.01) { was.copy(e); left = 3; planes.length = 0; for (const [x0, z0, x1, z1, high] of WALLS) {
+      const l = Math.hypot(x1 - x0, z1 - z0), ux = (x1 - x0) / l, uz = (z1 - z0) / l, off = (e.x - x0) * -uz + (e.z - z0) * ux; if (off < 0.4) continue; const fx = uz, fz = -ux, ax = x0 + ux * LEFT, az = z0 + uz * LEFT, bx = x1 - ux * LEFT, bz = z1 - uz * LEFT;
+      const side = (px: number, pz: number, qx: number, qz: number): number[] => { let nx = -(pz - e.z), nz = px - e.x; const m = Math.hypot(nx, nz); nx /= m; nz /= m; if (nx * (qx - e.x) + nz * (qz - e.z) < 0) { nx = -nx; nz = -nz; } return [nx, 0, nz, nx * e.x + nz * e.z]; };
+      n.crossVectors(a.set(ax - e.x, high - LEFT - e.y, az - e.z), b.set(bx - e.x, high - LEFT - e.y, bz - e.z)).normalize(); if (n.y > 0) n.negate(); planes.push([[fx, 0, fz, fx * x0 + fz * z0 + DEEP], side(ax, az, bx, bz), side(bx, bz, ax, az), [n.x, n.y, n.z, n.dot(e)]]);
+    } }
+    const some = far > 0.5 ? 1 : 3; turn = (turn + 1) % some; if (left > 0) { left -= 3 / some; for (let i = turn; i < still; i += some) look(all[i]!); } for (let i = still; i < all.length; i++) look(all[i]!);
+  }, end() { for (const q of all) if (q.o.layers.mask === RAYS && q.own) q.o.layers.mask = q.own; was.set(1e9, 0, 0); } }, 5.17);
+  function look(q: (typeof all)[number]): void {
+    if (q.o.userData.layer === undefined) return; if (q.car) q.c.set(q.car.position.x, q.car.position.y + q.h.y, q.car.position.z); let hid = false; for (const w of planes) { let inside = true; for (const k of w) if (k[0]! * q.c.x + k[1]! * q.c.y + k[2]! * q.c.z - Math.abs(k[0]!) * q.h.x - Math.abs(k[1]!) * q.h.y - Math.abs(k[2]!) * q.h.z < k[3]!) { inside = false; break; } if (inside) { hid = true; break; } }
+    const { layers } = q.o; if (hid) { if (layers.mask !== RAYS) { q.own = layers.mask; layers.mask = RAYS; } } else if (layers.mask === RAYS) layers.mask = q.own;
+  }
+}
 /** Looks how far somebody gets from the middle of a spot in the four directions of whoever looks to its front. */
 function reach(g: Game, s: Spot): void {
   const w = g.world, a = (s.facing * Math.PI) / 180, f = new THREE.Vector3(Math.sin(a), 0, -Math.cos(a)), r = new THREE.Vector3(-f.z, 0, f.x), MOST = 8, p = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0); [f.clone().negate(), f, r, r.clone().negate()].forEach((d, i) => {
@@ -85,6 +115,7 @@ export function* lot(g: Game, o: { only?: SetName | readonly SetName[] } = {}): 
   }
   yield* beyond(new Kit(g, 'lot', shared), edge); yield;
   specks(g, Object.values(sets).map((q) => q.object)); yield;
+  if (only.length === Object.keys(PLAN).length) behind(g); yield; // each wall hides what other sets have put there, and its own set must be there
   // Insides cost as much as streets: they are there for whoever stands where one can look in.
   if (shared.unseen.length) g.engine.use('backlot insides', { step() { const p = g.cam.position; for (const u of shared.unseen) { const v = u.seen(p); if (v !== u.what.visible) u.what.visible = v; } } }, 5.15);
   const list = Object.values(spots); for (const s of list) for (const [n, w] of Object.entries(s.with)) if (w instanceof DoorLater) s.with[n] = shared.doors[w.name] ?? null;

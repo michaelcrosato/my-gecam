@@ -42,6 +42,10 @@ export interface RoadVehicle extends Vehicle {
   /** The hardest blow of this step in m/s (0: none), what it met, and the other car if it was one. */ readonly contact: { readonly speed: number; readonly surface: Surface; readonly car: Vehicle | null }; /** A tyre bursts: 'fl' 'fr' 'rl' 'rr'. */ puncture(wheel?: 'fl' | 'fr' | 'rl' | 'rr'): void;
   /** Everything on it that opens, front to back; empty if nothing does: then `doorless` says why. */ readonly doors: readonly CarDoor[]; readonly doorless: string;
   /** One of them: car.door('driver').open(), 'passenger' 'back_left' 'back_right' 'boot' 'bonnet'. */ door(name: DoorName): CarDoor; readonly boot: CarDoor | null; readonly bonnet: CarDoor | null;
+  /** Lays something into its boot, as if it had been there all the time; false where there is no room for it. By hand: `joe.act('load_boot', { on: car, thing: box })`. */
+  load(thing: Object3D): boolean;
+  /** What lies in its boot by now, the last thing first. */
+  readonly luggage: Object3D[];
 }
 declare module '../contract.ts' {
   interface VehiclesPart {

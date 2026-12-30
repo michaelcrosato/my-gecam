@@ -21,7 +21,7 @@ export const words = (t: string): string[] => t.toLowerCase().replace(/[’`]/g,
 const terms = (t: string): string[] => { const w = words(t), two = w.filter((x) => !DUMB.has(x)).map(stem), out = w.map(stem); for (let i = 1; i < two.length; i++) out.push(`${two[i - 1]} ${two[i]}`); return [...new Set(out)]; };
 
 /** How much what counts. None of these is critical: half or twice as much moves two or three of the questions of tests/moves-found.test.ts. */
-const HOW = { name: 4, first: 3.2, also: 2.6, about: 2.2, asked: 1.7, more: 0.55, needs: 0.9, set: 0.5, pair: 0.6, best: 7, cover: 0.65, same: 0.72, part: 0.55, named: 1.6, word: 0.75, means: 10 };
+const HOW = { name: 4, first: 3.2, also: 2.6, about: 2.2, asked: 1.7, more: 0.55, needs: 0.9, set: 0.5, pair: 0.6, best: 7, cover: 0.65, same: 0.72, part: 0.55, slip: 0.8, named: 1.6, word: 0.75, means: 10 };
 interface Book { names: string[]; /** Term -> who has it and how much it speaks for him. */ at: Map<string, Map<number, number>>; /** Term -> phrases with it. */ in: Map<string, number[]>; /** Phrase -> whose it is, and its length as a vector. */ of: number[]; long: number[]; /** How much it counts when it is all that was asked: one of the other words of a record is not worth as much as a phrase. */ much: number[]; own: string[][]; weigh(s: string): number; /** For each movement where its texts lie. */ means?: Float32Array[][] }
 let book: Book | null = null, meaning: Meaning | null = null;
 /** Hands it what words mean (`word_meanings` of the library): from now on "had too much to drink" finds who is drunk, though none of these words stands anywhere. */
@@ -37,12 +37,19 @@ function open(): Book {
   });
   const weigh = (s: string): number => Math.log(1 + names.length / (1 + (at.get(s)?.size ?? 0))) * (s.includes(' ') ? HOW.pair : STOP.has(s) ? 0.12 : 1); for (const t of phrases) long.push(Math.hypot(...t.map(weigh)) || 1); return (book = { names, at, in: inn, of, long, much, own, weigh });
 }
+/** Do two words differ by one letter: left out, too many, two of them the wrong way round, or (`other`) another one? */
+function slip(a: string, b: string, other: boolean): boolean {
+  if (a === b || Math.abs(a.length - b.length) > 1 || b.length < 4) return false; let i = 0; while (i < a.length && a[i] === b[i]) i++; const x = a.slice(i), y = b.slice(i);
+  return (other && x.slice(1) === y.slice(1)) || x.slice(1) === y || x === y.slice(1) || (x[0] === y[1] && x[1] === y[0] && x.slice(2) === y.slice(2));
+}
 /** What fits best, first. Whole words, their stems and words for the same thing count, rare ones more than common ones; who has nearly all that was asked for goes before who has one word of it very well. `typing`: the last word may not be finished yet. */
 export function searchMoves(asked: string, max = 8, typing = false): { name: string; m: Move; s: number }[] {
   const b = open(), q = words(asked), t = terms(asked); if (!q.length) return []; const known = new Set(q.map(stem)), last = stem(q[q.length - 1]!), exact = q.join('_'), sum = new Float64Array(b.names.length), got = new Float64Array(b.names.length), near = new Float64Array(b.of.length), touched = new Set<number>(); let full = 0, length = 0;
   for (const s of t) {
     const w = b.weigh(s) * (/^(man|woman|guy|lady|men|women|girl|boy)$/.test(s) ? 0.35 : 1), two = s.includes(' '), like = new Map<string, number>(); length += w * w; if (!two) full += w; if (b.at.has(s)) like.set(s, 1);
-    if (!two) { for (const o of FIRST.get(s) ?? []) for (const [k, l] of FIRST) if (k !== s && l.includes(o) && b.at.has(k)) like.set(k, HOW.same); if (!like.has(s) && s.length > (typing && s === last ? 1 : 3)) for (const k of b.at.keys()) if (!k.includes(' ') && !like.has(k) && (k.startsWith(s) || (k.length > 3 && s.startsWith(k)))) like.set(k, HOW.part); }
+    if (!two) { for (const o of FIRST.get(s) ?? []) for (const [k, l] of FIRST) if (k !== s && l.includes(o) && b.at.has(k)) like.set(k, HOW.same); if (!like.has(s) && s.length > (typing && s === last ? 1 : 3)) for (const k of b.at.keys()) if (!k.includes(' ') && !like.has(k) && (k.startsWith(s) || (k.length > 3 && s.startsWith(k)))) like.set(k, HOW.part);
+      // Nobody has such a word: then it is a slip of the finger, vacuming or gaurd. Another letter counts only where the word means nothing: a stone is no stove. (The table of meanings knows many a slip as a word of its own.)
+      if (s.length > 3 && !(typing && s === last) && ![...like.values()].some((f) => f > HOW.part)) { const real = !!meaning?.of(q.find((x) => stem(x) === s) ?? s); for (const k of b.at.keys()) if (s[0] === k[0] && slip(s, k, !real)) like.set(k, HOW.slip); } }
     const best = new Map<number, number>(); for (const [k, f] of like) { for (const [i, v] of b.at.get(k)!) if ((best.get(i) ?? 0) < v * f) best.set(i, v * f); const v = b.weigh(k) * f * w; for (const p of b.in.get(k) ?? []) { near[p]! += v; touched.add(p); } }
     for (const [i, v] of best) { sum[i]! += w * v; if (!two) got[i]! += w * Math.min(1, v / 1.7); }
   }

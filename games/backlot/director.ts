@@ -56,7 +56,8 @@ export class Take {
     const p = best ?? this.at(i % 2 ? 1.4 : -1.4, -0.6); return (this.asides[i] = { at: p, facing: (Math.atan2(at.x - p.x, -(at.z - p.z)) * 180) / Math.PI });
   }
   /** A thing of the library for this spot; it is taken away with it. */
-  prop(id: string, o: object = {}): THREE.Object3D { const p = this.g.props.add(id as any, o as any); this.things.push(p); return p; }
+  /** Solid where it is now: a scene puts its things elsewhere from take to take, and people climbed over boxes that were long gone. */
+  prop(id: string, o: object = {}): THREE.Object3D { const p = this.g.props.add(id as any, { moves: true, ...o } as any); this.things.push(p); return p; }
   /** All of them at once: `yield* t.both(a.act('x'), b.act('y'))`. */
   *both(...all: Done[]): Generator<any, void, any> { for (const d of all) yield d; }
 }

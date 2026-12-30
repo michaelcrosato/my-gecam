@@ -1,4 +1,4 @@
-import { FACE, type Game, game, THREE } from 'gecam';
+import { FACE, type Game, game, sign, THREE } from 'gecam';
 import { MOVES } from 'gecam/people/moves/index.ts';
 import type { Meaning } from 'gecam/people/moves/meaning.ts';
 import { searchMoves, understand } from 'gecam/people/moves/search.ts';
@@ -40,8 +40,8 @@ export default game({
     g.cam.held('hand'); g.cam.stamp('camcorder'); const ears = hearing(g, l, () => { const now = d.current; return now?.state === 'action' && now.take.scene.title !== words(now.take.scene.moves); });
     d.on = (what, live, moves) => { bell(ears, d, l, what, live); if (what === 'action') s.slate = { title: live.take.scene.title, code: live.take.scene.code ?? '', take: live.take.n, at: g.time }; if (what === 'taken') taken(g, s, moves); };
     for (const duck of l.ducks) g.player.usable(duck, { label: 'Film the duck', reach: 3.2, when: () => !s.ducks.has(duck), use() { s.ducks.add(duck); g.sound.play('camcorder_beep', { gain: 0.5 }); g.log('duck', s.ducks.size); g.ui.tell(s.ducks.size < l.ducks.length ? `A wooden duck, number ${s.ducks.size} of ${l.ducks.length}.` : 'All the ducks. Nobody has ever done that.'); } });
-    g.ui.draw((c, _t, p) => board(s, c, p), { whole: true, every: 0.1 });
-    if (!wish && !g.args.only && !g.args.at && !g.args.empty) { g.ui.gauge('shots', () => `${s.shots.done} of ${s.shots.all}`, { label: 'Wanted' }); wanted(g, s); if (!g.demo && !g.round) g.run(function* () { yield 1.2; g.ui.note(`${s.shots.today.map((q) => WISHES[q.n]!.text).join('\n')}\nThe rest I leave to you. Mind the paint.`, { kind: 'letter', hand: true, title: 'Still wanted for the reel', by: 'Edith, cutting room' }); }); } return s;
+    g.ui.draw((c, _t, p) => sign(() => board(s, c, p)), { whole: true, every: 0.1 });
+    if (!wish && !g.args.only && !g.args.at && !g.args.empty) { g.ui.gauge('shots', () => `${s.shots.done} of ${s.shots.all}`, { label: 'Wanted' }); wanted(g, s); if (!g.demo && !g.round) g.run(function* () { yield 1.2; const [a, b, c, d, e, f] = s.shots.today.map((q) => WISHES[q.n]!.text) /* six of them, each a blank of its own: whoever translates the letter has them all */; g.ui.note(`${a}\n${b}\n${c}\n${d}\n${e}\n${f}\nThe rest I leave to you. Mind the paint.`, { kind: 'letter', hand: true, title: 'Still wanted for the reel', by: 'Edith, cutting room' }); }); } return s;
   },
   update(g, s) {
     const { d, l } = s; d.step(1 / 60); s.pool?.step(); const near = g.time > 1 && !d.current ? place(g, l) : null; if (near && !s.said.has(near) && !d.only) { s.said.add(near); if (!d.current) g.ui.caption(PLAN[near].name, '', { seconds: 2.6 }); }

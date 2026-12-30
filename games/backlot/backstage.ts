@@ -42,8 +42,8 @@ function dressingRoom(k: Kit, pz: number, sign: { m: Mat; r: Rect }): void {
     const { b, look } = m, top = look.paint('#efe6d8', { rough: 0.35, age: 0.3 }), glow = look.paint('#fff0d0', { glow: 3200, rough: 0.5, surface: { lamp: true, noShadow: true } }), za = pz - 1.0, zb = pz + 0.9, my = 0.98, mh = 0.78;
     m.at({ x: 0, z: 0, facing: 180 }, () => {
       b.box(top, X, 0.74, za, X + 0.46, 0.785, zb, 'XYyzZ'); b.box(top, X, 0, za, X + 0.42, 0.74, za + 0.03, 'XzZ'); b.box(top, X, 0, zb - 0.03, X + 0.42, 0.74, zb, 'XzZ'); b.box(top, X, 0.56, za + 0.03, X + 0.4, 0.74, zb - 0.03, 'Xy'); for (const z of [pz - 0.5, pz + 0.4]) b.lathe(look.brass, X + 0.41, 0.65, z, [[0, -0.014], [0.014, 0], [0, 0.014]], 8);
-      b.box(look.brass, X, my - 0.05, pz - 0.65, X + 0.02, my + mh + 0.05, pz + 0.55, 'XyYzZ'); b.box(look.mirror, X + 0.02, my, pz - 0.6, X + 0.024, my + mh, pz + 0.5, 'X');
-      for (let i = 0; i < 6; i++) b.lathe(glow, X + 0.05, my + mh + 0.05, pz - 0.6 + i * 0.22, [[0, -0.03], [0.022, -0.02], [0.03, 0], [0.022, 0.02], [0, 0.03]], 10); for (const z of [pz - 0.65, pz + 0.55]) for (let i = 0; i < 3; i++) b.lathe(glow, X + 0.05, my + 0.1 + i * 0.27, z, [[0, -0.03], [0.022, -0.02], [0.03, 0], [0.022, 0.02], [0, 0.03]], 10);
+      b.box(look.brass, X, my - 0.05, pz - 0.65, X + 0.085, my + mh + 0.05, pz + 0.55, 'XyYzZ'); b.box(look.mirror, X + 0.085, my, pz - 0.6, X + 0.09, my + mh, pz + 0.5, 'X');
+      for (let i = 0; i < 6; i++) b.lathe(glow, X + 0.11, my + mh + 0.05, pz - 0.6 + i * 0.22, [[0, -0.03], [0.022, -0.02], [0.03, 0], [0.022, 0.02], [0, 0.03]], 10); for (const z of [pz - 0.65, pz + 0.55]) for (let i = 0; i < 3; i++) b.lathe(glow, X + 0.11, my + 0.1 + i * 0.27, z, [[0, -0.03], [0.022, -0.02], [0.03, 0], [0.022, 0.02], [0, 0.03]], 10);
     }); m.solids.box('wood', X, m.y, za, X + 0.44, m.y + 0.785, zb);
     m.add('stool_wood', -69.32, pz - 0.05, 90); m.add('vase_blue', X + 0.2, pz + 0.68, 90, { y: 0.785, solid: false }); m.add('coffee_mug', X + 0.27, pz - 0.72, 130, { y: 0.785, solid: false });
   } });

@@ -1,0 +1,6 @@
+[
+{"name":"tw_board_teach","set":"cmu","file":"80_14","from":2.7,"to":27,"root":"path"},
+{"name":"tw_board_write","set":"cmu","file":"79_31","from":1.8,"to":8,"root":"path"},
+{"name":"tw_board_wipe","set":"cmu","file":"79_32","from":1.3,"to":14.75,"root":"path"},
+{"name":"tw_monkey","set":"cmu","file":"90_21","from":2.12,"to":11.25,"root":"path","groundPct":0.3,"smooth":0.025}
+]

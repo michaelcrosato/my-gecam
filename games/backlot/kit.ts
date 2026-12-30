@@ -40,7 +40,7 @@ export interface Spot {
   readonly for: readonly string[];
 }
 /** A thing that opens or that people work with, and where it stands: `kind` is what `g.props.opens` or the library calls it. */
-export interface LotThing { readonly kind: string; readonly at: THREE.Vector3; readonly facing: number; readonly size: V3; readonly object: THREE.Object3D }
+export interface LotThing { readonly kind: string; readonly at: THREE.Vector3; readonly facing: number; readonly size: V3; readonly object: THREE.Object3D; /** Of whatever opens: what it is opened by. */ readonly opening?: Opening }
 
 export const RAD = Math.PI / 180;
 export const tz = (x: number, y: number, z: number): THREE.Matrix4 => new THREE.Matrix4().makeTranslation(x, y, z);
@@ -234,7 +234,7 @@ export class Kit {
   size(id: string): V3 { return (this.look.prefab(id).size ?? [1, 1, 1]) as V3; }
   /** Something that opens (`g.props.opens`). `size`: the room it was given; `things` keeps it under its name. */
   opens(key: string, kind: string, x: number, z: number, facing: number, o: { y?: number; size: V3; width?: number; height?: number; open?: number; color?: string }): Opening {
-    const { y = 0, size, ...more } = o, where = new THREE.Vector3(x, this.y + y, z), it = this.g.props.opens(kind, { at: where, facing, on: this.home, ...more }); this.things[key] = { kind, at: where, facing, size, object: it.object }; return it;
+    const { y = 0, size, ...more } = o, where = new THREE.Vector3(x, this.y + y, z), it = this.g.props.opens(kind, { at: where, facing, on: this.home, ...more }); this.things[key] = { kind, at: where, facing, size, object: it.object, opening: it }; return it;
   }
   /** A library model that people do something with, kept in `things` as well. */
   thing(key: string, id: string, x: number, z: number, facing: number, o: { y?: number; solid?: 'mesh' | 'box' | false } = {}): THREE.Object3D {
