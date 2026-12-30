@@ -4,9 +4,9 @@ import type { Arms } from '../stance.ts';
  * What a movement is made of, and what is known about it. Everything about one stands in one record, in the file of its set (going.ts, house.ts, together.ts ...): `./gecam find`, `look` and `help moves`, the
  * packer, the tests, BACKLOT and the engine all read these and nothing else. Pure data: Node reads it without a page.
  */
-export type SetName = 'going' | 'standing' | 'talking' | 'house' | 'work' | 'cars' | 'together' | 'dance' | 'sport' | 'fear' | 'fight' | 'police' | 'wild' | 'crowd';
+export type SetName = 'going' | 'standing' | 'talking' | 'house' | 'kitchen' | 'work' | 'cars' | 'together' | 'dance' | 'sport' | 'fear' | 'fight' | 'police' | 'wild' | 'crowd';
 export const SETS: Record<SetName, string> = {
-  going: 'walking, running, turning, stairs', standing: 'standing about, waiting, leaning', talking: 'talking and gestures', house: 'doors, seats, bed, kitchen, housework', work: 'tools, loads, yard and workshop', cars: 'in, out of and around cars',
+  going: 'walking, running, turning, stairs', standing: 'standing about, waiting, leaning', talking: 'talking and gestures', house: 'doors, seats, bed, telephone, reading, dressing', kitchen: 'cooking, eating, drinking, cleaning', work: 'tools, loads, yard and workshop', cars: 'in, out of and around cars',
   together: 'two people: greeting, helping, holding, giving', dance: 'dancing, bar, music', sport: 'training and ball games', fear: 'fear, grief, hiding, sneaking', fight: 'blows, falls, getting up', police: 'police and soldiers', wild: 'camp, wood, creatures, cameras', crowd: 'many people',
 };
 

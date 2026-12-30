@@ -1,6 +1,6 @@
 import { set } from './kinds.ts';
 
-/** At home: doors, seats, bed, kitchen, housework, small things in the hand. */
+/** At home: doors, seats, bed, telephone, reading and writing, dressing. */
 export const HOUSE = set('house', {
   knock: { m: 'm_knock_door', about: 'knocks on a door and waits', also: 'knock knocking front door visitor visit delivery police neighbour', needs: 'door', before: 'walk', after: 'wait open_door' },
   listen_at_door: { m: 'm_listen_door', loops: true, about: 'listens at a door, ear to the wood', also: 'eavesdrop spy overhear listen secret behind the door', needs: 'door', code: "joe.act('listen_at_door', { seconds: 7 })", after: 'open_door' },
@@ -12,7 +12,6 @@ export const HOUSE = set('house', {
   stand_up: { m: 'm_sit_stand_up_chair_01', f: 'f_sit_stand_up_chair_01', travels: true, needs: 'seat', about: 'gets up from a seat', also: 'get up rise from a chair leave stand', code: 'yield joe.sit(chair); yield 1; yield joe.act(\'stand_up\')', before: 'sit', after: 'walk' },
   lie: { m: 'lie_down', stays: true, travels: true, about: 'lies down on the back and stays', also: 'lie down lay rest ground floor bed sunbathe', after: 'get_up' },
   pick_up: { m: 'pickup_table', about: 'takes something from a table', also: 'take grab pick up table counter object item', needs: 'table thing', before: 'walk' },
-  drink: { m: 'm_drink_drinking', upper: true, loops: true, thing: 'can', about: 'drinks from a glass or can', also: 'drink sip beer soda cola glass water thirsty beverage', code: "joe.act('drink', { seconds: 9 })" },
   phone: { m: 'm_cell_phone_talk_01', upper: true, loops: true, thing: 'handset', about: 'talks on the telephone', also: 'phone telephone call calling talk receiver ring answer', code: "joe.act('phone', { seconds: 9 })" },
   read: { m: 'm_documents_idle', loops: true, about: 'leans over papers on a table', also: 'read reading documents papers study plan map map table desk look at', needs: 'table', code: "joe.act('read', { seconds: 9 })" },
   write: { stands: true, m: 'm_documents_note', upper: true, loops: true, thing: 'pad', hand: 'left', about: 'writes on a pad', also: 'write writing notes taking notes notebook clipboard reporter detective waiter order ticket', code: "joe.act('write', { seconds: 9 })" },
