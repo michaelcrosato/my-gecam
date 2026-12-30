@@ -66,6 +66,11 @@ section p{max-width:36em;text-wrap:pretty;margin-bottom:calc(var(--u)*2.4)}
 .hi8::after{content:"Hi8";position:absolute;visibility:hidden;left:1.2em;top:calc(var(--u)*-.95);font-size:calc(var(--u)*1.35);line-height:1.2;color:#ebe5d5;transform:rotate(-.8deg)}
 .hi8.on{color:#1b2550}.hi8.on .name{padding-top:calc(var(--u)*.9)}
 
+/* The slate of a film studio: chalk on black, the clapper over it, and the line of code below as it stands on every slate in there. */
+.slate .name{font:400 calc(var(--u)*7.6)/1 Hand;letter-spacing:.05em}.slate .about{font:400 calc(var(--u)*2.05)/1.35 Typewriter;letter-spacing:-.05em}
+.slate::before{background:repeating-linear-gradient(115deg,#f1eee4 0 calc(var(--u)*1.7),#15171a 0 calc(var(--u)*3.4)) 0 0/100% calc(var(--u)*1.5) no-repeat,#1b1f23;border-radius:calc(var(--u)*.35);transform:rotate(.6deg);inset:calc(var(--u)*-1.2) 0 calc(var(--u)*-.3)}
+.slate.on{color:#f1eee4}.slate.on .name{padding-top:calc(var(--u)*.7)}.slate.on .about{color:#e9c34a}
+
 /* What the button does, for whatever is in the hands, and that there is more below. It keeps its place when it says nothing: a page that changed its height would choose another line. */
 #do{position:sticky;bottom:0;display:flex;align-items:center;justify-content:space-between;gap:1em;padding:calc(var(--u)*4.2) var(--pad) max(calc(var(--u)*1.6),env(safe-area-inset-bottom)) max(var(--pad),env(safe-area-inset-left));max-width:calc(var(--u)*58);margin:0 0 0 auto;background:linear-gradient(#1a27a600,var(--blue) 42%);pointer-events:none}
 #do a{display:flex;align-items:center;gap:.6em;min-height:1.7em;font-size:1.12em;text-decoration:none;cursor:pointer;pointer-events:auto}#do a svg{height:1.7em;width:auto;flex:none}

@@ -438,7 +438,7 @@ export class Body {
     if (this.boundW < 0.01) for (const o of this.workers) o.hands(this, t);
     this.sinks(t);
     if (!/creature/.test(this.proto.id)) for (const s of SIDES) keepOut(this, s, 'head', 1, t); // whoever the recording was made with, no hand goes into a head
-    this.elbows(t); // last of all, whatever moved the hands
+    for (const s of SIDES) if (!this.wheel || this.grip[s] < 0.3 /* a boy at the wheel of a bus has it nearer than that */) this.unfold(s); this.elbows(t); // last of all, whatever moved the hands
     this.write(); this.hangs(dt); if (this.locks) this.swing(dt);
   }
   /** Where a hand was that has just let go of what it held, in his own space: from there it sinks to where it belongs, and is not there at once. */
@@ -714,9 +714,14 @@ export class Body {
   put(side: 'left' | 'right', at: ArrayLike<number>, turn: Float64Array, elbow: ArrayLike<number>, pole: number, w: number): void {
     if (w < 0.003) return; const sk = this.sk, P = sk.P, j = J[side + 'Hand'], a = J[side + 'UpperArm'], b = J[side + 'LowerArm'], u = a * 3, e = b * 3, h = j * 3;
     // What is out of reach counts as the point the arm gets to: a hundredth of the way to a handle ten metres off would be a hand's breadth at once.
-    const long = Math.hypot(P[u] - P[e], P[u + 1] - P[e + 1], P[u + 2] - P[e + 2]) + Math.hypot(P[h] - P[e], P[h + 1] - P[e + 1], P[h + 2] - P[e + 2]), k = Math.min(1, long / Math.max(1e-6, Math.hypot(at[0] - P[u], at[1] - P[u + 1], at[2] - P[u + 2]))), x = P[h] + (P[u] + (at[0] - P[u]) * k - P[h]) * w, y = P[h + 1] + (P[u + 1] + (at[1] - P[u + 1]) * k - P[h + 1]) * w, z = P[h + 2] + (P[u + 2] + (at[2] - P[u + 2]) * k - P[h + 2]) * w;
+    const long = Math.hypot(P[u] - P[e], P[u + 1] - P[e + 1], P[u + 2] - P[e + 2]) + Math.hypot(P[h] - P[e], P[h + 1] - P[e + 1], P[h + 2] - P[e + 2]), k = Math.min(1, long / Math.max(1e-6, Math.hypot(at[0] - P[u], at[1] - P[u + 1], at[2] - P[u + 2]))); const x = P[h] + (P[u] + (at[0] - P[u]) * k - P[h]) * w, y = P[h + 1] + (P[u + 1] + (at[1] - P[u + 1]) * k - P[h + 1]) * w, z = P[h + 2] + (P[u + 2] + (at[2] - P[u + 2]) * k - P[h + 2]) * w;
     mixTo(sk, j, turn, w); sk.reach(a, b, j, x, y, z, P[u] + elbow[0], P[u + 1] + elbow[1], P[u + 2] + elbow[2], pole * w);
     if (this.proto.blobs && elbowOut(sk, this.proto.blobs, side, v3)) sk.reach(a, b, j, x, y, z, v3[0] * 3 - P[b * 3] * 2, v3[1] * 3 - P[b * 3 + 1] * 2, v3[2] * 3 - P[b * 3 + 2] * 2, w);
+  }
+  /** No hand comes nearer to its own shoulder than an arm can be folded: on its way to an ear it goes round it, before him. Straight through, the elbow would not know where to go. */
+  private unfold(side: 'left' | 'right'): void {
+    const { P, Q } = this.sk, u = J[side + 'UpperArm'] * 3, e = J[side + 'LowerArm'] * 3, j = J[side + 'Hand'], h = j * 3, dx = P[h] - P[u], dy = P[h + 1] - P[u + 1], dz = P[h + 2] - P[u + 2], near = Math.hypot(dx, dy, dz), least = (Math.hypot(P[u] - P[e], P[u + 1] - P[e + 1], P[u + 2] - P[e + 2]) + Math.hypot(P[h] - P[e], P[h + 1] - P[e + 1], P[h + 2] - P[e + 2])) * 0.25; if (near >= least) return;
+    axisOf(Q, J.upperChest * 4, 0, 0, 1, v3); const o = 1.4 * (least - near), v = [dx + v3[0] * o, dy + v3[1] * o, dz + v3[2] * o], m = Math.max(1, least / (Math.hypot(v[0]!, v[1]!, v[2]!) || 1)), turn = Float64Array.from([Q[j * 4], Q[j * 4 + 1], Q[j * 4 + 2], Q[j * 4 + 3]]); this.put(side, [P[u] + v[0]! * m, P[u + 1] + v[1]! * m, P[u + 2] + v[2]! * m], turn, NO_ELBOW, 0, 1);
   }
   /** How far the wrist would stay short of a place, metres, and the way there in `out`: what the trunk may help with. */
   short(side: 'left' | 'right', at: ArrayLike<number>, out: Float64Array): number {

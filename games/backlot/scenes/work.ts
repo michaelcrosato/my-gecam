@@ -35,20 +35,20 @@ const lets = (p: Person): void => { p.reach(null, 'left'); p.reach(null, 'right'
 // ---------------------------------------------------------------------------------------------- the workshop
 /** She has said it once. */
 const HARDER: Scene = {
-  title: 'Harder', moves: 'hit_thumb arms_folded look_closely', people: 2, cast: ['man_checked_shirt', 'woman_leather_jacket'], marks: [[0, -0.1], [1.15, 0.3, 105]], code: "yield joe.act('hit_thumb', { on: nail })",
-  ready(t) { empty(t); thing(t, 'nail_board', t.at(0, 0.44, 0.8), 0).userData['work'](0); },
+  title: 'Harder', moves: 'hit_thumb arms_folded look_closely', people: 2, cast: ['man_checked_shirt', 'woman_leather_jacket'], marks: [[0, 0.3], [1.2, 0.55, 105]], code: "yield joe.act('hit_thumb', { on: nail })",
+  ready(t) { empty(t); thing(t, 'nail_board', t.at(0, 0.86, 0.8), 0).userData['work'](0); },
   *play(t) {
     const { a, b } = t, nail = t.keep.nail_board as THREE.Object3D; b.act('arms_folded', { seconds: 9 }); b.lookAt(place(nail)); const x = a.act('hit_thumb', { on: nail }); yield 2.5; yield b.say('Harder.'); yield 1.9; b.lookAt(a); yield x; b.stop(); yield 0.3;
-    yield b.goTo(t.at(0.88, 0.1), { near: 0.12 }); const y = a.face(b.position); yield b.face(a.position); a.lookAt(b); b.lookAt(a.joint('leftHand')); yield y; b.act('look_closely', { seconds: 2.2 }); yield 1.7; a.lookAt(a.joint('leftHand')); yield 0.8; b.lookAt(a); yield b.say('Wrong nail.'); yield 0.9; a.lookAt(b); yield 0.6;
+    yield b.goTo(t.at(0.88, 0.36), { near: 0.12 }); const y = a.face(b.position); yield b.face(a.position); a.lookAt(b); b.lookAt(a.joint('leftHand')); yield y; b.act('look_closely', { seconds: 2.2 }); yield 1.7; a.lookAt(a.joint('leftHand')); yield 0.8; b.lookAt(a); yield b.say('Wrong nail.'); yield 0.9; a.lookAt(b); yield 0.6;
   },
 };
 /** Fire in the hole. */
 const STAND_BACK: Scene = {
-  title: 'Stand back', moves: 'hammer cover_ears rub_hands look_closely thumbs_up', people: 2, cast: ['man_checked_shirt', 'woman_leather_jacket'], marks: [[0, -0.1], [1.15, 0.3, 105]],
-  ready(t) { empty(t); thing(t, 'nail_board', t.at(0, 0.44, 0.8), 0).userData['work'](0.1); },
+  title: 'Stand back', moves: 'hammer cover_ears rub_hands look_closely thumbs_up', people: 2, cast: ['man_checked_shirt', 'woman_leather_jacket'], marks: [[0, 0.3], [1.2, 0.55, 105]],
+  ready(t) { empty(t); thing(t, 'nail_board', t.at(0, 0.86, 0.8), 0).userData['work'](0.1); },
   *play(t) {
     const { a, b } = t, nail = t.keep.nail_board as THREE.Object3D; a.lookAt(place(nail)); yield a.act('rub_hands'); a.lookAt(b); b.lookAt(a); yield a.say('Stand back.'); const x = b.goTo(t.at(0.35, 3.0), { near: 0.25 }); yield 0.9; a.lookAt(null); yield x; yield 0.35; yield b.face(a.position); yield 0.25; b.act('cover_ears', { seconds: 60 }); yield 0.9; a.lookAt(b); yield 0.5; a.act('nod'); yield 0.9; a.lookAt(null);
-    a.act('hammer', { on: nail }); yield 2.35; a.stop(); yield 0.35; yield a.act('look_closely', { seconds: 2 }); a.lookAt(b); yield a.say('That will hold.'); b.stop(); yield 0.7; yield b.act('thumbs_up'); a.lookAt(null); b.lookAt(null);
+    a.act('hammer', { on: nail }); yield 2.35; a.stop(); yield 0.35; yield a.goTo(t.at(0.02, 0.2), { near: 0.07, facing: place(nail) }); /* half a step back: whoever bends down to look goes forward with it */ yield a.act('look_closely', { seconds: 2 }); a.lookAt(b); yield a.say('That will hold.'); b.stop(); yield 0.7; yield b.act('thumbs_up'); a.lookAt(null); b.lookAt(null);
   },
 };
 /** Measure once, cut three times. */
@@ -474,7 +474,7 @@ const WET_PAINT: Scene = {
   title: 'Wet paint', moves: 'paint_wall look_closely wipe_hands', people: 3, cast: ['worker_dungarees', 'woman_brown_jacket', 'grandfather'], marks: [[0.2, 0.0], [3.2, -0.5, 90], [4.3, -0.7, 90]], most: 60, code: "yield joe.act('paint_wall', { on: wall })",
   *play(t) {
     const { a, b, c } = t, wall = t.at(0.2, 0.83), touch = function* (p: Person, l: number): Generator<any, void, any> { yield p.goTo(t.at(l, 0.2), { near: 0.1 }); yield p.face(t.turn(0)); const at = t.at(l - 0.08, 0.86, 1.32); p.lookAt(at); yield 0.9; p.reach(at, 'right'); yield 0.75; p.reach(null, 'right'); yield 0.25; p.lookAt(p.joint('rightHand')); yield 0.9; p.lookAt(null); p.act('wipe_hands'); yield 1.5; };
-    a.act('paint_wall', { on: wall, seconds: 6 }); yield 6.2; a.lookAt(you(t)); yield a.say('Wet paint.'); a.lookAt(null); const x = a.goTo(t.at(-1.75, 0.05), { near: 0.3 }); yield together(t, (function* () { yield* touch(b, 0.35); yield b.goTo(t.at(1.15, -0.05), { near: 0.2 }); yield b.face(t.at(0.4, 0.4)); })(), (function* () { yield 6.4; yield* touch(c, 0.45); })(), (function* () { yield x; a.act('hands_on_hips', { seconds: 40 }); })()); yield x;
+    a.act('paint_wall', { on: wall, seconds: 6 }); yield 6.2; a.lookAt(you(t)); yield a.say('Wet paint.'); a.lookAt(null); const x = a.goTo(t.at(-1.7, -0.42), { near: 0.2 }); /* behind his bucket, not in it */ yield together(t, (function* () { yield* touch(b, 0.35); yield b.goTo(t.at(1.15, -0.05), { near: 0.2 }); yield b.face(t.at(0.4, 0.4)); })(), (function* () { yield 6.4; yield* touch(c, 0.45); })(), (function* () { yield x; a.act('hands_on_hips', { seconds: 40 }); })()); yield x;
     a.lookAt(b); yield 0.6; a.lookAt(c); yield 0.8; a.lookAt(null); a.stop(); yield 0.4; yield a.face(t.at(0.4, 0.3)); yield a.goTo(t.at(-0.1, 0.2), { near: 0.12 }); yield a.face(t.turn(0)); a.act('look_closely', { seconds: 1.6 }); yield 1.9; a.stop(); const at = t.at(-0.2, 0.86, 1.3); a.reach(at, 'right'); yield 0.8; a.reach(null, 'right'); yield 0.3; a.lookAt(a.joint('rightHand')); b.lookAt(a); c.lookAt(a); yield 1.1; yield a.act('nod'); a.lookAt(null); b.lookAt(null); c.lookAt(null);
   },
 };
@@ -561,7 +561,7 @@ const VERY_BUSY: Scene = {
 /** Every family has one who packs and one who packs. */
 const THAT_ONE_IS_MINE: Scene = {
   title: 'It is mine', moves: 'load_boot dust_hands carry_suitcase put_down_suitcase unload_boot', people: 2, cast: ['man_beige_sweater', 'woman_blue_blouse'], marks: [[0.35, -0.75, 10], [3.9, -1.0, 75]], most: 75, code: "yield joe.act('unload_boot', { on: car })",
-  ready(t) { empty(t); const { car } = t.with; for (const o of car.luggage) t.g.scene.attach(o); car.boot.amount = 1; car.load(thing(t, 'suitcase', t.at(4, -1.4), 180, 'first')); const his = thing(t, 'suitcase_leather', t.at(0.35, -0.75), 180, 'his'), hers = thing(t, 'suitcase_leather', t.at(3.9, -1.0), 180, 'hers'); t.g.scene.add(his, hers); t.a.hold(his); t.b.hold(hers); },
+  ready(t) { empty(t); const { car } = t.with, box = t.keep.carton as THREE.Object3D | undefined; if (box) lies(t, box, t.at(-2.5, 0.4), 20); /* of the scene before this one */ for (const o of car.luggage) t.g.scene.attach(o); car.boot.amount = 1; car.load(thing(t, 'suitcase', t.at(4, -1.4), 180, 'first')); const his = thing(t, 'suitcase_leather', t.at(0.35, -0.75), 180, 'his'), hers = thing(t, 'suitcase_leather', t.at(3.9, -1.0), 180, 'hers'); t.g.scene.add(his, hers); t.a.hold(his); t.b.hold(hers); },
   *play(t) {
     const { a, b } = t, { car } = t.with, { his, hers } = t.keep; yield a.act('load_boot', { on: car, thing: his }); a.act('dust_hands'); yield 1.1; b.gait('suitcase'); const x = b.goTo(t.at(1.1, 0.3), { near: 0.12 }); yield 0.6; yield a.say('That is everything.'); yield 0.3; a.lookAt(b); yield x; yield b.face(a.position); b.gait(null); b.lookAt(a); yield b.act('put_down_suitcase'); yield b.say('And this one.'); a.lookAt(hers); yield 1; a.lookAt(car.boot.world([0, 0.8, 2])); yield 1.1; a.lookAt(b); yield a.say('That does not fit.'); yield 0.7; yield b.say('It is mine.'); yield 1.2;
     a.lookAt(null); b.act('arms_folded', { seconds: 26 }); yield a.act('unload_boot', { on: car, thing: his }); yield 0.2; yield a.act('load_boot', { on: car, thing: hers }); yield a.act('close', { on: car.boot }); a.act('dust_hands'); yield 0.6; b.lookAt(his); yield 0.7; yield b.say('And whose is that?'); a.lookAt(his); yield 1.1; a.lookAt(you(t)); yield 1.4; a.lookAt(null); b.lookAt(null);

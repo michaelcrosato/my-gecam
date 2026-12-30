@@ -4,7 +4,7 @@
 import { fork } from 'node:child_process'; import { fileURLToPath } from 'node:url';
 
 /** Megabytes and seconds. A game takes some tenths of a second and a tenth of the memory, the worst source there is so far three seconds; on a machine with much to do everything takes longer. */
-const LIMIT = { memory: 700, time: 30 };
+const LIMIT = { memory: 900, time: 60 };
 /** A command asks once, at its beginning, and then runs for minutes: after so many seconds without a question the process goes, and with it the 90 MB it holds. */
 const REST = 2;
 let child = null, turn = Promise.resolve(), rest = null;

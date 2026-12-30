@@ -31,6 +31,7 @@ export interface LeafData {
   edge: P3; handle: P3; pull?: P3; /** y, x, inner, floor, front, back. */ sill?: readonly [number, number, number, number, number, number]; /** y, x. */ roof?: readonly [number, number]; seat?: Omit<SeatPlace, 'name'>; /** Of a high cab: what the first foot finds, and at which z one goes in, for a wheel may be below the rest of the opening. */ foothold?: P3; way?: number;
   /** Children, and prisoners, do not get out by it: only its outer handle opens it. */ kept?: boolean;
   /** Where it is cut out of a car that has none (carve.ts): corners in millimetres, z and y of a door. Above `belt` (m) that is only a window's frame. */ line?: string; belt?: number; /** A lid is cut along a line seen from above, x and z, and only what lies this high. */ least?: number; /** z of the pillar between it and the next door. */ post?: number; /** Its window has a crank. */ wound?: boolean;
+  /** The window in it: height and x of the lower edge of its glass, which lies on the sill, and of the upper one, from which z to which it goes, and where a hand finds the roof above it: height and x. */ pane?: readonly [low: number, out: number, high: number, inn: number, front: number, back: number, roof: number, over: number];
 }
 /** A way in that has no door: the side of a golf cart or of an open jeep. `way`: at which z one goes in. `hold`: the post a hand finds on the way up, from its lower end to its upper one. */
 export interface GapData { name: SeatName; sill: readonly [y: number, x: number, inner: number, floor: number, front: number, back: number]; roof?: readonly [y: number, x: number]; seat: Omit<SeatPlace, 'name'>; way: number; hold?: readonly [P3, P3] }
@@ -72,6 +73,7 @@ export class CarDoor implements Moving {
   /** On the ground beside the open door: where one stands right before one gets in, and right after getting out, back to the seat. */ readonly step: P3;
   /** Where it leads to; null for boot and bonnet and where there is no seat behind it. */ readonly seat: SeatPlace | null;
   /** Opens from inside as well; not so the back doors of police cars. */ readonly fromInside: boolean;
+  /** Its window, see `LeafData`; null if there is no glass in it. */ readonly pane: LeafData['pane'] | null;
   /** Carries everything that goes along with it. It turns; what hangs on it stays in the car's space. */ readonly object = new Object3D();
   /** Seconds somebody in no hurry takes. */ readonly seconds: number;
   /** The other half of a pair: the back of a van or lorry. */ twin: CarDoor | null = null;
@@ -82,7 +84,7 @@ export class CarDoor implements Moving {
   private readonly g: Game; /** The leaf turns about its hinge, and its origin is nowhere near it: it is heard at its handle. */ private readonly ear = new Object3D(); private rolls: Heard = null;
 
   constructor(g: Game, car: Car, d: LeafData, n: number) {
-    this.g = g; this.car = car; this.n = n; this.name = d.name; this.hinge = d.hinge; this.swing = d.swing; this.slides = !!d.slides; this.edge = d.edge; this.handle = d.handle; this.pull = d.pull ?? null; this.fromInside = !d.kept && d.name !== 'boot' && d.name !== 'boot_other';
+    this.g = g; this.car = car; this.n = n; this.name = d.name; this.hinge = d.hinge; this.swing = d.swing; this.slides = !!d.slides; this.edge = d.edge; this.handle = d.handle; this.pull = d.pull ?? null; this.pane = d.pane ?? null; this.fromInside = !d.kept && d.name !== 'boot' && d.name !== 'boot_other';
     this.kind = d.slides ? 'sliding door' : d.name === 'bonnet' ? 'bonnet' : d.name === 'boot' || d.name === 'boot_other' ? 'boot' : 'door'; this.side = this.kind === 'boot' || this.kind === 'bonnet' ? 0 : d.edge[0] < 0 ? -1 : 1; this.seconds = SECONDS[this.kind];
     const [y, x, inner, floor, front, back] = d.sill ?? []; this.sill = d.sill ? { y: y!, x: x!, inner: inner!, floor: floor!, front: front!, back: back! } : null; this.roof = d.roof ? { y: d.roof[0], x: d.roof[1] } : null; this.foothold = d.foothold ?? null; this.seat = d.seat ? { name: d.name as SeatName, ...d.seat } : null;
     const [a, b] = d.hinge, A = V(a), e = V(d.edge).sub(A); this.axis.subVectors(V(b), A).normalize(); this.reach = this.slides ? 0 : Math.round(e.clone().addScaledVector(this.axis, -e.dot(this.axis)).length() * 1000) / 1000;
@@ -100,6 +102,18 @@ export class CarDoor implements Moving {
   /** Whoever has a hand on it. While somebody has, it does nothing by itself. */
   get hand(): unknown { return this.by; }
   set hand(who: unknown) { if (who === this.by) return; if (who && !this.by) this.wide = this.x > 0.5; this.by = who ?? null; this.was = this.x; if (who) { this.order = null; this.v = 0; } this.told(); }
+  /** How far its window is down: 0 shut .. 1 open. */
+  get window(): number { return this.down; }
+  set window(a: number) { if (!Number.isFinite(a)) fail('door.window', `it is ${a}`, 'give a share: 0 is shut, 1 all the way down.'); this.winds = null; this.lower(this.pane ? clamp(a, 0, 1) : 0); this.glass = [Math.round(this.down * 100), 1]; }
+  private down = 0; private winds: { from: number; to: number; t: number; seconds: number } | null = null;
+  /** Winds its window down over some seconds, or up again: `car.door('driver').wind()`, `.wind(0)`. */
+  wind(to = 1, seconds = 0.3 + 1.5 * Math.abs(to - this.down)): Done {
+    this.timed('wind', seconds); if (!(to >= 0 && to <= 1)) fail('door.wind', `the share is ${to}`, 'give 0 for shut to 1 for all the way down.'); if (!this.pane || Math.abs(to - this.down) < 1e-3) return { done: true };
+    const w = (this.winds = { from: this.down, to, t: 0, seconds: Math.max(0.05, seconds) }); this.glass = [Math.round(to * 100), Math.round(w.seconds * 10)]; this.sound(['window_open', 0, w.seconds, 0.3, 1.25], 1); const self = this; return { get done() { return self.winds !== w || self.car.gone; } };
+  }
+  private lower(x: number): void { this.down = x; this.apart(); }
+  /** With a door or a window open the leaf is drawn by itself. */
+  private apart(): void { const bit = 1 << this.n; this.car.ajar = this.x > 0 || this.down > 0 ? this.car.ajar | bit : this.car.ajar & ~bit; }
   /** Not now: somebody has locked it, or the car is driving. */
   get locked(): boolean { return this.bolt || Math.abs(this.car.speed) > ROLLS; }
   set locked(on: boolean) { this.bolt = !!on; if (on && this.x > 0 && !this.by) this.close(0.5); }
@@ -126,6 +140,7 @@ export class CarDoor implements Moving {
 
   /** One step of its own: what it was told, or what becomes of a door that nobody holds. @internal */
   move(dt: number): void {
+    const w = this.winds; if (w) { w.t = Math.min(1, w.t + dt / w.seconds); this.lower(w.from + (w.to - w.from) * w.t); if (w.t >= 1) this.winds = null; }
     this.hurt = Math.max(0, this.hurt - dt); if (this.by) { this.v += ((this.x - this.was) / dt - this.v) * 0.35; this.was = this.x; this.told(); return; }
     const o = this.order; if (o) {
       const t = Math.min(1, o.t + dt / o.seconds), shuts = o.to < o.from, e = t <= 0 ? 0 : shuts && o.to === 0 ? t ** 1.7 : ease(t), next = o.from + (o.to - o.from) * e; // shut it falls: faster and faster, and it ends with a thump
@@ -165,7 +180,7 @@ export class CarDoor implements Moving {
     }
     return false;
   }
-  private put(x: number): void { if (x === this.x) return; this.x = x; this.pose(this.object, x); this.car.ajar = x > 0 ? this.car.ajar | (1 << this.n) : this.car.ajar & ~(1 << this.n); }
+  private put(x: number): void { if (x === this.x) return; this.x = x; this.pose(this.object, x); this.apart(); }
   /** Where it is when it is that far open. What it carries keeps its place in the car's space: it turns about the hinge, and not about itself. */
   private pose(o: Object3D, x: number): void {
     if (this.slides) { const [a, b] = this.hinge, k = clamp(x / 0.16, 0, 1), s = clamp((x - 0.05) / 0.95, 0, 1); o.quaternion.identity(); o.position.set((b[0] - a[0]) * ease(k), 0, (b[2] - a[2]) * s); return; } // out of the body first, then along it
@@ -182,13 +197,20 @@ export class CarDoor implements Moving {
   /** Heading of a way in the car's space. */
   private facing(x: number, z: number): number { return (this.car.heading + Math.atan2(x, -z) / RAD + 720) % 360; }
   /** Where to stand to open it, or with `shut` to shut it, as it is now: clear of its swing and near enough for a hand. Somebody inside stays in his seat. */
+  /** How far a gate that hangs from the roof swings out past the end of the car on its way, metres; -1 for every other lid. */
+  get over(): number {
+    if (this.over_ === null) { this.over_ = -1; if (this.kind === 'boot' && this.hinge[0][1] > this.edge[1] + 0.2 && Math.abs(this.axis.y) < 0.7) { let z = -9; for (let k = 0; k <= 10; k++) { this.pose(at, k / 10); z = Math.max(z, V3.set(...this.edge).applyQuaternion(at.quaternion).add(at.position).z); } z -= this.car.data.outline.to; if (z > 0) this.over_ = z; } } return this.over_;
+  }
+  private over_: number | null = null;
+  /** So far, metres, somebody there has to go back for such a gate to miss him, and which way, in `out`; less than nothing if he is clear of it, and 0 for every other lid. */
+  back(from: Vector3, out: Vector3): number { if (this.over < 0) return 0; const z = this.car.data.outline.to, o = this.world([0, 0, z]); out.copy(this.world([0, 0, z + 1])).sub(o); return this.over + 0.19 - (from.x - o.x) * out.x - (from.z - o.z) * out.z || -1e-6; }
   stand(from: Vector3, shut = false): { at: Vector3; facing: number; hand: 'left' | 'right' } {
     if (this.inside(from) && this.seat) return { at: this.world(this.seat.at), facing: this.facing(0, -1), hand: this.side < 0 ? 'left' : 'right' };
     const h = this.hinge[0], s = this.side, to = this.handle, L = this.car.data.outline; let x: number, z: number, look: P3 = to;
     if (this.kind === 'door') { // behind its edge; to shut it beside that, further round, so that it can fall past him
       const far = this.reach + (shut ? 0.37 : 0.19), a = shut ? clamp(this.x * this.swing - 22, 14, 80) : 19; x = h[0] + s * Math.sin(a * RAD) * far; z = h[2] + Math.cos(a * RAD) * far; if (shut) { this.pose(at, this.x); V3.set(...this.edge).applyQuaternion(at.quaternion).add(at.position); look = [V3.x, V3.y, V3.z]; }
     } else if (this.kind === 'sliding door') { const k = shut ? this.x : 0; x = to[0] + s * 0.42; z = to[2] + (this.hinge[1][2] - h[2]) * k - 0.12; look = [to[0], to[1], z + 0.15]; }
-    else { const back = this.kind === 'boot', gate = back && h[1] < this.edge[1] - 0.2, v = Math.abs(this.axis.y) > 0.7; x = v ? to[0] + Math.sign(this.edge[0] - h[0] || 1) * 0.12 : 0.12; z = back ? L.to + (gate || v ? 0.62 : 0.34) : L.from - 0.34; look = [x * 0.4, to[1], to[2]]; if (v && shut) z = L.to + 0.75; }
+    else { const back = this.kind === 'boot', gate = back && h[1] < this.edge[1] - 0.2, v = Math.abs(this.axis.y) > 0.7; x = v ? to[0] + Math.sign(this.edge[0] - h[0] || 1) * 0.12 : 0.12; z = back ? L.to + (gate || v ? 0.62 : Math.max(shut ? 0.17 : 0.34, this.over + 0.2)) : L.from - (shut ? 0.17 : 0.34); /* open its edge is high up over the boot: he goes close up to it, but not under a gate that comes down past him */ look = [x * 0.4, to[1], to[2]]; if (v && shut) { this.pose(at, this.x); V3.set(...this.edge).applyQuaternion(at.quaternion).add(at.position); x = V3.x - Math.sign(h[0]) * 0.46; z = Math.max(L.to + 0.5, V3.z + 0.1); look = [V3.x, V3.y, V3.z - 0.1]; } /* beside its edge, where it is now */ }
     const at_ = this.world([x, 0, z]), W = this.g.world as { ground(x: number, z: number, from?: number): { y: number } }; at_.y = W.ground(at_.x, at_.z, this.car.position.y + 1).y;
     return { at: at_, facing: this.facing(look[0] - x, look[2] - z), hand: s < 0 ? 'left' : 'right' };
   }
@@ -227,9 +249,10 @@ export class CarDoor implements Moving {
   private fact: [number, number] = [0, 0]; private known: [number, number] = [0, 0];
   /** Notes where it is going: at once and in how many tenths of a second, or where a hand has it, in steps of two hundredths. */
   private told(): void { const o = this.order; if (o) this.fact = [Math.round(o.to * 100), Math.round(Math.max(0.05, o.seconds * (1 - Math.max(0, o.t))) * 10)]; else { const x = this.x === 0 || this.x === 1 ? this.x * 100 : Math.round(this.x * 50) * 2; if (this.fact[0] !== x || this.fact[1] > 1) this.fact = [x, 1]; } }
-  /** @internal */ facts(): { at: [number, number]; did: [number, [Noise, number][]]; bolt: 0 | 1 } { return { at: this.fact, did: this.did.facts(), bolt: this.bolt ? 1 : 0 }; }
+  /** Where its window is going, in hundredths, and in how many tenths of a second. */ private glass: [number, number] = [0, 1];
+  /** @internal */ facts(): { at: [number, number]; did: [number, [Noise, number][]]; bolt: 0 | 1; glass: [number, number] } { return { at: this.fact, did: this.did.facts(), bolt: this.bolt ? 1 : 0, glass: this.glass }; }
   /** @internal */ learn(f: ReturnType<CarDoor['facts']>): void {
-    this.bolt = !!f.bolt; const [to, tenths] = f.at; if (to !== this.known[0] || tenths !== this.known[1]) { this.known = [to, tenths]; const x = to / 100; this.order = Math.abs(x - this.x) < 1e-4 ? null : { from: this.x, to: x, t: 0, seconds: Math.max(0.08, tenths / 10) }; this.fact = f.at; }
+    this.bolt = !!f.bolt; const g = f.glass; if (g && (g[0] !== this.glass[0] || g[1] !== this.glass[1])) this.wind(g[0] / 100, g[1] / 10); const [to, tenths] = f.at; if (to !== this.known[0] || tenths !== this.known[1]) { this.known = [to, tenths]; const x = to / 100; this.order = Math.abs(x - this.x) < 1e-4 ? null : { from: this.x, to: x, t: 0, seconds: Math.max(0.08, tenths / 10) }; this.fact = f.at; }
     for (const [what, loud] of this.did.learn(f.did)) this.heard(what, loud);
   }
 }
@@ -251,7 +274,7 @@ export class Doors {
   private since = 9;
   constructor(g: Game, car: Car) {
     this.all = (car.data.doors?.leaves ?? []).map((d, i) => new CarDoor(g, car, d, i)); const a = this.all.find((d) => d.name === 'boot'), b = this.all.find((d) => d.name === 'boot_other'); if (a && b) { a.twin = b; b.twin = a; } this.ways = [...this.all.filter((d) => d.seat), ...(car.data.doors?.gaps ?? []).map((d) => new Gap(car, d))];
-    const A = (g as any).assets; if (this.all.length && A?.load) for (const id of ['car_door', 'car_door_in', 'door_handle', ...(this.all.some((d) => d.slides) ? ['door_slide_van'] : [])]) if (A.source?.items[id]) { A.used?.add(id); if (!A.has(id)) void A.load(id).catch(() => undefined); }
+    const A = (g as any).assets; if (this.all.length && A?.load) for (const id of ['car_door', 'car_door_in', 'door_handle', ...(this.all.some((d) => d.slides) ? ['door_slide_van'] : []), ...(this.all.some((d) => d.pane) ? ['window_open'] : [])]) if (A.source?.items[id]) { A.used?.add(id); if (!A.has(id)) void A.load(id).catch(() => undefined); }
   }
   step(dt: number): void {
     let open = false; for (const d of this.all) { d.move(dt); if (d.amount > 0) d.struck(); d.listen(); if (d.side && d.amount > 0) open = true; } this.since = open ? 0 : this.since + dt; const to = open || this.since < 1.6 ? 1 : 0; this.glow = to ? Math.min(1, this.glow + dt / 0.12) : Math.max(0, this.glow - dt / 0.9);
@@ -261,6 +284,6 @@ export class Doors {
 }
 /** What somebody else's page says of the doors of a car it drives, as far as it can be so. */
 export function credibleDoors(f: unknown, was: ReturnType<Doors['facts']> | null): ReturnType<Doors['facts']> | null {
-  if (!was || !Array.isArray(f)) return was; return was.map((w, i) => { const q = f[i], at = q?.at, did = q?.did; if (!Array.isArray(at)) return w; const list = Array.isArray(did) && Array.isArray(did[1]) ? did[1].slice(-4).filter((x: unknown) => Array.isArray(x) && typeof x[0] === 'string' && x[0] in HEARD.door).map((x: any) => [x[0], within(x[1], 0, 1.5, 1)] as [Noise, number]) : null; return { at: [within(at[0], 0, 100, 0), within(at[1], 0, 100, 1)], did: list ? [Math.round(within(did[0], 0, 1e6, 0)), list] : w.did, bolt: q.bolt ? 1 : 0 }; });
+  if (!was || !Array.isArray(f)) return was; return was.map((w, i) => { const q = f[i], at = q?.at, did = q?.did; if (!Array.isArray(at)) return w; const list = Array.isArray(did) && Array.isArray(did[1]) ? did[1].slice(-4).filter((x: unknown) => Array.isArray(x) && typeof x[0] === 'string' && x[0] in HEARD.door).map((x: any) => [x[0], within(x[1], 0, 1.5, 1)] as [Noise, number]) : null; const glass = q.glass; return { glass: Array.isArray(glass) ? [within(glass[0], 0, 100, 0), within(glass[1], 0, 100, 1)] : w.glass, at: [within(at[0], 0, 100, 0), within(at[1], 0, 100, 1)], did: list ? [Math.round(within(did[0], 0, 1e6, 0)), list] : w.did, bolt: q.bolt ? 1 : 0 }; });
 }
 const V = (p: P3): Vector3 => new Vector3(p[0], p[1], p[2]), V1 = new Vector3(), V2 = new Vector3(), V3 = new Vector3(), V4 = new Vector3(), V5 = new Vector3(), V6 = new Vector3(), Q1 = new Quaternion(), Q2 = new Quaternion(), at = new Object3D();

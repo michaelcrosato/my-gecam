@@ -52,6 +52,7 @@ export interface Keys {
   /** A heel that goes up and down without end, four or five times a second, while the ball of the foot stays on the floor, and the knee with it: [second, how much of it the left one does, the right one], 0..1. */ readonly heels?: readonly (readonly [at: number, left: number, right?: number])[];
   /** While it goes round (`loops`), only this stretch repeats: raising the arm and taking it down again happen once. */ readonly round?: readonly [from: number, to: number];
   /** Fingers that drum on what they lie on, one after the other from the little one to the first: from when to when, which hand, how many times a second. */ readonly taps?: readonly (readonly [from: number, to: number, hand: 'left' | 'right', often: number])[];
+  /** The thumbs of folded hands go round each other: from when to when, how many times a second. */ readonly twiddles?: readonly (readonly [from: number, to: number, often: number])[];
 }
 
 /**
@@ -90,6 +91,7 @@ export interface Duet {
   /** Seconds in which those who sit already go over into it, for a recording that begins calmly; else a third of one. */ readonly soft?: number;
   /** What it is done at (`{ on: chair }`): at that second the first (a) or the other one (b) sits on it, or it stands between them (mid). */ readonly on?: readonly [who: 'a' | 'b' | 'mid', at: number];
   /** He stays as he stands, for he knows of nothing: the first one goes to where he has to be, behind him or beside him. */ readonly keeps?: boolean;
+  /** The taller of the two takes the part of the first one, whoever was told: to kiss somebody smaller one bends down, and nobody gets taller by leaning. */ readonly tall?: boolean;
   /** From when to when his lips are at a place on the first (`their left cheek`, `their right ear`, `their lips`): he bends down to it, or stretches. `own.lips`: those of the first on him. `short`: so many metres before it they stop. */ readonly lips?: readonly (readonly [from: number, to: number, on: string, short?: number])[];
   /** At this second what is in the glass of the first is in the face of the other. */ readonly wets?: number;
   /** Set by hand over his recording, as `keys` of the act are over that of the first; places on the other one may stand in both. */ readonly keys?: Keys;
@@ -184,14 +186,14 @@ export interface Act {
   /** At this second what he holds goes into his pocket and is gone; or on his head, and stays there (from his head into the hand, if that one is empty). */ pockets?: number; wears?: number | readonly number[];
   keys?: Keys;
   duet?: Duet;
-  /** Goes to a seat, a table, a wall ... first: what `on` may be, and what is looked for near by without it. */
-  at?: 'seat' | 'moving' | 'thing' | 'place';
+  /** Goes to a seat, a table, a wall ... first: what `on` may be, and what is looked for near by without it. 'window': of a car, to whoever sits behind it (people/atwindow.ts). */
+  at?: 'seat' | 'moving' | 'thing' | 'place' | 'window';
   /** Recorded on a seat, and he is on it still when it is over: whoever stands sits down first. 'table': with his arms on one. */ sat?: true | 'table';
   /** How high the seat was in the recording, metres, if it was no ordinary chair (0.46): a bar stool, a kerb, a sagging sofa. 0: the floor, nothing is looked for. */ seat?: number;
   /** Done in a bed (`on`, 0.46 m high in the recording, its head at his left): he goes to its nearer side, and lies in it until something else is asked of him (`then`, `leaves`). */ bed?: boolean;
   /** Other recordings of the same way to sit down, for somebody who has the chair at his side or before him: the one that fits is taken. */ enters?: readonly (readonly [m: string, f?: string])[];
   /** With `at: 'moving'`: how far he opens it, 0 shut .. 1. If the record has `keys` or `m` as well, that is what he does while it is open, one hand on it. */ opens?: number;
-  /** And then he shuts it again. */ shuts?: boolean;
+  /** And then he shuts it again. */ shuts?: boolean; /** He throws it shut and lets go half way: it falls shut by itself, with a bang. His `keys` begin with the throw. */ slams?: boolean;
   /** With `at`: how far before it he stands, metres. */ stand?: number;
   about: string;
 }

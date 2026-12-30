@@ -5,7 +5,8 @@ import path from 'node:path';
 import { describe, test } from 'node:test';
 import { Assets } from '../engine/src/core/assets.ts';
 import { calledOf, named } from '../engine/src/core/licences.ts';
-import { LIBRARY, loadIndex, search, withNeeds } from '../tools/lib/library.mjs';
+import { LIBRARY, loadIndex, search, stillNeeds, withNeeds } from '../tools/lib/library.mjs';
+import { owed } from '../tools/lib/moves.mjs';
 
 const items: Record<string, any> = loadIndex(), all = Object.values(items);
 // CMU's motion capture may be used in commercial products but not sold as data: fine inside games, and named in the credits.
@@ -30,6 +31,8 @@ describe('library', () => {
   });
   test('everything may be shipped in a commercial game', () => { for (const it of all) assert.match(it.licence, FREE, `${it.id}: licence "${it.licence}"`); });
   test('needs point at items that exist', () => { for (const it of all) for (const n of it.needs ?? []) assert.ok(items[n], `${it.id} needs "${n}", which is not in the library`); });
+  test('a page that plays a recording joined out of two names both of its makers', () => { const pack = items['motions_more_cmu'], fall = Object.keys(pack.data?.also ?? {}).find((c) => pack.data.also[c].includes('robomocap')); assert.ok(fall, 'no clip in the pack of CMU says that it is half RoboMoCap'); assert.deepEqual(owed(pack, new Set([fall])), ['motions_more_robomocap']); assert.deepEqual(owed(pack, new Set(['nothing of it'])), []); for (const it of all) for (const whose of Object.values((it as { data?: { also?: Record<string, string[]> } }).data?.also ?? {})) for (const w of whose) assert.ok(items[`motions_more_${w}`], `${it.id} owes something to ${w}, and there is no such pack`); });
+  test('a finished page asks only for what is in it', () => { const here = new Set(['wardrobe_old', 'door_handle']); assert.deepEqual(stillNeeds(['wardrobe_old', 'opens:wardrobe_old', 'door_handle'], here, new Set(['door_handle'])), ['wardrobe_old']); assert.equal(stillNeeds(['wardrobe_old'], here, new Set()), null); assert.equal(stillNeeds(undefined, here, new Set()), null); });
   test('needs never run in circles forever', () => { for (const it of all) assert.ok(withNeeds(new Set([it.id]), items).size > 0); });
   test('search finds things by plain words', () => { for (const [words, id] of [['neon sign', 'sign_neon_jp'], ['motel', 'facade_motel'], ['drinks machine', 'flat_vending']]) assert.ok(search(items, words, {}).slice(0, 5).some((h: any) => h.id === id), `"${words}" should find ${id}`); });
   test('the whole library stays below 180 MB', () => { let n = 0; for (const it of all) for (const p of Object.values<string>(it.files)) n += fs.statSync(path.join(LIBRARY, p)).size; assert.ok(n < 180e6, `${(n / 1e6).toFixed(0)} MB`); });

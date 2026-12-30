@@ -16,7 +16,7 @@ import { FURNITURE } from '../engine/src/props/opens.ts';
 import { CALLED, THINGS } from '../engine/src/props/things/index.ts';
 import { Hold, unpack } from '../engine/src/vehicles/grip.ts';
 import { HANDS, held, surfaceOf } from '../library/make/things/fits.ts';
-import { lives } from '../engine/src/props/made.ts';
+import { benchFor, lives, lookOf } from '../engine/src/props/made.ts';
 import { index } from '../library/make/things/index.mjs';
 import { lab, type Lab, LIB, V } from '../tools/moves/bench.ts';
 import { LIBRARY, loadThings, propsOn } from '../tools/moves/things.ts';
@@ -31,6 +31,12 @@ describe('things for hands', () => {
   test('stand in the library as they are made', () => {
     const file = JSON.parse(fs.readFileSync(path.join(LIB, 'index/things.json'), 'utf8')), now = JSON.parse(JSON.stringify(index())); for (const id of new Set([...Object.keys(file), ...Object.keys(now)])) assert.deepEqual(file[id], now[id], `${id} is not up to date: run node library/make/things/index.mjs`); for (const [name, id] of Object.entries(CALLED)) { assert.ok(LIBRARY[id], `${name} is said to be ${id}, which is not there`); assert.equal(LIBRARY[name]?.data?.as, id, `${name} is something else already: take it out of CALLED`); }
     const { g } = stage(); assert.equal(add(g, 'guitar').name, 'guitar_acoustic'); assert.equal(add(g, 'spade').name, 'shovel_digging');
+  });
+
+  test('have a shape by every name, also when the library is asked for it and not g.props', () => {
+    // `./gecam build` asks for the shape of all that is loaded: a second name for something, or a fridge, sent it round in a circle until it fell over.
+    benchFor({ assets: { get: (id: string) => ({ scene: `the shape of ${id}` }) } } as Any); assert.equal(lookOf({ item: { id: 'glass', data: { as: 'drinking_glass' } } } as Any), 'the shape of drinking_glass'); assert.ok((lookOf({ item: { id: 'fridge', data: { opens: true } } } as Any) as Any).isGroup);
+    const { g } = stage(); benchFor(g); assert.ok(lookOf({ item: { id: 'hammer', ...LIBRARY['hammer'] } } as Any).children.length);
   });
 
   test('lie or stand on the ground, have a size and a weight, and say where a hand goes', () => {

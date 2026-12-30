@@ -99,8 +99,9 @@ function read({ text: code, where }) {
   };
 
   // ---- one call, in every situation it can be reached in
-  /** What stands in the blanks of the templates that are handed over: rows of one table have to stay together. */
-  const blanks = (n, d = 0) => (!n || d > 6 ? [] : n.t === 'mix' ? n.list.flatMap((e) => [e, ...blanks(e, d + 1)]) : n.t === 'sum' ? [n.a, n.b, ...blanks(n.a, d + 1), ...blanks(n.b, d + 1)] : [...(n.list ?? []), ...(n.props ?? []).map((q) => q.value), ...(n.t === 'call' ? n.args : [])].flatMap((e) => blanks(e, d + 1)));
+  /** What stands in the blanks of the templates that are handed over: rows of one table have to stay together. Where somebody stands who says it, and how loud he is, changes no word: whoever followed every place a studio has would never come to an end. */
+  const ELSEWHERE = /^(?:at|gain|facing|rate|over|loud|seconds|volume)$/;
+  const blanks = (n, d = 0) => (!n || d > 6 ? [] : n.t === 'mix' ? n.list.flatMap((e) => [e, ...blanks(e, d + 1)]) : n.t === 'sum' ? [n.a, n.b, ...blanks(n.a, d + 1), ...blanks(n.b, d + 1)] : [...(n.list ?? []), ...(n.props ?? []).filter((q) => !ELSEWHERE.test(q.key ?? '')).map((q) => q.value), ...(n.t === 'call' ? n.args : [])].flatMap((e) => blanks(e, d + 1)));
   const envs = (c) => { const parts = [...c.args, ...c.args.flatMap((x) => blanks(x))], open = parts.some((x) => [...owners(x)].some((o) => o.t === 'fn')); /* or the same words, whoever calls it: most of what is said */ const all = new Set(); for (const e of open ? contexts(c.fn) : [null]) for (const q of situations(c, e, parts)) { all.add(q); if (all.size > 3000) return all; } return all.size ? all : new Set([null]); };
   /** `const tell = g.ui.tell.bind(g.ui)`: whoever calls tell() means that one. */
   const bound = (f) => { const l = f.t === 'id' ? lookup(f.name, f.scope) : null, b = l?.length === 1 && !l[0].path && l[0].init?.t === 'call' && l[0].init.f.p === 'bind' ? l[0].init.f.o : null; return b?.t === 'mem' ? b : f; };

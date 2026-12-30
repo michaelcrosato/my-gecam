@@ -4856,6 +4856,43 @@
   "author": "gecam",
   "source": "made by engine/src/props"
  },
+ "pickle_jar": {
+  "kind": "model",
+  "about": "Glass jar of gherkins with a green screw lid that turns and comes off (9 cm across, 14 cm high)",
+  "tags": [
+   "jar",
+   "pickle",
+   "gherkin",
+   "cucumber",
+   "glass",
+   "lid",
+   "screw",
+   "open",
+   "twist",
+   "preserve",
+   "kitchen",
+   "food"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.09,
+    0.138,
+    0.09
+   ],
+   "surface": "glass",
+   "solid": false,
+   "hold": "cup",
+   "weight": 0.9
+  },
+  "needs": [
+   "grime"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
  "bundle": {
   "kind": "model",
   "about": "Doll wrapped in a yellow blanket, as a studio uses it in place of a baby: only its painted face looks out (50 cm)",
@@ -5349,6 +5386,148 @@
   },
   "needs": [
    "grime"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "secateurs": {
+  "kind": "model",
+  "about": "Garden secateurs with red handles and a hooked lower blade, worn (20 cm)",
+  "tags": [
+   "pruning",
+   "shears",
+   "clippers",
+   "garden",
+   "rose",
+   "branch",
+   "twig",
+   "cut",
+   "snip",
+   "hedge"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.059,
+    0.017,
+    0.196
+   ],
+   "surface": "metal",
+   "solid": false,
+   "hold": "club",
+   "weight": 0.25
+  },
+  "needs": [
+   "grime"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "plates_pile": {
+  "kind": "model",
+  "about": "Pile of dinner plates as high as a chin, more of them on the arms: carried in both arms, and it sways (56 x 50 cm)",
+  "tags": [
+   "plates",
+   "dishes",
+   "crockery",
+   "stack",
+   "waiter",
+   "restaurant",
+   "kitchen",
+   "carry",
+   "balance",
+   "too",
+   "many",
+   "wobble"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.545,
+    0.544,
+    0.336
+   ],
+   "surface": "glass",
+   "solid": false,
+   "hold": "box",
+   "weight": 8
+  },
+  "needs": [
+   "grime"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "rice_handful": {
+  "kind": "model",
+  "about": "A handful of rice, which flies as a shower of grains when it is thrown",
+  "tags": [
+   "rice",
+   "wedding",
+   "confetti",
+   "throw",
+   "grains",
+   "church",
+   "bride",
+   "petals",
+   "celebrate",
+   "seeds",
+   "sow"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.061,
+    0.016,
+    0.06
+   ],
+   "surface": "gravel",
+   "solid": false,
+   "hold": "flat",
+   "weight": 0.05
+  },
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by engine/src/props"
+ },
+ "kettle_blue": {
+  "kind": "model",
+  "about": "Blue enamel kettle with a wooden handle over its lid and a spout, chipped (24 x 23 cm)",
+  "tags": [
+   "tea",
+   "water",
+   "boil",
+   "stove",
+   "kitchen",
+   "cook",
+   "gas",
+   "hob",
+   "pour",
+   "hot",
+   "camp"
+  ],
+  "files": {},
+  "data": {
+   "size": [
+    0.199,
+    0.32,
+    0.261
+   ],
+   "surface": "metal",
+   "solid": false,
+   "hold": "carry",
+   "weight": 1.4
+  },
+  "needs": [
+   "grime",
+   "plywood"
   ],
   "bytes": 0,
   "licence": "CC0-1.0",

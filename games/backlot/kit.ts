@@ -233,7 +233,7 @@ export class Kit {
   /** Outer size of a library model. */
   size(id: string): V3 { return (this.look.prefab(id).size ?? [1, 1, 1]) as V3; }
   /** Something that opens (`g.props.opens`). `size`: the room it was given; `things` keeps it under its name. */
-  opens(key: string, kind: string, x: number, z: number, facing: number, o: { y?: number; size: V3; width?: number; height?: number; open?: number }): Opening {
+  opens(key: string, kind: string, x: number, z: number, facing: number, o: { y?: number; size: V3; width?: number; height?: number; open?: number; color?: string }): Opening {
     const { y = 0, size, ...more } = o, where = new THREE.Vector3(x, this.y + y, z), it = this.g.props.opens(kind, { at: where, facing, on: this.home, ...more }); this.things[key] = { kind, at: where, facing, size, object: it.object }; return it;
   }
   /** A library model that people do something with, kept in `things` as well. */

@@ -37,7 +37,7 @@ yield june.handTo(walt);  yield walt.handTo(ada, 'letter_envelope');  ada.reach(
 joe.pointAt(bear, { seconds: 2 });  joe.aimAt(target);  joe.ready = 1;  joe.gait('limp');   // seventy ways to walk: `./gecam help moves going`
 yield joe.sit(stool);  joe.act('play_piano', { seconds: 30 });   // at `piano_console`, the stool 57 cm before its middle and turned to it: his fingers are on its keys, and they go down. act('strum_guitar', { seconds: 20 }): brings a guitar along, or plays his own ({ thing: guitar })
 yield joe.ride(bike);  yield joe.goTo([40, -6]);  joe.act('ride_no_hands', { seconds: 5 });  yield joe.ride(null);   // `const bike = g.props.add('bicycle_city', { at: [4, -3], facing: 90 })`: gets on, rides there, stops with one foot on the ground, gets off and leaves it on its stand. goTo with `run`: up on the pedals; with `near` over 1.5: passes by without braking, for a tour. joe.cycling?.speed
-yield joe.ride(car);  joe.ride(car, 'passenger');  joe.ride(boat, [0, 1.2, 0.4]);   // where one sees it he opens the door, gets in and shuts it (`{ climbs: false }`: at once); point = where the eyes are; ride(null): gets out
+yield joe.ride(car);  joe.ride(car, 'passenger');  joe.ride(boat, [0, 1.2, 0.4]);   // where one sees it he opens the door, gets in and shuts it, or swings a leg over a motorcycle and takes it off its stand (`{ climbs: false }`: at once); point = where the eyes are; ride(null): gets out
 joe.hit(40, from, at);  joe.health = 0;  joe.remove();                              // reacts where hit; at 0 falls and lies as the ground lies
 joe.position.copy(g.world.point([3, -2]));  // somewhere else at once
 joe.position  joe.heading  joe.speed  joe.alive  joe.talking  joe.mood  joe.busy    // busy: 'walk' 'talk' 'stand' 'down' or the act

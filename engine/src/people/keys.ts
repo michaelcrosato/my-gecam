@@ -88,6 +88,14 @@ export class Gesture implements Worker {
   hands(b: Body, dt = 1 / 60): void {
     if (this.keys.heels) this.rides(b); const { left, right } = this.keys, both = !!left && !!right, trades = both && this.seen; if (left) { if (trades) this.notes(b, true); this.arm(b, 'left', left, dt); if (trades) this.notes(b, true); } if (right) this.arm(b, 'right', right, dt); if (both) { this.notes(b, false); this.seen = true; }
     for (const [from, to, s, often] of this.keys.taps ?? []) { const w = swing((this.t - from) / 0.25) * swing((to - this.t) / 0.25) * swing(this.w); if (w > 0.01) this.drums(b, s, (this.t - from) * often, w); }
+    for (const [from, to, often] of this.keys.twiddles ?? []) { const w = swing((this.t - from) / 0.4) * swing((to - this.t) / 0.4) * swing(this.w); if (w > 0.01) this.twiddle(b, (this.t - from) * often, w); }
+  }
+  /** Each tip goes in a circle about the line from one hand to the other, and one is always where the other one was half a turn ago. */
+  private twiddle(b: Body, turns: number, w: number): void {
+    const { P } = b.sk; for (const s of SIDES) {
+      const m = J[s + 'ThumbMetacarpal'], e = J[s + 'ThumbDistal'], x = P[e * 3] - P[m * 3], y = P[e * 3 + 1] - P[m * 3 + 1], z = P[e * 3 + 2] - P[m * 3 + 2], a = (turns + (s === 'left' ? 0 : 0.5)) * Math.PI * 2, up = Math.cos(a), on = Math.sin(a), i = y * on - z * up, j = -x * on, k = x * up, l = Math.hypot(i, j, k) || 1;
+      axisAngle(e4, i / l, j / l, k / l, 0.34 * w); b.sk.turn(m, e4);
+    }
   }
   /** The fingers of a hand come down one after the other, the little one first; then all are up again. */
   private drums(b: Body, s: Side, turns: number, w: number): void {

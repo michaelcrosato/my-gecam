@@ -152,6 +152,8 @@ export function unmanned(gameDir, items, wanted, named = wanted) {
   const text = bare(sources(gameDir).map((f) => fs.readFileSync(f, 'utf8')).join('\n')); if (/\.\s*boards\s*=|\bboards\s*:|\.\s*drive\s*\(|\bdriver\s*:|\.\s*driver\b|(['\"`])traffic\1|\.\s*traffic\b|\.\s*race\s*\(|\.\s*parked\s*=|\bparked\s*:(?!\s*true\b)|\.\s*mount\s*\(|\bsleeves\s*:|\.\s*sleeves\b/.test(text)) return new Set();
   const all = withNeeds(new Set(wanted), items), cars = [...all].filter((id) => items[id].kind === 'vehicle'), asked = new Set(wanted), told = new Set(named); return new Set(cars.flatMap((id) => items[id].needs ?? []).filter((id) => (/^(?:crew|sleeve)$/.test(items[id]?.kind) ? !told.has(id) : (/^(?:tire_\w+|car_start|car_crash)$/.test(id) || (/^siren_(?:wail|yelp|hilo)$/.test(id) && !/\.\s*siren\b|\bsiren\s*:/.test(text))) && !asked.has(id))));
 }
+/** What an entry of a finished page still asks for: a kit (`opens:wardrobe`) is taken apart for the page, all that is in it is there, and nobody finds it by its name any more; and what is left out is not waited for. Null: all of it is there. */
+export const stillNeeds = (needs, here, idle) => (needs?.some((n) => idle.has(n) || !here.has(n)) ? needs.filter((n) => here.has(n) && !idle.has(n)) : null);
 export function withNeeds(ids, items) {
   const all = new Set(), todo = [...ids];
   while (todo.length) { const id = todo.pop(); if (all.has(id) || !items[id]) continue; all.add(id); todo.push(...(items[id].needs ?? [])); }

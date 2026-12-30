@@ -49,7 +49,7 @@ How one is put together stands in "How people move" of `DESIGN.md`. The way to o
 
 1. **Is it there?** `./gecam find ... --kind move --look`. Often two that exist, one after the other, are what you want: try the lines with `./gecam look --code "yield joe.act('knock', { on: door }); yield joe.goTo([0, -4])"`, a second each, no game needed.
 2. **By hand or recorded.** What hands and head do (a salute, tying a shoelace) is quickly set by hand: `keys`, and it fits everybody. What the whole body does wants a recording: `library/make/people/more.mjs` says how one is cut from the free sources, its job stands
-   in `library/make/people/moves/<set>.json`. Free licences only, named in `library/people/LICENSES.txt`. Nobody is recorded from videos.
+   in `library/make/people/moves/<set>.json`. Where no single recording shows it (a fist that meets a chin, a fall and getting up again), `cutting.mjs` beside it joins, mirrors, bends and places two people; `moves/fight.mjs` is made with it. Free licences only, named in `library/people/LICENSES.txt`. Nobody is recorded from videos.
 3. **The record**, in `engine/src/people/moves/<set>.ts`; the words are explained in `kinds.ts`. `about` says what one sees, in plain words. `code` is a line that runs on the bare stage of the tests as it stands. Hands that touch something say so (`touches`, `spot`, `duet`): a recording
    alone is always a few centimetres beside it, and on somebody else's body a hand's breadth.
 4. **What one hears of it**: `sounds: [['knock', 0.95, 1.21], [[0.4, 1e9], 'snore']]`: the seconds, and a word of `moves/heard.ts` (a man's or a woman's voice, by the ground, by what he holds) or the id of a sound. `node tools/moves/hear.ts <name>` says when hands meet, a fist stops, a tool strikes,

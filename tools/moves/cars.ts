@@ -18,7 +18,7 @@ export function carOn(g: any, id: string, at: [number, number], facing: number, 
 /** Gives a car its shape in plain colours, doors and all, where no graphics card draws it. */
 export function skin(car: Car, id: string, all: THREE.Object3D[]): Car {
   const P = parts.get(id)!, D = car.data.doors, leaves = new Leaves(P, D, null), mat = (k: string) => new THREE.MeshStandardMaterial({ color: COLORS[k] ?? '#444444', side: THREE.DoubleSide }), body = new THREE.Group(); body.matrixAutoUpdate = true;
-  for (const [k, geo] of P) { if (/glass|wheel|mirror_glass/.test(k) || !geo) continue; const m = new THREE.Mesh(D?.of?.[k] ? leaves.rest(k) ?? new THREE.BufferGeometry() : geo, mat(k)); body.add(m); if (D?.of?.[k]) D.leaves.forEach((l, i) => { const leaf = leaves.leaf(k, i); if (leaf) { const d = new THREE.Mesh(leaf, mat(k)); car.door(l.name).object.add(d); all.push(d); } }); }
+  for (const [k, geo] of P) { if (/glass|wheel|mirror_glass|^far_/.test(k) || !geo) continue; const m = new THREE.Mesh(D?.of?.[k] ? leaves.rest(k) ?? new THREE.BufferGeometry() : geo, mat(k)); body.add(m); if (D?.of?.[k]) D.leaves.forEach((l, i) => { const leaf = leaves.leaf(k, i); if (leaf) { const d = new THREE.Mesh(leaf, mat(k)); car.door(l.name).object.add(d); all.push(d); } }); }
   if (leaves.cut || (D as any)?.edges) D!.leaves.forEach((l, i) => { for (const [k, g] of Object.entries(leaves.made(i))) if (g) { const d = new THREE.Mesh(g, mat(k)); car.door(l.name).object.add(d); all.push(d); } for (const [k, g] of Object.entries(leaves.frame(i))) if (g) body.add(new THREE.Mesh(g, mat(k))); }); // the lining, the edges, the frame
   car.object.add(body); all.push(body); return car;
 }

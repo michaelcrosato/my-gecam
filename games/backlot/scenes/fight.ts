@@ -263,9 +263,29 @@ const ROOM_SERVICE: Scene = scene({
   },
 });
 
+// ---------------------------------------------------------------- Route 9: at the window of a car
+/** She takes him for somebody else, and he is too polite to say so. */
+const COFFEE: Scene = scene({
+  title: 'One coffee, please', moves: 'talk_at_window hand_through_window salute', people: 2, cast: ['police_patrol', 'woman_long_hair'], marks: [[-2.6, -0.9, -60], [0.6, 0.2, 0]], most: 70, stays: true, code: "yield joe.act('hand_through_window', { with: june, thing: 'coffee_cup' })",
+  ready(t) { const { car } = t.with; t.b.ride(car); car.door('driver').wind(0); },
+  *play(t) {
+    const { a, b } = t, { car } = t.with; yield b.ride(car); yield a.act('talk_at_window', { with: b }); yield 0.3; yield a.say('Good afternoon. Your papers, please.'); yield 0.5; yield b.say('One coffee, please.'); yield 0.9; a.lookAt(t.g.player as any); yield 1.3; a.lookAt(b); yield b.say('With milk.'); yield 0.7;
+    a.stop(); yield 1.1; yield a.goTo(t.at(-3.3, -0.5), { near: 0.3 }); a.hold('coffee_cup' as any); yield 0.4; yield a.act('talk_at_window', { with: b }); yield a.act('hand_through_window', { with: b }); yield 0.5; yield b.act('hand_through_window', { with: a, thing: 'banknote' }); yield 0.3; yield b.say('Keep the change.'); a.stop(); yield 1.2; a.lookAt(t.g.player as any); yield a.face(t.g.player as any); yield 0.9; a.hold(null); yield a.act('salute'); yield 0.5;
+  },
+});
+/** She has lost her way and gives him the map. It is not the map. */
+const NOT_THE_MAP: Scene = scene({
+  title: 'That is not the map', moves: 'talk_at_window hand_through_window read_paper flinch thumbs_up', people: 2, cast: ['man_feed_cap', 'woman_parka'], marks: [[-2.4, 1.6, 60], [0.6, 0.2, 0]], most: 60, stays: true, code: "yield june.act('hand_through_window', { with: joe, thing: 'newspaper_folded' })",
+  ready(t) { const { car } = t.with; t.b.ride(car); for (const d of car.doors) if (d.isOpen) d.close(0.4); car.door('driver').wind(0); },
+  *play(t) {
+    const { a, b } = t, { car } = t.with; yield b.ride(car); yield a.act('talk_at_window', { with: b }); yield 3.4; yield b.act('hand_through_window', { with: a, thing: 'newspaper_folded' }); a.stop(); yield 1.1; a.lookAt(null); yield a.face(t.turn(125)); a.hold(null, 'left'); a.hold(null); a.act('read_paper', { seconds: 30 }); b.lookAt(a); yield 5.6; car.horn(0.5); yield 0.12; a.stop(); a.act('flinch'); yield 1.1;
+    a.hold('newspaper_folded' as any); a.lookAt(b); yield a.act('hand_through_window', { with: b }); yield 0.5; yield b.say('And the way?'); a.lookAt(t.g.player as any); yield 1; a.lookAt(b); yield a.act('thumbs_up'); yield 0.6;
+  },
+});
+
 /** By the spot where they play, in the order they come. */
 export const FIGHT: Record<string, readonly Scene[]> = {
   free_stairs: [QUICK_WAY],
   railing: [LOADED], crash_mats: [SMALL_STEP, OWN_STUNTS], ring: [CLINCH, LEARNED], stunt_mat: [EXERCISES], breakaway_bar: [ONE_DRINKS], box_fall: [LUNCH], ring_corner: [TWO_ROUNDS], padded_wall: [CUSHIONED, BANG],
-  raid_door: [MANNERS, ESCAPED], kick_door: [PUSH], dark_corridor: [BEHIND_YOU], arrest_room: [HOW], search_room: [COAT_STAND], catwalk: [SEEN], flag: [PUMP], drill_yard: [ROLL_CALL, ON_PARADE], first_aid: [KETCHUP], frisk_car: [POCKETS], range2: [DUEL], range: [DUCK], cover_wall: [PLAN], cover_car: [DIES_LONG], sandbags: [ROOM_SERVICE],
+  raid_door: [MANNERS, ESCAPED], kick_door: [PUSH], dark_corridor: [BEHIND_YOU], arrest_room: [HOW], search_room: [COAT_STAND], catwalk: [SEEN], flag: [PUMP], drill_yard: [ROLL_CALL, ON_PARADE], first_aid: [KETCHUP], frisk_car: [POCKETS], range2: [DUEL], range: [DUCK], cover_wall: [PLAN], cover_car: [DIES_LONG], sandbags: [ROOM_SERVICE], traffic_stop: [COFFEE], kerb_sedan: [NOT_THE_MAP],
 };

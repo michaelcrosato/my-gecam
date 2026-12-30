@@ -188,6 +188,7 @@ class Shell {
   update(time: number, mine: boolean, dark: boolean): void {
     const c = this.car!; if (this.wears !== c.sleeves) this.dress(c); if (mine !== this.player) this.sit(mine); const b = c.body, on = c.lights !== 'off', high = c.lights === 'high' || c.flashing, live = c.powered, blink = (time * 1.42) % 1 < 0.52, has = (k: string) => !c.broken.has(k);
     if (c.fresh.length) { this.bend(c.fresh); c.fresh.length = 0; } if (c.ajar !== this.parted && (this.parted || this.kit.apart === true)) this.part(c.ajar); if (this.parted) for (const l of this.leaves) if (l) l.on.visible = this.hidden === 0;
+    if (this.parted && this.glass) c.doors.forEach((d, i) => { const o = d.pane && this.leaves[i]?.mesh.get(this.glass!); if (!o) return; const [y, x] = d.pane!, k = 1 - d.window; o.scale.set(k || 1e-3, k || 1e-3, 1); o.position.set(x * (1 - k), y * (1 - k), 0); o.visible = k > 0.02; }); // it shrinks towards the sill: of glass nobody sees where the lower part of it is
     if (this.glass) { this.glass.userData.dirt = c.wear === 'rusty' ? 5 : c.dirt; this.glass.userData.cracks = c.glass > 0.15 ? c.glass : 0; }
     this.rain(c, time); this.prop?.set(c.stand);
     this.wheels.forEach(({ hub, of }) => { const w = b.wheels[of]; if (!w) return; hub.position.y = w.y + Math.max(-0.12, Math.min(0.14, w.up)) + (Number.isFinite(w.load) ? 0 : 0); hub.rotation.set(-w.turn % 6.283185307, -w.steer, 0); });

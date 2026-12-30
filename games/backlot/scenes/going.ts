@@ -340,8 +340,92 @@ const BENCH: Scene = {
   },
 };
 
+// ---------------------------------------------------------------------------------------------- what strangers asked for: the bench, the hole, the rice
+/** The bar of the rack: the one in his hands is another one, and the two are never seen at the same time. */
+const racked = (t: Take, there: boolean): void => { const b = t.with.barbell as THREE.Object3D | undefined; if (b) b.visible = there; };
+/** He presses two, and one of them is hers. */
+const HOW_MANY: Scene = {
+  title: 'How many was that?', moves: 'lie_on_bench bench_press_hard spot_bench loosen_up', people: 2, cast: ['man_dark_tshirt', 'woman_cardigan'], marks: [[-0.4, 0.1], [0.75, 0.9, -40]], most: 80, code: "joe.act('bench_press_hard'); june.act('spot_bench')",
+  ready(t) { racked(t, true); },
+  *play(t) {
+    const { a, b } = t; b.lookAt(a); a.act('loosen_up', { seconds: 1.6 }); yield 1.7; yield a.sit(t.with.seat); yield a.act('lie_on_bench'); yield b.goTo(a.position.clone().add(V(0, 0, -1.24)), { near: 0.06 }); yield b.face(180); b.lookAt(null); yield b.say('I have got you.'); yield 0.2;
+    try { const lift = a.act('bench_press_hard'), helps = b.act('spot_bench'); racked(t, false); yield 8.9; racked(t, true); yield lift; yield helps; } finally { racked(t, true); } yield 0.4; b.lookAt(a); a.lookAt(b); yield a.say('How many was that?'); yield 0.3; yield b.say('Two. One of them was yours.'); a.lookAt(you(t)); yield 0.9; a.lookAt(null); b.lookAt(null);
+  },
+};
+/** The bar lies on his chest. She only wants to know one thing. */
+const ALL_YOURS: Scene = {
+  title: 'Are you using this?', moves: 'stuck_bench lie_on_bench', people: 2, cast: ['man_dark_tshirt', 'woman_cardigan'], marks: [[-0.4, 0.1], [2.0, -0.3, 60]], most: 80, code: "joe.act('stuck_bench')",
+  ready(t) { racked(t, true); },
+  *play(t) {
+    const { a, b } = t; yield a.sit(t.with.seat); yield a.act('lie_on_bench'); yield 0.3; try {
+      const under = a.act('stuck_bench'), began = t.g.time; racked(t, false); yield 5.6; const comes = b.goTo(t.at(0.42, 1.3), { near: 0.15 }); yield 1.9; void a.say('Help.', { loud: true } as any); yield comes; b.lookAt(a); yield b.face(a.position); yield b.say('Are you using this?'); yield 0.3; b.act('look_at_watch'); yield () => t.g.time - began > 11.5 || under.done; /* he sits, and has it on his knees */ a.lookAt(b); b.lookAt(a); yield a.say('All yours.'); b.lookAt(you(t)); yield under; } finally { racked(t, true); }
+    a.lookAt(null); b.lookAt(null);
+  },
+};
+/** One digs, one leans on his shovel. Somebody has to keep an eye on it. */
+const LABOUR: Scene = {
+  title: 'Division of labour', moves: 'dig lean_shovel', people: 2, cast: ['man_denim_cap', 'man_black_suit'], marks: [[-0.3, -0.15], [0.7, 1.65, 165]], most: 70, code: "joe.act('lean_shovel', { seconds: 12 })",
+  ready(t) { const o = thing(t, 'spade', 'shovel_digging', t.at(-0.3, 0.2, 0.9)); t.a.hold(null, 'right'); t.a.hold(null, 'left'); t.a.hold(o, 'left'); }, /* one shovel for all he does with it */
+  *play(t) {
+    const { a, b } = t, pit = place(t.with.hole); void b.act('lean_shovel', { seconds: 60 }); b.lookAt(pit); yield 0.5; yield a.act('dig', { seconds: 7 }); a.lookAt(b); yield 1.1; b.lookAt(a); yield b.say('You are doing very well.'); yield 0.6; a.lookAt(you(t)); yield 1.5; a.lookAt(null); b.lookAt(pit); yield a.act('dig', { seconds: 5 }); a.lookAt(null); b.lookAt(null);
+  },
+};
+/** Everybody can carry one plate. */
+const PLATES: Scene = {
+  title: 'And now with the plates', moves: 'too_many_plates clap megaphone', people: 4, cast: ['man_diamond_sweater', 'woman_short_blond'], marks: [[0.1, -1.9], [0.2, 3.05, 165], [0.2, -6.4, 0], [0.2, -7.5, 0]], most: 60, code: "joe.act('too_many_plates')",
+  ready(t) { const o = thing(t, 'plates', 'plates_pile', t.at(0.1, -2.2, 0.9)); t.a.hold(null, 'right'); t.a.hold(null, 'left'); t.a.hold(o); },
+  *play(t) {
+    const { a, b } = t; b.lookAt(a); b.act('megaphone', { seconds: 1.8 }); yield 0.3; yield b.say('And now with the plates.', { loud: true } as any); yield 0.3; const all = a.act('too_many_plates'); yield 2.2; b.act('gasp'); yield all; yield 0.2; a.lookAt(b); b.act('clap', { seconds: 2.4 }); yield 1.6; a.lookAt(you(t)); yield 1.2; a.lookAt(null); b.lookAt(null);
+  },
+};
+/** It never boils while somebody looks. */
+const WATCHED: Scene = {
+  title: 'A watched pot', moves: 'fill_kettle kettle_on look_at_watch', people: 1, marks: [[-0.5, -0.5]], most: 70, code: "yield joe.act('fill_kettle'); joe.goTo(stove); yield joe.act('kettle_on')",
+  ready(t) { const k = thing(t, 'kettle', 'kettle_blue', t.at(-0.5, -0.5, 0.9)) as any; for (const w of ['fill', 'flame']) k.userData.work?.(0, w); t.a.hold(null, 'right'); t.a.hold(k, 'right'); },
+  *play(t) {
+    const { a } = t, k = t.keep.kettle as THREE.Object3D, g = t.g as any; yield a.goTo(t.at(0.03, 0.34), { near: 0.05 }); yield a.face(t.turn(0)); yield a.act('fill_kettle'); yield a.goTo(t.at(-1.2, 0.33), { near: 0.05 }); yield a.face(t.turn(0)); yield a.act('kettle_on'); a.lookAt(k); yield 2.6; a.act('look_at_watch'); yield 2.2; a.lookAt(k); yield 2.4; a.lookAt(you(t)); yield a.face(you(t).position); yield 0.7;
+    const sings = g.sound.play('kettle', { at: k }); try { yield 0.5; const jumps = a.act('startle'); a.lookAt(k); yield jumps; yield a.face(k.getWorldPosition(new THREE.Vector3())); yield 1.2; } finally { sings.stop(0.3); } a.lookAt(null);
+  },
+};
+/** Two on the line, and the sun is out. One should not have said it. */
+const WASHING: Scene = {
+  title: 'It will stay dry', moves: 'hang_washing look_up', people: 1, marks: [[0.3, -0.5]], most: 60, code: "joe.act('hang_washing')",
+  ready(t) { for (const o of (t.keep.hung ??= []) as THREE.Object3D[]) t.g.world.remove(o); t.keep.hung = []; thing(t, 'basket', 'laundry_basket_full', t.at(-0.17, 0.2)).scale.setScalar(0.8); /* one for each piece: the other one has always stood here */ },
+  *play(t) {
+    const { a } = t, hung = t.keep.hung as THREE.Object3D[], line = t.with.line.position as THREE.Vector3; for (const [i, x] of [0.35, -0.62].entries()) {
+      if (i) yield a.goTo(t.at(-0.1, -0.5), { near: 0.2 }); /* round the basket */ yield a.goTo(t.at(x, 0.13), { near: 0.06 }); yield a.face(t.turn(0)); const up = a.act('hang_washing', (i ? { thing: 'dish_towel' } : {}) as any); yield () => !!a.holding('right') || up.done; const o = a.holding('right') as THREE.Object3D | null; if (!o) continue; hung.push(o); t.things.push(o);
+      yield () => a.holding('right') !== o || up.done; /* it lies on the line, however tall whoever hangs it up is */ const from = o.position.clone(), top = line.y - (i ? 0.35 : 0.42), t0 = t.g.time; t.g.run(function* () { yield () => { const u = Math.min(1, (t.g.time - t0) / 0.4), k = u * u * (3 - 2 * u); o.position.set(from.x, from.y + (top - from.y) * k, from.z + (line.z - from.z) * k); return u >= 1; }; }); yield up;
+    }
+    yield a.goTo(t.at(0.05, -0.75), { near: 0.15 }); yield a.face(t.turn(0)); yield 0.7; a.lookAt(you(t)); yield 0.9; a.lookAt(null); yield a.act('look_up', { seconds: 1.6 }); const g = t.g as any; g.sound.play('thunder_far', { gain: 0.8 }); yield 1.1; a.lookAt(you(t)); yield 1.3; a.lookAt(null);
+  },
+};
+/** One more on the left. Now one more on the right. */
+const TOPIARY: Scene = {
+  title: 'A little more off the left', moves: 'prune facepalm', people: 1, cast: ['grandfather'], marks: [[-1.3, -1.6, 60]], most: 70, code: "joe.act('prune', { seconds: 12 })",
+  ready(t) {
+    if (!t.keep.tree) { // a little standard tree: its crown is where his hands are, and there it gets smaller
+      const tree = new THREE.Group(), crown = new THREE.Group(), stem = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.021, 0.95, 8), new THREE.MeshStandardMaterial({ color: '#5d4c38', roughness: 0.9 })), part = (name: string, id: string, to: THREE.Object3D, size: readonly [number, number, number], tilt: number, turn: number): void => { const o = thing(t, name, id, t.at(-0.1, 0.2)); to.add(o); o.position.set(0, 0, 0); o.rotation.set(tilt, turn, 0); o.scale.set(...size); };
+      part('pot', 'flower_pot', tree, [1.45, 1.45, 1.45], 0, 0); for (const [n, tilt, turn, high] of [['a', 0, 0, 0.36], ['b', 0, 1.7, 0.3], ['c', Math.PI, 0.6, 0.28], ['d', Math.PI, 2.4, 0.22]] as const) part(`leaves_${n}`, 'shrub_round', crown, [0.38, high, 0.36], tilt, turn);
+      stem.position.y = 0.74; stem.castShadow = true; crown.position.y = 1.17; tree.add(stem, crown); tree.position.copy(t.at(-0.1, 0.2)); t.g.scene.add(tree); t.things.push(tree); t.keep.tree = tree; t.keep.crown = crown;
+    }
+    t.keep.crown.scale.setScalar(1); const own = thing(t, 'shears', 'secateurs', t.at(-1.3, -1.6, 0.9)); t.a.hold(null, 'right'); t.a.hold(null, 'left'); t.a.hold(own, 'right');
+  },
+  *play(t) {
+    const { a } = t, crown = t.keep.crown as THREE.Object3D, trims = (to: number): void => { const from = crown.scale.x, t0 = t.g.time; t.g.run(function* () { yield () => { const u = Math.min(1, (t.g.time - t0) / 0.4); crown.scale.setScalar(from + (to - from) * u * u * (3 - 2 * u)); return u >= 1; }; }); };
+    yield a.goTo(t.at(-0.1, -0.5), { near: 0.05 }); yield a.face(t.turn(0)); const cuts = a.act('prune', { seconds: 23.5 }); yield 1.78; trims(0.88); yield 2; trims(0.76); yield 0.6; trims(0.7); yield 5.4; trims(0.58); yield 2; trims(0.47); yield 2; trims(0.37); yield 0.6; trims(0.31); yield 5.4; trims(0.2); yield 2; trims(0.11); yield cuts;
+    a.lookAt(crown); yield 1.2; a.lookAt(you(t)); yield 0.9; a.lookAt(null); yield a.act('facepalm', { hand: 'left' });
+  },
+};
+/** Just married, for the fourth time today. Only one guest is left, and he has all the rice. */
+const MARRIED: Scene = {
+  title: 'Just married, take four', moves: 'throw_rice arm_in_arm look_at_watch', people: 3, cast: ['man_balding', 'woman_leather_jacket', 'man_afro'], marks: [[-0.1, -5.2], [-0.6, -5.2], [1.75, -0.7, 90]], most: 70, code: "june.act('throw_rice', { seconds: 6 })",
+  *play(t) {
+    const { a, b, c } = t; void c.act('look_at_watch'); yield 2.3; c.lookAt(a); const way = a.act('arm_in_arm', { with: b, to: t.at(-0.1, 5.2) }); yield () => ahead(t, a) > -3.9 || way.done; void c.act('throw_rice', { seconds: 9 }); yield () => ahead(t, a) > 1.5 || way.done; c.lookAt(null); yield () => ahead(t, a) > 3 || way.done; c.lookAt(you(t)); yield way; yield c.act('shrug'); c.lookAt(null);
+  },
+};
+
 export const GOING: Record<string, readonly Scene[]> = {
   sunny_pavement: [FAMOUS, PAVEMENT, LET_ME], hotel_door: [LIFT], brick_wall: [CASUAL], cinema: [LINE], alley_wall: [CHASE], dumpster: [REEL], lamp_post: [TOURIST, SOBER], shop_window: [GLASS], bar_door: [FORGOT], street_corner: [SPIES, STONE], stoop: [TEARS],
   bus_stop: [TUESDAY], shady_pavement: [DROPPED, DUCKS], phone_box: [FOR_YOU], crossing: [GOOD_DEED, NO_YOU], dance_watchers: [NOT_ME], news_box: [THE_RIGHT_PLACE], taxi_kerb: [TAXI],
-  walk_test: [JUST_WALK, PARADE], avenue: [MONSTER, LEFT_RIGHT], obstacles: [COFFEE], weather: [WIND, RAIN], free_stairs: [LOOKOUT], court_jump: [BENCH],
+  walk_test: [JUST_WALK, PARADE, PLATES], avenue: [MONSTER, LEFT_RIGHT, MARRIED], obstacles: [COFFEE], weather: [WIND, RAIN], free_stairs: [LOOKOUT], court_jump: [BENCH], weights: [HOW_MANY, ALL_YOURS], hole: [LABOUR], lawn: [TOPIARY], sink: [WATCHED], clothes_line: [WASHING],
 };

@@ -24,6 +24,7 @@ export class OnShaft implements Worker {
     this.baseP = t.position.clone(); this.baseQ = t.quaternion.clone(); this.end.copy(first ? q : g); const T = mark('tip'); if (T) { this.side.set(0, 0, 1).transformDirection(T); if (Math.abs(this.side.dot(this.long)) > 0.9) this.side.set(0, 1, 0).transformDirection(T); } else this.side.set(0, 1, 0).transformDirection(G); this.side.addScaledVector(this.long, -this.side.dot(this.long)).normalize(); void b;
   }
   step(dt: number): boolean { this.w = Math.min(1, Math.max(0, this.w + (this.want ? dt : -dt) / 0.3)); if (this.w <= 0 && !this.want && this.face) { this.held.object.position.copy(this.baseP); this.held.object.quaternion.copy(this.baseQ); } return this.want > 0 || this.w > 0; }
+  /** Both hands are on it already. */ now(): void { this.w = 1; }
   busy(side: Side): boolean { return this.w > 0.3 && !!side; }
   private palm(b: Body, s: Side, out: Float64Array): void { const j = J[s + 'Hand']!, f = s === 'left' ? -1 : 1; axisOf(b.sk.Q, j * 4, PALM[0]! * f, PALM[1]!, PALM[2]!, out); for (let i = 0; i < 3; i++) out[i]! += b.sk.P[j * 3 + i]!; }
   /** Turns a hand, the shortest way, until a rod along `d` lies in it, and keeps the palm at `p`. */

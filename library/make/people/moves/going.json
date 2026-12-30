@@ -170,5 +170,14 @@
 {"name":"going_pace","raw":"rocketbox/m_waiting_walk"},
 {"name":"going_pace_f","raw":"rocketbox/f_waiting_walk"},
 {"name":"going_sober","raw":"new/going_sober","use":"gait"},
-{"name":"going_sober_stand","raw":"new/going_sober_stand"}
+{"name":"going_sober_stand","raw":"new/going_sober_stand"},
+{"name":"going_bench_lie","raw":"new/going_bench_lie"},
+{"name":"going_bench_ready","raw":"new/going_bench_ready","loop":true},
+{"name":"going_bench_up","raw":"new/going_bench_up"},
+{"name":"going_bench_press","raw":"new/going_bench_press"},
+{"name":"going_bench_stuck","raw":"new/going_bench_stuck"},
+{"name":"going_bench_spot_a","raw":"new/going_bench_spot_a"},
+{"name":"going_bench_spot_b","raw":"new/going_bench_spot_b"},
+{"name":"going_stub_toe","raw":"new/going_stub_toe"},
+{"name":"going_alarm","raw":"new/going_alarm"}
 ]

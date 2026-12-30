@@ -15,6 +15,8 @@ function palmed(p: Hander, hand: Side): void {
   const grip = new Matrix4().makeBasis(new Vector3(0, up, 0), new Vector3(-up, 0, 0), new Vector3(0, 0, 1)).setPosition(c.x, box.min.y * o.scale.y, c.z); p.body.hold(hand, { object: o, kind: 'flat', hand, grip, grip2: null, palmed: true });
 }
 const a = new Vector3(), b = new Vector3(), m = new Matrix4(), one = new Vector3(), side = new Vector3();
+/** Through the window of a car: who stands outside, with which hand he does it, and where the two hands meet, told from where their shoulders are. */
+export interface Way { readonly outside: unknown; readonly hand?: 'left' | 'right'; meet(from: Vector3, to: Vector3, at: Vector3): void }
 
 /** Somebody gives something to somebody else: both arms go out, the thing changes hands where they meet, both arms go back. */
 export class Handover implements Done {
@@ -24,11 +26,13 @@ export class Handover implements Done {
   /** The thing glides from where the one hand had it to where the other one has it. */
   private glide: { o: Object3D; p: Vector3; q: Quaternion; p1: Vector3; q1: Quaternion; t: number } | null = null;
 
-  constructor(g: Game, from: Hander, to: Hander, item?: string | Object3D) {
-    void g; this.from = from; this.to = to; const has: Side | null = from.holding('right') ? 'right' : from.holding('left') ? 'left' : null;
+  private readonly way: Way | undefined;
+  constructor(g: Game, from: Hander, to: Hander, item?: string | Object3D, way?: Way) {
+    void g; this.from = from; this.to = to; this.way = way; const has: Side | null = from.holding('right') ? 'right' : from.holding('left') ? 'left' : null;
     if (item === undefined && !has) fail('person.handTo', `${from.name} holds nothing`, `say what: handTo(${to.name.toLowerCase()}, 'letter_envelope'), or let him hold it first.`);
     if (to.holding('right') && to.holding('left')) fail('person.handTo', `${to.name} has both hands full`, "free one first: .hold(null, 'right').");
     this.item = item ?? null; this.mine = item === undefined ? has! : this.sits(from) ? this.near(from, to) : has === 'right' ? 'left' : 'right'; this.his = this.sits(to) ? this.near(to, from) : to.holding('right') ? 'left' : 'right';
+    if (way?.hand) { if (way.outside === from && item !== undefined && !from.holding(way.hand)) this.mine = way.hand; else if (way.outside === to && !to.holding(way.hand)) this.his = way.hand; }
     if (item !== undefined) this.stage = 'fetch';
   }
   private sits(p: Hander): boolean { return !!p.body.wheel; }
@@ -44,7 +48,7 @@ export class Handover implements Done {
     if (this.stage === 'out') {
       // They meet between the shoulders, a little below; what lies in both arms is held out and taken from there.
       const thing = from.holding(mine); if (!thing) { this.stop(); return false; } const boxed = !!F.held[mine]?.size && !this.sits(from); from.joint(`${mine}UpperArm`).getWorldPosition(a); to.joint(`${his}UpperArm`).getWorldPosition(b);
-      if (boxed) { from.ready = 1; thing.getWorldPosition(this.meet); side.subVectors(b, this.meet).setY(0).normalize(); this.meet.addScaledVector(side, 0.1); this.meet.y -= 0.02; } else { this.meet.lerpVectors(a, b, 0.5); this.meet.y = Math.min(a.y, b.y) - (F.held[mine]?.palmed ? 0.26 : 0.1); F.out[mine] = this.meet; } // a box passes below the faces
+      if (boxed) { from.ready = 1; thing.getWorldPosition(this.meet); side.subVectors(b, this.meet).setY(0).normalize(); this.meet.addScaledVector(side, 0.1); this.meet.y -= 0.02; } else { if (this.way) this.way.meet(a, b, this.meet); else { this.meet.lerpVectors(a, b, 0.5); this.meet.y = Math.min(a.y, b.y) - (F.held[mine]?.palmed ? 0.26 : 0.1); } F.out[mine] = this.meet; } // a box passes below the faces
       if (this.t > (boxed ? 0.45 : 0.2)) T.out[his] = this.meet;
       const there = Math.min(boxed ? 1 : F.reached(mine), T.reached(his)); if (there < 0.97 && this.t < WAIT) return true;
       // Changes hands.

@@ -11,6 +11,7 @@ import { Chassis, type Wheel } from './physics.ts';
 import { type DriveSpec, G, type ShapeSpec } from './spec.ts';
 import { type CarDoor, credibleDoors, type DoorName, Doors, type DoorsData, type Gap, type P3 } from './doors.ts';
 import type { Livery } from './livery.ts';
+import { loadOf, stow } from './luggage.ts';
 import { PROPPED, UPRIGHT } from './stand.ts';
 import type { Wear } from './wear.ts';
 
@@ -396,6 +397,8 @@ export class Car implements Vehicle {
     if ((DOORS as readonly string[]).includes(name)) fail('vehicle.door', `"${this.id}" has no ${name.replace('_', ' ')}${name === 'boot' || name === 'bonnet' ? '' : ' door'}`, `it has: ${all.map((x) => x.name).join(', ')}.`); return choose('vehicle.door', 'door', name, Object.fromEntries(all.map((x) => [x.name, x])));
   }
   get boot(): CarDoor | null { return this.doors.find((d) => d.name === 'boot') ?? null; }
+  /** What lies in its boot by now, the last thing first. */ get luggage(): Object3D[] { return loadOf(this); }
+  /** Lays something into its boot, as if it had been there all the time; false if there is no room for it (vehicles/boots.ts). By hand: `joe.act('load_boot', { on: car, thing: box })`. */ load(thing: Object3D): boolean { return stow(this, thing); }
   get bonnet(): CarDoor | null { return this.doors.find((d) => d.name === 'bonnet') ?? null; }
   /** Why nothing on it opens; empty if something does. */
   get doorless(): string { return this.data.doors?.leaves.length ? '' : this.data.doors?.none ?? 'its doors are painted on'; }
@@ -418,7 +421,7 @@ export class Car implements Vehicle {
     if (!Number.isFinite(b.px + b.py + b.pz + b.qw)) { b.vx = b.vy = b.vz = b.wx = b.wy = b.wz = 0; this.place(this.position.x === this.position.x ? this.position : new Vector3(), 0); }
     b.ox = b.oy = b.oz = 0; if (this.knock.speed > this.contact.speed) { this.contact.speed = this.knock.speed; this.contact.surface = this.knock.surface; this.contact.car = null; }
     if (this.knock.speed > 0.5) this.crash(this.knock.speed, this.knock.x, this.knock.y, this.knock.z, this.knock.nx, this.knock.ny, this.knock.nz);
-    if (this.spec.bike) { const lie = this.wrecked || this.body.uy < 0.4 ? 1.36 * (this.lean < 0 ? -1 : 1) : clamp(Math.atan(b.ay / G) * 1.06, -0.86, 0.86) + this.rests * (1 - clamp(Math.abs(b.speed) / 1.5, 0, 1)); this.lean += (lie - this.lean) * (1 - Math.exp(-(this.wrecked ? 3 : 5.5) * dt)); const down = !this.wrecked && this.rests < UPRIGHT ? 1 : 0; this.stand += clamp(down - this.stand, -dt * 2.6, dt * 3.4); }
+    if (this.spec.bike) { const lie = this.wrecked || this.body.uy < 0.4 ? 1.36 * (this.lean < 0 ? -1 : 1) : (b.asleep ? 0 /* what pushed it last is over */ : clamp(Math.atan(b.ay / G) * 1.06, -0.86, 0.86)) + this.rests * (1 - clamp(Math.abs(b.speed) / 1.5, 0, 1)); this.lean += (lie - this.lean) * (1 - Math.exp(-(this.wrecked ? 3 : 5.5) * dt)); const down = !this.wrecked && this.rests < UPRIGHT ? 1 : 0; this.stand += clamp(down - this.stand, -dt * 2.6, dt * 3.4); }
     this.pose(); if ((this.g as unknown as { link?: unknown }).link) this.slip();
   }
   // ---------------------------------------------------------------------------------- racing: rubber, petrol, air

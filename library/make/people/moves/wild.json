@@ -29,5 +29,7 @@
 {"name":"wild_aeroplane","set":"cmu","file":"143_36","from":0.43,"to":11.15,"root":"path"},
 {"name":"wild_sit_down","set":"cmu","file":"114_16","from":2.6,"to":7.0,"root":"path"},
 {"name":"wild_sit_ground","set":"cmu","file":"82_05","from":0.3,"to":13.5,"root":"none","cycle":[6,12],"loop":true},
-{"name":"wild_sit_up","set":"cmu","file":"111_07","from":11.6,"to":14.9,"root":"path"}
+{"name":"wild_sit_up","set":"cmu","file":"111_07","from":11.6,"to":14.9,"root":"path"},
+{"name":"wild_punch_miss","raw":"new/wild_punch_miss"},
+{"name":"wild_die","raw":"new/wild_die"}
 ]

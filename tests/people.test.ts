@@ -129,7 +129,7 @@ describe('people', () => {
     const next = p.say('Anyway.'); assert.ok(p.talking && !next.done); l.run(4); assert.ok(next.done); p.health = 0; l.run(0.2); assert.doesNotThrow(() => p.say('No.').stop());
   });
   test('can do every act and every gait, whoever they are', () => { // what each of them looks like is measured in moves.test.ts; here somebody else has to do it than whom it was made with, a child and a creature too
-    const ids = ['man_denim_jacket', 'woman_cardigan', 'boy_blue_sweater', 'creature_tall'], acts = Object.keys(ACTS).filter((a) => ACTS[a]!.at !== 'moving'), MANY = 40;
+    const ids = ['man_denim_jacket', 'woman_cardigan', 'boy_blue_sweater', 'creature_tall'], acts = Object.keys(ACTS).filter((a) => !/moving|window/.test(ACTS[a]!.at ?? '')), MANY = 40;
     for (const [n, id] of ids.entries()) {
       const child = id.startsWith('boy'), ok = (p: Person, what: string) => { for (const j of ['head', 'leftHand', 'rightHand', 'leftFoot', 'hips']) { const a = spot(p, j), d = Math.hypot(a.x - p.position.x, a.z - p.position.z); assert.ok(Number.isFinite(a.y) && d < 2.2 && a.y > -0.25 && a.y < p.position.y + 3.1, `${id}, ${what}: ${j} at ${a.toArray().map((v) => v.toFixed(2))}, body at ${p.position.toArray().map((v) => v.toFixed(2))}`); } }, mine = acts.filter((_, i) => i % ids.length === n);
       for (let from = 0; from < mine.length; from += MANY) {

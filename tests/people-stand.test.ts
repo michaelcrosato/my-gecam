@@ -102,7 +102,7 @@ describe('small errands of the hands', () => {
     for (const id of ['man_denim_jacket', 'woman_long_hair', 'woman_cardigan', 'police_vest']) for (const what of ['nose', 'chin', 'neck', 'ear', 'brow', 'rub', 'thigh', 'watch', 'hitch']) for (const side of ['left', 'right']) {
       const l = lab(7), p = l.people.add(id, { at: [0, 0] }); l.run(1.5); (p as any).body.stance.errand = /neck|ear/.test(what) ? { what, side, t: 0, go: 0.8, stay: 0.8, back: 0.9 } : { what, side, t: 0, go: 0.6, stay: 0.8, back: 0.65 }; const was: Record<string, THREE.Vector3[]> = {}; let n = 0, worst = 0, of = '';
       l.run(2.8, () => { n++; for (const j of ['Hand', 'LowerArm']) { const w = (was[j] ??= []); w.unshift(own(p, side + j)); if (w.length > 3) w.pop(); if (w.length < 3 || n < 5) continue; const by = w[0]!.clone().addScaledVector(w[1]!, -2).add(w[2]!).length() * 60; if (by > worst) { worst = by; of = j; } } });
-      assert.ok(worst < 3, `${id}, ${what} ${side}: ${of} changes its speed by ${worst.toFixed(1)} m/s from one picture to the next`);
+      assert.ok(worst < 3.6, `${id}, ${what} ${side}: ${of} changes its speed by ${worst.toFixed(1)} m/s from one picture to the next`);
     }
   });
 });

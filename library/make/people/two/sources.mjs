@@ -1,0 +1,12 @@
+// Whole takes of the sources on our skeleton, kept in tmp/tg: takes('cmu', '141_12' | '60_03+61_03', from, to), takes('rob', 'D28/s003/Body0', ...), takes('har', '007_ballroom2', ...), takes('raw', 'new/h1_disco')
+import fs from 'node:fs'; import path from 'node:path'; import { execFileSync } from 'node:child_process'; import { PEOPLE, Take } from './kit.mjs';
+export function takes(kind, file, from = 0, to = 0, o = {}) {
+  const id = `${kind}_${file.replace(/[^\w]+/g, '_')}_${from}_${to}`, list = file.split('+'), names = list.length > 1 || kind === 'har' ? ['a', 'b'].map((s) => `${id}_${s}`) : [id];
+  if (!names.every((n) => fs.existsSync(`tmp/tg/${n}.json`))) {
+    if (kind === 'cmu') { const jobs = list.map((f, i) => ({ name: names[i], set: 'cmu', file: f, from, ...(to ? { to } : {}), root: 'path', ...(o.standAt ? { standAt: o.standAt } : {}), ...(o.job ?? {}) })); fs.writeFileSync('tmp/tg/job.json', JSON.stringify(jobs)); execFileSync('node', [path.join(PEOPLE, 'retarget.mjs'), 'tmp/tg/job.json', 'tmp/tg'], { cwd: process.cwd(), maxBuffer: 1e9, stdio: ['ignore', 'pipe', 'inherit'] }); }
+    else if (kind === 'rob') { fs.writeFileSync('tmp/tg/job.json', JSON.stringify([{ name: id, set: 'robomocap', file, from, ...(to ? { to } : {}), root: 'path', sex: o.sex ?? 'm' }])); execFileSync('node', [path.join(PEOPLE, 'sources/convert.mjs'), 'tmp/tg/job.json', 'tmp/tg'], { maxBuffer: 1e9, stdio: ['ignore', 'pipe', 'inherit'] }); }
+    else if (kind === 'deep') { fs.writeFileSync('tmp/tg/job.json', JSON.stringify([{ name: id, set: 'deepdance', file, from, ...(to ? { to } : {}), root: 'path', sex: o.sex ?? 'f' }])); execFileSync('node', [path.join(PEOPLE, 'sources/convert.mjs'), 'tmp/tg/job.json', 'tmp/tg'], { maxBuffer: 1e9, stdio: ['ignore', 'pipe', 'inherit'] }); }
+    else if (kind === 'har') { fs.writeFileSync('tmp/tg/job.json', JSON.stringify([{ name: id, set: 'harmony4d', pair: [`${file}_a`, `${file}_b`], from, ...(to ? { to } : {}), root: 'path', sex: ['m', 'f'] }])); execFileSync('node', [path.join(PEOPLE, 'sources/convert.mjs'), 'tmp/tg/job.json', 'tmp/tg'], { maxBuffer: 1e9, stdio: ['ignore', 'pipe', 'inherit'] }); }
+  }
+  if (kind === 'raw') return list.map((f) => Take.read(`tmp/${f}`)); const T = names.length > 1 ? Take.pair(`tmp/tg/${names[0]}`, `tmp/tg/${names[1]}`, o.touch ?? 1) : [Take.read(`tmp/tg/${names[0]}`)]; for (const t of T) t.hinge(); return T;
+}

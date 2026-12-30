@@ -18,7 +18,7 @@ export function registerMade(): void {
   const read = (Assets as unknown as { loaders: Map<string, Loader> }).loaders.get('model')!;
   Assets.loader('model', async (item, get) => {
     if (item.files['model']) { const p = (await read(item, get)) as Prefab; return GRIPS[item.id]?.hold ? { ...p, item: { ...item, data: { ...item.data } } } : p; } /* its own index entry: see shaped() */ let tool: Group | null = null, p: Prefab;
-    return (p = { item: { ...item, data: { ...item.data, hold: SEEN[String(item.data?.['hold'])] ?? 'carry' } }, get scene() { return (tool ??= asTool(p)); }, size: item.data?.['size'] ?? [0.3, 0.3, 0.3], ground: item.data?.['surface'] } as unknown as Prefab);
+    return (p = { item: { ...item, data: { ...item.data, hold: SEEN[String(item.data?.['hold'])] ?? 'carry' } }, get scene() { return (tool ??= lookOf(p)); }, size: item.data?.['size'] ?? [0.3, 0.3, 0.3], ground: item.data?.['surface'] } as unknown as Prefab);
   });
 }
 /** The run that has begun last: where a thing is made for somebody who does not ask `g.props` for it. */
@@ -40,6 +40,11 @@ const SEEN: Readonly<Record<string, string>> = { club: 'club', pole: 'club', pus
 /** What dangles in those hands: each copy of it that is made for somebody hangs and swings by itself while it is in the world. */
 class Lively extends Group {
   override clone(recursive = true): this { const c = super.clone(recursive), g = bench, o = c.children[0], x = g && o ? THINGS[String(c.userData['of'])]?.lives?.(o, g) : null; if (g && x) lives(g, c, { step(dt) { if (topOf(c) === g.scene) x.step(dt); } }); return c; }
+}
+/** Whoever asks the library itself for the shape of something without a file (`./gecam build` does, for all that is loaded): of another name it is that of what stands behind it, and what opens (a fridge, a cupboard) is built where it stands (opens.ts). */
+export function lookOf(p: Prefab): Group {
+  const { id, data } = p.item, as = data?.['as']; if (typeof as === 'string' && bench) return (bench as unknown as { assets: Assets }).assets.get<Prefab>(as, 'model', 'props.add').scene as Group;
+  return Object.hasOwn(THINGS, id) ? asTool(p) : new Group();
 }
 /** It again as those hands want it: as it stands there, but all of it hung on its grip, whose origin is in the hand. What it can do it does not do there, but for hanging down if it dangles. */
 function asTool(p: Prefab): Group {
