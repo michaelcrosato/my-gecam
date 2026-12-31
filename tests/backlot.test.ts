@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'; import { describe, test } from 'node:te
 import { onLot } from './backlot-lab.ts';
 import { MOVES } from '../engine/src/people/moves/index.ts';
 import { SCENES } from '../games/backlot/scenes/index.ts';
+import { Take } from '../games/backlot/director.ts';
 import { WISHES } from '../games/backlot/shots.ts';
 import { LINES } from '../games/backlot/lines.ts';
 
@@ -15,6 +16,13 @@ describe('BACKLOT', () => {
   });
   test('no wish is out of reach, and each fits into its line', () => {
     const wrong: string[] = []; for (const w of WISHES) { const l = w.moves.split(' '); if (w.text.length > 30) wrong.push(`"${w.text}" is ${w.text.length} letters long, 30 fit`); for (const m of l) if (!MOVES[m]) wrong.push(`"${w.text}" would like "${m}"`); if (!l.some((m) => d.where(m))) wrong.push(`"${w.text}": nothing for it is shown anywhere`); } assert.deepEqual(wrong, []);
+  });
+  test('whoever asks for a movement is taken to where he sees it begin', () => {
+    // In a situation that was written for its spot people may well come into the picture; whoever does it by one line of code is in it.
+    const blind: string[] = []; for (const n of names) {
+      const w = d.where(n)!, p = d.programmes[w.spot]!, scene = p.scenes[w.scene]!; if (scene.far === undefined || /^(drum_on_wheel|road_rage|sing_in_car)$/.test(n) /* he sits in the car at once */) continue; const many = scene.people ?? p.cast.length, t = new Take(g, l, l.spots[w.spot], p, Array.from({ length: many }) as any); t.scene = scene; const { view, look } = d.seat(w.spot, w.scene), to = Math.atan2(look.x - view.x, look.z - view.z);
+      const seen = Array.from({ length: many }, (_, i) => t.mark(i).at).some((q) => { const x = q.x - view.x, z = q.z - view.z, far = Math.hypot(x, z), off = Math.abs((((Math.atan2(x, z) - to) * 180) / Math.PI + 540) % 360 - 180); return off < 33 && far > 0.9 && far < 13; }); if (!seen) blind.push(`${n} (${w.spot}: ${scene.title})`);
+    } assert.deepEqual(blind, []);
   });
   test('one can walk to every spot and stand where one sees it best', () => {
     // From the start to the first of them, and from those that can be reached to the next: nobody looks for a way over the whole lot in one go.

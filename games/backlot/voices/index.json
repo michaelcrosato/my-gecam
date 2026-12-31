@@ -134,6 +134,7 @@
    "man_gravel.calm.1ovcqv1dyx": "man_gravel.calm.1ovcqv1dyx.opus",
    "man_gravel.calm.1p7akxsu3": "man_gravel.calm.1p7akxsu3.opus",
    "man_gravel.calm.1pi7vv8x6c": "man_gravel.calm.1pi7vv8x6c.opus",
+   "man_gravel.calm.1qj3vzuvis": "man_gravel.calm.1qj3vzuvis.opus",
    "man_gravel.calm.1tmykh1ecz": "man_gravel.calm.1tmykh1ecz.opus",
    "man_gravel.calm.1u0u1nqlp": "man_gravel.calm.1u0u1nqlp.opus",
    "man_gravel.calm.1x1mv03dbp": "man_gravel.calm.1x1mv03dbp.opus",
@@ -151,6 +152,7 @@
    "man_gravel.calm.alkh3zrzl": "man_gravel.calm.alkh3zrzl.opus",
    "man_gravel.calm.b8y4n6k0q": "man_gravel.calm.b8y4n6k0q.opus",
    "man_gravel.calm.bvh84yquu": "man_gravel.calm.bvh84yquu.opus",
+   "man_gravel.calm.chcbxee1s": "man_gravel.calm.chcbxee1s.opus",
    "man_gravel.calm.dtvtz3noj": "man_gravel.calm.dtvtz3noj.opus",
    "man_gravel.calm.e0njxjia5": "man_gravel.calm.e0njxjia5.opus",
    "man_gravel.calm.fevjbhbu3": "man_gravel.calm.fevjbhbu3.opus",
@@ -1341,6 +1343,13 @@
     "seconds": 3.25,
     "radio": "intercom"
    },
+   "man_gravel.calm.1qj3vzuvis": {
+    "voice": "man_gravel",
+    "how": "calm",
+    "text": "Everybody who died this morning is needed again at four.",
+    "seconds": 3.31,
+    "radio": "intercom"
+   },
    "man_gravel.calm.1tmykh1ecz": {
     "voice": "man_gravel",
     "how": "calm",
@@ -1451,6 +1460,13 @@
     "how": "calm",
     "text": "Try it now!",
     "seconds": 0.93
+   },
+   "man_gravel.calm.chcbxee1s": {
+    "voice": "man_gravel",
+    "how": "calm",
+    "text": "Somebody has painted over the sign that says wet paint. It is still wet.",
+    "seconds": 4.21,
+    "radio": "intercom"
    },
    "man_gravel.calm.dtvtz3noj": {
     "voice": "man_gravel",
@@ -3872,7 +3888,7 @@
     "seconds": 1.28
    }
   },
-  "bytes": 2302484,
+  "bytes": 2327685,
   "licence": "CC0-1.0",
   "author": "rendered for this game with designed voices",
   "source": "tools/lib/voices.mjs"

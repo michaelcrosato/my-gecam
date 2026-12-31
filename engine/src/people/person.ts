@@ -184,7 +184,7 @@ export class Person implements Contract {
     this.object.userData.person = this;
     this.body_ = { position: this.position, velocity: this.velocity, radius: this.child ? 0.18 : 0.24, height: Math.min(LINTEL, proto.height * this.body.scale[1]) };
     this.h = degrees(o.heading, 'people.add', o.name); this.idleIn = this.whims.range(1, 14);
-    this.body.ground = (x, z, y) => people.ground(x, z, y); this.body.free = (from, to) => { tmp3.subVectors(to, from); const l = tmp3.length(), h = l > 0.05 ? g.world.ray(from, tmp3, l, { people: false }) : null; return h ? h.distance / l : 1; };
+    this.body.ground = (x, z, y) => people.ground(x, z, Math.abs(y - this.position.y) < 0.01 && !this.goesUp ? y - 0.15 : y); this.body.free = (from, to) => { tmp3.subVectors(to, from); const l = tmp3.length(), h = l > 0.05 ? g.world.ray(from, tmp3, l, { people: false }) : null; return h ? h.distance / l : 1; };
     this.body.onStep = (left, x, z, hard) => { const v = this.speed; if (!this.driven && v <= 0.25 && hard !== undefined) this.treads(left ? 0 : 1, x, z, hard); if (!this.driven && v > 0.25) { (g.sound as any).contact('step', this.surface, stepAt.set(x, this.position.y, z), 0.18 + Math.min(0.75, v * 0.13)); (g as any).fx?.tread?.(this.surface, stepAt, this.h, this.child ? 0.2 : 0.29); } };
     this.settle(true); this.joints = new Joints(this, people.clips, proto.sex);
     this.object.rotation.y = Math.PI - this.h * RAD;
@@ -1342,10 +1342,10 @@ export class Person implements Contract {
     if (this.crossing) { const q = this.crossing; if (!q.c.step(dt)) { this.crossing = null; q.t.end(); this.level.copy(this.position); this.groundCheck = 0; if (!this.joints.on) this.velocity.set(0, 0, 0); } else if (q.c.holds) return; }
     if (this.boarding) { if (!this.boarding.step(dt)) this.boarding = null; else if (this.boarding.holds) { this.velocity.set(0, 0, 0); return; } }
     if (this.cycle) { const c = this.cycle; if (!c.ticks(dt)) { if (this.cycle === c) this.cycle = null; } else if (c.holds) { this.velocity.set(0, 0, 0); return; } }
-    if (this.passage) { if (this.passage.step(dt)) return; this.passage = null; if (this.trip) { this.trip.replan = 0; this.mark(); } }
+    if (this.passage) { if (this.passage.step(dt)) return; const q = this.passage; if (!q.opened) this.bungled = this.g.time + 4; this.passage = null; if (this.trip) { if (!q.opened || !q.rest(this.trip.way)) this.trip.replan = 0; this.mark(); } }
     if (this.slide && !(this.leans && this.deed)) { const s = this.slide, k = Math.min(1, dt / Math.max(dt, s.left)); this.position.lerp(s.to, k); if ((s.left -= dt) <= 0) this.slide = null; this.velocity.set(0, 0, 0); }
     if (this.rising > 0) { this.rising -= dt; this.velocity.set(0, this.velocity.y, 0); return; }
-    if (this.joints.on) { const w = this.plain && this.push[2] <= 0 ? this.joints.step(dt, this.trip, this.wantHeading) : (this.joints.stop(), null); if (w === 'there') { this.trip?.end(); this.trip = null; } if (w === 'turned' && (this.wantHeading === null || Math.abs(turnTo(this.wantHeading - this.h)) < 6)) { this.facing?.end(); this.facing = null; this.wantHeading = null; } if (w) return; if (!this.deed && !this.joints.on) this.stand(0.4); }
+    if (this.joints.on) { const w = this.plain && this.push[2] <= 0 ? this.joints.step(dt, this.trip, this.wantHeading) : (this.joints.stop(), null); if (w === 'there') { this.trip?.end(); this.trip = null; } if (w === 'turned' && (this.wantHeading === null || Math.abs(turnTo(this.wantHeading - this.h)) < 6)) { this.facing?.end(); this.facing = null; this.wantHeading = null; } if (w) return; if (!this.deed && !this.joints.on) this.stand(0.4); if (this.trip) this.passed(this.trip.way); }
     if (!this.trip && this.wantHeading !== null && this.plain && this.push[2] <= 0 && this.joints.turns(this.wantHeading)) { this.velocity.set(0, 0, 0); return; }
     if (this.deed && !this.trip && this.wantHeading === null) { const k = Math.exp(-dt * 6); this.velocity.x *= k; this.velocity.z *= k; this.body.turning = 0; return; }
     const t = this.trip, v = this.velocity, p = this.position;
@@ -1402,6 +1402,10 @@ export class Person implements Contract {
     if (!this.stairs) { g.stride = 0; return speed; } const s = speed > 2.2 ? Math.min(speed, 3.2) : Math.max(Math.min(speed, 0.5), speed * 0.56); g.stride = this.stairs * (s / this.stairs > 2.8 ? 2 : 1); return s;
   }
   private stairs = 0; private stairsIn = 0;
+  /** Does his way lead up to where a foot is to go? Else it does not step onto what he only comes near, a box he is about to lift: that raised the whole of him by a foot. */
+  private get goesUp(): boolean { const n = this.trip?.way[0]; return !!this.stairs || (!!n && n.y > this.position.y + 0.06) || !!this.crossing; }
+  /** While a recording led his first steps he has passed the first points of his way: it goes on from the one nearest to him. */
+  private passed(way: Vector3[]): void { const p = this.position; let k = 0, least = Infinity, long = 0; for (let i = 0; i < way.length && long < 3.5; i++) { const q = way[i]!; if (i) long += Math.hypot(q.x - way[i - 1]!.x, q.z - way[i - 1]!.z); const far = Math.hypot(q.x - p.x, q.z - p.z); if (far < least) { least = far; k = i; } } if (k) way.splice(0, k); }
   /** The door he is going through right now, by the knob. */
   private passage: Passage | null = null; private doorIn = 0;
   /** Turned by so many degrees in this step, by whoever leads his steps. @internal */
@@ -1410,10 +1414,17 @@ export class Person implements Contract {
    * A shut door on his way that he is to open as people do; or 'waits', when somebody else has his hand on it right now. Not for those who run, flee, fight, lead or are led: they shoulder it open as they go. Nor for whoever has his hands full.
    */
   private doorAhead(t: Trip): Passage | 'waits' | null {
-    const w = this.g.world as World; if (!w.doors.size || !t.way.length || this.low || this.strafing || t.back > 0) return null; const pace = t.speed || 1.4; if (pace > 2.2 || this.speed > 2.4 || this.minded || this.led || this.leads || /creature/.test(this.id) || (this.body.held.left && this.body.held.right) || this.body.held.right?.size || this.body.held.left?.size || this.cuffed) return null; const p = this.position;
-    for (const d of w.doors) { const x = d.position.x - p.x, z = d.position.z - p.z; if (Math.abs(x) > 1.8 || Math.abs(z) > 1.8 || Math.abs(d.position.y - p.y) > 1 || d.angle > 45 || d.locked) continue; const far = Math.hypot(x, z); if (far > 1.55 || !d.crossed(p, t.way)) continue; if ((d.hand && d.hand !== this) || (d.moving && d.angle > 3)) return far < 1.2 ? 'waits' : null; if (this.people.squads.some((s) => s.members.includes(this))) return null; const q = this.people.all.some((o) => o !== this && o.alive && Math.hypot(o.position.x - d.position.x, o.position.z - d.position.z) < 0.45); if (q || playersOf(this.g).some((o: any) => o.position && Math.hypot(o.position.x - d.position.x, o.position.z - d.position.z) < 0.5)) return null; return new Passage(this.g, this, d, { pace, shuts: !!t.shuts }); }
+    const w = this.g.world as World; if (!w.doors.size || !t.way.length || !this.handy(t)) return null; const pace = t.speed || 1.4, p = this.position;
+    for (const d of w.doors) { const x = d.position.x - p.x, z = d.position.z - p.z; if (Math.abs(x) > 1.8 || Math.abs(z) > 1.8 || Math.abs(d.position.y - p.y) > 1 || d.angle > 45 || d.locked) continue; const far = Math.hypot(x, z); if (far > 1.55 || !d.crossed(p, t.way)) continue; if ((d.hand && d.hand !== this) || (d.moving && d.angle > 3)) return far < 1.2 ? 'waits' : null; const q = this.people.all.some((o) => o !== this && o.alive && Math.hypot(o.position.x - d.position.x, o.position.z - d.position.z) < 0.45); if (q || playersOf(this.g).some((o: any) => o.position && Math.hypot(o.position.x - d.position.x, o.position.z - d.position.z) < 0.5)) { this.bungled = this.g.time + 1.5; return null; } return new Passage(this.g, this, d, { pace, shuts: !!t.shuts }); }
     return null;
   }
+  /** Until then no hand of his gets to a knob: he has tried in vain, or somebody stands right before the door. It opens as he comes, as it does for whoever has no hand free. */
+  private bungled = 0;
+  private handy(t: Trip): boolean {
+    if (this.low || this.strafing || t.back > 0 || (t.speed || 1.4) > 2.2 || this.speed > 2.4 || this.minded || this.led || this.leads || /creature/.test(this.id) || (this.body.held.left && this.body.held.right) || this.body.held.right?.size || this.body.held.left?.size || this.cuffed) return false; return this.g.time >= this.bungled && !this.people.squads.some((s) => s.members.includes(this));
+  }
+  /** Will he take the door on his way by its knob once he is there? Then it does not swing open before him by itself. @internal */
+  get takesKnob(): boolean { return !!this.passage || (!!this.trip && this.handy(this.trip)); }
   private at_ = new Vector3();
   /** Where somebody goes who goes along with another: anywhere near him, but while he is filmed at his side, as the lens sees them; behind his back or before his face one would only see her. */
   private beside(who: Vector3, far: number): Vector3 {

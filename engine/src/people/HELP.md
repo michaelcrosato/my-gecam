@@ -44,7 +44,7 @@ joe.position  joe.heading  joe.speed  joe.alive  joe.talking  joe.mood  joe.busy
 joe.joint('head').getWorldPosition(v)     // head neck chest hips leftHand rightHand leftFoot ... ; joint('chest').add(thing) wears it
 joe.data.role = 'witness';                // `data` is yours: notes of the game, the engine never looks at it
 ```
-Moods: calm happy angry scared sad tired hurt drunk. `goTo` opens doors and climbs stairs; without a way it goes as near as it can and is done after 5 to 20 s.
+Moods: calm happy angry scared sad tired hurt drunk. `goTo` opens doors, by the knob if he has a hand free and time, and climbs stairs; without a way it goes as near as it can and is done after 5 to 20 s.
 **act**: twelve hundred movements, from `wave`, `knock` and `drink` to `salsa_dip` and `carry_wounded`: say what you want to see, `./gecam find somebody slips on ice --kind move --look`, or read all their names: `./gecam help moves`. Until the next order go on: sit sit_table crouch kneel lie
 prone surrender cower and all that `stays`. Waving and cheering go to whoever he looks at (`lookAt`), otherwise into the camera.
 One hears them as well, without another line: the knock when the knuckles are at the door, a laugh in his or her own voice. `act('knock', { on: door, silent: true })` where your game plays a sound of its own for it.

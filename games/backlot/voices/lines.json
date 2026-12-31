@@ -1,5 +1,5 @@
 {
- "source": "4c8687ba1e90",
+ "source": "9d205c7e10af",
  "lines": [
   {
    "voice": "old_woman",
@@ -2339,12 +2339,6 @@
    "named": true
   },
   {
-   "voice": "man_gravel",
-   "how": "loud",
-   "text": "Somebody has painted over the sign that says wet paint. It is still wet.",
-   "radio": "megaphone"
-  },
-  {
    "voice": "woman_young",
    "how": "scared",
    "text": "Don't shoot, please!",
@@ -2402,12 +2396,6 @@
    "voice": "man_gravel",
    "how": "loud",
    "text": "On the ground!"
-  },
-  {
-   "voice": "man_gravel",
-   "how": "loud",
-   "text": "Everybody who died this morning is needed again at four.",
-   "radio": "megaphone"
   },
   {
    "voice": "woman",
@@ -2961,6 +2949,298 @@
    "how": "calm",
    "text": "You were snoring.",
    "named": true
+  },
+  {
+   "voice": "man_gravel",
+   "how": "loud",
+   "text": "Quiet, please. And rolling.",
+   "radio": "megaphone",
+   "named": true
+  },
+  {
+   "voice": "man_gravel",
+   "how": "loud",
+   "text": "Cut. Thank you. That was almost it.",
+   "radio": "megaphone",
+   "named": true
+  },
+  {
+   "voice": "man_gravel",
+   "how": "loud",
+   "text": "Quiet on Stage Two, please. The sofa is asleep.",
+   "radio": "megaphone",
+   "named": true
+  },
+  {
+   "voice": "man_gravel",
+   "how": "calm",
+   "text": "Quiet on Stage Two, please. The sofa is asleep.",
+   "radio": "intercom",
+   "named": true
+  },
+  {
+   "voice": "man_gravel",
+   "how": "loud",
+   "text": "Whoever has parked on the ocean, please move your car.",
+   "radio": "megaphone",
+   "named": true
+  },
+  {
+   "voice": "man_gravel",
+   "how": "calm",
+   "text": "Whoever has parked on the ocean, please move your car.",
+   "radio": "intercom",
+   "named": true
+  },
+  {
+   "voice": "man_gravel",
+   "how": "loud",
+   "text": "Extras for the end of the world, five minutes. Bring a jacket.",
+   "radio": "megaphone",
+   "named": true
+  },
+  {
+   "voice": "man_gravel",
+   "how": "calm",
+   "text": "Extras for the end of the world, five minutes. Bring a jacket.",
+   "radio": "intercom",
+   "named": true
+  },
+  {
+   "voice": "man_gravel",
+   "how": "loud",
+   "text": "The rain is over. Would somebody please turn off the rain.",
+   "radio": "megaphone",
+   "named": true
+  },
+  {
+   "voice": "man_gravel",
+   "how": "calm",
+   "text": "The rain is over. Would somebody please turn off the rain.",
+   "radio": "intercom",
+   "named": true
+  },
+  {
+   "voice": "man_gravel",
+   "how": "loud",
+   "text": "Would the real policeman come to the gate, please. The real one.",
+   "radio": "megaphone",
+   "named": true
+  },
+  {
+   "voice": "man_gravel",
+   "how": "calm",
+   "text": "Would the real policeman come to the gate, please. The real one.",
+   "radio": "intercom",
+   "named": true
+  },
+  {
+   "voice": "man_gravel",
+   "how": "loud",
+   "text": "Lunch is half an hour. It has always been half an hour.",
+   "radio": "megaphone",
+   "named": true
+  },
+  {
+   "voice": "man_gravel",
+   "how": "calm",
+   "text": "Lunch is half an hour. It has always been half an hour.",
+   "radio": "intercom",
+   "named": true
+  },
+  {
+   "voice": "man_gravel",
+   "how": "loud",
+   "text": "We have found a left shoe. We believe it belongs to the monster.",
+   "radio": "megaphone",
+   "named": true
+  },
+  {
+   "voice": "man_gravel",
+   "how": "calm",
+   "text": "We have found a left shoe. We believe it belongs to the monster.",
+   "radio": "intercom",
+   "named": true
+  },
+  {
+   "voice": "man_gravel",
+   "how": "loud",
+   "text": "Stage Three, it is midnight. Please stop saying good morning.",
+   "radio": "megaphone",
+   "named": true
+  },
+  {
+   "voice": "man_gravel",
+   "how": "calm",
+   "text": "Stage Three, it is midnight. Please stop saying good morning.",
+   "radio": "intercom",
+   "named": true
+  },
+  {
+   "voice": "man_gravel",
+   "how": "loud",
+   "text": "A little less wind, please. The hat was not insured.",
+   "radio": "megaphone",
+   "named": true
+  },
+  {
+   "voice": "man_gravel",
+   "how": "calm",
+   "text": "A little less wind, please. The hat was not insured.",
+   "radio": "intercom",
+   "named": true
+  },
+  {
+   "voice": "man_gravel",
+   "how": "loud",
+   "text": "The duck is not food. Thank you.",
+   "radio": "megaphone",
+   "named": true
+  },
+  {
+   "voice": "man_gravel",
+   "how": "calm",
+   "text": "The duck is not food. Thank you.",
+   "radio": "intercom",
+   "named": true
+  },
+  {
+   "voice": "man_gravel",
+   "how": "loud",
+   "text": "Somebody has painted over the sign that says wet paint. It is still wet.",
+   "radio": "megaphone",
+   "named": true
+  },
+  {
+   "voice": "man_gravel",
+   "how": "calm",
+   "text": "Somebody has painted over the sign that says wet paint. It is still wet.",
+   "radio": "intercom",
+   "named": true
+  },
+  {
+   "voice": "man_gravel",
+   "how": "loud",
+   "text": "Everybody who died this morning is needed again at four.",
+   "radio": "megaphone",
+   "named": true
+  },
+  {
+   "voice": "man_gravel",
+   "how": "calm",
+   "text": "Everybody who died this morning is needed again at four.",
+   "radio": "intercom",
+   "named": true
+  },
+  {
+   "voice": "man_gravel",
+   "how": "loud",
+   "text": "Reel four is in the wrong can. Please look before you open the beans.",
+   "radio": "megaphone",
+   "named": true
+  },
+  {
+   "voice": "man_gravel",
+   "how": "calm",
+   "text": "Reel four is in the wrong can. Please look before you open the beans.",
+   "radio": "intercom",
+   "named": true
+  },
+  {
+   "voice": "man_gravel",
+   "how": "calm",
+   "text": "Cut. Thank you. That was almost it.",
+   "radio": "intercom",
+   "named": true
+  },
+  {
+   "voice": "man_gravel",
+   "how": "loud",
+   "text": "Cut. Lovely. Who was that?",
+   "radio": "megaphone",
+   "named": true
+  },
+  {
+   "voice": "man_gravel",
+   "how": "calm",
+   "text": "Cut. Lovely. Who was that?",
+   "radio": "intercom",
+   "named": true
+  },
+  {
+   "voice": "man_gravel",
+   "how": "loud",
+   "text": "Cut. And why is it Thursday?",
+   "radio": "megaphone",
+   "named": true
+  },
+  {
+   "voice": "man_gravel",
+   "how": "calm",
+   "text": "Cut. And why is it Thursday?",
+   "radio": "intercom",
+   "named": true
+  },
+  {
+   "voice": "man_gravel",
+   "how": "calm",
+   "text": "Quiet, please. And rolling.",
+   "radio": "intercom",
+   "named": true
+  },
+  {
+   "voice": "man_gravel",
+   "how": "calm",
+   "text": "Thank you. Once more, and with your eyes open.",
+   "radio": "megaphone",
+   "named": true
+  },
+  {
+   "voice": "man_gravel",
+   "how": "calm",
+   "text": "Thank you. That was nearly the mattress.",
+   "radio": "megaphone",
+   "named": true
+  },
+  {
+   "voice": "man_gravel",
+   "how": "calm",
+   "text": "Very good. Now without waving.",
+   "radio": "megaphone",
+   "named": true
+  },
+  {
+   "voice": "man_gravel",
+   "how": "calm",
+   "text": "And now amazed.",
+   "radio": "megaphone",
+   "named": true
+  },
+  {
+   "voice": "man_gravel",
+   "how": "calm",
+   "text": "And now a little less amazed.",
+   "radio": "megaphone",
+   "named": true
+  },
+  {
+   "voice": "man_gravel",
+   "how": "calm",
+   "text": "And now moved. No. Moved.",
+   "radio": "megaphone",
+   "named": true
+  },
+  {
+   "voice": "man_southern",
+   "how": "loud",
+   "text": "Nothing happened.",
+   "named": true
+  },
+  {
+   "voice": "man_british",
+   "how": "loud",
+   "text": "Not yet, Gerald.",
+   "named": true
   }
  ],
  "cast": {
@@ -3078,7 +3358,7 @@
    "mood": "calm"
   },
   "woman_blue_blouse": {
-   "voice": "woman_young",
+   "voice": "woman_reporter",
    "mood": "calm"
   },
   "man_feed_cap": {
@@ -3102,7 +3382,7 @@
    "mood": "calm"
   },
   "woman_blue_blouse 2": {
-   "voice": "woman_reporter",
+   "voice": "woman_young",
    "mood": "calm"
   },
   "woman_leather_jacket 4": {
@@ -3134,7 +3414,7 @@
    "mood": "calm"
   },
   "woman_blue_blouse 3": {
-   "voice": "woman_young",
+   "voice": "woman_reporter",
    "mood": "calm"
   },
   "man_feed_cap 2": {
@@ -3172,13 +3452,93 @@
   "man_feed_cap 3": {
    "voice": "old_man_slow",
    "mood": "calm"
+  },
+  "man_blue_shirt 2": {
+   "voice": "man",
+   "mood": "calm"
+  },
+  "woman_pink_blouse": {
+   "voice": "woman_young",
+   "mood": "calm"
+  },
+  "man_white_shirt": {
+   "voice": "man_young",
+   "mood": "calm"
+  },
+  "man_waistcoat": {
+   "voice": "man_british",
+   "mood": "calm"
+  },
+  "man_waistcoat 2": {
+   "voice": "man_british",
+   "mood": "calm"
+  },
+  "soldier_woodland 2": {
+   "voice": "soldier",
+   "mood": "calm"
+  },
+  "soldier_desert": {
+   "voice": "man_young",
+   "mood": "calm"
+  },
+  "soldier_cap_woodland": {
+   "voice": "man_southern",
+   "mood": "calm"
+  },
+  "woman_navy_suit 2": {
+   "voice": "woman",
+   "mood": "calm"
+  },
+  "grandfather 2": {
+   "voice": "old_man_slow",
+   "mood": "calm"
+  },
+  "man_waistcoat 6": {
+   "voice": "man_british",
+   "mood": "calm"
+  },
+  "woman_short_blond": {
+   "voice": "woman_young",
+   "mood": "calm"
+  },
+  "grandfather 3": {
+   "voice": "old_man_slow",
+   "mood": "calm"
+  },
+  "man_grey_jacket 2": {
+   "voice": "man_british",
+   "mood": "calm"
+  },
+  "man_track_jacket": {
+   "voice": "man_young",
+   "mood": "calm"
+  },
+  "man_hoodie": {
+   "voice": "man_young",
+   "mood": "calm"
+  },
+  "woman_cardigan 2": {
+   "voice": "woman_warm",
+   "mood": "calm"
   }
  },
  "past": [
+  "man_beige_sweater 2",
+  "man_dark_shirt 2",
   "man_diamond_sweater 2",
+  "man_down_jacket",
+  "man_down_jacket 2",
+  "man_down_jacket 3",
+  "man_feed_cap 3",
+  "man_sports_jacket 2",
+  "man_white_shirt 2",
   "mechanic",
+  "soldier_olive 2",
+  "woman_leather_jacket 3",
   "woman_leather_jacket 4",
   "woman_long_cardigan 2",
+  "woman_navy_suit 3",
+  "woman_navy_suit 4",
   "woman_skirt_suit"
  ]
 }

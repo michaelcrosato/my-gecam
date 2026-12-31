@@ -18,4 +18,5 @@ export const FAR: Record<string, readonly [back: number, ahead: number, right: n
   storm_up_and_down: [0, 2.7, 0, 1.4], strut_and_tada: [0, 3.7, 0.5, 0.1], stumble: [0, 4.1, 0.3, 1.8], stumble_twice: [0, 4.8, 0.1, 0], sweep_leg: [0.4, 0.5, 1.3, 0], take_shelter: [2, 0, 3.4, 0], throw_and_help: [0, 2.2, 0, 1.4],
   throw_down: [1.1, 0, 1.4, 0.1], toolbox: [0, 2.2, 0, 0.1], trip: [0, 2.5, 0, 0.2], up_and_over: [0, 1.9, 0, 0.2], vault: [0, 4.6, 0, 0.6], wait_about: [2.3, 4.7, 1.1, 1.3], walk_alien: [0.1, 3.4, 2.6, 0],
   walk_and_tell: [0, 4.9, 0.1, 0.4], walk_scared: [2.9, 1, 0.7, 2.3], walk_to_run: [0, 3.8, 0, 0], wall_flip: [0, 1.3, 0.1, 0],
+  flee: [7.1, 0, 0, 0], push_wheelchair: [0, 4.8, 0, 0], push_shopping_cart: [0, 4.6, 0, 0], trolley: [0, 4.7, 0, 0], knee_slide: [0, 7, 0.1, 0.8], too_many_plates: [0, 3.1, 0.4, 0], goalkeeper_dive: [0, 0.1, 0, 2.5], dragged_under: [3.4, 0.5, 1.1, 0], read_bad_letter: [1.7, 0, 1.6, 0], die_dramatic: [0, 1.6, 0.3, 0.1], carry_stretcher: [3.1, 0, 1.1, 0.8], carry_together: [3.3, 0, 0.8, 1.3],
 };

@@ -95,9 +95,13 @@ function behind(g: Game): void {
 }
 /** Looks how far somebody gets from the middle of a spot in the four directions of whoever looks to its front. */
 function reach(g: Game, s: Spot): void {
-  const w = g.world, a = (s.facing * Math.PI) / 180, f = new THREE.Vector3(Math.sin(a), 0, -Math.cos(a)), r = new THREE.Vector3(-f.z, 0, f.x), MOST = 8, p = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0); [f.clone().negate(), f, r, r.clone().negate()].forEach((d, i) => {
-    let free = MOST; const side = p.clone().crossVectors(d, up); for (const h of [0.32, 1.05]) for (const e of [-0.22, 0.22]) { const t = w.ray(s.at.clone().addScaledVector(side, e).setY(s.at.y + h), d, free, { people: false }); if (t) free = Math.min(free, t.distance); }
-    for (let q = 0.4, y = s.at.y; q < free; q += 0.4) { p.copy(s.at).addScaledVector(d, q); const e = w.ground(p.x, p.z, y + 0.5); if (e.none || Math.abs(e.y - y) > 0.22) { free = q - 0.4; break; } y = e.y; } s.free[i] = Math.round(Math.max(0, free - 0.25) * 10) / 10; });
+  const w = g.world, a = (s.facing * Math.PI) / 180, f = new THREE.Vector3(Math.sin(a), 0, -Math.cos(a)), r = new THREE.Vector3(-f.z, 0, f.x), MOST = 8; [f.clone().negate(), f, r, r.clone().negate()].forEach((d, i) => {
+    s.free[i] = clear(w, s.at, d, MOST); });
+}
+/** How far somebody gets from there in a direction, metres: nothing in his way from the shin to the chest, and the ground goes on. */
+export function clear(w: Game['world'], at: THREE.Vector3, d: THREE.Vector3, most: number): number {
+  let free = most; const p = new THREE.Vector3(), side = new THREE.Vector3().crossVectors(d, new THREE.Vector3(0, 1, 0)); for (const h of [0.32, 1.05]) for (const e of [-0.22, 0.22]) { const t = w.ray(at.clone().addScaledVector(side, e).setY(at.y + h), d, free, { people: false }); if (t) free = Math.min(free, t.distance); }
+  for (let q = 0.4, y = at.y; q < free; q += 0.4) { p.copy(at).addScaledVector(d, q); const e = w.ground(p.x, p.z, y + 0.5); if (e.none || Math.abs(e.y - y) > 0.22) { free = q - 0.4; break; } y = e.y; } return Math.round(Math.max(0, free - 0.25) * 10) / 10;
 }
 
 /**

@@ -103,7 +103,7 @@ export class Crossing {
     if (this.speed) {
       const e = this.spot(this.enter), s = Math.sin(this.h * RAD), c = -Math.cos(this.h * RAD), dx = e.x - x.x, dz = e.z - x.z, D = dx * s + dz * c, side = Math.abs(dx * c - dz * s), turned = Math.abs(half(p.heading - this.h));
       if (!this.lined && ((D > this.run * 0.75 && side < 0.12 && turned < 14) || (this.trip?.done && Math.hypot(dx, dz) < this.run + 1))) { this.lined = true; this.trip = this.hands.go(this.spot(this.enter, -1), 0.05, this.speed, true); }
-      if (!this.lined) { if (!this.trip) this.trip = this.hands.go(this.spot(this.enter, this.run + 0.35), 0.4, Math.max(this.speed, Math.min(3.6, p.speed)), true); else if (this.trip.done) { this.speed = 0; this.trip = null; } return true; }
+      if (!this.lined) { if (!this.trip) { const back = D < this.run * 0.75; /* too near: he walks back to where there is room for a run-up, stands, and turns round */ this.trip = this.hands.go(this.spot(this.enter, this.run + 0.35), back ? 0.2 : 0.4, back && p.speed < 1.6 ? 1.35 : Math.max(this.speed, Math.min(3.6, p.speed)), !(back && p.speed < 1.6)); } else if (this.trip.done) { this.speed = 0; this.trip = null; } return true; }
       if (D < -0.25 || side > 0.45 || this.trip!.done) { this.trip!.end(); this.trip = null; this.speed = 0; this.enter = 0; return true; } // he has missed it: from a stand, then
       if (side < 0.3 && turned < 20 && this.hands.meets(this.clip, this.enter, D, dt, this.speed)) this.begin(this.enter, true, e, dt); return true;
     }

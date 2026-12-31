@@ -56,6 +56,8 @@ How one is put together stands in "How people move" of `DESIGN.md`. The way to o
    somebody lands. Better none than a wrong one, and none for what a thing plays itself (a camera, a telephone, a piano). A sound we do not have: a line in `library/make/sounds/moves.py`, then `pack.py --add`; its licence is read at its source, and where it could not be, it is not taken. `tests/moves-sounds.test.ts` listens.
 5. **How people ask for it**: ten phrases in `moves/asked.ts`, with words that are not in the record: slang, the situation, what a grandmother would say. `npx tsc`, then `./gecam find` with a phrase of your own.
 6. **Where one sees it**: a spot on the lot, `games/backlot/homes.ts`, or better in a scene of `games/backlot/scenes/`. `node tools/moves/lines.mjs` writes the lines for the lot anew. `node tools/moves/places.mjs lawn,sofa` photographs places from where the visitor stands: no wall, no beam before them? All 180 of them take two minutes.
+   Whoever asks for a movement in the game is taken to where it has a scene of its own, or else to its line of code, in the place that `BEST` names if there are several; `stage.ts` turns whoever needs nothing of the place towards him and lets those who go far cross his picture, and `follow.ts` holds the
+   camcorder on them until he turns himself. `node tools/moves/places.mjs --moves <name>,<name>` photographs exactly that. Do it: too dark, too far, from behind, hidden by a sign, no test says so.
 7. **Watch it**, on a man, a woman and somebody big: `./gecam look <name> --who man_heavy_coat`. Then `node --test tests/moves.test.ts tests/backlot.test.ts`: they fail as long as one of these steps is missing, and when something leaps, slides or stays short of what it should touch.
 
 ## The bar

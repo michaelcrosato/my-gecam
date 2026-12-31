@@ -75,6 +75,15 @@ describe('what a building is asked', { timeout: LIMIT }, () => {
     });
     assert.deepEqual([r.stands, r.crouches, r.turns, r.fidgets], [0, 0, 0, 0]); assert.ok(r.angle > 50, `${r.angle}`); assert.equal(r.room, 'bedroom'); assert.ok(r.left < 0.6, `${r.left} m to go`);
   });
+  test('people take a door by its knob, from both sides, and shut it behind them when told to: it does not open before they are there', async () => {
+    const r = await ask({ of: 'office' }, (b, g, steps) => {
+      g.player.warp([60, 60]); const out: { door: number; back: number; shuts: boolean; hand: boolean | null; far: number; angle: number }[] = []; for (const [i, d] of b.doors.entries()) for (const back of [0, 1]) {
+        d.locked = false; d.close(0.05); steps(12); const n = d.frame.into.clone().setY(0).normalize(), k = back ? -1 : 1, mid = d.position.clone(), at = (m: number) => { const p = mid.clone().addScaledVector(n, m), e = g.world.ground(p.x, p.z, mid.y + 0.6); return e.none || !g.world.roomy(p.setY(e.y)) || !g.world.sees(mid.clone().setY(mid.y + 1).addScaledVector(n, Math.sign(m) * 0.12), p.clone().setY(p.y + 1)) ? null : p; }, from = at(-k * 1.9), to = at(k * 1.6); if (!from || !to) continue;
+        const shuts = out.length % 2 === 1, p = g.people.add('man_checked_shirt', { at: from, facing: g.world.heading(to, from) }); steps(6); const way = p.goTo(to, { shuts, near: 0.3 }); let hand: boolean | null = null; for (let q = 0; q < 420 && !way.done; q++) { steps(2); if (hand === null && d.angle > 4) hand = d.hand === p; } const x = p.position.clone().sub(mid); out.push({ door: i, back, shuts, hand, far: x.dot(n) * k, angle: d.angle }); p.remove(); steps(2);
+      } return out;
+    });
+    assert.ok(r.length >= 6, `only ${r.length} ways with room`); for (const q of r) { assert.equal(q.hand, true, `door ${q.door}: nobody had his hand on it as it opened`); assert.ok(q.far > 0.6, `door ${q.door}: he did not get through`); if (q.shuts) assert.ok(q.angle < 6, `door ${q.door} stands open behind him (${q.angle.toFixed(0)} degrees)`); }
+  });
   test('whoever hides behind a door stays hidden when it is opened, and whoever stands before it steps back', async () => {
     const r = await ask({ of: 'rowhouse', seed: 'telly' }, (b, g, steps) => {
       const h = b.hides.find((q: any) => q.kind === 'behind the door'), d = h.door, k = d.rooms[0] === h.room ? 0 : 1, eye = d.sides[1 - k].clone().setY(d.position.y + 1.6), out: any = {}, me = g.player; me.warp(h.at, h.facing); d.close(0.05); steps(20); const was = me.position.clone(); d.open(0.6); steps(90);

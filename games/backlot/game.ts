@@ -3,7 +3,9 @@ import { MOVES } from 'gecam/people/moves/index.ts';
 import type { Meaning } from 'gecam/people/moves/meaning.ts';
 import { searchMoves, understand } from 'gecam/people/moves/search.ts';
 import { Director, type Live, words } from './director.ts';
+import { Cameraman } from './follow.ts';
 import { type Hearing, hearing } from './hearing.ts';
+import { bound } from './homes.ts';
 import { NEEDS } from './kit.ts';
 import { type Lot, lot, PLAN, type SetName } from './lot.ts';
 import { passers } from './passers.ts';
@@ -15,7 +17,7 @@ import { prepare } from './voices.ts';
 
 /** `--set at=sofa`: begins before that spot. `--set spot=sofa`: only that spot plays, and the visitor stands before it. `--set move=yawn`: the spot that shows this movement, and nothing but it. `--set only=house+street`: only these sets are built. `--set empty=1`: the lot as its builders leave it in the evening. */
 interface State {
-  l: Lot; d: Director; shots: Shots; slow: boolean; sheet: boolean; slate: { code: string; take: number; title: string; /** When it was clapped. */ at: number } | null; /** Good takes on his tape. */ takes: number; ducks: Set<THREE.Object3D>; /** Sets whose names he has read. */ said: Set<string>; wrapped: boolean; /** A scene plays before him. */ quiet: boolean; /** The cars of the lot, for whoever wants to drive. */ pool: { step(): void } | null; /** Where the autopilot is, and since when. */ tour: { spot: string; since: number } | null;
+  l: Lot; d: Director; shots: Shots; slow: boolean; sheet: boolean; slate: { code: string; take: number; title: string; /** When it was clapped. */ at: number } | null; /** Good takes on his tape. */ takes: number; ducks: Set<THREE.Object3D>; /** Sets whose names he has read. */ said: Set<string>; wrapped: boolean; /** A scene plays before him. */ quiet: boolean; /** The cars of the lot, for whoever wants to drive. */ pool: { step(): void } | null; /** Where the autopilot is, and since when. */ tour: { spot: string; since: number } | null; /** Holds the camcorder on whoever does what was asked for. */ man: Cameraman | null;
 }
 const SLOW = 0.25;
 
@@ -29,10 +31,10 @@ export default game({
     recast: { type: 'button', mode: 'foot', pad: 'left', keys: 'T', label: 'Somebody else' }, mood: { type: 'button', mode: 'foot', pad: 'right', keys: 'G', label: 'Another mood', phone: false },
   },
   *build(g): Generator<void, State, void> {
-    const l = yield* lot(g, g.args.only ? { only: g.args.only.split('+') as SetName[] } : {}), all = g.args.empty ? {} : programmes(l).all, from = g.args.at ? l.spots[g.args.at] : undefined, d = new Director(g, l, all), first = Object.values(l.sets)[0]!, s: State = { l, d, shots: new Shots(g, d), slow: false, sheet: false, slate: null, takes: 0, ducks: new Set(), said: new Set(), wrapped: false, quiet: false, pool: null, tour: null };
+    const l = yield* lot(g, g.args.only ? { only: g.args.only.split('+') as SetName[] } : {}), all = g.args.empty ? {} : programmes(l).all, from = g.args.at ? l.spots[g.args.at] : undefined, d = new Director(g, l, all), first = Object.values(l.sets)[0]!, s: State = { l, d, shots: new Shots(g, d), slow: false, sheet: false, slate: null, takes: 0, ducks: new Set(), said: new Set(), wrapped: false, quiet: false, pool: null, tour: null, man: null };
     understand((g as unknown as { assets: { get(id: string): Meaning } }).assets.get('word_meanings')); prepare(g); if (l.sets.stand) audience(g, l); // ninety people who are paid to be amazed
-    const wish = g.args.move ? d.where(g.args.move) : g.args.spot && all[g.args.spot] ? { spot: g.args.spot, scene: g.args.scene ? Math.max(0, all[g.args.spot]!.scenes.findIndex((x) => x.title.toLowerCase().includes(g.args.scene!.toLowerCase()))) : 0 } : null;
-    if (wish) { const p = l.spots[wish.spot]!; d.only = wish.spot; g.player.walk({ at: p.view, facing: p.look }); eyes(g, p.view, p.look); if (g.args.move || g.args.scene) (d.programmes as Record<string, unknown>)[wish.spot] = { ...all[wish.spot]!, scenes: [all[wish.spot]!.scenes[wish.scene]!] }; }
+    const wish = g.args.move ? d.where(g.args.move) : g.args.spot && all[g.args.spot] ? { spot: g.args.spot, scene: g.args.scene ? titled(all[g.args.spot]!.scenes, g.args.scene.toLowerCase()) : 0 } : null;
+    if (wish) { const p = d.seat(wish.spot, wish.scene); d.only = wish.spot; g.player.walk({ at: p.view, facing: p.look }); eyes(g, p.view, p.look); s.man = new Cameraman(wish.spot, g.args.move ?? all[wish.spot]!.scenes[wish.scene]!.moves.split(' ')[0]!, g.player as any); if (g.args.move || g.args.scene) (d.programmes as Record<string, unknown>)[wish.spot] = { ...all[wish.spot]!, scenes: [all[wish.spot]!.scenes[wish.scene]!] }; }
     else g.player.walk({ at: from?.view ?? (g.args.only ? first.entry : l.start), facing: from?.look ?? (g.args.only ? first.facing : l.facing) });
     if (l.sets.street && !g.args.empty && !d.only) { passers(g, l); d.most = 9; } // three on foot and one on a bicycle, of the thirteen who may be about at once
     if (!d.only && !g.args.empty) s.pool = motorpool(g, l, d);
@@ -45,6 +47,7 @@ export default game({
   },
   update(g, s) {
     const { d, l } = s; d.step(1 / 60); s.pool?.step(); const near = g.time > 1 && !d.current ? place(g, l) : null; if (near && !s.said.has(near) && !d.only) { s.said.add(near); if (!d.current) g.ui.caption(PLAN[near].name, '', { seconds: 2.6 }); }
+    if (s.man) { const v = d.live.get(s.man.spot), m = v && MOVES[v.take.scene.moves.split(' ')[0]!]; if (g.demo || !s.man.step(1 / 60, g.player as any, v, !!m && bound(v.take.spot, m))) s.man = null; } // until he turns or walks himself
     const plays = d.current?.state === 'action'; if (plays !== s.quiet) { s.quiet = plays; wanted(g, s); } // while a scene plays nothing stands in the picture that is not needed
     if (d.current && !s.sheet && !g.demo && (!plays || (s.takes < 2 && !!s.slate && g.time - s.slate.at < 5))) { g.ui.offer('again', 'Again'); if (d.current.take.programme.scenes.length > 1) g.ui.offer('next', 'Next'); g.ui.offer('slow', s.slow ? 'Full speed' : 'Slow'); }
     if (g.input.consume('again')) d.again(); if (g.input.consume('next')) d.next(); if (g.input.consume('recast')) d.recast(); if (g.input.consume('mood')) feels(g, d); if (g.input.consume('slow')) { s.slow = !s.slow; g.pace = s.slow ? SLOW : 1; }
@@ -52,8 +55,8 @@ export default game({
   },
   autopilot(g, s, pad) { // from one wanted picture to the next, as somebody does it who reads the call sheet
     const { l, d } = s; if (d.only || s.wrapped) return; const w = s.shots.next; if (w === null) return; const m = WISHES[w]!.moves.split(' ').find((n) => MOVES[n] && d.where(n)), at = m ? d.where(m) : null, p = at ? l.spots[at.spot] : null; if (!at || !p) return;
-    if (s.tour?.spot !== at.spot || g.time - s.tour.since > 45) { s.tour = { spot: at.spot, since: g.time }; go(g, p.view, p.look); s.said.add(p.set); d.next(d.live.get(at.spot) ?? d.dress(at.spot), at.scene); }
-    const t = d.live.get(at.spot)?.take, who = t?.all.slice(0, t.scene.people ?? 9).filter((q) => q.alive), mid = who?.length ? who.reduce((v, q) => v.add(q.position), new THREE.Vector3()).divideScalar(who.length) : null; pad.lookAt(mid ? mid.setY(mid.y + 1.15) : p.look); // the camera goes with them
+    if (s.tour?.spot !== at.spot || g.time - s.tour.since > 45) { s.tour = { spot: at.spot, since: g.time }; const seat = d.show(at.spot, at.scene); go(g, seat.view, seat.look); s.said.add(p.set); }
+    const t = d.live.get(at.spot)?.take, who = t?.players.filter((q) => q.alive), mid = who?.length ? who.reduce((v, q) => v.add(q.position), new THREE.Vector3()).divideScalar(who.length) : null; pad.lookAt(mid ? mid.setY(mid.y + 1.15) : p.look); // the camera goes with them
   },
 });
 const MOOD: Record<string, string> = { calm: 'As always, please.', happy: 'And now happy.', angry: 'And now angry.', sad: 'And now sad.', tired: 'And now tired.', scared: 'And now afraid.', drunk: 'And now after four drinks.' };
@@ -98,10 +101,12 @@ function* sheet(g: Game, s: State): Generator<any, void, any> {
   ];
   const pick = g.ui.list('Call sheet', rows, { search: (t) => searchMoves(t, 14, true).map((h) => `move ${h.name}`).filter((id) => shown.has(id.slice(5))), hint: 'What would you like to see?' }); yield pick; s.sheet = false; const v = pick.value; if (!v) return;
   const [kind, name] = v.split(' ') as [string, string]; if (kind === 'mood') return feels(g, d); if (kind === 'wish' || kind === 'set') { const q = l.sets[(kind === 'set' ? name : s.shots.today[+name]!.at) as SetName]; if (q) go(g, q.entry, q.facing); return; }
-  const w = shown.get(name)!, p = l.spots[w.spot]!; s.said.add(p.set); go(g, p.view, p.look); d.next(d.live.get(w.spot) ?? d.dress(w.spot), w.scene);
+  const w = shown.get(name)!, p = l.spots[w.spot]!, seat = d.show(w.spot, w.scene); s.said.add(p.set); go(g, seat.view, seat.look); s.man = new Cameraman(w.spot, name, g.player as any);
 }
 /** In which set he is: that of the nearest spot, or else of the ground he stands on. */
 function place(g: Game, l: Lot): SetName { const p = g.player.position; let best: SetName | null = null, least = 8; for (const s of Object.values(l.spots)) { const d = Math.hypot(s.at.x - p.x, s.at.z - p.z); if (d < least && Math.abs(s.at.y - p.y) < 3) { least = d; best = s.set; } } return best ?? l.near(p); }
+/** The scene of that title, or the first that has it in its title. */
+const titled = (all: readonly { title: string }[], t: string): number => { const i = all.findIndex((x) => x.title.toLowerCase() === t); return i >= 0 ? i : Math.max(0, all.findIndex((x) => x.title.toLowerCase().includes(t))); };
 /** There, with a cut. */
 function go(g: Game, at: THREE.Vector3, facing: number | THREE.Vector3): void { (g.player as any).warp(at, typeof facing === 'number' ? facing : g.world.heading(facing, at)); if (typeof facing !== 'number') eyes(g, at, facing); }
 /** Looks up or down to it as well: whoever lies on the ground is in the picture. */

@@ -19,7 +19,7 @@ const rolls = (car: Car, left: number, most: number, gear: 1 | -1): boolean => {
 const walked = (car: Car, left: number): boolean => { const h = (car.heading * Math.PI) / 180, f = Math.max(-600, Math.min(600, (-Math.min(0.62, Math.sqrt(0.7 * Math.max(0, left))) - car.speed) * 900)); car.freewheel = true; car.push(Math.sin(h) * f, 0, -Math.cos(h) * f); return left < 0.02; };
 /** The star has done the great chase, with a fan and without moving. Now it is done once more, by whoever held the fan. */
 export const HIS_DOUBLE: Scene = {
-  title: 'His double', moves: 'dismount_motorcycle mount_motorcycle ride_motorcycle bow', people: 2, cast: ['man_sports_jacket', 'woman_leather_jacket'], marks: [[-1.4, 0.4], [-2.35, -0.5, 25]], most: 70, code: 'yield joe.ride(car); car.driver = joe; car.controls.throttle = 0.3',
+  title: 'His double', moves: 'ride_motorcycle dismount_motorcycle mount_motorcycle bow', people: 2, cast: ['man_sports_jacket', 'woman_leather_jacket'], marks: [[-1.4, 0.4], [-2.35, -0.5, 25]], most: 70, code: 'yield joe.ride(car); car.driver = joe; car.controls.throttle = 0.3',
   ready(t) { if (!(t.a as any).riding) t.a.ride(t.with.car, 'driver', { climbs: false }); },
   *play(t) {
     const { a, b } = t, { car } = t.with, far = way(car); if (!(a as any).riding) yield a.ride(car, 'driver', { climbs: false }); b.lookAt(a); yield 0.7; yield a.ride(null, 'driver', BY_THE_DOOR); a.lookAt(null); const off = a.goTo(t.at(0.35, 2.3), { near: 0.25 }); yield 0.5; yield b.ride(car, 'driver', BY_THE_DOOR); yield off; a.face(car); a.lookAt(b); yield 0.3;

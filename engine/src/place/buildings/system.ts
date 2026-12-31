@@ -128,13 +128,13 @@ export class Buildings implements System {
     this.count++;
   }
   /**
-   * People open the doors their way leads through. Whoever only stands near one, crouches or fidgets behind it in his closet leaves it shut.
+   * People open the doors their way leads through: by the knob (people/passage.ts), and for whoever runs, fights or has his hands full it opens as he comes. Whoever only stands near one, crouches or fidgets behind it in his closet leaves it shut.
    * A player has a button for it, and so has the autopilot, unless the game has none.
    */
   private pass(d: Door): void {
     const comes = (p: Vector3, vx: number, vz: number) => { const x = d.position.x - p.x, z = d.position.z - p.z, l = Math.hypot(x, z); return Math.abs(p.y - d.position.y) < 1.2 && l < 2 && (l < 0.75 || (vx * x + vz * z) / l > 0.25 * Math.hypot(vx, vz) + 0.12); };
-    const people = (this.g as any).made?.get('people')?.all as { position: Vector3; alive: boolean; trip?: { way: Vector3[] } | null }[] | undefined;
-    if (people) for (const p of people) if (!wearerOf(this.g, p) && p.alive && p.trip && d.crossed(p.position, p.trip.way)) return void d.open(d.towards(p.position) ? 0.45 : 0.7);
+    const people = (this.g as any).made?.get('people')?.all as { position: Vector3; alive: boolean; trip?: { way: Vector3[] } | null; takesKnob?: boolean }[] | undefined;
+    if (people) for (const p of people) if (!wearerOf(this.g, p) && p.alive && p.trip && !p.takesKnob && d.crossed(p.position, p.trip.way)) return void d.open(d.towards(p.position) ? 0.45 : 0.7);
     for (const me of presentOf(this.g) as readonly any[]) if ((me.g ?? this.g).auto && !me.vehicle && !handsOf(this.g, me).actionNames().includes('interact') && comes(me.position, me.velocity.x, me.velocity.z)) return void d.open(0.6);
   }
 

@@ -34,7 +34,7 @@ export class Passage {
     const dy = y - this.y, ds = s - this.s, far = Math.hypot(dy, ds), step = Math.min(far, v * dt); if (far > 1e-4) { this.y += (dy / far) * step; this.s += (ds / far) * step; } return far - step;
   }
   private put(dt: number): void { // what the legs do follows from how he moves
-    const p = this.p, q = this.world(this.y, this.s, tmp), vx = (q.x - p.position.x) / dt, vz = (q.z - p.position.z) / dt, k = 1 - Math.exp(-14 * dt); p.velocity.set(p.velocity.x + (vx - p.velocity.x) * k, 0, p.velocity.z + (vz - p.velocity.z) * k); p.position.x = q.x; p.position.z = q.z;
+    const p = this.p, q = this.world(this.y, this.s, tmp), vx = (q.x - p.position.x) / dt, vz = (q.z - p.position.z) / dt, k = 1 - Math.exp(-14 * dt); p.velocity.set(p.velocity.x + (vx - p.velocity.x) * k, 0, p.velocity.z + (vz - p.velocity.z) * k); p.position.x = q.x; p.position.z = q.z; this.was.copy(q);
     const f = this.g.world.ground(q.x, q.z, p.position.y + 0.45); if (!f.none && Math.abs(f.y - p.position.y) < 0.6) this.floor = f.y; p.position.y += clamp(this.floor - p.position.y, -2.4 * dt, 2.6 * dt);
   }
   /** Turns towards a heading, and says how far off he still is. */
@@ -49,9 +49,19 @@ export class Passage {
   /** There is room for him behind the open leaf. */ private outer: boolean | null = null;
   private get knob(): number { const q = this.door.grip(this.p.position, { at: new Vector3(), fingers: new Vector3(), palm: new Vector3(), shape: 'knob' }).at, p = this.p.position; return Math.atan2(q.x - p.x, -(q.z - p.z)) / RAD; }
 
+  /** He has got it open. */
+  get opened(): boolean { return this.stage !== 'comes' && this.stage !== 'takes'; }
+  /** What is left of his way once he is through: on from the point of it that is nearest to him. A new one, from right beside the open leaf, has led people round half the house. False: he is not where it leads. */
+  rest(way: Vector3[]): boolean {
+    const p = this.p.position; let k = -1, least = 1.3, long = 0; for (let i = 0; i < way.length; i++) { const q = way[i]!; if (i) long += Math.hypot(q.x - way[i - 1]!.x, q.z - way[i - 1]!.z); if (long > 4) break; const far = Math.hypot(q.x - p.x, q.z - p.z); if (this.at(q)[1] > 0.1 && far < least) { least = far; k = i; } }
+    if (k < 0) return false; way.splice(0, Math.min(k, way.length - 1)); return true;
+  }
+  /** Where he was put in the last step, and how long somebody or something has kept him from getting there. */
+  private readonly was = new Vector3(NaN); private held = 0;
   /** Goes on by a step. False when he is through, or cannot go on: then he walks as he always does. */
   step(dt: number): boolean {
     const { door, p } = this; this.t += dt; if ((this.all += dt) > 7 || !p.fit || door.locked || (door.hand && door.hand !== p)) { this.stop(); return false; }
+    if (Math.hypot(p.position.x - this.was.x, p.position.z - this.was.z) > 0.004) { [this.y, this.s] = this.at(p.position); if ((this.held += dt) > 0.7) { this.stop(); return false; } } else this.held = Math.max(0, this.held - dt * 0.5); // he is where he is: whoever only went on in his mind came through the wall in the end, at ten metres a second
     if (this.stage === 'comes') {
       const [y, s] = this.start, far = Math.hypot(y - this.y, s - this.s); if (door.angle > 48) { this.stop(); return false; } // somebody else has opened it meanwhile
       this.v += clamp(Math.min(this.pace, 0.42 + far * 1.7) - this.v, -3 * dt, 2 * dt); const left = this.walk(y, s, this.v, dt); this.face(this.pulls && far < 0.5 ? this.ahead + (this.knobSide()) * 14 : far > 0.7 ? this.toward(y, s) : this.ahead, dt); if (!this.hand && far < 0.42) this.hand = this.take(this.pulls ? this.hinge : this.lock, clamp(far / 0.7 + 0.18, 0.3, 0.6)); this.put(dt); if (!this.look && far < 1.1) { this.look = true; p.glanceAt(door.grip(p.position, { at: new Vector3(), fingers: new Vector3(), palm: new Vector3(), shape: 'knob' }).at.clone(), 0.9); }
