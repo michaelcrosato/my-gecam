@@ -207,10 +207,10 @@ const MIRROR: Scene = {
 };
 /** Half an hour among colleagues. Then the slate claps, and for four seconds everybody is what he is paid for. */
 const LUNCH: Scene = {
-  title: 'Lunch is half an hour', moves: 'this_big sit_talk laugh_hard clap_slate roar gasp cut this_small chuckle', people: 4, cast: ['creature_ape', 'woman_pink_blouse', 'man_white_shirt', 'man_waistcoat'], marks: [[-1.7, 3.9, 120], [-1.9, 0.4, 60], [1.6, 3.3, -90], [-1.4, 5.4, 160]], most: 44, code: "yield walt.act('clap_slate')",
-  ready(t) { const { seat, seat2 } = t.with, on = (s: THREE.Object3D, ahead: number): THREE.Vector3 => s.position.clone().add(t.at(0, ahead).sub(t.at(0, 0))); dons(t.c, own(t, 'monster_head')); seats(t, t.a, on(seat2, 0.65), -90); seats(t, t.b, on(seat2, -0.35), -90); seats(t, t.c, on(seat, 0.25), 90); },
+  title: 'Lunch is half an hour', moves: 'this_big sit_talk laugh_hard clap_slate roar gasp cut this_small chuckle', people: 4, view: [2.3, -1.28], look: [-0.1, 2.62, 0.8], cast: ['woman_pink_blouse', 'creature_ape', 'man_white_shirt', 'man_waistcoat'], marks: [[-1.9, 0.4, 60], [-1.7, 3.9, 120], [1.6, 3.3, -90], [-1.4, 5.4, 160]], most: 44, code: "yield walt.act('clap_slate')",
+  ready(t) { const { seat, seat2 } = t.with, on = (s: THREE.Object3D, ahead: number): THREE.Vector3 => s.position.clone().add(t.at(0, ahead).sub(t.at(0, 0))); dons(t.c, own(t, 'monster_head')); seats(t, t.b, on(seat2, 0.65), -90); seats(t, t.a, on(seat2, -0.35), -90); seats(t, t.c, on(seat, 0.25), 90); },
   *play(t) {
-    const { a, b, c, d } = t; let on = false, off = false; yield () => sits(a) && sits(b) && sits(c); a.lookAt(c); b.lookAt(a); c.lookAt(a); yield 0.4;
+    const { a: b, b: a, c, d } = t; let on = false, off = false; yield () => sits(a) && sits(b) && sits(c); a.lookAt(c); b.lookAt(a); c.lookAt(a); yield 0.4;
     yield* parts(t, (function* () { a.act('sit_talk', { seconds: 2 }); yield 2; yield a.act('this_big'); a.lookAt(b); yield () => on; yield a.act('roar'); yield () => off; yield 0.5; a.lookAt(b); yield 0.3; yield a.act('this_small'); })(),
       (function* () { yield () => on; b.lookAt(c); yield b.act('gasp'); yield () => off; b.lookAt(a); yield 1.9; yield b.act('chuckle', { speed: 1.4 }); })(),
       (function* () { yield () => plays(a) === 'this_big'; yield 1.4; void c.act('laugh_hard', { speed: 1.2 }); yield () => on; yield 0.15; yield c.act('roar'); yield () => off; c.lookAt(a); yield 2.2; yield c.act('nod', { speed: 1.2 }); })(),
@@ -219,7 +219,7 @@ const LUNCH: Scene = {
 };
 /** Two polite people and one cup. */
 const LAST_COFFEE: Scene = {
-  title: 'Coffee, one', moves: 'after_you drink_coffee shrug', people: 3, cast: ['man_waistcoat', 'woman_blue_blouse', 'creature_ape'], marks: [[1.75, 2.1, -130], [-1.7, 2.1, 130], [-2.9, -0.7, -40]], most: 40, code: "yield joe.act('after_you')",
+  title: 'Coffee, one', moves: 'after_you drink_coffee shrug', people: 3, view: [3.1, 0.5], look: [0, 1, 1.12], cast: ['man_waistcoat', 'woman_blue_blouse', 'creature_ape'], marks: [[1.75, 2.1, -130], [-1.7, 2.1, 130], [-2.9, -0.7, -40]], most: 40, code: "yield joe.act('after_you')",
   ready(t) { lays(t, own(t, 'coffee_cup'), t.at(-0.05, 0.98, 0.768), 200); },
   *play(t) {
     const { a, b, c } = t, cup = own(t, 'coffee_cup'), taken = () => (c as any).holding('right') === cup; let gone = false;
@@ -334,7 +334,7 @@ const REAL_BOTTLE: Scene = {
 };
 /** The cart stands. The world drives. */
 const SCENERY: Scene = {
-  title: 'It is the trees that drive', moves: 'run catch_breath nod', people: 3, cast: ['woman_short_blond', 'man_balding', 'man_diamond_sweater'], marks: [[0.4, 0.3, 0], [-2.4, 3.1, 90], [-2.6, 3.9, 90]], most: 44, code: 'joe.goTo(there, { run: true })',
+  title: 'It is the trees that drive', moves: 'nod run catch_breath', people: 3, cast: ['woman_short_blond', 'man_balding', 'man_diamond_sweater'], marks: [[0.4, 0.3, 0], [-2.4, 3.1, 90], [-2.6, 3.9, 90]], most: 44, code: 'joe.goTo(there, { run: true })',
   ready(t) { const { a, b, c } = t; if (!(a as any).riding) void a.ride(t.with.car, 'driver', { climbs: false }); takes(t, b, own(t, 'plant_big_leaf', 'one')); takes(t, c, own(t, 'plant_potted', 'two')); },
   *play(t) {
     const { a, b, c } = t, { car } = t.with, lap = function* (p: Person, n: number, v: number): Strand { for (let i = 0; i < n; i++) { yield p.goTo(t.at(3.0, 3.1), { near: 0.35, speed: v - i * 0.5 }); (p as any).crouch = true; yield p.goTo(t.at(2.6, 3.9), { near: 0.4 }); yield p.goTo(t.at(-2.2, 3.9), { near: 0.4, speed: 2.2 }); (p as any).crouch = false; yield p.goTo(t.at(-2.4, 3.2), { near: 0.3 }); } }; let there = false;
@@ -503,7 +503,7 @@ const OCCUPIED: Scene = {
 };
 /** Two fingers are enough, if they are the right ones. */
 const LET_ME: Scene = {
-  title: 'She had loosened it', moves: 'open_jar nod shrug', people: 3, cast: ['man_waistcoat', 'woman_blue_blouse', 'creature_ape'], marks: [[-0.45, 1.72, 165], [1.12, -0.25, 118], [-0.02, -0.02, -130]], most: 44, code: "yield june.act('open_jar')",
+  title: 'She had loosened it', moves: 'open_jar nod shrug', people: 3, view: [-0.9, -2.9], look: [0.6, 0.1, 1.12], cast: ['man_waistcoat', 'woman_blue_blouse', 'creature_ape'], marks: [[-0.45, 1.72, 165], [1.12, -0.25, 118], [-0.02, -0.02, -130]], most: 44, code: "yield june.act('open_jar')",
   ready(t) { const jar = own(t, 'pickle_jar'); jar.userData.work?.(0, 'lid'); takes(t, t.b, jar, 'left'); },
   *play(t) {
     const { a, b, c } = t, jar = own(t, 'pickle_jar'), has = (p: Person) => () => (p as any).holding('left') === jar || (p as any).holding('right') === jar, at = new THREE.Vector3(); a.lookAt(b); yield 0.3;

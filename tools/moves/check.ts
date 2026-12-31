@@ -3,6 +3,7 @@ import { Body } from '../../engine/src/people/body.ts';
 import { type Clip, readPack } from '../../engine/src/people/clips.ts';
 import type { Person } from '../../engine/src/people/index.ts';
 import { ACTS, type Move, MOVES } from '../../engine/src/people/moves/index.ts';
+import { plays } from '../../engine/src/people/moves/playing.ts';
 import { J, Skeleton80 } from '../../engine/src/people/rig.ts';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -12,6 +13,7 @@ import { loadCars } from './cars.ts';
 import { CASTING, codeOf, furnish, namesIn, sequence } from './stage.ts';
 import { homely } from './home.ts';
 import { loadThings, propsOn, thingsIn } from './things.ts';
+export { plays };
 
 /**
  * What a film strip cannot show at a glance, measured: does the line of code of a movement run and come to its end, does its recording really play, does anything jump, do feet slide that stand, does somebody sink into the ground, do hands get
@@ -67,11 +69,6 @@ export class Measure {
         const lies = p.body.jointAt(J.hips!, low).y - y < 0.35; if (!lies && n > 5) r.sinks = Math.max(r.sinks, -Math.min(ha, hb) * 100); const stands = (p.body as any).feet[q].on as boolean, on = stands ? Math.min(ha, hb) < 0.03 : Math.min(ha, hb) < 0.002 && Math.abs(b.y - f.last[1].y) < 0.002, by = Math.min(Math.hypot(a.x - f.last[0].x, a.z - f.last[0].z), Math.hypot(b.x - f.last[1].x, b.z - f.last[1].z)) * 100; if (on && n > 5 && !lies && !this.sweeps?.(p)) f.slid.push(by); else f.slid.length = 0; if (f.slid.length > 20) f.slid.shift(); const sum = f.slid.reduce((x, y) => x + y, 0); if (f.slid.length >= 8 && sum > r.slide.by) r.slide = { by: sum, at: t }; f.last = [a, b]; });
     });
   }
-}
-/** Is one of the recordings or gestures of a movement at work on somebody just now? */
-export function plays(m: Move, p: Person): boolean {
-  const names = new Set([m.m, m.f, ...(m.then ?? []), ...(m.ways ?? []).flat(), ...((m as { enters?: string[][] }).enters ?? []).flat(), m.duet?.m, m.duet?.f].filter(Boolean)), b = p.body as any; for (const la of [...b.base, ...b.uppers]) if (names.has(la.clip.name)) return true;
-  if (m.keys && (b.workers ?? []).some((w: any) => w.keys?.seconds === m.keys!.seconds && w.keys?.round === m.keys!.round)) return true; return (!!m.stance && !!b.stance) || (!!m.gait && names.has(b.gait.style?.clip.name) && p.speed > 0.05);
 }
 
 /** Plays one on the bare stage, with whoever is asked for, and measures. `ready` first. */

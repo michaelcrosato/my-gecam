@@ -376,6 +376,8 @@ export class Body {
 
   /** Moves clocks. Runs every step of the game, whether or not a picture is taken. */
   /** Cuts to the movement that was begun last: nothing of what he did before is left in it, no half step and no gesture. */
+  /** For a cut in a film: nothing of what his hands, his back and his knees were at is left, not even on its way out. */
+  startsAfresh(): void { this.cut(); for (let i = 0; i < 4 && this.workers.length; i++) for (const w of [...this.workers]) if ((w as { step?(dt: number): boolean }).step?.(0.6) === false) this.workers.splice(this.workers.indexOf(w), 1); /* each puts in order what it has to: a pedal, a leg on the ground */ this.workers.length = 0; this.bow.rises(); this.ducked = 0; }
   cut(): void { this.base.splice(0, this.base.length - 1); this.uppers.length = 0; for (const l of this.base) l.w = l.to; this.walk = 0; }
   advance(dt: number): void {
     for (const list of [this.base, this.uppers]) {

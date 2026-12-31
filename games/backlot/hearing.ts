@@ -27,6 +27,10 @@ const CALLS = [
 const FEEL = [['And now amazed.', 'cheer_small', 0.7], ['And now a little less amazed.', 'applause_small', 0.5], ['And now moved. No. Moved.', 'applause_small', 0.25]] as const;
 const CUTS = ['Cut. Thank you. That was almost it.', 'Cut. Lovely. Who was that?', 'Cut. And why is it Thursday?'] as const, FALLS = ['Thank you. Once more, and with your eyes open.', 'Thank you. That was nearly the mattress.', 'Very good. Now without waving.'] as const;
 
+const ROLLING = 'Quiet, please. And rolling.', OVER = { voice: 'man_gravel', radio: 'megaphone', loud: true } as const, INSIDE = { voice: 'man_gravel', radio: 'intercom' } as const, NEAR = { voice: 'man_gravel', radio: 'megaphone' } as const;
+/** Everything that may be called across the lot, out in the open and under a roof: which of it somebody hears is left to chance, and what no tool has heard on its tour would have no voice. */
+export const CALLED: readonly (readonly [text: string, how: object])[] = [...[...CALLS, ...CUTS, ROLLING].flatMap((t) => [[t, OVER], [t, INSIDE]] as const), ...[...FALLS, ...FEEL.map((f) => f[0])].map((t) => [t, NEAR] as const), ['Nothing happened.', { voice: 'man_southern', loud: true }], ['Not yet, Gerald.', { voice: 'man_british', loud: true }]];
+
 /** `told`: a story is being told before him right now; then nobody far away puts in a word. */
 export function hearing(g: Game, l: Lot, told: () => boolean = () => false): Hearing {
   const r = g.rng.fork('hearing'), ear = new THREE.Vector3(), s = l.spots, v = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), has = (n: SetName): boolean => !!l.sets[n], at = (n: string, y = 1.2): THREE.Vector3 => s[n]!.at.clone().setY(s[n]!.at.y + y), V = (p: P): THREE.Vector3 => new THREE.Vector3(...p);
@@ -97,7 +101,7 @@ export function hearing(g: Game, l: Lot, told: () => boolean = () => false): Hea
   g.run(function* () {
     yield r.range(14, 26); for (let n = r.int(0, CALLS.length - 1); ; ) {
       const p = g.time - talk > 3 && !told() ? horn() : null; if (!p) { yield 4; continue; } n++;
-      if (n % 3) yield calls(CALLS[n % CALLS.length]!, p); else { bell('take', p); yield 2.4; yield calls('Quiet, please. And rolling.', p); yield r.range(14, 26); const q = horn(); if (q) { bell('cut', q); yield 1.4; yield calls(r.pick(CUTS), q); } }
+      if (n % 3) yield calls(CALLS[n % CALLS.length]!, p); else { bell('take', p); yield 2.4; yield calls(ROLLING, p); yield r.range(14, 26); const q = horn(); if (q) { bell('cut', q); yield 1.4; yield calls(r.pick(CUTS), q); } }
       yield r.range(45, 95);
     }
   });

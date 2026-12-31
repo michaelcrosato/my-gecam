@@ -323,7 +323,8 @@ packer looks for the names of movements in the source of the game (`playedBy` in
 
 **Who decides what he does** is `person.ts`. A *deed* is an act of the whole body, *over* one of the arms alone, a *trip* a way, and *passage* (through a door), *boarding* (in and out of a car), *crossing* (over a wall) and *pair* (two people) take over
 for as long as they last. A new order ends the old one softly: everything there has a way out from every moment of it. An `act` for two sends the first one to where the recording had them stand, begins both at once and keeps their hands
-together, be they tall or small (`nearness.ts`). While nobody asks anything of him he does small things by himself (`habits.ts`): one of twenty-three, by mood, clothes and weather, never the same as his neighbour.
+together, be they tall or small (`nearness.ts`). *Joints* are the first and the last step of a walk, and a turn on the spot (`joints.ts`): recordings, taken wherever his way goes straight ahead for long enough; a way through a real place is a chain of points a foot apart, so
+that is asked of the chain and not of its first link. A shut door on his way waits for his hand at its knob (`takesKnob`); for whoever runs, fights, leads somebody or has both hands full it opens as he comes, and so it does when his hand could not get there. While nobody asks anything of him he does small things by himself (`habits.ts`): one of twenty-three, by mood, clothes and weather, never the same as his neighbour.
 
 **What one hears of it** stands in the record as well (`sounds`): seconds, measured in the recording (`tools/moves/hear.ts`), and words (`moves/heard.ts`): the same cough is a man's or a woman's, a fall is another one on a mat, what is put down sounds by what it is. `noises.ts` plays them
 from the hand or the mouth, each time another take, at any speed, and stops with him; in a shared world the copy that decides tells the others. The packer reads the same words: a page has the sounds of its movements, in the voices of its people. Feet, doors, furniture and things that make their noise themselves are not in the records.
@@ -331,6 +332,8 @@ from the hand or the mouth, each time another take, at any speed, and stops with
 **What holds it together** is measuring, not looking alone. `check()` in `tools/moves/check.ts` plays any line of code with the real engine in Node and says what a viewer would see: a joint that leaps, a foot that slides, a hand that stays short of what it should touch,
 feet in the floor. `tests/moves.test.ts` does that for every movement; its table `LET` names the few that may (a foot slides on ice), with the reason. `tests/backlot-lab.ts` plays whole scenes on the whole lot in the same way. `./gecam look` and `tools/moves/scene.mjs`
 draw both without a browser. Numbers find what is broken, they do not find what is ugly: every new movement is watched, on a man and on a woman.
+And what is right on the bare stage may be wrong in a place: there no wall, no way of many points and no second door-opener is about. `tests/backlot-lines.test.ts` plays the lines of the catalogue where BACKLOT shows them: an order has to do what it says, whoever is asked for
+stays in the visitor's picture until he is done, and nobody else stands before the lens.
 
 ## Places side by side
 

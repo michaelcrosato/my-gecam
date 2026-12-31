@@ -291,7 +291,7 @@ const MONSTER: Scene = {
 };
 /** A band without its instruments. The one in front has eyes for the road only. */
 const LEFT_RIGHT: Scene = {
-  title: 'Halt', moves: 'march bump_into stop no_harm', people: 3, cast: ['man_balding', 'woman_leather_jacket', 'man_afro'], marks: [[0.6, -5.6], [0.6, -6.75], [0.6, -7.9]], most: 50, code: "joe.gait('march'); joe.goTo([0, 5])",
+  title: 'Halt', moves: 'march bump_into stop no_harm', people: 3, cast: ['man_balding', 'woman_leather_jacket', 'man_afro'], marks: [[0.6, -3.5], [0.6, -4.65], [0.6, -5.8]], most: 50, code: "joe.gait('march'); joe.goTo([0, 5])",
   *play(t) {
     const { a, b, c } = t, all = [a, b, c], ways: any[] = [], to = 0.6; for (const [i, p] of all.entries()) { p.gait('march'); ways.push(p.goTo(t.at(0.6, to - i * 0.95), { near: 0.2 })); yield 0.12; } yield ways[0]; a.gait(null); a.act('stop'); yield ways[1]; b.gait(null); yield b.act('bump_into', { with: a }); b.act('no_harm'); a.lookAt(b); yield 0.9; yield ways[2]; c.gait(null); yield c.act('bump_into', { with: b }); b.lookAt(c); yield 0.5; a.lookAt(you(t)); yield 0.9; yield a.act('sigh'); for (const p of all) p.lookAt(null);
   },

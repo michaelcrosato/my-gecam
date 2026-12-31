@@ -188,7 +188,7 @@ const FROM_THE_TOP: Scene = {
 };
 /** Something has gone over the rail. */
 const LOOK_OUT: Scene = {
-  title: 'Look out', moves: 'lean_rail gasp crouch hush', people: 2, cast: ['man_dark_shirt', 'woman_long_cardigan'], marks: [[0.45, 0.0], [-0.55, 0.0]], most: 40, code: "joe.act('lean_rail', { seconds: 8 })",
+  title: 'Look out', moves: 'lean_rail gasp crouch hush', people: 2, view: [3.3, 0.1], look: [-0.1, 0.35, 1.1], cast: ['man_dark_shirt', 'woman_long_cardigan'], marks: [[0.45, 0.0], [-0.55, 0.0]], most: 40, code: "joe.act('lean_rail', { seconds: 8 })",
   ready(t) { empty(t); t.a.hold(thing(t, 'coffee_cup', t.at(0.4, 0)), 'right'); },
   *play(t) {
     const { a, b } = t, cup = t.keep.coffee_cup as THREE.Object3D, down = t.at(0.75, 1.5, -2.7); yield b.goTo(t.at(-0.5, 0.18), { near: 0.1 }); b.act('lean_rail', { seconds: 60 }); yield 1.6; a.lookAt(b); yield b.say('Nice view.'); a.reach(t.at(0.62, 0.62, 1.12), 'right'); yield 0.8; a.hold(null, 'right'); t.g.scene.add(cup); const from = a.joint('rightHand').getWorldPosition(V(0, 0, 0)); cup.position.copy(from); a.reach(null, 'right'); let v = 0;
@@ -398,7 +398,7 @@ const CLEAN_WORK: Scene = {
 };
 /** He has looked everywhere. */
 const WHERE_IS_IT: Scene = {
-  title: 'Where is it?', moves: 'open_drawer scratch_head', people: 2, cast: ['man_diamond_sweater', 'woman_long_cardigan'], marks: [[1.35, 0.1, 0], [-1.5, 0.1, 80]], most: 60, code: "yield joe.act('open_drawer', { on: chest })",
+  title: 'Where is it?', moves: 'open_drawer scratch_head', people: 2, view: [4, -0.3], look: [0.9, 0.4, 1.02], cast: ['man_diamond_sweater', 'woman_long_cardigan'], marks: [[1.35, 0.1, 0], [-1.5, 0.1, 80]], most: 60, code: "yield joe.act('open_drawer', { on: chest })",
   ready(t) { empty(t); t.a.hold(thing(t, 'wrench', t.at(1.3, 0)), 'left'); },
   *play(t) {
     const { a, b } = t, { chest } = t.with, o = t.keep.wrench as THREE.Object3D; yield a.act('open_drawer', { on: chest, part: 'drawer' } as any); yield 0.3; yield a.goTo(t.at(0.8, 0.28), { near: 0.12 }); yield a.face(t.turn(0)); a.lookAt(t.at(1.1, 0.9, 0.85)); yield 0.8; a.lookAt(t.at(0.1, 0.9, 0.85)); yield 0.8; b.lookAt(a); yield a.act('scratch_head'); const x = b.goTo(t.at(-0.75, 0.3), { near: 0.12 }); yield x; yield b.face(a.position); a.lookAt(b); yield b.say('What are you looking for?'); yield a.say('The wrench.');

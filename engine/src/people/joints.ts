@@ -21,6 +21,13 @@ interface Way { way: Vector3[]; speed: number; keep: boolean; near: number }
 const RAD = Math.PI / 180, clamp = (x: number, a: number, b: number) => (x < a ? a : x > b ? b : x), smooth = (x: number) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); }, half = (d: number) => ((((d + 180) % 360) + 360) % 360) - 180, wrap = (x: number) => x - Math.floor(x);
 /** Seconds in which a recording goes over into the gait, or the gait into a recording. */
 const OVER = 0.2, r3 = [0, 0, 0], r4 = [0, 0, 0];
+/** How far his way goes straight ahead, and to where; `all`: that is its end. On open ground a way is one point; anywhere else it is a chain of them, a foot apart, and for a long time nobody took a first or a last step there. */
+const ahead = { x: 0, z: 0, far: 0, all: false };
+function straight(way: readonly Vector3[], p: Vector3, most: number): typeof ahead {
+  let long = 0, x = p.x, z = p.z; ahead.far = 0; ahead.all = false; for (let i = 0; i < way.length; i++) {
+    const q = way[i]!, far = Math.hypot(q.x - p.x, q.z - p.z); long += Math.hypot(q.x - x, q.z - z); x = q.x; z = q.z; if (i && long - far > 0.015 + far * 0.005) return ahead; ahead.x = x; ahead.z = z; ahead.far = far; ahead.all = i === way.length - 1; if (far > most) return ahead;
+  } return ahead;
+}
 
 /** What a recording does along the ground. */
 const known = new WeakMap<Clip, Joint>();
@@ -97,14 +104,14 @@ export class Joints {
 
   /** He stands, and here is where he wants to go. True: a recording takes him off. */
   sets(trip: Way, free: (dir: number, far: number) => boolean): boolean {
-    const p = this.p, b = this.body, n = trip.way[0]; if (this.now || !n || !this.kit.starts.length || p.speed > 0.15 || b.striding > 0.12) return false; const x = n.x - p.position.x, z = n.z - p.position.z, l = Math.hypot(x, z), pace = trip.speed || 1.3, run = pace > 2.1; if (l < (run ? 2 : trip.way.length > 1 ? 1.9 : 1.25) || pace < 0.9) return false;
+    const p = this.p, b = this.body; if (this.now || !trip.way.length || !this.kit.starts.length || p.speed > 0.15 || b.striding > 0.12) return false; const n = straight(trip.way, p.position, 4), x = n.x - p.position.x, z = n.z - p.position.z, l = n.far, pace = trip.speed || 1.3, run = pace > 2.1; if (l < (run ? 2 : !n.all ? 1.9 : 1.25) || pace < 0.9) return false;
     const to = Math.atan2(x, -z) / RAD, want = -half(to - p.heading), list = run && Math.abs(want) < 50 && this.kit.runs.length ? this.kit.runs : this.kit.starts; let j = list[0]!; for (const q of list) if (Math.abs(q.turn - want) < Math.abs(j.turn - want)) j = q; if (!free(to, 0.95)) return false;
     this.begin('sets off', j, { add: want - j.turn, speed: (run && list !== this.kit.runs ? 1.4 : run ? 1 : clamp(pace / 1.3, 0.85, 1.35)) * (1 + Math.abs(want) / 800) }); return true;
   }
   /** He is on his way, `d` metres before the place where he wants to stand. Measures his last steps, and begins to stop on the right foot. */
   halts(trip: Way, d: number, dt: number, free: (dir: number, far: number) => boolean): boolean {
-    const p = this.p, b = this.body, g = b.gait, v = p.speed, run = v > 2.4, j = run ? this.kit.halt : this.kit.stop; g.stretch = 1; if (this.now || !j || trip.keep || trip.way.length !== 1 || v < 0.85 || (v > 1.8 && !run) || b.striding < 0.8) return false;
-    const k = (b.proto.hip / j.clip.hip) * b.scale[0], S = j.far * k, D = d; if (D > S + (run ? 5 : 2.6) || D < S * 0.78) return false; const pace = this.pace(v), n = trip.way[0]!, to = Math.atan2(n.x - p.position.x, -(n.z - p.position.z)) / RAD, off = -half(to - p.heading); if (!pace || Math.abs(off) > 14) return false; /* he is still turning that way: a stop goes straight on, and would end beside the place */ const begin = phaseOf(g, pace, j.clip, 0), L = g.length; let best = 1e9, gap = 0, mirror = false;
+    const p = this.p, b = this.body, g = b.gait, v = p.speed, run = v > 2.4, j = run ? this.kit.halt : this.kit.stop; g.stretch = 1; if (this.now || !j || trip.keep || !trip.way.length || v < 0.85 || (v > 1.8 && !run) || b.striding < 0.8) return false;
+    const k = (b.proto.hip / j.clip.hip) * b.scale[0], S = j.far * k, D = d; if (D > S + (run ? 5 : 2.6) || D < S * 0.78) return false; const n = straight(trip.way, p.position, 99); if (!n.all) return false; const pace = this.pace(v), to = Math.atan2(n.x - p.position.x, -(n.z - p.position.z)) / RAD, off = -half(to - p.heading); if (!pace || Math.abs(off) > 14) return false; /* he is still turning that way: a stop goes straight on, and would end beside the place */ const begin = phaseOf(g, pace, j.clip, 0), L = g.length; let best = 1e9, gap = 0, mirror = false;
     for (const m of [false, true]) for (let i = 0; i < 5; i++) { let q = wrap(begin + (m ? 0.5 : 0) - g.phase) + i; if (q > 0.985 && i === 0) q = 0; const e = Math.abs(D - S - q * L) + q * 0.02; if (e < best) { best = e; gap = q; mirror = m; } }
     if (gap * L > v * dt * 0.8) { g.stretch = clamp((D - S) / (gap * L), 0.85, 1.17); return false; }
     if (!free(to, Math.min(0.9, D))) return false;

@@ -1,3 +1,4 @@
+import { CALLED } from './hearing.ts';
 import { SAID } from './said.ts';
 
 /** What the people of the studio sound like: from all over the world, as at every studio. Whoever stands in for somebody (`recast`) speaks with the voice of the part. */
@@ -14,4 +15,4 @@ export const voiceOf = (id: string): string | undefined => VOICE[id];
 /**
  * Every line of every scene with the voice that says it: so the tools know what to record, and everything is there before anybody opens his mouth. The table is written by `node tools/moves/said.mjs`, which plays all scenes and listens; again after a change of what is said.
  */
-export function prepare(g: { sound: unknown }): void { const s = g.sound as { prepare(text: string, o: object): void }; for (const [text, voice, mood, loud, radio] of SAID) s.prepare(text, { voice, mood, loud, radio }); }
+export function prepare(g: { sound: unknown }): void { const s = g.sound as { prepare(text: string, o: object): void }; for (const [text, voice, mood, loud, radio] of SAID) s.prepare(text, { voice, mood, loud, radio }); for (const [text, how] of CALLED) s.prepare(text, how); }

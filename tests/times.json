@@ -142,5 +142,7 @@
  "words.test.ts": 1,
  "world.test.ts": 3,
  "moves-missing.test.ts": 12,
- "moves-whole.test.ts": 3
+ "moves-broken.test.ts": 18,
+  "backlot-lines.test.ts": 106,
+  "moves-whole.test.ts": 3
 }
